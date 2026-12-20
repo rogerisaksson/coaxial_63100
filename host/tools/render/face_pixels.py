@@ -34,8 +34,13 @@ CLS_RGB = np.array([[0, 0, 0], [40, 40, 250], [250, 40, 40], [40, 250, 40]], np.
 _PACK: list = [None, None]
 
 
+#: Amber: a pixel's red, its red over its blue, its green (channels 0 to 255); a base colour's red and its red over its
+#: blue.
+AMBER_R, AMBER_RB, AMBER_G, BASE_R, BASE_RB = 80.0, 36.0, 34.0, 100.0, 60.0
+
+
 def amber(r, g, b):
-    return (r > 80.0) & (r - b > 36.0) & (g > 34.0) & (r > 1.12 * g)
+    return (r > AMBER_R) & (r - b > AMBER_RB) & (g > AMBER_G) & (r > 1.12 * g)
 
 
 def ref_classes(rgba):
@@ -58,7 +63,7 @@ def material_class(cols):
     """Class of each base colour: amber hue, light from `OUR_LIGHT` luminance, else dark."""
     c = np.asarray(cols, float)
     lum = 0.299 * c[:, 0] + 0.587 * c[:, 1] + 0.114 * c[:, 2]
-    am = (c[:, 0] - c[:, 2] > 60.0) & (c[:, 0] > 100.0) & (c[:, 0] >= 1.12 * c[:, 1])
+    am = (c[:, 0] - c[:, 2] > BASE_RB) & (c[:, 0] > BASE_R) & (c[:, 0] >= 1.12 * c[:, 1])
     return np.where(am, AMBER, np.where(lum >= OUR_LIGHT, LIGHT, DARK))
 
 
@@ -79,6 +84,10 @@ def our_classes(preset_id, pack, lr):
     return our_classes_depth(preset_id, pack, lr)[0]
 
 
+#: A raster's pixel under this in every channel shows nothing.
+SHOWN = 18
+
+
 def our_classes_depth(preset_id, pack, lr):
     """Our class map through the reference camera `preset_id`, and the raster's `ooz` depth (0 uncovered)."""
     pos, mat = pack
@@ -88,14 +97,18 @@ def our_classes_depth(preset_id, pack, lr):
     d, rgba = lr.raster(pos, nrm, np.zeros((len(pos), 2), np.float32), mat, np.arange(len(pos), dtype=np.uint32).reshape(-1, 3),
                         m, cam, centre, reach)
     rgb = rgba[..., :3].astype(np.int32)
-    return np.where((d > 0.0) & (rgb.max(2) > 18), np.choose(np.argmax(rgb, 2), (DARK, AMBER, LIGHT)), BG), d
+    return np.where((d > 0.0) & (rgb.max(2) > SHOWN), np.choose(np.argmax(rgb, 2), (DARK, AMBER, LIGHT)), BG), d
+
+
+#: The crown's edge is compared where the reference's lies in this share of the picture's height from its top.
+TOP_SHARE = 0.2
 
 
 def _top_dev(rf, of):
     """Median and largest |top edge offset| (px) over the columns where both silhouettes reach the top fifth."""
     h = rf.shape[0]
     cols = np.nonzero(rf.any(0) & of.any(0))[0]
-    d = np.array([np.argmax(rf[:, x]) - np.argmax(of[:, x]) for x in cols if np.argmax(rf[:, x]) < 0.2 * h], float)
+    d = np.array([np.argmax(rf[:, x]) - np.argmax(of[:, x]) for x in cols if np.argmax(rf[:, x]) < TOP_SHARE * h], float)
     return (float(np.median(np.abs(d))), float(np.abs(d).max())) if len(d) else (0.0, 0.0)
 
 
@@ -115,6 +128,10 @@ def view_error(rgba, oc):
             'top_dev_med': tm, 'top_dev_max': tx}, wrong
 
 
+#: The tone of a wrong pixel.
+WRONG_RGB = (255, 40, 200)
+
+
 def measure(ref_dir, out_dir=None):
     """Per-view pixel errors of the active model, and their mean; `out_dir` gets reference | ours | wrong pictures."""
     from coaxial.graphics import gpu
@@ -128,7 +145,7 @@ def measure(ref_dir, out_dir=None):
                 out.mkdir(parents=True, exist_ok=True)
                 vis = np.asarray(CLS_RGB[oc], np.uint8)
                 bad = np.asarray(refs[vname]['rgb'], np.uint8).copy()
-                bad[wrong] = (255, 40, 200)
+                bad[wrong] = WRONG_RGB
                 Image.fromarray(np.concatenate([refs[vname]['rgb'], vis, bad], 1)).save(out / f'pixels_{vname.lower()}.png')
     return {'views': views, 'mean_err': float(np.mean([v['err'] for v in views.values()])),
             'max_err': float(max(v['err'] for v in views.values()))}

@@ -105,6 +105,10 @@ def apply_profile(profile):
         fl.STATIC_CACHE.clear()
 
 
+#: The score: the head's silhouettes' overlap over the views, the panels' and the side view's.
+HEADS_W, PANELS_W, SIDE_W = 0.55, 0.25, 0.20
+
+
 def _eval_silhouette_score(refs, grps, lr, ht, use_panels=True):
     """Fast GPU/CPU multi-view head silhouette IoU + optional panel IoU objective."""
     pos_id, mat_id = fcv.stack_groups(grps)
@@ -141,7 +145,7 @@ def _eval_silhouette_score(refs, grps, lr, ht, use_panels=True):
     mean_h = float(sum(head_ious) / max(1, len(head_ious)))
     mean_p = float(sum(panel_ious) / len(panel_ious)) if panel_ious else mean_h
     side_h = view_out.get('SIDE', {}).get('head_sil_iou', mean_h)
-    score = 0.55 * mean_h + 0.25 * mean_p + 0.20 * side_h
+    score = HEADS_W * mean_h + PANELS_W * mean_p + SIDE_W * side_h
     return round(score, 6), {'score': round(score, 6), 'mean_head_sil_iou': round(mean_h, 5),
                              'mean_panel_iou': round(mean_p, 5), 'views': view_out}
 
@@ -168,6 +172,10 @@ def _rebuild_dirty_pids(pids, fast_proxy=True):
     return delta
 
 
+#: The size a candidate of any face must keep (mm): its crown's height, its cranium's and its face's greatest x.
+CROWN_MIN, CROWN_MAX, CRANIUM_MIN, CRANIUM_MAX, FACE_MIN, FACE_MAX = 212.0, 238.0, 78.0, 96.0, 68.0, 88.0
+
+
 def _cand_delta_worker(pack):
     tag, cand, hull_json, loops_json, dirty_pids = pack
     if not dirty_pids:
@@ -185,11 +193,11 @@ def _cand_delta_worker(pack):
     ht_y = float(fl.anchors()[2][1])
     if 'crown-top-plates' in delta:
         cm = 1e3 * float(delta['crown-top-plates'][0][:, 1].max() - ht_y)
-        if not (212.0 <= cm <= 238.0):
+        if not (CROWN_MIN <= cm <= CROWN_MAX):
             return tag, cand, None
-    if 'temple-hex-bezels' in delta and not (78.0 <= 1e3 * float(delta['temple-hex-bezels'][0][:, 0].max()) <= 96.0):
+    if 'temple-hex-bezels' in delta and not (CRANIUM_MIN <= 1e3 * float(delta['temple-hex-bezels'][0][:, 0].max()) <= CRANIUM_MAX):
         return tag, cand, None
-    if 'face-outer-cheeks' in delta and not (68.0 <= 1e3 * float(delta['face-outer-cheeks'][0][:, 0].max()) <= 88.0):
+    if 'face-outer-cheeks' in delta and not (FACE_MIN <= 1e3 * float(delta['face-outer-cheeks'][0][:, 0].max()) <= FACE_MAX):
         return tag, cand, None
     return tag, cand, delta
 
@@ -214,6 +222,10 @@ def _auto_align_cameras(refs, cam_deltas, lr, ht, grps):
     return {k: tuple(v) for k, v in out.items()}
 
 
+#: The shares of a knob's step tried either way; a round's step, halved at each stall, under which none is tried.
+TRIED, SCALE_LEAST = (-1.0, -0.45, 0.45, 1.0), 0.05
+
+
 def _run_stage2(refs, base_grps, best, hull_j, loops_j, lr, ht, *, use_p, sc0, info0, hist, t0, max_r, pat, tol, jobs, budget):
     """Run incremental multi-core parametric convergence rounds until improvements stall."""
     if int(max_r) <= 0:
@@ -230,7 +242,7 @@ def _run_stage2(refs, base_grps, best, hull_j, loops_j, lr, ht, *, use_p, sc0, i
             for gn, gks in PIPELINE_GROUPS:
                 cands = [(k, {**best, k: nv}, hull_j, loops_j, _KEY_DIRTY[k])
                          for k in gks for lo, hi, st in (PIPELINE_SPACE[k],)
-                         for mul in (-1.0, -0.45, 0.45, 1.0)
+                         for mul in TRIED
                          for nv in (max(lo, min(hi, round(best[k] + mul * st * scale, 6))),)
                          if abs(nv - best[k]) > 1e-7]
                 if not cands:
@@ -259,7 +271,7 @@ def _run_stage2(refs, base_grps, best, hull_j, loops_j, lr, ht, *, use_p, sc0, i
             else:
                 stall += 1
                 scale *= 0.5
-                if stall >= int(pat) or scale < 0.05:
+                if stall >= int(pat) or scale < SCALE_LEAST:
                     break
     return best, base_grps, sc0, info0
 

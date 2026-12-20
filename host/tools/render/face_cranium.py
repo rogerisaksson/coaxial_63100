@@ -85,15 +85,30 @@ def shape_key(tok):
     return tok[:4] + tok[5:]
 
 
+#: The dome's share of its height is held short of the apex, where its slope has no end.
+DOME_SHARE_MAX = 0.9994
+#: A surface normal's central differences: the turn (rad) and, on the head's shell, the climb (mm) to either side, the
+#: share of the fitted offsets they carry on the shell and on the dome, and the lowest height they reach on the shell.
+DIFF_RAD, DIFF_MM, SHELL_OFFSETS, DOME_OFFSETS, SHELL_LOW_MM = 0.008, 0.4, 0.15, 0.45, -89.5
+#: The outer coronal angle (rad) the rows of the plates out to the arch are entered at; c_outer_arch gives their edge.
+ARCHED_C = 0.906
+#: How the rear step is read (mm): the occipital plates within OCC_TOP_MM of their top, the dome behind REAR_Z_MM and
+#: within REAR_LOW_MM of its lowest there; the plates may lie up to OCC_UNDER_MM under the dome.
+OCC_TOP_MM, REAR_Z_MM, REAR_LOW_MM, OCC_UNDER_MM = 5.0, -55.0, 6.0, 3.6
+
+
 def sstep(e0, e1, x):
     t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
     return t * t * (3.0 - 2.0 * t)
 
 
 def _eval_head_mm(phi, y_loc, dr_sc=1.0):
+    """The head's shell at azimuth `phi`, `y_loc` mm over its centre, `dr_sc` the share of its fitted offsets;
+    known(form: the shell's half-widths and depths over its height, canonical mm, its blends' heights mm and azimuths
+    rad)."""
     p, sin_p, cos_p = cfg(), math.sin(phi), math.cos(phi)
     ap, c_start, c_top = abs(math.atan2(sin_p, cos_p)), 8.0, p['crown_top']
-    u_d = max(0.0, min(0.9994, (y_loc - c_start) / (c_top - c_start)))
+    u_d = max(0.0, min(DOME_SHARE_MAX, (y_loc - c_start) / (c_top - c_start)))
     exp_d = 2.22 - 0.34 * sstep(1.45, 2.25, ap)
     dome_s = (max(1e-4, 1.0 - (u_d ** exp_d)) ** (1.0 / exp_d)) if y_loc > c_start else 1.0
     rx = 67.4 * dome_s
@@ -124,8 +139,8 @@ def eval_head_surface_mm(phi, y_loc):
 def sample_head_surface_mm(phi, y_loc):
     np, ct = np_mod(), cfg()['crown_top'] - 0.1
     p0 = np.asarray(_eval_head_mm(phi, y_loc, 1.0), float)
-    dp = np.asarray(_eval_head_mm(phi + 0.008, y_loc, 0.15), float) - np.asarray(_eval_head_mm(phi - 0.008, y_loc, 0.15), float)
-    dy = np.asarray(_eval_head_mm(phi, min(ct, y_loc + 0.4), 0.15), float) - np.asarray(_eval_head_mm(phi, max(-89.5, y_loc - 0.4), 0.15), float)
+    dp = np.asarray(_eval_head_mm(phi + DIFF_RAD, y_loc, SHELL_OFFSETS), float) - np.asarray(_eval_head_mm(phi - DIFF_RAD, y_loc, SHELL_OFFSETS), float)
+    dy = np.asarray(_eval_head_mm(phi, min(ct, y_loc + DIFF_MM), SHELL_OFFSETS), float) - np.asarray(_eval_head_mm(phi, max(SHELL_LOW_MM, y_loc - DIFF_MM), SHELL_OFFSETS), float)
     n = np.cross(dp, dy)
     ln = float(np.linalg.norm(n))
     return p0, (n / ln if ln >= 1e-6 else np.array([math.sin(phi), 0.5, math.cos(phi)], float))
@@ -137,25 +152,30 @@ def smoother(t):
 
 
 def _ref_weight(sp):
-    """robot_face_1's law share at latitude `sp`: 1 on the crown, 0 at its tiara and nape latitudes."""
+    """robot_face_1's law share at latitude `sp`: 1 on the crown, 0 at its tiara and nape latitudes; known(form: the
+    tiara's, the rear's and the nape's latitudes, rad)."""
     st, sr, sn = 0.769, -0.948, -1.424
     return (1.0 - smoother(sp / st)) * (1.0 - smoother((sr - sp) / (sr - sn)))
 
 
 def _crown_yl(cs, cl, p):
-    """Heights at `cs`: vault law, robot_face_1's law (no apex vault, tiara-arc shoulders)."""
+    """Heights at `cs`: vault law, robot_face_1's law (no apex vault, tiara-arc shoulders); known(form: the crown's
+    two laws, their heights canonical mm, their powers)."""
     uy, u_pos = (cs ** 1.05) if cs >= 0 else -((-cs) ** 0.90), max(0.0, cs)
     return (0.80 + (p['crown_top'] - 21.25) * uy + 22.8 * (u_pos ** 1.95),
             2.0 + (p['crown_top'] - 9.45) * uy + 6.0 * max(0.0, cl) ** 1.95)
 
 
 def _ref_c(yl, cl, p):
-    """Coronal angle where robot_face_1's law reaches `yl` on the row of cosine `cl`."""
+    """Coronal angle where robot_face_1's law reaches `yl` on the row of cosine `cl`; known(form: robot_face_1's law
+    of _crown_yl, solved for the angle)."""
     q = max(0.0, (yl - 2.0 - 6.0 * max(0.0, cl) ** 1.95) / (p['crown_top'] - 9.45)) ** (1.0 / 1.05)
     return math.acos(min(1.0, q / max(cl, 1e-6)))
 
 
 def eval_crown_dome_mm(s, c, dr_sc=1.0):
+    """The crown dome at latitude `s`, coronal angle `c` (rad); known(form: the dome's half-widths, depths and blends,
+    canonical mm over the latitude rad)."""
     p, ss, ux, cos_c = cfg(), sstep, math.sin(c), math.cos(c)
     ax, cl = abs(ux), math.cos(s + 0.145)
     cs = cos_c * cl
@@ -172,10 +192,10 @@ def eval_crown_dome_mm(s, c, dr_sc=1.0):
 
 
 def sample_crown_dome_mm(s_rad, c_rad):
-    np, eps = np_mod(), 0.008
+    np, eps = np_mod(), DIFF_RAD
     p0 = np.asarray(eval_crown_dome_mm(s_rad, c_rad, 1.0), float)
-    dc = np.asarray(eval_crown_dome_mm(s_rad, c_rad + eps, 0.45), float) - np.asarray(eval_crown_dome_mm(s_rad, c_rad - eps, 0.45), float)
-    dns = np.asarray(eval_crown_dome_mm(s_rad - eps, c_rad, 0.45), float) - np.asarray(eval_crown_dome_mm(s_rad + eps, c_rad, 0.45), float)
+    dc = np.asarray(eval_crown_dome_mm(s_rad, c_rad + eps, DOME_OFFSETS), float) - np.asarray(eval_crown_dome_mm(s_rad, c_rad - eps, DOME_OFFSETS), float)
+    dns = np.asarray(eval_crown_dome_mm(s_rad - eps, c_rad, DOME_OFFSETS), float) - np.asarray(eval_crown_dome_mm(s_rad + eps, c_rad, DOME_OFFSETS), float)
     n = np.cross(dc, dns)
     ln = float(np.linalg.norm(n))
     return p0, (n / ln if ln >= 1e-6 else np.array([0.0, 1.0, 0.0], float))
@@ -187,7 +207,8 @@ def s_seam(row, c):
 
 
 def c_outer_arch(s_rad):
-    """Plate edge as low as under the vault law on front/mid rows; rear rows keep temple clearance."""
+    """Plate edge as low as under the vault law on front/mid rows; rear rows keep temple clearance; known(form: the
+    plates' outer edge, its coronal angle over the latitude, rad)."""
     fs, p = float(s_rad), cfg()
     c0 = (0.806 - 0.062 * math.exp(-(((fs + 0.82) / 0.50) ** 2))
           - 0.132 * (max(0.0, fs - 0.12) ** 1.5) + 0.065 * sstep(-1.15, -1.88, fs))
@@ -198,6 +219,8 @@ def c_outer_arch(s_rad):
 
 
 def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
+    """A crown plate between seam rows `r_hi` and `r_lo`, coronal angles `c0` and `c1`, `off_mm` over the dome;
+    known(form: the plate's overrun of its edges, its wall, chamfer, corners and bolts, mm, the bolts' heads m)."""
     np = np_mod()
     c1a = c_outer_arch(s_seam(r_hi, c1)) if use_arch else float(c1)
     c1b = c_outer_arch(s_seam(r_lo, c1)) if use_arch else float(c1)
@@ -228,7 +251,7 @@ def cranium_dome_panels():
     off, out = cfg()['crown_off'] + 2.05, {}
     for tag, (rh, rl, cs, cp) in zip(('front', 'mid', 'rear'), fv.spec()['bands']):
         out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -cs, cs, off)
-        pl = _sc_band_plate(rh, rl, cp, 0.906, off, use_arch=True)
+        pl = _sc_band_plate(rh, rl, cp, ARCHED_C, off, use_arch=True)
         out[f'dome_parietal_{tag}_L'], out[f'dome_parietal_{tag}_R'] = pl, mirror_x(pl)
     return out
 
@@ -239,7 +262,8 @@ def cranium_dome_plates():
 
 
 def eval_temple_abs_x(y_mm, z_mm):
-    """Smooth super-ellipsoidal temple `|X|(Y, Z)`."""
+    """Smooth super-ellipsoidal temple `|X|(Y, Z)`; known(form: the temple's half-width over height and depth,
+    canonical mm)."""
     p, fy, fz = cfg(), float(y_mm), float(z_mm)
     base = p['temp_xp'] + (p['temp_xa'] - p['temp_xp']) * sstep(-52.0, 6.0, fz)
     cy = 4.85 * (max(0.0, (fy - 166.5) / 25.0) ** 4.1) + 4.95 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
@@ -250,7 +274,8 @@ def eval_temple_abs_x(y_mm, z_mm):
 
 @cached_panel
 def temporal_amber_vents():
-    """Return `(left, right)` sculpted temple honeycomb modules."""
+    """Return `(left, right)` sculpted temple honeycomb modules; known(form: the vent's rim, cells and bolts, side
+    picture px, its walls mm)."""
     bolts = ((416.0, 220.2, 1.00), (699.9, 238.0, 1.00), (479.0, 302.0, 1.00), (629.8, 336.0, 1.00))
     tv = fr.profile_ray_honeycomb(temple_prof_loop(), 1, eval_temple_abs_x,
                                   14.2, 13.8, 0.73, 2.08, 0.56, bolts_px=bolts)
@@ -263,6 +288,8 @@ def temporal_amber_vent():
 
 
 def _flat_plate(ctr_mm, nrm_v, pts_uv_mm, bolts_uv_mm, bsc=0.80, col=CRANIUM_DARK):
+    """A flat plate of outline `pts_uv_mm` about `ctr_mm`, its normal `nrm_v`, bolted at `bolts_uv_mm`; known(form:
+    the plate's wall, chamfer and corners, mm, its bolts' heads, m)."""
     np = np_mod()
     c0, n = np.asarray(ctr_mm, float), np.asarray(nrm_v, float)
     n /= max(float(np.linalg.norm(n)), 1e-12)
@@ -279,7 +306,8 @@ def _flat_plate(ctr_mm, nrm_v, pts_uv_mm, bolts_uv_mm, bsc=0.80, col=CRANIUM_DAR
 
 @cached_panel
 def mastoid_panels_left():
-    """Return `{name: tris}` for conformal lower-occipital `+X` mastoid armor plate."""
+    """Return `{name: tris}` for conformal lower-occipital `+X` mastoid armor plate; known(form: where the plate
+    stands, rad and mm, its outline and bolt, mm)."""
     pt, nrm = sample_head_surface_mm(2.26, -26.0)
     return {'mastoid_plate': _flat_plate(tuple(pt - 2.6 * nrm), tuple(nrm),
                                          [(-9.4, 6.2), (9.2, 6.0), (8.6, -6.2), (-7.4, -6.2)], ((-0.6, 0.3),), 0.76)}
@@ -291,15 +319,17 @@ def mastoid_armor_plates():
 
 
 def _box_mm(xr, yr, zr, col, ch=0.6):
+    """A chamfered box over the canonical mm ranges; known(form: the box's chamfer, mm)."""
     return fr.canon_tris_to_head(csg.extrude(csg.box2d(xr, yr), a=zr[0], b=zr[1], axis=2, colour=col, chamfer=ch).tris())
 
 
 @cached_panel
 def occipital_panels():
-    """Return `{panel_name: tris}` for occipital plates, nape yoke and X-truss."""
+    """Return `{panel_name: tris}` for occipital plates, nape yoke and X-truss; known(form: the rear plates, the nape
+    yoke and the truss with its window's bars, canonical mm, the bolts' heads m)."""
     p, off, xc = cfg(), cfg()['crown_off'] + 2.05, (44, 48, 54)
-    ru_l = _sc_band_plate(7, 6, fv.spec()['occ'][0], 0.906, off, use_arch=True)
-    rl_l = _sc_band_plate(9, 8, fv.spec()['occ'][1], 0.906, off, use_arch=True)
+    ru_l = _sc_band_plate(7, 6, fv.spec()['occ'][0], ARCHED_C, off, use_arch=True)
+    rl_l = _sc_band_plate(9, 8, fv.spec()['occ'][1], ARCHED_C, off, use_arch=True)
     ru_r, rl_r = mirror_x(ru_l), mirror_x(rl_l)
     yoke = _flat_plate((0.0, fr.HEAD_CENTER_Y - 31.0, -86.0 * p['zb_scale']), (0.0, -0.20, -0.980),
                        [(-33.5, 11.5), (33.5, 11.5), (31.0, -18.5), (14.5, -18.5),
@@ -335,10 +365,10 @@ def occipital_crown_step_mm(occ_upper=None, dome=None):
     np = np_mod()
     occ_u = fr.head_to_canon(np.vstack([t for t, _ in (occ_upper or occipital_panels()['occipital_upper_L'])]))
     dome_a = fr.head_to_canon(np.vstack([t for t, _ in (dome or cranium_dome_plates())]))
-    occ_z = float(occ_u[occ_u[:, 1] >= float(occ_u[:, 1].max()) - 5.0, 2].min())
-    dome_r = dome_a[dome_a[:, 2] < -55.0]
-    dome_z = float(dome_r[dome_r[:, 1] <= float(dome_r[:, 1].min()) + 6.0, 2].min())
-    return max(0.0, occ_z - dome_z, (dome_z - occ_z) - 3.6)
+    occ_z = float(occ_u[occ_u[:, 1] >= float(occ_u[:, 1].max()) - OCC_TOP_MM, 2].min())
+    dome_r = dome_a[dome_a[:, 2] < REAR_Z_MM]
+    dome_z = float(dome_r[dome_r[:, 1] <= float(dome_r[:, 1].min()) + REAR_LOW_MM, 2].min())
+    return max(0.0, occ_z - dome_z, (dome_z - occ_z) - OCC_UNDER_MM)
 
 
 def neck_hull_panels():
@@ -356,7 +386,8 @@ def neck_armor_panels():
 
 @functools.lru_cache(maxsize=None)
 def compute_heatsink():
-    """Build recessed cranial heatsink fins and heatpipes."""
+    """Build recessed cranial heatsink fins and heatpipes; known(form: the fins' and the heat pipes' places, widths
+    and bends, m)."""
     f0 = csg.extrude(csg.filleted2d(csg.box2d((-0.016, 0.016), (-0.003, 0.003)), r=0.0005), a=-0.0008, b=0.0008, axis=2, colour=BAFFLE_DARK, chamfer=0.0002).tris()
     ts = [t for d in range(24, 170, 24) for s, c in ((math.sin(math.radians(d)), math.cos(math.radians(d))),)
           for t in turn_tris(f0, rot('x', -math.atan2(0.036 * c, 0.034 * s)), (0.0, 0.0, 0.0), (0.0, 0.132 + 0.034 * s, 0.004 + 0.036 * c))]

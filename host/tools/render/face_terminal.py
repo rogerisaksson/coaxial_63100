@@ -21,7 +21,15 @@ def term_cache_path(tag, extra):
     return os.path.join(root, '.cache', 'compiled', f'face_{tag}_{h}.npz')
 
 
-def weld_part_mesh(parts_dict, shift, voxel_m=0.0038):
+#: The colours that shine: a screw's washer and the camera's glint; an eye display's blue from HARD_BLUE up, and the
+#: mouth's red from GLOW_RED up, which glows.
+WASHER_RGB, GLINT_RGB, HARD_BLUE, GLOW_RED = (90, 96, 104), (236, 244, 255), 36, 120
+#: The grid the parts' vertices are welded on (m): the head's, the neck's, the collar's and the whole head's drawn
+#: alone; the eyes, mouth and nose on FINE of theirs.
+HEAD_GRID_M, NECK_GRID_M, COLLAR_GRID_M, ALONE_GRID_M, FINE = 0.0038, 0.0042, 0.0045, 0.0014, 0.55
+
+
+def weld_part_mesh(parts_dict, shift, voxel_m=HEAD_GRID_M):
     """Weld and optionally voxel-decimate `(pos, material)` per part for real-time `terminal-ux`."""
     from coaxial.graphics import lit
     from tools.render import face_honeycomb as fh
@@ -32,11 +40,11 @@ def weld_part_mesh(parts_dict, shift, voxel_m=0.0038):
             continue
         raw, cols = np.array([t for t, _ in tris], float) + sh, np.array([c for _, c in tris], u32)
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
-                 | (cols == fh.BOLT_RIM).all(1) | (cols == (90, 96, 104)).all(1)
-                 | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= 36)) | (cols == (236, 244, 255)).all(1))
-        glw = (key == 'oled_mouth_graphic') | ((key == 'oled_screen') & (cols[:, 0] >= 120))
+                 | (cols == fh.BOLT_RIM).all(1) | (cols == WASHER_RGB).all(1)
+                 | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= HARD_BLUE)) | (cols == GLINT_RGB).all(1))
+        glw = (key == 'oled_mouth_graphic') | ((key == 'oled_screen') & (cols[:, 0] >= GLOW_RED))
         flags = u32(lit.PAINTED) | np.where(glw, u32(lit.GLOW), u32(0)) | np.where(gloss, u32(lit.HARD), u32(lit.WOVEN)) | (cols[:, 0] << u32(16)) | (cols[:, 1] << u32(8)) | cols[:, 2]
-        v3, f3, step = raw.reshape(-1, 3), np.repeat(flags, 3), (0.55 * voxel_m) if key in fine_k else voxel_m
+        v3, f3, step = raw.reshape(-1, 3), np.repeat(flags, 3), (FINE * voxel_m) if key in fine_k else voxel_m
         q = np.rint(v3 / step) if step > 0.0 else np.round(v3, 5)
         _, idx_u, inv = np.unique(np.c_[q, f3.astype(float)], axis=0, return_index=True, return_inverse=True)
         tri = inv.reshape(-1, 3)
@@ -69,9 +77,9 @@ def terminal_parts(torso_at, neck_at, head_at):
             hp = {k: v for k, v in fb.head_parts(**fb.PRESETS['neutral'], plates=True).items() if k not in _HIDDEN_HEAD}
             np_all, ck = fc_mod.neck_armor_panels(), {'neck_clavicle_L', 'neck_clavicle_R', 'neck_trapezius_L', 'neck_trapezius_R'}
             loaded = [
-                ('mecha_head', 'head', (), z0, 0.0, weld_part_mesh(hp, z0, 0.0038)),
-                ('mecha_neck', 'neck', (), z0, 0.0, weld_part_mesh({k: v for k, v in np_all.items() if k not in ck}, z0, 0.0042)),
-                ('mecha_collar', 'torso', (), z0, 0.0, weld_part_mesh({k: v for k, v in np_all.items() if k in ck}, sh_c, 0.0045)),
+                ('mecha_head', 'head', (), z0, 0.0, weld_part_mesh(hp, z0, HEAD_GRID_M)),
+                ('mecha_neck', 'neck', (), z0, 0.0, weld_part_mesh({k: v for k, v in np_all.items() if k not in ck}, z0, NECK_GRID_M)),
+                ('mecha_collar', 'torso', (), z0, 0.0, weld_part_mesh({k: v for k, v in np_all.items() if k in ck}, sh_c, COLLAR_GRID_M)),
             ]
             try:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -83,6 +91,11 @@ def terminal_parts(torso_at, neck_at, head_at):
             _TERM_CACHE.pop(next(iter(_TERM_CACHE)))
         _TERM_CACHE[key] = loaded
     return _TERM_CACHE[key]
+
+
+#: The head drawn alone: its middle's height and depth over the rig's origin (m), how far the camera stands and how much
+#: of the head's reach its picture takes, and how far about the middle the raster looks, shares of the reach.
+MIDDLE_Y_M, MIDDLE_Z_M, STAND_M, IN_VIEW, LOOKED = 0.515, 0.005, 2.6, 0.88, 1.35
 
 
 def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None):
@@ -102,8 +115,8 @@ def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None)
                 got = None
         if got is None:
             pts = {k: v for k, v in fb.posed('neutral', plates=True, include_neck=True).items() if k not in _HIDDEN_HEAD}
-            pos, idx, uv, mat = weld_part_mesh(pts, (0.0, 0.0, 0.0), 0.0014)
-            pos_c = (pos - np.array([0.0, 0.515, 0.005])).astype(np.float32)
+            pos, idx, uv, mat = weld_part_mesh(pts, (0.0, 0.0, 0.0), ALONE_GRID_M)
+            pos_c = (pos - np.array([0.0, MIDDLE_Y_M, MIDDLE_Z_M])).astype(np.float32)
             nrm, reach = smooth(pos_c, idx).astype(np.float32), float(np.linalg.norm(pos_c, axis=1).max())
             got = (pos_c, nrm, uv.astype(np.float32), mat.astype(np.uint32), idx.astype(np.uint32), reach)
             try:
@@ -115,6 +128,6 @@ def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None)
             _TERM_CACHE.pop(next(iter(_TERM_CACHE)))
         _TERM_CACHE[ck] = got
     pos_c, nrm, uv, mat, idx, reach = _TERM_CACHE[ck]
-    m, fine, c0 = matrix(pose), engine.fine(engine.camera(width, height, reach * 0.88, distance=2.6, zoom=zoom)), np.zeros(3, np.float32)
-    depth, rgba = fsaa.raster_mesh(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * 1.35, card=lit_r)
+    m, fine, c0 = matrix(pose), engine.fine(engine.camera(width, height, reach * IN_VIEW, distance=STAND_M, zoom=zoom)), np.zeros(3, np.float32)
+    depth, rgba = fsaa.raster_mesh(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * LOOKED, card=lit_r)
     return '\n'.join(lit.braille(depth, rgba, np.zeros_like(depth), width, height, colour)), int(len(idx))

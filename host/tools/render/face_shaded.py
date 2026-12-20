@@ -9,23 +9,28 @@ def _mesh_key(np, r, c):
     return r.reshape(-1, 3)[np.unique(inv, return_index=True)[1]], inv.reshape(-1, 3)
 
 
+#: A white plate smoothed over SMOOTH_DEG or more is smoothed whole; else its rim's vertices are smoothed over RIM_DEG and
+#: those on the eye's dome, within ON_DOME_MM of it, over DOME_DEG (deg between neighbouring facets).
+SMOOTH_DEG, RIM_DEG, DOME_DEG, ON_DOME_MM = 20.0, 48.0, 80.0, 0.08
+
+
 def _split_wh_smooth(r, c, cr, rw):
     from tools.render import face_ray as fr, face_surfaces as fsurf
     np = fh.np_mod()
     v, t = _mesh_key(np, r, c)
-    if cr >= 20.0 or len(t) < 8:
+    if cr >= SMOOTH_DEG or len(t) < 8:
         return rw._smooth_normals(v, t, cr)[2]
     n_sharp = rw._smooth_normals(v, t, cr)[2]
-    n_round = rw._smooth_normals(v, t, 48.0)[2]
+    n_round = rw._smooth_normals(v, t, RIM_DEG)[2]
     vc = fr.head_to_canon(v)
     ef = np.array([fsurf.eye_floor_z(x, y, fsurf.ICHEEK_EYE_CLEAR) for x, y, _z in vc])
-    on_d = np.isfinite(ef) & (vc[:, 2] <= ef + 0.08)
+    on_d = np.isfinite(ef) & (vc[:, 2] <= ef + ON_DOME_MM)
     td, tp = on_d[t].all(1), (~on_d)[t].all(1)
     ts, n_base = ~(td | tp), n_sharp.copy()
     if bool(on_d.any()):
         dm = td | ts
         vd_acc = np.zeros((len(v), 3), float)
-        np.add.at(vd_acc, t[dm].ravel(), rw._smooth_normals(v, t[dm], 80.0)[2])
+        np.add.at(vd_acc, t[dm].ravel(), rw._smooth_normals(v, t[dm], DOME_DEG)[2])
         vd_len = np.linalg.norm(vd_acc, axis=1, keepdims=True)
         has_vd, vd_nrm = (vd_len[:, 0] > 1e-12), vd_acc / np.maximum(vd_len, 1e-12)
         if bool(td.any()):
@@ -62,15 +67,19 @@ def _split_wh_smooth(r, c, cr, rw):
     return np.where(n_len > 1e-12, blended / np.maximum(n_len, 1e-12), n_sharp)
 
 
+#: A white plate's crease from which its nostrils' shaded bands are smoothed with it, and the crease both then take (deg).
+VAULTED_DEG, VAULT_DEG = 30.0, 40.0
+
+
 def porcelain_split_normals(raw, cols, crease_default, rw_mod, wh_crease=3.5):
     np = fh.np_mod()
     wh = (cols == fh.SHELL_CF).all(1) | (cols == fh.MOUTH_SCREEN).all(1)
     if not bool(wh.any()):
         return rw_mod._smooth_normals(*_mesh_key(np, raw, cols), crease_default)[2]
     out, fwc = np.zeros((len(raw) * 3, 3), np.float64), float(wh_crease)
-    ao = np.logical_or.reduce([(cols == c).all(1) for c in NOSTRIL_AO_COLS]) if fwc >= 30.0 else np.zeros(len(cols), bool)
+    ao = np.logical_or.reduce([(cols == c).all(1) for c in NOSTRIL_AO_COLS]) if fwc >= VAULTED_DEG else np.zeros(len(cols), bool)
     m0, has_ao = wh | ao, bool(ao.any())
-    for m, cr, sp in ((m0, 40.0 if has_ao else fwc, not has_ao), (~m0, crease_default, False)):
+    for m, cr, sp in ((m0, VAULT_DEG if has_ao else fwc, not has_ao), (~m0, crease_default, False)):
         ix = np.nonzero(m)[0]
         if not len(ix):
             continue

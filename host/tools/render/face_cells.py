@@ -79,24 +79,29 @@ def samples(tone, core):
     return (np.c_[xs, ys] - centre) / GATE_PX, tone[ys, xs], centre
 
 
+#: A fit's start: how strongly the tone parts its first cells (from, to, drawn at random), a point's share of the cell it
+#: falls in, and what all the cells share.
+PARTED_LEAST, PARTED_MOST, OWN, SPREAD = 0.3, 2.0, 0.98, 0.02
+
+
 def em(xy, tone, k, start):
     """One fit of `k` cells from start `start` over points `xy` and their `tone`: (log likelihood less its parameters'
     cost, rms tones off the cells' own, the gates k x 3, the cells' tones k x 3; both affine in (x, y, 1))."""
     rng, n = np.random.default_rng(start), len(xy)
     a = np.c_[xy, np.ones(n)]
-    feat = np.c_[xy, (tone - tone.mean()) / tone.std() * rng.uniform(0.3, 2.0)]
+    feat = np.c_[xy, (tone - tone.mean()) / tone.std() * rng.uniform(PARTED_LEAST, PARTED_MOST)]
     mid = feat[rng.choice(n, k, replace=False)]
     lab = np.zeros(n, int)
     for _ in range(6):
         lab = ((feat[:, None] - mid) ** 2).sum(2).argmin(1)
         mid = np.array([feat[lab == i].mean(0) if (lab == i).any() else feat[rng.integers(n)] for i in range(k)])
-    gates, tones, r, total = np.zeros((k, 3)), np.zeros((k, 3)), np.eye(k)[lab] * 0.98 + 0.02 / k, 0.0
+    gates, tones, r, total = np.zeros((k, 3)), np.zeros((k, 3)), np.eye(k)[lab] * OWN + SPREAD / k, 0.0
 
     def cost(flat):
         act = a @ flat.reshape(k, 3).T
         act = act - act.max(1, keepdims=True)
         lp = act - np.log(np.exp(act).sum(1))[:, None]
-        return -(r * lp).sum() / n + 1e-6 * (flat ** 2).sum(), ((np.exp(lp) - r).T @ a / n).ravel() + 2e-6 * flat
+        return -(r * lp).sum() / n + 1e-6 * (flat ** 2).sum(), ((np.exp(lp) - r).T @ a / n).ravel() + 2e-6 * flat      # known(the gradient of 1e-6 times the square)
 
     for _ in range(ROUNDS):
         for i in range(k):
@@ -198,6 +203,13 @@ def soft(view, points):
     return out
 
 
+#: The drawing's tones: a seen crease, a border that is none, our lines, and the user's strokes by kind.
+CREASE_RGB, PALE_RGB, OURS_RGB = (255, 0, 0), (255, 170, 170), (0, 200, 255)
+ROUNDED_RGB, PLAIN_RGB, DRAWN_RGB = (0, 170, 0), (40, 90, 255), (255, 140, 0)
+#: What `--out` holds the numbers in.
+CELLS_JSON = 'cells.json'
+
+
 def drawn_off(view, mask, lines):
     """[how far ours lie off each crease the user drew on plate `mask` of picture `view`, px (median along it)]."""
     out = []
@@ -215,9 +227,9 @@ def apart(seen, lines):
     if not len(crease) or not lines:
         return {}
     d = np.sqrt(((crease[:, None] - np.vstack(lines)[None]) ** 2).sum(2))
-    return {'seen_to_ours_px': [round(float(v), 1) for v in np.percentile(d.min(1), (50, 90))],
+    return {'seen_to_ours_px': [round(float(v), 1) for v in np.percentile(d.min(1), (50, 90))],      # known(the median and the upper decile)
             'lacking': round(float((d.min(1) > FAR_PX).mean()), 3),
-            'ours_to_seen_px': [round(float(v), 1) for v in np.percentile(d.min(0), (50, 90))]}
+            'ours_to_seen_px': [round(float(v), 1) for v in np.percentile(d.min(0), (50, 90))]}      # known(the median and the upper decile)
 
 
 def plates(ref_dir, round_dir=None):
@@ -282,10 +294,10 @@ def draw(ref_dir, round_dir, drawn, out, zoom=4):
         for seen, lines in drawn.get(view, {}).values():
             for x, y, jump in seen:
                 q = ((x - x0) * zoom, (y - y0) * zoom)
-                d.ellipse((q[0] - 2, q[1] - 2, q[0] + 2, q[1] + 2), fill=(255, 0, 0) if jump >= JUMP else (255, 170, 170))
+                d.ellipse((q[0] - 2, q[1] - 2, q[0] + 2, q[1] + 2), fill=CREASE_RGB if jump >= JUMP else PALE_RGB)
             for line in lines:
-                d.line([((x - x0) * zoom, (y - y0) * zoom) for x, y in line], fill=(0, 200, 255), width=3)
-        for kind, colour in (('rounded', (0, 170, 0)), ('plain', (40, 90, 255)), ('crease', (255, 140, 0))):
+                d.line([((x - x0) * zoom, (y - y0) * zoom) for x, y in line], fill=OURS_RGB, width=3)
+        for kind, colour in (('rounded', ROUNDED_RGB), ('plain', PLAIN_RGB), ('crease', DRAWN_RGB)):
             for _half, line in MARKED.get(view, {}).get(kind, ()):
                 d.line([((x - x0) * zoom, (y - y0) * zoom) for x, y in line], fill=colour, width=3)
         im.save(out / f'cells_{view}.png')
@@ -310,7 +322,7 @@ def main(argv=None):
                       f"ours -> seen p50/p90 {r['ours_to_seen_px']} px")
     if a.out:
         draw(a.ref_dir, a.round, drawn, a.out)
-        (pathlib.Path(a.out) / 'cells.json').write_text(json.dumps(res, indent=1) + '\n', encoding='utf-8', newline='\n')
+        (pathlib.Path(a.out) / CELLS_JSON).write_text(json.dumps(res, indent=1) + '\n', encoding='utf-8', newline='\n')
     return 0
 
 

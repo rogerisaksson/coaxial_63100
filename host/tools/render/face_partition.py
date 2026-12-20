@@ -155,9 +155,13 @@ def _at(f, q):
     return nd.map_coordinates(f, [q[:, 1] * SS - 0.5, q[:, 0] * SS - 0.5], order=1, mode='nearest')
 
 
+#: How far (front px) a cut outline may be drawn off its trace by straight lines.
+TRACE_PX = 0.62
+
+
 def _trace(m):
     from tools.render import face_ray as fr
-    return np.asarray(fr.trace_exact_crack_polygon(m, rdp_eps=0.62 * SS), float) / SS
+    return np.asarray(fr.trace_exact_crack_polygon(m, rdp_eps=TRACE_PX * SS), float) / SS
 
 
 def _splice(orig, traced, free):
@@ -283,10 +287,14 @@ def _slot(a, m, phi, gp, med):
     return m
 
 
+#: Two points 10 mm apart across on a plate's height and depth (canonical mm), by which the front camera's scale is read.
+SCALE_FROM, SCALE_TO = (0.0, 130.0, 60.0), (10.0, 130.0, 60.0)
+
+
 def _fold_px():
     """The fold's width across a plate's edge in front px (face_fold.FOLD_MM through the front camera)."""
     from tools.render import face_fold as fold, face_ray as fr
-    u, _v, _w, _h = fr.project_uv_batch(np.array([(0.0, 130.0, 60.0), (10.0, 130.0, 60.0)]), 'front')
+    u, _v, _w, _h = fr.project_uv_batch(np.array([SCALE_FROM, SCALE_TO]), 'front')
     return fold.FOLD_MM * abs(float(u[1] - u[0])) / 10.0
 
 
@@ -306,6 +314,10 @@ def _over_lids(phi, obst):
     r = int(round(fpx * SS))
     shrunk = np.asarray(nd.binary_erosion(obst, structure=np.ones((2 * r + 1, 1), bool)), bool)
     return {nm: (f - fpx * w).astype(np.float32) for nm, f in phi.items()}, np.where(band[None, :] > 0.5, shrunk, obst)
+
+
+#: A point of the traced outline is free, kept as traced, where this much of the way back to it is gone.
+FREE = 0.999
 
 
 def _cut():
@@ -341,7 +353,7 @@ def _cut():
         lab, nl = res[0], int(res[1])
         if nl > 1:
             m = lab == (1 + int(np.argmax(nd.sum(m, lab, range(1, int(nl) + 1)))))
-        out[a] = _splice(loops[a], _trace(m), _at(wt, loops[a]) >= 0.999)
+        out[a] = _splice(loops[a], _trace(m), _at(wt, loops[a]) >= FREE)
         if a in MIDLINE:
             out[a] = _sym_mid(out[a])
     out.update({r: mirror(out[left]) for r, left in MIRROR.items()})

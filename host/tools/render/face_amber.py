@@ -139,6 +139,11 @@ def outline(own):
     return np.asarray([fo.meet(lines[k - 1], lines[k]) for k in range(len(lines))], float)
 
 
+#: How far the picture is smoothed before its amber is told (px down, px across, its channels apart); a round's ids picture
+#: of the 3/4 view.
+SOFT_PX, IDS_PNG = (0.8, 0.8, 0), 'ids_persp.png'
+
+
 def read(ref_dir, round_dir):
     """{part: {'corners': [[u, v], ...], 'screws': [[u, v], ...]}}: each jaw frame of robot_face_1's 3/4 picture (the
     amber one ours covers most in a round's ids picture, filled), its corners and the screws in its amber."""
@@ -146,11 +151,11 @@ def read(ref_dir, round_dir):
     from scipy import ndimage as nd
 
     from tools.render import face_delta as fd, face_pixels as fpx, face_seams as fse
-    rgb = nd.gaussian_filter(np.asarray(Image.open(pathlib.Path(ref_dir) / 'robot 1_perspective.png').convert('RGB'), float), (0.8, 0.8, 0))
+    rgb = nd.gaussian_filter(np.asarray(Image.open(pathlib.Path(ref_dir) / 'robot 1_perspective.png').convert('RGB'), float), SOFT_PX)
     amber = np.asarray(fpx.amber(rgb[..., 0], rgb[..., 1], rgb[..., 2]), bool)
     labelled: Any = nd.label(amber)
     lab = np.asarray(labelled[0], int)
-    with Image.open(pathlib.Path(round_dir) / 'ids_persp.png') as im:
+    with Image.open(pathlib.Path(round_dir) / IDS_PNG) as im:
         ids = np.asarray(im.convert('RGB'), int)
     near = np.arange(ids.shape[1])[None, :] < fse.LEFT_FROM['persp']
     out = {}

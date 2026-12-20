@@ -19,12 +19,16 @@ VIEW_SPECS: dict[str, tuple[str, tuple[int, int], tuple[str, ...]]] = {
 _IMG_EXTS = frozenset(('.png', '.jpg', '.jpeg', '.webp', '.bmp'))
 
 
+#: The file that names a reference's views, where its folder holds one.
+VIEWS_JSON = 'views.json'
+
+
 def discover_references(ref_dir, views=None):
     """Discover multi-view reference image paths inside `ref_dir` (manifest JSON or filename matching)."""
     root = pathlib.Path(ref_dir)
     if views:
         return {k.upper(): (root / v if not pathlib.Path(v).is_absolute() else pathlib.Path(v)) for k, v in views.items()}
-    manifest = root / 'views.json'
+    manifest = root / VIEWS_JSON
     if manifest.is_file():
         raw = json.loads(manifest.read_text(encoding='utf-8'))
         return {k.upper(): (root / v if not pathlib.Path(v).is_absolute() else pathlib.Path(v)) for k, v in raw.items()}
@@ -39,11 +43,17 @@ def discover_references(ref_dir, views=None):
     return found
 
 
+#: A picture is cut out already where some alpha is under CUT_OUT; of one that is not, what lies within a distance of its
+#: border's median colour is ground: MADS times the border's own spread (at least SPREAD_LEAST) and SPREAD_OVER over its
+#: middle, no less and no more than these (channels' distance).
+CUT_OUT, MADS, SPREAD_LEAST, SPREAD_OVER, GROUND_LEAST, GROUND_MOST = 240, 4.5, 3.0, 12.0, 18.0, 65.0
+
+
 def extract_fg_rgba(img, target_size):
     """Extract foreground alpha (supporting transparent RGBA or opaque studio RGB) and normalize canvas."""
     rgba = np.asarray(img.convert('RGBA'), np.uint8)
     alpha = rgba[..., 3]
-    if int(alpha.min()) < 240:
+    if int(alpha.min()) < CUT_OUT:
         fg = alpha > 127
     else:
         rgb = rgba[..., :3].astype(np.float32)
@@ -53,7 +63,7 @@ def extract_fg_rgba(img, target_size):
         bg_med = np.median(border, axis=0)
         b_dist = np.linalg.norm(border - bg_med[None, :], axis=1)
         mad = float(np.median(np.abs(b_dist - float(np.median(b_dist)))))
-        thr = max(18.0, min(65.0, float(np.median(b_dist)) + 4.5 * max(mad, 3.0) + 12.0))
+        thr = max(GROUND_LEAST, min(GROUND_MOST, float(np.median(b_dist)) + MADS * max(mad, SPREAD_LEAST) + SPREAD_OVER))
         res_l: Any = ndimage.label(np.linalg.norm(rgb - bg_med[None, None, :], axis=2) <= thr)
         lbl = np.asarray(res_l[0], np.int64)
         edge_ids = np.unique(np.concatenate([lbl[0, :], lbl[:h // 2, 0], lbl[:h // 2, -1]]))

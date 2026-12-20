@@ -14,13 +14,15 @@ MOUTH_INSET_MM, LIP_SET_A, LIP_SET_B, LIP_FROM_Y, LIP_EDGE_Y = 2.5, 2.66, 2.32, 
 
 
 def _wrap(x, fy):
-    """The display law's sideways wrap at (x, fy) (mm, <= 0)."""
+    """The display law's sideways wrap at (x, fy) (mm, <= 0); known(form: the display's law, canonical mm over its
+    height and half its width)."""
     t, r2 = (fy - 88.0) / 18.0, (float(x) / 30.0) ** 2
     return -(18.180 - 6.580 * t - 2.680 * t * t) * r2 - 12.600 * r2 * r2
 
 
 def mouth_unrecessed_z(x, y):
-    """Baseline upper-lip mouth height before chordal arch setback under the flat sketched cheek facet D."""
+    """Baseline upper-lip mouth height before chordal arch setback under the flat sketched cheek facet D; known(form:
+    the display's law, canonical mm over its height and half its width)."""
     p, fy = fc.cfg(), float(y)
     t, r2 = (fy - 88.0) / 18.0, (float(x) / 30.0) ** 2
     s = min(max((fy - LIP_FROM_Y) / (LIP_EDGE_Y - LIP_FROM_Y), 0.0), 1.0)
@@ -28,6 +30,8 @@ def mouth_unrecessed_z(x, y):
 
 
 def _eval_mouth_base(x, y):
+    """The display's law under the sketched cheeks at (x, y), its flanks set back; known(form: how deep the display's
+    flanks are set back, mm)."""
     fy, r2 = float(y), (float(x) / 30.0) ** 2
     s = min(max((fy - LIP_FROM_Y) / (LIP_EDGE_Y - LIP_FROM_Y), 0.0), 1.0)
     arch = r2 * (10.6 * max(0.0, 1.0 - r2) - 0.85 * r2)
@@ -82,7 +86,8 @@ JAW_RIM_PX = 15.0
 
 @fc.cached_panel
 def jaw_front():
-    """The left front jaw frame (its honeycomb, rim and bolts), as robot_face_1's 3/4 picture draws it (face_amber)."""
+    """The left front jaw frame (its honeycomb, rim and bolts), as robot_face_1's 3/4 picture draws it (face_amber);
+    known(form: the frame's outline and bolts as the side picture has them, px, its cells px and walls mm)."""
     jf_lp, bolts = fam.seated('jaw-front-hex', ((718.5, 498.2), (760.0, 523.0), (770.5, 599.0), (821.5, 642.0), (799.0, 682.5), (636.5, 614.2)),
                               ((744.0, 536.0, 0.94), (792.0, 661.0, 0.90)), fcon.eval_jaw_front_x)
     return fr.profile_ray_honeycomb(jf_lp, 1, fcon.eval_jaw_front_x, JAW_RIM_PX, 10.6, 0.80, 2.26, 0.56, bolts_px=bolts)
@@ -96,7 +101,8 @@ def jaw_frames():
 
 def rimmed_mouth_loop(loop_fn):
     """The mouth display's outline rimmed into its opening between its neighbours and the jaw frames (outlines read
-    through `loop_fn`): what face_partition cuts with the even gap."""
+    through `loop_fn`): what face_partition cuts with the even gap; known(form: how far over its knee the jaw's rail
+    turns, canonical mm)."""
     np = np_mod()
     jf = jaw_front()
     nbr = tuple(loop_fn(k) for k in ('ICHEEK_L_LOOP', 'ICHEEK_R_LOOP', 'OCHEEK_L_LOOP', 'OCHEEK_R_LOOP', 'NOSE_LOOP', 'CHIN_LOOP'))
@@ -123,7 +129,8 @@ def chin_z():
 
 
 def chin_surface():
-    """Smooth chin cap z(x, y): quadratic fit to the chin's coarse hull grid so bilinear cells never crumple the cap."""
+    """Smooth chin cap z(x, y): quadratic fit to the chin's coarse hull grid so bilinear cells never crumple the cap;
+    known(form: the cap over which the grid is fitted and the slope of its flat middle, canonical mm)."""
     import math
     np = np_mod()
     p = fc.cfg()
@@ -139,7 +146,8 @@ def chin_surface():
 
 @fc.cached_panel
 def lower_jaw_and_oled_panels():
-    """Build OLED, bezel, chin and jaw honeycombs."""
+    """Build OLED, bezel, chin and jaw honeycombs; known(form: the display, its bezel and carrier, the chin and the
+    rear jaw frame, front and side px and canonical mm)."""
     fcam, al, prh, np = fr.CANONICAL_CAMERAS['front'], fcon.active_loop, fr.profile_ray_honeycomb, np_mod()
     jf = jaw_front()
     lp = al('MOUTH_LOOP')                          # face_partition's cut of the rimmed outline: the even gap, the jaw frames kept clear

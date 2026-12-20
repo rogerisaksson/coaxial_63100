@@ -9,6 +9,11 @@ from tools.render import face_honeycomb as fh
 FOLD_MM, FOLD_N = 0.9, 6
 
 
+#: An inset goes no further than REACH of the way to the opposite outline; where inset edges cross, their vertices keep
+#: BACK of their way in, round after round.
+REACH, BACK = 0.45, 0.7
+
+
 def clamped_inset(poly_ccw, dist, h_loops=()):
     """`poly_ccw` inset by `dist` px vertex for vertex: each vertex along its corner's bisector by the miter length,
     no further than 0.45 of the way to the opposite outline or a hole, the depth smoothed along the loop; where two
@@ -37,7 +42,7 @@ def clamped_inset(poly_ccw, dist, h_loops=()):
             hitm[k, k] = False
             hitm[k, (k - 1) % n] = False
         reach = np.minimum(reach, np.where(hitm, tt, np.inf).min(1))
-    d = nd.uniform_filter1d(nd.minimum_filter1d(np.minimum(d, 0.45 * reach), 5, mode='wrap'), 5, mode='wrap')
+    d = nd.uniform_filter1d(nd.minimum_filter1d(np.minimum(d, REACH * reach), 5, mode='wrap'), 5, mode='wrap')
     i, j = np.triu_indices(n, 2)
     keep = ~((i == 0) & (j == n - 1))
     i, j = i[keep], j[keep]
@@ -48,7 +53,7 @@ def clamped_inset(poly_ccw, dist, h_loops=()):
         x = (cr(a0, a1, b0) * cr(a0, a1, b1) < 0.0) & (cr(b0, b1, a0) * cr(b0, b1, a1) < 0.0)
         if not x.any():
             return _unbunch(q)
-        d[np.unique(np.r_[i[x], (i[x] + 1) % n, j[x], (j[x] + 1) % n])] *= 0.7
+        d[np.unique(np.r_[i[x], (i[x] + 1) % n, j[x], (j[x] + 1) % n])] *= BACK
     return _unbunch(p + d[:, None] * m)
 
 
@@ -115,10 +120,14 @@ def fold_setup(pixel_loop, cam_spec, eval_plane_z, radius=None):
     return FOLD_MM * 10.0 / max(float(np.linalg.norm(p1 - p0)), 1e-6), depth, inset_fn
 
 
+#: The tones of a printed shell's edge, its round and its wall: a white plate's, the mouth display's round, an amber one's.
+SHELL_EDGE, SHELL_WALL, SCREEN_EDGE, AMBER_EDGE, AMBER_WALL = (214, 217, 224), (64, 68, 76), (174, 173, 184), (212, 144, 52), (118, 78, 28)
+
+
 def edge_colours(col, rim_col):
     """(edge tone, dark wall tone) of a panel of colour `col`: the round and wall a printed shell shows at its edge."""
-    ch_c = (214, 217, 224) if col == fh.SHELL_CF else ((174, 173, 184) if col == fh.MOUTH_SCREEN else ((212, 144, 52) if col == fh.AMBER_GOLD else rim_col))
-    return ch_c, ((64, 68, 76) if col in (fh.SHELL_CF, fh.MOUTH_SCREEN) else ((118, 78, 28) if col == fh.AMBER_GOLD else rim_col))
+    ch_c = SHELL_EDGE if col == fh.SHELL_CF else (SCREEN_EDGE if col == fh.MOUTH_SCREEN else (AMBER_EDGE if col == fh.AMBER_GOLD else rim_col))
+    return ch_c, (SHELL_WALL if col in (fh.SHELL_CF, fh.MOUTH_SCREEN) else (AMBER_WALL if col == fh.AMBER_GOLD else rim_col))
 
 
 #: How far the rolled lid's round darkens toward the wall tone where it faces straight into the socket (share), by
@@ -161,6 +170,11 @@ def bore_ring(hole, centre, axis, cam_spec, eval_plane_z):
                                                                                        cam_spec, eval_plane_z)[0], float) + d * ax3)) for u, v in hole])
 
 
+#: A nostril's floor's tone; a vault within BEHIND_MM of the shell's back, or past it, gets a back of its own that far
+#: behind it.
+NOSTRIL_FLOOR, BEHIND_MM = (54, 56, 60), 0.35
+
+
 def nostril_vault(front, back, ring, depth, thickness, rim_col):
     """A nostril from its opening `front` (head m): its rounded vault `depth` mm deep (rings `ring(s, d)`) narrowing to
     1 - NOSTRIL_RIM_SHRINK of the opening, shaded band by band (NOSTRIL_AO_COLS), its floor, and the shell's back
@@ -170,18 +184,24 @@ def nostril_vault(front, back, ring, depth, thickness, rim_col):
     rgs = [front] + [ring(1 - shm * math.sin(a), depth * (1 - math.cos(a))) for a in (0.5 * math.pi * k / nb for k in range(1, nb + 1))]
     tris = [t for ra, rb, c in zip(rgs[1:], rgs[:-1], ff.NOSTRIL_AO_COLS) for t in fh.stitch_rings(ra, rb, c)]
     r1, b1 = rgs[-1], back
-    if depth > thickness - 0.35:
-        b2 = ring(1.0, depth + 0.35)
+    if depth > thickness - BEHIND_MM:
+        b2 = ring(1.0, depth + BEHIND_MM)
         tris += fh.stitch_rings(b2, b1, rim_col)
         b1 = b2
     fn, bn = r1.mean(0), b1.mean(0)
-    return tris + [(np.stack((fn, r1[(k + 1) % nh], r1[k])), (54, 56, 60)) for k in range(nh)] + [(np.stack((bn, b1[k], b1[(k + 1) % nh])), rim_col) for k in range(nh)]
+    return tris + [(np.stack((fn, r1[(k + 1) % nh], r1[k])), NOSTRIL_FLOOR) for k in range(nh)] + [(np.stack((bn, b1[k], b1[(k + 1) % nh])), rim_col) for k in range(nh)]
+
+
+#: A miter's inset: at most MITER of its width, its bisector's share taken no smaller than LEAN; where a corner turns over
+#: TURNS (its normals' cosine) no more than these shares of its shorter side, back on itself and else; one over
+#: HELD_PX held HOLE_PX off a hole.
+MITER, LEAN, TURNS, BACK_SHARE, TURN_SHARE, HELD_PX, HOLE_PX = 1.48, 0.58, 0.45, 0.28, 0.45, 0.8, 2.4
 
 
 def miter_inset_same_len(poly_ccw, dist, h_loops=()):
     np = fh.np_mod()
     pts, fd = np.asarray(poly_ccw, float), float(dist)
-    n, lim, h_all = len(pts), 1.48 * abs(fd), (np.vstack(h_loops) if (fd > 0.0 and h_loops) else None)
+    n, lim, h_all = len(pts), MITER * abs(fd), (np.vstack(h_loops) if (fd > 0.0 and h_loops) else None)
     out = np.zeros_like(pts)
     for i in range(n):
         e0, e1 = pts[i] - pts[(i - 1) % n], pts[(i + 1) % n] - pts[i]
@@ -190,10 +210,10 @@ def miter_inset_same_len(poly_ccw, dist, h_loops=()):
         mit = n0 + n1
         ml, nd = float(np.linalg.norm(mit)), float(np.dot(n0, n1))
         uv = n0 if ml < 1e-6 else (mit / ml)
-        st = fd if ml < 1e-6 else max(-lim, min(lim, fd / max(0.58, float(np.dot(uv, n0)))))
-        if fd > 0.0 and nd < 0.45:
-            st = min(st, max(0.25, (0.28 if nd < 0.0 else 0.45) * min(l0, l1)))
-        if h_all is not None and st > 0.8:
-            st = min(st, max(0.8, float(np.sqrt(((h_all - pts[i]) ** 2).sum(axis=1)).min()) - 2.4))
+        st = fd if ml < 1e-6 else max(-lim, min(lim, fd / max(LEAN, float(np.dot(uv, n0)))))
+        if fd > 0.0 and nd < TURNS:
+            st = min(st, max(0.25, (BACK_SHARE if nd < 0.0 else TURN_SHARE) * min(l0, l1)))
+        if h_all is not None and st > HELD_PX:
+            st = min(st, max(HELD_PX, float(np.sqrt(((h_all - pts[i]) ** 2).sum(axis=1)).min()) - HOLE_PX))
         out[i] = pts[i] + st * uv
     return out

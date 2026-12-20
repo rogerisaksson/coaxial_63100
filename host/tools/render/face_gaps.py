@@ -174,7 +174,7 @@ def _edge(side, q):
 
 
 def _pct(x):
-    return [round(float(v), 3) for v in np.percentile(x, [10, 50, 90])]
+    return [round(float(v), 3) for v in np.percentile(x, [10, 50, 90])]      # known(the median between its outer deciles)
 
 
 def measure():
@@ -198,13 +198,17 @@ def measure():
             seams[a + '|' + b] = {'n': len(r), 'px': _pct(r[:, 0]), 'mm': _pct(r[:, 1]), 'step_mm': _pct(r[:, 2]),
                                   'offset_mm': _pct(r[:, 3])}
             every += list(r[:, 1])
-    p10, p50, p90 = np.percentile(every, [10, 50, 90]) if every else (np.nan,) * 3
+    p10, p50, p90 = np.percentile(every, [10, 50, 90]) if every else (np.nan,) * 3      # known(the median between its outer deciles)
     off = {k: max(abs(v['offset_mm'][0]), abs(v['offset_mm'][2])) for k, v in seams.items() if k not in STEPPED}
     worst = max(off, key=lambda k: off[k]) if off else None
     return {'seams': seams, 'all': {'p10': round(float(p10), 3), 'p50': round(float(p50), 3), 'p90': round(float(p90), 3),
                                     'spread': round(float(p90 / p10), 3), 'p50_off': round(abs(float(p50) - GAP_MM), 3)},
             'flush': {'worst': worst, 'max_offset_mm': off[worst] if worst else None},
             'shells': shells(pan), 'crumples': crumples(pan, phi)}
+
+
+#: A cap of fewer triangles than this is not judged.
+CAP_TRIS = 150
 
 
 def crumples(pan, phi):
@@ -219,7 +223,7 @@ def crumples(pan, phi):
         ij = np.clip(np.floor(px.mean(1) * SS).astype(int), 0, np.array(phi[n].shape[::-1]) - 1)
         inner = phi[n][ij[:, 1], ij[:, 0]] < -INSET_PX
         t = p[(c[:, None, :] == caps[None]).all(2).any(1) & inner].reshape(-1, 3)
-        if len(t) < 150:
+        if len(t) < CAP_TRIS:
             continue
         _u, first, inv = np.unique(np.round(t, 4), axis=0, return_index=True, return_inverse=True)
         v, f = t[first], inv.reshape(-1, 3)

@@ -141,9 +141,13 @@ def read(ref_dir):
         z_of = _model_z(loop)
         edge, scr = edges(mf[loop], light, z_of), screws((lf, mf[loop]), there, z_of)
         off = [z - float(surf[loop](-x, y)) for x, y, z, _w in edge]
-        out[plate] = {'screws': scr, 'edge': edge, 'off': [round(float(v), 2) for v in np.percentile(off, [10, 50, 90])] if off else [],
+        out[plate] = {'screws': scr, 'edge': edge, 'off': [round(float(v), 2) for v in np.percentile(off, [10, 50, 90])] if off else [],      # known(the median between its outer deciles)
                       'screws_off': [round(z - float(surf[loop](-x, y)), 2) for x, y, z, _m in scr]}
     return out
+
+
+#: A facet's tone is read where the smoothed luminance is over LIT and TONE_IN_PX off what is under SHADED.
+LIT, SHADED = 120.0, 90.0
 
 
 def tones(ref_dir):
@@ -159,7 +163,7 @@ def tones(ref_dir):
         with Image.open(pathlib.Path(ref_dir) / files[view][1]) as im:
             lum = np.asarray(im.convert('RGB'), float) @ np.array([0.299, 0.587, 0.114])
         soft = nd.gaussian_filter(lum, 1.0)
-        clean = (soft > 120.0) & ~np.asarray(nd.binary_dilation(soft < 90.0, iterations=TONE_IN_PX + 1), bool)
+        clean = (soft > LIT) & ~np.asarray(nd.binary_dilation(soft < SHADED, iterations=TONE_IN_PX + 1), bool)
 
         def shown(xy, z):
             u, v, _w, _h = fr.project_uv_batch(np.c_[-xy[:, 0], xy[:, 1], z], files[view][0])

@@ -21,13 +21,17 @@ def _tiara_top(key):
     return np.array([fr.project_ray_z(px, py, cam, fl.eval_wing_z)[0] for px, py in fcon.active_loop('TIARA_LOOP')])
 
 
+#: How far sideways of a crown edge's point the tiara's is sought (mm).
+SIDEWAYS_MM = 5.5
+
+
 def tiara_crown_join(cs=JOIN_C):
     """Per coronal angle `c`: `(c, gap mm, step mm, crown normal)` across the crown-tiara join."""
     t_pts, off, out = _tiara_top(fc.cache_key()[:5]), fc.cfg()['crown_off'] + 2.05, []
     for c in cs:
         cp, cn = fc.sample_crown_dome_mm(fc.s_seam(0, c), c)
         cb = cp + off * cn
-        near = t_pts[np.abs(t_pts[:, 0] - cb[0]) <= 5.5]
+        near = t_pts[np.abs(t_pts[:, 0] - cb[0]) <= SIDEWAYS_MM]
         if len(near):
             top = near[int(np.argmax(near[:, 1]))]
             out.append((float(c), float(np.hypot(cb[1] - top[1], cb[2] - top[2])), float(np.dot(cn, cb - top)), cn))

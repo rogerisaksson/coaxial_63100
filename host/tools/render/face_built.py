@@ -37,19 +37,26 @@ def head_parts(gaze=(0.0, 0.0, 0.02), blink=0.0, brow_lift=0.0, brow_tilt=0.0, s
             else {**out, **{k: v for k, v in expr.items() if k.endswith(('_servos', '_linkages', '_pcb'))}})
 
 
+#: The neck turns from its foot up (m over its origin): its yaw taken up between YAW_FROM and YAW_OVER over it, its nod
+#: between NOD_FROM and NOD_OVER over it; the yaw's axis, how far ahead.
+YAW_FROM, YAW_OVER, NOD_FROM, NOD_OVER, YAW_AHEAD = 0.016, 0.032, 0.036, 0.061, 0.012
+
+
 def neck_skin_tris(nod=0.0, head_yaw=0.0):
     from coaxial.graphics import lit
     from coaxial.graphics.shapes import finer, loft
     np, (nt, hr, *_r) = fl.np_mod(), fl.anchors()
+    # known(form: the worn neck's rings from foot to top and their step, the skin's poles, m)
     c, tris, _uv, _m = loft(finer(NECK_RINGS, -0.040, 0.048, 0.004), lit.paint(fh.NECK_SKIN), poles=(-0.044, 0.050))
     yn = c[:, 1].copy()
+    # known(form: the skin's width and depth, shares of the worn neck's, and how far back it stands, m)
     c[:, 0], c[:, 2] = c[:, 0] * 0.38, c[:, 2] * 0.38 - 0.022
     if head_yaw:
-        wy = np.clip((yn - 0.016) / 0.032, 0.0, 1.0)
+        wy = np.clip((yn - YAW_FROM) / YAW_OVER, 0.0, 1.0)
         a, dx, dz = np.radians(head_yaw * wy * wy * (3.0 - 2.0 * wy)), c[:, 0] - hr[0], c[:, 2] - hr[2]
         c[:, 0], c[:, 2] = hr[0] + np.cos(a) * dx + np.sin(a) * dz, hr[2] - np.sin(a) * dx + np.cos(a) * dz
     if nod:
-        wn = np.clip((yn + 0.036) / 0.061, 0.0, 1.0)
+        wn = np.clip((yn + NOD_FROM) / NOD_OVER, 0.0, 1.0)
         a, cy, cz = np.radians(nod * wn * wn * (3.0 - 2.0 * wn)), c[:, 1].copy(), c[:, 2].copy()
         c[:, 1], c[:, 2] = np.cos(a) * cy - np.sin(a) * cz, np.sin(a) * cy + np.cos(a) * cz
     pts, ntv = c + np.asarray(nt, float), np.asarray(nt, float)
@@ -70,11 +77,11 @@ def neck_armor_local(nod=0.0, head_yaw=0.0):
         c = np.asarray(t, float).copy()
         yn = c[:, 1].copy()
         if head_yaw:
-            wy = np.clip((yn - 0.016) / 0.032, 0.0, 1.0)
-            a, dx, dz = np.radians(head_yaw * wy * wy * (3.0 - 2.0 * wy)), c[:, 0].copy(), c[:, 2] - 0.012
-            c[:, 0], c[:, 2] = np.cos(a) * dx + np.sin(a) * dz, 0.012 - np.sin(a) * dx + np.cos(a) * dz
+            wy = np.clip((yn - YAW_FROM) / YAW_OVER, 0.0, 1.0)
+            a, dx, dz = np.radians(head_yaw * wy * wy * (3.0 - 2.0 * wy)), c[:, 0].copy(), c[:, 2] - YAW_AHEAD
+            c[:, 0], c[:, 2] = np.cos(a) * dx + np.sin(a) * dz, YAW_AHEAD - np.sin(a) * dx + np.cos(a) * dz
         if nod:
-            wn = np.clip((yn + 0.036) / 0.061, 0.0, 1.0)
+            wn = np.clip((yn + NOD_FROM) / NOD_OVER, 0.0, 1.0)
             a, cy, cz = np.radians(nod * wn * wn * (3.0 - 2.0 * wn)), c[:, 1].copy(), c[:, 2].copy()
             c[:, 1], c[:, 2] = np.cos(a) * cy - np.sin(a) * cz, np.sin(a) * cy + np.cos(a) * cz
         out.append((c, col))
@@ -96,7 +103,16 @@ def posed(preset=None, nod=0.0, head_yaw=0.0, plates=True, include_neck=True, **
     return out
 
 
-def _normals(raw, cols, crease=58.0, wh_crease=3.5):
+#: The creases the parts are shaded over (deg between neighbouring facets): a part's where no other is said, its white
+#: plates'; the flat plates' and the displays', the crown's and the neck's, the rest's; white facets', within the
+#: FACET_COS cosine of each other, and the others'.
+CREASE_DEG, WHITE_DEG, FLAT_DEG, CROWN_DEG, REST_DEG, FACET_COS, OTHERS_DEG = 58.0, 3.5, 68.0, 44.0, 50.0, 0.9985, 26.0
+#: The colours that shine: a screw's washer and the camera's glint; an eye display's blue from HARD_BLUE up, and the
+#: mouth's red from GLOW_RED up, which glows.
+WASHER_RGB, GLINT_RGB, HARD_BLUE, GLOW_RED = (90, 96, 104), (236, 244, 255), 36, 120
+
+
+def _normals(raw, cols, crease=CREASE_DEG, wh_crease=WHITE_DEG):
     from tools.render import face_shaded, robot_worn as rw
     return face_shaded.porcelain_split_normals(raw, cols, crease, rw, wh_crease)
 
@@ -111,17 +127,17 @@ def lit_mesh(parts_dict):
         if not tris:
             continue
         raw, cols = np.array([t for t, _c in tris], np.float64), np.array([c for _t, c in tris], np.uint32)
-        crease = 68.0 if key in ('nasal_bridge', 'oled_screen', 'left_eye_oled', 'right_eye_oled', *flat_keys) else (
-            44.0 if key in ('cranium_dome', 'cranium_occipital', 'neck_skin') else 50.0)
+        crease = FLAT_DEG if key in ('nasal_bridge', 'oled_screen', 'left_eye_oled', 'right_eye_oled', *flat_keys) else (
+            CROWN_DEG if key in ('cranium_dome', 'cranium_occipital', 'neck_skin') else REST_DEG)
         faceted = key in ('cranium_frontal', 'nasal_bridge', 'left_maxilla', 'right_maxilla', 'left_brow', 'right_brow')
         from tools.render import face_facet_specs as ffs
-        wh = 68.0 if key == 'oled_screen' else (ffs.NOSE_SHADE_DEG if key == 'nasal_bridge' else (math.degrees(math.acos(0.9985)) if faceted else 26.0))
+        wh = FLAT_DEG if key == 'oled_screen' else (ffs.NOSE_SHADE_DEG if key == 'nasal_bridge' else (math.degrees(math.acos(FACET_COS)) if faceted else OTHERS_DEG))
         vn, fc_ = _normals(raw, cols, crease, wh), raw.reshape(-1, 3)
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
-                 | (cols == fh.BOLT_RIM).all(1) | (cols == (90, 96, 104)).all(1)
-                 | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= 36))
-                 | (cols == (236, 244, 255)).all(1) | ((key == 'neck_skin') & (cols == fh.SHELL_CF).all(1)))
-        glow = (key == 'oled_mouth_graphic') | ((key == 'oled_screen') & (cols[:, 0] >= 120))
+                 | (cols == fh.BOLT_RIM).all(1) | (cols == WASHER_RGB).all(1)
+                 | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= HARD_BLUE))
+                 | (cols == GLINT_RGB).all(1) | ((key == 'neck_skin') & (cols == fh.SHELL_CF).all(1)))
+        glow = (key == 'oled_mouth_graphic') | ((key == 'oled_screen') & (cols[:, 0] >= GLOW_RED))
         flags = (np.uint32(lit.PAINTED) | np.where(glow, np.uint32(lit.GLOW), np.uint32(0))
                  | np.where(gloss, np.uint32(lit.HARD), np.uint32(lit.WOVEN))
                  | (cols[:, 0] << np.uint32(16)) | (cols[:, 1] << np.uint32(8)) | cols[:, 2])
@@ -162,8 +178,13 @@ def render_panel(parts_dict, yaw=0.0, pitch=4.0, width=640, height=840, centre=(
     return Image.fromarray(np.clip(np.rint(ssaa), 0, 255).astype(np.uint8))
 
 
+#: The two sheets: their files, their ground and their labels' tone.
+ORTHO_PNG, EXPRESSIONS_PNG, SHEET_RGB, LABEL_RGB = 'face_artificial_ortho.png', 'face_artificial_expressions.png', (12, 14, 18), (230, 234, 242)
+
+
 def render_sheets(out_dir):
-    """Render `face_artificial_ortho.png` and `face_artificial_expressions.png`."""
+    """Render `face_artificial_ortho.png` and `face_artificial_expressions.png`; known(form: each panel's yaw and
+    pitch, deg, its size and its label's place, px, and the expressions' scale)."""
     from PIL import Image, ImageDraw, ImageFont
     from coaxial.graphics import gpu
     os.makedirs(out_dir, exist_ok=True)
@@ -171,21 +192,21 @@ def render_sheets(out_dir):
     specs = (('FRONT ORTHO', posed('neutral'), 0.0, 1.5), ('3/4 PERSPECTIVE', posed('neutral'), -56.0, 3.0),
              ('SIDE PROFILE', posed('neutral'), -90.0, 1.5), ('BACK X-BRACE & SPINE', posed('neutral'), 180.0, 1.5),
              ('INTERNAL SERVOS & OLED PCB', posed('curious', plates=False), -28.0, 10.0))
-    ortho = Image.new('RGB', (600 * len(specs), 872), (12, 14, 18))
+    ortho = Image.new('RGB', (600 * len(specs), 872), SHEET_RGB)
     po = ImageDraw.Draw(ortho)
     with gpu.LitRaster() as lr:
         for i, (lbl, pts, yw, pt) in enumerate(specs):
             ortho.paste(render_panel(pts, yw, pt, 600, 820, raster=lr), (i * 600, 52))
-            po.text((i * 600 + 20, 16), lbl, fill=(230, 234, 242), font=font)
-        op = os.path.join(out_dir, 'face_artificial_ortho.png')
+            po.text((i * 600 + 20, 16), lbl, fill=LABEL_RGB, font=font)
+        op = os.path.join(out_dir, ORTHO_PNG)
         ortho.save(op)
         names = ('neutral', 'smile', 'curious', 'focused', 'speaking')
-        expr = Image.new('RGB', (560 * len(names), 812), (12, 14, 18))
+        expr = Image.new('RGB', (560 * len(names), 812), SHEET_RGB)
         pe = ImageDraw.Draw(expr)
         for i, nm_ in enumerate(names):
             expr.paste(render_panel(posed(nm_), -24.0, 4.0, 560, 760, scale=3380.0, raster=lr), (i * 560, 52))
-            pe.text((i * 560 + 20, 16), nm_.upper(), fill=(230, 234, 242), font=font)
-        ep = os.path.join(out_dir, 'face_artificial_expressions.png')
+            pe.text((i * 560 + 20, 16), nm_.upper(), fill=LABEL_RGB, font=font)
+        ep = os.path.join(out_dir, EXPRESSIONS_PNG)
         expr.save(ep)
     return op, ep
 
@@ -208,6 +229,12 @@ def _neck_mount_cross(poses):
     return int(nc), int(mc)
 
 
+#: The poses the neck and its mount are checked in: the expression, the head's yaw and its nod (deg), the face's alone and
+#: the whole head's.
+CLEARED = (('neutral', 0.0, 0.0), ('neutral', 60.0, 0.0), ('speaking', -60.0, 25.0))
+CHECKED = (('neutral', 0.0, 0.0), ('speaking', 0.0, 0.0), ('neutral', 60.0, 0.0), ('speaking', -60.0, 25.0))
+
+
 def fast_hull_clear():
     """Fast (`~1s`) hull-dependent collision check."""
     from tools.render import clips
@@ -216,7 +243,7 @@ def fast_hull_clear():
     if (clips.crossed(mv, st) or clips.crossed(p['left_ear_mic'] + p['right_ear_mic'], pl)
             or clips.crossed(p['compute_heatsink'], pl) or clips.crossed(ey, p['inner_liner'])):
         return False
-    nc, mc = _neck_mount_cross((('neutral', 0.0, 0.0), ('neutral', 60.0, 0.0), ('speaking', -60.0, 25.0)))
+    nc, mc = _neck_mount_cross(CLEARED)
     return nc == 0 and mc == 0
 
 
@@ -234,6 +261,10 @@ def preset_crossings(name):
                + clips.crossed(ey, p['chassis'] + p['inner_liner']))
 
 
+#: How the eyes' mounts look down (deg): what gimbal.DOWN_DEG must still be, for the head is laid to it.
+EYES_DOWN_DEG = 15.0
+
+
 def checked():
     """Verify zero crossings, C1 neck clearance, baseline and manifolds."""
     from machine.eyes import gimbal, stereo
@@ -241,7 +272,7 @@ def checked():
     np, pc = fl.np_mod(), {nm_: preset_crossings(nm_) for nm_ in PRESETS}
     bf = head_parts(blink=1.0, plates=True)
     lshut = int(clips.crossed(bf['left_upper_lid'] + bf['right_upper_lid'], bf['left_lower_lid'] + bf['right_lower_lid']))
-    nc, mc = _neck_mount_cross((('neutral', 0.0, 0.0), ('speaking', 0.0, 0.0), ('neutral', 60.0, 0.0), ('speaking', -60.0, 25.0)))
+    nc, mc = _neck_mount_cross(CHECKED)
     neu = head_parts(**PRESETS['neutral'], plates=True)
     cl, cr = (np.vstack([t for t, _c in neu[k]]).mean(0) for k in ('left_camera', 'right_camera'))
     berr = round(1e3 * abs(float(cl[0] - cr[0]) - float(stereo.BASELINE_M)), 2)
@@ -250,7 +281,7 @@ def checked():
           for k in ('cranium_frontal', 'cranium_dome', 'cranium_occipital', 'left_temporal', 'left_mastoid',
                     'nasal_bridge', 'left_brow', 'left_maxilla', 'left_orbital_pillar', 'oled_bezel', 'oled_screen',
                     'compute_heatsink', 'inner_liner')}
-    return {'ok': sum(pc.values()) == 0 and lshut == 0 and nc == 0 and mc == 0 and berr < 1.0 and sum(oe.values()) == 0 and abs(float(gimbal.DOWN_DEG) - 15.0) < 1e-6,
+    return {'ok': sum(pc.values()) == 0 and lshut == 0 and nc == 0 and mc == 0 and berr < 1.0 and sum(oe.values()) == 0 and abs(float(gimbal.DOWN_DEG) - EYES_DOWN_DEG) < 1e-6,
             'preset_cross': pc, 'lid_shut_cross': lshut, 'neck_cross': nc, 'mount_cross': mc,
             'baseline_mm': round(1e3 * float(cl[0] - cr[0]), 2), 'crown_mm': crown_mm, 'open_edges': oe, 'part_count': len(neu)}
 

@@ -68,6 +68,10 @@ def _seams(cache_tok, plate):
     return q, (KDTree(q) if len(q) else None), np.array(up, float), np.array(face, int)
 
 
+#: The seam's points weighed about the nearest one.
+WEIGHED = 48
+
+
 def _band(q, tree, up, x, y, same=None):
     """The band's fall at (x, y) off the seam points `q` (`tree`), the neighbour `up` over the plate at each: where the
     plate stands over its neighbour about the nearest point (weighed over RIM_ALONG_MM along the seam, the one height
@@ -75,7 +79,7 @@ def _band(q, tree, up, x, y, same=None):
     marks the seam's points on the facet (x, y) lies on: the height is weighed over those alone, so where a crease of
     the plate runs out into its seam the band breaks along the crease as the facets do (weighed across it the band
     fell half a millimetre too far on one side and too little on the other)."""
-    d, i = (np.atleast_1d(v) for v in tree.query((abs(float(x)), float(y)), k=min(48, len(q))))
+    d, i = (np.atleast_1d(v) for v in tree.query((abs(float(x)), float(y)), k=min(WEIGHED, len(q))))
     if d[0] >= RIM_MM:
         return 0.0
     w = np.exp(-0.5 * (d * d - d[0] * d[0]) / RIM_ALONG_MM ** 2)
@@ -196,7 +200,7 @@ def _roll(cache_tok, x, y):
     """(how far off the eye's opening (x, y) lies, the roll's width there): the width that of the opening's points
     about the nearest, weighed over RIM_ALONG_MM along the opening."""
     q, tree, wide = _eye(cache_tok)
-    d, i = (np.atleast_1d(v) for v in tree.query((abs(float(x)), float(y)), k=min(48, len(q))))
+    d, i = (np.atleast_1d(v) for v in tree.query((abs(float(x)), float(y)), k=min(WEIGHED, len(q))))
     w = np.exp(-0.5 * (d * d - d[0] * d[0]) / RIM_ALONG_MM ** 2)
     return float(d[0]), float(w @ wide[i] / w.sum())
 
@@ -236,6 +240,10 @@ def _lift(cache_tok, plate, x, y):
     return rim - LID_DEEP * wide * max(0.0, 1.0 - off / wide) ** 2
 
 
+#: A contour's point this far (mm) off the band's width is the outline's own cut through the field, not the band's line.
+OFF_LINE_MM = 0.3
+
+
 @functools.lru_cache(maxsize=8)
 def lines(cache_tok, plate):
     """The bands' inner lines on `plate`, (|x|, y) polylines inside its outline: where it leaves its planes, RIM_MM off
@@ -255,7 +263,7 @@ def lines(cache_tok, plate):
     out = []
     for off, raw in ((RIM_MM, raw) for raw in contourpy.contour_generator(xs, ys, field).lines(RIM_MM)):
         whole = np.asarray(raw, float)
-        on = np.abs(tree.query(whole)[0] - off) < 0.3              # the outline's own cut through the field left out
+        on = np.abs(tree.query(whole)[0] - off) < OFF_LINE_MM              # the outline's own cut through the field left out
         for run in np.split(np.arange(len(whole)), np.nonzero(np.diff(on.astype(int)))[0] + 1):
             line = whole[run]
             arc = np.r_[0.0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))] if len(line) > 1 else np.zeros(1)

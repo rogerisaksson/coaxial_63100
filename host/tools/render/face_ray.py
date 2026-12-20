@@ -122,23 +122,33 @@ def pixel_ray(px, py, preset_id, cam_delta=None):
     return _ray_spec(px, py, CANONICAL_CAMERAS[preset_id], norm_delta(cam_delta, preset_id))
 
 
+#: How far along a ray (canonical mm) the front and 3/4 cameras' surfaces are sought, nearer first, then wider.
+RAY_NEAR, RAY_FAR, RAY_LEAST, RAY_MOST = 900.0, 1320.0, 200.0, 2200.0
+#: A surface's slope is its difference over this far to either side (mm), and over both.
+SLOPE_MM, SLOPE_SPAN_MM = 0.15, 0.30
+
+
 def project_ray_z(px, py, cam_spec, eval_z, dz=0.0, cam_delta=None):
     (ox, oy, oz), (dx, dy, dz_d) = _ray_spec(px, py, cam_spec, cam_delta)
     fdz, ez, isx = float(dz), lambda u, v: float(eval_z(u, v)), 1.0 / HEAD_SX
-    tm = secant_t(lambda t: (oz + t * dz_d) - (ez((ox + t * dx) * isx, oy + t * dy) + fdz), 900.0, 1320.0, 200.0, 2200.0)
+    tm = secant_t(lambda t: (oz + t * dz_d) - (ez((ox + t * dx) * isx, oy + t * dy) + fdz), RAY_NEAR, RAY_FAR, RAY_LEAST, RAY_MOST)
     x, y = (ox + tm * dx) * isx, oy + tm * dy
-    z, nx, ny = ez(x, y) + fdz, -(ez(x + 0.15, y) - ez(x - 0.15, y)) / 0.30, -(ez(x, y + 0.15) - ez(x, y - 0.15)) / 0.30
+    z, nx, ny = ez(x, y) + fdz, -(ez(x + SLOPE_MM, y) - ez(x - SLOPE_MM, y)) / SLOPE_SPAN_MM, -(ez(x, y + SLOPE_MM) - ez(x, y - SLOPE_MM)) / SLOPE_SPAN_MM
     nl = 1.0 / math.sqrt(nx * nx + ny * ny + 1.0)
     return (x, y, z), (nx * nl, ny * nl, nl)
+
+
+#: Such spans along the side camera's rays.
+SIDE_NEAR, SIDE_FAR, SIDE_LEAST, SIDE_MOST = 940.0, 1220.0, 400.0, 1800.0
 
 
 def project_profile_ray_x(px, py, side, cam_spec, eval_abs_x, normal_off=0.0, cam_delta=None):
     (ox, oy, oz), (dx, dy, dz_d) = _ray_spec(px, py, cam_spec, cam_delta)
     ex = lambda u, v: float(eval_abs_x(u, v))
-    tm = secant_t(lambda t: (ox + t * dx) + HEAD_SX * ex(oy + t * dy, oz + t * dz_d), 940.0, 1220.0, 400.0, 1800.0)
+    tm = secant_t(lambda t: (ox + t * dx) + HEAD_SX * ex(oy + t * dy, oz + t * dz_d), SIDE_NEAR, SIDE_FAR, SIDE_LEAST, SIDE_MOST)
     y, z = oy + tm * dy, oz + tm * dz_d
     ax, fs, fo = ex(y, z), float(side), float(normal_off)
-    ny, nz = -(ex(y + 0.15, z) - ex(y - 0.15, z)) / 0.30, -(ex(y, z + 0.15) - ex(y, z - 0.15)) / 0.30
+    ny, nz = -(ex(y + SLOPE_MM, z) - ex(y - SLOPE_MM, z)) / SLOPE_SPAN_MM, -(ex(y, z + SLOPE_MM) - ex(y, z - SLOPE_MM)) / SLOPE_SPAN_MM
     nl = 1.0 / math.sqrt(fs * fs + ny * ny + nz * nz)
     return (fs * ax + fo * fs * nl, y + fo * ny * nl, z + fo * nz * nl), (fs * nl, ny * nl, nz * nl)
 
@@ -146,6 +156,10 @@ def project_profile_ray_x(px, py, side, cam_spec, eval_abs_x, normal_off=0.0, ca
 #: A ray is searched for the surface it meets first over HIT_MM (mm along it, every HIT_MM[2]): the cameras stand 1 100
 #: to 1 200 mm off the head.
 HIT_MM = (500.0, 1700.0, 2.0)
+
+
+#: The crossing found is halved down to nothing in this many steps.
+HALVINGS = 40
 
 
 def ray_hit_abs_x(px, py, cam_spec, eval_abs_x):
@@ -161,7 +175,7 @@ def ray_hit_abs_x(px, py, cam_spec, eval_abs_x):
     if not len(cross):
         return None
     lo, hi = float(ts[cross[0]]), float(ts[cross[0] + 1])
-    for _ in range(40):
+    for _ in range(HALVINGS):
         lo, hi = (lo, 0.5 * (lo + hi)) if g(0.5 * (lo + hi)) >= 0.0 else (0.5 * (lo + hi), hi)
     t = 0.5 * (lo + hi)
     return ((ox + t * dx) / HEAD_SX, oy + t * dy, oz + t * dz)
@@ -213,7 +227,9 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
                             *, col=fh.SHELL_CF, rim_col=fh.SEAM_SILVER, holes_px=(),
                             bolts_px=(), grid_subdiv=None, corner_r_px=6.6, inward_x=0.0, bore_axis=None, fold_radius=None,
                             traced=True):
-    """Watertight camera-ray panel with rounds and bevel; its outline `traced` (simplified first) or laid in lines."""
+    """Watertight camera-ray panel with rounds and bevel; its outline `traced` (simplified first) or laid in lines;
+    known(form: how a plate's back is drawn in toward its middle, its walls and the nostrils' shapes, mm, the bolts'
+    heads and seats, m and mm)."""
     np, _ = fh.np_mod(), grid_subdiv
     folded = col in (fh.SHELL_CF, fh.MOUTH_SCREEN, fh.AMBER_GOLD)
     if folded:                                   # the cap inset by the fold as the camera sees the panel there
@@ -276,6 +292,8 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
 
 
 def _seat_bezel_bolt(bx, by, poly, fw, min_d=11.0):
+    """Bolt (bx, by) moved to sit on the rim `fw` wide of frame `poly`, `min_d` px off its outline at least;
+    known(form: how near a frame's outline and how far off it a bolt sits, shares of the rim's width and side px)."""
     np = fh.np_mod()
     p, q, lo, hi = np.asarray(poly, float), np.array([float(bx), float(by)]), max(0.58 * fw, float(min_d)), max(1.45 * fw, float(min_d) + 8.0)
     ab = np.roll(p, -1, 0) - p
@@ -295,7 +313,8 @@ def _seat_bezel_bolt(bx, by, poly, fw, min_d=11.0):
 
 def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch_px=14.5, fill=0.70,
                           bezel_mm=2.35, chamfer_mm=0.45, frame_col=fh.AMBER_GOLD, rim_col=fh.AMBER_DARK, bolts_px=()):
-    """Profile-ray honeycomb with coaxial screws."""
+    """Profile-ray honeycomb with coaxial screws; known(form: the frame's lugs, rings, corners and bevels, side px and
+    shares of them, the bolts' heads m, how deep they sit mm)."""
     np, cam, sgn, am = fh.np_mod(), CANONICAL_CAMERAS['profile90'], 1.0 if side < 0 else -1.0, frame_col == fh.AMBER_GOLD
     fw, rbp, rip = (min(frame_w_px, 15.0) if am else float(frame_w_px)), 13.6, 7.0
     sm = lambda u, v, w: canon_to_head(project_profile_ray_x(sgn * u, -v, side, cam, lambda y, z: max(6.0, eval_abs_x(y, z) + w / SCALE_M), 0)[0])

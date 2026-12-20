@@ -12,7 +12,7 @@ _NH = (0.0, 0.065, 0.012)
 
 
 def throat_bellows_hoses(to_neck_fn):
-    """Build 3 corrugated throat hoses."""
+    """Build 3 corrugated throat hoses; known(form: the hoses' paths, bellows and upper clamp, canonical mm)."""
     np, zf = np_mod(), lambda y: -0.6 + 2.9 * (((float(y) - 26.0) / 30.0) ** 2)
     ys = np.linspace(-8.0, 56.0, 15)
     hc = csg.sweep(csg.circle2d(3.05, fn=16), [(0.0, float(y), zf(y)) for y in ys], chamfer_ends=0.45, colour=CHASSIS_CF).tris()
@@ -32,6 +32,8 @@ def _canon_to_neck(tris_mm):
 
 
 def _spine_segment_neck(idx):
+    """Vertebra `idx` from the bottom: (left wing, right wing, clevis); known(form: a vertebra's core, wings and
+    knuckle, its tilts rad and places canonical mm, the bolts' heads m)."""
     np, p, is_bot = np_mod(), fc.cfg(), (idx == 0)
     hw_t, hw_b, tail_y, bh = (23.0, 24.0, -18.5, 8.0) if is_bot else (21.6, 22.4, -13.6, 6.2)
     top_y = 9.4 if idx == 3 else 9.0
@@ -51,6 +53,8 @@ def _spine_segment_neck(idx):
 
 
 def _blade_module_left(row):
+    """The left side blade of `row` (0 the lower) in the `neck` frame; known(form: the blade's cylinder, tilts rad,
+    outline, cells and bolts, canonical mm, the bolts' heads m)."""
     np, cyl_r, ct, st, cz, sz = np_mod(), fc.cfg()['blade_r'] + (7.2 if row == 1 else 8.2), math.cos(-0.56), math.sin(-0.56), math.cos(0.11), math.sin(0.11)
     rz_m, (piv_y, piv_z) = np.array([[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]]), ((-14.5, -3.0) if row == 1 else (-42.0, 0.5))
     uv_poly = [(-(s * ct - y * st), s * st + y * ct) for s, y in ((-30.5, 8.6), (12.5, 8.6), (34.5, -8.6), (-8.5, -8.6))]
@@ -65,7 +69,8 @@ def _blade_module_left(row):
 
 
 def neck_hull_panels():
-    """Return `{panel_name: tris}` for neck sleeve, clavicles, trapezius and conduits."""
+    """Return `{panel_name: tris}` for neck sleeve, clavicles, trapezius and conduits; known(form: the struts, hose
+    holders and clips, canonical mm, the bolts' heads m)."""
     slv_l, slv_r, clav_l, clav_r, trap_l, trap_r = fhull.build_neck_and_bust_shells(fc.cfg()['bust_rx'])
     strut_l = (_canon_to_neck(csg.sweep(csg.circle2d(3.0, fn=12), [(12.5, 72.0, -40.5), (14.0, 84.5, -38.5)], chamfer_ends=0.4, colour=CRANIUM_DARK).tris()
                               + csg.extrude(csg.circle2d(4.4, fn=16, at=(84.5, -25.5)), a=19.5, b=24.2, axis=0, colour=CRANIUM_DARK, chamfer=0.45).tris())

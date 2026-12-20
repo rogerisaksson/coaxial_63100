@@ -16,7 +16,8 @@ def _fast_profile_cap(loop_name, eval_abs_x, bezel_mm=2.5, chamfer_mm=0.65):
 
 
 def rebuild_single_group(grps, pid, fast_proxy=False):
-    """Rebuild ONLY `pid`'s `.stl`-quantized triangles."""
+    """Rebuild ONLY `pid`'s `.stl`-quantized triangles; known(form: the parts' bevels, walls and lugs, mm, as the
+    fitter lays them)."""
     ht_v, p = np.asarray(fl.anchors()[2], float), fc.cfg()
     if fast_proxy and pid in ('jaw-front-hex', 'jaw-rear-hex', 'temple-hex-bezels'):
         if pid == 'temple-hex-bezels':

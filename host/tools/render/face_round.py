@@ -15,6 +15,10 @@ import time
 
 #: The stages of a round, in the order they run.
 STAGES = ('shots', 'diffs', 'gaps', 'seams', 'eyes', 'profile', 'frames', 'pixels', 'cast', 'guards')
+#: What a round leaves beside its pictures: its numbers and its report; and the pictures its readers open, ours beside the
+#: reference in front and from the side, and the side's part ids.
+ROUND_JSON, ROUND_MD = 'round.json', 'round.md'
+FRONT_PNG, SIDE_PNG, SIDE_IDS_PNG = 'ref_ours_front.png', 'ref_ours_side.png', 'ids_side.png'
 #: The pictures diffed and zoomed (face_diffs.REGIONS), by the name of their reference | ours file.
 DIFFED = ('front', 'side', 'persp')
 
@@ -51,14 +55,14 @@ def run(ref_dir, out, skip=()):
     from tools.render import face_cast, face_eyes, face_frames, face_gaps, face_profile, face_rules, face_seams, face_shots
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    kept = json.loads((out / 'round.json').read_text(encoding='utf-8')) if (out / 'round.json').exists() else {}
+    kept = json.loads((out / ROUND_JSON).read_text(encoding='utf-8')) if (out / ROUND_JSON).exists() else {}
     res: dict = {'seconds': {}, **{s: kept[s] for s in skip if s in kept}}
     steps = {'shots': lambda: face_shots.shoot(ref_dir, out),
              'diffs': lambda: _diffs(out),
              'gaps': face_gaps.measure,
              'seams': lambda: face_seams.measure(out),
-             'eyes': lambda: face_eyes.measure(out / 'ref_ours_front.png', out),
-             'profile': lambda: face_profile.measure(out / 'ref_ours_side.png', out / 'ids_side.png'),
+             'eyes': lambda: face_eyes.measure(out / FRONT_PNG, out),
+             'profile': lambda: face_profile.measure(out / SIDE_PNG, out / SIDE_IDS_PNG),
              'frames': lambda: face_frames.measure(out),
              'pixels': lambda: _pixels(ref_dir, out),
              'cast': lambda: face_cast.measure(ref_dir, out),
@@ -71,7 +75,7 @@ def run(ref_dir, out, skip=()):
         res['seconds'][name] = round(time.time() - t, 1)
         print('  %-8s %6.1f s' % (name, res['seconds'][name]), flush=True)
     res['rules'] = face_rules.evaluate(res)
-    (out / 'round.json').write_text(json.dumps(res, indent=1, default=str), encoding='utf-8')
+    (out / ROUND_JSON).write_text(json.dumps(res, indent=1, default=str), encoding='utf-8')
     return res
 
 
@@ -123,7 +127,7 @@ def report(res, out, earlier=None):
                                               for pair, r in rows.items()) or 'no two classes seen') for n, rows in cast['plates'].items()]
     lines += ['', '## Pictures', '']
     lines += ['- ' + p.name for p in sorted(pathlib.Path(out).glob('*.png'))]
-    (pathlib.Path(out) / 'round.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    (pathlib.Path(out) / ROUND_MD).write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
 def main(argv=None):
@@ -134,13 +138,13 @@ def main(argv=None):
     ap.add_argument('--against', help="an earlier round's directory: its values beside this round's")
     ap.add_argument('--skip', default='', help='stages left out, comma-separated: ' + ', '.join(STAGES))
     args = ap.parse_args(argv)
-    earlier = json.loads((pathlib.Path(args.against) / 'round.json').read_text(encoding='utf-8')) if args.against else None
+    earlier = json.loads((pathlib.Path(args.against) / ROUND_JSON).read_text(encoding='utf-8')) if args.against else None
     res = run(args.ref_dir, args.out, {s.strip() for s in args.skip.split(',') if s.strip()})
     report(res, args.out, earlier)
     failing = [r for r in res['rules'] if r[-1] == 'FAIL']
     for key, text, v, how, bound, _verdict in failing:
         print('FAIL %-18s %s %s %s  - %s' % (key, _fmt(v), how, _fmt(bound), text))
-    print('%d of %d requirements fail; report: %s' % (len(failing), len(res['rules']), pathlib.Path(args.out) / 'round.md'))
+    print('%d of %d requirements fail; report: %s' % (len(failing), len(res['rules']), pathlib.Path(args.out) / ROUND_MD))
     return 1 if failing else 0
 
 

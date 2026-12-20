@@ -39,6 +39,7 @@ from tools.render.face_jaw import eval_mouth_z, lower_jaw_and_oled_panels  # noq
 
 @functools.lru_cache(maxsize=None)
 def chassis_static():
+    """The head's chassis over the neck's hub; known(form: the chassis's flange, block, frame, deck and ear tubes, m)."""
     yc, rb = anchors()[3], 1e-3 * float(kl.HUB[1])
     yt, ex, fl = yc + 0.0052, csg.extrude, csg.filleted2d
     flng = ex(csg.circle2d(0.036, fn=40), [csg.circle2d(rb + 0.0055, fn=36)], yc + 0.0006, yt, 1, CHASSIS_CF)
@@ -51,6 +52,8 @@ def chassis_static():
 
 
 def eye_socket_cups():
+    """The eyes' socket cups, left and right; known(form: the dark cups behind the eyes' openings and the septum
+    beside the nose, canonical mm and front px)."""
     fc_ = fr.CANONICAL_CAMERAS['front']
     sp = fr.canon_tris_to_head(csg.extrude(csg.box2d((132.0, 152.0), (19.0, 44.0)), a=13.5, b=14.5, axis=0, colour=BAFFLE_DARK, chamfer=0.2).tris())
     mk = lambda lp: fr.camera_ray_planar_panel(fcon.active_loop(lp), fc_, lambda _x, _y: 26.5, (), 0.0, 0.3, 1.4, col=BAFFLE_DARK, rim_col=FRAME_VOID, corner_r_px=0.0)
@@ -58,6 +61,9 @@ def eye_socket_cups():
 
 
 def _clamp_canon_behind_face(p):
+    """Canonical point `p` (mm) held behind the face, inside the temples and the jaw and off the neck's drive, in the
+    head's frame (m); known(form: the liner's room behind each part of the face and the shell, where the part begins
+    and how far behind it the liner lies, canonical mm; round the neck's drive, m)."""
     cp, wy, fx, ax, pz, po = fc.cfg(), float(p[1]), float(p[0]), abs(float(p[0])), float(p[2]), fhull.panel_offset
     if wy < 218.0 and pz > -4.0:
         ym = min(122.0, 100.0 + 0.8 * max(0.0, min(ax, 42.0) - 12.0))
@@ -105,14 +111,16 @@ def _clamp_canon_behind_face(p):
 
 
 def _clamped_liner_pt(phi, yl, off_mm=0.0):
+    """The liner's point at azimuth `phi`, height `yl`, `off_mm` off the shell, held behind the face; known(form: the
+    liner's dip round the ear, mm over rad and mm)."""
     p, (pt, nrm) = fc.cfg(), fc.sample_head_surface_mm(phi, yl)
     return _clamp_canon_behind_face(pt + (off_mm - 16.5 * math.exp(-(((abs(phi) - p['ear_phi']) / 0.62) ** 2 + ((yl - p['ear_y']) / 33.0) ** 2))) * nrm)
 
 
 def eye_lashes():
     """The lashes: ribbons riding 0.15 mm under the plates round the eyes and resting on the eye's display where the
-    plates fall behind it, a ribbon's back (its edge 0.12 under its front, 0.40 deep) as clear of the display as of the
-    plates."""
+    plates fall behind it, a ribbon's back (its edge 0.12 under its front, 0.40 deep) as clear of the display as of
+    the plates; known(form: the ribbons' gap, edges and back, mm, and where the inner cheek ends, |x| mm)."""
     po, ck, gap, front, back = fhull.panel_offset, fc.cache_key(), 0.15, -0.10, -0.50
     oc_z = lambda x, y: ff.eval_faceted_z('ocheek', x, y, plate_z('face-outer-cheeks'), ck)
     ic_z = plate_z('face-inner-cheeks')
@@ -123,6 +131,8 @@ def eye_lashes():
 
 
 def cranial_liner_shells():
+    """The dark liner behind the plates, left and right; known(form: the liner's patches, their spans of azimuth and
+    latitude rad and height mm, offsets mm, walls m, and the midline's beams, canonical mm)."""
     np = np_mod()
     specs = ((0.0, 1.95, 24.0, 56.0, 12, 12), (0.68, 2.28, -55.5, -16.0, 14, 11), (2.28, math.pi, -46.5, -16.0, 12, 7),
              (0.68, 2.52, -16.0, 24.0, 10, 12), (0.0, 0.18, -50.0, 12.0, 9, 4),
@@ -162,6 +172,8 @@ compute_heatsink = fc.compute_heatsink
 
 
 def front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6, fid=None, side=1.0, bev=2.8, seams=(), creases=()):
+    """A face plate of loop `ln` cast through the front camera onto `fn_z`; known(form: a plate's bevel, wall mm,
+    corner radius and outset, front px)."""
     ez, cs = flid.lidded(ln, *(ff.faceted_args(fid, side, fn_z, fr.project_uv_batch, fr.HEAD_SX, fc.cache_key(), seams) if fid else (fn_z, tuple(creases))))
     key = fc.cache_key()                       # a faceted plate's free edges and holes where robot_face_1's 3/4 picture has them
     return fr.camera_ray_planar_panel(ff.eye_seam_mitre(ln, ff.round_eye_loop(ln, fcut.straight(key, ln))), fr.CANONICAL_CAMERAS['front'], ez, cs, bev, bd, th, col=col, rim_col=rim, holes_px=fcut.holes(key, ln),
@@ -186,6 +198,8 @@ def _tiara_band_px():
 
 @fc.cached_panel
 def frontal_panels():
+    """The keystone, the tiara and the two brows; known(form: the plates' bevels and walls, mm, their corners and
+    outsets, front px)."""
     fp, eb, ed, bs = front_plate, fflush.brow_surface(fc.cache_key()), plate_z('forehead-diamond'), fflush.brow_seams(fc.cache_key())
     return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 3.6, JUNCTION_R_PX, bev=0.85),
             'brow_amber_tiara': fp('TIARA_LOOP', frim.tiara(fc.cache_key()), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85, creases=_tiara_band_px()),
@@ -193,10 +207,15 @@ def frontal_panels():
             'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, 'brow', -1.0, 0.75, bs)}
 
 
+#: The surface's slope under a nostril is its difference over this far to either side (mm).
+SLOPE_MM = 0.05
+
+
 def _nostril_bores(holes, ez, cam, axis, design_ry_px=8.6):
     """The nostril openings (recess holes in the nose loop) as round bores along `axis` meeting the surface `ez`: per
     nostril the surface's slope at its centre gives the opening (cylinder through a plane), fitted as the front-view
-    ellipse (centre, radii, angle); the radius is the one whose opening is `design_ry_px` high in front."""
+    ellipse (centre, radii, angle); the radius is the one whose opening is `design_ry_px` high in front; known(form: a
+    nostril's opening, half its height, front px)."""
     np = np_mod()
     out = []
     for h in holes:
@@ -204,7 +223,7 @@ def _nostril_bores(holes, ez, cam, axis, design_ry_px=8.6):
             out.append(h)
             continue
         p = np.asarray(fr.project_ray_z(float(h[0]), float(h[1]), cam, ez)[0], float)
-        d = 0.05
+        d = SLOPE_MM
         a = (ez(p[0] + d, p[1]) - ez(p[0] - d, p[1])) / (2 * d)
         b = (ez(p[0], p[1] + d) - ez(p[0], p[1] - d)) / (2 * d)
 
@@ -225,6 +244,8 @@ def _nostril_bores(holes, ez, cam, axis, design_ry_px=8.6):
 
 @fc.cached_panel
 def cheek_and_nose_panels():
+    """The inner and outer cheeks, the nose and the pillars beside the eyes; known(form: the cheeks', the nose's and
+    the eye pillars' plates and lugs, mm, their cells and bolts, side px)."""
     p, fcam, fp = fc.cfg(), fr.CANONICAL_CAMERAS['front'], front_plate
     zlug = fr.canon_tris_to_head(csg.extrude(csg.filleted2d(csg.box2d((148.0, 153.0), (-26.0, -22.0)), r=0.6), a=55.8, b=57.8, axis=0, colour=CHASSIS_CF, chamfer=0.3).tris())
     sx = p.get('nose_wx', 1.000)
@@ -278,7 +299,7 @@ def static_plates():
 
 @fc.cached_panel
 def ear_microphones():
-    """Build upright ear pods."""
+    """Build upright ear pods; known(form: the pod's rings, its grille and its stand-off, m)."""
     np, p = np_mod(), fc.cfg()
     re_m, pt_mm, nrm0 = p['ear_r'] * fr.SCALE_M, *fc.sample_head_surface_mm(p['ear_phi'], p['ear_y'])
     rc = re_m + 0.0012

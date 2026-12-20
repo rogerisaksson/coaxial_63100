@@ -13,6 +13,15 @@ from tools.render import (
 )
 
 
+#: What a panel's grid is judged by, a pixel off each (the panel's own in all views 1): the front silhouette's where the
+#: panel shows on it and elsewhere, the side view's, the front view's for the cheeks and the temples and for the others,
+#: and the whole silhouette's.
+SIL_W, SIL_W_FAR, SIDE_W, FRONT_W, FRONT_W_FAR, WHOLE_W = 12.0, 0.5, 28.0, 26.0, 8.0, 0.08
+#: The steps a block of a grid is tried by, coarse then fine, and the most a node may stand off (mm); what a step must
+#: gain, and how many pixels of the front view it may cost.
+GRID_STEPS, GRID_MOST, GRID_GAIN, GRID_COST = (1.20, 0.45), 4.5, 4.0, 10
+
+
 def triangulate_panel_grids(refs, cam_deltas, front_outer_x, tuning, loops, head_dr, neck_xz, *, init_grids=None, only_pids=None):
     """Solve smooth `6x6` stereo panel depth grids across native full-res views."""
     gn = fhull.GRID_N
@@ -33,23 +42,23 @@ def triangulate_panel_grids(refs, cam_deltas, front_outer_x, tuning, loops, head
         if is_proxy:
             fgrp.rebuild_single_group(grps, pid, fast_proxy=True)
         s0, cur_pe, pv0 = face_carve.fast_panel_err(grps, refs, pid)
-        f_p0, w_f = pv0['FRONT'].get(pid, 0), (26.0 if pid in ('face-outer-cheeks', 'temple-hex-bezels') else 8.0)
-        w_fsil = 0.5 if pid in ('forehead-wings', 'face-oled-mouth') else 12.0
-        cur_loss = cur_pe + w_fsil * pv0['FRONT']['_sil'] + 28.0 * pv0['SIDE'].get(pid, 0) + w_f * f_p0 + 0.08 * s0
-        for step_mm in (1.20, 0.45):
+        f_p0, w_f = pv0['FRONT'].get(pid, 0), (FRONT_W if pid in ('face-outer-cheeks', 'temple-hex-bezels') else FRONT_W_FAR)
+        w_fsil = SIL_W_FAR if pid in ('forehead-wings', 'face-oled-mouth') else SIL_W
+        cur_loss = cur_pe + w_fsil * pv0['FRONT']['_sil'] + SIDE_W * pv0['SIDE'].get(pid, 0) + w_f * f_p0 + WHOLE_W * s0
+        for step_mm in GRID_STEPS:
             for br in (0, 3):
                 for bc in (0, 3):
                     for sgn in (-1.0, 1.0):
                         pg_c = {k: [list(rw) for rw in v] for k, v in grids.items()}
                         for dr in (0, 1, 2):
                             for dc in (0, 1, 2):
-                                pg_c[pid][br + dr][bc + dc] = max(-4.5, min(4.5, round(pg_c[pid][br + dr][bc + dc] + sgn * step_mm, 3)))
+                                pg_c[pid][br + dr][bc + dc] = max(-GRID_MOST, min(GRID_MOST, round(pg_c[pid][br + dr][bc + dc] + sgn * step_mm, 3)))
                         os.environ['FACE_HULL_JSON'] = fhull.dumps_hull({**h_base, 'panel_grids': pg_c})
                         g_try = dict(grps)
                         fgrp.rebuild_single_group(g_try, pid, fast_proxy=is_proxy)
                         s_c, pe_c, pvc = face_carve.fast_panel_err(g_try, refs, pid)
-                        cl = pe_c + w_fsil * pvc['FRONT']['_sil'] + 28.0 * pvc['SIDE'].get(pid, 0) + w_f * pvc['FRONT'].get(pid, 0) + 0.08 * s_c
-                        if cl < cur_loss - 4.0 and pvc['FRONT'].get(pid, 0) <= f_p0 + 10:
+                        cl = pe_c + w_fsil * pvc['FRONT']['_sil'] + SIDE_W * pvc['SIDE'].get(pid, 0) + w_f * pvc['FRONT'].get(pid, 0) + WHOLE_W * s_c
+                        if cl < cur_loss - GRID_GAIN and pvc['FRONT'].get(pid, 0) <= f_p0 + GRID_COST:
                             grids, grps, cur_pe, cur_loss = pg_c, g_try, pe_c, cl
         if is_proxy:
             os.environ['FACE_HULL_JSON'] = fhull.dumps_hull({**h_base, 'panel_grids': grids})
@@ -84,16 +93,29 @@ STAGE_GROUPS = (
 )
 
 
+#: A stage's score: FOCUS of its panels' overlap, MATCH_W of their match and HIDDEN_W off it a hidden pixel; REST of the whole
+#: head's objective and of each view's match and silhouette, weighed; less what a view under its least match costs (the 3/4
+#: and rear views', the side one's).
+MATCH_W, HIDDEN_W, FOCUS, REST = 18.0, 2e-6, 0.30, 0.70
+FRONT_MATCH_W, SIDE_MATCH_W, FRONT_SIL_W, SIDE_SIL_W, REAR_MATCH_W = 42.0, 34.0, 14.0, 12.0, 8.0
+REAR_LEAST, REAR_COSTS, SIDE_LEAST, SIDE_COSTS = 0.995, -40.0, 0.999, -25.0
+
+
 def _stage_score(rep, focus_panels):
     pp, s, vw = rep['per_panel'], rep['summary'], rep['views']
-    foc = [pp[p]['iou'] + 18.0 * pp[p]['match'] - 2e-6 * pp[p]['occluded_px'] for p in focus_panels if p in pp]
+    foc = [pp[p]['iou'] + MATCH_W * pp[p]['match'] - HIDDEN_W * pp[p]['occluded_px'] for p in focus_panels if p in pp]
     f_val = float(sum(foc) / len(foc)) if foc else float(s['mean_panel_iou'])
     f_vm, s_vm = float(vw['FRONT']['view_match']), float(vw['SIDE']['view_match'])
     pb_min = float(min(vw['PERSP']['view_match'], vw['BACK']['view_match']))
-    pen = (-40.0 if pb_min < 0.995 else 0.0) + (-25.0 if s_vm < 0.999 else 0.0)
-    return (0.30 * f_val + 0.70 * (float(s['objective']) + 42.0 * f_vm + 34.0 * s_vm
-                                   + 14.0 * float(vw['FRONT']['sil_match']) + 12.0 * float(vw['SIDE']['sil_match'])
-                                   + 8.0 * pb_min) + pen)
+    pen = (REAR_COSTS if pb_min < REAR_LEAST else 0.0) + (SIDE_COSTS if s_vm < SIDE_LEAST else 0.0)
+    return (FOCUS * f_val + REST * (float(s['objective']) + FRONT_MATCH_W * f_vm + SIDE_MATCH_W * s_vm
+                                   + FRONT_SIL_W * float(vw['FRONT']['sil_match']) + SIDE_SIL_W * float(vw['SIDE']['sil_match'])
+                                   + REAR_MATCH_W * pb_min) + pen)
+
+
+#: The head's size a candidate must keep (mm): its crown's height, and the cranium's, the face's and the ears' greatest x.
+CROWN_MIN, CROWN_MAX, CRANIUM_MIN, CRANIUM_MAX = 220.0, 229.0, 84.0, 89.5
+FACE_MIN, FACE_MAX, EARS_MIN, EARS_MAX = 74.0, 82.0, 86.0, 91.5
 
 
 def _mesh_worker(pack):
@@ -112,19 +134,29 @@ def _mesh_worker(pack):
     cran_x = 1e3 * float(grps['temple-hex-bezels'][0][:, 0].max())
     face_x = 1e3 * float(grps['face-outer-cheeks'][0][:, 0].max())
     crown_mm = round(1e3 * float(grps['crown-top-plates'][0][:, 1].max() - ht_y), 2)
-    if not (220.0 <= crown_mm <= 229.0 and 84.0 <= cran_x <= 89.5 and 74.0 <= face_x <= 82.0 and 86.0 <= ear_x <= 91.5):
+    if not (CROWN_MIN <= crown_mm <= CROWN_MAX and CRANIUM_MIN <= cran_x <= CRANIUM_MAX and FACE_MIN <= face_x <= FACE_MAX and EARS_MIN <= ear_x <= EARS_MAX):
         return tag_val, cand, hull_json, None
     return tag_val, cand, hull_json, (None, face_carve.stack_groups(grps), True,
                                       {'ok': True, 'crown_mm': crown_mm}, (cran_x, face_x, ear_x))
 
 
+#: The score of a candidate that keeps not its bounds: under any other's.
+BARRED = -99.0
+
+
 def _eval_cand_gpu(ref_dir, tag_val, cand, hull_json, pre, focus_panels):
     if pre is None:
-        return tag_val, cand, hull_json, False, -99.0, {}, {}, {}
+        return tag_val, cand, hull_json, False, BARRED, {}, {}, {}
     os.environ['FACE_TUNE_JSON'] = json.dumps(cand)
     os.environ['FACE_HULL_JSON'] = hull_json
     rep = face_delta.measure(ref_dir, out_dir=None, tag='cand', use_gpu=True, fast_check=True, prebuilt=pre)
     return tag_val, cand, hull_json, bool(rep['checked_ok']), _stage_score(rep, focus_panels), rep['summary'], rep['per_panel'], rep['views']
+
+
+#: A round's share of each knob's step, the last for all later ones; the shares of it tried either way; and the files a
+#: convergence leaves: its last measure, its history.
+ROUND_SCALES, TRIED = (1.0, 0.40), (-1.0, -0.45, 0.45, 1.0)
+FINAL_JSON, HISTORY_JSON = 'delta_final.json', 'convergence_history.json'
 
 
 def converge(ref_dir, out_dir, max_rounds=1, jobs=12, target_front=0.9999, target_other=0.995):
@@ -173,7 +205,7 @@ def converge(ref_dir, out_dir, max_rounds=1, jobs=12, target_front=0.9999, targe
           f'SIDE={rep_rt["views"]["SIDE"]["view_match"] * 100:.4f}% '
           f'min_other={min(rep_rt["views"][k]["view_match"] for k in ("PERSP", "BACK")) * 100:.4f}%', flush=True)
 
-    step_idx, scales = 0, (1.0, 0.40)
+    step_idx, scales = 0, ROUND_SCALES
     if int(max_rounds) > 0:
         with concurrent.futures.ProcessPoolExecutor(max_workers=int(jobs),
                                                     mp_context=multiprocessing.get_context('spawn')) as pool:
@@ -183,12 +215,12 @@ def converge(ref_dir, out_dir, max_rounds=1, jobs=12, target_front=0.9999, targe
                     _, _, _, pre0 = _mesh_worker(('b', best, hull_json, loops_json))
                     _, _, _, ok0, sc0, _sm0, _, vw0 = _eval_cand_gpu(str(ref_dir), 'b', best, hull_json, pre0, focus_panels)
                     if (ok0 and vw0.get('FRONT', {}).get('view_match', 0.0) >= float(target_front)
-                            and vw0.get('SIDE', {}).get('view_match', 0.0) >= 0.999
+                            and vw0.get('SIDE', {}).get('view_match', 0.0) >= SIDE_LEAST
                             and min(vw0[k]['view_match'] for k in ('PERSP', 'BACK')) >= float(target_other)):
                         break
-                    best_sc = sc0 if ok0 else -99.0
+                    best_sc = sc0 if ok0 else BARRED
                     cands = [(k, {**best, k: nv}, hull_json, loops_json) for k in keys
-                             for lo, hi, st in (SEARCH_SPACE[k],) for mul in (-1.0, -0.45, 0.45, 1.0)
+                             for lo, hi, st in (SEARCH_SPACE[k],) for mul in TRIED
                              for nv in (max(lo, min(hi, round(best[k] + mul * st * scale, 6))),) if abs(nv - best[k]) > 1e-7]
                     if not cands:
                         continue
@@ -219,10 +251,10 @@ def converge(ref_dir, out_dir, max_rounds=1, jobs=12, target_front=0.9999, targe
     os.environ['FACE_HULL_JSON'] = fhull.dumps_hull(hull_data)
     os.environ['FACE_TUNE_JSON'] = json.dumps(best)
     rep_fin = face_delta.measure(ref_dir, out_dir=out_dir, tag='final')
-    (out_p / 'delta_final.json').write_text(json.dumps(rep_fin, indent=2), encoding='utf-8')
+    (out_p / FINAL_JSON).write_text(json.dumps(rep_fin, indent=2), encoding='utf-8')
     history.append({'stage': 'final', 'summary': rep_fin['summary'], 'views': rep_fin['views']})
     for k_env in ('FACE_TUNE_JSON', 'FACE_HULL_JSON', 'FACE_CONTOURS_JSON'):
         os.environ.pop(k_env, None)
-    (out_p / 'convergence_history.json').write_text(
+    (out_p / HISTORY_JSON).write_text(
         json.dumps({'best_tuning': best, 'steps_accepted': step_idx, 'history': history}, indent=2), encoding='utf-8')
     return {'tuning': best, 'hull': hull_data, 'loops': loops, 'holes': holes_dict}, history

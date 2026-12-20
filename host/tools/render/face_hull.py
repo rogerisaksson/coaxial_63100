@@ -60,7 +60,8 @@ SIDE_MIDLINE_YZ = (
 
 
 def eval_side_midline_z(y_mm):
-    """Interpolate C1 Catmull-Rom sagittal midline `Z(0, y_mm)` from `robot 1_side.png`."""
+    """Interpolate C1 Catmull-Rom sagittal midline `Z(0, y_mm)` from `robot 1_side.png`; known(form: the midline's
+    slopes past its ends, mm a mm)."""
     pts, fy = SIDE_MIDLINE_YZ, float(y_mm)
     n = len(pts)
     if fy <= pts[0][0]:
@@ -94,9 +95,17 @@ def _lorenzo_decode_2d(res, nr, nc):
     return mat
 
 
+#: The temple's foremost depth where a silhouette's row states none (canonical mm).
+FOREMOST_MM = 14.0
+
+
 def _norm_fo_row(p):
     return (round(float(p[0]), 2), round(float(p[1]), 2), round(float(p[2]), 2),
-            round(float(p[3]), 2), round(float(p[4] if len(p) > 4 else 14.0), 2))
+            round(float(p[3]), 2), round(float(p[4] if len(p) > 4 else FOREMOST_MM), 2))
+
+
+#: A packed table's steps to the unit (millimetres, pixels) and the whole's bound either way.
+FINE, FINER, WHOLE = 4.0, 10.0, 30000
 
 
 def pack_tables_hex(hdr, nxz, pg, fo=DEFAULT_OUTER_X):
@@ -104,8 +113,8 @@ def pack_tables_hex(hdr, nxz, pg, fo=DEFAULT_OUTER_X):
     hny, hnp = len(hdr), len(hdr[0]) if hdr else 0
     nny, nnp = len(nxz), len(nxz[0]) if nxz else 0
     gn, nfo = len(pg[PANEL_ORDER[0]]), len(fo)
-    q5 = lambda x: max(-30000, min(30000, int(round(float(x) * 4.0))))
-    q10 = lambda x: max(-30000, min(30000, int(round(float(x) * 10.0))))
+    q5 = lambda x: max(-WHOLE, min(WHOLE, int(round(float(x) * FINE))))
+    q10 = lambda x: max(-WHOLE, min(WHOLE, int(round(float(x) * FINER))))
     ints = (_lorenzo_encode_2d([[q5(x) for x in r] for r in hdr])
             + _lorenzo_encode_2d([[q5(p[0]) for p in r] for r in nxz])
             + _lorenzo_encode_2d([[q5(p[1]) for p in r] for r in nxz])
@@ -194,6 +203,8 @@ def cam_delta_for(preset_id):
 
 
 def _cr4(p0, p1, p2, p3, t):
+    """The curve through p1 and p2 at share `t`, its slopes their neighbours'; known(the Catmull-Rom spline between p1
+    and p2)."""
     return p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
 
 
@@ -231,22 +242,27 @@ _RAY_F_CACHE: list[Any] = [None, None]
 _PROF_P_CACHE: list[Any] = [None, None]
 
 
+#: The profile's outline is taken this much larger about its centre, and its points as deep as the temple's wall, |x|
+#: canonical mm; what keeps a level edge from dividing by zero.
+GROWN, WALL_X_MM, TINY = 1.03, 62.0, 1e-18
+
+
 def inside_profile_poly(y_mm, z_mm, loop_pts):
     cd = cam_delta_for('profile90')
     if _PROF_P_CACHE[0] != (loop_pts, cd) or _PROF_P_CACHE[1] is None:
         arr = fh.np_mod().asarray(loop_pts, float)
-        poly = (arr.mean(0) + 1.03 * (arr - arr.mean(0))).tolist()
+        poly = (arr.mean(0) + GROWN * (arr - arr.mean(0))).tolist()
         (ox, oy, oz), _t, fwd, right, up, _d, tan_h, _a, w, h, dcx, dcy = fr.cam_basis(fr.CANONICAL_CAMERAS['profile90'], cd, 'profile90')
         _PROF_P_CACHE[0], _PROF_P_CACHE[1] = (loop_pts, cd), (poly, ox, oy, oz, fwd, right, up, 0.5 * w - 0.5 + dcx, 0.5 * h - 0.5 + dcy, 0.5 * h / tan_h)
     poly, ox, oy, oz, fwd, right, up, cx_p, cy_p, sc = _PROF_P_CACHE[1]
-    vx, vy, vz = 62.0 - ox, float(y_mm) - oy, float(z_mm) - oz
+    vx, vy, vz = WALL_X_MM - ox, float(y_mm) - oy, float(z_mm) - oz
     zc = max(1e-6, vx * fwd[0] + vy * fwd[1] + vz * fwd[2])
     x, y = cx_p + sc * (vx * right[0] + vy * right[1] + vz * right[2]) / zc, cy_p - sc * (vx * up[0] + vy * up[1] + vz * up[2]) / zc
     inside, n = False, len(poly)
     for i in range(n):
         x0, y0 = poly[i]
         x1, y1 = poly[(i + 1) % n]
-        if ((y0 > y) != (y1 > y)) and (x < (x1 - x0) * (y - y0) / ((y1 - y0) + 1e-18) + x0):
+        if ((y0 > y) != (y1 > y)) and (x < (x1 - x0) * (y - y0) / ((y1 - y0) + TINY) + x0):
             inside = not inside
     return inside
 
@@ -282,11 +298,15 @@ def front_jaw_max_x(y_mm, z_mm=22.0):
 
 
 def head_dr_mm(phi, y_loc):
+    """The head's fitted offset (mm) at azimuth `phi`, `y_loc` over its centre; known(form: the span of heights of the
+    head's offset grid, mm over the head's centre)."""
     u = (math.atan2(math.sin(float(phi)), math.cos(float(phi))) + math.pi) / (2.0 * math.pi)
     return eval_grid_2d(hull_state()['head_dr'], u, (float(y_loc) + 62.0) / 152.5, periodic_u=True)
 
 
 def default_neck_xz(yv, phi, bust_rx=1.020):
+    """The neck's section (x, z) at height `yv`, azimuth `phi`, before any carving; known(form: the neck's and the
+    bust's sections by height and azimuth, canonical mm)."""
     sa, ca = math.sin(float(phi)), math.cos(float(phi))
     sgn, asa = (1.0 if sa >= 0 else -1.0), abs(sa)
     if yv >= 51.0:
@@ -301,6 +321,9 @@ def default_neck_xz(yv, phi, bust_rx=1.020):
 
 
 def build_neck_and_bust_shells(bust_rx=1.020):
+    """(sleeve left, right, clavicle left, right, trapezius left, right): the neck's and the bust's shells;
+    known(form: the shells' rings, where they are held under the jaw and round the neck's column canonical mm, their
+    walls and bolts m)."""
     np = fh.np_mod()
     nxz = hull_state()['neck_xz']
     hr = np.array([0.0, 0.065, 0.012], float)
@@ -338,15 +361,19 @@ def build_neck_and_bust_shells(bust_rx=1.020):
     return slv_l, slv_r, clav_l, clav_r, trap_l, trap_r
 
 
+#: The file the packed hull stands in, and how many of its characters a line.
+PACKED_PY, PACKED_LINE = 'face_hull_packed.py', 92
+
+
 def bake_hull_into_source(data):
     """Compress and write converged `cam_deltas` and `HULL_PACKED` into `face_hull_packed.py`."""
     global CAM_DELTAS, HULL_PACKED
     cur = hull_state()
     cd = {k: tuple(round(float(x), 4) for x in data.get('cam_deltas', cur['cam_deltas'])[k]) for k in CAM_DELTAS}
     pk = pack_tables_hex(*(data.get(k, cur[k]) for k in ('head_dr', 'neck_xz', 'panel_grids', 'front_outer_x')))
-    hp = 'HULL_PACKED = (\n' + '\n'.join(f"    '{pk[i:i + 92]}'" for i in range(0, len(pk), 92)) + '\n)' if pk else "HULL_PACKED = ''"
+    hp = 'HULL_PACKED = (\n' + '\n'.join(f"    '{pk[i:i + PACKED_LINE]}'" for i in range(0, len(pk), PACKED_LINE)) + '\n)' if pk else "HULL_PACKED = ''"
     cl = ['CAM_DELTAS: dict[str, tuple[float, ...]] = {'] + [f"    '{k}': ({', '.join(f'{x:.4f}' for x in v)})," for k, v in cd.items()] + ['}']
-    p = pathlib.Path(__file__).with_name('face_hull_packed.py')
+    p = pathlib.Path(__file__).with_name(PACKED_PY)
     s = re.sub(r'CAM_DELTAS:\s*dict\[[^\n]+\n(?:\s+[^\n]+\n)*\}', '\n'.join(cl), p.read_text(encoding='utf-8'), count=1)
     p.write_text(re.sub(r"HULL_PACKED\s*=\s*(?:''|\(\n(?:\s+'[^']*'\n)+\))", hp, s, count=1), encoding='utf-8', newline='\n')
     CAM_DELTAS, HULL_PACKED, _BAKED_CACHE[:], _HULL_CACHE[:] = cd, pk, [None, None], [None, None]
@@ -366,10 +393,15 @@ MOUTH_LIP_TEX = (
 )
 
 
+#: The lips' texture: its rows, its columns from the midline out, its channels' step.
+LIP_ROWS, LIP_COLS, LIP_STEP = 18, 24, 2.0
+
+
 def mouth_lip_albedo(nv=32, nu=40):
-    """Decode and bilinearly upsample crisp 18x24 REF-calibrated OLED lip albedo."""
+    """Decode and bilinearly upsample crisp 18x24 REF-calibrated OLED lip albedo; known(form: the texture's last rows
+    and columns, its samples to lay)."""
     np = fh.np_mod()
-    ha = np.clip(np.cumsum(np.frombuffer(zlib.decompress(base64.b64decode(MOUTH_LIP_TEX)), np.int8).reshape(18, 24, 3).astype(int), 1) * 2.0, 0, 255)
+    ha = np.clip(np.cumsum(np.frombuffer(zlib.decompress(base64.b64decode(MOUTH_LIP_TEX)), np.int8).reshape(LIP_ROWS, LIP_COLS, 3).astype(int), 1) * LIP_STEP, 0, 255)
     gv, gu = np.linspace(0, 17, nv), np.linspace(0, 23, nu)
     iv, iu = np.minimum(16, gv.astype(int))[:, None], np.minimum(22, gu.astype(int))[None, :]
     dv, du = (gv - iv[:, 0])[:, None, None], (gu - iu[0])[:, None]

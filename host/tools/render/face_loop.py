@@ -139,6 +139,10 @@ def _smoothing(nr, nc):
     return out
 
 
+#: More pixels than any picture has wrong: what a fit starts under, and what a candidate that breaks an invariant scores.
+NEVER = 1 << 62
+
+
 def sil_wrong(refs, mp):
     """Silhouette pixels in disagreement over the four views' head rows (antialiased reference pixels left out)."""
     tot = 0
@@ -159,7 +163,7 @@ def crown_flow(ref_dir, iters=12, log=print):
     grid, lap = np.array(fv.spec()['dr'], float), _smoothing(nr, nc)
     apex = basis([(s, 0.0) for s in APEX_S]) - basis([(s, APEX_C) for s in APEX_S])
     static_pack()
-    best, step, was = (1 << 62, grid.copy()), STEP, os.environ.get('FACE_VAULT_JSON')
+    best, step, was = (NEVER, grid.copy()), STEP, os.environ.get('FACE_VAULT_JSON')
     with gpu.LitRaster() as lr:
         try:
             for it in range(iters + 1):
@@ -335,7 +339,7 @@ def layout_search(ref_dir, rounds=8, jobs=None, log=print):
         def score(built):
             plates, ok = built
             if not ok:
-                return 1 << 62
+                return NEVER
             pos, mat = np.concatenate([sp[0], liner[0], plates[0]]), np.concatenate([sp[1], liner[1], plates[1]])
             tot = 0
             for v, pid, _f in fd.VIEWS:

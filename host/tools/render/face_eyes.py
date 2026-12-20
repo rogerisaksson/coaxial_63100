@@ -15,11 +15,15 @@ UP, SPUR_PX = 4, 20
 LID_AT = (0.2, 0.35, 0.5, 0.65, 0.8)
 
 
+#: How far the picture is smoothed before its dark is told (px); the corners, this share of the opening at either end.
+SOFT_PX, CORNERS = 0.7, 0.15
+
+
 def opening(L, box):
     """The eye opening in luminance picture L within `box`: the dark through the box's centre at half way between
     the plate's white and the eye's dark, holes filled, the seam grooves cut off; a mask UP times finer."""
     u0, u1, v0, v1 = box
-    sub = nd.gaussian_filter(np.asarray(L, float)[v0:v1, u0:u1], 0.7)
+    sub = nd.gaussian_filter(np.asarray(L, float)[v0:v1, u0:u1], SOFT_PX)
     big = np.asarray(nd.zoom(sub, UP, order=3, mode='nearest', grid_mode=True), float)
     dark = big < 0.5 * (np.percentile(sub, 90) + np.percentile(sub, 8))
     found: Any = nd.label(dark)
@@ -31,7 +35,7 @@ def opening(L, box):
     core = np.asarray(nd.binary_opening(eye, structure=xx * xx + yy * yy <= r * r), bool)
     xs = np.nonzero(eye.any(0))[0]
     middle = np.zeros_like(eye)
-    middle[:, int(xs.min() + 0.15 * np.ptp(xs)):int(xs.max() - 0.15 * np.ptp(xs))] = True
+    middle[:, int(xs.min() + CORNERS * np.ptp(xs)):int(xs.max() - CORNERS * np.ptp(xs))] = True
     eye &= ~(middle & ~core)
     parts: Any = nd.label(eye)
     lab2, n2 = parts
@@ -56,6 +60,10 @@ def shape(mask, box, side):
             'inner': inner, 'lids': lids}
 
 
+#: The picture of both eyes, and the outlines' tones in it: robot_face_1's, ours.
+EYES_PNG, REF_RGB, OUR_RGB = 'eyes.png', (255, 60, 60), (60, 230, 255)
+
+
 def measure(pair_path, out=None, k=3):
     """Both eyes, robot_face_1's and ours: overlap (IoU), shapes, and the worst overlap and width-over-height
     mismatch; with `out`, eyes.png (ours, robot_face_1's outlines red and ours cyan, x k)."""
@@ -71,7 +79,7 @@ def measure(pair_path, out=None, k=3):
     res['max_aspect_off'] = round(max(abs(res[s]['ours']['aspect'] / res[s]['ref']['aspect'] - 1.0) for s in EYES), 4)
     res['max_aspect_over'] = round(max(res[s]['ours']['aspect'] / res[s]['ref']['aspect'] - 1.0 for s in EYES), 4)
     if out is not None:
-        _overlay(ours, masks, pathlib.Path(out) / 'eyes.png', k)
+        _overlay(ours, masks, pathlib.Path(out) / EYES_PNG, k)
     return res
 
 
@@ -81,7 +89,7 @@ def _overlay(ours, masks, path, k):
     pic = np.repeat(np.repeat(0.5 * ours[v0:v1, u0:u1], k, 0), k, 1)
     for side, (a, b) in masks.items():
         bu, bv = EYES[side][0] - u0, EYES[side][2] - v0
-        for m, col in ((a, (255, 60, 60)), (b, (60, 230, 255))):
+        for m, col in ((a, REF_RGB), (b, OUR_RGB)):
             ys, xs = np.nonzero(m ^ np.asarray(nd.binary_erosion(m), bool))
             py = ((bv + (ys + 0.5) / UP) * k).astype(int).clip(0, pic.shape[0] - 1)
             px = ((bu + (xs + 0.5) / UP) * k).astype(int).clip(0, pic.shape[1] - 1)

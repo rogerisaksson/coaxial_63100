@@ -163,6 +163,10 @@ def screws(cache_tok, plate):
                  if x < 0.0 and abs(miss) <= SCREW_MISS_PX and any(np.hypot(-x - hx, y - hy) < SCREW_MM for hx, hy in holes))
 
 
+#: Where the brow meets the nose's root it is held at this share of its own height as laid and this of the nose's.
+ROOT_BROW, ROOT_NOSE = 0.65, 0.35
+
+
 @functools.lru_cache(maxsize=2)
 def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
     """{plate: {facet: (a, b, c)}}: z = a |x| + b y + c, the creases' two sides meeting exactly along them."""
@@ -202,7 +206,7 @@ def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
         put(((('brow', facet('brow', xi, yi)), xi, yi, 1.0),), float(tiara_fn(xi, yi)), TIARA_W)
     br_laid, ic_laid, nose_fn = _laid('brow', cache_tok), _laid('icheek', cache_tok), fnose.nose_surface(False)[0]
     outer = (('brow', 'DIAMOND_LOOP', fs.plate_z('forehead-diamond'), KEYSTONE_W),
-             ('brow', 'NOSE_LOOP', lambda x, y: 0.65 * float(br_laid(x, y)) + 0.35 * float(nose_fn(x, y)), ROOT_W),
+             ('brow', 'NOSE_LOOP', lambda x, y: ROOT_BROW * float(br_laid(x, y)) + ROOT_NOSE * float(nose_fn(x, y)), ROOT_W),
              ('icheek', 'MOUTH_LOOP', ic_laid, MOUTH_W))
     lack = fjaw.lip_lack()
     for p, nb, fn, w in outer:

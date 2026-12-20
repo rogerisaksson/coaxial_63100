@@ -71,6 +71,11 @@ def pack_id_group(pid, tris_list, shift):
     return arr, mat.astype(np.uint32)
 
 
+#: The neck's sheath, in the id picture as in the fitter's: its tone; and the gaze the eyes are pictured with, PRESETS'
+#: neutral (rad: yaw, pitch, turned in).
+SHEATH_RGB, AHEAD = (24, 26, 30), (0.0, 0.0, 0.02)
+
+
 def build_id_groups_stl():
     """`{pid: (pos_f32, mat_u32)}` of the `.stl`-quantized part groups, torso frame."""
     from coaxial.graphics import lit
@@ -81,16 +86,17 @@ def build_id_groups_stl():
     fp, cp, jp = fl.frontal_panels(), fl.cheek_and_nose_panels(), fl.lower_jaw_and_oled_panels()
     ears, tv_l, tv_r = fl.ear_microphones(), *fc.temporal_amber_vents()
     mp, ocp = fc.mastoid_armor_plates(), fc.occipital_panels()
-    eyes_d = face_built.eyes_posed((0.0, 0.0, 0.02))
+    eyes_d = face_built.eyes_posed(AHEAD)
     expr = face_built.expressions_posed(0.0, 0.0, 0.0, 0.0, 0.0)
     lash_l, lash_r = fl.eye_lashes()
     cup_l, cup_r = fl.eye_socket_cups()
     lin_l, lin_r = fl.cranial_liner_shells()
     nk = fc.neck_armor_panels()
-    c_sh, tr_sh, _u, _m = loft(finer(NECK_RINGS, -0.040, 0.048, 0.004), lit.paint((24, 26, 30)), poles=(-0.044, 0.050))
-    c_sh[:, 0] *= 0.38
-    c_sh[:, 2] = c_sh[:, 2] * 0.38 - 0.022
-    sheath = [(c_sh[t], (24, 26, 30)) for t in tr_sh]
+    # known(form: the worn neck's rings from foot to top and their step, the sheath's poles, m)
+    c_sh, tr_sh, _u, _m = loft(finer(NECK_RINGS, -0.040, 0.048, 0.004), lit.paint(SHEATH_RGB), poles=(-0.044, 0.050))
+    c_sh[:, 0] *= 0.38                           # known(form: the sheath's width, a share of the worn neck's)
+    c_sh[:, 2] = c_sh[:, 2] * 0.38 - 0.022       # known(form: the sheath's depth, such a share, and how far back it stands, m)
+    sheath = [(c_sh[t], SHEATH_RGB) for t in tr_sh]
     wings_t = fp.get('brow_amber_tiara') or (fp.get('brow_amber_arch_L', []) + fp.get('brow_amber_arch_R', []))
 
     head_g = {
@@ -130,6 +136,10 @@ def build_id_tris_stl():
 cam_delta_for = fc.active_cam_delta
 
 
+#: A raster's pixel under this in every channel shows nothing.
+SHOWN = 18.0
+
+
 def raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
     from coaxial.graphics import lit
     cd = cam_delta_for(preset_id)
@@ -157,7 +167,7 @@ def raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
     d_id, rgba_id = (lr.raster(pos_id, nrm_cam, uv0, mat_id, idx_id, m1, cam1, centre, reach)
                      if lr is not None else lit.splat((pos_id, nrm_cam, mat_id, uv0), m1, cam1, centre))
     rgb_i = rgba_id[..., :3].astype(np.float32)
-    cad_m = (d_id > 0.0) & (rgb_i.max(axis=2) > 18.0)
+    cad_m = (d_id > 0.0) & (rgb_i.max(axis=2) > SHOWN)
     pal = np.array(list(PART_IDS.values()), np.float32)
     pal_u = pal / np.linalg.norm(pal, axis=1, keepdims=True)
     part_idx = np.zeros((h, w), np.int32)
@@ -172,6 +182,19 @@ def raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
 
 _chamfer_px, get_refs = _fdr.chamfer_px, _fdr.get_refs
 _save_png, _save_full_res_diffs = _fdr.save_png, _fdr.save_full_res_diffs
+
+
+#: The face's part of a picture: above this share of its height in front, past this share of its width from the side.
+FRONT_SHARE, SIDE_SHARE = 0.62, 0.36
+#: A pixel's alpha from CLEAR to SOLID is the silhouette's soft edge, left out.
+CLEAR, SOLID = 12, 244
+#: How a pixel is told white and amber along the seams (channels 0 to 255): its brightest channel, its red over its blue
+#: at most; its red, its red over its blue.
+WHITE_TOP, WHITE_RB, AMBER_R, AMBER_RB = 110.0, 36.0, 68.0, 26.0
+#: The distance told between a part and one that does not show (px).
+NOT_SHOWN_PX = 99.0
+#: The objective: the panels' overlap, the silhouette's and the head's, less a share of the outlines' distance (px).
+PANELS_W, SIL_W, HEAD_W, CHAMFER_W = 0.40, 0.35, 0.25, 0.002
 
 
 def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, fast_check=False, prebuilt=None):
@@ -213,9 +236,9 @@ def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, 
         sil_iou = float((ref_fg & cad_fg).sum() / max(1, (ref_fg | cad_fg).sum()))
         head_iou = float((ref_fg[:h_cut] & cad_fg[:h_cut]).sum() / max(1, (ref_fg[:h_cut] | cad_fg[:h_cut]).sum()))
         yy_s, xx_s = np.mgrid[0:h_cut, 0:w]
-        f_roi = (yy_s < int(0.62 * h)) if preset_id == 'front' else ((xx_s >= int(0.36 * w)) if preset_id == 'profile90' else np.ones((h_cut, w), dtype=bool))
+        f_roi = (yy_s < int(FRONT_SHARE * h)) if preset_id == 'front' else ((xx_s >= int(SIDE_SHARE * w)) if preset_id == 'profile90' else np.ones((h_cut, w), dtype=bool))
         b_sil = ref_fg[:h_cut] ^ np.asarray(ndimage.binary_erosion(ref_fg[:h_cut]), dtype=bool)
-        aa_hd = ((rd['rgba'][:h_cut, :, 3] >= 12) & (rd['rgba'][:h_cut, :, 3] <= 244)) | np.asarray(ndimage.binary_dilation(b_sil, iterations=4), dtype=bool)
+        aa_hd = ((rd['rgba'][:h_cut, :, 3] >= CLEAR) & (rd['rgba'][:h_cut, :, 3] <= SOLID)) | np.asarray(ndimage.binary_dilation(b_sil, iterations=4), dtype=bool)
         sil_raw = int((ref_fg[:h_cut] ^ cad_fg[:h_cut]).sum())
         sil_err = int(((ref_fg[:h_cut] ^ cad_fg[:h_cut]) & f_roi & (~aa_hd)).sum())
         sil_match = 1.0 - float(sil_err) / canvas_n
@@ -235,7 +258,7 @@ def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, 
             p_raw = int((mr ^ mc).sum())
             p_match = 1.0 - float(p_err) / canvas_n
             occluded = int((mr & (part_idx > 0) & (~mc) & (~aa_seam)).sum())
-            p_ch = _chamfer_px(mr, mc) if mr.any() and mc.any() else 99.0
+            p_ch = _chamfer_px(mr, mc) if mr.any() and mc.any() else NOT_SHOWN_PX
             v_panels[pid] = {'match': round(p_match, 6), 'raw_match': round(1.0 - float(p_raw) / canvas_n, 6),
                              'err_px': p_err, 'raw_err_px': p_raw, 'iou': round(p_iou, 4),
                              'occluded_px': occluded, 'chamfer_px': round(p_ch, 2)}
@@ -243,10 +266,10 @@ def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, 
 
         seam_roi = np.asarray(ndimage.binary_dilation(p_edges[:h_cut], iterations=4), dtype=bool) & (ref_fg[:h_cut] | cad_fg[:h_cut])
         rr_h, cr_h = ref_rgb[:h_cut].astype(float), cad_rgb[:h_cut].astype(float)
-        r_cls = np.where((rr_h.max(axis=2) > 110.0) & ((rr_h[..., 0] - rr_h[..., 2]) < 36.0), 2,
-                         np.where((rr_h[..., 0] > 68.0) & ((rr_h[..., 0] - rr_h[..., 2]) > 26.0), 1, 0))
-        c_cls = np.where((cr_h.max(axis=2) > 110.0) & ((cr_h[..., 0] - cr_h[..., 2]) < 36.0), 2,
-                         np.where((cr_h[..., 0] > 68.0) & ((cr_h[..., 0] - cr_h[..., 2]) > 26.0), 1, 0))
+        r_cls = np.where((rr_h.max(axis=2) > WHITE_TOP) & ((rr_h[..., 0] - rr_h[..., 2]) < WHITE_RB), 2,
+                         np.where((rr_h[..., 0] > AMBER_R) & ((rr_h[..., 0] - rr_h[..., 2]) > AMBER_RB), 1, 0))
+        c_cls = np.where((cr_h.max(axis=2) > WHITE_TOP) & ((cr_h[..., 0] - cr_h[..., 2]) < WHITE_RB), 2,
+                         np.where((cr_h[..., 0] > AMBER_R) & ((cr_h[..., 0] - cr_h[..., 2]) > AMBER_RB), 1, 0))
         aa_all = np.asarray(ndimage.binary_dilation(p_edges[:h_cut], iterations=2), dtype=bool)
         seam_roi_m = (1.0 - float(((r_cls != c_cls) & seam_roi & (~aa_all)).sum()) / max(1, int(seam_roi.sum()))) if (lit_pack is not None and seam_roi.any()) else 1.0
         pm_m = float(np.mean([v['match'] for v in v_panels.values()])) if v_panels else sil_match
@@ -272,7 +295,7 @@ def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, 
     min_vw = float(min(v['view_match'] for v in view_metrics.values()))
     pm_m, pr_m, pi_m = (float(np.mean([v[k] for v in per_panel.values()])) for k in ('match', 'raw_match', 'iou'))
     occ_tot = int(sum(v['occluded_px'] for v in per_panel.values()))
-    obj = 0.40 * pi_m + 0.35 * sil_m + 0.25 * head_m - 0.002 * ch_m - 1e-6 * occ_tot
+    obj = PANELS_W * pi_m + SIL_W * sil_m + HEAD_W * head_m - CHAMFER_W * ch_m - 1e-6 * occ_tot
     summary = {'mean_sil_iou': round(sil_m, 4), 'mean_head_sil_iou': round(head_m, 4),
                'mean_sil_match': round(sil_mm, 6), 'mean_view_match': round(vw_m, 6),
                'min_view_match': round(min_vw, 6), 'mean_chamfer_px': round(ch_m, 2),

@@ -42,6 +42,8 @@ EYE_BLENDED, EYE_FLOORED = (), ('ocheek',)
 
 
 def _eye_soft_w(ax, fy):
+    """The share of a plate laid soft round the eye at (|x|, y); known(form: the soft zone's ellipse about the eye and
+    the share of it the softness falls over, canonical mm)."""
     fa, f_y = abs(float(ax)), float(fy)
     t = max(0.0, min(1.0, (1.38 - math.hypot((fa - 25.0) / 16.5, (f_y - 140.0) / 13.0)) / 0.58))
     return t * t * (3.0 - 2.0 * t)
@@ -57,9 +59,13 @@ def _plane_coeffs(p0, p1, p2):
     return (a, b, z0 - a * x0 - b * y0)
 
 
+#: Further than any facet (px or mm, squared or not): where a nearest one's search starts.
+FAR = 1e18
+
+
 def _tri_d2(qx, qy, x0, y0, x1, y1, x2, *, y2):
     """Squared distance from `(qx, qy)` to the facet triangle's edges."""
-    d2 = 1e18
+    d2 = FAR
     for ax, ay, bx, by in ((x0, y0, x1, y1), (x1, y1, x2, y2), (x2, y2, x0, y0)):
         dx, dy = bx - ax, by - ay
         t = min(1.0, max(0.0, ((qx - ax) * dx + (qy - ay) * dy) / max(dx * dx + dy * dy, 1e-12)))
@@ -158,7 +164,7 @@ def facet_only(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
 def _on_facets(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
     abs_x, _pts3, _tris, t_info = poly_data(pid, base_fn, cache_tok, seams, laid)
     qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
-    best_d2, z_f = 1e18, 0.0
+    best_d2, z_f = FAR, 0.0
     for x0, y0, x1, y1, x2, y2, den, pa, pb, pc in t_info:
         if abs(den) < 1e-12:
             continue
@@ -182,6 +188,11 @@ def eval_faceted_z(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
     return (w * float(base_fn(x, y)) + (1.0 - w) * z_f) if w > 1e-4 else z_f
 
 
+#: An edge is no crease where its ends lie this far into the soft round of the eye, or its two facets' normals' cosine is
+#: over FLAT (3.1 deg).
+SOFT, FLAT = 0.35, 0.9985
+
+
 def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None, seams=()):
     """Return interior 3D crease segments outside the soft periorbital zone."""
     np = fh.np_mod()
@@ -196,9 +207,9 @@ def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=
     sgn = float(side) if abs_x else 1.0
     us, vs, _w, _h = project_uv_batch(np.array([(sgn * x, y, z) for x, y, z in pts3], float), 'front')
     uv = [(float(us[i]), -float(vs[i])) for i in range(len(pts3))]
-    keep = lambda u, v: pid not in EYE_BLENDED or _eye_soft_w(0.5 * (pts3[u][0] + pts3[v][0]), 0.5 * (pts3[u][1] + pts3[v][1])) < 0.35
+    keep = lambda u, v: pid not in EYE_BLENDED or _eye_soft_w(0.5 * (pts3[u][0] + pts3[v][0]), 0.5 * (pts3[u][1] + pts3[v][1])) < SOFT
     segs = tuple((uv[u], uv[v]) for (u, v), adj in e_adj.items()
-                 if len(adj) == 2 and keep(u, v) and float(np.dot(nrms[adj[0]], nrms[adj[1]])) < 0.9985)
+                 if len(adj) == 2 and keep(u, v) and float(np.dot(nrms[adj[0]], nrms[adj[1]])) < FLAT)
     from tools.render import face_floor as ffloor
     return segs + (ffloor.kinks(pid, side, base_fn, project_uv_batch, cache_tok, seams) if pid in EYE_FLOORED else ()) + _rim_lines(pid, side, base_fn, project_uv_batch, cache_tok, seams)
 
@@ -262,6 +273,12 @@ def round_eye_loop(ln, loop_pts):
     return (pts[:i0] + arc + pts[i1 + 1:]) if i0 <= i1 else (arc + pts[i1 + 1:i0])
 
 
+#: The lower lid's seam (front px): the plate's corner is sought within SEAM_PX of it; a point BELOW_PX under the lid's line
+#: and within BEVEL_PX of the corner is the bevel's, one nearer than NEAR_PX and within OFF_PX of the next's line a needless
+#: one.
+SEAM_PX, BELOW_PX, BEVEL_PX, NEAR_PX, OFF_PX = 15.0, 1.5, 12.0, 9.0, 0.65
+
+
 def eye_seam_mitre(ln, loop_pts):
     """Extend a cheek plate's lower-lid seam corner sharply to the lower lid line, trimming collinear bevel points."""
     if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
@@ -272,20 +289,20 @@ def eye_seam_mitre(ln, loop_pts):
     oc, ic = side(_OC_EYE_ARC), side(_IC_UPPER_ARC)
     seam, lid = oc[-1], (max(ic[0], ic[-1], key=lambda q: q[1]), oc[-2])
     k = min(range(len(out)), key=lambda i: math.hypot(out[i][0] - seam[0], out[i][1] - seam[1]))
-    if math.hypot(out[k][0] - seam[0], out[k][1] - seam[1]) < 15.0:
+    if math.hypot(out[k][0] - seam[0], out[k][1] - seam[1]) < SEAM_PX:
         a, b = out[k - 1], out[(k + 1) % len(out)]
         up, down = (a, b) if a[1] < b[1] else (b, a)
         c = _crossing(down, out[k], *lid)
         if c is not None and c[1] < out[k][1]:
-            below = lambda q: q[1] > lid[0][1] + (q[0] - lid[0][0]) * (lid[1][1] - lid[0][1]) / (lid[1][0] - lid[0][0]) + 1.5
-            collin = lambda ref, cur: (math.hypot(cur[0] - c[0], cur[1] - c[1]) < 9.0
+            below = lambda q: q[1] > lid[0][1] + (q[0] - lid[0][0]) * (lid[1][1] - lid[0][1]) / (lid[1][0] - lid[0][0]) + BELOW_PX
+            collin = lambda ref, cur: (math.hypot(cur[0] - c[0], cur[1] - c[1]) < NEAR_PX
                                        and abs((cur[0] - c[0]) * (ref[1] - c[1]) - (cur[1] - c[1]) * (ref[0] - c[0]))
-                                       / max(math.hypot(ref[0] - c[0], ref[1] - c[1]), 1e-9) < 0.65)
+                                       / max(math.hypot(ref[0] - c[0], ref[1] - c[1]), 1e-9) < OFF_PX)
             rot = out[k:] + out[:k]
             rot = [rot[0]] + (rot[1:][::-1] if up is a else rot[1:])
             rest = rot[1:]
             for _ in range(4):
-                if rest and below(rest[0]) and math.hypot(rest[0][0] - c[0], rest[0][1] - c[1]) < 12.0:
+                if rest and below(rest[0]) and math.hypot(rest[0][0] - c[0], rest[0][1] - c[1]) < BEVEL_PX:
                     rest = rest[1:]
             while len(rest) >= 2 and collin(rot[-1], rest[0]):
                 rest = rest[1:]
@@ -311,7 +328,7 @@ def lid_radius(ln):
     lens, (r0, r1) = [math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]) for k in range(2)], (m / fold.FOLD_MM for m in LID_ROUND_MM)
 
     def r(u, v):
-        best = (1e18, 0, 0.0)
+        best = (FAR, 0, 0.0)
         for k in range(2):
             (ax, ay), (bx, by) = pts[k], pts[k + 1]
             t = min(1.0, max(0.0, ((u - ax) * (bx - ax) + (v - ay) * (by - ay)) / lens[k] ** 2))
@@ -344,9 +361,14 @@ def _drawn_in(cx, cy):
     return 450.0 + sd * max(0.0, abs(cx - 450.0) - half * (1.0 - nose_width_px(cy)))
 
 
+#: Of the nose's traced holes those under NOSTRIL_ROW (front px) are its nostrils, or between them within BETWEEN_PX of the
+#: midline, where none is bored; a nostril's turn (rad) arching it inward.
+NOSTRIL_ROW, BETWEEN_PX, NOSTRIL_TURN = 662, 10, 0.36
+
+
 def sculpt_nose_holes(raw_holes, sx):
     """Build nose bores (drawn in with the nose, _drawn_in) plus strictly two arched rounded elliptical nostrils."""
     return tuple((450 + (-1 if cx < 450 else 1) * NOSTRIL_X * sx, NOSTRIL_Y, NOSTRIL_RX * sx, NOSTRIL_RY,
-                  (-1 if cx < 450 else 1) * 0.36, 0) if (cy > 662 and abs(cx - 450) > 10) else (_drawn_in(cx, cy), cy, h[2] * sx, h[3], h[4], h[5])
+                  (-1 if cx < 450 else 1) * NOSTRIL_TURN, 0) if (cy > NOSTRIL_ROW and abs(cx - 450) > BETWEEN_PX) else (_drawn_in(cx, cy), cy, h[2] * sx, h[3], h[4], h[5])
                  for h in raw_holes for cx, cy in ((450 + (h[0] - 450) * sx, float(h[1])),)
-                 if not (cy > 662 and abs(cx - 450) <= 10))
+                 if not (cy > NOSTRIL_ROW and abs(cx - 450) <= BETWEEN_PX))

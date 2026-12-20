@@ -101,6 +101,10 @@ def shifted_grids(curve):
     return grids
 
 
+#: The heights the shift is printed at (canonical mm: from, to, step).
+TOLD_FROM, TOLD_TO, TOLD_STEP = 60, 212, 8
+
+
 def main(argv=None):
     """Measure the face's lag behind the side reference profile; `--write` bakes the shifted grids."""
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
@@ -111,7 +115,7 @@ def main(argv=None):
     curve = lag_curve(s)
     print('lag mm: mean %+.2f, |max| %.2f over %d rows; forehead span y %.1f-%.1f, |x| %.1f-%.1f'
           % (s[:, 1].mean(), np.abs(s[:, 1]).max(), len(s), *forehead_span()))
-    for q in range(60, 212, 8):
+    for q in range(TOLD_FROM, TOLD_TO, TOLD_STEP):
         print('  y %3d  shift %+.2f' % (q, curve(q)))
     if args.write:
         fhull.bake_hull_into_source({'panel_grids': shifted_grids(curve)})

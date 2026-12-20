@@ -30,6 +30,7 @@ def centre_dip_mm(ax, fy):
 
 
 def eval_cranio_z(ax, fy):
+    """The forehead's surface at (|x|, y); known(form: the forehead's law, its drop, width and power, canonical mm)."""
     ax, fy, s = abs(float(ax)), float(fy), fc.sstep
     z0 = fhull.eval_side_midline_z(min(206.0, max(105.0, fy)))
     rx = 52.0 - 3.2 * s(172.0, 202.0, fy)
@@ -42,7 +43,8 @@ eval_wing_z = eval_cranio_z
 
 
 def _orbit_dish_mm(ax, fy):
-    """The shallow dish the midface sinks round the eye; flat beside the nose, as robot_face_1's mask is."""
+    """The shallow dish the midface sinks round the eye; flat beside the nose, as robot_face_1's mask is; known(form:
+    the dish's depth, place and widths, canonical mm)."""
     return 1.8 * math.exp(-(((abs(float(ax)) - 18.5) / 12.0) ** 2 + ((float(fy) - 138.2) / 12.0) ** 2))
 
 
@@ -54,6 +56,7 @@ BROW_FLAT_MM, BROW_FLAT_FULL_Y, BROW_FLAT_NONE_Y = 4.6, 160.0, 176.0
 
 
 def eval_brow_z(x, y):
+    """The brow's surface at (x, y); known(form: the brow's arch over the forehead's law, canonical mm)."""
     ax, fy = abs(float(x)), float(y)
     arch = 2.1 * math.exp(-(((ax - 23.0) / 18.0) ** 2 + ((fy - 158.5) / 8.0) ** 2))
     rx = 52.0 - 3.2 * fc.sstep(172.0, 202.0, fy)
@@ -66,6 +69,8 @@ NASION = (3.0, 139.5, 3.1, 5.2, 10.0)
 
 
 def _eval_midface_z(ax, fy):
+    """The midface's surface at (|x|, y), the nasion's saddle in it; known(form: the midface's law, its slopes, drop,
+    width and power, canonical mm)."""
     d, yv, wu, wl, wx = NASION
     z0 = (67.00 + 0.05 * (fy - 125.0) - 0.11 * max(0.0, fy - 142.0)
           - d * math.exp(-(((fy - yv) / (wu if fy > yv else wl)) ** 2) - (ax / wx) ** 2))
@@ -74,21 +79,24 @@ def _eval_midface_z(ax, fy):
 
 
 def eval_icheek_z(x, y):
-    """The midface law, receding beside the nose from the mouth seam up under the eye: 1.0 mm at the mouth seam
-    (y 100, where the cheek stands 0.64 mm over the mouth), 1.6 mm under the eye (y 135), gone above the eye by y 165
-    and toward the outer cheek's seam by |x| 26."""
+    """The midface law, receding beside the nose from the mouth seam up under the eye: 1.0 mm at the mouth seam (y
+    100, where the cheek stands 0.64 mm over the mouth), 1.6 mm under the eye (y 135), gone above the eye by y 165 and
+    toward the outer cheek's seam by |x| 26; known(form: where the recess begins and ends, canonical mm)."""
     ax, fy, s = abs(float(x)), float(y), fc.sstep
     return _eval_midface_z(ax, fy) - s(26.0, 12.0, ax) * (1.0 + 0.6 * s(100.0, 135.0, fy)) * s(165.0, 148.0, fy)
 
 
 def _brow_tuck_mm(ax, fy):
     """How far the outer cheek tucks under the brow's lower edge above the eye: rising toward the eye's inner corner,
-    held to the brow seam (y over 146) so the seam to the inner cheek stays as flat as the midface."""
+    held to the brow seam (y over 146) so the seam to the inner cheek stays as flat as the midface; known(form: the
+    tuck's line, depth and power, canonical mm)."""
     u = (min(137.0, float(fy)) - 103.5) / 28.0 - (abs(float(ax)) - 10.5) / 18.5
     return 10.4 * ((0.5 * (u + math.hypot(u, 0.18))) ** 1.45) * fc.sstep(146.0, 154.0, fy)
 
 
 def eval_ocheek_z(x, y):
+    """The outer cheek's surface at (x, y); known(form: where the cheek turns into the brow, the eye's corner and the
+    temple, canonical mm)."""
     ax, fy, s = abs(float(x)), float(y), fc.sstep
     wb = s(137.0, 148.0, fy) * s(31.0, 43.0, ax)
     ey = 0.16 * s(138.0, 145.5, fy) * s(150.5, 146.5, fy) * s(34.5, 27.5, ax)
@@ -103,7 +111,8 @@ KEY_X, KEY_Y, KEY_H, KEY_LEAN = 13.5, 178.5, 14.5, 0.211
 
 
 def _eval_diamond_z(x, y):
-    """The cranium under the keystone's tent, leant back from its foot."""
+    """The cranium under the keystone's tent, leant back from its foot; known(form: the tent's foot and height over
+    the forehead, mm)."""
     fy = float(y)
     return (eval_cranio_z(x, fy) + 0.30 + 0.70 * max(0.0, 1.0 - abs(float(x)) / KEY_X - abs(fy - KEY_Y) / KEY_H)
             - KEY_LEAN * max(0.0, fy - (KEY_Y - KEY_H)))
@@ -161,7 +170,8 @@ ORBIT_RECESS_MM = 0.85
 
 
 def _orbit_recess(ax, fy):
-    """Medial orbital recess (mm) of the inner cheek between the nostril top and the brow root."""
+    """Medial orbital recess (mm) of the inner cheek between the nostril top and the brow root; known(form: where the
+    recess begins and ends, canonical mm)."""
     s = fc.sstep
     return ORBIT_RECESS_MM * s(122.0, 136.0, fy) * s(151.0, 144.0, fy) * s(20.0, 11.0, ax)
 
@@ -178,7 +188,8 @@ def icheek_planes():
 
 
 def icheek_laid(x, y):
-    """The inner cheek as laid (|x|, y): its law cut by its laid planes and recessed into the medial eye socket."""
+    """The inner cheek as laid (|x|, y): its law cut by its laid planes and recessed into the medial eye socket;
+    known(form: a point over the edge, canonical mm)."""
     ax, fy = abs(float(x)), float(y)
     p, d, u, ((x0, y0), (x1, y1)) = ICHEEK_P, ICHEEK_D, _strip_laid(ICHEEK_P), ICHEEK_EDGE
     upper = ((ax - x0) * (y0 - y1) + (fy - y0) * (x1 - x0)) * ((12.0 - x0) * (y0 - y1) + (120.0 - y0) * (x1 - x0)) > 0.0
@@ -190,9 +201,14 @@ def icheek_laid(x, y):
 KINK_MM = 2.0
 
 
+#: Taken for the shell's distance under the cheek where there is no shell (mm).
+NO_SHELL_MM = 50.0
+
+
 def icheek_kinks(step=0.25):
     """Where the inner cheek's surface (plate_z) changes piece, as canonical (|x|, y) polylines: the edge between its
-    planes P, D and arm, and where the eye's clearance shell rises over them: the creases its triangulation follows."""
+    planes P, D and arm, and where the eye's clearance shell rises over them: the creases its triangulation follows;
+    known(form: the box the plate lies in and the arm's edge across it, canonical mm)."""
     import contourpy
     import numpy as np
     planes = icheek_planes()
@@ -202,7 +218,7 @@ def icheek_kinks(step=0.25):
     shell = np.vectorize(lambda x, y: eye_floor_z(x, y, ICHEEK_EYE_CLEAR))(gx, gy)
     from tools.render import face_rim as frim
     out = [list(planes[3]), [(x, planes[4]) for x in (4.0, 14.0, 24.0, 34.0)], *(list(ln) for ln in frim.lines(fc.cache_key(), 'icheek'))]
-    for field in (np.where(np.isfinite(shell), face - shell, 50.0),):
+    for field in (np.where(np.isfinite(shell), face - shell, NO_SHELL_MM),):
         for raw_line in contourpy.contour_generator(xs, ys, field).lines(0.0):
             line = np.asarray(raw_line, float)
             arc = np.r_[0.0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
@@ -227,7 +243,8 @@ def icheek_crease_px(side):
 
 
 def icheek_plane(x, y, planes):
-    """The inner cheek's solved facet surface at (|x|, y) of `planes` (P, D, arm, edge, arm_y)."""
+    """The inner cheek's solved facet surface at (|x|, y) of `planes` (P, D, arm, edge, arm_y); known(form: a point
+    over the edge, canonical mm)."""
     p, d, arm, ((x0, y0), (x1, y1)), arm_y = planes
     upper = ((x - x0) * (y0 - y1) + (y - y0) * (x1 - x0)) * ((12.0 - x0) * (y0 - y1) + (120.0 - y0) * (x1 - x0)) > 0.0
     a, b, c = arm if y > arm_y else p if upper else d

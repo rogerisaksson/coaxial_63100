@@ -10,6 +10,8 @@ from tools.render.face_surfaces import EYE_R, EYE_RIM, EYE_ZC
 
 
 def rod(p0, p1, r=0.00080, col=fh.TITANIUM):
+    """A link rod between the points `p0` and `p1` (m); known(form: a link rod's ends and collars, m; none is drawn
+    between ends nearer than 3 mm)."""
     np = fl.np_mod()
     a, b = np.asarray(p0, float), np.asarray(p1, float)
     ln = float(np.linalg.norm(b - a))
@@ -21,6 +23,8 @@ def rod(p0, p1, r=0.00080, col=fh.TITANIUM):
 
 
 def micro_servo(at, axis, ang, hlen=0.0054, hdir=(0.0, 0.0, 1.0), dual=False, sgn=1.0):
+    """A micro servo at `at` along `axis`, its horn turned `ang`: (case, horn, the horn's end, its other end);
+    known(form: a micro servo's case, ears and horn, m)."""
     np, (cx, cy, cz), ai = fl.np_mod(), (float(v) for v in at), {'x': 0, 'y': 1, 'z': 2}[axis]
     hx, hy, hz = ((0.0048, 0.0042, 0.0046), (0.0042, 0.0048, 0.0046), (0.0042, 0.0046, 0.0048))[ai]
     ur, vr = (((-hy, hy), (-hz, hz)), ((-hz, hz), (-hx, hx)), ((-hx, hx), (-hy, hy)))[ai]
@@ -37,13 +41,15 @@ def micro_servo(at, axis, ang, hlen=0.0054, hdir=(0.0, 0.0, 1.0), dual=False, sg
 
 
 def oled_driver_module():
+    """The mouth display's driver board; known(form: the display driver's board, chip and ribbon, m)."""
     return (csg.extrude(csg.filleted2d(csg.box2d((-0.0085, 0.0085), (0.022, 0.040)), r=0.002), a=0.048, b=0.051, axis=2, colour=(18, 22, 26), chamfer=0.0004).tris()
             + csg.extrude(csg.filleted2d(csg.box2d((-0.0050, 0.0050), (0.026, 0.036)), r=0.0008), a=0.0465, b=0.048, axis=2, colour=fh.BAFFLE_DARK, chamfer=0.0002).tris()
             + csg.sweep(csg.box2d((-0.0045, 0.0045), (-0.0004, 0.0004)), [(0.0, 0.022, 0.050), (0.0, 0.018, 0.062), (0.0, 0.020, 0.072)], chamfer_ends=0.0001, colour=fh.MIC_GOLD).tris())
 
 
 def eye_oled_local():
-    """Build undeformed pure spherical eye OLED with circular iris and camera hole."""
+    """Build undeformed pure spherical eye OLED with circular iris and camera hole; known(form: the display's rings
+    and their colours, m)."""
     np, fn, r_eye, zc, r_max = fl.np_mod(), 68, EYE_R, EYE_ZC, EYE_RIM
     ang = np.linspace(0.0, 2.0 * math.pi, fn, endpoint=False)
     ca, sa = np.cos(ang), np.sin(ang)
@@ -63,7 +69,8 @@ def eye_oled_local():
 
 @functools.lru_cache(maxsize=None)
 def camera_and_gimbal_local():
-    """Build camera module and 2-axis gimbal ring."""
+    """Build camera module and 2-axis gimbal ring; known(form: the camera's and the ring's turned profiles and the
+    pins, m)."""
     cam = (rev([(0.0, 0.0024), (0.0050, 0.0024), (0.0058, 0.0010), (0.0058, -0.0020), (0.0046, -0.0052),
                 (0.00255, -0.0058), (0.00255, -0.00735), (0.00215, -0.00745), (0.00215, -0.00685), (0.0, -0.00685)], fn=40, col=CHASSIS_CF)
            + rev([(0.0, -0.00680), (0.00214, -0.00680), (0.00214, -0.00738), (0.00135, -0.00762), (0.0, -0.00770)], fn=36, col=OPTIC_DARK)
@@ -75,7 +82,7 @@ def camera_and_gimbal_local():
 
 
 def moving_rest():
-    """Build brow shutter and eyelids."""
+    """Build brow shutter and eyelids; known(form: the brow's and the lids' patches, m, the lids' arcs deg)."""
     from machine.eyes import gimbal, stereo
     np, ex = np_mod(), 0.5 * float(stereo.BASELINE_M)
     piv = np.array([ex, float(gimbal.EYES[1]), float(gimbal.EYES[2])]) - gimbal.mounted('left') @ (0.0, 0.0, -float(gimbal.LEVER['left']))
@@ -91,7 +98,8 @@ def moving_rest():
 
 
 def eyes_posed(gaze):
-    """Pose stereo cameras, eye OLEDs, 2-axis gimbals and servos."""
+    """Pose stereo cameras, eye OLEDs, 2-axis gimbals and servos; known(form: the gaze servos', the rocker's, the
+    lugs' and the links' places, m)."""
     from machine.eyes import gimbal, sightline as gm, stereo
     np = fl.np_mod()
     gz = (max(-gm.YAW, min(gm.YAW, float(gaze[0]))), max(gm.PITCH[0], min(gm.PITCH[1], float(gaze[1]))),
@@ -126,7 +134,8 @@ def eyes_posed(gaze):
 
 
 def expressions_posed(blink, brow_lift, brow_tilt, smile, jaw_open):
-    """Pose brows, eyelids, OLED PCB and mouth pixels."""
+    """Pose brows, eyelids, OLED PCB and mouth pixels; known(form: the servos' and links' places, m, and how far each
+    shape moves at its full share, m, deg and rad)."""
     np = fl.np_mod()
     bl, blf = max(0.0, min(1.0, float(blink))), max(-1.0, min(1.0, float(brow_lift)))
     btl, sm, jw = max(-1.0, min(1.0, float(brow_tilt))), max(-1.0, min(1.0, float(smile))), max(0.0, min(1.0, float(jaw_open)))

@@ -10,10 +10,14 @@ VALLEY_LUM = 25.0
 RUN_MM = 4.0
 
 
+#: Two points 10 mm apart in depth on the midline (canonical mm), by which the side camera's scale is read.
+SCALE_FROM, SCALE_TO = (0.0, 120.0, 40.0), (0.0, 120.0, 50.0)
+
+
 def px_per_mm():
     """The side camera's px per mm of depth."""
     from tools.render import face_ray as fr
-    u = fr.project_uv_batch(np.array([(0.0, 120.0, 40.0), (0.0, 120.0, 50.0)]), 'profile90')[0]
+    u = fr.project_uv_batch(np.array([SCALE_FROM, SCALE_TO]), 'profile90')[0]
     return abs(float(u[1] - u[0])) / 10.0
 
 
@@ -33,6 +37,10 @@ def _consistent(rows, key):
     return d[np.array(keep, bool)] if keep else d[:0]
 
 
+#: How far the side picture is smoothed (px); a pixel is a part's where its channels lie this near its id, summed.
+SOFT_PX, ID_NEAR = 0.7, 40
+
+
 def measure(pair_path, ids_path):
     """Per row of the side picture through the inner cheek: its front (nose) and back (outer cheek) edges in ours
     (the part-id map) and robot_face_1's seams there (the front-most valley between 12 mm behind our back edge and
@@ -40,10 +48,10 @@ def measure(pair_path, ids_path):
     front); per seam the consistent rows' count, median and largest offset."""
     from tools.render import face_delta as fd, face_diffs as fdf
     ref, _ours = fdf.halves(pair_path)
-    L = nd.gaussian_filter(fdf.lum(ref), 0.7)
+    L = nd.gaussian_filter(fdf.lum(ref), SOFT_PX)
     with Image.open(ids_path) as ids_im:
         ids = np.asarray(ids_im.convert('RGB'), int)
-    hit = lambda pid: np.abs(ids - np.array(fd.PART_IDS[pid])).sum(2) < 40
+    hit = lambda pid: np.abs(ids - np.array(fd.PART_IDS[pid])).sum(2) < ID_NEAR
     cheek, nose, k = hit('face-inner-cheeks'), hit('face-nose'), px_per_mm()
     rows = []
     for r in np.nonzero(cheek.any(1))[0]:

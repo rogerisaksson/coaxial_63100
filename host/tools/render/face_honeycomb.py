@@ -51,6 +51,8 @@ def rev(rz, axis=2, at=(0.0, 0.0), fn=36, col=TITANIUM):
 
 
 def _surface_frame(grid, wall, chamfer, ref):
+    """(the grid, its normals off `ref`, its steps along and across, its normals, the chamfer); known(form: a
+    chamfer's most, a share of its wall)."""
     np = np_mod()
     g = np.asarray(grid, float).copy()
     for _ in range(2):
@@ -66,7 +68,8 @@ def _surface_frame(grid, wall, chamfer, ref):
 
 
 def shell_patch(grid, wall=0.0026, chamfer=0.00055, col=CRANIUM_DARK, ref=(0.0, 0.115, 0.015), rim_col=CRANIUM_RIM):
-    """Build a watertight contoured armor panel with a distinct bevel rim (`rim_col`)."""
+    """Build a watertight contoured armor panel with a distinct bevel rim (`rim_col`); known(form: its chamfer's
+    draw-in, shares of its edge rows)."""
     np = np_mod()
     g, du, dv, nrm, ch = _surface_frame(grid, wall, chamfer, ref)
     nu, nv = g.shape[:2]
@@ -92,17 +95,22 @@ def shell_patch(grid, wall=0.0026, chamfer=0.00055, col=CRANIUM_DARK, ref=(0.0, 
     return tris
 
 
+#: A normal nearer y than this (its y share) is crossed with x; what stands in for a zero divisor.
+STEEP, TINY = 0.9, 1e-18
+
+
 def _basis(nrm):
     np = np_mod()
     n = np.asarray(nrm, float)
     n /= max(float(np.linalg.norm(n)), 1e-12)
-    e1 = np.cross(np.array([0.0, 1.0, 0.0]) if abs(float(n[1])) < 0.9 else np.array([1.0, 0.0, 0.0]), n)
+    e1 = np.cross(np.array([0.0, 1.0, 0.0]) if abs(float(n[1])) < STEEP else np.array([1.0, 0.0, 0.0]), n)
     e1 /= max(float(np.linalg.norm(e1)), 1e-12)
     return e1, np.cross(n, e1), n
 
 
 def socket_bolt(pt, nrm, r_out=0.0022, h_out=0.0005, col_rim=BOLT_RIM, col_sock=BOLT_SOCK, fn=24):
-    """Build flush 6-lobe Torx bolt (or counterbore seat when `SCREW_FREE_PANELS` is active)."""
+    """Build flush 6-lobe Torx bolt (or counterbore seat when `SCREW_FREE_PANELS` is active); known(form: the bolt's
+    head, lobes, bore and the counterbore's seat, m and shares of the head's size)."""
     np, ro, (e1, e2, n) = np_mod(), float(r_out), _basis(nrm)
     p0, is_screw = np.asarray(pt, float), (col_rim == BOLT_RIM)
     if SCREW_FREE_PANELS and is_screw:
@@ -145,14 +153,22 @@ def stitch_rings(ra, rb, col):
     return [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((ra[k], ra[kn], rb[kn])), col), (np.stack((ra[k], rb[kn], rb[k])), col))]
 
 
+#: A bolt's normal, where none is given, is taken over this depth under it (m).
+UNDER_M = 0.002
+
+
 def _add_bolts(surf_fn, off, bolts_uv, bolt_r, nrm_fn=None):
     np, o, tris = np_mod(), float(off), []
     for bu, bv in bolts_uv:
         u, v = float(bu), float(bv)
         bp = np.asarray(surf_fn(u, v, o), float)
-        bn = np.asarray(nrm_fn(u, v), float) if nrm_fn is not None else bp - np.asarray(surf_fn(u, v, o - 0.002), float)
+        bn = np.asarray(nrm_fn(u, v), float) if nrm_fn is not None else bp - np.asarray(surf_fn(u, v, o - UNDER_M), float)
         tris += socket_bolt(bp, bn, r_out=float(bolt_r))
     return tris
+
+
+#: The most passes the diagonals are flipped in; the shares of a relaxed point's own place and its neighbours' mean.
+FLIPS, KEEP, DRAWN = 30, 0.45, 0.55
 
 
 def _subdiv_cap_and_rim(p_out, p_ch, max_edge):
@@ -164,11 +180,11 @@ def _subdiv_cap_and_rim(p_out, p_ch, max_edge):
     tris = [(int(t[0]), int(t[1]), int(t[2])) for t in foot.ears(np.asarray(verts, float))]
     ek = lambda u, v: (u, v) if u < v else (v, u)
     d2 = lambda a, b: (verts[a][0] - verts[b][0]) ** 2 + (verts[a][1] - verts[b][1]) ** 2
-    q2 = lambda a, b, c: ((verts[b][0] - verts[a][0]) * (verts[c][1] - verts[a][1]) - (verts[b][1] - verts[a][1]) * (verts[c][0] - verts[a][0])) / max(d2(a, b) + d2(b, c) + d2(c, a), 1e-18)
+    q2 = lambda a, b, c: ((verts[b][0] - verts[a][0]) * (verts[c][1] - verts[a][1]) - (verts[b][1] - verts[a][1]) * (verts[c][0] - verts[a][0])) / max(d2(a, b) + d2(b, c) + d2(c, a), TINY)
 
     def _flip():
         lck = {ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
-        for _ in range(30):
+        for _ in range(FLIPS):
             he = {e: val for ti, (a, b, c) in enumerate(tris) for e, val in (((a, b), (ti, c)), ((b, c), (ti, a)), ((c, a), (ti, b)))}
             ue, used, fl = {ek(u, v) for u, v in he}, set(), 0
             for (a, b), (t1, c) in list(he.items()):
@@ -192,7 +208,7 @@ def _subdiv_cap_and_rim(p_out, p_ch, max_edge):
                 nb.discard(u)
                 if u not in fxd and len(nb) > 2:
                     p0, n = verts[u], len(nb)
-                    verts[u] = (0.45 * p0[0] + 0.55 * sum(verts[w][0] for w in nb) / n, 0.45 * p0[1] + 0.55 * sum(verts[w][1] for w in nb) / n)
+                    verts[u] = (KEEP * p0[0] + DRAWN * sum(verts[w][0] for w in nb) / n, KEEP * p0[1] + DRAWN * sum(verts[w][1] for w in nb) / n)
                     if any(q2(*tris[ti]) <= 1e-4 for ti in inc[u]):
                         verts[u] = p0
 
@@ -239,7 +255,8 @@ def _subdiv_cap_and_rim(p_out, p_ch, max_edge):
 def curved_poly_plate(poly_uv, surf_fn, wall=0.0030, chamfer=0.00085, corner_r=0.0034,
                       col=CRANIUM_DARK, rim_col=CRANIUM_RIM, *, off=0.0, n_rings=3, step=0.007,
                       bolts_uv=(), bolt_r=0.0028, nrm_fn=None):
-    """Build a skew-free watertight curved beveled polygonal armor plate on `surf_fn(u, v, off)`."""
+    """Build a skew-free watertight curved beveled polygonal armor plate on `surf_fn(u, v, off)`; known(form: the
+    cap's inset, its chamfer and step, shares of the plate and m, the chamfer's tones)."""
     np, _ = np_mod(), n_rings
     p0 = csg.oriented(np.asarray(poly_uv, float), ccw=True, clean=True)
     p1 = csg.oriented(csg.filleted2d(p0, r=float(corner_r), n=5), ccw=True, clean=True) if corner_r > 1e-4 else p0
@@ -266,11 +283,13 @@ def point_in_poly(xy, poly):
     x, y, px, py = xy[:, 0], xy[:, 1], poly[:, 0], poly[:, 1]
     qx, qy, inside = np.roll(px, -1), np.roll(py, -1), np.zeros(len(xy), dtype=bool)
     for i in range(len(poly)):
-        inside ^= ((py[i] > y) != (qy[i] > y)) & (x < (qx[i] - px[i]) * (y - py[i]) / ((qy[i] - py[i]) + 1e-18) + px[i])
+        inside ^= ((py[i] > y) != (qy[i] > y)) & (x < (qx[i] - px[i]) * (y - py[i]) / ((qy[i] - py[i]) + TINY) + px[i])
     return inside
 
 
 def _smooth_inset_pair(p_out, rim_w, step):
+    """(the window's outline, the rim's outer and inner rings) of outline `p_out`, its rim `rim_w` wide; known(form:
+    the rim's miters, eased corners and back plate, shares of the rim)."""
     from tools.render import foot
     np, n, lim = np_mod(), len(p_out), 1.38 * rim_w
     p_in = np.zeros_like(p_out)
@@ -308,7 +327,8 @@ def curved_honeycomb_bay(
     hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, bolts_uv=(), bolt_r=0.0026,
     nrm_fn=None, step=0.0060, add_back=True, lugs_uv=(),
 ):
-    """Build watertight curved beveled frame enclosing 3D dark hexagonal honeycomb."""
+    """Build watertight curved beveled frame enclosing 3D dark hexagonal honeycomb; known(form: the bay's back plate
+    and cells, shares of its rim and wall, m)."""
     np, ml = np_mod(), (min(4.6, max(0.26 * rim_w, 0.55 * corner_r)) if rim_w > 1.0 else max(0.45 * rim_w, 0.75 * corner_r))
     pts = [poly_uv[0]]
     for pt in poly_uv[1:]:
@@ -360,7 +380,8 @@ def curved_honeycomb_bay(
 
 
 def standard_torx_screw(spec='M2', col_head=None, col_sock=None):
-    """Build watertight ISO 14580 Torx screw (`'M2'` or `'M3'`) along +Z (m)."""
+    """Build watertight ISO 14580 Torx screw (`'M2'` or `'M3'`) along +Z (m); known(form: the standard's shank, head
+    and socket, m, its lobes, shares of the socket)."""
     np = np_mod()
     ch, cs = BOLT_RIM if col_head is None else col_head, BOLT_SOCK if col_sock is None else col_sock
     rs, ls, rh, hh, rt = (0.001, 0.006, 0.0019, 0.00165, 0.00088) if spec == 'M2' else (0.0015, 0.008, 0.00275, 0.0024, 0.00135)
@@ -382,7 +403,7 @@ def place_screw(screw_local, pt, nrm):
 
 
 def neck_band(yn, tri):
-    """Return quad-midpoint cervical band RGB for loft triangle `tri`."""
+    """Return quad-midpoint cervical band RGB for loft triangle `tri`; known(form: the bands' heights, m)."""
     ym = 0.5 * (float(yn[tri].min()) + float(yn[tri].max()))
     if ym < -0.004:
         return SHELL_CF

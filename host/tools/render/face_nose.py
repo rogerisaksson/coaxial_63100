@@ -36,6 +36,10 @@ def _bands(rows):
     return out
 
 
+#: The root's rows that bend across its width lie between these heights (canonical mm).
+BENT_FROM_Y, BENT_TO_Y = 138.5, 143.5
+
+
 def _nose_ruled(seam, ck, laid=False):
     """The nose's surface and crease lines on its regions (the reference polygon's faces): flat regions on their facets,
     the ruled ones (flank, ala) straight across between their inner and outer lines at every height; creases along
@@ -90,7 +94,7 @@ def _nose_ruled(seam, ck, laid=False):
             em.setdefault((min(u, v), max(u, v)), []).append(ti)
     keep = [e for e, adj in em.items() if len(adj) == 2 and (
         tags[adj[0]] != tags[adj[1]]
-        or (tags[adj[0]] == 'root' and abs(p3[e[0]][1] - p3[e[1]][1]) < 1e-3 and 138.5 <= p3[e[0]][1] <= 143.5)
+        or (tags[adj[0]] == 'root' and abs(p3[e[0]][1] - p3[e[1]][1]) < 1e-3 and BENT_FROM_Y <= p3[e[0]][1] <= BENT_TO_Y)
     )]
     segs = []
     for sgn in (1.0, -1.0):
@@ -156,6 +160,11 @@ def _bridge_drop(x, y):
 NOSE_SEAM_STEP_MM, NOSE_RIDGE_OVER_MM, NOSE_RISE_FADE_Y = 0.2, 0.5, (139.0, 147.0)
 
 
+#: The outer lines' step over the cheek as laid fades out between these heights (canonical mm); the nose is read this far
+#: inside its outer line (mm).
+STEP_FROM_Y, STEP_TO_Y, INSIDE_MM = 136.0, 150.0, 0.05
+
+
 def _seam_laid():
     """(the nose's seam surface z(x, y) as laid, its outer line's |x| by y)."""
     np = np_mod()
@@ -166,7 +175,7 @@ def _seam_laid():
     eys = np.array(sorted(edge))
     exs = np.array([edge[y] for y in eys])
     row_x = lambda y: float(np.interp(float(y), eys, exs))
-    return (lambda x, y: e_ir(row_x(y), y) + NOSE_PLANE_STEP_MM * (1.0 - _qstep(136.0, 150.0, y)) - _bridge_drop(x, y)), row_x
+    return (lambda x, y: e_ir(row_x(y), y) + NOSE_PLANE_STEP_MM * (1.0 - _qstep(STEP_FROM_Y, STEP_TO_Y, y)) - _bridge_drop(x, y)), row_x
 
 
 def _seam_rise(laid, row_x):
@@ -184,7 +193,7 @@ def _seam_rise(laid, row_x):
         top = fs.icheek_plane(b + 1.0, float(y), planes) + NOSE_SEAM_STEP_MM
         if float(y) >= BRIDGE_HINGE_Y:
             top = min(top, built(a, y) - NOSE_RIDGE_OVER_MM)
-        return top - built(b - 0.05, y)
+        return top - built(b - INSIDE_MM, y)
 
     def rise(x, y):
         a, b = float(np.interp(float(y), ys, xi)), row_x(y)
@@ -222,4 +231,4 @@ def cheek_line():
     Where the ridge holds that line under the cheek's planes (at the nose's root and its base) the cheek falls to it
     (face_rim), so the nose stands over the cheek all the way."""
     built, row_x = nose_surface()[0], _seam_laid()[1]
-    return lambda y: float(built(row_x(y) - 0.05, y)) - NOSE_SEAM_STEP_MM
+    return lambda y: float(built(row_x(y) - INSIDE_MM, y)) - NOSE_SEAM_STEP_MM

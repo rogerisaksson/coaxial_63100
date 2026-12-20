@@ -233,7 +233,11 @@ def _true(cache_tok, plate, px):
     return np.array([fr.project_ray_z(float(u), float(v), fr.CANONICAL_CAMERAS['front'], z)[0] for u, v in px]) * (fr.HEAD_SX, 1.0, 1.0)
 
 
-def _ring(cache_tok, plate, centre, radius, n=20):
+#: The points a screw's round hole is drawn in.
+RING_N = 20
+
+
+def _ring(cache_tok, plate, centre, radius, n=RING_N):
     """A screw's round hole of `radius` (true mm) about `centre` (true mm, on the robot's left `plate`) on its facet, as
     the front picture shows it: `n` px points."""
     from tools.render import face_creases as fcr, face_ray as fr
@@ -307,6 +311,10 @@ def bows(cache_tok, built=True):
     return out
 
 
+#: How far the picture is smoothed before its white is told (px down, px across, its channels apart).
+SOFT_PX = (0.8, 0.8, 0)
+
+
 def read(ref_dir, cache_tok=None):
     """{plate: [{'line': (u0, v0, u1, v1), 'rms': px, 'px': n}]}: robot_face_1's free edges in its 3/4 picture, one
     line a side of each faceted plate's free edges as we lay them there: its near white plate's outline along the side
@@ -316,7 +324,7 @@ def read(ref_dir, cache_tok=None):
 
     from tools.render import face_contours as fcon, face_cranium as fc, face_creases as fcr
     cache_tok = fc.cache_key() if cache_tok is None else cache_tok
-    rgb = nd.gaussian_filter(np.asarray(Image.open(pathlib.Path(ref_dir) / 'robot 1_perspective.png').convert('RGB'), float), (0.8, 0.8, 0))
+    rgb = nd.gaussian_filter(np.asarray(Image.open(pathlib.Path(ref_dir) / 'robot 1_perspective.png').convert('RGB'), float), SOFT_PX)
     white = (rgb.min(2) > WHITE) & (np.ptp(rgb, axis=2) < GREY)
     labelled: Any = nd.label(white)
     lab = np.asarray(labelled[0], int)

@@ -139,11 +139,15 @@ def plate_samples(loop):
     return pts[keep], n[keep]
 
 
+#: Where along its normal an edge is read (px: from, to, step): past the reach either way by the band an onset is told over.
+LINE_FROM, LINE_TO, LINE_STEP = -REACH - 8.0, REACH + 8.5, 0.5
+
+
 def edge_rows(maps, rcls, trace=None):
     """Edge rows over both views: `(grid id, x, y, px per mm of depth, residual px)` per matched sample. A sample
     counts where its plate is the visible surface just inside the edge and both pictures show the plate's onset;
     `trace` collects `(view, u, v, inward normal, our onset, reference onset)` per row."""
-    rows, ts = [], np.arange(-REACH - 8.0, REACH + 8.5, 0.5)
+    rows, ts = [], np.arange(LINE_FROM, LINE_TO, LINE_STEP)
     for loop, pid, cls, x_free in PLATES:
         zfn, (px, nf) = built_z(loop, pid), plate_samples(loop)
         cast = lambda q, dz=0.0: np.array([fr.project_ray_z(a, b, fflush.FRONT, zfn, dz)[0] for a, b in q])

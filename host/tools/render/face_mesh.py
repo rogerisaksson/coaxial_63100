@@ -2,10 +2,14 @@
 import math
 
 
+#: What stands in for the sides' squares of a triangle shrunk to a point.
+TINY = 1e-18
+
+
 def _q2d(v, a, b, c):
     ax, ay, bx, by, cx, cy = v[a][0], v[a][1], v[b][0], v[b][1], v[c][0], v[c][1]
     return ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) / max(
-        (bx - ax) ** 2 + (by - ay) ** 2 + (cx - bx) ** 2 + (cy - by) ** 2 + (ax - cx) ** 2 + (ay - cy) ** 2, 1e-18)
+        (bx - ax) ** 2 + (by - ay) ** 2 + (cx - bx) ** 2 + (cy - by) ** 2 + (ax - cx) ** 2 + (ay - cy) ** 2, TINY)
 
 
 def _ccw2(a, b, c):
@@ -53,6 +57,10 @@ def _ek(u, v):
     return (u, v) if u < v else (v, u)
 
 
+#: A point this near an edge (px) splits the edge, no nearer its ends than these shares of it.
+ON_EDGE_PX, SPLIT_FROM, SPLIT_TO = 0.65, 0.08, 0.92
+
+
 def _insert_point(v2, tris, out_uv, bc, lck, hce, pt, *, snap_r=2.1):
     bi, bd = -1, snap_r
     for i, p in enumerate(v2):
@@ -73,8 +81,8 @@ def _insert_point(v2, tris, out_uv, bc, lck, hce, pt, *, snap_r=2.1):
                 p0, p1 = v2[ea], v2[eb]
                 dx, dy = p1[0] - p0[0], p1[1] - p0[1]
                 el = math.hypot(dx, dy)
-                if el > 1e-6 and abs(wo * ar) / el < 0.65:
-                    tp = max(0.08, min(0.92, ((pt[0] - p0[0]) * dx + (pt[1] - p0[1]) * dy) / (el * el)))
+                if el > 1e-6 and abs(wo * ar) / el < ON_EDGE_PX:
+                    tp = max(SPLIT_FROM, min(SPLIT_TO, ((pt[0] - p0[0]) * dx + (pt[1] - p0[1]) * dy) / (el * el)))
                     if min(tp, 1.0 - tp) * el < 0.5 * snap_r:      # the split would sit on an end: that end, no micro-edge
                         return (ea if tp < 0.5 else eb), tris, bc, out_uv
                     nid = len(v2)
@@ -102,6 +110,10 @@ def _insert_point(v2, tris, out_uv, bc, lck, hce, pt, *, snap_r=2.1):
     return -1, tris, bc, out_uv
 
 
+#: A vertex this near a crease (px) lies on it.
+ON_CREASE_PX = 0.45
+
+
 def _recover_edge(v2, tris, lck, u, v):
     if u == v or any({u, v} <= {a, b, c} for a, b, c in tris):
         if u != v:
@@ -114,7 +126,7 @@ def _recover_edge(v2, tris, lck, u, v):
         return tris
     mids = sorted((t, i) for i, p in enumerate(v2) if i not in (u, v)
                   and 1e-4 < (t := ((p[0] - pu[0]) * dx + (p[1] - pu[1]) * dy) / (sl * sl)) < 1.0 - 1e-4
-                  and abs((p[0] - pu[0]) * dy - (p[1] - pu[1]) * dx) / sl < 0.45)
+                  and abs((p[0] - pu[0]) * dy - (p[1] - pu[1]) * dx) / sl < ON_CREASE_PX)
     if mids:
         ch = [u] + [i for _, i in mids] + [v]
         for a, b in zip(ch[:-1], ch[1:]):
@@ -162,8 +174,15 @@ def _recover_edge(v2, tris, lck, u, v):
     return [t for ti, t in enumerate(tris) if ti not in bt] + t1 + t2
 
 
+#: Passes the diagonals' flipping takes at most; what an inner vertex keeps of its place as it is drawn to its neighbours'
+#: mean, and the mean's share; the crease too short to lay and how near a vertex it ends on that (px); an edge's square
+#: (px^2) in the nose's tip over which it is halved, and a plain rim's.
+FLIPS, KEEP, DRAWN, CREASE_PX, TIP_PX2, RIM_PX2 = 50, 0.45, 0.55, 2.2, 42.0, 64.0
+
+
 def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), max_edge=10.5, *, rim_edge=5.2):
-    """Adaptive constrained Delaunay refinement: fine along rims, eye slits and nose tip."""
+    """Adaptive constrained Delaunay refinement: fine along rims, eye slits and nose tip; known(form: the boxes about
+    both eyes and about the nose's tip, front px)."""
     d2 = lambda a, b: (v2[a][0] - v2[b][0]) ** 2 + (v2[a][1] - v2[b][1]) ** 2
     lim2, rlim2 = float(max_edge) ** 2, float(rim_edge) ** 2
     lck = set(hole_ce) | {_ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
@@ -172,7 +191,7 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
 
     def flip_all():
         lk = lck | {_ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
-        for _ in range(50):
+        for _ in range(FLIPS):
             he = {e: v for ti, (a, b, c) in enumerate(tris) for e, v in (((a, b), (ti, c)), ((b, c), (ti, a)), ((c, a), (ti, b)))}
             ue, used, fl = {_ek(u, v) for u, v in he}, set(), 0
             for (a, b), (t1, c) in list(he.items()):
@@ -197,7 +216,7 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
                 nb.discard(u)
                 if u not in fxd and len(nb) > 2:
                     p0, n = v2[u], len(nb)
-                    v2[u] = (0.45 * p0[0] + 0.55 * sum(v2[w][0] for w in nb) / n, 0.45 * p0[1] + 0.55 * sum(v2[w][1] for w in nb) / n)
+                    v2[u] = (KEEP * p0[0] + DRAWN * sum(v2[w][0] for w in nb) / n, KEEP * p0[1] + DRAWN * sum(v2[w][1] for w in nb) / n)
                     if any(_q2d(v2, *tris[ti]) <= 1e-4 for ti in inc[u]):
                         v2[u] = p0
 
@@ -208,14 +227,14 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
             hits = [(h[0], h[2]) for k in range(nb) if (h := _seg_hit(p0, p1, v2[b_chain[k]], v2[b_chain[(k + 1) % nb]])) is not None]
             pts_c = [(0.0, p0)] + sorted(hits, key=lambda x: x[0]) + [(1.0, p1)]
             for (_, a_pt), (_, b_pt) in zip(pts_c[:-1], pts_c[1:]):
-                if math.hypot(b_pt[0] - a_pt[0], b_pt[1] - a_pt[1]) < 2.2:
+                if math.hypot(b_pt[0] - a_pt[0], b_pt[1] - a_pt[1]) < CREASE_PX:
                     continue
                 mid = (0.5 * (a_pt[0] + b_pt[0]), 0.5 * (a_pt[1] + b_pt[1]))
                 if any(_ccw2(v2[b], v2[c], mid) >= -1e-4 and _ccw2(v2[c], v2[a], mid) >= -1e-4 and _ccw2(v2[a], v2[b], mid) >= -1e-4 for a, b, c in tris):
                     clipped.append((a_pt, b_pt))
         for a_pt, b_pt in clipped:
-            ia, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, a_pt, snap_r=2.2)
-            ib, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, b_pt, snap_r=2.2)
+            ia, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, a_pt, snap_r=CREASE_PX)
+            ib, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, b_pt, snap_r=CREASE_PX)
             if ia >= 0 and ib >= 0 and ia != ib:
                 tris = _recover_edge(v2, tris, lck, ia, ib)
         flip_all()
@@ -233,14 +252,14 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
         for k in range(nb):
             u, v = b_chain[k], b_chain[(k + 1) % nb]
             nb_c.append(u); no_v.append(out_uv[k])
-            bl2 = rlim2 if (is_e(v2[u]) or is_e(v2[v]) or is_n(v2[u]) or is_n(v2[v])) else 64.0
+            bl2 = rlim2 if (is_e(v2[u]) or is_e(v2[v]) or is_n(v2[u]) or is_n(v2[v])) else RIM_PX2
             if _ek(u, v) not in hole_ce and d2(u, v) > bl2:
                 nb_c.append(_mid(u, v))
                 no_v.append((0.5 * (out_uv[k][0] + out_uv[(k + 1) % nb][0]), 0.5 * (out_uv[k][1] + out_uv[(k + 1) % nb][1])))
         b_chain, out_uv = nb_c, no_v
         for a, b, c in tris:
             for u, v in ((a, b), (b, c), (c, a)):
-                if _ek(u, v) not in hole_ce and d2(u, v) > (42.0 if (is_n(v2[u]) and is_n(v2[v])) else lim2):
+                if _ek(u, v) not in hole_ce and d2(u, v) > (TIP_PX2 if (is_n(v2[u]) and is_n(v2[v])) else lim2):
                     _mid(u, v)
         if not mids:
             break

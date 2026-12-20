@@ -40,6 +40,10 @@ def screws(parts, labels):
     return np.array([s[labels == k].mean(0) for k in np.unique(labels)])
 
 
+#: A lens's front ring: its vertices within this of its foremost (mm).
+RING_MM = 0.6
+
+
 def _lens_fronts(rest, posed):
     """Both eye lenses' foremost rings (the vertices within 0.6 mm of the front unturned), followed into `posed`."""
     from tools.render import face_ray as fr
@@ -47,7 +51,7 @@ def _lens_fronts(rest, posed):
     for name in ('left_camera', 'right_camera'):
         v0 = np.array([t for t, _c in rest[name]], float).reshape(-1, 3)
         c = np.asarray(fr.head_to_canon(v0), float)
-        ring = np.nonzero(c[:, 2] > c[:, 2].max() - 0.6)[0]
+        ring = np.nonzero(c[:, 2] > c[:, 2].max() - RING_MM)[0]
         out.append(np.array([t for t, _c in posed[name]], float).reshape(-1, 3)[ring].mean(0))
     return np.array(out)
 

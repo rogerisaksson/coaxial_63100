@@ -61,11 +61,15 @@ def _left_half(lp):
     return np.vstack([on(i0), path, on(i1)])
 
 
+#: How far (px) an outline may be drawn off its trace by straight lines.
+TRACE_PX = 0.62
+
+
 def polygon(mask):
     """Outline of `mask` (symmetric about MID_PX) as traced, its left half's corners sharpened where neighbouring
     straight edges turn by SHARP_DEG or more (the traced arc between them cut to where their lines meet), mirrored;
     turning as the traced outline turns."""
-    lp = np.asarray(fr.trace_exact_crack_polygon(mask, rdp_eps=0.62), float)
+    lp = np.asarray(fr.trace_exact_crack_polygon(mask, rdp_eps=TRACE_PX), float)
     path = _left_half(lp)
     idx = corners(path, CORNER_PX)
     short = lambda j: min(np.hypot(*(path[idx[j]] - path[idx[j - 1]])), np.hypot(*(path[idx[j + 1]] - path[idx[j]]))) < EDGE_PX
@@ -81,7 +85,7 @@ def polygon(mask):
             half += list(path[k:min(arc)]) + [meet(lines[j - 1], lines[j])]
             k = max(arc) + 1
     half = np.asarray(half + list(path[k:]))
-    half = half[corners(half, 0.62)]
+    half = half[corners(half, TRACE_PX)]
     out = np.vstack([half, [(2.0 * MID_PX - x, y) for x, y in half[-2:0:-1]]])
     area = lambda p: float(np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]))
     return [(float(x), float(y)) for x, y in (out if area(out) * area(lp) > 0.0 else out[::-1])]
@@ -126,4 +130,3 @@ def rimmed(loop, others, tris, eval_z, rim_px, reach_px, tris_rim=None):
         sc = abs(float(np.diff(fr.project_uv_batch(np.array([c, c + (0.0, 1.0, 0.0)]), 'front')[1])[0]))
         keep[ys, xs] = KDTree(_dense(v) * hx).query(p * hx)[0] >= (tris_rim(p[:, 1]) if tris_rim else rim_px / sc)
     return polygon(keep)
-

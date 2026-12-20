@@ -85,6 +85,10 @@ def meet(cam, ray, px):
     return p, float(t[2] * cam['focal_px'] / ((p - c) @ np.asarray(cam['fwd'], float)))
 
 
+#: The solve's scales: how far a camera may stand off the preset (mm) and be turned from it (rad).
+MOVED_MM, TURNED_RAD = 50.0, 0.05
+
+
 def fit(feat, anchor_z):
     """The camera (true mm: pos, right, up, fwd; focal_px, cx, cy) that lays every front ray of `feat` ({name: (ray,
     px)}) through its px, each PAIRS pair equally deep and the ANCHOR pair `anchor_z` deep; with every feature's miss
@@ -103,7 +107,7 @@ def fit(feat, anchor_z):
         return np.array([m for _p, m in got.values()] + [px_mm * (z(a) - z(b)) for a, b in pairs]
                         + [px_mm * (0.5 * (z(ANCHOR[0]) + z(ANCHOR[1])) - anchor_z)])
 
-    sol = least_squares(res, np.zeros(6), x_scale=np.r_[np.full(3, 50.0), np.full(3, 0.05)])
+    sol = least_squares(res, np.zeros(6), x_scale=np.r_[np.full(3, MOVED_MM), np.full(3, TURNED_RAD)])
     cam = cam_of(sol.x)
     got = {k: meet(cam, ray, px) for k, (ray, px) in feat.items()}
     o, fw, rt, up = (np.asarray(cam[k], float) for k in ('pos', 'fwd', 'right', 'up'))
@@ -148,12 +152,16 @@ def _canon(head_pts):
     return (np.atleast_2d(head_pts) - np.asarray(fr.ORIGIN_HEAD_M, float) - np.asarray(fl.anchors()[2], float)) / fr.SCALE_M / np.array([fr.HEAD_SX, 1.0, 1.0])
 
 
+#: Vertices nearer each other than this (m) are one screw's.
+ONE_SCREW_M = 0.0025
+
+
 def _screws(rest):
     """The head's screws, canonical mm."""
     from scipy.cluster.hierarchy import fcluster, linkage
 
     from tools.render import face_shots as fs
-    return _canon(fs.screws(rest, fcluster(linkage(fs.sockets(rest), 'single'), 0.0025, 'distance')))
+    return _canon(fs.screws(rest, fcluster(linkage(fs.sockets(rest), 'single'), ONE_SCREW_M, 'distance')))
 
 
 def pin(cam):

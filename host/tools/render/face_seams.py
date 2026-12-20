@@ -26,6 +26,10 @@ DARK, SEED_PX, REACH_PX, SPAN_PX, MIN_PX = 50.0, 8, 25, 30.0, 25
 HELD = ('BROW_L_LOOP|TIARA_LOOP', 'ICHEEK_L_LOOP|OCHEEK_L_LOOP')
 
 
+#: A plate's piece of fewer pixels than this in a view is none of it.
+PLATE_PX = 1500
+
+
 def plates(ids, view):
     """{loop: our plate's mask} in a view's ids picture (face_shots)."""
     from tools.render import face_delta as fd
@@ -35,7 +39,7 @@ def plates(ids, view):
         lab, n = res[0], int(res[1])
         for k in range(1, n + 1):
             m = lab == k
-            if m.sum() >= 1500:
+            if m.sum() >= PLATE_PX:
                 nm = left if float(np.nonzero(m)[1].mean()) > LEFT_FROM[view] else right
                 out[nm] = out.get(nm, np.zeros_like(m)) | m
     return out
@@ -54,9 +58,13 @@ def traced(shape):
     return out
 
 
+#: How far a picture's luminance is smoothed before its dark is told (px).
+SOFT_PX = 0.8
+
+
 def split(rgb, seeds):
     """{loop: the plate a picture shows}: the picture split along its dark from our plates `seeds`."""
-    lum = nd.gaussian_filter(np.asarray(rgb, float) @ np.array([0.299, 0.587, 0.114]), 0.8)
+    lum = nd.gaussian_filter(np.asarray(rgb, float) @ np.array([0.299, 0.587, 0.114]), SOFT_PX)
     names, markers, near = sorted(seeds), np.zeros(lum.shape, np.int32), np.zeros(lum.shape, bool)
     for i, nm in enumerate(names, 1):
         markers[np.asarray(nd.binary_erosion(seeds[nm], iterations=SEED_PX), bool)] = i
