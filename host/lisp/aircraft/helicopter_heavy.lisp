@@ -19,9 +19,9 @@
   (use orbit_circle)
   (use heli_tictoc_oscillator)
   (use hold_tolerances)
-  (use heli_3d_orbit)
-  (use heli_3d_climb)
-  (use heli_3d_lean)
+  (use flat_out_orbit)
+  (use flat_out_climb)
+  (use flat_out_lean)
   (use heli_3d_tictoc))
 
 (include "flights/helicopter.lisp")

@@ -16,6 +16,9 @@
   (use standard_arena_envelope)
   (use vertical_climb_brake)
   (use orbit_circle)
+  (use flat_out_orbit)
+  (use flat_out_climb)
+  (use flat_out_lean)
   (use ornithopter_flap_oscillator)
   (use hold_tolerances))
 

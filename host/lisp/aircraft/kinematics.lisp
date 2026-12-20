@@ -8,19 +8,19 @@
   (use base_tictoc_oscillator)
   (use hold_tolerances))
 
-; The helicopter's own kinematics over the shared arena's, a 3D machine's: each block states what the craft's
-; pull leaves it and keeps the rest of the block it is used over.
+; A 3D machine's kinematics over the shared arena's, the helicopter's and the ornithopter's: each block states
+; what the craft's pull leaves it and keeps the rest of the block it is used over.
 
 ; A funnel of 2.8 g: 9 m/s round 3 m, a lap in 2.1 s.
-(defblock horizontal heli_3d_orbit
+(defblock horizontal flat_out_orbit
   (orbit_radius 3.0m) (orbit_speed 9.0m_s) (lap_duration 2.0944s))
 
 ; Heights taken at 12 m/s up, 8 m/s down: a figure's height is reached within its catch.
-(defblock vertical heli_3d_climb
+(defblock vertical flat_out_climb
   (climb_speed 12.0m_s) (descent_speed 8.0m_s))
 
 ; Leant to 3 g along the floor: 72 degrees, room for it under the disc at its figures' heights.
-(defblock envelope heli_3d_lean
+(defblock envelope flat_out_lean
   (hover_lean 30.0m_s2) (sky_lean 30.0m_s2))
 
 ; The tic-toc at 2.5 Hz: 1200 deg/s through its middle, its height held within 0.05 m; 3 Hz took 51 A.

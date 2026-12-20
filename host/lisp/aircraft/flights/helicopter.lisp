@@ -98,12 +98,13 @@
   (task_constraints
     (limit_vertical_ascent 12.0m)))
 
-; The helicopter's own bases, a 3D machine's: room under the disc to lean whole, its paces its pull's.
+; The helicopter's own bases, a 3D machine's: room under the disc to lean whole on its orbits, the paces its pull's;
+; its hover held on the arena's lean - leant 3 g, the hover after the sweep whipped the head round at 1 555 deg/s.
 (defstunt hover
-  (base hover) (height 1.5m) (pace 12.0m_s) (lean 30.0m_s2))
+  (base hover) (height 1.5m) (pace 12.0m_s))
 
 (defstunt orbit
-  (base hover) (height 2.0m) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S) (home 0.0))
+  (base hover) (height 2.0m) (lean 30.0m_s2) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S) (home 0.0))
 
 (defstunt high
   (base hover) (height 1.5m))

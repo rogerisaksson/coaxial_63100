@@ -98,17 +98,44 @@
   (task_constraints
     (limit_vertical_ascent 12.0m)))
 
+; The ornithopter's own bases, a 3D machine's: room under the wings to lean whole on its orbits, the paces its pull's,
+; its hover held on the arena's lean. Home is braked at the spiral's top and folded from there: dropped 1.5 m
+; while braking, the dive's thrust tilted past level and whipped back at 1 357 deg/s.
+(defstunt hover
+  (base hover) (height 1.5m) (pace 12.0m_s))
+
+(defstunt orbit
+  (base hover) (height 2.0m) (lean 30.0m_s2) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S) (home 0.0))
+
+(defstunt high
+  (base hover) (height 1.5m))
+
+(defstunt catch
+  (base high) (lean 8.0m_s2))
+
+(defstunt catch_high
+  (base catch) (height 3.0m))
+
+(defstunt roll
+  (base high) (roll 2.0))
+
+(defstunt double_flip
+  (base high) (height 3.0m) (flip -2.0))
+
+(defstunt double_roll
+  (base high) (height 3.0m) (roll 2.0))
+
 (defstunt pirouette
   (base hover) (turn 360.0deg_s))
 
 (defstunt ridge_soar
-  (base orbit) (height 0.4m) (slide 3.0m_s) (turn FUNNEL_TURN_DEG_S))
+  (base orbit) (height 2.0m))
 
 (defstunt thermal_spiral
-  (base ridge_soar) (height 1.5m) (pace 2.0m_s))
+  (base ridge_soar) (height 3.0m) (pace 4.0m_s))
 
 (defstunt fold_entry
-  (base high) (flip -0.5) (nose -1.0))
+  (base catch_high) (flip -0.5) (nose -1.0))
 
 ; The routine's fold into the dive, snapped: half a turn in its half second.
 (defstunt fold_snap
@@ -129,28 +156,28 @@
 (defroutine ornithopter_dune
   (stage idle (stunt down) (duration 0.4s) (ramp 0.0s) (gate fit))
   (stage spool (stunt pressed) (duration 0.5s) (ramp 0.5s))
-  (stage lift (stunt hover) (duration 1.8s) (ramp 1.8s))
-  (stage hover (stunt hover) (duration 1.2s) (ramp 0.0s))
-  (stage pirouette (stunt pirouette) (duration 1.5s) (ramp 0.5s))
-  (stage poise (stunt hover) (duration 0.8s) (ramp 0.5s))
+  (stage lift (stunt launch) (duration 1.0s) (ramp 1.0s))
+  (stage hover (stunt hover) (duration 0.4s) (ramp 0.0s) (gate held))
+  (stage pirouette (stunt pirouette) (duration 1.5s) (ramp 0.3s))
+  (stage poise (stunt hover) (duration 0.3s) (ramp 0.3s))
   (stage ridge (stunt ridge_soar) (duration LAP_S) (ramp 1.0s))
   (stage spiral (stunt thermal_spiral) (duration LAP_S) (ramp 1.0s))
-  (stage home (stunt catch) (duration 1.8s) (ramp 1.2s) (gate held))
+  (stage home (stunt catch_high) (duration 0.6s) (ramp 0.5s) (gate held))
   (stage fold (stunt fold_snap) (duration 0.5s) (ramp 0.0s))
   (stage dive (stunt sandstorm_dive) (duration 1.2s) (ramp 0.0s))
   (stage piro-dive (stunt dive_piro) (duration 1.5s) (ramp 0.0s))
   (stage wing-rock (stunt wing_rock) (duration 2.0s) (ramp 0.0s))
   (stage slash (stunt dune_slash) (duration 1.0s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage roll (stunt roll) (duration 0.8s) (ramp 0.0s))
-  (stage catch (stunt catch_high) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage double-flip (stunt double_flip) (duration 1.6s) (ramp 0.0s))
-  (stage catch (stunt catch_high) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage double-roll (stunt double_roll) (duration 1.6s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage level (stunt hover) (duration 2.0s) (ramp 1.5s) (gate held))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage roll (stunt roll) (duration 0.5s) (ramp 0.0s))
+  (stage catch (stunt catch_high) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage double-flip (stunt double_flip) (duration 1.0s) (ramp 0.0s))
+  (stage catch (stunt catch_high) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage double-roll (stunt double_roll) (duration 1.0s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage level (stunt hover) (duration 0.6s) (ramp 0.5s) (gate held))
   (stage full_tilt (stunt sky) (duration 1.4s) (ramp 0.0s))
   (stage burn (stunt stop) (duration 0.0s) (ramp 0.0s) (gate held))
-  (stage hold (stunt stop) (duration 1.5s) (ramp 0.0s))
+  (stage hold (stunt stop) (duration 0.3s) (ramp 0.0s))
   (stage descend (stunt over) (duration 1.5s) (ramp 1.5s) (gate held))
-  (stage land (stunt pressed) (duration 3.0s) (ramp 3.0s)))
+  (stage land (stunt pressed) (duration 1.5s) (ramp 1.5s)))
