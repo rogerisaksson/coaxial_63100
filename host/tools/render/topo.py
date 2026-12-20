@@ -3,10 +3,10 @@
     python -X utf8 tools/render/topo.py            # a trial piece - a bracket on its bed - told
 
 `knee_topo`'s SIMP optimiser on voxels: `case` holds room, kept/held masks and wrench loads; `printed` and `_back`
-enforce 45-deg self-support layer by layer (or `extruded` uniform columns, a column that keeps a voxel printed
-whole); conjugate gradients solve displacements and `shaped` caches under `.cache/topo` the first cut whose `stood` +
-`propped` solid (and `surfaced_margin`) holds within PAHT-CF allowable and `ACROSS_SHARE` either way. `faced` draws an
-extruded cut as its CAD solid (`outlined`).
+enforce 45-deg self-support layer by layer (or `extruded` columns, each keeping a voxel whole); conjugate gradients
+solve, and `shaped` caches under `.cache/topo` the first cut whose `stood` + `propped` solid (and `surfaced_margin`)
+holds within PAHT-CF allowable and `ACROSS_SHARE` either way. `faced` draws an extruded cut as its CAD solid
+(`outlined`).
 """
 import hashlib
 import math
@@ -387,7 +387,7 @@ def whole(c):
             'grams': float(own_voxels(c, cells)[0].sum()) * c['h'] ** 3 * 1e-9 * kt.DENSITY * 1e3}
 
 
-def shaped(c, log=None, fresh=False):
+def shaped(c, log=None, fresh=False) -> dict[str, Any]:
     """{'solid': [across, up, deep] the voxels kept, 'h', 'grams', 'room': the room's grams, 'margin', 'level',
     'lost': the kept voxels the cut let hang, 'points', 'cells': its voxels' corners for `knee_topo.faces`}: a
     case shaped (`optimise`) and cut at the first level that carries its loads with nothing told to stay lost, else
@@ -399,7 +399,7 @@ def shaped(c, log=None, fresh=False):
             return {k: (got[k] if got[k].ndim else got[k].item()) for k in got.files}
     phys, mesh, basis, cells, fixed, loads = optimise(c, log)
     shape, h, kept, own = c['room'].shape, c['h'], c['kept'][tuple(cells.T)], own_voxels(c, cells)[0]
-    out = None
+    out: dict[str, Any] | None = None
     room, keeps = (np.zeros((shape[1], shape[0], shape[2]), bool) for _ in range(2))
     room[cells[:, 1], cells[:, 0], cells[:, 2]] = own
     keeps[cells[:, 1], cells[:, 0], cells[:, 2]] = kept
