@@ -12,5 +12,6 @@
 
 API unsigned aeh_size(int which);
 API void aeh_row(const aero_t *s, int row, float out[AERO_MODES + AERO_AXES]);
+API void aeh_held(const aero_t *s, float out[AERO_ROTORS]);
 
 #endif /* AERO_HARNESS_H */

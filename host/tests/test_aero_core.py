@@ -52,7 +52,7 @@ def test_a_pass_has_no_branch(report):
         found += ['%s: %s' % (os.path.basename(path), hit.group(0))
                   for hit in re.finditer(BANNED, code)]
     report.check('no jump the data decides in %d sources' % len(sources),
-                 len(sources) == 4 and not found
+                 len(sources) == 5 and not found
                  and sorted(os.path.basename(p) for p in aero.SOURCES if 'harness' not in p)
                  == [os.path.basename(p) for p in sources if p.endswith('.c')],
                  ', '.join(found[:6]) or ' '.join(os.path.basename(p) for p in sources))
@@ -372,11 +372,41 @@ def test_a_flip_asks_the_nose_no_heading(report):
                  asks[0] == 0.0 and abs(asks[1]) > 0.5 * aerokin.NOSE_K, 'asked %.2f and %.2f rad/s' % tuple(asks))
 
 
+def _adapted(job):
+    """A card's flight on weak rotors in a process of its own (`tools.sim.adapted.flown`)."""
+    from tools.sim import adapted
+    return adapted.flown(*job, limit=30.0)
+
+
+def test_a_weak_rotor_is_learnt(report):
+    """The card's first 30 s on a rotor giving 0.6 of the thrust its speed gives as laid, the
+    core told nothing: `aero_learn.c` comes to hold that rotor's share of the others' within a
+    tenth of it and the tilt misses its asked axis less than with no learning; on rotors as
+    laid the shares stay where they are."""
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    from tools.cores import aero
+    weak, laid = (0.6, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 1.0)
+    aero.ensure()
+    with ProcessPoolExecutor(3, mp_context=multiprocessing.get_context('spawn')) as pool:
+        off, on, still = pool.map(_adapted, [(weak, 0.0), (weak, aero.ADAPT), (laid, aero.ADAPT)])
+    found = on['share'][0] / (sum(on['share'][1:]) / 3.0)
+    report.check('a rotor giving 0.6 of its thrust: its share of the others\' learnt within a tenth',
+                 aero.ADAPT > 0.0 and abs(found - 0.6) < 0.1 and not on['hit'],
+                 '%.2f, the four %s' % (found, ' '.join('%.2f' % x for x in on['share'])))
+    report.check('the tilt misses its asked axis less for it', on['miss'] < off['miss'],
+                 '%.2f deg rms of %.2f with none learnt' % (on['miss'], off['miss']))
+    report.check('rotors as laid keep their shares',
+                 max(abs(x - 1.0) for x in still['share']) < 0.05,
+                 ' '.join('%.2f' % x for x in still['share']))
+
+
 ROSTER = (test_a_pass_has_no_branch, test_the_share_is_the_best_of_every_set,
           test_the_payloads_impedance_in_a_vacuum, test_a_dropped_mode_is_masked,
           test_a_payload_is_blended_in_and_swung, test_the_observers_take_what_pushes,
           test_a_wind_is_told_from_a_push, test_a_height_is_held_and_capped,
-          test_a_miss_past_the_reach_is_closed_as_fast_as_it_stops, test_a_flip_asks_the_nose_no_heading)
+          test_a_miss_past_the_reach_is_closed_as_fast_as_it_stops, test_a_flip_asks_the_nose_no_heading,
+          test_a_weak_rotor_is_learnt)
 
 
 def main(argv=None):

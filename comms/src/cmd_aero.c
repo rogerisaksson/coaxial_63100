@@ -41,7 +41,8 @@ static void put_micro(wr_t *out, float x)
 /** op 0 - the frame laid, the core's memory as before a first pass: its mass, gravity, its
     inertia about x, y and z, each rotor's place and the way it turns, its drag's torque a
     thrust, the share's weights, the observers' bandwidths, the height's rate, the air's lean,
-    the frame's drag, the rotors' loss, the wind's rate. */
+    the frame's drag, the rotors' loss, the wind's rate, how readily a rotor's share of its
+    thrust is learnt. */
 static cmd_status_t h_aero_lay(rd_t *in, wr_t *out)
 {
   aero_params_t p;
@@ -79,6 +80,7 @@ static cmd_status_t h_aero_lay(rd_t *in, wr_t *out)
   p.drag = scaled(in, MICRO);
   p.inflow = scaled(in, MICRO);
   p.wo_wind = scaled(in, MILLI);
+  p.adapt = scaled(in, MILLI);
   if (!rd_ok(in))
   {
     st = CMD_ERR_LENGTH;

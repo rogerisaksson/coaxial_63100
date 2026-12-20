@@ -62,7 +62,9 @@ typedef struct
     the rate a height's constraint is come to at, 1/s; the most the air may lean its axis off
     the ask, a tangent; the frame's drag a kg on its speed through the air squared, 1/m; what
     a rotor's thrust loses a m/s of air along its axis, of that thrust's root, sqrt(N) s/m;
-    the rate a push is laid to the wind at, rad/s. */
+    the rate a push is laid to the wind at, rad/s; how readily a rotor's share of
+    its thrust is learnt (aero_learn.c): the inverse square of the least change of a rotor's
+    turn, of its hover's, that is followed; 0 none, the disturbance alone. */
 typedef struct
 {
   float mass;
@@ -80,6 +82,7 @@ typedef struct
   float drag;
   float inflow;
   float wo_wind;
+  float adapt;
 } aero_params_t;
 
 /** A pass's reading: the frame's axes in the world by rows (world = r frame, y up); its rates
@@ -149,6 +152,16 @@ typedef struct
   float    aim;                           /**< how far the axis points where asked, 0..1 */
   float    spin_hat[AERO_AXES];           /**< the rates' observer: its rates, its disturbance */
   float    turn_hat[AERO_AXES];
+  float    gives[AERO_ROTORS];            /**< each rotor's thrust of what its speed gives as laid */
+  float    rowed[AERO_AXES][AERO_ROTORS]; /**< the reference's turn by rotor and axis, a lag on, */
+  float    came_to[AERO_AXES][AERO_ROTORS]; /**< two: as the observer's disturbance comes, */
+  float    rested[AERO_AXES][AERO_ROTORS]; /**< and as it has stood; */
+  float    whole[AERO_AXES][AERO_ROTORS]; /**< the thrusts' own turn as it has stood, */
+  float    lain[AERO_AXES];               /**< and the rates' disturbance */
+  float    model[2][AERO_AXES];           /**< the reference's miss and rate about each axis, */
+  float    led[AERO_AXES];                /**< its turn, rad/s^2, */
+  float    missed[AERO_AXES];             /**< and the miss a pass before */
+  float    sure;                          /**< how far the rates' observer has come to, 0..1 */
   float    vel_hat[AERO_AXES];            /**< the speed's observer: its speed, the push it */
   float    push_hat[AERO_AXES];           /**< holds, m/s^2, and the wind, m/s, in the world; */
   float    wind[AERO_AXES];               /**< the frame's speed through that wind, m/s; the */

@@ -239,6 +239,46 @@ void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_ou
   refer_tilt(s, g, wp, wr, both);
 }
 
+/** The turn asked about axis a, rad/s^2, on a miss and a rate about it: the payload's
+    impedance inside the rotors' reach (`aero_turn`), the frame's and its reference's alike.
+    `j` the jerk the reach turns, `swept` the rate the frame's turn about the rotors' axis
+    carries a tilt round at, `wound` its rate's miss summed; `within` 1 where the ask is on
+    the payload's own slope. */
+static float asked_turn(const aero_t *s, int a, float j, float swept, float miss, float spin,
+                        float wound, float *within)
+{
+  static const uint8_t RATE[AERO_AXES] = {AERO_PITCH_RATE, AERO_YAW_RATE, AERO_ROLL_RATE};
+  static const float   WAY[AERO_AXES] = {-1.0f, 1.0f, -1.0f};
+  const uint8_t att = ATTITUDE[a];
+  const uint8_t rat = RATE[a];
+  const float   wa = s->now[AERO_WEIGHT][att];
+  const float   wr = s->now[AERO_WEIGHT][rat];
+  const float   own = wr * (1.0f - wa);
+  const float   d = (wa * s->now[AERO_DAMP][att]) + (wr * s->now[AERO_DAMP][rat]);
+  const float   k = wa * s->now[AERO_STIFF][att];
+  const float   kr = own * s->now[AERO_STIFF][rat];
+  const float   slope = k / most(d, TINY);
+  const float   knee = j / (slope * slope * slope);
+  const float   linear = j / most(d * d, TINY);
+  const float   e = fabsf(miss);
+  /* known(the cube-root approach at a jerk, tangent to its line: joined at 4/9 of the knee, from 4/27 of it on) */
+  const float   bend = root3(most(e - (4.0f / 27.0f * knee), 0.0f));
+  const float   cap = j / most(swept, TINY);
+  /* known(the cube-root approach at a jerk) */
+  const float   near = least(pick(lt(4.0f / 9.0f * knee, e), slope * e,
+                                  root3(j) * bend * bend), sqrtf(2.0f * cap * e));
+  const float   x = copysignf(near, miss) - spin
+                    + (((wa * s->now[AERO_DAMP][att] * s->turns[a])
+                        + (wr * s->now[AERO_DAMP][rat] * WAY[a] * s->ask[rat])
+                        + (kr * wound)) / most(d, TINY));
+  const float   far = sqrtf(2.0f * j * most(fabsf(x) - (0.5f * linear), 0.0f));
+  const float   damped = copysignf(least(cap, pick(lt(linear, fabsf(x)), d * fabsf(x), far)), x);
+  const float   bare = (k * miss) + (kr * wound);
+
+  *within = one(~lt(linear, fabsf(x)));
+  return pick(lt(0.0f, d), bare, damped);
+}
+
 /** The torque asked about each axis, the payload's impedance as far as the rotors render it.
     Each axis's attitude mode's stiffness on the miss and damping on the rate the axis asked itself
     has not (`turns`); its rate mode's damping on its rate's miss and stiffness on that miss
@@ -249,7 +289,8 @@ void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_ou
     turn about the rotors' axis carries round is asked no larger than the reach follows it
     round, j over that turn's rate, and its miss closed no faster than that stops. A rate's
     miss is summed inside the payload's own slopes and the rotors' reach alone. Less what the
-    observer holds. */
+    observer holds. Beside the frame its reference: the same law on what the payload asks
+    alone, the turn it leads with (`led`) what the rotors' shares are learnt along. */
 void aero_turn(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
 {
   /** Each axis's rate mode, and the way a mode's sign turns the frame about it. */
@@ -277,37 +318,29 @@ void aero_turn(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out
   }
   for (int a = 0; a < (int)AERO_AXES; a++)
   {
-    const uint8_t att = ATTITUDE[a];
-    const uint8_t rat = RATE[a];
-    const float   wa = s->now[AERO_WEIGHT][att];
-    const float   wr = s->now[AERO_WEIGHT][rat];
-    const float   own = wr * (1.0f - wa);
-    const float   miss = (WAY[a] * s->ask[rat]) - in->spin[a];
-    const float   j = most(reach[a] / (n[a] * dt), TINY);
-    const float   d = (wa * s->now[AERO_DAMP][att]) + (wr * s->now[AERO_DAMP][rat]);
-    const float   k = wa * s->now[AERO_STIFF][att];
-    const float   kr = own * s->now[AERO_STIFF][rat];
-    const float   slope = k / most(d, TINY);
-    const float   knee = j / (slope * slope * slope);
-    const float   linear = j / most(d * d, TINY);
-    const float   e = fabsf(s->miss[a]);
-    /* known(the cube-root approach at a jerk, tangent to its line: joined at 4/9 of the knee, from 4/27 of it on) */
-    const float   bend = root3(most(e - (4.0f / 27.0f * knee), 0.0f));
-    const float   cap = j / most(swept[a], TINY);
-    /* known(the cube-root approach at a jerk) */
-    const float   near = least(pick(lt(4.0f / 9.0f * knee, e), slope * e,
-                                    root3(j) * bend * bend), sqrtf(2.0f * cap * e));
-    const float   x = copysignf(near, s->miss[a]) - in->spin[a]
-                      + (((wa * s->now[AERO_DAMP][att] * s->turns[a])
-                          + (wr * s->now[AERO_DAMP][rat] * WAY[a] * s->ask[rat])
-                          + (kr * s->wound[a])) / most(d, TINY));
-    const float   far = sqrtf(2.0f * j * most(fabsf(x) - (0.5f * linear), 0.0f));
-    const float   damped = copysignf(least(cap, pick(lt(linear, fabsf(x)), d * fabsf(x), far)),
-                                     x);
-    const float   bare = (k * s->miss[a]) + (kr * s->wound[a]);
+    const float wa = s->now[AERO_WEIGHT][ATTITUDE[a]];
+    const float wr = s->now[AERO_WEIGHT][RATE[a]];
+    const float own = wr * (1.0f - wa);
+    const float miss = (WAY[a] * s->ask[RATE[a]]) - in->spin[a];
+    const float j = most(reach[a] / (n[a] * dt), TINY);
+    /* what is asked of the axis moves as its miss and the frame's rate about it do together:
+       a push from outside moves the two against each other, and none of their sum */
+    const float asked = ((s->miss[a] - s->missed[a]) / dt) + in->spin[a];
+    const float live = one(lt(0.0f, s->sure));
+    float       within;
+    float       free;
 
-    s->torque[a] = n[a] * (pick(lt(0.0f, d), bare, damped) - s->turn_hat[a]) + carried[a];
+    s->torque[a] = (n[a] * (asked_turn(s, a, j, swept[a], s->miss[a], in->spin[a], s->wound[a],
+                                       &within) - s->turn_hat[a])) + carried[a];
     s->wound[a] = one(lt(0.0f, own)) * (s->wound[a] + own * miss * dt * (1.0f - s->held[a])
-                                        * one(~lt(linear, fabsf(x))));
+                                        * within);
+    /* the reference: the same law on a frame nothing pushes, a pass on - on the floor where
+       the frame is */
+    s->led[a] = live * asked_turn(s, a, j, swept[a], s->model[0][a], s->model[1][a], 0.0f, &free);
+    s->model[0][a] = (live * (s->model[0][a] + (dt * (asked - s->model[1][a]))))
+                     + ((1.0f - live) * s->miss[a]);
+    s->model[1][a] = (live * (s->model[1][a] + (dt * s->led[a])))
+                     + ((1.0f - live) * in->spin[a]);
+    s->missed[a] = s->miss[a];
   }
 }

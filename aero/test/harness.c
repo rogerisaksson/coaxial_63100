@@ -22,3 +22,9 @@ API void aeh_row(const aero_t *s, int row, float out[AERO_MODES + AERO_AXES])
   (void)memcpy(out, rows[row], AERO_MODES * sizeof(float));
   (void)memcpy(&out[AERO_MODES], s->wound, AERO_AXES * sizeof(float));
 }
+
+/** Each rotor's thrust of what its speed gives as laid, as the rates' observer holds it. */
+API void aeh_held(const aero_t *s, float out[AERO_ROTORS])
+{
+  (void)memcpy(out, s->gives, AERO_ROTORS * sizeof(float));
+}

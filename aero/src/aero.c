@@ -183,6 +183,7 @@ static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aer
   float       about[AERO_AXES] = {-(n[2] - n[1]) * in->spin[1] * in->spin[2],
                                   -(n[0] - n[2]) * in->spin[2] * in->spin[0],
                                   -(n[1] - n[0]) * in->spin[0] * in->spin[1]};
+  float       arms[AERO_AXES] = {0.0f, 0.0f, 0.0f};
 
   (void)p;
   (void)out;
@@ -193,6 +194,9 @@ static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aer
     about[0] -= in->given[i] * s->p.at_z[i];
     about[1] += in->given[i] * s->p.spin[i] * s->p.kappa;
     about[2] += in->given[i] * s->p.at_x[i];
+    arms[0] += fabsf(s->p.at_z[i]);
+    arms[1] += s->p.kappa;
+    arms[2] += fabsf(s->p.at_x[i]);
   }
   alpha = s->p.drag * fast;
   gamma = s->p.inflow * roots / s->p.mass;
@@ -213,6 +217,7 @@ static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aer
     s->air[a] = s->push_hat[a] - (alpha * u[a]);
     s->flow[a] = u[a];
   }
+  aero_learn(s, in, arms, axis, one(live), dt);
   observe_wind(s, axis, u, unit, alpha, gamma, wp, dt, floored);
   s->lost = gamma;
   s->begun = ~0U;
@@ -315,15 +320,32 @@ void aero_init(aero_t *s, const aero_params_t *p)
   s->p = *p;
   s->sequence = 0xFFFFFFFFU;
   s->wave[0] = 1.0f;
+  for (int i = 0; i < (int)AERO_ROTORS; i++)
+  {
+    s->gives[i] = 1.0f;
+  }
 }
 
 void aero_step(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
 {
   /** A pass, in order. */
   static const step_t STEPS[] = {inject, swing, observe, aero_refer, aero_turn, pull, share};
+  /* the reading with each rotor's share on its thrusts: the pass is on what the rotors give,
+     and each is asked what its speed has to have for that */
+  aero_in_t there = *in;
 
+  for (int i = 0; i < (int)AERO_ROTORS; i++)
+  {
+    there.given[i] = in->given[i] * s->gives[i];
+    there.lo[i] = in->lo[i] * s->gives[i];
+    there.hi[i] = in->hi[i] * s->gives[i];
+  }
   for (uint32_t k = 0U; k < (uint32_t)(sizeof(STEPS) / sizeof(STEPS[0])); k++)
   {
-    STEPS[k](s, p, in, out);
+    STEPS[k](s, p, &there, out);
+  }
+  for (int i = 0; i < (int)AERO_ROTORS; i++)
+  {
+    out->thrust[i] /= s->gives[i];
   }
 }

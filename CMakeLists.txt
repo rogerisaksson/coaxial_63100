@@ -92,6 +92,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Aero: a frame's core, flown from a compiled intent.
     aero/src/aero.c
     aero/src/aero_turn.c
+    aero/src/aero_learn.c
     aero/src/aero_share.c
 
     # Board layer: this hardware, behind comms/inc/board.h.
@@ -170,7 +171,7 @@ set(COAXIAL_SOURCES
     wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_stack_lay.c wbc/src/wbc_solve.c wbc/src/wbc_solve_level.c
     wbc/src/wbc_wrench.c wbc/src/wbc_wrench_maps.c
     wbc/src/wbc_cone.c wbc/src/wbc_shrunk.c wbc/src/wbc_model.c wbc/src/wbc_libm.c
-    aero/src/aero.c aero/src/aero_turn.c aero/src/aero_share.c
+    aero/src/aero.c aero/src/aero_turn.c aero/src/aero_learn.c aero/src/aero_share.c
     board/src/board_adc.c board/src/board_adc_burst.c board/src/board_clock.c board/src/board_selftest.c
     board/src/board_io.c board/src/board_imu.c board/src/board_angle.c
     board/src/board_cal.c board/src/board_flash.c
@@ -243,7 +244,7 @@ set_source_files_properties(
     PROPERTIES COMPILE_OPTIONS "-O2;-fno-math-errno;-Wextra;-Wshadow;-Wconversion")
 # The frame's core as its host twin computes it, to the bit: no multiply fused into an add.
 set_source_files_properties(
-    aero/src/aero.c aero/src/aero_turn.c aero/src/aero_share.c
+    aero/src/aero.c aero/src/aero_turn.c aero/src/aero_learn.c aero/src/aero_share.c
     PROPERTIES COMPILE_OPTIONS
     "-O2;-fno-math-errno;-ffp-contract=off;-Wextra;-Wshadow;-Wconversion")
 set_source_files_properties(

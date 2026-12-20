@@ -147,9 +147,12 @@ AERO_CLE_GAIN = 0.12
 AERO_TAILWHEEL_X_SHARE = 0.45
 
 #: Runtime tables merged into `aircraft.compile.part(...)` for MPC, wing-borne, aerobat, SO(3), and senses.
+#: `turn_adapt`: how readily a rotor's share of its thrust is learnt (`aero_learn.c`), the inverse
+#: square of the least change of a rotor's turn, of its hover's, followed: 100 follows a tenth. 1000
+#: learnt the card's weak rotors sooner and cost the race its gates' margin (`tools/sim/adapted.py`).
 QUAD_CORE = {
     'weigh_lift': 3.0, 'weigh_heading': 1.0,
-    'wo_turn_spin_share': 0.25, 'wo_turn_step_x': 2.5,
+    'wo_turn_spin_share': 0.25, 'wo_turn_step_x': 2.5, 'turn_adapt': 100.0,
     'home_brake_share': 0.50, 'hold_pace_max': 50.0,
     'free_aw_k': 15.0, 'free_kd_boost': 0.5, 'free_aff_scale': 0.5,
     'free_align_kp': 40.0, 'free_align_dt_cap': 0.9, 'free_align_v_min': 2.0,

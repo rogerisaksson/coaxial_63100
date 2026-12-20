@@ -84,4 +84,8 @@ static inline float clean(float x)
 void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out);
 void aero_turn(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out);
 
+/** The rotors' shares learnt a pass on (aero_learn.c), inside the observers' step. */
+void aero_learn(aero_t *s, const aero_in_t *in, const float *arms, const float *axis,
+                float live, float dt);
+
 #endif /* AERO_BITS_H */

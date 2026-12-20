@@ -9,7 +9,7 @@ from coaxial.devices.subsystem import Device
 PARAMS = (('mass', 1, MICRO), ('gravity', 1, MICRO), ('inertia', 3, NANO), ('at_x', 4, MICRO),
           ('at_z', 4, MICRO), ('spin', 4, None), ('kappa', 1, MICRO), ('weigh', 4, MILLI),
           ('wo_turn', 1, MILLI), ('wo_pull', 1, MILLI), ('rise', 1, MILLI), ('lean', 1, MICRO),
-          ('drag', 1, MICRO), ('inflow', 1, MICRO), ('wo_wind', 1, MILLI))
+          ('drag', 1, MICRO), ('inflow', 1, MICRO), ('wo_wind', 1, MILLI), ('adapt', 1, MILLI))
 
 #: A reading's fields before its pass's seconds, aero_in_t's: (name, how many), millionths.
 READING = (('r', 9), ('spin', 3), ('vel', 3), ('height', 1), ('given', 4), ('lo', 4), ('hi', 4))

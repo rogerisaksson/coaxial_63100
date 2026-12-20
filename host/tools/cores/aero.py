@@ -19,7 +19,7 @@ from tools import REPO
 from tools.cores.build import cached, is_built, native
 
 SOURCES = [os.path.join(REPO, 'aero', name)
-           for name in ('test/harness.c', 'src/aero.c', 'src/aero_turn.c', 'src/aero_share.c')]
+           for name in ('test/harness.c', 'src/aero.c', 'src/aero_turn.c', 'src/aero_learn.c', 'src/aero_share.c')]
 INCLUDES = [os.path.join(REPO, 'aero', 'inc'), os.path.join(REPO, 'aero', 'src'),
             os.path.join(REPO, 'comms', 'inc')]
 #: Built as the firmware builds it (CMakeLists.txt) on this host's own instruction sets, nothing contracted
@@ -36,7 +36,8 @@ PACK = 'I I %df %df %df I f %df I %df' % (MODES, MODES, MODES, MODES, TASKS)
 
 #: The share's weights by row, of a unit thrust: the tilt's torques over the collective over the
 #: heading's - at a rotor's end the tilt is kept and the collective gives way, the heading
-#: first; the observers' bandwidths on the frame's rates and its speed, rad/s; the rate a
+#: first; the observers' bandwidths on the frame's rates and its speed, rad/s; how readily a
+#: rotor's share of its thrust is learnt from the rates' observer's disturbance (ADAPT); the rate a
 #: height's constraint is come to at, 1/s; the most the air may lean the rotors' axis off its
 #: ask, a tangent; the rate a push is laid to the wind at, rad/s.
 _OBS = quad.DYNAMICS['observers']
@@ -46,6 +47,7 @@ WEIGH_LIFT, WEIGH_HEADING = _AK['weigh_lift'], _AK['weigh_heading']
 WEIGH_TILT = _OBS_FACTOR * WEIGH_LIFT
 WO_TURN = round(1.0 / (_AK['wo_turn_spin_share'] * quad.SPIN_S + _AK['wo_turn_step_x'] * quad.STEP_S), 1)
 WO_PULL, WO_WIND = float(_OBS['pull_bandwidth']), float(_OBS['wind_bandwidth'])
+ADAPT = float(_AK['turn_adapt'])
 RISE, LEAN = WO_WIND, round(math.tan(math.pi / 6.0), 1)
 
 _f, _u = ctypes.c_float, ctypes.c_uint32
@@ -68,7 +70,7 @@ class Params(ctypes.Structure):
     _fields_ = [('mass', _f), ('gravity', _f), ('inertia', _f * AXES), ('at_x', _f * ROTORS),
                 ('at_z', _f * ROTORS), ('spin', _f * ROTORS), ('kappa', _f),
                 ('weigh', _f * WRENCH), ('wo_turn', _f), ('wo_pull', _f), ('rise', _f),
-                ('lean', _f), ('drag', _f), ('inflow', _f), ('wo_wind', _f)]
+                ('lean', _f), ('drag', _f), ('inflow', _f), ('wo_wind', _f), ('adapt', _f)]
 
 
 class In(ctypes.Structure):
@@ -118,14 +120,16 @@ def library():
                                ctypes.POINTER(_f * ROTORS), ctypes.POINTER(_f * ROTORS),
                                ctypes.POINTER(ctypes.c_double * ROTORS), ctypes.POINTER(_u)]
     lib.aeh_row.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(_f * (MODES + AXES))]
+    lib.aeh_held.argtypes = [ctypes.c_void_p, ctypes.POINTER(_f * ROTORS)]
     return lib
 
 
-def frame():
+def frame(adapt=ADAPT):
     """`machine.aircraft.quad`'s frame as the core's, as it is sized: its mass and inertia, its rotors'
     places and turns, its propellers' drag a thrust; the share's weights at unit rows; the
     observers' bandwidths and the height's rate by its clock; its drag a kg and its rotors'
-    loss to the air along their axis (`quad.inflow`)."""
+    loss to the air along their axis (`quad.inflow`); `adapt` how readily a rotor's share of its
+    thrust is learnt (ADAPT; 0 none, the disturbance alone)."""
     arm, clock = quad.ARM_M, quad.scales()[1]
     kappa = quad.K_DRAG / quad.K_THRUST
     return Params(
@@ -137,7 +141,7 @@ def frame():
         wo_turn=WO_TURN / clock, wo_pull=WO_PULL / clock, rise=RISE / clock, lean=LEAN,
         drag=0.5 * quad.RHO * quad.BODY_CDA / quad.MASS_KG,
         inflow=math.tau * math.sqrt(quad.K_THRUST) / (quad.INFLOW_J0 * quad.PITCH_M),
-        wo_wind=WO_WIND / clock)
+        wo_wind=WO_WIND / clock, adapt=adapt)
 
 
 def payload(compiled):
@@ -256,3 +260,9 @@ class Core:
         out = (_f * (MODES + AXES))()
         self.lib.aeh_row(self.state, which, ctypes.byref(out))
         return list(out[:MODES]), list(out[MODES:])
+
+    def held(self):
+        """Each rotor's thrust of what its speed gives as laid, as the rates' observer holds it."""
+        out = (_f * ROTORS)()
+        self.lib.aeh_held(self.state, ctypes.byref(out))
+        return list(out)
