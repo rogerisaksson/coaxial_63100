@@ -52,14 +52,14 @@ def test_the_flight_apart_keeps_to_what_is_shown(report):
 
 
 def test_the_page_plays_it_back_never_ahead(report):
-    """The page's playback of the flight (`flying.blend`, no catch-up): its time on at the wall's
+    """The page's playback of the flight (`blended.blend`, no catch-up): its time on at the wall's
     while a frame comes in STEADY_S, a stall played as STEADY_S, never past the newest state; between
     two states the turn a rotation and a rotor's angle on at its speed."""
     import math
     import numpy as np
     from machine.process.apart import LEAD_S
     from terminal.views.playback import STEADY_S, Playback
-    from terminal.views.quad import flying
+    from terminal.views.quad import blended
 
     def state(t, yaw):
         c, s = math.cos(yaw), math.sin(yaw)
@@ -68,7 +68,7 @@ def test_the_page_plays_it_back_never_ahead(report):
         return {'t': t, 'epoch': 0, 'frame': {'h': t, 'v': 1.0, 'a': 0.0, 'at': zero + t, 'vel': zero,
                                                'spin': zero, 'acc': zero, 'turn': turn},
                 'rotors': [{'w': 100.0, 'angle': (100.0 * t) % math.tau}]}
-    playback, made = Playback.steady(flying.blend), [0]
+    playback, made = Playback.steady(blended.blend), [0]
 
     def flown(upto):
         """The states the flight says up to `upto`: LEAD_S past what is shown, as it is held."""

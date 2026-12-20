@@ -24,7 +24,8 @@ from coaxial.graphics.crew import Crew
 from terminal.loader import answer
 from terminal.ui import bindings, phosphor, screen as _screen
 from terminal.ui.laid import Laid
-from terminal.ui.console import WHEEL_STEP, Keys
+from terminal.ui.console import Keys
+from terminal.ui.console_mouse import WHEEL_STEP
 from terminal.ui.rate import rate_of
 from terminal.ui.screen import paced
 from terminal.ui.stage import band_of, curtain, hud, stage, viewport

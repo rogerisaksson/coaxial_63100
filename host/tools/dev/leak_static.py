@@ -85,7 +85,7 @@ UNBOUNDED = {
                                              'buffered; a count would drop one queued unplayed',
     ('host/terminal/ui/ahead.py', '_asks'): _ASKED,
     ('host/terminal/ui/ahead.py', '_drawn'): _ASKED,
-    ('host/terminal/views/show_quad.py', 'trace'): _WINDOW + ' (TRACE_S)',
+    ('host/terminal/views/quad/page.py', 'trace'): _WINDOW + ' (TRACE_S)',
 }
 #: Hits held apart, {path: {rule: count}}: told and counted, a commit stopped only past its row (`past`) - the files
 #: round 7 wrote them in, to be fixed by those who own them now it has landed; the glue's C, the MISRA lanes' to fix

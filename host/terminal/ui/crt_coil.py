@@ -8,6 +8,7 @@ from rich.segment import Segment
 from rich.style import Style
 
 from motor.constants import INV_TAU, PI, TAU
+from terminal.ui.crt_fx import MIN_COLS
 from tools.cores import raster_retro as c_retro
 
 #: HV brownout TTL (s), H-sync lock-in duration (s), AC hum frequency (rad/s), and critical shear floor.
@@ -35,8 +36,6 @@ HUM_CHROMA, CHROMA_BROWN, CHROMA_HUM = 120.0, 0.30, 0.55
 TINT_SWING, TINT_GREEN, TINT_GREEN_RAD, TINT_BLUE_RAD = 42.0, 0.42, 2.1, 4.2
 #: The chroma from which a sheared row is tinted, and from which a row that stands still is laid anew.
 TINT_LEAST, ROW_LEAST = 0.04, 0.08
-#: The narrowest page, cells, the effects are laid on.
-MIN_COLS = 20
 #: The share of clear cells lit: in the coil's sparkle, along the hum's bar, along the sync's two lines.
 SPARKLE_LIT, HUM_LIT, SYNC_LIT = 0.44, 0.55, 0.55
 #: How much of the sweep the discharge's flash lasts; how many times a second the hum's bar crosses the screen.
@@ -183,16 +182,60 @@ def _shear_row(row, dx: int, phase: float, chroma: float, prof: str, tint_fn):
     row.segs = new_segs
 
 
+def _strewn(rows, r, share, dots, ink, rng, clear_fn, *, free, stride):
+    """`share` of row `r`'s every other clear cell lit by `dots` in `ink`."""
+    put, base, glyph = rows[r].put, (r + 1) * stride + 1, chr(0x2800 + dots)
+    for c in range(1, len(rows[0].text) - 1, 2):
+        if clear_fn(r, c) and rng.random() < share:
+            put[c] = (glyph, ink)
+            free[base + c] = 0
+
+
+def _dimmed(rgb, gain):
+    """The style of `rgb` at `gain` of its light."""
+    return _rgb_sty(int(rgb[0] * gain) & 0xF8, int(rgb[1] * gain) & 0xF8, int(rgb[2] * gain) & 0xF8)
+
+
+def _degaussed(rows, u, env, chromas, rng, clear_fn, free, *, stride, prof, tint_fn):
+    """The degauss' magnetic convergence sparkles by each row's chroma and, as the sweep begins, its discharge's flash
+    mid-screen."""
+    height, width = len(rows), len(rows[0].text)
+    inks = [_dimmed(tint_fn(rgb, prof), env) for rgb in (COIL_CY, COIL_MG, COIL_AM)]
+    for r in range(1, height - 1):
+        if chromas[r] >= 24:
+            _strewn(rows, r, SPARKLE_LIT * (chromas[r] * (1.0 / 255.0)), _SCAN_PAIRS[(r + int(u * 12)) & 3],
+                    inks[(r + int(u * 9)) % 3], rng, clear_fn, free=free, stride=stride)
+    if u < FLASH_SHARE:
+        mid_r, mid_c = height // 2, width // 2
+        ink = _dimmed(tint_fn(FLASH_RGB, prof), (1.0 - u / FLASH_SHARE) * env)
+        for dc in (-2, -1, 0, 1, 2):
+            if 0 <= mid_c + dc < width and clear_fn(mid_r, mid_c + dc):
+                rows[mid_r].put[mid_c + dc] = (chr(0x2800 + (0xFF if dc == 0 else 0x36)), ink)
+                free[(mid_r + 1) * stride + mid_c + dc + 1] = 0
+
+
+def _sagged(rows, t, level, pinches, rng, clear_fn, free, *, stride, ink, bar_ink):
+    """The brownout's ticks pinching the outer edges and the 50/60 Hz AC hum bar creeping down, in clear cells."""
+    height, width = len(rows), len(rows[0].text)
+    for r in range(1, height - 1):
+        for off in range(pinches[r]):
+            for col, dot in ((off, 0x47), (width - 1 - off, 0xB8)):
+                if 0 <= col < width and clear_fn(r, col):
+                    rows[r].put[col] = (chr(0x2800 + dot), ink)
+                    free[(r + 1) * stride + col + 1] = 0
+    hum_r = int(((t * HUM_BAR_HZ) % 1.0) * (height - 2)) + 1
+    if 1 <= hum_r < height - 1:
+        _strewn(rows, hum_r, HUM_LIT * level, _SCAN_PAIRS[int(t * 16.0) & 3], bar_ink, rng, clear_fn, free=free, stride=stride)
+
+
 def apply_coil_and_brownout(rows, t: float, rng, clear_fn, free: bytearray, stride: int,
                             prof: str, *, pal: dict, dg_u: float, dg_env: float,
                             sync_u: float, tint_fn) -> float:
     """Apply C11 SIMD degauss coil wave, HV brownout pinch/hum, and H-sync lock-in."""
     height = len(rows)
-    if height < 6:
+    if height < 6 or len(rows[0].text) < MIN_COLS:
         return 0.0
     width = len(rows[0].text)
-    if width < MIN_COLS:
-        return 0.0
     br_lvl = brownout_level(t)
     hs_u = max(hsync_level(t), sync_u)
     if dg_env <= 0.0 and br_lvl <= BROWN_PINCH and hs_u <= SYNC_QUIET:
@@ -208,64 +251,16 @@ def apply_coil_and_brownout(rows, t: float, rng, clear_fn, free: bytearray, stri
         ch = chromas[r] * (1.0 / 255.0)
         if dx != 0 or ch > ROW_LEAST:
             _shear_row(rows[r], dx, (r - y_wave) * WAVE_ROW_RAD + dg_u * WAVE_RAD, ch, prof, tint_fn)
-
-    # 2. Degauss magnetic convergence sparkles + brief center phosphor discharge flash.
     if dg_env > 0.0:
-        cy, mg, am = tint_fn(COIL_CY, prof), tint_fn(COIL_MG, prof), tint_fn(COIL_AM, prof)
-        coil_inks = (
-            _rgb_sty(int(cy[0] * dg_env) & 0xF8, int(cy[1] * dg_env) & 0xF8, int(cy[2] * dg_env) & 0xF8),
-            _rgb_sty(int(mg[0] * dg_env) & 0xF8, int(mg[1] * dg_env) & 0xF8, int(mg[2] * dg_env) & 0xF8),
-            _rgb_sty(int(am[0] * dg_env) & 0xF8, int(am[1] * dg_env) & 0xF8, int(am[2] * dg_env) & 0xF8),
-        )
-        for r in range(1, height - 1):
-            if chromas[r] < 24:
-                continue
-            local = chromas[r] * (1.0 / 255.0)
-            pair = _SCAN_PAIRS[(r + int(dg_u * 12)) & 3]
-            ink = coil_inks[(r + int(dg_u * 9)) % 3]
-            for c in range(1, width - 1, 2):
-                if clear_fn(r, c) and rng.random() < SPARKLE_LIT * local:
-                    rows[r].put[c] = (chr(0x2800 + pair), ink)
-                    free[(r + 1) * stride + c + 1] = 0
-        if dg_u < FLASH_SHARE:
-            mid_r, mid_c = height // 2, width // 2
-            fl = tint_fn(FLASH_RGB, prof)
-            fl_k = (1.0 - dg_u / FLASH_SHARE) * dg_env
-            fl_sty = _rgb_sty(int(fl[0] * fl_k) & 0xF8, int(fl[1] * fl_k) & 0xF8, int(fl[2] * fl_k) & 0xF8)
-            for dc in (-2, -1, 0, 1, 2):
-                if 0 <= mid_c + dc < width and clear_fn(mid_r, mid_c + dc):
-                    rows[mid_r].put[mid_c + dc] = (chr(0x2800 + (0xFF if dc == 0 else 0x36)), fl_sty)
-                    free[(mid_r + 1) * stride + mid_c + dc + 1] = 0
-
-    # 3. HV brownout outer-edge pinch ticks and creeping 50/60 Hz AC hum bar in clear cells.
+        _degaussed(rows, dg_u, dg_env, chromas, rng, clear_fn, free, stride=stride, prof=prof, tint_fn=tint_fn)
     if br_lvl > BROWN_PINCH:
-        sg = tint_fn(SAG_EDGE_RGB, prof)
-        sg_sty = _rgb_sty(int(sg[0] * br_lvl) & 0xF8, int(sg[1] * br_lvl) & 0xF8, int(sg[2] * br_lvl) & 0xF8)
-        hum_r = int(((t * HUM_BAR_HZ) % 1.0) * (height - 2)) + 1
-        for r in range(1, height - 1):
-            p = pinches[r]
-            for off in range(p):
-                for col, dot in ((off, 0x47), (width - 1 - off, 0xB8)):
-                    if 0 <= col < width and clear_fn(r, col):
-                        rows[r].put[col] = (chr(0x2800 + dot), sg_sty)
-                        free[(r + 1) * stride + col + 1] = 0
-        if 1 <= hum_r < height - 1:
-            hum_pair = _SCAN_PAIRS[int(t * 16.0) & 3]
-            for c in range(1, width - 1, 2):
-                if clear_fn(hum_r, c) and rng.random() < HUM_LIT * br_lvl:
-                    rows[hum_r].put[c] = (chr(0x2800 + hum_pair), pal['scan'][-1])
-                    free[(hum_r + 1) * stride + c + 1] = 0
-
+        _sagged(rows, t, br_lvl, pinches, rng, clear_fn, free, stride=stride,
+                ink=_dimmed(tint_fn(SAG_EDGE_RGB, prof), br_lvl), bar_ink=pal['scan'][-1])
     # 4. Crisp 2-line vertical/horizontal sync blanking settle on view/mode switches.
     if sync_u > SYNC_QUIET and dg_env <= 0.0:
         mid = height // 2
         spread = int(round(sync_u * (mid - 1)))
-        pair = _SCAN_PAIRS[int(sync_u * 7.0) & 3]
-        ink = pal['scan'][-1]
         for r in {max(1, mid - spread), min(height - 2, mid + spread)}:
-            for c in range(1, width - 1, 2):
-                if clear_fn(r, c) and rng.random() < SYNC_LIT * sync_u:
-                    rows[r].put[c] = (chr(0x2800 + pair), ink)
-                    free[(r + 1) * stride + c + 1] = 0
-
+            _strewn(rows, r, SYNC_LIT * sync_u, _SCAN_PAIRS[int(sync_u * 7.0) & 3], pal['scan'][-1], rng, clear_fn,
+                    free=free, stride=stride)
     return max(dg_env, br_lvl * 0.5, hs_u * SYNC_TOLD)

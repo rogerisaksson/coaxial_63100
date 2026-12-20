@@ -142,6 +142,85 @@ def compose(rig, origin, console, view):
     return frame_of(console, origin, 'ROTOR OBSERVER', art, boxes, bindings.shown(PAD, view, view.get('said')))
 
 
+def _viewed(args, rig, params, step, aspect):
+    """The page's state as it opens: what the command line asks, what the board says now, the demo's clocks."""
+    origin, board, clock = rig.origin, rig.board, clock_of(rig)
+    return {'source': args.source, 'mode': args.mode, 'iq': args.iq,
+            'id': args.id, 'omega': args.omega, 'accel': args.accel,
+            'vd': args.vd, 'v_inj': args.v_inj, 'inject': True,
+            'inj_periods': int(params.get('drv_inj_periods') or 1),
+            'step': step, 'slots': args.slots, 'switch': args.switch,
+            'aspect': aspect[0], 'aspect_how': aspect[1],
+            'spin': _screen.demo(origin), 'spin_at': clock.now(),
+            'simulated': not origin.real, 'demo': _screen.demo(origin), 'clock': clock,
+            'tare': 0.0, 'sweep_at': clock.now(),
+            'j': args.j or DEMO_J, 'b': args.b or DEMO_B,
+            'travel': 0.0,
+            'world_drag': getattr(getattr(board.transport, 'serial', None), 'drag', None),
+            'winding': _thermal.AMBIENT, 'winding_at': None,
+            'burst_until': 0.0, 'bursting': False, 'stage': None,
+            'burst_at': clock.now(),
+            'load': False, 'load_at': 0.0, 'load_rising': True,
+            'load_amps': 0.0, 'load_written': 0.0,
+            'interlock': args.interlock,
+            'i_max': params['drv_i_max'], 'theta0': args.theta0 or 0.0,
+            'params': params, 'said': '', 'state': board.drive.state(),
+            'chain': board.drive.observers.read(),
+            'gate': board.gate_drivers.state(), 'model': None,
+            'thermal': None, 'budget': None, 'ident': None, 'rig': rig}
+
+
+class _Fed:
+
+    """The board's side of the page's frames, on the feed's thread, no frame waiting for it: each round of reads given up
+    between two where the feed is being stopped."""
+
+    def __init__(self, rig, view, thermal_every):
+        self.rig, self.view, self.thermal_every = rig, view, thermal_every
+        self.feed: Feed | None = None
+        self.thermal_at = self.panels_at = self.ident_at = 0.0
+
+    def _stopping(self):
+        return self.feed is not None and self.feed.stopping
+
+    def sample(self):
+        """A round: the drive, the panels, the demo's hand on it, the thermal observer, as far as it gets."""
+        with suppress(RigError):
+            now = time.time()
+            for part in (self._driven, self._turned, self._heated):
+                if self._stopping():
+                    return
+                part(now)
+
+    def _driven(self, now):
+        board, view = self.rig.board, self.view
+        state = board.drive.state()
+        model = board.drive.model.read() if view['source'] == 'model' else None
+        if self._stopping():
+            return
+        if now - self.panels_at > PANELS_S:
+            view.update(gate=board.gate_drivers.state(), chain=board.drive.observers.read())
+            self.panels_at = now
+        travel(view, state)
+        view.update(state=state, model=model)
+
+    def _turned(self, _now):
+        turn_the_handle(self.rig, self.view)
+
+    def _heated(self, now):
+        thermal, view = self.rig.board.thermal, self.view
+        if now - self.thermal_at <= self.thermal_every:
+            return
+        view['thermal'] = thermal.state()
+        view['budget'] = thermal.budget()
+        if now - self.ident_at > IDENT_S and not self._stopping():
+            view['ident'] = thermal.identification()
+            self.ident_at = now
+        self.thermal_at = now
+        if not self._stopping():
+            rearm_after_trip(self.rig, self.rig.origin, view)
+
+
 def main(argv=None):
     args = parse_args(argv)
     was_start_at = motions.START_AT
@@ -165,71 +244,17 @@ def main(argv=None):
     feed = None
     view = {}
     try:
-        aspect, aspect_how = aspect_of(args)
-        fit(aspect)
-        clock = clock_of(rig)
-        view = {'source': args.source, 'mode': args.mode, 'iq': args.iq,
-                'id': args.id, 'omega': args.omega, 'accel': args.accel,
-                'vd': args.vd, 'v_inj': args.v_inj, 'inject': True,
-                'inj_periods': int(params.get('drv_inj_periods') or 1),
-                'step': view_step, 'slots': args.slots, 'switch': args.switch,
-                'aspect': aspect, 'aspect_how': aspect_how,
-                'spin': _screen.demo(origin), 'spin_at': clock.now(),
-                'simulated': not origin.real, 'demo': _screen.demo(origin), 'clock': clock,
-                'tare': 0.0, 'sweep_at': clock.now(),
-                'j': args.j or DEMO_J, 'b': args.b or DEMO_B,
-                'travel': 0.0,
-                'world_drag': getattr(getattr(board.transport, 'serial', None), 'drag', None),
-                'winding': _thermal.AMBIENT, 'winding_at': None,
-                'burst_until': 0.0, 'bursting': False, 'stage': None,
-                'burst_at': clock.now(),
-                'load': False, 'load_at': 0.0, 'load_rising': True,
-                'load_amps': 0.0, 'load_written': 0.0,
-                'interlock': args.interlock,
-                'i_max': params['drv_i_max'], 'theta0': args.theta0 or 0.0,
-                'params': params, 'said': '', 'state': board.drive.state(),
-                'chain': board.drive.observers.read(),
-                'gate': board.gate_drivers.state(), 'model': None,
-                'thermal': None, 'budget': None, 'ident': None, 'rig': rig}
+        aspect = aspect_of(args)
+        fit(aspect[0])
+        view = _viewed(args, rig, params, view_step, aspect)
         if args.start or (view['demo'] and origin.real):
             PAD['keys']['s'](view, 's', 0.0)
 
-        thermal_at, panels_at, ident_at = [0.0], [0.0], [0.0]
         quick = standing(origin) == 'simulated' or port_mode(args.port) == 'NAT'
-        thermal_every = 0.25 if quick else 2.0
-
-        def sample():
-            """The board's side of a frame, on the feed's thread, the frame not waiting for it."""
-            with suppress(RigError):
-                if feed is not None and feed.stopping:
-                    return
-                now = time.time()
-                state = board.drive.state()
-                model = board.drive.model.read() if view['source'] == 'model' else None
-                if feed is not None and feed.stopping:
-                    return
-                if now - panels_at[0] > PANELS_S:
-                    view.update(gate=board.gate_drivers.state(), chain=board.drive.observers.read())
-                    panels_at[0] = now
-                travel(view, state)
-                view.update(state=state, model=model)
-                if feed is not None and feed.stopping:
-                    return
-                turn_the_handle(rig, view)
-                if feed is not None and feed.stopping:
-                    return
-                if now - thermal_at[0] > thermal_every:
-                    view['thermal'] = board.thermal.state()
-                    view['budget'] = board.thermal.budget()
-                    if now - ident_at[0] > IDENT_S and not (feed is not None and feed.stopping):
-                        view['ident'] = board.thermal.identification()
-                        ident_at[0] = now
-                    thermal_at[0] = now
-                    if not (feed is not None and feed.stopping):
-                        rearm_after_trip(rig, origin, view)
-
-        sample()
-        feed = Feed(sample, period=1.0 / FEED_HZ).start()
+        fed = _Fed(rig, view, 0.25 if quick else 2.0)
+        fed.sample()
+        feed = fed.feed = Feed(fed.sample, period=1.0 / FEED_HZ)
+        feed.start()
 
         def draw():
             fit(view['aspect'], _sized(args, board_view))

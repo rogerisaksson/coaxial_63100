@@ -9,12 +9,11 @@ import math
 import time
 
 from rich.color import Color, ColorType
-from rich.segment import Segment
 from rich.style import Style
 
 from coaxial.draw import braille as draw_braille
 from coaxial.graphics.avionics_retro import peak_joint_info
-from terminal.ui import crt_fx
+from terminal.ui import crt_fx, crt_jolt
 
 #: H-Hold micro-tear duration (s), max shifted rows, and corner chromatic misconvergence bounds.
 H_TEAR_S = 0.085
@@ -109,98 +108,82 @@ def _bus_style(kind: int, prof: str):
     return Style(color=Color.from_rgb(tr, tg, tb))
 
 
+def _tearing(t):
+    """(the tear's strength at `t`, whether an alarm's), 0 where none is: stress in alarm tears by itself."""
+    amp, is_alarm = h_tear_level(t)
+    if amp > TEAR_QUIET:
+        return amp, is_alarm
+    st, al = crt_fx.stress_level(t)
+    return (TEAR_STRESS_AMP * st, True) if al and st >= TEAR_STRESS else (0.0, False)
+
+
 def apply_h_tear(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pal: dict, *, prof: str) -> float:
     """Slip 1-2 scan rows horizontally by 1 Braille cell on shock/trip, snapping cleanly back."""
-    amp, is_alarm = h_tear_level(t)
-    if amp <= TEAR_QUIET:
-        st, al = crt_fx.stress_level(t)
-        if not al or st < TEAR_STRESS:
-            return 0.0
-        amp, is_alarm = TEAR_STRESS_AMP * st, True
+    amp, is_alarm = _tearing(t)
     height = len(rows)
-    if height < 8:
-        return 0.0
-    width = len(rows[0].text)
-    if width < 24:
+    if amp <= 0.0 or height < 8 or len(rows[0].text) < 24:
         return 0.0
     tick = int(t * TEAR_HZ)
     r0 = 2 + ((tick * 17 + (3 if is_alarm else 1)) % max(1, height - 4))
     band_rows = (r0,) if amp < TEAR_TWO_ROWS else (r0, min(height - 2, r0 + 1))
     shift = 1 if (tick & 1) == 0 else -1
     edge_sty = pal['jolt'] if is_alarm else _corner_style(0, prof)
+    c_edge = 1 if shift > 0 else len(rows[0].text) - 2
     for r in band_rows:
         row = rows[r]
         if row.single:
-            new_segs, changed = [], False
-            for seg in row.segs:
-                txt = seg.text
-                if (len(txt) >= 4 and seg.style is not None and seg.style.bgcolor is None
-                        and all(0x2800 <= ord(ch) <= 0x28FF for ch in txt)):
-                    shifted = (txt[-1] + txt[:-1]) if shift > 0 else (txt[1:] + txt[0])
-                    new_segs.append(Segment(shifted, seg.style))
-                    changed = True
-                else:
-                    new_segs.append(seg)
-            if changed:
-                row.segs = new_segs
-        c_edge = 1 if shift > 0 else width - 2
-        if 0 < c_edge < width - 1 and clear_fn(r, c_edge):
+            segs, changed = crt_jolt.sheared(row.segs, shift)
+            row.segs = segs if changed else row.segs
+        if clear_fn(r, c_edge):
             row.put[c_edge] = (chr(0x2800 + crt_fx.COIL_PAIRS[tick & 3]), edge_sty)
             free[(r + 1) * stride + c_edge + 1] = 0
     return amp
 
 
+def _bright(seg):
+    """Whether `seg` draws in an ink bright enough to part at the corners, on no ground of its own."""
+    sty, txt = seg.style, seg.text
+    if (sty is None or sty.bgcolor is not None or sty.color is None or sty.color.type != ColorType.TRUECOLOR
+            or sty.color.triplet is None or txt.isspace() or not txt.strip(' \u2800')):
+        return False
+    tr = sty.color.triplet
+    return tr.red * 3 + tr.green * 6 + tr.blue >= CORNER_LUMA10
+
+
+def _parted(row, base, free, at, txt, marks, *, width, room):
+    """How many fringes were put beside the run `txt` at column `at`: the gun outward crimson, the one inward cyan
+    (`marks`, {left of the screen or not: ((glyph, ink) outward, inward)}), each in a blank cell, `room` at the most."""
+    placed = 0
+    left, right = at + len(txt) - len(txt.lstrip(' \u2800')) - 1, at + len(txt.rstrip(' \u2800'))
+    left_side = at < width // 2
+    for c, mark in zip((left, right) if left_side else (right, left), marks[left_side]):
+        if placed < room and 1 <= c < width - 1 and free[base + c] and row.blank(c):
+            row.put[c] = mark
+            free[base + c] = 0
+            placed += 1
+    return placed
+
+
 def apply_corner_convergence(rows, free: bytearray, stride: int, prof: str) -> int:
     """Bleed subtle 1-cell cyan/crimson CRT gun misconvergence ONLY in the outer screen corners."""
-    height = len(rows)
-    if height < 10:
-        return 0
-    width = len(rows[0].text)
-    if width < 32:
+    height, width = len(rows), len(rows[0].text) if rows else 0
+    if height < 10 or width < 32:
         return 0
     r_band = max(2, int(height * CORNER_ROW_FRAC))
     c_band = max(3, int(width * CORNER_COL_FRAC))
     cy_s, rd_s = _corner_style(0, prof), _corner_style(1, prof)
     hug_l, hug_r = chr(0x2800 + crt_fx.HUG_LEFT_DOT), chr(0x2800 + crt_fx.HUG_RIGHT_DOT)
+    marks = {True: ((hug_l, rd_s), (hug_r, cy_s)), False: ((hug_r, rd_s), (hug_l, cy_s))}
     placed = 0
-    corner_rows = tuple(range(1, r_band)) + tuple(range(height - r_band, height - 1))
-    for r in corner_rows:
-        if placed >= MAX_CORNER_FRINGE:
-            break
-        row = rows[r]
-        if not row.single:
-            continue
-        base = (r + 1) * stride + 1
-        at = 0
-        for seg in row.segs:
-            txt = seg.text
-            n = len(txt)
-            if not n:
-                continue
-            end = at + n
-            if end <= c_band or at >= width - c_band:
-                sty = seg.style
-                if (sty is not None and sty.bgcolor is None and sty.color is not None
-                        and sty.color.type == ColorType.TRUECOLOR and sty.color.triplet is not None
-                        and not txt.isspace() and txt.strip(' \u2800')):
-                    tr = sty.color.triplet
-                    if tr.red * 3 + tr.green * 6 + tr.blue >= CORNER_LUMA10:
-                        lead = n - len(txt.lstrip(' \u2800'))
-                        tail = n - len(txt.rstrip(' \u2800'))
-                        left_side = at < width // 2
-                        c_out = (at + lead - 1) if left_side else (end - tail)
-                        c_in = (end - tail) if left_side else (at + lead - 1)
-                        if 1 <= c_out < width - 1 and free[base + c_out] and row.blank(c_out):
-                            row.put[c_out] = (hug_l if left_side else hug_r, rd_s)
-                            free[base + c_out] = 0
-                            placed += 1
-                        if (placed < MAX_CORNER_FRINGE and 1 <= c_in < width - 1
-                                and free[base + c_in] and row.blank(c_in)):
-                            row.put[c_in] = (hug_r if left_side else hug_l, cy_s)
-                            free[base + c_in] = 0
-                            placed += 1
-                        if placed >= MAX_CORNER_FRINGE:
-                            break
+    for r in (*range(1, r_band), *range(height - r_band, height - 1)):
+        row, at = rows[r], 0
+        for seg in row.segs if row.single else ():
+            if placed >= MAX_CORNER_FRINGE:
+                return placed
+            end = at + len(seg.text)
+            if (end <= c_band or at >= width - c_band) and end > at and _bright(seg):
+                placed += _parted(row, (r + 1) * stride + 1, free, at, seg.text, marks, width=width,
+                                  room=MAX_CORNER_FRINGE - placed)
             at = end
     return placed
 
@@ -434,4 +417,3 @@ def vignette_spans(bands: tuple) -> tuple:
         spans.append((s0, len(row), cur))
         out.append(tuple(spans))
     return tuple(out)
-

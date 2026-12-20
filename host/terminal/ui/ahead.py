@@ -64,20 +64,52 @@ def _lit(held, found):
     return held['lit']
 
 
+def _quiet():
+    """This process's prints kept off the page's terminal: its first two descriptors the null device's."""
+    null = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(null, 1)
+    os.dup2(null, 2)
+    os.close(null)
+
+
+def _warmed(drawer, module, render, held, found):
+    """The `drawer` module's `warm()` run where it has one, on the card's raster where it takes one; the robot's parts
+    where it is the robot's."""
+    lit, warm_fn = (lambda: _lit(held, found) if found is not None else None), getattr(drawer, 'warm', None)
+    if warm_fn is not None:
+        warm_fn(*([lit()] if inspect.signature(warm_fn).parameters else []))
+    elif module == 'coaxial.graphics.gynoid':
+        from coaxial.graphics.gpu_motion import warm_gynoid
+        warm_gynoid(render, lit())
+
+
+def _drawn_by(asks, drawn, render, held, found, *, lay):
+    """Each ask drawn by `render` and said, till the page tells it to stop."""
+    from terminal.ui import marquee
+    while True:
+        ask = asks.get()
+        if ask is None:
+            drawn.cancel_join_thread()   # told to stop: its page may read no more
+            return
+        args, kwargs = ask
+        kwargs = {k: importlib.import_module(v[1]) if isinstance(v, tuple) and v[:1] == (MODULE,)
+                  else v for k, v in kwargs.items()}
+        if kwargs.get('lit') is True:
+            kwargs['lit'] = _lit(held, found)
+        got = render(*args, **kwargs)
+        drawn.put(('drawn', marquee.laid_fast(got) if lay else got))
+
+
 def serve(asks, drawn, module, function, lay=False):
     """The worker: the render `module.function` on its own raster (`lit=True` asks for it), the
     module's `warm()` first where it has one, each ask drawn and said - its ANSI lines read into runs
     here where `lay` (`marquee.laid`: the page's own reading of them was a quarter of its work) -; its
     prints kept off the page's terminal, a fault said as its trace."""
-    from terminal.ui import marquee
     # The worker's drawings' queue let go as the worker is told to stop, not before: a fault put as the worker
     # ended went with the queue's feeder unsent, and the robot's page was told its drawing ended, exit 0, "and
     # said nothing" (the CAD kernel missing).
     asks.cancel_join_thread()
-    null = os.open(os.devnull, os.O_WRONLY)
-    os.dup2(null, 1)
-    os.dup2(null, 2)
-    os.close(null)
+    _quiet()
     with open(os.devnull, 'w', encoding='utf-8') as sink:
         sys.stdout = sys.stderr = sink
         placed.placed()
@@ -87,29 +119,10 @@ def serve(asks, drawn, module, function, lay=False):
             found = card.adapter()
             drawer = importlib.import_module(module)
             render = getattr(drawer, function)
-            warm_fn = getattr(drawer, 'warm', None)
-            if warm_fn is not None:
-                if inspect.signature(warm_fn).parameters:
-                    warm_fn(_lit(held, found) if found is not None else None)
-                else:
-                    warm_fn()
-            elif module == 'coaxial.graphics.gynoid':
-                from coaxial.graphics.gpu_motion import warm_gynoid
-                warm_gynoid(render, _lit(held, found) if found is not None else None)
+            _warmed(drawer, module, render, held, found)
             with collector.Held():
                 drawn.put(('ready', found.info.get('device', 'GPU') if found is not None else None))
-                while True:
-                    ask = asks.get()
-                    if ask is None:
-                        drawn.cancel_join_thread()   # told to stop: its page may read no more
-                        return
-                    args, kwargs = ask
-                    kwargs = {k: importlib.import_module(v[1]) if isinstance(v, tuple) and v[:1] == (MODULE,)
-                              else v for k, v in kwargs.items()}
-                    if kwargs.get('lit') is True:
-                        kwargs['lit'] = _lit(held, found)
-                    got = render(*args, **kwargs)
-                    drawn.put(('drawn', marquee.laid_fast(got) if lay else got))
+                _drawn_by(asks, drawn, render, held, found, lay=lay)
         except Exception:
             drawn.put(('error', traceback.format_exc()))
         finally:

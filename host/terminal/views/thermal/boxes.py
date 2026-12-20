@@ -178,6 +178,67 @@ def map_rows():
     return rows
 
 
+def _ntc_rows(state, every, age, afe):
+    """SENSE's thermometer: its reading, how old past two samples, or why there is none."""
+    if state['ntc'] is None:
+        run = state.get('seconds') or 0
+        if afe is False:
+            why = 'AFE off - open loop'
+        elif every > 0.0 and run < every:
+            why = 'open loop, sample in %d s' % (every - run)
+        else:
+            why = 'no reading - open loop'
+        return [Text(why, style='value')]
+    # No `err` row: the model now against a reading a sample old read +9 K on a model
+    # 0.1 K out; the miss as judged is HEADROOM's innovation.
+    row = ('NTC', '%.1f C' % state['ntc'])
+    if age is None or every <= 0.0 or age <= 2.0 * every:
+        return [row]
+    return [row, Text('%.0f s old - open loop' % age, style='value')]
+
+
+def _sense(state, aspect, ident, hint, afe):
+    """The SENSE box: the thermometer, the sampling, the identification, the terminal's cell."""
+    age = state.get('seen_s_ago')
+    every = state.get('sample_every_s') or 0.0
+    # One fact a row: `sample every 30 s - last 0 s ago`
+    # as one row was cropped at the panel's edge. `run`: how long the observer has, with a
+    # thermometer or without; `last` a dash until one has answered.
+    answered = any(state.get(name) is not None for name in ('ntc', 'mcu', 'afe'))
+    rows: list = _ntc_rows(state, every, age, afe) + [
+        ('run', '%d s  %s' % (state['seconds'], 'settled' if state['settled'] else 'settling')),
+        ('sample', '%.0f s' % every),
+        ('last', '%.0f s ago' % age if age is not None and answered else '-')]
+    if ident is not None:
+        rows += ident_rows(ident, hint)
+    if aspect is not None:
+        rows.append(('cell', '%.2f tall %s' % aspect))
+    return hud('SENSE', rows)
+
+
+def _headroom(budget, ident):
+    """The HEADROOM box: what is spent, by which node, how long to its limit, the envelope's terms."""
+    left = budget['seconds_to_limit']
+    said = 'TRIPPED' if budget['tripped'] else 'THROTTLING' if budget['throttling'] else 'ok'
+    return hud('HEADROOM', soak(budget) + [
+        ('worst', Text.assemble((pretty(budget['worst_node']), 'name'), '   ',
+                                (said, 'value' if said != 'ok' else 'label'))),
+        ('to limit', ('%.0f s' % left) if left is not None
+         else 'at the limit' if budget['worst'] >= 1.0
+         else 'not heating')] + envelope_rows(ident))
+
+
+def _levels(state):
+    """The LEVELS box: every node the thermal observer estimates, by name, the dies (measured) and the ambient it
+    infers."""
+    nodes = state.get('nodes') or {}
+    rows = [(pretty(name), '%.1f C' % nodes[name]) for name in ALL_NODES if name in nodes]
+    rows.append(('ambient', '%.1f C' % (state.get('ambient') or 0.0)))
+    rows += [(name, '%.1f C' % state[key] if state.get(key) is not None else '-')
+             for name, key in (('mcu die', 'mcu'), ('a1335 die', 'afe'))]
+    return hud('LEVELS', rows)
+
+
 def status_boxes(state, budget, aspect=None, ident=None, hint=None, afe=None):
     """The thermal observer's numbers as instrument boxes, every one the
     board's - and, given `(aspect, how)`, the one number that is the
@@ -187,70 +248,10 @@ def status_boxes(state, budget, aspect=None, ident=None, hint=None, afe=None):
     reading yet the box said the AFE was off while it was on, the observer
     simply not having reached its first sample 30 s in.
     """
-
-    age = state.get('seen_s_ago')
-    every = state.get('sample_every_s') or 0.0
-    fresh = state['ntc'] is not None and (
-        age is None or every <= 0.0 or age <= 2.0 * every)
-
-    if state['ntc'] is None:
-        waiting = every > 0.0 and (state.get('seconds') or 0) < every
-        if afe is False:
-            why = 'AFE off - open loop'
-        elif waiting:
-            why = 'open loop, sample in %d s' % (
-                every - (state.get('seconds') or 0))
-        else:
-            why = 'no reading - open loop'
-        sense: list = [Text(why, style='value')]
-    elif not fresh:
-        sense = [('NTC', '%.1f C' % state['ntc']),
-                 Text('%.0f s old - open loop' % age, style='value')]
-    else:
-        # No `err` row: the model now against a reading a sample old read +9 K on a model
-        # 0.1 K out; the miss as judged is HEADROOM's innovation.
-        sense = [('NTC', '%.1f C' % state['ntc'])]
-    # One fact a row: `sample every 30 s - last 0 s ago`
-    # as one row was cropped at the panel's edge. `run`: how long the observer has, with a
-    # thermometer or without; `last` a dash until one has answered.
-    answered = any(state.get(name) is not None for name in ('ntc', 'mcu', 'afe'))
-    sense += [('run', '%d s  %s' % (state['seconds'],
-                                    'settled' if state['settled']
-                                    else 'settling')),
-              ('sample', '%.0f s' % every),
-              ('last', '%.0f s ago' % age if age is not None and answered else '-')]
-    if ident is not None:
-        sense += ident_rows(ident, hint)
-    if aspect is not None:
-        sense.append(('cell', '%.2f tall %s' % aspect))
-
-    boxes = [hud('SENSE', sense), hud('MAP', map_rows())]
-    if budget is not None:
-        left = budget['seconds_to_limit']
-        state_text = ('TRIPPED' if budget['tripped']
-                      else 'THROTTLING' if budget['throttling'] else 'ok')
-        boxes.append(hud('HEADROOM', soak(budget) + [
-            ('worst', Text.assemble(
-                (pretty(budget['worst_node']), 'name'), '   ',
-                (state_text, 'value' if state_text != 'ok' else 'label'))),
-            ('to limit', ('%.0f s' % left) if left is not None
-             else 'at the limit' if budget['worst'] >= 1.0
-             else 'not heating')] + envelope_rows(ident)))
-    # Every node the thermal observer estimates, by name, plus the dies
-    # (measured) and the ambient it infers.
-    nodes = state.get('nodes') or {}
-    rows = [(pretty(name), '%.1f C' % nodes[name])
-            for name in ALL_NODES if name in nodes]
-    rows += [('ambient', '%.1f C' % (state.get('ambient') or 0.0)),
-             ('mcu die', '%.1f C' % state['mcu']
-              if state.get('mcu') is not None else '-'),
-             ('a1335 die', '%.1f C' % state['afe']
-              if state.get('afe') is not None else '-')]
-    boxes.append(hud('LEVELS', rows))
-    boxes.append(hud('TUBES  %.0f to %.0f C' % (gauges.TEMP_FLOOR_C,
-                                                gauges.TEMP_SCALE_C),
-                     [Text.from_ansi(line) for line in tubes(state, budget)]))
-    return boxes
+    return [_sense(state, aspect, ident, hint, afe), hud('MAP', map_rows()),
+            *([_headroom(budget, ident)] if budget is not None else []), _levels(state),
+            hud('TUBES  %.0f to %.0f C' % (gauges.TEMP_FLOOR_C, gauges.TEMP_SCALE_C),
+                [Text.from_ansi(line) for line in tubes(state, budget)])]
 
 
 #: What each tube is called under itself, two letters at the tubes'

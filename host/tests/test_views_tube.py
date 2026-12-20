@@ -220,7 +220,7 @@ def test_retrofuturism_phosphor_crt_suite(report):
         report.check('all three phosphor profiles and active CRT jolts keep every row exact width',
                      not bad_rows, str(bad_rows))
 
-        bright = chrome.Style(color=chrome.Color.from_rgb(220, 230, 240))
+        bright = phosphor.Style(color=phosphor.Color.from_rgb(220, 230, 240))
         trail = phosphor.PhosphorTrail()
         f1 = [chrome.Row([chrome.Segment('\u28ff' + ' ' * 19, bright)]) for _ in range(4)]
         f2 = [chrome.Row([chrome.Segment(' ' * 20)]) for _ in range(4)]

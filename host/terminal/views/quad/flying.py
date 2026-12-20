@@ -43,6 +43,16 @@ AIR = ('kind', 'kept', 'for', 'come', 'blows', 'wind', 'steady')
 FIRST_S = 120.0
 #: The shutdown's share spent closing board links before stopping Renodes.
 _CLOSE_SHARE = 0.45
+#: How long between two looks for the flight's first state, s.
+LOOK_S = 0.02
+#: The bar of a flight's linking, its shares as a Renode quad's 40.7 s went - 20 to Renode's start, 2 to the buses, 17 to
+#: the arming -: at the start, the buses' first and theirs, the arming's first and its own, the sky laid, the core warm.
+STARTED, BUSES_FROM, BUSES_SHARE, ARMED_FROM, ARMED_SHARE = 0.02, 0.50, 0.06, 0.56, 0.40
+SKY_LAID, CORE_WARMED = 0.97, 0.99
+#: The bar of its end: the mirror stopped, and the stand-ins' boards closed.
+MIRROR_STOPPED, CLOSED_SHARE = 0.05, 0.95
+#: An emulated bus of as many nodes, the first its number, some held to one core.
+EMULATED_URL, ONE_CORE = 'emulator://?nodes=%d&first=%d%s', '&cores=1'
 
 
 def _copy(val):
@@ -53,14 +63,6 @@ def _copy(val):
     if isinstance(val, tuple):
         return tuple(_copy(v) for v in val)
     return val.copy() if hasattr(val, 'copy') else val
-
-
-def snap_cut(camera, now, chased, near_m, base_yaw, chase_pitch, side_pitch):
-    """Snap chase/spectator camera cleanly across a stunt<->course scene cut."""
-    yaw_c = (math.degrees(math.atan2(now['heading'][1], now['heading'][0])) + 180.0) % 360.0
-    camera.update(reach=near_m, yaw=yaw_c if chased else base_yaw,
-                  pitch=chase_pitch if chased else side_pitch, lens=1.0, t=None)
-    camera.pop('gaze', None)
 
 
 def park(rotors):
@@ -191,6 +193,60 @@ def start_step(rotors, sky, flight, dt, craft=None):
         weather.blown(air, dt)
 
 
+def wrecked(rotors, sky, route, law, flight, clock, dt):
+    """The wreck `dt` s older where it lies, its rotors stopped (`flight.fallen`); CRASH_S on, the frame on its spot and
+    its flight begun again at the card's last row that waits to be fit."""
+    flight['wreck']['for'] += dt
+    again = flight['wreck']['for'] >= qflight.CRASH_S
+    if again:
+        row = max(k for k in range(route['row'] + 1) if 'fit' in route['card'][k][4].split())
+        route.update(row=row, at=clock, was=dict(route['card'][row][1]), holds=())
+        route.pop('lap', None)
+        sky.reset()
+        qflight.begun(law, flight)
+        qflight.reset(rotors)
+        flight['wreck'] = None
+    qflight.fallen(rotors, sky, flight, dt, not again)
+
+
+def _buses(port, count, sim_placed):
+    """Each of `count` boards' bus at the emulated `port` - Renodes of its own laid as the host has cores free, Windows'
+    and the SIM's (`sim_placed`) left alone, some held to one -, none for stand-ins, or where no core is free."""
+    if not str(port or '').startswith('emulator://'):
+        return []
+    if port != 'emulator://':
+        return [str(port)] * count
+    from tools.emu.probes import renode_cores, split
+    free, out = renode_cores(sim_running=sim_placed), []
+    for first, nodes in split(count, free) if free > 0 else ():
+        out += [EMULATED_URL % (nodes, first, ONE_CORE if nodes > 1 and free < count else '')] * nodes
+    return out
+
+
+def _untold(_share, _words):
+    """No one to tell."""
+
+
+def _models(craft, count):
+    """The motor and propeller on each of the `craft`'s `count` boards."""
+    return [model for _name, model in craft.DRIVES] if hasattr(craft, 'DRIVES') else (
+        getattr(craft, 'ROTOR', pull.ROTOR),) * count
+
+
+def _linked(opened, buses, count, told):
+    """Into `opened` `count` boards, each opened on its bus of `buses` - their Renodes started first -, stand-ins where
+    there is none."""
+    urls = sorted(set(buses))
+    told(STARTED, 'STARTING %d RENODE: %d STM32H753' % (len(urls), count) if buses else '%d STAND-IN BOARDS' % count)
+    if buses:
+        from tools.emu import protocol_emulator
+        protocol_emulator.started(urls)
+    for u in range(1, count + 1):
+        opened.append(Coaxial63100(port=buses[u - 1], unit=u, execution_mode=EMULATED).open()
+                      if buses else Coaxial63100(execution_mode=SIMULATED).open())
+        told(BUSES_FROM + BUSES_SHARE * u / count, 'BOARD %d OF %d ON THE BUS' % (u, count))
+
+
 class Flight:
 
     """A craft's flight as `apart.paced` steps it: its time `t`, its `epoch` - begun again each
@@ -198,44 +254,20 @@ class Flight:
     (share, words) as it goes: Renode's start, each board on its bus, each armed, its sky, its core."""
 
     def __init__(self, craft, flown, count, port=None, told=None, sim_placed=False):
-        told = told or (lambda _share, _words: None)
+        told = told or _untold
         self.flown, self.rotors, self.mirror = flown, [], None
-        emu = str(port or '').startswith('emulator://')
-        # Keep Core 0 (Windows) and SIM free; remaining cores run 1 board/Renode or packed (`cores=1`).
-        buses = []
-        if emu and port == 'emulator://':
-            from tools.emu.probes import renode_cores, split
-            free = renode_cores(sim_running=sim_placed)
-            if free <= 0:
-                emu = False
-            else:
-                for first, nodes in split(count, free):
-                    tail = '&cores=1' if nodes > 1 and free < count else ''
-                    buses += ['emulator://?nodes=%d&first=%d%s' % (nodes, first, tail)] * nodes
-        elif emu:
-            buses = [str(port)] * count
+        buses = _buses(port, count, sim_placed)
         self.buses, opened = sorted(set(buses)), []
         try:
-            models = ([model for _name, model in craft.DRIVES] if hasattr(craft, 'DRIVES')
-                      else (getattr(craft, 'ROTOR', pull.ROTOR),) * count)
-            # Shares as a Renode quad's 40.7 s went: 20 to Renode's start, 2 to the buses, 17 to the arming.
-            told(0.02, 'STARTING %d RENODE: %d STM32H753' % (len(self.buses), count) if emu
-                 else '%d STAND-IN BOARDS' % count)
-            if emu:
-                from tools.emu import protocol_emulator
-                protocol_emulator.started(self.buses)
-            for u in range(1, count + 1):
-                opened.append(Coaxial63100(port=buses[u - 1], unit=u, execution_mode=EMULATED).open()
-                              if emu else Coaxial63100(execution_mode=SIMULATED).open())
-                told(0.50 + 0.06 * u / count, 'BOARD %d OF %d ON THE BUS' % (u, count))
-            self.rotors, failed = arming.armed(flown, opened, models, emu,
-                                         lambda k, n: told(0.56 + 0.40 * k / n, '%d OF %d BOARDS ARMED' % (k, n)))
+            _linked(opened, buses, count, told)
+            self.rotors, failed = arming.armed(flown, opened, _models(craft, count), bool(buses), lambda k, n: told(
+                ARMED_FROM + ARMED_SHARE * k / n, '%d OF %d BOARDS ARMED' % (k, n)))
             if failed is not None:
                 raise failed
             rigs = [r['emu'] for r in self.rotors if r.get('emu') is not None]
             self.mirror = Mirrored(rigs) if rigs else None
             self.sky = craft.Sky(grounds.world(getattr(flown, 'FIELD', None)))
-            told(0.97, 'SKY IN MUJOCO')
+            told(SKY_LAID, 'SKY IN MUJOCO')
         except BaseException:
             armed = {id(r.get('emu') or r['rig']) for r in self.rotors}
             for rig in opened:
@@ -249,7 +281,7 @@ class Flight:
         self.origin = self.rotors[0].get('origin') or self.rotors[0]['rig'].origin
         warm_tracks(flown, self.flight)
         warm_core(self.flight['core'], self.sky, self.law, self.flight, self.rotors)
-        told(0.99, 'CORE WARMED')
+        told(CORE_WARMED, 'CORE WARMED')
 
     def apply(self, command):
         """{'reset': True}: the flight begun again on its spot, a new epoch; {'wind': True}: the
@@ -292,9 +324,9 @@ class Flight:
         told = told or (lambda _share, _words: None)
         if self.mirror is not None:
             self.mirror.close()
-            told(0.05, 'MIRROR STOPPED')
+            told(MIRROR_STOPPED, 'MIRROR STOPPED')
         n = len(self.rotors)
-        end = _CLOSE_SHARE if self.buses else 0.95
+        end = _CLOSE_SHARE if self.buses else CLOSED_SHARE
         tag = 'STM32H753' if self.buses else 'BOARDS'
         for k, rotor in enumerate(self.rotors, 1):
             for rig in (rotor.get('emu'), rotor['rig']):
@@ -303,7 +335,7 @@ class Flight:
                         rig.board.drive.off()
                         rig.gates.off()
                     rig.close()
-            told(0.05 + (end - 0.05) * k / max(1, n), 'CLOSING %d OF %d %s' % (k, n, tag))
+            told(MIRROR_STOPPED + (end - MIRROR_STOPPED) * k / max(1, n), 'CLOSING %d OF %d %s' % (k, n, tag))
         if self.buses:
             from tools.emu import protocol_emulator
             protocol_emulator.release_urls(self.buses, told=told, span=(_CLOSE_SHARE, 1.0))
@@ -311,17 +343,17 @@ class Flight:
             told(1.0, '%d OF %d BOARDS CLOSED' % (n, n))
 
 
-def run(commands, states, shown, craft, flown, count, setup=None, port=None):
+def run(commands, states, shown, craft, flown, count, asked=(None, None)):
     """The flight apart (`apart.paced`), no further than its lead past what the page has `shown`;
-    `setup` (a function, its arguments) run on its flight's module first; its own prints kept
-    off the page's terminal, a fault said as {'error': its trace}."""
+    `asked` what it is laid with: (a function, its arguments) run on its flight's module first, its
+    boards' port; its own prints kept off the page's terminal, a fault said as {'error': its trace}."""
     null = os.open(os.devnull, os.O_WRONLY)
     os.dup2(null, 1)
     os.dup2(null, 2)
     os.close(null)
     with open(os.devnull, 'w', encoding='utf-8') as sink:
         sys.stdout = sys.stderr = sink
-        flight = None
+        flight, (setup, port) = None, asked
         try:
             from machine.process import placed
             sim_placed = placed.placed()
@@ -360,7 +392,7 @@ class Flying(apart.Apart):
     run on its flight's module in its process before it flies - a card, a pack of its own."""
 
     def __init__(self, craft, flown, count, setup=None, port=None):
-        super().__init__(run, craft.__name__, flown.__name__, count, setup, port, states=64, shown=0.0)
+        super().__init__(run, craft.__name__, flown.__name__, count, (setup, port), states=64, shown=0.0)
 
     #: The last step its closing said (`close`), and the flight's own words for what it did at 1.0.
     unlinked = None
@@ -393,7 +425,7 @@ class Flying(apart.Apart):
                 return out
             if not self.alive():
                 raise RuntimeError('the flight ended before saying a state')
-            time.sleep(0.02)
+            time.sleep(LOOK_S)
         raise RuntimeError('the flight went silent %.0f s while linking' % wait_s)
 
     def close(self, wait=1.0, told=None):
@@ -407,58 +439,3 @@ class Flying(apart.Apart):
                     told(*step)
             return step is not None
         super().close(wait, heard=heard)
-
-
-def _blend_heading(ha, hb, k):
-    """Shortest-arc blend between two 2D heading vectors `(hx, hz)`."""
-    a0 = math.atan2(float(ha[1]), float(ha[0]))
-    a1 = math.atan2(float(hb[1]), float(hb[0]))
-    ang = a0 + math.remainder(a1 - a0, math.tau) * k
-    return (math.cos(ang), math.sin(ang))
-
-
-def _blend_aim(aa, ab, k):
-    """Smooth gimbal `(pan, tilt, roll)` blend with wrapped shortest-arc pan."""
-    pan = float(aa[0]) + math.remainder(float(ab[0]) - float(aa[0]), math.tau) * k
-    tilt = float(aa[1]) + (float(ab[1]) - float(aa[1])) * k
-    if len(aa) > 2 and len(ab) > 2:
-        return (pan, tilt, float(aa[2]) + (float(ab[2]) - float(aa[2])) * k)
-    return (pan, tilt)
-
-
-def blend(a, b, k):
-    """The frame, heading, gimbal aim, controls, and rotors `k` of the way from state `a` to `b`:
-    places, speeds and the turn - made a rotation again - between them, a rotor's angle on at its
-    speed; across a reset or mode cut, `b`."""
-    if a['epoch'] != b['epoch'] or a.get('lined') != b.get('lined'):
-        return {}
-    fa, fb = a['frame'], b['frame']
-    frame = dict(fb)
-    for key in ('h', 'v', 'a', 'at', 'vel', 'spin', 'acc'):
-        frame[key] = fa[key] + (fb[key] - fa[key]) * k
-    frame['turn'] = rotation(fa['turn'] + (fb['turn'] - fa['turn']) * k)
-    ca, cb = fa.get('controls'), fb.get('controls')
-    if ca is not None and cb is not None and len(ca) == len(cb):
-        frame['controls'] = tuple(float(x) + (float(y) - float(x)) * k for x, y in zip(ca, cb))
-    span = (b['t'] - a['t']) * k
-    rotors = []
-    for ra, rb in zip(a['rotors'], b['rotors']):
-        w_a, w_b = ra['w'], rb['w']
-        upd = {'w': w_a + (w_b - w_a) * k,
-               'angle': (ra['angle'] + 0.5 * (w_a + w_b) * span) % qflight.ANGLE_WRAP}
-        if 'amps' in ra and 'amps' in rb and ra['amps'] is not None and rb['amps'] is not None:
-            upd['amps'] = ra['amps'] + (rb['amps'] - ra['amps']) * k
-        rotors.append(dict(rb, **upd))
-    out = {'frame': frame, 'rotors': rotors}
-    if 'heading' in a and 'heading' in b and a['heading'] is not None and b['heading'] is not None:
-        out['heading'] = _blend_heading(a['heading'], b['heading'], k)
-    if 'aim' in a and 'aim' in b and a['aim'] is not None and b['aim'] is not None:
-        out['aim'] = _blend_aim(a['aim'], b['aim'], k)
-    return out
-
-
-def rotation(m):
-    """The rotation nearest the 3x3 `m`."""
-    import numpy as np
-    u, _s, vt = np.linalg.svd(m)
-    return u @ vt

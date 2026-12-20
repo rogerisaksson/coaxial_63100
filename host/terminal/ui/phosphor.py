@@ -3,13 +3,14 @@ import functools
 import math
 import os
 import time
+from collections.abc import Iterable
 
 from rich.color import Color, ColorType
 from rich.segment import Segment
 from rich.style import Style
 
 from machine.rig import hud_locale
-from terminal.ui import crt_fx, crt_retro, phosphor_trail
+from terminal.ui import crt_fx, crt_jolt, crt_retro, phosphor_trail
 from terminal.ui.marquee import HAS_WIDE
 from terminal.ui.phosphor_trail import (FREE3, MAX_TRAIL, PhosphorTrail, decay_style,
                                         record_row, bind_state, tint_rgb as _tint_rgb)
@@ -26,8 +27,8 @@ PROFILE_ENV = 'COAXIAL_PHOSPHOR'
 #: from which it tears a row; a sync lock's strength and decay, s.
 JOLT_KEPT, JOLT_ALARM_TAU_S, JOLT_TAU_S, JOLT_TEARS = 0.85, 0.22, 0.16, 0.70
 LOCK_AMP, LOCK_TAU_S = 0.55, 0.13
-#: The longest a jolt lasts, s, the shortest decay it is reckoned by, s, and the least strength that shows.
-JOLT_LONGEST_S, JOLT_LEAST_TAU_S, JOLT_QUIET = 1.2, 0.05, 0.05
+#: The longest a jolt lasts, s, and the shortest decay it is reckoned by, s.
+JOLT_LONGEST_S, JOLT_LEAST_TAU_S = 1.2, 0.05
 #: How soon the same event is taken for a repeat, s; how long the teletype shows one, s, its characters a second, and
 #: until when its cursor stands, s.
 REPEAT_S, TICKER_S, TICKER_CPS, CURSOR_S = 1.2, 5.0, 54.0, 4.4
@@ -168,7 +169,7 @@ def jolt_level(now=None) -> tuple:
     if age < 0.0 or age > JOLT_LONGEST_S or _STATE['jolt_amp'] <= 0.0:
         return 0.0, False
     val = _STATE['jolt_amp'] * math.exp(-age / max(JOLT_LEAST_TAU_S, _STATE['jolt_tau']))
-    return (val, _STATE['jolt_alarm']) if val > JOLT_QUIET else (0.0, False)
+    return (val, _STATE['jolt_alarm']) if val > crt_jolt.JOLT_QUIET else (0.0, False)
 
 
 def log_event(msg: str, now=None, alarm: bool = False):
@@ -327,7 +328,7 @@ def grade_style(style, band: int, prof: str, odd: bool = False):
         trip = fg.triplet
         r, g, b = trip.red, trip.green, trip.blue
         if bg is None:
-            if prof == 'spinner' and band == 0 and not odd and r < PLAIN_LEAST and g < PLAIN_LEAST and b < PLAIN_LEAST:
+            if prof == 'spinner' and band == 0 and not odd and max(r, g, b) < PLAIN_LEAST:
                 return style
             return _plain_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, band, prof, odd)
         if bg.type == _TRUECOLOR and bg.triplet is not None:
@@ -354,6 +355,7 @@ def _grade_tables(prof: str):
     return got
 
 
+# measured(FN_PATHS): split by the row and the cut run, a 220 x 60 frame is graded in 2.80 ms for 2.54 (least of 120, in turns); measured(FN_LINES): the same
 def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -> list:
     """Apply active phosphor profile, CRT corner vignette, interlace shading, and bloom to `lines`."""
     bands = vignette_bands(height, width)
@@ -442,7 +444,7 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
 def apply_jolt(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pal: dict, *, prof=None):
     """Apply telemetry-coupled horizontal sync shear, static burst, and RGB fringe when active."""
     amp, is_alarm = jolt_level(t)
-    return crt_fx.apply_jolt_bands(rows, amp, is_alarm, rng, clear_fn, free, stride, pal=pal, prof=prof or profile())
+    return crt_jolt.apply_jolt_bands(rows, amp, is_alarm, rng, clear_fn, free, stride, pal=pal, prof=prof or profile())
 
 
 #: 15S pack HV sag onset (V), sag span (V), subtle WEP pinch share, low-V WEP boost, and non-alarm WEP jolt.
@@ -450,9 +452,64 @@ SAG_TOP_V, SAG_SPAN_V = 49.0, 7.0
 WEP_BROWN_BASE, WEP_SAG_BOOST, WEP_JOLT_AMP = 0.16, 0.32, 0.38
 
 
-def track_flight(held: dict, flight: dict, rotors=(), over: bool = False):
+def _told_gate(held, lap):
+    """The gate left behind told, and the one ahead."""
+    gate = lap['gate'] if lap else None
+    if held.get('prev_gate') is not None and gate is not None and gate != held['prev_gate']:
+        log_event('NAV/3D: GATE %02d CLEARED // NEXT G%02d' % (held['prev_gate'], gate))
+    held['prev_gate'] = gate
+
+
+def _told_air(held, air):
+    """The weather told as it turns to another kind, with its wind."""
+    kind = air.get('kind')
+    if held.get('prev_air') is not None and kind and kind != held['prev_air']:
+        w = air.get('wind') or (0.0, 0.0, 0.0)
+        log_event('VORTEX: %s %.1fM/S // VECTOR DRIFT' % (kind.upper(), math.hypot(float(w[0]), float(w[2]))))
+    held['prev_air'] = kind
+
+
+def _told_heat(held, rotors):
+    """Whether a board is hot, told as it comes to be."""
+    peak_c = max((float(r['board_c']) for r in rotors if r.get('board_c') is not None), default=0.0)
+    hot = peak_c >= HOT_BOARD_C
+    if hot and not held.get('prev_hot'):
+        log_event('THM/8D: JUNCTION %.0fC // SOA WATCH' % peak_c)
+    held['prev_hot'] = hot
+    return hot
+
+
+def _told_pack(held, cells):
+    """Whether the pack is down to its reserve, told as it comes to be."""
+    soc = cells.get('left')
+    low_pack = soc is not None and float(soc) <= 0.25
+    if low_pack and not held.get('prev_low'):
+        log_event('PACK/63V: %.1fV // RESERVE WATCH' % float(cells.get('volts', 0.0)))
+    held['prev_low'] = low_pack
+    return low_pack
+
+
+def _told_stage(held, stage):
+    """A stage of the flight worth a word told as it begins."""
+    if held.get('prev_stage') is not None and stage != held['prev_stage'] and stage in (
+        'full tilt', 'burn', 'swap', 'cool', 'dive', 'slash'
+    ):
+        log_event('NAV/3D: %s ENGAGED' % stage.upper())
+    held['prev_stage'] = stage
+
+
+def _browned(volts, over):
+    """The tube browned by the pack's sag and by a rotor over its rating."""
+    sag = max(0.0, min(1.0, (SAG_TOP_V - volts) / SAG_SPAN_V)) if volts > 1.0 else 0.0
+    brown = min(1.0, max(sag, WEP_BROWN_BASE if over else 0.0) + (WEP_SAG_BOOST if (over and sag > SAG_DEEP) else 0.0))
+    if brown > BROWN_QUIET:
+        from terminal.ui import crt_coil
+        crt_coil.set_brownout(brown, volts=volts)
+
+
+def track_flight(held: dict, flight: dict, rotors: Iterable[dict] = (), over: bool = False):
     """Emit `MA/GN/ON` teletype events, CRT sync jolts, and reactive stress on flight telemetry."""
-    crashes = int(flight.get('crashes', 0))
+    crashes, cells, stage = int(flight.get('crashes', 0)), flight.get('cells') or {}, flight.get('stage')
     crashed = held.get('prev_crashes') is not None and crashes > held['prev_crashes']
     if crashed:
         jolt(1.0, 'BUS/TRIP: AIRFRAME IMPACT -> RESET', alarm=True)
@@ -461,39 +518,11 @@ def track_flight(held: dict, flight: dict, rotors=(), over: bool = False):
     if over and not held.get('prev_wep'):
         jolt(WEP_JOLT_AMP, 'DSP/FOC: WEP OVERDRIVE ENGAGED')
     held['prev_wep'] = over
-    lap = flight.get('lap')
-    cur_gate = lap['gate'] if lap else None
-    if held.get('prev_gate') is not None and cur_gate is not None and cur_gate != held['prev_gate']:
-        log_event('NAV/3D: GATE %02d CLEARED // NEXT G%02d' % (held['prev_gate'], cur_gate))
-    held['prev_gate'] = cur_gate
-    air = flight.get('air') or {}
-    kind = air.get('kind')
-    if held.get('prev_air') is not None and kind and kind != held['prev_air']:
-        w = air.get('wind') or (0.0, 0.0, 0.0)
-        log_event('VORTEX: %s %.1fM/S // VECTOR DRIFT' % (kind.upper(), math.hypot(float(w[0]), float(w[2]))))
-    held['prev_air'] = kind
-    peak_c = max((float(r['board_c']) for r in rotors if r.get('board_c') is not None), default=0.0)
-    hot = peak_c >= HOT_BOARD_C
-    if hot and not held.get('prev_hot'):
-        log_event('THM/8D: JUNCTION %.0fC // SOA WATCH' % peak_c)
-    held['prev_hot'] = hot
-    cells = flight.get('cells') or {}
-    soc = cells.get('left')
-    low_pack = soc is not None and float(soc) <= 0.25
-    if low_pack and not held.get('prev_low'):
-        log_event('PACK/63V: %.1fV // RESERVE WATCH' % float(cells.get('volts', 0.0)))
-    held['prev_low'] = low_pack
-    st = flight.get('stage')
-    if held.get('prev_stage') is not None and st != held['prev_stage'] and st in (
-        'full tilt', 'burn', 'swap', 'cool', 'dive', 'slash'
-    ):
-        log_event('NAV/3D: %s ENGAGED' % st.upper())
-    held['prev_stage'] = st
-    stress = 1.0 if (crashed or st == 'crashed') else (STRESS_HOT if (hot or low_pack) else (STRESS_OVER if over else 0.0))
-    crt_fx.set_stress(stress, alarm=crashed or st == 'crashed' or low_pack)
-    volts = float(cells.get('volts', 0.0))
-    sag = max(0.0, min(1.0, (SAG_TOP_V - volts) / SAG_SPAN_V)) if volts > 1.0 else 0.0
-    brown = min(1.0, max(sag, WEP_BROWN_BASE if over else 0.0) + (WEP_SAG_BOOST if (over and sag > SAG_DEEP) else 0.0))
-    if brown > BROWN_QUIET:
-        from terminal.ui import crt_coil
-        crt_coil.set_brownout(brown, volts=volts)
+    _told_gate(held, flight.get('lap'))
+    _told_air(held, flight.get('air') or {})
+    hot, low_pack = _told_heat(held, rotors), _told_pack(held, cells)
+    _told_stage(held, stage)
+    down = crashed or stage == 'crashed'
+    crt_fx.set_stress(1.0 if down else STRESS_HOT if hot or low_pack else STRESS_OVER if over else 0.0,
+                      alarm=down or low_pack)
+    _browned(float(cells.get('volts', 0.0)), over)

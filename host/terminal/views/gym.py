@@ -94,15 +94,21 @@ _TRANSITING = ('sit_up', 'swing_out', 'plant', 'lean', 'lean_forward', 'thrust',
                'step_off', 'drop', 'absorb', 'crouch_load', 'propulsion', 'flight_tuck', 'descent')
 
 
-def _propped(now, scenario=None):
-    """The verb taking the robot up from a thing (`_RISE_TABLE`); None on its feet or floor."""
-    doing, scen = now.get('doing', ''), scenario or now.get('scenario') or 'open'
+def _on_seat(now):
+    """Whether the robot stands on a chair's seat: its pelvis over one's height, a seat under it where its things are
+    told."""
     x, y, z = now.get('where') or TRUNK_AT
     src = now.get('things') if now.get('things') is not None else now.get('props')
-    if y > ON_CHAIR_M and (src is None or any(
-            t[0] in ('chair', 'armchair', 'stool', 'bench', 'sofa')
-            and math.hypot(t[1][0] - x, t[1][2] - z) <= max(t[2][0], t[2][2]) + ONTO_M for t in src)):
+    return y > ON_CHAIR_M and (src is None or any(
+        t[0] in ('chair', 'armchair', 'stool', 'bench', 'sofa')
+        and math.hypot(t[1][0] - x, t[1][2] - z) <= max(t[2][0], t[2][2]) + ONTO_M for t in src))
+
+
+def _propped(now, scenario=None):
+    """The verb taking the robot up from a thing (`_RISE_TABLE`); None on its feet or floor."""
+    if _on_seat(now):
         return 'hop_down_chair'
+    doing, scen = now.get('doing', ''), scenario or now.get('scenario') or 'open'
     return next((move for phases, scens, move in _RISE_TABLE
                  if any(doing == p or doing.startswith(p + '_') for p in phases)
                  and (scens is None or scen in scens)), None)
@@ -133,19 +139,28 @@ def hop(now, seen):
     return 'hop_down_chair' if contextual_rise(now) == 'hop_down_chair' else ('hop_up_chair' if ahead else 'hop')
 
 
+def _meeting(things, kind, lo, hi):
+    """Those of `things` the box `lo` to `hi` of `kind` is of: of its verb, or its kind where it has none, within their
+    stereo cluster margin."""
+    verb = scanner.AFFORDANCES.get
+    aff = verb(kind)
+    pad = 2.5 * sight.CELL_M if aff is not None else sight.CELL_M
+    return [t for t in things if (verb(t[0]) == aff if aff is not None else t[0] == kind)
+            and all(a <= y + pad and x <= b + pad for a, b, x, y in zip(lo, hi, t[2], t[3]))]
+
+
 def _things(seen):
     """`seen` (`scanner.scan`'s) joined into things: boxes of the same kind or affordance verb within
     their stereo cluster margin - a chair's seat and back, or two halves of a bed -; each (kind, its
     nearest box's dist, lo, hi), its bounds."""
     things = []
     for d in seen:
+        kind = d['kind']
         lo = [p - e for p, e in zip(d['pos'], d['extent'])]
         hi = [p + e for p, e in zip(d['pos'], d['extent'])]
-        aff = scanner.AFFORDANCES.get(d['kind'])
-        pad = 2.5 * sight.CELL_M if aff is not None else sight.CELL_M
-        met = [t for t in things if (scanner.AFFORDANCES.get(t[0]) == aff if aff is not None else t[0] == d['kind'])
-               and all(a <= y + pad and x <= b + pad for a, b, x, y in zip(lo, hi, t[2], t[3]))]
-        kind = 'chair' if (d['kind'] == 'chair' or any(t[0] == 'chair' for t in met)) and aff == ('sit_chair', 'sit') else d['kind']
+        met = _meeting(things, kind, lo, hi)
+        if scanner.AFFORDANCES.get(kind) == ('sit_chair', 'sit') and any(t[0] == 'chair' for t in met):
+            kind = 'chair'
         for _kind, _dist, a, b in met:
             lo, hi = [min(u, v) for u, v in zip(lo, a)], [max(u, v) for u, v in zip(hi, b)]
         things = [t for t in things if t not in met] + [(kind, min([d['dist']] + [t[1] for t in met]), lo, hi)]
@@ -164,24 +179,28 @@ def _middle(lo, hi):
     return tuple((a + b) / 2.0 for a, b in zip(lo, hi))
 
 
+def _rising(now, things, propped):
+    """The rise `propped` alone, at the nearest of `things` that bears the robot - at the robot where its eyes tell none."""
+    word = NAMED.get(propped, propped)
+    bearing = sorted((dist, kind, lo, hi) for kind, dist, lo, hi in things
+                     if scanner.AFFORDANCES[kind][0] == _BEARS[propped])
+    if not bearing and now.get('eyes'):
+        where = now.get('where') or (0.0, 0.5, 0.0)
+        kind = 'bed' if propped == 'rise_bed' else 'chair'
+        return [(propped, word, tuple(float(v) for v in where), '%s 0.0m' % kind, None, 0.0)]
+    return [(propped, word, _middle(lo, hi), '%s %.1fm' % (kind, dist), None, dist) for dist, kind, lo, hi in bearing[:1]]
+
+
 def _offers_raw(now, seen):
     """`offers` carrying continuous float distance in element 5 so `fkeys.slotted` can deadband tenths."""
     if not now:
         return []
-    things = [(kind, dist, lo, hi) for kind, dist, lo, hi in _things(seen) if kind in scanner.AFFORDANCES]
-    propped, floored = _propped(now), _floored(now)
+    things = [thing for thing in _things(seen) if thing[0] in scanner.AFFORDANCES]
+    propped, floored, doing = _propped(now), _floored(now), str(now.get('doing') or '')
     if propped:
-        bearing = sorted((dist, kind, lo, hi) for kind, dist, lo, hi in things
-                         if scanner.AFFORDANCES[kind][0] == _BEARS[propped])
-        if not bearing and now.get('eyes'):
-            where = now.get('where') or (0.0, 0.5, 0.0)
-            kind = 'bed' if propped == 'rise_bed' else 'chair'
-            return [(propped, NAMED.get(propped, propped), tuple(float(v) for v in where), '%s 0.0m' % kind, None, 0.0)]
-        return [(propped, NAMED.get(propped, propped), _middle(lo, hi), '%s %.1fm' % (kind, dist), None, dist)
-                for dist, kind, lo, hi in bearing[:1]]
+        return _rising(now, things, propped)
     if floored:
         return [(floored, NAMED.get(floored, floored), None, 'robot', None, 0.0)]
-    doing = str(now.get('doing') or '')
     if any(doing == p or doing.startswith(p + '_') for p in _TRANSITING):
         return []
     walked = errand.errands()
@@ -237,6 +256,29 @@ def _dock_anchor(offer, bounds):
     return (float(at[0]), y, float(at[2]))
 
 
+def _steadied(state, on, places, spoked):
+    """The balloons' `places` held a cell's step where each thing of `on` was the frame before, but one whose dock's
+    spokes lead to it (`spoked`); kept for the next (`_balloon_cells`)."""
+    held, out = state.setdefault('_balloon_cells', {}), list(places)
+    for k in set(held) - {o[0] for o in on}:
+        del held[k]
+    for i, o in enumerate(on):
+        p, prev = out[i], held.get(o[0])
+        if p is None:
+            continue
+        if prev is not None and i not in spoked and abs(p[0] - prev[0]) <= 1 and abs(p[1] - prev[1]) <= 1:
+            out[i] = p = prev
+        held[o[0]] = p
+    return out
+
+
+def _dock_points(docks):
+    """(the points of `docks`' rings, each ring's middle, the first 16 of the ways between them), (x, y, z) each."""
+    return ([at for d in docks for at in d['at']],
+            [tuple(sum(float(p[k]) for p in d['at']) / len(d['at']) for k in range(3)) for d in docks],
+            [pt for d in docks for pt in (d.get('way') or ())][:16])
+
+
 def ballooned(state, offer, width, height, travel, docked=()):
     """The viewport's balloons: each of `offer` (`offered`'s) at a thing its key and word on it, on
     a drawing `width` by `height` of the page's view over `travel`, out of the `docked` picture's
@@ -245,37 +287,20 @@ def ballooned(state, offer, width, height, travel, docked=()):
     now = state.get('now') or {}
     on = fkeys.shown(state, offer, _propped(now))
     if not on:
-        held = state.get('_balloon_cells')
-        if held:
-            held.clear()
+        if state.get('_balloon_cells'):
+            state['_balloon_cells'].clear()
         return {}
     docks = fkeys.paired(on, now.get('docks') or [], REACH_M, ONTO_M)
     bounds = (state.get('slots') or {}).get('bounds')
     anchors = [_dock_anchor(o, bounds) for o in on]
-    centres_3d = [tuple(sum(float(p[k]) for p in d['at']) / len(d['at']) for k in range(3)) for d in docks]
-    ring_pts = [at for d in docks for at in d['at']]
-    way_pts = [pt for d in docks for pt in (d.get('way') or ())][:16]
+    ring_pts, centres_3d, way_pts = _dock_points(docks)
     cells = gynoid.cells(anchors + ring_pts + centres_3d + way_pts, width, height, yaw=state['yaw'],
                          pitch=state['pitch'], zoom=state['zoom'], travel=travel, pan=viewpoint.panned(state))
-    n_on, n_rings, n_c = len(on), len(ring_pts), len(centres_3d)
-    places = list(cells[:n_on])
-    ring_cells = cells[n_on:n_on + n_rings]
-    centres = cells[n_on + n_rings:n_on + n_rings + n_c]
-    trail_cells = cells[n_on + n_rings + n_c:]
-    spoked_idx = {d['for'] for d in docks if 'for' in d}
-    held = state.setdefault('_balloon_cells', {})
-    live_keys = {o[0] for o in on}
-    for k in [k for k in held if k not in live_keys]:
-        held.pop(k, None)
-    for i, o in enumerate(on):
-        p, prev = places[i], held.get(o[0])
-        if p is not None and prev is not None and i not in spoked_idx:
-            if abs(p[0] - prev[0]) <= 1 and abs(p[1] - prev[1]) <= 1:
-                places[i] = p = prev
-        if p is not None:
-            held[o[0]] = p
-    return balloons.docked(places + ring_cells, [o[:3] for o in on], docks, width, height,
-                           state.get('choosing') is not None, frozenset(docked), centres=centres, trail=trail_cells)
+    rings, centres = len(on), len(on) + len(ring_pts)
+    places = _steadied(state, on, cells[:rings], {d['for'] for d in docks if 'for' in d})
+    return balloons.docked(places + cells[rings:centres], [o[:3] for o in on], docks, width, height,
+                           state.get('choosing') is not None, frozenset(docked),
+                           centres=cells[centres:centres + len(centres_3d)], trail=cells[centres + len(centres_3d):])
 
 
 def touring(state):

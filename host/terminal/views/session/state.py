@@ -2,14 +2,14 @@
 import time
 from typing import Any
 
-from coaxial.devices import angle
+from coaxial.devices import angle, imu
 from terminal.ui.screen import QUIET, steady
 
 
 #: FIELD, from the A1335's register map.
 ANGLE_REG_FIELD = 0x2A
-#: The IMU's rotation vector and how often the part reports it, us.
-ROTATION_VECTOR, ROTATION_EVERY_US = 0x05, 20000
+#: How often the IMU reports its rotation vector, us.
+ROTATION_EVERY_US = 20000
 
 #: Either side of a rail change, before anything is believed. The board's
 #: own settle for the same reason, and the same number.
@@ -31,7 +31,7 @@ def start_imu(rig):
     if steady(rig.board.imu.settled, seconds=6.0) is not True:
         return False
     try:
-        rig.board.imu.configure({ROTATION_VECTOR: ROTATION_EVERY_US})
+        rig.board.imu.configure({imu.ROTATION_VECTOR: ROTATION_EVERY_US})
         return True
     except QUIET:
         return False

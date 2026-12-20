@@ -19,6 +19,7 @@ from machine.process import sprung
 from machine.body.figure import JOINTS, SEGMENTS, frames, quat
 from machine.moves.leap import hop_charge
 from terminal.ui import bindings, console, recorder
+from terminal.ui.console_reads import HOLD_WINDOW_S
 from terminal.views import gym, viewpoint
 
 #: P held charges a push from the view onto the robot: CHARGE_N_S a second held, CHARGE_MAX_N at most,
@@ -162,30 +163,32 @@ def _moving(raw):
     return out
 
 
+def _typed(tokens, seen, now):
+    """The keys held by those typed alone: each `seen` {key: when} within `HOLD_WINDOW_S`, `tokens` typed at `now`
+    renewing those held beside them, dropping their opposites and a shift typed no more."""
+    for k1, k2 in (('w', 's'), ('s', 'w'), ('a', 'd'), ('d', 'a'), ('q', 'e'), ('e', 'q')):
+        if k1 in tokens and k2 not in tokens:
+            seen.pop(k2, None)
+    if tokens and 'shift' not in tokens:
+        seen.pop('shift', None)
+    if tokens:
+        seen.update({k: float(now) for k, at in seen.items() if now - at <= HOLD_WINDOW_S})
+    seen.update(dict.fromkeys(tokens, float(now)))
+    return {k for k, at in seen.items() if now - at <= HOLD_WINDOW_S}
+
+
 def polled(raw, st, now, held=None):
     """{key: held} of `st` (`pad`) with `raw` typed now: the console's `held` where it tells, else
-    each key seen within `console.HOLD_WINDOW_S` - one key typed renews those held beside it, its
+    each key seen within `HOLD_WINDOW_S` - one key typed renews those held beside it, its
     opposite dropped -; of two opposite keys, neither."""
-    tokens, seen = _moving(raw), st['last_seen']
     if held is not None:
         active = _moving(held)
         st['last_seen'] = dict.fromkeys(active, float(now))
     else:
-        for k1, k2 in (('w', 's'), ('s', 'w'), ('a', 'd'), ('d', 'a'), ('q', 'e'), ('e', 'q')):
-            if k1 in tokens and k2 not in tokens:
-                seen.pop(k2, None)
-        if tokens and 'shift' not in tokens:
-            seen.pop('shift', None)
-        if tokens:
-            for k in list(seen):
-                if now - seen[k] <= console.HOLD_WINDOW_S:
-                    seen[k] = float(now)
-        seen.update(dict.fromkeys(tokens, float(now)))
-        active = {k for k, ts in seen.items() if now - ts <= console.HOLD_WINDOW_S}
-    w, s, a, d = ('w' in active) > ('s' in active), ('s' in active) > ('w' in active), \
-        ('a' in active) > ('d' in active), ('d' in active) > ('a' in active)
-    q, e = ('q' in active) > ('e' in active), ('e' in active) > ('q' in active)
-    st['keys'] = {'w': w, 's': s, 'a': a, 'd': d, 'q': q, 'e': e, 'shift': 'shift' in active and (w or s or a or d or q or e)}
+        active = _typed(_moving(raw), st['last_seen'], now)
+    st['keys'] = {k: k in active and against not in active
+                  for k, against in (('w', 's'), ('s', 'w'), ('a', 'd'), ('d', 'a'), ('q', 'e'), ('e', 'q'))}
+    st['keys']['shift'] = 'shift' in active and any(st['keys'].values())
     return st['keys']
 
 
@@ -226,7 +229,7 @@ def keyboard(state):
 
 def steered(state, now, heading):
     """Each frame: the keys held - a keyboard's (`keyboard`), else those typed within
-    `console.HOLD_WINDOW_S` - as the robot's twist, sent when it changes and again as the robot reports a
+    `HOLD_WINDOW_S` - as the robot's twist, sent when it changes and again as the robot reports a
     scene laid anew, its twist zeroed with it; a key that moves the robot ends the tour. `now` the
     wall clock."""
     if (state.get('llm_prompt') or {}).get('open'):
@@ -274,7 +277,7 @@ def _chosen(state, k=None):
 
 def _interact(state, _key, now):
     """F: with one offer, or F again while its choice is open, the first's at once; with more, the
-    choice open - a digit within `console.HOLD_WINDOW_S` says its offer (`_digit`), else the
+    choice open - a digit within `HOLD_WINDOW_S` says its offer (`_digit`), else the
     first's once that passes (`frame`)."""
     state['f_at'] = now
     if state.get('choosing') is None and len(gym.offered(state)) > 1:
@@ -284,10 +287,10 @@ def _interact(state, _key, now):
 
 
 def _digit(state, key, now):
-    """A digit: within `console.HOLD_WINDOW_S` of F the offer it keys while F's choice is open -
+    """A digit: within `HOLD_WINDOW_S` of F the offer it keys while F's choice is open -
     nothing once F said its one -, else the gym's entry of its place."""
     k = gym.DIGITS.index(key)
-    if now - state.get('f_at', -math.inf) > console.HOLD_WINDOW_S:
+    if now - state.get('f_at', -math.inf) > HOLD_WINDOW_S:
         return gym.said(state, k)
     state['f_at'] = -math.inf
     if state.get('choosing') is not None:
@@ -458,15 +461,15 @@ def clicked(state):
 
 
 def lapsed(state, now):
-    """F's choice open past `console.HOLD_WINDOW_S`: the first offer said, its choice closed."""
+    """F's choice open past `HOLD_WINDOW_S`: the first offer said, its choice closed."""
     opened = state.get('choosing')
-    if opened is not None and now - opened > console.HOLD_WINDOW_S:
+    if opened is not None and now - opened > HOLD_WINDOW_S:
         _chosen(state)
 
 
 def frame(state, now, heading):
     """Each frame: F's choice lapsed (`lapsed`); the keys held - the console's, else those typed
-    within `console.HOLD_WINDOW_S` - the robot's twist and Space's charge (`steered`); P let go shoves it
+    within `HOLD_WINDOW_S` - the robot's twist and Space's charge (`steered`); P let go shoves it
     along the view. `now` the wall clock."""
     state['_heading'] = heading
     lapsed(state, now)

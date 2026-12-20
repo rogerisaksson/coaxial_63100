@@ -46,7 +46,7 @@ SPOOL_RAD_S2 = pull.slew(pull.I_WEP)
 
 #: A rotor is asked no slower than this while the quad flies, rad/s: its idle.
 LEAST_RAD_S = quad.IDLE_RAD_S
-#: The motor's flux linkage where the board tells none, Wb.
+#: The motor's flux linkage, Wb, where none is told.
 LAMBDA_WB = 0.002
 
 #: A rotor is started on this current, A, its vector turned up to the idle over this long, s.
@@ -221,6 +221,25 @@ def passed(rotors, sky, route, law, flight, clock, dt, *, step_fn=None):
         yield clock, frame
 
 
+def _driven(rotors, sky, law, flight, name, told, have, *, pitch, dt):
+    """The card's row `name` flown `dt` s on the pull `have`: parked, spooled up, or the core's passes."""
+    from terminal.views.quad import flying
+    if name == 'idle':
+        flying.parked(rotors, sky, flight, dt)
+        return
+    if name == 'spool' and any(r['cut'] for r in rotors):
+        flying.start_step(rotors, sky, flight, dt)
+        return
+    for r in rotors:
+        if r['cut']:
+            spun(r)
+    core = flight['core']
+    spool = tuple(max(s) for s in zip(*[aerokin.spooled(
+        r['w'], quad.speed_for(have * quad.MASS_KG / 4.0), LEAST_RAD_S) for r in rotors]))
+    flown(rotors, sky, core, aero.payload(aerokin.step(
+        law, flight['row'], told, dt, have, tuple(core.out.head), pitch, spool)), flight, dt)
+
+
 def step(rotors, sky, route, law, flight, clock, dt):
     """The flight `dt` s on, its stage: the card's row for now - taken down, spent - made a
     payload of the frame as it flies (`aerokin.step`) on the pull the action space has for
@@ -230,58 +249,32 @@ def step(rotors, sky, route, law, flight, clock, dt):
     first; where the card waits to be fit a spent pack is changed and the boards cool.
     Struck (`quad.Sky.hit`), the quad is CRASHED: its rotors stopped (`fallen`), and CRASH_S on the
     frame on its spot and its flight begun again."""
-    cells, core, frame = flight['cells'], flight['core'], sky.state(False)
+    from terminal.views.quad import flying
+    frame = sky.state(False)
     have, spent, fit = shell(flight, rotors)
     was_lined = lined(route)
     sky.stand(was_lined)
-    wreck = flight.get('wreck')
-    if wreck is None and frame['hit']:
-        wreck = flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
+    if flight.get('wreck') is None and frame['hit']:
+        flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
         flight['crashes'] += 1
-    if wreck is None:
-        from terminal.views.quad import flying
-        told = senses.told(flight.get('eyes'), frame)
-        route['seen'] = dict(aerokin.seen(law, told, dt, flight['pull'], flight['top']),
-                             spent=spent)
-        name, row = aerobatics.fly(route, clock, [word for word, holds in (
-            ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])
-        now_lined = lined(route)
-        if now_lined != was_lined:
-            sky.stand(now_lined)
-            sky.reset()
-            begun(law, flight)
-            flying.park(rotors)
-        flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
-        if name == 'idle':
-            flying.parked(rotors, sky, flight, dt)
-        elif name == 'spool' and any(r['cut'] for r in rotors):
-            flying.start_step(rotors, sky, flight, dt)
-        else:
-            for r in rotors:
-                if r['cut']:
-                    spun(r)
-            spool = tuple(max(s) for s in zip(*[aerokin.spooled(
-                r['w'], quad.speed_for(have * quad.MASS_KG / 4.0), LEAST_RAD_S) for r in rotors]))
-            flown(rotors, sky, core, aero.payload(aerokin.step(
-                law, row, told, dt, have, tuple(core.out.head), route['seen']['pitch'], spool)),
-                flight, dt)
-    else:
-        name = CRASHED
-        wreck['for'] += dt
-        again = wreck['for'] >= CRASH_S
-        if again:
-            row = max(k for k in range(route['row'] + 1) if 'fit' in route['card'][k][4].split())
-            route.update(row=row, at=clock, was=dict(route['card'][row][1]), holds=())
-            route.pop('lap', None)
-            sky.reset()
-            begun(law, flight)
-            reset(rotors)
-            flight['wreck'] = None
-        fallen(rotors, sky, flight, dt, not again)
-    if name == CRASHED:
-        return name
+    if flight.get('wreck') is not None:
+        flying.wrecked(rotors, sky, route, law, flight, clock, dt)
+        return CRASHED
+    told = senses.told(flight.get('eyes'), frame)
+    route['seen'] = dict(aerokin.seen(law, told, dt, flight['pull'], flight['top']),
+                         spent=spent)
+    name, row = aerobatics.fly(route, clock, [word for word, holds in (
+        ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])
+    now_lined = lined(route)
+    if now_lined != was_lined:
+        sky.stand(now_lined)
+        sky.reset()
+        begun(law, flight)
+        flying.park(rotors)
+    flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
+    _driven(rotors, sky, law, flight, name, told, have, pitch=route['seen']['pitch'], dt=dt)
     if 'fit' in route['card'][route['row']][4].split() and not fit:
-        return 'swap' if cells['left'] <= flightpack.RESERVE else 'cool'
+        return 'swap' if flight['cells']['left'] <= flightpack.RESERVE else 'cool'
     return aerokin.FALL if name == 'burn' and law['doing'] == aerokin.FALL else name
 
 

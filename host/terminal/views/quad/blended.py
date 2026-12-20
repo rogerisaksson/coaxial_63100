@@ -1,0 +1,78 @@
+"""A flight's state between two the flight has said, as a page plays them back; the camera cut.
+
+`blend` is the playback's (`terminal.views.playback`) for a craft, `snap_cut` the page's where the figures end and the
+course begins.
+"""
+import math
+from typing import Any
+
+from terminal.views.quad import flight as qflight
+
+
+def snap_cut(camera, now, chased, near_m, base_yaw, chase_pitch, side_pitch):
+    """Snap chase/spectator camera cleanly across a stunt<->course scene cut."""
+    yaw_c = (math.degrees(math.atan2(now['heading'][1], now['heading'][0])) + 180.0) % 360.0
+    camera.update(reach=near_m, yaw=yaw_c if chased else base_yaw,
+                  pitch=chase_pitch if chased else side_pitch, lens=1.0, t=None)
+    camera.pop('gaze', None)
+
+
+def _blend_heading(ha, hb, k):
+    """Shortest-arc blend between two 2D heading vectors `(hx, hz)`."""
+    a0 = math.atan2(float(ha[1]), float(ha[0]))
+    a1 = math.atan2(float(hb[1]), float(hb[0]))
+    ang = a0 + math.remainder(a1 - a0, math.tau) * k
+    return (math.cos(ang), math.sin(ang))
+
+
+def _blend_aim(aa, ab, k):
+    """Smooth gimbal `(pan, tilt, roll)` blend with wrapped shortest-arc pan."""
+    pan = float(aa[0]) + math.remainder(float(ab[0]) - float(aa[0]), math.tau) * k
+    tilt = float(aa[1]) + (float(ab[1]) - float(aa[1])) * k
+    if len(aa) > 2 and len(ab) > 2:
+        return (pan, tilt, float(aa[2]) + (float(ab[2]) - float(aa[2])) * k)
+    return (pan, tilt)
+
+
+def _both(a, b, key):
+    """Whether both of two states tell `key`."""
+    return a.get(key) is not None and b.get(key) is not None
+
+
+def _blend_rotor(a, b, k, span):
+    """A rotor `k` of the way from `a` to `b`, `span` s on: its speed and its current between them, its angle on at its
+    speed."""
+    w_a, w_b = a['w'], b['w']
+    upd = {'w': w_a + (w_b - w_a) * k, 'angle': (a['angle'] + 0.5 * (w_a + w_b) * span) % qflight.ANGLE_WRAP}
+    if _both(a, b, 'amps'):
+        upd['amps'] = a['amps'] + (b['amps'] - a['amps']) * k
+    return dict(b, **upd)
+
+
+def blend(a, b, k):
+    """The frame, heading, gimbal aim, controls, and rotors `k` of the way from state `a` to `b`:
+    places, speeds and the turn - made a rotation again - between them, a rotor's angle on at its
+    speed; across a reset or mode cut, `b`."""
+    if a['epoch'] != b['epoch'] or a.get('lined') != b.get('lined'):
+        return {}
+    fa, fb = a['frame'], b['frame']
+    frame = dict(fb)
+    for key in ('h', 'v', 'a', 'at', 'vel', 'spin', 'acc'):
+        frame[key] = fa[key] + (fb[key] - fa[key]) * k
+    frame['turn'] = rotation(fa['turn'] + (fb['turn'] - fa['turn']) * k)
+    if _both(fa, fb, 'controls') and len(fa['controls']) == len(fb['controls']):
+        frame['controls'] = tuple(float(x) + (float(y) - float(x)) * k for x, y in zip(fa['controls'], fb['controls']))
+    span = (b['t'] - a['t']) * k
+    out: dict[str, Any] = {'frame': frame, 'rotors': [_blend_rotor(ra, rb, k, span) for ra, rb in zip(a['rotors'], b['rotors'])]}
+    if _both(a, b, 'heading'):
+        out['heading'] = _blend_heading(a['heading'], b['heading'], k)
+    if _both(a, b, 'aim'):
+        out['aim'] = _blend_aim(a['aim'], b['aim'], k)
+    return out
+
+
+def rotation(m):
+    """The rotation nearest the 3x3 `m`."""
+    import numpy as np
+    u, _s, vt = np.linalg.svd(m)
+    return u @ vt

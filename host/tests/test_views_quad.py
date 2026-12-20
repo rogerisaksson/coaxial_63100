@@ -290,12 +290,12 @@ def test_r_records_its_flight(report):
     sha = commit.head()
     report.check('the recording\'s file named with the commit it was made at',
                  sha is not None and held['recorded'].endswith('_%s.csv' % sha[:commit.SHORT]), held['recorded'])
-    from terminal.ui.console import WHEEL_STEP
+    from terminal.ui.console_mouse import WHEEL_STEP
     zooms = []
     show_quad.wheeled(zooms.append, 2.0 * WHEEL_STEP)
     show_quad.wheeled(zooms.append, 0.0)
     report.check('two wheel notches zoom two steps in, none nothing',
-                 zooms == [show_quad.ZOOM_STEP ** 2], zooms)
+                 zooms == [show_quad.page.ZOOM_STEP ** 2], zooms)
 
 
 def test_s_undresses_the_crafts(report):

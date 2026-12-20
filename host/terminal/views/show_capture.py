@@ -240,7 +240,8 @@ def put_back(board):
     return done
 
 
-def main(argv=None):
+def _asked(argv):
+    """The command line's arguments."""
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--port', default=PORT)
     parser.add_argument('--hz', type=float, default=FPS_CAP)
@@ -256,7 +257,11 @@ def main(argv=None):
                         help='software clock, in hertz. 0 is unlimited')
     parser.add_argument('--simulated', action='store_true')
     parser.add_argument('--frames', type=int, default=0)
-    args = parser.parse_args(argv)
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = _asked(argv)
 
     # power_afe given: both ring parts and the converter's reference are
     # behind AFE_ON; with the default False the daq refused, the view
@@ -283,7 +288,6 @@ def main(argv=None):
             'accumulate': args.accumulate, 'asked': args.accumulate,
             'dropped_was': 0, 'quiet': 0, 'missed': 0,
             'scaling': board.analog.scaling()}
-
 
     board_view = stage()
     terminal = board_view.is_terminal

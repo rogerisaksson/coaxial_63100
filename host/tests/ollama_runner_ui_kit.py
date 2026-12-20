@@ -135,7 +135,7 @@ def test_the_terminal_keeps_the_mouse(r):
 
 def test_mouse(r):
     """The wheel and the right-drag, out of a terminal's own reports."""
-    from terminal.ui import console
+    from terminal.ui import console, console_mouse
 
     keys = console.Keys(console=True, mouse=True)
 
@@ -159,7 +159,7 @@ def test_mouse(r):
     leave, zoom = keys.poll()
     r.check('a right-drag pulled down backs away, and adds up over the '
             'frame it arrived in',
-            leave is None and abs(zoom + 6 * console.DRAG_STEP) < 1e-9,
+            leave is None and abs(zoom + 6 * console_mouse.DRAG_STEP) < 1e-9,
             '%.3f over 6 rows' % zoom)
 
     keys._buffer = chr(27) + '[<2;5;26m' + chr(27) + '[<34;5;40M'

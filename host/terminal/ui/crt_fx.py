@@ -6,12 +6,12 @@ clear blank cells (or width-invariant pure-Braille segments), and uses bounded s
 frame memory stays flat over long runs.
 """
 import functools
+import itertools
 import math
 import re
 import time
 
 from rich.color import Color, ColorType
-from rich.segment import Segment
 from rich.style import Style
 
 from machine.rig import hud_locale
@@ -32,9 +32,6 @@ _BURN_BASE_RGB = (110, 195, 198)
 MAX_HALO, HALO_LUMA, HALO_GAIN = 44, 212, 0.22
 #: Alarm red detection bounds for vivid warning halation.
 ALARM_R_MIN, ALARM_GB_MAX = 190, 85
-#: Jolt RGB convergence fringe floor, alarm-grade row-shear floor, and complementary CRT gun offsets.
-FRINGE_AMP_MIN, JOLT_SHEAR_AMP = 0.14, 0.75
-FRINGE_CY, FRINGE_RD = (46, 188, 206), (214, 74, 62)
 #: Degauss magnetic convergence coil inks (cyan, magenta, warm amber) and scan pairs.
 DEGAUSS_CY, DEGAUSS_MG, DEGAUSS_AM = (62, 212, 224), (224, 78, 138), (242, 182, 58)
 COIL_PAIRS = (0x09, 0x12, 0x24, 0xC0)
@@ -70,9 +67,6 @@ LOCK_ALARM_RAD_S, LOCK_RAD_S = 11.0, 5.0
 BEAT_S, BEAT_LIT_S = 2.4, 0.35
 #: Ten times the luma (3 R + 6 G + B) from which a cell leaves a trail.
 TRAIL_LUMA10 = 1550
-#: A jolt's least strength that shows; in its band the share of cells lit, of those with a second dot at full strength,
-#: of those in the tear's ink; the strength from which a fringe strays to the next row.
-JOLT_QUIET, JOLT_LIT, JOLT_TWO_DOTS, JOLT_TEAR, FRINGE_STRAY_AMP = 0.05, 0.78, 0.35, 0.45, 0.35
 
 FX = {
     'degauss_t': -10.0,
@@ -149,6 +143,16 @@ def _burn_style(bucket: int, prof: str):
     return Style(color=Color.from_rgb(max(8, int(tr * gain)), max(8, int(tg * gain)), max(8, int(tb * gain))))
 
 
+def _contours(rows, width):
+    """(row, column, character) of the drawing's letters, lines and dots, every third cell of every other row."""
+    for r in range(1, len(rows) - 1, 2):
+        txt = rows[r].text
+        for c in range(2, min(width, len(txt)) - 2, 3):
+            oc = ord(txt[c])
+            if (0x2500 <= oc <= 0x257F) or (0x2801 <= oc <= 0x28FF) or (0x21 <= oc <= 0x7E):
+                yield r, c, txt[c]
+
+
 def snapshot_contours(rows):
     """Capture a tiny bounded contour sample (`<= MAX_BURN` cells) for page-switch phosphor burn-in."""
     height = len(rows)
@@ -157,20 +161,7 @@ def snapshot_contours(rows):
     width = len(rows[0].text)
     if width < MIN_COLS:
         return
-    pts = []
-    for r in range(1, height - 1, 2):
-        txt = rows[r].text
-        n = min(width, len(txt))
-        for c in range(2, n - 2, 3):
-            ch = txt[c]
-            if ch != ' ' and ch != '\u2800' and ch != '\0':
-                oc = ord(ch)
-                if (0x2500 <= oc <= 0x257F) or (0x2801 <= oc <= 0x28FF) or (0x21 <= oc <= 0x7E):
-                    pts.append((r, c, ch))
-                    if len(pts) >= MAX_BURN:
-                        FX['burn_snap'] = (height, width, tuple(pts))
-                        return
-    FX['burn_snap'] = (height, width, tuple(pts))
+    FX['burn_snap'] = (height, width, tuple(itertools.islice(_contours(rows, width), MAX_BURN)))
 
 
 def apply_burn_in(rows, t: float, clear_fn, free: bytearray, stride: int, prof: str) -> int:
@@ -258,7 +249,7 @@ def profile_tint(rgb: tuple, prof: str) -> tuple:
 
 
 @functools.lru_cache(maxsize=256)
-def _rgb_style(rq: int, gq: int, bq: int):
+def rgb_style(rq: int, gq: int, bq: int):
     return Style(color=Color.from_rgb(rq, gq, bq))
 
 
@@ -382,6 +373,26 @@ def scan_trail_and_halo(rows, free: bytearray, stride: int, prof: str, nxt, max_
             if placed is None else placed)
 
 
+def cells_of(text, plain):
+    """(the cells `text` takes, whether each character is one): one each of a row known `plain`."""
+    if plain or text.isascii() or HAS_WIDE(text) is None or hud_locale.is_single_cell(text):
+        return len(text), True
+    return hud_locale.display_width(text), False
+
+
+def recorded(nxt, r, at, text, single, rgb, width, *, most):
+    """The lit Braille cells of `text`, from column `at` of row `r`, into the trail `nxt`, `most` in all: whether it has
+    room left."""
+    for g, cw in zip(text, itertools.repeat(1)) if single else hud_locale.clusters(text):
+        if cw == 1 and len(g) == 1 and 0x2801 <= ord(g) <= 0x28FF and at < width:
+            nxt[(r, at)] = (ord(g) - 0x2800, rgb, 0)
+            if len(nxt) >= most:
+                return False
+        at += cw
+    return True
+
+
+# measured(FN_PATHS): split by the run, this twin scans a 220 x 60 frame in 1.02 ms for 0.84 (least of 120, in turns); measured(FN_LINES): the same; measured(FN_DEPTH): the same
 def _scan(rows, free: bytearray, stride: int, prof: str, nxt, max_trail: int, wanted: tuple) -> int:
     """`scan_trail_and_halo`'s scan in Python, quick_crt.c's twin: `wanted` its (want_trail, want_halo, width,
     hug_l, hug_r)."""
@@ -461,66 +472,6 @@ def _scan(rows, free: bytearray, stride: int, prof: str, nxt, max_trail: int, wa
 def apply_halation(rows, free: bytearray, stride: int, prof: str) -> int:
     """Bleed whisper-dim 1-dot phosphor halation into blank neighbor cells beside hot/alarm elements."""
     return scan_trail_and_halo(rows, free, stride, prof, None, 0)
-
-
-def apply_jolt_bands(rows, amp: float, is_alarm: bool, rng, clear_fn,
-                     free: bytearray, stride: int, *, pal: dict, prof: str) -> float:
-    """Apply horizontal sync shear, static burst, and RGB convergence fringe for active CRT jolt."""
-    if amp <= JOLT_QUIET:
-        return amp
-    height, width = len(rows), len(rows[0].text)
-    if height < 6 or width < MIN_COLS:
-        return amp
-    n_bands = 1 + int(amp * 2.5)
-    tear_ink = pal['jolt'] if is_alarm else pal['swell'][-1]
-    for _ in range(n_bands):
-        r = rng.randrange(2, height - 2)
-        c0 = rng.randrange(1, max(2, width - 12))
-        span = min(width - 1 - c0, rng.randrange(6, max(8, int(24 * amp) + 8)))
-        sub = COIL_PAIRS[rng.randrange(4)]
-        for c in range(c0, c0 + span):
-            if clear_fn(r, c) and rng.random() < JOLT_LIT:
-                bits = sub | ((1 << rng.randrange(8)) if rng.random() < JOLT_TWO_DOTS * amp else 0)
-                rows[r].put[c] = (chr(0x2800 + bits),
-                                  tear_ink if rng.random() < JOLT_TEAR else pal['scan'][-1])
-                free[(r + 1) * stride + c + 1] = 0
-        apply_jolt_fringe(rows, r, c0, span, amp, rng, clear_fn, free=free, stride=stride, prof=prof)
-        if not is_alarm and amp < JOLT_SHEAR_AMP:
-            continue
-        shift = 1 if rng.random() < 0.5 else -1
-        new_segs = []
-        for seg in rows[r].segs:
-            txt = seg.text
-            if (len(txt) >= 4 and seg.style is not None and seg.style.bgcolor is None
-                    and all(0x2800 <= ord(ch) <= 0x28FF for ch in txt)):
-                txt = (txt[-1] + txt[:-1]) if shift > 0 else (txt[1:] + txt[0])
-                new_segs.append(Segment(txt, seg.style))
-            else:
-                new_segs.append(seg)
-        rows[r].segs = new_segs
-    return amp
-
-
-def apply_jolt_fringe(rows, r: int, c0: int, span: int, amp: float, rng, clear_fn,
-                      *, free: bytearray, stride: int, prof: str):
-    """Add delicate 1-cell cyan/crimson RGB convergence fringes at active CRT jolt tear edges."""
-    if amp <= FRINGE_AMP_MIN:
-        return
-    width = len(rows[0].text)
-    cy = profile_tint(FRINGE_CY, prof)
-    rd = profile_tint(FRINGE_RD, prof)
-    cy_sty = _rgb_style(int(cy[0] * amp) & 0xF8, int(cy[1] * amp) & 0xF8, int(cy[2] * amp) & 0xF8)
-    rd_sty = _rgb_style(int(rd[0] * amp) & 0xF8, int(rd[1] * amp) & 0xF8, int(rd[2] * amp) & 0xF8)
-    for col, dot, sty in ((c0 - 1, HUG_LEFT_DOT, cy_sty), (c0 + span, HUG_RIGHT_DOT, rd_sty)):
-        if 0 <= col < width and clear_fn(r, col):
-            rows[r].put[col] = (chr(0x2800 + dot), sty)
-            free[(r + 1) * stride + col + 1] = 0
-    if amp > FRINGE_STRAY_AMP and 1 <= r < len(rows) - 1:
-        nr = r + (1 if rng.random() < 0.5 else -1)
-        mid = c0 + span // 2
-        if 0 <= mid < width and clear_fn(nr, mid):
-            rows[nr].put[mid] = (chr(0x2800 + COIL_PAIRS[rng.randrange(4)]), cy_sty if rng.random() < 0.5 else rd_sty)
-            free[(nr + 1) * stride + mid + 1] = 0
 
 
 def apply_degauss(rows, t: float, rng, clear_fn, free: bytearray, stride: int, prof: str, *, pal: dict) -> float:

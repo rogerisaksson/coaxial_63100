@@ -26,6 +26,8 @@ BUDGET_SHARE = 0.85
 HOLD_FRAMES, PROBE_MOST = 15, 960
 _SPARK_L = (0x40, 0x44, 0x46, 0x47)
 _SPARK_R = (0x80, 0xA0, 0xB0, 0xB8)
+#: The slowest a page redraws, frames a second.
+LEAST_HZ = 0.2
 #: What takes a frame's share of the cap to one of a column's four heights, the cap itself to the last.
 SPARK_LEVELS = 3.99
 

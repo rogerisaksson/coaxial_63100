@@ -16,8 +16,6 @@ from terminal.views.quad import flight as qflight
 #: The most a flight's close waits on its mirror's write in flight, s: as the robot's limb's
 #: (`terminal.boards.EmulatedLimb`), a round trip on Renode (~0.1 s) many times over.
 MIRROR_JOIN_S = 5.0
-#: The motor's flux linkage where the board tells none, Wb.
-LAMBDA_WB = 0.002
 
 
 def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None, stood=None, *, profile=None):
@@ -50,7 +48,7 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None
     Commissioning(rig).gains()
     params = drive.params()
     pairs = max(1.0, params.get('motor_pole_pairs') or 1.0)
-    kt = 1.5 * pairs * (params.get('motor_lambda') or LAMBDA_WB)
+    kt = 1.5 * pairs * (params.get('motor_lambda') or qflight.LAMBDA_WB)
     board.ctrl.load(Feedback(SpeedPI(qflight.SPEED_HZ, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
                              prefilter=Slew(pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
     board.ctrl.wire('omega_hat', 'iq_ref', qflight.LOOP_HZ)

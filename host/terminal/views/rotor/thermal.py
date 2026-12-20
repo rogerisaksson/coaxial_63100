@@ -241,47 +241,54 @@ def soa_bar(share, tripped=False):
     return bar
 
 
-def thermal_rows(view):
-    """The six nodes that carry the current, as bars against their ceilings."""
-
-    th, budget = view.get('thermal'), view.get('budget')
-    if not th:
-        return ['  (not read yet)']
-    used = (budget or {}).get('used') or {}
-    degrees = th.get('nodes') or {}
-    tripped = bool((budget or {}).get('tripped'))
+def _ceiling_rows(used, degrees, tripped):
+    """The nodes that carry the current, then the board's, as bars against their ceilings."""
     rows = []
-    for node in SOA_NODES:
-        if node not in used:
-            continue
-        bar = soa_bar(used[node], tripped)
-        bar.append('%3.0f%% %5.1fC' % (100.0 * used[node],
-                                       degrees.get(node, float('nan'))))
-        rows.append((_thermal.pretty(node), bar))
-    for node in BOARD_NODES:
+    for node in (*SOA_NODES, *BOARD_NODES):
         if node in used:
             bar = soa_bar(used[node], tripped)
             bar.append('%3.0f%% %5.1fC' % (100.0 * used[node],
                                            degrees.get(node, float('nan'))))
-            rows.append((node, bar))
+            rows.append((_thermal.pretty(node) if node in SOA_NODES else node, bar))
+    return rows
+
+
+def _clamp_rows(view, budget):
+    """The headroom, what the envelope lets of the clamp through, what the worst node may soak up yet."""
     # A row inside the box: `regulators`' ten cells leave a value 25, and five of these
     # ran to 38. The worst node is `worst`'s row.
-    rows.append(('headroom', '%6.0f %% left' % (100.0 * headroom(view))))
-    factor = (budget or {}).get('derate')
+    rows: list = [('headroom', '%6.0f %% left' % (100.0 * headroom(view)))]
+    factor, soak, worst = budget.get('derate'), budget.get('soak_j') or {}, budget.get('worst_node')
     if factor is not None:
         rows.append(('throttle', Text(' %3.0f %% of the clamp ' % (100 * factor),
                                       style='chip.live' if factor > UNTHROTTLED
                                       else 'chip.sim' if factor > 0.0
                                       else 'alarm')))
-    soak = (budget or {}).get('soak_j') or {}
-    worst_node = (budget or {}).get('worst_node')
-    if worst_node in soak:
-        rows.append(('soak', '%6.1f J left' % soak[worst_node]))
+    if worst in soak:
+        rows.append(('soak', '%6.1f J left' % soak[worst]))
+    return rows
+
+
+def _room_rows(ident):
+    """The room as identified (the board has no sensor for it), and on the
+    stand-in the truth's, so the tour reads off this page too."""
+    if ident.get('ambient') is None:
+        return []
+    truth = ident.get('truth') or {}
+    return [('room', '%6.1f C found%s' % (ident['ambient'], ', sim %.0f' % truth['ambient'] if truth else ''))]
+
+
+def thermal_rows(view):
+    """The six nodes that carry the current, as bars against their ceilings."""
+
+    th, budget = view.get('thermal'), view.get('budget') or {}
+    if not th:
+        return ['  (not read yet)']
+    rows = _ceiling_rows(budget.get('used') or {}, th.get('nodes') or {}, bool(budget.get('tripped')))
+    rows += _clamp_rows(view, budget)
     # The two gauges along the foot, named in the order they lie there.
     rows.append(('winding', '%6.1f C %s, upper bar'
-                 % (winding(view),
-                    'board' if 'winding_c' in (view.get('budget') or {})
-                    else 'est')))
+                 % (winding(view), 'board' if 'winding_c' in budget else 'est')))
     rows.append(('power', '%6.1f W lower, log %.0f kW' % (watts(view),
                                                           WATTS_SCALE / 1000.0)))
     if view['load']:
@@ -290,14 +297,7 @@ def thermal_rows(view):
                         'rising' if view['load_rising'] else 'falling')))
     rows.append(('NTC', '%6.1f C' % th['ntc'] if th.get('ntc') is not None
                  else '%6s' % 'unread'))
-    # The room as identified (the board has no sensor for it), and on the
-    # stand-in the truth's, so the tour reads off this page too.
-    ident = view.get('ident') or {}
-    if ident.get('ambient') is not None:
-        truth = ident.get('truth') or {}
-        rows.append(('room', '%6.1f C found%s'
-                     % (ident['ambient'],
-                        ', sim %.0f' % truth['ambient'] if truth else '')))
+    rows += _room_rows(view.get('ident') or {})
     if budget:
         left = budget.get('seconds_to_limit')
         rows.append(('worst', '%-11s %3.0f%%%s'

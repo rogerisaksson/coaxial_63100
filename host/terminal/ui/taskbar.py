@@ -118,21 +118,26 @@ def footer(pairs, width=0, now=None):
     return bar
 
 
-def _laid(pairs, width, lit_k):
-    """The bar `footer` shows, laid: the page's pairs from the left, the terminal's at its right end."""
-    theirs = [p for p in pairs if isinstance(p[1], str) and p in TERMINAL_PAIRS]
-    right = Text('   ', style='keys') + Text('  |  ', style='keys').join(
-        _paired(*p, lit=_key_matches(p[0], lit_k)) for p in theirs)
-    right.append('  ', style='keys')
-    room = max(1, width - right.cell_len) if width else 0
+def _broken(pairs, lit_k, room):
+    """The page's `pairs` joined, broken onto a second row where `room` cells (0 any) hold them not on one."""
     rows = [Text('  ', style='keys')]
-    for i, p in enumerate(p for p in pairs if p not in theirs):
+    for i, p in enumerate(pairs):
         pair = _paired(*p, lit=_key_matches(p[0], lit_k))
         if i and room and len(rows) < 2 and rows[-1].cell_len + 5 + pair.cell_len > room:
             rows.append(Text('  ', style='keys'))
         elif i:
             rows[-1].append('  |  ', style='keys')
         rows[-1].append_text(pair)
+    return rows
+
+
+def _laid(pairs, width, lit_k):
+    """The bar `footer` shows, laid: the page's pairs from the left, the terminal's at its right end."""
+    theirs = [p for p in pairs if isinstance(p[1], str) and p in TERMINAL_PAIRS]
+    right = Text('   ', style='keys') + Text('  |  ', style='keys').join(
+        _paired(*p, lit=_key_matches(p[0], lit_k)) for p in theirs)
+    right.append('  ', style='keys')
+    rows = _broken([p for p in pairs if p not in theirs], lit_k, max(1, width - right.cell_len) if width else 0)
     bar = Table.grid(expand=True)
     bar.add_column(justify='left', no_wrap=True, overflow='ellipsis', ratio=1)
     if theirs:

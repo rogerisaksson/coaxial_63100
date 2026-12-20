@@ -13,6 +13,7 @@ from terminal.ui.screen import FPS_CAP, PORT, closing, mode_of, open_rig, say
 from terminal.ui.stage import stage
 from terminal.views.rotor import motions
 from terminal.views.rotor.keys import LIMITS, MODES, RATING_A
+from terminal.views.rotor.rows import PERIOD_S
 from terminal.views.rotor.thermal import policy_margin
 from tools.emu import world as worlds
 
@@ -20,8 +21,6 @@ from tools.emu import world as worlds
 INJ_SHARE = 0.2
 #: What the command line's settings are where none is given, SI.
 SETTINGS = (('iq', 0.0), ('id', 0.0), ('omega', 300.0), ('accel', 1500.0), ('v_inj', 1.0), ('vd', 0.5), ('vdc', 63.0))
-#: The loop's period where the board has told none yet, s; how long the AFE's supplies settle after a write, s.
-PERIOD_S, AFE_SETTLE_S = 20e-6, 0.3
 
 def sane(args):
     """Refuse a run outside LIMITS, and the two relations between them."""
@@ -259,7 +258,7 @@ def link(args):
         want_afe = args.afe or args.source == 'adc' or _screen.demo(origin)
         if want_afe != was_on:
             board.afe.write(want_afe)
-            time.sleep(AFE_SETTLE_S)
+            time.sleep(rig.AFE_SETTLE)
         if origin.real and _screen.demo(origin):
             board.thermal.configure(sample_every_s=2.0)
         say('ok' if origin.real else 'warn', 'link',

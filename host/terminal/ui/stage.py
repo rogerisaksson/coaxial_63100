@@ -165,27 +165,33 @@ class Tube:
         self._live.update(LAST[0])
         # What a print through the Live's console redraws under it: its renderable, nothing laid.
         self._live._live_render.set_renderable(self._live.renderable)
-        if refresh:
-            console = self._live.console
-            if console.legacy_windows:
-                rows, newline = LAST[0].lines(console, console.options), Segment.line()
-                with console:
-                    console._buffer.append(Control.home().segment)
-                    for k, row in enumerate(rows):
-                        if k:
-                            console._buffer.append(newline)
-                        console._buffer.extend(row)
-                return
-            size = (console.width, console.height)
-            payload = self._plane.payload(console, LAST[0], self._hold_diff and self._prev_size == size)
-            self._prev_size = size
-            payload = tty_out.wrap_sync(payload, self._hold_sync)
-            prepared = tty_out.prepare_write(console, payload, direct_tty=self._hold_sync)
-            if self._held:
-                self._ready = prepared
-            else:                   # a frame no beat holds is written as it is drawn, after those before
-                self.writer.put(prepared)
-                self.writer.drain()
+        if not refresh:
+            return
+        console = self._live.console
+        if console.legacy_windows:
+            self._legacy(console, LAST[0].lines(console, console.options))
+            return
+        size = (console.width, console.height)
+        payload = self._plane.payload(console, LAST[0], self._hold_diff and self._prev_size == size)
+        self._prev_size = size
+        payload = tty_out.wrap_sync(payload, self._hold_sync)
+        prepared = tty_out.prepare_write(console, payload, direct_tty=self._hold_sync)
+        if self._held:
+            self._ready = prepared
+        else:                   # a frame no beat holds is written as it is drawn, after those before
+            self.writer.put(prepared)
+            self.writer.drain()
+
+    @staticmethod
+    def _legacy(console, rows):
+        """`rows` through a Windows console with no sequences, from its top."""
+        newline = Segment.line()
+        with console:
+            console._buffer.append(Control.home().segment)
+            for k, row in enumerate(rows):
+                if k:
+                    console._buffer.append(newline)
+                console._buffer.extend(row)
 
     def __getattr__(self, name):
         return getattr(self._live, name)
@@ -425,52 +431,70 @@ def frame_of(console, origin, title, art, boxes, keys, art_title=None,
     t_now = time.monotonic() if now is None else now
     keys, help = bar_of(keys, t_now)
     panel, rows = help_panel(*help, width=console.width) if help else (None, 0)
-    shown = bindings.UX['column']
+    shown, art_title = bindings.UX['column'], art_title or title
+    hdr = header(title, origin, gauges, now=now)
     if not fills(console):
-        return Group(header(title, origin, gauges, now=now),
-                     viewport(art_title or title, art, now=now),
-                     *([under] if under is not None else []),
-                     *(boxes if shown else ()), *([panel] if panel is not None else []), footer(keys, now=t_now))
+        return Group(hdr, viewport(art_title, art, now=now), *_there(under), *(boxes if shown else ()), *_there(panel),
+                     footer(keys, now=t_now))
 
     # The column is paged here, for every view at once; the key bar says so
     # only while there is something to scroll to.
     boxes = paged(console, boxes)
     rate = rate_of(console).label()
-    at, seen, total = scroll_state(console)['pages']
-    if (at or seen < total) and shown:
-        keys = list(keys) + [(UP + ' ' + DOWN, 'SCROLL')]
-    whole = _laid(console, under is not None)
+    keys = _scrolled(console, keys) if shown else keys
     page = title if dressed else None
-    if under is None and isinstance(art, str):
-        cand = Marquee(art, centred=True)
-        if cand.plain:
-            art = cand
-    drawn = viewport(art_title or title, art, rate, page, now=now)
+    art = _plain(art) if under is None and isinstance(art, str) else art
+    whole, drawn = _laid(console, under is not None), viewport(art_title, art, rate, page, now=now)
+    _drawn_in(whole, drawn, under, under_rows)
+    hud_r = _instruments(boxes) if shown else rail()
+    hud_w, bar = column(), footer(keys, console.width if wrap else 0, now=t_now)
+    ftr, ftr_h = Group(panel, bar) if panel is not None else bar, bar.row_count + rows
+    whole['header'].update(hdr)
+    whole['hud'].update(hud_r)
+    whole['footer'].update(ftr)
+    whole['hud'].size, whole['footer'].size = hud_w, ftr_h
+    under_h = under is not None and whole['under'].size
+    setattr(whole, '_crt_fast', (hdr, ftr, ftr_h, hud_r, hud_w, art, art_title, rate, page, under, under_h)
+            if _flat(art) else None)
+    return whole
+
+
+def _flat(art):
+    """Whether chrome.compose_fast lays the drawing: a Marquee of one-cell characters, centred."""
+    return isinstance(art, Marquee) and art.plain and art.centred
+
+
+def _scrolled(console, keys):
+    """The bar's `keys`, the scroll's after them where the column has more to show."""
+    at, seen, total = scroll_state(console)['pages']
+    return list(keys) + [(UP + ' ' + DOWN, 'SCROLL')] if at or seen < total else keys
+
+
+def _plain(art):
+    """The drawing's text as a Marquee where each of its characters is one cell, else as it is."""
+    laid = Marquee(art, centred=True)
+    return laid if laid.plain else art
+
+
+def _instruments(boxes):
+    """The column's `boxes` as one."""
+    return Group(*boxes) if boxes else Text('')
+
+
+def _there(box):
+    """[`box`], none where there is none."""
+    return [box] if box is not None else []
+
+
+def _drawn_in(whole, drawn, under, under_rows):
+    """The drawing laid in the layout `whole`, over `under` where there is one, its height fixed: a box that grew with its
+    content would push the bars off the bottom of a short terminal."""
     if under is None:
         whole['art'].update(drawn)
-    else:
-        # `under` is a fixed height because the viewport takes the rest: a box
-        # that grew with its content would push the bars off the bottom of a
-        # short terminal instead of the other way round.
-        whole['top'].update(drawn)
-        whole['under'].update(under)
-        whole['under'].size = under_rows or rows_of(under) + 2
-    hud_r = (Group(*boxes) if boxes else Text('')) if shown else rail()
-    hud_w = column()
-    whole['hud'].update(hud_r)
-    whole['hud'].size = hud_w
-    hdr = header(title, origin, gauges, now=now)
-    whole['header'].update(hdr)
-    bar = footer(keys, console.width if wrap else 0, now=t_now)
-    ftr = Group(panel, bar) if panel is not None else bar
-    ftr_h = bar.row_count + rows
-    whole['footer'].update(ftr)
-    whole['footer'].size = ftr_h
-    setattr(whole, '_crt_fast', (
-        (hdr, ftr, ftr_h, hud_r, hud_w, art, art_title or title, rate, page, under, under is not None and whole['under'].size)
-        if (isinstance(art, Marquee) and art.plain and art.centred) else None
-    ))
-    return whole
+        return
+    whole['top'].update(drawn)
+    whole['under'].update(under)
+    whole['under'].size = under_rows or rows_of(under) + 2
 
 
 #: Each console's layout, laid once and filled every frame: a rich Layout keys its render map by

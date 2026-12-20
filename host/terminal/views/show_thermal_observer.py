@@ -24,6 +24,7 @@ from coaxial.model.thermal import IDENT_MARGIN_FLOOR
 from terminal.loader import answer
 from terminal.ui import aspect as _aspect, screen as _screen
 from terminal.ui.demo import cycle_motor, stop_motor
+from terminal.ui.rate import LEAST_HZ
 from terminal.ui.screen import (PORT, FEED_HZ, FPS_CAP, Feed, closing, mode_of, run_view, say, stamp_crosses,
                                 visible)
 from terminal.ui import bindings
@@ -56,8 +57,6 @@ PAGE_CYCLE_AMPS = 30.0 * math.sqrt(2.0)
 #: How often the page asks for the identification, seconds. The
 #: identification moves once a sample - every thirty seconds on the board.
 IDENT_EVERY_S = 5.0
-#: The slowest the page redraws, frames a second.
-LEAST_HZ = 0.2
 
 
 def evidence_class(level):
@@ -186,7 +185,8 @@ def demo_load(rig, origin):
     return motor
 
 
-def main():
+def _asked():
+    """(the command line's parser, its arguments)."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--port', default=PORT)
     p.add_argument('--simulated', action='store_true')
@@ -200,8 +200,84 @@ def main():
     p.add_argument('--cell-aspect', type=float, default=None,
                    help='how tall a character cell is against the cell\'s width; '
                         'measured off the terminal when not given')
-    a = p.parse_args()
+    return p, p.parse_args()
 
+
+class _Watched:
+
+    """The observer's page: what the board last said (`sample`, the feed's), drawn (`draw`)."""
+
+    def __init__(self, rig, motor, board_view, aspect):
+        self.rig, self.motor, self.board_view, self.aspect = rig, motor, board_view, aspect
+        self.body, self.boxes, self.ident, self.hint, self.afe = ['  waiting for device 8'], [], None, None, None
+        self.ident_at, self.quiet = float('-inf'), None
+
+    def sample(self):
+        """The board asked. A quiet link keeps the last good picture (FINDINGS): a blank
+        board each time made the view unreadable - and says why it stands. On the
+        feed's thread: the link need not hold a frame."""
+        try:
+            if self.motor is not None:
+                self.motor()
+            got = self.rig.board.thermal.state()
+            self._identified()
+            self.boxes = status_boxes(got, self.rig.board.thermal.budget(), self.aspect, ident=self.ident,
+                                      hint=self.hint, afe=self.afe)
+            # Everything in the frame that is not picture, so `render` can size the
+            # board to what is left.
+            self.body = picture(got, self.board_view.is_terminal, HEAD_LINES + 1 + FOOT_LINES + GAUGE_LINES,
+                                self.aspect[0] / 2.0)
+            self.quiet = None
+        except (NoReplyError, RigError) as exc:
+            self.quiet = self.quiet or (time.monotonic(), str(exc))
+
+    def _identified(self):
+        """The identification moves once a sample, every thirty seconds
+        on the board: one round trip every few seconds is plenty, and
+        one a frame was a fifth of the frame. Stamped before it is asked: a
+        refusal is asked again in its period, not every sample."""
+        if time.monotonic() - self.ident_at > IDENT_EVERY_S:
+            self.ident_at = time.monotonic()
+            self.ident = self.rig.board.thermal.identification()
+            self.afe = self.rig.board.afe.state()['on']
+            # The hint with its hysteresis: what was shown stands until
+            # the room is well past a threshold.
+            self.hint = room_hint(self.ident, self.hint)
+        elif self.ident and 'truth' in self.ident:
+            # The stand-in's truth with every state - its own, no round trip: the
+            # load's row was 5 s old in a 12 s phase.
+            self.ident['truth'] = self.rig.board.thermal.truth()
+
+    def draw(self):
+        """The board between its crosses, the evidence bar under it, its boxes."""
+        # Three cells of pad and eight of field: six and twelve read as
+        # dead air around the board.
+        body, boxes = self.body, self.boxes
+        field = max((visible(line) for line in body), default=0) + 8
+        art = stamp_crosses(['   ' + line for line in body], field)
+        # The evidence bar under the board, after the crosses are stamped
+        # so nothing lands on it.
+        art += evidence_rows(self.ident, colour=self.board_view.is_terminal)
+        if self.quiet:
+            since, why = self.quiet
+            boxes = [hud('LINK', [Text('quiet %.0f s' % (time.monotonic() - since),
+                                       style='alarm'), Text(why)])] + boxes
+        return frame_of(self.board_view, self.rig.origin, 'THERMAL OBSERVER', '\n'.join(art), boxes, bindings.BARE)
+
+
+def _undone(steps):
+    """What each of `steps` put back, a refusal told in its place."""
+    done = []
+    for step in steps:
+        try:
+            done += step()
+        except RigError as exc:
+            done.append(('putting back', 'FAILED: %s' % exc))
+    return done
+
+
+def main():
+    p, a = _asked()
     _screen.renode_up(a.port, a.simulated)   # its board on Renode up behind a strip of its own, on EMU
     # power_afe=False: the AFE stays as found.
     with (boot('LINKING OBSERVER') as ready,
@@ -229,86 +305,19 @@ def main():
         console = board_view.is_terminal
         # The field's row aspect, half the character's, keeps the map round;
         # the character's is asked of the terminal, not assumed.
-        aspect = _aspect.aspect_of(a.cell_aspect)
-
-        period = 1.0 / max(a.hz, LEAST_HZ)
-        # Everything in the frame that is not picture, so `render` can size the
-        # board to what is left.
-        reserve = HEAD_LINES + 1 + FOOT_LINES + GAUGE_LINES
-        last = {'body': ['  waiting for device 8'], 'boxes': [], 'ident': None,
-                'ident_at': float('-inf'), 'hint': None, 'quiet': None}
-        leaving = None
-
-        def sample():
-            # A quiet link keeps the last good picture (FINDINGS): a blank
-            # board each time made the view unreadable - and says why it stands. On the
-            # feed's thread: the link need not hold a frame.
-            try:
-                if motor is not None:
-                    motor()
-                got = rig.board.thermal.state()
-                # The identification moves once a sample, every thirty seconds
-                # on the board: one round trip every few seconds is plenty, and
-                # one a frame was a fifth of the frame. Stamped before it is asked: a
-                # refusal is asked again in its period, not every sample.
-                if time.monotonic() - last['ident_at'] > IDENT_EVERY_S:
-                    last['ident_at'] = time.monotonic()
-                    last['ident'] = rig.board.thermal.identification()
-                    last['afe'] = rig.board.afe.state()['on']
-                    # The hint with its hysteresis: what was shown stands until
-                    # the room is well past a threshold.
-                    last['hint'] = room_hint(last['ident'], last['hint'])
-                elif last['ident'] and 'truth' in last['ident']:
-                    # The stand-in's truth with every state - its own, no round trip: the
-                    # load's row was 5 s old in a 12 s phase.
-                    last['ident']['truth'] = rig.board.thermal.truth()
-                last['boxes'] = status_boxes(got, rig.board.thermal.budget(),
-                                             aspect, ident=last['ident'],
-                                             hint=last['hint'],
-                                             afe=last.get('afe'))
-                last['body'] = picture(got, console, reserve,
-                                       aspect[0] / 2.0)
-                last['quiet'] = None
-            except (NoReplyError, RigError) as exc:
-                last['quiet'] = last['quiet'] or (time.monotonic(), str(exc))
-
-        feed = Feed(sample, period=1.0 / FEED_HZ).start()
-
-        def draw():
-            # Three cells of pad and eight of field: six and twelve read as
-            # dead air around the board.
-            body = last['body']
-            field = max((visible(l) for l in body), default=0) + 8
-            art = stamp_crosses(['   ' + l for l in body], field)
-            # The evidence bar under the board, after the crosses are stamped
-            # so nothing lands on it.
-            art += evidence_rows(last['ident'], colour=console)
-            boxes = last['boxes']
-            if last['quiet']:
-                since, why = last['quiet']
-                boxes = [hud('LINK', [Text('quiet %.0f s' % (time.monotonic() - since),
-                                           style='alarm'), Text(why)])] + boxes
-            return frame_of(board_view, origin, 'THERMAL OBSERVER',
-                            '\n'.join(art), boxes,
-                            bindings.BARE)
-
-        done = []
+        watched = _Watched(rig, motor, board_view, _aspect.aspect_of(a.cell_aspect))
+        feed = Feed(watched.sample, period=1.0 / FEED_HZ).start()
+        done, leaving = [], None
         try:
             if load is not None:
                 switch_on(rig, origin, load)
-            leaving = run_view(board_view, console, period, a.frames, draw)
+            leaving = run_view(board_view, console, 1.0 / max(a.hz, LEAST_HZ), a.frames, watched.draw)
         except RigError as exc:
             done.append(('switching', 'FAILED: %s' % exc))
         finally:
             feed.stop()
-            for step_fn in (lambda: put_back(rig, load),
-                            (lambda: stop_motor(rig)) if motor is not None else None,
-                            lambda: afe_back(rig, was_on)):
-                if step_fn is not None:
-                    try:
-                        done += step_fn()
-                    except RigError as exc:
-                        done.append(('putting back', 'FAILED: %s' % exc))
+            done += _undone([lambda: put_back(rig, load), *([lambda: stop_motor(rig)] if motor is not None else []),
+                             lambda: afe_back(rig, was_on)])
             sys.stdout.write('\n')
             closing(done, console, 0)
 

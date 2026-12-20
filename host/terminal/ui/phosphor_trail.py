@@ -4,9 +4,7 @@ import functools
 from rich.color import Color, ColorType
 from rich.style import Style
 
-from machine.rig import hud_locale
 from terminal.ui import crt_fx
-from terminal.ui.marquee import HAS_WIDE
 
 #: Max bright Braille cells tracked per frame for persistence, and clear-3-cell mask.
 MAX_TRAIL = 220
@@ -28,8 +26,8 @@ CHANNEL_MAX = 255
 DECAY_CACHE_MAX = 1024
 DECAY_AGE1_GAIN, DECAY_AGE2_GAIN, DECAY_LEVELS = 0.26, 0.11, 8.0
 SPINNER_DECAY_R, SPINNER_DECAY_G, SPINNER_DECAY_B = 0.86, 1.04, 1.08
-HOT_QMASK, HOT_LUMA_R, HOT_LUMA_G, HOT_LUMA_MIN = 0xF0, 3, 6, 1550
-BRAILLE_BASE, BRAILLE_FIRST, BRAILLE_LAST = 0x2800, 0x2801, 0x28FF
+HOT_QMASK, HOT_LUMA_R, HOT_LUMA_G = 0xF0, 3, 6
+BRAILLE_BASE = 0x2800
 INIT_TRAIL_T, TRAIL_GAP_MAX_S = -10.0, 0.22
 DETACH_FLOOR, DETACH_SPAN = 0.18, 0.62
 
@@ -78,53 +76,33 @@ def decay_style(rgb: tuple, age: int, prof: str, level: int = 8):
     return Style(color=Color.from_rgb(int(tr * gain), int(tg * gain), int(tb * gain)))
 
 
+def _hot(style, hot_c):
+    """The quantized ink of `style` where it is bright and on no ground, else False; kept in `hot_c` by the style."""
+    sid = id(style)
+    hit = hot_c.get(sid)
+    if hit is not None and hit[0] is style:
+        return hit[1]
+    fg = style.color if style.bgcolor is None else None
+    trip = fg.triplet if (fg is not None and fg.type == ColorType.TRUECOLOR) else None
+    qrgb = ((trip.red & HOT_QMASK, trip.green & HOT_QMASK, trip.blue & HOT_QMASK)
+            if trip is not None and trip.red * HOT_LUMA_R + trip.green * HOT_LUMA_G + trip.blue >= crt_fx.TRAIL_LUMA10
+            else False)
+    hot_c[sid] = (style, qrgb)
+    return qrgb
+
+
 def record_row(nxt: dict, r: int, segs, width: int, hot_c: dict, row_single: bool = False):
     """Scan one row's segments and record intense specular/hot Braille cells into `nxt`."""
-    at, has_wide, has_br = 0, HAS_WIDE, crt_fx.HAS_LIT_BR
-    for seg in segs:
-        text = seg.text
+    at = 0
+    for text, style, _ctrl in segs:
         if not text:
             continue
-        n = len(text)
-        style = seg.style
-        if style is None:
-            at += n if (row_single or text.isascii() or has_wide(text) is None) else hud_locale.display_width(text)
-            continue
-        sid = id(style)
-        hit = hot_c.get(sid)
-        if hit is not None and hit[0] is style:
-            qrgb = hit[1]
-        else:
-            fg = style.color if style.bgcolor is None else None
-            trip = fg.triplet if (fg is not None and fg.type == ColorType.TRUECOLOR) else None
-            qrgb = ((trip.red & HOT_QMASK, trip.green & HOT_QMASK, trip.blue & HOT_QMASK)
-                    if (trip is not None
-                        and trip.red * HOT_LUMA_R + trip.green * HOT_LUMA_G + trip.blue >= HOT_LUMA_MIN)
-                    else False)
-            hot_c[sid] = (style, qrgb)
-        if not qrgb:
-            at += n if (row_single or text.isascii() or has_wide(text) is None) else hud_locale.display_width(text)
-            continue
-        if text.isascii():
-            at += n
-            continue
-        single = row_single or has_wide(text) is None or hud_locale.is_single_cell(text)
-        if has_br(text) is None:
-            at += n if single else hud_locale.display_width(text)
-            continue
-        if single:
-            for ch in text:
-                oc = ord(ch)
-                if BRAILLE_FIRST <= oc <= BRAILLE_LAST and at < width and len(nxt) < MAX_TRAIL:
-                    nxt[(r, at)] = (oc - BRAILLE_BASE, qrgb, 0)
-                at += 1
-        else:
-            for g, cw in hud_locale.clusters(text):
-                if cw == 1 and len(g) == 1 and BRAILLE_FIRST <= ord(g) <= BRAILLE_LAST and at < width and len(nxt) < MAX_TRAIL:
-                    nxt[(r, at)] = (ord(g) - BRAILLE_BASE, qrgb, 0)
-                at += cw
-        if len(nxt) >= MAX_TRAIL:
-            return
+        w, single = crt_fx.cells_of(text, row_single)
+        qrgb = _hot(style, hot_c) if style is not None else False
+        if qrgb and not text.isascii() and crt_fx.HAS_LIT_BR(text) is not None:
+            if len(nxt) >= MAX_TRAIL or not crt_fx.recorded(nxt, r, at, text, single, qrgb, width, most=MAX_TRAIL):
+                return
+        at += w
 
 
 class PhosphorTrail:
@@ -141,6 +119,10 @@ class PhosphorTrail:
         """Drop stored persistence cells."""
         self._cells.clear()
 
+    def keep(self, cells):
+        """The next frame's persistence: `paint`'s, the hot cells recorded since."""
+        self._cells = cells
+
     def paint(self, rows, t: float, free: bytearray, stride: int, prof: str):
         """Paint detached persistence into blank cells and return a fresh `nxt` dict (or `None` if held)."""
         height, width = len(rows), len(rows[0].text)
@@ -154,27 +136,31 @@ class PhosphorTrail:
             self._size = (height, width)
         self._last_t = t
         nxt = {}
-        if self._cells:
-            detached = []
-            for (r, c), (bits, rgb, age) in self._cells.items():
-                if age >= 2:
-                    continue
-                o = (r + 1) * stride + c
-                if (rows[r].blank(c) and free[o + 1] and free[o] and free[o + 2]
-                        and free[o - stride:o - stride + 3] == FREE3
-                        and free[o + stride:o + stride + 3] == FREE3):
-                    detached.append((r, c, bits, rgb, age))
-            if detached:
-                ratio = len(detached) / len(self._cells)
-                strength = min(1.0, max(0.0, (ratio - DETACH_FLOOR) / DETACH_SPAN)) ** 2.0
-                level = int(round(strength * DECAY_LEVELS))
-                if level >= 1:
-                    for r, c, bits, rgb, age in detached:
-                        rows[r].put[c] = (chr(BRAILLE_BASE + bits), decay_style(rgb, age + 1, prof, level))
-                        free[(r + 1) * stride + c + 1] = 0
-                        if len(nxt) < MAX_TRAIL:
-                            nxt[(r, c)] = (bits, rgb, age + 1)
+        detached = self._detached(rows, free, stride) if self._cells else []
+        if not detached:
+            return nxt
+        ratio = len(detached) / len(self._cells)
+        strength = min(1.0, max(0.0, (ratio - DETACH_FLOOR) / DETACH_SPAN)) ** 2.0
+        level = int(round(strength * DECAY_LEVELS))
+        for r, c, bits, rgb, age in detached if level >= 1 else ():
+            rows[r].put[c] = (chr(BRAILLE_BASE + bits), decay_style(rgb, age + 1, prof, level))
+            free[(r + 1) * stride + c + 1] = 0
+            if len(nxt) < MAX_TRAIL:
+                nxt[(r, c)] = (bits, rgb, age + 1)
         return nxt
+
+    def _detached(self, rows, free, stride):
+        """[(row, column, dots, ink, age)] of the cells kept that what drew them has left: blank now, clear all round."""
+        out = []
+        for (r, c), (bits, rgb, age) in self._cells.items():
+            if age >= 2:
+                continue
+            o = (r + 1) * stride + c
+            if (rows[r].blank(c) and free[o + 1] and free[o] and free[o + 2]
+                    and free[o - stride:o - stride + 3] == FREE3
+                    and free[o + stride:o + stride + 3] == FREE3):
+                out.append((r, c, bits, rgb, age))
+        return out
 
     def apply(self, rows, t: float, free: bytearray, stride: int, prof: str):
         """Paint nonlinear viewport-detached Braille persistence into blank cells and record hot cells."""

@@ -47,54 +47,74 @@ def _steady_offer(offer, dists, s):
     return (offer[0], offer[1], offer[2], '%s %.1fm' % (kind, shown), offer[4])
 
 
+def _kept(state, now):
+    """The keys' memory (`state['slots']`), laid anew with the robot's scanner, scene or epoch: each key's thing, the
+    frames it has been missing, the distance shown, its bounds."""
+    tag = (state.get('scanner'), (now or {}).get('scenario'), (now or {}).get('epoch'))
+    mem = state.get('slots')
+    if mem is None or mem['of'] != tag:
+        mem = state['slots'] = {'of': tag, 'held': [None] * KEYS, 'miss': [0] * KEYS}
+    for name in ('dist', 'bounds'):
+        mem.setdefault(name, [None] * KEYS)
+    return mem
+
+
+def _again(held, got, at, meets):
+    """Into `at` {an offer's place: its key}: each of `got` not in it at the key of the nearest thing of `held` it `meets`,
+    the nearest pairs first; those keys."""
+    used, new = set(at.values()), []
+    pairs = sorted((_dist_xz(h, offer), s, i) for i, offer in enumerate(got) if i not in at
+                   for s, h in enumerate(held) if h is not None and s not in used and meets(h, offer))
+    for _d, s, i in pairs:
+        if i not in at and s not in used:
+            at[i] = s
+            used.add(s)
+            new.append(s)
+    return new
+
+
+def _missed(mem, used):
+    """A thing not seen counted missing at its key, let go after _RESERVE_FRAMES; `used` the keys seen."""
+    for s in range(KEYS):
+        if mem['held'][s] is not None and s not in used:
+            mem['miss'][s] += 1
+            if mem['miss'][s] >= _RESERVE_FRAMES:
+                mem['held'][s], mem['miss'][s], mem['dist'][s], mem['bounds'][s] = None, 0, None, None
+
+
+def _newcome(mem, got, at, turn, now):
+    """Into `at` each of `got` that is new: at the first unused key before any absent thing's, the longest absent first,
+    else at the key of the one the robot faces least, only HELD_RAD nearer facing."""
+    held, miss = mem['held'], mem['miss']
+    for i in [i for i in range(len(got)) if i not in at]:
+        spare = [s for s in range(KEYS) if s not in at.values()]
+        free = [s for s in spare if held[s] is None] or sorted(spare, key=lambda s: (-miss[s], s))
+        if free:
+            at[i] = free[0]
+        else:
+            least = max(at, key=lambda j: turn(now, got[j][2]))
+            if turn(now, got[i][2]) + HELD_RAD >= turn(now, got[least][2]):
+                continue
+            at[i] = at.pop(least)
+        mem['dist'][at[i]] = None
+
+
 def slotted(state, now, got, turn):
     """[(slot, offer)] each of `got` [(verb, word, at, thing, (lo, hi))], ranked, at its key's place,
     by place: a thing again at its own (`state['slots']`, laid anew with the robot's scanner, scene or epoch),
     matched by nearest floor centroid independent of heading order, a new one at the first unused key before
     any transiently absent one, and one past KEYS at the key of the one the robot faces least (`turn(now, at)`)
     only HELD_RAD nearer facing."""
-    sc, mem = state.get('scanner'), state.get('slots')
-    tag = (sc, (now or {}).get('scenario'), (now or {}).get('epoch'))
-    if mem is None or mem['of'] != tag:
-        mem = state['slots'] = {'of': tag, 'held': [None] * KEYS, 'miss': [0] * KEYS,
-                                'dist': [None] * KEYS, 'bounds': [None] * KEYS}
-    held, miss = mem['held'], mem['miss']
-    dists = mem.setdefault('dist', [None] * KEYS)
-    bounds = mem.setdefault('bounds', [None] * KEYS)
-    at, used_s = {}, set()
-    pairs = sorted((_dist_xz(h, offer), s, i)
-                   for i, offer in enumerate(got) for s, h in enumerate(held)
-                   if h is not None and h[0] == offer[0] and (_same(h, offer) or _dist_xz(h, offer) <= _SLOT_MERGE_M))
-    for _d, s, i in pairs:
-        if i not in at and s not in used_s:
-            at[i], used_s = s, used_s | {s}
-    reclass = sorted((_dist_xz(h, offer), s, i)
-                     for i, offer in enumerate(got) if i not in at
-                     for s, h in enumerate(held) if h is not None and s not in used_s and _dist_xz(h, offer) <= RECLAIM_M)
-    for _d, s, i in reclass:
-        if i not in at and s not in used_s:
-            at[i], used_s, dists[s] = s, used_s | {s}, None
-    for s in range(KEYS):
-        if held[s] is not None and s not in used_s:
-            miss[s] += 1
-            if miss[s] >= _RESERVE_FRAMES:
-                held[s], miss[s], dists[s], bounds[s] = None, 0, None, None
-    for i in [i for i in range(len(got)) if i not in at]:
-        empty = [s for s in range(KEYS) if held[s] is None and s not in at.values()]
-        absent = sorted((s for s in range(KEYS) if held[s] is not None and s not in at.values()),
-                        key=lambda s: (-miss[s], s))
-        free = empty or absent
-        least = None if free else max(at, key=lambda j: turn(now, got[j][2]))
-        if free:
-            at[i] = free[0]
-            dists[at[i]] = None
-        elif least is not None and turn(now, got[i][2]) + HELD_RAD < turn(now, got[least][2]):
-            at[i] = at.pop(least)
-            dists[at[i]] = None
-    out = []
+    mem, at, out = _kept(state, now), {}, []
+    _again(mem['held'], got, at, lambda h, offer: h[0] == offer[0] and (
+        _same(h, offer) or _dist_xz(h, offer) <= _SLOT_MERGE_M))
+    for s in _again(mem['held'], got, at, lambda h, offer: _dist_xz(h, offer) <= RECLAIM_M):
+        mem['dist'][s] = None
+    _missed(mem, set(at.values()))
+    _newcome(mem, got, at, turn, now)
     for i, s in sorted(at.items(), key=lambda p: p[1]):
-        held[s], miss[s], bounds[s] = (got[i][0],) + tuple(got[i][4]), 0, got[i][4]
-        out.append((s, _steady_offer(got[i], dists, s)))
+        mem['held'][s], mem['miss'][s], mem['bounds'][s] = (got[i][0],) + tuple(got[i][4]), 0, got[i][4]
+        out.append((s, _steady_offer(got[i], mem['dist'], s)))
     return out
 
 
@@ -105,27 +125,24 @@ def shown(state, offer, propped=None):
     return [o for o in offer if o[3] is not None]
 
 
+def _reached(on, dock, span):
+    """[(the distance, the offer's place)] of the offers `on` of `dock`'s kind within `span` of its points or their
+    middle, m."""
+    ends = dock['at']
+    middle = sum(float(p[0]) for p in ends) / len(ends), 0.0, sum(float(p[2]) for p in ends) / len(ends)
+    near = [(min(math.hypot(float(p[0]) - float(o[3][0]), float(p[2]) - float(o[3][2])) for p in [middle, *ends]), i)
+            for i, o in enumerate(on) if o[1] == dock.get('kind') and o[3] is not None]
+    return [(dist, i) for dist, i in near if dist <= span]
+
+
 def paired(on, docks, reach_m, onto_m):
     """`docks` paired in the room's frame with their identified offers `on` [(key, verb, word, at, ..)]:
     each dock bound globally by minimum face-to-offer distance (`'for'`) within `reach_m` (`max(onto_m, 0.95)`
     for a seat) so an unidentified seat's dock never steals another's balloon."""
-    cand = []
-    for d_idx, d in enumerate(docks):
-        if not d.get('at'):
-            continue
-        mx = sum(float(p[0]) for p in d['at']) / len(d['at'])
-        mz = sum(float(p[2]) for p in d['at']) / len(d['at'])
-        span = max(onto_m, CHAIR_PAIR_M) if d.get('kind') == 'sit_chair' else max(reach_m, PAIR_M)
-        pts = [(mx, 0.0, mz)] + list(d['at'])
-        for i, o in enumerate(on):
-            if o[1] == d.get('kind') and o[3] is not None:
-                dist = min(math.hypot(float(p[0]) - float(o[3][0]), float(p[2]) - float(o[3][2])) for p in pts)
-                if dist <= span:
-                    cand.append((dist, d_idx, i))
-    taken_d, taken_o, bound = set(), set(), {}
+    cand = [(dist, d_idx, i) for d_idx, d in enumerate(docks) if d.get('at') for dist, i in _reached(
+        on, d, max(onto_m, CHAIR_PAIR_M) if d.get('kind') == 'sit_chair' else max(reach_m, PAIR_M))]
+    bound = {}
     for _dist, d_idx, i in sorted(cand):
-        if d_idx not in taken_d and i not in taken_o:
-            taken_d.add(d_idx)
-            taken_o.add(i)
+        if d_idx not in bound and i not in bound.values():
             bound[d_idx] = i
-    return [dict(docks[d_idx], **{'for': bound[d_idx]}) for d_idx in range(len(docks)) if d_idx in bound]
+    return [dict(docks[d_idx], **{'for': i}) for d_idx, i in sorted(bound.items())]

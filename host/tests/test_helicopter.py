@@ -164,12 +164,12 @@ def test_helicopter_boards_and_view(report):
         orig, tr = rotors[0]['rig'].origin, [(clock, frame['h'], 62.0, 240.0, 48.0)]
         hi_f = dict(frame, h=45.2, v=-22.4, a=-11.2 * 9.80665)
         outs = []
-        for fn, args in ((view.compose, (con, orig, rotors, frame, flight, tr, clock, h_f)),
-                         (oview.compose, (con, orig, o_rotors, oframe, oflt, tr, clock, o_f)),
-                         (aview.compose, (con, orig, a_rotors, aframe, aflt, tr, clock, a_f)),
-                         (quad_view.compose, (con, orig, rotors * 2, hi_f, flight, tr, clock, q_art))):
+        for fn, args, art in ((view.compose, (con, orig, rotors, frame, flight, tr, clock), h_f),
+                              (oview.compose, (con, orig, o_rotors, oframe, oflt, tr, clock), o_f),
+                              (aview.compose, (con, orig, a_rotors, aframe, aflt, tr, clock), a_f),
+                              (quad_view.compose, (con, orig, rotors * 2, hi_f, flight, tr, clock), q_art)):
             with con.capture() as cap:
-                con.print(fn(*args))
+                con.print(fn(*args, art=art))
             outs.append(ansi_plain(cap.get()))
         h_txt, o_txt, a_txt, q_txt = outs
         m, cam = shapes.view(30.0, 0.0), engine.fine(engine.camera(60, 24, 1.8, distance=7.0))

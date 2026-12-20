@@ -27,7 +27,7 @@ from coaxial.errors import RigError
 from terminal.loader import answer
 from terminal.ui import ahead
 from terminal.ui import bindings, console as _console, screen as _screen
-from terminal.ui.console import WHEEL_STEP
+from terminal.ui.console_mouse import WHEEL_STEP
 from terminal.ui.screen import (PORT, FEED_HZ, FPS_CAP, Feed, Freshness, closing, mode_of, open_rig, run_view,
                                 say)
 from terminal.ui.stage import boot, frame_of, hud, stage
@@ -418,6 +418,37 @@ def _taken(view, state, first, new):
         state['tare'] = view['quaternion']
 
 
+def _wheeled(view, moved):
+    """The wheel's notches in a frame, `moved`, nearer or farther."""
+    if moved:
+        view['zoom'] = max(0.25, min(6.0, view['zoom'] * (1.0 + moved)))
+
+
+def _opened(drawing) -> dict[str, Any]:
+    """The page's state as it opens, `drawing` the one apart or None. `persist` holds the two frames before this one, so
+    three can vote per cell - steady.steady, one frame of latency for no blinks."""
+    return {'tare': None, 'flip': [False, False, False],
+            'frame_on': True, 'persist': {}, 't0': time.monotonic(),
+            'drawing': None if drawing is None else {'ahead': drawing, 'asked': None,
+                                                     'handed': False}}
+
+
+def _put_away(rig, part, shop, pool, ahead):
+    """The drawings' processes ended and the board as found: what each came to."""
+    if shop:
+        shop.close()
+    if pool:
+        pool.close()
+    if ahead is not None:
+        ahead.close()
+    try:
+        done = put_back(rig.board, part)
+    except RigError as exc:
+        done = [('putting back', 'FAILED: %s' % exc)]
+    rig.close()
+    return done + [(part['power'] or 'supply', 'back as found')]
+
+
 def main(argv=None):
     args = parse_args(argv)
     if args.once:
@@ -429,19 +460,12 @@ def main(argv=None):
     rig, origin, board, part, pid, pool, shop, drawing = started
 
     period = period_of(args.hz)
-
     board_view = stage()
     terminal = board_view.is_terminal
     leaving = None
-
     view = {'zoom': ZOOM,
             'quaternion': (0.0, 0.0, 0.0, 1.0), 'frame': 0}
-    # `persist` holds the two frames before this one, so three can vote per
-    # cell - steady.steady, one frame of latency for no blinks.
-    state = {'tare': None, 'flip': [False, False, False],
-             'frame_on': True, 'persist': {}, 't0': time.monotonic(),
-             'drawing': None if drawing is None else {'ahead': drawing, 'asked': None,
-                                                      'handed': False}}
+    state = _opened(drawing)
     tally = Freshness()
     # The board read on its own thread: a frame draws at the screen's pace, not the link's - an
     # emulated board's link is several times slower than a real one's. Asked as each frame takes
@@ -473,31 +497,14 @@ def main(argv=None):
                        colour=terminal and not args.photo,
                        console=board_view)
 
-    def wheeled(_keys, moved):
-        if moved:
-            view['zoom'] = max(0.25, min(6.0, view['zoom'] * (1.0 + moved)))
-
     state['view'] = view
     try:
         leaving = run_view(board_view, terminal, period, args.frames, draw,
-                           wheeled, mouse=True, pad=PAD, state=state)
+                           lambda _keys, moved: _wheeled(view, moved), mouse=True, pad=PAD, state=state)
     finally:
         feed.stop()
         sys.stdout.write('\n')
-        if shop:
-            shop.close()
-        if pool:
-            pool.close()
-        if state['drawing'] is not None and state['drawing']['ahead'] is not None:
-            state['drawing']['ahead'].close()
-        try:
-            done = put_back(board, part)
-        except RigError as exc:
-            done = [('putting back', 'FAILED: %s' % exc)]
-        rig.close()
-        done.append((part['power'] or 'supply',
-                     'back as found'))
-        closing(done, terminal, 0)
+        closing(_put_away(rig, part, shop, pool, (state['drawing'] or {}).get('ahead')), terminal, 0)
 
     return answer(leaving)
 

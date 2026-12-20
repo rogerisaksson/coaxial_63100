@@ -79,14 +79,8 @@ class Plane:
         lay, lib, cs = raster_tty.lay(), raster_tty.lib(), console._color_system
         if lay is None or lib is None or cs is None or not rows or not rows[0].text:
             return self._twin(console, rows, prof, diff)
-        if cs is not self.cs or self.count > LOOKS_CAP:
-            self.cs = cs
-            self._looks_let_go()
-        if len(self.valued) > LOOKS_CAP:
-            self.valued.clear()
         h, w = len(rows), len(rows[0].text)
-        if (h, w) != self.dims:
-            self._lay(h, w)
+        self._kept_within(cs, h, w)
         now = self.now
 
         def laid():
@@ -116,6 +110,16 @@ class Plane:
         self.sent[:] = np.where(self.mode == TWIN, TWIN, SPANS)
         self.held, self.now, self.twin_rows = now, now ^ 1, None
         return payload
+
+    def _kept_within(self, cs, h, w):
+        """What the planes hold let go past its caps or with another colour system `cs`, and laid anew at another size."""
+        if cs is not self.cs or self.count > LOOKS_CAP:
+            self.cs = cs
+            self._looks_let_go()
+        if len(self.valued) > LOOKS_CAP:
+            self.valued.clear()
+        if (h, w) != self.dims:
+            self._lay(h, w)
 
     def _encoded(self, lib, h, w, now, diff):
         """The frame's bytes into `out`, its length: the buffer grown where the looks' SGR outgrew it."""
@@ -205,13 +209,16 @@ class Plane:
                 start = int(self.ends[r]) + 1
             payload = _HOME + b'\n'.join(parts)
         else:
-            spans = [('\x1b[%d;1H%s' % (r + 1, made[r]) if self.sent[r] != TWIN or self.strings[r] is None
-                      else tty_out.span(r, self.strings[r], made[r])) for r in twin
-                     if self.sent[r] != TWIN or self.strings[r] != made[r]]
-            payload += ''.join(spans).encode('utf-8')
+            payload += ''.join(self._span(r, made[r]) for r in twin).encode('utf-8')
         for r in twin:
             self.strings[r] = made[r]
         return payload
+
+    def _span(self, r, row):
+        """The twin's `row` r after C's: whole where C sent it the frame before, else what changed of it, '' where none."""
+        if self.sent[r] != TWIN or self.strings[r] is None:
+            return '\x1b[%d;1H%s' % (r + 1, row)
+        return tty_out.span(r, self.strings[r], row) if self.strings[r] != row else ''
 
     def _twin(self, console, rows, prof, diff) -> bytes:
         """The frame by the Python twin: against the frame before where `diff` and the twin wrote that one."""

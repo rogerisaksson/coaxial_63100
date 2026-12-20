@@ -22,13 +22,13 @@ from coaxial.graphics import ornithopter as orni_gfx
 from machine.aircraft import ornithopter
 from terminal.views import show_helicopter as base_view
 from terminal.views.ornithopter import flight as orni_flown
+from terminal.views.quad.craft_hud import compose_craft
+from terminal.views.quad.page import run_craft_view
 from terminal.views.show_quad import look as quad_look
 
 TITLE, ROTORS = 'ORNITHOPTER DUNE FLYING', orni_flown.ROTORS
 #: The camera's distance near and chasing, m, its yaw and the chase's pitch, degrees.
 NEAR_M, CHASE_M, YAW, PITCH = 0.76, 2.2, 56.0, 16.0
-#: The stroke's command under which the wings push down, told as an alarm.
-PUSH_DOWN = -0.15
 
 
 def look(camera, law, row, frame, chased, dt):
@@ -51,20 +51,20 @@ def thrusts(frame, rotors):
     return total * share_f, total * (1.0 - share_f)
 
 
-def compose(console, origin, rotors, frame, flight, trace, now, art, yaw=0.0):
+def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0):
     """One frame: the 3D ornithopter in the viewport and the side HUD (with `WINGS` kinematics)."""
     controls = frame.get('controls', flight.get('controls', (0.0, 0.0, 0.0, 0.0)))
     beat_hz, stroke_deg, fold_deg = ornithopter.wing_kinematics(
         controls, (rotors[0]['w'], rotors[1]['w']))
     wings = ('WINGS', Text('%4.1f Hz %+4.0f strk %3.0f fold' % (beat_hz, stroke_deg, fold_deg),
-                           style='alarm' if controls[0] < PUSH_DOWN else 'value'))
-    return base_view.compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw,
-                                   TITLE, ornithopter, orni_flown, wings)
+                           style='alarm' if controls[0] < base_view.PUSH_DOWN else 'value'))
+    return compose_craft(console, origin, rotors, frame, flight, trace, now, art=art, yaw=yaw,
+                         title=TITLE, craft=ornithopter, flown_mod=orni_flown, extra_row=wings)
 
 
 def main(argv=None):
-    return base_view.run_craft_view(
-        argv, __doc__, ornithopter, orni_gfx, orni_flown, compose, thrusts, look, YAW)
+    return run_craft_view(
+        argv, __doc__, ornithopter, orni_gfx, orni_flown, compose, thrusts, look_fn=look, base_yaw=YAW)
 
 
 if __name__ == '__main__':

@@ -17,6 +17,7 @@ import os
 import sys
 import time
 from contextlib import suppress
+from typing import Any
 
 from coaxial.comm.session import standing
 from coaxial.devices import angle
@@ -158,7 +159,7 @@ def _face(degrees, field, kelvin, width, height, aspect, colour, *, scales,
                       _foot(colour, degrees, field, width)])
 
 
-def compose(origin, console, part, state, field, kelvin, rate, note,
+def compose(origin, console, part, state, field, kelvin, rate, *, note,
             aspect=(dial.CELL_ASPECT, 'assumed'), scales=False,
             width=ART_WIDTH, height=ART_HEIGHT, trail=None):
     """One frame on the stage: the dial left, the target's numbers right."""
@@ -198,7 +199,8 @@ def compose(origin, console, part, state, field, kelvin, rate, note,
     return frame_of(console, origin, 'SHAFT ANGLE', art, side, bindings.shown(bindings.BARE, note=note))
 
 
-def main(argv=None):
+def _asked(argv):
+    """The command line's arguments."""
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--port', default=PORT)
     parser.add_argument('--hz', type=float, default=FPS_CAP,
@@ -219,7 +221,68 @@ def main(argv=None):
                              'terminal leaves the face %d columns or more'
                              % FACE_MIN)
     parser.add_argument('--no-scales', dest='scales', action='store_false')
-    args = parser.parse_args(argv)
+    return parser.parse_args(argv)
+
+
+class _Dial:
+
+    """The page's dial: the part read (`sample`, the feed's) and drawn (`draw`), its field and die read again now and
+    then where they have scales."""
+
+    def __init__(self, rig, part, read, args, board_view):
+        self.rig, self.part, self.forced, self.board_view = rig, part, args.scales, board_view
+        self.tally, self.trail, self.aspect = Freshness(), dial.trail(), _aspect.aspect_of(args.cell_aspect)
+        (self.field, self.kelvin), self.read_at, self.scales = read, time.time(), True
+        self.feed: Any = None
+        say('ok', 'cell', '%.2f tall, %s' % self.aspect)
+        try:
+            columns = os.get_terminal_size().columns
+        except OSError:
+            columns = 0
+        scales, width, _tall = fit(columns, 0, self.forced)
+        say('ok', 'scales', 'die and field beside a face %d wide, read again '
+            'every %.0f s' % (width, SIDE_EVERY) if scales
+            else 'off - the face alone at %d, %d columns leave no room'
+            % (width, columns))
+        self.motor = sweep_motor(rig, rig.origin)
+
+    def sample(self):
+        """The board's side of a frame, on the feed's thread: the link need not hold a frame."""
+        if self.scales and time.time() - self.read_at >= SIDE_EVERY:
+            self.field, self.kelvin = reread(self.rig.board, self.field, self.kelvin)
+            self.read_at = time.time()
+        if self.motor is not None:
+            self.motor()
+        return steady(self.rig.board.angle.state)
+
+    def draw(self):
+        """The newest reading on the face the window leaves room for."""
+        state = self.feed.latest
+        self.tally.take(state['updates'] if state is not None else None)
+        size = self.board_view.size if self.board_view.is_terminal else None
+        self.scales, width, tall = fit(size.width if size else 0, size.height if size else 0, self.forced)
+        return compose(self.rig.origin, self.board_view, self.part, state, self.field, self.kelvin, self.tally.rate,
+                       note=self.tally.note, aspect=self.aspect, scales=self.scales, width=width, height=tall,
+                       trail=self.trail)
+
+
+def _read_first(board):
+    """(the angle sensor's part, its field and die as first read), None where the board has none or refuses: said."""
+    part = capability(board)
+    if part is None:
+        say('fail', 'capability',
+            'this board reports no angle sensor among the parts')
+        return None, None
+    try:
+        return part, preflight(board, part)
+    except RigError as exc:
+        say('fail', part['power'] or 'supply',
+            'could not set the sensor up: %s' % exc)
+        return part, None
+
+
+def main(argv=None):
+    args = _asked(argv)
 
     # power_afe given: the default is False, as no connect flips the rail,
     # and the part this view shows is AFE-powered; rig.close() releases the
@@ -228,81 +291,27 @@ def main(argv=None):
                    execution_mode=mode_of(args))
     if rig is None:
         return 1
-    origin, board = rig.origin, rig.board
+    origin = rig.origin
     board_view = stage()
     terminal = board_view.is_terminal
-    leaving = None
-    feed = None
-    motor = None
-    part = None
+    leaving = page = part = None
     try:
         say('ok' if origin.real else 'warn', 'link',
             '%s - %s' % (origin.label, standing(origin)))
-
-        part = capability(board)
-        if part is None:
-            say('fail', 'capability',
-                'this board reports no angle sensor among the parts')
+        part, read = _read_first(rig.board)
+        if read is None:
             return 1
-
-        try:
-            field, kelvin = preflight(board, part)
-        except RigError as exc:
-            say('fail', part['power'] or 'supply',
-                'could not set the sensor up: %s' % exc)
-            return 1
-
         say('wait', 'drawing',
             'Q closes the page, ESC goes back to the menu, and both undo the above')
-
-        period = 1.0 / max(args.hz, 0.5)
-        tally = Freshness()
-        trail = dial.trail()
-        aspect = _aspect.aspect_of(args.cell_aspect)
-        say('ok', 'cell', '%.2f tall, %s' % aspect)
-        try:
-            columns = os.get_terminal_size().columns
-        except OSError:
-            columns = 0
-        forced = args.scales
-        scales, width, _tall = fit(columns, 0, forced)
-        say('ok', 'scales', 'die and field beside a face %d wide, read again '
-            'every %.0f s' % (width, SIDE_EVERY) if scales
-            else 'off - the face alone at %d, %d columns leave no room'
-            % (width, columns))
-        side = {'at': time.time(), 'field': field, 'kelvin': kelvin}
-        motor = sweep_motor(rig, origin)
-
-        def sample():
-            """The board's side of a frame, on the feed's thread: the link need not hold a frame."""
-            if side.get('scales', True) and time.time() - side['at'] >= SIDE_EVERY:
-                side['field'], side['kelvin'] = reread(board, side['field'],
-                                                       side['kelvin'])
-                side['at'] = time.time()
-            if motor is not None:
-                motor()
-            return steady(board.angle.state)
-
-        feed = Feed(sample, period=1.0 / FEED_HZ).start()
-
-        def draw():
-            state = feed.latest
-            tally.take(state['updates'] if state is not None else None)
-            size = board_view.size if terminal else None
-            scales, width, tall = fit(size.width if size else 0, size.height if size else 0,
-                                      forced)
-            side['scales'] = scales
-            return compose(origin, board_view, part, state, side['field'],
-                           side['kelvin'], tally.rate, tally.note, aspect,
-                           scales=scales, width=width, height=tall, trail=trail)
-
-        leaving = run_view(board_view, terminal, period, args.frames, draw)
+        page = _Dial(rig, part, read, args, board_view)
+        page.feed = Feed(page.sample, period=1.0 / FEED_HZ).start()
+        leaving = run_view(board_view, terminal, 1.0 / max(args.hz, 0.5), args.frames, page.draw)
     finally:
-        if feed is not None:
-            feed.stop()
+        if page is not None and page.feed is not None:
+            page.feed.stop()
         done = [('poll loop', 'running, as the board left the loop'),
                 ('registers', 'untouched - this view only reads')]
-        if motor is not None:
+        if page is not None and page.motor is not None:
             try:
                 done += stop_motor(rig)
             except RigError as exc:

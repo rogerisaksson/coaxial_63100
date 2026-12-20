@@ -20,8 +20,9 @@ from rich.text import Text
 
 from coaxial.graphics import aerobat as aero_gfx
 from machine.aircraft import aerobat
-from terminal.views import show_helicopter as base_view
 from terminal.views.aerobat import flight as aero_flown
+from terminal.views.quad.craft_hud import compose_craft
+from terminal.views.quad.page import run_craft_view
 from terminal.views.show_quad import look as quad_look
 
 TITLE, ROTORS = 'AIRCRAFT XE AEROBATICS', aero_flown.ROTORS
@@ -51,19 +52,19 @@ def thrusts(frame, rotors):
     return prop_n, rud_n
 
 
-def compose(console, origin, rotors, frame, flight, trace, now, art, yaw=0.0):
+def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0):
     """One frame: the 3D aerobat in the viewport and the side HUD (with `SURFS` deflections)."""
     controls = frame.get('controls', flight.get('controls', (0.0, 0.0, 0.0, 0.0)))
     elev_deg, ail_deg, rud_deg = aerobat.surface_angles(controls)
     surfs = ('SURFS', Text('%+4.0f elv %+4.0f ail %+4.0f rud' % (elev_deg, ail_deg, rud_deg),
                            style='alarm' if controls[0] < ELEV_DOWN else 'value'))
-    return base_view.compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw,
-                                   TITLE, aerobat, aero_flown, surfs)
+    return compose_craft(console, origin, rotors, frame, flight, trace, now, art=art, yaw=yaw,
+                         title=TITLE, craft=aerobat, flown_mod=aero_flown, extra_row=surfs)
 
 
 def main(argv=None):
-    return base_view.run_craft_view(
-        argv, __doc__, aerobat, aero_gfx, aero_flown, compose, thrusts, look, YAW)
+    return run_craft_view(
+        argv, __doc__, aerobat, aero_gfx, aero_flown, compose, thrusts, look_fn=look, base_yaw=YAW)
 
 
 if __name__ == '__main__':

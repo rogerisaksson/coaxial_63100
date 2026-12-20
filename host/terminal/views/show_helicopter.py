@@ -23,13 +23,15 @@ from rich.text import Text
 from coaxial.graphics import helicopter as heli_gfx
 from machine.aircraft import helicopter
 from terminal.views.helicopter import flight as flown
-from terminal.views.show_quad import compose_craft, look as quad_look, run_craft_view
+from terminal.views.quad.craft_hud import compose_craft
+from terminal.views.quad.page import run_craft_view
+from terminal.views.show_quad import look as quad_look
 
 TITLE = 'HELICOPTER 3D FLYING'
 ROTORS = flown.ROTORS
 #: The camera's distance near and chasing, m, its yaw and the chase's pitch, degrees.
 NEAR_M, CHASE_M, YAW, PITCH = 0.76, 2.2, 52.0, 18.0
-#: The collective's command under which the rotor pushes down, told as an alarm.
+#: The collective's, and a stroke's, command under which the craft is pushed down, told as an alarm.
 PUSH_DOWN = -0.15
 
 
@@ -52,23 +54,20 @@ def thrusts(frame, rotors):
     return main_n, tail_n
 
 
-def compose(console, origin, rotors, frame, flight, trace, now, art, yaw=0.0):
+def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0):
     """One frame: the 3D helicopter in the viewport and the side HUD."""
     coll, cyc_p, cyc_r, tail_p = frame.get('controls', flight.get('controls', (0.0, 0.0, 0.0, 0.0)))
     cyc_deg = math.hypot(cyc_p, cyc_r) * helicopter.CYC_DEG
     swash = ('SWASH/TAIL', Text('%+4.1f coll %4.1f cyc %+4.1f tail' % (
         coll * helicopter.COLL_DEG, cyc_deg, tail_p * helicopter.TAIL_DEG),
         style='alarm' if coll < PUSH_DOWN else 'value'))
-    return compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw,
-                         TITLE, helicopter, flown, swash)
+    return compose_craft(console, origin, rotors, frame, flight, trace, now, art=art, yaw=yaw,
+                         title=TITLE, craft=helicopter, flown_mod=flown, extra_row=swash)
 
 
 def main(argv=None):
-    return run_craft_view(argv, __doc__, helicopter, heli_gfx, flown, compose, thrusts, look,
-                          YAW, NEAR_M)
-
-
-HELI_REEXPORTS = (compose_craft, run_craft_view)
+    return run_craft_view(argv, __doc__, helicopter, heli_gfx, flown, compose, thrusts, look_fn=look,
+                          base_yaw=YAW, near_m=NEAR_M)
 
 
 if __name__ == '__main__':

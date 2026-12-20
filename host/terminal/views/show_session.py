@@ -26,6 +26,7 @@ import time
 from coaxial import Coaxial63100
 from terminal.loader import answer
 from terminal.ui import screen as _screen
+from terminal.ui.rate import LEAST_HZ
 from terminal.ui.screen import PORT, FEED_HZ, FPS_CAP, Feed, mode_of, run_view, say, steady
 from terminal.ui.stage import boot, stage
 from terminal.views.session.blocks import frame, snapshot
@@ -51,11 +52,10 @@ _screen.CHATTER = False     # the boot bar replaced the scroll
 #: The drivers node at 5.3 s cannot be tracked by sampling at any of these
 #: rates; its anchor is the AFE die, which needs the same rail.
 SAMPLE_EVERY_S = 30.0
-#: The slowest the dashboard redraws, frames a second.
-LEAST_HZ = 0.2
 
 
-def main():
+def _asked():
+    """The command line's arguments."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--port', default=PORT)
     p.add_argument('--simulated', action='store_true')
@@ -75,8 +75,50 @@ def main():
                    help='what the gate stage starts at, 0..1')
     p.add_argument('--leave', action='store_true',
                    help='report and stop whatever the terminal left running')
-    a = p.parse_args()
+    return p.parse_args()
 
+
+def _railed(rig):
+    """The AFE's rail as found, None where the board does not say, raised where nothing switches; whether the IMU
+    reports."""
+    gates = steady(rig.gates.state)
+    rail = steady(rig.board.afe.state)
+    if (rail is not None and not rail['on']
+            and gates is not None and not gates['pwm_enabled']):
+        # The resting state is the rail up (values on the dash from the
+        # first frame); A toggles it.
+        steady(rig.board.afe.on)
+        say('ok', 'AFE_ON', 'up for the session - A toggles the rail, and '
+                            'the rail goes back on the way out')
+    else:
+        say('ok', 'AFE_ON', 'left as found - the session owns the rail from '
+                            'here')
+
+    # With the rail up the IMU box can carry live values - the part only
+    # produces once a report is asked for, so the session asks (and puts it
+    # back on the way out).
+    return (rail['on'] if rail is not None else None), rail is not None and start_imu(rig)
+
+
+def _ticked(session, sampled, every):
+    """A turn of the run between two frames: the stage stood down for the thermal observer `every` s (0 never) since
+    `sampled`[0], the plan on; whether its last step ran."""
+    # The thermal observer is blind while the stage is armed, so a run
+    # that never stands down is a run it estimates from end to end.
+    if (every > 0 and 'switching' in session.running
+            and time.time() - sampled[0] >= every):
+        session.sample()
+        sampled[0] = time.time()
+    if session.plan is None:
+        return False
+    if session.plan.advance(session, time.time()):
+        session.note = session.plan.caption(time.time())
+        return False
+    return session.plan.done()      # the last step ran: the run ends
+
+
+def main():
+    a = _asked()
     if a.leave:
         return leave(a.port, a.simulated)
 
@@ -88,32 +130,12 @@ def main():
                        power_afe=False) as rig):
         ready()
         say('ok' if rig.origin.real else 'warn', 'link', rig.origin.label)
-        session_afe_found = None
-        gates = steady(rig.gates.state)
-        rail = steady(rig.board.afe.state)
-        if rail is not None:
-            session_afe_found = rail['on']
-        if (rail is not None and not rail['on']
-                and gates is not None and not gates['pwm_enabled']):
-            # The resting state is the rail up (values on the dash from the
-            # first frame); A toggles it.
-            steady(rig.board.afe.on)
-            say('ok', 'AFE_ON', 'up for the session - A toggles the rail, and '
-                                'the rail goes back on the way out')
-        else:
-            say('ok', 'AFE_ON', 'left as found - the session owns the rail from '
-                                'here')
-
-        # With the rail up the IMU box can carry live values - the part only
-        # produces once a report is asked for, so the session asks (and puts it
-        # back on the way out).
-        imu_started = rail is not None and start_imu(rig)
-
+        afe_found, imu_started = _railed(rig)
         dashboard = stage()
         console = dashboard.is_terminal
 
         session = Session(rig)
-        session.afe_found = session_afe_found
+        session.afe_found = afe_found
         session.imu_started = imu_started
         session.duty = min(1.0, max(0.0, a.duty))
         leaving = None
@@ -131,24 +153,11 @@ def main():
             def draw():
                 return frame(session, dashboard, session.note, feed.latest)
 
-            def tick():
-                # The thermal observer is blind while the stage is armed, so a run
-                # that never stands down is a run it estimates from end to end.
-                if (a.sample_every > 0 and 'switching' in session.running
-                        and time.time() - sampled[0] >= a.sample_every):
-                    session.sample()
-                    sampled[0] = time.time()
-                if session.plan is None:
-                    return False
-                if session.plan.advance(session, time.time()):
-                    session.note = session.plan.caption(time.time())
-                    return False
-                return session.plan.done()      # the last step ran: the run ends
-
             # The arrows are the duty's here, and the dashboard is a grid of
             # instruments with no column to scroll.
             leaving = run_view(dashboard, console, 1.0 / max(a.hz, LEAST_HZ),
-                               a.frames, draw, tick=tick, scroll_keys=False, pad=PAD, state=session)
+                               a.frames, draw, tick=lambda: _ticked(session, sampled, a.sample_every),
+                               scroll_keys=False, pad=PAD, state=session)
         finally:
             if feed is not None:
                 feed.stop()

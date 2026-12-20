@@ -17,6 +17,7 @@ import collections
 import os
 import sys
 import time
+from typing import Any
 
 from coaxial.comm.session import standing
 from coaxial.draw import desk
@@ -103,92 +104,92 @@ def main(argv=None):
     return watch(rig, args, layout, chain, params)
 
 
-def watch(rig, args, layout, chain, params):
-    """Draw it until Q, ESC or the frame count runs out."""
-    origin = rig.origin
-    # The bar fills the window: at 38 columns the face floated in the frame.
-    try:
-        columns = os.get_terminal_size().columns
-    except OSError:
-        columns = 100
-    bridge = desk.Desk(bar=bar_in(columns))
-    period = 1.0 / max(args.hz, 0.5)
+class _Bridge:
 
+    """The page's meter bridge: the board's records read into the host's ring (`read`, the feed's), drawn (`draw`)."""
 
-    held = {}
-    last = {'rows': [], 'pins': {}}
-    board_view = stage()
-    console = board_view.is_terminal
-    leaving = None
+    def __init__(self, rig, layout, chain, params):
+        self.rig, self.layout, self.chain, self.params = rig, layout, chain, params
+        # The bar fills the window: at 38 columns the face floated in the frame.
+        try:
+            columns = os.get_terminal_size().columns
+        except OSError:
+            columns = 100
+        self.bridge, self.board_view, self.held = desk.Desk(bar=bar_in(columns)), stage(), {}
+        self.rows, self.pins = [], {}
+        self.feed: Any = None
+        # The link is this thread's alone.
+        self.clock = {'at': 0.0, 'state': None, 'triggers': None, 'sweeps': 0.0}
+        # The library's own reader, sampled before the drain below empties it.
+        self.link = {'host': 0, 'peak': 0, 'dropped': 0, 'backlog': None,
+                     'rate': 0.0, 'reads': 0, 'records': 0, 'seen': 0, 'bits': 0.0,
+                     'at': 0.0, 'stride': layout.get('stride') or 0,
+                     'baud': rig.baud}
+        # The host's own ring: `read` drops, and counts, the oldest first.
+        self.inbox, self.host = collections.deque(maxlen=HOST_RING), {'held': 0, 'peak': 0, 'dropped': 0}
 
-    # The link is this thread's alone.
-    clock = {'at': 0.0, 'state': None, 'triggers': None, 'sweeps': 0.0}
-    # The library's own reader, sampled before the drain below empties it.
-    link = {'host': 0, 'peak': 0, 'dropped': 0, 'backlog': None,
-            'rate': 0.0, 'reads': 0, 'records': 0, 'seen': 0, 'bits': 0.0,
-            'at': 0.0, 'stride': layout.get('stride') or 0,
-            'baud': rig.baud}
-    # The host's own ring: `read` drops, and counts, the oldest first.
-    inbox = collections.deque(maxlen=HOST_RING)
-    host = {'held': 0, 'peak': 0, 'dropped': 0}
-
-    def read():
+    def read(self):
+        """The board's records drained into the host's ring, its clock read twice a second."""
         now = time.time()
-        if clock['state'] is None or now - clock['at'] > 0.5:
+        if self.clock['state'] is None or now - self.clock['at'] > 0.5:
             # The buffer gauge moves slowly by construction, and this is a
             # whole round trip spent on it.
-            clocked(clock, rig, now)
+            clocked(self.clock, self.rig, now)
         # The level before the drain: after it every queue is empty by
         # construction and the gauge would read nothing on a task that is only
         # just keeping up.
-        take_link(link, rig.buffered, now)
-        for record in drain(rig):
-            if len(inbox) >= HOST_RING:
+        take_link(self.link, self.rig.buffered, now)
+        for record in drain(self.rig):
+            if len(self.inbox) >= HOST_RING:
                 # The host's own drop, counted.
-                inbox.popleft()
-                host['dropped'] += 1
-            inbox.append(record)
-        host['held'] = len(inbox)
-        host['peak'] = max(host['peak'], host['held'])
-        return clock['state']
+                self.inbox.popleft()
+                self.host['dropped'] += 1
+            self.inbox.append(record)
+        self.host['held'] = len(self.inbox)
+        self.host['peak'] = max(self.host['peak'], self.host['held'])
+        return self.clock['state']
 
-    feed = None
+    def draw(self):
+        """The records since the last frame on the bridge, its boxes; why there is none yet."""
+        self.bridge.bar = bar_in(self.board_view.size.width or 100)
+        records = [self.inbox.popleft() for _ in range(len(self.inbox))]
+        self.host['held'] = len(self.inbox)
+        if records:
+            self.rows = scale(rows_from(records, self.layout), self.params)
+            self.pins = duties_from(records)
+        rows, feed, origin = self.rows, self.feed, self.rig.origin
+        if not rows:
+            said = ('no reading: %s' % feed.error if feed.error
+                    else 'waiting for the first block')
+            return frame_of(self.board_view, origin, 'METER BRIDGE', said,
+                            [buffer_box(feed.latest, self.host, self.link)],
+                            bindings.BARE,
+                            art_title='ANALOGUE')
+        face = self.bridge.update(rows, colour=self.board_view.is_terminal)
+        for row in rows:
+            row['params'] = self.params
+        return frame_of(self.board_view, origin, 'METER BRIDGE', face,
+                        [legend(rows, self.held),
+                         chain_box(self.chain, self.clock['sweeps'], len(rows)),
+                         buffer_box(feed.latest, self.host, self.link)],
+                        bindings.BARE,
+                        art_title='ANALOGUE',
+                        under=digital_box(self.pins, self.bridge.bar + PINS_PAST))
+
+
+def watch(rig, args, layout, chain, params):
+    """Draw it until Q, ESC or the frame count runs out."""
+    page = _Bridge(rig, layout, chain, params)
+    console, leaving = page.board_view.is_terminal, None
     try:
         # Not tied to the frame rate.
-        feed = Feed(read, period=1.0 / FEED_HZ).start()
-
-        def draw():
-            bridge.bar = bar_in(board_view.size.width or 100)
-            records = [inbox.popleft() for _ in range(len(inbox))]
-            host['held'] = len(inbox)
-            if records:
-                last['rows'] = scale(rows_from(records, layout), params)
-                last['pins'] = duties_from(records)
-            rows = last['rows']
-            if not rows:
-                said = ('no reading: %s' % feed.error if feed.error
-                        else 'waiting for the first block')
-                return frame_of(board_view, origin, 'METER BRIDGE', said,
-                                [buffer_box(feed.latest, host, link)],
-                                bindings.BARE,
-                                art_title='ANALOGUE')
-            face = bridge.update(rows, colour=console)
-            for row in rows:
-                row['params'] = params
-            return frame_of(board_view, origin, 'METER BRIDGE', face,
-                            [legend(rows, held),
-                             chain_box(chain, clock['sweeps'], len(rows)),
-                             buffer_box(feed.latest, host, link)],
-                            bindings.BARE,
-                            art_title='ANALOGUE',
-                            under=digital_box(last['pins'], bridge.bar + PINS_PAST))
-
-        leaving = run_view(board_view, console, period, args.frames, draw)
+        page.feed = Feed(page.read, period=1.0 / FEED_HZ).start()
+        leaving = run_view(page.board_view, console, 1.0 / max(args.hz, 0.5), args.frames, page.draw)
     finally:
         # Stopped before anything puts the board back: never two threads on
         # one serial transport.
-        if feed is not None:
-            feed.stop()
+        if page.feed is not None:
+            page.feed.stop()
         done = [('acquisition', 'task stopped')]
         rig.close()
         done.append(('AFE_ON', 'back as found'))

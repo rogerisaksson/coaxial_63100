@@ -20,9 +20,9 @@ BUS_TAGS = {
 #: A board's mark: one with no drive, one calm, and what heat and load turn it to; the trunk line's ink.
 PASSIVE_INK, CALM_INK, HOT_INK, LOAD_INK = (80, 145, 160), (64, 214, 200), (255, 110, 64), (255, 184, 80)
 TRUNK_INK = (48, 88, 102)
-#: A board's heat where none is told, C; the heat from which the mark turns, the span to whole, C, the least share that
+#: A board's heat where none is told, the heat from which the mark turns, the span to whole, C, the least share that
 #: outweighs the load.
-AMBIENT_C, HEAT_FROM_C, HEAT_SPAN_C, HEAT_LEAST = 25.0, 35.0, 70.0, 0.35
+BOARD_C, HEAT_FROM_C, HEAT_SPAN_C, HEAT_LEAST = 25.0, 35.0, 70.0, 0.35
 #: The narrowest bus plate, cells inside its frame; the picture's ground where the eyes gave none.
 BUS_MIN_W, BLIND_RGB = 18, (15, 22, 28)
 
@@ -83,7 +83,7 @@ def _board_cell(now, joint, alarmed, passive, pk_default):
         return ord('\u25b0'), packed(WEAR_INK, PLATE_BG)
     tau = abs(float((now.get('torque') or {}).get(joint, 0.0))) if now else 0.0
     pk = max(1.0, float((now.get('peak') or {}).get(joint, pk_default))) if now else pk_default
-    deg_c = float((now.get('temp') or {}).get(joint, AMBIENT_C)) if now else AMBIENT_C
+    deg_c = float((now.get('temp') or {}).get(joint, BOARD_C)) if now else BOARD_C
     load = max(0.0, min(1.0, math.sqrt(tau / pk)))
     heat = max(0.0, min(1.0, (deg_c - HEAT_FROM_C) / HEAT_SPAN_C))
     use_h = heat > load and heat > HEAT_LEAST
@@ -112,24 +112,11 @@ def _limb_bus_row(r, left, width, inner, b_name, joints, now, *, alarms, key_fra
     return out
 
 
-def bus_plate(now, top, left, width):
-    """Render the framed 10 Mbit/s RS485 Modbus RTU per-extremity SIL bus and 27-board status graphic."""
-    from machine.senses import edge
-    inner = width - 2
-    if inner < BUS_MIN_W:
-        return {}
-    key_frame, trunk_code = packed(FRAME_INK), packed(TRUNK_INK, PLATE_BG)
-    alarms = {str(a[0]).split('.')[0] for a in ((now.get('wear') or {}).get('alarms') or ())} if now else set()
-    buses_now = (now.get('buses') or {}) if now else {}
-    crc = sum(int(v[1]) for v in buses_now.values() if len(v) > 1)
-    out = {(top, left): (ord(FRAME_CORNERS[0]), key_frame), (top, left + width - 1): (ord(FRAME_CORNERS[1]), key_frame)}
-    title = ' RS485 10M SIL '
-    for c in range(inner):
-        ch = title[c] if c < len(title) else '\u2500'
-        out[(top, left + 1 + c)] = (ord(ch), packed(PLATE_TITLE_INK) if c < len(title) else key_frame)
-    for idx, (b_name, joints) in enumerate(edge.LIMBS):
-        out.update(_limb_bus_row(top + 1 + idx, left, width, inner, b_name, joints, now, alarms=alarms, key_frame=key_frame, trunk_code=trunk_code))
-    bot = top + len(edge.LIMBS) + 1
+def _foot(now, alarms, inner, key_frame):
+    """The bus plate's bottom edge, `inner` cells: the robot's shutdown, its boards in alarm and the frames lost at its
+    right."""
+    buses = (now.get('buses') or {}) if now else {}
+    crc = sum(int(v[1]) for v in buses.values() if len(v) > 1)
     notes = ((' SHUTDOWN ', packed(CRC_INK)),) * bool(now and now.get('shutdown')) + (
         (' WEAR %d ' % len(alarms), packed(WEAR_INK)),) * bool(alarms) + (
         (' CRC %d ' % crc, packed(CRC_INK)) if crc else (' CRC OK ', packed(PLATE_KEY_INK)),)
@@ -138,9 +125,27 @@ def bus_plate(now, top, left, width):
     for note, ink in reversed(notes):
         at = max(1, at - len(note))
         line[at:at + len(note)] = [(ord(ch), ink) for ch in note][:inner - at]
-    out[(bot, left)] = (ord(FRAME_CORNERS[2]), key_frame)
-    out[(bot, left + width - 1)] = (ord(FRAME_CORNERS[3]), key_frame)
-    out.update({(bot, left + 1 + c): cell for c, cell in enumerate(line[:inner])})
+    return line[:inner]
+
+
+def bus_plate(now, top, left, width):
+    """Render the framed 10 Mbit/s RS485 Modbus RTU per-extremity SIL bus and 27-board status graphic."""
+    from machine.senses import edge
+    inner = width - 2
+    if inner < BUS_MIN_W:
+        return {}
+    key_frame, trunk_code = packed(FRAME_INK), packed(TRUNK_INK, PLATE_BG)
+    alarms = {str(a[0]).split('.')[0] for a in ((now.get('wear') or {}).get('alarms') or ())} if now else set()
+    bot, title = top + len(edge.LIMBS) + 1, ' RS485 10M SIL '
+    out = {at: (ord(ch), key_frame) for ch, at in zip(
+        FRAME_CORNERS, ((top, left), (top, left + width - 1), (bot, left), (bot, left + width - 1)))}
+    for c in range(inner):
+        ch = title[c] if c < len(title) else '\u2500'
+        out[(top, left + 1 + c)] = (ord(ch), packed(PLATE_TITLE_INK) if c < len(title) else key_frame)
+    for idx, (b_name, joints) in enumerate(edge.LIMBS):
+        out.update(_limb_bus_row(top + 1 + idx, left, width, inner, b_name, joints, now, alarms=alarms,
+                                 key_frame=key_frame, trunk_code=trunk_code))
+    out.update({(bot, left + 1 + c): cell for c, cell in enumerate(_foot(now, alarms, inner, key_frame))})
     return out
 
 

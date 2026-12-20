@@ -105,112 +105,87 @@ class VisionScanner:
         since its scene was laid - its scenario, the robot's epoch -, wherever the robot stands now within
         SIGHT_M, nearest first: a thing once seen is known and kept across transient stereo occlusions."""
         eyes = bool(now and now.get('eyes'))
-        laid = (now.get('scenario'), now.get('epoch'), eyes) if now else None
-        t = now.get('t') if now else None
-        if laid != self._laid or (t is not None and self._last_t is not None and t < self._last_t):
-            self._laid, self._known, self._places, self._remembered = laid, set(), [], []
-            self._ident_key, self._ident_ref = None, None
-        self._last_t = t
-        snap = _snap_key(now) if now else None
-        src = (now.get('things') or now.get('props')) if now else None
+        self._relaid(now, eyes)
+        snap, src = (_snap_key(now), now.get('things') or now.get('props')) if now else (None, None)
         if (snap is not None and self._ident_ref is not None
-                and self._ident_ref[0] is now and self._ident_ref[1] is src
-                and self._ident_key == (snap, len(self._known), len(self._places), len(self._remembered))):
+                and self._ident_ref[0] is now and self._ident_ref[1] is src and self._ident_key == self._kept(snap)):
             return list(self._ident)
         all_near = self.scan(now, reach=SIGHT_M)
         has_things = eyes and bool(now.get('things'))
-        for d in (all_near if has_things else self.seen(now)):
+        out = self._told_apart(all_near if has_things else self.seen(now), all_near)
+        if eyes and (has_things or self._remembered):
+            out = self._with_remembered(now, out, all_near)
+        self._ident_key = self._kept(snap)
+        self._ident_ref, self._ident = (now, src), out
+        return list(out)
+
+    def _told_apart(self, shown, all_near):
+        """Those of `all_near` the robot knows, by their slots or where they stand, the things `shown` now known too."""
+        for d in shown:
             self._known |= d.get('slots', {d['index']})
-            lo = (d['pos'][0] - d['extent'][0], d['pos'][2] - d['extent'][2])
-            hi = (d['pos'][0] + d['extent'][0], d['pos'][2] + d['extent'][2])
             if not _met(d, self._places):
-                self._places.append((d['kind'], lo, hi))
+                self._places.append((d['kind'], *_footprint(d)))
         out = []
         for d in all_near:
             slots = d.get('slots', {d['index']})
             if slots & self._known or _met(d, self._places):
                 self._known |= slots
                 out.append(d)
-        if has_things and now:
-            out = self._with_remembered(now, out, all_near)
-        elif eyes and now and self._remembered:
-            out = self._with_remembered(now, out, all_near)
-        self._ident_key = (snap, len(self._known), len(self._places), len(self._remembered))
-        self._ident_ref, self._ident = (now, src), out
-        return list(out)
+        return out
+
+    def _relaid(self, now, eyes):
+        """What the robot has told apart let go where its scene was laid anew, or its clock went back."""
+        laid = (now.get('scenario'), now.get('epoch'), eyes) if now else None
+        t = now.get('t') if now else None
+        if laid != self._laid or (t is not None and self._last_t is not None and t < self._last_t):
+            self._laid, self._known, self._places, self._remembered = laid, set(), [], []
+            self._ident_key, self._ident_ref = None, None
+        self._last_t = t
+
+    def _kept(self, snap):
+        """What `identified` is kept by: the state's `snap`, how much the robot has told apart."""
+        return snap, len(self._known), len(self._places), len(self._remembered)
+
+    def _recalled(self, d):
+        """The place among those remembered of the thing `d` seen again: of its verb, the nearest within SAME_M."""
+        verb = d['affordances'][0][0]
+        hits = [(math.hypot(d['pos'][0] - r['pos'][0], d['pos'][2] - r['pos'][2]), k)
+                for k, r in enumerate(self._remembered) if r['affordances'][0][0] == verb]
+        return min((h for h in hits if h[0] <= SAME_M), default=(None, None))[1]
 
     def _with_remembered(self, now, out, all_near):
         """Keep confirmed stereo affordance objects across transient occlusions or slot renumbering, retiring
         any entry whose slot or footprint is superseded by a non-affordance or different affordance class."""
-        where = now.get('where') or (0.0, 0.0, 0.0)
-        gx, gz = float(where[0]), float(where[2])
-        kept_rem = []
-        for r in self._remembered:
-            r_verb = r['affordances'][0][0]
-            r_slots = r.get('slots', frozenset())
-            retired = False
-            for n in all_near:
-                n_verb = n['affordances'][0][0] if n.get('affordances') else None
-                if n_verb == r_verb:
-                    continue
-                gap = math.hypot(r['pos'][0] - n['pos'][0], r['pos'][2] - n['pos'][2])
-                same_slot = bool(r_slots and (r_slots & n.get('slots', frozenset())))
-                over_non = n_verb is None and gap <= OVER_M and r['pos'][1] <= n['pos'][1] + n['extent'][1] + OVER_UP_M
-                over_aff = n_verb is not None and gap <= OVER_USE_M
-                if same_slot or over_non or over_aff:
-                    retired = True
-                    break
-            if not retired:
-                kept_rem.append(r)
-        self._remembered = kept_rem
-        matched, dedup = set(), []
+        self._remembered = [r for r in self._remembered if not _superseded(r, all_near)]
+        matched, told = {}, []
         for d in out:
-            if not d.get('affordances'):
-                dedup.append(d)
-                continue
-            verb = d['affordances'][0][0]
-            hits = [(math.hypot(d['pos'][0] - r['pos'][0], d['pos'][2] - r['pos'][2]), k)
-                    for k, r in enumerate(self._remembered) if r['affordances'][0][0] == verb]
-            hits = [h for h in hits if h[0] <= SAME_M]
-            if hits:
-                k = min(hits)[1]
+            k = self._recalled(d) if d.get('affordances') else None
+            if k is not None:
                 prev = self._remembered[k]
                 kind = 'chair' if (prev['kind'] == 'chair' and d['kind'] == 'stool') else d['kind']
-                merged = dict(d, kind=kind, label='%s (%.1fm)' % (kind, d['dist']))
+                d = _joined(prev, d, kind) if k in matched else dict(d, kind=kind, label='%s (%.1fm)' % (kind, d['dist']))
+                self._remembered[k] = d
                 if k in matched:
-                    lo = [min(prev['pos'][i] - prev['extent'][i], d['pos'][i] - d['extent'][i]) for i in range(3)]
-                    hi = [max(prev['pos'][i] + prev['extent'][i], d['pos'][i] + d['extent'][i]) for i in range(3)]
-                    pos = tuple(0.5 * (a + b) for a, b in zip(lo, hi))
-                    ext = tuple(0.5 * (b - a) for a, b in zip(lo, hi))
-                    dist = min(prev['dist'], d['dist'])
-                    near = prev['near'] if prev['dist'] <= d['dist'] else d['near']
-                    merged = dict(merged, pos=pos, extent=ext, dist=dist, near=near,
-                                  slots=prev.get('slots', frozenset()) | d.get('slots', frozenset()),
-                                  label='%s (%.1fm)' % (kind, dist))
-                    self._remembered[k] = merged
-                    for idx, item in enumerate(dedup):
-                        if item.get('_rem_k') == k:
-                            dedup[idx] = dict(merged, _rem_k=k)
-                            break
+                    told[matched[k]] = d
                     continue
-                self._remembered[k] = merged
-                matched.add(k)
-                dedup.append(dict(merged, _rem_k=k))
-            else:
+            elif d.get('affordances'):
                 k = len(self._remembered)
-                matched.add(k)
                 self._remembered.append(dict(d))
-                dedup.append(dict(d, _rem_k=k))
-        out = [{key: val for key, val in item.items() if key != '_rem_k'} for item in dedup]
-        extra = []
+            if k is not None:
+                matched[k] = len(told)
+            told.append(d)
+        out = [dict(d) for d in told]
+        extra = self._unseen(now, matched)
+        return sorted(out + extra, key=_told_first) if extra else out
+
+    def _unseen(self, now, matched):
+        """The things remembered but those `matched`, within sight's reach of where the robot stands, none `shown`."""
+        where, out = now.get('where') or (0.0, 0.0, 0.0), []
+        gx, gz = float(where[0]), float(where[2])
         for k, r in enumerate(self._remembered):
-            if k in matched:
-                continue
             dist = math.hypot(r['near'][0] - gx, r['near'][2] - gz)
-            if dist <= SIGHT_M:
-                extra.append(dict(r, dist=dist, label='%s (%.1fm)' % (r['kind'], dist), shown=False))
-        if extra:
-            out = sorted(out + extra, key=lambda item: (not bool(item['affordances'] and item['dist'] < FIRST_M), item['dist']))
+            if k not in matched and dist <= SIGHT_M:
+                out.append(dict(r, dist=dist, label='%s (%.1fm)' % (r['kind'], dist), shown=False))
         return out
 
     def seen(self, now):
@@ -221,6 +196,20 @@ class VisionScanner:
                 if d.get('shown') or abs(math.remainder(
                     math.atan2(d['near'][0] - now['where'][0], d['near'][2] - now['where'][2]) - heading,
                     math.tau)) <= ACROSS]
+
+    def _snapped(self, now, snap):
+        """The scans kept (SNAPS states') but those of a state `snap` laid anew."""
+        src = now.get('things') or now.get('props')
+        ref = self._snap_refs.get(snap)
+        if snap in self._snaps and ref is not None and ref[0] is now and ref[1] is src:
+            return
+        if snap in self._snaps:
+            self._scans = {key: got for key, got in self._scans.items() if key[0] != snap}
+        else:
+            self._snaps = (self._snaps + [snap])[-SNAPS:]
+            self._scans = {key: got for key, got in self._scans.items() if key[0] in self._snaps}
+        self._snap_refs = {k: v for k, v in self._snap_refs.items() if k in self._snaps}
+        self._snap_refs[snap] = (now, src)
 
     def scan(self, now, look=None, reach=None):
         """The robot's things in its sight, one a thing of its pieces - the robot's registry's, by what
@@ -234,16 +223,7 @@ class VisionScanner:
         if not now:
             return []
         snap = _snap_key(now)
-        src = now.get('things') or now.get('props')
-        ref = self._snap_refs.get(snap)
-        if snap not in self._snaps or ref is None or ref[0] is not now or ref[1] is not src:
-            if snap in self._snaps:
-                self._scans = {key: got for key, got in self._scans.items() if key[0] != snap}
-            else:
-                self._snaps = (self._snaps + [snap])[-SNAPS:]
-                self._scans = {key: got for key, got in self._scans.items() if key[0] in self._snaps}
-            self._snap_refs = {k: v for k, v in self._snap_refs.items() if k in self._snaps}
-            self._snap_refs[snap] = (now, src)
+        self._snapped(now, snap)
         cached = self._scans.get((snap, look, reach))
         if cached is not None:
             return list(cached)
@@ -252,54 +232,118 @@ class VisionScanner:
         named, groups, built = ((now.get('named') or (), now.get('groups') or (), now.get('buildings') or ())
                                 if things else wholes.read(props))
         where = now.get('where', (0.0, 0.0, 0.0))
-        scen = str(now.get('scenario', ''))
-        gx, gz = where[0], where[2]
         cones = [float(now.get('heading') or 0.0)] + ([look] if look is not None else [])
-        frustum = any(isinstance(p, (tuple, list)) and len(p) > 6 and float(p[6]) > 0.0 for p in things)
-
-        pieces = {}
-        for at, prop in enumerate(props):
-            if not isinstance(prop, (tuple, list)) or len(prop) < 3 or len(prop[1]) < 3:
-                continue
-            raw_kind = named[at] if at < len(named) else None
-            px, py, pz = float(prop[1][0]), float(prop[1][1]), float(prop[1][2])
-            sz = prop[2] if hasattr(prop[2], '__len__') and len(prop[2]) >= 3 else (0.0, 0.0, 0.0)
-            turn = prop[3] if len(prop) > 3 else UPRIGHT
-            dx, dz = px - gx, pz - gz
-            dist = math.hypot(dx, dz)
-            shown = frustum and len(prop) > 6 and float(prop[6]) == 0.0
-            if raw_kind is None or dist > (reach or SIGHT_M) or not (shown or _in_cone(dx, dz, dist, raw_kind, reach, cones)):
-                continue
-            pieces.setdefault(groups[at] if at < len(groups) else at, []).append({
-                'kind': raw_kind,
-                'index': prop[4] if things and len(prop) > 4 else at,
-                'dist': dist,
-                'pos': (px, py, pz),
-                'extent': tuple(sum(abs(float(a)) * float(h) for a, h in zip(row, sz)) for row in turn),
-                'shown': shown,
-            })
-        found: list[dict] = [_one(ds, scen) for ds in pieces.values()]
-
-        # a building the robot is outside of (`now['buildings']`, `wholes.read`): its distance its shell's
-        for k, (kind, centre, half) in enumerate(built):
-            dx, dz = float(centre[0]) - gx, float(centre[2]) - gz
-            dist = math.hypot(max(abs(dx) - float(half[0]), 0.0), max(abs(dz) - float(half[2]), 0.0))
-            if dist <= 0.0 or dist > (reach or SIGHT_M) or not _in_cone(dx, dz, dist, kind, reach, cones):
-                continue
-            found.append({'kind': kind, 'index': -1 - k, 'dist': dist, 'pos': tuple(centre), 'near': tuple(centre),
-                          'extent': tuple(half), 'label': '%s (%.1fm)' % (kind, dist), 'affordances': []})
-
-        found.sort(key=lambda item: (not bool(item['affordances'] and item['dist'] < FIRST_M), item['dist']))
+        sight_ = (where[0], where[2], reach, cones)
+        found: list[dict] = [_one(ds, str(now.get('scenario', ''))) for ds in _pieces(
+            props, named, groups, sight_, seen=bool(things)).values()] + _buildings(built, sight_)
+        found.sort(key=_told_first)
         self._scans[(snap, look, reach)] = found
         return list(found)
 
 
+def _told_first(thing):
+    """What ranks a thing: those of use and near first, then the nearest."""
+    return not bool(thing['affordances'] and thing['dist'] < FIRST_M), thing['dist']
+
+
+def _superseded(r, near):
+    """Whether one of the things `near` of another verb than the remembered `r`'s has its slot or stands on it."""
+    verb, slots = r['affordances'][0][0], r.get('slots', frozenset())
+    for n in near:
+        n_verb = n['affordances'][0][0] if n.get('affordances') else None
+        if n_verb == verb:
+            continue
+        if slots & n.get('slots', frozenset()):
+            return True
+        gap = math.hypot(r['pos'][0] - n['pos'][0], r['pos'][2] - n['pos'][2])
+        if gap <= OVER_USE_M if n_verb is not None else (
+                gap <= OVER_M and r['pos'][1] <= n['pos'][1] + n['extent'][1] + OVER_UP_M):
+            return True
+    return False
+
+
+def _joined(prev, d, kind):
+    """The thing `d` of `kind` and `prev`, the same one's other half: the box round the two, the nearer's distance."""
+    lo = [min(prev['pos'][i] - prev['extent'][i], d['pos'][i] - d['extent'][i]) for i in range(3)]
+    hi = [max(prev['pos'][i] + prev['extent'][i], d['pos'][i] + d['extent'][i]) for i in range(3)]
+    dist = min(prev['dist'], d['dist'])
+    return dict(d, kind=kind, pos=tuple(0.5 * (a + b) for a, b in zip(lo, hi)),
+                extent=tuple(0.5 * (b - a) for a, b in zip(lo, hi)), dist=dist,
+                near=prev['near'] if prev['dist'] <= d['dist'] else d['near'],
+                slots=prev.get('slots', frozenset()) | d.get('slots', frozenset()), label='%s (%.1fm)' % (kind, dist))
+
+
+def _pieces(props, named, groups, sight_, *, seen):
+    """{the thing a prop is of: [its pieces]} of `props` in `sight_` (the robot's x and z, the reach or None, its cones),
+    by what each is (`named`) and the thing it is of (`groups`); `seen` the robot's own eyes' registry: one its eyes'
+    frame shows now is told wherever it stands."""
+    out, (gx, gz, reach, cones) = {}, sight_
+    frustum = seen and _framed(props)
+    for at, prop in enumerate(props):
+        if not isinstance(prop, (tuple, list)) or len(prop) < 3 or len(prop[1]) < 3:
+            continue
+        kind = named[at] if at < len(named) else None
+        pos = tuple(map(float, prop[1][:3]))
+        dx, dz = pos[0] - gx, pos[2] - gz
+        dist = math.hypot(dx, dz)
+        shown = frustum and len(prop) > 6 and float(prop[6]) == 0.0
+        if kind is not None and dist <= (reach or SIGHT_M) and (shown or _in_cone(dx, dz, dist, kind, reach, cones)):
+            out.setdefault(groups[at] if at < len(groups) else at, []).append(
+                _piece(prop, at, pos, kind=kind, dist=dist, shown=shown, seen=seen))
+    return out
+
+
+def _framed(props):
+    """Whether the robot's registry tells of its things when its eyes' frame last held each: one not now."""
+    return any(isinstance(p, (tuple, list)) and len(p) > 6 and float(p[6]) > 0.0 for p in props)
+
+
+def _piece(prop, at, pos, *, kind, dist, shown, seen):
+    """One piece of a thing: the prop at its place `at`, its slot the robot's eyes' where `seen`, its half sizes along the
+    world's axes as it is turned."""
+    sz = prop[2] if hasattr(prop[2], '__len__') and len(prop[2]) >= 3 else (0.0, 0.0, 0.0)
+    turn = prop[3] if len(prop) > 3 else UPRIGHT
+    return {'kind': kind, 'index': prop[4] if seen and len(prop) > 4 else at, 'dist': dist, 'pos': pos,
+            'extent': tuple(sum(abs(float(a)) * float(h) for a, h in zip(row, sz)) for row in turn), 'shown': shown}
+
+
+def _buildings(built, sight_):
+    """The buildings the robot is outside of (`now['buildings']`, `wholes.read`) in `sight_` (`_pieces`): a building's
+    distance its shell's."""
+    out, (gx, gz, reach, cones) = [], sight_
+    for k, (kind, centre, half) in enumerate(built):
+        dx, dz = float(centre[0]) - gx, float(centre[2]) - gz
+        dist = math.hypot(max(abs(dx) - float(half[0]), 0.0), max(abs(dz) - float(half[2]), 0.0))
+        if 0.0 < dist <= (reach or SIGHT_M) and _in_cone(dx, dz, dist, kind, reach, cones):
+            out.append({'kind': kind, 'index': -1 - k, 'dist': dist, 'pos': tuple(centre), 'near': tuple(centre),
+                        'extent': tuple(half), 'label': '%s (%.1fm)' % (kind, dist), 'affordances': []})
+    return out
+
+
+def _footprint(d):
+    """((x0, z0), (x1, z1)): the thing `d`'s box over the floor."""
+    return ((d['pos'][0] - d['extent'][0], d['pos'][2] - d['extent'][2]),
+            (d['pos'][0] + d['extent'][0], d['pos'][2] + d['extent'][2]))
+
+
 def _met(d, places):
     """Whether `d`'s footprint over the floor meets one of `places` [(kind, (x0, z0), (x1, z1))] of its kind."""
-    lo = (d['pos'][0] - d['extent'][0], d['pos'][2] - d['extent'][2])
-    hi = (d['pos'][0] + d['extent'][0], d['pos'][2] + d['extent'][2])
+    lo, hi = _footprint(d)
     return any(k == d['kind'] and a[0] <= hi[0] and lo[0] <= b[0] and a[1] <= hi[1] and lo[1] <= b[1]
                for k, a, b in places)
+
+
+def _named(raw, pos, ext, scen, pieces):
+    """What a thing is whose nearest piece is a `raw`: by `_PROP_RULES` on the whole's box in the scenario `scen`, a seat
+    too high to sit on a platform."""
+    kind = _PROP_RULES[raw](pos[1], min(ext[0], ext[2]), max(ext[0], ext[2]), scen) if raw in _PROP_RULES else raw
+    if kind in ('chair', 'armchair', 'stool', 'bench', 'sofa'):
+        from machine.eyes import classes
+        from machine.moves import seated
+        seat_top = min(d['pos'][1] + d['extent'][1] for d in pieces)
+        if seat_top > classes.LAP or not seated.reaches(seat_top):
+            return 'platform'
+    return kind
 
 
 def _one(pieces, scen=''):
@@ -311,14 +355,7 @@ def _one(pieces, scen=''):
     hi = [max(d['pos'][k] + d['extent'][k] for d in pieces) for k in range(3)]
     pos = tuple(0.5 * (a + b) for a, b in zip(lo, hi))
     ext = tuple(0.5 * (b - a) for a, b in zip(lo, hi))
-    raw = near['kind']
-    kind = _PROP_RULES[raw](pos[1], min(ext[0], ext[2]), max(ext[0], ext[2]), scen) if raw in _PROP_RULES else raw
-    if kind in ('chair', 'armchair', 'stool', 'bench', 'sofa'):
-        from machine.eyes import classes
-        from machine.moves import seated
-        seat_top = min(d['pos'][1] + d['extent'][1] for d in pieces)
-        if seat_top > classes.LAP or not seated.reaches(seat_top):
-            kind = 'platform'
+    kind = _named(near['kind'], pos, ext, scen, pieces)
     return dict(near, kind=kind, index=min(d['index'] for d in pieces), slots=frozenset(d['index'] for d in pieces),
                 near=near['pos'], pos=pos, extent=ext, label='%s (%.1fm)' % (kind, near['dist']),
                 affordances=[AFFORDANCES[kind]] if kind in AFFORDANCES else [],
@@ -338,4 +375,3 @@ def bus_plate(now, top, left, width):
 def docked_vision(scanner, now, width, height, offered=()):
     """Render the docked stereo eyes PiP, affordance plate, and 10 Mbit/s RS485 SIL bus graphic."""
     return scanner_plates.docked_vision(scanner, now, width, height, offered=offered)
-

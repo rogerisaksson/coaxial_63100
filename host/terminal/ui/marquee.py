@@ -208,24 +208,20 @@ def read_runs(rows, row_off, r_at, r_end, r_key):
     """A laid drawing's rows read here as lists of Segments: row r's runs row_off[r] .. row_off[r + 1], each its
     row's text r_at .. r_end on its key's style (none below 0) - quick_tty.c's `tty_runs` the same, bit for bit."""
     lines, seg_ctor, key_sty, ks_get = [], Segment, style_for_key, KEY_STYLES.get
-    l_app = lines.append
     for r, line in enumerate(rows):
         lo, hi = row_off[r], row_off[r + 1]
         if lo == hi:
-            l_app([seg_ctor(line, None)])
-        else:
-            row_segs = []
-            r_app = row_segs.append
-            for i in range(lo, hi):
-                k = r_key[i]
-                if k < 0:
-                    st = None
-                else:
-                    st = ks_get(k)
-                    if st is None:
-                        st = key_sty(k)
-                r_app(seg_ctor(line[r_at[i]:r_end[i]], st))
-            l_app(row_segs)
+            lines.append([seg_ctor(line, None)])
+            continue
+        row_segs = []
+        r_app = row_segs.append
+        for i in range(lo, hi):
+            k = r_key[i]
+            st = ks_get(k) if k >= 0 else None
+            if st is None and k >= 0:
+                st = key_sty(k)
+            r_app(seg_ctor(line[r_at[i]:r_end[i]], st))
+        lines.append(row_segs)
     return lines
 
 
@@ -260,15 +256,27 @@ def laid_fast(art):
     return _RAW_TAG, rows, row_off, r_at, r_end, r_key, widths
 
 
+def _packed_pair(k):
+    """The (foreground, background) the packed key `k` holds, kept."""
+    pair = _PACKED_COLOR.get(k)
+    if pair is None:
+        fg, bg = Color.from_rgb((k >> 16) & 255, (k >> 8) & 255, k & 255), None
+        if k >= 1 << 24:
+            b = (k >> 24) - 1
+            bg = Color.from_rgb((b >> 16) & 255, (b >> 8) & 255, b & 255)
+        if len(_PACKED_COLOR) >= SGR_KEPT:
+            _evict_one(_PACKED_COLOR)
+        pair = _PACKED_COLOR[k] = (fg, bg)
+    return pair
+
+
 def _laid_packed(raw_runs):
     """Fast path for `lit.braille` flat SoA `(rows, row_off, r_at, r_end, r_key, width, single)`."""
     rows, row_off, r_at, r_end, r_key, width, single = raw_runs
-    palette, places, runs = [], {}, []
-    pcol, has_wide, from_rgb = _PACKED_COLOR, HAS_WIDE, Color.from_rgb
-    widths = [width] * len(rows) if single else []
+    palette, places, runs, has_wide = [], {}, [], HAS_WIDE
+    widths = [width] * len(rows) if single else [
+        width if (line.isascii() or has_wide(line) is None) else cell_len(line) for line in rows]
     for r, line in enumerate(rows):
-        if not single:
-            widths.append(width if (line.isascii() or has_wide(line) is None) else cell_len(line))
         lo, hi = row_off[r], row_off[r + 1]
         if lo == hi:
             runs.append([(line, -1)])
@@ -277,23 +285,10 @@ def _laid_packed(raw_runs):
         r_app = r_runs.append
         for idx in range(lo, hi):
             k = r_key[idx]
-            if k < 0:
-                r_app((line[r_at[idx]:r_end[idx]], -1))
-                continue
-            p_idx = places.get(k)
+            p_idx = -1 if k < 0 else places.get(k)
             if p_idx is None:
-                pair = pcol.get(k)
-                if pair is None:
-                    fg = from_rgb((k >> 16) & 255, (k >> 8) & 255, k & 255)
-                    bg = None
-                    if k >= 1 << 24:
-                        b = (k >> 24) - 1
-                        bg = from_rgb((b >> 16) & 255, (b >> 8) & 255, b & 255)
-                    if len(pcol) >= SGR_KEPT:
-                        _evict_one(pcol)
-                    pair = pcol[k] = (fg, bg)
                 p_idx = places[k] = len(palette)
-                palette.append(pair)
+                palette.append(_packed_pair(k))
             r_app((line[r_at[idx]:r_end[idx]], p_idx))
         runs.append(r_runs)
     return palette, runs, widths
@@ -422,33 +417,18 @@ class Marquee:
         wides = [wide if line is whole else sum(cell_len(seg.text) for seg in line)
                  for line, whole, wide in zip(lines, self.lines, self.widths)]
         shape = max(wides, default=0)
-        excess = options.max_width - shape
-        left = excess // 2 if excess > 0 else 0
-        right = excess - left if excess > 0 else 0
-        top = bottom = 0
-        if options.height is not None:
-            top = max(0, (options.height - len(lines)) // 2)
-            bottom = max(0, options.height - top - len(lines))
-            if len(lines) > options.height:
-                lines, wides = lines[:options.height], wides[:options.height]
+        excess = max(0, options.max_width - shape)
+        left = excess // 2
+        height = len(lines) if options.height is None else options.height
+        top = max(0, (height - len(lines)) // 2)
+        bottom = max(0, height - top - len(lines))
         blank = [Segment(' ' * options.max_width)]
-        lseg = Segment(' ' * left) if left else None
-        rseg = Segment(' ' * right) if right else None
+        pads = [Segment(' ' * left)] if left else [], [Segment(' ' * (excess - left))] if excess > left else []
         out = [list(blank) for _ in range(top)]
-        for line, wide in zip(lines, wides):
-            row = []
-            if lseg is not None:
-                row.append(lseg)
-            row.extend(line)
+        for line, wide in zip(lines[:height], wides):
             short = shape - wide
-            if short > 0:
-                row.append(Segment(' ' * short))
-            if rseg is not None:
-                row.append(rseg)
-            out.append(row)
-        for _ in range(bottom):
-            out.append(list(blank))
-        return out
+            out.append([*pads[0], *line, *([Segment(' ' * short)] if short > 0 else ()), *pads[1]])
+        return out + [list(blank) for _ in range(bottom)]
 
     def _centred(self, options):
         """The marquee's lines in the middle of the region, as Align(center, middle) put them."""

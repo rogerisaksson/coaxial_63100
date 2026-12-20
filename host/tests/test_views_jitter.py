@@ -92,9 +92,9 @@ def test_blend_continuity_and_crt_shear_guards(report):
     from rich.style import Style
     from coaxial.graphics import engine, gpu_motion_state, shapes
     from machine.aircraft import ornithopter
-    from terminal.ui import chrome, crt_coil, crt_fx, phosphor
+    from terminal.ui import chrome, crt_coil, crt_fx, crt_jolt, phosphor
     from terminal.views import playback, viewpoint
-    from terminal.views.quad import flying
+    from terminal.views.quad import blended
     from tools.cores import raster_retro as c_retro, stand
 
     eye3 = np.eye(3)
@@ -109,7 +109,7 @@ def test_blend_continuity_and_crt_shear_guards(report):
     }
     sa = mk(0.0, 3.04, 3.05, (0.0, 0.0, 0.0, 0.0), 20.0, 6.20)
     sb = mk(0.02, -3.04, -3.05, (1.0, -0.5, 0.5, 0.2), 40.0, (6.20 + 360.0 * 0.02) % stand.ANGLE_WRAP)
-    mid = flying.blend(sa, sb, 0.5)
+    mid = blended.blend(sa, sb, 0.5)
     h_ang = math.atan2(mid['heading'][1], mid['heading'][0])
     aim_pan = mid['aim'][0]
     wrap_ok = (abs(abs(h_ang) - math.pi) < 0.05 and abs(abs(aim_pan) - math.pi) < 0.05
@@ -142,7 +142,7 @@ def test_blend_continuity_and_crt_shear_guards(report):
     rows_j = [chrome.Row([Segment('\u2801\u2802\u2804\u2808\u2810\u2820' + ' ' * 24, sty)]) for _ in range(8)]
     free = bytearray(b'\x01' * (32 * 10))
     pal = phosphor.palette('spinner')
-    crt_fx.apply_jolt_bands(rows_j, 0.38, False, random.Random(1), lambda r, c: False, free, 32, pal=pal, prof='spinner')
+    crt_jolt.apply_jolt_bands(rows_j, 0.38, False, random.Random(1), lambda r, c: False, free, 32, pal=pal, prof='spinner')
     no_wep_shear = all(r.segs[0].text.startswith('\u2801\u2802\u2804\u2808\u2810\u2820') for r in rows_j)
     crt_ok = (all(x == 0 for x in sh_norm) and any(x != 0 for x in sh_crit)
               and list(sh_crit) == list(py_crit) and no_wep_shear)

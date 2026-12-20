@@ -2,29 +2,19 @@
 import ctypes
 import os
 import re
-import select
 import signal
 import sys
 import time
 
 from terminal.ui import kitty, tty_out
-from terminal.ui.console_win import RECORD
+from terminal.ui.console_mouse import Mouse
+from terminal.ui.console_reads import Reads
 
 
 #: Q closes, ESC goes back to the menu; Ctrl+C lands in the same `finally`.
 QUIT_KEYS = frozenset({'q', 'Q'})
 
 MENU_KEYS = frozenset({chr(27)})
-
-#: Console mouse record flags and SGR drag/press button codes.
-MOUSE_MOVED = 0x1
-
-LEFT_BUTTON, RIGHT_BUTTON = 0x1, 0x2
-
-#: SGR's button codes while dragging: the button's and 32.
-DRAG_REPORTS = ((LEFT_BUTTON, 32), (RIGHT_BUTTON, 34))
-
-BUTTON_REPORTS = ((LEFT_BUTTON, 0), (RIGHT_BUTTON, 2))
 
 
 def ignore(*_):
@@ -66,7 +56,9 @@ MOUSE_ON, MOUSE_OFF = '\033[?1002h\033[?1006h', '\033[?1006l\033[?1002l'
 #: The reporting off and on, its SGR kept: a terminal's listeners for drags and releases laid anew.
 REARM = '\033[?1002l\033[?1002h'
 PASTE_ON, PASTE_OFF = '\033[?2004h', '\033[?2004l'
-HOLD_S, REASSERT_S, WHEEL_STEP, DRAG_STEP = 1.0, 10.0, 0.12, 0.02
+HOLD_S, REASSERT_S = 1.0, 10.0
+#: How long a sequence a read cut waits for its rest, s.
+PARTIAL_S = 0.05
 #: A bracketed paste's markers, and how long a paste's bytes may stop coming before its end marker ere it is
 #: let go: VS Code writes a paste to the program 50 characters every 5 ms, so till its end they keep coming.
 PASTE_START, PASTE_END, PASTE_GAP_S = '\033[200~', '\033[201~', 0.5
@@ -93,9 +85,6 @@ def unpasted(text, pasting):
             return ''.join(kept), False, ''
         kept.append(text[:start])
         text, pasting = text[start + len(PASTE_START):], True
-#: A key typed counts held this long, s, where the console cannot tell (a terminal's first
-#: repeat comes 250-500 ms on).
-HOLD_WINDOW_S = 0.65
 
 
 def set_console_mode(restore=None, mouse=True):
@@ -119,7 +108,7 @@ def _wrote(text):
     return True
 
 
-class Keys:
+class Keys(Mouse, Reads):
 
     """Non-blocking key reads, for a view redrawing at 8 to 20 Hz."""
 
@@ -139,10 +128,6 @@ class Keys:
 
     PARTIAL_RE = re.compile(r'\033(?:\[(?:<[\d;]*|[\d;:]*)?|O[P-S]?)?$')
     CSI_RE = re.compile(r'\033\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]')
-    #: Windows' virtual key codes of the keys held down.
-    VK_MAP = {87: 'w', 65: 'a', 83: 's', 68: 'd', 81: 'q', 69: 'e', 32: ' ',
-              16: 'shift', 160: 'shift', 161: 'shift'}
-    _TOK_VK = {'w': 87, 'a': 65, 's': 83, 'd': 68, 'q': 81, 'e': 69, ' ': 32, 'shift': 16}
 
     def __init__(self, console, mouse=False, quits=QUIT_KEYS, select=SELECT_KEYS, pan=False, menus=MENU_KEYS):
         self._quits, self._select, self._pan, self._menus = frozenset(quits), frozenset(select), pan, frozenset(menus)
@@ -200,14 +185,7 @@ class Keys:
         elif self._pasting and now - self._paste_at > PASTE_GAP_S:
             self._pasting, self._paste_held = False, ''
         self._buffer, self._pasting, self._paste_held = unpasted(self._buffer + self._paste_held + got, self._pasting)
-        self._buffer, events, focus, interrupt = kitty.decoded(self._buffer)
-        for key, down in events:
-            self._kitty = True
-            (self._keys_down.add if down else self._keys_down.discard)(key)
-        if focus is False:
-            self._keys_down.clear()
-        if interrupt:
-            signal.raise_signal(signal.SIGINT)
+        self._held_told()
         zoom = 0.0
         for found in self.MOUSE_RE.finditer(self._buffer):
             self._held_at = now
@@ -220,20 +198,35 @@ class Keys:
                 if (key := self.FUNCTION_KEYS.get(m.group(1) or m.group(2) or m.group(3)))]
         self._typed.extend(k for _, k in sorted(seq))
         self._buffer = self.CSI_RE.sub('', self.FUNCTION_RE.sub('', self.ARROW_RE.sub('', self._buffer)))
+        self._pending = self._partial(now)
+        keys, self._buffer = self._buffer, self._pending
+        return keys, zoom
 
-        held = ''
+    def _held_told(self):
+        """The keys the kitty protocol tells pressed and let go taken out of the buffer, an interrupt raised."""
+        self._buffer, events, focus, interrupt = kitty.decoded(self._buffer)
+        for key, down in events:
+            self._kitty = True
+            (self._keys_down.add if down else self._keys_down.discard)(key)
+        if focus is False:
+            self._keys_down.clear()
+        if interrupt:
+            signal.raise_signal(signal.SIGINT)
+
+    def _partial(self, now):
+        """A sequence the read cut, held off the buffer's end for the next: longer than PARTIAL_S let go."""
         head, esc, rest = self._buffer.rpartition('\033')
         tail = esc + rest
-        if self.PARTIAL_RE.match(tail) and not (self._async_keys and len(tail) == 1):
-            if tail != self._pending:
-                held, self._buffer, self._pending_at = tail, head, now
-            elif len(tail) > 1 and now - getattr(self, '_pending_at', 0.0) < 0.05:
-                held, self._buffer = tail, head
-            elif len(tail) > 1:
-                self._buffer = head
-        self._pending = held
-        keys, self._buffer = self._buffer, held
-        return keys, zoom
+        if not self.PARTIAL_RE.match(tail) or (self._async_keys and len(tail) == 1):
+            return ''
+        if tail != self._pending:
+            self._buffer, self._pending_at = head, now
+            return tail
+        if len(tail) > 1:
+            self._buffer = head
+            if now - getattr(self, '_pending_at', 0.0) < PARTIAL_S:
+                return tail
+        return ''
 
     def poll(self):
         """(leave, zoom) for everything that arrived since the last frame."""
@@ -300,254 +293,3 @@ class Keys:
         """Characters typed since the last call, for a view with bindings."""
         out, self._typed = self._typed, []
         return out
-
-    def _mouse(self, button, col, row, kind):
-        """What one mouse report is worth, as a zoom fraction."""
-        self.reports += 1
-        button &= ~28
-        if button in (64, 65):
-            return WHEEL_STEP if button == 64 else -WHEEL_STEP
-        if kind == 'M' and button < 3:
-            if self._unreleased:
-                # A press told while another is not let go - a chord of two buttons, or a release lost: VS
-                # Code's xterm.js lays its listeners for drags and releases anew at each press, the same
-                # handler, so the new one is no listener and the old one's removal takes the only one; it
-                # told presses and the wheel and never a drag or a release again - a chord froze the atlas's
-                # tree. The terminal's reporting off and on clears them, and it tells none of these let go.
-                self._rearm()
-                self._unreleased = 0
-            else:
-                self._unreleased = 1 << button
-        elif kind == 'm':
-            self._unreleased &= ~(1 << (button & 3))
-        if button in (2, 34) and kind == 'm':
-            self._dragging = False
-            return 0.0
-        if button in (0, 32) and kind == 'm':
-            # a click is a press let go where it was: on the press, every look round the view
-            # said F's first offer, and that offer is what the view faces
-            self._clicked += [self._pressed] if self._pressed is not None else []
-            self._holding, self._pressed = False, None
-            return 0.0
-        if button == 2 and kind == 'M':
-            self._dragging, self._last_row, self._pan_at = True, row, (col, row)
-            return 0.0
-        if button == 34 and kind == 'M':
-            if not self._dragging or self._pan_at is None:
-                self._dragging, self._last_row, self._pan_at = True, row, (col, row)
-            if self._pan:
-                dx, dy = self._panned
-                self._panned = (dx + col - self._pan_at[0], dy + row - self._pan_at[1])
-                self._pan_at = (col, row)
-                return 0.0
-            moved = row - (self._last_row if self._last_row is not None else row)
-            self._last_row = row
-            return -moved * DRAG_STEP
-        if button == 0 and kind == 'M':
-            self._holding, self._grip, self._pressed = True, (col, row), (col, row)
-            return 0.0
-        if button == 32 and kind == 'M':
-            if not self._holding or self._grip is None:
-                self._holding, self._grip = True, (col, row)
-            last = self._grip
-            dx, dy = self._spun
-            self._spun = (dx + (col - last[0]), dy + (row - last[1]))
-            self._grip, self._pressed = (col, row), self._pressed if (col, row) == self._pressed else None
-            return 0.0
-        if kind == 'm':
-            self._holding = self._dragging = False
-        return 0.0
-
-    def dragged(self):
-        """Left-drag cell deltas (dx, dy) since the last call, drained."""
-        out, self._spun = self._spun, (0.0, 0.0)
-        return out
-
-    def panned(self):
-        """Right-drag cell deltas (dx, dy) since the last call, drained, `pan` set."""
-        out, self._panned = self._panned, (0.0, 0.0)
-        return out
-
-    def clicked(self):
-        """Left clicks - a press let go where it was - as (column, row) since the last call."""
-        out, self._clicked = self._clicked, []
-        return out
-
-    def _hw_buttons(self):
-        try:
-            u = ctypes.windll.user32
-            return bool(sys.platform == 'win32' and (u.GetAsyncKeyState(1) & 0x8000 or u.GetAsyncKeyState(2) & 0x8000))
-        except AttributeError:
-            return False
-
-    def left_held(self):
-        """Whether the left mouse button is currently held down."""
-        if self._holding:
-            return True
-        if self._async_keys and self._is_console_focused() and sys.platform == 'win32':
-            try:
-                return bool(ctypes.windll.user32.GetAsyncKeyState(1) & 0x8000)
-            except AttributeError:
-                return False
-        return False
-
-    def _is_console_focused(self):
-        """True when the console/terminal window is focused."""
-        if sys.platform != 'win32':
-            return True
-        try:
-            kernel, user32 = ctypes.windll.kernel32, ctypes.windll.user32
-            fg = user32.GetForegroundWindow()
-            if not fg:
-                return False
-            if self._term_hwnd is not None:
-                return fg == self._term_hwnd
-            cw = kernel.GetConsoleWindow()
-            return fg == cw if cw and user32.IsWindowVisible(cw) else True
-        except AttributeError:
-            return True
-
-    def held(self):
-        """Currently held movement keys (w, a, s, d, q, e, shift) that entered this terminal."""
-        if self._kitty:
-            return set(self._keys_down)
-        now = time.monotonic()
-        if not self._is_console_focused():
-            had_hw = self._hw_seen
-            self._latched_wasd = self._hw_seen = False
-            self._keys_down.clear()
-            return set() if had_hw else None
-        if sys.platform == 'win32' and self.console and (self._latched_wasd or self._keys_down or self._async_keys):
-            try:
-                user32 = ctypes.windll.user32
-                self._async_keys = True
-                if self._latched_wasd or self._keys_down:
-                    hw = {c for vk, c in self.VK_MAP.items() if user32.GetAsyncKeyState(vk) & 0x8000}
-                    if hw & {'w', 'a', 's', 'd', 'q', 'e', ' '}:
-                        self._hw_seen = self._latched_wasd = True
-                        self._keys_down, self._last_key_at = set(hw), now
-                        return set(hw)
-                    if self._hw_seen:
-                        self._latched_wasd = False
-                        self._keys_down.clear()
-                        return set()
-                    if now - self._last_key_at > HOLD_WINDOW_S:
-                        self._latched_wasd = False
-                        self._keys_down.clear()
-                return set() if self._hw_seen else None
-            except AttributeError:
-                pass
-        return None
-
-    def _drain(self):
-        """Every key waiting right now, and none of the ones that are not."""
-        if sys.platform != 'win32':
-            return self._drain_posix()
-        got = self._drain_records()
-        return got if got is not None else self._drain_msvcrt()
-
-    @staticmethod
-    def _key_of(key):
-        """A key-down record as the characters a terminal would send."""
-        if key.ch and key.ch != '\x00':
-            return key.ch * max(1, key.repeat)
-        if key.vk == 27:
-            return '\x1b'
-        if 112 <= key.vk <= 123:
-            return 'f%d' % (key.vk - 111)
-        return {37: '\x1b[D', 38: '\x1b[A', 39: '\x1b[C', 40: '\x1b[B'}.get(key.vk, '')
-
-    def _mouse_of(self, mouse):
-        """A mouse record as SGR reports: presses, releases, and drags."""
-        self._held_at = time.monotonic()
-        if mouse.flags & 0x0C:
-            return []
-        x, y = max(1, mouse.pos.X + 1), max(1, mouse.pos.Y + 1)
-        keys = []
-        for bit, name in BUTTON_REPORTS:
-            had, has = self._buttons & bit, mouse.buttons & bit
-            if has and not had:
-                keys.append('\x1b[<%d;%d;%dM' % (name, x, y))
-            elif had and not has:
-                keys.append('\x1b[<%d;%d;%dm' % (name, x, y))
-        self._buttons = mouse.buttons
-        if (mouse.flags & MOUSE_MOVED) and not keys:
-            keys.extend(['\x1b[<%d;%d;%dM' % (code, x, y)
-                         for bit, code in DRAG_REPORTS if self._buttons & bit][:1])
-        return keys
-
-    def _drain_records(self):
-        try:
-            kernel = ctypes.windll.kernel32
-            user32 = getattr(ctypes.windll, 'user32', None)
-        except AttributeError:
-            return None
-        handle, count = kernel.GetStdHandle(-10), ctypes.c_uint()
-        if not kernel.GetNumberOfConsoleInputEvents(handle, ctypes.byref(count)):
-            return None
-        self._async_keys = True
-        if not count.value or RECORD is None:
-            return []
-        buf, read = (RECORD * count.value)(), ctypes.c_uint()
-        if not kernel.ReadConsoleInputW(handle, buf, count.value, ctypes.byref(read)):
-            return None
-        fg = user32.GetForegroundWindow() if user32 is not None else 0
-        keys, now = [], time.monotonic()
-        for i in range(read.value):
-            record = buf[i]
-            if record.type == 1:
-                key = record.event.key
-                ch_low = (key.ch or '').lower()
-                tok = self.VK_MAP.get(key.vk) or (ch_low if ch_low in ('w', 'a', 's', 'd', 'q', 'e', ' ') else None)
-                vk = key.vk or self._TOK_VK.get(tok or '', 0)
-                if key.down:
-                    if fg:
-                        self._term_hwnd = fg
-                    self._last_key_at = now
-                    if tok:
-                        self._latched_wasd = True
-                        self._keys_down.add(tok)
-                        if user32 is not None and vk and (user32.GetAsyncKeyState(vk) & 0x8000):
-                            self._hw_seen = True
-                    if key.ch in ('W', 'A', 'S', 'D', 'Q', 'E') or (key.state & 0x0010):
-                        self._latched_wasd = True
-                        self._keys_down.add('shift')
-                    keys.append(self._key_of(key))
-                elif tok and (user32 is None or not vk or not (user32.GetAsyncKeyState(vk) & 0x8000)):
-                    self._keys_down.discard(tok)
-            elif record.type == 2:
-                keys.extend(self._mouse_of(record.event.mouse))
-        return keys
-
-    def _drain_msvcrt(self):
-        import msvcrt
-
-        user32 = getattr(ctypes.windll, 'user32', None)
-        fg = user32.GetForegroundWindow() if user32 is not None else 0
-        keys, now = [], time.monotonic()
-        while msvcrt.kbhit():
-            got = msvcrt.getwch()
-            if got in ('\x00', '\xe0'):
-                code = msvcrt.getwch()
-                keys.append(('f%d' % (ord(code) - 58)) if ';' <= code <= 'D' else
-                            {'H': '\x1b[A', 'P': '\x1b[B', 'M': '\x1b[C', 'K': '\x1b[D'}.get(code, ''))
-                continue
-            if fg:
-                self._term_hwnd = fg
-            if got.lower() in ('w', 'a', 's', 'd', 'q', 'e', ' '):
-                self._last_key_at, self._latched_wasd = now, True
-                self._keys_down.add(got.lower())
-                if got in ('W', 'A', 'S', 'D', 'Q', 'E'):
-                    self._keys_down.add('shift')
-            keys.append(got)
-        return keys
-
-    def _drain_posix(self):
-
-        keys = []
-        while select.select([sys.stdin], [], [], 0)[0]:
-            got = os.read(sys.stdin.fileno(), 1024).decode('utf-8', 'replace')
-            if not got:
-                break
-            keys.extend(got)
-        return keys

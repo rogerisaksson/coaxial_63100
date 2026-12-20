@@ -2,6 +2,7 @@
 """A slender gynoid on its latent loop under gravity: a body with mass, each joint a drive."""
 import argparse
 import collections
+import contextlib
 import functools
 import math
 import os
@@ -21,7 +22,7 @@ from machine.rig import links
 from terminal import boards
 from terminal.loader import answer
 from terminal.views import gym, viewpoint
-from terminal.views.humanoid_column import RAD_S, actual, boxes, telemetry_core
+from terminal.views.humanoid_column import AMBIENT_C, RAD_S, actual, boxes, telemetry_core
 from terminal.views.humanoid_keys import CHARGE_MAX_N, PAD, charging, clicked, frame, heard, left, pad, rows_of
 from terminal.views.playback import Playback
 from terminal.views.scanner import VisionScanner, docked_vision
@@ -51,8 +52,8 @@ BADGE_MIN_W, STRIP_MIN_W = 30, 54
 #: The badge's ink and ground, and the strip's ink by its tag: critical, alert, nominal.
 BADGE_INK, BADGE_GROUND = (120, 220, 255), (10, 22, 35)
 CRITICAL_INK, ALERT_INK, NOMINAL_INK = (255, 96, 96), (255, 196, 80), (96, 214, 200)
-#: A joint's heat where none is told, C, and the span over which a heat's patch goes from dark to whole.
-AMBIENT_C, TEMP_SPAN_C = 25.0, 85.0
+#: The span over which a heat's patch goes from dark to whole, C.
+TEMP_SPAN_C = 85.0
 #: The console's size where none is told: piped to a file.
 PIPED_COLS, PIPED_ROWS = 110, 44
 #: The greatest torque the VU meter's line has three digits for, N m.
@@ -310,7 +311,8 @@ def _compiled():
     say('ok' if ok else 'fail', 'control system', told)
 
 
-def main(argv=None):
+def _asked(argv):
+    """The command line's arguments."""
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--port', default=PORT)
     parser.add_argument('--hz', type=float, default=FPS_CAP)
@@ -329,119 +331,148 @@ def main(argv=None):
     for flag in ('--yaw', '--pitch', '--zoom'):
         parser.add_argument(flag, type=float, default=None)
     parser.add_argument('--pan', type=float, nargs=2, default=None)
-    args, board_view = parser.parse_args(argv), stage()
-    was_tel = None
-    if args.telemetry:
-        from machine.process import worker as _worker
-        was_tel = (_worker.TELEMETRY, os.environ.get(_worker.TELEMETRY))
-        os.environ[_worker.TELEMETRY] = str(args.telemetry)
+    return parser.parse_args(argv)
+
+
+@contextlib.contextmanager
+def _telemetered(port):
+    """The robot's streams served on `port` where one is asked, the environment as it was after."""
+    if not port:
+        yield
+        return
+    from machine.process import worker
+    was = os.environ.get(worker.TELEMETRY)
+    os.environ[worker.TELEMETRY] = str(port)
+    try:
+        yield
+    finally:
+        if was is None:
+            os.environ.pop(worker.TELEMETRY, None)
+        else:
+            os.environ[worker.TELEMETRY] = was
+
+
+def _opened(args):
+    """The page's state as it opens: the view the command line asks, the robot's home else."""
     from terminal import fusta_link
-    fusta_target = args.fusta or (links.LOCALHOST if args.frames else fusta_link.current())
-    terminal, body, leaving, name = board_view.is_terminal, None, None, 'a process apart, dots'
-    emu_port = args.port if (not args.simulated and str(args.port).startswith('emulator://')) else None
     state = {'body': None, 'orbit': False, **viewpoint.HOME, 'side': 1.0, 'last_t': None,
              'called': 'strong', 'follow': gynoid.Follow(), 'recording': None, 'recorded': None,
              'playback': Playback.steady(), 'shown': 'torque', 'skin': 'dressed', 'scanner': VisionScanner(),
-             'now': None, 'tour': None, 'pad': pad(), 'max': args.max, 'fusta': fusta_target,
-             'emu_port': emu_port, 'emu': None, 'origin': ORIGIN,
-             'chat_rows': [gym.CHAT_GREETING]}
-    for k in ('yaw', 'pitch', 'zoom'):
-        if getattr(args, k) is not None:
-            state[k] = float(getattr(args, k))
+             'now': None, 'tour': None, 'pad': pad(), 'max': args.max,
+             'fusta': args.fusta or (links.LOCALHOST if args.frames else fusta_link.current()),
+             'emu_port': args.port if (not args.simulated and str(args.port).startswith('emulator://')) else None,
+             'emu': None, 'origin': ORIGIN, 'chat_rows': [gym.CHAT_GREETING]}
+    state.update((k, float(getattr(args, k))) for k in ('yaw', 'pitch', 'zoom') if getattr(args, k) is not None)
     if args.pan is not None:
         state['pan'] = (float(args.pan[0]), float(args.pan[1]))
+    return state
+
+
+def _told(state):
+    """The state the robot's page draws now: those its body said since the last frame heard, recorded and played back,
+    the Renodes' drives on to it."""
+    said = []
+    state['body'].latest(into=said)
+    heard(state, state['body'].heard())
+    if state['recording'] is not None:
+        recorder.added(state['recording'], rows_of(state, said))
+    state['playback'].push(said)
+    now = state['now'] = state['playback'].at(_screen.drawn_next())
+    if now is not None:
+        state['body'].shown(now['t'])
+        if state.get('emu') is not None:
+            state['emu'].sync(now)
+    return now
+
+
+def _frame(state, args, board_view, name):
+    """One frame: the robot's state, its keys' commands, the drawing asked and the one shown, its column, its drawer."""
+    scripted(state, args.keys)
+    now = _told(state)
+    t_mono = _step_frame(state, 1.0 / max(1.0, args.hz))
+    actual(now, state['pad'])
+    if now is not None:
+        viewpoint.orbited(state, now['t'])
+        gym.refused_told(state, now)
+    gym.drain_plan(state)
+    up, below = helped(t_mono), gym.drawer(state, t_mono)
+    w_vp, h_vp = size_of(board_view, args, up, below)
+    # Drawn ahead: this frame shows the state its drawing was asked at, its boxes too - built where the column
+    # shows them (Tab): hidden, the rail stands in its place and they were a quarter of the page's own work.
+    art, shown = _draw_viewport(state, now, w_vp, h_vp, board_view.is_terminal)
+    _b, _th, _st, tag = telemetry_core(shown)
+    crt_fx.set_stress(STRESS_CRITICAL if tag == 'CRITICAL' else (STRESS_ALERT if tag == 'ALERT' else 0.0),
+                      alarm=tag == 'CRITICAL')
+    column = boxes(state, shown, name) if bindings.UX['column'] else []
+    return frame_of(board_view, state['origin'], TITLE, art, column, PAD,
+                    under=chat_box(state, w_vp) if below else None, under_rows=below,
+                    gauges=gauges(state))
+
+
+def _unplugged(emu):
+    """The Renodes' boards let go, their machines' stop told where any runs."""
+    if emu is None:
+        return
+    renode_n = getattr(emu, 'renodes', 0)
+    if renode_n > 0:
+        with boot('STOPPING %d RENODE' % renode_n) as step:
+            emu.close(told=step)
+    else:
+        emu.close()
+    from terminal.ui import renodes
+    renodes.invalidate()
+
+
+def _let_go(state, body):
+    """Everything the page holds let go, each whatever becomes of the one before: the recording written first - a
+    recording R left running, the robot's loop's own let go before its process ends -, what it came to."""
+    with contextlib.ExitStack() as ends:
+        ends.callback(lambda: state['ahead'].close() if state.get('ahead') is not None else None)
+        ends.callback(lambda: (body or state['body']).close() if body or state.get('body') is not None else None)
+        ends.callback(lambda: _unplugged(state.get('emu')))
+        ends.callback(gym.release, state)
+        try:
+            return left(state)
+        except OSError as exc:
+            return 'not written: %s' % exc
+
+
+def main(argv=None):
+    args, board_view = _asked(argv), stage()
+    terminal, body, leaving, written = board_view.is_terminal, None, None, None
+    state = _opened(args)
 
     def draw():
-        scripted(state, args.keys)
-        said = []
-        state['body'].latest(into=said)
-        heard(state, state['body'].heard())
-        if state['recording'] is not None:
-            recorder.added(state['recording'], rows_of(state, said))
-        state['playback'].push(said)
-        now = state['now'] = state['playback'].at(_screen.drawn_next())
-        if now is not None:
-            state['body'].shown(now['t'])
-            if state.get('emu') is not None:
-                state['emu'].sync(now)
-        t_mono = _step_frame(state, 1.0 / max(1.0, args.hz))
-        actual(now, state['pad'])
-        if now is not None:
-            viewpoint.orbited(state, now['t'])
-            gym.refused_told(state, now)
-        gym.drain_plan(state)
-        up, below = helped(t_mono), gym.drawer(state, t_mono)
-        w_vp, h_vp = size_of(board_view, args, up, below)
-        # Drawn ahead: this frame shows the state its drawing was asked at, its boxes too - built where the column
-        # shows them (Tab): hidden, the rail stands in its place and they were a quarter of the page's own work.
-        art, shown = _draw_viewport(state, now, w_vp, h_vp, terminal)
-        _b, _th, _st, tag = telemetry_core(shown)
-        crt_fx.set_stress(STRESS_CRITICAL if tag == 'CRITICAL' else (STRESS_ALERT if tag == 'ALERT' else 0.0),
-                          alarm=tag == 'CRITICAL')
-        column = boxes(state, shown, name) if bindings.UX['column'] else []
-        return frame_of(board_view, state['origin'], TITLE, art, column, PAD,
-                        under=chat_box(state, w_vp) if below else None, under_rows=below,
-                        gauges=gauges(state))
+        return _frame(state, args, board_view, name)
 
-    try:
-        if not args.frames:
-            state['scanner'].warm()
-            gym.warm(state)
-            _compiled()
-        body, name = _boot_humanoid(board_view, state)
-        # A live page never waits for its drawing; a smoke's frames each its own state's, but --live's.
-        state['ahead'].waits = bool(args.frames) and not args.live
-        state['ahead'].grace_s = 0.0 if state['ahead'].waits else _AHEAD_GRACE_S
-        if args.tour:
-            gym.toggle_tour(state)
-        if args.prompt:
-            gym.submit_prompt(state, args.prompt)
-        wheeled = lambda _keys, wheel: viewpoint.zoomed(state, max(0.5, 1.0 + wheel)) if wheel else None
-        with recorder.kept(lambda: left(state)):
-            leaving = run_view(board_view, terminal, 1.0 / max(1.0, args.hz), args.frames, draw, on_input=wheeled,
-                               pad=PAD, state=state, **viewpoint.mouse(state, lambda: size_of(
-                                   board_view, args, below=state['drawer']['rows']), clicked))
-    finally:
-        if was_tel is not None:
-            if was_tel[1] is None:
-                os.environ.pop(was_tel[0], None)
-            else:
-                os.environ[was_tel[0]] = was_tel[1]
-        # a recording R left running written first, the robot's loop's own let go before its process ends
+    with _telemetered(args.telemetry):
         try:
-            written = left(state)
-        except OSError as exc:
-            written = 'not written: %s' % exc
-        try:
-            gym.release(state)
+            if not args.frames:
+                state['scanner'].warm()
+                gym.warm(state)
+                _compiled()
+            body, name = _boot_humanoid(board_view, state)
+            # A live page never waits for its drawing; a smoke's frames each its own state's, but --live's.
+            state['ahead'].waits = bool(args.frames) and not args.live
+            state['ahead'].grace_s = 0.0 if state['ahead'].waits else _AHEAD_GRACE_S
+            if args.tour:
+                gym.toggle_tour(state)
+            if args.prompt:
+                gym.submit_prompt(state, args.prompt)
+            wheeled = lambda _keys, wheel: viewpoint.zoomed(state, max(0.5, 1.0 + wheel)) if wheel else None
+            with recorder.kept(lambda: left(state)):
+                leaving = run_view(board_view, terminal, 1.0 / max(1.0, args.hz), args.frames, draw, on_input=wheeled,
+                                   pad=PAD, state=state, **viewpoint.mouse(state, lambda: size_of(
+                                       board_view, args, below=state['drawer']['rows']), clicked))
         finally:
-            try:
-                emu_obj = state.get('emu')
-                if emu_obj is not None:
-                    renode_n = getattr(emu_obj, 'renodes', 0)
-                    if renode_n > 0:
-                        with boot('STOPPING %d RENODE' % renode_n) as step:
-                            emu_obj.close(told=step)
-                    else:
-                        emu_obj.close()
-                    from terminal.ui import renodes
-                    renodes.invalidate()
-            finally:
-                try:
-                    body = body or state.get('body')
-                    if body is not None:
-                        body.close()
-                finally:
-                    if state.get('ahead') is not None:
-                        state['ahead'].close()
-        sys.stdout.write('\n')
-        emu = state.get('emu')
-        closing([('body', 'stopped, the robot\'s process ended'),
-                 ('boards', emu.closed_note() if emu else 'none - every drive was simulated')]
-                + ([('recording', written)] if written else []), terminal, 0)
+            written = _let_go(state, body)
+            sys.stdout.write('\n')
+            emu = state.get('emu')
+            closing([('body', 'stopped, the robot\'s process ended'),
+                     ('boards', emu.closed_note() if emu else 'none - every drive was simulated')]
+                    + ([('recording', written)] if written else []), terminal, 0)
     return answer(leaving)
 
 
 if __name__ == '__main__':
     sys.exit(main())
-

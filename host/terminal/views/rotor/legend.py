@@ -112,11 +112,45 @@ def legend_drops(view, left, right):
             in _legend_targets(view, left, right)] if HOP_ROWS else []
 
 
+def _lettered(line, marks, text, ink, column, ends):
+    """One legend laid into a caption `line` and its `marks` [(cell, cells, ink)]: its `text` centred over the motor when
+    the head is out in a gutter's middle, hard against the head when it is the outermost tube; a leader in dots on to its
+    tube's `column`, between the drawing's `ends` (first, last)."""
+    first, last = ends
+    at = first + 2 if column < first else last - 2 - len(text) + 1
+    at = max(0, min(BOX.width - len(text), at))
+    line[at:at + len(text)] = text
+    marks.append((at, len(text), ink))
+    # The head against the words, the run in dots.
+    if column < at:
+        head, span = at - 2, range(column, at - 3)
+        line[head] = AIM_LEFT
+    else:
+        head = at + len(text) + 1
+        span = range(head + 2, column + 1)
+        line[head] = AIM_RIGHT
+    # A column of air before anything already falling.
+    span = [step for step in span
+            if line[step] not in DROP
+            and not (step + 1 < BOX.width
+                     and line[step + 1] in DROP)]
+    for step in span:
+        line[step] = LEADER
+    # The far end turns, whatever the air rule did to the run.
+    turned = 0 <= column < BOX.width and line[column] not in DROP
+    if turned:
+        line[column] = TURN[_lane(column, first)]
+    # One mark a cell.
+    if turned and column not in span:
+        marks.append((column, 1, cross_section.LEADER_GREY))
+    marks.append((head, 1, cross_section.LEADER_GREY))
+    marks += [(step, 1, cross_section.LEADER_GREY) for step in span]
+
+
 def _legend_rows(view, left, right):
     """The caption rows: four legends and the NTC, in dots and text."""
     said = _legend_targets(view, left, right)
-    first, last = cross_section.span(BOX.width, BOX.rows,
-                               LEFT_COLUMNS, RIGHT_COLUMNS)
+    ends = cross_section.span(BOX.width, BOX.rows, LEFT_COLUMNS, RIGHT_COLUMNS)
     rows = []
     for index in range(CAPTION_ROWS):
         line = [' '] * BOX.width
@@ -125,45 +159,11 @@ def _legend_rows(view, left, right):
         # them, or a leader breaks at the captions.
         for row, _text, _ink, column in said:
             if row < index:
-                line[column] = DROP[_lane(column, first)]
+                line[column] = DROP[_lane(column, ends[0])]
                 marks.append((column, 1, cross_section.LEADER_GREY))
         for row, text, ink, column in said:
-            if row != index:
-                continue
-            # Centred over the motor when the head is out in a gutter's
-            # middle, hard against the head when it is the outermost tube.
-            if column < first:
-                at = first + 2
-            else:
-                at = last - 2 - len(text) + 1
-            at = max(0, min(BOX.width - len(text), at))
-            line[at:at + len(text)] = text
-            marks.append((at, len(text), ink))
-            # The head against the words, the run in dots.
-            if column < at:
-                head, span = at - 2, list(range(column, at - 3))
-                line[head] = AIM_LEFT
-            else:
-                head = at + len(text) + 1
-                span = list(range(head + 2, column + 1))
-                line[head] = AIM_RIGHT
-            # A column of air before anything already falling.
-            span = [step for step in span
-                    if line[step] not in DROP
-                    and not (step + 1 < BOX.width
-                             and line[step + 1] in DROP)]
-            for step in span:
-                line[step] = LEADER
-            # The far end turns, whatever the air rule did to the run.
-            turned = 0 <= column < BOX.width and line[column] not in DROP
-            if turned:
-                line[column] = TURN[_lane(column, first)]
-            # One mark a cell.
-            if turned and column not in span:
-                marks.append((column, 1, cross_section.LEADER_GREY))
-            marks.append((head, 1, cross_section.LEADER_GREY))
-            for step in span:
-                marks.append((step, 1, cross_section.LEADER_GREY))
+            if row == index:
+                _lettered(line, marks, text, ink, column, ends)
         rows.append((line, marks))
 
     return [_tinted(line, marks) for line, marks in rows]

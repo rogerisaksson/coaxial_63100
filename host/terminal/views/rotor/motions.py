@@ -303,54 +303,38 @@ def _loop(view):
                           else 0.0)}
 
 
-def sweep(rig, view):
-    """The demo, a stage at a time: the reference ramped to the stage's speed and the loop's q
-    current after it, no current while the rotor coasts, and the stage's load on the stand-in's
-    shaft. The first stage holds the rotor onto the frame at 0; after it the drive is
-    sensorless."""
-    drive = rig.board.drive
-    now = view['clock'].now()
-    index, segment, name, into, seconds, rpm, load, how = stage_at(view, now)
-    pairs = max(1.0, view['params'].get('motor_pole_pairs') or 1.0)
-    top = (no_load_rpm(view) or TOP_RPM) * RAD_S_PER_RPM
-    w_hat = speed(view) / pairs
-    loop = view.get('speed_loop') or view.setdefault('speed_loop', _loop(view))
-    pi = loop['pi']
-    p = view['params']
-    kt = 1.5 * pairs * (p.get('motor_lambda') or LAMBDA_WB)
-    through = SEND_FROM * (p.get('drv_w_hi') or 0.0) / pairs
-    pi.limit = SPIN_A if abs(w_hat) < through else max(SPIN_A, p.get('drv_i_max') or SPIN_A)
-    if abs(w_hat) > LOST * top and how in ('speed', 'free'):
-        # The demo's operator: the estimate lost, the cycle again from the pull onto the frame.
-        view['said'] = 'estimate lost at %.0f rpm - aligned again' % (w_hat / RAD_S_PER_RPM)
-        view['spin_at'], view['stage_index'] = now + start_of(START_AT), None
-        index, segment, name, into, seconds, rpm, load, how = stage_at(view, now)
-    if index != view.get('stage_index'):
-        view['stage_index'], view['stage'], view['segment'] = index, name, segment
-        view['stage_load'], view['load_full'] = 0.0, load * kt
-        mode = 'sensorless' if how in ('speed', 'free') else 'hold'
-        moved = mode != view.get('stage_mode')
-        if moved:
-            if mode == 'hold':
-                drive.hold()
-            else:
-                drive.on('sensorless')
-        view['stage_mode'] = mode
-        # A vector held or stepped from where the rotor stands; the cycle's first pulls it onto
-        # the frame at 0, the estimate starting on its polarity.
-        view['held_theta'] = (0.0 if index == 0
-                              else (view.get('state') or {}).get('theta_hat') or 0.0)
-        # From where the rotor is: the spool from its speed, its clock at 0. The PI keeps its
-        # integrator from a stage it ran in - reset at each stage, the current it carried
-        # dropped at every change - and starts afresh after a hold or a coast.
-        view['spool_from'], view['spool_x'] = w_hat, 0.0
-        if moved or not view.get('looped'):
-            pi.reset()
-            pi.was = w_hat
-        view['looped'] = False
-        view['speed_at'] = now
-    dt = min(STEP_MOST_S, max(0.0, now - view.get('speed_at', now)))
+def _entered(drive, view, stage, w_hat, now, kt):
+    """The demo come to another `stage` (`stage_at`): its load, the drive's mode, the vector held, the spool from the
+    rotor's speed `w_hat`."""
+    index, segment, name, _into, _seconds, _rpm, load, how = stage
+    pi = view['speed_loop']['pi']
+    view['stage_index'], view['stage'], view['segment'] = index, name, segment
+    view['stage_load'], view['load_full'] = 0.0, load * kt
+    mode = 'sensorless' if how in ('speed', 'free') else 'hold'
+    moved = mode != view.get('stage_mode')
+    if moved:
+        if mode == 'hold':
+            drive.hold()
+        else:
+            drive.on('sensorless')
+    view['stage_mode'] = mode
+    # A vector held or stepped from where the rotor stands; the cycle's first pulls it onto
+    # the frame at 0, the estimate starting on its polarity.
+    view['held_theta'] = (0.0 if index == 0
+                          else (view.get('state') or {}).get('theta_hat') or 0.0)
+    # From where the rotor is: the spool from its speed, its clock at 0. The PI keeps its
+    # integrator from a stage it ran in - reset at each stage, the current it carried
+    # dropped at every change - and starts afresh after a hold or a coast.
+    view['spool_from'], view['spool_x'] = w_hat, 0.0
+    if moved or not view.get('looped'):
+        pi.reset()
+        pi.was = w_hat
+    view['looped'] = False
     view['speed_at'] = now
+
+
+def _laden(drive, view, how, rpm, w_hat, pairs):
+    """The stage's load and the propeller's drag on the shaft: the model's, or the emulated board's world's."""
     if how == 'hold':
         view['stage_load'] = view.get('load_full', 0.0)       # gravity's: whatever the speed
     elif rpm:
@@ -363,8 +347,7 @@ def sweep(rig, view):
             1.0, abs(w_hat) / (abs(rpm) * RAD_S_PER_RPM)) * float(
                 (view.get('budget') or {}).get('derate', 1.0))
     # The propeller on the loaded stages, fed forward in the loop as well; SPIN's rotor free.
-    drag = 0.0 if how == 'free' else prop_k()
-    pi.load_k = drag
+    drag = view['speed_loop']['pi'].load_k = 0.0 if how == 'free' else prop_k()
     if view['source'] == 'model':
         # The propeller at the shaft's own speed, and the stage's load on top: the model's
         # load opposes positive turning, so the propeller's sign is the speed's.
@@ -373,37 +356,45 @@ def sweep(rig, view):
     else:
         world_load(view, view.get('stage_load', 0.0), drag)
     view['drag'] = drag
+
+
+def _turned_by_hand(drive, view, how, rpm, into, pairs):
+    """The vector held where the stage began, or stepped from there."""
     if how == 'hold':
         drive.write(id_ref=HOLD_A, iq_ref=0.0, omega_target=0.0, theta=view['held_theta'])
         view['iq'] = 0.0
         return
-    if how == 'step':
-        # A step a time: the vector eased over STEP_EASE of its interval, then held - a
-        # stepper's staircase, microstepped at the page's rate.
-        turn = rpm or 0.0
-        every = STEP_E_DEG / max(1e-6, abs(turn) * 6.0 * pairs)
-        k, part = divmod(into / every, 1.0)
-        eased = min(1.0, part / STEP_EASE)
-        steps = k + eased * eased * (3.0 - 2.0 * eased)
-        drive.write(id_ref=STEP_A, iq_ref=0.0, omega_target=0.0,
-                    theta=view['held_theta'] + math.copysign(
-                        math.radians(STEP_E_DEG) * steps, turn))
-        view['iq'] = 0.0
-        return
-    if rpm is None:
-        # Let go: no torque, the bridge still switching - the rotor on its drag and the
-        # propeller, the observer on the back-EMF. With the stage off the emulated board's
-        # estimate fell from 3 308 to 238 rpm while the flywheel turned on, and stuck there
-        # through the brake. The spool and the PI ride the estimate to the brake.
-        view['spool_from'] = pi.was = w_hat
-        drive.write(id_ref=0.0, iq_ref=0.0)
-        view['iq'] = 0.0
-        view['looped'] = False
-        return
+    # A step a time: the vector eased over STEP_EASE of its interval, then held - a
+    # stepper's staircase, microstepped at the page's rate.
+    turn = rpm or 0.0
+    every = STEP_E_DEG / max(1e-6, abs(turn) * 6.0 * pairs)
+    k, part = divmod(into / every, 1.0)
+    eased = min(1.0, part / STEP_EASE)
+    steps = k + eased * eased * (3.0 - 2.0 * eased)
+    drive.write(id_ref=STEP_A, iq_ref=0.0, omega_target=0.0,
+                theta=view['held_theta'] + math.copysign(
+                    math.radians(STEP_E_DEG) * steps, turn))
+    view['iq'] = 0.0
+
+
+def _coasting(drive, view, w_hat):
+    """Let go: no torque, the bridge still switching - the rotor on its drag and the
+    propeller, the observer on the back-EMF. With the stage off the emulated board's
+    estimate fell from 3 308 to 238 rpm while the flywheel turned on, and stuck there
+    through the brake. The spool and the PI ride the estimate to the brake."""
+    view['spool_from'] = view['speed_loop']['pi'].was = w_hat
+    drive.write(id_ref=0.0, iq_ref=0.0)
+    view['iq'] = 0.0
+    view['looped'] = False
+
+
+def _spooled(drive, view, stage, w_hat, dt, kt):
+    """The reference on towards the `stage`'s speed and the loop's current after it."""
+    _index, _segment, _name, _into, seconds, rpm, _load, how = stage
     # The spool's clock waits for the rotor: on while the reference leads the estimate by less
     # than the error that alone commands the loop's reach. On regardless, the lag held under the
     # 10 A through zero came back at 2 110 rpm/s where the clamp opened.
-    w0, x = view.get('spool_from', w_hat), view.get('spool_x', 0.0)
+    pi, w0, x = view['speed_loop']['pi'], view.get('spool_from', w_hat), view.get('spool_x', 0.0)
     w1 = rpm * RAD_S_PER_RPM
     ramp = (FREE_RAMP_S if how == 'free' else
             max(RAMP_SHARE * seconds, SPOOL_PEAK * abs(w1 - w0) / (SPOOL_RPM_S * RAD_S_PER_RPM)))
@@ -413,3 +404,36 @@ def sweep(rig, view):
     view['iq'] = pi.step(dt, setpoint=w_ref, measured=w_hat)['command'] if dt else view['iq']
     view['looped'] = True
     drive.write(id_ref=0.0, iq_ref=view['iq'])
+
+
+def sweep(rig, view):
+    """The demo, a stage at a time: the reference ramped to the stage's speed and the loop's q
+    current after it, no current while the rotor coasts, and the stage's load on the stand-in's
+    shaft. The first stage holds the rotor onto the frame at 0; after it the drive is
+    sensorless."""
+    drive, now, p = rig.board.drive, view['clock'].now(), view['params']
+    stage = stage_at(view, now)
+    pairs = max(1.0, p.get('motor_pole_pairs') or 1.0)
+    top = (no_load_rpm(view) or TOP_RPM) * RAD_S_PER_RPM
+    w_hat = speed(view) / pairs
+    pi = (view.get('speed_loop') or view.setdefault('speed_loop', _loop(view)))['pi']
+    kt = 1.5 * pairs * (p.get('motor_lambda') or LAMBDA_WB)
+    through = SEND_FROM * (p.get('drv_w_hi') or 0.0) / pairs
+    pi.limit = SPIN_A if abs(w_hat) < through else max(SPIN_A, p.get('drv_i_max') or SPIN_A)
+    if abs(w_hat) > LOST * top and stage[-1] in ('speed', 'free'):
+        # The demo's operator: the estimate lost, the cycle again from the pull onto the frame.
+        view['said'] = 'estimate lost at %.0f rpm - aligned again' % (w_hat / RAD_S_PER_RPM)
+        view['spin_at'], view['stage_index'] = now + start_of(START_AT), None
+        stage = stage_at(view, now)
+    if stage[0] != view.get('stage_index'):
+        _entered(drive, view, stage, w_hat, now, kt)
+    dt = min(STEP_MOST_S, max(0.0, now - view.get('speed_at', now)))
+    view['speed_at'] = now
+    _index, _segment, _name, into, _seconds, rpm, _load, how = stage
+    _laden(drive, view, how, rpm, w_hat, pairs)
+    if how in ('hold', 'step'):
+        _turned_by_hand(drive, view, how, rpm, into, pairs)
+    elif rpm is None:
+        _coasting(drive, view, w_hat)
+    else:
+        _spooled(drive, view, stage, w_hat, dt, kt)

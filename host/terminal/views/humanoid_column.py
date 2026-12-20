@@ -24,8 +24,8 @@ _STUNT_BAL = dict.fromkeys(
 _STUNT_BAL['controlled_fall'] = (0.55, 0.55)
 #: The soles' loads where none are told, N, and the two together that count as standing.
 SOLES_N, STANDING_N = (160.0, 160.0), 240.0
-#: The trunk where none is told, m, and the height that counts as upright.
-TRUNK_AT, UPRIGHT_M = (0.0, 0.90, 0.0), 0.85
+#: The trunk's height that counts as upright, m.
+UPRIGHT_M = 0.85
 #: The heat's margin: the power where none is told and the power that costs none, W, the watts that take all of the
 #: margin; the joints' heat that does, C.
 WATTS_IDLE, WATTS_FREE, WATTS_SPAN, TEMP_NONE_C = 45.0, 40.0, 1160.0, 125.0
@@ -47,7 +47,7 @@ def _live_bal_stb(now):
     bal = max(0.0, min(1.0, (1.0 - 2.0 * (qx * qx + qz * qz) - 0.5) / 0.5))
     loads = now.get('loads', SOLES_N)
     load_norm = min(1.0, (float(loads[0]) + float(loads[1])) / STANDING_N)
-    where_y = float((now.get('where') or TRUNK_AT)[1])
+    where_y = float((now.get('where') or gym.TRUNK_AT)[1])
     return bal, max(0.0, min(1.0, 0.5 * load_norm + 0.5 * min(1.0, where_y / UPRIGHT_M)))
 
 
@@ -139,72 +139,117 @@ def _tier_row(state, now, emu):
     return '%s  %s %.1fx' % (where, 'max' if state.get('max') else 'rt', float((now or {}).get('headroom', 1.0)))
 
 
-def boxes(state, now, name):
-    from machine.senses import edge
-    z0, keys, shown = (0.0, 0.0, 0.0), state.get('pad'), state.get('shown', 'torque')
-    tw_act = actual(now, keys)
-    raw_set = (keys.get('setpoint') or z0) if keys is not None else z0
-    tw_now, tw_nom = (now.get('twist', z0), se2.NOMINAL_TWIST.get(now.get('doing', ''), z0)) if now else (z0, z0)
-    tw_set = next((t for t in (raw_set, tw_now, tw_nom) if any(abs(v) > 1e-4 for v in t)), z0)
-    bal, _thm, stb, tag = telemetry_core(now)
-    soa = lambda v: cross_section.SOA_TRIP if v < WORST_CRITICAL else (cross_section.SOA_WARN if v < WORST_ALERT else cross_section.SOA_OK)
-    core_row = _ansi('%s %3.0f%% stb %s %3.0f%%' % (
-        _gauges.gauge(bal, 4, cls=soa(bal)), bal * 100.0, _gauges.gauge(stb, 4, cls=soa(stb)), stb * 100.0))
-    spd_act, spd_set = tw_act[0], float(tw_set[0])
-    s_norm = lambda v: 0.5 + 0.5 * max(-1.0, min(1.0, v / se2.RUN_SPEED))
-    spd_bar = _gauges.gauge(s_norm(spd_act), 8, centre=0.5, marks=((s_norm(spd_set), _gauges.MARK),))
+def _safe(share):
+    """The class a share of balance or stability is drawn in: safe, warned of, tripped."""
+    if share < WORST_CRITICAL:
+        return cross_section.SOA_TRIP
+    return cross_section.SOA_WARN if share < WORST_ALERT else cross_section.SOA_OK
+
+
+def _pace(speed):
+    """A forward speed's place on its bar, backward at its left end, the run at its right."""
+    return 0.5 + 0.5 * max(-1.0, min(1.0, speed / se2.RUN_SPEED))
+
+
+def _asked(state, now):
+    """The twist asked of the robot, (vx, vy, wz): its keys' setpoint, else the one it makes, else its stunt's nominal."""
+    keys, still = state.get('pad'), (0.0, 0.0, 0.0)
+    told = (keys.get('setpoint') or still) if keys is not None else still
+    made, nominal = (now.get('twist', still), se2.NOMINAL_TWIST.get(now.get('doing', ''), still)) if now else (still, still)
+    return next((t for t in (told, made, nominal) if any(abs(v) > 1e-4 for v in t)), still)
+
+
+def _move_rows(state, now):
+    """BODY's rows of how the robot moves and stands: its speed, twist, rhythm, soles and power."""
+    made, asked = actual(now, state.get('pad')), float(_asked(state, now)[0])
     loads, watts = (now['loads'], float(now['watts'])) if now else ((0.0, 0.0), 0.0)
-    soles_row = _ansi('%3.0fN %s %s %3.0fN' % (
-        loads[0], _gauges.gauge(min(1.0, loads[0] / SOLE_FULL_N), 5), _gauges.gauge(min(1.0, loads[1] / SOLE_FULL_N), 5), loads[1]))
-    max_c = max((float(v) for v in now['temp'].values()), default=AMBIENT_C) if (now and now.get('temp')) else AMBIENT_C
-    rec = (recorder.badge(state['recording']) + ' - R saves' if state['recording'] is not None
-           else os.path.basename(state['recorded'])[:25] if state['recorded'] else 'R starts')
-    bal_scope = [('sync scope' if i == 0 else '', ln)
-                 for i, ln in enumerate(retro_meters.sync_scope(now, bal, stb, tag))]
-    out = gym.boxes(now, tour=state.get('tour')) + [hud('BODY', [
+    cadence, phase = (float(now['cadence']), float(now['phase'])) if now else (0.0, 0.0)
+    hot = max((float(v) for v in now['temp'].values()), default=AMBIENT_C) if (now and now.get('temp')) else AMBIENT_C
+    speed = _gauges.gauge(_pace(made[0]), 8, centre=0.5, marks=((_pace(asked), _gauges.MARK),))
+    left, right = (_gauges.gauge(min(1.0, load / SOLE_FULL_N), 5) for load in loads)
+    return [
+        ('     speed', _ansi('%+5.2f m/s %s %+5.2f' % (made[0], speed, asked))),
+        ('     twist', 'vx%+5.2f vy%+5.2f wz%+5.2f' % made),
+        ('    rhythm', _ansi('%4.2f Hz  phase   %s' % (cadence, _gauges.gauge(phase, 8)))),
+        ('     soles', _ansi('%3.0fN %s %s %3.0fN' % (loads[0], left, right, loads[1]))),
+        ('     power', _ansi('%4.0f W  %s  %4.0f \u00b0C' % (watts, _screen.gauge(watts / WATTS_FULL, 8), hot)))]
+
+
+def _recorded(state):
+    """What R's recording is at: how long it has run, its file once written, else its key."""
+    if state['recording'] is not None:
+        return recorder.badge(state['recording']) + ' - R saves'
+    return os.path.basename(state['recorded'])[:25] if state['recorded'] else 'R starts'
+
+
+def _body(state, now, name):
+    """The BODY box: what moves the robot and what it does, its balance, its motion, its world; drawn by `name`."""
+    bal, _thm, stb, tag = telemetry_core(now)
+    core = '%s %3.0f%% stb %s %3.0f%%' % (_gauges.gauge(bal, 4, cls=_safe(bal)), bal * 100.0,
+                                          _gauges.gauge(stb, 4, cls=_safe(stb)), stb * 100.0)
+    tour, shown = state.get('tour'), state.get('shown', 'torque')
+    return hud('BODY', [
         ('   control', '%s  [%s]' % ('tour' if gym.touring(state) else 'keys', tag)),
-        ('    status', ((now or {}).get('shutdown') or gym.status(now))[:25]), ('   balance', core_row),
-        *bal_scope,
-        ('     speed', _ansi('%+5.2f m/s %s %+5.2f' % (spd_act, spd_bar, spd_set))),
-        ('     twist', 'vx%+5.2f vy%+5.2f wz%+5.2f' % tw_act),
-        ('    rhythm', _ansi('%4.2f Hz  phase   %s' % (float(now['cadence']) if now else 0.0, _gauges.gauge(float(now['phase']) if now else 0.0, 8)))),
-        ('     soles', soles_row), ('     power', _ansi('%4.0f W  %s  %4.0f \u00b0C' % (watts, _screen.gauge(watts / WATTS_FULL, 8), max_c))),
+        ('    status', ((now or {}).get('shutdown') or gym.status(now))[:25]), ('   balance', _ansi(core)),
+        *(('sync scope' if i == 0 else '', ln) for i, ln in enumerate(retro_meters.sync_scope(now, bal, stb, tag))),
+        *_move_rows(state, now),
         ('   physics', 'x%.1f real time  T:%s' % (now['ratio'], shown) if now else '-'),
-        (' autopilot', state['tour'].current_label()[:25] if state.get('tour') and not state['tour'].done else 'manual'),
-        ('    record', rec), ('   horizon', '%s  Z cycles' % (state.get('horizon') or 'off')),
-        ('  drawn by', name[:25])])]
-    w_now = (now.get('wear') if now else None) or {}
-    al = w_now.get('alarms') or ()
-    b_now = (now.get('buses') if now else None) or {}
-    crc_err = sum(int(v[1]) for v in b_now.values() if len(v) > 1)
-    emu = state.get('emu')
-    out.append(hud('BUSES  10M RS485', [_bus_row(now, b, jnts, emu is not None and b in emu.on_renode) for b, jnts in edge.LIMBS] + [
+        (' autopilot', tour.current_label()[:25] if tour and not tour.done else 'manual'),
+        ('    record', _recorded(state)), ('   horizon', '%s  Z cycles' % (state.get('horizon') or 'off')),
+        ('  drawn by', name[:25])])
+
+
+def _buses(state, now):
+    """The BUSES box: each bus's boards, its protocol, the frames lost and refused, where its boards run."""
+    from machine.senses import edge
+    emu, buses = state.get('emu'), (now.get('buses') if now else None) or {}
+    lost = sum(int(v[1]) for v in buses.values() if len(v) > 1)
+    return hud('BUSES  10M RS485', [
+        _bus_row(now, b, jnts, emu is not None and b in emu.on_renode) for b, jnts in edge.LIMBS] + [
         ('    modbus', emu.mode_badge() if emu else '5x10M 27/27 sil'),
-        ('   refused', emu.badge(crc_err) if emu else ('crc %d write 0 arm 0' % crc_err)),
-        ('      tier', _tier_row(state, now, emu))]))
+        ('   refused', emu.badge(lost) if emu else ('crc %d write 0 arm 0' % lost)),
+        ('      tier', _tier_row(state, now, emu))])
+
+
+def _service(now):
+    """The SERVICE box: what the robot carries, its next service, its joints that drift."""
+    wear = (now.get('wear') if now else None) or {}
+    drifts, load = wear.get('alarms') or (), wear.get('load') or {}
+    left, right, trunk = (float((load.get(part) or (0.0,))[0]) for part in ('left_hand', 'right_hand', 'torso'))
+    return hud('SERVICE', [
+        ('     hands', ('%+.2f kg L  %+.2f kg R' % (left, right))[:25]),
+        ('     torso', ('%+.2f kg  due %.0fh' % (trunk, float(wear.get('left_h', SERVICE_H))))[:25]),
+        ('      wear', ('%d drift: %s' % (len(drifts), drifts[0][0]) if drifts else 'none')[:25])])
+
+
+def _vision(scanner, now):
+    """The VISION box: what names the robot's things, the nearest its eyes hold and what the robot would do with it."""
+    seen = scanner.seen(now)
+    return hud('VISION (EYES)', [
+        ('     model', scanner.model_name()[:25]), ('  detected', (seen[0]['label'] if seen else 'none')[:25]),
+        ('    action', (seen[0]['affordances'][0][1] if (seen and seen[0]['affordances']) else '-')[:25])])
+
+
+def _agent(state):
+    """The AGENT box: the last prompt, what came of it, its feed."""
+    touring = gym.touring(state)
+    thought, command = (state.get('llm_last') or (
+        state['tour'].current_label() if touring else 'idle', 'tour' if touring else '-'))[:2]
+    return hud('AGENT / LLM', [
+        ('    prompt', (state.get('llm_prompt_last') or '/ ask LLM  H tour')[:25]),
+        ('   thought', thought[:25]),
+        ('   command', command[:25])] + [
+        ('      feed', cm[:25]) for _th, cm in (state.get('llm_feed') or ())[-2:]])
+
+
+def boxes(state, now, name):
+    """The column's boxes of the robot's state `now`, its drawing made by `name`."""
+    shown, scanner = state.get('shown', 'torque'), state.get('scanner')
+    out = gym.boxes(now, tour=state.get('tour')) + [_body(state, now, name), _buses(state, now)]
     for sub in TYPES['gynoid'].body:
         out.append(hud(sub.name.replace('_', ' ').upper(), [
             joint_row(now, j, j.split('_', 1)[-1] if sub.name != 'axis' else j, shown) for j in sub.actuators]))
-    ld = w_now.get('load') or {}
-    lh = float((ld.get('left_hand') or (0.0,))[0])
-    rh = float((ld.get('right_hand') or (0.0,))[0])
-    tr = float((ld.get('torso') or (0.0,))[0])
-    out.append(hud('SERVICE', [
-        ('     hands', ('%+.2f kg L  %+.2f kg R' % (lh, rh))[:25]),
-        ('     torso', ('%+.2f kg  due %.0fh' % (tr, float(w_now.get('left_h', SERVICE_H))))[:25]),
-        ('      wear', ('%d drift: %s' % (len(al), al[0][0]) if al else 'none')[:25])]))
-    scanner = state.get('scanner')
+    out.append(_service(now))
     if scanner is not None and now is not None:
-        det = scanner.seen(now)
-        out.append(hud('VISION (EYES)', [
-            ('     model', scanner.model_name()[:25]), ('  detected', (det[0]['label'] if det else 'none')[:25]),
-            ('    action', (det[0]['affordances'][0][1] if (det and det[0]['affordances']) else '-')[:25])]))
-    llm_last = state.get('llm_last')
-    th_str = llm_last[0] if llm_last else (state['tour'].current_label() if gym.touring(state) else 'idle')
-    cm_str = llm_last[1] if llm_last else ('tour' if gym.touring(state) else '-')
-    out.append(hud('AGENT / LLM', [
-        ('    prompt', (state.get('llm_prompt_last') or '/ ask LLM  H tour')[:25]),
-        ('   thought', th_str[:25]),
-        ('   command', cm_str[:25])] + [
-        ('      feed', cm[:25]) for _th, cm in (state.get('llm_feed') or ())[-2:]]))
-    return out
+        out.append(_vision(scanner, now))
+    return out + [_agent(state)]
