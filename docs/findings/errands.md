@@ -5,8 +5,8 @@ there, the dock, the stunt; the scenes themselves in [scenarios](scenarios.md).
 
 ## Walked to a thing
 
-- Told to stop, `law.held_back` held the stand for ever: the brake's sway kept a
-  swing commanded on two standing soles, the robot's doing flipped between
+- Told to stop, `waits.held_rows` held the stand for ever: the brake's sway kept
+  a swing commanded on two standing soles, the robot's doing flipped between
   `brake` and `#201` 3 781 times in 4 s, `sit_chair` held with the stand.
   Holding on the sole off the floor, on the rhythm's gain or a control step
   ahead of now each moved the robot (`walk_turn_right_at_0.69` fell, ice 1.76
@@ -24,14 +24,14 @@ there, the dock, the stunt; the scenes themselves in [scenarios](scenarios.md).
   robot crept on at 0.045 m/s to 1.88 m; let go, the robot stands at 9.0 s at
   1.76 m. The scene's goal is 1.7 m.
 - A walk asked of a stand swaying over 0.04 m/s got a stand first and the gait
-  1.35 s later (`worker.heard_say`'s `off_c`); at rest the robot sways 0.05,
+  1.35 s later (`gaits.heard_say`'s `off_c`); at rest the robot sways 0.05,
   after a stop 0.05-0.16, so every W waited 1.35 s. The sway term gone,
   init_walk comes with the ask, gated still by the robot's posture and loads.
 - W held through a scene change: what the robot felt of the chair (`g['_felt']`,
   3 s) outlived the world laid anew and deflected the walk into a sidestep at
   0.29 m/s. Cleared on the reset, init_walk within 10 ms, 0.49 m/s at 2 s; the
   page tells the robot the keys' twist again on seeing the new scene.
-- On a scene laid anew (`gym._run_scenario`), the pad's cached `setpoint` held
+- On a scene laid anew (`gym.run_scenario`), the pad's cached `setpoint` held
   the prior twist and swallowed the next W asked at once; cleared on scene
   reset, a walk asked at once begins in 1 ms. `arrows.describe` draws the stop
   mark only on `STOP_DOING` and the going arrow only on a commanded twist.
@@ -40,7 +40,7 @@ there, the dock, the stunt; the scenes themselves in [scenarios](scenarios.md).
   walk (`se2.STOP_M`). A left sidestep moves the robot at the heading plus a
   right angle, 0.12-0.35 m/s, 0.00-0.15 m on after a stop; the back-walk 0.09
   rad off dead astern, 0.05 m on. The errand from the viewport
-  (`tour.step_errand`: stood where the robot's stopping point enters the box
+  (`errand.step_errand`: stood where the robot's stopping point enters the box
   before the dock, the look-ahead on the prop's normal, a turn, a sidestep,
   backing onto the edge) docks the robot at the chair with the heels 0.05 m from
   the chair's edge, seated at 18.8 s, and reclines the robot into bed_rest at 29
@@ -156,7 +156,7 @@ told (`active_entry` among the backward gaits).
 the chair before the table staged 0.45 m out and the viewport's click perched
 the robot on the seat's corner (pelvis 0.742, sure 0.48); the stage is the run's
 point nearest the budget - the robot's stop and the turn's stride,
-`route.docks`' d_most - 0.70 m there: seated 0.586, sure 0.95; the lodge's start
+`dock.docks`' d_most - 0.70 m there: seated 0.586, sure 0.95; the lodge's start
 sits either way (16.6, 17.6 s). In the open the two are one point.
 
 ## The dock as the thing faces
@@ -181,8 +181,8 @@ and wedged the robot on the post at 0.92 rad for 24 s. The grow round the
 robot's things is the figure's (`figure.WIDE_HALF`, the hips row of BODY,
 0.165 + the map's half cell): RADIUS_M 0.3 grew the 0.05-half posts 0.4 m and
 shut the 0.9 m doorway - no way through existed, which is why the door ran
-hand-aimed. The robot looks along the way each look (`errand._looked_along`,
-`sight.LOOK_S`): the rest is replanned where a thing the robot holds blocks the
+hand-aimed. The robot's planner watches the way (`errand._watched`,
+`planner.WATCH_S`): the rest is replanned where a thing the robot holds bars the
 way (the walk's `cornered`, the run out's `out`), a new way only where the old
 stops existing - a stale way from the low chair fell the robot at 37 s; with the
 look the robot stood, replanned and left; the leading blocked run (the robot's

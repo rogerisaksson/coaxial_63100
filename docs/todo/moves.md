@@ -17,7 +17,7 @@ are drives (the WBC device benchmarks the step on a model's stand).
 | 0x00 | idle, gravity alone | the robot's rest; the bed's sleep `gate-inverter-high-z` (0 W) | a text with every mode's stiffness 0 floats the robot where held |
 | 0x01 | freeze, damped | `latch-current-encoders`, `cascade-actuator-gates`; the STO chain is the stop | - |
 | 0x02 | yield to a push | the robot's shield (`schema`, the pairs' ECBF), the jamb's yield; `specialize-with-tactile-surprise-reflex` | the room's boxes in the robot's shield (protocol 5) |
-| 0x03 | hang along gravity | the robot's arms held hanging (`acts._armed`, `W_STILL`); `specialize-with-deep-squat-suspension` | a load carried: `splice-carried-payload-envelope` on the loop |
+| 0x03 | hang along gravity | the robot's arms held hanging (`maneuver._armed`, `W_STILL`); `specialize-with-deep-squat-suspension` | a load carried: `splice-carried-payload-envelope` on the loop |
 | 0x04 | ballistic reach | `mode_arm_reach`, both arms a scalar; the texts' shapes (`ortho.SHAPES`) | a hand's task frame in the robot's step (item 1) |
 | 0x05 | guarded approach | `on-contact-threshold` at `PROP_ON`, the descent's soft landing | a hand's, on item 1 |
 | 0x06 | tactile edge probe | `specialize-with-tactile-arm-sweep` (text); the robot's skin's touches (`edge.TOUCH`, `touch`) | on the loop, on item 1 |

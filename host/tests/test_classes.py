@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""What the robot's eyes take a thing for, in C (`tools.cores.classes`, wbc_classes.c) beside its numpy twin
-(`classes.of(in_c=False)`): looks drawn to take every path - a floor and its walls, windows, doors and posts making a
-house with a veranda and a terrace outside it, stairs up a platform, seats with backs and legs under their tops,
-tables, beds, shelves, materials and classes already, every box turned any way -, and the robot's lodge's own
-boxes (`world.props()`), every name and every whole bit for bit; a look's time beside numpy's. A house of
-boxes told as the robot's eyes should take it (HOUSE), each piece its whole's, what is of one thing one."""
+"""What the robot's eyes take a thing for, in C (`tools.cores.classes`) beside its numpy twin.
+
+In C by wbc_classes.c, the twin `classes.of(in_c=False)`: looks drawn to take every path - a floor and its walls,
+windows, doors and posts making a house with a veranda and a terrace outside it, stairs up a platform, seats with
+backs and legs under their tops, tables, beds, shelves, materials and classes already, every box turned any way -,
+and the robot's lodge's own boxes (`World.props()`), every name and every whole bit for bit; a look's time beside
+numpy's. A house of boxes told as the robot's eyes should take it (HOUSE), each piece its whole's, what is of one
+thing one."""
 import math
 import os
 import sys
@@ -164,7 +166,7 @@ def test_drawn_looks_classed_in_c_as_in_numpy(report):
 
 
 def test_the_lodges_boxes_classed_in_c_as_in_numpy(report):
-    """The robot's lodge's own boxes (`world.props()`) through both, as they stand and each thing moved a little
+    """The robot's lodge's own boxes (`World.props()`) through both, as they stand and each thing moved a little
     many times over - a bed creeping under the robot renews its look every 9 ms -, every name and whole bit for bit;
     a look of the lodge in C faster than numpy's."""
     from test_sight import _room

@@ -117,7 +117,7 @@ by `machine/body/reach.py`, a limb an index; tests/test_reach.py holds them.
 
 - Across, 0.268 of the hip's height either side: 0.20 m at 0.76.
 - A flat foot at the robot's walking height reaches 0.124 m: the walk's steps
-  of 0.49 m are on a risen heel and a landing toes up (`stride.heels`). `land`
+  of 0.49 m are on a risen heel and a landing toes up (`rocker.heels`). `land`
   lays a foot flat; a pitched one is read in the foot's own frame (`over`).
 - Rising from the squat and walking, 16 s at 0.85 m/s, the robot's joints ran:
   ankle -41.3..10.8, ankle's roll -0.8..4.2, knee -0.8..128.6, hip's yaw

@@ -13,10 +13,11 @@ holds both.
   A situation is bounds on the readings, `(defsituation NAME (READING
   below|above X) ..)`, entered over the fifth inside each bound, and caps on the
   rhythm's amplitudes, blended in as far as the robot is in the situation
-  (`law.gripped`). Seven named: slippery under 0.25 of grip with `ice_walk`'s
-  caps - the surfaces' text before the situations -, uphill and downhill past
-  0.08, seated and lying by half the weight borne and the pelvis's upright at
-  0.5, held by a fiftieth of the weight on the robot, stepping over 2 cm.
+  (`situation.gripped`). Seven named: slippery under 0.25 of grip with
+  `ice_walk`'s caps - the surfaces' text before the situations -, uphill and
+  downhill past 0.08, seated and lying by half the weight borne and the pelvis's
+  upright at 0.5, held by a fiftieth of the weight on the robot, stepping over 2
+  cm.
 - Read as the standing soles' mean, the ice was told 1.24 s after a sole landed
   on the ice: the left slid at 2.30 s and read 0.101, swung, and the right stood
   alone on 0.6 till the left stood alone again at 2.95. The least of the two

@@ -53,10 +53,10 @@ Spread polar, each way at three moments 35 ms apart, 24 shoves a force: 60 N
 24 of 24 with no step, 80 N 24, 100 N 20, 120 N 16 (ZMP margin 5 mm, capture
 margin 5 mm).
 
-- A sole the stack loaded that bears nothing swings (`flight.standing`).
+- A sole the stack loaded that bears nothing swings (`leap.standing`).
 - WEP granted every drive: the thermal observer ignored, a blown MOSFET
   before a broken robot. The neck's and head's ranges the stack's own
-  (`wbc.RANGES`): unbounded, the head, neck, elbows and shoulders ran at
+  (now `drives.TRAVEL`): unbounded, the head, neck, elbows and shoulders ran at
   the stacks' 51 N m, 6.4, 3.4, 2.1 and 1.3 times the clamps, swung as
   weights. Granted the legs and trunk alone: 100 N stood 7 of 8 where 8, 120
   N 3 where 4.
@@ -138,7 +138,7 @@ back first, then a hard clamp.
 
 ### The drives' own loop under the loop in C
 
-`law.drives` and `CTRL_ESO` (`tests/test_ctrl_core.py`): Han's extended
+`motion.drives` and `CTRL_ESO` (`tests/test_ctrl_core.py`): Han's extended
 state observer on a joint's angle about the loop's planned acceleration, the
 drive's own residual taken off the torque, the inertia the loop's own
 (`jeff`, 1 / B_jj under the body and the contacts). `tools/sim/wbc.py --inner
@@ -409,7 +409,7 @@ no substitute for the support polygon - the polygon (the capture point in the
 hull, `errand._settled`; the cones) is the feasibility gate and stays; the
 transport is an allocator between feasible allocations while patches slide,
 under the gate, in place of a re-solved QP's jumping. In the loop (the python
-twin, `wrench._patch`'s split pinned as the transport carries the split instead
+twin, `pressed.patch`'s split pinned as the transport carries the split instead
 of as felt, exec-patched): the low chair's sit never holds two contacts on the
 seat (1 108 passes, max 1) - nothing to transport, outcome identical -; the
 bed's lie does (mattress max 3, 642 multi passes) and the transport chatters

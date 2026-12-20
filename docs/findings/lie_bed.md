@@ -143,12 +143,12 @@ HEAD's.
 
 ## The plan through the robot's dynamics
 
-The chain's task stage is now the plan the twin proved (`chain.planned`,
-wbc_chain.c, closed_chain_plan.lisp): the dofs no drive holds affine in the
-robot's driven accelerations through the contacts held and the robot's dynamics,
-so a turn or a swing is answered by the robot's drives; the posture in the
-contacts' damped null space. Three things the twin had not shown came out in the
-port, each by the numbers:
+The chain's task stage is now the plan the twin proved, one QP since
+(`machine.stack.chain_qp`, wbc_chain_qp.c, closed_chain_qp.lisp): the dofs no
+drive holds affine in the robot's driven accelerations through the contacts
+held and the robot's dynamics, so a turn or a swing is answered by the robot's
+drives; the posture in the contacts' damped null space. Three things the twin
+had not shown came out in the port, each by the numbers:
 
 - Two contacts on one prescribed chain hold the robot in any split of the
   weight: the damped map planned a pull of 280 N on the pelvis against 630 N on

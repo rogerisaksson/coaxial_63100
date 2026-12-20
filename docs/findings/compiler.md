@@ -22,7 +22,7 @@ cost in time and in memory. The board's findings: [FINDINGS](../FINDINGS.md).
   at the first pass of the robot's law, built 0.9 s in a thread, held on the
   twin 4.5 ms; a new library's first load 40 ms, loaded in the thread. The
   robot's step pointed at the block in one write, the 24 pointers from the
-  block's base (`law.POINTED`): the step's call 142 -> 98 us, the Python 92 ->
+  block's base (`step.POINTED`): the step's call 142 -> 98 us, the Python 92 ->
   47.
 - numpy 2.5's reductions, read off the bits: a sum from +0.0 (`np.sum([-0.0])`
   is 0.0), a run innermost in memory and summed pairwise - eight running sums
@@ -34,18 +34,18 @@ cost in time and in memory. The board's findings: [FINDINGS](../FINDINGS.md).
   statements of them bit for bit (`test_compiled`).
 - The functions of the robot's law compiled on their own memory
   (`bodied.on_args`): each array given an extern in the array's own memory -
-  `grip.felt`'s `seen` and `law.gripped`'s `out` written where Python writes
-  them -, a dict's entry rebound written back, a number traced, the rest pinned;
-  an einsum over two summed indices numpy's (`kjab,kjb->ka`: j outer, each run
-  over b in SSE's two lanes, 500 of 500 draws). `grip.felt` 51 -> 16 us a call;
-  the robot's walk 797 -> 696 us a pass with the sensing, felt, gripped and the
-  step's pointers, the two in one process pass by pass, the trajectory the same
-  to the bit.
+  `grip.felt`'s `seen` and `situation.gripped`'s `out` written where Python
+  writes them -, a dict's entry rebound written back, a number traced, the rest
+  pinned; an einsum over two summed indices numpy's (`kjab,kjb->ka`: j outer,
+  each run over b in SSE's two lanes, 500 of 500 draws). `grip.felt` 51 -> 16 us
+  a call; the robot's walk 797 -> 696 us a pass with the sensing, felt, gripped
+  and the step's pointers, the two in one process pass by pass, the trajectory
+  the same to the bit.
 - The robot's estimate, grip floor and situation compiled beside the earlier
-  parts (`law.laid`): `np.array` of scalars laid as numpy does, a product along
-  an axis from one in turn; `estimate.step`'s and `grip.outside`'s Python max
-  and float numpy's, the same bits. The robot's walk 780 -> 648 us a pass with
-  the seven, p99 2.32 -> 1.76 ms, the two in one process pass by pass, the
+  parts (`compiled.laid`): `np.array` of scalars laid as numpy does, a product
+  along an axis from one in turn; `estimate.step`'s and `grip.outside`'s Python
+  max and float numpy's, the same bits. The robot's walk 780 -> 648 us a pass
+  with the seven, p99 2.32 -> 1.76 ms, the two in one process pass by pass, the
   trajectory the same to the bit.
 - The arithmetic of the robot's ask a function apart, compiled (`modal.poses`;
   `given` the ask from the poses by the robot's stance). A compiled call 16 ->
@@ -91,7 +91,7 @@ cost in time and in memory. The board's findings: [FINDINGS](../FINDINGS.md).
   each suite with the robot's wear window began a regressor build apart
   (1.5 GB) - 17 in two minutes, five in one second - outside the relay's gate,
   and the laptop's commit ran out (`test_scenarios` and VS Code down). A build
-  apart begins through `focus.admitted` (the ledger's room) and one a build
+  apart begins through `bookings.admitted` (the ledger's room) and one a build
   machine-wide (the build's marker); gcc one a library machine-wide
   (`build._claimed`, the others waiting) and one at a time a process. The same
   run after: free commit 5.14 GB at the lowest.

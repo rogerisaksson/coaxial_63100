@@ -78,7 +78,7 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     pull-back with `[TAIL_UP, TAIL_UP + RUN_EASE] * ROTATE_M_S` to eliminate
     post-touchdown relaunch (-0.40 m/s still-air touch, -0.25 to -0.35 m/s
     gusty) and decoupled opening descent from knife-edge roll entry
-    (`airfield._DROP`) so the knife pass lower tip holds 0.040 m median
+    (`opening._DROP`) so the knife pass lower tip holds 0.040 m median
     (0.037 m min, `span` >= 0.958, 12/12 wind openings held; `test_aerobat`
     11/11, `test_metacompiler_crafts` 30/30, `test_compiled` 37/37,
     `test_metacompiler` 37/37, `test_structure` 3 655/3 655).
@@ -254,12 +254,12 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     (`machine/aircraft/airfield.py`, `machine/aircraft/aerobat/airframe.py`,
     `lisp/aircraft/flights/aerobat.lisp`, `tests/aerobat_kit.py`,
     `tests/test_aerobat.py`, `docs/findings/aerobat.md`): extended
-    `airfield.PASS_M` from 74 to 106 m so full knife-edge (`|knife| > 0.99`,
+    `opening.PASS_M` from 74 to 106 m so full knife-edge (`|knife| > 0.99`,
     wings within 0.94 upright, lower tip 5 cm over asphalt) spans
     `-28.2..+51.9 m` across all of `RUNWAY_ALONG = (-20.5, 30.0)`, placed
     `prop-hang` (5.5 s, `wing = 0.0`) at the near threshold `PROP_HANG_AT`,
     and replaced the stationary `torque-roll` stage with the flat-top
-    cosine-ramped trapezoidal giver `airfield.torque_roll` (`2.2 m/s`, `3.0 s`
+    cosine-ramped trapezoidal giver `opening.torque_roll` (`2.2 m/s`, `3.0 s`
     ramps, `libm.sin`, `wing = 0.0`, `220 deg/s`, `rolled` gate), preserving
     `len(CARD) == 22` and spectator framing; `torque-roll` walks `-20.5..+30.3 m`
     with 0.5 cm mid-runway cross-track tail excursion (0.77 deg tilt ripple,

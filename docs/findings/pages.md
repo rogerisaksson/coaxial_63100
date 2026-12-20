@@ -65,7 +65,7 @@ The terminal's pages and what they draw. The host's other findings:
 - HUMANOID's R crashed the page at once with no traceback
   kept; headless the page took R and saved 97 rows then, and R starting, three
   states and R saving is test_views_humanoid.py's. The
-  suspect stands: a page started before `buses.FIELDS` changed (play and
+  suspect stands: a page started before `bus_block.FIELDS` changed (play and
   flex then; delta, delta_d and ahead) reads a block of
   another layout - a page is restarted after a pull.
 - THERMAL OBSERVER said `AFE off` with AFE_ON high: no reading yet, the first

@@ -73,7 +73,7 @@ the kept replays at theirs: 40 of 78, standing 31 and walking 24 of 32, replays
 
 The laws now: the robot's capture point past the soles - flat, past the ZMP's
 margin - steps the robot (`stride.beat`'s need), the stumble and the parry gone;
-a row that halts the rhythm waits while the robot steps (`law.held_back`); an
+a row that halts the rhythm waits while the robot steps (`waits.held_rows`); an
 edge met raises the swings by the edge's height, read at the toes' tip
 (`touch`); the heading goes with the pelvis only in a turn asked. 45 of 78 -
 fifteen scenarios at every wobble, the hole among them for the first time -,
@@ -162,16 +162,16 @@ each second for 20 s).
 
 ## Jumping
 
-- A hop with no twist throws the robot straight up (`flight.shape_hop`'s forward
-  speed is a twist's): from a chair's seat the robot lands on the seat again; up
-  onto one the robot falls at 2.5 s.
+- A hop with no twist throws the robot straight up (the hop's shaper, gone
+  since, took its forward speed from a twist): from a chair's seat the robot
+  lands on the seat again; up onto one the robot falls at 2.5 s.
 - `hop_down_chair` and `hop_up_chair` reach no hop: their phases are not the
-  `load`, `throw`, `land` `flight.shape_hop` keys on, and name no targets; on
+  `load`, `throw`, `land` the hop's shaper keyed on, and name no targets; on
   the loop the robot stands on the seat. Not kept: a hop said on the seat (down
   at 3.06 s), with a 0.3 m/s twist (3.50); walked off the seat, 0.15 m/s for 0.3
   s, 6 of 13 - the rest stop stepping in place on the seat, creep 0.07 m/s to
   the edge and walk off at 5.1 s.
-- On the robot's loop alone, `flight.shape_hop` left out, `hop` crouches 12 cm,
+- On the robot's loop alone, the hop's shaper left out, `hop` crouches 12 cm,
   throws at 1.24 m/s up, flies 0.15 s and lands standing at 967 N (shaped, 18.7
   cm over the stand where 2.2). The chair's hop as a loop text - a lean onto the
   toes, a throw with the sagittal shift stiff ahead, a soft landing - flies 0.2

@@ -40,7 +40,7 @@ Passive toes, the sole's give, and the heel's rise on the loop
 
 - A flat foot at the robot's walking height reaches 0.124 m along the floor
   ([kinematics](kinematics.md)); the stride rolls the standing sole about the
-  ball (`stride.rocks`, `stride.heels`), the heel rising as far as the leg's
+  ball (`rocker.rocks`, `rocker.heels`), the heel rising as far as the leg's
   length needs for the robot's hip under where the hip stood, at most a woman's
   as the robot's toes leave (36.2 deg, the reference take's), at 6 rad/s. Bus
   and DLS on, by the cap: 0.6 rad on stilts (2.87 off, knee at lift 18.5); 36.2

@@ -92,7 +92,7 @@ The board's findings: [FINDINGS](../FINDINGS.md).
   four at a time: 142 s.
 - The pre-push smoke (`tools/dev/smoke.py`): every `machine` module imported
   and the robot's first 1.5 s on the loop told to walk, 2.7 s; a raise in
-  `flight.check_contacts` stopped the smoke in 0.4 s.
+  the contacts' check stopped the smoke in 0.4 s.
 - test_controller's 1500 rpm lane on the wall read 1421 on Python 3.12: told the
   seconds (`hostclock.Told`), the lane reads 1446 every run and rings 1420-1590
   rpm at 0.7 Hz; the lane's camera is read against the head's own reading of the

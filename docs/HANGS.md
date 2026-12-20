@@ -131,3 +131,5 @@ So what stands is ported where its share says so, not for the count.
 `module_names.py` tells each name read of a module that no longer holds it
 (`NAME_GONE`): a function moved takes its imports along, and the file that
 breaks is not the one that changed.
+`doc_names.py` holds the pages to the same: a `module.name` docs/ or the
+README tells that its module no longer holds (`DOC_NAME_GONE`).

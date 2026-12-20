@@ -70,7 +70,7 @@ the furniture, four headings, the chair said as F does (`gym.offered`,
   still goes back. The suite's lift-off at 0.82 of the robot on the soles is
   waited for (`ortho.SOLES`).
 - The turn of the robot's pelvis kept sprung while a seat bears the pelvis
-  (`impedance.SEAT_HOLDS`): let go, sat 3 deg askew the pelvis turned 0.05 rad
+  (`posed.SEAT_HOLDS`): let go, sat 3 deg askew the pelvis turned 0.05 rad
   in 0.1 s and lifted a sole.
 - The bed by the texts from every spot: 10 of 52, 16 down. The bed's lie let the
   robot's arms go: lying back the shoulders turned 260-500 deg, the step's
@@ -135,7 +135,7 @@ the furniture, four headings, the chair said as F does (`gym.offered`,
 - The referee felled the robot on the loft beside the chair, 0.75 m up: 25 of
   the 33 errands that fell on their way, the right hand 17 of them, and the
   robot's law let go as the robot stood. The robot's ground counts under the
-  knees' height over the floor (`worker._is_fallen`, `wbc_pass_paired`): chair
+  knees' height over the floor (`referee.fallen`, `wbc_pass_paired`): chair
   wobbled with the rise fell 56 -> 28, held 286 -> 306, ok 267 -> 292; the bed
   the same to the bit. Of the 33, 9 were falls: hands on slab_a 7, stair4 1,
   pelvis 1.

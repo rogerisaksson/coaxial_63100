@@ -113,7 +113,7 @@ clothes over mechanism and guards (`coaxial.graphics.plated`, `guards`,
 - A cell's ink is the mean of the dots the cell may draw (`lit.braille`): black
   paint's, never drawn, are no part of the mean - a pad's cells over the black
   backing were half as bright as the foam.
-- The carbon's weave is told a cell a thread (`lit._towed`), the coat's
+- The carbon's weave is told a cell a thread (`lit_cells._towed`), the coat's
   glint 160 sharp over a sheen (`lit.GLINT`, `SHEEN`).
 - 108 835 triangles bare with the figure's head, 309 parts and 285 drawn,
   53 689 dressed. A frame of 110 x 36 cells on the card, 28 of the
@@ -189,7 +189,7 @@ clothes over mechanism and guards (`coaxial.graphics.plated`, `guards`,
 ## Dressed
 
 - Dressed, the robot wears the figure's tee and jeans over the mechanism
-  and the guards (`plated.dressed`). At rest a corner is under the clothes
+  and the guards (`clothed.dressed`). At rest a corner is under the clothes
   where cloth girds the segment's bone there: within 250 mm of the bone -
   a limb's from the joint to the next's, the trunk's the upright - in 6
   of 8 ways round, told in slabs 20 mm along the bone. What a garment girds
@@ -242,7 +242,7 @@ clothes over mechanism and guards (`coaxial.graphics.plated`, `guards`,
   7.6 to 15 times. Told by the standing length alone, a folded armpit
   opening as the arm rose read as torn, 7.6 to 10.9 times.
 - Of jeans under a tee what the tee covers is left out, and what is left
-  under the hem is tucked 12 mm toward the bone (`plated.TUCK_M`): whole
+  under the hem is tucked 12 mm toward the bone (`clothed.TUCK_M`): whole
   under the tee the jeans stood out of the tee in 238 points at a hip bent,
   110 with what the tee covers left out. The last 95 were the count's own: a
   way round the bone with no cloth was told as cloth passed.

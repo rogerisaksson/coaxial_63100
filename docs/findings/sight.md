@@ -80,7 +80,7 @@ seat was out of sight and the rise could not stand on the chair. A thing with
 a verb within 1.2 m is in the robot's sight whichever way the robot faces
 (`scanner._in_cone`).
 
-The robot's registry fed by the eyes (`sight.told`, `sprung.LOOKS` under
+The robot's registry fed by the eyes (`sight.told`, `vision.LOOKS` under
 `physics.SIGHT`): a look round posed standing, the 65 things the map told made
 96 slots - the chair 13, the lamp 10, walls 41 - where the stand-in's boxes
 made 33 of 53. The chair, table and bed are each told within 0.10, 0.05 and
@@ -90,14 +90,14 @@ and the lamp's 9 to 5.4 m. The registry matched each axis over a thing's own
 half size, a grown lump's centre shift half the growth: 85 slots, the chair's
 13 still, and the bed's slot 0.38 m off where 0.05 (a growing lump filtered in
 at the cell's precision averages partial centres) - undone. The slots are the
-map's lumps as told (`sight.classify`), not the gate: `Map.lumps` joins cells
+map's lumps as told (`classes.of`), not the gate: `Map.lumps` joins cells
 four ways by colour alone, so the chair and the loft's stair side by side are
 one 1.6 x 1.2 m lump told 'table' by the lump's 0.99 m, and a table leg's
 single cell is a 'chair' by the cell's 0.76 (65 things of 53 props, 22 of them
 'thing' cells 0.1-0.5 m high along the walls). Joined by height within a cell
 too, the walls split into thin tall fragments told 'lamp': 137 things, 211
 slots - a cell's highest point is no surface height for a standing thing. A
-lump's kind is a table (`sight.KINDS`).
+lump's kind is a table (`classes.TOPS`, `classes.FACES`).
 
 ## The robot's map in voxels
 
@@ -143,10 +143,10 @@ shown), the route planned round the boxes (`route.blocked`, grown by the swell
 of the blind spots) and the furniture a verb goes to found among the boxes by
 what each affords (`furniture.GOES`), the errand's thing held by slot through
 the stunt (`machine.way.errand`, `maneuver.said`), the stage laid anew where
-blocked by what the robot has seen since (`errand._cornered`), a look round
+blocked by what the robot has seen since (`words.cornered`), a look round
 first where nothing of the kind is in sight (phase `look`).
 
-Painted with MuJoCo's furniture (`world.props()`, each box's voxels filled
+Painted with MuJoCo's furniture (`World.props()`, each box's voxels filled
 in the kind's colour, test_sight) the robot's map at 0.05 m tells the chairs,
 the table and the bed 0.000-0.035 m off, their floor hulls within 0.050-0.071 m
 (a voxel's diagonal 0.071), the bed moved 0.9 m and turned 0.5 rad as well; at
@@ -180,8 +180,8 @@ estimate (`inekf.head`) rose 5 mm/s - 0.058 m at 12 s, 0.153 at 38 - and the
 map smeared: the chair told with no back, the bed in three; laid from the
 world's head the map found both. The robot's page shows the eyes alone: the
 panel the camera's picture (`physics.CAMERA`, the registry the stand-in's
-still) and what the eyes' view holds (`scanner.seen`, 37.6 deg either side,
-FAR_M), F's offers what the page has shown - held to 75 deg and 1.2 m
+still) and what the eyes' view holds (`VisionScanner.seen`, 37.6 deg either
+side, FAR_M), F's offers what the page has shown - held to 75 deg and 1.2 m
 wherever the offers named things no look had shown. The robot's worker names
 the things (`sprung.named`): a scan 0.12 ms on 59 things, 12 ms named on the
 page each frame. A bed is a thing of the bed kind the robot lies on: by lying

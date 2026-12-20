@@ -31,7 +31,7 @@ done: [kernel](../findings/kernel.md).
    step down off the seat read toes apart from heel. DOD: stepping down off a
    seat over the knees the robot's forefoot catches first.
 4. **Step 4, the Coulomb slide**: the regime is the step's (`somatic.CAPS`,
-   `rounds.pushed`); the robot sits on the 0.45 m chair and rises at 2e-4 rad
+   `clipped.pushed`); the robot sits on the 0.45 m chair and rises at 2e-4 rad
    either way (test_chair_seated). Seats over the popliteal height are mounted
    and left on the arms (`chair-mount` strokes, the `chair-dismount` vault),
    the text's slide onto and off the seat unplayed; the text's 65 Hz dither and

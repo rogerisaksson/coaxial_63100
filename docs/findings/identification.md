@@ -131,7 +131,7 @@ stand, the boards' currents the torques. What the robot's law senses:
   at the end's - dt qd on every wind-up, 2 mrad of a 4.4 mrad play at 2 rad/s,
   and the link's jerk on the rotor's second difference -, and the box's damping
   and mesh against that stale speed, (c + mesh / 0.02) dt qdd, 0.13 kg m^2 at
-  the waist. Gone (`gearbox.moved`, the step's middle's speed): the gearbox's
+  the waist. Gone (`Boxes.moved`, the step's middle's speed): the gearbox's
   play test crosses in 89 ms where 142.
 - The rotor's inertia on the steps inside the play, where the box passes
   nothing: the motor angle's second difference is the torque's mean over the two
@@ -197,8 +197,8 @@ interval the build's [service]; an alarm a drift past the band by two doubts.
 
 - Walking at 0.69 m/s with the robot's jeans on (`mjcf.HEM_KG` 0.12 kg), 0.5 kg
   put in the left hand reads 0.48 +- 0.2 kg there within 12 s, 0.00 in the
-  right, no alarm, and is laid into the law (`wear.loaded`, `body.m` and
-  `g['fr']`) and shown in the page's `SERVICE` box; the left knee's friction
+  right, no alarm, and is laid into the law (`wear.loaded`, the law body's `m`
+  and `g['fr']`) and shown in the page's `SERVICE` box; the left knee's friction
   doubled reads +0.98 N m for +1.2, the left hip's torque an amp 0.8 reads -0.23
   relative, and the right elbow's encoder zero slipped +20 mrad reads +20.0
   mrad, each named within 14 s; a window 0.3 s. Standing on the robot's insoles
@@ -209,14 +209,14 @@ interval the build's [service]; an alarm a drift past the band by two doubts.
   friction the column does.
 - The jeans' hems swinging on the robot's shanks, at rest in the law's model,
   read the knees' torque an amp 12-21 % high and their friction 0.5-0.8 N m low
-  as built, a false alarm at 0.15. Integrated in `wear._hems` as 2-DoF pendulums
-  with their stops (`jnt_solref`, `jnt_solimp`) at the world's step from the
-  pelvis's IMU and the legs' encoders, and the samples within 5 steps of a hem
-  stop masked out, the robot's 10 s walk as built raises no alarm and keeps
-  every drive's residual under 0.25 N m. Not kept: the hems swung in the law's
-  model from the robot's motion by the law's inverse dynamics - free, three
-  times the world's, which bang on their stops; held at their stops, the stops'
-  impulses in the rows read the hips 1-2.5 N m off.
+  as built, a false alarm at 0.15. Integrated in `wear._hemming` as 2-DoF
+  pendulums with their stops (`jnt_solref`, `jnt_solimp`) at the world's step
+  from the pelvis's IMU and the legs' encoders, and the samples within 5 steps
+  of a hem stop masked out, the robot's 10 s walk as built raises no alarm and
+  keeps every drive's residual under 0.25 N m. Not kept: the hems swung in the
+  law's model from the robot's motion by the law's inverse dynamics - free,
+  three times the world's, which bang on their stops; held at their stops, the
+  stops' impulses in the rows read the hips 1-2.5 N m off.
 - The robot's rows recorded a step early (the edge read at a pass's start after
   the pass) misfit the hips 4-6 N m rms for 1.5-3.
 - A window's edge rows, their neighbour beyond the window unseen: kept on their

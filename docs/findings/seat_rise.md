@@ -8,7 +8,7 @@ ask: [seat](seat.md).
 ## The rise's lean
 
 The handover's preload pans what bears the robot to the robot's soles at the
-share the crossfade waits for (0.82, `maneuver._panned`), the robot's ZMP in the
+share the crossfade waits for (0.82, `supported.panned`), the robot's ZMP in the
 robot's support, the kernel's egress slide said (`(slide 0.15)`): left to the
 fade, the seat bore 0.9-1.1 of the robot through the lean and one sole took the
 robot at the thrust, 33/156 N. The slide as a regime assumed - the thighs' rows
@@ -23,13 +23,13 @@ rose square and at +2e-4 (roll 7.5 and 1.6 deg; main's 3.8 and 8.0) and
 collapsed onto the seat at -2e-4: the robot's neck let go while seated
 (`motion.control`'s w_sit, errands findings), the lean whipped the head and
 asked the neck and head 10 and 8 times their clamps, the whole ask shrunk as one
-to 0.03-0.16 (`wrench.shrunk`) and the seat met at 3.7 of the robot's weight;
+to 0.03-0.16 (`shrunk.shrunk`) and the seat met at 3.7 of the robot's weight;
 braced seated as walking, the shrink never bites (scale 1.00 through the lean).
 The robot's legs were at the seat's gain through the lean, the -24 dB of the
 sit's cross-fade (`substrate-rigid-chair`): panned to the robot's soles so, one
 sole took the robot, 274-401 N to the other's 0, and rolled the robot 13 deg
 square; the springs of the robot's legs back toward their rest by the pan's
-share (`maneuver._legs`), the robot rises square and at +2e-4 with roll 2.4 deg
+share (`supported.legs`), the robot rises square and at +2e-4 with roll 2.4 deg
 and the dock's rise stands, the lean on the staggered sole. At -2e-4 the robot
 sits where main fell and rises on one sole (0/299 N through the stand, the
 lean's strike at 1.2 of the robot's weight having lifted the other), stumbles at
@@ -42,7 +42,7 @@ pelvis instead (the pass taken apart: the points' rows 13 900 where the
 unclipped answer had 76); the handover wants the hips asked up off the seat as
 the pan goes, not the seat's force capped under what the seat gives.
 
-The robot's pelvis on the seat: `impedance.SEAT_HOLDS` let the pitch go once
+The robot's pelvis on the seat: `posed.SEAT_HOLDS` let the pitch go once
 borne, and after the descent's 0.68 rad lean the pelvis stayed 29 deg forward of
 the robot's settled trunk, the robot's spine at -25 deg (the stop -30); sprung
 to the asked pitch as the robot's trunk is, the pelvis settles at 9.3 deg, the
@@ -66,7 +66,7 @@ waiting till both bear, the robot lands the hands together (21/20 N), bears
 42-53 N a hand and goes 0.077 to 0.140 m onto the seat - and falls as the hands
 let go, every variant (5.5-7.6 s): the thighs perch on the edge (55-60 N) and
 the ischia hang 1.4-2 cm over the seat. The robot's heels raised as far as the
-thighs need (`stride.heels` sat, python), the soles unloaded (12/0 N) before the
+thighs need (`rocker.heels` sat, python), the soles unloaded (12/0 N) before the
 ischia came down. Left: the seat's ischia and thighs as two patches, and a
 hand-over to the ischia. The robot's hands in the deep sit's descent (worktree
 wt_deep: deep-sit-build merged with main, not kept): the merge alone sits 0.30

@@ -9,7 +9,7 @@ the machine ([body](body.md), [emulation](emulation.md),
   process time: 1 680 -> 1 460 us, 0.60 -> 0.69 of real time, the trajectory's
   sha1 a pass the same over 9 s and the walk's smoke the same to the digit. The
   wear's window had stood the robot 0.9-1.3 s every 4 s: 8 000 steps of np.cross
-  on 3-vectors (`wear._hems`), in floats 250 ms, sysid's rows the rest. The
+  on 3-vectors (`wear._hemming`), in floats 250 ms, sysid's rows the rest. The
   referee's and the robot's edge's contact loops are arrays - a contact's force
   the rows of `efc_force`, the cone elliptic -, the props' ids and the robot's
   skin's looked up once, the heat's state arrays where lists went to and fro
@@ -19,8 +19,8 @@ the machine ([body](body.md), [emulation](emulation.md),
   C step through the ctypes edge: 1 355 us a pass, 0.74; the law every fourth
   pass 1 180, 0.85; both 1 060, 0.94. CPython's JIT: slower.
 - The pass's glue in C (`wbc/src/wbc_pass.c`, `tools.cores.wbc`, the arrays laid
-  once and pointed to): the robot's drives told (`law.drives`), the robot's
-  world's torques, pairs and meters (`physics.advance`, `drawn`), the robot's
+  once and pointed to): the robot's drives told (`motion.drives`), the robot's
+  world's torques, pairs and meters (`World.advance`, `drawn`), the robot's
   IMU, encoders, soles and skin read (`edge.felt`, `edge.read`: a contact's
   force the rows of `efc_force`), the robot's drives' heat (`heat.Heat`) -
   numpy's arithmetic operation for operation, numpy's clip and pairwise sum: the
@@ -44,7 +44,8 @@ the machine ([body](body.md), [emulation](emulation.md),
   (`wbc_law.c`, `wbc_blas.c`: numpy's matmul dispatch - gemm, syrk, gemv, ddot
   or numpy's own loop by shapes and strides - and numpy's linalg dgesv on
   Fortran copies, 4 000 random shapes the same): 41 022 steps and 41 011
-  couplings bit for bit. Bit for bit where numpy is the C's (`law.exact_host`:
+  couplings bit for bit. Bit for bit where numpy is the C's
+  (`tools.cores.motion.exact_host`:
   numpy's orders and libm, here UCRT's - whose pow(x, 2) is not x x in 1 of 2
   000, numpy's for a scalar's square, numpy's x x an array's); CI's runners
   parted 3 asks of 9 463 on one - gcc's sincos for a sin and cos of one angle,
@@ -110,7 +111,7 @@ the machine ([body](body.md), [emulation](emulation.md),
   walking 3.02; the worker 381, 2.62; MuJoCo's step 82 of the 329. The hand
   ports' tests a suite of their own, test_ported.
 - The rows that wake the robot's rhythm in the waits' C (`wbc_wait_woken`,
-  `waits.woken`: the last numpy of the latent step; the rows' python the
+  `waits.woken_rows`: the last numpy of the latent step; the rows' python the
   reference in `machine.law.waits`, the waits split off `motion`): bit for bit
   at 4 001 calls over 12 s of the walk, 36 -> 6.0 us a call. The robot's loop
   329 -> 325 us a pass, 3.08 of real time, walking 3.02; the worker 382, 2.62;
@@ -129,7 +130,7 @@ the machine ([body](body.md), [emulation](emulation.md),
   robot's loop 307 -> 319 us a pass, 4 % slower over three runs each
   interleaved; the JIT stays off.
 - The lodge's still boxes laid once off the model's own kinematics
-  (`room.props`, `_laid_props`: a box welded to the world, the door read each
+  (`boxed.props`, `_laid_props`: a box welded to the world, the door read each
   call): 269 -> 25 us a call, identical at each of 1 556 calls of the page's
   worker walking; the robot's map refreshes about 120 times a second on the
   page.
@@ -188,8 +189,8 @@ the machine ([body](body.md), [emulation](emulation.md),
   gaps beside numpy the same.
 - The robot's state told to the page at 60 Hz pickled 866 us, the room's 53
   props taking 820: tuples of numpy scalars, each pickled through numpy's
-  reconstructor. The props' boxes in Python floats (`floor.props`,
-  `room._box_of`, `.tolist()`, the same values): the pickle 54 us, 24 -> 16 kB,
+  reconstructor. The props' boxes in Python floats (`boxed.props`,
+  `boxed._box_of`, `.tolist()`, the same values): the pickle 54 us, 24 -> 16 kB,
   told 403 -> 294 us; the page's worker with the robot's state told and pickled
   722 -> 658 us a pass, 1.39 -> 1.54 of real time. The robot's run in the five
   scenes and the errands through the lodge the same.

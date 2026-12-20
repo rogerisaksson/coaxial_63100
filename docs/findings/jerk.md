@@ -2,10 +2,19 @@
 
 Each segment's peak jerk through the robot's transitions (`tools/sim/jerk.py`,
 the referee's 20 ms windows; the scenes in [scenarios](scenarios.md)) against
-the steady walk's - pelvis 553, torso 590, head 597, hands 1398-1840, feet
-4109-4159 m/s^3: back 1.3, a start and stop 1.4, a sprint 1.8, moves 2.6,
-strafes 2.9, turns 3.8, a spin 4.4, a hop down 11.1, the chair 11.6, the weave
-17.9, a hand the worst in most.
+the steady walk's - pelvis 805, torso 815, head 870, hands 7703-7871, feet
+5303-5430 m/s^3: strafes 1.1, a spin 1.9, the chair 2.8, turns 3.5, a sprint
+3.6, moves 3.8, a hop down 3.9 (no hop: the robot stands on the seat), the
+weave 4.0, a start and stop 4.2, back 4.4, the head the worst in most.
+
+- The steady walk's hands at 7700-7900 m/s^3 are its double support's: the
+  pre-swing fold's row, asked whole as the other sole lands, has the step pull
+  the standing sole up to 278 N off the floor; the soles planned 87-191 N of
+  the robot's 287 N, the pelvis -9.3 m/s^2, the shoulders 30-36 N m. Bisected:
+  the sensed toe-off (fb3fc31da) 1789 -> 4138, the leaf's torque loop
+  (41c734a1b) to 7300. The fold's row weighed by the other sole's felt share:
+  the hands 7978 -> 5252, the head 1007 -> 1098, a turn's hand 1.29 times, the
+  knee's row still pulling: not kept.
 
 - A start's spikes sit on the first landings, the trailing sole leaving 9 ms
   after the other lands: the toe's 13-65 N stood and let go the sole each law
@@ -128,7 +137,7 @@ strafes 2.9, turns 3.8, a spin 4.4, a hop down 11.1, the chair 11.6, the weave
   asks met by the plan's opposite, -3 to -15 rad/s^2 asked, +2 to +5 planned.
 - Kept: an ask the robot's drives cannot carry shrunk as one toward asking
   nothing (the weight borne, every acceleration zero: the same rows solved
-  again, `wrench.shrunk`, wbc_shrunk.c) as far as brings every torque within the
+  again, `shrunk.shrunk`, wbc_shrunk.c) as far as brings every torque within the
   clamp, in place of the clip after the solve - the largest s in [0, 1] along
   u0 + s (u1 - u0) with every drive within the limit, closed form a drive; the
   robot's `over` and WEP's grant the ask's, before the shrink. The robot's walk

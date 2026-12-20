@@ -10,7 +10,7 @@ import ast
 import os
 
 from tools.dev import (
-    enrolled, hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, module_names, named,
+    doc_names, enrolled, hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, module_names, named,
     once, schemes, suite_names, token_budget)
 from tools.dev.host_map import brief
 
@@ -120,7 +120,7 @@ def _suites(items):
 
 
 def _schemes(items):
-    return listed("a board URL's scheme spelt bare - read EMULATOR_URL, NATIVE_URL of coaxial.comm.session "
+    return listed("a board URL's scheme spelt bare - read EMULATOR_URL, NATIVE_URL of machine.rig.links "
                   '(tools/dev/schemes.py)', ['%s:%d %r' % row for row in schemes.finds((p, x) for p, _t, x in items)])
 
 
@@ -138,6 +138,8 @@ TREES = (
                            '(docs/MISRA.md, tools/dev/measured.py)'),
     (module_names.staged_hits, 'a name read of a module that no longer holds it - read it where it lives now '
                                '(tools/dev/module_names.py)'),
+    (doc_names.staged_hits, "a page telling of a module's name the module no longer holds - name it where it lives "
+                            'now, or say what the code does now (tools/dev/doc_names.py)'),
     (enrolled.staged_hits, 'a suite added or the suites\' tables changed, and a tier no longer holds what its suite '
                            'says - name the suite where the tiers are laid (tools/dev/enrolled.py)'))
 

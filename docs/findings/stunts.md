@@ -59,7 +59,7 @@ The takes (a leg 0.89 m, a tick 0.30 s), kept in tests/takes/stunts.json:
   where 80; rising from the chair the robot is 0.19 up where 0.52 by the take's
   end; lying from sitting the head went to 0.17 where 0.60 (the roll); the
   stairs fell; the floor rise 0.17 up where 0.98.
-- A posture's take told as the take's own rows (`stunts.modes`, `stunts.wire`;
+- A posture's take told as the take's own rows (`stunts.modes`, `takes.wire`;
   the take read into the robot's modes as `modal.reading` reads the robot's, off
   the take's standing frames, the centre of mass by the robot's segment shares
   on the take's bones; `{'take': key}` in STUNTS). Streamed whole, the human's

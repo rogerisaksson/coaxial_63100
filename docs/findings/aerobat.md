@@ -259,7 +259,7 @@ with a 0.046 m^2 stabiliser and a 0.035 fin; a fuselage 0.14 m deep, the form's
   the strip, at 9.5 m/s ballooned to 5.5 m; the stop is 3.2 m short of the
   middle. The routine's teardrops at 18 m/s and 130 deg/s (4.2 g), the circuit
   at 100 deg/s; the turn-out's roll at the stop is 166 rad/s^2.
-- The aerobat's opening a laid line (`airfield.opening`): 12 m on from the lift,
+- The aerobat's opening a laid line (`opening.opening`): 12 m on from the lift,
   right a quarter turn straight into a left three quarters round on 11 m turns,
   onto the runway's line and down the line on a side at 19 m/s, the lower tip
   4-6 cm over the runway, the top to the spectator (0.90 toward the spectator
@@ -273,7 +273,7 @@ with a 0.046 m^2 stabiliser and a 0.035 fin; a fuselage 0.14 m deep, the form's
 - Aerodynamics derived from `aerobat_form` (`polars.aerobat_geometry`,
   `crafts.toml` 74 -> 72 keys): wing area 0.346483 m^2 (mean chord 0.2475 m,
   `ROTATE_M_S` 11.03 m/s), stabiliser quarter-chord arm 0.670573 m (inertias
-  0.078/0.044/0.104 kg m^2); `airfield._DROP` holds knife-pass lower tip at
+  0.078/0.044/0.104 kg m^2); `opening._DROP` holds knife-pass lower tip at
   0.040 m median (0.037 m min, `span` >= 0.958, 12/12 wind openings), and
   deferring tail-pin pull-back to `[TAIL_UP, TAIL_UP + RUN_EASE] * ROTATE_M_S`
   eliminates rollout relaunch (-0.40 m/s still, -0.25..-0.35 m/s gusty).

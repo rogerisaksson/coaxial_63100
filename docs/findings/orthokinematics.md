@@ -85,7 +85,7 @@ Each a mass on a spring and a damper to a reference.
 | clearance | up over the first 0.2 of the swing, down over the last 0.25, held between; what the sole's pitch brings the heel or the toes down by added; past the swing and not down, on down at 0.3 m/s |
 | rock | in the air the sole's pitch is the robot's rock's; standing, the heel rises as far as the leg, at full length, needs for the robot's hip 6 mm under where the hip stood, 0.6 rad at most at 6 rad/s |
 | the fold | a standing sole the stride has off folds the knee as the load leaves, 0.26 rad unloaded: the leg that much shorter for the heel's rise, the robot's knees' row told |
-| the edge | the whole-body step turns a standing sole about the ball (`settle`) with the centre of pressure there (`edge`), the robot's ZMP's box the ball; striding only, and what the floor cannot give there the robot's inertia takes (`wrench._taken`) |
+| the edge | the whole-body step turns a standing sole about the ball (`settle`) with the centre of pressure there (`edge`), the robot's ZMP's box the ball; striding only, and what the floor cannot give there the robot's inertia takes (`rounds.taken`) |
 | the robot's knees | a soft stop in the drives' loop, 20 N m at straight fading over 0.1 rad, the observer told of the stop: the step alone left a straight standing knee locked at -5 deg |
 
 ## Measured
@@ -323,7 +323,7 @@ or `controlled_fall`. The outcomes stood on the crutches and are void; TODO's
 Scenarios carry what is open. The knee's soft stop is a quadratic barrier from
 0.05 rad, over 200 N m at the end and no step in the slope.
 
-- `law.held_back` waited two swings of the robot's rhythm, for ever with the
+- `waits.held_rows` waited two swings of the robot's rhythm, for ever with the
   rhythm at rest - every phase of sitting and rising sets the rhythm's gain
   to 0: lowering, the robot's centre of mass behind the heels before the seat
   bore the robot, `seated` was held and the rise too (CI, 3.12: none in 5

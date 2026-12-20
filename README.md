@@ -219,8 +219,8 @@ with Coaxial63100(port='native://', execution_mode=EMULATED) as rig:
 <details><summary>The library's rules</summary>
 
 - `r['NTC']` is the board's sum, `r.value('NTC')` the mean, `r.samples` the
-  per-channel structs; `daq.catalogue()` lists what can be recorded.
-- `device.motion`: `stepper`, `servo`, `velocity` (arm the stage first).
+  per-channel structs; the DAQ's `catalogue()` lists what can be recorded.
+- The rig's `motion`: `stepper`, `servo`, `velocity` (arm the stage first).
 - Everything raises rather than returning a status. Channels and parts come
   from the board.
 - `host/machine/` imports no board: a family (`coaxial.node`) is loaded by
@@ -340,7 +340,7 @@ runs every suite whole.
 
 | Hook | What the hook does |
 | --- | --- |
-| `pre-commit` | by the rules in `host/tools/dev/` (`commit_rules.py`), stops a commit on a file past the token budget, a brief past 100 characters, text not English, a string declared twice, own C past its MISRA row (`misra.py`), own Python past pyright's (`typed.py`), `setup.ps1 -Check` faulting on a new machine, a module or a program written nowhere setup reads (`depends.py`), a wait with no end or a broken hot-loop rule (`hang_static.py`, `hot_static.py`), array work a loop leaves to the interpreter (`hot_numpy.py`), a value nothing states (`magic_static.py`), a function past an aerospace limit (`measured.py`), a name gone (`module_names.py`); lays and stages this README; puts the suites CI last left red first in line (`ci.py`); tells, never stops, where no whole relay ran the tree (`verified.py`); then removes the recordings over two days old |
+| `pre-commit` | by `host/tools/dev/commit_rules.py`, stops a commit on a file past the token budget, a brief past 100 characters, text not English, a string declared twice, own C past its MISRA row (`misra.py`), own Python past pyright's (`typed.py`), `setup.ps1 -Check` faulting on a new machine, a module or a program written nowhere setup reads (`depends.py`), a wait with no end or a broken hot-loop rule (`hang_static.py`, `hot_static.py`), array work a loop leaves to the interpreter (`hot_numpy.py`), a value nothing states (`magic_static.py`), a function past an aerospace limit (`measured.py`), a name gone (`module_names.py`, `doc_names.py`); lays and stages this README; puts the suites CI last left red first in line (`ci.py`); tells, never stops, where no whole relay ran the tree (`verified.py`); then drops recordings over two days old |
 | `commit-msg` | English only in a commit's message |
 | `pre-push` | the same rules on what goes to `main`; every `machine` module imported and the robot's first 1.5 s run headless; a fault stops the push |
 | `post-merge`, `post-rewrite`, `post-checkout` | after a pull, a rebase and a commit checked out: the images built where behind their sources, the papers laid where behind theirs; what came in held to the same rules, the faults told (`host/tools/dev/incoming.py`) |

@@ -68,7 +68,7 @@ the robot's latent loop in [orthokinematics](orthokinematics.md).
   the pads bounced, median landing 19.6 kN, bare 6.0; over 12 falls against
   none, the padded parts' landing peak 5.99 -> 5.32 kN at the median, the
   spread 3.00 -> 2.53.
-- Down after a sill the spine bent back 98-101 deg; stopped (`mjcf.STOPS`)
+- Down after a sill the spine bent back 98-101 deg; stopped (`drives.TRAVEL`)
   31-37.
 - Shoved 200 N from eight sides, standing and walking, and slipped
   (`tools/sim/falls.py`, bc0fccbf): 11 of 17 fell, the head struck in each,
@@ -127,7 +127,7 @@ the robot's latent loop in [orthokinematics](orthokinematics.md).
     the axis: on 48 mm arms the balls stood 26-29 mm out.
   + Pitch both together: lever 0.75-0.91, 160 N m, 652 deg/s. Roll one
     against the other: 0.60, 105 N m. Each board's current the pitch's share
-    plus or minus the roll's, within the 25 A (`buses`, `physics.paired`).
+    plus or minus the roll's, within the 25 A (`buses`, `shrunk.paired`).
   + Inside the shell and jeans standing, fit clean over the 45 poses;
     scoreboard 495, held 68.3 % (the L and the rod: 535, 64.5).
   + Skeleton colliding: 542, 62.3 %, never the floor: inside the shell,
@@ -151,7 +151,7 @@ the robot's latent loop in [orthokinematics](orthokinematics.md).
     bearings 55 mm either side of the hip's centre; the roll's M rides the
     fork, a spur pair into the cradle round the L.
   + Each drive's stator on the stage before the joint, a body apart
-    (`build.riders`, `physics.STAGED`), 4.6 kg off the pelvis, 35.95 kg kept.
+    (`build.riders`, `build.STAGED`), 4.6 kg off the pelvis, 35.95 kg kept.
   + The boom 60 mm across and an arm up to each yaw drive: across, the boom
     lay on the L, the inner corners 16 mm higher rolled 25 deg, no crown
     between. fit clean over the 45 poses once the femur left the collar 34 mm

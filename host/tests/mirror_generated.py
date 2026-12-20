@@ -160,7 +160,7 @@ def test_suites_are_named_once(r):
 
 def test_board_schemes_are_spelt_once(r):
     """A board URL of emulator:// or native:// spelt bare in host's Python outside its tests is the pre-commit's hit
-    (tools/dev/schemes.py): a URL read of coaxial.comm.session, prose, a docstring, a test's and the home's none; the
+    (tools/dev/schemes.py): a URL read of machine.rig.links, prose, a docstring, a test's and the home's none; the
     tree spells none, and each module APART still spells its scheme."""
     from tools.dev import once, schemes
     hits = schemes.finds([('host/terminal/x.py', '"""On native://."""\nP = \'native://?world=bench\'\n'
@@ -255,3 +255,18 @@ def test_no_unjustified_magic_constants(r):
     found = magic_audit.breaches()
     detail = '; '.join('%s:%d(%s)=%r' % row for row in found[:6])
     r.check('magic_audit reports zero unjustified inline numeric literals', not found, detail)
+
+
+def test_docs_tell_names_their_modules_hold(r):
+    """Every `module.name` docs/ and the README tell is one its module holds, as the index stands
+    (tools/dev/doc_names.py), and the rule bites on a page planted with a name gone."""
+    from tools.dev import doc_names, module_names
+    hits = doc_names.found(None)
+    r.check("every module's name docs/ and the README tell is held by its module (tools/dev/doc_names.py)", not hits,
+            '; '.join('%s:%d %s' % hit for hit in hits[:4]))
+    path = 'host/machine/rig/links.py'
+    with open(os.path.join(REPO, *path.split('/')), encoding='utf-8') as fh:
+        reads = {path: module_names.read(path, fh.read())}
+    planted = doc_names.gone(reads, {'docs/x.md': 'Read `links.PORT`, not `links.GONE`; `notes.md` is a file.\n'})
+    r.check('a page telling of a name gone is a hit; a name held and a file none', planted == [
+        ('docs/x.md', 1, 'machine.rig.links.GONE')], planted)

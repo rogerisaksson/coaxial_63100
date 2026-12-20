@@ -124,7 +124,7 @@ The air's own page: [air](air.md).
 
 ## Solids
 
-`course.solids` in `quad.mjcf`: a tree's trunk and cone, a house's walls and
+`grounds.solids` in `quad.mjcf`: a tree's trunk and cone, a house's walls and
 roof, a car, the mast, a gate's bars (128 things); the frame strikes with the
 discs and hub; a pass 0.12 ms dearer.
 

@@ -2,7 +2,7 @@
 
     names, whole = classes.of(kinds, centre, half, R, clear)   # each one's class, the thing each is a piece of
 
-A thing is a box with a kind (`registry`'s): the robot's eyes' look - the palette's nearest colour (`sight.LOOKS`)
+A thing is a box with a kind (`registry`'s): the robot's eyes' look - the palette's nearest colour (`sight_looks.LOOKS`)
 -, the stand-in's (`world.props()`), or a class already - a scene's chair, its registry's slot -, which stays. A
 look that tells its class alone is it (LOOKED: a door's, a bed's, a lamp's); a material many things are made of -
 wood, timber, stone, glass - is told by its box against the robot's figure and the text's slabs and kernels
@@ -40,7 +40,7 @@ _WINDOWS = {k['affordance']: tuple(1e-3 * z for z in k['elevation-window-z-mm'])
             if 'elevation-window-z-mm' in k}
 _SLAB_TOPS = [1e-3 * s.args['z-window-mm'][1] for s in kernel.node('configure-foliated-sdf-bands', 'sdf-bands')['slabs']]
 
-#: What a look tells alone (`sight.LOOKS`; the stand-in's lamp lit): its class, None a material many things are made
+#: What a look tells alone (`sight_looks.LOOKS`; the stand-in's lamp lit): its class, None a material many things are made
 #: of, told by their boxes; a kind no look is stays, a class already - one of BORNE's where its box bears it out.
 LOOKED = {'glass': None, 'wood': None, 'timber': None, 'stone': None, 'bed': 'bed', 'door': 'door', 'lamp': 'lamp',
           'lit': 'lamp', 'switch': 'switch', 'roof': 'roof', 'rail': 'railing'}

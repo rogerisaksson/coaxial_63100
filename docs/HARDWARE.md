@@ -87,11 +87,11 @@ pin: Cinj's 3.70 V is over VDDA and reads full scale.
 The model (`world/src/world_sto.c`): released 1.54 ms after the
 pilot, Cinj 3.70 V, Clevel 2.86 V (keepalive every 5 us; 2.49 V every 50 us),
 +15V7 14.9 V; the pilot lost trips the chain in 0.8 ms, +5 in 0.1, the
-keepalive in 0.13, PGD at once. `rig.pilot(volts, hz)` sets an emulated or
-simulated master's. `GateStage.interlock()` wants Cinj >= 3.0 V,
+keepalive in 0.13, PGD at once. `Coaxial63100.pilot(volts, hz)` sets an
+emulated or simulated master's. `GateStage.interlock()` wants Cinj >= 3.0 V,
 Clevel >= 2.0 V; the unmodified board reads 0.77 / 0.06 V, so the board's
 sessions arm with `ignore_interlock=True`; the break stays in circuit once
-the latch a low PE15 left with the AFE on is cleared (`gates.clear()`, the
+the latch a low PE15 left with the AFE on is cleared (`GateStage.clear()`, the
 AFE off).
 `tools/bench/sto_probe.py` reads the chain.
 

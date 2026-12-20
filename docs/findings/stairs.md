@@ -1,7 +1,7 @@
 # Findings: stairs
 
 A flight told the robot (`worker.told_floor`, `modal.MAP_*`): each swing onto a
-tread (`stride.footholds`, `impedance._landings`), the robot's height over the
+tread (`treads.footholds`, `impedance._landings`), the robot's height over the
 incline, the scene `stairs` (0.15 x 0.30 m treads); the bench and the blind
 scenes: [scenarios](scenarios.md).
 
@@ -17,7 +17,7 @@ scenes: [scenarios](scenarios.md).
   J/m, 2.56 off): the flight told at 0 s where the robot starts (told at 0.5 s
   from the robot's place, the first riser stood 2.4 cm nearer than told); the
   robot's height over the floor's integral mean a stride behind the robot's
-  centre (`stride.floor_mean`: two heights' mean stepped 7.5 cm a nosing; the
+  centre (`treads.floor_mean`: two heights' mean stepped 7.5 cm a nosing; the
   mean ahead and behind read the legs 7.5 cm short at the telling, 45 and 23 N
   on the soles at 0.75 s, 0.5 m off the stairs' side); a foothold the band's
   point nearest the natural landing (the band's middle pulled a swing bound 4 mm
@@ -64,7 +64,7 @@ scenes: [scenarios](scenarios.md).
   table's rise axis (se2, in rebuild), a tread a beat.
 - The stairs takes judged on their own flight at the robot's size
   (`floor.TAKE_RISE_M` 0.21, `TAKE_RUN_M` 0.225, the window from the robot's
-  first tread, `scenarios.STAIRS_TAKE_S`): the robot climbs the five treads
+  first tread, `staged.STAIRS_TAKE_S`): the robot climbs the five treads
   0.25-0.3 m low (the legs read 1.4-2.2 units short the whole way, knees 85-135
   deg where the takes' land at 75-90), both knees at 168 of 171 N m and 20-23
   rad/s past the drive's 16.8 unloaded, the shoulders at their 51 N m 3-6 % of

@@ -202,7 +202,7 @@ rotor's pages and their demos. The board's findings: [FINDINGS](../FINDINGS.md).
   reads cost 18 ms of a 50 ms tick, over the 23 ms the other four already
   take, and the page froze and raced. Paced by the link.
 - The page's remaining jitter is the draw, not the link: the same 130 ms p99 on
-  the stand-in. `cross_section.put` runs 3 800 times a frame and re-ranks the
+  the stand-in. `Frame.put` runs 3 800 times a frame and re-ranks the
   cell's owner at each dot; settling the owner once a frame is held up by
   `gauges` writing `frame.owner` from outside the class.
 - The observer box's error beside a newer estimate: the page's sample replaced

@@ -8,14 +8,15 @@ main's hands, the edge landing kept (the ischia and the rooms taken out again on
 main: the lodge's chair errand, 0.47 m, rose and fell at 11.3 s with them, the
 bench's 0.45 m chair 3 of 3); a leg is let go whenever a seat bears the robot
 and the robot's text asks nothing of the soles, on the floor or off
-(`impedance._let_go`); the hands' share counts in the support's comparator; both
-hands are capped at their told share together (each alone, they took 0.84 of the
-share). The edge sit so: the seat 0.66 of the robot on two ischia (44-52 N each)
-and the thighs on the edge (66/40 N), soles 48/52 N, upright 1 deg; the chair
-scene 3 of 3. The hitch as text (`acts._hitch`: reach, brace, hitch at the
-kernel's -0.16 m/s, the deep rest; `acts._egress` before the rise's lean), aimed
-at the robot's ischia over the seat's middle, 0.115 m deeper (0.42 legs), moved
-the hips 0 (0.263 -> 0.253 legs) square; the chair scene 1 of 3:
+(`machine.moves.emancipation`); the hands' share counts in the support's
+comparator; both hands are capped at their told share together (each alone,
+they took 0.84 of the share). The edge sit so: the seat 0.66 of the robot on two
+ischia (44-52 N each) and the thighs on the edge (66/40 N), soles 48/52 N,
+upright 1 deg; the chair scene 3 of 3. The hitch as text, not kept (reach,
+brace, hitch at the kernel's -0.16 m/s, the deep rest; an egress before the
+rise's lean), aimed at the robot's ischia over the seat's middle, 0.115 m
+deeper (0.42 legs), moved the hips 0 (0.263 -> 0.253 legs) square; the chair
+scene 1 of 3:
 
 - Fists swung back low met the seat's front face, 2.5 cm ahead of the edge;
   reached over the edge a fist's radius up, both land (26-35 N), one 5 cm behind

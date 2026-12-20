@@ -19,7 +19,8 @@ anti_spasm_supervisor.lisp):
   33, 151, 33, 52, 37, 56 N -, the step's scale 0.44 to 0.93 and back, neck and
   head at +-51.3 N m pass by pass; the seat let go, the neck slams to -120.8 deg
   at 2 114 deg/s. Neck, head, shoulders and ankles have no stop in MuJoCo, their
-  setpoints a room (`sprung._Q_LIM`: the neck -20 to 26 deg).
+  setpoints a room of the law's own (the neck -20 to 26 deg; now
+  `drives.TRAVEL`).
 - Standing at a corner of the robot's way: the left shoulder at the 58 N m clamp
   for 0.3 s, the arm wheeled -8 -> -232 deg (the arm's room ends at -65).
 - No count to hunt, nothing ringing: the robot's encoders are MuJoCo's exact

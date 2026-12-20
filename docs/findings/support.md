@@ -49,7 +49,7 @@ law and step take the support. The robot's scenarios: [scenarios](scenarios.md).
   last round (wrench.md); the corner took 241-309 N along the normal and threw
   the robot on at 4-6.7 m/s^2 against -1 asked, a 0.27 m step; the other sole,
   the step's counterweight on one (W_COM 1000, W_SWING 30), rose to 0.34 m and
-  never landed. `wrench.pushed` takes every prop's normal as the world's up.
+  never landed. `clipped.pushed` takes every prop's normal as the world's up.
 - The step held to the band: the bed 10 -> 11 of 13 wobbles, the bed's two falls
   lying back (5.15, 6.24 s) gone. The robot sits deeper on the bed, the centre
   of mass 14 cm behind the soles' middle as the sit-up ends, and a rise waits

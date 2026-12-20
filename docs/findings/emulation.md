@@ -244,7 +244,7 @@ start and memory: [emulation_speed](emulation_speed.md). The board's findings:
 - The stand-in's link gave t1.5/t3.5 as 1750/4083, not the part's cycles, and
   the console's frames on all three ports.
 - `motion` and `applications` lay J, damping and the load through
-  `drive.model` on the emulated plant (`emu_world_model`, `emu_plant_reset`):
+  `Drive.model` on the emulated plant (`emu_world_model`, `emu_plant_reset`):
   the rotor bare or as asked, not the demo flywheel. The applications paper's
   servo and velocity cells trip the emulator at overcurrent, a cell further or
   nearer run to run (2 of 2, the night's tree as now); the motion paper's stop

@@ -81,7 +81,7 @@ crouch, the lean and the arms and leaves the rest the walk's.
 
 ### Played
 
-A pattern laid over the robot's walk said (`scenarios.PATTERN_S`, as the walk's
+A pattern laid over the robot's walk said (`staged.PATTERN_S`, as the walk's
 last entry has entered; the back ones over the walk back, on within 1.5 s of the
 walk's saying): the take's tempo, drive, arms, crouch and lean, the rest the
 walk's.
@@ -282,7 +282,7 @@ patch's standoff (chair 85 mm, bed 70).
   descent 2 cm short.
 - The robot's hips landed at the soles' back edge with the thighs clear of the
   seat's edge (`seated.landed`, `clear`), the pelvis turned square to the seat
-  and the arm on the seat's side ahead (`maneuver._envelope`): laid at the
+  and the arm on the seat's side ahead (`acts._envelope`): laid at the
   seat's dock grid the robot sits and holds 30 of 50 (16 before), rises 27 (8),
   falls 3 (18); said from every spot the chair 75 of 112 (67), 7 falls in the
   sit (16). Open: 20 placements never borne, 8 at the robot's root 0.14 m off

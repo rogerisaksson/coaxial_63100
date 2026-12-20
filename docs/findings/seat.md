@@ -28,7 +28,7 @@ carpal heels on the seat up to 0.20 of the robot, `appendage-admittance` seeking
 the heels down at 0.25 m/s): the deep sit waits for the arms as supports
 (`borne` leaves them out). Undone. The robot's fists onto the seat beside the
 hips (an arms worktree: the hands among `borne`'s supports, the seat's
-cross-fade and the lean reaching both arms back by `seated.hands`, 27 deg
+cross-fade and the lean reaching both arms back by the seat's hands, 27 deg
 upright, the soles' fade letting the arms hang): the shoulders follow to the
 degree, and the fists hang 0.27 m from the centre line - the shoulders' 0.148
 and the forearms' carry - where the lodge's seat is 0.22 m half-wide, 5 cm
@@ -147,7 +147,7 @@ struck 1.1 of the robot's weight at the slide's start, the step planning 0 N on
 the seat under a cap of 223 while the soles bore nothing, and the robot jumped.
 A lean asking the robot's hips up off the seat (the height the knee of the hips
 lifted by the sit's press) never began: rows that raise the robot wait while the
-capture point is off the soles (`waits.risen_back`), and seated deep the point
+capture point is off the soles (`waits.risen_rows`), and seated deep the point
 is off. A sole off the floor while something bears the robot hovering CLEAR_M
 over the floor beneath, no swing's clearance of what the sole met (branch
 `deep-sit-build`, 2c9904e7): the seven wobbles as before, 5 sit and 2 rise - the
@@ -176,7 +176,8 @@ The kernel's slide (`drive-tangential-coulomb-slide`) on the robot's loop: the
 robot's text's `(slide v)` (m/s along the way, forward +; `ortho.SLIDE` ->
 `latent.SLID`) names the regime, the pressing contacts' load capped at the
 regime's share of the robot's weight (`somatic.CAPS`: deeper 0.55, forward
-0.70); the step feels the slide (`wrench._patch`, `rounds.pushed`, wbc_patch.c):
+0.70); the step feels the slide (`pressed.patch`, `clipped.pushed`,
+wbc_patch.c):
 a point slipping along the floor's plane past SLIDE_M_S, along the said slide,
 has the kinetic friction against the slip, given, the point's rows up alone;
 stuck, or slipping against the say, the point is held still, the friction the
@@ -259,7 +260,7 @@ Tried on the Python step (`chair_py.py`, the step swapped in, falls to the digit
 as the C's) with the patch's centre (the felt forces' weighted point) held
 still: the sit held at every wobble and the rise twisted - the centre held while
 the robot's pelvis must move off, yaw +-0.25, one sole 350 N, knees -93 N m.
-Landed instead, in both (`wrench._patch`, wbc_patch.c): each contact's point
+Landed instead, in both (`pressed.patch`, wbc_patch.c): each contact's point
 held still and the force along the patch's normal pinned at the contact's share
 of what is felt (W_PIN, as a clipped force is held). The step's expectation of
 the two thighs stays within 5 N of the felt at every wobble; the chair bears the
