@@ -368,6 +368,18 @@ def _clear(things, at):
 CAPACITIES = (1, 2, 4, 8, 16, 32, 64)
 
 
+def _arrays(kept):
+    """`_boxes`' arrays of the things `kept`, a row each, none padded: the house's shell its own halves and the robot's
+    half width off, any other thing grown by that width."""
+    np = _np()
+    shell = np.array([t[0] in classes.SHELL for t in kept], bool)
+    c = np.array([(t[1][0], t[1][2]) for t in kept], float).reshape(-1, 2)
+    axes = np.array([((t[3][0][0], t[3][2][0]), (t[3][0][2], t[3][2][2])) for t in kept], float).reshape(-1, 2, 2)
+    half = (np.array([(t[2][0], t[2][2]) for t in kept], float).reshape(-1, 2)
+            + np.where(shell, 0.0, figure.WIDE_HALF)[:, None])
+    return c, axes, half, np.where(shell, figure.WIDE_HALF, 0.0)
+
+
 def _boxes(things, doors=False):
     """(centres (C, 2), axes (C, 2, 2), halves (C, 2), each one's distance off (C,)) of `things` the robot may not
     stand in, slopes (and doors unless `doors`) out, padded to the least power-of-two capacity C by repeating the
@@ -379,12 +391,7 @@ def _boxes(things, doors=False):
         kept = [t for t in (things or ()) if t[0] not in skip and (
             t[0] in ('ditch', 'hole') or (t[1][1] + t[2][1] > voxels.STAND_M[0]
                                           and t[1][1] - t[2][1] < voxels.STAND_M[1]))]
-        shell = np.array([t[0] in classes.SHELL for t in kept], bool)
-        c = np.array([(t[1][0], t[1][2]) for t in kept], float).reshape(-1, 2)
-        axes = np.array([((t[3][0][0], t[3][2][0]), (t[3][0][2], t[3][2][2])) for t in kept], float).reshape(-1, 2, 2)
-        half = (np.array([(t[2][0], t[2][2]) for t in kept], float).reshape(-1, 2)
-                + np.where(shell, 0.0, figure.WIDE_HALF)[:, None])
-        off = np.where(shell, figure.WIDE_HALF, 0.0)
+        c, axes, half, off = _arrays(kept)
         more = (1 << max(len(c) - 1, 0).bit_length()) * bool(len(c)) - len(c)
         if more:
             c, axes, half, off = (np.concatenate([a, np.repeat(a[-1:], more, axis=0)]) for a in (c, axes, half, off))
