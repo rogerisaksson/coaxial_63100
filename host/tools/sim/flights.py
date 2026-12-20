@@ -19,6 +19,8 @@ sys.path.insert(0, HOST)
 
 #: The most a card may take, s, by kind.
 LIMIT_S = {'quad': 120.0, 'helicopter': 115.0, 'ornithopter': 115.0, 'aerobat': 160.0}
+#: The passes a second a card's flight is stepped at, as its suite's.
+PASSES_HZ = 120.0
 
 
 def _tilt(state):
@@ -47,7 +49,7 @@ def _rotary(kind):
     """(stages, seconds, landed, tilt) of the helicopter's or the ornithopter's card (`test_helicopter`)."""
     import importlib
     from machine.aircraft import aerobatics, aerokin
-    craft, dt = importlib.import_module('machine.aircraft.' + kind), 1.0 / 120.0
+    craft, dt = importlib.import_module('machine.aircraft.' + kind), 1.0 / PASSES_HZ
     sky, core, law = craft.Sky(), craft.Core(), aerokin.fresh()
     route, stages, tilt = aerobatics.routine(craft.CARD), [], 0.0
     for k in range(int(LIMIT_S[kind] / dt)):
@@ -65,7 +67,7 @@ def _rotary(kind):
 def _aerobat():
     """(stages, seconds, landed, tilt) of the aerobat's card on its airfield (`test_aerobat._routine`)."""
     from machine.aircraft import aerobat, aerobatics, aerokin, airfield
-    dt = 1.0 / 120.0
+    dt = 1.0 / PASSES_HZ
     sky, core, law = aerobat.Sky(airfield.solids()), aerobat.Core(), aerokin.fresh()
     sky.stand(False)
     route, stages, tilt = aerobatics.routine(aerobat.CARD), [], 0.0

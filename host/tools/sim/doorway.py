@@ -16,6 +16,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 #: The points along a capsule's axis its clearance is read at.
 STEPS = 50
+#: How far behind the doorway's line the robot starts, and how far past it the robot is through, m.
+START_M, THROUGH_M = 2.2, 0.6
 
 
 def ajar(world, gap, nominal):
@@ -44,7 +46,7 @@ def clearance(caps, k, box):
     return float((np.sqrt((out * out).sum(1)) - (caps['r0'][k] + s[:, 0] * (caps['r1'][k] - caps['r0'][k]))).min())
 
 
-def run(gap, seconds, x=0.75, z=2.2):
+def run(gap, seconds, x=0.75, z=START_M):
     from machine.body import bemf, capsules
     from machine.world import room
     from machine.way import wayfinder
@@ -65,7 +67,7 @@ def run(gap, seconds, x=0.75, z=2.2):
         rows.append((round(g['t'] - t0, 2), round(room.TO - float(q[2]), 3),
                      round(math.degrees(float(g['s']['q'][bemf.DRIVEN.index('waist')])), 1),
                      round(min(arms, default=math.inf), 4)))
-        return float(q[2]) > room.TO + 0.6
+        return float(q[2]) > room.TO + THROUGH_M
     passed = w.go(seconds, read)
     fell = w.s['fallen_at']
     return {'angle_deg': math.degrees(angle), 'passed': passed, 'fell': fell, 'rows': rows, 'bumps': w.bumps}

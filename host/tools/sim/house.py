@@ -31,19 +31,27 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.sim import RUN_S
 from tools.sim.house_watch import FURNITURE, Watch, named
+from tools.sim.told import WALK
 
 #: Each verb's goal, the rise said after it held REST_S, the seconds it may take and its rise may (from the bed's
 #: end the robot stands 18-22 s after it is said; F's errand test gives it 30); the door's out past its line
 #: (`out`).
 GOALS = {'sit_chair': ('seated', 'rise_chair', 35.0, 12.0), 'lie_bed': ('bed_rest', 'rise_bed', 45.0, 30.0),
          'exit_door': ('out', None, 40.0, 0.0)}
+#: Two trees' times are apart past this, s, a part's of them past this; this tool's own name in another tree.
+APART_S, PART_S, HERE = 0.3, 0.05, 'house.py'
 #: The robot's walk's seconds its joint groups' swings are judged against (`house_watch.GROUPS`).
 WALK_S = 8.0
+#: A run's commit on the relay, GB.
+RUN_GB = 0.4
 #: The groups a spasm is judged on: the robot's trunk's motion is the maneuver's own lean.
 SPASM = ('arms', 'neck')
 #: The robot's spots: a grid this fine, this clear of the furniture, four headings; a goal held this long, s.
 GRID_M, CLEAR_M, REST_S = 0.6, 0.45, 3.0
+#: A thing bears the robot past this share of its weight on it (`modal.PROP`), and no more under this one.
+PROPPED, UNPROPPED = 0.45, 0.05
 HEADINGS = tuple(0.5 * math.pi * k for k in range(4))
 #: The chair's dock sweep: off along its edge, the robot's root off it, the robot's heading off it.
 DOCK_GRID = ((-0.06, -0.03, 0.0, 0.03, 0.06), (0.14, 0.19), (-0.1, -0.05, 0.0, 0.05, 0.1))
@@ -53,7 +61,7 @@ def walked():
     """Each joint group's fastest swing and widest sweep over WALK_S of the robot's walk: a spasm's bound."""
     from machine.process import worker
     w = Watch(0.0, -1.0, 0.0)
-    worker.apply(w.s, {'twist': (0.69, 0.0, 0.0)})
+    worker.apply(w.s, {'twist': WALK})
     w.go(WALK_S)
     return w.spasm()
 
@@ -109,7 +117,7 @@ def _goal(w, goal, rise, limit, rise_s, t0, judged=None):
     from machine.process import sprung, worker
     g = w.g
     def borne(q):
-        return sprung.doing(g) == goal and float(g['y'][modal.PROP]) > 0.45
+        return sprung.doing(g) == goal and float(g['y'][modal.PROP]) > PROPPED
     reached = round(g['t'] - t0, 2) if w.go(limit - (g['t'] - t0), borne) else None
     if reached is not None:
         w.go(REST_S)
@@ -120,7 +128,7 @@ def _goal(w, goal, rise, limit, rise_s, t0, judged=None):
     if held and rise:
         worker.apply(w.s, {'say': rise})
         t2 = g['t']
-        if w.go(rise_s, lambda q: sprung.doing(g) in ('stand', 'rest') and float(g['y'][modal.PROP]) < 0.05):
+        if w.go(rise_s, lambda q: sprung.doing(g) in ('stand', 'rest') and float(g['y'][modal.PROP]) < UNPROPPED):
             up = round(g['t'] - t2, 2)
             w.go(REST_S)
     return reached, held, up
@@ -260,7 +268,7 @@ def _relayed(argvs, bench=None) -> list[dict]:
     """Each run its own process on the relay's batons (`focus.relay`), on `bench` (another tree's house.py) or this
     one: their lines' fields."""
     from tools.dev import focus
-    jobs = [focus.Job('house_%d' % k, [sys.executable, '-X', 'utf8', bench or os.path.abspath(__file__)] + a, 0.4, 900.0, None)
+    jobs = [focus.Job('house_%d' % k, [sys.executable, '-X', 'utf8', bench or os.path.abspath(__file__)] + a, RUN_GB, RUN_S, None)
             for k, a in enumerate(argvs)]
     lines = [[ln for ln in (text or '').splitlines() if ln.startswith('{')] for _job, text, _code, _s in focus.relay(jobs)]
     return [dict(json.loads(ln[-1])) if ln else dict(result='crashed', spasm={}) for ln in lines]
@@ -281,11 +289,11 @@ def paired(runs, rows, others):
         apart = [rows[k]['reached'] - others[k]['reached'] for k in both]
         lines.append('%s: here %s | there %s | paired %d: %+.2f s median, %+.2f mean (here faster %d, slower %d)' % (
             verb, tally(rows), tally(others), len(apart), statistics.median(apart) if apart else 0.0,
-            statistics.mean(apart) if apart else 0.0, sum(d < -0.3 for d in apart), sum(d > 0.3 for d in apart)))
+            statistics.mean(apart) if apart else 0.0, sum(d < -APART_S for d in apart), sum(d > APART_S for d in apart)))
         told = [k for k in both if rows[k].get('parts') is not None and others[k].get('parts') is not None]
         tags = sorted({t for k in told for t in list(rows[k]['parts']) + list(others[k]['parts'])})
         moved = [(t, sum(rows[k]['parts'].get(t, 0.0) - others[k]['parts'].get(t, 0.0) for k in told) / len(told)) for t in tags]
-        lines += ['   parts apart: ' + ', '.join('%s %+.2f' % m for m in moved if abs(m[1]) >= 0.05)] if told else []
+        lines += ['   parts apart: ' + ', '.join('%s %+.2f' % m for m in moved if abs(m[1]) >= PART_S)] if told else []
         lines += ['   flipped: ' + ' '.join('(%s %s %s) %s->%s' % (*runs[k][1:4], others[k].get('result'), rows[k].get('result'))
                                            for k in ks if rows[k].get('result') != others[k].get('result'))]
     return lines
@@ -339,9 +347,9 @@ def main(argv=None):
     for verb in sorted({a[4] for a in runs}) if args.parts and not args.docks else ():
         told = [r['parts'] for a, r in zip(runs, rows) if a[4] == verb and r.get('result') == 'ok' and r.get('parts')]
         mean = {t: sum(pt.get(t, 0.0) for pt in told) / len(told) for t in {t for pt in told for t in pt}} if told else {}
-        print('%s parts: %s' % (verb, ', '.join('%s %.2f' % kv for kv in sorted(mean.items(), key=lambda kv: -kv[1]) if kv[1] >= 0.05)), flush=True)
+        print('%s parts: %s' % (verb, ', '.join('%s %.2f' % kv for kv in sorted(mean.items(), key=lambda kv: -kv[1]) if kv[1] >= PART_S)), flush=True)
     if args.against and not args.docks:
-        others = _relayed(runs, os.path.join(os.path.abspath(args.against), 'host', 'tools', 'sim', 'house.py'))
+        others = _relayed(runs, os.path.join(os.path.abspath(args.against), 'host', 'tools', 'sim', HERE))
         print('\n'.join(paired(runs, rows, others)), flush=True)
     return 0
 

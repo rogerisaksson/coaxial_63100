@@ -28,6 +28,19 @@ GATE_BOUNDS = {
     'knee_min_deg': (-0.5, 35.0),
     'lift_asym': (0.0, 0.12),
 }
+#: How much of a walk its way's speed is meaned over, s.
+SPEED_S = 0.04
+#: On a belt: a foot stands where it goes back faster than this share of its fastest.
+BELT_STANCE = 0.2
+#: A foot without a toe in a take is this long, m; it stands flat in the lowest of this percentile of its ankle's heights.
+TOE_M, LOW_PERCENTILE = 0.15, 35
+#: A stride by autocorrelation: a period past this, s, is two where its half's is this share of its own.
+TWO_S, HALF_SHARE = 1.4, 0.7
+#: A steady stride: between these shares of the period, the other foot down between these of it, the pelvis turned less
+#: than this, deg.
+STRIDE_FROM, STRIDE_TO, OTHER_FROM, OTHER_TO, TURNED_DEG = 0.65, 1.35, 0.32, 0.68, 30.0
+#: The reference take's own stride, its frames, and how many the take has.
+TAKE_STRIDE, TAKE_FRAMES = (143, 213), 355
 
 
 def hof_scaling(mass=MASS_DEFAULT, leg=L0_DEFAULT, g=G):
@@ -44,7 +57,7 @@ def capture_point(times, com_along, vcom_along=None, leg=L0_DEFAULT, g=G):
     if vcom_along is None:
         v_star = np.gradient(c_star, tau) if len(tau) > 1 else np.zeros_like(c_star)
         if len(tau) > 10:
-            win = 2 * max(1, int(0.04 / max(float(np.median(np.diff(times))), 1e-4))) + 1
+            win = 2 * max(1, int(SPEED_S / max(float(np.median(np.diff(times))), 1e-4))) + 1
             if win > 3 and len(v_star) > win:
                 v_star = normal.mean(v_star, win)
     else:
@@ -84,7 +97,7 @@ def anatomical_frames(times, joints_places):
     r_hip = np.asarray(joints_places['RightUpLeg'], float)
     hips, mid = l_hip - r_hip, 0.5 * (l_hip + r_hip)
     flat = norm(hips * np.array([1.0, 0.0, 1.0]))
-    side = norm(normal.mean(flat, 2 * max(1, int(0.6 * rate)) + 1))
+    side = norm(normal.mean(flat, 2 * max(1, int(normal.PATH_S * rate)) + 1))
     ahead = norm(np.cross(side, up))
     if 'LeftToeBase' in joints_places and 'LeftFoot' in joints_places:
         foot_dir = np.asarray(joints_places['LeftToeBase'], float) - np.asarray(joints_places['LeftFoot'], float)
@@ -102,7 +115,7 @@ def anatomical_frames(times, joints_places):
         rel_r = -((np.asarray(joints_places['RightFoot'], float) - mid) * ahead).sum(axis=1)
         vl, vr = np.gradient(rel_l, t), np.gradient(rel_r, t)
         v_stance = np.maximum(0.0, np.maximum(vl, vr))
-        active = v_stance > 0.2 * float(np.max(v_stance) if len(v_stance) else 0.0)
+        active = v_stance > BELT_STANCE * float(np.max(v_stance) if len(v_stance) else 0.0)
         v_belt = float(np.median(v_stance[active])) * 0.75 if np.any(active) else 0.0
         v_along = v_along + v_belt
     dt = np.diff(t, prepend=t[0])
@@ -123,12 +136,12 @@ def anatomical_frames(times, joints_places):
         hip_p = np.asarray(joints_places[s + 'UpLeg'], float)
         knee_p = np.asarray(joints_places[s + 'Leg'], float)
         ankle_p = np.asarray(joints_places[s + 'Foot'], float)
-        toe_p = np.asarray(joints_places.get(s + 'ToeBase', ankle_p + ahead * 0.15), float)
+        toe_p = np.asarray(joints_places.get(s + 'ToeBase', ankle_p + ahead * TOE_M), float)
         rots[s + 'UpLeg'] = frame_from_y(x_hips, in_path(hip_p - knee_p))
         rots[s + 'Leg'] = frame_from_y(x_hips, in_path(knee_p - ankle_p))
         f_vec = norm(in_path(toe_p - ankle_p))
         pitch = np.arcsin(np.clip(f_vec[:, 1], -1.0, 1.0))
-        low_mask = ankle_p[:, 1] <= np.percentile(ankle_p[:, 1], 35)
+        low_mask = ankle_p[:, 1] <= np.percentile(ankle_p[:, 1], LOW_PERCENTILE)
         flat_pitch = float(np.median(pitch[low_mask])) if np.any(low_mask) else float(np.median(pitch))
         flat_yaw = float(np.median(f_vec[low_mask, 0])) if np.any(low_mask) else float(np.median(f_vec[:, 0]))
         dp, dyaw = pitch - flat_pitch, f_vec[:, 0] - flat_yaw
@@ -169,19 +182,19 @@ def stride_pairs(times, joints_places, xi_star):
     period = max(lags, key=acf, default=0)
     if not period:
         return []
-    if period >= int(1.4 * rate) and (period // 2) in lags and acf(period // 2) >= 0.7 * acf(period):
+    if period >= int(TWO_S * rate) and (period // 2) in lags and acf(period // 2) >= HALF_SHARE * acf(period):
         period //= 2
-    w, soft = max(2, int(0.3 * period)), 2 * int(rate / 40.0) + 1
+    w, soft = max(2, int(normal.PEAK_SHARE * period)), 2 * int(rate / normal.SOFT_HZ) + 1
     lands_l = [i for i in normal.peaks(normal.mean(sig['ankleLeft'], soft), w) if i < len(xi_star)]
     lands_r = [i for i in normal.peaks(normal.mean(sig['ankleRight'], soft), w) if i < len(xi_star)]
     pairs = []
     for a, b in zip(lands_l, lands_l[1:]):
-        if not (0.65 * period <= (b - a) <= 1.35 * period):
+        if not (STRIDE_FROM * period <= (b - a) <= STRIDE_TO * period):
             continue
         o_land = next((x for x in lands_r if a < x < b), None)
-        if o_land is None or not (0.32 <= (o_land - a) / float(b - a) <= 0.68):
+        if o_land is None or not (OTHER_FROM <= (o_land - a) / float(b - a) <= OTHER_TO):
             continue
-        if np.ptp(sig['turn'][a:b + 1]) < 30.0 and (xi_star[b] - xi_star[a]) >= 0.75:
+        if np.ptp(sig['turn'][a:b + 1]) < TURNED_DEG and (xi_star[b] - xi_star[a]) >= 0.75:
             pairs.append((a, b))
     return pairs
 
@@ -190,7 +203,7 @@ def canonical_stride(ref_times, ref_com, ref_rots, joints=EVAL_JOINTS, leg=L0_DE
     """Extract canonical steady-state gait cycle (phase in [0, 1) and rotations) from reference."""
     _, xi_star = capture_point(ref_times, ref_com, leg=leg)
     n = len(ref_times)
-    k0, k1 = (143, 213) if n == 355 else (0, n - 1)
+    k0, k1 = TAKE_STRIDE if n == TAKE_FRAMES else (0, n - 1)
     if ref_joints is not None:
         valid = stride_pairs(ref_times, ref_joints, xi_star)
         if valid:

@@ -14,6 +14,8 @@ from typing import Any
 
 GAIT_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'lisp', 'humanoid', 'gait_base.lisp')
 POSTURES_PATH = os.path.join(os.path.dirname(GAIT_PATH), 'postures_base.lisp')
+#: The variable a relay's job takes its knobs from; a compression's damping where `k` is given alone, a share of it, s.
+PARAMS_ENV, DAMPING_S = 'COAXIAL_PARAMS', 0.2
 
 
 def parse_spec(raw: Any = None) -> dict[str, Any]:
@@ -132,7 +134,7 @@ def arranged(spec: Any = None):
     """The texts and the stride's numbers as `spec` (and `COAXIAL_PARAMS`) have them (`tune.given`), or None."""
     from machine.law import rocker, se2, stride, vault
     from machine.texts import ortho, tune
-    cfg: dict[str, Any] = merged(parse_spec(spec), parse_spec(os.environ.get('COAXIAL_PARAMS')))
+    cfg: dict[str, Any] = merged(parse_spec(spec), parse_spec(os.environ.get(PARAMS_ENV)))
     if not cfg:
         return None
     spec = cfg
@@ -179,7 +181,7 @@ def arranged(spec: Any = None):
         j, z, _ = literal(gait, '(stiffness mode_axial_compression ')
         edits[(GAIT, j, z)] = float(spec['k'])
         j, z, _ = literal(gait, '(damping mode_axial_compression ')
-        edits[(GAIT, j, z)] = float(spec.get('c', 0.2 * float(spec['k'])))
+        edits[(GAIT, j, z)] = float(spec.get('c', DAMPING_S * float(spec['k'])))
     # a stride constant is bound by name where rocker and vault import it: set in each (the C table takes stride's)
     for key, name, scale in (('heel', 'HEEL_RAD', math.pi / 180.0), ('heelrate', 'HEEL_RAD_S', 1.0), ('flatk', 'FLAT_K', 1.0),
                              ('fold', 'FOLD_RAD', 1.0), ('dip', 'DIP_M', 1.0), ('ls', 'LAND_SHARE', 1.0), ('rise', 'RISE_U', 1.0),

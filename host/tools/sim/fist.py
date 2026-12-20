@@ -28,6 +28,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools.sim import puppet
 from tools.sim.puppet import JI, SIDES, Regime, both
 
+#: The fists bear this, N, planted this long at the least, s; pressed after this at the latest, s.
+BORNE_N, PLANTED_S, LATEST_S = 40.0, 0.3, 0.8
+#: A fist's lift: the elbow bent this far past its plant, deg, this long, s.
+LIFT_DEG, LIFT_S = 30.0, 0.3
+
 
 class Fist(Regime):
     """The seat scoot on the robot's fists: `plant_sh`/`elbow_in` deg the fists planted beside its hips, the
@@ -54,7 +59,7 @@ class Fist(Regime):
     def p_plant(self, el, sense):
         self.set(**both(shoulder=self.params['plant_sh'], elbow=self.params['elbow_in']))
         self.hips(self.params['sit_hip'], sense)
-        return 'press' if (sense['hands'] >= 40.0 and el > 0.3) or el > 0.8 else None
+        return 'press' if (sense['hands'] >= BORNE_N and el > PLANTED_S) or el > LATEST_S else None
 
     def p_press(self, el, sense):
         # the elbows straighten till the robot's fists bear `press` N of it: the seat keeps the rest (an angle
@@ -84,9 +89,9 @@ class Fist(Regime):
         return None
 
     def p_lift(self, el, sense):
-        self.set(**both(shoulder=self.params['plant_sh'] + 10.0, elbow=self.params['elbow_in'] + 30.0))
+        self.set(**both(shoulder=self.params['plant_sh'] + 10.0, elbow=self.params['elbow_in'] + LIFT_DEG))
         self.hips(self.params['sit_hip'], sense, 60.0)
-        return 'plant' if el > 0.3 else None
+        return 'plant' if el > LIFT_S else None
 
 
 def strokes(rows):

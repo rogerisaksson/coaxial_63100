@@ -53,13 +53,26 @@ TAIL = bytes.fromhex('f85a8c6adef5d97eece90ce3758f290b')
 
 #: A take's frames a second as GlobalSettings' TimeMode; another rate is custom (14).
 MODES = {120: 1, 100: 2, 60: 3, 50: 4, 48: 5, 30: 6, 24: 11}
+CUSTOM_MODE = 14
+#: A binary FBX: where its version stands and its header's length, bytes; from which version its nodes' ends are 64 bit.
+VERSION_AT, HEADER_BYTES, WIDE_FROM = 23, 27, 7500
+#: The versions a take is written as: the file's, its header's, a model's, a key's.
+VERSION, HEADER_VERSION, MODEL_VERSION, KEY_VERSION = 7400, 1003, 232, 4008
+#: The ids a take's objects are written under, none met twice: the bones' first, a bone's attribute's past its bone's, the
+#: stack's, its layer's, the curves' first, the document's.
+BONES_ID, ATTRIBUTE_PAST, STACK_ID, LAYER_ID = 3000000000, 50000, 3100000000, 3100000001
+CURVES_ID, DOCUMENT_ID = 3200000000, 3300000000
+#: A linear key's flags, and its weights as its 32 bits read.
+KEY_FLAGS, KEY_WEIGHTS = 24836, 9.419963346924634e-30
+#: The frames a second of a take of one; STAMP's year; the footer's zeros before its end, bytes.
+ALONE_FPS, YEAR, FOOT_ZEROS = 30.0, 1970, 120
 
 
 def nodes(data):
     """[(name, properties, children)] of an FBX's bytes: binary 7.x or ASCII."""
     if not data.startswith(b'Kaydara FBX Binary'):
         return _ascii(data.decode('utf-8', 'replace'))
-    head = '<QQQB' if struct.unpack_from('<I', data, 23)[0] >= 7500 else '<IIIB'
+    head = '<QQQB' if struct.unpack_from('<I', data, VERSION_AT)[0] >= WIDE_FROM else '<IIIB'
     size = struct.calcsize(head)
 
     def prop(pos):
@@ -94,7 +107,7 @@ def nodes(data):
             kids.append(kid)
         return (name, props, kids), end
 
-    out, pos = [], 27
+    out, pos = [], HEADER_BYTES
     while pos + size < len(data):
         top, pos = node(pos)
         if top is None:
@@ -277,9 +290,9 @@ def write(path, times, bones):
     times = np.asarray(times, float)
     stamps = np.round((times - times[0]) * KTIME).astype(np.int64)
     end, n = Long(int(stamps[-1])), len(times)
-    rate = (n - 1) / (times[-1] - times[0]) if n > 1 else 30.0
-    ids = {name: Long(3000000000 + k) for k, (name, *_rest) in enumerate(bones)}
-    stack, layer, free = Long(3100000000), Long(3100000001), [3200000000]
+    rate = (n - 1) / (times[-1] - times[0]) if n > 1 else ALONE_FPS
+    ids = {name: Long(BONES_ID + k) for k, (name, *_rest) in enumerate(bones)}
+    stack, layer, free = Long(STACK_ID), Long(LAYER_ID), [CURVES_ID]
     objects, links = [], []
 
     def curves(model, what, values, scale):
@@ -294,27 +307,27 @@ def write(path, times, bones):
             if np.ptp(values[:, k]) * scale < 1e-9:           # an axis at rest: its default
                 continue
             objects.append(('AnimationCurve', (Long(node + 1 + k), '\x00\x01AnimCurve', ''), [
-                ('Default', (0.0,)), ('KeyVer', (4008,)), ('KeyTime', (stamps,)),
+                ('Default', (0.0,)), ('KeyVer', (KEY_VERSION,)), ('KeyTime', (stamps,)),
                 ('KeyValueFloat', ((values[:, k] * scale).astype(np.float32),)),
-                ('KeyAttrFlags', (np.array([24836], np.int32),)),
-                ('KeyAttrDataFloat', (np.array([0.0, 0.0, 9.419963346924634e-30, 0.0],
+                ('KeyAttrFlags', (np.array([KEY_FLAGS], np.int32),)),
+                ('KeyAttrDataFloat', (np.array([0.0, 0.0, KEY_WEIGHTS, 0.0],
                                                np.float32),)),
                 ('KeyAttrRefCount', (np.array([n], np.int32),))]))
             links.append(('C', ('OP', Long(node + 1 + k), node, 'd|' + a)))
     for name, above, at, deg, places in bones:
         here = places[0] if places is not None else at
         turn = deg[0] if deg is not None else (0.0, 0.0, 0.0)
-        objects.append(('NodeAttribute', (Long(ids[name] + 50000), name + '\x00\x01NodeAttribute',
+        objects.append(('NodeAttribute', (Long(ids[name] + ATTRIBUTE_PAST), name + '\x00\x01NodeAttribute',
                                           'LimbNode'), [('TypeFlags', ('Skeleton',))]))
         objects.append(('Model', (ids[name], name + '\x00\x01Model', 'LimbNode'), [
-            ('Version', (232,)),
+            ('Version', (MODEL_VERSION,)),
             ('Properties70', (), [
                 _p('Lcl Translation', 'Lcl Translation', '', *(100.0 * float(v) for v in here)),
                 _p('Lcl Rotation', 'Lcl Rotation', '', *(float(v) for v in turn)),
                 _p('InheritType', 'enum', '', 1)]),
             ('Shading', (True,)), ('Culling', ('CullingOff',))]))
         links.extend([('C', ('OO', ids[name], ids[above] if above else Long(0))),
-                      ('C', ('OO', Long(ids[name] + 50000), ids[name]))])
+                      ('C', ('OO', Long(ids[name] + ATTRIBUTE_PAST), ids[name]))])
         if places is not None:
             curves(ids[name], 'Lcl Translation', np.asarray(places, float), 100.0)
         if deg is not None:
@@ -329,11 +342,11 @@ def write(path, times, bones):
     counts = {}
     for kind, _props_, _kids in objects:
         counts[kind] = counts.get(kind, 0) + 1
-    mode = MODES.get(int(round(rate)), 14)
+    mode = MODES.get(int(round(rate)), CUSTOM_MODE)
     top = [
         ('FBXHeaderExtension', (), [
-            ('FBXHeaderVersion', (1003,)), ('FBXVersion', (7400,)), ('EncryptionType', (0,)),
-            ('CreationTimeStamp', (), [('Version', (1000,)), ('Year', (1970,)), ('Month', (1,)),
+            ('FBXHeaderVersion', (HEADER_VERSION,)), ('FBXVersion', (VERSION,)), ('EncryptionType', (0,)),
+            ('CreationTimeStamp', (), [('Version', (1000,)), ('Year', (YEAR,)), ('Month', (1,)),
                                        ('Day', (1,)), ('Hour', (10,)), ('Minute', (0,)),
                                        ('Second', (0,)), ('Millisecond', (0,))]),
             ('Creator', ('coaxial_63100 tools/sim/fbx.py',))]),
@@ -345,8 +358,8 @@ def write(path, times, bones):
             _p('CoordAxis', 'int', 'Integer', 0), _p('CoordAxisSign', 'int', 'Integer', 1),
             _p('UnitScaleFactor', 'double', 'Number', 1.0), _p('TimeMode', 'enum', '', mode),
             _p('TimeSpanStart', 'KTime', 'Time', Long(0)), _p('TimeSpanStop', 'KTime', 'Time', end),
-            _p('CustomFrameRate', 'double', 'Number', float(rate) if mode == 14 else -1.0)])]),
-        ('Documents', (), [('Count', (1,)), ('Document', (Long(3300000000), 'Scene', 'Scene'), [
+            _p('CustomFrameRate', 'double', 'Number', float(rate) if mode == CUSTOM_MODE else -1.0)])]),
+        ('Documents', (), [('Count', (1,)), ('Document', (Long(DOCUMENT_ID), 'Scene', 'Scene'), [
             ('RootNode', (Long(0),))])]),
         ('References', (), []),
         ('Definitions', (), [('Version', (100,)), ('Count', (1 + sum(counts.values()),)),
@@ -356,11 +369,11 @@ def write(path, times, bones):
         ('Takes', (), [('Current', ('Take 001',)), ('Take', ('Take 001',), [
             ('FileName', ('Take_001.tak',)), ('LocalTime', (Long(0), end)),
             ('ReferenceTime', (Long(0), end))])])]
-    out = b'Kaydara FBX Binary  \x00\x1a\x00' + struct.pack('<I', 7400)
+    out = b'Kaydara FBX Binary  \x00\x1a\x00' + struct.pack('<I', VERSION)
     for node in top:
         out += _packed(len(out), *node)
     out += bytes(13) + FOOT + bytes(4)
-    out += bytes(16 - len(out) % 16) + struct.pack('<I', 7400) + bytes(120) + TAIL
+    out += bytes(16 - len(out) % 16) + struct.pack('<I', VERSION) + bytes(FOOT_ZEROS) + TAIL
     with open(path, 'wb') as f:
         f.write(out)
 

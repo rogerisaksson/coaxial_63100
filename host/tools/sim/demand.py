@@ -29,6 +29,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 #: What a part may be asked of its limit.
 PAST = 2.0 / 3.0
+#: The most a scene's or a scenario's own run may take, s.
+RUN_S = 1800.0
 #: A scene: (the gym's entries, each at its second - 'walk' the robot's walk from rest -, a shove's N,
 #: its seconds); a shove comes at SHOVE_AT s from each of WAYS, deg round the robot.
 SCENES = {'walk': ('walk', 0.0, 51.0), 'hop': ((('hop', 1.0),), 0.0, 6.0),
@@ -220,9 +222,9 @@ def main(argv=None):
     here = [sys.executable, '-X', 'utf8', os.path.abspath(__file__)]
     if args.scenarios:
         from tools.sim import scenarios
-        jobs = [focus.Job(n, here + ['--scenario', n], 1.5, 1800.0) for n in scenarios.SCENARIOS]
+        jobs = [focus.Job(n, here + ['--scenario', n], 1.5, RUN_S) for n in scenarios.SCENARIOS]
     else:
-        jobs = [focus.Job('%s@%d' % (scene, way), here + ['--scene', scene, '--way', str(way)], 1.5, 1800.0)
+        jobs = [focus.Job('%s@%d' % (scene, way), here + ['--scene', scene, '--way', str(way)], 1.5, RUN_S)
                 for scene, (_asked, shove, _s) in SCENES.items() for way in (WAYS if shove else (0,))]
     rows = {}
     for job, text, code, _seconds in focus.relay(jobs):

@@ -24,12 +24,18 @@ from tools.dev import arithmetic
 
 arithmetic.hold()
 
+from tools.sim import WOBBLE_RAD
+from tools.sim.dimensions import BUILD_ENV
+from tools.sim.leaves_robust import EXAMPLES_S
+
 #: Default scenarios covering sway identification, walk/101-103 bands, walk_leap, tree and lodge chair.
 SCENARIOS = ('sway', 'walk', '101-103', 'walk_leap', 'tree', 'lodge')
 #: Ankle joints profiled from `drives.boxes` and `drives.eso_d`.
 ANKLES = ('left_ankle', 'right_ankle', 'left_ankle_roll', 'right_ankle_roll')
 #: Thresholds: sole contact load (N), short bounce window (s), Nyquist chatter jump (N m).
 TOUCH_N, BOUNCE_S, CHATTER_NM = 20.0, 0.015, 1.5
+#: How long a walk is played, s, and the windows measured: the walk's, the examples', the leap's, the tree's.
+WALK_TO_S, WALK_WINDOW, EXAMPLES_WINDOW, LEAP_WINDOW, TREE_WINDOW = 20.0, (11.0, 15.0), (6.5, 9.5), (5.0, 9.0), (4.5, 7.5)
 
 
 def _rms(values):
@@ -195,11 +201,11 @@ def probe_one(name, trace=None):
 
     if name in ('walk', '101-103'):
         if name == 'walk':
-            said, text, to_s, win = ['stand@0.5', 'sway@2', 'step@5', 'walk@9'], None, 20.0, (11.0, 15.0)
+            said, text, to_s, win = ['stand@0.5', 'sway@2', 'step@5', 'walk@9'], None, WALK_TO_S, WALK_WINDOW
         else:
             with open(mechatronics.EXAMPLES, encoding='utf-8') as f:
                 text = f.read()
-            said, to_s, win = ['#101@1', '#102@3', '#103@6'], 5.8, (6.5, 9.5)
+            said, to_s, win = ['#101@1', '#102@3', '#103@6'], EXAMPLES_S, EXAMPLES_WINDOW
         plan = sim_ortho.planned(said, text)
         looked = sim_ortho.looked(plan, to_s)
         band = looked.get('band', {})
@@ -221,8 +227,8 @@ def probe_one(name, trace=None):
 
     if name in ('walk_leap', 'tree'):
         sc_name = 'play_walk_leap' if name == 'walk_leap' else 'tree'
-        wobble = 0.0002 if name == 'tree' else 0.0
-        win = (5.0, 9.0) if name == 'walk_leap' else (4.5, 7.5)
+        wobble = WOBBLE_RAD if name == 'tree' else 0.0
+        win = LEAP_WINDOW if name == 'walk_leap' else TREE_WINDOW
         mtr, jm = _Meter(*win, trace), {}
 
         def laid(s):
@@ -296,12 +302,12 @@ def main(argv=None):
     if args.rtask:
         from tools.sim import leaves_robust
         if args.robot:
-            os.environ['COAXIAL_ROBOT'] = args.robot
+            os.environ[BUILD_ENV] = args.robot
         print('ROBUST_TASK ' + json.dumps(leaves_robust.probe_robust_task(args.rtask, probe_one)))
         return 0
     if args.one:
         if args.robot:
-            os.environ['COAXIAL_ROBOT'] = args.robot
+            os.environ[BUILD_ENV] = args.robot
         print('LEAVES ' + json.dumps(probe_one(args.one, tuple(args.trace) if args.trace else None)))
         return 0
     from tools.dev import focus

@@ -30,6 +30,13 @@ from tools.sim.engram_scenes import (SCENES, apply_wobble, eval_bed, eval_chair,
 
 arithmetic.hold()
 
+#: How long before its last command a stunt's checkpoint is taken, and where in a stunt without one, s.
+BEFORE_S, ALONE_S = 0.01, 0.4
+#: The yaws a sweep's trials start turned by, rad: the second of two, the outer of three, the most of more.
+PAIR_RAD, TRIPLE_RAD, SPREAD_RAD = 0.025, 0.03, 0.04
+#: Where a variant that was never like its take is sorted: after every distance.
+LAST = 999.0
+
 
 def setup_stunt_checkpoint(stunt_key, sight=False):
     """Place `stunt_key`'s scene, advance up to its final maneuver command, and capture checkpoint."""
@@ -46,7 +53,7 @@ def setup_stunt_checkpoint(stunt_key, sight=False):
             worker.readied(s)
         scenarios.placed(s, scene)
         ordered = sorted(((float(at), stunts.told(c)) for at, c in plan), key=lambda x: x[0])
-        split_t = max(0.0, ordered[-1][0] - 0.01) if ordered else 0.4
+        split_t = max(0.0, ordered[-1][0] - BEFORE_S) if ordered else ALONE_S
         pre = [(at, cmd) for at, cmd in ordered if at < split_t]
         idx = 0
         while s['g']['t'] < split_t - 1e-9 and s['fallen_at'] is None:
@@ -240,11 +247,11 @@ def _wobble_samples(samples, seed):
     if samples <= 1:
         return (0.0,)
     if samples == 2:
-        return (0.0, 0.025)
+        return (0.0, PAIR_RAD)
     if samples == 3:
-        return (-0.03, 0.0, 0.03)
+        return (-TRIPLE_RAD, 0.0, TRIPLE_RAD)
     rng = random.Random(seed)
-    return tuple([0.0] + [round(rng.uniform(-0.04, 0.04), 4) for _ in range(samples - 1)])
+    return tuple([0.0] + [round(rng.uniform(-SPREAD_RAD, SPREAD_RAD), 4) for _ in range(samples - 1)])
 
 
 def run_sweep(scenes=None, quick=False, samples=3, seed=7, workers=None, chunk_size=2,
@@ -303,7 +310,7 @@ def run_sweep(scenes=None, quick=False, samples=3, seed=7, workers=None, chunk_s
             'reasons': reasons,
         })
     summary.sort(key=lambda r: (r['scene'], -r['pass_rate'],
-                                999.0 if math.isnan(r['mean_stunt_far']) else r['mean_stunt_far'],
+                                LAST if math.isnan(r['mean_stunt_far']) else r['mean_stunt_far'],
                                 r['max_jerk']))
     return {'trials': trials, 'summary': summary}
 

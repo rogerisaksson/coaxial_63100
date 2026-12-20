@@ -49,6 +49,12 @@ WINDOW_S, ATTACK_MS, RELEASE_MS, CLIP_JERK = 0.45, 105.0, (40.0, 600.0), 2.5e6
 NPERSEG, BAND_HZ = 256, (0.5, 12.0)
 #: A stride's least and most seconds (`normal.measured`'s lags).
 STRIDE_S = (0.5, 2.5)
+#: A stride's two steps over the seconds of a minute; two soles, mm, off half a sole, m.
+STEPS_A_MIN, SOLES_MM = 120.0, 4e3
+#: The percentile a signal's reach is read at, and the atlas's ceiling's; the trunk's cutoff where its line never falls, Hz.
+REACHED, CEILING, CUTOFF_HZ = 95, 98, 4.5
+#: The ZMP's counter-bias a radian of the thorax's, mm.
+ZMP_MM = 120.0
 STANCE_L, STANCE_R, SWING_L = (0.05, 0.25), (0.55, 0.75), (0.65, 0.85)
 UP = np.array([0.0, 1.0, 0.0])
 
@@ -101,7 +107,7 @@ def soa(times, joints):
     hips = j['LeftUpLeg'] - j['RightUpLeg']
     mid = 0.5 * (j['LeftUpLeg'] + j['RightUpLeg'])
     flat = hips * [1.0, 0.0, 1.0]
-    side = normal.mean(flat / np.linalg.norm(flat, axis=1)[:, None], 2 * max(1, int(0.6 * rate)) + 1)
+    side = normal.mean(flat / np.linalg.norm(flat, axis=1)[:, None], 2 * max(1, int(normal.PATH_S * rate)) + 1)
     side /= np.linalg.norm(side, axis=1)[:, None]
     ahead = np.cross(side, UP)
     if ((j['LeftToeBase'] - j['LeftFoot']) * ahead).sum() < 0.0:
@@ -160,7 +166,7 @@ def _clock(soa_):
     f = np.fft.rfftfreq(16 * len(x), 1.0 / rate)
     line = np.abs(np.fft.rfft(x * np.hanning(len(x)), 16 * len(x))) * (f >= 1.0 / STRIDE_S[1]) * (f <= 1.0 / STRIDE_S[0])
     period = rate / float(f[int(np.argmax(line))])
-    spread = lambda v: np.percentile(v, 95) - np.percentile(v, 5)
+    spread = lambda v: np.percentile(v, REACHED) - np.percentile(v, 5)
     lands = {s: peaks(soa_['calc_%s_x' % s], 0.5 * period, 0.25 * spread(soa_['calc_%s_x' % s])) for s in 'lr'}
     lifts = {s: peaks(-soa_['toe_%s_x' % s], 0.5 * period, 0.25 * spread(soa_['toe_%s_x' % s])) for s in 'lr'}
     if len(lands['l']) < 2 or not len(lands['r']):
@@ -182,7 +188,7 @@ def _clock(soa_):
         phase[a:b] = np.arange(b - a) / (b - a)
     jerk = np.abs(np.gradient(np.gradient(np.gradient(soa_['calc_l_z'], 1.0 / rate), 1.0 / rate), 1.0 / rate))
     off = abs(float(np.median(gate))) > 2.0 * float(np.std(gate)) + 1.0 / float(np.median(np.diff(lands['l'])))
-    return {'bpm': 120.0 / float(np.median(strides)), 'duty': float(np.median(duty)), 'gate': float(np.median(gate)),
+    return {'bpm': STEPS_A_MIN / float(np.median(strides)), 'duty': float(np.median(duty)), 'gate': float(np.median(gate)),
             'stride-mm': float(np.median(steps)), 'vault-mm': float(np.median(vault)),
             'phase-apart': math.tau * (0.5 + float(np.median(gate))), 'phase-off': off,
             'jitter-ms': 1e3 * float(np.std(strides)),
@@ -195,7 +201,7 @@ def _coronal(soa_, phase):
     amplitude as a sine's, rad."""
     on = lambda w: (phase > w[0]) & (phase < w[1])
     track = abs(float(np.median(soa_['calc_l_y'][on(STANCE_L)]) - np.median(soa_['calc_r_y'][on(STANCE_R)])))
-    bow = max(0.0, float(np.percentile(np.abs(soa_['calc_l_y'][on(SWING_L)]), 95)) - 0.5 * track)
+    bow = max(0.0, float(np.percentile(np.abs(soa_['calc_l_y'][on(SWING_L)]), REACHED)) - 0.5 * track)
     return {'track': track, 'bow': bow, 'lfo': math.sqrt(2.0) * float(np.std(soa_['iliac_roll']))}
 
 
@@ -234,9 +240,9 @@ def _axial(soa_, stride_s):
     lag = int(np.argmax(np.correlate(arm, pelvis, 'full'))) - (len(arm) - 1)
     atlas = soa_['atlas_pitch']
     return {'lumbar': float(np.mean(soa_['lumbar_pitch'])), 'thorax': float(np.mean(soa_['thorax_pitch'])),
-            'cutoff': float(f[band][under[0]]) / soa_['time'] if len(under) else 4.5,
+            'cutoff': float(f[band][under[0]]) / soa_['time'] if len(under) else CUTOFF_HZ,
             'lag': (lag / rate * soa_['time'] * math.tau / stride_s) % math.pi, 'arm': math.sqrt(2.0) * float(np.std(arm)),
-            'atlas': float(np.mean(atlas)), 'ceiling': float(np.percentile(np.abs(atlas - atlas.mean()), 98)),
+            'atlas': float(np.mean(atlas)), 'ceiling': float(np.percentile(np.abs(atlas - atlas.mean()), CEILING)),
             'cranio': float(np.clip(np.mean(soa_['cranio_vel_norm']), 0.0, 1.0))}
 
 
@@ -266,8 +272,8 @@ def emitted(name, got, ref):
     the suite's nominal moved by the take's change off `ref`'s, so `ref` emits the nominal; a
     duck of 0 mm none; a take striding under two soles steps in place, no walk to emit."""
     c, rc = got['clock'], ref['clock']
-    if not c['stride-mm'] >= 4e3 * poise.HALF_M:
-        raise ValueError('steps in place: a stride of %.0f mm, under two soles %.0f' % (c['stride-mm'], 4e3 * poise.HALF_M))
+    if not c['stride-mm'] >= SOLES_MM * poise.HALF_M:
+        raise ValueError('steps in place: a stride of %.0f mm, under two soles %.0f' % (c['stride-mm'], SOLES_MM * poise.HALF_M))
     co, rco = got['coronal'], ref['coronal']
     sc, rsc = got['sidechain'], ref['sidechain']
     ax, rax = got['axial'], ref['axial']
@@ -313,7 +319,7 @@ def emitted(name, got, ref):
         {duck}(apply-filter-bank
           (dc-bias         :target :l4-l5-lumbar    :offset-rad {n['lumbar'] + ax['lumbar'] - rax['lumbar']:.4f} :q-factor 0.50)
           (dc-bias         :target :c7-t12-thoracic :offset-rad {n['thorax'] + ax['thorax'] - rax['thorax']:.4f} :q-factor 0.80
-                           :zmp-counter-bias-x-mm {-120.0 * (ax['thorax'] - rax['thorax']):.1f})
+                           :zmp-counter-bias-x-mm {-ZMP_MM * (ax['thorax'] - rax['thorax']):.1f})
           (butterworth-lpf :target :c7-t12-thoracic :cutoff-hz {n['cutoff'] * ax['cutoff'] / rax['cutoff']:.2f} :slope-db 12)
           (phase-delay     :target :glenohumeral    :phase-lag-rad {n['lag'] + ax['lag'] - rax['lag']:.4f} :gain-db {n['gain-db'] + 20.0 * math.log10(ax['arm'] / rax['arm']):.2f})
           (dc-bias         :target :c1-c2-atlas     :offset-rad {n['atlas'] + ax['atlas'] - rax['atlas']:.4f} :ceiling-rad {ax['ceiling']:.4f})

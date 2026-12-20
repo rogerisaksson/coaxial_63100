@@ -33,7 +33,7 @@ from machine.process import sprung
 from machine.errors import MachineError
 from tools import REPO
 from tools.dev import background
-from tools.sim import cmaes, fbx, gvs, look, looks, normal, strides
+from tools.sim import SHARD, cmaes, fbx, gvs, look, looks, normal, strides
 from tools.sim import ortho as sim_ortho
 
 MODULES = {'stride': stride, 'poise': poise, 'impedance': impedance, 'modal': modal, 'latent': latent}
@@ -289,7 +289,7 @@ def run_batch(asked, file_path, to, ref_path, candidates):
     with tempfile.TemporaryDirectory() as tmp:
         jobs = []
         for k in range(n_shards):
-            shard_path = os.path.join(tmp, 'shard_%d.json' % k)
+            shard_path = os.path.join(tmp, SHARD % k)
             items = [[i, candidates[i]] for i in range(k, len(candidates), n_shards)]
             with open(shard_path, 'w', encoding='utf-8') as f:
                 json.dump({'asked': asked, 'file': file_path, 'to': to, 'ref': ref_path, 'items': items}, f)

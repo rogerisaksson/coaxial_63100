@@ -40,6 +40,8 @@ RELEASE_M, RELEASE_K = 0.0175, 700.0
 #: A leap is one that lasts LEAPT passes: the robot's soles' loads cross `leap.TOUCH_N` twice
 #: in the 3 ms they leave the floor in.
 LEAPT = 20
+#: The trace begins this long before the throw, s.
+BEFORE_S = 0.05
 
 
 def _eased(u):
@@ -143,7 +145,7 @@ def hop(push=PUSH, hops=1, core=False, trace=False, release=True, inner='pd', fr
         stance = ''.join('S' if k else '-' for k in ask['stance'])
         if not rec['stances'] or rec['stances'][-1] != stance:
             rec['stances'].append(stance)
-        if trace and int(round(now * 1000)) % 10 == 0 and now >= AT_S + LOAD_S - 0.05:
+        if trace and int(round(now * 1000)) % 10 == 0 and now >= AT_S + LOAD_S - BEFORE_S:
             w, x, _y, z = (float(v) for v in s['turns'][0]['quat'])
             rec['rows'].append(
                 '%6.3f  com %+6.1f mm %+5.2f m/s  ask %+6.1f  loads %5.0f %5.0f  laid %5.0f %5.0f  %s  '

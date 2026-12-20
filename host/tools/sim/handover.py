@@ -33,11 +33,19 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.sim.handovers import planned, ran_special, run_specs, run_sweep
+from tools.sim.handovers import LANDED, planned, ran_special, run_specs, run_sweep
 from tools.sim.knobs import arranged, merged, parse_spec
 
-#: A sole has landed at this share of the robot's weight; the window measured, s; a stance before, s.
-LANDED, FROM_S, TO_S, STANCE_S = 0.2, 6.0, 12.0, 0.45
+#: The window measured, s; a stance before a landing, s, the moment just before one and the time on from one.
+FROM_S, TO_S, STANCE_S, JUST_S, ON_S = 6.0, 12.0, 0.45, 0.05, 0.15
+#: The ankle ahead of its sole's middle, m (`leap.MIDDLE`); the least height the pendulum of the ZMP is taken at, m.
+MIDDLE_M, LOW_M = 0.031, 0.3
+#: A pass is counted where the hip asks past this, N m; the percentile the worst of a walk is told by.
+HIP_NM, WORST = 108.0, 99
+#: A sole rolls on its heel past this, rad; a landing's early third, and its middle ends, s.
+HEELED_RAD, MIDDLE_S = 0.03, 0.3
+#: The trace round a landing: from eight of these before to three after, s.
+TRACE_S = 0.03
 
 
 def ran(spec, trace=False, play='w12 -3', entries=None, window=(FROM_S, TO_S), at=None, right=False, record=None, wobble=0.0):
@@ -93,7 +101,7 @@ def ran(spec, trace=False, play='w12 -3', entries=None, window=(FROM_S, TO_S), a
         rot, hips, tilt = np.asarray(fr[modal.ROT]).reshape(3, 3), np.asarray(y[modal.HIP]).reshape(2, 3), np.asarray(y[modal.TILT])
         spoke = np.stack([np.sin(tilt), 0.0 * tilt, np.cos(tilt)], axis=1)
         inward = np.stack([np.cos(tilt), 0.0 * tilt, -np.sin(tilt)], axis=1)
-        leg = (hips - soles) @ rot.T - modal.ANKLE_H * spoke + 0.031 * inward
+        leg = (hips - soles) @ rot.T - modal.ANKLE_H * spoke + MIDDLE_M * inward
         tau = g['got']['tau']
         log['t'].append(t)
         log['ld'].append([float(x) / float(fr[modal.WEIGHT]) for x in g['loads']])
@@ -104,7 +112,7 @@ def ran(spec, trace=False, play='w12 -3', entries=None, window=(FROM_S, TO_S), a
         log['hips'].append(list(hips[:, 1] - fr[modal.FLOOR]))
         log['dip'].append(list(a[modal.DIP]))
         # the ask's ZMP along the robot's way against each sole: -acc_along / omega^2 from its centre, less the sole's place
-        om2 = modal.G / max(float(c[1]) - float(fr[modal.FLOOR]), 0.3)
+        om2 = modal.G / max(float(c[1]) - float(fr[modal.FLOOR]), LOW_M)
         zmp_rel = -float(np.asarray(a[modal.COM_ACC]) @ rot[0]) / om2
         log['zmp'].append([zmp_rel - float(((soles - c) @ rot.T)[b, 0]) for b in (0, 1)] + [float(np.asarray(a[modal.COM_ACC]) @ rot[0])])
         log['along'].append(list(((soles - c) @ rot.T)[:, 0]))
@@ -179,7 +187,7 @@ def _summed(log, seen, row, trace, from_s, to_s, at_s=None, *, right=False):
     if from_s in pos and to_s in pos:
         row['v'] = round(math.hypot(pos[to_s][0] - pos[from_s][0], pos[to_s][1] - pos[from_s][1]) / (to_s - from_s), 3)
     dt = float(np.median(np.diff(A['t'])))
-    back, b10, b5, fwd = (int(round(s / dt)) for s in (STANCE_S, 0.10, 0.05, 0.15))
+    back, b10, b5, fwd = (int(round(s / dt)) for s in (STANCE_S, 0.10, JUST_S, ON_S))
     events, at = [], []
     for b in (0, 1):
         o = 1 - b
@@ -195,23 +203,23 @@ def _summed(log, seen, row, trace, from_s, to_s, at_s=None, *, right=False):
                     tauh_5=A['tau_h'][i - b5, o], land_knee=A['knee'][i, b], knee_min=A['knee'][i:hi, b].min(), land_vs=A['vs'][i, b],
                     ahead=A['along'][i, b], behind=A['along'][i, o], trail_tilt=A['tilt'][i, o], trail_heeled=A['heeled'][i, o],
                     peak_ld=A['ld'][i:hi, b].max()))
-    row.update(events=len(events), hip_passes=int((A['tau_h'] > 108.0).sum()), hip_p99=round(float(np.percentile(A['tau_h'], 99)), 1),
-               ank_p99=round(float(np.percentile(np.abs(A['tau_a']), 99)), 1), knee_p99=round(float(np.percentile(np.abs(A['tau_k']), 99)), 1))
+    row.update(events=len(events), hip_passes=int((A['tau_h'] > HIP_NM).sum()), hip_p99=round(float(np.percentile(A['tau_h'], WORST)), 1),
+               ank_p99=round(float(np.percentile(np.abs(A['tau_a']), WORST)), 1), knee_p99=round(float(np.percentile(np.abs(A['tau_k']), WORST)), 1))
     if events:
         row.update({k: round(float(np.median([e[k] for e in events])), 3) for k in events[0]})
     row['clamp'] = seen['clamp']
     row.update(planned(A, at, dt, fwd, b10, LANDED))
     lands = sorted(A['t'][i] for i, _b in at)
     passes = {}
-    for i, b in zip(*np.nonzero(A['tau_h'] > 108.0)):
+    for i, b in zip(*np.nonzero(A['tau_h'] > HIP_NM)):
         since = min([A['t'][i] - t for t in lands if t <= A['t'][i]] or [-1.0])
-        kind = '%s %s %s' % ('swing' if A['st'][i, b] < 0.5 else ('heel' if A['heeled'][i, b] > 0.03 else 'flat'),
-                             '+' if A['tau_hs'][i, b] > 0 else '-', 'early' if since < 0.1 else ('mid' if since < 0.3 else 'late'))
+        kind = '%s %s %s' % ('swing' if A['st'][i, b] < 0.5 else ('heel' if A['heeled'][i, b] > HEELED_RAD else 'flat'),
+                             '+' if A['tau_hs'][i, b] > 0 else '-', 'early' if since < 0.1 else ('mid' if since < MIDDLE_S else 'late'))
         passes[kind] = passes.get(kind, 0) + 1
     row['passes'] = passes
-    row['pelvis_pitch_pp'] = round(float(np.percentile(A['pitch'][:, 0], 99) - np.percentile(A['pitch'][:, 0], 1)), 1)
-    row['head_pitch_pp'] = round(float(np.percentile(A['pitch'][:, 2], 99) - np.percentile(A['pitch'][:, 2], 1)), 1)
-    row['pelvis_roll_pp'] = round(float(np.percentile(A['pitch'][:, 3], 99) - np.percentile(A['pitch'][:, 3], 1)), 1)
+    row['pelvis_pitch_pp'] = round(float(np.percentile(A['pitch'][:, 0], WORST) - np.percentile(A['pitch'][:, 0], 1)), 1)
+    row['head_pitch_pp'] = round(float(np.percentile(A['pitch'][:, 2], WORST) - np.percentile(A['pitch'][:, 2], 1)), 1)
+    row['pelvis_roll_pp'] = round(float(np.percentile(A['pitch'][:, 3], WORST) - np.percentile(A['pitch'][:, 3], 1)), 1)
     row['pitch_max_at'] = [round(float(A['t'][i]), 2), round(float(A['pitch'][i, 0]), 1)] if (i := int(np.argmax(np.abs(A['pitch'][:, 0])))) >= 0 else None
     row['head_max_at'] = [round(float(A['t'][i]), 2), round(float(A['pitch'][i, 2]), 1)] if (i := int(np.argmax(np.abs(A['pitch'][:, 2])))) >= 0 else None
     row['tilt_g_max_at'] = [round(float(A['t'][i]), 2), round(float(A['tilt_g'][i]), 1)] if (i := int(np.argmax(A['tilt_g']))) >= 0 else None
@@ -221,18 +229,18 @@ def _summed(log, seen, row, trace, from_s, to_s, at_s=None, *, right=False):
         row['rel_knee'] = round(float(np.median([A['knee'][i, b] for i, b in offs])), 1)
         row['rel_ld'] = round(float(np.median([A['ld'][i, b] for i, b in offs])), 2)
     leaf = np.abs(A['leaf'])
-    row['leaf_deg_p99'] = round(float(np.percentile(leaf, 99)), 1)
-    row['ahead_p99'], row['motor_p99'], row['drive_p99'] = (round(float(np.percentile(np.abs(A['ahead'][:, :2]), 99)), 4),
-                                                            round(float(np.percentile(np.abs(A['ahead'][:, 2:4]), 99)), 1),
-                                                            round(float(np.percentile(np.abs(A['ahead'][:, 4:6]), 99)), 1))
-    row['ankle_kp'], row['pd_err_p99'], row['feed_p99'] = (round(float(A['ahead'][-1, 6]), 1), round(float(np.percentile(np.abs(A['ahead'][:, 7]), 99)), 4),
-                                                          round(float(np.percentile(np.abs(A['ahead'][:, 8]), 99)), 1))
-    row['leaf_J_p99'] = round(float(0.5 * A['leaf_k'].max() * np.radians(np.percentile(leaf, 99)) ** 2), 1)
+    row['leaf_deg_p99'] = round(float(np.percentile(leaf, WORST)), 1)
+    row['ahead_p99'], row['motor_p99'], row['drive_p99'] = (round(float(np.percentile(np.abs(A['ahead'][:, :2]), WORST)), 4),
+                                                            round(float(np.percentile(np.abs(A['ahead'][:, 2:4]), WORST)), 1),
+                                                            round(float(np.percentile(np.abs(A['ahead'][:, 4:6]), WORST)), 1))
+    row['ankle_kp'], row['pd_err_p99'], row['feed_p99'] = (round(float(A['ahead'][-1, 6]), 1), round(float(np.percentile(np.abs(A['ahead'][:, 7]), WORST)), 4),
+                                                          round(float(np.percentile(np.abs(A['ahead'][:, 8]), WORST)), 1))
+    row['leaf_J_p99'] = round(float(0.5 * A['leaf_k'].max() * np.radians(np.percentile(leaf, WORST)) ** 2), 1)
     if offs and lands:
         row['toe_tilt'] = round(float(np.median([A['tilt'][i, b] for i, b in offs])), 1)
         row['double_s'] = round(float(np.median([min([A['t'][i] - t for t in lands if t <= A['t'][i]] or [-1.0]) for i, _b in offs])), 3)
         row['begun'] = round(float(np.median([max(A['begun'][min(i + 3, len(A['t']) - 1), b], A['begun'][i, b]) for i, b in offs])), 3)
-    row['lead_p99'] = round(float(np.percentile(np.abs(A['lead']), 99)), 3)
+    row['lead_p99'] = round(float(np.percentile(np.abs(A['lead']), WORST)), 3)
     row['period'] = round(float(np.median(np.diff(lands))), 3) if len(lands) > 2 else None
     starts = sorted(A['t'][i] for b in (0, 1) for i in range(1, len(A['t'])) if A['off'][i - 1, b] < 0.5 <= A['off'][i, b])
     row['rhythm_s'] = round(float(np.median(np.diff(starts))), 3) if len(starts) > 2 else None
@@ -244,7 +252,7 @@ def _summed(log, seen, row, trace, from_s, to_s, at_s=None, *, right=False):
         i, b = clean[min(6, len(clean) - 1)]
         o = 1 - b
         row['trace'] = ['t ld_o ld_b qp_o qp_b st_o off_o knee_o knee_b tilt_o tipped_o hip acc pre_o tauk_o taua_o tauh_o tauh_b sole_o_up sacc_up sacc_along along_o heeled_o hip_o hip_b dip_o dip_b zmp_o zmp_b acc_along vx drive cruise push leaf_o hat_o feed_o drive_o ratek_o rel_o']
-        for j in range(max(0, i - 8 * int(round(0.03 / dt))), min(len(A['t']), i + 3 * int(round(0.03 / dt)) + 1), max(1, int(round(0.01 / dt)))):
+        for j in range(max(0, i - 8 * int(round(TRACE_S / dt))), min(len(A['t']), i + 3 * int(round(TRACE_S / dt)) + 1), max(1, int(round(0.01 / dt)))):
             row['trace'].append(' '.join('%.3g' % x for x in (
                 A['t'][j] - A['t'][i], A['ld'][j, o], A['ld'][j, b], A['qp'][j, o], A['qp'][j, b], A['st'][j, o], A['off'][j, o],
                 A['knee'][j, o], A['knee'][j, b], A['tilt'][j, o], A['sw'][j, 3 + o], A['hip'][j], A['acc'][j], A['pre'][j, o],

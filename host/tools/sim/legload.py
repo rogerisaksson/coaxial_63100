@@ -41,6 +41,8 @@ CELL_DEG = 5
 #: end to be a still one the robot's weight has to explain, and how long a scenario's start is left out of both -
 #: its figure settling -, s.
 MEAN_S, KEPT_S, SETTLE_S = 0.02, 1.0, 0.5
+#: A peak is told where it is past this many of the mean load.
+PEAK_X = 1.25
 #: The segment past each joint, whose force from the segment before it is read (a side's where it has sides).
 OUTER = {'knee': 'shank', 'elbow': 'forearm', 'hip_yaw': 'hip_yaw', 'hip_roll': 'hip_roll', 'hip': 'thigh',
          'spine_roll': 'spine_roll', 'spine': 'torso', 'neck': 'neck', 'head': 'head', 'shoulder': 'upper_arm'}
@@ -359,7 +361,7 @@ def main(argv=None):
             print('   in      %s' % '  '.join('%s %s' % ('FxFyFzMxMyMz'[2 * k:2 * k + 2], name)
                                               for k, name in enumerate(got['in'])))
             print('   peaks   %s' % '  '.join('%s %.0f (%s, %.0f ms)' % ('FxFyFzMxMyMz'[2 * k:2 * k + 2], v, name, 1e3 * s)
-                                              for k, (v, name, s) in enumerate(got['spike']) if v > 1.25 * got['mean'][k]))
+                                              for k, (v, name, s) in enumerate(got['spike']) if v > PEAK_X * got['mean'][k]))
             print('   fell    force %s N | moment %s N m' % (' '.join('%5.0f' % v for v in got['fell'][:3]),
                                                              ' '.join('%4.0f' % v for v in got['fell'][3:])))
             for k, name, kept, bound in got['wedged']:

@@ -33,6 +33,16 @@ sample_rotations_at_phase = _so3.sample_rotations_at_phase
 _frame_from_y, _norm, _robot_phase, _stride_pairs = (
     _so3.frame_from_y, _so3.norm, _so3.robot_phase, _so3.stride_pairs)
 
+#: A first step aborted in place, shares of the leg: the foot's lift, its height down again, how far apart the feet then
+#: are; the body's way on a landing is a step's past.
+LIFTED, LANDED, IN_PLACE, STEPPED = 0.035, 0.012, 0.08, 0.12
+#: How far the capture point goes, legs, before a start is committed to its walk.
+COMMITTED = 0.35
+#: The fewest samples a start's own signals are read over; the percentile a foot's clearance is told by.
+ACTIVE_MIN, CLEAR_PERCENTILE = 20, 95
+#: The fewest frames a walk is judged on.
+FRAMES_MIN = 30
+
 
 def _first_step_star(times, joints_places, xi_star):
     """Dimensionless step length (ankle separation / L0) at the very first foot landing."""
@@ -43,22 +53,22 @@ def _first_step_star(times, joints_places, xi_star):
     ly = np.asarray(joints_places['LeftFoot'], float)[:, 1]
     ry = np.asarray(joints_places['RightFoot'], float)[:, 1]
     clr_max = np.maximum(ly - np.min(ly), ry - np.min(ry))
-    lifted = np.flatnonzero(clr_max > 0.035 * leg)
+    lifted = np.flatnonzero(clr_max > LIFTED * leg)
     if len(lifted):
         k0 = int(lifted[0])
-        landed = np.flatnonzero(clr_max[k0:] < 0.012 * leg)
+        landed = np.flatnonzero(clr_max[k0:] < LANDED * leg)
         if len(landed):
             k_land = k0 + int(landed[0])
             sep_0 = float(sig['ankleLeft'][0] - sig['ankleRight'][0])
             sep_land = float(abs((sig['ankleLeft'][k_land] - sig['ankleRight'][k_land]) - sep_0) / leg)
-            if sep_land < 0.08:
+            if sep_land < IN_PLACE:
                 return sep_land
-    soft = 2 * max(1, int(rate / 40.0)) + 1
+    soft = 2 * max(1, int(rate / normal.SOFT_HZ)) + 1
     w = max(2, int(0.25 * rate))
     candidates = []
     for s, o in (('Left', 'Right'), ('Right', 'Left')):
         for idx in normal.peaks(normal.mean(sig['ankle' + s], soft), w):
-            if idx < len(xi_star) and (xi_star[idx] - xi_star[0]) >= 0.12 and sig['ankle' + s][idx] > 0.01 * leg:
+            if idx < len(xi_star) and (xi_star[idx] - xi_star[0]) >= STEPPED and sig['ankle' + s][idx] > 0.01 * leg:
                 step_val = float((sig['ankle' + s][idx] - sig['ankle' + o][idx]) / leg)
                 candidates.append((idx, step_val))
     if not candidates:
@@ -85,7 +95,7 @@ def capture_gates(times, com_along, joints_places=None, leg=L0_DEFAULT, gps_rad=
     tau, xi_star = capture_point(times, com_along, leg=leg)
     dxi = np.gradient(xi_star, tau) if len(tau) > 2 else np.ones_like(tau)
     # Dimensionless time to commit to ballistic capture velocity (dxi/dtau >= 0.25) AND advance xi* by >= 0.35 L0
-    committed = np.flatnonzero((dxi >= 0.25) & ((xi_star - xi_star[0]) >= 0.35))
+    committed = np.flatnonzero((dxi >= 0.25) & ((xi_star - xi_star[0]) >= COMMITTED))
     init_tau = float(tau[committed[0]] - tau[0]) if len(committed) else float(tau[-1] - tau[0]) + 10.0
     # After initial unweighting, fraction of samples where forward capture progression stalls
     active_start = tau[committed[0]] if len(committed) else (tau[0] + min(2.0, 0.25 * (tau[-1] - tau[0])))
@@ -110,12 +120,12 @@ def capture_gates(times, com_along, joints_places=None, leg=L0_DEFAULT, gps_rad=
             sig, _r, _l, _lp = normal.signals(times, joints_places)
             if arm_deg != arm_deg:
                 arm_deg = float(max(np.ptp(sig['armLeft']), np.ptp(sig['armRight'])))
-            act_m = active if int(np.sum(active)) >= 20 else np.ones(len(times), dtype=bool)
+            act_m = active if int(np.sum(active)) >= ACTIVE_MIN else np.ones(len(times), dtype=bool)
             knee_min_deg = _signed_knee_min(sig, joints_places, act_m)
             ly = np.asarray(joints_places['LeftFoot'], float)[act_m, 1]
             ry = np.asarray(joints_places['RightFoot'], float)[act_m, 1]
-            cl_l = float(np.percentile(ly - np.min(ly), 95))
-            cl_r = float(np.percentile(ry - np.min(ry), 95))
+            cl_l = float(np.percentile(ly - np.min(ly), CLEAR_PERCENTILE))
+            cl_r = float(np.percentile(ry - np.min(ry), CLEAR_PERCENTILE))
             lift_asym = abs(cl_l - cl_r) / max(cl_l + cl_r, 1e-6)
     metrics = {
         'gps_deg': math.degrees(gps_rad),
@@ -190,7 +200,7 @@ def evaluate_simulation(ref_path, duration=15.0, joints=EVAL_JOINTS, tolerance=M
             pelvis_quat = figure.quat(float(q[0]), float(q[1]), float(q[2]), float(q[3]))
             frames_list.append(figure.frames(angles, tuple(float(x) for x in d.qpos[0:3]), pelvis_quat))
 
-    if len(robot_times) < 30:
+    if len(robot_times) < FRAMES_MIN:
         sys.stderr.write("ERROR: Simulation did not generate enough walking frames!\n")
         return 1
 

@@ -40,6 +40,8 @@ PAGE_GB = 1.0
 #: A page's process cut after this long, s, and a build waited for this long: the robot's page drew 1000 frames
 #: in 250 s, a fresh tree's builds took 114 s.
 PAGE_S = 1200.0
+#: A MB, bytes; how long a recording's writers are waited out, and how often they are counted, s.
+MB, WRITTEN_S, POLL_S = 2 ** 20, 30.0, 0.05
 #: A page's process: the page drawn `n` frames, then its private MB, its objects and their kinds on stderr.
 CHILD = r'''
 import collections, faulthandler, gc, json, sys
@@ -61,7 +63,7 @@ def private_mb():
     """This process's private memory, MB (its unique set where the system tells no private bytes)."""
     import psutil
     info = psutil.Process().memory_info()
-    return (getattr(info, 'private', None) or psutil.Process().memory_full_info().uss) / 2 ** 20
+    return (getattr(info, 'private', None) or psutil.Process().memory_full_info().uss) / MB
 
 
 def collected():
@@ -135,9 +137,9 @@ def recordings(count=3, passes=60):
             for _ in range(passes):
                 worker.stepped(s)
             worker.apply(s, {'record': None})
-        until = time.monotonic() + 30.0
+        until = time.monotonic() + WRITTEN_S
         while len(_writers(me)) > ran and time.monotonic() < until:
-            time.sleep(0.05)
+            time.sleep(POLL_S)
         sizes = [os.path.getsize(os.path.join(folder, name)) for name in sorted(os.listdir(folder))]
     return {'hooks': len(s['each']) - hooks, 'writers': len(_writers(me)) - ran, 'sizes': sizes}
 

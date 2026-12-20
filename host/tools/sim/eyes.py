@@ -20,6 +20,8 @@ import numpy as np
 
 #: A thing told within this of a prop is its.
 NEAR_M = 0.5
+#: How far round a point its voxels' column, and its things, are told, m; the robot stands under this, m/s.
+COLUMN_M, ROUND_M, STILL_M_S = 0.2, 0.6, 0.05
 
 
 def _room():
@@ -77,7 +79,7 @@ def visible(props, eye, floor_m, ceil_m, far_m):
     return out
 
 
-def column(chart, x, z, r=0.2):
+def column(chart, x, z, r=COLUMN_M):
     """The robot's map's evidence over the floor within `r` m of (x, z), a layer a row up to a metre: the points
     in its voxels, the looks that told them and that saw through them, how many are occupied - where a thing is
     lost."""
@@ -93,7 +95,7 @@ def column(chart, x, z, r=0.2):
                 chart.free[:, j][disc].sum(), occ[:, j][disc].sum(), disc.sum()))
 
 
-def near(things, x, z, r=0.6):
+def near(things, x, z, r=ROUND_M):
     """The robot's things whose footprint lies within `r` m of (x, z): each one's kind, class (`wholes.named`), box,
     top and bottom, whether it is seen clear over, seats the robot, has a back (`affordance`)."""
     from machine.eyes import wholes
@@ -265,7 +267,7 @@ def errand(seconds=20.0, still=False):
                         else 'explore' if st['explore'] else 'rest')
                 trail.append('%s/%s' % (phase, kind))
             let_go = g['t'] if let_go is None and phase == 'settle' else let_go
-            if let_go is not None and stood is None and math.hypot(g['est']['vel'][0], g['est']['vel'][2]) < 0.05:
+            if let_go is not None and stood is None and math.hypot(g['est']['vel'][0], g['est']['vel'][2]) < STILL_M_S:
                 stood = g['t']
         print('   the robot\'s looks (phase/gaze): %s' % ', '.join('%s x%d' % (k, sum(1 for _ in grp)) for k, grp in itertools.groupby(trail)))
         print('   the robot\'s gaze let go at %s s, it stood at %s s' % (None if let_go is None else round(let_go - t0, 2),

@@ -23,6 +23,8 @@ sys.path.insert(0, HOST)
 PAGE = os.path.join(os.path.dirname(HOST), 'docs', 'BOM.md')
 #: The endings of the lines that are an amount - metres of tube, kilograms of filament - and no count.
 AMOUNTS = (', m', ', kg')
+#: How far a trunnion's pin lies inside its bearing's radius, m; a list's line on the page, characters.
+PIN_IN_M, LINE_COLS = 0.002, 78
 
 
 def parts(lib=None):
@@ -40,7 +42,7 @@ def parts(lib=None):
         out['inverter %d mm' % round(1e3 * drives.INVERTERS[inverter][0])] += 1
     rows = [(m, members.judge(*m)) for m in members.members()]
     for (name, _kind, length, _load, section, _laminate, r), _j in members.tubes(rows):
-        size = (2e3 * r, round(1e3 * (r - math.sqrt(max(r * r - section[2] / math.pi, 0.0))), 3))   # its own wall
+        size = (members.ACROSS_MM * r, round(1e3 * (r - math.sqrt(max(r * r - section[2] / math.pi, 0.0))), 3))   # its own wall
         sides = 1 if name.startswith(('pelvis', 'spine', 'torso', 'neck', 'boom')) else 2
         out['tube %gx%g mm' % size] += sides
         out['tube %gx%g mm, m' % size] += sides * length
@@ -48,31 +50,31 @@ def parts(lib=None):
     for kind in linkage.RODS:
         if kind in kinds:
             n = len(linkage.joints(kind))
-            out['rod %g mm, bent' % (2e3 * linkage.ROD_R)] += n
+            out['rod %g mm, bent' % (members.ACROSS_MM * linkage.ROD_R)] += n
             out['rod end'] += 2 * n
             out['crank, printed'] += n
     for kind in linkage.PLANAR:
         if kind in kinds:
             n = len(linkage.joints(kind))
-            out['rod %g mm' % (2e3 * linkage.ROD_R)] += n
+            out['rod %g mm' % (members.ACROSS_MM * linkage.ROD_R)] += n
             out['rod end'] += 2 * n
             out['crank and horn, printed plates'] += 2 * n
     for kind, (r1, r2, _off) in linkage.BELTS.items():
         if kind in kinds:
             n = len(linkage.joints(kind))
-            out['belt, pulleys %g/%g mm' % (2e3 * r1, 2e3 * r2)] += n
+            out['belt, pulleys %g/%g mm' % (members.ACROSS_MM * r1, members.ACROSS_MM * r2)] += n
             out['pulley'] += 2 * n
     for kind, r in linkage.BEVELS.items():
         if kind in kinds:
-            out['bevel pair %g mm' % (2e3 * r)] += len(linkage.joints(kind))
+            out['bevel pair %g mm' % (members.ACROSS_MM * r)] += len(linkage.joints(kind))
     for kind, ratio in linkage.GEARS.items():
         if kind in kinds:
             out['spur pair 1:%.2f' % ratio] += len(linkage.joints(kind))
     r, half, _z = skeleton.BEARING
-    out['bearing %gx%g mm, the hips\' roll' % (2e3 * r, 2e3 * half)] += 4
-    out['pin %g mm, the hips\' trunnions' % (2e3 * (r - 0.002))] += 4
-    out['pin %g mm, the ankles\' crosses' % (2e3 * skeleton.CROSS[1])] += 4
-    out['pin %g mm, the trunk\'s roll' % (2e3 * skeleton.TRUNK_R['spine_roll'][0])] += 2
+    out['bearing %gx%g mm, the hips\' roll' % (members.ACROSS_MM * r, members.ACROSS_MM * half)] += 4
+    out['pin %g mm, the hips\' trunnions' % (members.ACROSS_MM * (r - PIN_IN_M))] += 4
+    out['pin %g mm, the ankles\' crosses' % (members.ACROSS_MM * skeleton.CROSS[1])] += 4
+    out['pin %g mm, the trunk\'s roll' % (members.ACROSS_MM * skeleton.TRUNK_R['spine_roll'][0])] += 2
     frame = mechatronics.robot().get('frame', {})
     for row in mechatronics.print_table().values():
         out['print, %s' % frame.get('print', 'printed')] += row['sides']
@@ -97,8 +99,8 @@ def family_parts(n=3):
         k = next((i for i in fam if first <= i <= last), first)
         rr, t = members.TUBES[k]
         sides = 1 if name.startswith(('pelvis', 'spine', 'torso', 'neck', 'boom')) else 2
-        out['tube %gx%g mm' % (2e3 * rr, 1e3 * t)] += sides
-        out['tube %gx%g mm, m' % (2e3 * rr, 1e3 * t)] += sides * length
+        out['tube %gx%g mm' % (members.ACROSS_MM * rr, 1e3 * t)] += sides
+        out['tube %gx%g mm, m' % (members.ACROSS_MM * rr, 1e3 * t)] += sides * length
     return sorted(out.items())
 
 
@@ -128,7 +130,7 @@ def text():
                 "low side, till the bought drive's own is measured." % (
                     frame['housing'], 1e3 * float(frame['housing_wall_m']))]
         out += ['', '## The frame, as it is put together', '']
-        out += [textwrap.fill(line, 78, initial_indent='- ', subsequent_indent='  ') for line in said]
+        out += [textwrap.fill(line, LINE_COLS, initial_indent='- ', subsequent_indent='  ') for line in said]
     return '\n'.join(out) + '\n'
 
 

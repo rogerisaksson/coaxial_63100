@@ -36,6 +36,7 @@ from motor.loads import APC20x10E, Propeller
 from motor.pmsm import TWO_PI, Parameters
 from tools.cores import drive as H
 from tools.cores.build import cached
+from tools.sim import SHARD
 
 TS = inverter.TS
 #: The links flown, V.
@@ -70,6 +71,13 @@ KNOBS = {'bw_i': (300.0, 2500.0, True),     # current loop, Hz
 #: A shard on the relay: its commit, GB, its time at most, s, and how many a baton - a slow one
 #: is then not a sweep's whole tail.
 SHARD_GB, SHARD_S, SHARDS_A_BATON = 0.6, 3600.0, 4
+#: How far a drawn plant lies from its design's parameter, least and most, shares of it: its d inductance and its q over
+#: its d, its dead time, its resistance, its magnets' flux, its dead time's knee, its propeller's torque.
+LD_X, LQ_X, DEAD_X, R_X, FLUX_X, KNEE_X, PROP_X = (0.75, 1.25), (1.05, 1.5), (0.8, 1.2), (0.9, 1.45), (0.9, 1.1), (0.7, 1.4), (0.8, 1.2)
+#: The rotor's angle as the observer first has it, off by this at most, rad.
+START_OFF_RAD = 1.2
+#: The quantile a candidate's bad runs are told by; the first seed of the plants a best is verified on; a table's width.
+BAD, VERIFY_SEED, TABLE_COLS = 0.9, 7000, 200
 
 
 class _Worker:
@@ -103,16 +111,16 @@ def wrap(x):
 def draw(seed, vdc, motor=PLATINUM_5230SL, k_prop=APC20x10E.k):
     """A plant the controller was not told about."""
     u = random.Random(seed).uniform
-    ld = motor.ld * u(0.75, 1.25)
-    t_dead = inverter.T_DEAD * u(0.8, 1.2)
-    return {'r': motor.r * u(0.9, 1.45), 'ld': ld, 'lq': ld * u(1.05, 1.5),
-            'lambda': motor.lam * u(0.9, 1.1), 'pole_pairs': float(motor.poles),
+    ld = motor.ld * u(*LD_X)
+    t_dead = inverter.T_DEAD * u(*DEAD_X)
+    return {'r': motor.r * u(*R_X), 'ld': ld, 'lq': ld * u(*LQ_X),
+            'lambda': motor.lam * u(*FLUX_X), 'pole_pairs': float(motor.poles),
             'sat': motor.sat, 'i_sat': motor.i_sat,
             'j': motor.j * u(0.5, 2.0), 'b': motor.b * u(0.5, 2.0), 'load': 0.0,
             'v_dt': inverter.dead_time_volts(vdc, t_dead),
-            'i_knee': inverter.knee_amps(vdc, t_dead) * u(0.7, 1.4),
+            'i_knee': inverter.knee_amps(vdc, t_dead) * u(*KNEE_X),
             'vdc': vdc, 'noise': u(*inverter.NOISE_A), 'theta0': u(0.0, TWO_PI),
-            'sub': 4.0, 'theta_err0': u(-1.2, 1.2), 'k_prop': k_prop * u(0.8, 1.2)}
+            'sub': 4.0, 'theta_err0': u(-START_OFF_RAD, START_OFF_RAD), 'k_prop': k_prop * u(*PROP_X)}
 
 
 def design(knobs, vdc, motor=PLATINUM_5230SL, i_max=I_MAX, i_trip=I_TRIP,
@@ -307,7 +315,7 @@ def sweep(pool, jobs, progress=True):
     with tempfile.TemporaryDirectory() as tmp:
         shards = []
         for k in range(count):
-            path = os.path.join(tmp, 'shard_%d.json' % k)
+            path = os.path.join(tmp, SHARD % k)
             with open(path, 'w', encoding='utf-8') as f:
                 json.dump([[i, jobs[i]] for i in range(k, len(jobs), count)], f)
             shards.append(focus.Job('montecarlo %d' % k, [
@@ -372,7 +380,7 @@ def score(frame):
     keys = ['vdc'] + list(KNOBS)
     g = frame.groupby(keys)['cost']
     out = g.mean().to_frame('mean')
-    out['p90'] = g.quantile(0.9)
+    out['p90'] = g.quantile(BAD)
     out['runs'] = g.size()
     out['robust'] = out['mean'] + out['p90']
     return out.reset_index()
@@ -415,8 +423,8 @@ def verify(pool, best, draws=48, seed=5):
     for _, row in best.iterrows():
         knobs = {k: float(row[k]) for k in KNOBS}
         for s in range(draws):
-            jobs.append({'vdc': float(row.vdc), 'knobs': knobs, 'seed': 7000 + 100 * seed + s})
-            jobs.append({'vdc': float(row.vdc), 'knobs': knobs, 'seed': 7000 + 100 * seed + s, 'bemf_only': True})
+            jobs.append({'vdc': float(row.vdc), 'knobs': knobs, 'seed': VERIFY_SEED + 100 * seed + s})
+            jobs.append({'vdc': float(row.vdc), 'knobs': knobs, 'seed': VERIFY_SEED + 100 * seed + s, 'bemf_only': True})
     return sweep(pool, jobs)
 
 
@@ -434,7 +442,7 @@ def main():
         shard(args.shard, args.lib)
         return 0
     import pandas as pd
-    pd.set_option('display.width', 200)
+    pd.set_option('display.width', TABLE_COLS)
     t0 = time.perf_counter()
     with pool(args.workers) as p:
         best, runs = search(p, args.vdc, args.candidates, args.draws, args.refine)

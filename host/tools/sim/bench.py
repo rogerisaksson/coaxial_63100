@@ -22,6 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 WOBBLES = ('0', '0.0002', '-0.0002')
 #: The polar's force, N.
 SHOVE_N = '80'
+#: The tool that runs one scenario, beside this one.
+RUNNER = 'scenarios.py'
 #: A kept replay replayed in its own process on the tree at its third argument, its line as JSON:
 #: a relay's job runs in this tree, and `-c` imports from there.
 REPLAYED = ('import csv, json, sys; sys.path.insert(0, sys.argv[3]); from tools.sim import replay; '
@@ -38,7 +40,7 @@ def jobs(host, sets=()):
         [sys.executable, '-c', 'import json; from tools.sim import scenarios as s; print(json.dumps([list(s.SCENARIOS), '
          '[n for n in s.SHOVES if n.split("_")[1] == "%s"]]))' % SHOVE_N], cwd=host, text=True).strip().splitlines()[-1])
     scenes, shoves = names
-    one, said = [sys.executable, '-X', 'utf8', os.path.join(host, 'tools', 'sim', 'scenarios.py'), '--one'], [
+    one, said = [sys.executable, '-X', 'utf8', os.path.join(host, 'tools', 'sim', RUNNER), '--one'], [
         '--set=' + s for s in sets]
     out = [focus.Job('%s@%s' % (n, w), one + [n, '--wobble', w] + said, timeout=900.0) for n in scenes for w in WOBBLES]
     out += [focus.Job('%s@0' % n, one + [n, '--wobble', '0'] + said, timeout=900.0) for n in shoves]

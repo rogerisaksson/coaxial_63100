@@ -24,6 +24,9 @@ from tools.sim.fbx import take
 #: the walk's; TRIM_S off each end, where the robot gathers pace or slows. A take travelling less than
 #: IN_PLACE_M walks on the spot: all of it is measured, ahead of the robot's hips' line.
 WALKING, TURN_DEG, TRIM_S, IN_PLACE_M = 0.6, 15.0, 0.5, 1.0
+#: The hips' line lies across the path past this cosine; a stride comes more often than this, Hz; a foot is down this
+#: near its lowest, m; the shares of a thigh's length the gap between the two is read at.
+ACROSS, STRIDE_HZ, DOWN_M, ALONG = 0.7, 0.3, 0.03, (0.15, 0.4, 0.7, 1.0)
 
 
 def _mean(a, n):
@@ -69,13 +72,13 @@ def walked(times, joints):
         travel = np.cross(hips.mean(0), up)
     ahead = (travel - up * travel[1]) / np.linalg.norm(travel - up * travel[1])
     left = np.cross(up, ahead)
-    if np.median(hips @ left / np.linalg.norm(hips, axis=1)) < 0.7:
+    if np.median(hips @ left / np.linalg.norm(hips, axis=1)) < ACROSS:
         raise ValueError("the robot's hips' line is not across its path: a turning take, or a rig read wrong")
     roll = np.degrees(np.unwrap(np.arctan2(hips @ up, hips @ left)))      # + the robot's left hip up
     turn = np.degrees(np.unwrap(np.arctan2(hips @ ahead, hips @ left)))   # + the robot's left hip ahead
     spectrum = np.abs(np.fft.rfft((roll - roll.mean()) * np.hanning(len(roll))))
     freqs = np.fft.rfftfreq(len(roll), 1.0 / rate)
-    stride = freqs[np.argmax(np.where(freqs > 0.3, spectrum, 0.0))]
+    stride = freqs[np.argmax(np.where(freqs > STRIDE_HZ, spectrum, 0.0))]
     n = int(round(rate / stride))
 
     def off(p, axis):
@@ -83,11 +86,11 @@ def walked(times, joints):
         return ((p - _mean(p, n)) @ axis)[n // 2:len(p) - n // 2]
     shoulders = (j['LeftArm'] + j['RightArm']) / 2.0
     feet = [j['LeftFoot'] @ left, j['RightFoot'] @ left]
-    low = [p[:, 1] < p[:, 1].min() + 0.03 for p in (j['LeftFoot'], j['RightFoot'])]
+    low = [p[:, 1] < p[:, 1].min() + DOWN_M for p in (j['LeftFoot'], j['RightFoot'])]
     both = low[0] & low[1]
     thighs = np.array([min(np.linalg.norm((j['LeftUpLeg'][k] + (j['LeftLeg'][k] - j['LeftUpLeg'][k]) * u)
                                           - (j['RightUpLeg'][k] + (j['RightLeg'][k] - j['RightUpLeg'][k]) * w))
-                           for u in (0.15, 0.4, 0.7, 1.0) for w in (0.15, 0.4, 0.7, 1.0))
+                           for u in ALONG for w in ALONG)
                        for k in range(0, len(t), 4)])
     lean = np.degrees(np.arctan2((j['Neck'] - j['Spine']) @ ahead, (j['Neck'] - j['Spine']) @ up))
     return [('walked', t[-1] - t[0], 's'), ('speed', np.linalg.norm(travel) / (t[-1] - t[0]), 'm/s'),

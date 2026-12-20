@@ -7,6 +7,17 @@ HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 #: Robustness probe tasks (`--robust`): R1 Bode, R2 Lyapunov tube, R4/R5 continuous contract margins.
 ROBUST_TASKS = ('r1_bode', 'r2_wob_0', 'r2_wob_p', 'r2_wob_n', 'r5_walk', 'r5_101', 'r5_walk_leap',
                 'r5_run_leap', 'r5_lodge', 'r5_doorway')
+#: The Bode's band, Hz; the share of its stiffness a leaf is off by; the inertias past an ankle's spring, kg m^2.
+FROM_HZ, TO_HZ, OFF_X, PAST_KG_M2 = 0.2, 160.0, (0.80, 1.00, 1.20), (0.04, 1.5)
+#: A drive is at its limit past this share of it; the pelvis's turn is kept once in this, ms.
+SATURATED, KEPT_MS = 0.95, 50
+#: The spec's examples 101-103 played to here, s; a leap's play measured to here, s.
+EXAMPLES_S, LEAP_TO_S = 5.8, 14.0
+#: The margins' zeros: the pelvis's bob, m, least and most; a leap with its every stumble allowed; the pelvis in from the
+#: seat's front, m; none read.
+BOB_LEAST, BOB_MOST, LEAP_ROOM, SEAT_IN_M, UNREAD = 0.020, 0.070, 0.15, 0.180, -9.0
+#: What a unit of the seat's margin is, m.
+SEAT_M = 0.050
 
 
 def _bode_r1():
@@ -18,7 +29,7 @@ def _bode_r1():
     bx, g = gearbox.Boxes(np), sprung.laid(sprung.STACK_EVERY)
     wo, dnames = float(g['wo']), [JOINTS[int(j)] for j in g['joints']]
     sea_arr = g['drives'][1]['sea']
-    freqs = np.geomspace(0.2, 160.0, 320)
+    freqs = np.geomspace(FROM_HZ, TO_HZ, 320)
     s = 1j * 2.0 * np.pi * freqs
     i_3hz = int(np.argmin(np.abs(freqs - 3.0)))
     out = {}
@@ -31,7 +42,7 @@ def _bode_r1():
         trk, obs0 = float(bx.track[ji]), float(bx.observe[ji])
         wc0, jeff = (float(sea_arr[0, di]) if sea_arr.ndim == 2 else 0.0), float(g['jeff'][di])
         s_inf, g_inf, g3_min, pm_min = 0.0, 0.0, math.inf, 180.0
-        for scale in (0.80, 1.00, 1.20):
+        for scale in OFF_X:
             k = k0 * scale
             c = c0 * math.sqrt(scale)
             obs = obs0 * math.sqrt(scale)
@@ -43,7 +54,7 @@ def _bode_r1():
             g_st = z_spr * a_ff / (jm * s * s + c_eng * s + z_spr * (1.0 + trk * h_obs))
             g_inf = max(g_inf, float(np.abs(g_st).max()))
             d_ref_tf = (wc0 * wc0 / ((s + wc0) ** 2)) / k0 if wc0 > 0.0 else 0.0
-            for j_l in (0.04, 1.5):
+            for j_l in PAST_KG_M2:
                 d_2m = jm * s * s * (1.0 / z_spr + 1.0 / (j_l * s * s)) + 1.0 + trk * h_obs + c_eng * s / z_spr
                 p_pass = a_ff / d_2m
                 q_obs = p_pass * (1.0 / z_spr + 1.0 / (j_l * s * s)) - d_ref_tf
@@ -63,14 +74,14 @@ def probe_robust_task(task, probe_one):
     """Execute one atomic `--robust` worker task read-only and return a JSON-serializable dict."""
     from machine.body import mechatronics
     from machine.body.figure import JOINTS
-    from tools.sim import ortho as sim_ortho, player, scenarios
+    from tools.sim import WOBBLE_RAD, ortho as sim_ortho, player, scenarios
     from tools.sim.handover import parsed, ran
     from tools.sim.handovers import ENSEMBLE
     tag = {'robot': mechatronics.ROBOT, 'task': task}
     if task == 'r1_bode':
         return {**tag, 'bode': _bode_r1()}
     if task.startswith('r2_wob_'):
-        wob = {'r2_wob_0': 0.0, 'r2_wob_p': 2e-4, 'r2_wob_n': -2e-4}[task]
+        wob = {'r2_wob_0': 0.0, 'r2_wob_p': WOBBLE_RAD, 'r2_wob_n': -WOBBLE_RAD}[task]
         q_trace, sr_min, sat_n, tot_n, peak_sat = [], 1.0, 0, 0, 0.0
         iar, rar = JOINTS.index('left_ankle_roll'), JOINTS.index('right_ankle_roll')
 
@@ -85,8 +96,8 @@ def probe_robust_task(task, probe_one):
                 lim = max(float(w.limit[iar]), 1.0)
                 ratio = max(abs(float(bx.drive[iar])), abs(float(bx.drive[rar]))) / lim
                 peak_sat = max(peak_sat, ratio)
-                sat_n += int(ratio >= 0.95)
-            if int(round(float(g['t']) * 1000)) % 50 == 0:
+                sat_n += int(ratio >= SATURATED)
+            if int(round(float(g['t']) * 1000)) % KEPT_MS == 0:
                 q_trace.append([round(float(g['t']), 3)] + [float(x) for x in w.data.qpos[3:7]])
 
         res = scenarios.ran('play_walk_leap', wobble=wob, laid=laid)
@@ -105,21 +116,21 @@ def probe_robust_task(task, probe_one):
         with open(mechatronics.EXAMPLES, encoding='utf-8') as f:
             text = f.read()
         plan = sim_ortho.planned(['#101@1', '#102@3', '#103@6'], text)
-        went = sim_ortho.went(plan, to=5.8)
-        looked = sim_ortho.looked(plan, 5.8)
+        went = sim_ortho.went(plan, to=EXAMPLES_S)
+        looked = sim_ortho.looked(plan, EXAMPLES_S)
         bob = float(looked.get('band', {}).get('pelvis bob', 0.0))
         tilt = float(went['tilt'])
         return {**tag, 'bob': round(bob, 5), 'tilt': tilt, 'stood': went['stood'],
-                'margins': {'101_bob': round(min(bob - 0.020, 0.070 - bob) / 0.010, 4),
+                'margins': {'101_bob': round(min(bob - BOB_LEAST, BOB_MOST - bob) / 0.010, 4),
                             '101_tilt': round((8.0 - tilt) / 2.0, 4) if went['stood'] else -2.0}}
     if task in ('r5_walk_leap', 'r5_run_leap'):
         play_name = 'walk_leap' if task == 'r5_walk_leap' else 'run_leap'
-        rows = [ran(parsed('drive=%g,ax=%g' % da), play=player.PLAYS[play_name], window=(1.0, 14.0))
+        rows = [ran(parsed('drive=%g,ax=%g' % da), play=player.PLAYS[play_name], window=(1.0, LEAP_TO_S))
                 for da in zip(*ENSEMBLE)]
         stood = sum(bool(r.get('stood')) for r in rows)
         stumbles = sorted(t for r in rows for t in (r.get('stumbles') or ()))
         cap = 2 if play_name == 'walk_leap' else 0
-        margin = -1.0 if stood < len(rows) else (cap - len(stumbles)) / 2.0 + 0.15
+        margin = -1.0 if stood < len(rows) else (cap - len(stumbles)) / 2.0 + LEAP_ROOM
         return {**tag, 'stood': stood, 'n': len(rows), 'stumbles': len(stumbles),
                 'margins': {play_name: round(margin, 4)}}
     if task == 'r5_lodge':
@@ -127,7 +138,7 @@ def probe_robust_task(task, probe_one):
         ok = bool(r['judge']['ok'])
         dep = float(r['seat']['pel_front_min_m'])
         return {**tag, 'ok': ok, 'dep': dep, 'reasons': r['judge']['reasons'][:2],
-                'margins': {'lodge': round((dep - 0.180) / 0.050, 4) if ok else -1.0}}
+                'margins': {'lodge': round((dep - SEAT_IN_M) / SEAT_M, 4) if ok else -1.0}}
     if task == 'r5_doorway':
         from gynoid_kit import Report
         import test_errands
@@ -158,7 +169,7 @@ def summarize_robust(robot_label, parts):
     margins: dict[str, float] = {}
     for p in parts:
         margins.update(p.get('margins', {}))
-    mu_min = round(min(margins.values()), 4) if margins else -9.0
+    mu_min = round(min(margins.values()), 4) if margins else UNREAD
     worst_k = min(margins.items(), key=lambda kv: kv[1])[0] if margins else 'none'
     return {
         'robot': robot_label, 'mu_min': mu_min, 'worst_contract': worst_k, 'margins': margins,

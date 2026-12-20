@@ -22,6 +22,9 @@ from machine.body import structural
 from machine.body.structural import (CARBON, CF_KG_M3, FLEX_AT, FLEX_DEG, HM_CARBON, MARGIN, ROOM,
                                      TUBES, judge, tube_section, wind)
 
+#: A round part's diameter in mm, off its radius in m.
+ACROSS_MM = 2e3
+
 
 def members():
     """[(name, kind, length m, load, (I, J, A), material, c)] loaded at each drive's bounded peak."""
@@ -94,12 +97,12 @@ def main(argv=None):
               % (len(served), now))
         found = families(served, args.family)
         for n, best in enumerate(found, 1):
-            print('  %d  %-32s %s' % (n, ' '.join('%gx%g' % (2e3 * r, 1e3 * t) for r, t in (
+            print('  %d  %-32s %s' % (n, ' '.join('%gx%g' % (ACROSS_MM * r, 1e3 * t) for r, t in (
                 TUBES[k] for k in best[0])) if best else '-', '%.2f kg' % best[1] if best else ''))
         if found[-1]:
             for name, _length, (first, last) in served:
                 k = next(k for k in found[-1][0] if first <= k <= last)
-                print('  %-20s %gx%g' % (name, 2e3 * TUBES[k][0], 1e3 * TUBES[k][1]))
+                print('  %-20s %gx%g' % (name, ACROSS_MM * TUBES[k][0], 1e3 * TUBES[k][1]))
         return 0
     print('%-22s %-6s %5s %7s %9s | %6s %6s' % ('member', 'load', 'mm', 'N m / N', 'section',
                                                  'stress', 'flex'))

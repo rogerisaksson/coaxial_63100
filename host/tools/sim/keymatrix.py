@@ -22,6 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 KEYS = ('w', 'wa', 'wd', 'a', 's', 'q', 'e', 'W', '-')
 #: FROM held this long, s: TO pressed at three phases of the robot's stride; TO held, s; none after, s.
 HELDS, TO_S, STILL_S = (2.5, 2.7, 2.9), 2.5, 3.0
+#: A run's commit on the relay, GB.
+RUN_GB = 0.3
 
 
 def one(frm, to, held):
@@ -67,7 +69,8 @@ def one(frm, to, held):
 def _relayed(argvs):
     """Each run its own process on the relay's batons (`focus.relay`): their rows."""
     from tools.dev import focus
-    jobs = [focus.Job('keymatrix_%d' % k, [sys.executable, '-X', 'utf8', os.path.abspath(__file__)] + a, 0.3, 900.0, None)
+    from tools.sim import RUN_S
+    jobs = [focus.Job('keymatrix_%d' % k, [sys.executable, '-X', 'utf8', os.path.abspath(__file__)] + a, RUN_GB, RUN_S, None)
             for k, a in enumerate(argvs)]
     lines = [[ln for ln in (text or '').splitlines() if ln.startswith('{')] for _job, text, _code, _s in focus.relay(jobs)]
     return [dict(json.loads(ln[-1])) if ln else dict(result='crashed') for ln in lines]

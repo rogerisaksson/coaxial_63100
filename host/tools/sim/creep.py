@@ -186,7 +186,7 @@ def lodge(case):
         w = Watch(x, z, yaw)
         g = w.g
         worker.apply(w.s, {'say': verb})
-        borne = w.go(limit, lambda _w, g=g: sprung.doing(g) == goal and float(g['y'][modal.PROP]) > 0.45)
+        borne = w.go(limit, lambda _w, g=g: sprung.doing(g) == goal and float(g['y'][modal.PROP]) > house.PROPPED)
         if borne and not w.s['fallen_at']:
             break
     if w is None or not borne:

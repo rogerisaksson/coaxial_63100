@@ -2,6 +2,21 @@
 import math
 import os
 
+#: The steps (1 ms) a scene takes to its checkpoint: walked toward the lodge's chair and stopped there, walked into a
+#: turn, stood for the rest.
+APPROACHED, STOPPED, WALKED, STOOD = 600, 300, 950, 400
+#: A hand's jerk: its place's mean over this many steps, the percentile it is told by.
+JERK_STEPS, JERK_PERCENTILE = 20, 99
+#: How long a sit may take, at a chair behind the robot and in the lodge, and a crouch down, s.
+SIT_S, LODGE_SIT_S, CROUCH_S = 14.0, 18.0, 3.6
+#: A sit is held with the pelvis this far in from the seat's front, m, this share of the robot's weight on the seat, and
+#: its joints under this, rad/s; the robot has risen with this share on its soles, and out of a crouch to this of its height.
+SEAT_IN_M, SEATED, SPASM_RAD_S, RISEN, RECOVERED = 0.18, 0.85, 1.8, 0.85, 0.88
+#: What a unit's distance from the take costs a score's logarithm: a sit's, a lie's and a turn's; a crouch's.
+FAR_COST, CROUCH_FAR_COST = 0.08, 0.20
+#: A seat's depth past this was never read, m.
+UNREAD_M = 9.0
+
 
 def worker_init():
     """Pin single-threaded BLAS and deterministic kernels in each worker subprocess."""
@@ -63,17 +78,17 @@ def setup_checkpoint(scene_name, sight=False):
             worker.apply(s, {'scenario': spec['world_scene']})
         if scene_name == 'lodge_chair_dock':
             worker.apply(s, {'heading': 1.0, 'twist': WALK})
-            for _ in range(600):
+            for _ in range(APPROACHED):
                 worker.stepped(s)
             worker.apply(s, {'twist': STOP})
-            for _ in range(300):
+            for _ in range(STOPPED):
                 worker.stepped(s)
         elif scene_name == 'turn_dock':
             worker.apply(s, {'say': 'walk'})
-            for _ in range(950):
+            for _ in range(WALKED):
                 worker.stepped(s)
         else:
-            for _ in range(400):
+            for _ in range(STOOD):
                 worker.stepped(s)
         return s, (None if sight else checkpoint.capture(s))
     except BaseException:
@@ -117,13 +132,13 @@ def hand_jerk(track):
     if len(track) < 100:
         return 0.0
     arr = np.asarray(track, float)
-    w = 20
+    w = JERK_STEPS
     best = 0.0
     for sl in (slice(0, 3), slice(3, 6)):
         p = arr[:, sl]
         sm = np.cumsum(p, axis=0)[w:] / w - np.cumsum(p, axis=0)[:-w] / w
         j = np.linalg.norm(np.diff(sm, n=3, axis=0), axis=1) / (0.001 ** 3)
-        best = max(best, float(np.percentile(j, 99)))
+        best = max(best, float(np.percentile(j, JERK_PERCENTILE)))
     return best
 
 
@@ -157,7 +172,7 @@ def eval_chair(s, scene_name, combo, wobble):
 
     t0 = float(g['t'])
     worker.apply(s, {'say': 'sit_chair'})
-    hold_s, max_sit_s, max_rise_s = 2.5, (14.0 if scene_name != 'lodge_chair_dock' else 18.0), 10.0
+    hold_s, max_sit_s, max_rise_s = 2.5, (SIT_S if scene_name != 'lodge_chair_dock' else LODGE_SIT_S), 10.0
     t_hold = None
     ch_tilt_max = qvel_hold = soles_max = handover_jump = 0.0
     pel_front_min = seat_up_min = math.inf
@@ -206,7 +221,7 @@ def eval_chair(s, scene_name, combo, wobble):
             ch_tilt_max = max(ch_tilt_max, math.degrees(math.acos(max(-1.0, min(1.0, float(sR[1, 1]))))))
             if sprung.doing(g) in ('stand', 'rest') and g.get('played') is None:
                 rise_soles = sum(g['loads']) / wt
-                if g['t'] >= t_r0 + 1.0 and rise_soles >= 0.85:
+                if g['t'] >= t_r0 + 1.0 and rise_soles >= RISEN:
                     rose_ok = True
                     break
 
@@ -215,24 +230,24 @@ def eval_chair(s, scene_name, combo, wobble):
         reasons.append('fell')
     if t_hold is None:
         reasons.append('no_hold')
-    if pel_front_min < 0.18:
+    if pel_front_min < SEAT_IN_M:
         reasons.append('shallow_seat')
     if soles_max >= 1.5:
         reasons.append('foot_load')
-    if seat_up_min < 0.85:
+    if seat_up_min < SEATED:
         reasons.append('low_seat_load')
     if ch_tilt_max >= 6.0:
         reasons.append('chair_tilt')
-    if qvel_hold >= 1.8:
+    if qvel_hold >= SPASM_RAD_S:
         reasons.append('spasm')
     if not rose_ok:
         reasons.append('rise_failed')
     far_sit = _stunt_far_from_rows(rows, 'stand_to_sit', t0, t_sit_end)
-    score = round(100.0 * math.exp(-0.08 * max(0.0, far_sit)) if (not reasons and not math.isnan(far_sit)) else 0.0, 2)
+    score = round(100.0 * math.exp(-FAR_COST * max(0.0, far_sit)) if (not reasons and not math.isnan(far_sit)) else 0.0, 2)
     return {
         'ok': not reasons, 'reasons': reasons, 'stunt_far': far_sit, 'score': score,
         'handover_deg': handover_jump, 'jerk': hand_jerk(track),
-        'seat_depth_m': round(float(pel_front_min if pel_front_min < 9.0 else -1.0), 3),
+        'seat_depth_m': round(float(pel_front_min if pel_front_min < UNREAD_M else -1.0), 3),
         'chair_tilt_deg': round(ch_tilt_max, 2),
     }
 
@@ -278,7 +293,7 @@ def eval_bed(s, combo, wobble):
     if rolled > math.degrees(modal.LIST_RAD):
         reasons.append('excess_roll')
     far_bed = _stunt_far_from_rows(rows, 'lying_down_from_sitting', t0, float(g['t']))
-    score = round(100.0 * math.exp(-0.08 * max(0.0, far_bed)) if (not reasons and not math.isnan(far_bed)) else 0.0, 2)
+    score = round(100.0 * math.exp(-FAR_COST * max(0.0, far_bed)) if (not reasons and not math.isnan(far_bed)) else 0.0, 2)
     return {
         'ok': not reasons, 'reasons': reasons, 'stunt_far': far_bed, 'score': score,
         'handover_deg': handover_jump, 'jerk': hand_jerk(track),
@@ -297,7 +312,7 @@ def eval_crouch(s, combo, wobble):
     rows, track, told_at, t0 = [], [], -math.inf, float(g['t'])
 
     worker.apply(s, {'say': down_slot})
-    while g['t'] < t0 + 3.6 and s['fallen_at'] is None and s['epoch'] == 0:
+    while g['t'] < t0 + CROUCH_S and s['fallen_at'] is None and s['epoch'] == 0:
         worker.stepped(s)
         y_min = min(y_min, float(d.qpos[1]))
         told_at, _, _ = record_step(g, w, hands_id, rows, track, told_at)
@@ -309,7 +324,7 @@ def eval_crouch(s, combo, wobble):
             told_at, _, _ = record_step(g, w, hands_id, rows, track, told_at)
 
     drop = y0 - y_min
-    recovered = float(d.qpos[1]) >= 0.88 * y0
+    recovered = float(d.qpos[1]) >= RECOVERED * y0
     reasons = []
     if s['fallen_at'] is not None or s['epoch'] != 0:
         reasons.append('fell')
@@ -318,7 +333,7 @@ def eval_crouch(s, combo, wobble):
     if not recovered:
         reasons.append('incomplete_rise')
     far_crouch = _stunt_far_from_rows(rows, 'crouching_down', t0, t_mid)
-    score = round(100.0 * math.exp(-0.20 * max(0.0, far_crouch)) if (not reasons and not math.isnan(far_crouch)) else 0.0, 2)
+    score = round(100.0 * math.exp(-CROUCH_FAR_COST * max(0.0, far_crouch)) if (not reasons and not math.isnan(far_crouch)) else 0.0, 2)
     return {
         'ok': not reasons, 'reasons': reasons, 'stunt_far': far_crouch, 'score': score,
         'handover_deg': 0.0, 'jerk': hand_jerk(track), 'drop_m': round(drop, 3),
@@ -345,7 +360,7 @@ def eval_turn(s, combo, wobble):
     if abs(dyaw) < 15.0:
         reasons.append('insufficient_turn')
     far_turn = _stunt_far_from_rows(rows, 'left_turn', t0, float(g['t']))
-    score = round(100.0 * math.exp(-0.08 * max(0.0, far_turn)) if (not reasons and not math.isnan(far_turn)) else 0.0, 2)
+    score = round(100.0 * math.exp(-FAR_COST * max(0.0, far_turn)) if (not reasons and not math.isnan(far_turn)) else 0.0, 2)
     return {
         'ok': not reasons, 'reasons': reasons, 'stunt_far': far_turn, 'score': score,
         'handover_deg': 0.0, 'jerk': hand_jerk(track), 'dyaw_deg': round(dyaw, 1),

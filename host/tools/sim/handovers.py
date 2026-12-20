@@ -14,10 +14,20 @@ from typing import Any
 
 import numpy as np
 
+from tools.sim import RUN_S
+from tools.sim.ail import FRAME_S, REPEAT_S
 from tools.sim.knobs import expand_variants, merged
 
 #: An ensemble's starts: the walk's drive and its axial target, a run each pair (`handover --ensemble`).
 ENSEMBLE = ((0.84, 0.85, 0.86), (0.028, 0.03, 0.032))
+#: A sole has landed at this share of the robot's weight; the plan has let one go at this.
+LANDED, LET_GO = 0.2, 0.02
+#: The driven play is met where the robot backs this far, m, and stands at its two stops under this, m/s.
+BACKED_M, STOPPED_M_S = 0.02, 0.3
+#: How often a recording's writer is asked whether it is done, s.
+POLL_S = 0.05
+#: How long a run of a play lasts, about, s, the longest begun first: the driven one, a scenario, any other.
+DRIVEN_S, SCENARIO_S, PLAYED_S = 30.0, 20.0, 15.0
 
 
 def planned(A, at, dt, fwd, b10, landed):
@@ -29,7 +39,7 @@ def planned(A, at, dt, fwd, b10, landed):
         o, hi = 1 - b, min(len(A['t']), i + fwd)
         errs_b.append(np.abs(A['qp'][i:hi, b] - A['ld'][i:hi, b]).mean())
         errs_o.append(np.abs(A['qp'][i - b10:hi, o] - A['ld'][i - b10:hi, o]).mean())
-        gone = np.flatnonzero(A['qp'][i:hi, o] <= 0.02)
+        gone = np.flatnonzero(A['qp'][i:hi, o] <= LET_GO)
         off = np.flatnonzero(A['ld'][i:hi, o] < landed)
         zero.append(1e3 * dt * (gone[0] if len(gone) else fwd))
         left.append(1e3 * dt * (off[0] if len(off) else fwd))
@@ -97,10 +107,10 @@ def ran_special(spec: dict[str, Any], play: str, wobble: float, texts: Any, reco
             g = s['g']
             min_sr = min(min_sr, float(g['surety']))
             t = float(g['t'])
-            if word and t - typed_at >= 0.033:
+            if word and t - typed_at >= REPEAT_S:
                 typed_at = t
                 bindings.act_on(humanoid_keys.PAD, list(word), st, t)
-            if t - frame >= 0.05:
+            if t - frame >= FRAME_S:
                 frame = t
                 st['now'] = worker.told(s)
                 humanoid_keys.steered(st, t, 0.0)
@@ -110,7 +120,7 @@ def ran_special(spec: dict[str, Any], play: str, wobble: float, texts: Any, reco
                 wy = kinematics.way(g['y'], g['fr'], g['a'])
                 md = kinematics.modes(g['y'], g['fr'], g['a'], g['out'])
                 for side in ('left', 'right'):
-                    if wy['soles'][side]['load_n'] > 0.2 * float(g['fr'][13]):
+                    if wy['soles'][side]['load_n'] > LANDED * float(g['fr'][13]):
                         ahead_max = max(ahead_max, float(wy['soles'][side]['place_way_m'][0]))
                 knee_min = min(knee_min, min(abs(math.degrees(float(d_world.qpos[idx]))) for idx in kq))
                 if abs(md['worst_err']) > abs(mode_err[0]):
@@ -125,11 +135,11 @@ def ran_special(spec: dict[str, Any], play: str, wobble: float, texts: Any, reco
             if not scope or not scope.pending:
                 break
             import time
-            time.sleep(0.05)
+            time.sleep(POLL_S)
     went, backed = marks[0][0] - z0, marks[3][0] - marks[4][0]
     t0_deg, t1_deg = marks[1][1] - marks[0][1], marks[2][1] - marks[1][1]
-    met = (s['fallen_at'] is None and went >= 1.5 and t0_deg >= 15.0 and t1_deg <= -15.0 and backed >= 0.02
-           and all(m[2] in ('stand', 'rest') and m[3] < 0.3 for m in (marks[3], marks[5])))
+    met = (s['fallen_at'] is None and went >= 1.5 and t0_deg >= 15.0 and t1_deg <= -15.0 and backed >= BACKED_M
+           and all(m[2] in ('stand', 'rest') and m[3] < STOPPED_M_S for m in (marks[3], marks[5])))
     stumbles = [round(e['t'], 2) for e in told if e['event'] in ('stumble', 'fall')]
     return {'spec': label, 'play': play, 'wobble': wobble, 'stood': s['fallen_at'] is None, 'met': met, 'fell': s['fallen_at'],
             'went': round(went, 2), 'turned': [round(t0_deg, 1), round(t1_deg, 1)],
@@ -152,13 +162,13 @@ def run_sweep(cfg: dict[str, Any], args: Any, script_path: str) -> int:
     items = []
     for vname, vspec in variants:
         for play in plays:
-            wt = 30.0 if play == 'driven' else (20.0 if play.startswith('scenario:') else 15.0)
+            wt = DRIVEN_S if play == 'driven' else (SCENARIO_S if play.startswith('scenario:') else PLAYED_S)
             for idx, st_spec in enumerate(starts if not play.startswith('scenario:') else [{}]):
                 full = merged(vspec, st_spec)
                 for wob in wobbles:
                     jname = '%s|%s|%d|%g' % (vname, play, idx, wob)
                     cmd = here + ['--spec', json.dumps(full), '--play', play, '--window', win, '--wobble', str(wob)]
-                    items.append((vname, wt, focus.Job(jname, cmd, 0.5, 900.0)))
+                    items.append((vname, wt, focus.Job(jname, cmd, 0.5, RUN_S)))
     items.sort(key=lambda it: -it[1])
     got = {}
     for job, text, _code, _sec in focus.relay([it[2] for it in items]):
@@ -185,7 +195,7 @@ def run_specs(args: Any, script_path: str) -> int:
     runs = [(spec, spec + start) for spec in args.specs for start in starts]
     jobs = [focus.Job(run or 'base', here + ['--spec', run, '--play', args.play, '--window', args.window, '--wobble', str(args.wobble)]
                       + (['--entries', args.entries] if args.entries else []) + (['--trace'] if args.trace else [])
-                      + (['--trace-at', str(args.trace_at)] if args.trace_at is not None else []) + (['--trace-right'] if args.trace_right else []), 0.5, 900.0)
+                      + (['--trace-at', str(args.trace_at)] if args.trace_at is not None else []) + (['--trace-right'] if args.trace_right else []), 0.5, RUN_S)
             for _spec, run in runs]
     rows = {}
     for job, text, _code, seconds in focus.relay(jobs):

@@ -27,6 +27,8 @@ from coaxial.model.blocks import numpy as np
 TUBE_R = {'pelvis': 0.015, 'torso': 0.02, 'neck': 0.013, 'upper_arm': 0.012, 'forearm': 0.01,
           'thigh': 0.016, 'shank': 0.014, 'foot': 0.006}
 END_KEEP_M = 0.02
+#: An axis whose cosine to x is past this takes its ring's first spoke off y; a drive this far under the skin or less is told, m.
+ALONG_X, TOLD_M = 0.9, 0.03
 
 #: The shoulders' girdle off the torso's top, m up it (`mechanism.wires`); the femur and the
 #: tibia through `skeleton.HUNG`'s points.
@@ -241,7 +243,7 @@ def _points(part, n=12):
         _k, a, b, r = part
         return a + np.linspace(0.0, 1.0, n)[:, None] * (b - a), r
     _k, c, ax, r, half = part
-    w = np.array([1.0, 0.0, 0.0]) if abs(ax[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    w = np.array([1.0, 0.0, 0.0]) if abs(ax[0]) < ALONG_X else np.array([0.0, 1.0, 0.0])
     u = np.cross(ax, w)
     u /= np.linalg.norm(u)
     v = np.cross(ax, u)
@@ -412,7 +414,7 @@ def main(argv=None):
         print('drives past %s standing, mm: ' % what + ', '.join(
             '%s %+.0f' % (j, v * 1e3) for j, v in sorted(got.items(), key=lambda kv: -kv[1])
             if j.startswith(('left_', 'board_left', 'rod_left', 'spine', 'waist', 'neck', 'head'))
-            and v > -0.03))
+            and v > -TOLD_M))
     from tools.sim import seams
     seams.main()
     print('closest pairs over %d poses, mm:' % len(poses(args.csv)))

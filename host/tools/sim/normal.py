@@ -22,6 +22,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from coaxial.model.blocks import numpy as np  # behind the OpenBLAS cap
 from machine.body.compile import G_M_S2 as G
 
+#: A walk's signals: its path's way is its hips' mean over this each side, s; its feet's ways smoothed at this, Hz, their
+#: peaks told apart by this share of a stride.
+PATH_S, SOFT_HZ, PEAK_SHARE = 0.6, 40.0, 0.3
 #: A woman's normal walk, slow to brisk: (measure, unit, least, most). Textbook gait - a knee
 #: all but straight as it lands, 15-20 deg bent under the robot's weight, 35-45 as its toes leave at
 #: 60 % of the stride, 60-70 swinging; the pelvis turning 6-10 deg - and what tells a woman's
@@ -152,7 +155,7 @@ def signals(times, joints):
     hips, mid = j['LeftUpLeg'] - j['RightUpLeg'], (j['LeftUpLeg'] + j['RightUpLeg']) / 2.0
     flat = hips * [1.0, 0.0, 1.0]
     flat /= np.maximum(1e-9, np.linalg.norm(flat, axis=1))[:, None]
-    side = mean(flat, 2 * max(1, int(0.6 * rate)) + 1)      # to the robot's left, its path's
+    side = mean(flat, 2 * max(1, int(PATH_S * rate)) + 1)      # to the robot's left, its path's
     side /= np.maximum(1e-9, np.linalg.norm(side, axis=1))[:, None]
     ahead = np.cross(side, up)
     if ((j['LeftToeBase'] - j['LeftFoot']) * ahead).sum() < 0.0:
@@ -198,7 +201,7 @@ def measured(times, joints):
     out.update(speed=[])
     if not period:
         return {'leg': leg, 'strides': 0, 'loop': looped}
-    w, soft = max(2, int(0.3 * period)), 2 * int(rate / 40.0) + 1
+    w, soft = max(2, int(PEAK_SHARE * period)), 2 * int(rate / SOFT_HZ) + 1
     lands = {s: peaks(mean(sig['ankle' + s], soft), w) for s in SIDES}
     lifts = {s: peaks(-mean(sig['toe' + s], soft), w) for s in SIDES}
     path = mean(sig['mid'], period | 1)

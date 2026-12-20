@@ -3,6 +3,9 @@ import json
 import math
 import time
 
+#: The least a direction's variance is taken as: a covariance gone flat keeps its root and its inverse.
+VARIANCE_MIN = 1e-20
+
 
 def search(pool, spans, generations, lam, log, runs, now, *, sigma=0.08, start=None):
     """CMA-ES over `spans` {name: (low, high)}, each scaled to its span, from the constants as
@@ -21,9 +24,10 @@ def search(pool, spans, generations, lam, log, runs, now, *, sigma=0.08, start=N
     weights /= weights.sum()
     mueff = 1.0 / (weights ** 2).sum()
     cc, cs = (4 + mueff / dim) / (dim + 4 + 2 * mueff / dim), (mueff + 2) / (dim + mueff + 5)
-    c1 = 2 / ((dim + 1.3) ** 2 + mueff)
+    c1 = 2 / ((dim + 1.3) ** 2 + mueff)                  # known(Hansen's CMA-ES: the rank-one update's rate)
     cmu = min(1 - c1, 2 * (mueff - 2 + 1 / mueff) / ((dim + 2) ** 2 + mueff))
     damps = 1 + 2 * max(0.0, math.sqrt((mueff - 1) / (dim + 1)) - 1) + cs
+    # known(the mean length of a normal vector of `dim` parts, Hansen's series)
     chi = math.sqrt(dim) * (1 - 1 / (4 * dim) + 1 / (21 * dim * dim))
     pc, ps, cov = np.zeros(dim), np.zeros(dim), np.eye(dim)
     rng = np.random.default_rng(7)
@@ -31,7 +35,7 @@ def search(pool, spans, generations, lam, log, runs, now, *, sigma=0.08, start=N
     for gen in range(generations):
         began = time.time()
         vals, vecs = np.linalg.eigh(cov)
-        root = vecs @ np.diag(np.sqrt(np.maximum(vals, 1e-20)))
+        root = vecs @ np.diag(np.sqrt(np.maximum(vals, VARIANCE_MIN)))
         xs = np.clip(mean + sigma * rng.standard_normal((lam, dim)) @ root.T, 0.0, 1.0)
         cands = [{n: float(spans[n][0] + x[i] * (spans[n][1] - spans[n][0]))
                   for i, n in enumerate(names)} for x in xs]
@@ -47,10 +51,10 @@ def search(pool, spans, generations, lam, log, runs, now, *, sigma=0.08, start=N
         old = mean
         mean = weights @ xs[order[:mu]]
         step = (mean - old) / sigma
-        inv = vecs @ np.diag(1 / np.sqrt(np.maximum(vals, 1e-20))) @ vecs.T
+        inv = vecs @ np.diag(1 / np.sqrt(np.maximum(vals, VARIANCE_MIN))) @ vecs.T
         ps = (1 - cs) * ps + math.sqrt(cs * (2 - cs) * mueff) * inv @ step
         hsig = (np.linalg.norm(ps) / math.sqrt(1 - (1 - cs) ** (2 * (gen + 1))) / chi
-                < 1.4 + 2 / (dim + 1))
+                < 1.4 + 2 / (dim + 1))                   # known(Hansen's CMA-ES: where the path stalls the update)
         pc = (1 - cc) * pc + hsig * math.sqrt(cc * (2 - cc) * mueff) * step
         art = (xs[order[:mu]] - old) / sigma
         cov = ((1 - c1 - cmu) * cov + c1 * (np.outer(pc, pc) + (1 - hsig) * cc * (2 - cc) * cov)
