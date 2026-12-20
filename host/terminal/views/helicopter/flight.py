@@ -93,11 +93,12 @@ def step(rotors, sky, route, law, flight, clock, dt, craft=helicopter):
         if name == 'idle' and all(r['cut'] and r['w'] <= 0.0 for r in rotors):
             from terminal.views.quad import flying
             flying.parked(rotors, sky, flight, dt, craft)
-        elif name == 'spool':       # started, a rotor idles its spool out: the law's row asks none, and cut it again
+        elif name == 'spool' and any(r['cut'] for r in rotors):
             from terminal.views.quad import flying
             flying.start_step(rotors, sky, flight, dt, craft)
         else:
-            flown(rotors, sky, core, law, row, flight, dt, craft)
+            # started, a rotor idles its spool out: the law's row asks none there, and cut it to be started again
+            flown(rotors, sky, core, law, row, flight, dt, craft, craft.IDLE_RAD_S * float(name == 'spool'))
     else:
         name = CRASHED
         wreck['for'] += dt
@@ -144,7 +145,7 @@ def throttled(rotor, speed):
         spun(rotor)
 
 
-def flown(rotors, sky, core, law, row, flight, dt, craft=helicopter):
+def flown(rotors, sky, core, law, row, flight, dt, craft=helicopter, least=0.0):
     """Step the two 63100 drives, the 3D controller (`core.step`), and the MuJoCo airframe
     (`sky.step`) across `dt` s in substeps of `TICK_S`."""
     cells, air = flight['cells'], flight.get('air')
@@ -171,7 +172,7 @@ def flown(rotors, sky, core, law, row, flight, dt, craft=helicopter):
                   for r, rm, top, hold in zip(rotors, drive_rotors, tops, holds)]
         sky.turning(rotors[d]['w'] for d in sky._turns)
         out = core.step(law, row, sky.state(False), TICK_S, flight['pull'], [limits[d] for d in sky._turns], along)
-        for rotor, speed in zip(rotors, out.speeds):
+        for rotor, speed in zip(rotors, (max(least, w) for w in out.speeds)):
             throttled(rotor, speed)
             rotor['ask'] = speed
         if air is not None:

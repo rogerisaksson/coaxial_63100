@@ -108,6 +108,33 @@ def test_a_rotors_top_is_the_laws(report):
                      v, a, w, iq, pull.ceiling(v, a)) for v, a, w, iq, _fault in tops))
 
 
+def test_a_board_armed_later_turns_the_same_bits(report):
+    """Two stand-in boards armed at different times on the wall's clock, told the same passes - none a whole
+    count of PWM periods: the same bits. The part of a period the wall owed, kept, ran the law a period more
+    or fewer at some pass: one flight ended three ways under load."""
+    import time
+    bits = []
+    for wait in (0.0, 0.0137):
+        from coaxial import Coaxial63100
+        from machine.rig.modes import SIMULATED
+        from terminal.views.quad import flight as view
+        rig = Coaxial63100(execution_mode=SIMULATED).open()
+        try:
+            time.sleep(wait)
+            view.arm(rig)
+            drive = rig.board.drive
+            rig.board.ctrl.off()
+            drive.write(iq_ref=8.0)
+            for _ in range(20):
+                drive.paced(0.0100137)
+                drive.state()
+            bits.append((drive.model.read()['omega'], drive.state()['theta_hat']))
+        finally:
+            off(rig)
+    report.check('armed 14 ms later on the wall, twenty passes of no whole PWM periods leave the same bits',
+                 bits[0] == bits[1], bits)
+
+
 def test_a_rotors_reach_and_watts(report):
     """A stand-in rotor stepped from a hover's current to its clamp: its speed gains what the
     space says, on a full link and where a spent one leaves less than the clamp; steady under
@@ -263,7 +290,8 @@ def test_each_craft_turns_its_own_rotor_and_inflow(report):
     report.check('each craft page arms its stand-in boards with that craft\'s own rotor inertia', ok)
 
 
-ROSTER = (test_the_space_closes, test_a_rotors_top_is_the_laws, test_a_rotors_reach_and_watts,
+ROSTER = (test_the_space_closes, test_a_rotors_top_is_the_laws, test_a_board_armed_later_turns_the_same_bits,
+          test_a_rotors_reach_and_watts,
           test_four_on_their_pack, test_each_craft_turns_its_own_rotor_and_inflow)
 
 

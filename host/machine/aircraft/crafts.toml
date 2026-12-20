@@ -78,14 +78,15 @@ strut_fore_m = 0.14
 
 [aerobat]
 # The aerobat on a disc outrunner of the 80 mm class wound 150 KV (`motors.toml`), a 20 inch propeller on it - the
-# largest its gear clears: 3.7 g of pull where the 63100 and its 17 inch had 2.7, 1.3 times the torque an amp.
+# largest its gear clears -, pitched 10 inches: 3.6 g of pull where the 63100 and its 17 inch had 2.7, 1.3 times
+# the torque an amp. Pitched 8, a pack at 85 % turned it 22 m/s of pitch, under its course's pace.
 motor = "outrunner_8015_21p"
 # Height-loop damping decoupled from the quad's 140 KV spin (0.06 s -> 16.66): main's 190 KV spin (0.08 s -> 12.5).
 settle_kd = 12.5
 # The aerobat's elevator, aileron and rudder servos: the fastest a gram, its hinge moments well inside them.
 surface_servo = "HBL880"
 heavy_kg = 2.3
-propeller = "electric_20x8"
+propeller = "electric_20x10"
 parasite_cda = 0.016
 wing_span_m = 1.40
 prop_z_m = 0.356

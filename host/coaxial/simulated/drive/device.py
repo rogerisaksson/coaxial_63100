@@ -123,8 +123,12 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         from then on - a world stepped on its own clock tells each pass's; None, the wall's
         clock again. On the wall's a pass 0.25 s late turned the rotor those seconds under a
         setpoint meant for 50 ms: QUAD's frame, stepped its 50, passed a gate 2.7 m off under
-        the gate's load."""
+        the gate's load. Told its first, the part of a period the wall's clock owed is dropped: kept, the
+        law ran a period more or fewer at some pass by how long its arming took on the wall - the same
+        flight, begun the same, ended three ways under load."""
         with self._lock:
+            if self._pace is None and dt is not None:
+                self._owed = 0.0
             self._pace = None if dt is None else (self._pace or 0.0) + float(dt)
             self._at = time.time()
 
