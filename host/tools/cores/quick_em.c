@@ -6,7 +6,8 @@
 #include <stdbool.h>
 #include <string.h>
 
-/* How many arguments the release's part takes, and the opening's. */
+/* How many arguments the gated part takes, the release's, and the opening's. */
+#define GATED_ARGS 7
 #define REL_ARGS 14
 #define OPEN_ARGS 19
 /* How many values of the gait's dict the opening's part reads, and how many arguments quick_em_opened takes. */
@@ -213,10 +214,12 @@ static int em_gated(em_call_t *c, const double *iota)
   if ((iota[0] != 0.0) || (iota[1] != 0.0))
   {
     PyObject *wt_o = PyFloat_FromDouble(c->wt_val);
-    PyObject *g_args[9] = {args[EM_G], args[EM_S], args[EM_TOLD], c->fl_o, PyTuple_GET_ITEM(c->ask_res, 1),
-                           args[EM_LOADS], PyTuple_GET_ITEM(c->ask_res, 3), c->vcom_o, wt_o};
+    PyObject *moving = (wt_o != NULL) ? PyTuple_Pack(3, PyTuple_GET_ITEM(c->ask_res, 3), c->vcom_o, wt_o) : NULL;
+    PyObject *g_args[GATED_ARGS] = {args[EM_G], args[EM_S], args[EM_TOLD], c->fl_o, PyTuple_GET_ITEM(c->ask_res, 1),
+                                    args[EM_LOADS], moving};
 
-    c->g_res = (wt_o != NULL) ? PyObject_Vectorcall(args[EM_GATED], g_args, 9, NULL) : NULL;
+    c->g_res = (moving != NULL) ? PyObject_Vectorcall(args[EM_GATED], g_args, GATED_ARGS, NULL) : NULL;
+    Py_XDECREF(moving);
     Py_XDECREF(wt_o);
     given = ((c->g_res != NULL) && PyTuple_Check(c->g_res) && (PyTuple_GET_SIZE(c->g_res) == 3)) ? 1 : -1;
   }

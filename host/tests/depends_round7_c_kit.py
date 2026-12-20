@@ -66,6 +66,34 @@ def _check_glue_balanced(report, q):
                  "input's count", all(same) and before == after, (same, [b - k for b, k in zip(before, after)]))
 
 
+def _check_release_asked(report, q):
+    """The gated part called in C as its reference calls it: asked to let a leg go, the pass handed it nine values by
+    place where it takes seven, and no walk asks one - the chair's on an arm runner did."""
+    from depends_round6_glue_kit import _scene, _stepped
+    from machine.moves import emancipation
+
+    def stood(s, _obs, _told, _floor, _legs, _loads, _on):
+        pts = np.concatenate([f['sole'][None, ::2] for f in s['feet']])
+        return pts, np.zeros(2), np.eye(2)
+    got = []
+    for scene in (_scene(q), _scene(None)):
+        scene[0].update(em_supports=stood, observer=None)
+        stub = scene[0]['em_asked']
+
+        def asked(*a, stub=stub):
+            kept, _iota, om, xi = stub(*a)
+            return kept, np.array([1.0, 0.0]), om, xi
+        scene[0]['em_asked'] = asked
+        from tools.cores import quick_glue
+        quick_glue.glue_laid(scene[0], scene[0]['seen'])
+        got.append(_stepped(scene)[3])
+    fast, slow = got
+    report.check("emancipation.step in C hands the gated part a leg's release as its reference does",
+                 fast is not None and slow is not None and np.array_equal(fast['eta'], slow['eta'])
+                 and fast['support'] is not None and len(fast['parts']) == len(slow['parts']) == 5
+                 and callable(emancipation.gated), (fast, slow))
+
+
 def _check_working(report, q):
     """C2: the gated part asked every pass in C as its reference asks it: a release ended, its working set's 0."""
     from depends_round6_glue_kit import _scene
@@ -359,6 +387,7 @@ def test_round7_c(report):
     if q is not None:
         _check_glue_balanced(report, q)
         _check_working(report, q)
+        _check_release_asked(report, q)
         _check_clusters_held(report)
     _check_wrappers(report)
     _check_cross_section(report)
