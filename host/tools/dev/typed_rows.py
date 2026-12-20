@@ -35,7 +35,6 @@ ROWS = {
     'host/coaxial/graphics/craft.py': {'reportOperatorIssue': 5, 'reportUnusedFunction': 1},
     'host/coaxial/graphics/crew.py': {'reportPrivateUsage': 1},
     'host/coaxial/graphics/form.py': {'reportIndexIssue': 4, 'reportOperatorIssue': 2},
-    'host/coaxial/graphics/gpu_motion.py': {'reportUnnecessaryComparison': 1},
     'host/coaxial/graphics/gpu_motion_state.py': {'reportConstantRedefinition': 1, 'reportPrivateUsage': 4, 'reportUnnecessaryIsInstance': 1},
     'host/coaxial/graphics/ground.py': {'reportAttributeAccessIssue': 3, 'reportOperatorIssue': 2},
     'host/coaxial/graphics/gynoid.py': {'reportPrivateUsage': 1},

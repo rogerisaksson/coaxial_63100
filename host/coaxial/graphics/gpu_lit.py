@@ -57,6 +57,59 @@ def _release_lit(state):
 UNIFORM_BYTES, UNIFORM_FLOATS = 208, 52
 
 
+def _colour_targets(wgpu):
+    """What a pass of either pipeline writes: a dot's nearness and its colour."""
+    return [{'format': wgpu.TextureFormat.r32float}, {'format': wgpu.TextureFormat.rgba8unorm}]
+
+
+def _lit_pipeline(wgpu, device, layout):
+    """The pipeline that lights the mesh, its corners' arrays a buffer each, its uniform by `layout`."""
+    shader = device.create_shader_module(code=LIT_WGSL)
+    attrs = ((wgpu.VertexFormat.float32x3, 12), (wgpu.VertexFormat.float32x3, 12),
+             (wgpu.VertexFormat.float32x2, 8), (wgpu.VertexFormat.uint32, 4))
+    return device.create_render_pipeline(
+        layout=device.create_pipeline_layout(bind_group_layouts=[layout]),
+        vertex={'module': shader, 'entry_point': 'vs', 'buffers': [
+            {'array_stride': size, 'step_mode': wgpu.VertexStepMode.vertex,
+             'attributes': [{'format': fmt, 'offset': 0, 'shader_location': k}]}
+            for k, (fmt, size) in enumerate(attrs)]},
+        primitive={'topology': wgpu.PrimitiveTopology.triangle_list,
+                   'cull_mode': wgpu.CullMode.none},
+        depth_stencil={'format': wgpu.TextureFormat.depth32float,
+                       'depth_write_enabled': True,
+                       'depth_compare': wgpu.CompareFunction.less},
+        fragment={'module': shader, 'entry_point': 'fs', 'targets': _colour_targets(wgpu)})
+
+
+def _resolve_pipeline(wgpu, device):
+    """(the layout, the pipeline) that resolves the sixteen samples' targets to a dot's own."""
+    shader = device.create_shader_module(code=RESOLVE_WGSL)
+    layout = device.create_bind_group_layout(entries=[
+        {'binding': k, 'visibility': wgpu.ShaderStage.FRAGMENT,
+         'texture': {'sample_type': kind, 'view_dimension': wgpu.TextureViewDimension.d2, 'multisampled': False}}
+        for k, kind in enumerate((wgpu.TextureSampleType.unfilterable_float, wgpu.TextureSampleType.float))])
+    return layout, device.create_render_pipeline(
+        layout=device.create_pipeline_layout(bind_group_layouts=[layout]),
+        vertex={'module': shader, 'entry_point': 'vs', 'buffers': []},
+        primitive={'topology': wgpu.PrimitiveTopology.triangle_list,
+                   'cull_mode': wgpu.CullMode.none},
+        fragment={'module': shader, 'entry_point': 'fs', 'targets': _colour_targets(wgpu)})
+
+
+def _unit(v):
+    """The direction `v`, its length one."""
+    from coaxial.model.blocks import numpy as np
+    v = np.asarray(v, float)
+    return v / np.linalg.norm(v)
+
+
+def _plane(raw, height, bpr, w4):
+    """One plane of the read buffer `raw`, its rows' padding off: `w4` bytes of each `bpr`, its own."""
+    from coaxial.model.blocks import numpy as np
+    view = raw.reshape(height, bpr)[:, :w4]
+    return view.copy() if view.flags.c_contiguous else np.ascontiguousarray(view)
+
+
 class LitRaster:
     """A mesh posed anew each frame, lit on the GPU with 16x Super-RGSS sub-dot FSAA:
     `raster()` -> `(depth, colour)` arrays at the fine camera's dot samples."""
@@ -72,7 +125,6 @@ class LitRaster:
             device = device_of(found)
             self.name = found.info.get('device', 'GPU')
         self.device = device
-        shader = device.create_shader_module(code=LIT_WGSL)
         layout = device.create_bind_group_layout(entries=[{
             'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
             'buffer': {'type': wgpu.BufferBindingType.uniform}}])
@@ -82,38 +134,8 @@ class LitRaster:
                 size=UNIFORM_BYTES, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
             self.group = device.create_bind_group(layout=layout, entries=[{
                 'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': UNIFORM_BYTES}}])
-            attrs = ((wgpu.VertexFormat.float32x3, 12), (wgpu.VertexFormat.float32x3, 12),
-                     (wgpu.VertexFormat.float32x2, 8), (wgpu.VertexFormat.uint32, 4))
-            self.pipeline = device.create_render_pipeline(
-                layout=device.create_pipeline_layout(bind_group_layouts=[layout]),
-                vertex={'module': shader, 'entry_point': 'vs', 'buffers': [
-                    {'array_stride': size, 'step_mode': wgpu.VertexStepMode.vertex,
-                     'attributes': [{'format': fmt, 'offset': 0, 'shader_location': k}]}
-                    for k, (fmt, size) in enumerate(attrs)]},
-                primitive={'topology': wgpu.PrimitiveTopology.triangle_list,
-                           'cull_mode': wgpu.CullMode.none},
-                depth_stencil={'format': wgpu.TextureFormat.depth32float,
-                               'depth_write_enabled': True,
-                               'depth_compare': wgpu.CompareFunction.less},
-                fragment={'module': shader, 'entry_point': 'fs', 'targets': [
-                    {'format': wgpu.TextureFormat.r32float},
-                    {'format': wgpu.TextureFormat.rgba8unorm}]})
-            res_shader = device.create_shader_module(code=RESOLVE_WGSL)
-            self.res_layout = device.create_bind_group_layout(entries=[
-                {'binding': 0, 'visibility': wgpu.ShaderStage.FRAGMENT,
-                 'texture': {'sample_type': wgpu.TextureSampleType.unfilterable_float,
-                             'view_dimension': wgpu.TextureViewDimension.d2, 'multisampled': False}},
-                {'binding': 1, 'visibility': wgpu.ShaderStage.FRAGMENT,
-                 'texture': {'sample_type': wgpu.TextureSampleType.float,
-                             'view_dimension': wgpu.TextureViewDimension.d2, 'multisampled': False}}])
-            self.res_pipeline = device.create_render_pipeline(
-                layout=device.create_pipeline_layout(bind_group_layouts=[self.res_layout]),
-                vertex={'module': res_shader, 'entry_point': 'vs', 'buffers': []},
-                primitive={'topology': wgpu.PrimitiveTopology.triangle_list,
-                           'cull_mode': wgpu.CullMode.none},
-                fragment={'module': res_shader, 'entry_point': 'fs', 'targets': [
-                    {'format': wgpu.TextureFormat.r32float},
-                    {'format': wgpu.TextureFormat.rgba8unorm}]})
+            self.pipeline = _lit_pipeline(wgpu, device, layout)
+            self.res_layout, self.res_pipeline = _resolve_pipeline(wgpu, device)
         except BaseException:
             destroy(self.uniform)
             raise
@@ -257,7 +279,99 @@ class LitRaster:
         self.close()
         return False
 
-    def raster(self, positions, normals, uv, material, index, m, cam, centre, reach,
+    def _view(self, m, cam, centre, reach, lights, *, rig, fsaa):
+        """The view `m` about `centre` by `cam`, the `lights` (key, fill) and the `rig` into the card's uniform, LIT_WGSL's
+        struct: its array kept, its lights' directions too while they are the same."""
+        from coaxial.model.blocks import numpy as np
+        ub = self._u_buf
+        if ub is None:
+            ub = self._u_buf = np.zeros(UNIFORM_FLOATS, np.float32)
+        distance = float(cam['distance'])
+        near, far = 1.0 / max(1e-3, distance - reach), 1.0 / (distance + reach)
+        mf = np.asarray(m, np.float32).ravel()
+        ub[0:3], ub[3], ub[4:7], ub[7], ub[8:11], ub[11] = mf[0:3], 0.0, mf[3:6], 0.0, mf[6:9], 0.0
+        ub[12], ub[13], ub[14], ub[15] = cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5)
+        ub[16], ub[17], ub[18], ub[19] = distance, int(cam['width']), int(cam['height']), 1.0 if fsaa else 0.0
+        ub[20], ub[21], ub[22], ub[23] = near, 1.0 / max(1e-6, near - far), LAYER_M, 0.0
+        ub[24:27], ub[27] = centre[0:3], 0.0
+        l_key = (tuple(lights[0]), tuple(lights[1]))
+        if self._u_light is None or self._u_light[0] != l_key:
+            uk, uf = _unit(lights[0]), _unit(lights[1])
+            self._u_light = (l_key, np.array([uk[0], uk[1], uk[2], 0.0, uf[0], uf[1], uf[2], GLOSS], np.float32))
+        ub[28:36] = self._u_light[1]
+        ub[36:52] = 0.0 if rig is None else np.asarray(rig, np.float32)
+        assert self.uniform is not None
+        self.device.queue.write_buffer(self.uniform, 0, ub)
+
+    def _encode(self, got, mesh, width, height, *, fsaa):
+        """The frame's commands: the `mesh` (buffers, indices, how many) drawn into the targets `got` (`_targets_for`) - with
+        `fsaa` its sixteen samples side by side, then resolved -, both copied to the buffer it is read from."""
+        import wgpu
+        (depth_t, colour_t, _z_t, _depth_hi, _colour_hi, res_group,
+         depth_v, colour_v, z_v, dh_v, ch_v, stage_b, bpr, plane_sz) = got
+        buffers, indices, count = mesh
+        encoder = self.device.create_command_encoder()
+        clear = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
+                 'clear_value': (0, 0, 0, 0)}
+        rp = encoder.begin_render_pass(
+            color_attachments=[dict(clear, view=dh_v if fsaa else depth_v), dict(clear, view=ch_v if fsaa else colour_v)],
+            depth_stencil_attachment={'view': z_v, 'depth_clear_value': 1.0,
+                                      'depth_load_op': wgpu.LoadOp.clear,
+                                      'depth_store_op': wgpu.StoreOp.store})
+        rp.set_pipeline(self.pipeline)
+        rp.set_bind_group(0, self.group)
+        for k, buffer in enumerate(buffers):
+            rp.set_vertex_buffer(k, buffer)
+        rp.set_index_buffer(indices, wgpu.IndexFormat.uint32)
+        if fsaa:
+            for s in range(16):
+                ox, oy = (s & 3) * width, (s >> 2) * height
+                rp.set_viewport(ox, oy, width, height, 0.0, 1.0)
+                rp.set_scissor_rect(ox, oy, width, height)
+                rp.draw_indexed(count, 1, 0, 0, s)
+        else:
+            rp.draw_indexed(count)
+        rp.end()
+        if fsaa:
+            rp_res = encoder.begin_render_pass(
+                color_attachments=[dict(clear, view=depth_v), dict(clear, view=colour_v)])
+            rp_res.set_pipeline(self.res_pipeline)
+            rp_res.set_bind_group(0, res_group)
+            rp_res.draw(3)
+            rp_res.end()
+        for texture, offset in ((depth_t, 0), (colour_t, plane_sz)):
+            encoder.copy_texture_to_buffer(
+                {'texture': texture},
+                {'buffer': stage_b, 'offset': offset, 'bytes_per_row': bpr, 'rows_per_image': height},
+                (width, height, 1))
+        return encoder.finish()
+
+    def _remember(self, mesh, pos_c, m, cam, centre, *, clock, blurred):
+        """The frame at `clock` kept for the motion blur (`mesh_motion.mesh_spec`), the last of the same clock in its
+        place, three at most; with no clock none is kept."""
+        from coaxial.model.blocks import numpy as np
+        if clock is None:
+            self._mesh_hist.clear()
+            return
+        buffers, indices, count = mesh
+        c_val = float(clock)
+        stride = max(1, len(pos_c) // 256)
+        snap = (buffers[0], buffers[1], buffers[3], indices,
+                count if blurred is None else min(count, int(blurred)), len(pos_c),
+                np.asarray(m, np.float32).reshape(3, 3).copy(),
+                np.asarray(centre, np.float32).ravel()[:3].copy(),
+                (float(cam['cx']), float(cam['cy']), float(cam['scale']),
+                 float(cam.get('aspect', 0.5)), float(cam['distance']), float(int(cam['width'])), float(int(cam['height']))),
+                c_val, pos_c[::stride].copy())
+        if self._mesh_hist and abs(c_val - self._mesh_hist[-1][9]) <= 1e-6:
+            self._mesh_hist[-1] = snap
+        else:
+            self._mesh_hist.append(snap)
+            if len(self._mesh_hist) > 3:
+                del self._mesh_hist[:-3]
+
+
+    def raster(self, positions, normals, uv, material, index, m, cam, centre, reach, *,
                key=KEY, fill=FILL, fsaa=None, clock=None, rig=None, blurred=None):
         """`(depth, colour)`: `(height, width)` f32 `ooz` (0 uncovered) and `(height, width, 4)` u8
         RGB plus sub-dot coverage/screen byte, rendered at pure 16-rooks FSAA when `fsaa` is True.
@@ -269,7 +383,7 @@ class LitRaster:
         import wgpu
         from coaxial.model.blocks import numpy as np
         use_fsaa = self.fsaa if fsaa is None else bool(fsaa)
-        width, height, distance = int(cam['width']), int(cam['height']), float(cam['distance'])
+        width, height = int(cam['width']), int(cam['height'])
         pos_c = np.ascontiguousarray(positions, np.float32).reshape(-1, 3)
         nrm_c = np.ascontiguousarray(normals, np.float32).reshape(-1, 3)
         uv_c = np.ascontiguousarray(uv, np.float32).reshape(-1, 2)
@@ -278,110 +392,23 @@ class LitRaster:
         if width <= 0 or height <= 0 or len(pos_c) == 0 or len(idx_c) == 0:
             h0, w0 = max(0, height), max(0, width)
             return np.zeros((h0, w0), np.float32), np.zeros((h0, w0, 4), np.uint8)
-        near, far = 1.0 / max(1e-3, distance - reach), 1.0 / (distance + reach)
-
-        def unit(v):
-            v = np.asarray(v, float)
-            return v / np.linalg.norm(v)
-
         with self._lock:
             if self._state[0] is None:
                 raise RigError('the lit raster is closed')
-            if self._u_buf is None:
-                self._u_buf = np.zeros(UNIFORM_FLOATS, np.float32)
-            ub = self._u_buf
-            mf = np.asarray(m, np.float32).ravel()
-            ub[0:3], ub[3], ub[4:7], ub[7], ub[8:11], ub[11] = mf[0:3], 0.0, mf[3:6], 0.0, mf[6:9], 0.0
-            ub[12], ub[13], ub[14], ub[15] = cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5)
-            ub[16], ub[17], ub[18], ub[19] = distance, width, height, 1.0 if use_fsaa else 0.0
-            ub[20], ub[21], ub[22], ub[23] = near, 1.0 / max(1e-6, near - far), LAYER_M, 0.0
-            ub[24:27], ub[27] = centre[0:3], 0.0
-            l_key = (tuple(key), tuple(fill))
-            if self._u_light is None or self._u_light[0] != l_key:
-                uk = unit(key)
-                uf = unit(fill)
-                self._u_light = (l_key, np.array([uk[0], uk[1], uk[2], 0.0, uf[0], uf[1], uf[2], GLOSS], np.float32))
-            ub[28:36] = self._u_light[1]
-            ub[36:52] = 0.0 if rig is None else np.asarray(rig, np.float32)
-            assert self.uniform is not None
-            self.device.queue.write_buffer(self.uniform, 0, ub)
+            self._view(m, cam, centre, reach, (key, fill), rig=rig, fsaa=use_fsaa)
             same_clock = bool(clock is not None and self._mesh_hist and abs(float(clock) - self._mesh_hist[-1][9]) <= 1e-6)
-            buffers, indices, count = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c, reuse_slot=same_clock)
-            (depth_t, colour_t, _z_t, _depth_hi, _colour_hi, res_group,
-             depth_v, colour_v, z_v, dh_v, ch_v, stage_b, bpr, plane_sz) = self._targets_for(width, height, use_fsaa)
-            encoder = self.device.create_command_encoder()
-            clear = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
-                     'clear_value': (0, 0, 0, 0)}
-            if use_fsaa:
-                assert dh_v is not None and ch_v is not None and res_group is not None
-                tgt_dv, tgt_cv = dh_v, ch_v
-            else:
-                tgt_dv, tgt_cv = depth_v, colour_v
-            rp = encoder.begin_render_pass(
-                color_attachments=[dict(clear, view=tgt_dv), dict(clear, view=tgt_cv)],
-                depth_stencil_attachment={'view': z_v, 'depth_clear_value': 1.0,
-                                          'depth_load_op': wgpu.LoadOp.clear,
-                                          'depth_store_op': wgpu.StoreOp.store})
-            rp.set_pipeline(self.pipeline)
-            rp.set_bind_group(0, self.group)
-            for k, buffer in enumerate(buffers):
-                rp.set_vertex_buffer(k, buffer)
-            rp.set_index_buffer(indices, wgpu.IndexFormat.uint32)
-            if use_fsaa:
-                for s in range(16):
-                    ox, oy = (s & 3) * width, (s >> 2) * height
-                    rp.set_viewport(ox, oy, width, height, 0.0, 1.0)
-                    rp.set_scissor_rect(ox, oy, width, height)
-                    rp.draw_indexed(count, 1, 0, 0, s)
-            else:
-                rp.draw_indexed(count)
-            rp.end()
-            if use_fsaa:
-                assert res_group is not None
-                rp_res = encoder.begin_render_pass(
-                    color_attachments=[dict(clear, view=depth_v), dict(clear, view=colour_v)])
-                rp_res.set_pipeline(self.res_pipeline)
-                rp_res.set_bind_group(0, res_group)
-                rp_res.draw(3)
-                rp_res.end()
-            encoder.copy_texture_to_buffer(
-                {'texture': depth_t},
-                {'buffer': stage_b, 'offset': 0, 'bytes_per_row': bpr, 'rows_per_image': height},
-                (width, height, 1))
-            encoder.copy_texture_to_buffer(
-                {'texture': colour_t},
-                {'buffer': stage_b, 'offset': plane_sz, 'bytes_per_row': bpr, 'rows_per_image': height},
-                (width, height, 1))
-            self.device.queue.submit([encoder.finish()])
+            mesh = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c, reuse_slot=same_clock)
+            got = self._targets_for(width, height, use_fsaa)
+            self.device.queue.submit([self._encode(got, mesh, width, height, fsaa=use_fsaa)])
+            (depth_t, colour_t, *_hi), (depth_v, colour_v), (stage_b, bpr, plane_sz) = got, got[6:8], got[11:]
             self._last_resolved = (width, height, depth_t, colour_t, depth_v, colour_v, self._targets_gen)
-            if clock is not None:
-                c_val = float(clock)
-                stride = max(1, len(pos_c) // 256)
-                snap = (buffers[0], buffers[1], buffers[3], indices,
-                        count if blurred is None else min(count, int(blurred)), len(pos_c),
-                        np.asarray(m, np.float32).reshape(3, 3).copy(),
-                        np.asarray(centre, np.float32).ravel()[:3].copy(),
-                        (float(cam['cx']), float(cam['cy']), float(cam['scale']),
-                         float(cam.get('aspect', 0.5)), distance, float(width), float(height)),
-                        c_val, pos_c[::stride].copy())
-                if self._mesh_hist and abs(c_val - self._mesh_hist[-1][9]) <= 1e-6:
-                    self._mesh_hist[-1] = snap
-                else:
-                    self._mesh_hist.append(snap)
-                    if len(self._mesh_hist) > 3:
-                        del self._mesh_hist[:-3]
-            else:
-                self._mesh_hist.clear()
+            self._remember(mesh, pos_c, m, cam, centre, clock=clock, blurred=blurred)
             stage_b.map_sync(wgpu.MapMode.READ)
             try:
                 mapped: Any = stage_b.read_mapped()
                 raw = np.frombuffer(mapped, np.uint8)
-                w4 = width * 4
-                d_view = raw[:plane_sz].reshape(height, bpr)[:, :w4]
-                depth = (d_view.copy() if d_view.flags.c_contiguous else np.ascontiguousarray(d_view)).view(np.float32)
-                c_view = raw[plane_sz:plane_sz * 2].reshape(height, bpr)[:, :w4]
-                colour = (c_view.copy() if c_view.flags.c_contiguous
-                          else np.ascontiguousarray(c_view)).reshape(height, width, 4)
+                depth = _plane(raw[:plane_sz], height, bpr, width * 4).view(np.float32)
+                colour = _plane(raw[plane_sz:plane_sz * 2], height, bpr, width * 4).reshape(height, width, 4)
             finally:
                 stage_b.unmap()
         return depth, colour

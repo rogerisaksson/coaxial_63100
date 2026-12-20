@@ -5,30 +5,21 @@ import weakref
 from typing import Any
 
 from coaxial.graphics.lit import project
-from coaxial.graphics.lit_cells import FLOOR_INK, KEY
+from coaxial.graphics.lit_cells import FLOOR_INK
 from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
 
-#: Stratified GPU shutter slices accumulated for world lines and 3D meshes.
-BLUR_SLICES, MESH_SLICES = 16, 16
+#: Stratified GPU shutter slices accumulated for world lines.
+BLUR_SLICES = 16
 #: Maximum cached static scenery vertex buffers held on the GPU (covers all 16 course + 7 airfield gates).
 MAX_VB_CACHE = 32
-#: Camera-cut guards, streak clamps (dots), mesh shutter span, and valid frame-delta bounds.
+#: Camera-cut guards, a craft's streak's clamp (dots), and valid frame-delta bounds.
 CUT_DIST_M, CUT_YAW_DEG, CUT_M_NORM, CUT_SCALE_FRAC = 6.0, 35.0, 0.85, 0.30
-MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 14.0, 1.82, 13.0
+MAX_CRAFT_VEL_PX = 14.0
 MIN_DT_S, MAX_DT_S = 0.004, 0.30
-#: Smooth world-shutter onset ramp and chase-camera matrix crossover band (prevents 1-frame blur pops).
+#: Smooth world-shutter onset ramp (prevents 1-frame blur pops).
 WORLD_SHUTTER_ON, WORLD_SHUTTER_RAMP = 0.025, 0.12
-CHASE_BLEND_FLOOR, CHASE_BLEND_SHARE = 0.35, 0.25
-#: A point's way on the screen: the nearest it is seen from, m, and what its depth's own change counts, a share.
-NEAR_M, DEPTH_OF = 0.12, 0.72
 #: The shortest frame a speed is told over, s.
 DT_LEAST_S = 0.012
-#: A launch's or a brake's surge: where it starts, m/s2, how far on it is whole, its curve and the most of it; and the
-#: speed the craft is under way from, m/s.
-SURGE_FROM, SURGE_SPAN, SURGE_POW, SURGE_MOST, SURGE_MS = 10.0, 22.0, 1.25, 0.88, 3.5
-#: The height a craft's blur is measured by: the least share of the frame's and the times its own span, chased and not;
-#: and the speed and its change below which it is still, heights a second and a second each second.
-REF_CHASED, REF_FREE, STILL_V, STILL_A = (0.28, 2.25), (0.50, 2.55), 0.25, 1.65
 #: The flat blur of a craft: where its speed starts to tell, frame heights a second, how far on it is whole, its curve and
 #: the least that counts; its length's share of the way gone, at rest and what speed adds; the ways gone it is drawn for,
 #: dots, and the least length drawn.
@@ -89,233 +80,119 @@ def pack_world_vertices(gate, line_, field):
     return np.ascontiguousarray(np.vstack([g_v, s_v]), np.float32)
 
 
-def pad3x4(m3):
-    from coaxial.model.blocks import numpy as np
-    mf = tuple(np.asarray(m3, np.float32).ravel())
-    return np.asarray(mf[0:3] + (0.0,) + mf[3:6] + (0.0,) + mf[6:9] + (0.0,), np.float32)
-
-
-def _mesh_cut(m_a, c_a, cam_a, m_b, c_b, cam_b):
-    from coaxial.model.blocks import numpy as np
-    if float(np.linalg.norm(c_a - c_b)) > CUT_DIST_M or float(np.linalg.norm(m_a - m_b)) > CUT_M_NORM:
-        return True
-    s_a, s_b = float(cam_a[2]), float(cam_b[2])
-    return s_a > 0.0 and s_b > 0.0 and abs(s_a / s_b - 1.0) > CUT_SCALE_FRAC
-
-
-def _vp_pts(pts, m, c, cam):
-    from coaxial.model.blocks import numpy as np
-    q = (pts - c) @ np.asarray(m, float).reshape(3, 3).T
-    cw = np.maximum(cam[4] - q[:, 2], NEAR_M)
-    k = cam[2] / cw
-    return np.stack([cam[0] + k * q[:, 0], cam[1] - k * cam[3] * q[:, 1], q[:, 2] * k * DEPTH_OF], axis=1)
-
-
-def _blend_mat(m_a, m_b, u: float, np):
-    """Orthonormalized linear blend from 3x3 view basis `m_a` toward `m_b` by `u` in `0..1`."""
-    if u <= 0.0:
-        return m_a
-    if u >= 1.0:
-        return m_b
-    a = np.asarray(m_a, float).reshape(3, 3)
-    b = np.asarray(m_b, float).reshape(3, 3)
-    mix = a + u * (b - a)
-    r2 = mix[2]
-    n2 = float(np.linalg.norm(r2))
-    r2 = b[2] if n2 < 1e-6 else (r2 / n2)
-    r0 = np.cross(mix[1], r2)
-    n0 = float(np.linalg.norm(r0))
-    r0 = b[0] if n0 < 1e-6 else (r0 / n0)
-    r1 = np.cross(r2, r0)
-    return np.vstack((r0, r1, r2)).ravel()
-
-
-def mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: bool = False):
-    """Validate 2-to-3-frame GPU vertex history on `lit` and pack `UMesh` uniform + vertex bindings.
-
-    With `object_only=True` (humanoid / turntable inspection), prior vertices are projected through
-    the current camera so mouse orbit, scroll zoom, and pan never create spurious motion blur.
-    With `chased=True` (obstacle-course chase camera), zoom stays matched to `cam0` so takeoff
-    reach pull never blurs a straight craft, and the prior view basis picks the smaller of the true
-    chase camera (`m1`) and `m0` so smooth camera-tracked gate turns never whip the tail fin while
-    idle camera yaw settling behind a straight craft stays strictly sharp.
-    """
-    from coaxial.model.blocks import numpy as np
-    hist = getattr(lit, '_mesh_hist', None)
-    if not hist or len(hist) < 2:
-        return None
-    s0, s1 = hist[-1], hist[-2]
-    p0, n0, mat0, idx0, count, nv0, m0, c0, cam0, t0, smp0 = s0
-    p1, _n1, _mat1, _idx1, cnt1, nv1, m1_raw, c1, cam1_raw, t1, smp1 = s1
-    if nv0 != nv1 or count != cnt1 or count <= 0 or int(cam0[5]) != w_px or int(cam0[6]) != h_px:
-        return None
-    dt0 = t0 - t1
-    if not (MIN_DT_S < dt0 < MAX_DT_S) or (not object_only and _mesh_cut(m0, c0, cam0, m1_raw, c1, cam1_raw)):
-        return None
-    u_chase = 0.0
-    if object_only:
-        m1, c1, cam1 = m0, c0, cam0
-    elif chased:
-        if len(smp0) and len(smp1) == len(smp0):
-            vp0_c = _vp_pts(smp0, m0, c0, cam0)
-            d_tr = float(np.linalg.norm(vp0_c - _vp_pts(smp1, m1_raw, c1, cam0), axis=1).max())
-            d_m0 = float(np.linalg.norm(vp0_c - _vp_pts(smp1, m0, c1, cam0), axis=1).max())
-            if d_tr < d_m0:
-                band = max(CHASE_BLEND_FLOOR, CHASE_BLEND_SHARE * d_m0)
-                x_u = min(1.0, (d_m0 - d_tr) / band)
-                u_chase = x_u * x_u * (3.0 - 2.0 * x_u)
-        m1, cam1 = _blend_mat(m0, m1_raw, u_chase, np), cam0
-    else:
-        m1, cam1 = m1_raw, cam0
-    has_p2, p2, m2, c2, cam2, dt1, smp2 = 0.0, p1, m1, c1, cam1, dt0, smp1
-    if len(hist) >= 3:
-        s2 = hist[-3]
-        dt_cand = t1 - s2[9]
-        if (s2[5] == nv0 and s2[4] == count and MIN_DT_S < dt_cand < MAX_DT_S
-                and (object_only or not _mesh_cut(m1_raw, c1, cam1_raw, s2[6], s2[7], s2[8]))):
-            has_p2, p2, dt1, smp2 = 1.0, s2[0], dt_cand, s2[10]
-            if object_only:
-                m2, c2, cam2 = m0, c0, cam0
-            elif chased:
-                m2, c2, cam2 = _blend_mat(m0, s2[6], u_chase, np), s2[7], cam0
-            else:
-                m2, c2, cam2 = s2[6], s2[7], cam0
-    cam_h = max(float(cam0[6]), 32.0)
-    dt0_eff, dt1_eff = max(dt0, DT_LEAST_S), max(dt1, DT_LEAST_S)
-    # Tangential launch/braking surge (`|d|v|/dt|`): activates on hard rocket launches and WEP burns
-    # while staying strictly 0 on steady constant-speed airplane flight, wide turns, and mouse orbit.
-    if not object_only and has_p2 > 0.5 and len(smp0) and len(smp1) == len(smp0) and len(smp2) == len(smp0):
-        ctr0, ctr1, ctr2 = smp0.mean(axis=0), smp1.mean(axis=0), smp2.mean(axis=0)
-        w_spd0 = float(np.linalg.norm(ctr0 - ctr1)) / dt0_eff
-        w_spd1 = float(np.linalg.norm(ctr1 - ctr2)) / dt1_eff
-        a_lin = abs(w_spd0 - w_spd1) / max(0.5 * (dt0_eff + dt1_eff), DT_LEAST_S)
-        surge = (min(SURGE_MOST, max(0.0, min(1.0, (a_lin - SURGE_FROM) / SURGE_SPAN)) ** SURGE_POW)
-                 if w_spd0 > SURGE_MS else 0.0)
-        if surge > 0.01:
-            c1 = c1 + surge * (c0 - c1)
-            m1 = _blend_mat(m1, m0, surge, np)
-            c2 = c2 + surge * (c0 - c2)
-            m2 = _blend_mat(m2, m0, surge, np)
-    vp0, vp1 = _vp_pts(smp0, m0, c0, cam0), _vp_pts(smp1, m1, c1, cam1)
-    # Gently assist compact chase-camera craft spans without amplifying close-up stunt views.
-    if not object_only and len(vp0) >= 2:
-        span_px = max(float(vp0[:, 0].max() - vp0[:, 0].min()), float(vp0[:, 1].max() - vp0[:, 1].min()))
-        floor_k, span_k = REF_CHASED if chased else REF_FREE
-        ref_h = min(cam_h, max(cam_h * floor_k, span_k * span_px))
-    else:
-        ref_h = cam_h
-    inv_h = 1.0 / max(ref_h, 32.0)
-    v0 = (vp0 - vp1) / dt0_eff
-    max_v = (float(np.linalg.norm(v0, axis=1).max()) * inv_h) if len(v0) else 0.0
-    max_a = 0.0
-    if has_p2 > 0.5 and len(smp2) == len(smp0):
-        v1 = (vp1 - _vp_pts(smp2, m2, c2, cam2)) / dt1_eff
-        max_a = float(np.linalg.norm((v0 - v1) / max(0.5 * (dt0_eff + dt1_eff), DT_LEAST_S), axis=1).max()) * inv_h
-    if max_v < STILL_V and max_a < STILL_A:
-        return None
-    kv = np.asarray(KEY, np.float32)
-    kv = kv / max(float(np.linalg.norm(kv)), 1e-6)
-    u_mesh = np.concatenate([
-        pad3x4(m0), pad3x4(m1), pad3x4(m2),
-        [c0[0], c0[1], c0[2], 0.0, c1[0], c1[1], c1[2], 0.0, c2[0], c2[1], c2[2], 0.0],
-        [cam0[0], cam0[1], cam0[2], cam0[3], cam0[4], cam0[5], cam0[6], dt0],
-        [cam1[0], cam1[1], cam1[2], cam1[3], cam1[4], dt1, float(MESH_SLICES), MESH_SPAN_SCALE],
-        [cam2[0], cam2[1], cam2[2], cam2[3], kv[0], kv[1], kv[2], MESH_MAX_DISP_PX],
-        [cam2[4], has_p2, inv_h, 0.0],
-    ]).astype(np.float32)
-    return u_mesh, (p0, p1, p2, n0, mat0, idx0, count)
-
-
-def _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt):
+def _craft_vel(now, prev, dt):
     """Nonlinear viewport-relative craft blur velocity `(vx_px, vy_px)` (used only as 2D fallback)."""
-    if cam_snap is None or prev['cam'] is None:
+    if now['cam'] is None or prev['cam'] is None:
         return None
-    sx_n, sy_n, sw_n = project(at[None, :], m_arr, cam_snap, c_arr)
+    sx_n, sy_n, sw_n = project(now['at'][None, :], now['m'], now['cam'], now['centre'])
     sx_p, sy_p, sw_p = project(prev['at'][None, :], prev['m'], prev['cam'], prev['centre'])
     if sw_n[0] <= 0.0 or sw_p[0] <= 0.0:
         return None
     dvx, dvy = float(sx_n[0] - sx_p[0]), float(sy_n[0] - sy_p[0])
     scr_mag = math.hypot(dvx, dvy)
-    scr_n = (scr_mag / max(dt, DT_LEAST_S)) / max(float(cam_snap['height']), 32.0)
+    scr_n = (scr_mag / max(dt, DT_LEAST_S)) / max(float(now['cam']['height']), 32.0)
     c_nl = min(1.0, max(0.0, (scr_n - FLAT_FROM) / FLAT_SPAN)) ** FLAT_POW
     scr_len = min(MAX_CRAFT_VEL_PX, scr_mag * (FLAT_OF + FLAT_MORE * c_nl)) if (WAY_LEAST_PX <= scr_mag <= WAY_MOST_PX and c_nl >= FLAT_LEAST) else 0.0
     return (dvx / scr_mag * scr_len, dvy / scr_mag * scr_len) if scr_len >= FLAT_LEAST_PX else None
 
 
+def _jumps(prev, now):
+    """How far the camera went from the frame `prev` to `now`, its turn about the vertical, deg, the short way, and its view's
+    change."""
+    from coaxial.model.blocks import numpy as np
+    return (float(np.linalg.norm(now['centre'] - prev['centre'])),
+            abs((now['yaw'] - prev['yaw'] + 180.0) % 360.0 - 180.0), float(np.linalg.norm(now['m'] - prev['m'])))
+
+
+def _cut(prev, now, jumps):
+    """Whether the camera was cut from the frame `prev` to `now`: moved, turned or zoomed past what a frame takes."""
+    was = prev.get('scale', 0.0)
+    return (jumps[0] > CUT_DIST_M or jumps[1] > CUT_YAW_DEG or jumps[2] > CUT_M_NORM
+            or was > 0.0 and now['scale'] > 0.0 and abs(now['scale'] / was - 1.0) > CUT_SCALE_FRAC)
+
+
+def _told(prev, now, jumps, dt_e):
+    """The camera's speed, its velocity and its turn over `dt_e`, by its `jumps`, into `now`."""
+    now['c_vel'] = (now['centre'] - prev['centre']) / dt_e
+    now['cam_speed'] = jumps[0] / dt_e
+    now['rot_s'] = max(jumps[1] / dt_e, (jumps[2] / dt_e) * 40.5)  # known(a small turn's angle off its matrix, 180 / (pi sqrt 2))
+
+
+def _accelerated(prev, now, dt_e):
+    """How hard the camera or the craft speeds up or turns, 0..1 along its curve: the craft's true 3D acceleration and its
+    body's roll, pitch and yaw rate, so a banking turn and a surge tell in any axis."""
+    from coaxial.model.blocks import numpy as np
+
+    def rate(key):
+        was, is_ = prev.get(key), now[key]
+        return float(np.linalg.norm((is_ - was) / dt_e)) if was is not None and is_ is not None else 0.0
+    body_rot_s, p_turn, p_rot = 0.0, prev.get('turn'), prev.get('rot_s')
+    if now['turn'] is not None and p_turn is not None:
+        cos_a = max(-1.0, min(1.0, 0.5 * (float(np.trace(now['turn'] @ p_turn.T)) - 1.0)))
+        body_rot_s = math.degrees(math.acos(cos_a)) / dt_e
+    rot_acc = abs(now['rot_s'] - p_rot) / dt_e if p_rot is not None else 0.0
+    return min(1.0, max(max(0.0, (rate('c_vel') - CAM_ACC_FROM) / ACC_SPAN),
+                        max(0.0, (rate('vel') - CRAFT_ACC_FROM) / ACC_SPAN),
+                        max(0.0, (body_rot_s - ROLL_FROM) / ROLL_SPAN),
+                        max(0.0, (rot_acc - TURN_ACC_FROM) / TURN_ACC_SPAN))) ** ACC_POW
+
+
+def _shutter(prev, now, dt_e):
+    """The world's shutter, frames, by how the camera moves and speeds up; None while that tells too little."""
+    cam_speed, rot_s = now['cam_speed'], now['rot_s']
+    w_drive = min(1.0, max(max(0.0, (cam_speed - CAM_FROM) / CAM_SPAN), max(0.0, (rot_s - TURN_FROM) / TURN_SPAN)))
+    w_base = w_drive ** DRIVE_POW
+    w_acc = _accelerated(prev, now, dt_e) if cam_speed > MOVING_MS or rot_s > MOVING_DEG_S else 0.0
+    w_eff = min(1.0, max(w_base, ACC_OF * w_acc) + ACC_WITH * w_base * w_acc)
+    if not w_eff >= WORLD_SHUTTER_ON:
+        return None
+    ramp = min(1.0, (w_eff - WORLD_SHUTTER_ON) / WORLD_SHUTTER_RAMP)
+    return min(SHUTTER_MOST, ramp * (SHUTTER_LEAST + 1.00 * w_eff))
+
+
+def _snapped(pose, cam, m, centre, yaw, clock, *, chased):
+    """The frame as the next one needs it: its time, its camera's view, centre, yaw and scale, the craft's place, velocity and
+    turn, each array its own; nothing told of its motion yet."""
+    from coaxial.model.blocks import numpy as np
+    vel, turn = pose.get('vel'), pose.get('turn')
+    return {
+        't': float(clock), 'm': np.asarray(m, float).flatten(), 'centre': np.asarray(centre, float).flatten(), 'yaw': float(yaw),
+        'at': np.asarray(pose['at'], float).flatten(), 'vel': np.asarray(vel, float).flatten() if vel is not None else None,
+        'turn': np.array(turn, float).reshape(3, 3) if turn is not None else None,
+        'cam': dict(cam) if cam is not None else None, 'chased': chased,
+        'scale': float(cam['scale']) if cam is not None and 'scale' in cam else 0.0, 'settle': 0,
+        'cam_speed': None, 'rot_s': None, 'c_vel': None,
+    }
+
+
 def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
     """Track per-frame viewport-relative camera & craft motion -> `(craft_vel_px, (m_prev, c_prev, world_shutter))`."""
-    from coaxial.model.blocks import numpy as np
-    at = np.asarray(pose['at'], float).ravel()
-    m_arr = np.asarray(m, float).ravel()
-    c_arr = np.asarray(centre, float).ravel()
-    vel_arr = np.asarray(pose['vel'], float).ravel() if pose.get('vel') is not None else None
-    turn_arr = np.asarray(pose['turn'], float).reshape(3, 3) if pose.get('turn') is not None else None
-    cam_snap = dict(cam) if cam is not None else None
     chased = gate is not None
-    scale = float(cam['scale']) if cam is not None and 'scale' in cam else 0.0
-    t = float(clock)
-
+    now = _snapped(pose, cam, m, centre, yaw, clock, chased=chased)
     with _LOCK:
         prev = _STATE.get('last')
-    craft_vel = None
-    m_prev, c_prev, world_shutter = m_arr, c_arr, 0.0
-    settle, cam_speed, rot_s, c_vel = 0, None, None, None
-
+    craft_vel, behind = None, (now['m'], now['centre'], 0.0)
     if prev is not None:
-        dt = t - prev['t']
-        if MIN_DT_S < dt < MAX_DT_S and prev.get('chased') == chased:
-            dyaw = ((float(yaw) - prev['yaw'] + 180.0) % 360.0 - 180.0)
-            c_dist = float(np.linalg.norm(c_arr - prev['centre']))
-            m_jump = float(np.linalg.norm(m_arr - prev['m']))
-            prev_scale = prev.get('scale', 0.0)
-            scale_cut = prev_scale > 0.0 and scale > 0.0 and abs(scale / prev_scale - 1.0) > CUT_SCALE_FRAC
-            if c_dist > CUT_DIST_M or abs(dyaw) > CUT_YAW_DEG or m_jump > CUT_M_NORM or scale_cut:
-                settle = 1
+        dt, same = now['t'] - prev['t'], prev.get('chased') == chased
+        if not same:
+            now['settle'] = 1
+        elif MIN_DT_S < dt < MAX_DT_S:
+            jumps = _jumps(prev, now)
+            if _cut(prev, now, jumps):
+                now['settle'] = 1
             elif prev.get('settle', 0) > 0:
-                settle = prev['settle'] - 1
+                now['settle'] = prev['settle'] - 1
             else:
                 dt_e = max(dt, DT_LEAST_S)
-                c_vel = (c_arr - prev['centre']) / dt_e
-                cam_speed = c_dist / dt_e
-                rot_s = max(abs(dyaw) / dt_e, (m_jump / dt_e) * 40.5)  # known(a small turn's angle off its matrix, 180 / (pi sqrt 2))
-                p_cvel, p_rot, p_vel, p_turn = prev.get('c_vel'), prev.get('rot_s'), prev.get('vel'), prev.get('turn')
-                # True 3D vector acceleration and body roll/pitch/yaw rate capture banking turns and surges in any axis.
-                cam_acc = float(np.linalg.norm((c_vel - p_cvel) / dt_e)) if p_cvel is not None else 0.0
-                craft_acc = (float(np.linalg.norm((vel_arr - p_vel) / dt_e))
-                             if (vel_arr is not None and p_vel is not None) else 0.0)
-                body_rot_s = 0.0
-                if turn_arr is not None and p_turn is not None:
-                    cos_a = max(-1.0, min(1.0, 0.5 * (float(np.trace(turn_arr @ p_turn.T)) - 1.0)))
-                    body_rot_s = math.degrees(math.acos(cos_a)) / dt_e
-                rot_acc = abs(rot_s - p_rot) / dt_e if p_rot is not None else 0.0
-                w_drive = min(1.0, max(max(0.0, (cam_speed - CAM_FROM) / CAM_SPAN), max(0.0, (rot_s - TURN_FROM) / TURN_SPAN)))
-                w_base = w_drive ** DRIVE_POW
-                moving = cam_speed > MOVING_MS or rot_s > MOVING_DEG_S
-                w_acc = (min(1.0, max(max(0.0, (cam_acc - CAM_ACC_FROM) / ACC_SPAN),
-                                      max(0.0, (craft_acc - CRAFT_ACC_FROM) / ACC_SPAN),
-                                      max(0.0, (body_rot_s - ROLL_FROM) / ROLL_SPAN),
-                                      max(0.0, (rot_acc - TURN_ACC_FROM) / TURN_ACC_SPAN))) ** ACC_POW) if moving else 0.0
-                w_eff = min(1.0, max(w_base, ACC_OF * w_acc) + ACC_WITH * w_base * w_acc)
-                if w_eff >= WORLD_SHUTTER_ON:
-                    m_prev, c_prev = prev['m'], prev['centre']
-                    ramp = min(1.0, (w_eff - WORLD_SHUTTER_ON) / WORLD_SHUTTER_RAMP)
-                    world_shutter = min(SHUTTER_MOST, ramp * (SHUTTER_LEAST + 1.00 * w_eff))
+                _told(prev, now, jumps, dt_e)
+                shutter = _shutter(prev, now, dt_e)
+                if shutter is not None:
+                    behind = (prev['m'], prev['centre'], shutter)
                 if not chased:
-                    craft_vel = _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt)
-        elif prev.get('chased') != chased:
-            settle = 1
-
-    snap_last = {
-        't': t, 'm': m_arr.copy(), 'centre': c_arr.copy(), 'yaw': float(yaw),
-        'at': at.copy(), 'vel': vel_arr.copy() if vel_arr is not None else None,
-        'turn': turn_arr.copy() if turn_arr is not None else None,
-        'cam': cam_snap, 'chased': chased, 'scale': scale, 'settle': settle,
-        'cam_speed': cam_speed, 'rot_s': rot_s,
-        'c_vel': c_vel.copy() if c_vel is not None else None,
-    }
+                    craft_vel = _craft_vel(now, prev, dt)
     with _LOCK:
-        _STATE['last'] = snap_last
-    return craft_vel, (m_prev, c_prev, world_shutter)
+        _STATE['last'] = now
+    return craft_vel, behind
 
 
 def mask_vacated(depth, floor=None, scenery_props=()):

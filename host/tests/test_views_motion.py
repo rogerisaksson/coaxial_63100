@@ -81,7 +81,7 @@ def test_global_3d_per_vertex_motion_blur(report):
 
 def test_ux_motion_blur_hard_accel_safety(report):
     """Hard accelerations, near-plane history, zero normals, and peak world shutter stay bounded without glitches."""
-    from coaxial.graphics import aerobat as aero_gfx, card, engine, gpu, gpu_motion, gpu_motion_state, shapes
+    from coaxial.graphics import aerobat as aero_gfx, card, engine, gpu, gpu_motion, mesh_motion, shapes
     from coaxial.model.blocks import numpy as np
     from machine.aircraft import grounds
 
@@ -105,7 +105,7 @@ def test_ux_motion_blur_hard_accel_safety(report):
         cy, cx = np.nonzero(np.asarray(depth) > 0.0)
         bx = np.nonzero(np.asarray(out[0][0]))[1] if out else np.array([], int)
         by = np.nonzero(np.asarray(out[0][0]))[0] if out else np.array([], int)
-        pad = int(gpu_motion_state.MESH_MAX_DISP_PX) + 2
+        pad = int(mesh_motion.MESH_MAX_DISP_PX) + 2
         bounded = (len(bx) == 0 or (int(bx.min()) >= int(cx.min()) - pad and int(bx.max()) <= int(cx.max()) + 2
                                     and int(by.min()) >= int(cy.min()) - pad and int(by.max()) <= int(cy.max()) + pad))
         report.check('hard Z+X acceleration trails strictly behind craft without parabolic forward glitches',
