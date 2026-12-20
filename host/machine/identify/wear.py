@@ -131,16 +131,16 @@ def windowing(w, ys, taus, dt):
     yield
     extra, hem_free = yield from _hemming(w, ys_id, dt, EVERY)
     under = {}
-    Y, tau = yield from sysid.rowing(lay, w['body'], ys_id, taus_id, dt, EVERY, extra, boxed=ringing, under=under)
+    y, tau = yield from sysid.rowing(lay, w['body'], ys_id, taus_id, dt, EVERY, extra, boxed=ringing, under=under)
     hemmed = ((~hem_free).astype(int) @ w['hem_limb']) == 0
     held = sysid.free(lay, ys_arr, EVERY, pad=pad) & hemmed
     # a leg on its sole alone: its drives' rows less what the floor's push turns them by (`stance`)
     stood = stance.stood(lay, ys_arr, sysid.STOP_DEG, EVERY, pad) & hemmed & ~held
-    Y = Y * (held | stood)[:, :, None] - under['rows'] * stood[:, :, None]
+    y = y * (held | stood)[:, :, None] - under['rows'] * stood[:, :, None]
     tau = tau * (held | stood)
     yield
-    n, n_d, p = Y.shape
-    rows_ = Y.reshape(-1, p)
+    n, n_d, p = y.shape
+    rows_ = y.reshape(-1, p)
     keep = np.any(rows_ != 0.0, axis=1)
     movers, drive = w['D'].shape[1], np.tile(np.arange(n_d), n)
     if keep.any():
@@ -191,15 +191,15 @@ def step(w, got):
     each drive's weighed by its misfit the window before (NOISE at least): z and P (units), the
     hours run, the residual and the rows read a drive."""
     import numpy as np
-    A, left, drive = got['A'], got['left'], got['drive']
+    regress, left, drive = got['A'], got['left'], got['drive']
     n_d = len(w['residual'])
     w['P'] = w['P'] + np.diag(libm.sq(w['pace']) * got['seconds'])
     if len(left):
         enough = np.bincount(drive, minlength=n_d)[drive] >= MIN_ROWS
-        A, left, drive = A[enough], left[enough], drive[enough]
+        regress, left, drive = regress[enough], left[enough], drive[enough]
     if len(left):
         sigma = np.maximum(NOISE, w['residual'])[drive]
-        A, left = A / sigma[:, None], left / sigma
+        regress, left = regress / sigma[:, None], left / sigma
         # A' A by numpy's own loop, not OpenBLAS's: over a window's thousands of rows its product is blocked by
         # the processor's table - 256 rows a pass, 512 on a runner whose table its cache sizes reset - and its
         # sums parted there in their last bits, the walk after them: test_wear named an ankle's kt on those alone
@@ -208,10 +208,10 @@ def step(w, got):
         # before, moved a load in the robot's left hand from 0.50 to 0.63 kg and named its elbow's torque an amp
         prior, was, c, gate, side = np.linalg.inv(w['P']), w['z'], robust.huber(), np.ones(len(left)), None
         groups = [np.flatnonzero(drive == k) for k in np.unique(drive)]
-        for _ in range(A.shape[1]):
-            w['P'] = np.linalg.inv(prior + np.einsum('ri,rj->ij', A * gate[:, None], A))
-            w['z'] = was + w['P'] @ (A.T @ (gate * (left - A @ was)))
-            r, s = left - A @ w['z'], np.zeros(len(left))
+        for _ in range(regress.shape[1]):
+            w['P'] = np.linalg.inv(prior + np.einsum('ri,rj->ij', regress * gate[:, None], regress))
+            w['z'] = was + w['P'] @ (regress.T @ (gate * (left - regress @ was)))
+            r, s = left - regress @ w['z'], np.zeros(len(left))
             for at in groups:
                 s[at] = robust.SPREAD * np.median(np.abs(r[at]))
             gate = np.where(s > 0.0, np.minimum(1.0, c * s / np.maximum(np.abs(r), np.finfo(float).tiny)), 1.0)
@@ -219,7 +219,7 @@ def step(w, got):
             if side is not None and np.array_equal(now, side):
                 break
             side = now
-        r = (left - A @ w['z']) * sigma
+        r = (left - regress @ w['z']) * sigma
         w['read'] = np.bincount(drive, minlength=n_d)
         w['residual'] = np.sqrt(np.bincount(drive, r * r, minlength=n_d) / np.maximum(w['read'], 1))
     if 'zero' in got:

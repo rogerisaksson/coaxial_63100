@@ -49,7 +49,7 @@ def test_the_boards_air_is_the_rotors(report):
             drive.paced(0.01)
             w = drive.model.read()['omega'] / rotor['pairs']
             drive.model.configure(load=quad.K_DRAG * w * abs(w))
-            rig.board.thermal.fast_forward(0.01 * rig.board.thermal.HASTE, live=True)
+            rig.board.thermal.fast_forward(0.01 * rig.board.thermal.haste, live=True)
         air = rig.board.thermal.state().get('speed_rpm') or 0.0
         link = drive.state().get('vdc')
     finally:
@@ -208,7 +208,7 @@ def test_a_board_holds_its_clamp(report):
             drive.paced(view.STEP_S)
             w = drive.model.read()['omega'] / rotor['pairs']
             drive.model.configure(load=quad.K_DRAG * w * abs(w))
-            heat.fast_forward(view.STEP_S * heat.HASTE, live=True)
+            heat.fast_forward(view.STEP_S * heat.haste, live=True)
             t += view.STEP_S
             if t >= 12.0:
                 rows.append((drive.state()['iq'], heat.budget()))
@@ -330,7 +330,7 @@ def test_wep_past_the_soa(report):
     clamp, trips = [], []
     th._derate_to, th._gate = clamp.append, lambda: trips.append(1) or True
     th._sample = lambda: {'amps': (0.0, 0.0, 0.0), 'switching': True}
-    top = th.LIMIT['driver_u']
+    top = th.limits['driver_u']
     hot = th.state()['ambient'] + 0.97 * (top - th.state()['ambient'])
     th._place('driver_u', hot)
     th._judge()
@@ -338,7 +338,7 @@ def test_wep_past_the_soa(report):
     th.wep(0.5)
     th._judge()
     on = clamp[-1]
-    th.fast_forward(0.6 * th.HASTE)
+    th.fast_forward(0.6 * th.haste)
     th._place('driver_u', hot)
     th._judge()
     report.check('a leg at 97 % of its span: its clamp shut, WEP opens it for 0.5 s, then shut',

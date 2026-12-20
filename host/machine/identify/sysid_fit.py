@@ -29,30 +29,30 @@ def base(lay, Y):
     next, down to INDEPENDENT of itself; of columns standing alike (TIE), the first - a sum
     lands on the parent, the robot's pelvis's own first."""
     import numpy as np
-    Y = Y.reshape(-1, Y.shape[-1])
-    G = Y.T @ Y
-    scale = np.sqrt(np.maximum(G.diagonal(), 0.0))
+    flat = Y.reshape(-1, Y.shape[-1])
+    gram = flat.T @ flat
+    scale = np.sqrt(np.maximum(gram.diagonal(), 0.0))
     none = scale <= NONE * scale.max()
     scale[none] = 1.0
-    G = G / np.outer(scale, scale)
-    G[none], G[:, none] = 0.0, 0.0
-    left, ind, P = G.diagonal().copy(), [], len(scale)
-    L = np.zeros((P, 0))
+    gram = gram / np.outer(scale, scale)
+    gram[none], gram[:, none] = 0.0, 0.0
+    left, ind, P = gram.diagonal().copy(), [], len(scale)
+    chol = np.zeros((P, 0))
     while True:
         k = int(np.argmax(left >= (1.0 - TIE) * left.max()))
         if left[k] <= INDEPENDENT * INDEPENDENT:
             break
-        col = (G[:, k] - L @ L[k]) / math.sqrt(left[k])
-        L = np.column_stack([L, col])
+        col = (gram[:, k] - chol @ chol[k]) / math.sqrt(left[k])
+        chol = np.column_stack([chol, col])
         left = np.maximum(left - col * col, 0.0)
         left[k] = 0.0
         ind.append(k)
     ind.sort()
     dep = [k for k in range(P) if k not in ind]
-    K = np.linalg.solve(G[np.ix_(ind, ind)], G[np.ix_(ind, dep)])
-    K = K * scale[dep][None, :] / scale[ind][:, None]
-    K[np.abs(K) < 1e-9] = 0.0
-    return {'ind': np.array(ind, int), 'dep': np.array(dep, int), 'K': K,
+    combo = np.linalg.solve(gram[np.ix_(ind, ind)], gram[np.ix_(ind, dep)])
+    combo = combo * scale[dep][None, :] / scale[ind][:, None]
+    combo[np.abs(combo) < 1e-9] = 0.0
+    return {'ind': np.array(ind, int), 'dep': np.array(dep, int), 'K': combo,
             'names': [lay['names'][k] for k in ind]}
 
 
@@ -82,11 +82,11 @@ def identify(b, Y, tau, min_condition=1e-9):
                          'its own' % (condition, min_condition))
     x, w = robust.fitted(A / scale, target, np.nonzero(on)[1])
     theta, weighed = x / scale, A / scale * np.sqrt(w)[:, None]
-    eig, V = np.linalg.eigh(weighed.T @ weighed)
-    singular, V = np.sqrt(np.maximum(eig[::-1], 0.0)), V[:, ::-1]
+    eig, v = np.linalg.eigh(weighed.T @ weighed)
+    singular, v = np.sqrt(np.maximum(eig[::-1], 0.0)), v[:, ::-1]
     left, seen = tau - Y[:, :, ind] @ theta, read(Y)
     spent = float((w * libm.sq(target - A @ theta)).sum())
-    err = np.sqrt(spent / max(1, on.size - len(ind)) * (libm.sq(V / singular)).sum(axis=1)) / scale
+    err = np.sqrt(spent / max(1, on.size - len(ind)) * (libm.sq(v / singular)).sum(axis=1)) / scale
     unc = err / np.maximum(np.abs(theta), 1e-12)
     return {'theta': theta, 'names': b['names'], 'uncertainty': unc, 'trusted': unc < TRUST,
             'condition': condition, 'residual': np.sqrt((left * left).sum(axis=0) / np.maximum(seen, 1)),

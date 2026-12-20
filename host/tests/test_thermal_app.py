@@ -134,7 +134,7 @@ def test_the_stand_in_is_mounted(report, lib):
         th.configure(application='airstream')
         th.airspeed(20.0, truth=24.0)
         told, flown = th._air()
-        th.fast_forward(thermal_app.AIRSPEED_HOLD_S * th.HASTE + 1.0)
+        th.fast_forward(thermal_app.AIRSPEED_HOLD_S * th.haste + 1.0)
         gone, still = th._air()
         report.check('the told airspeed holds a second of its wall, the truth\'s own beside it',
                      told == 20.0 and flown == 24.0 and gone == 0.0 and still == 24.0,

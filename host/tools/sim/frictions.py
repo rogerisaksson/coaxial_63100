@@ -205,9 +205,9 @@ def hems(c, world, drive):
     for name, extra in (('integrated', None), ('unmasked', integrated), ('on the world\'s hems', theirs),
                         ('on the hems read whole', read['whole']), ('read shared', read['shared']),
                         ('world\'s', true), ('held still', still)):
-        Y, tau = laid.lay_rows(extra)
-        left = (tau - Y @ sysid.truth(lay, m))[:, i][np.abs(Y[:, i]).sum(axis=1) > 0.0]
-        off, worst, whose = laid.misread_by(Y, tau, drive)
+        y, tau = laid.lay_rows(extra)
+        left = (tau - y @ sysid.truth(lay, m))[:, i][np.abs(y[:, i]).sum(axis=1) > 0.0]
+        off, worst, whose = laid.misread_by(y, tau, drive)
         out[name] = '%+.2f%% (worst %s %.1f%%; its rows %.3f N m rms on the world\'s model)' % (
             off, whose, worst, float(np.sqrt(np.mean(left ** 2))))
     out['with the hems\' sensitivities'] = sensitive(lay, body, ys, taus, integrated, m, drive)
@@ -219,10 +219,10 @@ def hems(c, world, drive):
                       ('near the world\'s stops', near.reshape(len(at), -1, 2).any(axis=2)),
                       ('hits and their decay', _struck(free, decay, case.EVERY * physics.STEP_S))):
         keep = (bad.astype(int) @ lay['hem_limb']) == 0
-        Y, tau = Yu * keep[:, :, None], tu * keep
-        off, worst, whose = laid.misread_by(Y, tau, drive)
+        y, tau = Yu * keep[:, :, None], tu * keep
+        off, worst, whose = laid.misread_by(y, tau, drive)
         out['masked by ' + name] = '%+.2f%% (worst %s %.1f%%; %d of %d rows kept on %s)' % (
-            off, whose, worst, int((np.abs(Y[:, i]).sum(axis=1) > 0).sum()), int((np.abs(Yu[:, i]).sum(axis=1) > 0).sum()), drive)
+            off, whose, worst, int((np.abs(y[:, i]).sum(axis=1) > 0).sum()), int((np.abs(Yu[:, i]).sum(axis=1) > 0).sum()), drive)
     out['decay s'] = ' '.join('%.2f' % d for d in decay)
     out['hem angles'] = ', '.join('%s rms %.3f of %.3f rad, near a stop %.1f%%' % (
         name, float(np.sqrt(np.mean((integrated[2][:, j] - true[2][:, j]) ** 2))), float(np.sqrt(np.mean(true[2][:, j] ** 2))),

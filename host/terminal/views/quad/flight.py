@@ -314,8 +314,8 @@ def fallen(rotors, sky, flight, dt, cut=True):
     for rotor in rotors:
         heat = rotor['rig'].board.thermal
         heat.airspeed(told, truth=through)
-        heat.fast_forward(dt * heat.HASTE, live=True)
-        flying.step_sink(rotor, rotor.get('amps') or 0.0, cells['volts'], dt * heat.HASTE,
+        heat.fast_forward(dt * heat.haste, live=True)
+        flying.step_sink(rotor, rotor.get('amps') or 0.0, cells['volts'], dt * heat.haste,
                          through, quad.COOLING, switching=not rotor.get('cut'))
     if air is not None:
         weather.blown(air, dt)
@@ -367,8 +367,8 @@ def step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):
     for rotor in rotors:
         heat = rotor['rig'].board.thermal
         heat.airspeed(told, truth=through)
-        heat.fast_forward(dt * heat.HASTE, live=True)
-        flying.step_sink(rotor, rotor.get('amps') or 0.0, volts, dt * heat.HASTE, through, cooling)
+        heat.fast_forward(dt * heat.haste, live=True)
+        flying.step_sink(rotor, rotor.get('amps') or 0.0, volts, dt * heat.haste, through, cooling)
 
 
 def flown(rotors, sky, core, payload, flight, dt):

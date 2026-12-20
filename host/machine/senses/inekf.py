@@ -178,7 +178,7 @@ def step(f, y, soles, anchors, shares, dt):
     """`f` a law pass `dt` on: the robot's IMU's mean over it in `y` (`edge.GYRO`, `edge.ACCEL`); each
     contact's point that bore the robot's last pass, in its pelvis now (`soles` (3, 3)), the point
     under its centre of pressure now (`anchors`), its share of the robot's weight (`shares` (3,))."""
-    R, v, p, d, P = f['R'], f['v'], f['p'], f['d'], f['P']
+    R, v, p, d, cov = f['R'], f['v'], f['p'], f['d'], f['P']
     span = np.maximum(f['span'], dt)
     w, a, g = f['gyro'] / span, f['accel'] / span, edge.G
     f['gyro'][:], f['accel'][:], f['span'][...] = 0.0, 0.0, 0.0
@@ -192,33 +192,33 @@ def step(f, y, soles, anchors, shares, dt):
         ad[3 * k:3 * k + 3, 0:3] = 0.0 if block is None else _skew(block) @ f['R']
         ad[3 * k:3 * k + 3, 3 * k:3 * k + 3] = f['R']
     q_diag = np.array([GYRO * GYRO] * 3 + [ACCEL * ACCEL] * 3 + [0.0] * 3 + [libm.sq(GRAIN * REACH) / dt] * (3 * CONTACTS))
-    P = phi @ P @ phi.T + (ad * q_diag) @ ad.T * dt
+    cov = phi @ cov @ phi.T + (ad * q_diag) @ ad.T * dt
     r = np.concatenate([f['R'] @ soles[k] - (d[k] - f['p']) for k in range(CONTACTS)])
     H = np.zeros((3 * CONTACTS, N))
     for k in range(CONTACTS):
         H[3 * k:3 * k + 3, 6:9], H[3 * k:3 * k + 3, 9 + 3 * k:12 + 3 * k] = -np.eye(3), np.eye(3)
     fk = libm.sq(GRAIN * REACH) / np.maximum(np.asarray(shares, float), 1e-12)
-    HPHt = H @ P @ H.T
+    HPHt = H @ cov @ H.T
     S0 = HPHt + np.diag(np.repeat(fk, 3))
     slid = np.array([r[3 * k:3 * k + 3] @ np.linalg.solve(S0[3 * k:3 * k + 3, 3 * k:3 * k + 3], r[3 * k:3 * k + 3]) > GATE
                      for k in range(CONTACTS)])
     bear = (np.asarray(shares) >= observer.RELEASE) & (f['on'] > 0.5) & ~slid
     noise = np.repeat(fk / np.maximum(bear, 1e-12), 3)
     S = HPHt + np.diag(noise)
-    K = P @ H.T @ np.linalg.inv(S)
+    K = cov @ H.T @ np.linalg.inv(S)
     dx = K @ r
     E, J = _exp(dx[0:3])
     f['R'], f['v'], f['p'] = E @ f['R'], E @ f['v'] + J @ dx[3:6], E @ f['p'] + J @ dx[6:9]
     IKH = np.eye(N) - K @ H
-    P = IKH @ P @ IKH.T + (K * noise) @ K.T
+    cov = IKH @ cov @ IKH.T + (K * noise) @ K.T
     for k in range(CONTACTS):
         idx = slice(9 + 3 * k, 12 + 3 * k)
         anew = 1.0 - bear[k]
         d[k] = f['p'] + f['R'] @ anchors[k]
-        P[idx, :] *= 1.0 - anew
-        P[:, idx] *= 1.0 - anew
-        P[idx, idx] += anew * (P[6:9, 6:9] + np.eye(3) * libm.sq(GRAIN * REACH))
-    f['P'], f['on'] = P, (np.asarray(shares) >= observer.RELEASE).astype(float)
+        cov[idx, :] *= 1.0 - anew
+        cov[:, idx] *= 1.0 - anew
+        cov[idx, idx] += anew * (cov[6:9, 6:9] + np.eye(3) * libm.sq(GRAIN * REACH))
+    f['P'], f['on'] = cov, (np.asarray(shares) >= observer.RELEASE).astype(float)
     return f
 
 

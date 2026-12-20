@@ -248,12 +248,12 @@ def level1(maps, S, width, mu, held, stick, mode, *, st, gives, Jv, f, Q, regime
     import numpy as np
     nd, nz, k = maps.Px.shape[1], S.shape[1], len(Q)
     bleed = regime.bleed
-    rows, rhs, A, b = [np.hstack([maps.Rx, maps.Rz])], [maps.rr], [], []
+    rows, rhs, a_rows, b = [np.hstack([maps.Rx, maps.Rz])], [maps.rr], [], []
     vl, fl = framed(Q, np.asarray(Jv, float).reshape(-1, 1)).ravel(), framed(Q, np.asarray(f, float).reshape(-1, 1)).ravel()
     for i in range(k):
         laid = _rows_of(maps, S, i, st[i], mu[i], float(gives[i]), (vl, fl, bleed), regime=regime, w_pin=regime.pin / mass,
                         told=(held[i], stick[i], width[i], mode[i]))
-        for into, part in zip((rows, rhs, A, b), laid):
+        for into, part in zip((rows, rhs, a_rows, b), laid):
             into += part
     L, e = np.vstack(rows), np.concatenate(rhs)
     LT = np.ascontiguousarray(L.T)
@@ -269,15 +269,15 @@ def level1(maps, S, width, mu, held, stick, mode, *, st, gives, Jv, f, Q, regime
         g1[at] = g1[at] - (regime.nreg * regime.nreg) * fl[3 * i]
         at += width[i]
     T = np.hstack([maps.Tx, maps.Tz])
-    A += [T, -T]
+    a_rows += [T, -T]
     b += [bounds[1] - maps.t0, maps.t0 - bounds[0]]
     if stops is not None:
-        A.append(np.hstack([stops[0], np.zeros((len(stops[1]), nz))]))
+        a_rows.append(np.hstack([stops[0], np.zeros((len(stops[1]), nz))]))
         b.append(stops[1])
     if 1 in mode:
-        A.append(_braked(S, nd, mode, stick, mu, st))
+        a_rows.append(_braked(S, nd, mode, stick, mu, st))
         b.append(0.0)
-    return H1, g1, G1, np.vstack([np.atleast_2d(a) for a in A]), np.concatenate([np.atleast_1d(v) for v in b])
+    return H1, g1, G1, np.vstack([np.atleast_2d(a) for a in a_rows]), np.concatenate([np.atleast_1d(v) for v in b])
 
 def projector(Jg, hands, nd, lam2):
     """P (nd, nd): the robot's posture's rows off its held hands' motion, I - J^T (J J^T + lam2 I)^-1 J, J the

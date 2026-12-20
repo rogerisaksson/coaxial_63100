@@ -171,17 +171,17 @@ def _fit_parts(lay, body, Y, tau, ridge):
     # D: column j moves parameter j by unit[j]; a link's (m, h) columns carry the linearised
     # parallel-axis shift into its origin inertia while its (Ixx..Izz) columns move its centred
     # inertia directly.
-    D = np.eye(P)
+    d = np.eye(P)
     for k in range(n_b):
-        D[10 * k + 4:10 * k + 10, 10 * k:10 * k + 4] = following(
+        d[10 * k + 4:10 * k + 10, 10 * k:10 * k + 4] = following(
             float(nominal[10 * k]), nominal[10 * k + 1:10 * k + 4]).T
-    D *= unit
-    G = D.T @ (rows_.T @ rows_) @ D
+    d *= unit
+    g = d.T @ (rows_.T @ rows_) @ d
     base_cols = np.r_[(10 * np.arange(n_b)[:, None] + np.arange(4)).ravel(),
                       lay['drive'] + np.arange(3 * n_d)]
-    lam = ridge * float(np.sqrt(np.diag(G)[base_cols].mean()))
-    G += (lam * lam) * np.eye(P)
-    rhs = D.T @ (rows_.T @ left)
+    lam = ridge * float(np.sqrt(np.diag(g)[base_cols].mean()))
+    g += (lam * lam) * np.eye(P)
+    rhs = d.T @ (rows_.T @ left)
     # No mass under KEPT of itself, no drive parameter under none: a bound met is held there
     # and the rest fitted again.
     low = np.where(kinds == 'm', -(1.0 - KEPT) * nominal / unit,
@@ -190,7 +190,7 @@ def _fit_parts(lay, body, Y, tau, ridge):
     z = np.zeros(P)
     for _ in range(P):
         free = np.flatnonzero(~held)
-        z[free] = np.linalg.solve(G[np.ix_(free, free)], rhs[free] - G[np.ix_(free, held)] @ z[held])
+        z[free] = np.linalg.solve(g[np.ix_(free, free)], rhs[free] - g[np.ix_(free, held)] @ z[held])
         under = (z < low) & ~held
         if not under.any():
             break

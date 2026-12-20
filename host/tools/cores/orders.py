@@ -111,11 +111,11 @@ def products(st, perm, values=None):
         axes = [lets.index(x) for x in full if x in lets]
         moved = np.transpose(value, axes)
         factors.append(moved.reshape([value.shape[lets.index(x)] if x in lets else 1 for x in full]))
-    A = factors[0]
+    lhs = factors[0]
     for f in factors[1:-1]:
-        A = A * f
-    A, B = np.broadcast_arrays(A, factors[-1] if len(factors) > 1 else np.ones(1))
-    return A, B
+        lhs = lhs * f
+    lhs, B = np.broadcast_arrays(lhs, factors[-1] if len(factors) > 1 else np.ones(1))
+    return lhs, B
 
 
 def grouped(A, B, n, inner, flat=False):
@@ -200,9 +200,9 @@ def told(seed=SEED):
              ('ij,ij,j->i', np.einsum('ij,ij,j->i', a, b, c), a * b, np.broadcast_to(c, a.shape)),
              ('nji,nj->ni', np.einsum('nji,nj->ni', R[:, :, :3], e), np.swapaxes(R[:, :, :3], 1, 2), e[:, None, :]))
     told_ = []
-    for name, got, A, B in forms:
-        A, B = np.broadcast_arrays(A, B)
-        told_.append((name, [o for o in ORDERS if same(summed(A, B, o), got)]))
+    for name, got, lhs, rhs in forms:
+        lhs, rhs = np.broadcast_arrays(lhs, rhs)
+        told_.append((name, [o for o in ORDERS if same(summed(lhs, rhs, o), got)]))
     return told_
 
 

@@ -60,8 +60,8 @@ def solve(H, g, A, b, warm=(), most=None):
     returns them (x None where none meets it); LinAlgError where numpy would raise."""
     g, b = _run(g), _run(b)
     n, m = len(g), len(b)
-    H = _rows(H, (n, n))
-    A, b_use = (_rows(A, (m, n)), b) if m else (np.zeros((1, n), dtype=_F64), _ZERO_1)
+    h_rows = _rows(H, (n, n))
+    a_rows, b_use = (_rows(A, (m, n)), b) if m else (np.zeros((1, n), dtype=_F64), _ZERO_1)
     nwarm = len(warm)
     rows = np.ascontiguousarray(list(warm), _I32) if nwarm else _ZERO_I32
     fn, work_len, blas_at = _typed()
@@ -69,7 +69,7 @@ def solve(H, g, A, b, warm=(), most=None):
     x = np.zeros(n, dtype=_F64)
     nact.value = 0
     ptr = wbc.pointer
-    got = fn(blas_at, ptr(H), ptr(g), ptr(A), ptr(b_use), n, m, ptr(rows, _I32), nwarm, int(most or 0),
+    got = fn(blas_at, ptr(h_rows), ptr(g), ptr(a_rows), ptr(b_use), n, m, ptr(rows, _I32), nwarm, int(most or 0),
              ptr(x), ptr(act, _I32), nact_ref, ptr(u), ptr(work))
     if got == 2:
         raise np.linalg.LinAlgError('wbc_qp_solve: numpy would raise')

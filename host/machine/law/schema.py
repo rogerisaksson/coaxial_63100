@@ -55,14 +55,14 @@ def room(props):
     held anew, 15 ms."""
     if _LAID.get('of') is not props:
         if getattr(props, 'arrays', None) is not None:
-            centre, half, R = props.arrays[:3]
+            centre, half, r = props.arrays[:3]
         else:
             boxes = [p for p in props if len(p) >= 4 and len(p[1]) == 3 and np.size(p[2]) == 3 and np.size(p[3]) == 9]
-            centre, half, R = (np.array([p[k] for p in boxes], float).reshape(shape)
+            centre, half, r = (np.array([p[k] for p in boxes], float).reshape(shape)
                                for k, shape in ((1, (-1, 3)), (2, (-1, 3)), (3, (-1, 3, 3))))
         more = (1 << max(len(centre) - 1, 0).bit_length()) * bool(len(centre)) - len(centre)
-        centre, half, R = (np.concatenate([a, np.repeat(a[-1:], more, axis=0)]) for a in (centre, half, R))
-        _LAID.update(of=props, out={'centre': centre, 'half': half, 'R': R})
+        centre, half, r = (np.concatenate([a, np.repeat(a[-1:], more, axis=0)]) for a in (centre, half, r))
+        _LAID.update(of=props, out={'centre': centre, 'half': half, 'R': r})
     return _LAID['out']
 
 
@@ -92,22 +92,22 @@ def _evaded(M, J, act, free, short):
     if buf is None:
         if len(_EVADE_BUF) >= 64:
             _EVADE_BUF.clear()
-        H, g_vec, A, b_vec = (np.zeros((f + k, f + k)), np.zeros(f + k),
+        h, g_vec, a, b_vec = (np.zeros((f + k, f + k)), np.zeros(f + k),
                               np.zeros((2 * (k + f), f + k)), np.zeros(2 * (k + f)))
         spill = -np.eye(k)
-        H[f:, f:] = SPILL_KG * np.eye(k)
-        A[:k, f:], A[k:2 * k, f:] = spill, spill
-        A[2 * k:2 * k + f, :f], A[2 * k + f:, :f] = np.eye(f), -np.eye(f)
-        buf = _EVADE_BUF[key] = (H, g_vec, A, b_vec)
-    H, g_vec, A, b_vec = buf
+        h[f:, f:] = SPILL_KG * np.eye(k)
+        a[:k, f:], a[k:2 * k, f:] = spill, spill
+        a[2 * k:2 * k + f, :f], a[2 * k + f:, :f] = np.eye(f), -np.eye(f)
+        buf = _EVADE_BUF[key] = (h, g_vec, a, b_vec)
+    h, g_vec, a, b_vec = buf
     af = act[free]
-    Mf = np.take(np.take(M, af, axis=0), af, axis=1, out=H[:f, :f])
+    Mf = np.take(np.take(M, af, axis=0), af, axis=1, out=h[:f, :f])
     top = _PEAK[free] / Mf.diagonal()
-    np.negative(J[:, af], out=A[:k, :f])
+    np.negative(J[:, af], out=a[:k, :f])
     np.negative(short, out=b_vec[:k])
     b_vec[2 * k:2 * k + f] = top
     b_vec[2 * k + f:] = top
-    x, held, _u = _solve()(H, g_vec, A, b_vec)
+    x, held, _u = _solve()(h, g_vec, a, b_vec)
     return (np.zeros(f + k) if x is None else x), held
 
 

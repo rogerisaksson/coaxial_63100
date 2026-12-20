@@ -107,8 +107,8 @@ def parked(rotors, sky, flight, dt, craft=None):
     for r in rotors:
         heat = r['rig'].board.thermal
         heat.airspeed(told, truth=through)
-        heat.fast_forward(dt * heat.HASTE, live=True)
-        step_sink(r, 0.0, cells['volts'], dt * heat.HASTE, through, craft.COOLING, switching=False)
+        heat.fast_forward(dt * heat.haste, live=True)
+        step_sink(r, 0.0, cells['volts'], dt * heat.haste, through, craft.COOLING, switching=False)
     if air is not None:
         weather.blown(air, dt)
 
@@ -188,8 +188,8 @@ def start_step(rotors, sky, flight, dt, craft=None):
     for r in rotors:
         heat = r['rig'].board.thermal
         heat.airspeed(told, truth=through)
-        heat.fast_forward(dt * heat.HASTE, live=True)
-        step_sink(r, r.get('amps') or 0.0, cells['volts'], dt * heat.HASTE, through, craft.COOLING)
+        heat.fast_forward(dt * heat.haste, live=True)
+        step_sink(r, r.get('amps') or 0.0, cells['volts'], dt * heat.haste, through, craft.COOLING)
     if air is not None:
         weather.blown(air, dt)
 

@@ -253,12 +253,12 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False, under=N
         extra = own
     qpos, qvel, qacc, a0, wacc, at = _state(lay, body, ys_arr, dt, every, extra, boxed=boxed)
     yield
-    Y, low = np.zeros((2, len(at), len(lay['driven']), len(lay['names'])))
+    y, low = np.zeros((2, len(at), len(lay['driven']), len(lay['names'])))
     for s in range(0, len(at), ROWS_AT):
         e = min(s + ROWS_AT, len(at))
         frames = regressor.posed(lay, body, qpos[s:e])
         got = regressor.in_c(lay, body, qpos[s:e], qvel[s:e], qacc[s:e], a0[s:e], wacc[s:e], frames=frames)
-        np.take(got, lay['driven'], axis=1, out=Y[s:e])
+        np.take(got, lay['driven'], axis=1, out=y[s:e])
         stance.under(lay, got, frames, low[s:e], lay['driven'] >= 0)
         yield
     taus_arr = np.asarray(taus, float)
@@ -278,7 +278,7 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False, under=N
             e = min(s + ROWS_AT, len(at))
             frames = regressor.posed(lay, body, qp_s[s:e])
             got_s = regressor.in_c(lay, body, qp_s[s:e], qv_s[s:e], qa_s[s:e], a0_s[s:e], wa_s[s:e], frames=frames)
-            Y[s:e, sp_idx] = got_s[:, sp_drv]
+            y[s:e, sp_idx] = got_s[:, sp_drv]
             stance.under(lay, got_s, frames, low[s:e], sprung)
             yield
         tau[:, sp_idx] = taus_s[at][:, lay['joint'][sp_idx]]
@@ -292,11 +292,11 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False, under=N
     if own is not None:
         bad = np.abs(own[4]).reshape(len(at), len(lay['hems']), 2).max(axis=2) > HEM_ACC_MAX
         slides = slides & ((bad.astype(int) @ lay['hem_limb']) == 0)
-    Y *= slides[:, :, None]
+    y *= slides[:, :, None]
     low *= slides[:, :, None]
     if under is not None:
         under['rows'] = low
-    return Y, tau * slides
+    return y, tau * slides
 
 
 read = _fit.read
@@ -355,19 +355,19 @@ def borning(lay, body, ys, dt, every=1):
     soles = lay['col'][[m.body(name).id for name in edge.INSOLES]] // 10
     keep_b = np.r_[0, soles]
     if len(at):
-        Y6 = np.empty((len(at), 6, len(lay['names'])))
+        y6 = np.empty((len(at), 6, len(lay['names'])))
         xp = np.empty((len(at), len(keep_b), 3))
         xm = np.empty((len(at), len(keep_b), 3, 3))
         for s in range(0, len(at), ROWS_AT):
             e = min(s + ROWS_AT, len(at))
             part = regressor.posed(lay, body, qpos[s:e])
             got = regressor.in_c(lay, body, qpos[s:e], qvel[s:e], qacc[s:e], a0[s:e], wacc[s:e], frames=part)
-            Y6[s:e] = got[:, n_h:n_h + 6]
+            y6[s:e] = got[:, n_h:n_h + 6]
             xp[s:e], xm[s:e] = part[0][:, keep_b], part[1][:, keep_b]
             yield
     else:
         frames = regressor.posed(lay, body, qpos)
-        Y6 = regressor.in_c(lay, body, qpos, qvel, qacc, a0, wacc, frames=frames)[:, n_h:n_h + 6]
+        y6 = regressor.in_c(lay, body, qpos, qvel, qacc, a0, wacc, frames=frames)[:, n_h:n_h + 6]
         xp, xm = frames[0][:, keep_b], frames[1][:, keep_b]
     Ri, pi = xm[:, 1:], xp[:, 1:]
     pressed, cop = now[:, edge.PRESS], now[:, edge.COP].reshape(len(at), -1, 3)
@@ -377,7 +377,7 @@ def borning(lay, body, ys, dt, every=1):
     push = np.einsum('nsi,ns->ni', normal, pressed)
     turn = np.einsum('nsi,ns->ni', np.cross(where - p[:, None], normal), pressed)
     h = p[:, 1] - (pressed * where[:, :, 1]).sum(axis=1) / np.maximum(pressed.sum(axis=1), 1e-9)
-    F, M = Y6[:, :3], np.einsum('nij,njc->nic', R, Y6[:, 3:6])
+    F, M = y6[:, :3], np.einsum('nij,njc->nic', R, y6[:, 3:6])
     out = np.stack([LEVER_M * F[:, 1], M[:, 0] + h[:, None] * F[:, 2], M[:, 2] - h[:, None] * F[:, 0]], axis=1)
     f = np.stack([LEVER_M * push[:, 1], turn[:, 0] + h * push[:, 2], turn[:, 2] - h * push[:, 0]], axis=1)
     return out, f

@@ -162,18 +162,18 @@ def _drummed(put, fr):
 def _gimbals(put, fr):
     """The pelvis's boom and the hips' gimbals."""
     from machine.body import skeleton
-    R, p = fr['pelvis']
-    boom = [p + R @ np.array(q, float) for q in skeleton.BOOM[1]]
+    rot, p = fr['pelvis']
+    boom = [p + rot @ np.array(q, float) for q in skeleton.BOOM[1]]
     for k, (a, b) in enumerate(zip(boom, boom[1:])):
         put('bone_pelvis>pelvis' + '+' * k, ('tube', a, b, skeleton.BOOM[0]), 'pelvis')
     for side in ('left_', 'right_'):
         s = 1.0 if side == 'left_' else -1.0
         for stage in ('hip_yaw', 'hip_roll'):
-            R, p = fr[side + stage]
+            rot, p = fr[side + stage]
             tubes, rings = skeleton.gimbal(stage)
-            on = [('tube', p + R @ np.array((s * a[0],) + a[1:]), p + R @ np.array(
+            on = [('tube', p + rot @ np.array((s * a[0],) + a[1:]), p + rot @ np.array(
                 (s * b[0],) + b[1:]), r) for a, b, r in tubes] + [
-                ('drum', p + R @ np.array((s * c[0],) + c[1:]), R @ np.eye(3)['xyz'.index(axis)],
+                ('drum', p + rot @ np.array((s * c[0],) + c[1:]), rot @ np.eye(3)['xyz'.index(axis)],
                  r, half) for c, axis, r, half in rings]
             for k, part in enumerate(on):
                 put('gimbal_' + side + stage + '+' * k, part, side + stage)

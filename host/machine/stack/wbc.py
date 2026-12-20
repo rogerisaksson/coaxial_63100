@@ -284,8 +284,8 @@ def sense(b, qpos, qvel) -> dict[str, Any]:
     mj.mj_angmomMat(m, d, b._am, b.pelvis)
     feet = []
     for foot in b.feet:
-        R, o = d.xmat[foot].reshape(3, 3).copy(), d.xpos[foot].copy()
-        pts, sole = o + b.corners @ R.T, o + R @ b.sole
+        rot, o = d.xmat[foot].reshape(3, 3).copy(), d.xpos[foot].copy()
+        pts, sole = o + b.corners @ rot.T, o + rot @ b.sole
         mj.mj_jac(m, d, jp, jr, sole, foot)
         J6 = np.vstack([jr[:, :n], jp[:, :n]])
         r = pts - sole
@@ -293,7 +293,7 @@ def sense(b, qpos, qvel) -> dict[str, Any]:
         rx, ry, rz = r[:, 0:1], r[:, 1:2], r[:, 2:3]
         Jc = J6[3:][None] - np.stack([ry * wz - rz * wy, rz * wx - rx * wz, rx * wy - ry * wx], axis=1)
         mj.mj_jacDot(m, d, jp, jr, sole, foot)
-        feet.append({'R': R, 'quat': d.xquat[foot].copy(), 'pts': pts, 'Jc': Jc, 'J6': J6,
+        feet.append({'R': rot, 'quat': d.xquat[foot].copy(), 'pts': pts, 'Jc': Jc, 'J6': J6,
                      'dJv': np.vstack([jr[:, :n], jp[:, :n]]) @ v, 'sole': sole})
     turns = []
     for body in (b.pelvis, b.torso):
@@ -304,8 +304,8 @@ def sense(b, qpos, qvel) -> dict[str, Any]:
         turns.append({'quat': d.xquat[body].copy(), 'Jr': Jr, 'dJr': jr[:, :n] @ v, 'w': Jr @ v})
     hands = []
     for hand in b.hands:
-        R, o = d.xmat[hand].reshape(3, 3).copy(), d.xpos[hand].copy()
-        fist = o + R @ b.fist
+        rot, o = d.xmat[hand].reshape(3, 3).copy(), d.xpos[hand].copy()
+        fist = o + rot @ b.fist
         mj.mj_jac(m, d, jp, None, fist, hand)
         J = jp[:, :n].copy()
         mj.mj_jacDot(m, d, jp, None, fist, hand)

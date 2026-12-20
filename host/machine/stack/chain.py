@@ -108,11 +108,11 @@ def leaned(maps, Q, S, ask, mass, nd):
     w = float(ask.get('lean', 0.0))
     if w <= 0.0 or not len(Q):
         return maps
-    TS = np.zeros((3, S.shape[1]))
+    ts = np.zeros((3, S.shape[1]))
     for i in range(len(Q)):
-        TS += np.ascontiguousarray(Q[i].T) @ S[3 * i:3 * i + 3]
+        ts += np.ascontiguousarray(Q[i].T) @ S[3 * i:3 * i + 3]
     a = np.asarray(ask['com_acc'], float) - np.array([0.0, -G, 0.0])
-    return maps._replace(Rx=np.vstack([maps.Rx, np.zeros((3, nd))]), Rz=np.vstack([maps.Rz, (w / mass) * TS]),
+    return maps._replace(Rx=np.vstack([maps.Rx, np.zeros((3, nd))]), Rz=np.vstack([maps.Rz, (w / mass) * ts]),
                          rr=np.concatenate([maps.rr, w * a]))
 
 

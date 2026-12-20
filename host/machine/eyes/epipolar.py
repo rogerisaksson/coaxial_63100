@@ -171,17 +171,17 @@ class Laid:
         ahead = xp.where(d[..., 2] < 0.0, -d[..., 2], 1.0)
         q, (h, w) = 1 << BITS, _AREAS
         # placed in fixed point first, on its picture by those: a pixel on its last row a float's last bit past it was off
-        V, U = (xp.rint(xp.clip(a, -1.0, n) * q).astype(xp.int64)
+        v_px, u_px = (xp.rint(xp.clip(a, -1.0, n) * q).astype(xp.int64)
                 for a, n in ((H / 2.0 - F * d[..., 1] / ahead, H), (W / 2.0 + F * d[..., 0] / ahead, W)))
-        on = (d[..., 2] < 0.0) & (U >= 0) & (U <= (W - 1) * q) & (V >= 0) & (V <= (H - 1) * q)
-        V, U = xp.where(on, V, 0), xp.where(on, U, 0)
+        on = (d[..., 2] < 0.0) & (u_px >= 0) & (u_px <= (W - 1) * q) & (v_px >= 0) & (v_px <= (H - 1) * q)
+        v_px, u_px = xp.where(on, v_px, 0), xp.where(on, u_px, 0)
         # a pixel's area the finer picture's FINE of its pixels on from FINE times its place
-        u, v = (U * FINE).ravel(), (V * FINE).ravel()
+        u, v = (u_px * FINE).ravel(), (v_px * FINE).ravel()
         u0, v0, fu, fv = u >> BITS, v >> BITS, u & (q - 1), v & (q - 1)
         u1, v1 = xp.minimum(u0 + 1, w - 1), xp.minimum(v0 + 1, h - 1)
         four = (xp.stack([v0 * w + u0, v0 * w + u1, v1 * w + u0, v1 * w + u1]).astype(xp.int32),
                 xp.stack([(q - fu) * (q - fv), fu * (q - fv), (q - fu) * fv, fu * fv]).astype(xp.int32))
-        return (V, U), on, four
+        return (v_px, u_px), on, four
 
     def warped(self, img, k):
         """Eye `k`'s (0 left, 1 right) finer picture `img` (FINE H, FINE W) or (.., 3) on the planes: each pixel its four

@@ -17,9 +17,9 @@ def hem_anchor_py(m, lay, ys, dt, k):
     """`(ap, om, alb)` `(N - 1, 3)` anchor kinematics in NumPy for hem `k`, kept as fallback and oracle."""
     import numpy as np
     n, rot, b = len(ys) - 1, rotations, int(lay['bodies'][k])
-    R = rot(ys[:n, edge.QUAT])
-    wv = np.einsum('nij,nj->ni', R, ys[:n, edge.GYRO])
-    al = np.einsum('nij,nj->ni', R, (ys[1:n + 1, edge.GYRO] - ys[:n, edge.GYRO]) / dt)
+    r = rot(ys[:n, edge.QUAT])
+    wv = np.einsum('nij,nj->ni', r, ys[:n, edge.GYRO])
+    al = np.einsum('nij,nj->ni', r, (ys[1:n + 1, edge.GYRO] - ys[:n, edge.GYRO]) / dt)
     a = np.einsum('nij,nj->ni', rot(ys[1:n + 1, edge.QUAT]), ys[1:n + 1, edge.ACCEL])
     qd_all = ys[:n, edge.QD]
     qdd_all = (ys[1:n + 1, edge.QD] - qd_all) / dt
@@ -28,20 +28,20 @@ def hem_anchor_py(m, lay, ys, dt, k):
         chain.append(int(lay['bodies'][p]))
         p = int(lay['parent'][p])
     for link in reversed(chain):
-        dp = np.einsum('nij,j->ni', R, m.body_pos[link])
+        dp = np.einsum('nij,j->ni', r, m.body_pos[link])
         a = a + np.cross(al, dp) + np.cross(wv, np.cross(wv, dp))
-        R = R @ rot(m.body_quat[link])
+        r = r @ rot(m.body_quat[link])
         first = int(m.body_jntadr[link])
         for j in range(first, first + int(m.body_jntnum[link])):
             ax, ji = m.jnt_axis[j], int(np.flatnonzero(lay['vadr'] == m.jnt_dofadr[j])[0])
             q, qd, qdd_j = ys[:n, edge.Q][:, ji], qd_all[:, ji:ji + 1], qdd_all[:, ji:ji + 1]
-            sw = np.einsum('nij,j->ni', R, ax)
+            sw = np.einsum('nij,j->ni', r, ax)
             al, wv = al + sw * qdd_j + np.cross(wv, sw) * qd, wv + sw * qd
             c, s = libm.cos(0.5 * q), libm.sin(0.5 * q)
-            R = R @ rot(np.column_stack([c, s * ax[0], s * ax[1], s * ax[2]]))
-    dp = np.einsum('nij,j->ni', R, m.body_pos[b])
-    ap = np.einsum('nji,nj->ni', R, a + np.cross(al, dp) + np.cross(wv, np.cross(wv, dp)))
-    return ap, np.einsum('nji,nj->ni', R, wv), np.einsum('nji,nj->ni', R, al)
+            r = r @ rot(np.column_stack([c, s * ax[0], s * ax[1], s * ax[2]]))
+    dp = np.einsum('nij,j->ni', r, m.body_pos[b])
+    ap = np.einsum('nji,nj->ni', r, a + np.cross(al, dp) + np.cross(wv, np.cross(wv, dp)))
+    return ap, np.einsum('nji,nj->ni', r, wv), np.einsum('nji,nj->ni', r, al)
 
 
 def _struck(hit, at):
@@ -152,16 +152,16 @@ def self_hit_py(lay, ys_arr, chunk=pcfg.SELF_HIT_CHUNK):
         for k in range(1, nb):
             p_idx = int(lay['parent'][k])
             Rp, pp = xmat[:, p_idx], xpos[:, p_idx]
-            R, p = Rp @ b_rot[k], pp + np.einsum('nij,j->ni', Rp, b_pos[k])
+            rot, p = Rp @ b_rot[k], pp + np.einsum('nij,j->ni', Rp, b_pos[k])
             for ji, ax, jp in jnts[k]:
                 q = ys[:, edge.Q][:, ji]
                 c, s = libm.cos(0.5 * q), libm.sin(0.5 * q)
                 dR = rotations(np.column_stack([c, s * ax[0], s * ax[1], s * ax[2]]))
                 if any(jp):
                     jp_a = np.array(jp)
-                    p = p + np.einsum('nij,j->ni', R, jp_a) - np.einsum('nij,j->ni', R @ dR, jp_a)
-                R = R @ dR
-            xpos[:, k], xmat[:, k] = p, R
+                    p = p + np.einsum('nij,j->ni', rot, jp_a) - np.einsum('nij,j->ni', rot @ dR, jp_a)
+                rot = rot @ dR
+            xpos[:, k], xmat[:, k] = p, rot
         pa = xpos[:, ck] + np.einsum('ncij,cj->nci', xmat[:, ck], ca)
         pb = xpos[:, ck] + np.einsum('ncij,cj->nci', xmat[:, ck], cb)
         mid = 0.5 * (pa + pb)

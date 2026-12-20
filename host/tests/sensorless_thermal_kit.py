@@ -206,7 +206,7 @@ def test_the_stand_in_throttles_on_the_winding_too(r):
     # The board's ceilings lifted out of the way; the winding, a node of the
     # same graph, keeps its own: the record's 120, on a winding ten times the
     # bench's resistance, whose own heat outruns the legs'.
-    model.LIMIT, model.DEFAULT_LIMIT = {'winding': 120.0}, 1e4
+    model.limits, model.default_limit = {'winding': 120.0}, 1e4
     model._lay_envelope()
     model._set_phase_r(10.0 * model.WINDING_R)
     got, gate = [], []

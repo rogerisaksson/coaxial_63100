@@ -263,12 +263,12 @@ class Mosaic:
                 reach = math.sqrt(float(np.mean(qo[:, 0] * qo[:, 0] + qo[:, 1] * qo[:, 1])))
                 scale = np.array([reach, 1.0, 1.0])
                 Jw = J * wgt[:, None]
-                lam, U = np.linalg.eigh(Jw.T @ J / np.outer(scale, scale))
-                U, lam = U[:, lam > self.finest], lam[lam > self.finest]
-                step = -U @ ((U.T @ (Jw.T @ r / scale)) / lam) / scale
+                lam, u = np.linalg.eigh(Jw.T @ J / np.outer(scale, scale))
+                u, lam = u[:, lam > self.finest], lam[lam > self.finest]
+                step = -u @ ((u.T @ (Jw.T @ r / scale)) / lam) / scale
                 # told no finer than the robot's mosaic's cell (`finest`): its points' errors within a look are one
                 # look's, not each their own - their sum's information said 1-4 mm
-                info[np.ix_([0, 1, 3], [0, 1, 3])] = np.outer(scale, scale) * self.finest * (U @ U.T)
+                info[np.ix_([0, 1, 3], [0, 1, 3])] = np.outer(scale, scale) * self.finest * (u @ u.T)
                 accepted = False
                 for alpha in (1.0, 0.5, 0.25):
                     cand = fix[[0, 1, 3]] + alpha * step

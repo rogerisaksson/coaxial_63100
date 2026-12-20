@@ -123,8 +123,8 @@ class Coaxial63100(Task, TaskStream, Acquisition):
 
     """One board, one acquisition task, one clock."""
 
-    #: The gate stage open() lays, none where open() never ran (a subsystem's name goes through __getattr__).
-    gates: GateStage | None
+    #: The gate stage open() lays; before it a Later (__getattr__), never none.
+    gates: GateStage
 
     def __init__(self, port=links.PORT, baud=links.BAUD, unit=1, fallback=True,
                  execution_mode=HARDWARE, power_afe=False, own_image=True):
@@ -410,8 +410,7 @@ class Coaxial63100(Task, TaskStream, Acquisition):
 
     def _release_stage(self):
         """Disarm on the way out - the safety net for a run that was killed."""
-        if (self.gates is None or self.gates.armed_here
-                or not self._others_here()):
+        if self.gates.armed_here or not self._others_here():
             self.board.gate_drivers.off()
 
     def _release_afe(self):

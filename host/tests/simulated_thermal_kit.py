@@ -12,7 +12,7 @@ def test_a_ceiling_pulled_in_under_a_node_closes_the_clamp(report):
 
     th = SimulatedThermal(situation='bench')
     th.fast_forward(0.0)                    # the caller owns the clock
-    top = th.LIMIT.get('driver_u', th.DEFAULT_LIMIT)
+    top = th.limits.get('driver_u', th.default_limit)
     ambient = th.state()['ambient']
     th._place('driver_u', ambient + 0.92 * (top - ambient))
     th.fast_forward(0.0)                    # judged where it stands

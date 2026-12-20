@@ -75,6 +75,9 @@ class SimulatedThermal(ThermalControl):
     NET_EDGES_AT, TRUTH_MCU_DIE_AT, TRUTH_AFE_DIE_AT = 100, 21, 22
 
     def __init__(self, sample=None, situation='bench', seed=7):
+        #: This one's clock, ceilings and winding: the class's defaults until `configure` sets its own.
+        self.haste, self.limits, self.default_limit = self.HASTE, dict(self.LIMIT), self.DEFAULT_LIMIT
+        self.winding_k_per_w, self.winding_j_per_k = self.WINDING_K_PER_W, self.WINDING_J_PER_K
         self._slot = _HEATS.take(self)
         self._lib = stand.library()
         #: The board's cadence, 30 s (THERMAL_SAMPLE_EVERY_MS), and its settle.
@@ -111,7 +114,7 @@ class SimulatedThermal(ThermalControl):
         self._lock = freed_on_fork(threading.RLock())     # freed in a forked child, as the drive's is
         name = self._resolve(situation)
         self._lib.world_stand_init(self._slot, thermal_app.APPLICATIONS.index(self._app), stand.Start(
-            winding_k_per_w=self.WINDING_K_PER_W, winding_j_per_k=self.WINDING_J_PER_K, r_phase=self.WINDING_R,
+            winding_k_per_w=self.winding_k_per_w, winding_j_per_k=self.winding_j_per_k, r_phase=self.WINDING_R,
             start_c=self.SITUATIONS[name]['ambient'], noise_k=self.NOISE_K, seed=seed))
         self._lib.world_stand_every(self._slot, int(round(self._every_s * 1000.0)))
         self._lay_envelope()
@@ -188,7 +191,7 @@ class SimulatedThermal(ThermalControl):
             if self._switching and not self._tour and self._switch_at is not None \
                     and now >= self._switch_at:
                 self.situation('random')
-            self._run(elapsed * self.HASTE, None, True)
+            self._run(elapsed * self.haste, None, True)
 
     def fast_forward(self, model_seconds, seen=None, live=False):
         """The truth, the observer and the identification `model_seconds` on - a test's or a
@@ -266,7 +269,7 @@ class SimulatedThermal(ThermalControl):
         """The record's envelope into the run: each node's ceiling, the undriven, the throttle,
         the window, the floor."""
         with self._lock:
-            limits = stand.floats([float(self.LIMIT.get(n, self.DEFAULT_LIMIT)) for n in self.NODES])
+            limits = stand.floats([float(self.limits.get(n, self.default_limit)) for n in self.NODES])
             undriven = sum(1 << self.NODES.index(n) for n in self.UNDRIVEN)
             self._lib.world_stand_envelope(self._slot, limits, undriven, self._throttle_at,
                                            self.LOOKAHEAD_S, self._margin_floor)
@@ -281,7 +284,7 @@ class SimulatedThermal(ThermalControl):
         if not 0.0 <= seconds <= 2.0:
             raise RigError('WEP is 0 .. 2 s, the trip standing')
         with self._lock:
-            self._lib.world_stand_wep(self._slot, int(round(seconds * self.HASTE * 1000.0)))
+            self._lib.world_stand_wep(self._slot, int(round(seconds * self.haste * 1000.0)))
             if seconds > 0.0 and self._derate_to is not None:
                 self._derate_to(1.0)
         return True
@@ -290,7 +293,7 @@ class SimulatedThermal(ThermalControl):
         if haste != int(haste) or not 1 <= haste <= 1000:
             raise RigError('the thermal clock is whole thermal seconds a second, 1 .. 1000, '
                            'not %r' % haste)
-        self.HASTE = float(haste)
+        self.haste = float(haste)
         return True
 
     def _set_margin_floor(self, floor):
@@ -302,7 +305,7 @@ class SimulatedThermal(ThermalControl):
         return True
 
     def _set_limit(self, node, limit_c, throttle_at=THROTTLE_AT):
-        self.LIMIT = dict(self.LIMIT, **{node: float(limit_c)})
+        self.limits = dict(self.limits, **{node: float(limit_c)})
         if 0.0 < throttle_at < 1.0:
             self._throttle_at = float(throttle_at)
         self._lay_envelope()
@@ -339,8 +342,8 @@ class SimulatedThermal(ThermalControl):
         if k_per_w <= 0.0 or j_per_k <= 0.0:
             raise RigError('the winding needs a positive K/W and J/K; a zero ceiling is how it '
                            'is disabled')
-        self.LIMIT = dict(self.LIMIT, winding=float(limit_c))
-        self.WINDING_K_PER_W, self.WINDING_J_PER_K = float(k_per_w), float(j_per_k)
+        self.limits = dict(self.limits, winding=float(limit_c))
+        self.winding_k_per_w, self.winding_j_per_k = float(k_per_w), float(j_per_k)
         self._network(3, 0, k_per_w, j_per_k)
         self._lay_envelope()
         return True
@@ -361,7 +364,7 @@ class SimulatedThermal(ThermalControl):
                            'starts with the board')
         with self._lock:
             self._lib.world_stand_airspeed(
-                self._slot, float(m_s), int(round(thermal_app.AIRSPEED_HOLD_S * self.HASTE * 1000.0)),
+                self._slot, float(m_s), int(round(thermal_app.AIRSPEED_HOLD_S * self.haste * 1000.0)),
                 float(m_s if truth is None else truth))
         return True
 

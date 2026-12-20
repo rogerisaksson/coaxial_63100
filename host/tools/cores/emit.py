@@ -48,18 +48,18 @@ C_OF = {'add': '(%s + %s)', 'subtract': '(%s - %s)', 'multiply': '(%s * %s)', 'd
 def separable(T):
     """(base, terms) with T == base + sum over its axes of each term's (('stride', s) or ('table', t))
     at that axis's index - None where it is not."""
-    T = np.asarray(T, dtype=np.int64)
-    base = int(T.flat[0]) if T.size else 0
-    terms, total = [], np.full(T.shape, base, dtype=np.int64)
-    for d, n in enumerate(T.shape):
-        line = T[(0,) * d + (slice(None),) + (0,) * (T.ndim - d - 1)] - base
+    table = np.asarray(T, dtype=np.int64)
+    base = int(table.flat[0]) if table.size else 0
+    terms, total = [], np.full(table.shape, base, dtype=np.int64)
+    for d, n in enumerate(table.shape):
+        line = table[(0,) * d + (slice(None),) + (0,) * (table.ndim - d - 1)] - base
         steps = np.diff(line)
         if n == 1 or (steps == steps[0]).all():
             terms.append(('stride', int(steps[0]) if n > 1 else 0))
         else:
             terms.append(('table', line))
-        total = total + line.reshape((1,) * d + (n,) + (1,) * (T.ndim - d - 1))
-    return (base, terms) if np.array_equal(total, T) else None
+        total = total + line.reshape((1,) * d + (n,) + (1,) * (table.ndim - d - 1))
+    return (base, terms) if np.array_equal(total, table) else None
 
 
 class Writer:

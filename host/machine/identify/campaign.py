@@ -102,13 +102,13 @@ def _box(delta, rel, passed, wound_nm=WOUND_NM, rounding=gearbox.MESH_RAD_S):
         return 0.0, 0.0, 0.0, 0.0, float(delta[-1]) if len(delta) else 0.0
     pos, neg = passed > wound_nm, passed < -wound_nm
     if pos.sum() < WOUND_ROWS or neg.sum() < WOUND_ROWS:
-        A = np.column_stack([delta[wound], -np.sign(delta[wound]), rel[wound], np.tanh(rel[wound] / rounding)])
-        fit = np.linalg.lstsq(A, passed[wound], rcond=None)[0]
+        design = np.column_stack([delta[wound], -np.sign(delta[wound]), rel[wound], np.tanh(rel[wound] / rounding)])
+        fit = np.linalg.lstsq(design, passed[wound], rcond=None)[0]
         return float(fit[0]), float(fit[1] / fit[0]) if fit[0] > 0.0 else 0.0, float(fit[2]), float(fit[3]), 0.0
     m0 = 0.5 * (float(np.median(delta[pos])) + float(np.median(delta[neg])))
-    A = np.column_stack([delta[wound], -np.sign(delta[wound] - m0), rel[wound],
+    design = np.column_stack([delta[wound], -np.sign(delta[wound] - m0), rel[wound],
                          np.tanh(rel[wound] / rounding), -np.ones(wound.sum())])
-    fit = np.linalg.lstsq(A, passed[wound], rcond=None)[0]
+    fit = np.linalg.lstsq(design, passed[wound], rcond=None)[0]
     k = float(fit[0])
     return (k, float(fit[1]) / k if k > 0.0 else 0.0, float(fit[2]), float(fit[3]),
             float(fit[4]) / k if k > 0.0 else 0.0)
@@ -183,19 +183,19 @@ def boxes(body, ys, taus, dt, armature, every=1):
         return (_deadband(di, ri, mot3[i] - j_val * wai, w_nm, v) or got) if bad else got
 
     for i, idx in enumerate(driven):
-        joint_name, J = JOINTS[idx], float(armature[i])
+        joint_name, j = JOINTS[idx], float(armature[i])
         w_nm, r_nm = min(WOUND_NM, round(drives.mesh(joint_name), 2)), min(ROTOR_NM, 3.0 * drives.armature(joint_name))
-        k, play, c, mesh, zero = fit(i, J, w_nm)
+        k, play, c, mesh, zero = fit(i, j, w_nm)
         if play > 0.0:
             inside = np.abs(wu_d[i] - zero) < INSIDE * play
             rotor = _rotor(inside[at - 1] & inside[at] & inside[at + 1], mean[i], second[i], r_nm)
             if rotor is not None:
-                J = rotor
-                k, play, c, mesh, zero = fit(i, J, w_nm)
+                j = rotor
+                k, play, c, mesh, zero = fit(i, j, w_nm)
             w0, w1, w2, w3 = (wu_d[i, at + off] - zero for off in (-1, 0, 1, 2))
             same = ((w0 > play) & (w1 > play) & (w2 > play) & (w3 > play)) | (
                 (w0 < -play) & (w1 < -play) & (w2 < -play) & (w3 < -play))
-            passed_s = motor[i] - J * wacc[i]
+            passed_s = motor[i] - j * wacc[i]
             if (same & (np.abs(passed_s) > w_nm)).sum() >= 4 * WOUND_ROWS:
                 got = _box(delta[i, same], rel[i, same], passed_s[same], w_nm, float(rounding[idx]))
                 k, play, c, mesh, zero = got if (got[0] > 0.0 and got[1] > 0.0) else (0.0, 0.0, 0.0, 0.0, zero)
@@ -206,7 +206,7 @@ def boxes(body, ys, taus, dt, armature, every=1):
         ks = drives.series(joint_name)
         if ks > 0.0 and (k == 0.0 or drives.track(joint_name) > 0.0) and len(taus):
             zero = float(np.median(wu_d[i, :-1] - taus_d[i] / (1.0 / (1.0 / drives.wind(joint_name) + 1.0 / ks))))
-        out[i] = k, play, c, mesh, J, zero
+        out[i] = k, play, c, mesh, j, zero
     return out
 
 

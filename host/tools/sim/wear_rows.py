@@ -74,14 +74,14 @@ def main(argv=None):
     cols = {'sign(qd)': np.sign(qd), 'qd': qd, 'rel': b[:, 2], 'drive-asked': b[:, 1] - b[:, 0], 'passed-hat': b[:, 4] - b[:, 3]}
     print('%s: %d rows read of %d, misfit rms %.3f N m, mean %+.3f' % (args.joint, held.sum(), len(held), np.sqrt(np.mean(left ** 2)), left.mean()))
     for name, col in cols.items():
-        A = np.column_stack([col, np.ones_like(col)])
-        coef, *_ = np.linalg.lstsq(A, left, rcond=None)
-        rest = left - A @ coef
+        design = np.column_stack([col, np.ones_like(col)])
+        coef, *_ = np.linalg.lstsq(design, left, rcond=None)
+        rest = left - design @ coef
         print('  alone %-12s coef %+9.4f  rms left %.3f N m  (%.0f %% explained)' % (
             name, coef[0], np.sqrt(np.mean(rest ** 2)), 100.0 * (1.0 - np.mean(rest ** 2) / np.mean((left - left.mean()) ** 2))))
-    A = np.column_stack(list(cols.values()) + [np.ones(len(left))])
-    coef, *_ = np.linalg.lstsq(A, left, rcond=None)
-    rest = left - A @ coef
+    design = np.column_stack(list(cols.values()) + [np.ones(len(left))])
+    coef, *_ = np.linalg.lstsq(design, left, rcond=None)
+    rest = left - design @ coef
     print('  all together: %s  rms left %.3f N m' % (', '.join('%s %+.4f' % (n, c) for n, c in zip(cols, coef)), np.sqrt(np.mean(rest ** 2))))
     return 0
 
