@@ -14,6 +14,7 @@ if __package__ in (None, ''):
 import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
+from tools.dev import background  # noqa: E402
 from tools.render import csg, elbow_mount as em, mounting as m_draw, primitives, prints as pr, solids  # noqa: E402
 from tools.render.face_pack import pack_plates_maxrects  # noqa: E402
 from tools.render.face_printers import GROUP_MATERIALS, PRINT_ORDER, printer_spec  # noqa: E402
@@ -48,6 +49,8 @@ PICTURE_PX, STRIP_PX, GROUND_RGB, INK_RGB = 640, 38, (16, 18, 22), (232, 236, 24
 AIMED_SHARE, AIMED_M = 0.62, 0.02
 #: The bed as the sheet draws it: how thick, m, and over it the corner no plate may use: how high, its edges' round, m.
 BED_THICK_M, KEPT_OFF_M, KEPT_OFF_ROUND_M, KEPT_OFF_RGB = 0.003, 0.0006, 0.0005, (120, 46, 46)
+#: The memory a process standing a panel is booked at, GB (one held 0.98 of commit on the largest panel).
+STOOD_GB = 1.5
 #: The group of what is bought, not printed: the screens, the cameras and the heatsink.
 BOUGHT = 'electronic_oled'
 #: The colour of a piece of no face.
@@ -247,7 +250,7 @@ def _stood(panels, printer, pan_dir, jobs):
     """[(index, name, filament, .stl, triangles m, size m, its audit)] of `panels`, each stood its best way up, over `jobs`
     processes - threads where no script runs that they could start from -, its .stl in `pan_dir` where one is named."""
     tasks = [(i, nm, ts, grp, printer, pan_dir) for i, (nm, (ts, grp)) in enumerate(panels.items(), start=1)]
-    nw = min(len(tasks), max(1, int(jobs) if jobs else min(16, os.cpu_count() or 4)))
+    nw = min(len(tasks), max(1, int(jobs) if jobs else min(16, os.cpu_count() or 4)), background.roomy(STOOD_GB))
     if nw <= 1 or len(tasks) < 4:
         return [_opt_worker(t) for t in tasks]
     mf = getattr(sys.modules.get('__main__'), '__file__', None)

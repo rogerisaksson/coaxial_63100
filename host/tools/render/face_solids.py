@@ -21,6 +21,9 @@ import numpy as np
 NEAR_MM, STREWN, TOLD = 0.6, 100.0, (0.02, 0.1)
 #: How near two faces' edges lie to be sewn as one, mm; how far a seat's cuts run into and out of the skin, mm.
 SEW_MM, CUT_IN_MM, CUT_OUT_MM = 1e-2, 12.0, 6.0
+#: The memory a process drawing a panel is booked at and held to, GB: one held 2.0 to 2.4 of commit, the kernel's
+#: import the most of it (the pool takes no more processes than the machine's free memory holds: background.roomy).
+WORKER_GB = 3.0
 #: The shares a spread of misses is told at (median, 99th, most); how finely a volume is integrated (its share).
 SPREAD, VOLUME = (50, 99, 100), 1e-6
 
@@ -253,13 +256,18 @@ def _job(job):
 
 def written(panels, shell, folder, jobs):
     """A STEP file a panel of `panels` ({panel: (n, 3, 3) mm}) in `folder`: the panels named in `shell` drawn as
-    plates where they are plates, the others' bodies by their flat faces. ({panel: _job()'s telling}, {panel: its
+    plates where they are plates, the others' bodies by their flat faces, in as many processes of `jobs` as the
+    machine's free memory holds, each held to WORKER_GB. ({panel: _job()'s telling}, {panel: its
     triangles mm as the solids give them} for the panels of `shell` a plate was drawn of)."""
     import concurrent.futures
     import multiprocessing
     import pathlib
+
+    from tools.dev import background
     pathlib.Path(folder).mkdir(parents=True, exist_ok=True)
     work = [(name, np.asarray(tris, float), str(pathlib.Path(folder) / (name + '.step')), name in shell) for name, tris in panels.items()]
-    with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, int(jobs)), mp_context=multiprocessing.get_context('spawn')) as pool:
+    workers = max(1, min(int(jobs), len(work), background.roomy(WORKER_GB)))
+    with concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context('spawn'),
+                                                initializer=background.guarded, initargs=(WORKER_GB,)) as pool:
         done = list(pool.map(_job, work))
     return {name: told for name, told, _m in done}, {name: mesh for name, told, mesh in done if told['plates']}

@@ -295,6 +295,7 @@ def _said(res):
 def main(argv=None):
     """Rebuild the head from robot_face_1's pictures and lay its plates; exit 1 where nothing could be written or a
     screw of the shell is left without a boss."""
+    from tools.dev import background
     from tools.render import face_printers
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     ap.add_argument('--ref-dir', required=True, help="robot_face_1's reference pictures")
@@ -303,6 +304,7 @@ def main(argv=None):
     ap.add_argument('--jobs', type=int, default=12, help='processes the panels are turned, checked and sewn in')
     ap.add_argument('--fields', help='fields.npz of an earlier run: its fit is laid again, no pictures read')
     args = ap.parse_args(argv)
+    background.guarded()                                 # ended before the desk runs out of memory
     res = run(args.ref_dir, args.out, args.printer, args.jobs, fitted=args.fields)
     return _said(res)
 
