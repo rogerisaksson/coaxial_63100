@@ -10,6 +10,8 @@ from tools.emu.probes import find_renode
 
 #: Where a Renode's work is written - its composed script, a limb's outgrows a command line - and the models kept.
 WORK = os.path.join(REPO, 'build', 'emu')
+#: A source's models compiled: the source's name less its ending, and the Renode's place hashed.
+ASSEMBLY = '%s.%s.dll'
 
 #: A model's `using` lines, and where its namespace opens: `one_source` moves the first inside the second.
 _USING = re.compile(r'^using [^;(]+;[ \t]*\n', re.M)
@@ -59,7 +61,7 @@ def _whole(path, data):
 def assembly(source):
     """Where the models' source `source` is kept compiled, for the Renode this host runs: beside it, under the
     source's hash and the Renode's place."""
-    return '%s.%s.dll' % (source[:-len('.cs')], hashlib.sha256(str(find_renode()).encode()).hexdigest()[:8])
+    return ASSEMBLY % (source[:-len('.cs')], hashlib.sha256(str(find_renode()).encode()).hexdigest()[:8])
 
 
 def _compiling(source):

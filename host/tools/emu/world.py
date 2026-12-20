@@ -34,6 +34,8 @@ AFE = 'sysbus.gpioPortB.afe'
 #: The link a board without a world sits on, V: the stand-in's. A world names its own (`link`),
 #: its motors' else.
 LINK_VOLTS = DCBUS_V
+#: What GetExitCodeProcess says of a process still running.
+STILL_ACTIVE = 259
 
 SOURCES = [os.path.join(REPO, 'world', 'src', name)
            for name in ('world.c', 'world_emu.c', 'world_heat.c', 'world_sto.c', 'world_parts.c',
@@ -147,7 +149,7 @@ def _running(pid):
         code = ctypes.c_ulong()
         known = kernel.GetExitCodeProcess(handle, ctypes.byref(code))
         kernel.CloseHandle(handle)
-        return not known or code.value == 259               # STILL_ACTIVE
+        return not known or code.value == STILL_ACTIVE
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

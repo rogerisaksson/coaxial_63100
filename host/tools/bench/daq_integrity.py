@@ -22,6 +22,14 @@ from coaxial.acquire import bessel
 from coaxial.errors import RigError
 from machine.rig import links
 
+#: How far a record may lie off the double-precision filter's, codes.
+FILTER_CODES = 0.05
+#: How far a passed tone's amplitude may lie off the design's, a share of it; the worst phase step, a share of one
+#: lost record's.
+AMPLITUDE_OFF, STEP_OFF = 0.2, 0.35
+#: The most of a stopped tone's amplitude let through, and the least it is stopped by, dB.
+LEAKED, STOPPED_DB = 0.02, -40.0
+
 
 class Report:
 
@@ -198,7 +206,7 @@ def exact_filter(daq, chain, args, report):
     kept = biquad_run(chain['sections'], boxcars)
     errors = [abs(float(r[name]) / n - kept[(k + 1) * dec - 1]) for k, r in enumerate(got.records)]
     worst = max(errors)
-    report.check('EVERY sample matches the same filter in double precision', worst < 0.05,
+    report.check('EVERY sample matches the same filter in double precision', worst < FILTER_CODES,
                  'worst %.4f codes of a %d-code ramp, at record %d of %d'
                  % (worst, args.modulus, errors.index(worst), len(got.records)))
 
@@ -219,7 +227,7 @@ def in_band(daq, chain, args, report):
     amplitude = project(values, lands, chain['out_rate'])
     want = args.amplitude * bessel.chain_gain(chain, args.tone)
     report.check('the tone arrived at the amplitude the design predicted',
-                 abs(amplitude - want) < max(0.2 * want, 2.0),
+                 abs(amplitude - want) < max(AMPLITUDE_OFF * want, 2.0),
                  '%.1f codes at %.1f Hz, design says %.1f' % (amplitude, lands, want))
 
     window = max(16, int(2.0 * chain['out_rate'] / max(lands, 1.0)))
@@ -230,7 +238,7 @@ def in_band(daq, chain, args, report):
     ranked = sorted((abs(s) for s in steps), reverse=True) or [0.0]
     per_record = 2.0 * math.pi * lands / chain['out_rate']        # one lost record's step
     report.check('the phase never jumped - nothing fell out of the stream',
-                 ranked[0] < 0.35 * per_record,
+                 ranked[0] < STEP_OFF * per_record,
                  'worst step %.4f rad, one lost record %.4f, over %d windows (next %s)'
                  % (ranked[0], per_record, windows, ', '.join('%.3f' % s for s in ranked[1:4])))
 
@@ -246,9 +254,9 @@ def out_of_band(daq, chain, args, report):
     leaked = project(means(layout, got, chain), lands, chain['out_rate'])
     stopped = 20.0 * math.log10(max(leaked, 1e-9) / args.amplitude)
     predicted = 20.0 * math.log10(max(bessel.chain_gain(chain, args.alias), 1e-12))
-    report.check('the fold was stopped, not passed on', leaked < args.amplitude * 0.02,
+    report.check('the fold was stopped, not passed on', leaked < args.amplitude * LEAKED,
                  '%.2f codes of %d got through: %.1f dB' % (leaked, args.amplitude, stopped))
-    report.check('stopped hard, not merely reduced', stopped < -40.0,
+    report.check('stopped hard, not merely reduced', stopped < STOPPED_DB,
                  'chain predicts %.1f dB here; measured %.1f' % (predicted, stopped))
 
 

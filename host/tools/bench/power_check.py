@@ -25,6 +25,10 @@ from machine.rig import links
 
 #: The lease in the firmware is 3 s. Wait past it, with room for the poll.
 LEASE_WAIT_S = 4.5
+#: How long a quiet link is left before it is asked again, s; how often the rail's holders are read, s.
+QUIET_S, POLL_S = 0.3, 0.05
+#: The thermal observer's own sampling period, s, put back where the board did not say one.
+SAMPLE_S = 30.0
 
 
 class Check:
@@ -52,7 +56,7 @@ def quiet(fn, *a, **kw):
         try:
             return fn(*a, **kw)
         except (NoReplyError, RigError):
-            time.sleep(0.3)
+            time.sleep(QUIET_S)
     return None
 
 
@@ -82,7 +86,7 @@ def check_observer_borrow(rig, check):
     # Restored as read, not as a copy of the firmware's default, which goes
     # stale when that moves.
     said = quiet(rig.board.thermal.state) or {}
-    was = (said.get('sample_every_s', 30.0), said.get('sample_settle_s', 0.5))
+    was = (said.get('sample_every_s', SAMPLE_S), said.get('sample_settle_s', 0.5))
     quiet(rig.board.thermal.configure, sample_every_s=2.0, sample_settle_s=0.3)
     seen_thermal, seen_leased, high, n = False, False, 0, 0
 
@@ -96,7 +100,7 @@ def check_observer_borrow(rig, check):
         if 'thermal' in st['users']:
             seen_thermal = True
             seen_leased = seen_leased or ('thermal' in st['leased'])
-        time.sleep(0.05)
+        time.sleep(POLL_S)
 
     check('the thermal observer was seen holding the rail', seen_thermal, True)
     check('and its hold carries a lease', seen_leased, True)
@@ -124,7 +128,7 @@ def check_armed_refusal(rig, check):
         while time.time() < end:
             st = quiet(afe, rig)
             high += bool(st and st['on'])
-            time.sleep(0.05)
+            time.sleep(POLL_S)
         check('the thermal observer never got it while armed', high, 0)
     finally:
         quiet(rig.board.thermal.configure, sample_every_s=5.0, sample_settle_s=0.5)

@@ -17,6 +17,9 @@ from coaxial.acquire import bessel
 from coaxial.errors import RigError
 from machine.rig import links
 
+#: The ring shown while drained: the reads before a look and the rest after it, s; while starved, the looks' rest, s.
+READS, DRAIN_S, STARVE_S = 20, 0.3, 0.4
+
 
 def show(daq, what):
     """Where the board is on the ladder, and what its ring holds."""
@@ -56,18 +59,18 @@ def drain(daq, seconds, label):
     """Read hard for `seconds`, showing the ring."""
     began = time.time()
     while time.time() - began < seconds:
-        for _ in range(20):
+        for _ in range(READS):
             if not daq.acquire():
                 break
         show(daq, '%s %.1fs' % (label, time.time() - began))
-        time.sleep(0.3)
+        time.sleep(DRAIN_S)
 
 
 def starve(daq, seconds):
     """Read nothing for `seconds`, showing the ring fill."""
     began = time.time()
     while time.time() - began < seconds:
-        time.sleep(0.4)
+        time.sleep(STARVE_S)
         show(daq, 'starved %.1fs' % (time.time() - began))
 
 

@@ -33,6 +33,16 @@ CAMERA = {
 SUPPLY_IDLE_A = 0.050
 LINK_V = 24.0
 DISC_AREA_M2 = 2.0 * PI * 0.05 ** 2
+#: The cooling curve's time constant over its 11 samples, min.
+TAU_MIN = 6.8
+#: What each zone took of the supply's power, W: the MCU and the regulators passive, the AFE by its rail on.
+MCU_W, REGULATORS_W, AFE_W = 0.666, 0.534, 0.13
+#: What the AFE's zone rose by that, K; what the bridge's rose as the gates switched, K, and half their power, W.
+AFE_K, BRIDGE_K, BRIDGE_W = 5.4, 9.1, 0.60
+#: How near the NTC's law and its inverse come to the camera's, K.
+NTC_OFF_K = 0.2
+#: Runs told how far each settles, min.
+RUNS_MIN = (5, 10, 25)
 
 
 def rule(title):
@@ -54,7 +64,7 @@ def main():
     theta = (CAMERA['passive']['dead'] - AMBIENT) / (LINK_V * SUPPLY_IDLE_A)
     bad += not check('board_to_ambient K/W', CFG['board_to_ambient'], theta,
                      0.1, 'SOURCE: passive state vs supply 50 mA')
-    bad += not check('tau min', tau_minutes(), 6.8, 0.5,
+    bad += not check('tau min', tau_minutes(), TAU_MIN, 0.5,
                      'SOURCE: the cooling curve, 11 samples')
     h = 1.0 / (CFG['board_to_ambient'] * DISC_AREA_M2)
     print('    %-24s %8.1f W/m2K  free convection + radiation is 8-12'
@@ -62,9 +72,9 @@ def main():
 
     rule('2. Spreading resistance per zone')
     fits = [
-        ('mcu', 15.0, 0.666, 'SOURCE: passive +15.0 K / 0.666 W'),
-        ('regulators', 8.0, 0.534, 'SOURCE: passive +8.0 K / 0.534 W'),
-        ('afe', 5.4, 0.13, 'SOURCE: 2-1, +5.4 K / 0.13 W'),
+        ('mcu', 15.0, MCU_W, 'SOURCE: passive +15.0 K / 0.666 W'),
+        ('regulators', 8.0, REGULATORS_W, 'SOURCE: passive +8.0 K / 0.534 W'),
+        ('afe', AFE_K, AFE_W, 'SOURCE: 2-1, +5.4 K / 0.13 W'),
     ]
     for node, delta, watt, source in fits:
         bad += not check('%s K/W' % node, CFG['to_board'][node], delta / watt,
@@ -73,8 +83,8 @@ def main():
     # The camera saw one bridge zone, so it constrains the three legs together
     # and not one of them.
     for group, delta, watt, source in (
-            (thermal.DRIVERS, 9.1, 0.60, 'SOURCE: 4-1, half the switching'),
-            (thermal.PHASES, 9.1, 0.60, 'ASSUMED: same zone as the drivers')):
+            (thermal.DRIVERS, BRIDGE_K, BRIDGE_W, 'SOURCE: 4-1, half the switching'),
+            (thermal.PHASES, BRIDGE_K, BRIDGE_W, 'ASSUMED: same zone as the drivers')):
         parallel = 1.0 / sum(1.0 / CFG['to_board'][n] for n in group)
         bad += not check('%s K/W, three in parallel' % group[0].split('_')[0],
                          parallel, delta / watt, 1.5, source)
@@ -87,18 +97,18 @@ def main():
     for tag, rise in (('passive', 0.0), ('switching', DRIVER_RISE_SWITCHING)):
         bad += not check('ntc %s' % tag,
                          expected_ntc(CAMERA[tag]['dead'], rise),
-                         CAMERA[tag]['ntc'], 0.2,
+                         CAMERA[tag]['ntc'], NTC_OFF_K,
                          'the model\'s ntc against the camera\'s')
 
     rule('4. Compensation back to bulk')
     for tag, rise in (('passive', 0.0), ('switching', DRIVER_RISE_SWITCHING)):
         bad += not check('bulk from ntc, %s' % tag,
                          board_from_ntc(CAMERA[tag]['ntc'], rise),
-                         CAMERA[tag]['dead'], 0.2,
+                         CAMERA[tag]['dead'], NTC_OFF_K,
                          'the inverse of the line above')
 
     rule('5. How far a run gets')
-    for mins in (5, 10, 25):
+    for mins in RUNS_MIN:
         print('  %-26s %7.0f %%   tau = %.1f min'
               % ('%d min' % mins, 100 * settled_fraction(mins), tau_minutes()))
 

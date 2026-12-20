@@ -2,13 +2,17 @@
 import pytest
 
 from coaxial import connect, disconnect
+from machine.rig import links
+
+#: How far the echo's payload is padded, bytes.
+PADDED = 200
 
 
 # ---- fixtures: the line's knowledge, not the board's ------------------------
 
 @pytest.fixture(scope='module')
 def board():
-    boards = connect([(1, 115200)])
+    boards = connect([(1, links.BAUD)])
     boards[0].afe.on()
     yield boards[0]
     disconnect(boards)
@@ -37,7 +41,7 @@ def test_self_test_reports_no_failures(board):
 
 def test_link_is_clean(board):
     """Echo proves framing, checksum and both codecs without touching state."""
-    payload = 'production line ' + 'x' * 200
+    payload = 'production line ' + 'x' * PADDED
     assert board.link.echo(payload) == payload
 
     stats = board.link.state()

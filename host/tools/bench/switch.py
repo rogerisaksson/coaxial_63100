@@ -28,6 +28,8 @@ from machine.rig import links
 PHASES = ('U', 'V', 'W')
 STOP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          '.switch-stop')
+#: PE15 up behind AFE_ON's fall, s; how often a swept duty is written, and the stop file looked for at one duty, s.
+PE15_UP_S, SWEPT_S, HELD_S = 0.4, 0.05, 0.2
 
 
 def main():
@@ -74,7 +76,7 @@ def main():
     try:
         if not a.keep_afe:
             rig.board.afe.off()
-            time.sleep(0.4)                 # PE15 up behind AFE_ON
+            time.sleep(PE15_UP_S)                 # PE15 up behind AFE_ON
         if not a.bypass_break:
             rig.gates.clear()
         rig.gates.on(bypass_sto=a.bypass_break, ignore_interlock=not a.interlock)
@@ -98,9 +100,9 @@ def main():
                 duty = lo + (hi - lo) * (2 * x if x < 0.5 else 2 * (1 - x))
                 with suppress(RigError):
                     write(rig, duty)
-                time.sleep(0.05)
+                time.sleep(SWEPT_S)
             else:
-                time.sleep(0.2)
+                time.sleep(HELD_S)
     finally:
         with suppress(RigError):
             write(rig, 0.0)

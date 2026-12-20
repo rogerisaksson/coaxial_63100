@@ -24,7 +24,8 @@ import time
 
 from tools import REPO
 from tools.emu import emu_monitor as _mon, models
-from tools.emu.probes import claimant, find_renode, free_port, own_temp, swept, tied, untied
+from tools.emu.probes import (AHEAD_SCRIPT, RUN_LOG, claimant, find_renode, free_port, own_temp, swept, tied,
+                              untied)
 
 #: The variable a Renode started here carries: its owner's process id.
 OWNER = 'COAXIAL_RENODE_OWNER'
@@ -102,7 +103,7 @@ def reaped(work=None):
     for port in gone:
         swept(work, port)
         with contextlib.suppress(OSError):
-            os.remove(os.path.join(work, 'renode_%d.log' % port))
+            os.remove(os.path.join(work, RUN_LOG % port))
     return ended, len(gone)
 
 
@@ -140,7 +141,7 @@ class Spare:
     def __init__(self):
         self.port, self.monitor, self.console = free_port(), free_port(), free_port()
         self.lines, self.machine = [], False
-        self.log = os.path.join(_mon.WORK, 'renode_%d.log' % self.port)
+        self.log = os.path.join(_mon.WORK, RUN_LOG % self.port)
         self.monitor_socket = None
         self.process = self.sink = self.job = self.source = None
         self.up, self.ok, self.gone = threading.Event(), False, False
@@ -168,7 +169,7 @@ class Spare:
                     time.sleep(_mon.POLL_S)
             head = _mon.limb_head(_mon.ELF)
             lines = head + (_mon.node_board(1, self.console) if os.path.exists(_mon.ELF) else [])
-            ahead = os.path.join(_mon.WORK, 'warm_%d.resc' % self.port)
+            ahead = os.path.join(_mon.WORK, AHEAD_SCRIPT % self.port)
             with open(ahead, 'w', encoding='utf-8') as f:
                 f.write('\n'.join(lines) + '\n')
             _mon.send_command(self, 'include @%s' % ahead.replace(os.sep, '/'))

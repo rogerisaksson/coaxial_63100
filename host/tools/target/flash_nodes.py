@@ -22,6 +22,8 @@ from coaxial.comm.transport import Transport
 from coaxial.devices.boot import BOOT_BAUD, Master, TransportSegment
 
 TYPES = {'coaxial_63100': 1, 'coaxial_63020': 2}
+#: The store's nodes, a file in its directory; the bytes of a simulated board's unique id past the one that tells it.
+NODES, UID_REST = 'nodes.json', 11
 
 
 class Store:
@@ -29,7 +31,7 @@ class Store:
 
     def __init__(self, root):
         self.root = Path(root)
-        self.nodes = self.root / 'nodes.json'
+        self.nodes = self.root / NODES
 
     def table(self, bus):
         rows = json.loads(self.nodes.read_text()) if self.nodes.exists() else {}
@@ -62,7 +64,7 @@ class Store:
 def segment_of(args):
     if args.simulated:
         from coaxial.simulated.boot import SimulatedBoot, SimulatedSegment
-        return SimulatedSegment(SimulatedBoot(uid=bytes([0x10 + k] + list(range(11))))
+        return SimulatedSegment(SimulatedBoot(uid=bytes([0x10 + k] + list(range(UID_REST))))
                                 for k in range(4))
     return TransportSegment(Transport(args.port, BOOT_BAUD))
 

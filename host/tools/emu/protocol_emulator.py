@@ -34,6 +34,9 @@ BODY_URL = 'emulator://?body=%s'
 
 RUNNING = {}
 RUNNING_LOCK = threading.RLock()
+#: How far a start is told to be, of 1: its Renodes about to be laid, laid one by one from here, and answering one by one
+#: from here; and what all of them laid, or all answering, add.
+LAYING, LAID, ANSWERING, ADDED = 0.02, 0.05, 0.55, 0.4
 
 #: A body's buses and the world each limb turns: the stand-in's fleet (coaxial.simulated.link)
 #: emulated, a Renode process a limb.
@@ -216,24 +219,24 @@ def started(urls, told=None):
         if not made:
             return [RUNNING[url] for url in urls]
         count, lock, done = len(made), threading.Lock(), [0, 0]
-        told(0.02, 'LAYING %d RENODE: %d STM32H753' % (count, sum(getattr(emu, 'nodes', 1) for emu in made.values())))
+        told(LAYING, 'LAYING %d RENODE: %d STM32H753' % (count, sum(getattr(emu, 'nodes', 1) for emu in made.values())))
         worlds.library()   # the world core built once before they lay, as a body's limbs (`Body.start`)
 
         def step(emu, call, k, share, words):
             call()
             with lock:
                 done[k] += 1
-                told(share + 0.4 * done[k] / count, words % (done[k], count))
+                told(share + ADDED * done[k] / count, words % (done[k], count))
         try:
             with ThreadPoolExecutor(max_workers=count) as pool:
-                for future in [pool.submit(step, emu, emu.laid, 0, 0.05, '%d OF %d RENODE LAID IN RESET')
+                for future in [pool.submit(step, emu, emu.laid, 0, LAID, '%d OF %d RENODE LAID IN RESET')
                                for emu in made.values()]:
                     future.result()
             for emu in made.values():
                 emu.released()
             told(0.5, 'RELEASED %d RENODE TOGETHER' % count)
             with ThreadPoolExecutor(max_workers=count) as pool:
-                for future in [pool.submit(step, emu, emu.answered, 1, 0.55, '%d OF %d RENODE ANSWERING')
+                for future in [pool.submit(step, emu, emu.answered, 1, ANSWERING, '%d OF %d RENODE ANSWERING')
                                for emu in made.values()]:
                     future.result()
         except BaseException:

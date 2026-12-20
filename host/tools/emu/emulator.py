@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from machine.rig import links
 from coaxial.simulated.sto import PILOT_HZ
 from tools.emu import emu_monitor as _mon, models, protocol_frames as frames, warm, world as worlds
-from tools.emu.probes import Cored, free_port, swept, untied
+from tools.emu.probes import RUN_LOG, RUN_SCRIPT, Cored, free_port, swept, untied
 
 #: A board's console on this host, by its port.
 FRAMES = 'frames://' + links.LOOPBACK + ':%d'
@@ -145,12 +145,12 @@ class Emulator:
                 self.consoles[self.consoles.index(spare.console)] = free_port()
                 lines = self.script()
             rest = lines if spare is None else lines[len(spare.lines):] if whole else models.unmodelled(lines)
-            composed = os.path.join(WORK, 'run_%d.resc' % self.port)
+            composed = os.path.join(WORK, RUN_SCRIPT % self.port)
             with open(composed, 'w', encoding='utf-8') as f:
                 f.write('\n'.join(rest) + '\n')
             # The log beside them, what Renode said as it went (CI's Release runs); the last run's
             # alone kept (`probes.swept`)
-            own = os.path.join(WORK, 'renode_%d.log' % self.port)
+            own = os.path.join(WORK, RUN_LOG % self.port)
             self._own, self.log = self.log in (None, own), self.log or own
             if spare is None:
                 self.process, self._sink, self._job = warm.spawned(self.port, self.monitor, self.log, composed)

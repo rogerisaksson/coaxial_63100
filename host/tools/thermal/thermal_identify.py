@@ -42,6 +42,12 @@ from tools.thermal.thermal_validate import CAMERA
 #: The bench's one power number, untrusted: everything absolute
 #: below is conditional on it and prints as such.
 ASSUMED_PASSIVE_W = 24.0 * 0.050
+#: The same as printed: the supply's current and its link, mA and V.
+ASSUMED_MA, ASSUMED_V = 50, 24
+#: How long a quiet link is left before the thermistor, and before the thermal observer, is asked again, s.
+NTC_QUIET_S, OBSERVER_QUIET_S = 0.4, 0.3
+#: The camera's table's rule, characters.
+RULE_COLS = 66
 
 
 def ntc(rig, tries=8):
@@ -58,7 +64,7 @@ def ntc(rig, tries=8):
                 if not was_on:
                     insist(rig.board.afe.off)
         except (NoReplyError, RigError):
-            time.sleep(0.4)
+            time.sleep(NTC_QUIET_S)
     return None
 
 
@@ -125,7 +131,7 @@ def thermal_observer(rig):
         try:
             return rig.board.thermal.state()
         except (NoReplyError, RigError):
-            time.sleep(0.3)
+            time.sleep(OBSERVER_QUIET_S)
     return None
 
 
@@ -234,7 +240,7 @@ def _report_powers(fits):
               % (state, rise, watt, label, CFG['board_to_ambient']))
 
     print('\n  passive itself is %.2f W ASSUMED (%.0f mA at %.0f V, untrusted)'
-          % (ASSUMED_PASSIVE_W, 50, 24))
+          % (ASSUMED_PASSIVE_W, ASSUMED_MA, ASSUMED_V))
 
 
 def apply_fit(rig, fits):
@@ -278,7 +284,7 @@ def against_camera(node_runs):
     saw.
     """
     print('\n%s\n%s' % ('the thermal observer against the camera',
-                         '-' * 66))
+                         '-' * RULE_COLS))
     print('  %-9s %-11s %9s %9s %8s' % ('state', 'node', 'predicted',
                                         'camera', 'error'))
     errors = []

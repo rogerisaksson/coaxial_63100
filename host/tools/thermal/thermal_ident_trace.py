@@ -22,6 +22,9 @@ import sys
 from tools.cores.build import build, find_cc
 from tools.cores.thermal import INCLUDES, SCALES, SOURCES, GroundTruth, Ident, Model, power
 
+#: A leg's mean square current over a run, A^2; how long a cycle runs, and cools, s.
+PHASE_SQ, RUN_S, COOL_S = 900.0, 600.0, 1200.0
+
 
 def build_traced():
     """The core as the suite builds it, plus the trace define."""
@@ -44,11 +47,11 @@ def main():
     truth = GroundTruth(lib, air=a.air)
     observer = Model(lib)
     ident = Ident(lib, observer)
-    watt = power(lib, phase_sq=(900.0, 900.0, 900.0),
+    watt = power(lib, phase_sq=(PHASE_SQ, PHASE_SQ, PHASE_SQ),
                  duty=(0.5, 0.5, 0.5), link_volts=48.0, switching=True)
     sys.stdout.flush()
     for cycle in range(a.cycles):
-        truth.cycle(ident, watt, 600.0, 1200.0)
+        truth.cycle(ident, watt, RUN_S, COOL_S)
         sys.stdout.flush()
         print('CYCLE %d: %s scales %s sigma %s innovation %.2f K' % (
             cycle, ident.state(),

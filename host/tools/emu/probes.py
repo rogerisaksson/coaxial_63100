@@ -22,6 +22,14 @@ from tools.emu.protocol_frames import frame
 
 #: The monitor's colour codes, stripped before its output is read.
 ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
+#: Renode's executable in its portable build on Windows.
+RENODE_EXE = 'renode.exe'
+#: A run's own files in a Renode's work, by the port it is named by: its composed script, the script a spare ran ahead,
+#: its log, and its config's lock (`swept` takes them back).
+RUN_SCRIPT, AHEAD_SCRIPT, RUN_LOG = 'run_%d.resc', 'warm_%d.resc', 'renode_%d.log'
+RUN_LOCK = 'renode_%d.config.lock'
+#: Where a core's GROUP_AFFINITY holds its group, bytes into Windows' SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX.
+GROUP_AT = 40
 
 
 class _Limits(ctypes.Structure if os.name == 'nt' else object):
@@ -77,7 +85,7 @@ def find_renode():
     named = os.environ.get('RENODE') or shutil.which('renode')
     if named and os.path.exists(named):
         return named
-    local = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'renode', 'renode_*', 'renode.exe')
+    local = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'renode', 'renode_*', RENODE_EXE)
     found = sorted(glob.glob(local))
     return found[-1] if found else None
 
@@ -157,7 +165,7 @@ def _other_group_cores():
     extra, at = 0, 0
     while at < size.value:
         relation, length = struct.unpack_from('<II', raw, at)
-        if relation == relation_core and struct.unpack_from('<H', raw, at + 40)[0] != here.group:
+        if relation == relation_core and struct.unpack_from('<H', raw, at + GROUP_AT)[0] != here.group:
             extra += 1
         at += length
     return extra
@@ -207,6 +215,8 @@ def split(boards, free):
 
 #: Ephemeral-free TCP range below Linux (32768..60999) and Windows (49152..65535) client pools.
 PORTS = (20000, 32000)
+#: How far apart two processes' first tries lie in PORTS, a process id apart: a prime.
+PID_STRIDE = 97
 _PORT_SEQ = itertools.count()
 
 
@@ -285,7 +295,7 @@ def free_port():
     Renode starts cannot take that port while Renode compiles plugins before binding."""
     lo, hi = PORTS
     span = hi - lo
-    start = (os.getpid() * 97 + next(_PORT_SEQ)) % span
+    start = (os.getpid() * PID_STRIDE + next(_PORT_SEQ)) % span
     for step in range(span):
         port = lo + (start + step) % span
         with socket.socket() as probe:
@@ -306,7 +316,7 @@ def swept(work, port, log=None, ports=()):
     """What the run on `port` left in `work` gone - its script, config and its lock, history and temp - and its
     own log `log` kept as the latest run's alone (LAST_LOG): every run's kept, Renode's work came to 15 GB over
     725 runs, five of their logs past 1 GB."""
-    for name in ('run_%d.resc', 'warm_%d.resc', 'renode_%d.config', 'renode_%d.config.lock', 'history_%d'):
+    for name in (RUN_SCRIPT, AHEAD_SCRIPT, 'renode_%d.config', RUN_LOCK, 'history_%d'):
         with contextlib.suppress(OSError):
             os.remove(os.path.join(work, name % port))
     shutil.rmtree(os.path.join(work, 'temp_%d' % port), ignore_errors=True)

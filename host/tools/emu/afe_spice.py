@@ -34,6 +34,8 @@ OUT = os.path.join(REPO, 'board', 'emu', 'coaxial_63100_afe.repl')
 TRACES = ('V(s1+)', 'V(v_diff)', 'I(RSHUNT)', 'V(vdcbus)', 'V(adc_vbus)')
 #: The sample switch's drive threshold, the ADCSW model's Vt.
 SWITCH_VT = 0.5
+#: How much of a .raw is searched for its header's end, bytes.
+HEAD_BYTES = 1 << 20
 
 #: What sets the phase gain (the design notes' chain): the shunt, the divider into the FDA, the
 #: THS4551's Rf and Rg on each side.
@@ -72,7 +74,7 @@ def steps(path):
     """[{name: array}] a step, out of an LTspice binary .raw (time double, the rest float32),
     read through a memory map; the steps split where time starts over."""
     with open(path, 'rb') as f:
-        head = f.read(1 << 20)
+        head = f.read(HEAD_BYTES)
     marker = 'Binary:\n'.encode('utf-16-le')
     at = head.index(marker)
     lines = head[:at].decode('utf-16-le').split('\n')

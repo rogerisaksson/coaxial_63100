@@ -29,7 +29,7 @@ from tools.target import build_and_flash
 #: Where the stairs stop at the board's NTC, C.
 NTC_MAX_C = 65.0
 #: TIM1's ARR and its 50 kHz: centre-aligned, 2 x (ARR + 1) ticks a period.
-TIM1_ARR, ARR_50K = 0x4001002C, 2375
+TIM1_ARR, ARR_50K, BASE_KHZ = 0x4001002C, 2375, 50
 #: The reference up behind AFE_ON, and PE15 up behind its fall, s.
 AFE_UP_S, PE15_UP_S = 0.6, 0.4
 #: A rested start: the NTC's drift under this, K/s, read this far apart, s; a cooldown's reads.
@@ -76,7 +76,7 @@ def arm(rig, khz, dead_ns):
     """The stage on at `khz` and `dead_ns`, 50 % on every leg - or armed at zero for 0 kHz."""
     if rig.drive.state()['stage_enabled']:
         raise SystemExit('the stage is on: no register is written under it')
-    want = (ARR_50K + 1) * 50 // khz - 1 if khz else ARR_50K
+    want = (ARR_50K + 1) * BASE_KHZ // khz - 1 if khz else ARR_50K
     if arr(want) != want:
         raise SystemExit('ARR did not take %d' % want)
     rig.gates.configure(dead_time_ns=dead_ns)

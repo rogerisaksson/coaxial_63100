@@ -60,6 +60,10 @@ PEEK_EVERY_S = 60.0
 #: by the spread above. Three quarters of the sample's length, so the place a
 #: faster sample gains.
 PEEK_SETTLE_S = 0.3
+#: How long the gates switch at a stretch between two samples, s.
+SWITCHED_S = 300.0
+#: The announcement's rule, characters.
+RULE_COLS = 68
 
 
 def insist(what, tries=8, pause=0.4):
@@ -101,7 +105,7 @@ def peek(rig):
 
 
 def announce(state, minutes, ntc, spread):
-    bar = '=' * 68
+    bar = '=' * RULE_COLS
     print('\n%s' % bar, flush=True)
     print('  READY FOR THE CAMERA - state %d/%d: %s'
           % (STATES.index(state) + 1, len(STATES), state.upper()), flush=True)
@@ -126,7 +130,7 @@ def hold(port, state, dwell_s, poll_s=30.0):
     if state == 'switch':
         # Switch in chunks and sample between: switch.py owns the port while it
         # runs, so a sample means stopping it.
-        chunk = min(300.0, dwell_s)
+        chunk = min(SWITCHED_S, dwell_s)
         done = 0.0
         while done < dwell_s:
             this = min(chunk, dwell_s - done)
@@ -156,7 +160,7 @@ def hold(port, state, dwell_s, poll_s=30.0):
             rig.board.afe.off()
         else:
             rig.board.afe.on()
-            time.sleep(0.3)
+            time.sleep(PEEK_SETTLE_S)
 
         if state == 'traffic':
             rig.configure(accumulate=1, digital=True)

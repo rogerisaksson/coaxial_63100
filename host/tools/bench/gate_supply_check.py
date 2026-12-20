@@ -28,6 +28,8 @@ from coaxial.errors import NoReplyError, RigError
 from machine.rig import links
 
 CHANNEL = 'Vgate'
+#: What the divider on +15V7 takes the rail down by, 47k+10k over 10k; how long a quiet link is left, s.
+DIVIDED, QUIET_S = 6.70, 0.3
 
 
 def volts(rig, name=CHANNEL):
@@ -40,7 +42,7 @@ def volts(rig, name=CHANNEL):
             raise SystemExit('no channel is called %r - check 0x6D kind 0'
                              % name)
         except (NoReplyError, RigError):
-            time.sleep(0.3)
+            time.sleep(QUIET_S)
     return None
 
 
@@ -86,7 +88,7 @@ def main():
             print('THE SUPPLY WAS UP while the AFE was off: %.3f V at the pin'
                   % peak)
             print('is %.1f V on +15V7 through the divider\'s 6.70.'
-                  % (peak * 6.70))
+                  % (peak * DIVIDED))
         else:
             print('NO CHARGE SEEN. Either the supply was never up, or it had')
             print('discharged before the first reading - the first sample came')

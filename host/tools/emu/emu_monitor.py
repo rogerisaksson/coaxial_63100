@@ -74,6 +74,8 @@ GLANCE = 0.25
 POLL_S = 0.05
 #: How long a clock port is given to take a connection, s: one that takes none is asked no more (`ticked`).
 CLOCK_S = 0.5
+#: How long the monitor is given to answer a command, s.
+ANSWER_S = 30.0
 #: Upper multiplier on `awake_scale` and hard cap for Renode's instantaneous `Current load`:
 #: a single-quantum host preemption or GC pause spikes `Current load` into hundreds or
 #: Infinity, stretching silent replies past the watchdog even once virtual time has elapsed;
@@ -229,7 +231,7 @@ def ticked(holder):
         return None
     try:
         if holder.clock_socket is None:
-            holder.clock_socket = socket.create_connection(('127.0.0.1', port), timeout=CLOCK_S)
+            holder.clock_socket = socket.create_connection((links.LOOPBACK, port), timeout=CLOCK_S)
             holder.clock_socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         holder.clock_socket.sendall(b'\x00')
         told = b''
@@ -402,7 +404,7 @@ def send_command(emu, text):
         emu.monitor_socket = sock
     try:
         emu.monitor_socket.sendall(text.encode() + b'\n')
-        raw = heard_until(emu.monitor_socket, PROMPT, 30.0)
+        raw = heard_until(emu.monitor_socket, PROMPT, ANSWER_S)
         clean = ANSI.sub('', raw.decode('utf-8', 'replace'))
         if PROMPT.search(clean) is None:
             sock, emu.monitor_socket = emu.monitor_socket, None

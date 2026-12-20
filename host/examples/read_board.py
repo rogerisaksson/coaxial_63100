@@ -3,6 +3,7 @@
 import sys
 
 from coaxial import connect, disconnect
+from machine.rig import links
 
 
 def show(board):
@@ -50,7 +51,7 @@ def show(board):
 
 
 def main():
-    boards = connect([(1, 115200)])
+    boards = connect([(1, links.BAUD)])
     try:
         for board in boards:
             show(board)

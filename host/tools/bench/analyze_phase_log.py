@@ -18,6 +18,9 @@ N_SE   = 65536.0          # single-ended: 0..65535, 0 = 0 V
 N_DIFF = 32768.0          # differential: offset binary, code already centred
 DIV_DCBUS = (49900.0 + 2200.0) / 2200.0
 
+#: The log read where none is named.
+LOG = 'phase_log.csv'
+
 # name -> (full-scale denominator, gain from ADC pin to the physical quantity,
 # unit, note).
 CHANNELS = {
@@ -54,6 +57,6 @@ def report(path):
         print('       %s\n' % note)
 
 if __name__ == '__main__':
-    for p in (sys.argv[1:] or ['phase_log.csv']):
+    for p in (sys.argv[1:] or [LOG]):
         report(p)
 
