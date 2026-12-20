@@ -99,24 +99,32 @@ def laid():
             'wall': wall, 'rim': ring + wall - 0.0005, 'pin': at + tl.CRANK[0] * tl.spoke(math.radians(tl.CRANK[1]))[1:]}
 
 
+def inside() -> float:
+    """How far out from the chest's middle a lever's inner face stands, its eye's boss with it, m."""
+    return float(laid()['x0']) - EYE_IN
+
+
 def lever():
     """{part: tris} of the left drive's lever at rest, the chest's frame: the drive's output ring, the lever - its
     slit band round the ring and its arm out to the eye, one print - and the carbon pin bonded through the eye."""
     import numpy as np
-    from tools.render import clamped as cl
+    from tools.render import clamped as cl, primitives
     lay = laid()
     at, pin, x0, x1, ring = lay['at'], lay['pin'], lay['x0'], lay['x1'], lay['ring']
     bearing = math.atan2(pin[1] - at[1], pin[0] - at[0])
     root = [tuple(at + lay['rim'] * np.array((math.cos(bearing + a), math.sin(bearing + a))))
             for a in np.radians(np.linspace(-0.5 * SPREAD, 0.5 * SPREAD, 9))]
-    arm = cl.filleted(leaves.hull(root + leaves.ring(tuple(pin), PIN_R[1] + EYE_M)))
+    eye = leaves.ring(tuple(pin), PIN_R[1] + EYE_M)
+    arm = cl.filleted(leaves.hull(root + eye))
     out = ring + lay['wall']
+    boss = ([(t, em.FRAME) for t in primitives.rounded(eye, x0 - EYE_IN, x0, 0, cl.EDGE_M)]
+            if EYE_IN else [])                           # the eye's boss in past the band's bed, where it is asked
     band = cl.turned([(x0, ring, out), (x1, ring, out)], em.SLIT)
     g0, gable = lay['g0'], lay['gable']
     return {'ring': em.drum(ring, g0 + em.OUTPUT_SHARE * (gable - g0), gable, em.OUTPUT, tuple(at)),
             'lever': ([(t + (0.0, at[0], at[1]), c) for t, c in band]
-                      + em._rounded(arm, x0, EYE_X, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)),
-            'pin': m.cylinder_x(PIN_R[1], x0, tl.HUB[0] + COLLAR_X + 0.003, em.CARBON, at=tuple(pin))}
+                      + em._rounded(arm, x0, EYE_X, em.FRAME, axis=0, r=cl.EDGE_M, steps=1) + boss),
+            'pin': m.cylinder_x(PIN_R[1], x0 - EYE_IN, tl.HUB[0] + COLLAR_X + 0.003, em.CARBON, at=tuple(pin))}
 
 
 def _put(tris, at, ways):
@@ -228,19 +236,23 @@ def _seated(load, moment, r, deep):
 
 
 def _grown():
-    """(SEAT_M, CHEEK_M, SPREAD) as a build's own pull asks: the least - the stock's -, each grown by its step
-    until it carries the most a rod is asked (`worst`) - the pelvis's pin's seat a millimetre at a time, the forks'
-    cheeks half a one, a lever's arm's root 5 deg round its band."""
+    """(SEAT_M, CHEEK_M, SPREAD, EYE_IN) as a build's own pull asks: the least - the stock's -, each grown by its
+    step until it carries the most a rod is asked (`worst`) - the pelvis's pin's seat a millimetre at a time, the
+    forks' cheeks half a one, a lever's arm's root 5 deg round its band, its eye's bore a millimetre in past the
+    band's bed, a boss toward the chest's middle."""
     from machine.body import structural
     load, solid = worst(), 1e6 * structural.PAHT_CF[2]
-    seat, cheek, spread = SEAT_LEAST, CHEEK_LEAST, SPREAD_LEAST
+    seat, cheek, spread, eye = SEAT_LEAST, CHEEK_LEAST, SPREAD_LEAST, 0.0
     while _seated(load, load * LEAN_M, PIN_R[0], seat) > solid:
         seat = round(seat + 0.001, 6)
     while load > solid * 2.0 * 2.0 * min(BUSH_R, FORK_R - BUSH_R) * cheek:
         cheek = round(cheek + 0.0005, 6)
     while _arm(load, spread) > solid:
         spread += 5.0
-    return seat, cheek, spread
+    deep = EYE_X - laid()['x0']
+    while _seated(load, load * (tl.HUB[0] - EYE_X), PIN_R[1], deep + eye) > solid:
+        eye = round(eye + 0.001, 6)
+    return seat, cheek, spread, eye
 
 
 def held():
@@ -256,7 +268,7 @@ def held():
     lay, bushing = laid(), 1e6 * BUSHING_MPA
     arm, d = PLAY_M + 0.5 * CHEEK_M, 2.0 * STUB_R
     bent, sheared = 32.0 * 0.5 * load * arm / (math.pi * d ** 3), 4.0 / 3.0 * 0.5 * load / (math.pi * STUB_R ** 2)
-    crank, eye_l = load * (tl.HUB[0] - EYE_X), EYE_X - lay['x0']
+    crank, eye_l = load * (tl.HUB[0] - EYE_X), EYE_X - lay['x0'] + EYE_IN
     pelvis = load * LEAN_M
 
     return {'band': ks.hooped(ks.torque('ankle'), 1e3 * lay['ring'], 1e3 * lay['grip'], 1e3 * lay['wall']),
@@ -274,8 +286,9 @@ def held():
             'washer': solid * math.pi * (WASHER_R ** 2 - STEM_R ** 2) / load}
 
 
-#: The seat, the cheeks and the arm's root as this build's rods' pull asks: the stock's where they carry it.
-SEAT_M, CHEEK_M, SPREAD = _grown()
+#: The seat, the cheeks, the arm's root and the eye's boss as this build's rods' pull asks: the stock's where they
+#: carry it.
+SEAT_M, CHEEK_M, SPREAD, EYE_IN = _grown()
 
 
 def main():

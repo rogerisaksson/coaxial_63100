@@ -10,6 +10,7 @@ carbon spine saddle (`y = 140..293 mm`), keeping <=42-deg overhangs and zero thi
 import functools
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -28,19 +29,31 @@ AIR_M = 0.002
 #: can rise no higher, and 18 mm deep there it bent across its layers at a third of its loads -, and how far out
 #: it reaches there, m: inside where the trunk's drives' levers turn.
 DEEP_M, NECK_X = 0.018, 0.052
+#: The least an arch's leg is wide across the chest where the trunk's levers' eyes narrow it, m: a leg's thickness.
+LEG_M = 0.014
 _FOOT: dict = {}
 
 
 def _block():
-    """(z of the lower arch's foot's face, y the spine's saddle starts at), m, the torso's frame, where the build's
-    chest is a block (`[frame] chest`): the spine's tube ends on the trunk's drives there, so the lower arch
-    stands on their housing, its face AIR_M before the housing's round, and the upper arch grips the tube AIR_M
-    over its foot. None where the mount cradles the spine alone."""
+    """(z of the lower arch's foot's face, y the spine's saddle starts at, how far out the upper arch may reach
+    behind that face), m, the torso's frame, where the build's chest is a block (`[frame] chest`): the spine's tube
+    ends on the trunk's drives there, so the lower arch stands on their housing, its face AIR_M before the
+    housing's round, the upper arch grips the tube AIR_M over its foot, and behind the face it stays inside
+    where the trunk's levers' eyes turn. None where the mount cradles the spine alone."""
     from machine.body import mechatronics
     if mechatronics.robot().get('frame', {}).get('chest') != 'block':
         return None
-    from tools.render import knee_clamped as kc, trunk_clamped as tc, trunk_laid as tl
-    return tl.HUB[2] + kc.laid()['cage'][3] + AIR_M, tc.seat() + em.FLANGE_M + AIR_M
+    from tools.render import knee_clamped as kc, trunk_clamped as tc, trunk_laid as tl, trunk_rods as tr
+    return (tl.HUB[2] + kc.laid()['cage'][3] + AIR_M, tc.seat() + em.FLANGE_M + AIR_M,
+            tr.inside() - AIR_M - 0.001)
+
+
+def _inside(block, z, x0, x1, ch):
+    """How far out the upper arch reaches at `z`, m: `x1`, and behind a block chest's lower arch's foot's face no
+    farther than the trunk's levers' eyes leave it (`_block`), a leg's width at the least, its chamfer `ch` off."""
+    if block is None or z > block[0]:
+        return x1
+    return min(x1, max(block[2], x0 + LEG_M) - ch)
 
 
 def foot():
@@ -135,7 +148,7 @@ def pectoral():
             s_dn = (sp_z - z) / max(sp_z - z_aft, 1e-6)
             y0_t = y_top_sp + (aft_top - y_top_sp) * s_dn
             y1_b = y_bot_sp + (0.228 - y_bot_sp) * s_dn
-        top_rings.append(_rect(x0, x1, y0_t + ch, y_top1 - ch, float(z)))
+        top_rings.append(_rect(x0, _inside(block, float(z), x0, x1, ch), y0_t + ch, y_top1 - ch, float(z)))
         if block is None:
             bot_rings.append(_rect(x0, x1, y_bot0 + ch, y1_b - ch, float(z)))
         elif z >= block[0] - 1e-9:
@@ -178,7 +191,7 @@ def _room(up=UP):
     return room, held | band | bed_ring, held, band, motor, corner, turn
 
 
-def nl_seat_and_xy():
+def nl_seat_and_xy() -> Any:
     from tools.render import neck_laid as nl
     return nl.laid()['seat']
 

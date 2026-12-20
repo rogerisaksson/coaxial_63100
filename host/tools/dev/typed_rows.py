@@ -329,7 +329,7 @@ ROWS = {
     'host/tools/render/shoulder_laid.py': {'reportIndexIssue': 20, 'reportOperatorIssue': 17, 'reportPrivateUsage': 2},
     'host/tools/render/shoulder_mount.py': {'reportOperatorIssue': 2, 'reportPrivateUsage': 6, 'reportUnusedVariable': 1},
     'host/tools/render/shoulder_rolled.py': {'reportArgumentType': 1, 'reportAssignmentType': 2, 'reportCallIssue': 1, 'reportGeneralTypeIssues': 2, 'reportIndexIssue': 1, 'reportOperatorIssue': 17, 'reportPrivateUsage': 8, 'reportUnusedVariable': 1},
-    'host/tools/render/shoulder_shaped.py': {'reportArgumentType': 3, 'reportAssignmentType': 2, 'reportAttributeAccessIssue': 2, 'reportGeneralTypeIssues': 10, 'reportIndexIssue': 2, 'reportOperatorIssue': 12, 'reportOptionalSubscript': 1},
+    'host/tools/render/shoulder_shaped.py': {'reportArgumentType': 1, 'reportAssignmentType': 2, 'reportAttributeAccessIssue': 2, 'reportGeneralTypeIssues': 6, 'reportOperatorIssue': 10, 'reportOptionalSubscript': 1},
     'host/tools/render/solids.py': {'reportPrivateUsage': 1},
     'host/tools/render/tees.py': {'reportPrivateUsage': 1},
     'host/tools/render/topo.py': {'reportArgumentType': 1, 'reportAttributeAccessIssue': 8, 'reportGeneralTypeIssues': 1, 'reportIndexIssue': 4, 'reportPrivateUsage': 1},
