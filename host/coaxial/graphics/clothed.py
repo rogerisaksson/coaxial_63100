@@ -22,6 +22,8 @@ WORN = ('like_head', 'like_hair', 'like_fall', 'like_left_hand', 'like_right_han
 SIDES, UNDER_OF, REACH_M, BIN_M, SPAN_M, WITHIN_M = 8, 6, 0.25, 0.02, 1.0, 0.004
 #: A garment's corner under another's (`lit.UNDER`) is tucked TUCK_M toward its segment's bone:
 #: jeans under a tee's hem, as wide as the hem, stood out of it at a hip bent.
+#: The share of z in a bone's way from which the ways round it are laid by x.
+UPRIGHT = 0.9
 TUCK_M = 0.012
 _SEGMENTS = frozenset(seg[0] for seg in figure.SEGMENTS)
 
@@ -81,7 +83,7 @@ def _girt(cover, bones, beside):
     from coaxial.model.blocks import numpy as np
     out, n = {}, int(2.0 * SPAN_M / BIN_M)
     for seg, (joint, way) in bones.items():
-        aside = np.cross(way, (0.0, 0.0, 1.0) if abs(way[2]) < 0.9 else (1.0, 0.0, 0.0))
+        aside = np.cross(way, (0.0, 0.0, 1.0) if abs(way[2]) < UPRIGHT else (1.0, 0.0, 0.0))
         aside /= np.linalg.norm(aside)
 
         def laid(points, joint=joint, way=way, aside=aside, ahead=np.cross(way, aside)):

@@ -52,6 +52,8 @@ BOLTS, CIRCLE, BOLT_R, BOLT_M = 6, 0.72, 0.005, 0.004
 #: (CLEARED, a part's name's start) - within NEAR_M of the segment's axis (the build's,
 #: `machine.body.guards`) and DRUM_M of its ends.
 CLEARED, DRUM_M = ('drive_', 'inv_', 'gear_', 'hung'), 0.06
+#: The share of z in an axis from which the ways round it are laid by x.
+UPRIGHT = 0.9
 
 
 def faces(axis, corners, triangles, spots):
@@ -59,7 +61,7 @@ def faces(axis, corners, triangles, spots):
     of `spots` (n, 3) seen down its axis - its face there either way, a turned motor's slope or hub
     (`bells`) as a drum's flat; -inf over and inf under where none of it is."""
     from coaxial.model.blocks import numpy as np
-    e1 = np.cross(axis, (0.0, 0.0, 1.0) if abs(axis[2]) < 0.9 else (1.0, 0.0, 0.0))
+    e1 = np.cross(axis, (0.0, 0.0, 1.0) if abs(axis[2]) < UPRIGHT else (1.0, 0.0, 0.0))
     e1 /= np.linalg.norm(e1)
     e2 = np.cross(axis, e1)
     flat = np.stack([corners @ e1, corners @ e2], 1)[triangles]            # (t, 3, 2)
@@ -83,13 +85,13 @@ def _bolts(axis, corners, triangles):
     from coaxial.model.blocks import numpy as np
     along = corners @ axis
     radius = float(np.linalg.norm(corners - np.outer(along, axis), axis=1).max())
-    e1 = np.cross(axis, (0.0, 0.0, 1.0) if abs(axis[2]) < 0.9 else (1.0, 0.0, 0.0))
+    e1 = np.cross(axis, (0.0, 0.0, 1.0) if abs(axis[2]) < UPRIGHT else (1.0, 0.0, 0.0))
     e1 /= np.linalg.norm(e1)
     e2 = np.cross(axis, e1)
     turn = np.arange(6) * (math.pi / 3.0)
     head = BOLT_R * (np.outer(np.cos(turn), e1) + np.outer(np.sin(turn), e2))
     sides = [row for i in range(6) for row in ((i, (i + 1) % 6, i + 6), ((i + 1) % 6, (i + 1) % 6 + 6, i + 6))]
-    one = np.array(sides + [(6, 7, 8), (6, 8, 9), (6, 9, 11), (9, 10, 11)])
+    one = np.array(sides + [(6, 7, 8), (6, 8, 9), (6, 9, 11), (9, 10, 11)])  # known(form: a hexagon's lid, its corners by their number)
     ring = 2.0 * math.pi * np.arange(BOLTS) / BOLTS
     spots = CIRCLE * radius * (np.outer(np.cos(ring), e1) + np.outer(np.sin(ring), e2))
     over, under = faces(axis, corners, triangles, spots)
@@ -137,7 +139,9 @@ def _own(meshes, extra):
 
 
 def _skin_neck(figured):
-    """Smooth closed neck and nape skin loft (`shapes.loft`), tinted to match `like_head` or coaxial neck sheath."""
+    """Smooth closed neck and nape skin loft (`shapes.loft`), tinted to match `like_head` or coaxial neck sheath.
+
+    known(form: its rings, its ends and where the sheath starts, m; its paints)."""
     from coaxial.model.blocks import numpy as np
     rings = [(-0.040, 0.056, 0.056, -0.005), (-0.020, 0.050, 0.054, -0.004),
              (-0.0082, 0.048, 0.053, -0.0036), (-0.0078, 0.048, 0.053, -0.0036),
@@ -220,8 +224,9 @@ def parts(meshes, extra, liked: Any = None, own_head=False):
     for s, side in ((1.0, 'left_'), (-1.0, 'right_')):
         if not body:
             break
+        # known(form: the upper arm's bridge, m)
         ua = mechanism.tube((0.0, -0.065, 0.0), (-0.014 * s, -0.150, -0.016), 0.0125, paint(mechanism.CARBON))
-        fa = mechanism.tube((0.0, -0.085, 0.0), (0.0, -0.146, -0.015), 0.010, paint(mechanism.CARBON))
+        fa = mechanism.tube((0.0, -0.085, 0.0), (0.0, -0.146, -0.015), 0.010, paint(mechanism.CARBON))  # known(form: the forearm's, m)
         out.append(('hung_bridge_' + side + 'upper_arm', side + 'upper_arm', (), z0, 0.0,
                     (*ua[:3], np.full(len(ua[0]), TUBE))))
         out.append(('hung_bridge_' + side + 'forearm', side + 'forearm', (), z0, 0.0,

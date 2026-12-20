@@ -37,6 +37,12 @@ FREE_M, RINGS, BESIDE, SPAN = 0.03, 4, 4, 0.85
 #: eyes and lips lost; at 0.64 it was dim.
 TONE = 0.72
 
+#: The environment's word for the figure worn.
+LIKENESS_ENV = 'COAXIAL_LIKENESS'
+#: The skull's rows its back is told in, half a row's height and from one to the next, m; the top of what hangs, m, whose
+#: middle the hair is tied at.
+SKULL_ROW_M, TIE_M = 0.02, 0.03
+
 
 def _t_posed(path):
     """Whether the figure at `path` stands T-posed: its corners reach SPAN of its height across."""
@@ -53,7 +59,7 @@ def found(root=None):
     folders in their numbers' order; None where there is none. A posed figure there is a
     reference, none to wear: seven of them laid beside the first, 'female_10' read before
     'female_1' and the page fell on a figure with no arms out to find."""
-    said = os.environ.get('COAXIAL_LIKENESS')
+    said = os.environ.get(LIKENESS_ENV)
     if said is not None:
         return said if os.path.isfile(said) else None
     for beside in wavefront.roots(root, BESIDE):
@@ -163,8 +169,8 @@ def worn(path, inks, hung):
     # The hair free of the skull: under the head's joint, or FREE_M behind the skull's back there.
     head_y = frames['head'][0][1]
     skull = rest[skin & (rest[:, 1] > head_y)]
-    rows = np.arange(head_y, skull[:, 1].max(initial=head_y) + 0.01, 0.02)
-    behind = np.array([skull[np.abs(skull[:, 1] - y) < 0.02, 2].min(initial=0.0) for y in rows]) - FREE_M
+    rows = np.arange(head_y, skull[:, 1].max(initial=head_y) + 0.01, SKULL_ROW_M)
+    behind = np.array([skull[np.abs(skull[:, 1] - y) < SKULL_ROW_M, 2].min(initial=0.0) for y in rows]) - FREE_M
     shell, face, joint = (dict(inks)[word] for word in ('skin', 'face', 'joint'))
     limbs = (np.abs(v[:own, 0]) > j['pit']) | (v[:own, 1] < j['crotch'])
     cut = {}
@@ -211,7 +217,7 @@ def worn(path, inks, hung):
         local = (rest[ids] - place) @ turn
         mesh = (index.reshape(-1, 3), np.stack([share[ids], slack[ids]], 1), paint[ids])
         if seg == 'fall':                      # hung where it leaves the head: the top of what hangs
-            tie = local[local[:, 1] > local[:, 1].max() - 0.03].mean(axis=0)
+            tie = local[local[:, 1] > local[:, 1].max() - TIE_M].mean(axis=0)
             out.append(('like_fall', 'head', hung, tuple(tie), (local - tie, *mesh)))
         else:
             out.append(('like_' + seg, 'head' if seg == 'hair' else seg, (0.0, 0.0, 0.0), (local, *mesh)))

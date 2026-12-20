@@ -43,6 +43,11 @@ RELEASE_PROUD_M = 0.001
 
 #: A ball joint BALL_R round (its rod `linkage.ROD_R`, its plane `linkage.ROD_AT`); a belt's
 #: pulleys BELT_W wide.
+#: The share of x in a line from which a ring about it is laid by z.
+UPRIGHT = 0.9
+#: A segment's stroke ends here in its frame, m: one that no other hangs from.
+TIPS = (('head', (0.0, 0.19, 0.0)), ('left_fingers', (0.0, -0.07, 0.0)), ('right_fingers', (0.0, -0.07, 0.0)),
+        ('left_toes', (0.0, 0.0, 0.06)), ('right_toes', (0.0, 0.0, 0.06)))
 BALL_R, BELT_W = 0.009, 0.012
 
 
@@ -111,7 +116,7 @@ def parts(bare=False):
             ball = ellipsoid((0.0, 0.0, 0.0), (BALL_R,) * 3, steel, rows=6)
             out += [('end_' + joint, turned, (), _ball(kind, r_side), 0.0, ball),
                     ('crank_' + joint, '*', (), (0.0, 0.0, 0.0), 0.0,
-                     limb(1.0, 0.012, 0.012, 0.012, steel)),
+                     limb(1.0, 0.012, 0.012, 0.012, steel)),  # known(form: a crank's radius, m)
                     ('pin_' + joint, '*', (), (0.0, 0.0, 0.0), 0.0, ball),
                     ('rod_' + joint, '*', (), (0.0, 0.0, 0.0), 0.0,
                      limb(1.0, linkage.ROD_R, linkage.ROD_R, linkage.ROD_R, paint(ROD))),
@@ -218,7 +223,7 @@ def _along(np, a, b):
     d = b - a
     length = float(np.linalg.norm(d))
     u = d / length if length > 1e-9 else np.array([0.0, -1.0, 0.0])
-    w = np.array([1.0, 0.0, 0.0]) if abs(u[0]) < 0.9 else np.array([0.0, 0.0, 1.0])
+    w = np.array([1.0, 0.0, 0.0]) if abs(u[0]) < UPRIGHT else np.array([0.0, 0.0, 1.0])
     x = np.cross(w, u)
     x /= np.linalg.norm(x)
     return np.column_stack([x, -u * length, np.cross(x, u)]), a
@@ -285,6 +290,7 @@ def wires(parts_, frames):
             continue
         if parent:
             turn, spot = at[parent]
+            # known(form: the shoulders up the torso, m)
             root = spot + turn @ np.array([0.0, 0.325, 0.0]) if name.endswith('upper_arm') else spot
             held = build.RELEASES.get(parent.split('_', 1)[-1])
             if held is None:
@@ -295,9 +301,7 @@ def wires(parts_, frames):
             u = u / np.linalg.norm(u)
             bones += [(root, root + u * (-y - length / 2.0 - RELEASE_GAP)),
                       (root + u * (-y + length / 2.0 + RELEASE_GAP), at[name][1])]
-    for name, tip in (('head', (0.0, 0.19, 0.0)), ('left_fingers', (0.0, -0.07, 0.0)),
-                      ('right_fingers', (0.0, -0.07, 0.0)), ('left_toes', (0.0, 0.0, 0.06)),
-                      ('right_toes', (0.0, 0.0, 0.06))):
+    for name, tip in TIPS:
         turn, spot = at[name]
         bones.append((spot, spot + turn @ np.array(tip)))
     for side in ('left_', 'right_'):

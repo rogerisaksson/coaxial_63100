@@ -32,6 +32,15 @@ _SYNC_META = Style(color=Color.from_rgb(82, 152, 156))
 
 _LEFT_JOINTS = ('left_hip_pitch', 'left_knee', 'left_ankle_pitch')
 _RIGHT_JOINTS = ('right_hip_pitch', 'right_knee', 'right_ankle_pitch')
+#: A wave's swing, a share of the rows but one; how many times the warned difference is a critical one.
+SYNC_SWING, SYNC_CRIT_OF = 0.46, 1.65
+#: A leg's mean torque at the scale's end, N m; with no torques told, the load its middle is at and the load to its end, N.
+SYNC_NM, SYNC_N, SYNC_SPAN_N = 45.0, 150.0, 160.0
+#: The ratio: the most it reads, what the waves' mean difference takes off it, its share with no balance and what balance
+#: adds; the difference warned of; the percent under which it is out of step and drifting; the most the torques' difference
+#: reads, N m.
+SYNC_MOST, SYNC_ERR, SYNC_LEAST, SYNC_MORE = 99.9, 0.55, 0.55, 0.45
+SYNC_WARN, SYNC_OUT_PCT, SYNC_DRIFT_PCT, SYNC_NM_MOST = 0.34, 55.0, 80.0, 99.0
 
 
 def sync_py(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float):
@@ -39,7 +48,7 @@ def sync_py(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float):
     n = w_cells * h_cells
     bits, kind = [0] * n, [0] * n
     w_px, h_px = w_cells * DOTS_X, h_cells * DOTS_Y
-    mid, amp = (h_px - 1) * 0.5, (h_px - 2) * 0.46
+    mid, amp = (h_px - 1) * 0.5, (h_px - 2) * SYNC_SWING
 
     def plot(ix, iy, k):
         if 0 <= ix < w_px and 0 <= iy < h_px:
@@ -60,7 +69,7 @@ def sync_py(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float):
         yl = int(math.floor(mid - lc * amp + 0.5))
         yr = int(math.floor(mid - rc * amp + 0.5))
         diff = abs(lc - rc)
-        dk = 5 if diff >= warn_thr * 1.65 else (4 if diff >= warn_thr else 0)
+        dk = 5 if diff >= warn_thr * SYNC_CRIT_OF else (4 if diff >= warn_thr else 0)
         if dk:
             for y in range(min(yl, yr), max(yl, yr) + 1):
                 plot(x, y, dk)
@@ -78,30 +87,30 @@ def sync_scope(now, bal: float, stb: float, tag: str = 'NOMINAL') -> list:
     if torq:
         l_nm = sum(float(torq.get(j, 0.0)) for j in _LEFT_JOINTS) / 3.0
         r_nm = sum(float(torq.get(j, 0.0)) for j in _RIGHT_JOINTS) / 3.0
-        l_val = max(-1.0, min(1.0, l_nm / 45.0))
-        r_val = max(-1.0, min(1.0, r_nm / 45.0))
+        l_val = max(-1.0, min(1.0, l_nm / SYNC_NM))
+        r_val = max(-1.0, min(1.0, r_nm / SYNC_NM))
         delta_nm = l_nm - r_nm
     else:
-        l_val = max(-1.0, min(1.0, (float(loads[0]) - 150.0) / 160.0))
-        r_val = max(-1.0, min(1.0, (float(loads[1]) - 150.0) / 160.0))
+        l_val = max(-1.0, min(1.0, (float(loads[0]) - SYNC_N) / SYNC_SPAN_N))
+        r_val = max(-1.0, min(1.0, (float(loads[1]) - SYNC_N) / SYNC_SPAN_N))
         delta_nm = (float(loads[0]) - float(loads[1])) * 0.1
     with LOCK:
         SYNC_L.append(l_val)
         SYNC_R.append(r_val)
         lw, rw = list(SYNC_L), list(SYNC_R)
     mean_err = sum(abs(a - b) for a, b in zip(lw, rw)) / float(max(1, len(lw)))
-    sync_pct = max(0.0, min(99.9, 100.0 * (1.0 - 0.55 * mean_err) * (0.55 + 0.45 * min(bal, stb))))
-    got = c_retro.sync_waves(SYNC_W, SYNC_H, lw, rw, 0.34)
-    bits, kind = sync_py(SYNC_W, SYNC_H, lw, rw, 0.34) if got is None else got
-    if tag == 'CRITICAL' or sync_pct < 55.0:
+    sync_pct = max(0.0, min(SYNC_MOST, 100.0 * (1.0 - SYNC_ERR * mean_err) * (SYNC_LEAST + SYNC_MORE * min(bal, stb))))
+    got = c_retro.sync_waves(SYNC_W, SYNC_H, lw, rw, SYNC_WARN)
+    bits, kind = sync_py(SYNC_W, SYNC_H, lw, rw, SYNC_WARN) if got is None else got
+    if tag == 'CRITICAL' or sync_pct < SYNC_OUT_PCT:
         s_sty, status = _SYNC_LABEL_CRIT, 'DESYNC!'
-    elif tag == 'ALERT' or sync_pct < 80.0:
+    elif tag == 'ALERT' or sync_pct < SYNC_DRIFT_PCT:
         s_sty, status = _SYNC_LABEL_WARN, 'DRIFT'
     else:
         s_sty, status = _SYNC_LABEL_OK, 'LOCKED'
     meta = (
         ('  SYNC %4.1f%%' % sync_pct, s_sty),
-        ('  L/R %+4.0fNm' % max(-99.0, min(99.0, delta_nm)), _SYNC_META),
+        ('  L/R %+4.0fNm' % max(-SYNC_NM_MOST, min(SYNC_NM_MOST, delta_nm)), _SYNC_META),
         ('  MAGI %-6s' % status, s_sty if status != 'LOCKED' else _SYNC_META),
     )
     rows = []

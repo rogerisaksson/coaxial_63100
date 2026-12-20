@@ -31,11 +31,15 @@ FALL_DOING = {'controlled_fall', 'cushion', 'parry_shove', 'catch', 'restore'} |
 RISE_DOING = {'rise_chair', 'lean', 'thrust', 'rise_bed', 'sit_up', 'swing_out',
               'rise_floor', 'push_arms', 'half_kneel'}
 STOP_DOING = {'brake', 'touch'}
+#: The robot's pelvis over the floor as it stands, m: where none is told, and what a fall is measured from.
+STANDS_M = 0.90
+#: The speed and the turn, m/s and rad/s, below which an arrow tells none.
+STILL_MS, STILL_RAD_S = 0.02, 0.03
 
 
 def feet_origin(now, props=()):
     """World (x, y, z) on the surface midway between the robot's left and right feet."""
-    where = now.get('where', (0.0, 0.90, 0.0))
+    where = now.get('where', (0.0, STANDS_M, 0.0))
     try:
         fr = figure.frames(now.get('angles') or {}, where, quat(*now.get('turn', (1.0, 0.0, 0.0, 0.0))))
         la, ra = fr['left_ankle'][0], fr['right_ankle'][0]
@@ -58,15 +62,25 @@ def pelvis_yaw(now, fallback=0.0):
     return hd
 
 
+#: A path arrow's length, m: standing, for each m/s, the least and the most, and turning on the spot.
+LONG_M, LONG_S, LONG_LEAST_M, LONG_MOST_M, SPIN_M = 0.35, 0.72, 0.38, 1.35, 0.432
+#: How far it bends, rad: for each rad/s standing, at SWIFT_MS a quarter more; on the spot; the most under way.
+BEND, SWIFT_MS, SPIN_RAD, BEND_MOST_RAD = 0.95, 0.70, 1.35, 1.1
+#: The path arrow's form: half the shaft's and the head's width, m, where the head starts and how long it is, shares of the length.
+SHAFT_M, HEAD_M, HEAD_AT, HEAD_LONG = 0.055, 0.135, 0.70, 0.30
+#: ... the filling: the least share drawn, its lines across the width, how near the shaft's edge they and the rungs reach.
+FILL_LEAST, FILL_LINES, FILL_WIDE, RUNG_WIDE = 0.03, (-0.72, -0.36, 0.0, 0.36, 0.72), 0.85, 0.88
+
+
 def _path_sampler(origin, heading, vx_set, vy_set, wz_set, props, length_scale=1.0):
     ox, _oy, oz = origin
     spd = math.hypot(vx_set, vy_set)
-    spin = spd <= 1e-3 and abs(wz_set) > 0.03
-    length = 0.432 * length_scale if spin else max(0.38, min(1.35, (0.35 + 0.72 * spd) * length_scale))
+    spin = spd <= 1e-3 and abs(wz_set) > STILL_RAD_S
+    length = SPIN_M * length_scale if spin else max(LONG_LEAST_M, min(LONG_MOST_M, (LONG_M + LONG_S * spd) * length_scale))
     ang0 = heading + (math.atan2(vy_set, vx_set) if spd > 1e-3 else 0.0)
-    turn_gain = 0.95 + 0.25 * min(1.0, spd / 0.70)
-    turn = ((1.35 if wz_set > 0 else -1.35) if spin
-            else (max(-1.1, min(1.1, wz_set * (-1.0 if vx_set < -0.02 else 1.0) * turn_gain)) if abs(wz_set) > 0.03 else 0.0))
+    turn_gain = BEND + 0.25 * min(1.0, spd / SWIFT_MS)
+    turn = ((SPIN_RAD if wz_set > 0 else -SPIN_RAD) if spin
+            else (max(-BEND_MOST_RAD, min(BEND_MOST_RAD, wz_set * (-1.0 if vx_set < -STILL_MS else 1.0) * turn_gain)) if abs(wz_set) > STILL_RAD_S else 0.0))
 
     def sample(u):
         s, ang = u * length, ang0 + u * turn
@@ -75,8 +89,8 @@ def _path_sampler(origin, heading, vx_set, vy_set, wz_set, props, length_scale=1
         return (px, pz), (math.sin(ang), math.cos(ang)), (math.cos(ang), -math.sin(ang))
 
     pt3 = lambda px, pz: (px, surface_at(px, pz, props)[0], pz)
-    width_at = lambda u: 0.055 if u <= 0.70 else max(0.0, 0.135 * (1.0 - (u - 0.70) / 0.30))
-    return sample, pt3, width_at, 0.055, 0.135
+    width_at = lambda u: SHAFT_M if u <= HEAD_AT else max(0.0, HEAD_M * (1.0 - (u - HEAD_AT) / HEAD_LONG))
+    return sample, pt3, width_at, SHAFT_M, HEAD_M
 
 
 def _surface_path_arrow(origin, heading, vx_set, vy_set, wz_set, fill, props, *, length_scale=1.0):
@@ -86,16 +100,16 @@ def _surface_path_arrow(origin, heading, vx_set, vy_set, wz_set, fill, props, *,
         (px, pz), _, (lx, lz) = sample(u)
         return pt3(px + w * lx, pz + w * lz), pt3(px - w * lx, pz - w * lz)
 
-    pts = [span(u, w) for u, w in ([(0.70 * k / 11, w_s) for k in range(12)] + [(0.70, w_h)]
-                                   + [(0.70 + 0.30 * k / 6, width_at(0.70 + 0.30 * k / 6)) for k in range(1, 7)])]
+    pts = [span(u, w) for u, w in ([(HEAD_AT * k / 11, w_s) for k in range(12)] + [(HEAD_AT, w_h)]  # known(form: the shaft's eleven pieces)
+                                   + [(HEAD_AT + HEAD_LONG * k / 6, width_at(HEAD_AT + HEAD_LONG * k / 6)) for k in range(1, 7)])]
     frame_segs = [pts[0], *(seg for (pl, pr), (cl, cr) in zip(pts[:-1], pts[1:]) for seg in ((pl, cl), (pr, cr)))]
     fill_segs, u_fill = [], max(0.0, min(1.0, float(fill)))
-    if u_fill > 0.03:
+    if u_fill > FILL_LEAST:
         n_f = max(1, int(math.ceil(u_fill * 16)))
-        for frac in (-0.72, -0.36, 0.0, 0.36, 0.72):
-            line_pts = [span(u_fill * k / n_f, frac * width_at(u_fill * k / n_f) * 0.85)[0] for k in range(n_f + 1)]
+        for frac in FILL_LINES:
+            line_pts = [span(u_fill * k / n_f, frac * width_at(u_fill * k / n_f) * FILL_WIDE)[0] for k in range(n_f + 1)]
             fill_segs.extend(zip(line_pts[:-1], line_pts[1:]))
-        fill_segs.extend(span(u_fill * k / n_f, width_at(u_fill * k / n_f) * 0.88) for k in range(1, n_f + 1))
+        fill_segs.extend(span(u_fill * k / n_f, width_at(u_fill * k / n_f) * RUNG_WIDE) for k in range(1, n_f + 1))
     return frame_segs, fill_segs
 
 
@@ -109,31 +123,38 @@ def ring_segments(cx, cz, r, props, n=8, include_furniture=False, cross=True):
     return segs
 
 
+#: A standing arrow's form: half its shaft's and its head's width, m, where the head starts and how long it is, shares of
+#: its length, and the ring at its foot, m.
+UP_SHAFT_M, UP_HEAD_M, UP_HEAD_AT, UP_HEAD_LONG, FOOT_RING_M = 0.045, 0.115, 0.72, 0.28, 0.12
+#: How far ahead it lands before it is drawn an arc, m; its filling: the least share, its lines' places and their reach.
+ARC_M, UP_FILL_LEAST, UP_LINES, UP_WIDE = 0.05, 0.02, (-0.65, 0.0, 0.65), 0.82
+
+
 def _vertical_arrow(origin, h_set, fill, direction=1.0, fwd=0.0, heading=0.0, props=()):
     ox, oy, oz = origin
     sh, ch = math.sin(heading), math.cos(heading)
     y0, y1 = (oy, oy + h_set) if direction > 0 else (oy + h_set, oy)
-    end_y = surface_at(ox + fwd * sh, oz + fwd * ch, props, True)[0] if abs(fwd) > 0.05 else 0.0
-    width_at = lambda u: 0.045 if u <= 0.72 else max(0.0, 0.115 * (1.0 - (u - 0.72) / 0.28))
+    end_y = surface_at(ox + fwd * sh, oz + fwd * ch, props, True)[0] if abs(fwd) > ARC_M else 0.0
+    width_at = lambda u: UP_SHAFT_M if u <= UP_HEAD_AT else max(0.0, UP_HEAD_M * (1.0 - (u - UP_HEAD_AT) / UP_HEAD_LONG))
 
     def span(u, w, ax=ch, az=-sh):
         fy = ((1.0 - u) ** 2 * oy + 2.0 * (1.0 - u) * u * (max(oy, end_y) + h_set) + u * u * end_y
-              if abs(fwd) > 0.05 else y0 + u * (y1 - y0))
+              if abs(fwd) > ARC_M else y0 + u * (y1 - y0))
         cx, cz = ox + u * fwd * sh, oz + u * fwd * ch
         return (cx + w * ax, fy, cz + w * az), (cx - w * ax, fy, cz - w * az)
 
-    frame_segs = ring_segments(ox, oz, 0.12, props, 8, False, False)
-    stations = [(k / 12, width_at(k / 12)) for k in range(9)] + [(8 / 12, 0.115)] + [(k / 12, width_at(k / 12)) for k in range(9, 13)]
+    frame_segs = ring_segments(ox, oz, FOOT_RING_M, props, 8, False, False)
+    stations = [(k / 12, width_at(k / 12)) for k in range(9)] + [(8 / 12, UP_HEAD_M)] + [(k / 12, width_at(k / 12)) for k in range(9, 13)]
     for ax, az in ((ch, -sh), (sh, ch)):
         pts = [span(u, w, ax, az) for u, w in stations]
         frame_segs.extend(seg for (pl, pr), (cl, cr) in zip(pts[:-1], pts[1:]) for seg in ((pl, cl), (pr, cr)))
     fill_segs, u_fill = [], max(0.0, min(1.0, float(fill)))
-    if u_fill > 0.02:
+    if u_fill > UP_FILL_LEAST:
         n_f = max(2, int(math.ceil(u_fill * 12)))
         for k in range(n_f):
             u_a, u_b = u_fill * k / n_f, u_fill * (k + 1) / n_f
-            wa, wb = width_at(u_a) * 0.82, width_at(u_b) * 0.82
-            fill_segs += [(span(u_a, f * wa)[0], span(u_b, f * wb)[0]) for f in (-0.65, 0.0, 0.65)] + [span(u_b, -wb)]
+            wa, wb = width_at(u_a) * UP_WIDE, width_at(u_b) * UP_WIDE
+            fill_segs += [(span(u_a, f * wa)[0], span(u_b, f * wb)[0]) for f in UP_LINES] + [span(u_b, -wb)]
     return frame_segs, fill_segs
 
 
@@ -144,44 +165,62 @@ def _spec(kind, origin=None, normal=None, setpoint=(0.0, 0.0, 0.0), actual=(0.0,
             'frame_segments': list(frame), 'fill_segments': list(fill_segs), 'target_segments': list(target)}
 
 
+#: How far ahead a jump is drawn to land, m: up on a chair, down off one, else its speed for JUMP_S, the most, where the
+#: robot moves at JUMP_FROM_MS or more.
+JUMP_UP_M, JUMP_DN_M, JUMP_S, JUMP_MOST_M, JUMP_FROM_MS = 0.45, 0.38, 0.55, 0.55, 0.08
+#: The speed it leaves the floor at, m/s: thrown, loading, else; the arrow's height and the ring where it lands, m.
+THROW_MS, LOAD_MS, HOP_MS, JUMP_HIGH_M, JUMP_RING_M = 2.2, 1.2, 1.6, 0.85, 0.16
+
+
 def _jump_arrow(doing, _now, origin, normal, heading, sh, ch, spd_phys, props, tw_ord):
     surf = compile_surfaces(props, True)
     spd_f = max(tw_ord[0], spd_phys)
-    fwd = 0.45 if doing in _JUMP_UP else (0.38 if doing in _JUMP_DN else (min(0.55, spd_f * 0.55) if spd_f > 0.08 else 0.0))
-    vy_j = 2.2 if doing in (_JUMP_UP | {'throw'}) - {'crouch_load', 'seat_land'} else (1.2 if doing in ('load', 'crouch_load') else 1.6)
-    fill, l_pt = max(0.25, min(1.0, vy_j / 2.2)), (origin[0] + fwd * sh, origin[1], origin[2] + fwd * ch)
-    has_fwd = abs(fwd) > 0.05
+    fwd = JUMP_UP_M if doing in _JUMP_UP else (JUMP_DN_M if doing in _JUMP_DN else (min(JUMP_MOST_M, spd_f * JUMP_S) if spd_f > JUMP_FROM_MS else 0.0))
+    vy_j = THROW_MS if doing in (_JUMP_UP | {'throw'}) - {'crouch_load', 'seat_land'} else (LOAD_MS if doing in ('load', 'crouch_load') else HOP_MS)
+    fill, l_pt = max(0.25, min(1.0, vy_j / THROW_MS)), (origin[0] + fwd * sh, origin[1], origin[2] + fwd * ch)
+    has_fwd = abs(fwd) > ARC_M
     l_pt = (l_pt[0], surface_at(l_pt[0], l_pt[2], surf, True)[0], l_pt[2]) if has_fwd else l_pt
-    t_segs = ring_segments(l_pt[0], l_pt[2], 0.16, surf, 8, True) if has_fwd else []
-    return _spec('jump', origin, normal, (fwd, 0.85, 0.0), (tw_ord[0], vy_j, tw_ord[2]), fill, l_pt,
-                 *_vertical_arrow(origin, 0.85, fill, 1.0, fwd, heading, surf), t_segs, heading=heading, pelvis_yaw=heading)
+    t_segs = ring_segments(l_pt[0], l_pt[2], JUMP_RING_M, surf, 8, True) if has_fwd else []
+    return _spec('jump', origin, normal, (fwd, JUMP_HIGH_M, 0.0), (tw_ord[0], vy_j, tw_ord[2]), fill, l_pt,
+                 *_vertical_arrow(origin, JUMP_HIGH_M, fill, 1.0, fwd, heading, surf), t_segs, heading=heading, pelvis_yaw=heading)
+
+
+#: Where a fall leaves the pelvis, m over the floor: on a seat or a bed, on the floor, else on the feet; and how far ahead
+#: of where the fall carries it, m.
+SEATED_M, LYING_M, CAUGHT_M, SEATED_PAST_M, LYING_PAST_M, CAUGHT_PAST_M = 0.45, 0.22, 0.58, 0.18, 0.22, 0.25
+#: The least drop a fall is timed over and the least it is measured by, m; the outer ring where it lands, m.
+DROP_LEAST_M, FALL_LEAST_M, LAND_RING_M = 0.04, 0.12, 0.20
 
 
 def _fall_arrow(doing, now, origin, _normal, heading, sh, ch, _spd_phys, props, tw_ord):
     surf = compile_surfaces(props, True)
-    where, vel_xz = now.get('where', (0.0, 0.90, 0.0)), now.get('velocity', (0.0, 0.0))
-    ty = 0.45 if doing in _SEAT_BED else (0.22 if (doing in _FLOOR or now.get('fallen')) else 0.58)
-    tf = math.sqrt(2.0 * max(0.04, float(where[1]) - ty) / G)
-    po = -0.18 if doing in _SEAT_BED else (0.22 if doing in _FLOOR else 0.25)
+    where, vel_xz = now.get('where', (0.0, STANDS_M, 0.0)), now.get('velocity', (0.0, 0.0))
+    ty = SEATED_M if doing in _SEAT_BED else (LYING_M if (doing in _FLOOR or now.get('fallen')) else CAUGHT_M)
+    tf = math.sqrt(2.0 * max(DROP_LEAST_M, float(where[1]) - ty) / G)
+    po = -SEATED_PAST_M if doing in _SEAT_BED else (LYING_PAST_M if doing in _FLOOR else CAUGHT_PAST_M)
     lx, lz = float(where[0]) + float(vel_xz[0]) * tf + po * sh, float(where[2]) + float(vel_xz[1]) * tf + po * ch
     ly, l_norm = surface_at(lx, lz, surf, True)
-    l_pt, fill = (lx, ly, lz), max(0.25, min(1.0, (0.90 - float(where[1])) / max(0.12, 0.90 - ty)))
+    l_pt, fill = (lx, ly, lz), max(0.25, min(1.0, (STANDS_M - float(where[1])) / max(FALL_LEAST_M, STANDS_M - ty)))
     f_segs, fl_segs = _surface_path_arrow(
         origin, heading, (lx - origin[0]) * sh + (lz - origin[2]) * ch, (lx - origin[0]) * ch - (lz - origin[2]) * sh, 0.0, fill, surf)
-    rings = ring_segments(lx, lz, 0.20, surf, 8, True, True) + ring_segments(lx, lz, 0.10, surf, 8, True, False)
+    rings = ring_segments(lx, lz, LAND_RING_M, surf, 8, True, True) + ring_segments(lx, lz, 0.10, surf, 8, True, False)
     return _spec('fall', origin, l_norm, l_pt, tw_ord, fill, l_pt, [*f_segs, (tuple(map(float, where)), l_pt)], fl_segs,
                  rings, heading=heading, pelvis_yaw=heading)
 
 
+#: A posture's arrow: how tall it stands, m, and the speed its length on the floor is drawn for, m/s.
+POSTURE_M, POSTURE_MS = 0.65, 0.45
+
+
 def _vert_posture_arrow(doing, _now, origin, normal, heading, _sh, _ch, _spd_phys, props, _tw_ord):
-    vy_p = 0.65 if doing in RISE_DOING else -0.65
+    vy_p = POSTURE_M if doing in RISE_DOING else -POSTURE_M
     return _spec('posture', origin, normal, (0.0, vy_p, 0.0), (0.0, vy_p, 0.0), 1.0, origin,
-                 *_vertical_arrow(origin, 0.65, 1.0, 1.0 if vy_p > 0 else -1.0, 0.0, heading, props),
+                 *_vertical_arrow(origin, POSTURE_M, 1.0, 1.0 if vy_p > 0 else -1.0, 0.0, heading, props),
                  heading=heading, pelvis_yaw=heading)
 
 
 def _surf_posture_arrow(doing, _now, origin, normal, heading, _sh, _ch, _spd_phys, props, _tw_ord):
-    vec = (0.0, 0.45, 0.0) if doing in ('one_sole', 'weight_shift', 'over') else (0.45, 0.0, 0.0)
+    vec = (0.0, POSTURE_MS, 0.0) if doing in ('one_sole', 'weight_shift', 'over') else (POSTURE_MS, 0.0, 0.0)
     return _spec('posture', origin, normal, vec, vec, 1.0, origin,
                  *_surface_path_arrow(origin, heading, vec[0], vec[1], 0.0, 1.0, props),
                  heading=heading, pelvis_yaw=heading)
@@ -239,6 +278,15 @@ def arrow_state(now):
     return {k: now[k] for k in _ARROW_KEYS if k in now}
 
 
+#: How far the arrow's heading leads the pelvis toward the one set, a share of the way.
+LEAD = 0.35
+#: A stop's arrow: the speed ahead it is drawn for where none is left, m/s, its length, m, standing, for each m/s and the
+#: most, and the least share filled.
+STOP_MS, STOP_M, STOP_S, STOP_MOST_M, STOP_FILL = 0.35, 0.32, 0.45, 0.75, 0.15
+#: A stop's bar: half as wide, its two lines this far apart, m.
+BAR_M, BAR_APART_M = 0.22, 0.02
+
+
 def describe(now, se2_st=None, props=None):
     """Compute 3D movement pattern indicator specification for `now` and `se2_st`."""
     if not now:
@@ -252,7 +300,7 @@ def describe(now, se2_st=None, props=None):
     entry = str(now.get('entry') or '')
     intent = entry if doing in ('brake', 'stand', 'rest', 'init_walk') and entry in (JUMP_DOING | FALL_DOING | RISE_DOING | set(GAIT_TWIST)) else doing
     pyaw = pelvis_yaw(now, raw_hd)
-    set_hd = se2.wrap_angle(pyaw + 0.35 * se2.wrap_angle(raw_hd - pyaw))
+    set_hd = se2.wrap_angle(pyaw + LEAD * se2.wrap_angle(raw_hd - pyaw))
     sh, ch, spd_phys = math.sin(pyaw), math.cos(pyaw), math.hypot(float(vel_xz[0]), float(vel_xz[1]))
     keys = (se2_st or {}).get('keys') or {}
     any_key = any(keys.get(k, False) for k in ('w', 's', 'a', 'd', 'q', 'e'))
@@ -263,16 +311,16 @@ def describe(now, se2_st=None, props=None):
     if special is not None:
         return special
     if intent in STOP_DOING:
-        vx_dir, stop_dist = (vx_act if abs(vx_act) > 0.02 else 0.35), max(0.32, min(0.75, 0.32 + 0.45 * max(act_mag, spd_phys)))
-        fill, sgn = max(0.15, min(1.0, 1.0 - act_mag / se2.WALK_SPEED)), (1.0 if vx_dir >= 0 else -1.0)
+        vx_dir, stop_dist = (vx_act if abs(vx_act) > STILL_MS else STOP_MS), max(STOP_M, min(STOP_MOST_M, STOP_M + STOP_S * max(act_mag, spd_phys)))
+        fill, sgn = max(STOP_FILL, min(1.0, 1.0 - act_mag / se2.WALK_SPEED)), (1.0 if vx_dir >= 0 else -1.0)
         sx, sz = origin[0] + stop_dist * sh * sgn, origin[2] + stop_dist * ch * sgn
-        sy, lx_v, lz_v = surface_at(sx, sz, props)[0], ch * 0.22, -sh * 0.22
-        t_segs = [((sx - lx_v, sy + dy, sz - lz_v), (sx + lx_v, sy + dy, sz + lz_v)) for dy in (0.0, 0.02)] + ring_segments(sx, sz, 0.12, props, 8, False, False)
+        sy, lx_v, lz_v = surface_at(sx, sz, props)[0], ch * BAR_M, -sh * BAR_M
+        t_segs = [((sx - lx_v, sy + dy, sz - lz_v), (sx + lx_v, sy + dy, sz + lz_v)) for dy in (0.0, BAR_APART_M)] + ring_segments(sx, sz, FOOT_RING_M, props, 8, False, False)
         return _spec('stop', origin, normal, (0.0, 0.0, 0.0), tw_act, fill, (sx, sy, sz),
                      *_surface_path_arrow(origin, pyaw, vx_dir, vy_act, 0.0, fill, props, length_scale=0.75), t_segs,
                      heading=pyaw, pelvis_yaw=pyaw)
     tw_cmd = now.get('twist')
-    has_cmd = tw_cmd is not None and (math.hypot(float(tw_cmd[0]), float(tw_cmd[1])) > 0.02 or abs(float(tw_cmd[2])) > 0.03)
+    has_cmd = tw_cmd is not None and (math.hypot(float(tw_cmd[0]), float(tw_cmd[1])) > STILL_MS or abs(float(tw_cmd[2])) > STILL_RAD_S)
     vx_set, vy_set, wz_set = next(val for cond, val in (
         (any_key, (se2_st or {}).get('setpoint') or (0.0, 0.0, 0.0)),
         (has_cmd, (float(tw_cmd[0]), float(tw_cmd[1]), float(tw_cmd[2])) if tw_cmd is not None else (0.0, 0.0, 0.0)),
@@ -280,11 +328,11 @@ def describe(now, se2_st=None, props=None):
         (True, (0.0, 0.0, 0.0)),
     ) if cond)
     set_mag = math.hypot(vx_set, vy_set)
-    if set_mag > 0.02 or abs(wz_set) > 0.03:
-        wz_way = wz_set * (-1.0 if vx_set < -0.02 else 1.0)
-        lin_s = max(0.0, (vx_act * vx_set + vy_act * vy_set) / (set_mag * set_mag)) if set_mag > 0.02 else 0.0
-        yaw_s = max(0.0, (wz_act * wz_way) / (wz_way * wz_way)) if abs(wz_way) > 0.03 else 0.0
-        fill = min(1.0, 0.5 * (lin_s + yaw_s) if (set_mag > 0.02 and abs(wz_set) > 0.03) else (lin_s if set_mag > 0.02 else yaw_s))
+    if set_mag > STILL_MS or abs(wz_set) > STILL_RAD_S:
+        wz_way = wz_set * (-1.0 if vx_set < -STILL_MS else 1.0)
+        lin_s = max(0.0, (vx_act * vx_set + vy_act * vy_set) / (set_mag * set_mag)) if set_mag > STILL_MS else 0.0
+        yaw_s = max(0.0, (wz_act * wz_way) / (wz_way * wz_way)) if abs(wz_way) > STILL_RAD_S else 0.0
+        fill = min(1.0, 0.5 * (lin_s + yaw_s) if (set_mag > STILL_MS and abs(wz_set) > STILL_RAD_S) else (lin_s if set_mag > STILL_MS else yaw_s))
         return _spec('locomotion', origin, normal, (vx_set, vy_set, wz_set), tw_act, fill, None,
                      *_surface_path_arrow(origin, set_hd, vx_set, vy_set, wz_set, fill, props),
                      heading=set_hd, pelvis_yaw=pyaw)

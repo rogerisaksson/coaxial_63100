@@ -20,6 +20,12 @@ PAINTED, WOVEN, UNDER, TWILL, HARD, GLOW = 1 << 24, 1 << 25, 1 << 26, 1 << 27, 1
 LAYER_M, GLOSS, GLINT, SHEEN, HARD_RIM = 0.03, 0.9, 160.0, (0.6, 28.0), 0.3
 #: Prop modes (`braille`): ALONE owns cells; TINT tints by coverage; BLEND mixes under mesh by dot share.
 ALONE, TINT, BLEND = 2, 3, 4
+#: `light`'s weights, LIT_WGSL's: the fill's, the lit side's; a plain lobe's sharpness; the mesh's holes to a uv and where
+#: one's edge starts; how paint, bare shell and skin shine; the rim's colour, on cloth and on the rest; a hard shell's
+#: dots' screen.
+FILL_OF, LIT_OF, LOBE, HOLES, HOLE_AT = 0.35, 0.85, 40.0, (22.0, 30.0), 0.36
+SHINE_PAINT, SHINE_BARE, SHINE_SKIN, RIM_INK, RIM_CLOTH, RIM_PLAIN = 0.3, 0.55, 0.12, (0.55, 0.75, 1.0), 0.15, 0.8
+HARD_HAND = 224
 
 
 def paint(rgb, woven=False, twill=False, hard=False):
@@ -37,26 +43,26 @@ def light(normals, materials, uv):
     n = normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
     n = np.where(n[:, 2:3] < 0.0, -n, n)
     lam = np.clip(n @ key, 0.0, None)
-    fil = 0.35 * np.clip(n @ fill, 0.0, None)
+    fil = FILL_OF * np.clip(n @ fill, 0.0, None)
     rim = (1.0 - np.clip(n[:, 2], 0.0, 1.0)) ** 3
     lobe = np.clip(n @ half, 0.0, None)
     woven, twill, hard = (materials & WOVEN) > 0, (materials & TWILL) > 0, (materials & HARD) > 0
-    spec = lobe ** np.where(twill, GLINT, 40.0) + twill * (SHEEN[0] / GLOSS) * lobe ** SHEEN[1]
+    spec = lobe ** np.where(twill, GLINT, LOBE) + twill * (SHEEN[0] / GLOSS) * lobe ** SHEEN[1]
     base = pal[np.minimum(materials, 3)]
     worn = np.stack([(materials >> 16) & 255, (materials >> 8) & 255, materials & 255], 1)
     base = np.where((materials >= PAINTED)[:, None], worn / 255.0, base)
-    g = np.abs(np.mod(uv * (22.0, 30.0), 1.0) - 0.5).max(axis=1)
-    st = np.clip((g - 0.36) * 10.0, 0.0, 1.0)
+    g = np.abs(np.mod(uv * HOLES, 1.0) - 0.5).max(axis=1)
+    st = np.clip((g - HOLE_AT) * 10.0, 0.0, 1.0)
     base = np.where((materials == MESH)[:, None],
                     base * (1.0 - 0.5 * st * st * (3.0 - 2.0 * st))[:, None], base)
-    base_sh = np.where(materials >= PAINTED, 0.3, 0.55)
-    shine = np.where(materials == SKIN, 0.12, np.where(woven, 0.0, np.where(twill, GLOSS, base_sh)))
-    c = (base * (0.10 + 0.85 * lam + fil)[:, None] + (spec * shine)[:, None]
-         + np.outer(rim * np.where(woven, 0.15, np.where(hard, HARD_RIM, 0.8)), (0.55, 0.75, 1.0)))
+    base_sh = np.where(materials >= PAINTED, SHINE_PAINT, SHINE_BARE)
+    shine = np.where(materials == SKIN, SHINE_SKIN, np.where(woven, 0.0, np.where(twill, GLOSS, base_sh)))
+    c = (base * (0.10 + LIT_OF * lam + fil)[:, None] + (spec * shine)[:, None]
+         + np.outer(rim * np.where(woven, RIM_CLOTH, np.where(hard, HARD_RIM, RIM_PLAIN)), RIM_INK))
     c = np.where(((materials == CORE) | ((materials & GLOW) > 0))[:, None], base * (0.75 + 0.25 * lam)[:, None], c)
     out = np.empty((len(n), 4), np.uint8)
     out[:, :3] = np.clip(c, 0.0, 1.0) * 255.0 + 0.5
-    out[:, 3] = np.where(twill, np.where(n[:, 0] > 0.0, 0, 128) + 64 * hard, np.where(hard, 224, 255))
+    out[:, 3] = np.where(twill, np.where(n[:, 0] > 0.0, 0, 128) + 64 * hard, np.where(hard, HARD_HAND, 255))
     return out
 
 
@@ -143,6 +149,10 @@ def splat(arrays, m, cam, centre):
 FLOOR_PITCH, FLOOR_HALF = 0.3, 2.4
 
 
+#: How far past its half extent the floor's light fades out, a share of it.
+FADES_AT = 1.1
+
+
 def grid(m, cam, centre, travel=(0.0, 0.0), pitch=FLOOR_PITCH, half=FLOOR_HALF):
     """The floor's grid points, `pitch` apart to `half` out and scrolled `travel` (x, z) m on, as
     a (height, width) brightness: 0 none, far dimmer."""
@@ -154,7 +164,7 @@ def grid(m, cam, centre, travel=(0.0, 0.0), pitch=FLOOR_PITCH, half=FLOOR_HALF):
     x, y = np.rint(sx).astype(int), np.rint(sy).astype(int)
     keep = (w > 0.0) & (x >= 0) & (x < cam['width']) & (y >= 0) & (y < cam['height'])
     out = np.zeros((cam['height'], cam['width']))
-    edge = np.clip(1.0 - np.hypot(gx.ravel(), gz.ravel()) / (half * 1.1), 0.0, 1.0)
+    edge = np.clip(1.0 - np.hypot(gx.ravel(), gz.ravel()) / (half * FADES_AT), 0.0, 1.0)
     out[y[keep], x[keep]] = 0.25 + 0.75 * edge[keep]
     return out
 

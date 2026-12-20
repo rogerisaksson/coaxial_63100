@@ -21,6 +21,8 @@ from machine.body import figure, mechatronics
 
 #: The camera's distance, what it looks at and the half height it holds, m.
 DISTANCE, CENTRE, REACH = 3.2, (0.0, 0.84, 0.0), 0.92
+#: How far about its middle the robot is taken to reach, REACHes: the raster's range of depth.
+DEEP_OF = 1.4
 
 
 def _worn(name):
@@ -258,7 +260,7 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
     else:
         pos, norm = laid = swung.worn(who, who.pose(angles, root=root, _frames=frames), clock if dressed else None,
                                       travel, lambda: body(False, None, like, True, own_head=own_head, built=built))
-        depth, rgb = raster_mesh(pos, norm, who.uv, mats, who.index, *v, REACH * 1.4, lit, clock=clock)
+        depth, rgb = raster_mesh(pos, norm, who.uv, mats, who.index, *v, REACH * DEEP_OF, lit, clock=clock)
     overlay = leaders = None
     if labels:
         pivots, rest = who.pivots(angles, root=root, _frames=frames), who._rest_pivots

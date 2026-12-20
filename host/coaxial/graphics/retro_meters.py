@@ -26,6 +26,11 @@ VU_KIND_INKS = (
 VU_PEAK_HOLD_S, VU_PEAK_FALL, VU_PEAK_SPAN = 1.5, 0.35, (0.72, 0.98)
 _VU_PEAK: dict = {}
 _VU_STATE: dict = {}
+#: The needle's: the most past its scale it is driven, the clock's step back that starts it anew and the longest step it is
+#: turned by, s; what of its speed the far stop gives back; its chatter at the stop: how far, shares of the scale, at what
+#: rate, rad/s, from what drive and what place on.
+VU_OVER, VU_REWIND_S, VU_STEP_MOST_S, VU_BOUNCE = 1.08, 0.05, 0.08, 0.30
+VU_CHATTER, VU_CHATTER_RATE, VU_PEGGED, VU_PEGGED_AT = 0.016, 74.0, 0.94, 0.92
 _VU_STATE_MAX = 32
 
 #: The ground speed's box over the VU (Garmin's GS, retro): its rows, its digits - seven segments of 4 x 7 dots each,
@@ -60,6 +65,12 @@ HEX_BG = (6, 12, 16)
 HEX_OK_INK, HEX_HI_INK, HEX_FAULT_INK = (72, 162, 168), (228, 182, 68), (252, 84, 64)
 MOSFET_WARN_C, MOSFET_CRIT_C = 135.0, 150.0
 SOA_WARN_FRAC, SOA_CRIT_FRAC = 0.78, 0.88
+#: The top centre's notices: what of their rows is taken from this column on bounds them to the right; from so many
+#: columns on they clear the speed's tape on the left; their width, and half of it.
+TOP_TAKEN_FROM, TOP_WIDE_W, TOP_W, TOP_HALF = 20, 72, 29, 14
+#: The bus strip's: the greatest load its column holds, g, and the voltage the bus sags under; the badge's greatest
+#: temperature, C, its ink and its ground.
+G_MOST, BUS_LOW_V, FLIR_MOST_C, FLIR_INK, FLIR_BG = 9.9, 49.0, 999.0, (255, 198, 72), (18, 10, 34)
 
 
 def reset_meters():
@@ -73,17 +84,17 @@ def reset_meters():
 
 def _step_vu(channel: str, target: float, clock: float) -> float:
     """Integrate 2nd-order mechanical needle ODE (overshoot + pegged redline chatter)."""
-    tgt = max(0.0, min(1.08, float(target)))
+    tgt = max(0.0, min(VU_OVER, float(target)))
     t = float(clock)
     with LOCK:
         st = _VU_STATE.get(channel)
         if st is None and len(_VU_STATE) >= _VU_STATE_MAX:
             _VU_STATE.pop(next(iter(_VU_STATE)), None)
-        if st is None or t < st[2] - 0.05 or t - st[2] > 1.5:
+        if st is None or t < st[2] - VU_REWIND_S or t - st[2] > 1.5:
             pos = max(0.0, min(1.0, tgt))
             _VU_STATE[channel] = [pos, 0.0, t]
             return pos
-        dt = max(0.0, min(0.08, t - st[2]))
+        dt = max(0.0, min(VU_STEP_MOST_S, t - st[2]))
         pos, vel = st[0], st[1]
         if dt > 1e-4:
             # Sub-step twice for rock-solid spring-damper stability at 20-30 Hz.
@@ -96,14 +107,16 @@ def _step_vu(channel: str, target: float, clock: float) -> float:
                 if pos < 0.0:
                     pos, vel = 0.0, -0.25 * vel
                 elif pos > 1.0:
-                    pos, vel = 1.0, -0.30 * vel
+                    pos, vel = 1.0, -VU_BOUNCE * vel
         _VU_STATE[channel] = [pos, vel, t]
-    chatter = (0.016 * math.sin(t * 74.0)) if (tgt >= 0.94 and pos >= 0.92) else 0.0
+    chatter = (VU_CHATTER * math.sin(t * VU_CHATTER_RATE)) if (tgt >= VU_PEGGED and pos >= VU_PEGGED_AT) else 0.0
     return max(0.0, min(1.0, pos + chatter))
 
 
 def _vu_at(w_px: int, h_px: int, frac: float, reach: float):
-    """The dial's dot `reach` of its radius out at `frac` of its scale (`rs_vu_needle`'s geometry)."""
+    """The dial's dot `reach` of its radius out at `frac` of its scale (`rs_vu_needle`'s geometry).
+
+    known(form: the pivot under the dial, dots, its sweep, rad, its radii, shares of the box)."""
     cx, cy = (w_px - 1) * 0.5, (h_px - 1) + 0.6
     ang = -1.26 + 2.52 * frac
     return (int(math.floor(cx + w_px * 0.46 * reach * math.sin(ang) + 0.5)),
@@ -120,7 +133,9 @@ def _vu_plot(bits, kind, w_cells, h_cells, ix, iy, k):
 
 
 def vu_py(w_cells: int, h_cells: int, frac: float, redline: float):
-    """Pure-Python fallback matching `rs_vu_needle`."""
+    """Pure-Python fallback matching `rs_vu_needle`.
+
+    known(form: the scale's 41 dots, its ticks' and its needle's lengths, shares of the radius)."""
     n = w_cells * h_cells
     bits, kind = [0] * n, [0] * n
     w_px, h_px = w_cells * DOTS_X, h_cells * DOTS_Y
@@ -296,11 +311,11 @@ def vertical_speed(ms: float, width: int, height: int, above=None, taken=()) -> 
 
 def _top_center(width: int, taken, rows_chk: tuple) -> tuple:
     """`(left_lim, right_lim, mid)` shared top-center HUD anchor clearing right-docked insets."""
-    left_lim = 12 if width >= 72 else 2
-    right_lim = min((c for r, c in taken if r in rows_chk and c >= 20), default=width) - 2
-    half_c = 14
+    left_lim = 12 if width >= TOP_WIDE_W else 2
+    right_lim = min((c for r, c in taken if r in rows_chk and c >= TOP_TAKEN_FROM), default=width) - 2
+    half_c = TOP_HALF
     mid = (max(left_lim + half_c, min(right_lim - half_c, width // 2))
-           if right_lim - left_lim + 1 >= 29 else width // 2)
+           if right_lim - left_lim + 1 >= TOP_W else width // 2)
     return left_lim, right_lim, mid
 
 
@@ -311,13 +326,13 @@ def hex_bus_strip(pose, rotors, volts: float, peak_c: float, width: int, height:
         return {}
     peak_a = max((abs(float(r['amps'])) for r in (() if rotors is None else rotors)), default=0.0)
     acc = pose.get('acc')
-    g = (math.hypot(float(acc[0]), float(acc[1]) + 9.80665, float(acc[2])) / 9.80665
-         if acc is not None else abs(float(pose.get('a', 0.0)) + 9.80665) / 9.80665)
-    g_cl = min(9.9, g)
+    g = (math.hypot(float(acc[0]), float(acc[1]) + 9.80665, float(acc[2])) / 9.80665  # known(the standard gravity, m/s2)
+         if acc is not None else abs(float(pose.get('a', 0.0)) + 9.80665) / 9.80665)  # known(the standard gravity, m/s2)
+    g_cl = min(G_MOST, g)
     soa = float(worst_soa)
     thm_crit = peak_c >= MOSFET_CRIT_C or soa >= SOA_CRIT_FRAC
     thm_warn = peak_c >= MOSFET_WARN_C or soa >= SOA_WARN_FRAC
-    fault = over or thm_crit or (0.5 < volts < 49.0)
+    fault = over or thm_crit or (0.5 < volts < BUS_LOW_V)
     word = (((int(peak_a * 16.0) & 0xFF) << 8) ^ ((int(volts * 10.0) & 0xFF) << 4)
             ^ (int(float(clock) * 15.0) & 0xFFFF)) & 0xFFFF
     if fault:
@@ -364,12 +379,12 @@ def hex_bus_strip(pose, rotors, volts: float, peak_c: float, width: int, height:
 
 def flir_badge(peak_c: float, width: int, height: int, taken=()) -> dict:
     """Compact top-center FLIR ironbow active indicator tag (row 0, or row 3 below compass)."""
-    txt = ' [ FLIR // IRONBOW  PK %2.0fC ] ' % max(0.0, min(999.0, float(peak_c)))
+    txt = ' [ FLIR // IRONBOW  PK %2.0fC ] ' % max(0.0, min(FLIR_MOST_C, float(peak_c)))
     if width < len(txt) + 6 or height < 10:
         return {}
     _left_lim, _right_lim, mid = _top_center(width, taken, (1, 2, 3))
     col0 = max(2, min(width - len(txt) - 2, mid - len(txt) // 2))
-    pk = packed((255, 198, 72), (18, 10, 34))
+    pk = packed(FLIR_INK, FLIR_BG)
     for row in (0, 3):
         if row < height and not any((row, col0 + i) in taken for i in range(len(txt))):
             return {(row, col0 + i): (ord(ch), pk) for i, ch in enumerate(txt)}

@@ -27,6 +27,33 @@ WASH_LO_M, WASH_TOP_M, WASH_HZ = 0.06, 1.45, 1.25
 WASH_R0, WASH_R1 = 0.66, 1.48
 WASH_INK = (88, 168, 186)
 QUAD_CHORDS = 4
+#: The least byte a mark's ink falls to, and the drop line's tag's.
+INK_LEAST, TAG_LEAST = 14, 20
+#: The drop line: its brightness on the ground and what height adds; how far under the craft it ends, m; the share at its
+#: foot that is never dashed.
+DROP_LOW, DROP_MORE, DROP_TOP_M, DROP_FOOT = 0.38, 0.62, 0.14, 0.06
+#: ... its wave: where on the line it starts, a share, and how far it runs; the shares of its time it swells and fades in;
+#: how far behind and ahead of it its crest reaches, and behind it its wake.
+WAVE_FROM, WAVE_RUN, WAVE_IN, WAVE_OUT = 0.14, 1.38, 0.18, 0.28
+CREST_BEHIND, CREST_AHEAD, WAKE_BEHIND = 0.08, 0.06, 0.28
+#: ... its shimmer: the middle, the swing, its rate, rad/s, and what bends that, how far, rad, at what rate.
+GLOW, GLOW_SWING, GLOW_RATE, GLOW_BEND, GLOW_BEND_RATE = 0.95, 0.05, 14.0, 1.1, 4.7
+#: The wind's streaks: the air's speed they start at and how far on it they are whole, on a course and off it, m/s; the box
+#: they stand in, across and up, the least, m, and by the view's reach and by that; the lowest they stand, m.
+WIND_FROM, WIND_SPAN_COURSE, WIND_SPAN = 0.75, 9.25, 6.25
+BOX_LEAST_M, BOX_OF_REACH, BOX_UP_LEAST_M, BOX_UP_OF, WIND_LOW_M = 5.8, 2.15, 3.6, 0.62, 0.30
+#: ... one's length, m, at rest, for each m/s and the most; how many at the most, and their number's curve; their ink, the
+#: least and what the speed adds; the second of each pair off a course.
+WIND_LONG_M, WIND_LONG_S_COURSE, WIND_LONG_S, WIND_LONG_MOST_COURSE, WIND_LONG_MOST = 0.68, 0.135, 0.145, 1.95, 1.80
+WINDS_COURSE, WINDS, WINDS_POW = 22, 24, 1.15
+WIND_INK_LEAST, WIND_INK_COURSE, WIND_INK_FREE = 0.14, 0.76, 0.80
+#: The far ground the horizon is told by stands this far either side of the view, rad.
+HORIZON_RAD = 0.35
+#: The footprint: how far under the ground it still shows, m, its fading's curve, its ink, the least and what nearness adds.
+SHADOW_UNDER_M, SHADOW_POW, SHADOW_LEAST, SHADOW_MORE = 0.4, 1.3, 0.35, 0.65
+#: The downwash: its strength's curve by the height, the share of a ring's time it swells in, its fading's curve, and the
+#: least strength drawn.
+WASH_POW, WASH_IN, WASH_OUT_POW, WASH_LEAST = 1.4, 0.18, 1.35, 0.07
 
 #: Precomputed diagonal quadrant arcs (24..66 deg in each quadrant), cleanly clearing cardinal cross axes.
 _QUAD_ARCS = tuple(
@@ -67,7 +94,7 @@ def _smooth(u: float) -> float:
 
 def _mix_rgb(a: tuple, b: tuple, u: float, gain: float) -> tuple:
     k = max(0.0, min(1.0, u))
-    return tuple(max(14, min(255, int((x + (y - x) * k) * gain))) for x, y in zip(a, b))
+    return tuple(max(INK_LEAST, min(255, int((x + (y - x) * k) * gain))) for x, y in zip(a, b))
 
 
 def drop_line(at, m, cam, centre, width, height, taken=(), *, clock=0.0):
@@ -78,8 +105,8 @@ def drop_line(at, m, cam, centre, width, height, taken=(), *, clock=0.0):
     if y <= DROP_MIN_M:
         return [], {}
     t = float(clock)
-    h_gain = 0.38 + 0.62 * _smooth((y - DROP_MIN_M) / DROP_FADE_M)
-    top_y = max(0.10, y - 0.14)
+    h_gain = DROP_LOW + DROP_MORE * _smooth((y - DROP_MIN_M) / DROP_FADE_M)
+    top_y = max(0.10, y - DROP_TOP_M)
     r_arm = DROP_ARM_M
     inter = (x, 0.01, z)
     tips = (
@@ -103,19 +130,19 @@ def drop_line(at, m, cam, centre, width, height, taken=(), *, clock=0.0):
         -1.0,
     )
     # World-space ground-anchored dashing on the vertical normal (which == 0) never snaps with height.
-    keep = (which != 0) | (u < 0.06) | (((u * top_y) % DROP_DASH_M) < 0.50 * DROP_DASH_M)
+    keep = (which != 0) | (u < DROP_FOOT) | (((u * top_y) % DROP_DASH_M) < 0.50 * DROP_DASH_M)
     ys, xs, u = ys[keep], xs[keep], u[keep]
     if not len(ys):
         return [], {}
 
     s = (t * DROP_WAVE_HZ) % 1.0
-    pos = -0.14 + 1.38 * s
-    env = round(_smooth(s / 0.18) * _smooth((1.0 - s) / 0.28) * 16.0) / 16.0
-    shimmer = round((0.95 + 0.05 * math.sin(t * 14.0 + 1.1 * math.sin(t * 4.7))) * h_gain * 16.0) / 16.0
+    pos = -WAVE_FROM + WAVE_RUN * s
+    env = round(_smooth(s / WAVE_IN) * _smooth((1.0 - s) / WAVE_OUT) * 16.0) / 16.0
+    shimmer = round((GLOW + GLOW_SWING * math.sin(t * GLOW_RATE + GLOW_BEND * math.sin(t * GLOW_BEND_RATE))) * h_gain * 16.0) / 16.0
 
     # Strictly disjoint dot partition over the canonical stroke mask: zero off-base wobble or double-blend.
-    in_crest = (u >= 0.0) & (u >= pos - 0.08) & (u <= pos + 0.06)
-    in_wake = (~in_crest) & (u >= 0.0) & (u >= pos - 0.28) & (u < pos - 0.08)
+    in_crest = (u >= 0.0) & (u >= pos - CREST_BEHIND) & (u <= pos + CREST_AHEAD)
+    in_wake = (~in_crest) & (u >= 0.0) & (u >= pos - WAKE_BEHIND) & (u < pos - CREST_BEHIND)
     in_base = (~in_crest) & (~in_wake)
     h_px, w_px = int(cam['height']), int(cam['width'])
     base_d = np.zeros((h_px, w_px), bool)
@@ -136,7 +163,7 @@ def drop_line(at, m, cam, centre, width, height, taken=(), *, clock=0.0):
     crest_ink = _mix_rgb(DROP_INK, DROP_CREST_INK, env, shimmer)
     props = [(base_d, base_ink, BLEND), (wake_d, wake_ink, BLEND), (crest_d, crest_ink, BLEND)]
 
-    tag_ink = tuple(max(20, min(255, int(c * shimmer))) for c in DROP_TAG_INK)
+    tag_ink = tuple(max(TAG_LEAST, min(255, int(c * shimmer))) for c in DROP_TAG_INK)
     overlay = {}
     if sw[0] > 0.0:
         r_tag = int(iy // DOTS_Y)
@@ -155,20 +182,20 @@ def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, *, course=False):
     vx, vy, vz = (float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else (0.0, 0.0, 0.0)
     rx, ry, rz = wx - vx, wy - vy, wz - vz
     rel_speed = math.hypot(rx, ry, rz)
-    if rel_speed < 0.75:
+    if rel_speed < WIND_FROM:
         return []
-    u = min(1.0, (rel_speed - 0.75) / (9.25 if course else 6.25))
+    u = min(1.0, (rel_speed - WIND_FROM) / (WIND_SPAN_COURSE if course else WIND_SPAN))
     intensity = u ** 1.50
-    box = max(5.8, 2.15 * float(reach))
+    box = max(BOX_LEAST_M, BOX_OF_REACH * float(reach))
     half = 0.5 * box
-    box_y = max(3.6, 0.62 * box)
+    box_y = max(BOX_UP_LEAST_M, BOX_UP_OF * box)
     cx, cy, cz = float(centre[0]), float(centre[1]), float(centre[2])
-    y_lo = max(0.30, cy - 0.5 * box_y)
+    y_lo = max(WIND_LOW_M, cy - 0.5 * box_y)
     # Elongated aerodynamic streamlines (never short raindrop dashes, restrained at high speed).
-    length = min(1.95 if course else 1.80, 0.68 + (0.135 if course else 0.145) * rel_speed)
+    length = min(WIND_LONG_MOST_COURSE if course else WIND_LONG_MOST, WIND_LONG_M + (WIND_LONG_S_COURSE if course else WIND_LONG_S) * rel_speed)
     dx, dy, dz = rx / rel_speed * length, ry / rel_speed * length, rz / rel_speed * length
-    top = 22 if course else 24
-    count = max(4, min(top, int(round(4 + (top - 4) * (u ** 1.15)))))
+    top = WINDS_COURSE if course else WINDS
+    count = max(4, min(top, int(round(4 + (top - 4) * (u ** WINDS_POW)))))
     t = float(clock)
     segs = []
     for su, sv, sw in _SEEDS[:count]:
@@ -182,7 +209,7 @@ def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, *, course=False):
         return []
     dots = np.zeros((cam['height'], cam['width']), bool)
     dots[ys, xs] = True
-    gain = round((0.14 + (0.76 if course else 0.80) * intensity) * 16.0) / 16.0
+    gain = round((WIND_INK_LEAST + (WIND_INK_COURSE if course else WIND_INK_FREE) * intensity) * 16.0) / 16.0
     ink = tuple(min(255, int(c * gain)) for c in WIND_INK)
     return [(dots, ink)]
 
@@ -197,8 +224,8 @@ def horizon_band(m, cam):
         return []
     az = math.atan2(fx, fz)
     pts = np.array([
-        (1e4 * math.sin(az - 0.35), 0.0, 1e4 * math.cos(az - 0.35)),
-        (1e4 * math.sin(az + 0.35), 0.0, 1e4 * math.cos(az + 0.35)),
+        (1e4 * math.sin(az - HORIZON_RAD), 0.0, 1e4 * math.cos(az - HORIZON_RAD)),
+        (1e4 * math.sin(az + HORIZON_RAD), 0.0, 1e4 * math.cos(az + HORIZON_RAD)),
     ], float)
     sx, sy, sw = project(pts, m, cam, (0.0, 0.0, 0.0))
     if sw[0] <= 0.0 or sw[1] <= 0.0 or abs(sx[1] - sx[0]) < 1e-3:
@@ -244,34 +271,34 @@ def ground_effect(at, m, cam, centre, clock=0.0):
     """Altitude-coupled diagonal contact bracket arcs and smooth low-hover rotor downwash ripples."""
     from coaxial.model.blocks import numpy as np
     x, y, z = float(at[0]), float(at[1]), float(at[2])
-    if y < -0.4 or y > SHADOW_TOP_M:
+    if y < -SHADOW_UNDER_M or y > SHADOW_TOP_M:
         return []
     out = []
     # Soft altitude-fading diagonal quadrant footprint arcs outside the cross tips (zero cross clash).
     h_pos = max(0.0, y)
-    prox = max(0.0, 1.0 - h_pos / SHADOW_TOP_M) ** 1.3
+    prox = max(0.0, 1.0 - h_pos / SHADOW_TOP_M) ** SHADOW_POW
     r_sh = SHADOW_R0 + SHADOW_R_GAIN * min(h_pos, 2.5)
     ys, xs, _w, _which = scenery.strokes(np.asarray(_quad_arc_segs(x, z, r_sh), float), m, cam, centre)
     if len(ys):
         dots = np.zeros((cam['height'], cam['width']), bool)
         dots[ys, xs] = True
-        gain = round((0.35 + 0.65 * prox) * 16.0) / 16.0
+        gain = round((SHADOW_LEAST + SHADOW_MORE * prox) * 16.0) / 16.0
         ink = tuple(max(12, min(255, int(c * gain))) for c in SHADOW_INK)
         out.append((dots, ink, BLEND))
     # Smoothly expanding diagonal downwash arcs while hovering/skimming low over the pad.
     if WASH_LO_M <= y <= WASH_TOP_M:
-        g_prox = max(0.0, 1.0 - (y - WASH_LO_M) / (WASH_TOP_M - WASH_LO_M)) ** 1.4
+        g_prox = max(0.0, 1.0 - (y - WASH_LO_M) / (WASH_TOP_M - WASH_LO_M)) ** WASH_POW
         t = float(clock)
         for ring_i in (0, 1):
             phase = (t * WASH_HZ + ring_i * 0.5) % 1.0
-            fade = round(g_prox * _smooth(phase / 0.18) * ((1.0 - phase) ** 1.35) * 16.0) / 16.0
-            if fade <= 0.07:
+            fade = round(g_prox * _smooth(phase / WASH_IN) * ((1.0 - phase) ** WASH_OUT_POW) * 16.0) / 16.0
+            if fade <= WASH_LEAST:
                 continue
             rad = WASH_R0 + (WASH_R1 - WASH_R0) * phase
             wys, wxs, _ww, _wwh = scenery.strokes(np.asarray(_quad_arc_segs(x, z, rad), float), m, cam, centre)
             if len(wys):
                 wdots = np.zeros((cam['height'], cam['width']), bool)
                 wdots[wys, wxs] = True
-                wink = tuple(max(14, min(255, int(c * fade))) for c in WASH_INK)
+                wink = tuple(max(INK_LEAST, min(255, int(c * fade))) for c in WASH_INK)
                 out.append((wdots, wink, BLEND))
     return out

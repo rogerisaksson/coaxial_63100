@@ -37,7 +37,9 @@ CHEEK_AT, CHEEK_R = (0.056, -0.072, -0.078), (0.06, 0.056, 0.045)
 
 
 def _wear():
-    """Tee, sleeves, and jeans shells."""
+    """Tee, sleeves, and jeans shells.
+
+    known(form: the cloth's rings and their ends, the segments' frames, m)."""
     tee, denim, b = paint(TEE, True), paint(DENIM, True), BAGGY_M - 0.012
     seat = [(-0.12, 0.095, 0.05, 0.1), (-0.1, 0.11, 0.06, 0.112), *_SEAT]
     out = [('cloth_tee', 'torso', Z0, loft(drape.fine('cloth_tee', _draped()), tee, poles=(HEM_Y - 0.01, 0.378))),
@@ -81,7 +83,9 @@ def _hung(y, rx, front, back):
 
 
 def _draped():
-    """Fitted tee rings: EASE_M off torso, over bust, hem over waistband."""
+    """Fitted tee rings: EASE_M off torso, over bust, hem over waistband.
+
+    known(form: the folds' room under the bust and the neck's rings, m)."""
     bust = BUST_AT[2] + BUST_R[2] + LOOSE_M / 2.0
     out = [_hung(y, rx + EASE_M, front + EASE_M, back + EASE_M) for y, rx, front, back in _HIPS]
     for y, rx, rz in _TORSO[1:9]:
@@ -104,6 +108,7 @@ HUNG = (('hair_x', 'x', 1), ('hair_z', 'z', 1))
 
 
 def _features():
+    """The face's parts, the ears and the hair: known(form: each one's place on the head and its half axes, m)."""
     out = [('nose', 'head', Z0, ellipsoid((0.0, HEAD_Y - 0.004, 0.1), (0.011, 0.022, 0.016), SKIN, rows=6)),
            ('lips', 'head', Z0, ellipsoid((0.0, HEAD_Y - 0.048, 0.094), (0.02, 0.007, 0.01), paint(LIPS), rows=6)),
            ('hair', 'head', Z0, _cap()),
@@ -117,7 +122,9 @@ def _features():
 
 
 def _cap():
-    """Hair cap rings HAIR_M over skull from ear level to crown, clipped to hairline."""
+    """Hair cap rings HAIR_M over skull from ear level to crown, clipped to hairline.
+
+    known(form: its rings' heights, shares of the skull's, and its ends, m)."""
     rx, ry, rz = (r + HAIR_M for r in SKULL_R)
     rings = []
     for k in range(9):
@@ -148,19 +155,23 @@ def _balayage(corners, top, end):
 
 
 def _face(corners):
+    """The head's materials, skin where its face is: known(form: where that starts and ends, m)."""
     np = lazy_np()
     y, z = corners[:, 1] - HEAD_Y, corners[:, 2] - 0.012
     return np.where((z > 0.028) & (y < 0.07) & (y > -0.12), SKIN, SHELL)
 
 
 def _core(corners):
+    """The torso's materials, the core's light between the breasts: known(form: where it shows, m)."""
     np = lazy_np()
     return np.where((corners[:, 1] > 0.03) & (corners[:, 1] < 0.10) & (corners[:, 2] > 0.035),
                     CORE, SHELL)
 
 
 def figure_meshes():
-    """({segment: mesh}, [(name, parent, offset, mesh), ...]) for the figure and extra parts."""
+    """({segment: mesh}, [(name, parent, offset, mesh), ...]) for the figure and extra parts.
+
+    known(form: each part's rings, half axes and place, m)."""
     pelvis = loft([(-0.10, 0.06, 0.05), (-0.07, 0.135, 0.097, -0.0215),
                    (-0.03, 0.168, 0.115, -0.0275), (0.02, 0.166, 0.117, -0.0295), (0.07, 0.14, 0.092, -0.012),
                    (0.11, 0.114, 0.074), (0.13, 0.098, 0.068)], SHELL, poles=(-0.115, 0.14))

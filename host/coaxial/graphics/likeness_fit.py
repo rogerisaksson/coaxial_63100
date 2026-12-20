@@ -13,6 +13,17 @@ HIP_UP, SEAM_M, SECTOR, JAW_M = 0.05, 0.012, 0.03, 0.02
 #: A shoulder's fall from the arms out to the arms hung, m: a clavicle 150 mm long turns 10-15
 #: deg, its end 26-39 mm; a figure posed arms out, hung without it, stands square-shouldered.
 SHRUG_M = 0.03
+#: How a figure's joints are sought, shares of its reach to a fingertip: from where on it is arm, the stretch its arm's
+#: thickness is told over, how far out its armpit may lie; shares of its height: over what its armpit lies and under what
+#: its legs, from where up its crotch is, and where its ankle may be.
+ARM_FROM, THICK_FROM, THICK_TO, PIT_TO = 0.6, 0.55, 0.8, 0.6
+PIT_OVER, LEGS_UNDER, CROTCH_OVER, ANKLE_FROM, ANKLE_TO = 0.6, 0.65, 0.3, 0.03, 0.2
+#: ... m: a slice of its arm, how near its middle a thigh comes where the legs meet, how far under the crotch a leg's axis
+#: is told, half a slab its hips' reach is told in.
+SLICE_M, MET_M, AXIS_UNDER_M, HIPS_SLAB_M = 0.02, 0.006, 0.04, 0.02
+#: Half and all of the stretch a bend is blended over, at the crotch and at the elbow, m; past the joint where a corner is
+#: all its arm's, and how far under the armpit's line its share starts and over what it grows, m.
+BEND_HALF_M, BEND_M, ARM_ALL_M, ARM_UNDER_M, ARM_GROWS_M = 0.03, 0.06, 0.03, 0.025, 0.02
 
 
 def joints(v):
@@ -22,17 +33,17 @@ def joints(v):
     from coaxial.model.blocks import numpy as np
     slices, left = fall.slices, v[v[:, 0] > 0.0]
     crown, tip = float(v[:, 1].max()), float(left[:, 0].max())
-    arm = left[left[:, 0] > 0.6 * tip]
+    arm = left[left[:, 0] > ARM_FROM * tip]
     arm_y, arm_z = float(np.median(arm[:, 1])), float(np.median(arm[:, 2]))
-    thick = float(np.median([np.ptp(s[:, 1]) for _at, s in slices(left, 0, 0.55 * tip, 0.8 * tip, 0.02) if len(s)]))
-    pit = float(max(at for at, s in slices(left[left[:, 1] > 0.6 * crown], 0, 0.1 * tip, 0.6 * tip)
+    thick = float(np.median([np.ptp(s[:, 1]) for _at, s in slices(left, 0, THICK_FROM * tip, THICK_TO * tip, SLICE_M) if len(s)]))
+    pit = float(max(at for at, s in slices(left[left[:, 1] > PIT_OVER * crown], 0, 0.1 * tip, PIT_TO * tip)
                     if len(s) and s[:, 1].min() < arm_y - 1.5 * thick))
-    low = v[(v[:, 1] < 0.65 * crown) & (np.abs(v[:, 0]) < pit)]
+    low = v[(v[:, 1] < LEGS_UNDER * crown) & (np.abs(v[:, 0]) < pit)]
     # The legs stand apart from the floor up to the crotch: the first slice nothing parts.
-    crotch = next(at for at, s in slices(low, 1, 0.3 * crown, 0.65 * crown, 0.01)
-                  if len(s) and np.abs(s[:, 0]).min() < 0.006)
+    crotch = next(at for at, s in slices(low, 1, CROTCH_OVER * crown, LEGS_UNDER * crown, 0.01)
+                  if len(s) and np.abs(s[:, 0]).min() < MET_M)
     leg = low[low[:, 0] > 0.0]
-    ankle = min(((np.ptp(s[:, 0]), at) for at, s in slices(leg, 1, 0.03 * crown, 0.2 * crown) if len(s)))[1]
+    ankle = min(((np.ptp(s[:, 0]), at) for at, s in slices(leg, 1, ANKLE_FROM * crown, ANKLE_TO * crown) if len(s)))[1]
 
     def axis(at):
         s = leg[np.abs(leg[:, 1] - at) < 0.01]
@@ -40,7 +51,7 @@ def joints(v):
     hip = float(crotch + HIP_UP * crown)
     return {'crown': crown, 'arm': (arm_y, arm_z), 'tip': tip, 'pit': pit, 'elbow': pit + ELBOW * (tip - pit),
             'wrist': pit + WRIST * (tip - pit), 'crotch': float(crotch), 'hip': hip,
-            'knee': (hip + float(ankle)) / 2.0, 'ankle': float(ankle), 'leg': axis(crotch - 0.04), 'foot': axis(ankle)}
+            'knee': (hip + float(ankle)) / 2.0, 'ankle': float(ankle), 'leg': axis(crotch - AXIS_UNDER_M), 'foot': axis(ankle)}
 
 
 def under_garment(v, j, clothed):
@@ -102,12 +113,12 @@ def fitted(v, j):
     joint = j['pit'] + sleeve
     # The figure's hips and legs no wider than the robot's own (`figure.BODY`: a thigh's reach
     # aside of its hip's joint): 38 mm wider a side, they stood the tee's hem into the forearms.
-    out = float(np.abs(x[np.abs(y - j['crotch']) < 0.02]).max()) - j['leg'][0]
+    out = float(np.abs(x[np.abs(y - j['crotch']) < HIPS_SLAB_M]).max()) - j['leg'][0]
     slim = min(k, max(abs(f[0]) + r for seg, r, f, _to in figure.BODY if seg == 'thigh') / out)
     wide = np.interp(y, [j['hip'], j['arm'][0], base], [
         (hip[0] + slim * out) / (out + j['leg'][0]), shoulder[0] / joint, k])
     lx, lz = (np.interp(y, [j['ankle'], j['hip']], [j['foot'][i], j['leg'][i]]) for i in (0, 1))
-    legs = np.clip((j['crotch'] + 0.03 - y) / 0.06, 0.0, 1.0)[:, None]
+    legs = np.clip((j['crotch'] + BEND_HALF_M - y) / BEND_M, 0.0, 1.0)[:, None]
     # The figure's spine on the robot's: its arms' axis on the shoulders' joints, its neck's middle on the
     # axis the head turns about - 30 and 42 mm ahead of where its own stood over its hips: a head
     # turned about an axis before its neck slid off it.
@@ -128,12 +139,12 @@ def fitted(v, j):
     out[:, 1] += k * SHRUG_M * max(-hang, 0.0) / 90.0 * np.clip((y - j['arm'][0] + span) / (2.0 * span), 0.0, 1.0) * (
         np.maximum(np.clip((j['pit'] - np.abs(x)) / (j['pit'] - rim), 0.0, 1.0), np.clip((y - base) / span, 0.0, 1.0)))
     q = np.stack([along, k * (y - j['arm'][0]), k * (z - j['arm'][1])], 1)
-    q = (upper, 0.0, 0.0) + _turned(q - (upper, 0.0, 0.0), (bend - hang) * np.clip((along - upper + 0.03) / 0.06, 0.0, 1.0))
+    q = (upper, 0.0, 0.0) + _turned(q - (upper, 0.0, 0.0), (bend - hang) * np.clip((along - upper + BEND_HALF_M) / BEND_M, 0.0, 1.0))
     # An arm's share of a corner: none at the armpit's line, all 30 mm past the joint, and none
     # under the armpit (`j['under']`, a sleeve's underside) - a top's side there is the trunk's:
     # hung with the arm, it stood out in spikes as the arm was raised. A corner takes that share
     # of the shoulder's turns too (`plated.BLENDS`, `drape`): told by its height there, the armpit tore.
-    arm = np.clip((a + sleeve) / (sleeve + 0.03), 0.0, 1.0) * np.clip((y - j['under'] + 0.025) / 0.02, 0.0, 1.0)
+    arm = np.clip((a + sleeve) / (sleeve + ARM_ALL_M), 0.0, 1.0) * np.clip((y - j['under'] + ARM_UNDER_M) / ARM_GROWS_M, 0.0, 1.0)
     hung = shoulder + _turned(q, hang * arm)
     hung[:, 0] *= np.sign(x)
     return out + arm[:, None] * (hung - out), np.where(arm > 0.0, along, -1.0), arm, out

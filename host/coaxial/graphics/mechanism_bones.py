@@ -8,6 +8,8 @@ from machine.body.skeleton import BOOM, collars, gimbal, held, runs, trunk
 #: polymer - violet, off the heat's ramp: orange read as a warm hip - and
 #: each drive's drum by its frame (`drives.FRAMES`).
 CARBON, ROD, STEEL, POLYMER = (92, 94, 106), (214, 214, 224), (246, 246, 246), (150, 100, 220)
+#: The share of z in a line from which a ring about it is laid by x.
+UPRIGHT = 0.9
 
 
 def tube(a, b, radius, material):
@@ -15,7 +17,7 @@ def tube(a, b, radius, material):
     from coaxial.model.blocks import numpy as np
     a, b = np.asarray(a, float), np.asarray(b, float)
     y = (a - b) / np.linalg.norm(a - b)
-    x = np.cross(y, (0.0, 0.0, 1.0) if abs(y[2]) < 0.9 else (1.0, 0.0, 0.0))
+    x = np.cross(y, (0.0, 0.0, 1.0) if abs(y[2]) < UPRIGHT else (1.0, 0.0, 0.0))
     x = x / np.linalg.norm(x)
     c, t, u, m = limb(float(np.linalg.norm(b - a)), radius, radius, radius, material)
     return c @ np.stack([x, y, np.cross(x, y)], 1).T + a, t, u, m
@@ -72,7 +74,8 @@ def held_parts(side):
 
 def bone_meshes():
     """{segment: mesh}: each segment as its carbon tubes and plates, the limbs', the feet's and
-    the trunk's as parts (`hung_tubes`, `held_parts`)."""
+    the trunk's as parts (`hung_tubes`, `held_parts`).
+    known(form: each tube's radius and ends, each plate's half axes and place, m)."""
     c = paint(CARBON)
     out = {'pelvis': _join([tube(a, b, BOOM[0], c) for a, b in zip(BOOM[1], BOOM[1][1:])]),
            'torso': emptied(loft([(0.0, 0.02, 0.02), (0.39, 0.02, 0.02)], c,

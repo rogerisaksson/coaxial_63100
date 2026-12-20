@@ -27,13 +27,19 @@ FPM_INK = (76, 178, 192)
 BANK_INK = (54, 128, 142)
 FPM_MIN_SPD, FPM_LEAD_M = 2.2, 6.0
 _CARDINALS = {0: 'N', 90: 'E', 180: 'S', 270: 'W'}
+#: The tape's place: what of the rows is taken from this column on bounds it to the right; from so many columns on it
+#: clears the speed's tape on the left. Degrees half way to a tick, and from label to label.
+TAKEN_FROM, WIDE_W, HALF_TICK_DEG, LABEL_DEG = 20, 72, 7.5, 30
+#: The bank's ticks: how far off the craft they stand, a share of the frame, and the most, and how long, dots; a gate's
+#: brackets' arms, a share of its size on the screen.
+BANK_OF, BANK_MOST, BANK_LONG, ARM_OF = 0.14, 20.0, 5.0, 0.22
 
 
 def compass_mid(width: int, taken, rows_chk: tuple):
     """Shared viewport-center horizontal anchor for the sliding compass tape, yielding only on collision."""
     half = COMPASS_SPAN // 2
-    right_lim = min((c for r, c in taken if r in rows_chk and c >= 20), default=width) - 2
-    left_lim = 12 if width >= 72 else 2
+    right_lim = min((c for r, c in taken if r in rows_chk and c >= TAKEN_FROM), default=width) - 2
+    left_lim = 12 if width >= WIDE_W else 2
     if right_lim - left_lim + 1 < COMPASS_SPAN:
         return None
     return max(left_lim + half, min(right_lim - half, width // 2))
@@ -61,14 +67,14 @@ def compass_tape(at, m, width, height, gate=None, field=None, taken=(), *, row: 
         if k in occupied:
             continue
         deg = (cam_hdg + (k - half) * COMPASS_DEG_CELL) % 360.0
-        rem = ((deg + 7.5) % 15.0) - 7.5
+        rem = ((deg + HALF_TICK_DEG) % 15.0) - HALF_TICK_DEG
         if abs(rem) >= 0.5 * COMPASS_DEG_CELL:
             continue
         tick = int(round(deg / 15.0) * 15) % 360
         if tick in _CARDINALS:
             overlay[(row, c0 + k)] = (ord(_CARDINALS[tick]), p_card)
             occupied.add(k)
-        elif tick % 30 == 0 and k + 1 < COMPASS_SPAN - 1 and (k + 1) not in occupied:
+        elif tick % LABEL_DEG == 0 and k + 1 < COMPASS_SPAN - 1 and (k + 1) not in occupied:
             lbl = '%02d' % (tick // 10)
             overlay[(row, c0 + k)] = (ord(lbl[0]), p_scale)
             overlay[(row, c0 + k + 1)] = (ord(lbl[1]), p_scale)
@@ -122,8 +128,8 @@ def flight_hud(pose, m, cam, centre, gate=None):
     if sw[0] > 0.0 and 8.0 <= sx[0] <= w_px - 8.0 and 8.0 <= sy[0] <= h_px - 8.0:
         px, py = float(sx[0]), float(sy[0])
         fpm = np.zeros((h_px, w_px), bool)
-        draw_lines(fpm, (px - 5.0, px + 2.0, px), (py, py, py - 4.0),
-                   (px - 2.0, px + 5.0, px), (py, py, py - 2.0))
+        draw_lines(fpm, (px - 5.0, px + 2.0, px), (py, py, py - 4.0),  # known(form: the marker's wing, its fin, dots)
+                   (px - 2.0, px + 5.0, px), (py, py, py - 2.0))  # known(form: its other wing, the fin's root)
         iy, ix = int(round(py + 2.0)), int(round(px))
         if 0 <= iy < h_px and 0 <= ix < w_px:
             fpm[iy, ix] = True
@@ -138,10 +144,10 @@ def flight_hud(pose, m, cam, centre, gate=None):
         if math.hypot(vrx, vry) > 0.25:
             roll = math.atan2(-vry, vrx)
             c_r, s_r = math.cos(roll), math.sin(roll)
-            rad = max(12.0, min(20.0, 0.14 * min(w_px, h_px)))
+            rad = max(12.0, min(BANK_MOST, BANK_OF * min(w_px, h_px)))
             cx_d, cy_d = float(sx[1]), float(sy[1])
             ticks = np.zeros((h_px, w_px), bool)
-            r0, r1 = rad, rad + 5.0
+            r0, r1 = rad, rad + BANK_LONG
             draw_lines(ticks, (cx_d - r0 * c_r, cx_d + r0 * c_r), (cy_d - r0 * s_r, cy_d + r0 * s_r),
                        (cx_d - r1 * c_r, cx_d + r1 * c_r), (cy_d - r1 * s_r, cy_d + r1 * s_r))
             if ticks.any():
@@ -179,7 +185,7 @@ def gate_reticle(gate, at, field, m, cam, centre, width, *, height, taken=(), ve
     if x1 < 4 or x0 > w_px - 4 or y1 < 4 or y0 > h_px - 4 or (x1 - x0) < 6 or (y1 - y0) < 6:
         return [], {}
     tag, locked = avionics_retro.gate_lock_info(gate, at, vel, gx, gy, gz)
-    arm = max(3.0, min(7.0, 0.22 * min(x1 - x0, y1 - y0)))
+    arm = max(3.0, min(7.0, ARM_OF * min(x1 - x0, y1 - y0)))
     dots = np.zeros((h_px, w_px), bool)
     ax_l = [x0, x0, x1, x1, x0, x0, x1, x1]
     ay_l = [y0, y0, y0, y0, y1, y1, y1, y1]

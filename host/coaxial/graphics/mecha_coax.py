@@ -20,6 +20,11 @@ _NECK_DROP = frozenset(('neck drive', 'neck ring', 'neck plate', 'cheek', 'shoe'
                         'floor pipe', 'neck leads', 'crown', 'head drive', 'head ring', 'carrier'))
 _NECK_LIM = frozenset(('block', 'pipes', 'head hose'))
 
+#: A normal's components times this, rounded: one crease's two sides told apart.
+_CREASE = 1.1
+#: ... the cells the small moving links' and the foot's corners are joined in, m; how near the middle the clevis is kept, m.
+_FINE_M, _FOOT_M, _CLEVIS_M = 0.0040, 0.0045, 0.0415
+
 
 def sig():
     """Return content digest over coaxial CAD mount modules and this adapter."""
@@ -47,7 +52,7 @@ def _cluster(tris, grid_m=_GRID_M, force_ink=None):
     tri_arr = np.array([t for t, _c in painted], float)
     fn = np.cross(tri_arr[:, 1] - tri_arr[:, 0], tri_arr[:, 2] - tri_arr[:, 0])
     fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
-    nb = np.repeat(np.rint(fn * 1.1).astype(np.int64), 3, axis=0)
+    nb = np.repeat(np.rint(fn * _CREASE).astype(np.int64), 3, axis=0)
     raw = tri_arr.reshape(-1, 3)
     cols = np.repeat(np.array([c for _t, c in painted], np.int64), 3, axis=0)
     uniq, inv = np.unique(np.c_[np.rint(raw / grid_m).astype(np.int64), cols, nb], axis=0, return_inverse=True)
@@ -63,6 +68,7 @@ def _cluster(tris, grid_m=_GRID_M, force_ink=None):
     if force_ink is not None:
         ink = np.full(len(corners), force_ink, np.uint32)
     else:
+        # known(form: the CAD's paints, their bytes)
         pal = {(255, 48, 200): SERVO, (196, 36, 152): GEAR, (64, 66, 68): TUBE, (24, 24, 26): VOID}
         ink = np.array([pal.get((int(r), int(g), int(b)), PAINTED | HARD | (int(r) << 16) | (int(g) << 8) | int(b))
                         for r, g, b in rgb], np.uint32)
@@ -125,7 +131,7 @@ def _build_trunk_and_torso():
     n_off, h_off = seg_at['neck'], seg_at['neck'] + seg_at['head']
     sm_p, turn_ua, ua_off = sm.posed(0.0, 0.0), turn_about('z', 6.0), seg_at['left_upper_arm']
     clevis = rb.clip_x_min([((t * (-1.0, 1.0, -1.0)) @ turn_ua.T + ua_off, c)
-                             for k in ('crossbar', 'clevis', 'span') for t, c in sm_p[k]], 0.0415)
+                             for k in ('crossbar', 'clevis', 'span') for t, c in sm_p[k]], _CLEVIS_M)
     pec_l = sr.chest(0.0, False)['pectoral'] + clevis
     st1_yoke = [(t * (-1.0, 1.0, -1.0), c) for k in ('yoke', 'arbor', 'crossbar foot', 'studs', 'hub plate',
                                                       'output ring', 'block', 'coil', 'bus') for t, c in sm_p[k]]
@@ -135,14 +141,14 @@ def _build_trunk_and_torso():
         'drive_spine': _cluster(pair_l, force_ink=SERVO),
         'drive_spine_roll': _cluster(pair_r, force_ink=SERVO),
         'trunk_chest': _cluster(chest_rest),
-        'crank_spine': _cluster(crank_l, 0.0040),
-        'rod_spine': _cluster(rod_l, 0.0040),
+        'crank_spine': _cluster(crank_l, _FINE_M),
+        'rod_spine': _cluster(rod_l, _FINE_M),
         'drive_neck': _cluster(nm_still['neck drive'], force_ink=SERVO),
         'torso_bay_trim': _cluster(bay_trim),
         'torso_bay_bare': _cluster(bay_bare),
-        'neck_nod': _cluster([(t - n_off, c) for k, v in nod_all.items() if k != 'head drive' for t, c in v], 0.0040),
-        'drive_head': _cluster([(t - n_off, c) for t, c in nod_all['head drive']], 0.0040, force_ink=SERVO),
-        'head_turn': _cluster([(t - h_off, c) for v in turn_all.values() for t, c in v], 0.0040),
+        'neck_nod': _cluster([(t - n_off, c) for k, v in nod_all.items() if k != 'head drive' for t, c in v], _FINE_M),
+        'drive_head': _cluster([(t - n_off, c) for t, c in nod_all['head drive']], _FINE_M, force_ink=SERVO),
+        'head_turn': _cluster([(t - h_off, c) for v in turn_all.values() for t, c in v], _FINE_M),
         'pectoral_l': _cluster(pec_l),
         'stage_ua_l': _cluster(st1_yoke),
     }
@@ -171,14 +177,14 @@ def _build_arm_and_leg():
     el_sta = [tc for tc in placed_em(em_still) if tc[1] not in (em.SERVO, em.GEAR, em.BOARD)] + placed_em(em_cab)
     el_rot = placed_em([tc for tc in em_all[len(em_still):len(em_all) - len(em_turn)]] + em_turn)
     r_carry = turn_about('z', CARRY_DEG)
-    p_top, p_bot = r_carry.T @ np.array([at_x, face_s, 0.0]), np.array([0.0, -FOREARM + 0.004, 0.0])
+    p_top, p_bot = r_carry.T @ np.array([at_x, face_s, 0.0]), np.array([0.0, -FOREARM + 0.004, 0.0])  # known(form: the wrist's end, m)
     u_fa = (p_top - p_bot) / np.linalg.norm(p_top - p_bot)
     x_fa = np.cross(u_fa, (0.0, 0.0, 1.0))
     x_fa /= np.linalg.norm(x_fa)
     rot_fa = np.column_stack([x_fa, u_fa, np.cross(x_fa, u_fa)])
     tube_fa = [(t @ rot_fa.T + p_bot, c) for t, c in m.prism(
         m.circle(arm_out, 32), 0.0, float(np.linalg.norm(p_top - p_bot)), em.CARBON)]
-    tube_fa += m.prism(m.circle(arm_out + 0.0022, 32), -FOREARM + 0.002, -FOREARM + 0.014, em.CARBON)
+    tube_fa += m.prism(m.circle(arm_out + 0.0022, 32), -FOREARM + 0.002, -FOREARM + 0.014, em.CARBON)  # known(form: the wrist's sleeve, m)
     links_h, (_kp, _kc_cab, kc_still, kc_turn), sh_all = hc.links(), kc.bodies(flex=0.0, ahead=kl.stated()), lc.shank()
     foot_keys = {'foot', 'plate', 'soles', 'heel bar'}
     shank_fixed = ([t for k, v in kc_turn.items() if k not in ('pitch drive', 'roll drive') for t in v]
@@ -219,11 +225,11 @@ def _build_arm_and_leg():
         'drive_ankle_l': _cluster(kc_turn['pitch drive'], force_ink=SERVO),
         'drive_ankle_roll_l': _cluster(kc_turn['roll drive'], force_ink=SERVO),
         'shank_l': _cluster(shank_fixed),
-        'lever_ankle_l': _cluster(levers['ankle'], 0.0040),
-        'lever_ankle_roll_l': _cluster(levers['ankle_roll'], 0.0040),
-        'leaf_ankle_l': _cluster(leaf_a, 0.0040),
-        'leaf_ankle_roll_l': _cluster(leaf_r, 0.0040),
-        'foot_bare_l': _cluster(foot_bare + heel_tris, 0.0045),
+        'lever_ankle_l': _cluster(levers['ankle'], _FINE_M),
+        'lever_ankle_roll_l': _cluster(levers['ankle_roll'], _FINE_M),
+        'leaf_ankle_l': _cluster(leaf_a, _FINE_M),
+        'leaf_ankle_roll_l': _cluster(leaf_r, _FINE_M),
+        'foot_bare_l': _cluster(foot_bare + heel_tris, _FOOT_M),
     }
 
 
