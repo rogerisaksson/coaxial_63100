@@ -10,6 +10,7 @@ A rule that judges what a commit adds reads two whole trees: all but the files c
 (path, blob) is read once and kept by the rule's own source - a rule rewritten reads anew - under the .cache/ of the
 checkout all the repository's worktrees share: a blob reads the same in each.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -74,9 +75,13 @@ def read(name, sources, fn, trees):
         known.update({key: json.loads(json.dumps(fn(path, held[blob]))) for key, (path, blob) in missed.items()})
         os.makedirs(os.path.dirname(kept), exist_ok=True)
         laid = '%s.%d' % (kept, os.getpid())
-        with open(laid, 'w', encoding='utf-8') as f:
-            json.dump(known, f)
-        os.replace(laid, kept)
+        try:
+            with open(laid, 'w', encoding='utf-8') as f:
+                json.dump(known, f)
+            os.replace(laid, kept)
+        except PermissionError:                # another worktree's hook holds it open this moment: read anew the next time
+            with contextlib.suppress(OSError):
+                os.remove(laid)
     return [{path: known['%s %s' % (blob, path)] for path, blob in tree.items()} for tree in trees]
 
 
