@@ -218,25 +218,23 @@ class Toolbox:
     SIDES = {'left': 'left', 'v\u00e4nster': 'left', 'vanster': 'left',
              'right': 'right', 'h\u00f6ger': 'right', 'hoger': 'right'}
 
+    def _sides(self, text):
+        """The sides the words of `text` name."""
+        return {self.SIDES[w] for w in re.findall(r'[^\W\d_]+', str(text or '').lower()) if w in self.SIDES}
+
     def _wrong_side(self, args):
         """A node on the other side of the machine from the one asked for."""
-        words = set(re.findall(r'[^\W\d_]+', (self.asked or '').lower()))
-        wanted = {self.SIDES[w] for w in words if w in self.SIDES}
+        wanted = self._sides(self.asked)
         if len(wanted) != 1:
             return None
 
-        target = str(args.get('name') or args.get('bus') or '').lower()
-        got = {self.SIDES[w] for w in re.findall(r'[^\W\d_]+', target)
-               if w in self.SIDES}
-        if not got and args.get('bus'):
-            got = {'left' if str(args['bus']).upper().startswith('L')
-                   else 'right'} if str(args['bus']).upper()[:1] in 'LR'                 else set()
+        target, bus = args.get('name') or args.get('bus'), str(args.get('bus') or '').upper()[:1]
+        got = self._sides(target) or {'L': {'left'}, 'R': {'right'}}.get(bus, set())
         if got and got != wanted:
             return ('ERR you asked for the %s side and this selects the %s '
                     'one (%r). Nothing moved; say it again or give the bus '
                     'and node.'
-                    % (wanted.pop(), got.pop(), args.get('name')
-                       or args.get('bus')))
+                    % (wanted.pop(), got.pop(), target))
         return None
 
     def schemas(self):

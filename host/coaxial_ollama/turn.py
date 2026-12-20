@@ -418,23 +418,8 @@ class ChatTurn:
         if not self.link_ok:
             self.toolbox.session.reset()
 
-    def _run_call(self, turn, call):
-        """Make one call the model asked for, and record what it means."""
-        name = (call.get('function') or {}).get('name', '?')
-        args = toolmod.arguments(call)
-        key = (name, json.dumps(args, sort_keys=True, default=str))
-
-        # Do not spend a board round trip re-asking a question this turn
-        # already has the answer to - and say so plainly rather than repeating
-        # the same line, which is what asked for the repeat in the first place.
-        repeated = name not in REPEATABLE and key in turn.seen
-        raw = (turn.seen[key] if repeated
-               else self._fresh(turn, key, name, args))
-        result = ('unchanged this turn, already asked: %s' % raw
-                  if repeated else raw)
-
-        text = str(raw)
-        failed = text.startswith('ERR')
+    def _remembered(self, turn, name, text, failed):
+        """What the call's answer `text` tells the turn: the link's word, a failed code call, a table, a map."""
         if name in LINK_TOOLS:
             self._note_link(turn, text)
         if name == 'link_diagnose' and not failed:
@@ -454,6 +439,25 @@ class ChatTurn:
             turn.table = text
         if name in ('board_info', 'digital_read') and not failed:
             turn.remember_map(text)
+
+    def _run_call(self, turn, call):
+        """Make one call the model asked for, and record what it means."""
+        name = (call.get('function') or {}).get('name', '?')
+        args = toolmod.arguments(call)
+        key = (name, json.dumps(args, sort_keys=True, default=str))
+
+        # Do not spend a board round trip re-asking a question this turn
+        # already has the answer to - and say so plainly rather than repeating
+        # the same line, which is what asked for the repeat in the first place.
+        repeated = name not in REPEATABLE and key in turn.seen
+        raw = (turn.seen[key] if repeated
+               else self._fresh(turn, key, name, args))
+        result = ('unchanged this turn, already asked: %s' % raw
+                  if repeated else raw)
+
+        text = str(raw)
+        failed = text.startswith('ERR')
+        self._remembered(turn, name, text, failed)
         if not afe_noise(name, args, raw):
             self._trace(result)
         self.io_log.call(name, args, result)         # always - see IOLog

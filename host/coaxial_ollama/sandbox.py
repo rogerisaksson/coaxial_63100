@@ -141,6 +141,21 @@ class Shell:
         return clip_ends('\n'.join(parts))
 
 
+def _parsed(source):
+    """(`source`'s tree, ''), or (None, why it is none): one that arrived with its newlines still escaped repaired."""
+    try:
+        return ast.parse(source), ''
+    except SyntaxError as first:
+        why = 'SyntaxError: %s (line %s)' % (first.msg, first.lineno)
+    repaired = source.replace('\\n', chr(10))
+    if chr(10) in source or repaired == source:
+        return None, why
+    try:
+        return ast.parse(repaired), ''
+    except SyntaxError:
+        return None, why
+
+
 class Scope:
     """A persistent Python namespace with the bench already imported."""
 
@@ -186,24 +201,25 @@ class Scope:
                 'analog_read is a tool, board.analog.read() is the method.'
                 % ', '.join('board.' + p for p in parts))
 
+    def _raised(self, buffer, etype, value, tb):
+        """What the code raised written to `buffer`, with what is here where it asked for what is not."""
+        buffer.write('\n' + ''.join(traceback.format_exception(
+            etype, value, tb.tb_next if tb and tb.tb_next else tb,
+            limit=4)).strip())
+        if isinstance(value, AttributeError) and 'board' in self.namespace:
+            buffer.write(self._board_hint())
+        if isinstance(value, ImportError):
+            # Say what is here, not only what is not.
+            buffer.write('\n' + self.available())
+
     def run(self, code):
         """Execute `code`, return its output."""
 
         self.runs += 1
         buffer = io.StringIO()
-        source = str(code)
-        try:
-            tree = ast.parse(source)
-        except SyntaxError as first:
-            # A snippet that arrived with its newlines still escaped.
-            repaired = source.replace('\\n', chr(10))
-            if chr(10) in source or repaired == source:
-                return 'SyntaxError: %s (line %s)' % (first.msg, first.lineno)
-            try:
-                tree = ast.parse(repaired)
-            except SyntaxError:
-                return 'SyntaxError: %s (line %s)' % (first.msg, first.lineno)
-            source = repaired
+        tree, refused = _parsed(str(code))
+        if tree is None:
+            return refused
 
         tail = None
         last = tree.body[-1] if tree.body else None
@@ -223,15 +239,7 @@ class Scope:
             # The sandbox's edge: whatever model code raised is its output,
             # SystemExit and KeyboardInterrupt included - a sys.exit() in a
             # snippet must not take the runner down mid-plan.
-            etype, value, tb = sys.exc_info()
-            buffer.write('\n' + ''.join(traceback.format_exception(
-                etype, value, tb.tb_next if tb and tb.tb_next else tb,
-                limit=4)).strip())
-            if isinstance(value, AttributeError) and 'board' in self.namespace:
-                buffer.write(self._board_hint())
-            if isinstance(value, ImportError):
-                # Say what is here, not only what is not.
-                buffer.write('\n' + self.available())
+            self._raised(buffer, *sys.exc_info())
 
         out = buffer.getvalue().strip()
         return clip(out) if out else '(no output)'

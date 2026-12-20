@@ -82,6 +82,21 @@ def board_info(session, refresh=False, kind='all', **_):
     return render.board_info(version, clock, channels, pins, kind)
 
 
+def _figure(signal, raw, ntc, divider):
+    """What a code `raw` of the two signals whose conversion is known comes to, '' of another."""
+    if signal == 'DC bus':
+        return '%.3fV bus' % divider.volts(raw)
+    if signal != 'NTC':
+        return ''
+    try:
+        return '%.2fC' % ntc.celsius(raw)
+    except ValueError as exc:
+        # A rail reading (a genuinely open or shorted thermistor, not
+        # the AFE-off case - that lands at mid-scale, not a rail) makes
+        # the conversion undefined.
+        return 'no conversion: %s' % exc
+
+
 def analog_read(session, ch=None, samples=64, rate_hz=2000.0,
                 ntc_beta=None, ntc_r25=None, vref=3.3, **_):
     board = session.board
@@ -122,16 +137,9 @@ def analog_read(session, ch=None, samples=64, rate_hz=2000.0,
         row['volts_at_pin'] = convert(stats['mean_raw'], vref)
         rows.append(row)
 
-        if meta['signal'] == 'NTC':
-            try:
-                derived[index] = '%.2fC' % ntc.celsius(stats['mean_raw'])
-            except ValueError as exc:
-                # A rail reading (a genuinely open or shorted thermistor, not
-                # the AFE-off case - that lands at mid-scale, not a rail) makes
-                # the conversion undefined.
-                derived[index] = 'no conversion: %s' % exc
-        elif meta['signal'] == 'DC bus':
-            derived[index] = '%.3fV bus' % divider.volts(stats['mean_raw'])
+        figure = _figure(meta['signal'], stats['mean_raw'], ntc, divider)
+        if figure:
+            derived[index] = figure
 
     banner = ('' if afe_on else
               'AFE OFF - the ADC reference is unpowered. These are the codes '
@@ -322,14 +330,11 @@ def gpio_port(session, op='read', port='E', mask=0, value=0, **_):
                             reserved)
 
 
-def program(session, op='card', text='', machine='humanoid', **_):
-    """The machine the session's buses make - found once, each type built once: its card, a
-    whole run, or live - start, send (a line plays once checked), wait (one line), now, stop."""
+def _built(session, held, machine):
+    """The machine of the type `machine` on the session's nodes, found once and built once (`held`, the session's)."""
     from coaxial.comm import session as sessionmod
-    from machine import EMULATED, HARDWARE, SIMULATED, Machine, MachineError, Nodes
-    from machine.rig.live import Live
-    held = vars(session)
-    machines, lives = held.setdefault('machines', {}), held.setdefault('lives', {})
+    from machine import EMULATED, HARDWARE, SIMULATED, Machine, Nodes
+    machines = held.setdefault('machines', {})
     if machine not in machines:
         if 'nodes' not in held:
             mode = (SIMULATED if session.simulated
@@ -339,7 +344,32 @@ def program(session, op='card', text='', machine='humanoid', **_):
                     else '' if session.port == sessionmod.EMULATOR_URL else session.port)
             held['nodes'] = Nodes.discover(port=port, execution_mode=mode)
         machines[machine] = Machine(held['nodes'], type=machine)
-    built, live = machines[machine], lives.get(machine)
+    return machines[machine]
+
+
+def _live(op, text, live):
+    """A line sent to a `live` run, what it refuses or how long it plays; or one line waited for."""
+    if op == 'wait':
+        return live.wait()
+    refused = live.feed(text + '\n') + live.flush()
+    return '\n'.join(refused) or 'queued, %.2f s to play' % live.buffered()
+
+
+def _stopped(live, built):
+    """A live run stopped: how it ended, why, where the machine stands."""
+    state = live.stop()
+    return '%s%s | %s' % (state['status'], ' - ' + state['reason'] if state['reason'] else '',
+                          built.status(changed=True))
+
+
+def program(session, op='card', text='', machine='humanoid', **_):
+    """The machine the session's buses make - found once, each type built once: its card, a
+    whole run, or live - start, send (a line plays once checked), wait (one line), now, stop."""
+    from machine import MachineError
+    from machine.rig.live import Live
+    held = vars(session)
+    lives = held.setdefault('lives', {})
+    built, live = _built(session, held, machine), lives.get(machine)
     if op == 'card':
         return built.prompt()
     if op == 'now':
@@ -353,14 +383,7 @@ def program(session, op='card', text='', machine='humanoid', **_):
     if op in ('send', 'wait', 'stop'):
         if live is None:
             raise MachineError('%s is not live - op=start first' % machine)
-        if op == 'send':
-            refused = live.feed(text + '\n') + live.flush()
-            return '\n'.join(refused) or 'queued, %.2f s to play' % live.buffered()
-        if op == 'wait':
-            return live.wait()
-        state = lives.pop(machine).stop()
-        return '%s%s | %s' % (state['status'], ' - ' + state['reason'] if state['reason'] else '',
-                              built.status(changed=True))
+        return _live(op, text, live) if op != 'stop' else _stopped(lives.pop(machine), built)
     if live is not None:
         raise MachineError('%s is live - op=stop first, or op=send' % machine)
     named = [name for name in built.actuators if re.search(r'\b%s\b' % name, text)]

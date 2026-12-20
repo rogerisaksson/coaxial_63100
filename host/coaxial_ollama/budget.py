@@ -15,6 +15,22 @@ from coaxial_ollama.words import (BUILD_FIRMWARE_HINT, BUILD_HINT, DOCS_HINT, LI
 TOOL_STUB_CHARS, SAID_STUB_CHARS = 80, 200
 
 
+#: What the prompt says of a tool where the model has it.
+HINTS = (('build_firmware', BUILD_FIRMWARE_HINT), ('run_command', BUILD_HINT), ('link_diagnose', LINK_DIAGNOSE_HINT),
+         ('docs', DOCS_HINT))
+
+
+def _stubbed(message):
+    """An earlier turn's `message` cut to what the prompt keeps of it: a tool's first line, what was said clipped."""
+    content = (message.get('content') or '').strip()
+    if message['role'] == 'tool':
+        first = content.splitlines()[0] if content else ''
+        return {'role': 'tool', 'content': clip(first, TOOL_STUB_CHARS) + ' [...]'}
+    # Assistant tool_calls are dropped along with the results they
+    # go with: a call whose answer has been stubbed is noise.
+    return {'role': message['role'], 'content': clip(content, SAID_STUB_CHARS)}
+
+
 class ChatBudget:
 
     """The prompt held inside the model's window, and what each turn cost."""
@@ -86,15 +102,7 @@ class ChatBudget:
                        if m['role'] == 'user'), ''))
         self._lock_language(asked)
         names = self.tool_names
-        hint = ''
-        if 'build_firmware' in names:
-            hint += '\n' + BUILD_FIRMWARE_HINT
-        if 'run_command' in names:
-            hint += '\n' + BUILD_HINT
-        if 'link_diagnose' in names:
-            hint += '\n' + LINK_DIAGNOSE_HINT
-        if 'docs' in names:
-            hint += '\n' + DOCS_HINT
+        hint = ''.join('\n' + said for name, said in HINTS if name in names)
         # The earlier questions, not the wiped history: "tabulate", then "why
         # can you not reach the board", then "tried that, still nothing" only
         # reads as a sequence with them in view.
@@ -120,17 +128,7 @@ class ChatBudget:
         sent = [{'role': 'system',
                  'content': SYSTEM + '\n' + who + hint + '\n'
                            + language.instruction_for(self.language)}]
-        for message in head:
-            content = (message.get('content') or '').strip()
-            if message['role'] == 'tool':
-                first = content.splitlines()[0] if content else ''
-                sent.append({'role': 'tool',
-                             'content': clip(first, TOOL_STUB_CHARS) + ' [...]'})
-            else:
-                # Assistant tool_calls are dropped along with the results they
-                # go with: a call whose answer has been stubbed is noise.
-                sent.append({'role': message['role'],
-                             'content': clip(content, SAID_STUB_CHARS)})
+        sent.extend(_stubbed(message) for message in head)
         sent.extend(tail)
         return self._fit(sent)
 

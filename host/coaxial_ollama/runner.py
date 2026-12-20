@@ -206,13 +206,9 @@ class Runner:
         record.warnings.append('stopped in prose, never reported')
         return True
 
-    def run_task(self, task):
-        record = Record(task)
-        started = time.time()
-        self.transcript.write('step_begin', id=task.id, name=task.name,
-                              ask=task.ask)
-        self._say('\n== %s  %s' % (task.id, task.name))
-
+    def _turns(self, task, record):
+        """The step's conversation, turn by turn: what the model reported, None where the step is given up or its turns
+        run out."""
         messages = [{'role': 'system', 'content': self.system_prompt()},
                     {'role': 'user', 'content': task.brief()}]
         schemas = self.toolbox.schemas()
@@ -220,14 +216,12 @@ class Runner:
         # step is unfinished; board_touched: a real board tool was called this
         # step.
         st = {'nudges': 0, 'board_touched': False}
-        reported = None
-        giving_up = False
 
         # The tool schemas ride with every turn and come out of the same window
         # the conversation does, so they are counted as part of it.
         schema_tokens = context.approx_tokens(json.dumps(schemas))
 
-        while record.turns < task.max_turns and reported is None:
+        while record.turns < task.max_turns:
             record.turns += 1
             # A step is a fresh conversation but not a short one: max_turns
             # tool calls with a build log or a hundred sample rows in each is a
@@ -248,26 +242,26 @@ class Runner:
 
             calls = message.get('tool_calls') or []
             if not calls and self._prosed(record, st, message):
-                break
+                return None
             if not calls:
                 messages.append({
                     'role': 'user',
                     'content': 'Do not answer in prose. Either call a tool, or '
                                'call report to finish this step.'})
-                continue
-
             for call in calls:
                 got = self._take_call(task, record, messages, call, st)
-                if got == 'give_up':
-                    giving_up = True
-                    break
                 if got is not None:
-                    reported = got
-                    break
+                    return None if got == 'give_up' else got
+        return None
 
-            if giving_up:
-                break
+    def run_task(self, task):
+        record = Record(task)
+        started = time.time()
+        self.transcript.write('step_begin', id=task.id, name=task.name,
+                              ask=task.ask)
+        self._say('\n== %s  %s' % (task.id, task.name))
 
+        reported = self._turns(task, record)
         record.seconds = time.time() - started
         if reported is not None:
             self._judge(record, reported)

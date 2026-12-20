@@ -61,6 +61,11 @@ def _named(found, name):
             or key in _key(v.get('description', ''))]
 
 
+def _listed(nodes):
+    """`nodes` [(bus, unit)] as one reads them, 'none' of none."""
+    return ', '.join('%s %d' % node for node in nodes) or 'none'
+
+
 def _use(session, here, unit, name, bus, first, last):
     """Point the session at one node, by unit or by name - or at every node at
     once, which Modbus spells 0.
@@ -74,23 +79,20 @@ def _use(session, here, unit, name, bus, first, last):
     found = _sweep(session, first, last, bus)
     if unit is None and not name:
         return ('ERR use needs unit= or name=. On the bus: %s'
-                % '; '.join('%s %d %s' % (b, u, v.get('where', ''))
-                            for b, u, v in found))
+                % '; '.join('%s %d %s' % (b, u, v.get('where', '')) for b, u, v in found))
     hit = _named(found, name) if unit is None else []
     if unit is None and len(hit) != 1:
         return ('ERR %r matches %d nodes: %s'
-                % (name, len(hit),
-                   ', '.join('%s %d' % pair for pair in hit) or 'none'))
+                % (name, len(hit), _listed(hit)))
     if unit is None:
         bus, unit = hit[0]
-    if (bus or here[0], int(unit)) not in [(b, u) for b, u, _ in found]:
+    nodes = [(b, u) for b, u, _ in found]
+    if (bus or here[0], int(unit)) not in nodes:
         # Not a refusal for its own sake: pointing the session at a unit nobody
         # is at makes every later call time out, and the operator reads that as
         # the board having died.
         return ('ERR no node at %s %s; answering: %s'
-                % (bus or here[0], unit,
-                   ', '.join('%s %d' % (b, u) for b, u, _ in found)
-                   or 'none'))
+                % (bus or here[0], unit, _listed(nodes)))
     session.use(int(unit), bus=bus)
     return render.devices(found, (session.bus, session.unit),
                           _interface(session))

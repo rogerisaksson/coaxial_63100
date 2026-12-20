@@ -146,13 +146,10 @@ _COM_PORT = re.compile(r'^com\d+$', re.I)
 def board_switch(text):
     """The board `text` orders a swap to, when it orders nothing else."""
     words = [w.lower() for w in re.findall(r'[^\W_]+', text or '')]
-    if not any(w in _BOARD_VERBS for w in words):
-        return None
     ports = [w.upper() for w in words if _COM_PORT.match(w)]
     targets = [BOARD_WORDS[w] for w in words if w in BOARD_WORDS]
-    if not targets and not ports:
-        return None
-    if any(w in _QUESTION_WORDS or w in _OTHER_ACTIONS for w in words):
+    asked, refused = set(words).intersection, set(_QUESTION_WORDS).union(_OTHER_ACTIONS)
+    if not asked(_BOARD_VERBS) or asked(refused) or not (targets or ports):
         return None
     # A named port beats a kind: "switch to COM7" said which one.
     if ports:

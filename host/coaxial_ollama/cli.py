@@ -369,6 +369,35 @@ def _one_question(chat, question, extra, quiet):
         print(chat.cost_line(), file=sys.stderr)
 
 
+def _answered(args, question, client, chat):
+    """The `question` answered, or the prompt open till it is left: the exit code."""
+    # A typed sentence is the one input with ambiguity worth a second call.
+    chat.compile_intent = not args.no_compile
+    if args.simulated:
+        # Said before the first answer; board_info says it too ("firmware":
+        # "simulated"), after a tool call.
+        print('SIMULATED - no port opened, every board reading is invented',
+              file=sys.stderr)
+    try:
+        client.model = ensure_pulled(client, sys.stderr)
+    except OllamaError as exc:
+        print('ollama: %s' % exc, file=sys.stderr)
+        # Fatal for one question - there is nothing else to do.
+        if question and not args.repl:
+            return 2
+        print('slash commands still work; questions will not.', file=sys.stderr)
+
+    # What the prompt's face shows: green once True, red once not.
+    chat.link_ok = not args.no_board
+
+    extra = attach(args.file, args.chars) if args.file else ''
+    if question and not args.repl:
+        _one_question(chat, question, extra, args.quiet)
+    else:
+        repl(chat, hold=args.keep_alive is not None)
+    return 0
+
+
 def main(argv=None):
     args = parse(argv)
     # Before anything prints, error branches included: the console may not
@@ -392,33 +421,7 @@ def main(argv=None):
     # Real sessions only: suites call build() and write no file.
     chat.io_log = IOLog()
     try:
-        # A typed sentence is the one input with ambiguity worth a second call.
-        chat.compile_intent = not args.no_compile
-        if args.simulated:
-            # Said before the first answer; board_info says it too ("firmware":
-            # "simulated"), after a tool call.
-            print('SIMULATED - no port opened, every board reading is invented',
-                  file=sys.stderr)
-        interactive = args.repl or not question
-        try:
-            client.model = ensure_pulled(client, sys.stderr)
-        except OllamaError as exc:
-            # Fatal for one question - there is nothing else to do.
-            if not interactive:
-                print('ollama: %s' % exc, file=sys.stderr)
-                return 2
-            print('ollama: %s' % exc, file=sys.stderr)
-            print('slash commands still work; questions will not.', file=sys.stderr)
-
-        # What the prompt's face shows: green once True, red once not.
-        link_ok = not args.no_board
-        chat.link_ok = link_ok
-
-        extra = attach(args.file, args.chars) if args.file else ''
-        if question and not args.repl:
-            _one_question(chat, question, extra, args.quiet)
-        else:
-            repl(chat, hold=args.keep_alive is not None)
+        return _answered(args, question, client, chat)
     except OllamaError as exc:
         print('ollama: %s' % exc, file=sys.stderr)
         return 2
@@ -431,4 +434,3 @@ def main(argv=None):
         # enters repl(), and `python dbg.py` with no question enters it with
         # args.repl False.
         chat.io_log.close()
-    return 0
