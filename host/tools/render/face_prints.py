@@ -152,8 +152,11 @@ def export_cad_glb(out_glb, preset='neutral'):
     return {'path': str(out_glb), 'verts': int(len(verts)), 'faces': int(len(faces))}
 
 
-def build_all(out_dir, printer='bambu_p1s', jobs=None):
-    """Export screw-free panel STLs, M2/M3 Torx screws, assembly and optimized FDM printer plates."""
+def build_all(out_dir, printer='bambu_p1s', jobs=None, shaped=None):
+    """Export screw-free panel STLs, M2/M3 Torx screws, assembly and optimized FDM printer plates. `shaped` gives
+    the panels and the screws' spots to export in place of the head as built ((panels, spots) as assembled_panels
+    returns them, a head rebuilt from pictures): the drawn sheets and the .glb, which show the head as built, are
+    then left out."""
     root = pathlib.Path(out_dir)
     hw_dir, asm_dir = root / 'hardware', root / 'assembly'
     for d in (hw_dir, asm_dir):
@@ -166,7 +169,7 @@ def build_all(out_dir, printer='bambu_p1s', jobs=None):
     csg.stl(m3_mm, str(hw_dir / 'M3x8_ISO14580_Torx_T10.stl'), scale=1.0)
     m2_audit, m3_audit = solids.printable([t for t, _ in m2_mm]), solids.printable([t for t, _ in m3_mm])
 
-    panels, fastener_spots = assembled_panels(screw_free=True)
+    panels, fastener_spots = shaped if shaped is not None else assembled_panels(screw_free=True)
     kit = fpo.export_printer_kit(panels, root, printer_name=printer, jobs=jobs, render_sheet=True)
     asm_objs_3mf, asm_all_yup = [], []
     for name, (tris_torso, _grp) in panels.items():
@@ -185,8 +188,10 @@ def build_all(out_dir, printer='bambu_p1s', jobs=None):
 
     csg.stl(_to_zup_mm(asm_all_yup), str(asm_dir / 'head_and_neck_assembled.stl'), scale=1.0)
     write_3mf(asm_objs_3mf, asm_dir / 'head_and_neck_assembled.3mf')
-    glb_info = export_cad_glb(asm_dir / 'head_and_neck_assembled.glb')
-    face_built.render_sheets(str(asm_dir))
+    glb_info = None
+    if shaped is None:
+        glb_info = export_cad_glb(asm_dir / 'head_and_neck_assembled.glb')
+        face_built.render_sheets(str(asm_dir))
 
     summary = {
         'printer': kit['printer'], 'panel_count': kit['panel_count'],
@@ -221,7 +226,8 @@ def main(argv=None):
     ap.add_argument('--converge', action='store_true')
     ap.add_argument('--rounds', type=int, default=1)
     ap.add_argument('--jobs', type=int, default=12)
-    ap.add_argument('--printer', default='bambu_p1s', choices=sorted(fpo.PRINTERS))
+    from tools.render import face_printers
+    ap.add_argument('--printer', default='bambu_p1s', choices=sorted(face_printers.PRINTERS))
     args = ap.parse_args(argv)
 
     os.environ.setdefault('COAXIAL_ROBOT', 'gynoid_mesomorph_medium_coax')

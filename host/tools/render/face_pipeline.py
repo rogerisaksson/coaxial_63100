@@ -445,7 +445,8 @@ def main(argv=None):
     ap.add_argument('--ref-dir', required=True)
     ap.add_argument('--out-dir', required=True)
     ap.add_argument('--name', default=None)
-    ap.add_argument('--printer', default='bambu_p1s', choices=sorted(fpo.PRINTERS))
+    from tools.render import face_printers
+    ap.add_argument('--printer', default='bambu_p1s', choices=sorted(face_printers.PRINTERS))
     ap.add_argument('--max-rounds', type=int, default=12)
     ap.add_argument('--patience', type=int, default=3)
     ap.add_argument('--jobs', type=int, default=None)

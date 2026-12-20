@@ -63,56 +63,88 @@ def pulls(cam, head, pts):
     return rim, pull, 100.0 * float((ours ^ np.asarray(head, bool)).sum()) / max(1, int(np.asarray(head).sum()))
 
 
-def field(pts, cams, heads, hold=None):
-    """(each point's move true mm, {view: the outlines' misfit % as the points stand}): the pulls of every view
-    of `cams` toward `heads` gathered on a grid of CELL_MM, spread REACH_MM wide and solved in every cell for the
-    move whose part across each view is that view's pull, the pull toward no move REST. The points view `hold`
-    sees inside its outline pull toward no move across that view: what the master picture paints stays under its
-    pixels and moves along its rays alone."""
-    low = np.asarray(pts.min(0), float) - 3.0 * REACH_MM
-    shape = tuple(int(n) for n in np.ceil((np.asarray(pts.max(0), float) + 3.0 * REACH_MM - low) / CELL_MM) + 1)
+def _sampled(move, low, pts):
+    """The field `move` (a grid of CELL_MM from corner `low`) read at points `pts` (n, 3)."""
+    where = ((np.asarray(pts, np.float64) - low) / CELL_MM).T
+    return np.stack([ndimage.map_coordinates(move[..., k], where, order=1, mode='nearest') for k in range(3)], axis=1)
+
+
+def shifted(pts, grids):
+    """Points `pts` (n, 3 true mm) moved by the fields `grids` [(corner, field)] of a fit, one after the other: any
+    point of the head, a panel's corner as well as a strewn point, follows the fit this way."""
+    out = np.asarray(pts, np.float64).copy()
+    for low, move in grids:
+        out += _sampled(move, low, out)
+    return out
+
+
+def field(pts, cams, heads, hold=None, mirror=False):
+    """(each point's move true mm, {view: the outlines' misfit % as the points stand}, (the grid's corner, the
+    field on it)): the pulls of every view of `cams` toward `heads` gathered on a grid of CELL_MM, spread REACH_MM
+    wide and solved in every cell for the move whose part across each view is that view's pull, the pull toward
+    no move REST. The points view `hold` sees inside its outline pull toward no move across that view: what the
+    master picture paints stays under its pixels and moves along its rays alone. With `mirror` every pull is laid
+    a second time across the head's midplane (x = 0), as its mirror camera would see it, and the field is the same
+    on both sides: a head to be built, which no picture shows from its left."""
+    side = np.array([-1.0, 1.0, 1.0])
+    lo, hi = np.asarray(pts.min(0), float) - 3.0 * REACH_MM, np.asarray(pts.max(0), float) + 3.0 * REACH_MM
+    if mirror:
+        half = np.ceil(max(-lo[0], hi[0]) / CELL_MM) * CELL_MM
+        lo[0], hi[0] = -half, half
+    low = lo
+    shape = tuple(int(n) for n in np.ceil((hi - low) / CELL_MM) + 1)
     size, wide = int(np.prod(shape)), REACH_MM / CELL_MM
     lhs, rhs, held, misfit = np.zeros(shape + (3, 3)), np.zeros(shape + (3,)), np.zeros(shape), {}
+
+    def lay(at_pts, pull, fwd, weigh):
+        at = np.ravel_multi_index(tuple(np.rint((at_pts - low) / CELL_MM).astype(np.int64).T), shape)
+        count = np.bincount(at, minlength=size).reshape(shape).astype(float)
+        if pull is not None:
+            held[...] += count
+            for k in range(3):
+                rhs[..., k] += ndimage.gaussian_filter(np.bincount(at, pull[:, k], size).reshape(shape), wide)
+        lhs[...] += ndimage.gaussian_filter(count, wide)[..., None, None] * (np.eye(3) - np.outer(fwd, fwd)) * weigh
     for view, cam in cams.items():
         rim, pull, misfit[view] = pulls(cam, heads[view], pts)
-        at = np.ravel_multi_index(tuple(np.rint((pts[rim] - low) / CELL_MM).astype(np.int64).T), shape)
-        count = np.bincount(at, minlength=size).reshape(shape).astype(float)
-        held += count
+        still = None
         if view == hold:
             still = visible(cam, pts)[2]
             still[rim] = False
-            count = count + np.bincount(np.ravel_multi_index(tuple(np.rint((pts[still] - low) / CELL_MM).astype(np.int64).T), shape),
-                                        minlength=size).reshape(shape)
-        lhs += ndimage.gaussian_filter(count, wide)[..., None, None] * (np.eye(3) - np.outer(cam['fwd'], cam['fwd']))
-        for k in range(3):
-            rhs[..., k] += ndimage.gaussian_filter(np.bincount(at, pull[:, k], size).reshape(shape), wide)
+        for flip in ((1.0, side) if mirror else (1.0,)):
+            lay(pts[rim] * flip, pull * flip, cam['fwd'] * flip, 1.0)
+            if still is not None:
+                lay(pts[still] * flip, None, cam['fwd'] * flip, 1.0)
     weight = np.trace(lhs, axis1=-2, axis2=-1) / 2.0
     rest = REST * float(np.median(weight[held > 0])) if (held > 0).any() else 1.0
     move = np.linalg.solve(lhs + rest * np.eye(3), rhs[..., None])[..., 0]
-    where = ((np.asarray(pts, np.float64) - low) / CELL_MM).T
-    return np.stack([ndimage.map_coordinates(move[..., k], where, order=1, mode='nearest') for k in range(3)], axis=1), misfit
+    if mirror:
+        move = 0.5 * (move + move[::-1] * side)
+    return _sampled(move, low, pts), misfit, (low, move.astype(np.float32))
 
 
-def fitted(surf, shots, hold=None):
+def fitted(surf, shots, hold=None, mirror=False):
     """(surface `surf` with its points moved to the outlines of `shots` {view: (camera, rgba picture)}, {'rounds':
     rounds kept, 'misfit': {view: [the outlines' misfit % before, after]}, 'moved_mm': {part: [median, ninth
-    decile] of its points' moves}}): field() run and taken round by round while the misfits' sum falls, view
-    `hold` holding what its picture shows."""
+    decile] of its points' moves}}, the fields of the rounds kept [(corner, field)], which shifted() lays on any
+    point): field() run and taken round by round while the misfits' sum falls, view `hold` holding what its picture
+    shows, the field alike on both sides of the head with `mirror`."""
     cams = {v: c for v, (c, _p) in shots.items()}
     heads = {v: np.asarray(p)[..., 3] > 127 for v, (_c, p) in shots.items()}
     start, pts = surf['pts'].astype(np.float32), surf['pts'].astype(np.float32)
-    earlier, first, last, rounds = None, {}, {}, 0
+    earlier, first, last, rounds, grids = None, {}, {}, 0, []
     for _round in range(ROUNDS + 1):
-        move, misfit = field(pts, cams, heads, hold)
+        move, misfit, grid = field(pts, cams, heads, hold, mirror)
         first = first or misfit
         if last and sum(misfit.values()) >= sum(last.values()):
             pts = earlier if earlier is not None else pts
+            grids.pop()
             break
         last, earlier, rounds = misfit, pts, rounds + (1 if last else 0)
         if _round == ROUNDS:
             break
         pts = (pts + move).astype(np.float32)
+        grids.append(grid)
     far = np.linalg.norm(pts - start, axis=1)
     moved = {name: [round(float(q), 2) for q in np.percentile(far[surf['label'] == k], (50, 90))]
              for k, name in enumerate(surf['names']) if (surf['label'] == k).any()}
-    return dict(surf, pts=pts), {'rounds': rounds, 'misfit': {v: [round(first[v], 3), round(last[v], 3)] for v in first}, 'moved_mm': moved}
+    return dict(surf, pts=pts), {'rounds': rounds, 'misfit': {v: [round(first[v], 3), round(last[v], 3)] for v in first}, 'moved_mm': moved}, grids

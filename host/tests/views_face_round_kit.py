@@ -163,7 +163,7 @@ def test_the_face_round_reads_what_it_is_shown(report):
         return fpt.sampled(tris, np.zeros(len(tris), int), ['ball'], 15.0)
     true, round_ball = ball(1.08, 0.94, 1.06), ball(1.0, 1.0, 1.0)
     seen4 = {v: (c, np.dstack([np.zeros((c['h'], c['w'], 3), np.uint8), np.where(fwp.outline(c, true['pts'])[0], 255, 0).astype(np.uint8)])) for v, c in four.items()}
-    got, told = fwp.fitted(round_ball, seen4)
+    got, told, grids = fwp.fitted(round_ball, seen4, mirror=True)
 
     def astray(s):
         q = (s['pts'].astype(float) - [0.0, 130.0, 0.0]) / [30.0 * 1.08, 35.0 * 0.94, 30.0 * 1.06]
@@ -185,3 +185,43 @@ def test_the_face_round_reads_what_it_is_shown(report):
                  'hidden beside the step), and under the near sheet not (under 0.5 % of its points through gaps of the strewing)',
                  int(past.sum()) > 100 and bool(sees[past].all()) and float(sees[under].mean()) < 0.005 and bool(sees[~far].all()),
                  (int(past.sum()), float(sees[past].mean()), float(sees[under].mean())))
+    flip = np.array([-1.0, 1.0, 1.0])
+    probe = round_ball['pts'][::97].astype(float)
+    again = fwp.shifted(round_ball['pts'].astype(float), grids)
+    report.check('the fit kept as fields lays the same move on any point again (the strewn points to a hundredth of a mm), and the same '
+                 'on both sides of the midplane',
+                 float(np.abs(again - got['pts']).max()) < 0.01 and float(np.abs(fwp.shifted(probe * flip, grids) * flip - fwp.shifted(probe, grids)).max()) < 1e-3,
+                 (float(np.abs(again - got['pts']).max()), len(grids)))
+    from tools.render import cad, face_rebuilt as frb
+
+    def box(lo, hi):
+        c = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])], float)
+        quads = ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))
+        return np.array([c[[q[i], q[j], q[k]]] for q in quads for i, j, k in ((0, 1, 2), (0, 2, 3))])
+    one, two = cad.sewn(box((0, 0, 0), (10, 20, 30))), cad.sewn(np.concatenate([box((0, 0, 0), (10, 20, 30)), box((50, 0, 0), (55, 5, 5))]))
+    try:
+        cad.sewn(box((0, 0, 0), (10, 20, 30))[:-1])
+        opened = False
+    except ValueError:
+        opened = True
+    report.check('a closed mesh is sewn to a valid solid of its own volume, two bodies to two solids, and a mesh left open is refused',
+                 abs(one.Volume() - 6000.0) < 1e-6 and abs(two.Volume() - 6125.0) < 1e-6 and len(two.Solids()) == 2 and opened,
+                 (one.Volume(), two.Volume(), opened))
+    off, scale = frb._frame()
+    to_m = lambda t: [(tri * scale + off, (200, 200, 200)) for tri in t]  # noqa: E731
+    parts = {'plate': (to_m(box((-10, 120, 64), (10, 140, 66))), 'porcelain_white'), 'cranial_chassis': (to_m(box((-20, 110, 50), (20, 150, 60))), 'carbon_structural'),
+             'neck_shroud': (to_m(box((-20, 60, 50), (20, 80, 52))), 'graphite_dark'), 'upper_eyelid_L': (to_m(box((0, 0, 0), (1, 1, 1))), 'graphite_dark')}
+    sorts = frb.sorted_panels(parts, ['neck_shroud'])
+    sink = lambda q: np.asarray(q, float).reshape(-1, 3) - np.array([0.0, 0.0, 8.0]) * scale  # noqa: E731
+    half = lambda q: np.asarray(q, float).reshape(-1, 3) - np.array([0.0, 0.0, 5.0]) * scale  # noqa: E731
+    low, share, cell = frb.yielding(parts, sorts['head'], sorts['frame'], sink)
+    under = share[tuple(np.rint((np.array([10.0, 140.0, 64.0]) - low) / cell).astype(int))]
+    sunk = frb.moved(parts, [], half, keep=sorts['frame'])[0]
+    turned = dict(parts, plate=([(t[[0, 2, 1]], c) for t, c in parts['plate'][0]], 'porcelain_white'))
+    seen_ok, seen_bad = frb.checked(parts, parts, sorts), frb.checked(parts, turned, sorts)
+    crossing = frb.checked(parts, sunk, sorts)
+    report.check('panels are sorted into shell and frame by material and mechanism; a plate 4 mm over the frame, asked 8 mm down, is left '
+                 'between 2 and 3 of them (a mm at the least kept to the frame); the plate sunk 5 mm crosses the frame and one turned over is seen, and neither passes',
+                 sorts == {'head': ['plate'], 'neck': ['neck_shroud'], 'frame': ['cranial_chassis', 'upper_eyelid_L']} and 2.0 < 8.0 * float(under) <= 3.0
+                 and seen_ok['ok']['head'] and not seen_bad['ok']['head'] and not crossing['ok']['head'] and crossing['crossing']['head|frame'][1] > 0,
+                 (sorts, float(under), seen_bad['turned'], crossing['crossing']))

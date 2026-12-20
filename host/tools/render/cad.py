@@ -6,6 +6,7 @@
     tris = cad.told(solid)                                  # (n, 3, 3) m: its faces, the drawing's frame
     tris = cad.drawn(name, make, *key)                      # `make()`'s solid told once, kept in .cache/solids
     cad.stepped(solids, path)                               # the solids as one STEP file
+    solid = cad.sewn(tris)                                  # a closed mesh (n, 3, 3) mm sewn to a solid of flat faces
 
 A piece is modelled in millimetres, the scale the kernel's tolerances are made for, in the drawing's own frame: y up
 the robot, a bearing round an upright axis from +x (0 deg) toward +z (90 deg). The piece is built of what a CAD
@@ -22,6 +23,8 @@ from typing import Any
 #: How far a told face's triangles stand off its surface at the most, mm, and how far they turn from it, rad; the
 #: decimals of a metre a told corner keeps - a nanometre: what lies past it differs from one process to the next.
 FINE, ANGLE, DIGITS = 0.05, 0.2, 9
+#: How near two triangles' edges lie to be sewn as one, mm; a triangle of less than its square in area is left out.
+SEW_MM = 1e-4
 
 
 def _plane(y0, at=(0.0, 0.0)):
@@ -125,3 +128,37 @@ def stepped(solids, path):
     import cadquery as cq
     shapes = [s.val() if hasattr(s, 'val') else s for s in solids]
     cq.exporters.export(cq.Workplane('XY').newObject(shapes), path, exportType='STEP')
+
+
+def sewn(tris):
+    """The closed mesh `tris` (n, 3, 3) mm as a solid, or as one solid a closed body where the mesh holds several:
+    every triangle a flat face, the faces sewn along their shared edges, each body's outside out. A shape measured
+    or fitted has no profile to turn or outline to stand, and is told to a CAD program this way; a mesh left open,
+    or sewn to no valid solid, raises ValueError."""
+    import importlib
+
+    import cadquery as cq
+    import numpy as np
+    kernel: Any = lambda name: importlib.import_module('OCP.' + name)  # noqa: E731  (the kernel's modules carry no types)
+    make, gp, shape = kernel('BRepBuilderAPI'), kernel('gp'), kernel('TopoDS').TopoDS
+    sewing = make.BRepBuilderAPI_Sewing(SEW_MM)
+    for a, b, c in np.asarray(tris, float):
+        if float(np.linalg.norm(np.cross(b - a, c - a))) > SEW_MM * SEW_MM:
+            edge = make.BRepBuilderAPI_MakePolygon(gp.gp_Pnt(*a), gp.gp_Pnt(*b), gp.gp_Pnt(*c), True).Wire()
+            sewing.Add(make.BRepBuilderAPI_MakeFace(edge, True).Face())
+    sewing.Perform()
+    if sewing.NbFreeEdges():
+        raise ValueError('the mesh is open: %d free edges' % sewing.NbFreeEdges())
+    solids, shells = [], kernel('TopExp').TopExp_Explorer(sewing.SewedShape(), kernel('TopAbs').TopAbs_SHELL)
+    while shells.More():
+        solid = make.BRepBuilderAPI_MakeSolid(shape.Shell_s(shells.Current())).Solid()
+        room = kernel('GProp').GProp_GProps()
+        kernel('BRepGProp').BRepGProp.VolumeProperties_s(solid, room)
+        solid = solid if room.Mass() > 0.0 else shape.Solid_s(solid.Reversed())
+        if not kernel('BRepCheck').BRepCheck_Analyzer(solid).IsValid():
+            raise ValueError('a sewn shell is no valid solid')
+        solids.append(cq.Solid(solid))
+        shells.Next()
+    if not solids:
+        raise ValueError('the mesh sews to no closed shell')
+    return solids[0] if len(solids) == 1 else cq.Compound.makeCompound(solids)

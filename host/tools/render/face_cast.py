@@ -159,6 +159,16 @@ def filled(surf, vis, cam, rgba):
     return cam['pos'] + rays(cam, bare) * depth[bare][:, None], np.asarray(rgba)[..., :3].reshape(-1, 3)[bare]
 
 
+def pictures(ref_dir):
+    """{view: (its camera, its rgba picture)} of robot_face_1's four pictures in `ref_dir`."""
+    from tools.render import face_delta as fd
+    shots = {}
+    for view, preset, fn in fd.VIEWS:
+        with Image.open(pathlib.Path(ref_dir) / fn) as im:
+            shots[view] = (camera(preset), np.asarray(im.convert('RGBA')))
+    return shots
+
+
 def measure(ref_dir, out, master=MASTER, colours=None, unseen=UNSEEN, fit=True) -> dict[str, Any]:
     """cast_<view>.png (robot_face_1 | the head painted with its four pictures, through that picture's camera, the
     picture itself painting first, then `master`) and cast_mirror.png (the painted head through the 3/4 camera
@@ -173,18 +183,15 @@ def measure(ref_dir, out, master=MASTER, colours=None, unseen=UNSEEN, fit=True) 
     cameras see that no picture's head covers, 'mirrored_pct': the share of all points painted from their twin
     across the head's midplane alone (no picture shows the head's left side from the side), 'apart': {pair: share
     classed differently %}, 'plates': {plate: {pair: its sweep}}, 'files'}."""
-    from tools.render import face_delta as fd, face_pixels as fp
+    from tools.render import face_pixels as fp
     ref_dir, out, colours = pathlib.Path(ref_dir), pathlib.Path(out), COLOURS if colours is None else colours
     out.mkdir(parents=True, exist_ok=True)
-    shots = {}
-    for view, preset, fn in fd.VIEWS:
-        with Image.open(ref_dir / fn) as im:
-            shots[view] = (camera(preset), np.asarray(im.convert('RGBA')))
+    shots = pictures(ref_dir)
     cams = {v: c for v, (c, _p) in shots.items()}
     surf, warp = surface(list(cams.values())), None
     if fit:
         from tools.render import face_warp
-        surf, warp = face_warp.fitted(surf, shots, master)
+        surf, warp, _grids = face_warp.fitted(surf, shots, master)
     strewn = len(surf['pts'])
     if master in shots:
         surf = carved(surf, *shots[master])

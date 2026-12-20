@@ -189,16 +189,16 @@ def test_face_pipeline_and_commercial_fdm_print_optimizer(report):
     import tempfile
     import zipfile
     from PIL import Image, ImageDraw
-    from tools.render import face_cranium as fc, face_hull as fhull, face_pipeline as fpl, face_print_opt as fpo
+    from tools.render import face_cranium as fc, face_hull as fhull, face_pipeline as fpl, face_print_opt as fpo, face_printers as fpr
 
-    p1s = fpo.printer_spec('bambu_p1s')
-    mk4 = fpo.printer_spec('prusa_mk4')
-    mini = fpo.printer_spec('bambu_a1_mini')
+    p1s = fpr.printer_spec('bambu_p1s')
+    mk4 = fpr.printer_spec('prusa_mk4')
+    mini = fpr.printer_spec('bambu_a1_mini')
     report.check('commercial printer library covers P1S, X1C, A1, A1 Mini, Prusa MK4/CORE One and Voron',
-                 {'bambu_p1s', 'bambu_x1c', 'bambu_a1', 'bambu_a1_mini', 'prusa_mk4', 'prusa_core_one', 'voron_24_350'} <= set(fpo.PRINTERS)
+                 {'bambu_p1s', 'bambu_x1c', 'bambu_a1', 'bambu_a1_mini', 'prusa_mk4', 'prusa_core_one', 'voron_24_350'} <= set(fpr.PRINTERS)
                  and p1s['bed_mm'] == (256.0, 256.0, 250.0) and p1s['exclude_mm'] == (18.0, 28.0)
                  and mk4['bed_mm'] == (250.0, 210.0, 220.0) and mini['bed_mm'] == (180.0, 180.0, 180.0),
-                 sorted(fpo.PRINTERS))
+                 sorted(fpr.PRINTERS))
 
     dome_mid = fc.cranium_dome_panels()['dome_sagittal_mid']
     vent_l = fc.temporal_amber_vent()
