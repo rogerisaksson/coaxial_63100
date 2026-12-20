@@ -15,7 +15,7 @@ import sys
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-from test_aero_core import BANNED, FLAGGED, JUMPS
+from test_aero_core import BANNED, FLAGGED, INSTRUCTION, JUMPS
 from machine import sown
 
 
@@ -67,7 +67,7 @@ def test_a_rollout_has_no_branch(report):
     text = subprocess.run([objdump, '-d', obj], capture_output=True, text=True, check=True).stdout
     os.remove(obj)
     flagged = sorted(set(re.findall(FLAGGED[machine], text)))
-    size = len(re.findall(r'^\s*[0-9a-f]+:\t', text, flags=re.M))
+    size = len(re.findall(INSTRUCTION, text, flags=re.M))
     report.check('in this host\'s code no flag is set from its data', not flagged and size > 500,
                  ', '.join(flagged[:6]) or '%d instructions, %d conditional jumps: its loops\' ends'
                  % (size, len(re.findall(JUMPS[machine], text))))

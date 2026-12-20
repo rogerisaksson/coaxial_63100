@@ -33,6 +33,9 @@ FLAGGED = {
     'x86': r'\s(v?u?comis[sd]|v?cmp[sp][sd]|cmov[a-z]+|set[a-z]{1,3}|fu?comi?p?)\s',
     'arm': r'\s(vcmpe?\.\w+|fcmpe?|fccmpe?|fcsel|csel|cset[m]?|csinc|csinv|csneg)\s',
 }
+#: An instruction's line in a disassembly: its address and a colon, a tab after it in GNU's objdump, spaces in LLVM's
+#: (macOS's own objdump) - a symbol's line has its address and a space.
+INSTRUCTION = r'^\s*[0-9a-f]+:\s'
 JUMPS = {'x86': r'\s(j(?!mp)[a-z]+)\s', 'arm': r'\s(b\.?(?:eq|ne|cs|cc|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|hs|lo)|cbn?z|tbn?z)\s'}
 
 
@@ -74,7 +77,7 @@ def test_a_pass_has_no_branch(report):
         flagged += ['%s: %s' % (os.path.basename(path), hit) for hit in
                     re.findall(FLAGGED[machine], text)]
         jumps += len(re.findall(JUMPS[machine], text))
-        size += len(re.findall(r'^\s*[0-9a-f]+:\t', text, flags=re.M))
+        size += len(re.findall(INSTRUCTION, text, flags=re.M))
     report.check('in this host\'s code no flag is set from its data', not flagged and size > 1000,
                  ', '.join(sorted(set(flagged))[:6])
                  or '%d instructions, %d conditional jumps: its loops\' ends' % (size, jumps))
