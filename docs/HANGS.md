@@ -121,5 +121,13 @@ out where its C is proven to run instead (`tools.cores.bodied`, `held`), where
 the function runs once (`laid`, `__init__`, a cached one) or where tools alone
 call the function. A hand-written C's numpy twin grows only in a commit that
 changes the C too (`HOT_TWIN`). The index is judged against `HEAD` over the whole
-tree, so a function moved between files passes; `hot_numpy.py --path P` lists
-what stands.
+tree: a use moved to another function passes, another kind of use there does not.
+`hot_numpy.py --path P` lists what stands, and `hot_ran.py ERRAND` which of it an
+errand or a flight runs and at what share of the time. A walk runs 79 of the 1069
+functions, 6.4 % of its time in them with the C they call; past the motion
+control and the modal step, which are such calls, the dearest takes 0.6 %.
+So what stands is ported where its share says so, not for the count.
+
+`module_names.py` tells each name read of a module that no longer holds it
+(`NAME_GONE`): a function moved takes its imports along, and the file that
+breaks is not the one that changed.

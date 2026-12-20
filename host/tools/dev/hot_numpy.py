@@ -200,11 +200,16 @@ def between(a, b):
     return grown(now, [was], [p for p in changed if not p.endswith('.py')])
 
 
+def standing():
+    """The index's `judged`: what stands, the debt a commit may not add to."""
+    return _judged([None])[0]
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('--path', action='append', default=[], help='each line of the files whose path holds this')
     args = p.parse_args(argv)
-    hot = _judged([None])[0]
+    hot = standing()
     by = collections.Counter()
     for name, (path, uses, twin) in sorted(hot.items()):
         by['/'.join(path.split('/')[1:3]) + (' (a C\'s twin)' if twin else '')] += len(uses)
