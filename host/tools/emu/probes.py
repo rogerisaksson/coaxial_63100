@@ -247,11 +247,13 @@ PORTS_LOCK = '.ports.lock'
 
 def _dead(claim):
     """Whether the claim file `claim` is no live process's: its owner gone, or half written by one that died - a
-    claim is written under the lock, and its writer would hold it still."""
+    claim is written under the lock, and its writer would hold it still. A live owner is one that lived when the
+    claim was written (`census.alive_since`): Windows gives a pid again within seconds on a busy host, and 2 of
+    256 claims of 16 processes just ended read as held by whatever had their pids since."""
     from tools.dev import census
     try:
         with open(claim, encoding='ascii') as f:
-            return not census.alive(int(f.read().strip()))
+            return not census.alive_since(int(f.read().strip()), os.path.getmtime(claim))
     except ValueError:
         return True
     except OSError:
@@ -280,6 +282,13 @@ def _claim_port(port):
         finally:
             os.close(fd)
         return True
+
+
+def let_go(port):
+    """Whether `port`'s claim in the ledger is no live process's (`_dead`): none there is nobody's, and not that."""
+    from tools.dev import focus
+    claim = os.path.join(focus.LEDGER, CLAIM % port)
+    return os.path.exists(claim) and _dead(claim)
 
 
 def lost(ports):

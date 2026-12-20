@@ -24,7 +24,7 @@ import time
 
 from tools import REPO
 from tools.emu import emu_monitor as _mon, models
-from tools.emu.probes import (AHEAD_SCRIPT, RUN_LOG, claimant, find_renode, free_port, lost, own_temp, swept, tied,
+from tools.emu.probes import (AHEAD_SCRIPT, RUN_LOG, claimant, find_renode, free_port, let_go, lost, own_temp, swept, tied,
                               unclaimed_dead, untied)
 
 #: The variable a Renode started here carries: its owner's process id.
@@ -52,21 +52,20 @@ def owned():
             continue
         try:
             owner = process.environ().get(OWNER)
-            named = _CONFIG.search(' '.join(process.cmdline()))
+            named, born = _CONFIG.search(' '.join(process.cmdline())), process.create_time()
         except (psutil.Error, OSError):
             continue
         if owner and owner.isdigit():
-            found.append((process, census.alive(int(owner)), int(named.group(1)) if named else None))
+            # The owner is the process that lived when its Renode began: a pid is given again, and to anything.
+            found.append((process, census.alive_since(int(owner), born), int(named.group(1)) if named else None))
     return found
 
 
 def _left(port, path):
     """Whether the run on `port` that wrote `path` is over: the process that claimed the port (`probes.free_port`)
     lives no more, or none claimed it and no start could still be writing there (READY_S old)."""
-    from tools.dev import census
-    pid = claimant(port)
-    if pid is not None:
-        return not census.alive(pid)
+    if claimant(port) is not None:
+        return let_go(port)
     return time.time() - os.path.getmtime(path) > _mon.READY_S
 
 
