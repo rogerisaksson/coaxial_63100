@@ -13,7 +13,8 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   PITCH_PER_RAD, TIP_R)
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.learnt_step import learnt_np, travel_np
-from machine.aircraft.so3_step import dive_vertical_np, dot3, gov_speed_np, ground_np, norm3, observe_wind_spin_np
+from machine.aircraft.dive_step import dive_vertical_np
+from machine.aircraft.so3_step import dot3, gov_speed_np, ground_np, norm3, observe_wind_spin_np
 
 _HELI_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
 #: What the rotor crafts' shared passes read of the helicopter.
@@ -93,7 +94,8 @@ def _asked_np(inp, turn, along, air_acc, tail_in, kept, clear_tan):
     ax_des = along[0] - air_acc[0] - tail_in * turn[0, 0] / MASS_KG
     az_des = along[1] - air_acc[2] - tail_in * turn[2, 0] / MASS_KG
     ay_des, ay_use = dive_vertical_np(
-        GRAVITY + kept['up_pull'] - air_acc[1], libm.hypot(ax_des, az_des), inp[P.I_LIGHT], kept['doing'] > 1.5, GRAVITY)
+        GRAVITY + kept['up_pull'] - air_acc[1], libm.hypot(ax_des, az_des), inp[P.I_LIGHT], kept['doing'] > 1.5, GRAVITY,
+        speed=libm.hypot(inp[P.I_VEL], inp[P.I_VEL + 2]))
     a_h = libm.hypot(ax_des, az_des)
     h_cap = ay_des * clear_tan
     sc_c = np.where((ay_des > 0.0) & (a_h > 1e-9), np.minimum(1.0, h_cap / np.maximum(a_h, 1e-9)), 1.0)

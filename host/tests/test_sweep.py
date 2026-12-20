@@ -99,8 +99,8 @@ def test_ornithopter_dive_and_governor(report):
     from machine.aircraft import aerobatics, aerokin, course, grounds, helicopter, ornithopter, pull, weather
     from machine.aircraft.helicopter import kit
     g = ornithopter.GRAVITY
-    ay_v, use_v = kit.dive_vertical(-15.0, 0.0, 0.5, True, g)
-    ay_b, use_b = kit.dive_vertical(-30.0, 16.0, 0.5, True, g)
+    ay_v, use_v = kit.dive_vertical(-15.0, 0.0, 0.5, True, g, speed=20.0)
+    ay_b, use_b = kit.dive_vertical(-30.0, 16.0, 0.5, True, g, speed=20.0)
     w_climb = kit.gov_speed(370.0, 1.14, False, 0.0, 0.0, 1.0, (0.0, 0.0), f_des=2.0 * 2.0 * g, weight=2.0 * g, gravity=g)
     w_mid = kit.gov_speed(370.0, 1.14, False, 0.0, 0.0, 1.0, (0.55 * g, 0.0), f_des=2.0 * g, weight=2.0 * g, gravity=g)
     report.check('dive vector stays upright in vertical fall, tilts past level in banked dive, governor holds on thrust',

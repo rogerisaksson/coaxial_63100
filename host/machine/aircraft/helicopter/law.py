@@ -122,7 +122,8 @@ class Core:
         az_des = along[1] - air_acc[2] - tail_prev * turn[2][0] / MASS_KG
         ay_des, ay_use = dive_vertical(
             GRAVITY + self.up_pull - air_acc[1], math.hypot(ax_des, az_des),
-            light_val, law.get('doing') == aerokin.FALL, GRAVITY)
+            light_val, law.get('doing') == aerokin.FALL, GRAVITY,
+            speed=math.hypot(float(state['vel'][0]), float(state['vel'][2])))
         nose_val = float(row.get('nose', 1.0))
         inv_s = 1.0 if SO3['nose_tictoc'] < nose_val <= SO3['nose_inv'] else 0.0
         a_h = math.hypot(ax_des, az_des)

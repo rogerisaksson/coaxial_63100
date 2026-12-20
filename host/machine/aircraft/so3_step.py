@@ -416,16 +416,6 @@ def so3_torques_np(turn, r_des, w_ff, spin, turn_hat, inertia, kp, *, kd, a_ff=N
     return inertia * acc + gyro
 
 
-def dive_vertical_np(ay_raw, a_horiz, light_val, falling, gravity):
-    """Banked-dive vertical thrust floor matching `kit.dive_vertical`."""
-    import numpy as np
-    blend = np.clip((a_horiz - SO3['dive_start_g'] * gravity) / (SO3['dive_span_g'] * gravity), 0.0, 1.0)
-    ay_floor = (1.0 - blend) * (light_val * gravity) + blend * np.minimum(
-        light_val * gravity, SO3['dive_tilt_share'] * a_horiz)
-    ay_des = np.maximum(ay_raw, ay_floor)
-    return ay_des, np.where(falling, np.minimum(0.0, ay_des), ay_des)
-
-
 def gov_speed_np(gov, boost, stunt, inv, rate, rate_thr, along, *, f_des, weight, gravity):
     """Governor target speed matching `kit.gov_speed`."""
     import numpy as np

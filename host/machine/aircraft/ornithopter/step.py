@@ -13,7 +13,8 @@ from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT
                                                    PITCH_PER_RAD, TIP_R)
 from machine.aircraft.quad import STEP_S
 from machine.aircraft.learnt_step import learnt_np, travel_np
-from machine.aircraft.so3_step import dive_vertical_np, dot3, gov_speed_np, ground_np, norm3, observe_wind_spin_np
+from machine.aircraft.dive_step import dive_vertical_np
+from machine.aircraft.so3_step import dot3, gov_speed_np, ground_np, norm3, observe_wind_spin_np
 
 _ORNI_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
 #: What the rotor crafts' shared passes read of the ornithopter.
@@ -176,7 +177,7 @@ def step_arrays(mem, inp, out):
     yaw, stopped = libm.arctan2(s, c), inp[P.I_HEIGHT] < 0.0
     ax_des, az_des = along[0] - air_acc[0], along[1] - air_acc[2]
     ay_des, ay_use = dive_vertical_np(GRAVITY + kept['up_pull'] - air_acc[1], libm.hypot(ax_des, az_des), inp[P.I_LIGHT],
-                                      kept['doing'] > 1.5, GRAVITY)
+                                      kept['doing'] > 1.5, GRAVITY, speed=libm.hypot(vel[0], vel[2]))
     acc_des, nose_val = np.stack([ax_des, ay_des, az_des]), inp[P.I_NOSE]
     rock_amp = np.where(nose_val <= SO3['nose_tictoc'], FLAP_ROCK_RAD, 0.0)
     inv = np.where((nose_val > SO3['nose_tictoc']) & (nose_val <= SO3['nose_inv']), 1.0, 0.0)

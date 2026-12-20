@@ -232,6 +232,9 @@ SO3_LAW = {
     'course_h_max': 2.0, 'course_h_default': 9.0, 'head_rate_max': 2.4, 'head_kp': 3.0,
     'stunt_r11_sq_min': 0.34, 'stunt_lat_share': 0.35,
     'dive_start_g': 0.3, 'dive_span_g': 0.5, 'dive_tilt_share': -1.0,
+    # ... and only as fast along the floor as a dive flies, m/s: braking at 0.6-6.6 m/s the helicopter and the
+    # ornithopter tipped to 110-128 degrees and whipped back at 963-1357 deg/s; the gate-7 dive is flown at 15-29
+    'dive_start_m_s': 7.0, 'dive_span_m_s': 5.0,
     'gov_load_start': 0.45, 'gov_load_span': 0.20,
     'nose_tictoc': -1.5, 'nose_roll_axis': -2.5, 'nose_inv': -0.5,
     'sat_bound': 0.999, 'stop_row_m': -0.1,
