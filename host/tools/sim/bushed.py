@@ -20,6 +20,7 @@ materials.
 import math
 import os
 import sys
+from typing import NamedTuple
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -73,6 +74,106 @@ def crossed(table=None):
     return out
 
 
+class Stock(NamedTuple):
+
+    """What every fit is made of: the bushes' print's pressure Pa and friction, the housings' print's bending across its
+    layers and along them Pa; a bush's wall, its least length, its shims' band, its play and its elastomer's layer m; that
+    elastomer's modulus Pa and most strain; the load the faces are shimmed to bear N; a tie's clearance bore m, what its
+    insert holds N, the fewest ties."""
+
+    allow: float
+    mu: float
+    layers: float
+    grain: float
+    wall: float
+    least: float
+    band: float
+    play: float
+    pad: float
+    soft: float
+    strain: float
+    seat: float
+    clear: float
+    hold: float
+    ties: int
+
+
+def _stock():
+    """The build's Stock (`materials.toml`'s `[bushes]` and `[fasteners]`)."""
+    from machine.body import fits as mounts, mechatronics, structural
+    from tools.render import knee_loads as kl
+    told = mechatronics.materials()['bushes']
+    wall, least, band, play, pad = (float(told[key]) for key in ('wall_m', 'least_m', 'band_m', 'play_m', 'pad_m'))
+    clear, bore, deep = (1e-3 * float(v) for v in mechatronics.materials()['fasteners'][mounts.TIE])
+    return Stock(1e6 * float(told['printed'][0]), float(told['printed'][2]), 1e6 * kl.ACROSS * structural.PAHT_CF[2],
+                 1e6 * structural.PAHT_CF[2], wall, least, band, play, pad, 1e6 * float(told['elastomer'][0]),
+                 float(told['elastomer'][1]), float(told['seat_n']), clear,
+                 math.pi * bore * deep * 1e6 * kl.TAU_P,     # an insert's grip: its side at the print's shear, N
+                 int(told['ties']))
+
+
+def _own(joint, name, along, across, may):
+    """Whether `joint` (`name` one of its kind), that bore `along` and `across` N, asks a bearing of its own: it turns on its
+    own axis, on a unit whose maker states what its bearing may bear (`may`) and whose nose is told, and bore more."""
+    from machine.body import drives, linkage, mechatronics
+    row = mechatronics.library()['gearboxes'][drives.STACKS[joint][1]]
+    return not (may is None or 'nose_m' not in row or linkage.lever(name) != 1.0 or (along <= may[0] and across <= may[1]))
+
+
+def _borne(name, k, beside, row, reach, loads):
+    """((along, across, tilt) at the margin, the tilt N m the joint bore, the most a crash asked of those or None): the
+    `loads` (along, across) of joint `name` about its axis `k` and its table's `row` taken to its faces, `reach` m off its
+    anchor, a moment about a neighbour's axis (`beside`) no less than that one's drive's peak."""
+    from machine.body import drives, structural
+    force, bore = ([abs(float(v)) for v in row[key]] for key in ('force', 'moment'))
+    moment = list(bore)
+    for other, axis in beside:                               # a neighbour's drive's own peak tilts this joint
+        moment[axis] = max(moment[axis], drives.peak(other))
+    i, j = (n for n in range(3) if n != k)                   # at the faces: each force across by its lever as well
+    tilt, tipped = (math.hypot(m[i] + reach * force[j], m[j] + reach * force[i]) for m in (bore, moment))
+    most = (structural.MARGIN * loads[0], structural.MARGIN * loads[1], structural.MARGIN * tipped)
+    fell = [abs(float(v)) for v in row.get('crash', ())]
+    crash = fell and max(fell[k] / most[0], math.hypot(fell[i], fell[j]) / most[1],
+                         math.hypot(fell[3 + i] + reach * fell[j], fell[3 + j] + reach * fell[i]) / most[2])
+    return most, tilt, crash or None
+
+
+def _faces(most, journal, of):
+    """(the cap's rim's wall, the faces' inner and outer radius, m) that bear `most` (along, across, tilt) round `journal` m,
+    made of Stock `of`: past the bush's wall and the rim's, wide enough that the elastomer under the shims bears it."""
+    from machine.solver import bushes
+    from tools.render import knee_loads as kl
+    rim = bushes.rim(most[2], 0.5 * journal + of.wall, of.layers, 1e-3 * kl.WALL, STEP_M)      # bent across its layers
+    inner = 0.5 * journal + of.wall + rim
+    outer = bushes.flange(most[0], most[2], inner, of.allow, of.least, STEP_M)
+    while bushes.give(bushes.edge(most[0], most[2], inner, outer), of.soft, outer - inner, of.pad)[0] > of.strain:
+        outer += STEP_M
+    return rim, inner, outer
+
+
+def _fitted(most, journal, hang, of):
+    """What `sized` tells of a fit that bears `most` (along, across, tilt) round `journal` m, its unit hung as `hang`, made of
+    Stock `of`, and its faces' mean radius m: all that follows from the loads alone."""
+    from machine.solver import bushes
+    from tools.render import knee_loads as kl
+    rim, inner, outer = _faces(most, journal, of)
+    long = math.ceil(HALVES_PER_M * bushes.width(most[1], journal, of.allow, of.least)) / HALVES_PER_M
+    edge, pull = bushes.edge(most[0], most[2], inner, outer), bushes.pull(most[0], most[2], inner, outer)
+    faces = bushes.give(edge, of.soft, outer - inner, of.pad)
+    sleeve = bushes.give(most[1] / (journal * long), of.soft, long, of.pad)
+    lever = 0.5 * (outer - inner) + 0.5 * of.clear + of.play
+    thick = bushes.keeper(edge, outer - inner, 0.5 * (outer - inner), of.grain, of.least, STEP_M)
+    keeper = bushes.keeper(edge, outer - inner, lever, of.grain, of.least, STEP_M)
+    front = hang[0] + 2.0 * (of.pad + of.band + of.wall) + thick     # the wall; a shim on its elastomer either face
+    return {'loads': most, 'journal': journal, 'long': long, 'rim': rim, 'flange': (2.0 * inner, 2.0 * outer),
+            'thick': thick, 'pressure': (most[1] / (journal * long), edge), 'pull': pull,
+            'ties': bushes.ties(pull, of.hold, of.ties), 'keeper': keeper,
+            'ring': (inner + of.play, outer + of.play + of.clear + 1e-3 * kl.WALL, front, front + keeper),
+            'idle': 2.0 * of.mu * of.seat * bushes.mean(inner, outer), 'stiff': most[2] * outer / faces[1],
+            'give': (faces[1], sleeve[1]), 'strain': (faces[0], sleeve[0]), 'play': faces[1] / outer,
+            'hung': hang}, bushes.mean(inner, outer)
+
+
 def sized(table=None):
     """{joint: {'loads': (along N, across N, tilt N m) at the margin, 'journal': the collar's diameter with its
     band m - the bush's bore -, 'long': its sleeve's length m, 'rim': the cap's rim's wall m - the tilt's way,
@@ -90,57 +191,22 @@ def sized(table=None):
     None where none is told -, 'hung': (the housing's front wall its unit hangs in m, rad the unit winds in it at
     its momentary torque - `machine.body.fits`)}}: each joint on its own axis whose loads pass its unit's own
     bearing (`crossed`)."""
-    from machine.body import drives, fits as mounts, linkage, mechatronics, structural
+    from machine.body import drives, fits as mounts, mechatronics
     from machine.solver import bushes
     from tools.render import knee_loads as kl
-    lib, told = mechatronics.library()['gearboxes'], mechatronics.materials()['bushes']
-    allow, mu = 1e6 * float(told['printed'][0]), float(told['printed'][2])
-    layers = 1e6 * kl.ACROSS * structural.PAHT_CF[2]
-    wall, least, band, play, pad = (float(told[key]) for key in ('wall_m', 'least_m', 'band_m', 'play_m', 'pad_m'))
-    soft, most_strain, seat = 1e6 * float(told['elastomer'][0]), float(told['elastomer'][1]), float(told['seat_n'])
-    clear, bore, deep = (1e-3 * float(v) for v in mechatronics.materials()['fasteners'][mounts.TIE])
-    hold = math.pi * bore * deep * 1e6 * kl.TAU_P            # an insert's grip: its side at the print's shear, N
+    lib, of = mechatronics.library()['gearboxes'], _stock()
     joints, loads, out = _joints(), mechatronics.load_table() if table is None else table, {}
-    for joint, (along, across, tilt, may) in crossed(loads).items():
+    for joint, (along, across, _tilt, may) in crossed(loads).items():
         name, k, beside = joints[joint]
-        row = lib[drives.STACKS[joint][1]]
-        if (may is None or 'nose_m' not in row or linkage.lever(name) != 1.0
-                or (along <= may[0] and across <= may[1])):
+        if not _own(joint, name, along, across, may):
             continue
-        force, bore = ([abs(float(v)) for v in loads[joint][key]] for key in ('force', 'moment'))
+        row = lib[drives.STACKS[joint][1]]
         hang = mounts.hung(row)                              # the front wall the unit hangs in, its wind there
-        moment, reach = list(bore), abs(_plane(name, hang[0] + pad + band + wall))
-        for other, axis in beside:                       # a neighbour's drive's own peak tilts this joint
-            moment[axis] = max(moment[axis], drives.peak(other))
-        i, j = (n for n in range(3) if n != k)           # at the faces: each force across by its lever as well
-        tilt, tipped = (math.hypot(m[i] + reach * force[j], m[j] + reach * force[i]) for m in (bore, moment))
-        margin = structural.MARGIN
-        most = (margin * along, margin * across, margin * tipped)
-        fell = [abs(float(v)) for v in loads[joint].get('crash', ())]
-        crash = fell and max(fell[k] / most[0], math.hypot(fell[i], fell[j]) / most[1],
-                             math.hypot(fell[3 + i] + reach * fell[j], fell[3 + j] + reach * fell[i]) / most[2])
-        journal = float(row['nose_m'][0]) + 2.0 * (play + 1e-3 * kl.WALL + pad + band)
-        rim = bushes.rim(most[2], 0.5 * journal + wall, layers, 1e-3 * kl.WALL, STEP_M)   # bent across its layers
-        inner = 0.5 * journal + wall + rim                   # the faces, past the bush's wall and the cap's rim's
-        outer = bushes.flange(most[0], most[2], inner, allow, least, STEP_M)
-        while bushes.give(bushes.edge(most[0], most[2], inner, outer), soft, outer - inner, pad)[0] > most_strain:
-            outer += STEP_M                                  # wider till the elastomer under the shims bears it
-        long = math.ceil(HALVES_PER_M * bushes.width(most[1], journal, allow, least)) / HALVES_PER_M
-        edge, pull = bushes.edge(most[0], most[2], inner, outer), bushes.pull(most[0], most[2], inner, outer)
-        faces, sleeve = bushes.give(edge, soft, outer - inner, pad), bushes.give(most[1] / (journal * long), soft, long, pad)
-        lever, along_layers = 0.5 * (outer - inner) + 0.5 * clear + play, 1e6 * structural.PAHT_CF[2]
-        thick = bushes.keeper(edge, outer - inner, 0.5 * (outer - inner), along_layers, least, STEP_M)
-        keeper = bushes.keeper(edge, outer - inner, lever, along_layers, least, STEP_M)
-        front = hang[0] + 2.0 * (pad + band + wall) + thick   # the wall; a shim on its elastomer either face
-        out[joint] = {'loads': most, 'journal': journal, 'long': long, 'rim': rim, 'flange': (2.0 * inner, 2.0 * outer),
-                      'thick': thick, 'pressure': (most[1] / (journal * long), edge), 'pull': pull,
-                      'ties': bushes.ties(pull, hold, int(told['ties'])), 'keeper': keeper,
-                      'ring': (inner + play, outer + play + clear + 1e-3 * kl.WALL, front, front + keeper),
-                      'lever': reach,
-                      'drag': bushes.drag(mu, tilt, across, along, 0.5 * journal, bushes.mean(inner, outer)),
-                      'idle': 2.0 * mu * seat * bushes.mean(inner, outer), 'stiff': most[2] * outer / faces[1],
-                      'give': (faces[1], sleeve[1]), 'strain': (faces[0], sleeve[0]), 'play': faces[1] / outer,
-                      'crash': crash or None, 'hung': hang}
+        reach = abs(_plane(name, hang[0] + of.pad + of.band + of.wall))
+        most, tilt, crash = _borne(name, k, beside, loads[joint], reach, (along, across))
+        journal = float(row['nose_m'][0]) + 2.0 * (of.play + 1e-3 * kl.WALL + of.pad + of.band)
+        fit, mean = _fitted(most, journal, hang, of)
+        out[joint] = {**fit, 'lever': reach, 'drag': bushes.drag(of.mu, tilt, across, along, 0.5 * journal, mean), 'crash': crash}
     return out
 
 
