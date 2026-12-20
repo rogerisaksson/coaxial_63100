@@ -17,8 +17,7 @@ FIELDS = (('time', 'd', 1), ('seq', 'q', 1), ('epoch', 'q', 1), ('done', 'q', 'B
           ('delta', 'd', 'J'), ('delta_d', 'd', 'J'), ('ahead', 'd', 'J'), ('scale', 'd', 'J'),
           ('emf', 'd', 'J'),
           ('ohm', 'd', 'J'),
-          ('volts', 'd', 1), ('pair', 'd', 'J'), ('marked', 'q', 1),
-          ('backed', 'q', 1), ('back_to', 'q', 1))
+          ('volts', 'd', 1), ('pair', 'd', 'J'))
 
 
 def _count(spec, joints, buses):

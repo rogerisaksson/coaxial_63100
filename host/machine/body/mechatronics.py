@@ -212,7 +212,10 @@ def compiled(key: str, paths, builder) -> dict[str, Any]:
                 return payload
         except (OSError, ValueError, KeyError):
             pass
-    payload = builder()
+    # as the kept copy reads back, a table's keys in its order: compiled cold, the crafts' weather toured its kinds
+    # in the spec's order and kept, in the alphabet's - the first flight of a tree met another wind than the next
+    kept = _to_json(builder())
+    payload = _from_json(json.loads(json.dumps(kept, sort_keys=True)))
     if any(p.endswith('.py') and s[0] > START_NS for p, s in zip(ordered, sig)):
         COMPILED[key] = (sig, payload)
         return payload
@@ -225,7 +228,7 @@ def compiled(key: str, paths, builder) -> dict[str, Any]:
             os.close(fd)
             raise
         with f:
-            json.dump({'digest': digest, 'payload': _to_json(payload)}, f, sort_keys=True)
+            json.dump({'digest': digest, 'payload': kept}, f, sort_keys=True)
         os.replace(tmp, target)
     except OSError:
         if os.path.exists(tmp):

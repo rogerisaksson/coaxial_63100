@@ -11,7 +11,6 @@ within its clamp (`limit`) as its envelope derates it, and its heat (`machine.bo
 THERMAL_S. Shared state lives in `Block` (`machine.rig.bus_block`).
 """
 import collections
-import copy
 import math
 import os
 import socket
@@ -35,11 +34,6 @@ THREADS_A_LIMB = _BUS['threads_a_limb']
 ACCEL_S = _BUS['accel_s']
 
 HOST = links.LOOPBACK
-
-#: What a mark keeps of a bus's boards (`tools.sim.replay`: `marked` bumped, each bus keeps its
-#: own; `backed` bumped, each goes back to its mark `back_to`).
-MARKED = ('target', 'rate', 'set_at', 'framed', 'accel', 'seen', 'inbox', 'mail', 'heat',
-          'heat_at', 'free_at')
 
 #: A board's reading before its first reply: still, at the room's, nothing spent, gates on.
 QUIET = (0.0, 0.0, heat.AMBIENT_C, 0.0, 1.0, heat.GATES_ON)
@@ -96,7 +90,6 @@ class Segment:
         self.heat, self.heat_at = heat.Heat(self.drives), 0.0
         self.free_at, self.received, self.bad = 0.0, 0, 0
         self.epoch = block.epoch[0]
-        self.snaps, self.marked, self.backed = {}, block.marked[0], block.backed[0]
         self.server = socket.socket()
         try:
             self.server.bind((HOST, 0))
@@ -134,7 +127,6 @@ class Segment:
             self.framed[k], self.accel[k], self.seen[k] = False, 0.0, b.hold[i]
         self.inbox.clear()
         self.mail.clear()
-        self.snaps.clear()
         self.free_at = now
         self.heat, self.heat_at = heat.Heat(self.drives), now
 
@@ -159,21 +151,11 @@ class Segment:
                 self.mail.append((start, unit, gate))
                 self.free_at = start + wire(rtu.GATE_B if gate else rtu.REPLY_B, self.baud, self.prop_s)
 
-    def _marks(self, now):
-        """A reset, a mark kept and a step back to one, where the host asked each since the last step."""
-        b = self.block
-        if b.epoch[0] != self.epoch:
-            self.epoch = b.epoch[0]
+    def _reset(self, now):
+        """Every board at its hold, where the host asked a reset since the last step."""
+        if self.block.epoch[0] != self.epoch:
+            self.epoch = self.block.epoch[0]
             self.hold(now)
-        if b.marked[0] != self.marked:
-            self.marked = b.marked[0]
-            while len(self.snaps) >= 32:
-                self.snaps.pop(next(iter(self.snaps)))
-            self.snaps[self.marked] = copy.deepcopy([getattr(self, k) for k in MARKED])
-        if b.backed[0] != self.backed:
-            self.backed = b.backed[0]
-            for k, v in zip(MARKED, copy.deepcopy(self.snaps[b.back_to[0]])):
-                setattr(self, k, v)
 
     def _landed(self, at, setpoints):
         """A frame's `setpoints` landed at `at`: each board's target, its rate and its rate's between two frames."""
@@ -266,7 +248,7 @@ class Segment:
         torque within its clamp, its heat steps, polls landed are answered with the board's
         state now and gate writes with their echoes."""
         b = self.block
-        self._marks(now)
+        self._reset(now)
         h = self.heat
         self.hear()
         while self.inbox and self.inbox[0][0] <= now:

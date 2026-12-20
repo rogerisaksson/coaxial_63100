@@ -30,7 +30,7 @@ THIGHS = tuple((r, a, b) for seg, r, a, b in figure.BODY if seg == 'thigh')
 #: The robot's hand's capsule (`figure.BODY`): radius, its middle in the hand's frame.
 HAND = next((r, a) for seg, r, a, _b in figure.BODY if seg == 'hand')
 #: The robot's thigh's underside at its knee over the floor, m, its shank plumb on a flat
-#: sole: a seat over it the robot's feet do not set it on (`acts._sought`).
+#: sole: a seat over it the robot's feet do not set it on (`acts_hands.sought`).
 POPLITEAL = figure.ANKLE_H + figure.SHANK - THIGHS[-1][0]
 #: The robot's leg below its knee, the robot's mass's share (its figure's shank, foot and toes): what
 #: a foot it lets go bears resting, 22.7 N of it.
@@ -290,7 +290,7 @@ LEAD = max(float(libm.hypot(*(np.array(figure.fist(dict(_HUNG, spine=sp, left_sh
 
 
 #: How far off the seat `fist` reads a fist `planted` on it at worst, m: a text's point is on the seat within it and
-#: not pressed below it (the hitch presses its own a centimetre under, `acts._sought`: its arms are its own).
+#: not pressed below it (the hitch presses its own a centimetre under, `acts_hands.sought`: its arms are its own).
 READ = max(abs(fist(sh, el + STAND_ELBOW)[0] - ON) for sh, el in (planted(a) for a in (-0.2, -0.14, -0.05, 0.0, 0.1)))
 
 

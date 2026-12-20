@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reusable multi-view face/head reconstruction, stall-driven convergence and FDM export pipeline."""
+"""A head from several views: rebuilt, converged until it stalls, and its FDM plates laid."""
 import argparse
 import concurrent.futures
 import contextlib
@@ -146,7 +146,7 @@ def load_face_refs(ref_dir, views=None):
 
 
 def save_profile(path, name, tuning, hull_data, loops=None, holes=None, mode='panels', *, metrics=None, history=None):
-    """Save a portable face/head profile bundle `.json` reusable without modifying repo source tables."""
+    """Save a head's profile bundle `.json`, used again with no source table touched."""
     packed = fhull.pack_tables_hex(hull_data['head_dr'], hull_data['neck_xz'],
                                    hull_data['panel_grids'], hull_data['front_outer_x'])
     cam_d = {k: [round(float(x), 4) for x in v] for k, v in hull_data['cam_deltas'].items()}
@@ -355,7 +355,7 @@ def _run_stage2(refs, base_grps, best, hull_j, loops_j, lr, ht, *, use_p, sc0, i
 def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', max_rounds=12,
                   patience=3, *, tol=1.5e-4, jobs=None, time_budget_s=600.0, export_print=True,
                   carve_rounds=4, bake=False, full_audit=False):
-    """Run stall-terminating multi-view face/head convergence, save profile bundle and export FDM plates."""
+    """Converge a head on its views until it stalls, save its profile and lay its FDM plates."""
     t_start, out_p = time.perf_counter(), pathlib.Path(out_dir)
     out_p.mkdir(parents=True, exist_ok=True)
     face_name = str(name or pathlib.Path(ref_dir).name).replace(' ', '_')
