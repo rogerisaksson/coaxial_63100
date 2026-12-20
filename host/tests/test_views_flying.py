@@ -366,11 +366,43 @@ def test_a_craft_s_flight_is_kept_as_its_page_lays_it(report):
                  not apart and ports == ['emulator://kept', None, None], (apart, ports))
 
 
+def test_a_flight_still_linking_is_waited_for(report):
+    """`Flying.first` waits while the flight says its linking's steps and calls a silence of `wait_s` a stall: a
+    total cap of 120 s cut Renode's loaded starts still under way (20.8 s from its start to its board on the bus
+    under two busy processes a core, more beside a relay's jobs)."""
+    import time
+    from terminal.views.quad import flying
+
+    class Linking(flying.Flying):
+        """A flight saying a step each 0.05 s for `steps`, then its first state - or nothing more, `silent`."""
+        def __init__(self, steps, silent=False):    # no process: what `first` reads, laid in place
+            self.begun, self.steps, self.silent = time.monotonic(), steps, silent
+
+        def said(self, told=None):
+            k = int((time.monotonic() - self.begun) / 0.05)
+            if k < self.steps:
+                if told is not None:
+                    told(k / self.steps, 'STEP %d' % k)
+                return []
+            return [] if self.silent else [{'t': 0.0}]
+
+        def alive(self):
+            return True
+    got = Linking(10).first(wait_s=0.2)
+    try:
+        Linking(2, silent=True).first(wait_s=0.2)
+        stalled = None
+    except RuntimeError as e:
+        stalled = str(e)
+    report.check('a flight linking 0.5 s past a 0.2 s bound is waited for; one silent 0.2 s is a stall',
+                 got == [{'t': 0.0}] and stalled is not None and 'silent' in stalled, (got, stalled))
+
+
 ROSTER = (test_the_flight_apart_keeps_to_what_is_shown, test_the_page_plays_it_back_never_ahead,
           test_the_frames_leave_on_their_beat, test_a_world_ended_mid_state_is_left_unread,
           test_the_drawing_is_a_frame_ahead, test_a_live_drawing_is_never_waited_for,
           test_a_drawing_whose_worker_ends_is_told_at_once, test_a_wing_flapping_past_a_frame_is_not_smeared,
-          test_a_craft_s_flight_is_kept_as_its_page_lays_it)
+          test_a_craft_s_flight_is_kept_as_its_page_lays_it, test_a_flight_still_linking_is_waited_for)
 
 
 def main(argv=None):

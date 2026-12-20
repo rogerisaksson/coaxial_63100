@@ -87,7 +87,7 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
     clamp, its record's gains commissioning's arithmetic on that motor - on the record's placeholders
     the board's law trips at the first torque -, its own loop on the rotor's speed laid - a slew, the
     pole pairs, the speed's PI -, the rotor at its idle (`spun`) once `go` returns: the flight's
-    command, every board of a side-by-side arming armed (`flying._armed`). An emulated board's bus
+    command, every board of a side-by-side arming armed (`armed.armed`). An emulated board's bus
     piloted by `stood` - every board's STO armed, then the bus's pilot once -, else its own; motor
     profile `profile` (defaulting to the shared `PROFILE`).
     The thermal observer runs on `clock` thermal seconds a second (1 for the flight's own

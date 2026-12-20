@@ -5,7 +5,7 @@ to the wall and no further than its lead past what the page has shown; each step
 it: the frame, its rotors, the flight's instruments. The page plays them back steady
 (`terminal.views.playback`, `blend`): in real time or slower, never run ahead.
 
-    flying = Flying(machine.aircraft.helicopter, terminal.views.helicopter.flight, 2)
+    flying = Flying(machine.aircraft.helicopter, terminal.views.helicopter.flight, 1)
     said = flying.first()                  # the states said before the first frame
     said = flying.said()                   # since the last; the page shows them and says so:
     flying.shown(t)
@@ -16,20 +16,18 @@ import importlib
 import math
 import os
 import sys
-import threading
 import time
 import traceback
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 
 from coaxial import Coaxial63100
 from coaxial.errors import RigError
-from coaxial.simulated.sto import PILOT_VOLTS
 from machine.process import apart
 from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, pull, weather
 from machine.rig.modes import EMULATED, SIMULATED
 from terminal.views.quad import flight as qflight
 from terminal.views.quad.warming import warm_core, warm_tracks
+from terminal.views.quad import armed as arming
 from terminal.views.quad.emulated import Mirrored
 
 #: The flight's loop's least turn while it waits, s.
@@ -41,8 +39,9 @@ FLIGHT = ('stage', 'apex', 'share', 'over', 'lap', 'row', 'cells', 'peak', 'cont
           'crashes')
 AIR = ('kind', 'kept', 'for', 'come', 'blows', 'wind', 'steady')
 
-#: First-state timeout and shutdown share spent closing board links before stopping Renodes.
+#: A flight's longest silence linking, s: Renode's start to its board on the bus 10.5 s quiet, 20.8 loaded.
 FIRST_S = 120.0
+#: The shutdown's share spent closing board links before stopping Renodes.
 _CLOSE_SHARE = 0.45
 
 
@@ -192,55 +191,6 @@ def start_step(rotors, sky, flight, dt, craft=None):
         weather.blown(air, dt)
 
 
-def _armed(flown, rigs, models, side_by_side, told):
-    """(the rotors `flown.arm` armed of `rigs` under `models`, in their order; the first arming's
-    failure, or None): emulated boards `side_by_side` - their arming waits on Renode's clock and its
-    bus, 11 s a board one after another -, each held with its STO armed till every one is and the bus
-    piloted once (`stood`), then each held armed at its rotor's start (`go`) till every one is, then
-    all started at once on that command: started as each was armed, their rotors came up
-    a board's arming's jitter apart. The stand-ins one after another, as they compute; `told` (k, n)
-    as the k-th of n is armed."""
-    outcomes = []
-    if side_by_side:
-        count, lock, armed = len(rigs), threading.Lock(), [0]
-        # Every board's STO armed, then each bus's pilot once from the SIL (the barrier's action) - a board a
-        # Renode, a bus a board; every board armed, then all started.
-        def pilot():
-            for rig in {rig.port: rig for rig in rigs}.values():
-                rig.pilot(PILOT_VOLTS)
-        piloted = threading.Barrier(count, action=pilot)
-        start = threading.Barrier(count)
-
-        def go():
-            with lock:
-                armed[0] += 1
-                told(armed[0], count)
-            start.wait()
-
-        def arm(pair):
-            try:
-                return flown.arm(pair[0], rotor_m=pair[1], go=go, stood=piloted.wait)
-            except BaseException:
-                piloted.abort()   # the others' pilot and start given up: one board short, none flies
-                start.abort()
-                raise
-        with ThreadPoolExecutor(max_workers=count) as pool:
-            futures = [pool.submit(arm, pair) for pair in zip(rigs, models)]
-        outcomes = [(None, f.exception()) if f.exception() is not None else (f.result(), None) for f in futures]
-    else:
-        for k, pair in enumerate(zip(rigs, models), 1):
-            try:
-                outcomes.append((flown.arm(pair[0], rotor_m=pair[1]), None))
-            except BaseException as exc:
-                outcomes.append((None, exc))
-                break
-            told(k, len(rigs))
-    failed = [exc for _rotor, exc in outcomes if exc is not None]
-    return ([rotor for rotor, _exc in outcomes if rotor is not None],
-            next((exc for exc in failed if not isinstance(exc, threading.BrokenBarrierError)), None)
-            or next(iter(failed), None))
-
-
 class Flight:
 
     """A craft's flight as `apart.paced` steps it: its time `t`, its `epoch` - begun again each
@@ -278,7 +228,7 @@ class Flight:
                 opened.append(Coaxial63100(port=buses[u - 1], unit=u, execution_mode=EMULATED).open()
                               if emu else Coaxial63100(execution_mode=SIMULATED).open())
                 told(0.50 + 0.06 * u / count, 'BOARD %d OF %d ON THE BUS' % (u, count))
-            self.rotors, failed = _armed(flown, opened, models, emu,
+            self.rotors, failed = arming.armed(flown, opened, models, emu,
                                          lambda k, n: told(0.56 + 0.40 * k / n, '%d OF %d BOARDS ARMED' % (k, n)))
             if failed is not None:
                 raise failed
@@ -428,17 +378,23 @@ class Flying(apart.Apart):
         return [state for state in out if 'linking' not in state]
 
     def first(self, wait_s=FIRST_S, told=None):
-        """The states said up to the first, waited for `wait_s` s at the most; its linking's steps
-        `told` (share, words) as they come."""
-        until = time.monotonic() + wait_s
-        while time.monotonic() < until:
-            out = self.said(told)
+        """The states said up to the first, waited for while the flight says its linking's steps (`told` share,
+        words), `wait_s` s of silence at the most."""
+        heard = time.monotonic()
+
+        def step(share, words):
+            nonlocal heard
+            heard = time.monotonic()
+            if told is not None:
+                told(share, words)
+        while time.monotonic() < heard + wait_s:
+            out = self.said(step)
             if out:
                 return out
             if not self.alive():
                 raise RuntimeError('the flight ended before saying a state')
             time.sleep(0.02)
-        raise RuntimeError('the flight said nothing in %.0f s' % wait_s)
+        raise RuntimeError('the flight went silent %.0f s while linking' % wait_s)
 
     def close(self, wait=1.0, told=None):
         """The flight stopped (`apart.Apart.close`), waited on while its closing says its steps - each
