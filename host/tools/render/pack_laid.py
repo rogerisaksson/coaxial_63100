@@ -99,35 +99,46 @@ def drawn():
     return out
 
 
+def _chest():
+    """[(tri, colour)] of what the pack rides beside at rest, the joint's frame: the two pectoral drives, the neck's sketch
+    and the trunk's chest."""
+    import numpy as np
+    from tools.render import neck_mount as nm, shoulder_rolled as sr, trunk_clamped as tc, trunk_laid as tl
+    under = np.array((0.0, tl.raised(), 0.0))                                # the torso's anchor under the joint
+    chest = [(tri - under, c) for side in (False, True) for tri, c in sr.chest(0.0, side)['pectoral']]
+    chest += [(tri - under, c) for part in nm.posed(low=tc.seat()).values() for tri, c in part]
+    return chest + [t for part in tc.links()['chest'].values() for t in part]
+
+
+def _aired(there):
+    """The least air, m, between the pack's tris `there`, the joint's frame, and what stays with the pelvis, the cross and
+    the rods, POSES across each way of the trunk's travel."""
+    import numpy as np
+    from scipy.spatial import KDTree
+    from tools.render import knee_mount as km, trunk_clamped as tc, trunk_laid as tl
+    points, (rolls, pitches), air = km._points(there, STEP_M), tl.travel(), math.inf
+    stood = [t for link in ('pelvis', 'hips') for part in tc.links()[link].values() for t in part]
+    for roll in np.linspace(*rolls, POSES):
+        for pitch in np.linspace(*pitches, POSES):
+            still = [t for (link, _name), part in tc.moved(float(roll), float(pitch)).items() if link != 'chest' for t in part]
+            turn = tl.turn(float(roll), float(pitch))[1]
+            air = min(air, float(KDTree(km._points(still + stood, STEP_M)).query(points @ turn.T)[0].min()))
+    return air
+
+
 def checked():
     """{'cells', 'box': mm, 'crossing': triangle pairs of the pack through the chest's parts at rest, 'air': the
     least the pack stands off what stays with the pelvis, the cross and the rods through the trunk's travel, mm}:
     None where no pack is laid."""
     import numpy as np
-    from scipy.spatial import KDTree
-    from tools.render import clips, knee_mount as km, neck_mount as nm, shoulder_rolled as sr
-    from tools.render import trunk_clamped as tc, trunk_laid as tl
+    from tools.render import clips, trunk_laid as tl
     lay = laid()
     if lay is None:
         return None
-    pack = [t for part in drawn().values() for t in part]
-    under = np.array((0.0, tl.raised(), 0.0))                                # the torso's anchor under the joint
-    there = [(tri - under, c) for tri, c in pack]                            # the pack in the joint's frame
-    chest = [(tri - under, c) for side in (False, True) for tri, c in sr.chest(0.0, side)['pectoral']]
-    chest += [(tri - under, c) for part in nm.posed(low=tc.seat()).values() for tri, c in part]
-    chest += [t for part in tc.links()['chest'].values() for t in part]
-    points = km._points(there, STEP_M)
-    (r0, r1), (p0, p1) = tl.travel()
-    air = math.inf
-    for roll in np.linspace(r0, r1, POSES):
-        for pitch in np.linspace(p0, p1, POSES):
-            moved = tc.moved(float(roll), float(pitch))
-            still = [t for (link, name), part in moved.items() if link != 'chest' for t in part]
-            still += [t for link in ('pelvis', 'hips') for part in tc.links()[link].values() for t in part]
-            turn = tl.turn(float(roll), float(pitch))[1]
-            air = min(air, float(KDTree(km._points(still, STEP_M)).query(points @ turn.T)[0].min()))
+    under = np.array((0.0, tl.raised(), 0.0))
+    there = [(tri - under, c) for part in drawn().values() for tri, c in part]    # the pack in the joint's frame
     return {'cells': lay['cells'], 'box': [round(1e3 * v, 1) for v in lay['box']],
-            'crossing': clips.crossed(there, chest), 'air': round(1e3 * air, 1)}
+            'crossing': clips.crossed(there, _chest()), 'air': round(1e3 * _aired(there), 1)}
 
 
 if __name__ == '__main__':

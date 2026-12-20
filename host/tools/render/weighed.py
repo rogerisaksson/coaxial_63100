@@ -92,51 +92,74 @@ def frames():
     return out
 
 
-def stood():
-    """[(piece, the link it rides, its sides, (n, 3, 3) its triangles in the pelvis's frame)]: every printed piece
-    where the whole stands it, the robot at rest."""
+def _put(tris, at, segment, pivot):
+    """(n, 3, 3): a sketch's `tris` in a segment's frame laid in the pelvis's (`frames`), as `robot_built._put`."""
     import numpy as np
-    from machine.body.figure import THIGH
-    from machine.errors import MachineError
-    from tools.render import arm_worn as aw, clamped as cl, hip_frame as hf, leaves, neck_mount as nm, prints
-    from tools.render import shoulder_rolled as sr, trunk_clamped as tc, trunk_laid as tl
-    at = frames()
+    return np.array([tri for tri, _c in tris]) @ at[segment][0].T + at[pivot][1]
 
-    def put(tris, segment, pivot):                         # `robot_built._put`: a sketch in a segment's frame
-        return np.array([tri for tri, _c in tris]) @ at[segment][0].T + at[pivot][1]
+
+def _leg(at):
+    """`stood`'s rows of the leg's pieces, the hip's frame the knee's, THIGH up it."""
+    from machine.body.figure import THIGH
+    from tools.render import leaves, prints
     out = []
     for name, sketch, parts, _way, _count in prints.PIECES:
         tris, rides = prints.piece(name)[0], LEG[sketch]
         if name == FOOT[0]:
             tris, rides = [(t, c) for t, c in prints._drawn()[sketch][FOOT[1]] if tuple(c) in prints.PRINTED], FOOT[2]
-        elif sketch in ('pelvis', 'yaw', 'roll', 'thigh'):   # the hip's frame: the knee's, THIGH up it
+        elif sketch in ('pelvis', 'yaw', 'roll', 'thigh'):
             tris = [(t + (0.0, THIGH, 0.0), c) for t, c in tris]
         elif sketch == 'rods':                             # a rod's own frame (`prints._drawn`), undone
             spot, axes, _span = leaves.frame(parts[0].split(' ', 1)[1])
             tris = [(t @ axes + spot, c) for t, c in tris]
-        out.append((FOOT[1] if name == FOOT[0] else name, rides, 2, put(tris, 'left_thigh', 'left_shank')))
-    joint, held = np.asarray(tl.joint()[0], float), tl.cranked(0.0, 0.0)
+        out.append((FOOT[1] if name == FOOT[0] else name, rides, 2, _put(tris, at, 'left_thigh', 'left_shank')))
+    return out
+
+
+def _trunk(at):
+    """`stood`'s rows of the trunk's pieces, its cranks' on their drives where their rods hold them (`tc.posed`)."""
+    import numpy as np
+    from machine.errors import MachineError
+    from tools.render import clamped as cl, hip_frame as hf, prints, trunk_clamped as tc, trunk_laid as tl
+    out, (joint, held) = [], (np.asarray(tl.joint()[0], float), tl.cranked(0.0, 0.0))
     if held is None:
         raise MachineError('the trunk upright: a rod does not reach its crank')
     for name, _sketch, parts, _way, count in prints.trunk():
         tris, link = prints.piece(name)[0], tc.printed()[0][parts[0]][0]
-        if 'crank' in link:                                # on its drive, where its rod holds it (`tc.posed`)
+        if 'crank' in link:
             tris = hf.put(cl.tilted(tris, held[0][0] - math.radians(tl.CRANK[1]), tl.HUB[1:]), tl.turn(0.0, 0.0)[1])
-        out.append((name, TRUNK[link], count, put([(t + joint, c) for t, c in tris], 'pelvis', 'pelvis')))
+        out.append((name, TRUNK[link], count, _put([(t + joint, c) for t, c in tris], at, 'pelvis', 'pelvis')))
+    return out
+
+
+def _upper(at):
+    """`stood`'s rows of the upper body's pieces, each laid as its sketch's frame stands (UPPER): the elbow's on the page
+    (`arm_worn.arm`), the shoulder's turned about the arm's line, the bay's both sides' cups as the neck's sketch lays
+    them, the torso's, the pectoral's drive's at its axis."""
+    from tools.render import arm_worn as aw, neck_mount as nm, prints, shoulder_rolled as sr
     turn, shift, _bend = aw.placing()
-    shoulder, (cx, cy) = aw.laid(False, ())[1], sr.pectoral()['xy']
+    shoulder, (cx, cy), out = aw.laid(False, ())[1], sr.pectoral()['xy'], []
     for name, _way, count in prints.UPPER_PIECES:
         tris, (frame, rides) = prints.piece('upper ' + name)[0], UPPER[name]
-        if frame == 'elbow':                               # `arm_worn.arm`: the elbow's sketch on the page
-            laid_ = put([((t + shift) @ turn, c) for t, c in tris], 'left_upper_arm', 'left_forearm')
-        elif frame == 'shoulder':                          # the shoulder's, turned about the arm's line
-            laid_ = put([(t * (-1.0, 1.0, -1.0) + shoulder, c) for t, c in tris], 'left_upper_arm', 'left_forearm')
-        elif frame == 'bay':                               # both sides' cups, as the neck's sketch lays them
-            laid_, count = put([(t, c) for t, c in nm.still()[name] if tuple(c) in prints.PRINTED], 'torso', 'torso'), 1
-        else:                                              # the torso's; the pectoral's drive's at its axis
-            laid_ = put([(t + ((cx, cy, 0.0) if frame == 'pectoral' else 0.0), c) for t, c in tris], 'torso', 'torso')
+        if frame == 'elbow':
+            laid_ = _put([((t + shift) @ turn, c) for t, c in tris], at, 'left_upper_arm', 'left_forearm')
+        elif frame == 'shoulder':
+            laid_ = _put([(t * (-1.0, 1.0, -1.0) + shoulder, c) for t, c in tris], at, 'left_upper_arm', 'left_forearm')
+        elif frame == 'bay':
+            cups = [(t, c) for t, c in nm.still()[name] if tuple(c) in prints.PRINTED]
+            laid_, count = _put(cups, at, 'torso', 'torso'), 1
+        else:
+            off_ = (cx, cy, 0.0) if frame == 'pectoral' else 0.0
+            laid_ = _put([(t + off_, c) for t, c in tris], at, 'torso', 'torso')
         out.append(('upper ' + name, rides, count, laid_))
     return out
+
+
+def stood():
+    """[(piece, the link it rides, its sides, (n, 3, 3) its triangles in the pelvis's frame)]: every printed piece
+    where the whole stands it, the robot at rest."""
+    at = frames()
+    return _leg(at) + _trunk(at) + _upper(at)
 
 
 def whole():

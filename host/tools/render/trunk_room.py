@@ -17,6 +17,7 @@ through all its x's (`roomed.outline`) round what it reaches - the keel under th
 the pitch pin and the pins' line -; each print a CAD solid, its slabs stood up their x's (`cad`).
 """
 import functools
+import itertools
 
 from tools.render import roomed
 
@@ -57,7 +58,8 @@ def _sources():
     parts += [('%s %s' % key, tris) for key, tris in trunk_clamped.moved().items()]
     drawn = [part for name, tris in sorted(parts, key=lambda row: row[0]) if tris
              for part in (name, np.round(np.array([t for t, _c in tris], float), 6).tobytes())]
-    return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in (box, _work)] + [
+    own = (box, _drummed, _posed, _filling, _work)
+    return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in own] + [
         H_M, AIR_M, ROLLS, PITCHES, PAD_M, UNDER_M, STEP_M, SLICE_M, SEEN_M, mechatronics.cache_id(), repr(mechatronics.robot())] + drawn
 
 
@@ -72,61 +74,80 @@ def box():
     return (-across, foot - UNDER_M, back), (across, j[1] + tc.EYE_R + 2.0 * H_M, tc.WEB_Z[1])
 
 
-def _work():
-    """{'room', 'lo', 'h'}: the room worked out (minutes). Each pose's parts are filled apart, on a box PAD_M wider
-    than the room's each way so a part that crosses the room's faces still closes: filled together, a part's
-    sweep would close round room no pose of it takes."""
+def _drummed(grid, body, hip):
+    """[x, y, z]: the voxels of the yaw drives' drums, either side: at each SLICE_M of their height as wide about their
+    axis through `hip` as the drive's points `body` (n, 3) reach there."""
     import numpy as np
-    from tools.render import hip_clamped as hc, hip_laid as hl, knee_mount as km, trunk_clamped as tc
-    from tools.render import trunk_laid as tl
-    lo, hi = (np.asarray(v, float) for v in box())
-    grid = roomed.Grid(lo, hi, H_M)
-    pad = H_M * round(PAD_M / H_M)
-    j, hip = (np.asarray(v, float) for v in tl.joint())
-    step, mirror = STEP_M, np.array((-1.0, 1.0, 1.0))
-    near = float(np.linalg.norm(np.clip(hip, lo - pad, hi + pad) - hip)) - 0.010   # turns about the hip, never in
-    occupied = np.zeros(grid.shape, bool)
-    cut = tuple(slice(int(round(pad / H_M)), int(round(pad / H_M)) + n) for n in grid.shape)
-
-    def fill(points, mirrored=True):                            # one pose's parts, filled, onto what is occupied
-        big = roomed.Grid(lo - pad, hi + pad, H_M)
-        for part in (points if isinstance(points, list) else [points]):     # a part at a time: no pose-wide array
-            big.mark(part)
-            if mirrored:
-                big.mark(part * mirror)
-        occupied[...] |= big.closed()[cut]
-    pelvis = hc.links()['pelvis']
-    fill(np.concatenate([km._points(tris, step) for tris in pelvis.values() if tris]) + hip)
     x, y, z = grid.centres()
-    body = np.concatenate([np.array([t for t, _c in pelvis[n]], float).reshape(-1, 3)
-                           for n in ('yaw still', 'yaw band', 'yaw guard', 'yaw lid')]) + hip
+    out = np.zeros(grid.shape, bool)
     for y0 in np.arange(body[:, 1].min(), body[:, 1].max(), SLICE_M):
         at = body[(body[:, 1] >= y0 - 0.001) & (body[:, 1] < y0 + SEEN_M)]
         if len(at):
             reach = float(np.hypot(at[:, 0] - hip[0], at[:, 2] - hip[2]).max())
-            occupied |= ((np.hypot(np.abs(x) - hip[0], z - hip[2]) <= reach) & (y >= y0) & (y < y0 + SLICE_M))
-    links = {}
-    for name in ('yaw', 'roll', 'thigh'):
-        pts = km._points([t for part in hc.links()[name].values() for t in part], step)
-        links[name] = pts[np.linalg.norm(pts, axis=1) >= near]
-    cells, around = sorted(hl.POSED), 5
-    poses = set()
+            out |= ((np.hypot(np.abs(x) - hip[0], z - hip[2]) <= reach) & (y >= y0) & (y < y0 + SLICE_M))
+    return out
+
+
+def _posed():
+    """[(yaw, roll, pitch)] deg, sorted: the poses the scenarios ask of a hip (`hip_laid.POSED`), every second cell and the
+    last, each at its roll's and its yaw's ends, a cell more each way, and their middles."""
+    from tools.render import hip_laid as hl
+    cells, around, poses = sorted(hl.POSED), 5, set()
     for cell in cells[::2] + [cells[-1]]:
         r0, r1, y0, y1 = hl.POSED[cell]
         poses |= {(float(w), float(r), float(cell)) for r in (r0 - around, 0.5 * (r0 + r1), r1 + around)
                   for w in (y0 - around, 0.5 * (y0 + y1), y1 + around)}
-    yaws = sorted({w for w, _r, _p in poses})
-    for w in np.arange(yaws[0], yaws[-1] + 0.1, 2.5):           # the yaw's link and hose through the yaw
-        fill(np.concatenate([links['yaw'] @ hc.turn(float(w), 0.0, 0.0)[0].T,
-                             km._points(hc.slung(float(w), 0.0, 0.0), step)]) + hip)
-    for w, r, p in sorted(poses):                               # the roll's link and the thigh at the poses asked
+    return sorted(poses)
+
+
+def _filling(lo, hi, pad, shape):
+    """(occupied [x, y, z], what fills a pose's `parts` [(n, 3)] into it, a side's and its mirror's unless not `mirrored`):
+    on a box `pad` wider than `lo` to `hi` each way, so a part that crosses the room's faces still closes."""
+    import numpy as np
+    occupied, mirror = np.zeros(shape, bool), np.array((-1.0, 1.0, 1.0))
+    cut = tuple(slice(int(round(pad / H_M)), int(round(pad / H_M)) + n) for n in shape)
+
+    def fill(parts, mirrored=True):
+        big = roomed.Grid(lo - pad, hi + pad, H_M)
+        for part in parts:                                      # a part at a time: no pose-wide array
+            big.mark(part)
+            if mirrored:
+                big.mark(part * mirror)
+        occupied[...] |= big.closed()[cut]
+    return occupied, fill
+
+
+def _work():
+    """{'room', 'lo', 'h'}: the room worked out (minutes). Each pose's parts are filled apart (`_filling`): filled
+    together, a part's sweep would close round room no pose of it takes."""
+    import numpy as np
+    from tools.render import hip_clamped as hc, knee_mount as km, trunk_clamped as tc, trunk_laid as tl
+    lo, hi = (np.asarray(v, float) for v in box())
+    grid = roomed.Grid(lo, hi, H_M)
+    pad = H_M * round(PAD_M / H_M)
+    j, hip = (np.asarray(v, float) for v in tl.joint())
+    near = float(np.linalg.norm(np.clip(hip, lo - pad, hi + pad) - hip)) - 0.010   # turns about the hip, never in
+    occupied, fill = _filling(lo, hi, pad, grid.shape)
+    pelvis = hc.links()['pelvis']
+    fill([np.concatenate([km._points(tris, STEP_M) for tris in pelvis.values() if tris]) + hip])
+    body = np.concatenate([np.array([t for t, _c in pelvis[n]], float).reshape(-1, 3)
+                           for n in ('yaw still', 'yaw band', 'yaw guard', 'yaw lid')]) + hip
+    occupied |= _drummed(grid, body, hip)
+
+    def reaching(name):                                         # a link's points that come as near as the box
+        pts = km._points([t for part in hc.links()[name].values() for t in part], STEP_M)
+        return pts[np.linalg.norm(pts, axis=1) >= near]
+    (yaw, roll, thigh), poses = map(reaching, ('yaw', 'roll', 'thigh')), _posed()
+    for w in np.arange(poses[0][0], poses[-1][0] + 0.1, 2.5):   # the yaw's link and hose through the yaw
+        fill([np.concatenate([yaw @ hc.turn(float(w), 0.0, 0.0)[0].T,
+                              km._points(hc.slung(float(w), 0.0, 0.0), STEP_M)]) + hip])
+    for w, r, p in poses:                                       # the roll's link and the thigh at the poses asked
         turn = hc.turn(w, r, p)
-        fill(np.concatenate([links['roll'] @ turn[1].T, links['thigh'] @ turn[2].T]) + hip)
+        fill([np.concatenate([roll @ turn[1].T, thigh @ turn[2].T]) + hip])
     (r0, r1), (p0, p1) = tl.travel()
-    for r in np.linspace(r0, r1, ROLLS):                        # the chest over the trunk's travel
-        for p in np.linspace(p0, p1, PITCHES):
-            fill([km._points(tris, step) + j for (_link, name), tris in tc.moved(float(r), float(p)).items()
-                  if name != 'pitch pin' and tris], mirrored=False)
+    for r, p in itertools.product(np.linspace(r0, r1, ROLLS), np.linspace(p0, p1, PITCHES)):
+        fill([km._points(tris, STEP_M) + j for (_link, name), tris in tc.moved(float(r), float(p)).items()
+              if name != 'pitch pin' and tris], mirrored=False)     # the chest over the trunk's travel
     return {'room': roomed.free(occupied, H_M, AIR_M), 'lo': grid.lo, 'h': np.array(H_M)}
 
 

@@ -56,6 +56,28 @@ def _sectors(b, r, turning, air):
     return out
 
 
+def _runs(name, p, hip_y, turning, shell):
+    """[(part, (r0, r1, b0, b1, y0, y1))]: a part's points `p` (n, 3) about its yaw axis as sectors (`told`), each BIN_M
+    of its height apart, a run of bins alike one sector; one reaching in to the `shell` (its radius, a printed wall
+    more) in to the axis, but the shell's own."""
+    import numpy as np
+    y, r = p[:, 1] + hip_y, np.hypot(p[:, 0], p[:, 2])
+    b = np.degrees(np.arctan2(p[:, 2], p[:, 0])) % 360.0
+    air = 0.0 if name == 'yaw band' else AIR_M
+    runs: list = []
+    for y0 in np.arange(math.floor(y.min() / BIN_M) * BIN_M, y.max() + BIN_M, BIN_M):
+        sel = (y >= y0) & (y < y0 + BIN_M)
+        for r0, r1, b0, b1 in _sectors(b[sel], r[sel], turning, air) if sel.sum() >= 3 else ():
+            r0 = 0.0 if r0 < shell and name != 'yaw band' else r0
+            s = (round(r0, 4), round(r1 + ROUND_UP_M, 4), math.floor(b0), math.ceil(b1), y0 - air, y0 + BIN_M + air)
+            alike = [n for n, (_q, q) in enumerate(runs) if q[:4] == s[:4] and q[5] >= s[4] - 1e-9]
+            if alike:
+                runs[alike[-1]] = (name, runs[alike[-1]][1][:5] + (s[5],))
+            else:
+                runs.append((name, s))
+    return runs
+
+
 @functools.lru_cache(maxsize=None)
 def told():
     """[(part, (r0, r1, b0, b1, y0, y1))]: every part round the left yaw axis as sectors, m and deg, the pelvis's
@@ -70,26 +92,8 @@ def told():
     out = []
     for link, turning in (('pelvis', False), ('yaw', True)):
         for name, tris in links[link].items():
-            if not tris:
-                continue
-            p = km._points(tris, STEP_M)
-            y, r = p[:, 1] + hip[1], np.hypot(p[:, 0], p[:, 2])
-            b = np.degrees(np.arctan2(p[:, 2], p[:, 0])) % 360.0
-            air = 0.0 if name == 'yaw band' else AIR_M
-            runs: list = []
-            for y0 in np.arange(math.floor(y.min() / BIN_M) * BIN_M, y.max() + BIN_M, BIN_M):
-                sel = (y >= y0) & (y < y0 + BIN_M)
-                if sel.sum() < 3:
-                    continue
-                for r0, r1, b0, b1 in _sectors(b[sel], r[sel], turning, air):
-                    r0 = 0.0 if r0 < shell + wall and name != 'yaw band' else r0
-                    s = (round(r0, 4), round(r1 + ROUND_UP_M, 4), math.floor(b0), math.ceil(b1), y0 - air, y0 + BIN_M + air)
-                    alike = [n for n, (_q, q) in enumerate(runs) if q[:4] == s[:4] and q[5] >= s[4] - 1e-9]
-                    if alike:
-                        runs[alike[-1]] = (name, runs[alike[-1]][1][:5] + (s[5],))
-                    else:
-                        runs.append((name, s))
-            out += runs
+            if tris:
+                out += _runs(name, km._points(tris, STEP_M), hip[1], turning, shell + wall)
     return out
 
 
@@ -144,9 +148,10 @@ def _sources():
     from tools.render import hip_clamped, hip_frame, hip_laid, knee_clamped, roomed, trunk_clamped, trunk_laid
     from tools.render import trunk_rods, trunk_yokes
     mods = (hip_clamped, hip_frame, hip_laid, knee_clamped, roomed, trunk_clamped, trunk_laid, trunk_rods, trunk_yokes)
-    return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in (_sectors, told, _box, stack, _work)] + [
-        AIR_M, BIN_M, GAP_DEG, REACH_M, GRIP_M, GRIP_WEIGHT, MARGINAL, LEAST_M, PIXEL_M, AXIS_M, STEP_M, ROUND_UP_M, mechatronics.cache_id(),
-        repr(mechatronics.robot())]
+    own = (_sectors, _runs, told, _box, stack, _raster, _weighed, _stacked, _work)
+    return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in own] + [
+        AIR_M, BIN_M, GAP_DEG, REACH_M, GRIP_M, GRIP_WEIGHT, MARGINAL, LEAST_M, PIXEL_M, AXIS_M, STEP_M, ROUND_UP_M,
+        mechatronics.cache_id(), repr(mechatronics.robot())]
 
 
 @functools.lru_cache(maxsize=None)
@@ -164,12 +169,10 @@ def ways():
     return {NAMES[k]: (0.0, 1.0 if up else -1.0, 0.0) for k, (_a, _b, up) in enumerate(laid())}
 
 
-def _work():
-    """{'y0', 'y1', 'up'}: the plates' heights worked out (seconds)."""
+def _weighed(breaks):
+    """(i, k) -> (what a plate over the heights `breaks`[i] to [k + 1] keeps - of the room round the housings and of the
+    grip on their shells, weighed GRIP_WEIGHT to a unit of room -, whether it keeps more printed up its bed than down)."""
     import numpy as np
-    low, high = stack()
-    cuts = sorted({round(v, 6) for _n, s in told() for v in s[4:] if low < v < high})
-    breaks = [low] + [v for v in cuts] + [high]
     _x, _z, r, b = _raster()
 
     def section(y0, y1):
@@ -195,48 +198,65 @@ def _work():
                 worth += tall[m] * (cur.sum() + GRIP_WEIGHT * (cur & grips[m]).sum())
             best = max(best, (worth, up))
         return best
-    n, best = len(secs), {}
-    for count in range(1, len(NAMES) + 1):
-        table: dict = {(-1, 0): (0.0, ())}
-        for layers in range(1, count + 1):
-            for k in range(n):
-                for i in range(k + 1):
-                    if breaks[k + 1] - breaks[i] < LEAST_M - 1e-9 or (i - 1, layers - 1) not in table:
-                        continue
-                    worth, up = kept(i, k)
-                    prev = table[(i - 1, layers - 1)]
-                    if prev[0] + worth > table.get((k, layers), (-1.0, ()))[0]:
-                        table[(k, layers)] = (prev[0] + worth, prev[1] + ((breaks[i], breaks[k + 1], up),))
-        found = [table[(n - 1, c)] for c in range(1, count + 1) if (n - 1, c) in table]
-        best[count] = max(found, key=lambda t: t[0])
-        if count > 1 and best[count][0] < (1.0 + MARGINAL) * best[count - 1][0]:
-            best[len(NAMES)] = best[count - 1]
+    return kept
+
+
+def _stacked(breaks, kept, count):
+    """(what they keep (`_weighed`), ((from, to, whether up), ...)) of the best stack of `count` plates or fewer over all the
+    heights `breaks`, none thinner than LEAST_M."""
+    n = len(breaks) - 1
+    table: dict[tuple[int, int], tuple[Any, tuple[Any, ...]]] = {(-1, 0): (0.0, ())}
+    for layers in range(1, count + 1):
+        for k, i in ((k, i) for k in range(n) for i in range(k + 1)):
+            if breaks[k + 1] - breaks[i] < LEAST_M - 1e-9 or (i - 1, layers - 1) not in table:
+                continue
+            (worth, up), prev = kept(i, k), table[(i - 1, layers - 1)]
+            if prev[0] + worth > table.get((k, layers), (-1.0, ()))[0]:
+                table[(k, layers)] = (prev[0] + worth, prev[1] + ((breaks[i], breaks[k + 1], up),))
+    return max([table[(n - 1, c)] for c in range(1, count + 1) if (n - 1, c) in table], key=lambda t: t[0])
+
+
+def _work():
+    """{'y0', 'y1', 'up'}: the plates' heights worked out (seconds): the fewest that each keep MARGINAL more than one
+    fewer."""
+    import numpy as np
+    low, high = stack()
+    breaks = [low] + sorted({round(v, 6) for _n, s in told() for v in s[4:] if low < v < high}) + [high]
+    kept = _weighed(breaks)
+    best = _stacked(breaks, kept, 1)
+    for count in range(2, len(NAMES) + 1):
+        more = _stacked(breaks, kept, count)
+        if more[0] < (1.0 + MARGINAL) * best[0]:
             break
-    lay = best[len(NAMES)][1]
-    return {'y0': np.array([a for a, _b, _u in lay]), 'y1': np.array([c for _a, c, _u in lay]),
-            'up': np.array([u for _a, _c, u in lay])}
+        best = more
+    return {'y0': np.array([a for a, _b, _u in best[1]]), 'y1': np.array([c for _a, c, _u in best[1]]),
+            'up': np.array([u for _a, _c, u in best[1]])}
+
+
+def _cuts(k):
+    """[(r0, r1, b0, b1, from, to)] the sectors that stand within plate `k`'s heights, each from where it stands to the
+    plate's far face - its top printed up its bed, its foot printed down it -, one inside another's cut left out."""
+    y0, y1, up = laid()[k]
+    cuts = [(*s[:4], *((max(s[4], y0), y1) if up else (y0, min(s[5], y1)))) for _name, s in told()
+            if s[5] > y0 + 1e-9 and s[4] < y1 - 1e-9]
+
+    def within(c, o):
+        return (o is not c and o[0] <= c[0] and o[1] >= c[1] and o[4] <= c[4] and o[5] >= c[5]
+                and (c[2] - o[2]) % 360.0 + (c[3] - c[2]) <= (o[3] - o[2]) + 1e-9)
+    return sorted({c for c in cuts if not any(within(c, o) for o in cuts)})
 
 
 def solid(k):
     """Plate `k`'s left half, a CadQuery solid in mm, the pelvis's frame: its box less every sector that stands
-    within its heights, each cut from where it stands to the plate's far face - its top printed up its bed, its
-    foot printed down it - a sector inside another plate's own cut left out; what the cuts part from its body let
-    go."""
+    within its heights, each cut from where it stands to the plate's far face (`_cuts`); what the cuts part from its
+    body let go."""
     import cadquery as cq
     from tools.render import cad, trunk_laid as tl
-    y0, y1, up = laid()[k]
+    y0, y1, _up = laid()[k]
     hip = tl.joint()[1]
     x0, x1, z0, z1 = (1e3 * v for v in _box())
-    plate = cq.Solid.makeBox(x1 - x0, 1e3 * (y1 - y0), z1 - z0, cq.Vector(x0, 1e3 * y0, z0))
-    cuts = []
-    for _name, (r0, r1, b0, b1, s0, s1) in told():
-        if s1 > y0 + 1e-9 and s0 < y1 - 1e-9:
-            lo, hi = (max(s0, y0), y1) if up else (y0, min(s1, y1))
-            cuts.append((r0, r1, b0, b1, lo, hi))
-    kept = [c for c in cuts if not any(o is not c and o[0] <= c[0] and o[1] >= c[1] and o[4] <= c[4] and o[5] >= c[5]
-                                       and (c[2] - o[2]) % 360.0 + (c[3] - c[2]) <= (o[3] - o[2]) + 1e-9 for o in cuts)]
-    body = plate
-    for idx, (r0, r1, b0, b1, lo, hi) in enumerate(sorted(set(kept))):
+    body = cq.Solid.makeBox(x1 - x0, 1e3 * (y1 - y0), z1 - z0, cq.Vector(x0, 1e3 * y0, z0))
+    for idx, (r0, r1, b0, b1, lo, hi) in enumerate(_cuts(k)):
         lo_mm = 1e3 * lo - (0.5 + 0.02 * idx if lo <= y0 + 1e-9 else 0.5)
         hi_mm = 1e3 * hi + (0.5 + 0.02 * idx if hi >= y1 - 1e-9 else 0.5)
         tool: Any = cad.sector(1e3 * r0, 1e3 * r1, b0, b1, lo_mm, hi_mm, at=(1e3 * hip[0], 1e3 * hip[2])).val()
@@ -253,7 +273,8 @@ def parts():
     shift = np.array((0.0, -j[1], -j[2]))
     out = {}
     for k, (y0, y1, up) in enumerate(laid()):
-        tris = cad.drawn('trunk ' + NAMES[k], lambda k=k: solid(k), laid(), told(), _box(), inspect.getsource(solid))
+        tris = cad.drawn('trunk ' + NAMES[k], lambda k=k: solid(k), laid(), told(), _box(), inspect.getsource(_cuts),
+                         inspect.getsource(solid))
         name = 'frame ' + NAMES[k]
         out[name] = [(t + shift, em.FRAME) for t in tris]
         out[name + ' right'] = [((t * (-1.0, 1.0, 1.0))[::-1] + shift, em.FRAME) for t in tris]

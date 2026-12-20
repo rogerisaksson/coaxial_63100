@@ -32,6 +32,22 @@ def _cloud(parts, but=MATED):
     return np.concatenate([km._points(tris, STEP_M) for name, tris in parts.items() if tris and name not in but])
 
 
+def _asked(corners):
+    """(the pitches, the rolls of a cell, the yaws of one), deg, the poses the scenarios ask are tried at: from the deepest
+    fold to the farthest swing back, a cell more of roll and yaw each way - with `corners` the ends alone."""
+    pad = legload.CELL_DEG
+
+    def span(cell, k):
+        lo, hi = hl.POSED[cell][k] - pad, hl.POSED[cell][k + 1] + pad
+        return (lo, hi) if corners else range(lo, hi + pad, pad)
+    fold, back = hl.TURNED[0] - 1.0, hl.TURNED[1] + 1.0
+    pitches = [fold] + [float(c) for c in sorted(hl.POSED) if fold < c < back] + [back]
+    if corners:
+        wide = max(hl.POSED, key=lambda c: hl.POSED[c][1]), min(hl.POSED, key=lambda c: hl.POSED[c][0])
+        pitches = sorted({fold, back, 0.0} | {max(float(c), fold) for c in wide})
+    return pitches, lambda cell: span(cell, 0), lambda cell: span(cell, 2)
+
+
 def clear(log=None, corners=False):
     """{(still link, turning link): (least air m - CELL_M where none nearer -, (yaw, roll, pitch) deg there)} over the
     poses the scenarios ask - from the deepest fold to the farthest swing back (`hip_laid.TURNED`, a degree more),
@@ -42,43 +58,28 @@ def clear(log=None, corners=False):
     import numpy as np
     clouds = {name: _cloud(parts) for name, parts in hc.links().items()}
     trees = {name: km.tree(points) for name, points in clouds.items()}
-    pad = legload.CELL_DEG
-
-    def rolls(cell):
-        lo, hi = hl.POSED[cell][0] - pad, hl.POSED[cell][1] + pad
-        return (lo, hi) if corners else range(lo, hi + pad, pad)
-
-    def yaws(cell):
-        lo, hi = hl.POSED[cell][2] - pad, hl.POSED[cell][3] + pad
-        return (lo, hi) if corners else range(lo, hi + pad, pad)
-    fold, back = hl.TURNED[0] - 1.0, hl.TURNED[1] + 1.0
-    pitches = [fold] + [float(c) for c in sorted(hl.POSED) if fold < c < back] + [back]
-    if corners:
-        wide = max(hl.POSED, key=lambda c: hl.POSED[c][1]), min(hl.POSED, key=lambda c: hl.POSED[c][0])
-        pitches = sorted({fold, back, 0.0} | {max(float(c), fold) for c in wide})
+    pitches, rolls, yaws = _asked(corners)
     out = {}
 
-    def tried(pair, moving, matrix, pose):
-        gap = km._least(trees[pair[0]], moving @ matrix.T, CELL_M)
+    def tried(pair, points, pose):
+        gap = km._least(trees[pair[0]], points, CELL_M)
         if gap < out.get(pair, (CELL_M + 1.0, None))[0]:
             out[pair] = (gap, pose)
     for y in sorted({y for c in hl.POSED for y in yaws(c)}):
-        tried(('pelvis', 'yaw'), clouds['yaw'], hc.turn(y)[0], (y, 0, 0))
+        tried(('pelvis', 'yaw'), clouds['yaw'] @ hc.turn(y)[0].T, (y, 0, 0))
     for r in sorted({r for c in hl.POSED for r in rolls(c)}):
-        tried(('yaw', 'roll'), clouds['roll'], hc.turn(0.0, r)[1], (0, r, 0))
+        tried(('yaw', 'roll'), clouds['roll'] @ hc.turn(0.0, r)[1].T, (0, r, 0))
     box = clouds['pelvis'].min(axis=0) - CELL_M, clouds['pelvis'].max(axis=0) + CELL_M
     for p in pitches:
         cell = min(hl.POSED, key=lambda c: abs(c - p))
-        tried(('roll', 'thigh'), clouds['thigh'], hc.turn(0.0, 0.0, p)[2], (0, 0, p))
+        tried(('roll', 'thigh'), clouds['thigh'] @ hc.turn(0.0, 0.0, p)[2].T, (0, 0, p))
         for r in rolls(cell):
-            tried(('yaw', 'thigh'), clouds['thigh'], hc.turn(0.0, r, p)[2], (0, r, p))
+            tried(('yaw', 'thigh'), clouds['thigh'] @ hc.turn(0.0, r, p)[2].T, (0, r, p))
             for y in yaws(cell):
                 moved = clouds['thigh'] @ hc.turn(y, r, p)[2].T
                 close = moved[np.all((moved > box[0]) & (moved < box[1]), axis=1)]
                 if len(close):
-                    gap = km._least(trees['pelvis'], close, CELL_M)
-                    if gap < out.get(('pelvis', 'thigh'), (CELL_M + 1.0, None))[0]:
-                        out[('pelvis', 'thigh')] = (gap, (y, r, p))
+                    tried(('pelvis', 'thigh'), close, (y, r, p))
         if log:
             log('pitch %4d: %s' % (p, '  '.join('%s-%s %.1f' % (a, b, 1e3 * g) for (a, b), (g, _at) in out.items())))
     return out

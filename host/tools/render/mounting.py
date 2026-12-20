@@ -144,9 +144,49 @@ def _holder(holder, can, ring, m0, g0, g1):
     return tris, top
 
 
+def _spigot(tube, deck, apart):
+    """[(triangle, colour)]: the tube's printed spigot on its flange's `deck`, the cables' bore in it and a stretch of the
+    `tube` over it, pulled up where `apart`: known(form: the spigot's tip, m)."""
+    tris = prism(circle(SPIGOT_R, ROUND_N), deck, deck + SPIGOT_M - TIP_M, PRINTED)
+    tris += prism(circle(SPIGOT_R - 0.0012, ROUND_N), deck + SPIGOT_M - TIP_M, deck + SPIGOT_M, PRINTED)
+    tris += prism(circle(BORE_R, 32), deck + SPIGOT_M, deck + SPIGOT_M + SKIN_M, DARK)
+    pull = deck + (PULL_M if apart else 0.0)
+    tris += prism(circle(tube, ROUND_N), pull, pull + TUBE_M, CARBON)
+    return tris + prism(circle(tube - WALL_M, ROUND_N), pull + TUBE_M, pull + TUBE_M + SKIN_M, DARK)
+
+
+def _flanged(holes, deck, sunk, socket, apart):
+    """([(triangle, colour)] round the screws' `holes` on a flange's `deck`: its sleeves or its sunk heads' seats, [...] the
+    screws, lifted where `apart`): known(form: a head's and a shank's holes, shares of the head and m)."""
+    seats, screws, head = [], [], deck - (HEAD_H if sunk else 0.0) + (LIFT_M if apart else 0.0)
+    for at in holes:
+        if sunk:
+            seats += prism(circle(HEAD_R * 1.12, 24, at), deck, deck + SKIN_M, DARK)
+        else:
+            seats += prism(circle(SLEEVE_R, HEAD_N, at), deck, deck + SKIN_M, STEEL)
+            seats += prism(circle(0.0022, 16, at), deck + SKIN_M, deck + MARK_M, DARK)
+        screws += prism(circle(SHANK_R, 16, at), head - SHANK_L, head, SCREW)
+        screws += prism(circle(HEAD_R, 24, at), head, head + HEAD_H, SCREW)
+        screws += prism(_socket(socket, HEAD_R * 0.5) + at, head + HEAD_H, head + HEAD_H + SKIN_M, DARK)
+    return seats, screws
+
+
+def _faced(outline, holes, face, threads):
+    """[(triangle, colour)] on the boss's `face`: its tapped steel ring of the boss's shape, or brass inserts, the screws'
+    `holes` and the cables': known(form: the ring's share of the outline, an M4 insert's and a thread's radius, m)."""
+    if threads == 'ring':
+        tris = prism(outline * 0.9, face - SKIN_M, face + SKIN_M, STEEL)   # the ring, the boss's shape
+        tris += prism(circle(RING_R, 64), face + SKIN_M, face + MARK_M, PRINTED)
+    else:
+        tris = [t for at in holes for t in prism(circle(0.003, 16, at), face - SKIN_M, face + SKIN_M, BRASS)]   # 6 mm
+    for at in holes:
+        tris += prism(circle(0.0021, 16, at), face + MARK_M, face + OVER_M, DARK)
+    return tris + prism(circle(BORE_R, 32), face + MARK_M, face + OVER_M, DARK)   # the cables' hole
+
+
 def scene(look, apart):
     """[(triangle, colour)]: the knee's servo, its holder, the thigh tube's spigot and its screws, `apart` or not.
-    known(form: the boss, the steel ring, the inserts' and the screws' holes, the spigot's tip, m)"""
+    known(form: the boss, m)"""
     import numpy as np
     from machine.body import skeleton
     holder, flange, screws, socket, sunk, threads = LOOKS[look]
@@ -159,45 +199,18 @@ def scene(look, apart):
     tube = float(radii[-1] if isinstance(radii, tuple) else radii)
     tris = cylinder_x(can, mx - mh, mx + mh, SERVO) + cylinder_x(ring, gx - gh, gx + gh, GEAR)
     held, top = _holder(holder, can, ring, mx - mh, gx - gh, gx + gh)
-    tris += held
     offset = math.pi / screws
     outline = _outline(flange, REACH_M, screws, offset)
-    tris += prism(outline, top - 0.002, top + 0.012, PRINTED)            # the boss: flat, no flange of its own
+    tris += held + prism(outline, top - 0.002, top + 0.012, PRINTED)     # the boss: flat, no flange of its own
     face = top + 0.012
     turns = np.arange(screws) * 2.0 * math.pi / screws + offset
     holes = [CIRCLE_R * np.array([math.cos(t), math.sin(t)]) for t in turns]
-    if threads == 'ring':
-        tris += prism(outline * 0.9, face - SKIN_M, face + SKIN_M, STEEL)   # the ring, the boss's shape
-        tris += prism(circle(RING_R, 64), face + SKIN_M, face + MARK_M, PRINTED)
-    else:
-        for at in holes:
-            tris += prism(circle(0.003, 16, at), face - SKIN_M, face + SKIN_M, BRASS)   # an M4 insert, 6 mm
-    for at in holes:
-        tris += prism(circle(0.0021, 16, at), face + MARK_M, face + OVER_M, DARK)
-    tris += prism(circle(BORE_R, 32), face + MARK_M, face + OVER_M, DARK)   # the cables' hole
     base = face + (OFF_M if apart else 0.0)
-    tris += prism(outline, base, base + FLANGE_M, PRINTED)
     deck = base + FLANGE_M
-    for at in holes:
-        if sunk:
-            tris += prism(circle(HEAD_R * 1.12, 24, at), deck, deck + SKIN_M, DARK)
-        else:
-            tris += prism(circle(SLEEVE_R, HEAD_N, at), deck, deck + SKIN_M, STEEL)
-            tris += prism(circle(0.0022, 16, at), deck + SKIN_M, deck + MARK_M, DARK)
-    tris += prism(circle(SPIGOT_R, ROUND_N), deck, deck + SPIGOT_M - TIP_M, PRINTED)
-    tris += prism(circle(SPIGOT_R - 0.0012, ROUND_N), deck + SPIGOT_M - TIP_M, deck + SPIGOT_M, PRINTED)
-    tris += prism(circle(BORE_R, 32), deck + SPIGOT_M, deck + SPIGOT_M + SKIN_M, DARK)
-    pull = deck + (PULL_M if apart else 0.0)
-    tris += prism(circle(tube, ROUND_N), pull, pull + TUBE_M, CARBON)
-    tris += prism(circle(tube - WALL_M, ROUND_N), pull + TUBE_M, pull + TUBE_M + SKIN_M, DARK)
-    head = deck - (HEAD_H if sunk else 0.0) + (LIFT_M if apart else 0.0)
-    for at in holes:
-        tris += prism(circle(SHANK_R, 16, at), head - SHANK_L, head, SCREW)
-        tris += prism(circle(HEAD_R, 24, at), head, head + HEAD_H, SCREW)
-        tris += prism(_socket(socket, HEAD_R * 0.5) + at, head + HEAD_H, head + HEAD_H + SKIN_M, DARK)
-    if way < 0:
-        tris = [(t * np.array([-1.0, 1.0, 1.0]), colour) for t, colour in tris]
-    return tris
+    seats, bolts = _flanged(holes, deck, sunk, socket, apart)
+    tris += (_faced(outline, holes, face, threads) + prism(outline, base, deck, PRINTED) + seats
+             + _spigot(tube, deck, apart) + bolts)
+    return tris if way > 0 else [(t * np.array([-1.0, 1.0, 1.0]), colour) for t, colour in tris]
 
 
 def draw(tris, yaw=35.0, pitch=28.0, px=TILE_PX, half=0.16, centre=(0.0, 0.10, 0.0), cut=None):

@@ -42,7 +42,7 @@ def leads(lay, spot):
         stack = lay[which][0]
         (b0, b1, _r), m0 = stack['board'], stack['motor'][0]
         laid = (b0, b1, (cy, cz), b1 if m0 >= b1 - 1e-9 else b0, TURNS[which])
-        out += boards.leads(*laid, band) + boards.wired(*laid, entry, None, 0.0, True)
+        out += boards.leads(*laid, band) + boards.wired(*laid, entry, None, lid=0.0, tee=True)
     far = lay['pitch'][0]['board'][0] + 0.5 * (lay['pitch'][0]['board'][1] - lay['pitch'][0]['board'][0])
     return out + km.rod(np.array([lay['collar'][2][0], spot[0], spot[1]]), np.array([far, spot[0], spot[1]]), BRANCH_R,
                          tees.PIPE_INK)

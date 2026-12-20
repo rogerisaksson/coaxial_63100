@@ -201,30 +201,41 @@ def trim_leg(leg_tris, foot_y, dressed=False):
         else float(t[:, 1].max()) >= foot_y + KEEL_Y)]
 
 
+def _seat_round(links):
+    """(the roll's drive's parts the net lies on [(name, corners, triangles)], the pelvis's [(corners, triangles)]) of the
+    hip's `links` (`hip_clamped`) and the trunk's, the pelvis's frame."""
+    from machine.body.figure import HIP_DROP, HIP_HALF
+    from tools.render import trunk_clamped as tc, trunk_laid as tl
+    np = _np()
+    hip_spot, at_tr = np.array([HIP_HALF, -HIP_DROP, 0.0]), np.asarray(tl.joint()[0], float)
+
+    def meshed(tris, off):
+        points = np.array(tris).reshape(-1, 3) + off
+        return points, np.arange(len(points)).reshape(-1, 3)
+    drives = []
+    for k in SEAT_STACK:
+        tris = [t for t, _c in (links['yaw'].get(k) or ()) if float(t[:, 2].min()) < NET_Z]
+        drives += [('drive_' + k.replace(' ', '_'), *meshed(tris, hip_spot))] if tris else []
+    hips = [t for ts in links['pelvis'].values() for t, _c in ts]
+    trunk = [t + at_tr for (lk, _n), ts in tc.posed().items() if lk == 'pelvis' for t, _c in ts]
+    return drives, [meshed(ts, off) for ts, off in ((hips, hip_spot), (trunk, 0.0)) if ts]
+
+
 @functools.lru_cache(maxsize=8)
 def _seat_nets_cached(robot):
     """Cached tuple of `(tri, col)` for bilateral buttock honeycomb nets and white rims."""
     from coaxial.graphics import livery, seat
     from coaxial.graphics.lit import PAINTED
     from machine.body.figure import HIP_DROP, HIP_HALF
-    from tools.render import hip_clamped as hc, leg_worn as lw, trunk_clamped as tc, trunk_laid as tl
+    from tools.render import hip_clamped as hc, leg_worn as lw
     _ = robot
-    np = _np()
-    hip_spot, yaw_spot = np.array([HIP_HALF, -HIP_DROP, 0.0]), np.array([HIP_HALF, -HIP_DROP + 0.103, 0.0])
-    links, p3, t3 = hc.links(), lambda ts: np.array(ts).reshape(-1, 3), lambda p: np.arange(len(p)).reshape(-1, 3)
-    drives = [('drive_' + k.replace(' ', '_'), p := p3(ts) + hip_spot, t3(p))
-              for k in SEAT_STACK if (ts := [t for t, _c in (links['yaw'].get(k) or ()) if float(t[:, 2].min()) < NET_Z])]
-    at_tr = np.asarray(tl.joint()[0], float)
-    raw_p = [
-        ([t for ts in links['pelvis'].values() for t, _c in ts], hip_spot),
-        ([t + at_tr for (lk, _n), ts in tc.posed().items() if lk == 'pelvis' for t, _c in ts], 0.0),
-    ]
-    pelvis = [(p := p3(ts) + off, t3(p)) for ts, off in raw_p if ts]
+    yaw_spot = _np().array([HIP_HALF, -HIP_DROP + 0.103, 0.0])
+    drives, pelvis = _seat_round(hc.links())
     c_l, t_l, _u, _m = seat.plate(1.0, (drives, yaw_spot), pelvis)
     rc_l, rt_l, _ru, rm = seat.rim(1.0, (drives, yaw_spot), pelvis)
     c_r, t_r, rc_r, rt_r = c_l * (-1.0, 1.0, 1.0), t_l[:, ::-1], rc_l * (-1.0, 1.0, 1.0), rt_l[:, ::-1]
-    ink, pad = lw.rgb(livery.VOID), PAD
-    cols = [lw.rgb(rm[t[0]]) if int(rm[t[0]]) >= PAINTED else pad for t in rt_l]
+    ink = lw.rgb(livery.VOID)
+    cols = [lw.rgb(rm[t[0]]) if int(rm[t[0]]) >= PAINTED else PAD for t in rt_l]
     return tuple([(c_l[t], ink) for t in t_l] + [(c_r[t], ink) for t in t_r]
                  + [(rc_l[t], col) for t, col in zip(rt_l, cols)] + [(rc_r[t], col) for t, col in zip(rt_r, cols)])
 
@@ -310,6 +321,18 @@ def lit_mesh(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0,
     return np.vstack(pl).astype('f4'), np.vstack(nl).astype('f4'), np.vstack(ul).astype('f4'), np.concatenate(ml).astype(u32), np.vstack(il).astype(u32)
 
 
+def _sleeve_gap(like):
+    """How far the likeness's tee's sleeve ends over the left arm's top, mm: none without a likeness."""
+    from tools.render import robot_built as rb
+    if not like:
+        return 0.0
+    worn = rb.whole(0.0, True, 0.0, 0.0, like=like)
+    arm_y = max(float(t[:, 1].max()) for t, _c in worn['left arm'])
+    sleeve_y = min(float(t[:, 1].min()) for t, _c in worn['garments']
+                   if float(t[:, 0].mean()) > SLEEVE_X and float(t[:, 1].mean()) > SLEEVE_Y)
+    return round(1e3 * max(0.0, sleeve_y - arm_y), 2)
+
+
 def checked():
     """Verify neck manifold, clearance, seat nets, sleeve continuity and builds."""
     from coaxial.graphics import gynoid, likeness
@@ -322,13 +345,9 @@ def checked():
     sc = clips.crossed(wb['seat'], wb['left leg'] + wb['right leg'] + wb['trunk'])
     wsd = rb.whole(0.0, True, 0.0, 0.0, like=None)
     ns = {p[0]: len(p[5][1]) for p in gynoid.body(False, None, lk, True).parts}
-    gap_mm = 0.0
-    if lk:
-        wld = rb.whole(0.0, True, 0.0, 0.0, like=lk)
-        ay = max(float(t[:, 1].max()) for t, _c in wld['left arm'])
-        sy = min(float(t[:, 1].min()) for t, _c in wld['garments'] if float(t[:, 0].mean()) > SLEEVE_X and float(t[:, 1].mean()) > SLEEVE_Y)
-        gap_mm = round(1e3 * max(0.0, sy - ay), 2)
-    ok = (not int(pr_n['open']) and not int(nc) and not int(sc) and len(wb['seat']) >= 1000 and gap_mm <= 0.0
-          and ns.get('skin_neck', 0) > 0 and ns.get('drive_neck', -1) == 0 and 'shoes' in wb and {'garments', 'neck skin', 'shoes'} <= set(wsd))
+    gap_mm = _sleeve_gap(lk)
+    ok = all((not int(pr_n['open']), not int(nc), not int(sc), len(wb['seat']) >= 1000, gap_mm <= 0.0,
+              ns.get('skin_neck', 0) > 0, ns.get('drive_neck', -1) == 0, 'shoes' in wb,
+              {'garments', 'neck skin', 'shoes'} <= set(wsd)))
     return {'ok': ok, 'neck_open': int(pr_n['open']), 'neck_cross': int(nc), 'seat_cross': int(sc), 'seat_tris': len(wb['seat']),
             'skin': ns.get('skin_neck', 0), 'drive': ns.get('drive_neck', -1), 'bare': sorted(wb.keys()), 'sym': sorted(wsd.keys()), 'gap_mm': gap_mm}

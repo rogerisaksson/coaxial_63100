@@ -4,7 +4,7 @@
     bearing = boards.band(slot)                       # where its heatsink lies round its face, rad
     far, near = boards.bus()                          # the bearings its bus's terminals span
     tris = boards.leads(x0, x1, (y, z), back, turn, band_r)    # the motor's phase leads, a lug each
-    tris = boards.wired(x0, x1, (y, z), back, turn, entry, outlet, lid)   # the bus's leads under the guard
+    tris = boards.wired(x0, x1, (y, z), back, turn, entry, outlet, lid=lid)   # the bus's leads under the guard
 
 The board's model is the electronics' own (`electronic_simulations/3d_models/Coaxial 63100.glb`, Draco-packed),
 unpacked once to an OBJ under boards/ beside the tree (BESIDE folders up, as `bells` finds the motors'; else the folder
@@ -23,24 +23,15 @@ import os
 
 from coaxial.graphics.likeness import BESIDE
 from machine.body import mechatronics
+from tools.render import board_sink
 from tools.render import knee_mount as km
 from tools.render import mounting as m
 
 #: The board's finishes as built where the electronics' export colours them otherwise: its soldermask near black (the
 #: export's green) and its press-fit screw terminals tinned (the export's grey).
 FINISHES: dict[tuple[int, ...], tuple[int, ...]] = {(0, 128, 0): (34, 36, 40), (178, 178, 178): (206, 208, 212)}
-#: The board's heatsink, as laid: a straight strip across it over its power stage, SINK_M (wide, long) - between its
-#: middle's hole and its three phase terminals, CUT_M off each, no wider than laid -; its base BASE_M on a gap pad PAD_M
-#: over the parts it lies on, its fins FIN_M thick FIN_PITCH apart up to the board's full height; trimmed RIM_M inside
-#: the rim and CUT_M round what stands taller than its pad, over the parts that keep the most fin (`_sink`);
-#: clear-anodised aluminium; m.
-SINK_M = (0.030, 0.070)
-BASE_M, PAD_M, FIN_M, FIN_PITCH, RIM_M, CUT_M = 0.0015, 0.0005, 0.001, 0.003, 0.002, 0.001
-ALUMINIUM = (168, 172, 178)
-#: The heatsink's cell, m: its fins' thickness and their pitch whole cells.
-CELL_M = 0.001
-#: How far apart the parts under it are sampled, cells: none is missed. The environment's word for the board's folder.
-APART, FOLDER = 0.7, 'COAXIAL_BOARDS'
+#: The environment's word for the board's folder.
+FOLDER = 'COAXIAL_BOARDS'
 #: The room round the board's rim its bus's leads take on their way to its terminals, m: what a cage or a cover
 #: round it keeps.
 LEAD_M = 0.003
@@ -153,57 +144,36 @@ def bus():
 @functools.lru_cache(maxsize=None)
 def _sink(slot):
     """([(tri, colour)], its strip's bearing, rad): the heatsink in the board's own frame (`_model`), its fins up to
-    `slot` m over the bare side; ([], 0) with no model."""
-    import numpy as np
+    `slot` m over the bare side (`board_sink.laid`); ([], 0) with no model."""
     model = _model()
     if model is None:
         return [], 0.0
-    c, shaded, lam, top = model
-    phases = _phases(c, shaded)
-    mid = np.mean([0.5 * (p.min(axis=0) + p.max(axis=0)) for p in phases], axis=0)
-    phi = math.atan2(mid[2], mid[1])                     # toward the phase terminals, over the power stage
-    toward = np.array([math.cos(phi), math.sin(phi)])
-    hole = float(np.hypot(*c[shaded[lam][1].reshape(-1)][:, 1:].T).min())
-    near = min(float((p[:, 1:] @ toward).min()) for p in phases) - CUT_M
-    width = min(SINK_M[0], near - hole - CUT_M)          # between the hole and the terminals, no wider than laid
-    p = km._points([(c[t], 0) for i, (_rgb, tris) in enumerate(shaded) if i != lam for t in tris], APART * CELL_M)
-    p = p[p[:, 0] > top + 1e-4]
-    n = int(round((c[:, 1].max() - c[:, 1].min()) / CELL_M)) + 3
-    grid = np.zeros((n, n))
-    at = np.clip(np.rint(p[:, 1:] / CELL_M).astype(int) + n // 2, 0, n - 1)
-    np.maximum.at(grid, (at[:, 0], at[:, 1]), p[:, 0] - top)
-    u, v = np.meshgrid(near - width + (np.arange(round(width / CELL_M)) + 0.5) * CELL_M,
-                       (np.arange(round(SINK_M[1] / CELL_M)) + 0.5) * CELL_M - 0.5 * SINK_M[1], indexing='ij')
-    y, z = u * math.cos(phi) - v * math.sin(phi), u * math.sin(phi) + v * math.cos(phi)
-    on = np.hypot(y, z) <= 0.5 * (c[:, 1].max() - c[:, 1].min()) - RIM_M
-    cell = (np.clip(np.rint(y / CELL_M).astype(int) + n // 2, 0, n - 1),
-            np.clip(np.rint(z / CELL_M).astype(int) + n // 2, 0, n - 1))
-    reach, best = int(math.ceil(CUT_M / CELL_M)) + 1, None   # the cut, a cell more: the strip lies across the map's
-    for under in np.unique(np.round(grid[cell][on], 4)) + PAD_M:   # each height it may lie on, to 0.1 mm: most fin
-        tall = np.pad(grid > under - PAD_M, reach)
-        tall = np.any([tall[reach + a:tall.shape[0] - reach + a, reach + b:tall.shape[1] - reach + b]
-                       for a in range(-reach, reach + 1) for b in range(-reach, reach + 1)], axis=0)
-        kept = on & ~tall[cell]
-        fins = kept.sum() * (slot - top - under - BASE_M)
-        if best is None or fins > best[0]:
-            best = (fins, kept, float(under))
-    assert best is not None, 'a height tried'
-    _fins, kept, under = best
-    turn = np.array([[math.cos(phi), -math.sin(phi)], [math.sin(phi), math.cos(phi)]])
-    out = []
+    c, shaded, lam, _top = model
+    parts = km._points([(c[t], 0) for i, (_rgb, tris) in enumerate(shaded) if i != lam for t in tris], board_sink.APART_M)
+    return board_sink.laid(slot, model, _phases(c, shaded), parts)
 
-    def blocks(mask, x0, x1):                            # each run of kept cells along the band, a block
-        for i in np.flatnonzero(mask.any(axis=1)):
-            row = np.diff(np.r_[0, mask[i].astype(int), 0])
-            for j0, j1 in zip(np.flatnonzero(row == 1), np.flatnonzero(row == -1)):
-                a, b = u[i, 0] - 0.5 * CELL_M, u[i, 0] + 0.5 * CELL_M
-                s, e = v[i, j0] - 0.5 * CELL_M, v[i, j1 - 1] + 0.5 * CELL_M
-                out.extend(m.prism(np.array([[a, s], [b, s], [b, e], [a, e]]) @ turn.T, x0, x1, ALUMINIUM, axis=0))
-    base = top + under
-    blocks(kept, base, base + BASE_M)
-    fin = (np.arange(u.shape[0]) % round(FIN_PITCH / CELL_M)) < round(FIN_M / CELL_M)
-    blocks(kept & fin[:, None], base + BASE_M, slot)
-    return out, float(phi)
+
+def _middle(part):
+    """A part's corners' (y, z) middle and their top (x), m."""
+    return tuple(float(v) for v in (*(0.5 * (part[:, 1:].min(axis=0) + part[:, 1:].max(axis=0))), part[:, 0].max()))
+
+
+def _shielded(tall, mid, step):
+    """(the shield's terminal, the RS-485's two connectors) among the parts as `tall` as the DC bus's pair, its middle
+    `mid` and half its `step`: the largest a pitch past an end of that pair, and the two alike nearest it."""
+    import itertools
+    import numpy as np
+
+    def side(q):
+        return np.ptp(q[:, 1:], axis=0)
+    past = [q for q in tall if min(float(np.hypot(*(np.array(_middle(q)[:2]) - mid - k * 3.0 * step)))
+                                   for k in (-1.0, 1.0)) < 2.0 * float(np.abs(step).max())]
+    shield = max(past, key=lambda q: float(side(q).prod()))
+    here = np.array(_middle(shield)[:2])
+    twins = [(float(np.hypot(*(0.5 * (np.array(_middle(a)[:2]) + _middle(b)[:2]) - here))), _middle(a), _middle(b))
+             for a, b in itertools.combinations([q for q in tall if q is not shield], 2)
+             if abs(_middle(a)[2] - _middle(b)[2]) < 1e-4 and float(np.abs(side(a) - side(b)).min()) < 1e-4]
+    return shield, list(min(twins)[1:]) if twins else []
 
 
 @functools.lru_cache(maxsize=None)
@@ -212,7 +182,6 @@ def screws():
     the largest part a terminal's pitch past that pair's end -, its RS-485's two connectors' - the two alike
     standing nearest that terminal, the chain in at one and out at the other): [(y, z, x)] each, m in the
     board's own frame - what a lid over it covers whole, what its leads run onto; four empty with no model."""
-    import itertools
     import numpy as np
     model = _model()
     if model is None:
@@ -223,21 +192,11 @@ def screws():
     lo, hi, top = pair[:, 1:].min(axis=0), pair[:, 1:].max(axis=0), float(pair[:, 0].max())
     step = np.where(hi - lo == (hi - lo).max(), 0.25 * (hi - lo), 0.0)      # its two, side by side its long way
     mid = 0.5 * (lo + hi)
-    def at(q):
-        return tuple(float(v) for v in (*(0.5 * (q[:, 1:].min(axis=0) + q[:, 1:].max(axis=0))), q[:, 0].max()))
     tall = [q for rgb, tris in shaded if rgb != FINISHES[(178, 178, 178)] for q in _pieces(c, tris)
             if q[:, 0].max() - laminate > 0.5 * (top - laminate)]
-    def side(q):
-        return np.ptp(q[:, 1:], axis=0)
-    past = [q for q in tall if min(float(np.hypot(*(np.array(at(q)[:2]) - mid - k * 3.0 * step)))
-                                   for k in (-1.0, 1.0)) < 2.0 * float(np.abs(step).max())]
-    shield = max(past, key=lambda q: float(side(q).prod()))                 # the screw terminal, not a connector by it
-    here = np.array(at(shield)[:2])
-    twins = [(float(np.hypot(*(0.5 * (np.array(at(a)[:2]) + at(b)[:2]) - here))), at(a), at(b))
-             for a, b in itertools.combinations([q for q in tall if q is not shield], 2)
-             if abs(at(a)[2] - at(b)[2]) < 1e-4 and float(np.abs(side(a) - side(b)).min()) < 1e-4]
-    return ([at(q) for q in phases], [tuple(float(v) for v in (*(mid + k * step), top)) for k in (-1.0, 1.0)],
-            [at(shield)], list(min(twins)[1:]) if twins else [])
+    shield, serial = _shielded(tall, mid, step)
+    return ([_middle(q) for q in phases], [tuple(float(v) for v in (*(mid + k * step), top)) for k in (-1.0, 1.0)],
+            [_middle(shield)], serial)
 
 
 def _own(at):
@@ -328,7 +287,37 @@ def leads(x0, x1, at, back, turn=0.0, band_r=None):
     return tris if way > 0 else [(tri[::-1], colour) for tri, colour in tris]
 
 
-def wired(x0, x1, at, back, turn, entry, outlet, lid, tee=False):
+def _rounded(rim, a, b, x):
+    """[(x, y, z)] along the circle `rim` round at the height `x` from the bearing `a` to `b`, the shorter way."""
+    import numpy as np
+    sweep = (b - a + math.pi) % (2.0 * math.pi) - math.pi
+    return [(x, rim * math.cos(a + f * sweep), rim * math.sin(a + f * sweep))
+            for f in np.linspace(0.0, 1.0, max(2, int(abs(sweep) / 0.1) + 1))]
+
+
+def _bus_lead(run, k, ink, rim, *, start, door, drop, tee):
+    """[(tri, colour)], the board's own frame: the `k`th of the bus's leads, its `run` ((y, z, top) where it comes on, where
+    it goes on from, its width), in from the bearing `start` round the `rim` and on to the bearing `door`, up its `drop`
+    through the lid - a `tee`'s both ways there -; at a screw, its lugs and that screw's head."""
+    import numpy as np
+    (y, z, top), (v, w, _top), width = run
+    one, on, level = (y, z) == (v, w), top + EYE_M[1] + 0.5 * width, LEAD_M + k * 2.0 * SIGNAL_M
+    come = (drop + _rounded(rim, door, math.atan2(z, y), on + width) if tee
+            else _rounded(rim, start, math.atan2(z, y), level))
+    come += [(on, come[-1][1], come[-1][2]), (on, y, z)]
+    go = [(on + width, v, w)] + _rounded(rim, math.atan2(w, v), door, on + width) + drop[::-1]
+    tris = []
+    for path in ((come,) if tee and one else (come, go)):
+        tris += km.wire([np.array(q) for q in path], 0.5 * width, ink)
+    if one:
+        thick = (1.0 if tee else 2.0) * EYE_M[1]
+        tris += km.rod(np.array([top, y, z]), np.array([top + thick, y, z]), EYE_M[0] * width / BUS_M,
+                        FINISHES[(178, 178, 178)])
+        tris += _screw(top + thick, (y, z), 0.5 * HEAD_M[0] * width / BUS_M)
+    return tris
+
+
+def wired(x0, x1, at, back, turn, entry, outlet, *, lid, tee=False):
     """[(tri, colour)]: the bus's leads under the guard, the board lying as `placed` has it: its power pair, its
     signal pair and its shield's lead in at the bearing `entry` (rad, about the axis) - from the saddle's channel -,
     round the board's rim in the room its leads take (LEAD_M) and in onto the DC bus's two terminals and the
@@ -350,26 +339,12 @@ def wired(x0, x1, at, back, turn, entry, outlet, lid, tee=False):
                                                  -sin * (outlet[0] - at[0]) + cos * (outlet[1] - at[1])])   # its frame
     start = entry - turn
     door = start if hole is None else math.atan2(hole[1], hole[0])           # where the chain goes on
-
-    def round_(a, b, x):                                 # along the rim from the bearing a to b, the shorter way
-        sweep = (b - a + math.pi) % (2.0 * math.pi) - math.pi
-        return [(x, rim * math.cos(a + f * sweep), rim * math.sin(a + f * sweep))
-                for f in np.linspace(0.0, 1.0, max(2, int(abs(sweep) / 0.1) + 1))]
     tris = []
     runs = [(p, p, BUS_M) for p in pair] + [(serial[0], serial[-1], 2.0 * SIGNAL_M), (shield[0], shield[0], SIGNAL_M)]
-    for k, (((y, z, top), (v, w, _top), width), ink) in enumerate(zip(runs, BUS_INKS)):
-        on, level = top + EYE_M[1] + 0.5 * width, LEAD_M + k * 2.0 * SIGNAL_M   # each its own height round the rim
-        drop = [] if hole is None else [(lid, hole[0], hole[1]), (on + width, hole[0], hole[1])]
-        come = drop + round_(door, math.atan2(z, y), on + width) if tee else round_(start, math.atan2(z, y), level)
-        come += [(on, come[-1][1], come[-1][2]), (on, y, z)]
-        go = [(on + width, v, w)] + round_(math.atan2(w, v), door, on + width) + drop[::-1]
-        for path in ((come,) if tee and (y, z) == (v, w) else (come, go)):
-            tris += km.wire([np.array(q) for q in path], 0.5 * width, ink)
-        if (y, z) == (v, w):                             # a screw terminal: its lugs - the chain's two - and screw
-            thick = (1.0 if tee else 2.0) * EYE_M[1]
-            tris += km.rod(np.array([top, y, z]), np.array([top + thick, y, z]), EYE_M[0] * width / BUS_M,
-                            FINISHES[(178, 178, 178)])
-            tris += _screw(top + thick, (y, z), 0.5 * HEAD_M[0] * width / BUS_M)
+    for k, (run, ink) in enumerate(zip(runs, BUS_INKS)):
+        over = run[0][2] + EYE_M[1] + 0.5 * run[2] + run[2]
+        drop = [] if hole is None else [(lid, hole[0], hole[1]), (over, hole[0], hole[1])]
+        tris += _bus_lead(run, k, ink, rim, start=start, door=door, drop=drop, tee=tee)
     tris = [(laid(tri), colour) for tri, colour in tris]
     return tris if way > 0 else [(tri[::-1], colour) for tri, colour in tris]
 

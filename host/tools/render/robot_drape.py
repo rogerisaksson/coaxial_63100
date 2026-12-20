@@ -176,6 +176,22 @@ def _cloth_normals(v, tris, vn0, mats):
     return tris, np.where(norms[inv] > 1e-12, vn_u[inv] / np.maximum(norms[inv], 1e-12), drape_unit(vn0)), vm
 
 
+def _draped(name, verts, obs, bone, torso_y, neck_at, *, like):
+    """A garment's corners `verts` laid outside `obs` round its `bone` (`_garment_bone`): a sleeve with more air, the
+    likeness's shirt with its bust taken in and its collar fitted round the neck."""
+    is_slv, shirt = 'upper_arm' in name or 'sleeve' in name, like and name == 'like_torso'
+    v = _drape_polar(_slim_bust(verts, torso_y) if shirt else verts, obs, bone[0], bone[1],
+                     gap=SLEEVE_GAP_M if is_slv else GAP_M, fall_at=bone[2], max_push=SLEEVE_PUSH_M if is_slv else PUSH_M)
+    return _fit_collar(v, neck_at) if shirt else v
+
+
+def _under(obs_tris):
+    """(n, 3): what lies under the cloth, one point of `obs_tris` in each cube of CELL_M."""
+    np = _np()
+    pts = np.vstack([t for t, _c in obs_tris]) if obs_tris else np.zeros((0, 3))
+    return pts[np.unique(np.floor(pts / CELL_M).astype(np.int64), axis=0, return_index=True)[1]] if len(pts) else pts
+
+
 def draped_clothes(roll=0.0, turn=0.0, flex=0.0, obs_tris=(), like=None, raw=False, t_pose_roll=84.0):
     """Posed garments draped outside `obs_tris` as `(tri, rgb)` list or raw lit-mesh tuples."""
     from tools.render import leg_worn as lw
@@ -185,23 +201,14 @@ def draped_clothes(roll=0.0, turn=0.0, flex=0.0, obs_tris=(), like=None, raw=Fal
         'arms_out': roll, 'left_shoulder': turn, 'right_shoulder': turn, 'left_elbow': flex, 'right_elbow': flex}
     fd = bd._frames(ang, root)
     (pd_, norm_d), ty = bd.pose(ang, root=root, _frames=fd), float(fd[nd.index('torso')][1][1])
-    neck_at = fd[nd.index('neck')][1]
-    pts = np.vstack([t for t, _c in obs_tris]) if obs_tris else np.zeros((0, 3))
-    obs = pts[np.unique(np.floor(pts / CELL_M).astype(np.int64), axis=0, return_index=True)[1]] if len(pts) else pts
+    neck_at, obs = fd[nd.index('neck')][1], _under(obs_tris)
     tout, mout = [], []
-    for name in (CLOTH_LIKE if like else CLOTH_SYM):
-        if name not in nd:
-            continue
+    for name in [n for n in (CLOTH_LIKE if like else CLOTH_SYM) if n in nd]:
         k = nd.index(name)
         (lo, hi), tris = bd.spans[k], bd.parts[k][5][1].copy()
         if tris is None or not len(tris):
             continue
-        a, b, fs = _garment_bone(name, fd, nd)
-        is_slv = 'upper_arm' in name or 'sleeve' in name
-        v = _drape_polar(_slim_bust(pd_[lo:hi], ty) if (like and name == 'like_torso') else pd_[lo:hi], obs, a, b,
-                         gap=SLEEVE_GAP_M if is_slv else GAP_M, fall_at=fs, max_push=SLEEVE_PUSH_M if is_slv else PUSH_M)
-        if like and name == 'like_torso':
-            v = _fit_collar(v, neck_at)
+        v = _draped(name, pd_[lo:hi], obs, _garment_bone(name, fd, nd), ty, neck_at, like=like)
         mats = bd.materials[lo:hi]
         if raw:
             tris, vn, vm = _cloth_normals(v, tris, norm_d[lo:hi], mats)

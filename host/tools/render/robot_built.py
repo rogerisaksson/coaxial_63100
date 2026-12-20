@@ -254,35 +254,36 @@ def whole(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0, li
     return {k: list(v) for k, v in got.items()}
 
 
-def clasped():
-    """{'front_gap', 'back_gap', 'front_lap', 'back_lap', 'front_z', 'back_z', 'in_travel', 'crossing'}: verify both
-    front and back hand-clasp poses stay within shoulder/elbow travel, bring left & right hands to touch at x = 0, and
-    cross no body, pectoral or contralateral arm triangles."""
+def _in_the_way(figure):
+    """[(tri, colour)] of what the clasping arms keep off, the root's frame: the `figure`'s guards, seat and drives
+    (`_figure`), the trunk and its guards, both legs' thighs and hips."""
     import numpy as np
-    from machine.body import drives
     from machine.body.figure import THIGH
-    from tools.render import arm_worn as aw, clips, elbow_mount as em, hip_clamped as hc, knee_mount as km
-    from tools.render import shoulder_laid as sl, shoulder_mount as sm, shoulder_rolled as sr
-    from tools.render import trunk_clamped as tc, trunk_laid as tl, trunk_worn as tw
-    body, names, frames, pos = _figure(False)
-    wanted_body = [n for n in names if n in ('guard_torso', 'guard_left_thigh', 'guard_right_thigh',
-                                             'left_seat', 'right_seat')
-                   or any(n.startswith(p) for p in ('drive_spine', 'gear_spine', 'inv_spine', 'drive_waist',
-                                                    'drive_left_hip', 'drive_right_hip', 'gear_left_hip',
-                                                    'gear_right_hip', 'hung_torso', 'hung_pelvis',
-                                                    'hung_left_thigh', 'hung_right_thigh'))]
-    fig_obs = _extract(body, names, pos, wanted_body)
+    from tools.render import hip_clamped as hc, trunk_clamped as tc, trunk_laid as tl, trunk_worn as tw
+    body, names, _frames, pos = figure
+    stands = ('drive_spine', 'gear_spine', 'inv_spine', 'drive_waist', 'drive_left_hip', 'drive_right_hip', 'gear_left_hip',
+              'gear_right_hip', 'hung_torso', 'hung_pelvis', 'hung_left_thigh', 'hung_right_thigh')
+    wanted = [n for n in names if n in ('guard_torso', 'guard_left_thigh', 'guard_right_thigh', 'left_seat', 'right_seat')
+              or n.startswith(stands)]
     at = np.asarray(tl.joint()[0], float)
-    trunk_obs = _put([(t + at, c) for (link, name), part in tc.posed().items()
-                      if link != 'hips' and name != 'tube' for t, c in part], 'pelvis', 'pelvis')
-    guards_obs = _put([(t + at, c) for t, c in tw.guards()], 'pelvis', 'pelvis')
+    trunk = _put([(t + at, c) for (link, name), part in tc.posed().items()
+                  if link != 'hips' and name != 'tube' for t, c in part], 'pelvis', 'pelvis')
+    guards = _put([(t + at, c) for t, c in tw.guards()], 'pelvis', 'pelvis')
     hip = [((t + (0.0, THIGH, 0.0)), c) for group in ('thigh', 'roll', 'yaw', 'pelvis')
            for ts in hc.links()[group].values() for t, c in ts]
-    hip_obs = _put(hip, 'left_thigh', 'left_shank')
-    body_obs = fig_obs + trunk_obs + guards_obs + hip_obs + _mirrored(hip_obs)
-    turn_p, shift_p, bend_p = aw.placing()
+    hip = _put(hip, 'left_thigh', 'left_shank')
+    return _extract(body, names, pos, wanted) + trunk + guards + hip + _mirrored(hip)
+
+
+def _simple_arm(figure):
+    """([(tri, colour)] of the upper arm down to the elbow, [...] of the forearm - straight -, where the shoulder stands) of
+    the left arm as plain tubes, the elbow a drum, with the `figure`'s guards on both, `arm_worn`'s elbow's frame."""
+    import numpy as np
+    from tools.render import arm_worn as aw, elbow_mount as em, shoulder_rolled as sr
+    body, names, frames, pos = figure
+    turn_p, shift_p, _bend = aw.placing()
     _p, shoulder, wrist = aw.laid(False, ())
-    still_parts, _gear, arm_in, arm_out = em._stack()
+    _still, _gear, arm_in, arm_out = em._stack()
     over = em._laid()[12]
     face_t, face_s = over + em.ARM_SADDLE_M + em.ARM_SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M)
     top, spot_x = float(shoulder[1]) - sr.laid()['down'] - em.ARM_FLANGE_M, (float(shift_p[0] * turn_p[0, 0]), 0.0)
@@ -294,28 +295,37 @@ def clasped():
     gua = [((t - spot_fa) @ turn_ua, c) for t, c in _extract(body, names, pos, ('guard_left_upper_arm',))]
     gfa = [((t - spot_fa) @ turn_fa + np.array([spot_x[0], 0.0, 0.0]), c)
            for t, c in _extract(body, names, pos, ('guard_left_forearm',))]
-    lo_t, hi_t = sl.travel()
-    lo_r, hi_r = sr.TRAVEL
-    lo_e, hi_e = drives.TRAVEL['elbow']
+    return ua + gua + eb, fa + gfa, shoulder
+
+
+def clasped():
+    """{'front_gap', 'back_gap', 'front_lap', 'back_lap', 'front_z', 'back_z', 'in_travel', 'crossing'}: verify both
+    front and back hand-clasp poses stay within shoulder/elbow travel, bring left & right hands to touch at x = 0, and
+    cross no body, pectoral or contralateral arm triangles."""
+    import numpy as np
+    from machine.body import drives
+    from tools.render import arm_worn as aw, clips, knee_mount as km
+    from tools.render import shoulder_laid as sl, shoulder_mount as sm, shoulder_rolled as sr
+    figure = _figure(False)
+    body_obs, (upper, lower, shoulder), bend_p = _in_the_way(figure), _simple_arm(figure), aw.placing()[2]
+    travel = (sl.travel(), sr.TRAVEL, drives.TRAVEL['elbow'])
     pec_still = _put(sr.pectoral_still() + _mirrored(sr.pectoral_still()), 'torso', 'torso')
     out = {'in_travel': True, 'crossing': 0}
     for tag, (turn, roll, flex) in (('front', CLASP_FRONT), ('back', CLASP_BACK)):
-        out['in_travel'] &= (lo_t <= turn <= hi_t and lo_r <= roll <= hi_r and lo_e <= flex <= hi_e)
+        out['in_travel'] &= all(lo <= at <= hi for at, (lo, hi) in zip((turn, roll, flex), travel))
         lh_root = _put(_left_hand_local(flex, turn, roll), 'left_upper_arm', 'left_forearm')
-        xs = np.vstack([t for t, _c in lh_root])[:, 0]
-        zs = np.vstack([t for t, _c in lh_root])[:, 2]
-        x_min = float(xs.min())
+        corners = np.vstack([t for t, _c in lh_root])
+        x_min, zs = float(corners[:, 0].min()), corners[:, 2]
         out[tag + '_gap'] = round(max(0.0, 2e3 * x_min), 2)          # known(both hands' way to the middle, m to mm)
         out[tag + '_lap'] = round(max(0.0, -2e3 * x_min), 2)         # known(both hands' way past it, m to mm)
         out[tag + '_z'] = (round(float(zs.min()), 3), round(float(zs.max()), 3))
-        distal = km.turn(fa + gfa, bend_p * flex) if flex else (fa + gfa)
+        distal = km.turn(lower, bend_p * flex) if flex else lower
         sm_p = sm.posed(turn, roll)
         sh_stage2 = [(t * (-1.0, 1.0, -1.0) + shoulder, c) for k, v in sm_p.items()
                      if k not in ('crossbar', 'clevis', 'span', 'pectoral', 'yoke') for t, c in v]
         sh_yoke = _put([(t * (-1.0, 1.0, -1.0) + shoulder, c) for t, c in sm_p['yoke']],
                        'left_upper_arm', 'left_forearm')
-        l_arm = _put(_pose_arm_local(ua + gua + eb + distal, turn, roll) + sh_stage2,
-                     'left_upper_arm', 'left_forearm') + lh_root
+        l_arm = _put(_pose_arm_local(upper + distal, turn, roll) + sh_stage2, 'left_upper_arm', 'left_forearm') + lh_root
         l_move = l_arm + sh_yoke
         pec = _put(sr.chest(roll, False)['pectoral'] + sr.chest(roll, True)['pectoral'], 'torso', 'torso')
         out['crossing'] += (clips.crossed(l_move, body_obs) + clips.crossed(l_arm, pec)

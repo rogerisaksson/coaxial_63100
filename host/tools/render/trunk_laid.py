@@ -210,6 +210,17 @@ def reached(steps=(5, 9)):
             for a in np.linspace(r0, r1, steps[0]) for b in np.linspace(p0, p1, steps[1])}
 
 
+def _summed(got):
+    """The line that sums up the poses `reached` tells: how many, the least the pair turns there, a rod's most pull, the
+    least of its crank it pulls at, its most lean, how far the cranks turn."""
+    held = [v for v in got.values() if v is not None]
+    least, most = (lambda key: min(v[key] for v in held)), (lambda key: max(v[key] for v in held))
+    return ('%d of %d poses reached; the least pitch %.0f N m, roll %.0f; a rod pulls %.0f N at the most, at %.2f of its '
+            'crank\'s radius at the least; leans %.0f deg at the most; the cranks turn %.0f to %.0f deg from rest'
+            % (len(held), len(got), least('pitch'), least('roll'), most('pull'), least('lever'), most('lean'),
+               min(min(v['cranks']) for v in held), max(max(v['cranks']) for v in held)))
+
+
 def main():
     from machine.body import drives
     got = reached()
@@ -220,12 +231,7 @@ def main():
     for roll in sorted({r for r, _p in got}):
         print('%5.1f  ' % roll + ''.join('%14s' % ('none' if v is None else '%.0f / %.0f' % (v['pitch'], v['roll']))
                                          for v in (got[(roll, p)] for p in pitches)))
-    held = [v for v in got.values() if v is not None]
-    print('%d of %d poses reached; the least pitch %.0f N m, roll %.0f; a rod pulls %.0f N at the most, at %.2f of its '
-          'crank\'s radius at the least; leans %.0f deg at the most; the cranks turn %.0f to %.0f deg from rest'
-          % (len(held), len(got), min(v['pitch'] for v in held), min(v['roll'] for v in held),
-             max(v['pull'] for v in held), min(v['lever'] for v in held), max(v['lean'] for v in held),
-             min(min(v['cranks']) for v in held), max(max(v['cranks']) for v in held)))
+    print(_summed(got))
     return 0
 
 

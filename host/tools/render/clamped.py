@@ -17,6 +17,9 @@ CELL_M, SIDE_M, STRUT_M, RIM_M = 0.008, 0.004, 0.0018, 0.003
 STEP_SHARE, WALL_SHARE = 0.45, 0.4
 #: How many corners a drum and an oval are drawn with, and a slotted cage between its slots.
 ROUND_N, OVAL_N, CAGE_N = 48, 96, 192
+#: Where the saddle's lower edge stands round its band, deg under the axis; how far it eases from the cover's radius to
+#: the band's for their difference.
+SADDLE_DEG, EASE = 75.0, 1.25
 
 
 def hull(stations, step=0.0005):
@@ -29,31 +32,35 @@ def hull(stations, step=0.0005):
     return out
 
 
+def _ended(end, near, way):
+    """A turned profile's end laid anew: the station `end` (x, bore, outside) and the one `near` it along x, `way` (+1 the
+    first end, -1 the last) toward that - the two stations its chamfer stands between, from the end in, where the bore
+    or the outside runs straight on from it, else the end as it is."""
+    (xa, ia, oa), (x1, i1, o1) = end, near
+    long = x1 - xa if way > 0 else xa - x1
+    if not long > 1e-9:
+        return [end]
+    edge = min(EDGE_M, STEP_SHARE * long, WALL_SHARE * (oa - ia))
+    ci, co = abs(i1 - ia) <= 1e-6, abs(o1 - oa) <= 1e-6
+    if not (ci or co):
+        return [end]
+    if way > 0:
+        inside, outside = ia + (i1 - ia) * edge / long, oa + (o1 - oa) * edge / long
+    else:
+        inside, outside = ia - (ia - i1) * edge / long, oa - (oa - o1) * edge / long
+    return [(xa, ia + (edge if ci else 0.0), oa - (edge if co else 0.0)),
+            (xa + way * edge, ia if ci else inside, oa if co else outside)]
+
+
 def turned(stations, slit, colour=em.FRAME, k=ROUND_N, gap=None):
     """A slit clamp band turned to a profile [(x, bore, outside)] rising along x - a step where two stations share an
     x, a cone between two that don't - its straight ends chamfered EDGE_M at 45 degrees without steepening an
     adjacent cone, and only its slit at `slit` (y = r cos) showing; whole round, a ring, with `slit` None; open
     `gap` rad about `slit` where told - a window, no slit."""
-    import numpy as np
-    (xa, ia, oa), (x1, i1, o1) = stations[0], stations[1]
-    (xn, in_, on_), (xb, ib, ob) = stations[-2], stations[-1]
-    head = [(xa, ia, oa)]
-    if x1 - xa > 1e-9:
-        ea = min(EDGE_M, STEP_SHARE * (x1 - xa), WALL_SHARE * (oa - ia))
-        ci, co = abs(i1 - ia) <= 1e-6, abs(o1 - oa) <= 1e-6
-        head = ([(xa, ia + (ea if ci else 0.0), oa - (ea if co else 0.0)),
-                 (xa + ea, ia if ci else ia + (i1 - ia) * ea / (x1 - xa),
-                  oa if co else oa + (o1 - oa) * ea / (x1 - xa))] if ci or co else head)
-    tail = [(xb, ib, ob)]
-    if xb - xn > 1e-9:
-        eb = min(EDGE_M, STEP_SHARE * (xb - xn), WALL_SHARE * (ob - ib))
-        ci, co = abs(ib - in_) <= 1e-6, abs(ob - on_) <= 1e-6
-        tail = ([(xb - eb, ib if ci else ib - (ib - in_) * eb / (xb - xn),
-                  ob if co else ob - (ob - on_) * eb / (xb - xn)),
-                 (xb, ib + (eb if ci else 0.0), ob - (eb if co else 0.0))] if ci or co else tail)
-    laid_out = head + list(stations[1:-1]) + tail
-    gap = (0.0 if slit is None else em.SLIT_M / min(r for _x, r, _o in stations)) if gap is None else gap
     from tools.render import primitives                  # the profile revolved, a CAD solid
+    laid_out = (_ended(stations[0], stations[1], 1.0) + list(stations[1:-1])
+                + _ended(stations[-1], stations[-2], -1.0)[::-1])
+    gap = (0.0 if slit is None else em.SLIT_M / min(r for _x, r, _o in stations)) if gap is None else gap
     solid = primitives.turned(laid_out, (slit or 0.0) + 0.5 * gap, 2.0 * math.pi - gap)
     return [(t, colour) for t in solid]
 
@@ -67,6 +74,31 @@ def honeycomb(inner, outer, x0, x1, colour=em.FRAME, gap=None):
     return [(t, colour) for t in honeycombs.caged(inner, outer, x0, x1, CELL_M, SIDE_M, STRUT_M, edge=0.0015, gap=gap)]
 
 
+def _cuts(slots, inner):
+    """(the bearing the wall is told from, the widest gap's middle between two `slots`, [(its middle from there, a, b, its
+    half width rad)] in order round) of slots [(bearing rad, a, b, width m)] in a wall whose bore is `inner`."""
+    parsed = sorted((b % (2.0 * math.pi), s0, s1, math.asin(min(1.0, 0.5 * w / inner))) for b, s0, s1, w in slots)
+    mids = [b for b, *_r in parsed]
+    gaps = [((mids[(i + 1) % len(mids)] - mids[i]) % (2.0 * math.pi), mids[i]) for i in range(len(mids))]
+    span, after = max(gaps)
+    origin = (after + 0.5 * span) % (2.0 * math.pi)
+    return origin, sorted(((b - origin) % (2.0 * math.pi), s0, s1, h) for b, s0, s1, h in parsed)
+
+
+def _standing(cuts, u0, u1, x0, x1, outer):
+    """[(from at `u0`, from at `u1`, to at `u0`, to at `u1`)]: what a slotted wall from `x0` to `x1` leaves standing between
+    two of its bearings: whole, or either side of the one of `cuts` there, its inner end a 45-degree gable."""
+    um = 0.5 * (u0 + u1)
+    hit = next(((c, s0, s1, h) for c, s0, s1, h in cuts if c - h - 1e-12 <= um <= c + h + 1e-12), None)
+    if hit is None:
+        return [(x0, x0, x1, x1)]
+    c, s0, s1, h = hit
+    rise = outer * h
+    lo0, lo1 = (max(x0, s0 - rise * (1.0 - min(abs(u - c) / h, 1.0))) for u in (u0, u1))
+    hi0, hi1 = (min(x1, s1 + rise * (1.0 - min(abs(u - c) / h, 1.0))) for u in (u0, u1))
+    return ([(x0, x0, lo0, lo1)] if s0 > x0 + 1e-9 else []) + ([(hi0, hi1, x1, x1)] if s1 < x1 - 1e-9 else [])
+
+
 def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME, k=CAGE_N):
     """A solid cage wall round x between `inner` and `outer` from `x0` to `x1`, cut by `slots` [(bearing rad, a, b,
     width m)]: each slot open where `a` reaches `x0` or `b` reaches `x1`, and closed with a 45-degree gable at its
@@ -74,12 +106,7 @@ def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME, k=CAGE_N):
     import numpy as np
     if not slots:
         return m.band_x(inner, outer, x0, x1, colour, k=k)
-    parsed = sorted((b % (2.0 * math.pi), s0, s1, math.asin(min(1.0, 0.5 * w / inner))) for b, s0, s1, w in slots)
-    mids = [b for b, *_r in parsed]
-    gaps = [((mids[(i + 1) % len(mids)] - mids[i]) % (2.0 * math.pi), mids[i]) for i in range(len(mids))]
-    span, after = max(gaps)
-    origin = (after + 0.5 * span) % (2.0 * math.pi)
-    cuts = sorted(((b - origin) % (2.0 * math.pi), s0, s1, h) for b, s0, s1, h in parsed)
+    origin, cuts = _cuts(slots, inner)
     pts = set(np.linspace(0.0, 2.0 * math.pi, k + 1).tolist())
     for c, _s0, _s1, h in cuts:
         pts.update(np.linspace(c - h, c, 5).tolist() + np.linspace(c, c + h, 5).tolist())
@@ -93,16 +120,7 @@ def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME, k=CAGE_N):
         return [(np.array((p0, p1, p2)), colour), (np.array((p0, p2, p3)), colour)]
     tris = []
     for u0, u1 in zip(turns[:-1], turns[1:]):
-        um = 0.5 * (u0 + u1)
-        hit = next(((c, s0, s1, h) for c, s0, s1, h in cuts if c - h - 1e-12 <= um <= c + h + 1e-12), None)
-        spans = [(x0, x0, x1, x1)]
-        if hit is not None:
-            c, s0, s1, h = hit
-            rise = outer * h
-            lo0, lo1 = (max(x0, s0 - rise * (1.0 - min(abs(u - c) / h, 1.0))) for u in (u0, u1))
-            hi0, hi1 = (min(x1, s1 + rise * (1.0 - min(abs(u - c) / h, 1.0))) for u in (u0, u1))
-            spans = ([(x0, x0, lo0, lo1)] if s0 > x0 + 1e-9 else []) + ([(hi0, hi1, x1, x1)] if s1 < x1 - 1e-9 else [])
-        for a0, a1, b0, b1 in spans:
+        for a0, a1, b0, b1 in _standing(cuts, u0, u1, x0, x1, outer):
             tris += quad(pt(a0, outer, u0), pt(a1, outer, u1), pt(b1, outer, u1), pt(b0, outer, u0))
             tris += quad(pt(a0, inner, u0), pt(b0, inner, u0), pt(b1, inner, u1), pt(a1, inner, u1))
             tris += quad(pt(a0, inner, u0), pt(a1, inner, u1), pt(a1, outer, u1), pt(a0, outer, u0))
@@ -112,6 +130,34 @@ def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME, k=CAGE_N):
         tris += quad(pt(xa, inner, c - h), pt(xb, inner, c - h), pt(xb, outer, c - h), pt(xa, outer, c - h))
         tris += quad(pt(xa, inner, c + h), pt(xa, outer, c + h), pt(xb, outer, c + h), pt(xb, inner, c + h))
     return tris
+
+
+
+def saddled(xs, over, top, zs, on, wide):
+    """[(tri, colour)]: a saddle along x over `xs` (from, to), on a band `over` round up to its seat at `top` (y), over z to
+    `zs`[1]: `wide` round as far as `on` - a cover under it -, then eased down onto the band, C1 smooth, 37.6-deg
+    chamfers at its ends. known(form: its outline's corners (y, z), its rings' places and its ends' chamfer, m)"""
+    import numpy as np
+    from tools.render import csg, primitives
+    angs = np.radians(np.linspace(90.0, -SADDLE_DEG, 37))
+
+    def ring_2d(r):
+        arc = [(r * math.cos(a), r * math.sin(a)) for a in angs]
+        pts = [(top, -wide * math.sin(math.radians(SADDLE_DEG))), (top, zs[1] + 0.004), (0.0, wide + 0.008)] + arc
+        return csg.filleted2d(pts, r=0.003)
+
+    step = on + EASE * max(0.0, wide - over)
+    stations = sorted({xs[0], xs[0] + 0.00156, min(on, xs[1] - 0.002),
+                       *np.linspace(min(on, xs[1] - 0.002), min(step, xs[1] - 0.002), 8)[1:],
+                       xs[1] - 0.00156, xs[1]})
+    rings = []
+    for k, x in enumerate(stations):
+        t = 0.0 if x <= on or step <= on + 1e-9 else float(np.clip((x - on) / (step - on), 0.0, 1.0))
+        p2 = ring_2d(wide - (wide - over) * 0.5 * (1.0 - math.cos(math.pi * t)))
+        if k in (0, len(stations) - 1):
+            p2 = csg.inset2d(p2, 0.0012, outer=True)
+        rings.append(np.c_[np.full(len(p2), x), p2])
+    return [(t, em.FRAME) for t in primitives.lofted(rings)]   # a CAD loft through the rings
 
 
 def box(xs, zs):

@@ -79,105 +79,132 @@ def foot():
     return _FOOT.get('face')
 
 
-@functools.lru_cache(maxsize=None)
-def pectoral():
-    """[(tri, colour)]: the left pectoral mount in `torso` m (bed flat at `z = z_top`) as CAD solids
-    (`primitives`) - its collar extruded, its two bells revolved, its two arches lofted through their rings. known(form: the
-    collar's and the bells' outlines round the drive and the legs' rings, m and deg)"""
+def _collar(pec, can, r_in):
+    """[(tri, colour)]: the mount's collar round the drive's `can`, its two legs' roots at the spine, `r_in` its bore:
+    known(form: its outline round the drive, m and deg)."""
     import math
     import numpy as np
-    from tools.render import neck_laid as nl
-    pec, st, lay_n = sr.pectoral(), sr.stack(), nl.laid()
-    (cx, cy), z_top = pec['xy'], pec['band'][1]
-    can, (_sy, sp_z, sp_r) = st['motor'][0], lay_n['seat']
-    r_in, x_min = can + BORE_FIT_M, LEG_X
-    y_top0, y_top1, y_bot0, y_bot1 = TOP_Y0, TOP_Y1, BOT_Y0, BOT_Y1
-    th0, th1 = math.radians(62.0), math.radians(365.0)
+    (cx, cy), z_top, (th0, th1) = pec['xy'], pec['band'][1], (math.radians(62.0), math.radians(365.0))
+
+    def round_(r, angs):
+        return [(cx + r * math.cos(a), cy + r * math.sin(a)) for a in angs]
     ang_hi = np.linspace(math.radians(268.0), th1, 17)
     ang_up = np.linspace(th0, math.radians(102.0), 12)
-    arc_out = ([(cx + BELL_R * math.cos(a), cy + BELL_R * math.sin(a)) for a in ang_up]
-               + [(0.058, y_top1), (x_min, y_top1), (x_min, y_top0)]
-               + [(cx + 0.056 * math.cos(a), cy + 0.056 * math.sin(a))
-                  for a in np.linspace(math.radians(144.0), math.radians(216.0), 17)]
-               + [(x_min, y_bot1), (x_min, y_bot0), (0.058, y_bot0)]
-               + [(cx + BELL_R * math.cos(a), cy + BELL_R * math.sin(a)) for a in ang_hi])
-    arc_in = [(cx + r_in * math.cos(a), cy + r_in * math.sin(a)) for a in np.linspace(th1, th0, 49)]
-    rim = csg.filleted2d(arc_out + arc_in, r=0.003)
-    collar = [(t, em.FRAME) for t in primitives.shaped(rim, (), COLLAR_Z, z_top, 2, 0.0014, 0.0011)]
+    arc_out = (round_(BELL_R, ang_up) + [(0.058, TOP_Y1), (LEG_X, TOP_Y1), (LEG_X, TOP_Y0)]
+               + round_(0.056, np.linspace(math.radians(144.0), math.radians(216.0), 17))
+               + [(LEG_X, BOT_Y1), (LEG_X, BOT_Y0), (0.058, BOT_Y0)] + round_(BELL_R, ang_hi))
+    rim = csg.filleted2d(arc_out + round_(r_in, np.linspace(th1, th0, 49)), r=0.003)
+    return [(t, em.FRAME) for t in primitives.shaped(rim, (), COLLAR_Z, z_top, 2, 0.0014, 0.0011)]
 
-    # Thick 12 mm axisymmetric conical bells (bed-level chamfer kept crisp <=37 deg; top corners rounded).
+
+def _bells(pec, r_in, block):
+    """[(tri, colour)]: the collar's two thick 12 mm axisymmetric conical bells, bed-level chamfer kept crisp <=37 deg, top
+    corners rounded; a `block`'s (`_block`) end at the foot's face: behind it turn the trunk's drives' cranks.
+    known(form: their profile (r, z) and their spans round the drive, m and deg)"""
+    import math
+    (cx, cy), z_top = pec['xy'], pec['band'][1]
     top_rz = list(csg.filleted2d([(BELL_R, 0.062), (0.0580, 0.0235), (0.0566, 0.022), (0.0474, 0.022),
                                   (0.0460, 0.0235), (0.0565, 0.062)], r=0.0015))[1:-1]
-    block = _block()
-    if block is not None:                                # a block's bells end at the foot's face: behind it turn the
-        z_c = max(block[0], 0.062)                       # trunk's drives' cranks
+    if block is not None:
+        z_c = max(block[0], 0.062)
         r_c = 0.0565 - (z_c - 0.062) / (BELL_Z - 0.062) * (0.0565 - r_in)
         top_rz = [(BELL_R, z_c + 0.0015), (0.0670, z_c), (r_c + 0.0015, z_c), (r_c, z_c + 0.0015)]
     rz = [(r_in, z_top - 0.0016), (r_in + 0.0012, z_top), (0.0673, z_top), (BELL_R, z_top - 0.0016)] + top_rz + [(r_in, BELL_Z)]
-    bell_top, bell_bot = ([(t, em.FRAME) for t in primitives.revolved(rz, math.radians(span), math.radians(start), 2,
-                                                                       (cx, cy), 0.0015)]
-                          for span, start in ((39.0, 62.0), (90.0, 270.0)))
+    return [(t, em.FRAME) for span, start in ((39.0, 62.0), (90.0, 270.0))
+            for t in primitives.revolved(rz, math.radians(span), math.radians(start), 2, (cx, cy), 0.0015)]
 
-    r_sp = sp_r + SPINE_FIT_M
-    ang = math.radians(HANG_DEG)
-    sin38, cos38, tan38 = math.sin(ang), math.cos(ang), math.tan(ang)
-    z_t, x_t = sp_z - r_sp * sin38, r_sp * cos38
 
-    def _x_bore(z):
+def _corner_ring(x0, x1, y0, y1, z, r=CORNER_M):
+    """[(x, y, z)]: a leg's rounded rectangle at the height `z`."""
+    import math
+    import numpy as np
+    r = min(r, CORNER_SHARE * (x1 - x0), CORNER_SHARE * (y1 - y0))
+    return [(x + r * math.cos(a), y + r * math.sin(a), z)
+            for x, y, turn in ((x1 - r, y0 + r, -0.5), (x1 - r, y1 - r, 0.0), (x0 + r, y1 - r, 0.5), (x0 + r, y0 + r, 1.0))
+            for a in np.linspace(turn * math.pi, (turn + 0.5) * math.pi, 4)]
+
+
+def _bored(seat):
+    """(the legs' low end z, what their inner face keeps off at a height: the saddle's bore round the spine's tube `seat`
+    (its y, z, radius), hung no more than HANG_DEG)."""
+    import math
+    (_y, sp_z, sp_r), ang = seat, math.radians(HANG_DEG)
+    r_sp, lean = sp_r + SPINE_FIT_M, math.tan(ang)
+    z_t, x_t = sp_z - r_sp * math.sin(ang), r_sp * math.cos(ang)
+
+    def x_bore(z):
         if z >= sp_z + r_sp:
-            return x_min
+            return LEG_X
         if z >= z_t:
-            return max(x_min, math.sqrt(max(0.0, r_sp * r_sp - (z - sp_z) ** 2)))
-        return max(x_min, x_t - (z_t - z) * tan38)
+            return max(LEG_X, math.sqrt(max(0.0, r_sp * r_sp - (z - sp_z) ** 2)))
+        return max(LEG_X, x_t - (z_t - z) * lean)
+    return z_t - (x_t - LEG_X) / lean, x_bore
 
-    def _rect(x0, x1, y0, y1, z, r=CORNER_M):
-        r = min(r, CORNER_SHARE * (x1 - x0), CORNER_SHARE * (y1 - y0))
-        pts = [(x1 - r + r * math.cos(a), y0 + r + r * math.sin(a), z) for a in np.linspace(-0.5 * math.pi, 0.0, 4)]
-        pts += [(x1 - r + r * math.cos(a), y1 - r + r * math.sin(a), z) for a in np.linspace(0.0, 0.5 * math.pi, 4)]
-        pts += [(x0 + r + r * math.cos(a), y1 - r + r * math.sin(a), z) for a in np.linspace(0.5 * math.pi, math.pi, 4)]
-        pts += [(x0 + r + r * math.cos(a), y0 + r + r * math.sin(a), z) for a in np.linspace(math.pi, 1.5 * math.pi, 4)]
-        return pts
 
-    z_aft = z_t - (x_t - x_min) / tan38
+def _foot_ring(pec, block, z, ch, *, x0, x1, y1):
+    """(a block's lower leg's ring at the height `z`, its x from `x0` to `x1` and its top `y1`, its end's chamfer `ch` - its
+    corners where it is the foot's face, kept in _FOOT): under the drive's guard as far as that reaches no higher,
+    deeper toward its foot, inside where the trunk's drives' levers turn."""
+    y0, far, at_foot = BOT_Y0, pec['guard'][1], abs(z - block[0]) < 1e-9
+    if z <= far:
+        y1 = min(y1, pec['xy'][1] - pec['guard'][2] - AIR_M)
+        share = (far - z) / (far - block[0])            # 1 at the foot, none where the guard ends: no step in it
+        y0, x1 = BOT_Y0 - DEEP_M * share, min(x1, NECK_X + (x1 - NECK_X) * (1.0 - min(2.0 * share, 1.0)))
+    low = END_EDGE_M if at_foot else ch
+    if at_foot:
+        _FOOT['face'] = (x0, x1, y0, y1, float(z))
+    return _corner_ring(x0 + low - ch, x1 - low + ch, y0 + low, y1 - low, float(z))
+
+
+def _legs(pec, seat, block):
+    """(the upper leg's rings, the lower's) the two arches are lofted through, from the saddle on the spine's tube `seat` up
+    to the bed: their depth and their width eased from the tube out to the drive; over a `block`'s foot (`_block`) no
+    lower behind it, and the lower leg from its face on: known(form: those heights, the legs' middle and where each
+    is as wide and as deep as at the drive, m)."""
+    import math
+    import numpy as np
+    sp_z, z_top, (z_aft, x_bore) = seat[1], pec['band'][1], _bored(seat)
     zs = np.concatenate([[z_aft, z_aft + 0.0020], np.linspace(z_aft + 0.0036, COLLAR_Z, 16),
                          [z_top - 0.00145, z_top]])
     y_mid = 0.218
-    y_top_sp = max(y_mid, y_top0 - LEG_RISE * (0.0595 - sp_z))
-    y_bot_sp = min(y_mid, y_bot1 + LEG_RISE * (0.0595 - sp_z))
+    y_top_sp = max(y_mid, TOP_Y0 - LEG_RISE * (0.0595 - sp_z))
+    y_bot_sp = min(y_mid, BOT_Y1 + LEG_RISE * (0.0595 - sp_z))
     aft_top = 0.208
-    if block is not None:                                # the saddle over the spine's foot, no lower behind it; the
-        y_top_sp = aft_top = max(y_top_sp, block[1])    # lower arch from its foot's face on
+    if block is not None:
+        y_top_sp = aft_top = max(y_top_sp, block[1])
         zs = np.array(sorted(set(zs.tolist()) | {block[0], block[0] + 0.0020}))
+
+    def eased(z, to):
+        return 0.5 * (1.0 - math.cos(math.pi * float(np.clip((z - sp_z) / (to - sp_z), 0.0, 1.0))))
     top_rings, bot_rings = [], []
     for z in zs:
         ch = END_EDGE_M if abs(z - z_aft) < 1e-6 else (BED_EDGE_M if abs(z - z_top) < 1e-6 else 0.0)
-        x0 = (_x_bore(z) if z < sp_z + r_sp else x_min) + ch
-        t_x = 0.5 * (1.0 - math.cos(math.pi * float(np.clip((z - sp_z) / (0.095 - sp_z), 0.0, 1.0))))
-        x1 = max(0.048 + 0.015 * t_x, x0 + 0.014) - ch
-        t_y = 0.5 * (1.0 - math.cos(math.pi * float(np.clip((z - sp_z) / (0.090 - sp_z), 0.0, 1.0))))
+        x0 = x_bore(z) + ch
+        x1 = max(0.048 + 0.015 * eased(z, 0.095), x0 + 0.014) - ch
         if z >= sp_z:
-            y0_t = y_top_sp + (y_top0 - y_top_sp) * t_y
-            y1_b = y_bot_sp + (y_bot1 - y_bot_sp) * t_y
+            y0_t = y_top_sp + (TOP_Y0 - y_top_sp) * eased(z, 0.090)
+            y1_b = y_bot_sp + (BOT_Y1 - y_bot_sp) * eased(z, 0.090)
         else:
             s_dn = (sp_z - z) / max(sp_z - z_aft, 1e-6)
             y0_t = y_top_sp + (aft_top - y_top_sp) * s_dn
             y1_b = y_bot_sp + (0.228 - y_bot_sp) * s_dn
-        top_rings.append(_rect(x0, _inside(block, float(z), x0, x1, ch), y0_t + ch, y_top1 - ch, float(z)))
+        top_rings.append(_corner_ring(x0, _inside(block, float(z), x0, x1, ch), y0_t + ch, TOP_Y1 - ch, float(z)))
         if block is None:
-            bot_rings.append(_rect(x0, x1, y_bot0 + ch, y1_b - ch, float(z)))
+            bot_rings.append(_corner_ring(x0, x1, BOT_Y0 + ch, y1_b - ch, float(z)))
         elif z >= block[0] - 1e-9:
-            y0_b, far = y_bot0, pec['guard'][1]
-            if z <= far:                                 # under the drive's guard as far as that reaches: no higher,
-                y1_b = min(y1_b, cy - pec['guard'][2] - AIR_M)       # deeper toward its foot, inside the levers
-                share = (far - z) / (far - block[0])    # 1 at the foot, none where the guard ends: no step in it
-                y0_b, x1 = y_bot0 - DEEP_M * share, min(x1, NECK_X + (x1 - NECK_X) * (1.0 - min(2.0 * share, 1.0)))
-            low = END_EDGE_M if abs(z - block[0]) < 1e-9 else ch
-            bot_rings.append(_rect(x0 + low - ch, x1 - low + ch, y0_b + low, y1_b - low, float(z)))
-            if abs(z - block[0]) < 1e-9:
-                _FOOT['face'] = (x0, x1, y0_b, y1_b, float(z))
-    return (collar + bell_top + bell_bot
-            + [(t, em.FRAME) for t in primitives.lofted(top_rings)]
-            + [(t, em.FRAME) for t in primitives.lofted(bot_rings)])
+            bot_rings.append(_foot_ring(pec, block, z, ch, x0=x0, x1=x1, y1=y1_b))
+    return top_rings, bot_rings
+
+
+@functools.lru_cache(maxsize=None)
+def pectoral():
+    """[(tri, colour)]: the left pectoral mount in `torso` m (bed flat at `z = z_top`) as CAD solids
+    (`primitives`) - its collar extruded, its two bells revolved, its two arches lofted through their rings."""
+    from tools.render import neck_laid as nl
+    pec, can, seat, block = sr.pectoral(), sr.stack()['motor'][0], nl.laid()['seat'], _block()
+    r_in = can + BORE_FIT_M
+    out = _collar(pec, can, r_in) + _bells(pec, r_in, block)
+    return out + [(t, em.FRAME) for rings in _legs(pec, seat, block) for t in primitives.lofted(rings)]
 
 
 @functools.lru_cache(maxsize=None)

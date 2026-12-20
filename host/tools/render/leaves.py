@@ -166,75 +166,89 @@ def bump(u):
     return math.sin(math.pi * u) ** 2
 
 
-def laid(kind, pitch=0.0, roll=0.0, lug=None, bow=None):
-    """(leaf, low, up), [(tri, colour)] each: a rod's cartridge - its two blocks, its leaves bowed `bow` (else as
-    printed), its spine and its pad -, its lower end - the stem, the eye on the heel's shaft, its ball - and its
-    head - the neck, the fork round the lever's lug, its bushes and its pin -, the ankle at `pitch` and `roll`, deg.
-    Each laid along the rod's line from its ball, across it toward the leg's outer side and back from it; the
-    fork's cheeks square to x, PLAY_M off the lug's two faces `lug` (x, its inner and its outer), else GAP_X. known(form:
-    the stem's end inside the eye and the cheek's foot up past the pin, shares of their radii)"""
+def _cartridge(slab, long, wide, mids, flank):
+    """[(tri, colour)]: a rod's cartridge printed flat, `slab` laying each outline (up the rod, out of its line): its two
+    blocks `wide` either side, its leaves round into both about `mids` [a leaf's bow up the way] and its spine on
+    their flanks (`flank`: (a share of the way up, its half width)) with its pad at its end."""
     import numpy as np
-    pin, _bend, ball, _turn = ends(kind, pitch, roll)
-    s, out = sizes(), math.copysign(1.0, pin[0])
-    n, w, t, a0, long = s['n'], s['w'], s['t'], s['a'] if bow is None else bow, s['l']
-    at, axes, span = frame(kind, pitch, roll)
-    along, side = axes[1], axes[2]
-
-    def slab(outline, h0, h1, colour=em.FRAME):
-        """A profile [(up the rod, out)] from `h0` to `h1` back from the rod's line."""
-        return [(tri @ axes + at, c) for tri, c in foot.slab(outline, h0, h1, colour)]
-    half, pitch_m = n // 2, t + AIR_M
-    wide = ROOT_M + (half - 1) * pitch_m + 0.5 * t + PAST_M          # a block's half width
-    base, top = LOW_M + BLOCK_M, LOW_M + BLOCK_M + long
-    face, deep = -0.5 * w, 0.5 * w
-    leaf = slab([(LOW_M, -wide), (LOW_M, wide), (base, wide), (base, -wide)], face, deep)
-    leaf += slab([(top, -wide), (top, wide), (top + BLOCK_M, wide), (top + BLOCK_M, -wide)], face, deep)
+    base, t = LOW_M + BLOCK_M, sizes()['t']
+    top = base + long
+    leaf = slab([(LOW_M, -wide), (LOW_M, wide), (base, wide), (base, -wide)])
+    leaf += slab([(top, -wide), (top, wide), (top + BLOCK_M, wide), (top + BLOCK_M, -wide)])
     us = np.linspace(0.0, 1.0, 33)
-    for way in (1.0, -1.0):
-        for j in range(half):
-            mid = [way * (ROOT_M + j * pitch_m + a0 * bump(u)) for u in us]
-            fat = [0.5 * t + ROUND_M - math.sqrt(ROUND_M ** 2 - (ROUND_M - d) ** 2)
-                   for d in (min(u * long, (1.0 - u) * long, ROUND_M) for u in us)]    # round into both roots
-            leaf += slab([(base + u * long, m + f) for u, m, f in zip(us, mid, fat)]
-                         + [(base + u * long, m - f) for u, m, f in zip(us, mid, fat)][::-1], face, deep)
-    pull, push = stops()['pull'][0], stops()['push'][1]
-    ups = np.linspace(0.0, 1.0 - push / long, 25)
-    flank = [ROOT_M + pull * bump(u) - 0.5 * t - PAD_M for u in ups]
-    leaf += slab([(base + u * long, f) for u, f in zip(ups, flank)]
-                 + [(base + u * long, -f) for u, f in zip(ups, flank)][::-1], face, deep)
+    fat = [0.5 * t + ROUND_M - math.sqrt(ROUND_M ** 2 - (ROUND_M - d) ** 2)
+           for d in (min(u * long, (1.0 - u) * long, ROUND_M) for u in us)]    # round into both roots
+    for bow in mids:
+        mid = [bow(u) for u in us]
+        leaf += slab([(base + u * long, m + f) for u, m, f in zip(us, mid, fat)]
+                     + [(base + u * long, m - f) for u, m, f in zip(us, mid, fat)][::-1])
+    ups, side = flank
+    leaf += slab([(base + u * long, f) for u, f in zip(ups, side)] + [(base + u * long, -f) for u, f in zip(ups, side)][::-1])
     end = base + ups[-1] * long
-    leaf += slab([(end, -flank[-1]), (end, flank[-1]), (end + PAD_M, flank[-1]), (end + PAD_M, -flank[-1])],
-                 face, deep, PAD)
-    # The lower end, a print of its own laid on its side: an eye square to the shaft and a stem as wide, up the
-    # rod's line into the lower block.
-    low = slab([(0.6 * EYE_M, -EYE_X), (0.6 * EYE_M, EYE_X), (LOW_M, EYE_X), (LOW_M, -EYE_X)], -STEM_H, STEM_H)
-    low += km.rod(tuple(at - EYE_X * axes[2]), tuple(at + EYE_X * axes[2]), EYE_M, em.FRAME)
-    low += sphere(ball, BALL_M, STEEL)
-    # The head, a print of its own: the neck beside the drive, set back, in over the cartridge; the fork on it.
+    return leaf + slab([(end, -side[-1]), (end, side[-1]), (end + PAD_M, side[-1]), (end + PAD_M, -side[-1])], PAD)
+
+
+def _head(slab, pin, out, side_x, span, *, lug, wide):
+    """[(tri, colour)]: a rod's head, a print of its own: the neck beside the drive, set back, in over the cartridge - its
+    middle out of the rod's line as far as squares it under the fork at `pin` -, and on it the fork's cheeks round the
+    lever's `lug`, their bushes, the pin through them. known(form: the cheek's foot up past the pin, a share of its
+    radius)"""
+    import numpy as np
     inner, outer = lug or (pin[0] - out * (GAP_X - PLAY_M), pin[0] + out * (GAP_X - PLAY_M))
     reach = abs(outer - pin[0]) + PLAY_M + CHEEK_M
-    neck, down = top + BLOCK_M, np.linspace(0.0, 1.0, 17)
+    neck, down = LOW_M + BLOCK_M + sizes()['l'] + BLOCK_M, np.linspace(0.0, 1.0, 17)
+
+    def come(u):
+        """How far in over the cartridge the neck has come `u` m up the rod, 0 square under the fork, 1 over the block."""
+        return min(1.0, max(0.0, (span - STRAIGHT_M - u) / (span - STRAIGHT_M - neck)))
 
     def middle(u):
         """How far out of the rod's line the neck's middle stands `u` m up it: square under the fork, then in."""
-        straight = (pin[0] + out * (reach - 0.5 * NECK_W) - (at + u * along)[0]) / side[0]
-        share = min(1.0, max(0.0, (span - STRAIGHT_M - u) / (span - STRAIGHT_M - neck)))
-        return straight * 0.5 * (1.0 + math.cos(math.pi * share))
+        straight = (pin[0] + out * (reach - 0.5 * NECK_W) - side_x(u)[0]) / side_x(u)[1]
+        return straight * 0.5 * (1.0 + math.cos(math.pi * come(u)))
     path = [neck + f * (span - FORK_M - neck) for f in down]
-    width = [0.5 * NECK_W + (wide - 0.5 * NECK_W) * 0.5 * (1.0 - math.cos(math.pi * min(1.0, max(
-        0.0, (span - STRAIGHT_M - u) / (span - STRAIGHT_M - neck))))) for u in path]
+    width = [0.5 * NECK_W + (wide - 0.5 * NECK_W) * 0.5 * (1.0 - math.cos(math.pi * come(u))) for u in path]
     up = slab([(u, middle(u) + h) for u, h in zip(path, width)]
-              + [(u, middle(u) - h) for u, h in zip(path, width)][::-1], 0.0, HEAD_T)
+              + [(u, middle(u) - h) for u, h in zip(path, width)][::-1])
     feet = [(pin[1] - FORK_M, pin[2]), (pin[1] - FORK_M, pin[2] - HEAD_T), (pin[1] + 0.4 * FORK_R, pin[2] - HEAD_T)]
     cheek = cl.filleted(hull(ring(pin[1:], FORK_R) + feet))
     for face_x, way in ((inner, -out), (outer, out)):
         x0, x1 = sorted((face_x + way * PLAY_M, face_x + way * (PLAY_M + CHEEK_M)))
         up += em._rounded(cheek, x0, x1, em.FRAME, axis=0, r=0.001, steps=1)
         up += km.rod((x0, pin[1], pin[2]), (x1, pin[1], pin[2]), BUSH_R, STEEL)
-    up += km.rod((inner - out * (PLAY_M + CHEEK_M), pin[1], pin[2]), (pin[0] + out * (reach + PIN_PAST_M), pin[1], pin[2]),
-                  SHAFT_M, STEEL)
-    up += km.rod((pin[0] + out * reach, pin[1], pin[2]), (pin[0] + out * (reach + PIN_PAST_M), pin[1], pin[2]),
-                  PIN_HEAD * SHAFT_M, STEEL)
+    past = (pin[0] + out * (reach + PIN_PAST_M), pin[1], pin[2])
+    up += km.rod((inner - out * (PLAY_M + CHEEK_M), pin[1], pin[2]), past, SHAFT_M, STEEL)
+    return up + km.rod((pin[0] + out * reach, pin[1], pin[2]), past, PIN_HEAD * SHAFT_M, STEEL)
+
+
+def laid(kind, pitch=0.0, roll=0.0, lug=None, bow=None):
+    """(leaf, low, up), [(tri, colour)] each: a rod's cartridge - its two blocks, its leaves bowed `bow` (else as
+    printed), its spine and its pad -, its lower end - the stem, the eye on the heel's shaft, its ball - and its
+    head - the neck, the fork round the lever's lug, its bushes and its pin -, the ankle at `pitch` and `roll`, deg.
+    Each laid along the rod's line from its ball, across it toward the leg's outer side and back from it; the
+    fork's cheeks square to x, PLAY_M off the lug's two faces `lug` (x, its inner and its outer), else GAP_X. known(form:
+    the stem's end inside the eye, a share of its radius)"""
+    import numpy as np
+    pin, _bend, ball, _turn = ends(kind, pitch, roll)
+    s, out = sizes(), math.copysign(1.0, pin[0])
+    n, w, t, a0, long = s['n'], s['w'], s['t'], s['a'] if bow is None else bow, s['l']
+    at, axes, span = frame(kind, pitch, roll)
+
+    def laying(h0, h1):
+        """What lays a profile [(up the rod, out)] from `h0` to `h1` back from the rod's line."""
+        return lambda outline, colour=em.FRAME: [(tri @ axes + at, c) for tri, c in foot.slab(outline, h0, h1, colour)]
+    half, pitch_m = n // 2, t + AIR_M
+    wide = ROOT_M + (half - 1) * pitch_m + 0.5 * t + PAST_M          # a block's half width
+    mids = [lambda u, way=way, j=j: way * (ROOT_M + j * pitch_m + a0 * bump(u)) for way in (1.0, -1.0) for j in range(half)]
+    pull, push = stops()['pull'][0], stops()['push'][1]
+    ups = np.linspace(0.0, 1.0 - push / long, 25)
+    leaf = _cartridge(laying(-0.5 * w, 0.5 * w), long, wide, mids, (ups, [ROOT_M + pull * bump(u) - 0.5 * t - PAD_M for u in ups]))
+    # The lower end, a print of its own laid on its side: an eye square to the shaft and a stem as wide, up the
+    # rod's line into the lower block.
+    low = laying(-STEM_H, STEM_H)([(0.6 * EYE_M, -EYE_X), (0.6 * EYE_M, EYE_X), (LOW_M, EYE_X), (LOW_M, -EYE_X)])
+    low += km.rod(tuple(at - EYE_X * axes[2]), tuple(at + EYE_X * axes[2]), EYE_M, em.FRAME)
+    low += sphere(ball, BALL_M, STEEL)
+    up = _head(laying(0.0, HEAD_T), pin, out, lambda u: ((at + u * axes[1])[0], axes[2][0]), span, lug=lug, wide=wide)
     return leaf, low, up
 
 

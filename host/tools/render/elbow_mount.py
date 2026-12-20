@@ -298,7 +298,7 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
         stack += brd or drum(r, a, b, BOARD if r >= can else SERVO)
         if brd and fitted:                               # the phases' leads, the bus's in under the saddle and on
             stack += boards.leads(a, b, (0.0, 0.0), b, turn, band) + boards.wired(
-                a, b, (0.0, 0.0), b, turn, 0.0, fitted[4], b - cover[0], True)
+                a, b, (0.0, 0.0), b, turn, 0.0, fitted[4], lid=b - cover[0], tee=True)
     stack += drum(ring, g0, split, GEAR)
     top = over + ARM_SADDLE_M
     face_t = top + ARM_SEAT_M

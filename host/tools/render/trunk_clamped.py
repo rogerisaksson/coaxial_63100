@@ -15,9 +15,8 @@ drive's motor -; the collar - the right drive's band, coned out to the cage's ri
 spine's tube's foot is screwed on, that foot, a stub of the tube. What each drive turns: its output ring and its
 lever (`trunk_rods.lever`) - a slit band round the ring, an arm out to an eye, a carbon pin bonded through it; from
 that pin down to the pelvis's a rod (`trunk_rods`) - a cardan cross either end, a swivel over the lower one, the
-calf's leaves between. The pins are carbon, the cross's block steel. `posed` turns it all to a pose, `aired` tells
-the least air between what moves apart there - and, apart, the neck's and the head's boards' bay's on the spine's
-tube (`neck_mount`).
+calf's leaves between. The pins are carbon, the cross's block steel. `posed` turns it all to a pose; what moves apart
+there keeps the air `trunk_aired` tells.
 """
 import argparse
 import functools
@@ -34,7 +33,6 @@ from tools.render import hip_clamped as hc  # noqa: E402
 from tools.render import hip_frame as hf  # noqa: E402
 from tools.render import hip_laid as hl  # noqa: E402
 from tools.render import knee_clamped as kc  # noqa: E402
-from tools.render import knee_mount as km  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 from tools.render import neck_laid as nl  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
@@ -68,14 +66,16 @@ BASE_X, BASE_Z, BASE_Y, BAR_Y, SKIRT_Y = 0.037, (-0.040, 0.012), -0.044, -0.048,
 #: inverters, its wall and its air over them: the round cage dips onto the pelvis's eyes leant 35 deg and bowed
 #: back, and the hubs 6 mm higher would cost a tenth of the pair's least share; m.
 SADDLE_M, FLOOR_M = 0.008, (0.002, 0.002)
+#: The base's foot over the yaw drives' bands, the joint's frame, m: the web stands under it.
+FOOT_Y = -0.0455
+#: A band's ends in from its motor's, each and both, a rod's pin's end past its cross's collar, the bar's corners' round,
+#: the drawn stub's end over the seat, m.
+IN_M, BOTH_M, PIN_PAST_M, BAR_SOFT_M, STUB_M = 0.002, 0.004, 0.003, 0.002, 0.120
 #: The bar's end round each rod's pin, its half depth and how far it stands over the pin, m; the pin's seat in it
 #: and its face are the rods' (`trunk_rods`).
 PIN_EYE = 0.014
 #: The web's z between the yaw drives' bands and its reach into a band's wall, m.
 WEB_Z, WEB_IN = (0.0, 0.018), 0.0025
-#: What touches by design, left out of `aired`: the pitch pin in the pelvis's eyes, the journals in the chest's
-#: rings, a drive's ring in its housing, the pelvis's pins in the rods' eyes.
-MATED = ('pitch pin', 'roll journals', 'ring', 'pins')
 #: The printed parts, each a print: (its link, the way it grows off its bed in the joint's frame).
 PRINTS = {'web': ('pelvis', (0.0, 0.0, 1.0)), 'yoke': ('pelvis', (0.0, -1.0, 0.0)),
           'clamp': ('chest', (-1.0, 0.0, 0.0)), 'collar': ('chest', (1.0, 0.0, 0.0)), 'seat': ('chest', (0.0, -1.0, 0.0)),
@@ -101,7 +101,7 @@ def printed():
 def _bar(outline, back, rear):
     """[(tri, colour)]: the yoke's bar across the back, its ends chamfered as `csg.extrude` chamfers them - a CAD
     solid (`primitives.shaped`)."""
-    from tools.render import csg, primitives
+    from tools.render import primitives
     solid = primitives.shaped(outline, (), back, rear, 2, 0.0010, 0.0010, slope=0.85)
     return [(t, em.FRAME) for t in solid]
 
@@ -151,9 +151,9 @@ def _stood():
     foot stands on the bands' tops; its plates and skirts hang no lower than that foot, where the web stands."""
     import numpy as np
     (j, hip), yaw = tl.joint(), hl.stacks()['yaw']['motor']
-    low, high = (hip[1] + yaw[k] + d - j[1] for k, d in ((0, 0.002), (1, -0.002)))        # the yaw bands' y here
+    low, high = (hip[1] + yaw[k] + d - j[1] for k, d in ((0, IN_M), (1, -IN_M)))        # the yaw bands' y here
     half, ball = hip[0] - yaw[2] - WEB_IN, np.array(tl.BALL)
-    roof_y = min(high, -0.0455)                          # the base's foot, and the plates' low end no lower
+    roof_y = min(high, FOOT_Y)                          # the base's foot, and the plates' low end no lower
     low_y = max(LOW_Y, roof_y)
     back, boss = ball[2] - PIN_EYE, (ball[0] - tr.LEAN_M - tr.SEAT_M, ball[0] - tr.LEAN_M)
     front, rear = -EYE_R, ball[2] + PIN_EYE                          # the notch's ends: by the eye, by the beam
@@ -188,15 +188,15 @@ def _stood():
     roof = [(-BASE_X, roof_y), (BASE_X, roof_y), (BASE_X, BASE_Y - (BASE_X - ARM_X - ARM_M)), (ARM_X + ARM_M, BASE_Y),
             (ARM_X, BASE_Y), (0.0, BASE_Y - ARM_X), (-ARM_X, BASE_Y), (-ARM_X - ARM_M, BASE_Y),
             (-BASE_X, BASE_Y - (BASE_X - ARM_X - ARM_M))]
-    pin = m.cylinder_x(tr.PIN_R[0], boss[0], ball[0] + tr.COLLAR_X + 0.003, em.CARBON, at=(ball[1], ball[2]))
+    pin = m.cylinder_x(tr.PIN_R[0], boss[0], ball[0] + tr.COLLAR_X + PIN_PAST_M, em.CARBON, at=(ball[1], ball[2]))
     from tools.render import csg
     if tm.stated():                                      # a frame of flat plates out of the room
-        pin = m.cylinder_x(tr.PIN_R[0], tm.reach()[0], ball[0] + tr.COLLAR_X + 0.003, em.CARBON,
+        pin = m.cylinder_x(tr.PIN_R[0], tm.reach()[0], ball[0] + tr.COLLAR_X + PIN_PAST_M, em.CARBON,
                             at=(ball[1], ball[2]))
         return {**tm.parts(), 'pins': pin + _mirrored(pin)}
     out = {'web': hf.prism(hf.box((-half, half), (low, high)), WEB_Z[0], WEB_Z[1], em.FRAME, 2),
             'yoke': (side + _mirrored(side) + hf.slab(np.array(roof), BASE_Z[0], BASE_Z[1], em.FRAME, 2, False)
-                     + _bar(csg.filleted2d(bar, r=0.002), back, rear)),
+                     + _bar(csg.filleted2d(bar, r=BAR_SOFT_M), back, rear)),
             'pins': pin + _mirrored(pin)}
     return out
 
@@ -216,8 +216,8 @@ def _chest():
 
         still += (em.drum(r_b, b0, b1, em.BOARD, at) + em.drum(can, m0, m1, em.SERVO, at)
                   + em.drum(ring, min(inner, split), max(inner, split), em.GEAR, at))
-        over = can + 1e-3 * ks.band(ks.torque('left_ankle'), 1e3 * can, 1e3 * (m1 - m0 - 0.004))
-        rim, end = (c1, m1 - 0.002) if side == 'left' else (c0, m0 + 0.002)
+        over = can + 1e-3 * ks.band(ks.torque('left_ankle'), 1e3 * can, 1e3 * (m1 - m0 - BOTH_M))
+        rim, end = (c1, m1 - IN_M) if side == 'left' else (c0, m0 + IN_M)
         cone = rim + math.copysign(outside - over, end)
         bands[side] = _moved(cl.turned(sorted([(rim, can, outside), (cone, can, over), (end, can, over)]), em.SLIT), at)
     floor = tl.HUB[1] - stacks['left']['board'][2] - sum(FLOOR_M)            # the floor's under face, its height
@@ -230,7 +230,7 @@ def _chest():
     face = ss.foot()
     if face is not None:                                 # a block's chest: a boss on each band under an abduction
         x0, x1, y0, y1, z = face                         # drive's mount's foot, up from the motor's round to its face
-        xa, xb = max(x0, c1), min(x1, stacks['left']['motor'][1] - 0.002)
+        xa, xb = max(x0, c1), min(x1, stacks['left']['motor'][1] - IN_M)
         root = stacks['left']['motor'][2] + 0.001
         ys = np.linspace(y0 - tl.raised(), y1 - tl.raised(), 5)
         boss = _hulled([(x, y, zz) for x in (xa, xb) for y in ys
@@ -245,7 +245,7 @@ def _chest():
                            -half_x, half_x, em.FRAME, rounded=False)
     out['tube foot'] = (m.prism(oval, top, top + nl.SEAT_M, em.PLATE, axis=1)
                         + m.prism(oval, top + nl.SEAT_M, top + nl.SEAT_M + em.FLANGE_M, em.FRAME, axis=1))
-    out['tube'] = m.prism(m.circle(tube, 40, (0.0, spine_z)), top + nl.SEAT_M, top + 0.120, em.CARBON, axis=1)
+    out['tube'] = m.prism(m.circle(tube, em.TUBE_N, (0.0, spine_z)), top + nl.SEAT_M, top + STUB_M, em.CARBON, axis=1)
     return out
 
 
@@ -308,72 +308,26 @@ def moved(roll=0.0, pitch=0.0):
     return out
 
 
-def _bay():
-    """{part: tris} of the neck's and the head's boards' bay on the chest's tube, the joint's frame, upright."""
-    from tools.render import neck_mount as nm
-    return {name: [(tri - (0.0, tl.raised(), 0.0), c) for tri, c in tris] for name, tris in nm.still().items()
-            if name.startswith('bay')}
-
-
-def aired(poses=((-35.0, -30.0), (-35.0, 27.5), (-35.0, 85.0), (0.0, -30.0), (0.0, 27.5), (0.0, 85.0))):
-    """{(roll, pitch): ((m, a part, the part it passes), the bay's (m, its part, the part it passes))}: the least
-    air at `poses`, deg, between what moves apart - the cross, the chest, the cranks and the rods off what stands
-    (the pelvis's, the hips' yaw drives), the cross, the cranks and the rods off the chest's, the rods off the
-    drives' rings and levers - and, apart, the bay's on the chest's tube off what stands; the left side's poses
-    the right's mirrored."""
-    import numpy as np
-    from scipy.spatial import KDTree
-
-    def planted(parts):                                  # named parts as one tree: (names, each point's, the tree)
-        names = [name for name, tris in parts if tris]
-        cloud = [km._points(tris, 0.003) for _n, tris in parts if tris]
-        return names, np.concatenate([np.full(len(p), k) for k, p in enumerate(cloud)]), KDTree(np.concatenate(cloud))
-
-    def least(mine, others):                             # the nearest two of named parts and a tree's
-        names, owner, tree = others
-        best = (1.0, '', '')
-        for name, tris in mine:
-            d, i = tree.query(km._points(tris, 0.003))
-            k = int(np.argmin(d))
-            best = min(best, (float(d[k]), name, names[int(owner[i[k]])]))
-        return best
-    stood = planted([(link + ' ' + name, tris) for link in ('pelvis', 'hips') for name, tris in links()[link].items()
-                     if name not in MATED])
-    bay, out = _bay(), {}
-    for roll, pitch in poses:
-        got, chest = posed(roll, pitch), tl.turn(roll, pitch)[1]
-        got.update({('chest', name): hf.put(tris, chest) for name, tris in bay.items()})
-        moving = [(link + ' ' + name, tris) for (link, name), tris in got.items()
-                  if link not in ('pelvis', 'hips') and name not in MATED and name not in bay]
-        turned = [(name, tris) for name, tris in moving if not name.startswith('chest ')]
-        carried = planted([(link + ' ' + name, tris) for (link, name), tris in got.items()
-                           if link == 'chest' and name not in MATED and name not in bay])
-        ends = planted([(link + ' ' + name, tris) for (link, name), tris in got.items()
-                        if 'crank' in link and name in ('ring', 'lever')])
-        rods = [(name, tris) for name, tris in moving if ' rod ' in name]
-        out[(roll, pitch)] = (min(least(moving, stood), least(turned, carried), least(rods, ends)),
-                              least([(name, got[('chest', name)]) for name in bay], stood))
-    return out
-
-
 def main(argv=None):
+    """The trunk's sheet, its air told: known(form: its tiles, px, its views, deg and m)."""
     from PIL import Image, ImageDraw
+    from tools.render import trunk_aired
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('out')
     args = parser.parse_args(argv)
     looks = [((0.0, 0.0), 200.0, 10.0), ((0.0, 0.0), 90.0, 4.0), ((0.0, 0.0), 20.0, 8.0), ((0.0, 0.0), 215.0, 40.0),
              ((35.0, 0.0), 180.0, 6.0), ((0.0, 85.0), 90.0, 4.0), ((0.0, -30.0), 90.0, 4.0), ((35.0, 60.0), 215.0, 12.0)]
     px = 640
-    sheet = Image.new('RGB', (px * 4, px * 2 + 30), (18, 18, 18))
+    sheet = Image.new('RGB', (px * 4, px * 2 + 30), m.PAPER)
     for i, (pose, yaw, pitch) in enumerate(looks):
         tris = [t for part in posed(*pose).values() for t in part]
         sheet.paste(m.draw(tris, yaw=yaw, pitch=pitch, px=px, half=0.25, centre=(0.0, 0.02, -0.01)),
                     (px * (i % 4), 30 + px * (i // 4)))
     ImageDraw.Draw(sheet).text((12, 8), 'trunk, a first draft: behind | from its side | ahead | behind, above | leant 35 |'
-                               ' bowed 85 | bowed back 30 | leant 35 and bowed 60', fill=(235, 235, 235))
+                               ' bowed 85 | bowed back 30 | leant 35 and bowed 60', fill=m.INK)
     sheet.save(args.out)
     print(args.out)
-    for (roll, pitch), ((gap, mine, other), (far, bay, met)) in aired().items():
+    for (roll, pitch), ((gap, mine, other), (far, bay, met)) in trunk_aired.aired().items():
         print('roll %4.0f pitch %5.1f: %5.1f mm, %s off %s; the bay %5.1f mm, %s off %s'
               % (roll, pitch, 1e3 * gap, mine, other, 1e3 * far, bay, met))
     return 0

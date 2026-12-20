@@ -58,22 +58,28 @@ def _stacked(name, tris, stack):
     return list(out.items())
 
 
+def _across(still, turning, low):
+    """(the knee's, the calf's) parts [(name, tris)] along their drives' axes, of the knee's sketch's `still` and
+    `turning` and the shank's `low`: each drive told apart (`_stacked`)."""
+    lay, (m0, m1, _can), (g0, g1, _ring) = kc.laid(), *kc._stack()[:2]
+    knee = [(k, v) for k, v in still.items() if v and k not in THIGH + ('knee drive',)]
+    knee += _stacked('knee drive', still['knee drive'], {'board': (m0 - BOARD_M, m0, 0.0), 'motor': (m0, m1, 0.0),
+                                                         'gearbox': (g0, g1, 0.0)})
+    knee += [(k, turning[k]) for k in KNEE]
+    calf = [(k, v) for k, v in turning.items() if v and k not in KNEE + SHANK + ('pitch drive', 'roll drive')]
+    for which in ('pitch', 'roll'):
+        calf += _stacked(which + ' drive', turning[which + ' drive'], lay[which][0])
+    return knee, calf + [(k, low[k]) for k in CALF]
+
+
 @functools.lru_cache(maxsize=None)
 def bundles():
     """[(name, its axis, [(part, tris)])]: the leg's parts, the knee's frame, the leg straight, in the bundles they
     go together in."""
     from tools.render import hip_clamped as hc
     _p, _c, still, turning = kc.bodies(ahead=lc.stated())
-    lay, low = kc.laid(), lc.shank()
-    (m0, m1, _can), (g0, g1, _ring), *_rest = kc._stack()
-    knee = [(k, v) for k, v in still.items() if v and k not in THIGH + ('knee drive',)]
-    knee += _stacked('knee drive', still['knee drive'], {'board': (m0 - BOARD_M, m0, 0.0), 'motor': (m0, m1, 0.0),
-                                                          'gearbox': (g0, g1, 0.0)})
-    knee += [(k, turning[k]) for k in KNEE]
-    calf = [(k, v) for k, v in turning.items() if v and k not in KNEE + SHANK + ('pitch drive', 'roll drive')]
-    for which in ('pitch', 'roll'):
-        calf += _stacked(which + ' drive', turning[which + ' drive'], lay[which][0])
-    calf += [(k, low[k]) for k in CALF]
+    low = lc.shank()
+    knee, calf = _across(still, turning, low)
     shank = [part for k in SHANK for part in _inked('knee ' + k, turning[k])]
     shank += [part for k, v in low.items() if not k.startswith('leaf ') and k not in CALF for part in _inked(k, v)]
     thigh = [part for k in THIGH for part in _inked('knee ' + k, still[k])]

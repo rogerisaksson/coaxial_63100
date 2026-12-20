@@ -89,21 +89,12 @@ def _gap(tree, box, pts):
     return float(tree.query(by, distance_upper_bound=NEAR_M)[0].min()) if len(by) else NEAR_M
 
 
-def met(pitch, roll, top=6, own=False):
-    """[(air m, still part, turned part)], the `top` least and under NEAR_M: what of the foot's side (`posed`) stands
-    nearest what holds still on the shank, the ankle at `pitch` and `roll`; with `own`, a leaf nearest the foot's
-    own, the other leaf and the levers' lugs - not where it rides them: its eye on the heel's shaft, its fork round
-    its lug's pin."""
+def _own(moving, pitch, roll):
+    """[(air m, the foot's part, a leaf)]: each leaf off the foot's own parts, the other leaf and the levers' lugs - the
+    pitch and the roll its lug's pin stands at - but where it rides them: round that pin told OFF_M past its fork."""
     import numpy as np
     from scipy.spatial import KDTree
-    moving = _carried(_rest()[1], pitch, roll, lambda pts, at, turn: (pts - at) @ turn.T + at)
-    moving.update({k: km._points(v, STEP_M) for k, v in lc.linked(pitch, roll, leaves.stops()['push'][0]).items()})
-    moving = {k: v for k, v in moving.items() if k not in MATED}
     out = []
-    if not own:
-        for name, (_pts, tree, box) in _still().items():
-            out += [(_gap(tree, box, pts), name, k) for k, pts in moving.items()]
-        return sorted(g for g in out if g[0] < NEAR_M)[:top]
     for kind in leaves.KINDS:
         leaf, pin = moving['leaf ' + kind], np.array(leaves.ends(kind, pitch, roll)[0])
         off = leaf[np.hypot(*(leaf[:, 1:] - pin[1:]).T) > leaves.FORK_R + OFF_M]
@@ -113,6 +104,19 @@ def met(pitch, roll, top=6, own=False):
                 pts = pts[np.hypot(*(pts[:, 1:] - pin[1:]).T) > leaves.FORK_R + OFF_M]
             box = (pts.min(axis=0) - NEAR_M, pts.max(axis=0) + NEAR_M)
             out.append((_gap(KDTree(pts), box, off if name == 'lugs' else leaf), name, 'leaf ' + kind))
+    return out
+
+
+def met(pitch, roll, top=6, own=False):
+    """[(air m, still part, turned part)], the `top` least and under NEAR_M: what of the foot's side (`posed`) stands
+    nearest what holds still on the shank, the ankle at `pitch` and `roll`; with `own`, a leaf nearest the foot's
+    own, the other leaf and the levers' lugs - not where it rides them: its eye on the heel's shaft, its fork round
+    its lug's pin."""
+    moving = _carried(_rest()[1], pitch, roll, lambda pts, at, turn: (pts - at) @ turn.T + at)
+    moving.update({k: km._points(v, STEP_M) for k, v in lc.linked(pitch, roll, leaves.stops()['push'][0]).items()})
+    moving = {k: v for k, v in moving.items() if k not in MATED}
+    out = _own(moving, pitch, roll) if own else [
+        (_gap(tree, box, pts), name, k) for name, (_pts, tree, box) in _still().items() for k, pts in moving.items()]
     return sorted(g for g in out if g[0] < NEAR_M)[:top]
 
 
@@ -148,10 +152,28 @@ def corners():
              round((met(p, r, 1, True) or [(NEAR_M,)])[0][0], 5)] for p in (p0, p1) for r in (r0, r1)]
 
 
-def main(argv=None):
-    """The foot's air told, its sheet drawn: known(form: its tiles, px, its views, deg and m, and its inks)."""
+def _drawn(path):
+    """The foot's sheet laid at `path`: known(form: its tiles, px, its views, deg, and its inks)."""
     from PIL import Image, ImageDraw
     from machine.body import drives
+    px, views, still = 700, [], [t for v in _still().values() for t in v]
+    (p0, p1), roll = drives.TRAVEL['ankle'], drives.TRAVEL['ankle_roll'][1]
+    centre, half = kc.framed([t for v in posed(0.0, 0.0).values() for t in v])
+    for name, pitch, r in (('toes up %.0f deg' % -p0, p0, 0.0), ('at rest', 0.0, 0.0),
+                           ('toes down %.0f deg' % p1, p1, 0.0), ('toes down, rolled %.0f deg' % roll, p1, roll)):
+        parts = still + [t for v in posed(pitch, r).values() for t in v]
+        for yaw in (90.0, -150.0):
+            views.append((name, m.draw(parts, yaw=yaw, pitch=8.0, px=px, half=1.15 * half, centre=centre)))
+    sheet = Image.new('RGB', (4 * px, 2 * (px + 30)), m.PAPER)
+    pen = ImageDraw.Draw(sheet)
+    for i, (name, img) in enumerate(views):
+        x, y = px * (i // 2), (px + 30) * (i % 2)
+        sheet.paste(img, (x, y + 30))
+        pen.text((x + 12, y + 10), name, fill=m.FAINT)
+    sheet.save(path)
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('out', nargs='?')
     parser.add_argument('--near', action='store_true')
@@ -167,21 +189,7 @@ def main(argv=None):
     for key, (gap, still, turned, at) in told.items():
         print('%-5s %.1f mm, %s - %s, at pitch %.0f roll %.0f' % (key, 1e3 * gap, still, turned, at[0], at[1]))
     if args.out:
-        px, views, still = 700, [], [t for v in _still().values() for t in v]
-        (p0, p1), roll = drives.TRAVEL['ankle'], drives.TRAVEL['ankle_roll'][1]
-        for name, pitch, r in (('toes up %.0f deg' % -p0, p0, 0.0), ('at rest', 0.0, 0.0),
-                               ('toes down %.0f deg' % p1, p1, 0.0), ('toes down, rolled %.0f deg' % roll, p1, roll)):
-            parts = still + [t for v in posed(pitch, r).values() for t in v]
-            centre, half = kc.framed([t for v in posed(0.0, 0.0).values() for t in v])
-            for yaw in (90.0, -150.0):
-                views.append((name, m.draw(parts, yaw=yaw, pitch=8.0, px=px, half=1.15 * half, centre=centre)))
-        sheet = Image.new('RGB', (4 * px, 2 * (px + 30)), m.PAPER)
-        pen = ImageDraw.Draw(sheet)
-        for i, (name, img) in enumerate(views):
-            x, y = px * (i // 2), (px + 30) * (i % 2)
-            sheet.paste(img, (x, y + 30))
-            pen.text((x + 12, y + 10), name, fill=m.FAINT)
-        sheet.save(args.out)
+        _drawn(args.out)
         print(args.out)
     return 0
 
