@@ -42,6 +42,39 @@ def _sections(sections):
                     for section in sections)
 
 
+def decoded(blob, layout):
+    """Whole records out of raw record bytes under `layout`."""
+    fields, pins = layout['fields'], layout.get('pins') or []
+    sensors = layout.get('sensors') or []
+    words = sum(x['words'] for x in sensors)
+    stride = layout['stride']
+    fmt = '>I%di%dB%dhH' % (len(fields), len(pins), words)
+    return [_record(struct.unpack(fmt, blob[at:at + stride]),
+                    fields, pins, sensors)
+            for at in range(0, len(blob) // stride * stride, stride)]
+
+
+def _record(values, fields, pins, sensors):
+    """One record from its unpacked words, laid out as the board said."""
+    rec = {'at': values[0], 'samples': values[-1]}
+    rec.update({f['signal']: v for f, v in zip(fields, values[1:])})
+    first = 1 + len(fields)
+    if pins:
+        # A duty, not a level: the pin went through the same window as
+        # everything else, and 255 is all of it.
+        rec['digital'] = {p['signal']: values[first + n] / BYTE_FRACTION
+                          for n, p in enumerate(pins)}
+    first += len(pins)
+    if sensors:
+        # Snapshots, not sums: raw and source-defined, as device 5
+        # carries them; the scale stays this host's.
+        ends = list(itertools.accumulate((x['words'] for x in sensors),
+                                         initial=first))
+        rec['sensors'] = {x['signal']: tuple(values[a:b])
+                          for x, a, b in zip(sensors, ends, ends[1:])}
+    return rec
+
+
 class Daq(Device, Acquisition, device=protocol.DEVICE_DAQ):
 
     """Configure, trigger, read - against the board's own channel table."""
@@ -207,42 +240,9 @@ class Daq(Device, Acquisition, device=protocol.DEVICE_DAQ):
         self._op(DaqOp.STOP)
         return True
 
-    @staticmethod
-    def decoded(blob, layout):
-        """Whole records out of raw record bytes under `layout`."""
-        fields, pins = layout['fields'], layout.get('pins') or []
-        sensors = layout.get('sensors') or []
-        words = sum(x['words'] for x in sensors)
-        stride = layout['stride']
-        fmt = '>I%di%dB%dhH' % (len(fields), len(pins), words)
-        return [Daq._record(struct.unpack(fmt, blob[at:at + stride]),
-                            fields, pins, sensors)
-                for at in range(0, len(blob) // stride * stride, stride)]
-
     def decode(self, blob, layout=None):
         """Whole records out of raw record bytes."""
-        return self.decoded(blob, layout or self.layout())
-
-    @staticmethod
-    def _record(values, fields, pins, sensors):
-        """One record from its unpacked words, laid out as the board said."""
-        rec = {'at': values[0], 'samples': values[-1]}
-        rec.update({f['signal']: v for f, v in zip(fields, values[1:])})
-        first = 1 + len(fields)
-        if pins:
-            # A duty, not a level: the pin went through the same window as
-            # everything else, and 255 is all of it.
-            rec['digital'] = {p['signal']: values[first + n] / BYTE_FRACTION
-                              for n, p in enumerate(pins)}
-        first += len(pins)
-        if sensors:
-            # Snapshots, not sums: raw and source-defined, as device 5
-            # carries them; the scale stays this host's.
-            ends = list(itertools.accumulate((x['words'] for x in sensors),
-                                             initial=first))
-            rec['sensors'] = {x['signal']: tuple(values[a:b])
-                              for x, a, b in zip(sensors, ends, ends[1:])}
-        return rec
+        return decoded(blob, layout or self.layout())
 
     def acquire(self, want=0, layout=None):
         """Whole records, oldest first, decoded from the board's layout."""

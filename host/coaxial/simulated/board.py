@@ -185,8 +185,10 @@ class SimulatedBoard:
         self.gate_drivers._sto.set_pilot(volts, hz, noise)
 
     def _derate_drive(self, factor):
-        """Scale the drive's current clamp. `Board_DriveDerate`'s twin."""
-        self.drive._derate_to(factor)
+        """Scale the drive's current clamp. `Board_DriveDerate`'s twin: the stand-in's own drive's hook, no verb of
+        a board's drive (`test_subsystem_calls_resolve`)."""
+        drive = self.drive
+        drive._derate_to(factor)
 
     def _effective_duty(self):
         """What the compares hold, as a fraction of the period."""

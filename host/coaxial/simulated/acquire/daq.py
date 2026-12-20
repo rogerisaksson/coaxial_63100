@@ -9,7 +9,7 @@ import time
 from typing import Any
 
 from coaxial.acquire.acquisition import Acquisition
-from coaxial.acquire.daq import REPLY_ROOM, Daq
+from coaxial.acquire.daq import REPLY_ROOM, decoded
 from coaxial.devices import angle, imu
 from coaxial.errors import RigError
 from coaxial.simulated.slots import freed_on_fork
@@ -515,8 +515,8 @@ class SimulatedDaq(Acquisition):
         return code if record is None else record.apply(index, code)
 
     def decode(self, blob, layout=None):
-        """Records out of raw record bytes, by the board's own wire format (`Daq.decoded`)."""
-        return Daq.decoded(blob, layout or self.layout()) if blob else []
+        """Records out of raw record bytes, by the board's own wire format (`daq.decoded`)."""
+        return decoded(blob, layout or self.layout()) if blob else []
 
     @_locked
     def latest(self, layout=None, block=True, timeout=2.0, poll=LATEST_POLL_S):
