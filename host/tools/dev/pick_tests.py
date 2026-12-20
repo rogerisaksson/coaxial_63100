@@ -198,7 +198,7 @@ def _catalogue(entries, width=18):
                      for name in sorted(entries))
 
 
-def pick(model='gemma4:12b', against='HEAD', keep_alive='30m'):
+def pick(model=clientmod.MODEL, against='HEAD', keep_alive='30m'):
     """(Plan, why). Plan is None when the model told us nothing usable."""
     patch = diff_text(against)
     if not patch.strip():
@@ -234,7 +234,7 @@ def _explained(args, why):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    parser.add_argument('--model', default='gemma4:12b')
+    parser.add_argument('--model', default=clientmod.MODEL)
     parser.add_argument('--against', default='HEAD')
     parser.add_argument('--explain', action='store_true',
                         help="print the model's reason as well as its choice")

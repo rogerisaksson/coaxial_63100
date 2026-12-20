@@ -21,6 +21,7 @@ import traceback
 from contextlib import suppress
 
 from coaxial import Coaxial63100
+from coaxial.comm.session import EMULATOR_URL
 from coaxial.errors import RigError
 from machine.process import apart
 from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, pull, weather
@@ -52,7 +53,7 @@ SKY_LAID, CORE_WARMED = 0.97, 0.99
 #: The bar of its end: the mirror stopped, and the stand-ins' boards closed.
 MIRROR_STOPPED, CLOSED_SHARE = 0.05, 0.95
 #: An emulated bus of as many nodes, the first its number, some held to one core.
-EMULATED_URL, ONE_CORE = 'emulator://?nodes=%d&first=%d%s', '&cores=1'
+EMULATED_URL, ONE_CORE = EMULATOR_URL + '?nodes=%d&first=%d%s', '&cores=1'
 
 
 def _copy(val):
@@ -212,9 +213,9 @@ def wrecked(rotors, sky, route, law, flight, clock, dt, *, begun):
 def _buses(port, count, sim_placed):
     """Each of `count` boards' bus at the emulated `port` - Renodes of its own laid as the host has cores free, Windows'
     and the SIM's (`sim_placed`) left alone, some held to one -, none for stand-ins, or where no core is free."""
-    if not str(port or '').startswith('emulator://'):
+    if not str(port or '').startswith(EMULATOR_URL):
         return []
-    if port != 'emulator://':
+    if port != EMULATOR_URL:
         return [str(port)] * count
     from tools.emu.probes import renode_cores, split
     free, out = renode_cores(sim_running=sim_placed), []
@@ -380,7 +381,7 @@ def flight_spec(craft, flown, count, args):
     Renode's port on the EMU tier (`emulator://`, not simulated), none for the stand-ins - the front page's hover
     keeps one of the same (`terminal.ui.worlds`)."""
     port = args.port
-    asked = not args.simulated and str(port or '').startswith('emulator://')
+    asked = not args.simulated and str(port or '').startswith(EMULATOR_URL)
     return craft, flown, count, port if asked else None
 
 

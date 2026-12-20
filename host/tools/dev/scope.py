@@ -84,7 +84,7 @@ def _ask_model(args, live_sections):
             args.model = choose(probe()).tag
         except (OSError, ValueError, KeyError, AttributeError,
                 subprocess.SubprocessError):       # what the probe can meet
-            args.model = 'gemma4:12b'
+            args.model = clientmod.MODEL
     plan, reason = pick_tests.pick(args.model)
     _LOADED.append(_client_for(args.model))
 

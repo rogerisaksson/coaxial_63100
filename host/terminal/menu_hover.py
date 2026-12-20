@@ -4,6 +4,7 @@ import threading
 from rich.console import Group
 from rich.text import Text
 
+from machine.aircraft import CRAFTS
 from terminal.loader import FIRST
 from terminal.ui import ahead, worlds
 
@@ -48,8 +49,7 @@ def _flight(name, args):
 
 #: The pages whose world the hover keeps beside their drawing, by name: the robot's, 5.7 s laid before it says its
 #: first state; each craft's flight (its page's FLIGHT).
-WORLDS = {'humanoid': lambda _name, args: _robot_world(args), 'quad': _flight, 'helicopter': _flight,
-          'ornithopter': _flight, 'aerobat': _flight}
+WORLDS = {'humanoid': lambda _name, args: _robot_world(args), **dict.fromkeys(CRAFTS, _flight)}
 
 
 class HoverWarmer:

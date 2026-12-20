@@ -157,6 +157,26 @@ def test_suites_are_named_once(r):
             bare[:4])
 
 
+
+def test_board_schemes_are_spelt_once(r):
+    """A board URL of emulator:// or native:// spelt bare in host's Python outside its tests is the pre-commit's hit
+    (tools/dev/schemes.py): a URL read of coaxial.comm.session, prose, a docstring, a test's and the home's none; the
+    tree spells none, and each module APART still spells its scheme."""
+    from tools.dev import once, schemes
+    hits = schemes.finds([('host/terminal/x.py', '"""On native://."""\nP = \'native://?world=bench\'\n'
+                           'E = f\'emulator://?nodes={2}\'\nH = \'native:// & emulator://\'\nU = NATIVE_URL + \'?b\'\n'),
+                          ('host/tests/test_x.py', "P = 'emulator://'\n"),
+                          ('host/coaxial/comm/session.py', "NATIVE_URL = 'native://'\n")])
+    r.check("a scheme's URL spelt bare is a hit, an f-string's head too; prose, a test's and the home's none",
+            hits == [('host/terminal/x.py', 2, 'native://?world=bench'), ('host/terminal/x.py', 3, 'emulator://?nodes=')],
+            hits)
+    texts = once.read()
+    bare = schemes.finds(texts.items())
+    r.check('no module of host/ outside its tests and APART spells a board URL bare (tools/dev/schemes.py)', not bare,
+            bare[:4])
+    stale = [p for p in schemes.APART if not schemes.URL.search(texts.get(p, ''))]
+    r.check('each module APART still spells its scheme', not stale, stale)
+
 def test_mppi_header_mirrors_python(r):
     """`mppi/inc/mppi.h` matches `tools.cores.defaults.render_mppi()` and `machine.aircraft.se3mpc`."""
     from machine.aircraft import se3mpc

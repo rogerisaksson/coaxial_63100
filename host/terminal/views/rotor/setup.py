@@ -5,7 +5,7 @@ import sys
 import time
 import types
 
-from coaxial.comm.session import standing
+from coaxial.comm.session import NATIVE_URL, standing
 from coaxial.control.commission import Commissioning
 from coaxial.errors import RigError
 from terminal.ui import aspect as _aspect, screen as _screen
@@ -236,13 +236,13 @@ def demo_defaults(args, origin):
 
 #: Where the page runs on `native://`: its dyno, the pack's 63 V on a fan's sink
 #: (board/emu/worlds/dyno.json); `--vdc` the stand-in's.
-DYNO = 'native://?world=dyno'
+DYNO = NATIVE_URL + '?world=dyno'
 
 
 def link(args):
     """(rig, params, was_on, step) with the front end where the source needs it;
     None when the board would not open."""
-    rig = open_rig('LINKING ROTOR OBSERVER', port=DYNO if args.port == 'native://' else args.port,
+    rig = open_rig('LINKING ROTOR OBSERVER', port=DYNO if args.port == NATIVE_URL else args.port,
                    power_afe=False,
                    execution_mode=mode_of(args))
     if rig is None:

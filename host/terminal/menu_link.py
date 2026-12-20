@@ -101,7 +101,7 @@ def watch_link(port, stop=None):
     its boards are the pages' own. Asked on, its session shared the line with
     the page's - a hand-off into binary between a page's request and its reply - and the
     attitude page stood still 5 s at a time."""
-    from coaxial.comm.session import board_answers, emulator_here
+    from coaxial.comm.session import EMULATOR_URL, board_answers, emulator_here
     from coaxial.errors import LINK_FAULTS
 
     stopped = lambda: stop is not None and stop.is_set()
@@ -113,7 +113,7 @@ def watch_link(port, stop=None):
         # An emulated URL's boards are the pages' own, laid as a page opens and stopped as it ends: the front
         # page asks none of them - asked, it started a Renode of its own that stood beside every page and was
         # left on the front page after them till the terminal ended. The front page's readout the stand-in's.
-        emulated = str(port).startswith('emulator://')   # Renode's; native:// is this host's own C
+        emulated = str(port).startswith(EMULATOR_URL)   # Renode's; native:// is this host's own C
         try:
             answered = False if emulated else board_answers(port)
         except LINK_FAULTS:

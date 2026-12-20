@@ -7,7 +7,7 @@ from contextlib import suppress
 from . import language
 from . import spinner as spin
 from .capability import choose, probe
-from .client import INTERRUPTED, Ollama, OllamaError
+from .client import INTERRUPTED, MODEL, Ollama, OllamaError
 from .iolog import IOLog
 from .sandbox import Scope, Shell, clip, clip_ends
 from .tools import Toolbox
@@ -85,7 +85,7 @@ def parse(argv):
 
 def _model_arguments(parser):
     """Which model, where, and whether it may be far away."""
-    parser.add_argument('-m', '--model', default='gemma4:12b',
+    parser.add_argument('-m', '--model', default=MODEL,
                         help="ollama tag, or 'auto' to pick one from this"
                              " host's cores, RAM and VRAM - see"
                              " coaxial_ollama/capability.py")

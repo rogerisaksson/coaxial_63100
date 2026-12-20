@@ -11,13 +11,15 @@ from typing import Any
 
 from rich.text import Text
 
+from machine.aircraft import CRAFTS
+
 #: Progressive turntable angles: 15 coarse angles appear first, upgraded to 90 (4 deg/step, 6 s/rev).
 N_COARSE: int = 15
 N_FRAMES: int = 90
 SPIN_PERIOD_S: float = 6.0
 SPIN_HZ: float = N_FRAMES / SPIN_PERIOD_S
 _MAX_CACHE: int = 24
-_CRAFT_KINDS: frozenset[str] = frozenset(('quad', 'helicopter', 'ornithopter', 'aerobat'))
+_CRAFT_KINDS: frozenset[str] = frozenset(CRAFTS)
 
 _LOCK = threading.Lock()
 _WAKE = threading.Condition(_LOCK)

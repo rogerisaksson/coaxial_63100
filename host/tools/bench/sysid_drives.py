@@ -22,11 +22,12 @@ def _units(text):
 
 def main(argv=None):
     from coaxial import EMULATED, HARDWARE, Coaxial63100
+    from coaxial.comm.session import NATIVE_URL
     from coaxial.control import identify
     from coaxial.devices.drive import PROFILES
     from machine.body import mechatronics
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    p.add_argument('--port', default='native://?nodes=4&world=humanoid_leg')
+    p.add_argument('--port', default=NATIVE_URL + '?nodes=4&world=humanoid_leg')
     p.add_argument('--units', default='1', help='1 or 1-4')
     p.add_argument('--seconds', type=float, default=16.0)
     p.add_argument('--amps', type=float, default=identify.HOLD_A, help='the hold\'s current')
@@ -34,7 +35,7 @@ def main(argv=None):
     p.add_argument('--gear', type=float, default=None, help='motor turns a joint turn (a native world\'s unless given)')
     p.add_argument('--profile', help='the motor profile the record is commissioned as, its drive part')
     args = p.parse_args(argv)
-    native = args.port.startswith('native://')
+    native = args.port.startswith(NATIVE_URL)
     limb = None
     if native:
         from tools.cores.native import limb_for

@@ -12,7 +12,7 @@ import time
 from rich.segment import Segment
 
 from coaxial import Coaxial63100
-from coaxial.comm.session import NATIVE_URL, standing
+from coaxial.comm.session import EMULATOR_URL, NATIVE_URL, standing
 from coaxial.devices.thermal import THROTTLE_AT
 from coaxial.draw import cross_section, gauges
 from coaxial.errors import DeviceStateError, NoReplyError, RigError
@@ -242,7 +242,7 @@ def renode_up(port, simulated=False):
     each step told (`protocol_emulator.started`); none on another tier - native:// is this host's C, an emulated
     kind with no Renode -, none on the stand-in (`simulated`), none where it runs. A page's board on Renode came
     up behind the page's own linking strip, 20 s and not a word of Renode, and went as the page ended unsaid."""
-    if simulated or not str(port).startswith('emulator://'):
+    if simulated or not str(port).startswith(EMULATOR_URL):
         return
     from tools.emu import protocol_emulator
     if not protocol_emulator.running(str(port)):

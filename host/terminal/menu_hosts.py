@@ -1,4 +1,5 @@
 """The signal path's left stage: the terminal's PC, the Soft RT FuSta and the Hard RT FuSa, boxed."""
+from machine.aircraft import CRAFTS
 from terminal.menu_boxes import TEE_D, TREE_IN, make_box, tier_palette, wire
 from terminal.menu_nodes import Plan
 
@@ -22,7 +23,7 @@ STACK_PLANT, APART_ROWS, TITLE_FROM = 15, 11, 17
 def _fusa_meta(plan: Plan):
     """The Hard RT FuSa's lines: its law, what its boards run on, that line's colour."""
     law = ('1kHz WBC + STO' if plan.name == 'humanoid'
-           else '1kHz AERO + STO' if plan.name in ('quad', 'helicopter', 'ornithopter', 'aerobat')
+           else '1kHz AERO + STO' if plan.name in CRAFTS
            else 'MODBUS + STO')
     if plan.mode == 'EMU' and plan.emu:
         return law, ('%dxM7 + %dxSW' % (plan.renodes, plan.sim) if plan.sim else '%dx ARM C-M7' % plan.renodes), 'node.emu'
@@ -44,7 +45,7 @@ def _left_specs(plan: Plan):
     if plan.mode == 'NAT' or not is_local:
         main, dim, _p, _b = tier_palette(plan)
         role = ('Vision/Gait/Map' if plan.name == 'humanoid' else
-                'Flight/Nav/Map' if plan.name in ('quad', 'helicopter', 'ornithopter', 'aerobat') else 'Supervisor / CLI')
+                'Flight/Nav/Map' if plan.name in CRAFTS else 'Supervisor / CLI')
         return (('Terminal (this PC)', 'frame.hud', 'name', [(' Operator UX / wGPU', 'label'), (' ETH ' + f_host, main)]),
                 ('Soft RT FuSta', dim, main, [(' ISO 25785-1', main), (' ' + role, 'label')]), fusa)
     return (('Terminal (this PC)', 'frame.hud', 'name',

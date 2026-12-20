@@ -26,7 +26,7 @@ import coaxial.acquire
 import coaxial.devices
 import coaxial.simulated
 from coaxial.comm.hostclock import WALL, clock_of
-from coaxial.comm.session import standing
+from coaxial.comm.session import EMULATOR_URL, standing
 from coaxial.devices.subsystem import Subsystem
 from coaxial.rig import Coaxial63100
 from machine.rig.roles import Input
@@ -389,7 +389,7 @@ def main(argv=None):
     parser.add_argument('page', nargs='*',
                         help='of %s; every one but %s by default'
                         % (', '.join(sorted(pages.PAGES)), ' and '.join(SKIPPED)))
-    parser.add_argument('--port', default='emulator://')
+    parser.add_argument('--port', default=EMULATOR_URL)
     parser.add_argument('--frames', type=int, help='every page this many, not FRAMES or 150')
     parser.add_argument('--size', type=int, nargs=2, default=(200, 60), metavar=('WIDTH', 'HEIGHT'))
     parser.add_argument('--apart', type=float, default=0.3,

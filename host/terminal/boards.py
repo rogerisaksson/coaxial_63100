@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 
 from coaxial import Coaxial63100
+from coaxial.comm.session import EMULATOR_URL
 from coaxial.errors import LINK_FAULTS, RigError
 from coaxial.node import arm_stage, stood
 from coaxial.simulated.link import SIMULATED_BUSES
@@ -23,7 +24,7 @@ from tools.emu.probes import renode_cores, split
 from tools.emu.protocol_emulator import BODIES
 
 #: The head of an emulated board's URL, its query after.
-EMULATOR = 'emulator://?'
+EMULATOR = EMULATOR_URL + '?'
 
 #: Joint names differing between `SIMULATED_BUSES` labels and `figure.JOINTS`.
 _JOINT_NAMES = {'pelvis': 'spine'}
@@ -125,7 +126,7 @@ class EmulatedLimb:
     of its own on Renode (`emulator://`), in the body's world for it; what `port` asks of the
     emulator laid over that."""
 
-    def __init__(self, port='emulator://', bus='LA', told=None, cores=None, count=None):
+    def __init__(self, port=EMULATOR_URL, bus='LA', told=None, cores=None, count=None):
         """The limb's boards opened and armed, each step `told` (share, words): Renode's start, each
         board on its bus, each drive armed."""
         told = told or (lambda _share, _words: None)
@@ -338,7 +339,7 @@ class EmulatedBody:
     """The robot's buses on Renode, 1 Renode per board across remaining cores (`renode_cores`, `plan_buses`),
     keeping Windows (Core 0) and SIM free; remaining boards stay SIL. `asked` total boards, `rigs` emulated."""
 
-    def __init__(self, port='emulator://', told=None, buses=None, sim_running=False):
+    def __init__(self, port=EMULATOR_URL, told=None, buses=None, sim_running=False):
         """The limbs of `planned` (`plan_buses(renode_cores(...))` unless `buses` given) opened and armed side
         by side, each step `told` (share, words); fallback cleanly to 0 Renodes when 0 cores remain."""
         told = told or (lambda _share, _words: None)
@@ -359,8 +360,8 @@ class EmulatedBody:
         self.rigs = [rig for limb in self.limbs for rig in limb.rigs]
         self.renodes = sum(len(limb.urls) for limb in self.limbs)
         raw_origin = self.limbs[0].origin
-        self.origin = (raw_origin._replace(port='emulator://', label='Emulated MCU at emulator://')
-                       if str(port) == 'emulator://' else raw_origin)
+        self.origin = (raw_origin._replace(port=EMULATOR_URL, label='Emulated MCU at %s' % EMULATOR_URL)
+                       if str(port) == EMULATOR_URL else raw_origin)
         self.boards = len(self.rigs)
         self.limb = ', '.join(limb.limb for limb in self.limbs)
         self.unlinked = None

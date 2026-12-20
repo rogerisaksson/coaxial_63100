@@ -11,7 +11,7 @@ import time
 
 from rich.text import Text
 
-from coaxial.comm.session import Origin
+from coaxial.comm.session import EMULATOR_URL, Origin
 from coaxial.draw import gauges as _gauges
 from coaxial.graphics import arrows as _arrows, avionics_retro, gynoid, horizon, likeness
 from coaxial.graphics.callouts import packed
@@ -360,7 +360,7 @@ def _opened(args):
              'playback': Playback.steady(), 'shown': 'torque', 'skin': 'dressed', 'scanner': VisionScanner(),
              'now': None, 'tour': None, 'pad': pad(), 'max': args.max,
              'fusta': args.fusta or (links.LOCALHOST if args.frames else fusta_link.current()),
-             'emu_port': args.port if (not args.simulated and str(args.port).startswith('emulator://')) else None,
+             'emu_port': args.port if (not args.simulated and str(args.port).startswith(EMULATOR_URL)) else None,
              'emu': None, 'origin': ORIGIN, 'chat_rows': [gym.CHAT_GREETING]}
     state.update((k, float(getattr(args, k))) for k in ('yaw', 'pitch', 'zoom') if getattr(args, k) is not None)
     if args.pan is not None:
