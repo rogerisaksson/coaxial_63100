@@ -73,6 +73,7 @@ PyObject *quick_unpack_overlay(PyObject *self, PyObject *const *args, Py_ssize_t
 int       quick_tty_ready(void);
 PyObject *quick_tty_lay(PyObject *self, PyObject *const *args, Py_ssize_t n);
 PyObject *quick_tty_row(PyObject *self, PyObject *line);
+/* ... and a laid drawing's runs read into its rows' segments (quick_tty_runs.c, terminal.ui.marquee). */
 PyObject *quick_tty_runs(PyObject *self, PyObject *const *args, Py_ssize_t n);
 
 /* The CRT's phosphor scan: a frame's trail and halation (quick_crt.c, terminal.ui.crt_fx). */

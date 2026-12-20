@@ -95,8 +95,9 @@ tools/render/       the renderer held to the exporter (demo, oracle,
 - The renderers' C11 kernels: `tools/cores/raster*.c` through ctypes - the
   3D transform, splat and triangles, the braille fold, the board's light,
   strokes, the 16x FSAA, cloth skinning, the 2D instruments, the CRT's and
-  the retro effects, a tube's cell planes; `quick_crt.c` and `quick_tty.c`
-  the CRT's trail and the cell planes in the interpreter's C API.
+  the retro effects, a tube's cell planes; `quick_crt.c`, `quick_tty.c` and
+  `quick_tty_runs.c` the CRT's trail, the cell planes and a drawing's runs in
+  the interpreter's C API.
 - `run_view` (`terminal/ui/screen.py`): at most 30 frames a second
   (`FPS_CAP`), a frame's period laid on whole refreshes of the screen.
 - The repository's `render/`: `models/` (the board's STL and the cube's) and

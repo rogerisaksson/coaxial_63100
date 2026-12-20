@@ -26,7 +26,7 @@ def _check_a_walks_rows(report, q):
 
 
 def _check_answers_carry_no_exception(report, q):
-    """A miss is its answer alone (quick_part.c `unpack_overlay`, quick_tty.c `runs`): -1 or None came back with an
+    """A miss is its answer alone (quick_part.c `unpack_overlay`, quick_tty_runs.c `runs`): -1 or None came back with an
     exception still set - a SystemError at the caller -, and a row's offsets were read past the run arrays."""
     ints = [np.zeros(2, np.int32), np.zeros(2, np.int32), np.zeros(2, np.uint32), np.zeros(2, np.int64)]
     try:

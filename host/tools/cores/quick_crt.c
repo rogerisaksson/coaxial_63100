@@ -204,24 +204,62 @@ static int crt_taken(PyObject *room, Py_ssize_t o)
   return (there < 0) ? -1 : 1;
 }
 
-/* A dot of halation at the row's cell `c`, free with its neighbour `side` of it and blank (row.blank): `hug` on the
- * halo's style of `h_rgb` put there, its cell taken from `room`. 1 put, 0 not, -1 on an error. */
-static int crt_halo(PyObject *row, PyObject *room, Py_ssize_t o, Py_ssize_t side, Py_ssize_t c, PyObject *hug,
-                    PyObject *h_rgb, PyObject *prof, PyObject *halo_style)
+/* The scan's state across a frame: what it still records, the halo's dots put. */
+typedef struct
 {
-  int ok = crt_free(room, o, side);
+  PyObject  *room;
+  PyObject  *prof;
+  PyObject  *nxt;
+  PyObject  *helps;
+  Py_ssize_t stride;
+  Py_ssize_t max_trail;
+  Py_ssize_t max_halo;
+  Py_ssize_t width;
+  Py_ssize_t placed;
+  int        want_trail;
+  int        want_halo;
+} crt_scan_t;
+
+/* A row as its scan goes: itself, its number, its first cell in the frame's, whether it is one cell a character, and
+ * whether halation is still put beside its hot pieces. */
+typedef struct
+{
+  PyObject  *row;
+  Py_ssize_t r;
+  Py_ssize_t base;
+  int        single;
+  int        halo;
+} crt_row_t;
+
+/* A hot segment's colours, its trail's and its halo's, and whether each is lit. */
+typedef struct
+{
+  PyObject *t_rgb;
+  PyObject *h_rgb;
+  int       t_on;
+  int       h_on;
+} crt_hot_t;
+
+/* A dot of halation at the row's cell `c`, free with its neighbour `side` of it and blank (row.blank): `hug` on the
+ * halo's style of `h_rgb` put there, its cell taken from the frame's. 1 put, 0 not, -1 on an error. */
+static int crt_halo(const crt_scan_t *s, const crt_row_t *row, Py_ssize_t c, Py_ssize_t side, PyObject *hug,
+                    PyObject *h_rgb)
+{
+  PyObject        *room = s->room;
+  const Py_ssize_t o = row->base + c;
+  int              ok = crt_free(room, o, side);
 
   if (ok > 0)
   {
     PyObject *at = PyLong_FromSsize_t(c);
-    PyObject *blank = (at == NULL) ? NULL : PyObject_CallMethodOneArg(row, blank_name, at);
+    PyObject *blank = (at == NULL) ? NULL : PyObject_CallMethodOneArg(row->row, blank_name, at);
     int       put = -1;
 
     ok = (blank == NULL) ? -1 : PyObject_IsTrue(blank);
     Py_XDECREF(blank);
     if (ok > 0)
     {
-      put = crt_put(row, at, hug, h_rgb, prof, halo_style);
+      put = crt_put(row->row, at, hug, h_rgb, s->prof, PyTuple_GET_ITEM(s->helps, CRT_HALO_STYLE));
     }
     Py_XDECREF(at);
     if (ok > 0)
@@ -264,22 +302,6 @@ static PyObject *crt_pair(PyObject *style, PyObject *cache, PyObject *classify)
   }
   return pair;
 }
-
-/* The scan's state across a frame: what it still records, the halo's dots put. */
-typedef struct
-{
-  PyObject  *room;
-  PyObject  *prof;
-  PyObject  *nxt;
-  PyObject  *helps;
-  Py_ssize_t stride;
-  Py_ssize_t max_trail;
-  Py_ssize_t max_halo;
-  Py_ssize_t width;
-  Py_ssize_t placed;
-  int        want_trail;
-  int        want_halo;
-} crt_scan_t;
 
 /* One cluster `item` of row `r` at cell `*col`, (text, width): its lit Braille cell into the trail, `*col` past it;
  * 1 where the trail is full by it, -1 on an error. */
@@ -391,40 +413,39 @@ static int crt_record(crt_scan_t *s, Py_ssize_t r, Py_ssize_t col, PyObject *tex
 
 /* A dot of halation put or not (`put`): the frame's count of them, the halo off for the frame and its row at its
  * most. */
-static void crt_placed(crt_scan_t *s, int put, int *row_halo)
+static void crt_placed(crt_scan_t *s, int put, crt_row_t *row)
 {
   s->placed += put;
   if ((put != 0) && (s->placed >= s->max_halo))
   {
-    *row_halo = 0;
+    row->halo = 0;
     s->want_halo = 0;
   }
 }
 
 /* A hot piece's halation: a dot left of its first drawn cell, one right of its last (`lead`, `tail` its blank
  * ends), each where it and its outer neighbour are free and blank, until the frame's most; -1 on an error. */
-static int crt_halation(crt_scan_t *s, PyObject *row, Py_ssize_t base, Py_ssize_t at, Py_ssize_t w,
-                        Py_ssize_t lead, Py_ssize_t tail, PyObject *h_rgb, int *row_halo)
+static int crt_halation(crt_scan_t *s, crt_row_t *row, Py_ssize_t at, Py_ssize_t w, Py_ssize_t lead,
+                        Py_ssize_t tail, PyObject *h_rgb)
 {
-  PyObject        *style = PyTuple_GET_ITEM(s->helps, CRT_HALO_STYLE);
   const Py_ssize_t lo = at + lead - 1;
   const Py_ssize_t hi = at + w - tail;
   int              put = 0;
 
   if (lo >= 1)
   {
-    put = crt_halo(row, s->room, base + lo, -1, lo, PyTuple_GET_ITEM(s->helps, CRT_HUG_L), h_rgb, s->prof, style);
+    put = crt_halo(s, row, lo, -1, PyTuple_GET_ITEM(s->helps, CRT_HUG_L), h_rgb);
     if (put >= 0)
     {
-      crt_placed(s, put, row_halo);
+      crt_placed(s, put, row);
     }
   }
-  if ((put >= 0) && (*row_halo != 0) && (hi < (s->width - 1)))
+  if ((put >= 0) && (row->halo != 0) && (hi < (s->width - 1)))
   {
-    put = crt_halo(row, s->room, base + hi, 1, hi, PyTuple_GET_ITEM(s->helps, CRT_HUG_R), h_rgb, s->prof, style);
+    put = crt_halo(s, row, hi, 1, PyTuple_GET_ITEM(s->helps, CRT_HUG_R), h_rgb);
     if (put >= 0)
     {
-      crt_placed(s, put, row_halo);
+      crt_placed(s, put, row);
     }
   }
   return (put < 0) ? -1 : 0;
@@ -484,8 +505,6 @@ static int crt_seg_pair(const crt_scan_t *s, PyObject *style, PyObject *cache, P
   return ok;
 }
 
-/* A hot segment's text `text` of `n` characters at cell `*at`, its colours `t_rgb` and `h_rgb` lit (`t_on`, `h_on`):
- * its Braille into the trail and its halation beside it, `*at` past its cells; -1 on an error. */
 /* A wide text's cells asked of the helpers: whether it is single-width (`single`) and the cells it takes (`w`);
  * 0, or -1 on an error. */
 static int crt_measured(const crt_scan_t *s, PyObject *text, Py_ssize_t n, int *single, Py_ssize_t *w)
@@ -498,8 +517,9 @@ static int crt_measured(const crt_scan_t *s, PyObject *text, Py_ssize_t n, int *
   return ((*single < 0) || (*w < 0)) ? -1 : 0;
 }
 
-static int crt_seg_hot(crt_scan_t *s, PyObject *row, Py_ssize_t r, Py_ssize_t base, int row_s, int *row_halo,
-                       PyObject *text, PyObject *t_rgb, PyObject *h_rgb, int t_on, int h_on, int ok_in, Py_ssize_t *at)
+/* A hot segment's text `text` at cell `*at` of `row`, in the colours `hot`: its Braille into the trail and its halation
+ * beside it, `*at` past its cells; -1 on an error, `ok_in` one already. */
+static int crt_seg_hot(crt_scan_t *s, crt_row_t *row, PyObject *text, const crt_hot_t *hot, int ok_in, Py_ssize_t *at)
 {
   const Py_ssize_t n = PyUnicode_GET_LENGTH(text);
   const bool       ascii = PyUnicode_IS_ASCII(text) != 0U;
@@ -507,29 +527,27 @@ static int crt_seg_hot(crt_scan_t *s, PyObject *row, Py_ssize_t r, Py_ssize_t ba
   int              single = 1;
   Py_ssize_t       w = n;
 
-  if ((ok == 0) && !((row_s != 0) || ascii || !crt_wide(text)))
+  if ((ok == 0) && !((row->single != 0) || ascii || !crt_wide(text)))
   {
     ok = crt_measured(s, text, n, &single, &w);
   }
-  if ((ok == 0) && (t_on != 0) && (s->want_trail != 0) && !ascii && crt_any_lit(text))
+  if ((ok == 0) && (hot->t_on != 0) && (s->want_trail != 0) && !ascii && crt_any_lit(text))
   {
-    ok = crt_record(s, r, *at, text, single, t_rgb);
+    ok = crt_record(s, row->r, *at, text, single, hot->t_rgb);
   }
-  if ((ok == 0) && (h_on != 0) && (*row_halo != 0) && !crt_space(text) && (crt_blanks(text, 0) < n))
+  if ((ok == 0) && (hot->h_on != 0) && (row->halo != 0) && !crt_space(text) && (crt_blanks(text, 0) < n))
   {
-    const bool lean = (row_s != 0) || ascii;
+    const bool lean = (row->single != 0) || ascii;
 
-    ok = crt_halation(s, row, base, *at, w, lean ? crt_blanks(text, 0) : 0, lean ? crt_blanks(text, 1) : 0, h_rgb,
-                      row_halo);
+    ok = crt_halation(s, row, *at, w, lean ? crt_blanks(text, 0) : 0, lean ? crt_blanks(text, 1) : 0, hot->h_rgb);
   }
   *at += w;
   return ok;
 }
 
-/* One segment `seg` of row `r` at cell `*at`: its cells counted past, a hot one's Braille into the trail and its
+/* One segment `seg` of `row` at cell `*at`: its cells counted past, a hot one's Braille into the trail and its
  * halation beside it; -1 on an error. */
-static int crt_segment(crt_scan_t *s, PyObject *row, Py_ssize_t r, Py_ssize_t base, int row_s, int *row_halo,
-                       PyObject *seg, Py_ssize_t *at, PyObject *cache)
+static int crt_segment(crt_scan_t *s, crt_row_t *row, PyObject *seg, Py_ssize_t *at, PyObject *cache)
 {
   PyObject *text = NULL;
   PyObject *style = NULL;
@@ -546,22 +564,26 @@ static int crt_segment(crt_scan_t *s, PyObject *row, Py_ssize_t r, Py_ssize_t ba
   }
   if (ok == 0)
   {
-    PyObject *t_rgb = (pair == NULL) ? Py_False : PyTuple_GET_ITEM(pair, 0);
-    PyObject *h_rgb = (pair == NULL) ? Py_False : PyTuple_GET_ITEM(pair, 1);
-    const int t_on = PyObject_IsTrue(t_rgb);
-    const int h_on = (t_on < 0) ? -1 : PyObject_IsTrue(h_rgb);
+    crt_hot_t hot = {Py_False, Py_False, 0, 0};
 
-    ok = (h_on < 0) ? -1 : 0;
-    if ((ok == 0) && ((t_on == 0) || (s->want_trail == 0)) && ((h_on == 0) || (*row_halo == 0)))
+    if (pair != NULL)
     {
-      const Py_ssize_t cells = crt_cells(text, row_s, PyTuple_GET_ITEM(s->helps, CRT_WIDTH));
+      hot.t_rgb = PyTuple_GET_ITEM(pair, 0);
+      hot.h_rgb = PyTuple_GET_ITEM(pair, 1);
+    }
+    hot.t_on = PyObject_IsTrue(hot.t_rgb);
+    hot.h_on = (hot.t_on < 0) ? -1 : PyObject_IsTrue(hot.h_rgb);
+    ok = (hot.h_on < 0) ? -1 : 0;
+    if ((ok == 0) && ((hot.t_on == 0) || (s->want_trail == 0)) && ((hot.h_on == 0) || (row->halo == 0)))
+    {
+      const Py_ssize_t cells = crt_cells(text, row->single, PyTuple_GET_ITEM(s->helps, CRT_WIDTH));
 
       ok = (cells < 0) ? -1 : 0;
       *at += (cells < 0) ? 0 : cells;
     }
     else
     {
-      ok = crt_seg_hot(s, row, r, base, row_s, row_halo, text, t_rgb, h_rgb, t_on, h_on, ok, at);
+      ok = crt_seg_hot(s, row, text, &hot, ok, at);
     }
     Py_XDECREF(pair);
   }
@@ -571,10 +593,9 @@ static int crt_segment(crt_scan_t *s, PyObject *row, Py_ssize_t r, Py_ssize_t ba
 /* Row `r` of the frame's `rows`, `height` of them at the scan's start: its segments scanned; -1 on an error. */
 static int crt_row(crt_scan_t *s, PyObject *rows, Py_ssize_t r, Py_ssize_t height, PyObject *cache)
 {
-  PyObject  *row = Py_NewRef(PyList_GET_ITEM(rows, r));
-  int        row_halo = ((s->want_halo != 0) && (r >= 1) && (r < (height - 1))) ? 1 : 0;
-  int        row_s = 0;
-  PyObject  *single = PyObject_GetAttr(row, single_name);
+  crt_row_t  row = {Py_NewRef(PyList_GET_ITEM(rows, r)), r, ((r + 1) * s->stride) + 1, 0,
+                    ((s->want_halo != 0) && (r >= 1) && (r < (height - 1))) ? 1 : 0};
+  PyObject  *single = PyObject_GetAttr(row.row, single_name);
   PyObject  *segs;
   PyObject  *fast;
   Py_ssize_t at = 0;
@@ -586,10 +607,10 @@ static int crt_row(crt_scan_t *s, PyObject *rows, Py_ssize_t r, Py_ssize_t heigh
   }
   else
   {
-    row_s = (single == NULL) ? -1 : PyObject_IsTrue(single);
+    row.single = (single == NULL) ? -1 : PyObject_IsTrue(single);
   }
   Py_XDECREF(single);
-  segs = (row_s < 0) ? NULL : PyObject_GetAttr(row, segs_name);
+  segs = (row.single < 0) ? NULL : PyObject_GetAttr(row.row, segs_name);
   fast = (segs == NULL) ? NULL : PySequence_Fast(segs, "a row's segments are not a sequence");
   Py_XDECREF(segs);
   ok = (fast == NULL) ? -1 : 0;
@@ -597,11 +618,11 @@ static int crt_row(crt_scan_t *s, PyObject *rows, Py_ssize_t r, Py_ssize_t heigh
   {
     PyObject *seg = Py_NewRef(PySequence_Fast_GET_ITEM(fast, i));
 
-    ok = crt_segment(s, row, r, ((r + 1) * s->stride) + 1, row_s, &row_halo, seg, &at, cache);
+    ok = crt_segment(s, &row, seg, &at, cache);
     Py_DECREF(seg);
   }
   Py_XDECREF(fast);
-  Py_DECREF(row);
+  Py_DECREF(row.row);
   return ok;
 }
 

@@ -206,7 +206,7 @@ _RAW_TAG = '_raw_runs'
 
 def read_runs(rows, row_off, r_at, r_end, r_key):
     """A laid drawing's rows read here as lists of Segments: row r's runs row_off[r] .. row_off[r + 1], each its
-    row's text r_at .. r_end on its key's style (none below 0) - quick_tty.c's `tty_runs` the same, bit for bit."""
+    row's text r_at .. r_end on its key's style (none below 0) - quick_tty_runs.c's `tty_runs` the same, bit for bit."""
     lines, seg_ctor, key_sty, ks_get = [], Segment, style_for_key, KEY_STYLES.get
     for r, line in enumerate(rows):
         lo, hi = row_off[r], row_off[r + 1]

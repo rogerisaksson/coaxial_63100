@@ -227,7 +227,7 @@ def test_a_row_is_read_in_c_as_its_twin_reads_it(report):
 
 
 def test_a_laid_drawing_is_read_in_c_as_its_twin_reads_it(report):
-    """quick_tty.c's `tty_runs` reads a laid drawing's runs (marquee.laid_fast's: rows, row offsets, each run's
+    """quick_tty_runs.c's `tty_runs` reads a laid drawing's runs (marquee.laid_fast's: rows, row offsets, each run's
     start, end and colour key) into the very Segments marquee's own reading (`_read_runs`) makes - each run its
     row's text on its key's style, a key not kept yet asked of `_style_for_key` -: runs as the drawing sends them
     (lists), as numpy holds them (32 and 64 bits); a row of no run is the row whole, on no style."""

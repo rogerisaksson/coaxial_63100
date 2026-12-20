@@ -21,6 +21,33 @@ static bool caught(void)
   return is;
 }
 
+/* a[key], a step of a path: a dict's item borrowed, any other's taken into `owned` and what that held let go; NULL with
+ * an exception set, `owned` let go. */
+static inline PyObject *stepped(PyObject *a, PyObject *key, PyObject **owned)
+{
+  PyObject *got;
+
+  if (PyDict_CheckExact(a) != 0)
+  {
+    got = PyDict_GetItemWithError(a, key);
+    if (got == NULL)
+    {
+      Py_XDECREF(*owned);
+      if (PyErr_Occurred() == NULL)
+      {
+        PyErr_SetObject(PyExc_KeyError, key);
+      }
+    }
+  }
+  else
+  {
+    got = PyObject_GetItem(a, key);
+    Py_XDECREF(*owned);
+    *owned = got;
+  }
+  return got;
+}
+
 /* args[k][p0][p1]...: a new reference, or NULL with an exception set. */
 static PyObject *reached(PyObject *args, Py_ssize_t k, PyObject *path)
 {
@@ -35,26 +62,7 @@ static PyObject *reached(PyObject *args, Py_ssize_t k, PyObject *path)
 
     for (Py_ssize_t p = 0; ok && (p < depth); p++)
     {
-      PyObject *key = PyTuple_GET_ITEM(path, p);
-
-      if (PyDict_CheckExact(a) != 0)
-      {
-        a = PyDict_GetItemWithError(a, key);
-        if (a == NULL)
-        {
-          Py_XDECREF(owned_a);
-          if (PyErr_Occurred() == NULL)
-          {
-            PyErr_SetObject(PyExc_KeyError, key);
-          }
-        }
-      }
-      else
-      {
-        a = PyObject_GetItem(a, key);
-        Py_XDECREF(owned_a);
-        owned_a = a;
-      }
+      a = stepped(a, PyTuple_GET_ITEM(path, p), &owned_a);
       ok = a != NULL;
     }
     if (ok && (owned_a == NULL))
@@ -185,6 +193,27 @@ static int bodied(const run_t *r, PyObject *args)
   return fits;
 }
 
+/* Whether two arrays differ as np.array_equal tells, asked itself where the fast path cannot: 1, 0 alike, -1 its error
+ * set. */
+static inline int unequal(const run_t *r, PyObject *a, PyObject *v)
+{
+  const int eq = fast_array_equal(a, v);
+  int       differ = (eq == 0) ? 1 : 0;
+
+  if (eq < 0)
+  {
+    PyObject *e = PyObject_CallFunctionObjArgs(r->array_equal, a, v, NULL);
+
+    differ = -1;
+    if (e != NULL)
+    {
+      differ = (PyObject_IsTrue(e) == 0) ? 1 : 0;
+      Py_DECREF(e);
+    }
+  }
+  return differ;
+}
+
 /* The pins as traced (glue.head): 1, 0 not, -1 an error not its try's. */
 static int pinned(const run_t *r, PyObject *args)
 {
@@ -202,20 +231,7 @@ static int pinned(const run_t *r, PyObject *args)
       differ = (a == v) ? 0 : 1;
       if ((a != v) && (PyTuple_GET_ITEM(pin, 3) == Py_True))
       {
-        const int eq = fast_array_equal(a, v);
-
-        differ = (eq == 0) ? 1 : 0;
-        if (eq < 0)
-        {
-          PyObject *e = PyObject_CallFunctionObjArgs(r->array_equal, a, v, NULL);
-
-          differ = -1;
-          if (e != NULL)
-          {
-            differ = (PyObject_IsTrue(e) == 0) ? 1 : 0;
-            Py_DECREF(e);
-          }
-        }
+        differ = unequal(r, a, v);
       }
       else if ((a != v) && (Py_TYPE(a) == Py_TYPE(v)))
       {

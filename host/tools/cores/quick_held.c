@@ -218,12 +218,14 @@ typedef struct
   double       *buf;
 } held_t;
 
-/* The observer's bearing scan of plan `plan_a` (point, row, first, past a row): a point whose row `lat` holds and
- * whose forces `obs_f` sum above none into `hits`, 64 at most. False where a row is out of its arrays or the hits
- * overflow. */
-static bool held_hits(PyArrayObject *plan_a, const double *lat, npy_intp nlat, const double *obs_f, npy_intp nf,
-                      npy_intp npts_obs, npy_intp hits[64], npy_intp *nhits)
+/* The observer's bearing scan of plan `plan_a` (point, row, first, past a row): a point whose row `h->lat` holds and
+ * whose forces `h->obs_f` sum above none into `hits`, 64 at most. False where a row is out of its arrays, `nlat`, `nf`
+ * and `npts_obs` long, or the hits overflow. */
+static bool held_hits(PyArrayObject *plan_a, const held_t *h, npy_intp nlat, npy_intp nf, npy_intp npts_obs,
+                      npy_intp hits[64], npy_intp *nhits)
 {
+  const double    *lat = h->lat;
+  const double    *obs_f = h->obs_f;
   const npy_intp   nplan = PyArray_DIM(plan_a, 0);
   const npy_int32 *plan = (const npy_int32 *)PyArray_DATA(plan_a);
   bool             ok = true;
@@ -375,8 +377,8 @@ static PyObject *held_scanned(PyObject *const *args, const held_t *h)
 
   if (ok)
   {
-    ok = held_hits(plan_a, h->lat, PyArray_SIZE((PyArrayObject *)args[4]), h->obs_f,
-                   PyArray_SIZE((PyArrayObject *)args[6]), PyArray_DIM(pts_a, 0), hits, &nhits);
+    ok = held_hits(plan_a, h, PyArray_SIZE((PyArrayObject *)args[4]), PyArray_SIZE((PyArrayObject *)args[6]),
+                   PyArray_DIM(pts_a, 0), hits, &nhits);
   }
   return (ok && held_shaped(args)) ? held_made(args, h, hits, nhits) : Py_NewRef(args[13]);
 }

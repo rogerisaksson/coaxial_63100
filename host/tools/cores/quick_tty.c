@@ -277,11 +277,19 @@ static uint32_t tty_bare(uint32_t spinner, int kind, const void *data, Py_ssize_
   return ((spinner | space) == 0u) ? 1u : 0u;
 }
 
+/* A segment's text as its cells are read: its kind and characters, and the cell its first stands at. */
+typedef struct
+{
+  int         kind;
+  const void *data;
+  Py_ssize_t  at;
+} tty_text_t;
+
 /* Cells [a, e) of row `r` from text[a - at:e - at] in style `sid`: a piece as _Row.segments cuts it between puts,
  * banded as phosphor.grade_lines bands a segment - whole where its ends share a band that is none or lies inside
  * the row's bounds, cell by cell else. */
-static void tty_piece(const tty_lay_t *p, Py_ssize_t r, int kind, const void *data, Py_ssize_t at, Py_ssize_t a,
-                      Py_ssize_t e, uint32_t sid)
+static inline void tty_piece(const tty_lay_t *p, Py_ssize_t r, tty_text_t text, Py_ssize_t a, Py_ssize_t e,
+                             uint32_t sid)
 {
   const Py_ssize_t w = p->width;
   const uint8_t   *band = &p->bands[r * w];
@@ -301,7 +309,7 @@ static void tty_piece(const tty_lay_t *p, Py_ssize_t r, int kind, const void *da
   {
     const uint32_t b = (whole != 0u) ? b0 : (uint32_t)band[c];
 
-    glyph[c] = (uint32_t)PyUnicode_READ(kind, data, c - at);
+    glyph[c] = (uint32_t)PyUnicode_READ(text.kind, text.data, c - text.at);
     key[c] = base + (2u * b);
   }
 }
@@ -353,10 +361,9 @@ static int tty_marked(const tty_lay_t *p, PyObject *put)
 static void tty_spans(const tty_lay_t *p, Py_ssize_t r, PyObject *text, PyObject *style, int32_t sid, Py_ssize_t at,
                       Py_ssize_t end)
 {
-  const uint8_t *mark = p->mark;
-  const int      kind = PyUnicode_KIND(text);
-  const void    *data = PyUnicode_DATA(text);
-  Py_ssize_t     c = at;
+  const uint8_t   *mark = p->mark;
+  const tty_text_t read = {PyUnicode_KIND(text), PyUnicode_DATA(text), at};
+  Py_ssize_t       c = at;
 
   while (c < end)
   {
@@ -372,8 +379,8 @@ static void tty_spans(const tty_lay_t *p, Py_ssize_t r, PyObject *text, PyObject
       {
         c++;
       }
-      tty_piece(p, r, kind, data, at, a, c,
-                (style == Py_None) ? tty_bare(p->spinner, kind, data, a - at, c - at) : (uint32_t)sid);
+      tty_piece(p, r, read, a, c,
+                (style == Py_None) ? tty_bare(p->spinner, read.kind, read.data, a - at, c - at) : (uint32_t)sid);
     }
   }
 }
@@ -490,6 +497,31 @@ static int tty_row(const tty_lay_t *p, PyObject *row, Py_ssize_t r)
   return laid;
 }
 
+/* The frame's `h` rows laid, each one's answer (1 laid, 0 not) into `laid`: how many are, TTY_FULL where the styles are
+ * full by one of them. */
+static Py_ssize_t tty_rows(const tty_lay_t *p, PyObject *rows, Py_ssize_t h, uint8_t *laid)
+{
+  Py_ssize_t count = 0;
+
+  for (Py_ssize_t r = 0; r < h; r++)
+  {
+    const int got = tty_row(p, PyList_GET_ITEM(rows, r), r);
+
+    if (got == TTY_FULL)
+    {
+      count = TTY_FULL;
+      break;
+    }
+    if (got < 0)
+    {
+      PyErr_Clear();
+    }
+    laid[r] = (got == 1) ? 1u : 0u;
+    count += (Py_ssize_t)laid[r];
+  }
+  return count;
+}
+
 /* lay(rows, width, bands, bounds, slots, sids, styles, spinner, glyph, key, ok, mark): each row's cells into
  * `glyph` and `key` (a style's id by KINDS, its band by two, its row's parity), ok[r] 1 where row r is laid. The
  * rows laid; -1 where the arguments are not as laid by tty_plane; TTY_FULL where the styles are full. */
@@ -525,25 +557,8 @@ PyObject *quick_tty_lay(PyObject *self, PyObject *const *args, Py_ssize_t n)
                              (uint64_t)nslots - 1u, 64u - (unsigned)__builtin_ctzll((unsigned long long)nslots),
                              args[6], (Py_ssize_t)(nslots / 2), w, (uint32_t)spinner, (uint32_t *)glyph,
                              (uint32_t *)key, (uint8_t *)mark};
-        uint8_t *laid = (uint8_t *)ok;
 
-        count = 0;
-        for (Py_ssize_t r = 0; r < h; r++)
-        {
-          const int got = tty_row(&p, PyList_GET_ITEM(args[0], r), r);
-
-          if (got == TTY_FULL)
-          {
-            count = TTY_FULL;
-            break;
-          }
-          if (got < 0)
-          {
-            PyErr_Clear();
-          }
-          laid[r] = (got == 1) ? 1u : 0u;
-          count += (Py_ssize_t)laid[r];
-        }
+        count = tty_rows(&p, args[0], h, (uint8_t *)ok);
       }
     }
     else
@@ -552,224 +567,4 @@ PyObject *quick_tty_lay(PyObject *self, PyObject *const *args, Py_ssize_t n)
     }
   }
   return PyLong_FromSsize_t(count);
-}
-
-/* A run array as read: a buffer of 4- or 8-byte signed integers, or a list of ints (the drawing's, pickled). */
-typedef struct
-{
-  Py_buffer buf;
-  PyObject *list;
-} tty_ints_t;
-
-/* Element `i` of `a`; -1 with an exception where a list's is no int. */
-static Py_ssize_t tty_at(const tty_ints_t *a, Py_ssize_t i)
-{
-  Py_ssize_t at;
-
-  if (a->list != NULL)
-  {
-    at = PyLong_AsSsize_t(PyList_GET_ITEM(a->list, i));
-  }
-  else if (a->buf.itemsize == 8)
-  {
-    at = (Py_ssize_t)((const int64_t *)a->buf.buf)[i];
-  }
-  else
-  {
-    at = (Py_ssize_t)((const int32_t *)a->buf.buf)[i];
-  }
-  return at;
-}
-
-/* `o` read as a run array of `n` integers at the least: a list, or a C-contiguous buffer of 4- or 8-byte signed
- * integers; false where it is neither. */
-static bool tty_ints(PyObject *o, Py_ssize_t n, tty_ints_t *a)
-{
-  bool read = false;
-
-  a->list = NULL;
-  if (PyList_CheckExact(o) != 0)
-  {
-    a->list = o;
-    read = PyList_GET_SIZE(o) >= n;
-  }
-  else if ((PyObject_CheckBuffer(o) != 0) && (PyObject_GetBuffer(o, &a->buf, PyBUF_C_CONTIGUOUS | PyBUF_FORMAT) >= 0))
-  {
-    const char f = (a->buf.format != NULL) ? a->buf.format[strspn(a->buf.format, "@=<>!")] : '\0';
-
-    read = ((a->buf.itemsize == 4) || (a->buf.itemsize == 8)) && ((f == 'i') || (f == 'l') || (f == 'q'))
-           && ((a->buf.len / a->buf.itemsize) >= n);
-    if (!read)
-    {
-      PyBuffer_Release(&a->buf);
-    }
-  }
-  else
-  {
-    PyErr_Clear();
-  }
-  return read;
-}
-
-/* A run array let go: a buffer's released, a list's borrowed. */
-static void tty_free(tty_ints_t *a)
-{
-  if (a->list == NULL)
-  {
-    PyBuffer_Release(&a->buf);
-  }
-}
-
-/* A segment of `type` (rich's Segment, a tuple of three): `text` and `style` its, no control - as tuple.__new__
- * lays one, the reference to `text` taken. */
-static PyObject *tty_segment(PyTypeObject *type, PyObject *text, PyObject *style)
-{
-  PyObject *seg = type->tp_alloc(type, 3);
-
-  if (seg != NULL)
-  {
-    Py_INCREF(style);
-    Py_INCREF(Py_None);
-    PyTuple_SET_ITEM(seg, 0, text);
-    PyTuple_SET_ITEM(seg, 1, style);
-    PyTuple_SET_ITEM(seg, 2, Py_None);
-  }
-  else
-  {
-    Py_DECREF(text);
-  }
-  return seg;
-}
-
-/* One row `line` of `tty_runs` into segments over `[lo, hi)`. */
-static PyObject *tty_row_segs(PyObject *const *args, PyTypeObject *type, PyObject *line, Py_ssize_t lo,
-                              Py_ssize_t hi, const tty_ints_t *at, const tty_ints_t *end, const tty_ints_t *key)
-{
-  PyObject *segs = PyList_New((lo == hi) ? 1 : (hi - lo));
-
-  for (Py_ssize_t i = lo; (segs != NULL) && (i < hi); i++)
-  {
-    const Py_ssize_t k = tty_at(key, i);
-    PyObject        *style = (PyErr_Occurred() != NULL) ? NULL : Py_None;
-    PyObject        *kept = NULL;
-
-    if ((style != NULL) && (k >= 0))
-    {
-      PyObject *name = PyLong_FromSsize_t(k);
-
-      kept = (name != NULL) ? PyDict_GetItemWithError(args[6], name) : NULL;
-      Py_XINCREF(kept);
-      if ((kept == NULL) && (name != NULL) && (PyErr_Occurred() == NULL))
-      {
-        kept = PyObject_CallOneArg(args[7], name);
-      }
-      Py_XDECREF(name);
-      style = kept;
-    }
-    PyObject *text = (style != NULL) ? PyUnicode_Substring(line, tty_at(at, i), tty_at(end, i)) : NULL;
-    PyObject *seg = (text != NULL) ? tty_segment(type, text, style) : NULL;
-
-    Py_XDECREF(kept);
-    if (seg != NULL)
-    {
-      PyList_SET_ITEM(segs, i - lo, seg);
-    }
-    else
-    {
-      Py_CLEAR(segs);
-    }
-  }
-  if ((segs != NULL) && (lo == hi))
-  {
-    Py_INCREF(line);
-    PyObject *seg = tty_segment(type, line, Py_None);
-
-    if (seg != NULL)
-    {
-      PyList_SET_ITEM(segs, 0, seg);
-    }
-    else
-    {
-      Py_CLEAR(segs);
-    }
-  }
-  return segs;
-}
-
-/* runs' rows (`args`, `type` its segment's), their `m` runs read off `off`, `at`, `end` and `key`. */
-static PyObject *tty_lines(PyObject *const *args, PyTypeObject *type, Py_ssize_t m, const tty_ints_t *off,
-                           const tty_ints_t *at, const tty_ints_t *end, const tty_ints_t *key)
-{
-  const Py_ssize_t h = PyList_GET_SIZE(args[0]);
-  PyObject        *lines = PyList_New(h);
-
-  for (Py_ssize_t r = 0; (lines != NULL) && (r < h); r++)
-  {
-    PyObject        *line = PyList_GET_ITEM(args[0], r);
-    const Py_ssize_t lo = tty_at(off, r);
-    const Py_ssize_t hi = tty_at(off, r + 1);
-    const bool ok = (PyErr_Occurred() == NULL) && PyUnicode_Check(line) && (lo >= 0) && (lo <= hi) && (hi <= m);
-    PyObject  *segs = ok ? tty_row_segs(args, type, line, lo, hi, at, end, key) : NULL;
-
-    if (segs != NULL)
-    {
-      PyList_SET_ITEM(lines, r, segs);
-    }
-    else
-    {
-      Py_CLEAR(lines);
-    }
-  }
-  return lines;
-}
-
-/* runs(rows, row_off, r_at, r_end, r_key, segment, key_styles, style_for_key): a laid drawing's rows as lists of
- * `segment`s - row r's runs row_off[r] .. row_off[r + 1], each its row's text r_at .. r_end on the style of key
- * r_key (none below 0; key_styles' or style_for_key's) -, as terminal.ui.marquee.Marquee.of reads them; None where
- * the runs are neither lists nor buffers of integers. */
-PyObject *quick_tty_runs(PyObject *self, PyObject *const *args, Py_ssize_t n)
-{
-  PyObject *lines = NULL;
-
-  (void)self;
-  if ((n == 8) && PyList_CheckExact(args[0]) && PyType_Check(args[5]) && PyDict_CheckExact(args[6])
-      && (PyType_IsSubtype((PyTypeObject *)args[5], &PyTuple_Type) != 0))
-  {
-    const Py_ssize_t h = PyList_GET_SIZE(args[0]);
-    tty_ints_t       off;
-
-    if (tty_ints(args[1], h + 1, &off))
-    {
-      const Py_ssize_t m = (h > 0) ? tty_at(&off, h) : 0;
-      tty_ints_t       at;
-
-      if ((PyErr_Occurred() == NULL) && tty_ints(args[2], m, &at))
-      {
-        tty_ints_t end;
-
-        if (tty_ints(args[3], m, &end))
-        {
-          tty_ints_t key;
-
-          if (tty_ints(args[4], m, &key))
-          {
-            lines = tty_lines(args, (PyTypeObject *)args[5], m, &off, &at, &end, &key);
-            tty_free(&key);
-          }
-          tty_free(&end);
-        }
-        tty_free(&at);
-      }
-      else
-      {
-        PyErr_Clear(); /* an offset no int: None is the answer, no exception beside it */
-      }
-      tty_free(&off);
-    }
-  }
-  if ((lines == NULL) && (PyErr_Occurred() == NULL))
-  {
-    lines = Py_None;
-  }
-  return lines;
 }

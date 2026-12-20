@@ -377,11 +377,14 @@ static int given_fold_put(PyObject *fold, PyObject *key, double a, double b, dou
   return rc;
 }
 
-static int given_limbs(const given_t *c, const given_in_t *in, PyObject *tips_obj, const Py_ssize_t ks[2],
-                       const bool fs[2], const double sts[2], PyObject *swing, PyObject *fold)
+/* Each swung leg (`fs`) laid into `swing`, and the knee of one that folds, swung or standing (`sts`), into `fold`: 0,
+ * -1 on error. */
+static int given_limbs(const given_t *c, const given_in_t *in, PyObject *tips_obj, const bool fs[2],
+                       const double sts[2], PyObject *swing, PyObject *fold)
 {
-  PyObject *keys[2] = {INT0, INT1};
-  int       rc = 0;
+  PyObject        *keys[2] = {INT0, INT1};
+  const Py_ssize_t ks[2] = {in->k0, in->k1};
+  int              rc = 0;
 
   for (int i = 0; (rc == 0) && (i < 2); i++)
   {
@@ -507,13 +510,12 @@ static PyObject *given_dict(const given_t *c, const given_in_t *in, PyObject *co
   const double     bend_rate = in->a[c->off[G_BEND_RATE]];
   const bool       fs[2] = {(st0 < 0.5) && (lg0 < 0.5), (st1 < 0.5) && (lg1 < 0.5)};
   const double     sts[2] = {st0, st1};
-  const Py_ssize_t ks[2] = {in->k0, in->k1};
   PyObject        *ask = PyDict_New();
   PyObject        *swing = (ask != NULL) ? PyDict_New() : NULL;
   PyObject        *fold = (swing != NULL) ? PyDict_New() : NULL;
   PyObject        *t_turns = (fold != NULL) ? given_turns(args[5], in->turns, trunc(in->a[c->off[G_TURNED]]) > 0.0)
                                             : NULL;
-  int              bad = (t_turns != NULL) ? given_limbs(c, in, args[6], ks, fs, sts, swing, fold) : -1;
+  int              bad = (t_turns != NULL) ? given_limbs(c, in, args[6], fs, sts, swing, fold) : -1;
 
   if (bad == 0)
   {

@@ -88,18 +88,19 @@ static int em_rested(PyObject *g, PyObject *part)
   return laid;
 }
 
-/* The release's results `rel_res` laid in `g` and its emancipation dict beside the asked and gated parts': 0, -1 on
- * an error. */
-static int em_dicts(PyObject *g, PyObject *sat_o, PyObject *iota_o, PyObject *om_o, PyObject *xi_o, PyObject *parts_o,
-                    PyObject *sup_o, PyObject *rel_res)
+/* The release's results laid in the gait's dict and its emancipation dict beside the asked part's and the gated one's
+ * `parts_o` and `sup_o`: 0, -1 on an error. */
+static int em_dicts(const em_call_t *c, PyObject *parts_o, PyObject *sup_o)
 {
+  PyObject  *g = c->args[EM_G];
+  PyObject  *rel_res = c->rel_res;
   PyObject  *em_d = PyDict_New();
-  const bool bad = (em_d == NULL) || (PyDict_SetItem(g, quick_lk[LK_SAT], sat_o) < 0)
-                   || (PyDict_SetItem(em_d, quick_lk[LK_IOTA], iota_o) < 0)
+  const bool bad = (em_d == NULL) || (PyDict_SetItem(g, quick_lk[LK_SAT], c->sat_o) < 0)
+                   || (PyDict_SetItem(em_d, quick_lk[LK_IOTA], PyTuple_GET_ITEM(c->ask_res, 1)) < 0)
                    || (PyDict_SetItem(em_d, quick_lk[LK_ETA], PyTuple_GET_ITEM(rel_res, 0)) < 0)
                    || (PyDict_SetItem(em_d, quick_lk[LK_PARTS], parts_o) < 0)
-                   || (PyDict_SetItem(em_d, quick_lk[LK_XI], xi_o) < 0)
-                   || (PyDict_SetItem(em_d, quick_lk[LK_OM], om_o) < 0)
+                   || (PyDict_SetItem(em_d, quick_lk[LK_XI], PyTuple_GET_ITEM(c->ask_res, 3)) < 0)
+                   || (PyDict_SetItem(em_d, quick_lk[LK_OM], PyTuple_GET_ITEM(c->ask_res, 2)) < 0)
                    || (PyDict_SetItem(em_d, quick_lk[LK_SUPPORT], sup_o) < 0)
                    || (PyDict_SetItem(g, quick_lk[LK_EMANCIPATED], PyTuple_GET_ITEM(rel_res, 1)) < 0)
                    || (PyDict_SetItem(g, quick_lk[LK_UNANCHORED], PyTuple_GET_ITEM(rel_res, 3)) < 0)
@@ -111,14 +112,17 @@ static int em_dicts(PyObject *g, PyObject *sat_o, PyObject *iota_o, PyObject *om
   return bad ? -1 : 0;
 }
 
-static PyObject *em_store(PyObject *g, PyObject *out_o, PyObject *a_o, PyObject *hr_o, Py_ssize_t lg_idx,
-                          const npy_intp *r_idx, npy_intp nleg, PyObject *sat_o, PyObject *iota_o, PyObject *om_o,
-                          PyObject *xi_o, PyObject *parts_o, PyObject *sup_o, PyObject *rel_res, PyObject *miss)
+/* The release's results stored, `r_idx` the places in the step's output its three rows of `nleg` go to, each checked
+ * before the first is written: the step's result, `miss` where an array is not as traced, NULL on an error. */
+static PyObject *em_store(const em_call_t *c, const npy_intp *r_idx, npy_intp nleg, PyObject *parts_o, PyObject *sup_o)
 {
-  double        *out = (double *)PyArray_DATA((PyArrayObject *)out_o);
-  const npy_intp nout = PyArray_SIZE((PyArrayObject *)out_o);
-  double        *a_ptr = (double *)PyArray_DATA((PyArrayObject *)a_o);
-  double        *hr = (double *)PyArray_DATA((PyArrayObject *)hr_o);
+  PyArrayObject *out_o = (PyArrayObject *)c->args[EM_OUT];
+  PyArrayObject *hr_o = (PyArrayObject *)c->hr_o;
+  PyObject      *rel_res = c->rel_res;
+  double        *out = (double *)PyArray_DATA(out_o);
+  const npy_intp nout = PyArray_SIZE(out_o);
+  double        *a_ptr = (double *)PyArray_DATA((PyArrayObject *)c->a_o);
+  double        *hr = (double *)PyArray_DATA(hr_o);
   const double  *lg = quick_cf64(PyTuple_GET_ITEM(rel_res, 2), 2);
   const double  *hd = quick_cf64(PyTuple_GET_ITEM(rel_res, 6), nleg);
   const double  *rt = quick_cf64(PyTuple_GET_ITEM(rel_res, 7), nleg);
@@ -127,7 +131,7 @@ static PyObject *em_store(PyObject *g, PyObject *out_o, PyObject *a_o, PyObject 
   PyObject      *ret = NULL;
 
   if ((lg != NULL) && (hd != NULL) && (rt != NULL) && (ac != NULL)
-      && (PyArray_SIZE((PyArrayObject *)hr_o) >= nleg) && within(r_idx, 3 * nleg, nout))
+      && (PyArray_SIZE(hr_o) >= nleg) && within(r_idx, 3 * nleg, nout))
   {
     for (int k = 0; k < 3; k++)
     {
@@ -136,17 +140,17 @@ static PyObject *em_store(PyObject *g, PyObject *out_o, PyObject *a_o, PyObject 
         out[r_idx[(k * nleg) + i]] = src[k][i];
       }
     }
-    a_ptr[lg_idx] = lg[0];
-    a_ptr[lg_idx + 1] = lg[1];
+    a_ptr[c->lg_idx] = lg[0];
+    a_ptr[c->lg_idx + 1] = lg[1];
     (void)memcpy(hr, hd, (size_t)nleg * sizeof(double));
-    if (em_dicts(g, sat_o, iota_o, om_o, xi_o, parts_o, sup_o, rel_res) == 0)
+    if (em_dicts(c, parts_o, sup_o) == 0)
     {
       ret = Py_NewRef(PyTuple_GET_ITEM(rel_res, 1));
     }
   }
   else
   {
-    ret = Py_NewRef(miss);
+    ret = Py_NewRef(c->args[EM_MISS]);
   }
   return ret;
 }
@@ -162,10 +166,8 @@ static PyObject *em_stored(const em_call_t *c, PyObject *parts_o, PyObject *sup_
   if ((quick_wf64(c->a_o, c->lg_idx + 2) != NULL) && (quick_wf64(c->hr_o, 1) != NULL)
       && (quick_wf64(args[EM_OUT], 1) != NULL) && em_legs(legs))
   {
-    ret = em_store(args[EM_G], args[EM_OUT], c->a_o, c->hr_o, c->lg_idx,
-                   (const npy_intp *)PyArray_DATA((PyArrayObject *)legs), PyArray_DIM((PyArrayObject *)legs, 1),
-                   c->sat_o, PyTuple_GET_ITEM(c->ask_res, 1), PyTuple_GET_ITEM(c->ask_res, 2),
-                   PyTuple_GET_ITEM(c->ask_res, 3), parts_o, sup_o, c->rel_res, args[EM_MISS]);
+    ret = em_store(c, (const npy_intp *)PyArray_DATA((PyArrayObject *)legs), PyArray_DIM((PyArrayObject *)legs, 1),
+                   parts_o, sup_o);
   }
   else
   {

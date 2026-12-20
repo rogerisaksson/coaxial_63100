@@ -53,6 +53,7 @@ CORES = (
     ('host/tools/cores/quick_step_ask.c',      (STRUCTURE, QUICK, WBC_CORE, PORTED)),
     ('host/tools/cores/quick_step.h',          (STRUCTURE, QUICK, WBC_CORE, PORTED)),
     ('host/tools/cores/quick_tty.c',           (STRUCTURE, COMPILED, QUICK, *VIEWS)),
+    ('host/tools/cores/quick_tty_runs.c',      (STRUCTURE, COMPILED, QUICK, *VIEWS)),
     ('host/tools/cores/quick_crt.c',           (STRUCTURE, COMPILED, QUICK, *VIEWS)),
     ('host/tools/cores/quick_em.c',            (STRUCTURE, COMPILED, QUICK, PORTED, ORTHO)),
     ('host/tools/cores/quick_glue.h',          (STRUCTURE, COMPILED, QUICK, PORTED, ORTHO)),
