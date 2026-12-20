@@ -83,14 +83,111 @@ def played(world, ref, joints):
     return np.array(ys), np.array(taus), touched, np.array(own)
 
 
+class _Laid:
+
+    """A campaign's samples as the test lays their rows: its layout, the body they are read on, the world they are of."""
+
+    def __init__(self, c, m, ys, taus):
+        self.lay, self.body, self.m, self.ys, self.taus = c['lay'], c['body'], m, ys, taus
+
+    def integrate_hems(self, body):
+        """The hems integrated on `body`'s model: ((their addresses, angles, speeds, accelerations), free of a strike)."""
+        import test_sysid as case
+        from machine.identify import campaign, sysid
+        from machine.world import physics
+        return sysid.done(campaign.hemming(self.lay, body, self.ys, physics.STEP_S, case.EVERY))
+
+    def lay_rows(self, extra=None):
+        """The regressor's rows and the torques, the hems' motion `extra` where one is told."""
+        import test_sysid as case
+        from machine.identify import sysid
+        from machine.world import physics
+        return sysid.rows(self.lay, self.body, self.ys, self.taus, physics.STEP_S, case.EVERY, extra)
+
+    def twin_body(self, read):
+        """A body whose hems weigh what `read` (the body's id) says: (mass, its middle, its inertia or None)."""
+        from machine.stack import wbc
+        twin = wbc.Body(identified=False)
+        for k in self.lay['hems']:
+            b = int(self.lay['bodies'][k])
+            twin.m.body_mass[b], twin.m.body_ipos[b], inertia = read(b)
+            if inertia is not None:
+                twin.m.body_inertia[b] = inertia
+        twin.mj.mj_setConst(twin.m, twin.d)
+        return twin
+
+    def misread_by(self, Y, tau, drive):
+        """(`drive`'s friction off the world's, %, nan where unread; the worst joint's, its name) by rows `Y`."""
+        import numpy as np
+        from machine.identify import sysid
+        base = sysid.base(self.lay, Y)
+        got, theta = sysid.identify(base, Y, tau), sysid.projected(base, sysid.truth(self.lay, self.m))
+        err = (got['theta'] - theta) / np.maximum(np.abs(theta), 1e-9)
+        worst = max((abs(float(e)), n[:-2]) for e, n in zip(err, got['names']) if n.endswith('.f'))
+        own = 100 * float(err[got['names'].index(drive + '.f')]) if drive + '.f' in got['names'] else float('nan')
+        return own, 100 * worst[0], worst[1]
+
+
+def _own_hems(laid):
+    """The hems integrated on the world's own weights."""
+    m, body = laid.m, laid.body
+
+    def read(b):
+        w = m.body(body.m.body(b).name).id
+        return m.body_mass[w], m.body_ipos[w], m.body_inertia[w]
+    return laid.integrate_hems(laid.twin_body(read))[0]
+
+
+def _read_hems(laid):
+    """{how: the hems integrated on the weights the rows themselves read}: the whole fit's, the shared correction's."""
+    import numpy as np
+    from machine.identify import identified
+    lay, body = laid.lay, laid.body
+    Y0, tau0 = laid.lay_rows()
+    out = {}
+    for name, delta in (('whole', identified.fit(lay, body, Y0, tau0, identified.RIDGE)),
+                        ('shared', identified.correction(lay, body, Y0, tau0))):
+        delta = dict(zip(lay['names'], delta)) if not isinstance(delta, dict) else delta
+
+        def read(b, delta=delta):
+            link = body.m.body(b).name
+            mass = float(body.m.body_mass[b]) + delta.get(link + '.m', 0.0)
+            h = float(body.m.body_mass[b]) * body.m.body_ipos[b] + np.array([delta.get('%s.h%s' % (link, a), 0.0)
+                                                                            for a in 'xyz'])
+            return mass, h / mass, None
+        out[name] = laid.integrate_hems(laid.twin_body(read))[0]
+    return out
+
+
+def _decays(laid):
+    """Each hem's swing's time to die out by its damper, s."""
+    body, out = laid.body, []
+    for k in laid.lay['hems']:
+        b = int(laid.lay['bodies'][k])
+        jx = int(body.m.body_jntadr[b])
+        mass, L, I0 = float(body.m.body_mass[b]), -float(body.m.body_ipos[b, 1]), float(body.m.body_inertia[b, 0])
+        J, c = I0 + mass * L * L, float(body.m.dof_damping[body.m.jnt_dofadr[jx]])
+        out.append(2.0 * J / c)
+    return out
+
+
+def _struck(free, decays, step_s):
+    """Which samples a hem was struck at, or still swung after a strike of its."""
+    import numpy as np
+    after = ~free.copy()
+    for h, tau_s in enumerate(decays):
+        for s in np.flatnonzero(~free[:, h]):
+            after[s:s + int(round(tau_s / step_s)) + 1, h] = True
+    return after
+
+
 def hems(c, world, drive):
     """{laid: misread %} of `drive`'s friction, the campaign's rows laid with its hems integrated (the test's),
     integrated without the strikes' mask, and the world's own hems."""
     import numpy as np
     import test_sysid as case
     from machine.body import mjcf
-    from machine.identify import campaign, identified, sysid
-    from machine.stack import wbc
+    from machine.identify import campaign, sysid
     from machine.world import physics
     lay, body, m = c['lay'], c['body'], world.model
     world.reset(campaign.pose(), where=(0.0, mjcf.STAND_M, 0.0))
@@ -98,83 +195,37 @@ def hems(c, world, drive):
     joints = [body.m.joint(int(np.flatnonzero(body.m.jnt_dofadr == v)[0])).name for v in vadr]
     ys, taus, _touched, own = played(world, campaign.setpoints(world, case.SECONDS, np.random.default_rng(4)), joints)
     at = np.arange(0, len(ys) - 1, case.EVERY)
-    integrated, _free = sysid.done(campaign.hemming(lay, body, ys, physics.STEP_S, case.EVERY))
-    twin = wbc.Body(identified=False)
-    for k in lay['hems']:
-        b = int(lay['bodies'][k])
-        w = m.body(body.m.body(b).name).id
-        twin.m.body_mass[b], twin.m.body_ipos[b], twin.m.body_inertia[b] = m.body_mass[w], m.body_ipos[w], m.body_inertia[w]
-    twin.mj.mj_setConst(twin.m, twin.d)
-    theirs, _free = sysid.done(campaign.hemming(lay, twin, ys, physics.STEP_S, case.EVERY))
+    laid = _Laid(c, m, ys, taus)
+    integrated, free = laid.integrate_hems(body)
     true = (qadr, vadr, own[at, 0], own[at, 1], (own[at + 1, 1] - own[at, 1]) / physics.STEP_S)
-    Y0, tau0 = sysid.rows(lay, body, ys, taus, physics.STEP_S, case.EVERY)
-    read = {}
-    for name, delta in (('whole', identified.fit(lay, body, Y0, tau0, identified.RIDGE)),
-                        ('shared', identified.correction(lay, body, Y0, tau0))):
-        delta = dict(zip(lay['names'], delta)) if not isinstance(delta, dict) else delta
-        twin = wbc.Body(identified=False)
-        for k in lay['hems']:
-            b = int(lay['bodies'][k])
-            link = body.m.body(b).name
-            mass = float(body.m.body_mass[b]) + delta.get(link + '.m', 0.0)
-            h = float(body.m.body_mass[b]) * body.m.body_ipos[b] + np.array([delta.get('%s.h%s' % (link, a), 0.0)
-                                                                            for a in 'xyz'])
-            twin.m.body_mass[b], twin.m.body_ipos[b] = mass, h / mass
-        twin.mj.mj_setConst(twin.m, twin.d)
-        read[name], _free = sysid.done(campaign.hemming(lay, twin, ys, physics.STEP_S, case.EVERY))
-    out = {}
+    theirs, read = _own_hems(laid), _read_hems(laid)
+    out, i = {}, lay['drives'].index(drive)
     still = (qadr, vadr) + (np.zeros_like(true[2]),) * 3
     for name, extra in (('integrated', None), ('unmasked', integrated), ('on the world\'s hems', theirs),
                         ('on the hems read whole', read['whole']), ('read shared', read['shared']),
                         ('world\'s', true), ('held still', still)):
-        Y, tau = sysid.rows(lay, body, ys, taus, physics.STEP_S, case.EVERY, extra)
-        base = sysid.base(lay, Y)
-        got, theta = sysid.identify(base, Y, tau), sysid.projected(base, sysid.truth(lay, m))
-        err = (got['theta'] - theta) / np.maximum(np.abs(theta), 1e-9)
-        worst = max((abs(float(e)), n[:-2]) for e, n in zip(err, got['names']) if n.endswith('.f'))
-        i = lay['drives'].index(drive)
+        Y, tau = laid.lay_rows(extra)
         left = (tau - Y @ sysid.truth(lay, m))[:, i][np.abs(Y[:, i]).sum(axis=1) > 0.0]
+        off, worst, whose = laid.misread_by(Y, tau, drive)
         out[name] = '%+.2f%% (worst %s %.1f%%; its rows %.3f N m rms on the world\'s model)' % (
-            100 * float(err[got['names'].index(drive + '.f')]), worst[1], 100 * worst[0],
-            float(np.sqrt(np.mean(left ** 2))))
+            off, whose, worst, float(np.sqrt(np.mean(left ** 2))))
     out['with the hems\' sensitivities'] = sensitive(lay, body, ys, taus, integrated, m, drive)
     lo, hi = body.m.jnt_range[[int(np.flatnonzero(body.m.jnt_dofadr == v)[0]) for v in vadr]].T
-    near = (true[2] < lo + 0.1 * (hi - lo)) | (true[2] > hi - 0.1 * (hi - lo))
-    near_int = (integrated[2] < lo + 0.1 * (hi - lo)) | (integrated[2] > hi - 0.1 * (hi - lo))
-    _own, free = sysid.done(campaign.hemming(lay, body, ys, physics.STEP_S, case.EVERY))
-    decay = []
-    for k in lay['hems']:
-        b = int(lay['bodies'][k])
-        jx = int(body.m.body_jntadr[b])
-        mass, L, I0 = float(body.m.body_mass[b]), -float(body.m.body_ipos[b, 1]), float(body.m.body_inertia[b, 0])
-        J, ks, c = I0 + mass * L * L, float(body.m.jnt_stiffness[jx]), float(body.m.dof_damping[body.m.jnt_dofadr[jx]])
-        decay.append(2.0 * J / c)
-    after = ~free.copy()
-    for h, tau_s in enumerate(decay):
-        hit = np.flatnonzero(~free[:, h])
-        for s in hit:
-            after[s:s + int(round(tau_s / (case.EVERY * physics.STEP_S))) + 1, h] = True
-    Yu, tu = sysid.rows(lay, body, ys, taus, physics.STEP_S, case.EVERY, integrated)
+    near, near_int = ((q < lo + 0.1 * (hi - lo)) | (q > hi - 0.1 * (hi - lo)) for q in (true[2], integrated[2]))
+    decay = _decays(laid)
+    Yu, tu = laid.lay_rows(integrated)
     for name, bad in (('hits', ~free), ('near stops', near_int.reshape(len(at), -1, 2).any(axis=2)),
                       ('near the world\'s stops', near.reshape(len(at), -1, 2).any(axis=2)),
-                      ('hits and their decay', after)):
+                      ('hits and their decay', _struck(free, decay, case.EVERY * physics.STEP_S))):
         keep = (bad.astype(int) @ lay['hem_limb']) == 0
         Y, tau = Yu * keep[:, :, None], tu * keep
-        base = sysid.base(lay, Y)
-        got, theta = sysid.identify(base, Y, tau), sysid.projected(base, sysid.truth(lay, m))
-        err = (got['theta'] - theta) / np.maximum(np.abs(theta), 1e-9)
-        worst = max((abs(float(e)), n[:-2]) for e, n in zip(err, got['names']) if n.endswith('.f'))
-        own_err = (100 * float(err[got['names'].index(drive + '.f')]) if drive + '.f' in got['names']
-                   else float('nan'))
+        off, worst, whose = laid.misread_by(Y, tau, drive)
         out['masked by ' + name] = '%+.2f%% (worst %s %.1f%%; %d of %d rows kept on %s)' % (
-            own_err, worst[1], 100 * worst[0],
-            int((np.abs(Y[:, lay['drives'].index(drive)]).sum(axis=1) > 0).sum()),
-            int((np.abs(Yu[:, lay['drives'].index(drive)]).sum(axis=1) > 0).sum()), drive)
+            off, whose, worst, int((np.abs(Y[:, i]).sum(axis=1) > 0).sum()), int((np.abs(Yu[:, i]).sum(axis=1) > 0).sum()), drive)
     out['decay s'] = ' '.join('%.2f' % d for d in decay)
     out['hem angles'] = ', '.join('%s rms %.3f of %.3f rad, near a stop %.1f%%' % (
-        body.m.joint(int(np.flatnonzero(body.m.jnt_dofadr == v)[0])).name, float(np.sqrt(np.mean((integrated[2][:, j]
-        - true[2][:, j]) ** 2))), float(np.sqrt(np.mean(true[2][:, j] ** 2))), 100 * float(near[:, j].mean()))
-        for j, v in enumerate(vadr))
+        name, float(np.sqrt(np.mean((integrated[2][:, j] - true[2][:, j]) ** 2))), float(np.sqrt(np.mean(true[2][:, j] ** 2))),
+        100 * float(near[:, j].mean())) for j, name in enumerate(joints))
     return out
 
 
@@ -272,6 +323,18 @@ def line(name, r):
     return text
 
 
+def _work(args):
+    """A relay's job a run of the drives' gains asked, in each tree."""
+    from tools.dev import focus
+    trees = [os.path.dirname(HOST)] + ([os.path.abspath(args.against)] if args.against else [])
+    runs = [{}] + [{g.split('=')[0]: [float(v) for v in g.split('=')[1].split(',')]} for g in args.gains]
+    return [focus.Job('%s %s' % (os.path.basename(tree), ' '.join('%s=%s' % (k, ','.join('%g' % x for x in v))
+                                                                  for k, v in run.items()) or 'stand\'s'),
+                      [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', tree, json.dumps(run),
+                       args.drive or '-', '1' if args.hems and args.drive else '0'], timeout=900.0)
+            for run in runs for tree in trees]
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('--gains', action='append', default=[], help='KIND=KP,KD on the world\'s drives, a run each')
@@ -290,14 +353,7 @@ def main(argv=None):
         print('FRICTIONS ' + json.dumps(judged(gains, drive if drive != '-' else None, laid_hems == '1')))
         return 0
     from tools.dev import focus
-    trees = [os.path.dirname(HOST)] + ([os.path.abspath(args.against)] if args.against else [])
-    runs = [{}] + [{g.split('=')[0]: [float(v) for v in g.split('=')[1].split(',')]} for g in args.gains]
-    work = [focus.Job('%s %s' % (os.path.basename(tree), ' '.join('%s=%s' % (k, ','.join('%g' % x for x in v))
-                                                                  for k, v in run.items()) or 'stand\'s'),
-                      [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', tree, json.dumps(run),
-                       args.drive or '-', '1' if args.hems and args.drive else '0'], timeout=900.0)
-            for run in runs for tree in trees]
-    for job, text, _code, _s in focus.relay(work, batons=args.jobs):
+    for job, text, _code, _s in focus.relay(_work(args), batons=args.jobs):
         got = next((ln[10:] for ln in (text or '').splitlines() if ln.startswith('FRICTIONS ')), None)
         print(line(job.name, json.loads(got)) if got else '%-30s no run: %s' % (
             job.name, (text or 'out of time')[-300:].replace('\n', ' | ')), flush=True)

@@ -26,57 +26,75 @@ STARTS = ('0.5', '0.7', '0.9', '1.0')
 SIT_S, BACK_S = 12.0, 8.0
 
 
-def run(at):
-    """One start: the robot's snapshots as a dict."""
-    from coaxial.model.blocks import numpy as np
-    from machine.body.figure import JOINTS
-    from machine.law import modal
-    from machine.law.se2 import doing
-    from machine.moves import scoot
-    from machine.process import worker
-    from machine.senses import edge
-    from machine.world import physics
-    from terminal.views import humanoid_keys as hk
-    skin = {n: i for i, n in enumerate(edge.SKIN)}
-    physics.ROOM, physics.SIGHT = 0.0, 0.0
-    s = worker.session()
-    g, d, m = s['g'], s['g']['world'].data, s['g']['world'].model
-    ids = {n: m.body(n).id for n in ('pelvis', 'torso', 'left_hand', 'right_hand', 'left_foot', 'right_foot')}
+class _Snaps:
 
-    def tilt(body):
-        return round(math.degrees(math.asin(max(-1.0, min(1.0, float(d.xmat[ids[body]].reshape(3, 3)[1, 0]))))), 1)
+    """The robot's snapshots as it sits and scoots: its pelvis's and its trunk's tilt, its mass aside, each side's leg, foot,
+    fist and loads, off its pelvis along and across the way it faces."""
 
-    def snap(tag):
-        R = d.xmat[ids['pelvis']].reshape(3, 3)
-        ahead = R[:, 2] * np.array([1.0, 0.0, 1.0])
+    def __init__(self, g):
+        from machine.senses import edge
+        self.g, self.d = g, g['world'].data
+        m = g['world'].model
+        self.ids = {n: m.body(n).id for n in ('pelvis', 'torso', 'left_hand', 'right_hand', 'left_foot', 'right_foot')}
+        self.skin, self.taken = {n: i for i, n in enumerate(edge.SKIN)}, []
+
+    def body_tilt(self, body):
+        """How far a body's side leans off level, deg."""
+        side = float(self.d.xmat[self.ids[body]].reshape(3, 3)[1, 0])
+        return round(math.degrees(math.asin(max(-1.0, min(1.0, side)))), 1)
+
+    def off_pelvis(self, body):
+        """A body's place off the pelvis, m."""
+        return self.d.xpos[self.ids[body]] - self.d.xpos[self.ids['pelvis']]
+
+    def take_snap(self, tag):
+        """The robot now, kept as `tag`."""
+        from coaxial.model.blocks import numpy as np
+        from machine.body.figure import JOINTS
+        from machine.law import modal
+        from machine.senses import edge
+        g, d, skin = self.g, self.d, self.skin
+        ahead = d.xmat[self.ids['pelvis']].reshape(3, 3)[:, 2] * np.array([1.0, 0.0, 1.0])
         ahead /= np.linalg.norm(ahead)
         left = np.cross(np.array([0.0, 1.0, 0.0]), ahead)
-        rel = lambda p: p - d.xpos[ids['pelvis']]
         q = np.degrees(g['sense'][edge.Q])
         cmd = (g.get('played') or {}).get('cmd')
         touch = np.linalg.norm(g['sense'][edge.TOUCH].reshape(-1, 3), axis=1) / float(g['fr'][modal.WEIGHT])
-        out = {'tag': tag, 't': round(g['t'], 2), 'pelvis': tilt('pelvis'), 'torso': tilt('torso'),
-               'com': round(float(rel(d.subtree_com[0]) @ left), 3), 'seat': round(float(touch[skin['pelvis']]), 2)}
+        out = {'tag': tag, 't': round(g['t'], 2), 'pelvis': self.body_tilt('pelvis'), 'torso': self.body_tilt('torso'),
+               'com': round(float((d.subtree_com[0] - d.xpos[self.ids['pelvis']]) @ left), 3),
+               'seat': round(float(touch[skin['pelvis']]), 2)}
         for side, sign in (('left', 1.0), ('right', -1.0)):
-            at_ = {n: rel(d.xpos[ids[side + n]]) for n in ('_foot', '_hand')}
+            foot, fist = self.off_pelvis(side + '_foot'), self.off_pelvis(side + '_hand')
             out[side] = {j: [round(float(q[JOINTS.index(side + '_' + j)]), 1),
                              None if cmd is None else round(float(cmd[JOINTS.index(side + '_' + j)]), 1)] for j in LEG}
-            out[side]['foot'] = [round(float(at_['_foot'] @ ahead), 2), round(sign * float(at_['_foot'] @ left), 2)]
-            out[side]['fist'] = [round(float(at_['_hand'] @ ahead), 2), round(sign * float(at_['_hand'] @ left), 2)]
+            out[side]['foot'] = [round(float(foot @ ahead), 2), round(sign * float(foot @ left), 2)]
+            out[side]['fist'] = [round(float(fist @ ahead), 2), round(sign * float(fist @ left), 2)]
             out[side]['loads'] = [round(float(touch[skin[side + '_foot']] + touch[skin[side + '_toes']]), 2),
                                   round(float(touch[skin[side + '_hand']] + touch[skin[side + '_fingers']]), 2)]
-        return out
+        self.taken.append(out)
 
+
+def run(at):
+    """One start: the robot's snapshots as a dict."""
+    from machine.law.se2 import doing
+    from machine.moves import scoot
+    from machine.process import worker
+    from machine.world import physics
+    from terminal.views import humanoid_keys as hk
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    s = worker.session()
+    g = s['g']
+    snaps = _Snaps(g)
     worker.apply(s, {'scenario': 'flat'})
     for _ in range(int(round(at / worker.DT))):
         worker.stepped(s)
     worker.apply(s, {'say': 'scoot_floor'})
-    snaps, t0 = [], g['t']
+    t0 = g['t']
     while g['t'] < t0 + SIT_S and s['fallen_at'] is None:
         worker.stepped(s)
-        if not snaps and doing(g) == 'floor_rest':
-            snaps.append(snap('sit_end'))
-    snaps.append(snap('held'))
+        if not snaps.taken and doing(g) == 'floor_rest':
+            snaps.take_snap('sit_end')
+    snaps.take_snap('held')
     keys = dict.fromkeys(('w', 's', 'a', 'd', 'q', 'e', 'shift'), False)
     keys['s'] = True
     worker.apply(s, {'twist': hk.twist(keys)})
@@ -86,9 +104,9 @@ def run(at):
         state = (g.get('played') or {}).get('state')
         phase = scoot.NAMED[int(state[0])] if state is not None else None
         if phase == 'stroke' and last == 'set':
-            snaps.append(snap('set_%d' % (len(snaps) - 1)))
+            snaps.take_snap('set_%d' % (len(snaps.taken) - 1))
         last = phase
-    return {'at': at, 'fallen': s['fallen_at'], 'snaps': snaps}
+    return {'at': at, 'fallen': s['fallen_at'], 'snaps': snaps.taken}
 
 
 def line(sn):

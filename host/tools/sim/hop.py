@@ -86,6 +86,90 @@ def crouched(posture, names, deg):
     return bent(lean)
 
 
+class _Hops:
+
+    """The hops asked of the stand's loop, `stand`'s `asked`: the crouch, the throw and the landing, what they came to."""
+
+    def __init__(self, push, hops, *, release, free, spring, trace):
+        from machine.body.figure import SHANK, THIGH
+        self.push, self.release, self.free, self.spring, self.trace = push, release, free, spring, trace
+        self.period = LOAD_S + PUSH_S + SETTLE_S
+        self.seconds = AT_S + hops * self.period
+        self.knee = 2.0 * math.degrees(math.acos(1.0 - LOAD_M / (THIGH + SHANK)))
+        self.thighs, self.stances, self.rows = [], [], []
+        self.air, self.leaps, self.run = 0, 0, 0
+        self.home, self.apex, self.clear, self.landed = 0.0, 0.0, 0.0, 0.0
+
+    def with_hop(self, ask, st, s, now):
+        """The stand's `ask` with the hop's height and posture at `now` s in it."""
+        from machine.moves import leap
+        from machine.stack import wbc
+        from tools.sim import wbc as sim
+        t = (now - AT_S) % self.period if AT_S <= now < self.seconds else -1.0
+        acc = ask['com_acc'].copy()
+        if 0.0 <= t < LOAD_S:
+            u = _eased(t / LOAD_S)
+            acc[1] = (wbc.HEIGHT_KD[0] * (st['height'] - LOAD_M * u - s['com'][1])
+                      - wbc.HEIGHT_KD[1] * s['vcom'][1])
+            ask['posture'] = crouched(st['posture'], sim.NAMES, self.knee * u)
+        elif LOAD_S <= t < LOAD_S + PUSH_S:
+            # the robot's posture back up the way it came down; the robot's trunk's turn unasked: asked
+            # upright the stack put its weight on its heels' edges to turn its legs
+            # under it, and the robot left the floor with 4.7 kg m^2/s about it, 14 deg over as the
+            # robot landed
+            let = RELEASE_K * (st['height'] - RELEASE_M - s['com'][1])
+            acc[1] = max(-leap.G, min(self.push, let)) if self.spring else self.push
+            ask['posture'] = crouched(st['posture'], sim.NAMES,
+                                      self.knee * (1.0 - _eased((t - LOAD_S) / PUSH_S)))
+            if self.free:
+                ask['turns'] = ()
+        ask['com_acc'] = acc
+        return ask
+
+    def note_flight(self, s, loads, now, low):
+        """A pass's flight: its passes aloft, how high, how clear, what the landing laid."""
+        from machine.moves import leap
+        if now >= AT_S and max(loads) < leap.TOUCH_N:
+            self.air += 1
+            self.run += 1
+            self.apex = max(self.apex, float(s['com'][1]) - self.home)
+            self.clear = max(self.clear, low)
+            return
+        self.leaps += self.run >= LEAPT
+        self.run = 0
+        if self.air:
+            self.landed = max(self.landed, loads[0] + loads[1])
+
+    def hop_ask(self, st, s, loads, now, bears, body):
+        """The stand's ask at `now` s: its law's, the hop's height and posture in it, its soles let go as they leave."""
+        from machine.moves import leap
+        from tools.sim import wbc as sim
+        if not self.thighs:
+            self.thighs.extend(body.m.body(side + '_thigh').id for side in ('left', 'right'))
+            self.home = float(s['com'][1])
+        soles = [f['sole'] for f in s['feet']]
+        ask = self.with_hop(sim.law(s, st, (soles[0][[0, 2]] + soles[1][[0, 2]]) / 2.0), st, s, now)
+        acc = ask['com_acc']
+        if self.release:
+            ask = leap.step(ask, loads, s, [body.d.xpos[i] for i in self.thighs])
+        low = min(float(f['pts'][:, 1].min()) for f in s['feet'])
+        self.note_flight(s, loads, now, low)
+        stance = ''.join('S' if k else '-' for k in ask['stance'])
+        if not self.stances or self.stances[-1] != stance:
+            self.stances.append(stance)
+        if self.trace and int(round(now * 1000)) % 10 == 0 and now >= AT_S + LOAD_S - BEFORE_S:
+            w, x, _y, z = (float(v) for v in s['turns'][0]['quat'])
+            self.rows.append(
+                '%6.3f  com %+6.1f mm %+5.2f m/s  ask %+6.1f  loads %5.0f %5.0f  laid %5.0f %5.0f  %s  '
+                'low %5.1f mm  pitch %+5.1f roll %+5.1f  knees %3.0f %3.0f  k %+5.2f' % (
+                    now, 1e3 * (float(s['com'][1]) - self.home), float(s['vcom'][1]), float(acc[1]),
+                    loads[0], loads[1], bears[0], bears[1], stance, 1e3 * low,
+                    math.degrees(2.0 * x * w), math.degrees(2.0 * z * w),
+                    math.degrees(float(s['q'][body.knees[0]])),
+                    math.degrees(float(s['q'][body.knees[1]])), float(s['k'][0])))
+        return ask
+
+
 def hop(push=PUSH, hops=1, core=False, trace=False, release=True, inner='pd', free=True, *, stack=False,
         spring=True, wrench=False):
     """{stood, leaps, air_s, apex_mm, clear_mm, landed_n, tilt, stances, ..}: `hops` hops
@@ -93,78 +177,16 @@ def hop(push=PUSH, hops=1, core=False, trace=False, release=True, inner='pd', fr
     stack as it was; `free` False, the robot's trunk is asked upright through the throw; `spring` False, the
     robot's throw is asked to its time's end; `wrench`, on `machine.stack.wrench`'s step; `trace` a row every
     10 ms, `stack` the stand's own rows."""
-    from machine.moves import leap
-    from machine.stack import wbc
-    from machine.body.figure import SHANK, THIGH
     from tools.sim import wbc as sim
-    period = LOAD_S + PUSH_S + SETTLE_S
-    rec = {'air': 0, 'apex': 0.0, 'clear': 0.0, 'landed': 0.0, 'leaps': 0, 'run': 0,
-           'home': 0.0, 'stances': [], 'rows': []}
-    thighs = []
-    knee = 2.0 * math.degrees(math.acos(1.0 - LOAD_M / (THIGH + SHANK)))
-
-    def asked(st, s, loads, now, bears, body):
-        if not thighs:
-            thighs.extend(body.m.body(side + '_thigh').id for side in ('left', 'right'))
-            rec['home'] = float(s['com'][1])
-        soles = [f['sole'] for f in s['feet']]
-        ask = sim.law(s, st, (soles[0][[0, 2]] + soles[1][[0, 2]]) / 2.0)
-        t = (now - AT_S) % period if AT_S <= now < AT_S + hops * period else -1.0
-        acc = ask['com_acc'].copy()
-        if 0.0 <= t < LOAD_S:
-            u = _eased(t / LOAD_S)
-            acc[1] = (wbc.HEIGHT_KD[0] * (st['height'] - LOAD_M * u - s['com'][1])
-                      - wbc.HEIGHT_KD[1] * s['vcom'][1])
-            ask['posture'] = crouched(st['posture'], sim.NAMES, knee * u)
-        elif LOAD_S <= t < LOAD_S + PUSH_S:
-            # the robot's posture back up the way it came down; the robot's trunk's turn unasked: asked
-            # upright the stack put its weight on its heels' edges to turn its legs
-            # under it, and the robot left the floor with 4.7 kg m^2/s about it, 14 deg over as the
-            # robot landed
-            let = RELEASE_K * (st['height'] - RELEASE_M - s['com'][1])
-            acc[1] = max(-leap.G, min(push, let)) if spring else push
-            ask['posture'] = crouched(st['posture'], sim.NAMES,
-                                      knee * (1.0 - _eased((t - LOAD_S) / PUSH_S)))
-            if free:
-                ask['turns'] = ()
-        ask['com_acc'] = acc
-        if release:
-            ask = leap.step(ask, loads, s, [body.d.xpos[i] for i in thighs])
-        airborne = now >= AT_S and max(loads) < leap.TOUCH_N
-        low = min(float(f['pts'][:, 1].min()) for f in s['feet'])
-        if airborne:
-            rec['air'] += 1
-            rec['run'] += 1
-            rec['apex'] = max(rec['apex'], float(s['com'][1]) - rec['home'])
-            rec['clear'] = max(rec['clear'], low)
-        else:
-            rec['leaps'] += rec['run'] >= LEAPT
-            rec['run'] = 0
-        if not airborne and rec['air']:
-            rec['landed'] = max(rec['landed'], loads[0] + loads[1])
-        stance = ''.join('S' if k else '-' for k in ask['stance'])
-        if not rec['stances'] or rec['stances'][-1] != stance:
-            rec['stances'].append(stance)
-        if trace and int(round(now * 1000)) % 10 == 0 and now >= AT_S + LOAD_S - BEFORE_S:
-            w, x, _y, z = (float(v) for v in s['turns'][0]['quat'])
-            rec['rows'].append(
-                '%6.3f  com %+6.1f mm %+5.2f m/s  ask %+6.1f  loads %5.0f %5.0f  laid %5.0f %5.0f  %s  '
-                'low %5.1f mm  pitch %+5.1f roll %+5.1f  knees %3.0f %3.0f  k %+5.2f' % (
-                    now, 1e3 * (float(s['com'][1]) - rec['home']), float(s['vcom'][1]), float(acc[1]),
-                    loads[0], loads[1], bears[0], bears[1], stance, 1e3 * low,
-                    math.degrees(2.0 * x * w), math.degrees(2.0 * z * w),
-                    math.degrees(float(s['q'][body.knees[0]])),
-                    math.degrees(float(s['q'][body.knees[1]])), float(s['k'][0])))
-        return ask
-
-    out = sim.stand(seconds=AT_S + hops * period, core=core, asked=asked, inner=inner,
+    rec = _Hops(push, hops, release=release, free=free, spring=spring, trace=trace)
+    out = sim.stand(seconds=rec.seconds, core=core, asked=rec.hop_ask, inner=inner,
                     trace=stack, wrench=wrench)
-    for row in rec['rows']:
+    for row in rec.rows:
         print(row)
-    return {'stood': out['stood'], 'leaps': rec['leaps'], 'air_s': round(rec['air'] * 0.001, 3),
-            'apex_mm': round(1e3 * rec['apex'], 1), 'clear_mm': round(1e3 * rec['clear'], 1),
-            'landed_n': round(rec['landed']), 'tilt': out['tilt'], 'drift_mm': out['drift_mm'],
-            'stances': ' '.join(rec['stances']), 'top': out['top'], 'failed': out['failed'],
+    return {'stood': out['stood'], 'leaps': rec.leaps, 'air_s': round(rec.air * 0.001, 3),
+            'apex_mm': round(1e3 * rec.apex, 1), 'clear_mm': round(1e3 * rec.clear, 1),
+            'landed_n': round(rec.landed), 'tilt': out['tilt'], 'drift_mm': out['drift_mm'],
+            'stances': ' '.join(rec.stances), 'top': out['top'], 'failed': out['failed'],
             'down': out['down'], 't': out['t'], 'us': out['us']}
 
 

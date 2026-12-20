@@ -419,6 +419,40 @@ def relayed(names):
     return [(name, (got.get(name) or ['%-6s no line' % name])[0]) for name in names]
 
 
+def _clocked(name, args, ticked):
+    """An errand paced, its line last: the calls profiled, the passes split, the late ticks, the clocked functions' shares."""
+    kept, t0 = timed(args.time), time.perf_counter()
+    profiled = Calls(lambda: hot_now() != COLD[0]) if args.calls else None
+    split = _split(args.split)
+    line = paced(name, args.here, args.blind, ticked)
+    end = time.perf_counter()
+    _printed((profiled.lines() if profiled is not None else []) + (split.lines() if split else []) + list(ticked or ()))
+    # a clock's share of the phase it counts: the robot's cold start's wall time to its first second, the
+    # robot's hot pace's after
+    wall = max((WARM_AT[0] - t0 if COLD[0] else end - WARM_AT[0]) if WARM.is_set() else end - t0, 1e-9)
+    for fn, (calls, s, most) in kept.items():
+        print('  %5.1f%%  %8.1f us x %6d, longest %8.1f us  %s'
+              % (100.0 * s / wall, 1e6 * s / max(calls, 1), calls, 1e6 * most, fn))
+    print(line, flush=True)
+
+
+def _profiled(name, args, ticked):
+    """An errand paced under the sampler: the functions by own and by inclusive share, the late ticks, the errand's line."""
+    line, own, inclusive, n = sampled(lambda: paced(name, args.here, args.blind, ticked))
+    for title, counts in (('own', own), ('inclusive', inclusive)):
+        print('%s, %d samples:' % (title, n))
+        for fn, k in counts.most_common(LISTED):
+            print('  %5.1f%%  %s' % (100.0 * k / max(n, 1), fn))
+    _printed(ticked or ())
+    print(line, flush=True)
+
+
+def _printed(lines):
+    """Each of `lines` printed."""
+    for told in lines:
+        print(told)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('names', nargs='*', help='errands: %s' % ', '.join(ERRANDS))
@@ -455,33 +489,7 @@ def main(argv=None):
         # priority (`placed.raised`), the user's other loads under what is timed; a runner has none
         os.environ.setdefault(BENCH, '1')
     for name in args.names:
-        ticked = [] if args.ticks else None
-        if not args.profile:
-            kept, t0 = timed(args.time), time.perf_counter()
-            profiled = Calls(lambda: hot_now() != COLD[0]) if args.calls else None
-            split = _split(args.split)
-            line = paced(name, args.here, args.blind, ticked)
-            end = time.perf_counter()
-            for told in (profiled.lines() if profiled is not None else []) + (split.lines() if split else []):
-                print(told)
-            for told in ticked or ():
-                print(told)
-            # a clock's share of the phase it counts: the robot's cold start's wall time to its first second, the
-            # robot's hot pace's after
-            wall = max((WARM_AT[0] - t0 if COLD[0] else end - WARM_AT[0]) if WARM.is_set() else end - t0, 1e-9)
-            for fn, (calls, s, most) in kept.items():
-                print('  %5.1f%%  %8.1f us x %6d, longest %8.1f us  %s'
-                      % (100.0 * s / wall, 1e6 * s / max(calls, 1), calls, 1e6 * most, fn))
-            print(line, flush=True)
-            continue
-        line, own, inclusive, n = sampled(lambda: paced(name, args.here, args.blind, ticked))
-        for title, counts in (('own', own), ('inclusive', inclusive)):
-            print('%s, %d samples:' % (title, n))
-            for fn, k in counts.most_common(LISTED):
-                print('  %5.1f%%  %s' % (100.0 * k / max(n, 1), fn))
-        for told in ticked or ():
-            print(told)
-        print(line, flush=True)
+        (_profiled if args.profile else _clocked)(name, args, [] if args.ticks else None)
     return 0
 
 

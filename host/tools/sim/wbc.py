@@ -102,6 +102,123 @@ def _under(m, body, root):
     return False
 
 
+class _Servos:
+
+    """The drives under the stack: each leg's gain by its stance, war emergency power while a torque asks it, and a
+    reference integrated from the stack's accelerations."""
+
+    def __init__(self, world, body, wep):
+        import numpy as np
+        from machine.body.drives import kind
+        from machine.body.figure import JOINTS
+        from tools.sim.look import LEG_KINDS
+        self.world, self.body = world, body
+        self.free_kp, self.clamp = world.gains[:, 0].copy(), world.limit.copy()
+        self.legs = [[i for i, j in enumerate(JOINTS) if j.startswith(side) and kind(j) in LEG_KINDS]
+                     for side in ('left_', 'right_')]
+        self.joints = np.flatnonzero(body.driven)
+        self.hold, self.left = np.zeros(len(body.clamp)), WEP_S if wep else 0.0
+        self.ref_q = world.data.qpos[body.qact].copy()
+        self.ref_v = np.zeros(len(self.ref_q))
+
+    def lay_servos(self, s, ask, out):
+        """The pass's gains, limits and targets, off the robot sensed `s`, its `ask` and the step's `out`."""
+        import numpy as np
+        world, body = self.world, self.body
+        for k, leg in enumerate(self.legs):
+            world.gains[leg, 0] = self.free_kp[leg] * (STANDING_KP if ask['stance'][k] else 1.0)
+        self.hold = np.where(out['over'], WEP_HOLD_S, np.maximum(0.0, self.hold - 0.001))
+        self.left -= 0.001 * bool(self.hold.any())
+        world.limit[self.joints] = np.where(self.hold > 0.0, body.wep, self.clamp[self.joints])
+        leak = 0.001 / LEAK_S
+        self.ref_v += out['qacc'][body.act] * 0.001 + leak * (s['v'][body.act] - self.ref_v)
+        self.ref_q += self.ref_v * 0.001 + leak * (s['q'] - self.ref_q)
+        world.target[body.driven] = self.ref_q
+
+
+class _Stood:
+
+    """What a stand comes to: its tilt, its drift, its torques' share of their top, its slack, whether it went down."""
+
+    def __init__(self, world, body, s, seconds):
+        import numpy as np
+        from machine.body.figure import SEGMENTS
+        m = world.model
+        self.world, self.body, self.seconds, self.home = world, body, seconds, s['com'].copy()
+        self.own = {i for i in range(m.nbody) if _under(m, i, m.body('pelvis').id)}
+        self.ours = self.own - {m.body(seg[0]).id for seg in SEGMENTS if seg[0].endswith(('_foot', '_toes'))}
+        self.tilt = self.drift = self.top = self.worst = 0.0
+        self.down, self.settled, self.guarded, self.force = None, None, [0, 0, 0, 0, 0], np.zeros(6)
+
+    def note_step(self, out):
+        """The step's torques and slack."""
+        import numpy as np
+        self.guarded = [a + b for a, b in zip(self.guarded, out.get('guarded', self.guarded))]
+        self.top = max(self.top, float(np.abs(out['tau'] / self.body.top).max()))
+        self.worst = max([self.worst] + [float(sl.max()) for sl in out['slack'] if len(sl)])
+
+    def note_pass(self, s, now):
+        """The pass the world took to `now` s: True where the stand is over."""
+        import numpy as np
+        q = self.world.data.qpos[3:7]
+        self.tilt = max(self.tilt, math.degrees(math.acos(max(-1.0, min(1.0, 1.0 - 2.0 * (q[1] ** 2
+                                                                                        + q[3] ** 2))))))
+        self.drift = max(self.drift, float(np.linalg.norm((s['com'] - self.home)[[0, 2]])))
+        if self.settled is None and now >= self.seconds - CREEP_S:
+            self.settled = s['com'][[0, 2]].copy()
+        self.down = self.down or touched(self.world, self.ours, self.own)
+        return bool(self.tilt > HELD_DEG or s['com'][1] < 0.5 * self.home[1] or self.down)
+
+    def stood_up(self, failed):
+        """Whether the robot stood to the end: no step `failed`, none of it but its soles down, its pelvis upright."""
+        return not failed and not self.down and self.tilt <= HELD_DEG
+
+    def creep_mm_s(self, s):
+        """The centre of mass's creep over the stand's last CREEP_S, mm/s, None where it never came to them."""
+        import numpy as np
+        if self.settled is None:
+            return None
+        return round(1e3 * (float(np.linalg.norm(s['com'][[0, 2]] - self.settled)) / CREEP_S), 2)
+
+
+def _upright(inner):
+    """(the world, the body) with the robot stood on its soles, its drives' own loop `inner`."""
+    from machine.body import figure
+    from machine.stack import wbc
+    from machine.world import physics
+    world, body = physics.World(), wbc.Body()
+    pose = figure.stand()
+    world.reset(pose)
+    s = wbc.sense(body, world.data.qpos, world.data.qvel)
+    low = min(float(f['pts'][:, 1].min()) for f in s['feet'])
+    world.reset(pose, where=(0.0, 1.0 - low, 0.0))
+    world.gains[:] *= SERVO_SHARE if inner == 'pd' else 0.0
+    world.gains[~body.driven] = 0.0
+    return world, body
+
+
+def _stepper(core, wrench):
+    """The stack's step: python's or the C core's, within the bounds where `wrench`."""
+    from machine.stack import wbc, wrench as bare
+    from tools.cores.wbc import shared, stack_step, wrench_step
+    if core:
+        shared().reset()
+        return wrench_step if wrench else stack_step
+    return bare.step if wrench else wbc.step
+
+
+def _observers(s, body):
+    """Each drive's disturbance observer, on its joint's own inertia."""
+    from machine.rig import parts
+    return [parts.Eso(float(s['M'][d, d]), ESO_WO) for d in body.act]
+
+
+def _disturbed(esos):
+    """The mean disturbance the observers `esos` read, N m, None of none."""
+    import numpy as np
+    return round(float(np.mean([abs(e.j * e.d) for e in esos])), 2) if esos else None
+
+
 def stand(push=0.0, way=0.0, seconds=None, trace=False, wep=True, at=AT_S,
           core=False, *, inner='pd', asked=None, wrench=False):
     """{stood, tilt deg, drift m, top share, us a step, wep s, ..} standing `seconds` (TO_S
@@ -112,58 +229,28 @@ def stand(push=0.0, way=0.0, seconds=None, trace=False, wep=True, at=AT_S,
     stack's accelerations, 'eso' each drive's disturbance observed (`parts.Eso` at ESO_WO) and
     taken off its torque, 'none' the torque as asked; `asked` a law of the caller's in the
     capture point's place: (st, s, loads, now, bears, body) -> the stack's ask."""
-    import numpy as np
-    from machine.body import figure
-    from machine.rig import parts
-    from machine.world import physics
-    from machine.stack import wbc, wrench as bare
+    from machine.stack import wbc
     from machine.errors import MachineError
-    from machine.body.drives import kind
-    from machine.body.figure import JOINTS, SEGMENTS
-    from tools.cores.wbc import shared, stack_step, wrench_step
-    from tools.sim.look import LEG_KINDS
+    from machine.body.figure import JOINTS
     global NAMES
-    if core:
-        shared().reset()
-    world, body = physics.World(), wbc.Body()
+    step = _stepper(core, wrench)
+    world, body = _upright(inner)
     NAMES = [j for j, d in zip(JOINTS, body.driven) if d]
-    pose = figure.stand()
-    world.reset(pose)
-    s = wbc.sense(body, world.data.qpos, world.data.qvel)
-    low = min(float(f['pts'][:, 1].min()) for f in s['feet'])
-    world.reset(pose, where=(0.0, 1.0 - low, 0.0))
-    world.gains[:] *= SERVO_SHARE if inner == 'pd' else 0.0
-    world.gains[~body.driven] = 0.0
-    free_kp = world.gains[:, 0].copy()
-    legs = [[i for i, j in enumerate(JOINTS) if j.startswith(side) and kind(j) in LEG_KINDS]
-            for side in ('left_', 'right_')]
-    clamp, joints = world.limit.copy(), np.flatnonzero(body.driven)
-    hold, left = np.zeros(len(body.clamp)), WEP_S if wep else 0.0
-    ref_q = world.data.qpos[body.qact].copy()
-    ref_v = np.zeros(len(ref_q))
-    now = [world.data.time]
+    servos, now = _Servos(world, body, wep), [world.data.time]
     world.clock = lambda: now[0]
-    m = world.model
-    robot_own = {i for i in range(m.nbody) if _under(m, i, m.body('pelvis').id)}
-    ours = robot_own - {m.body(seg[0]).id for seg in SEGMENTS if seg[0].endswith(('_foot', '_toes'))}
     s = wbc.sense(body, world.data.qpos, world.data.qvel)
-    home = s['com'].copy()
-    esos = [parts.Eso(float(s['M'][d, d]), ESO_WO) for d in body.act] if inner == 'eso' else []
+    esos = _observers(s, body) if inner == 'eso' else []
     mid = (s['feet'][0]['sole'][[0, 2]] + s['feet'][1]['sole'][[0, 2]]) / 2.0
-    st = state(s)
-    pushed, tilt, drift, top, cost, cold, passes, worst = False, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0.0
-    failed, down, force, bears = None, None, np.zeros(6), (0.0, 0.0)
-    a = math.radians(way)
+    st, a = state(s), math.radians(way)
     seconds = at + TO_S if seconds is None else seconds
-    settled = None
-    guarded = [0, 0, 0, 0, 0]
+    run = _Stood(world, body, s, seconds)
+    pushed, cost, cold, passes, failed, bears = not push, 0.0, 0.0, 0, None, (0.0, 0.0)
     while now[0] < seconds:
         t0 = time.perf_counter()
         s = wbc.sense(body, world.data.qpos, world.data.qvel)
-        ask = asked(st, s, loads(world, force), now[0], bears, body) if asked else law(s, st, mid)
+        ask = asked(st, s, loads(world, run.force), now[0], bears, body) if asked else law(s, st, mid)
         try:
-            out = ((wrench_step if core else bare.step) if wrench else stack_step if core else wbc.step)(
-                body, s, dict(ask, wep=left > 0.0))
+            out = step(body, s, dict(ask, wep=servos.left > 0.0))
         except MachineError as exc:
             failed = '%s at %.3f s' % (exc, now[0])
             break
@@ -171,45 +258,26 @@ def stand(push=0.0, way=0.0, seconds=None, trace=False, wep=True, at=AT_S,
         cold, cost = (time.perf_counter() - t0, cost) if not passes else (cold, cost + time.perf_counter() - t0)
         passes += 1
         world.feed[body.driven] = _torques(esos, world, body, out)
-        guarded = [a + b for a, b in zip(guarded, out.get('guarded', guarded))]
         bears = out['bears']
-        for k, leg in enumerate(legs):
-            world.gains[leg, 0] = free_kp[leg] * (STANDING_KP if ask['stance'][k] else 1.0)
-        hold = np.where(out['over'], WEP_HOLD_S, np.maximum(0.0, hold - 0.001))
-        left -= 0.001 * bool(hold.any())
-        world.limit[joints] = np.where(hold > 0.0, body.wep, clamp[joints])
-        leak = 0.001 / LEAK_S
-        ref_v += out['qacc'][body.act] * 0.001 + leak * (s['v'][body.act] - ref_v)
-        ref_q += ref_v * 0.001 + leak * (s['q'] - ref_q)
-        world.target[body.driven] = ref_q
-        top = max(top, float(np.abs(out['tau'] / body.top).max()))
-        worst = max([worst] + [float(sl.max()) for sl in out['slack'] if len(sl)])
-        if push and not pushed and now[0] >= at:
+        servos.lay_servos(s, ask, out)
+        run.note_step(out)
+        if not pushed and now[0] >= at:
             world.push((push * math.cos(a), 0.0, push * math.sin(a)), SHOVE_S)
             pushed = True
         now[0] += 0.001
         world.advance()
-        q = world.data.qpos[3:7]
-        tilt = max(tilt, math.degrees(math.acos(max(-1.0, min(1.0, 1.0 - 2.0 * (q[1] ** 2
-                                                                              + q[3] ** 2))))))
-        drift = max(drift, float(np.linalg.norm((s['com'] - home)[[0, 2]])))
-        if settled is None and now[0] >= seconds - CREEP_S:
-            settled = s['com'][[0, 2]].copy()
-        down = down or touched(world, ours, robot_own)
+        over = run.note_pass(s, now[0])
         if trace and passes % TRACED == 0:
-            _trace(now[0], '-', s, home, tilt, out, body, worst=worst)
-        if tilt > HELD_DEG or s['com'][1] < 0.5 * home[1] or down:
+            _trace(now[0], '-', s, run.home, run.tilt, out, body, worst=run.worst)
+        if over:
             break
-    creep = (float(np.linalg.norm(s['com'][[0, 2]] - settled)) / CREEP_S if settled is not None
-             else None)
-    return {'push': push, 'way': way, 'stood': not failed and not down and tilt <= HELD_DEG,
-            'failed': failed, 'tilt': round(tilt, 1), 'drift_mm': round(1e3 * drift, 1),
-            'creep_mm_s': None if creep is None else round(1e3 * creep, 2),
-            'disturbance_nm': round(float(np.mean([abs(e.j * e.d) for e in esos])), 2) if esos
-            else None, 'guarded': guarded,
-            'top': round(top, 2), 'us': round(1e6 * cost / max(1, passes - 1)), 'cold_us': round(1e6 * cold),
-            'slack': worst,
-            't': round(now[0], 3), 'wep_s': round(WEP_S - left, 3) if wep else 0.0, 'down': down}
+    return {'push': push, 'way': way, 'stood': run.stood_up(failed),
+            'failed': failed, 'tilt': round(run.tilt, 1), 'drift_mm': round(1e3 * run.drift, 1),
+            'creep_mm_s': run.creep_mm_s(s),
+            'disturbance_nm': _disturbed(esos), 'guarded': run.guarded,
+            'top': round(run.top, 2), 'us': round(1e6 * cost / max(1, passes - 1)), 'cold_us': round(1e6 * cold),
+            'slack': run.worst,
+            't': round(now[0], 3), 'wep_s': round(WEP_S - servos.left, 3) if wep else 0.0, 'down': run.down}
 
 
 def _trace(now, phase, s, home, tilt, out, body, *, worst):
@@ -247,6 +315,14 @@ def _torques(esos, world, body, out):
     return out['tau'] - np.array(taken)
 
 
+def _told_force(force, mine):
+    """A force's line: how many of its shoves `mine` the robot stood, the war emergency power spent, each way's outcomes."""
+    print('%4g N  %d of %d stood, WEP %.1f s   %s' % (
+        force, sum(r['stood'] for r in mine), len(mine), sum(r['wep_s'] for r in mine), '  '.join(
+            '%d:%s' % (w, ''.join('u' if r['stood'] else 'F' if r['failed'] else '.'
+                                  for r in mine if r['way'] == w)) for w in WAYS)))
+
+
 def polar(forces, wep=True, spread=1, core=False, inner='pd', wrench=False):
     """A shove from each of WAYS at each of `forces`, `spread` moments apart, a relay job each:
     {N: [stood way ..]}."""
@@ -264,11 +340,7 @@ def polar(forces, wep=True, spread=1, core=False, inner='pd', wrench=False):
         if line:
             rows.append(json.loads(line))
     for n in forces:
-        mine = sorted((r for r in rows if r['push'] == n), key=lambda r: r['way'])
-        print('%4g N  %d of %d stood, WEP %.1f s   %s' % (
-            n, sum(r['stood'] for r in mine), len(mine), sum(r['wep_s'] for r in mine), '  '.join(
-                '%d:%s' % (w, ''.join('u' if r['stood'] else 'F' if r['failed'] else '.'
-                                      for r in mine if r['way'] == w)) for w in WAYS)))
+        _told_force(n, sorted((r for r in rows if r['push'] == n), key=lambda r: r['way']))
     return rows
 
 

@@ -87,6 +87,18 @@ def line(name, r):
         ','.join(row['named']), ' FELL %.1f' % r['fallen'] if r['fallen'] else '') for row in r['rows'])
 
 
+def _work(args):
+    """A relay's job a run of the ensemble, or of the course alone, in each tree."""
+    from tools.dev import focus
+    trees = [os.path.dirname(HOST)] + ([os.path.abspath(args.against)] if args.against else [])
+    runs = [(COURSE_M_S, 0)] if args.course else [(v, k) for v in SPEEDS for k in LATER]
+    after = '-' if args.after is None else str(args.after)
+    return [focus.Job('%s v%.2f +%d' % (os.path.basename(tree), v, k),
+                      [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', tree, str(v), str(k), after,
+                       '1' if args.course else '0'], timeout=900.0)
+            for v, k in runs for tree in trees]
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('--course', action='store_true', help="one run (the test's walk, no window later), each window")
@@ -104,14 +116,7 @@ def main(argv=None):
         print('WEARING ' + json.dumps(got))
         return 0
     from tools.dev import focus
-    trees = [os.path.dirname(HOST)] + ([os.path.abspath(args.against)] if args.against else [])
-    runs = [(COURSE_M_S, 0)] if args.course else [(v, k) for v in SPEEDS for k in LATER]
-    after = '-' if args.after is None else str(args.after)
-    work = [focus.Job('%s v%.2f +%d' % (os.path.basename(tree), v, k),
-                      [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', tree, str(v), str(k), after,
-                       '1' if args.course else '0'], timeout=900.0)
-            for v, k in runs for tree in trees]
-    for job, text, _code, _s in focus.relay(work, batons=args.jobs):
+    for job, text, _code, _s in focus.relay(_work(args), batons=args.jobs):
         got = next((ln[8:] for ln in (text or '').splitlines() if ln.startswith('WEARING ')), None)
         print(line(job.name, json.loads(got)) if got else '%-26s no run: %s' % (
             job.name, (text or 'out of time')[-200:].replace('\n', ' | ')), flush=True)

@@ -11,7 +11,6 @@ robot's things against the props'.
     python -X utf8 tools/sim/eyes.py --errand           # its loop: a turn in place, then told to sit, then to lie
 """
 import argparse
-import itertools
 import math
 import sys
 import time
@@ -20,8 +19,8 @@ import numpy as np
 
 #: A thing told within this of a prop is its.
 NEAR_M = 0.5
-#: How far round a point its voxels' column, and its things, are told, m; the robot stands under this, m/s.
-COLUMN_M, ROUND_M, STILL_M_S = 0.2, 0.6, 0.05
+#: How far round a point its voxels' column, and its things, are told, m.
+COLUMN_M, ROUND_M = 0.2, 0.6
 
 
 def _room():
@@ -135,6 +134,109 @@ def matched(props, told):
     return out
 
 
+def _told_props(props, told):
+    """Each of `props` beside the thing told nearest it, how far off they are in the middle, and what is told that is none."""
+    print('%-8s %-24s %-8s %8s %8s %8s' % ('prop', 'at', 'told', 'off m', 'sizes m', 'turn deg'))
+    rows = matched(props, told)
+    for (kind, c, h, _R), t, d, sizes, turn in sorted(rows, key=lambda r: (r[1] is not None, r[2])):
+        said = (t[0], '%.2f' % d, '%.2f' % sizes, '%.0f' % math.degrees(turn)) if t else ('-',) * 4
+        print('%-8s (%5.2f %4.2f %5.2f) %-8s %8s %8s %8s' % (kind, c[0], c[1], c[2], *said))
+    found = [r for r in rows if r[1] is not None]
+    strays = [t for t in told if id(t) not in {id(r[1]) for r in found}]
+    off, sizes, turn = (np.median([r[k] for r in found]) if found else math.nan for k in (2, 3, 4))
+    print('told: %d of %d props within %.1f m; centre off median %.2f m, sizes %.2f, turn %.0f deg; %d things no prop\'s'
+          % (len(found), len(props), NEAR_M, off, sizes, math.degrees(turn), len(strays)))
+    for t in sorted(strays, key=lambda t: -float(np.prod(t[2]))):
+        print('   stray %-7s at (%5.2f %4.2f %5.2f) half (%.2f %.2f %.2f)' % (t[0], *t[1], *t[2]))
+    by = {}
+    for (kind, *_r), t, *_m in found:
+        by.setdefault(kind, []).append(t[0])
+    print('kinds told by prop kind: %s' % {k: sorted(set(v)) for k, v in by.items()})
+
+
+def _told_ways(world, boxes):
+    """The robot's way to the chair's stage on its things `boxes` and on the world's props, and where they part."""
+    from machine.way import affordance, route
+    from machine.world import room
+    at, props = (0.0, 0.0), list(world.props())
+    seat = min((t for t in props if affordance.sits(t, props) and affordance.backed(t, props)),
+               key=lambda t: math.dist((t[1][0], t[1][2]), room.CHAIR_AT))
+    hn = affordance.fronts(seat, props)[0]
+    out = (math.sin(hn), math.cos(hn))
+    dock = (seat[1][0] + affordance.support(seat, hn) * out[0], seat[1][2] + affordance.support(seat, hn) * out[1])
+    ways = {}
+    for name, things in (('props', world.props()), ('its things', boxes)):
+        cells = route.blocked(list(things), 0.0)
+        d = route.staged(dock, out, route.STRAIGHT_M, cells)
+        stage = (dock[0] + d * out[0], dock[1] + d * out[1])
+        ways[name] = (route.way(at, stage, np.where(cells, np.inf, 1.0)), cells)
+    truth, robot_own = ways['props'][1], ways['its things'][0]
+    crossed = sum(int(truth[route._cell(x, z)]) for x, z in robot_own if 0 <= route._cell(x, z)[0] < truth.shape[0])
+    print('its way to the chair on the props: %s' % ' -> '.join('(%+.2f %+.2f)' % w for w in ways['props'][0]))
+    print('the robot\'s way on its things:             %s; %d of its corners in the props\' grown cells; blocked cells %d of %d'
+          % (' -> '.join('(%+.2f %+.2f)' % w for w in robot_own), crossed, int(ways['its things'][1].sum()), int(truth.sum())))
+
+
+def _told_near(a, keep, eyes, sources):
+    """What was asked of one place: the map's evidence over `--column`, each of `sources`' things round each `--near`."""
+    if a.column:
+        print('the robot\'s eyes %.2f m up; its map over (%.2f, %.2f):' % (float(np.mean(eyes, axis=0)[1]), *a.column))
+        column(keep.map, *a.column)
+    for x, z in a.near or ():
+        for label, things in sources:
+            print('%s round (%.2f, %.2f):' % (label, x, z))
+            near(things, x, z)
+
+
+class _Face:
+
+    """A face of a thing the robot may dock at, heading `hn` out of it: the stages `outs` m out along it, and which of them
+    the robot's walk back (`backed`) and its turns from each arrival (`turned`) leave clear of `things`."""
+
+    def __init__(self, box, hn, outs, s_dock, gaps):
+        from machine.body import footprint
+        from machine.eyes import voxels
+        from machine.law import se2
+        from machine.way import affordance, dock, wayfinder
+        self.hn, self.outs, self.gaps = hn, outs, gaps
+        self.n = np.array([math.sin(hn), math.cos(hn)])
+        self.edge = np.array([float(box[1][0]), float(box[1][2])]) + affordance.support(box, hn) * self.n
+        b = np.arange(s_dock, outs[-1] + 1e-9, 0.5 * voxels.CELL_M)
+        ok = gaps(np.column_stack([self.edge + b[:, None] * self.n, np.full(len(b), hn)]),
+                  footprint.reach('back')) >= wayfinder.MARGIN
+        self.backed = np.array([bool(ok[b <= s + 1e-9].all()) for s in outs])
+        self.turned = np.all([np.any([gaps(np.column_stack([self.edge + outs[:, None] * self.n, np.full(len(outs), hn + math.pi + a)]),
+                                           footprint.swept(d, w)) >= wayfinder.MARGIN + footprint.spread(d, w)
+                                      + se2.STOP_SPREAD_M * max(0.0, math.cos(a)) for w, d in dock.ways(hn + math.pi + a, hn)], axis=0)
+                              for a in dock.ARRIVALS], axis=0)
+
+    def worst_gaps(self):
+        """At the furthest stage, an arrival each: the best way's gap and what it asks, m."""
+        from machine.body import footprint
+        from machine.law import se2
+        from machine.way import dock, wayfinder
+        far_pose, out = np.array([[*(self.edge + self.outs[-1] * self.n), 0.0]]), []
+        for a in dock.ARRIVALS:
+            far_pose[0, 2] = self.hn + math.pi + a
+            out.append(max((round(float(self.gaps(far_pose, footprint.swept(d, w))[0]), 2),
+                            round(wayfinder.MARGIN + footprint.spread(d, w) + se2.STOP_SPREAD_M * max(0.0, math.cos(a)), 2))
+                           for w, d in dock.ways(self.hn + math.pi + a, self.hn)))
+        return out
+
+    def tell_face(self, box, across, cells, far):
+        """The face said: its room aside, its stages, the first both leave clear, its cell and the walk to it, m."""
+        from machine.way import affordance, route
+        fits = self.backed & self.turned
+        s = float(self.outs[np.argmax(fits)]) if fits.any() else None
+        cell = route._cell(*(self.edge + (s or 0.0) * self.n))
+        free = route._free(cells, cell)
+        return ('%+.0f deg: lat %.2f, backed %d of %d, turned %d, fits at %s, its cell %s, walked %s; at %.2f m out (gap, '
+                'asked) by arrival %s' % (
+                    math.degrees(self.hn), affordance.support(box, self.hn + 0.5 * math.pi) - across, self.backed.sum(),
+                    len(self.outs), self.turned.sum(), None if s is None else round(s, 2), 'free' if free else 'barred',
+                    round(float(far[cell]), 2) if free else None, self.outs[-1], self.worst_gaps()))
+
+
 def _dock_why(at, things, floor, sc, box, standoff):
     """Why the robot's dock on `box` from `at` is laid or not, `dock.docked`'s steps in turn: its seat past the
     robot's legs' reach, each face's middle - how many of its stages the robot's walk back and its turns
@@ -143,7 +245,7 @@ def _dock_why(at, things, floor, sc, box, standoff):
     from machine.body import footprint
     from machine.law import poise, se2
     from machine.moves import seated
-    from machine.way import affordance, dock, furniture, route, wayfinder
+    from machine.way import affordance, dock, furniture, route
     from machine.eyes import voxels
     across = dock.docks()[sc][0]
     over = sc == 'sit_chair' and affordance.top(box) > seated.POPLITEAL
@@ -157,134 +259,38 @@ def _dock_why(at, things, floor, sc, box, standoff):
 
     def gaps(poses, h):
         return footprint.gaps(poses, h, things, floor).min(axis=1, initial=math.inf)
-    out = []
-    for hn in furniture.GOES[sc][2](box, things):
-        n = np.array([math.sin(hn), math.cos(hn)])
-        edge = np.array([float(box[1][0]), float(box[1][2])]) + affordance.support(box, hn) * n
-        b = np.arange(s_dock, outs[-1] + 1e-9, 0.5 * voxels.CELL_M)
-        ok = gaps(np.column_stack([edge + b[:, None] * n, np.full(len(b), hn)]), footprint.reach('back')) >= wayfinder.MARGIN
-        backed = np.array([bool(ok[b <= s + 1e-9].all()) for s in outs])
-        turned = np.all([np.any([gaps(np.column_stack([edge + outs[:, None] * n, np.full(len(outs), hn + math.pi + a)]),
-                                      footprint.swept(d, w)) >= wayfinder.MARGIN + footprint.spread(d, w)
-                                 + se2.STOP_SPREAD_M * max(0.0, math.cos(a)) for w, d in dock.ways(hn + math.pi + a, hn)], axis=0)
-                         for a in dock.ARRIVALS], axis=0)
-        fits = backed & turned
-        s = float(outs[np.argmax(fits)]) if fits.any() else None
-        cell = route._cell(*(edge + (s or 0.0) * n))
-        free = route._free(cells, cell)
-        far_pose = np.array([[*(edge + outs[-1] * n), 0.0]])
-        worst = []
-        for a in dock.ARRIVALS:
-            far_pose[0, 2] = hn + math.pi + a
-            worst.append(max((round(float(gaps(far_pose, footprint.swept(d, w))[0]), 2),
-                              round(wayfinder.MARGIN + footprint.spread(d, w) + se2.STOP_SPREAD_M * max(0.0, math.cos(a)), 2))
-                             for w, d in dock.ways(hn + math.pi + a, hn)))
-        out.append('%+.0f deg: lat %.2f, backed %d of %d, turned %d, fits at %s, its cell %s, walked %s; at %.2f m out (gap, '
-                   'asked) by arrival %s' % (
-            math.degrees(hn), affordance.support(box, hn + 0.5 * math.pi) - across, backed.sum(), len(outs), turned.sum(),
-            None if s is None else round(s, 2), 'free' if free else 'barred', round(float(far[cell]), 2) if free else None,
-            outs[-1], worst))
+    out = [_Face(box, hn, outs, s_dock, gaps).tell_face(box, across, cells, far) for hn in furniture.GOES[sc][2](box, things)]
     print_ = affordance.footprint(box)
     return out or 'no face', 'its floor %.3f, its bottom %.3f top %.3f, its footprint %s' % (
         floor, float(box[1][1]) - float(box[2][1]), float(box[1][1]) + float(box[2][1]),
         [np.round(np.asarray(p, float), 2).tolist() for p in print_])
 
 
-def errand(seconds=20.0, still=False):
-    """The robot's loop under SIGHT (the page's worker, its lodge): a turn in place for a look round - its gaze
-    exploring as it wakes, or held at rest (`still`, `gaze.rest`) -, then `sit_chair`, then `lie_bed`, each from the
-    room's middle: what it finds, where it ends, whether it sits or lies."""
-    from machine.way import affordance, dock, furniture, route, words
-    from machine.law import modal, se2
-    from machine.world import physics
-    from machine.process import sprung, worker
-    from machine.eyes import gaze, registry
-    from machine.texts import maneuver
-    physics.ROOM, physics.SIGHT = 1.0, 1.0
-    s = worker.session()
-    g, world = s['g'], s['g']['world']
-    if still:
-        gaze.rest(g)
-    worker.apply(s, {'twist': (0.0, 0.0, se2.YAW_RATE)})
-    while g['t'] < math.tau / se2.YAW_RATE + 1.0:
-        worker.stepped(s)
-    worker.apply(s, {'twist': (0.0, 0.0, 0.0)})
-    while g['t'] < math.tau / se2.YAW_RATE + 3.0:
-        worker.stepped(s)
-    things = g['things']
-    print('looked round in %.1f s: %d looks, %d things; seats %s; beds %s' % (
-        g['t'], g['keep'].looks, len(things),
-        [(t[0], round(t[1][0], 1), round(t[1][2], 1), '+back' if affordance.backed(t, things) else '') for t in things if affordance.sits(t, things)],
-        [(t[0], round(t[1][0], 1), round(t[1][2], 1)) for t in things if affordance.lies(t, things)]))
-    for verb, done, at in (('sit_chair', 'seated', None), ('lie_bed', 'bed_rest', None)):
-        t0 = g['t']
-        hit = furniture.nearest(g, verb, at)
-        here, floor = (float(world.data.qpos[0]), float(world.data.qpos[2])), min(float(f['sole'][1]) for f in g['s']['feet'])
-        cells = route.blocked(g['things'], floor)
-        far = dock.walked(here, cells)
-        print('%s goes to %s %.2f m off (its edge), within the robot\'s reach %s; its map %.0f %% blocked, %.0f %% walked to from it' % (
-            verb, None if hit[6] is None else hit[6][0], hit[0], words.within(verb, hit), 100.0 * cells.mean(),
-            100.0 * np.isfinite(far).mean()))
-        widest = sorted(g['things'], key=lambda t: -float(t[2][0]) * float(t[2][2]))[:4]
-        nearest = sorted(g['things'], key=lambda t: math.dist((float(t[1][0]), float(t[1][2])), here))[:4]
-        kinds = sorted({t[0] for t in g['things']})
-        for label, those in (('widest', widest), ('nearest it', nearest)):
-            print('   the robot %s things (kind, x, z, half x, half z, bottom, top): %s' % (label, [
-                (t[0], *(round(float(v), 2) for v in (t[1][0], t[1][2], t[2][0], t[2][2], t[1][1] - t[2][1], t[1][1] + t[2][1])))
-                for t in those]))
-        print('   the robot\'s things by kind: %s' % {k: sum(1 for t in g['things'] if t[0] == k) for k in kinds})
-        if hit[6] is not None:
-            standoff = maneuver.standoff(verb, g['suite']) if verb in maneuver.PLAYED else 0.0
-            alone = dock.docked(here, [hit[6]], floor, verb, hit[6], standoff)
-            laid = dock.docked(here, g['things'], floor, verb, hit[6], standoff)
-            bars = [t for t in g['things'] if t is not hit[6] and alone is not None
-                    and dock.docked(here, [hit[6], t], floor, verb, hit[6], standoff) is None] if laid is None else []
-            print('   its dock among the robot\'s things %s, alone %s; barred alone by %s' % (
-                None if laid is None else laid['stage'], None if alone is None else alone['stage'],
-                [(t[0], *(round(float(v), 2) for v in (t[1][0], t[1][2], t[2][0], t[2][2], t[1][1] + t[2][1]))) for t in bars]))
-            for label, those in (('alone', [hit[6]]), ('among the robot\'s things', g['things'])):
-                print('   why, %s: %s' % (label, _dock_why(here, those, floor, verb, hit[6], standoff)))
-        swells = np.array([float(t[6]) for t in g['things'] if len(t) > 6])
-        print('   their swells: median %.3f m, most %.3f, %d past a blind spot\'s most (%.2f m: moving)' % (
-            np.median(swells), swells.max(), int((swells > registry.SWELL_M + 1e-9).sum()), registry.SWELL_M))
-        s['refused'] = None
-        worker.apply(s, {'say': verb})
-        er = g.get('_errand')
-        print('%s: errand %s%s' % (verb, None if er is None else {k: (round(v, 2) if isinstance(v, float) else v)
-                                                                for k, v in er.items() if k in ('x_dock', 'z_dock', 'xd', 'zd', 'thing')},
-                                   '' if s['refused'] is None else ', refused: %s' % s['refused']))
-        reached, looks, trail, let_go, stood = None, g['keep'].looks, [], None, None
-        while g['t'] < t0 + seconds and s['fallen_at'] is None:
-            worker.stepped(s)
-            if sprung.doing(g) == done and reached is None:
-                reached = g['t']
-            if reached is not None and g['t'] > reached + 2.0:
-                break
-            phase = (g.get('_errand') or {}).get('phase')
-            if g['keep'].looks != looks:
-                looks, st = g['keep'].looks, g['_gaze']
-                kind = ('scan' if st['points'] else 'ground' if st['ground'] is not None else 'dock' if st['fix'] is not None
-                        else 'explore' if st['explore'] else 'rest')
-                trail.append('%s/%s' % (phase, kind))
-            let_go = g['t'] if let_go is None and phase == 'settle' else let_go
-            if let_go is not None and stood is None and math.hypot(g['est']['vel'][0], g['est']['vel'][2]) < STILL_M_S:
-                stood = g['t']
-        print('   the robot\'s looks (phase/gaze): %s' % ', '.join('%s x%d' % (k, sum(1 for _ in grp)) for k, grp in itertools.groupby(trail)))
-        print('   the robot\'s gaze let go at %s s, it stood at %s s' % (None if let_go is None else round(let_go - t0, 2),
-                                                               None if stood is None else round(stood - t0, 2)))
-        d = world.data
-        print('   at %.1f s: doing %s%s, fallen %s, at (%.2f %.2f %.2f), prop bears %.2f, loads %s' % (
-            g['t'], sprung.doing(g), '' if reached is None else ' since %.1f' % reached, s['fallen_at'], *d.qpos[:3],
-            float(g['y'][modal.PROP]), [round(v) for v in g['loads']]))
-        if verb == 'sit_chair':
-            worker.apply(s, {'say': 'rise_chair'})
-            t1 = g['t']
-            while g['t'] < t1 + 8.0 and s['fallen_at'] is None:
-                worker.stepped(s)
-            print('   risen: doing %s at %.1f s, fallen %s' % (sprung.doing(g), g['t'], s['fallen_at']))
-        if s['fallen_at'] is not None:
-            break
-    physics.SIGHT = 0.0
+def _looks(a):
+    """`--looks`: the robot looks round, and what its map and its buses then hold is told beside the world's props."""
+    from machine.way import affordance
+    from machine.eyes import registry, sight, voxels
+    body, world = _room()
+    try:
+        sights, keep, slots = sight.Eyes(world), sight.Keep(), registry.laid()
+        looks = [_looked(world, sights, keep, slots, a, k) for k in range(a.looks * len(a.at or [None]))]
+        took, eyes = [dt for dt, _eye in looks], [eye for _dt, eye in looks]
+        props = visible(world.props(), np.mean(eyes, axis=0), voxels.FLOOR_M, voxels.CEIL_M, voxels.FAR_M)
+        told, boxes = sight.told(keep), registry.boxes(slots)
+        _told_near(a, keep, eyes, (('its map', told), ('its buses', boxes)))
+        print('%d looks, %.1f ms each hot, the first %.1f cold; %d props the robot\'s eyes could take in, %d things told, '
+              '%d slots taken by its buses (%d live)'
+              % (a.looks, 1e3 * float(np.median(took[1:] or took)), 1e3 * took[0], len(props), len(told), len(boxes),
+                 int((slots['rows']['on'] > 0.0).sum())))
+        _told_props(props, told)
+        for name, affords in (('seats', affordance.sits), ('beds', affordance.lies)):
+            for label, things in (('its map', told), ('its buses', boxes), ('the props', world.props())):
+                mine = [t for t in things if len(t) >= 4 and affords(t, things)]
+                print("%s among %s: %d (%s)" % (name, label, len(mine), ', '.join(
+                    '%s (%.1f %.1f)%s' % (t[0], t[1][0], t[1][2], '+back' if affordance.backed(t, things) else '') for t in mine)))
+        _told_ways(world, boxes)
+    finally:
+        body.close()
 
 
 def main(argv=None):
@@ -314,79 +320,10 @@ def main(argv=None):
         from machine.eyes import instances
         os.environ[instances.SEGMENT] = '1'
     if a.errand:
-        errand(seconds=a.seconds, still=a.still)
-        return 0
-    from machine.way import affordance, route
-    from machine.eyes import registry, sight, voxels
-    body, world = _room()
-    try:
-        sights, keep, slots = sight.Eyes(world), sight.Keep(), registry.laid()
-        hb = world.model.body('head').id
-        took, eyes = [], []
-        for k in range(a.looks * len(a.at or [None])):
-            dt, eye = _looked(world, sights, keep, slots, a, k)
-            took.append(dt)
-            eyes.append(eye)
-        props = visible(world.props(), np.mean(eyes, axis=0), voxels.FLOOR_M, voxels.CEIL_M, voxels.FAR_M)
-        if a.column:
-            print('the robot\'s eyes %.2f m up; its map over (%.2f, %.2f):' % (float(np.mean(eyes, axis=0)[1]), *a.column))
-            column(keep.map, *a.column)
-        told = sight.told(keep)
-        boxes = registry.boxes(slots)
-        for x, z in a.near or ():
-            for label, things in (('its map', told), ('its buses', boxes)):
-                print('%s round (%.2f, %.2f):' % (label, x, z))
-                near(things, x, z)
-        print('%d looks, %.1f ms each hot, the first %.1f cold; %d props the robot\'s eyes could take in, %d things told, '
-              '%d slots taken by its buses (%d live)'
-              % (a.looks, 1e3 * float(np.median(took[1:] or took)), 1e3 * took[0], len(props), len(told), len(boxes),
-                 int((slots['rows']['on'] > 0.0).sum())))
-        print('%-8s %-24s %-8s %8s %8s %8s' % ('prop', 'at', 'told', 'off m', 'sizes m', 'turn deg'))
-        rows = matched(props, told)
-        for (kind, c, h, _R), t, d, sizes, turn in sorted(rows, key=lambda r: (r[1] is not None, r[2])):
-            print('%-8s (%5.2f %4.2f %5.2f) %-8s %8s %8s %8s' % (
-                kind, c[0], c[1], c[2], t[0] if t else '-', '%.2f' % d if t else '-', '%.2f' % sizes if t else '-',
-                '%.0f' % math.degrees(turn) if t else '-'))
-        found = [r for r in rows if r[1] is not None]
-        strays = [t for t in told if id(t) not in {id(r[1]) for r in found}]
-        print('told: %d of %d props within %.1f m; centre off median %.2f m, sizes %.2f, turn %.0f deg; %d things no prop\'s'
-              % (len(found), len(props), NEAR_M, np.median([r[2] for r in found]) if found else math.nan,
-                 np.median([r[3] for r in found]) if found else math.nan,
-                 math.degrees(np.median([r[4] for r in found])) if found else math.nan, len(strays)))
-        for t in sorted(strays, key=lambda t: -float(np.prod(t[2]))):
-            print('   stray %-7s at (%5.2f %4.2f %5.2f) half (%.2f %.2f %.2f)' % (t[0], *t[1], *t[2]))
-        by = {}
-        for (kind, *_r), t, *_m in found:
-            by.setdefault(kind, []).append(t[0])
-        print('kinds told by prop kind: %s' % {k: sorted(set(v)) for k, v in by.items()})
-        for name, affords in (('seats', affordance.sits), ('beds', affordance.lies)):
-            for label, things in (('its map', told), ('its buses', boxes), ('the props', world.props())):
-                mine = [t for t in things if len(t) >= 4 and affords(t, things)]
-                print("%s among %s: %d (%s)" % (name, label, len(mine), ', '.join(
-                    '%s (%.1f %.1f)%s' % (t[0], t[1][0], t[1][2], '+back' if affordance.backed(t, things) else '') for t in mine)))
-        # the robot's way to the chair's stage on its things and on the props
-        at = (0.0, 0.0)
-        from machine.world import room
-        props = list(world.props())
-        seat = min((t for t in props if affordance.sits(t, props) and affordance.backed(t, props)),
-                   key=lambda t: math.dist((t[1][0], t[1][2]), room.CHAIR_AT))
-        hn = affordance.fronts(seat, props)[0]
-        out = (math.sin(hn), math.cos(hn))
-        dock = (seat[1][0] + affordance.support(seat, hn) * out[0], seat[1][2] + affordance.support(seat, hn) * out[1])
-        ways = {}
-        for name, things in (('props', world.props()), ('its things', boxes)):
-            cells = route.blocked(list(things), 0.0)
-            d = route.staged(dock, out, route.STRAIGHT_M, cells)
-            stage = (dock[0] + d * out[0], dock[1] + d * out[1])
-            ways[name] = (route.way(at, stage, np.where(cells, np.inf, 1.0)), cells)
-        truth = ways['props'][1]
-        robot_own = ways['its things'][0]
-        crossed = sum(int(truth[route._cell(x, z)]) for x, z in robot_own if 0 <= route._cell(x, z)[0] < truth.shape[0])
-        print('its way to the chair on the props: %s' % ' -> '.join('(%+.2f %+.2f)' % w for w in ways['props'][0]))
-        print('the robot\'s way on its things:             %s; %d of its corners in the props\' grown cells; blocked cells %d of %d'
-              % (' -> '.join('(%+.2f %+.2f)' % w for w in robot_own), crossed, int(ways['its things'][1].sum()), int(truth.sum())))
-    finally:
-        body.close()
+        from tools.sim.eyes_errand import errand
+        errand(_dock_why, seconds=a.seconds, still=a.still)
+    else:
+        _looks(a)
     return 0
 
 

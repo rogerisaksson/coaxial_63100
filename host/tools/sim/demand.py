@@ -205,6 +205,31 @@ def said(scene, rows):
     return over
 
 
+def _jobs(bench):
+    """A relay's job a scene and way, or a scenario of the bench's."""
+    from tools.dev import focus
+    here = [sys.executable, '-X', 'utf8', os.path.abspath(__file__)]
+    if bench:
+        from tools.sim import scenarios
+        return [focus.Job(n, here + ['--scenario', n], 1.5, RUN_S) for n in scenarios.SCENARIOS]
+    return [focus.Job('%s@%d' % (scene, way), here + ['--scene', scene, '--way', str(way)], 1.5, RUN_S)
+            for scene, (_asked, shove, _s) in SCENES.items() for way in (WAYS if shove else (0,))]
+
+
+def _rows(jobs):
+    """{scene: its rows} of `jobs` run on the relay, None where one failed, said."""
+    from tools.dev import focus
+    rows = {}
+    for job, text, code, _seconds in focus.relay(jobs):
+        line = next((ln for ln in reversed(text.splitlines()) if ln.startswith('{')), None)
+        if code != 0 or line is None:
+            print('%s failed: %s' % (job.name, text.strip().splitlines()[-1:] or code))
+            return None
+        row = json.loads(line)
+        rows.setdefault(row['scene'], []).append(row)
+    return rows
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--scene', choices=sorted(SCENES), help='one scene, here: its row as JSON')
@@ -212,28 +237,12 @@ def main(argv=None):
     parser.add_argument('--scenario', help="one of the bench's scenarios, here: its row as JSON")
     parser.add_argument('--scenarios', action='store_true', help="the bench's scenarios, not the scenes")
     args = parser.parse_args(argv)
-    if args.scene:
-        print(json.dumps(ran(args.scene, args.way)))
+    if args.scene or args.scenario:
+        print(json.dumps(ran(args.scene, args.way) if args.scene else scenario(args.scenario)))
         return 0
-    if args.scenario:
-        print(json.dumps(scenario(args.scenario)))
-        return 0
-    from tools.dev import focus
-    here = [sys.executable, '-X', 'utf8', os.path.abspath(__file__)]
-    if args.scenarios:
-        from tools.sim import scenarios
-        jobs = [focus.Job(n, here + ['--scenario', n], 1.5, RUN_S) for n in scenarios.SCENARIOS]
-    else:
-        jobs = [focus.Job('%s@%d' % (scene, way), here + ['--scene', scene, '--way', str(way)], 1.5, RUN_S)
-                for scene, (_asked, shove, _s) in SCENES.items() for way in (WAYS if shove else (0,))]
-    rows = {}
-    for job, text, code, _seconds in focus.relay(jobs):
-        line = next((ln for ln in reversed(text.splitlines()) if ln.startswith('{')), None)
-        if code != 0 or line is None:
-            print('%s failed: %s' % (job.name, text.strip().splitlines()[-1:] or code))
-            return 1
-        row = json.loads(line)
-        rows.setdefault(row['scene'], []).append(row)
+    rows = _rows(_jobs(args.scenarios))
+    if rows is None:
+        return 1
     over = [(scene,) + item for scene in rows for item in said(scene, rows[scene])]
     print("past %.2f of a part's limit:" % PAST)
     for scene in rows:

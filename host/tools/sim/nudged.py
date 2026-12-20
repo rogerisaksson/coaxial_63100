@@ -50,82 +50,94 @@ def told_matrix(H, A, b, act):
             len(act), len(null), np.array2string(np.linalg.eigvalsh(Hn)[:6], precision=3) if len(null) else '-'))
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    p.add_argument('--ulps', type=float, default=1.0, help='units in the last place the twin\'s senses move')
-    p.add_argument('--worst', type=int, default=8, help='the worst passes told')
-    p.add_argument('--at', type=float, help="with --paths: the solve's normal matrix told at this second, the robot's")
-    p.add_argument('--paths', action='store_true',
-                   help="both on the python twins, each pass's dual active set calls told: raised, none, rows held")
-    args = p.parse_args(argv)
-    from machine.law import motion
-    from machine.process import sprung, worker
-    from tools.sim import told
-    import test_tick as tt
-    rng = np.random.default_rng(1)
-    skip = tt.CONTROL_SKIP | set(__import__('tools.cores.motion', fromlist=['HOOKS']).HOOKS)
-    rows, pair, real = [], [], motion.control
-    from machine.stack import qp, within
-    calls, solve0, mats = [], qp.solve, []
+class _Beside:
 
-    def told_solve(H, g, A, b, *rest):
-        try:
-            u, act, mult = solve0(H, g, A, b, *rest)
-        except np.linalg.LinAlgError:
-            calls.append('raised')
-            raise
-        calls.append('none' if u is None else str(len(act)))
-        mats.append((H, A, b, act))
-        return u, act, mult
-    if args.paths:
-        within.qp.solve = told_solve
+    """The robot's law run twice a pass, a twin's senses `ulps` units in the last place off: `rows` how far the two part;
+    with `at`, the solve's normal matrix told at that second."""
 
-    def beside(g, dt):
-        if not pair or g is not pair[0]:
-            return real(g, dt)
-        g2 = pair[1]
+    def __init__(self, real, ulps, at):
+        import test_tick as tt
+        self.real, self.ulps, self.at = real, ulps, at
+        self.skip = tt.CONTROL_SKIP | set(__import__('tools.cores.motion', fromlist=['HOOKS']).HOOKS)
+        self.rng, self.pair, self.rows = np.random.default_rng(1), [], []
+        self.calls, self.mats = [], []
+
+    def told_solve(self, solve0):
+        """`solve0`, the dual active set's solve, with each call's end kept: raised, none, or how many rows it held."""
+        def told(H, g, A, b, *rest):
+            try:
+                u, act, mult = solve0(H, g, A, b, *rest)
+            except np.linalg.LinAlgError:
+                self.calls.append('raised')
+                raise
+            self.calls.append('none' if u is None else str(len(act)))
+            self.mats.append((H, A, b, act))
+            return u, act, mult
+        return told
+
+    def sync_twin(self, g, g2):
+        """The twin `g2`'s law where the robot `g`'s is."""
+        import test_tick as tt
         try:
-            tt.sync_control(g, g2, skip)
+            tt.sync_control(g, g2, self.skip)
         except IndexError:   # the robot on its python twins too: its chain step's warm rows on its body
             b1, b2 = g['body'], g2['body']
             b2.chain_warm, b2.chain_let, b2.load = b1.chain_warm, set(b1.chain_let), b1.load.copy()
-        nudge(g2['sense'], args.ulps, rng)
-        calls.clear()
-        mats.clear()
-        real(g, dt)
-        one = '/'.join(calls)
-        if args.at is not None and abs(float(g['t']) - args.at) < HALF_PASS_S and mats:
-            told_matrix(*mats[0])
-        calls.clear()
-        real(g2, dt)
-        two = '/'.join(calls)
+
+    def law_pass(self, g, dt):
+        """The law's pass on `g`, and its solves' ends."""
+        self.calls.clear()
+        self.real(g, dt)
+        return '/'.join(self.calls)
+
+    def control_both(self, g, dt):
+        """`motion.control` in its place: the robot's pass, then the twin's beside it."""
+        import test_tick as tt
+        from machine.process import sprung
+        if not self.pair or g is not self.pair[0]:
+            return self.real(g, dt)
+        g2 = self.pair[1]
+        self.sync_twin(g, g2)
+        nudge(g2['sense'], self.ulps, self.rng)
+        self.mats.clear()
+        one = self.law_pass(g, dt)
+        if self.at is not None and abs(float(g['t']) - self.at) < HALF_PASS_S and self.mats:
+            told_matrix(*self.mats[0])
+        two = self.law_pass(g2, dt)
         law = max([float(np.nanmax(np.abs(g[k] - g2[k]), initial=0.0)) for k in tt.CONTROL_ARRAYS]
                   + [abs(float(g.get(k, 0.0)) - float(g2.get(k, 0.0))) for k in tt.CONTROL_NUMBERS])
         solve = max(float(np.nanmax(np.abs(a - b), initial=0.0)) for a, b in (
             (g['seat_f'], g2['seat_f']), (g['drives'][1]['tau'], g2['drives'][1]['tau']),
             (g['drives'][1]['qacc'], g2['drives'][1]['qacc']), (g['cmd']['feed'], g2['cmd']['feed'])))
         tau = np.abs(g['drives'][1]['tau'] - g2['drives'][1]['tau'])
-        rows.append((float(g['t']), law, solve, int(np.argmax(tau)), sprung.doing(g), int(g.get('chained', 0)),
-                     one, two))
-    motion.control = beside
-    try:
-        from tools.cores import motion as c_motion
-        twin = c_motion.twins if args.paths else (lambda g: None)
-        s1, s2 = worker.session(walks=True), worker.session(walks=True)
-        twin(s1['g'])
-        twin(s2['g'])
-        pair[:] = [s1['g'], s2['g']]
-        for _ in range(STOOD):
-            worker.stepped(s1)
-        r1, r2 = told.Run('bed_behind'), told.Run('bed_behind')
-        twin(r1.s['g'])
-        twin(r2.s['g'])
-        pair[:] = [r1.s['g'], r2.s['g']]
-        r1.tell(say='lie_bed')
-        r1.go(LAIN_S)
-    finally:
-        motion.control = real
-        within.qp.solve = solve0
+        self.rows.append((float(g['t']), law, solve, int(np.argmax(tau)), sprung.doing(g), int(g.get('chained', 0)),
+                          one, two))
+        return None
+
+
+def _ran(beside, paths):
+    """The walk stood and the bed lain on, two sessions each, the second of each `beside`'s twin; on the python twins where
+    `paths`."""
+    from machine.process import worker
+    from tools.cores import motion as c_motion
+    from tools.sim import told
+    twin = c_motion.twins if paths else (lambda g: None)
+    s1, s2 = worker.session(walks=True), worker.session(walks=True)
+    twin(s1['g'])
+    twin(s2['g'])
+    beside.pair[:] = [s1['g'], s2['g']]
+    for _ in range(STOOD):
+        worker.stepped(s1)
+    r1, r2 = told.Run('bed_behind'), told.Run('bed_behind')
+    twin(r1.s['g'])
+    twin(r2.s['g'])
+    beside.pair[:] = [r1.s['g'], r2.s['g']]
+    r1.tell(say='lie_bed')
+    r1.go(LAIN_S)
+
+
+def _told(rows, args):
+    """How many passes part past the tolerances, the worst of them, and where the solves' paths part."""
     law_bad, solve_bad = sum(r[1] > LAW_TOL for r in rows), sum(r[2] > SOLVE_TOL for r in rows)
     print('nudged %g ulp: %d passes, law past %g on %d (worst %.3g), solve past %g on %d (worst %.3g)' % (
         args.ulps, len(rows), LAW_TOL, law_bad, max(r[1] for r in rows), SOLVE_TOL, solve_bad, max(r[2] for r in rows)))
@@ -135,7 +147,29 @@ def main(argv=None):
     if args.paths:
         parted = [r for r in rows if r[6] != r[7]]
         print('paths parted on %d passes; of the %d past %g in solve, %d parted' % (
-            len(parted), solve_bad, SOLVE_TOL, sum(r[6] != r[7] for r in rows if r[2] > SOLVE_TOL)))
+            len(parted), solve_bad, SOLVE_TOL, sum(r[2] > SOLVE_TOL for r in parted)))
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
+    p.add_argument('--ulps', type=float, default=1.0, help='units in the last place the twin\'s senses move')
+    p.add_argument('--worst', type=int, default=8, help='the worst passes told')
+    p.add_argument('--at', type=float, help="with --paths: the solve's normal matrix told at this second, the robot's")
+    p.add_argument('--paths', action='store_true',
+                   help="both on the python twins, each pass's dual active set calls told: raised, none, rows held")
+    args = p.parse_args(argv)
+    from machine.law import motion
+    from machine.stack import qp, within
+    beside, real, solve0 = _Beside(motion.control, args.ulps, args.at), motion.control, qp.solve
+    if args.paths:
+        within.qp.solve = beside.told_solve(solve0)
+    motion.control = beside.control_both
+    try:
+        _ran(beside, args.paths)
+    finally:
+        motion.control = real
+        within.qp.solve = solve0
+    _told(beside.rows, args)
     return 0
 
 

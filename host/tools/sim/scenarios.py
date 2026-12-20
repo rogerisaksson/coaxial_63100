@@ -139,34 +139,135 @@ def borne(world, robot_own, kinds, force):
     return up, whole
 
 
+def _asked(name):
+    """(the scene, the commands, the seconds, the goal, its number) of a scenario, or of a shove."""
+    shove = SHOVES.get(name)
+    if not shove:
+        return SCENARIOS[name]
+    n, way, gait, at = shove
+    yaw = math.radians(way)
+    plan = ([(0.5, {'twist': WALK})] if gait == 'walk' else []) + [
+        (at, {'push': (n * math.sin(yaw), 0.0, n * math.cos(yaw)), 'seconds': SHOVE_S})]
+    return 'flat', plan, SHOVED_S, 'held', n
+
+
+class _Run:
+
+    """A scenario's passes as they are judged: the robot's way, its fall and its head's hit, what bore it and what it
+    touched, its law's conditioning, the look's rows."""
+
+    def __init__(self, s):
+        import numpy as np
+        from machine.senses import edge
+        from machine.law import modal
+        from machine.stack import rounds
+        self.s, self.world = s, s['g']['world']
+        m = self.world.model
+        self.robot_own = np.array([edge.rooted(m, b, self.world.pelvis) for b in range(m.nbody)], int)
+        self.robot_own[[m.body(n).id for n in edge.INSOLES]] = 2
+        self.kinds = {m.body(n).id: k for n, k in BEARS.items()}
+        self.weight = float(s['g']['fr'][modal.WEIGHT])
+        self.head, self.force = m.body('head').id, np.zeros(6)
+        self.jerked = [m.body(n).id for n in JERKED]
+        self.leg_cols = [s['g']['body'].act[leg] for leg in rounds.LEGS]
+        self.track, self.fell, self.hit, self.bore, self.most = [], None, None, {}, {}
+        self.rows, self.told_at, self.began = [], -math.inf, None
+        self.sigma_min, self.scale_min, self.shrunk, self.qacc_max = math.inf, 1.0, 0, 0.0
+
+    def _solved(self, g):
+        """A law pass's solve: its torques' least scale, its accelerations' most, its legs' least singular value."""
+        import numpy as np
+        got, gs = g['got'], g['s']
+        sc = float(got['scale'])
+        self.scale_min = min(self.scale_min, sc)
+        self.shrunk += int(sc < 1.0 - 1e-6)
+        self.qacc_max = max(self.qacc_max, float(np.abs(got['qacc'][g['body'].act]).max()))
+        for side in (0, 1):
+            sv = float(np.linalg.svd(gs['feet'][side]['J6'][:, self.leg_cols[side]], compute_uv=False).min())
+            self.sigma_min = min(self.sigma_min, sv)
+
+    def _touched(self, g):
+        """What bears the robot now, by the world's contacts: the most of each kind, and how long each bore more than its
+        soles."""
+        now, whole = borne(self.world, self.robot_own, self.kinds, self.force)
+        for kind, n in whole.items():
+            self.most[kind] = max(self.most.get(kind, 0.0), n)
+        for kind, n in now.items():
+            if kind != 'soles' and n > now.get('soles', 0.0):
+                self.bore[kind] = self.bore.get(kind, 0.0) + 0.01
+        g['_borne'] = now
+
+    def note_pass(self):
+        """The pass just stepped."""
+        import numpy as np
+        from tools.sim import look
+        s, d = self.s, self.world.data
+        g = s['g']
+        self.began = (g.get('played') or {}).get('at') if self.began is None else self.began
+        if g['n'] % g['every'] == 1 and 'got' in g and 's' in g:
+            self._solved(g)
+        if s['fallen_at'] is not None and self.fell is None:
+            self.fell = round(g['t'], 3)
+        if self.fell is not None and self.hit is None and float(d.xpos[self.head][1]) < 0.25:
+            self.hit = float(np.linalg.norm(d.cvel[self.head][3:]))
+        self.track.append((g['t'], *d.qpos[0:3].tolist(), *d.xpos[self.jerked].ravel().tolist()))
+        if g['t'] - self.told_at >= 1.0 / look.RATE_HZ:
+            self.told_at = g['t']
+            self.rows.append(_row(g, self.world))
+        if g['n'] % 10 == 0:
+            self._touched(g)
+
+    def jerk_by(self, worst):
+        """{segment: `worst` of its jerk, through a window of JERK_S, m/s^3}."""
+        import numpy as np
+        t, w = np.array(self.track), max(1, int(JERK_S / 0.001))
+        smooth = lambda p: np.cumsum(p, axis=0)[w:] / w - np.cumsum(p, axis=0)[:-w] / w
+        jerks = lambda p: np.linalg.norm(np.diff(smooth(p), n=3, axis=0), axis=1) / 0.001 ** 3
+        return {seg: round(float(worst(jerks(t[:, 4 + 3 * k:7 + 3 * k]))), 1) if len(t) > 4 * w else math.nan
+                for k, seg in enumerate(JERKED)}
+
+    def run_fields(self):
+        """The run's fields, its goal's aside."""
+        import numpy as np
+        s, t, end = self.s, np.array(self.track), self.s['g'].get('_borne', {})
+        qw, qx, qy, qz = (float(v) for v in self.world.data.qpos[3:7])
+        return {'went': round(float(t[-1, 3] - t[0, 3]), 3), 'rose': round(float(t[-1, 2] - t[0, 2]), 3),
+                'rolled': round(abs(math.degrees(math.atan2(2.0 * (qw * qz + qx * qy),
+                                                            math.hypot(1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qz - qw * qy))))), 1),
+                'speed': round(float(np.linalg.norm(t[-1, 1:4] - t[-51, 1:4]) / LAST_S), 3),
+                'bore': {kd: round(v, 2) for kd, v in self.bore.items()}, 'ended': {kd: round(v) for kd, v in end.items()},
+                'touched': {kd: round(v) for kd, v in self.most.items() if kd not in ('floor', 'soles')},
+                'on_soles': round(sum(s['g']['loads']) / self.weight, 2), 'head_hit': self.hit,
+                'sigma_min': round(self.sigma_min, 4), 'scale_min': round(self.scale_min, 3),
+                'shrunk': self.shrunk, 'qacc_max': round(self.qacc_max, 1),
+                'jerk': self.jerk_by(lambda j: np.percentile(j, JERK_PERCENTILE)), 'jerk_peak': self.jerk_by(np.max),
+                'refused': s.get('refused')}
+
+    def stunt_moved(self, aim):
+        """A told stunt's measures, judged to where a program of the robot's joints began after its window opened (`began`,
+        kept past the program's end), the next move's: the bed's sit, then its pull from the landed stage; the scoot's,
+        its own."""
+        cut = self.began or 0.0
+        whole = STUNTS[str(aim)][3] is None or cut < float(stunt_window(aim)[0] or 0.0)
+        return stunts.moved(self.rows if whole else [r for r in self.rows if float(r['t']) <= cut],
+                            *stunt_window(aim, self.began or math.inf))
+
+
 def ran(name, wobble=0.0, laid=None, texts=None, record=None):
     """{name, stood, fell_at, goal, met, went m, rose m, rolled deg (the robot's pelvis about its way at
     the end), speed m/s, bore {kind: share held}, ended {kind: N up at the end}, jerk}: laid turned
     `wobble` rad about up, of its texts `texts` where given (`worker.session`); `laid(s)` each pass after;
     `record` (NAME, from s, to s), its loop recorded the while (`watch.recorded`: recordings/NAME.jsonl)."""
-    import numpy as np
-    from tools.sim import look
     from machine.world import physics
-    from machine.senses import edge
-    from machine.law import modal
     from machine.process import worker
-    shove = SHOVES.get(name)
-    if shove:
-        n, way, gait, at = shove
-        yaw = math.radians(way)
-        plan = ([(0.5, {'twist': WALK})] if gait == 'walk' else []) + [
-            (at, {'push': (n * math.sin(yaw), 0.0, n * math.cos(yaw)), 'seconds': SHOVE_S})]
-        scene, seconds, goal, aim = 'flat', SHOVED_S, 'held', n
-    else:
-        scene, plan, seconds, goal, aim = SCENARIOS[name]
+    scene, plan, seconds, goal, aim = _asked(name)
     if record:
         marks: list = [(record[1], {'record': record[0]}), (record[2], {'record': None})]
         plan = list(plan) + marks
     # the lodge round the robot for its own scenes alone: its walls would end the longer walks
     physics.ROOM, physics.SIGHT = float(scene == 'lodge'), 0.0
-    told = [c['say'] for _at, c in plan if 'say' in c]
     s = worker.session(texts=texts)
-    refused = sorted(set(told) - {e[0] for e in s['gym']})
+    refused = sorted({c['say'] for _at, c in plan if 'say' in c} - {e[0] for e in s['gym']})
     if refused:
         return {'name': name, 'stood': False, 'fell_at': None, 'goal': goal, 'aim': aim, 'refused': refused[0],
                 'went': math.nan, 'rose': math.nan, 'speed': math.nan, 'bore': {}, 'on_soles': math.nan,
@@ -176,18 +277,7 @@ def ran(name, wobble=0.0, laid=None, texts=None, record=None):
     q, cw, sw = world.data.qpos[3:7].copy(), math.cos(wobble / 2.0), math.sin(wobble / 2.0)
     world.data.qpos[3:7] = (q[0] * cw - q[2] * sw, q[1] * cw + q[3] * sw, q[2] * cw + q[0] * sw, q[3] * cw - q[1] * sw)
     world._mj.mj_forward(world.model, world.data)
-    m, d = world.model, world.data
-    robot_own = np.array([edge.rooted(m, b, world.pelvis) for b in range(m.nbody)], int)
-    robot_own[[m.body(n).id for n in edge.INSOLES]] = 2
-    kinds = {m.body(n).id: k for n, k in BEARS.items()}
-    weight = float(s['g']['fr'][modal.WEIGHT])
-    head, force = m.body('head').id, np.zeros(6)
-    jerked = [m.body(n).id for n in JERKED]
-    from machine.stack import rounds
-    leg_cols = [s['g']['body'].act[leg] for leg in rounds.LEGS]
-    track, fell, hit, k, bore, most = [], None, None, 0, {}, {}
-    rows, told_at, began = [], -math.inf, None
-    sigma_min, scale_min, shrunk_n, qacc_max = math.inf, 1.0, 0, 0.0
+    run, k = _Run(s), 0
     plan = sorted(((at, stunts.told(c)) for at, c in plan), key=lambda c: c[0])
     while s['g']['t'] < seconds and s['epoch'] == 0:
         while k < len(plan) and s['g']['t'] >= plan[k][0]:
@@ -196,65 +286,33 @@ def ran(name, wobble=0.0, laid=None, texts=None, record=None):
         worker.stepped(s)
         if laid is not None:
             laid(s)
-        g = s['g']
-        began = (g.get('played') or {}).get('at') if began is None else began
-        if g['n'] % g['every'] == 1 and 'got' in g and 's' in g:
-            got, gs = g['got'], g['s']
-            sc = float(got['scale'])
-            scale_min = min(scale_min, sc)
-            shrunk_n += int(sc < 1.0 - 1e-6)
-            qacc_max = max(qacc_max, float(np.abs(got['qacc'][g['body'].act]).max()))
-            for side in (0, 1):
-                sv = float(np.linalg.svd(gs['feet'][side]['J6'][:, leg_cols[side]], compute_uv=False).min())
-                sigma_min = min(sigma_min, sv)
-        if s['fallen_at'] is not None and fell is None:
-            fell = round(g['t'], 3)
-        speed_head = float(np.linalg.norm(d.cvel[head][3:]))
-        if fell is not None and hit is None and float(d.xpos[head][1]) < 0.25:
-            hit = speed_head
-        track.append((g['t'], *d.qpos[0:3].tolist(), *d.xpos[jerked].ravel().tolist()))
-        if g['t'] - told_at >= 1.0 / look.RATE_HZ:
-            told_at = g['t']
-            rows.append(_row(g, world))
-        if g['n'] % 10 == 0:
-            now, whole = borne(world, robot_own, kinds, force)
-            for kind, n in whole.items():
-                most[kind] = max(most.get(kind, 0.0), n)
-            for kind, n in now.items():
-                if kind != 'soles' and n > now.get('soles', 0.0):
-                    bore[kind] = bore.get(kind, 0.0) + 0.01
-            g['_borne'] = now
+        run.note_pass()
     if record:
         ended(s)
-    t = np.array(track)
-    w = max(1, int(JERK_S / 0.001))
-    smooth = lambda p: np.cumsum(p, axis=0)[w:] / w - np.cumsum(p, axis=0)[:-w] / w
-    jerks = lambda p: np.linalg.norm(np.diff(smooth(p), n=3, axis=0), axis=1) / 0.001 ** 3
-    cut = lambda f: {seg: round(float(f(jerks(t[:, 4 + 3 * k:7 + 3 * k]))), 1) if len(t) > 4 * w else math.nan
-                     for k, seg in enumerate(JERKED)}
-    end = s['g'].get('_borne', {})
-    qw, qx, qy, qz = (float(v) for v in d.qpos[3:7])
-    out = {'name': name, 'stood': fell is None, 'fell_at': fell, 'goal': goal, 'aim': aim,
-           'went': round(float(t[-1, 3] - t[0, 3]), 3), 'rose': round(float(t[-1, 2] - t[0, 2]), 3),
-           'rolled': round(abs(math.degrees(math.atan2(2.0 * (qw * qz + qx * qy),
-                                                       math.hypot(1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qz - qw * qy))))), 1),
-           'speed': round(float(np.linalg.norm(t[-1, 1:4] - t[-51, 1:4]) / LAST_S), 3),
-           'bore': {kd: round(v, 2) for kd, v in bore.items()}, 'ended': {kd: round(v) for kd, v in end.items()},
-           'touched': {kd: round(v) for kd, v in most.items() if kd not in ('floor', 'soles')},
-           'on_soles': round(sum(s['g']['loads']) / weight, 2), 'head_hit': hit,
-           'sigma_min': round(sigma_min, 4), 'scale_min': round(scale_min, 3),
-           'shrunk': shrunk_n, 'qacc_max': round(qacc_max, 1),
-           'jerk': cut(lambda j: np.percentile(j, JERK_PERCENTILE)), 'jerk_peak': cut(np.max),
-           'refused': s.get('refused')}
+    out = {'name': name, 'stood': run.fell is None, 'fell_at': run.fell, 'goal': goal, 'aim': aim, **run.run_fields()}
     if goal == 'stunt':
-        # a told stunt judged to where a program of the robot's joints began after its window opened (`began`, kept
-        # past the program's end), the next move's: the bed's sit, then its pull from the landed stage; the scoot's,
-        # its own
-        cut = began or 0.0
-        rows = rows if STUNTS[str(aim)][3] is None or cut < float(stunt_window(aim)[0] or 0.0) else [r for r in rows if float(r['t']) <= cut]
-        out['moved'] = stunts.moved(rows, *stunt_window(aim, began or math.inf))
+        out['moved'] = run.stunt_moved(aim)
     out['met'] = judged(out)
     return out
+
+
+def _lain(out, aim):
+    """Whether the robot lay on `aim`: borne by it for HELD_S, its pelvis level, and at the end by it more than by the floor
+    and its soles."""
+    from machine.law import modal
+    last = out['ended']
+    return (out['bore'].get(aim, 0.0) >= HELD_S and out['rolled'] <= math.degrees(modal.LIST_RAD)
+            and last.get(aim, 0) > max(last.get('floor', 0), last.get('soles', 0)))
+
+
+#: A goal met by a robot that stood, by its name: (a run's line, its number) -> whether.
+MET = {'met': lambda out, aim: out['touched'].get(aim, 0.0) > MET_N and out['speed'] < 0.1,
+       'past': lambda out, aim: out['went'] >= aim,
+       'rose': lambda out, aim: out['rose'] >= aim,
+       'sank': lambda out, aim: out['rose'] <= -aim,
+       'lay': _lain,
+       'refused': lambda out, aim: aim in (out['refused'] or ''),
+       'sat': lambda out, aim: out['bore'].get(aim, 0.0) >= HELD_S and out['on_soles'] >= RISEN}
 
 
 def judged(out):
@@ -267,24 +325,7 @@ def judged(out):
         return out['stood'] or (aim > FELLING_N and out['head_hit'] is not None and out['head_hit'] < FALL_M_S)
     if not out['stood']:
         return False
-    if goal == 'met':
-        return out['touched'].get(aim, 0.0) > MET_N and out['speed'] < 0.1
-    if goal == 'past':
-        return out['went'] >= aim
-    if goal == 'rose':
-        return out['rose'] >= aim
-    if goal == 'sank':
-        return out['rose'] <= -aim
-    if goal == 'lay':
-        from machine.law import modal
-        last = out['ended']
-        return (out['bore'].get(aim, 0.0) >= HELD_S and out['rolled'] <= math.degrees(modal.LIST_RAD)
-                and last.get(aim, 0) > max(last.get('floor', 0), last.get('soles', 0)))
-    if goal == 'refused':
-        return out['stood'] and aim in (out['refused'] or '')
-    if goal == 'sat':
-        return out['bore'].get(aim, 0.0) >= HELD_S and out['on_soles'] >= RISEN
-    return True
+    return MET[goal](out, aim) if goal in MET else True
 
 
 def ended(s):
@@ -300,6 +341,32 @@ def ended(s):
         time.sleep(0.1)
 
 
+def _told(name, r):
+    """A run's row as a line of the bench's table."""
+    if 'error' in r:
+        return '%-22s ERROR %s' % (name, r['error'][-120:])
+    if 'rolled' not in r:
+        return '%-22s refused %r: no text' % (name, r['refused'])
+    return '%-22s %-5s %-7s %-6s %-6s %6.2f %6.2f %6.2f %-22s %5.2f %8.0f %8.0f' % (
+        name, r['stood'], r['fell_at'] or '-', r['goal'], r['met'], r['went'], r['rose'], r['speed'],
+        ' '.join('%s %.1f' % kv for kv in r['bore'].items()), r['on_soles'], r['jerk']['pelvis'], r['jerk']['head'])
+
+
+def _named(args):
+    """The runs asked: the scenarios named, or all and the shoves of `--shoves` N, each as it is and laid turned."""
+    names = args.names or (list(SCENARIOS) + [n for n in SHOVES if args.shoves and n.split('_')[1] == args.shoves])
+    wobbles = (0.0, WOBBLE_RAD, -WOBBLE_RAD) if args.wobbles else (0.0,)
+    return [n if w == 0.0 else '%s@%+g' % (n, w) for n in names for w in wobbles]
+
+
+def _alone(args):
+    """`--one`: that scenario run here, of the texts' literals set, recorded where asked."""
+    from machine.texts import tune
+    lo, hi = (float(x) for x in args.window.split(','))
+    return ran(args.one, args.wobble, texts=tune.given(dict(tune.setting(s) for s in args.set)) if args.set else None,
+               record=(args.record, lo, hi) if args.record else None)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('names', nargs='*', help='scenarios (all where none)')
@@ -313,15 +380,10 @@ def main(argv=None):
     parser.add_argument('--window', default='0,30', help='with --record: the seconds recorded, from,to')
     args = parser.parse_args(argv)
     if args.one:
-        from machine.texts import tune
-        lo, hi = (float(x) for x in args.window.split(','))
-        print(json.dumps(ran(args.one, args.wobble, texts=tune.given(dict(tune.setting(s) for s in args.set)) if args.set else None,
-                             record=(args.record, lo, hi) if args.record else None)))
+        print(json.dumps(_alone(args)))
         return 0
     from tools.dev import focus
-    names = args.names or (list(SCENARIOS) + [n for n in SHOVES if args.shoves and n.split('_')[1] == args.shoves])
-    wobbles = (0.0, WOBBLE_RAD, -WOBBLE_RAD) if args.wobbles else (0.0,)
-    names = [n if w == 0.0 else '%s@%+g' % (n, w) for n in names for w in wobbles]
+    names = _named(args)
     jobs = [focus.Job(n, [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', n.split('@')[0],
                           '--wobble', n.split('@')[1] if '@' in n else '0'], timeout=900.0) for n in names]
     rows = {}
@@ -332,16 +394,7 @@ def main(argv=None):
         'scenario', 'stood', 'fell at', 'goal', 'met', 'went', 'rose', 'speed', 'bore (s)', 'soles',
         'jerk pel', 'jerk hd'))
     for n in names:
-        r = rows[n]
-        if 'error' in r:
-            print('%-22s ERROR %s' % (n, r['error'][-120:]))
-            continue
-        if 'rolled' not in r:
-            print('%-22s refused %r: no text' % (n, r['refused']))
-            continue
-        print('%-22s %-5s %-7s %-6s %-6s %6.2f %6.2f %6.2f %-22s %5.2f %8.0f %8.0f' % (
-            n, r['stood'], r['fell_at'] or '-', r['goal'], r['met'], r['went'], r['rose'], r['speed'],
-            ' '.join('%s %.1f' % kv for kv in r['bore'].items()), r['on_soles'], r['jerk']['pelvis'], r['jerk']['head']))
+        print(_told(n, rows[n]))
     print('%d of %d met' % (sum(bool(r.get('met')) for r in rows.values()), len(rows)))
     return 0
 

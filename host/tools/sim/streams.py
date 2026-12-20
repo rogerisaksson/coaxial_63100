@@ -167,6 +167,25 @@ class Boards:
         self.close()
 
 
+def _still(state, axis, near):
+    """Whether the rotors' `axis` stands within `near` deg of the one asked, every rate under CAUGHT_RAD_S."""
+    return (near is not None and axis[1] > math.cos(math.radians(near))
+            and max(abs(float(x)) for x in state['spin']) < CAUGHT_RAD_S)
+
+
+def _passed(flight, payload, span, near):
+    """One payload flown `span` s, or till caught `near`: (its passes [(clock, frame, thrusts, bound)], the s that took, None
+    where it was not)."""
+    passes, began, held = [], flight.clock, 0.0
+    for _ in range(int(round(span / flight.dt))):
+        state, out = flight.step(payload)
+        passes.append((flight.clock, state, list(out.thrust), out.bound))
+        held = held + flight.dt if _still(state, out.axis, near) else 0.0
+        if held >= CAUGHT_S:
+            return passes, flight.clock - began
+    return passes, None
+
+
 def flown(flight, payloads, seconds, near=None):
     """The payloads flown one after the other, each its seconds: a row each - {'id', 'ends':
     the frame after it, 'nose', 'wing', 'off': its tilt then, 'offs', 'heights': the least and
@@ -180,23 +199,12 @@ def flown(flight, payloads, seconds, near=None):
     for payload, span in zip(payloads, seconds):
         if hasattr(flight, 'peaks'):
             flight.peaks()
-        passes, began, held, caught = [], flight.clock, 0.0, None
-        for _ in range(int(round(span / flight.dt))):
-            state, out = flight.step(payload)
-            passes.append((flight.clock, state, list(out.thrust), out.bound))
-            still = (near is not None and out.axis[1] > math.cos(math.radians(near))
-                     and max(abs(float(x)) for x in state['spin']) < CAUGHT_RAD_S)
-            held = held + flight.dt if still else 0.0
-            if held >= CAUGHT_S:
-                caught = flight.clock - began
-                break
+        passes, caught = _passed(flight, payload, span, near)
         ends = flight.sky.state()
         nose, wing, off = tilt(ends['turn'])
-        offs = [tilt(state['turn'])[2] for _t, state, _f, _b in passes]
+        offs, heights = [tilt(s['turn'])[2] for _t, s, _f, _b in passes], [s['h'] for _t, s, _f, _b in passes]
         rows.append({'id': payload.sequence_id, 'ends': ends, 'nose': nose, 'wing': wing,
-                     'off': off, 'offs': (min(offs), max(offs)),
-                     'heights': (min(s['h'] for _t, s, _f, _b in passes),
-                                 max(s['h'] for _t, s, _f, _b in passes)),
+                     'off': off, 'offs': (min(offs), max(offs)), 'heights': (min(heights), max(heights)),
                      'spin': max(abs(float(x)) for _t, s, _f, _b in passes for x in s['spin']),
                      'bound': sum(1 for *_x, b in passes if b) / len(passes), 'passes': passes,
                      'boards': flight.peaks() if hasattr(flight, 'peaks') else None,
@@ -311,6 +319,42 @@ def _figure(row):
               '  STRUCK %s' % ends['hit'] if ends['hit'] else ''))
 
 
+def _carded(card, air):
+    """A card flown from its rows in `air`, told: its figures and its laps."""
+    rows, things = CARDS[card]
+    rows = routine(Flight(air, things=things()), rows())
+    for row in rows:
+        _figure(row)
+    print('laps %s' % (' '.join('%.1f' % lap for lap in laps(rows)) or 'none'))
+
+
+def _upsets():
+    """A hover asked from each upset, told."""
+    for off in TILTS:
+        for turning in TURNS:
+            stood, rest, low, hit = upset(off, turning)
+            print('%5.0f deg off, %4.1f rad/s about its axis: %s, %4.1f deg off at the end, '
+                  '%.2f m at the lowest%s' % (
+                      off, turning, 'stands from %.2f s' % stood if stood else 'never stands',
+                      rest, low, '  STRUCK %s' % hit if hit else ''))
+
+
+def _streamed(args):
+    """(the payloads of the text asked, each one's seconds), its first again at the end for `--hover` s."""
+    text, seconds = intents.POWER_LOOP, list(intents.POWER_LOOP_S)
+    if args.text:
+        with open(args.text, encoding='utf-8') as f:
+            text = f.read()
+    payloads = [aero.payload(p) for p in aerolisp.compiled(text, symbols())]
+    if args.seconds:
+        seconds = [float(x) for x in args.seconds.split(',')]
+    if args.hover:
+        again = aero.payload(bytes(payloads[0]))
+        again.sequence_id = max(p.sequence_id for p in payloads) + 1
+        payloads, seconds = payloads + [again], seconds + [args.hover]
+    return payloads, seconds
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('text', nargs='?', help="a file of streams; none: the power loop's")
@@ -323,35 +367,14 @@ def main(argv=None):
                         help='on four stand-in boards, their envelopes binding')
     parser.add_argument('--card', choices=sorted(CARDS), help='a card flown from its rows')
     args = parser.parse_args(argv)
+    air = None if args.air is None else weather.air(args.air)
     if args.card:
-        card, things = CARDS[args.card]
-        rows = routine(Flight(None if args.air is None else weather.air(args.air),
-                              things=things()), card())
-        for row in rows:
-            _figure(row)
-        print('laps %s' % (' '.join('%.1f' % lap for lap in laps(rows)) or 'none'))
+        _carded(args.card, air)
         return 0
     if args.upsets:
-        for off in TILTS:
-            for turning in TURNS:
-                stood, rest, low, hit = upset(off, turning)
-                print('%5.0f deg off, %4.1f rad/s about its axis: %s, %4.1f deg off at the end, '
-                      '%.2f m at the lowest%s' % (
-                          off, turning, 'stands from %.2f s' % stood if stood else 'never stands',
-                          rest, low, '  STRUCK %s' % hit if hit else ''))
+        _upsets()
         return 0
-    text, seconds = intents.POWER_LOOP, list(intents.POWER_LOOP_S)
-    if args.text:
-        with open(args.text, encoding='utf-8') as f:
-            text = f.read()
-    payloads = [aero.payload(p) for p in aerolisp.compiled(text, symbols())]
-    if args.seconds:
-        seconds = [float(x) for x in args.seconds.split(',')]
-    if args.hover:
-        again = aero.payload(bytes(payloads[0]))
-        again.sequence_id = max(p.sequence_id for p in payloads) + 1
-        payloads, seconds = payloads + [again], seconds + [args.hover]
-    air = None if args.air is None else weather.air(args.air)
+    payloads, seconds = _streamed(args)
     boards = Boards(air) if args.boards else None
     try:
         for row in flown(boards or Flight(air), payloads, seconds):

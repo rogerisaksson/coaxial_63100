@@ -58,26 +58,34 @@ def row(c, state):
     return {k: float(walked[k]) for k in c['slots']}
 
 
-def window(c, seq):
-    """The robot's run of the table `seq` (`telemetry.scored`'s dict): its passes from SETTLE_S past
-    its laying for WINDOW_S, or where the robot fell first, its fall."""
+def _drained(c, seq, began):
+    """The robot's link drained till its run of the table `seq` has its window or the robot fell: (its passes, its looks, when
+    the window starts, the moments it fell at), None where its loop is gone or silent for WALL_S."""
     from machine.law import gait
     from machine.process import tap
-    raws, looks, began, link = [], [], time.time(), c['link']
-    while True:
-        if not c['robot'].is_alive() or time.time() - began > WALL_S:
-            return {'error': 'its loop %s' % ('gone' if not c['robot'].is_alive() else 'silent')}
+    raws, looks, link = [], [], c['link']
+    while c['robot'].is_alive() and time.time() - began <= WALL_S:
         got, seen = link.drained(0), link.drained(1)
         raws += [x for x in got if x[tap.HE['laid']] == seq]
         looks += list(seen)
-        if not raws:
-            time.sleep(NAP_S)
-            continue
-        fell = [x[tap.HE['fell']] for x in raws if math.isfinite(x[tap.HE['fell']])]
-        start = raws[0][tap.HE['t']] + gait.BLEND_S + SETTLE_S
-        if fell or raws[-1][tap.HE['t']] >= start + WINDOW_S:
-            break
+        if raws:
+            fell = [x[tap.HE['fell']] for x in raws if math.isfinite(x[tap.HE['fell']])]
+            start = raws[0][tap.HE['t']] + gait.BLEND_S + SETTLE_S
+            if fell or raws[-1][tap.HE['t']] >= start + WINDOW_S:
+                return raws, looks, start, fell
         time.sleep(NAP_S)
+    return None
+
+
+def window(c, seq):
+    """The robot's run of the table `seq` (`telemetry.scored`'s dict): its passes from SETTLE_S past
+    its laying for WINDOW_S, or where the robot fell first, its fall."""
+    from machine.process import tap
+    began = time.time()
+    ran = _drained(c, seq, began)
+    if ran is None:
+        return {'error': 'its loop %s' % ('gone' if not c['robot'].is_alive() else 'silent')}
+    raws, looks, start, fell = ran
     kept = [x for x in raws if start <= x[tap.HE['t']] < start + WINDOW_S]
     look = [x for x in looks if start <= x[0] < start + WINDOW_S]
     if fell or not kept:

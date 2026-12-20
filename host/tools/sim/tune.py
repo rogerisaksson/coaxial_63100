@@ -162,14 +162,20 @@ def floors(before, floor):
                            for name, v in off(before).items()}
 
 
+def _paired_runs(c, state, cur):
+    """The runs of a literal its h either side, a pair each, then the two of all the literals a unit of the text's last
+    place off."""
+    unit, span = 10.0 ** -c['digits'], range(len(cur))
+    return ([(c['root'], {**state, c['span'][j]: cur[j] + s * c['h'][j]}) for j in span for s in (1.0, -1.0)]
+            + [(c['root'], {**state, **{c['span'][j]: cur[j] + s * unit for j in span}}) for s in (1.0, -1.0)])
+
+
 def measured_at(c, state, cur, before, n):
     """(J, held, ok): the residuals' and the robot's form's Jacobians over the live literals `ok` that felled
     it neither way, a run pair a literal its h either side - a form measure's slope where its pair
     moved it past its floor, else 0 -; `before`'s floors set (`floors`), each literal a unit of the
     text's last place off either way."""
-    unit = 10.0 ** -c['digits']
-    pairs = c['runs']([(c['root'], {**state, c['span'][j]: cur[j] + s * c['h'][j]}) for j in range(len(cur)) for s in (1.0, -1.0)]
-                 + [(c['root'], {**state, **{c['span'][j]: cur[j] + s * unit for j in range(len(cur))}}) for s in (1.0, -1.0)])
+    pairs = c['runs'](_paired_runs(c, state, cur))
     pairs, floor = pairs[:-2], pairs[-2:]
     floors(before, floor)
     ok = [j for j in range(len(cur)) if all('r' in p and p['fell'] is None for p in pairs[2 * j:2 * j + 2])]

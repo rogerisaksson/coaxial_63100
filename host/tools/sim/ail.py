@@ -23,6 +23,7 @@ import os
 import random
 import sys
 import traceback
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -99,84 +100,124 @@ def _traced(g, word, fast, gap, name):
         felt[k], edge.SKIN[k], name, gap)
 
 
-def drive(seed, seconds, eyes=False, words=None, trace=None, keyboard=False, room=1.0):
+class _Hand:
+
+    """The robot's session in the lodge under a hand's keys: what it presses, the page's frames, the faults met."""
+
+    def __init__(self, trace, keyboard):
+        from types import SimpleNamespace as SN
+        from machine.process import introspect, watch, worker
+        from terminal.views import humanoid_keys, scanner
+        self.trace, self.word, self.faults, self.sent = trace, '', [], []
+        self.s = worker.session()
+        self.g = self.s['g']
+        self.lodge = _lodge(self.g, forward=True)
+        # the robot's page's scanner (test_errands'): without it F had no offer and docked nothing
+        self.st = {'body': SN(send=lambda **cmd: self.sent.append(cmd)), 'scanner': scanner.VisionScanner(), 'tour': None,
+                   'yaw': 180.0, 'pad': humanoid_keys.pad(), 'now': worker.told(self.s)}
+        if keyboard:
+            self.st['keyboard'] = lambda: set(self.word)
+        # the robot's driven joints, the spasm judge's (`analyzers.motion`): its toes and wrists no drive turns
+        self.tap, self.watched = introspect.Tap(), watch.Watch()
+        self.fast, self.driven = (0.0, ''), set(watch.meta()['rated'])
+        self.frame, self.typed_at, self.deepest = 0.0, -math.inf, 0.0
+
+    def stands_at(self):
+        """Where the robot stands, (x, z) m."""
+        q = self.g['world'].data.qpos
+        return float(q[0]), float(q[2])
+
+    def note_fault(self, kind, t, detail):
+        """One met at `t` s."""
+        self.faults.append({'kind': kind, 't': round(t, 2), 'detail': detail})
+
+    def page_frame(self, t):
+        """The page's frame at `t` s: the keys seen, the robot's nearest thing, a line of it where traced."""
+        from machine.body import figure
+        from machine.law import se2
+        from machine.process import worker
+        from terminal.views import humanoid_keys
+        g = self.g
+        self.frame = t
+        self.st['now'] = worker.told(self.s)
+        humanoid_keys.frame(self.st, t, 0.0)
+        self.lodge = _lodge(g)      # read each frame: the robot's loose things move (`machine.world.loose`)
+        gap, name = _near(self.lodge, self.stands_at(), figure.WIDE_HALF)
+        # on an errand or in a stunt the robot's thing is its own to reach and sit or lie on (permeable)
+        if -gap > self.deepest + DEEPER_M and g.get('_errand') is None and g.get('active_entry') not in se2.STUNT_MODES:
+            self.deepest = -gap
+            self.note_fault('into', t, '%.2f m into %s on %r' % (-gap, name, self.word))
+        if self.trace and self.trace[0] <= t <= self.trace[1]:
+            print(_traced(g, self.word, self.fast, gap, name))
+            self.fast = (0.0, '')
+
+    def watch_pass(self):
+        """The pass's snap through the watch: its stumbles, falls and spasms, and the fastest driven joint where traced."""
+        from machine.process import sprung
+        snap = self.tap.passed(self.s)
+        if snap is None:
+            return
+        if self.trace:
+            peaks = snap['body']['peaks']
+            self.fast = max(self.fast, max((v, k) for k, v in peaks.items() if k in self.driven))
+        for e in self.watched.step(snap):
+            if e['event'] in ('stumble', 'fall', 'spasm'):
+                self.note_fault(e['event'], e['t'], sprung.doing(self.g) + (
+                    ' %s %.0f deg/s' % (e['joint'], e['deg_s']) if 'joint' in e else ''))
+
+    def one_pass(self):
+        """A pass: what the page sent applied, the key repeated, the frame drawn, each at its time."""
+        from machine.process import worker
+        from terminal.ui import bindings
+        from terminal.views import humanoid_keys
+        for cmd in self.sent:
+            worker.apply(self.s, cmd)
+        self.sent.clear()
+        worker.stepped(self.s)
+        t = float(self.g['t'])
+        if self.word and t - self.typed_at >= REPEAT_S:
+            self.typed_at = t
+            bindings.act_on(humanoid_keys.PAD, list(self.word), self.st, t)
+        if t - self.frame >= FRAME_S:
+            self.page_frame(t)
+        self.watch_pass()
+
+    def hold_word(self, word, held):
+        """`word` held `held` s: 'stuck' or 'fallen' where that ends the session, else None."""
+        from machine.law import se2
+        from machine.process import sprung
+        from machine.way import cocoon
+        g, s = self.g, self.s
+        self.word = word
+        t0, x0 = float(g['t']), self.stands_at()
+        while g['t'] - t0 < held and s['fallen_at'] is None:
+            self.one_pass()
+        # W refused short of a thing is the robot's cocoon's (`machine.way.cocoon`), not stuck
+        if word == 'w' and held >= 2.0 and s['fallen_at'] is None and cocoon.refused(
+                g, (se2.WALK_SPEED, 0.0, 0.0))[0] and math.hypot(self.stands_at()[0] - x0[0], self.stands_at()[1] - x0[1]) < STUCK_M:
+            self.note_fault('stuck', float(g['t']), 'W held %.1f s, no way made' % held)
+            return 'stuck'
+        if s['fallen_at'] is not None:
+            self.note_fault('fall', s['fallen_at'], sprung.doing(g))
+            return 'fallen'
+        return None
+
+
+def drive(seed, seconds, eyes=False, words=None, trace=None, keyboard=False, room=1.0) -> dict[str, Any]:
     """A seed's session (`script`, or `words`) in the lodge: {seed, words, faults [{kind, t, detail}], end, t}; a line
     a frame said (`_traced`) between `trace`'s (from, to) s; its keys typed, or `keyboard` held as a keyboard tells;
     `room` 0 on an open floor (a stop's own measure, nothing in the robot's way)."""
-    from types import SimpleNamespace as SN
-    from machine.body import figure
     from machine.world import physics
     was_room, was_sight = physics.ROOM, physics.SIGHT
     physics.ROOM, physics.SIGHT = float(room), float(eyes)
-    from machine.law import se2
     from machine.world import loose
-    from machine.process import introspect, sprung, watch, worker
-    from machine.way import cocoon
-    from terminal.ui import bindings
-    from terminal.views import humanoid_keys, scanner
     words = words or script(seed, seconds)
-    faults, sent, end = [], [], 'seconds'
-    s = worker.session()
-    g = s['g']
-    lodge = _lodge(g, forward=True)
-    # the robot's page's scanner (test_errands'): without it F had no offer and docked nothing
-    st = {'body': SN(send=lambda **cmd: sent.append(cmd)), 'scanner': scanner.VisionScanner(), 'tour': None, 'yaw': 180.0,
-          'pad': humanoid_keys.pad(), 'now': worker.told(s)}
-    word_now = ['']
-    if keyboard:
-        st['keyboard'] = lambda: set(word_now[0])
-    # the robot's driven joints, the spasm judge's (`analyzers.motion`): its toes and wrists no drive turns
-    tap, watched, fast, driven = introspect.Tap(), watch.Watch(), (0.0, ''), set(watch.meta()['rated'])
-    frame, typed_at, deepest = 0.0, -math.inf, 0.0
+    end, hand = 'seconds', _Hand(trace, keyboard)
+    g = hand.g
     try:
-        for word, held in words:
-            word_now[0] = word
-            t0, x0 = float(g['t']), (float(g['world'].data.qpos[0]), float(g['world'].data.qpos[2]))
-            while g['t'] - t0 < held and s['fallen_at'] is None:
-                for cmd in sent:
-                    worker.apply(s, cmd)
-                sent.clear()
-                worker.stepped(s)
-                t = float(g['t'])
-                if word and t - typed_at >= REPEAT_S:
-                    typed_at = t
-                    bindings.act_on(humanoid_keys.PAD, list(word), st, t)
-                if t - frame >= FRAME_S:
-                    frame = t
-                    st['now'] = worker.told(s)
-                    humanoid_keys.frame(st, t, 0.0)
-                    lodge = _lodge(g)      # read each frame: the robot's loose things move (`machine.world.loose`)
-                    gap, name = _near(lodge, (float(g['world'].data.qpos[0]), float(g['world'].data.qpos[2])),
-                                      figure.WIDE_HALF)
-                    # on an errand or in a stunt the robot's thing is its own to reach and sit or lie on (permeable)
-                    if -gap > deepest + DEEPER_M and g.get('_errand') is None and g.get('active_entry') not in se2.STUNT_MODES:
-                        deepest = -gap
-                        faults.append({'kind': 'into', 't': round(t, 2), 'detail': '%.2f m into %s on %r' % (-gap, name, word)})
-                    if trace and trace[0] <= t <= trace[1]:
-                        print(_traced(g, word, fast, gap, name))
-                        fast = (0.0, '')
-                snap = tap.passed(s)
-                if snap is not None:
-                    if trace:
-                        peaks = snap['body']['peaks']
-                        fast = max(fast, max((v, k) for k, v in peaks.items() if k in driven))
-                    for e in watched.step(snap):
-                        if e['event'] in ('stumble', 'fall', 'spasm'):
-                            faults.append({'kind': e['event'], 't': round(e['t'], 2), 'detail': sprung.doing(g) + (
-                                ' %s %.0f deg/s' % (e['joint'], e['deg_s']) if 'joint' in e else '')})
-            # W refused short of a thing is the robot's cocoon's (`machine.way.cocoon`), not stuck
-            if word == 'w' and held >= 2.0 and s['fallen_at'] is None and cocoon.refused(
-                    g, (se2.WALK_SPEED, 0.0, 0.0))[0] and math.hypot(
-                    float(g['world'].data.qpos[0]) - x0[0], float(g['world'].data.qpos[2]) - x0[1]) < STUCK_M:
-                faults.append({'kind': 'stuck', 't': round(float(g['t']), 2), 'detail': 'W held %.1f s, no way made' % held})
-                end = 'stuck'
-                break
-            if s['fallen_at'] is not None:
-                faults.append({'kind': 'fall', 't': round(s['fallen_at'], 2), 'detail': sprung.doing(g)})
-                end = 'fallen'
-                break
+        end = next(filter(None, (hand.hold_word(word, held) for word, held in words)), end)
     except Exception:
-        faults.append({'kind': 'crash', 't': round(float(g['t']), 2), 'detail': traceback.format_exc(limit=3)[-400:]})
+        hand.note_fault('crash', float(g['t']), traceback.format_exc(limit=3)[-400:])
         end = 'crashed'
     finally:
         keep = g.get('keep')
@@ -188,7 +229,7 @@ def drive(seed, seconds, eyes=False, words=None, trace=None, keyboard=False, roo
     # stood it, m
     m, d = g['world'].model, g['world'].data
     moved = {m.body(b).name: round(math.dist(d.xpos[b], m.body_pos[b]), 3) for b, _j in loose.things(m)}
-    return {'seed': seed, 'words': words, 'faults': faults, 'end': end, 't': round(float(g['t']), 2), 'eyes': eyes,
+    return {'seed': seed, 'words': words, 'faults': hand.faults, 'end': end, 't': round(float(g['t']), 2), 'eyes': eyes,
             'held': keyboard, 'moved': moved}
 
 
@@ -249,6 +290,73 @@ def _staged():
     return sorted(f for f in os.listdir(STAGED) if f.endswith('.json')) if os.path.isdir(STAGED) else []
 
 
+def _ran(a):
+    """`run`: each key script's line."""
+    calls = [(label, (0, sum(s for _w, s in words), a.eyes or eyes, words, a.trace, a.held or held, a.room))
+             for label, words, eyes, held in _scripts(a.path)]
+    for label, run in _relayed(calls, a.jobs):
+        print(json.dumps({'script': label} | {k: run.get(k) for k in ('end', 't', 'moved', 'faults')}))
+    return 0
+
+
+def _kept(a, seed, run, fault):
+    """`fault` of a seed's `run` written a staged case, its keys with it: its name."""
+    os.makedirs(STAGED, exist_ok=True)
+    name = 'ail_%s_%s%d_%s' % (fault['kind'], 'held' if a.held else '', seed, str(fault['t']).replace('.', '_'))
+    with open(os.path.join(STAGED, name + '.json'), 'w', encoding='utf-8', newline='\n') as out:
+        json.dump({'seed': seed, 'eyes': a.eyes, 'held': a.held, 'until': fault['t'] + 1.0, 'fault': fault,
+                   'words': run['words']}, out, indent=1)
+    return name
+
+
+def _drove(a):
+    """`drive`: each seed's line, the first faults of kinds not yet kept staged."""
+    kept, kinds = 0, set()
+    for seed, run in _driven(a):
+        print(json.dumps({k: run[k] for k in ('seed', 'end', 't')} | {'faults': run['faults'][:6]}))
+        for f in run['faults']:
+            key = (f['kind'], f['detail'].split(' on ')[0].split(' m into ')[-1] if f['kind'] == 'into' else f['detail'])
+            if kept < a.stage and key not in kinds and (not a.kind or f['kind'] in a.kind):
+                kinds.add(key)
+                kept += 1
+                print('staged', _kept(a, seed, run, f))
+    return 0
+
+
+def _until(words, seconds):
+    """`words` [(word, s)] cut at `seconds`."""
+    out, left = [], seconds
+    for word, held in words:
+        out.append((word, min(held, left)))
+        left -= held
+        if left <= 0:
+            break
+    return out
+
+
+def _again(fault, run):
+    """The faults of `run` that are `fault` anew: its kind, into the same thing (a window brushed is the robot's shell's,
+    not the bed it walked into)."""
+    thing = fault['detail'].split(' into ')[-1].split(' ')[0] if fault['kind'] == 'into' else ''
+    return [f for f in run['faults'] if f['kind'] == fault['kind'] and (' into %s' % thing) in ' into ' + f['detail'].split(' into ')[-1]]
+
+
+def _replayed(a):
+    """`replay`: each staged case run anew, red where its fault comes again."""
+    failed, cases, calls = 0, {}, []
+    for name in _staged():
+        with open(os.path.join(STAGED, name), encoding='utf-8-sig') as f:
+            case = cases[name] = json.load(f)
+        calls.append((name, (case['seed'], case['until'], case['eyes'], _until(case['words'], case['until']), None,
+                             case.get('held', False))))
+    for name, run in _relayed(calls, a.jobs):
+        again = _again(cases[name]['fault'], run)
+        failed += bool(again)
+        print('%s %s: %s' % ('FAIL' if again else 'PASS', name, again[0]['detail'] if again else 'gone'))
+    print('staged: %d passed, %d failed' % (len(_staged()) - failed, failed))
+    return 1 if failed else 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description='AIL, the robot\'s AI in the loop: drive it about the lodge, stage its faults')
     p.add_argument('what', choices=('drive', 'replay', 'run'))
@@ -264,48 +372,7 @@ def main(argv=None):
     p.add_argument('--kind', nargs='+', help='drive: stage only faults of these kinds (fall, stumble, spasm, into, ..)')
     p.add_argument('--room', type=float, default=1.0, help='run: 0 an open floor, nothing in the robot\'s way')
     a = p.parse_args(argv)
-    if a.what == 'run':
-        calls = [(label, (0, sum(s for _w, s in words), a.eyes or eyes, words, a.trace, a.held or held, a.room))
-                 for label, words, eyes, held in _scripts(a.path)]
-        for label, run in _relayed(calls, a.jobs):
-            print(json.dumps({'script': label} | {k: run.get(k) for k in ('end', 't', 'moved', 'faults')}))
-        return 0
-    if a.what == 'drive':
-        kept, kinds = 0, set()
-        for seed, run in _driven(a):
-            print(json.dumps({k: run[k] for k in ('seed', 'end', 't')} | {'faults': run['faults'][:6]}))
-            for f in run['faults']:
-                key = (f['kind'], f['detail'].split(' on ')[0].split(' m into ')[-1] if f['kind'] == 'into' else f['detail'])
-                if kept < a.stage and key not in kinds and (not a.kind or f['kind'] in a.kind):
-                    kinds.add(key)
-                    kept += 1
-                    os.makedirs(STAGED, exist_ok=True)
-                    name = 'ail_%s_%s%d_%s' % (f['kind'], 'held' if a.held else '', seed, str(f['t']).replace('.', '_'))
-                    with open(os.path.join(STAGED, name + '.json'), 'w', encoding='utf-8', newline='\n') as out:
-                        json.dump({'seed': seed, 'eyes': a.eyes, 'held': a.held, 'until': f['t'] + 1.0, 'fault': f,
-                                   'words': run['words']}, out, indent=1)
-                    print('staged', name)
-        return 0
-    failed, cases, calls = 0, {}, []
-    for name in _staged():
-        with open(os.path.join(STAGED, name), encoding='utf-8-sig') as f:
-            case = cases[name] = json.load(f)
-        words, left = [], case['until']
-        for word, held in case['words']:
-            words.append((word, min(held, left)))
-            left -= held
-            if left <= 0:
-                break
-        calls.append((name, (case['seed'], case['until'], case['eyes'], words, None, case.get('held', False))))
-    for name, run in _relayed(calls, a.jobs):
-        case = cases[name]
-        # into: into the same thing (a window brushed is the robot's shell's, not the bed it walked into)
-        thing = case['fault']['detail'].split(' into ')[-1].split(' ')[0] if case['fault']['kind'] == 'into' else ''
-        again = [f for f in run['faults'] if f['kind'] == case['fault']['kind'] and (' into %s' % thing) in ' into ' + f['detail'].split(' into ')[-1]]
-        failed += bool(again)
-        print('%s %s: %s' % ('FAIL' if again else 'PASS', name, again[0]['detail'] if again else 'gone'))
-    print('staged: %d passed, %d failed' % (len(_staged()) - failed, failed))
-    return 1 if failed else 0
+    return {'run': _ran, 'drive': _drove, 'replay': _replayed}[a.what](a)
 
 
 if __name__ == '__main__':

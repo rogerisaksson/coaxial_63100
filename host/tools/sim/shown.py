@@ -338,45 +338,60 @@ def tried():
     return poses() + [(name, dict(figure.stand(), **turns)) for name, turns in MOVES]
 
 
+def _told_pose(name, parts_, tears):
+    """A pose's line where a point of the robot stands out of its clothes or an edge of them is torn."""
+    if parts_ or tears:
+        print('  %-14s %5d  %s' % (name, sum(parts_.values()), ', '.join(
+            ['%s %d' % kv for kv in sorted(parts_.items(), key=lambda kv: -kv[1])[:6]]
+            + ['%s torn %d, x%.1f' % (k, n, worst) for k, (n, worst) in tears.items()])))
+
+
+def _stood_out(like):
+    """The likeness's clothes told, a pose a row: the points of the robot that stand out of them, their edges torn; 1 where
+    any does."""
+    from coaxial.graphics import gynoid, likeness
+    body = gynoid.body(like=like or likeness.FOUND)
+    got = [(name, stood_out(body, angles), stretched(body, angles)) for name, angles in tried()]
+    print('the likeness: points of the robot that stand out of its clothes, and edges of cloth torn, a pose a row')
+    for name, parts_, grown in got:
+        _told_pose(name, parts_, {k: v for k, v in grown.items() if v[0]})
+    worst = max(((most, name, garment) for name, _p, grown in got for garment, (_n, most) in grown.items()), default=(0.0, '', ''))
+    out = [sum(parts_.values()) for _n, parts_, _g in got]
+    torn = [sum(n for n, _w in grown.values()) for _n, _p, grown in got]
+    print('  %d points in all of %d held, %d poses of %d stood out of; %d edges torn, an edge stretched x%.1f at the most '
+          '(%s, %s; torn past x%.0f)' % (
+              sum(out), int(held(body).sum()), sum(bool(parts_) for _n, parts_, _g in got), len(got), sum(torn), *worst, TORN))
+    return 1 if any(parts_ for _n, parts_, _g in got) or any(torn) else 0
+
+
+def _past(look):
+    """One look's drives past what covers them, and its body past its clothes, cm2 a pose."""
+    from coaxial.graphics import gynoid
+    body, past = gynoid.body(dressed=look == 'dressed'), followed() if look == 'dressed' else None
+    print('%s, cm2 a pose: its drives past what covers them%s' % (
+        look, '; its body, as its clothes cover it standing, past them' if past else ''))
+    seen = {}
+    for name, angles in poses():
+        out = {'drive ' + k: v for k, v in drives(body, angles).items()}
+        out.update(past(angles) if past else {})
+        rows = sorted(((v, k) for k, v in out.items() if v > OUT_CM2), reverse=True)
+        seen[name] = sum(v for v, _k in rows)
+        print('  %-14s %6.1f  %s' % (name, seen[name], ', '.join('%s %.0f' % (k, v) for v, k in rows[:6])))
+    clean = sum(v < OUT_CM2 for v in seen.values())
+    print('  %d of %d poses clean, the worst %s %.0f cm2' % (
+        clean, len(seen), *max(seen.items(), key=lambda kv: kv[1])))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--look', choices=('dressed', 'shell'), action='append', help='one look alone')
     parser.add_argument('--out', nargs='?', const='', help="what stands out of the likeness's clothes and where they "
                         "tear, a pose a row: a figure's file, else the one found")
     args = parser.parse_args(argv)
-    from coaxial.graphics import gynoid
     if args.out is not None:
-        from coaxial.graphics import likeness
-        body = gynoid.body(like=args.out or likeness.FOUND)
-        got = [(name, stood_out(body, angles), stretched(body, angles)) for name, angles in tried()]
-        print('the likeness: points of the robot that stand out of its clothes, and edges of cloth torn, a pose a row')
-        for name, parts_, grown in got:
-            tears = {k: v for k, v in grown.items() if v[0]}
-            if parts_ or tears:
-                print('  %-14s %5d  %s' % (name, sum(parts_.values()), ', '.join(
-                    ['%s %d' % kv for kv in sorted(parts_.items(), key=lambda kv: -kv[1])[:6]]
-                    + ['%s torn %d, x%.1f' % (k, n, worst) for k, (n, worst) in tears.items()])))
-        worst = max(((most, name, garment) for name, _p, grown in got for garment, (_n, most) in grown.items()), default=(0.0, '', ''))
-        print('  %d points in all of %d held, %d poses of %d stood out of; %d edges torn, an edge stretched x%.1f at the most '
-              '(%s, %s; torn past x%.0f)' % (
-                  sum(sum(parts_.values()) for _n, parts_, _g in got), int(held(body).sum()),
-                  sum(bool(parts_) for _n, parts_, _g in got), len(got),
-                  sum(n for _n, _p, grown in got for n, _w in grown.values()), worst[0], worst[1], worst[2], TORN))
-        return 1 if any(parts_ or any(n for n, _w in grown.values()) for _n, parts_, grown in got) else 0
+        return _stood_out(args.out)
     for look in args.look or ('dressed', 'shell'):
-        body, past = gynoid.body(dressed=look == 'dressed'), followed() if look == 'dressed' else None
-        print('%s, cm2 a pose: its drives past what covers them%s' % (
-            look, '; its body, as its clothes cover it standing, past them' if past else ''))
-        seen = {}
-        for name, angles in poses():
-            out = {'drive ' + k: v for k, v in drives(body, angles).items()}
-            out.update(past(angles) if past else {})
-            rows = sorted(((v, k) for k, v in out.items() if v > OUT_CM2), reverse=True)
-            seen[name] = sum(v for v, _k in rows)
-            print('  %-14s %6.1f  %s' % (name, seen[name], ', '.join('%s %.0f' % (k, v) for v, k in rows[:6])))
-        clean = sum(v < OUT_CM2 for v in seen.values())
-        print('  %d of %d poses clean, the worst %s %.0f cm2' % (
-            clean, len(seen), *max(seen.items(), key=lambda kv: kv[1])))
+        _past(look)
     return 0
 
 

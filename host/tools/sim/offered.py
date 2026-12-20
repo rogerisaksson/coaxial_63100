@@ -48,6 +48,24 @@ LOOKED_S, LOW_PELVIS_M, SURE = 9.0, 0.72, 0.65
 REST_S = 0.8
 
 
+def _got_there(label, goal_phase, g, max_prop):
+    """Whether the robot's errand is over: out of the door, or at its goal, borne, with no program of its joints' played."""
+    from machine.process import sprung
+    if label == 'door':
+        return g.get('_errand') is None and float(g['world'].data.qpos[2]) > OUT_M
+    return (sprung.doing(g) == goal_phase and max_prop > PROPPED and g['t'] > LOOKED_S
+            and g.get('played') is None)
+
+
+def _pressed_f(st):
+    """F typed on the robot's page, and again where that asked which."""
+    from terminal.views import humanoid_keys
+    from views_kit import typed
+    typed(humanoid_keys.PAD, 'f', st)
+    if st.get('choosing') is not None:
+        typed(humanoid_keys.PAD, 'f', st)
+
+
 def walked_up(label, hd0, walk_s, verb, goal_phase, sc, said=None, *, each=None):
     """(the robot's session, the page's state, whether F's first offer was the verb's and shown, the prompt
     shown, the prompt asked, the most a prop bore of it) of its walked toward `label` and F said; `said(doing,
@@ -56,9 +74,9 @@ def walked_up(label, hd0, walk_s, verb, goal_phase, sc, said=None, *, each=None)
     from machine.law import modal
     from machine.world import physics
     from machine.process import sprung, worker
-    from terminal.views import gym, humanoid_keys, viewpoint
-    from views_kit import typed
+    from terminal.views import gym, viewpoint
     physics.ROOM, physics.SIGHT = 1.0, float(label == 'chair')
+    said = said or (lambda _doing, _t: None)
     s = worker.session()
     s['each'].extend([each] if each is not None else [])
     worker.apply(s, {'heading': hd0, 'twist': WALK})
@@ -70,25 +88,19 @@ def walked_up(label, hd0, walk_s, verb, goal_phase, sc, said=None, *, each=None)
     key, first = (offer or [('', None)])[0][:2]
     shown_prompt, expected_prompt = gym.prompt(st), '[%s] %s' % (key, gym.NAMED[verb])
     shown = first == verb and shown_prompt.startswith(expected_prompt) and bool(gym.ballooned(st, offer, *PAGE, STOP))
-    typed(humanoid_keys.PAD, 'f', st)
-    if st.get('choosing') is not None:
-        typed(humanoid_keys.PAD, 'f', st)
+    _pressed_f(st)
     max_prop, last = 0.0, None
     for _ in range(PASSES):
         worker.stepped(s)
         g = s['g']
         max_prop = max(max_prop, float(g['y'][modal.PROP]))
-        if said is not None and sprung.doing(g) != last:
+        if sprung.doing(g) != last:
             last = sprung.doing(g)
             said(last, float(g['t']))
         if s['fallen_at'] is not None:
-            if said is not None:
-                said(ended(s), float(g['t']))
+            said(ended(s), float(g['t']))
             break
-        if label == 'door' and g.get('_errand') is None and float(g['world'].data.qpos[2]) > OUT_M:
-            break
-        if (label != 'door' and sprung.doing(g) == goal_phase and max_prop > PROPPED and g['t'] > LOOKED_S
-                and g.get('played') is None):
+        if _got_there(label, goal_phase, g, max_prop):
             break
     return s, st, shown, shown_prompt, expected_prompt, max_prop
 
@@ -126,33 +138,36 @@ def described(label, s, shown_prompt, max_prop):
         s['fallen_at'])
 
 
-def rose(s, st, said=None):
-    """(whether, what) of the robot's rise from the bed as test_errands judges it after the lie: 0.8 s on, F's
-    first offer the bed's rise, said; within RISE_S its doing stands, and 0.5 s on its soles bear more than
-    RISE_N, it is sure past RISE_SURE and has not fallen."""
+def _risen(s, said):
+    """The session stepped over the rise's RISE_S and half a second more: when its doing came to stand, s, None where it
+    did not; `said` told each change of what it does, and its fall."""
     from machine.process import sprung, worker
-    from terminal.views import gym, humanoid_keys
-    from views_kit import typed
-    for _ in range(int(round(REST_S / worker.DT))):
-        worker.stepped(s)
-    st['now'] = worker.told(s)
-    prompt, on = gym.prompt(st), (gym.offered(st) or [('',) * 5])[0][4]
-    typed(humanoid_keys.PAD, 'f', st)
-    if st.get('choosing') is not None:
-        typed(humanoid_keys.PAD, 'f', st)
-    t0, stood, last, fell = s['g']['t'], None, None, None
+    t0, stood, last, fell = s['g']['t'], None, None, False
     for _ in range(int(round((RISE_S + 0.5) / worker.DT))):
         worker.stepped(s)
-        if fell is None and s['fallen_at'] is not None:
-            fell = ended(s)
-            if said is not None:
-                said(fell, float(s['g']['t']))
+        if not fell and s['fallen_at'] is not None:
+            fell = True
+            said(ended(s), float(s['g']['t']))
         doing = sprung.doing(s['g'])
         if doing != last:
             last = doing
             stood = stood if stood is not None or doing != 'stand' else s['g']['t'] - t0
-            if said is not None:
-                said(doing, float(s['g']['t']))
+            said(doing, float(s['g']['t']))
+    return stood
+
+
+def rose(s, st, said=None):
+    """(whether, what) of the robot's rise from the bed as test_errands judges it after the lie: 0.8 s on, F's
+    first offer the bed's rise, said; within RISE_S its doing stands, and 0.5 s on its soles bear more than
+    RISE_N, it is sure past RISE_SURE and has not fallen."""
+    from machine.process import worker
+    from terminal.views import gym
+    for _ in range(int(round(REST_S / worker.DT))):
+        worker.stepped(s)
+    st['now'] = worker.told(s)
+    prompt, on = gym.prompt(st), (gym.offered(st) or [('',) * 5])[0][4]
+    _pressed_f(st)
+    stood = _risen(s, said or (lambda _doing, _t: None))
     g = s['g']
     loads, sure = float(sum(g['loads'])), float(g.get('surety', 1.0))
     ok = (prompt == '[F1] rise bed' and on.startswith('bed ') and stood is not None and stood <= RISE_S
@@ -244,6 +259,18 @@ def rows(t0, t1):
     return each
 
 
+def _work(args):
+    """A relay's job a thing, its heading off and its walk off (SPREAD), in each tree."""
+    from machine.process import worker
+    from tools.dev import focus
+    trees = [os.path.dirname(HOST)] + ([os.path.abspath(args.against)] if args.against else [])
+    return [focus.Job('%s %s %+.2f %+.2f' % (os.path.basename(tree), c[0], dh, dw),
+                      [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', tree, c[0], str(c[1] + dh),
+                       str(c[2] + dw), '1' if args.rise else '0'], COMMIT_GB, WALL_X * (PASSES * worker.DT + RISE_S))
+            for c in OFFERED if c[0] in (args.labels or ['chair']) for dh in SPREAD[0] for dw in SPREAD[1]
+            for tree in trees]
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('labels', nargs='*', help='its things: chair, bed, door (the chair where none)')
@@ -261,15 +288,8 @@ def main(argv=None):
         each = rows(*args.rows) if args.rows else None
         print('OFFERED ' + json.dumps(judged(label, float(hd0), float(walk_s), rise == '1', each)))
         return 0
-    from machine.process import worker
     from tools.dev import focus
-    trees = [os.path.dirname(HOST)] + ([os.path.abspath(args.against)] if args.against else [])
-    work = [focus.Job('%s %s %+.2f %+.2f' % (os.path.basename(tree), c[0], dh, dw),
-                      [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', tree, c[0], str(c[1] + dh),
-                       str(c[2] + dw), '1' if args.rise else '0'], COMMIT_GB, WALL_X * (PASSES * worker.DT + RISE_S))
-            for c in OFFERED if c[0] in (args.labels or ['chair']) for dh in SPREAD[0] for dw in SPREAD[1]
-            for tree in trees]
-    for job, text, _code, seconds in focus.relay(work, batons=args.jobs):
+    for job, text, _code, seconds in focus.relay(_work(args), batons=args.jobs):
         got = next((ln[8:] for ln in (text or '').splitlines() if ln.startswith('OFFERED ')), None)
         if got is None:
             print('%-30s no run: %s' % (job.name, (text or 'out of time')[-200:].replace('\n', ' | ')), flush=True)

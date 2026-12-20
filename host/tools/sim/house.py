@@ -23,6 +23,7 @@ their means by verb, and with --against TREE each run on that tree's own bench t
 (`paired`).
 """
 import argparse
+import collections
 import json
 import math
 import os
@@ -32,6 +33,7 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.sim import RUN_S
+from tools.sim.house_pairs import mean_parts, paired
 from tools.sim.house_watch import FURNITURE, Watch, named
 from tools.sim.told import WALK
 
@@ -40,8 +42,8 @@ from tools.sim.told import WALK
 #: (`out`).
 GOALS = {'sit_chair': ('seated', 'rise_chair', 35.0, 12.0), 'lie_bed': ('bed_rest', 'rise_bed', 45.0, 30.0),
          'exit_door': ('out', None, 40.0, 0.0)}
-#: Two trees' times are apart past this, s, a part's of them past this; this tool's own name in another tree.
-APART_S, PART_S, HERE = 0.3, 0.05, 'house.py'
+#: This tool's own name in another tree.
+HERE = 'house.py'
 #: The robot's walk's seconds its joint groups' swings are judged against (`house_watch.GROUPS`).
 WALK_S = 8.0
 #: A run's commit on the relay, GB.
@@ -160,55 +162,77 @@ def _parts(phases, t0):
     return {tag: s for tag, s in parts.items() if s > 0.0}, end
 
 
+def _offered(w, verb, said):
+    """The robot's errand `verb` as F says it, or `said` as a prompt does: ({} where said, {key} the one to press; what
+    begins it), (None, None) where the robot is offered none."""
+    from types import SimpleNamespace as SN
+    from machine.process import worker
+    from terminal.views import gym, scanner, viewpoint
+    st = {'body': SN(send=lambda **cmd: worker.apply(w.s, cmd)), 'scanner': scanner.VisionScanner(),
+          'now': worker.told(w.s), 'yaw': 180.0, 'tour': None, **viewpoint.HOME}
+    offers = gym.offered(st)
+    pick = [o[0] for o in offers if o[1] == verb]
+    if said:
+        return {}, lambda: worker.apply(w.s, {'say': verb})
+    if not pick:
+        return None, None
+    return {'key': pick[0]}, lambda: gym.chose(st, gym.DIGITS.index(pick[0][1:]))
+
+
+def _docked_at(w, t0):
+    """(where the errand docked, [along and across its dock, m, its heading off it, rad, when, s], filled as the errand is
+    done; whether the robot's errand is over, asked a pass)."""
+    from machine.senses import edge
+    g, at = w.g, []
+
+    def over(q):
+        er = g.get('_errand') or {}
+        if er.get('phase') == 'done' and not at:
+            p = w.world.data.qpos
+            dx, dz = float(p[0]) - er['x_dock'], float(p[2]) - er['z_dock']
+            at.extend((round(dx * er['nx'] + dz * er['nz'], 3), round(dx * er['tx'] + dz * er['tz'], 3),
+                       round(math.remainder(float(edge.yaw(g['sense'])) - er['hdd'], 2.0 * math.pi), 3),
+                       round(g['t'] - t0, 2)))
+        return not g.get('_errand')
+    return at, over
+
+
+def _came_to(w, t0, lies, well):
+    """What a run came to since `t0` s: its fall, its spasms, its bumps, its phases and parts, what it lay on where it
+    `lies`; ok where it went `well` and did not fall."""
+    fell = None if w.s['fallen_at'] is None else round(w.s['fallen_at'] - t0, 2)
+    parts, stunt = _parts(w.phases, t0)
+    lain, on = (getattr(w, 'lain', None), getattr(w, 'on', None)) if lies else (None, None)
+    return dict(fell=fell, spasm=w.spasm(), bumps=w.bumps, phases=w.phases[-12:], stops=w.stops, parts=parts, stunt=stunt,
+                lain=lain, on=on, result='fell' if fell is not None else 'ok' if well else 'short')
+
+
 def one(x, z, yaw, verb, said=False, rise=False, trace=False, *, record=None):
     """The robot's errand `verb` from (x, z, `yaw`), as F says it or `said` as a prompt does: a line's fields, the robot's
     rise's rows (`house_watch._row`) with them where `trace`; its loop recorded from its say to the run's end
     where `record` names it (`watch.recorded`: recordings/NAME.jsonl)."""
-    from types import SimpleNamespace as SN
-    from machine.senses import edge
     from machine.process import worker
-    from terminal.views import gym, scanner, viewpoint
     w = Watch(x, z, yaw)
     g, w.trace = w.g, [] if trace else None
-    st = {'body': SN(send=lambda **cmd: worker.apply(w.s, cmd)), 'scanner': scanner.VisionScanner(),
-          'now': worker.told(w.s), 'yaw': 180.0, 'tour': None, **viewpoint.HOME}
-    offers = gym.offered(st)
     out = {'x': x, 'z': z, 'yaw': round(yaw, 3), 'verb': verb, 'said': said}
-    pick = [k for k, o in enumerate(offers) if o[1] == verb]
-    if not said and not pick:
+    key, begin = _offered(w, verb, said)
+    if key is None or begin is None:
         return dict(out, result='not offered')
     if record:
         worker.apply(w.s, {'record': record})
-    if said:
-        worker.apply(w.s, {'say': verb})
-    else:
-        out['key'] = offers[pick[0]][0]
-        gym.chose(st, gym.DIGITS.index(offers[pick[0]][0][1:]))
-    t0, dock = g['t'], []
+    begin()
+    t0 = g['t']
     goal, rise_verb, limit, rise_s = GOALS[verb]
-
-    def docked(q):
-        er = g.get('_errand') or {}
-        if er.get('phase') == 'done' and not dock:
-            p = w.world.data.qpos
-            dx, dz = float(p[0]) - er['x_dock'], float(p[2]) - er['z_dock']
-            dock.extend((round(dx * er['nx'] + dz * er['nz'], 3), round(dx * er['tx'] + dz * er['tz'], 3),
-                         round(math.remainder(float(edge.yaw(g['sense'])) - er['hdd'], 2.0 * math.pi), 3),
-                         round(g['t'] - t0, 2)))
-        return not g.get('_errand')
-    w.go(limit, docked)
+    dock, over = _docked_at(w, t0)
+    w.go(limit, over)
     lies = verb.startswith('lie')
     reached, held, up = (_out(w, limit, t0) if goal == 'out' else
                          _goal(w, goal, rise_verb if rise else None, limit, rise_s, t0, _on if lies else None))
-    fell = None if w.s['fallen_at'] is None else round(w.s['fallen_at'] - t0, 2)
-    ok = held and fell is None and (up is not None or not rise)
     if record:
         from tools.sim import scenarios
         scenarios.ended(w.s)
-    parts, stunt = _parts(w.phases, t0)
-    return dict(out, dock=dock or None, reached=reached, held=held, up=up, fell=fell, spasm=w.spasm(), bumps=w.bumps,
-                phases=w.phases[-12:], stops=w.stops, parts=parts, stunt=stunt, lain=getattr(w, 'lain', None) if lies else None, on=getattr(w, 'on', None) if lies else None,
-                result='ok' if ok else ('fell' if fell is not None else 'short'), **({'trace': w.trace} if trace else {}))
+    return dict(out, **key, dock=dock or None, reached=reached, held=held, up=up, **_came_to(w, t0, lies, held and (
+        up is not None or not rise)), **({'trace': w.trace} if trace else {}))
 
 
 def dock(dx, spar, dyaw):
@@ -274,29 +298,44 @@ def _relayed(argvs, bench=None) -> list[dict]:
     return [dict(json.loads(ln[-1])) if ln else dict(result='crashed', spasm={}) for ln in lines]
 
 
-def paired(runs, rows, others):
-    """Lines, a verb each, of `rows` (this tree's runs, `one`'s fields) beside `others` (the same `runs` on another
-    tree): ok, fell and short on each, the paired runs ok on both - their seconds to the goal (`reached`) apart, by
-    median and mean, and how many each way past 0.3 s -, their mean part apart where both tell `parts`, and the runs
-    whose result differs."""
-    import statistics
-    lines = []
-    for verb in sorted({a[4] for a in runs}):
-        ks = [k for k, a in enumerate(runs) if a[4] == verb]
-        tally = lambda rs: ' '.join('%s %d' % (c, sum(1 for k in ks if rs[k].get('result') == c)) for c in ('ok', 'fell', 'short'))
-        both = [k for k in ks if rows[k].get('result') == others[k].get('result') == 'ok' and rows[k].get('reached') is not None
-                and others[k].get('reached') is not None]
-        apart = [rows[k]['reached'] - others[k]['reached'] for k in both]
-        lines.append('%s: here %s | there %s | paired %d: %+.2f s median, %+.2f mean (here faster %d, slower %d)' % (
-            verb, tally(rows), tally(others), len(apart), statistics.median(apart) if apart else 0.0,
-            statistics.mean(apart) if apart else 0.0, sum(d < -APART_S for d in apart), sum(d > APART_S for d in apart)))
-        told = [k for k in both if rows[k].get('parts') is not None and others[k].get('parts') is not None]
-        tags = sorted({t for k in told for t in list(rows[k]['parts']) + list(others[k]['parts'])})
-        moved = [(t, sum(rows[k]['parts'].get(t, 0.0) - others[k]['parts'].get(t, 0.0) for k in told) / len(told)) for t in tags]
-        lines += ['   parts apart: ' + ', '.join('%s %+.2f' % m for m in moved if abs(m[1]) >= PART_S)] if told else []
-        lines += ['   flipped: ' + ' '.join('(%s %s %s) %s->%s' % (*runs[k][1:4], others[k].get('result'), rows[k].get('result'))
-                                           for k in ks if rows[k].get('result') != others[k].get('result'))]
-    return lines
+def _runs(args):
+    """The runs asked, a command line each: the chair's docks, or each verb from the robot's dock's faces or its spots."""
+    if args.docks:
+        return [['--dock', str(a), str(b), str(c)] for a in DOCK_GRID[0] for b in DOCK_GRID[1] for c in DOCK_GRID[2]]
+    verbs = args.verbs or ['sit_chair']
+    flags = ['--said'] * args.said + ['--rise'] * args.rise + ['--trace'] * args.trace
+    spotted = [(x, z, h, v) for v in verbs for x, z, h in docked(v)] if args.docked else [
+        (x, z, h, v) for x, z in spots() for h in HEADINGS for v in verbs]
+    return [['--one', str(x), str(z), str(h), v] + flags for x, z, h, v in spotted]
+
+
+def _spasmed(row, bound):
+    """The joint groups of SPASM that swung faster over a run than the robot's walk swings them, `bound`'s."""
+    got = row.get('spasm')
+    return [n for n, (fast, *_more) in (got if isinstance(got, dict) else {}).items()
+            if n in SPASM and fast > bound.get(n, (math.inf,))[0]]
+
+
+def _swept(args):
+    """The runs on the relay, told: how many came to what, those short, fallen or spasmed, their parts, another tree's."""
+    runs = _runs(args)
+    bound = _relayed([['--walked']])[0]
+    rows = _relayed(runs)
+    spasms = [_spasmed(r, bound) for r in rows]
+    counts = collections.Counter('%s%s' % (r.get('result'), ' spasm' if spasm and r.get('result') == 'ok' else '')
+                                 for spasm, r in zip(spasms, rows))
+    print('walk %s | %s' % (bound, '  '.join('%s %d' % kv for kv in sorted(counts.items()))), flush=True)
+    unsaid = ('not offered',) if args.every else ('ok', 'not offered')
+    for spasm, r in zip(spasms, rows):
+        if r.get('result') not in unsaid or spasm:
+            print(json.dumps(dict(r, spasms=spasm)), flush=True)
+    if args.docks:
+        return
+    if args.parts:
+        print('\n'.join(mean_parts(runs, rows, verb) for verb in sorted({a[4] for a in runs})), flush=True)
+    if args.against:
+        others = _relayed(runs, os.path.join(os.path.abspath(args.against), 'host', 'tools', 'sim', HERE))
+        print('\n'.join(paired(runs, rows, others)), flush=True)
 
 
 def main(argv=None):
@@ -315,42 +354,15 @@ def main(argv=None):
     p.add_argument('--parts', action='store_true', help='each verb\'s mean seconds in each phase/doing to its stunt')
     p.add_argument('--against', help='another tree (its root): each run on its own bench too, read in pairs')
     args = p.parse_args(argv)
-    flags = ['--said'] * args.said + ['--rise'] * args.rise + ['--trace'] * args.trace
     if args.walked:
         print(json.dumps(walked()), flush=True)
-        return 0
-    if args.one:
-        print(json.dumps(one(float(args.one[0]), float(args.one[1]), float(args.one[2]), args.one[3], args.said, args.rise,
-                             args.trace, record=args.record)), flush=True)
-        return 0
-    if args.dock:
+    elif args.one:
+        x, z, yaw = (float(v) for v in args.one[:3])
+        print(json.dumps(one(x, z, yaw, args.one[3], args.said, args.rise, args.trace, record=args.record)), flush=True)
+    elif args.dock:
         print(json.dumps(dock(*args.dock)), flush=True)
-        return 0
-    runs = ([['--dock', str(a), str(b), str(c)] for a in DOCK_GRID[0] for b in DOCK_GRID[1] for c in DOCK_GRID[2]]
-            if args.docks else [['--one', str(x), str(z), str(h), v] + flags for x, z, h, v in (
-                [(x, z, h, v) for v in args.verbs or ['sit_chair'] for x, z, h in docked(v)] if args.docked
-                else [(x, z, h, v) for x, z in spots() for h in HEADINGS for v in args.verbs or ['sit_chair']])])
-    bound = _relayed([['--walked']])[0]
-    rows = _relayed(runs)
-    counts = {}
-    spasms = {}
-    for k, r in enumerate(rows):
-        got = r.get('spasm')
-        spasms[k] = [n for n, (fast, *_more) in (got if isinstance(got, dict) else {}).items() if n in SPASM and fast > bound.get(n, (math.inf,))[0]]
-        spasm = spasms[k]
-        key = '%s%s' % (r.get('result'), ' spasm' if spasm and r.get('result') == 'ok' else '')
-        counts[key] = counts.get(key, 0) + 1
-    print('walk %s | %s' % (bound, '  '.join('%s %d' % kv for kv in sorted(counts.items()))), flush=True)
-    for k, r in enumerate(rows):
-        if r.get('result') not in ('ok', 'not offered') or spasms[k] or (args.every and r.get('result') == 'ok'):
-            print(json.dumps(dict(r, spasms=spasms[k])), flush=True)
-    for verb in sorted({a[4] for a in runs}) if args.parts and not args.docks else ():
-        told = [r['parts'] for a, r in zip(runs, rows) if a[4] == verb and r.get('result') == 'ok' and r.get('parts')]
-        mean = {t: sum(pt.get(t, 0.0) for pt in told) / len(told) for t in {t for pt in told for t in pt}} if told else {}
-        print('%s parts: %s' % (verb, ', '.join('%s %.2f' % kv for kv in sorted(mean.items(), key=lambda kv: -kv[1]) if kv[1] >= PART_S)), flush=True)
-    if args.against and not args.docks:
-        others = _relayed(runs, os.path.join(os.path.abspath(args.against), 'host', 'tools', 'sim', HERE))
-        print('\n'.join(paired(runs, rows, others)), flush=True)
+    else:
+        _swept(args)
     return 0
 
 

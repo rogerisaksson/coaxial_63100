@@ -78,31 +78,47 @@ def families(served, most=6):
     return out
 
 
-def main(argv=None):
-    import argparse
+def _family(rows, count):
+    """The tubes of `rows` cut from the lightest `count` stock sizes, told."""
+    served = [s for s in spans(rows) if s[2] is not None]
+    for name, _length, span in spans(rows):
+        if span is None:
+            print('%-20s no stock size within %.0f mm of its radius' % (name, 1e3 * ROOM))
+    now = sum(CF_KG_M3 * m[4][2] * m[2] for m, _j in tubes(rows))
+    print('%d tube members, %.2f kg as they are; the lightest family a count of sizes:'
+          % (len(served), now))
+    found = families(served, count)
+    for n, best in enumerate(found, 1):
+        print('  %d  %-32s %s' % (n, ' '.join('%gx%g' % (ACROSS_MM * r, 1e3 * t) for r, t in (
+            TUBES[k] for k in best[0])) if best else '-', '%.2f kg' % best[1] if best else ''))
+    if found[-1]:
+        for name, _length, (first, last) in served:
+            k = next(k for k in found[-1][0] if first <= k <= last)
+            print('  %-20s %gx%g' % (name, ACROSS_MM * TUBES[k][0], 1e3 * TUBES[k][1]))
+
+
+def _wound(rows):
+    """Each joint's wind-up, its structure's and its gearbox's, told."""
     from machine.body import drives
     from machine.body.servos import SERVO
+    print('wind-up a joint, its structure then its gearbox, mrad a N m, and deg at its clamp:')
+    for kind, w in wind(rows).items():
+        box = 1.0 / drives.BOX_K[drives.STACKS[kind][1]]
+        clamp = min(drives.peak(kind if kind in ('spine', 'spine_roll', 'waist', 'neck', 'head')
+                                else 'left_' + kind), SERVO[kind][0])
+        print('  %-11s %6.3f + %5.3f mrad/N m  %5.2f deg at %3.0f N m' % (
+            kind, 1e3 * w, 1e3 * box, math.degrees((w + box) * clamp), clamp))
+
+
+def main(argv=None):
+    import argparse
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--family', type=int, default=0, metavar='N',
                         help='the tubes cut from the lightest family of N stock sizes')
     args = parser.parse_args(argv)
     rows = [(m, judge(*m)) for m in members()]
     if args.family:
-        served = [s for s in spans(rows) if s[2] is not None]
-        for name, _length, span in spans(rows):
-            if span is None:
-                print('%-20s no stock size within %.0f mm of its radius' % (name, 1e3 * ROOM))
-        now = sum(CF_KG_M3 * m[4][2] * m[2] for m, _j in tubes(rows))
-        print('%d tube members, %.2f kg as they are; the lightest family a count of sizes:'
-              % (len(served), now))
-        found = families(served, args.family)
-        for n, best in enumerate(found, 1):
-            print('  %d  %-32s %s' % (n, ' '.join('%gx%g' % (ACROSS_MM * r, 1e3 * t) for r, t in (
-                TUBES[k] for k in best[0])) if best else '-', '%.2f kg' % best[1] if best else ''))
-        if found[-1]:
-            for name, _length, (first, last) in served:
-                k = next(k for k in found[-1][0] if first <= k <= last)
-                print('  %-20s %gx%g' % (name, ACROSS_MM * TUBES[k][0], 1e3 * TUBES[k][1]))
+        _family(rows, args.family)
         return 0
     print('%-22s %-6s %5s %7s %9s | %6s %6s' % ('member', 'load', 'mm', 'N m / N', 'section',
                                                  'stress', 'flex'))
@@ -114,13 +130,7 @@ def main(argv=None):
             ' deg' if kind != 'pull' else ''))
     print('%d of %d past a limit (stress 1, flex %.2f deg at %.1f of the peak)' % (
         sum(s > 1.0 or f > FLEX_DEG for _m, (s, f) in rows), len(rows), FLEX_DEG, FLEX_AT))
-    print('wind-up a joint, its structure then its gearbox, mrad a N m, and deg at its clamp:')
-    for kind, w in wind(rows).items():
-        box = 1.0 / drives.BOX_K[drives.STACKS[kind][1]]
-        clamp = min(drives.peak(kind if kind in ('spine', 'spine_roll', 'waist', 'neck', 'head')
-                                else 'left_' + kind), SERVO[kind][0])
-        print('  %-11s %6.3f + %5.3f mrad/N m  %5.2f deg at %3.0f N m' % (
-            kind, 1e3 * w, 1e3 * box, math.degrees((w + box) * clamp), clamp))
+    _wound(rows)
     return 0
 
 

@@ -165,6 +165,16 @@ def room(rows):
     return min(least, grounds.clearances([r[:3] for r in rows])[0][1]) - quad.reach()
 
 
+def _smoothed(rows):
+    """The pull flown, x, y, z, a row of `rows`, each the mean of the FLOW_S before it."""
+    pulls, k = [], 0
+    for i, row in enumerate(rows):
+        while rows[k][0] < row[0] - FLOW_S:
+            k += 1
+        pulls.append([sum(r[n] for r in rows[k:i + 1]) / (i + 1 - k) for n in (5, 6, 7)])
+    return pulls
+
+
 def flowed(laps):
     """How a flight's laps flowed, from their rows (t, x, y, z, m/s, the pull flown x, y, z,
     the rotors' thrust of their top): (that thrust's mean; its jerk, m/s^3 rms, the pull
@@ -173,11 +183,7 @@ def flowed(laps):
     rows = [row for lap in sorted(laps) for row in laps[lap]]
     if len(rows) < 3:
         return math.nan, math.nan, math.nan
-    pulls, k = [], 0
-    for i, row in enumerate(rows):
-        while rows[k][0] < row[0] - FLOW_S:
-            k += 1
-        pulls.append([sum(r[n] for r in rows[k:i + 1]) / (i + 1 - k) for n in (5, 6, 7)])
+    pulls = _smoothed(rows)
     square, turns, was = 0.0, 0, 0.0
     for i in range(1, len(rows)):
         dt = rows[i][0] - rows[i - 1][0]
@@ -220,23 +226,30 @@ def ideal(air, _room=BENCH, _left=1.0):
     return laps, sky.hit, 0.0, 1.0, 0.0
 
 
+def _armed(view, room):
+    """Four stand-in boards, each armed as a rotor of the page's `view` laid in `room`, one at a time as they come up."""
+    from coaxial import Coaxial63100
+    from machine.rig.modes import SIMULATED
+    for _ in range(4):
+        rig = Coaxial63100(execution_mode=SIMULATED).open()
+        try:
+            rotor = view.arm(rig, room=room)
+        except BaseException:
+            rig.close()
+            raise
+        yield rotor
+
+
 def boards(air, room=BENCH, left=1.0):
     """The card on four stand-in boards in `air` (the page's flight), laid in `room` - told
     to no observer - on a pack with `left` of its charge: (the laps' rows by lap, what the quad
     struck, the boards' worst envelope, the least share of the clamp's pull its rows had, the
     seconds a rotor was over the flight's clamp, on WEP's)."""
-    from coaxial import Coaxial63100
-    from machine.rig.modes import SIMULATED
     view = owner('flight.CARD')[0]
     rotors = []
     try:
-        for _ in range(4):
-            rig = Coaxial63100(execution_mode=SIMULATED).open()
-            try:
-                rotors.append(view.arm(rig, room=room))
-            except BaseException:
-                rig.close()
-                raise
+        for rotor in _armed(view, room):
+            rotors.append(rotor)
         sky, route = quad.Sky(grounds.solids()), aerobatics.routine(course.CARD)
         law, flight = aerokin.fresh(), view.fresh()
         flight['cells'].update(left=left, volts=flightpack.open_volts(left))
@@ -341,6 +354,33 @@ def _show(values, cost, whole, miss, results):
 SUITE, JOBS = 'all', trials()
 
 
+def _searched(args, fixed, log):
+    """The search's find, and its start beside it where the find is verified: the candidates [values]."""
+    spans = {k: tuple(float(x) for x in v.split(':'))
+             for k, v in (a.split('=') for a in args.search)}
+    cost, values = cmaes.search(
+        None, spans, args.generations, args.population, log,
+        lambda pool, cands: run(pool, [dict(fixed, **c) for c in cands]), now,
+        sigma=args.sigma, start=fixed)
+    print('BEST %.2f %s' % (cost, json.dumps(values)))
+    return [dict(fixed, **(values or {}))] + ([fixed] if args.verify else [])
+
+
+def _verified(cands, ranked):
+    """Whether the search's find, the first of `cands`, holds against its start, the second, where it never searched."""
+    print('the find %s where it never searched: %.2f, its start %.2f' % (
+        'holds' if ranked[0][0] is cands[0] else 'does not hold',
+        *[got[0] for cand in cands for values, got in ranked if values is cand]))
+
+
+def _crossed(args, fixed):
+    """The grid's candidates [values], each combination over those `fixed`."""
+    axes = [(k, [float(x) for x in v.split(',')])
+            for k, v in (a.split('=') for a in args.grid)]
+    return [dict(fixed, **dict(zip([k for k, _v in axes], combo)))
+            for combo in itertools.product(*[v for _k, v in axes])]
+
+
 def main(argv=None):
     global SUITE, JOBS, BATONS
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
@@ -372,32 +412,14 @@ def main(argv=None):
     began = time.time()
     os.makedirs(os.path.dirname(args.log), exist_ok=True)
     with open(args.log, 'a') as log:
-        if args.search:
-            spans = {k: tuple(float(x) for x in v.split(':'))
-                     for k, v in (a.split('=') for a in args.search)}
-            cost, values = cmaes.search(
-                None, spans, args.generations, args.population, log,
-                lambda pool, cands: run(pool, [dict(fixed, **c) for c in cands]), now,
-                sigma=args.sigma, start=fixed)
-            print('BEST %.2f %s' % (cost, json.dumps(values)))
-            cands = [dict(fixed, **(values or {}))]
-            if args.verify:
-                SUITE, JOBS = 'all', trials(args.verify)
-                cands.append(fixed)
-        elif args.grid:
-            axes = [(k, [float(x) for x in v.split(',')])
-                    for k, v in (a.split('=') for a in args.grid)]
-            cands = [dict(fixed, **dict(zip([k for k, _v in axes], combo)))
-                     for combo in itertools.product(*[v for _k, v in axes])]
-        else:
-            cands = [fixed]
+        cands = _searched(args, fixed, log) if args.search else _crossed(args, fixed) if args.grid else [fixed]
+        if args.search and args.verify:
+            SUITE, JOBS = 'all', trials(args.verify)
         ranked = sorted(zip(cands, run(None, cands)), key=lambda cg: cg[1][0])
         for values, (cost, whole, miss, results) in ranked:
             _show(values, cost, whole, miss, results)
         if args.search and args.verify:
-            print('the find %s where it never searched: %.2f, its start %.2f' % (
-                'holds' if ranked[0][0] is cands[0] else 'does not hold',
-                *[got[0] for cand in cands for values, got in ranked if values is cand]))
+            _verified(cands, ranked)
     print('%d candidates, %d flights, %.0f s' % (len(cands), len(cands) * len(JOBS),
                                                 time.time() - began))
     return 0

@@ -132,8 +132,25 @@ def row(name, left):
             'at': {str(share): [round(x, 2) for x in replayed(watts, share)] for share in left}}
 
 
-def main(argv=None):
+def _told(rows, shares):
+    """The scenes' `rows` as a table at each of the `shares` of its charge the pack holds, and the most its bus reaches."""
     from machine.body import battery, mechatronics
+    run, trip = limits()
+    print('%s: %d x %d cells, %.3f ohm, %.0f W h; its bus at rest %s V at %s of its charge; its boards run to %.0f V, cut in at %.0f'
+          % (mechatronics.ROBOT, battery.SERIES, battery.STRINGS, battery.OHM, battery.WH,
+             ' '.join('%.1f' % battery.rest_volts(s) for s in shares), ' '.join('%g' % s for s in shares), run, trip))
+    print('%-13s %-5s %7s %7s %8s | %s' % ('scene', 'stood', 'mean W', 'peak W', 'braked W', '  '.join(
+        'at %-4g most least A/cell' % s for s in shares)))
+    for r in rows:
+        print('%-13s %-5s %7.0f %7.0f %8.0f | %s' % (r['scene'], r['stood'], r['mean_w'], r['peak_w'], r['braked_w'], '  '.join(
+            '%s%5.2f %5.1f %5.1f   ' % ('>' if r['at'][str(s)][0] > run else ' ', *r['at'][str(s)]) for s in shares)))
+    worst = max(r['at'][str(s)][0] for r in rows for s in shares)
+    print('the most the bus reaches: %.2f V - %s' % (worst, 'past where the boards cut in' if worst >= trip else
+                                                     'over what the boards run at, under their cut' if worst > run else 'within what the boards run at'))
+
+
+def main(argv=None):
+    from machine.body import battery
     from machine.errors import MachineError
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('scenes', nargs='*', default=SCENES, help="a bench scenario, or 'gym:walk', 'gym:hop'")
@@ -151,19 +168,8 @@ def main(argv=None):
         rows = list(pool.map(row, args.scenes, [tuple(args.left)] * len(args.scenes)))
     if args.json:
         print(json.dumps(rows))
-        return 0
-    run, trip = limits()
-    print('%s: %d x %d cells, %.3f ohm, %.0f W h; its bus at rest %s V at %s of its charge; its boards run to %.0f V, cut in at %.0f'
-          % (mechatronics.ROBOT, battery.SERIES, battery.STRINGS, battery.OHM, battery.WH,
-             ' '.join('%.1f' % battery.rest_volts(s) for s in args.left), ' '.join('%g' % s for s in args.left), run, trip))
-    print('%-13s %-5s %7s %7s %8s | %s' % ('scene', 'stood', 'mean W', 'peak W', 'braked W', '  '.join(
-        'at %-4g most least A/cell' % s for s in args.left)))
-    for r in rows:
-        print('%-13s %-5s %7.0f %7.0f %8.0f | %s' % (r['scene'], r['stood'], r['mean_w'], r['peak_w'], r['braked_w'], '  '.join(
-            '%s%5.2f %5.1f %5.1f   ' % ('>' if r['at'][str(s)][0] > run else ' ', *r['at'][str(s)]) for s in args.left)))
-    worst = max(r['at'][str(s)][0] for r in rows for s in args.left)
-    print('the most the bus reaches: %.2f V - %s' % (worst, 'past where the boards cut in' if worst >= trip else
-                                                     'over what the boards run at, under their cut' if worst > run else 'within what the boards run at'))
+    else:
+        _told(rows, args.left)
     return 0
 
 

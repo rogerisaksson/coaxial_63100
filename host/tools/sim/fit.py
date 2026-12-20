@@ -73,6 +73,36 @@ def rods():
     return out
 
 
+def _on_joint(joint, parent, at, seg, k, end):
+    """(the axis, what is wrong) of a drive on its joint's own axis: the pivot on the drum's line, and, the drum along the
+    segment it turns, its gearbox's end toward that."""
+    want, wrong = next(ax for j, ax, _s in seg[2] if j == joint), []
+    pivot = seg[3] if parent == seg[1] else (0.0, 0.0, 0.0)
+    off = math.hypot(*[p - a for i, (p, a) in enumerate(zip(pivot, at)) if i != k])
+    if off > 1e-6:
+        wrong.append('%.0f mm off its joint, nothing between' % (1e3 * off))
+    elif k == 1 and parent == seg[1] and seg[6][1] * end < 0.0:
+        wrong.append("its gearbox's end away from the segment it turns")
+    return want, wrong
+
+
+def _turned(joint, parent, at, seg, k, end):
+    """(the axis a drive's output is to lie along, what it turns, how far along x that sits or None, [what is wrong]) of
+    the drum on `parent` at `at`, its axis the `k`th, its gearbox's end toward `end`; `seg` the segment it turns."""
+    from machine.body import drives, linkage
+    kind, letter = drives.kind(joint), 'xyz'[k]
+    if kind in linkage.RODS:
+        return 'x', 'crank', linkage.ROD_AT[kind][1], []
+    if kind in linkage.BELTS and kind in linkage.BEVELS:
+        return ('y' if letter == 'x' else letter), 'bevel', None, []
+    if kind in linkage.BELTS:
+        return 'x', 'belt', linkage.BELTS[kind][2], []
+    if kind in linkage.GEARS or kind in linkage.PLANAR:
+        return 'z', 'pinion' if kind in linkage.GEARS else 'crank', None, []
+    want, wrong = _on_joint(joint, parent, at, seg, k, end)
+    return want, 'joint', None, wrong
+
+
 def outputs():
     """[(joint, what its output turns, [what is wrong])], the robot's left's and its trunk's: each
     drum's axis that of its joint, its rod's crank or its belt's pulley (x) - else across it a bevel pair's
@@ -80,34 +110,17 @@ def outputs():
     axis, the pivot on the drum's line and, the drum along the segment it turns, its gearbox's end toward
     that."""
     from coaxial.graphics import drums
-    from machine.body import drives, figure, linkage
+    from machine.body import drives, figure
     placed = {name[len('drive_'):]: (parent, at) for name, parent, at, _m in drums.drums()}
     segs = {j: seg for seg in figure.SEGMENTS for j, _ax, _s in seg[2]}
     out = []
     for joint, (parent, at) in placed.items():
         if joint.startswith('right_'):
             continue
-        kind, seg = drives.kind(joint), segs[joint]
         axis, half = drums.AXES[joint]
         k = [abs(a) for a in axis].index(1.0)
-        letter, end, place, wrong = 'xyz'[k], axis[k], None, []
-        if kind in linkage.RODS:
-            want, what, place = 'x', 'crank', linkage.ROD_AT[kind][1]
-        elif kind in linkage.BELTS and kind in linkage.BEVELS:
-            want, what = ('y' if letter == 'x' else letter), 'bevel'
-        elif kind in linkage.BELTS:
-            want, what, place = 'x', 'belt', linkage.BELTS[kind][2]
-        elif kind in linkage.GEARS or kind in linkage.PLANAR:
-            want, what = 'z', 'pinion' if kind in linkage.GEARS else 'crank'
-        else:
-            want, what = next(ax for j, ax, _s in seg[2] if j == joint), 'joint'
-            pivot = seg[3] if parent == seg[1] else (0.0, 0.0, 0.0)
-            off = [p - a for p, a in zip(pivot, at)]
-            if math.hypot(*[off[i] for i in range(3) if i != k]) > 1e-6:
-                wrong.append('%.0f mm off its joint, nothing between' % (
-                    1e3 * math.hypot(*[off[i] for i in range(3) if i != k])))
-            elif letter == 'y' and parent == seg[1] and seg[6][1] * end < 0.0:
-                wrong.append("its gearbox's end away from the segment it turns")
+        letter, end = 'xyz'[k], axis[k]
+        want, what, place, wrong = _turned(joint, parent, at, segs[joint], k, end)
         if letter != want:
             wrong.append('along %s, its %s about %s' % (letter, what, want))
         gear = next((c - long / 2.0 for part, _r, c, long in drives.along(joint) if part == 'gear'), half)
@@ -124,28 +137,34 @@ def _frames(angles):
         angles, (0.0, 0.0, 0.0), ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))).items()}
 
 
-def parts(angles):
-    """{name: ('drum', centre, axis, radius, half) | ('tube', a, b, radius)}, world, and the
-    segment each rides."""
+def _shaped(shape, R, p):
+    """A holder's `shape` in its frame's turn `R` at `p`: a ring a drum, any other a tube."""
+    if shape[0] == 'ring':
+        return ('drum', p + R @ np.array(shape[1]), R @ np.array(shape[2]), shape[3], shape[4])
+    return ('tube', p + R @ np.array(shape[1]), p + R @ np.array(shape[2]), shape[3])
+
+
+def _drummed(put, fr):
+    """The drives' stacks, each part its own drum (`drives.along`): the motor the drive's name."""
     from coaxial.graphics import drums
-    from machine.body import drives, figure, linkage, skeleton
-    fr = _frames(angles)
-    out, rides = {}, {}
+    from machine.body import drives
     for name, parent, at, *_mesh in drums.drums():
         joint = name[len('drive_'):]
         axis, _half = drums.AXES[joint]
         R, p = fr[parent]
         c, a = p + R @ np.array(at, float), R @ np.array(axis, float)
-        # The joint's stack's parts, each its own drum (`drives.along`): the motor the drive's name.
         for part, radius, along, long in drives.along(joint):
-            named = {'board': 'inv_', 'motor': 'drive_', 'gear': 'gear_'}[part] + joint
-            out[named] = ('drum', c + a * along, a, radius, long / 2.0)
-            rides[named] = parent
+            put({'board': 'inv_', 'motor': 'drive_', 'gear': 'gear_'}[part] + joint,
+                ('drum', c + a * along, a, radius, long / 2.0), parent)
+
+
+def _gimbals(put, fr):
+    """The pelvis's boom and the hips' gimbals."""
+    from machine.body import skeleton
     R, p = fr['pelvis']
     boom = [p + R @ np.array(q, float) for q in skeleton.BOOM[1]]
     for k, (a, b) in enumerate(zip(boom, boom[1:])):
-        out['bone_pelvis>pelvis' + '+' * k] = ('tube', a, b, skeleton.BOOM[0])
-        rides['bone_pelvis>pelvis' + '+' * k] = 'pelvis'
+        put('bone_pelvis>pelvis' + '+' * k, ('tube', a, b, skeleton.BOOM[0]), 'pelvis')
     for side in ('left_', 'right_'):
         s = 1.0 if side == 'left_' else -1.0
         for stage in ('hip_yaw', 'hip_roll'):
@@ -156,85 +175,104 @@ def parts(angles):
                 ('drum', p + R @ np.array((s * c[0],) + c[1:]), R @ np.eye(3)['xyz'.index(axis)],
                  r, half) for c, axis, r, half in rings]
             for k, part in enumerate(on):
-                out['gimbal_' + side + stage + '+' * k] = part
-                rides['gimbal_' + side + stage + '+' * k] = side + stage
+                put('gimbal_' + side + stage + '+' * k, part, side + stage)
+
+
+def _bones(put, fr):
+    """The segments' carbon tubes, a hung one by its runs."""
+    from machine.body import figure, skeleton
     for seg in figure.SEGMENTS:
         if seg[1] is None or seg[1] in skeleton.TRUNK:
             continue
         bare = seg[1].split('_', 1)[-1] if seg[1].startswith(('left_', 'right_')) else seg[1]
-        if bare in TUBE_R:
-            Rp, pp = fr[seg[1]]
-            if seg[0].endswith('upper_arm'):
-                pp = pp + Rp @ np.array([0.0, GIRDLE_Y, 0.0])
-            name = 'bone_%s>%s' % (seg[1], seg[0])
-            if bare in skeleton.HUNG:
-                s = 1.0 if seg[1].startswith('left_') else -1.0
-                for k, (a, b, r) in enumerate(skeleton.runs(bare, s)):
-                    out[name + '+' * k] = ('tube', pp + Rp @ np.array(a), pp + Rp @ np.array(b), r)
-                    rides[name + '+' * k] = seg[1]
-            else:
-                out[name] = ('tube', pp, fr[seg[0]][1], TUBE_R[bare])
-                rides[name] = seg[1]
-    for kind, (rod, _stroke) in linkage.RODS.items():
-        for joint in linkage.joints(kind):
-            side = joint[:-len(kind)]
-            seg = next(s for s in figure.SEGMENTS
-                       if side + linkage.ROD_AT[kind][0] in [j for j, *_ in s[2]])
-            up, ahead, r, t0 = rod[:4]
-            s, (x, by, bz) = (-1.0 if side == 'right_' else 1.0), linkage.ball(kind)
-            on = (drives.mount(joint) or (seg[1],))[0]
-            if on == seg[0]:
-                Rp, pp = fr[seg[0]]
-                hub = pp + Rp @ np.array([s * linkage.ROD_AT[kind][1], up, ahead])
-                Rj, pj = fr[seg[1]]
-                ball = pj + Rj @ (np.array(seg[3], float) + np.array([s * x, by, bz]))
-            else:
-                Rp, pp = fr[seg[1]]
-                hub = pp + Rp @ (np.array(seg[3], float)
-                                 + np.array([s * linkage.ROD_AT[kind][1], up, ahead]))
-                Rj, pj = fr[seg[0]]
-                ball = pj + Rj @ np.array([s * x, by, bz])
-            t = t0 + linkage.crank(joint, *linkage.turns(joint, angles))
-            pin = hub + Rp @ np.array([0.0, -r * math.cos(t), r * math.sin(t)])
-            bend = np.array(linkage.bent(kind, pin, ball, s * Rp[:, 0], s))
-            out['rod_' + joint], out['rod_' + joint + '+'] = (
-                ('tube', pin, bend, linkage.ROD_R), ('tube', bend, ball, linkage.ROD_R))
-            rides['rod_' + joint] = rides['rod_' + joint + '+'] = on
-    for joint, (seg, at, _kg, radius, faces) in drives.boards().items():
-        R, p = fr[seg]
-        out['board_' + joint] = ('drum', p + R @ np.array(at, float),
-                                 R @ np.eye(3)['xyz'.index(faces)], radius,
-                                 drives.tall(joint) / 2.0)
-        rides['board_' + joint] = seg
-    for joint in [j for kind in linkage.PLANAR for j in linkage.joints(kind)]:
-        R, p = fr[(drives.mount(joint) or ('pelvis',))[0]]
-        crank, horn, pin, ball = (p + R @ np.array(q) for q in linkage.four_bar(joint, angles))
-        out['rod_' + joint] = ('tube', pin, ball, linkage.ROD_R)
-        out['crank_' + joint] = ('tube', crank, pin, linkage.PLATE_R)
-        out['horn_' + joint] = ('tube', horn, ball, linkage.PLATE_R)
-        rides['rod_' + joint] = rides['crank_' + joint] = (drives.mount(joint) or ('pelvis',))[0]
-        rides['horn_' + joint] = joint
+        if bare not in TUBE_R:
+            continue
+        Rp, pp = fr[seg[1]]
+        if seg[0].endswith('upper_arm'):
+            pp = pp + Rp @ np.array([0.0, GIRDLE_Y, 0.0])
+        name = 'bone_%s>%s' % (seg[1], seg[0])
+        if bare in skeleton.HUNG:
+            s = 1.0 if seg[1].startswith('left_') else -1.0
+            for k, (a, b, r) in enumerate(skeleton.runs(bare, s)):
+                put(name + '+' * k, ('tube', pp + Rp @ np.array(a), pp + Rp @ np.array(b), r), seg[1])
+        else:
+            put(name, ('tube', pp, fr[seg[0]][1], TUBE_R[bare]), seg[1])
+
+
+def _rod(put, fr, kind, joint, angles):
+    """One joint's bent rod, from its crank's pin to its ball."""
+    from machine.body import drives, figure, linkage
+    rod, side = linkage.RODS[kind][0], joint[:-len(kind)]
+    seg = next(s for s in figure.SEGMENTS
+               if side + linkage.ROD_AT[kind][0] in [j for j, *_ in s[2]])
+    up, ahead, r, t0 = rod[:4]
+    s, (x, by, bz) = (-1.0 if side == 'right_' else 1.0), linkage.ball(kind)
+    on = (drives.mount(joint) or (seg[1],))[0]
+    if on == seg[0]:
+        Rp, pp = fr[seg[0]]
+        hub = pp + Rp @ np.array([s * linkage.ROD_AT[kind][1], up, ahead])
+        Rj, pj = fr[seg[1]]
+        ball = pj + Rj @ (np.array(seg[3], float) + np.array([s * x, by, bz]))
+    else:
+        Rp, pp = fr[seg[1]]
+        hub = pp + Rp @ (np.array(seg[3], float)
+                         + np.array([s * linkage.ROD_AT[kind][1], up, ahead]))
+        Rj, pj = fr[seg[0]]
+        ball = pj + Rj @ np.array([s * x, by, bz])
+    t = t0 + linkage.crank(joint, *linkage.turns(joint, angles))
+    pin = hub + Rp @ np.array([0.0, -r * math.cos(t), r * math.sin(t)])
+    bend = np.array(linkage.bent(kind, pin, ball, s * Rp[:, 0], s))
+    put('rod_' + joint, ('tube', pin, bend, linkage.ROD_R), on)
+    put('rod_' + joint + '+', ('tube', bend, ball, linkage.ROD_R), on)
+
+
+def _planar(put, fr, joint, angles):
+    """One joint's four-bar: its rod, its crank and its horn."""
+    from machine.body import drives, linkage
+    on = (drives.mount(joint) or ('pelvis',))[0]
+    R, p = fr[on]
+    crank, horn, pin, ball = (p + R @ np.array(q) for q in linkage.four_bar(joint, angles))
+    put('rod_' + joint, ('tube', pin, ball, linkage.ROD_R), on)
+    put('crank_' + joint, ('tube', crank, pin, linkage.PLATE_R), on)
+    put('horn_' + joint, ('tube', horn, ball, linkage.PLATE_R), joint)
+
+
+def _holders(put, fr):
+    """The trunk's frame, each side's holders and the collars on its hung bones."""
+    from machine.body import skeleton
     for k, (frame, shape) in enumerate(skeleton.trunk()):
-        R, p = fr[frame]
-        key = 'frame_%s%s' % (frame, '+' * k)
-        out[key] = (('drum', p + R @ np.array(shape[1]), R @ np.array(shape[2]), shape[3],
-                     shape[4]) if shape[0] == 'ring' else
-                    ('tube', p + R @ np.array(shape[1]), p + R @ np.array(shape[2]), shape[3]))
-        rides[key] = frame
+        put('frame_%s%s' % (frame, '+' * k), _shaped(shape, *fr[frame]), frame)
     for side in ('left_', 'right_'):
         for k, (name, on, shape) in enumerate(skeleton.held(side)):
-            R, p = fr[on]
-            key = 'held_%s%s' % (name, '+' * k)
-            out[key] = (('drum', p + R @ np.array(shape[1]), R @ np.array(shape[2]), shape[3],
-                         shape[4]) if shape[0] == 'ring' else
-                        ('tube', p + R @ np.array(shape[1]), p + R @ np.array(shape[2]), shape[3]))
-            rides[key] = on
+            put('held_%s%s' % (name, '+' * k), _shaped(shape, *fr[on]), on)
         for seg in skeleton.HUNG:
             R, p = fr[side + seg]
             for k, (at, r, half) in enumerate(skeleton.collars(side, seg)):
-                key = 'collar_%s%s%s' % (side, skeleton.HUNG[seg][2][k][0], '+' * k)
-                out[key] = ('drum', p + R @ np.array(at), R[:, 0], r, half)
-                rides[key] = side + seg
+                put('collar_%s%s%s' % (side, skeleton.HUNG[seg][2][k][0], '+' * k),
+                    ('drum', p + R @ np.array(at), R[:, 0], r, half), side + seg)
+
+
+def parts(angles):
+    """{name: ('drum', centre, axis, radius, half) | ('tube', a, b, radius)}, world, and the
+    segment each rides."""
+    from machine.body import drives, linkage
+    fr, out, rides = _frames(angles), {}, {}
+
+    def put(name, part, on):
+        out[name], rides[name] = part, on
+    _drummed(put, fr)
+    _gimbals(put, fr)
+    _bones(put, fr)
+    for kind in linkage.RODS:
+        for joint in linkage.joints(kind):
+            _rod(put, fr, kind, joint, angles)
+    for joint, (seg, at, _kg, radius, faces) in drives.boards().items():
+        R, p = fr[seg]
+        put('board_' + joint, ('drum', p + R @ np.array(at, float), R @ np.eye(3)['xyz'.index(faces)], radius,
+                               drives.tall(joint) / 2.0), seg)
+    for joint in [j for kind in linkage.PLANAR for j in linkage.joints(kind)]:
+        _planar(put, fr, joint, angles)
+    _holders(put, fr)
     return out, rides
 
 
@@ -270,59 +308,83 @@ def gap(points, part):
                           np.maximum(out_a, out_r)).min())
 
 
+def _one_linkage(a, b):
+    """Whether two parts are one rod's halves, or a crank, a horn and a rod of one joint's."""
+    if a.startswith('rod_') and a.rstrip('+') == b.rstrip('+'):
+        return True
+    return {a.split('_', 1)[0], b.split('_', 1)[0]} <= {'crank', 'horn', 'rod'} and (
+        a.split('_', 1)[1].rstrip('+') == b.split('_', 1)[1].rstrip('+'))
+
+
+def _mates(a, b, rides):
+    """Whether one part is a crank, a horn or a holder and the other its own drive, or on its segment."""
+    for starts, halves in ((('crank_', 'horn_'), ''), (('held_', 'collar_', 'frame_'), '+')):
+        own = [x for x in (a, b) if x.startswith(starts)]
+        name = own[0].split('_', 1)[1] if own else ''
+        if own and (rides[a] == rides[b] or (b if own[0] == a else a) == 'drive_' + (name.rstrip(halves) if halves else name)):
+            return True
+    return False
+
+
+def _clamped(bone, drum, rides):
+    """Whether a bone holds a drum: one on its segment or on a joint at either of its ends."""
+    from machine.body import figure, skeleton
+    joints = {s[0]: [j for j, *_ in s[2]] for s in figure.SEGMENTS}
+    root, tip = bone[len('bone_'):].rstrip('+').split('>')
+    bare = root.split('_', 1)[-1] if root.startswith(('left_', 'right_')) else root
+    if bare in skeleton.HUNG:
+        # Hung, a bone holds only the drums it clamps and those on its own segment.
+        side = root[:root.index('_') + 1]
+        return (rides[drum] == root or drum[len('drive_'):] in
+                [side + j for j, _part, _y in skeleton.HUNG[bare][2]])
+    return (rides[drum] == root or drum[len('drive_'):] in joints[root] + joints[tip])
+
+
+def _neighbours(a, b, rides):
+    """(whether two parts ride one segment, whether they ride neighbours): a stage is its segment's here."""
+    from machine.body import figure
+    parent = {s[0]: s[1] for s in figure.SEGMENTS}
+    stage = {j: s[0] for s in figure.SEGMENTS for j, *_ in s[2][:-1]}
+    sa, sb = stage.get(rides[a], rides[a]), stage.get(rides[b], rides[b])
+    return sa == sb, parent.get(sa) == sb or parent.get(sb) == sa
+
+
+def _gimballed(a, b):
+    """Whether two parts of one segment are a gimbal's members, or one and its hip's drum, bolted together."""
+    gimbals = [x.startswith('gimbal_') for x in (a, b)]
+    return all(gimbals) or any(gimbals) and any(drives_hip(x) for x in (a, b))
+
+
+def _bone_held(a, b, rides):
+    """Whether a bone is bolted to the other part: a drum it clamps, the ankle's cross (its pins in the tibia's clevis and
+    the foot's cheeks), a bone it meets at a joint."""
+    kinds = (a.split('_', 1)[0], b.split('_', 1)[0])
+    if 'bone' not in kinds:
+        return False
+    if 'drive' in kinds:
+        return _clamped(*((a, b) if kinds[0] == 'bone' else (b, a)), rides)
+    if any(x.startswith('held_') and x.rstrip('+').endswith('_cross') for x in (a, b)):
+        return True
+    if kinds != ('bone', 'bone'):
+        return False
+    ends_a, ends_b = (set(x[len('bone_'):].rstrip('+').split('>')) for x in (a, b))
+    return bool(ends_a & ends_b)
+
+
 def _bolted(a, b, rides, parts_):
     """Whether two parts are not a pair: in segments neither the same nor neighbours - their
     shells keep them apart, and the physics collides those - unless one is a rod, which no shell
     holds; a bone and a drum on its segment or on a joint at either of its ends, two bones meeting
     at a joint."""
-    from machine.body import figure, skeleton
-    if _stack(a) == _stack(b):
-        return True
     a, b = _stack(a), _stack(b)
-    joints = {s[0]: [j for j, *_ in s[2]] for s in figure.SEGMENTS}
-    parent = {s[0]: s[1] for s in figure.SEGMENTS}
-    # A stage is its segment's here; a gimbal's members and its hip's drums bolted together.
-    stage = {j: s[0] for s in figure.SEGMENTS for j, *_ in s[2][:-1]}
-    sa, sb = stage.get(rides[a], rides[a]), stage.get(rides[b], rides[b])
-    if a.startswith('rod_') and a.rstrip('+') == b.rstrip('+'):
+    if a == b or _one_linkage(a, b) or _mates(a, b, rides):
         return True
-    if {a.split('_', 1)[0], b.split('_', 1)[0]} <= {'crank', 'horn', 'rod'} and (
-            a.split('_', 1)[1].rstrip('+') == b.split('_', 1)[1].rstrip('+')):
+    same, beside = _neighbours(a, b, rides)
+    if same and _gimballed(a, b):
         return True
-    link = [x for x in (a, b) if x.startswith(('crank_', 'horn_'))]
-    if link and (rides[a] == rides[b] or (b if link[0] == a else a)
-                 == 'drive_' + link[0].split('_', 1)[1]):
+    if not same and not beside and not a.startswith('rod_') and not b.startswith('rod_'):
         return True
-    held = [x for x in (a, b) if x.startswith(('held_', 'collar_', 'frame_'))]
-    if held and (rides[a] == rides[b] or (b if held[0] == a else a)
-                 == 'drive_' + held[0].split('_', 1)[1].rstrip('+')):
-        return True
-    hip = [x for x in (a, b) if x.startswith('gimbal_')]
-    if hip and (a.startswith('gimbal_') == b.startswith('gimbal_') or any(
-            x.startswith('drive_') and drives_hip(x) for x in (a, b))) and sa == sb:
-        return True
-    if (not (sa == sb or parent.get(sa) == sb or parent.get(sb) == sa)
-            and not a.startswith('rod_') and not b.startswith('rod_')):
-        return True
-    kinds = (a.split('_', 1)[0], b.split('_', 1)[0])
-    if 'bone' in kinds and 'drive' in kinds:
-        bone, drum = (a, b) if kinds[0] == 'bone' else (b, a)
-        root, tip = bone[len('bone_'):].rstrip('+').split('>')
-        bare = root.split('_', 1)[-1] if root.startswith(('left_', 'right_')) else root
-        if bare in skeleton.HUNG:
-            # Hung, a bone holds only the drums it clamps and those on its own segment.
-            side = root[:root.index('_') + 1]
-            return (rides[drum] == root or drum[len('drive_'):] in
-                    [side + j for j, _part, _y in skeleton.HUNG[bare][2]])
-        return (rides[drum] == root or drum[len('drive_'):] in joints[root] + joints[tip])
-    cross = [x for x in (a, b) if x.startswith('held_') and x.rstrip('+').endswith('_cross')]
-    if cross and 'bone' in kinds:
-        # The ankle's cross: its pins in the tibia's clevis and the foot's cheeks.
-        return True
-    if kinds == ('bone', 'bone'):
-        ends_a, ends_b = (set(x[len('bone_'):].rstrip('+').split('>')) for x in (a, b))
-        return bool(ends_a & ends_b)
-    return False
+    return _bone_held(a, b, rides)
 
 
 def _stack(name):
@@ -387,22 +449,11 @@ def drawn(dressed):
     return out
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    parser.add_argument('--worst', type=int, default=12, help='the closest pairs shown')
-    parser.add_argument('--csv', help='poses from a recording (R, recordings/*.csv)')
-    args = parser.parse_args(argv)
+def _past():
+    """The drives past the robot's skin, its shell and its clothes, standing, mm, the furthest first."""
     from machine.body import drives, figure
     from tools.sim.strides import _out
-    wrong = [(j, w) for j, _what, w in outputs() if w]
-    print('drives turning what they drive from their gearbox: %d wrong' % len(wrong))
-    for joint, w in wrong:
-        print('  %-16s %s' % (joint, '; '.join(w)))
-    print('rods: stroke, transmission at worst in / out, lever')
-    for kind, (lo, hi), mi, mo, l0, l1 in rods():
-        print('  %-10s %+4.0f..%+3.0f deg  %4.1f / %4.1f deg  %.2f-%.2f' % (kind, lo, hi, mi, mo,
-                                                                         l0, l1))
-    stand = __import__('machine.body.figure', fromlist=['stand']).stand()
+    stand = figure.stand()
     row = dict({j: stand.get(j, 0.0) for j in figure.JOINTS},
                **{'%s_%s' % (s[0], a): 0.0 for s in figure.SEGMENTS for a in 'xyz'})
     reach = sorted(((_out(row, [j]), drives.kind(j), drives.of(j)[0]) for j in figure.JOINTS
@@ -416,6 +467,22 @@ def main(argv=None):
             '%s %+.0f' % (j, v * 1e3) for j, v in sorted(got.items(), key=lambda kv: -kv[1])
             if j.startswith(('left_', 'board_left', 'rod_left', 'spine', 'waist', 'neck', 'head'))
             and v > -TOLD_M))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
+    parser.add_argument('--worst', type=int, default=12, help='the closest pairs shown')
+    parser.add_argument('--csv', help='poses from a recording (R, recordings/*.csv)')
+    args = parser.parse_args(argv)
+    wrong = [(j, w) for j, _what, w in outputs() if w]
+    print('drives turning what they drive from their gearbox: %d wrong' % len(wrong))
+    for joint, w in wrong:
+        print('  %-16s %s' % (joint, '; '.join(w)))
+    print('rods: stroke, transmission at worst in / out, lever')
+    for kind, (lo, hi), mi, mo, l0, l1 in rods():
+        print('  %-10s %+4.0f..%+3.0f deg  %4.1f / %4.1f deg  %.2f-%.2f' % (kind, lo, hi, mi, mo,
+                                                                         l0, l1))
+    _past()
     from tools.sim import seams
     seams.main()
     print('closest pairs over %d poses, mm:' % len(poses(args.csv)))

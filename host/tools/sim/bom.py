@@ -27,60 +27,78 @@ AMOUNTS = (', m', ', kg')
 PIN_IN_M, LINE_COLS = 0.002, 78
 
 
-def parts(lib=None):
-    """[(part, count)] of the robot's purchased parts, the drives first."""
-    from machine.body import drives, linkage, mechatronics, skeleton
+def _driven(out, gearboxes):
+    """The drives' motors, gearboxes and inverters counted into `out`: the kinds driven."""
+    from machine.body import drives
     from machine.body.figure import JOINTS
-    from tools.sim import members
-    gearboxes = (mechatronics.library() if lib is None else lib)['gearboxes']
-    out = collections.Counter()
     driven = [j for j in JOINTS if not drives.passive(j)]
     for j in driven:
         frame, box, inverter = drives.STACKS[drives.kind(j)]
         out['motor %s KV %.0f' % (frame, drives.KV[frame])] += 1
         out['gearbox %s, 1:%.0f' % (box, float(gearboxes[box]['ratio']))] += 1
         out['inverter %d mm' % round(1e3 * drives.INVERTERS[inverter][0])] += 1
+    return {drives.kind(j) for j in driven}
+
+
+def _tubes(out):
+    """The carbon tubes counted into `out`, and their metres."""
+    from tools.sim import members
     rows = [(m, members.judge(*m)) for m in members.members()]
     for (name, _kind, length, _load, section, _laminate, r), _j in members.tubes(rows):
         size = (members.ACROSS_MM * r, round(1e3 * (r - math.sqrt(max(r * r - section[2] / math.pi, 0.0))), 3))   # its own wall
         sides = 1 if name.startswith(('pelvis', 'spine', 'torso', 'neck', 'boom')) else 2
         out['tube %gx%g mm' % size] += sides
         out['tube %gx%g mm, m' % size] += sides * length
-    kinds = {drives.kind(j) for j in driven}
-    for kind in linkage.RODS:
-        if kind in kinds:
-            n = len(linkage.joints(kind))
-            out['rod %g mm, bent' % (members.ACROSS_MM * linkage.ROD_R)] += n
-            out['rod end'] += 2 * n
-            out['crank, printed'] += n
-    for kind in linkage.PLANAR:
-        if kind in kinds:
-            n = len(linkage.joints(kind))
-            out['rod %g mm' % (members.ACROSS_MM * linkage.ROD_R)] += n
-            out['rod end'] += 2 * n
-            out['crank and horn, printed plates'] += 2 * n
-    for kind, (r1, r2, _off) in linkage.BELTS.items():
-        if kind in kinds:
-            n = len(linkage.joints(kind))
-            out['belt, pulleys %g/%g mm' % (members.ACROSS_MM * r1, members.ACROSS_MM * r2)] += n
-            out['pulley'] += 2 * n
-    for kind, r in linkage.BEVELS.items():
-        if kind in kinds:
-            out['bevel pair %g mm' % (members.ACROSS_MM * r)] += len(linkage.joints(kind))
-    for kind, ratio in linkage.GEARS.items():
-        if kind in kinds:
-            out['spur pair 1:%.2f' % ratio] += len(linkage.joints(kind))
-    r, half, _z = skeleton.BEARING
-    out['bearing %gx%g mm, the hips\' roll' % (members.ACROSS_MM * r, members.ACROSS_MM * half)] += 4
-    out['pin %g mm, the hips\' trunnions' % (members.ACROSS_MM * (r - PIN_IN_M))] += 4
-    out['pin %g mm, the ankles\' crosses' % (members.ACROSS_MM * skeleton.CROSS[1])] += 4
-    out['pin %g mm, the trunk\'s roll' % (members.ACROSS_MM * skeleton.TRUNK_R['spine_roll'][0])] += 2
+
+
+def _linked(out, kinds):
+    """The transmissions of the driven `kinds` counted into `out`: rods, belts, gears."""
+    from machine.body import linkage
+    from tools.sim import members
+    count = {kind: len(linkage.joints(kind)) for kind in kinds}
+    for kind in kinds.intersection(linkage.RODS):
+        out['rod %g mm, bent' % (members.ACROSS_MM * linkage.ROD_R)] += count[kind]
+        out['rod end'] += 2 * count[kind]
+        out['crank, printed'] += count[kind]
+    for kind in kinds.intersection(linkage.PLANAR):
+        out['rod %g mm' % (members.ACROSS_MM * linkage.ROD_R)] += count[kind]
+        out['rod end'] += 2 * count[kind]
+        out['crank and horn, printed plates'] += 2 * count[kind]
+    for kind in kinds.intersection(linkage.BELTS):
+        r1, r2, _off = linkage.BELTS[kind]
+        out['belt, pulleys %g/%g mm' % (members.ACROSS_MM * r1, members.ACROSS_MM * r2)] += count[kind]
+        out['pulley'] += 2 * count[kind]
+    for kind in kinds.intersection(linkage.BEVELS):
+        out['bevel pair %g mm' % (members.ACROSS_MM * linkage.BEVELS[kind])] += count[kind]
+    for kind in kinds.intersection(linkage.GEARS):
+        out['spur pair 1:%.2f' % linkage.GEARS[kind]] += count[kind]
+
+
+def _printed(out):
+    """The build's prints counted into `out`, their filament and the bonds of those that sit on a bone."""
+    from machine.body import mechatronics
     frame = mechatronics.robot().get('frame', {})
     for row in mechatronics.print_table().values():
         out['print, %s' % frame.get('print', 'printed')] += row['sides']
         out['filament %s, kg' % frame.get('print', 'printed')] += row['sides'] * row['kg']
         if row.get('bonded') and 'bond' in frame:
             out['bond, %s: a print on its bone' % frame['bond']] += row['sides']
+
+
+def parts(lib=None):
+    """[(part, count)] of the robot's purchased parts, the drives first."""
+    from machine.body import mechatronics, skeleton
+    from tools.sim import members
+    out = collections.Counter()
+    kinds = _driven(out, (mechatronics.library() if lib is None else lib)['gearboxes'])
+    _tubes(out)
+    _linked(out, kinds)
+    r, half, _z = skeleton.BEARING
+    out['bearing %gx%g mm, the hips\' roll' % (members.ACROSS_MM * r, members.ACROSS_MM * half)] += 4
+    out['pin %g mm, the hips\' trunnions' % (members.ACROSS_MM * (r - PIN_IN_M))] += 4
+    out['pin %g mm, the ankles\' crosses' % (members.ACROSS_MM * skeleton.CROSS[1])] += 4
+    out['pin %g mm, the trunk\'s roll' % (members.ACROSS_MM * skeleton.TRUNK_R['spine_roll'][0])] += 2
+    _printed(out)
     from tools.sim import bushed
     out.update(bushed.parts())                           # a joint's own bushes, where its unit's bearing falls short
     return sorted(out.items())

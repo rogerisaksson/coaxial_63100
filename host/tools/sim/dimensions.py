@@ -65,13 +65,60 @@ def _sits(kind):
         ', its inverter on the %s' % board[0].replace('_', ' ') if board else '')
 
 
+def _type_row(name, stack, kinds, spec, count):
+    """A type's row: its stack's parts, size and mass, the numbers of one drive at its gearbox's output; `spec` the
+    gearbox's, `count` the drives it has."""
+    from machine.body import drives, heat
+    frame, box, inverter = stack
+    size = drives.size(kinds[0])
+    box_ratio = float(spec['ratio'])
+    box_j = float(spec.get('input_j_share', drives.wave_box(spec).input_j_share))
+    rotor, height = drives.FRAMES[frame][:2]
+    # one on its own axis, alone on its joint: the type's numbers at its gearbox's output
+    plain = next((k for k in kinds if drives.ratio(_joint(k)) == box_ratio
+                  and drives.motors(_joint(k)) == 1), kinds[0])
+    lever = drives.ratio(_joint(plain)) / box_ratio * drives.motors(_joint(plain))
+    long = sum(length for _part, _r, length in size.parts) + (
+        drives.tall(_joint(plain)) if plain in drives.BOARDS else 0.0)
+    return ('| %s | %d | %.0f x %.0f mm, KV %.0f | %.0f mm, 1:%.0f | %d mm, %.0f A | '
+            '%.0f x %.0f | %.2f | %.0f | %.0f | %.0f | %.3f |' % (
+                name, count, rotor * 1e3, height * 1e3, size.kv, drives.BOXES[box] * 1e3,
+                box_ratio, round(1e3 * drives.INVERTERS[inverter][0]), size.rated,
+                max(size.diameter, 2.0 * size.board[1]) * 1e3, long * 1e3,
+                size.mass + size.board[0], drives.peak(_joint(plain)) / lever,
+                heat.held(_joint(plain))[0] / lever,
+                size.kv * drives.PACK_V * 6.0 / box_ratio,
+                (1.0 + box_j) * size.rotor * box_ratio ** 2))
+
+
+def _axis_row(kind, count):
+    """An axis's row, `count` drives on it."""
+    from machine.body import drives, servos
+    j = _joint(kind)
+    clamp = min(servos.SERVO[kind][0], servos.CLAMPED * drives.peak(j))
+    return '| %s | %d | %s | %s | %.1f | %.0f | %.0f | %.0f |' % (
+        kind.replace('_', ' '), count, _sits(kind), _through(kind), drives.ratio(j), drives.peak(j), clamp,
+        drives.speed(j))
+
+
+def _bare_row(kind, count):
+    """The row of an axis no drive turns, `count` joints of it: its spring or its stop."""
+    from machine.body import drives
+    stiff, _damp, rest = drives.passive(_joint(kind)) or (None, 0.0, 0.0)
+    return '| %s | %d | %s |' % (
+        kind.replace('_', ' ').replace('foot', 'toes'), count,
+        'a spring, %.0f N m/rad about %.0f deg' % (stiff, rest) if stiff is not None
+        else 'a stop, at %.0f deg' % rest)
+
+
 def text(lib=None, rows=None):
     """The page."""
-    from machine.body import drives, heat, mechatronics, servos
+    from machine.body import drives, mechatronics
     from machine.body.figure import JOINTS
     gearboxes = (mechatronics.library() if lib is None else lib)['gearboxes']
     rows = types() if rows is None else rows
-    driven = [j for j in JOINTS if not drives.passive(j)]
+    every = [drives.kind(j) for j in JOINTS]
+    driven = [drives.kind(j) for j in JOINTS if not drives.passive(j)]
     out = ['# Dimensions (written by host/tools/sim/dimensions.py, not by hand)', '',
            'The robot\'s axes by drive type: %d driven on %d type%s, %d without a drive.'
            % (len(driven), len(rows), '' if len(rows) == 1 else 's', len(JOINTS) - len(driven)),
@@ -81,28 +128,7 @@ def text(lib=None, rows=None):
            '| type | drives | motor | gearbox | inverter | stack mm | kg | peak N m | holds N m '
            '| deg/s | rotor kg m2 |',
            '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
-    for name, (frame, box, inverter), kinds in rows:
-        size = drives.size(kinds[0])
-        b_spec = gearboxes[box]
-        box_ratio = float(b_spec['ratio'])
-        box_j = float(b_spec.get('input_j_share', drives.wave_box(b_spec).input_j_share))
-        rotor, stack = drives.FRAMES[frame][:2]
-        count = sum(1 for j in driven if drives.kind(j) in kinds)
-        # one on its own axis, alone on its joint: the type's numbers at its gearbox's output
-        plain = next((k for k in kinds if drives.ratio(_joint(k)) == box_ratio
-                      and drives.motors(_joint(k)) == 1), kinds[0])
-        lever = drives.ratio(_joint(plain)) / box_ratio * drives.motors(_joint(plain))
-        long = sum(length for _part, _r, length in size.parts) + (
-            drives.tall(_joint(plain)) if plain in drives.BOARDS else 0.0)
-        out.append('| %s | %d | %.0f x %.0f mm, KV %.0f | %.0f mm, 1:%.0f | %d mm, %.0f A | '
-                   '%.0f x %.0f | %.2f | %.0f | %.0f | %.0f | %.3f |' % (
-                       name, count, rotor * 1e3, stack * 1e3, size.kv, drives.BOXES[box] * 1e3,
-                       box_ratio, round(1e3 * drives.INVERTERS[inverter][0]), size.rated,
-                       max(size.diameter, 2.0 * size.board[1]) * 1e3, long * 1e3,
-                       size.mass + size.board[0], drives.peak(_joint(plain)) / lever,
-                       heat.held(_joint(plain))[0] / lever,
-                       size.kv * drives.PACK_V * 6.0 / box_ratio,
-                       (1.0 + box_j) * size.rotor * box_ratio ** 2))
+    out += [_type_row(name, stack, kinds, gearboxes[stack[1]], sum(map(driven.count, kinds))) for name, stack, kinds in rows]
     out += ['',
             "A stack its inverter's disc, its outrunner and its gearbox on one axis; kg",
             "with the inverter. Peak at the gearbox's output at the inverter's amps;",
@@ -114,22 +140,10 @@ def text(lib=None, rows=None):
         out += ['', '### Type %s' % name, '',
                 '| axis | drives | sits | through | ratio | peak N m | clamp N m | deg/s |',
                 '| --- | --- | --- | --- | --- | --- | --- | --- |']
-        for kind in sorted(kinds, key=lambda k: -drives.peak(_joint(k))):
-            j = _joint(kind)
-            clamp = min(servos.SERVO[kind][0], servos.CLAMPED * drives.peak(j))
-            out.append('| %s | %d | %s | %s | %.1f | %.0f | %.0f | %.0f |' % (
-                kind.replace('_', ' '), sum(1 for d in driven if drives.kind(d) == kind),
-                _sits(kind), _through(kind), drives.ratio(j), drives.peak(j), clamp,
-                drives.speed(j)))
+        out += [_axis_row(kind, driven.count(kind)) for kind in sorted(kinds, key=lambda k: -drives.peak(_joint(k)))]
     bare = sorted({drives.kind(j) for j in JOINTS if drives.passive(j)})
     out += ['', '### No drive', '', '| axis | joints | held by |', '| --- | --- | --- |']
-    for kind in bare:
-        stiff, damp, rest = drives.passive(_joint(kind)) or (None, 0.0, 0.0)
-        out.append('| %s | %d | %s |' % (
-            kind.replace('_', ' ').replace('foot', 'toes'),
-            sum(1 for j in JOINTS if drives.kind(j) == kind),
-            'a spring, %.0f N m/rad about %.0f deg' % (stiff, rest) if stiff is not None
-            else 'a stop, at %.0f deg' % rest))
+    out += [_bare_row(kind, every.count(kind)) for kind in bare]
     return '\n'.join(out) + '\n'
 
 

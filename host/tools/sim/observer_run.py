@@ -57,6 +57,34 @@ POL_GAP = 40
 SWEPT_A, HELD_A, SWEPT_HZ = (5.0, 10.0, 20.0, 35.0, 45.0, 50.0, 58.0), 35.0, (60.0, 150.0, PLL_HZ, 600.0, 1200.0, 2500.0)
 
 
+def _laid(d, params, m, x, pll_hz):
+    """The drive `d` told the motor's parameters and its loops' gains, its first angle OFF_RAD off the rotor's `m`."""
+    d.params(r=params.r, ld=params.ld, lq=params.lq,
+             **{'lambda': params.lam},
+             pole_pairs=float(params.poles),
+             inj_volts=V_INJ, inj_periods=1,
+             eps_gain=H.eps_gain(V_INJ, m.ld0, m.lq),
+             i_max=80.0, i_trip=140.0,
+             w_lo=W_LO * x['omega_e'], w_hi=W_HI * x['omega_e'],
+             **H.loop_gains(params.r, params.ld, I_LOOP_HZ),
+             **H.pll_gains(pll_hz, 2 * H.TS))
+    d.setpoints(id_ref=0.0, iq_ref=0.0)
+    d.set_theta(2.0 + OFF_RAD)
+
+
+def _poled(d, m, vdc, noise):
+    """Polarity pulses, the pi ambiguity injection cannot resolve: whether the angle was turned half round."""
+    theta_hat = d.state()['theta_hat']
+    d.setpoints(pol_volts=6.0, pol_periods=8, pol_gap=POL_GAP)
+    d.mode(H.POLARITY)
+    H.run(d, m, (2 * 8 + 2 * POL_GAP + 4) * H.TS, vdc=vdc, noise=noise)
+    s = d.state()
+    flipped = s['pol_neg'] > s['pol_pos']
+    d.set_theta(theta_hat + math.pi if flipped else theta_hat)
+    d.setpoints(pol_volts=0.0, pol_periods=0, pol_gap=0)
+    return flipped
+
+
 def spin(params, iq, seconds=0.35, vdc=VDC, pll_hz=PLL_HZ, noise=0.02,
          prop=True, *, lib=None):
     """Hold `iq` from standstill and report what the observer did."""
@@ -81,40 +109,20 @@ def spin(params, iq, seconds=0.35, vdc=VDC, pll_hz=PLL_HZ, noise=0.02,
             reached[0] = True
             steady[0] = max(steady[0], err)
     try:
-        d.params(r=params.r, ld=params.ld, lq=params.lq,
-                 **{'lambda': params.lam},
-                 pole_pairs=float(params.poles),
-                 inj_volts=V_INJ, inj_periods=1,
-                 eps_gain=H.eps_gain(V_INJ, m.ld0, m.lq),
-                 i_max=80.0, i_trip=140.0,
-                 w_lo=W_LO * x['omega_e'], w_hi=W_HI * x['omega_e'],
-                 **H.loop_gains(params.r, params.ld, I_LOOP_HZ),
-                 **H.pll_gains(pll_hz, 2 * H.TS))
-        d.setpoints(id_ref=0.0, iq_ref=0.0)
-        d.set_theta(2.0 + OFF_RAD)
+        _laid(d, params, m, x, pll_hz)
         d.mode(H.SENSORLESS)
         H.run(d, m, INJECTED_S, vdc=vdc, noise=noise)      # injection finds the axis
-
-        # Polarity pulses: the pi ambiguity injection cannot resolve.
-        theta_hat = d.state()['theta_hat']
-        d.setpoints(pol_volts=6.0, pol_periods=8, pol_gap=POL_GAP)
-        d.mode(H.POLARITY)
-        H.run(d, m, (2 * 8 + 2 * POL_GAP + 4) * H.TS, vdc=vdc, noise=noise)
-        s = d.state()
-        flipped = s['pol_neg'] > s['pol_pos']
-        d.set_theta(theta_hat + math.pi if flipped else theta_hat)
-        d.setpoints(pol_volts=0.0, pol_periods=0, pol_gap=0)
+        flipped = _poled(d, m, vdc, noise)
         d.mode(H.SENSORLESS)
         H.run(d, m, RESTED_S, vdc=vdc, noise=noise)      # settle after the pulse
         d.setpoints(iq_ref=iq)
         tripped = H.run(d, m, seconds, vdc=vdc, noise=noise, watch=track)
-        s = d.state()
         wm = m.omega / params.poles
         return {
             'iq': iq, 'tripped': tripped,
             'rpm': wm * 60.0 / (2.0 * math.pi),
             'f_e': m.omega / (2.0 * math.pi),
-            'omega': m.omega, 'omega_hat': s['omega_hat'],
+            'omega': m.omega, 'omega_hat': d.state()['omega_hat'],
             'worst_rad': worst[0],
             'worst_deg': math.degrees(worst[0]),
             'steady_deg': math.degrees(steady[0]),

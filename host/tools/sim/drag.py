@@ -110,51 +110,77 @@ def offed(seed=SEED):
     return s['g'], passed, OFF_S
 
 
+class _Soles:
+
+    """Each sole's slide over a walk: s borne, mm slid, friction over load, mm/s as the law senses it; a let-go sole's drag."""
+
+    def __init__(self, g):
+        import numpy as np
+        world = g['world']
+        m = world.model
+        self.g, self.world, self.step_s = g, world, float(m.opt.timestep)
+        self.feet = [[m.body(side + part).id for part in ('_foot', '_toes')] for side in ('left', 'right')]
+        self.weight = float(m.body_subtreemass[m.body('pelvis').id]) * abs(float(m.opt.gravity[1]))
+        self.sums, self.scuff = np.zeros((2, 5)), [0.0, 0.0]
+
+    def sole_cells(self):
+        """A pass read: a cell a sole."""
+        import numpy as np
+        s, stance, cells = self.g['s'], self.g['ask']['stance'], []
+        for k, (borne, pull, slide) in enumerate(soles(self.world, self.feet)):
+            sensed = float(np.hypot(*(s['feet'][k]['J6'] @ s['v'])[[3, 5]]))
+            speed = float(np.hypot(slide[0], slide[2]))
+            if not stance[k]:
+                # a sole the law let go that still bears: its friction's impulse and its peak
+                self.scuff[0] += pull * self.step_s
+                self.scuff[1] = max(self.scuff[1], pull)
+            if borne > BEARS * self.weight:
+                self.sums[k] += (1.0, speed, pull / borne, sensed, 0.0)
+            cells.append('%s %4.0f N %4.0f %6.1f (%6.1f)' % ('S' if stance[k] else '-', borne, pull,
+                                                              1e3 * speed, 1e3 * sensed))
+        return cells
+
+    def sole_rows(self):
+        """The walk's, a row a sole."""
+        import numpy as np
+        sums, passes = self.sums, np.maximum(self.sums[:, 0], 1.0)
+        return [[round(1e-3 * float(sums[k, 0]), 2), round(float(sums[k, 1]), 1),
+                 round(1e3 * float(sums[k, 1] / passes[k]), 2), round(float(sums[k, 2] / passes[k]), 3),
+                 round(1e3 * float(sums[k, 3] / passes[k]), 2)] for k in range(2)]
+
+
+def _row(g, now, cells):
+    """A pass's row at `now` s: what the robot does, its tilt, its soles' `cells`, the law's loads, plans and swings."""
+    from machine.law import modal
+    from machine.process import sprung
+    a, acc = g['a'], g['a'][modal.SOLE_ACC].reshape(2, 3)
+    return ('%7.3f %-10s %4.1f | %s | %s | law N %3.0f %3.0f plans %3.0f %3.0f swing %.2f %.2f heel %.2f %.2f '
+            'acc %+5.1f %+5.1f %+5.1f, %+5.1f %+5.1f %+5.1f' % (
+                now, sprung.doing(g)[:10], sprung.tilt(g), cells[0], cells[1], *g['loads'],
+                *g.get('got', {}).get('bears', (0.0, 0.0)), *a[modal.SWINGS], *a[modal.HEELED], *acc[0], *acc[1]))
+
+
 def walked(case, rows=0, span=(0.0, 1e9)):
     """A case's reading: {fell, tilt deg, went m, soles [[s borne, mm slid, mm/s, friction over load, mm/s as the
     law senses it]], rows}: the robot walked, each sole read a pass (`soles`)."""
     import numpy as np
-    from machine.law import modal
     from machine.process import sprung
     g, passed, last = offed(int(case[4:] or SEED)) if case.startswith('off') else looped(case)
-    world = g['world']
-    m, d = world.model, world.data
-    feet = [[m.body(side + part).id for part in ('_foot', '_toes')] for side in ('left', 'right')]
-    pelvis = m.body('pelvis').id
-    weight = float(m.body_subtreemass[pelvis]) * abs(float(m.opt.gravity[1]))
-    tilt, fell, told, sums, first = 0.0, None, [], np.zeros((2, 5)), d.xpos[pelvis].copy()
-    scuff = [0.0, 0.0]
+    d, under = g['world'].data, _Soles(g)
+    pelvis = g['world'].model.body('pelvis').id
+    tilt, fell, told, first = 0.0, None, [], d.xpos[pelvis].copy()
     while g['t'] < last and fell is None:
         now = float(g['t'])
         fell = passed()
         tilt = max(tilt, float(sprung.tilt(g)))
         if fell is None and tilt > HELD_DEG:
             fell = 'tilted at %.3f s' % now
-        s, ask, cells = g['s'], g['ask'], []
-        for k, (borne, pull, slide) in enumerate(soles(world, feet)):
-            sensed = float(np.hypot(*(s['feet'][k]['J6'] @ s['v'])[[3, 5]]))
-            speed = float(np.hypot(slide[0], slide[2]))
-            if not ask['stance'][k]:
-                # a sole the law let go that still bears: its friction's impulse and its peak
-                scuff[0] += pull * float(m.opt.timestep)
-                scuff[1] = max(scuff[1], pull)
-            if borne > BEARS * weight:
-                sums[k] += (1.0, speed, pull / borne, sensed, 0.0)
-            cells.append('%s %4.0f N %4.0f %6.1f (%6.1f)' % ('S' if ask['stance'][k] else '-', borne, pull,
-                                                              1e3 * speed, 1e3 * sensed))
+        cells = under.sole_cells()
         if rows and span[0] <= now <= span[1] and int(round(now * 1000)) % rows == 0:
-            a, acc = g['a'], g['a'][modal.SOLE_ACC].reshape(2, 3)
-            told.append('%7.3f %-10s %4.1f | %s | %s | law N %3.0f %3.0f plans %3.0f %3.0f swing %.2f %.2f heel %.2f %.2f '
-                        'acc %+5.1f %+5.1f %+5.1f, %+5.1f %+5.1f %+5.1f' % (
-                            now, sprung.doing(g)[:10], sprung.tilt(g), cells[0], cells[1], *g['loads'],
-                            *g.get('got', {}).get('bears', (0.0, 0.0)), *a[modal.SWINGS], *a[modal.HEELED], *acc[0], *acc[1]))
-    passes = np.maximum(sums[:, 0], 1.0)
+            told.append(_row(g, now, cells))
     went = float(np.hypot(*(d.xpos[pelvis] - first)[[0, 2]]))
     return {'fell': fell, 'tilt': round(tilt, 1), 'went': round(went, 3), 'rows': told,
-            'scuff_ns': round(scuff[0], 2), 'scuff_n': round(scuff[1], 1),
-            'soles': [[round(1e-3 * float(sums[k, 0]), 2), round(float(sums[k, 1]), 1),
-                       round(1e3 * float(sums[k, 1] / passes[k]), 2), round(float(sums[k, 2] / passes[k]), 3),
-                       round(1e3 * float(sums[k, 3] / passes[k]), 2)] for k in range(2)]}
+            'scuff_ns': round(under.scuff[0], 2), 'scuff_n': round(under.scuff[1], 1), 'soles': under.sole_rows()}
 
 
 def line(name, got):
@@ -163,6 +189,15 @@ def line(name, got):
                      for side, row in zip('lr', got['soles']))
     return '%-22s tilt %4.1f  %.2f m  %s%s' % (name, got['tilt'], got['went'], each,
                                                '  FELL: %s' % got['fell'] if got['fell'] else '')
+
+
+def _told(job, text):
+    """A case's run told: its line and its rows, or what it said dying."""
+    got = next((ln[5:] for ln in (text or '').splitlines() if ln.startswith('DRAG ')), None)
+    print(line(job.name, json.loads(got)) if got else '%-22s no run: %s' % (
+        job.name, (text or 'out of time')[-300:].replace('\n', ' | ')), flush=True)
+    for row in (json.loads(got)['rows'] if got else []):
+        print('    ' + row, flush=True)
 
 
 def main(argv=None):
@@ -192,11 +227,7 @@ def main(argv=None):
                        str(args.start), '--to', str(args.to), '--one', tree, case], timeout=900.0)
             for case in cases for tree in trees]
     for job, text, _code, _s in focus.relay(work, batons=args.jobs):
-        got = next((ln[5:] for ln in (text or '').splitlines() if ln.startswith('DRAG ')), None)
-        print(line(job.name, json.loads(got)) if got else '%-22s no run: %s' % (
-            job.name, (text or 'out of time')[-300:].replace('\n', ' | ')), flush=True)
-        for row in (json.loads(got)['rows'] if got else []):
-            print('    ' + row, flush=True)
+        _told(job, text)
     return 0
 
 

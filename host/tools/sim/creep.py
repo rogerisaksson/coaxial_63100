@@ -216,6 +216,22 @@ def line(name, got):
                                        '  FELL %.1f' % got['fell'] if got['fell'] else '')
 
 
+def _told(job, text, args):
+    """A case's run told: its line or its JSON, its pairs' rows where asked, or what it said of itself dying."""
+    got = next((ln[6:] for ln in (text or '').splitlines() if ln.startswith('CREEP ')), None)
+    if not got:
+        print('%-24s no run: %s' % (job.name, (text or 'out of time')[-300:].replace('\n', ' | ')), flush=True)
+        return
+    if args.json:
+        print(json.dumps(dict(json.loads(got), case=job.name)), flush=True)
+        return
+    print(line(job.name, json.loads(got)), flush=True)
+    for pair, dim, mu, solref, solimp, r, kbi in json.loads(got)['rows'] if args.rows else []:
+        print('    %-34s dim %d  mu %s  solref %s  solimp %s\n        R %s\n        K, B, imp %s' % (
+            '/'.join(pair), dim, mu, solref, solimp, ['%.3g' % v for v in r],
+            [['%.4g' % v for v in row] for row in kbi]), flush=True)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('cases', nargs='*', help='cases: %s' % ', '.join([*BENCH, *LODGE]))
@@ -241,16 +257,7 @@ def main(argv=None):
                       [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', tree, case], timeout=900.0)
             for case in cases for tree in trees]
     for job, text, _code, _s in focus.relay(work, batons=args.jobs):
-        got = next((ln[6:] for ln in (text or '').splitlines() if ln.startswith('CREEP ')), None)
-        if got and args.json:
-            print(json.dumps(dict(json.loads(got), case=job.name)), flush=True)
-            continue
-        print(line(job.name, json.loads(got)) if got else '%-24s no run: %s' % (
-            job.name, (text or 'out of time')[-300:].replace('\n', ' | ')), flush=True)
-        for pair, dim, mu, solref, solimp, r, kbi in (json.loads(got)['rows'] if got and args.rows else []):
-            print('    %-34s dim %d  mu %s  solref %s  solimp %s\n        R %s\n        K, B, imp %s' % (
-                '/'.join(pair), dim, mu, solref, solimp, ['%.3g' % v for v in r],
-                [['%.4g' % v for v in row] for row in kbi]), flush=True)
+        _told(job, text, args)
     return 0
 
 

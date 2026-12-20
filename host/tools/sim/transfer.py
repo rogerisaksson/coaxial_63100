@@ -58,13 +58,75 @@ def under(m, d, mj, body, root):
     return math.inf, '-'
 
 
+def _short(name):
+    """A side's body or joint said short."""
+    return name.replace('left_', 'L').replace('right_', 'R')
+
+
+def _borne(rub):
+    """Each of PARTS: its load, N, its shear over what its friction holds, its slip, m/s, off the contacts `rub` by body."""
+    parts = []
+    for name, bodies in PARTS:
+        fn, ft, slip, mu = (sum(rub.get(b, (0.0,) * 4)[k] for b in bodies) for k in range(4))
+        seen = sum(b in rub for b in bodies)
+        ratio = ft / (mu / max(seen, 1) * fn) if fn > 1e-6 and mu > 0.0 else 0.0
+        parts.append('%s %4.0f %.2f %.3f' % (name, fn, ratio, slip))
+    return parts
+
+
+def _limbs(m, d, mj):
+    """Each of REACHING: its height over what is under it, and that."""
+    root = m.body_rootid[m.body('pelvis').id]
+    return ['%s %.3f %s' % (_short(name), *under(m, d, mj, m.body(name).id, root)) for name in REACHING]
+
+
+def _targets(m, d, cmd, joints):
+    """Each of `joints`: its drive's target against its angle, deg."""
+    return ['%s %+.0f/%+.0f' % (_short(n), math.degrees(cmd['target'].get(n, 0.0)),
+                                math.degrees(float(d.qpos[m.jnt_qposadr[m.joint(n).id]]))) for n in joints]
+
+
+def _balanced(m, d):
+    """(the way the robot's pelvis faces, level; its centre of mass ahead of its feet's middle that way, m; how far over its
+    left foot that is, 0 over the right)."""
+    import numpy as np
+    pelvis = m.body('pelvis').id
+    R = d.xmat[pelvis].reshape(3, 3)
+    ahead = R[:, 2] * np.array([1.0, 0.0, 1.0])
+    ahead /= np.linalg.norm(ahead)
+    lf, rf = d.xpos[m.body('left_foot').id], d.xpos[m.body('right_foot').id]
+    feet, com = 0.5 * (lf + rf), d.subtree_com[m.body_rootid[pelvis]]
+    across = np.array([ahead[2], 0.0, -ahead[0]])
+    return ahead, float((com - feet) @ ahead), float((com - rf) @ across / ((lf - rf) @ across))
+
+
+def _values(g, names):
+    """{name: the step's ask's value, else the law's own, nan without either} of `names`."""
+    import numpy as np
+    step_ask = g.get('ask') or {}
+    return {k: np.asarray(step_ask.get(k, g.get(k, np.nan)), float) for k in names}
+
+
+def _asks(ask, names):
+    """`names`' values out of `ask`, each said."""
+    import numpy as np
+    return ['%s %s' % (k, ' '.join('%+.2f' % v for v in np.ravel(ask[k]))) for k in names]
+
+
+def _outs(outs, names):
+    """The latent's output fields `names`, each said, one of its parts a name each."""
+    import numpy as np
+    return ['%s %s' % (k, ' '.join('%s %+.3f' % (n, float(np.ravel(v)[0])) for n, v in outs[k].items())
+                       if isinstance(outs[k], dict) else ' '.join('%+.3f' % v for v in np.ravel(outs[k])))
+            for k in names]
+
+
 def reading(window, every, asked=(), joints=ARMS, said=(), seat=None, chained=False, *, latent=()):
     """`each(s)`: a row every `every` s within `window` (s, s) - the parts' loads, shears and slips, the limbs'
     heights over what is under them, `joints`' targets and angles, the centre of mass ahead of the feet, the law's
     ask's fields `asked`, the step's ask's or the law's values `said`; on the seat geom `seat` as test_chair_seated
     measures it (`sat`); the closed chains' own lines on the pass (`chained`, `chain_trace.bodily` and
     `kinematics`); the latent's output fields named (`latent`, its OUT's)."""
-    import numpy as np
     from machine.process import introspect, sprung
     from machine.stack import chain
     tap, at = introspect.Tap(), [window[0]]
@@ -80,43 +142,14 @@ def reading(window, every, asked=(), joints=ARMS, said=(), seat=None, chained=Fa
             return
         at[0] = g['t'] + every
         world = g['world']
-        m, d, mj = world.model, world.data, world._mj
-        rub, root = snap['rubbing'], m.body_rootid[m.body('pelvis').id]
-        parts = []
-        for name, bodies in PARTS:
-            fn, ft, slip, mu = (sum(rub.get(b, (0.0,) * 4)[k] for b in bodies) for k in range(4))
-            seen = sum(b in rub for b in bodies)
-            ratio = ft / (mu / max(seen, 1) * fn) if fn > 1e-6 and mu > 0.0 else 0.0
-            parts.append('%s %4.0f %.2f %.3f' % (name, fn, ratio, slip))
-        limbs = []
-        for name in REACHING:
-            far, hit = under(m, d, mj, m.body(name).id, root)
-            limbs.append('%s %.3f %s' % (name.replace('left_', 'L').replace('right_', 'R'), far, hit))
-        cmd = snap['drives']['cmd']
-        arms = ['%s %+.0f/%+.0f' % (n.replace('left_', 'L').replace('right_', 'R'),
-                                    math.degrees(cmd['target'].get(n, 0.0)),
-                                    math.degrees(float(d.qpos[m.jnt_qposadr[m.joint(n).id]]))) for n in joints]
-        ask = snap['impedance']['ask']
-        told = ['%s %s' % (k, ' '.join('%+.2f' % v for v in np.ravel(ask[k]))) for k in asked]
-        step_ask = g.get('ask') or {}
-        told += ['%s %s' % (k, ' '.join('%+.2f' % v for v in np.ravel(np.asarray(step_ask.get(k, g.get(k, np.nan)), float))))
-                 for k in said]
-        R = d.xmat[m.body('pelvis').id].reshape(3, 3)
-        ahead = R[:, 2] * np.array([1.0, 0.0, 1.0])
-        ahead /= np.linalg.norm(ahead)
-        lf, rf = d.xpos[m.body('left_foot').id], d.xpos[m.body('right_foot').id]
-        feet, com = 0.5 * (lf + rf), d.subtree_com[m.body_rootid[m.body('pelvis').id]]
-        across = np.array([ahead[2], 0.0, -ahead[0]])
-        over = float((com - rf) @ across / ((lf - rf) @ across))
+        m, d = world.model, world.data
+        ahead, com_ahead, over = _balanced(m, d)
         step = 'chain' if chain.chained(g.get('ask') or {'stance': (False, False)}) else 'upright'
-        outs = snap['latent']['out']
-        told += ['%s %s' % (k, ' '.join('%s %+.3f' % (n, float(np.ravel(v)[0])) for n, v in outs[k].items())
-                            if isinstance(outs[k], dict) else ' '.join('%+.3f' % v for v in np.ravel(outs[k])))
-                 for k in latent]
+        told = _asks(snap['impedance']['ask'], asked) + _asks(_values(g, said), said) + _outs(snap['latent']['out'], latent)
         told += [sat(m, d, seat, ahead)] if seat else []
         print('ROW %.3f %-20s %-7s | %s | %s | %s | %+.3f %.2f | %s' % (
-            g['t'], sprung.doing(g), step, '  '.join(parts), '  '.join(limbs), ' '.join(arms),
-            float((com - feet) @ ahead), over, '  '.join(told)))
+            g['t'], sprung.doing(g), step, '  '.join(_borne(snap['rubbing'])), '  '.join(_limbs(m, d, world._mj)),
+            ' '.join(_targets(m, d, snap['drives']['cmd'], joints)), com_ahead, over, '  '.join(told)))
         if chained:
             from tools.cores import step as glue
             from tools.sim import chain_trace
@@ -195,47 +228,57 @@ def chair(each):
     return s
 
 
-def trial(each, scene, wobble):
-    """test_chair_seated's trial as it steps it (`_run_trial`): `scene` chair_behind on its own or the lodge's loose
-    chair in the room, laid turned `wobble` rad, half a second, sit_chair, its hold HOLD_S once seated, rise_chair till
-    it stands on its soles' share or RISE_S - `each(s)` after every step: the session."""
-    import numpy as np
-    import test_chair_seated as seated
-    from machine.law import modal
+def _sat(s, each, until, hold_s):
+    """The session stepped till the robot has sat `hold_s`, or to `until` s or its fall: when its sit was held, None where
+    it was not."""
     from machine.process import sprung, worker
-    from machine.world import physics, room
-    room_on, at = scene == 'lodge', (room.CHAIR_AT if scene == 'lodge' else None)
-    physics.ROOM, physics.SIGHT = float(room_on), 0.0
-    s = worker.session()
-    if not room_on:
-        worker.apply(s, {'scenario': scene})
-    g = s['g']
-    m, d = g['world'].model, g['world'].data
-    if wobble:
-        q, cw, sw = d.qpos[3:7].copy(), np.cos(wobble / 2.0), np.sin(wobble / 2.0)
-        d.qpos[3:7] = (q[0] * cw - q[2] * sw, q[1] * cw + q[3] * sw, q[2] * cw + q[0] * sw, q[3] * cw - q[1] * sw)
-        g['world']._mj.mj_forward(m, d)
-    for _ in range(STOOD):
-        worker.stepped(s)
-        each(s)
-    worker.apply(s, {'say': 'sit_chair', **({'at': at} if at else {})})
-    held, until = None, (LODGE_S if room_on else 10.0) + seated.HOLD_S
+    g, held = s['g'], None
     while g['t'] < until and s['fallen_at'] is None and s['epoch'] == 0:
         worker.stepped(s)
         each(s)
         if held is None and sprung.doing(g) == 'seated' and g.get('played') is None:
             held = g['t']
-        if held is not None and g['t'] > held + seated.HOLD_S:
+        if held is not None and g['t'] > held + hold_s:
             break
+    return held
+
+
+def _rose(s, each, rise_s, share):
+    """The session stepped till the robot stands on its soles with `share` of its weight on them, or for `rise_s`."""
+    from machine.law import modal
+    from machine.process import sprung, worker
+    g = s['g']
+    t0, weight = g['t'], float(g['fr'][modal.WEIGHT])
+    while g['t'] < t0 + rise_s and s['fallen_at'] is None and s['epoch'] == 0:
+        worker.stepped(s)
+        each(s)
+        if (sprung.doing(g) in ('stand', 'rest') and g.get('played') is None and g['t'] >= t0 + 1.0
+                and sum(g['loads']) / weight >= share):
+            break
+
+
+def trial(each, scene, wobble):
+    """test_chair_seated's trial as it steps it (`_run_trial`): `scene` chair_behind on its own or the lodge's loose
+    chair in the room, laid turned `wobble` rad, half a second, sit_chair, its hold HOLD_S once seated, rise_chair till
+    it stands on its soles' share or RISE_S - `each(s)` after every step: the session."""
+    import test_chair_seated as seated
+    from machine.process import worker
+    from machine.world import physics, room
+    from tools.sim.engram_scenes import apply_wobble
+    room_on = scene == 'lodge'
+    physics.ROOM, physics.SIGHT = float(room_on), 0.0
+    s = worker.session()
+    if not room_on:
+        worker.apply(s, {'scenario': scene})
+    apply_wobble(s['g']['world'], wobble)
+    for _ in range(STOOD):
+        worker.stepped(s)
+        each(s)
+    worker.apply(s, {'say': 'sit_chair', **({'at': room.CHAIR_AT} if room_on else {})})
+    held = _sat(s, each, (LODGE_S if room_on else 10.0) + seated.HOLD_S, seated.HOLD_S)
     if s['fallen_at'] is None and held is not None:
         worker.apply(s, {'say': 'rise_chair'})
-        t0, weight = g['t'], float(g['fr'][modal.WEIGHT])
-        while g['t'] < t0 + seated.RISE_S and s['fallen_at'] is None and s['epoch'] == 0:
-            worker.stepped(s)
-            each(s)
-            if (sprung.doing(g) in ('stand', 'rest') and g.get('played') is None and g['t'] >= t0 + 1.0
-                    and sum(g['loads']) / weight >= seated.BOUNDS['rise_soles_min_frac']):
-                break
+        _rose(s, each, seated.RISE_S, seated.BOUNDS['rise_soles_min_frac'])
     print('held at %s, rise said %s' % (held, 'yes' if held is not None else 'no'))
     return s
 

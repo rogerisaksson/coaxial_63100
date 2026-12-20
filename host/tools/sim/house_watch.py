@@ -95,12 +95,10 @@ class Watch:
                 round(max(abs(r[1]) for r in was), 2), round(sum(r[2] for r in was) / len(was), 2),
                 round(math.remainder(h - was[0][3], math.tau) / max(g['t'] - was[0][0], EVERY_S), 2))
 
-    def _read(self):
-        from machine.process import sprung, worker
-        g, d, m = self.g, self.world.data, self.world.model
-        if g['t'] - self.read < EVERY_S:
-            return
-        angles, dt = worker.told(self.s)['angles'], g['t'] - self.read
+    def _swung(self, angles, dt):
+        """Each joint group's fastest swing, when and at what, and its sweep, off the robot's `angles` `dt` s on."""
+        from machine.process import sprung
+        g = self.g
         for name, joints in GROUPS.items():
             for j in joints:
                 v = float(angles.get(j, 0.0))
@@ -108,19 +106,32 @@ class Watch:
                     self.fast[name] = abs(v - self.last.get(j, v)) / dt
                     self.when[name] = (round(g['t'], 2), j, sprung.doing(g), (g.get('_errand') or {}).get('phase'))
                 self.lo[name], self.hi[name] = min(self.lo.get(name, v), v), max(self.hi.get(name, v), v)
-        held = dict(zip(self.driven, g['bus'][2]['alpha']))
-        for name, joints in GROUPS.items():
-            self.held[name] = self.held.get(name, 0.0) + dt * float(max((held.get(j, 0.0) for j in joints), default=0.0) > 0.0)
-        self.last, self.read = {j: float(angles.get(j, 0.0)) for js in GROUPS.values() for j in js}, g['t']
-        if self.trace is not None and str(sprung.doing(g)).startswith(TRACED) and (
-                not self.trace or g['t'] - self.trace[-1][0] >= TRACE_S):
-            self.trace.append(_row(g, d, m))
+
+    def _bumped(self):
+        """What of the furniture the robot touches now, the first time in a phase."""
+        g, d, m = self.g, self.world.data, self.world.model
         phase = (g.get('_errand') or {}).get('phase')
         for k in range(d.ncon):
             a, b = int(d.contact[k].geom1), int(d.contact[k].geom2)
             for f, o in ((a, b), (b, a)):
                 if f in self.furn and o in self.robot_own:
                     self.bumps.setdefault('%s@%s' % (m.geom(f).name, phase), round(g['t'], 2))
+
+    def _read(self):
+        from machine.process import sprung, worker
+        g = self.g
+        if g['t'] - self.read < EVERY_S:
+            return
+        angles, dt = worker.told(self.s)['angles'], g['t'] - self.read
+        self._swung(angles, dt)
+        held = dict(zip(self.driven, g['bus'][2]['alpha']))
+        for name, joints in GROUPS.items():
+            self.held[name] = self.held.get(name, 0.0) + dt * float(max((held.get(j, 0.0) for j in joints), default=0.0) > 0.0)
+        self.last, self.read = {j: float(angles.get(j, 0.0)) for js in GROUPS.values() for j in js}, g['t']
+        if self.trace is not None and str(sprung.doing(g)).startswith(TRACED) and (
+                not self.trace or g['t'] - self.trace[-1][0] >= TRACE_S):
+            self.trace.append(_row(g, self.world.data, self.world.model))
+        self._bumped()
 
     def spasm(self):
         return {name: (round(self.fast.get(name, 0.0)), round(self.hi.get(name, 0.0) - self.lo.get(name, 0.0)),

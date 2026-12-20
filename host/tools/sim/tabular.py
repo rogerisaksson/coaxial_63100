@@ -80,40 +80,35 @@ def read_frame(path, usecols=None, dtype=None, keep_default_na=True, gpu=None):
     return lib.read_csv(path, **kw)
 
 
+def _floats(wanted, column, count, defaults):
+    """{column: float64 ndarray} of the `wanted` that are numbers, `column(name)` an array each, and `defaults`' over
+    `count` rows where there is none."""
+    out = {}
+    for col in wanted:
+        try:
+            out[col] = column(col)
+        except (ValueError, TypeError):
+            continue
+    for col, val in defaults.items():
+        if col not in out:
+            out[col] = np.full(count, float(val), dtype=np.float64)
+    return out
+
+
 def numeric_columns(path, names=None, defaults=None, gpu=None):
     """{column: float64 ndarray} from `path` via `read_frame`, filling `defaults` when absent."""
     lib = df_lib(gpu)
-    defaults = defaults or {}
     if lib is not None:
         frame = read_frame(path, gpu=gpu)
         present = set(frame.columns)
         wanted = [c for c in (names if names is not None else frame.columns) if c in present]
-        out = {}
-        n = len(frame)
-        for col in wanted:
-            try:
-                out[col] = np.asarray(to_numpy(frame[col]), dtype=np.float64)
-            except (ValueError, TypeError):
-                continue
-        for col, val in defaults.items():
-            if col not in out:
-                out[col] = np.full(n, float(val), dtype=np.float64)
-        return out
+        return _floats(wanted, lambda col: np.asarray(to_numpy(frame[col]), dtype=np.float64), len(frame), defaults or {})
     with open(path, encoding='utf-8') as f:
         rows = list(csv.DictReader(f))
     if not rows:
         return {}
     wanted = [c for c in (names if names is not None else rows[0].keys()) if c in rows[0]]
-    out = {}
-    for col in wanted:
-        try:
-            out[col] = np.array([float(r[col]) for r in rows], dtype=np.float64)
-        except (ValueError, TypeError):
-            continue
-    for col, val in defaults.items():
-        if col not in out:
-            out[col] = np.full(len(rows), float(val), dtype=np.float64)
-    return out
+    return _floats(wanted, lambda col: np.array([float(r[col]) for r in rows], dtype=np.float64), len(rows), defaults or {})
 
 
 def read_rows(path, gpu=None):
