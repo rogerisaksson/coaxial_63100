@@ -32,8 +32,8 @@ COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
 #: The ornithopter's sweep along the runway (`sweep.opened`, as the helicopter's `SWEEP`): four trips at its dive's
 #: ceiling, a figure on each leg out at 16-19 m/s - a double flip, a double roll, a leg inverted, two piro-flips at
 #: 400 deg/s; nothing struck.
-SWEEP = (COURSE_PITCH, 4, ((6.0, 1.0, (('flip', -2.0),)), (90.0, 1.0, (('roll', 2.0),)),
-                          (187.0, 1.4, (('nose', -1.0),)), (284.0, 1.0, (('flip', -2.0), ('turn', 400.0)))), 3.0)
+SWEEP = (COURSE_PITCH, 4, ((0, 6.0, 1.0, (('flip', -2.0),)), (1, 6.0, 1.0, (('roll', 2.0),)),
+                          (2, 6.0, 1.4, (('nose', -1.0),)), (3, 6.0, 1.0, (('flip', -2.0), ('turn', 400.0)))), 3.0)
 
 __all__ = [
     'AFT_Z', 'BLADE_PITCH', 'BODY_CDA', 'CARD', 'COOLING', 'DRIVES', 'FLOOR_M', 'FOOT_M',

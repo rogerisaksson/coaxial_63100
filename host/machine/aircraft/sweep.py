@@ -78,14 +78,23 @@ def track(trips=1, high=HIGH_M):
     return smoothed(course.laid([(x, h, z) for a, across, h in points for x, z in [airfield.placed(a, across)]], []))
 
 
+def leg_out(leg):
+    """Where the sweep's leg out `leg` begins along its line, m: the first from home, each after it from
+    BACK_M, its turns and its leg back on - its figures laid by it, on a leg and never in a turn whatever its
+    TURN_M (`figured`)."""
+    back = BACK_M - OUT_M
+    trip = 2.0 * math.pi * TURN_M + back
+    return float(leg > 0) * (-OUT_M + trip + (leg - 1) * (trip + back))
+
+
 def figured(route, now, out, along, figures):
-    """The sweep's row `out` with the figure it is in: each of `figures` (where along the line it begins, m,
-    its seconds, its row fields) begun once the craft is `along` that far, its fields in the row till its
-    seconds are flown - whole turns at its rate, whatever the speed it is taken at."""
+    """The sweep's row `out` with the figure it is in: each of `figures` (the leg out it is flown on, m into
+    that leg, its seconds, its row fields) begun once the craft is `along` that far, its fields in the row till
+    its seconds are flown - whole turns at its rate, whatever the speed it is taken at."""
     lap = route['lap']
     begun = lap.setdefault('figures', {})
-    for k, (at, seconds, fields) in enumerate(figures):
-        if along >= at and now - begun.setdefault(k, now) < seconds:
+    for k, (leg, into, seconds, fields) in enumerate(figures):
+        if along >= leg_out(leg) + into and now - begun.setdefault(k, now) < seconds:
             out = dict(out, **dict(fields))
     return out
 
