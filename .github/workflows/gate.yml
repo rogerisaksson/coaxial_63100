@@ -131,10 +131,11 @@ jobs:
           constraints: host/constraints.txt     # one version a distribution, as on the desk and in the Linux containers
           editable: host
       # The robot's C as the newest push to main built it on this kind of machine (host/tools/dev/carried.py): a
-      # library is named by its sources' digest, so what this tree changed is built and the rest taken.
+      # library is named by its sources', its headers' and its flags' digest - a Python's own headers too -, so what
+      # this tree changed is built and the rest taken, whichever Python.
       - id: carried
         working-directory: host
-        run: echo "key=$(python tools/dev/carried.py key)-avx2-py${{ matrix.python }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(python tools/dev/carried.py key)-avx2" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
         with:
           path: build/hosttest
@@ -275,7 +276,7 @@ jobs:
       - id: carried
         shell: bash
         working-directory: host
-        run: echo "key=$(python tools/dev/carried.py key)-${{ steps.held.outputs.isa || 'own' }}-py${{ matrix.python }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(python tools/dev/carried.py key)-${{ steps.held.outputs.isa || 'own' }}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
         with:
           path: build/hosttest
