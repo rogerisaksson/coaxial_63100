@@ -137,6 +137,24 @@
 (defstunt inv_piro
   (base inverted) (turn PIRO_TURN_DEG_S) (height 1.5m) (pace 4.0m_s))
 
+; The deck-line: flipped inverted high, an inverted hurricane round the funnel's circle a metre up, smacked to a stand
+; inverted - a free stop, braked at 4.5 g, the frame stood up into it -, side-on tic-tocs, a half piro-flip scooped
+; upright and a piro tic-toc low (chaos). The disc's room caps the tilt lower: at 0.5 m a smack took 2.5 s.
+(defstunt hurricane
+  (base inverted) (height 1.0m) (lean 30.0m_s2) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S) (home 0.0))
+
+(defstunt smack
+  (base hurricane) (slide 0.0m_s) (turn 0.0deg_s) (speed 0.0m_s) (lined 0.0) (lean 45.0m_s2))
+
+(defstunt side_toc
+  (base high) (nose -3.0) (height 1.2m))
+
+(defstunt scoop
+  (base high) (flip -2.0) (turn PIRO_TURN_DEG_S) (height 1.2m))
+
+(defstunt chaos
+  (base high) (nose -2.0) (turn PIRO_TURN_DEG_S) (height 1.0m))
+
 (defstunt tictoc
   (base high) (nose -2.0) (height 1.5m))
 
@@ -174,6 +192,13 @@
   (stage double-flip (stunt snap_double_flip) (duration 0.667s) (ramp 0.0s))
   (stage catch (stunt catch_high) (duration 0.3s) (ramp 0.0s) (gate held))
   (stage double-roll (stunt snap_double_roll) (duration 0.667s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage flip-in (stunt snap_in) (duration 0.25s) (ramp 0.0s))
+  (stage hurricane (stunt hurricane) (duration LAP_S) (ramp 0.3s))
+  (stage smack (stunt smack) (duration 0.9s) (ramp 0.0s))
+  (stage side-toc (stunt side_toc) (duration 1.8s) (ramp 0.0s))
+  (stage scoop (stunt scoop) (duration 0.25s) (ramp 0.0s))
+  (stage chaos (stunt chaos) (duration 1.8s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
   (stage level (stunt hover) (duration 0.6s) (ramp 0.5s) (gate held))
   (stage full_tilt (stunt sky) (duration 1.4s) (ramp 0.0s))
