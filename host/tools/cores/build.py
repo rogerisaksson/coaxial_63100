@@ -91,15 +91,16 @@ def _own(flag):
     """The flags this host's own instruction sets are built with: `flag` (native) where its compiler takes that
     without a word, else the widest of the robot's x86-64 targets the compiler lists the processor's sets for.
     GCC 14 and 15 spell native on a processor with AVX10.1 as an option they then warn of themselves, in every
-    core's build - and a core is built with no warning. Asked of the compiler once a host and compiler, kept
-    beside the libraries."""
+    core's build - and a core is built with no warning. Asked of the compiler once a host, kept beside the
+    libraries."""
+    # Kept by the processor's sets alone: a process with no compiler - a child shown none - builds nothing, and
+    # asks for the libraries by the flags they were built with.
+    kept = os.path.join(OUT, OWN % hashlib.sha1(('%s %s' % (flag, _host())).encode()).hexdigest()[:12])
+    with suppress(OSError), open(kept, encoding='ascii') as f:
+        return tuple(f.read().split())
     cc = find_cc()
     if cc is None or not os.path.isfile(cc):
         return (flag,)
-    key = hashlib.sha1(('%s %s %s %s' % (cc, os.path.getmtime(cc), flag, _host())).encode()).hexdigest()[:12]
-    kept = os.path.join(OUT, OWN % key)
-    with suppress(OSError), open(kept, encoding='ascii') as f:
-        return tuple(f.read().split())
     named = (flag,)
     with suppress(OSError, subprocess.SubprocessError):
         if 'warning' in _said(cc, flag, '-x', 'c', '-fsyntax-only', os.devnull).stderr:
