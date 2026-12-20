@@ -7,8 +7,7 @@ Every offline suite is to run on every platform; a row here is one that does not
 its reason and its way off the list (tests/test_spread.py); a suite's tolerance, pin or check is never loosened to
 keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm64 macOS (M1, GCC 15), each once.
 """
-from tools.dev.suites_named import (AERO_CORE, CONTROLLER, DAQ_API, DOCKS, ERRANDS, GAZE, HOTSWAP, LEAP, MPPI_CORE,
-                                    NATIVE, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_GRIP, SIGHT, VECTORIZED,
+from tools.dev.suites_named import (CONTROLLER, DAQ_API, DOCKS, ERRANDS, GAZE, HOTSWAP, LEAP, NATIVE, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_GRIP, SIGHT, VECTORIZED,
                                     VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER, VIEWS_KITTY, VIEWS_STUTTERS)
 from tools.dev.suites_views import DRAWN
 
@@ -23,10 +22,6 @@ _JUMP = ("the standing jump's 5 ms hold leaves the floor on x86-64 and not on ar
 _ROOMS = ("the thigh knuckle's room carries its load at 0.983 of the margin on arm64, where x86-64's holds: a "
           'parting of the prints\' finite elements on arm64',
           "the solve's arm64 bits traced against x86-64's (the numerics lane), the parting's cause fixed")
-#: A core whose checks read its machine code in GNU's objdump's words, which macOS's own objdump spaces otherwise.
-_OBJDUMP = ("the branchless checks read the core's disassembly as GNU's objdump prints it; macOS's own puts spaces "
-            "after an address's colon, and they read no code there",
-            'branch fix/macos-cores landing (counted as both print it); then this row goes')
 #: A suite that renders the robot's eyes through MuJoCo's own renderer.
 _CGL = ("MuJoCo's renderer asks CGL for a pixel format the macOS runner's virtual display does not offer "
         '(CGLError: invalid pixel format)',
@@ -34,7 +29,8 @@ _CGL = ("MuJoCo's renderer asks CGL for a pixel format the macOS runner's virtua
 #: A suite that draws the robot as CAD (`suites_views.DRAWN`): its part draws it first, on one baton.
 _DRAWN = ("slow there, held on arm64 Linux instead (the user's call): the robot's OCCT drawings, cold, take 332 to "
           "368 s on the macOS runner against 82 on arm64 Linux, and a part that holds one ends past the reference's",
-          'the drawings made as fast on macOS, or carried between runs warm, then measured there again')
+          "the drawings' read-out made as fast on macOS (cad.told, 3fff6d1ab on feat/meshes-abreast), measured there "
+          'again')
 #: A suite that holds the wall's time on three processors.
 _THREE = 'on the macOS runner of three processors'
 
@@ -51,7 +47,6 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
         **dict.fromkeys(DRAWN, _DRAWN),
         LEAP: _JUMP,
         VIEWS_BUILT: _ROOMS,
-        AERO_CORE: _OBJDUMP, MPPI_CORE: _OBJDUMP,
         GAZE: _CGL, VIEWS_FRONT: _CGL, SIGHT: _CGL, VIEWS_STUTTERS: _CGL,
         NATIVE_SYSID: ("the native board's identification ran 1868 s alone %s, 100 s on x86-64: past any part's "
                        'time' % _THREE,
