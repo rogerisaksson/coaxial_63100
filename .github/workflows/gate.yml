@@ -105,7 +105,6 @@ jobs:
   # machine_detector.parts). Every part reports: with fail-fast the first red cancelled the others and their verdict
   # went unseen for weeks.
   host:
-    name: host (x86-64, ${{ matrix.python }}, ${{ matrix.part }}/${{ matrix.n }})
     if: ${{ !inputs.probe }}
     needs: workflow
     runs-on: ubuntu-latest
@@ -244,7 +243,6 @@ jobs:
   # says so). A suite that does not hold on a platform yet is listed with its reason (host/tools/dev/spread_left.py).
   # SME2 is emulated on a desk alone (run_tests.py --linux --arch arm64 --isa sme2): hours under QEMU.
   arch:
-    name: arch (${{ matrix.platform }}, ${{ matrix.python }}, ${{ matrix.part }}/${{ matrix.n }})
     if: ${{ !inputs.probe }}
     needs: workflow
     runs-on: ${{ matrix.runner }}

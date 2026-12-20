@@ -185,7 +185,7 @@ def behind(sha):
 
 def covered(job, jobs):
     """Whether the gate's `job` (host, firmware, arch) ended green in a run's `jobs` (gh run view --json jobs): each
-    of its name - 'host (x86-64, 3.12, 3/11)', 'firmware (Release)', 'arch (arm64, 3.14, 2/4)' - completed green, one
+    of its name - 'host (3.12, 3, 11)', 'firmware (Release)', 'arch (arm64, ubuntu-24.04-arm, sve2, 3.14, 2, 4)' - completed green, one
     at least."""
     own = [j for j in jobs if str(j.get('name', '')).split(' (')[0] == job]
     return bool(own) and all(j.get('status') == 'completed' and j.get('conclusion') == 'success' for j in own)

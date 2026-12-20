@@ -210,10 +210,10 @@ def test_the_last_green_commit_is_the_reference(report):
     report.check("a line a name: the commit, how far HEAD is past it, its subject; 'none green' where none",
                  len(lines) == 2 and head[:8] in lines[0] and '0 commits behind HEAD' in lines[0]
                  and lines[1].startswith('ci: gate') and 'none green' in lines[1], lines)
-    jobs = [{'name': 'host (x86-64, 3.12, 1/11)', 'status': 'completed', 'conclusion': 'success'},
-            {'name': 'host (x86-64, 3.12, 2/11)', 'status': 'completed', 'conclusion': 'failure'},
+    jobs = [{'name': 'host (3.12, 1, 11)', 'status': 'completed', 'conclusion': 'success'},
+            {'name': 'host (3.12, 2, 11)', 'status': 'completed', 'conclusion': 'failure'},
             {'name': 'firmware (Release)', 'status': 'completed', 'conclusion': 'success'},
-            {'name': 'arch (avx512, 3.14, 1/1)', 'status': 'completed', 'conclusion': 'cancelled'}]
+            {'name': 'arch (avx512, ubuntu-latest, avx512, 3.14, 1, 2)', 'status': 'completed', 'conclusion': 'cancelled'}]
     report.check("a job green in a run where each of its name ended green, one at least; the newest run by its time",
                  not ci.covered('host', jobs) and ci.covered('firmware', jobs) and not ci.covered('arch', jobs)
                  and not ci.covered('probe', jobs) and ci.newest(None, ('a', '1', 1), ('b', '2', 2)) == ('b', '2', 2)

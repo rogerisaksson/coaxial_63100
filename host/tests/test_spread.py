@@ -163,6 +163,8 @@ def test_a_machine_runs_what_the_gate_lays(report):
              '--on ${{ matrix.platform }} --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }}')
     report.check("gate.yml's matrices, seed and command lines off the plan", all(w in gate for w in wired),
                  [w for w in wired if w not in gate])
+    named = [line.strip() for line in gate.splitlines() if line.startswith('    name:') and '${{' in line]
+    report.check("no job named of its matrix: a job its if skips shows the name as written", not named, named)
     asked = set(re.findall(r'needs\.workflow\.outputs\.(\w+)', gate))
     given = set(re.findall(r'^      (\w+): \$\{\{ steps\.laid\.outputs\.\1 \}\}$', gate, re.M))
     report.check("every output of the workflow job a job reads is one it gives, every one it lays", asked <= given
