@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools import REPO
 from tools.cores.build import OUT
+from tools.cores.compiler import find_cc
 from tools.dev.readme import MARKS, RESULTS
 from tools.dev.suites import ROOT
 from tools.dev.verified import RUN_TESTS
@@ -112,6 +113,18 @@ def _area(source):
     return '/'.join(bits[:2]) if bits[0] == 'board' else bits[0]
 
 
+def gcov_tool(cc=None):
+    """The gcov of the compiler the cores are built with (`compiler.find_cc`, `cc` where told): beside it, named as it
+    is - gcc-15's gcov-15, where macOS's own gcov is LLVM's and reads none of GNU's conditions -; 'gcov' else."""
+    cc = cc or find_cc()
+    if cc:
+        folder, name = os.path.split(cc)
+        own = os.path.join(folder, name.replace('gcc', 'gcov', 1)) if name.startswith('gcc') else ''
+        if own and os.path.isfile(own):
+            return own
+    return 'gcov'
+
+
 def gcov_json(gcov, notes, cwd, decided=None):
     """[(source, {line: count})] out of gcov's JSON for `notes` (a .gcda or .gcno); into `decided`, where given,
     {source: {(line, decision, condition, outcome): whether it was shown to decide}} - each condition's two
@@ -154,7 +167,7 @@ def c_lines():
     the union over the libraries that compiled it."""
     hit, decided = {}, {}
     for gcda in glob.glob(os.path.join(OUT, '*.gcda')):
-        for source, counts in gcov_json('gcov', os.path.basename(gcda), OUT, decided):
+        for source, counts in gcov_json(gcov_tool(), os.path.basename(gcda), OUT, decided):
             if _area(source) not in FIRMWARE + EMULATION:
                 continue
             seen = hit.setdefault(source, {})

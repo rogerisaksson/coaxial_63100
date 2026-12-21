@@ -125,7 +125,7 @@ def _check_a_condition_is_shown_to_decide(report):
                        capture_output=True)
         subprocess.run([os.path.join(top, 't.exe')], cwd=top, check=True)
         seen = {}
-        cover.gcov_json('gcov', 't.gcda', top, seen)
+        cover.gcov_json(cover.gcov_tool(cc), 't.gcda', top, seen)
     shown = [v for rows in seen.values() for v in rows.values()]
     missed = sorted(k for rows in seen.values() for k, v in rows.items() if not v)
     report.check("a decision's six outcomes read, five shown to decide, the third condition's true not",
