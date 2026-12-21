@@ -144,6 +144,11 @@ jobs:
           path: build/hosttest
           key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
           restore-keys: ${{ steps.carried.outputs.key }}-
+      - uses: actions/cache/restore@v6
+        with:
+          path: .cache/compiled
+          key: meshes-${{ github.run_id }}
+          restore-keys: meshes-
       # numpy's AVX2 paths on every runner, as on the desk and the EPYC 7763: on AVX-512 (Xeon 8370C/8573C,
       # EPYC 9V45/9V74) numpy sent tan, asin, acos, atan2, exp and log to SVML, a last bit apart from the libm
       # the robot's C calls, and its wrench magnified it past the robot's twins' bounds (5.33e-05 N m of
@@ -158,12 +163,21 @@ jobs:
           NPY_DISABLE_CPU_FEATURES: X86_V4 AVX512_ICL AVX512_SPR
           COAXIAL_ISA: avx2
       - if: always() && needs.workflow.outputs.carry
-        run: echo "${{ steps.carried.outputs.key }}" > build/hosttest/carried.key && tar -cf carried.tar -C build hosttest
+        run: |
+          echo "${{ steps.carried.outputs.key }}" > build/hosttest/carried.key && tar -cf carried.tar -C build hosttest
+          python3 host/tools/dev/carried.py pack-meshes .cache/compiled meshes.tar
       - if: always() && needs.workflow.outputs.carry
         uses: actions/upload-artifact@v7
         with:
           name: carried-x86-64-${{ matrix.part }}
           path: carried.tar
+          retention-days: 1
+      - if: always() && needs.workflow.outputs.carry
+        uses: actions/upload-artifact@v7
+        with:
+          name: carried-meshes-${{ matrix.part }}
+          path: meshes.tar
+          if-no-files-found: ignore
           retention-days: 1
       - if: failure()
         env:
@@ -285,6 +299,11 @@ jobs:
           path: build/hosttest
           key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
           restore-keys: ${{ steps.carried.outputs.key }}-
+      - uses: actions/cache/restore@v6
+        with:
+          path: .cache/compiled
+          key: meshes-${{ github.run_id }}
+          restore-keys: meshes-
       - run: python tools/dev/run_tests.py --offline --on ${{ matrix.platform }} --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }} ${{ inputs.measure && '--measure' || '' }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
         shell: bash
         working-directory: host
@@ -329,16 +348,39 @@ jobs:
       - id: laid
         shell: bash
         run: |
-          shopt -s nullglob
-          set -- "$RUNNER_TEMP"/carried/carried.tar "$RUNNER_TEMP"/carried/*/carried.tar
-          [ $# -gt 0 ] || { echo "::notice::no builds of ${{ matrix.platform }} carried"; exit 0; }
-          python3 host/tools/dev/carried.py union build/hosttest "$@"
+          tars=()
+          for f in "$RUNNER_TEMP"/carried/carried.tar "$RUNNER_TEMP"/carried/*/carried.tar; do
+            [ -f "$f" ] && tars+=("$f")
+          done
+          [ ${#tars[@]} -gt 0 ] || { echo "::notice::no builds of ${{ matrix.platform }} carried"; exit 0; }
+          python3 host/tools/dev/carried.py union build/hosttest "${tars[@]}"
           echo "key=$(cat build/hosttest/carried.key)" >> "$GITHUB_OUTPUT"
       - if: steps.laid.outputs.key
         uses: actions/cache/save@v6
         with:
           path: build/hosttest
           key: ${{ steps.laid.outputs.key }}-${{ github.run_id }}
+      - if: matrix.platform == 'x86-64'
+        uses: actions/download-artifact@v7
+        with:
+          pattern: carried-meshes-*
+          path: ${{ runner.temp }}/carried-meshes
+      - if: matrix.platform == 'x86-64'
+        id: meshes
+        shell: bash
+        run: |
+          mtars=()
+          for f in "$RUNNER_TEMP"/carried-meshes/meshes.tar "$RUNNER_TEMP"/carried-meshes/*/meshes.tar; do
+            [ -f "$f" ] && mtars+=("$f")
+          done
+          [ ${#mtars[@]} -gt 0 ] || exit 0
+          python3 host/tools/dev/carried.py union-meshes .cache/compiled "${mtars[@]}"
+          echo "kept=1" >> "$GITHUB_OUTPUT"
+      - if: steps.meshes.outputs.kept
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/compiled
+          key: meshes-${{ github.run_id }}
 
   # Watch for macOS MacCloud queue stalls once the host jobs free free-tier slots: if every non-macOS job completed
   # and macOS jobs stay queued with zero steps while free-tier slots are open, cancel the stuck queue so

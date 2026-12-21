@@ -1,5 +1,9 @@
 """The head for the terminal: its parts welded to light meshes, kept on disk, drawn in Braille."""
+import contextlib
+import functools
+import hashlib
 import os
+import threading
 from typing import Any
 
 import numpy as np
@@ -12,10 +16,39 @@ _HIDDEN_HEAD = frozenset({
 })
 
 
+@functools.lru_cache(maxsize=4)
+def _source_digest(*paths: str) -> str:
+    """Content digest of `paths` so cached terminal head meshes stay portable across checkouts with fresh mtimes."""
+    h = hashlib.sha256()
+    for path in paths:
+        h.update(os.path.basename(path).encode('utf-8'))
+        with open(path, 'rb') as f:
+            h.update(f.read())
+    return h.hexdigest()[:16]
+
+
+def _save_npz(path: str, **arrays: Any) -> None:
+    """Write `arrays` to `path` atomically via a per-thread temp file and `os.replace`."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f'{path}.{os.getpid()}.{threading.get_ident()}.npz'
+    try:
+        savez: Any = np.savez
+        savez(tmp, **arrays)
+        try:
+            os.replace(tmp, path)
+        except PermissionError:
+            if not os.path.isfile(path):
+                raise
+    finally:
+        with contextlib.suppress(OSError):
+            if os.path.exists(tmp):
+                os.remove(tmp)
+
+
 def term_cache_path(tag, extra):
-    import hashlib
     from tools.render import face_cranium as fc_m, face_laid as fl_m
-    sig = f'{_TERM_VER}|{tag}|{fc_m.cache_key()}|{extra}|{os.path.getmtime(fl_m.__file__):.3f}|{os.path.getmtime(fc_m.__file__):.3f}'
+    src = _source_digest(fl_m.__file__, fc_m.__file__, __file__)
+    sig = f'{_TERM_VER}|{tag}|{fc_m.cache_key()}|{extra}|{src}'
     h = hashlib.sha256(sig.encode()).hexdigest()[:16]
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     return os.path.join(root, '.cache', 'compiled', f'face_{tag}_{h}.npz')
@@ -65,9 +98,7 @@ def _welded_parts(path, names, sh_c):
     neck, collar = ({k: v for k, v in np_all.items() if (k in worn) == on} for on in (False, True))
     meshes = weld_part_mesh(head, z0, HEAD_GRID_M), weld_part_mesh(neck, z0, NECK_GRID_M), weld_part_mesh(collar, sh_c, COLLAR_GRID_M)
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        savez: Any = np.savez
-        savez(path, **{f'{n}_{s}': arr for (n, _p), mesh in zip(names, meshes) for s, arr in zip('ctum', mesh)})
+        _save_npz(path, **{f'{n}_{s}': arr for (n, _p), mesh in zip(names, meshes) for s, arr in zip('ctum', mesh)})
     except OSError:
         pass
     return [(n, p, (), z0, 0.0, mesh) for (n, p), mesh in zip(names, meshes)]
@@ -122,8 +153,7 @@ def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None)
             nrm, reach = smooth(pos_c, idx).astype(np.float32), float(np.linalg.norm(pos_c, axis=1).max())
             got = (pos_c, nrm, uv.astype(np.float32), mat.astype(np.uint32), idx.astype(np.uint32), reach)
             try:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                np.savez(path, pos=got[0], nrm=got[1], uv=got[2], mat=got[3], idx=got[4], reach=np.array([reach]))
+                _save_npz(path, pos=got[0], nrm=got[1], uv=got[2], mat=got[3], idx=got[4], reach=np.array([reach]))
             except OSError:
                 pass
         if len(_TERM_CACHE) >= 8:

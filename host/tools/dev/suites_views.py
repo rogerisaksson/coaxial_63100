@@ -31,3 +31,5 @@ DRAWN = (GROUND, GYNOID, RENDER, VIEWS_BARED, VIEWS_CLOTHES,
          VIEWS_DRAWING, VIEWS_FACE, VIEWS_FRONT, VIEWS_HUMANOID,
          VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_MOTION,
          VIEWS_PROMPT, VIEWS_SEAT)
+#: Every suite that renders the coaxial robot or opens the front page (`run_tests._drawn` pre-warms meshes ahead of them).
+WARM_DRAWN = DRAWN + (VIEWS_FLOOR, VIEWS_INSET, VIEWS_KITTY, VIEWS_STUTTERS, VIEWS_TERMINAL)

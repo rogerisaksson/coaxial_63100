@@ -8,7 +8,10 @@ import contextlib
 import functools
 import json
 import os
+import platform
+import sys
 import threading
+import time
 from typing import Any
 
 from coaxial.graphics import head_coax
@@ -16,8 +19,28 @@ from machine.body import mechatronics
 
 #: The tree's files a build's links were last drawn from, beside the links.
 SOURCES_JSON = 'mecha_coax_%s_sources.json'
+#: Cross-process build claim marker beside the cached links: prevents sibling processes from unlinking limbs mid-read.
+LOCK_NAME = 'mecha_coax_%s.building'
+#: Polling intervals (s) for same-process threads, sibling processes, and stale-marker grace window.
+THREAD_POLL_S, PROCESS_POLL_S, UNWRITTEN_S = 0.05, 0.2, 2.0
 #: The array a limb's links carry the files their drawing read in.
 _SOURCES = '_sources'
+#: Guards `ACTIVE_MARKERS`: markers held by threads of this process.
+ACTIVE_LOCK = threading.RLock()
+ACTIVE_MARKERS: dict[str, int] = {}
+
+
+def _forked():
+    """Reset inherited lock state in a forked child so sibling markers belong to their own creator."""
+    if not ACTIVE_LOCK._is_owned():  # pyright: ignore[reportAttributeAccessIssue]
+        ACTIVE_LOCK._at_fork_reinit()  # pyright: ignore[reportAttributeAccessIssue]
+    own = threading.get_ident()
+    for marker in [m for m, builder in ACTIVE_MARKERS.items() if builder != own]:
+        del ACTIVE_MARKERS[marker]
+
+
+if sys.platform != 'win32':
+    os.register_at_fork(after_in_child=_forked)
 
 
 def listed_at(build=None):
@@ -113,24 +136,128 @@ def laid(name, draw):
     _written(at, draw(), sourced.read())
 
 
+def _unmarked(marker):
+    """Remove `marker` when no sibling holds the file open."""
+    with contextlib.suppress(OSError):
+        os.remove(marker)
+
+
+def _entered(marker):
+    """Claim `marker` for the calling thread when no other thread in this process holds it."""
+    with ACTIVE_LOCK:
+        free = marker not in ACTIVE_MARKERS
+        if free:
+            ACTIVE_MARKERS[marker] = threading.get_ident()
+    return free
+
+
+def _left(marker):
+    """Release `marker` from this process's active thread table."""
+    with ACTIVE_LOCK:
+        ACTIVE_MARKERS.pop(marker, None)
+
+
+def _made(marker, stamp):
+    """Atomically publish `marker` containing `stamp` (`pid@node`), returning False if already claimed."""
+    tmp = '%s.%d.%d' % (marker, os.getpid(), threading.get_ident())
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            f.write(stamp)
+        try:
+            os.link(tmp, marker)
+        except (FileExistsError, PermissionError):
+            return False
+        except OSError:
+            fd = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            try:
+                f = os.fdopen(fd, 'w', encoding='utf-8')
+            except BaseException:
+                os.close(fd)
+                raise
+            with f:
+                f.write(stamp)
+        return True
+    except (FileExistsError, PermissionError):
+        return False
+    except BaseException:
+        _left(marker)
+        raise
+    finally:
+        _unmarked(tmp)
+
+
+def _nobodys(marker):
+    """Whether `marker`'s creator process is gone or stale, clearing abandoned locks after crashes."""
+    from tools.dev.census import alive_since
+    try:
+        written = os.path.getmtime(marker)
+        with open(marker, encoding='utf-8') as f:
+            pid, _at, host = f.read().partition('@')
+    except OSError:
+        return False
+    here = host == platform.node() and pid.isdigit()
+    if here and int(pid) == os.getpid():
+        with ACTIVE_LOCK:
+            if marker not in ACTIVE_MARKERS:
+                return True
+    if not pid and written > 0.0 and (time.time() - written) < UNWRITTEN_S:
+        return False
+    return not here or not alive_since(int(pid), written)
+
+
+def _claimed(marker):
+    """Elect one builder across threads and processes; waiters return False once `whole_at()` exists."""
+    os.makedirs(head_coax.CACHE_DIR, exist_ok=True)
+    stamp = '%d@%s' % (os.getpid(), platform.node())
+    while True:
+        if os.path.isfile(whole_at()):
+            return False
+        if not _entered(marker):
+            time.sleep(THREAD_POLL_S)
+            continue
+        if _made(marker, stamp):
+            if os.path.isfile(whole_at()):
+                _unmarked(marker)
+                _left(marker)
+                return False
+            return True
+        _left(marker)
+        if os.path.isfile(whole_at()):
+            return False
+        if _nobodys(marker):
+            _unmarked(marker)
+        time.sleep(PROCESS_POLL_S)
+
+
 def whole(names):
-    """`{key: (corners, triangles, uv, materials)}` of every limb of `names` in their order, kept whole: the limbs not
-    kept drawn side by side, each in a process of its own (`abreast`), the files they read listed for the next."""
+    """`{key: (corners, triangles, uv, materials)}` of every limb of `names` in their order, kept whole: one elected
+    builder draws missing limbs side by side (`abreast`), writes the source list and whole cache atomically, and cleans
+    up limb files before releasing the build lock so concurrent readers never hit missing limb files."""
     from coaxial.graphics import abreast
     path = whole_at()
     if os.path.isfile(path):
         return _read(path)[0]
-    at = {name: limb_at(name) for name in names}
-    abreast.run({name: head_coax.LIMB_CODE % name for name, p in at.items() if not os.path.isfile(p)})
-    got: dict[str, Any] = {}
-    sources: set[str] = set()
-    for p in at.values():
-        links, used = _read(p)
-        got.update(links)
-        sources.update(used)
-    _list(sorted(sources))
-    _written(whole_at(), got)
-    for p in at.values():                       # another process may read one this moment: its own to take away
-        with contextlib.suppress(OSError):
-            os.remove(p)
-    return got
+    marker = os.path.join(head_coax.CACHE_DIR, LOCK_NAME % mechatronics.cache_id())
+    if not _claimed(marker):
+        return _read(whole_at())[0]
+    try:
+        path = whole_at()
+        if os.path.isfile(path):
+            return _read(path)[0]
+        at = {name: limb_at(name) for name in names}
+        abreast.run({name: head_coax.LIMB_CODE % name for name, p in at.items() if not os.path.isfile(p)})
+        got: dict[str, Any] = {}
+        sources: set[str] = set()
+        for p in at.values():
+            links, used = _read(p)
+            got.update(links)
+            sources.update(used)
+        _list(sorted(sources))
+        _written(whole_at(), got)
+        for p in at.values():
+            with contextlib.suppress(OSError):
+                os.remove(p)
+        return got
+    finally:
+        _unmarked(marker)
+        _left(marker)

@@ -140,3 +140,39 @@ def test_a_drawing_is_kept_by_what_it_read(report):
                  and mecha_kept.limb_at('arm').endswith('%s_arm.npz' % mecha_kept.sig()))
     report.check('a limb drawn in a process heard from its start',
                  head_coax.LIMB_CODE.startswith('from tools.render import sourced; sourced.begin(); '))
+    import subprocess
+    import sys
+    race = (
+        'import os, sys, time; import numpy as np\n'
+        'from coaxial.graphics import abreast, head_coax, mecha_kept\n'
+        'head_coax.CACHE_DIR = sys.argv[1]\n'
+        'builds = [0]\n'
+        'def fake_run(codes, on_done=lambda _n: None):\n'
+        '    builds[0] += 1\n'
+        '    time.sleep(0.25)\n'
+        '    arr = np.zeros((1, 3)), np.zeros((1, 3), int), np.zeros((1, 2)), np.zeros(1, np.uint32)\n'
+        '    for name in codes:\n'
+        '        mecha_kept._written(mecha_kept.limb_at(name), {name: arr}, ["tools/render/sourced.py"])\n'
+        'abreast.run = fake_run\n'
+        'got = mecha_kept.whole(("trunk", "arm"))\n'
+        'print("%d:%s" % (builds[0], ",".join(sorted(got))), flush=True)\n'
+    )
+    host_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONPATH=host_dir)
+    with tempfile.TemporaryDirectory() as cache_dir:
+        procs = [subprocess.Popen([sys.executable, '-X', 'utf8', '-c', race, cache_dir],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+                 for _ in range(8)]
+        try:
+            outs = [p.communicate(timeout=30) for p in procs]
+        finally:
+            for p in procs:
+                if p.poll() is None:
+                    p.kill()
+                    p.wait()
+        left = [n for n in os.listdir(cache_dir) if n.endswith('.building') or '_trunk.npz' in n or '_arm.npz' in n]
+    lines = [o[0].strip() for o in outs]
+    report.check('eight processes racing on cold mecha_kept.whole elect one builder with zero missing-limb errors',
+                 all(p.returncode == 0 for p in procs) and lines.count('1:arm,trunk') == 1
+                 and lines.count('0:arm,trunk') == 7 and not left,
+                 (lines, [o[1][-120:] for o in outs if o[1]], left))

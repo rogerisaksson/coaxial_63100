@@ -30,7 +30,7 @@ from tools.dev.runner import results
 from tools.dev.scope import plan, hold_model, release_model
 from tools.dev.suites import ALL_SUITES, ARITHMETIC, BENCHMARKS, DEFAULT_SUITES, NEEDS_BOARD, ROOT, SHARDED, STRUCTURES
 from tools.dev.suites_named import CONFORMANCE, LIVE_MODEL
-from tools.dev.suites_views import DRAWN
+from tools.dev.suites_views import WARM_DRAWN
 from tools.target import find_board
 
 
@@ -184,7 +184,7 @@ def _hosted(args, suites, pool):
         k, n = args.part
         print('part %d of %d%s: %d suites - %s' % (k, n, ' on %s, seed %d' % (args.on, args.seed) if args.on else '',
                                                    len(suites), ', '.join(suites)), flush=True)
-    if pool is None and set(suites) & set(DRAWN):
+    if pool is None and set(suites) & set(WARM_DRAWN):
         _drawn()
 
 

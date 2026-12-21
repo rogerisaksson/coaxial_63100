@@ -210,6 +210,27 @@ def test_a_run_carries_what_it_built(report):
     report.check("the key's stem: c, the system, the processor, the compiler's digest; gate.yml restores and keeps it",
                  len(stem) == 4 and stem[0] == 'c' and len(stem[3]) == 12 and gate.count(wired[0]) == 2
                  and all(w in gate for w in wired), (stem, [w for w in wired if w not in gate]))
+    with tempfile.TemporaryDirectory() as top:
+        src_a, src_b, out_m = (os.path.join(top, d) for d in ('a', 'b', 'out'))
+        os.makedirs(src_a)
+        os.makedirs(src_b)
+        for folder, age, tag in ((src_a, 3600, '1111111111111111'), (src_b, 60, '2222222222222222')):
+            for name in ('mecha_coax_%s.npz' % tag, 'mecha_coax_coax_sources.json', 'mecha_coax_%s_trunk.npz' % tag,
+                         'gynoid_body_%s.pkl' % tag, 'face_term_%s.npz' % tag):
+                fp = os.path.join(folder, name)
+                with open(fp, 'wb') as f:
+                    f.write(b'ok')
+                os.utime(fp, (now - age, now - age))
+        tar_a, tar_b = os.path.join(top, 'a.tar'), os.path.join(top, 'b.tar')
+        c_a, c_b = carried.pack_meshes(src_a, tar_a), carried.pack_meshes(src_b, tar_b)
+        kept_m = carried.union_meshes(out_m, carried.unpacked([tar_a, tar_b], os.path.join(top, 'u')), now)
+    mesh_wired = ('restore-keys: meshes-', 'key: meshes-${{ github.run_id }}', 'pack-meshes', 'union-meshes',
+                  '[ -f "$f" ] && tars+=("$f")')
+    report.check('portable CAD meshes pack without .pkl or limbs, union newest per kind, and wire in gate.yml',
+                 c_a == 3 and c_b == 3
+                 and kept_m == ['face_term_2222222222222222.npz', 'mecha_coax_2222222222222222.npz',
+                                'mecha_coax_coax_sources.json']
+                 and all(w in gate for w in mesh_wired), (c_a, c_b, kept_m))
 
 
 def test_runner_guard_recovers_macos_stalls_without_thrashing_free_slots(report):

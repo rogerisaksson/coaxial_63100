@@ -29,6 +29,9 @@ KEPT_S = 7 * 86400.0
 #: A library's file: its name, the digest it is named by where it has one, the process and thread that built it
 #: where it was laid by none - each kind's newest kept (`union`).
 LIBRARY = re.compile(r'^(.+?)(?:_[0-9a-f]{12})?(?:_\d+_\d+)?\.(?:so|dll|dylib)$')
+#: Portable content-addressed robot CAD mesh caches kept across CI runs (excluding large body `.pkl` files and limbs).
+MESH_FILE = re.compile(r'^(mecha_coax|head_coax_bare|face_term|face_head|face_partition)_[0-9a-f]{16}\.(?:npz|json)$')
+MESH_SOURCES = re.compile(r'^mecha_coax_.+_sources\.json$')
 #: What a build leaves beside its libraries that is no library: its markers and its half-written ones.
 PASSING = ('.building', '.part')
 
@@ -82,6 +85,50 @@ def union(out, folders, now=None):
     return sorted(os.path.basename(path) for path in laid)
 
 
+def _mesh_kind(name):
+    """Stable cache kind for a portable CAD mesh artifact, or None for files not carried."""
+    m = MESH_FILE.match(name)
+    if m:
+        return m.group(1)
+    return name if MESH_SOURCES.match(name) else None
+
+
+def pack_meshes(src, tar_path):
+    """Pack portable CAD mesh cache files from `src` (`.cache/compiled`) into `tar_path`; returns file count."""
+    import tarfile
+    if not os.path.isdir(src):
+        return 0
+    names = sorted(name for name in os.listdir(src)
+                   if _mesh_kind(name) is not None and os.path.isfile(os.path.join(src, name)))
+    if not names:
+        return 0
+    with tarfile.open(tar_path, 'w') as tar:
+        for name in names:
+            tar.add(os.path.join(src, name), arcname=os.path.join('compiled', name))
+    return len(names)
+
+
+def union_meshes(out, folders, now=None):
+    """Keep the newest portable CAD mesh file of each kind across `folders` within `KEPT_S` into `out`."""
+    now = time.time() if now is None else now
+    newest = {}
+    for folder in folders:
+        for name in os.listdir(folder):
+            path = os.path.join(folder, name)
+            kind = _mesh_kind(name)
+            if kind is None or not os.path.isfile(path):
+                continue
+            at = os.path.getmtime(path)
+            if now - at > KEPT_S:
+                continue
+            if newest.get(kind, ('', -1.0))[1] < at:
+                newest[kind] = (path, at)
+    os.makedirs(out, exist_ok=True)
+    for path, _at in newest.values():
+        shutil.copy2(path, os.path.join(out, os.path.basename(path)))
+    return sorted(os.path.basename(path) for path, _at in newest.values())
+
+
 def main(argv=None):
     words = sys.argv[1:] if argv is None else list(argv)
     if words[:1] == ['key'] and len(words) == 1:
@@ -93,7 +140,18 @@ def main(argv=None):
             laid = union(words[1], unpacked(words[2:], into))
         print('carried: %d files in %s' % (len(laid), words[1]))
         return 0
-    print('usage: carried.py key | union OUT DIR ...', file=sys.stderr)
+    if words[:1] == ['pack-meshes'] and len(words) == 3:
+        count = pack_meshes(words[1], words[2])
+        print('carried: %d mesh files packed' % count)
+        return 0
+    if words[:1] == ['union-meshes'] and len(words) >= 3:
+        import tempfile
+        with tempfile.TemporaryDirectory() as into:
+            laid = union_meshes(words[1], unpacked(words[2:], into))
+        print('carried: %d mesh files in %s' % (len(laid), words[1]))
+        return 0
+    print('usage: carried.py key | union OUT TAR ... | pack-meshes SRC TAR | union-meshes OUT TAR ...',
+          file=sys.stderr)
     return 2
 
 
