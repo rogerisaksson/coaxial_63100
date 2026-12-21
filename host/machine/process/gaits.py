@@ -21,18 +21,24 @@ from machine.process.risen import in_stunt_transient, rise_until
 def _mods():
     """Modules read on the 1 kHz gait checks, imported once instead of every pass."""
     from machine.moves import leap
+    from machine.senses import touch
     from machine.way import cocoon
-    return leap, cocoon
+    return leap, cocoon, touch
 
 
 def twist_with_rise(g, gym, tw, has_say=False):
     """Apply `tw` while preserving an active rise stunt's post-stunt handoff until clear."""
-    _leap, cocoon = _mods()
+    _leap, cocoon, touch = _mods()
     rise_ae = (g['active_entry'] if g.get('active_entry') in se2.RISE_OF.values()
                and sprung.doing(g) not in se2.RISE_OF else None)
     if rise_ae is not None:
         g['active_entry'] = g.pop('_post_stunt', 'stand')
+    still_start = not g.get('_twist_active') or sprung.doing(g) in ('rest', 'stand', 'brake', 'init_walk')
     se2.heard_twist(g, gym, tw, has_say, heard_say)
+    if still_start and g.get('_twist_active'):
+        gov = cocoon.governed(g, g['governed'])
+        if gov != g['governed']:
+            g['governed'], g['twist'] = gov, tuple(touch.against(g, gov))
     if rise_ae is not None and g.get('active_entry') not in se2.STUNT_MODES and not cocoon.clear_of_rise(g):
         g['_post_stunt'], g['active_entry'] = g['active_entry'], rise_ae
 

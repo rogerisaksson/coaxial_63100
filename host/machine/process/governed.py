@@ -21,22 +21,33 @@ def _slew(val, goal, step):
     return val + max(-step, min(step, goal - val))
 
 
-def _left_alone(g, ae, asked, rhythm, se2, touch):
-    """Whether the robot's twist is none to slew this pass, gait `ae` playing: it stands or brakes, no forward or spin gait
-    plays - a first twist asked is then the governed one at once -, it shifts aside, or it is there already."""
+def _left_alone(g, ae, asked, rhythm, se2, touch, *, raw_asked):
+    """Whether the robot's twist is none to slew this pass, gait `ae` playing: it stands or brakes, starts walking,
+    no forward or spin gait plays - a first or governed twist applied directly -, shifts aside, or matches already."""
     ax, ay, az = asked
-    if sprung.doing(g) in ('brake', 'stand', 'init_walk'):
+    doing = sprung.doing(g)
+    if doing in ('brake', 'stand'):
+        return True
+    if doing == 'init_walk':
+        if asked != raw_asked:
+            g['governed'] = asked
+            g['twist'] = touch.against(g, asked)
         return True
     if ae not in se2.SE2_GAITS:
-        if g.get('governed') == (0.0, 0.0, 0.0) and max(abs(ax), abs(ay), abs(az)) > 0.01:
+        if asked != raw_asked or (g.get('governed') == (0.0, 0.0, 0.0) and max(abs(ax), abs(ay), abs(az)) > 0.01):
             g['governed'] = (ax, ay, az)
             g['twist'] = touch.against(g, g['governed'])
         return True
     if ae == 'jog':
         g['_jog_until'] = g['t'] + 0.5 * se2.BRAKE_S
+    if abs(ay) > 0.01:
+        if asked != raw_asked:
+            g['governed'] = (ax, ay, az)
+            g['twist'] = touch.against(g, g['governed'])
+        return True
     vx, vy, wz = g.get('governed', (ax, ay, az))
-    return abs(ay) > 0.01 or (vx == ax and vy == ay and wz == az and abs(az) <= rhythm.R['still_rad_s']
-                              and se2.gait_for_twist(vx, vy, wz) == ae)
+    return (vx == ax and vy == ay and wz == az and abs(az) <= rhythm.R['still_rad_s']
+            and se2.gait_for_twist(vx, vy, wz) == ae)
 
 
 def _rise_kept(g, ae, rise_ae, cocoon):
@@ -70,7 +81,7 @@ def _slewed(g, ae, asked, dt, rhythm, se2):
     h = float(g['heading'])
     vxp = max(0.0, float(vel[0]) * libm.sin(h) + float(vel[2]) * libm.cos(h))
     fast = abs(az) > still_wz and (vx > se2.MARCH_FROM or ae == 'jog' or g.get('_jog_until', 0.0) > g['t'])
-    vx_goal = se2.WALK_SPEED if (fast or (ax > se2.WALK_SPEED and abs(wz) > still_wz)) else ax
+    vx_goal = min(se2.WALK_SPEED, ax) if (fast or (ax > se2.WALK_SPEED and abs(wz) > still_wz)) else ax
     if (vx_goal <= rhythm.R['spin_still_m_s'] and abs(az) > still_wz
             and ae not in ('spin_left', 'spin_right') and vxp > rhythm.R['spin_fast_m_s']):
         vx_goal = rhythm.R['spin_still_m_s'] + rhythm.R['edge_m_s']
@@ -111,8 +122,9 @@ def govern_twist(g, gym, dt):
     rise_ae = g['active_entry'] if g.get('_post_stunt') is not None and sprung.doing(g) not in se2.RISE_OF else None
     if rise_ae is not None:
         g['active_entry'] = g.pop('_post_stunt')
-    ae, asked = g.get('active_entry'), g.get('asked', (0.0, 0.0, 0.0))
-    if _left_alone(g, ae, asked, rhythm, se2, touch):
+    ae, raw_asked = g.get('active_entry'), g.get('asked', (0.0, 0.0, 0.0))
+    asked = cocoon.governed(g, raw_asked)
+    if _left_alone(g, ae, asked, rhythm, se2, touch, raw_asked=raw_asked):
         if rise_ae is not None:
             _rise_kept(g, ae, rise_ae, cocoon)
         return

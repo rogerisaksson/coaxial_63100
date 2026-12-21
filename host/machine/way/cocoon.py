@@ -23,7 +23,7 @@ import math
 from machine import libm
 from machine.body import figure, footprint
 from machine.eyes import classes, registry, voxels
-from machine.law import schema, se2
+from machine.law import rhythm, schema, se2
 from machine.way import furniture, route, wayfinder
 from machine.world import physics
 
@@ -62,6 +62,10 @@ _FREE: list = [None, (0.0, 0.0), -math.inf]
 _AGAIN, _SLACK = 0.05, 1e-9
 #: Turn-in-place pelvis carry check angle, deg, leap flight/landing horizon, s, and ditch ray-step horizon, m.
 _SPIN_CARRY_DEG, _HOP_LAND_S, _DITCH_SCAN_M = 45.0, 0.35, 3.5
+#: Creep speed floor, m/s; terminal halt clearance and hysteresis, m; comfort and emergency brake multiples.
+CREEP_M_S = 2.0 * (rhythm.R['spin_still_m_s'] + rhythm.R['edge_m_s'])
+HALT_M, HALT_CUT_M = 3.0 * wayfinder.MARGIN, 5.0 * wayfinder.MARGIN
+GOV_BRAKE_X, EMERG_BRAKE_X, _MU_FLOOR = 0.5, 1.0, 0.25
 
 
 def _ditch_grid(g):
@@ -184,9 +188,9 @@ def _vel_blocked(g):
     vel = g['est']['vel']
     vx, vz = float(vel[0]), float(vel[2])
     vh = math.hypot(vx, vz)
-    if vh <= se2.HALT_M_S:
+    if vh <= CREEP_M_S:
         return False
-    need = _stop(vh) + (2.0 * se2.STOP_SPREAD_M if g.get('_cocoon_cut') else 0.0)
+    need = _vel_stop(vh, _mu_scale(g), bool(g.get('_cocoon_cut')))
     return not _spared(g, need, things) and need >= _room(g, (vx / vh, vz / vh), things)
 
 
@@ -196,13 +200,13 @@ def _spin_blocked(g, wz, cut=False):
 
 
 def spun(g, wz, cut=False):
-    """Whether spinning in place toward `wz` carries its pelvis or already-encroaching body into a thing."""
+    """Whether spinning the robot in place toward `wz` carries its pelvis or already-encroaching body into a thing."""
     things = _seen(g)
     if not (physics.ROOM or g.get('eyes')) or not _has_hazards(g, things) or _rising(g):
         return False
     q = furniture.where(g)
     free, own = _clear(things, (float(q[0]), float(q[2]))), leaving(g, things)
-    if not own and free <= (se2.STOP_SPREAD_M if cut else 0.0):
+    if not own and free <= (se2.STOP_SPREAD_M if cut else HALT_M):
         return True
     cf, cl = footprint.carry(_SPIN_CARRY_DEG, math.copysign(1.0, wz))
     carry_m = math.hypot(cf, cl)
@@ -214,7 +218,7 @@ def spun(g, wz, cut=False):
         return figure.WIDE_HALF + free - carry_m < figure.HEEL + wayfinder.MARGIN
     h = float(g['heading'])
     way = ((cf * libm.sin(h) + cl * libm.cos(h)) / carry_m, (cf * libm.cos(h) - cl * libm.sin(h)) / carry_m)
-    need = carry_m + (2.0 * se2.STOP_SPREAD_M if cut else 0.0)
+    need = carry_m + (2.0 * se2.STOP_SPREAD_M if cut else HALT_M)
     return not _spared(g, need, things) and need >= _room(g, way, things)
 
 
@@ -248,48 +252,43 @@ def _other_blocked(g, way, v_along):
     waking = float(g['st'][latent.NOW][latent.GAIN]) < float(g['st'][latent.TO][latent.GAIN])
     if uh <= se2.HALT_M_S or waking or leaving(g, _seen(g)):
         return False
-    need = _stop(uh) + (2.0 * se2.STOP_SPREAD_M if g.get('_cocoon_cut') else 0.0)
+    need = _vel_stop(uh, _mu_scale(g), bool(g.get('_cocoon_cut')))
     return not _spared(g, need) and need >= _room(g, (ux / uh, uz / uh))
 
 
 def blocked(g):
-    """Whether the robot's stop along its asked way (`g['asked']`), turning arc, or spin carry/momentum no
-    longer fits short of its things: never on an errand, already braking or standing, or with none seen."""
+    """Whether actual closing velocity along `g['asked']`, terminal `HALT_M`, or spin carry no longer fits."""
     tw = g.get('asked', (0.0, 0.0, 0.0))
     way = _way(g, tw)
-    cur = se2.doing(g)
+    idle = se2.doing(g) in ('brake', 'stand', 'rest')
     if way is None:
-        return (cur not in ('brake', 'stand', 'rest') and abs(float(tw[2])) > 1e-4
+        return (not idle and abs(float(tw[2])) > 1e-4
                 and (_vel_blocked(g) or _spin_blocked(g, float(tw[2]))))
     vel = g['est']['vel']
     v_along = max(0.0, float(vel[0]) * way[0] + float(vel[2]) * way[1])
-    if cur not in ('brake', 'stand', 'rest') and _other_blocked(g, way, v_along):
+    if not idle and _other_blocked(g, way, v_along):
         return True
-    v_b = max(math.hypot(tw[0], tw[1]), v_along) if cur not in ('brake', 'stand', 'rest', 'init_walk') else v_along
-    side = se2.SIDE_STOP_M if abs(float(tw[1])) > 1e-4 and cur not in ('brake', 'stand', 'rest') else 0.0
-    need = max(_stop(v_b), side)
-    spin = cur not in ('brake', 'stand', 'rest') and abs(float(tw[2])) > 1e-4 and _spin_blocked(g, float(tw[2]))
-    return spin or (not _spared(g, need) and need >= _arc_room(g, tw, v_b))
+    side = (se2.SIDE_STOP_M + HALT_M) if not idle and abs(float(tw[1])) > 1e-4 else 0.0
+    need = max(_vel_stop(v_along, _mu_scale(g)), side)
+    spin = not idle and abs(float(tw[2])) > 1e-4 and _spin_blocked(g, float(tw[2]))
+    return spin or (not _spared(g, need) and need >= _arc_room(g, tw, max(CREEP_M_S, v_along)))
 
 
 def refused(g, tw):
-    """Twist `tw` (the robot's body's), its way taken off where the robot's stop along it or its turning arc cannot
-    fit short of the robot's things; its spin held off while its carry or unsteered momentum runs
-    into a thing."""
+    """Twist `tw` refused only at terminal `HALT_M` (`HALT_CUT_M` once cut), physical overspeed, or blocked spin."""
     way = _way(g, tw)
-    v = math.hypot(tw[0], tw[1])
+    cut = bool(g.get('_cocoon_cut'))
     if way is None:
         return ((0.0, 0.0, 0.0) if abs(float(tw[2])) > 1e-4
-                and (_vel_blocked(g) or _spin_blocked(g, float(tw[2]), bool(g.get('_cocoon_cut')))) else tw)
+                and (_vel_blocked(g) or _spin_blocked(g, float(tw[2]), cut)) else tw)
     vel = g['est']['vel']
     v_along = max(0.0, float(vel[0]) * way[0] + float(vel[2]) * way[1])
     if _other_blocked(g, way, v_along):
         return (0.0, 0.0, 0.0)
-    v_chk = max(v, v_along)
-    side = se2.SIDE_STOP_M if abs(float(tw[1])) > 1e-4 else 0.0
-    need = max(_stop(v_chk), side) + (2.0 * se2.STOP_SPREAD_M if g.get('_cocoon_cut') else 0.0)
-    spin_cut = abs(float(tw[2])) > 1e-4 and _spin_blocked(g, float(tw[2]), bool(g.get('_cocoon_cut')))
-    if _spared(g, need) or need < _arc_room(g, tw, v_chk):
+    side = (se2.SIDE_STOP_M + (HALT_CUT_M if cut else HALT_M)) if abs(float(tw[1])) > 1e-4 else 0.0
+    need = max(_vel_stop(v_along, _mu_scale(g), cut), side)
+    spin_cut = abs(float(tw[2])) > 1e-4 and _spin_blocked(g, float(tw[2]), cut)
+    if _spared(g, need) or need < _arc_room(g, tw, max(CREEP_M_S, v_along)):
         return (tw[0], tw[1], 0.0 if spin_cut else tw[2])
     cut_wz = _vel_blocked(g) or spin_cut
     return (0.0, 0.0, 0.0 if cut_wz else tw[2])
@@ -320,6 +319,55 @@ def _arc_room(g, tw, v_ref):
         if w_k is not None:
             room = min(room, _room(g, w_k))
     return room
+
+
+def _mu_scale(g):
+    """Live sole-friction scale in `[_MU_FLOOR, 1.0]` from `g['held']` over `g['grip_prior']`."""
+    grip = g.get('grip_prior')
+    if grip is None:
+        return 1.0
+    prior = max(min(float(grip[0]), float(grip[1])), 1e-6)
+    held = g.get('held', grip)
+    return min(1.0, max(_MU_FLOOR, min(float(held[0]), float(held[1])) / prior))
+
+
+def speed_cap(room_m, mu=1.0):
+    """Continuous phase-plane closing speed ceiling (m/s) at `room_m` (m), gliding through `CREEP_M_S` to `HALT_M`."""
+    if room_m <= HALT_M:
+        return 0.0
+    a = GOV_BRAKE_X * route.BRAKE * max(_MU_FLOOR, float(mu))
+    at = a * schema.HORIZON
+    v_p = math.sqrt(at * at + 2.0 * a * (room_m - HALT_M)) - at
+    return max(CREEP_M_S, v_p)
+
+
+def _vel_stop(v_along, mu=1.0, cut=False):
+    """Dynamic work-energy emergency stopping distance (m) from actual closing speed `v_along` (m/s)."""
+    halt = HALT_CUT_M if cut else HALT_M
+    v = max(0.0, float(v_along))
+    a_e = EMERG_BRAKE_X * route.BRAKE * max(_MU_FLOOR, float(mu))
+    return halt + v * schema.HORIZON + (v * v) / (2.0 * a_e)
+
+
+def governed(g, tw):
+    """Scale horizontal twist `tw` smoothly down to the dynamic closing-direction `speed_cap` (creep speed near things)."""
+    v = math.hypot(tw[0], tw[1])
+    way = _way(g, tw)
+    if way is None:
+        return tw
+    vel = g['est']['vel']
+    v_along = max(0.0, float(vel[0]) * way[0] + float(vel[2]) * way[1])
+    mu = _mu_scale(g)
+    if _spared(g, _stop(v) / mu):
+        return tw
+    room = _arc_room(g, tw, max(v, v_along))
+    if room <= HALT_M:
+        return (tw[0], tw[1], tw[2])
+    cap = speed_cap(room, mu)
+    if v <= cap:
+        return tw
+    scale = cap / v
+    return (tw[0] * scale, tw[1] * scale, tw[2])
 
 
 def _stop(v):
@@ -368,16 +416,26 @@ def _clear(things, at):
 CAPACITIES = (1, 2, 4, 8, 16, 32, 64)
 
 
+def _box_span(kind, hx, hz):
+    """Grown `(half_x, half_z)` and `off` for a box of `kind`: furniture grows on both axes, flat shell panes on the
+    face normal, and square posts stay on `off`."""
+    w = figure.WIDE_HALF
+    if kind not in classes.SHELL:
+        return (hx + w, hz + w), 0.0
+    if abs(hx - hz) <= 1e-6:
+        return (hx, hz), w
+    return ((hx + w, hz) if hx < hz else (hx, hz + w)), 0.0
+
+
 def _arrays(kept):
-    """`_boxes`' arrays of the things `kept`, a row each, none padded: the house's shell its own halves and the robot's
-    half width off, any other thing grown by that width."""
+    """`_boxes`' arrays of `kept`, a row each, none padded: flat shell panes grow on the face normal, square posts keep
+    `off`, and furniture grows on both axes."""
     np = _np()
-    shell = np.array([t[0] in classes.SHELL for t in kept], bool)
+    spans = [_box_span(t[0], float(t[2][0]), float(t[2][2])) for t in kept]
     c = np.array([(t[1][0], t[1][2]) for t in kept], float).reshape(-1, 2)
     axes = np.array([((t[3][0][0], t[3][2][0]), (t[3][0][2], t[3][2][2])) for t in kept], float).reshape(-1, 2, 2)
-    half = (np.array([(t[2][0], t[2][2]) for t in kept], float).reshape(-1, 2)
-            + np.where(shell, 0.0, figure.WIDE_HALF)[:, None])
-    return c, axes, half, np.where(shell, figure.WIDE_HALF, 0.0)
+    half = np.array([s[0] for s in spans], float).reshape(-1, 2)
+    return c, axes, half, np.array([s[1] for s in spans], float)
 
 
 def _boxes(things, doors=False):

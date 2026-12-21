@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """A full-pace walk told to turn: its way turns as told, and it brakes into a turn it cannot carry."""
+import math
 import os
 import sys
 
@@ -66,7 +67,80 @@ def test_a_fast_walk_brakes_into_a_turn(report):
                  'fell at %s, doing %s' % (s['fallen_at'], sprung.doing(g)))
 
 
-ROSTER = [test_a_walk_told_a_slight_turn_turns_its_way_that_fast, test_a_fast_walk_brakes_into_a_turn]
+def test_dynamic_furniture_clearance_and_creep(report):
+    """Dynamic velocity-dependent cocoon: shrinks the furniture halo, leaves tangential walking unattenuated,
+    scales speed monotonically with gap and grip, and glides at creep speed right up to the bed."""
+    from machine.law import se2
+    from machine.process import sprung, worker
+    from machine.way import cocoon
+    from machine.world import physics, room
+    mono = (cocoon.speed_cap(0.08) < cocoon.speed_cap(0.30) < cocoon.speed_cap(1.00)
+            and cocoon.speed_cap(0.40, mu=0.35) < cocoon.speed_cap(0.40, mu=1.0)
+            and cocoon._vel_stop(0.12) < cocoon._vel_stop(0.60) < cocoon._vel_stop(1.20))
+    report.check('dynamic cocoon speed_cap and emergency stopping distance scale monotonically with gap, grip, and speed',
+                 mono, (round(cocoon.speed_cap(0.08), 3), round(cocoon.speed_cap(0.30), 3),
+                        round(cocoon.speed_cap(1.00), 3), round(cocoon._vel_stop(0.60), 3)))
+    prev_room, prev_sight = physics.ROOM, physics.SIGHT
+    physics.ROOM, physics.SIGHT = 1.0, 0.0
+    try:
+        s = worker.session()
+        g = s['g']
+        bed_face_z = room.BED_AT[1] - room.BED[2]
+        bed_east_x = room.BED_AT[0] + room.BED[0]
+        sprung.relaid(g, (bed_east_x + 0.22, room.BED_AT[1] - 0.6), 0.0)
+        tang = cocoon.governed(g, (se2.WALK_SPEED, 0.0, 0.0))
+        report.check('parallel walk beside the bed stays unattenuated by the dynamic cocoon',
+                     tang == (se2.WALK_SPEED, 0.0, 0.0), tang)
+        sprung.relaid(g, (room.BED_AT[0], bed_face_z - 0.95), 0.0)
+        for _ in range(int(round(0.4 / worker.DT))):
+            worker.stepped(s)
+        m, d = g['world'].model, g['world'].data
+        bed_bid = m.body('free_bed').id if 'free_bed' in [m.body(i).name for i in range(m.nbody)] else m.body('bed').id
+        bed_p0 = d.xpos[bed_bid].copy()
+        worker.apply(s, {'twist': (se2.WALK_SPEED, 0.0, 0.0)})
+        min_gov = math.inf
+        for _ in range(int(round(7.5 / worker.DT))):
+            worker.stepped(s)
+            gov_x = float(g.get('governed', (0.0,))[0])
+            if gov_x > 0.0 and float(g.get('asked', (0.0,))[0]) > 0.0:
+                min_gov = min(min_gov, gov_x)
+        gap_far = bed_face_z - float(g['world'].data.qpos[2])
+        spd_far = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2]))
+        bed_moved = float(math.dist(d.xpos[bed_bid], bed_p0))
+        report.check('approaching bed 0.95 m away slows smoothly and halts close without falling',
+                     s['fallen_at'] is None and 0.95 - gap_far >= 0.65 and 0.05 < min_gov <= 0.45
+                     and gap_far <= 0.28 and sprung.doing(g) in ('stand', 'rest') and spd_far < 0.05
+                     and bed_moved < 0.02,
+                     'gap=%.3fm min_gov=%.3f doing=%s spd=%.3f bed_moved=%.3f fell=%s'
+                     % (gap_far, min_gov, sprung.doing(g), spd_far, bed_moved, s['fallen_at']))
+        g['_cocoon_cut'] = False
+        worker.apply(s, {'twist': (0.0, 0.0, 0.0)})
+        sprung.relaid(g, (room.BED_AT[0], bed_face_z - 0.38), 0.0)
+        for _ in range(int(round(0.4 / worker.DT))):
+            worker.stepped(s)
+        bed_p0 = d.xpos[bed_bid].copy()
+        worker.apply(s, {'twist': (se2.WALK_SPEED, 0.0, 0.0)})
+        peak_creep = 0.0
+        for _ in range(int(round(4.5 / worker.DT))):
+            worker.stepped(s)
+            gov_x = float(g.get('governed', (0.0,))[0])
+            if gov_x > 0.0 and float(g.get('asked', (0.0,))[0]) > 0.0:
+                peak_creep = max(peak_creep, gov_x)
+        gap_close = bed_face_z - float(g['world'].data.qpos[2])
+        spd_close = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2]))
+        bed_moved = float(math.dist(d.xpos[bed_bid], bed_p0))
+        report.check('starting 0.38 m from the bed creeps forward smoothly and halts close without falling',
+                     s['fallen_at'] is None and 0.38 - gap_close >= 0.10 and 0.05 < peak_creep <= 0.28
+                     and gap_close <= 0.26 and sprung.doing(g) in ('stand', 'rest') and spd_close < 0.05
+                     and bed_moved < 0.02,
+                     'gap=%.3fm peak_creep=%.3f doing=%s spd=%.3f bed_moved=%.3f fell=%s'
+                     % (gap_close, peak_creep, sprung.doing(g), spd_close, bed_moved, s['fallen_at']))
+    finally:
+        physics.ROOM, physics.SIGHT = prev_room, prev_sight
+
+
+ROSTER = [test_a_walk_told_a_slight_turn_turns_its_way_that_fast, test_a_fast_walk_brakes_into_a_turn,
+          test_dynamic_furniture_clearance_and_creep]
 
 
 def main(argv=None):
