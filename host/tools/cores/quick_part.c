@@ -95,7 +95,7 @@ static PyObject *made(PyTypeObject *type, PyObject *args, PyObject *kwargs)
   {
     self->c = Py_NewRef(Py_None);
   }
-  return (PyObject *)self;
+  return quick_as_obj(self);
 }
 
 static int traversed(PyObject *self, visitproc visit, void *arg)
@@ -123,7 +123,7 @@ static int quick_wbuf_ok(PyObject *o, int type_num, Py_ssize_t min_len, void **o
 
   if ((quick_ndarray != NULL) && (PyObject_TypeCheck(o, quick_ndarray) != 0))
   {
-    const PyArrayObject_fields *a = (const PyArrayObject_fields *)o;
+    const PyArrayObject_fields *a = quick_arr_fields(o);
     if (((a->flags & NPY_ARRAY_C_CONTIGUOUS) != 0) && ((a->flags & NPY_ARRAY_WRITEABLE) != 0) && (a->nd == 1)
         && (a->descr->type_num == type_num) && PyArray_ISNBO(a->descr->byteorder) && (a->dimensions[0] >= min_len))
     {
@@ -235,7 +235,7 @@ int quick_part_ready(PyObject *module)
   slow_name = PyUnicode_InternFromString("slow");
   if ((runner_name != NULL) && (slow_name != NULL) && (PyType_Ready(&part_type) >= 0))
   {
-    ready = PyModule_AddObjectRef(module, "Part", (PyObject *)&part_type);
+    ready = PyModule_AddObjectRef(module, "Part", quick_as_obj(&part_type));
   }
   return ready;
 }

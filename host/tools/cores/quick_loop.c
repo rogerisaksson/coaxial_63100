@@ -116,7 +116,7 @@ PyObject *quick_beside_fill(PyObject *self, PyObject *const *args, Py_ssize_t n)
     double        *hips = quick_wf64(args[4], 6);
     double        *arms = quick_wf64(args[5], 2);
     double        *elbows = quick_wf64(args[6], 2);
-    const npy_intp nq = (qpos != NULL) ? PyArray_SIZE((PyArrayObject *)args[2]) : 0;
+    const npy_intp nq = (qpos != NULL) ? PyArray_SIZE(quick_as_arr(args[2])) : 0;
     double        *qp = quick_wf64(args[7], nq);
     const double  *xmat = quick_cf64(args[8], 0);
     double        *gbuf = quick_wf64(args[10], 36);
@@ -128,17 +128,17 @@ PyObject *quick_beside_fill(PyObject *self, PyObject *const *args, Py_ssize_t n)
                              && (vbuf != NULL) && beside_shaped(args),
                          1))
     {
-      const npy_intp nxp = PyArray_SIZE((PyArrayObject *)args[0]);
-      const npy_intp nsq = PyArray_SIZE((PyArrayObject *)args[1]);
-      const npy_intp nxm = PyArray_SIZE((PyArrayObject *)args[8]);
-      const npy_intp nsv = PyArray_SIZE((PyArrayObject *)args[11]);
+      const npy_intp nxp = PyArray_SIZE(quick_as_arr(args[0]));
+      const npy_intp nsq = PyArray_SIZE(quick_as_arr(args[1]));
+      const npy_intp nxm = PyArray_SIZE(quick_as_arr(args[8]));
+      const npy_intp nsv = PyArray_SIZE(quick_as_arr(args[11]));
       Py_ssize_t     idx[6];
       Py_ssize_t     bids[4];
-      PyArrayObject *act_a = (PyArrayObject *)args[12];
+      PyArrayObject *act_a = quick_as_arr(args[12]);
       const npy_intp na = PyArray_SIZE(act_a);
 
       if (__builtin_expect(beside_indices(args[3], args[9], nxp, nsq, nxm, idx, bids)
-                               && PyArray_IS_C_CONTIGUOUS(act_a) && (PyArray_SIZE((PyArrayObject *)args[13]) == na)
+                               && PyArray_IS_C_CONTIGUOUS(act_a) && (PyArray_SIZE(quick_as_arr(args[13])) == na)
                                && picked(act_a, na, sv, nsv, vbuf),
                            1))
       {
@@ -258,8 +258,8 @@ PyObject *quick_drives(PyObject *self, PyObject *const *args, Py_ssize_t n)
 /* Whether `quick_told`'s arrays take `nq` accelerations and `nt` torques each. */
 static bool told_sized(PyObject *const *args, npy_intp nq, npy_intp nt)
 {
-  return (nq == PyArray_SIZE((PyArrayObject *)args[1])) && (nt == PyArray_SIZE((PyArrayObject *)args[2]))
-         && (nt == PyArray_SIZE((PyArrayObject *)args[3])) && (nt == PyArray_SIZE((PyArrayObject *)args[5]));
+  return (nq == PyArray_SIZE(quick_as_arr(args[1]))) && (nt == PyArray_SIZE(quick_as_arr(args[2])))
+         && (nt == PyArray_SIZE(quick_as_arr(args[3]))) && (nt == PyArray_SIZE(quick_as_arr(args[5])));
 }
 
 /* Whether the over flags `so` and their copy `do_` are `nt` contiguous Booleans each, the copy writeable. */
@@ -292,10 +292,10 @@ PyObject *quick_told(PyObject *self, PyObject *const *args, Py_ssize_t n)
                              && PyArray_Check(args[4]),
                          1))
     {
-      PyArrayObject *so = (PyArrayObject *)go;
-      PyArrayObject *do_ = (PyArrayObject *)args[4];
-      const npy_intp nq = PyArray_SIZE((PyArrayObject *)gq);
-      const npy_intp nt = PyArray_SIZE((PyArrayObject *)gt);
+      PyArrayObject *so = quick_as_arr(go);
+      PyArrayObject *do_ = quick_as_arr(args[4]);
+      const npy_intp nq = PyArray_SIZE(quick_as_arr(gq));
+      const npy_intp nt = PyArray_SIZE(quick_as_arr(gt));
 
       if (told_sized(args, nq, nt) && flags_laid(so, do_, nt))
       {
@@ -369,7 +369,7 @@ PyObject *quick_seat_f(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (out != NULL)
   {
-    const npy_intp nf = PyArray_SIZE((PyArrayObject *)args[2]);
+    const npy_intp nf = PyArray_SIZE(quick_as_arr(args[2]));
     PyObject      *contacts = args[0];
     PyObject      *borne = args[1];
 
@@ -385,7 +385,7 @@ PyObject *quick_seat_f(PyObject *self, PyObject *const *args, Py_ssize_t n)
       else if (PyArray_Check(borne) || PyList_Check(borne) || PyTuple_Check(borne))
       {
         const double  *bf = quick_cf64(borne, 0);
-        PyArrayObject *a = (PyArrayObject *)borne;
+        PyArrayObject *a = quick_as_arr(borne);
 
         if ((bf != NULL) && (PyArray_NDIM(a) == 2) && (PyArray_DIM(a, 1) >= 2))
         {
@@ -545,7 +545,7 @@ PyObject *quick_field_due(PyObject *self, PyObject *const *args, Py_ssize_t n)
     const Py_ssize_t a_col = PyLong_AsSsize_t(args[2]);
     const double     lo = PyFloat_AsDouble(args[3]);
     const double     hi = PyFloat_AsDouble(args[4]);
-    PyArrayObject   *a = (PyArrayObject *)args[0];
+    PyArrayObject   *a = quick_as_arr(args[0]);
 
     if (__builtin_expect((PyErr_Occurred() == NULL) && (tab != NULL) && (PyArray_NDIM(a) == 2), 1))
     {

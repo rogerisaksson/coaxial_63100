@@ -11,6 +11,8 @@
 
 #include <stdint.h>
 
+#include "quick_abi.h"
+
 /* A leaf's row (quick.py's WIDTH): the argument it is in, its first key and their count in the walk's
  * keys, its extern's slot, its place among the part's leaves, whether a float is its own scalar, its
  * dimensions' count (-1: Python's always) and each one's length. */
@@ -52,6 +54,15 @@ extern PyArray_Descr *quick_f64;
  * exception cleared), else the row Python lays. */
 Py_ssize_t quick_walked(const walk_t *w, PyObject *given, Py_ssize_t start);
 void       quick_walk_release(const walk_t *w);
+
+/* Core module entrypoints defined in quick.c and registered in quick_mod.c. */
+PyObject *quick_laid(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject *quick_laid_pointer(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject *quick_fast_pointer(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject *quick_data(PyObject *self, PyObject *a);
+PyObject *quick_context(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject *quick_walk(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject *quick_call(PyObject *self, PyObject *const *args, Py_ssize_t n);
 
 /* runner(...) and run(runner, args), the runner's type readied with the module (quick_run.c). */
 PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n);

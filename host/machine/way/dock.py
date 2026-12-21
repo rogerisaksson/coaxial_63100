@@ -258,70 +258,11 @@ def walked(at, cells):
 
 
 class _Laying:
+    """Backwards-compatible wrapper delegating to `dock_laying.Laying` with `ARRIVALS`."""
 
-    """A dock's laying: the robot's `things` over `floor`, its free `cells`, its walk `far` (m) over them, the stages `outs`
-    (m out of a face) it tries, its soles' place `s_dock` (m) on the dock and its `run_in` (m) through a door, else None."""
-
-    def __init__(self, things, floor, cells, far, outs, *, s_dock, run_in):
-        self.things, self.floor, self.cells, self.far, self.outs = things, floor, cells, far, outs
-        self.s_dock, self.run_in = s_dock, run_in
-
-    def gaps(self, poses, h):
-        return footprint.gaps(poses, h, self.things, self.floor).min(axis=1, initial=math.inf)
-
-    def turned(self, edge, hn, n, a):
-        """(len(outs),) whether the robot's turn onto the dock from arrival `a` at each stage, and where the
-        robot's stop's spread along `a` toward the face carries its nearest, leaves its things
-        the robot's skin and its end's spread."""
-        import numpy as np
-        outs, gaps = self.outs, self.gaps
-        heading, stop = hn + math.pi + a, se2.STOP_SPREAD_M * max(0.0, libm.cos(a))
-        poses = np.column_stack([edge + outs[:, None] * n, np.full(len(outs), heading)])
-        near = np.column_stack([edge + (outs - stop)[:, None] * n, np.full(len(outs), heading)])
-        return np.any([np.minimum(gaps(poses, footprint.swept(d, w)), gaps(near, footprint.swept(d, w)))
-                       >= wayfinder.MARGIN + footprint.spread(d, w) for w, d in ways(heading, hn)], axis=0)
-
-    def backed(self, edge, hn, n):
-        """(len(outs),) whether the robot's walk back from each stage onto the dock leaves its things its
-        skin."""
-        import numpy as np
-        b = np.arange(self.s_dock, self.outs[-1] + 1e-9, 0.5 * voxels.CELL_M)
-        ok = self.gaps(np.column_stack([edge + b[:, None] * n, np.full(len(b), hn)]), footprint.reach('back')) >= wayfinder.MARGIN
-        return np.array([bool(ok[b <= s + 1e-9].all()) for s in self.outs])
-
-    def fitting(self, free, edge, hn, n):
-        """(len(outs),) the `free` stages the robot backs from and turns at from an arrival on either side; a door's run in
-        wherever it is free."""
-        if self.run_in is not None:
-            return free
-        fits = free & self.backed(edge, hn, n)
-        for a0, a1 in ((ARRIVALS[0], None), (ARRIVALS[1], ARRIVALS[2]), (ARRIVALS[3], ARRIVALS[4])):
-            if not fits.any():
-                break
-            ok = self.turned(edge, hn, n, a0)
-            if a1 is not None and (fits & ~ok).any():
-                ok = ok | self.turned(edge, hn, n, a1)
-            fits = fits & ok
-        return fits
-
-    def laid(self, row):
-        """A dock at `row` (`_places`): {'hn', 'face', 'edge', 'off', 'lat_tol', 'd_stage', 'stage', 'key'}, the 'key' the
-        least first - reached, the face docked at first, nearest its middle, the shortest walk."""
-        import numpy as np
-        from machine.way import route
-        (off, hn, edge, n, lat, rank), cells, far, outs = row, self.cells, self.far, self.outs
-        free = np.array([route.cell_free(cells, c) and far[c] < math.inf
-                         for c in (route.cell(*(edge + s * n)) for s in outs)], bool)
-        if not free.any():
-            return {'hn': hn, 'face': tuple(n), 'edge': tuple(edge), 'off': off, 'lat_tol': lat, 'd_stage': None,
-                    'stage': tuple(edge), 'key': (True, rank, abs(off), math.inf)}
-        fits = self.fitting(free, edge, hn, n)
-        s = float(outs[np.argmax(fits)]) if fits.any() else None
-        stage = edge + (s or 0.0) * n
-        cell = route.cell(*stage)
-        walk = far[cell] if s is not None and route.cell_free(cells, cell) else math.inf
-        return {'hn': hn, 'face': tuple(n), 'edge': tuple(edge), 'off': off, 'lat_tol': lat, 'd_stage': s,
-                'stage': tuple(stage), 'key': (walk == math.inf, rank, abs(off), walk)}
+    def __new__(cls, things, floor, cells, far, outs, *, s_dock, run_in):
+        from machine.way.dock_laying import Laying
+        return Laying(things, floor, cells, far, outs, s_dock=s_dock, run_in=run_in, arrivals=ARRIVALS)
 
 
 def _reaches(box, far, most: float) -> bool:

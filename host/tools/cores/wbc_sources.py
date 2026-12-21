@@ -9,7 +9,7 @@ from tools.cores import build
 SOURCES = ([os.path.join(REPO, 'wbc', 'test', 'harness%s.c' % n) for n in ('', '_world', '_qp', '_classes', '_libm',
                                                                            '_borne', '_inekf', '_laid')]
            + [os.path.join(REPO, 'wbc', 'src', 'wbc_%s.c' % n) for n in (
-               'body stack stack_lay solve solve_level wrench wrench_maps cone shrunk model pass pass_contacts pass_heat pass_laid beat world world_stuck link bus stride poise surety touch twist wait anatomy bedexit scoot sensed brace blas qp qp_interior step step_rows maps rounds rounds_taken patch sil rcu gmo gmo_touch gmo_factor gmo_laid soa chain chain_qp chain_rows chain_tasks borne hull upright inekf registry afford classes wholes libm').split()]
+               'body stack stack_lay solve solve_level wrench wrench_maps cone shrunk model pass pass_contacts pass_heat pass_laid beat world world_stuck link bus stride poise surety touch twist wait anatomy bedexit scoot sensed brace blas qp qp_interior step step_rows maps rounds rounds_taken patch sil rcu gmo gmo_touch gmo_factor gmo_laid soa chain chain_qp chain_rows chain_tasks borne borne_lean hull upright inekf registry afford classes wholes libm').split()]
            + [os.path.join(REPO, 'modbus', 'src', 'modbus_%s.c' % n) for n in ('crc rtu slave').split()]
            + [os.path.join(REPO, 'se3', 'src', 'se3_law.c')])
 INCLUDES = [os.path.join(REPO, *folder) for folder in (('wbc', 'inc'), ('modbus', 'inc'), ('se3', 'inc'), ('se3', 'src'),

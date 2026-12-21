@@ -4,49 +4,72 @@
 #include "cmd.h"
 #include "modbus_slave.h"
 
-/** Standard Modbus request lengths, from the specification: these shapes are
+/** Standard Modbus request and answer lengths, from the specification: these shapes are
     the protocol's own and cannot drift with this repository. */
-#define MB_REQ_ADDR_VALUE_LEN 5U   /* fc, u16 address, u16 quantity or value */
-#define MB_REQ_MULTI_HEAD     6U   /* the same and a byte count, then that many bytes */
-#define MB_REQ_RW_HEAD       10U   /* fc, read's u16 address and quantity, write's, a byte count, its bytes */
+#define MB_REQ_ADDR_VALUE_LEN  5U   /* fc, u16 address, u16 quantity or value */
+#define MB_REQ_MULTI_HEAD      6U   /* the same and a byte count, then that many bytes */
+#define MB_REQ_RW_HEAD        10U   /* fc, read's u16 address and quantity, write's, a byte count, its bytes */
+#define MB_ANS_COUNT_HEAD      2U   /* fc, byte count, then that many bytes */
+#define MB_ANS_ECHO_LEN        5U   /* fc, u16 address, u16 quantity or value */
+#define MB_ANS_EXCEPTION       2U   /* fc | 0x80, code */
+#define MB_FC_EXCEPTION     0x80U
+#define DEVICE_HEAD            3U   /* fc, device, op: every 0x6E request starts so */
 
-static uint16_t standard_length(const uint8_t *pdu, uint16_t have)
+typedef struct
 {
+  uint8_t fc;
+  uint8_t base_len;
+  uint8_t count_idx; /* 0 = fixed length; otherwise pdu[count_idx] bytes follow base_len */
+} mb_shape_t;
+
+typedef struct
+{
+  uint8_t device;
+  uint8_t op;
+  uint8_t min_have;
+  uint8_t len;
+} dev_shape_t;
+
+static uint16_t shape_lookup(const mb_shape_t *table, uint16_t count, const uint8_t *pdu, uint16_t have)
+{
+  uint16_t i;
   uint16_t len = 0U;
 
-  switch (pdu[0])
+  for (i = 0U; i < count; i++)
   {
-    case MB_FC_READ_COILS:
-    case MB_FC_READ_DISCRETE_INPUTS:
-    case MB_FC_READ_HOLDING_REGS:
-    case MB_FC_READ_INPUT_REGS:
-    case MB_FC_WRITE_SINGLE_COIL:
-    case MB_FC_WRITE_SINGLE_REG:
-      len = MB_REQ_ADDR_VALUE_LEN;
+    if (table[i].fc == pdu[0])
+    {
+      if (table[i].count_idx == 0U)
+      {
+        len = table[i].base_len;
+      }
+      else if (have >= table[i].base_len)
+      {
+        len = (uint16_t)((uint16_t)table[i].base_len + (uint16_t)pdu[table[i].count_idx]);
+      }
+      else
+      {
+        len = 0U;
+      }
       break;
-    case MB_FC_WRITE_MULTIPLE_COILS:
-    case MB_FC_WRITE_MULTIPLE_REGS:
-      len = (have >= MB_REQ_MULTI_HEAD)
-              ? (uint16_t)(MB_REQ_MULTI_HEAD + pdu[MB_REQ_MULTI_HEAD - 1U]) : 0U;
-      break;
-    case MB_FC_READ_WRITE_REGS:
-      len = (have >= MB_REQ_RW_HEAD) ? (uint16_t)(MB_REQ_RW_HEAD + pdu[MB_REQ_RW_HEAD - 1U]) : 0U;
-      break;
-    default:
-      break;
+    }
   }
   return len;
 }
 
-/** Standard Modbus answer lengths, from the specification: a read's byte count
-    after its function code, a write's echo, an exception's code. */
-#define MB_ANS_COUNT_HEAD 2U   /* fc, byte count, then that many bytes */
-#define MB_ANS_ECHO_LEN   5U   /* fc, u16 address, u16 quantity or value */
-#define MB_ANS_EXCEPTION  2U   /* fc | 0x80, code */
-#define MB_FC_EXCEPTION   0x80U
-
 uint16_t cmd_answer_length(const uint8_t *pdu, uint16_t have)
 {
+  static const mb_shape_t k_std_ans[] = {
+    { MB_FC_READ_COILS,           MB_ANS_COUNT_HEAD, 1U },
+    { MB_FC_READ_DISCRETE_INPUTS, MB_ANS_COUNT_HEAD, 1U },
+    { MB_FC_READ_HOLDING_REGS,    MB_ANS_COUNT_HEAD, 1U },
+    { MB_FC_READ_INPUT_REGS,      MB_ANS_COUNT_HEAD, 1U },
+    { MB_FC_READ_WRITE_REGS,      MB_ANS_COUNT_HEAD, 1U },
+    { MB_FC_WRITE_SINGLE_COIL,    MB_ANS_ECHO_LEN,   0U },
+    { MB_FC_WRITE_SINGLE_REG,     MB_ANS_ECHO_LEN,   0U },
+    { MB_FC_WRITE_MULTIPLE_COILS, MB_ANS_ECHO_LEN,   0U },
+    { MB_FC_WRITE_MULTIPLE_REGS,  MB_ANS_ECHO_LEN,   0U },
+  };
   uint16_t len = 0U;
 
   if ((pdu != NULL) && (have != 0U))
@@ -57,144 +80,78 @@ uint16_t cmd_answer_length(const uint8_t *pdu, uint16_t have)
     }
     else
     {
-      switch (pdu[0])
-      {
-        case MB_FC_READ_COILS:
-        case MB_FC_READ_DISCRETE_INPUTS:
-        case MB_FC_READ_HOLDING_REGS:
-        case MB_FC_READ_INPUT_REGS:
-        case MB_FC_READ_WRITE_REGS:
-          len = (have >= MB_ANS_COUNT_HEAD) ? (uint16_t)(MB_ANS_COUNT_HEAD + pdu[1]) : 0U;
-          break;
-        case MB_FC_WRITE_SINGLE_COIL:
-        case MB_FC_WRITE_SINGLE_REG:
-        case MB_FC_WRITE_MULTIPLE_COILS:
-        case MB_FC_WRITE_MULTIPLE_REGS:
-          len = MB_ANS_ECHO_LEN;
-          break;
-        default:
-          break;
-      }
+      len = shape_lookup(k_std_ans, (uint16_t)(sizeof(k_std_ans) / sizeof(k_std_ans[0])), pdu, have);
     }
   }
   return len;
 }
 
-#define DEVICE_HEAD 3U   /* fc, device, op: every 0x6E request starts so */
-
-static uint16_t device_drive_length(uint8_t op)
-{
-  uint16_t len = 0U;
-
-  switch (op)
-  {
-    case DRIVE_OP_STATE:        len = DEVICE_HEAD;      break;
-    case DRIVE_OP_MODE:         len = DEVICE_HEAD + 1U; break;   /* u8 mode */
-    case DRIVE_OP_SETPOINT:     len = DEVICE_HEAD + 5U; break;   /* u8 id, i32 */
-    case DRIVE_OP_SETPOINTS:    len = DEVICE_HEAD;      break;
-    case DRIVE_OP_THETA:        len = DEVICE_HEAD + 4U; break;   /* i32 */
-    case DRIVE_OP_CYCLES_RESET: len = DEVICE_HEAD;      break;
-    case DRIVE_OP_MODEL:        len = DEVICE_HEAD;      break;
-    case DRIVE_OP_MODEL_RESET:  len = DEVICE_HEAD;      break;
-    default:                    break;
-  }
-  return len;
-}
-
-static uint16_t device_ctrl_length(uint8_t op)
-{
-  uint16_t len = 0U;
-
-  switch (op)
-  {
-    case CTRL_OP_STATE: len = DEVICE_HEAD;      break;
-    case CTRL_OP_WIRE:  len = DEVICE_HEAD + 4U; break;   /* u8, u8, u16 hz */
-    case CTRL_OP_CLEAR: len = DEVICE_HEAD;      break;
-    case CTRL_OP_RUN:   len = DEVICE_HEAD + 1U; break;   /* u8 on */
-    default:            break;
-  }
-  return len;
-}
-
-static uint16_t device_daq_length(uint8_t op, uint16_t have)
-{
-  uint16_t len = 0U;
-
-  /* Op 4's `want` is optional: three bytes might be whole, so three
-     proves nothing; the fourth settles it. */
-  if (op == DAQ_OP_READ)
-  {
-    len = (have > DEVICE_HEAD) ? (DEVICE_HEAD + 1U) : 0U;
-  }
-  else if ((op == DAQ_OP_STATE) || (op == DAQ_OP_START) || (op == DAQ_OP_STOP)
-           || (op == DAQ_OP_LAYOUT) || (op == DAQ_OP_LIVE))
-  {
-    len = DEVICE_HEAD;
-  }
-  else
-  {
-    /* A shape the fixed table does not hold. */
-  }
-  return len;
-}
-
-/** The audited fixed shapes behind 0x6E. */
 static uint16_t device_length(const uint8_t *pdu, uint16_t have)
 {
+  /** The audited fixed shapes behind 0x6E: (device, op, min_have, total_len). */
+  static const dev_shape_t k_dev_shapes[] = {
+    { DEVICE_CAL,          CAL_OP_SET_PARAM,      DEVICE_HEAD,      DEVICE_HEAD + 5U },
+    { DEVICE_CAL,          CAL_OP_GET,            DEVICE_HEAD,      DEVICE_HEAD },
+    /* Op 2 has two shapes since MINOR 8 - u16 x3, or that plus a u32 period count. */
+    { DEVICE_GATE_DRIVERS, GATEDRIVERS_OP_DUTY,   10U,              13U },
+    { DEVICE_GATE_DRIVERS, GATEDRIVERS_OP_STATE,  DEVICE_HEAD,      DEVICE_HEAD },
+    /* Op 4's `want` is optional: three bytes might be whole; the fourth settles it. */
+    { DEVICE_DAQ,          DAQ_OP_READ,           DEVICE_HEAD + 1U, DEVICE_HEAD + 1U },
+    { DEVICE_DAQ,          DAQ_OP_STATE,          DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_DAQ,          DAQ_OP_START,          DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_DAQ,          DAQ_OP_STOP,           DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_DAQ,          DAQ_OP_LAYOUT,         DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_DAQ,          DAQ_OP_LIVE,           DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_TIME,         TIME_OP_LATCH,         DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_TIME,         TIME_OP_READ,          DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_THERMAL,      THERMAL_OP_STATE,      DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_THERMAL,      THERMAL_OP_BUDGET,     DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_POWER,        0U,                    DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_DRIVE,        DRIVE_OP_STATE,        DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_DRIVE,        DRIVE_OP_MODE,         DEVICE_HEAD,      DEVICE_HEAD + 1U },
+    { DEVICE_DRIVE,        DRIVE_OP_SETPOINT,     DEVICE_HEAD,      DEVICE_HEAD + 5U },
+    { DEVICE_DRIVE,        DRIVE_OP_SETPOINTS,    DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_DRIVE,        DRIVE_OP_THETA,        DEVICE_HEAD,      DEVICE_HEAD + 4U },
+    { DEVICE_DRIVE,        DRIVE_OP_CYCLES_RESET, DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_DRIVE,        DRIVE_OP_MODEL,        DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_DRIVE,        DRIVE_OP_MODEL_RESET,  DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_CTRL,         CTRL_OP_STATE,         DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_CTRL,         CTRL_OP_WIRE,          DEVICE_HEAD,      DEVICE_HEAD + 4U },
+    { DEVICE_CTRL,         CTRL_OP_CLEAR,         DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_CTRL,         CTRL_OP_RUN,           DEVICE_HEAD,      DEVICE_HEAD + 1U },
+    { DEVICE_AERO,         AERO_OP_LAY,           DEVICE_HEAD,      (uint8_t)(DEVICE_HEAD + AERO_LAY_BYTES) },
+    { DEVICE_AERO,         AERO_OP_STEP,          DEVICE_HEAD,      (uint8_t)(DEVICE_HEAD + AERO_STEP_BYTES) },
+  };
   const uint8_t device = pdu[1];
   const uint8_t op     = pdu[2];
+  const uint16_t count = (uint16_t)(sizeof(k_dev_shapes) / sizeof(k_dev_shapes[0]));
+  uint16_t i;
   uint16_t len = 0U;
 
-  switch (device)
+  for (i = 0U; i < count; i++)
   {
-    case DEVICE_CAL:
-      len = (op == CAL_OP_SET_PARAM) ? (DEVICE_HEAD + 5U) : ((op == CAL_OP_GET) ? DEVICE_HEAD : 0U);
+    if ((k_dev_shapes[i].device == device) && (k_dev_shapes[i].op == op))
+    {
+      len = (have >= k_dev_shapes[i].min_have) ? (uint16_t)k_dev_shapes[i].len : 0U;
       break;
-    case DEVICE_GATE_DRIVERS:
-      /* Op 2 has two shapes since MINOR 8 - u16 x3, or that plus a u32 period count. */
-      len = (op == GATEDRIVERS_OP_DUTY) ? ((have >= 10U) ? 13U : 0U)
-                                        : ((op == GATEDRIVERS_OP_STATE) ? DEVICE_HEAD : 0U);
-      break;
-    case DEVICE_DAQ:
-      len = device_daq_length(op, have);
-      break;
-    case DEVICE_TIME:
-      len = ((op == TIME_OP_LATCH) || (op == TIME_OP_READ)) ? DEVICE_HEAD : 0U;
-      break;
-    case DEVICE_THERMAL:
-      len = ((op == THERMAL_OP_STATE) || (op == THERMAL_OP_BUDGET)) ? DEVICE_HEAD : 0U;
-      break;
-    case DEVICE_POWER:
-      len = (op == 0U) ? DEVICE_HEAD : 0U;   /* the rails have one op */
-      break;
-    case DEVICE_DRIVE:
-      len = device_drive_length(op);
-      break;
-    case DEVICE_CTRL:
-      len = device_ctrl_length(op);
-      break;
-    case DEVICE_AERO:
-      if (op == AERO_OP_LAY)
-      {
-        len = (uint16_t)DEVICE_HEAD + (uint16_t)AERO_LAY_BYTES;
-      }
-      else if (op == AERO_OP_STEP)
-      {
-        len = (uint16_t)DEVICE_HEAD + (uint16_t)AERO_STEP_BYTES;
-      }
-      else
-      {
-        /* Unknown aero op. */
-      }
-      break;
-    default:
-      break;
+    }
   }
   return len;
 }
 
 uint16_t cmd_request_length(const uint8_t *pdu, uint16_t have)
 {
+  static const mb_shape_t k_std_req[] = {
+    { MB_FC_READ_COILS,           MB_REQ_ADDR_VALUE_LEN, 0U },
+    { MB_FC_READ_DISCRETE_INPUTS, MB_REQ_ADDR_VALUE_LEN, 0U },
+    { MB_FC_READ_HOLDING_REGS,    MB_REQ_ADDR_VALUE_LEN, 0U },
+    { MB_FC_READ_INPUT_REGS,      MB_REQ_ADDR_VALUE_LEN, 0U },
+    { MB_FC_WRITE_SINGLE_COIL,    MB_REQ_ADDR_VALUE_LEN, 0U },
+    { MB_FC_WRITE_SINGLE_REG,     MB_REQ_ADDR_VALUE_LEN, 0U },
+    { MB_FC_WRITE_MULTIPLE_COILS, MB_REQ_MULTI_HEAD,     MB_REQ_MULTI_HEAD - 1U },
+    { MB_FC_WRITE_MULTIPLE_REGS,  MB_REQ_MULTI_HEAD,     MB_REQ_MULTI_HEAD - 1U },
+    { MB_FC_READ_WRITE_REGS,      MB_REQ_RW_HEAD,        MB_REQ_RW_HEAD - 1U },
+  };
   uint16_t len = 0U;
 
   if ((pdu != NULL) && (have != 0U))
@@ -220,7 +177,7 @@ uint16_t cmd_request_length(const uint8_t *pdu, uint16_t have)
       }
       else
       {
-        len = standard_length(pdu, have);
+        len = shape_lookup(k_std_req, (uint16_t)(sizeof(k_std_req) / sizeof(k_std_req[0])), pdu, have);
       }
     }
   }

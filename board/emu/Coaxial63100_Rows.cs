@@ -52,4 +52,82 @@ namespace Antmicro.Renode.Peripherals.Analog
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate uint MirrorBytes(uint which);
     }
+
+    public static class WorldNative
+    {
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void WorldReset(int motors);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void WorldBody(ref WorldBodyRow body);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void WorldLoad(int i, ref WorldLoadRow load);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void PlantAttach(int i, ref WorldMotorRow motor);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void PlantStep(int i, float d0, float d1, float d2, int driven, float ts,
+                                       [Out] float[] got);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void PlantState(int i, [Out] float[] got);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void WorldState([Out] float[] got);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void HeatReset(int i, float ambient);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void HeatStep(int i, float dt, float[] load, [Out] float[] seen);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void HeatRoom(int i, float ambient, float air, float capacity);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void WorldDrag(int i, float kDrag, float torque);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void WorldModel(int i, float j, float b, float load);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void PlantReset(int i);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void HeatApplication(int i, int app);
+
+        public static IntPtr Handle { get; private set; }
+        public static WorldReset Reset;
+        public static WorldBody Body;
+        public static WorldLoad Load;
+        public static PlantAttach Attach;
+        public static PlantStep Step;
+        public static PlantState State;
+        public static WorldState World;
+        public static HeatReset HeatResetFn;
+        public static HeatStep HeatStepFn;
+        public static HeatRoom HeatRoomFn;
+        public static HeatApplication HeatApp;
+        public static WorldDrag Drag;
+        public static WorldModel Model;
+        public static PlantReset PlantResetFn;
+
+        public static void Open(string path)
+        {
+            if(Handle != IntPtr.Zero)
+            {
+                return;
+            }
+            Handle = NativeLibrary.Load(path);
+            WorldRows.Held(Handle);
+            Reset = Export<WorldReset>("emu_world_reset");
+            Body = Export<WorldBody>("emu_world_body");
+            Load = Export<WorldLoad>("emu_world_load");
+            Attach = Export<PlantAttach>("emu_plant_attach");
+            Step = Export<PlantStep>("emu_plant_step");
+            State = Export<PlantState>("emu_plant_state");
+            World = Export<WorldState>("emu_world_state");
+            HeatResetFn = Export<HeatReset>("emu_heat_reset");
+            HeatStepFn = Export<HeatStep>("emu_heat_step");
+            HeatRoomFn = Export<HeatRoom>("emu_heat_room");
+            HeatApp = Export<HeatApplication>("emu_heat_application");
+            Drag = Export<WorldDrag>("emu_world_drag");
+            Model = Export<WorldModel>("emu_world_model");
+            PlantResetFn = Export<PlantReset>("emu_plant_reset");
+        }
+
+        private static T Export<T>(string name) where T : Delegate
+        {
+            return Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(Handle, name));
+        }
+    }
 }

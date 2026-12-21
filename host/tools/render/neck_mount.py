@@ -310,25 +310,13 @@ def posed(nod=0.0, turn=0.0, low=None):
 @functools.lru_cache(maxsize=None)
 def aired(nods=8):
     """The least air between what nods - the yoke, the head's drive on it and what turns on that - and what stays,
-    through the neck's travel, m: the shoe on its band and the neck's output ring by its housing apart - they run
-    there."""
-    import numpy as np
-    from machine.body import drives
-    (ny, nz), h = nl.laid()['neck'], km.NEAR_M
-    fixed = km.points([t for name in FIXED for t in still()[name]])
-    moved = km.points([t for name in NODS for t in nodding()[name]]
-                       + [t for name in TURNS for t in turning()[name]]) - (0.0, ny, nz)
-    near = km.tree(fixed)
-    return min(float(km.least(near, moved @ km.rx(float(deg)).T + (0.0, ny, nz), h))
-               for deg in np.linspace(*drives.TRAVEL['neck'], nods))
+    through the neck's travel, m."""
+    from tools.render import neck_mount_check
+    return neck_mount_check.aired(still, nodding, turning, FIXED, NODS, TURNS, nods=nods)
 
 
 def checked():
-    """{'held': the least of `neck_laid.held`'s margins, 'air': what nods off what stays through the neck's travel,
-    mm, 'crossing': triangle pairs of what nods or turns through what stays, upright, and of the bay through the
-    block, the spine and the shoulders beside it - its clamp on the spine's tube apart -, 'skin': how far inside the
-    likeness's head's outer skin (what nods and does not turn keeps - the skin turned past it through the head's
-    travel -, what turns with the head keeps), mm - None with no likeness beside the tree}: what the suite holds."""
+    """{'held', 'air', 'crossing', 'skin'}: what the suite holds."""
     from coaxial.graphics import likeness
     from tools.render import clips
     fixed = [t for name in FIXED for t in still()[name]]
@@ -341,49 +329,10 @@ def checked():
             'skin': tuple(round(1e3 * d, 2) for d in skin(nods, turns)) if likeness.FOUND else None}
 
 
-def _far(points, yaw, rows):
-    """(rows, BEARINGS): the farthest of `points` from the head's axis (z = `yaw`) in each cell - a row CELL_M of
-    height from `rows`[0] on, a bearing about the axis -, -inf where none."""
-    import numpy as np
-    out = np.full((rows[1] - rows[0], BEARINGS), -np.inf)
-    turn = np.arctan2(points[:, 0], points[:, 2] - yaw) / (2.0 * math.pi) + 0.5
-    i = np.floor(points[:, 1] / CELL_M).astype(int) - rows[0]
-    j = np.floor(turn * BEARINGS).astype(int) % BEARINGS
-    keep = (i >= 0) & (i < len(out))
-    np.maximum.at(out, (i[keep], j[keep]), np.hypot(points[keep, 0], points[keep, 2] - yaw))
-    return out
-
-
 def skin(nods, turns):
-    """(How far inside the page's likeness's head's outer skin `nods` keep - parts the head turns past, the skin
-    the nearest it comes through the head's travel -, how far `turns` keep, that turn with it), m, the robot
-    upright: about the head's axis, by cells of height and bearing, the skin's farthest point less the parts' -
-    the least over the cells both have points in. The skin's mouth is a bag inside the head, open at the lips: no
-    part is inside or outside it by crossings, and the outer skin is the farthest."""
-    import numpy as np
-    from coaxial.graphics import gynoid, likeness
-    from machine.body import drives
-    from tools.render import leg_worn as lw
-    body = gynoid.body(dressed=True, like=likeness.FOUND, plates=True)
-    every = [part[0] for part in body.parts]
-    frames = body.frames_at({}, ((0.0, 0.0, 0.0), np.eye(3)))
-    pos, _n = body.pose({}, root=((0.0, 0.0, 0.0), np.eye(3)), _frames=frames)
-    torso = frames[every.index('torso')]
-    local = (pos - torso[1]) @ torso[0]
-    owner, index = np.repeat(np.arange(len(every)), [len(part[5][1]) for part in body.parts]), body.index.astype(int)
-    cloud = km.points(lw.tris(local, index[owner == every.index('like_head')], body.materials), SKIN_STEP_M)
-    yaw = nl.laid()['yaw']
-    rows = (int(cloud[:, 1].min() / CELL_M), int(cloud[:, 1].max() / CELL_M) + 1)
-    table = _far(cloud, yaw, rows)
-    table = np.where(np.isinf(table), np.inf, table)
-    reach = int(math.ceil(max(abs(t) for t in drives.TRAVEL['head']) / (360.0 / BEARINGS)))
-    swept = np.min([np.roll(table, k, axis=1) for k in range(-reach, reach + 1)], axis=0)
-
-    def depth(parts, within):
-        own = _far(km.points(parts, 0.001), yaw, rows)
-        both = np.isfinite(own) & np.isfinite(within)
-        return float((within - own)[both].min()) if both.any() else math.inf
-    return depth(nods, swept), depth(turns, table)
+    """(How far inside the page's likeness's head's outer skin `nods` and `turns` keep), m, the robot upright."""
+    from tools.render import neck_mount_check
+    return neck_mount_check.skin_clearance(nods, turns, bearings=BEARINGS, cell_m=CELL_M, skin_step_m=SKIN_STEP_M)
 
 
 def main(argv=None):

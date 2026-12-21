@@ -15,7 +15,7 @@ static inline double *quick_f64_at(PyObject *o, Py_ssize_t min_size, int laid)
 
   if ((o != NULL) && (quick_ndarray != NULL) && (Py_TYPE(o) == quick_ndarray))
   {
-    const PyArrayObject_fields *f = (const PyArrayObject_fields *)o;
+    const PyArrayObject_fields *f = quick_arr_fields(o);
 
     if (((f->flags & laid) == laid) && (f->descr->type_num == (int)NPY_DOUBLE) && PyArray_ISNBO(f->descr->byteorder))
     {
@@ -25,7 +25,7 @@ static inline double *quick_f64_at(PyObject *o, Py_ssize_t min_size, int laid)
       {
         sz *= f->dimensions[d];
       }
-      at = (sz >= min_size) ? (double *)f->data : NULL;
+      at = (sz >= min_size) ? quick_arr_f64(quick_as_arr(o)) : NULL;
     }
   }
   return at;

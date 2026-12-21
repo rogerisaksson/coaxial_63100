@@ -142,7 +142,7 @@ static bool blocked(run_t *r, PyObject *blocks)
   for (int k = 0; ok && (k < 2) && (k < PyTuple_GET_SIZE(blocks)); k++)
   {
     PyObject      *blk = PyTuple_GET_ITEM(blocks, k);
-    PyArrayObject *a = (PyArrayObject *)blk;
+    PyArrayObject *a = quick_as_arr(blk);
 
     ok = PyArray_Check(blk) && PyArray_IS_C_CONTIGUOUS(a) && PyArray_ISWRITEABLE(a)
          && (PyArray_TYPE(a) == (int)NPY_DOUBLE);
@@ -157,8 +157,8 @@ static bool blocked(run_t *r, PyObject *blocks)
     }
   }
   if (ok && ((r->total < 0) || ((r->total > 0) && ((r->blocks[0] == NULL) || (r->blocks[1] == NULL)
-                                                    || (PyArray_SIZE((PyArrayObject *)r->blocks[0]) < r->total)
-                                                    || (PyArray_SIZE((PyArrayObject *)r->blocks[1]) < r->total)))))
+                                                    || (PyArray_SIZE(quick_as_arr(r->blocks[0])) < r->total)
+                                                    || (PyArray_SIZE(quick_as_arr(r->blocks[1])) < r->total)))))
   {
     PyErr_SetString(PyExc_ValueError, "runner: block smaller than its total doubles");
     ok = false;
@@ -246,7 +246,7 @@ static void runner_laid(run_t *r, PyObject *const *args, PyArrayObject *turns)
   r->fn = PyLong_AsVoidPtr(args[FN]);
   r->returns = PyObject_IsTrue(args[RETURNS]);
   r->total = PyLong_AsSsize_t(args[TOTAL]);
-  r->turn = (int64_t *)PyArray_DATA(turns);
+  r->turn = quick_arr_i64(turns);
   for (int k = 0; k < 6; k++)
   {
     r->fixed[k] = pointer(PyTuple_GET_ITEM(args[FIXED], k));
@@ -256,7 +256,7 @@ static void runner_laid(run_t *r, PyObject *const *args, PyArrayObject *turns)
 
 PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
-  PyArrayObject *turns = (n == ARGS) ? (PyArrayObject *)args[TURNS] : NULL;
+  PyArrayObject *turns = (n == ARGS) ? quick_as_arr(args[TURNS]) : NULL;
   PyObject      *runner = NULL;
 
   (void)self;
@@ -279,7 +279,7 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
         int whole;
 
         laid->r = r;
-        runner = (PyObject *)laid;
+        runner = quick_as_obj(laid);
         PyObject_GC_Track(runner);
         runner_laid(r, args, turns);
         whole = ((r->last_name != NULL) && blocked(r, args[BLOCKS])) ? leaved(r, args[LEAVES]) : 0;

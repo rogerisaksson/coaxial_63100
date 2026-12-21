@@ -17,6 +17,7 @@ set(BOOT_TARGET ${CMAKE_PROJECT_NAME}_boot)
 add_executable(${BOOT_TARGET}
     startup_boot.s
     src/boot_main.c
+    src/boot_hw.c
     src/boot_core.c
     ${CMAKE_SOURCE_DIR}/comms/src/wire.c
     ${CMAKE_SOURCE_DIR}/modbus/src/modbus_crc.c
@@ -34,7 +35,7 @@ set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/modbus/src/modbus_slave.c
     ${CMAKE_SOURCE_DIR}/modbus/src/modbus_rtu.c
     PROPERTIES COMPILE_OPTIONS "-Wextra;-Wshadow;-Wconversion")
-set_source_files_properties(src/boot_main.c
+set_source_files_properties(src/boot_main.c src/boot_hw.c
     PROPERTIES COMPILE_OPTIONS "-Wextra;-Wshadow")
 
 target_include_directories(${BOOT_TARGET} PRIVATE

@@ -42,7 +42,7 @@ static PyObject *shielded_h(PyObject *const *args, PyObject *res, const npy_intp
       hw_arr = PyArray_SimpleNew(1, &nw, NPY_DOUBLE);
       if (hw_arr != NULL)
       {
-        double *hwo = (double *)PyArray_DATA((PyArrayObject *)hw_arr);
+        double *hwo = quick_arr_f64(quick_as_arr(hw_arr));
 
         for (npy_intp k = 0; k < nw; k++)
         {
@@ -86,7 +86,7 @@ static PyObject *shielded_weights(PyObject *const *args, const npy_intp *idx, np
 static PyObject *shielded_made(PyObject *const *args, const double *posture, const npy_intp *idx, npy_intp nw,
                                PyObject *hw_arr)
 {
-  PyObject *post_out = quick_f64_copy(posture, PyArray_SIZE((PyArrayObject *)args[5]));
+  PyObject *post_out = quick_f64_copy(posture, PyArray_SIZE(quick_as_arr(args[5])));
   PyObject *which_arr = (post_out != NULL) ? PyArray_SimpleNew(1, &nw, NPY_INTP) : NULL;
   PyObject *spill_arr = (which_arr != NULL) ? PyArray_ZEROS(1, &nw, NPY_DOUBLE, 0) : NULL;
   PyObject *held_list = (spill_arr != NULL) ? PyList_New(0) : NULL;
@@ -99,7 +99,7 @@ static PyObject *shielded_made(PyObject *const *args, const double *posture, con
 
     if (nw > 0)
     {
-      (void)memcpy(PyArray_DATA((PyArrayObject *)which_arr), idx, (size_t)nw * sizeof(npy_intp));
+      (void)memcpy(PyArray_DATA(quick_as_arr(which_arr)), idx, (size_t)nw * sizeof(npy_intp));
     }
     bad = (PyDict_SetItem(info, quick_lk[LK_D], args[0]) < 0) || (PyDict_SetItem(info, quick_lk[LK_H], hw_arr) < 0)
           || (PyDict_SetItem(info, quick_lk[LK_WHICH], which_arr) < 0)
@@ -157,11 +157,11 @@ static PyObject *shielded_called(PyObject *const *args)
   const double  *posture = quick_cf64_at(args[5], 1);
   const double  *thresh = quick_cf64_at(args[8], 0);
   const npy_intp nd_pair = ((d != NULL) && (posture != NULL) && (thresh != NULL))
-                               ? PyArray_SIZE((PyArrayObject *)args[0])
+                               ? PyArray_SIZE(quick_as_arr(args[0]))
                                : -1;
   PyObject      *ret = NULL;
 
-  if ((nd_pair >= 0) && (nd_pair <= 128) && (PyArray_SIZE((PyArrayObject *)args[8]) == nd_pair))
+  if ((nd_pair >= 0) && (nd_pair <= 128) && (PyArray_SIZE(quick_as_arr(args[8])) == nd_pair))
   {
     npy_intp       idx[128];
     const npy_intp nw = shielded_pairs(d, thresh, nd_pair, idx);
@@ -264,9 +264,9 @@ static bool held_hits(PyArrayObject *plan_a, const held_t *h, npy_intp nlat, npy
  * feet. */
 static bool held_shaped(PyObject *const *args)
 {
-  PyArrayObject *a0 = (PyArrayObject *)args[8];
-  PyArrayObject *a1 = (PyArrayObject *)args[9];
-  PyArrayObject *ab = (PyArrayObject *)args[10];
+  PyArrayObject *a0 = quick_as_arr(args[8]);
+  PyArrayObject *a1 = quick_as_arr(args[9]);
+  PyArrayObject *ab = quick_as_arr(args[10]);
 
   return (PyArray_NDIM(a0) == 2) && (PyArray_NDIM(a1) == 2) && (PyArray_DIM(a0, 1) == 3) && (PyArray_DIM(a1, 1) == 3)
          && (PyArray_NDIM(ab) == 2) && (PyArray_DIM(ab, 1) == 3)
@@ -279,8 +279,8 @@ static bool held_shaped(PyObject *const *args)
 static PyObject *held_points(PyObject *const *args, const held_t *h, bool k0, bool k1, const npy_intp *hits,
                              npy_intp nhits)
 {
-  const npy_intp n0 = PyArray_DIM((PyArrayObject *)args[8], 0);
-  const npy_intp n1 = PyArray_DIM((PyArrayObject *)args[9], 0);
+  const npy_intp n0 = PyArray_DIM(quick_as_arr(args[8]), 0);
+  const npy_intp n1 = PyArray_DIM(quick_as_arr(args[9]), 0);
   const npy_intp w0 = 3 * n0;
   const npy_intp w1 = 3 * n1;
   PyObject      *pts = NULL;
@@ -305,7 +305,7 @@ static PyObject *held_points(PyObject *const *args, const held_t *h, bool k0, bo
     pts = PyArray_SimpleNew(2, dims, NPY_DOUBLE);
     if (pts != NULL)
     {
-      double  *dst = (double *)PyArray_DATA((PyArrayObject *)pts);
+      double  *dst = quick_arr_f64(quick_as_arr(pts));
       npy_intp at = 0;
 
       if (k0)
@@ -367,8 +367,8 @@ static PyObject *held_made(PyObject *const *args, const held_t *h, const npy_int
  * the held points and the rest. `miss` (args[13]) where one is not as traced, NULL on an error. */
 static PyObject *held_scanned(PyObject *const *args, const held_t *h)
 {
-  PyArrayObject *plan_a = (PyArrayObject *)args[5];
-  PyArrayObject *pts_a = (PyArrayObject *)args[7];
+  PyArrayObject *plan_a = quick_as_arr(args[5]);
+  PyArrayObject *pts_a = quick_as_arr(args[7]);
   npy_intp       hits[64];
   npy_intp       nhits = 0;
   bool           ok = PyArray_IS_C_CONTIGUOUS(plan_a) && (PyArray_DESCR(plan_a)->type_num == (int)NPY_INT32)
@@ -377,7 +377,7 @@ static PyObject *held_scanned(PyObject *const *args, const held_t *h)
 
   if (ok)
   {
-    ok = held_hits(plan_a, h, PyArray_SIZE((PyArrayObject *)args[4]), PyArray_SIZE((PyArrayObject *)args[6]),
+    ok = held_hits(plan_a, h, PyArray_SIZE(quick_as_arr(args[4])), PyArray_SIZE(quick_as_arr(args[6])),
                    PyArray_DIM(pts_a, 0), hits, &nhits);
   }
   return (ok && held_shaped(args)) ? held_made(args, h, hits, nhits) : Py_NewRef(args[13]);

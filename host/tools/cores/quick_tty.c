@@ -214,7 +214,7 @@ static bool tty_buffer(PyObject *o, int type_num, Py_ssize_t min_len, void **out
 
   if ((quick_ndarray != NULL) && PyObject_TypeCheck(o, quick_ndarray))
   {
-    PyArrayObject *a = (PyArrayObject *)o;
+    PyArrayObject *a = quick_as_arr(o);
 
     if (PyArray_IS_C_CONTIGUOUS(a) && PyArray_ISWRITEABLE(a) && (PyArray_TYPE(a) == type_num)
         && PyArray_ISNOTSWAPPED(a) && (PyArray_SIZE(a) >= min_len))
@@ -546,7 +546,7 @@ PyObject *quick_tty_lay(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
     if ((PyErr_Occurred() == NULL) && (h > 0) && (w > 0) && tty_buffer(args[4], NPY_UINT64, 2, &slots))
     {
-      const npy_intp nslots = PyArray_SIZE((PyArrayObject *)args[4]);
+      const npy_intp nslots = PyArray_SIZE(quick_as_arr(args[4]));
 
       if (((nslots & (nslots - 1)) == 0) && tty_buffer(args[2], NPY_UINT8, h * w, &bands)
           && tty_buffer(args[3], NPY_INT32, 2 * h, &bounds) && tty_buffer(args[5], NPY_INT32, nslots, &sids)

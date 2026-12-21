@@ -91,32 +91,13 @@ namespace Antmicro.Renode.Peripherals.Analog
         /// <summary>The world core's library, loaded once a process: world.dll, world.so.</summary>
         public static void Library(string path)
         {
-            if(native != IntPtr.Zero)
-            {
-                return;
-            }
-            native = NativeLibrary.Load(path);
-            WorldRows.Held(native);
-            worldReset = Export<WorldReset>("emu_world_reset");
-            worldBody = Export<WorldBody>("emu_world_body");
-            worldLoad = Export<WorldLoad>("emu_world_load");
-            plantAttach = Export<PlantAttach>("emu_plant_attach");
-            plantStep = Export<PlantStep>("emu_plant_step");
-            plantState = Export<PlantState>("emu_plant_state");
-            worldState = Export<WorldState>("emu_world_state");
-            heatReset = Export<HeatReset>("emu_heat_reset");
-            heatStep = Export<HeatStep>("emu_heat_step");
-            heatRoom = Export<HeatRoom>("emu_heat_room");
-            heatApplication = Export<HeatApplication>("emu_heat_application");
-            worldDrag = Export<WorldDrag>("emu_world_drag");
-            worldModel = Export<WorldModel>("emu_world_model");
-            plantReset = Export<PlantReset>("emu_plant_reset");
+            WorldNative.Open(path);
         }
 
         public void World(string library, int motors)
         {
             Library(library);
-            worldReset(motors);
+            WorldNative.Reset(motors);
         }
 
         public void Body(int kind, float mass, float gravity, float slope, float crr, float cda,
@@ -127,7 +108,7 @@ namespace Antmicro.Renode.Peripherals.Analog
                 Kind = (byte)kind, Mass = mass, Gravity = gravity, Slope = slope, Crr = crr, Cda = cda, Rho = rho,
                 Rider = rider, Period = kick, Duty = duty
             };
-            worldBody(ref body);
+            WorldNative.Body(ref body);
         }
 
         public void Load(int kind, float gear, float inertia, float mass, float arm, float damping,
@@ -138,14 +119,14 @@ namespace Antmicro.Renode.Peripherals.Analog
                 Kind = (byte)kind, Gear = gear, Inertia = inertia, Mass = mass, Arm = arm, Damping = damping,
                 KDrag = kDrag, KThrust = kThrust, Radius = radius, Angle = angle
             };
-            worldLoad(Node, ref turned);
+            WorldNative.Load(Node, ref turned);
         }
 
         private void LayDrag()
         {
             if(native != IntPtr.Zero)
             {
-                worldDrag(Node, (float)drag, (float)loadTorque);
+                WorldNative.Drag(Node, (float)drag, (float)loadTorque);
             }
         }
 
@@ -156,7 +137,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             {
                 R = r, Ld = ld, Lq = lq, Lambda = lambda, PolePairs = polePairs, J = j, B = b, Vdc = vdc, Noise = noise
             };
-            plantAttach(Node, ref motor);
+            WorldNative.Attach(Node, ref motor);
             this.polePairs = Math.Max(1.0f, polePairs);
             attached = true;
             Run();
@@ -197,9 +178,9 @@ namespace Antmicro.Renode.Peripherals.Analog
 
         public double LoadTorque { get => loadTorque; set { loadTorque = value; LayDrag(); } }
 
-        public double Inertia { get => inertia; set { inertia = value; if(native != IntPtr.Zero) worldModel(Node, (float)inertia, float.NaN, float.NaN); } }
-        public double Damping { get => damping; set { damping = value; if(native != IntPtr.Zero) worldModel(Node, float.NaN, (float)damping, float.NaN); } }
-        public void ModelReset() { if(native != IntPtr.Zero) plantReset(Node); }
+        public double Inertia { get => inertia; set { inertia = value; if(WorldNative.Handle != IntPtr.Zero) WorldNative.Model(Node, (float)inertia, float.NaN, float.NaN); } }
+        public double Damping { get => damping; set { damping = value; if(WorldNative.Handle != IntPtr.Zero) WorldNative.Model(Node, float.NaN, (float)damping, float.NaN); } }
+        public void ModelReset() { if(WorldNative.Handle != IntPtr.Zero) WorldNative.PlantResetFn(Node); }
 
         /// <summary>The heat's clock, thermal s per virtual s: 1 until the rig sets the world's
         /// (coaxial.model.thermal.HASTE) with the board's observer's (thermal op 13). A step is
@@ -226,7 +207,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             get
             {
                 var s = new float[3];
-                plantState(Node, s);
+                WorldNative.State(Node, s);
                 return string.Format("{0} {1} {2}", s[0], s[1], s[2]);
             }
         }
@@ -237,7 +218,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             get
             {
                 var s = new float[5];
-                worldState(s);
+                WorldNative.World(s);
                 return string.Join(" ", s);
             }
         }
@@ -339,7 +320,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         {
             if(attached)
             {
-                plantStep(Node, duty[0], duty[1], duty[2], Driven ? 1 : 0, period, got);
+                WorldNative.Step(Node, duty[0], duty[1], duty[2], Driven ? 1 : 0, period, got);
                 afe.PhaseUAmps = got[0];
                 afe.PhaseVAmps = got[1];
                 afe.PhaseWAmps = got[2];
@@ -353,7 +334,7 @@ namespace Antmicro.Renode.Peripherals.Analog
                 {
                     // The electrical angle unwrapped, then over the pole pairs: wrapped first, the
                     // shaft turned through 360 / pp degrees and back.
-                    plantState(Node, shaft);
+                    WorldNative.State(Node, shaft);
                     var turned = shaft[0] - electrical;
                     turned -= 2.0 * Math.PI * Math.Round(turned / (2.0 * Math.PI));
                     electrical = shaft[0];
@@ -414,16 +395,16 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
             if(!heated)
             {
-                heatReset(Node, (float)ambient);
+                WorldNative.HeatResetFn(Node, (float)ambient);
                 heated = true;
             }
             if(!roomLaid)
             {
-                heatApplication(Node, application);
-                heatRoom(Node, (float)ambient, (float)air, (float)capacity);
+                WorldNative.HeatApp(Node, application);
+                WorldNative.HeatRoomFn(Node, (float)ambient, (float)air, (float)capacity);
                 roomLaid = true;
             }
-            heatStep(Node, 1f / HeatHz, load, seen);
+            WorldNative.HeatStepFn(Node, 1f / HeatHz, load, seen);
             afe.NtcCelsius = seen[0];
             afe.DieCelsius = seen[1];
             afe.AngleCelsius = seen[2];
@@ -434,57 +415,6 @@ namespace Antmicro.Renode.Peripherals.Analog
         /// modelled.</summary>
         private bool Driven => (bdtr & MoeBit) != 0 && (ccer & Outputs) == Outputs
                                && afe.GateVolts >= GateUvloVolts;
-
-        private static T Export<T>(string name) where T : Delegate
-        {
-            return Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(native, name));
-        }
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void WorldReset(int motors);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void WorldBody(ref WorldBodyRow body);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void WorldLoad(int i, ref WorldLoadRow load);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void PlantAttach(int i, ref WorldMotorRow motor);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void PlantStep(int i, float d0, float d1, float d2, int driven, float ts,
-                                        [Out] float[] got);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void PlantState(int i, [Out] float[] got);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void WorldState([Out] float[] got);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void HeatReset(int i, float ambient);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void HeatStep(int i, float dt, float[] load, [Out] float[] seen);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void HeatRoom(int i, float ambient, float air, float capacity);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void WorldDrag(int i, float kDrag, float torque);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void WorldModel(int i, float j, float b, float load);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void PlantReset(int i);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void HeatApplication(int i, int app);
-
-        private static IntPtr native;
-        private static WorldReset worldReset;
-        private static WorldBody worldBody;
-        private static WorldLoad worldLoad;
-        private static PlantAttach plantAttach;
-        private static PlantStep plantStep;
-        private static PlantState plantState;
-        private static WorldState worldState;
-        private static HeatReset heatReset;
-        private static HeatStep heatStep;
-        private static HeatRoom heatRoom;
-        private static HeatApplication heatApplication;
-        private static WorldDrag worldDrag;
-        private static WorldModel worldModel;
-        private static PlantReset plantReset;
 
         private readonly IMachine machine;
         private readonly Coaxial63100_AFE afe;

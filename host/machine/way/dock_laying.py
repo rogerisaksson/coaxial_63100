@@ -1,0 +1,77 @@
+"""Dock stage-fitting layout class (`_Laying`) extracted from `machine.way.dock`."""
+import math
+
+from machine import libm
+from machine.body import footprint
+from machine.eyes import voxels
+from machine.law import se2
+from machine.way import wayfinder
+
+
+def ways(heading, target):
+    """The turn `heading -> target` as ((weight, signed angle), ...), shortest first."""
+    d = (target - heading + math.pi) % math.tau - math.pi
+    return ((0.0, d), (1.0, d - math.copysign(math.tau, d)))
+
+
+class Laying:
+
+    """A dock's laying: the robot's `things` over `floor`, its free `cells`, its walk `far` (m) over them, the stages `outs`
+    (m out of a face) it tries, its soles' place `s_dock` (m) on the dock and its `run_in` (m) through a door, else None."""
+
+    def __init__(self, things, floor, cells, far, outs, *, s_dock, run_in, arrivals):
+        self.things, self.floor, self.cells, self.far, self.outs = things, floor, cells, far, outs
+        self.s_dock, self.run_in, self.arrivals = s_dock, run_in, arrivals
+
+    def gaps(self, poses, h):
+        return footprint.gaps(poses, h, self.things, self.floor).min(axis=1, initial=math.inf)
+
+    def turned(self, edge, hn, n, a):
+        """(len(outs),) whether the robot's turn onto the dock from arrival `a` at each stage clears its things."""
+        import numpy as np
+        outs, gaps = self.outs, self.gaps
+        heading, stop = hn + math.pi + a, se2.STOP_SPREAD_M * max(0.0, libm.cos(a))
+        poses = np.column_stack([edge + outs[:, None] * n, np.full(len(outs), heading)])
+        near = np.column_stack([edge + (outs - stop)[:, None] * n, np.full(len(outs), heading)])
+        return np.any([np.minimum(gaps(poses, footprint.swept(d, w)), gaps(near, footprint.swept(d, w)))
+                       >= wayfinder.MARGIN + footprint.spread(d, w) for w, d in ways(heading, hn)], axis=0)
+
+    def backed(self, edge, hn, n):
+        """(len(outs),) whether the robot's walk back from each stage onto the dock leaves its things its skin."""
+        import numpy as np
+        b = np.arange(self.s_dock, self.outs[-1] + 1e-9, 0.5 * voxels.CELL_M)
+        ok = self.gaps(np.column_stack([edge + b[:, None] * n, np.full(len(b), hn)]), footprint.reach('back')) >= wayfinder.MARGIN
+        return np.array([bool(ok[b <= s + 1e-9].all()) for s in self.outs])
+
+    def fitting(self, free, edge, hn, n):
+        """(len(outs),) the `free` stages the robot backs from and turns at from an arrival on either side."""
+        if self.run_in is not None:
+            return free
+        fits = free & self.backed(edge, hn, n)
+        arr = self.arrivals
+        for a0, a1 in ((arr[0], None), (arr[1], arr[2]), (arr[3], arr[4])):
+            if not fits.any():
+                break
+            ok = self.turned(edge, hn, n, a0)
+            if a1 is not None and (fits & ~ok).any():
+                ok = ok | self.turned(edge, hn, n, a1)
+            fits = fits & ok
+        return fits
+
+    def laid(self, row):
+        """A dock at `row` (`_places`): {'hn', 'face', 'edge', 'off', 'lat_tol', 'd_stage', 'stage', 'key'}."""
+        import numpy as np
+        from machine.way import route
+        (off, hn, edge, n, lat, rank), cells, far, outs = row, self.cells, self.far, self.outs
+        free = np.array([route.cell_free(cells, c) and far[c] < math.inf
+                         for c in (route.cell(*(edge + s * n)) for s in outs)], bool)
+        if not free.any():
+            return {'hn': hn, 'face': tuple(n), 'edge': tuple(edge), 'off': off, 'lat_tol': lat, 'd_stage': None,
+                    'stage': tuple(edge), 'key': (True, rank, abs(off), math.inf)}
+        fits = self.fitting(free, edge, hn, n)
+        s = float(outs[np.argmax(fits)]) if fits.any() else None
+        stage = edge + (s or 0.0) * n
+        cell = route.cell(*stage)
+        walk = far[cell] if s is not None and route.cell_free(cells, cell) else math.inf
+        return {'hn': hn, 'face': tuple(n), 'edge': tuple(edge), 'off': off, 'lat_tol': lat, 'd_stage': s,
+                'stage': tuple(stage), 'key': (walk == math.inf, rank, abs(off), walk)}

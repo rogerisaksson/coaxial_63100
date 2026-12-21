@@ -105,10 +105,12 @@ def call(main, argv):
         sys.argv = saved
 
 
-def common(args):
+def common(args, *, fusta=False):
     """The flags every view takes, off the loader's own: --port, --simulated,
-    --frames. No page sets --hz: every view draws at FPS_CAP."""
+    --frames, and optional --fusta. No page sets --hz: every view draws at FPS_CAP."""
     argv = ['--port', args.port]
+    if fusta and getattr(args, 'fusta', None):
+        argv += ['--fusta', args.fusta]
     if args.simulated:
         argv.append('--simulated')
     if args.frames:

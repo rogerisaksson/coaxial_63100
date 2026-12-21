@@ -32,145 +32,20 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine.senses import edge
-from machine.texts import kernel, ortho
-from machine.senses import touch
-from machine.body.figure import BALL, BODY, CONTACTS, FIST_AT, FIST_R, HEEL, PADS, pad
-from machine.stack.wbc import CORNERS, MU
+from machine.senses import edge, observer_points as _pts, touch
+from machine.texts import ortho
+from machine.body.figure import BALL, HEEL
 from tools.cores.wbc import address
 
-#: The robot's manifolds, the registry's; its forefeet's, of its soles' points.
-MANIFOLDS = tuple(kernel.read()['anatomical-manifold-registry'])
-EQUINUS = MANIFOLDS.index('metatarsal-equinus-bilateral')
-#: The robot's drives' friction its loss (`drives.backdrive`, as the robot's model has it) times tanh(v /
-#: SLIP_RAD_S) (the text's Stribeck). Measured on MuJoCo's: 0.42 of the loss at 3-10 mrad/s, 0.65 at 10-30,
-#: 0.85 at 30-100, 0.97 past; unmodelled, the robot's soles' 1.8 m s^-2 walking read 19.5 N light and its seat
-#: 44 N borne, modelled 3.3 and 27.
-SLIP_RAD_S = 0.03
-_UP, _BACK = (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
-#: The robot's soles alone bearing it, as its rows' manifolds weigh (`ortho.MANIFOLDS`).
+MANIFOLDS, EQUINUS, SLIP_RAD_S = _pts.MANIFOLDS, _pts.EQUINUS, _pts.SLIP_RAD_S
+POINTS, SOLED, PYRAMID, EDGES = _pts.POINTS, _pts.SOLED, _pts.PYRAMID, _pts.EDGES
+FLOOR, UPRIGHT_COS, REACH_M, STILL_M_S = _pts.FLOOR, _pts.UPRIGHT_COS, _pts.REACH_M, _pts.STILL_M_S
+UPRIGHT, HANDED = _pts.UPRIGHT, _pts.HANDED
+ENGAGE, RELEASE, DWELL_S, BLANK_S, UP, DOWN = (
+    _pts.ENGAGE, _pts.RELEASE, _pts.DWELL_S, _pts.BLANK_S, _pts.UP, _pts.DOWN)
 SOLES = np.eye(len(ortho.MANIFOLDS))[0]
-#: The least positive double: a divisor where a share may be none.
 TINY = np.finfo(float).tiny
-
-
-def _capsule(part, k):
-    """`part`'s k-th capsule of `figure.BODY`: (radius, its axis's middle)."""
-    _p, r, a, b = [c for c in BODY if c[0] == part][k]
-    return r, np.add(a, b) / 2.0
-
-
-def _under(part, k):
-    r, mid = _capsule(part, k)
-    return tuple(mid - (0.0, r, 0.0))
-
-
-def _behind(part, k):
-    r, mid = _capsule(part, k)
-    return tuple(mid - (0.0, 0.0, r))
-
-
-def _thigh(x=1.0):
-    """A thigh's underside where the seat's patch ends ahead of the buttocks (`cop-bounds-mm`), on the robot's
-    thigh's capsule, sat: pressed up from behind it; `x` -1 the right's, its capsule mirrored (`figure.skin_of`)."""
-    r, mid = _capsule('thigh', 0)
-    ahead = kernel.read()['anatomical-manifold-registry']['ischial-bilateral']['cop-bounds-mm']['x'][1] / 1e3
-    return (x * mid[0], -ahead, mid[2] - r)
-
-
-def _hip(x):
-    """A hip's outermost point on the robot's pelvis, its trochanter's pad (`figure.PADS`), `x` 1 the left."""
-    _p, axis, radius, toward, size, _w = [p for p in PADS if p[0] == 'pelvis'][-1]
-    c = pad(axis, radius, toward, size, x)
-    return (c[0] + x * size, c[1], c[2])
-
-
-_TOES = next(c for c in CONTACTS if c[0] == 'toes')
-_TOE = tuple(np.subtract(_TOES[3], (0.0, _TOES[2][1], 0.0)))
-_PALM = tuple(np.subtract(FIST_AT, (0.0, FIST_R, 0.0)))
-
-
-def _forearm():
-    """A forearm's front by its wrist (`figure.BODY`'s forearm), pressed back: a chair shoved."""
-    _p, r, _a, b = next(c for c in BODY if c[0] == 'forearm')
-    return (b[0], b[1] + r, b[2] + r)
-#: Each point: (its manifolds, each (manifold, the segment whose frame holds its normal, that normal)),
-#: its segment, the point, its outward normal, in the segment's frame. Each sole's corners
-#: (`wbc.CORNERS`); the toes' underside; each buttock's; each thigh's
-#: back where the seat's patch ends ahead of the buttocks and the back's begins below the sacrum -
-#: its own, and sat pressed up the robot's pelvis (the seat's), lain pressed along its back (the
-#: back's) -; each hip's side, pressed in; the sacrum, the lumbar and thoracic back and the skull's, pressed
-#: forward; each palm's heel, pressed up its arm, a brace's or a shove's; each forearm's front by its wrist,
-#: pressed back, a shove's.
-_SEAT, _LAIN = ('ischial-bilateral', 'pelvis', _UP), ('dorsal-supine-continuum', 'pelvis', _BACK)
-POINTS = tuple((((m, seg if frame is None else frame, n if axis is None else axis),) if isinstance(m, str) else m,
-                seg, p, n) for m, frame, axis, seg, p, n in (
-    *(('plantar-bilateral', None, None, side + '_foot', tuple(float(v) for v in c), _UP)
-      for side in ('left', 'right') for c in CORNERS),
-    ('plantar-bilateral', None, None, 'left_toes', _TOE, _UP), ('plantar-bilateral', None, None, 'right_toes', _TOE, _UP),
-    ('ischial-bilateral', None, None, 'pelvis', _under('pelvis', 0), _UP),
-    ('ischial-bilateral', None, None, 'pelvis', _under('pelvis', 1), _UP),
-    ((('posterior-femoral-bilateral', 'left_thigh', _BACK), _SEAT, _LAIN), None, None, 'left_thigh', _thigh(), _BACK),
-    ((('posterior-femoral-bilateral', 'right_thigh', _BACK), _SEAT, _LAIN), None, None, 'right_thigh', _thigh(-1.0), _BACK),
-    ('trochanter-gluteal-lateral', None, None, 'pelvis', _hip(1.0), (-1.0, 0.0, 0.0)),
-    ('trochanter-gluteal-lateral', None, None, 'pelvis', _hip(-1.0), (1.0, 0.0, 0.0)),
-    ('dorsal-supine-continuum', None, None, 'pelvis', _behind('pelvis', 2), _BACK),
-    ('dorsal-supine-continuum', None, None, 'torso', _behind('torso', 0), _BACK),
-    ('dorsal-supine-continuum', None, None, 'torso', _behind('torso', 2), _BACK),
-    ('dorsal-supine-continuum', None, None, 'head', _behind('head', 0), _BACK),
-    ((('palmar-carpal-bilateral', 'left_hand', _UP), ('ulnar-carpal-shove-bilateral', 'left_hand', _UP)), None, None,
-     'left_hand', _PALM, _UP),
-    ((('palmar-carpal-bilateral', 'right_hand', _UP), ('ulnar-carpal-shove-bilateral', 'right_hand', _UP)), None, None,
-     'right_hand', _PALM, _UP),
-    ('ulnar-carpal-shove-bilateral', None, None, 'left_forearm', _forearm(), (0.0, 0.0, -1.0)),
-    ('ulnar-carpal-shove-bilateral', None, None, 'right_forearm', _forearm(), (0.0, 0.0, -1.0))))
-#: The robot's soles' segments, their corners pressing in its law's pyramid. The robot's other points press along
-#: one direction: in a pyramid its butt's and thighs' friction read its chair's sit 0 N on its soles bearing
-#: 110-130, its toes' its forefeet 142 N off walking.
-SOLED = ('left_foot', 'right_foot')
-
-
-def _pyramid(n):
-    """The robot's law's pyramid's four edges about the normal `n`: n and MU along its two tangents either
-    way."""
-    n = np.asarray(n, float)
-    t1 = np.cross(n, (1.0, 0.0, 0.0) if abs(n[0]) < 0.5 else (0.0, 1.0, 0.0))
-    t1 /= np.linalg.norm(t1)
-    t2 = np.cross(n, t1)
-    return tuple(tuple(float(v) for v in n + MU * (a * t1 + b * t2)) for a in (-1.0, 1.0) for b in (-1.0, 1.0))
-
-
-PYRAMID = _pyramid(_UP)
-#: Gravity's prior where the robot's rows cannot tell (the kernel's text): its tie-break, of the robot's split's
-#: largest curvature; a point's pushes' cosine with the vertical in it; its height over the robot's lowest point in
-#: it, m. Tied to none, the robot's straight legs read 17 N on its butt standing and its hips' sides squeezed
-#: 231-899 N.
-_PRIOR = 'regularize-manifold-simplex-with-priors'
-FLOOR, UPRIGHT_COS, REACH_M = (kernel.said(_PRIOR, k) for k in ('min-prior-floor-mg-ratio', 'gravity-alignment-beta',
-                                                                'height-reach-m'))
-#: A support stands still: a point moving past this, m/s, takes no prior share and is not free (the kernel's
-#: `gate-supports-by-stillness`): a hand the robot lifts or a sole in swing does not bear it.
-STILL_M_S = kernel.said('gate-supports-by-stillness', 'support-slip-mps')
-#: The manifolds whose points bear on a support under the robot, pressed up the world's vertical (its IMU's),
-#: not their segment's: its palms' along its arm read 0 N of their 120-158 sat on the floor leaning back.
-UPRIGHT = ('ischial-bilateral', 'posterior-femoral-bilateral', 'palmar-carpal-bilateral')
-#: The robot's hands on a floor bear it as its soles do, in its law's pyramid up the
-#: vertical: pressing up alone, the floor scoot's strokes read their 171-248 N on its seat, its 0 N.
-HANDED = ('palmar-carpal-bilateral',)
-#: Each point's pushes: its pyramid's edges, else its normal.
-EDGES = tuple(PYRAMID if seg in SOLED or sh[0][0] in HANDED else (_UP,) if sh[0][0] in UPRIGHT else (n,)
-              for sh, seg, _p, n in POINTS)
-
-
-#: The robot's rows' manifolds (`ortho.MANIFOLDS`) among the observer's; the text's comparators on each,
-#: of its weight (`latch-hysteretic-contact`): engaged at, released under, held below that long,
-#: none released before so long engaged; its weights' slews up and down, a second
-#: (`bind-wrench-driven-homotopy`).
 ROWS = np.array([[m.split('-')[0] for m in MANIFOLDS].index(m) for m in ortho.MANIFOLDS])
-_LATCH = kernel.node('latch-hysteretic-contact', 'contact-comparators')
-ENGAGE, RELEASE = _LATCH['schmitt-high-engage-fz'], _LATCH['schmitt-low-release-fz']
-DWELL_S, BLANK_S = 1e-3 * _LATCH['min-state-dwell-ms'], 1e-3 * _LATCH['impact-blanking-window-ms']
-UP, DOWN = (kernel.said('bind-wrench-driven-homotopy', k) for k in ('slew-rate-up-per-s', 'slew-rate-down-per-s'))
 
 
 def said(told):

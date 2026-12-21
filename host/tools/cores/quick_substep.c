@@ -212,7 +212,7 @@ PyObject *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
                             && (fr != NULL);
     if (laid)
     {
-      laid = twist_idx(args[4], idx, PyArray_SIZE((PyArrayObject *)args[3]), PyArray_SIZE((PyArrayObject *)args[7]));
+      laid = twist_idx(args[4], idx, PyArray_SIZE(quick_as_arr(args[3])), PyArray_SIZE(quick_as_arr(args[7])));
     }
     if (laid)
     {
@@ -401,12 +401,12 @@ static PyObject *backs_stepped(PyObject *const *args)
   {
     tab_o = PyDict_GetItemWithError(g, quick_lk[LK_TAB]);
     tab = quick_wf64(tab_o, 0);
-    laid = (PyErr_Occurred() == NULL) && (tab != NULL) && (PyArray_NDIM((PyArrayObject *)tab_o) == 2);
+    laid = (PyErr_Occurred() == NULL) && (tab != NULL) && (PyArray_NDIM(quick_as_arr(tab_o)) == 2);
   }
   if (laid)
   {
-    const npy_intp nrows = PyArray_DIM((PyArrayObject *)tab_o, 0);
-    const npy_intp ncols = PyArray_DIM((PyArrayObject *)tab_o, 1);
+    const npy_intp nrows = PyArray_DIM(quick_as_arr(tab_o), 0);
+    const npy_intp ncols = PyArray_DIM(quick_as_arr(tab_o), 1);
     const int      want_cols = *(const int *)wp;
     if ((nrows >= 0) && (nrows <= max_rows) && (nrows <= INT_MAX) && (want_cols > 0) && (ncols == want_cols)
         && ((nrows != 0) || (empty_t != NULL)))

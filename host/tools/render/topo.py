@@ -8,7 +8,6 @@ solve, and `shaped` caches under `.cache/topo` the first cut whose `stood` + `pr
 holds within PAHT-CF allowable and `ACROSS_SHARE` either way. `faced` draws an extruded cut as its CAD solid
 (`outlined`).
 """
-import hashlib
 import math
 import os
 import sys
@@ -18,7 +17,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import knee_topo as kt  # noqa: E402
-from tools.render import primitives, roomed, topo_solve  # noqa: E402
+from tools.render import primitives, topo_solve  # noqa: E402
 from tools.render.topo_outline import outlined  # noqa: E402
 
 #: The penalty, the optimality step's largest move, its rounds, the void's share of the solid's modulus; the
@@ -322,22 +321,14 @@ def optimise(c, log=None):
 
 def _digest(c):
     """A case's content as a name: its arrays, its loads, its voxel, its share and the method's own numbers."""
-    import numpy as np
-    h = hashlib.sha256(repr((c['h'], c['share'], PENALTY, MOVE, ROUNDS, VOID, SHARP, EPS, LEVELS, kt.REACH,
-                             'either way', 'kept whole', 'kept solid, propped', 'kept columns whole', READ_OFF_MM,
-                             c.get('extruded', False))).encode())
-    for part in (c['room'], c['kept'], c['held']):
-        h.update(np.packbits(part).tobytes() + repr(part.shape).encode())
-    if 'mounted' in c:
-        h.update(np.asarray(c['mounted'], np.float32).tobytes())
-    for patch, force, moment, about in (part for parts in c['loads'] for part in parts):
-        h.update(np.packbits(patch).tobytes() + np.asarray((force, moment, about), float).round(6).tobytes())
-    return h.hexdigest()[:16] + '-%d' % len(c['loads'])
+    from tools.render import topo_shape
+    return topo_shape.digest_of(c, penalty=PENALTY, move=MOVE, rounds=ROUNDS, void=VOID, sharp=SHARP,
+                                eps=EPS, levels=LEVELS, read_off_mm=READ_OFF_MM)
 
 
 def _path(c):
-    from machine.body import mechatronics
-    return os.path.join(os.path.dirname(mechatronics.CACHE), 'topo', roomed.KEPT % (c['name'], _digest(c)))
+    from tools.render import topo_shape
+    return topo_shape.cache_path(c, _digest)
 
 
 def ready(c):
@@ -346,40 +337,20 @@ def ready(c):
 
 
 def _read(c, cells, kept):
-    """Which of a case's meshed voxels its stress is read on: its own, not kept, READ_OFF_MM off its loads' patches
-    and its holds - nearer only as far as leaves a quarter of the piece to read."""
-    import numpy as np
-    from scipy import ndimage
-    own = own_voxels(c, cells)[0]
-    entry = c['held'] | np.any([p for parts in c['loads'] for p, _f, _m, _a in parts], axis=0)
-    for off in range(int(math.ceil(READ_OFF_MM / c['h'])), -1, -1):
-        band = np.asarray(ndimage.binary_dilation(entry, iterations=off), bool) if off else entry
-        read = own & ~kept & ~band[tuple(cells.T)]
-        if read.sum() >= 0.25 * own.sum():
-            return read
-    return own & ~kept
+    """Which of a case's meshed voxels its stress is read on."""
+    from tools.render import topo_shape
+    return topo_shape.read_mask(c, cells, kept, own_voxels, READ_OFF_MM)
 
 
 def _margin(c, mesh, basis, fixed, loads, solid, kept, *, cells):
-    """How many times over a case's `solid` (bool a voxel) carries its loads, each either way: the principal stress
-    within the printed polymer's allowable, the stress up the layers within ACROSS of it, read in what is the
-    piece's own and not kept, READ_OFF_MM off its patches and holds (`_read`) - what is mounted in it carrying with
-    it."""
-    import numpy as np
-    from machine.body import structural
-    h, e0, allow = c['h'], 1e3 * structural.PAHT_CF[0], structural.PAHT_CF[2]
-    own, stiff = own_voxels(c, cells)
-    free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(h)
-    young = np.where(own, np.where(solid, e0, e0 * VOID), stiff)
-    moved = topo_solve.moved(basis, k0, young, loads, free, [None] * len(loads))
-    worst = kt.stresses(basis, mesh, k0, young, loads, fixed, h, e0=e0, moved=moved + [-u for u in moved])[solid & _read(c, cells,
-                                                                                                          kept)]
-    return float(min(allow / worst[:, 0].max(), kt.ACROSS_SHARE * allow / max(worst[:, 3].max(), 1e-9)))
+    """How many times over a case's `solid` carries its loads within printed polymer allowables."""
+    from tools.render import topo_shape
+    return topo_shape.margin_of(c, mesh, basis, fixed, loads, solid, kept, cells=cells,
+                                own_fn=own_voxels, void=VOID, read_fn=_read)
 
 
 def whole(c):
-    """{'margin', 'grams'}: a case's room all solid - the most the optimiser could keep -, read as `shaped` reads a
-    cut: where it does not carry, no cut is asked to."""
+    """{'margin', 'grams'}: a case's room all solid - the most the optimiser could keep."""
     import numpy as np
     mesh, basis, cells, fixed, loads = meshed(c)
     return {'margin': _margin(c, mesh, basis, fixed, loads, np.ones(len(cells), bool), c['kept'][tuple(cells.T)],
@@ -388,45 +359,11 @@ def whole(c):
 
 
 def shaped(c, log=None, fresh=False) -> dict[str, Any]:
-    """{'solid': [across, up, deep] the voxels kept, 'h', 'grams', 'room': the room's grams, 'margin', 'level',
-    'lost': the kept voxels the cut let hang, 'points', 'cells': its voxels' corners for `knee_topo.faces`}: a
-    case shaped (`optimise`) and cut at the first level that carries its loads with nothing told to stay lost, else
-    at the last - from .cache/topo where this very case was shaped before, unless `fresh`."""
-    import numpy as np
-    path = _path(c)
-    if os.path.isfile(path) and not fresh:
-        with np.load(path) as got:
-            return {k: (got[k] if got[k].ndim else got[k].item()) for k in got.files}
-    phys, mesh, basis, cells, fixed, loads = optimise(c, log)
-    shape, h, kept, own = c['room'].shape, c['h'], c['kept'][tuple(cells.T)], own_voxels(c, cells)[0]
-    out: dict[str, Any] | None = None
-    room, keeps = (np.zeros((shape[1], shape[0], shape[2]), bool) for _ in range(2))
-    room[cells[:, 1], cells[:, 0], cells[:, 2]] = own
-    keeps[cells[:, 1], cells[:, 0], cells[:, 2]] = kept
-    for level in LEVELS:
-        grid = np.zeros((shape[1], shape[0], shape[2]), bool)
-        grid[cells[:, 1], cells[:, 0], cells[:, 2]] = ((phys >= level) | kept) & own
-        for _ in range(len(grid)):                       # what is kept, held up where it hangs, till none falls
-            lost = keeps & ~stood(grid)
-            if not lost.any():
-                break
-            grid = propped(stood(grid) | keeps, lost, room)
-        solid = stood(grid)[cells[:, 1], cells[:, 0], cells[:, 2]]
-        margin = _margin(c, mesh, basis, fixed, loads, solid, kept, cells=cells)
-        grams = float(solid.sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3
-        if log:
-            log('  cut at %.1f: %.0f g, margin x%.2f, %d kept voxels lost' % (level, grams, margin,
-                                                                               int((kept & ~solid).sum())))
-        out = {'solid': np.zeros(shape, bool), 'h': h, 'grams': grams, 'margin': float(margin), 'level': level,
-               'room': float(own.sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3, 'lost': int((kept & ~solid).sum()),
-               'points': mesh.p, 'cells': mesh.t[:, solid]}
-        out['solid'][tuple(cells[solid].T)] = True
-        if margin >= 1.0 and not out['lost'] and surfaced_margin(out, c) >= 1.0:
-            break
-    assert out is not None
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    np.savez_compressed(path, **out)
-    return out
+    """A case shaped (`optimise`) and cut at the first level that carries its loads with zero kept voxels lost."""
+    from tools.render import topo_shape
+    return topo_shape.shape_case(c, path=_path(c), optimise_fn=optimise, own_fn=own_voxels, stood_fn=stood,
+                                 propped_fn=propped, margin_fn=_margin, surfaced_fn=surfaced_margin,
+                                 levels=LEVELS, log=log, fresh=fresh)
 
 
 def trial(h=4.0):

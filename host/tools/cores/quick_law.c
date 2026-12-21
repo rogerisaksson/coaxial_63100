@@ -76,7 +76,7 @@ PyObject *quick_f64_copy(const double *src, npy_intp n)
 
   if ((out != NULL) && (n > 0))
   {
-    (void)memcpy(PyArray_DATA((PyArrayObject *)out), src, (size_t)n * sizeof(double));
+    (void)memcpy(PyArray_DATA(quick_as_arr(out)), src, (size_t)n * sizeof(double));
   }
   return out;
 }
@@ -89,7 +89,7 @@ PyObject *quick_f64_copy2(const double *src, npy_intp r, npy_intp c)
 
   if ((out != NULL) && (n > 0))
   {
-    (void)memcpy(PyArray_DATA((PyArrayObject *)out), src, (size_t)n * sizeof(double));
+    (void)memcpy(PyArray_DATA(quick_as_arr(out)), src, (size_t)n * sizeof(double));
   }
   return out;
 }
@@ -100,7 +100,7 @@ static PyObject *view_row_f64(PyObject *base, const double *ptr, npy_intp cols)
 
   Py_INCREF(quick_f64);
   v = PyArray_NewFromDescr(&PyArray_Type, quick_f64, 1, &cols, NULL, (void *)(uintptr_t)ptr, NPY_ARRAY_CARRAY, NULL);
-  if ((v != NULL) && (PyArray_SetBaseObject((PyArrayObject *)v, Py_NewRef(base)) < 0))
+  if ((v != NULL) && (PyArray_SetBaseObject(quick_as_arr(v), Py_NewRef(base)) < 0))
   {
     Py_CLEAR(v);
   }
@@ -303,7 +303,7 @@ static int given_reclined(const given_t *c, double borne, PyObject *y_obj, PyObj
     {
       rc = -1;
     }
-    else if (PyArray_SetBaseObject((PyArrayObject *)rot, Py_NewRef(fr_obj)) < 0)
+    else if (PyArray_SetBaseObject(quick_as_arr(rot), Py_NewRef(fr_obj)) < 0)
     {
       Py_DECREF(rot);
       rc = -1;
@@ -470,8 +470,8 @@ static bool given_inputs(const given_t *c, PyObject *const *args, given_in_t *in
 
   if (ok)
   {
-    const npy_intp nd = PyArray_SIZE((PyArrayObject *)args[4]);
-    const npy_intp nb = PyArray_SIZE((PyArrayObject *)args[9]);
+    const npy_intp nd = PyArray_SIZE(quick_as_arr(args[4]));
+    const npy_intp nb = PyArray_SIZE(quick_as_arr(args[9]));
 
     ok = (in->k0 < nd) && (in->k1 < nd) && (in->k0 < nb) && (in->k1 < nb) && isfinite(in->a[c->off[G_TURNED]]);
   }

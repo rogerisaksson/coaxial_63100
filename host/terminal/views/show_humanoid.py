@@ -383,8 +383,6 @@ def _told(state):
     now = state['now'] = state['playback'].at(_beat.drawn_next())
     if now is not None:
         state['body'].shown(now['t'])
-        if state.get('emu') is not None:
-            state['emu'].sync(now)
     return now
 
 
@@ -429,10 +427,13 @@ def _unplugged(emu):
 def _let_go(state, body):
     """Everything the page holds let go, each whatever becomes of the one before: the recording written first - a
     recording R left running, the robot's loop's own let go before its process ends -, what it came to."""
+    target = body or state['body']
     with contextlib.ExitStack() as ends:
         ends.callback(lambda: state['ahead'].close() if state.get('ahead') is not None else None)
-        ends.callback(lambda: (body or state['body']).close() if body or state.get('body') is not None else None)
-        ends.callback(lambda: _unplugged(state.get('emu')))
+        ends.callback(lambda: target.close() if target is not None else None)
+        ends.callback(lambda: _unplugged(
+            target.detach_emu() if (target is not None and hasattr(target, 'detach_emu')
+                                    and state.get('emu') is not None) else state.get('emu')))
         ends.callback(gym.release, state)
         try:
             return left(state)

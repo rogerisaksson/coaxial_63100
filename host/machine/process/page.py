@@ -133,9 +133,15 @@ def emulated_limb(state, say, limb_cls, told=None):
 
 
 def _attach_emu(state, step, span, say, limb_cls):
+    body = state.get('body')
+    if body is not None and not getattr(body, 'local_spawned', True):
+        return
     lo, hi = span
     step(lo, 'RENODE BUSES')
-    state['emu'] = emulated_limb(state, say, limb_cls, told=lambda share, words: step(lo + (hi - lo) * share, words))
+    emu = emulated_limb(state, say, limb_cls, told=lambda share, words: step(lo + (hi - lo) * share, words))
+    state['emu'] = emu
+    if emu is not None and body is not None and hasattr(body, 'attach_emu'):
+        body.attach_emu(emu)
 
 
 def _push_first(state, first):

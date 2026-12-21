@@ -49,7 +49,7 @@ class FuStaServer:
     """Dual-stack Ethernet TCP/IP + UDP host serving a Soft RT FuSta world to terminals."""
 
     def __init__(self, host: str = links.LOOPBACK, port: int = 0, world_factory=None,
-                 spec: dict | None = None, *, fusa_bridge=None):
+                 spec: dict | None = None, *, fusa_bridge=None, emu=None):
         """Start the FuSta world and serve TCP control + CRC-32 UDP telemetry on `(host, port)`."""
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._udp = fusta_wire.udp_socket(host)
@@ -61,6 +61,8 @@ class FuStaServer:
             self.udp_port = int(self._udp.getsockname()[1])
             self.fusa = (_fusa_bridge.FuSaBridge(_DEFAULT_FUSA_NODES, watchdog_s=_DEFAULT_FUSA_WATCHDOG_S)
                          if fusa_bridge is None else fusa_bridge)
+            self.emu = emu
+            self._emu_lock = threading.Lock()
             self.world = (world_factory or _default_world)(dict(spec or {}))
         except BaseException:
             self._udp.close()
@@ -218,6 +220,10 @@ class FuStaServer:
                         extra['mj'] = tuple(wmj[:3])
                     if self.fusa is not None:
                         extra['fusa'] = self.fusa.step_state(out_states[-1], dt)
+                    with self._emu_lock:
+                        emu = self.emu
+                    if emu is not None:
+                        emu.sync(out_states[-1])
                     if extra:
                         out_states[-1] = dict(out_states[-1], **extra)
                 if out_states:
@@ -225,6 +231,17 @@ class FuStaServer:
                         self._last_state = out_states[-1]
                 self._broadcast(encode_frame({'op': 'state', 'states': out_states, 'heard': heard}))
             time.sleep(_PUMP_S)
+
+    def attach_emu(self, emu: Any) -> None:
+        """Bind an RS-485/Renode bus driver (`EmulatedBody`) to be synced on the FuSta/FuSa pump."""
+        with self._emu_lock:
+            self.emu = emu
+
+    def detach_emu(self) -> Any:
+        """Detach and return the bound RS-485/Renode bus driver without closing it."""
+        with self._emu_lock:
+            emu, self.emu = self.emu, None
+        return emu
 
     def close(self) -> None:
         """Stop client streams, close TCP and UDP sockets, and tear down the FuSta world."""
@@ -239,6 +256,10 @@ class FuStaServer:
         for entry in entries:
             with suppress(OSError):
                 entry['sock'].close()
+        emu = self.detach_emu()
+        if emu is not None:
+            with suppress(Exception):
+                emu.close()
         with suppress(Exception):
             self.world.close()
 
@@ -429,6 +450,17 @@ class FuStaClient:
             'tcp_rx': self._tcp_rx,
             'session_id': self._session_id,
         }
+
+    def attach_emu(self, emu: Any) -> bool:
+        """Attach `emu` to an owned local FuStaServer so RS-485 sync runs on the FuSta/FuSa side."""
+        if self._owned is None:
+            return False
+        self._owned.attach_emu(emu)
+        return True
+
+    def detach_emu(self) -> Any:
+        """Detach `emu` from an owned local FuStaServer before terminal-guided shutdown."""
+        return None if self._owned is None else self._owned.detach_emu()
 
     def alive(self) -> bool:
         """Whether the Ethernet session (and any owned local FuSta server) remains alive."""

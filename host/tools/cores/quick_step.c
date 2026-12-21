@@ -67,12 +67,12 @@ static double *f64(PyObject *o, npy_intp min_elems)
 
   if ((o != NULL) && PyArray_Check(o))
   {
-    PyArrayObject *a = (PyArrayObject *)o;
+    PyArrayObject *a = quick_as_arr(o);
 
     if ((PyArray_TYPE(a) == (int)NPY_DOUBLE) && PyArray_IS_C_CONTIGUOUS(a) && PyArray_ISALIGNED(a)
         && PyArray_ISNOTSWAPPED(a) && (PyArray_SIZE(a) >= min_elems))
     {
-      data = (double *)PyArray_DATA(a);
+      data = quick_arr_f64(a);
     }
   }
   return data;
@@ -84,7 +84,7 @@ static bool real(PyObject *o, double *x)
   bool is = false;
 
   if ((o != NULL) && (PyFloat_Check(o) || PyLong_Check(o) || PyArray_IsScalar(o, Number) || PyArray_IsScalar(o, Bool)
-                      || (PyArray_Check(o) && (PyArray_NDIM((PyArrayObject *)o) == 0))))
+                      || (PyArray_Check(o) && (PyArray_NDIM(quick_as_arr(o)) == 0))))
   {
     *x = PyFloat_AsDouble(o);
     if ((*x != -1.0) || (PyErr_Occurred() == NULL))
@@ -106,9 +106,9 @@ static bool fill(PyObject *o, double *d, Py_ssize_t n, Py_ssize_t cols)
   double x;
   bool   done = false;
 
-  if ((o != NULL) && PyArray_Check(o) && (PyArray_NDIM((PyArrayObject *)o) > 0))
+  if ((o != NULL) && PyArray_Check(o) && (PyArray_NDIM(quick_as_arr(o)) > 0))
   {
-    PyArrayObject  *a = (PyArrayObject *)o;
+    PyArrayObject  *a = quick_as_arr(o);
     const npy_intp *dims = PyArray_DIMS(a);
     const bool      laid = (cols != 0) ? ((PyArray_NDIM(a) == 2) && (dims[0] == (n / cols)) && (dims[1] == cols))
                                        : ((PyArray_NDIM(a) == 1) && (dims[0] == n));
@@ -195,9 +195,9 @@ static double *spread(PyObject *o, double *buf, Py_ssize_t nd, double none)
   double  x = none;
   double *at = NULL;
 
-  if ((o != NULL) && PyArray_Check(o) && (PyArray_NDIM((PyArrayObject *)o) == 1))
+  if ((o != NULL) && PyArray_Check(o) && (PyArray_NDIM(quick_as_arr(o)) == 1))
   {
-    if (PyArray_DIMS((PyArrayObject *)o)[0] == nd)
+    if (PyArray_DIMS(quick_as_arr(o))[0] == nd)
     {
       at = f64(o, nd);
     }
@@ -240,7 +240,7 @@ static bool pointed(step_t *t, PyObject *kobj, PyObject *s)
   {
     PyObject      *was = PyTuple_GET_ITEM(last, 0);
     PyObject      *laid = PyTuple_GET_ITEM(placed, 1);
-    PyArrayObject *offs = (PyArrayObject *)laid;
+    PyArrayObject *offs = quick_as_arr(laid);
     const uint64_t base = PyLong_AsUnsignedLongLong(PyTuple_GET_ITEM(last, 1));
 
     ok = (PyErr_Occurred() == NULL) && (PyArray_TYPE(offs) == (int)NPY_UINT64) && PyArray_IS_C_CONTIGUOUS(offs)
@@ -384,7 +384,7 @@ static PyObject *copied(const double *d, int nd, npy_intp rows, npy_intp cols)
   {
     const npy_intp count = rows * ((nd == 2) ? cols : 1);
 
-    (void)memcpy(PyArray_DATA((PyArrayObject *)out), d, (size_t)count * sizeof(double));
+    (void)memcpy(PyArray_DATA(quick_as_arr(out)), d, (size_t)count * sizeof(double));
   }
   return out;
 }
@@ -427,7 +427,7 @@ static PyObject *answer(step_t *t, PyObject *b)
     {
       for (int i = 0; i < nd; i++)
       {
-        ((npy_bool *)PyArray_DATA((PyArrayObject *)over))[i] = (fi(t, F_OVER)[i] != 0) ? 1U : 0U;
+        ((npy_bool *)PyArray_DATA(quick_as_arr(over)))[i] = (fi(t, F_OVER)[i] != 0) ? 1U : 0U;
       }
     }
     PyObject *values[] = {copied(fd(t, F_TAU), 1, nd, 0), copied(fd(t, F_QACC), 1, nn, 0), bears, cop, over,

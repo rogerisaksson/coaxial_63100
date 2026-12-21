@@ -101,8 +101,8 @@ static bool alike(const PyArrayObject_fields *fa, const PyArrayObject_fields *fv
 /* Pure-C fast path for np.array_equal on native C-contiguous same-dtype ndarrays: 1 equal, 0 differ, -1 fallback. */
 static int fast_array_equal(PyObject *a, PyObject *v)
 {
-  const PyArrayObject_fields *fa = (const PyArrayObject_fields *)a;
-  const PyArrayObject_fields *fv = (const PyArrayObject_fields *)v;
+  const PyArrayObject_fields *fa = quick_arr_fields(a);
+  const PyArrayObject_fields *fv = quick_arr_fields(v);
   int                         eq = -1;
 
   if ((quick_ndarray != NULL) && (Py_TYPE(a) == quick_ndarray) && (Py_TYPE(v) == quick_ndarray) && alike(fa, fv))
@@ -393,7 +393,7 @@ static PyObject *made(const run_t *r, Py_ssize_t k, PyObject *flat, PyObject *ar
   }
   else
   {
-    double *at = &((double *)PyArray_DATA((PyArrayObject *)flat))[l->a];
+    double *at = &(quick_arr_f64(quick_as_arr(flat)))[l->a];
 
     if (l->kind == NUMBER)
     {
@@ -408,9 +408,9 @@ static PyObject *made(const run_t *r, Py_ssize_t k, PyObject *flat, PyObject *ar
       v = PyArray_SimpleNew(l->nd, l->dims, NPY_BOOL);
       if (v != NULL)
       {
-        npy_bool *o = PyArray_DATA((PyArrayObject *)v);
+        npy_bool *o = PyArray_DATA(quick_as_arr(v));
 
-        for (npy_intp i = 0; i < PyArray_SIZE((PyArrayObject *)v); i++)
+        for (npy_intp i = 0; i < PyArray_SIZE(quick_as_arr(v)); i++)
         {
           o[i] = (at[i] != 0.0) ? NPY_TRUE : NPY_FALSE;
         }
@@ -422,7 +422,7 @@ static PyObject *made(const run_t *r, Py_ssize_t k, PyObject *flat, PyObject *ar
       v = PyArray_NewFromDescr(&PyArray_Type, quick_f64, l->nd, l->dims, NULL, at, NPY_ARRAY_CARRAY, NULL);
       if (v != NULL)
       {
-        if (PyArray_SetBaseObject((PyArrayObject *)v, Py_NewRef(flat)) < 0)
+        if (PyArray_SetBaseObject(quick_as_arr(v), Py_NewRef(flat)) < 0)
         {
           Py_DECREF(v);
           v = NULL;

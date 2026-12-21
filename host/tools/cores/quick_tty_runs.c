@@ -196,7 +196,7 @@ static PyObject *tty_read_lines(PyObject *const *args, Py_ssize_t m, const tty_i
     {
       if (tty_ints(args[4], m, &runs.key))
       {
-        lines = tty_lines(args, (PyTypeObject *)args[5], m, off, &runs);
+        lines = tty_lines(args, quick_as_type(args[5]), m, off, &runs);
         tty_free(&runs.key);
       }
       tty_free(&runs.end);
@@ -216,7 +216,7 @@ PyObject *quick_tty_runs(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
   (void)self;
   if ((n == 8) && PyList_CheckExact(args[0]) && PyType_Check(args[5]) && PyDict_CheckExact(args[6])
-      && (PyType_IsSubtype((PyTypeObject *)args[5], &PyTuple_Type) != 0))
+      && (PyType_IsSubtype(quick_as_type(args[5]), &PyTuple_Type) != 0))
   {
     const Py_ssize_t h = PyList_GET_SIZE(args[0]);
     tty_ints_t       off;

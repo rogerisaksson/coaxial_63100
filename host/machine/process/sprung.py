@@ -156,21 +156,10 @@ def _limbed(names, body, world, joints):
 
 
 def _drive_range(d):
-    lo, hi = d.get('range', (-math.inf, math.inf))
-    has = 'range' in d
-    return ([-math.inf, math.inf], [math.radians(lo), math.radians(hi)])[has]
-
-
-def _gym_given(gym, _texts, _suite):
-    return list(gym)
-
-
-def _gym_loaded(_gym, texts, suite):
-    return entries(texts=texts, suite=suite)
-
-
-_GYM_OF = (_gym_given, _gym_loaded)
-_KEEP_OF = (_noop, camera.Camera)
+    if 'range' not in d:
+        return [-math.inf, math.inf]
+    lo, hi = d['range']
+    return [math.radians(lo), math.radians(hi)]
 
 
 def _warm_sensed(g, body, world):
@@ -197,7 +186,7 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
     a, hw, q0 = np.zeros(modal.ASK), 0.5 * float(fr[modal.WEIGHT]), sense[edge.Q][joints]
     a[modal.STANCE] = 1.0
     sit = situation.text()
-    gym = _GYM_OF[gym is None](gym, texts, suite)
+    gym = entries(texts=texts, suite=suite) if gym is None else list(gym)
     from tools.cores import bodied
     sensing = bodied.on_body(wbc.sense, 'sense')
     from tools.cores import step as c_step
@@ -222,7 +211,7 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
          '_arm_f': np.zeros(len(q0)),
          'things': (), 'things_at': -math.inf,
          'eyes': int(physics.SIGHT > 0.0),
-         'keep': _KEEP_OF[bool(physics.CAMERA or physics.SIGHT)](world),
+         'keep': camera.Camera(world) if (physics.CAMERA or physics.SIGHT) else None,
          'planner': planner.Here(), 'vision': vision.Here()}
     motion.laid(g)
     g['beat'] = _beat().laid(g)
@@ -230,7 +219,8 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
     bank.laid(g)
     from tools.cores import kept as c_kept
     c_kept.settle()
-    (_noop, _warm_sensed)[c_kept.ready(g['sensed'])](g, body, world)
+    if c_kept.ready(g['sensed']):
+        _warm_sensed(g, body, world)
     barrier_mod = __import__('machine.law.barrier', fromlist=['ahead'])
     barrier_mod.ahead(g['ringed'], g['ringed_ahead'], warm_only=True)
     _prefetch().stage(g, eager=True)
@@ -254,13 +244,10 @@ def reset_for_scenario(g, scen):
     needs_relay = (math.hypot(float(d.qpos[0]) - x0, float(d.qpos[2]) - z0) > _SP['reset_xy_m']
                    or abs(float(d.qpos[1]) - g['rest_y']) > _SP['reset_y_m']
                    or tilt(g) > _SP['reset_tilt_deg'] or doing(g) != 'rest' or len(g['tab']) > 0)
-    (_noop, _relaid_at)[needs_relay](g, (x0, z0))
+    if needs_relay:
+        relaid(g, where=(x0, z0))
     g['scenario'], g['bore'] = scen, (False, False)
     g['world'].scenario(scen)
-
-
-def _relaid_at(g, where):
-    relaid(g, where=where)
 
 
 def relaid(g, where=(0.0, 0.0), yaw=0.0):
@@ -350,21 +337,17 @@ def _beat():
     return beat
 
 
-def _do_look(g):
-    (looked, vision.look)[bool(g['vision'].apart)](g)
-
-
-def _step_temp(g, world, dt_ev):
-    g['temp'] = g['heat'].step_joints(world.data.ctrl, world.data.qvel[world.vadr], dt_ev)
-
-
 def law_pass(g, dt, world, y, ev, laws, beat):
     """A pass with the robot's law in it: felt, looked where a look is due, its motion asked while MuJoCo's first half runs
     on; `laws` `_law()`'s modules, `beat` the C's calls. The step its drives then take."""
     (_modal, motion, schema), (felt, step, _both, _b, _kept) = laws, beat
     felt(dt)
     edge.contacted(world, y)
-    (_noop, _do_look)[g['t'] - g.get('things_at', -math.inf) >= schema.REFRESH_S](g)
+    if g['t'] - g.get('things_at', -math.inf) >= schema.REFRESH_S:
+        if g['vision'].apart:
+            vision.look(g)
+        else:
+            looked(g)
     steps.ahead(world)
     try:
         motion.control(g, dt)
@@ -372,22 +355,20 @@ def law_pass(g, dt, world, y, ev, laws, beat):
         vision.joined(g)
     edge.drive(world, g['leg_joints'], kp=g['leg_kp'])
     bears = tuple(n >= leap.TOUCH_N for n in g['loads'])
-    lifted = any(b and not n for b, n in zip(g.get('bore', (False, False)), bears))
-    g['lifted'] = (g.get('lifted', -math.inf), g['t'])[lifted]
+    if any(b and not n for b, n in zip(g.get('bore', (False, False)), bears)):
+        g['lifted'] = g['t']
     g['bore'] = bears
-    (_noop, _step_temp)[g['n'] > 0](g, world, dt * ev)
+    if g['n'] > 0:
+        g['temp'] = g['heat'].step_joints(world.data.ctrl, world.data.qvel[world.vadr], dt * ev)
     return step
 
 
 def _idle_pass(_g, _dt, world, _y, _ev, _laws, beat):
     """A pass between the robot's law's: the world's first half marked to run on the C's own, where nothing else steps it."""
     _felt, _step, both, _b, kept = beat
-    mark = steps.alone(world) and not world._ahead
-    kept[-1].value = (kept[-1].value, -1)[mark]
+    if steps.alone(world) and not world._ahead:
+        kept[-1].value = -1
     return both
-
-
-_PASS_PHASE = (law_pass, _idle_pass)
 
 
 def passed(g, dt=LOCKSTEP_S):
@@ -397,14 +378,17 @@ def passed(g, dt=LOCKSTEP_S):
     world, y, ev = g['world'], g['sense'], g['every']
     try:
         beat = g['beat']
-        step, _kept = _PASS_PHASE[bool(g['n'] % ev)](g, dt, world, y, ev, laws, beat), beat[4]
+        step = _idle_pass(g, dt, world, y, ev, laws, beat) if (g['n'] % ev) else law_pass(g, dt, world, y, ev, laws, beat)
+        _kept = beat[4]
         try:
             motion.drives(g, dt, step)
         finally:
             world._ahead = bool(world._ahead or (_kept[-1].value > 0))
             _kept[-1].value = 0
-        (_noop, joints.played)[(g.get('played') is not None) or bool(g.get('programs'))](g, world)
-        (_noop, bank.blend_exit)[(g['bank']['handover'] is not None) and (g.get('played') is None)](g, world)
+        if g.get('played') is not None or g.get('programs'):
+            joints.played(g, world)
+        if g['bank']['handover'] is not None and g.get('played') is None:
+            bank.blend_exit(g, world)
         # a bus refusing the robot's setpoints longer than its balance's horizon 1/omega is no longer sporadic
         edge.held(world, 1.0 / (float(g['fr'][modal.OMEGA]) * dt))
         g['t'], g['n'] = g['t'] + dt, g['n'] + 1

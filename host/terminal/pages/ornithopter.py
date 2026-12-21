@@ -12,5 +12,4 @@ FLIGHT = ('machine.aircraft.ornithopter', 'terminal.views.ornithopter.flight')
 
 def run(args, name):
     from terminal.views import show_ornithopter
-    extra = ['--fusta', args.fusta] if getattr(args, 'fusta', None) else []
-    return call(show_ornithopter.main, common(args) + extra)
+    return call(show_ornithopter.main, common(args, fusta=True))

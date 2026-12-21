@@ -60,9 +60,9 @@ static bool within(const npy_intp *idx, npy_intp n, npy_intp nout)
 /* Whether the legs' places `legs` are a C-contiguous array of places, three rows of them at least. */
 static bool em_legs(PyObject *legs)
 {
-  return PyArray_Check(legs) && PyArray_IS_C_CONTIGUOUS((PyArrayObject *)legs)
-         && (PyArray_NDIM((PyArrayObject *)legs) == 2) && (PyArray_DIM((PyArrayObject *)legs, 0) >= 3)
-         && (PyArray_DESCR((PyArrayObject *)legs)->type_num == (int)NPY_INTP);
+  return PyArray_Check(legs) && PyArray_IS_C_CONTIGUOUS(quick_as_arr(legs))
+         && (PyArray_NDIM(quick_as_arr(legs)) == 2) && (PyArray_DIM(quick_as_arr(legs), 0) >= 3)
+         && (PyArray_DESCR(quick_as_arr(legs))->type_num == (int)NPY_INTP);
 }
 
 /* `part` at rest, its call skipped: its working set's 0 in `g`, as composer.rested lays it. */
@@ -116,13 +116,13 @@ static int em_dicts(const em_call_t *c, PyObject *parts_o, PyObject *sup_o)
  * before the first is written: the step's result, `miss` where an array is not as traced, NULL on an error. */
 static PyObject *em_store(const em_call_t *c, const npy_intp *r_idx, npy_intp nleg, PyObject *parts_o, PyObject *sup_o)
 {
-  PyArrayObject *out_o = (PyArrayObject *)c->args[EM_OUT];
-  PyArrayObject *hr_o = (PyArrayObject *)c->hr_o;
+  PyArrayObject *out_o = quick_as_arr(c->args[EM_OUT]);
+  PyArrayObject *hr_o = quick_as_arr(c->hr_o);
   PyObject      *rel_res = c->rel_res;
-  double        *out = (double *)PyArray_DATA(out_o);
+  double        *out = quick_arr_f64(out_o);
   const npy_intp nout = PyArray_SIZE(out_o);
-  double        *a_ptr = (double *)PyArray_DATA((PyArrayObject *)c->a_o);
-  double        *hr = (double *)PyArray_DATA(hr_o);
+  double        *a_ptr = quick_arr_f64(quick_as_arr(c->a_o));
+  double        *hr = quick_arr_f64(hr_o);
   const double  *lg = quick_cf64(PyTuple_GET_ITEM(rel_res, 2), 2);
   const double  *hd = quick_cf64(PyTuple_GET_ITEM(rel_res, 6), nleg);
   const double  *rt = quick_cf64(PyTuple_GET_ITEM(rel_res, 7), nleg);
@@ -166,7 +166,7 @@ static PyObject *em_stored(const em_call_t *c, PyObject *parts_o, PyObject *sup_
   if ((quick_wf64(c->a_o, c->lg_idx + 2) != NULL) && (quick_wf64(c->hr_o, 1) != NULL)
       && (quick_wf64(args[EM_OUT], 1) != NULL) && em_legs(legs))
   {
-    ret = em_store(c, (const npy_intp *)PyArray_DATA((PyArrayObject *)legs), PyArray_DIM((PyArrayObject *)legs, 1),
+    ret = em_store(c, (const npy_intp *)PyArray_DATA(quick_as_arr(legs)), PyArray_DIM(quick_as_arr(legs), 1),
                    parts_o, sup_o);
   }
   else
@@ -478,11 +478,11 @@ static PyObject *em_open_called(PyObject *const *args, PyObject *sq_o, PyObject 
   {
     double        *ap = quick_wf64(ap_o, 1);
     double        *qo = quick_wf64(qo_o, 1);
-    const npy_intp nq = (qo != NULL) ? PyArray_SIZE((PyArrayObject *)qo_o) : -1;
+    const npy_intp nq = (qo != NULL) ? PyArray_SIZE(quick_as_arr(qo_o)) : -1;
     const double  *ref = (nq > 0) ? quick_cf64(PyTuple_GET_ITEM(res, 1), nq) : NULL;
     const double  *pos = (nq > 0) ? quick_cf64(PyTuple_GET_ITEM(res, 2), nq) : NULL;
 
-    if ((ap != NULL) && (qo != NULL) && (ref != NULL) && (pos != NULL) && (PyArray_SIZE((PyArrayObject *)ap_o) == nq))
+    if ((ap != NULL) && (qo != NULL) && (ref != NULL) && (pos != NULL) && (PyArray_SIZE(quick_as_arr(ap_o)) == nq))
     {
       ret = em_open_laid(args, res, ap, qo, nq, ref, pos);
     }

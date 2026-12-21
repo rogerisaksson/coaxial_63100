@@ -15,8 +15,7 @@ from coaxial.errors import RigError
 from coaxial.simulated.slots import freed_on_fork
 from coaxial.simulated.system import UNITS
 from coaxial.simulated.values import (ACCUMULATE_MAX, AMPS_PER_CODE, CHANNELS, DCBUS_V, MASK32,
-                                      PHASE_LEG, RING_BYTES, TICKS_PER_US, PHASE_STEP,
-                                      phase_codes, quiet_code)
+                                      PHASE_LEG, RING_BYTES, TICKS_PER_US, PHASE_STEP)
 from machine.rig import links
 from tools.cores.stand import DaqCore
 
@@ -449,35 +448,8 @@ class SimulatedDaq(Acquisition):
 
     def _record(self, fields, step_us, has_pins, mask):
         """One record's windows pushed to the core."""
-        cs, drive = self._core.state(), self.drive
-        took = self._samples_per_record(len(fields))
-        windows = (cs['chain_decimate']
-                   if (cs['accumulate'] and (cs['sections'] or cs['chain_decimate'] > 1))
-                   else 1)
-        win_us = (self._period_us() if windows > 1 else step_us) / windows
-        sample_s = (win_us * 1e-6) / max(1, took)
-        dtheta = (drive._omega() if drive is not None else 0.0) * sample_s
-        half = 0.5 * dtheta
-        sh = math.sin(half)
-        boxcar = (math.sin(took * half) / (took * sh)
-                  if (took > 1 and abs(sh) > 1e-7) else 1.0)
-        spread = math.sqrt(took * self.WINDOW_VAR_CODES)
-        for _ in range(windows):
-            self._at = (self._at + max(1, int(win_us * TICKS_PER_US))) & MASK32
-            self._last_spin = self._spin(win_us * 1e-6)
-            theta, amps, _index, _delta = self._last_spin
-            theta_mid = theta - 0.5 * (took - 1) * dtheta
-            sums = [int(self._trimmed(f['channel'], quiet_code(f['channel'], self.thermal,
-                                                               self.sto)
-                                      + phase_codes(f['signal'], amps * boxcar,
-                                                    theta_mid)) * took)
-                    + int(spread * self._noise())
-                    for f in fields]
-            duties = ([int(round(self._pin_duty(p['signal']) * 255.0)) for p in self.PINS]
-                      if has_pins else None)
-            sensors = ({b: self._sensor_words(b) for b in range(len(self.SENSORS))
-                        if mask & (1 << b)} if mask else None)
-            self._core.push_window(sums, took, self._at, duties, sensors)
+        from coaxial.simulated.acquire import daq_sample
+        daq_sample.push_record_windows(self, fields, step_us, has_pins, mask)
 
     def _acquire_locked(self, want=0, layout=None):
         if not self._running and not self._buffered():
@@ -520,39 +492,6 @@ class SimulatedDaq(Acquisition):
 
     @_locked
     def latest(self, layout=None, block=True, timeout=2.0, poll=LATEST_POLL_S):
-        if not self._running and not block:
-            return None
-        if not self._running:
-            raise RigError('no sample in %.1f s - is the task running? '
-                           '(simulated)' % timeout)
-        layout = layout or self.layout()
-        base = random.randint(self.LATEST_BURST_LO, self.LATEST_BURST_HI)
-        self._at = (self._at + base * self.LATEST_STEP_TICKS) & MASK32
-        drive = self.drive
-        amps, theta = drive._carrying() if drive is not None else (0.0, 0.0)
-        digital = random.getrandbits(len(self.PINS))
-        sp = self.LIVE_SPREAD_CODES
-        for idx, f in enumerate(layout['fields']):
-            n = base - random.randint(0, 1)
-            centre = self._trimmed(f['channel'], quiet_code(f['channel'], self.thermal, self.sto)
-                                   + phase_codes(f['signal'], amps, theta))
-            self._core.live_insert(idx, centre - sp, self._at, digital)
-            self._core.live_insert(idx, centre + sp, self._at, digital)
-            for _ in range(max(0, n - 2)):
-                self._core.live_insert(idx, centre + random.randint(-sp, sp), self._at, digital)
-        _fresh, first, last, dig, slots = self._core.take_live()
-        out = {'first': first, 'last': last, 'sum': {}, 'count': {},
-               'lowest': {}, 'highest': {}}
-        for idx, f in enumerate(layout['fields']):
-            s_sum, s_cnt, s_lo, s_hi = slots[idx]
-            sig = f['signal']
-            out['sum'][sig] = s_sum
-            out['count'][sig] = s_cnt
-            out['lowest'][sig] = s_lo
-            out['highest'][sig] = s_hi
-        out['mean'] = {k: (v / out['count'][k] if out['count'][k] else None)
-                       for k, v in out['sum'].items()}
-        if layout.get('pins'):
-            out['digital'] = {p['signal']: bool((dig >> i) & 1)
-                              for i, p in enumerate(self.PINS)}
-        return out
+        _ = poll
+        from coaxial.simulated.acquire import daq_sample
+        return daq_sample.sample_latest_burst(self, layout=layout, block=block, timeout=timeout)

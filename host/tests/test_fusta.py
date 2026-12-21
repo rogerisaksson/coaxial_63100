@@ -266,7 +266,13 @@ def test_fusta_udp_fusa_sto_end_to_end(report):
             self._alive = False
 
     bridge = fusa_bridge.FuSaBridge(4, watchdog_s=0.05, max_stale=2)
-    srv = fusta_net.FuStaServer('127.0.0.1', 0, world_factory=_CyclicWorld, fusa_bridge=bridge)
+    emu_syncs: list[float] = []
+    emu_closed = [False]
+    fake_emu = types.SimpleNamespace(
+        sync=lambda st: emu_syncs.append(float(st.get('t', 0.0))),
+        close=lambda: emu_closed.__setitem__(0, True),
+    )
+    srv = fusta_net.FuStaServer('127.0.0.1', 0, world_factory=_CyclicWorld, fusa_bridge=bridge, emu=fake_emu)
     cli = fusta_net.FuStaClient('127.0.0.1:%d' % srv.address[1], spawn_local=False)
     try:
         until = time.monotonic() + 3.0
@@ -290,10 +296,15 @@ def test_fusta_udp_fusa_sto_end_to_end(report):
         stats = cli.link_stats()
         udp_ok = (bool(stats['udp_bound']) and int(stats['udp_rx']) >= 3
                   and int(stats['crc_errors']) >= 1 and int(stats['udp_drops']) >= 1
-                  and abs(srv.world._shown - 0.75) < 1e-6 and cli.fusa is not None)
+                  and abs(srv.world._shown - 0.75) < 1e-6 and cli.fusa is not None
+                  and len(emu_syncs) >= 3)
     finally:
         cli.close()
         srv.close()
+    from terminal import loader
+    common_ok = ('--fusta' in loader.common(types.SimpleNamespace(port='native://', simulated=False, frames=0,
+                                                                  fusta='192.168.1.50'), fusta=True)
+                 and emu_closed[0])
 
     # Verify FuSaBridge disarms attached Coaxial 63100 rigs immediately when watchdog trips STO.
     events = []
@@ -324,7 +335,8 @@ def test_fusta_udp_fusa_sto_end_to_end(report):
     jb_ok = (jb_sto == 0 and abs(float(jb.sup.raw.out_pos[0]) - float(jb.sup.raw.safe_pos[0])) < 1e-12
              and abs(float(jb.sup.raw.out_pos[1]) - hi_rad) < 1e-9)
     report.check('dual-stack TCP+UDP streams state, drops bad CRC/stale seq, and disarms 63100 rigs on STO',
-                 udp_ok and sto_ok and jb_ok, (stats, sto0, sto1, faults0, faults1, len(events), jb_ok))
+                 udp_ok and sto_ok and jb_ok and common_ok,
+                 (stats, sto0, sto1, faults0, faults1, len(events), jb_ok, common_ok))
 
 
 ROSTER = (test_fusta_ethernet_and_saved_ip_dialog, test_node_topology_single_board_centering,
