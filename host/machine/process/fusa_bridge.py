@@ -8,6 +8,16 @@ from tools.cores import fusa
 
 #: Exceptions raised by a Coaxial 63100 rig link write or disarm call.
 _RIG_FAULTS = (OSError, TimeoutError, RuntimeError, MachineError)
+#: Default RS-485 bus order (LA, LL, RL, RA, AX) matching `terminal.boards.ORDER` (20 physical boards).
+BUS_ORDER: tuple[str, ...] = ('LA', 'LL', 'RL', 'RA', 'AX')
+#: Physical RS-485 bus board joint names (`SIMULATED_BUSES` order, 'pelvis' -> 'spine'), 5 buses x 4 boards.
+BUS_JOINTS: dict[str, tuple[str, ...]] = {
+    'LA': ('left_shoulder', 'left_elbow', 'left_wrist', 'left_gripper'),
+    'LL': ('left_hip', 'left_knee', 'left_ankle', 'left_foot'),
+    'RL': ('right_hip', 'right_knee', 'right_ankle', 'right_foot'),
+    'RA': ('right_shoulder', 'right_elbow', 'right_wrist', 'right_gripper'),
+    'AX': ('spine', 'waist', 'neck', 'head'),
+}
 
 #: Default FuSta link watchdog timeout (s) and max consecutive stale RS-485 frames before STO.
 DEFAULT_WATCHDOG_S: float = 0.25
@@ -28,10 +38,13 @@ class FuSaBridge:
 
     def __init__(self, n_nodes: int, *, watchdog_s: float = DEFAULT_WATCHDOG_S,
                  max_stale: int = DEFAULT_MAX_STALE, pos_lo: Any = None, pos_hi: Any = None,
-                 slew_max: Any = None, kp_max: Any = None, lim_max: Any = None):
+                 slew_max: Any = None, kp_max: Any = None, lim_max: Any = None,
+                 joint_names: Any = None):
         """Initialize the 64-byte aligned C11 FuSa supervisor for `n_nodes` Coaxial 63100 boards."""
         self.sup = fusa.FuSaSupervisor(n_nodes, watchdog_s=watchdog_s, max_stale=max_stale)
         self.n_nodes = self.sup.n_nodes
+        self.joint_names: tuple[str, ...] | None = (
+            tuple(str(j) for j in joint_names)[:self.n_nodes] if joint_names is not None else None)
         self.rtu_frames = 0
         self._load_bounds(pos_lo, pos_hi, slew_max, kp_max, lim_max)
 
@@ -100,30 +113,40 @@ class FuSaBridge:
         snap['rtu_frames'] = self.rtu_frames
         return snap
 
+    def _clamp_angles(self, angles: dict[str, Any]) -> dict[str, float]:
+        """Return a copy of `angles` with supervised board slots replaced by FuSa `out_pos` (deg)."""
+        raw = self.sup.raw
+        if self.joint_names is not None:
+            clamped = dict(angles)
+            for i, name in enumerate(self.joint_names):
+                if name in clamped:
+                    clamped[name] = math.degrees(float(raw.out_pos[i]))
+            return clamped
+        return {name: (math.degrees(float(raw.out_pos[i])) if i < self.n_nodes else float(val))
+                for i, (name, val) in enumerate(angles.items())}
+
+    def _clamp_rotors(self, rotors: Any, sto: int) -> Any:
+        """Return a copy of `rotors` with supervised rotor `ask`s replaced by FuSa `out_pos` (0 on STO)."""
+        raw = self.sup.raw
+        clamped_r = [dict(row, ask=0.0 if sto else float(raw.out_pos[i]))
+                     if (isinstance(row, dict) and i < self.n_nodes) else row
+                     for i, row in enumerate(rotors)]
+        return type(rotors)(clamped_r)
+
     def supervise_state(self, state: Any, dt: float) -> tuple[dict[str, object], dict[str, Any]]:
         """Step C11 FuSa supervision on `state` and return `(snapshot, supervised_state)` with clamped/STO targets."""
         estop = int(bool(state.get('estop'))) if isinstance(state, dict) else 0
-        sto = self.step(dt, extract_targets(state, self.n_nodes), estop=estop)
+        sto = self.step(dt, extract_targets(state, self.n_nodes, self.joint_names), estop=estop)
         snap = self.snapshot()
         if not isinstance(state, dict):
             return snap, {'estop': bool(sto), 'fusa_sto': bool(sto)}
         supervised: dict[str, Any] = dict(state)
-        raw = self.sup.raw
         angles = state.get('angles')
         if isinstance(angles, dict) and angles:
-            clamped = {}
-            for i, (name, val) in enumerate(angles.items()):
-                clamped[name] = math.degrees(float(raw.out_pos[i])) if i < self.n_nodes else float(val)
-            supervised['angles'] = clamped
+            supervised['angles'] = self._clamp_angles(angles)
         rotors = state.get('rotors')
         if isinstance(rotors, (list, tuple)) and rotors:
-            clamped_r = []
-            for i, row in enumerate(rotors):
-                if isinstance(row, dict) and i < self.n_nodes:
-                    clamped_r.append(dict(row, ask=0.0 if sto else float(raw.out_pos[i])))
-                else:
-                    clamped_r.append(row)
-            supervised['rotors'] = type(rotors)(clamped_r)
+            supervised['rotors'] = self._clamp_rotors(rotors, sto)
         supervised['estop'] = bool(sto) or bool(state.get('estop'))
         supervised['fusa_sto'] = bool(sto)
         return snap, supervised
@@ -133,13 +156,32 @@ class FuSaBridge:
         return self.supervise_state(state, dt)[0]
 
 
-def extract_targets(state: Any, n_nodes: int) -> list[float]:
+def bus_joint_names(buses: Any = BUS_ORDER) -> tuple[str, ...]:
+    """Ordered joint names for the physical RS-485 bus boards across `buses` (`BUS_JOINTS`)."""
+    return tuple(joint for bus in buses for joint in BUS_JOINTS.get(bus, ()))
+
+
+def for_buses(buses: Any = BUS_ORDER, *, watchdog_s: float = DEFAULT_WATCHDOG_S,
+              max_stale: int = DEFAULT_MAX_STALE, pos_lo: Any = None, pos_hi: Any = None,
+              slew_max: Any = None, kp_max: Any = None, lim_max: Any = None) -> FuSaBridge:
+    """Build a `FuSaBridge` with `n_nodes` slots mapped explicitly to the `SIMULATED_BUSES` joint names."""
+    names = bus_joint_names(buses)
+    return FuSaBridge(len(names), watchdog_s=watchdog_s, max_stale=max_stale, pos_lo=pos_lo, pos_hi=pos_hi,
+                      slew_max=slew_max, kp_max=kp_max, lim_max=lim_max, joint_names=names)
+
+
+def extract_targets(state: Any, n_nodes: int, joint_names: Any = None) -> list[float]:
     """Extract up to `n_nodes` target values (rad or rad/s) from a FuSta world state dict."""
     out = [0.0] * max(0, int(n_nodes))
     if not isinstance(state, dict) or not out:
         return out
     angles = state.get('angles')
     if isinstance(angles, dict) and angles:
+        if joint_names is not None:
+            for i, name in enumerate(tuple(joint_names)[:len(out)]):
+                if name in angles:
+                    out[i] = math.radians(float(angles[name]))
+            return out
         for i, val in enumerate(list(angles.values())[:len(out)]):
             out[i] = math.radians(float(val))
         return out

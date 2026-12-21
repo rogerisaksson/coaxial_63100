@@ -35,8 +35,8 @@ __all__ = [
 
 #: TCP dial, poll, pump, accept, join, and UDP bind retry waits (s).
 _LOCAL_DIAL_S, _POLL_S, _PUMP_S, _ACCEPT_S, _JOIN_S, _BIND_RETRY_S = 0.35, fusta_wire.POLL_S, 0.004, 0.1, 0.5, 0.05
-#: Default supervised node count and link watchdog timeout (s) for `FuStaServer`.
-_DEFAULT_FUSA_NODES, _DEFAULT_FUSA_WATCHDOG_S = 20, 2.0
+#: Default link watchdog timeout (s) for `FuStaServer` FuSa supervision.
+_DEFAULT_FUSA_WATCHDOG_S = 2.0
 #: Wildcard IPv4 bind address for remote UDP telemetry sockets.
 _ANY_IPV4 = '0.0.0.0'
 
@@ -88,7 +88,7 @@ class FuStaServer:
             self._sock.settimeout(_ACCEPT_S)
             self.address = self._sock.getsockname()[:2]
             self.udp_port = int(self._udp.getsockname()[1])
-            self.fusa = (_fusa_bridge.FuSaBridge(_DEFAULT_FUSA_NODES, watchdog_s=_DEFAULT_FUSA_WATCHDOG_S)
+            self.fusa = (_fusa_bridge.for_buses(watchdog_s=_DEFAULT_FUSA_WATCHDOG_S)
                          if fusa_bridge is None else fusa_bridge)
             self.world = (world_factory or _default_world)(world_spec)
             opened = emu if emu is not None else (_open_emu(port_arg, emu_factory, emu_told) if port_arg else None)
