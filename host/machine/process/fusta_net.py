@@ -247,7 +247,7 @@ class FuStaClient:
     """Drop-in TCP+UDP Ethernet client matching `worker.Running` (`send`, `latest`, `heard`, `shown`, `alive`, `close`)."""
 
     def __init__(self, target: str = DEFAULT_HOST, spec: dict | None = None, timeout: float = 3.0,
-                 spawn_local: bool = True, server_cls=FuStaServer, *, use_udp: bool = True):
+                 spawn_local: bool = True, server_cls=None, *, use_udp: bool = True):
         """Connect over TCP+UDP to the FuSta controller at `target`, auto-spawning locally when absent."""
         host, port = parse_endpoint(target)
         connect_host = links.LOOPBACK if host.lower() == links.LOCALHOST else host
@@ -278,11 +278,12 @@ class FuStaClient:
 
     def _connect(self, host: str, port: int, spec: dict | None, timeout: float,
                  spawn_local: bool, server_cls: Any) -> None:
-        dial_s = _LOCAL_DIAL_S if (spawn_local and is_local(self.endpoint)) else timeout
+        can_spawn = spawn_local and server_cls is not None and is_local(self.endpoint)
+        dial_s = _LOCAL_DIAL_S if can_spawn else timeout
         try:
             self._sock = socket.create_connection((self._connect_host, port), timeout=dial_s)
         except OSError as exc:
-            if not (spawn_local and is_local(self.endpoint)):
+            if not can_spawn or server_cls is None:
                 raise OSError('FuSta controller at %s:%d did not answer: %s' % (host, port, exc)) from exc
             self._owned = server_cls(host=links.LOOPBACK, port=0, spec=spec)
             self._sock = socket.create_connection(self._owned.address, timeout=timeout)

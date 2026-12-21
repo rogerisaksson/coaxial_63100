@@ -157,7 +157,7 @@ def made_world(spec):
     from machine.process import fusta_net
     target = spec.get('fusta') or fusta_net.DEFAULT_HOST
     kw = {k: v for k, v in spec.items() if k != 'fusta'}
-    return fusta_net.FuStaClient(target, spec=kw)
+    return fusta_net.FuStaClient(target, spec=kw, server_cls=fusta_net.FuStaServer)
 
 
 def boot_humanoid(state, boot, say, ahead_cls, limb_cls, taken=None):

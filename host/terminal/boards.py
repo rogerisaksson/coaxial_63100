@@ -122,6 +122,30 @@ class _Arming:
                       '%d OF %d DRIVES ARMED' % (self._armed, self._drives))
 
 
+def limb_fusa(joints):
+    """Build a `FuSaBridge` bounded to each humanoid joint's mechanical travel and speed."""
+    from machine.body import figure
+    bound = fusa_bridge.DEFAULT_POS_BOUND_RAD
+    slew_floor = fusa_bridge.DEFAULT_SLEW_MAX_RAD_S
+    pos_lo, pos_hi, slew_max = [], [], []
+    stand = figure.stand()
+    for j in joints:
+        span = drives.travel(j)
+        pos_lo.append(math.radians(float(span[0])) if span is not None else -bound)
+        pos_hi.append(math.radians(float(span[1])) if span is not None else bound)
+        spd = slew_floor if drives.passive(j) is not None else math.radians(drives.speed(j))
+        slew_max.append(max(slew_floor, spd))
+    bridge = fusa_bridge.FuSaBridge(len(joints), watchdog_s=fusa_bridge.DEFAULT_NODE_WATCHDOG_S,
+                                    pos_lo=pos_lo, pos_hi=pos_hi, slew_max=slew_max)
+    raw = bridge.sup.raw
+    for i, j in enumerate(joints):
+        home = max(pos_lo[i], min(pos_hi[i], math.radians(float(stand.get(j, 0.0)))))
+        raw.safe_pos[i] = home
+        raw.out_pos[i] = home
+    bridge.heartbeat()
+    return bridge
+
+
 class EmulatedLimb:
 
     """One of the robot's buses - a label of the stand-in's fleet (`coaxial.simulated.link`) - on boards
@@ -150,7 +174,7 @@ class EmulatedLimb:
             self.rigs = [rigs_map[u] for u in units]
             self.origin = self.rigs[0].origin
             self.held = [(rigs_map[u], j) for u, j in zip(units, self.joints) if drives.passive(j) is None]
-            self.fusa = fusa_bridge.for_joints([j for _r, j in self.held])
+            self.fusa = limb_fusa([j for _r, j in self.held])
             self._shown, self._stop = threading.Event(), threading.Event()
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()

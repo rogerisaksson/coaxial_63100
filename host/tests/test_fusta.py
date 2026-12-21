@@ -316,9 +316,11 @@ def test_fusta_udp_fusa_sto_end_to_end(report):
               and sum(1 for e in events if e[0] == 'off') == 4
               and sum(1 for e in events if e[0] == 'gate_off') == 4
               and all(v == 0 for v in regs[3]))
-    jb = fusa_bridge.for_joints(['left_knee', 'right_knee'])
+    from terminal import boards
+    jb = boards.limb_fusa(['left_knee', 'right_knee'])
     jb_sto = jb.step(1.0, [float('nan'), 99.0])
-    hi_rad = math.radians(float((drives.travel('right_knee') or (-180.0, 180.0))[1]))
+    span = drives.travel('right_knee')
+    hi_rad = math.radians(float(span[1])) if span is not None else math.pi
     jb_ok = (jb_sto == 0 and abs(float(jb.sup.raw.out_pos[0]) - float(jb.sup.raw.safe_pos[0])) < 1e-12
              and abs(float(jb.sup.raw.out_pos[1]) - hi_rad) < 1e-9)
     report.check('dual-stack TCP+UDP streams state, drops bad CRC/stale seq, and disarms 63100 rigs on STO',

@@ -124,30 +124,6 @@ def extract_targets(state: Any, n_nodes: int) -> list[float]:
     return out
 
 
-def for_joints(joints: list[str], *, watchdog_s: float = DEFAULT_NODE_WATCHDOG_S) -> FuSaBridge:
-    """Build a `FuSaBridge` bounded to each humanoid joint's mechanical travel and speed."""
-    from machine.body import drives, figure
-    n = len(joints)
-    pos_lo: list[float] = []
-    pos_hi: list[float] = []
-    slew_max: list[float] = []
-    stand = figure.stand()
-    for j in joints:
-        lo_d, hi_d = drives.travel(j) or (-180.0, 180.0)
-        pos_lo.append(math.radians(float(lo_d)))
-        pos_hi.append(math.radians(float(hi_d)))
-        spd = DEFAULT_SLEW_MAX_RAD_S if drives.passive(j) is not None else math.radians(drives.speed(j))
-        slew_max.append(max(DEFAULT_SLEW_MAX_RAD_S, spd))
-    bridge = FuSaBridge(n, watchdog_s=watchdog_s, pos_lo=pos_lo, pos_hi=pos_hi, slew_max=slew_max)
-    raw = bridge.sup.raw
-    for i, j in enumerate(joints):
-        home = max(pos_lo[i], min(pos_hi[i], math.radians(float(stand.get(j, 0.0)))))
-        raw.safe_pos[i] = home
-        raw.out_pos[i] = home
-    bridge.heartbeat()
-    return bridge
-
-
 def for_rotors(n_rotors: int, *, watchdog_s: float = DEFAULT_NODE_WATCHDOG_S,
                max_rad_s: float = DEFAULT_ROTOR_MAX_RAD_S) -> FuSaBridge:
     """Build a `FuSaBridge` supervising `n_rotors` nonnegative rotor speed targets (rad/s)."""

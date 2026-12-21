@@ -6,10 +6,18 @@ CRC-32 authenticated 20-byte FuSta/FuSa UDP framing (`pack_header`, `unpack_head
 import ctypes
 import functools
 import math
+import os
 import struct
 import zlib
 
-from tools.cores import wbc
+from tools import REPO
+from tools.cores.build import cached, native
+
+#: Standalone C11 FuSa supervisor and IEEE 802.3 CRC-32 framing sources, headers, and build flags.
+_SOURCES = [os.path.join(REPO, 'wbc', 'test', 'harness_fusa.c'),
+            os.path.join(REPO, 'wbc', 'src', 'wbc_fusa.c')]
+_INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
+_FLAGS = ('-O2', '-fno-math-errno', '-fno-trapping-math') + native()
 
 NODES: int = 32
 LINE: int = 64
@@ -94,7 +102,7 @@ class State(ctypes.Structure):
 
 @functools.cache
 def _lib():
-    lib = wbc.library()
+    lib = ctypes.CDLL(cached(_SOURCES, _INCLUDES, 'fusa', _FLAGS)[0])
     u8p, u32, i32, d, sz = ctypes.c_char_p, ctypes.c_uint32, ctypes.c_int32, ctypes.c_double, ctypes.c_size_t
     hdr_p, st_p = ctypes.POINTER(Header), ctypes.POINTER(State)
     lib.wbh_fusa_size.restype = i32
