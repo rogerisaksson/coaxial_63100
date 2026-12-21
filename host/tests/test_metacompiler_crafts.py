@@ -6,7 +6,7 @@ of its wing's aspect ratio and its drag due to lift of the airframe's own span e
 vehicle's text resizes with them; the floor's friction read for friction alone; a craft on its
 heavy frame with its radii of gyration kept; the quadcopter's hover solved once for its blocks and
 its parts, as built and resized; every flying text's pitch and roll solved of its own blocks beside
-today's (`machine.aircraft.attitude`).
+today's (`machine.aircraft.attitude`); a figure's style turning its knobs (`machine.aircraft.styles`).
 The solver's own laws, one source a number and a build anew its cache: test_metacompiler."""
 import math
 import os
@@ -307,9 +307,25 @@ def test_a_crafts_attitude_is_solved_of_its_own(r):
             (k0['kf'], k2['kf'], k0['cf'], k2['cf']))
 
 
+def test_a_style_turns_a_figures_knobs(r):
+    """A stage's `(style aggressive extreme smack)` takes its stunt's knobs from their laid values to their limits."""
+    from machine.aircraft import aerolisp
+    rows = '(height 0.3m) (lean 1.0m_s2) (pace 1.0m_s) (slide 0.0m_s) (turn 0.0deg_s) (flip 0.0) (roll 0.0) (nose 1.0)'
+    card = aerolisp.compile_manifest(
+        '(defstunt hover %s (light 0.0))\n(defstunt half (base hover) (roll 1.5) (speed 4.0m_s)'
+        ' (knob roll aggressive 3.0) (knob speed extreme 1.0m_s))\n(defroutine r %s)' % (rows, ' '.join(
+            '(stage %s (stunt half) (duration 0.4s) (style %s))' % (n, k) for n, k in (
+                ('standard', '0.0 0.0 0.0'), ('fast', '1.0 0.0 0.0'), ('extreme', '0.0 1.0 0.0'), ('smack', '0.0 0.0 1.0')))))
+    got = [(s[0], s[1]['roll'], s[1]['speed'], round(s[2], 3)) for s in card['routines']['r']]
+    r.check('a style takes a figure\'s rate to its limit in the seconds its angle keeps, its regime to its own, smack both',
+            got == [('standard', 1.5, 4.0, 0.4), ('fast', 3.0, 4.0, 0.2), ('extreme', 1.5, 1.0, 0.4),
+                    ('smack', 3.0, 1.0, 0.2)] and 'knobs' not in card, got)
+
+
 ROSTER = (test_a_craft_states_its_own_alone, test_a_wings_lift_slope_is_its_aspect_ratios,
           test_the_floors_friction_is_friction_alone, test_a_heavier_craft_keeps_its_radii,
-          test_a_quads_hover_is_solved_once, test_a_crafts_attitude_is_solved_of_its_own)
+          test_a_quads_hover_is_solved_once, test_a_crafts_attitude_is_solved_of_its_own,
+          test_a_style_turns_a_figures_knobs)
 
 
 def main(argv=None):

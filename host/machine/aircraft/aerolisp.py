@@ -6,7 +6,7 @@ import re
 import struct
 from typing import Any
 
-from machine.aircraft import compile as aircraft_compile
+from machine.aircraft import compile as aircraft_compile, styles
 from machine.aircraft.aeroblocks import (AERO_BLOCKS, ALL_BLOCK_KINDS, DYN_BLOCKS, GATES, KIN_BLOCKS,
                                          STUNT_FIELDS, compile_section, copy_base, dyn_impedance, kv_block,
                                          solve_vehicle_impedance)
@@ -241,6 +241,8 @@ def payload_to_row(p, base_row, hover_thrust=_DEF_HOVER_N, orbit_speed=_DEF_ORBI
 def _stage_field(item):
     """(its name, its word) of a stage's `(field word)`; refused where a stage has no such field."""
     h = item[0] if isinstance(item, list) and item else None
+    if h == 'style' and len(item) == 4 and all(isinstance(w, str) for w in item[1:]):
+        return h, item[1:]
     if not isinstance(h, str) or h not in {'stunt', 'duration', 'ramp', 'gate'} or len(item) != 2 or not isinstance(item[1], str):
         raise SyntaxError(f'no stage field {item!r}')
     return h, item[1]
@@ -261,6 +263,8 @@ def _compile_stage(row, stunts, c):
             if word not in GATES:
                 raise SyntaxError(f'no gate {word!r}')
             props['gate'] = word
+        elif h == 'style':
+            props['style'] = tuple(c._val(w) for w in word)
         else:
             props[h] = c._val(word)
     if 'duration' not in props or 'stunt' not in props:
@@ -321,14 +325,15 @@ def _define_block(form, out, c):
 
 def _define_stunt(form, out, c):
     """A `(defstunt name ..)`, over its `base` where it names one."""
-    name, rows, base, stunts = copy_base(form)['name'], form[2:], {}, out['stunts']
+    name, rows, base, stunts, inherited = copy_base(form)['name'], form[2:], {}, out['stunts'], ()
     if rows and isinstance(rows[0], list) and rows[0] and rows[0][0] == 'base':
         if len(rows[0]) != 2 or not isinstance(rows[0][1], str) or rows[0][1] not in stunts:
             raise SyntaxError(f'unknown base stunt {rows[0][1:]!r} in {name!r}')
-        base, rows = dict(stunts[rows[0][1]]), rows[1:]
+        base, inherited, rows = dict(stunts[rows[0][1]]), out['knobs'].get(rows[0][1], ()), rows[1:]
+    rows, own = styles.knobs(rows, c._val)
     req = () if base else ('height', 'lean', 'pace', 'slide', 'turn', 'flip', 'roll', 'nose', 'light')
     base.update(kv_block(rows, STUNT_FIELDS, c, req))
-    stunts[name] = base
+    stunts[name], out['knobs'][name] = base, styles.over(inherited, own)
 
 
 def _define_routine(form, out, c):
@@ -337,9 +342,11 @@ def _define_routine(form, out, c):
         raise SyntaxError('defroutine requires a name and at least one subform')
     stunts = out['stunts']
     items = [_compile_stage(sub, stunts, c) for sub in form[2:]]
+    flown = [styles.styled(stunts[i['stunt']], out['knobs'].get(i['stunt'], ()), i['style'], i['duration'])
+             if 'style' in i else (stunts[i['stunt']], i['duration']) for i in items]
     out['routines'][form[1]] = tuple(
-        (i['name'].replace('_', ' '), stunts[i['stunt']], i['duration'], i.get('ramp', 0.0), i['gate'])
-        for i in items)
+        (i['name'].replace('_', ' '), row, seconds, i.get('ramp', 0.0), i['gate'])
+        for i, (row, seconds) in zip(items, flown))
 
 
 #: The manifest's forms that define a thing under its name.
@@ -368,7 +375,7 @@ def compile_manifest(text, symbols=None, base_dir=_BASE_DIR, blocks=None,
     c = AeroLispCompiler(symbols)
     out: dict[str, Any] = {'includes': [], 'blocks': aircraft_compile.blocks() if blocks is None else blocks, 'vehicle': None,
            'aerodynamics': {}, 'dynamics': {}, 'kinematics': {}, 'streams': [], 'stunts': {}, 'routines': {},
-           '_pull_cfg': pull_cfg}
+           '_pull_cfg': pull_cfg, 'knobs': {}}
     for f in _trees(text):
         if not isinstance(f, list) or not f:
             raise SyntaxError(f'invalid form {f!r}')
@@ -376,5 +383,6 @@ def compile_manifest(text, symbols=None, base_dir=_BASE_DIR, blocks=None,
     if '_dyn_rows' in out:        # solved once the card is in: the yaw loop reads its fastest turn
         solve_vehicle_impedance(out, out.pop('_dyn_rows'), out.get('_pull_cfg'))
     out.pop('_pull_cfg', None)
+    out.pop('knobs')
     out.update(includes=tuple(out['includes']), streams=tuple(out['streams']))
     return out
