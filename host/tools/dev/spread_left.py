@@ -7,9 +7,10 @@ Every offline suite is to run on every platform; a row here is one that does not
 its reason and its way off the list (tests/test_spread.py); a suite's tolerance, pin or check is never loosened to
 keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm64 macOS (M1, GCC 15), each once.
 """
-from tools.dev.suites_named import (CAMERA, CONTROLLER, DAQ_API, DOCKS, ENGRAMS, ERRANDS, GAZE, HOTSWAP, LEAP,
-                                    NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_GRIP, SIGHT, VECTORIZED, WASD,
-                                    VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER, VIEWS_KITTY, VIEWS_STUTTERS)
+from tools.dev.suites_named import (CAMERA, CONTROLLER, DAQ_API, DOCKS, ENGRAMS, ERRANDS, FLOOR, GAZE, HOTSWAP,
+                                    LEAP, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_GRIP, SIGHT, VECTORIZED,
+                                    WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER, VIEWS_KITTY,
+                                    VIEWS_STUTTERS)
 from tools.dev.suites_views import DRAWN
 
 #: The platforms beside the reference (`tools.dev.spread`): arm64 Linux, the robot's C for SVE2; arm64 macOS, NEON;
@@ -29,10 +30,10 @@ _CGL = ("MuJoCo's renderer finds no pixel format on the macOS runner's virtual d
         "the eyes rendered where the runner offers no GL pixel format - a software renderer there, as Mesa's EGL on "
         'Linux - or a Mac runner with one')
 #: A suite that draws the robot as CAD (`suites_views.DRAWN`): its part draws it first, on one baton.
-_DRAWN = ("slow there, held on arm64 Linux instead (the user's call): the robot's OCCT drawings, cold, take 332 to "
-          "368 s on the macOS runner against 82 on arm64 Linux, and a part that holds one ends past the reference's",
-          "the drawings' read-out made as fast on macOS (cad.told, 3fff6d1ab on feat/meshes-abreast), measured there "
-          'again')
+_DRAWN = ("slow there, held on arm64 Linux instead (the user's call): the robot's drawing, cold, takes 153 s on the "
+          'macOS runner against 86 on x86-64 Linux with its read-out by index on main (setup run 50694005152; 332 to '
+          "368 s before it), still a part's longest there",
+          "a cold drawing on the macOS runner within a part's share of the reference's, measured there")
 #: A suite that holds the wall's time on three processors.
 _THREE = 'on the macOS runner of three processors'
 
@@ -79,6 +80,8 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
                   'a divergence trace of the rise against x86-64'),
         SCENARIOS: ('ice_told went 2.79 m where 2.8 is asked: a knife edge the reference passes',
                     "a divergence trace of the walk on ice against x86-64"),
+        FLOOR: ("a chair rise ended at its lean on the slowest macOS runner seen (2.24 a baton): red in 1 of 4 "
+                "visits (run 50709461395), where x86-64 completes it", 'a divergence trace of the rise against x86-64'),
     },
     AVX512: {},
 }
