@@ -9,6 +9,7 @@ of torque there.
 """
 import math
 
+from machine import libm
 from machine.aircraft import aerobatics, quad
 
 #: The rotors' arms summed about the wing (their z) and the nose (their x), m.
@@ -17,7 +18,7 @@ _ARMS = (sum(abs(z) for _x, z in quad.ROTOR_AT), sum(abs(x) for x, _z in quad.RO
 
 def _turned(r, axis, ang):
     """`r` turned by `ang` rad about its own `axis` (0 the wing, 2 the nose)."""
-    c, s = math.cos(ang), math.sin(ang)
+    c, s = libm.cos(ang), libm.sin(ang)
     a, b = ((1, 2), (0, 1))[int(axis == 2)]
     out = [list(r[0]), list(r[1]), list(r[2])]
     out[0][a], out[0][b] = c * r[0][a] + s * r[0][b], -s * r[0][a] + c * r[0][b]
@@ -57,4 +58,4 @@ def floor(spin, asked_rates, damping, reach, up):
     arm_wing, arm_nose = _ARMS
     apart = (quad.INERTIA[0] * damping[0] * abs(asked_rates[0] - float(spin[0])) / arm_wing
              + quad.INERTIA[2] * damping[1] * abs(asked_rates[1] - float(spin[2])) / arm_nose)
-    return max(0.0, up) * min(reach, len(quad.ROTOR_AT) * (quad.K_THRUST * quad.IDLE_RAD_S ** 2 + apart) / quad.MASS_KG)
+    return max(0.0, up) * min(reach, len(quad.ROTOR_AT) * (quad.K_THRUST * quad.IDLE_RAD_S * quad.IDLE_RAD_S + apart) / quad.MASS_KG)
