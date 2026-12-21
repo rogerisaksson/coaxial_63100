@@ -88,15 +88,76 @@ def neck_hull_panels():
            'neck_trapezius_R': trap_r, **throat_bellows_hoses(_canon_to_neck)}
     for tag, yh in (('upper', 40.5), ('lower', 18.5)):
         zf, x1 = -0.6 + 2.9 * (((yh - 26.0) / 30.0) ** 2), 8.4 + 1.3 * ((yh + 8.0) / 64.0)
-        yk = csg.oriented([(zf + 4.25, 0.0), (zf + 3.95, 4.1), (zf + 2.15, 5.6), (zf + 3.05, x1),
-                           (zf + 1.65, x1 + 3.2), (zf - 0.15, 14.6), (zf - 4.40, 14.6), (zf - 4.40, 0.0)], ccw=True, clean=True)
-        yk_l = (_canon_to_neck(csg.extrude(yk, a=yh - 2.5, b=yh + 2.5, axis=1, colour=FRAME_VOID, chamfer=0.50).tris())
-                + socket_bolt(fr.canon_to_head((12.7, yh, zf + 0.35)) + fr.HEAD_ON_NECK_M, (0.30, 0.0, 0.95), r_out=0.00264, h_out=0.00048))
+        holder, rise, seat, way = _saddle(yh, zf, x1, clav_l)
         kc = csg.extrude(csg.filleted2d(csg.oriented([(-3.0, yh - 2.0), (3.0, yh - 2.0), (3.5, yh + 0.9), (0.0, yh + 2.4), (-3.5, yh + 0.9)], ccw=True, clean=True), r=0.45),
-                         a=zf + 3.45, b=zf + 4.65, axis=2, colour=CRANIUM_RIM, chamfer=0.32).tris()
+                         a=zf + 3.45 + rise, b=zf + 4.65 + rise, axis=2, colour=CRANIUM_RIM, chamfer=0.32).tris()
         kt = _canon_to_neck(csg.extrude(csg.filleted2d(csg.box2d((x1 - 2.0, x1 + 2.0), (yh - 1.9, yh + 1.9)), r=0.45), a=zf + 2.35, b=zf + 3.55, axis=2, colour=CRANIUM_RIM, chamfer=0.30).tris())
-        out[f'neck_hose_holder_{tag}'], out[f'neck_hose_amber_clip_{tag}'] = yk_l + mirror_x(yk_l), _canon_to_neck(kc) + kt + mirror_x(kt)
+        bolt = socket_bolt(fr.canon_to_head(seat) + fr.HEAD_ON_NECK_M, way, r_out=0.00264, h_out=0.00048)
+        out[f'neck_hose_holder_{tag}'] = _canon_to_neck(csg.extrude(holder, a=yh - 2.5, b=yh + 2.5, axis=1, colour=FRAME_VOID, chamfer=0.50).tris()) + bolt + mirror_x(bolt)
+        out[f'neck_hose_amber_clip_{tag}'] = _canon_to_neck(kc) + kt + mirror_x(kt)
     return out
+
+
+#: The hose holder as a saddle: the room it keeps over the hoses, the middle conduit (their bellows' rings) and the collarbone,
+#: the least it is thick over them and on the collarbone's slope, how far its arms run out on that slope, where its
+#: screw goes through the arm and the collarbone (canonical mm), and the step its outline is laid in.
+SADDLE_ROOM, SADDLE_SKIN, SADDLE_ARM, SADDLE_END, SADDLE_SCREW, SADDLE_STEP = 0.15, 0.8, 2.0, 17.5, 15.6, 0.1
+#: The hoses' and the middle conduit's bellows' rings, canonical mm (throat_bellows_hoses).
+HOSE_RING, CONDUIT_RING = 3.22, 4.05
+#: Degenerate 2D triangle determinant floor (m^2) when projecting onto the collarbone surface.
+SLOPE_DET_EPS = 1e-18
+#: Side hose Z offset behind the middle conduit, and built saddle profile control points (canonical mm).
+HOSE_Z_OFF = 1.15
+BUILT_HALF_W = 14.6
+BUILT_X_INNER, BUILT_X_VALLEY, BUILT_X_OUTER_STEP = 4.1, 5.6, 3.2
+BUILT_Z_OFF = (4.25, 3.95, 2.15, 3.05, 1.65, -0.15)
+#: Fallback back Z offset behind `zf` where no collarbone triangle covers a sample (canonical mm).
+SADDLE_BACK_FALLBACK = 4.40
+
+
+def _slope(clav_m, x, yh):
+    """(how high the collarbone's front lies at canonical (`x`, `yh`), canonical mm, its outward normal) - the
+    highest of its triangles over that point; (-inf, straight out) where none lies over it."""
+    np = np_mod()
+    p = (fr.canon_to_head((x, yh, 0.0)) + np.asarray(fr.HEAD_ON_NECK_M, float))[:2]
+    a, b, c = clav_m[:, 0, :2], clav_m[:, 1, :2], clav_m[:, 2, :2]
+    det = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+    ok = np.abs(det) > SLOPE_DET_EPS
+    u = np.where(ok, ((p[0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (p[1] - a[:, 1])) / np.where(ok, det, 1.0), -1.0)
+    v = np.where(ok, ((b[:, 0] - a[:, 0]) * (p[1] - a[:, 1]) - (p[0] - a[:, 0]) * (b[:, 1] - a[:, 1])) / np.where(ok, det, 1.0), -1.0)
+    over = ok & (u >= 0.0) & (v >= 0.0) & (u + v <= 1.0)
+    if not over.any():
+        return -math.inf, np.array([0.0, 0.0, 1.0])
+    z = np.where(over, clav_m[:, 0, 2] + u * (clav_m[:, 1, 2] - clav_m[:, 0, 2]) + v * (clav_m[:, 2, 2] - clav_m[:, 0, 2]), -np.inf)
+    k = int(np.argmax(z))
+    t = clav_m[k]
+    n = np.cross(t[1] - t[0], t[2] - t[0])
+    n = n / np.linalg.norm(n) * (1.0 if n[2] > 0.0 else -1.0)
+    return float(fr.head_to_canon(np.array([0.0, 0.0, z[k]]) - np.asarray(fr.HEAD_ON_NECK_M, float))[2]), n
+
+
+def _saddle(yh, zf, x1, clav_l):
+    """(the hose holder's outline across the neck (z, x), canonical mm: its back on the higher of the hoses' and the
+    middle conduit's rings (SADDLE_ROOM over them) and the collarbone's front, its front as built where that keeps
+    SADDLE_SKIN over its back and SADDLE_ARM out on the slope; how far its front rises over the middle; its left
+    screw's seat, canonical, and way out) - the screw through the arm and the collarbone, the holder held to it."""
+    np = np_mod()
+    clav = np.array([t for t, _c in clav_l], float)
+    ctrl_x = (0.0, BUILT_X_INNER, BUILT_X_VALLEY, x1, x1 + BUILT_X_OUTER_STEP, BUILT_HALF_W)
+    ctrl_z = tuple(zf + dz for dz in BUILT_Z_OFF)
+    built = lambda x: float(np.interp(x, ctrl_x, ctrl_z))  # noqa: E731
+    tube = lambda x: max(zf + math.sqrt(max(0.0, (CONDUIT_RING + SADDLE_ROOM) ** 2 - x * x)) if abs(x) <= CONDUIT_RING + SADDLE_ROOM else -np.inf,
+                         zf - HOSE_Z_OFF + math.sqrt(max(0.0, (HOSE_RING + SADDLE_ROOM) ** 2 - (x - x1) ** 2)) if abs(x - x1) <= HOSE_RING + SADDLE_ROOM else -np.inf)  # noqa: E731
+    xs = np.arange(0.0, SADDLE_END + 1e-9, SADDLE_STEP)
+    over = np.linspace(-2.5, 2.5, 5)                                       # the slope over the holder's height
+    back = np.array([max(tube(x), SADDLE_ROOM + max(_slope(clav, x, yh + dy)[0] for dy in over)) for x in xs])
+    back = np.where(np.isfinite(back), back, zf - SADDLE_BACK_FALLBACK)
+    front = np.maximum(np.where(xs <= BUILT_HALF_W, [built(x) for x in xs], -np.inf), back + np.where(xs > x1 + HOSE_RING, SADDLE_ARM, SADDLE_SKIN))
+    half = [(float(f), float(x)) for f, x in zip(front, xs)] + [(float(b), float(x)) for b, x in zip(back[::-1], xs[::-1])]
+    whole = [(z, -x) for z, x in half[:len(xs)][::-1]] + half[:len(xs)] + half[len(xs):] + [(z, -x) for z, x in half[len(xs):][::-1]]
+    n = _slope(clav, SADDLE_SCREW, yh)[1]
+    seat = (SADDLE_SCREW, yh, float(np.interp(SADDLE_SCREW, xs, front)))
+    return csg.oriented(whole, ccw=True, clean=True), float(front[0] - (zf + BUILT_Z_OFF[0])), seat, tuple(float(q) for q in n)
 
 
 def neck_armor_panels():
