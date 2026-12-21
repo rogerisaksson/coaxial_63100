@@ -188,8 +188,38 @@ def test_gym_entries_cache_tracks_compiler_files(report):
                  want.issubset(tracked) and calls[0] == 2, 'calls=%d missing=%s' % (calls[0], want - tracked))
 
 
+def test_seated_hip_depth_knob(report):
+    """Over-popliteal landing blends depth toward upright; sub-popliteal stays unchanged; envelope records hip-depth."""
+    from machine.moves import seated
+    from machine.texts import acts, maneuver
+
+    top_hi = seated.POPLITEAL + 0.04
+    h_hi = seated.sat(top_hi)
+    k0, a0 = seated.landed(h_hi, 0.25, top_hi, 0.20, depth=0.0)
+    k1, a1 = seated.landed(h_hi, 0.25, top_hi, 0.20, depth=1.0)
+    b0 = -seated.hips(k0, a0)[0]
+    b1 = -seated.hips(k1, a1)[0]
+    up = seated.upright(h_hi)
+    hi_ok = abs(b1 - up) < 1e-9 and b1 > b0
+
+    top_lo = seated.POPLITEAL - 0.04
+    h_lo = seated.sat(top_lo)
+    lo_ok = (seated.landed(h_lo, 0.25, top_lo, 0.20, depth=1.0)
+             == seated.landed(h_lo, 0.25, top_lo, 0.20, depth=0.0))
+
+    modes, body = maneuver.manifest()
+    at = {'seat': top_hi, 'behind': 0.25, 'aside': 0.0, 'turn': 0.0, 'knee': 0.0, 'ankle': 0.0}
+    acts.ACTS['trigger-one-shot-envelope'](
+        {'mode': ':eccentric-damping', 'duration-ms': 900, 'hip-depth': 0.5},
+        (), at, modes, body)
+    env_ok = at.get('hip_depth') == 0.5
+    report.check('hip-depth blends over-popliteal landing toward upright and is ignored below popliteal',
+                 hi_ok and lo_ok and env_ok,
+                 'b0=%.4f b1=%.4f up=%.4f lo_ok=%s hip_depth=%s' % (b0, b1, up, lo_ok, at.get('hip_depth')))
+
+
 ROSTER = [test_a_text_compiles_to_rows, test_what_is_no_text_is_refused, test_the_core_and_the_renderer_branch_nowhere,
-          test_gym_entries_cache_tracks_compiler_files]
+          test_gym_entries_cache_tracks_compiler_files, test_seated_hip_depth_knob]
 
 
 def main(argv=None):

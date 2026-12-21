@@ -148,12 +148,9 @@ def clear(knee, ankle, edge, top):
     return min(gaps)
 
 
-def landed(hips, edge, top, trunk, deep=None):
-    """(knee, ankle), rad, that land the robot's hip joints `hips` m over the floor as far behind the robot's
-    ankles as sets its centre of mass at its soles' back edge (HEELS), its trunk `trunk` rad forward - halved
-    for till HALVINGS -: on an over-popliteal seat (`top > POPLITEAL`) letting the robot's thighs rest on the
-    front edge (`thigh-bevel-perch`) where balance places its hips, on a narrow stool (`deep` given) over the
-    seat's middle, and on a low seat (`top <= POPLITEAL`) bounded to a buttock past the edge (`figure.SEAT_Z`)."""
+def landed(hips, edge, top, trunk, deep=None, depth=0.0):
+    """(knee, ankle), rad, landing hips `hips` m up so CoM meets HEELS at `trunk` rad forward; on over-popliteal
+    seats (`top > POPLITEAL`) blends `depth` toward `upright(hips)`."""
     lo, hi = 0.0, figure.THIGH
     for _ in range(HALVINGS):
         mid = 0.5 * (lo + hi)
@@ -162,7 +159,15 @@ def landed(hips, edge, top, trunk, deep=None):
     behind = 0.5 * (lo + hi)
     if deep is not None:
         return legs(hips, max(behind, edge + 0.5 * deep))
-    return legs(hips, behind if top > POPLITEAL else min(behind, edge - figure.SEAT_Z[0]))
+    if top > POPLITEAL:
+        return legs(hips, behind + depth * max(0.0, upright(hips) - behind))
+    return legs(hips, min(behind, edge - figure.SEAT_Z[0]))
+
+
+def upright(hips):
+    """Hip offset (m) behind ankles with vertical shank and thigh reaching the knee."""
+    dy = hips - figure.ANKLE_H - figure.SHANK
+    return math.sqrt(max(0.0, figure.THIGH * figure.THIGH - dy * dy))
 
 
 def legs(hips, behind):

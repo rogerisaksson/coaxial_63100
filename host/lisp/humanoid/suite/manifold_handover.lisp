@@ -21,12 +21,14 @@
               (com-counter-pitch-rad +0.68)
               (contact-threshold-fz 0.15)
               (source-residual-weight 0.15)
-              (seat-z-mm 450.0)] ; the seat the robot's eyes see
+              (seat-z-mm 450.0) ; the seat the robot's eyes see
+              (hip-depth 0.0)] ; 0 the hips perched where the CoM meets the heels, 1 a thigh behind an upright shank
   (-> state
       ;; Stage A: Controlled eccentric descent with sagittal CoM counterweight
       (trigger-one-shot-envelope
         :mode :eccentric-damping
         :duration-ms descent-duration-ms
+        :hip-depth hip-depth
         :curve :hermite-soft-landing
         :joint-targets target-flexion-profile
         :axial-counterweight (:node :c7-t12-thoracic :dc-offset-rad com-counter-pitch-rad)

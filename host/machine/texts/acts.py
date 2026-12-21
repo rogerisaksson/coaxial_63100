@@ -53,7 +53,8 @@ def _legs_to(joints, at, trunk, landing, sat, modes, body):
     sat, or as its `joints` say."""
     if landing:
         pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
-        return seated.landed(seated.sat(at['seat']) - pressed, at['behind'] - leap.MIDDLE, at['seat'], trunk, at.get('stool'))
+        return seated.landed(seated.sat(at['seat']) - pressed, at['behind'] - leap.MIDDLE, at['seat'], trunk, at.get('stool'),
+                             at.get('hip_depth', 0.0))
     if sat:
         return at['knee'], at['ankle']
     return joints.get(':tibiofemoral', at['knee']), joints.get(':talocrural', at['ankle'])
@@ -89,6 +90,7 @@ def _envelope(p, at, modes, body):
     trunk = p.get('axial-counterweight', {}).get('dc-offset-rad', 0.0)
     seen = stage == 'descent' and at['seat'] is not None
     sat = stage == 'preload' and at['seat'] is not None
+    at['hip_depth'] = p.get('hip-depth', at.get('hip_depth', 0.0))
     at['knee'], at['ankle'] = _legs_to(joints, at, trunk, seen, sat, modes, body)
     at['leaned'] = (p['duration-ms'], _curve(p))
     # the robot's height only where it bends its knee: a preload's asked its seat's modelled 10 mm under where

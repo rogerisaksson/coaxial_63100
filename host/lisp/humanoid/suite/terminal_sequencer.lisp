@@ -83,7 +83,8 @@
 ;; height, its pelvis went 0.22 m back along its seat as the robot's feet stayed at its edge, the robot's
 ;; ankles asked the hang tipped its soles 0.27 rad onto their heels and it sat on its sacrum,
 ;; its soles bearing 0.45 of it.
-(defpatch patch-sit-rigid-chair [approach-gait &key (seat-z-mm 450.0) (popliteal-mm 397.0)] ; the seat the robot's eyes see, its knees' height
+(defpatch patch-sit-rigid-chair [approach-gait &key (seat-z-mm 450.0) (popliteal-mm 397.0) ; the seat the robot's eyes see, its knees' height
+                                                     (hip-depth 0.0)] ; 0 perch keeping pull-out balance, 1 mocap upright-shin sit
   (-> approach-gait
       (dock-terminal-stance :standoff-x-mm 60.0 :target-yaw-rad 3.14159)
       (substrate-rigid-fixture)
@@ -92,7 +93,8 @@
         :target-manifold :ischial-bilateral
         :descent-duration-ms 1050.0
         :source-residual-weight (if (> seat-z-mm popliteal-mm) 0.55 0.15)
-        :seat-z-mm seat-z-mm)
+        :seat-z-mm seat-z-mm
+        :hip-depth hip-depth)
       (transfer-carpal-seat-boost)
       (when-modifier (> seat-z-mm popliteal-mm)
         (specialize-mount-overheight-seat))
