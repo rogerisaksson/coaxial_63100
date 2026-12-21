@@ -8,9 +8,8 @@ its reason and its way off the list (tests/test_spread.py); a suite's tolerance,
 keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm64 macOS (M1, GCC 15), each once.
 """
 from tools.dev.suites_named import (CAMERA, CONTROLLER, DAQ_API, DOCKS, ENGRAMS, ERRANDS, GAZE, HOTSWAP, LEAP,
-                                    NATIVE, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_GRIP, SIGHT,
-                                    VECTORIZED, WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER,
-                                    VIEWS_KITTY, VIEWS_STUTTERS)
+                                    NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_GRIP, SIGHT, VECTORIZED, WASD,
+                                    VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER, VIEWS_KITTY, VIEWS_STUTTERS)
 from tools.dev.suites_views import DRAWN
 
 #: The platforms beside the reference (`tools.dev.spread`): arm64 Linux, the robot's C for SVE2; arm64 macOS, NEON;
@@ -61,10 +60,6 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
                       "the native board's pace there traced, as its identification's"),
         VIEWS_KITTY: ("the front page under a typed terminal never stands whole on the macOS runner: 300 s waiting in "
                       'typed_at.until, the suite cut', "the page's terminal traced there: what it waits for"),
-        NATIVE: ("the board's clock check assumes a core for the limb: on the macOS runner of three processors its pace "
-                 'thread woke up to 165 ms late, about one run in 36 red (the alternate check, fixed on setup/emulator, '
-                 'held 30 of 30)', 'run where the limb gets its core (Linux arm64 and x86-64); on macOS once a runner '
-                 'gives the limb its core'),
         CONTROLLER: ("the model's stream misses its 0.6 s alarm row %s (knees at 18 of 30 degrees)" % _THREE,
                      'the stream timed there: the failsafe on time, or the runner too slow for it'),
         VIEWS_DEMO: ("the rotor demo's switches spend 18.3 %% of their margin where 20 is asked, %s" % _THREE,
