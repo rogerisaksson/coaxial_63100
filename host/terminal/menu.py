@@ -144,7 +144,7 @@ def topology_panel(plan, headline, inner_w, panel_h, now):
     art_h = menu_diagram.panel_fit(inner_h)
     if art_h > 0:
         body_lines = menu_diagram.diagram_lines(plan, inner_w, now=now, include_header=False,
-                                                art_h=art_h, include_caption=False)
+                                                art_h=art_h, include_caption=False, centre=False)
     else:
         body_lines = [menu_diagram.compact_line(plan, inner_w, now=now)]
     return Panel(Align.center(Group(*body_lines), vertical='middle'),
@@ -226,7 +226,7 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False, *
     shown = bindings.UX['column']
     side = Laid(_board_column(view, wide, max(6, tall - below), below, rate) if shown else rail(), name='board',
                 size=wide if shown else RAIL)
-    list_w = max(24, full_w - (wide if shown else RAIL) - 6)
+    list_w = max(24, full_w - (wide if shown else RAIL) - 4)
     picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
     rows, active_plan, now_m = roster_rows(picked, port, simulated, compact=tall < ROOMY_ROWS)
     body_view = (fusta_link.draw_dialog(dlg) if dlg is not None
@@ -395,7 +395,7 @@ def _warm_initial_thumb(page, picked):
     sz = page.size
     tall_w = body_rows(sz.height, _foot(None, None, sz.width)[1])
     wide_w = min(BOX, max(BOX_LEAST, sz.width // 2))
-    list_w = max(24, sz.width - (wide_w if bindings.UX['column'] else RAIL) - 6)
+    list_w = max(24, sz.width - (wide_w if bindings.UX['column'] else RAIL) - 4)
     compact = tall_w < ROOMY_ROWS
     menu_min = (len(LISTED) + len(_GROUP_GAPS) + 1 if compact else len(LISTED) * 2) + LIST_OVER
     topo_h = min(readout_rows(tall_w), max(0, tall_w - menu_min))

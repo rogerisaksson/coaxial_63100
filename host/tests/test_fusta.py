@@ -116,7 +116,38 @@ def test_fusta_ethernet_and_saved_ip_dialog(report):
                  (net_ok, after_add, back_local, after_del, picked_log))
 
 
-ROSTER = (test_fusta_ethernet_and_saved_ip_dialog,)
+def test_node_topology_single_board_centering(report):
+    """Single-node 3-PH 63100 BLDC panel stays horizontally symmetric, untruncated, and vertically balanced."""
+    from rich.console import Console
+    from rich.text import Text
+    from terminal import menu, menu_diagram, menu_nodes, menu_thumbs
+    from terminal.ui import stage
+
+    sess_emu = menu_nodes.plan_of('session', 'emulator://', free=20, has_renode=True)
+    ok = True
+    details = []
+    for pw, ph in ((90, 23), (116, 23), (156, 23)):
+        menu_diagram.warm_for('session', sess_emu.total, pw, ph - 2)
+        panel = menu.topology_panel(sess_emu, 'SESSION', pw, ph, 0.0)
+        con = Console(file=io.StringIO(), width=pw + 2, height=ph, theme=stage.THEME, force_terminal=True)
+        with con.capture() as cap:
+            con.print(panel, end='')
+        rows = [Text.from_ansi(ln).plain for ln in cap.get().splitlines()][1:-1]
+        inner = [ln[1:-1] for ln in rows if ln[1:-1].strip()]
+        ml = min(len(ln) - len(ln.lstrip(' ')) for ln in inner)
+        mr = min(len(ln) - len(ln.rstrip(' ')) for ln in inner)
+        joined = '\n'.join(inner)
+        one = abs(ml - mr) <= 1 and '3-PH 63100 BLDC' in joined and 'MODBUS' in joined and '\u2026' not in joined
+        ok = ok and one
+        details.append((pw, ml, mr, one))
+    pcb = menu_thumbs.warm_sync('board', 34, 16)
+    lit = [r for r, row in enumerate(pcb) if any(0x2801 <= ord(ch) <= 0x28FF for ch in row.plain)]
+    pcb_ok = bool(lit) and abs(lit[0] - (len(pcb) - 1 - lit[-1])) <= 1
+    report.check('3-PH 63100 BLDC Node Topology box is centred horizontally and vertically without truncation',
+                 ok and pcb_ok, (details, pcb_ok))
+
+
+ROSTER = (test_fusta_ethernet_and_saved_ip_dialog, test_node_topology_single_board_centering)
 
 
 def main(argv=None):

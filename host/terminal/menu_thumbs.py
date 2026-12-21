@@ -52,8 +52,8 @@ _ATLAS_NODES: tuple[tuple[float, float, float, int], ...] = (
 )
 
 
-#: The board's face tilted to the viewer, deg: its circle and its upright parts both read.
-BOARD_TILT_DEG = 34.0
+#: The board's face tilted to the viewer, deg, and its vertical lift so components sit centred in the box.
+BOARD_TILT_DEG, BOARD_LIFT = 34.0, 0.56
 #: The atlas tree seen from this far above, deg; its size, a share of the picture's shorter side; the viewer's distance
 #: to its middle and the nearest a node is taken to stand, in the tree's own lengths.
 ATLAS_PITCH_DEG, ATLAS_FILL, ATLAS_EYE, ATLAS_NEAREST = 18.0, 0.38, 3.2, 1.2
@@ -208,7 +208,7 @@ def _render_frame(kind: str, width: int, height: int, yaw_deg: float) -> tuple[T
     if kind == 'board':
         from coaxial.graphics import wireframe
         art = wireframe.render(_board_quat(yaw_deg), width, height, zoom=0.90,
-                               colour=True, horizon=False, tip=0.0, lift=0.5)
+                               colour=True, horizon=False, tip=0.0, lift=BOARD_LIFT)
         return _normalize_ansi(art.splitlines(), width, height)
     from machine.body import figure
     pose0: dict[str, Any] = {'turn': figure.IDENT, 'at': (0.0, 0.0, 0.0)}

@@ -9,6 +9,9 @@ PLANT_MOST, PLANT_LEAST = 34, 17
 #: The host's box alone, where the page needs no board: its inside, the wire and the box after it, cells, from LOCAL_FROM
 #: columns up, and below.
 LOCAL_FROM, LOCAL_WIDE, LOCAL_SLIM = 80, (20, 6, 21), (15, 4, 19)
+#: Single-node box widths (matching `menu_diagram.NODE_WIDE` / `NODE_SLIM`) and multi-bus fan-out pages.
+SINGLE_WIDE, SINGLE_SLIM = 17, 15
+_FANOUT_NAMES = frozenset(('humanoid', 'quad', 'ornithopter'))
 #: The host's boxes side by side: the columns three take, or three before a real board, or two; their insides and the
 #: wire after them, cells; the columns the tree takes a cell more from; the plant's least.
 ABREAST_3, ABREAST_3_NAT, ABREAST_2 = 132, 127, 110
@@ -18,6 +21,13 @@ TREE_MORE_FROM, ABREAST_PLANT = 114, 17
 #: columns for the wide tree; the plant's least; the rows three boxes stand apart from; the inside the long title takes.
 STACK_WIDE, STACK_SLIM, STACK_FROM, STACK_WIRE_FROM, TREE_ROOM = 20, 13, 76, 74, 22
 STACK_PLANT, APART_ROWS, TITLE_FROM = 15, 11, 17
+
+
+def _stage_tree_in(plan: Plan, wide: bool) -> int:
+    """Inside width of the node-tier box: multi-bus tree for fan-out pages, single-node box otherwise."""
+    if plan.name in _FANOUT_NAMES:
+        return TREE_IN[('wide_nat' if plan.mode == 'NAT' else 'wide_std') if wide else 'narrow']
+    return SINGLE_WIDE if wide else SINGLE_SLIM
 
 
 def _fusa_meta(plan: Plan):
@@ -121,26 +131,43 @@ def _in_one(split_fusta, inner, h_rows):
     return make_box(title, inner, 'frame.hud', 'name', lines, min(h_rows, 4 if h_rows >= 5 else 3))
 
 
+def _stage_stem(plan: Plan, box_w: int, abreast: bool) -> int:
+    """Wire width between host and node boxes: 6 cells for MODBUS labels when space allows."""
+    single = plan.name not in _FANOUT_NAMES and plan.mode != 'NAT'
+    if abreast:
+        return 6 if single else ABREAST_WIRE
+    return (6 if single else 5) if box_w >= STACK_WIRE_FROM else 4
+
+
+def _thumb_w(box_w: int, used: int, least: int, cap_w: int) -> int:
+    """Plant preview width fitting inside `box_w` without exceeding `PLANT_MOST` or `cap_w`."""
+    room_w = box_w - used
+    width = min(PLANT_MOST, max(least, room_w), cap_w)
+    return min(width, room_w) if room_w >= 12 else width
+
+
 def left_stage(plan: Plan, box_w, h_rows, now):
     """The host's boxes in `h_rows` rows of a schematic `box_w` cells wide: (the rows' runs, the row the wire leaves on,
     the tree's cells, whether the tree is the wide one, the wire's cells, the plant's)."""
     specs = _left_specs(plan)
-    n, tree = len(specs), TREE_IN['wide_nat' if plan.mode == 'NAT' else 'wide_std']
+    n, tree = len(specs), _stage_tree_in(plan, True)
     cap_w = max(PLANT_LEAST, (h_rows - 2) * 3 + 2)
     if n == 1:
         return _local_stage(specs[0], box_w, h_rows, cap_w)
 
-    if box_w >= ((ABREAST_3_NAT if plan.mode == 'NAT' else ABREAST_3) if n == 3 else ABREAST_2):
+    wide_lim = (ABREAST_3_NAT if plan.mode == 'NAT' else ABREAST_3) if n == 3 else ABREAST_2
+    if box_w >= wide_lim:
+        stem_w = _stage_stem(plan, box_w, True)
         widths, mid_w = INSIDES_3 if n == 3 else INSIDES_2, tree + (3 if box_w < TREE_MORE_FROM else 4)
         left_w = sum(w + 2 for w in widths) + 3 * (n - 1)
-        thumb_w = min(PLANT_MOST, max(ABREAST_PLANT, box_w - left_w - ABREAST_WIRE - mid_w - 2), cap_w)
-        return _abreast(plan, specs, widths, h_rows, now), h_rows // 2, mid_w, True, ABREAST_WIRE, thumb_w
+        thumb_w = _thumb_w(box_w, left_w + stem_w + mid_w + 2, ABREAST_PLANT, cap_w)
+        return _abreast(plan, specs, widths, h_rows, now), h_rows // 2, mid_w, True, stem_w, thumb_w
 
     inner = STACK_WIDE if box_w >= STACK_FROM else STACK_SLIM
-    left_w, stem_w = inner + 2, 5 if box_w >= STACK_WIRE_FROM else 4
-    tree_wide = box_w >= left_w + stem_w + TREE_IN['wide_std'] + TREE_ROOM
-    mid_w = (tree + 3) if tree_wide else (TREE_IN['narrow'] + 4)
-    thumb_w = min(PLANT_MOST, max(STACK_PLANT, box_w - left_w - stem_w - mid_w - 2), cap_w)
+    left_w, stem_w = inner + 2, _stage_stem(plan, box_w, False)
+    tree_wide = box_w >= left_w + stem_w + tree + TREE_ROOM
+    mid_w = (tree + 3) if tree_wide else (_stage_tree_in(plan, False) + 4)
+    thumb_w = _thumb_w(box_w, left_w + stem_w + mid_w + 2, STACK_PLANT, cap_w)
     if h_rows >= 9:
         rows, in_row = _stacked(plan, specs, inner, h_rows)
     else:

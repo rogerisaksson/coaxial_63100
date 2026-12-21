@@ -295,26 +295,34 @@ def _joined(stages, r):
 
 
 def _centred(lines, box_w):
-    """`lines` moved in together, the widest of them in the middle of `box_w` cells."""
-    pad = max(0, (box_w - max((len(r.plain) for r in lines), default=0)) // 2)
-    if not pad:
-        return lines
+    """`lines` symmetrically centred in `box_w` cells with balanced left and right padding."""
+    content_w = max((len(r.plain) for r in lines), default=0)
+    pad = max(0, (box_w - content_w) // 2)
     out = []
     for r in lines:
+        tail = max(0, box_w - pad - len(r.plain))
+        if not pad and not tail:
+            out.append(r)
+            continue
         p = Text(' ' * pad, no_wrap=True, overflow='ellipsis')
         p.append_text(r)
+        if tail:
+            p.append(' ' * tail)
         out.append(p)
     return out
 
 
 def diagram_lines(plan: Plan, width: int, now: float = 0.0, include_header: bool = True,
-                  art_h: int = 9, allow_3d: bool = True, include_caption: bool = True) -> list[Text]:
+                  art_h: int = 9, allow_3d: bool = True, include_caption: bool = True,
+                  *, centre: bool = True) -> list[Text]:
     """Centred PC -> Soft RT FuSta -> Hard RT FuSa -> RS485 -> Stage-2 -> 3D plant schematic."""
     box_w, h_rows = min(max(24, int(width)), SPAN_MOST), max(4, int(art_h))
     main, _dim, _pulse, badge = tier_palette(plan)
     left_rows, in_row, mid_w, tree_wide, stem_w, thumb_w = left_stage(plan, box_w, h_rows, now)
     stages = (left_rows, _stem_rows(plan, h_rows, in_row, stem_w, now), _fanout_rows(plan, h_rows, in_row, mid_w, tree_wide),
               _plant_rows(plan, h_rows, thumb_w, now, allow_3d))
-    rows = _centred([_joined(stages, r) for r in range(h_rows)], box_w)
+    rows = [_joined(stages, r) for r in range(h_rows)]
+    if centre:
+        rows = _centred(rows, box_w)
     return ([_signal_header(box_w, main, badge)] if include_header else []) + rows + (
         [_chain_caption(plan, box_w)] if include_caption else [])
