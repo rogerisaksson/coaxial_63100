@@ -153,17 +153,27 @@
 (defstunt pop_top
   (base pop_up) (flip -1.0) (kept 0.0))
 
-; The tumble line's end at the top of the pop: a 3D box turn on the prop - half a round in half a second - and a
-; knife-edge locked back down the runway, its heading told (`face`, laid by `airframe` on the runway's way back, as
-; the dash's on its way up).
+; The tumble line's end off the pop: dropped onto the prop at 2.5 m, a 3D box turn - half a round in half a second -,
+; a low inverted harrier back down the runway - 7.6 m/s at a metre, the prop 38 degrees up, off 10 m it ran 12 m/s -,
+; a knife-edge locked, rolled level and snapped to the wall at home: each heading told (`face`, laid by `airframe` on
+; the runway's way back, as the dash's on its way up). Snapped off the knife-edge, the wall turned 5 times a second.
 (defstunt top
-  (base wall) (height 10.0m))
+  (base wall) (height 2.5m))
 
 (defstunt box_turn
   (base top) (turn 360.0deg_s))
 
 (defstunt knife_back
   (base dash) (height 3.0m) (knife -1.0))
+
+(defstunt inverted_harrier
+  (base rolling_harrier) (height 1.0m) (roll 0.0) (knife -2.0))
+
+(defstunt dash_back
+  (base knife_back) (knife 0.0))
+
+(defstunt wall_back
+  (base dash_back) (speed 0.0m_s))
 
 (defstunt parachute
   (base stop) (height 0.74m) (pace 4.0m_s))
@@ -188,9 +198,12 @@
   (stage hang (stunt wall) (duration 0.5s) (ramp 0.0s))
   (stage pop-up (stunt pop_up) (duration 1.0s) (ramp 0.0s))
   (stage pop-top (stunt pop_top) (duration 0.5s) (ramp 0.0s))
-  (stage top (stunt top) (duration 0.5s) (ramp 0.0s))
+  (stage top (stunt top) (duration 1.5s) (ramp 0.0s))
   (stage box-turn (stunt box_turn) (duration 0.5s) (ramp 0.0s))
-  (stage knife-back (stunt knife_back) (duration 3.0s) (ramp 0.0s))
+  (stage inverted-harrier (stunt inverted_harrier) (duration 3.5s) (ramp 0.0s))
+  (stage knife-back (stunt knife_back) (duration 1.5s) (ramp 0.3s))
+  (stage dash-back (stunt dash_back) (duration 0.4s) (ramp 0.3s))
+  (stage wall-back (stunt wall_back) (duration 1.0s) (ramp 0.0s))
   (stage catch (stunt high) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage unwind (stunt unwind) (duration LAP_S) (ramp 1.5s))
   (stage level (stunt hover) (duration 2.0s) (ramp 1.5s) (gate held))
