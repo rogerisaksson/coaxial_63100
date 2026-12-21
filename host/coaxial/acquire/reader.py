@@ -78,6 +78,10 @@ class BufferedReader:
         #: Every record taken, which is what a byte rate is worked out
         #: from. Kept apart because `records` is reset to measure a rate.
         self._total = 0
+        #: Every record this reader has queued, counted once it is: a finite
+        #: run has ended when these are as many as the board produced
+        #: (`TaskStream._ended`), a block taken and not yet queued none of them.
+        self.received = 0
 
     # -- lifecycle -------------------------------------------------------
 
@@ -205,6 +209,7 @@ class BufferedReader:
             if block:
                 self._count(block)
                 self._keep(block)
+                self.received += len(block)
             # Paced by the board, not by a clock.
             if not self.backlog and not block:
                 time.sleep(self._idle)

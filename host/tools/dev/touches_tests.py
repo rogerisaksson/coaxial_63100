@@ -9,6 +9,7 @@ TESTS = (
     ('host/tests/aero_kit.py',                 (AERO_CORE, WIRE, EMULATOR)),
     ('host/tests/cores_kit.py',                (WBC_CORE, COMPILED)),
     ('host/tests/daq_kit.py',                  (DAQ_API,)),
+    ('host/tests/daq_reads_kit.py',            (DAQ_API,)),
     ('host/tests/emulator_kit.py',             (EMULATOR,)),
     ('host/tests/ground_kit.py',               (GROUNDWORK, BEDSIDE)),
     ('host/tests/atlas_kit.py',                (VIEWS_ATLAS,)),

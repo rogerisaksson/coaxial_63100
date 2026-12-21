@@ -205,7 +205,9 @@ class TaskStream:
         return [record for block in blocks for record in block]
 
     def _ended(self, reader):
-        """Whether a finite run has ended and drained, asked of the board."""
+        """Whether a finite run has ended and drained, asked of the board: done there, and every record it produced
+        held here (`reader.received`) - an empty look alone a block the reader took and has yet to queue gives too,
+        and a starved reader on an arm64 runner read 0 of a run's 5 so."""
         now = time.time()
         if now - self._asked_done <= self.DONE_EVERY:
             return False
@@ -213,6 +215,7 @@ class TaskStream:
         state = self.state() or {}
         ended = (state.get('done')
                  and not (state.get('available') or 0)
+                 and reader.received >= (state.get('produced') or 0)
                  and not len(reader))
         self._done_seen = self._done_seen + 1 if ended else 0
         return self._done_seen >= self.DONE_LOOKS
