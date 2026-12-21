@@ -329,8 +329,9 @@ jobs:
       - id: laid
         shell: bash
         run: |
-          set -- "$RUNNER_TEMP"/carried/*/carried.tar
-          [ -f "$1" ] || { echo "::notice::no builds of ${{ matrix.platform }} carried"; exit 0; }
+          shopt -s nullglob
+          set -- "$RUNNER_TEMP"/carried/carried.tar "$RUNNER_TEMP"/carried/*/carried.tar
+          [ $# -gt 0 ] || { echo "::notice::no builds of ${{ matrix.platform }} carried"; exit 0; }
           python3 host/tools/dev/carried.py union build/hosttest "$@"
           echo "key=$(cat build/hosttest/carried.key)" >> "$GITHUB_OUTPUT"
       - if: steps.laid.outputs.key
