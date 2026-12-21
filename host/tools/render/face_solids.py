@@ -151,9 +151,23 @@ def bored(solid, seats):
         out, top = cq.Vector(*(float(x) for x in way)), cq.Vector(*(float(x) for x in at))
         holed = solid.cut(cq.Solid.makeCylinder(bore, CUT_IN_MM + CUT_OUT_MM, top - out * CUT_IN_MM, out),
                           cq.Solid.makeCylinder(counter, 1e3 * fh.SEAT_M + CUT_OUT_MM, top - out * (1e3 * fh.SEAT_M), out))
-        if len(holed.Faces()) > len(solid.Faces()):
+        if _held(solid, holed):
             solid, cut = holed, cut + 1
     return solid, cut
+
+
+def _held(before, after):
+    """Whether the cut `after` of `before` is kept: it took something away (more faces), it is a valid solid, and
+    its faces told close, every edge between two faces (a sliver the kernel cannot tell leaves the told mesh open,
+    and bodies that only touch share an edge among four)."""
+    from tools.render import cad
+    if len(after.Faces()) <= len(before.Faces()) or not after.isValid():
+        return False
+    told = np.round(cad.told(after) / (1e-3 * SEW_MM)).astype(np.int64)
+    _corners, back = np.unique(told.reshape(-1, 3), axis=0, return_inverse=True)
+    f = back.reshape(-1, 3)
+    edges = np.sort(np.stack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]], 1).reshape(-1, 2), axis=1)
+    return bool((np.unique(edges, axis=0, return_counts=True)[1] == 2).all())
 
 
 def apart(solid, v):
@@ -196,29 +210,41 @@ def _faceted(v, f):
         return None, str(err), None
 
 
-def _seated(drawn, seats):
-    """Every seat of `seats` ((face_plates.seat(), its mesh)) cut into the plates `drawn` it meets, in place; which
-    seats met a plate."""
+def _seated(solids, seats):
+    """Every seat of `seats` ((face_plates.seat(), its mesh)) cut into the solids `solids` it meets, in place; which
+    seats met one."""
     used = np.zeros(len(seats), bool)
-    for k in range(len(drawn)):
+    for k in range(len(solids)):
         for s, (found, _mesh) in enumerate(seats):
-            drawn[k], cut = bored(drawn[k], [found])
+            solids[k], cut = bored(solids[k], [found])
             used[s] |= cut > 0
     return used
 
 
-def panel(tris, plates=True) -> tuple[list[Any], dict[str, Any], Any]:
-    """The panel's mesh `tris` (n, 3, 3) mm as solids: (the solids; {'plates', 'faceted': how many bodies were made
-    each way, 'left': how many no solid was made of, 'why': why each body is no plate, 'bores': the seats cut,
-    'off_mm': the plates' meshes off their solids (SPREAD)}; the panel's triangles mm as the solids give them:
-    the plates' own faces told, with the triangles of the bodies no plate was made of and of the seats that met
-    no plate). Without `plates` every body is told by its flat faces."""
-    from tools.render import cad, face_plates as fp
+def _inserted(solids, bores):
+    """Every insert's bore of `bores` ((top x, y, z, way in x, y, z, bore, depth) mm) cut into the solids it meets,
+    in place: the bore a boss's insert reaches past its post into the part under it; how many met one."""
+    import cadquery as cq
+    met = 0
+    for *top, wx, wy, wz, bore, deep in bores:
+        tool = cq.Solid.makeCylinder(0.5 * bore, deep, cq.Vector(*top), cq.Vector(wx, wy, wz))
+        hits = 0
+        for k in range(len(solids)):
+            holed = solids[k].cut(tool)
+            if _held(solids[k], holed):
+                solids[k], hits = holed, hits + 1
+        met += hits > 0
+    return met
+
+
+def _bodies(tris, plates, told):
+    """The panel's bodies sorted: (plates drawn, (faceted solid, its mesh) pairs, (seat, its mesh) pairs, the plates'
+    misses, the meshes no solid was made of); why each is no plate told into `told`."""
+    from tools.render import face_plates as fp
     drawn, others, seats, misses, kept = [], [], [], [], []
-    told: dict[str, Any] = {'plates': 0, 'faceted': 0, 'left': 0, 'why': [], 'bores': 0}
     for v, f in fp.bodies(tris):
         f = fp.outward(v, f)
-        found = fp.seat(v) if plates else None
+        found = fp.seat(v)
         if found is not None:
             seats.append((found, v[f]))
             continue
@@ -227,15 +253,34 @@ def panel(tris, plates=True) -> tuple[list[Any], dict[str, Any], Any]:
             drawn.append(made)
             misses.append(miss)
             continue
-        kept.append(v[f])
-        others += [made] if made is not None else []
         told['why'].append(kind)
-        told['left'] += 0 if made is not None else 1
-    used = _seated(drawn, seats)
+        if made is None:
+            told['left'] += 1
+            kept.append(v[f])
+        else:
+            others.append((made, v[f]))
+    return drawn, others, seats, misses, kept
+
+
+def panel(tris, plates=True, into=()) -> tuple[list[Any], dict[str, Any], Any]:
+    """The panel's mesh `tris` (n, 3, 3) mm as solids, each body a plate where it is one (with `plates`) else its
+    flat faces sewn, every screw's seat (face_plates.seat) cut through the bodies it meets and every insert's bore
+    of `into` (_inserted) cut: (the solids; {'plates', 'faceted': how many bodies were made each way, 'left': how
+    many no solid was made of, 'why': why each body is no plate, 'bores': the seats cut, 'into': the inserts' bores
+    cut, 'off_mm': the plates' meshes off their solids (SPREAD)}; the panel's triangles mm as the solids give them:
+    a cut or drawn solid's own faces told, the triangles of a body left as it was and of a seat that met none)."""
+    from tools.render import cad
+    told: dict[str, Any] = {'plates': 0, 'faceted': 0, 'left': 0, 'why': [], 'bores': 0, 'into': 0}
+    drawn, others, seats, misses, kept = _bodies(tris, plates, told)
+    solids = drawn + [m for m, _mesh in others]
+    faces = [len(m.Faces()) for m in solids]
+    used, told['into'] = _seated(solids, seats), _inserted(solids, into)
     told.update({'plates': len(drawn), 'faceted': len(others), 'bores': int(used.sum()),
                  'off_mm': [round(float(q), 3) for q in np.percentile(np.concatenate(misses), SPREAD)] if misses else []})
-    meshes = [1e3 * cad.told(solid) for solid in drawn] + kept + [mesh for s, (_found, mesh) in enumerate(seats) if not used[s]]
-    return drawn + others, told, np.concatenate(meshes) if meshes else np.zeros((0, 3, 3))
+    cut = [k < len(drawn) or len(solids[k].Faces()) > faces[k] for k in range(len(solids))]
+    meshes = ([1e3 * cad.told(m) for m, c in zip(solids, cut) if c] + [mesh for (_m, mesh), c in zip(others, cut[len(drawn):]) if not c]
+              + kept + [mesh for s, (_found, mesh) in enumerate(seats) if not used[s]])
+    return solids, told, np.concatenate(meshes) if meshes else np.zeros((0, 3, 3))
 
 
 def _job(job):
@@ -244,9 +289,9 @@ def _job(job):
     import time
 
     from tools.render import cad
-    name, tris, path, plates = job
+    name, tris, path, plates, into = job
     started = time.time()
-    solids, told, mesh = panel(tris, plates)
+    solids, told, mesh = panel(tris, plates, into)
     if solids:
         cad.stepped(solids, path)
         told['mb'] = round(pathlib.Path(path).stat().st_size / 1e6, 1)
@@ -254,20 +299,22 @@ def _job(job):
     return name, told, mesh
 
 
-def written(panels, shell, folder, jobs):
+def written(panels, shell, folder, jobs, into=None):
     """A STEP file a panel of `panels` ({panel: (n, 3, 3) mm}) in `folder`: the panels named in `shell` drawn as
-    plates where they are plates, the others' bodies by their flat faces, in as many processes of `jobs` as the
-    machine's free memory holds, each held to WORKER_GB. ({panel: _job()'s telling}, {panel: its
-    triangles mm as the solids give them} for the panels of `shell` a plate was drawn of)."""
+    plates where they are plates, the others' bodies by their flat faces, every seat and every insert's bore of
+    `into` ({panel: bores}, _inserted) cut, in as many processes of `jobs` as the machine's free memory holds, each
+    held to WORKER_GB. ({panel: _job()'s telling}, {panel: its triangles mm as the solids give them} for the
+    panels a plate was drawn of or a bore cut into)."""
     import concurrent.futures
     import multiprocessing
     import pathlib
 
     from tools.dev import background
     pathlib.Path(folder).mkdir(parents=True, exist_ok=True)
-    work = [(name, np.asarray(tris, float), str(pathlib.Path(folder) / (name + '.step')), name in shell) for name, tris in panels.items()]
+    work = [(name, np.asarray(tris, float), str(pathlib.Path(folder) / (name + '.step')), name in shell, (into or {}).get(name, []))
+            for name, tris in panels.items()]
     workers = max(1, min(int(jobs), len(work), background.roomy(WORKER_GB)))
     with concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context('spawn'),
                                                 initializer=background.guarded, initargs=(WORKER_GB,)) as pool:
         done = list(pool.map(_job, work))
-    return {name: told for name, told, _m in done}, {name: mesh for name, told, mesh in done if told['plates']}
+    return {name: told for name, told, _m in done}, {name: mesh for name, told, mesh in done if told['plates'] or told['bores'] or told['into']}

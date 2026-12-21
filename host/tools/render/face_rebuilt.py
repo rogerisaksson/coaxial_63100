@@ -208,13 +208,15 @@ def checked(built, shaped, groups):
     return {'turned': turned, 'crossing': crossing, 'ok': ok}
 
 
-def solid(panels, shell, out, jobs):
+def solid(panels, shell, out, jobs, into=None):
     """The panels as solids, a STEP file each in `out`/step (mm, the print's frame of the assembly, z up): the
-    shell's panels drawn as CAD plates where they are plates (face_solids). ({panel: face_solids' telling},
+    shell's panels drawn as CAD plates where they are plates (face_solids), every seat and every insert's bore of
+    `into` ({panel: bores}, y up) cut. ({panel: face_solids' telling},
     `panels` with every panel a plate was drawn of told by its solids' own faces, in its commonest tone)."""
     from tools.render import face_prints, face_solids
     flat = {name: np.array([t for t, _c in face_prints.to_zup_mm(tris)], float) for name, (tris, _g) in panels.items() if tris}
-    told, meshes = face_solids.written(flat, set(shell), pathlib.Path(out) / 'step', jobs)
+    turned = {n: [[b[0], -b[2], b[1], b[3], -b[5], b[4], *b[6:]] for b in v] for n, v in (into or {}).items()}   # the print's frame, z up
+    told, meshes = face_solids.written(flat, set(shell), pathlib.Path(out) / 'step', jobs, turned)
     drawn = dict(panels)
     for name, mesh in meshes.items():
         tones = [c for _t, c in panels[name][0]]
@@ -223,40 +225,22 @@ def solid(panels, shell, out, jobs):
     return told, drawn
 
 
-def reseated(panels, spots, moved):
-    """(panels, spots) as face_prints.assembled_panels returns them, every screw face_bosses moved along its panel
-    (`moved`: {spot's index: mm}) moved there: its spot, a spot told at the same place, and its seat in the panel
-    (the closed body of the panel's triangles nearest the spot that face_plates tells as a seat)."""
-    from tools.render import face_bosses, face_plates
-    panels, spots = dict(panels), list(spots)
-    for k, shift in moved.items():
-        was, by, size = np.asarray(spots[int(k)][0], float), 1e-3 * np.asarray(shift, float), spots[int(k)][2]
-        same = 1e-3 * (0.5 * face_bosses.INSERTS[size][0])         # within the insert's bore: the same screw told twice, m
-        spots = [(tuple(np.asarray(p, float) + by) if float(np.linalg.norm(np.asarray(p, float) - was)) < same else p, n, s) for p, n, s in spots]
-        near = {name: float(np.linalg.norm(np.array([t for t, _c in tris], float).mean(1) - was, axis=1).min()) for name, (tris, _g) in panels.items() if tris}
-        name = min(near, key=near.__getitem__)
-        tris, group = panels[name]
-        corners = np.array([t for t, _c in tris], float)
-        keys = np.unique(np.round(corners.reshape(-1, 3) / face_plates.WELD_MM * 1e3), axis=0, return_inverse=True)[1].reshape(-1, 3)
-        body = face_plates._linked(int(keys.max()) + 1, np.r_[keys[:, 0], keys[:, 1]], np.r_[keys[:, 1], keys[:, 2]])[keys[:, 0]]  # pyright: ignore[reportPrivateUsage]
-        mine = body == body[int(np.argmin(np.linalg.norm(corners.mean(1) - was, axis=1)))]
-        if face_plates.seat(1e3 * corners[mine].reshape(-1, 3)) is not None:
-            panels[name] = ([(t + by if m else t, c) for (t, c), m in zip(tris, mine)], group)
-    return panels, spots
-
-
 def _kit(shaped, placed, groups, out, printer, jobs) -> dict[str, Any]:
     """The bosses stood, the solids drawn and the kit written of the panels `shaped`: {'bosses', 'solids', 'kit'}
     as run() tells them."""
-    from tools.render import cad, face_bosses, face_prints
+    from tools.render import cad, face_bosses, face_pockets, face_prints
     grown, bosses, stood = face_bosses.laid(shaped, placed, groups)
-    shaped, placed = reseated(shaped, placed, stood['moved'])
-    told, drawn = solid(shaped, groups['head'] + groups['neck'], out, jobs)
-    mounted = {n: (ts + grown.get(n, []), g) for n, (ts, g) in drawn.items()}
+    shaped, placed = face_bosses.reseated(shaped, placed, stood['moved'])
+    held, pockets, framed = face_pockets.laid(shaped, placed, groups)
+    asked: Any = stood['into']
+    more: Any = framed['into']
+    into = {n: asked.get(n, []) + more.get(n, []) for n in {**asked, **more}}
+    told, drawn = solid(shaped, groups['head'] + groups['neck'], out, jobs, into)
+    mounted = {n: (ts + grown.get(n, []) + held.get(n, []), g) for n, (ts, g) in drawn.items()}
     kit = face_prints.build_all(out, printer=printer, jobs=jobs, shaped=(mounted, placed))
-    if bosses:
-        cad.stepped(bosses, str(pathlib.Path(out) / 'step' / BOSSES))
-    return {'bosses': stood, 'solids': told, 'kit': kit}
+    if bosses or pockets:
+        cad.stepped(bosses + pockets, str(pathlib.Path(out) / 'step' / BOSSES))
+    return {'bosses': stood, 'frame_bosses': framed, 'solids': told, 'kit': kit}
 
 
 def run(ref_dir, out, printer=PRINTER, jobs=12, master='PERSP', fitted=None, found=True) -> dict[str, Any]:
@@ -324,6 +308,9 @@ def _said(res):
           '%s mm long (least, median, most); %d of the %d screws in the shell left without; moved along their panels to where a boss stands: %s'
           % (told['stood'], told['posts'], told['struts'] + told['short'], told['short'], told['tapped'], told['tall_mm'], len(told['left']), told['stood'] + len(told['left']),
              {k: round(float(np.linalg.norm(v)), 2) for k, v in told['moved'].items()} or 'none'))
+    framed = res['frame_bosses']
+    print('inserts of the frame\'s own screws: %d (%d posts, %d pockets, %d cut into the print); %d clamp nothing or find no room: %s'
+          % (framed['stood'], framed['posts'], framed['pockets'], framed['tapped'], len(framed['left']), sorted({v['panel'] for v in framed['left'].values()})))
     kit = res['kit']
     print('%d panels, %d left open, %d plates, %.1f g, %.1f h; over the bed: %s' % (kit['panel_count'], len(kit['open_edge_panels']), kit['plate_count'],
                                                                                  kit['total_mass_g'], kit['total_print_hours'], kit['over_bounds'] or 'none'))

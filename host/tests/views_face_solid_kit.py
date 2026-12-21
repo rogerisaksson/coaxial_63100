@@ -60,7 +60,6 @@ def test_the_head_is_drawn_and_its_camera_found(report):
     _grown, tapped, said_t = fbs.laid(tight, [((0.0, 0.0, 0.022), (0.0, 0.0, 1.0), 'M2')], {'head': ['plate'], 'neck': [], 'frame': ['cranial_liner', 'eye_oled_display']})
     report.check("a screw 2.8 mm from a bought display's edge, where an insert's boss (3.2 mm about its axis) finds no room, is cut into a narrower boss of its own on the liner",
                  said_t['stood'] == 1 and said_t['tapped'] == 1 and not said_t['left'] and len(tapped) == 1 and tapped[0].isValid(), said_t)
-    from tools.render import face_rebuilt as frb
     edge = {'plate': (real(box((-20, -20, 20), (20, 20, 22))), 'porcelain_white'), 'cranial_liner': (real(box((-20, -20, 0), (20, 20, 2))), 'carbon_structural'),
             'eye_oled_display': (real(box((1.9, -20, 15), (20, 20, 19))), 'electronic_oled')}
     spot = [((0.0, 0.0, 0.022), (0.0, 0.0, 1.0), 'M2')]
@@ -70,7 +69,7 @@ def test_the_head_is_drawn_and_its_camera_found(report):
     seat_tris = fhc._counterbore(np.array([0.0, 0.0, 0.022]), (np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0])), 0.002, grey)
     del fhc.FASTENER_LOG[logged:]
     plate_tris = real(box((-20, -20, 20), (20, 20, 22)))
-    re_panels, re_spots = frb.reseated({'plate': (plate_tris + seat_tris, 'porcelain_white')}, spot, said_e['moved'])
+    re_panels, re_spots = fbs.reseated({'plate': (plate_tris + seat_tris, 'porcelain_white')}, spot, said_e['moved'])
     after = re_panels['plate'][0]
     seat_moved = np.array([t for t, _c in after[len(plate_tris):]]) - np.array([t for t, _c in seat_tris])
     report.check("a screw 1.9 mm from a bought display's edge, where no boss stands, is moved half a mm along its plate away from it and stood there; its spot "
@@ -78,3 +77,18 @@ def test_the_head_is_drawn_and_its_camera_found(report):
                  said_e['stood'] == 1 and not said_e['left'] and abs(float(np.linalg.norm(shift)) - 0.5) < 1e-6 and shift[0] < -0.4
                  and np.allclose(seat_moved, 1e-3 * shift) and all(np.array_equal(a[0], b[0]) for a, b in zip(after[:len(plate_tris)], plate_tris))
                  and np.allclose(np.asarray(re_spots[0][0]) - np.asarray(spot[0][0]), 1e-3 * shift), (said_e, shift.tolist()))
+    from tools.render import face_pockets as fpk
+    neck = {'neck_vertebra_1_L': (real(box((-20, -20, 10), (20, 20, 12))), 'carbon_structural'),
+            'neck_vertebra_1_clevis': (real(box((-20, -20, 6), (20, 20, 10))), 'carbon_structural')}
+    _held, pocket, framed = fpk.laid(neck, [((0.0, 0.0, 0.012), (0.0, 0.0, 1.0), 'M2')], {'head': [], 'neck': [], 'frame': list(neck)})
+    clevis, said_c, _m = fso.panel(1e3 * np.array([t for t, _c in neck['neck_vertebra_1_clevis'][0]]), False, framed['into'].get('neck_vertebra_1_clevis', []))
+    logged = len(fhc.FASTENER_LOG)
+    seated_tris = fhc._counterbore(np.array([0.0, 0.0, 0.012]), (np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0])), 0.002, grey)
+    del fhc.FASTENER_LOG[logged:]
+    flat, said_f, _m2 = fso.panel(1e3 * np.array([t for t, _c in neck['neck_vertebra_1_L'][0] + seated_tris]), False)
+    report.check("a vertebra's half screwed onto its clevis: the insert goes into the clevis, a pocket cut where the shank enters; the clevis is bored "
+                 "for it and the half for the screw's head and shank, true cylinders cut into their flat faces",
+                 framed['stood'] == 1 and framed['pockets'] == 1 and not framed['left'] and len(pocket) == 1 and pocket[0].isValid()
+                 and said_c['into'] == 1 and abs(fso.volume(clevis[0]) - (6400.0 - np.pi * 1.6 ** 2 * 4.0)) < 1.0
+                 and said_f['bores'] == 1 and len(flat) == 1 and fso.volume(flat[0]) < 3200.0 - 15.0,
+                 (framed, said_c, said_f, fso.volume(clevis[0]) if clevis else None, fso.volume(flat[0]) if flat else None))

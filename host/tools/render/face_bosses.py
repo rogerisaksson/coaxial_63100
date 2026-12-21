@@ -196,7 +196,8 @@ def _post(sc, ring, way, top, top_at, stack, size):
         return None
     body = solid(top_at + way * tall, -way, tall, size)
     tris = _free(sc, body, stand, stack, top_at)
-    return None if tris is None else (body, tris, stand, tall, 'posts')
+    into = (*top_at, *way, size[0], size[1]) if tall < size[1] else None   # a bore deeper than the post reaches into its stand
+    return None if tris is None else (body, tris, stand, tall, 'posts', into)
 
 
 def _strut(sc, way, top_at, stack, size):
@@ -216,7 +217,7 @@ def _strut(sc, way, top_at, stack, size):
             stand, body = sc['stands'][int(strewn['label'][j])], strutted(top_at, -way, land, size, short)
             tris = _free(sc, body, stand, stack, knee)
             if tris is not None:
-                return body, tris, stand, length + deep + FLOOR_MM, 'short' if short else 'struts'
+                return body, tris, stand, length + deep + FLOOR_MM, 'short' if short else 'struts', None
     return None
 
 
@@ -232,7 +233,7 @@ def _stood(sc, axis, depth, stack, spec):
         return made
     size = TAPPED[spec]
     made = _post(sc, _ring(at, -way, size[3]), way, top, top_at, stack, size) or _strut(sc, way, top_at, stack, size)
-    return None if made is None else (*made[:4], 'tapped')
+    return None if made is None else (*made[:4], 'tapped', made[5])
 
 
 def _anchored(sc, at, way, spec, seat):
@@ -264,13 +265,14 @@ def laid(panels, spots, groups):
     on it}, 'left': {screw index: {'panel': its shell panel, 'why': why no boss stands under it}}, 'spots': the
     screws' spots told apart, 'elsewhere': {panel: the screws seated in a panel that is no shell of the head, which
     get none here}, 'moved': {screw index: how far the screw was moved along its panel to where its boss stands, mm
-    (x, y, z)}}) of the screws `spots` ((point m, way out, size)) that sit in the head's shell of `panels`
+    (x, y, z)}, 'into': {stand: the inserts' bores that reach into it past a short post: (top x, y, z mm, way in,
+    bore mm, depth mm) each}}) of the screws `spots` ((point m, way out, size)) that sit in the head's shell of `panels`
     (`groups` as face_rebuilt.sorted_panels; a spot told twice counts once): each is seated (_seated), given a post
     on its own axis where one stands free (_post), else a sleeve on a strut (_strut), for an insert, else for the
     screw cut into the print (_stood); a screw none stands under where it is moved along its panel (_anchored)."""
     sc = _scene(panels, groups)
     grown, solids, left, on, tall_all, kinds = {}, [], {}, {}, [], {'posts': 0, 'struts': 0, 'short': 0, 'tapped': 0}
-    done, other, moved = np.zeros((0, 3)), {}, {}
+    done, other, moved, into = np.zeros((0, 3)), {}, {}, {}
     for k, (point, out, spec) in enumerate(spots):
         at, way, size = np.asarray(point, float) * 1e3, -np.asarray(out, float) / np.linalg.norm(out), INSERTS[spec]
         if len(done) and float(np.linalg.norm(done - at, axis=1).min()) < 0.5 * size[0]:
@@ -290,12 +292,36 @@ def laid(panels, spots, groups):
             continue
         if slid is not None:
             moved[k] = [float(q) for q in slid]                  # the very move the boss was stood for
-        body, tris, stand, tall, kind = made
+        body, tris, stand, tall, kind, bore = made
+        if bore is not None:
+            into.setdefault(stand, []).append([float(q) for q in bore])
         grown.setdefault(stand, []).extend(tris)
         solids.append(body)
         on[stand] = on.get(stand, 0) + 1
         kinds[kind] += 1
         tall_all.append(tall)
     told = {'stood': len(solids), **kinds, 'tall_mm': [round(float(q), 1) for q in np.percentile(tall_all, SPREAD)] if tall_all else [],
-            'on': on, 'left': left, 'spots': len(done), 'elsewhere': other, 'moved': moved}
+            'on': on, 'left': left, 'spots': len(done), 'elsewhere': other, 'moved': moved, 'into': into}
     return grown, solids, told
+
+
+def reseated(panels, spots, moved):
+    """(panels, spots) as face_prints.assembled_panels returns them, every screw face_bosses moved along its panel
+    (`moved`: {spot's index: mm}) moved there: its spot, a spot told at the same place, and its seat in the panel
+    (the closed body of the panel's triangles nearest the spot that face_plates tells as a seat)."""
+    from tools.render import face_plates
+    panels, spots = dict(panels), list(spots)
+    for k, shift in moved.items():
+        was, by, size = np.asarray(spots[int(k)][0], float), 1e-3 * np.asarray(shift, float), spots[int(k)][2]
+        same = 1e-3 * (0.5 * INSERTS[size][0])         # within the insert's bore: the same screw told twice, m
+        spots = [(tuple(np.asarray(p, float) + by) if float(np.linalg.norm(np.asarray(p, float) - was)) < same else p, n, s) for p, n, s in spots]
+        near = {name: float(np.linalg.norm(np.array([t for t, _c in tris], float).mean(1) - was, axis=1).min()) for name, (tris, _g) in panels.items() if tris}
+        name = min(near, key=near.__getitem__)
+        tris, group = panels[name]
+        corners = np.array([t for t, _c in tris], float)
+        keys = np.unique(np.round(corners.reshape(-1, 3) / face_plates.WELD_MM * 1e3), axis=0, return_inverse=True)[1].reshape(-1, 3)
+        body = face_plates._linked(int(keys.max()) + 1, np.r_[keys[:, 0], keys[:, 1]], np.r_[keys[:, 1], keys[:, 2]])[keys[:, 0]]  # pyright: ignore[reportPrivateUsage]
+        mine = body == body[int(np.argmin(np.linalg.norm(corners.mean(1) - was, axis=1)))]
+        if face_plates.seat(1e3 * corners[mine].reshape(-1, 3)) is not None:
+            panels[name] = ([(t + by if m else t, c) for (t, c), m in zip(tris, mine)], group)
+    return panels, spots
