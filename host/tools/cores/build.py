@@ -15,7 +15,7 @@ from contextlib import suppress
 import tempfile
 
 from tools import REPO
-from tools.cores.compiler import CROSS, find_cc
+from tools.cores.compiler import CROSS, GCOV_VAR, ISA_VAR, find_cc
 from tools.cores.kept_libs import laid, pruned, said, told
 from tools.dev import arithmetic
 
@@ -40,8 +40,6 @@ TARGETS = {'avx': ('-march=x86-64-v2', '-mavx'), 'fma3': ('-march=x86-64-v2', '-
            'sve2': ('-march=armv9-a',), 'sme2': ('-march=armv9.2-a+sme2',)}
 #: The probe of which of them this processor runs.
 ISA_C = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'isa.c')
-#: The variables naming the target the robot's cores are built for, one of TARGETS, and a build for gcov (GCOV).
-ISA_VAR, GCOV_VAR = 'COAXIAL_ISA', 'COAXIAL_GCOV'
 #: A control group's processors' quota and its period, us, as Linux shows them in a container (`compile_workers`).
 CPU_MAX = '/sys/fs/cgroup/cpu.max'
 #: How often a waiter looks again for the library another thread of its process builds, and another process, s.

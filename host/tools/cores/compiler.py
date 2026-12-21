@@ -19,6 +19,9 @@ GNU = re.compile(r'gcc-\d+')
 #: The variable naming a compiler for COAXIAL_ISA's processor, not this one's (tools/dev/linux_cross.py): the robot's
 #: cores built by it for that target, none probed here - a library of that processor this one neither runs nor loads.
 CROSS = 'COAXIAL_CROSS_CC'
+#: The variables naming the target the robot's cores are built for, one of build.TARGETS, and a build for gcov
+#: (build.GCOV): here, of the standard library alone, for a bare python's relay to read (`tools.dev.counts`).
+ISA_VAR, GCOV_VAR = 'COAXIAL_ISA', 'COAXIAL_GCOV'
 
 
 def find_cc():

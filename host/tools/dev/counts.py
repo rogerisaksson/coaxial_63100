@@ -1,10 +1,15 @@
 """How many checks each suite and each test group last reported."""
 import io
 import json
+import os
 
+from tools.cores.compiler import GCOV_VAR
 from tools.dev.suites import ROOT
 
-PATH = ROOT / 'tests' / '.counts.json'
+#: Whether this run is instrumented - its C under gcov, its Python under coverage.py (tools/dev/cover.py) -: its
+#: seconds a plain run's many times over (test_wasd 409 s, 16729 s so), its record kept apart and planned by alone.
+INSTRUMENTED = bool(os.environ.get(GCOV_VAR))
+PATH = ROOT / 'tests' / ('.counts.gcov.json' if INSTRUMENTED else '.counts.json')
 
 
 def load():

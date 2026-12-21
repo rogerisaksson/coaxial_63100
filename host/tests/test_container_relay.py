@@ -193,8 +193,31 @@ def test_the_engine_s_cache_goes_back(report):
                  == bool(host.asked), host.asked)
 
 
+#: A measuring relay's jobs laid in a process of its own: its record's file, a job's limit where its record knows
+#: the suite and where it knows none.
+MEASURING = ('import types; from tools.dev import counts, runner; '
+             'args = types.SimpleNamespace(jobs=2, measure=True, container_pool=None, model="auto", only=None, match=None); '
+             'print(counts.PATH.name, *([j.timeout for j in runner.jobs("test_x.py", args, None, None, {"test_x.py": s}, '
+             '360.0)] for s in (1000.0, 0.0)))')
+
+
+def test_an_instrumented_run_keeps_its_own_record(report):
+    """An instrumented run (`counts.INSTRUMENTED`: gcov and coverage.py, cover.py's) keeps its record apart - laid in
+    the plain one, test_wasd's 16729 s under it set a plain run's limit at 7 h - and, measuring (--measure), a suite
+    its record knows is cut at LIMIT_X its seconds there, one it knows none runs to its end; a plain one cuts none."""
+    import subprocess
+    from tools.cores.compiler import GCOV_VAR
+    from tools.dev import focus, runner
+    plain = {k: v for k, v in focus.environment().items() if k != GCOV_VAR}
+    said = [subprocess.run([sys.executable, '-X', 'utf8', '-c', MEASURING], env=env, capture_output=True, text=True,
+                           encoding='utf-8').stdout.strip() for env in (plain, dict(plain, **{GCOV_VAR: '1'}))]
+    want = ['.counts.json [None] [None]', '.counts.gcov.json [%r] [None]' % (runner.LIMIT_X * 1000.0)]
+    report.check('an instrumented run\'s record its own, a measured job cut at LIMIT_X its seconds there, none '
+                 'where it knows none; a plain measuring run cuts none', said == want, str(said))
+
+
 ROSTER = (test_a_container_relay_shares_the_machine, test_the_engine_s_cache_goes_back, test_an_emulated_relay_leaves_as_it_drains,
-          test_a_jobs_watchdog_is_its_relays_limit)
+          test_a_jobs_watchdog_is_its_relays_limit, test_an_instrumented_run_keeps_its_own_record)
 
 
 def main(argv=None):

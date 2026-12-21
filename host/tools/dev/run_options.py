@@ -119,7 +119,8 @@ def _run_options(parser):
                         help="the host's measure: every suite run whole to its end, none cut at a "
                              'limit and none stopping the run - the table of each suite\'s work laid '
                              'from its log (machine_detector.py --keep --tail): a limit from another '
-                             "host's work cut a suite the runner renders on its processor.")
+                             "host's work cut a suite the runner renders on its processor; an "
+                             "instrumented run's (COAXIAL_GCOV: cover.py) cut at its own record's.")
     parser.add_argument('--verify', action='store_true',
                         help='the whole relays a push needs, side by side, each kept by its tree (tools/dev/verified.py)')
     parser.add_argument('--float', action='store_true',

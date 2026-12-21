@@ -183,13 +183,12 @@ def _seat(lay, key, made_of):
     return BUILT[key]
 
 
-def _built(child, seconds, key, made_of):
-    """The compiled regressor the build `child` laid, its file removed; None where it did not end within `seconds`, let
-    go then, or laid none."""
+def _built(child, key, made_of):
+    """The compiled regressor the build `child` laid once it ended, its file removed; None where it laid none."""
     import os
     from tools.cores import held
     try:
-        child[0].wait(timeout=seconds)
+        child[0].wait()
     except Exception:
         _drop_reg_child(child)
         return None
@@ -212,15 +211,12 @@ def _sought(key, made_of, arrays):
                                   held.digest(made_of, list(key[2]))), True
 
 
-def _late(child, wait, deadline):
-    """Whether a build waited for could not begin by `deadline`; where there is time yet, a second let by."""
+def _let_by(child, wait):
+    """A second let by where a build waited for could not begin yet (the machine's commit short, another process
+    building it): sought again then, as long as it takes - a suite's bound is the relay's, from its measured work."""
     import time
-    if child is not None or not wait:
-        return False
-    if time.monotonic() >= deadline:
-        return True
-    time.sleep(1.0)
-    return False
+    if child is None and wait:
+        time.sleep(1.0)
 
 
 def _compiled(lay, given, arrays, wait):
@@ -234,19 +230,19 @@ def _compiled(lay, given, arrays, wait):
     key = (id(lay), given, tuple(a.shape[1:] for a in arrays))
     made_of = (sys.modules[__name__], lay, given)
     _lay, run, child, sought = _seat(lay, key, made_of)
-    deadline = time.monotonic() + 60.0 if wait else 0.0
     while run is None:
         if child is not None:
             if wait or child[0].poll() is not None:
-                run = _built(child, max(0.1, deadline - time.monotonic()) if wait else None, key, made_of)
+                run = _built(child, key, made_of)
                 child = None
             break
         if not wait and time.monotonic() - sought < RETRY_S:
             break
         sought = time.monotonic()
         run, child, asks = _sought(key, made_of, arrays)
-        if not asks or _late(child, wait, deadline):
+        if not asks:
             break
+        _let_by(child, wait)
     BUILT[key] = (lay, run, child, sought)
     return run
 

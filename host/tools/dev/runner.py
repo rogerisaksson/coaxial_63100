@@ -227,8 +227,11 @@ def jobs(name, args, tags, live_sections, took, share, words=()):
     shards past `share` s, else the suite whole."""
     argv = _argv(name, args, tags, live_sections)
     gb, lock = HEAVY_GB.get(name, SUITE_GB), _lock(name, args.jobs)
-    # --measure: no limit on any job, the run measures what a limit would guess
-    limited = None if getattr(args, 'measure', False) else limit(name, None, took)
+    # --measure: no limit on any job, the run measures what a limit would guess - but an instrumented run's guess is
+    # its own record's (`counts.INSTRUMENTED`), no table's: a suite it knows cut at LIMIT_X its seconds there, its
+    # watchdog's, where a hung one ran on 5 h 40 min; one where the record knows none runs to its end, its measure
+    measured = getattr(args, 'measure', False) and not (counts.INSTRUMENTED and took.get(name))
+    limited = None if measured else limit(name, None, took)
     emulated, needs = _asked_here(name, args)
 
     def laid(title, more, cores=1, gb=gb, argv=argv):
@@ -387,9 +390,9 @@ def results(suites, args, tags, live_sections):
     known = counts.load()
     # a suite's seconds as this host runs them: the tree's own record by the pace it was run at, the table's
     # work where it has none, the heaviest known where neither tells (`machine_detector.expected`) - a number
-    # written in the tree was another host's
+    # written in the tree was another host's; an instrumented run's its own record's alone, the table's work plain
     took = machine_detector.expected(known.get('seconds') or {}, known.get('paces') or {}, args.host['pace'],
-                                     suites=suites)
+                                     {} if counts.INSTRUMENTED else None, suites=suites)
     words = getattr(args, 'words', None) or {}
     plan = _planned(suites, args, tags, live_sections, took, words)
     queue, dirs = _queued(plan, known, took, args.jobs), _init_run_dirs()
