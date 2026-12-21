@@ -295,3 +295,24 @@ def gaits_extra():
         'strafe_opp_m_s': 0.28, 'sway_step_s': 0.90, 'touch_stand_s': 0.80, 'touch_start_s': 2.00,
         'off_down_s': 0.55, 'off_other_s': 1.35, 'hop_stand_pad_s': 0.01, 'hop_phase_lead': 0.10,
     }
+
+
+def support_gait(st, s_t, w_l, w_eso, sigma_arm):
+    """Upper-body posture admittance and non-weight-bearing arm snag compliance (`support.py`)."""
+    from math import pi
+    from machine.body import compile_ratios as r
+    touch_on = float(round(r.TOUCH_WEIGHT_SHARE * st['weight']))
+    return {
+        'tau_s': round(pi / (w_eso * s_t), 2) * s_t,
+        'eso_rad_s2': round(w_l * w_l, 1),
+        'eso_scale_rad_s2': round(2.0 * w_l * w_l, 1),
+        'sigma_rad': round(sigma_arm, 2),
+        'bleed': round(r.BLEED_WL_X * w_l, 1),
+        'arm_snag_share': r.ARM_SNAG_SHARE,
+        'snag_sigma_rad': round(r.SNAG_SIGMA_SHARE * sigma_arm, 3),
+        'snag_eso_rad_s2': round(r.SNAG_ESO_WL_X * w_l * w_l, 1),
+        'yield_s': round(2.0 * pi / (w_eso * s_t), 2) * s_t,
+        'recover_s': round(1.0 / (r.SNAG_RECOVER_WL_X * w_l * s_t), 2) * s_t,
+        'touch_on_n': touch_on,
+        'touch_scale_n': float(round(r.TOUCH_SCALE_X * touch_on, 1)),
+    }

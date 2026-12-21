@@ -3,10 +3,59 @@ import os
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
-from machine.law import latent, modal
+from machine.body import figure
+from machine.law import latent, modal, support
 from machine.senses import edge, touch
+from machine.texts import ortho
 
 _SHANK_L, _SHANK_R = edge.SKIN.index('left_shank'), edge.SKIN.index('right_shank')
+_ARM_JOINTS = (figure.JOINTS.index('left_shoulder'), figure.JOINTS.index('left_elbow'),
+               figure.JOINTS.index('right_shoulder'), figure.JOINTS.index('right_elbow'))
+_PAL_COL = latent.MANIFOLD.start + ortho.PALMAR
+#: Told palmar manifold threshold locking arm compliance out, and snag WEP-overload suppression floor.
+_PALM_TOLD_ON, _SNAG_OVER_ON = 0.05, 0.05
+
+
+def _seg_norm(t_arr, k):
+    return np.sqrt((t_arr[k, 0] * t_arr[k, 0] + t_arr[k, 1] * t_arr[k, 1]) + t_arr[k, 2] * t_arr[k, 2])
+
+
+def _arm_peak(t_arr, indices):
+    v = _seg_norm(t_arr, indices[0])
+    for k in indices[1:]:
+        v = np.maximum(v, _seg_norm(t_arr, k))
+    return v
+
+
+def arm_touch(y_in, arm_f):
+    """Fill `arm_f` (driven,) with peak tactile contact force norm (N) across left and right arm segments."""
+    t_arr = y_in[edge.TOUCH].reshape(-1, 3)
+    arm_f[5] = arm_f[6] = _arm_peak(t_arr, touch.ARMS[0])
+    arm_f[13] = arm_f[14] = _arm_peak(t_arr, touch.ARMS[1])
+    return arm_f
+
+
+def arm_admit(g, s, y_in, dq, dt, *, bw, w_hop):
+    """Update free-arm mask, tactile force norms, and compliant arm posture offset, returning `dq + dq_held`."""
+    tab = g['tab']
+    tab_pal = float(tab[:, _PAL_COL].max()) if len(tab) else 0.0
+    pal_due = max(float(g['told'][ortho.PALMAR]), float(g['st'][latent.TO][_PAL_COL]), tab_pal) / _PALM_TOLD_ON
+    bear_shared = max(pal_due, float(bw), float(w_hop))
+    mine = (g.get('played') or {}).get('mine', ())
+    bear_l = min(1.0, max(bear_shared, float(_ARM_JOINTS[0] in mine or _ARM_JOINTS[1] in mine)))
+    bear_r = min(1.0, max(bear_shared, float(_ARM_JOINTS[2] in mine or _ARM_JOINTS[3] in mine)))
+    free_arm = g['_free_arm']
+    free_arm[5] = free_arm[6] = 1.0 - bear_l
+    free_arm[13] = free_arm[14] = 1.0 - bear_r
+    arm_f = g['arm_touch'](y_in, g['_arm_f'])
+    return g['admit'](dq, g['_arm_dq'], g['_arm_snag'], _flat(s['q']), g['ref_q'], g['ref_v'], g['eso'][2], arm_f,
+                      free_arm, dt)
+
+
+def suppress_arm_over(over, arm_snag):
+    """Clear WEP overload flags on snagged non-weight-bearing arm joints so snags never trigger overdrive."""
+    idx = support.ARM_DRIVEN
+    over[idx] &= ~(arm_snag[idx] > _SNAG_OVER_ON)
 
 
 def _struck(a, touched, weight):

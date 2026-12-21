@@ -218,6 +218,8 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
          'heat': heat.Heat.for_joints(JOINTS), 'temp': np.full(len(JOINTS), AMBIENT_C), 'scenario': 'flat',
          'touched': touch.laid(), 'twisted': se2.twist_laid(), 'words': se2.words_laid(),
          'solves': (solve_step, c_step.chain_laid(body, sensing, picked == 'stack')), 'sensed': sensing, 'told': np.zeros(len(ortho.MANIFOLDS)), 'weighed_w': observer.SOLES.copy(), 'emancipated': np.zeros(2), 'unanchored': np.ones(2), 'let_cap': np.full(2, np.inf), 'freed': np.zeros(2), 'emancipation': {'iota': np.zeros(2)}, 'held_ref': out[latent.REF][melt.LEGGED].copy(), 'q_open': s['q'].copy(), 'high': np.zeros(2), 'sat': 0.0, 'sat_off': 0.0, 'seat_on': 0.0, 'seat_near': 0.0, 'seat_f': np.zeros(4), 'knee_was': np.zeros(2), 'axial_off': 0.0, 'axial_was': float(out[latent.REF][modal.AXIAL]), 'rate_hz': RATE_HZ, 'observer': momentum.laid(body), 'field': field.laid(), 'inekf': inekf.laid(world.data.qpos[0:3], world.data.qpos[3:7]), 'registry': registry.laid(),
+         '_arm_dq': np.zeros(len(q0)), '_arm_snag': np.zeros(len(q0)), '_free_arm': np.zeros(len(q0)),
+         '_arm_f': np.zeros(len(q0)),
          'things': (), 'things_at': -math.inf,
          'eyes': int(physics.SIGHT > 0.0),
          'keep': _KEEP_OF[bool(physics.CAMERA or physics.SIGHT)](world),
@@ -305,6 +307,7 @@ def relaid(g, where=(0.0, 0.0), yaw=0.0):
     g['seat_f'] = np.zeros(4)
     g['knee_was'] = np.zeros(2)
     g['axial_off'], g['axial_was'] = 0.0, float(g['out'][latent.REF][modal.AXIAL])
+    g['_arm_dq'][:], g['_arm_snag'][:], g['_free_arm'][:], g['_arm_f'][:] = 0.0, 0.0, 0.0, 0.0
     supervisor.reset(g['bus'])
     for idx in filter(lambda i: i is not None, (g.get('waist_idx'), g.get('head_idx'))):
         g['posture'][idx] = 0.0

@@ -25,7 +25,7 @@ from machine.senses import edge
 from machine.texts import ortho
 from machine.eyes import vision
 from machine.way import wayfinder
-from machine.law.upper import step_modal
+from machine.law.upper import arm_admit, step_modal, suppress_arm_over
 
 
 #: The robot's axial stiffness in its latent state, where it goes and where it comes from; past HOP_K
@@ -170,7 +170,7 @@ def control(g, dt):
     sw = 1.0 - bw
     _, _, d_ax, d_lat = g['surety_vec']
     w_hop = float((axial_k(g['st']) > HOP_K) & (g['st'][latent.TO][latent.AMP][modal.DRIVE] < HOP_DRIVE_MAX))
-    q_post = g['sured'](imp, g['posture'], dq, g['brace'], sw, bw, d_ax, d_lat)
+    q_post = g['sured'](imp, g['posture'], arm_admit(g, s, y_in, dq, dt, bw=bw, w_hop=w_hop), g['brace'], sw, bw, d_ax, d_lat)
     # the robot's legs as what bears it holds them, as far as it is sure of it: toppling, the
     # tuck's (`brace`)
     posed = g['poses'](imp, y, g['fr'], q_post, g['bend'], g['arms'], g['reaches'], g['folds'], body.knees,
@@ -219,14 +219,21 @@ def control(g, dt):
                                                tau=got['tau'], over=got['over'], sw=sw, bw=bw, d_ax=d_ax, d_lat=d_lat,
                                                w_hop=w_hop, w_up=w_up, stance=st_f)
     _told(g)
-    g['released'](g['release'], g['weighed_w'], g['a'], g['distal'], g['distal_side'], release.passengers(g, ask))
+    _released(g, ask)
     vision.joined(g)  # any look in flight not already joined by `wayfinder.gauged` joins after the solve
 
 
 def _told(g):
     """The solve's answer and the robot's drives' inertia told its drives' step (`g['drives']`'s
     arrays, `laid`): what it reads every pass till the robot's law's next."""
+    suppress_arm_over(g['got']['over'], g['_arm_snag'])
     g['told_fn'](g)
+
+
+def _released(g, ask):
+    """Compute per-joint torque clamp shares and apply non-weight-bearing arm snag release."""
+    g['released'](g['release'], g['weighed_w'], g['a'], g['distal'], g['distal_side'], release.passengers(g, ask))
+    g['arm_clamp'](g['release'], g['_free_arm'], g['_arm_snag'], g['_arm_dq'])
 
 
 def laid(g):

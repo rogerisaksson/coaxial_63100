@@ -55,6 +55,14 @@ ARM_BRAKE_X = 6.0
 REACH_LEG_SHARE = 0.45
 BLEED_WL_X = 10.0
 
+#: Non-weight-bearing arm snag clamp share, quadratic lag knee, ESO threshold above gearbox drag, and recovery.
+ARM_SNAG_SHARE = 0.14
+SNAG_SIGMA_SHARE = 0.15
+SNAG_ESO_WL_X = 3.0
+SNAG_RECOVER_WL_X = 0.5
+TOUCH_SCALE_X = 0.5
+TOUCH_WEIGHT_SHARE = 0.011
+
 #: Nominal twist command Froude speed and turn shares (`_twist_gait`).
 BACK_V_SHARE = 0.125
 STRAFE_V_SHARE = 0.18

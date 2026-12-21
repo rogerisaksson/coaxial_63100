@@ -353,10 +353,7 @@ def solve_gait(st):
         # since (0.25/(w0 s_t), 0.25 pi/(w_task s_t)), tau_s was measured against this: at 0.08 the hems swing
         # 0.38 rad at 3244 rad/s^2, the world's own model misfits the walk's leg rows 1.2-2.4 N m for 0.3-0.4
         # at 0.03, and motion.control's C and Python part 330 of 3033 passes on this desk (test_tick), none at 0.03.
-        'support': {'tau_s': round(pi / (w_eso * s_t), 2) * s_t, 'eso_rad_s2': round(w_l * w_l, 1),
-                    'eso_scale_rad_s2': round(2.0 * w_l * w_l, 1),
-                    'sigma_rad': round(atan2(figure.UPPER_ARM + figure.FIST_R, leg_m), 2),
-                    'bleed': round(_r.BLEED_WL_X * w_l, 1)},
+        'support': compile_laws.support_gait(st, s_t, w_l, w_eso, atan2(figure.UPPER_ARM + figure.FIST_R, leg_m)),
         'impedance': {'on_shift': 0.1, 'on_shift_1_s': round((w0 / pi) * s_t, 1) / s_t,
                       'going_s': round(t0 / s_t, 2) * s_t,
                       'ahead': 0.15, 'yaw_1_s': 0.5 * w_eso, 'throw_m_s2': throw_acc,

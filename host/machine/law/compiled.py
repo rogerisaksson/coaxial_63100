@@ -3,7 +3,7 @@
     compiled.laid(g)     # `g['latent']`, `g['impedance']`, .. (`tools.cores.bodied`), as `motion.laid` lays the law
 """
 from machine.body import bemf, capsules
-from machine.law import barrier, brace, impedance, latent, modal, release, schema, somatic, support
+from machine.law import barrier, brace, impedance, latent, modal, release, schema, somatic, support, upper
 from machine.moves import cascade, emancipation, seated
 from machine.senses import estimate, field, grip, inekf, observer, situation
 from machine.way import cocoon, wayfinder
@@ -52,3 +52,6 @@ def laid(g):
     g['latent'] = bodied.on_shapes(latent.step, 'latent', (0, 1, 2, 3, 4))
     g['_tab_pad'] = latent.pads()
     g['couple'] = bodied.on_args(support.couple, 'couple', (0, 1, 2, 3, 4, 5))
+    g['arm_touch'] = bodied.on_args(upper.arm_touch, 'arm_touch', (0, 1))
+    g['admit'] = bodied.on_args(support.admit, 'admit', tuple(range(10)))
+    g['arm_clamp'] = bodied.on_args(support.clamped, 'arm_clamp', (0, 1, 2, 3))

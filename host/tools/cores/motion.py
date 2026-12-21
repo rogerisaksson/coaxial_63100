@@ -232,7 +232,7 @@ HOOKS = ('sensed', 'solves', 'estimated', 'felt', 'weighed', 'clear', 'gap', 'ro
          'modes', 'pitched', 'capped', 'told_on', 'settling', 'bounds', 'gripped', 'sured', 'released', 'poses', 'ringed',
          'modal_sensed', 'inekf_points', 'inekf_step', 'inekf_glue', 'seek', 'leave', 'em_asked', 'em_released', 'em_opening',
          'kept', 'shield', 'impedance', 'surety_field', 'latent', 'couple', 'borne', 'em_supports', 'leaned', 'hull',
-         'upright', 'touched_step', 'twist_step', 'waits', 'braced')
+         'upright', 'touched_step', 'twist_step', 'waits', 'braced', 'admit', 'arm_clamp', 'arm_touch')
 
 
 class _WaitsTwin:
