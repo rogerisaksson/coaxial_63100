@@ -24,11 +24,12 @@ from terminal.views import show_helicopter as base_view
 from terminal.views.ornithopter import flight as orni_flown
 from terminal.views.quad.craft_hud import compose_craft
 from terminal.views.quad.page import run_craft_view
-from terminal.views.show_quad import look as quad_look
+from terminal.views.show_quad import CHASE_M, look as quad_look
 
 TITLE, ROTORS = 'ORNITHOPTER DUNE FLYING', orni_flown.ROTORS
-#: The camera's distance near and chasing, m, its yaw and the chase's pitch, degrees.
-NEAR_M, CHASE_M, YAW, PITCH = 0.76, 2.2, 56.0, 16.0
+#: The camera's distance near, m, its yaw and the chase's pitch, degrees; chasing on the course as far as the quad's
+#: and the helicopter's (`show_quad.CHASE_M`): at 2.2 m the ornithopter's laps filled the frame.
+NEAR_M, YAW, PITCH = 0.76, 56.0, 16.0
 
 
 def look(camera, law, row, frame, chased, dt):
