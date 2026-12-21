@@ -8,7 +8,7 @@
 #include <stddef.h>
 
 /* A part: its Bound, None before its C (`c`). */
-typedef struct
+typedef struct quick_part_s
 {
   PyObject_HEAD
   PyObject *c;
@@ -42,7 +42,7 @@ PyObject *quick_missing(PyObject *self, PyObject *const *args, Py_ssize_t n)
 /* A call: its runner's result, unless it has none or the runner misses - then its `slow`, its arguments as given. */
 static PyObject *called(PyObject *self, PyObject *args, PyObject *kwargs)
 {
-  PyObject *c = ((part_t *)self)->c;
+  PyObject *c = quick_as_part(self)->c;
   PyObject *got = NULL;
   bool      slowly = true;
 
@@ -90,7 +90,7 @@ static PyObject *made(PyTypeObject *type, PyObject *args, PyObject *kwargs)
 {
   (void)args;
   (void)kwargs;
-  part_t *self = (part_t *)type->tp_alloc(type, 0);
+  part_t *self = quick_alloc_part(type);
   if (self != NULL)
   {
     self->c = Py_NewRef(Py_None);
@@ -199,7 +199,8 @@ PyObject *quick_unpack_overlay(PyObject *self, PyObject *const *args, Py_ssize_t
         if ((i < count) && (PyTuple_CheckExact(key) != 0) && (PyTuple_GET_SIZE(key) == 2)
             && (PyTuple_CheckExact(val) != 0) && (PyTuple_GET_SIZE(val) == 2))
         {
-          laid_in = overlay_laid(key, val, (int32_t *)pr, (int32_t *)pc, (uint32_t *)pch, (int64_t *)pk, i);
+          laid_in = overlay_laid(key, val, quick_buf_i32(pr), quick_buf_i32(pc), quick_buf_u32(pch),
+                                 quick_buf_i64(pk), i);
         }
         if (!laid_in)
         {

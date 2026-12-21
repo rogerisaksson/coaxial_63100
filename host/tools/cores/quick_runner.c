@@ -17,7 +17,7 @@ static void fields(run_t *r, PyObject **at[FIELDS])
 
 static int traversed(PyObject *self, visitproc visit, void *arg)
 {
-  run_t *r = ((runner_t *)self)->r;
+  run_t *r = quick_as_runner(self)->r;
 
   if (r != NULL)
   {
@@ -46,7 +46,7 @@ static int traversed(PyObject *self, visitproc visit, void *arg)
 
 static int cleared(PyObject *self)
 {
-  run_t *r = ((runner_t *)self)->r;
+  run_t *r = quick_as_runner(self)->r;
 
   if (r != NULL)
   {
@@ -76,7 +76,7 @@ static int cleared(PyObject *self)
 
 static void dropped(PyObject *self)
 {
-  run_t *r = ((runner_t *)self)->r;
+  run_t *r = quick_as_runner(self)->r;
 
   PyObject_GC_UnTrack(self);
   (void)cleared(self);
@@ -178,8 +178,8 @@ static int leaved(run_t *r, PyObject *leaves)
   int laid = 0;
 
   r->nleaves = PyTuple_GET_SIZE(leaves);
-  r->leaves = PyMem_Calloc((size_t)((r->nleaves > 0) ? r->nleaves : 1), sizeof(*r->leaves));
-  r->made = PyMem_Calloc((size_t)((r->nleaves > 0) ? r->nleaves : 1), sizeof(*r->made));
+  r->leaves = quick_calloc_leaves((size_t)((r->nleaves > 0) ? r->nleaves : 1), sizeof(*r->leaves));
+  r->made = quick_calloc_objs((size_t)((r->nleaves > 0) ? r->nleaves : 1));
   if ((r->leaves == NULL) || (r->made == NULL))
   {
     laid = -1;
@@ -264,7 +264,7 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
       && PyTuple_Check(args[LEAVES]) && PyArray_Check(args[TURNS]) && (PyArray_TYPE(turns) == (int)NPY_INT64)
       && PyArray_IS_C_CONTIGUOUS(turns) && PyArray_ISWRITEABLE(turns) && (PyArray_SIZE(turns) >= 1))
   {
-    run_t *r = PyMem_Calloc(1, sizeof(*r));
+    run_t *r = quick_calloc_run(sizeof(*r));
 
     if (r == NULL)
     {

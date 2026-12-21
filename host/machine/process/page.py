@@ -132,8 +132,24 @@ def emulated_limb(state, say, limb_cls, told=None):
     return emu if emu.rigs else None
 
 
-def _attach_emu(state, step, span, say, limb_cls):
+def _report_emu_info(info, say):
+    """Report server-owned RS-485/Renode bus driver status via `say`."""
+    say('ok', 'boards', '%d of %d STM32H753 nodes on %d Renode (%s, %s), the rest SIL'
+        % (info['rigs'], info['asked'], info['renodes'], info['limb'], info['port']))
+    for bus, why in info.get('failed', ()):
+        say('warn', 'renode', '%s on the stand-in: %s' % (bus, str(why)[:60]))
+
+
+def _sync_emu_state(state, step, span, say, limb_cls):
+    """Ensure the FuSta server owns the RS-485/Renode buses and report their status to the terminal."""
     body = state.get('body')
+    if body is not None and getattr(body, 'emu_info', None) is not None:
+        emu = getattr(body, 'emu', None)
+        state['emu'] = emu
+        if emu is not None:
+            state['origin'] = emu.origin
+        _report_emu_info(body.emu_info, say)
+        return
     if body is not None and not getattr(body, 'local_spawned', True):
         return
     lo, hi = span
@@ -154,16 +170,20 @@ def world_spec(state):
     import os
     from machine.process.fusta_net import ENV_FUSTA
     from machine.senses import edge
-    return {'realtime': not state.get('max', False), 'shown': 0.0, 'ber': edge.LINE_BER,
+    spec = {'realtime': not state.get('max', False), 'shown': 0.0, 'ber': edge.LINE_BER,
             'fusta': state.get('fusta') or os.environ.get(ENV_FUSTA) or links.LOCALHOST}
+    if state.get('emu_port'):
+        spec['emu_port'] = state['emu_port']
+    return spec
 
 
-def made_world(spec):
+def made_world(spec, *, emu_factory=None, emu_told=None):
     """The robot's world, its Soft RT FuSta Ethernet client, of `spec` (`world_spec`)."""
     from machine.process import fusta_net
     target = spec.get('fusta') or fusta_net.DEFAULT_HOST
     kw = {k: v for k, v in spec.items() if k != 'fusta'}
-    return fusta_net.FuStaClient(target, spec=kw, server_cls=fusta_net.FuStaServer)
+    return fusta_net.FuStaClient(target, spec=kw, server_cls=fusta_net.FuStaServer,
+                                 emu_factory=emu_factory, emu_told=emu_told)
 
 
 def boot_humanoid(state, boot, say, ahead_cls, limb_cls, taken=None):
@@ -180,12 +200,14 @@ def boot_humanoid(state, boot, say, ahead_cls, limb_cls, taken=None):
     with boot('LINKING %d SERVOS' % drives) as step:
         step(st0, 'MUJOCO & LISP')
         spec = world_spec(state)
-        body = state['body'] = (taken(spec) if taken is not None else None) or made_world(spec)
+        emu_told = (lambda share, words: step(st1 + (st2 - st1) * share, words)) if state.get('emu_port') else None
+        body = state['body'] = ((taken(spec) if taken is not None else None)
+                                or made_world(spec, emu_factory=limb_cls, emu_told=emu_told))
         say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz via FuSta Ethernet (%s)%s'
             % (figure.mass(), drives, getattr(body, 'endpoint', links.LOCALHOST),
                (', paced to the wall', ', flat out')[bool(state.get('max'))]))
         say('ok', 'tier', modes.told(os.cpu_count() or 1, drives))
-        (_page_noop, _attach_emu)[bool(state.get('emu_port'))](state, step, (st1, st2), say, limb_cls)
+        (_page_noop, _sync_emu_state)[bool(state.get('emu_port'))](state, step, (st1, st2), say, limb_cls)
         step(st2, 'SHADER, RASTER & MESHES')
         ahead = state['ahead'] = ahead_cls('coaxial.graphics.gynoid', 'render')
         name = ahead.name or 'a process apart, dots'

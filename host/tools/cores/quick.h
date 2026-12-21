@@ -31,7 +31,7 @@ enum
 };
 
 /* A walk laid once (`context`): its leaves' rows and keys, the table, scalars and own blocks it lays. */
-typedef struct
+typedef struct quick_walk_s
 {
   Py_ssize_t      n;
   int64_t        *rows;
@@ -41,10 +41,6 @@ typedef struct
   double         *scalars;
   const uint64_t *own_at;
 } walk_t;
-
-/* A part's C: eight pointers, an int back or none. */
-typedef int (*part_i)(void *, void *, void *, void *, void *, void *, void *, void *);
-typedef void (*part_v)(void *, void *, void *, void *, void *, void *, void *, void *);
 
 /* numpy's ndarray and float64 (`laid`). */
 extern PyTypeObject  *quick_ndarray;

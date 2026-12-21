@@ -8,8 +8,8 @@
 
 /* How many arguments the gated part takes, the release's, and the opening's. */
 #define GATED_ARGS 7
-#define REL_ARGS 14
-#define OPEN_ARGS 19
+#define REL_ARGS 4
+#define OPEN_ARGS 6
 /* How many values of the gait's dict the opening's part reads, and how many arguments quick_em_opened takes. */
 #define OPEN_KEYS 11
 #define OPENED_ARGS 11
@@ -166,7 +166,7 @@ static PyObject *em_stored(const em_call_t *c, PyObject *parts_o, PyObject *sup_
   if ((quick_wf64(c->a_o, c->lg_idx + 2) != NULL) && (quick_wf64(c->hr_o, 1) != NULL)
       && (quick_wf64(args[EM_OUT], 1) != NULL) && em_legs(legs))
   {
-    ret = em_store(c, (const npy_intp *)PyArray_DATA(quick_as_arr(legs)), PyArray_DIM(quick_as_arr(legs), 1),
+    ret = em_store(c, quick_arr_cintp(quick_as_arr(legs)), PyArray_DIM(quick_as_arr(legs), 1),
                    parts_o, sup_o);
   }
   else
@@ -189,11 +189,20 @@ static PyObject *em_released(em_call_t *c, int given)
   if ((quick_wf64(c->a_o, c->lg_idx + 2) != NULL) && (quick_wf64(c->hr_o, 1) != NULL)
       && (quick_wf64(args[EM_OUT], 1) != NULL))
   {
-    PyObject *rel_args[REL_ARGS] = {c->was_o, PyTuple_GET_ITEM(c->ask_res, 1), eta_in,
-                                    PyTuple_GET_ITEM(c->ask_res, 0), c->sat_o, args[EM_TOLD], c->a_o, c->y_o, c->com_o,
-                                    args[EM_LOADS], c->fr_o, c->hr_o, args[EM_OUT], args[EM_DT]};
+    PyObject *g_in = PyTuple_Pack(5, c->was_o, PyTuple_GET_ITEM(c->ask_res, 1), eta_in,
+                                  PyTuple_GET_ITEM(c->ask_res, 0), c->sat_o);
+    PyObject *b_in = (g_in != NULL) ? PyTuple_Pack(5, args[EM_TOLD], c->a_o, c->y_o, c->com_o, args[EM_LOADS]) : NULL;
+    PyObject *r_in = (b_in != NULL) ? PyTuple_Pack(3, c->fr_o, c->hr_o, args[EM_OUT]) : NULL;
 
-    c->rel_res = PyObject_Vectorcall(args[EM_REL], rel_args, REL_ARGS, NULL);
+    if (r_in != NULL)
+    {
+      PyObject *rel_args[REL_ARGS] = {g_in, b_in, r_in, args[EM_DT]};
+
+      c->rel_res = PyObject_Vectorcall(args[EM_REL], rel_args, REL_ARGS, NULL);
+    }
+    Py_XDECREF(r_in);
+    Py_XDECREF(b_in);
+    Py_XDECREF(g_in);
     if ((c->rel_res != NULL) && PyTuple_Check(c->rel_res) && (PyTuple_GET_SIZE(c->rel_res) == 9))
     {
       ret = em_stored(c, parts_o, sup_o);
@@ -457,23 +466,28 @@ static PyObject *em_hipped(PyObject *const *args)
 static PyObject *em_open_called(PyObject *const *args, PyObject *sq_o, PyObject *iota_o, PyObject *ap_o,
                                 PyObject *qo_o, PyObject *const *gv)
 {
-  PyObject *op_args[OPEN_ARGS] = {args[6], sq_o, gv[0], gv[1], gv[2], PyTuple_GET_ITEM(args[10], 0), gv[3], iota_o,
-                                  gv[4], PyTuple_GET_ITEM(args[10], 1), gv[5], ap_o, gv[6], qo_o, gv[7], gv[8], gv[9],
-                                  gv[10], args[3]};
-  PyObject *res;
+  PyObject *leg_in = PyTuple_Pack(4, args[6], iota_o, gv[4], gv[10]);
+  PyObject *state_in = (leg_in != NULL) ? PyTuple_Pack(5, sq_o, gv[0], gv[1], gv[2], PyTuple_GET_ITEM(args[10], 0))
+                                        : NULL;
+  PyObject *env_in = (state_in != NULL) ? PyTuple_Pack(3, gv[3], PyTuple_GET_ITEM(args[10], 1), gv[5]) : NULL;
+  PyObject *posture_in = (env_in != NULL) ? PyTuple_Pack(4, ap_o, gv[6], qo_o, gv[7]) : NULL;
+  PyObject *bounds_in = (posture_in != NULL) ? PyTuple_Pack(2, gv[8], gv[9]) : NULL;
+  PyObject *res = NULL;
   PyObject *ret = NULL;
 
-  for (int i = 0; i < OPEN_ARGS; i++)
-  {
-    Py_INCREF(op_args[i]);
-  }
   Py_INCREF(ap_o);
   Py_INCREF(qo_o);
-  res = PyObject_Vectorcall(args[4], op_args, OPEN_ARGS, NULL);
-  for (int i = 0; i < OPEN_ARGS; i++)
+  if (bounds_in != NULL)
   {
-    Py_DECREF(op_args[i]);
+    PyObject *op_args[OPEN_ARGS] = {leg_in, state_in, env_in, posture_in, bounds_in, args[3]};
+
+    res = PyObject_Vectorcall(args[4], op_args, OPEN_ARGS, NULL);
   }
+  Py_XDECREF(bounds_in);
+  Py_XDECREF(posture_in);
+  Py_XDECREF(env_in);
+  Py_XDECREF(state_in);
+  Py_XDECREF(leg_in);
   if ((res != NULL) && PyTuple_Check(res) && (PyTuple_GET_SIZE(res) == 6))
   {
     double        *ap = quick_wf64(ap_o, 1);

@@ -24,7 +24,7 @@ static bool picked(PyArrayObject *act_a, npy_intp na, const double *sv, npy_intp
 
   if (tnum == (int)NPY_INT64)
   {
-    const npy_int64 *act = (const npy_int64 *)PyArray_DATA(act_a);
+    const npy_int64 *act = quick_arr_ci64(act_a);
 
     for (npy_intp i = 0; ok && (i < na); i++)
     {
@@ -37,7 +37,7 @@ static bool picked(PyArrayObject *act_a, npy_intp na, const double *sv, npy_intp
   }
   else if (tnum == (int)NPY_INT32)
   {
-    const npy_int32 *act = (const npy_int32 *)PyArray_DATA(act_a);
+    const npy_int32 *act = quick_arr_ci32(act_a);
 
     for (npy_intp i = 0; ok && (i < na); i++)
     {
@@ -162,8 +162,6 @@ PyObject *quick_beside_fill(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 /* ---- quick_drives: motion.drives direct C call + g dict sync at 1 kHz --------------- */
 
-typedef void (*beat_fn_t)(void *, double, double, double, double);
-
 /* The drives' surety, left, probe and vector (td[0], td[1], td[6], td[2..5]) set in `g`: false, an error set, where
  * not. */
 static bool synced(PyObject *g, const double *td)
@@ -211,9 +209,9 @@ PyObject *quick_drives(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (__builtin_expect((n == 8) && PyDict_Check(args[7]), 1))
   {
-    const beat_fn_t fn = (beat_fn_t)(uintptr_t)PyLong_AsVoidPtr(args[0]);
-    void           *at = PyLong_AsVoidPtr(args[1]);
-    double         *td = (double *)PyLong_AsVoidPtr(args[2]);
+    const quick_beat_fn_t fn = quick_fn_beat(args[0]);
+    void                 *at = PyLong_AsVoidPtr(args[1]);
+    double               *td = quick_long_f64(args[2]);
     const double    dt = PyFloat_AsDouble(args[3]);
     const double    now = PyFloat_AsDouble(args[4]);
     const double    wo = PyFloat_AsDouble(args[5]);
@@ -411,24 +409,20 @@ PyObject *quick_seat_f(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 /* ---- quick_post: 1 kHz worker post-step (paired + averaged + drawn) in one C call --- */
 
-typedef int (*paired_fn_t)(void *, void *, void *, double);
-typedef void (*avg_fn_t)(void *, double, void *, void *);
-typedef double (*drawn_fn_t)(void *, void *, void *, void *, void *, void *, void *, double, double);
-
 /* The post-step's calls (paired, averaged, drawn) on post's arguments: (fallen, watts), or NULL with an error set. */
 static PyObject *posted(PyObject *const *args, int check_fall)
 {
-  const paired_fn_t p_fn = (paired_fn_t)(uintptr_t)PyLong_AsVoidPtr(args[1]);
-  void             *steps_at = PyLong_AsVoidPtr(args[2]);
-  void             *a_at = PyLong_AsVoidPtr(args[3]);
-  void             *b_at = PyLong_AsVoidPtr(args[4]);
-  const double      below = PyFloat_AsDouble(args[5]);
-  const avg_fn_t    a_fn = (avg_fn_t)(uintptr_t)PyLong_AsVoidPtr(args[6]);
-  void             *pass_at = PyLong_AsVoidPtr(args[7]);
-  const double      k = PyFloat_AsDouble(args[8]);
-  void             *t_at = PyLong_AsVoidPtr(args[9]);
-  void             *p_at = PyLong_AsVoidPtr(args[10]);
-  const drawn_fn_t  d_fn = (drawn_fn_t)(uintptr_t)PyLong_AsVoidPtr(args[11]);
+  const quick_paired_fn_t p_fn = quick_fn_paired(args[1]);
+  void                   *steps_at = PyLong_AsVoidPtr(args[2]);
+  void                   *a_at = PyLong_AsVoidPtr(args[3]);
+  void                   *b_at = PyLong_AsVoidPtr(args[4]);
+  const double            below = PyFloat_AsDouble(args[5]);
+  const quick_avg_fn_t    a_fn = quick_fn_avg(args[6]);
+  void                   *pass_at = PyLong_AsVoidPtr(args[7]);
+  const double            k = PyFloat_AsDouble(args[8]);
+  void                   *t_at = PyLong_AsVoidPtr(args[9]);
+  void                   *p_at = PyLong_AsVoidPtr(args[10]);
+  const quick_drawn_fn_t  d_fn = quick_fn_drawn(args[11]);
   void             *dm = PyLong_AsVoidPtr(args[12]);
   void             *dv = (args[13] == Py_None) ? NULL : PyLong_AsVoidPtr(args[13]);
   void             *d0 = PyLong_AsVoidPtr(args[14]);
@@ -495,8 +489,6 @@ PyObject *quick_post(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 /* ---- quick_stalest: edge.held SIL bus stalest check in C ---------------------------- */
 
-typedef int (*stalest_fn_t)(int *);
-
 PyObject *quick_stalest(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *got = NULL;
@@ -504,7 +496,7 @@ PyObject *quick_stalest(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (n == 2)
   {
-    const stalest_fn_t fn = (stalest_fn_t)(uintptr_t)PyLong_AsVoidPtr(args[0]);
+    const quick_stalest_fn_t fn = quick_fn_stalest(args[0]);
     const double       passes = PyFloat_AsDouble(args[1]);
     const bool         failed = PyErr_Occurred() != NULL;
 

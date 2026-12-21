@@ -6,6 +6,7 @@ authenticated by the 20-byte C11 `wbc_fusa` IEEE 802.3 CRC-32 header (`tools.cor
 """
 import argparse
 from collections import deque
+import importlib
 import socket
 import struct
 import sys
@@ -45,14 +46,42 @@ def _default_world(spec: dict) -> Any:
     return worker.Running(**spec)
 
 
+def _open_emu(emu_port: str, emu_factory: Any = None, told: Any = None) -> Any:
+    """Open an RS-485/Renode bus driver (`EmulatedBody`) on the FuSta server side."""
+    factory = emu_factory or importlib.import_module('terminal.boards').EmulatedBody
+    try:
+        return factory(emu_port, told=told, sim_running=True)
+    except TypeError:
+        return factory(emu_port, told=told)
+
+
+def _emu_summary(emu: Any) -> dict[str, Any] | None:
+    """Serializable summary of the server-owned RS-485/Renode bus driver for client telemetry."""
+    if emu is None:
+        return None
+    origin = getattr(emu, 'origin', None)
+    return {
+        'rigs': len(getattr(emu, 'rigs', ()) or ()),
+        'asked': int(getattr(emu, 'asked', 0)),
+        'renodes': int(getattr(emu, 'renodes', 1)),
+        'limb': str(getattr(emu, 'limb', '')),
+        'port': str(getattr(origin, 'port', '')),
+        'failed': [(str(bus), str(why)[:60]) for bus, why in (getattr(emu, 'failed', ()) or ())],
+    }
+
+
 class FuStaServer:
     """Dual-stack Ethernet TCP/IP + UDP host serving a Soft RT FuSta world to terminals."""
 
     def __init__(self, host: str = links.LOOPBACK, port: int = 0, world_factory=None,
-                 spec: dict | None = None, *, fusa_bridge=None, emu=None):
+                 spec: dict | None = None, *, fusa_bridge=None, emu=None,
+                 emu_port: str | None = None, emu_factory=None, emu_told=None):
         """Start the FuSta world and serve TCP control + CRC-32 UDP telemetry on `(host, port)`."""
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._udp = fusta_wire.udp_socket(host)
+        world_spec = dict(spec or {})
+        port_arg = emu_port if emu_port is not None else world_spec.pop('emu_port', None)
+        world_spec.pop('emu_port', None)
         try:
             self._sock.bind((host, port))
             self._sock.listen(8)
@@ -61,9 +90,11 @@ class FuStaServer:
             self.udp_port = int(self._udp.getsockname()[1])
             self.fusa = (_fusa_bridge.FuSaBridge(_DEFAULT_FUSA_NODES, watchdog_s=_DEFAULT_FUSA_WATCHDOG_S)
                          if fusa_bridge is None else fusa_bridge)
-            self.emu = emu
+            self.world = (world_factory or _default_world)(world_spec)
+            opened = emu if emu is not None else (_open_emu(port_arg, emu_factory, emu_told) if port_arg else None)
+            self.emu_info = _emu_summary(opened)
+            self.emu = opened if (opened is not None and (emu is not None or getattr(opened, 'rigs', None))) else None
             self._emu_lock = threading.Lock()
-            self.world = (world_factory or _default_world)(dict(spec or {}))
         except BaseException:
             self._udp.close()
             self._sock.close()
@@ -104,7 +135,7 @@ class FuStaServer:
             sid = self._next_session()
             entry: dict[str, Any] = {'sock': conn, 'lock': threading.Lock(), 'sid': sid, 'udp': None}
             hello = encode_frame({'op': 'hello', 'endpoint': format_endpoint(*self.address),
-                                  'udp_port': self.udp_port, 'session_id': sid})
+                                  'udp_port': self.udp_port, 'session_id': sid, 'emu': self.emu_info})
             with self._clients_lock:
                 self._clients.append(entry)
                 snap = self._last_state
@@ -202,6 +233,26 @@ class FuStaServer:
             if not fusta_wire.send_frame(entry['sock'], entry['lock'], payload):
                 self._drop_client(entry)
 
+    def _supervise_state(self, latest: dict[str, Any], dt: float) -> dict[str, Any]:
+        """Run C11 FuSa supervision on `latest`, sync/disarm server-owned `emu`, and attach metadata."""
+        extra: dict[str, Any] = {}
+        wmj = getattr(self.world, 'mj', None)
+        if wmj is not None:
+            extra['mj'] = tuple(wmj[:3])
+        supervised = latest
+        sto_active = bool(latest.get('estop'))
+        if self.fusa is not None:
+            fusa_snap, supervised = self.fusa.supervise_state(latest, dt)
+            extra['fusa'] = fusa_snap
+            sto_active = bool(fusa_snap.get('sto')) or bool(supervised.get('fusa_sto'))
+        with self._emu_lock:
+            emu = self.emu
+        if emu is not None:
+            if sto_active and hasattr(emu, 'disarm'):
+                emu.disarm()
+            emu.sync(supervised)
+        return dict(latest, **extra) if extra else latest
+
     def _pump_loop(self) -> None:
         last_t = time.monotonic()
         while not self._stop.is_set() and self.world.alive():
@@ -213,19 +264,8 @@ class FuStaServer:
                 dt = max(1e-4, now_t - last_t)
                 last_t = now_t
                 out_states = list(said[-2:])
-                wmj = getattr(self.world, 'mj', None)
                 if out_states and isinstance(out_states[-1], dict):
-                    extra: dict[str, Any] = {}
-                    if wmj is not None:
-                        extra['mj'] = tuple(wmj[:3])
-                    if self.fusa is not None:
-                        extra['fusa'] = self.fusa.step_state(out_states[-1], dt)
-                    with self._emu_lock:
-                        emu = self.emu
-                    if emu is not None:
-                        emu.sync(out_states[-1])
-                    if extra:
-                        out_states[-1] = dict(out_states[-1], **extra)
+                    out_states[-1] = self._supervise_state(out_states[-1], dt)
                 if out_states:
                     with self._clients_lock:
                         self._last_state = out_states[-1]
@@ -268,7 +308,8 @@ class FuStaClient:
     """Drop-in TCP+UDP Ethernet client matching `worker.Running` (`send`, `latest`, `heard`, `shown`, `alive`, `close`)."""
 
     def __init__(self, target: str = DEFAULT_HOST, spec: dict | None = None, timeout: float = 3.0,
-                 spawn_local: bool = True, server_cls=None, *, use_udp: bool = True):
+                 spawn_local: bool = True, server_cls=None, *, use_udp: bool = True,
+                 emu_factory=None, emu_told=None):
         """Connect over TCP+UDP to the FuSta controller at `target`, auto-spawning locally when absent."""
         host, port = parse_endpoint(target)
         connect_host = links.LOOPBACK if host.lower() == links.LOCALHOST else host
@@ -277,6 +318,7 @@ class FuStaClient:
         self.local_spawned = False
         self.mj = None
         self.fusa = None
+        self.emu_info: dict[str, Any] | None = None
         self._owned = None
         self._closed = False
         self._connected = False
@@ -295,10 +337,11 @@ class FuStaClient:
         self._sock: socket.socket | None = None
         self._udp: socket.socket | None = None
         self._udp_thr: threading.Thread | None = None
-        self._connect(host, port, spec, timeout, spawn_local, server_cls)
+        self._connect(host, port, spec, timeout, spawn_local, server_cls,
+                      emu_factory=emu_factory, emu_told=emu_told)
 
     def _connect(self, host: str, port: int, spec: dict | None, timeout: float,
-                 spawn_local: bool, server_cls: Any) -> None:
+                 spawn_local: bool, server_cls: Any, *, emu_factory: Any = None, emu_told: Any = None) -> None:
         can_spawn = spawn_local and server_cls is not None and is_local(self.endpoint)
         dial_s = _LOCAL_DIAL_S if can_spawn else timeout
         try:
@@ -306,9 +349,11 @@ class FuStaClient:
         except OSError as exc:
             if not can_spawn or server_cls is None:
                 raise OSError('FuSta controller at %s:%d did not answer: %s' % (host, port, exc)) from exc
-            self._owned = server_cls(host=links.LOOPBACK, port=0, spec=spec)
+            self._owned = server_cls(host=links.LOOPBACK, port=0, spec=spec,
+                                     emu_factory=emu_factory, emu_told=emu_told)
             self._sock = socket.create_connection(self._owned.address, timeout=timeout)
             self.local_spawned = True
+            self.emu_info = getattr(self._owned, 'emu_info', None)
         try:
             self._sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             self._sock.settimeout(_POLL_S)
@@ -369,11 +414,14 @@ class FuStaClient:
             if not isinstance(msg, dict):
                 continue
             op = msg.get('op')
-            if op == 'hello' and self._use_udp and msg.get('udp_port'):
-                self._udp_target = (self._connect_host, int(msg['udp_port']))
-                self._session_id = int(msg.get('session_id', 0))
-                self._send_udp_bind()
-                last_bind = time.monotonic()
+            if op == 'hello':
+                if msg.get('emu') is not None:
+                    self.emu_info = msg.get('emu')
+                if self._use_udp and msg.get('udp_port'):
+                    self._udp_target = (self._connect_host, int(msg['udp_port']))
+                    self._session_id = int(msg.get('session_id', 0))
+                    self._send_udp_bind()
+                    last_bind = time.monotonic()
             elif op == 'state':
                 self._tcp_rx += 1
                 self._hear(msg)
@@ -451,6 +499,11 @@ class FuStaClient:
             'session_id': self._session_id,
         }
 
+    @property
+    def emu(self) -> Any:
+        """Server-owned RS-485/Renode bus driver when running a locally spawned FuStaServer."""
+        return None if self._owned is None else self._owned.emu
+
     def attach_emu(self, emu: Any) -> bool:
         """Attach `emu` to an owned local FuStaServer so RS-485 sync runs on the FuSta/FuSa side."""
         if self._owned is None:
@@ -490,8 +543,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description='Soft RT FuSta Ethernet controller server.')
     parser.add_argument('--bind', default='0.0.0.0', help='interface address to bind')
     parser.add_argument('--port', type=int, default=DEFAULT_PORT, help='TCP port (default: 6310)')
+    parser.add_argument('--emu-port', default=None, help='RS-485/Renode bus URL (e.g. emulator://) owned by FuSta')
     args = parser.parse_args(argv)
-    srv = FuStaServer(host=args.bind, port=args.port)
+    srv = FuStaServer(host=args.bind, port=args.port, emu_port=args.emu_port)
     print('FuSta controller listening on %s:%d (UDP %d)' % (*srv.address, srv.udp_port), flush=True)
     try:
         while srv.world.alive():

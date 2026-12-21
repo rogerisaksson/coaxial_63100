@@ -261,6 +261,10 @@ class EmulatedLimb:
                 rig.board.drive.off()
                 rig.gates.off()
 
+    def disarm(self) -> None:
+        """Immediately disarm all drives on this limb (ISO 13849 STO / estop)."""
+        self._off()
+
     def _close_rigs(self, on_board=None):
         """Stop bus thread, disarm drives/gates, and close every rig; return `(board_count, urls)`. The boards of
         one Renode in turn, as they share a bus, the Renodes side by side: in turn, three boards on a Renode each
@@ -446,6 +450,11 @@ class EmulatedBody:
         if torn is not None:
             return torn.closed_note()
         return '%d Renode boards (%s) closed, %d Renode stopped' % (self.boards, self.limb, self.renodes)
+
+    def disarm(self) -> None:
+        """Immediately disarm every emulated limb on FuSa STO / estop."""
+        for limb in self.limbs:
+            limb.disarm()
 
     def close(self, told=None):
         """Close every limb's boards in parallel and stop all Renode instances with aggregate progress."""

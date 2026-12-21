@@ -230,7 +230,7 @@ static bool tty_buffer(PyObject *o, int type_num, Py_ssize_t min_len, void **out
  * TTY_FULL where the styles hold `cap`, -1 where Python fails. */
 static int32_t tty_sid(const tty_lay_t *p, PyObject *style)
 {
-  const uint64_t key = (uint64_t)(uintptr_t)style;
+  const uint64_t key = quick_ptr_u64(style);
   uint64_t       at = (key * TTY_GOLDEN) >> p->shift;
   int32_t        sid;
 
@@ -553,12 +553,12 @@ PyObject *quick_tty_lay(PyObject *self, PyObject *const *args, Py_ssize_t n)
           && tty_buffer(args[8], NPY_UINT32, h * w, &glyph) && tty_buffer(args[9], NPY_UINT32, h * w, &key)
           && tty_buffer(args[10], NPY_UINT8, h, &ok) && tty_buffer(args[11], NPY_UINT8, w, &mark))
       {
-        const tty_lay_t p = {(const uint8_t *)bands, (const int32_t *)bounds, (uint64_t *)slots, (int32_t *)sids,
+        const tty_lay_t p = {quick_buf_cu8(bands), quick_buf_ci32(bounds), quick_buf_u64(slots), quick_buf_i32(sids),
                              (uint64_t)nslots - 1u, 64u - (unsigned)__builtin_ctzll((unsigned long long)nslots),
-                             args[6], (Py_ssize_t)(nslots / 2), w, (uint32_t)spinner, (uint32_t *)glyph,
-                             (uint32_t *)key, (uint8_t *)mark};
+                             args[6], (Py_ssize_t)(nslots / 2), w, (uint32_t)spinner, quick_buf_u32(glyph),
+                             quick_buf_u32(key), quick_buf_u8(mark)};
 
-        count = tty_rows(&p, args[0], h, (uint8_t *)ok);
+        count = tty_rows(&p, args[0], h, quick_buf_u8(ok));
       }
     }
     else

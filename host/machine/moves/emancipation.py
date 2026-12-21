@@ -67,7 +67,7 @@ def gate(xi, pts, room, soles, vcom, shares, loads, *, weight, left=None):
     (`soles` (2, n), 1 its own) not among them. The arithmetic `left`, `leave`'s C (`machine.law.motion.laid`), else
     numpy's; the edge its least reach's, picked here."""
     arithmetic = leave if left is None else left
-    eta, by_froude, by_anchors, by_margin, nm, reach = arithmetic(xi, pts, room, soles, vcom, shares, loads, weight)
+    eta, by_froude, by_anchors, by_margin, nm, reach = arithmetic(xi, (pts, room, soles), vcom, shares, loads, weight)
     return eta, (by_froude, by_anchors, by_margin, nm, U[reach.argmin(axis=1)])
 
 
@@ -148,7 +148,7 @@ def step(g, s, out, told, dt):
     kept, iota, om, xi = g.get('em_asked', asked)(was, g['sat'], told, out, c, v, floor)
     eta, parts, support = gated(g, s, told, floor, iota, loads, (xi, v, weight))
     eta, gamma, let_go, unanchored, let_cap, freed, held, rate, acc = g.get('em_released', released)(
-        was, iota, eta, kept, g['sat'], told, g['a'], g['y'], c, loads, fr, g['held_ref'], out, dt)
+        (was, iota, eta, kept, g['sat']), (told, g['a'], g['y'], c, loads), (fr, g['held_ref'], out), dt)
     g['emancipated'], g['unanchored'], g['let_cap'], g['freed'] = gamma, unanchored, let_cap, freed
     g['a'][modal.LET_GO] = let_go
     g['held_ref'][...] = held
@@ -266,9 +266,12 @@ def opened(g, s, ask, dt):
     robot's sit had it, the robot's released knees folded 146 -> 162 deg and its heels dragged the
     robot."""
     high, ref, posture, opening_, let_hold, hang = g.get('em_opening', opening)(
-        g['a'][modal.LET_GO], s['q'], g['fr'], g['a'], g['y'], g['out'], g['high'], g['emancipation']['iota'],
-        g['freed'], g['told'], g['sat'], ask['posture'], g['bend'], g['q_open'], g['posture'], g['q_lo'], g['q_hi'],
-        g['emancipated'], dt)
+        (g['a'][modal.LET_GO], g['emancipation']['iota'], g['freed'], g['emancipated']),
+        (s['q'], g['fr'], g['a'], g['y'], g['out']),
+        (g['high'], g['told'], g['sat']),
+        (ask['posture'], g['bend'], g['q_open'], g['posture']),
+        (g['q_lo'], g['q_hi']),
+        dt)
     g['high'] = high
     g['q_open'][...] = ref
     ask['posture'][...] = posture

@@ -67,7 +67,6 @@ static double dict_f64(PyObject *d, PyObject *k, double def, int *ok)
 
 /* ---- quick_twist_step: se2.step_physical_twist + wbh_twist_step in C ---------------- */
 
-typedef void (*twist_fn_t)(void *, void *, double, const void *, const void *, const void *);
 
 /* The twist's twelve indices into `w` (`nw` long) and `fr` (`nfr`), each with the room its value takes there. */
 static bool twist_idx(PyObject *idx_o, Py_ssize_t idx[12], npy_intp nw, npy_intp nfr)
@@ -197,7 +196,7 @@ PyObject *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if ((n == 8) && (PyDict_Check(args[5]) != 0) && (PyTuple_Check(args[4]) != 0) && (PyTuple_GET_SIZE(args[4]) == 12))
   {
-    const twist_fn_t fn = (twist_fn_t)(uintptr_t)PyLong_AsVoidPtr(args[0]);
+    const quick_twist_fn_t fn = quick_fn_twist(args[0]);
     void            *at = PyLong_AsVoidPtr(args[1]);
     void            *tp = PyLong_AsVoidPtr(args[2]);
     double          *w = quick_wf64(args[3], 1);
@@ -241,7 +240,6 @@ PyObject *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 /* ---- quick_touch_step: touch.step + wbh_touch_step in C ----------------------------- */
 
-typedef void (*touch_fn_t)(void *, void *, const void *, void *, double, double, double, const void *);
 
 /* Read velocity, asked, twist, active flag, and heading from `g` for `quick_touch_step`. */
 static bool touch_read(PyObject *g, const double **vel, double asked[3], double twist[3], double *tw_on,
@@ -288,7 +286,7 @@ PyObject *quick_touch_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if ((n == 5) && (PyDict_Check(args[3]) != 0))
   {
-    const touch_fn_t fn = (touch_fn_t)(uintptr_t)PyLong_AsVoidPtr(args[0]);
+    const quick_touch_fn_t fn = quick_fn_touch(args[0]);
     void            *at = PyLong_AsVoidPtr(args[1]);
     void            *tp = PyLong_AsVoidPtr(args[2]);
     PyObject        *g = args[3];
@@ -323,7 +321,6 @@ PyObject *quick_touch_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 /* ---- quick_waits_backs: waits.backs + wbh_wait_backs in C --------------------------- */
 
-typedef void (*backs_fn_t)(void *, void *, void *, int, void *, void *, void *, void *, void *, double, double, void *);
 
 /* The backs' five (start, end) pairs as a tuple, None where all five are none: NULL on an error, its exception set. */
 static PyObject *backs_told(const double all[12])
@@ -379,7 +376,7 @@ static bool backs_given(const void *a0, const void *a1, const void *a2, const vo
  * a time is not as it should be, NULL on an error. */
 static PyObject *backs_stepped(PyObject *const *args)
 {
-  const backs_fn_t fn = (backs_fn_t)(uintptr_t)PyLong_AsVoidPtr(args[0]);
+  const quick_backs_fn_t fn = quick_fn_backs(args[0]);
   void            *k = PyLong_AsVoidPtr(args[1]);
   void            *wp = PyLong_AsVoidPtr(args[2]);
   void            *a0 = PyLong_AsVoidPtr(args[3]);
@@ -407,7 +404,7 @@ static PyObject *backs_stepped(PyObject *const *args)
   {
     const npy_intp nrows = PyArray_DIM(quick_as_arr(tab_o), 0);
     const npy_intp ncols = PyArray_DIM(quick_as_arr(tab_o), 1);
-    const int      want_cols = *(const int *)wp;
+    const int      want_cols = *quick_buf_cint(wp);
     if ((nrows >= 0) && (nrows <= max_rows) && (nrows <= INT_MAX) && (want_cols > 0) && (ncols == want_cols)
         && ((nrows != 0) || (empty_t != NULL)))
     {
@@ -461,7 +458,6 @@ PyObject *quick_waits_backs(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 /* ---- quick_surety: motion.surety + wbh_imp_surety in C ------------------------------ */
 
-typedef double (*surety_fn_t)(void *, void *, double, double, double, double, void *);
 
 /* The surety `nc`, its vector and its probe laid in `g`, `nc` handed back: NULL on an error, its exception set. */
 static PyObject *surety_told(PyObject *g, PyObject *nc, const double vec[5])
@@ -512,7 +508,7 @@ PyObject *quick_surety(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if ((n == 6) && (PyDict_Check(args[3]) != 0))
   {
-    const surety_fn_t fn = (surety_fn_t)(uintptr_t)PyLong_AsVoidPtr(args[0]);
+    const quick_surety_fn_t fn = quick_fn_surety(args[0]);
     void             *k = PyLong_AsVoidPtr(args[1]);
     void             *sp = PyLong_AsVoidPtr(args[2]);
     PyObject         *g = args[3];

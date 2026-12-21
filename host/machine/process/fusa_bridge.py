@@ -100,10 +100,37 @@ class FuSaBridge:
         snap['rtu_frames'] = self.rtu_frames
         return snap
 
+    def supervise_state(self, state: Any, dt: float) -> tuple[dict[str, object], dict[str, Any]]:
+        """Step C11 FuSa supervision on `state` and return `(snapshot, supervised_state)` with clamped/STO targets."""
+        estop = int(bool(state.get('estop'))) if isinstance(state, dict) else 0
+        sto = self.step(dt, extract_targets(state, self.n_nodes), estop=estop)
+        snap = self.snapshot()
+        if not isinstance(state, dict):
+            return snap, {'estop': bool(sto), 'fusa_sto': bool(sto)}
+        supervised: dict[str, Any] = dict(state)
+        raw = self.sup.raw
+        angles = state.get('angles')
+        if isinstance(angles, dict) and angles:
+            clamped = {}
+            for i, (name, val) in enumerate(angles.items()):
+                clamped[name] = math.degrees(float(raw.out_pos[i])) if i < self.n_nodes else float(val)
+            supervised['angles'] = clamped
+        rotors = state.get('rotors')
+        if isinstance(rotors, (list, tuple)) and rotors:
+            clamped_r = []
+            for i, row in enumerate(rotors):
+                if isinstance(row, dict) and i < self.n_nodes:
+                    clamped_r.append(dict(row, ask=0.0 if sto else float(raw.out_pos[i])))
+                else:
+                    clamped_r.append(row)
+            supervised['rotors'] = type(rotors)(clamped_r)
+        supervised['estop'] = bool(sto) or bool(state.get('estop'))
+        supervised['fusa_sto'] = bool(sto)
+        return snap, supervised
+
     def step_state(self, state: Any, dt: float) -> dict[str, object]:
         """Extract joint/rotor targets from `state`, step C11 FuSa supervision, return snapshot."""
-        self.step(dt, extract_targets(state, self.n_nodes))
-        return self.snapshot()
+        return self.supervise_state(state, dt)[0]
 
 
 def extract_targets(state: Any, n_nodes: int) -> list[float]:

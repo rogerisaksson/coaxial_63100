@@ -51,7 +51,7 @@ enum
 /* The count of a runner's object fields (`fields`). */
 #define FIELDS 18
 
-typedef struct
+typedef struct quick_leaf_s
 {
   int        kind;
   Py_ssize_t a;
@@ -61,7 +61,7 @@ typedef struct
   PyObject  *path;
 } leaf_t;
 
-typedef struct
+typedef struct quick_frame_s
 {
   PyObject  *container;
   PyObject  *body;
@@ -70,7 +70,7 @@ typedef struct
   int        kind;
 } frame_t;
 
-typedef struct
+typedef struct quick_run_s
 {
   PyObject  *bound;
   PyObject  *body;
@@ -109,7 +109,7 @@ typedef struct
  * the runner holds that Bound, its body and its leaf: as a capsule, that cycle was hidden from the collector, and each
  * Bound laid outlived its world - with the robot's body it bound and that body's MuJoCo data, 34 MB a world laid
  * anew. */
-typedef struct
+typedef struct quick_runner_s
 {
   PyObject_HEAD
   run_t *r;

@@ -36,7 +36,7 @@ enum
   "scale", "residual", "hang", "hang_rate", "n", "soles_free", "soles", "rows_free", "lean", "hands"
 
 /* A stepper: the struct's memory and its step's C, each field's offset, and what the ask and the answer take. */
-typedef struct
+typedef struct quick_step_s
 {
   char      *k;                           /* the struct's memory, its step's C */
   int      (*step)(void *);

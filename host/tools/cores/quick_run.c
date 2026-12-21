@@ -129,8 +129,8 @@ static int fast_array_equal(PyObject *a, PyObject *v)
       {
         case NPY_DOUBLE:
         {
-          const double *da = (const double *)fa->data;
-          const double *dv = (const double *)fv->data;
+          const double *da = quick_fields_cf64(fa);
+          const double *dv = quick_fields_cf64(fv);
 
           for (npy_intp i = 0; (eq == 1) && (i < size); i++)
           {
@@ -317,7 +317,7 @@ static int headed(const run_t *r, PyObject *args)
 /* The walk (quick.walker's), a leaf of another layout laid by the Bound's `leaf`: 1, 0 the miss, 2 the slow, -1. */
 static int walked(const run_t *r, PyObject *args)
 {
-  const walk_t *w = PyCapsule_GetPointer(r->walk, "quick.walk");
+  const walk_t *w = quick_capsule_walk(r->walk);
   int           fits = (w != NULL) ? WALKING : -1;
   Py_ssize_t    at = 0;
 
@@ -408,7 +408,7 @@ static PyObject *made(const run_t *r, Py_ssize_t k, PyObject *flat, PyObject *ar
       v = PyArray_SimpleNew(l->nd, l->dims, NPY_BOOL);
       if (v != NULL)
       {
-        npy_bool *o = PyArray_DATA(quick_as_arr(v));
+        npy_bool *o = quick_arr_bool(quick_as_arr(v));
 
         for (npy_intp i = 0; i < PyArray_SIZE(quick_as_arr(v)); i++)
         {
@@ -451,7 +451,7 @@ static bool frame_room(run_t *r)
   if (!ok)
   {
     const Py_ssize_t next = (r->cap_frames > 0) ? (2 * r->cap_frames) : 16;
-    frame_t         *grown = (frame_t *)PyMem_Realloc(r->frames, (size_t)next * sizeof(*grown));
+    frame_t         *grown = quick_realloc_frames(r->frames, (size_t)next, sizeof(*grown));
 
     if (grown != NULL)
     {
@@ -602,12 +602,12 @@ static PyObject *called(run_t *r, const walk_t *w, PyObject *given)
   Py_BEGIN_ALLOW_THREADS
   if (r->returns != 0)
   {
-    bad = ((part_i)(uintptr_t)r->fn)(NULL, at, r->fixed[0], r->fixed[1], r->fixed[2], r->fixed[3], r->fixed[4],
-                                     r->fixed[5]);
+    bad = quick_call_part_i(r->fn, NULL, at, r->fixed[0], r->fixed[1], r->fixed[2], r->fixed[3], r->fixed[4],
+                            r->fixed[5]);
   }
   else
   {
-    ((part_v)(uintptr_t)r->fn)(NULL, at, r->fixed[0], r->fixed[1], r->fixed[2], r->fixed[3], r->fixed[4], r->fixed[5]);
+    quick_call_part_v(r->fn, NULL, at, r->fixed[0], r->fixed[1], r->fixed[2], r->fixed[3], r->fixed[4], r->fixed[5]);
   }
   Py_END_ALLOW_THREADS
   quick_walk_release(w);
@@ -646,7 +646,7 @@ static PyObject *called(run_t *r, const walk_t *w, PyObject *given)
 
 PyObject *quick_run_direct(PyObject *runner, PyObject *given)
 {
-  run_t    *r = ((runner_t *)runner)->r;
+  run_t    *r = quick_as_runner(runner)->r;
   PyObject *got = NULL;
 
   if ((r->bound != NULL) && (r->busy == 0))
@@ -654,7 +654,7 @@ PyObject *quick_run_direct(PyObject *runner, PyObject *given)
     const walk_t *w;
 
     r->busy = 1;
-    w = PyCapsule_GetPointer(r->walk, "quick.walk");
+    w = quick_capsule_walk(r->walk);
     if (w != NULL)
     {
       int fits = headed(r, given);

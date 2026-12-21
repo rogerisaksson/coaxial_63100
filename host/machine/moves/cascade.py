@@ -73,7 +73,7 @@ U = np.stack([libm.cos(np.arange(DIRECTIONS) * 2.0 * np.pi / DIRECTIONS),
 #: Supine/aloft leg release retention, vertical drop, pitch rate, and hip-height slew bounds.
 HELD_KEEP, ALOFT_DROP_M, RISE_PITCH_RATE = 0.85, 0.38, 0.05
 DOWN_LO_M, DOWN_HI_M, UP_TRIM_M, BED_BEND_ADD = 0.08, 0.42, 0.04, 0.15
-RELEASED_ARITY, OPENING_ARITY = 14, 19
+RELEASED_ARITY, OPENING_ARITY = 4, 6
 
 
 def smooth(x):
@@ -109,8 +109,9 @@ def intent(told, out):
     return np.maximum(nothing(told), window(impedance.LIMBS * lift(out), (0.0, poise.LIFT_EPS)))
 
 
-def leave(xi, pts, room, soles, vcom, shares, loads, weight):
+def leave(xi, support, vcom, shares, loads, weight):
     """`gate`'s arithmetic, of arrays alone: (eta, froude's, anchors', margin's, margin N m, the reach `reached`)."""
+    pts, room, soles = support
     froude = (vcom[0] * vcom[0] + vcom[2] * vcom[2]) / (modal.G * LEG_M)
     by_froude = libm.exp(-libm.sq(froude / FROUDE))
     own = shares[PLANTAR] * loads / np.maximum(loads.sum(), observer.TINY)
@@ -131,10 +132,13 @@ def asked(was, sat, told, out, com, vcom, floor):
     return kept, iota, om, com[[0, 2]] + vcom[[0, 2]] / om
 
 
-def released(was, iota, eta, kept, sat, told, a, y, com, loads, fr, held, out, dt):
+def released(gate_in, body_in, ref_in, dt):
     """`step`'s cascade, of arrays alone: (eta, gamma, let-go, unanchored, let-go caps, freed, the robot's
     legs' held references, rates and accelerations) - `eta` the physics' leave (`gate`), aloft or kept
     opened."""
+    was, iota, eta, kept, sat = gate_in
+    told, a, y, com, loads = body_in
+    fr, held, out = ref_in
     weight = fr[modal.WEIGHT]
     aloft = (1.0 - sat) * (y[modal.LOWEST] - com[1] > -ALOFT_DROP_M) * (was > SHED[0]) * (observer.said(told)[PLANTAR] < 0.10)
     eta = np.maximum(eta, np.maximum(kept, aloft))
@@ -208,11 +212,19 @@ def _placed(said, high, back):
                                / (2.0 * modal.SHANK * modal.THIGH), -1.0, 1.0)) / modal.FLEX[1]
 
 
-def opening(let, q, fr, a, y, out, high, iota, freed, told, sat, posture, bend, q_open, laid, q_lo, q_hi, emancipated,
-            dt):
+def _sensed_pitch(y, rot):
+    """Pelvis pitch as sensed from the IMU quaternion `y[modal.QUAT]` along `rot[modal.ALONG]`, rad."""
+    qw, qx, qj, qk = y[modal.QUAT][0], y[modal.QUAT][1], y[modal.QUAT][2], y[modal.QUAT][3]
+    up0, up1, up2 = 2.0 * (qx * qj - qw * qk), 1.0 - 2.0 * (qx * qx + qk * qk), 2.0 * (qj * qk + qw * qx)
+    return libm.arctan2(up0 * rot[modal.ALONG][0] + up1 * rot[modal.ALONG][1] + up2 * rot[modal.ALONG][2], up1)
+
+
+def opening(leg_in, state_in, env_in, posture_in, bounds_in, dt):
     """`opened`'s arithmetic, of arrays alone: (the robot's let-go legs' hip heights, its open chains'
     references, its posture's ask, its open chains' share of their stiffness, the robot's let-go legs'
     hold) - `posture` its ask's, `laid` its session's."""
+    (let, iota, freed, emancipated), (q, fr, a, y, out) = leg_in, state_in
+    (high, told, sat), (posture, bend, q_open, laid), (q_lo, q_hi) = env_in, posture_in, bounds_in
     rot = fr[modal.ROT].reshape(3, 3)
     leg = modal.hip_from_ankle(y, rot)
     # a leg the robot's text lifts AND drives (`:limb-back-m`) is placed: raised 4 cm a lift unit to the
@@ -252,9 +264,7 @@ def opening(let, q, fr, a, y, out, high, iota, freed, told, sat, posture, bend, 
     # robot's trunk with it off the robot's fists; by the legs' lift share the haul reloaded its soles and
     # the ask came back, round and round
     told_up = (1.0 - rising) * np.clip(told[DORSAL] / 0.10, 0.0, 1.0)
-    qw, qx, qj, qk = y[modal.QUAT][0], y[modal.QUAT][1], y[modal.QUAT][2], y[modal.QUAT][3]
-    up0, up1, up2 = 2.0 * (qx * qj - qw * qk), 1.0 - 2.0 * (qx * qx + qk * qk), 2.0 * (qj * qk + qw * qx)
-    sensed = libm.arctan2(up0 * rot[modal.ALONG][0] + up1 * rot[modal.ALONG][1] + up2 * rot[modal.ALONG][2], up1)
+    sensed = _sensed_pitch(y, rot)
     aim = (1.0 - told_up) * (fr[modal.PITCH0][0] + modal.PITCH_RAD * out[latent.REF][modal.PITCH]) + told_up * sensed
     hip = modal.FLEX[0] * (knee - lean + aim)
     ankle = (1.0 - bed) * modal.FLEX[2] * lean + bed * laid[modal.CHAIN[:, 2]]
@@ -277,7 +287,7 @@ def compiled():
     """Each kernel here its C (`tools.cores.bodied`), keyed as the robot's session holds it
     (`machine.law.motion.laid`)."""
     from tools.cores import bodied
-    return {'leave': bodied.on_shapes(leave, 'leave', tuple(range(8))),
+    return {'leave': bodied.on_shapes(leave, 'leave', tuple(range(6))),
             'em_asked': bodied.on_args(asked, 'em_asked', tuple(range(7))),
             'em_released': bodied.on_args(released, 'em_released', tuple(range(RELEASED_ARITY))),
             'em_opening': bodied.on_args(opening, 'em_opening', tuple(range(OPENING_ARITY)))}

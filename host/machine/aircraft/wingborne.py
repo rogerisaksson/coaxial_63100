@@ -171,7 +171,7 @@ def wing_substep(sky, lift, wx, wy, wz, dk, ab0, ab1, ab2):
     a0 = w.arm * w.stab * (q * uz - qd * w.arm * sp[0])
     a1 = -qd * w.area * (0.25 * w.span) ** 2 * sp[1]
     a2 = -w.arm * w.fin * (q * ux + qd * w.arm * sp[2])
-    substep(sky, 0.0, lift, wx, wy, wz, dk, ab0 + a0, ab1 + a1, ab2 + a2, lx, ly, lz, 0.0, 0.0, 0.0)
+    substep(sky, (0.0, lift, wx, wy, wz, dk, ab0 + a0, ab1 + a1, ab2 + a2, lx, ly, lz, 0.0, 0.0, 0.0))
 
 
 def run(wing, core, v_fwd, h, yaw, rate, up=math.inf):

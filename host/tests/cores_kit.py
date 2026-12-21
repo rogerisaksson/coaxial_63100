@@ -120,7 +120,8 @@ def check_aircraft_substeps(report):
         sky = cls()
         twin = trace_mj.twin(sky)
         comp = getattr(sky, attr)
-        args = tuple(float(x) for x in rng.normal(size=n_in))
+        packed = fn is quad.substep
+        args = (rng.normal(size=n_in),) if packed else tuple(float(x) for x in rng.normal(size=n_in))
         try:
             comp.wait(sky, *args)
         except (trace.Untraced, AssertionError, RuntimeError, OSError) as e:
@@ -129,7 +130,7 @@ def check_aircraft_substeps(report):
         trace_mj.copy_state(twin, sky)
         bad = 0
         for _ in range(40):
-            draw = tuple(float(x) for x in rng.normal(size=n_in))
+            draw = (rng.normal(size=n_in),) if packed else tuple(float(x) for x in rng.normal(size=n_in))
             comp(sky, *draw)
             fn(twin, *draw)
             bad += any(not same(getattr(sky.data, k), getattr(twin.data, k))

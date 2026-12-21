@@ -55,7 +55,9 @@ def _scene(q, kept=None):
     def asked(_was, _sat, _told, _out, _c, _v, _floor):
         return np.zeros(2), np.zeros(2), 3.0, np.zeros(2)
 
-    def released(_was, _iota, eta, _kept, sat, _told, _a, _y, _c, _loads, _fr, _held, out, _dt):
+    def released(gate_in, _body_in, ref_in, _dt):
+        _was, _iota, eta, _kept, sat = gate_in
+        _fr, _held, out = ref_in
         held = out[emancipation.REF_LEG] + 1.0     # read off `out`: a pass run twice shows
         return eta, np.full(2, sat), np.zeros(2), np.ones(2), np.zeros(2), np.zeros(2), held, held + 1.0, held + 2.0
 

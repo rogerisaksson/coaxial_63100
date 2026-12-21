@@ -17,12 +17,12 @@ static PyObject *K[KEYS];
 /* Field `f` of the struct's memory, at its offset, as the type the step's C lays there. */
 static inline int *fi(const step_t *t, int f)
 {
-  return (int *)&t->k[t->off[f]];
+  return quick_slot_int(t->k, (size_t)t->off[f]);
 }
 
 static inline double *fd(const step_t *t, int f)
 {
-  return (double *)&t->k[t->off[f]];
+  return quick_slot_f64(t->k, (size_t)t->off[f]);
 }
 
 int *quick_step_fi(const step_t *t, int f)
@@ -52,7 +52,7 @@ static void freed(step_t *t)
 
 static void dropped(PyObject *capsule)
 {
-  step_t *t = PyCapsule_GetPointer(capsule, "quick.step");
+  step_t *t = quick_capsule_step(capsule);
 
   if (t != NULL)
   {
@@ -255,8 +255,8 @@ static bool pointed(step_t *t, PyObject *kobj, PyObject *s)
     }
     if (ok)
     {
-      uint64_t       *words = &((uint64_t *)(void *)t->k)[t->pointed];
-      const uint64_t *off = (const uint64_t *)PyArray_DATA(offs);
+      uint64_t       *words = quick_slot_u64(t->k, (size_t)t->pointed);
+      const uint64_t *off = quick_arr_cu64(offs);
 
       for (Py_ssize_t i = 0; i < t->npointed; i++)
       {
@@ -427,7 +427,7 @@ static PyObject *answer(step_t *t, PyObject *b)
     {
       for (int i = 0; i < nd; i++)
       {
-        ((npy_bool *)PyArray_DATA(quick_as_arr(over)))[i] = (fi(t, F_OVER)[i] != 0) ? 1U : 0U;
+        quick_arr_bool(quick_as_arr(over))[i] = (fi(t, F_OVER)[i] != 0) ? 1U : 0U;
       }
     }
     PyObject *values[] = {copied(fd(t, F_TAU), 1, nd, 0), copied(fd(t, F_QACC), 1, nn, 0), bears, cop, over,
@@ -480,8 +480,8 @@ static bool laid(step_t *t, PyObject *const *args)
 {
   bool ok = false;
 
-  t->k = (char *)PyLong_AsVoidPtr(args[0]);
-  t->step = (int (*)(void *))(uintptr_t)PyLong_AsVoidPtr(args[1]);
+  t->k = quick_long_char(args[0]);
+  t->step = quick_fn_step(args[1]);
   for (int f = 0; f < FIELDS; f++)
   {
     t->off[f] = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[2], f));
@@ -495,7 +495,7 @@ static bool laid(step_t *t, PyObject *const *args)
     t->nd = *fi(t, F_ND);
     if (t->nd >= 0)
     {
-      t->spread = PyMem_Calloc((3U * (size_t)t->nd) + 1U, sizeof(double));
+      t->spread = quick_calloc_f64((3U * (size_t)t->nd) + 1U);
       ok = t->spread != NULL;
       if (!ok)
       {
@@ -529,7 +529,7 @@ PyObject *quick_stepper(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
     if (interned())
     {
-      t = PyMem_Calloc(1, sizeof(step_t));
+      t = quick_calloc_step(sizeof(step_t));
       if (t == NULL)
       {
         (void)PyErr_NoMemory();
@@ -615,7 +615,7 @@ PyObject *quick_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (n == 5)
   {
-    step_t *t = PyCapsule_GetPointer(args[0], "quick.step");
+    step_t *t = quick_capsule_step(args[0]);
 
     if (t != NULL)
     {

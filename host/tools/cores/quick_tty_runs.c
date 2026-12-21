@@ -24,11 +24,11 @@ static Py_ssize_t tty_at(const tty_ints_t *a, Py_ssize_t i)
   }
   else if (a->buf.itemsize == 8)
   {
-    at = (Py_ssize_t)((const int64_t *)a->buf.buf)[i];
+    at = (Py_ssize_t)quick_buf_ci64(a->buf.buf)[i];
   }
   else
   {
-    at = (Py_ssize_t)((const int32_t *)a->buf.buf)[i];
+    at = (Py_ssize_t)quick_buf_ci32(a->buf.buf)[i];
   }
   return at;
 }

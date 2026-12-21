@@ -99,7 +99,7 @@ static PyObject *view_row_f64(PyObject *base, const double *ptr, npy_intp cols)
   PyObject *v;
 
   Py_INCREF(quick_f64);
-  v = PyArray_NewFromDescr(&PyArray_Type, quick_f64, 1, &cols, NULL, (void *)(uintptr_t)ptr, NPY_ARRAY_CARRAY, NULL);
+  v = quick_new_f64_view(quick_f64, 1, &cols, ptr);
   if ((v != NULL) && (PyArray_SetBaseObject(quick_as_arr(v), Py_NewRef(base)) < 0))
   {
     Py_CLEAR(v);
@@ -182,7 +182,7 @@ enum
 /* The ask's length, the last of its places (modal.ASK): an activity is as long at the least. */
 #define MODAL_ASK 93
 
-typedef struct
+typedef struct quick_given_s
 {
   Py_ssize_t off[G_N_OFF];
   Py_ssize_t min_a;
@@ -206,7 +206,7 @@ typedef struct
 
 static void drop_given(PyObject *cap)
 {
-  given_t *c = PyCapsule_GetPointer(cap, "quick.given");
+  given_t *c = quick_capsule_given(cap);
 
   if (c != NULL)
   {
@@ -257,7 +257,7 @@ PyObject *quick_given_ctx(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if ((n == 3) && PyTuple_Check(args[0]) && (PyTuple_GET_SIZE(args[0]) == G_N_OFF))
   {
-    given_t *c = PyMem_Calloc(1U, sizeof(*c));
+    given_t *c = quick_calloc_given(sizeof(*c));
 
     if (c == NULL)
     {
@@ -297,8 +297,7 @@ static int given_reclined(const given_t *c, double borne, PyObject *y_obj, PyObj
     PyObject *rot;
 
     Py_INCREF(quick_f64);
-    rot = PyArray_NewFromDescr(&PyArray_Type, quick_f64, 2, rdims, NULL, (void *)(uintptr_t)&fr[c->off[G_ROT]],
-                               NPY_ARRAY_CARRAY, NULL);
+    rot = quick_new_f64_view(quick_f64, 2, rdims, &fr[c->off[G_ROT]]);
     if (rot == NULL)
     {
       rc = -1;
@@ -549,7 +548,7 @@ PyObject *quick_given(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if (n == 12)
   {
-    const given_t *c = PyCapsule_GetPointer(args[0], "quick.given");
+    const given_t *c = quick_capsule_given(args[0]);
 
     if (c != NULL)
     {

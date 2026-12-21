@@ -227,7 +227,7 @@ static bool held_hits(PyArrayObject *plan_a, const held_t *h, npy_intp nlat, npy
   const double    *lat = h->lat;
   const double    *obs_f = h->obs_f;
   const npy_intp   nplan = PyArray_DIM(plan_a, 0);
-  const npy_int32 *plan = (const npy_int32 *)PyArray_DATA(plan_a);
+  const npy_int32 *plan = quick_arr_ci32(plan_a);
   bool             ok = true;
 
   for (npy_intp j = 0; ok && (j < nplan); j++)

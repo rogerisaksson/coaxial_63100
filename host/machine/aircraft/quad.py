@@ -185,11 +185,13 @@ def mjcf(things=(), geoms=None, pos=None, mass=None, inertia=None):
                                        + tuple(inertia) + (geoms,)))
 
 
-def substep(sky, fx_b, fy_b, wx, wy, wz, dk, ab0, ab1, ab2, px, py, pz, tx, ty, tz):
-    """One STEP_S MuJoCo substep on `sky`: body forces `(fx_b, fy_b, 0)`, body torques
-    `(ab0, ab1, ab2)`, drag factor `dk` in wind `(wx, wy, wz)` and world wrench offset
-    `(px, py, pz, tx, ty, tz)` into `xfrc_applied`, then `mj_step`."""
+def substep(sky, u):
+    """One STEP_S MuJoCo substep on `sky` from packed 15-float vector `u` = (fx_b, fy_b,
+    wx, wy, wz, dk, ab0, ab1, ab2, px, py, pz, tx, ty, tz) into `xfrc_applied`, then `mj_step`."""
     np, xm, qv, xf = sky._np, sky._xmat, sky._vel, sky._xfrc
+    fx_b, fy_b, wx, wy, wz, dk = u[0], u[1], u[2], u[3], u[4], u[5]
+    ab0, ab1, ab2 = u[6], u[7], u[8]
+    px, py, pz, tx, ty, tz = u[9], u[10], u[11], u[12], u[13], u[14]
     vx, vy, vz = qv[0] - wx, qv[1] - wy, qv[2] - wz
     dr = dk * np.sqrt(vx * vx + vy * vy + vz * vz)
     xf[0] = fy_b * xm[1] + fx_b * xm[0] - dr * vx + px
@@ -224,7 +226,8 @@ class Sky:
         for g in self._field:
             self.model.geom_contype[g] = self.model.geom_conaffinity[g] = 0
         self._viewed()
-        self._step = bodied.on_body(substep, 'substep', tuple(range(1, 16)))
+        self._u = self._np.empty(15)
+        self._step = bodied.on_body(substep, 'substep', (1,))
         self._mj.mj_forward(self.model, self.data)
 
     def _named(self, touch):
@@ -312,7 +315,11 @@ class Sky:
                  px=0.0, py=0.0, pz=0.0, tx=0.0, ty=0.0, tz=0.0):
         """One STEP_S MuJoCo substep under body forces `(fx_b, fy_b, 0)`, body torques
         `(ab0, ab1, ab2)`, drag factor `dk` in wind `(wx, wy, wz)`, and world wrench offset."""
-        self._step(self, fx_b, fy_b, wx, wy, wz, dk, ab0, ab1, ab2, px, py, pz, tx, ty, tz)
+        u = self._u
+        u[0], u[1], u[2], u[3], u[4], u[5] = fx_b, fy_b, wx, wy, wz, dk
+        u[6], u[7], u[8] = ab0, ab1, ab2
+        u[9], u[10], u[11], u[12], u[13], u[14] = px, py, pz, tx, ty, tz
+        self._step(self, u)
         if self.data.ncon and self.hit is None:
             self.hit = self._struck(self.data)
 

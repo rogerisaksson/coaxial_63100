@@ -8,6 +8,7 @@
 #define NPY_NO_DEPRECATED_API NPY_2_0_API_VERSION
 #include <numpy/arrayobject.h>
 
+#include "quick_abi.h"
 #include "wbc_libm_arc.h"
 
 #include <stdint.h>
@@ -53,16 +54,15 @@ static int number(PyObject *x, double *v)
 /* Whether `x` is an ndarray itself of native float64, of a dimension and more and an int32 of elements. */
 static int float64_array(PyObject *x)
 {
-  PyArrayObject *a = (PyArrayObject *)x;
+  PyArrayObject *a = quick_as_arr(x);
 
-  return PyArray_CheckExact(x) && (PyArray_TYPE(a) == (int)NPY_DOUBLE) && PyArray_ISNOTSWAPPED(a)
-         && (PyArray_NDIM(a) > 0) && (PyArray_SIZE(a) <= INT32_MAX);
+  return (quick_arr_is_f64_exact(x) != 0) && (PyArray_NDIM(a) > 0) && (PyArray_SIZE(a) <= INT32_MAX);
 }
 
 /* Whether `x` is a float64 array (`float64_array`) in C's order. */
 static int laid_array(PyObject *x)
 {
-  return float64_array(x) && PyArray_IS_C_CONTIGUOUS((PyArrayObject *)x);
+  return (float64_array(x) != 0) && PyArray_IS_C_CONTIGUOUS(quick_as_arr(x));
 }
 
 /* `x` as C runs it, a new reference: itself where laid, a float64 array strided - a column's view, a transpose's rows -
@@ -74,11 +74,11 @@ static PyArrayObject *ordered(PyObject *x)
 
   if (laid_array(x) != 0)
   {
-    out = (PyArrayObject *)Py_NewRef(x);
+    out = quick_as_arr(Py_NewRef(x));
   }
   else if (float64_array(x) != 0)
   {
-    out = (PyArrayObject *)PyArray_NewCopy((PyArrayObject *)x, NPY_CORDER);
+    out = quick_arr_copy_c(x);
   }
   else
   {
@@ -90,7 +90,7 @@ static PyArrayObject *ordered(PyObject *x)
 /* A new float64 array of `a`'s shape, or NULL. */
 static PyArrayObject *shaped(PyArrayObject *a)
 {
-  return (PyArrayObject *)PyArray_SimpleNew(PyArray_NDIM(a), PyArray_DIMS(a), NPY_DOUBLE);
+  return quick_as_arr(PyArray_SimpleNew(PyArray_NDIM(a), PyArray_DIMS(a), NPY_DOUBLE));
 }
 
 static PyObject *elsewhere(const char *name, PyObject *x, PyObject *y)
@@ -120,10 +120,10 @@ static PyObject *run_one(run1_t run, const char *name, PyObject *x)
 
     if (made != NULL)
     {
-      run((const double *)PyArray_DATA(a), (double *)PyArray_DATA(made), (int32_t)PyArray_SIZE(a));
+      run(quick_arr_cf64(a), quick_arr_f64(made), (int32_t)PyArray_SIZE(a));
     }
     Py_DECREF(a);
-    out = (PyObject *)made;
+    out = quick_arr_as_obj(made);
   }
   else
   {
@@ -237,8 +237,8 @@ static PyObject *lq_sincos(PyObject *self, PyObject *x)
 
       if ((sines != NULL) && (cosines != NULL))
       {
-        wbc_libm_sincos((const double *)PyArray_DATA(a), (double *)PyArray_DATA(sines),
-                        (double *)PyArray_DATA(cosines), (int32_t)PyArray_SIZE(a));
+        wbc_libm_sincos(quick_arr_cf64(a), quick_arr_f64(sines),
+                        quick_arr_f64(cosines), (int32_t)PyArray_SIZE(a));
         Py_DECREF(a);
         out = Py_BuildValue("(NN)", sines, cosines);
       }
@@ -264,7 +264,7 @@ static PyObject *lq_sincos(PyObject *self, PyObject *x)
 /* Whether two laid arrays are of one shape. */
 static int alike(PyArrayObject *a, PyArrayObject *b)
 {
-  return (PyArray_NDIM(a) == PyArray_NDIM(b)) && PyArray_CompareLists(PyArray_DIMS(a), PyArray_DIMS(b), PyArray_NDIM(a));
+  return quick_arr_same_shape(a, b);
 }
 
 /* `x` as C runs it (`ordered`), a number spread to `like`'s shape (each a new reference); NULL where it is neither -
@@ -281,7 +281,7 @@ static PyArrayObject *spread(PyObject *x, PyArrayObject *like)
       out = shaped(like);
       if (out != NULL)
       {
-        double        *to = (double *)PyArray_DATA(out);
+        double        *to = quick_arr_f64(out);
         const npy_intp n = PyArray_SIZE(out);
 
         for (npy_intp i = 0; i < n; i++)
@@ -298,7 +298,7 @@ static PyArrayObject *spread(PyObject *x, PyArrayObject *like)
  * error where it takes neither. */
 static PyObject *run_two(run2_t run, PyObject *x, PyObject *y)
 {
-  PyArrayObject *like = float64_array(x) ? (PyArrayObject *)x : (float64_array(y) ? (PyArrayObject *)y : NULL);
+  PyArrayObject *like = (float64_array(x) != 0) ? quick_as_arr(x) : ((float64_array(y) != 0) ? quick_as_arr(y) : NULL);
   PyArrayObject *out = NULL;
 
   if (like != NULL)
@@ -311,14 +311,14 @@ static PyObject *run_two(run2_t run, PyObject *x, PyObject *y)
       out = shaped(like);
       if (out != NULL)
       {
-        run((const double *)PyArray_DATA(a), (const double *)PyArray_DATA(b), (double *)PyArray_DATA(out),
+        run(quick_arr_cf64(a), quick_arr_cf64(b), quick_arr_f64(out),
             (int32_t)PyArray_SIZE(like));
       }
     }
     Py_XDECREF(a);
     Py_XDECREF(b);
   }
-  return (PyObject *)out;
+  return quick_arr_as_obj(out);
 }
 
 /* Two numbers' own call (`own`, inlined), else a run of two (`run_two`), else Python's way; NULL, its error set,

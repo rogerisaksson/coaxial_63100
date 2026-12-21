@@ -418,7 +418,7 @@ PyObject *quick_somatic_asked(PyObject *self, PyObject *const *args, Py_ssize_t 
   if ((n == 15) && (PyDict_Check(args[0]) != 0) && (PyDict_Check(args[1]) != 0) && (PyDict_Check(args[4]) != 0)
       && PyTuple_Check(args[12]) && (PyTuple_GET_SIZE(args[12]) == 6))
   {
-    const int *nc_ptr = (const int *)PyLong_AsVoidPtr(args[11]);
+    const int *nc_ptr = quick_long_cint(args[11]);
     som_t      st = {args, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                      NULL, NULL, NULL, NULL, NULL, NULL, NULL};
 

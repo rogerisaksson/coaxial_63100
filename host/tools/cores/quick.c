@@ -86,7 +86,7 @@ void quick_walk_release(const walk_t *w)
 
 static void dropped(PyObject *capsule)
 {
-  walk_t *w = PyCapsule_GetPointer(capsule, "quick.walk");
+  walk_t *w = quick_capsule_walk(capsule);
 
   if (w != NULL)
   {
@@ -103,13 +103,13 @@ static PyObject *walk_laid(PyObject *keys, const int64_t *rows, Py_ssize_t count
                            const uint64_t *own_at)
 {
   const size_t slots = (size_t)((count > 0) ? count : 1);
-  walk_t      *w = PyMem_Calloc(1, sizeof *w);
+  walk_t      *w = quick_calloc_walk(sizeof *w);
   PyObject    *capsule = NULL;
 
   if (w != NULL)
   {
-    w->rows = PyMem_Malloc(slots * WIDTH * sizeof *w->rows);
-    w->held = PyMem_Calloc(slots, sizeof *w->held);
+    w->rows = quick_malloc_i64(slots * WIDTH);
+    w->held = quick_calloc_objs(slots);
   }
   if ((w != NULL) && (w->rows != NULL) && (w->held != NULL))
   {
@@ -159,11 +159,11 @@ PyObject *quick_context(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if ((n == 9) && (PyTuple_Check(args[2]) != 0))
   {
-    const int64_t   *rows = PyLong_AsVoidPtr(args[0]);
+    const int64_t   *rows = quick_long_ci64(args[0]);
     const Py_ssize_t count = PyLong_AsSsize_t(args[1]);
-    uint64_t        *words = PyLong_AsVoidPtr(args[3]);
-    double          *scalars = PyLong_AsVoidPtr(args[4]);
-    const uint64_t  *own_at = PyLong_AsVoidPtr(args[5]);
+    uint64_t        *words = quick_long_u64(args[3]);
+    double          *scalars = quick_long_f64(args[4]);
+    const uint64_t  *own_at = quick_long_cu64(args[5]);
     const Py_ssize_t nwords = PyLong_AsSsize_t(args[6]);
     const Py_ssize_t nscalars = PyLong_AsSsize_t(args[7]);
     const Py_ssize_t nplaces = PyLong_AsSsize_t(args[8]);
@@ -246,14 +246,14 @@ static int owned_array(double *own, npy_intp n, PyObject *a)
     case NPY_INT64:
       for (npy_intp i = 0; i < n; i++)
       {
-        own[i] = (double)((const npy_int64 *)f->data)[i];
+        own[i] = (double)quick_fields_ci64(f)[i];
       }
       laid_in = 1;
       break;
     case NPY_INT32:
       for (npy_intp i = 0; i < n; i++)
       {
-        own[i] = (double)((const npy_int32 *)f->data)[i];
+        own[i] = (double)quick_fields_ci32(f)[i];
       }
       laid_in = 1;
       break;
@@ -314,7 +314,7 @@ static int laid_leaf(const walk_t *w, const int64_t *row, PyObject *a)
       }
       if (shaped)
       {
-        w->words[row[SLOT]] = (uint64_t)(uintptr_t)f->data;
+        w->words[row[SLOT]] = quick_ptr_u64(f->data);
         done = 1;
       }
     }
@@ -337,7 +337,7 @@ PyObject *quick_walk(PyObject *self, PyObject *const *args, Py_ssize_t n)
   (void)self;
   if ((n == 3) && ((PyTuple_Check(args[0]) != 0) || (PyList_Check(args[0]) != 0)))
   {
-    const walk_t    *w = PyCapsule_GetPointer(args[1], "quick.walk");
+    const walk_t    *w = quick_capsule_walk(args[1]);
     const Py_ssize_t start = PyLong_AsSsize_t(args[2]);
     if ((w != NULL) && (start >= 0))
     {
@@ -483,11 +483,11 @@ PyObject *quick_call(PyObject *self, PyObject *const *args, Py_ssize_t n)
         Py_BEGIN_ALLOW_THREADS
         if (p[1] != NULL)
         {
-          r = ((part_i)(uintptr_t)p[0])(p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+          r = quick_call_part_i(p[0], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
         }
         else
         {
-          ((part_v)(uintptr_t)p[0])(p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+          quick_call_part_v(p[0], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
         }
         Py_END_ALLOW_THREADS
         out = PyLong_FromLong(r);
