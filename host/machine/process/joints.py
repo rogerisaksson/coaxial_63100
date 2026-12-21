@@ -64,6 +64,12 @@ KEPT = {'legs': tuple(j for j in figure.JOINTS if any(k in j for k in ('hip', 'k
         'trunk': ('spine_roll', 'spine', 'waist', 'neck', 'head')}
 #: The robot's programs: beats of (name, s, {joint: deg}).
 PROGRAMS = {
+    'bed_side_entry': (
+        ('pull', 1.0, both(shoulder=28.0, elbow=0.0, hip=-28.0, knee=45.0, ankle=0.0)),
+        ('recline', 1.2, {'spine': 0.0, 'waist': 0.0, 'neck': 0.0, **both(shoulder=0.0, elbow=6.0, hip=-10.0, knee=18.0, ankle=0.0)}),
+        ('lift', 1.1, both(hip=-78.0, knee=118.0, ankle=0.0)),
+        ('plant', 1.0, both(hip=-56.0, knee=142.0, ankle=0.0, hip_roll=0.0, hip_yaw=0.0)),
+    ),
     'bed_pull': (('pull', 0.65, both(shoulder=30.0, elbow=0.0, hip=-75.0, knee=30.0, ankle=0.0)),
                  ('lie', 1.3, both(shoulder=0.0, elbow=5.0, hip=-10.0, knee=15.0)),
                  ('up', 0.6, both(hip=-75.0, knee=6.0)),

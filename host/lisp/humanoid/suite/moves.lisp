@@ -106,23 +106,23 @@
               (:name :pull :ends :pulled :next :lie :again :lie
                :goals (:shoulder [30.0 83.0] :elbow [0.0 30.0] :hip [-10.0 22.0] :knee [30.0 114.0] :ankle [0.0 46.0]))
               (:name :lie :ends :lying :next :up :again :up
-               :goals (:shoulder [0.0 23.0] :elbow [5.0 4.0] :hip [-10.0 50.0] :knee [15.0 12.0]))
-              (:name :up :ends :reached :next :fold :again :fold :goals (:hip [-75.0 108.0] :knee [110.0 150.0]))
-              (:name :fold :ends :reached :next :lower :again :lower :goals (:knee [150.0 288.0]))
+               :goals (:shoulder [0.0 40.0] :elbow [5.0 45.0] :hip [-10.0 50.0] :knee [15.0 45.0]))
+              (:name :up :ends :reached :next :fold :again :fold :goals (:hip [-75.0 90.0] :knee [110.0 115.0]))
+              (:name :fold :ends :reached :next :lower :again :lower :goals (:knee [146.0 120.0]))
               (:name :lower :ends :reached :next :shove :again :shove :goals (:hip [-60.0 50.0]))
               (:name :shove :ends :reached :next :stretch :again :stretch :goals (:hip [-35.0 42.0] :knee [100.0 83.0]))
               (:name :stretch :ends :stilled :next :straight :again :draw :with [trunk]
-               :goals (:knee [6.0 313.0] :hip [-3.0 107.0]))
+               :goals (:knee [10.0 125.0] :hip [-5.0 85.0]))
               (:name :draw :ends :reached :next :bridge :again :bridge :with [square]
-               :goals (:hip [-56.0 133.0] :knee [146.0 350.0]))
+               :goals (:hip [-56.0 95.0] :knee [146.0 135.0]))
               (:name :plant :ends :reached :next :bridge :again :bridge :with [square]
-               :goals (:hip [-56.0 25.0] :knee [146.0 95.0]))
-              (:name :bridge :ends :reached :next :push :again :push :goals (:hip [0.0 88.0] :knee [118.0 48.0]))
+               :goals (:hip [-56.0 35.0] :knee [146.0 95.0]))
+              (:name :bridge :ends :reached :next :push :again :push :goals (:hip [0.0 75.0] :knee [118.0 48.0]))
               (:name :push :ends :middle :next :set :again :set :goals (:hip [0.0 7.0] :knee [88.0 30.0]))
               (:name :set :ends :stilled :next :straight :again :plant :counts true
                :goals (:hip [-46.0 70.0] :knee [108.0 20.0 :least]))
               (:name :straight :ends :reached :next :done :again :done :with [trunk square]
-               :goals (:knee [6.0 255.0] :hip [-3.0 108.0]))
+               :goals (:knee [6.0 120.0] :hip [-3.0 80.0]))
               (:name :done :ends :reached :next :done :again :done)])))
 
 ;; The robot's way up onto a seat too high for its feet, from its front edge, the robot's fists on it beside the

@@ -198,41 +198,42 @@ def test_doorway_arm_yields_and_the_robot_walks_on(report):
 
 
 def test_chair_and_bed_seated_and_rising(report):
-    """Seated on the chair by its text, the seat bears more of the robot than its soles do (`y[PROP]`
-    over its soles' share), and told the rise it stands on its soles (`sum(loads) >=
-    0.85 * weight`); told to lie on the bed by its text it bears the robot's reclined and it stays."""
-    from machine.moves import leap
+    """Chair sits and rises onto soles; bed long/short side reclines with raised feet and calm rates."""
     from machine.law import modal
+    from machine.senses import edge
     from machine.world import physics
     from machine.process import worker
     physics.ROOM, physics.SIGHT = 0.0, 0.0
 
-    def seated(scene, told):
+    def settled(scene, told, hold_s=6.0):
         s = worker.session()
         worker.apply(s, {'scenario': scene})
         g = s['g']
         _run(s, 1.0)
         worker.apply(s, told)
-        _run(s, 6.0)
-        weight = float(g['fr'][modal.WEIGHT])
-        down = tuple(bool(h <= leap.TOUCH_M) for h in g['y'][modal.LOWEST] - g['fr'][modal.FLOOR])
-        return s, g, weight, float(g['y'][modal.PROP]), sum(g['loads']) / weight, down
+        qd = 0.0
+        for _ in range(int(round(hold_s / worker.DT))):
+            worker.stepped(s)
+            p = g.get('played')
+            if p is not None and p.get('at') is not None:
+                qd = max(qd, float(max(abs(x) for x in g['sense'][edge.QD])))
+        w, d = float(g['fr'][modal.WEIGHT]), g['world'].data
+        fy = tuple(float(d.xpos[g['world'].model.body(n).id, 1]) for n in ('left_foot', 'right_foot'))
+        return s, g, w, float(g['y'][modal.PROP]), sum(g['loads']) / w, fy, math.degrees(qd)
 
-    s, g, weight, prop_sat, soles_sat, down = seated('chair_behind', {'say': 'sit_chair'})
+    s, g, w, prop, soles, _fy, _qd = settled('chair_behind', {'say': 'sit_chair'})
     worker.apply(s, {'say': 'rise_chair'})
-    _flips, stand_t = _run(s, 6.0, until='stand')
+    _flips, st = _run(s, 6.0, until='stand')
     _run(s, 1.0)
-    soles_end = sum(g['loads']) / weight
-    report.check('chair: the seat bears %.2f of the robot, its soles %.2f, both on the floor %s; told to rise it stands (%.2f on soles)'
-                 % (prop_sat, soles_sat, down, soles_end),
-                 prop_sat > soles_sat and stand_t is not None and soles_end >= 0.85 and s['fallen_at'] is None,
-                 'prop=%.2f soles=%.2f down=%s stand=%s soles_end=%.2f fallen=%s'
-                 % (prop_sat, soles_sat, down, stand_t, soles_end, s['fallen_at']))
-    s, g, weight, prop_sat, soles_sat, down = seated('bed_behind', {'say': 'lie_bed'})
-    report.check('bed: by its text the bed bears %.2f of the robot\'s reclined, its soles %.2f on the floor %s, and it stays on it'
-                 % (prop_sat, soles_sat, down),
-                 prop_sat > 0.0 and s['fallen_at'] is None,
-                 'prop=%.2f soles=%.2f down=%s fallen=%s' % (prop_sat, soles_sat, down, s['fallen_at']))
+    end = sum(g['loads']) / w
+    report.check('chair sits (%.2f vs %.2f) and rises (%.2f)' % (prop, soles, end),
+                 prop > soles and st is not None and end >= 0.85 and s['fallen_at'] is None,
+                 (prop, soles, st, end, s['fallen_at']))
+    for label, scene, hold_s in (('long', 'bed_behind', 15.0), ('short', 'bed_foot_behind', 19.0)):
+        s, g, w, prop, soles, fy, qd = settled(scene, {'say': 'lie_bed'}, hold_s)
+        report.check('bed %s: prop %.2f soles %.2f feet %s qd %.0f' % (label, prop, soles, tuple(round(y, 2) for y in fy), qd),
+                     prop >= 0.70 and prop + soles >= 0.90 and min(fy) >= 0.40 and 0.0 < qd <= 180.0 and s['fallen_at'] is None,
+                     (prop, soles, fy, qd, s['fallen_at']))
 
 
 def test_viewport_f_errands_chair_bed_and_door(report):
