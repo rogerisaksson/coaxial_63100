@@ -382,15 +382,14 @@ jobs:
           path: .cache/compiled
           key: meshes-${{ github.run_id }}
 
-  # Watch for macOS MacCloud queue stalls once the host jobs free free-tier slots: if every non-macOS job completed
-  # and macOS jobs stay queued with zero steps while free-tier slots are open, cancel the stuck queue so
-  # runner_guard.yml retries on the alternate Apple Silicon pool (macos-15). When the account's own free-tier slots
-  # are saturated, wait in place rather than thrashing.
+  # Watch for macOS MacCloud queue stalls and pure runner-acquisition drops once the host jobs finish: runner_guard.yml
+  # is dispatched only when a stall or runner drop occurs (never when gate is green), and completed runner-guard runs
+  # are pruned automatically. When the account's own free-tier slots are saturated, wait in place rather than thrashing.
   guard:
     if: ${{ !inputs.probe && (github.run_attempt == '1' || github.run_attempt == '2') }}
     needs: [workflow, host]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: write
