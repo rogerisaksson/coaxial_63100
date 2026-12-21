@@ -161,13 +161,49 @@ def bus_joint_names(buses: Any = BUS_ORDER) -> tuple[str, ...]:
     return tuple(joint for bus in buses for joint in BUS_JOINTS.get(bus, ()))
 
 
+def anatomical_bounds(joints: Any) -> tuple[list[float], list[float], list[float], list[float]]:
+    """Return `(pos_lo, pos_hi, slew_max, safe_pos)` (rad, rad/s) from `drives.travel` and `figure.stand`."""
+    from machine.body import drives, figure
+    bound, slew_floor = DEFAULT_POS_BOUND_RAD, DEFAULT_SLEW_MAX_RAD_S
+    pos_lo, pos_hi, slew_max, safe_pos = [], [], [], []
+    stand = figure.stand()
+    for joint in joints:
+        span = drives.travel(joint)
+        lo = math.radians(float(span[0])) if span is not None else -bound
+        hi = math.radians(float(span[1])) if span is not None else bound
+        pos_lo.append(lo)
+        pos_hi.append(hi)
+        spd = slew_floor if drives.passive(joint) is not None else math.radians(drives.speed(joint))
+        slew_max.append(max(slew_floor, spd))
+        safe_pos.append(max(lo, min(hi, math.radians(float(stand.get(joint, 0.0))))))
+    return pos_lo, pos_hi, slew_max, safe_pos
+
+
+def for_joints(joints: Any, *, watchdog_s: float = DEFAULT_WATCHDOG_S,
+               max_stale: int = DEFAULT_MAX_STALE, pos_lo: Any = None, pos_hi: Any = None,
+               slew_max: Any = None, kp_max: Any = None, lim_max: Any = None) -> FuSaBridge:
+    """Build a `FuSaBridge` bounded to each joint's `drives.travel` limits and `figure.stand` safe pose."""
+    names = tuple(str(j) for j in joints)
+    lo, hi, slew, home = anatomical_bounds(names)
+    bridge = FuSaBridge(len(names), watchdog_s=watchdog_s, max_stale=max_stale,
+                        pos_lo=lo if pos_lo is None else pos_lo,
+                        pos_hi=hi if pos_hi is None else pos_hi,
+                        slew_max=slew if slew_max is None else slew_max,
+                        kp_max=kp_max, lim_max=lim_max, joint_names=names)
+    raw = bridge.sup.raw
+    for i in range(bridge.n_nodes):
+        raw.safe_pos[i] = home[i]
+        raw.out_pos[i] = home[i]
+    bridge.heartbeat()
+    return bridge
+
+
 def for_buses(buses: Any = BUS_ORDER, *, watchdog_s: float = DEFAULT_WATCHDOG_S,
               max_stale: int = DEFAULT_MAX_STALE, pos_lo: Any = None, pos_hi: Any = None,
               slew_max: Any = None, kp_max: Any = None, lim_max: Any = None) -> FuSaBridge:
-    """Build a `FuSaBridge` with `n_nodes` slots mapped explicitly to the `SIMULATED_BUSES` joint names."""
-    names = bus_joint_names(buses)
-    return FuSaBridge(len(names), watchdog_s=watchdog_s, max_stale=max_stale, pos_lo=pos_lo, pos_hi=pos_hi,
-                      slew_max=slew_max, kp_max=kp_max, lim_max=lim_max, joint_names=names)
+    """Build a `FuSaBridge` with `n_nodes` slots mapped to `SIMULATED_BUSES` joints and anatomical bounds."""
+    return for_joints(bus_joint_names(buses), watchdog_s=watchdog_s, max_stale=max_stale,
+                      pos_lo=pos_lo, pos_hi=pos_hi, slew_max=slew_max, kp_max=kp_max, lim_max=lim_max)
 
 
 def extract_targets(state: Any, n_nodes: int, joint_names: Any = None) -> list[float]:

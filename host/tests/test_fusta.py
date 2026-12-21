@@ -409,9 +409,10 @@ def test_fusta_server_emu_and_fusa_clamp(report):
                  opened_ports == ['emulator://'] and remote_info_ok and clamped_ok and sto_ok and closed[0],
                  (opened_ports, cli.emu_info, len(synced), disarms[0], closed[0]))
 
-    # Verify default bus-mapped FuSaBridge keeps n_nodes=20 and maps slots explicitly to LA/LL/RL/RA/AX joints
-    # from SIMULATED_BUSES even when state['angles'] has 25+ keys in arbitrary order.
+    # Verify default bus-mapped FuSaBridge keeps n_nodes=20, maps slots explicitly to LA/LL/RL/RA/AX joints
+    # from SIMULATED_BUSES, enforces per-joint drives.travel anatomical bounds, and freezes at figure.stand on NaN/STO.
     from coaxial.simulated.link import SIMULATED_BUSES
+    from machine.body import drives, figure
     from terminal import boards as _boards
     expected_bus_names = tuple(
         _boards._JOINT_NAMES.get(raw, raw)
@@ -420,21 +421,28 @@ def test_fusta_server_emu_and_fusa_clamp(report):
         for raw in (SIMULATED_BUSES[bus][1][unit][2].replace(' ', '_'),)
     )
     bus_bridge = fusa_bridge.for_buses(watchdog_s=2.0, slew_max=[1000.0] * 20)
-    bus_bridge.heartbeat()
     names = fusa_bridge.bus_joint_names()
+    stand = figure.stand()
     raw_angles = {'extra_%d' % i: 400.0 for i in range(10)}
     for j in names:
-        raw_angles[j] = 10.0
+        raw_angles[j] = float(stand.get(j, 0.0))
     raw_angles['spine'] = 500.0
     raw_angles['head'] = -500.0
+    raw_angles['left_knee'] = float('nan')
     _snap, sup_st = bus_bridge.supervise_state({'t': 0.1, 'angles': raw_angles}, 0.01)
+    sp_span, hd_span = drives.travel('spine'), drives.travel('head')
+    sp_hi = float(sp_span[1]) if sp_span is not None else 180.0
+    hd_lo = float(hd_span[0]) if hd_span is not None else -180.0
+    lk_home = float(stand.get('left_knee', 0.0))
     bus_map_ok = (bus_bridge.n_nodes == 20 and names == expected_bus_names
-                  and abs(sup_st['angles']['spine'] - 180.0) < 1e-6
-                  and abs(sup_st['angles']['head'] + 180.0) < 1e-6
+                  and abs(sup_st['angles']['spine'] - sp_hi) < 1e-6
+                  and abs(sup_st['angles']['head'] - hd_lo) < 1e-6
+                  and abs(sup_st['angles']['left_knee'] - lk_home) < 1e-6
                   and sup_st['angles']['extra_0'] == 400.0)
-    report.check('FuSaBridge.for_buses maps n_nodes=20 explicitly to SIMULATED_BUSES joint names (LA,LL,RL,RA,AX)',
+    report.check('FuSaBridge.for_buses maps n_nodes=20 to SIMULATED_BUSES joints with anatomical travel and stand pose',
                  bus_map_ok, (bus_bridge.n_nodes, names == expected_bus_names,
-                              sup_st['angles']['spine'], sup_st['angles']['head'], sup_st['angles']['extra_0']))
+                              sup_st['angles']['spine'], sp_hi, sup_st['angles']['head'], hd_lo,
+                              sup_st['angles']['left_knee'], lk_home))
 
 
 ROSTER = (test_fusta_ethernet_and_saved_ip_dialog, test_node_topology_single_board_centering,

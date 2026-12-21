@@ -124,26 +124,7 @@ class _Arming:
 
 def limb_fusa(joints):
     """Build a `FuSaBridge` bounded to each humanoid joint's mechanical travel and speed."""
-    from machine.body import figure
-    bound = fusa_bridge.DEFAULT_POS_BOUND_RAD
-    slew_floor = fusa_bridge.DEFAULT_SLEW_MAX_RAD_S
-    pos_lo, pos_hi, slew_max = [], [], []
-    stand = figure.stand()
-    for j in joints:
-        span = drives.travel(j)
-        pos_lo.append(math.radians(float(span[0])) if span is not None else -bound)
-        pos_hi.append(math.radians(float(span[1])) if span is not None else bound)
-        spd = slew_floor if drives.passive(j) is not None else math.radians(drives.speed(j))
-        slew_max.append(max(slew_floor, spd))
-    bridge = fusa_bridge.FuSaBridge(len(joints), watchdog_s=fusa_bridge.DEFAULT_NODE_WATCHDOG_S,
-                                    pos_lo=pos_lo, pos_hi=pos_hi, slew_max=slew_max)
-    raw = bridge.sup.raw
-    for i, j in enumerate(joints):
-        home = max(pos_lo[i], min(pos_hi[i], math.radians(float(stand.get(j, 0.0)))))
-        raw.safe_pos[i] = home
-        raw.out_pos[i] = home
-    bridge.heartbeat()
-    return bridge
+    return fusa_bridge.for_joints(joints, watchdog_s=fusa_bridge.DEFAULT_NODE_WATCHDOG_S)
 
 
 class EmulatedLimb:
