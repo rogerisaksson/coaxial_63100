@@ -51,7 +51,7 @@ from coaxial.model import thermal as _thermal
 from terminal.loader import answer
 from terminal.ui import beat, bindings, screen as _screen, sto
 from terminal.ui.screen import FEED_HZ, Feed, run_view
-from terminal.ui.stage import frame_of, hud, mode_of as port_mode
+from terminal.ui.stage import boot, frame_of, hud, mode_of as port_mode
 from terminal.views.playback import LAG_S, Playback
 from terminal.views.rotor import motions, setup as _setup
 from terminal.views.rotor.keys import PAD
@@ -286,6 +286,31 @@ class _Fed:
                 return
 
 
+def _boot(args, board_view):
+    """Link the rig, commission the drive, and prime the initial state inside one boot capsule."""
+    with boot('LINKING ROTOR OBSERVER', console=board_view) as step:
+        linked = _link(args, step=step)
+        if linked is None:
+            return None
+        rig, params, was_on, view_step = linked
+        origin = rig.origin
+        try:
+            step(_setup.READY_SHARE, 'READING DRIVE STATE')
+            aspect = aspect_of(args)
+            fit(aspect[0])
+            view = _viewed(args, rig, params, view_step, aspect)
+            if args.start or (view['demo'] and origin.real):
+                PAD['keys']['s'](view, 's', 0.0)
+            quick = standing(origin) == 'simulated' or port_mode(args.port) == 'SIM'
+            fed = _Fed(rig, view, 0.25 if quick else 2.0)
+            fed.sample(all_due=True)
+            return rig, was_on, view, fed
+        except BaseException:
+            step()
+            _restore_view(rig, rig.board, {}, was_on, board_view.is_terminal)
+            raise
+
+
 def main(argv=None):
     args = parse_args(argv)
     was_start_at = motions.START_AT
@@ -297,27 +322,16 @@ def main(argv=None):
         motions.START_AT = was_start_at
         raise
 
-    linked = _link(args)
-    if linked is None:
-        motions.START_AT = was_start_at
-        return 1
-    rig, params, was_on, view_step = linked
-    origin, board = rig.origin, rig.board
     board_view = _console_for(args)
     console = board_view.is_terminal
-    leaving = None
-    feed = None
-    view = {}
+    started = _boot(args, board_view)
+    if started is None:
+        motions.START_AT = was_start_at
+        return 1
+    rig, was_on, view, fed = started
+    origin, board = rig.origin, rig.board
+    leaving, feed = None, None
     try:
-        aspect = aspect_of(args)
-        fit(aspect[0])
-        view = _viewed(args, rig, params, view_step, aspect)
-        if args.start or (view['demo'] and origin.real):
-            PAD['keys']['s'](view, 's', 0.0)
-
-        quick = standing(origin) == 'simulated' or port_mode(args.port) == 'SIM'
-        fed = _Fed(rig, view, 0.25 if quick else 2.0)
-        fed.sample(all_due=True)
         feed = fed.feed = Feed(fed.sample, period=1.0 / FEED_HZ)
         feed.start()
 

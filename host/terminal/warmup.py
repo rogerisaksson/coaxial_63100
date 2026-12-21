@@ -36,8 +36,10 @@ BAR_MOST, BAR_THIRD_COLS, BAR_MARGIN, PIPED_COLS = 46, 72, 14, 120
 #: The boot capsule's bar: where its creep stops until a step is told, what it creeps by at each tick, the tick, s, how
 #: far past a told step it may creep and how far in all.
 BOOT_CEILING, BOOT_CREEP, BOOT_TICK_S, BOOT_AHEAD, BOOT_MOST = 0.90, 0.015, 0.04, 0.08, 0.95
-#: How long the whole bar stands before the page takes over, s.
-WHOLE_S = 0.06
+#: Minimum visible boot-capsule duration on an interactive terminal so fast links never flicker, s.
+BOOT_MIN_S = 0.35
+#: How long the whole 100% bar stands on an interactive terminal vs a non-TTY smoke run, s.
+BOOT_HOLD_S, WHOLE_S = 0.14, 0.06
 #: What a task just begun shows, the robot's meshes' and the raster core's; the most one not done shows, and all of them.
 MESHES_BEGUN, RASTER_BEGUN, TASK_MOST, TASKS_MOST = 0.05, 0.15, 0.95, 0.99
 
@@ -241,7 +243,9 @@ class _Capsule:
             if self.walker.is_alive():
                 self.walker.join(timeout=0.5)
             self._paint(allow_closed=True)
-            time.sleep(WHOLE_S)
+            dwell = (max(BOOT_HOLD_S, BOOT_MIN_S - (time.monotonic() - self.began))
+                     if sys.stdout.isatty() else WHOLE_S)
+            time.sleep(dwell)
         finally:
             self.dismiss()
 

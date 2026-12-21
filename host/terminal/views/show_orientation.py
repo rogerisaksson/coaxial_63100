@@ -353,11 +353,11 @@ def _launched(args, drawing, warmed):
     """
     # power_afe by name: the default is False and the part this view shows
     # is AFE-powered; the rail goes back as found.
-    rig = open_rig('LINKING BNO085', port=args.port, power_afe=True,
-                   execution_mode=mode_of(args))
-    if rig is None:
-        return None
-    with boot('BRINGING THE PART UP') as step:
+    with boot('LINKING BNO085') as step:
+        rig = open_rig('LINKING BNO085', port=args.port, power_afe=True,
+                       execution_mode=mode_of(args), step=step, span=(0.0, IMU_SHARE))
+        if rig is None:
+            return None
         pool = None
         try:
             origin, board = rig.origin, rig.board
@@ -366,6 +366,7 @@ def _launched(args, drawing, warmed):
             step(PART_SHARE, 'THE PART')
             part = capability(board)
             if part is None:
+                step()
                 say('fail', 'capability',
                     'this board reports no IMU among the parts')
                 if pool is not None:
@@ -375,6 +376,7 @@ def _launched(args, drawing, warmed):
             try:
                 preflight(board, part)
             except RigError as exc:
+                step()
                 say('fail', part['power'] or 'supply',
                     'could not power %s: %s' % (part['name'], exc))
                 if pool is not None:
@@ -384,8 +386,6 @@ def _launched(args, drawing, warmed):
             step(VECTOR_SHARE, 'ROTATION VECTOR')
             pid = start_reporting(board, args.interval_us)
             if pid is None:
-                # One retry, after the loop has settled: the first launch after the
-                # rail rises can catch the part mid-advertisement.
                 board.imu.settled()
                 pid = start_reporting(board, args.interval_us)
             if pid is None:

@@ -239,36 +239,51 @@ def demo_defaults(args, origin):
 #: Where the page runs on `native://`: its dyno, the pack's 63 V on a fan's sink
 #: (board/emu/worlds/dyno.json); `--vdc` the stand-in's.
 DYNO = NATIVE_URL + '?world=dyno'
+#: Boot-capsule progress milestones for ROTOR OBSERVER (link, commissioning, initial state).
+LINK_SHARE, COMMISSION_SHARE, READY_SHARE = 0.68, 0.86, 0.96
 
 
-def link(args):
+def _noop_step(*_args):
+    """Fallback boot progress callback when `link` is called without an outer capsule."""
+
+
+def _prepare(rig, args, tell):
+    """Configure thermal room, AFE rail, demo stage, and drive gains on an opened `rig`."""
+    origin, board = rig.origin, rig.board
+    tell(LINK_SHARE, 'CONFIGURING FRONT END')
+    if not origin.real:
+        rig.thermal.configure(application=worlds.mounted(worlds.load('dyno')))
+        rig.thermal.situation('tour')
+    if args.source is None:
+        args.source = 'adc' if origin.real and _screen.demo(origin) else 'model'
+    was_on = board.afe.is_on()
+    want_afe = args.afe or args.source == 'adc' or _screen.demo(origin)
+    if want_afe != was_on:
+        board.afe.write(want_afe)
+        time.sleep(rig.AFE_SETTLE)
+    if origin.real and _screen.demo(origin):
+        board.thermal.configure(sample_every_s=2.0)
+    say('ok' if origin.real else 'warn', 'link',
+        '%s - %s' % (origin.label, standing(origin)))
+    view_step = demo_defaults(args, origin)
+    demo_stage(rig, origin)
+    tell(COMMISSION_SHARE, 'COMMISSIONING DRIVE')
+    return rig, preflight(rig, args, _screen.demo(origin)), was_on, view_step
+
+
+def link(args, step=None):
     """(rig, params, was_on, step) with the front end where the source needs it;
     None when the board would not open."""
+    tell = step or _noop_step
     rig = open_rig('LINKING ROTOR OBSERVER', port=DYNO if args.port == NATIVE_URL else args.port,
-                   power_afe=False,
-                   execution_mode=mode_of(args))
+                   power_afe=False, execution_mode=mode_of(args),
+                   step=step, span=(0.0, LINK_SHARE))
     if rig is None:
         return None
     try:
-        origin, board = rig.origin, rig.board
-        if not origin.real:
-            rig.thermal.configure(application=worlds.mounted(worlds.load('dyno')))
-            rig.thermal.situation('tour')
-        if args.source is None:
-            args.source = 'adc' if origin.real and _screen.demo(origin) else 'model'
-        was_on = board.afe.is_on()
-        want_afe = args.afe or args.source == 'adc' or _screen.demo(origin)
-        if want_afe != was_on:
-            board.afe.write(want_afe)
-            time.sleep(rig.AFE_SETTLE)
-        if origin.real and _screen.demo(origin):
-            board.thermal.configure(sample_every_s=2.0)
-        say('ok' if origin.real else 'warn', 'link',
-            '%s - %s' % (origin.label, standing(origin)))
-        view_step = demo_defaults(args, origin)
-        demo_stage(rig, origin)
-        return rig, preflight(rig, args, _screen.demo(origin)), was_on, view_step
+        return _prepare(rig, args, tell)
     except RigError as exc:
+        tell()
         say('fail', 'drive', str(exc))
         rig.close()
         return None

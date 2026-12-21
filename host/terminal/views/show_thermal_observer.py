@@ -278,11 +278,12 @@ def _undone(steps):
 
 def main():
     p, a = _asked()
-    screen.renode_up(a.port, a.simulated)   # its board on Renode up behind a strip of its own, on EMU
     # power_afe=False: the AFE stays as found.
-    with (boot('LINKING OBSERVER') as ready,
-          Coaxial63100(port=a.port, execution_mode=mode_of(a), power_afe=False) as rig):
-        ready()
+    with boot('LINKING OBSERVER') as ready:
+        if screen.renode_up(a.port, a.simulated, step=ready, span=(0.0, screen.RENODE_SHARE)):
+            ready(screen.RENODE_SHARE, 'LINKING OBSERVER')
+        rig = Coaxial63100(port=a.port, execution_mode=mode_of(a), power_afe=False).open()
+    try:
         origin = rig.origin
         # On a demo board, however reached: the stand-in or an emulated board's world. Keyed
         # on the flag, the page ran without its load.
@@ -320,6 +321,8 @@ def main():
                              lambda: afe_back(rig, was_on)])
             sys.stdout.write('\n')
             closing(done, console, 0)
+    finally:
+        rig.close()
 
     return answer(leaving)
 

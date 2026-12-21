@@ -248,9 +248,53 @@ def test_rotor_blend_and_setpoint_dedup(report):
                  blend_ok and dedup_ok, (blend_ok, dedup_ok, err, writes))
 
 
+def test_single_boot_capsule_on_emu_and_rotor(report):
+    """`open_rig` on `emulator://` starts Renode and opens the rig inside one single `boot`
+    capsule (never flashing two capsules back to back), and `warmup.BOOT_MIN_S` holds fast links."""
+    from contextlib import contextmanager
+    import types
+    from terminal import warmup
+    from terminal.ui import screen
+    from tools.emu import protocol_emulator
+
+    boots, steps = [], []
+
+    @contextmanager
+    def fake_boot(label, console=None):
+        boots.append(label)
+        yield lambda share=None, text=None: steps.append((share, text))
+
+    class FakeRig:
+        def __init__(self, **_kw):
+            self.session = None
+
+        def open(self):
+            return self
+
+    was = (screen.boot, screen.Coaxial63100, screen.sto.watch,
+           protocol_emulator.running, protocol_emulator.started)
+    screen.boot = fake_boot
+    screen.Coaxial63100 = FakeRig
+    screen.sto.watch = lambda _rig: None
+    protocol_emulator.running = lambda _url: False
+    protocol_emulator.started = lambda urls, told=None: told and told(1.0, '1 OF 1 RENODE ANSWERING')
+    try:
+        rig = screen.open_rig('LINKING ROTOR OBSERVER', port='emulator://', power_afe=False)
+    finally:
+        (screen.boot, screen.Coaxial63100, screen.sto.watch,
+         protocol_emulator.running, protocol_emulator.started) = was
+
+    labels = [txt for _sh, txt in steps if txt]
+    one_capsule = (rig is not None and len(boots) == 1 and 'STARTING RENODE' in labels
+                   and 'LINKING ROTOR OBSERVER' in labels and warmup.BOOT_MIN_S >= 0.3)
+    report.check('open_rig on emulator:// runs Renode startup and link inside one boot capsule',
+                 one_capsule, (boots, labels, warmup.BOOT_MIN_S))
+
+
 ROSTER = (test_servo_moves_and_stops, test_stepper_steps_its_way,
           test_fixed_wing_climbs_blips_and_glides, test_quad_stabs_either_way,
-          test_joint_holds_against_its_load, test_rotor_blend_and_setpoint_dedup)
+          test_joint_holds_against_its_load, test_rotor_blend_and_setpoint_dedup,
+          test_single_boot_capsule_on_emu_and_rotor)
 
 
 def main(argv=None):

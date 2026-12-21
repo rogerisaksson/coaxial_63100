@@ -238,27 +238,51 @@ def mode_of(args):
     return SIMULATED if args.simulated else HARDWARE
 
 
-def renode_up(port, simulated=False):
-    """The Renode an emulated `port` (emulator://) names laid, released and answering behind a strip of its own,
-    each step told (`protocol_emulator.started`); none on another tier - native:// is this host's C, an emulated
-    kind with no Renode -, none on the stand-in (`simulated`), none where it runs. A page's board on Renode came
-    up behind the page's own linking strip, 20 s and not a word of Renode, and went as the page ended unsaid."""
+#: Share of a combined boot capsule given to Renode startup before board linking.
+RENODE_SHARE = 0.72
+
+
+def renode_up(port, simulated=False, *, step=None, span=(0.0, 1.0)):
+    """The Renode an emulated `port` (emulator://) names laid, released and answering: reported
+    across `span` into an active `boot` `step` when given, else behind a strip of its own; returns
+    True when Renode was started here, False when skipped or already running."""
     if simulated or not str(port).startswith(EMULATOR_URL):
-        return
+        return False
     from tools.emu import protocol_emulator
-    if not protocol_emulator.running(str(port)):
-        with boot('STARTING RENODE') as step:
-            protocol_emulator.started([str(port)], told=step)
+    if protocol_emulator.running(str(port)):
+        return False
+    lo, hi = span
+    if step is not None:
+        step(lo, 'STARTING RENODE')
+        protocol_emulator.started(
+            [str(port)],
+            told=lambda share, words: step(lo + (hi - lo) * share, words))
+        return True
+    with boot('STARTING RENODE') as own:
+        protocol_emulator.started([str(port)], told=own)
+    return True
 
 
-def open_rig(banner, **kwargs):
-    """The rig behind a boot strip, its Renode's first on EMU (`renode_up`), or None with the board's own words
-    said."""
+def _open_rig_in(banner, step, span, kwargs):
+    """Bring Renode up if needed, then open `Coaxial63100`, both inside one `boot` capsule."""
+    lo, hi = span
+    mid = lo + RENODE_SHARE * (hi - lo)
+    if renode_up(kwargs.get('port'), kwargs.get('execution_mode') is SIMULATED,
+                 step=step, span=(lo, mid)):
+        step(mid, banner)
+    return Coaxial63100(**kwargs).open()
+
+
+def open_rig(banner, *, step=None, span=(0.0, 1.0), **kwargs):
+    """The rig behind one boot strip (Renode startup and link combined on EMU), or reporting into
+    an outer `step` across `span`; None with the board's own words said on failure."""
     rig = None
     try:
-        renode_up(kwargs.get('port'), kwargs.get('execution_mode') is SIMULATED)
-        with boot(banner):
-            rig = Coaxial63100(**kwargs).open()
+        if step is not None:
+            rig = _open_rig_in(banner, step, span, kwargs)
+        else:
+            with boot(banner) as own:
+                rig = _open_rig_in(banner, own, span, kwargs)
         sto.watch(rig)
         return rig
     except (RigError, OSError) as exc:
@@ -267,6 +291,8 @@ def open_rig(banner, **kwargs):
                 rig.close()
             except Exception:
                 pass
+        if step is not None:
+            step()
         say('fail', 'link', str(exc))
         return None
     except BaseException:

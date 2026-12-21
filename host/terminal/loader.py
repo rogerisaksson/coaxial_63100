@@ -420,8 +420,6 @@ def _visited(args, page, name, tubed):
     ahead.let_go_except(page_ahead(page, name))
     worlds.let_go_except(name)
     _trim_spares(args, page, name)
-    if tubed:
-        phosphor.sync_lock(name.upper())
     code = run_page(page, name, args)
     compiling.quiet(False)
     if code == TO_MENU:

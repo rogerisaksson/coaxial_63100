@@ -122,13 +122,12 @@ def main():
     if a.leave:
         return leave(a.port, a.simulated)
 
-    _screen.renode_up(a.port, a.simulated)   # its board on Renode up behind a strip of its own, on EMU
-    # power_afe=False: the session raises the rail itself, conditionally,
-    # below.
-    with (boot('LINKING SESSION') as ready,
-          Coaxial63100(port=a.port, execution_mode=mode_of(a),
-                       power_afe=False) as rig):
-        ready()
+    # power_afe=False: the session raises the rail itself, conditionally, below.
+    with boot('LINKING SESSION') as ready:
+        if _screen.renode_up(a.port, a.simulated, step=ready, span=(0.0, _screen.RENODE_SHARE)):
+            ready(_screen.RENODE_SHARE, 'LINKING SESSION')
+        rig = Coaxial63100(port=a.port, execution_mode=mode_of(a), power_afe=False).open()
+    try:
         say('ok' if rig.origin.real else 'warn', 'link', rig.origin.label)
         afe_found, imu_started = _railed(rig)
         dashboard = stage()
@@ -163,6 +162,8 @@ def main():
                 feed.stop()
             print()
             teardown(session, console, 0, hold=answer(leaving) == 0)
+    finally:
+        rig.close()
 
     return answer(leaving)
 
