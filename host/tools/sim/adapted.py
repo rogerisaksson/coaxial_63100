@@ -26,8 +26,8 @@ from tools.sim import streams
 CASES = {'as laid': (1.0,) * 4, 'all 0.75': (0.75,) * 4, 'all 0.6': (0.6,) * 4,
          'all 1.3': (1.3,) * 4, 'one 0.6': (0.6, 1.0, 1.0, 1.0), 'pair 0.7': (0.7, 0.7, 1.0, 1.0),
          'cross 0.7 1.2': (0.7, 1.2, 1.2, 0.7)}
-#: A pass of the law above the core, s; the stages no tilt is judged in.
-PASS_S = 0.01
+#: A pass of the law above the core, s; commit per worker, GB; the stages no tilt is judged in.
+PASS_S, SIM_GB = 0.01, 0.5
 GROUND = ('idle', 'spool', 'land')
 
 
@@ -108,7 +108,10 @@ def main(argv=None):
     aero.ensure()
     jobs = [(name, adapt, seed, args.gyro) for name in CASES for adapt in (0.0, args.adapt)
             for seed in range(args.seeds)]
-    with ProcessPoolExecutor(args.jobs, mp_context=multiprocessing.get_context('spawn')) as pool:
+    from tools.dev import background
+    background.lower()
+    n_workers = background.workers(SIM_GB, asked=args.jobs, most=len(jobs))
+    with ProcessPoolExecutor(n_workers, mp_context=multiprocessing.get_context('spawn')) as pool:
         got = {}
         for job, row in zip(jobs, pool.map(_one, jobs)):
             got.setdefault(job[:2], []).append(row)

@@ -37,8 +37,8 @@ arithmetic.hold()
 BEFORE_S, ALONE_S = 0.01, 0.4
 #: The yaws a sweep's trials start turned by, rad: the second of two, the outer of three, the most of more.
 PAIR_RAD, TRIPLE_RAD, SPREAD_RAD = 0.025, 0.03, 0.04
-#: Where a variant that was never like its take is sorted: after every distance.
-LAST = 999.0
+#: Where a variant that was never like its take is sorted: after every distance; commit per worker, GB.
+LAST, SIM_GB, CAMERA_GB = 999.0, 1.0, 1.8
 
 
 def setup_stunt_checkpoint(stunt_key, sight=False):
@@ -261,7 +261,10 @@ def run_sweep(scenes=None, quick=False, samples=3, seed=7, workers=None, chunk_s
             tasks.append((scene, combos[i:i + chunk_size], wobbles, extras, spec_list, bool(sight)))
     if not tasks:
         return {'trials': [], 'summary': []}
-    trials = _swept(tasks, workers or max(1, min(len(tasks), (os.cpu_count() or 4) - 2)))
+    from tools.dev import background
+    background.lower()
+    n_workers = background.workers(CAMERA_GB if sight else SIM_GB, asked=workers, most=len(tasks))
+    trials = _swept(tasks, n_workers)
 
     grouped = {}
     for row in trials:

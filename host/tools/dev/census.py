@@ -85,6 +85,16 @@ def free_commit_gb():
     return None if status is None else status.commit_free / GIB
 
 
+def free_ram_gb():
+    """The physical RAM available without paging, GB; None where neither psutil nor Windows tells the RAM."""
+    try:
+        import psutil
+        return psutil.virtual_memory().available / GIB
+    except ImportError:
+        status = _status()
+        return None if status is None else status.phys_free / GIB
+
+
 def commit_gb():
     """The commit charge's limit - the RAM and the page file together -, GB; None off Windows."""
     status = _status()

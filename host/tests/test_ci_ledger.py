@@ -163,8 +163,56 @@ def test_a_generated_file_another_job_lays_is_kept(report):
                  left == ['a.c'] and said == 'int a;' and told, (left, said, told))
 
 
+def test_ram_floor_and_aside_parent_watch(report):
+    """Physical RAM bounds `bookings.effective_free_gb()` and `background.workers()`, and an aside child exits when the parent dies."""
+    import subprocess
+    from machine.process import aside
+    from tools.dev import background, bookings, census
+    was_commit, was_ram = census.free_commit_gb, census.free_ram_gb
+    try:
+        census.free_commit_gb = lambda: 80.0
+        census.free_ram_gb = lambda: bookings.ram_floor_gb() + 1.0
+        eff = bookings.effective_free_gb()
+        cap = background.workers(2.0, asked=64, most=50)
+        cap_expected = background.roomy(2.0)
+    finally:
+        census.free_commit_gb, census.free_ram_gb = was_commit, was_ram
+    code = (
+        'import os, subprocess, sys, time; '
+        'from machine.process import aside; '
+        'env = dict(os.environ, %s=str(os.getpid())); '
+        'child = subprocess.Popen([sys.executable, "-c", "import time; from machine.process import aside; '
+        'aside._watch_parent(); time.sleep(30)"], env=env, close_fds=True); '
+        'print(child.pid, flush=True); '
+        'time.sleep(30)' % aside.PARENT_ENV
+    )
+    parent = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', code],
+                              stdout=subprocess.PIPE, text=True, cwd=aside.HOST)
+    child_pid = 0
+    try:
+        assert parent.stdout is not None
+        child_pid = int(parent.stdout.readline().strip())
+        parent.kill()
+        parent.wait(timeout=5.0)
+        deadline = time.monotonic() + 4.0
+        while child_pid and aside._pid_alive(child_pid) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        gone = child_pid > 0 and not aside._pid_alive(child_pid)
+    finally:
+        if parent.poll() is None:
+            parent.kill()
+        if child_pid and aside._pid_alive(child_pid):
+            os.kill(child_pid, 9)
+    report.check('physical RAM caps effective free commit and worker count; aside child exits after parent dies',
+                 eff is not None and abs(eff - (bookings.reserve_gb() + 1.0)) < 0.05
+                 and 1 <= cap <= cap_expected and gone,
+                 'eff=%s reserve+1=%.2f cap=%s roomy=%s gone=%s'
+                 % (eff, bookings.reserve_gb() + 1.0, cap, cap_expected, gone))
+
+
 ROSTER = (test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_suite_asks_the_relay_for_its_emulator,
-          test_an_ask_of_the_ledger_reads_the_machine_once, test_a_wide_request_keeps_its_turn)
+          test_an_ask_of_the_ledger_reads_the_machine_once, test_a_wide_request_keeps_its_turn,
+          test_ram_floor_and_aside_parent_watch)
 
 
 def main(argv=None):

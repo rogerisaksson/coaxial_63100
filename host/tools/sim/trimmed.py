@@ -30,8 +30,8 @@ CASES = {'as built': ((), 1.0), 'left hip 0.6': (('left_hip',), 0.6), 'legs 0.85
          'legs 0.7': (LEGS, 0.7), 'all 0.7': (('',), 0.7), 'all 1.3': (('',), 1.3)}
 #: The walk's speeds, m/s; when the plant's drives change, when the rows are read from and to, s.
 SPEEDS, AT, READ, UNTIL = (0.66, 0.69, 0.72), 12.0, 40.0, 54.0
-#: A reading this far off its share is told in a row, of itself; the drive a row tells of where the case has it.
-OFF, SEEN = 0.05, 'left_hip'
+#: A reading this far off its share is told in a row, of itself; the drive a row tells of where the case has it; commit per worker, GB.
+OFF, SEEN, SIM_GB = 0.05, 'left_hip', 1.0
 
 
 def _worn(world, picked, share):
@@ -113,7 +113,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     jobs = [(case, speed, args.until) for case in CASES for speed in SPEEDS]
     print('%-13s | m/s  | fell, s | read | told | miss, mrad | push, N m | readings off their share' % 'drives')
-    with ProcessPoolExecutor(args.jobs, mp_context=multiprocessing.get_context('spawn')) as pool:
+    from tools.dev import background
+    background.lower()
+    n_workers = background.workers(SIM_GB, asked=args.jobs, most=len(jobs))
+    with ProcessPoolExecutor(n_workers, mp_context=multiprocessing.get_context('spawn')) as pool:
         for row in pool.map(_one, jobs):
             print('%-13s | %.2f | %7s | %.2f | %.2f | %10.1f | %9.2f | %s' % (
                 row['case'], row['speed'], '-' if row['fell'] is None else '%.1f' % row['fell'], row['read'],

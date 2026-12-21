@@ -101,6 +101,27 @@ def reserve_gb(limit=None):
     return RESERVE_GB if limit is None else tuned.value(tuned.RESERVE_KEY, RESERVE_SHARE) * limit
 
 
+def ram_floor_gb():
+    """Physical RAM kept free of paging, GB: `background.FLOOR_GB` on a desk, `RESERVE_SHARE` of RAM on a runner."""
+    if not background.runner():
+        return background.FLOOR_GB
+    try:
+        import psutil
+        return RESERVE_SHARE * (psutil.virtual_memory().total / census.GIB)
+    except ImportError:
+        return min(RESERVE_GB, 1.0)
+
+
+def effective_free_gb():
+    """Free memory in `reserve_gb()`'s frame, GB: `min(free_commit, free_ram - ram_floor + reserve_gb())` so
+    subtracting `owed + reserve_gb()` throttles before commit hits `reserve_gb()` or RAM hits `ram_floor_gb()`."""
+    commit, ram = census.free_commit_gb(), census.free_ram_gb()
+    ram_as_commit = None if ram is None else ram - ram_floor_gb() + reserve_gb()
+    if commit is None:
+        return ram_as_commit
+    return commit if ram_as_commit is None else min(commit, ram_as_commit)
+
+
 def owed_gb(growths, young_s=tuned.YOUNG_S):
     """The commit running jobs may still take together, GB, of `growths` [(a job's booking less what it holds, its
     age, s)]: a young job's whole - a relay's first jobs all grow at once -, the older ones' as the root of their
@@ -325,7 +346,7 @@ def admitted(gb, start, name, busy=None):
     relay's owed and the reserve (`reserve_gb`) and `busy()` is not, booked in the ledger as `name` under its lock
     while it lives: (the process, its booking), or None."""
     with Locked():
-        free = census.free_commit_gb()
+        free = effective_free_gb()
         if (busy is not None and busy()) or (free is not None and free - tally()[1] - reserve_gb() < gb):
             return None
         proc = start()

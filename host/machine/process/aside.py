@@ -22,9 +22,11 @@ from machine.errors import MachineError
 
 #: This tree's host directory: where `python -m machine.*` finds its packages.
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-#: No answer said before the first ask (`serve`), and EOF reap grace (s).
+#: No answer said before the first ask (`serve`), EOF reap grace (s), and parent watchdog env and poll (s).
 SILENT = object()
-_REAP_EOF_WAIT_S = 0.2
+PARENT_ENV = 'COAXIAL_ASIDE_PPID'
+_REAP_EOF_WAIT_S, _PARENT_POLL_S = 0.2, 1.0
+_PROC_STAT = '/proc/%d/stat'
 _SHARED_LOCK = threading.Lock()
 _LIVE: set[int] = set()
 CLAIMED: list = [0, None]
@@ -91,9 +93,10 @@ class Aside:
     def _spawn_unlocked(self):
         if self.process is None:
             env = shared_env(self)
+            spawn_env = dict(os.environ if env is None else env, **{PARENT_ENV: str(os.getpid())})
             try:
                 p = subprocess.Popen([sys.executable, '-m', self.module], stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, cwd=HOST, env=env)
+                                     stdout=subprocess.PIPE, cwd=HOST, env=spawn_env, close_fds=True)
             except BaseException:
                 release_shared(self)
                 raise
@@ -273,12 +276,63 @@ def _spun(inp, spin_s):
             return
 
 
+def _posix_alive(pid):
+    """Whether POSIX process `pid` lives and is not a zombie."""
+    try:
+        if os.path.isdir('/proc'):
+            with open(_PROC_STAT % pid, encoding='utf-8') as f:
+                return f.read().rsplit(')', 1)[1].split()[0] != 'Z'
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _pid_alive(pid):
+    """Whether process `pid` lives and is not a zombie, without importing `tools.*`."""
+    try:
+        import psutil
+        return psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except ImportError:
+        pass
+    except Exception:
+        return False
+    if os.name != 'nt':
+        return _posix_alive(pid)
+    import ctypes
+    k = ctypes.windll.kernel32
+    handle = k.OpenProcess(0x1000, 0, pid)
+    if not handle:
+        return False
+    code = ctypes.c_uint32()
+    ok = k.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
+    k.CloseHandle(ctypes.c_void_p(handle))
+    return bool(ok) and code.value == 259                                         # known(Windows: STILL_ACTIVE)
+
+
+def _watch_parent():
+    """End this aside process if the parent process named in `PARENT_ENV` is no longer alive."""
+    raw = os.environ.get(PARENT_ENV, '')
+    if not raw.isdigit():
+        return
+    ppid = int(raw)
+
+    def _poll():
+        import time
+        while (os.name == 'nt' or os.getppid() == ppid) and _pid_alive(ppid):
+            time.sleep(_PARENT_POLL_S)
+        os._exit(0)
+
+    threading.Thread(target=_poll, name='aside-parent-watch', daemon=True).start()
+
+
 def serve(answer, ready=SILENT, spin=0.0):
     """This process a module served: `ready` said first where given, then each ask off stdin answered on
     stdout, pickled; None, stdin's end or its asker gone (`_said`) ends it. This process's prints go to
     stderr: its stdout is its answers'. Placed a core apart from the robot's others (`placed`). Up to `spin` s
     after each answer its core kept awake, polling for the next ask (`_spun`): blocked on its pipe that long the core
     slept, and the robot's vision apart took a seated look in 980 us where its own process took 410."""
+    _watch_parent()
     _held, alone = _place_aside(fast=spin > 0.0)
     spin_s = spin * float(alone)
     out, inp, sys.stdout = sys.stdout.buffer, sys.stdin.buffer, sys.stderr

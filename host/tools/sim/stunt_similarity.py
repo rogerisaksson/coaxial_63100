@@ -34,8 +34,8 @@ measures_held = None
 SIGNATURE_PTS, BODY_PTS, FELL_PTS, SIGNATURE_COST, BODY_COST = 50.0, 25.0, 5.0, 0.35, 0.08
 #: A hand's jerk that costs nothing, and how far past that halves its points, m/s^3.
 JERK_FREE, JERK_HALF = 2500.0, 8000.0
-#: How far off a measure never read is sorted, past every other.
-NEVER = 9.9
+#: How far off a measure never read is sorted, past every other; commit per worker, GB.
+NEVER, SIM_GB = 9.9, 1.0
 
 
 def all_measures():
@@ -260,7 +260,10 @@ def analyze(stunt_keys=None, engram_map=None, spec_list=None, wobble=0.0, worker
     keys = list(stunt_keys or staged.STUNTS)
     emap = engram_map or {}
     tasks = [(k, tuple(emap.get(k, ())), spec_list, wobble) for k in keys]
-    rows = _ran(tasks, workers or max(1, min(len(tasks), (os.cpu_count() or 4) - 2)))
+    from tools.dev import background
+    background.lower()
+    n_workers = background.workers(SIM_GB, asked=workers, most=len(tasks))
+    rows = _ran(tasks, n_workers)
     rows.sort(key=lambda r: (-r['score'], r['stunt']))
     executable = [r for r in rows if not r['refused']]
     return {

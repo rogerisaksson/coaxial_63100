@@ -37,8 +37,8 @@ HELD_S, PAUSE_S = (0.4, 3.0), (0.3, 1.5)
 ERRANDS, ERRAND_S = 0.08, 30.0
 #: Deeper into a thing by this is told anew, m; a W held that moved the robot less than this is stuck, m.
 DEEPER_M, STUCK_M = 0.02, 0.05
-#: The wall a second of a session may take on the relay, s.
-WALL_X = 20.0
+#: The wall a second of a session may take on the relay, s; commit booked per stereo camera worker, GB.
+WALL_X, CAMERA_GB = 20.0, 1.8
 #: Where staged cases are kept.
 STAGED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ail_staged')
 
@@ -245,7 +245,8 @@ def _relayed(calls, jobs):
     from tools.dev import focus
     here = os.path.dirname(os.path.abspath(__file__))
     work = [focus.Job(label, [sys.executable, '-X', 'utf8', '-c', 'import json, sys; sys.path.insert(0, %r); import ail; '
-                              'print("AIL " + json.dumps(ail.drive(*%r)))' % (here, args)], timeout=60.0 + WALL_X * args[1])
+                              'print("AIL " + json.dumps(ail.drive(*%r)))' % (here, args)],
+                      gb=CAMERA_GB if args[2] else focus.WORKER_GB, timeout=60.0 + WALL_X * args[1])
             for label, args in calls]
     by_name = dict(calls)
     for job, text, _code, _seconds in focus.relay(work, batons=jobs):

@@ -20,7 +20,7 @@ import time
 from contextlib import suppress
 
 from tools.dev import background, census, tuned
-from tools.dev.bookings import reserve_gb
+from tools.dev.bookings import effective_free_gb, reserve_gb
 from tools.dev.focus import LEDGER, POLL_S, RESERVE_GB, Locked, booked, queued, tally, waiting
 
 
@@ -54,7 +54,7 @@ class reserved:
             with Locked():
                 width = background.widths()[-1] if self.width is None else self.width
                 used, owed, *_rest = tally(self.ledger)
-                free = census.free_commit_gb() if self.free is None else self.free
+                free = effective_free_gb() if self.free is None else self.free
                 room = None if free is None else free - owed - (reserve_gb() if self.free is None else RESERVE_GB)
                 if (used + self.cores + queued(self.ledger, ticket, since) <= width
                         and (room is None or room >= self.gb)):

@@ -152,16 +152,30 @@ def lower():
         os.environ[placed.GIVEN] = '%x' % given
 
 
-def _free_gb():
-    """The memory the machine has free, GB: its RAM available, no more than its commit charge left (Windows')."""
-    import psutil
-    ram, commit = psutil.virtual_memory().available / census.GIB, census.free_commit_gb()
+def free_gb():
+    """The memory the machine has free, GB: available RAM, no more than commit charge left (Windows')."""
+    ram, commit = census.free_ram_gb(), census.free_commit_gb()
+    if ram is None:
+        return commit if commit is not None else 0.0
     return ram if commit is None else min(ram, commit)
+
+
+_free_gb = free_gb
 
 
 def roomy(each_gb):
     """How many workers of `each_gb` SHARE of the machine's free memory over FLOOR_GB holds, one at the least."""
-    return max(1, int(SHARE * (_free_gb() - FLOOR_GB) / each_gb))
+    return max(1, int(SHARE * (free_gb() - FLOOR_GB) / each_gb))
+
+
+def workers(each_gb, asked=None, most=None):
+    """How many workers of `each_gb` may run at once: bounded by `cores()`, `roomy(each_gb)`, `asked` and `most`."""
+    cap = min(cores(), roomy(each_gb))
+    if most is not None:
+        cap = min(cap, max(1, int(most)))
+    if asked:
+        cap = min(cap, max(1, int(asked)))
+    return max(1, cap)
 
 
 _CAPS: list = []

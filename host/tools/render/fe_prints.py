@@ -63,8 +63,7 @@ CHECKED = {'foot half': 'foot_checked'}
 CASES = {'yoke': ('leg_shaped', 'yoke'), 'block': ('leg_shaped', 'block'), 'thigh arm': ('leg_shaped', 'thigh arm'),
          'thigh knuckle': ('leg_shaped', 'thigh knuckle'), 'stator clamp': ('leg_shaped', 'stator clamp'),
          'trunk lever': ('trunk_shaped', 'lever')}
-#: The memory a sketch's process takes at the most - its scene, its pieces' FE -, GB: its guard, and how
-#: many run at once; the pieces above the legs' one, the whole stood and drawn round them.
+#: Peak memory per worker process, GB: a leg sketch (`PIECE_GB`) or an upper region (`ABOVE_GB`).
 PIECE_GB, ABOVE_GB = 8.0, 12.0
 #: The joints with no row of loads, read by their drive's peak alone (`drives.peak` of LEFT's joint): the ankle's.
 #: The load models a reading may rest on: DIRECTIONAL ones are design loads along a frame measured on the sketch (the
@@ -346,14 +345,14 @@ def _sketched(names, net=False):
 
 
 def main(argv=None):
-    """Read the pieces named, or every printed piece: a process a leg's sketch or a region above the legs - its scene
-    built once -, as many at once as the batch's cores and its share of the free memory hold (PIECE_GB a sketch,
-    ABOVE_GB where a region is among them); a process its guard ends tells its pieces so and the rest read on."""
+    """Read the named or all printed pieces across memory-throttled worker processes (`PIECE_GB` per leg sketch,
+    `ABOVE_GB` per upper region)."""
     import argparse
     import concurrent.futures
     import json
     import subprocess
-    from tools.dev import background
+    from machine.process import tether
+    from tools.dev import background, focus, ledger
     from tools.render import prints
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('names', nargs='*', help="pieces (`prints`'), every one by default")
@@ -364,24 +363,36 @@ def main(argv=None):
     if args.here:
         _sketched(names, args.net)
         return 0
+    background.lower()
     groups: dict = {}
     sketches = {p[1] for p in prints.PIECES}
     for name in names:                                   # a leg's pieces a sketch, those above the legs a region each
         groups.setdefault(next((p[1] for p in prints.PIECES if p[0] == name), None) or fe_scenes.region_of(name)
                           or 'above', []).append(name)
 
-    def run(group):
-        got = subprocess.run([sys.executable, '-X', 'utf8', '-u', os.path.abspath(__file__), '--here',
-                              *(['--net'] if args.net else []), *group],
-                             capture_output=True, text=True, encoding='utf-8', errors='replace')
-        lines = [json.loads(line) for line in got.stdout.splitlines() if line.startswith('{')]
+    def run(item):
+        idx, (key, group) = item
+        group_gb = PIECE_GB if key in sketches else ABOVE_GB
+        with ledger.reserved(1, group_gb, 'fe-%d' % idx):
+            with subprocess.Popen([sys.executable, '-X', 'utf8', '-u', os.path.abspath(__file__), '--here',
+                                   *(['--net'] if args.net else []), *group],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                  encoding='utf-8', errors='replace') as proc:
+                tether.hold(proc)
+                try:
+                    stdout, stderr = proc.communicate()
+                finally:
+                    if proc.poll() is None:
+                        focus.kill_tree(proc.pid)
+        lines = [json.loads(line) for line in stdout.splitlines() if line.startswith('{')]
         done = {line['piece'] for line in lines}
-        tail = (got.stderr.strip().splitlines() or ['exit %d' % got.returncode])[-1]
+        tail = (stderr.strip().splitlines() or ['exit %d' % proc.returncode])[-1]
         return lines + [{'piece': name, 'fault': tail} for name in group if name not in done]
+
     each = PIECE_GB if set(groups) <= sketches else ABOVE_GB   # a region above the legs stands the whole round it
-    jobs = max(1, min(len(groups), background.cores(), background.roomy(each)))
+    jobs = background.workers(each, most=len(groups))
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-        for lines in pool.map(run, groups.values()):
+        for lines in pool.map(run, enumerate(groups.items())):
             for line in lines:
                 print(json.dumps(line), flush=True)
     return 0

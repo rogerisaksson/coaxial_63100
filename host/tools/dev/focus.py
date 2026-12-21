@@ -24,8 +24,8 @@ import time
 from contextlib import suppress
 
 from tools.dev import arithmetic, background, bookings, census
-from tools.dev.bookings import (LEDGER, POLL_S, RERUNS, RESERVE_GB, WORKER_GB, Locked, booked, learned, peaked,
-                                reserve_gb, tally, weighed)
+from tools.dev.bookings import (LEDGER, POLL_S, RERUNS, RESERVE_GB, WORKER_GB, Locked, booked, effective_free_gb,
+                                learned, peaked, reserve_gb, tally, weighed)
 from tools.dev.job_limit import LIMIT, SAY_S, told
 from tools.dev.relay_queue import Waiting
 from tools.dev.suites import ROOT, asked
@@ -261,7 +261,7 @@ class _Weighed:
     (`free`) keeps RESERVE_GB, its limit untold."""
 
     def __init__(self, waiting, ledger, runner, free, aborted):
-        self.ledger, self.free = ledger, census.free_commit_gb if free is None else free
+        self.ledger, self.free = ledger, effective_free_gb if free is None else free
         self.reserve = reserve_gb if free is None else (lambda: RESERVE_GB)
         self.watched, self.short, self.again, self.read_at = {}, set(), collections.Counter(), 0.0
         if runner is None:
