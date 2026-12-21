@@ -18,8 +18,12 @@ _ROUTINE, COOLING = MANIFEST['routines']['aerobat_3d'], DYNAMICS['cooling']
 _LIFT, _LAND = ([stage[0] for stage in _ROUTINE].index(name) for name in ('lift', 'land'))
 _PROP_HANG_ROW = dict(STUNTS['hover'], x=opening.PROP_HANG_AT[0], z=opening.PROP_HANG_AT[1], wing=0.0)
 _POISE_ROW = dict(STUNTS['hover'], x=opening.POISE_AT[0], z=opening.POISE_AT[1], wing=0.0)
+#: The XA line's dash and the tumble line's knife-edge back, told the runway's way (`face`, its share `facing` whole).
+_TOLD = {'dash': dict(STUNTS['dash'], face=airfield.RUNWAY_RAD, facing=1.0),
+         'knife-back': dict(STUNTS['knife_back'], face=airfield.RUNWAY_RAD + math.pi, facing=1.0)}
 _MID = tuple(
     ('prop-hang', _PROP_HANG_ROW, s[2], s[3], s[4]) if s[0] == 'prop-hang'
+    else (s[0], _TOLD[s[0]], s[2], s[3], s[4]) if s[0] in _TOLD
     else ('torque-roll', opening.torque_roll, 0.0, 0.0, 'rolled') if s[0] == 'torque-roll'
     else ('poise', _POISE_ROW, s[2], s[3], s[4]) if s[0] == 'poise'
     else s for s in _ROUTINE[_LIFT + 1:_LAND])

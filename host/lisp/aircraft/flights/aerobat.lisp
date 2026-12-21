@@ -153,6 +153,18 @@
 (defstunt pop_top
   (base pop_up) (flip -1.0) (kept 0.0))
 
+; The tumble line's end at the top of the pop: a 3D box turn on the prop - half a round in half a second - and a
+; knife-edge locked back down the runway, its heading told (`face`, laid by `airframe` on the runway's way back, as
+; the dash's on its way up).
+(defstunt top
+  (base wall) (height 10.0m))
+
+(defstunt box_turn
+  (base top) (turn 360.0deg_s))
+
+(defstunt knife_back
+  (base dash) (height 3.0m) (knife -1.0))
+
 (defstunt parachute
   (base stop) (height 0.74m) (pace 4.0m_s))
 
@@ -176,6 +188,9 @@
   (stage hang (stunt wall) (duration 0.5s) (ramp 0.0s))
   (stage pop-up (stunt pop_up) (duration 1.0s) (ramp 0.0s))
   (stage pop-top (stunt pop_top) (duration 0.5s) (ramp 0.0s))
+  (stage top (stunt top) (duration 0.5s) (ramp 0.0s))
+  (stage box-turn (stunt box_turn) (duration 0.5s) (ramp 0.0s))
+  (stage knife-back (stunt knife_back) (duration 3.0s) (ramp 0.0s))
   (stage catch (stunt high) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage unwind (stunt unwind) (duration LAP_S) (ramp 1.5s))
   (stage level (stunt hover) (duration 2.0s) (ramp 1.5s) (gate held))
