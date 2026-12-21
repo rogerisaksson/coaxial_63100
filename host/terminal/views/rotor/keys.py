@@ -5,7 +5,7 @@ from rich.text import Text
 
 from coaxial.errors import RigError
 from terminal.ui import bindings, console as _console
-from terminal.views.rotor.motions import BURST_A, BURST_HOLD_S, BURST_S
+from terminal.views.rotor.motions import BURST_A, BURST_HOLD_S, BURST_S, forget_written
 
 
 #: The stage's own rating, which is the name: no trip past it.
@@ -35,6 +35,7 @@ THETA_OFF, OMEGA_STEP = 0.3, 50.0
 
 def start(rig, view):
     """Enter the chosen mode with the setpoints the view holds."""
+    forget_written(view)
     d = rig.board.drive
     if view['mode'] == 'sensorless' and view['source'] == 'model':
         d.set_theta(d.model.read()['theta'] + THETA_OFF)
@@ -144,6 +145,7 @@ def _told(handler):
     """The act of `handler` (rig, drive, key, view) on the board (`view['rig']`), a letter either
     case: what it says on the page, the board's refusal where it refuses."""
     def told(view, key, _now):
+        forget_written(view)
         try:
             view['said'] = handler(view['rig'], view['rig'].board.drive, key.lower(), view) or view['said']
         except RigError as exc:

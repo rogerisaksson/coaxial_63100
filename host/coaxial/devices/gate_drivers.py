@@ -27,6 +27,10 @@ GATES = ('UL', 'UH', 'VL', 'VH', 'WL', 'WH')
 ON = pack(('u8', 1))
 OFF = pack(('u8', 0))
 
+#: Protocol minor from which GateOp.STATE appends nfault and vgate_mv, and its payload size (bytes).
+STATE_MINOR, STATE_HEAD_BYTES = 23, 92
+STATE_SHAPE = {'head': STATE_HEAD_BYTES, 'stride': 0}
+
 
 def _triple(ticks):
     """Three compare values on the wire, or a raise: a half update would run
@@ -58,7 +62,8 @@ class GateDrivers(Device, GateControl, device=protocol.DEVICE_GATE_DRIVERS):
         """Everything the gate drivers know, from one conversion's worth of
         time.
         """
-        r = Reader(self._op(GateOp.STATE))
+        r = Reader(self._op(GateOp.STATE,
+                            reply_shape=self._shape(STATE_MINOR, STATE_SHAPE)))
         out: dict[str, Any] = r.flags(FLAGS)
         out['period'] = r.u16()
         out['deadtime'] = r.u8()

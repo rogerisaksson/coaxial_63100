@@ -420,7 +420,7 @@ class Marquee:
         excess = max(0, options.max_width - shape)
         left = excess // 2
         height = len(lines) if options.height is None else options.height
-        top = max(0, (height - len(lines)) // 2)
+        top = max(0, (height - len(lines) + 1) // 2)
         bottom = max(0, height - top - len(lines))
         blank = [Segment(' ' * options.max_width)]
         pads = [Segment(' ' * left)] if left else [], [Segment(' ' * (excess - left))] if excess > left else []

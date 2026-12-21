@@ -34,13 +34,14 @@ Every drive parameter is a switch, checked before it is written (`sane`):
 trip <= the FETs' rating, clamp <= trip, injection <= a fifth of the link's
 linear range, the stage armed only with --switch.
 """
+from collections import deque
 import math
 import sys
 import time
 from contextlib import suppress
 from typing import Any
 
-from coaxial.comm.hostclock import clock_of
+from coaxial.comm.hostclock import Told, clock_of
 from coaxial.comm.session import standing
 from coaxial.draw import cross_section
 from coaxial.draw.gauges import temp_share
@@ -48,9 +49,10 @@ from coaxial.errors import RigError
 from coaxial.graphics import foc_panel
 from coaxial.model import thermal as _thermal
 from terminal.loader import answer
-from terminal.ui import bindings, screen as _screen
+from terminal.ui import beat, bindings, screen as _screen, sto
 from terminal.ui.screen import FEED_HZ, Feed, run_view
 from terminal.ui.stage import frame_of, hud, mode_of as port_mode
+from terminal.views.playback import LAG_S, Playback
 from terminal.views.rotor import motions, setup as _setup
 from terminal.views.rotor.keys import PAD
 from terminal.views.rotor.layout import (BOARD_NODES, BOX, CAPTION_ROWS,
@@ -83,69 +85,87 @@ def parse_args(argv):
 #: How often the feed reads the gate drivers and the observers' chain, and the identification,
 #: s: panels, where the drive's state is the loop's input and read every pass.
 PANELS_S, IDENT_S = 0.5, 1.0
+#: Playback lag on slow emulated links (s), time-scale threshold, and max buffered snapshots.
+EMU_LAG_S, EMU_SCALE, SAMPLE_CAP = 0.12, 1.5, 64
+
+
+def _lerp(a, b, key, k):
+    """Linearly interpolate scalar field `key` between `a` and `b`."""
+    va, vb = a.get(key), b.get(key)
+    return va + (vb - va) * k if va is not None and vb is not None else vb
+
+
+def blend_rotor(a, b, k):
+    """Drive state `k` of the way from snapshot `a` to `b`, keeping `theta_hat` phase-locked to `travel`."""
+    if a.get('mode') != b.get('mode') or 'travel' not in a or 'travel' not in b:
+        return {}
+    tr = a['travel'] + (b['travel'] - a['travel']) * k
+    pairs, origin_deg = b.get('_pole_pairs', 1.0), b.get('_travel_from', 0.0)
+    return {
+        'omega_hat': _lerp(a, b, 'omega_hat', k), 'id': _lerp(a, b, 'id', k),
+        'iq': _lerp(a, b, 'iq', k), 'vd': _lerp(a, b, 'vd', k),
+        'vq': _lerp(a, b, 'vq', k), 'vdc': _lerp(a, b, 'vdc', k),
+        'eps': _lerp(a, b, 'eps', k), 'ih': _lerp(a, b, 'ih', k),
+        'e_bemf': _lerp(a, b, 'e_bemf', k), 'travel': tr,
+        'theta_hat': math.radians((tr + origin_deg) * pairs) % math.tau,
+    }
+
+
+def _shown_state(view):
+    """Interpolated drive state at `beat.drawn_at()` while live playback runs, else raw `view['state']`."""
+    pb, samples = view.get('playback'), view.get('samples')
+    if pb is None or samples is None or isinstance(view.get('clock'), Told):
+        return view['state']
+    batch = []
+    while samples:
+        batch.append(samples.popleft())
+    if batch:
+        pb.push(batch)
+    return pb.at(beat.drawn_at()) or view['state']
+
 
 def compose(rig, origin, console, view):
-
-    s = view['state']
-    # The dial is the motor (poles from the record), not a protractor.
-    pole_pairs = max(1, int(view['params'].get('motor_pole_pairs') or 1))
-    # The true rotor is a notch on the can: its gap to the magnet band is the
-    # observer's error, in mechanical units.
-    amps, full = phase_amps(view)
-    # The thermometers are named on a row of their own above them.
-    heads = gutter_caption(view)
-    # The names in ash, the readings in their own inks already.
-    caption = list(heads[:CAPTION_ROWS])
-    foot = list(heads[CAPTION_ROWS:])          # FOOT_ROWS of them
+    s = _shown_state(view)
+    drawn = view if s is view['state'] else {**view, 'state': s, 'travel': s.get('travel', view['travel'])}
+    pole_pairs = max(1, int(drawn['params'].get('motor_pole_pairs') or 1))
+    amps, full = phase_amps(drawn)
+    heads = gutter_caption(drawn)
+    caption, foot = list(heads[:CAPTION_ROWS]), list(heads[CAPTION_ROWS:])
     turned = math.degrees(s['theta_hat']) / pole_pairs
-    # A can turning past half a magnet pitch a frame strobes at FPS_CAP - stands, or runs
-    # backwards, as a wheel on film (43 rpm at 14 poles) - so the magnets blur with the turn
-    # through a shutter, as far as they go in it: sharp at rest, streaks, a band. No threshold
-    # to flip at - one flipped 7 times in a ramp - and no thin ring for magnets gone.
-    # The mark is on the rotor: the magnets' travel since the tare, streaked
-    # through the same shutter - on a pace of its own it drifted off them, and at the angle
-    # over the pole pairs it skipped a pitch each electrical turn, 51.4 degrees.
     blur = s['omega_hat'] * SHUTTER_S / math.pi          # a pitch is pi electrical
-    mark = s.get('travel', view['travel']) - view['tare']
-    art = cross_section.render(turned, view['slots'], 2 * pole_pairs,
-                         BOX.width, BOX.rows,
-                         # The sensor's own stroke is not drawn.
-                         truth_deg=None,
-                         amps=amps, full=full, aspect=view['aspect'],
-                         pointer_deg=mark, sweep=pointer_rate(view) * SHUTTER_S, blur=blur,
-                         left=(soa_bars(view, SOA_NODES)
-                               + [None] * NTC_GAP + ntc_bar(view)),
-                         right=(soa_bars(view, BOARD_NODES)
-                                + [None] * HEADROOM_GAP + headrooms(view)),
-                         leaders=legend_drops(view, *cross_section.gutters(
-                             BOX.width, BOX.rows,
-                             LEFT_COLUMNS, RIGHT_COLUMNS))
-                         + foot_furniture()[0],
-                         rules=foot_furniture()[1],
-                         top=None,
-                         bottom=held(view, [(temp_share(winding(view)),
-                                             cross_section.SOA_WARN),
-                                            watts_bar(view)]),
-                         colour=True)
+    mark = s.get('travel', drawn['travel']) - drawn['tare']
+    gutters = cross_section.gutters(BOX.width, BOX.rows, LEFT_COLUMNS, RIGHT_COLUMNS)
+    art = cross_section.render(
+        turned, drawn['slots'], 2 * pole_pairs, BOX.width, BOX.rows,
+        truth_deg=None, amps=amps, full=full, aspect=drawn['aspect'],
+        pointer_deg=mark, sweep=pointer_rate(drawn) * SHUTTER_S, blur=blur,
+        left=soa_bars(drawn, SOA_NODES) + [None] * NTC_GAP + ntc_bar(drawn),
+        right=soa_bars(drawn, BOARD_NODES) + [None] * HEADROOM_GAP + headrooms(drawn),
+        leaders=legend_drops(drawn, *gutters) + foot_furniture()[0],
+        rules=foot_furniture()[1], top=None,
+        bottom=held(view, [(temp_share(winding(drawn)), cross_section.SOA_WARN), watts_bar(drawn)]),
+        colour=True)
     art = '\n'.join(caption + [art] + foot)
-    clk = view['clock'].now() if 'clock' in view else 0.0
+    clk = drawn['clock'].now() if 'clock' in drawn else 0.0
     foc = foc_panel.rotor_rows(s['id'], s['iq'], s['theta_hat'], s['omega_hat'], amps, full, clock=clk)
-    panels = [('STATUS', status_rows(view)),
-              ('DRIVE', drive_rows(view)),
-              ('TEK-FOC  Id/Iq XY', foc),
-              ('OBSERVER', observer_rows(view)),
-              ('CHAIN', chain_rows(view)),
-              ('LOOP', loop_rows(view)),
-              ('THERMAL', thermal_rows(view))]
-    # Paged by `frame_of`, which is every view's; this only says what the boxes
-    # are.
+    panels = (('STATUS', status_rows(drawn)), ('DRIVE', drive_rows(drawn)),
+              ('TEK-FOC  Id/Iq XY', foc), ('OBSERVER', observer_rows(drawn)),
+              ('CHAIN', chain_rows(drawn)), ('LOOP', loop_rows(drawn)),
+              ('THERMAL', thermal_rows(drawn)))
+    if drawn is not view:
+        view['winding'], view['winding_at'] = drawn['winding'], drawn['winding_at']
     boxes = [hud(*panel) for panel in panels]
-    return frame_of(console, origin, 'ROTOR OBSERVER', art, boxes, bindings.shown(PAD, view, view.get('said')))
+    return frame_of(console, origin, 'ROTOR OBSERVER', art, boxes, bindings.shown(PAD, drawn, drawn.get('said') or ''))
 
 
 def _viewed(args, rig, params, step, aspect) -> dict[str, Any]:
     """The page's state as it opens: what the command line asks, what the board says now, the demo's clocks."""
     origin, board, clock = rig.origin, rig.board, clock_of(rig)
+    gate = board.gate_drivers.state()
+    sto.note(gate)
+    scale = getattr(getattr(board, 'transport', None), 'time_scale', 1.0)
+    is_emu = origin.kind == 'emulator' and port_mode(origin.port) == 'EMU'
+    lag = EMU_LAG_S if (is_emu or scale > EMU_SCALE) else LAG_S
     return {'source': args.source, 'mode': args.mode, 'iq': args.iq,
             'id': args.id, 'omega': args.omega, 'accel': args.accel,
             'vd': args.vd, 'v_inj': args.v_inj, 'inject': True,
@@ -167,59 +187,103 @@ def _viewed(args, rig, params, step, aspect) -> dict[str, Any]:
             'i_max': params['drv_i_max'], 'theta0': args.theta0 or 0.0,
             'params': params, 'said': '', 'state': board.drive.state(),
             'chain': board.drive.observers.read(),
-            'gate': board.gate_drivers.state(), 'model': None,
-            'thermal': None, 'budget': None, 'ident': None, 'rig': rig}
+            'gate': gate, 'model': None,
+            'thermal': None, 'budget': None, 'ident': None, 'rig': rig,
+            'samples': deque(maxlen=SAMPLE_CAP),
+            'playback': Playback(blend=blend_rotor, lag_s=lag)}
 
 
 class _Fed:
 
-    """The board's side of the page's frames, on the feed's thread, no frame waiting for it: each round of reads given up
-    between two where the feed is being stopped."""
+    """The board's side of the page's frames, on the feed's thread, no frame waiting for it: each round
+    reads the drive, steps the handle, and interleaves at most one due slow panel read so the rotor
+    feed never stalls behind stacked auxiliary round trips."""
 
     def __init__(self, rig, view, thermal_every):
         self.rig, self.view, self.thermal_every = rig, view, thermal_every
         self.feed: Feed | None = None
-        self.thermal_at = self.panels_at = self.ident_at = 0.0
+        self.gate_at = self.chain_at = self.thermal_at = self.budget_at = self.ident_at = 0.0
+        self._aux_cursor = 0
 
     def _stopping(self):
         return self.feed is not None and self.feed.stopping
 
-    def sample(self):
-        """A round: the drive, the panels, the demo's hand on it, the thermal observer, as far as it gets."""
+    def sample(self, all_due=False):
+        """A round: the drive, the demo's hand on it, and one due slow read (or all when `all_due`)."""
         with suppress(RigError):
             now = time.time()
-            for part in (self._driven, self._turned, self._heated):
+            for part in (self._driven, self._turned):
                 if self._stopping():
                     return
                 part(now)
+            if not self._stopping():
+                self._aux(now, all_due=all_due)
 
-    def _driven(self, now):
+    def _driven(self, _now):
         board, view = self.rig.board, self.view
+        t0 = time.perf_counter()
         state = board.drive.state()
+        t1 = time.perf_counter()
         model = board.drive.model.read() if view['source'] == 'model' else None
         if self._stopping():
             return
-        if now - self.panels_at > PANELS_S:
-            view.update(gate=board.gate_drivers.state(), chain=board.drive.observers.read())
-            self.panels_at = now
         travel(view, state)
         view.update(state=state, model=model)
+        samples = view.get('samples')
+        if samples is not None and not isinstance(view.get('clock'), Told):
+            pairs = max(1.0, view['params'].get('motor_pole_pairs') or 1.0)
+            samples.append(dict(state, t=0.5 * (t0 + t1),
+                                _pole_pairs=pairs,
+                                _travel_from=view.get('travel_from', 0.0)))
 
     def _turned(self, _now):
         turn_the_handle(self.rig, self.view)
 
-    def _heated(self, now):
-        thermal, view = self.rig.board.thermal, self.view
-        if now - self.thermal_at <= self.thermal_every:
-            return
-        view['thermal'] = thermal.state()
-        view['budget'] = thermal.budget()
-        if now - self.ident_at > IDENT_S and not self._stopping():
-            view['ident'] = thermal.identification()
-            self.ident_at = now
+    def _read_gate(self, now):
+        got = self.rig.board.gate_drivers.state()
+        sto.note(got)
+        self.view['gate'] = got
+        self.gate_at = now
+
+    def _read_chain(self, now):
+        self.view['chain'] = self.rig.board.drive.observers.read()
+        self.chain_at = now
+
+    def _read_thermal(self, now):
+        self.view['thermal'] = self.rig.board.thermal.state()
         self.thermal_at = now
+
+    def _read_budget(self, now):
+        self.view['budget'] = self.rig.board.thermal.budget()
+        self.budget_at = now
         if not self._stopping():
-            rearm_after_trip(self.rig, self.rig.origin, view)
+            rearm_after_trip(self.rig, self.rig.origin, self.view)
+
+    def _read_ident(self, now):
+        self.view['ident'] = self.rig.board.thermal.identification()
+        self.ident_at = now
+
+    def _aux(self, now, all_due=False):
+        slots = (
+            (now - self.gate_at > PANELS_S, self._read_gate),
+            (now - self.chain_at > PANELS_S, self._read_chain),
+            (now - self.thermal_at > self.thermal_every, self._read_thermal),
+            (now - self.budget_at > self.thermal_every, self._read_budget),
+            (now - self.ident_at > max(IDENT_S, self.thermal_every), self._read_ident),
+        )
+        n = len(slots)
+        start = 0 if all_due else self._aux_cursor
+        for offset in range(n):
+            idx = (start + offset) % n
+            due, read = slots[idx]
+            if not due:
+                continue
+            if self._stopping():
+                return
+            read(now)
+            self._aux_cursor = (idx + 1) % n
+            if not all_due:
+                return
 
 
 def main(argv=None):
@@ -253,11 +317,14 @@ def main(argv=None):
 
         quick = standing(origin) == 'simulated' or port_mode(args.port) == 'SIM'
         fed = _Fed(rig, view, 0.25 if quick else 2.0)
-        fed.sample()
+        fed.sample(all_due=True)
         feed = fed.feed = Feed(fed.sample, period=1.0 / FEED_HZ)
         feed.start()
 
         def draw():
+            kick = getattr(feed, 'kick', None)
+            if kick is not None:
+                kick()
             fit(view['aspect'], _sized(args, board_view))
             return compose(rig, origin, board_view, view)
 

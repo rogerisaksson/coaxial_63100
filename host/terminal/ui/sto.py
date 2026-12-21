@@ -4,7 +4,9 @@ Read off the gate drivers' state by a watcher on the view's rig: lit while the m
 heard, the chain releases FAULTOUT (PE15) and the drivers are supplied; otherwise dim, with why.
 """
 import threading
+import time
 from contextlib import suppress
+from typing import Any
 
 from rich.text import Text
 
@@ -12,11 +14,19 @@ from coaxial.devices.gates import GateStage
 from coaxial.errors import RigError
 from coaxial.model.inverter import GATE_UVLO_V
 
-#: How often the watcher reads, s.
+#: How often the watcher reads, s, and how long a view-fed reading stays fresh before `watch` polls.
 EVERY_S = 0.5
+FRESH_S = 2.0 * EVERY_S
 
-#: The gate drivers' state last read, or None: the one the band shows.
-SEEN = {'state': None}
+#: The gate drivers' state last read, or None: the one the band shows, with the view-feed timestamp.
+SEEN: dict[str, Any] = {'state': None, 'fed_at': 0.0}
+
+
+def note(state):
+    """Record a fresh gate-driver state read by the active view so `watch` skips redundant bus polls."""
+    if state is not None:
+        SEEN['state'] = state
+        SEEN['fed_at'] = time.monotonic()
 
 
 def watch(rig):
@@ -25,10 +35,12 @@ def watch(rig):
 
     def run():
         while not stop.is_set() and rig.session is not None:
-            with suppress(RigError, OSError, AttributeError, KeyError):
-                SEEN['state'] = rig.board.gate_drivers.state()
+            if time.monotonic() - SEEN['fed_at'] >= FRESH_S:
+                with suppress(RigError, OSError, AttributeError, KeyError):
+                    SEEN['state'] = rig.board.gate_drivers.state()
             stop.wait(EVERY_S)
         SEEN['state'] = None
+        SEEN['fed_at'] = 0.0
 
     thread = threading.Thread(target=run, name='sto watch', daemon=True)
 

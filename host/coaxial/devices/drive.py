@@ -85,8 +85,14 @@ PARAMS = {
 SIGNED = ('drv_inj_phase', 'drv_eps_gain', 'drv_sign', 'winding_limit_c')
 #: The dead-time table's rows in the record, mV.
 DT_ROWS = tuple('drv_dt_mv%d' % k for k in range(8))
-#: Moments read timeout/poll interval (s) and legacy DriveOp.STATE reply head byte length (proto >= 24).
+#: Moments read timeout/poll interval (s) and DriveOp.STATE reply head byte length (proto >= 24).
 MOMENTS_TIMEOUT_S, MOMENTS_POLL_S, STATE_HEAD_V24 = 5.0, 0.02, 99
+#: Minimum protocol minors and fixed payload sizes (bytes) for DriveOp.STATE, MODEL and OBSERVERS.
+STATE_MINOR, MODEL_MINOR, MODEL_HEAD_BYTES = 24, 24, 29
+OBSERVERS_MINOR, OBSERVERS_HEAD_BYTES = 10, 53
+STATE_SHAPE = {'head': STATE_HEAD_V24, 'stride': 0}
+MODEL_SHAPE = {'head': MODEL_HEAD_BYTES, 'stride': 0}
+OBSERVERS_SHAPE = {'head': OBSERVERS_HEAD_BYTES, 'stride': 0}
 
 
 def to_wire(name, value):
@@ -270,9 +276,8 @@ class Drive(Device, DriveControl, device=protocol.DEVICE_DRIVE):
 
     def state(self):
         """What the drive is doing now, in SI."""
-        minor = (getattr(self.board, 'version_info', None) or {}).get('proto_minor', 0)
-        shape = {'head': STATE_HEAD_V24, 'stride': 0} if minor >= 24 else None
-        r = Reader(self._op(DriveOp.STATE, reply_shape=shape))
+        r = Reader(self._op(DriveOp.STATE,
+                            reply_shape=self._shape(STATE_MINOR, STATE_SHAPE)))
         out: dict[str, Any] = {'mode': MODE_NAMES.get(r.u8(), 'unknown'),
                'fault': FAULTS.get(r.u8(), 'unknown')}
         out.update(r.flags(FLAGS))
@@ -401,7 +406,8 @@ class Drive(Device, DriveControl, device=protocol.DEVICE_DRIVE):
         """The model's truth: source, the rotor's angle and speed (electrical),
         its dq currents, the link it runs from.
         """
-        r = Reader(self._op(DriveOp.MODEL))
+        r = Reader(self._op(DriveOp.MODEL,
+                            reply_shape=self._shape(MODEL_MINOR, MODEL_SHAPE)))
         out = {'source': SOURCE_NAMES.get(r.u8(), 'unknown'),
                'theta': r.micro(), 'omega': r.milli(),
                'id': r.milli(), 'iq': r.milli(),
@@ -416,7 +422,8 @@ class Drive(Device, DriveControl, device=protocol.DEVICE_DRIVE):
 
     def _read_observers(self):
         """The back-EMF observer chain that runs beside the loop, in SI."""
-        r = Reader(self._op(DriveOp.OBSERVERS))
+        r = Reader(self._op(DriveOp.OBSERVERS,
+                            reply_shape=self._shape(OBSERVERS_MINOR, OBSERVERS_SHAPE)))
         out = {'valid': bool(r.u8()),
                'theta': r.micro(), 'omega': r.milli(),
                'blend': r.micro(),

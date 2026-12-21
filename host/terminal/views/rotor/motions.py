@@ -1,8 +1,36 @@
 """The demo's own drive: its cycle on the speed loop, the burst, the load."""
 import math
 
+from coaxial.devices.drive import SETPOINTS
 from machine.rig.parts import SpeedPI
 from motor.pmsm import RAD_S_PER_RPM
+
+_SETPOINT_SCALES = dict(SETPOINTS)
+
+
+def forget_written(view):
+    """Clear cached wire-quantized setpoints so the next write lands unconditionally."""
+    view.pop('_written', None)
+
+
+def _quant(name, value):
+    """Wire-quantized integer for setpoint `name`."""
+    return int(round(value * _SETPOINT_SCALES.get(name, 1.0)))
+
+
+def _write(drive, view, **values):
+    """Send only setpoints whose wire-quantized integer differs from the last written value."""
+    cache = view.setdefault('_written', {})
+    changed, quant = {}, {}
+    for name, value in values.items():
+        raw = _quant(name, value)
+        if cache.get(name) != raw:
+            changed[name] = value
+            quant[name] = raw
+    if not changed:
+        return
+    drive.write(**changed)
+    cache.update(quant)
 
 
 #: The heavy start (B, and every BURST_EVERY_S on the stand-in): 80 A for 1 s, bounded by
@@ -87,21 +115,22 @@ def heavy_start(rig, view):
         # Breaking away: everything the clamp allows, at the top of the speed
         # range, and no load in the way of it.
         lay(rig, view, 0.0)
-        drive.write(id_ref=0.0, iq_ref=BURST_A, accel=BURST_ACCEL,
-                    omega_target=no_load_rpm(view) / 60.0 * math.tau * pairs)
+        _write(drive, view, id_ref=0.0, iq_ref=BURST_A, accel=BURST_ACCEL,
+               omega_target=no_load_rpm(view) / 60.0 * math.tau * pairs)
         view['iq'] = BURST_A
         return
     # Burning: half the no-load speed, and a load to make the volts and the
     # amps happen at the same time.
     lay(rig, view, BURST_LOAD_NM)
-    drive.write(id_ref=0.0, iq_ref=BURST_HOLD_A, accel=BURST_ACCEL,
-                omega_target=no_load_rpm(view) / HALF_RPM_HZ * math.tau * pairs)
+    _write(drive, view, id_ref=0.0, iq_ref=BURST_HOLD_A, accel=BURST_ACCEL,
+           omega_target=no_load_rpm(view) / HALF_RPM_HZ * math.tau * pairs)
     view['iq'] = BURST_HOLD_A
 
 
 def turn_the_handle(rig, view):
     """Whichever of the three is driving this frame, and only one of them."""
     if view['state']['mode'] == 'off':
+        forget_written(view)
         return
     now = view['clock'].now()
     if now < view['burst_until']:
@@ -111,7 +140,7 @@ def turn_the_handle(rig, view):
     if view['bursting']:
         view['bursting'] = False
         lay(rig, view, 0.0)
-        rig.board.drive.write(id_ref=0.0, iq_ref=view['iq'])
+        _write(rig.board.drive, view, id_ref=0.0, iq_ref=view['iq'])
     if view['load']:
         load_loop(rig, view)
     if view['spin']:
@@ -131,7 +160,7 @@ def load_loop(rig, view):
     # one a frame against a board is the link's whole budget.
     if abs(view['load_amps'] - view['load_written']) >= LOAD_GRAIN:
         view['load_written'] = view['load_amps']
-        rig.board.drive.write(id_ref=view['load_amps'])
+        _write(rig.board.drive, view, id_ref=view['load_amps'])
 
 
 #: The load stage's torque as the q amps it takes: 20 A, still air's continuous, left the
@@ -313,6 +342,7 @@ def _entered(drive, view, stage, w_hat, now, kt):
     mode = 'sensorless' if how in ('speed', 'free') else 'hold'
     moved = mode != view.get('stage_mode')
     if moved:
+        forget_written(view)
         if mode == 'hold':
             drive.hold()
         else:
@@ -361,7 +391,7 @@ def _laden(drive, view, how, rpm, w_hat, pairs):
 def _turned_by_hand(drive, view, how, rpm, into, pairs):
     """The vector held where the stage began, or stepped from there."""
     if how == 'hold':
-        drive.write(id_ref=HOLD_A, iq_ref=0.0, omega_target=0.0, theta=view['held_theta'])
+        _write(drive, view, id_ref=HOLD_A, iq_ref=0.0, omega_target=0.0, theta=view['held_theta'])
         view['iq'] = 0.0
         return
     # A step a time: the vector eased over STEP_EASE of its interval, then held - a
@@ -371,9 +401,9 @@ def _turned_by_hand(drive, view, how, rpm, into, pairs):
     k, part = divmod(into / every, 1.0)
     eased = min(1.0, part / STEP_EASE)
     steps = k + eased * eased * (3.0 - 2.0 * eased)
-    drive.write(id_ref=STEP_A, iq_ref=0.0, omega_target=0.0,
-                theta=view['held_theta'] + math.copysign(
-                    math.radians(STEP_E_DEG) * steps, turn))
+    _write(drive, view, id_ref=STEP_A, iq_ref=0.0, omega_target=0.0,
+           theta=view['held_theta'] + math.copysign(
+               math.radians(STEP_E_DEG) * steps, turn))
     view['iq'] = 0.0
 
 
@@ -383,7 +413,7 @@ def _coasting(drive, view, w_hat):
     estimate fell from 3 308 to 238 rpm while the flywheel turned on, and stuck there
     through the brake. The spool and the PI ride the estimate to the brake."""
     view['spool_from'] = view['speed_loop']['pi'].was = w_hat
-    drive.write(id_ref=0.0, iq_ref=0.0)
+    _write(drive, view, id_ref=0.0, iq_ref=0.0)
     view['iq'] = 0.0
     view['looped'] = False
 
@@ -403,7 +433,7 @@ def _spooled(drive, view, stage, w_hat, dt, kt):
         view['spool_x'] = x + dt / ramp
     view['iq'] = pi.step(dt, setpoint=w_ref, measured=w_hat)['command'] if dt else view['iq']
     view['looped'] = True
-    drive.write(id_ref=0.0, iq_ref=view['iq'])
+    _write(drive, view, id_ref=0.0, iq_ref=view['iq'])
 
 
 def sweep(rig, view):

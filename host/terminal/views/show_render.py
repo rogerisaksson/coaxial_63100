@@ -18,6 +18,8 @@ import time
 from typing import Any
 
 
+from rich.console import Group
+
 from coaxial.draw.orientation import qmul, matrix, normalise
 from coaxial.errors import RigError
 from coaxial.graphics import card, gpu, shading, wireframe
@@ -30,7 +32,7 @@ from terminal.ui.console_mouse import WHEEL_STEP
 from terminal.ui.rate import rate_of
 from terminal.ui.screen import paced
 from terminal.ui.stage import band_of, curtain, hud, stage, viewport
-from terminal.ui.taskbar import bar_of, column, footer, rail, room
+from terminal.ui.taskbar import bar_of, column, footer, help_panel, rail, room
 from tools.render import facecheck
 
 _screen.CHATTER = False
@@ -126,8 +128,13 @@ def _render_robot(pose, width, height, zoom=1.0, colour=True, lit_r=None):
 
 
 def compose(view, size, rate=''):
+    t_now = time.monotonic()
+    keys, help = bar_of(PAD, t_now)
+    panel, rows = help_panel(*help, width=size.width) if help else (None, 0)
+    bar = footer(keys, now=t_now)
+    ftr_h = bar.row_count + rows
     wide = max(24, room(size.width))
-    tall = max(10, size.height - 4)
+    tall = max(10, size.height - 3 - ftr_h)
     q = view['pose']
     began = time.perf_counter()
     if view['model'] == 'head':
@@ -148,16 +155,15 @@ def compose(view, size, rate=''):
     cost = 1000.0 * (time.perf_counter() - began)
 
     body = Laid()
-    body.split_row(Laid(viewport('RENDER', art, rate, 'RENDER'), name='view'),
+    body.split_row(Laid(viewport('RENDER', art, rate, 'RENDER', now=t_now), name='view'),
                    Laid(engine(view, tris, cost) if bindings.UX['column'] else rail(), name='hud',
                           size=column()))
 
     whole = Laid()
-    bar = footer(bar_of(PAD, time.monotonic())[0])
     whole.split_column(
-        Laid(band_of('RENDER', 'ENGINE TESTBED'), size=1),
+        Laid(band_of('RENDER', 'ENGINE TESTBED', now=t_now), size=1),
         Laid(body, name='body'),
-        Laid(bar, size=bar.row_count))
+        Laid(Group(panel, bar) if panel is not None else bar, size=ftr_h))
     return whole
 
 

@@ -35,6 +35,12 @@ _NEVER_SAVED = 0xFFFFFFFF
 #: An edge's K/W on the wire when the edge is open.
 OPEN_EDGE = -1
 
+#: Minimum protocol minors and counted reply shapes for ThermalOp.STATE, BUDGET and IDENT.
+STATE_MINOR, BUDGET_MINOR, IDENT_MINOR = 13, 32, 26
+STATE_SHAPE = {'at': 5, 'head': 6, 'stride': 4, 'tail': 55}
+BUDGET_SHAPE = {'at': 0, 'head': 1, 'stride': 5, 'tail': 41}
+IDENT_SHAPE = {'at': 2, 'head': 3, 'stride': 8, 'tail': 37}
+
 
 def application(name):
     """An application's index on the wire, or a raise naming them."""
@@ -158,7 +164,8 @@ class Thermal(Device, ThermalControl, device=protocol.DEVICE_THERMAL):
 
     def state(self):
         """The thermal observer's state."""
-        r = Reader(self._op(ThermalOp.STATE))
+        r = Reader(self._op(ThermalOp.STATE,
+                            reply_shape=self._shape(STATE_MINOR, STATE_SHAPE)))
         ntc = _thermometer(r)
         nodes = {_node(i): r.centi() for i in range(r.u8())}
 
@@ -211,7 +218,8 @@ class Thermal(Device, ThermalControl, device=protocol.DEVICE_THERMAL):
 
     def budget(self):
         """What is left of the thermal budget, per node."""
-        r = Reader(self._op(ThermalOp.BUDGET))
+        r = Reader(self._op(ThermalOp.BUDGET,
+                            reply_shape=self._shape(BUDGET_MINOR, BUDGET_SHAPE)))
         used = {_node(i): r.fraction() for i in range(r.u8())}
 
         worst = r.fraction()
@@ -244,6 +252,9 @@ class Thermal(Device, ThermalControl, device=protocol.DEVICE_THERMAL):
 
     def identification(self, **kwargs):
         """The online identification beside the observer (MINOR 14)."""
+        shape = self._shape(IDENT_MINOR, IDENT_SHAPE)
+        if shape is not None:
+            kwargs.setdefault('reply_shape', shape)
         r = Reader(self._op(ThermalOp.IDENT, **kwargs))
         state = label(IDENT_STATES, r.u8(), 'state')
         mask = r.u8()

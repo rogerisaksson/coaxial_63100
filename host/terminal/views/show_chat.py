@@ -28,7 +28,7 @@ from coaxial_ollama import cli, language, pull as pulling
 from coaxial_ollama.client import OllamaError
 from typing import Any
 from terminal.loader import answer
-from terminal.ui import bindings
+from terminal.ui import bindings, crt_fx, phosphor
 from terminal.ui.laid import Laid
 from terminal.ui.recorder import SPIN
 from terminal.ui.console import Keys
@@ -428,8 +428,10 @@ def compose(script, entry, state, origin, size, lead, blink):
     ask = Text('  %s ' % lead, style='value')
     ask.append(entry)
     ask.append('_' if blink else ' ', style='value')
-    keys, _help = bar_of(PAD, time.monotonic())
-    log = Panel(Chrome(body, 'BOARD CHAT', lock=False), box=box.HEAVY, border_style='frame',
+    t_now = time.monotonic()
+    keys, _help = bar_of(PAD, t_now)
+    border = crt_fx.frame_style('frame', t_now, phosphor.profile())
+    log = Panel(Chrome(body, 'BOARD CHAT', lock=False, now=t_now), box=box.HEAVY, border_style=border,
                 title=Text(' %s ' % state['title'], style='name'),
                 title_align='left', padding=(0, 1))
     mid = Laid(name='mid')
@@ -441,10 +443,10 @@ def compose(script, entry, state, origin, size, lead, blink):
         mid.update(log)
     whole = Laid()
     whole.split_column(
-        Laid(header('BOARD CHAT', origin), size=1),
+        Laid(header('BOARD CHAT', origin, now=t_now), size=1),
         mid,
         Laid(ask, size=1),
-        Laid(footer(keys), size=1))
+        Laid(footer(keys, now=t_now), size=1))
     return whole
 
 

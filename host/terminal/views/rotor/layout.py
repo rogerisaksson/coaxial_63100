@@ -33,9 +33,9 @@ class Box:
 #: and below it (the two floor gauges); `fit` adds them to the can's rows.
 HOP_ROWS, FLOOR_GAUGES = 0, 2
 
-#: `stage.frame_of`'s furniture round the drawing: the title band, key bar
-#: and frame edges, 4 rows.
-PAGE_ROWS = 4
+#: `stage.frame_of`'s furniture round the drawing: the title band, key bar,
+#: frame edges, and one chrome row top and bottom for FPS, badge, clock, and tags (6 rows).
+PAGE_ROWS = 6
 
 #: The narrowest drawing and lowest band on any terminal: below them the
 #: gutters' names run into the legend. 52 wide (from 46)

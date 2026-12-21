@@ -39,6 +39,11 @@ class Subsystem:
         """One `u8 took` op, stopped on the ack byte."""
         return self.took(self._op(op, payload, reply_shape=ACK))
 
+    def _shape(self, min_minor, shape):
+        """`shape` once the board speaks `min_minor` or later, else None."""
+        minor = (getattr(self._board, 'version_info', None) or {}).get('proto_minor', 0)
+        return shape if minor >= min_minor else None
+
     @staticmethod
     def took(reply):
         """Raise with the board's own reason when it refused."""

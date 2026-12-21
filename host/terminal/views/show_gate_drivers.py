@@ -28,8 +28,10 @@ Nothing here judges a reading.
 """
 import argparse
 import sys
+import threading
 import time
 from contextlib import suppress
+from typing import Any
 
 from rich.text import Text
 
@@ -39,9 +41,9 @@ from coaxial.errors import RigError
 from coaxial.model import inverter
 from coaxial.simulated.sto import PILOT_VOLTS
 from terminal.loader import answer
-from terminal.ui import bindings, screen as _screen
-from terminal.ui.screen import (PORT, ASH, FPS_CAP, LABEL, SODIUM, closing, demo, open_rig, panel_width,
-                                run_view, say, tint, mode_of)
+from terminal.ui import bindings, screen as _screen, sto
+from terminal.ui.screen import (PORT, ASH, FEED_HZ, FPS_CAP, LABEL, SODIUM, Feed, closing, demo, open_rig,
+                                panel_width, run_view, say, tint, mode_of)
 from terminal.ui.stage import hud, panels_of, stage
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
@@ -145,6 +147,17 @@ def sto_rows(state):
 def capture(rig, seconds, view):
     """Arm nothing, change nothing: run the task for `seconds` and drain it."""
     board = rig.board
+    lock = view.get('daq_lock')
+    if lock is not None:
+        lock.acquire()
+    try:
+        return _capture(rig, board, seconds, view)
+    finally:
+        if lock is not None:
+            lock.release()
+
+
+def _capture(rig, board, seconds, view):
     board.daq.stop()
 
     # Unlimited for the burst, which the board allows only because the run is
@@ -291,6 +304,9 @@ def _told(fn):
             view['said'] = fn(view, key) or view['said']
         except RigError as exc:
             view['said'] = str(exc)
+        feed = view.get('feed')
+        if feed is not None:
+            feed.kick()
     return told
 
 
@@ -384,7 +400,7 @@ def _railed(rig, afe, bench):
     return was_on
 
 
-def _begun(rig, args, state, bench):
+def _begun(rig, args, state, bench) -> dict[str, Any]:
     """The page's state, its acquisition started: refused where AFE_ON is off - the board refuses to convert then,
     because that pin powers the reference. `state` the stage's (`gates.check`)."""
     layout, refused = rig.configure(accumulate=args.accumulate, digital=False), None
@@ -398,7 +414,7 @@ def _begun(rig, args, state, bench):
     return {'rig': rig, 'duty': 0.0, 'step': 0.01, 'seconds': RUNS['3'], 'said': '',
             'gate_drivers': rig.board.gate_drivers.state(), 'live': None, 'refused': refused,
             'layout': layout, 'override': bench and not args.interlock,
-            'bench': bench, 'pilot': True,
+            'bench': bench, 'pilot': True, 'daq_lock': threading.Lock(), 'feed': None,
             'deadtime_ns': state['deadtime'] * 1e9
                            / (2.0 * max(1, state['period'] - 1) * inverter.FSW),
             'scaling': rig.board.analog.scaling()}
@@ -424,6 +440,20 @@ def _put_back(rig, view, was_on):
     return done
 
 
+def _sample(board, rig, view: dict[str, Any]):
+    """Poll gate drivers and live DAQ accumulator on the feed thread."""
+    with suppress(RigError):
+        got = board.gate_drivers.state()
+        sto.note(got)
+        view['gate_drivers'] = got
+        lock = view['daq_lock']
+        if not view['refused'] and lock.acquire(blocking=False):
+            try:
+                view['live'] = rig.latest(block=False)
+            finally:
+                lock.release()
+
+
 def main(argv=None):
     args = parse_args(argv)
 
@@ -437,12 +467,11 @@ def main(argv=None):
     origin, board = rig.origin, rig.board
     # The bench board is unmodified (R93 on +5); an emulated or simulated one is the schematic's.
     bench = not demo(origin)
-    was_on, view, terminal, leaving = None, None, False, None
+    was_on, view, terminal, leaving, feed = None, None, False, None, None
     try:
         was_on = _railed(rig, (args.afe == 'on') if args.afe is not None else not bench, bench)
         say('ok' if origin.real else 'warn', 'link',
             '%s - %s' % (origin.label, standing(origin)))
-
         try:
             state = rig.gates.check()
         except RigError as exc:
@@ -451,19 +480,22 @@ def main(argv=None):
         say('ok', 'dead time', 'BDTR DTG %d, and the 2EDL8034 has no interlock '
             'built in' % state['deadtime'])
         view = _begun(rig, args, state, bench)
+        sto.note(view['gate_drivers'])
         board_view = stage()
         terminal = board_view.is_terminal
+        active = view
+        feed = active['feed'] = Feed(lambda: _sample(board, rig, active), period=1.0 / FEED_HZ).start()
 
         def draw():
-            with suppress(RigError):
-                view['gate_drivers'] = board.gate_drivers.state()
-                if not view['refused']:
-                    view['live'] = rig.latest(block=False)
-            return compose(rig, origin, board_view, view, view['layout'], panel_width())
+            return compose(rig, origin, board_view, active, active['layout'], panel_width())
 
         leaving = run_view(board_view, terminal, 1.0 / max(args.hz, 0.5),
-                           args.frames, draw, pad=PAD, state=view)
+                           args.frames, draw, pad=PAD, state=active)
     finally:
+        if feed is not None:
+            feed.stop()
+        if view is not None:
+            view['feed'] = None
         done = _put_back(rig, view, was_on) if view is not None else []
         rig.close()
         if view is not None:

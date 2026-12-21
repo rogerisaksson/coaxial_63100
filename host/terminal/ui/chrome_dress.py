@@ -82,7 +82,7 @@ def _drawn(rows):
     return [(r, span) for r, span in ((r, row.drawn()) for r, row in enumerate(rows)) if span]
 
 
-def _locked(rows, spans, ink):
+def _locked(rows, spans, ink, reserve=0):
     """The lock's corners put round what the page draws (`spans`, `_drawn`): (top, bottom, left, right), None where
     nothing is drawn or they do not fit. All four or none: half a lock read as a broken one."""
     if not spans:
@@ -90,6 +90,8 @@ def _locked(rows, spans, ink):
     top, bottom = spans[0][0] - 1, spans[-1][0] + 1
     left = min(span[0] for _r, span in spans) - 2
     right = max(span[1] for _r, span in spans) + 1
+    if top == 0 and left < reserve:
+        return None
     corners = ((top, left, '\u250c\u2500'), (top, right, '\u2500\u2510'), (bottom, left, '\u2514\u2500'),
                (bottom, right, '\u2500\u2518'))
     if not (top >= 0 and bottom < len(rows) and left >= 0 and right < len(rows[0].text) - 1
@@ -100,18 +102,19 @@ def _locked(rows, spans, ink):
     return top, bottom, left, right
 
 
-def _bracketed(rows, box, locked, badge, beat, *, ink, tick, t):
+def _bracketed(rows, box, locked, badge, beat, *, ink, tick, t, reserve=0):
     """What the lock `box` carries: `locked` blinking on its top, the tube's `badge`, the bus' `beat` (glyph, style), its
     ticks in `tick`."""
     top, bottom, left, right = box
-    if int(t * 2.0) % 2 == 0:
+    if int(t * 2.0) % 2 == 0 and (top > 0 or left + 3 >= reserve):
         put(rows, top, left + 3, locked, ink)
     if right - left > LOCK_BADGE_W:
         put(rows, top, right - len(badge) - 2, badge, tick)
         if right - left > LOCK_BEAT_W:
             put(rows, top, right - len(badge) - 4, *beat)
     for c in range(left + 10, right - 6, 10):
-        put(rows, top, c, '\u2575', tick)
+        if top > 0 or c >= reserve:
+            put(rows, top, c, '\u2575', tick)
     for r in range(top + 4, bottom - 2, 6):
         put(rows, r, left, '\u2574', tick)
         put(rows, r, right + 1, '\u2576', tick)
@@ -143,12 +146,13 @@ def _footed(rows, box, tick):
         put(rows, bottom, c, '\u2577', tick)
 
 
-def _bezelled(rows, tick):
+def _bezelled(rows, tick, reserve=0):
     """The glass bezel's registration ticks in a large drawing's extreme corners."""
     height, width = len(rows), len(rows[0].text)
     if height >= BEZEL_H and width >= BEZEL_W:
-        for at in ((0, 0), (0, width - 1), (height - 1, 0), (height - 1, width - 1)):
-            put(rows, *at, '\u00b7', tick)
+        for r, c in ((0, 0), (0, width - 1), (height - 1, 0), (height - 1, width - 1)):
+            if r > 0 or c >= reserve:
+                put(rows, r, c, '\u00b7', tick)
 
 
 def _bus(t, told):
@@ -159,7 +163,7 @@ def _bus(t, told):
     return prefix, body, alarm, bool(prefix) or j_amp > 0.1
 
 
-def dress(rows, title, lock, t):
+def dress(rows, title, lock, t, reserve=0):
     """The HUD of the page `title` (None untagged) put in `rows`' blank cells at `t`, its brackets where `lock`."""
     height, words = len(rows), hud_locale.pack()
     kana = words['pages'].get(title) if height >= MIN_H and len(rows[0].text) >= MIN_W else None
@@ -172,9 +176,9 @@ def dress(rows, title, lock, t):
     prefix, body, alarm, talking = _bus(t, kana)
     lock_ink = crt_fx.lock_style(INK['lock'], t, prof)
     beat = crt_fx.heartbeat(t, talking, alarm, pal)
-    box = _locked(rows, spans, lock_ink)
+    box = _locked(rows, spans, lock_ink, reserve=reserve)
     if box is not None:
-        _bracketed(rows, box, words['locked'], badge, beat, ink=lock_ink, tick=tick, t=t)
+        _bracketed(rows, box, words['locked'], badge, beat, ink=lock_ink, tick=tick, t=t, reserve=reserve)
     if kana and prefix:
         inks = (pal['jolt'], pal['jolt']) if alarm else (pal['ticker_id'], pal['ticker'])
         _teletyped(rows, box, kana[1], prefix, body, inks=inks)
@@ -183,6 +187,6 @@ def dress(rows, title, lock, t):
     elif kana:
         _headed(rows, badge, beat, tick)
     if kana:
-        _bezelled(rows, tick)
+        _bezelled(rows, tick, reserve=reserve)
     if title == FRONT and not lock:
         crt_retro.apply_menu_bus(rows, t, put, prof)

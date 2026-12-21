@@ -22,11 +22,11 @@ from terminal import menu_nodes
 from terminal import menu_watch
 from terminal import readout
 from terminal import stand
-from terminal.ui import bindings, chrome_row, refresh, screen as _screen, tty_out
+from terminal.ui import bindings, chrome_row, crt_fx, phosphor, refresh, screen as _screen, tty_out
 from terminal.ui.laid import Laid
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
-from terminal.ui.rate import Corner, rate_of
+from terminal.ui.rate import rate_of
 from terminal.ui.screen import ENTER_KEYS, PORT, paced
 from machine.process import collector
 from machine.rig import hud_locale
@@ -182,22 +182,24 @@ def readout_rows(tall):
     return menu_hover.readout_rows(tall)
 
 
-def _board_column(view, wide, above, below, rate):
+def _board_column(view, wide, above, below, rate, now):
     """The right column, two boxes: the model turning above, and under it the readout - what the board says it is,
     printed as a console of the era printed it (terminal/readout.py)."""
+    border = crt_fx.frame_style('frame', now, phosphor.profile())
+    corner = (' ' + rate) if rate else ''
     column = Laid()
     column.split_column(
-        Laid(Panel(Corner(Chrome(Align(Marquee(stand.turntable(view, wide - 2, above)),
-                                         align='center', vertical='middle'),
-                                   'COAXIAL 63100', tags=False), rate),
+        Laid(Panel(Chrome(Align(Marquee(stand.turntable(view, wide - 2, above)),
+                                align='center', vertical='middle'),
+                          'COAXIAL 63100', tags=False, corner=corner, now=now),
                      title=Text(' COAXIAL 63100 ', style='name'),
-                     title_align='left', box=box.HEAVY, border_style='frame',
+                     title_align='left', box=box.HEAVY, border_style=border,
                      padding=(0, 0), expand=True), name='model'),
         Laid(Panel(readout.draw(view['readout'], menu_link.BROKER.get('identity'), wide - 4,
                                   below - 2, note=menu_link.BROKER.get('said'),
                                   preload=menu_link.BROKER.get('preload')),
                      title=Text(' READOUT ', style='name'),
-                     title_align='left', box=box.HEAVY, border_style='frame',
+                     title_align='left', box=box.HEAVY, border_style=border,
                      padding=(0, 1), expand=True), name='readout',
                size=below))
     return column
@@ -221,14 +223,15 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False, *
     # terminal - on a small tty the board shrinks, the list does not.
     wide = min(BOX, max(BOX_LEAST, full_w // 2))
     below = readout_rows(tall)
-    view.setdefault('readout', readout.fresh(time.monotonic()))
+    now_m = time.monotonic()
+    view.setdefault('readout', readout.fresh(now_m))
     # The column is every page's side column: folded to the rail on Tab (`bindings.UX`), drawn only out.
     shown = bindings.UX['column']
-    side = Laid(_board_column(view, wide, max(6, tall - below), below, rate) if shown else rail(), name='board',
+    side = Laid(_board_column(view, wide, max(6, tall - below), below, rate, now_m) if shown else rail(), name='board',
                 size=wide if shown else RAIL)
     list_w = max(24, full_w - (wide if shown else RAIL) - 4)
     picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
-    rows, active_plan, now_m = roster_rows(picked, port, simulated, compact=tall < ROOMY_ROWS)
+    rows, active_plan, now_m = roster_rows(picked, port, simulated, now=now_m, compact=tall < ROOMY_ROWS)
     body_view = (fusta_link.draw_dialog(dlg) if dlg is not None
                  else (asking(who) if who is not None else Group(*rows)))
     left_col = Panel(Chrome(body_view, 'COAXIAL 63100', lock=False),

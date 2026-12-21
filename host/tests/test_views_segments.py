@@ -214,9 +214,43 @@ def test_joint_holds_against_its_load(report):
                  '%.1f degrees of travel, %.1f A at least' % (wander, min(r[4] for r in held)))
 
 
+def test_rotor_blend_and_setpoint_dedup(report):
+    """`blend_rotor` keeps `theta_hat` phase-locked to unwrapped `travel` across multi-turn
+    intervals and snaps on mode cuts; `motions._write` deduplicates identical wire-quantized
+    setpoints until invalidated by `forget_written`."""
+    import types
+    from terminal.views import show_rotor_observer as rotor_view
+    from terminal.views.rotor import motions
+
+    pairs, origin_deg = 7.0, 12.5
+    sa = {'mode': 'sensorless', 'travel': 0.0, 'omega_hat': 100.0, 'id': 0.0, 'iq': 10.0,
+          'vd': 0.0, 'vq': 5.0, 'vdc': 63.0, 'eps': 0.0, 'ih': 0.0, 'e_bemf': 0.0,
+          '_pole_pairs': pairs, '_travel_from': origin_deg}
+    sb = dict(sa, travel=140.0, omega_hat=200.0, iq=20.0)
+    mid = rotor_view.blend_rotor(sa, sb, 0.4)
+    pitch = 360.0 / pairs
+    err = abs(((mid['travel'] - math.degrees(mid['theta_hat']) / pairs + origin_deg)
+               + pitch / 2.0) % pitch - pitch / 2.0)
+    snap_ok = rotor_view.blend_rotor(sa, dict(sb, mode='hold'), 0.5) == {}
+    blend_ok = (abs(mid['travel'] - 56.0) < 1e-9 and abs(mid['iq'] - 14.0) < 1e-9
+                and err < 1e-9 and snap_ok)
+
+    writes, view = [], {}
+    fake = types.SimpleNamespace(write=lambda **kw: writes.append(kw))
+    motions._write(fake, view, id_ref=12.0, iq_ref=0.0)
+    motions._write(fake, view, id_ref=12.0001, iq_ref=0.0)
+    motions._write(fake, view, id_ref=12.0, iq_ref=1.5)
+    motions.forget_written(view)
+    motions._write(fake, view, id_ref=12.0, iq_ref=1.5)
+    dedup_ok = (len(writes) == 3 and writes[1] == {'iq_ref': 1.5}
+                and writes[2] == {'id_ref': 12.0, 'iq_ref': 1.5})
+    report.check('rotor blend phase-locks theta_hat to travel and motions._write deduplicates setpoints',
+                 blend_ok and dedup_ok, (blend_ok, dedup_ok, err, writes))
+
+
 ROSTER = (test_servo_moves_and_stops, test_stepper_steps_its_way,
           test_fixed_wing_climbs_blips_and_glides, test_quad_stabs_either_way,
-          test_joint_holds_against_its_load)
+          test_joint_holds_against_its_load, test_rotor_blend_and_setpoint_dedup)
 
 
 def main(argv=None):

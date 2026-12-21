@@ -37,6 +37,12 @@ BLANK, WIDE, Row, _zero_bg = chrome_row.BLANK, chrome_row.WIDE, chrome_row.Row, 
 _FTR_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
+def _reserve(corner):
+    """Columns reserved at row 0 left for `corner` plus one cell of air."""
+    wide = cell_len(corner) if corner else 0
+    return wide + 1 if wide else 0
+
+
 class Chrome:
     """`inner` with the house HUD in its blank cells: lock brackets round
     what it draws (`lock`), the clock and `title`'s tags (KANA, `tags`); `corner` (the frame
@@ -58,7 +64,8 @@ class Chrome:
                 raw_lines = console.render_lines(self.inner, options, pad=True)
             rows = [Row(line) for line in raw_lines]
             if rows:
-                dress(rows, self.title if self.tags else None, self.lock, t)
+                dress(rows, self.title if self.tags else None, self.lock, t,
+                      reserve=_reserve(self.corner))
             lines = [row.segments() for row in rows]
         wide = cell_len(self.corner)
         if lines and 0 < wide < options.max_width:
@@ -165,7 +172,7 @@ def compose_fast(console, options, fast, now=None):
     in_w, in_h = vp_w - 4, vp_h - 2
     rows = [Row(line) for line in art.rows(options.update(width=in_w, height=in_h))]
     if page is not None and rows:
-        dress(rows, page, True, t_now)
+        dress(rows, page, True, t_now, reserve=_reserve(corner))
     _cornered(rows, console, corner, in_w)
     b_sty = crt_fx.frame_style(console.get_style('frame'), t_now, phosphor.profile())
     bx = box.HEAVY.substitute(options)

@@ -64,9 +64,9 @@ ART_LEAST = 12
 #: `--scales` and `--no-scales` force either way.
 FACE_MIN = 36
 #: What the stage takes off a terminal's rows before the art: the band, the
-#: key bar, the viewport's frame and the caption under the face; off its
-#: columns, `taskbar.room`.
-STAGE_ROWS = 5
+#: key bar, the viewport's frame, the caption under the face, and one chrome
+#: row top and bottom for FPS, badge, clock, and tags; off its columns, `taskbar.room`.
+STAGE_ROWS = 7
 #: How often TSEN and FIELD are read again while the page runs. Each read
 #: is one register through `configuring()`, which stops the poll loop on
 #: ANG and starts it again, so the angle loses a reading or two every

@@ -26,9 +26,10 @@ class Playback:
     lag's error a second; a frame `most_s` of the wall at the most; its pace its world's ratio to
     real time where it `follows` it."""
 
-    def __init__(self, blend=None, catch_up=CATCH_UP, most_s=MOST_S, follows=True):
+    def __init__(self, blend=None, catch_up=CATCH_UP, most_s=MOST_S, follows=True, lag_s=LAG_S):
         self.states, self.shown, self.wall, self.pace = [], None, None, 1.0
         self.blend, self.catch_up, self.most_s, self.follows = blend or blended, catch_up, most_s, follows
+        self.lag_s = lag_s
 
     @classmethod
     def steady(cls, blend=None):
@@ -50,23 +51,23 @@ class Playback:
         """The state to draw at `wall` seconds, or None before the first."""
         if not self.states:
             return None
-        if LAG_S <= 0.0 or len(self.states) < 2:
+        if self.lag_s <= 0.0 or len(self.states) < 2:
             self.wall = wall
             self.shown = self.states[-1]['t']
             return self.states[-1]
         newest = self.states[-1]['t']
         if self.shown is None or self.shown > newest or self.shown < self.states[0]['t']:
-            self.shown, self.wall = max(self.states[0]['t'], newest - LAG_S), wall
+            self.shown, self.wall = max(self.states[0]['t'], newest - self.lag_s), wall
         dt = max(0.0, min(self.most_s, wall - self.wall))
         self.wall = wall
         if self.follows:
             ratio = min(1.0, max(RATIO_LEAST, float(self.states[-1].get('ratio', 1.0))))
-            want = ratio + self.catch_up * ((newest - LAG_S) - self.shown)
+            want = ratio + self.catch_up * ((newest - self.lag_s) - self.shown)
         else:
             head = min(1.0, float(self.states[-1].get('headroom', 1.0)))
             if head < 1.0:
                 base = max(STEADY_MIN_PACE, head)
-                want = max(STEADY_MIN_PACE, base + CATCH_UP * min(0.0, (newest - LAG_S) - self.shown))
+                want = max(STEADY_MIN_PACE, base + CATCH_UP * min(0.0, (newest - self.lag_s) - self.shown))
             else:
                 want = 1.0
         self.pace += (want - self.pace) * min(1.0, dt / PACE_S)

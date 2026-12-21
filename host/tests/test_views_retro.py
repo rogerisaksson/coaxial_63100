@@ -343,11 +343,50 @@ def test_the_vu_says_its_held_peak(report):
                  (said, held[-3:]))
 
 
+def test_chrome_and_panels_clear_fps(report):
+    """`panels_of` keeps the FPS meter clear of inner panels, `dress` reserves corner width against
+    lock brackets, and `sto.note` records view-fed gate state."""
+    import io
+    import types
+    from rich.console import Console
+    from rich.segment import Segment
+    from terminal.ui import bindings, chrome_dress, chrome_row, rate, stage, sto
+
+    con = Console(file=io.StringIO(), force_terminal=True, width=120, height=36,
+                  color_system='truecolor', theme=stage.THEME, highlight=False, legacy_windows=False)
+    for t in (10.0, 10.033):
+        rate.rate_of(con).tick(t, work_s=0.012, at=t + 0.033)
+    orig = types.SimpleNamespace(kind='sim', real=False, port='native://', label='Simulated')
+    lay = stage.panels_of(con, orig, 'GATE DRIVERS',
+                          [[stage.hud('STAGE', [('m', 'idle')]), stage.hud('GATES', [('U', 'off')])]],
+                          bindings.BARE)
+    out = ''.join(s.text for s in con.render(lay, con.options.update(height=36))).splitlines()
+    fi, si = next((i for i, l in enumerate(out) if 'fps' in l), -1), next((i for i, l in enumerate(out) if 'STAGE' in l), -1)
+    p_ok = 0 <= fi < si and all("'top'" not in l and "'bot'" not in l for l in out)
+
+    rows = [chrome_row.Row([Segment(' ' * 80)]) for _ in range(12)]
+    for k in (1, 10):
+        rows[k] = chrome_row.Row([Segment(' ' * 12 + 'X' * 40 + ' ' * 28)])
+    chrome_dress.dress(rows, 'ROTOR OBSERVER', True, 0.0, reserve=24)
+    r0 = ''.join(s.text for s in rows[0].segments())
+    r_ok = '\u250c' not in r0 and 'SPN' in r0
+
+    prev = dict(sto.SEEN)
+    try:
+        sto.note({'nfault': True, 'afe_on': True, 'vgate_mv': 15000})
+        s_ok = sto.SEEN['state'] is not None and sto.SEEN['fed_at'] > 0.0
+    finally:
+        sto.SEEN.update(prev)
+    report.check('panels/chrome clear FPS meter and sto.note stamps view-fed state',
+                 p_ok and r_ok and s_ok, (p_ok, r_ok, s_ok))
+
+
 ROSTER = (test_crt_collapse_tear_corner_convergence_and_menu_bus,
           test_tactical_gate_pass_pitch_ladder_terrain_and_gimbal_osd,
           test_foc_scope_balance_scope_tape_deck_and_semiotics,
           test_menu_tab_hint_blink_and_all_column_decode,
-          test_docked_foc_panel_and_braille_o_radar, test_the_vu_says_its_held_peak)
+          test_docked_foc_panel_and_braille_o_radar, test_the_vu_says_its_held_peak,
+          test_chrome_and_panels_clear_fps)
 
 
 def main(argv=None):

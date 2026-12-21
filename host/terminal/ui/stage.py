@@ -41,7 +41,7 @@ from machine.process import placed
 from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_out, tty_plane
 from terminal.ui.window import Staged
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
-from terminal.ui.laid import Laid
+from terminal.ui.laid import Laid, panel_grid
 from terminal.ui.marquee import Marquee, ansi_text
 from terminal.ui.renodes import label
 from terminal.ui.sto import chip as sto_chip
@@ -521,40 +521,23 @@ def _laid(console, under):
 
 def panels_of(console, origin, title, groups, keys):
     """The template for table views: a fixed grid of instruments, no art; `keys` as `frame_of`'s."""
-    keys, help = bar_of(keys, time.monotonic())
+    t_now = time.monotonic()
+    keys, help = bar_of(keys, t_now)
     panel, rows = help_panel(*help, width=console.width) if help else (None, 0)
     if not fills(console):
-        flat = [Columns(row, padding=(0, 1), expand=False)
-                for row in groups]
-        return Group(header(title, origin), *flat, footer(keys))
+        flat = [Columns(row, padding=(0, 1), expand=False) for row in groups]
+        return Group(header(title, origin, now=t_now), *flat, footer(keys, now=t_now))
 
-    body = Laid(name='body')
-    row_layouts = []
-    for r, row in enumerate(groups):
-        strip = Laid(name='row%d' % r)
-        if len(row) > 1:
-            strip.split_row(*[Laid(cell) for cell in row])
-            # As tall as its tallest box where the screen has the rows: split evenly, SESSION's
-            # THERMAL showed 17 of its 20 nodes at 150 x 44.
-            strip.minimum_size = max(height_of(cell) for cell in row)
-        else:
-            strip.update(row[0])
-        # A single-cell row is a strip - the dash - and stays one line.
-        if len(row) == 1 and isinstance(row[0], Text):
-            strip.size = 1
-        row_layouts.append(strip)
-    body.split_column(*row_layouts)
-    # The grid sits in the same heavy frame the drawing views give their
-    # viewport, so a table page owns its region the way they do; without it
-    # the session read as loose boxes on the bare screen.
-    framed = Panel(Corner(Chrome(body, title, lock=False), rate_of(console).label()),
+    bar = footer(keys, now=t_now)
+    ftr_h = bar.row_count + rows
+    body = panel_grid(groups, max(0, console.height - 1 - ftr_h - 2), height_of)
+    border = crt_fx.frame_style('frame', t_now, phosphor.profile())
+    framed = Panel(Chrome(body, title, lock=False, corner=rate_of(console).label(), now=t_now),
                    title=Text(' %s ' % title, style='name'),
-                   title_align='left', box=box.HEAVY, border_style='frame',
-                   padding=0, expand=True)
-
+                   title_align='left', box=box.HEAVY, border_style=border,
+                   padding=(0, 1), expand=True)
     whole = Laid()
-    bar = footer(keys)
-    whole.split_column(Laid(header(title, origin), size=1),
+    whole.split_column(Laid(header(title, origin, now=t_now), size=1),
                        Laid(framed, name='grid'),
-                       Laid(Group(panel, bar) if panel is not None else bar, size=bar.row_count + rows))
+                       Laid(Group(panel, bar) if panel is not None else bar, size=ftr_h))
     return whole
