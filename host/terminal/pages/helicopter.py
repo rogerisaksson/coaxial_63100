@@ -12,4 +12,5 @@ FLIGHT = ('machine.aircraft.helicopter', 'terminal.views.helicopter.flight')
 
 def run(args, name):
     from terminal.views import show_helicopter
-    return call(show_helicopter.main, common(args))
+    extra = ['--fusta', args.fusta] if getattr(args, 'fusta', None) else []
+    return call(show_helicopter.main, common(args) + extra)

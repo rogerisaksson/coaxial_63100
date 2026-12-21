@@ -12,4 +12,5 @@ FLIGHT = ('machine.aircraft.aerobat', 'terminal.views.aerobat.flight')
 
 def run(args, name):
     from terminal.views import show_aerobat
-    return call(show_aerobat.main, common(args))
+    extra = ['--fusta', args.fusta] if getattr(args, 'fusta', None) else []
+    return call(show_aerobat.main, common(args) + extra)

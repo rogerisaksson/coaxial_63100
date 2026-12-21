@@ -71,6 +71,7 @@ def test_fusta_ethernet_and_saved_ip_dialog(report):
         net_ok = (st.get('tuple_v') == (1.0, 2.0) and isinstance(st.get('arr'), np.ndarray)
                   and st['arr'].tolist() == [[1, 2], [3, 4]]
                   and cli.mj is not None and cli.mj[:3] == (1000.0, 1.0, 2.5)
+                  and isinstance(cli.fusa, dict) and int(cli.fusa.get('rtu_frames', 0)) >= 1
                   and bool(heard) and heard[0][3] == {'walk': True} and abs(srv.world._shown - 0.25) < 1e-6)
     finally:
         cli.close()
@@ -147,7 +148,185 @@ def test_node_topology_single_board_centering(report):
                  ok and pcb_ok, (details, pcb_ok))
 
 
-ROSTER = (test_fusta_ethernet_and_saved_ip_dialog, test_node_topology_single_board_centering)
+def test_wbc_fusa_parity_and_crc32(report):
+    """Verify bit-exact C11 `wbc_fusa` vs Python reference for CRC-32, seq wrap, NaN/Inf, slew, and STO."""
+    import math
+    import random
+    import zlib
+    from machine import sown
+    from tools.cores import fusa
+
+    rng = random.Random(42)
+    crc_ok = True
+    for length in (0, 1, 7, 16, 64, 512, 1400):
+        sample = rng.randbytes(length)
+        crc_ok = crc_ok and fusa.crc32(sample) == (zlib.crc32(sample) & 0xFFFFFFFF)
+    pkt = fusa.pack_chunk(fusa.KIND_STATE, 0x12345678, 99, 0, 1, b'coaxial63100')
+    got_ok = fusa.unpack_chunk(pkt)
+    bad = bytearray(pkt)
+    bad[-1] ^= 0x01
+    crc_ok = crc_ok and got_ok is not None and got_ok[:6] == (fusa.KIND_STATE, 0, 0x12345678, 99, 0, 1)
+    crc_ok = crc_ok and got_ok is not None and got_ok[6] == b'coaxial63100'
+    crc_ok = crc_ok and fusa.unpack_chunk(bytes(bad)) is None
+
+    # Modular uint32 sequence freshness and wraparound.
+    sup = fusa.FuSaSupervisor(20, watchdog_s=0.25, max_stale=4)
+    seq_ok = (sup.ingest_seq(0xFFFFFFFE) and sup.ingest_seq(0xFFFFFFFF)
+              and not sup.ingest_seq(0xFFFFFFFF) and sup.ingest_seq(0x00000000)
+              and sup.ingest_seq(0x00000005) and not sup.ingest_seq(0x00000003))
+
+    # Bit-exact SoA supervision parity across random valid, NaN, Inf, out-of-range, slew, stale, and watchdog steps.
+    n = 20
+    sup = fusa.FuSaSupervisor(n, watchdog_s=0.05, max_stale=3)
+    py_st = {
+        'n_nodes': n, 'link_age_s': 0.0, 'watchdog_s': 0.05, 'max_stale': 3,
+        'bus_stale': 0, 'estop_flag': 0, 'sto_active': 0,
+        'pos_lo': [-1.2] * n, 'pos_hi': [1.4] * n, 'slew_max': [8.0] * n,
+        'kp_max': [500.0] * n, 'lim_max': [80.0] * n, 'safe_pos': [0.1] * n,
+        'cmd_pos': [0.0] * n, 'cmd_feed': [0.0] * n, 'cmd_kp': [0.0] * n, 'cmd_lim': [0.0] * n,
+        'out_pos': [0.0] * n, 'out_feed': [0.0] * n, 'out_kp': [0.0] * n, 'out_lim': [0.0] * n,
+        'rtu_pos': [0] * n, 'rtu_kp': [0] * n, 'rtu_feed': [0] * n, 'rtu_lim': [0] * n,
+    }
+    raw = sup.raw
+    for i in range(n):
+        raw.pos_lo[i], raw.pos_hi[i], raw.slew_max[i] = -1.2, 1.4, 8.0
+        raw.kp_max[i], raw.lim_max[i], raw.safe_pos[i] = 500.0, 80.0, 0.1
+    parity_ok = True
+    specials = (math.nan, math.inf, -math.inf, 9.9, -9.9)
+    for step_idx in range(80):
+        if step_idx in (0, 20):
+            sup.heartbeat()
+            py_st['link_age_s'] = 0.0
+        for i in range(n):
+            p = specials[i] if (step_idx == 5 and i < 5) else sown.uniform(rng, -2.0, 2.0)
+            f_v = math.nan if (step_idx == 6 and i == 3) else sown.uniform(rng, -120.0, 120.0)
+            k_v = math.inf if (step_idx == 6 and i == 4) else sown.uniform(rng, -10.0, 700.0)
+            l_v = -1.0 if (step_idx == 6 and i == 5) else sown.uniform(rng, -5.0, 110.0)
+            raw.cmd_pos[i], raw.cmd_feed[i], raw.cmd_kp[i], raw.cmd_lim[i] = p, f_v, k_v, l_v
+            py_st['cmd_pos'][i], py_st['cmd_feed'][i], py_st['cmd_kp'][i], py_st['cmd_lim'][i] = p, f_v, k_v, l_v
+        stale = 4 if step_idx == 10 else 0
+        estop = 1 if step_idx == 12 else 0
+        sto_c = sup.step(0.002, bus_stale=stale, estop=estop)
+        sto_p = fusa.step_py(py_st, 0.002, bus_stale=stale, estop=estop)
+        if sto_c != sto_p:
+            parity_ok = False
+        for i in range(n):
+            same = (raw.out_pos[i] == py_st['out_pos'][i] and raw.out_feed[i] == py_st['out_feed'][i]
+                    and raw.out_kp[i] == py_st['out_kp'][i] and raw.out_lim[i] == py_st['out_lim'][i]
+                    and raw.rtu_pos[i] == py_st['rtu_pos'][i] and raw.rtu_kp[i] == py_st['rtu_kp'][i]
+                    and raw.rtu_feed[i] == py_st['rtu_feed'][i] and raw.rtu_lim[i] == py_st['rtu_lim'][i])
+            if not same:
+                parity_ok = False
+    # After 60 ticks * 2 ms without heartbeat (> 50 ms watchdog), STO must be tripped and torque outputs zero.
+    sto_wd = bool(sup.raw.sto_active) and all(sup.raw.out_lim[i] == 0.0 and sup.raw.out_kp[i] == 0.0 for i in range(n))
+    report.check('C11 wbc_fusa matches Python reference bit-for-bit with valid CRC-32, seq wrap, and STO',
+                 crc_ok and seq_ok and parity_ok and sto_wd, (crc_ok, seq_ok, parity_ok, sto_wd))
+
+
+def test_fusta_udp_fusa_sto_end_to_end(report):
+    """Verify dual-stack TCP+UDP streaming, bad-CRC/stale-seq rejection, and FuSa STO rig disarm."""
+    import math
+    import socket
+    import types
+    import numpy as np
+    from machine.body import drives
+    from machine.process import fusa_bridge, fusta_net
+    from tools.cores import fusa
+
+    class _CyclicWorld:
+        def __init__(self, _spec):
+            self.mj = (1000.0, 1.0, 2.0, 0.0)
+            self._alive = True
+            self._shown = 0.0
+            self._heard = []
+            self._seq = 0
+
+        def send(self, **cmd):
+            self._heard.append((0, 1, self._shown, cmd))
+
+        def latest(self, into=None):
+            self._seq += 1
+            st = {'t': self._seq * 0.01, 'arr': np.array([1.0, 2.0, 3.0], dtype=np.float32),
+                  'mj': (1000.0, 1.0, 2.0)}
+            if into is not None:
+                into.append(st)
+            return st
+
+        def heard(self):
+            out, self._heard = list(self._heard), []
+            return out
+
+        def shown(self, t):
+            self._shown = float(t)
+
+        def alive(self):
+            return self._alive
+
+        def close(self):
+            self._alive = False
+
+    bridge = fusa_bridge.FuSaBridge(4, watchdog_s=0.05, max_stale=2)
+    srv = fusta_net.FuStaServer('127.0.0.1', 0, world_factory=_CyclicWorld, fusa_bridge=bridge)
+    cli = fusta_net.FuStaClient('127.0.0.1:%d' % srv.address[1], spawn_local=False)
+    try:
+        until = time.monotonic() + 3.0
+        while cli.link_stats()['udp_rx'] < 3 and time.monotonic() < until:
+            time.sleep(0.01)
+        cli.shown(0.75)
+        until = time.monotonic() + 2.0
+        while abs(srv.world._shown - 0.75) > 1e-6 and time.monotonic() < until:
+            time.sleep(0.01)
+        sid = int(cli.link_stats()['session_id'])
+        # Inject one bad-CRC datagram and one stale-sequence datagram onto client UDP socket.
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as injector:
+            bad = bytearray(fusa.pack_chunk(fusa.KIND_STATE, 99999, sid, 0, 1, b'corrupt'))
+            bad[-1] ^= 0xFF
+            injector.sendto(bytes(bad), ('127.0.0.1', cli.udp_port))
+            stale = fusa.pack_chunk(fusa.KIND_STATE, 1, sid, 0, 1, b'stale')
+            injector.sendto(stale, ('127.0.0.1', cli.udp_port))
+        until = time.monotonic() + 2.0
+        while (cli.link_stats()['crc_errors'] < 1 or cli.link_stats()['udp_drops'] < 1) and time.monotonic() < until:
+            time.sleep(0.01)
+        stats = cli.link_stats()
+        udp_ok = (bool(stats['udp_bound']) and int(stats['udp_rx']) >= 3
+                  and int(stats['crc_errors']) >= 1 and int(stats['udp_drops']) >= 1
+                  and abs(srv.world._shown - 0.75) < 1e-6 and cli.fusa is not None)
+    finally:
+        cli.close()
+        srv.close()
+
+    # Verify FuSaBridge disarms attached Coaxial 63100 rigs immediately when watchdog trips STO.
+    events = []
+    def _rig(idx):
+        return types.SimpleNamespace(
+            board=types.SimpleNamespace(drive=types.SimpleNamespace(
+                write=lambda theta=0.0: events.append(('w', idx, theta)),
+                off=lambda: events.append(('off', idx)))),
+            gates=types.SimpleNamespace(off=lambda: events.append(('gate_off', idx))))
+
+    rigs = [_rig(i) for i in range(4)]
+    bridge.heartbeat()
+    sto0 = bridge.step(0.002, [0.1, 0.2, 0.3, 0.4])
+    faults0 = bridge.apply_rigs(rigs, sto0)
+    sto1 = bridge.step(0.100, [0.5, 0.6, 0.7, 0.8])
+    faults1 = bridge.apply_rigs(rigs, sto1)
+    regs = bridge.rtu_registers()
+    sto_ok = (sto0 == 0 and faults0 == 0 and sto1 == 1 and faults1 == 0
+              and sum(1 for e in events if e[0] == 'w') == 4
+              and sum(1 for e in events if e[0] == 'off') == 4
+              and sum(1 for e in events if e[0] == 'gate_off') == 4
+              and all(v == 0 for v in regs[3]))
+    jb = fusa_bridge.for_joints(['left_knee', 'right_knee'])
+    jb_sto = jb.step(1.0, [float('nan'), 99.0])
+    hi_rad = math.radians(float((drives.travel('right_knee') or (-180.0, 180.0))[1]))
+    jb_ok = (jb_sto == 0 and abs(float(jb.sup.raw.out_pos[0]) - float(jb.sup.raw.safe_pos[0])) < 1e-12
+             and abs(float(jb.sup.raw.out_pos[1]) - hi_rad) < 1e-9)
+    report.check('dual-stack TCP+UDP streams state, drops bad CRC/stale seq, and disarms 63100 rigs on STO',
+                 udp_ok and sto_ok and jb_ok, (stats, sto0, sto1, faults0, faults1, len(events), jb_ok))
+
+
+ROSTER = (test_fusta_ethernet_and_saved_ip_dialog, test_node_topology_single_board_centering,
+          test_wbc_fusa_parity_and_crc32, test_fusta_udp_fusa_sto_end_to_end)
 
 
 def main(argv=None):

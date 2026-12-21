@@ -108,6 +108,59 @@ def _named(count, kind):
     return '%d %s%s' % (count, kind, '' if count == 1 else 's')
 
 
+def _craft_flight(craft, flown_mod, labels, args):
+    """Return local `Flying` or remote TCP+UDP `FuStaClient` adapter when `--fusta` points off-host."""
+    fusta_target = getattr(args, 'fusta', None)
+    spec = flying.flight_spec(craft.__name__, flown_mod.__name__, len(labels), args)
+    if fusta_target:
+        from machine.process import fusta_net
+        if not fusta_net.is_local(fusta_target):
+            cli = fusta_net.FuStaClient(fusta_target, spec={'craft': craft.__name__, 'flown': flown_mod.__name__},
+                                        spawn_local=False)
+            return _RemoteFlight(cli)
+    return _worlds.take(craft.__name__.rpartition('.')[2], spec) or flying.made_flight(spec)
+
+
+class _RemoteFlight:
+    """Adapter presenting a remote `FuStaClient` under the aircraft `Flying` interface."""
+
+    unlinked = None
+
+    def __init__(self, client):
+        self._cli = client
+
+    def said(self, told=None):
+        _ = told
+        out: list = []
+        self._cli.latest(into=out)
+        return out
+
+    def first(self, wait_s=flying.FIRST_S, told=None):
+        import time
+        _ = told
+        until = time.monotonic() + wait_s
+        while time.monotonic() < until and self._cli.alive():
+            out = self.said()
+            if out:
+                return out
+            time.sleep(flying.LOOK_S)
+        raise RuntimeError('remote FuSta flight did not answer within %.0f s' % wait_s)
+
+    def shown(self, t):
+        self._cli.shown(t)
+
+    def send(self, **command):
+        self._cli.send(**command)
+
+    def alive(self):
+        return self._cli.alive()
+
+    def close(self, wait=1.0, told=None):
+        _ = told
+        self._cli.close(wait=wait)
+        self.unlinked = (1.0, 'remote FuSta link closed')
+
+
 def _boot_craft(craft, gfx, flown_mod, labels, args, banner):
     """Boot flight and `Ahead` GPU renderer in parallel, the capsule told the flight's linking as it
     goes (`flying.Flight`); the boards its port asks for, said as the flight reached them: Renode's,
@@ -119,8 +172,7 @@ def _boot_craft(craft, gfx, flown_mod, labels, args, banner):
                               grace_s=0.0 if args.frames else _AHEAD_GRACE_S)
         apart = None
         try:
-            spec = flying.flight_spec(craft.__name__, flown_mod.__name__, len(labels), args)
-            apart = _worlds.take(craft.__name__.rpartition('.')[2], spec) or flying.made_flight(spec)
+            apart = _craft_flight(craft, flown_mod, labels, args)
             build = (getattr(gfx, 'mesh', None) or getattr(gfx, 'heli_mesh', None)
                      or getattr(gfx, 'orni_mesh', None) or getattr(gfx, 'aero_mesh', None))
             if build is not None:
@@ -354,6 +406,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, *, 
     p.add_argument('--port', help='%s fly' % _named(len(labels), 'stand-in board'))
     p.add_argument('--simulated', action='store_true')
     p.add_argument('--hz', type=float, default=FPS_CAP)
+    p.add_argument('--fusta', default=None, help='Soft RT FuSta Ethernet host[:port]')
     p.add_argument('--frames', type=int, default=0)
     args = p.parse_args(argv)
     if not args.frames:

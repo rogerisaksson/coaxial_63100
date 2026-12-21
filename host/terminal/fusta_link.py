@@ -163,7 +163,7 @@ def draw_dialog(dlg: dict) -> Group:
     lines: list[Text] = [
         Text(''),
         Text.assemble('   ', ('FUSTA CONTROLLER ETHERNET (ISO 25785-1)', 'name'),
-                      ('   TCP PORT %d' % fusta_net.DEFAULT_PORT, 'label')),
+                      ('   TCP+UDP PORT %d' % fusta_net.DEFAULT_PORT, 'label')),
         Text('')]
     for idx, item in enumerate(dlg['recent']):
         sel = idx == dlg['cursor']

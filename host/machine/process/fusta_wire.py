@@ -1,0 +1,226 @@
+"""Wire codec, endpoint parsing, UDP chunking, and sequence reassembly for `fusta_net`."""
+import json
+import math
+import socket
+import struct
+import threading
+from contextlib import suppress
+from typing import Any
+
+from machine.rig import links
+from tools.cores import fusa
+
+#: Where a FuSta listens; framing limits; dial, poll, pump, accept, heartbeat and join waits (s).
+DEFAULT_HOST = links.LOCALHOST
+DEFAULT_PORT = 6310
+MAX_FRAME = 64_000_000
+MAX_STATES = 64
+UDP_CHUNK_MAX = 1400
+UDP_MAX_TOTAL = 524_288
+UDP_SOCKET_BUF = 262_144
+UDP_RECV_MAX = 65_535
+POLL_S = 0.2
+_HDR_U32 = struct.Struct('>I')
+_ALLOWED_CHARS = frozenset('0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:-_[]')
+
+
+def parse_endpoint(target: str) -> tuple[str, int]:
+    """Parse `target` (`localhost`, `192.168.1.50`, `host:port`, `[::1]:port`) into `(host, port)`."""
+    raw = str(target or '').strip()
+    if not raw or any(ch not in _ALLOWED_CHARS for ch in raw):
+        raise ValueError('invalid FuSta endpoint %r' % (target,))
+    if raw.startswith('['):
+        end = raw.find(']')
+        if end <= 1:
+            raise ValueError('invalid IPv6 endpoint %r' % (target,))
+        host, rest = raw[1:end], raw[end + 1:]
+        if not rest:
+            return host, DEFAULT_PORT
+        if not rest.startswith(':'):
+            raise ValueError('invalid port suffix in %r' % (target,))
+        port_s = rest[1:]
+    elif raw.count(':') == 1:
+        host, port_s = raw.split(':', 1)
+    elif raw.count(':') > 1:
+        return raw, DEFAULT_PORT
+    else:
+        return raw, DEFAULT_PORT
+    if not host or not port_s.isdigit():
+        raise ValueError('invalid endpoint %r' % (target,))
+    port = int(port_s)
+    if not 1 <= port <= 65535:
+        raise ValueError('port %d outside 1..65535' % port)
+    return host, port
+
+
+def format_endpoint(host: str, port: int = DEFAULT_PORT) -> str:
+    """Format `(host, port)` concisely (omitting default port 6310)."""
+    clean = host.strip('[]')
+    shown = f'[{clean}]' if ':' in clean else clean
+    return shown if port == DEFAULT_PORT else f'{shown}:{port}'
+
+
+def is_local(target: str) -> bool:
+    """Whether `target` points at this machine (`localhost`, `127.0.0.1`, `::1`)."""
+    try:
+        host, _port = parse_endpoint(target)
+    except ValueError:
+        return False
+    return host.lower() in links.LOCAL
+
+
+def _pack_float(x: float) -> Any:
+    if math.isnan(x):
+        return {'__f__': 'nan'}
+    if math.isinf(x):
+        return {'__f__': 'inf' if x > 0 else '-inf'}
+    return x
+
+
+def _pack_array(obj: Any, blobs: list[bytes]) -> Any:
+    if getattr(obj, 'shape', None) == ():
+        return _pack_val(obj.item(), blobs)
+    idx = len(blobs)
+    blobs.append(obj.tobytes())
+    return {'__nd__': [str(obj.dtype), list(obj.shape), idx]}
+
+
+def _pack_val(obj: Any, blobs: list[bytes]) -> Any:
+    if obj is None or isinstance(obj, (bool, int, str)):
+        return obj
+    if isinstance(obj, float):
+        return _pack_float(obj)
+    if isinstance(obj, tuple):
+        return {'__t__': [_pack_val(v, blobs) for v in obj]}
+    if isinstance(obj, (set, frozenset)):
+        return {'__t__': [_pack_val(v, blobs) for v in sorted(obj, key=repr)]}
+    if isinstance(obj, list):
+        return [_pack_val(v, blobs) for v in obj]
+    if isinstance(obj, dict):
+        return {str(k): _pack_val(v, blobs) for k, v in obj.items()}
+    if hasattr(obj, '__array_interface__') and hasattr(obj, 'tobytes') and hasattr(obj, 'dtype'):
+        return _pack_array(obj, blobs)
+    return str(obj)
+
+
+def encode_frame(msg: dict) -> bytes:
+    """Serialize `msg` into a length-prefixed JSON + binary ndarray wire frame."""
+    blobs: list[bytes] = []
+    tree = _pack_val(msg, blobs)
+    hdr = json.dumps({'m': tree, 'b': [len(b) for b in blobs]}, separators=(',', ':')).encode('utf-8')
+    return _HDR_U32.pack(len(hdr)) + hdr + b''.join(blobs)
+
+
+def _unpack_val(obj: Any, blobs: list[bytes]) -> Any:
+    if isinstance(obj, list):
+        return [_unpack_val(v, blobs) for v in obj]
+    if isinstance(obj, dict):
+        if '__t__' in obj and len(obj) == 1:
+            return tuple(_unpack_val(v, blobs) for v in obj['__t__'])
+        if '__f__' in obj and len(obj) == 1:
+            return float(obj['__f__'])
+        if '__nd__' in obj and len(obj) == 1:
+            import numpy as np
+            dtype_s, shape, idx = obj['__nd__']
+            return np.frombuffer(blobs[idx], dtype=np.dtype(dtype_s)).reshape(shape).copy()
+        return {k: _unpack_val(v, blobs) for k, v in obj.items()}
+    return obj
+
+
+def decode_payload(raw: bytes) -> Any:
+    """Decode one length-prefixed JSON + binary ndarray wire frame from `raw` bytes."""
+    if len(raw) < 4:
+        raise ValueError('short frame payload')
+    hdr_len = _HDR_U32.unpack_from(raw, 0)[0]
+    if hdr_len > MAX_FRAME or 4 + hdr_len > len(raw):
+        raise ValueError('frame header %d out of bounds' % hdr_len)
+    meta = json.loads(raw[4:4 + hdr_len].decode('utf-8'))
+    off, blobs = 4 + hdr_len, []
+    for n in meta.get('b', ()):
+        size = int(n)
+        if off + size > len(raw):
+            raise ValueError('truncated ndarray blob')
+        blobs.append(raw[off:off + size])
+        off += size
+    return _unpack_val(meta['m'], blobs)
+
+
+def _recv_exact(sock: socket.socket, count: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < count:
+        chunk = sock.recv(count - len(buf))
+        if not chunk:
+            raise EOFError('socket closed')
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def decode_frame(sock: socket.socket) -> Any:
+    """Read and decode one wire frame from TCP socket `sock` (raises `EOFError` on close)."""
+    hdr_len = _HDR_U32.unpack(_recv_exact(sock, 4))[0]
+    if hdr_len > MAX_FRAME:
+        raise ValueError('frame header %d exceeds MAX_FRAME' % hdr_len)
+    meta = json.loads(_recv_exact(sock, hdr_len).decode('utf-8'))
+    blobs = [_recv_exact(sock, int(n)) for n in meta.get('b', ())]
+    return _unpack_val(meta['m'], blobs)
+
+
+def send_frame(sock: socket.socket, lock: threading.Lock, payload: bytes) -> bool:
+    """Send a complete framed payload over TCP socket `sock` under `lock`."""
+    with lock:
+        try:
+            sock.sendall(payload)
+            return True
+        except OSError:
+            return False
+
+
+def udp_socket(bind_host: str) -> socket.socket:
+    """Create a buffered, polled UDP socket bound to `(bind_host, 0)`."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    with suppress(OSError):
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, UDP_SOCKET_BUF)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, UDP_SOCKET_BUF)
+    sock.bind((bind_host, 0))
+    sock.settimeout(POLL_S)
+    return sock
+
+
+def send_udp_chunks(sock: socket.socket, target: tuple[str, int], kind: int, seq: int,
+                    session_id: int, payload: bytes) -> int:
+    """Split `payload` into CRC-32 authenticated `wbc_fusa` UDP datagrams; return count sent."""
+    total = len(payload)
+    cnt = max(1, (total + UDP_CHUNK_MAX - 1) // UDP_CHUNK_MAX)
+    sent = 0
+    for idx in range(cnt):
+        piece = payload[idx * UDP_CHUNK_MAX:(idx + 1) * UDP_CHUNK_MAX]
+        pkt = fusa.pack_chunk(kind, seq, session_id, idx, cnt, piece)
+        sock.sendto(pkt, target)
+        sent += 1
+    return sent
+
+
+class Reassembler:
+    """Latest-wins chunk reassembler guarding sequence monotonicity across UDP datagrams."""
+
+    def __init__(self):
+        self.last_seq = 0
+        self.primed = False
+        self.pending_seq = -1
+        self.pending_cnt = 0
+        self.parts: dict[int, bytes] = {}
+        self.drops = 0
+
+    def push(self, seq: int, idx: int, cnt: int, piece: bytes) -> bytes | None:
+        if self.primed and seq != self.pending_seq and not fusa.ingest_seq_py(self.last_seq, True, seq):
+            self.drops += 1
+            return None
+        if seq != self.pending_seq or cnt != self.pending_cnt:
+            self.pending_seq, self.pending_cnt, self.parts = seq, cnt, {}
+        self.parts[idx] = piece
+        if len(self.parts) < cnt:
+            return None
+        self.last_seq, self.primed = seq, True
+        raw = b''.join(self.parts[k] for k in range(cnt))
+        self.pending_seq, self.pending_cnt, self.parts = -1, 0, {}
+        return raw

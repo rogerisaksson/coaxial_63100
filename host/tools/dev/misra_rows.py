@@ -89,6 +89,7 @@ ROWS = {
     'wbc/src/wbc_chain_rows.c': {'8.14': 28},
     'wbc/src/wbc_classes.c': {'dev:11.3': 2},
     'wbc/src/wbc_cone.c': {'8.14': 2},
+    'wbc/src/wbc_fusa.c': {'dev:21.15': 5},
     'wbc/src/wbc_gmo.c': {'8.14': 37},
     'wbc/src/wbc_gmo_factor.c': {'8.14': 33},
     'wbc/src/wbc_gmo_touch.c': {'8.14': 15},

@@ -1,194 +1,93 @@
-"""Ethernet TCP server and client connecting a terminal to the Soft RT FuSta controller."""
+"""Dual-stack Ethernet TCP/IP + UDP server and client for the Soft RT FuSta controller.
+
+TCP handles reliable session handshake, configuration, discrete commands, RTT ping/pong, and
+oversized frames. UDP carries cyclic real-time state telemetry and UI playback heartbeats
+authenticated by the 20-byte C11 `wbc_fusa` IEEE 802.3 CRC-32 header (`tools.cores.fusa`).
+"""
 import argparse
 from collections import deque
-import json
-import math
 import socket
 import struct
 import sys
 import threading
 import time
 from contextlib import suppress
+from typing import Any
 
-from machine.process import apart
+from machine.process import apart, fusa_bridge as _fusa_bridge, fusta_wire
+from machine.process.fusta_wire import (
+    DEFAULT_HOST, DEFAULT_PORT, MAX_STATES,
+    UDP_MAX_TOTAL, UDP_RECV_MAX, decode_frame, decode_payload, encode_frame,
+    format_endpoint, is_local, parse_endpoint,
+)
 from machine.rig import links
+from tools.cores import fusa
 
-#: Where a FuSta listens; a frame's bytes and the states queued at most; the dial, poll, pump, accept and join waits, s.
-DEFAULT_HOST = links.LOCALHOST
-DEFAULT_PORT = 6310
+#: Environment variable overriding the default FuSta Ethernet endpoint.
 ENV_FUSTA = 'COAXIAL_FUSTA'
-MAX_FRAME = 64_000_000
-MAX_STATES = 64
-_LOCAL_DIAL_S, _POLL_S, _PUMP_S, _ACCEPT_S, _JOIN_S = 0.35, 0.2, 0.004, 0.1, 0.5
-_ALLOWED_CHARS = frozenset('0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:-_[]')
+
+__all__ = [
+    'DEFAULT_HOST', 'DEFAULT_PORT', 'ENV_FUSTA', 'MAX_STATES',
+    'FuStaClient', 'FuStaServer', 'decode_frame', 'decode_payload', 'encode_frame',
+    'format_endpoint', 'is_local', 'main', 'parse_endpoint',
+]
+
+#: TCP dial, poll, pump, accept, join, and UDP bind retry waits (s).
+_LOCAL_DIAL_S, _POLL_S, _PUMP_S, _ACCEPT_S, _JOIN_S, _BIND_RETRY_S = 0.35, fusta_wire.POLL_S, 0.004, 0.1, 0.5, 0.05
+#: Default supervised node count and link watchdog timeout (s) for `FuStaServer`.
+_DEFAULT_FUSA_NODES, _DEFAULT_FUSA_WATCHDOG_S = 20, 2.0
+#: Wildcard IPv4 bind address for remote UDP telemetry sockets.
+_ANY_IPV4 = '0.0.0.0'
 
 
-def parse_endpoint(target: str) -> tuple[str, int]:
-    """Parse `target` (`localhost`, `192.168.1.50`, `host:port`, `[::1]:port`) into `(host, port)`."""
-    raw = str(target or '').strip()
-    if not raw or any(ch not in _ALLOWED_CHARS for ch in raw):
-        raise ValueError('invalid FuSta endpoint %r' % (target,))
-    if raw.startswith('['):
-        end = raw.find(']')
-        if end <= 1:
-            raise ValueError('invalid IPv6 endpoint %r' % (target,))
-        host, rest = raw[1:end], raw[end + 1:]
-        if not rest:
-            return host, DEFAULT_PORT
-        if not rest.startswith(':'):
-            raise ValueError('invalid port suffix in %r' % (target,))
-        port_s = rest[1:]
-    elif raw.count(':') == 1:
-        host, port_s = raw.split(':', 1)
-    elif raw.count(':') > 1:
-        return raw, DEFAULT_PORT
-    else:
-        return raw, DEFAULT_PORT
-    if not host or not port_s.isdigit():
-        raise ValueError('invalid endpoint %r' % (target,))
-    port = int(port_s)
-    if not 1 <= port <= 65535:
-        raise ValueError('port %d outside 1..65535' % port)
-    return host, port
-
-
-def format_endpoint(host: str, port: int = DEFAULT_PORT) -> str:
-    """Format `(host, port)` concisely (omitting default port 6310)."""
-    clean = host.strip('[]')
-    shown = f'[{clean}]' if ':' in clean else clean
-    return shown if port == DEFAULT_PORT else f'{shown}:{port}'
-
-
-def is_local(target: str) -> bool:
-    """Whether `target` points at this machine (`localhost`, `127.0.0.1`, `::1`)."""
-    try:
-        host, _port = parse_endpoint(target)
-    except ValueError:
-        return False
-    return host.lower() in links.LOCAL
-
-
-def _pack_float(x):
-    """A float as JSON has it, no number and the infinities by their names."""
-    if math.isnan(x):
-        return {'__f__': 'nan'}
-    if math.isinf(x):
-        return {'__f__': 'inf' if x > 0 else '-inf'}
-    return x
-
-
-def _pack_array(obj, blobs):
-    """An array as its dtype, its shape and its place among `blobs`, its bytes put there; a scalar one as its number."""
-    if getattr(obj, 'shape', None) == ():
-        return _pack_val(obj.item(), blobs)
-    idx = len(blobs)
-    blobs.append(obj.tobytes())
-    return {'__nd__': [str(obj.dtype), list(obj.shape), idx]}
-
-
-def _pack_val(obj, blobs):
-    """`obj` as JSON, its arrays' bytes onto `blobs`; what JSON has no form of as its words."""
-    if obj is None or isinstance(obj, (bool, int, str)):
-        return obj
-    if isinstance(obj, float):
-        return _pack_float(obj)
-    if isinstance(obj, tuple):
-        return {'__t__': [_pack_val(v, blobs) for v in obj]}
-    if isinstance(obj, (set, frozenset)):
-        return {'__t__': [_pack_val(v, blobs) for v in sorted(obj, key=repr)]}
-    if isinstance(obj, list):
-        return [_pack_val(v, blobs) for v in obj]
-    if isinstance(obj, dict):
-        return {str(k): _pack_val(v, blobs) for k, v in obj.items()}
-    if hasattr(obj, '__array_interface__') and hasattr(obj, 'tobytes') and hasattr(obj, 'dtype'):
-        return _pack_array(obj, blobs)
-    return str(obj)
-
-
-def encode_frame(msg: dict) -> bytes:
-    """Serialize `msg` into a length-prefixed JSON + binary ndarray wire frame."""
-    blobs: list[bytes] = []
-    tree = _pack_val(msg, blobs)
-    hdr = json.dumps({'m': tree, 'b': [len(b) for b in blobs]}, separators=(',', ':')).encode('utf-8')
-    return struct.pack('>I', len(hdr)) + hdr + b''.join(blobs)
-
-
-def _unpack_val(obj, blobs):
-    if isinstance(obj, list):
-        return [_unpack_val(v, blobs) for v in obj]
-    if isinstance(obj, dict):
-        if '__t__' in obj and len(obj) == 1:
-            return tuple(_unpack_val(v, blobs) for v in obj['__t__'])
-        if '__f__' in obj and len(obj) == 1:
-            return float(obj['__f__'])
-        if '__nd__' in obj and len(obj) == 1:
-            import numpy as np
-            dtype_s, shape, idx = obj['__nd__']
-            return np.frombuffer(blobs[idx], dtype=np.dtype(dtype_s)).reshape(shape).copy()
-        return {k: _unpack_val(v, blobs) for k, v in obj.items()}
-    return obj
-
-
-def _recv_exact(sock: socket.socket, count: int) -> bytes:
-    buf = bytearray()
-    while len(buf) < count:
-        chunk = sock.recv(count - len(buf))
-        if not chunk:
-            raise EOFError('socket closed')
-        buf.extend(chunk)
-    return bytes(buf)
-
-
-def decode_frame(sock: socket.socket):
-    """Read and decode one wire frame from `sock` (raises `EOFError` on clean close)."""
-    hdr_len = struct.unpack('>I', _recv_exact(sock, 4))[0]
-    if hdr_len > MAX_FRAME:
-        raise ValueError('frame header %d exceeds MAX_FRAME' % hdr_len)
-    meta = json.loads(_recv_exact(sock, hdr_len).decode('utf-8'))
-    blobs = [_recv_exact(sock, int(n)) for n in meta.get('b', ())]
-    return _unpack_val(meta['m'], blobs)
-
-
-def _default_world(spec: dict):
+def _default_world(spec: dict) -> Any:
     from machine.process import worker
     return worker.Running(**spec)
 
 
-def _send_frame(sock: socket.socket, lock: threading.Lock, payload: bytes) -> bool:
-    with lock:
-        try:
-            sock.sendall(payload)
-            return True
-        except OSError:
-            return False
-
-
 class FuStaServer:
-    """Ethernet TCP host serving a Soft RT FuSta controller world to remote or local terminals."""
+    """Dual-stack Ethernet TCP/IP + UDP host serving a Soft RT FuSta world to terminals."""
 
-    def __init__(self, host: str = links.LOOPBACK, port: int = 0, world_factory=None, spec: dict | None = None):
-        """Start the FuSta world and accept Ethernet terminal connections on `(host, port)`."""
+    def __init__(self, host: str = links.LOOPBACK, port: int = 0, world_factory=None,
+                 spec: dict | None = None, *, fusa_bridge=None):
+        """Start the FuSta world and serve TCP control + CRC-32 UDP telemetry on `(host, port)`."""
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._udp = fusta_wire.udp_socket(host)
         try:
             self._sock.bind((host, port))
             self._sock.listen(8)
             self._sock.settimeout(_ACCEPT_S)
             self.address = self._sock.getsockname()[:2]
+            self.udp_port = int(self._udp.getsockname()[1])
+            self.fusa = (_fusa_bridge.FuSaBridge(_DEFAULT_FUSA_NODES, watchdog_s=_DEFAULT_FUSA_WATCHDOG_S)
+                         if fusa_bridge is None else fusa_bridge)
             self.world = (world_factory or _default_world)(dict(spec or {}))
         except BaseException:
+            self._udp.close()
             self._sock.close()
             raise
         self._stop = threading.Event()
-        self._clients: list[tuple[socket.socket, threading.Lock]] = []
+        self._clients: list[dict[str, Any]] = []
         self._clients_lock = threading.Lock()
+        self._session_seq = 1
+        self._udp_seq = 1
         self._last_state = None
+        self.udp_tx = 0
+        self.udp_bad_crc = 0
         self._accept_thr = threading.Thread(target=self._accept_loop, daemon=True)
+        self._udp_thr = threading.Thread(target=self._udp_loop, daemon=True)
         self._pump_thr = threading.Thread(target=self._pump_loop, daemon=True)
         self._accept_thr.start()
+        self._udp_thr.start()
         self._pump_thr.start()
 
-    def _accept_loop(self):
-        hello = encode_frame({'op': 'hello', 'endpoint': format_endpoint(*self.address)})
+    def _next_session(self) -> int:
+        with self._clients_lock:
+            sid = self._session_seq
+            self._session_seq += 1
+            return sid
+
+    def _accept_loop(self) -> None:
         while not self._stop.is_set():
             try:
                 conn, _addr = self._sock.accept()
@@ -198,27 +97,46 @@ class FuStaServer:
                 return
             with suppress(OSError):
                 conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            pair = (conn, threading.Lock())
+            if self.fusa is not None:
+                self.fusa.heartbeat()
+            sid = self._next_session()
+            entry: dict[str, Any] = {'sock': conn, 'lock': threading.Lock(), 'sid': sid, 'udp': None}
+            hello = encode_frame({'op': 'hello', 'endpoint': format_endpoint(*self.address),
+                                  'udp_port': self.udp_port, 'session_id': sid})
             with self._clients_lock:
-                self._clients.append(pair)
+                self._clients.append(entry)
                 snap = self._last_state
-            if not _send_frame(conn, pair[1], hello):
-                self._drop_client(pair)
+            if not fusta_wire.send_frame(conn, entry['lock'], hello):
+                self._drop_client(entry)
                 continue
             if snap is not None:
-                _send_frame(conn, pair[1], encode_frame({'op': 'state', 'states': [snap], 'heard': []}))
-            threading.Thread(target=self._client_loop, args=(pair,), daemon=True).start()
+                fusta_wire.send_frame(conn, entry['lock'], encode_frame({'op': 'state', 'states': [snap], 'heard': []}))
+            threading.Thread(target=self._client_loop, args=(entry,), daemon=True).start()
 
-    def _drop_client(self, pair):
-        conn, _lock = pair
+    def _drop_client(self, entry: dict[str, Any]) -> None:
         with self._clients_lock:
-            if pair in self._clients:
-                self._clients.remove(pair)
+            if entry in self._clients:
+                self._clients.remove(entry)
         with suppress(OSError):
-            conn.close()
+            entry['sock'].close()
 
-    def _client_loop(self, pair):
-        conn, lock = pair
+    def _handle_tcp_msg(self, entry: dict[str, Any], msg: dict) -> None:
+        op = msg.get('op')
+        if op == 'send':
+            cmd = msg.get('cmd')
+            if isinstance(cmd, dict):
+                self.world.send(**cmd)
+                if self.fusa is not None:
+                    self.fusa.heartbeat()
+        elif op == 'shown':
+            self.world.shown(float(msg.get('t', 0.0)))
+            if self.fusa is not None:
+                self.fusa.heartbeat()
+        elif op == 'ping':
+            fusta_wire.send_frame(entry['sock'], entry['lock'], encode_frame({'op': 'pong', 't': msg.get('t', 0.0)}))
+
+    def _client_loop(self, entry: dict[str, Any]) -> None:
+        conn = entry['sock']
         conn.settimeout(_POLL_S)
         try:
             while not self._stop.is_set():
@@ -228,80 +146,143 @@ class FuStaServer:
                     continue
                 except (EOFError, OSError, ValueError):
                     return
-                if not isinstance(msg, dict):
-                    continue
-                op = msg.get('op')
-                if op == 'send':
-                    cmd = msg.get('cmd')
-                    if isinstance(cmd, dict):
-                        self.world.send(**cmd)
-                elif op == 'shown':
-                    self.world.shown(float(msg.get('t', 0.0)))
-                elif op == 'ping':
-                    _send_frame(conn, lock, encode_frame({'op': 'pong'}))
+                if isinstance(msg, dict):
+                    self._handle_tcp_msg(entry, msg)
         finally:
-            self._drop_client(pair)
+            self._drop_client(entry)
 
-    def _pump_loop(self):
+    def _handle_udp_pkt(self, raw: bytes, addr: tuple[str, int]) -> None:
+        got = fusa.unpack_chunk(raw)
+        if got is None:
+            self.udp_bad_crc += 1
+            return
+        kind, _flags, seq, sid, _idx, _cnt, body = got
+        if kind == fusa.KIND_BIND:
+            with self._clients_lock:
+                for entry in self._clients:
+                    if entry['sid'] == sid:
+                        entry['udp'] = addr
+            if self.fusa is not None:
+                self.fusa.heartbeat()
+        elif kind == fusa.KIND_SHOWN and len(body) >= 8:
+            self.world.shown(struct.unpack_from('>d', body, 0)[0])
+            if self.fusa is not None:
+                self.fusa.heartbeat()
+        elif kind == fusa.KIND_PING:
+            with suppress(OSError):
+                self._udp.sendto(fusa.pack_chunk(fusa.KIND_PONG, seq, sid, 0, 1, body), addr)
+
+    def _udp_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                raw, addr = self._udp.recvfrom(UDP_RECV_MAX)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            self._handle_udp_pkt(raw, addr)
+
+    def _broadcast(self, payload: bytes) -> None:
+        with self._clients_lock:
+            targets = list(self._clients)
+        seq = self._udp_seq
+        self._udp_seq = (seq + 1) & 0xFFFFFFFF
+        use_udp = len(payload) <= UDP_MAX_TOTAL
+        for entry in targets:
+            udp_addr = entry.get('udp')
+            if use_udp and udp_addr is not None:
+                try:
+                    self.udp_tx += fusta_wire.send_udp_chunks(
+                        self._udp, udp_addr, fusa.KIND_STATE, seq, entry['sid'], payload)
+                    continue
+                except OSError:
+                    entry['udp'] = None
+            if not fusta_wire.send_frame(entry['sock'], entry['lock'], payload):
+                self._drop_client(entry)
+
+    def _pump_loop(self) -> None:
+        last_t = time.monotonic()
         while not self._stop.is_set() and self.world.alive():
-            said: list = []
+            said: list[Any] = []
             self.world.latest(into=said)
             heard = list(self.world.heard() or ())
             if said or heard:
+                now_t = time.monotonic()
+                dt = max(1e-4, now_t - last_t)
+                last_t = now_t
                 out_states = list(said[-2:])
                 wmj = getattr(self.world, 'mj', None)
-                if out_states and wmj is not None and isinstance(out_states[-1], dict):
-                    out_states[-1] = dict(out_states[-1], mj=tuple(wmj[:3]))
+                if out_states and isinstance(out_states[-1], dict):
+                    extra: dict[str, Any] = {}
+                    if wmj is not None:
+                        extra['mj'] = tuple(wmj[:3])
+                    if self.fusa is not None:
+                        extra['fusa'] = self.fusa.step_state(out_states[-1], dt)
+                    if extra:
+                        out_states[-1] = dict(out_states[-1], **extra)
                 if out_states:
                     with self._clients_lock:
                         self._last_state = out_states[-1]
-                payload = encode_frame({'op': 'state', 'states': out_states, 'heard': heard})
-                with self._clients_lock:
-                    targets = list(self._clients)
-                for pair in targets:
-                    if not _send_frame(pair[0], pair[1], payload):
-                        self._drop_client(pair)
+                self._broadcast(encode_frame({'op': 'state', 'states': out_states, 'heard': heard}))
             time.sleep(_PUMP_S)
 
-    def close(self):
-        """Stop all client streams, close the TCP socket, and tear down the FuSta world."""
+    def close(self) -> None:
+        """Stop client streams, close TCP and UDP sockets, and tear down the FuSta world."""
         self._stop.set()
         with suppress(OSError):
             self._sock.close()
+        with suppress(OSError):
+            self._udp.close()
         with self._clients_lock:
-            pairs = list(self._clients)
+            entries = list(self._clients)
             self._clients.clear()
-        for conn, _lock in pairs:
+        for entry in entries:
             with suppress(OSError):
-                conn.close()
+                entry['sock'].close()
         with suppress(Exception):
             self.world.close()
 
 
 class FuStaClient:
-    """Drop-in Ethernet client matching `worker.Running` (`send`, `latest`, `heard`, `shown`, `alive`, `close`)."""
+    """Drop-in TCP+UDP Ethernet client matching `worker.Running` (`send`, `latest`, `heard`, `shown`, `alive`, `close`)."""
 
     def __init__(self, target: str = DEFAULT_HOST, spec: dict | None = None, timeout: float = 3.0,
-                 spawn_local: bool = True, server_cls=FuStaServer):
-        """Connect over TCP to the FuSta controller at `target`, auto-spawning on local loopback when absent."""
+                 spawn_local: bool = True, server_cls=FuStaServer, *, use_udp: bool = True):
+        """Connect over TCP+UDP to the FuSta controller at `target`, auto-spawning locally when absent."""
         host, port = parse_endpoint(target)
         connect_host = links.LOOPBACK if host.lower() == links.LOCALHOST else host
+        self._connect_host = connect_host
         self.endpoint = format_endpoint(host, port)
         self.local_spawned = False
         self.mj = None
+        self.fusa = None
         self._owned = None
         self._closed = False
         self._connected = False
+        self._use_udp = bool(use_udp)
+        self._udp_target: tuple[str, int] | None = None
+        self._session_id = 0
+        self._udp_seq = 1
+        self._udp_rx = 0
+        self._tcp_rx = 0
+        self._crc_errors = 0
+        self._reasm = fusta_wire.Reassembler()
         self._lock = threading.Lock()
         self._states: deque = deque(maxlen=MAX_STATES)
         self._heard: deque = deque(maxlen=MAX_STATES)
         self._last = None
-        self._sock = None
-        dial_s = _LOCAL_DIAL_S if (spawn_local and is_local(target)) else timeout
+        self._sock: socket.socket | None = None
+        self._udp: socket.socket | None = None
+        self._udp_thr: threading.Thread | None = None
+        self._connect(host, port, spec, timeout, spawn_local, server_cls)
+
+    def _connect(self, host: str, port: int, spec: dict | None, timeout: float,
+                 spawn_local: bool, server_cls: Any) -> None:
+        dial_s = _LOCAL_DIAL_S if (spawn_local and is_local(self.endpoint)) else timeout
         try:
-            self._sock = socket.create_connection((connect_host, port), timeout=dial_s)
+            self._sock = socket.create_connection((self._connect_host, port), timeout=dial_s)
         except OSError as exc:
-            if not (spawn_local and is_local(target)):
+            if not (spawn_local and is_local(self.endpoint)):
                 raise OSError('FuSta controller at %s:%d did not answer: %s' % (host, port, exc)) from exc
             self._owned = server_cls(host=links.LOOPBACK, port=0, spec=spec)
             self._sock = socket.create_connection(self._owned.address, timeout=timeout)
@@ -309,6 +290,14 @@ class FuStaClient:
         try:
             self._sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             self._sock.settimeout(_POLL_S)
+            if self._use_udp:
+                bind_ip = links.LOOPBACK if self._connect_host in links.LOCAL else _ANY_IPV4
+                self._udp = fusta_wire.udp_socket(bind_ip)
+                self.udp_port = int(self._udp.getsockname()[1])
+                self._udp_thr = threading.Thread(target=self._udp_read_loop, daemon=True)
+                self._udp_thr.start()
+            else:
+                self.udp_port = 0
             self._connected = True
             self._thr = threading.Thread(target=self._read_loop, daemon=True)
             self._thr.start()
@@ -317,20 +306,37 @@ class FuStaClient:
             self.close()
             raise
 
-    def _hear(self, msg):
-        """A frame's states and what was heard there onto the client's own, its pace told apart."""
+    def _send_udp_bind(self) -> None:
+        if self._udp is not None and self._udp_target is not None and not self._closed:
+            with suppress(OSError):
+                pkt = fusa.pack_chunk(fusa.KIND_BIND, self._next_udp_seq(), self._session_id, 0, 1, b'')
+                self._udp.sendto(pkt, self._udp_target)
+
+    def _next_udp_seq(self) -> int:
+        seq = self._udp_seq
+        self._udp_seq = (seq + 1) & 0xFFFFFFFF
+        return seq
+
+    def _hear(self, msg: dict) -> None:
         with self._lock:
             for st in msg.get('states', ()):
-                if isinstance(st, dict) and 'mj' in st:
-                    self.mj = tuple(st.pop('mj')) + (time.monotonic(),)
+                if isinstance(st, dict):
+                    if 'mj' in st:
+                        self.mj = tuple(st.pop('mj')) + (time.monotonic(),)
+                    if 'fusa' in st:
+                        self.fusa = st.pop('fusa')
                 self._states.append(st)
             self._heard.extend(msg.get('heard', ()))
 
-    def _read_loop(self):
+    def _read_loop(self) -> None:
         sock = self._sock
         if sock is None:
             return
+        last_bind = 0.0
         while not self._closed:
+            if self._udp_target is not None and self._udp_rx == 0 and time.monotonic() - last_bind >= _BIND_RETRY_S:
+                self._send_udp_bind()
+                last_bind = time.monotonic()
             try:
                 msg = decode_frame(sock)
             except socket.timeout:
@@ -338,19 +344,55 @@ class FuStaClient:
             except (EOFError, OSError, ValueError):
                 self._connected = False
                 return
-            if isinstance(msg, dict) and msg.get('op') == 'state':
+            if not isinstance(msg, dict):
+                continue
+            op = msg.get('op')
+            if op == 'hello' and self._use_udp and msg.get('udp_port'):
+                self._udp_target = (self._connect_host, int(msg['udp_port']))
+                self._session_id = int(msg.get('session_id', 0))
+                self._send_udp_bind()
+                last_bind = time.monotonic()
+            elif op == 'state':
+                self._tcp_rx += 1
                 self._hear(msg)
 
-    def _post(self, msg: dict):
+    def _udp_read_loop(self) -> None:
+        udp = self._udp
+        if udp is None:
+            return
+        while not self._closed:
+            try:
+                raw, _addr = udp.recvfrom(UDP_RECV_MAX)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            got = fusa.unpack_chunk(raw)
+            if got is None:
+                self._crc_errors += 1
+                continue
+            kind, _flags, seq, sid, idx, cnt, body = got
+            if kind != fusa.KIND_STATE or (self._session_id and sid != self._session_id):
+                continue
+            full = self._reasm.push(seq, idx, cnt, body)
+            if full is None:
+                continue
+            with suppress(ValueError):
+                msg = decode_payload(full)
+                if isinstance(msg, dict) and msg.get('op') == 'state':
+                    self._udp_rx += 1
+                    self._hear(msg)
+
+    def _post(self, msg: dict) -> None:
         if self._closed or self._sock is None:
             return
-        _send_frame(self._sock, self._lock, encode_frame(msg))
+        fusta_wire.send_frame(self._sock, self._lock, encode_frame(msg))
 
-    def send(self, **command):
-        """Send a command dict to the remote or local Soft RT FuSta world."""
+    def send(self, **command: Any) -> None:
+        """Send a reliable discrete command dict to the Soft RT FuSta world over TCP."""
         self._post({'op': 'send', 'cmd': command})
 
-    def latest(self, into=None):
+    def latest(self, into: list | None = None) -> Any:
         """Return newest received FuSta world state, optionally appending queued updates to `into`."""
         with self._lock:
             while self._states:
@@ -359,47 +401,65 @@ class FuStaClient:
                     into.append(self._last)
         return self._last
 
-    def heard(self):
+    def heard(self) -> list:
         """Return queued command log entries heard by the FuSta controller since the last poll."""
         with self._lock:
             out = list(self._heard)
             self._heard.clear()
         return out
 
-    def shown(self, t):
-        """Notify the FuSta controller of the UI playback timestamp `t`."""
+    def shown(self, t: float) -> None:
+        """Notify the FuSta controller of UI playback time `t` over UDP when bound, else TCP."""
+        if self._udp is not None and self._udp_target is not None and not self._closed:
+            with suppress(OSError):
+                pkt = fusa.pack_chunk(fusa.KIND_SHOWN, self._next_udp_seq(), self._session_id,
+                                      0, 1, struct.pack('>d', float(t)))
+                self._udp.sendto(pkt, self._udp_target)
+                return
         self._post({'op': 'shown', 't': float(t)})
 
-    def alive(self):
+    def link_stats(self) -> dict[str, int | bool]:
+        """Return live TCP/UDP datagram, sequence-drop, and CRC-32 error counters."""
+        return {
+            'udp_bound': self._udp_target is not None,
+            'udp_rx': self._udp_rx,
+            'udp_drops': self._reasm.drops,
+            'crc_errors': self._crc_errors,
+            'tcp_rx': self._tcp_rx,
+            'session_id': self._session_id,
+        }
+
+    def alive(self) -> bool:
         """Whether the Ethernet session (and any owned local FuSta server) remains alive."""
         if self._closed or not self._connected:
             return False
         return True if self._owned is None else self._owned.world.alive()
 
-    def close(self, wait=1.0):
-        """Close the Ethernet link and shut down any owned local FuSta server."""
+    def close(self, wait: float = 1.0) -> None:
+        """Close TCP and UDP sockets and shut down any owned local FuSta server."""
         apart.LIVE.discard(self)
         self._closed = True
         self._connected = False
-        if self._sock is not None:
-            with suppress(OSError):
-                self._sock.close()
-        thr = getattr(self, '_thr', None)
-        if thr is not None and thr.is_alive():
-            thr.join(timeout=min(_JOIN_S, wait))
+        for sock in (self._sock, self._udp):
+            if sock is not None:
+                with suppress(OSError):
+                    sock.close()
+        for thr in (getattr(self, '_thr', None), self._udp_thr):
+            if thr is not None and thr.is_alive():
+                thr.join(timeout=min(_JOIN_S, wait))
         if self._owned is not None:
             self._owned.close()
             self._owned = None
 
 
-def main(argv=None):
-    """Run a standalone Soft RT FuSta Ethernet server listening for terminal connections."""
+def main(argv: list[str] | None = None) -> int:
+    """Run a standalone Soft RT FuSta Ethernet TCP+UDP server listening for terminals."""
     parser = argparse.ArgumentParser(description='Soft RT FuSta Ethernet controller server.')
     parser.add_argument('--bind', default='0.0.0.0', help='interface address to bind')
     parser.add_argument('--port', type=int, default=DEFAULT_PORT, help='TCP port (default: 6310)')
     args = parser.parse_args(argv)
     srv = FuStaServer(host=args.bind, port=args.port)
-    print('FuSta controller listening on %s:%d' % srv.address, flush=True)
+    print('FuSta controller listening on %s:%d (UDP %d)' % (*srv.address, srv.udp_port), flush=True)
     try:
         while srv.world.alive():
             time.sleep(_POLL_S)

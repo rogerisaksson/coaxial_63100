@@ -7,6 +7,7 @@ noise (`edge.LINE_BER`). A write lost is the next round's; a whole round lost is
 drives off."""
 import math
 import threading
+import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -17,6 +18,7 @@ from coaxial.errors import LINK_FAULTS, RigError
 from coaxial.node import arm_stage, stood
 from coaxial.simulated.link import SIMULATED_BUSES
 from machine.body import drives
+from machine.process import fusa_bridge
 from machine.senses import edge
 from machine.rig.modes import EMULATED
 from tools.emu import protocol_emulator
@@ -148,6 +150,7 @@ class EmulatedLimb:
             self.rigs = [rigs_map[u] for u in units]
             self.origin = self.rigs[0].origin
             self.held = [(rigs_map[u], j) for u, j in zip(units, self.joints) if drives.passive(j) is None]
+            self.fusa = fusa_bridge.for_joints([j for _r, j in self.held])
             self._shown, self._stop = threading.Event(), threading.Event()
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
@@ -181,6 +184,7 @@ class EmulatedLimb:
     def sync(self, now):
         """The frame the page shows: its angles the drives' next."""
         self._now = now
+        self.fusa.heartbeat()
         self._shown.set()
 
     def mode_badge(self):
@@ -197,17 +201,29 @@ class EmulatedLimb:
 
     def _run(self):
         lost = 0
+        last_t = time.monotonic()
         while self._shown.wait() and not self._stop.is_set() and lost < len(self.held):
             self._shown.clear()
+            now_t = time.monotonic()
+            dt = max(1e-4, now_t - last_t)
+            last_t = now_t
             angles = self._now['angles']
-            for rig, joint in self.held:
+            targets = [
+                float(self.fusa.sup.raw.out_pos[i]) if angles.get(joint) is None else math.radians(angles[joint])
+                for i, (_rig, joint) in enumerate(self.held)
+            ]
+            sto = self.fusa.step(dt, targets, bus_stale=lost, estop=int(bool(self._now.get('estop'))))
+            if sto:
+                self.shutdown = '%s: FuSa STO tripped, drives off' % self.limb
+                self._off()
+                return
+            for i, (rig, joint) in enumerate(self.held):
                 if self._stop.is_set():
                     break
-                angle = angles.get(joint)
-                if angle is None:
+                if angles.get(joint) is None:
                     continue
                 try:
-                    rig.board.drive.write(theta=math.radians(angle))
+                    rig.board.drive.write(theta=float(self.fusa.sup.raw.out_pos[i]))
                     lost = 0
                 except LINK_FAULTS + (RigError,):
                     self.write_lost, lost = self.write_lost + 1, lost + 1

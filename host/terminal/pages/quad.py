@@ -12,4 +12,5 @@ FLIGHT = ('machine.aircraft.quad', 'terminal.views.quad.flight')
 
 def run(args, name):
     from terminal.views import show_quad
-    return call(show_quad.main, common(args))
+    extra = ['--fusta', args.fusta] if getattr(args, 'fusta', None) else []
+    return call(show_quad.main, common(args) + extra)

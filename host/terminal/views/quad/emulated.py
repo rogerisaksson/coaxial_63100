@@ -5,11 +5,13 @@ written to the boards by a thread of their own (`Mirrored`), the flight never wa
 """
 import math
 import threading
+import time
 from contextlib import suppress
 
 from coaxial import Coaxial63100
 from coaxial.errors import LINK_FAULTS
 from machine.aircraft import flightpack
+from machine.process import fusa_bridge
 from machine.rig.modes import SIMULATED
 from terminal.views.quad import flight as qflight
 
@@ -84,6 +86,7 @@ class Mirrored:
 
     def __init__(self, rigs):
         self.rigs, self.lost, self._asks = list(rigs), 0, ()
+        self.fusa = fusa_bridge.for_rotors(len(self.rigs))
         self._asked, self._stop = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
@@ -91,19 +94,38 @@ class Mirrored:
     def asked(self, rotors):
         """The emulated rotors' asks and cuts, the thread's next round."""
         self._asks = tuple((r['ask'], r['cut']) for r in rotors if r.get('emu') is not None)
+        self.fusa.heartbeat()
         self._asked.set()
+
+    def _disarm(self):
+        for rig in self.rigs:
+            with suppress(*LINK_FAULTS):
+                rig.board.ctrl.off()
+                rig.board.drive.off()
+                rig.gates.off()
 
     def _run(self):
         lost = 0
+        last_t = time.monotonic()
         while self._asked.wait() and not self._stop.is_set() and lost < len(self.rigs):
             self._asked.clear()
-            for rig, (ask, cut) in zip(self.rigs, self._asks):
+            now_t = time.monotonic()
+            dt = max(1e-4, now_t - last_t)
+            last_t = now_t
+            asks = self._asks
+            if not asks:
+                continue
+            targets = [float(asks[i][0]) if i < len(asks) else 0.0 for i in range(len(self.rigs))]
+            if self.fusa.step(dt, targets, bus_stale=lost):
+                self._disarm()
+                return
+            for i, (rig, (_ask, cut)) in enumerate(zip(self.rigs, asks)):
                 if self._stop.is_set():
                     break
                 if cut:
                     continue
                 try:
-                    rig.board.ctrl.rows([(0.0, ask)])
+                    rig.board.ctrl.rows([(0.0, float(self.fusa.sup.raw.out_pos[i]))])
                     lost = 0
                 except LINK_FAULTS:
                     self.lost, lost = self.lost + 1, lost + 1
