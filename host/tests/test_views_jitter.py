@@ -268,8 +268,7 @@ def test_kept_module_persistence_and_craft_warmth(report):
     with tempfile.TemporaryDirectory() as tmp:
         pkl_path = os.path.join(tmp, 'quad_sky_step.pkl')
         sky = quad.Sky()
-        zeros = (0.0,) * 15
-        sky._step.wait(sky, *zeros)
+        sky._step.wait(sky, np.zeros(15))
         entry_prog, entry_info, _, entry_specs = sky._step.made
         kept.persist(pkl_path, sky._step.name, entry_prog, entry_info, entry_specs, sky._step._source, ())
         persisted = os.path.isfile(pkl_path)
