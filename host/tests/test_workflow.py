@@ -251,11 +251,12 @@ def test_c_builds_bound_their_workers_and_claim_one_builder(report):
     finally:
         placed.free(held)
     claim_script = (
-        'import os, sys, time; from tools.cores import build\n'
+        'import os, sys, time; from tools.cores import build, kept_libs\n'
         'build.OUT = sys.argv[1]; lib = os.path.join(sys.argv[1], "probe.dll")\n'
         'got = build.claimed(lib)\n'
         'if got:\n'
         '    time.sleep(0.35)\n'
+        '    kept_libs.told(lib, [])\n'           # laid as `build.cached` lays one: its warnings, then itself
         '    with open(lib, "wb") as f:\n'
         '        f.write(b"ok")\n'
         '    build.unmarked(lib + ".building")\n'

@@ -23,7 +23,7 @@ import numpy as np
 
 from machine.carried import carrying
 from tools import REPO
-from tools.cores import build, emit, framed, layout, orders, trace, trace_mj, trace_np, trace_reduce
+from tools.cores import build, emit, framed, kept_libs, layout, orders, trace, trace_mj, trace_np, trace_reduce
 from tools.cores.wbc_sources import FLAGS, INCLUDES
 
 #: A program's source by its name and its digest; a long program's part k beside it (`framed.PART`).
@@ -103,7 +103,7 @@ def cached_path(source, name, matmul):
         lib = build.library_path(sources, INCLUDES, lib_name, extra, _include_bytes())
     except OSError:     # a source not yet written
         return None
-    return lib if os.path.exists(lib) else None
+    return lib if kept_libs.laid(lib) else None
 
 
 class Parted(AssertionError):

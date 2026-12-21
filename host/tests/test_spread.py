@@ -185,9 +185,10 @@ def test_a_run_carries_what_it_built(report):
     now = time.time()
     with tempfile.TemporaryDirectory() as top:
         tars = []
-        for k, files in enumerate(({'wbc_aaaaaaaaaaaa.so': 3600, 'isa_cccccccccccc.so': 9 * 86400, 'native_1.flags': 60},
-                                   {'wbc_bbbbbbbbbbbb.so': 60, 'regressor_14b074ea8b67_865d70b9b63c.so': 60,
-                                    'wbc_dddddddddddd.so.building': 1})):
+        for k, files in enumerate(({'wbc_aaaaaaaaaaaa.so': 3600, 'wbc_aaaaaaaaaaaa.so.warnings': 3600,
+                                    'isa_cccccccccccc.so': 9 * 86400, 'native_1.flags': 60},
+                                   {'wbc_bbbbbbbbbbbb.so': 60, 'wbc_bbbbbbbbbbbb.so.warnings': 60,
+                                    'regressor_14b074ea8b67_865d70b9b63c.so': 60, 'wbc_dddddddddddd.so.building': 1})):
             folder = os.path.join(top, 'job%d' % k, 'hosttest')
             os.makedirs(folder)
             for name, age in files.items():
@@ -198,8 +199,9 @@ def test_a_run_carries_what_it_built(report):
             with tarfile.open(tars[-1], 'w') as tar:
                 tar.add(folder, 'hosttest')
         laid = carried.union(os.path.join(top, 'out'), carried.unpacked(tars, os.path.join(top, 'in')), now)
-    report.check("of each library's kind the newest, none a week old, nothing half-built, the rest kept",
-                 laid == ['native_1.flags', 'regressor_14b074ea8b67_865d70b9b63c.so', 'wbc_bbbbbbbbbbbb.so'], laid)
+    report.check("of each library's kind the newest with what its build warned, none a week old, nothing half-built, "
+                 "the rest kept", laid == ['native_1.flags', 'regressor_14b074ea8b67_865d70b9b63c.so', 'wbc_bbbbbbbbbbbb.so',
+                                           'wbc_bbbbbbbbbbbb.so.warnings'], laid)
     stem = carried.key().split('-')
     gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
     wired = ('restore-keys: ${{ steps.carried.outputs.key }}-', 'key: ${{ steps.laid.outputs.key }}-${{ github.run_id }}',

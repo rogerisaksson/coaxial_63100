@@ -26,6 +26,7 @@ from setup_tasks_kit import (test_every_task_has_one_who_runs_it, test_one_sourc
                              test_tasks_run_side_by_side_and_in_their_order,
                              test_what_a_task_laid_is_on_the_next_one_s_path)
 from setup_warm_kit import (test_a_drawing_is_kept_by_what_it_read, test_a_drawing_s_pieces_side_by_side,
+                            test_a_kept_library_tells_what_its_build_warned,
                             test_a_library_is_compiled_a_source_at_a_time)
 from test_modbus_core import Report
 from tools import HOST, REPO
@@ -240,7 +241,7 @@ ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_r
           test_the_page_answers_as_a_person_types, test_no_one_there_is_told_what_to_run,
           test_a_run_of_new_machines_takes_those_asked,
           test_a_drawing_s_pieces_side_by_side, test_a_library_is_compiled_a_source_at_a_time,
-          test_a_drawing_is_kept_by_what_it_read)
+          test_a_drawing_is_kept_by_what_it_read, test_a_kept_library_tells_what_its_build_warned)
 
 
 def main():

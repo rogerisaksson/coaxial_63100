@@ -85,6 +85,26 @@ def test_a_library_is_compiled_a_source_at_a_time(report):
 
 
 
+def test_a_kept_library_tells_what_its_build_warned(report):
+    """`build.cached`: a library found built tells what its build warned (`kept_libs.WARNINGS` beside it), as the build that
+    laid it did - a carried build's check of its warnings no hit's empty list; one laid with none told is built anew."""
+    from tools.cores import build, kept_libs
+    if build.find_cc() is None:
+        print('  SKIP  no host C compiler; setup installs one')
+        return
+    with tempfile.TemporaryDirectory() as top:
+        source = os.path.join(top, 'warned.c')
+        with open(source, 'w', encoding='ascii') as f:
+            f.write('int warned(void) { int unused; return 0; }\n')
+        name = 'setup_warned_%d' % os.getpid()
+        lib, built = build.cached([source], [], name)
+        again = build.cached([source], [], name)
+        os.remove(lib + kept_libs.WARNINGS)
+        anew = build.cached([source], [], name)
+    report.check('a build that warned, found built, tells the same; one with its warnings gone built anew and told again',
+                 bool(built) and again == (lib, built) and anew == (lib, built) and kept_libs.laid(lib), (built, again[1], anew[1]))
+
+
 def test_a_drawing_is_kept_by_what_it_read(report):
     """`tools.render.sourced`: a process heard from its start lists the files of the tree it opened, none of their
     compiled copies nor what a digest of its own read; a list's digest tells what its files hold now - a file changed

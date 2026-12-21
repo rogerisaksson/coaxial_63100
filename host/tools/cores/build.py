@@ -16,6 +16,7 @@ import tempfile
 
 from tools import REPO
 from tools.cores.compiler import CROSS, find_cc
+from tools.cores.kept_libs import laid, pruned, said, told
 from tools.dev import arithmetic
 
 #: The compiler a Windows package holds, and the header and the library MuJoCo's package does.
@@ -293,7 +294,7 @@ def library_path(sources, includes, name, extra=(), heads=None):
 def is_built(sources, includes, name, extra=(), heads=None):
     """Whether the cached shared library for `sources` and `includes` is already built on disk."""
     try:
-        return os.path.exists(library_path(sources, includes, name, extra, heads))
+        return laid(library_path(sources, includes, name, extra, heads))
     except OSError:
         return False
 
@@ -330,8 +331,8 @@ def cached(sources, includes, name, extra=(), heads=None):
     builds read them once (`headers`): read for each of the robot's law's 33 parts, 23 files a part in a
     thread beside its loop, they held its builds 0.63 s of its first second."""
     lib = library_path(sources, includes, name, extra, heads)
-    if os.path.exists(lib) or not claimed(lib):
-        return lib, []
+    if laid(lib) or not claimed(lib):
+        return lib, said(lib)
     marker = lib + '.building'
     try:
         cc = find_cc()
@@ -340,28 +341,16 @@ def cached(sources, includes, name, extra=(), heads=None):
                                '(setup.ps1 installs one)' % name)
         made, warnings = build(cc, sources, includes, '%s_%d_%d' % (name, os.getpid(), threading.get_ident()), extra)
         WARNED[name] = warnings
+        told(lib, warnings)
         try:
             os.replace(made, lib)
         except OSError:
             return made, warnings           # another process's is there, loaded
-        _pruned(lib, name)
+        pruned(lib, name)
         return lib, warnings
     finally:
         unmarked(marker)
         _left(marker)
-
-
-def _pruned(lib, name):
-    """`name`'s other builds gone once `lib` is laid: each change of its sources built one and kept it - 11 369 over
-    1757 cores, 1.2 GB, one core 1015 times -, and a build its process could not lay (`cached`) after it went; one a
-    process holds stays, as Windows removes no open file."""
-    from tools.dev.census import alive
-    own = re.compile(re.escape(name) + r'_(?:([0-9a-f]{12})|(\d+)(?:_\d+)?)\.(?:dll|so)$')
-    for other in glob.glob(os.path.join(OUT, glob.escape(name) + '_*')):
-        built = own.match(os.path.basename(other))
-        if other != lib and built and (built.group(1) or not alive(int(built.group(2)))):
-            with suppress(OSError):
-                os.remove(other)
 
 
 def unmarked(marker):
@@ -454,19 +443,19 @@ def claimed(lib):
     marker, stamp = lib + '.building', '%d@%s' % (os.getpid(), platform.node())
     while True:
         if not _entered(marker):
-            if os.path.exists(lib):
+            if laid(lib):
                 return False
             time.sleep(THREAD_POLL_S)
             continue
         if _made(marker, stamp):
-            if os.path.exists(lib):
+            if laid(lib):
                 unmarked(marker)
                 _left(marker)
                 return False
             return True
         _left(marker)
         told = _stamped(marker)
-        if os.path.exists(lib):
+        if laid(lib):
             return False
         if _nobodys(marker, *told):
             unmarked(marker)

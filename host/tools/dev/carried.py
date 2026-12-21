@@ -22,6 +22,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from tools.cores.kept_libs import WARNINGS  # noqa: E402 - the tree on the path first: beside a library, what its build warned
 
 #: The oldest a library is carried, s.
 KEPT_S = 7 * 86400.0
@@ -62,7 +63,7 @@ def union(out, folders, now=None):
     for folder in folders:
         for name in os.listdir(folder):
             path = os.path.join(folder, name)
-            if not os.path.isfile(path) or name.endswith(PASSING):
+            if not os.path.isfile(path) or name.endswith(PASSING + (WARNINGS,)):
                 continue
             built = LIBRARY.match(name)
             kind, at = (built.group(1) if built else name), os.path.getmtime(path)
@@ -70,10 +71,15 @@ def union(out, folders, now=None):
                 continue
             if newest.get(kind, ('', -1.0))[1] < at:
                 newest[kind] = (path, at)
-    os.makedirs(out, exist_ok=True)
+    laid = []
     for path, _at in newest.values():
+        laid.append(path)
+        if os.path.isfile(path + WARNINGS):        # a library with what its build warned
+            laid.append(path + WARNINGS)
+    os.makedirs(out, exist_ok=True)
+    for path in laid:
         shutil.copy2(path, os.path.join(out, os.path.basename(path)))
-    return sorted(os.path.basename(path) for path, _at in newest.values())
+    return sorted(os.path.basename(path) for path in laid)
 
 
 def main(argv=None):
