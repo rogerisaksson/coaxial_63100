@@ -1,7 +1,7 @@
 """The rotor observers, and finding out what motor they are watching."""
 import math
-import time
 
+from coaxial.comm.hostclock import clock_of
 from coaxial.control.commission import Commissioning
 from coaxial.devices.subsystem import Subsystem
 from coaxial.errors import RigError
@@ -100,7 +100,7 @@ class Observer(Subsystem):
         try:
             drive.hold()
             walked, commanded = self._walk(angle, drive, omega, seconds,
-                                           PULL_IN * seconds)
+                                           PULL_IN * seconds, clock=clock_of(self.board))
         finally:
             drive.write(omega_target=0.0)
             drive.off()
@@ -118,7 +118,7 @@ class Observer(Subsystem):
                 'measured': abs(exact - pairs) < 0.25}
 
     @staticmethod
-    def _walk(angle, drive, omega, seconds, settle):
+    def _walk(angle, drive, omega, seconds, settle, clock=None):
         """(shaft, command) radians travelled between two held ends.
 
         Each end is read with the command standing and the rotor at rest on
@@ -129,19 +129,20 @@ class Observer(Subsystem):
         def shaft():
             return math.radians(angle.state()['degrees'])
 
-        time.sleep(settle)                       # the rotor pulls in to the hold
+        clock = clock or clock_of(drive)
+        clock.sleep(settle)                      # the rotor pulls in to the hold
         first = _standing(drive)
         was_s, was_c = shaft(), 0.0
         moved = 0.0
         drive.write(omega_target=omega)
-        stop = time.monotonic() + seconds
-        while time.monotonic() < stop:
+        stop = clock.perf() + seconds
+        while clock.perf() < stop:
             now_c = _travel(first, drive.state())
             now_s = shaft()
             moved += _turned(now_s - was_s, now_c - was_c, moved, was_c)
             was_s, was_c = now_s, now_c
         drive.write(omega_target=0.0)
-        time.sleep(settle)                       # the command stops, the rotor rests
+        clock.sleep(settle)                      # the command stops, the rotor rests
         last = _travel(first, _standing(drive))
         moved += _turned(shaft() - was_s, last - was_c, moved, was_c)
         return abs(moved), abs(last)

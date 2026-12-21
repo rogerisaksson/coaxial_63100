@@ -85,8 +85,10 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         #: The wall's clock the law stands at, the part of a period it is owed, and the
         #: seconds a world stepped on its own clock told it (`paced`), None on the wall's.
         self._at = time.time()
+        self._sim_s = 0.0
         self._owed = 0.0
         self._pace: Optional[float] = None
+        self.board: Any = None
         self._trigger = self.INIT_TRIGGER
         self._mom = None
         self._cycles_max = 0
@@ -151,12 +153,17 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         else:
             dt, self._pace = self._pace + least, 0.0
             self._at = now
+        self._sim_s += dt
         whole = self._owed + dt * self.FS
         periods = int(whole)
         self._owed = whole - periods
         if periods and self._lib.world_drive_run(self._slot, periods, *self._stage()):
             if self.drop is not None:
                 self.drop()
+
+    def _clock_now(self):
+        """Current timestamp in board virtual seconds when paced, else wall seconds."""
+        return self._sim_s if self._pace is not None else time.time()
 
     @rotor_locked
     def _step_window(self, seconds):

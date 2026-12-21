@@ -35,6 +35,7 @@ def test_commissioning_refuses_to_switch(r):
 def test_commissioning_recovers_the_stand_in(r):
     """Every step against the stand-in's known constants."""
     rig = Coaxial63100(execution_mode=SIMULATED, power_afe=True).open()
+    rig.board.host_clock = Told(rig.board.drive.paced)
     S = SimulatedDrive
     try:
         c = Commissioning(rig, arm=dict(bypass_sto=True, ignore_interlock=True))
@@ -113,6 +114,7 @@ def test_autodetect_recovers_each_motor(r):
         with io.open(path, encoding='utf-8') as fh:
             want = json.load(fh)
         rig = Coaxial63100(execution_mode=SIMULATED, power_afe=True).open()
+        rig.board.host_clock = Told(rig.board.drive.paced)
         try:
             rig.board.drive.configure(profile=path)
             rig.board.drive.configure(source='model')
@@ -177,7 +179,7 @@ def test_motion(r):
         # What a block does when the plant misbehaves.
         with rig.motion.servo(amps=3.0, settle=0.15) as s:
             rig.drive.model.configure(load=0.06)     # a load pulse winds it
-            time.sleep(0.3)
+            rig.board.host_clock.sleep(0.3)
             sagged = s._measure()
             rig.drive.model.configure(load=0.0)
             got = s.to(0.0, tol=0.8)

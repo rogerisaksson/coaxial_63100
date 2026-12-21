@@ -1,7 +1,6 @@
 """The stand-in's captures: the law's window, and the converters' moments with their pickup."""
 import math
 import random
-import time
 from typing import Any
 
 from coaxial.simulated.drive.locked import rotor_locked
@@ -21,6 +20,9 @@ class DriveCapture:
     PERIOD: Any
     _law: Any
     _now: Any
+    _advance: Any
+    _clock_now: Any
+    _pace: Any
 
     #: Raw codes at rest - THE SAME rest point every other path reads
     #: (`NOMINAL`), U, V, W and the DC link. CENTRE was a second table
@@ -65,15 +67,17 @@ class DriveCapture:
         return 90.0 * math.exp(-x * x)
 
     def _arm_moments(self, periods):
-        self._mom = (time.time(), int(periods))
+        self._mom = (self._clock_now(), int(periods))
         return True
 
     @rotor_locked
     def _read_moments(self):
+        if self._pace is not None:
+            self._advance()
         if self._mom is None:
             n, want = 0, 0
         else:
-            n = min(int((time.time() - self._mom[0]) * self.FS), self._mom[1])
+            n = min(int((self._clock_now() - self._mom[0]) * self.FS), self._mom[1])
             want = self._mom[1]
         rng = random.Random(self._trigger + n)
         channels = {}

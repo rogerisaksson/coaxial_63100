@@ -4,10 +4,10 @@ board measured while it ran.
 import json
 import math
 import os
-import time
 from typing import Any
 
 from coaxial.comm import protocol
+from coaxial.comm.hostclock import clock_of
 from coaxial.comm.protocol import DriveOp
 from coaxial.comm.wire import Reader, micro, pack
 from coaxial.devices.subsystem import Device
@@ -180,16 +180,17 @@ class Moments(Input):
         if count is None:
             return self._drive._read_moments()
         self.trigger(count)
-        deadline = time.time() + timeout
+        clock = clock_of(self._drive)
+        deadline = clock.now() + timeout
         while True:
             got = self._drive._read_moments()
             if got['done']:
                 return got
-            if time.time() > deadline:
+            if clock.now() > deadline:
                 raise RigError('%d of %d periods counted in %.1f s - is the sync armed and '
                                'the timer running? %s'
                                % (got['n'], count, timeout, self._drive.state()))
-            time.sleep(poll)
+            clock.sleep(poll)
 
 
 class DriveControl(Controller):

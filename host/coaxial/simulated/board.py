@@ -2,6 +2,7 @@
 """
 from typing import Any
 
+import weakref
 from coaxial.comm.protocol import BROADCAST
 from coaxial.errors import DeviceStateError
 from coaxial.kalman.observer import Observer
@@ -98,6 +99,7 @@ class SimulatedBoard:
         # One timebase, as the board has one.
         self.daq.clock = self.clock
         self.drive = SimulatedDrive()
+        self.drive.board = weakref.proxy(self)
         # The load where it sits (LOAD_J): measured by a machine, never sent.
         self.drive.model.configure(j=load_j(self.version_info['where']))
         self._wire_stage()
