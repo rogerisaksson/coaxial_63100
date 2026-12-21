@@ -239,11 +239,16 @@ def _step_shutdown(s):
 def _retry_cocoon_cut(s, g, kt):
     spd = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2]))
     tw_c = _cocoon().refused(g, kt)
+    asked = g.get('asked', ZERO_TWIST)
     still = ((sprung.doing(g) in ('stand', 'rest')) and (spd < se2.HALT_M_S)
              and (float(g['a'][modal.STANCE].min()) > STANCE_FLOOR)
              and (float(g['a'][modal.SWINGS].max()) <= 0.0)
              and (float(g['st'][latent.NOW][latent.GAIN]) <= GAIN_ACTIVE_EPS))
-    if not _wh.twist_norm_gt(kt, TINY_TWIST) or (still and (tw_c == kt or tw_c != g.get('asked'))):
+    pivoting = abs(float(asked[2])) > TINY_TWIST
+    opened = (tw_c == kt) or (math.hypot(tw_c[0], tw_c[1]) > TINY_TWIST >= math.hypot(asked[0], asked[1]))
+    if (not _wh.twist_norm_gt(kt, TINY_TWIST)
+            or (still and (tw_c == kt or tw_c != asked))
+            or (pivoting and opened)):
         g['_cocoon_cut'] = (tw_c != kt) and _wh.twist_norm_gt(kt, TINY_TWIST)
         gaits.twist_with_rise(g, s['gym'], tw_c)
 

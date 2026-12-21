@@ -172,8 +172,94 @@ def test_walk_start_shifts_weight_right_without_left_stumble(report):
         physics.ROOM, physics.SIGHT = prev_room, prev_sight
 
 
+def test_cocoon_allows_directional_turn_out_and_sway(report):
+    """Directional cocoon escape: corner halo exit never traps diagonal escape, both spins clear near a bed,
+    holding W+A pivots out and resumes forward walk, and backing sway parallel to a chair never triggers a cut."""
+    import numpy as np
+    from machine.law import se2
+    from machine.process import sprung, worker
+    from machine.way import cocoon
+    from machine.world import physics, room
+
+    up = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    box = [('chair', (0.0, 0.3, 0.0), (0.5, 0.3, 0.5), up)]
+    boxes = cocoon._boxes(box)
+    # Near the (+x, +z) corner inside the WIDE_HALF halo: walking diagonally outward (+0.707, +0.707) must be inf.
+    hx, hz = float(boxes[2][0, 0]), float(boxes[2][0, 1])
+    corner = (hx - 0.02, hz - 0.02)
+    diag_out = (math.sqrt(0.5), math.sqrt(0.5))
+    diag_in = (-math.sqrt(0.5), -math.sqrt(0.5))
+    rm_out = cocoon.ahead(boxes, corner, diag_out)
+    rm_in = cocoon.ahead(boxes, corner, diag_in)
+    report.check('diagonal exit from a grown box corner halo finds open room while inward reads zero',
+                 math.isinf(rm_out) and rm_in == 0.0, (rm_out, rm_in))
+
+    # Trichotomy: in a tight corner of two perpendicular walls, at most one spin direction can ever be blocked.
+    corner_walls = [
+        ('wall', (0.0, 1.0, 0.30), (2.0, 1.0, 0.05), up),
+        ('wall', (0.30, 1.0, 0.0), (0.05, 1.0, 2.0), up),
+    ]
+    mock_g = {'heading': 0.0, 'things': corner_walls, 'est': {'vel': [0.0, 0.0, 0.0]},
+              'world': None, '_cocoon_cut': True, 'eyes': False, '_errand': None,
+              'labels': [], 't': 0.0}
+    prev_room, prev_sight = physics.ROOM, physics.SIGHT
+    physics.ROOM, physics.SIGHT = 1.0, 0.0
+    try:
+        from types import SimpleNamespace as SN
+        mock_g['world'] = SN(data=SN(qpos=np.array([0.0, 0.9, 0.0])))
+        sp_l = cocoon.spun(mock_g, se2.YAW_RATE, cut=True)
+        sp_r = cocoon.spun(mock_g, -se2.YAW_RATE, cut=True)
+        report.check('tight two-wall corner never blocks both spin directions simultaneously',
+                     not (sp_l and sp_r), (sp_l, sp_r))
+
+        # Live closed-loop: walk up to bed until halted, then hold W+A without releasing: must pivot and escape.
+        s = worker.session()
+        g = s['g']
+        bed_face_z = room.BED_AT[1] - room.BED[2]
+        sprung.relaid(g, (room.BED_AT[0], bed_face_z - 0.55), 0.0)
+        for _ in range(int(round(0.4 / worker.DT))):
+            worker.stepped(s)
+        worker.apply(s, {'twist': (se2.WALK_SPEED, 0.0, 0.0)})
+        for _ in range(int(round(4.5 / worker.DT))):
+            worker.stepped(s)
+        gap0 = bed_face_z - float(g['world'].data.qpos[2])
+        yaw0 = float(g['heading'])
+        # Hold W+A (turn left + forward) from nose-against-bed: pivots out and walks away!
+        worker.apply(s, {'twist': (se2.WALK_SPEED, 0.0, se2.YAW_RATE)})
+        for _ in range(int(round(5.0 / worker.DT))):
+            worker.stepped(s)
+        dyaw = abs(se2.wrap_angle(float(g['heading']) - yaw0))
+        dx_end = float(g['world'].data.qpos[0]) - room.BED_AT[0]
+        dz_end = float(g['world'].data.qpos[2]) - bed_face_z
+        dist_end = math.hypot(dx_end, dz_end)
+        report.check('holding W+A from halted nose-against-bed pivots out and resumes walking clear without falling',
+                     s['fallen_at'] is None and dyaw >= 0.45 and dist_end >= 0.55,
+                     'gap0=%.3f dyaw=%.2f rad dist_end=%.3f fell=%s doing=%s asked=%s'
+                     % (gap0, dyaw, dist_end, s['fallen_at'], sprung.doing(g), g.get('asked')))
+
+        # Live closed-loop: backing parallel to the lodge chair never triggers a lateral sway false-cut.
+        s2 = worker.session()
+        g2 = s2['g']
+        chair_edge_x = room.CHAIR_AT[0] - room.SEAT[0]
+        sprung.relaid(g2, (chair_edge_x - 0.45, room.CHAIR_AT[1]), math.pi)
+        for _ in range(int(round(0.4 / worker.DT))):
+            worker.stepped(s2)
+        worker.apply(s2, {'twist': (-se2.BACK_SPEED, 0.0, 0.0)})
+        cuts = 0
+        for _ in range(int(round(3.0 / worker.DT))):
+            worker.stepped(s2)
+            cuts += int(bool(g2.get('_cocoon_cut')))
+        drift_x = abs(float(g2['world'].data.qpos[0]) - (chair_edge_x - 0.45))
+        report.check('walking backward past the lodge chair never fires a lateral-sway cocoon cut',
+                     s2['fallen_at'] is None and cuts == 0 and drift_x < 0.20,
+                     'cuts=%d drift_x=%.3f fell=%s' % (cuts, drift_x, s2['fallen_at']))
+    finally:
+        physics.ROOM, physics.SIGHT = prev_room, prev_sight
+
+
 ROSTER = [test_a_walk_told_a_slight_turn_turns_its_way_that_fast, test_a_fast_walk_brakes_into_a_turn,
-          test_dynamic_furniture_clearance_and_creep, test_walk_start_shifts_weight_right_without_left_stumble]
+          test_dynamic_furniture_clearance_and_creep, test_walk_start_shifts_weight_right_without_left_stumble,
+          test_cocoon_allows_directional_turn_out_and_sway]
 
 
 def main(argv=None):

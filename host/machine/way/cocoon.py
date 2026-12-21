@@ -1,21 +1,11 @@
 """The robot's braking cocoon on its keys: it stops short of a thing as a let-go key stops it.
 
-    cocoon.blocked(g)          # a pass: whether the robot's stop along its asked way no longer fits short of its things
-    tw = cocoon.refused(g, tw)  # a key's twist, its way into a thing the robot's stop cannot spare taken off
+    cocoon.blocked(g)          # whether the robot's stop along its asked way fits short of its things
+    tw = cocoon.refused(g, tw) # twist with any blocked approach or spin removed
 
-proprioceptive_body_schema.lisp's `extrude-velocity-braking-cocoon` on the robot's walk: its things (the
-robot's registry's boxes) it may not stand in (`voxels.STAND_M`), a door's or a slope's not (it pushes
-a door aside and walks a ramp), each grown by its half width (`figure.WIDE_HALF`: by its hips' alone
-the robot's arm went 0.15 m into the bed) - a building's walls and windows (`classes.SHELL`) where its way
-runs into their face, less its half width: one brushed past is its touch's and its arms'
-yield's (grown, a doorway's post 0.15 m off closed it; left out, the robot walked into a pane at 1.1 m/s and fell);
-the robot's stop v T + v^2 / (2 a) along its way - T the text's horizon (`law.schema.HORIZON`), a the
-robot's braking (`route.BRAKE`) - against the room to the nearest along it less the text's skin
-(`wayfinder.MARGIN`). Blocked, the robot's keys are let go (`machine.process.worker`) and it stands by its own stop;
-turning and backing off are its own. The robot's twist held to it outran it - 1.2 m/s to a chair's skin - and a zero
-cap threw the robot. On an errand or blind on an open floor (`not (physics.ROOM or g.get('eyes'))`) none: an
-errand's dock is the robot's own to reach (`gate-affordance-contact-permeability`), an open floor's unannounced
-props its touch's and its situation's.
+Implements `extrude-velocity-braking-cocoon`: non-walkable registry boxes (`voxels.STAND_M`, excluding
+doors and slopes) grow by `figure.WIDE_HALF` (shell panes on their face normal alone), braking against
+closing speed and `wayfinder.MARGIN`. Disabled on errands or blind open floors.
 """
 import functools
 import math
@@ -62,10 +52,14 @@ _FREE: list = [None, (0.0, 0.0), -math.inf]
 _AGAIN, _SLACK = 0.05, 1e-9
 #: Turn-in-place pelvis carry check angle, deg, leap flight/landing horizon, s, and ditch ray-step horizon, m.
 _SPIN_CARRY_DEG, _HOP_LAND_S, _DITCH_SCAN_M = 45.0, 0.35, 3.5
-#: Creep speed floor, m/s; terminal halt clearance and hysteresis, m; comfort and emergency brake multiples.
+#: Creep speed floor, m/s; lateral stride sway threshold, m/s; directional spin tie margin, m.
 CREEP_M_S = 2.0 * (rhythm.R['spin_still_m_s'] + rhythm.R['edge_m_s'])
+_SWAY_M_S, _GAP_TIE_M = se2.STRAFE_SPEED, 1e-3
+#: Terminal halt clearance and hysteresis, m; comfort and emergency brake multiples.
 HALT_M, HALT_CUT_M = 3.0 * wayfinder.MARGIN, 5.0 * wayfinder.MARGIN
 GOV_BRAKE_X, EMERG_BRAKE_X, _MU_FLOOR = 0.5, 1.0, 0.25
+#: Cached static obstacle list for `footprint.gaps` spin checks (`[source, filtered]`).
+_SPIN_THINGS: list = [None, None]
 
 
 def _ditch_grid(g):
@@ -106,13 +100,7 @@ def _rising(g):
 
 
 def leaving(g, things):
-    """Whether the robot stands risen off a thing (`RISE_OF`'s entry still its own, `gaits.twist_with_rise`) and yet
-    within that thing's grown box or a stop's spread of it: the thing is the robot's own to leave. A way deeper
-    into it finds no room (`ahead`); the robot's sway as it starts its walk and its turn in place there are not a
-    run into it - risen off a chair, a table 0.69 m ahead, every key was refused (its spin for the chair's box it
-    stood 4 cm inside, its carry 3 cm back) and it stood; off a bed its walk's first step swayed 0.26-0.46 m/s
-    aside along the bed's end, read as a run into the bed's box 3 cm about it and then 5 cm beside it, was let go
-    on one sole and the robot fell."""
+    """Whether the robot stands risen off a thing (`RISE_OF`) within `STOP_SPREAD_M` of its grown box."""
     if g.get('active_entry') not in se2.RISE_OF.values():
         return False
     q = furniture.where(g)
@@ -120,9 +108,7 @@ def leaving(g, things):
 
 
 def out(g, way, things=None):
-    """m along `way` (x, z, a unit) to where the robot, risen off a thing, stands a stop's spread clear of its things
-    (`leaving` no more; `things`, else those it sees), no further than the room that way less such a spread; 0 or
-    less where it stands so, or sees nothing."""
+    """m along unit `way` (x, z) to stand `STOP_SPREAD_M` clear of `things` (<= 0 when already clear)."""
     things = (_seen(g) if physics.ROOM or g.get('eyes') else None) if things is None else things
     if not things:
         return 0.0
@@ -138,12 +124,14 @@ def fits(g, way, things=None):
 
 
 def _deeper(o, d, half, off, pad=None):
-    """Whether `d` at `o` inside `half` (or `half + pad`) steps closer to the unexpanded box or its nearer face."""
+    """Whether `d` at `o` steps closer to the real box `h0` (in the halo) or its nearer face (inside `h0`)."""
     np = _np()
     h0 = np.maximum(half - (figure.WIDE_HALF - off)[:, None], 0.0)
+    u = o - np.clip(o, -h0, h0)
+    outside_core = (u * u).sum(axis=1) > 1e-12
     over, od = (half if pad is None else half + pad) - np.abs(o), o * d
-    return (((o - np.clip(o, -h0, h0)) * d).sum(axis=1) < -1e-9) | (
-        np.where(over[:, 0] < over[:, 1], od[:, 0], od[:, 1]) < -1e-9)
+    return (outside_core & ((u * d).sum(axis=1) < -1e-9)) | (
+        ~outside_core & (np.where(over[:, 0] < over[:, 1], od[:, 0], od[:, 1]) < -1e-9))
 
 
 def clear_of_rise(g):
@@ -180,46 +168,67 @@ def _has_hazards(g, things=None):
     return bool(_seen(g) if things is None else things) or _ditch_grid(g) is not None
 
 
-def _vel_blocked(g):
-    """Whether the robot's current horizontal velocity carries it into a thing before it can stop."""
-    things = _seen(g)
-    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not _has_hazards(g, things) or _rising(g) or leaving(g, things):
-        return False
-    vel = g['est']['vel']
-    vx, vz = float(vel[0]), float(vel[2])
-    vh = math.hypot(vx, vz)
-    if vh <= CREEP_M_S:
-        return False
-    need = _vel_stop(vh, _mu_scale(g), bool(g.get('_cocoon_cut')))
-    return not _spared(g, need, things) and need >= _room(g, (vx / vh, vz / vh), things)
-
-
 def _spin_blocked(g, wz, cut=False):
     """Whether a key's spin toward `wz` carries the robot into a thing (`spun`): never on an errand."""
     return not g.get('_errand') and spun(g, wz, cut)
 
 
-def spun(g, wz, cut=False):
-    """Whether spinning the robot in place toward `wz` carries its pelvis or already-encroaching body into a thing."""
-    things = _seen(g)
-    if not (physics.ROOM or g.get('eyes')) or not _has_hazards(g, things) or _rising(g):
+def _spin_things(things):
+    """Cached view of `things` without doors or slopes for `footprint.gaps` spin checks."""
+    if _SPIN_THINGS[0] is not things:
+        _SPIN_THINGS[:] = things, [t for t in things if t[0] not in ('door', 'slope')]
+    return _SPIN_THINGS[1]
+
+
+def _spin_ditch(dg, at, h, sgn, carry_m):
+    """Whether spinning toward `sgn` steps closer into a stereo ditch than spinning the opposite way."""
+    cf_c, cl_c = footprint.carry(_SPIN_CARRY_DEG, sgn)
+    cf_o, cl_o = footprint.carry(_SPIN_CARRY_DEG, -sgn)
+    mc, mo = math.hypot(cf_c, cl_c), math.hypot(cf_o, cl_o)
+    if mc <= 1e-6:
         return False
-    q = furniture.where(g)
-    free, own = _clear(things, (float(q[0]), float(q[2]))), leaving(g, things)
-    if not own and free <= (se2.STOP_SPREAD_M if cut else HALT_M):
-        return True
-    cf, cl = footprint.carry(_SPIN_CARRY_DEG, math.copysign(1.0, wz))
+    sh, ch = libm.sin(h), libm.cos(h)
+    wc = ((cf_c * sh + cl_c * ch) / mc, (cf_c * ch - cl_c * sh) / mc)
+    wo = ((cf_o * sh + cl_o * ch) / max(mo, 1e-9), (cf_o * ch - cl_o * sh) / max(mo, 1e-9))
+    dc, do = _ditch_room(dg, at, wc), _ditch_room(dg, at, wo)
+    return dc <= carry_m and dc < do - _GAP_TIE_M
+
+
+def _spin_gap_blocked(g, at, h, sgn, things):
+    """Whether spinning `sgn` deepens 3D footprint gap into `things` more than spinning `-sgn`."""
+    kept = _spin_things(things) if things else ()
+    if not kept:
+        return False
+    pose = ((at[0], at[1], h),)
+    fl = furniture.floor(g) if isinstance(g.get('s'), dict) and 'feet' in g['s'] else 0.0
+    g_cur = footprint.clear(pose, footprint.swept(_SPIN_CARRY_DEG, sgn), kept, fl)
+    g_opp = footprint.clear(pose, footprint.swept(_SPIN_CARRY_DEG, -sgn), kept, fl)
+    g_st = footprint.clear(pose, footprint.reach('stand'), kept, fl)
+    return g_cur < 0.0 and g_cur < g_st - _GAP_TIE_M and g_cur < g_opp - _GAP_TIE_M
+
+
+def spun(g, wz, cut=False):
+    """Whether spinning toward `wz` deepens contact with a thing or ditch more than spinning the opposite way."""
+    things = _seen(g)
+    if (not (physics.ROOM or g.get('eyes')) or not _has_hazards(g, things)
+            or _rising(g) or abs(float(wz)) <= 1e-6):
+        return False
+    sgn = math.copysign(1.0, float(wz))
+    cf, cl = footprint.carry(_SPIN_CARRY_DEG, sgn)
     carry_m = math.hypot(cf, cl)
     if carry_m <= 1e-6:
         return False
-    if own:
-        # leaving its own thing, its carry against what is left to that thing's own face short of its heels: turned
-        # on at a bed's end it drifted 8 cm back in 2.8 s, onto the bed
-        return figure.WIDE_HALF + free - carry_m < figure.HEEL + wayfinder.MARGIN
-    h = float(g['heading'])
-    way = ((cf * libm.sin(h) + cl * libm.cos(h)) / carry_m, (cf * libm.cos(h) - cl * libm.sin(h)) / carry_m)
-    need = carry_m + (2.0 * se2.STOP_SPREAD_M if cut else HALT_M)
-    return not _spared(g, need, things) and need >= _room(g, way, things)
+    q = furniture.where(g)
+    at, h = (float(q[0]), float(q[2])), float(g['heading'])
+    if leaving(g, things):
+        free = _clear(things, at)
+        way = ((cf * libm.sin(h) + cl * libm.cos(h)) / carry_m, (cf * libm.cos(h) - cl * libm.sin(h)) / carry_m)
+        return (_room(g, way, things) < carry_m + wayfinder.MARGIN
+                and figure.WIDE_HALF + free - carry_m < figure.HEEL + wayfinder.MARGIN)
+    dg = _ditch_grid(g)
+    if dg is not None and _spin_ditch(dg, at, h, sgn, carry_m):
+        return True
+    return _spin_gap_blocked(g, at, h, sgn, things)
 
 
 def hop_blocked(g):
@@ -241,29 +250,25 @@ def hop_blocked(g):
 
 
 def _other_blocked(g, way, v_along):
-    """Whether horizontal momentum off `way` (`> HALT_M_S`, e.g. a key switched mid-stride) runs into a thing: not
-    the robot's sway as its rhythm wakes (its gain under the one told it) - a walk's first step from a stand carries
-    the robot 0.18 m aside at up to 0.38 m/s and comes back; read as a run into a chair 0.6 m beside it, its key
-    was let go on one sole and it fell."""
+    """Whether horizontal momentum off `way` above normal bipedal stride sway runs into a thing."""
     vel = g['est']['vel']
     ux, uz = float(vel[0]) - v_along * way[0], float(vel[2]) - v_along * way[1]
     uh = math.hypot(ux, uz)
     latent = _latent()
     waking = float(g['st'][latent.NOW][latent.GAIN]) < float(g['st'][latent.TO][latent.GAIN])
-    if uh <= se2.HALT_M_S or waking or leaving(g, _seen(g)):
+    if uh <= _SWAY_M_S or waking or leaving(g, _seen(g)):
         return False
     need = _vel_stop(uh, _mu_scale(g), bool(g.get('_cocoon_cut')))
     return not _spared(g, need) and need >= _room(g, (ux / uh, uz / uh))
 
 
 def blocked(g):
-    """Whether actual closing velocity along `g['asked']`, terminal `HALT_M`, or spin carry no longer fits."""
+    """Whether actual closing velocity along `g['asked']`, terminal `HALT_M`, or directional spin no longer fits."""
     tw = g.get('asked', (0.0, 0.0, 0.0))
     way = _way(g, tw)
     idle = se2.doing(g) in ('brake', 'stand', 'rest')
     if way is None:
-        return (not idle and abs(float(tw[2])) > 1e-4
-                and (_vel_blocked(g) or _spin_blocked(g, float(tw[2]))))
+        return not idle and abs(float(tw[2])) > 1e-4 and _spin_blocked(g, float(tw[2]))
     vel = g['est']['vel']
     v_along = max(0.0, float(vel[0]) * way[0] + float(vel[2]) * way[1])
     if not idle and _other_blocked(g, way, v_along):
@@ -278,20 +283,19 @@ def refused(g, tw):
     """Twist `tw` refused only at terminal `HALT_M` (`HALT_CUT_M` once cut), physical overspeed, or blocked spin."""
     way = _way(g, tw)
     cut = bool(g.get('_cocoon_cut'))
+    spin_cut = abs(float(tw[2])) > 1e-4 and _spin_blocked(g, float(tw[2]), cut)
+    wz_out = 0.0 if spin_cut else tw[2]
     if way is None:
-        return ((0.0, 0.0, 0.0) if abs(float(tw[2])) > 1e-4
-                and (_vel_blocked(g) or _spin_blocked(g, float(tw[2]), cut)) else tw)
+        return (0.0, 0.0, 0.0) if spin_cut else tw
     vel = g['est']['vel']
     v_along = max(0.0, float(vel[0]) * way[0] + float(vel[2]) * way[1])
     if _other_blocked(g, way, v_along):
-        return (0.0, 0.0, 0.0)
+        return (0.0, 0.0, wz_out)
     side = (se2.SIDE_STOP_M + (HALT_CUT_M if cut else HALT_M)) if abs(float(tw[1])) > 1e-4 else 0.0
     need = max(_vel_stop(v_along, _mu_scale(g), cut), side)
-    spin_cut = abs(float(tw[2])) > 1e-4 and _spin_blocked(g, float(tw[2]), cut)
     if _spared(g, need) or need < _arc_room(g, tw, max(CREEP_M_S, v_along)):
-        return (tw[0], tw[1], 0.0 if spin_cut else tw[2])
-    cut_wz = _vel_blocked(g) or spin_cut
-    return (0.0, 0.0, 0.0 if cut_wz else tw[2])
+        return (tw[0], tw[1], wz_out)
+    return (0.0, 0.0, wz_out)
 
 
 def _way(g, tw, dh=0.0):
@@ -362,7 +366,8 @@ def governed(g, tw):
         return tw
     room = _arc_room(g, tw, max(v, v_along))
     if room <= HALT_M:
-        return (tw[0], tw[1], tw[2])
+        wz_out = 0.0 if (abs(float(tw[2])) > 1e-4 and _spin_blocked(g, float(tw[2]))) else tw[2]
+        return (0.0, 0.0, wz_out) if abs(wz_out) > 1e-4 else (tw[0], tw[1], 0.0)
     cap = speed_cap(room, mu)
     if v <= cap:
         return tw
@@ -396,10 +401,7 @@ def _spared(g, need, things=None):
 
 
 def _clear(things, at):
-    """A floor under `ahead` from `at` (x, z) along every way, m: the least over the robot's things of a box's gap on
-    its own axes less its distance off, as measured at a place and less what the robot has moved off that place
-    since. A way enters a box no sooner than the gap - an axis of a box is no longer than one on the floor - and
-    the gap closes no faster than the robot moves; within a box the floor is under zero and the room is asked."""
+    """Lower bound (m) on `ahead` from `at` (x, z) along any direction, cached within `_AGAIN`."""
     kept, was, free = _FREE
     moved = math.hypot(at[0] - was[0], at[1] - was[1])
     if kept is not things or moved > _AGAIN:
@@ -439,9 +441,7 @@ def _arrays(kept):
 
 
 def _boxes(things, doors=False):
-    """(centres (C, 2), axes (C, 2, 2), halves (C, 2), each one's distance off (C,)) of `things` the robot may not
-    stand in, slopes (and doors unless `doors`) out, padded to the least power-of-two capacity C by repeating the
-    last box (`schema.room`'s doubling so `g['rooms']` compiles once per capacity, not once per count)."""
+    """Power-of-two padded `(c, axes, half, off)` arrays of obstacle boxes (skipping slopes, and doors unless `doors`)."""
     slot = 2 if doors else 0
     if _KEPT[slot] is not things:
         np = _np()
@@ -470,10 +470,7 @@ def warm_rooms(rooms, caps=CAPACITIES):
 
 
 def ahead(boxes, at, way, rooms=None):
-    """How far from `at` (x, z) along `way` (a unit (x, z)) the nearest of `boxes` (`_boxes`') begins less its
-    distance off, m: 0 within one and going deeper, inf none ahead - by `rooms`, `rooms_of` or its C (`g['rooms']`,
-    `machine.law.motion.laid`: the room along a way was 115 us of numpy, the walk's cocoon asked it some 150 times a
-    second)."""
+    """Distance (m) from `at` (x, z) along unit `way` to the nearest box in `boxes` (`0` inside going deeper, `inf` clear)."""
     c, axes, half, off = boxes
     if not len(c):
         return math.inf
@@ -487,10 +484,7 @@ def ahead(boxes, at, way, rooms=None):
 
 
 def rooms_of(c, axes, half, off, at, way):
-    """`ahead` of the boxes' arrays (`_boxes`'), `at` and `way`: the slab method on each box's axes, a way along an
-    axis crossing it nowhere; the least begun over the boxes hit, inf none. The division where the way crosses an
-    axis alone counts (`where`), its warnings hushed - in C a part a count of boxes (`machine.law.motion.laid`). The
-    axes' products with the way one matmul of their rows, numpy's stacked one's bits (none apart in 10^5 boxes)."""
+    """Slab-method ray distance for `ahead` on flat box arrays; compiled to C per box capacity (`g['rooms']`)."""
     np = _np()
     o = np.einsum('nij,nj->ni', axes, at - c)
     d = (axes.reshape(-1, 2) @ way).reshape(-1, 2)
