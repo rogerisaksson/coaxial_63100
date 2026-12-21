@@ -16,15 +16,33 @@ from machine.aircraft import aerobatics, quad
 _ARMS = (sum(abs(z) for _x, z in quad.ROTOR_AT), sum(abs(x) for x, _z in quad.ROTOR_AT))
 
 
-def _turned(r, axis, ang):
-    """`r` turned by `ang` rad about its own `axis` (0 the wing, 2 the nose)."""
+def _spun(r, a, ang):
+    """`r` turned `ang` rad about the world's unit axis `a`."""
     c, s = libm.cos(ang), libm.sin(ang)
-    a, b = ((1, 2), (0, 1))[int(axis == 2)]
-    out = [list(r[0]), list(r[1]), list(r[2])]
-    out[0][a], out[0][b] = c * r[0][a] + s * r[0][b], -s * r[0][a] + c * r[0][b]
-    out[1][a], out[1][b] = c * r[1][a] + s * r[1][b], -s * r[1][a] + c * r[1][b]
-    out[2][a], out[2][b] = c * r[2][a] + s * r[2][b], -s * r[2][a] + c * r[2][b]
-    return out
+    k, (x, y, z) = 1.0 - c, a
+    m0 = (c + k * x * x, k * x * y - s * z, k * x * z + s * y)
+    m1 = (k * y * x + s * z, c + k * y * y, k * y * z - s * x)
+    m2 = (k * z * x - s * y, k * z * y + s * x, c + k * z * z)
+
+    def col(j):
+        """The turned frame's column `j`."""
+        return (m0[0] * r[0][j] + m0[1] * r[1][j] + m0[2] * r[2][j], m1[0] * r[0][j] + m1[1] * r[1][j] + m1[2] * r[2][j],
+                m2[0] * r[0][j] + m2[1] * r[1][j] + m2[2] * r[2][j])
+    c0, c1, c2 = col(0), col(1), col(2)
+    return [[c0[0], c1[0], c2[0]], [c0[1], c1[1], c2[1]], [c0[2], c1[2], c2[2]]]
+
+
+def _axes(ref, vel, least, way):
+    """(the flip's axis, the roll's), world: on a row asking its `way` (1), across the frame's way and along it where
+    it goes past `least` m/s - a flip less than none the top forward on every leg: the quad's yaw lags its way round
+    a turnaround, and about its wing a flip came off the line as a back flip on one leg and about a skewed axis on
+    the next -, else the reference's own wing and nose (a tossed quad drifting sideways turns about its own)."""
+    vx, vz = float(vel[0]), float(vel[2])
+    fast = libm.hypot(vx, vz)
+    n = max(fast, least)
+    path = ((vz / n, 0.0, -vx / n), (vx / n, 0.0, vz / n))
+    own = ((ref[0][0], ref[1][0], ref[2][0]), (ref[0][2], ref[1][2], ref[2][2]))
+    return (own, path)[int((way >= 0.5) * (fast >= least))]
 
 
 def _miss(r, ref):
@@ -35,19 +53,25 @@ def _miss(r, ref):
     return 0.5 * (m(2, 1) - m(1, 2)), 0.5 * (m(0, 2) - m(2, 0)), 0.5 * (m(1, 0) - m(0, 1))
 
 
-def asked(law, row, turn, dt, pull):
+def asked(law, row, turn, vel, dt, *, pull, least):
     """(the rates asked about the wing and the nose, rad/s) of a figure row flown to its reference, none off one;
     `pull` the gain on its miss, 1/s, the reference kept in `law['figure']` - none off a figure, so a figure after
-    another goes on from its reference's end and one after any other row from where the frame is."""
+    another goes on from its reference's end and one after any other row from where the frame is -, about its way's
+    axes where the row asks them past `least` m/s (`_axes`)."""
     flip, roll = float(row['flip']), float(row['roll'])
     on = max(float(flip != 0.0), float(roll != 0.0))
     was = law.get('figure')
     start = (was, [list(map(float, turn[0])), list(map(float, turn[1])), list(map(float, turn[2]))])[int(was is None)]
     pace = aerobatics.paced(float(row.get('through', -1.0)))
-    ref = _turned(_turned(start, 0, -math.tau * flip * pace * dt), 2, -math.tau * roll * pace * dt)
+    over, about = _axes(start, vel, least, float(row.get('way', 0.0)))
+    w_flip, w_roll = -math.tau * flip * pace, -math.tau * roll * pace
+    ref = _spun(_spun(start, over, w_flip * dt), about, w_roll * dt)
     law['figure'] = (None, ref)[int(on)]
     miss = _miss(turn, ref)
-    return (on * (-math.tau * flip * pace + pull * miss[0]), on * (-math.tau * roll * pace + pull * miss[2]))
+    w = (over[0] * w_flip + about[0] * w_roll, over[1] * w_flip + about[1] * w_roll, over[2] * w_flip + about[2] * w_roll)
+    wing = turn[0][0] * w[0] + turn[1][0] * w[1] + turn[2][0] * w[2]
+    nose = turn[0][2] * w[0] + turn[1][2] * w[1] + turn[2][2] * w[2]
+    return on * (wing + pull * miss[0]), on * (nose + pull * miss[2])
 
 
 def floor(spin, asked_rates, damping, reach, up):

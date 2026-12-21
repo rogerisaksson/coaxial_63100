@@ -366,7 +366,7 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, *, spool=(0
     lift = (along[0] * axis[0] + down * axis[1] + along[1] * axis[2]) / max(dot, AHEAD[0])
     back, right = _tilts(turn, want, head)
     tilt = _tilt_rates(row, turn, rate, w_rate, a_rate, turning,
-                       figured.asked(law, row, turn, dt, TURN_K / TURN_D))
+                       figured.asked(law, row, turn, vel, dt, pull=TURN_K / TURN_D, least=FREE_ALIGN_V_MIN))
     stiffness, damping = _impedance(turning)
     # a figure: both tilts' rates, the attitudes dropped, the share of its weight its row keeps and under it the
     # pull that leaves the rotors the difference those rates ask

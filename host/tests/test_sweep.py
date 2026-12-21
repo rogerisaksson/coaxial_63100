@@ -212,24 +212,28 @@ def test_a_row_comes_round_to_its_heading(report):
 
 def test_a_quad_figure_flies_to_its_reference(report):
     """The quad's figure flown to its reference (`figured`): a half roll then a flip back to back go on from the roll's
-    reference, a hover between starts anew; a flip asks the roll a frame lies off its reference back; no floor's pull
-    on a frame upside down."""
+    reference, a hover between starts anew; a flip asks the roll a frame lies off its reference back; a row asking its
+    way flips across it whatever the frame's yaw, one not about the frame's wing; no floor's pull upside down."""
     from machine.aircraft import aerobatics, figured
-    law, level, dt = {}, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], 0.01
-    figured.asked(law, dict(aerobatics.HOVER, roll=2.5, through=0.5), level, dt, 8.7)
+    law, level, dt, still = {}, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], 0.01, (0.0, 0.0, 0.0)
+    told = {'pull': 8.7, 'least': 2.0}
+    figured.asked(law, dict(aerobatics.HOVER, roll=2.5, through=0.5), level, still, dt, **told)
     kept = law['figure']
-    figured.asked(law, dict(aerobatics.HOVER, flip=-2.5, through=0.0), level, dt, 8.7)
+    figured.asked(law, dict(aerobatics.HOVER, flip=-2.5, through=0.0), level, still, dt, **told)
     chained = law['figure'] is not None and abs(law['figure'][0][1] - kept[0][1]) < 1e-12
-    figured.asked(law, dict(aerobatics.HOVER), level, dt, 8.7)
+    figured.asked(law, dict(aerobatics.HOVER), level, still, dt, **told)
     reset = law['figure'] is None
-    rolled = figured._turned(level, 2, 0.2)
-    law = {'figure': level}
-    nose = figured.asked(law, dict(aerobatics.HOVER, flip=-2.5, through=0.0), rolled, dt, 8.7)[1]
+    rolled = figured._spun(level, (0.0, 0.0, 1.0), 0.2)
+    nose = figured.asked({'figure': level}, dict(aerobatics.HOVER, flip=-2.5, through=0.0), rolled, still, dt, **told)[1]
+    yawed, fast = figured._spun(level, (0.0, 1.0, 0.0), 0.5 * math.pi), (0.0, 0.0, 10.0)
+    way, own = (figured.asked({}, dict(aerobatics.HOVER, flip=-1.0, through=0.5, way=w), yawed, fast, dt, **told)
+                for w in (1.0, 0.0))
     over = figured.floor((0.0, 0.0, 0.0), (30.0, 0.0), (26.2, 26.2), 100.0, -1.0)
-    report.check("a quad's figures chain on their reference, drain the other axis, and push nothing down",
-                 chained and reset and nose < -1.0 and over == 0.0,
-                 'chained %s, reset %s, nose asked %.2f rad/s, floor inverted %.1f' % (chained, reset, nose, over))
-
+    report.check("a quad's figures chain, drain the other axis, flip across a way asked and about the wing else",
+                 chained and reset and nose < -1.0 and abs(way[0]) < 1e-9 and abs(way[1]) > 1.0
+                 and abs(own[1]) < 1e-9 and abs(own[0]) > 1.0 and over == 0.0,
+                 'chained %s, reset %s, nose asked %.2f rad/s, way (%.2f, %.2f), own (%.2f, %.2f), floor inverted %.1f' % (
+                     chained, reset, nose, way[0], way[1], own[0], own[1], over))
 
 ROSTER = (test_the_quad_sweeps, test_the_helicopter_and_the_ornithopter_sweep,
           test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor,
