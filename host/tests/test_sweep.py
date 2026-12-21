@@ -210,10 +210,32 @@ def test_a_row_comes_round_to_its_heading(report):
                  'helicopter %.1f and %.1f deg, the aerobat asked %.2f and %.2f rad/s' % (told, kept, *asked))
 
 
+def test_a_quad_figure_flies_to_its_reference(report):
+    """The quad's figure flown to its reference (`figured`): a half roll then a flip back to back go on from the roll's
+    reference, a hover between starts anew; a flip asks the roll a frame lies off its reference back; no floor's pull
+    on a frame upside down."""
+    from machine.aircraft import aerobatics, figured
+    law, level, dt = {}, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], 0.01
+    figured.asked(law, dict(aerobatics.HOVER, roll=2.5, through=0.5), level, dt, 8.7)
+    kept = law['figure']
+    figured.asked(law, dict(aerobatics.HOVER, flip=-2.5, through=0.0), level, dt, 8.7)
+    chained = law['figure'] is not None and abs(law['figure'][0][1] - kept[0][1]) < 1e-12
+    figured.asked(law, dict(aerobatics.HOVER), level, dt, 8.7)
+    reset = law['figure'] is None
+    rolled = figured._turned(level, 2, 0.2)
+    law = {'figure': level}
+    nose = figured.asked(law, dict(aerobatics.HOVER, flip=-2.5, through=0.0), rolled, dt, 8.7)[1]
+    over = figured.floor((0.0, 0.0, 0.0), (30.0, 0.0), (26.2, 26.2), 100.0, -1.0)
+    report.check("a quad's figures chain on their reference, drain the other axis, and push nothing down",
+                 chained and reset and nose < -1.0 and over == 0.0,
+                 'chained %s, reset %s, nose asked %.2f rad/s, floor inverted %.1f' % (chained, reset, nose, over))
+
+
 ROSTER = (test_the_quad_sweeps, test_the_helicopter_and_the_ornithopter_sweep,
           test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor,
           test_a_figure_flies_on_the_thrust_its_row_keeps, test_a_rows_mode_is_taken_at_once,
-          test_a_nose_stop_tilts_nothing, test_a_row_comes_round_to_its_heading)
+          test_a_nose_stop_tilts_nothing, test_a_row_comes_round_to_its_heading,
+          test_a_quad_figure_flies_to_its_reference)
 
 
 def main(argv=None):

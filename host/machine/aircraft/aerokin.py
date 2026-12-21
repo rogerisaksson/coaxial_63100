@@ -17,7 +17,7 @@ import math
 from typing import Any
 
 from machine import libm
-from machine.aircraft import compile as aircraft_compile, pull, quad, turns
+from machine.aircraft import compile as aircraft_compile, figured, pull, quad, turns
 from machine.aircraft.aerolisp import CompiledAeroPayload, K_MODES, LATENT_SYMBOL_MAP
 from machine.body.figure import cross
 
@@ -304,25 +304,24 @@ def _nose_asked(row, turn, spin, heading, about, flips, turning):
     return row['nose'] * (turns.nose_rate(about, turn, spin, level, AHEAD[0]) + NOSE_K * miss)
 
 
-def _tilt_rates(row, turn, rate, w_rate, a_rate, turning):
+def _tilt_rates(row, turn, rate, w_rate, a_rate, turning, fig):
     """The rates about the quad's wing and its nose that turn the axis with the law's heading, `rate`, and with the force
-    itself: the tilt's damping is on what the frame turns short of them."""
+    itself, and those a figure asks (`fig`, `figured.asked`): the tilt's damping is on what the frame turns short of them."""
     wing, nose = (turn[0][0], turn[1][0], turn[2][0]), (turn[0][2], turn[1][2], turn[2][2])
     w_wing, w_nose, a_wing, a_nose = (turns.dot(w_rate, wing), turns.dot(w_rate, nose),
                                       turns.dot(a_rate, wing), turns.dot(a_rate, nose))
     w_share = (1.0 - turning) * (1.0 - (1.0 - FORCE_SHARE) * float(turn[1][1] < 0.0) * float(row['climb'] < 0.0))
     aff_k = FREE_AFF_SCALE * (1.0 - row['home']) * w_share / TILT_D
-    return (-rate * turn[1][0] - math.tau * row['flip'] - w_share * w_wing - aff_k * a_wing,
-            -rate * turn[1][2] - math.tau * row['roll'] - w_share * w_nose - aff_k * a_nose)
+    return (-rate * turn[1][0] + fig[0] - w_share * w_wing - aff_k * a_wing,
+            -rate * turn[1][2] + fig[1] - w_share * w_nose - aff_k * a_nose)
 
 
-def _impedance(flips, rolls):
-    """(stiffness, damping) a mode: the tilt's, and on the rate a turn about the wing or the nose is flown at its own."""
+def _impedance(turning):
+    """(stiffness, damping) a mode: the tilt's, and in a figure both rates' at the turn's own, its angle the law's
+    (`figured`, TURN_K / TURN_D on its miss): the core's sum of the rate's miss stood while torque fell short."""
     stiffness, damping = [0.0] * K_MODES, [0.0] * K_MODES
     stiffness[PITCH] = stiffness[ROLL] = TILT_K
-    stiffness[PITCH_RATE], stiffness[ROLL_RATE] = flips * TURN_K, rolls * TURN_K
-    damping[PITCH_RATE] = flips * TURN_D + (1.0 - flips) * TILT_D
-    damping[ROLL_RATE] = rolls * TURN_D + (1.0 - rolls) * TILT_D
+    damping[PITCH_RATE] = damping[ROLL_RATE] = turning * TURN_D + (1.0 - turning) * TILT_D
     damping[YAW_RATE] = YAW_D
     return stiffness, damping
 
@@ -366,14 +365,18 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, *, spool=(0
     down += float(axis[1] > 0.0) * min(0.0, quad.GRAVITY + up_pull - down)
     lift = (along[0] * axis[0] + down * axis[1] + along[1] * axis[2]) / max(dot, AHEAD[0])
     back, right = _tilts(turn, want, head)
-    # a turn about the quad's nose or its wing: its rate, that attitude dropped, its weight borne
-    law['lift'] = turning * quad.GRAVITY + (1.0 - turning) * lift
+    tilt = _tilt_rates(row, turn, rate, w_rate, a_rate, turning,
+                       figured.asked(law, row, turn, dt, TURN_K / TURN_D))
+    stiffness, damping = _impedance(turning)
+    # a figure: both tilts' rates, the attitudes dropped, the share of its weight its row keeps and under it the
+    # pull that leaves the rotors the difference those rates ask
+    least = figured.floor(spin, tilt, (damping[PITCH_RATE], damping[ROLL_RATE]), reach, axis[1])
+    law['lift'] = turning * max(row.get('kept', 1.0) * quad.GRAVITY, least) + (1.0 - turning) * lift
     targets = [math.nan] * K_MODES
     targets[0] = law['lift']
-    targets[PITCH], targets[ROLL] = (back, math.nan)[int(flips)], (right, math.nan)[int(rolls)]
+    targets[PITCH], targets[ROLL] = (back, math.nan)[int(turning)], (right, math.nan)[int(turning)]
     targets[YAW_RATE] = _nose_asked(row, turn, spin, law['heading'], rate + turned / YAW_D, flips, turning)
-    targets[PITCH_RATE], targets[ROLL_RATE] = _tilt_rates(row, turn, rate, w_rate, a_rate, turning)
-    stiffness, damping = _impedance(flips, rolls)
+    targets[PITCH_RATE], targets[ROLL_RATE] = tilt
     law['held'] = bool(
         float(abs(row['height'] - frame['h']) <= HELD_M)
         * float(max(abs(float(x)) for x in vel) <= HELD_M_S)
