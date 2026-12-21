@@ -9,7 +9,7 @@ ROWS = {
             'wbc_afford_near': (2, 2),
         },
         'wbc_beat.c': {
-            'wbc_beat_felt': (2, 2),
+            'wbc_beat_felt': (3, 3),
         },
         'wbc_bedexit.c': {
             'wbc_bedexit_laid': (1, 1),
@@ -40,17 +40,19 @@ ROWS = {
             'wbc_body_point': (1, 1),
         },
         'wbc_borne.c': {
-            'lever_share': (1, 1),
             'normal_of': (2, 2),
             'push_contact': (1, 1),
             'room_of': (2, 2),
             'seat_midpoint': (1, 1),
             'seat_presence': (1, 1),
+            'touch_points': (2, 2),
+            'wbc_borne_seated': (1, 1),
+        },
+        'wbc_borne_lean.c': {
+            'lever_share': (1, 1),
             'summed': (1, 1),
             'support_soles': (1, 1),
-            'touch_points': (2, 2),
             'wbc_borne_leaned': (1, 1),
-            'wbc_borne_seated': (1, 1),
             'wbc_borne_supports': (2, 2),
         },
         'wbc_brace.c': {
@@ -373,7 +375,7 @@ ROWS = {
             'wbc_afford_near': (2, 2, 2),
         },
         'wbc_beat.c': {
-            'wbc_beat_felt': (2, 2, 2),
+            'wbc_beat_felt': (3, 3, 3),
         },
         'wbc_bedexit.c': {
             'wbc_bedexit_laid': (1, 1, 1),
@@ -404,17 +406,19 @@ ROWS = {
             'wbc_body_point': (1, 1, 1),
         },
         'wbc_borne.c': {
-            'lever_share': (1, 1, 1),
             'normal_of': (2, 2, 2),
             'push_contact': (1, 1, 1),
             'room_of': (2, 2, 2),
             'seat_midpoint': (1, 1, 1),
             'seat_presence': (1, 1, 1),
+            'touch_points': (2, 2, 2),
+            'wbc_borne_seated': (1, 1, 1),
+        },
+        'wbc_borne_lean.c': {
+            'lever_share': (1, 1, 1),
             'summed': (1, 1, 1),
             'support_soles': (2, 2, 2),
-            'touch_points': (2, 2, 2),
             'wbc_borne_leaned': (2, 2, 2),
-            'wbc_borne_seated': (1, 1, 1),
             'wbc_borne_supports': (2, 2, 2),
         },
         'wbc_brace.c': {

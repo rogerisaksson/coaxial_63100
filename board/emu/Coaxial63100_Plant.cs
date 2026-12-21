@@ -124,7 +124,7 @@ namespace Antmicro.Renode.Peripherals.Analog
 
         private void LayDrag()
         {
-            if(native != IntPtr.Zero)
+            if(WorldNative.Handle != IntPtr.Zero)
             {
                 WorldNative.Drag(Node, (float)drag, (float)loadTorque);
             }
@@ -389,7 +389,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             load[9] = Math.Abs(shaft[1]) * 60f / (2f * (float)Math.PI);
             load[10] = (float)Airspeed;
             load[11] = -1f;                         // the link's amps: off the legs
-            if(native == IntPtr.Zero || !Thermal)
+            if(WorldNative.Handle == IntPtr.Zero || !Thermal)
             {
                 return;
             }

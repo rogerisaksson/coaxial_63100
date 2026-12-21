@@ -8,10 +8,9 @@ from machine.law import se2
 from machine.way import wayfinder
 
 
-def ways(heading, target):
-    """The turn `heading -> target` as ((weight, signed angle), ...), shortest first."""
-    d = (target - heading + math.pi) % math.tau - math.pi
-    return ((0.0, d), (1.0, d - math.copysign(math.tau, d)))
+def ways(heading, to):
+    """[(way, deg)]: the robot's turns in place from `heading` onto `to` a half turn at most, +1 left, -1 right."""
+    return [(w, d) for w in (1.0, -1.0) for d in (math.degrees((w * (to - heading)) % math.tau),) if d <= 180.0 + 1e-6]
 
 
 class Laying:
