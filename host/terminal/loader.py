@@ -398,6 +398,19 @@ def _picked(args, opened, state, tasks):
     return front_page(args, opened, state, warmup_tasks=tasks or None, on_warmed=start_machines if tasks else None)
 
 
+def _trim_spares(args, page, name):
+    """Keep only as many unclaimed Renode spares as `page` will take in-process (`0` for out-of-process flights)."""
+    from terminal import menu_nodes, tier
+    from terminal.ui import renodes
+    from tools.emu import warm
+    if args.simulated or tier.of(args.port) != 'EMU' or getattr(page, 'FLIGHT', None) is not None:
+        keep = 0
+    else:
+        keep = menu_nodes.boards_of(name)
+    warm.trim(keep)
+    renodes.invalidate()
+
+
 def _visited(args, page, name, tubed):
     """The `page` run, what the page needs kept and the rest let go: the answer the page leaves with."""
     from terminal import compiling, stand
@@ -406,10 +419,13 @@ def _visited(args, page, name, tubed):
     stand.release_lit()
     ahead.let_go_except(page_ahead(page, name))
     worlds.let_go_except(name)
+    _trim_spares(args, page, name)
     if tubed:
         phosphor.sync_lock(name.upper())
     code = run_page(page, name, args)
     compiling.quiet(False)
+    if code == TO_MENU:
+        spared(args)
     if tubed and code == TO_MENU:
         phosphor.sync_lock('MAIN TERMINAL')
     return code

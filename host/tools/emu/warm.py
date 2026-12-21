@@ -260,6 +260,38 @@ def waiting():
         return len(SPARES)
 
 
+def spare_pids():
+    """Live OS PIDs of unclaimed spare Renode processes held in `SPARES`."""
+    with _LOCK:
+        return frozenset(proc.pid for s in SPARES
+                         if (proc := s.process) is not None and proc.poll() is None)
+
+
+def trim(keep):
+    """Keep at most `keep` unclaimed spares (ready ones first); stop and sweep the excess."""
+    keep_n = max(0, int(keep))
+    with _LOCK:
+        if len(SPARES) <= keep_n:
+            return 0
+        ready = [s for s in SPARES if s.up.is_set() and s.ok]
+        warming = [s for s in SPARES if not (s.up.is_set() and s.ok)]
+        ordered = ready + warming
+        SPARES[:] = ordered[:keep_n]
+        excess = ordered[keep_n:]
+    if len(excess) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=len(excess)) as pool:
+            for future in [pool.submit(spare.stop) for spare in excess]:
+                future.result()
+    else:
+        for spare in excess:
+            spare.stop()
+    with contextlib.suppress(ImportError):
+        from terminal.ui import renodes
+        renodes.invalidate()
+    return len(excess)
+
+
 def stop():
     """Every spare none took ended and swept, counted."""
     with _LOCK:

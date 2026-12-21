@@ -138,6 +138,83 @@ def test_unloader_renode_teardown_counts_and_messages(report):
                  (panel_ok, proto_ok, body_ok, craft_ok, note_emu, note_sim))
 
 
+def test_warm_spares_excluded_and_trimmed(report):
+    """Unclaimed warm spares are excluded from `renodes.counted()` and trimmed when opening a page."""
+    import os
+    from terminal.ui import renodes
+    from tools.emu import warm
+
+    class _FakeProc:
+        def __init__(self, pid):
+            self.pid = pid
+
+        def poll(self):
+            return None
+
+    class _FakeSpare:
+        def __init__(self, pid, ready):
+            self.process = _FakeProc(pid)
+            self.up = threading.Event()
+            if ready:
+                self.up.set()
+            self.ok = ready
+            self.stopped = False
+
+        def stop(self):
+            self.stopped = True
+
+    spares = [_FakeSpare(90001 + i, i in (1, 3)) for i in range(6)]
+    with warm._LOCK:
+        saved = list(warm.SPARES)
+        warm.SPARES[:] = spares
+    try:
+        pids_all = warm.spare_pids()
+        trimmed = warm.trim(2)
+        with warm._LOCK:
+            kept = list(warm.SPARES)
+        pids_kept = warm.spare_pids()
+        trimmed_zero = warm.trim(0)
+        pids_zero = warm.spare_pids()
+    finally:
+        with warm._LOCK:
+            warm.SPARES[:] = saved
+
+    class _Child:
+        def __init__(self, pid, name):
+            self.pid, self._name = pid, name
+
+        def name(self):
+            return self._name
+
+    class _FakeMe:
+        pid = os.getpid()
+
+        def children(self, recursive=True):
+            _ = recursive
+            return [_Child(80001 + i, 'Renode.exe') for i in range(4)] + [_Child(90001 + i, 'Renode.exe') for i in range(16)]
+
+    was_own, was_spare = renodes._own_pids, renodes._spare_pids
+    try:
+        renodes._own_pids = lambda: frozenset()
+        renodes._spare_pids = lambda: frozenset(90001 + i for i in range(16))
+        cnt_quad = renodes._count(_FakeMe())
+        renodes._spare_pids = lambda: frozenset(90001 + i for i in range(16))
+        cnt_zero = renodes._count(type('_OnlySpares', (), {
+            'pid': os.getpid(),
+            'children': lambda self, recursive=True: [_Child(90001 + i, 'Renode.exe') for i in range(16)],
+        })())
+    finally:
+        renodes._own_pids, renodes._spare_pids = was_own, was_spare
+
+    report.check('warm.trim keeps ready spares first and renodes._count excludes unclaimed spares',
+                 pids_all == frozenset(90001 + i for i in range(6))
+                 and trimmed == 4 and len(kept) == 2 and all(s.ok for s in kept)
+                 and pids_kept == frozenset((90002, 90004))
+                 and trimmed_zero == 2 and not pids_zero
+                 and cnt_quad == 4 and cnt_zero == 0,
+                 (trimmed, pids_kept, trimmed_zero, cnt_quad, cnt_zero))
+
+
 def test_spares_are_taken_whole_and_none_left_behind(report):
     """A Renode up ahead of its machine (`tools.emu.warm`): an emulator takes it and lays its machine there, a
     script's models are loaded once, and neither a spare none took nor a run whose host is gone leaves a Renode or
@@ -373,7 +450,8 @@ def test_a_page_whose_terminal_is_gone_ends(report):
                  sizes[0] == sizes[1] and all(a == b for a, b in sizes[2:]), sizes)
 
 
-ROSTER = (test_unloader_renode_teardown_counts_and_messages, test_spares_are_taken_whole_and_none_left_behind,
+ROSTER = (test_unloader_renode_teardown_counts_and_messages, test_warm_spares_excluded_and_trimmed,
+          test_spares_are_taken_whole_and_none_left_behind,
           test_a_dead_owners_port_goes_to_one_process, test_a_page_whose_terminal_is_gone_ends)
 
 

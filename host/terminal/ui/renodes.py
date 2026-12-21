@@ -27,6 +27,15 @@ def _own_pids():
     return protocol_emulator.live_pids()
 
 
+def _spare_pids():
+    """Live PIDs of unclaimed spare Renode processes held in `tools.emu.warm`."""
+    try:
+        from tools.emu import warm
+    except ImportError:
+        return frozenset()
+    return warm.spare_pids()
+
+
 def walk_renodes(root_pid, exclude=frozenset()):
     """Fallback descendant walk when `psutil.Process.children` hits AccessDenied on one child."""
     import psutil
@@ -53,19 +62,20 @@ def walk_renodes(root_pid, exclude=frozenset()):
 def _count(me):
     """The Renode processes under process `me` now, or None where its children could not be listed: each child read
     alone - one gone between the list and its name passed over, not the count. Given up whole on any one gone, the
-    count on the robot's page, whose processes come and go, stood at 0."""
+    count on the robot's page, whose processes come and go, stood at 0. Unclaimed warm spares are excluded."""
     import psutil
     own = _own_pids()
+    excluded = own | _spare_pids()
     try:
         children = me.children(recursive=True)
     except psutil.AccessDenied:
-        return len(own) + walk_renodes(me.pid, own)
+        return len(own) + walk_renodes(me.pid, excluded)
     except psutil.Error:
         return len(own) or None
     found = 0
     for each in children:
         try:
-            found += each.pid not in own and each.name().lower().startswith('renode')
+            found += each.pid not in excluded and each.name().lower().startswith('renode')
         except psutil.Error:
             continue
     return len(own) + found
