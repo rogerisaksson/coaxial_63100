@@ -1,11 +1,13 @@
 """A traced program's C around its statements: its head, its function, a state's names, its parts.
 
-    lines = framed.opened(w, prog, name, batch, solves) + framed.named(prog, ins, outs, batch) + w.body + tail
+    lines = (framed.opened(w, prog, name, batch, solves) + framed.named(prog, ins, outs, batch) + w.body + tail
+             + framed.closed(w, name, batch, solves))
     sources = framed.parted(w, prog, name, batch, solves, framed.named(prog, ins, outs, batch, parted=True))
 
 `w` the statements written (`emit.Writer`): its tables, its body, each statement's first line and the tables it
 reads. A program of more than PART statements is several sources, compiled side by side (`build.build`): its
-exported function's, calling each part of the statements in turn, then each part's.
+exported function's, calling each part of the statements in turn, then each part's. A streaming program of fewer is
+one source of the same two: its statements' function (BODY), called by its exported one.
 """
 import re
 
@@ -32,6 +34,11 @@ PARTED = ['#ifdef _WIN32', '#define HIDDEN', '#else', '#define HIDDEN __attribut
 #: A part of a streaming program in SME2's streaming mode as its caller is (`STREAMING`): called from it, no switch;
 #: a part locally streaming switched in and out at each call, a state's parts each.
 STREAMED = ['#if defined(__ARM_FEATURE_SME2)', '#define STREAMED __arm_streaming', '#else', '#define STREAMED', '#endif']
+#: A streaming program's statements' function, called by its exported one (STREAMING) as a part is: gcc 15.2 lays a
+#: locally streaming function that calls nothing with x30, its return address, as a scratch register it neither saves
+#: nor restores - test_compiled's diag, repeat and roll returned into its own output on SME2 (`ret` to out + 0x6b8).
+#: One that calls keeps x30 as every caller does; never inlined into it, the exported function stays one that calls.
+BODY = '%s_body'
 
 
 def streamed(body):
@@ -46,7 +53,7 @@ def _head(prog, name, stream, parted):
             '#include <math.h>', '#include <string.h>', '#include "wbc_blas.h"', '#include "wbc_np.h"',
             '#include "wbc_libm_arc.h"', '',
             '#ifdef _WIN32', '#define API __declspec(dllexport)', '#else', '#define API', '#endif']
-    head += (STREAMING + STREAMED * parted if stream else []) + PARTED * parted + ['']
+    head += (STREAMING + STREAMED if stream else []) + PARTED * parted + ['']
     if prog.calls:
         head += ['typedef double mjtNum;', 'typedef struct mjModel_ mjModel;', 'typedef struct mjData_ mjData;']
         head += ['typedef void (*%s_t)(%s);' % call for call in prog.calls] + ['']
@@ -59,10 +66,27 @@ def _signed(name, batch, solves, stream):
                                   'long n, ' if batch else '', PARAMS)
 
 
+def _body(name, batch, solves):
+    """A streaming program's statements' function (BODY): its own source's, in the mode of its caller."""
+    return 'static __attribute__((noinline)) %s %s(%s%s) STREAMED' % ('int' if solves else 'void', BODY % name,
+                                                                    'long n, ' if batch else '', PARAMS)
+
+
 def opened(w, prog, name, batch, solves):
-    """The C's lines down to the function's brace: what it includes, its types, its tables, its signature."""
+    """The C's lines down to the function's brace: what it includes, its types, its tables, its signature - a
+    streaming program's that of its statements' function (`closed` the exported one's after)."""
     stream = streamed(w.body)
-    return _head(prog, name, stream, False) + w.tables + ['', _signed(name, batch, solves, stream), '{']
+    return _head(prog, name, stream, False) + w.tables + ['', _body(name, batch, solves) if stream
+                                                          else _signed(name, batch, solves, stream), '{']
+
+
+def closed(w, name, batch, solves):
+    """A streaming program's exported function after its statements' (BODY): it calls them, its status where it
+    `solves`; none for a program that calls out."""
+    if not streamed(w.body):
+        return []
+    call = '%s(%s%s)' % (BODY % name, 'n, ' if batch else '', ARGS)
+    return [_signed(name, batch, solves, True), '{', '  %s%s;' % ('return ' if solves else '', call), '}', '']
 
 
 def _part(name, k, batch, solves, stream):

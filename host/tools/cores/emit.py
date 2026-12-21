@@ -373,4 +373,4 @@ def c(prog, name, orders=None, batch=False) -> tuple[str | tuple[str, ...], dict
         return framed.parted(w, prog, name, batch, solves, framed.named(prog, ins, outs, batch, parted=True)), info
     tail = ['  }'] * bool(batch) + ['  return 0;'] * solves + ['}', '']
     return '\n'.join(framed.opened(w, prog, name, batch, solves) + framed.named(prog, ins, outs, batch) + w.body
-                     + tail), info
+                     + tail + framed.closed(w, name, batch, solves)), info
