@@ -8,9 +8,9 @@ its reason and its way off the list (tests/test_spread.py); a suite's tolerance,
 keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm64 macOS (M1, GCC 15), each once.
 """
 from tools.dev.suites_named import (CAMERA, CONTROLLER, DAQ_API, DOCKS, ENGRAMS, ERRANDS, FLOOR, GAZE, HOTSWAP,
-                                    LEAP, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_GRIP, SIGHT, VECTORIZED,
-                                    WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER, VIEWS_KITTY,
-                                    VIEWS_PLANE, VIEWS_STUTTERS)
+                                    LEAP, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_CORE, SE3_GRIP, SIGHT,
+                                    VECTORIZED, WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER,
+                                    VIEWS_KITTY, VIEWS_PLANE, VIEWS_STUTTERS)
 from tools.dev.suites_views import DRAWN
 
 #: The platforms beside the reference (`tools.dev.spread`): arm64 Linux, the robot's C for SVE2; arm64 macOS, NEON;
@@ -74,6 +74,9 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
                   'a pinning of the mapped libraries on macOS, as on Linux and Windows'),
         SE3_GRIP: ('under friction no root is taken on a vector\'s lanes, nor on a single number, with GCC 15 for NEON',
                    'the friction roots vectorised for NEON, or the check told what that compiler lays'),
+        SE3_CORE: ("its double and float passes run on a single number with GCC 15 for NEON: 0 operations on a vector's "
+                   'lanes, 73 on one, and no flag-free code (seed 1184, run 50759129417)',
+                   'the passes vectorised for NEON, or the check told what that compiler lays'),
         ORTHO: ("five checks of the gym's texts fail: the robot's state and modes come back empty, a crouch reads 0.00",
                 'a divergence trace against x86-64: a text compiled or timed otherwise on macOS'),
         DOCKS: ("the bed offers none of its docks in 30 s awake, and the chair's approach stops at its corners",
