@@ -32,7 +32,7 @@ BENCH = 'COAXIAL_BENCH'
 #: Set by an interactive desk UX (`interactive` / `placed(ui=True)`) so `Ahead` and loop children re-apply
 #: `ABOVE_NORMAL` across Windows `CreateProcess` (which resets `ABOVE_NORMAL` to `NORMAL`).
 INTERACTIVE = 'COAXIAL_INTERACTIVE'
-IDLE_CLASS, BELOW_CLASS, _ABOVE_CLASS, _THREAD_ABOVE_NORMAL = 0x0040, 0x4000, 0x8000, 1
+IDLE_CLASS, BELOW_CLASS, _ABOVE_CLASS, _THREAD_ABOVE_NORMAL, _THREAD_BELOW_NORMAL = 0x0040, 0x4000, 0x8000, 1, -1
 #: Set by who starts the robot's processes (a desk's batch, `tools.dev.background.lower`): the processors they are
 #: given, a hex mask, placed within as a container's cpuset (`given`); unset, all.
 GIVEN = 'COAXIAL_GIVEN'
@@ -410,13 +410,28 @@ def _unthrottled():
         kernel.SetProcessInformation(kernel.GetCurrentProcess(), _THROTTLING, ctypes.byref(state), ctypes.sizeof(state))
 
 
-def _shared(own):
-    """The helper core every process aside shares (ASIDE), its processors of the robot's `own`; 0 where none is told."""
+def _shared(found, aside):
+    """Split shared `ASIDE` physical core mask into fast SMT thread 0 (`lo`) and background SMT thread 1."""
     try:
         shared = int(os.environ.get(ASIDE, '0'), 16)
     except ValueError:
         shared = 0
-    return (shared & own) or (shared & -shared)
+    if not shared:
+        return 0, False
+    avail = sum(mask for _klass, mask in found)
+    pool = (shared & avail) or shared
+    lo = pool & -pool
+    rest = pool & ~lo
+    return (lo if aside == 'fast' else (rest or lo)), bool(rest)
+
+
+def _bind_aside(lane, split_lanes, aside):
+    """Bind an `Aside` worker to its SMT `lane`, lowering priority when sharing one logical thread."""
+    ok = _bound(lane, 0)
+    if ok and aside != 'fast' and not split_lanes and sys.platform == 'win32':
+        kernel = _kernel()
+        kernel.SetThreadPriority(kernel.GetCurrentThread(), _THREAD_BELOW_NORMAL)
+    return ok
 
 
 def _grouped(found, caches, own, fast):
@@ -468,7 +483,7 @@ def _settled(found, caches, own, fast, loop, page):
     return held
 
 
-def placed(loop=False, host=None, cache=False, ui=False, aside=False):
+def placed(loop=False, host=None, cache=False, ui=False, aside: bool | str = False):
     """Place this process on its host's topology (`loop` for a real-time loop's LLC group, `cache` for camera/vision,
     `ui` for a terminal UX whose Windows render thread takes a dedicated core while child/loader threads span `rest`)."""
     if host is None:
@@ -482,9 +497,9 @@ def placed(loop=False, host=None, cache=False, ui=False, aside=False):
     if os.environ.get(FLOAT, '0') != '0':
         return False
     own, fast = apart(found)
-    shared = _shared(own) if aside else 0
-    if shared:
-        return _bound(shared, 0)
+    lane, split_lanes = _shared(found, aside) if aside else (0, False)
+    if lane:
+        return _bind_aside(lane, split_lanes, aside)
     grouped = loop or cache
     if grouped:
         _grouped(found, caches, own, fast)

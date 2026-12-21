@@ -65,13 +65,18 @@ def release_shared(owner):
 atexit.register(release_shared, None)
 
 
-def _place_aside():
-    """Place a sibling `Aside` process onto `placed.ASIDE` when set; return `(held, alone)`."""
+def _place_aside(fast: bool = False):
+    """Place a sibling `Aside` process onto `placed.ASIDE` (fast SMT lane when `fast` is True)."""
     try:
         shared = int(os.environ.get(placed.ASIDE, '0'), 16)
     except ValueError:
         shared = 0
-    return placed.placed(aside=True), not shared
+    ok = placed.placed(aside='fast' if fast else True)
+    if not fast:
+        return ok, not shared
+    avail = sum(placed.cores())
+    pool = (shared & avail) or shared
+    return ok, (not shared) or bool(pool & ~(pool & -pool))
 
 
 class Aside:
@@ -274,7 +279,7 @@ def serve(answer, ready=SILENT, spin=0.0):
     stderr: its stdout is its answers'. Placed a core apart from the robot's others (`placed`). Up to `spin` s
     after each answer its core kept awake, polling for the next ask (`_spun`): blocked on its pipe that long the core
     slept, and the robot's vision apart took a seated look in 980 us where its own process took 410."""
-    _held, alone = _place_aside()
+    _held, alone = _place_aside(fast=spin > 0.0)
     spin_s = spin * float(alone)
     out, inp, sys.stdout = sys.stdout.buffer, sys.stdin.buffer, sys.stderr
     if ready is not SILENT and not _said(out, ready):
