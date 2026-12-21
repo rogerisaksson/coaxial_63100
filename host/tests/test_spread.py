@@ -158,7 +158,8 @@ def test_a_machine_runs_what_the_gate_lays(report):
                  and len(held[0]) == len(held[1]) == 1, held)
     wired = ('include: ${{ fromJSON(needs.workflow.outputs.host) }}', 'include: ${{ fromJSON(needs.workflow.outputs.arch) }}',
              'preset: ${{ fromJSON(needs.workflow.outputs.presets) }}', 'job: ${{ fromJSON(needs.workflow.outputs.probe) }}',
-             'SEED: ${{ inputs.seed || github.run_number }}', 'runs-on: ${{ matrix.runner }}',
+             'SEED: ${{ inputs.seed || github.run_number }}',
+             "runs-on: ${{ matrix.runner == 'macos-latest' && github.run_attempt == '2' && 'macos-15' || matrix.runner }}",
              '--on x86-64 --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }}',
              '--on ${{ matrix.platform }} --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }}')
     report.check("gate.yml's matrices, seed and command lines off the plan", all(w in gate for w in wired),
@@ -211,8 +212,71 @@ def test_a_run_carries_what_it_built(report):
                  and all(w in gate for w in wired), (stem, [w for w in wired if w not in gate]))
 
 
+def test_runner_guard_recovers_macos_stalls_without_thrashing_free_slots(report):
+    """`tools.dev.runner_guard` cancels stuck queued macOS jobs and retries pure runner-acquisition drops (`steps: []`)
+    onto the fallback pool (`macos-15`), while deferring whenever GitHub free-tier concurrency is saturated and never
+    retrying real test failures, live running jobs, max-attempt runs, or superseded pushes."""
+    import datetime
+    import time
+    from tools.dev import runner_guard as rg
+    now = time.time()
+
+    def fmt(ts):
+        return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+    old, fresh = fmt(now - rg.STALL_S - 240.0), fmt(now - 120.0)
+    run = {'id': 100, 'workflow_id': 7, 'head_branch': 'main', 'event': 'push', 'run_number': 50,
+           'created_at': old, 'run_attempt': 1, 'conclusion': 'cancelled'}
+    mac_q = {'id': 1, 'name': 'arch (macos, macos-latest, 3.14, 1, 2)', 'labels': ['macos-latest'],
+             'status': 'queued', 'conclusion': None, 'created_at': old, 'steps': []}
+    mac_drop = {**mac_q, 'status': 'completed', 'conclusion': 'cancelled'}
+    linux_ok = {'id': 2, 'name': 'host (3.12, 1, 8)', 'labels': ['ubuntu-latest'],
+                'status': 'completed', 'conclusion': 'success', 'steps': [{'name': 'test'}]}
+    linux_run = {**linux_ok, 'id': 3, 'status': 'in_progress', 'conclusion': None}
+    linux_fail = {**linux_ok, 'id': 4, 'conclusion': 'failure'}
+    guard_job = {'id': 9, 'name': 'guard', 'labels': ['ubuntu-latest'],
+                 'status': 'in_progress', 'conclusion': 'cancelled', 'steps': [{'name': 'watch'}]}
+
+    w_cancel = rg.watch_decision(run, [linux_ok, mac_q, guard_job], 2, 0, now)[0]
+    w_fresh = rg.watch_decision(run, [linux_ok, {**mac_q, 'created_at': fresh}], 2, 0, now)[0]
+    w_live = rg.watch_decision(run, [linux_run, mac_q], 2, 0, now)[0]
+    w_sat_tot = rg.watch_decision(run, [linux_ok, mac_q], rg.FREE_TOTAL_SLOTS - rg.TOTAL_HEADROOM, 0, now)[0]
+    w_sat_mac = rg.watch_decision(run, [linux_ok, mac_q], 4, rg.FREE_MACOS_SLOTS - rg.MACOS_HEADROOM, now)[0]
+    w_fail = rg.watch_decision(run, [linux_fail, mac_q], 0, 0, now)[0]
+    report.check('watch cancels only when all peer jobs finished, macOS stalled past STALL_S, and free slots are open',
+                 (w_cancel, w_fresh, w_live, w_sat_tot, w_sat_mac, w_fail)
+                 == ('cancel', 'wait', 'wait', 'wait', 'wait', 'done'),
+                 (w_cancel, w_fresh, w_live, w_sat_tot, w_sat_mac, w_fail))
+
+    newer = {**run, 'id': 101, 'run_number': 51, 'created_at': fresh}
+    r_ok = rg.retry_decision(run, [linux_ok, mac_drop, guard_job], [run], 2, 0)[0]
+    r_sat = rg.retry_decision(run, [linux_ok, mac_drop], [run], rg.FREE_TOTAL_SLOTS - rg.TOTAL_HEADROOM, 0)[0]
+    r_mac_sat = rg.retry_decision(run, [linux_ok, mac_drop], [run], 4, rg.FREE_MACOS_SLOTS - rg.MACOS_HEADROOM)[0]
+    r_real = rg.retry_decision(run, [linux_fail, mac_drop], [run], 0, 0)[0]
+    r_sup = rg.retry_decision(run, [linux_ok, mac_drop], [run, newer], 0, 0)[0]
+    r_max = rg.retry_decision({**run, 'run_attempt': rg.MAX_ATTEMPTS}, [linux_ok, mac_drop], [run], 0, 0)[0]
+    report.check('retry reruns pure drops when free, defers when saturated, skips real failures, superseded and max attempts',
+                 (r_ok, r_sat, r_mac_sat, r_real, r_sup, r_max)
+                 == ('rerun', 'defer', 'defer', 'skip', 'skip', 'skip'),
+                 (r_ok, r_sat, r_mac_sat, r_real, r_sup, r_max))
+
+    counts = rg.active_counts([[linux_run, {**mac_q, 'id': 5, 'status': 'in_progress'}, guard_job]])
+    wf_dir = pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows'
+    gate_yml = (wf_dir / 'gate.yml').read_text(encoding='utf-8')
+    setup_yml = (wf_dir / 'setup.yml').read_text(encoding='utf-8')
+    guard_yml = (wf_dir / 'runner_guard.yml').read_text(encoding='utf-8')
+    carried_blk = gate_yml.split('\n  carried:\n', 1)[1].split('\n  guard:\n', 1)[0]
+    wired = (counts == (2, 1) and 'runs-on: ubuntu-latest' in carried_blk
+             and "'macos-15'" in gate_yml and "'macos-15'" in setup_yml
+             and 'runner_guard.py watch' in gate_yml and 'runner_guard.py retry' in guard_yml
+             and 'actions: write' in guard_yml and 'workflows: [gate, setup]' in guard_yml)
+    report.check('active counts ignore guard, carried uses ubuntu-latest, and workflows wire fallback + guard',
+                 wired, counts)
+
+
 ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_every_suite_visits_every_platform, test_the_machines_end_together,
-          test_a_suite_left_off_a_platform_has_its_reason, test_a_machine_runs_what_the_gate_lays)
+          test_a_suite_left_off_a_platform_has_its_reason, test_a_machine_runs_what_the_gate_lays,
+          test_runner_guard_recovers_macos_stalls_without_thrashing_free_slots)
 
 
 def main(argv=None):

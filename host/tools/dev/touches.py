@@ -274,6 +274,7 @@ TOUCHES = (
     ('host/tools/dev/foreground.py',           (DESK, STRUCTURE)),
     ('host/tools/dev/linux',                   (WORKFLOW, CONTAINER_RELAY, STRUCTURE)),
     ('host/tools/dev/workflow.py',             (WORKFLOW, SPREAD, STRUCTURE)),
+    ('host/tools/dev/runner_guard.py',         (WORKFLOW, SPREAD, STRUCTURE)),
     # Which platform of the gate each suite runs on at a seed, and those it does not run on yet.
     ('host/tools/dev/spread',                  (SPREAD, VERIFIED, STRUCTURE)),
     # The relay's choice of suites, the path map and the tiers: test_smart holds them.
