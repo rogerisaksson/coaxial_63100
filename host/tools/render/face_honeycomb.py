@@ -171,6 +171,8 @@ def stitch_rings(ra, rb, col):
     return [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((ra[k], ra[kn], rb[kn])), col), (np.stack((ra[k], rb[kn], rb[k])), col))]
 
 
+#: Two cells' centres nearer than this share of the pitch are one cell's (a neighbour across a side of the web).
+SAME_CELL = 0.1
 #: A bolt's normal, where none is given, is taken over this depth under it (m).
 UNDER_M = 0.002
 
@@ -313,13 +315,28 @@ def curved_honeycomb_bay(
     uo = np.stack([np.cos(ang) * (pu / math.sqrt(3.0)), np.sin(ang) * (pv / math.sqrt(3.0))], 1)
     ui, ht, hb = uo * fill, off - max(0.00090, ch + 0.00032), off - wall + 0.00028
     turn = slice(None, None, -1 if winding_flip(orient_uv(surf_fn, np.array([[mu, mv]]) + uo, ht), np.asarray(surf_fn(mu, mv, ht), float), c_top - c_bot) else 1)
-    for cu, cv in centres:
-        o6, i6 = np.array([cu, cv]) + uo, np.array([cu, cv]) + ui
-        if point_in_poly(o6, window).all():
-            ot, ob, it, ib = (orient_uv(surf_fn, g, h)[turn] for g, h in ((o6, ht), (o6, hb), (i6, ht), (i6, hb)))
-            for ra, rb, cc in ((ot, it, hex_col), (ib, ob, hex_col), (ib, it, hole_col), (ot, ob, hole_col)):
-                tris += stitch_rings(ra, rb, cc)
+    drawn = np.array([c for c in np.asarray(centres, float).reshape(-1, 2) if point_in_poly(c + uo, window).all()]).reshape(-1, 2)
+    for c in drawn:
+        o6 = (c + uo)[turn]
+        ot, ob, it, ib = (orient_uv(surf_fn, g, h)[turn] for g, h in ((c + uo, ht), (c + uo, hb), (c + ui, ht), (c + ui, hb)))
+        for ra, rb, cc in ((ot, it, hex_col), (ib, ob, hex_col), (ib, it, hole_col)):
+            tris += stitch_rings(ra, rb, cc)
+        tris += _outer_walls(c, o6, drawn, (ot, ob), hole_col, pu)
     return tris + _add_bolts(surf_fn, off, bolts_uv, bolt_r, nrm_fn)
+
+
+def _outer_walls(c, o6, drawn, rings, col, pitch):
+    """A cell's outer wall where it bounds the web: on each side of its hexagon `o6` (uv) with no drawn cell of
+    `drawn` across it (that one's centre the cell's centre `c` mirrored in the side), as stitch_rings lays the
+    whole ring (`rings`: its top and its bottom); a side two cells share carries no wall, so the web closes."""
+    np, (ot, ob), out = np_mod(), rings, []
+    for k in range(6):
+        kn = (k + 1) % 6
+        across = 2.0 * (0.5 * (o6[k] + o6[kn])) - c
+        if len(drawn) and float(np.linalg.norm(drawn - across, axis=1).min()) < SAME_CELL * pitch:
+            continue
+        out += [(np.stack((ot[k], ot[kn], ob[kn])), col), (np.stack((ot[k], ob[kn], ob[k])), col)]
+    return out
 
 
 def standard_torx_screw(spec='M2', col_head=None, col_sock=None):
