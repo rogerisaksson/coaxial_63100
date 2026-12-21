@@ -258,6 +258,15 @@ def _anchored(sc, at, way, spec, seat):
     return None, None
 
 
+def _counted(ware, kind, spec):
+    """The insert a boss of `kind` takes for a screw of size `spec` counted into `ware` ({item: how many}): the
+    short insert's on a short sleeve, none where the screw is cut into the print."""
+    if kind != 'tapped':
+        size = INSERTS[spec]
+        item = 'heat-set insert %s, %.1f mm' % (spec, size[2] if kind == 'short' else size[1])
+        ware[item] = ware.get(item, 0) + 1
+
+
 def laid(panels, spots, groups):
     """({frame panel: [(tri, colour)] of the bosses stood on it, m}, the bosses' CAD solids mm, {'stood': bosses
     stood, 'posts': those of them on the screw's own axis, 'struts': those on a strut, 'short': those on a strut
@@ -266,13 +275,13 @@ def laid(panels, spots, groups):
     screws' spots told apart, 'elsewhere': {panel: the screws seated in a panel that is no shell of the head, which
     get none here}, 'moved': {screw index: how far the screw was moved along its panel to where its boss stands, mm
     (x, y, z)}, 'into': {stand: the inserts' bores that reach into it past a short post: (top x, y, z mm, way in,
-    bore mm, depth mm) each}}) of the screws `spots` ((point m, way out, size)) that sit in the head's shell of `panels`
+    bore mm, depth mm) each}, 'hardware': {item: how many}: the inserts}) of the screws `spots` ((point m, way out, size)) that sit in the head's shell of `panels`
     (`groups` as face_rebuilt.sorted_panels; a spot told twice counts once): each is seated (_seated), given a post
     on its own axis where one stands free (_post), else a sleeve on a strut (_strut), for an insert, else for the
     screw cut into the print (_stood); a screw none stands under where it is moved along its panel (_anchored)."""
     sc = _scene(panels, groups)
     grown, solids, left, on, tall_all, kinds = {}, [], {}, {}, [], {'posts': 0, 'struts': 0, 'short': 0, 'tapped': 0}
-    done, other, moved, into = np.zeros((0, 3)), {}, {}, {}
+    done, other, moved, into, ware = np.zeros((0, 3)), {}, {}, {}, {}
     for k, (point, out, spec) in enumerate(spots):
         at, way, size = np.asarray(point, float) * 1e3, -np.asarray(out, float) / np.linalg.norm(out), INSERTS[spec]
         if len(done) and float(np.linalg.norm(done - at, axis=1).min()) < 0.5 * size[0]:
@@ -293,6 +302,7 @@ def laid(panels, spots, groups):
         if slid is not None:
             moved[k] = [float(q) for q in slid]                  # the very move the boss was stood for
         body, tris, stand, tall, kind, bore = made
+        _counted(ware, kind, spec)
         if bore is not None:
             into.setdefault(stand, []).append([float(q) for q in bore])
         grown.setdefault(stand, []).extend(tris)
@@ -301,7 +311,7 @@ def laid(panels, spots, groups):
         kinds[kind] += 1
         tall_all.append(tall)
     told = {'stood': len(solids), **kinds, 'tall_mm': [round(float(q), 1) for q in np.percentile(tall_all, SPREAD)] if tall_all else [],
-            'on': on, 'left': left, 'spots': len(done), 'elsewhere': other, 'moved': moved, 'into': into}
+            'on': on, 'left': left, 'spots': len(done), 'elsewhere': other, 'moved': moved, 'into': into, 'hardware': ware}
     return grown, solids, told
 
 

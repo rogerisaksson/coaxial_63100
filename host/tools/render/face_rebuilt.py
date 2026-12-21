@@ -36,8 +36,8 @@ GAP_MM, FRAME_PER_MM2 = 1.0, 1.0
 FIELDS, REPORT, SPREAD = 'fields.npz', 'rebuilt.json', (50, 90, 100)
 #: What is told of the 3/4 camera solved from the screws found in the pictures (face_cast.MASTER's picture).
 TOLD = ('pairs', 'twins', 'rms_px', 'turn_deg', 'from_below_deg', 'roll_deg', 'sigma_deg', 'preset_drift_px')
-#: The bosses' own STEP file, CAD solids, beside the panels' in the run's step folder.
-BOSSES = 'bosses.step'
+#: The bosses' own STEP file and the nuts', CAD solids, beside the panels' in the run's step folder.
+BOSSES, NUTS = 'bosses.step', 'nuts.step'
 
 
 def sorted_panels(panels, neck):
@@ -231,15 +231,21 @@ def _kit(shaped, placed, groups, out, printer, jobs) -> dict[str, Any]:
     from tools.render import cad, face_bosses, face_pockets, face_prints
     grown, bosses, stood = face_bosses.laid(shaped, placed, groups)
     shaped, placed = face_bosses.reseated(shaped, placed, stood['moved'])
-    held, pockets, framed = face_pockets.laid(shaped, placed, groups)
+    held, pockets, nuts, framed = face_pockets.laid(shaped, placed, groups)
+    shaped, placed = face_bosses.reseated(shaped, placed, framed['moved'])
     asked: Any = stood['into']
     more: Any = framed['into']
     into = {n: asked.get(n, []) + more.get(n, []) for n in {**asked, **more}}
     told, drawn = solid(shaped, groups['head'] + groups['neck'], out, jobs, into)
     mounted = {n: (ts + grown.get(n, []) + held.get(n, []), g) for n, (ts, g) in drawn.items()}
-    kit = face_prints.build_all(out, printer=printer, jobs=jobs, shaped=(mounted, placed))
+    ours: Any = stood['hardware']
+    theirs: Any = framed['hardware']
+    ware = {k: ours.get(k, 0) + theirs.get(k, 0) for k in {**ours, **theirs}}
+    kit = face_prints.build_all(out, printer=printer, jobs=jobs, shaped=(mounted, placed), hardware=ware)
     if bosses or pockets:
         cad.stepped(bosses + pockets, str(pathlib.Path(out) / 'step' / BOSSES))
+    if nuts:
+        cad.stepped(nuts, str(pathlib.Path(out) / 'step' / NUTS))
     return {'bosses': stood, 'frame_bosses': framed, 'solids': told, 'kit': kit}
 
 
@@ -309,8 +315,10 @@ def _said(res):
           % (told['stood'], told['posts'], told['struts'] + told['short'], told['short'], told['tapped'], told['tall_mm'], len(told['left']), told['stood'] + len(told['left']),
              {k: round(float(np.linalg.norm(v)), 2) for k, v in told['moved'].items()} or 'none'))
     framed = res['frame_bosses']
-    print('inserts of the frame\'s own screws: %d (%d posts, %d pockets, %d cut into the print); %d clamp nothing or find no room: %s'
-          % (framed['stood'], framed['posts'], framed['pockets'], framed['tapped'], len(framed['left']), sorted({v['panel'] for v in framed['left'].values()})))
+    print("the frame's own screws: %d with an insert in the part under (%d posts, %d pockets, %d cut into the print, %d moved), %d holding only "
+          'themselves (%d in an insert of their own part, %d by a nut); %d left: %s' % (framed['stood'], framed['posts'], framed['pockets'], framed['tapped'],
+                                                                                 len(framed['moved']), framed['blind'] + framed['nuts'], framed['blind'], framed['nuts'],
+                                                                                 len(framed['left']), sorted({v['panel'] for v in framed['left'].values()})))
     kit = res['kit']
     print('%d panels, %d left open, %d plates, %.1f g, %.1f h; over the bed: %s' % (kit['panel_count'], len(kit['open_edge_panels']), kit['plate_count'],
                                                                                  kit['total_mass_g'], kit['total_print_hours'], kit['over_bounds'] or 'none'))

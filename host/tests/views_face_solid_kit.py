@@ -80,7 +80,7 @@ def test_the_head_is_drawn_and_its_camera_found(report):
     from tools.render import face_pockets as fpk
     neck = {'neck_vertebra_1_L': (real(box((-20, -20, 10), (20, 20, 12))), 'carbon_structural'),
             'neck_vertebra_1_clevis': (real(box((-20, -20, 6), (20, 20, 10))), 'carbon_structural')}
-    _held, pocket, framed = fpk.laid(neck, [((0.0, 0.0, 0.012), (0.0, 0.0, 1.0), 'M2')], {'head': [], 'neck': [], 'frame': list(neck)})
+    _held, pocket, _nuts, framed = fpk.laid(neck, [((0.0, 0.0, 0.012), (0.0, 0.0, 1.0), 'M2')], {'head': [], 'neck': [], 'frame': list(neck)})
     clevis, said_c, _m = fso.panel(1e3 * np.array([t for t, _c in neck['neck_vertebra_1_clevis'][0]]), False, framed['into'].get('neck_vertebra_1_clevis', []))
     logged = len(fhc.FASTENER_LOG)
     seated_tris = fhc._counterbore(np.array([0.0, 0.0, 0.012]), (np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0])), 0.002, grey)
@@ -92,3 +92,10 @@ def test_the_head_is_drawn_and_its_camera_found(report):
                  and said_c['into'] == 1 and abs(fso.volume(clevis[0]) - (6400.0 - np.pi * 1.6 ** 2 * 4.0)) < 1.0
                  and said_f['bores'] == 1 and len(flat) == 1 and fso.volume(flat[0]) < 3200.0 - 15.0,
                  (framed, said_c, said_f, fso.volume(clevis[0]) if clevis else None, fso.volume(flat[0]) if flat else None))
+    alone = {'neck_sleeve_L': (real(box((-20, -20, 0), (20, 20, 7))), 'carbon_structural'), 'neck_clavicle_L': (real(box((30, -20, 5), (70, 20, 7))), 'carbon_structural')}
+    _h, _p, held_nuts, held = fpk.laid(alone, [((0.0, 0.0, 0.007), (0.0, 0.0, 1.0), 'M2'), ((0.05, 0.0, 0.007), (0.0, 0.0, 1.0), 'M2')],
+                                      {'head': [], 'neck': [], 'frame': list(alone)})
+    report.check('a screw with no part under it is held where it sits: in an insert of its own part where that is 7 mm deep, by a nut on its tail '
+                 'behind a part 2 mm thin; each told in the kit\'s hardware',
+                 held['blind'] == 1 and held['nuts'] == 1 and not held['left'] and len(held_nuts) == 1 and held_nuts[0].isValid()
+                 and held['hardware'] == {'heat-set insert M2, 4.0 mm': 1, 'hex nut M2': 1} and len(held['into'].get('neck_sleeve_L', [])) == 1, held)

@@ -79,41 +79,118 @@ def _made(sc, at, way, size, seat):
     return None if tris is None else (body, tris, kind, [*map(float, top_at), *map(float, way), bore, deep])
 
 
+#: A hex nut by the screw's size: its width across the flats and its height, mm; known(form: ISO 4032's M2 and M3).
+NUTS = {'M2': (4.0, 1.6), 'M3': (5.5, 2.4)}
+
+
+def _inserted(sc, at, way, spec, parts):
+    """(the boss _made() stands, the seat _under() tells, the insert's size) of the first insert of
+    face_bosses.INSERTS, then TAPPED, that stands into the part under the screw; the boss and size None where none."""
+    from tools.render import face_bosses as fbs
+    seat = None
+    for size in (fbs.INSERTS[spec], fbs.TAPPED[spec]):
+        seat = _under(sc, at, way, size, parts)
+        if seat is None or seat[1] is None:
+            return None, seat, None
+        made = _made(sc, at, way, size, seat)
+        if made is not None:
+            return made, seat, size
+    return None, seat, None
+
+
+def _slid(sc, at, way, spec, parts, seat):
+    """(boss, seat, size, the move mm) of the screw moved along its own part as face_bosses moves one, SLIDE_MM at
+    a time to half its insert's boss wide, every way about its axis, nearest first, its thread still into the
+    same part as where it sits (a part it would newly reach may move against its own); None where none stands."""
+    from tools.render import face_bosses as fbs
+    for reach in np.arange(fbs.SLIDE_MM, 0.5 * fbs.INSERTS[spec][3] + 1e-9, fbs.SLIDE_MM):
+        for there in fbs._ring(at, -way, 2.0 * reach) + way * fbs._OUT_MM:  # pyright: ignore[reportPrivateUsage]
+            made, now, size = _inserted(sc, there, way, spec, parts)
+            if made is not None and now is not None and now[:2] == seat[:2]:
+                return made, now, size, there - at
+    return None
+
+
+def _cosmetic(sc, at, way, spec, owner):
+    """A screw that clamps nothing held where it sits: ('blind', the insert's bore in its own part, None) where the
+    part runs deep enough along the axis for the insert under the head's seat, else ('nuts', None, a nut's solid)
+    on its tail where the tail reaches the nut's height past the part and the nut lies free; None where neither."""
+    import cadquery as cq
+
+    from tools.render import face_bosses as fbs, face_honeycomb as fh, face_prints
+    bore, deep, _short, wide = fbs.INSERTS[spec]
+    start, sink = at - way * fbs._OUT_MM, 1e3 * fh.SEAT_M  # pyright: ignore[reportPrivateUsage]
+    mine = sc['all_of'] == sc['every'].index(owner)
+    hit = np.sort(fbs.struck(fbs._ring(at, -way, wide), way, sc['all_tris'][mine]), axis=1)  # pyright: ignore[reportPrivateUsage]
+    thick = float(np.median(hit[:, 1] - hit[:, 0])) if np.isfinite(hit[:, :2]).all() else 0.0
+    if thick >= sink + deep + fbs.FLOOR_MM:
+        return 'blind', [*map(float, start + way * (float(np.median(hit[:, 0])) + sink)), *map(float, way), bore, deep], None
+    flats, tall = NUTS[spec]
+    if face_prints.SCREWS[spec][3] - sink - thick < tall:
+        return None
+    back = start + way * (float(np.median(hit[:, 0])) + thick)
+    side = np.cross(way, [1.0, 0.0, 0.0] if abs(way[0]) < fbs.ALONG_X else [0.0, 1.0, 0.0])
+    plane = cq.Plane(origin=cq.Vector(*map(float, back)), xDir=cq.Vector(*map(float, side / np.linalg.norm(side))), normal=cq.Vector(*map(float, way)))
+    nut = cq.Workplane(plane).polygon(6, flats / np.cos(np.pi / 6.0)).extrude(tall).val()
+    return None if fbs._free(sc, nut, owner, [owner], back) is None else ('nuts', None, nut)  # pyright: ignore[reportPrivateUsage]
+
+
+def _fastened(sc, at, way, spec, parts):
+    """How the screw at `at` is held: ('boss', boss, seat, size, its move mm or None), ('held', _cosmetic()'s, its
+    part), ('left', its part, why), or None where it sits in no printed part of `parts`."""
+    made, seat, size = _inserted(sc, at, way, spec, parts)
+    if seat is None:
+        return None
+    if made is not None:
+        return 'boss', made, seat, size, None
+    if seat[1] is not None:
+        found = _slid(sc, at, way, spec, parts, seat)
+        return ('boss', *found) if found is not None else ('left', seat[0], 'every boss into %s crosses another part' % seat[1])
+    held = _cosmetic(sc, at, way, spec, seat[0])
+    return ('held', held, seat[0]) if held is not None else ('left', seat[0], str(seat[2]) + ', and no insert or nut holds it')
+
+
 def laid(panels, spots, groups):
-    """({part: [(tri, colour)] of the bosses grown on it, m}, the bosses' CAD solids mm, {'stood', 'posts',
-    'pockets', 'tapped': as face_bosses tells them, 'on': {part: bosses on it}, 'left': {screw index: {'panel',
-    'why'}}, 'into': {part: the inserts' bores cut into it, face_bosses' form}}) of the screws `spots` ((point m,
-    way out, size)) seated in a printed part of the frame or the neck (printed()), each given the insert of
-    face_bosses.INSERTS, else of TAPPED, in the part its thread goes into."""
+    """({part: [(tri, colour)] of the bosses grown on it, m}, the bosses' CAD solids mm, the nuts' solids mm,
+    {'stood', 'posts', 'pockets', 'tapped', 'blind', 'nuts': how many screws are held each way, 'on': {part: bosses
+    on it}, 'left': {screw index: {'panel', 'why'}}, 'into': {part: the inserts' bores cut into it, face_bosses'
+    form}, 'moved': {screw index: its move along its part, mm}, 'hardware': {item: how many}}) of the screws `spots`
+    ((point m, way out, size)) seated in a printed part of the frame or the neck (printed()): each given the insert
+    of face_bosses.INSERTS, else of TAPPED, in the part its thread goes into (_fastened); one that clamps nothing is
+    held where it sits (_cosmetic)."""
     from tools.render import face_bosses as fbs
     sc, parts = _scene(panels), printed(panels, groups)
     grown: dict[str, list[Any]] = {}
-    solids, left, on, into, done = [], {}, {}, {}, np.zeros((0, 3))
-    kinds = {'posts': 0, 'pockets': 0, 'tapped': 0}
+    solids, nuts, left, on, into, moved, ware, done = [], [], {}, {}, {}, {}, {}, np.zeros((0, 3))
+    kinds = {'posts': 0, 'pockets': 0, 'tapped': 0, 'blind': 0, 'nuts': 0}
     for k, (point, out, spec) in enumerate(spots):
         at, way = np.asarray(point, float) * 1e3, -np.asarray(out, float) / np.linalg.norm(out)
         if len(done) and float(np.linalg.norm(done - at, axis=1).min()) < 0.5 * fbs.INSERTS[spec][0]:
             continue
         done = np.vstack([done, at])
-        made, why, owner = None, '', None
-        for size in (fbs.INSERTS[spec], fbs.TAPPED[spec]):
-            seat = _under(sc, at, way, size, parts)
-            if seat is None or seat[1] is None:
-                owner, why = (None, '') if seat is None else (seat[0], str(seat[2]))
-                break
-            owner, made = seat[0], _made(sc, at, way, size, seat)
-            if made is not None:
-                kinds['tapped'] += size is fbs.TAPPED[spec]
-                break
-            why = 'every boss into %s crosses another part' % seat[1]
-        if made is None:
-            left.update({k: {'panel': owner, 'why': why}} if owner is not None else {})
+        how = _fastened(sc, at, way, spec, parts)
+        if how is None:
             continue
-        body, tris, kind, bore = made
-        base = str(seat[1]) if seat is not None else ''
+        if how[0] == 'left':
+            left[k] = {'panel': how[1], 'why': how[2]}
+            continue
+        if how[0] == 'held':
+            (kind, bore, nut), part = how[1], how[2]
+            into.setdefault(part, []).extend([bore] if bore is not None else [])
+            nuts += [nut] if nut is not None else []
+            kinds[kind] += 1
+            item = 'hex nut %s' % spec if nut is not None else 'heat-set insert %s, %.1f mm' % (spec, fbs.INSERTS[spec][1])
+            ware[item] = ware.get(item, 0) + 1
+            continue
+        how_: Any = how
+        (body, tris, kind, bore), seat, size, shift = how_[1:]
+        base = str(seat[1])
         solids.append(body)
         grown.setdefault(base, []).extend((t, panels[base][0][0][1]) for t, _c in tris)
         into.setdefault(base, []).append(bore)
         on[base] = on.get(base, 0) + 1
-        kinds[kind] += 1
-    return grown, solids, {'stood': len(solids), **kinds, 'on': on, 'left': left, 'into': into}
+        kinds['tapped' if size is fbs.TAPPED[spec] else kind] += 1
+        if size is not fbs.TAPPED[spec]:
+            ware['heat-set insert %s, %.1f mm' % (spec, size[1])] = ware.get('heat-set insert %s, %.1f mm' % (spec, size[1]), 0) + 1
+        moved.update({k: [float(q) for q in shift]} if shift is not None else {})
+    return grown, solids, nuts, {'stood': len(solids), **kinds, 'on': on, 'left': left, 'into': into, 'moved': moved, 'hardware': ware}

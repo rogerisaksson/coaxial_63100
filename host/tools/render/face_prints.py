@@ -212,11 +212,11 @@ def _assembly(panels, placed, asm_dir):
     write_3mf(objects, asm_dir / ASSEMBLED_3MF)
 
 
-def build_all(out_dir, printer='corexy_256', jobs=None, shaped=None):
+def build_all(out_dir, printer='corexy_256', jobs=None, shaped=None, hardware=None):
     """Export screw-free panel STLs, M2/M3 Torx screws, assembly and optimized FDM printer plates. `shaped` gives
     the panels and the screws' spots to export in place of the head as built ((panels, spots) as assembled_panels
     returns them, a head rebuilt from pictures): the drawn sheets and the .glb, which show the head as built, are
-    then left out."""
+    then left out. `hardware` ({item: how many}) names what else the kit is put together with: inserts, nuts."""
     root = pathlib.Path(out_dir)
     hw_dir, asm_dir = root / 'hardware', root / 'assembly'
     for d in (hw_dir, asm_dir):
@@ -235,6 +235,7 @@ def build_all(out_dir, printer='corexy_256', jobs=None, shaped=None):
     fasteners = {name: {'stl': str(hw_dir / f'{name}.stl'), 'qty': sum(1 for _p, _n, sp in spots if sp == spec),
                         'head_diam_mm': head, 'thread_mm': thread, 'length_mm': long_mm, 'open_edges': screws[spec][1]}
                  for spec, (name, head, thread, long_mm) in SCREWS.items()}
+    fasteners.update({item: {'qty': int(n)} for item, n in sorted((hardware or {}).items())})
     summary = {
         'printer': kit['printer'], 'panel_count': kit['panel_count'],
         'open_edge_panels': kit['open_edge_panels'], 'hardware_fasteners': fasteners,
