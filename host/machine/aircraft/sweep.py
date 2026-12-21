@@ -3,7 +3,8 @@
     card = sweep.opened(aerobatics.CARD) + course.CARD    # the QUAD page's: lift, sweep, figures
 
 Out from home down the runway's line (`airfield.placed`) and back past the spectator beside its
-middle, fast and low, over home and round to it again (`course.flown`).
+middle, fast and low, over home and round to it again (`course.flown`); a craft's figures laid on its
+legs in the order flown (`leg_at`), out and back.
 """
 import functools
 import math
@@ -57,8 +58,8 @@ def smoothed(out, smooth=DEFAULT_SMOOTH):
 
 
 @functools.lru_cache(maxsize=None)
-def track(trips=1, high=HIGH_M):
-    """The sweep's line, laid as the course's (`course.laid`): no gates; out at `high` and back low past the
+def track(trips=1, high=HIGH_M, low=LOW_M):
+    """The sweep's line, laid as the course's (`course.laid`): no gates; out at `high` and back at `low` past the
     spectator, `trips` times."""
     c, r = ACROSS_M, TURN_M
 
@@ -69,8 +70,8 @@ def track(trips=1, high=HIGH_M):
     def bend(along, way, h0, h1):
         return [(along + way * r * math.sin(t), c - r - way * r * math.cos(t), h0 + (h1 - h0) * t / math.pi)
                 for t in (k * math.pi / float(RIB_STEPS) for k in range(RIB_STEPS))]
-    trip = (bend(OUT_M, -1.0, high, LOW_M) + straight(OUT_M, BACK_M, c - 2.0 * r, LOW_M)
-            + bend(BACK_M, 1.0, LOW_M, high))
+    trip = (bend(OUT_M, -1.0, high, low) + straight(OUT_M, BACK_M, c - 2.0 * r, low)
+            + bend(BACK_M, 1.0, low, high))
     points = straight(0.0, OUT_M, c, high) + trip
     for _ in range(trips - 1):
         points += straight(BACK_M, OUT_M, c, high) + trip
@@ -78,13 +79,20 @@ def track(trips=1, high=HIGH_M):
     return smoothed(course.laid([(x, h, z) for a, across, h in points for x, z in [airfield.placed(a, across)]], []))
 
 
-def leg_out(leg):
-    """Where the sweep's leg out `leg` begins along its line, m: the first from home, each after it from
-    BACK_M, its turns and its leg back on - its figures laid by it, on a leg and never in a turn whatever its
-    TURN_M (`figured`)."""
-    back = BACK_M - OUT_M
-    trip = 2.0 * math.pi * TURN_M + back
-    return float(leg > 0) * (-OUT_M + trip + (leg - 1) * (trip + back))
+def leg_at(leg):
+    """Where the sweep's leg `leg` begins along its line, m, the legs in the order flown: out at the even ones - the
+    first from home, each after it from BACK_M -, back low past the spectator at the odd; its figures laid by it, on
+    a leg and never in a turn whatever its TURN_M (`figured`)."""
+    out, back, half = -OUT_M, BACK_M - OUT_M, math.pi * TURN_M
+    trip, low = divmod(leg, 2)
+    start = float(trip > 0) * (out + 2.0 * half + back + (trip - 1) * 2.0 * (half + back))
+    return start + low * ((out if trip == 0 else back) + half)
+
+
+def faced(turned):
+    """A figure's fields for a leg back flown with the craft's nose `turned` rad off the way it flies there, the
+    runway's (`face`, told whole): pi tail first, -pi/2 toward the spectator."""
+    return (('face', airfield.RUNWAY_RAD + turned), ('facing', 1.0))
 
 
 def figured(route, now, out, along, figures):
@@ -94,27 +102,28 @@ def figured(route, now, out, along, figures):
     lap = route['lap']
     begun = lap.setdefault('figures', {})
     for k, (leg, into, seconds, fields) in enumerate(figures):
-        if along >= leg_out(leg) + into and now - begun.setdefault(k, now) < seconds:
+        if along >= leg_at(leg) + into and now - begun.setdefault(k, now) < seconds:
             out = dict(out, **dict(fields))
     return out
 
 
-def row(route, now, most_m_s=SPEED_M_S, trips=1, figures=(), high=HIGH_M):
+def row(route, now, most_m_s=SPEED_M_S, trips=1, figures=(), high=HIGH_M, low=LOW_M):
     """The sweep's row for now (`aerobatics.fly`'s giver): its line flown once (`course.flown`) no faster
     than `most_m_s`, `swept` at its end; a craft's `figures` flown along it (`figured`)."""
-    line = track(trips, high)
+    line = track(trips, high, low)
     out = course.flown(route, line, 1, 'swept', most_m_s)
     return figured(route, now, out, route['lap']['k'] * line['step'], figures)
 
 
 @functools.lru_cache(maxsize=None)
-def _rowed(most_m_s, trips, figures, high):
+def _rowed(most_m_s, trips, figures, high, low):
     """`row` as asked: one giver for one sweep, so cards of one sweep are equal."""
-    return functools.partial(row, most_m_s=most_m_s, trips=trips, figures=figures, high=high)
+    return functools.partial(row, most_m_s=most_m_s, trips=trips, figures=figures, high=high, low=low)
 
 
-def opened(card, most_m_s=SPEED_M_S, trips=1, figures=(), high=HIGH_M):
+def opened(card, most_m_s=SPEED_M_S, trips=1, figures=(), high=HIGH_M, low=LOW_M):
     """`card` swept past the spectator (`row`) after its lift, no faster than `most_m_s`: SPEED_M_S the
-    quad's, a craft of more pull its own; `trips` and `figures` a craft's own passes and what it flies on them."""
+    quad's, a craft of more pull its own; `trips` and `figures` a craft's own passes and what it flies on them,
+    its legs out at `high` and back at `low`."""
     lift = [figure[0] for figure in card].index('lift') + 1
-    return card[:lift] + (('sweep', _rowed(most_m_s, trips, figures, high), 0.0, 0.0, 'swept'),) + card[lift:]
+    return card[:lift] + (('sweep', _rowed(most_m_s, trips, figures, high, low), 0.0, 0.0, 'swept'),) + card[lift:]

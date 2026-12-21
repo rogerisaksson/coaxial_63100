@@ -8,7 +8,9 @@ One 63100 drive, `MAIN`: the main rotor on the mast, the tail rotor on its belt.
 its flight in MuJoCo (`sky`), its law (`law`) and its observer (`observer`); `kit` the SO(3)
 law's pieces it shares with the ornithopter and the aerobat.
 """
-from machine.aircraft import course as _course
+import math
+
+from machine.aircraft import course as _course, sweep as _sweep
 from machine.aircraft.helicopter import airframe as _af
 from machine.aircraft.helicopter.airframe import (BLADE_PITCH, BODY_CDA, CARD, COLL_DEG, COOLING,
                                                   CYC_DEG, DISC_M, DRIVE_ROTORS, DRIVES, FLIP_IN, FLOOR_M, FOOT_M,
@@ -29,13 +31,14 @@ COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
     _course.HELI_WAYS_G)
 
 #: The helicopter's sweep along the runway (`sweep.opened`: no faster than its dive's ceiling, its trips, its
-#: figures - the leg out, m into it, seconds, the row's fields -, the height of its legs out): five trips out at
-#: 3 m and back low and clean past the spectator, a figure on each leg out at 20 m/s - a double flip, a double
-#: roll, a leg inverted, travelling tic-tocs, three piro-flips -, the turns' thrust the whole pull's (`kit`'s
-#: stunt thrust). Pirouetted, the tic-tocs drifted 2.5 m off the line in 1.2 s; plain, 0.8 m in 1.6.
-SWEEP = (COURSE_PITCH, 5, ((0, 6.0, 2.0 / 3.0, (('flip', -3.0),)), (1, 6.0, 2.0 / 3.0, (('roll', 3.0),)),
-                          (2, 6.0, 1.4, (('nose', -1.0),)), (3, 6.0, 1.6, (('nose', -2.0),)),
-                          (4, 6.0, 1.0, (('flip', -3.0), ('turn', 600.0)))), 3.0)
+#: figures - the leg in the order flown, m into it, seconds, the row's fields -, the height of its legs out): two
+#: trips, a figure on every leg - out at 3 m a double flip, then a double roll and a leg inverted; back low past the
+#: spectator tail first, then sideways, its nose to them (`sweep.faced`) -, the turns' thrust the whole pull's
+#: (`kit`'s stunt thrust). Pirouetted at 600 deg/s, the low legs' rates reversed 21-23 times a second; told a
+#: heading, 4-8.
+SWEEP = (COURSE_PITCH, 2, ((0, 3.0, 2.0 / 3.0, (('flip', -3.0),)), (1, 2.0, 1.3, _sweep.faced(math.pi)),
+                          (2, 4.0, 2.0 / 3.0, (('roll', 3.0),)), (2, 22.0, 1.0, (('nose', -1.0),)),
+                          (3, 2.0, 1.3, _sweep.faced(-0.5 * math.pi))), 3.0)
 
 __all__ = [
     'BLADE_PITCH', 'BODY_CDA', 'CARD', 'COLL_DEG', 'COOLING', 'CYC_DEG', 'DISC_M',

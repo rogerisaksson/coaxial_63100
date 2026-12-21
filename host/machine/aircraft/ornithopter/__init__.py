@@ -12,7 +12,9 @@ rolls it, and fore/aft wing-twist skew yaws it through pirouettes, sandstorm div
 The ornithopter's numbers and its XML (`airframe`), its flight in MuJoCo (`sky`), its law (`law`) and its
 observer (`observer`).
 """
-from machine.aircraft import course as _course
+import math
+
+from machine.aircraft import course as _course, sweep as _sweep
 from machine.aircraft.helicopter.kit import SO3 as _SO3, quick as _quick
 from machine.aircraft.ornithopter import airframe as _af
 from machine.aircraft.ornithopter.airframe import (AFT_Z, BLADE_PITCH, BODY_CDA, CARD, COOLING, DRIVES,
@@ -29,11 +31,12 @@ from machine.aircraft.ornithopter.sky import Sky
 COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
     _af, _course.ORNI_WAYS, _quick(_af.ATT_KP) * (_SO3['smooth_pole_base'] + _SO3['smooth_pole_boost']), _course.ORNI_WAYS_G)
 
-#: The ornithopter's sweep along the runway (`sweep.opened`, as the helicopter's `SWEEP`): four trips at its dive's
-#: ceiling, a figure on each leg out at 16-19 m/s - a double flip, a double roll, a leg inverted, two piro-flips at
-#: 400 deg/s; nothing struck.
-SWEEP = (COURSE_PITCH, 4, ((0, 6.0, 1.0, (('flip', -2.0),)), (1, 6.0, 1.0, (('roll', 2.0),)),
-                          (2, 6.0, 1.4, (('nose', -1.0),)), (3, 6.0, 1.0, (('flip', -2.0), ('turn', 400.0)))), 3.0)
+#: The ornithopter's sweep along the runway (`sweep.opened`, as the helicopter's `SWEEP`): two trips at its dive's
+#: ceiling, a figure on every leg - out a double flip, a double roll and a leg inverted, back low tail first, then
+#: sideways (`sweep.faced`); nothing struck.
+SWEEP = (COURSE_PITCH, 2, ((0, 3.0, 1.0, (('flip', -2.0),)), (1, 2.0, 1.3, _sweep.faced(math.pi)),
+                          (2, 4.0, 1.0, (('roll', 2.0),)), (2, 20.0, 1.0, (('nose', -1.0),)),
+                          (3, 2.0, 1.3, _sweep.faced(-0.5 * math.pi))), 3.0)
 
 __all__ = [
     'AFT_Z', 'BLADE_PITCH', 'BODY_CDA', 'CARD', 'COOLING', 'DRIVES', 'FLOOR_M', 'FOOT_M',

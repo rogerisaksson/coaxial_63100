@@ -68,10 +68,15 @@ OVER = _ST['over']
 #: row may be what gives one - `row(route, now)` - where its setpoints are not a figure's but
 #: a line's (`aircraft.course`); what it holds itself it leaves in the route's `holds`.
 CARD = quad.MANIFEST['routines']['quadcopter']
-#: The quad's sweep along the runway (`sweep.opened`, as the helicopter's `SWEEP`): three trips out at 3 m
-#: and back low, no faster than the line's bends and the quad's sphere let it - 19.5 m/s on the straights -,
-#: the third leg out pirouetting. A flip or a roll at that speed turned the quad 115 degrees: none on its legs.
-SWEEP = (math.inf, 3, ((2, 6.0, 1.2, (('turn', 140.0),)),), 3.0)
+#: The quad's sweep along the runway (`sweep.opened`, as the helicopter's `SWEEP`): two trips out at 2 m and back
+#: at 0.5 m, its props' tips 0.15 m over the runway at its 70 degrees, no faster than the line's bends and the quad's
+#: sphere let it - 18.8 m/s past the spectator -, a front flip about the way (`way`) on every leg: out 14 m in, back
+#: past the spectator and up into the turn, 344-349 degrees in half a second at 18 m/s, climbing from where it began.
+#: A back flip lost 1.5 m, a roll ended 83-111 degrees off; pirouetted back low, the quad slid 2 m off its line
+#: into the house beside it.
+_FRONT_FLIP = (('flip', -2.0), ('way', 1.0))
+SWEEP = (math.inf, 2, ((0, 14.0, 0.5, _FRONT_FLIP), (1, 32.0, 0.5, _FRONT_FLIP), (2, 14.0, 0.5, _FRONT_FLIP),
+                       (3, 32.0, 0.5, _FRONT_FLIP)), 2.0, 0.5)
 #: `spent` among what holds takes the routine to its flight's row of this name, the next before
 #: one that waits to be fit - but from one that waits to be fit, on the floor already, and from
 #: one that gives its own row: a line ends itself (`aircraft.course`: where the quad is on it, things
