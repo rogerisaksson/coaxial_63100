@@ -139,8 +139,41 @@ def test_dynamic_furniture_clearance_and_creep(report):
         physics.ROOM, physics.SIGHT = prev_room, prev_sight
 
 
+def test_walk_start_shifts_weight_right_without_left_stumble(report):
+    """The robot shifts weight onto the right stance sole before lifting the left sole at walk start."""
+    from machine.law import modal, se2
+    from machine.process import worker
+    from machine.world import physics
+    prev_room, prev_sight = physics.ROOM, physics.SIGHT
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    try:
+        s = worker.session()
+        for _ in range(300):
+            worker.stepped(s)
+        g, d = s['g'], s['g']['world'].data
+        x0, z0 = float(d.qpos[0]), float(d.qpos[2])
+        worker.apply(s, {'twist': (se2.WALK_SPEED, 0.0, 0.0)})
+        lift_x, init_left, init_right = None, -1.0, 1.0
+        init_steps = int(round(1.2 / worker.DT))
+        for k in range(int(round(3.0 / worker.DT))):
+            worker.stepped(s)
+            px = float(d.qpos[0]) - x0
+            if k < init_steps:
+                init_left, init_right = max(init_left, px), min(init_right, px)
+            if lift_x is None and tuple(int(v) for v in g['a'][modal.STANCE]) == (0, 1):
+                lift_x = px
+        went = float(d.qpos[2]) - z0
+        report.check('the robot shifts weight right before left liftoff without a leftward stumble',
+                     s['fallen_at'] is None and lift_x is not None and lift_x <= -0.015
+                     and init_left <= 0.045 and abs(init_left + init_right) <= 0.015 and went >= 1.5,
+                     'lift_x=%s init_left=%+.4f init_right=%+.4f went=%.3f fell=%s'
+                     % (None if lift_x is None else '%+.4f' % lift_x, init_left, init_right, went, s['fallen_at']))
+    finally:
+        physics.ROOM, physics.SIGHT = prev_room, prev_sight
+
+
 ROSTER = [test_a_walk_told_a_slight_turn_turns_its_way_that_fast, test_a_fast_walk_brakes_into_a_turn,
-          test_dynamic_furniture_clearance_and_creep]
+          test_dynamic_furniture_clearance_and_creep, test_walk_start_shifts_weight_right_without_left_stumble]
 
 
 def main(argv=None):

@@ -70,20 +70,18 @@ def into(zmp, xi, lo, hi, om, share):
     return plain + share * (viable - plain)
 
 
-def ignited(zmp, xi, flat, om, beat, stood, was, *, need, own):
-    """`zmp` (along, across) put where it brings the robot's capture point `xi`, by the time a standing sole's
-    skipped window ends (`stride.beat`: in it unbegun past EARLY, no step needed - the other's swing comes then),
-    up to that sole along where it stands ahead of `xi` and inside it toward the other across by their width over
-    e^(omega T) + 1, T a swing's: where a swing begins on its orbit. `flat` the soles, `beat` the stride's (sweep,
-    place in its rhythm, a swing's half, its rate, how far it strides), `own` how far the rhythm ignites on its spot
-    (`stride.ignites`). Left as the robot's springs asked, a spin's first sole lifted with the capture point 1.6 cm
-    toward it across - or 5.5 cm behind a standing sole stopped ahead - and a turn carried the robot 0.18 to 0.53 m."""
+def ignited(zmp, xi, flat, om, beat, stood, was, *, need, own, spot=0.0):
+    """`zmp` (along, across) put where the linear inverted pendulum brings the robot's capture point `xi`, by the
+    time a standing sole's skipped window ends (`stride.beat`: unbegun past EARLY, no step needed - the other sole's
+    swing comes then), up to that sole along where that sole stands ahead of `xi` (or everywhere on the `spot`) and
+    inside that sole across by the soles' width over e^(omega T) + 1: where the first swing begins on its orbit."""
     sweep, phi, phi_w, turns, stepping = beat
     held = own * stepping * (phi > phi_w - np.pi) * (phi < phi_w) * (stood > 0.5) * (was <= 0.5) * (need <= TINY) * (sweep > EARLY)
     spin = np.maximum(turns, TINY)
     grown, orbit = libm.exp(om * (phi_w - phi) / spin), libm.exp(om * 2.0 * phi_w / spin)
-    target = ON * np.maximum(xi[0], flat[:, 0])[:, None] + (1.0 - ON) * (flat + (flat[::-1] - flat) / (orbit + 1.0))
-    placed = xi + (xi - target) / np.maximum(grown - 1.0, TINY)[:, None]
+    ahead = np.maximum(spot, 1.0 * (flat[:, 0] > xi[0])[:, None]) * ON
+    target = ahead * np.maximum(xi[0], flat[:, 0])[:, None] + (1.0 - ON) * (flat + (flat[::-1] - flat) / (orbit + 1.0))
+    placed = zmp + (ahead + (1.0 - ON)) * (xi + (xi - target) / np.maximum(grown - 1.0, TINY)[:, None] - zmp)
     return zmp + held @ (placed - zmp)
 
 

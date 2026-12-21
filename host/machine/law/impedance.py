@@ -89,14 +89,14 @@ def ask(out, y, fr, a):
     long = fr[REACH0] - AXIAL_M * fr[HIPS_BY] * np.maximum(ref[AXIAL], 0.0)
     short_h = _excess(hips, floors, long, propped)
     up = up + thrown * short_h / CLEAR_M
-    stance, zmp = poise.stands(poise.ignited(c[:2] + both[:2] / (om * om), xi, flat, om, (sweep, phi, phi_w, turns, stepping), stood, was, need=a[NEED], own=stride.ignites(sway[DRIVE], out[latent.ASKED][DRIVE], lat0)), xi, low, high, om, out[latent.HELD], up, swaying=swaying,
+    stance, zmp = poise.stands(poise.ignited(c[:2] + both[:2] / (om * om), xi, flat, om, (sweep, phi, phi_w, turns, stepping), stood, was, need=a[NEED], own=stride.ignites(sway[DRIVE], out[latent.ASKED][DRIVE], lat0, 1.0 * (out[latent.HELD] > 1.0)), spot=stride.on_spot(out[latent.ASKED][DRIVE])), xi, low, high, om, out[latent.HELD], up, swaying=swaying,
                                beat=(sweep, off, flying, 1.0 * (tilt - rocker.pitched(fr[GROUND]) >= stride.HEEL_RAD)),
                                bears=(y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), stood=stood, prop=prop, driven=driven)
     stance = stance * (1.0 - a[LET_GO])
     grounded, aloft, upright = np.maximum(stance.max(), propped), 1.0 - stance, stance.max() * (1.0 - propped)
     flew = swing.flew(thrown, grounded, v, y[LOWEST] - floors, shod)
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
-    along, reach = _gripped(y, (om * om) * (c[:2] - zmp), bears, c[UP] - fr[FLOOR])
+    along, reach = _gripped(y, (om * om) * (c[:2] - zmp), c[UP] - fr[FLOOR])
     cruise, _meet, top, land, adj, _over, _apart = _landings(y, fr, a, rot, c, flat, xi, cruise=cruise * (np.abs(out[latent.ASKED][DRIVE]) > TINY), om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest)
     rock, reach_h = rocking.rocked(y, fr, a, rot, (ref, rate, acc), (soles, hips[:, ALONG], floors, long), (off, u, stepping), stance=stance)
     com = _risen(out, y, fr, a, (legs, adj, hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd), (stance, stood, bears, aloft, upright, grounded, propped),
@@ -214,13 +214,13 @@ def _excess(hips, floors, long, propped):
     return propped * np.maximum((hips[:, UP] - floors).mean() - (ANKLE_H + long), 0.0)
 
 
-def _gripped(y, along, bears, high):
-    """(the robot's acceleration `along` the floor, how far from it a sole may land, m): no harder than the standing soles'
-    grip gives - on ice (0.02) a step asked a sole 0.85 of its load across and it slid -, no further than its leg `high`
-    can push along itself inside its grip's cone: on ice (0.1) a sole landed 0.3 m ahead of it as the other slid, slid
-    too, and the robot fell."""
-    along = along * np.minimum(1.0, (bears @ y[GRIP]) * G / np.maximum(np.linalg.norm(along), TINY))
-    return along, np.minimum(stride.REACH_M, (bears @ y[GRIP]) * high)
+def _gripped(y, along, high):
+    """(the robot's acceleration `along` the floor, how far from the robot a sole may land, m): bounded by the least
+    grip either sole feels (`y[GRIP].min()`, `situation.readings`) so a sole that just slid on ice holds the other's
+    push and landing reach inside that friction cone."""
+    grip = np.min(y[GRIP])
+    along = along * np.minimum(1.0, grip * G / np.maximum(np.linalg.norm(along), TINY))
+    return along, np.minimum(stride.REACH_M, grip * high)
 
 
 def _springs(out, mass, sway, om, swung, begun):

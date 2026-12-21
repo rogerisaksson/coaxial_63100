@@ -153,11 +153,16 @@ def first(need, still, rate, was, stood, drive, asked, *, lat, beyond, loads, ph
             + (1.0 - fresh) * side * ((1.0 * (LIMBS * lat > 0.0)) @ (turn - 2.0 * np.pi * np.round(turn / (2.0 * np.pi)))))
 
 
-def ignites(drive, asked, lat):
-    """Whether the robot's rhythm ignites on its spot, 0 or 1: its `drive` still growing to a text's `asked` of it
-    that strides no way (under FIRST_ASKED_X of STIRS: a spin's, a tread's) and no sidestep asked (`lat`, `first`'s);
-    a walk's, a brake's and a sidestep's first swings as they were (`poise.ignited`)."""
-    return 1.0 * (np.abs(drive) < np.abs(asked)) * (np.abs(asked) < FIRST_ASKED_X * STIRS) * (np.abs(lat) <= FIRST_LAT_X * STIRS)
+def ignites(drive, asked, lat, held=1.0):
+    """Whether the robot's held rhythm ignites from rest, 0 to 1: its polygon `held`, its `drive` still waking
+    under two `FIRST_ASKED_X` bands toward `asked` and no sidestep asked (`lat`, `first`'s)."""
+    return (held * (np.abs(drive) < np.abs(asked)) * (np.abs(drive) < 2.0 * FIRST_ASKED_X * STIRS)
+            * (np.abs(lat) <= FIRST_LAT_X * STIRS))
+
+
+def on_spot(asked):
+    """Whether the robot's `asked` drive strides on the spot (`spin`, `place`), 0 or 1: under `FIRST_ASKED_X` of `STIRS`."""
+    return 1.0 * (np.abs(asked) < FIRST_ASKED_X * STIRS)
 
 
 def hurried(aside, om, u, rate, kp, vault=BIG):

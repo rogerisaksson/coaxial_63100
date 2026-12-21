@@ -112,7 +112,7 @@ def told(table, into, at=0.5):
     return (('',) + tuple(table['names']))[best * int(padded[best] >= at)]
 
 
-def gripped(out, held, stance, caps, into, floors, period, eased, dt):
+def gripped(out, held, _stance, caps, into, floors, period, eased, dt):
     """`out` in the situations the robot is in (`into` (S,), `read`): each mode's sway and its sine scaled
     down to each's caps (S, N; `text`) as far as the robot is in it; the robot's drive's further to its going
     no faster than sqrt(2 min(STRIDE_M, grip LEG_M) grip g) on its standing soles' grip (`held`) - a step reach
@@ -121,7 +121,7 @@ def gripped(out, held, stance, caps, into, floors, period, eased, dt):
     is in, as far as it is in them, whatever its row says - a told row's crouch the brake's and the stand's rows
     set upright again on the ice -: their lift `eased` (2, N: now and its rate, a pass `dt` s on), a critically
     damped spring whose period is `period` (the longest blend a floor is said with), 99 % there at its end."""
-    grip_now = ((stance + 1e-9) / (stance.sum() + 2e-9)) @ held
+    grip_now = np.min(held)
     sway = np.abs(out[latent.SWAY])
     under = into[:, None]
     capped = np.where(np.isnan(caps), 1.0, np.minimum(1.0, np.nan_to_num(caps) / np.maximum(sway, 1e-9)))

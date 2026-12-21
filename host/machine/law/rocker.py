@@ -3,7 +3,7 @@
     tip, tipping, tipped = rocker.rocks(rock, rate, acc)    # each sole's pitch as the robot's rock has it
     damped = rocker.settles(kp, kd)                         # a swinging sole's pitch's damping, its landing's
     fold, short = rocker.folds(off, loads, bent)            # a knee's fold before its swing, rad and m
-    rocked, flatten, pin, round, reach = rocker.heels(sole, hips, floor, long, short, off, tip, stance, stepping, was, dt, ground)
+    rocked, flatten, pin, round, reach = rocker.heels(sole, hips, floor, long, short, off, tip, stance=stance, stepping=stepping, was=was, dt=dt, ground=ground, grip=grip)
     level = rocker.pitched(ground)                          # the floor's pitch as the robot's soles take it
 
 Arrays in, arrays out and no branch (tests/test_ortho.py); `machine.law.impedance` renders with it, the
@@ -48,7 +48,7 @@ def folds(off, loads, bent):
     return fold, (THIGH + SHANK) * (libm.cos(0.5 * bent) - libm.cos(0.5 * (bent + fold)))
 
 
-def heels(sole, hips, floor, long, short, off, tip, *, stance, stepping, was, dt, ground):
+def heels(sole, hips, floor, long, short, off, tip, *, stance, stepping, was, dt, ground, grip=1.0):
     """A standing sole's turn about the edge it stands on, striding: (the heel's rise asked,
     rad; its turn's acceleration, rad/s^2; how far it stands on an edge, 1 its ball and -1 its
     heel; its middle's acceleration round that edge, the robot's way's frame (2, 3); the hip's height over
@@ -71,10 +71,11 @@ def heels(sole, hips, floor, long, short, off, tip, *, stance, stepping, was, dt
     hip = hips - ball[:, 0]
     high = floor + ANKLE_H + long - DIP_M - ball[:, 1]
     lever = libm.hypot(hip * BALL - high * ANKLE_H, hip * ANKLE_H + high * BALL)
+    heel_max = HEEL_RAD * (0.0625 + (1.0 - 0.0625) * clip((grip - 0.25) / 0.25, 0.0, 1.0))
     need = clip(libm.arctan2(-(hip * ANKLE_H + high * BALL), hip * BALL - high * ANKLE_H) + libm.arccos(clip(
         (libm.sq(long - short) - hip * hip - high * high - BALL * BALL - ANKLE_H * ANKLE_H) / (2.0 * lever),
         -1.0, 1.0)),
-        0.0, HEEL_RAD) * clip(hip / BALL, 0.0, 1.0)
+        0.0, heel_max) * clip(hip / BALL, 0.0, 1.0)
     rocked, lean = np.maximum(off * np.maximum(tip, 0.0), need), tilt - pitched(ground)
     flatten = stepping * stance * (FLAT_K * (rocked - lean)
                                    + CONTACT_K * clip((rocked - was) / dt, -HEEL_RAD_S, HEEL_RAD_S))
