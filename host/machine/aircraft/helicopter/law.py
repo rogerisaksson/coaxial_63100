@@ -1,6 +1,8 @@
 """The helicopter's SO(3) law: its attitude, its signed collective, its tail; its observer's."""
 import math
 
+from machine import libm
+
 from machine.aircraft import aerokin, quad, so3_pack as P
 from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC_M, FOOT_M, GOV_RAD_S, GRAVITY,
                                                   IDLE_RAD_S, INERTIA, JERK, K_CYC, K_TAIL, K_THRUST, MASS_KG, RHO,
@@ -9,10 +11,10 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   TICTOC_RAD, W_TOP, WO_TURN, WO_WIND, YAW_KD, YAW_KP, CLEAR_LOOK_S,
                                                   CLEAR_MARGIN_M, DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M,
                                                   inflow_v0, rotor_drag, rotor_edge, rotor_thrust)
-from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, mat_mul,
-                                             flip_sense, jerked, learnt, plain, plan_hold, quick, rot_x, sensed_error,
+from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed,
+                                             flip_sense, jerked, learnt, plain, plan_hold, quick, sensed_error,
                                              smooth_target, travel,
-                                             so3_error, so3_torques, step_hold, stunt_step, turn_heading)
+                                             so3_error, so3_torques, step_hold, stunt_step, turn_heading, hinge, hinged)
 from machine.aircraft.helicopter.observer import observe
 from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
 from machine.aircraft.so3_step import course_bound
@@ -46,7 +48,7 @@ class Core:
         self._mem[:] = 0.0
         self.vel_hat, self.push_hat, self.wind, self.spin_hat, self.turn_hat = ([0.0] * 3 for _ in range(5))
         self.begun, self.flip_ang, self.roll_ang, self.piro_ang, self.tic_phase = False, 0.0, 0.0, 0.0, 0.0
-        self.flip_sense = 0.0
+        self.flip_sense, self.hinge = 0.0, 0.0
         self.a_fed = None
         self.learnt, self.act, self.seen = [0.0] * 15, (0.0, 0.0, 0.0), False
         self.r_prev, self.up_filt, self.w_ff, self.up_pull = None, None, (0.0, 0.0, 0.0), 0.0
@@ -70,9 +72,13 @@ class Core:
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0
         prev_flip = self.flip_ang
         self.flip_ang, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
-        self.flip_sense = flip_sense(self.r_prev is not None, False, self.flip_ang - prev_flip, self.flip_sense)
+        jump = self.flip_ang - prev_flip
+        self.flip_sense = flip_sense(self.r_prev is not None, False, jump, self.flip_sense)
         if self.r_prev is not None:
-            self.r_prev = mat_mul(self.r_prev, rot_x(self.flip_ang - prev_flip))
+            # to or from inverted a half turn about the disc's hinge (`kit.hinge`): about the wing at speed it flipped
+            # up through upright
+            self.hinge = hinge(self.r_prev) if abs(jump) > 0.0 else self.hinge
+            self.r_prev = hinged(self.r_prev, self.hinge, jump)
         a_norm = math.hypot(ax_des, ay_des, az_des) or GRAVITY
         want_up = (sign * ax_des / a_norm, sign * ay_des / a_norm, sign * az_des / a_norm)
         has_r, w_prev = self.r_prev is not None and dt > 1e-6, self.w_ff
@@ -146,7 +152,8 @@ class Core:
         or its burn (`aerokin.climb`), the head held at its boost for the collective to arrest it."""
         f_limit = MASS_KG * reach
         f_des = max(-f_limit, min(f_limit, f_des))
-        er, self.flip_sense = sensed_error(so3_error(turn, r_des), self.flip_sense)
+        er, self.flip_sense = sensed_error(so3_error(turn, r_des), self.flip_sense,
+                                           axis=(libm.cos(self.hinge), 0.0, libm.sin(self.hinge)))
         tau_x, tau_y, tau_z = so3_torques(
             self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), kd=(ATT_KD, YAW_KD, ROLL_KD), a_ff=a_ff, er=er)
         w_top = limits[0] if limits else W_TOP
@@ -178,7 +185,7 @@ class Core:
 
     def _stood(self, law, row, limits, head):
         """The answer on the floor: the drive governed or idling as `row` asks, the turns and the filter cleared."""
-        self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = 0.0
+        self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = self.hinge = 0.0
         self.r_prev, self.up_filt, self.w_ff, self.a_fed = None, None, (0.0, 0.0, 0.0), None
         w_ask = GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
         if limits:

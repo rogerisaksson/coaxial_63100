@@ -6,10 +6,11 @@ that calls them (`tools.cores.bodied`), so branchless all of them.
 import math
 from typing import Any, NamedTuple
 
+from machine import libm
 from machine.aircraft import aerokin, so3_pack as P
 from machine.aircraft.helicopter.kit import SO3, quick
-from machine.aircraft.so3_step import (climb_np, course_bound_np, course_rate, fed_np, flip_sense_np, free_align_rate_np,
-                                       held_flag_np, lean_np, mat_mul, norm3, rot_x, sensed_error, smooth_target_np,
+from machine.aircraft.so3_step import (climb_np, course_bound_np, course_rate, exp_so3, fed_np, flip_sense_np, free_align_rate_np,
+                                       held_flag_np, lean_np, mat_mul, norm3, sensed_error, smooth_target_np,
                                        so3_error, so3_torques_np, spooled_np, step_hold_np, stunt_step_np, turn_heading)
 
 
@@ -45,6 +46,7 @@ class Posed(NamedTuple):
     r_ns: Any
     w_ns: Any
     want_up: Any
+    hinge: Any
 
 
 def course_np(mem, inp, vel, dt, reach, gravity):
@@ -102,6 +104,17 @@ def along_np(mem, inp, vel, at, dt, *, ahead, sp_rot, beside, up_p, doing_p, cle
                    'spot': spot, 'l_speed': l_speed, 'doing': doing}
 
 
+def hinge_np(r):
+    """The angle, rad from the wing toward the nose, of the axis in the frame's wing-nose plane a turn to or from
+    inverted turns `r` about: the plane's line nearest the vertical, the wing where the plane lies level. About the
+    wing whatever the attitude, a helicopter switching to inverted at 21 m/s, its disc near vertical, flipped up
+    through upright and back - 15 rad/s off its reference."""
+    import numpy as np
+    u0, u2 = r[1, 0], r[1, 2]
+    s = np.where(u0 < 0.0, -1.0, 1.0)
+    return libm.arctan2(u2 * s, np.abs(u0) + (1.0 - libm.hypot(u0, u2)))
+
+
 def posed_np(mem, inp, turn, dt, build, *, swing, inv, yaw, rate, acc_des, thrust_acc, stopped):
     """The attitude asked for `acc_des`, m/s^2 - a stunt's, `swing` rad the half of one that rocks, or the smooth
     target's - and the thrust for `thrust_acc` (`Posed`)."""
@@ -113,7 +126,10 @@ def posed_np(mem, inp, turn, dt, build, *, swing, inv, yaw, rate, acc_des, thrus
         osc_hz=build.swing_hz, turn=turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt, through=inp[P.I_THROUGH], kappa=inp[P.I_KAPPA])
     flip_ns, sign = np.where(inv >= 0.5, math.pi, 0.0), np.where(inv >= 0.5, -1.0, 1.0)
     r_prev0 = mem[P.M_RPREV:P.M_RPREV + 9].reshape(3, 3)
-    r_prev_rot = np.where(mem[P.M_HAS_R] > 0.5, mat_mul(r_prev0, rot_x(flip_ns - mem[P.M_FLIP])), r_prev0)
+    jump = flip_ns - mem[P.M_FLIP]                  # to or from inverted: a half turn about the hinge (`hinge_np`)
+    hinge = np.where((np.abs(jump) > 0.0) & (mem[P.M_HAS_R] > 0.5), hinge_np(r_prev0), mem[P.M_HINGE])
+    turned = exp_so3(np.stack([libm.cos(hinge) * jump, 0.0 * jump, libm.sin(hinge) * jump]))
+    r_prev_rot = np.where(mem[P.M_HAS_R] > 0.5, mat_mul(r_prev0, turned), r_prev0)
     a_norm = norm3(acc_des)
     want_up = (sign / np.where(a_norm > 0.0, a_norm, build.gravity)) * acc_des
     r_ns, w_ns = smooth_target_np(mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up,
@@ -125,7 +141,7 @@ def posed_np(mem, inp, turn, dt, build, *, swing, inv, yaw, rate, acc_des, thrus
     f_ns = build.mass * (ax * turn[0, 1] + ay * turn[1, 1] + az * turn[2, 1])
     r_des, w_ff, f_des = np.where(stunt, r_st, r_ns), np.where(stunt, w_st, w_ns), np.where(stunt, f_st, f_ns)
     a_ff = np.where(stunt, np.zeros(3), fed_np(mem, a_ns, stopped | stunt, build.jerk, dt))   # at the actuators' jerk
-    return Posed(r_des, w_ff, a_ff, f_des, stunt, angles, flip_ns, r_prev0, r_ns, w_ns, want_up)
+    return Posed(r_des, w_ff, a_ff, f_des, stunt, angles, flip_ns, r_prev0, r_ns, w_ns, want_up, hinge)
 
 
 def torques_np(mem, turn, spin, turn_hat, posed, reach, build):
@@ -133,7 +149,8 @@ def torques_np(mem, turn, spin, turn_hat, posed, reach, build):
     import numpy as np
     f_des = np.clip(posed.f_des, -build.mass * reach, build.mass * reach)
     sense = flip_sense_np(mem[P.M_HAS_R], posed.stunt, posed.flip_ns - mem[P.M_FLIP], mem[P.M_SENSE])
-    er, sense = sensed_error(so3_error(turn, posed.r_des), sense)
+    er, sense = sensed_error(so3_error(turn, posed.r_des), sense,
+                             axis=(libm.cos(posed.hinge), 0.0, libm.sin(posed.hinge)))
     tau = so3_torques_np(turn, posed.r_des, posed.w_ff, spin, turn_hat, np.array(build.inertia, dtype=float),
                          np.array(build.kp), kd=np.array(build.kd), a_ff=posed.a_ff, er=er)
     return tau, f_des, sense

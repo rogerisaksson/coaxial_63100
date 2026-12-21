@@ -5,6 +5,8 @@ target, the wind and spin observer, the answer.
 """
 import math
 
+from machine import libm
+
 from machine.aircraft import aerobatics, compile as aircraft_compile, grounds
 from machine.aircraft.helicopter import airframe as _heli_af
 from machine.aircraft.helicopter.airframe import GRAVITY, MASS_KG
@@ -319,10 +321,22 @@ def flip_sense(has_r, stunt, jump, sense):
     return (1.0 if jump > 0.0 else -1.0) if has_r and abs(jump) > 0.0 else sense
 
 
-def sensed_error(er, sense):
+def hinge(r):
+    """Scalar twin of `rotor_step.hinge_np`."""
+    u0, u2 = r[1][0], r[1][2]
+    s = -1.0 if u0 < 0.0 else 1.0
+    return libm.arctan2(u2 * s, abs(u0) + (1.0 - libm.hypot(u0, u2)))
+
+
+def hinged(r, hinge_rad, jump):
+    """`r` turned `jump` rad about its own axis `hinge_rad` from the wing toward the nose (`hinge`)."""
+    return mat_mul(r, _exp_so3(libm.cos(hinge_rad) * jump, 0.0, libm.sin(hinge_rad) * jump))
+
+
+def sensed_error(er, sense, axis=(1.0, 0.0, 0.0)):
     """Scalar twin of `so3_step.sensed_error`."""
     ang = math.sqrt((er[0] * er[0] + er[1] * er[1]) + er[2] * er[2])
-    if sense * er[0] < 0.0 and ang > 0.5 * math.pi:
+    if sense * ((er[0] * axis[0] + er[1] * axis[1]) + er[2] * axis[2]) < 0.0 and ang > 0.5 * math.pi:
         sc = 1.0 - math.tau / ang
         er = (er[0] * sc, er[1] * sc, er[2] * sc)
     return er, (0.0 if ang < 0.5 * math.pi else sense)

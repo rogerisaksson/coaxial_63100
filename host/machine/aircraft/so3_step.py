@@ -396,13 +396,13 @@ def flip_sense_np(has_r, stunt, jump, sense):
     return np.where(stunt, 0.0, np.where(turned, np.where(jump > 0.0, 1.0, -1.0), sense))
 
 
-def sensed_error(er, sense):
+def sensed_error(er, sense, axis=(1.0, 0.0, 0.0)):
     """`(er, sense)`: the SO(3) error the long way round where past a quarter turn it points against
-    `sense` about x - a flip goes on the way its reference turned, its angle within 0..pi keeping the
-    tail off the floor - and `sense` cleared once under a quarter turn."""
+    `sense` about `axis` (the turn's hinge, the wing in a flip) - a flip goes on the way its reference turned, its
+    angle within 0..pi keeping the tail off the floor - and `sense` cleared once under a quarter turn."""
     import numpy as np
     ang = norm3(er)
-    back = (sense * er[0] < 0.0) & (ang > 0.5 * math.pi)
+    back = (sense * ((er[0] * axis[0] + er[1] * axis[1]) + er[2] * axis[2]) < 0.0) & (ang > 0.5 * math.pi)
     return (np.where(back, er * (1.0 - math.tau / np.where(ang > 0.0, ang, 1.0)), er),
             np.where(ang < 0.5 * math.pi, 0.0, sense))
 

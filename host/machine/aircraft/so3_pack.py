@@ -19,7 +19,9 @@ M_AFF, M_HAS_AFF = 63, 66
 #: ... and each axis's share of its torque past 1, then its fed-forward turn through the observer's two lags and at rest,
 #: and the observer's turn at rest (`learnt_step.learnt_np`).
 M_GIVE, M_LAG = 67, 70
-MEM_ROTOR = 82
+#: ... and the axis, rad in the wing-nose plane, a turn to or from inverted turns about (`rotor_step.hinge_np`).
+M_HINGE = 82
+MEM_ROTOR = 83
 M_WSLOW, M_GUST2, M_PSLOW = 63, 66, 67
 M_LANDED, M_LAST_ROLL, M_AIRBORNE, M_ROTATED = 70, 71, 72, 73
 M_WINGBORNE, M_WING_AIR, M_FLOOR = 74, 75, 76
@@ -239,12 +241,14 @@ def pack_rotor(core, mv):
         mv[M_HAS_AFF] = 0.0
     for k, value in enumerate(core.learnt):
         mv[M_GIVE + k] = value
+    mv[M_HINGE] = core.hinge
 
 
 def unpack_rotor(core, mv):
     """Unpack a rotary law's fed-forward acceleration from `mv`."""
     core.a_fed = (mv[M_AFF], mv[M_AFF + 1], mv[M_AFF + 2]) if mv[M_HAS_AFF] > 0.5 else None
-    core.learnt[:] = mv[M_GIVE:MEM_ROTOR].tolist()
+    core.learnt[:] = mv[M_GIVE:M_HINGE].tolist()
+    core.hinge = mv[M_HINGE]
 
 
 def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):

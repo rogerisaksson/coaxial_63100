@@ -200,4 +200,4 @@ def step_arrays(mem, inp, out):
                    **rotor_step.angles_np(posed, stopped), **kept, sp_out=sp_out, ctrl_out=ctrl_out, frc_out=frc_out,
                    c=c, s=s, held=held_v, seq=np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0),
                    bound=np.where(stopped, 0.0, bound_f))
-    mem[P.M_SENSE] = np.where(stopped, 0.0, sense)
+    mem[P.M_SENSE], mem[P.M_HINGE] = np.where(stopped, 0.0, sense), np.where(stopped, 0.0, posed.hinge)
