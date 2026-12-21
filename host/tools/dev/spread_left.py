@@ -10,7 +10,7 @@ keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm6
 from tools.dev.suites_named import (CAMERA, CONTROLLER, DAQ_API, DOCKS, ENGRAMS, ERRANDS, FLOOR, GAZE, HOTSWAP,
                                     LEAP, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_GRIP, SIGHT, VECTORIZED,
                                     WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER, VIEWS_KITTY,
-                                    VIEWS_STUTTERS)
+                                    VIEWS_PLANE, VIEWS_STUTTERS)
 from tools.dev.suites_views import DRAWN
 
 #: The platforms beside the reference (`tools.dev.spread`): arm64 Linux, the robot's C for SVE2; arm64 macOS, NEON;
@@ -66,6 +66,8 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
         VIEWS_DEMO: ("the rotor demo's switches spend 18.3 %% of their margin where 20 is asked, %s" % _THREE,
                      "the page's switches timed on that runner"),
         VIEWS_JITTER: ("the beat's hand-off timed past its grace %s (54.13)" % _THREE, 'the beat timed on that runner'),
+        VIEWS_PLANE: ("a terminal stalled 0.5 s at its second frame let 25 of the 30 beats draw where fewer are asked, %s "
+                      '(seed 1169, run 50718411459)' % _THREE, 'the beats timed on that runner'),
         DAQ_API: ("the sweep's stamps span 0.1987 s of the wall where the check asks the sweep's count's; %s" % _THREE,
                   "the front door's clock against the wall traced there"),
         HOTSWAP: ('the prefetch core pins no library on macOS (pinned_libs 0, two asked)',
