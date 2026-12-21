@@ -27,6 +27,9 @@ OUT = os.path.join(REPO, 'build', 'hosttest')
 # The warnings the firmware build puts on the portable cores; a call with no declaration in scope an error, as in
 # every firmware target (MISRA C:2012 Rule 17.3, held by the compiler: docs/MISRA.md).
 FLAGS = ['-std=c11', '-O1', '-Wall', '-Wextra', '-Wconversion', '-Wshadow', '-Werror=implicit-function-declaration']
+#: Windows: MinGW's GCC lays a 32-byte vector on a stack it keeps at 16 (GCC PR 54412), an aligned move to it a fault
+#: (rs_cell_finish at -O0, every second call); every vector move assembled unaligned, as fast where the data is aligned.
+UNALIGNED = ['-Wa,-muse-unaligned-vector-move'] if os.name == 'nt' else []
 
 #: The robot's cores' targets by name (COAXIAL_ISA), each one's flags: AVX over x86-64-v2 (a Sandy Bridge's),
 #: FMA3 over AVX (`-mfma`, Piledriver/Haswell+), AVX2 as x86-64-v3, AVX-512 as x86-64-v4 (nothing contracted
@@ -235,7 +238,7 @@ def build(cc, sources, includes, name, extra=()):
     own (`_apart`), what of `extra` is the linker's put to them once they are all."""
     os.makedirs(OUT, exist_ok=True)
     lib = os.path.join(OUT, name + ('.dll' if os.name == 'nt' else '.so'))
-    flags = [] if os.name == 'nt' else ['-fPIC', '-pthread']    # a .so on Linux; mingw warns on it
+    flags = UNALIGNED + ([] if os.name == 'nt' else ['-fPIC', '-pthread'])    # a .so on Linux; mingw warns on it
     inc = [item for path in includes for item in ('-I', path)]
     gcov = (GCOV + [CONDITIONS] * conditioned(cc)) if os.environ.get(GCOV_VAR) else []
     extra = list(extra)
@@ -282,6 +285,7 @@ def library_path(sources, includes, name, extra=(), heads=None):
     digest = hashlib.sha1(' '.join(os.path.normcase(flag) if os.path.isabs(flag) else flag
                                    for flag in FLAGS + list(extra)).encode())
     digest.update(str(bool(os.environ.get(GCOV_VAR))).encode())
+    digest.update(' '.join(UNALIGNED).encode())
     digest.update((host() if any(flag.endswith('=native') for flag in extra) else '').encode())
     for path in sources:
         with open(path, 'rb') as f:

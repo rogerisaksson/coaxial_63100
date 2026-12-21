@@ -319,9 +319,29 @@ def test_way_and_vision_cores_vectorize_across_targets(report, _c):
                  % (total_loops, len(tgts)))
 
 
+def test_no_vector_move_asks_an_aligned_stack(report, _c):
+    """On Windows MinGW's GCC lays a 32-byte vector on a stack it keeps at 16 (GCC PR 54412), and an aligned move
+    to it faults: at -O0 under --coverage rs_cell_finish crashed every second call. Every core is assembled with its
+    vector moves unaligned (build.UNALIGNED), so the raster core holds vector moves and not one of them aligned."""
+    if os.name != 'nt':
+        return
+    import subprocess
+    from tools.cores import build, raster
+    raster.library()
+    objdump = re.sub(r'gcc(\.exe)?$', r'objdump\1', build.find_cc() or '', flags=re.I)
+    told = subprocess.run([objdump, '-d', '--no-show-raw-insn', build.library_path(raster.SOURCES, [], 'raster',
+                                                                                   raster.FLAGS)],
+                          capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
+    aligned = len(re.findall(r'\tvmov(?:aps|apd|dqa(?:32|64)?)\s', told))
+    unaligned = len(re.findall(r'\tvmov(?:ups|upd|dqu(?:8|16|32|64)?)\s', told))
+    report.check('no vector move of a Windows core asks its stack aligned (GCC PR 54412)', aligned == 0 and unaligned > 0,
+                 '%d aligned, %d unaligned' % (aligned, unaligned))
+
+
 ROSTER = (test_no_function_loses_a_vectorised_loop, test_nothing_is_contracted,
           test_the_reader_bites, test_ux_raster_cores_vectorize_across_targets,
-          test_workstation_ux_builds_native_simd, test_way_and_vision_cores_vectorize_across_targets)
+          test_workstation_ux_builds_native_simd, test_way_and_vision_cores_vectorize_across_targets,
+          test_no_vector_move_asks_an_aligned_stack)
 
 
 def main(argv=None):
