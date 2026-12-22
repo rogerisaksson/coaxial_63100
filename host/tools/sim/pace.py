@@ -392,8 +392,18 @@ def _clocked(name, args, ticked):
     print(line, flush=True)
 
 
+def _crowded():
+    """What a profile says first where the desk has more taken than the cores a batch may use (`ledger`), else
+    None: sampled there the hot loop ran under x0.2 for x1.1 on a quiet desk, its late passes the desk's."""
+    from tools.dev import background, bookings, census
+    taken, room = bookings.tally()[0], census.physical_cores() - background.kept()
+    return None if taken <= room else ('the desk is busy, %d taken of %d cores: this profile\'s shares hold, its pace '
+                                       'and its late passes do not (run_tests.py --ledger)' % (taken, room))
+
+
 def _profiled(name, args, ticked):
     """An errand paced under the sampler: the functions by own and by inclusive share, the late ticks, the errand's line."""
+    _printed(filter(None, [_crowded()]))
     line, own, inclusive, n = sampler.sampled(lambda: paced(name, args.here, args.blind, ticked),
                                               lambda: not SHUT.is_set() and WARM.is_set() != COLD[0], ticks.sampled)
     for title, counts in (('own', own), ('inclusive', inclusive)):
