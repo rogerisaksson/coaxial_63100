@@ -341,6 +341,28 @@ def test_a_house_run_is_parted_and_read_beside_another_tree(report):
                  and 'walk/turn -1.00' in lines[1] and '(0.5 0.8 0.0) ok->fell' in lines[2], '\n'.join(lines))
 
 
+def test_a_house_runs_way_is_told_by_its_twists(report):
+    """The house bench's way of an errand (`house_way.read`), on passes laid by hand: a spin setting off, an arc, a
+    spin again, a stand; none of it read out of the walk."""
+    import math
+    from tools.sim import house_way
+    way = house_way.begun()
+    passes = [(0.0, 'walk', (0.0, 0.0, 0.7), 0.0, 0.0), (1.0, 'walk', (0.0, 0.0, 0.7), 0.0, 0.5),
+              (2.0, 'walk', (0.5, 0.0, 0.2), 0.0, 1.0), (3.0, 'walk', (0.0, 0.0, -0.7), 0.4, 1.0),
+              (4.0, 'walk', (0.0, 0.0, 0.0), 0.4, 0.8), (5.0, 'turn', (0.0, 0.0, 0.7), 0.4, 0.8),
+              (6.0, 'turn', (0.0, 0.0, 0.7), 0.4, 0.0)]
+    for t, phase, twist, z, yaw in passes:
+        house_way.read(way, {'t': t, '_errand': {'phase': phase}, 'asked': twist}, (0.0, z), yaw)
+    told = house_way.told(way)
+    report.check('a way told: its seconds a kind, the set-off\'s spin, its spins, its path and its turn, the walk\'s alone',
+                 told == {'spin': 2.0, 'arc': 1.0, 'straight': 0.0, 'stood': 1.0, 'setoff': 1.0, 'spins': 2, 'path': 0.4,
+                          'turned': round(math.degrees(1.2))}, str(told))
+    runs = [['--one', '0.5', '0.2', '0.0', 'sit_chair']]
+    line = house_way.mean_ways(runs, [{'result': 'ok', 'way': told}], 'sit_chair')
+    report.check('a verb\'s mean way a line', line.startswith('sit_chair way (1): spin 2.00, arc 1.00')
+                 and line.endswith('set off spinning 1'), line)
+
+
 ROSTER = [test_hof_scaling_axiom_strips_dimensions,
           test_temporal_rigidity_capture_point_phase,
           test_so3_geodesic_distance_lie_log_map,
@@ -351,7 +373,8 @@ ROSTER = [test_hof_scaling_axiom_strips_dimensions,
           test_initiation_gates_reject_swaying_baby_steps_and_stiff_arms,
           test_limping_and_transition_artifacts_rejected,
           test_a_take_is_drawn_a_strip_and_its_poses_a_row,
-          test_a_house_run_is_parted_and_read_beside_another_tree]
+          test_a_house_run_is_parted_and_read_beside_another_tree,
+          test_a_house_runs_way_is_told_by_its_twists]
 
 
 def main():

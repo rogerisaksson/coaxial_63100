@@ -3,6 +3,7 @@
     w = house_watch.Watch(x, z, yaw)        # the robot's session laid there in the lodge, stepped half a second
     w.go(seconds, until)                    # stepped on, to its fall or `until(w)`
     w.spasm(), w.phases, w.bumps, w.stops   # what a run's line tells (`tools/sim/house.py`)
+    w.way                                   # its way as told (`house_way`)
 
 Each joint group's fastest swing (deg/s), widest sweep (deg) and the seconds the robot's master bus held it;
 the robot's errand's phase and its doing as they change, with its place; what of the robot's
@@ -12,6 +13,8 @@ the robot's speed along and across its heading, what steered it the half second 
 """
 import collections
 import math
+
+from tools.sim import house_way
 
 #: The furniture the robot's bumps are counted on, and the lodge's own boxes that are not.
 FURNITURE = ('seat', 'back', 'chair_leg', 'bed', 'table', 'lamp', 'loft', 'stair')
@@ -52,6 +55,7 @@ class Watch:
         self.robot_own = {i for i in range(m.ngeom) if int(m.geom_bodyid[i]) > 0 and i not in self.furn and not named(m, i, SCENERY)}
         self.last, self.read, self.fast, self.lo, self.hi, self.when, self.held = None, -1.0, {}, {}, {}, {}, {}
         self.phases, self.bumps, self.stops = [], {}, []
+        self.way = house_way.begun()
         self.steered = collections.deque(maxlen=int(FLIPS_S / EVERY_S))
         self.trace: list | None = None
         self.driven = [JOINTS[j] for j in self.g['joints']]
@@ -61,6 +65,7 @@ class Watch:
     def go(self, seconds, until=None):
         """`seconds` of passes, or to the robot's fall or `until(self)`: whether `until` came."""
         from machine.process import sprung, worker
+        from machine.senses import edge
         g, t0 = self.g, self.g['t']
         while g['t'] - t0 < seconds and self.s['fallen_at'] is None:
             worker.stepped(self.s)
@@ -68,6 +73,7 @@ class Watch:
             er = g.get('_errand') or {}
             tag = '%s/%s' % (er.get('phase'), sprung.doing(g))
             q = self.world.data.qpos
+            house_way.read(self.way, g, (float(q[0]), float(q[2])), float(edge.yaw(g['sense'])))
             fresh = not self.phases or self.phases[-1][1] != tag
             self.stops += [self._stopped(tag)] if fresh and tag.endswith('/brake') else []
             self.phases += [(round(g['t'], 2), tag, round(float(q[0]), 2), round(float(q[2]), 2))] if fresh else []

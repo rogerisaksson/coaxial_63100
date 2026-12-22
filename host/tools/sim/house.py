@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools.sim import RUN_S
 from tools.sim.house_pairs import mean_parts, paired
 from tools.sim.house_watch import FURNITURE, Watch, named
+from tools.sim.house_way import mean_ways, told as way_told
 from tools.sim.told import WALK
 
 #: Each verb's goal, the rise said after it held REST_S, the seconds it may take and its rise may (from the bed's
@@ -204,7 +205,7 @@ def _came_to(w, t0, lies, well):
     parts, stunt = phase_parts(w.phases, t0)
     lain, on = (getattr(w, 'lain', None), getattr(w, 'on', None)) if lies else (None, None)
     return dict(fell=fell, spasm=w.spasm(), bumps=w.bumps, phases=w.phases[-12:], stops=w.stops, parts=parts, stunt=stunt,
-                lain=lain, on=on, result='fell' if fell is not None else 'ok' if well else 'short')
+                way=way_told(w.way), lain=lain, on=on, result='fell' if fell is not None else 'ok' if well else 'short')
 
 
 def one(x, z, yaw, verb, said=False, rise=False, trace=False, *, record=None):
@@ -316,6 +317,16 @@ def _spasmed(row, bound):
             if n in SPASM and fast > bound.get(n, (math.inf,))[0]]
 
 
+def _summed(args, runs, rows):
+    """The runs' sums told: each verb's mean parts and way with --parts, the runs beside another tree's with --against."""
+    verbs = sorted({a[4] for a in runs})
+    if args.parts:
+        print('\n'.join(told(runs, rows, verb) for told in (mean_parts, mean_ways) for verb in verbs), flush=True)
+    if args.against:
+        others = _relayed(runs, os.path.join(os.path.abspath(args.against), 'host', 'tools', 'sim', HERE))
+        print('\n'.join(paired(runs, rows, others)), flush=True)
+
+
 def _swept(args):
     """The runs on the relay, told: how many came to what, those short, fallen or spasmed, their parts, another tree's."""
     runs = _runs(args)
@@ -329,13 +340,8 @@ def _swept(args):
     for spasm, r in zip(spasms, rows):
         if r.get('result') not in unsaid or spasm:
             print(json.dumps(dict(r, spasms=spasm)), flush=True)
-    if args.docks:
-        return
-    if args.parts:
-        print('\n'.join(mean_parts(runs, rows, verb) for verb in sorted({a[4] for a in runs})), flush=True)
-    if args.against:
-        others = _relayed(runs, os.path.join(os.path.abspath(args.against), 'host', 'tools', 'sim', HERE))
-        print('\n'.join(paired(runs, rows, others)), flush=True)
+    if not args.docks:
+        _summed(args, runs, rows)
 
 
 def main(argv=None):
