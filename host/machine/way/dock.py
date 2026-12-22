@@ -144,12 +144,25 @@ def _dock_obstructions(things, floor, box=None):
     return out
 
 
+#: The things last sifted for a turn's clearance (`_turn_things`): those things, their floor, what was kept of them.
+_TURN_THINGS: list = [None, None, None]
+
+
+def _turn_things(things, floor):
+    """`_dock_obstructions` of `things` over `floor`, sifted once a look: the robot's things are the same list from
+    one look to the next and its turn is asked each pass it settles - sifted anew each, 0.3 ms of a 0.36 ms ask on
+    its eyes' hundred things."""
+    if _TURN_THINGS[0] is not things or _TURN_THINGS[1] != floor:
+        _TURN_THINGS[:] = things, floor, _dock_obstructions(things, floor)
+    return _TURN_THINGS[2]
+
+
 def turns(g, at, heading, to, first):
     """The way (+1 left, -1 right) the robot's turn in place from `at` (x, z) facing `heading` onto `to`
     leaves its things its skin and its own end's spread, its sweep as measured from a walk's
     stop, `first` tried first; 0 where neither does."""
     floor = _floor(g)
-    obst = _dock_obstructions(g['things'], floor)
+    obst = _turn_things(g['things'], floor)
     fits = {w: _gap(obst, at, heading, w, d, floor) >= wayfinder.MARGIN + footprint.spread(d, w)
             for w, d in ways(heading, to)}
     return next((w for w in (first, -first) if fits.get(w, False)), 0.0)

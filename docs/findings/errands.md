@@ -179,6 +179,29 @@ error stopped the robot to spin.
   robot still stops at its stage, turns in place onto its dock and treads back:
   8-13 s of each errand.
 
+- The bench's spot at (-2.5, -1.0) is the lamp's own place: the robot was laid
+  standing in it, told to spin and held 40 s - 9 of the bench's 13 shorts and
+  3 of its 8 falls. The lamp counted as furniture (`house_watch.furnished`),
+  27 spots are left, 108 starts a verb; over two ensembles of them (headings
+  as laid and turned 0.5 rad, 648 starts) 641 end well, 6 fall, 1 is short:
+  two falls within 3 s of setting off and three at a brake, each where the
+  twist told crosses from one gait to another.
+- The door's slant (above), its cause: inside the door's cone the aim is the
+  throat, so the way is a straight slant that meets the stage's depth on the
+  cone's edge, 0.27 m aside a tolerance of 0.17, neither on its track nor
+  flowing in. The aim led onto the dock's normal no nearer than the stage:
+  that errand 33.5 -> 11.9 s and the door's errands 2.5 s sooner in the mean
+  (155 sooner, 62 later of 317), but of 324 starts 322 -> 319 out, fell 2 ->
+  4, short 0 -> 1. Not kept.
+- An arc swung on the side the robot turns to where the room round it fits
+  none (a circle clear by its radius, its centre abeam): set off spinning 168
+  -> 98 of 646, no sooner at the stunt (+0.47, +0.14, -0.32 s), fell 6 -> 9.
+  Not kept: the spins left stand where the turn has no room.
+- The robot's turn onto its dock asked each pass it settles (`dock.turns`)
+  sifted its hundred things anew each time, and the swirl of a straight leg
+  likewise: sifted once a look, the turn's ask 0.36 -> 0.20 ms on the robot's
+  eyes, the errands' passes the same bits.
+
 ## The stage at the budget
 
 `route.staged` took the middle of the first free run along the dock's normal:

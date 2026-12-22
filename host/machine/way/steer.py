@@ -82,18 +82,30 @@ def swirl(g, at, along, slot=-1):
     things = g.get('things') or ()
     if not things:
         return 0.0
-    affordance, classes, figure, voxels, gain = _swirl_mods()
+    affordance, _classes, figure, _voxels, gain = _swirl_mods()
     at, ahead_at, total = (float(at[0]), float(at[1])), (libm.sin(along), libm.cos(along)), 0.0
-    for t in things:
-        if len(t) < 4 or (len(t) > 4 and int(t[4]) == slot):
-            continue
-        if t[0] in classes.SHELL or t[0] in ('door', 'slope'):
-            continue
-        if not (float(t[1][1]) + float(t[2][1]) > voxels.STAND_M[0]
-                and float(t[1][1]) - float(t[2][1]) < voxels.STAND_M[1]):
-            continue
+    for t in _swirled(things, slot):
         total += _dipole(t, at, ahead_at, figure, affordance.footprint, gain)
     return max(-gain, min(gain, total))
+
+
+#: The things last sifted for the swirl (`_swirled`): those things, the errand's slot, the ones a way bows round.
+_SWIRLED: list = [None, None, ()]
+
+
+def _swirled(things, slot):
+    """Those of `things` the robot's way bows round, in their order: none of its errand's `slot`, of its room's shell,
+    a door or a slope, nor out of its standing band - sifted once a look, not each pass of a straight leg (the robot's
+    things are the same list from one look to the next)."""
+    if _SWIRLED[0] is not things or _SWIRLED[1] != slot:
+        _affordance, classes, _figure, voxels, _gain = _swirl_mods()
+        _SWIRLED[:] = things, slot, [
+            t for t in things
+            if len(t) >= 4 and not (len(t) > 4 and int(t[4]) == slot)
+            and t[0] not in classes.SHELL and t[0] not in ('door', 'slope')
+            and float(t[1][1]) + float(t[2][1]) > voxels.STAND_M[0]
+            and float(t[1][1]) - float(t[2][1]) < voxels.STAND_M[1]]
+    return _SWIRLED[2]
 
 
 def _away(a, b):
