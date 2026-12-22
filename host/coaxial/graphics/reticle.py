@@ -218,12 +218,9 @@ def overlays(pose, m, cam, centre, width, height, reach, *, gate=None, field=Non
     taken = set(inset) if inset else set()
     at = pose['at']
     vel = pose.get('vel')
-    course = gate is not None
-    # On the course (chase camera riding with the craft) stream relative airspeed; in spectator view show ambient wind.
-    flow_vel = vel if course else None
     back_props = (horizon_band(m, cam)
                   + ground_effect(at, m, cam, centre, clock=clock)
-                  + wind_streaks(wind, clock, centre, reach, m, cam, vel=flow_vel, course=course))
+                  + wind_streaks(wind, clock, centre, reach, m, cam, vel=vel))
     c_mid = compass_mid(width, taken, (1, 2))
     c_row = 1 if (c_mid is not None and any((0, c) in taken for c in range(c_mid - 4, c_mid + 5))) else 0
     c_over = compass_tape(at, m, width, height, gate=gate, field=field, taken=taken, row=c_row)

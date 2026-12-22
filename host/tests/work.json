@@ -129,6 +129,7 @@
  "test_vault.py": 27.2,
  "test_vectorized.py": 351.8,
  "test_verified.py": 2.1,
+ "test_views_air.py": 3.0,
  "test_views_apps.py": 154.3,
  "test_views_atlas.py": 158.8,
  "test_views_bared.py": 23.5,

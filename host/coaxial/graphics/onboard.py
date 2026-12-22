@@ -11,7 +11,7 @@ import functools
 import math
 from typing import Any
 
-from coaxial.graphics import inset, scenery
+from coaxial.graphics import air_marks, inset, scenery
 from coaxial.graphics.engine import fine
 from coaxial.graphics.lit import project
 from coaxial.graphics.lit_cells import FLOOR_INK
@@ -33,20 +33,8 @@ APART = 3.0
 #: pitch and roll in steps of this, rad, so many a rad.
 HORIZON_RAD, AIR_STEP_RAD, AIR_STEPS = 0.3, 0.005, 200.0
 
-#: The streaks: the speed they start at and how far on it they are whole, m/s; the box about the eye they stand in, across
-#: and up, m; one's length, at rest, for each m/s and the most; the most of them and their number's curve; their ink, at
-#: the least and what speed adds.
-STREAK_FROM_MS, STREAK_SPAN_MS, BOX_M, BOX_UP_M = 1.6, 7.4, 7.2, 4.8
-STREAK_M, STREAK_S, STREAK_MOST_M, STREAKS_MOST, STREAKS_POW = 0.50, 0.120, 1.75, 20, 1.15
-STREAK_INK, STREAK_INK_MORE = 0.05, 0.42
-#: Pure airspeed radial streak tint and 30 deterministic 3D world-wrapped particle seeds for the gimbal.
-SPEED_INK = (92, 148, 164)
-_SPEED_SEEDS = tuple(
-    (((k * 0.61803398875) % 1.0),
-     ((k * 0.32471795724 + 0.23) % 1.0),
-     ((k * 0.22074408460 + 0.59) % 1.0))
-    for k in range(1, 31)
-)
+#: The speed's lines (`air_marks`) stand in a box this far across about the lens, m.
+BOX_M = 7.2
 
 
 @functools.lru_cache(maxsize=None)
@@ -113,34 +101,17 @@ def scene_cached(gate, has_line, ways, field):
     return np.vstack([floor, ends]), pitch, all_inks, palette
 
 
-def _speed_streaks(eye, vel, m, cam, centre):
-    """Nonlinear pure-airspeed 3D radial streaks (no ambient wind): silent at hover/creep, crisp at speed."""
-    if vel is None:
-        return None, None
-    vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
-    speed = math.hypot(vx, vy, vz)
-    if speed < STREAK_FROM_MS:
-        return None, None
+def _speed_lines(eye, vel, m, cam, centre):
+    """The lens' own speed's lines about `eye`, a plane an ink (`air_marks.marks`'s but the gusts'); None with none."""
+    got = air_marks.marks(None, vel, 0.0, eye, BOX_M / air_marks.BOX_OF, (m, cam, centre))
+    return None if got is None else got[0][air_marks.GUST + 1:]
+
+
+@functools.lru_cache(maxsize=None)
+def _shares():
+    """The lines' inks' shares, laid against their planes cut into cells."""
     from coaxial.model.blocks import numpy as np
-    u = min(1.0, (speed - STREAK_FROM_MS) / STREAK_SPAN_MS)
-    intensity = u ** 1.50
-    ex, ey, ez = float(eye[0]), float(eye[1]), float(eye[2])
-    box, box_y = BOX_M, BOX_UP_M
-    half = 0.5 * box
-    y_lo = max(0.25, ey - 0.5 * box_y)
-    length = min(STREAK_MOST_M, STREAK_M + STREAK_S * speed)
-    dx, dy, dz = -vx / speed * length, -vy / speed * length, -vz / speed * length
-    count = max(4, min(STREAKS_MOST, int(round(4 + 16 * (u ** STREAKS_POW)))))
-    segs = []
-    for su, sv, sw in _SPEED_SEEDS[:count]:
-        px = ex + ((su * box - ex) % box) - half
-        py = y_lo + ((sv * box_y - y_lo) % box_y)
-        pz = ez + ((sw * box - ez) % box) - half
-        segs.extend(((px, py, pz), (px + dx, py + dy, pz + dz)))
-    ys, xs, _w, _which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
-    if not len(ys):
-        return None, None
-    return ys, xs, STREAK_INK + STREAK_INK_MORE * intensity
+    return np.array(air_marks.SPEED_SHARES)[:, None, None, None, None]
 
 
 #: Optical nose-camera OSD crosshair ink (subdued Nostromo lens cyan-ash, yields to scenery).
@@ -393,14 +364,12 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None,
     sharp_cells = np.zeros((HIGH, WIDE), bool)
     if len(ys):
         sharp_cells[ys // DOTS_Y, xs // DOTS_X] = True
-    # Lay subtle pure-airspeed streaks behind scenery edges so gates and terrain stay crisp.
-    sp = _speed_streaks(eye, vel, m, cam, centre)
-    if sp[0] is not None:
-        sy, sx, gain = sp
-        dots[sy, sx] = True
-        s_rgb = np.asarray(SPEED_INK, float)
-        sr, sc = sy // DOTS_Y, sx // DOTS_X
-        ink[sr, sc] = ground[sr, sc] + (s_rgb - ground[sr, sc]) * (round(gain * 16.0) / 16.0)
+    # The speed's lines lie behind the scenery's edges, so gates and terrain stay crisp.
+    lines = _speed_lines(eye, vel, m, cam, centre)
+    if lines is not None:
+        dots |= lines.any(axis=0)
+        lit_ = (lines.reshape(-1, HIGH, DOTS_Y, WIDE, DOTS_X) * _shares()).max(axis=(0, 2, 4))
+        ink += (np.asarray(air_marks.SPEED_INK, float) - ground) * lit_[..., None]
     # Apply camera-shutter optical-flow motion blur into vacated background cells when moving fast.
     b_gain, eye_back, aim_back = _blur_shutter(eye, aim, field, vel, clock)
     if b_gain > BLUR_FROM and eye_back is not None:

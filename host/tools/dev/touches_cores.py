@@ -77,6 +77,8 @@ CORES = (
     ('host/tools/cores/raster_prop.c',         (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_tty.py',         (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_strokes.c',      (STRUCTURE, RENDER, PAINT, *VIEWS)),
+    ('host/tools/cores/raster_air.py',         (STRUCTURE, RENDER, PAINT, *VIEWS)),
+    ('host/tools/cores/raster_air.c',          (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_ground.c',       (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_sort.h',         (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_board.py',       (STRUCTURE, RENDER, PAINT, *VIEWS)),

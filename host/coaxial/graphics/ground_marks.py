@@ -4,16 +4,15 @@ Each returns `props` for `coaxial.graphics.lit.braille`, the drop line its heigh
 """
 import math
 
-from coaxial.graphics import scenery
+from coaxial.graphics import air_marks, scenery
 from coaxial.graphics.lit import BLEND, project
 from coaxial.graphics.raster import DOTS_X, DOTS_Y
 
-#: Nostromo tactical overlay inks (RGB): deep amber base, copper wake, wave crest, subtle airflow.
+#: Nostromo tactical overlay inks (RGB): deep amber base, copper wake, wave crest.
 DROP_INK = (78, 52, 16)
 DROP_WAKE_INK = (132, 86, 22)
 DROP_CREST_INK = (198, 132, 32)
 DROP_TAG_INK = (146, 110, 44)
-WIND_INK = (44, 102, 118)
 HORIZON_INK = (26, 62, 70)
 HORIZON_MIST_INK = (16, 40, 48)
 
@@ -38,15 +37,6 @@ WAVE_FROM, WAVE_RUN, WAVE_IN, WAVE_OUT = 0.14, 1.38, 0.18, 0.28
 CREST_BEHIND, CREST_AHEAD, WAKE_BEHIND = 0.08, 0.06, 0.28
 #: ... its shimmer: the middle, the swing, its rate, rad/s, and what bends that, how far, rad, at what rate.
 GLOW, GLOW_SWING, GLOW_RATE, GLOW_BEND, GLOW_BEND_RATE = 0.95, 0.05, 14.0, 1.1, 4.7
-#: The wind's streaks: the air's speed they start at and how far on it they are whole, on a course and off it, m/s; the box
-#: they stand in, across and up, the least, m, and by the view's reach and by that; the lowest they stand, m.
-WIND_FROM, WIND_SPAN_COURSE, WIND_SPAN = 0.75, 9.25, 6.25
-BOX_LEAST_M, BOX_OF_REACH, BOX_UP_LEAST_M, BOX_UP_OF, WIND_LOW_M = 5.8, 2.15, 3.6, 0.62, 0.30
-#: ... one's length, m, at rest, for each m/s and the most; how many at the most, and their number's curve; their ink, the
-#: least and what the speed adds; the second of each pair off a course.
-WIND_LONG_M, WIND_LONG_S_COURSE, WIND_LONG_S, WIND_LONG_MOST_COURSE, WIND_LONG_MOST = 0.68, 0.135, 0.145, 1.95, 1.80
-WINDS_COURSE, WINDS, WINDS_POW = 22, 24, 1.15
-WIND_INK_LEAST, WIND_INK_COURSE, WIND_INK_FREE = 0.14, 0.76, 0.80
 #: The far ground the horizon is told by stands this far either side of the view, rad.
 HORIZON_RAD = 0.35
 #: The footprint: how far under the ground it still shows, m, its fading's curve, its ink, the least and what nearness adds.
@@ -63,15 +53,6 @@ _QUAD_ARCS = tuple(
     for k in range(QUAD_CHORDS)
     for a0, a1 in ((42.0 * k / QUAD_CHORDS, 42.0 * (k + 1) / QUAD_CHORDS),)
 )
-
-#: Deterministic 3D airflow/speed seed points in [0, 1)^3 (golden-ratio Halton sequence, 36 particles).
-_SEEDS = tuple(
-    (((k * 0.61803398875) % 1.0),
-     ((k * 0.32471795724 + 0.17) % 1.0),
-     ((k * 0.22074408460 + 0.41) % 1.0))
-    for k in range(1, 37)
-)
-
 
 def pack_rgb(rgb):
     return (int(rgb[0]) << 16) | (int(rgb[1]) << 8) | int(rgb[2])
@@ -161,46 +142,9 @@ def drop_line(at, m, cam, centre, width, height, taken=(), *, clock=0.0):
     return props, overlay
 
 
-def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, *, course=False):
-    """Elongated 3D wind and airspeed streamlines driven nonlinearly by relative airflow (`wind - vel`):
-    silent in calm air, whisper-faint at slow drift, and sleek sweeping filaments in brisk wind or speed."""
-    if wind is None and vel is None:
-        return []
-    from coaxial.model.blocks import numpy as np
-    wx, wy, wz = (float(wind[0]), float(wind[1]), float(wind[2])) if wind is not None else (0.0, 0.0, 0.0)
-    vx, vy, vz = (float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else (0.0, 0.0, 0.0)
-    rx, ry, rz = wx - vx, wy - vy, wz - vz
-    rel_speed = math.hypot(rx, ry, rz)
-    if rel_speed < WIND_FROM:
-        return []
-    u = min(1.0, (rel_speed - WIND_FROM) / (WIND_SPAN_COURSE if course else WIND_SPAN))
-    intensity = u ** 1.50
-    box = max(BOX_LEAST_M, BOX_OF_REACH * float(reach))
-    half = 0.5 * box
-    box_y = max(BOX_UP_LEAST_M, BOX_UP_OF * box)
-    cx, cy, cz = float(centre[0]), float(centre[1]), float(centre[2])
-    y_lo = max(WIND_LOW_M, cy - 0.5 * box_y)
-    # Elongated aerodynamic streamlines (never short raindrop dashes, restrained at high speed).
-    length = min(WIND_LONG_MOST_COURSE if course else WIND_LONG_MOST, WIND_LONG_M + (WIND_LONG_S_COURSE if course else WIND_LONG_S) * rel_speed)
-    dx, dy, dz = rx / rel_speed * length, ry / rel_speed * length, rz / rel_speed * length
-    top = WINDS_COURSE if course else WINDS
-    count = max(4, min(top, int(round(4 + (top - 4) * (u ** WINDS_POW)))))
-    t = float(clock)
-    segs = []
-    for su, sv, sw in _SEEDS[:count]:
-        px = cx + ((su * box + wx * t - cx) % box) - half
-        py = y_lo + ((sv * box_y + wy * t - y_lo) % box_y)
-        pz = cz + ((sw * box + wz * t - cz) % box) - half
-        segs.extend(((px, py, pz), (px + dx, py + dy, pz + dz)))
-    ends = np.asarray(segs, float)
-    ys, xs, _w, _which = scenery.strokes(ends, m, cam, centre)
-    if not len(ys):
-        return []
-    dots = np.zeros((cam['height'], cam['width']), bool)
-    dots[ys, xs] = True
-    gain = round((WIND_INK_LEAST + (WIND_INK_COURSE if course else WIND_INK_FREE) * intensity) * 16.0) / 16.0
-    ink = tuple(min(255, int(c * gain)) for c in WIND_INK)
-    return [(dots, ink)]
+def wind_streaks(wind, clock, centre, reach, m, cam, vel=None):
+    """The props of the air's marks (`air_marks.props`): the wind's gusts and, with `vel`, the craft's own speed's lines."""
+    return air_marks.props(wind, vel, clock, centre, reach, m, cam)
 
 
 def horizon_band(m, cam):

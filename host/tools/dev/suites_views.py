@@ -1,6 +1,6 @@
 """The views' suites, a file a subject (`suites.VIEWS`): suites.py stood 8 characters over its budget."""
 
-from tools.dev.suites_named import (AEROBAT, FUSTA, GROUND, GYNOID, HELICOPTER, RENDER, UNLOADER, VIEWS_APPS,
+from tools.dev.suites_named import (AEROBAT, FUSTA, GROUND, GYNOID, HELICOPTER, RENDER, UNLOADER, VIEWS_AIR, VIEWS_APPS,
                                     VIEWS_ATLAS, VIEWS_BARED, VIEWS_BUILT, VIEWS_CLOTHES, VIEWS_DEMO, VIEWS_DRAWING,
                                     VIEWS_FACE, VIEWS_FLOOR, VIEWS_FLYING, VIEWS_FRONT, VIEWS_GAUGES, VIEWS_GNARLY,
                                     VIEWS_GROVE, VIEWS_HUMANOID, VIEWS_INSET, VIEWS_JITTER, VIEWS_KEYS, VIEWS_KITTY,
@@ -23,7 +23,7 @@ VIEWS = (VIEWS_TERMINAL, VIEWS_FRONT, VIEWS_ROTOR,
          VIEWS_APPS,
          VIEWS_GROVE, VIEWS_BUILT, VIEWS_RIBBED, VIEWS_FACE,
          VIEWS_STUTTERS, VIEWS_JITTER, VIEWS_PLANE,
-         VIEWS_KITTY, VIEWS_TIER, FUSTA, UNLOADER)
+         VIEWS_KITTY, VIEWS_TIER, VIEWS_AIR, FUSTA, UNLOADER)
 #: The suites whose robot is drawn with the coaxial build's mechanism (`coaxial.graphics.mecha_coax`): CAD a
 #: fresh tree takes minutes to build, past a suite's timeout (test_views_face cut at 300 s on a cold runner) -
 #: built once before them on a relay (`run_tests`) and kept in `.cache`.
