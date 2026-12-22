@@ -28,7 +28,7 @@ typedef struct
   int    tab_cols; /* the table's width, its palms' column */
   int    tab_pal;
   int    pelvis;
-  int    st_now_arms;
+  int    st_to_arms;
   double touch_n; /* leap.TOUCH_N, observer.TINY, wbc.MU, ... */
   double tiny;
   double prop_on;

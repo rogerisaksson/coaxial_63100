@@ -38,7 +38,7 @@ def weighs(g, s, told, ask, sw, w_hop):
     hold = max(1.0, float((out[latent.KS][ARMED] / g['rest'][latent.K][ARMED]).max()))
     w_gait = min(1.0, max(0.0, (GAIN_MAX - float(st[latent.NOW][latent.GAIN])) / GAIN_MAX))
     w_drive = min(1.0, abs(float(st[latent.TO][latent.AMP][modal.DRIVE])) / stride.STIRS)
-    w_arms = min(1.0, abs(float(st[latent.NOW][latent.AMP][modal.ARMS])) / stride.STIRS)
+    w_arms = min(1.0, abs(float(st[latent.TO][latent.AMP][modal.ARMS])) / stride.STIRS)
     foot = min(1.0, max(0.0, float(out[latent.HELD]) - 1.0))
     # a sole up while borne is no stride: counted one, lying back the robot's neck let go and flexed at 1034
     # deg/s
@@ -52,7 +52,7 @@ def weighs(g, s, told, ask, sw, w_hop):
     brake = foot * (1.0 - w_drive) * g_on
     held = g['held']
     grip_s = min(1.0, max(0.0, min(float(held[0]), float(held[1])) / wbc.MU))
-    active_arm = max(float(g.get('_w_back', 0.0)), max((0.5 * strides) * w_arms, brake))
+    active_arm = max(float(g.get('_w_back', 0.0)), strides * w_arms)
     hold = max(hold, 1.0 + wbc.ARM_BRAKE * (grip_s * grip_s) * active_arm)
     w_neck = sw * max(w_hop, max(rest, brake))
     pelvic = any(int(c.get('body', -1)) == pelvis for c in s.get('contacts', ()))

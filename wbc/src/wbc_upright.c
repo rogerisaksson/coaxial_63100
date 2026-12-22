@@ -68,7 +68,7 @@ void wbc_upright(const wbc_upright_t *u, const wbc_borne_t *b, const double *st,
   const double hold    = pymax(1.0, ratio);
   const double w_gait  = pymin(1.0, pymax(0.0, (u->gain_max - st[u->st_now_gain]) / u->gain_max));
   const double w_drive = pymin(1.0, fabs(st[u->st_to_drive]) / u->stirs);
-  const double w_arms  = pymin(1.0, fabs(st[u->st_now_arms]) / u->stirs);
+  const double w_arms  = pymin(1.0, fabs(st[u->st_to_arms]) / u->stirs);
   const double foot       = pymin(1.0, pymax(0.0, out[u->out_held] - 1.0));
   const double strides    = a[u->a_strides] * (1.0 - a[u->a_borne]);
   const double ease       = (1.0 - strides) * w_gait;
@@ -76,7 +76,7 @@ void wbc_upright(const wbc_upright_t *u, const wbc_borne_t *b, const double *st,
   const double g_on       = pymax(st[u->st_to_gain], st[u->st_now_gain]);
   const double brake      = (foot * (1.0 - w_drive)) * g_on;
   const double grip_s     = pymin(1.0, pymax(0.0, pymin(held0, held1) / u->mu));
-  const double active_arm = pymax(w_back, pymax((0.5 * strides) * w_arms, brake));
+  const double active_arm = pymax(w_back, strides * w_arms);
   got[1]  = pymax(hold, 1.0 + (u->arm_brake * (grip_s * grip_s)) * active_arm);
   got[2]  = sw * pymax(w_hop, pymax(ease, brake));
   got[3]  = w_base;
