@@ -191,6 +191,24 @@ def test_a_load_on_the_robots_back_is_read_off_its_insoles(report):
 #: The robot's walk carrying LOAD_KG from pass LOADED_AT, the first window's landed, to APART_S: two windows
 #: read.
 LOADED_AT, APART_S = 4600, 9.0
+#: The longest a late read is looked for, s.
+LATE_S = 30.0
+
+
+def _late(s):
+    """A paced loop at a landing its wear's read is not in for (`worn.Apart.paced`): (whether it was told nothing
+    and went on, whether the read landed a pass after)."""
+    import time
+    from machine.process import worn
+    held, at, told = s['worn'], s['passes'] + worn.LAND, None
+    held.paced = True
+    held.shut(s['passes'])
+    first, until = held.due(at, s['g']), time.perf_counter() + LATE_S
+    while told is None and time.perf_counter() < until:
+        time.sleep(LATE_S / 3000.0)
+        at += 1
+        told = held.due(at, s['g'])
+    return first is None, told is not None
 
 
 def _carried(apart):
@@ -216,15 +234,18 @@ def _carried(apart):
             was = s['wear_told']
             landed.append((s['passes'], was['load']['left_hand'][0]))
     stood, read = s['fallen_at'] is None, getattr(s['worn'], 'aside', None) is not None
+    hand_kg = float(g['body'].m.body_mass[g['body'].m.body('left_hand').id])
+    late = _late(s) if apart else None
     s['worn'].close()
-    return h.hexdigest(), landed, float(g['body'].m.body_mass[g['body'].m.body('left_hand').id]), stood, read
+    return h.hexdigest(), landed, hand_kg, stood, read, late
 
 
 def test_the_robots_wear_apart_lands_as_here(report):
     """The robot's walk carrying LOAD_KG from LOADED_AT, its wear's windows read here and apart
     (`worn.Here`, `worn.Apart`): each window's load laid on its LAND passes after it shut, the same
     load the same pass, the robot's law the same and it every pass the same bits; apart, every window
-    read there."""
+    read there. Paced to the wall, a landing whose read is not in tells nothing, the loop not held, and lays it the
+    pass it comes."""
     from machine.process import worn
     here, apart = _carried(False), _carried(True)
     shut = [k - worn.LAND for k, _load in here[1]]
@@ -233,6 +254,8 @@ def test_the_robots_wear_apart_lands_as_here(report):
                  here[:3] == apart[:3] and here[3] and apart[3] and apart[4] and len(here[1]) == 2
                  and all(k % 4000 == 1 for k in shut) and here[1][-1][1] > 0.2 * LOAD_KG,
                  'here %s, stood %s; apart %s, stood %s, read apart %s' % (here[1], here[3], apart[1], apart[3], apart[4]))
+    report.check('paced, a landing before its read is in is told nothing and the read laid a pass after',
+                 apart[5] == (True, True), 'told nothing %s, laid after %s' % apart[5])
 
 
 def test_the_campaign_kernels_in_c_are_python_s(report):

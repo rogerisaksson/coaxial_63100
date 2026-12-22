@@ -8,6 +8,10 @@
     wear.landed(w, wear.deltas(w), g)                    # the same apart: read, then laid (`worn`)
     wear.told(w)                                         # the load, each drift, the alarms, the service
 
+A drive's `kt` is what it is asked over what it gives, less one and signed down: 1 - 1 / k at k of its torque an
+amp. A hip at 0.80 reads -0.250 (12 walks of 12, spread 0.001, `tools/sim/wearing.py`), and the [service]'s torque
+band of 0.15 is met at 0.870 and at 1.176 of a drive's torque an amp, not at 0.85 and 1.15.
+
 A load rides a SITE as a mass and where it hangs (a first moment), or the robot's torso as its insoles
 bear it (`torso_load`); a drive's Coulomb and viscous friction move and its torque an amp
 scales: the movers, each in its UNIT, walking PACE of it a root second - a load comes and goes
@@ -336,7 +340,7 @@ def _zeros(w):
 
 def told(w):
     """What the filter has: {load {site: (kg, where it hangs, m, its doubt kg)}, drift {drive: {f
-    N m, b N m s/rad, kt of itself, zero rad}}, doubt {name: its}, boxes {drive: (play of its own,
+    N m, b N m s/rad, kt, zero rad}}, doubt {name: its}, boxes {drive: (play of its own,
     wind-up of its own)}, alarms [(name, value, band)], hours, since, left_h, next, residual,
     read}."""
     import numpy as np

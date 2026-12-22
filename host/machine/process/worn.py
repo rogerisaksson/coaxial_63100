@@ -194,6 +194,9 @@ class Apart(Here):
     robot's windows are read here again (`Here`), on its wear as laid here."""
 
     apart = True
+    #: Paced to the wall (`worker.run`'s `realtime`): a read not in at its landing is laid the pass it comes and the
+    #: loop never waits on it. Flat out the loop waits, the same pass every run - the same bits.
+    paced = False
 
     def __init__(self, dt):
         ring = Ring(_steps(dt), shared=True)
@@ -238,10 +241,16 @@ class Apart(Here):
             return super().due(at, g)
         if at < self.due_at:
             return None
-        got, (start, n) = self._heard(block=True), self.flight
+        got, (start, n) = self._heard(block=not self.paced), self.flight
+        if got is None and self.paced and self.aside is not None and self.asked:
+            return None
         self.flight = None
         if got is None:
             ys, taus = self.ring.window(start, n)
+            if self.paced:
+                # its process gone: read here a part a pass from now, laid LAND on
+                self.parts, self.got, self.due_at = _read(self.w, ys, taus, self.dt), None, at + LAND
+                return None
             return self._landed(sysid.done(_read(self.w, ys, taus, self.dt)), g)
         moved, told = got
         wear.landed(self.w, moved, g)

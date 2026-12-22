@@ -445,6 +445,7 @@ def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=Fal
         s = session(every, walks, heard.put if heard is not None else None, ber=ber, tier=tier)
         s['g']['planner'], s['g']['vision'], s['peeker'], s['worn'] = booting
         s['worn'].laid(s['wear'])
+        s['worn'].paced = realtime
         readied(s)
         if os.environ.get(TELEMETRY):
             server = _attach_telemetry(s)
