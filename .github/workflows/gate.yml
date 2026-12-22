@@ -94,6 +94,7 @@ jobs:
       seed: ${{ steps.laid.outputs.seed }}
       carry: ${{ steps.laid.outputs.carry }}
       kinds: ${{ steps.laid.outputs.kinds }}
+      heat: ${{ steps.laid.outputs.heat }}
       probe: ${{ steps.laid.outputs.probe }}
     steps:
       - uses: actions/checkout@v7
@@ -263,7 +264,7 @@ jobs:
   arch:
     if: ${{ !inputs.probe }}
     needs: workflow
-    runs-on: ${{ matrix.runner == 'macos-latest' && github.run_attempt == '2' && 'macos-15' || matrix.runner }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
@@ -382,14 +383,69 @@ jobs:
           path: .cache/compiled
           key: meshes-${{ github.run_id }}
 
-  # Watch for macOS MacCloud queue stalls and pure runner-acquisition drops once the host jobs finish: runner_guard.yml
-  # is dispatched only when a stall or runner drop occurs (never when gate is green), and completed runner-guard runs
-  # are pruned automatically. When the account's own free-tier slots are saturated, wait in place rather than thrashing.
+  # GitHub's macOS queue waited on in the run itself (tools/dev/runner_guard.py): once every other job is done and a
+  # macOS job has queued ten minutes unstarted, the guard says so and `heat` runs macOS's parts on arm64 Linux while
+  # macOS keeps its place; `released` then gives macOS its hour and cancels the run where it never started - a job
+  # cannot be cancelled alone; the heat is then the verdict (tools/dev/ci.py). No restart, no pool switched, no second
+  # workflow.
   guard:
-    if: ${{ !inputs.probe && (github.run_attempt == '1' || github.run_attempt == '2') }}
+    if: ${{ !inputs.probe }}
     needs: [workflow, host]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      stalled: ${{ steps.watch.outputs.stalled }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - id: watch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 host/tools/dev/runner_guard.py watch --run "${{ github.run_id }}" --self-job guard --heat
+
+  heat:
+    if: ${{ needs.guard.outputs.stalled == 'true' }}
+    needs: [workflow, guard]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.workflow.outputs.heat) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: ./.github/actions/inputs
+        with:
+          apt: libegl1 libgl1-mesa-dri
+          requirements: host/requirements.txt
+          constraints: host/constraints.txt
+          editable: host
+      - run: python tools/dev/run_tests.py --offline --on ${{ matrix.platform }} --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }} ${{ inputs.measure && '--measure' || '' }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
+        shell: bash
+        working-directory: host
+        env:
+          MUJOCO_GL: egl
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          bash .github/red.sh host/run.log 'heat (${{ matrix.platform }} on ${{ matrix.runner }}, Python ${{ matrix.python }}, part
+          ${{ matrix.part }}/${{ matrix.n }}, seed ${{ needs.workflow.outputs.seed }})' ${{ needs.workflow.outputs.seed }} ${{ matrix.runner }} ${{ matrix.python }}
+
+  released:
+    if: ${{ always() && needs.guard.outputs.stalled == 'true' }}
+    needs: [guard, heat]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: write
@@ -400,7 +456,7 @@ jobs:
       - env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: python3 host/tools/dev/runner_guard.py watch --run "${{ github.run_id }}" --self-job guard
+        run: python3 host/tools/dev/runner_guard.py release --run "${{ github.run_id }}"
 
   # A fault only a runner shows, probed there in place of the gate: the suite run again and again, side by side,
   # its reds counted and a red run's tail kept. test_native's thermometers went red 1 to 9 % of runs on the N2

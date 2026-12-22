@@ -12,6 +12,7 @@ import types
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from tools.dev import spread, workflow
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 
@@ -159,7 +160,7 @@ def test_a_machine_runs_what_the_gate_lays(report):
     wired = ('include: ${{ fromJSON(needs.workflow.outputs.host) }}', 'include: ${{ fromJSON(needs.workflow.outputs.arch) }}',
              'preset: ${{ fromJSON(needs.workflow.outputs.presets) }}', 'job: ${{ fromJSON(needs.workflow.outputs.probe) }}',
              'SEED: ${{ inputs.seed || github.run_number }}',
-             "runs-on: ${{ matrix.runner == 'macos-latest' && github.run_attempt == '2' && 'macos-15' || matrix.runner }}",
+             'runs-on: ${{ matrix.runner }}',
              '--on x86-64 --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }}',
              '--on ${{ matrix.platform }} --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }}')
     report.check("gate.yml's matrices, seed and command lines off the plan", all(w in gate for w in wired),
@@ -233,93 +234,68 @@ def test_a_run_carries_what_it_built(report):
                  and all(w in gate for w in mesh_wired), (c_a, c_b, kept_m))
 
 
-def test_runner_guard_recovers_macos_stalls_without_thrashing_free_slots(report):
-    """`tools.dev.runner_guard` cancels stuck queued macOS jobs and retries pure runner-acquisition drops (`steps: []`)
-    onto the fallback pool (`macos-15`), while deferring whenever GitHub free-tier concurrency is saturated and never
-    retrying real test failures, live running jobs, max-attempt runs, or superseded pushes."""
+def test_the_runner_guard_waits_an_hour_and_restarts_nothing(report):
+    """`tools.dev.runner_guard`: a run's guard job waits while anything runs or anything but macOS is queued and gives
+    unstarted macOS jobs STALL_S in the queue; then the gate's heat runs macOS's parts on arm64 Linux and the run is
+    released, setup's run cancelled. No workflow of its own, no run restarted, no pool switched."""
     import datetime
     import time
     from tools.dev import runner_guard as rg
     now = time.time()
 
-    def fmt(ts):
-        return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    def at(ago):
+        return datetime.datetime.fromtimestamp(now - ago, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
-    old, fresh = fmt(now - rg.STALL_S - 240.0), fmt(now - 120.0)
-    run = {'id': 100, 'workflow_id': 7, 'head_branch': 'main', 'event': 'push', 'run_number': 50,
-           'created_at': old, 'run_attempt': 1, 'conclusion': 'cancelled'}
-    mac_q = {'id': 1, 'name': 'arch (macos, macos-latest, 3.14, 1, 2)', 'labels': ['macos-latest'],
-             'status': 'queued', 'conclusion': None, 'created_at': old, 'steps': []}
-    mac_drop = {**mac_q, 'status': 'completed', 'conclusion': 'cancelled'}
-    mac_fail_drop = {**mac_q, 'status': 'completed', 'conclusion': 'failure'}
-    linux_ok = {'id': 2, 'name': 'host (3.12, 1, 8)', 'labels': ['ubuntu-latest'],
-                'status': 'completed', 'conclusion': 'success', 'steps': [{'name': 'test'}]}
-    linux_run = {**linux_ok, 'id': 3, 'status': 'in_progress', 'conclusion': None}
-    linux_fail = {**linux_ok, 'id': 4, 'conclusion': 'failure'}
-    guard_job = {'id': 9, 'name': 'guard', 'labels': ['ubuntu-latest'],
-                 'status': 'in_progress', 'conclusion': 'cancelled', 'steps': [{'name': 'watch'}]}
-
-    w_done = rg.watch_decision(run, [linux_ok, guard_job], 0, 0, now)[0]
-    w_drop = rg.watch_decision(run, [linux_ok, mac_fail_drop, guard_job], 0, 0, now)[0]
-    w_cancel = rg.watch_decision(run, [linux_ok, mac_q, guard_job], 2, 0, now)[0]
-    w_fresh = rg.watch_decision(run, [linux_ok, {**mac_q, 'created_at': fresh}], 2, 0, now)[0]
-    w_live = rg.watch_decision(run, [linux_run, mac_q], 2, 0, now)[0]
-    w_sat_tot = rg.watch_decision(run, [linux_ok, mac_q], rg.FREE_TOTAL_SLOTS - rg.TOTAL_HEADROOM, 0, now)[0]
-    w_sat_mac = rg.watch_decision(run, [linux_ok, mac_q], 4, rg.FREE_MACOS_SLOTS - rg.MACOS_HEADROOM, now)[0]
-    w_fail = rg.watch_decision(run, [linux_fail, mac_q], 0, 0, now)[0]
-    drops = (rg.is_runner_drop(mac_drop), rg.is_runner_drop(mac_fail_drop), rg.is_runner_drop(linux_fail))
-    report.check('watch finishes green, dispatches pure drops, cancels stalled macOS when free, skips real failures',
-                 (w_done, w_drop, w_cancel, w_fresh, w_live, w_sat_tot, w_sat_mac, w_fail, drops)
-                 == ('done', 'dispatch', 'cancel', 'wait', 'wait', 'wait', 'wait', 'done', (True, True, False)),
-                 (w_done, w_drop, w_cancel, w_fresh, w_live, w_sat_tot, w_sat_mac, w_fail, drops))
-
-    newer = {**run, 'id': 101, 'run_number': 51, 'created_at': fresh}
-    r_ok = rg.retry_decision(run, [linux_ok, mac_drop, guard_job], [run], 2, 0)[0]
-    r_sat = rg.retry_decision(run, [linux_ok, mac_drop], [run], rg.FREE_TOTAL_SLOTS - rg.TOTAL_HEADROOM, 0)[0]
-    r_mac_sat = rg.retry_decision(run, [linux_ok, mac_drop], [run], 4, rg.FREE_MACOS_SLOTS - rg.MACOS_HEADROOM)[0]
-    r_real = rg.retry_decision(run, [linux_fail, mac_drop], [run], 0, 0)[0]
-    r_sup = rg.retry_decision(run, [linux_ok, mac_drop], [run, newer], 0, 0)[0]
-    r_max = rg.retry_decision({**run, 'run_attempt': rg.MAX_ATTEMPTS}, [linux_ok, mac_drop], [run], 0, 0)[0]
-    report.check('retry reruns pure drops when free, defers when saturated, skips real failures, superseded and max attempts',
-                 (r_ok, r_sat, r_mac_sat, r_real, r_sup, r_max)
-                 == ('rerun', 'defer', 'defer', 'skip', 'skip', 'skip'),
-                 (r_ok, r_sat, r_mac_sat, r_real, r_sup, r_max))
-
-    deleted = []
-    was_api = rg._api
-
-    def fake_api(method, path, _token, _payload=None):
-        if method == 'GET':
-            return {'workflow_runs': [{'id': 11}, {'id': 12}, {'id': 13}]}
-        deleted.append((method, path))
-        return {}
-
+    mac = {'name': 'arch (macos, macos-latest, 3.12, 1, 2)', 'labels': ['macos-latest'], 'status': 'queued',
+           'created_at': at(rg.STALL_S + 60.0), 'steps': []}
+    done = {'name': 'host (3.14, 1, 9)', 'labels': ['ubuntu-latest'], 'status': 'completed', 'conclusion': 'success'}
+    red = {**done, 'conclusion': 'failure'}
+    guard = {'name': 'guard', 'labels': ['ubuntu-latest'], 'status': 'in_progress'}
+    got = [rg.watch_decision(jobs, now)[0] for jobs in (
+        [done, guard], [done, mac, guard], [red, mac, guard], [done, {**mac, 'created_at': at(rg.STALL_S - 60.0)}, guard],
+        [{**done, 'status': 'in_progress'}, mac, guard], [done, mac, {**mac, 'status': 'in_progress'}, guard],
+        [done, mac, {**done, 'status': 'queued', 'created_at': at(2.0 * rg.STALL_S)}, guard])]
+    report.check('the guard ends with the run, tells a stall where macOS alone has queued its hour - a red job beside it '
+                 'or none -, and waits on a younger queue, a running job or another queued',
+                 got == ['done', 'stalled', 'stalled', 'wait', 'wait', 'wait', 'wait'] and rg.STALL_S >= 3600.0, got)
+    young = {**mac, 'created_at': at(rg.HEAT_S + 60.0)}
+    after = [rg.release_decision(jobs, now)[0] for jobs in (
+        [done, mac], [done, young], [done, {**mac, 'status': 'in_progress', 'steps': [{'name': 'run'}]}], [done])]
+    heats = [rg.watch_decision([done, young, guard], now, 'guard', stall)[0] for stall in (rg.HEAT_S, rg.STALL_S)]
+    asked, was = [], rg._api
+    rg._api = lambda method, path, _token: asked.append((method, path)) or {'jobs': [done, mac]}
     try:
-        rg._api = fake_api
-        n_del = rg.prune_guard_runs('owner/repo', 'tok', exclude_ids=(12,))
+        rg.released('o/r', 't', 7)
     finally:
-        rg._api = was_api
-
-    counts = rg.active_counts([[linux_run, {**mac_q, 'id': 5, 'status': 'in_progress'}, guard_job]])
+        rg._api = was
+    laid = workflow.plan(20, '3.12 3.14', 'Debug Release', SEEDS[0])
+    mac_rows = [row for row in laid['arch'] if row['platform'] == spread.MACOS]
+    report.check("the heat told at ten minutes, not the run's end; after it macOS given its hour, the run cancelled where "
+                 "macOS never started and left where it runs or is done; the heat macOS's parts on arm64 Linux's runner",
+                 heats == ['stalled', 'wait'] and after == ['cancel', 'wait', 'done', 'done']
+                 and [m for m, _p in asked] == ['GET', 'POST'] and asked[1][1].endswith('/runs/7/cancel')
+                 and mac_rows and laid['heat'] == [dict(row, runner=spread.PLATFORMS[spread.ARM64].runner) for row in mac_rows],
+                 (heats, after, asked, laid['heat']))
     wf_dir = pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows'
-    gate_yml = (wf_dir / 'gate.yml').read_text(encoding='utf-8')
-    setup_yml = (wf_dir / 'setup.yml').read_text(encoding='utf-8')
-    guard_yml = (wf_dir / 'runner_guard.yml').read_text(encoding='utf-8')
-    carried_blk = gate_yml.split('\n  carried:\n', 1)[1].split('\n  guard:\n', 1)[0]
-    wired = (counts == (2, 1) and 'runs-on: ubuntu-latest' in carried_blk
-             and "'macos-15'" in gate_yml and "'macos-15'" in setup_yml
-             and 'runner_guard.py watch' in gate_yml and 'runner_guard.py watch' in setup_yml
-             and 'runner_guard.py retry' in guard_yml and 'actions: write' in guard_yml
-             and 'workflow_dispatch:' in guard_yml and 'workflow_run' not in guard_yml
-             and n_del == 2 and deleted == [('DELETE', '/repos/owner/repo/actions/runs/11'),
-                                            ('DELETE', '/repos/owner/repo/actions/runs/13')])
-    report.check('guard uses workflow_dispatch without workflow_run, prunes completed runs, and watches gate + setup',
-                 wired, (counts, n_del, deleted))
+    told = {name: (wf_dir / name).read_text(encoding='utf-8') for name in ('gate.yml', 'setup.yml')}
+    source = pathlib.Path(rg.__file__).read_text(encoding='utf-8')
+    gate_yml = told['gate.yml']
+    report.check('gate and setup watch in the run itself, the gate with its heat and release: no guard workflow, no rerun, '
+                 'no dispatch, no other pool',
+                 all('runner_guard.py watch' in text and 'run_attempt' not in text and "'macos-15'" not in text
+                     for text in told.values())
+                 and '--self-job guard --heat' in gate_yml and '--heat' not in told['setup.yml']
+                 and 'include: ${{ fromJSON(needs.workflow.outputs.heat) }}' in gate_yml
+                 and "if: ${{ needs.guard.outputs.stalled == 'true' }}" in gate_yml
+                 and 'runner_guard.py release' in gate_yml
+                 and not (wf_dir / 'runner_guard.yml').exists()
+                 and not any(word in source for word in ('rerun', 'dispatches', 'DELETE')),
+                 sorted(p.name for p in wf_dir.iterdir()))
 
 
 ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_every_suite_visits_every_platform, test_the_machines_end_together,
           test_a_suite_left_off_a_platform_has_its_reason, test_a_machine_runs_what_the_gate_lays,
-          test_runner_guard_recovers_macos_stalls_without_thrashing_free_slots)
+          test_the_runner_guard_waits_an_hour_and_restarts_nothing)
 
 
 def main(argv=None):

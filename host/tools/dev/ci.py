@@ -39,6 +39,8 @@ SUITES, BRANCH = 'host/tools/dev/suites_failed.py', 'main'
 #: the suites' second run on the other platforms (`tools.dev.spread`) -, each with the workflow that held it before the gate was one (gate.yml): their greens count
 #: on, the host's last one of host.yml's (f169f839).
 JOBS = {'host': 'host.yml', 'firmware': 'firmware.yml', 'arch': 'host.yml'}
+#: The gate's job that runs macOS's parts on Linux where GitHub gives no macOS machine (tools/dev/runner_guard.py).
+HEAT = 'heat'
 
 #: How many of a workflow's green runs are asked at most, the newest first; `whole` meets in them.
 GREENS = 100
@@ -186,9 +188,14 @@ def behind(sha):
 def covered(job, jobs):
     """Whether the gate's `job` (host, firmware, arch) ended green in a run's `jobs` (gh run view --json jobs): each
     of its name - 'host (3.12, 3, 11)', 'firmware (Release)', 'arch (arm64, ubuntu-24.04-arm, sve2, 3.14, 2, 4)' - completed green, one
-    at least."""
-    own = [j for j in jobs if str(j.get('name', '')).split(' (')[0] == job]
-    return bool(own) and all(j.get('status') == 'completed' and j.get('conclusion') == 'success' for j in own)
+    at least. A macOS job that never started is green where the run's heat - its parts on Linux, GitHub having given
+    no macOS machine (tools/dev/runner_guard.py) - ended green."""
+    named = {kind: [j for j in jobs if str(j.get('name', '')).split(' (')[0] == kind] for kind in (job, HEAT)}
+    green = {kind: [j.get('status') == 'completed' and j.get('conclusion') == 'success' for j in rows]
+             for kind, rows in named.items()}
+    stood_in = bool(green[HEAT]) and all(green[HEAT])
+    return bool(named[job]) and all(ok or (stood_in and not j.get('steps') and 'macos' in str(j.get('name')))
+                                    for j, ok in zip(named[job], green[job]))
 
 
 def jobs_green(limit=GREENS):

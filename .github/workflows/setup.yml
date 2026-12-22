@@ -58,7 +58,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.machines.outputs.unix) }}
     name: unix
-    runs-on: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].os == 'macos-latest' && github.run_attempt == '2' && 'macos-15' || fromJSON(needs.machines.outputs.told)[matrix.machine].os }}
+    runs-on: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].os }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -187,13 +187,13 @@ jobs:
             .cache/setup/install.log
           include-hidden-files: true
 
-  # Watch for macOS queue stalls and pure runner-acquisition drops during setup: runner_guard.yml is dispatched only
-  # when a stall or runner drop occurs, and completed runner-guard runs are pruned automatically.
+  # GitHub's macOS queue given an hour: where only unstarted macOS jobs are left that long, the run is cancelled
+  # (tools/dev/runner_guard.py). No restart, no pool switched, no second workflow.
   guard:
-    if: ${{ needs.machines.outputs.unix != '[]' && (github.run_attempt == '1' || github.run_attempt == '2') }}
+    if: ${{ needs.machines.outputs.unix != '[]' }}
     needs: [machines]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: write

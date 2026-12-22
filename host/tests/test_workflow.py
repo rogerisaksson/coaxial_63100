@@ -218,6 +218,13 @@ def test_the_last_green_commit_is_the_reference(report):
                  not ci.covered('host', jobs) and ci.covered('firmware', jobs) and not ci.covered('arch', jobs)
                  and not ci.covered('probe', jobs) and ci.newest(None, ('a', '1', 1), ('b', '2', 2)) == ('b', '2', 2)
                  and ci.newest(None) is None, str([ci.covered(j, jobs) for j in ci.JOBS]))
+    mac = {'name': 'arch (macos, macos-latest, 3.12, 1, 2)', 'status': 'completed', 'conclusion': 'cancelled', 'steps': []}
+    heat = {'name': 'heat (macos, ubuntu-24.04-arm, 3.12, 1, 2)', 'status': 'completed', 'conclusion': 'success'}
+    stood = [ci.covered('arch', rows) for rows in (
+        [mac, heat], [mac], [mac, {**heat, 'conclusion': 'failure'}], [{**mac, 'steps': [{'name': 'run'}]}, heat],
+        [{**jobs[3], 'steps': []}, heat])]
+    report.check("a macOS job that never started is green where the run's heat ended green: not without one, not under a "
+                 'red one, not where it started, nor another platform', stood == [True, False, False, False, False], stood)
     report.check('another word: usage, 2; the gate one workflow, its jobs host, firmware and arch',
                  ci.main(['--red']) == 2 and ci.WORKFLOW == 'gate.yml' and tuple(ci.JOBS) == ('host', 'firmware', 'arch'))
 
