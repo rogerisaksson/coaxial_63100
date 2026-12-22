@@ -190,6 +190,6 @@ def panel(loop, path=None):
     left = w.VBox([c.listing, w.HBox([c.named]), w.HBox([c.add, c.drop]), c.save, c.status],
                   layout=w.Layout(width='220px'))
     box = Panel([w.HTML(CSS), w.HBox([left, c.image]),
-                 w.Box([c.detail], layout=w.Layout(max_height='520px', overflow_y='auto'))])
+                 w.Box([c.detail], layout=w.Layout(max_height='520px', overflow='auto'))])
     box.add_class('machine')
     return box

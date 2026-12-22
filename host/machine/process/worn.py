@@ -99,6 +99,17 @@ class Ring:
         """The next window begun at this one's last row, as the robot's worker's lists began it."""
         self.start, self.n = (self.start + self.n - 1) % self.cap, 1
 
+    def mapped(self):
+        """The block's name let go where it was made here, once every process that maps it does: its memory stays
+        while mapped, and a process ended after - the robot's, cut in its closing - leaves no name behind for its
+        tracker to remove and tell of ("leaked shared_memory objects")."""
+        if self.made and self.block is not None:
+            self.made = False
+            try:
+                self.block.unlink()
+            except OSError:
+                pass
+
     def close(self):
         """The ring's block let go, unlinked where it was made here."""
         block = self.block
@@ -299,6 +310,7 @@ class Apart(Here):
                 self._ended('the process ended')
                 return None
             self.asked -= 1
+            self.ring.mapped()                  # its first answer is its first lay's: the ring mapped there
             if isinstance(answer, str):
                 self._ended(answer)
             elif answer is not True:

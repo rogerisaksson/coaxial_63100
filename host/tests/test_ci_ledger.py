@@ -188,10 +188,10 @@ def test_ram_floor_and_aside_parent_watch(report):
     )
     parent = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', code],
                               stdout=subprocess.PIPE, text=True, cwd=aside.HOST)
-    child_pid = 0
+    child_pid, said = 0, parent.stdout
+    assert said is not None
     try:
-        assert parent.stdout is not None
-        child_pid = int(parent.stdout.readline().strip())
+        child_pid = int(said.readline().strip())
         parent.kill()
         parent.wait(timeout=5.0)
         deadline = time.monotonic() + 4.0
@@ -201,6 +201,7 @@ def test_ram_floor_and_aside_parent_watch(report):
     finally:
         if parent.poll() is None:
             parent.kill()
+        said.close()
         if child_pid and aside._pid_alive(child_pid):
             os.kill(child_pid, 9)
     report.check('physical RAM caps effective free commit and worker count; aside child exits after parent dies',

@@ -33,7 +33,7 @@ def weighs(g, s, told, ask, sw, w_hop):
     isch_w = min(1.0, float(told[isch]) / max(0.5 * float(told.sum()), observer.TINY))
     borne_w = min(1.0, pelvis_up / max(impedance.PROP_ON * float(g['fr'][modal.WEIGHT]), observer.TINY))
     pal_due = max(float(told[ortho.PALMAR]), float(st[latent.TO][pal]), float(g['tab'][:, pal].max(initial=0.0)))
-    up = float((~bool(bears.all())) & (pal_due <= 0.0) & (float(ask.get('reclined', 0.0)) <= 0.5)
+    up = float((not bears.all()) & (pal_due <= 0.0) & (float(ask.get('reclined', 0.0)) <= 0.5)
                & (float(st[latent.TO][latent.ZMP]) < 0.5) & (abs(float(out[latent.SLID])) <= 1e-6))
     hold = max(1.0, float((out[latent.KS][ARMED] / g['rest'][latent.K][ARMED]).max()))
     w_gait = min(1.0, max(0.0, (GAIN_MAX - float(st[latent.NOW][latent.GAIN])) / GAIN_MAX))
