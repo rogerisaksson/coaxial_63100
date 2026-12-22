@@ -1,4 +1,5 @@
-/** vision_voxel.c - C11 voxel raycast/scatter kernel: a cloud carved along its rays and laid into the grid. */
+/** vision_voxel.c - C11 voxel raycast/scatter kernel: a cloud carved along its rays and laid into the grid; a bridged
+    surface's cells split round the free space seen between them. */
 #include "vision.h"
 
 #include <math.h>
@@ -184,4 +185,185 @@ void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t
       vs_vox_tally(nvox, hits_min, pass_cnt, counts_buf, free_arr, told);
     }
   }
+}
+
+int32_t vs_surface_level(const int64_t *restrict jj, int32_t n)
+{
+  const int64_t rank_lo = ((int64_t)n - 1) / 2;
+  const int64_t rank_hi = (int64_t)n / 2;
+  int64_t       lo = jj[0];
+  int64_t       hi = jj[0];
+  int64_t       under_lo = 0;
+  int64_t       under_hi = 0;
+  for (int32_t e = 1; e < n; e++)
+  {
+    lo = (jj[e] < lo) ? jj[e] : lo;
+    hi = (jj[e] > hi) ? jj[e] : hi;
+  }
+  /* Sorted, the middle two stand at ranks (n - 1) / 2 and n / 2: a level under one of them holds no more cells. */
+  for (int64_t v = lo; v < hi; v++)
+  {
+    int64_t held = 0;
+    for (int32_t e = 0; e < n; e++)
+    {
+      held += (jj[e] <= v) ? 1 : 0;
+    }
+    under_lo += (held <= rank_lo) ? 1 : 0;
+    under_hi += (held <= rank_hi) ? 1 : 0;
+  }
+  return (int32_t)((((lo + under_lo) + lo) + under_hi) / 2);
+}
+
+int32_t vs_surface_wide(const double *restrict pts, int32_t n, int32_t span)
+{
+  double lo_i = pts[0];
+  double hi_i = pts[0];
+  double lo_k = pts[1];
+  double hi_k = pts[1];
+  for (int32_t e = 1; e < n; e++)
+  {
+    lo_i = fmin(lo_i, pts[(size_t)e * 2U]);
+    hi_i = fmax(hi_i, pts[(size_t)e * 2U]);
+    lo_k = fmin(lo_k, pts[((size_t)e * 2U) + 1U]);
+    hi_k = fmax(hi_k, pts[((size_t)e * 2U) + 1U]);
+  }
+  return (((hi_i - lo_i) >= (double)span) && ((hi_k - lo_k) >= (double)span)) ? 1 : 0;
+}
+
+/* The cells' centre `ctr`, their floor box `box` (lo_i, hi_i, lo_k, hi_k), their reaches' ends `lim` along the axes a
+   and b, and each's reach `along` a: how many reach on. */
+static int32_t vs_surface_reach(const double *restrict pts, int32_t n, const double *restrict axes, double *restrict ctr,
+                                double *restrict box, double *restrict lim, double *restrict along)
+{
+  double  sum_i = 0.0;
+  double  sum_k = 0.0;
+  int32_t on = 0;
+  box[0] = pts[0];
+  box[1] = pts[0];
+  box[2] = pts[1];
+  box[3] = pts[1];
+  for (int32_t e = 0; e < n; e++)
+  {
+    const double x = pts[(size_t)e * 2U];
+    const double z = pts[((size_t)e * 2U) + 1U];
+    sum_i += x;
+    sum_k += z;
+    box[0] = fmin(box[0], x);
+    box[1] = fmax(box[1], x);
+    box[2] = fmin(box[2], z);
+    box[3] = fmax(box[3], z);
+  }
+  ctr[0] = sum_i / (double)n;
+  ctr[1] = sum_k / (double)n;
+  lim[0] = HUGE_VAL;
+  lim[1] = -HUGE_VAL;
+  lim[2] = HUGE_VAL;
+  lim[3] = -HUGE_VAL;
+  for (int32_t e = 0; e < n; e++)
+  {
+    const double dx = pts[(size_t)e * 2U] - ctr[0];
+    const double dz = pts[((size_t)e * 2U) + 1U] - ctr[1];
+    const double al = (dx * axes[0]) + (dz * axes[1]);
+    const double ac = (dx * axes[2]) + (dz * axes[3]);
+    along[e] = al;
+    lim[0] = fmin(lim[0], al);
+    lim[1] = fmax(lim[1], al);
+    lim[2] = fmin(lim[2], ac);
+    lim[3] = fmax(lim[3], ac);
+    on += (al >= 0.0) ? 1 : 0;
+  }
+  return on;
+}
+
+/* The cells of the box seen free at `level` (`seen`, the level's first voxels), inside the cells' own rectangle, with
+   none of the surface's at them or beside them (`occ`, the box a cell round, `row` its stride). */
+static int32_t vs_surface_carved(const double *restrict ctr, const double *restrict box, const double *restrict lim,
+                                 const double *restrict axes, double eps, const int32_t *restrict free_arr,
+                                 const int32_t *restrict told, size_t ny, size_t nz, size_t level,
+                                 const uint8_t *restrict occ)
+{
+  const size_t lo_i = (size_t)box[0];
+  const size_t lo_k = (size_t)box[2];
+  const size_t wide = ((size_t)box[1] - lo_i) + 1U;
+  const size_t deep = ((size_t)box[3] - lo_k) + 1U;
+  const size_t row = deep + 2U;
+  uint32_t     carved = 0U;
+  for (size_t gi = 0U; gi < wide; gi++)
+  {
+    const size_t at_i = lo_i + gi;
+    const double dx = (double)at_i - ctr[0];
+    for (size_t gk = 0U; gk < deep; gk++)
+    {
+      const size_t at_k = lo_k + gk;
+      const double dz = (double)at_k - ctr[1];
+      const double da = (dx * axes[0]) + (dz * axes[1]);
+      const double dc = (dx * axes[2]) + (dz * axes[3]);
+      const size_t c = ((gi + 1U) * row) + (gk + 1U);
+      const size_t f = (((at_i * ny) + level) * nz) + at_k;
+      const uint32_t in_a = ((da >= (lim[0] - eps)) ? 1U : 0U) & ((da <= (lim[1] + eps)) ? 1U : 0U);
+      const uint32_t in_c = ((dc >= (lim[2] - eps)) ? 1U : 0U) & ((dc <= (lim[3] + eps)) ? 1U : 0U);
+      const uint32_t beside = (uint32_t)occ[c] | (uint32_t)occ[c - 1U] | (uint32_t)occ[c + 1U]
+                              | (uint32_t)occ[c - row] | (uint32_t)occ[c + row];
+      carved += in_a & in_c & (1U - beside) & ((free_arr[f] > told[f]) ? 1U : 0U);
+    }
+  }
+  return (int32_t)carved;
+}
+
+/* `order` and `pts` laid those reaching on along a first (`on` of them), each side in its order. */
+static void vs_surface_sided(int32_t *restrict order, double *restrict pts, int32_t n, int32_t on,
+                             const double *restrict along, double *restrict pts_buf, int32_t *restrict order_buf)
+{
+  size_t front = 0U;
+  size_t back = (size_t)on;
+  for (int32_t e = 0; e < n; e++)
+  {
+    const size_t ahead = (along[e] >= 0.0) ? 1U : 0U;
+    const size_t to = (ahead * front) + ((1U - ahead) * back);
+    order_buf[to] = order[e];
+    pts_buf[to * 2U] = pts[(size_t)e * 2U];
+    pts_buf[(to * 2U) + 1U] = pts[((size_t)e * 2U) + 1U];
+    front += ahead;
+    back += 1U - ahead;
+  }
+  for (int32_t e = 0; e < n; e++)
+  {
+    order[e] = order_buf[e];
+    pts[(size_t)e * 2U] = pts_buf[(size_t)e * 2U];
+    pts[((size_t)e * 2U) + 1U] = pts_buf[((size_t)e * 2U) + 1U];
+  }
+}
+
+int32_t vs_surface_split(int32_t *restrict order, double *restrict pts, int32_t n, const double *restrict axes,
+                         const int32_t *restrict free_arr, const int32_t *restrict told, int32_t ny, int32_t nz,
+                         int32_t level, int32_t carved_min, double eps, double *restrict along,
+                         double *restrict pts_buf, int32_t *restrict order_buf, uint8_t *restrict occ)
+{
+  double        ctr[2];
+  double        box[4];
+  double        lim[4];
+  const int32_t on = vs_surface_reach(pts, n, axes, ctr, box, lim, along);
+  const size_t  lo_i = (size_t)box[0];
+  const size_t  lo_k = (size_t)box[2];
+  const size_t  row = ((size_t)box[3] - lo_k) + 3U;
+  const size_t  cells = (((size_t)box[1] - lo_i) + 3U) * row;
+  int32_t       mid = 0;
+  for (size_t c = 0U; c < cells; c++)
+  {
+    occ[c] = 0U;
+  }
+  for (int32_t e = 0; e < n; e++)
+  {
+    const size_t at_i = ((size_t)pts[(size_t)e * 2U] - lo_i) + 1U;
+    const size_t at_k = ((size_t)pts[((size_t)e * 2U) + 1U] - lo_k) + 1U;
+    occ[(at_i * row) + at_k] = 1U;
+  }
+  if ((on > 0) && (on < n)
+      && (vs_surface_carved(ctr, box, lim, axes, eps, free_arr, told, (size_t)ny, (size_t)nz, (size_t)level, occ)
+          >= carved_min))
+  {
+    vs_surface_sided(order, pts, n, on, along, pts_buf, order_buf);
+    mid = on;
+  }
+  return mid;
 }

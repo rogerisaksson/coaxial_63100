@@ -88,6 +88,30 @@ def _backing(g, gym, er, c, heard_fn, _say_fn):
     er['rest'] = (er['x_dock'] + s * er['nx'], er['z_dock'] + s * er['nz'])
 
 
+def _settle_rows():
+    """The `settle` phase's rows (`on_rows`): walk on, turn, reroute, place, or take the stunt or the door."""
+    from machine.law import poise, se2
+    return (((lambda c, er: c['idle'] and c['s_par'] > er['d_stage'] + se2.STOP_M, 'walk', nothing),
+             (lambda c, er: c['idle'] and c['off'] and c['turn_ready']
+              and (c['even'] or abs(c['s_perp']) <= er['lat_tol'] + poise.HALF_M) and c['turns'] != 0.0,
+              'turn', turning),
+             (lambda c, er: c['idle'] and c['off'] and not (c['still'] and c['even']), 'settle', nothing),
+             (lambda c, er: c['idle'] and c['off'] and c['turns'] != 0.0, 'turn', turning),
+             (lambda c, er: c['idle'] and c['off'] and c['away'] and not c['off_dock'], 'done', stunt),
+             (lambda c, er: c['idle'] and c['off'] and c['away'] and c['beside'] and er.get('reroutes', 0) < 2,
+              'plan', _rerouted),
+             (lambda c, er: c['idle'] and c['off'] and c['away'], 'place', placing),
+             (lambda c, er: c['idle'] and c['off'] and c['facing'] and er['retreats'] < 1, 'clear', retreat),
+             (lambda c, er: c['idle'] and c['off'] and c['turns'] == 0.0 and er.get('reroutes', 0) < 2,
+              'plan', _rerouted),
+             (lambda c, er: c['idle'] and c['off'], 'turn', turning),
+             (lambda c, er: c['idle'] and c['still'] and c['even'] and c['beside'] and er.get('reroutes', 0) < 2,
+              'plan', _rerouted),
+             (lambda c, er: c['idle'] and c['still'] and c['even'] and c['off_dock'], 'place', placing),
+             (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', out),
+             (lambda c, er: c['idle'] and c['still'] and c['even'] and not er['through'], 'done', stunt)), halted)
+
+
 @functools.cache
 def on_rows():
     """The errand's phases, a row each: (on what -> the phase next, told what) in order, the first true row
@@ -103,7 +127,7 @@ def on_rows():
     about it (`place`) - on its line where the robot's heels are the stunt's standoff off the edge
     (`maneuver.standoff`), or where it stands along it going through -, then runs out through a door, else the
     stunt (findings/errands.md)."""
-    from machine.law import modal, poise, se2, stride
+    from machine.law import modal, stride
     from machine.way import leave
     return {
         **leave.rows(nothing, to_face),
@@ -112,7 +136,7 @@ def on_rows():
                   (lambda c, er: c['seen'] is not None and near(c['seen'], c.g, er['kind'], er.get('at')), 'done', at_hand),
                   (lambda c, er: (c['seen'] is not None and float(c.g['t']) >= er.get('retry_at', 0.0))
                    or er['swept'] >= math.tau, 'done', ended),
-                  (lambda c, er: bool(c['glimpse']), 'look', held)), to_look),
+                  (lambda c, er: bool(c['glimpse']) and c['seen'] is None, 'look', held)), to_look),
         'plan': (((lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None
                    and c['sees'] and er.get('dock_retries', 0) < 3 and er['swept'] < math.tau, 'look', retry_look),
                   (lambda c, er: c['other'] is not None, 'plan', _passed_over),
@@ -133,26 +157,10 @@ def on_rows():
                   (lambda c, er: 'stops' in (c['answer'] or {}), 'walk', fixed)), to_aim),
         'corner': (((lambda c, er: c['idle'] and c['still'], 'plan', cornered),), nothing),
         'turn': (((lambda c, er: _parts()[0].turn_crowded(c.g, er, c), 'settle', stood),
-                  (lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD and not er['through'] and c['off_dock'],
+                  (lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD and not er['through'] and c['off_dock'] and not c['beside'],
                    'place', faced_placing),
                   (lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD, 'settle', faced)), to_face),
-        'settle': (((lambda c, er: c['idle'] and c['s_par'] > er['d_stage'] + se2.STOP_M, 'walk', nothing),
-                   (lambda c, er: c['idle'] and c['off'] and c['turn_ready']
-                    and (c['even'] or abs(c['s_perp']) <= er['lat_tol'] + poise.HALF_M) and c['turns'] != 0.0,
-                    'turn', turning),
-                   (lambda c, er: c['idle'] and c['off'] and not (c['still'] and c['even']), 'settle', nothing),
-                   (lambda c, er: c['idle'] and c['off'] and c['turns'] != 0.0, 'turn', turning),
-                   (lambda c, er: c['idle'] and c['off'] and c['away'] and not c['off_dock'], 'done', stunt),
-                   (lambda c, er: c['idle'] and c['off'] and c['away'] and c['beside'] and er.get('reroutes', 0) < 2,
-                    'plan', _rerouted),
-                   (lambda c, er: c['idle'] and c['off'] and c['away'], 'place', placing),
-                   (lambda c, er: c['idle'] and c['off'] and c['facing'] and er['retreats'] < 1, 'clear', retreat),
-                   (lambda c, er: c['idle'] and c['off'] and c['turns'] == 0.0 and er.get('reroutes', 0) < 2,
-                    'plan', _rerouted),
-                   (lambda c, er: c['idle'] and c['off'], 'turn', turning),
-                   (lambda c, er: c['idle'] and c['still'] and c['even'] and c['off_dock'], 'place', placing),
-                   (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', out),
-                   (lambda c, er: c['idle'] and c['still'] and c['even'] and not er['through'], 'done', stunt)), halted),
+        'settle': _settle_rows(),
         'clear': (((lambda c, er: c['turns'] != 0.0 or c['s_par'] > er['d_stage'] + stride.STRIDE_M, 'settle', stood),), nothing),
         'place': (((lambda c, er: _parts()[0].place_crowded(c.g, er, c), 'settle', stood),
                    (lambda c, er: c['placed'] and c['more'], 'place', _backing),

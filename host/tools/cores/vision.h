@@ -60,6 +60,16 @@ void vs_epi_from_d(const double *restrict d_xyz, int32_t height, int32_t width, 
                    int32_t *restrict at4_out, int32_t *restrict wt4_out);
 void vs_epi_kept(const uint8_t *restrict inner0, const uint8_t *restrict inner1, const double *restrict disp,
                  int32_t height, int32_t width, uint8_t *restrict out);
+/* A surface's cells: the level their middle stands at (the median of `jj`); whether their floor box spans `span` cells
+   both ways (`pts` (n, 2) their i and k); and, `axes` their rectangle's (a, b), the count of those ahead along a where
+   `carved_min` cells within the rectangle are seen free at `level` with none of theirs at or beside them - `order` and
+   `pts` then laid those ahead first, each side in its order -, 0 where they stay whole. `occ` holds the box a cell round. */
+int32_t vs_surface_level(const int64_t *restrict jj, int32_t n);
+int32_t vs_surface_wide(const double *restrict pts, int32_t n, int32_t span);
+int32_t vs_surface_split(int32_t *restrict order, double *restrict pts, int32_t n, const double *restrict axes,
+                         const int32_t *restrict free_arr, const int32_t *restrict told, int32_t ny, int32_t nz,
+                         int32_t level, int32_t carved_min, double eps, double *restrict along,
+                         double *restrict pts_buf, int32_t *restrict order_buf, uint8_t *restrict occ);
 int32_t vs_convex_f64(const double *restrict pts_in, int32_t n_pts, double *restrict work_xy, double *restrict out_xy);
 int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes, int32_t ndim, int32_t d0, int32_t d1,
                    int32_t d2, const int32_t *restrict offs3, int32_t n_off, int32_t *restrict pos_buf,

@@ -17,8 +17,9 @@ from tools.dev.focus import chosen
 from gynoid_kit import Report
 from machine import sown
 
-#: The draws and their seed; the kinds they are of.
+#: The draws and their seed; the kinds they are of; the surfaces drawn and the floor they lie on, cells.
 DRAWS, SEED = 1500, 23
+SURFACES, FLOOR = 300, (28, 28)
 KINDS = ('chair', 'table', 'bed', 'box', 'wall', 'door')
 
 
@@ -144,8 +145,35 @@ def test_the_lodges_things_told_in_c_as_in_numpy(report, _c):
                  len(boxes) > 10 and not apart and not crept, '%d tops apart, %d tellings apart' % (apart, crept))
 
 
+def test_a_bridged_surface_split_in_c_as_in_numpy(report, _c):
+    """Surfaces drawn of one to three floor rectangles, cells dropped here and there, under free space seen and told
+    drawn: the pieces `footprints.surface_pieces` splits them in (`vision_voxel.c`) its numpy twin's, cell for cell and
+    in their order; bridged ones among them split, whole rectangles kept whole."""
+    from machine.eyes import footprints
+    rng = np.random.default_rng(SEED + 2)
+    apart, split, whole = 0, 0, 0
+    for draw in range(SURFACES):
+        on = np.zeros(FLOOR, bool)
+        for _part in range(1 + draw % 3):
+            (i_lo, k_lo), (i_n, k_n) = rng.integers(1, 16, 2), rng.integers(1, 11, 2)
+            on[i_lo:i_lo + i_n, k_lo:k_lo + k_n] = True
+        on &= rng.random(FLOOR) < 0.97
+        i_at, k_at = np.nonzero(on)
+        at = (i_at, rng.integers(3, 5, len(i_at)), k_at)
+        free, told = (rng.integers(0, 3, (FLOOR[0], 8, FLOOR[1])).astype(np.int32) for _ in range(2))
+        got, twin = footprints.surface_pieces(at, free, told), footprints.surface_pieces_twin(at, free, told)
+        apart += len(got) != len(twin) or any(not np.array_equal(u, v) for a, b in zip(got, twin) for u, v in zip(a, b))
+        split, whole = split + (len(twin) > 1), whole + (len(twin) == 1)
+    clear = np.zeros((FLOOR[0], 8, FLOOR[1]), np.int32)
+    i_at, k_at = (a.ravel() for a in np.mgrid[4:12, 5:20])
+    kept = footprints.surface_pieces((i_at, np.full(len(i_at), 3), k_at), clear + 1, clear)
+    report.check('%d surfaces, %d of them split: each piece C\'s as numpy\'s, a whole rectangle in free space kept whole'
+                 % (SURFACES, split), not apart and split > SURFACES // 8 and whole > SURFACES // 8 and len(kept) == 1,
+                 '%d apart, %d whole, the rectangle in %d' % (apart, whole, len(kept)))
+
+
 ROSTER = (test_a_looks_rows_told_anew_in_c_as_in_numpy, test_a_tops_clear_area_in_c_as_in_numpy,
-          test_the_lodges_things_told_in_c_as_in_numpy)
+          test_the_lodges_things_told_in_c_as_in_numpy, test_a_bridged_surface_split_in_c_as_in_numpy)
 
 
 def main(argv=None):

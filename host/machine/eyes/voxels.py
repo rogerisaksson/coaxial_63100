@@ -26,7 +26,7 @@ import numpy as np
 
 from machine import libm
 from machine.body import figure
-from machine.eyes.footprints import fitted
+from machine.eyes.footprints import fitted, surface_pieces
 from machine.eyes.grids import grown, joined as _joined
 from machine.world import room
 
@@ -279,8 +279,9 @@ class Map:
         top = self._topped(occ)
         labels, out = np.full(occ.shape, -1), []
         for i, jj, k, _knd, _y in self._surfaces(top):
-            labels[i, jj, k] = len(out)
-            out.append(self._box(i, k, int(jj.min()), int(jj.max()), self._kind((i, jj, k))[0], jj, True))
+            for pi, pj, pk in surface_pieces((i, jj, k), self.free, self.told):
+                labels[pi, pj, pk] = len(out)
+                out.append(self._box(pi, pk, int(pj.min()), int(pj.max()), self._kind((pi, pj, pk))[0], pj, True))
         surfaces, over = len(out), self._covered(occ, top)
         for level in np.unique(over[occ & ~top]):
             at = occ & ~top & (over == level)

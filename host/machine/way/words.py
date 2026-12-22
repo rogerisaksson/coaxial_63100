@@ -5,12 +5,13 @@ target lookup (`seen_for`, `within`, `near`, `glimpsed`) and planner dispatch (`
 """
 import functools
 import math
-import operator
 
 from machine import libm
 from machine.way.seen_floor import ditch_grid, seen_grid
-from machine.way.tour import STOP
 from machine.way.steer import steer, tell
+from machine.way.tour import STOP
+from machine.way.words_dock import FACES as _FACES
+from machine.way.words_dock import RETRY_LOOK_X, fix_look, gaze_on, look_toward, refreshed, scan_points
 
 
 def _fire_errand_stunt(g, gym, kind, heard_say_fn, at=None, thing=None):
@@ -100,11 +101,6 @@ def glimpsed(g, sc, at, er=None):
     return found
 
 
-#: The robot's heading docked off the dock's normal, by errand: through the door; its back to a seat, the
-#: rest.
-_FACES = {'exit_door': math.pi}
-
-
 def asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, *, crowd_dirty=False):
     """The robot's planner asked a `kind` (`machine.way.planner`: a dock of `dock` (verb, box, standoff), a
     plan to `to`, a watch of its `way` left) from where it will be at its answer, a watch's
@@ -123,22 +119,15 @@ def asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, *, crowd_dirty=Fal
         'to': to, 'dock': dock, 'warm': e['held'], 'passed': passed, 'way': way})
 
 
-def _gaze_on(g):
-    """Whether `g` has an active head state and stereo map or gaze memory."""
-    return (g.get('s') or {}).get('head') is not None and (g.get('keep') is not None or '_gaze' in g)
-
-
 def lay_errand(g, sc, found, at):
     """Lay errand `sc` on `found` (`seen_for`'s) and ask the robot's planner for its dock and way."""
     from machine.way import dock, peek
     box = found[6]
     top = peek.level(sc, box)
     standoff = dock.standoff(sc, top, g['suite'])
-    if _gaze_on(g):
-        from machine.eyes import gaze
-        gaze.fix(g, (float(box[1][0]), top, float(box[1][2])))
     er = dict(looking(g, sc, at), phase='plan', through=sc in _FACES, thing=found[4], standoff=standoff,
               slot=int(box[4]) if len(box) > 4 else -1, top=top, box_at=box[1])
+    fix_look(g, sc, (box[1][0], box[1][2]), top=top)
     asked(g, er, 'dock', dock=(sc, box, standoff))
     return er
 
@@ -162,7 +151,7 @@ def looking(g, sc, at):
     from machine.way import furniture
     q, yaw = furniture.where(g), edge.yaw(g['sense'])
     return {'kind': sc, 'phase': 'look', 'thing': None, 'at': at, 'swept': 0.0, 'yaw_was': yaw,
-            'look_dir': 0.0, 'dock_retries': 0, 'retry_at': 0.0,
+            'look_dir': 0.0, 'look_hold_t0': None, 'dock_retries': 0, 'retry_at': 0.0,
             'x_dock': float(q[0]), 'z_dock': float(q[2]), 'nx': libm.sin(yaw), 'nz': libm.cos(yaw),
             'tx': libm.cos(yaw), 'tz': -libm.sin(yaw), 'xd': float(q[0]), 'zd': float(q[2]), 'hdd': yaw,
             'lat_tol': 0.0, 'd_stage': 0.0, 'd_most': 0.0, 'turn_dir': 0.0, 'standoff': 0.0, 'retreats': 0,
@@ -170,10 +159,14 @@ def looking(g, sc, at):
 
 
 def retry_look(g, gym, er, c, heard_fn, _say_fn):
-    """A partial stereo sighting gave no dock yet: look another `sight.LOOK_S` while turning toward the thing."""
+    """A partial stereo sighting gave no dock yet: release gaze and retry after `RETRY_LOOK_X * sight.LOOK_S`."""
     from machine.eyes import sight
     er['dock_retries'] = er.get('dock_retries', 0) + 1
-    er['retry_at'] = float(g['t']) + 1.5 * sight.LOOK_S
+    er['retry_at'] = float(g['t']) + RETRY_LOOK_X * sight.LOOK_S
+    er['look_hold_t0'] = None
+    if gaze_on(g) and (g.get('_gaze') or {}).get('fix') is not None:
+        from machine.eyes import gaze
+        gaze.rest(g)
 
 
 def begun(g, gym, er, c, heard_fn, _say_fn):
@@ -196,16 +189,6 @@ def _took(g, gym, er, c, heard_fn, _say_fn):
 def _docking(er):
     """(x, y, z) the place the robot docks at: its dock's edge at the thing's top (`peek.level`)."""
     return er['x_dock'], er['top'], er['z_dock']
-
-
-def scan_points(g, stops):
-    """Reachable intermediate floor stops `[(x, y, z)]` ahead of a multi-stop detour (`len(stops) > 1`)."""
-    if len(stops or ()) <= 1 or (g.get('s') or {}).get('head') is None:
-        return []
-    from machine.eyes import gaze
-    from machine.way import furniture
-    head, floor = gaze.head_pose(g), furniture.floor(g)
-    return [(float(x), floor, float(z)) for x, z in stops[:-1] if gaze.reached(head, (float(x), floor, float(z)))]
 
 
 def scanning(g, gym, er, c, heard_fn, _say_fn):
@@ -231,80 +214,6 @@ def fixed(g, gym, er, c, heard_fn, _say_fn):
     if 'stops' in c['answer']:
         _took(g, gym, er, c, heard_fn, _say_fn)
     gaze.fix(g, _docking(er), er['curve'], gaze.HELD * sight.LOOK_S + planner.WATCH_S + planner.LATENCY_S + route.RUN_OUT_S)
-
-
-def _faces(g, kind, box):
-    """Headings `kind` goes to `box` from among the robot's things (`furniture.GOES`), cached on identity."""
-    from machine.way import furniture
-    things = g['things']
-    kept = g.get('_faces')
-    if (kept is None or kept[0] != kind or kept[1] is not box or len(kept[2]) != len(things)
-            or not all(map(operator.is_, kept[2], things))):
-        kept = g['_faces'] = (kind, box, tuple(things), furniture.GOES.get(kind, furniture.NONE)[2](box, things))
-    return kept[3]
-
-
-@functools.cache
-def _refreshing():
-    """Modules read by `refreshed`, cached once on first refresh."""
-    from machine.body import figure
-    from machine.eyes import voxels
-    from machine.law import se2, stride
-    from machine.moves import seated
-    from machine.way import affordance, dock, furniture, peek
-    return figure, voxels, se2, stride, seated, affordance, dock, furniture, peek
-
-
-def refreshed(g, er):
-    """Refresh the robot's dock edge and heading on its thing as the map refines close up."""
-    things = g.get('things')
-    if not things or er['through']:
-        return
-    suite = g.get('suite')
-    state = (er['kind'], er['x_dock'], er['z_dock'], er['nx'], er['nz'], er.get('thing'), er.get('top'),
-             er.get('off'))
-    kept = er.get('_refreshed_key')
-    if kept is not None and kept[0] == state and kept[3] is suite and (
-            kept[2] is things or (len(kept[1]) == len(things) and all(map(operator.is_, kept[1], things)))):
-        return
-    _relaid(g, er, things, suite, state)
-
-
-def _relaid(g, er, things, suite, state):
-    """The robot's dock laid anew on its thing among `things`, where that is still there and as high; `state` the dock
-    as it stood, kept as settled on them where not."""
-    figure, voxels, se2, stride, seated, affordance, dock, furniture, peek = _refreshing()
-    box = furniture.nearest(g, er['kind'], (er['x_dock'], er['z_dock']), thing=er.get('thing'))[6]
-    if box is None or affordance.distance(box, (er['x_dock'], er['z_dock'])) > stride.STRIDE_M:
-        er['_refreshed_key'] = (state, tuple(things), things, suite)
-        return
-    top = peek.level(er['kind'], box)
-    if 'top' in er and abs(top - er['top']) > 2.0 * voxels.CELL_M:
-        er['_refreshed_key'] = (state, tuple(things), things, suite)
-        return
-    hn0 = libm.arctan2(er['nx'], er['nz'])
-    faces = _faces(g, er['kind'], box)
-    hn = min(faces, key=lambda h: abs(se2.wrap_angle(h - hn0))) if faces else hn0
-    nx, nz = libm.sin(hn), libm.cos(hn)
-    tx, tz = nz, -nx
-    over = er['kind'] == 'sit_chair' and affordance.top(box) > seated.POPLITEAL
-    across = seated.across() if over else dock.docks()[er['kind']][0]
-    edge, span = affordance.support(box, hn), affordance.support(box, hn + 0.5 * math.pi)
-    lat = max(0.0, span - (min(across, span) if span >= figure.HIP_HALF else across))
-    mx, mz = float(box[1][0]) + edge * nx, float(box[1][2]) + edge * nz
-    was = er['off'] if 'off' in er else (er['x_dock'] - mx) * tx + (er['z_dock'] - mz) * tz
-    off = max(-lat, min(lat, was))
-    s_key = (er['kind'], top)
-    was_sk = er.get('_standoff_key')
-    standoff = (er['standoff'] if (was_sk is not None and was_sk[0] == s_key and was_sk[1] is suite)
-                else dock.standoff(er['kind'], top, suite))
-    lat_tol = min(span - figure.HIP_HALF, figure.SOLE_HALF) if lat == 0.0 else max(0.0, lat - abs(off))
-    er.update(x_dock=mx + off * tx, z_dock=mz + off * tz, nx=nx, nz=nz, tx=tx, tz=tz,
-              hdd=se2.wrap_angle(hn + _FACES.get(er['kind'], 0.0)), lat_tol=lat_tol,
-              top=top, standoff=standoff, _standoff_key=(s_key, suite),
-              thing=box[4] if len(box) > 4 else er.get('thing'))
-    er['_refreshed_key'] = ((er['kind'], er['x_dock'], er['z_dock'], er['nx'], er['nz'], er.get('thing'),
-                             er.get('top'), er.get('off')), tuple(things), things, suite)
 
 
 def arrived(g, gym, er, c, heard_fn, _say_fn):
@@ -335,14 +244,12 @@ def at_hand(g, gym, er, c, heard_fn, heard_say_fn):
 
 
 def to_look(g, gym, er, c, heard_fn, _say_fn):
-    """Turning in place for a thing the verb goes to (toward `at` the shorter way when told), yaw sweep summed."""
+    """Turning in place for a thing the verb goes to (facing and holding on `at` first when told), yaw sweep summed."""
     from machine.law import se2
     er['swept'] += abs(se2.wrap_angle(c['pyaw'] - er['yaw_was']))
     er['yaw_was'] = c['pyaw']
-    at = er.get('at')
-    if at is not None and not er.get('look_dir'):
-        da = se2.wrap_angle(libm.arctan2(float(at[0]) - c['gx'], float(at[1]) - c['gz']) - c['pyaw'])
-        er['look_dir'] = math.copysign(1.0, da) if abs(da) > 1e-6 else 1.0
+    if look_toward(g, gym, er, c, heard_fn):
+        return
     wz_dir = er.get('look_dir') or 1.0
     tell(g, gym, heard_fn, {'twist': (0.0, 0.0, se2.YAW_RATE * wz_dir)})
 
@@ -370,7 +277,7 @@ def halted(g, gym, er, c, heard_fn, _say_fn):
 
 def faced(g, gym, er, c, heard_fn, _say_fn):
     """Faced away from the prop with the dock's heading, releasing turn gaze to rest."""
-    if '_gaze' in g and _gaze_on(g):
+    if '_gaze' in g and gaze_on(g):
         from machine.eyes import gaze
         gaze.rest(g)
     refreshed(g, er)
@@ -380,7 +287,7 @@ def faced(g, gym, er, c, heard_fn, _say_fn):
 
 def faced_placing(g, gym, er, c, heard_fn, heard_say_fn):
     """Flow directly from turning onto the dock's heading into placing soles onto `rest`."""
-    if '_gaze' in g and _gaze_on(g):
+    if '_gaze' in g and gaze_on(g):
         from machine.eyes import gaze
         gaze.rest(g)
     refreshed(g, er)
@@ -411,7 +318,7 @@ def nothing(g, gym, er, c, heard_fn, heard_say_fn):
 
 def out(g, gym, er, c, heard_fn, _say_fn):
     """At the stage facing out: release walk gaze and ask the planner for the straight run through the doorway."""
-    if '_gaze' in g and _gaze_on(g):
+    if '_gaze' in g and gaze_on(g):
         from machine.eyes import gaze
         gaze.rest(g)
     goal = (er['x_dock'] - er['d_most'] * er['nx'], er['z_dock'] - er['d_most'] * er['nz'])
@@ -452,7 +359,7 @@ def to_face(g, gym, er, c, heard_fn, _say_fn):
 def turning(g, gym, er, c, heard_fn, _say_fn):
     """Begin turning the way that clears the robot's things while leading gaze onto the docked heading."""
     er['turn_dir'] = c.get('turns') or math.copysign(1.0, c['err_yaw'])
-    if _gaze_on(g):
+    if gaze_on(g):
         from machine.eyes import gaze
         hdd = float(er['hdd'])
         gaze.fix(g, (c['gx'] + _TURN_GAZE_M * libm.sin(hdd), float(er.get('top', 0.5)),

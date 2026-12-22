@@ -75,6 +75,12 @@ def library():
     lib.vs_convex_f64.restype = i32
     lib.vs_grid_cc.argtypes = [vp, vp, i32, i32, i32, i32, vp, i32, vp, vp, vp, vp, vp, vp]
     lib.vs_grid_cc.restype = i32
+    lib.vs_surface_level.argtypes = [vp, i32]
+    lib.vs_surface_level.restype = i32
+    lib.vs_surface_wide.argtypes = [vp, i32, i32]
+    lib.vs_surface_wide.restype = i32
+    lib.vs_surface_split.argtypes = [vp, vp, i32, vp, vp, vp, i32, i32, i32, i32, f64, vp, vp, vp, vp]
+    lib.vs_surface_split.restype = i32
     return lib
 
 
@@ -347,6 +353,44 @@ def convex_f64(pts_xy):
     if m < 0:
         return None
     return out_xy[:m].copy()
+
+
+def _surface_scratch(n: int, cells: int):
+    got = getattr(_vision_tls, 'surface', None)
+    if got is None or got[0] < n or got[1] < cells:
+        got = (n, cells, np.empty(n, dtype=np.float64), np.empty((n, 2), dtype=np.float64),
+               np.empty(n, dtype=np.int32), np.empty(cells, dtype=np.uint8))
+        _vision_tls.surface = got
+    return got[2:]
+
+
+def surface_pieces(at, free, told, fit, limits):
+    """[(i, j, k)] a surface's cells `at` split round the free space seen between them in C, matching
+    `footprints.surface_pieces_twin`: `fit` their rectangle's axes, `limits` (span, carved, eps); `None` without C."""
+    lib = library()
+    if lib is None:
+        return None
+    i0, j0, k0 = (np.ascontiguousarray(a, dtype=np.int64) for a in at)
+    fr, td = np.ascontiguousarray(free, dtype=np.int32), np.ascontiguousarray(told, dtype=np.int32)
+    (nx, ny, nz), n, (span, carved, eps) = fr.shape, len(i0), limits
+    order, pts, axes = np.arange(n, dtype=np.int32), np.empty((n, 2), dtype=np.float64), np.empty(4, dtype=np.float64)
+    pts[:, 0], pts[:, 1] = i0, k0
+    along, pts_buf, order_buf, occ = _surface_scratch(n, (nx + 2) * (nz + 2))
+    level = lib.vs_surface_level(j0.ctypes.data, n)
+    todo, out = [(0, n)], []
+    while todo:
+        lo, hi = todo.pop()
+        mid, here = 0, pts.ctypes.data + 2 * pts.itemsize * lo
+        if lib.vs_surface_wide(here, hi - lo, int(span)):
+            axes[:2], axes[2:] = fit(pts[lo:hi], 1.0)
+            mid = lib.vs_surface_split(order.ctypes.data + order.itemsize * lo, here, hi - lo, axes.ctypes.data,
+                                       fr.ctypes.data, td.ctypes.data, ny, nz, level, int(carved), float(eps),
+                                       along.ctypes.data, pts_buf.ctypes.data, order_buf.ctypes.data, occ.ctypes.data)
+        if mid:
+            todo += [(lo, lo + mid), (lo + mid, hi)]
+        else:
+            out.append(order[lo:hi].copy())
+    return [(i0[n_], j0[n_], k0[n_]) for n_ in out]
 
 
 def _offs3(offsets, ndim: int):
