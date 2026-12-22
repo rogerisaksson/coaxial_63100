@@ -318,7 +318,9 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         another image takes this host's through its bootloader, into RAM and
         its store - once per build - so nothing is asked of a firmware this
         host was not built with. A board others share is not reset under
-        them: that is refused in words."""
+        them: that is refused in words. A broker found serving is shared by
+        the sessions the broker counts past this one: a suite's own, left
+        lingering by its look for a board, refused the bench's suite its load."""
         found = bootmod.host_image()
         if found is None:
             return                        # no build at hand: nothing to compare
@@ -328,7 +330,8 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         if running is None:
             self.image_loaded = (path, False)
             return
-        if self.origin.label.endswith('- shared'):
+        clients = getattr(self.board.transport, 'clients', None)
+        if self.origin.label.endswith('- shared') and (clients is None or clients() > 1):
             raise RigError('unit %d runs another image (%s) than this host\'s build %s '
                            '(%d B, crc %08x), and other sessions share the board - close '
                            'them, and the next open loads the build'

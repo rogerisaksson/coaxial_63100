@@ -252,6 +252,19 @@ def map_tests(run):
         b.request(bytes([0x6E, 8, 3]) + every_ms.to_bytes(4, 'big')
                   + settle_ms.to_bytes(4, 'big'))
 
+    def sampled():
+        """(every_ms, settle_ms) the observer samples at, off its state: behind the NTC, the nodes
+        by their count, the room, the expected NTC, the seconds and the settled flag."""
+        state = parse(b.request(bytes([0x6E, 8, 0])))
+        if not answered(state):
+            return None
+        at = 6 + 4 * state[2][5] + 13
+        return (int.from_bytes(state[2][at:at + 4], 'big'),
+                int.from_bytes(state[2][at + 4:at + 8], 'big'))
+
+    # Put back as found: 5 s written here after the firmware's own went to 30 left a bench board
+    # borrowing the rail six times as often until its next reset.
+    found = sampled()
     sampling(0, 0)
     b.clock.sleep(0.6)                   # let any borrow in flight finish
 
@@ -283,7 +296,10 @@ def map_tests(run):
     on_codes = [ntc_raw() for _ in range(4)]
     on_coil = read_bit(0x01)
 
-    sampling(5000, 500)
+    if found is not None:
+        sampling(*found)
+    run.check('the thermal sampling is put back as found',
+              found is not None and sampled() == found, 'every, settle ms: %s' % (found,))
 
     run.check('coil 0 reads back its written state',
               off_coil is False and on_coil is True,

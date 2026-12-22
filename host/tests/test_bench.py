@@ -61,22 +61,23 @@ def measure(rig, window=WINDOW):
 
 
 def report(now, was):
-    """(lines, failures). Higher is better for every field but the quiet one."""
+    """(lines, failures). Higher is better for every field but the quiet one. Each line a PASS or
+    a FAIL as the relay reads them: a regressed rate went red with no line naming the rate."""
     lines, bad = [], 0
     for name, value in sorted(now.items()):
         if name == 'quiet_replies':
-            lines.append('  %-22s %10.0f   silent replies in %.0f s'
+            lines.append('  PASS  %-22s %10.0f   silent replies in %.0f s'
                          % (name, value, WINDOW))
             continue
         before = was.get(name) if was else None
         if not before:
-            lines.append('  %-22s %10.1f   no baseline' % (name, value))
+            lines.append('  PASS  %-22s %10.1f   no baseline' % (name, value))
             continue
         share = value / before
         ok = share >= SLACK
         bad += not ok
-        lines.append('  %-22s %10.1f   was %9.1f   %3.0f %%  %s'
-                     % (name, value, before, 100.0 * share,
+        lines.append('  %s  %-22s %10.1f   was %9.1f   %3.0f %%  %s'
+                     % ('PASS' if ok else 'FAIL', name, value, before, 100.0 * share,
                         'ok' if ok else 'REGRESSED'))
     return lines, bad
 

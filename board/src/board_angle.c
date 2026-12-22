@@ -229,7 +229,10 @@ static bool up_a_settle(void)
 }
 
 /* A read due: back to back under the drive or the DAQ, else one every 1/ANGLE_IDLE_HZ by
-   CYCCNT - nothing reads the angle faster than a page with both off. */
+   CYCCNT - nothing reads the angle faster than a page with both off. The beat keeps its phase
+   and stands one period owed: main() wakes from WFI on SysTick, a period apart, and a beat laid
+   at each read's own instant read every other wake (the bench 498.4 a second, Renode 503.3,
+   566-575 under a link's wakes). */
 static bool read_due(void)
 {
   static uint32_t last;
@@ -238,13 +241,20 @@ static bool read_due(void)
 
   if (!Board_PwmIsEnabled() && !Board_DaqRunning())
   {
-    if ((now - last) < (SystemCoreClock / ANGLE_IDLE_HZ))
+    const uint32_t period = SystemCoreClock / ANGLE_IDLE_HZ;
+    const uint32_t since = now - last;
+
+    if (since < period)
     {
       due = false;
     }
+    else if (since < (2U * period))
+    {
+      last += period;
+    }
     else
     {
-      last = now;
+      last = now - period;
     }
   }
   return due;

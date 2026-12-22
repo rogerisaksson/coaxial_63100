@@ -168,9 +168,13 @@ def test_the_front_door_owns_the_image(report, node):
     real_host_image = boot.host_image
     boot.host_image = lambda: ('build/Debug/coaxial_63100.elf', img)
     try:
-        for label, shared in (('COM9 - shared', True), ('COM9', False)):
+        # A broker's count holds this session too: two is another's, one this rig's alone.
+        for label, counted, shared in (('COM9 - shared', None, True), ('COM9 - shared', 2, True),
+                                       ('COM9 - shared', 1, False), ('COM9', None, False)):
             rig = Coaxial63100(port='COM9', unit=3)
             bench = Bench(node.lib, 3, (len(old), zlib.crc32(old)))
+            if counted is not None:
+                setattr(bench, 'clients', lambda count=counted: count)
             rig._board = Board(bench, unit=3)
             rig._origin = Origin(True, 'COM9', 115200, None, label, 'debug probe', 3)
             said = _io.StringIO()

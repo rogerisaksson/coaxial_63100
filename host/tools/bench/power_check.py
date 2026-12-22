@@ -27,8 +27,8 @@ from machine.rig import links
 LEASE_WAIT_S = 4.5
 #: How long a quiet link is left before it is asked again, s; how often the rail's holders are read, s.
 QUIET_S, POLL_S = 0.3, 0.05
-#: The thermal observer's own sampling period, s, put back where the board did not say one.
-SAMPLE_S = 30.0
+#: The thermal observer's own sampling period and settle, s, put back where the board did not say them.
+SAMPLE_S, SETTLE_S = 30.0, 0.5
 
 
 class Check:
@@ -81,12 +81,16 @@ def check_host_hold(rig, check):
     check('and nobody holds it', st['users'], [])
 
 
+def sampling(rig):
+    """(every, settle) s the thermal observer samples at, as the board says: what a check puts
+    back - never a copy of the firmware's default, which goes stale when that moves."""
+    said = quiet(rig.board.thermal.state) or {}
+    return said.get('sample_every_s', SAMPLE_S), said.get('sample_settle_s', SETTLE_S)
+
+
 def check_observer_borrow(rig, check):
     print('\nthe thermal observer: borrows, then gives it back on its own')
-    # Restored as read, not as a copy of the firmware's default, which goes
-    # stale when that moves.
-    said = quiet(rig.board.thermal.state) or {}
-    was = (said.get('sample_every_s', SAMPLE_S), said.get('sample_settle_s', 0.5))
+    was = sampling(rig)
     quiet(rig.board.thermal.configure, sample_every_s=2.0, sample_settle_s=0.3)
     seen_thermal, seen_leased, high, n = False, False, 0, 0
 
@@ -115,13 +119,14 @@ def check_armed_refusal(rig, check):
     print('\nwhile the gate stage is armed: an acquire is REFUSED')
     print('  AFE_ON high takes the drivers\' supply away - the gate is inverted')
     quiet(rig.board.afe.off)
+    was = sampling(rig)
     quiet(rig.gates.on, bypass_sto=True, ignore_interlock=True)
     try:
         st = afe(rig)
         check('the rail reports itself blocked', st['blocked'], True)
         check('and is off, so the drivers have supply', st['on'], False)
 
-        # The thermal observer is sampling every 5 s; give it several chances.
+        # The thermal observer sampling every second: several chances in the wait.
         quiet(rig.board.thermal.configure, sample_every_s=1.0, sample_settle_s=0.3)
         high = 0
         end = time.time() + 6.0
@@ -131,7 +136,7 @@ def check_armed_refusal(rig, check):
             time.sleep(POLL_S)
         check('the thermal observer never got it while armed', high, 0)
     finally:
-        quiet(rig.board.thermal.configure, sample_every_s=5.0, sample_settle_s=0.5)
+        quiet(rig.board.thermal.configure, sample_every_s=was[0], sample_settle_s=was[1])
         quiet(rig.gates.off)
 
     st = afe(rig)
@@ -158,6 +163,9 @@ def main():
         if not rig.origin.real:
             raise SystemExit('this needs the board - the stand-in switches '
                              'nothing and would prove nothing')
+        # As found: 5 s written here left a board borrowing the rail six times as often as its
+        # firmware's 30 s until the next reset.
+        was = sampling(rig)
         try:
             check_host_hold(rig, check)
             check_observer_borrow(rig, check)
@@ -166,7 +174,7 @@ def main():
         finally:
             quiet(rig.gates.off)
             quiet(rig.board.power.off)
-            quiet(rig.board.thermal.configure, sample_every_s=5.0, sample_settle_s=0.5)
+            quiet(rig.board.thermal.configure, sample_every_s=was[0], sample_settle_s=was[1])
 
     print('\n%s' % ('the rail is held exactly when something holds it'
                     if not check.bad else '%d claim(s) failed' % check.bad))

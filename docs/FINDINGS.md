@@ -112,6 +112,11 @@ table under [Subjects](#subjects).
 - Renode's pacing (idle core at 100 MIPS, main() skipped under the drive)
   stretched the keepalive's gaps in virtual time. The emulated chain runs on
   the part's time: 475 MIPS, sleeps whole.
+- TIM7 + DMA1_Stream2's burst on the board, AFE_ON up, main() asleep between
+  SysTicks (`sto_probe.py`, 60 s): 200 057-200 108 pulses a second, the worst
+  gap 2 375 cycles (5.0 us), Renode's figures. The unmodified board's chain:
+  Cinj 1.003 V, Clevel 1.515-1.523 V, at Q10A's trip; AFE_ON low 8 s, no
+  charge on Vgate 28 ms after (`gate_supply_check.py`).
 
 ## CPU and memory
 
@@ -196,6 +201,20 @@ Six firmware defects, no hardware fault:
   (`ANGLE_IDLE_HZ`; the part refreshes every 32 us), back to back under
   either: Renode 1.48, the page's reads 16 -> 12 ms and vectors 52 -> 78 a
   second; native 993 reads a second, hold and resume as before.
+- Asleep in WFI between SysTicks the idle poll read every other wake: 498.4
+  reads a second on the bench, 503.3 on Renode, 566-575 under a link's wakes.
+  Cause: `read_due` laid the beat at each read's own instant, a period from a
+  wake a period apart. Fix: the beat keeps its phase, one period owed. Result:
+  995.5 on the bench, 983.7 on Renode; `tests/.bench.json` recorded there
+  (16 704 was the poll back to back).
+- Open: a frame holds the poll. main() skips the polls while `link_busy()`,
+  a 141 B thermal state 12 ms on the wire at 115 200: 212 reads a second
+  under 64 such states a second, 500 under 149 of the angle's, 988 under 87
+  short ones. A fix needs the read's steps off main()'s pass (SPI4's DMA end
+  stepping the read, or the polls run mid-frame where a handler is not in
+  one) and the stale-reply count kept; unmeasured with the drive or the DAQ
+  on, where the read runs back to back.
+- FIELD 3 G on the bench board: no magnet, no rotor behind the part.
 
 ## DAQ and clocks
 
@@ -209,6 +228,8 @@ Six firmware defects, no hardware fault:
 - A block read after a CYCCNT wrap came back 9.02 s in the past: stamps are
   unwrapped across blocks. CYCCNT wraps every 9.04 s at 475 MHz.
 - A Windows clock "in sync" can sit most of a second out; not a reference.
+- CYCCNT runs through main()'s WFI: the board -10.89 ppm against UTC over
+  600 s idle (floor 1.67 ppm), SYSCLK 474.995 MHz.
 
 ## Calibration
 
@@ -236,6 +257,10 @@ Six firmware defects, no hardware fault:
   `go` to the application's answer 0.13 s; `open()` on another image 19.7 s.
   From D2 SRAM: conformance 110/110, 17 719 angle updates/s, 106 % of
   flash's.
+- The bench's suite looked for a board, left the look's broker lingering with
+  no session on it, and was refused the load as a shared board's: the board
+  kept another build's image and the suite crashed. A broker's sessions are
+  counted past the rig's own; Debug and Release each loaded from the suite.
 - Flashed over SWD, a warm board ran the old image in RAM, named by the slot.
   `build_and_flash.py` clears the slot.
 - The host streamed chunks 2 ms after each write; the probe's port shifts a

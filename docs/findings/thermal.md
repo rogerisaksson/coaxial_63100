@@ -99,6 +99,11 @@ docs/architecture/thermals.md). The board's other findings:
   accumulates per leg in counts. The mean square's slope was taken over one
   code, where the record's integer gain trim truncates to nothing: the
   observer's I^2 never saw a channel's gain. Over 32 768 codes now.
+- Dry `budget()` over the wire, the bench board at rest on 23.9 V, NTC 35.7 C:
+  derate 1.0, the hold 5.0 A, 825-924 s to the limit, no trip; used 0.14 at
+  the MCU and the regulators, 0.04 at the worst patch. The network's nodes as
+  structures of arrays on the board: conformance 110/110, 10.0 steps a
+  second, NTC 35.73 for an expected 35.23 after 1 200 s.
 - The stand-in's losses were `phase_power`'s (no duty, link, dead time, tempco);
   now `thermal_power_estimate`'s, mirrored in `coaxial.model.thermal` and held
   to the C. The stand-in's held vector turned the current's size, not the
