@@ -92,7 +92,7 @@ def meshes(report, _args):
         return
     report.head('drawings')
     if importlib.util.find_spec(KERNEL) is None:
-        report.row(said.NOTE, 'robot meshes', 'no CAD kernel is made for this processor')
+        report.row(said.NOTE, 'robot meshes', 'no CAD kernel is made for this system and processor')
         return
     report.row(said.DOING, 'robot meshes', 'laid where not yet')
     code, words = ran.heard([sys.executable, '-X', 'utf8', '-c', MESHES], cwd=HOST)

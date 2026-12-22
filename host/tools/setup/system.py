@@ -18,8 +18,8 @@ from tools.dev.shell import HOMEBREW
 from tools.setup import physics, ran
 from tools.setup.ran import NONE
 
-#: Whether this is FreeBSD: Renode's build for Linux runs there, on the kernel's own Linux binary compatibility, with
-#: that Linux's libraries in place of the system's ICU and OpenSSL.
+#: Whether this is FreeBSD: Renode makes no build for it (tools/setup/renode.py), so its runtime's ICU and OpenSSL
+#: are no needs there.
 FREEBSD = physics.FREEBSD
 #: The header a python's C extensions are built on.
 PYTHON_H = 'Python.h'
@@ -60,7 +60,6 @@ NAMES = {
                           'brew': ('--cask', 'gcc-arm-embedded'), 'pkg': ('gcc-arm-embedded',)},
     'icu': {'apt-get': ('libicu-dev',), 'dnf': ('libicu',), 'zypper': ('libicu-devel',), 'pacman': ('icu',)},
     'openssl': {'apt-get': ('openssl',), 'dnf': ('openssl3-libs',), 'zypper': ('libopenssl3',), 'pacman': ('openssl',)},
-    'linux': {'pkg': ('linux_base-rl9', 'linux-rl9-icu')},
     'sources': {'pkg': ('rust', 'openblas', 'jpeg-turbo', 'png', 'freetype2', 'libyaml')},
     'windowed': {'pkg': ('pkgconf', 'libXrandr', 'libXinerama', 'libXcursor', 'libXi', 'xorgproto')},
     'docker': {'apt-get': ('docker.io',), 'dnf': ('moby-engine',), 'zypper': ('docker',), 'pacman': ('docker',),
@@ -69,12 +68,8 @@ NAMES = {
 #: What the terminal runs on; what the firmware is built and emulated with; what the gate in containers takes.
 TERMINAL, FIRMWARE, GATE = (('venv', 'headers', 'tools', 'compiler', 'git', 'gl') + (('cmake',) if physics.here() else ())
                             + (('ninja', 'windowed', 'sources') if FREEBSD else ()),
-                            ('cmake', 'ninja', 'arm-none-eabi-gcc') + (('linux',) if FREEBSD else ('icu', 'openssl')),
+                            ('cmake', 'ninja', 'arm-none-eabi-gcc') + (() if FREEBSD else ('icu', 'openssl')),
                             ('docker',))
-#: What goes before a need's packages, as an administrator: FreeBSD's kernel takes Linux's programs once told to, now
-#: and at each start. Where a Linux's loader and its /proc stand once it does.
-BEFORE = {'linux': (('sysrc', 'linux_enable=YES'), ('service', 'linux', 'start'))}
-LINUX = ('/compat/linux/lib64/ld-linux-x86-64.so.2', '/compat/linux/proc/version')
 #: The headers MuJoCo's window library is built on where MuJoCo's Python is built here, FreeBSD: X's.
 #: What the requirements' source distributions are built with there, where PyPI has no wheel for the system: Rust's
 #: cargo, and the headers of OpenBLAS, JPEG, PNG, FreeType and YAML.
@@ -150,7 +145,6 @@ def _cross():
 def stands(need):
     """Whether `need` is here, whoever laid it."""
     asked = {'venv': _venv, 'tools': _tools, 'compiler': _compiler, 'gl': _gl, 'icu': _icu, 'openssl': _openssl, 'arm-none-eabi-gcc': _cross,
-             'linux': lambda: all(os.path.exists(path) for path in LINUX),
              'sources': lambda: bool(shutil.which('cargo')) and all(
                  os.path.isfile(os.path.join(physics.PORTS['CPATH'], h)) for h in SOURCES),
              'windowed': lambda: all(os.path.isfile(os.path.join(physics.PORTS['CPATH'], h)) for h in WINDOWED),
@@ -229,5 +223,4 @@ def installed(needs, by):
     named = [names for names in (packages(need, by) for need in needs) if names]
     plain = [name for names in named if not names[0].startswith('-') for name in names]
     start = [*_before(by), *MANAGERS[by][1]]
-    first = [[*root(), *run] for need in needs if packages(need, by) for run in BEFORE.get(need, ())]
-    return _run(first + [[*start, *plain]] * bool(plain) + [[*start, *names] for names in named if names[0].startswith('-')])
+    return _run([[*start, *plain]] * bool(plain) + [[*start, *names] for names in named if names[0].startswith('-')])
