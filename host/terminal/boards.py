@@ -132,6 +132,16 @@ class EmulatedLimb:
     of its own on Renode (`emulator://`), in the body's world for it; what `port` asks of the
     emulator laid over that."""
 
+    _bus_lock: threading.Lock | None = None
+    _disarm_asked: bool = False
+    _disarmed: bool = False
+
+    def _bus(self) -> threading.Lock:
+        lock = self._bus_lock
+        if lock is None:
+            lock = self._bus_lock = threading.Lock()
+        return lock
+
     def __init__(self, port=EMULATOR_URL, bus='LA', told=None, cores=None, count=None):
         """The limb's boards opened and armed, each step `told` (share, words): Renode's start, each
         board on its bus, each drive armed."""
@@ -207,7 +217,7 @@ class EmulatedLimb:
         return step[1] if step[0] >= 1.0 else 'stopped at: %s' % step[1].lower()
 
     def _write_held(self, rig, theta):
-        with self._bus_lock:
+        with self._bus():
             if self._disarm_asked or self._disarmed:
                 return False
             rig.board.drive.write(theta=theta)
@@ -248,7 +258,7 @@ class EmulatedLimb:
             self._off()
 
     def _off(self):
-        with self._bus_lock:
+        with self._bus():
             if self._disarmed:
                 return
             self._disarmed = True
@@ -278,7 +288,7 @@ class EmulatedLimb:
             shared.setdefault(getattr(rig, 'port', None), []).append(rig)
 
         def close(group):
-            with self._bus_lock:
+            with self._bus():
                 for rig in group:
                     if id(rig) in held and not self._disarmed:
                         with suppress(*LINK_FAULTS, RigError):
