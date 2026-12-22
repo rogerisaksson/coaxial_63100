@@ -4,7 +4,8 @@ put in its hand read with no alarm and laid into its law, the filter in its work
 a knee's friction doubled, a hip's torque an amp down a fifth and a slipped encoder zero named and
 nothing else, the load still read; on the boxed stand a box's play doubled and a slipped encoder
 zero named; standing on its insoles, a load on its back read and laid into its law; the hours run
-and the service left in what it tells; its windows read apart landing as they land here."""
+and the service left in what it tells; its windows read apart landing as they land here; its drives' torque an amp
+read of itself and its boards told their share (`wear_trim_kit`)."""
 import os
 import sys
 
@@ -17,6 +18,7 @@ from gynoid_kit import Report
 from machine.body import mjcf
 from machine.world import physics
 from machine import sown
+from wear_trim_kit import test_a_drive_named_is_told_its_share
 
 #: The robot's walk's phases, s: as built, carrying LOAD_KG in its left hand, then - from a wear
 #: window's start (`wear.WINDOW_S`), WORN_S its windows whole - a knee's friction FRICTION_X, a hip's torque
@@ -394,29 +396,6 @@ def test_no_false_alarm_on_chair_sit_rise_and_shove_fall(report):
                  chair_res['stood'] and chair_res['met'] and boxed_stood and shove_fell and not alarms,
                  'chair=(%s,%s) boxed_stood=%s shove_fell=%s alarms=%s' % (
                      chair_res['stood'], chair_res['met'], boxed_stood, shove_fell, alarms))
-
-
-def test_a_drive_named_is_told_its_share(report):
-    """The robot walking as built and on legs whose drives give DRIFTED of their torque
-    (`tools.sim.trimmed`): as built every board is told all of what is asked; drifted it stands, and
-    its hips' and knees' boards are told what makes their torque the law's again, within TOLD; a hip's roll,
-    read on its sole alone (`stance`), is told its share too."""
-    import multiprocessing
-    from concurrent.futures import ProcessPoolExecutor
-    from tools.sim import trimmed
-    jobs = [('as built', 0.69, TRIMMED_S), ('legs %s' % DRIFTED, 0.69, TRIMMED_S)]
-    with ProcessPoolExecutor(2, mp_context=multiprocessing.get_context('spawn')) as pool:
-        built, worn = pool.map(trimmed._one, jobs)
-    report.check('as built every board is told all of what is asked; legs x%s: stood, a hip told %.2f of it' % (
-        DRIFTED, worn['trim']),
-                 built['fell'] is None and built['most'] == 0.0 and worn['fell'] is None
-                 and abs(worn['trim'] - 1.0 / DRIFTED) < TOLD and abs(worn['read'] - DRIFTED) < TOLD
-                 and 'left_hip_roll' not in worn['off'] and 'right_hip_roll' not in worn['off'],
-                 'built %s; drifted %s' % (built, worn))
-
-
-#: A drifted leg's drives' share of their torque, how near its boards are told its inverse, the walk's s.
-DRIFTED, TOLD, TRIMMED_S = 0.85, 0.03, 30.0
 
 
 ROSTER = (test_the_campaign_kernels_in_c_are_python_s,

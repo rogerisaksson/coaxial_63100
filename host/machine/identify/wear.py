@@ -8,9 +8,7 @@
     wear.landed(w, wear.deltas(w), g)                    # the same apart: read, then laid (`worn`)
     wear.told(w)                                         # the load, each drift, the alarms, the service
 
-A drive's `kt` is what it is asked over what it gives, less one and signed down: 1 - 1 / k at k of its torque an
-amp. A hip at 0.80 reads -0.250 (12 walks of 12, spread 0.001, `tools/sim/wearing.py`), and the [service]'s torque
-band of 0.15 is met at 0.870 and at 1.176 of a drive's torque an amp, not at 0.85 and 1.15.
+A drive's `kt` is told of itself, k - 1 at k of its torque an amp (`_itself`), as its [service]'s band is stated.
 
 A load rides a SITE as a mass and where it hangs (a first moment), or the robot's torso as its insoles
 bear it (`torso_load`); a drive's Coulomb and viscous friction move and its torque an amp
@@ -303,15 +301,27 @@ def landed(w, moved, g=None):
 def trimmed(said, joints, trim):
     """`trim` (`physics.World.trim`, a joint's place in `joints` its own) as `said` (`told`) has the robot's
     drives' torques: a drive whose torque an amp is named (an alarm, past its band by SIGMAS of its doubt) is
-    told 1 less its drift of what is asked from then on, its torque at the joint the robot's law's again; a
+    told what is asked over 1 and its drift from then on, its torque at the joint the robot's law's again; a
     drive never named is told all of it. The filter reads the boards' currents, so its drift stays the
     drive's own whatever is laid here."""
     named = {name.rsplit('.', 1)[0] for name, _value, _band in said['alarms'] if name.endswith('.kt')}
     for name, drift in said['drift'].items():
         at = joints.index(name)
         if name in named or trim[at] != 1.0:
-            trim[at] = 1.0 - drift['kt']
+            trim[at] = 1.0 / (1.0 + drift['kt'])
     return trim
+
+
+def _itself(theta, doubt, first):
+    """`theta` and `doubt` with each drive's torque an amp, from `first` on, told of itself. The filter's mover is what
+    a drive is asked over what it gives, 1 - 1 / k at k of its torque an amp: a hip at 0.80 read -0.250 in 12 walks
+    of 12 (`tools/sim/wearing.py`, spread 0.001), and the band's 0.15 of itself was met at 0.870 and 1.176. Told
+    k - 1, its doubt by the slope; a drive read past a hundredfold is held there."""
+    theta, doubt = theta.copy(), doubt.copy()
+    short = 1.0 - theta[first:]
+    short = short * (short > UNIT['kt']) + UNIT['kt'] * (short <= UNIT['kt'])
+    theta[first:], doubt[first:] = theta[first:] / short, doubt[first:] / (short * short)
+    return theta, doubt
 
 
 def _left(w, theta, doubt, first, since):
@@ -340,13 +350,13 @@ def _zeros(w):
 
 def told(w):
     """What the filter has: {load {site: (kg, where it hangs, m, its doubt kg)}, drift {drive: {f
-    N m, b N m s/rad, kt, zero rad}}, doubt {name: its}, boxes {drive: (play of its own,
+    N m, b N m s/rad, kt of itself, zero rad}}, doubt {name: its}, boxes {drive: (play of its own,
     wind-up of its own)}, alarms [(name, value, band)], hours, since, left_h, next, residual,
     read}."""
     import numpy as np
     names, names_d, table = w['names'], w['lay']['drives'], w['service']
-    theta, doubt = w['z'] * w['unit'], np.sqrt(np.maximum(np.diag(w['P']), 0.0)) * w['unit']
     first, n_d = 4 * len(SITES), len(names_d)
+    theta, doubt = _itself(w['z'] * w['unit'], np.sqrt(np.maximum(np.diag(w['P']), 0.0)) * w['unit'], first + 2 * n_d)
     load = {}
     for s, site in enumerate(SITES):
         mass, h = float(theta[4 * s]), theta[4 * s + 1:4 * s + 4]

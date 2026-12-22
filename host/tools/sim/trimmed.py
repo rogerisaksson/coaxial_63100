@@ -7,7 +7,7 @@
 
 test_wear's session (`tests/test_wear.py`) walked as built AT s, then each drive of the case's giving its
 share of the torque an amp its build states - the plant's alone, the robot told nothing. The robot's wear's filter
-reads each drive's torque (`wear.told`), and a drive named is told 1 less its drift of what is asked
+reads each drive's torque (`wear.told`), and a drive named is told what is asked over 1 and its drift
 (`wear.trimmed`, `physics.World.trim`). A row: when the robot fell, s; what the filter reads of the case's
 drive (SEEN where it has it), of itself, and what its board is told; the legs' drives' miss off their setpoints, mrad rms,
 and their observers' push, N m rms, from READ s on; every drive whose reading stands off what is laid.
@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(HOST, 'tests'))
 #: that joint alone, else every joint with the part in its name -, and their share.
 LEGS = ('hip', 'knee', 'ankle')
 CASES = {'as built': ((), 1.0), 'left hip 0.6': (('left_hip',), 0.6), 'legs 0.85': (LEGS, 0.85),
+         'legs 0.8': (LEGS, 0.8), 'legs 0.9': (LEGS, 0.9), 'legs 1.1': (LEGS, 1.1), 'legs 1.2': (LEGS, 1.2),
          'legs 0.7': (LEGS, 0.7), 'all 0.7': (('',), 0.7), 'all 1.3': (('',), 1.3)}
 #: The walk's speeds, m/s; when the plant's drives change, when the rows are read from and to, s.
 SPEEDS, AT, READ, UNTIL = (0.66, 0.69, 0.72), 12.0, 40.0, 54.0
@@ -70,8 +71,8 @@ def _read(s, w, picked, share, rows):
     legs = [i for i, name in enumerate(drives) if any(part in name for part in LEGS)]
     read = np.array(rows) if rows else np.zeros((1, 2 * len(drives)))
     first = SEEN if SEEN in picked or not picked else picked[0]
-    want = {name: 1.0 - 1.0 / (share if name in picked else 1.0) for name in drift}
-    return {'fell': s['fallen_at'], 'read': 1.0 / (1.0 - drift[first]['kt']),
+    want = {name: (share if name in picked else 1.0) - 1.0 for name in drift}
+    return {'fell': s['fallen_at'], 'read': 1.0 + drift[first]['kt'],
             'trim': float(world.trim[JOINTS.index(first)]),
             'miss': 1e3 * float(np.sqrt(np.mean(read[:, legs] ** 2))),
             'push': float(np.sqrt(np.mean(read[:, [len(drives) + i for i in legs]] ** 2))),
