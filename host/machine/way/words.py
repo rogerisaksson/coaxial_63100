@@ -346,7 +346,8 @@ def to_aim(g, gym, er, c, heard_fn, _say_fn):
     err_w, behind = c['err_w'], abs(c['err_w']) > math.pi - modal.LIST_RAD
     er['turn_dir'] = (er['turn_dir'] or math.copysign(1.0, err_w)) if behind else math.copysign(1.0, err_w)
     steer(g, gym, heard_fn, err_w, er['turn_dir'], c['pace'], c['off_w'], aim_m=c['aim_m'], pushing=er['phase'] == 'door',
-          pyaw=c.get('raw_yaw'), bend=c.get('bend', 0.0), vy=c.get('vy', 0.0), corridor_m=c.get('corridor_m', 0.0))
+          pyaw=c.get('raw_yaw'), bend=c.get('bend', 0.0), vy=c.get('vy', 0.0), corridor_m=c.get('corridor_m', 0.0),
+          clear=c.get('clear', False))
 
 
 def to_face(g, gym, er, c, heard_fn, _say_fn):

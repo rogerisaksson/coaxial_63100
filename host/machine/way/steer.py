@@ -112,6 +112,17 @@ def _turn_lim(w: float, slack: float, aim_m: float, modal, route) -> float:
     return (1.0 - w) * depart + w * arc_lim
 
 
+def arc_pace(err: float, aim_m: float, pace: float, turn: float) -> float:
+    """m/s the robot goes at the most, no more than `pace`, where its walk's `turn` (rad/s) rounds the pursuit's circle
+    onto an aim `err` rad off its heading: the circle's bend 2 sin(err) / lever, its lever the pursuit's own at that
+    pace (`_pursuit`: the aim's `aim_m`, no shorter than the turn's lag carries the robot), an aim abeam or behind the
+    robot on the tightest, the half turn's. Faster, the told turn is at its most and the robot walks a wider circle
+    than the one told, past its aim."""
+    from machine.way import free_floor
+    lever = max(aim_m, pace * 2.0 * free_floor.ARC_LAG_S)
+    return min(pace, turn * lever / max(2.0 * libm.sin(min(abs(err), 0.5 * math.pi)), 1e-9))
+
+
 def _pursuit(err_f: float, speed: float, bend: float, slack: float, aim_m: float, se2, route) -> float:
     """rad/s the robot's arc turns onto an aim `err_f` rad off its heading and `aim_m` m away, its way's `bend` (1/m) fed
     forward; none where its gait's own sway is all that is off."""
@@ -127,7 +138,10 @@ def _pursuit(err_f: float, speed: float, bend: float, slack: float, aim_m: float
     # got a step later threw its heading 26 deg past, the next the other way - told left and right by turns at its
     # steps' beat, it spun out at 1.3-1.9 m/s
     lever = max(aim_m, speed * 2.0 * free_floor.ARC_LAG_S, 1e-6)
-    raw_wz = ff_wz + speed * 2.0 * libm.sin(err_db) / lever / se2.STEER['stance_turn']
+    # an aim behind the robot bends its arc as one abeam does, the tightest: by its sine alone the turn told died away
+    # toward a half turn
+    bent = math.copysign(libm.sin(min(abs(err_db), 0.5 * math.pi)), err_db)
+    raw_wz = ff_wz + speed * 2.0 * bent / lever / se2.STEER['stance_turn']
     return (0.0 if (abs(lat_err) <= sway_m and abs(err_f) < cone_db and abs(ff_wz) <= 1e-4)
             else max(-se2.YAW_RATE, min(se2.YAW_RATE, raw_wz)))
 
@@ -142,10 +156,27 @@ def _twist(turn: bool, arc: bool, speed: float, vy: float, wz: float, wz_turn: f
     return (speed, vy_c, wz) if arc else (speed, vy_c, 0.0)
 
 
-def steer(g, gym, heard_fn, err, wz_dir, speed, off, *, aim_m=1.0, pushing=False, pyaw=None, bend=0.0, vy=0.0, corridor_m=0.0):
+def _turning(g, err_h: float, off_h: float, speed: float, spinning: bool, *, w: float, slack: float, aim_m: float,
+             pushing: bool, clear: bool) -> bool:
+    """Whether the robot turns in place: stood or `spinning`, till its aim is within its list and its turn's stopping
+    lead; walking, where no arc onto its aim is `clear` and its aim and its way are both past its cone (`_turn_lim`),
+    or its aim past a quarter turn."""
+    edge, _latent, modal, se2, route = _mods()
+    if speed <= 0.0 or spinning:
+        wzp = float(g['sense'][edge.GYRO][1])
+        lead = min(modal.LIST_RAD, max(0.0, wzp * math.copysign(1.0, err_h)) * _SPIN_LEAD * se2.STAND_S) * float(speed > 0.0)
+        return abs(err_h) > modal.LIST_RAD + lead
+    enter = _turn_lim(w, slack, aim_m, modal, route)
+    return not clear and (_away(err_h, off_h) > enter or (not pushing and abs(err_h) > max(enter, 0.5 * math.pi)))
+
+
+def steer(g, gym, heard_fn, err, wz_dir, speed, off, *, aim_m=1.0, pushing=False, pyaw=None, bend=0.0, vy=0.0, corridor_m=0.0,
+          clear=False):
     """Turn in place toward `err` rad while misaligned with the aim/way, holding spin-in-place with
     hysteresis until aligned within `modal.LIST_RAD` (plus gyro stopping lead) before walking forward,
-    and tracking continuous racing-line arcs with fuzzy lateral corridor slack `corridor_m`."""
+    and tracking continuous racing-line arcs with fuzzy lateral corridor slack `corridor_m`. Where an arc onto
+    the aim is `clear` of the robot's things (`corridor.lazy`) no turn in place begins: the robot keeps going and
+    curves onto its aim, from a stand too. An arc is told at the pace its turn rounds it (`arc_pace`)."""
     edge, latent, modal, se2, route = _mods()
     pyaw = float(edge.yaw(g['sense'])) if pyaw is None else float(pyaw)
     spinning = bool(g.get('_steer_spin')) or g.get('active_entry') in ('spin_left', 'spin_right')
@@ -155,16 +186,13 @@ def steer(g, gym, heard_fn, err, wz_dir, speed, off, *, aim_m=1.0, pushing=False
     dyaw = w * se2.wrap_angle(hd - pyaw) if (g.get('has_heading') or g.get('_steer_arc')) else 0.0
     err_h, off_h = se2.wrap_angle(err - dyaw), se2.wrap_angle(off - dyaw)
     slack = max(0.0, float(corridor_m))
-    if speed <= 0.0 or spinning:
-        wzp = float(g['sense'][edge.GYRO][1])
-        lead = min(modal.LIST_RAD, max(0.0, wzp * math.copysign(1.0, err_h)) * _SPIN_LEAD * se2.STAND_S) * float(speed > 0.0)
-        turn = abs(err_h) > modal.LIST_RAD + lead
-    else:
-        enter = _turn_lim(w, slack, aim_m, modal, route)
-        turn = _away(err_h, off_h) > enter or (not pushing and abs(err_h) > max(enter, 0.5 * math.pi))
+    turn = _turning(g, err_h, off_h, speed, spinning, w=w, slack=slack, aim_m=aim_m, pushing=pushing, clear=clear)
     err_f = se2.wrap_angle(pyaw + err - hd)
     arc = not turn and speed > 0.0 and (not pushing or abs(err_f) > route.CONE)
     g['_steer_spin'], g['_steer_arc'] = turn, arc
+    # all but behind the robot its aim's side is its turn's way held (`wz_dir`), not its bearing's sign from pass to pass
+    err_f = math.copysign(abs(err_f), wz_dir) if abs(err_f) > math.pi - modal.LIST_RAD else err_f
+    speed = arc_pace(err_f, aim_m, speed, route.TURN) if arc else speed
     wz = _pursuit(err_f, speed, bend, slack, aim_m, se2, route)
     hold = float(not turn) * float(not arc) * float(vy == 0.0)
     g['has_heading'] = hold * float(speed > 0.0)

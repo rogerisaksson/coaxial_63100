@@ -150,6 +150,35 @@ by the phase of the robot's sway (sin of the lateral phase under -0.2), which
 read a spin as a backward walk; the wire is chosen by the gait the robot was
 told (`active_entry` among the backward gaits).
 
+## An arc in a spin's place
+
+Said an errand from a stand the robot turned in place onto its way before it
+went: of 112 lodge starts a verb, 253 of the 311 that ended well set off
+spinning, 2.4-2.5 s of each walk (`tools/sim/house.py --parts`, a run's `way`:
+the seconds of each kind of twist told while the errand walks). The pursuit is
+proportional navigation at a gain of two - the turn told 2 v sin(err) / L, twice
+the line of sight's rate - and kept the way's pace while its turn stood at its
+most: the circle walked was wider than the one told, and a cone on the heading's
+error stopped the robot to spin.
+
+- The pace the turn rounds (`steer.arc_pace`): TURN x L / (2 sin(err)), an aim
+  abeam or behind the robot on the tightest circle. An arc is told at that
+  pace, from a stand too, wherever it clears the robot's things
+  (`corridor.lazy`, `free_floor.arc_clear`); where it meets one, the slower arc
+  that fits the free floor round the robot (`free_floor.arc_fits`), no slower
+  than a corner's pace; a spin in place where neither is to be had. 336
+  errands: set off spinning 253 -> 87 of 311, the set-off's spin 2.5 -> 1.0 s,
+  spins a walk 2.0 -> 1.1, sat, lain or out 315 -> 320, fell 8 -> 7, short
+  13 -> 9, walked into a thing 14 -> 3, to the stunt -0.02 s (chair), -0.45
+  (bed) and -0.63 (door) in the mean.
+- The pace held to the turn only where a spin would have begun, the cone's own
+  arcs left at the way's pace: fell 8 -> 15, walked into a thing 14 -> 21. The
+  arcs told faster than their turn rounds are the ones that meet things.
+- Left: an arc set off across the way arrives beside the stage (the door's from
+  (-1.3, -0.4) at 3.14 rad 0.27 m aside, 33.5 s to the door for 12.8), and the
+  robot still stops at its stage, turns in place onto its dock and treads back:
+  8-13 s of each errand.
+
 ## The stage at the budget
 
 `route.staged` took the middle of the first free run along the dock's normal:

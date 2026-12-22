@@ -13,7 +13,7 @@ from machine.way.corridor_funnel import (AHEAD_FUNNEL_SHARE as _AHEAD_FUNNEL_SHA
                                          DOOR_PACE_SHARE as _DOOR_PACE_SHARE, FUNNEL_M, funnel_aim, funnel_cone_ok,
                                          heads as _heads, horizon as _horizon, into_funnel as _into_funnel,
                                          nearest as _nearest)
-from machine.way.free_floor import arc_clear, clear_at, door_clear, field
+from machine.way.free_floor import arc_clear, arc_fits, clear_at, door_clear, field
 from machine.way.route_curves import CORNER_SPEED, TURN, aim
 
 tip_half_width = _funnel.tip_half_width
@@ -232,6 +232,21 @@ def _through_door(e, at, s_par: float, s_perp: float, s_perp_stop: float, v_perp
     return track, flows
 
 
+def lazy(e, at, pyaw: float, err_w: float, *, aim_m: float, pace: float, bend: float, going: float, steer_m):
+    """`(clear, pace, bend)` the lazy corridor: the robot's way is as it heads wherever an arc onto its aim clears its
+    things - no line to be brought back onto, from a stand too, `going` m/s as it heads. The arc is the pursuit's at
+    the pace its turn rounds it (`steer.arc_pace`); where that one meets a thing, the slower one that fits the free
+    floor round the robot (`free_floor.arc_fits`), its own bend fed forward by its turn's share left. The robot spins
+    in place only where neither is to be had: the fitting arc slower than a corner's pace."""
+    clear_m = field(e.get('held', ()))
+    v_arc = steer_m.arc_pace(err_w, aim_m, pace, TURN)
+    wide = arc_clear(clear_m, at, pyaw, err_w, max(going, v_arc))
+    v_fit = min(v_arc, arc_fits(clear_m, at, err_w, going))
+    if wide or v_fit < CORNER_SPEED:
+        return wide, pace, bend
+    return True, v_fit, bend + TURN / v_fit * math.copysign(libm.sin(min(abs(err_w), 0.5 * math.pi)), err_w)
+
+
 def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, *, s_par: float, s_perp: float,
               err_yaw: float, stride_m: float, route, steer_m, turn_way_fn):
     """Populate `ctx` for an active `'walk'` or `'door'` pass inside the fuzzy narrowing corridor."""
@@ -261,13 +276,13 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, *, s_par
         e, way, gap, max(rem, dist_stop) if curved else None, (s_par_stop, s_perp_stop), track, dist_stop=dist_stop,
         carry_m=max(closing * t_stop, stride_m * float(closing > 0.0)), run_out=run_out, stride_m=stride_m, final_leg=final_leg)
     d_out = max(e['d_stage'], e.get('d_most', 0.0))
-    # the lazy corridor: walking, the robot's way is as it heads wherever its arc onto its aim clears its things - no
-    # line to be brought back onto. The robot stops to spin in place only where that arc would meet a thing, or its
-    # aim lies behind it (`steer`'s `off`)
     err_w = se2.wrap_angle(libm.arctan2(ax - gx, az - gz) - pyaw)
-    speed = math.hypot(vx_w, vz_w)
-    lazy = (phase == 'walk' and speed >= se2.HALT_M_S
-            and arc_clear(field(e.get('held', ())), at, pyaw, err_w, speed))
+    aim_m = math.hypot(ax - gx, az - gz)
+    # the robot's going is its velocity along its heading: its speed told its gait's sway too, 0.27 m/s on an arc told
+    # 0.1, and ended the arc as a run past its room
+    going = max(0.0, vx_w * libm.sin(pyaw) + vz_w * libm.cos(pyaw))
+    clear, pace, bend = (lazy(e, at, pyaw, err_w, aim_m=aim_m, pace=pace, bend=bend, going=going, steer_m=steer_m)
+                         if phase == 'walk' else (False, pace, bend))
     ctx.update(
         s_perp_stop=s_perp_stop,
         door_flow=door_flow,
@@ -276,6 +291,6 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, *, s_par
         stops_in=stops_in,
         corner=corner,
         err_w=err_w,
-        off_w=0.0 if lazy else se2.wrap_angle(along - pyaw),
-        aim_m=math.hypot(ax - gx, az - gz), pace=pace, bend=bend, corridor_m=corridor_m,
+        off_w=0.0 if clear else se2.wrap_angle(along - pyaw), clear=clear,
+        aim_m=aim_m, pace=pace, bend=bend, corridor_m=corridor_m,
         vy=glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, stride_m))

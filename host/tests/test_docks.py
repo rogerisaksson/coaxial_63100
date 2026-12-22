@@ -265,15 +265,6 @@ def test_organic_shortcut_and_fluid_docking(report, _c=None):
                  'corner' not in phases and direct_place and not bumps
                  and s['fallen_at'] is None and sprung.doing(g).startswith('seated'),
                  (phases, bumps[:3], round(float(g['t'] - t0), 2), sprung.doing(g), s['fallen_at']))
-    dep_tw = []
-    g['asked'], g['has_heading'], g['_steer_spin'], g['_steer_arc'] = None, 0.0, False, False
-    g['st'][latent.NOW][latent.GAIN] = 0.0
-    py0 = float(edge.yaw(g['sense']))
-    g['heading'] = py0
-    steer.steer(g, s['gym'], lambda _g, _gym, cmd: dep_tw.append(cmd['twist']),
-                1.4 * route.CONE, 1.0, se2.WALK_SPEED, 1.4 * route.CONE, aim_m=2.0, pyaw=py0)
-    report.check('setting off within the open departure cone walks and turns simultaneously instead of spinning still',
-                 len(dep_tw) == 1 and dep_tw[0][0] == se2.WALK_SPEED and dep_tw[0][2] > 0.0, dep_tw)
     physics.ROOM, physics.SIGHT = 0.0, 0.0
 
 

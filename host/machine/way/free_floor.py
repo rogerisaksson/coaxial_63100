@@ -3,6 +3,7 @@
     clear = free_floor.clearance(cells)                 # m, each cell centre to the nearest blocked one or the map's rim
     held = free_floor.built(cells, funnel)              # the corridor's descriptor, `route.planned`'s `held`
     ok = free_floor.clear_line(clear, a, b, min_clear)  # `machine.way.corridor` asks these of its aims
+    v = free_floor.arc_fits(clear, at, err, speed)      # the pace of the arc that fits the free floor round the robot
 """
 import functools
 import math
@@ -103,6 +104,17 @@ def arc_clear(clear_m, at, yaw: float, err: float, speed: float) -> bool:
         if clear_at(clear_m, x, z) < PAD_CELLS * voxels.CELL_M:
             return False
     return True
+
+
+def arc_fits(clear_m, at, err: float, speed: float) -> float:
+    """m/s the fastest the robot, going `speed` m/s, turns `err` rad by its arc (`arc_clear`'s) inside the free floor
+    round it: the arc's farthest reach - its lag's run, then its chord 2 R sin(err / 2), R its pace over its yaw rate -
+    within its place's clearance less its sightline's pad; 0 where none fits."""
+    if clear_m is None:
+        return 0.0
+    room = clear_at(clear_m, float(at[0]), float(at[1])) - PAD_CELLS * voxels.CELL_M
+    chord_s = max(2.0 * libm.sin(0.5 * min(abs(err), math.pi)) / _ARC_RAD_S, 1e-9)
+    return max(0.0, min(room / (ARC_LAG_S + chord_s), (room - speed * ARC_LAG_S) / chord_s))
 
 
 def door_clear(held, at, stage_pt) -> bool:

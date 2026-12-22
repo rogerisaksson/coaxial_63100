@@ -290,14 +290,11 @@ def test_balloons_on_what_the_robot_sees(report):
 
 
 def test_fuzzy_corridor_funnel_and_racing_line(report):
-    """Fuzzy corridor EDT, off-center racing sightline, narrowing docking funnel, curved trail, and corridor arc cone."""
+    """Fuzzy corridor EDT, off-center racing sightline, narrowing docking funnel and curved trail."""
     import math
     import numpy as np
     from machine.eyes import voxels
-    from machine.law import latent, se2
-    from machine.process import worker
-    from machine.senses import edge
-    from machine.way import corridor, free_floor, route, steer
+    from machine.way import corridor, free_floor, route
     c0 = np.zeros(route.grid()[1], bool)
     ic, jc = route.cell(0.0, 0.0)
     c0[ic, jc] = True
@@ -315,20 +312,10 @@ def test_fuzzy_corridor_funnel_and_racing_line(report):
           'd_stage': 0.5, 'lat_tol': 0.14, 'through': False, 'way': [(0.0, 2.0)], 'curve': (), 'held': held}
     af0, sf0, _ = corridor.funnel_aim((-0.55, 0.2), 2.3, 0.55, er, held, (0.0, 2.0))
     af1, sf1, _ = corridor.funnel_aim((-0.05, 1.98), 0.52, 0.05, er, held, (0.0, 2.0))
-    s = worker.session()
-    for _ in range(30):
-        worker.stepped(s)
-    g = s['g']
-    py = float(edge.yaw(g['sense']))
-    tw = []
-    for cm in (0.0, 0.70):
-        g.update(asked=None, has_heading=0.0, _steer_spin=False, _steer_arc=True, heading=py)
-        g['st'][latent.NOW][latent.GAIN] = 1.0
-        steer.steer(g, s['gym'], lambda _g, _m, c: tw.append(c['twist']), 0.75, 1.0, se2.WALK_SPEED, 0.75, aim_m=1.2, pushing=False, pyaw=py, bend=0.0, vy=0.0, corridor_m=cm)
-    report.check('fuzzy corridor keeps racing sightlines, cuts corner apexes, narrows funnel slack, draws trail, and holds arcs',
+    report.check('fuzzy corridor keeps racing sightlines, cuts corner apexes, narrows funnel slack, and draws trail',
                  math.isclose(d34, 5.0 * voxels.CELL_M, rel_tol=1e-5) and slk > 0.4 and ef < 0.1 * e1
                  and bf[0] > 0.5 > b1[0] and sf0 > 0.35 and sf1 < 0.07 and af0[1] < 2.0 and abs(af1[0]) <= 0.14
-                 and len(corridor.trail((-0.55, 0.2), er)) >= 5 and tw[0][0] == 0.0 and tw[1][0] == se2.WALK_SPEED, tw)
+                 and len(corridor.trail((-0.55, 0.2), er)) >= 5, (slk, sf0, sf1))
 
 
 ROSTER = (test_the_robots_horizon, test_surface_arrows_setpoint_actual_and_landing_zones,

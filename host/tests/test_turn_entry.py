@@ -259,10 +259,79 @@ def test_cocoon_allows_directional_turn_out_and_sway(report):
         physics.ROOM, physics.SIGHT = prev_room, prev_sight
 
 
+def _steered(err, aim_m, gain, *, arcing=False, corridor_m=0.0, clear=False):
+    """The twist `steer` tells the robot, its aim `err` rad off and `aim_m` m away at the walk's pace, its rhythm's
+    gain `gain`, on an arc already where `arcing`, its corridor's slack `corridor_m`, an arc onto its aim `clear`."""
+    from machine.law import latent, se2
+    from machine.process import worker
+    from machine.senses import edge
+    from machine.way import steer
+    s = worker.session()
+    for _ in range(30):
+        worker.stepped(s)
+    g, told = s['g'], []
+    py = float(edge.yaw(g['sense']))
+    g.update(asked=None, has_heading=0.0, _steer_spin=False, _steer_arc=arcing, heading=py)
+    g['st'][latent.NOW][latent.GAIN] = gain
+    steer.steer(g, s['gym'], lambda _g, _m, c: told.append(c['twist']), err, 1.0, se2.WALK_SPEED, err, aim_m=aim_m, pyaw=py,
+                corridor_m=corridor_m, clear=clear)
+    return told[0]
+
+
+def test_an_arc_is_told_at_the_pace_its_turn_rounds(report):
+    """`steer`'s arcs: within its departure cone the robot sets off walking and turning at once, a corridor's slack
+    holds an arc where none spins in place, each at the pace its turn rounds the pursuit's circle (`steer.arc_pace`)."""
+    from machine.law import se2
+    from machine.way import route, steer
+    dep = _steered(1.4 * route.CONE, 2.0, 0.0)
+    report.check('setting off within the open departure cone walks and turns simultaneously instead of spinning still',
+                 dep[2] > 0.0 and 0.9 * se2.WALK_SPEED < dep[0] == steer.arc_pace(1.4 * route.CONE, 2.0, se2.WALK_SPEED, route.TURN),
+                 dep)
+    tight, slack = (_steered(0.75, 1.2, 1.0, arcing=True, corridor_m=cm) for cm in (0.0, 0.70))
+    report.check("a corridor's slack holds an arc where none spins in place, at the pace its turn rounds it",
+                 tight[0] == 0.0 and slack[2] == se2.YAW_RATE
+                 and route.CORNER_SPEED < slack[0] == steer.arc_pace(0.75, 1.2, se2.WALK_SPEED, route.TURN), (tight, slack))
+
+
+def test_an_arc_in_a_spins_place(report):
+    """Where an arc onto its aim clears its things the robot spins in place no more (`corridor.lazy`): the pursuit's
+    arc on free floor, a slower one that fits beside a wall, none in a corner; told from a stand (`steer`)."""
+    import numpy as np
+    from machine.law import se2
+    from machine.way import corridor, free_floor, route, steer
+    free = np.zeros(route.grid()[1], bool)
+    walled = free.copy()
+    _ic, jc = route.cell(0.0, 0.0)
+    walled[:, jc + 9:] = True
+    tight = walled.copy()
+    tight[:, :jc - 1] = True
+    open_arc, beside, cornered = (
+        corridor.lazy({'held': free_floor.built(cells)}, (0.0, 0.0), 0.0, 1.5, aim_m=1.2, pace=se2.WALK_SPEED, bend=0.0,
+                      going=0.0, steer_m=steer) for cells in (free, walled, tight))
+    v_arc = steer.arc_pace(1.5, 1.2, se2.WALK_SPEED, route.TURN)
+    field = free_floor.field(free_floor.built(walled))
+    room, fits = free_floor.clear_at(field, 0.0, 0.0), free_floor.arc_fits(field, (0.0, 0.0), 1.5, 0.0)
+    report.check('an arc onto an aim abeam at the pace its turn rounds it, slower than the walk, the same behind',
+                 route.CORNER_SPEED < v_arc < 0.5 * se2.WALK_SPEED
+                 and math.isclose(steer.arc_pace(3.0, 1.2, se2.WALK_SPEED, route.TURN),
+                                  steer.arc_pace(0.5 * math.pi, 1.2, se2.WALK_SPEED, route.TURN))
+                 and steer.arc_pace(0.05, 1.2, se2.WALK_SPEED, route.TURN) == se2.WALK_SPEED, '%.3f m/s' % v_arc)
+    report.check("the pursuit's arc on free floor, a slower one that fits beside a wall, its bend its own, none in a corner",
+                 open_arc == (True, se2.WALK_SPEED, 0.0) and beside[0] and not cornered[0]
+                 and route.CORNER_SPEED <= beside[1] == fits < v_arc and fits * free_floor.ARC_LAG_S < room
+                 and math.isclose(beside[2] * beside[1], route.TURN * math.sin(1.5))
+                 and free_floor.arc_fits(field, (0.0, 0.0), 1.5, se2.WALK_SPEED) < fits,
+                 '%s, %s, %s; room %.2f m' % (open_arc, beside, cornered, room))
+    spun, arced = _steered(1.5, 1.2, 0.0), _steered(1.5, 1.2, 0.0, clear=True)
+    report.check('from a stand the robot is told the arc where one clears, the turn in place where none does',
+                 spun == (0.0, 0.0, se2.YAW_RATE) and arced == (v_arc, 0.0, se2.YAW_RATE), '%s, %s' % (spun, arced))
+
+
 ROSTER = [test_a_walk_told_a_slight_turn_turns_its_way_that_fast, test_a_fast_walk_brakes_into_a_turn,
           test_dynamic_furniture_clearance_and_creep, test_walk_start_shifts_weight_right_without_left_stumble,
           test_cocoon_allows_directional_turn_out_and_sway, test_walk_and_spin_transitions_stay_smooth,
-          test_humanoid_fusta_playback_wasd_moves_robot]
+          test_humanoid_fusta_playback_wasd_moves_robot, test_an_arc_is_told_at_the_pace_its_turn_rounds,
+          test_an_arc_in_a_spins_place]
 
 
 def main(argv=None):
