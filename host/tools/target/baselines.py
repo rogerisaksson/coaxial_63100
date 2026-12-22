@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""A baseline's image built from its commit in a scratch worktree and kept by commit, never checked in.
+
+    python -X utf8 host/tools/target/baselines.py                   # the table, and which are built here
+    python -X utf8 host/tools/target/baselines.py --build NAME      # build one (--build all: every one)
+    python -X utf8 host/tools/target/baselines.py --build NAME --epoch N    # with the compiler's clock at N
+
+The commit is checked out detached in a worktree under the system's temporary folder, configured and built with
+the board's preset (`coaxial.devices.baselines.PRESET`), its ELF copied to .cache/baselines/<commit>/, and the
+worktree removed. The compiler's __DATE__ and __TIME__ are the commit's own time ($SOURCE_DATE_EPOCH), so one
+toolchain builds one commit to one size and CRC.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import zlib
+from pathlib import Path
+
+from coaxial.devices import baselines
+from tools.target.build_and_flash import STEP_S, find_cube_cmake, toolchain_path
+
+ROOT = baselines.ROOT
+#: The compiler's clock, the variable gcc reads __DATE__ and __TIME__ of.
+EPOCH = 'SOURCE_DATE_EPOCH'
+#: Git's own steps, s at most.
+GIT_S = 120
+
+
+def _git(*asked, cwd=ROOT):
+    return subprocess.run(['git', *asked], cwd=str(cwd), capture_output=True, text=True, encoding='utf-8',
+                          errors='replace', timeout=GIT_S)
+
+
+def _stepped(argv, cwd, env):
+    """Whether `argv` ran to 0 in `cwd`; its last lines said where it did not."""
+    done = subprocess.run(argv, cwd=str(cwd), env=env, capture_output=True, text=True, encoding='utf-8',
+                          errors='replace', timeout=STEP_S)
+    if done.returncode:
+        print('\n'.join((done.stdout + done.stderr).splitlines()[-30:]))
+    return done.returncode == 0
+
+
+def build(row, epoch=None):
+    """Baseline `row` built and kept: (path, image), or None with the failing step's words said."""
+    path = toolchain_path()
+    cmake = find_cube_cmake(path)
+    when = _git('show', '-s', '--format=%ct', row.commit)
+    if cmake is None or when.returncode:
+        print('BASELINE  FAIL  %s' % ('no cmake on the toolchain\'s path (setup.ps1)' if cmake is None
+                                      else 'commit %s is not in this repository' % row.commit))
+        return None
+    env = dict(os.environ, PATH=path, **{EPOCH: str(epoch if epoch is not None else int(when.stdout.strip()))})
+    with tempfile.TemporaryDirectory(prefix='coaxial-baseline-') as scratch:
+        tree = Path(scratch) / row.commit
+        try:
+            if _git('worktree', 'add', '--detach', str(tree), row.commit).returncode:
+                print('BASELINE  FAIL  no worktree of %s' % row.commit)
+                return None
+            if not (_stepped([cmake, '--preset', baselines.PRESET], tree, env)
+                    and _stepped([cmake, '--build', '--preset', baselines.PRESET], tree, env)):
+                print('BASELINE  FAIL  %s did not build at %s' % (row.name, row.commit))
+                return None
+            kept = baselines.CACHE / row.commit
+            kept.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(tree / 'build' / baselines.PRESET / baselines.APP_ELF, kept / baselines.APP_ELF)
+        finally:
+            _git('worktree', 'remove', '--force', str(tree))
+            _git('worktree', 'prune')
+    return baselines.cached(row)
+
+
+def told(row):
+    """One line of the table: the baseline, and its build here."""
+    found = baselines.cached(row)
+    here = ('built here: %d B, crc %08x' % (len(found[1]), zlib.crc32(found[1])) if found
+            else 'not built here')
+    return ('%-10s firmware %s  protocol %d.%d  commit %s  as found %d B, crc %08x  %s'
+            % ((row.name, row.firmware) + tuple(row.proto) + (row.commit, row.size, row.crc, here)))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
+    parser.add_argument('--build', metavar='NAME', help='build this baseline, or all')
+    parser.add_argument('--epoch', type=int, default=None, help='the compiler\'s clock, s; the commit\'s time else')
+    args = parser.parse_args(argv)
+    rows = [row for row in baselines.BASELINES if args.build in (row.name, 'all')]
+    if args.build and not rows:
+        print('BASELINE  FAIL  %r is no baseline: %s' % (args.build, ', '.join(r.name for r in baselines.BASELINES)))
+        return 1
+    built = [build(row, args.epoch) for row in rows]
+    for row in baselines.BASELINES:
+        print(told(row))
+    return 0 if all(built) else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

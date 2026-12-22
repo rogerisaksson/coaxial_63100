@@ -28,6 +28,8 @@ from terminal.ui.taskbar import footer
 CREEP_TAU_S, CREEP_CAP, PROC_REAP_S = 1.8, 0.92, 2.0
 WARMUP_ROWS = ((1, 2, 3), (0, 1, 2))
 _PROCS: list = []
+#: The boot capsules on the screen, the innermost last: a question is drawn in it (`asking`).
+_UP: list = []
 _PROCS_GEN: list = [0]
 _PROCS_LOCK = threading.Lock()
 #: The bar's most cells; on a page this wide it takes a third, on a narrower one all but a margin; the page's width
@@ -196,14 +198,23 @@ class _Capsule:
         self.court, self.began = court, time.monotonic()
         self.phase = 'BUS TEARDOWN' if _is_teardown(label) else 'BUS INIT'
         self.share, self.label, self.ceiling, self.closed, self.dismissed = 0.0, label, BOOT_CEILING, False, False
+        self.card = None                     # a question held in the progress's place (`asks`)
         self.lock, self.painting, self.stop = threading.Lock(), threading.Lock(), threading.Event()
         self.live = Live(self._frame(label, 0.0, 0.0, self.began),
                          console=court, screen=True, auto_refresh=False, transient=True)
         self.walker = threading.Thread(target=self._creep, daemon=True)
 
     def _frame(self, txt, sh, elapsed, now):
-        return Crt(Chrome(boot_panel(txt, sh, elapsed, now, self.court.size.width, phase=self.phase),
-                          'COAXIAL 63100', lock=True, tags=True, now=now))
+        inner = self.card
+        if inner is None:
+            inner = boot_panel(txt, sh, elapsed, now, self.court.size.width, phase=self.phase)
+        return Crt(Chrome(inner, 'COAXIAL 63100', lock=True, tags=True, now=now))
+
+    def asks(self, card):
+        """A question's `card` shown in the progress's place; None, the progress again."""
+        with self.lock:
+            self.card = card
+        self._paint()
 
     def _paint(self, allow_closed=False):
         with self.painting:
@@ -267,6 +278,7 @@ def run_boot(label: str, court):
     capsule = _Capsule(label, court)
     errored = False
     capsule.live.start()
+    _UP.append(capsule)
     try:
         capsule.walker.start()
         yield capsule.step
@@ -274,6 +286,7 @@ def run_boot(label: str, court):
         errored = True
         raise
     finally:
+        _UP.remove(capsule)
         capsule.stop.set()
         try:
             if errored:
@@ -283,6 +296,23 @@ def run_boot(label: str, court):
                 capsule.finish()
         finally:
             capsule.dismiss()
+
+
+@contextmanager
+def asking(card, label='FIRMWARE'):
+    """A question's `card` on the screen until the block ends, in the boot capsule that is up - one of its own
+    under `label` where none is: the capsule, whose `step` says what comes after the answer."""
+    if not _UP:
+        with run_boot(label, stage()):
+            with asking(card, label) as capsule:
+                yield capsule
+        return
+    capsule = _UP[-1]
+    capsule.asks(card)
+    try:
+        yield capsule
+    finally:
+        capsule.asks(None)
 
 
 def compose(port: str, share: float, label: str, detail: str, elapsed: float, size=None) -> Laid:

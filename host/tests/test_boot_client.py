@@ -154,12 +154,15 @@ def test_the_host_loads_its_image(report, node):
 
 
 def test_the_front_door_owns_the_image(report, node):
-    """Coaxial63100.open()'s step on a real board: another image is loaded
-    and said on stderr; a shared board is refused in words, not reset."""
+    """Coaxial63100.open()'s step on a real board, the answer stated yes: another image is loaded
+    and said on stderr; a shared board is refused in words, not reset (test_board_image.py holds
+    the question's other answers)."""
     import contextlib
     import io as _io
     from coaxial import Coaxial63100
-    from coaxial.devices import boot
+    import os
+    import tempfile
+    from coaxial.devices import boot, loads
     from coaxial.devices.board import Board
     from coaxial.errors import RigError
     from coaxial.comm.session import Origin
@@ -167,11 +170,13 @@ def test_the_front_door_owns_the_image(report, node):
     img, old = image(12 * CHUNK), image(12 * CHUNK, version=5)
     real_host_image = boot.host_image
     boot.host_image = lambda: ('build/Debug/coaxial_63100.elf', img)
+    kept, folder = os.environ.get(loads.ENV), tempfile.TemporaryDirectory()
+    os.environ[loads.ENV] = os.path.join(folder.name, 'loads.jsonl')     # the suite's own record, not the desk's
     try:
         # A broker's count holds this session too: two is another's, one this rig's alone.
         for label, counted, shared in (('COM9 - shared', None, True), ('COM9 - shared', 2, True),
                                        ('COM9 - shared', 1, False), ('COM9', None, False)):
-            rig = Coaxial63100(port='COM9', unit=3)
+            rig = Coaxial63100(port='COM9', unit=3, own_image='yes')
             bench = Bench(node.lib, 3, (len(old), zlib.crc32(old)))
             if counted is not None:
                 setattr(bench, 'clients', lambda count=counted: count)
@@ -180,22 +185,26 @@ def test_the_front_door_owns_the_image(report, node):
             said = _io.StringIO()
             try:
                 with contextlib.redirect_stderr(said):
-                    rig._board.probe = lambda tries=3: {}
+                    rig._board.probe = lambda tries=3: {'proto_major': 2, 'proto_minor': 36, 'firmware': '0.0.7'}
                     rig._own_image()
                 refused = None
             except RigError as exc:
                 refused = str(exc)
             if shared:
                 report.check('a shared board running another image: refused in words, not reset',
-                             refused is not None and 'other sessions share' in refused
+                             refused is not None and 'other session shares the board' in refused
                              and bench.in_app and bench.running[1] == zlib.crc32(old), refused)
             else:
                 report.check('an unshared one: loaded, said on stderr, recorded',
                              refused is None and rig.image_loaded == ('build/Debug/coaxial_63100.elf', True)
                              and bench.running == (len(img), zlib.crc32(img))
-                             and 'loading this host\'s build' in said.getvalue(), said.getvalue())
+                             and 'loading this checkout' in said.getvalue(), said.getvalue())
     finally:
         boot.host_image = real_host_image
+        os.environ.pop(loads.ENV)
+        if kept is not None:
+            os.environ[loads.ENV] = kept
+        folder.cleanup()
 
 
 ROSTER = (test_the_hosts_client, test_the_host_loads_its_image,

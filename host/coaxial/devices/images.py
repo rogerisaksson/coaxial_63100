@@ -1,0 +1,146 @@
+"""An image on a board and in a build: its versions, stamp, size, CRC, and the verdict between two.
+
+    host = images.of_build(path, image)          # this checkout's build
+    board = images.of_board(board)               # what the board answers, and what the loads' record knows of it
+    words = images.verdict(board, host)          # (SAME | SPEAKS | UNSPEAKABLE, why)
+    rows = images.beside(board, host)            # the two side by side, a line a field
+
+The rule the verdict states (docs/PROTOCOL_VERSIONS.md): the same protocol MAJOR and a MINOR no older than
+`baselines.OLDEST` is spoken - a MINOR only appends, so the older of the two is the common tongue.
+"""
+import re
+import struct
+import subprocess
+import zlib
+from pathlib import Path
+from typing import NamedTuple
+
+from coaxial import errors
+from coaxial.comm import protocol
+from coaxial.devices import baselines, loads
+from coaxial.devices.boot import HEADER
+
+#: What a field nobody can tell reads as.
+UNKNOWN = 'unknown'
+#: The verdicts: the very image; another image this host speaks to; one this host cannot speak to.
+SAME, SPEAKS, UNSPEAKABLE = 'same', 'speaks', 'unspeakable'
+#: The compiler's __DATE__ " " __TIME__ in an image (version.h's FW_BUILD_STRING).
+STAMP = re.compile(rb'[A-Z][a-z]{2} [ \d]\d \d{4} \d\d:\d\d:\d\d')
+#: Where the header's version word stands past the header's start, and the bits of its three fields.
+VERSION_AT = HEADER + 8
+#: Git asked what the checkout is, s at most: a library's open never waits on a tool.
+GIT_S = 5.0
+
+
+class Image(NamedTuple):
+
+    """One image's identity: what a question shows of it."""
+
+    firmware: str
+    proto: 'tuple | None'
+    build: str
+    preset: str
+    commit: str
+    size: int
+    crc: int
+    name: str
+
+
+def firmware_of(image):
+    """The firmware version an image's header states, 'major.minor.patch'."""
+    word = struct.unpack_from('<I', image, VERSION_AT)[0]
+    return '%d.%d.%d' % (word >> 16 & 0xFF, word >> 8 & 0xFF, word & 0xFF)
+
+
+def stamp_of(image):
+    """The build stamp compiled into an image, UNKNOWN where none is found."""
+    found = STAMP.search(image)
+    return found.group().decode('ascii') if found else UNKNOWN
+
+
+def checkout(root):
+    """The commit `root`'s checkout stands on, a '+' behind one whose tree has changes: UNKNOWN without git."""
+    try:
+        said = [subprocess.run(['git', '-C', str(root)] + asked, capture_output=True, text=True, timeout=GIT_S)
+                for asked in (['rev-parse', '--short=9', 'HEAD'], ['status', '--porcelain', '-uno'])]
+    except (OSError, subprocess.SubprocessError):
+        return UNKNOWN
+    if said[0].returncode:
+        return UNKNOWN
+    return said[0].stdout.strip() + ('+' if said[1].stdout.strip() else '')
+
+
+def of_image(image, proto=None, preset=UNKNOWN, commit=UNKNOWN, name=UNKNOWN):
+    """`image`'s identity off its own bytes; what the bytes do not say as given."""
+    return Image(firmware_of(image), proto, stamp_of(image), preset, commit, len(image), zlib.crc32(image), name)
+
+
+def of_build(path, image):
+    """This checkout's build at `path`: its preset the tree's name, its protocol the host's own."""
+    path = Path(path)
+    return of_image(image, protocol.PROTO, path.parent.name, checkout(path.parent), 'this checkout')
+
+
+def of_baseline(row, image):
+    """Baseline `row`'s image as built here."""
+    return of_image(image, row.proto, baselines.PRESET, row.commit, row.name)
+
+
+def of_board(board):
+    """What `board` runs: its version record, the image its bootloader verified, and - by that size and CRC -
+    the preset and commit the loads' record holds and the baseline's name."""
+    info = board.version_info or board.probe()
+    try:
+        size, crc = board.boot.state()['image']
+    except errors.RigError:
+        size = crc = None                    # before MINOR 18: no device 11 in the application
+    row = baselines.known(size, crc)
+    was = loads.of(size, crc) or {}
+    return Image(info.get('firmware', UNKNOWN), (info['proto_major'], info['proto_minor']),
+                 info.get('build', UNKNOWN), was.get('preset', baselines.PRESET if row else UNKNOWN),
+                 was.get('commit', row.commit if row else UNKNOWN), size or 0, crc or 0,
+                 row.name if row else was.get('name', UNKNOWN))
+
+
+def spoken(proto):
+    """Whether this host speaks to a board of protocol `proto`: its MAJOR, from `baselines.OLDEST` on."""
+    return proto is not None and proto[0] == protocol.PROTO[0] and tuple(proto) >= baselines.OLDEST
+
+
+def verdict(board, host):
+    """(SAME | SPEAKS | UNSPEAKABLE, why in words) for the image on a board against the one a host holds."""
+    ours, oldest = '%d.%d' % protocol.PROTO, '%d.%d' % baselines.OLDEST
+    if (board.size, board.crc) == (host.size, host.crc):
+        return SAME, 'the very image'
+    theirs = '%d.%d' % tuple(board.proto)
+    if not spoken(board.proto):
+        return UNSPEAKABLE, ('the board speaks protocol %s, this host %s down to %s: %s'
+                             % (theirs, ours, oldest, baselines.WHY_OLDEST))
+    if tuple(board.proto) > protocol.PROTO:
+        return SPEAKS, ('compatible - the board speaks %s, newer than this host\'s %s: the host uses what %s has'
+                        % (theirs, ours, ours))
+    if tuple(board.proto) < protocol.PROTO:
+        return SPEAKS, ('compatible - the board speaks %s, this host %s down to %s: what came after %s is absent'
+                        % (theirs, ours, oldest, theirs))
+    return SPEAKS, 'compatible - both speak protocol %s' % ours
+
+
+def _fields(image):
+    return (image.firmware, '%d.%d' % tuple(image.proto) if image.proto else UNKNOWN, image.build, image.preset,
+            image.commit, '%d B' % image.size if image.size else UNKNOWN,
+            '%08x' % image.crc if image.size else UNKNOWN, image.name)
+
+
+#: The fields a question shows, in its order.
+FIELDS = ('firmware', 'protocol', 'built', 'preset', 'commit', 'size', 'crc', 'known as')
+
+
+def beside(board, host, right='this checkout'):
+    """The two images side by side: a header row, then (field, the board's, the host's) for each of FIELDS."""
+    return [('', 'on the board', right)] + list(zip(FIELDS, _fields(board), _fields(host)))
+
+
+def line(image):
+    """One image in one line, for a refusal that cannot draw two columns."""
+    return ('firmware %s, protocol %s, built %s, preset %s, commit %s, %s, crc %s'
+            % _fields(image)[:7])

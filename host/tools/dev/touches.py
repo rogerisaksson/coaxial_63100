@@ -1,6 +1,7 @@
 """What a change to each part of the tree reaches: a path's prefix, its suites."""
 from tools.dev.suites import HEATED, OLLAMA, QUADS, VIEWS
-from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_MEM, BOOT, BOOT_CLIENT, BOOT_CORE, BORNE,
+from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_IMAGE, BOARD_MEM, BOOT, BOOT_CLIENT,
+                                    BOOT_CORE, BORNE,
                                     BROKER, BUSES, CI, CI_LEDGER, CLASSES, CONFORMANCE, CONTAINER_RELAY, CONTROLLER,
                                     CTRL_CORE, DAQ_API, DAQ_CORE, DEPENDS, DESK, DRIVE_CORE, DRIVE_OBSERVER, DSP,
                                     EMULATOR, ENGRAMS, ERRANDS, FILTER_CORE, GROUND, GVS, HELICOPTER, HOTSWAP, KERNEL,
@@ -31,7 +32,7 @@ TOUCHES = (
                                                 PARITY)),
     ('host/coaxial/comm/ports.py',             (BROKER, MCP,
                                                 OLLAMA_LINK)),
-    ('host/coaxial/rig.py',                    (DAQ_API, SIMULATED, BOOT_CLIENT,
+    ('host/coaxial/rig.py',                    (DAQ_API, SIMULATED, BOOT_CLIENT, BOARD_IMAGE,
                                                 *VIEWS)),
     ('host/coaxial/acquire/record.py',         (DAQ_API,)),
     ('host/coaxial/acquire/fanout.py',         (DAQ_API, BROKER)),
@@ -123,6 +124,8 @@ TOUCHES = (
     ('host/terminal/views/',                   (STRUCTURE, *VIEWS,
                                                 SIMULATED)),
     ('host/terminal/ui/stage.py',              (STRUCTURE, *VIEWS, SIMULATED, QUICK)),
+    # The image question a view's open asks.
+    ('host/terminal/ui/asked.py',              (BOARD_IMAGE, STRUCTURE, *VIEWS)),
     ('host/terminal/ui/',                      (STRUCTURE, *VIEWS,
                                                 SIMULATED)),
     ('host/terminal/compiling.py',             (STRUCTURE, VIEWS_KEYS, QUICK)),
@@ -200,6 +203,8 @@ TOUCHES = (
     ('host/tools/sim/quad_race.py',            QUADS + (QUAD_STREAMS,)),
     # BENCH: firmware in the main loop is what slows the board (the thermal
     # observer's per-poll ADC and SPI reads; a poll that lost a Modbus byte).
+    # The protocol's own number, which the host's is held to.
+    ('comms/inc/cmd.h',                        (WIRE, NATIVE, EMULATOR, CONFORMANCE, MCP, BENCH, BOARD_IMAGE)),
     ('comms/',                                 (WIRE, NATIVE, EMULATOR, CONFORMANCE, MCP,
                                                 BENCH)),
     ('board/src/board_mem.c',                  (BOARD_MEM, EMULATOR, CONFORMANCE)),
@@ -215,11 +220,16 @@ TOUCHES = (
     # The acquisition engine is hardware-free like the observer, so the host
     # build covers it; the glue that reads the converter is board_daq.c and the
     # bench's, and the record's bytes cross the wire.
-    ('boot/',                                  (BOOT_CORE, BOOT_CLIENT, STRUCTURE)),
-    ('host/coaxial/devices/boot.py',           (BOOT, BOOT_CLIENT, STRUCTURE)),
+    ('boot/',                                  (BOOT_CORE, BOOT_CLIENT, BOARD_IMAGE, STRUCTURE)),
+    ('host/coaxial/devices/boot.py',           (BOOT, BOOT_CLIENT, BOARD_IMAGE, STRUCTURE)),
+    # Which image a board runs, the question about it and the record of its loads.
+    ('host/coaxial/devices/owning.py',         (BOARD_IMAGE, BOOT_CLIENT, STRUCTURE)),
+    ('host/coaxial/devices/images.py',         (BOARD_IMAGE, STRUCTURE)),
+    ('host/coaxial/devices/baselines.py',      (BOARD_IMAGE, BOOT, STRUCTURE)),
+    ('host/coaxial/devices/loads.py',          (BOARD_IMAGE, STRUCTURE)),
     ('host/coaxial/simulated/boot.py',         (BOOT, STRUCTURE)),
     ('host/tools/target/flash_nodes.py',       (BOOT, STRUCTURE)),
-    ('host/tools/target/current.py',           (BOOT, STRUCTURE)),
+    ('host/tools/target/current.py',           (BOOT, BOARD_IMAGE, STRUCTURE)),
     # Git's hooks after a pull, a rebase and a checkout run that check.
     ('.githooks/post-',                        (BOOT,)),
     ('daq/',                                   (DAQ_CORE, CONFORMANCE, PARITY,
@@ -233,6 +243,7 @@ TOUCHES = (
     ('host/tools/notebooks/make_notebooks.py', (STRUCTURE,)),
     # A document can only break the docs index and the phrase table.
     ('docs/structure.py',                      (ATLAS, OLLAMA_RUNNER)),
+    ('docs/PROTOCOL_VERSIONS.md',              (OLLAMA_RUNNER, BOARD_IMAGE)),
     ('docs/',                                  (OLLAMA_RUNNER,)),
     ('CLAUDE.md',                              (OLLAMA_RUNNER,)),
     ('README.md',                              (OLLAMA_RUNNER,)),

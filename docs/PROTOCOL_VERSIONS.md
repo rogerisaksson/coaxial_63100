@@ -43,5 +43,12 @@ appends; MAJOR breaks a codec.
 | 36 | device 12 CTRL kind 11 Rate: a whole angle's rise over a pass |
 
 MAJOR 2: thermal nodes went per leg, indices repurposed.
-A host ignores fields past the last known. `test_protocol_doc.py` holds
-PROTOCOL.md's op tables to the handlers.
+A host ignores fields past the last known.
+
+The host's own number is `coaxial.comm.protocol.PROTO`, held to `cmd.h`'s and
+to this table's last row (`test_board_image.py`). A host speaks to a board of
+its own MAJOR from MINOR 19 on (`coaxial.devices.baselines.OLDEST`: from 19 the
+application names the image it runs, and one that cannot is neither compared
+nor verified); the older of the two MINORs is the common tongue. Which image a
+board holds and what an open does about it: docs/BOOT.md.
+`test_protocol_doc.py` holds PROTOCOL.md's op tables to the handlers.

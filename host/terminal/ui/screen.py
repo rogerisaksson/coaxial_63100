@@ -273,10 +273,21 @@ def _open_rig_in(banner, step, span, kwargs):
     return Coaxial63100(**kwargs).open()
 
 
+def owned():
+    """Who answers a view's image question (`owning.own`): the answer stated ($COAXIAL_IMAGE_ANSWER, the
+    terminal's --image) where one is, else the person at the keys (`asked.image`), who is not asked where
+    no terminal is."""
+    from coaxial.devices.owning import ANSWER_ENV
+    from terminal.ui import asked
+    return True if os.environ.get(ANSWER_ENV) else asked.image
+
+
 def open_rig(banner, *, step=None, span=(0.0, 1.0), **kwargs):
     """The rig behind one boot strip (Renode startup and link combined on EMU), or reporting into
-    an outer `step` across `span`; None with the board's own words said on failure."""
+    an outer `step` across `span`; None with the board's own words said on failure. A real board running
+    another image than this checkout's build is asked about on the strip (`owned`)."""
     rig = None
+    kwargs.setdefault('own_image', owned())
     try:
         if step is not None:
             rig = _open_rig_in(banner, step, span, kwargs)

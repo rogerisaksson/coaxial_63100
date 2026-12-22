@@ -4,17 +4,17 @@
 
 After a pull on the other machine a terminal opened runs no old binary. Each
 tree's own ninja dry run says what it would build (0.04 s); Debug is the emulator's
-(tools/emu/emulator.py ELF), Release the bench's (`Coaxial63100.open()` loads the newest).
+(tools/emu/emulator.py ELF), Release the bench's (`Coaxial63100.open()` loads it: `baselines.PRESET`).
 """
-import os
 import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from tools.target.build_and_flash import APP, ROOT, build, toolchain_path
 
-#: Built in this order where either is behind: Release last, the newest, the host's own build.
+#: Built in this order where either is behind.
 PRESETS = ('Debug', 'Release')
 
 
@@ -38,6 +38,16 @@ def behind(preset, path):
     return pending(said)
 
 
+def late(elf):
+    """What the tree that built `elf` would still build, '' for nothing: as for an image no preset's tree of
+    this checkout built, and where no ninja is found to ask."""
+    elf = Path(elf).resolve()
+    for preset in PRESETS:
+        if elf == (ROOT / 'build' / preset / APP).resolve():
+            return behind(preset, toolchain_path()) or ''
+    return ''
+
+
 def is_current() -> bool:
     """Whether every target image preset is already up to date with its sources."""
     path = toolchain_path()
@@ -55,11 +65,6 @@ def ensure(quiet: bool = False):
             if why:
                 print('IMAGES  %s behind the sources (%s): building' % (preset, why))
     built = all([build(preset, path) for preset in PRESETS])
-    # Release current and Debug relinked, Debug's would be the newest open() loads.
-    debug, release = (ROOT / 'build' / preset / APP for preset in PRESETS)
-    if built and release.exists() and debug.exists() \
-            and release.stat().st_mtime < debug.stat().st_mtime:
-        os.utime(release)
     if not built and not quiet:
         print('IMAGES  the old ones stand: the emulator and the bench would run them')
     return built

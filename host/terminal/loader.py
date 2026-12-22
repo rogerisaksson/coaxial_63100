@@ -1,4 +1,5 @@
 """The loader: reads pages/, lists them on the front page, preloads, and runs the pick in-process."""
+from coaxial.devices import owning
 from machine.rig import links
 from terminal.ui.screen import PORT
 import argparse
@@ -314,6 +315,9 @@ def run_page(page, name, args):
         renodes.invalidate()
     if not code or code == TO_MENU or code in listing()[3] or getattr(args, 'frames', 0) or not sys.stdin.isatty():
         return code
+    from terminal.ui import asked
+    if asked.left():
+        return TO_MENU                       # the image question answered no: the front page, nothing failed
     return held(name, 'code %s, the lines above say why' % code)
 
 
@@ -353,7 +357,13 @@ def _asked(argv):
                         help='Soft RT FuSta Ethernet host[:port]; default kept from last run or localhost')
     parser.add_argument('--frames', type=int, default=0,
                         help='draw this many and exit - the smoke')
-    return parser.parse_args(argv)
+    parser.add_argument('--image', choices=owning.ANSWERS, default=None,
+                        help='the answer where a board runs another image than this checkout\'s build, stated '
+                             'and not asked: yes loads the build, baseline runs a supported one, no leaves')
+    args = parser.parse_args(argv)
+    if args.image:
+        os.environ[owning.ANSWER_ENV] = args.image
+    return args
 
 
 def _settled(args, interactive):

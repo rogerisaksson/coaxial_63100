@@ -4,7 +4,8 @@ import re
 from pathlib import Path
 
 from tools.dev.suites_metacompiler import METACOMPILERS      # the static meta-compiler's suites
-from tools.dev.suites_named import (AERO_CORE, AFFORD, ATLAS, BALLISTIC, BEDSIDE, BENCH, BOARD_MEM, BOOT, BOOT_CLIENT,
+from tools.dev.suites_named import (AERO_CORE, AFFORD, ATLAS, BALLISTIC, BEDSIDE, BENCH, BOARD_IMAGE, BOARD_MEM, BOOT,
+                                    BOOT_CLIENT,
                                     BOOT_CORE, BORNE, BROKER, BUSES, CAMERA, CHAIN, CHAIR_SEATED, CI, CI_LEDGER,
                                     CLASSES, COMPILED, CONFORMANCE, CONTAINER_RELAY, CONTROLLER, CRAWL, CTRL_CORE,
                                     CYCLIC, DAQ_API, DAQ_CORE, DEPENDS, DESK, DOCKS, DRIVE_CORE, DRIVE_OBSERVER, DSP,
@@ -63,7 +64,7 @@ QUADS = (QUAD, QUAD_COURSE, VIEWS_QUAD, QUAD_PULL, SWEEP, VIEWS_QUAD_FLIGHT,
 
 DEFAULT_SUITES = (STRUCTURES + (MODBUS_CORE, SHTP_CORE, DRIVE_CORE, DRIVE_OBSERVER, FILTER_CORE, THERMAL_CORE, THERMAL_APP,
                                 DAQ_CORE, BOARD_MEM,
-                                BOOT_CORE, BOOT_CLIENT,
+                                BOOT_CORE, BOOT_CLIENT, BOARD_IMAGE,
                    CTRL_CORE, WORLD_CORE, SERVO_CORE, WIRE, NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, EMULATOR,
                    SENSORLESS,
                    BROKER, DAQ_API, CONTROLLER, GYNOID, SIGHT, CAMERA, GAZE, REACH, TERMS, GVS, REPLAYS, SCENARIOS, WBC,
@@ -153,6 +154,8 @@ JOINS = (
     # decides whether a blank node ever runs anything.
     (20, BOOT_CORE),
     (20, BOOT_CLIENT),
+    # The image question on the same core: which image a board runs, and what each answer does to it.
+    (20, BOARD_IMAGE),
     (20, CTRL_CORE),
     (20, WORLD_CORE),
     (20, SERVO_CORE),

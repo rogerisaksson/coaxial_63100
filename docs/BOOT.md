@@ -3,9 +3,9 @@
 The bootloader is the only firmware a node keeps for good. The application
 runs from RAM and comes from the master over Modbus RTU: every node of a
 type, by broadcast, at power-up. Flash keeps a sealed copy for a power-up
-with no master. A host always runs the image of the host's own build, so
-nothing on a node is versioned. On the bench board over the ST-Link's port;
-10 Mbit and a power cycle are open.
+with no master. An image is named by size and CRC; the versions an image
+states say what a host may ask of it (docs/PROTOCOL_VERSIONS.md). On the
+bench board over the ST-Link's port; 10 Mbit and a power cycle are open.
 
 ## Principle: the checksum is the gate
 
@@ -103,19 +103,48 @@ costs round trips only.
 
 ## The host's own build
 
-`Coaxial63100.open()` on a real board compares `state`'s image with this host's
-build (`$COAXIAL_IMAGE`, else the newest `build/*/coaxial_63100.elf`). If they
-differ, `coaxial.devices.boot.load` sends `stay`, moves an RS485 port to the
+`Coaxial63100.open()` on a real board compares `state`'s image with this
+checkout's build: `$COAXIAL_IMAGE`, else `build/Release/coaxial_63100.elf`
+(`baselines.PRESET`, the one rule for which preset an open means; Debug is the
+emulator's, and stands in only where Release was never built). The build is the
+latest only when the build's tree has nothing left to build: ninja's dry run,
+0.05 s, is asked on every open of a real board, and a tree behind its sources
+is refused with the command that builds it (`tools/target/current.py`; the
+terminal runs it before a board's page).
+
+Where the images differ the open asks (`coaxial.devices.owning`), showing both
+side by side - firmware, protocol, build stamp, preset, commit, size, CRC - and
+the verdict (docs/PROTOCOL_VERSIONS.md):
+
+| Answer | What it does |
+| --- | --- |
+| yes | loads this checkout's build, reads back, verifies, runs |
+| baseline | runs against a supported baseline: the one the board holds, nothing programmed; else the newest (`baselines.BASELINES`), loaded the same way |
+| no | leaves, the board untouched; a bare Enter |
+
+- The terminal asks on the boot capsule (`terminal.ui.asked`): Y, B, N.
+- Nobody at a terminal: never blocked. The answer is stated -
+  `COAXIAL_IMAGE_ANSWER=yes|baseline|no`, `Coaxial63100(own_image='yes')`, the
+  terminal's `--image` - or the open refuses with both images in words.
+- An emulated node is the host's own: yes where nothing was stated.
+
+A load: `coaxial.devices.boot.load` sends `stay`, moves an RS485 port to the
 bootloader's 10 Mbit, runs the master's sequence on the one node at unit 247
 with the node's unit, position and flags given back, persists, sends `go`,
 returns the port to the application's rate, hands the ST-Link's port from the
 console the port wakes as, and waits until the application names the new
-image. The load happens once per build; the ST-Link's port costs ~22 s.
+image's size and CRC. The board's version record is then read back and held to
+the firmware the image's header states and the protocol expected. Each load is
+recorded (`coaxial.devices.loads`: when, port, unit, answer, route, the image
+replaced, the image loaded), one file a machine, so any checkout can say what
+was on the board before. The ST-Link's port costs ~22 s.
 Exceptions:
 
 - No build at hand: nothing is compared.
 - Image (0, 0), meaning a debugger started the app: left alone.
-- The board shared with other sessions: refused in words, not reset.
+- The board shared with other sessions: a load is refused in words, their
+  number said, never reset; `baseline` on a board holding one and `no` need no
+  reset and are not refused.
 - `own_image=False` turns the step off.
 - Nothing at the unit and a node waiting blank at 247: loaded as the unit, at
   position = unit (the emulator's `emulator://?nodes=1&boot=1`).
@@ -145,10 +174,14 @@ store/records/<bus>/<position>.record
   at 0x08020000) and zeroes the handover slot's magic, so the start is a
   power-up's and the store runs; refused while sector 0 holds no bootloader
   of the same build. `--boot` flashes the bootloader first.
+- `tools/target/baselines.py --build NAME` builds a baseline's image from the
+  baseline's commit in a scratch worktree (24 s), the compiler's clock at the
+  commit's time, and keeps the ELF under `.cache/baselines/<commit>/`: what a
+  `baseline` answer loads. No argument: the table, and which are built here.
 - `tools/target/current.py` asks each tree's ninja whether the images are
   behind the sources and builds Debug, then Release, where behind; git's
   post-merge, post-rewrite and post-checkout hooks run the check, so the
-  newest build, the one `open()` loads, matches the sources.
+  build `open()` loads matches the sources.
 
 ## Tests
 
@@ -157,6 +190,8 @@ store/records/<bus>/<position>.record
   identity.
 - `test_boot_client.py`: the host's own `Boot` client byte for byte through
   `boot_pdu`, a running node reloaded through `load`, the front door's step.
+- `test_board_image.py`: the image question on the same core: its cases, each
+  answer's effect, the default, the refusals, the record, the terminal's keys.
 - `test_boot.py`: the master against `SimulatedBoot` / `SimulatedSegment`,
   persist, the image cut from an ELF, `current.py`'s dry run and the hooks
   that run the check.

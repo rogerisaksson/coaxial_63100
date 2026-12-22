@@ -1,0 +1,63 @@
+"""The record of every load onto a board: when, by which answer and route, and what it replaced.
+
+    loads.told(port, unit, answer, route, was, now)     # one load, appended
+    loads.history()                                     # every load, oldest first
+    loads.of(size, crc)                                 # the newest load of that image: its preset, commit, name
+
+One file a machine, beside the terminal's kept settings: every checkout and worktree loads the one board, so a
+load by one is what another finds on it. `$COAXIAL_LOADS` names another file (a suite's own).
+"""
+import json
+import os
+import time
+
+#: The record's file: a line a load, JSON.
+ENV = 'COAXIAL_LOADS'
+KEPT = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~/.cache'), 'coaxial_63100',
+                    'loads.jsonl')
+#: The routes a load takes (docs/BOOT.md).
+BOOTLOADER, SWD = 'bootloader', 'swd'
+
+
+def where():
+    """The record's path now."""
+    return os.environ.get(ENV) or KEPT
+
+
+def history():
+    """Every load recorded, oldest first; none where nothing was."""
+    try:
+        with open(where(), encoding='utf-8') as handle:
+            rows = [line for line in handle if line.strip()]
+    except OSError:
+        return []
+    found = []
+    for row in rows:
+        try:
+            found.append(json.loads(row))
+        except ValueError:
+            continue                         # a line torn by a process killed mid-write
+    return found
+
+
+def of(size, crc):
+    """What the newest load of the image of `size` and `crc` put on a board, or None where none was recorded."""
+    for row in reversed(history()):
+        now = row.get('now', {})
+        if (now.get('size'), now.get('crc')) == (size, crc):
+            return now
+    return None
+
+
+def told(port, unit, answer, route, was, now):
+    """One load recorded: images `was` and `now` (`images.Image`), the answer that asked for it and its route.
+    A record that cannot be written stops no load."""
+    row = {'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'port': str(port), 'unit': unit, 'answer': answer,
+           'route': route, 'was': was._asdict(), 'now': now._asdict()}
+    try:
+        os.makedirs(os.path.dirname(where()), exist_ok=True)
+        with open(where(), 'a', encoding='utf-8', newline='\n') as handle:
+            handle.write(json.dumps(row, sort_keys=True) + '\n')
+    except OSError:
+        return None
+    return row

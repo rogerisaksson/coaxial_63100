@@ -12,7 +12,7 @@ from coaxial.acquire.task import Task
 from coaxial.comm import broker, session as sessionmod
 from coaxial.comm.transport import Transport
 from coaxial.control.motion import Motion
-from coaxial.devices import boot as bootmod
+from coaxial.devices import boot as bootmod, owning
 from coaxial.devices.board import Board, url_transport
 from coaxial.devices.gates import GateStage
 from coaxial.errors import LINK_FAULTS, ConnectError, RigError
@@ -127,14 +127,16 @@ class Coaxial63100(Task, TaskStream, Acquisition):
     gates: GateStage
 
     def __init__(self, port=links.PORT, baud=links.BAUD, unit=1, fallback=True,
-                 execution_mode=HARDWARE, power_afe=False, own_image=True):
+                 execution_mode=HARDWARE, power_afe=False, own_image: Any = True):
         """Say where the board runs: HARDWARE on `port`, SIMULATED the stand-in, EMULATED
         this host's image on an emulated MCU (`port` if it is an emulator:// or native:// URL,
         else EMULATOR_URL). With `fallback`, where no board answers the emulator, and the stand-in
         where no emulator runs (no Renode, no image, COAXIAL_FALLBACK=simulated) - CI's host
         job, a bare machine. Nothing is opened until
-        `open()`, which makes a real board run this host's own build (`own_image`) - loaded
-        into it when it waits blank in its bootloader."""
+        `open()`, whose image step (`own_image`, `owning.own`) asks about a real board running another
+        image than this checkout's build: 'yes', 'baseline' or 'no' states the answer, a callable is
+        asked, True reads $COAXIAL_IMAGE_ANSWER and refuses with none stated, False skips the step. A
+        board waiting blank in its bootloader is loaded with the build."""
         self.execution_mode = ExecutionMode(execution_mode)
         if self.execution_mode is EMULATED and sessionmod.url_kind(str(port)) != 'emulator':
             port = links.EMULATOR_URL
@@ -146,6 +148,8 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         self.own_image = own_image
         #: (path of this host's build, whether open() loaded it), or None.
         self.image_loaded = None
+        #: The baseline the board runs and the rig speaks down to (`baselines.Baseline`); None on this build.
+        self.baseline = None
 
         self.session: Any = None         # open() sets it, close() clears it
         self._board = None
@@ -314,34 +318,10 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         return True
 
     def _own_image(self):
-        """This host's own build on the board (docs/BOOT.md): a board running
-        another image takes this host's through its bootloader, into RAM and
-        its store - once per build - so nothing is asked of a firmware this
-        host was not built with. A board others share is not reset under
-        them: that is refused in words. A broker found serving is shared by
-        the sessions the broker counts past this one: a suite's own, left
-        lingering by its look for a board, refused the bench's suite its load."""
-        found = bootmod.host_image()
-        if found is None:
-            return                        # no build at hand: nothing to compare
-        path, image = found
-        want = (len(image), zlib.crc32(image))
-        running = bootmod.stale(self.board, image)
-        if running is None:
-            self.image_loaded = (path, False)
-            return
-        clients = getattr(self.board.transport, 'clients', None)
-        if self.origin.label.endswith('- shared') and (clients is None or clients() > 1):
-            raise RigError('unit %d runs another image (%s) than this host\'s build %s '
-                           '(%d B, crc %08x), and other sessions share the board - close '
-                           'them, and the next open loads the build'
-                           % (self.unit, running, path, want[0], want[1]))
-        print('coaxial: unit %d runs image %s; loading this host\'s build %s (%d B, crc '
-              '%08x) through the unit\'s bootloader' % ((self.unit, running, path) + want),
-              file=sys.stderr)
-        bootmod.load(self.board, image)
-        self.board.probe()
-        self.image_loaded = (path, True)
+        """The image step (`owning.own`, docs/BOOT.md): a board running another image than this checkout's
+        build is asked about - loaded with the build, run against a supported baseline, or left - and never
+        guessed; one others share is not reset under them."""
+        owning.own(self)
 
     #: What the parts need after their rail comes up before anything talks
     #: to them. Enabling and configuring in the same breath answered SERVER

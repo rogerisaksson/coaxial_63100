@@ -10,6 +10,7 @@ from typing import Any
 from coaxial import errors
 from coaxial.comm import protocol
 from coaxial.comm.protocol import BootOp
+from coaxial.devices.baselines import APP_ELF, PRESET
 from coaxial.devices.subsystem import Device
 from coaxial.comm.transport import ACK, HANDOVER_LEAST, hand_to_binary
 from coaxial.comm.wire import Reader
@@ -58,10 +59,11 @@ PERSIST_S = 12.0
 STAY_S = 0.5
 GO_S = 5.0
 #: The image this host was built with: $COAXIAL_IMAGE (an ELF or a raw
-#: image), else the newest build/<preset>/coaxial_63100.elf beside host/.
+#: image), else build/<preset>/coaxial_63100.elf beside host/ - the board's
+#: preset (`baselines.PRESET`), and the emulator's where that was never built.
 IMAGE_ENV = 'COAXIAL_IMAGE'
 BUILD = Path(__file__).resolve().parents[3] / 'build'
-APP_ELF = 'coaxial_63100.elf'
+PRESETS = (PRESET, 'Debug')
 
 
 def chunks_of(image):
@@ -390,8 +392,8 @@ def host_image():
     if named:
         path = Path(named)
         return path, image_of(path) if path.suffix == '.elf' else path.read_bytes()
-    built = sorted(BUILD.glob('*/' + APP_ELF), key=lambda p: p.stat().st_mtime)
-    return (built[-1], image_of(built[-1])) if built else None
+    built = [BUILD / preset / APP_ELF for preset in PRESETS if (BUILD / preset / APP_ELF).exists()]
+    return (built[0], image_of(built[0])) if built else None
 
 
 def on_bus(transport):
