@@ -204,7 +204,7 @@ def _spin_gap_blocked(g, at, h, sgn, things):
     g_cur = footprint.clear(pose, footprint.swept(_SPIN_CARRY_DEG, sgn), kept, fl)
     g_opp = footprint.clear(pose, footprint.swept(_SPIN_CARRY_DEG, -sgn), kept, fl)
     g_st = footprint.clear(pose, footprint.reach('stand'), kept, fl)
-    return g_cur < 0.0 and g_cur < g_st - _GAP_TIE_M and g_cur < g_opp - _GAP_TIE_M
+    return g_cur < -wayfinder.MARGIN and g_cur < g_st - _GAP_TIE_M and g_cur < g_opp - _GAP_TIE_M
 
 
 def spun(g, wz, cut=False):

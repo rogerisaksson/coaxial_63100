@@ -52,7 +52,7 @@ def weighs(g, s, told, ask, sw, w_hop):
     brake = foot * (1.0 - w_drive) * g_on
     held = g['held']
     grip_s = min(1.0, max(0.0, min(float(held[0]), float(held[1])) / wbc.MU))
-    active_arm = max(float(g.get('_w_back', 0.0)), strides * w_arms)
+    active_arm = max(float(g.get('_w_back', 0.0)), ((1.0 - w_hop) * (foot * strides)) * w_arms)
     hold = max(hold, 1.0 + wbc.ARM_BRAKE * (grip_s * grip_s) * active_arm)
     w_neck = sw * max(w_hop, max(rest, brake))
     pelvic = any(int(c.get('body', -1)) == pelvis for c in s.get('contacts', ()))
