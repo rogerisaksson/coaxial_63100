@@ -20,6 +20,7 @@ import sys
 import time
 
 from coaxial import Coaxial63100
+from terminal.ui.screen import owned
 from coaxial.errors import NoReplyError, RigError
 from machine.rig import links
 
@@ -159,7 +160,7 @@ def main():
     a = p.parse_args()
 
     check = Check()
-    with Coaxial63100(port=a.port, power_afe=False) as rig:
+    with Coaxial63100(own_image=owned(), port=a.port, power_afe=False) as rig:
         if not rig.origin.real:
             raise SystemExit('this needs the board - the stand-in switches '
                              'nothing and would prove nothing')

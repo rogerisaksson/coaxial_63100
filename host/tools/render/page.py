@@ -46,6 +46,7 @@ PAGES = {
     'capture': 'terminal.views.show_capture',
     'chat': 'terminal.views.show_chat',
     'desk': 'terminal.views.show_desk',
+    'firmware': 'terminal.ui.asked',
     'gate_drivers': 'terminal.views.show_gate_drivers',
     'helicopter': 'terminal.views.show_helicopter',
     'humanoid': 'terminal.views.show_humanoid',

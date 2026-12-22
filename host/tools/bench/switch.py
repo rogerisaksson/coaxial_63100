@@ -22,6 +22,7 @@ import time
 from contextlib import suppress
 
 from coaxial import Coaxial63100
+from terminal.ui.screen import owned
 from coaxial.errors import RigError
 from machine.rig import links
 
@@ -111,7 +112,7 @@ def main():
     if os.path.exists(STOP_FILE):
         os.remove(STOP_FILE)
 
-    rig = Coaxial63100(port=a.port, power_afe=False).open()
+    rig = Coaxial63100(own_image=owned(), port=a.port, power_afe=False).open()
 
     def write(duty):
         rig.write(analog={'Phase ' + leg: duty for leg in legs})

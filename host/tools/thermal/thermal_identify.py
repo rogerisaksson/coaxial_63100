@@ -36,7 +36,7 @@ from coaxial.errors import NoReplyError, RigError
 from coaxial.model import thermal
 from coaxial.model.thermal import CFG, NTC_OFFSET, STATE_IS as WHAT, STATES, tau_minutes
 from machine.rig import links
-from terminal.ui.screen import say
+from terminal.ui.screen import owned, say
 from tools.thermal.thermal_validate import CAMERA
 
 #: The bench's one power number, untrusted: everything absolute
@@ -334,7 +334,7 @@ def main():
           % (tau_minutes(), a.minutes, a.minutes / tau_minutes()))
     print('%d state(s), about %.0f min\n' % (len(want), len(want) * a.minutes))
 
-    with Coaxial63100(port=a.port, power_afe=False) as rig:
+    with Coaxial63100(port=a.port, power_afe=False, own_image=owned()) as rig:
         say('ok' if rig.origin.real else 'warn', 'link', rig.origin.label)
         runs, node_runs = {}, {}
         try:

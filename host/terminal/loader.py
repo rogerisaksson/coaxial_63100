@@ -324,11 +324,9 @@ def run_page(page, name, args):
 def held(name, why):
     """The front page's answer (TO_MENU) once Enter is typed: page `name`'s failure and `why` said under the
     page's lines."""
+    from terminal.ui import asked
     print('\n  %s failed - %s' % (name, why))
-    try:
-        input('  Enter for the front page ')
-    except EOFError:
-        pass
+    asked.hold('  Enter for the front page ')
     return TO_MENU
 
 

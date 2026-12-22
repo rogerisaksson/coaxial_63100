@@ -18,6 +18,7 @@ good to about a millisecond a side, so 1 ppm needs a thousand seconds.
 import argparse
 
 from coaxial import Coaxial63100
+from terminal.ui.screen import owned
 from coaxial.acquire.clock import NTP_SERVER, ntp_offset
 from machine.rig import links
 
@@ -38,7 +39,7 @@ def main():
 
     # The clock needs no analog supply, and leaving AFE_ON alone is one less
     # thing drawing current across a ten-minute window.
-    with Coaxial63100(port=args.port, power_afe=False) as daq:
+    with Coaxial63100(own_image=owned(), port=args.port, power_afe=False) as daq:
         print('%s, measuring for %.0f s ...' % (daq, args.seconds))
         sync = daq.set_time_from_pc(seconds=args.seconds,
                                     ntp_server=args.ntp)

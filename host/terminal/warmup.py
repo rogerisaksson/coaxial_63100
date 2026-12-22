@@ -189,6 +189,11 @@ def boot_panel(label: str, share: float, elapsed_s: float, now: float, width: in
     return Align(card, align='center', vertical='middle')
 
 
+def framed(inner, now):
+    """`inner` as a boot capsule frames it: the terminal's chrome around it, on the tube."""
+    return Crt(Chrome(inner, 'COAXIAL 63100', lock=True, tags=True, now=now))
+
+
 class _Capsule:
 
     """The boot's progress capsule on `court`: what is done of it, its label, creeping on towards a ceiling between the
@@ -208,7 +213,7 @@ class _Capsule:
         inner = self.card
         if inner is None:
             inner = boot_panel(txt, sh, elapsed, now, self.court.size.width, phase=self.phase)
-        return Crt(Chrome(inner, 'COAXIAL 63100', lock=True, tags=True, now=now))
+        return framed(inner, now)
 
     def asks(self, card):
         """A question's `card` shown in the progress's place; None, the progress again."""
@@ -299,11 +304,12 @@ def run_boot(label: str, court):
 
 
 @contextmanager
-def asking(card, label='FIRMWARE'):
+def asking(card, label='FIRMWARE', court=None):
     """A question's `card` on the screen until the block ends, in the boot capsule that is up - one of its own
-    under `label` where none is: the capsule, whose `step` says what comes after the answer."""
+    under `label` on `court` (the stage's where none is given) where none is: the capsule, whose `step` says
+    what comes after the answer."""
     if not _UP:
-        with run_boot(label, stage()):
+        with run_boot(label, court or stage()):
             with asking(card, label) as capsule:
                 yield capsule
         return

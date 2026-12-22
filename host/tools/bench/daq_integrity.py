@@ -18,6 +18,7 @@ import math
 import sys
 
 from coaxial import HARDWARE, SIMULATED, Coaxial63100
+from terminal.ui.screen import owned
 from coaxial.acquire import bessel
 from coaxial.errors import RigError
 from machine.rig import links
@@ -315,7 +316,7 @@ def main(argv=None):
     args.alias = args.alias or folded_onto(args.tone, chain)
     report = Report()
     try:
-        with Coaxial63100(port=args.port, power_afe=True,
+        with Coaxial63100(own_image=owned(), port=args.port, power_afe=True,
                           execution_mode=SIMULATED if args.simulated else HARDWARE) as rig:
             describe(rig, chain)
             for check in PASSES:

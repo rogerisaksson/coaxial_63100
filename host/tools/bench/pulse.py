@@ -26,6 +26,7 @@ import time
 from contextlib import suppress
 
 from coaxial import Coaxial63100
+from terminal.ui.screen import owned
 from coaxial.errors import RigError
 from coaxial.model import inverter
 from machine.rig import links
@@ -190,7 +191,7 @@ def main():
     if high not in PHASES or low not in PHASES or high == low:
         raise SystemExit('pick two different legs from U, V, W')
 
-    rig = Coaxial63100(port=a.port, power_afe=False).open()
+    rig = Coaxial63100(own_image=owned(), port=a.port, power_afe=False).open()
     afe_was_on = False
     try:
         afe_was_on = rig.gates.state()['afe_on']

@@ -7,6 +7,7 @@ a console's records, a tty's bytes, the kitty protocol's sequences (VS Code's xt
 checkout's build, B runs against a supported baseline, N - and a bare Enter, Esc, Q, or ten minutes unanswered -
 leaves the board untouched (`owning.own` holds what each does).
 """
+import argparse
 import sys
 import time
 
@@ -17,8 +18,10 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from coaxial.devices import owning
+from coaxial.devices import baselines, boot, images, owning
+from machine.rig import links
 from terminal.ui.console import Keys
+from terminal.ui.stage import stage
 
 #: The key that states each answer, either case; Enter is the answer that programs nothing.
 KEYS = {'y': owning.YES, 'b': owning.BASELINE, 'n': owning.NO, '\r': owning.NO, '\n': owning.NO}
@@ -70,6 +73,29 @@ def read(keys, clock=time.monotonic, sleep=time.sleep):
     return owning.NO
 
 
+def entered(keys, clock=time.monotonic, sleep=time.sleep):
+    """Whether Enter - or Esc, or Q - was typed on `keys` before ASK_MOST_S passed: a line held on the screen
+    until it is read."""
+    until = clock() + ASK_MOST_S
+    while clock() < until:
+        leave, _zoom = keys.poll()
+        if leave or any(key in ('\r', '\n') for key in keys.taken()):
+            return True
+        sleep(ASK_S)
+    return False
+
+
+def hold(prompt):
+    """`prompt` shown under what the screen holds until Enter is typed (`entered`); at once where no terminal
+    is there to type on."""
+    sys.stdout.write(prompt)
+    sys.stdout.flush()
+    if sys.stdin.isatty():
+        with Keys(True) as keys:
+            entered(keys)
+    sys.stdout.write('\n')
+
+
 def image(offer):
     """`offer` asked of the person at the keys: 'yes', 'baseline' or 'no'; None where no terminal is there to
     ask on, which the rig refuses in words."""
@@ -86,6 +112,34 @@ def image(offer):
     if answer in LOADING:
         capsule.step(capsule.share, LOADING[answer])
     return answer
+
+
+def sample():
+    """An offer to show the card by, no board asked: the oldest baseline as a board would hold it, against this
+    checkout's build - the baseline's own numbers where no build is at hand."""
+    row = baselines.BASELINES[0]
+    board = images.Image(row.firmware, row.proto, images.UNKNOWN, baselines.PRESET, row.commit, row.size, row.crc,
+                         row.name)
+    found = boot.host_image()
+    host = images.of_build(*found) if found else board._replace(name='this checkout', crc=row.crc ^ 1)
+    return owning.Offer(1, links.PORT, board, host, images.verdict(board, host), owning.baseline_for(board))
+
+
+def main(argv=None):
+    """The card drawn for `--frames` frames on `sample`'s offer, nothing asked: the smoke, and
+    tools/render/page.py's picture of it."""
+    parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
+    parser.add_argument('--frames', type=int, default=1)
+    parser.add_argument('--simulated', action='store_true')
+    parser.add_argument('--port', default=None)
+    args = parser.parse_args(argv)
+    from rich.live import Live
+    from terminal import warmup
+    shown = card(sample())
+    with Live(warmup.framed(shown, time.monotonic()), console=stage(), screen=True, auto_refresh=False) as live:
+        for _frame in range(max(1, args.frames)):
+            live.update(warmup.framed(shown, time.monotonic()), refresh=True)
+    return 0
 
 
 def left():

@@ -20,6 +20,7 @@ import math
 import os
 
 from coaxial import Coaxial63100
+from terminal.ui.screen import owned
 from coaxial.control.commission import Commissioning
 from coaxial.errors import RigError
 from machine.rig import links
@@ -153,7 +154,8 @@ def arguments(argv):
 
 def main(argv=None):
     args = arguments(argv)
-    with Coaxial63100(port=args.port, execution_mode=SIMULATED if args.simulated else HARDWARE, power_afe=True) as rig, \
+    with Coaxial63100(port=args.port, execution_mode=SIMULATED if args.simulated else HARDWARE, power_afe=True,
+                      own_image=owned()) as rig, \
             Commissioning(rig, arm=args.arm, log=print, i_h_max=args.i_h_max,
                           f_min_hz=args.f_min, rated_rpm=args.rated_rpm) as c:
         print('%s  fs %.0f Hz' % (rig, c.fs))

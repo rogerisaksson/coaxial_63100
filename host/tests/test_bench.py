@@ -6,6 +6,7 @@ import time
 
 from coaxial import SIMULATED, Coaxial63100
 from coaxial.comm.session import open_session
+from coaxial.devices import owning
 from coaxial.errors import NoReplyError, RigError
 
 BASELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -122,8 +123,9 @@ def main():
         print('\n%d passed, %d failed, 1 skipped' % (passed, failed))
         return 1 if failed else 0
 
-    # AFE_ON held, as the baseline was recorded.
-    with Coaxial63100(port=origin.port, power_afe=True) as rig:
+    # AFE_ON held, as the baseline was recorded; this checkout's build on the board, stated: the rates
+    # are this build's, and a suite has nobody to ask.
+    with Coaxial63100(port=origin.port, power_afe=True, own_image=owning.YES) as rig:
         print('  %s\n' % rig.origin.label)
         now = measure(rig)
 

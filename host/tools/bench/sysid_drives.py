@@ -26,6 +26,7 @@ def main(argv=None):
     from coaxial.control import identify
     from coaxial.devices.drive import PROFILES
     from machine.body import mechatronics
+    from terminal.ui.screen import owned
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     p.add_argument('--port', default=NATIVE_URL + '?nodes=4&world=humanoid_leg')
     p.add_argument('--units', default='1', help='1 or 1-4')
@@ -42,7 +43,8 @@ def main(argv=None):
         limb = limb_for(args.port)
     print('%-5s %10s %10s %10s %10s %9s %s' % ('unit', 'J kg m^2', 'b N m s', 'f N m', 'gravity', 'left/rms', 'the world\'s J, b, gravity'))
     for unit in _units(args.units):
-        rig = Coaxial63100(port=args.port, unit=unit, execution_mode=EMULATED if native else HARDWARE).open()
+        rig = Coaxial63100(port=args.port, unit=unit, execution_mode=EMULATED if native else HARDWARE,
+                           own_image=owned()).open()
         try:
             node = limb.world.spec['nodes'][unit - 1] if limb and limb.world else {}
             name = args.profile or node.get('motor')

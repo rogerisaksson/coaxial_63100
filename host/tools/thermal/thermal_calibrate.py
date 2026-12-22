@@ -36,6 +36,7 @@ from coaxial import Coaxial63100
 from coaxial.errors import NoReplyError, RigError
 from coaxial.model.thermal import STATE_IS as WHAT, STATES, tau_minutes
 from machine.rig import links
+from terminal.ui.screen import owned
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NEXT_FILE = os.path.join(HERE, '.calib-next')
@@ -138,13 +139,13 @@ def switched(port, dwell_s):
                        check=True)
         done += this
         # power_afe=False: the rig must not switch the AFE on at open.
-        with Coaxial63100(port=port, power_afe=False) as rig:
+        with Coaxial63100(port=port, power_afe=False, own_image=owned()) as rig:
             ntc, _spread = peek(rig)
         print('  switch %5.1f min   NTC %s  (sample)'
               % (done / 60.0,
                  '%6.2f C' % ntc if ntc is not None else 'quiet'),
               flush=True)
-    with Coaxial63100(port=port, power_afe=False) as rig:
+    with Coaxial63100(port=port, power_afe=False, own_image=owned()) as rig:
         top = peek(rig)
         print('  right after stop : NTC %s'
               % ('%.2f C' % top[0] if top[0] else 'quiet'), flush=True)
@@ -187,7 +188,7 @@ def hold(port, state, dwell_s, poll_s=30.0):
     if state == 'switch':
         return switched(port, dwell_s)
 
-    with Coaxial63100(port=port) as rig:
+    with Coaxial63100(port=port, own_image=owned()) as rig:
         if state == 'passive':
             rig.board.afe.off()
         else:

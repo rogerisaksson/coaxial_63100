@@ -25,6 +25,7 @@ import time
 from typing import Any
 
 from coaxial import Coaxial63100
+from terminal.ui.screen import owned
 from coaxial.errors import RigError
 from machine.rig import links
 from machine.rig.modes import HARDWARE, SIMULATED
@@ -101,7 +102,7 @@ def main(argv=None):
                         help='seconds between rows')
     args = parser.parse_args(argv)
 
-    rig = Coaxial63100(port=args.port, execution_mode=SIMULATED if args.simulated else HARDWARE,
+    rig = Coaxial63100(own_image=owned(), port=args.port, execution_mode=SIMULATED if args.simulated else HARDWARE,
                        power_afe=True).open()
     try:
         print('%s - %s' % (rig.origin.label, 'live' if rig.origin.real

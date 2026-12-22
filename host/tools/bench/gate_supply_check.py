@@ -24,6 +24,7 @@ import argparse
 import time
 
 from coaxial import Coaxial63100
+from terminal.ui.screen import owned
 from coaxial.errors import NoReplyError, RigError
 from machine.rig import links
 
@@ -54,7 +55,7 @@ def main():
     p.add_argument('--samples', type=int, default=12)
     a = p.parse_args()
 
-    with Coaxial63100(port=a.port, power_afe=True) as rig:
+    with Coaxial63100(own_image=owned(), port=a.port, power_afe=True) as rig:
         rig.board.afe.on()
         time.sleep(1.0)
         rest = volts(rig)

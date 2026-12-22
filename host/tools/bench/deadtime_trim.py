@@ -39,7 +39,7 @@ from coaxial import Coaxial63100
 from coaxial.devices import scaling
 from coaxial.model import thermal
 from machine.rig import links
-from terminal.ui.screen import say, steady
+from terminal.ui.screen import owned, say, steady
 from terminal.views.session.state import SETTLE_S  # the board's own settle
 
 
@@ -122,7 +122,7 @@ def main():
                    help='legs to switch; one is the sensitive test')
     a = p.parse_args()
 
-    with Coaxial63100(port=a.port, power_afe=False) as rig:
+    with Coaxial63100(own_image=owned(), port=a.port, power_afe=False) as rig:
         params = steady(rig.board.analog.scaling)
         say('ok', 'trim', 'leg %s, %.0f down to %.0f ns in %.0f ns steps, '
             '%.0f s each' % (a.phases, a.high, a.low, a.step, a.seconds))

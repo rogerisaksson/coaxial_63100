@@ -336,6 +336,9 @@ def test_the_terminals_question(report, node):
     ticks = iter(range(0, 10 ** 6, 400))
     report.check('unanswered past its time, the answer is no: the board untouched',
                  asked.read(Typed([]), clock=lambda: next(ticks), sleep=waited.append) == owning.NO)
+    report.check('a held line waits for Enter, Esc or Q on the same reader, and no longer than its time',
+                 asked.entered(Typed(['x', '\r']), sleep=waited.append)
+                 and not asked.entered(Typed(['x']), clock=lambda: next(ticks), sleep=waited.append))
     scene = Scene(node)
     with record():
         _rig, desk, refused, _said = scene.asked(asked.image)

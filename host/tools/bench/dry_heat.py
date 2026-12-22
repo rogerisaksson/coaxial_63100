@@ -22,6 +22,7 @@ import time
 from contextlib import suppress
 
 from coaxial import Coaxial63100
+from terminal.ui.screen import owned
 from coaxial.errors import RigError
 from machine.rig import links
 from tools.target import build_and_flash
@@ -176,7 +177,7 @@ def put_back(rig, armed, was_dead):
 def main():
     a = arguments()
     points = [tuple(int(x) for x in point.split(':')) for point in a.points.split(',')]
-    rig = Coaxial63100(port=a.port, power_afe=True, fallback=False).open()
+    rig = Coaxial63100(own_image=owned(), port=a.port, power_afe=True, fallback=False).open()
     stage, was_dead, table = {'armed': False}, None, []
     try:
         was_dead = rig.gates.dead_time()['nanoseconds']

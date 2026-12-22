@@ -13,6 +13,7 @@ import sys
 import time
 
 from coaxial import HARDWARE, SIMULATED, Coaxial63100
+from terminal.ui.screen import owned
 from coaxial.acquire import bessel
 from coaxial.errors import RigError
 from machine.rig import links
@@ -90,7 +91,7 @@ def main(argv=None):
     args = arguments(argv)
     names = args.channels.split(',')
     try:
-        with Coaxial63100(port=args.port, power_afe=True,
+        with Coaxial63100(own_image=owned(), port=args.port, power_afe=True,
                           execution_mode=SIMULATED if args.simulated else HARDWARE) as rig:
             print('link: %s' % rig.origin.label)
             daq = rig.board.daq                # the ladder is the board's

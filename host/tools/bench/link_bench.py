@@ -19,6 +19,7 @@ what the bitrate allows.
 import argparse
 
 from coaxial import HARDWARE, SIMULATED, Coaxial63100
+from terminal.ui.screen import owned
 from coaxial.comm import bench
 from machine.rig import links
 
@@ -33,7 +34,7 @@ def main():
 
     # No analog supply is needed to measure a wire, and a ten-second run with
     # AFE_ON raised is current drawn for nothing.
-    with Coaxial63100(port=args.port, power_afe=False,
+    with Coaxial63100(own_image=owned(), port=args.port, power_afe=False,
                       execution_mode=SIMULATED if args.simulated else HARDWARE) as daq:
         print(daq)
         results = bench.run(daq.board, rounds=args.rounds)
