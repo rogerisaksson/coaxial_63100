@@ -263,7 +263,8 @@ def test_the_runner_guard_waits_an_hour_and_restarts_nothing(report):
                  and rg.STALL_S >= 3600.0, got)
     young = {**mac, 'created_at': at(rg.HEAT_S + 60.0)}
     after = [rg.release_decision(jobs, now)[0] for jobs in (
-        [done, mac], [done, young], [done, {**mac, 'status': 'in_progress', 'steps': [{'name': 'run'}]}], [done])]
+        [done, mac], [done, young], [done, {**mac, 'status': 'in_progress', 'steps': [{'name': 'run'}]}], [done],
+        [done, young, {**mac, 'status': 'completed', 'conclusion': 'cancelled'}])]
     heats = [rg.watch_decision([done, young, guard], now, 'guard', stall)[0] for stall in (rg.HEAT_S, rg.STALL_S)]
     asked, was = [], rg._api
     rg._api = lambda method, path, _token: asked.append((method, path)) or {'jobs': [done, mac]}
@@ -274,8 +275,9 @@ def test_the_runner_guard_waits_an_hour_and_restarts_nothing(report):
     laid = workflow.plan(20, '3.12 3.14', 'Debug Release', SEEDS[0])
     mac_rows = [row for row in laid['arch'] if row['platform'] == spread.MACOS]
     report.check("the heat told at ten minutes, not the run's end; after it macOS given its hour, the run cancelled where "
-                 "macOS never started and left where it runs or is done; the heat macOS's parts on arm64 Linux's runner",
-                 heats == ['stalled', 'wait'] and after == ['cancel', 'wait', 'done', 'done']
+                 "macOS never started or GitHub dropped one of two, left where it runs or is done; the heat macOS's parts "
+                 "on arm64 Linux's runner",
+                 heats == ['stalled', 'wait'] and after == ['cancel', 'wait', 'done', 'done', 'cancel']
                  and [m for m, _p in asked] == ['GET', 'POST'] and asked[1][1].endswith('/runs/7/cancel')
                  and mac_rows and laid['heat'] == [dict(row, runner=spread.PLATFORMS[spread.ARM64].runner) for row in mac_rows],
                  (heats, after, asked, laid['heat']))

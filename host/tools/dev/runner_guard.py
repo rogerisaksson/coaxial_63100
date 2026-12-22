@@ -12,8 +12,8 @@ started. The run's own guard job waits with them.
 With `--heat`, once every other job is done and a macOS job has queued HEAT_S unstarted or was dropped, the guard says
 `stalled=true` (GITHUB_OUTPUT) and the run's heat job runs the macOS parts on Linux arm64 while macOS keeps its
 place in the queue; `release` then waits for macOS till it has queued STALL_S and cancels the run where it still has
-not started - a job cannot be cancelled alone, so that run ends cancelled, its heat the verdict (tools/dev/ci.py
-`covered`). A macOS job that starts meanwhile runs, and the run ends green of both. Without `--heat` the run is
+not started, or at once where GitHub dropped one of them - a job cannot be cancelled alone, so that run ends
+cancelled, its heat the verdict (tools/dev/ci.py `covered`). A macOS job that starts meanwhile runs, and the run ends green of both. Without `--heat` the run is
 cancelled at STALL_S. Standard library alone: runs on a bare `ubuntu-latest` with `GITHUB_TOKEN`.
 """
 import argparse
@@ -137,11 +137,13 @@ def watched(repo: str, token: str, run_id: int, self_job: str, heat: bool) -> in
 
 def release_decision(jobs: list[dict[str, Any]], now_s: float) -> tuple[str, str]:
     """('done' | 'wait' | 'cancel', why) for a run's `jobs` after its heat: cancel where a macOS job has queued STALL_S
-    unstarted."""
+    unstarted, or at once where GitHub has dropped another - that run cannot end green, its heat is the verdict."""
     left = [job for job in jobs if is_macos_job(job) and job.get('status') == 'queued' and not job.get('steps')]
     if not left:
         return 'done', 'no macOS job left queued'
-    waited = max(_queued_s(job, now_s) for job in left)
+    waited, dropped = max(_queued_s(job, now_s) for job in left), sum(map(_dropped, jobs))
+    if dropped:
+        return 'cancel', '%d macOS job(s) dropped, %d still queued; cancelling the run' % (dropped, len(left))
     if waited < STALL_S:
         return 'wait', '%d macOS job(s) queued %.0f s of %.0f' % (len(left), waited, STALL_S)
     return 'cancel', '%d macOS job(s) queued %.0f s, never started; cancelling the run' % (len(left), waited)
