@@ -112,22 +112,38 @@ def matches(laid, a, b, disp, kept):
     pr, pc = (tr * TILE + k // TILE).ravel(), (tc * TILE + k % TILE).ravel()
     sel = room[pr, pc]
     pr, pc = pr[sel], pc[sel]
-    o = np.arange(-r0, r0 + 1)
+    rc, dy, dx = right[pr, pc], np.arange(-REACH, REACH + 1), np.arange(-SIDE, SIDE + 1)
+    lw, best = _matched(gl, gr, pr, pc, rc)
+    iy, ix = best // len(dx), best % len(dx)
+    i = np.flatnonzero((iy > 0) & (iy < len(dy) - 1) & (ix > 0) & (ix < len(dx) - 1))
+    y, x = (pr[i] + dy[iy[i]]).astype(float), (rc[i] + dx[ix[i]]).astype(float)
+    y, x, held = _followed(gr, lw[i], y, x, _slopes(disp, kept, pr[i], pc[i], np.arange(-r0, r0 + 1)))
+    return pr[i][held], pc[i][held], y[held], x[held]
+
+
+def _matched(gl, gr, pr, pc, rc):
+    """`_matched_twin` in C (`vision_squint.c`'s `vs_squint_ncc`), the twin where no C is."""
+    from tools.cores import vision_squint
+    got = vision_squint.matched(gl, gr, (pr, pc, rc), (WINDOW, REACH, SIDE))
+    return _matched_twin(gl, gr, pr, pc, rc) if got is None else got
+
+
+def _matched_twin(gl, gr, pr, pc, rc):
+    """((n, WINDOW, WINDOW) the left picture `gl`'s windows about (`pr`, `pc`), each its mean off, (n,) each one's best
+    place on the right picture `gr` about (`pr`, `rc`) among REACH rows and SIDE columns either way, rows before
+    columns): the bit-exact oracle of `vision_squint.c`'s `vs_squint_ncc`."""
+    np = numpy_once()
+    o = np.arange(-(WINDOW // 2), WINDOW // 2 + 1)
     lw = gl[pr[:, None, None] + o[None, :, None], pc[:, None, None] + o[None, None, :]]
     lw = lw - lw.mean(axis=(1, 2), keepdims=True)
     dy, dx = np.arange(-REACH, REACH + 1), np.arange(-SIDE, SIDE + 1)
     yy = pr[:, None, None, None, None] + dy[None, :, None, None, None] + o[None, None, None, :, None]
-    xx = right[pr, pc][:, None, None, None, None] + dx[None, None, :, None, None] + o[None, None, None, None, :]
+    xx = rc[:, None, None, None, None] + dx[None, None, :, None, None] + o[None, None, None, None, :]
     # a row of tiles at a time, its windows in a core's caches: all of a look's at once were tens of MB a temporary
     step = W // TILE
     ncc = np.concatenate([_ncc(gr, lw[s:s + step], yy[s:s + step], xx[s:s + step]) for s in range(0, len(pr), step)]
                          or [np.zeros((0, len(dy), len(dx)))])
-    best = ncc.reshape(len(pr), len(dy) * len(dx)).argmax(axis=1)
-    iy, ix = best // len(dx), best % len(dx)
-    i = np.flatnonzero((iy > 0) & (iy < len(dy) - 1) & (ix > 0) & (ix < len(dx) - 1))
-    y, x = (pr[i] + dy[iy[i]]).astype(float), (right[pr[i], pc[i]] + dx[ix[i]]).astype(float)
-    y, x, held = _followed(gr, lw[i], y, x, _slopes(disp, kept, pr[i], pc[i], o))
-    return pr[i][held], pc[i][held], y[held], x[held]
+    return lw, ncc.reshape(len(pr), len(dy) * len(dx)).argmax(axis=1)
 
 
 def _ncc(gr, lw, yy, xx):
@@ -157,13 +173,22 @@ def _slopes(disp, kept, rows, cols, o):
 
 
 def _followed(g, lw, y, x, slope):
+    """`_followed_twin` in C (`vision_squint.c`'s `vs_squint_follow`), the twin where no C is."""
+    from tools.cores import vision_squint
+    got = vision_squint.followed(g, lw, (y, x), slope, (BORDER_PAD_PX, 1.0 / (1 << epipolar.BITS)))
+    return _followed_twin(g, lw, y, x, slope) if got is None else got
+
+
+def _followed_twin(g, lw, y, x, slope):
     """((n,) rows, (n,) columns, (n,) whether held) of windows `lw` (n, WINDOW, WINDOW, means apart) followed on picture
     `g` from (`y`, `x`) by Lucas-Kanade both ways - each step its window bilinear where it stands, laid along its
     matches' `slope` (n, 2), moved by its own fall against `lw` - till each moves a 2^BITS'th of a pixel or less, held
     within a pixel of where it began: a correlation's parabola placed 66 of 182 rows within a fifth of a pixel of a
-    whole one, and the robot's squint read on them 0.2-0.7 of its turn."""
+    whole one, and the robot's squint read on them 0.2-0.7 of its turn. The bit-exact oracle of `vision_squint.c`'s
+    `vs_squint_follow`: its stillness is told on the step's square, no libm's hypot in it."""
     np = numpy_once()
     h, w_img = g.shape
+    still = 1.0 / (1 << epipolar.BITS)
     r0, (y0, x0) = WINDOW // 2, (y.copy(), x.copy())
     o = np.arange(-r0, r0 + 1)
     lean = -slope[:, 0, None, None] * o[None, :, None] + (1.0 - slope[:, 1, None, None]) * o[None, None, :]
@@ -186,7 +211,7 @@ def _followed(g, lw, y, x, slope):
         det = np.where(flat, det, 1.0)
         sx, sy = np.where(flat, (syy * bx - sxy * by) / det, 0.0), np.where(flat, (sxx * by - sxy * bx) / det, 0.0)
         y, x = np.clip(y + sy, y0 - 1.0, y0 + 1.0), np.clip(x + sx, x0 - 1.0, x0 + 1.0)
-        if float(np.max(np.hypot(sx, sy), initial=0.0)) <= 1.0 / (1 << epipolar.BITS):
+        if bool((sx * sx + sy * sy <= still * still).all()):
             break
     return y, x, flat & (np.abs(y - y0) < 1.0) & (np.abs(x - x0) < 1.0)
 

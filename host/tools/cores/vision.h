@@ -75,5 +75,17 @@ int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes,
                    int32_t d2, const int32_t *restrict offs3, int32_t n_off, int32_t *restrict pos_buf,
                    int32_t *restrict parent_buf, int32_t *restrict aux_buf, int64_t *restrict coords_out,
                    int32_t *restrict label_out, int32_t *restrict starts_out);
+/* A look's tiles matched (`squint._matched_twin`): each left window about (`rows`, `cols`) its mean off into `lw_out`
+   (n, side, side), and into `best_out` the first of its greatest normalised correlations on the right picture about
+   (`rows`, `right`), `reach` (side, rows either way, columns either way), rows before columns. */
+void vs_squint_ncc(const double *restrict gl, const double *restrict gr, int32_t width, const int64_t *restrict rows,
+                   const int64_t *restrict cols, const int64_t *restrict right, int32_t n, const int32_t *restrict reach,
+                   double *restrict lw_out, int32_t *restrict best_out);
+/* Windows `lw` followed on picture `g` from `yx` (n, 2) along `slope` (n, 2) by Lucas-Kanade (`squint._followed_twin`):
+   `shape` (height, width, side), `lim` (the furthest row and column a window's pixel lies on, the stillness squared);
+   `yx` where they end, `held` whether each holds, `start` (n, 2) scratch. Returns the steps taken. */
+int32_t vs_squint_follow(const double *restrict g, const int32_t *restrict shape, const double *restrict lw,
+                         const double *restrict slope, int32_t n, const double *restrict lim, double *restrict yx,
+                         double *restrict start, uint8_t *restrict held);
 
 #endif

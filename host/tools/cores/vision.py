@@ -14,7 +14,8 @@ VISION_EPI_C = os.path.join(_DIR, 'vision_epi.c')
 VISION_GRID_C = os.path.join(_DIR, 'vision_grid.c')
 VISION_SGM_C = os.path.join(_DIR, 'vision_sgm.c')
 VISION_VOXEL_C = os.path.join(_DIR, 'vision_voxel.c')
-VISION_SOURCES = [VISION_C, VISION_EPI_C, VISION_GRID_C, VISION_SGM_C, VISION_VOXEL_C]
+VISION_SQUINT_C = os.path.join(_DIR, 'vision_squint.c')
+VISION_SOURCES = [VISION_C, VISION_EPI_C, VISION_GRID_C, VISION_SGM_C, VISION_VOXEL_C, VISION_SQUINT_C]
 VISION_FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
                 '-fvect-cost-model=dynamic') + build.native()
 MAX_THREADS = 8
@@ -81,6 +82,10 @@ def library():
     lib.vs_surface_wide.restype = i32
     lib.vs_surface_split.argtypes = [vp, vp, i32, vp, vp, vp, i32, i32, i32, i32, f64, vp, vp, vp, vp]
     lib.vs_surface_split.restype = i32
+    lib.vs_squint_ncc.argtypes = [vp, vp, i32, vp, vp, vp, i32, vp, vp, vp]
+    lib.vs_squint_ncc.restype = None
+    lib.vs_squint_follow.argtypes = [vp, vp, vp, vp, i32, vp, vp, vp, vp]
+    lib.vs_squint_follow.restype = i32
     return lib
 
 

@@ -164,6 +164,7 @@ CORE_VECTOR_REQUIRED = {
                  'vs_horiz_task', 'vs_chain_opened', 'vs_window_open', 'vs_window_slide'),
     'vision_voxel.c': ('vs_vox_tally', 'vs_voxel_add'),
     'vision_grid.c': ('vs_offs_box', 'vs_grid_cc'),
+    'vision_squint.c': ('vs_sq_dot', 'vs_sq_square'),
 }
 
 
@@ -281,7 +282,7 @@ def test_workstation_ux_builds_native_simd(report, _c):
 
 
 def test_way_and_vision_cores_vectorize_across_targets(report, _c):
-    """Wayfinding (`way.c`) and vision (`vision.c`, `vision_voxel.c`, `vision_grid.c`) hot loops vectorise on every
+    """Wayfinding (`way.c`) and vision (`vision.c`, `vision_voxel.c`, `vision_grid.c`, `vision_squint.c`) hot loops vectorise on every
     target ISA, each kernel's page-sized steps that hold its loops by name."""
     from concurrent.futures import ThreadPoolExecutor
     from tools.cores import build, vectorized, vision, way
@@ -296,7 +297,8 @@ def test_way_and_vision_cores_vectorize_across_targets(report, _c):
     specs = [(way.WAY_C, way.WAY_FLAGS, way.WAY_INCLUDES),
              (vision.VISION_C, vision.VISION_FLAGS, ()),
              (vision.VISION_VOXEL_C, vision.VISION_FLAGS, ()),
-             (vision.VISION_GRID_C, vision.VISION_FLAGS, ())]
+             (vision.VISION_GRID_C, vision.VISION_FLAGS, ()),
+             (vision.VISION_SQUINT_C, vision.VISION_FLAGS, ())]
     jobs = [(isa, path, _core_flags(fl, inc, isa)) for isa in tgts for path, fl, inc in specs]
     with ThreadPoolExecutor(min(vectorized.AT_ONCE, os.cpu_count() or 2)) as pool:
         got = list(pool.map(lambda job: _read_raster(cc, job[1], job[2]), jobs))

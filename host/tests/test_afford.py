@@ -3,7 +3,8 @@
 `tools.cores.afford` (wbc_afford.c), the twins `furniture.near_twin` and `affordance.covers`: looks drawn with rows crept, turned, renamed or
 left, each row's nearness bit for bit; boxes' tops drawn under things of every height and turn, each top's clear area
 bit for bit, its list's too; the robot's lodge's own things, every box's top on either slab and each thing crept in
-turn; a look's time beside numpy's."""
+turn; a look's time beside numpy's. The robot's squint's tiles matched and followed (`vision_squint.c`) beside
+`squint`'s twins, bit for bit."""
 import math
 import os
 import sys
@@ -20,6 +21,8 @@ from machine import sown
 #: The draws and their seed; the kinds they are of; the surfaces drawn and the floor they lie on, cells.
 DRAWS, SEED = 1500, 23
 SURFACES, FLOOR = 300, (28, 28)
+#: The pictures a squint's tiles are drawn on, their tiles each, and the times each kernel is run for its pace.
+PICTURES, TILES, RUNS = 12, 160, 5
 KINDS = ('chair', 'table', 'bed', 'box', 'wall', 'door')
 
 
@@ -172,8 +175,67 @@ def test_a_bridged_surface_split_in_c_as_in_numpy(report, _c):
                  '%d apart, %d whole, the rectangle in %d' % (apart, whole, len(kept)))
 
 
+def _pictures(rng):
+    """(left, right, rows, columns, right columns): a textured picture, the same moved 5 to 20 px across and a part
+    of a pixel down with a grain on it and a patch laid flat, and TILES tiles' places on both."""
+    from machine.eyes import squint, stereo
+    reach = stereo.WINDOW // 2 + squint.REACH + 1
+    gl = squint._smoothed(rng.random((stereo.H, stereo.W)) * 255.0)
+    move = int(rng.integers(5, 21))
+    gr = np.roll(gl, -move, axis=1)
+    gr = gr + rng.random() * (np.roll(gr, 1, axis=0) - gr) + rng.standard_normal(gr.shape)
+    gr[100:140, 200:260] = 7.0
+    pr = rng.integers(reach, stereo.H - reach - 1, TILES)
+    pc = rng.integers(reach + move, stereo.W - reach - 1, TILES)
+    return gl, gr, pr, pc, pc - move
+
+
+def _same(got, twin):
+    """Whether each array of `got` is its `twin`'s, bit for bit."""
+    return all(u.tobytes() == v.tobytes() and u.dtype == v.dtype for u, v in zip(got, twin))
+
+
+def _paced(fn):
+    """(fn's least time of RUNS, ms, what it returned)."""
+    took = []
+    for _ in range(RUNS):
+        t0 = time.perf_counter()
+        got = fn()
+        took.append(1e3 * (time.perf_counter() - t0))
+    return min(took), got
+
+
+def test_the_squints_tiles_matched_and_followed_in_c_as_in_numpy(report, _c):
+    """Pictures drawn textured, their right ones moved across and down under a grain, a flat patch in each: every
+    tile's window and best place (`vision_squint.matched`) and every window followed from about its place - along
+    a slope drawn, some from a picture's edge, some on the flat patch - (`vision_squint.followed`) `squint`'s numpy
+    twins', bit for bit; windows held and windows let go among them; each kernel's time beside its twin's."""
+    from machine.eyes import epipolar, squint, stereo
+    from tools.cores import vision_squint
+    rng = np.random.default_rng(SEED + 3)
+    apart, held, let, pace = 0, 0, 0, np.zeros(4)
+    for _draw in range(PICTURES):
+        gl, gr, pr, pc, rc = _pictures(rng)
+        reach, lim = (stereo.WINDOW, squint.REACH, squint.SIDE), (squint.BORDER_PAD_PX, 1.0 / (1 << epipolar.BITS))
+        t_c, got = _paced(lambda: vision_squint.matched(gl, gr, (pr, pc, rc), reach))
+        t_n, twin = _paced(lambda: squint._matched_twin(gl, gr, pr, pc, rc))
+        y, x = pr + sown.uniform(rng, -0.6, 0.6, TILES), rc + sown.uniform(rng, -0.6, 0.6, TILES)
+        y[:8], x[8:16] = sown.uniform(rng, 0.0, 5.0, 8), stereo.W - sown.uniform(rng, 1.0, 5.0, 8)
+        y[16:24], x[16:24] = 120.0, sown.uniform(rng, 215.0, 245.0, 8)
+        slope = sown.uniform(rng, -0.3, 0.3, (TILES, 2)) * (rng.random((TILES, 1)) < 0.7)
+        t_cf, on = _paced(lambda: vision_squint.followed(gr, twin[0], (y, x), slope, lim))
+        t_nf, on_twin = _paced(lambda: squint._followed_twin(gr, twin[0], y, x, slope))
+        apart += got is None or on is None or not _same(got, twin) or not _same(on, on_twin)
+        held, let, pace = held + int(on_twin[2].sum()), let + int((~on_twin[2]).sum()), pace + (t_c, t_n, t_cf, t_nf)
+    report.check('%d pictures of %d tiles: each window, its best place and where it is followed to C\'s as numpy\'s, '
+                 'windows held and let go among them (matched %.2f ms, numpy %.2f; followed %.2f ms, numpy %.2f)'
+                 % ((PICTURES, TILES) + tuple(pace / PICTURES)), not apart and held > TILES and let > PICTURES * 16,
+                 '%d pictures apart, %d held, %d let go' % (apart, held, let))
+
+
 ROSTER = (test_a_looks_rows_told_anew_in_c_as_in_numpy, test_a_tops_clear_area_in_c_as_in_numpy,
-          test_the_lodges_things_told_in_c_as_in_numpy, test_a_bridged_surface_split_in_c_as_in_numpy)
+          test_the_lodges_things_told_in_c_as_in_numpy, test_a_bridged_surface_split_in_c_as_in_numpy,
+          test_the_squints_tiles_matched_and_followed_in_c_as_in_numpy)
 
 
 def main(argv=None):
