@@ -7,7 +7,8 @@
     python -X utf8 host/tools/dev/measured.py            # what stands past each limit, by folder
     python -X utf8 host/tools/dev/measured.py --path P   # ... each function of it in the files P names
 
-Own C and Python, function by function, tests aside (docs/MISRA.md says where each limit is from):
+Own C and Python, function by function, and the Lisp texts' defining forms by their paths and levels, tests aside
+(docs/MISRA.md says where each limit is from):
 
 - FN_PATHS: a Python function's cyclomatic complexity - the decisions that fork its path and one - past PATHS; C's are
   misra_rows' p10.cc.
@@ -34,6 +35,7 @@ import collections
 import os
 import re
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -53,16 +55,25 @@ DIRECTIVE = re.compile(r'^[ \t]*#(?:[^\n\\]|\\.|\\\n)*', re.M)
 #: What a tool lays a table in, and how a function says what its split cost.
 TABLE, WAIVED = '_rows.py', re.compile(r'measured\((FN_\w+)\):\s*\S')
 DEFS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+#: A Lisp text's words: a comment, a string, a parenthesis or an atom. The forms that fork a path, those that open a
+#: level, and those whose clauses fork it each, from which element on.
+LISP = re.compile(r';[^\n]*|#\|.*?\|#|"(?:\\.|[^"\\])*"|[()]|[^\s()";]+', re.S)
+LISP_FORKS = frozenset({'if', 'when', 'unless', 'and', 'or', 'dolist', 'dotimes', 'loop', 'do'})
+LISP_LEVELS = LISP_FORKS - {'and', 'or'} | {'cond', 'case', 'ecase'}
+CLAUSES_FROM = {'cond': 1, 'case': 2, 'ecase': 2}
+LISP_CLAUSED = frozenset(CLAUSES_FROM)
 #: Python's forks, and what opens a level in it.
 PY_FORKS = (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.comprehension, ast.match_case)
 PY_LEVELS = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With, ast.AsyncWith, ast.Match)
 
 
 def owned(path):
-    """Whether `path` is read: own C and Python, no test's, no table's."""
+    """Whether `path` is read: own C, Python and Lisp, no test's, no table's."""
     if '/tests/' in path or '/test/' in path or path.endswith(TABLE) or '/notebook' in path:
         return False
-    return path.startswith('host/') if path.endswith('.py') else path.endswith('.c') and misra.own(path)
+    if path.endswith(('.py', '.lisp')):
+        return path.startswith('host/')
+    return path.endswith('.c') and misra.own(path)
 
 
 def _blocks(body):
@@ -188,6 +199,44 @@ def of_python(text):
     return sorted(out, key=lambda row: row[1])
 
 
+def of_lisp(text):
+    """[name, line, {rule: how much}] of each form a Lisp `text` defines at its top (its head opens on `def`): its paths
+    and its levels, comments and strings aside."""
+    out, line, at = [], 1, 0
+    stack: list[list[Any]] = []
+    row: list[Any] = ['', 0, {}]
+    for m in LISP.finditer(text):
+        line, at, word = line + text.count('\n', at, m.start()), m.start(), m.group(0)
+        if word == '(':
+            if stack:
+                head, _level, seen = stack[-1]
+                stack[-1][0], stack[-1][2] = head or '(', seen + 1
+                row[2]['FN_PATHS'] += head in LISP_CLAUSED and seen >= CLAUSES_FROM[head]
+            else:
+                row = ['', line, {'FN_PATHS': 1, 'FN_DEPTH': 0}]
+            stack.append(['', stack[-1][1] if stack else 0, 0])
+        elif word == ')':
+            if stack and len(stack) == 1 and row[0]:
+                out.append(row)
+            stack = stack[:-1]
+        elif stack and word[0] not in ';"' and not word.startswith('#|'):
+            _lisp_word(stack, row, word.lower())
+    return out
+
+
+def _lisp_word(stack, row, word):
+    """An atom `word` read into its list, the last of `stack` [head, level, elements]: a head told, a defined name kept."""
+    head, level, seen = stack[-1]
+    stack[-1][2] = seen + 1
+    if len(stack) == 1 and seen == 1 and head.startswith('def') and head != 'defpackage':
+        row[0] = word
+    if not head:
+        stack[-1][0] = word
+        row[2]['FN_PATHS'] += word in LISP_FORKS
+        stack[-1][1] = level + (word in LISP_LEVELS)
+        row[2]['FN_DEPTH'] = max(row[2]['FN_DEPTH'], stack[-1][1])
+
+
 #: Each rule's limit: what a function may hold of it.
 LIMITS = {'FN_PATHS': PATHS, 'FN_DEPTH': DEPTH, 'FN_LINES': power10.PAGE, 'FN_PARAMS': PARAMS, 'FN_LOOP': 0, 'FN_AOS': 0}
 
@@ -197,7 +246,7 @@ def read(path, text):
     if token_budget.GENERATED in text.split('\n', 1)[0]:
         return []
     try:
-        told = of_python(text) if path.endswith('.py') else of_c(path, text)
+        told = of_python(text) if path.endswith('.py') else of_lisp(text) if path.endswith('.lisp') else of_c(path, text)
     except SyntaxError:                                                     # magic_static tells a text that is no Python
         return []
     lines, out = text.splitlines(), []
@@ -260,7 +309,7 @@ def _placed(tree, traced):
 
 
 def _read(refs):
-    trees = [{p: b for p, b in blobs.listed(ref, ('.py', '.c'), '.').items() if owned(p)} for ref in refs]
+    trees = [{p: b for p, b in blobs.listed(ref, ('.py', '.c', '.lisp'), '.').items() if owned(p)} for ref in refs]
     return [_placed(tree, traced) for tree, traced in zip(
         blobs.read('measured', [__file__, power10.__file__], read, trees), hot_numpy.traced(refs))]
 

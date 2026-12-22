@@ -169,6 +169,10 @@ takes one further past a limit; a pull's are told.
 | `FN_LOOP` | 0 branches in a kernel's innermost loop | the cores' own: a branch keeps a loop scalar and its time uneven |
 | `FN_AOS` | 0 members of an indexed element read in a kernel's loop, a constant's table aside | data-oriented design: a structure of arrays fills the lanes and the cache lines |
 
+- A Lisp text's defining form (`defmodifier`, `defstunt`, ...) is held to
+  `FN_PATHS` and `FN_DEPTH` alike: its `if`, `when`, `unless`, `and`, `or`,
+  loops, and each clause of a `cond` or a `case`. A form's lines are not
+  counted: a text is a table as often as a law.
 - The tree stands at none past the first four (`measured.py`). What a file
   holds past a limit in all is compared with `HEAD`'s, so a function split or
   moved is no growth.

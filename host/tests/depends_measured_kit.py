@@ -34,6 +34,19 @@ def _check_counts(report, measured):
                             ['outer.inner', 15, {'FN_PATHS': 2, 'FN_DEPTH': 0, 'FN_LINES': 2, 'FN_PARAMS': 1}]], python)
 
 
+#: A Lisp text counted by hand: 1 + if, when, and, two cond clauses, two case clauses; three levels; its comment's and
+#: its string's words none, nor the package.
+LISP = ('(defpackage :p (:use :cl))\n;; (if (when\n(defparameter *a* 1)\n(defmodifier lean (x)\n  "(if x)"\n'
+        '  (if (and x *a*)\n      (when x (cond ((plusp x) 1) (t 2)))\n      (case x (1 :a) (t :b))))\n')
+
+
+def _check_lisp(report, measured):
+    """A Lisp text's defining forms read as counted by hand."""
+    got = measured.of_lisp(LISP)
+    report.check("a Lisp text's forms read as counted by hand: their paths and levels, comments and strings aside",
+                 got == [['*a*', 3, {'FN_PATHS': 1, 'FN_DEPTH': 0}], ['lean', 4, {'FN_PATHS': 8, 'FN_DEPTH': 3}]], got)
+
+
 def _check_growth(report, measured):
     """Past a limit a function may stay or be split, not go further; a new one is held; a waiver at its line is let be."""
     def forked(name, n):
@@ -56,4 +69,5 @@ def test_function_measures(report):
     """The functions' limits (tools.dev.measured): counted, grown, waived."""
     from tools.dev import measured
     _check_counts(report, measured)
+    _check_lisp(report, measured)
     _check_growth(report, measured)
