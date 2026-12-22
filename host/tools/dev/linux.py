@@ -134,16 +134,18 @@ def _engine_gb(client):
     return None
 
 
-def room(width=None, free=None, engine_gb=None, client=None, arch='amd64'):
-    """Runner containers (two physical cores on amd64, four on arm64, and BOOKED_GB) that fit at once while leaving
-    the desk's cores and a quarter of host commit and engine memory (8 GB and 6 GB at least) free; at least one."""
+def room(width=None, free=None, engine_gb=None, client=None, arch='amd64', *, cores=0, gb=BOOKED_GB):
+    """Runner containers (two physical cores on amd64 or `cores` when told, four on arm64, and `gb`) that fit at once
+    while leaving the desk's cores and a quarter of host commit and engine memory (8 GB and 6 GB at least) free; at
+    least one."""
     if engine_gb is None and client is not None:
         engine_gb = _engine_gb(client)
     width = background.widths()[-1] if width is None else width
     free = census.free_commit_gb() if free is None else free
-    by_cpu = max(1, width // (ARM_CORES if arch == 'arm64' else RUNNER_CORES))
-    by_host = by_cpu if free is None else max(1, int((free - max(HEADROOM_HOST_GB, HEADROOM_SHARE * free)) // BOOKED_GB))
-    by_vm = by_cpu if engine_gb is None else max(1, int((engine_gb - max(HEADROOM_ENGINE_GB, HEADROOM_SHARE * engine_gb)) // BOOKED_GB))
+    per_cpu = ARM_CORES if arch == 'arm64' else (cores or RUNNER_CORES)
+    by_cpu = max(1, width // per_cpu)
+    by_host = by_cpu if free is None else max(1, int((free - max(HEADROOM_HOST_GB, HEADROOM_SHARE * free)) // gb))
+    by_vm = by_cpu if engine_gb is None else max(1, int((engine_gb - max(HEADROOM_ENGINE_GB, HEADROOM_SHARE * engine_gb)) // gb))
     return min(by_cpu, by_host, by_vm)
 
 

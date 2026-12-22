@@ -7,7 +7,7 @@ import tempfile
 import threading
 import time
 
-from tools.dev import arithmetic, engine_cache, ledger, linux, linux_cross
+from tools.dev import arithmetic, bookings, engine_cache, ledger, linux, linux_cross
 from tools.dev.job_limit import LIMIT
 from tools.dev.suites_named import (AEROBAT, AERO_CORE, CI, CI_LEDGER, DEPENDS, HELICOPTER, LIBM, METACOMPILER_BUS,
                                     METACOMPILER_CRAFTS, METACOMPILER_JOINTS, METACOMPILER_SOLVER, MPPI_CORE,
@@ -32,9 +32,9 @@ PURE_SUITES = frozenset({PLATFORM, WORKFLOW, CI, CI_LEDGER, VERIFIED, SMART,
                          METACOMPILER_CRAFTS, METACOMPILER_SOLVER,
                          METACOMPILER_JOINTS, METACOMPILER_BUS, SAYS})
 #: Container batons a relay asks for unless told (`--jobs`), fewer where its suites or the room (`linux.room`) ask
-#: fewer: as the native relay's jobs, each waits its turn in the ledger and joins once its cores fit - the first
-#: however long it takes, so a company of relays shares the machine and none is left without a processor.
-BATONS = 8
+#: fewer, and physical cores per native amd64 baton (one single-job baton per physical SMT core pair): as the native
+#: relay's jobs, each waits its turn in the ledger and joins once its cores fit.
+BATONS, BATON_CORES = 20, 1
 #: How many turns of machine_detector's kernel a container's pace is told by, and an emulated arm64's; and the least
 #: pace told, kernels a second.
 PROBE_TURNS, PROBE_TURNS_ARM, LEAST_PACE = 3000, 400, 0.005
@@ -121,12 +121,13 @@ class Pool:
                 print('linux: ' + line, flush=True)
             tag = linux.built(info, minor, arch=self.arch)
             found = linux.cores(client, tag)
-            count = wanted(linux.room(client=client, arch=self.arch), self.suites, self.batons)
+            count = wanted(linux.room(client=client, arch=self.arch, cores=BATON_CORES, gb=bookings.WORKER_GB),
+                           self.suites, self.batons)
             name = linux.repository()
             self.workdir = '%s/%s/%s' % (linux.WORK, name, name)
             tar, links = linux.tree('%s/%s' % (name, name))
             sets = linux.shaped(found, count, held=linux.busy(client),
-                                cores=linux.ARM_CORES if self.arch == 'arm64' else 0) or [sum(found)]
+                                cores=linux.ARM_CORES if self.arch == 'arm64' else BATON_CORES) or [sum(found)]
             self.env = environment(info, self.arch, self.isa, self.cpu, links=links, float_cpus=self.float_cpus)
             self._laid = minor, tag, found, tar, len(sets)
             first = self._booked(0, sets[0], say=lambda what: print('linux: ' + what, flush=True))
@@ -151,10 +152,10 @@ class Pool:
             raise
 
     def _booked(self, idx, cpus, say=None):
-        """Baton `idx`'s cores (its processors `cpus`) and BOOKED_GB, waited for in the ledger's queue till they fit or
-        the pool ends (`path` None)."""
+        """Baton `idx`'s cores (its processors `cpus`) and `bookings.WORKER_GB`, waited for in the ledger's queue till
+        they fit or the pool ends (`path` None)."""
         minor, _tag, found, _tar, _count = self._laid
-        return ledger.reserved(sum(1 for core in found if core & cpus), linux.BOOKED_GB,
+        return ledger.reserved(sum(1 for core in found if core & cpus), bookings.WORKER_GB,
                                'linux-%s-r%d' % (minor, idx + 1), say=say, stop=self._stop).__enter__()
 
     def _started(self, idx, cpus, booking):

@@ -22,11 +22,11 @@ def test_a_container_relay_shares_the_machine(report):
     from tools.dev import ledger, linux_pool
     from tools.dev.suites_named import ORTHO
     many, one = tuple('test_%d.py' % k for k in range(2 * linux_pool.BATONS)), ('test_ci.py',)
-    sizes = [linux_pool.wanted(9, many), linux_pool.wanted(4, many), linux_pool.wanted(9, one),
-             linux_pool.wanted(9, (ORTHO,) + one), linux_pool.wanted(9, ()), linux_pool.wanted(9, many, 12),
-             linux_pool.wanted(9, one, 3)]
-    report.check('a container relay: BATONS (8) unless told, fewer for fewer suites or less room; told, the room at most',
-                 linux_pool.BATONS == 8 and sizes == [8, 4, 1, 5, 8, 9, 3], str(sizes))
+    sizes = [linux_pool.wanted(22, many), linux_pool.wanted(4, many), linux_pool.wanted(22, one),
+             linux_pool.wanted(22, (ORTHO,) + one), linux_pool.wanted(22, ()), linux_pool.wanted(22, many, 25),
+             linux_pool.wanted(22, one, 3)]
+    report.check('a container relay: BATONS (20) unless told, fewer for fewer suites or less room; told, the room at most',
+                 linux_pool.BATONS == 20 and sizes == [20, 4, 1, 5, 20, 22, 3], str(sizes))
     with tempfile.TemporaryDirectory() as folder:
         stop, got = threading.Event(), []
         with ledger.reserved(2, 0.0, 'linux-3.12-r1', ledger=folder, width=2, free=100.0):
