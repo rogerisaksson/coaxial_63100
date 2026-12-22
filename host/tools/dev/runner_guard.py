@@ -5,10 +5,11 @@
     python3 host/tools/dev/runner_guard.py release --run RUN_ID
 
 GitHub's hosted macOS pool leaves a job queued for minutes, at times for most of an hour, and a job's
-`timeout-minutes` does not tick while it is queued. Of 115 macOS jobs of 45 gate runs 14 queued more than 360 s and
-then ran, the longest 2522 s; none was dropped by GitHub, and every one that ended with no step was cancelled by the
-guard this one replaces, which restarted runs whose jobs would have started. The run's own guard job waits with them.
-With `--heat`, once every other job is done and a macOS job has queued HEAT_S unstarted, the guard says
+`timeout-minutes` does not tick while it is queued; at times GitHub drops one after a quarter of an hour, no step
+run. Of 115 macOS jobs of 45 gate runs 14 queued more than 360 s and then ran, the longest 2522 s; 17 of the 18 that
+ended with no step were cancelled by the guard this one replaces, which restarted runs whose jobs would have
+started. The run's own guard job waits with them.
+With `--heat`, once every other job is done and a macOS job has queued HEAT_S unstarted or was dropped, the guard says
 `stalled=true` (GITHUB_OUTPUT) and the run's heat job runs the macOS parts on Linux arm64 while macOS keeps its
 place in the queue; `release` then waits for macOS till it has queued STALL_S and cancels the run where it still has
 not started - a job cannot be cancelled alone, so that run ends cancelled, its heat the verdict (tools/dev/ci.py
@@ -56,14 +57,27 @@ def _queued_s(job: dict[str, Any], now_s: float) -> float:
     return max(0.0, now_s - origin) if origin > 0.0 else 0.0
 
 
+def _dropped(job: dict[str, Any]) -> bool:
+    """Whether GitHub ended the macOS `job` with no step run."""
+    return (job.get('status') == 'completed' and is_macos_job(job) and not job.get('steps')
+            and job.get('conclusion') in ('cancelled', 'failure'))
+
+
+def _waiting(job: dict[str, Any]) -> bool:
+    """Whether `job` is a macOS job queued with no step run."""
+    return job.get('status') != 'in_progress' and is_macos_job(job) and not job.get('steps')
+
+
 def watch_decision(jobs: list[dict[str, Any]], now_s: float, self_job: str = 'guard',
                    stall_s: float = STALL_S) -> tuple[str, str]:
     """('done' | 'wait' | 'stalled', why) for a live run's `jobs` as its guard job `self_job` sees them: stalled where
-    unstarted macOS jobs alone are left, the oldest queued `stall_s`."""
-    pending = [job for job in jobs if str(job.get('name', '')) != self_job and job.get('status') != 'completed']
+    unstarted macOS jobs alone are left, the oldest queued `stall_s`, or where GitHub dropped one unstarted."""
+    peers = [job for job in jobs if str(job.get('name', '')) != self_job]
+    pending = [job for job in peers if job.get('status') != 'completed']
+    dropped = sum(map(_dropped, peers))
     if not pending:
-        return 'done', 'every other job completed'
-    if any(job.get('status') == 'in_progress' or job.get('steps') or not is_macos_job(job) for job in pending):
+        return ('stalled', '%d macOS job(s) dropped unstarted' % dropped) if dropped else ('done', 'every other job completed')
+    if not all(map(_waiting, pending)):
         return 'wait', 'jobs running, or others than macOS queued'
     waited = max(_queued_s(job, now_s) for job in pending)
     if waited < stall_s:

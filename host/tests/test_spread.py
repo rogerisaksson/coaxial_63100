@@ -254,10 +254,13 @@ def test_the_runner_guard_waits_an_hour_and_restarts_nothing(report):
     got = [rg.watch_decision(jobs, now)[0] for jobs in (
         [done, guard], [done, mac, guard], [red, mac, guard], [done, {**mac, 'created_at': at(rg.STALL_S - 60.0)}, guard],
         [{**done, 'status': 'in_progress'}, mac, guard], [done, mac, {**mac, 'status': 'in_progress'}, guard],
-        [done, mac, {**done, 'status': 'queued', 'created_at': at(2.0 * rg.STALL_S)}, guard])]
+        [done, mac, {**done, 'status': 'queued', 'created_at': at(2.0 * rg.STALL_S)}, guard],
+        [done, {**mac, 'status': 'completed', 'conclusion': 'cancelled'}, guard],
+        [{**done, 'status': 'in_progress'}, {**mac, 'status': 'completed', 'conclusion': 'cancelled'}, guard])]
     report.check('the guard ends with the run, tells a stall where macOS alone has queued its hour - a red job beside it '
-                 'or none -, and waits on a younger queue, a running job or another queued',
-                 got == ['done', 'stalled', 'stalled', 'wait', 'wait', 'wait', 'wait'] and rg.STALL_S >= 3600.0, got)
+                 'or none - or was dropped unstarted, and waits on a younger queue, a running job or another queued',
+                 got == ['done', 'stalled', 'stalled', 'wait', 'wait', 'wait', 'wait', 'stalled', 'wait']
+                 and rg.STALL_S >= 3600.0, got)
     young = {**mac, 'created_at': at(rg.HEAT_S + 60.0)}
     after = [rg.release_decision(jobs, now)[0] for jobs in (
         [done, mac], [done, young], [done, {**mac, 'status': 'in_progress', 'steps': [{'name': 'run'}]}], [done])]
