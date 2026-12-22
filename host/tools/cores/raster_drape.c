@@ -117,12 +117,12 @@ static void rs_drape_mid(int nmid, const int64_t *restrict mid_idx, const double
   double nx[RS_DRAPE_TILE];
   double ny[RS_DRAPE_TILE];
   double nz[RS_DRAPE_TILE];
-  double qx[RS_DRAPE_TILE];
-  double qy[RS_DRAPE_TILE];
-  double qz[RS_DRAPE_TILE];
-  double fx[RS_DRAPE_TILE];
-  double fy[RS_DRAPE_TILE];
-  double fz[RS_DRAPE_TILE];
+  double qx[RS_DRAPE_TILE] = {0};
+  double qy[RS_DRAPE_TILE] = {0};
+  double qz[RS_DRAPE_TILE] = {0};
+  double fx[RS_DRAPE_TILE] = {0};
+  double fy[RS_DRAPE_TILE] = {0};
+  double fz[RS_DRAPE_TILE] = {0};
 
   for (int base = 0; base < nmid; base += RS_DRAPE_TILE)
   {
@@ -166,12 +166,12 @@ void rs_drape_row(int nfull, const int64_t *restrict full_idx, const double *res
   double nx[RS_DRAPE_TILE];
   double ny[RS_DRAPE_TILE];
   double nz[RS_DRAPE_TILE];
-  double qx[RS_DRAPE_TILE];
-  double qy[RS_DRAPE_TILE];
-  double qz[RS_DRAPE_TILE];
-  double fx[RS_DRAPE_TILE];
-  double fy[RS_DRAPE_TILE];
-  double fz[RS_DRAPE_TILE];
+  double qx[RS_DRAPE_TILE] = {0};
+  double qy[RS_DRAPE_TILE] = {0};
+  double qz[RS_DRAPE_TILE] = {0};
+  double fx[RS_DRAPE_TILE] = {0};
+  double fy[RS_DRAPE_TILE] = {0};
+  double fz[RS_DRAPE_TILE] = {0};
 
   for (int base = 0; base < nfull; base += RS_DRAPE_TILE)
   {

@@ -40,7 +40,7 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double
   for (int i = 0; i < WBC_SENSED_MOVED; i++)
   {
     const int    j = b->joint[i];
-    const int    p = b->part[i];
+    const int    p = ((unsigned)b->part[i] < (unsigned)WBC_SENSED_PARTS) ? b->part[i] : 0;
     const double how = b->how[k][p];
     const double x = cmd[j];
     const double goal = wbc_anatomy_aimed(how, b->goal[k][p], x);

@@ -59,11 +59,11 @@ API int flt_design(rig_t *r, uint16_t boxcar, uint16_t decimate,
 
     for (uint8_t i = 0U; i < sections; i++)
     {
-      r->design.section[i].b0 = coeffs[(i * 5U) + 0U];
-      r->design.section[i].b1 = coeffs[(i * 5U) + 1U];
-      r->design.section[i].b2 = coeffs[(i * 5U) + 2U];
-      r->design.section[i].a1 = coeffs[(i * 5U) + 3U];
-      r->design.section[i].a2 = coeffs[(i * 5U) + 4U];
+      r->design.biquad[i].b0 = coeffs[(i * 5U) + 0U];
+      r->design.biquad[i].b1 = coeffs[(i * 5U) + 1U];
+      r->design.biquad[i].b2 = coeffs[(i * 5U) + 2U];
+      r->design.biquad[i].a1 = coeffs[(i * 5U) + 3U];
+      r->design.biquad[i].a2 = coeffs[(i * 5U) + 4U];
     }
 
     filter_reset(&r->channel);

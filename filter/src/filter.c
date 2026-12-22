@@ -25,7 +25,7 @@ void filter_prime(const filter_design_t *design, filter_channel_t *ch,
 
     for (uint8_t i = 0U; i < design->sections; i++)
     {
-      const filter_biquad_t *s = &design->section[i];
+      const filter_biquad_t *s = &design->biquad[i];
       const float den = 1.0f + s->a1 + s->a2;
       /* A section whose poles sum to -1 has no DC gain to solve for; it cannot
          be primed, and zero is what it would settle to anyway. */
@@ -83,7 +83,7 @@ static bool shaped(const filter_design_t *design, filter_channel_t *ch,
 
   for (uint8_t i = 0U; i < design->sections; i++)
   {
-    y = section_run(&design->section[i], &ch->s1[i], &ch->s2[i], y);
+    y = section_run(&design->biquad[i], &ch->s1[i], &ch->s2[i], y);
   }
   ch->out_n++;
   if (ch->out_n >= design->decimate)

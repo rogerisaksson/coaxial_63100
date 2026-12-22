@@ -24,7 +24,7 @@ typedef struct
   uint16_t boxcar;    /**< stage 1: sum this many input samples, 1 is off */
   uint16_t decimate;  /**< stage 2: emit every Nth filtered sample, 1 is off */
   uint8_t  sections;  /**< biquads in use, 0 leaves the boxcar alone */
-  filter_biquad_t section[FILTER_MAX_SECTIONS];
+  filter_biquad_t biquad[FILTER_MAX_SECTIONS];
 } filter_design_t;
 
 /** One channel's running state. */

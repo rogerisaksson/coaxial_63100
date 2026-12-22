@@ -46,7 +46,7 @@ static double goal_of(const wbc_scoot_t *s, int k, int p, double how, double x, 
     tells its part. */
 static double how_of(const wbc_scoot_t *s, int k, int n, int i, int p)
 {
-  return ((s->masked[k] > 0.5) && (p < 2) && (s->steps[n][i] < 0.5)) ? (double)WBC_SCOOT_HOW_HELD : s->how[k][p];
+  return ((s->masked[k] > 0.5) && ((p == 0) || (p == 1)) && (s->steps[n][i] < 0.5)) ? (double)WBC_SCOOT_HOW_HELD : s->how[k][p];
 }
 
 /** A stroke's end and its start for a joint at `x` on a side going `way`: stretched from its fold, folded from
@@ -94,7 +94,7 @@ static void step_joint(const wbc_scoot_t *s, const double *state, double *cmd, c
                        int k, int n, int i, int *reached, int *stroked)
 {
   const int    j = s->joint[i];
-  const int    p = s->part[i];
+  const int    p = ((unsigned)s->part[i] < (unsigned)WBC_SCOOT_PARTS) ? s->part[i] : 0;
   const int    sd = s->sided[i];
   const int    hip = (p == 0) ? 1 : 0;
   const int    knee = (p == 1) ? 1 : 0;

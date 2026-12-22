@@ -617,8 +617,8 @@ const char *daq_set_filter(daq_t *d, const filter_biquad_t *sections,
     d->chain.sections = count;
     if (count > 0U)
     {
-      (void)memcpy(d->chain.section, sections,
-                   (size_t)count * sizeof(d->chain.section[0]));
+      (void)memcpy(d->chain.biquad, sections,
+                   (size_t)count * sizeof(d->chain.biquad[0]));
     }
     /* The task's accumulate is the boxcar. One first stage. */
     d->chain.boxcar = 1U;
@@ -669,8 +669,8 @@ const char *daq_set_rung(daq_t *d, uint8_t rung, uint16_t boxcar,
     d->rungs[rung].sections = count;
     if (count > 0U)
     {
-      (void)memcpy(d->rungs[rung].section, sections,
-                   (size_t)count * sizeof(d->rungs[rung].section[0]));
+      (void)memcpy(d->rungs[rung].biquad, sections,
+                   (size_t)count * sizeof(d->rungs[rung].biquad[0]));
     }
     d->rung_boxcar[rung] = boxcar;
 
