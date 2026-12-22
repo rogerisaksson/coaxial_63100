@@ -354,9 +354,16 @@ def test_a_house_runs_way_is_told_by_its_twists(report):
     for t, phase, twist, z, yaw in passes:
         house_way.read(way, {'t': t, '_errand': {'phase': phase}, 'asked': twist}, (0.0, z), yaw)
     told = house_way.told(way)
+    del told['card']
+    card = house_way.scored(way['walked'], way['flips'])
     report.check('a way told: its seconds a kind, the set-off\'s spin, its spins, its path and its turn, the walk\'s alone',
                  told == {'spin': 2.0, 'arc': 1.0, 'straight': 0.0, 'stood': 1.0, 'setoff': 1.0, 'spins': 2, 'path': 0.4,
-                          'turned': round(math.degrees(1.2))}, str(told))
+                          'turned': round(math.degrees(1.2))} and card['flips'] == 1, '%s %s' % (told, card))
+    line = house_way.scored([(0.1 * k, 0.0, 0.05 * k, 0.0) for k in range(40)])
+    ring = house_way.scored([(0.1 * k, math.sin(0.05 * k), 1.0 - math.cos(0.05 * k), 0.05 * k) for k in range(40)])
+    report.check('a scorecard: a straight walk no jerk and its line\'s length, a ring walked longer than its chord',
+                 line['over'] == 1.0 and line['jerk'] < 1e-9 and line['yaw_jerk'] < 1e-9 and line['bend_power'] == 0.0
+                 and ring['over'] > 1.05 and ring['jerk'] < 0.1, '%s %s' % (line, ring))
     runs = [['--one', '0.5', '0.2', '0.0', 'sit_chair']]
     line = house_way.mean_ways(runs, [{'result': 'ok', 'way': told}], 'sit_chair')
     report.check('a verb\'s mean way a line', line.startswith('sit_chair way (1): spin 2.00, arc 1.00')
