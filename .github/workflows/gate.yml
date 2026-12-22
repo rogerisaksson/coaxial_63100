@@ -265,6 +265,8 @@ jobs:
     if: ${{ !inputs.probe }}
     needs: workflow
     runs-on: ${{ matrix.runner }}
+    # A macOS job GitHub drops unstarted does not fail the run: `verdict` judges macOS, by its heat where it never ran.
+    continue-on-error: ${{ matrix.platform == 'macos' }}
     strategy:
       fail-fast: false
       matrix:
@@ -384,7 +386,7 @@ jobs:
           key: meshes-${{ github.run_id }}
 
   # GitHub's macOS queue waited on in the run itself (tools/dev/runner_guard.py): once every other job is done and a
-  # macOS job has queued ten minutes unstarted, the guard says so and `heat` runs macOS's parts on arm64 Linux while
+  # macOS job has queued ten minutes unstarted, the guard says so and `heat` runs macOS's parts on x86-64 Linux while
   # macOS keeps its place; `released` then gives macOS its hour and cancels the run where it never started - a job
   # cannot be cancelled alone; the heat is then the verdict (tools/dev/ci.py). No restart, no pool switched, no second
   # workflow.
@@ -434,6 +436,7 @@ jobs:
         working-directory: host
         env:
           MUJOCO_GL: egl
+          NPY_DISABLE_CPU_FEATURES: ${{ runner.arch == 'X64' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}
       - if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -457,6 +460,25 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python3 host/tools/dev/runner_guard.py release --run "${{ github.run_id }}"
+
+  # The run's verdict on macOS, whose jobs do not fail it themselves: red where one ran and failed, or never ran with
+  # no green heat in its place.
+  verdict:
+    if: ${{ always() && !inputs.probe }}
+    needs: [arch, heat, released]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 host/tools/dev/runner_guard.py verdict --run "${{ github.run_id }}"
 
   # A fault only a runner shows, probed there in place of the gate: the suite run again and again, side by side,
   # its reds counted and a red run's tail kept. test_native's thermometers went red 1 to 9 % of runs on the N2

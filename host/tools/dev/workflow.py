@@ -26,7 +26,7 @@ def plan(machines, pythons, presets, seed, carry='') -> dict[str, Any]:
     """{'presets': the firmware's; 'host': [{'python', 'part', 'n'}] the reference's machines; 'arch': [{'platform',
     'runner', 'isa', 'python', 'part', 'n'}] the other platforms'; 'seed'; 'carry': whether the run keeps what it
     builds, and 'kinds': [{'platform', 'runner'}] the machines it is kept for (tools/dev/carried.py); 'heat': macOS's
-    rows on arm64 Linux's runner, run where GitHub gives no macOS machine (tools/dev/runner_guard.py); 'jobs': the run's
+    rows on the reference's runner, run where GitHub gives no macOS machine (tools/dev/runner_guard.py); 'jobs': the run's
     machines}: the host's on what is left of `machines` after the presets, one a platform at least (`spread.machines`)."""
     pythons, presets, seed = list(filter(None, str(pythons).split())), list(filter(None, str(presets).split())), int(seed)
     shared = spread.machines(int(machines) - len(presets), seed)
@@ -35,7 +35,7 @@ def plan(machines, pythons, presets, seed, carry='') -> dict[str, Any]:
     arch = [{'platform': p, 'runner': spread.PLATFORMS[p].runner, 'isa': spread.PLATFORMS[p].isa, **row}
             for p, held in rows.items() if p != spread.REFERENCE for row in held]
     kinds = [{'platform': p, 'runner': spread.PLATFORMS[p].runner} for p in shared] if carry else []
-    heat = [dict(row, runner=spread.PLATFORMS[spread.ARM64].runner) for row in arch if row['platform'] == spread.MACOS]
+    heat = [dict(row, runner=spread.PLATFORMS[spread.REFERENCE].runner) for row in arch if row['platform'] == spread.MACOS]
     return {'presets': presets, 'host': rows[spread.REFERENCE], 'arch': arch, 'seed': seed, 'carry': bool(carry),
             'kinds': kinds, 'heat': heat, 'jobs': len(presets) + sum(shared.values())}
 

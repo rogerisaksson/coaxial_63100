@@ -3,6 +3,7 @@
 
     python3 host/tools/dev/runner_guard.py watch --run RUN_ID --self-job guard [--heat]
     python3 host/tools/dev/runner_guard.py release --run RUN_ID
+    python3 host/tools/dev/runner_guard.py verdict --run RUN_ID
 
 GitHub's hosted macOS pool leaves a job queued for minutes, at times for most of an hour, and a job's
 `timeout-minutes` does not tick while it is queued; at times GitHub drops one after a quarter of an hour, no step
@@ -10,10 +11,13 @@ run. Of 115 macOS jobs of 45 gate runs 14 queued more than 360 s and then ran, t
 ended with no step were cancelled by the guard this one replaces, which restarted runs whose jobs would have
 started. The run's own guard job waits with them.
 With `--heat`, once every other job is done and a macOS job has queued HEAT_S unstarted or was dropped, the guard says
-`stalled=true` (GITHUB_OUTPUT) and the run's heat job runs the macOS parts on Linux arm64 while macOS keeps its
+`stalled=true` (GITHUB_OUTPUT) and the run's heat job runs the macOS parts on the reference's runner, x86-64 Linux -
+the pool that always answers; an arm64 heat queued behind the same shortage - while macOS keeps its
 place in the queue; `release` then waits for macOS till it has queued STALL_S and cancels the run where it still has
-not started, or at once where GitHub dropped one of them - a job cannot be cancelled alone, so that run ends
-cancelled, its heat the verdict (tools/dev/ci.py `covered`). A macOS job that starts meanwhile runs, and the run ends green of both. Without `--heat` the run is
+not started - a job cannot be cancelled alone, so that run ends cancelled, its heat the verdict (tools/dev/ci.py
+`covered`). A macOS job may fail without failing its run (the gate's `continue-on-error`), so one GitHub drops leaves
+the run to `verdict`, its last job: red where a macOS job ran and failed, or never ran with no green heat in its
+place; green otherwise. A macOS job that starts meanwhile runs, and the run ends green of both. Without `--heat` the run is
 cancelled at STALL_S. Standard library alone: runs on a bare `ubuntu-latest` with `GITHUB_TOKEN`.
 """
 import argparse
@@ -137,13 +141,11 @@ def watched(repo: str, token: str, run_id: int, self_job: str, heat: bool) -> in
 
 def release_decision(jobs: list[dict[str, Any]], now_s: float) -> tuple[str, str]:
     """('done' | 'wait' | 'cancel', why) for a run's `jobs` after its heat: cancel where a macOS job has queued STALL_S
-    unstarted, or at once where GitHub has dropped another - that run cannot end green, its heat is the verdict."""
+    unstarted."""
     left = [job for job in jobs if is_macos_job(job) and job.get('status') == 'queued' and not job.get('steps')]
     if not left:
         return 'done', 'no macOS job left queued'
-    waited, dropped = max(_queued_s(job, now_s) for job in left), sum(map(_dropped, jobs))
-    if dropped:
-        return 'cancel', '%d macOS job(s) dropped, %d still queued; cancelling the run' % (dropped, len(left))
+    waited = max(_queued_s(job, now_s) for job in left)
     if waited < STALL_S:
         return 'wait', '%d macOS job(s) queued %.0f s of %.0f' % (len(left), waited, STALL_S)
     return 'cancel', '%d macOS job(s) queued %.0f s, never started; cancelling the run' % (len(left), waited)
@@ -163,9 +165,29 @@ def released(repo: str, token: str, run_id: int) -> int:
     return 0
 
 
+def _amiss(jobs: list[dict[str, Any]], heat: str) -> tuple[int, int, list[bool]]:
+    """(the macOS jobs that ran and did not end green, those that never ran, each `heat` job's green) of `jobs`."""
+    stands_in = [str(job.get('name', '')).startswith(heat) for job in jobs]
+    amiss = [bool(job.get('steps')) for job, stood in zip(jobs, stands_in)
+             if is_macos_job(job) and not stood and job.get('conclusion') not in ('success', 'skipped')]
+    return sum(amiss), len(amiss) - sum(amiss), [job.get('conclusion') == 'success'
+                                                for job, stood in zip(jobs, stands_in) if stood]
+
+
+def verdict_decision(jobs: list[dict[str, Any]], heat: str = 'heat') -> tuple[str, str]:
+    """('green' | 'red', why) for a run's macOS `jobs`, which may fail without failing the run: red where one ran and
+    failed, or never ran and the `heat` jobs in its place are not all green."""
+    failed, unrun, heats = _amiss(jobs, heat)
+    if failed:
+        return 'red', '%d macOS job(s) ran and failed' % failed
+    if unrun and not (heats and all(heats)):
+        return 'red', '%d macOS job(s) never ran and no green heat stood in' % unrun
+    return 'green', '%d macOS job(s) never ran, %d heat job(s) green in their place' % (unrun, len(heats))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
-    parser.add_argument('mode', choices=('watch', 'release'))
+    parser.add_argument('mode', choices=('watch', 'release', 'verdict'))
     parser.add_argument('--run', dest='run_id', type=int, default=0)
     parser.add_argument('--self-job', default='guard')
     parser.add_argument('--heat', action='store_true', help='a stall said to the run (stalled=true), not cancelled')
@@ -177,6 +199,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.mode == 'release':
             return released(repo, token, args.run_id)
+        if args.mode == 'verdict':
+            action, reason = verdict_decision(_run_jobs(repo, token, args.run_id))
+            print('runner_guard verdict: %s - %s' % (action, reason), flush=True)
+            return int(action == 'red')
         return watched(repo, token, args.run_id, args.self_job, args.heat)
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         print('runner_guard: GitHub API unavailable (%s); the run left as it is' % exc, flush=True)

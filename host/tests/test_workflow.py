@@ -219,7 +219,7 @@ def test_the_last_green_commit_is_the_reference(report):
                  and not ci.covered('probe', jobs) and ci.newest(None, ('a', '1', 1), ('b', '2', 2)) == ('b', '2', 2)
                  and ci.newest(None) is None, str([ci.covered(j, jobs) for j in ci.JOBS]))
     mac = {'name': 'arch (macos, macos-latest, 3.12, 1, 2)', 'status': 'completed', 'conclusion': 'cancelled', 'steps': []}
-    heat = {'name': 'heat (macos, ubuntu-24.04-arm, 3.12, 1, 2)', 'status': 'completed', 'conclusion': 'success'}
+    heat = {'name': 'heat (macos, ubuntu-latest, 3.12, 1, 2)', 'status': 'completed', 'conclusion': 'success'}
     stood = [ci.covered('arch', rows) for rows in (
         [mac, heat], [mac], [mac, {**heat, 'conclusion': 'failure'}], [{**mac, 'steps': [{'name': 'run'}]}, heat],
         [{**jobs[3], 'steps': []}, heat])]

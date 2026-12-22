@@ -236,7 +236,7 @@ def test_a_run_carries_what_it_built(report):
 
 def test_the_runner_guard_waits_an_hour_and_restarts_nothing(report):
     """`tools.dev.runner_guard`: a run's guard job waits while anything runs or anything but macOS is queued and gives
-    unstarted macOS jobs STALL_S in the queue; then the gate's heat runs macOS's parts on arm64 Linux and the run is
+    unstarted macOS jobs STALL_S in the queue; then the gate's heat runs macOS's parts on the reference's runner and the run is
     released, setup's run cancelled. No workflow of its own, no run restarted, no pool switched."""
     import datetime
     import time
@@ -265,6 +265,13 @@ def test_the_runner_guard_waits_an_hour_and_restarts_nothing(report):
     after = [rg.release_decision(jobs, now)[0] for jobs in (
         [done, mac], [done, young], [done, {**mac, 'status': 'in_progress', 'steps': [{'name': 'run'}]}], [done],
         [done, young, {**mac, 'status': 'completed', 'conclusion': 'cancelled'}])]
+    lost, ran = {**mac, 'status': 'completed', 'conclusion': 'cancelled'}, [{'name': 'run'}]
+    stood = {'name': 'heat (macos, ubuntu-latest, 3.12, 1, 2)', 'labels': ['ubuntu-latest'], 'status': 'completed',
+             'conclusion': 'success', 'steps': ran}
+    said = [rg.verdict_decision(jobs)[0] for jobs in (
+        [done, {**lost, 'conclusion': 'success', 'steps': ran}], [done, lost, stood], [done, lost],
+        [done, lost, {**stood, 'conclusion': 'failure'}], [done, {**lost, 'conclusion': 'failure', 'steps': ran}, stood],
+        [red, lost, stood])]
     heats = [rg.watch_decision([done, young, guard], now, 'guard', stall)[0] for stall in (rg.HEAT_S, rg.STALL_S)]
     asked, was = [], rg._api
     rg._api = lambda method, path, _token: asked.append((method, path)) or {'jobs': [done, mac]}
@@ -275,12 +282,14 @@ def test_the_runner_guard_waits_an_hour_and_restarts_nothing(report):
     laid = workflow.plan(20, '3.12 3.14', 'Debug Release', SEEDS[0])
     mac_rows = [row for row in laid['arch'] if row['platform'] == spread.MACOS]
     report.check("the heat told at ten minutes, not the run's end; after it macOS given its hour, the run cancelled where "
-                 "macOS never started or GitHub dropped one of two, left where it runs or is done; the heat macOS's parts "
-                 "on arm64 Linux's runner",
-                 heats == ['stalled', 'wait'] and after == ['cancel', 'wait', 'done', 'done', 'cancel']
+                 "macOS never started and left where it runs, is done or still has its hour; the verdict green where "
+                 "macOS ran green or a green heat stood in, red where it ran red or nothing stood in; the heat macOS's "
+                 "parts on the reference's runner",
+                 heats == ['stalled', 'wait'] and after == ['cancel', 'wait', 'done', 'done', 'wait']
+                 and said == ['green', 'green', 'red', 'red', 'red', 'green']
                  and [m for m, _p in asked] == ['GET', 'POST'] and asked[1][1].endswith('/runs/7/cancel')
-                 and mac_rows and laid['heat'] == [dict(row, runner=spread.PLATFORMS[spread.ARM64].runner) for row in mac_rows],
-                 (heats, after, asked, laid['heat']))
+                 and mac_rows and laid['heat'] == [dict(row, runner=spread.PLATFORMS[spread.REFERENCE].runner) for row in mac_rows],
+                 (heats, after, said, asked, laid['heat']))
     wf_dir = pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows'
     told = {name: (wf_dir / name).read_text(encoding='utf-8') for name in ('gate.yml', 'setup.yml')}
     source = pathlib.Path(rg.__file__).read_text(encoding='utf-8')
@@ -292,7 +301,9 @@ def test_the_runner_guard_waits_an_hour_and_restarts_nothing(report):
                  and '--self-job guard --heat' in gate_yml and '--heat' not in told['setup.yml']
                  and 'include: ${{ fromJSON(needs.workflow.outputs.heat) }}' in gate_yml
                  and "if: ${{ needs.guard.outputs.stalled == 'true' }}" in gate_yml
-                 and 'runner_guard.py release' in gate_yml
+                 and 'runner_guard.py release' in gate_yml and 'runner_guard.py verdict' in gate_yml
+                 and "continue-on-error: ${{ matrix.platform == 'macos' }}" in gate_yml
+                 and 'needs: [arch, heat, released]' in gate_yml
                  and not (wf_dir / 'runner_guard.yml').exists()
                  and not any(word in source for word in ('rerun', 'dispatches', 'DELETE')),
                  sorted(p.name for p in wf_dir.iterdir()))
