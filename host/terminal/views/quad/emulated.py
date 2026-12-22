@@ -5,7 +5,6 @@ written to the boards by a thread of their own (`Mirrored`), the flight never wa
 """
 import math
 import threading
-import time
 from contextlib import suppress
 
 from coaxial import Coaxial63100
@@ -106,12 +105,9 @@ class Mirrored:
 
     def _run(self):
         lost = 0
-        last_t = time.monotonic()
         while self._asked.wait() and not self._stop.is_set() and lost < len(self.rigs):
             self._asked.clear()
-            now_t = time.monotonic()
-            dt = max(1e-4, now_t - last_t)
-            last_t = now_t
+            dt = self.fusa.wall_dt()
             asks = self._asks
             if not asks:
                 continue

@@ -7,7 +7,6 @@ noise (`edge.LINE_BER`). A write lost is the next round's; a whole round lost is
 drives off."""
 import math
 import threading
-import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -156,6 +155,9 @@ class EmulatedLimb:
             self.origin = self.rigs[0].origin
             self.held = [(rigs_map[u], j) for u, j in zip(units, self.joints) if drives.passive(j) is None]
             self.fusa = limb_fusa([j for _r, j in self.held])
+            self._bus_lock = threading.Lock()
+            self._disarm_asked = False
+            self._disarmed = False
             self._shown, self._stop = threading.Event(), threading.Event()
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
@@ -204,14 +206,22 @@ class EmulatedLimb:
         step = self.unlinked or (0.0, 'not closed')
         return step[1] if step[0] >= 1.0 else 'stopped at: %s' % step[1].lower()
 
+    def _write_held(self, rig, theta):
+        with self._bus_lock:
+            if self._disarm_asked or self._disarmed:
+                return False
+            rig.board.drive.write(theta=theta)
+            return True
+
     def _run(self):
         lost = 0
-        last_t = time.monotonic()
         while self._shown.wait() and not self._stop.is_set() and lost < len(self.held):
             self._shown.clear()
-            now_t = time.monotonic()
-            dt = max(1e-4, now_t - last_t)
-            last_t = now_t
+            if self._disarm_asked:
+                self.shutdown = self.shutdown or ('%s: FuSa STO tripped, drives off' % self.limb)
+                self._off()
+                return
+            dt = self.fusa.wall_dt()
             angles = self._now['angles']
             targets = [
                 float(self.fusa.sup.raw.out_pos[i]) if angles.get(joint) is None else math.radians(angles[joint])
@@ -228,7 +238,8 @@ class EmulatedLimb:
                 if angles.get(joint) is None:
                     continue
                 try:
-                    rig.board.drive.write(theta=float(self.fusa.sup.raw.out_pos[i]))
+                    if not self._write_held(rig, float(self.fusa.sup.raw.out_pos[i])):
+                        break
                     lost = 0
                 except LINK_FAULTS + (RigError,):
                     self.write_lost, lost = self.write_lost + 1, lost + 1
@@ -237,14 +248,21 @@ class EmulatedLimb:
             self._off()
 
     def _off(self):
-        for rig, _joint in self.held:
-            with suppress(*LINK_FAULTS, RigError):
-                rig.board.drive.off()
-                rig.gates.off()
+        with self._bus_lock:
+            if self._disarmed:
+                return
+            self._disarmed = True
+            for rig, _joint in self.held:
+                with suppress(*LINK_FAULTS, RigError):
+                    rig.board.drive.off()
+                    rig.gates.off()
 
     def disarm(self) -> None:
-        """Immediately disarm all drives on this limb (ISO 13849 STO / estop)."""
-        self._off()
+        """Signal non-blocking ISO 13849 STO disarm on this limb's bus thread."""
+        self._disarm_asked = True
+        self._shown.set()
+        if not self._thread.is_alive() and not self._disarmed:
+            threading.Thread(target=self._off, daemon=True).start()
 
     def _close_rigs(self, on_board=None):
         """Stop bus thread, disarm drives/gates, and close every rig; return `(board_count, urls)`. The boards of
@@ -260,11 +278,12 @@ class EmulatedLimb:
             shared.setdefault(getattr(rig, 'port', None), []).append(rig)
 
         def close(group):
-            for rig in group:
-                if id(rig) in held:
-                    with suppress(*LINK_FAULTS, RigError):
-                        rig.board.drive.off()
-                        rig.gates.off()
+            with self._bus_lock:
+                for rig in group:
+                    if id(rig) in held and not self._disarmed:
+                        with suppress(*LINK_FAULTS, RigError):
+                            rig.board.drive.off()
+                            rig.gates.off()
             for rig in group:
                 with suppress(Exception):
                     rig.close()

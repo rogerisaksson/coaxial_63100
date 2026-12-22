@@ -1,4 +1,5 @@
 """Wire codec, endpoint parsing, UDP chunking, and sequence reassembly for `fusta_net`."""
+import importlib
 import json
 import math
 import socket
@@ -224,3 +225,27 @@ class Reassembler:
         raw = b''.join(self.parts[k] for k in range(cnt))
         self.pending_seq, self.pending_cnt, self.parts = -1, 0, {}
         return raw
+
+
+def open_emu(emu_port: str, emu_factory: Any = None, told: Any = None) -> Any:
+    """Open an RS-485/Renode bus driver (`EmulatedBody`) on the FuSta server side."""
+    factory = emu_factory or importlib.import_module('terminal.boards').EmulatedBody
+    try:
+        return factory(emu_port, told=told, sim_running=True)
+    except TypeError:
+        return factory(emu_port, told=told)
+
+
+def emu_summary(emu: Any) -> dict[str, Any] | None:
+    """Serializable summary of the server-owned RS-485/Renode bus driver for client telemetry."""
+    if emu is None:
+        return None
+    origin = getattr(emu, 'origin', None)
+    return {
+        'rigs': len(getattr(emu, 'rigs', ()) or ()),
+        'asked': int(getattr(emu, 'asked', 0)),
+        'renodes': int(getattr(emu, 'renodes', 1)),
+        'limb': str(getattr(emu, 'limb', '')),
+        'port': str(getattr(origin, 'port', '')),
+        'failed': [(str(bus), str(why)[:60]) for bus, why in (getattr(emu, 'failed', ()) or ())],
+    }

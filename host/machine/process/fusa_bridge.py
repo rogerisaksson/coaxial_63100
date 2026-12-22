@@ -1,5 +1,6 @@
 """Hard-RT FuSa supervisor bridge connecting FuSta commands to Coaxial 63100 (STM32H753) buses."""
 import math
+import time
 from contextlib import suppress
 from typing import Any
 
@@ -31,6 +32,10 @@ DEFAULT_LIM_MAX: float = 200.0
 DEFAULT_NODE_WATCHDOG_S: float = 5.0
 DEFAULT_ROTOR_MAX_RAD_S: float = 3000.0
 DEFAULT_ROTOR_SLEW_RAD_S2: float = 50000.0
+#: Wall-clock step dt floor (s), post-heartbeat idle slew cap (s), and watchdog fraction cap.
+MIN_STEP_DT_S: float = 1e-4
+IDLE_SLEW_DT_S: float = 0.05
+IDLE_WD_SHARE: float = 0.5
 
 
 class FuSaBridge:
@@ -46,6 +51,10 @@ class FuSaBridge:
         self.joint_names: tuple[str, ...] | None = (
             tuple(str(j) for j in joint_names)[:self.n_nodes] if joint_names is not None else None)
         self.rtu_frames = 0
+        now = time.monotonic()
+        self._step_t: float = now
+        self._hb_t: float = now
+        self._hb_fresh: bool = True
         self._load_bounds(pos_lo, pos_hi, slew_max, kp_max, lim_max)
 
     def _load_bounds(self, pos_lo: Any, pos_hi: Any, slew_max: Any, kp_max: Any, lim_max: Any) -> None:
@@ -59,7 +68,22 @@ class FuSaBridge:
 
     def heartbeat(self) -> None:
         """Reset link watchdog age upon receiving a verified FuSta frame or heartbeat."""
+        self._hb_t = time.monotonic()
+        self._hb_fresh = True
         self.sup.heartbeat()
+
+    def wall_dt(self, now_t: float | None = None) -> float:
+        """Elapsed wall-clock step `dt` (s), bounding post-heartbeat idle wait so fresh links never false-trip STO."""
+        now = time.monotonic() if now_t is None else float(now_t)
+        raw_dt = max(MIN_STEP_DT_S, now - self._step_t)
+        had_hb = self._hb_fresh or (self._hb_t > self._step_t)
+        self._hb_fresh = False
+        self._step_t = now
+        if not had_hb:
+            return raw_dt
+        hb_age = max(MIN_STEP_DT_S, now - self._hb_t)
+        idle_cap = min(IDLE_SLEW_DT_S, IDLE_WD_SHARE * float(self.sup.raw.watchdog_s))
+        return min(raw_dt, max(idle_cap, hb_age))
 
     def ingest_seq(self, seq: int) -> bool:
         """Validate modular uint32 sequence freshness; return True when accepted."""

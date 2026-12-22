@@ -6,6 +6,12 @@ import sys
 import tempfile
 import time
 
+from fusta_fusa_kit import test_fusta_emu_boot_gap_no_false_sto_livelock, test_fusta_server_emu_and_fusa_clamp
+from fusta_livelock_kit import (
+    test_emulated_limb_and_mirror_nonblocking_and_serialized,
+    test_fusa_realtime_loops_structural_guard,
+    test_fusta_paced_closed_loop_never_pins_at_lead,
+)
 from tools.dev.focus import chosen
 from views_kit import Report
 
@@ -339,115 +345,12 @@ def test_fusta_udp_fusa_sto_end_to_end(report):
                  (stats, sto0, sto1, faults0, faults1, len(events), jb_ok, common_ok))
 
 
-def test_fusta_server_emu_and_fusa_clamp(report):
-    """Verify FuStaServer opens/owns RS-485/Renode buses server-side and feeds only FuSa-clamped/STO states to emu."""
-    import math
-    import types
-    from machine.process import fusa_bridge, fusta_net
-
-    class _OverdriveWorld:
-        def __init__(self, _spec):
-            self._alive = True
-            self._n = 0
-
-        def send(self, **_cmd):
-            pass
-
-        def latest(self, into=None):
-            self._n += 1
-            st = {'t': 0.01 * self._n, 'angles': {'j0': 500.0, 'j1': -500.0}, 'estop': self._n >= 4}
-            if into is not None:
-                into.append(st)
-            return st
-
-        def heard(self):
-            return []
-
-        def shown(self, _t):
-            pass
-
-        def alive(self):
-            return self._alive
-
-        def close(self):
-            self._alive = False
-
-    opened_ports: list[str] = []
-    synced: list[dict] = []
-    disarms = [0]
-    closed = [False]
-
-    def _factory(port, told=None, sim_running=False):
-        opened_ports.append(str(port))
-        return types.SimpleNamespace(
-            rigs=[object(), object()], asked=2, renodes=2, limb='LA', failed=[],
-            origin=types.SimpleNamespace(port=str(port)),
-            sync=lambda st: synced.append(dict(st)),
-            disarm=lambda: disarms.__setitem__(0, disarms[0] + 1),
-            close=lambda: closed.__setitem__(0, True),
-        )
-
-    bridge = fusa_bridge.FuSaBridge(2, watchdog_s=2.0, pos_lo=[-math.pi / 2, -math.pi / 2],
-                                    pos_hi=[math.pi / 2, math.pi / 2], slew_max=[1000.0, 1000.0])
-    bridge.heartbeat()
-    srv = fusta_net.FuStaServer('127.0.0.1', 0, world_factory=_OverdriveWorld, fusa_bridge=bridge,
-                                emu_port='emulator://', emu_factory=_factory)
-    cli = fusta_net.FuStaClient('127.0.0.1:%d' % srv.address[1], spawn_local=False)
-    try:
-        until = time.monotonic() + 3.0
-        while (len(synced) < 5 or cli.emu_info is None) and time.monotonic() < until:
-            time.sleep(0.01)
-        remote_info_ok = (not cli.local_spawned and isinstance(cli.emu_info, dict)
-                          and cli.emu_info.get('rigs') == 2 and cli.emu_info.get('port') == 'emulator://')
-        clamped_ok = bool(synced) and all(abs(st['angles']['j0']) <= 90.001 and abs(st['angles']['j1']) <= 90.001
-                                          for st in synced)
-        sto_ok = disarms[0] >= 1 and any(st.get('fusa_sto') and st.get('estop') for st in synced)
-    finally:
-        cli.close()
-        srv.close()
-    report.check('FuStaServer opens server-side emu, clamps angles through FuSa, and disarms on STO',
-                 opened_ports == ['emulator://'] and remote_info_ok and clamped_ok and sto_ok and closed[0],
-                 (opened_ports, cli.emu_info, len(synced), disarms[0], closed[0]))
-
-    # Verify default bus-mapped FuSaBridge keeps n_nodes=20, maps slots explicitly to LA/LL/RL/RA/AX joints
-    # from SIMULATED_BUSES, enforces per-joint drives.travel anatomical bounds, and freezes at figure.stand on NaN/STO.
-    from coaxial.simulated.link import SIMULATED_BUSES
-    from machine.body import drives, figure
-    from terminal import boards as _boards
-    expected_bus_names = tuple(
-        _boards._JOINT_NAMES.get(raw, raw)
-        for bus in _boards.ORDER
-        for unit in sorted(SIMULATED_BUSES[bus][1])
-        for raw in (SIMULATED_BUSES[bus][1][unit][2].replace(' ', '_'),)
-    )
-    bus_bridge = fusa_bridge.for_buses(watchdog_s=2.0, slew_max=[1000.0] * 20)
-    names = fusa_bridge.bus_joint_names()
-    stand = figure.stand()
-    raw_angles = {'extra_%d' % i: 400.0 for i in range(10)}
-    for j in names:
-        raw_angles[j] = float(stand.get(j, 0.0))
-    raw_angles['spine'] = 500.0
-    raw_angles['head'] = -500.0
-    raw_angles['left_knee'] = float('nan')
-    _snap, sup_st = bus_bridge.supervise_state({'t': 0.1, 'angles': raw_angles}, 0.01)
-    sp_span, hd_span = drives.travel('spine'), drives.travel('head')
-    sp_hi = float(sp_span[1]) if sp_span is not None else 180.0
-    hd_lo = float(hd_span[0]) if hd_span is not None else -180.0
-    lk_home = float(stand.get('left_knee', 0.0))
-    bus_map_ok = (bus_bridge.n_nodes == 20 and names == expected_bus_names
-                  and abs(sup_st['angles']['spine'] - sp_hi) < 1e-6
-                  and abs(sup_st['angles']['head'] - hd_lo) < 1e-6
-                  and abs(sup_st['angles']['left_knee'] - lk_home) < 1e-6
-                  and sup_st['angles']['extra_0'] == 400.0)
-    report.check('FuSaBridge.for_buses maps n_nodes=20 to SIMULATED_BUSES joints with anatomical travel and stand pose',
-                 bus_map_ok, (bus_bridge.n_nodes, names == expected_bus_names,
-                              sup_st['angles']['spine'], sp_hi, sup_st['angles']['head'], hd_lo,
-                              sup_st['angles']['left_knee'], lk_home))
-
-
 ROSTER = (test_fusta_ethernet_and_saved_ip_dialog, test_node_topology_single_board_centering,
           test_wbc_fusa_parity_and_crc32, test_fusta_udp_fusa_sto_end_to_end,
-          test_fusta_server_emu_and_fusa_clamp)
+          test_fusta_server_emu_and_fusa_clamp, test_fusta_emu_boot_gap_no_false_sto_livelock,
+          test_fusta_paced_closed_loop_never_pins_at_lead,
+          test_emulated_limb_and_mirror_nonblocking_and_serialized,
+          test_fusa_realtime_loops_structural_guard)
 
 
 def main(argv=None):
