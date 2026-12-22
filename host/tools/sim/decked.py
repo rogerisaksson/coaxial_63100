@@ -10,7 +10,8 @@
 A flight is the craft's card once through in an air of `weather.AIR` from a seed, the quad on its instruments
 (`senses.eyes`) from the same seed, the others on their truth as their suites fly them. A stage's row: the height
 asked, where and how fast it was entered, the frame's least and most height over it, and the lowest point of the
-whole craft - every shape of the frame as it is turned, not its middle - over the floor. Over the flights a stage's
+whole craft - every shape of the frame as it is turned, not its middle, and the ornithopter's wing tips at the
+bottom of the stroke asked (`swept`): its shapes are its wings at mid stroke - over the floor. Over the flights a stage's
 `need` is the most its lowest point came under its entry, and its spread that need's deviation: what a text's
 height for it is the floor's mark and the margin over.
 """
@@ -58,15 +59,37 @@ def lowest(sky):
     return float(low)
 
 
-def _noted(rows, name, row, before, sky):
-    """A pass noted in its stage's row of `rows`, a new one where the stage changed: `before` the frame as entered."""
+#: The phases of a stroke a tip's height is read at.
+PHASES = 17
+
+
+def swept(sky, controls):
+    """The lowest a wing tip of the ornithopter comes over the floor on the stroke `controls` ask, m: each wing its
+    span from its shoulder, swung the stroke's angle either way about the frame's nose, at the phase that is lowest."""
+    from machine.aircraft.ornithopter import airframe
+    stroke = math.radians(abs(airframe.wing_kinematics(controls, (0.0, 0.0))[1]))
+    turn, at = sky.data.xmat[sky.frame], sky.data.xpos[sky.frame]
+    low = math.inf
+    for z in (airframe.FORE_Z, airframe.AFT_Z):
+        for side in (-1.0, 1.0):
+            root = at[1] + turn[3] * side * airframe.SHOULDER_X + turn[4] * airframe.SHOULDER_Y + turn[5] * z
+            for k in range(PHASES):
+                phase = stroke * (2.0 * k / (PHASES - 1) - 1.0)
+                low = min(low, root + airframe.WING_SPAN * (turn[3] * side * math.cos(phase)
+                                                            + turn[4] * math.sin(phase)))
+    return float(low)
+
+
+def _noted(rows, name, row, before, sky, under=math.inf):
+    """A pass noted in its stage's row of `rows`, a new one where the stage changed: `before` the frame as entered,
+    `under` a point of the craft its shapes do not hold."""
     state = sky.state()
     if not rows or rows[-1]['name'] != name:
         rows.append({'name': name, 'h0': float(before['h']), 'v0': float(before['v']), 'hmin': math.inf,
                      'hmax': -math.inf, 'low': math.inf, 'tilt': 0.0})
     at = rows[-1]
     at.update(ask=row['height'], hend=float(state['h']), hmin=min(at['hmin'], float(state['h'])),
-              hmax=max(at['hmax'], float(state['h'])), low=min(at['low'], lowest(sky)),
+              hmax=max(at['hmax'], float(state['h'])), low=min(at['low'], lowest(sky), under),
               tilt=max(at['tilt'], math.degrees(math.acos(max(-1.0, min(1.0, float(state['turn'][1][1])))))))
 
 
@@ -115,7 +138,7 @@ def _law(kind, air):
         if air is not None:
             weather.blown(air, dt)
         sky.step(ans.speeds + ans.controls, dt, air)
-        _noted(rows, stage, row, state, sky)
+        _noted(rows, stage, row, state, sky, swept(sky, ans.controls) if kind == 'ornithopter' else math.inf)
         if wing and sky.hit is not None:
             break
         if [r['name'] for r in rows[-2:]] == ['land', 'idle']:

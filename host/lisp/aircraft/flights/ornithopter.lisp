@@ -101,38 +101,42 @@
 ; The ornithopter's own bases, a 3D machine's: room under the wings to lean whole on its orbits, the paces its pull's,
 ; its hover held on the arena's lean. Home is braked at the spiral's top and folded from there: dropped 1.5 m
 ; while braking, the dive's thrust tilted past level and whipped back at 1 357 deg/s.
+; Every figure but that climb and the dive from its top is entered, flown and left on one deck: the floor's mark,
+; 0.10 m, the most a figure's lowest point - a wing's tip at the bottom of its stroke, the frame turned - comes under
+; its height, 0.59 m in the heavy frame's double flip, 0.02 m of deviation over 80 flights in every air
+; (`tools/sim/decked.py`), and 0.06 m over.
 (defstunt hover
-  (base hover) (height 1.5m) (pace 12.0m_s))
+  (base hover) (height 0.75m) (pace 12.0m_s))
 
 (defstunt orbit
-  (base hover) (height 2.0m) (lean 30.0m_s2) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S) (home 0.0))
+  (base hover) (height 0.75m) (lean 30.0m_s2) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S) (home 0.0))
 
 (defstunt high
-  (base hover) (height 1.5m))
+  (base hover) (height 0.75m))
 
 (defstunt catch
   (base high) (lean 8.0m_s2))
 
 (defstunt catch_high
-  (base catch) (height 3.0m))
+  (base catch) (height 1.75m))
 
 (defstunt roll
   (base high) (roll 2.0))
 
 (defstunt double_flip
-  (base high) (height 3.0m) (flip -2.0))
+  (base high) (flip -2.0))
 
 (defstunt double_roll
-  (base high) (height 3.0m) (roll 2.0))
+  (base high) (roll 2.0))
 
 (defstunt pirouette
   (base hover) (turn 360.0deg_s))
 
 (defstunt ridge_soar
-  (base orbit) (height 2.0m))
+  (base orbit))
 
 (defstunt thermal_spiral
-  (base ridge_soar) (height 3.0m) (pace 4.0m_s))
+  (base ridge_soar) (height 1.75m) (pace 4.0m_s))
 
 (defstunt fold_entry
   (base catch_high) (flip -0.5) (nose -1.0))
@@ -141,17 +145,18 @@
 (defstunt fold_snap
   (base fold_entry) (flip -1.0))
 
+; The dive from the spiral's top, inverted, stopped 0.25 m up: its wings 0.27 m off the floor at the least.
 (defstunt sandstorm_dive
-  (base high) (nose -1.0) (height 0.45m))
+  (base high) (nose -1.0) (height 0.25m))
 
 (defstunt dive_piro
-  (base sandstorm_dive) (turn 360.0deg_s) (height 2.4m))
+  (base high) (nose -1.0) (turn 360.0deg_s))
 
 (defstunt wing_rock
-  (base high) (nose -2.0) (height 2.4m))
+  (base high) (nose -2.0))
 
 (defstunt dune_slash
-  (base high) (flip -1.0) (turn 360.0deg_s) (height 2.4m))
+  (base high) (flip -1.0) (turn 360.0deg_s))
 
 (defroutine ornithopter_dune
   (stage idle (stunt down) (duration 0.4s) (ramp 0.0s) (gate fit))
@@ -170,9 +175,9 @@
   (stage slash (stunt dune_slash) (duration 1.0s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
   (stage roll (stunt roll) (duration 0.5s) (ramp 0.0s))
-  (stage catch (stunt catch_high) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
   (stage double-flip (stunt double_flip) (duration 1.0s) (ramp 0.0s))
-  (stage catch (stunt catch_high) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
   (stage double-roll (stunt double_roll) (duration 1.0s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
   (stage level (stunt hover) (duration 0.6s) (ramp 0.5s) (gate held))
