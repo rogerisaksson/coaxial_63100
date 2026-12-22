@@ -73,8 +73,8 @@ why() {  # what a code of `fetched` says, in the panel and without it
 }
 
 case "$(uname -s)" in
-  Linux|Darwin) ;;
-  *) echo "setup.sh: $(uname -s) is neither Linux nor macOS - on Windows: setup.ps1" >&2; exit 2 ;;
+  Linux|Darwin|FreeBSD) ;;
+  *) echo "setup.sh: $(uname -s) is none of Linux, macOS and FreeBSD - on Windows: setup.ps1" >&2; exit 2 ;;
 esac
 python="$(found_python || true)"
 page="" go=""

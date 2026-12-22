@@ -39,6 +39,7 @@ jobs:
       unix: ${{ steps.laid.outputs.unix }}
       distributions: ${{ steps.laid.outputs.distributions }}
       windows: ${{ steps.laid.outputs.windows }}
+      guests: ${{ steps.laid.outputs.guests }}
       told: ${{ steps.laid.outputs.told }}
     steps:
       - uses: actions/checkout@v7
@@ -208,4 +209,46 @@ jobs:
           path: |
             ${{ runner.temp }}/fresh
             .cache/setup/install.log
+          include-hidden-files: true
+
+  # A system GitHub has no runner of - FreeBSD, the Unix nearest macOS -, as a virtual machine on a Linux runner's own
+  # virtualisation, at about the runner's pace: a runner that shows none refuses the run, and none is ever emulated here
+  # (host/tools/dev/guest.py). What a person's has before the clone is laid first, then the same run as the others'.
+  # QEMU comes by the gate's own apt path, kept (tools/setup/system.py GUEST names it). A machine setup laid whole is
+  # kept in the cache, keyed by all that defines it: what only needs one ready boots that, and lays none.
+  guests:
+    needs: machines
+    if: needs.machines.outputs.guests != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.machines.outputs.guests) }}
+    name: guest
+    runs-on: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].os }}
+    timeout-minutes: 150      # its command is given two hours in the guest (guest.py RUN_S); boot, tree and logs each their own
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/inputs
+        with:
+          apt: --no-install-recommends qemu-system-x86 qemu-utils genisoimage
+      - env:
+          GUEST: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].guest }}
+        run: |
+          sudo chmod 666 /dev/kvm || echo "this runner shows no /dev/kvm"
+          sudo mkdir -p /mnt/guest && sudo chown "$USER" /mnt/guest
+          python3 host/tools/dev/guest.py "$GUEST" --logs "$RUNNER_TEMP/guest" --kept /mnt/guest --keep /mnt/guest/machine
+          ls -l /mnt/guest/machine
+      - uses: actions/cache/save@v6
+        with:
+          path: /mnt/guest/machine
+          key: guest-${{ fromJSON(needs.machines.outputs.told)[matrix.machine].guest }}-${{ hashFiles('host/tools/dev/guest.py', 'host/tools/setup/**', 'host/tools/dev/environment.py', 'setup.sh', 'host/requirements.txt', 'host/constraints.txt', 'host/pyproject.toml') }}
+      - if: always()
+        run: |
+          tail -n 120 "$RUNNER_TEMP/guest/.cache/setup/install.log" || true
+          tail -c 3000 "$RUNNER_TEMP/guest/console.log" || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: setup-${{ matrix.machine }}
+          path: ${{ runner.temp }}/guest
           include-hidden-files: true

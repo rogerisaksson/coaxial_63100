@@ -17,6 +17,7 @@ import re
 import sys
 
 #: The machines by the name a run shows: the kind of job that takes it, and what its job is told of it (`told`).
+#: A guest is a system GitHub has no runner of, a virtual machine on the runner `os` (tools/dev/guest.py).
 MACHINES = {
     'ubuntu-latest': ('unix', {'os': 'ubuntu-latest'}),
     'ubuntu-24.04-arm': ('unix', {'os': 'ubuntu-24.04-arm'}),
@@ -29,6 +30,7 @@ MACHINES = {
     'fedora': ('distributions', {'image': 'fedora:latest'}),
     'archlinux': ('distributions', {'image': 'archlinux:latest'}),
     'opensuse': ('distributions', {'image': 'opensuse/tumbleweed:latest'}),
+    'freebsd 15': ('guests', {'guest': 'freebsd', 'os': 'ubuntu-latest'}),
 }
 #: One a system; the words that ask for machines beside their names, each by the parts of a name it stands for.
 FEW = ('ubuntu-latest', 'windows-latest', 'macos-latest')
@@ -36,7 +38,8 @@ FEW = ('ubuntu-latest', 'windows-latest', 'macos-latest')
 TENTH = FEW + ('windows-11-arm',)
 #: The words that name their machines whole, not by a part of a name.
 WHOLE = {'few': FEW, 'tenth': TENTH}
-ALSO = {'all': ('',), **WHOLE, 'linux': ('ubuntu', 'debian', 'fedora', 'archlinux', 'opensuse'), 'mac': ('macos',), 'arm': ('-arm', 'macos-latest')}
+ALSO = {'all': ('',), **WHOLE, 'linux': ('ubuntu', 'debian', 'fedora', 'archlinux', 'opensuse'), 'mac': ('macos',), 'arm': ('-arm', 'macos-latest'),
+        'bsd': ('freebsd',)}
 
 
 def taken(words):

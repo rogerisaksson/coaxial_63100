@@ -14,7 +14,8 @@ from tools.setup.fetched import FAULTS, fetched, unpacked
 
 #: The release, and where its project keeps its builds.
 RELEASE, FROM = '1.17.0', 'https://github.com/renode/renode/releases/download/v%s/'
-#: Renode's builds: the system and the processor, the file, its sha256. Windows' one build runs emulated on an ARM64 machine.
+#: Renode's builds: the system and the processor, the file, its sha256. Windows' one build runs emulated on an ARM64
+#: machine; FreeBSD runs Linux's, on its kernel's Linux binary compatibility (tools/setup/system.py's need `linux`).
 BUILDS = {
     ('Windows', 'AMD64'): ('renode-1.17.0.windows-portable.zip',
                            '18bcf145422039e8702c3e5f9864c7787561bfd5deb7a3ee6e168ecf19e2b9db'),
@@ -25,6 +26,7 @@ BUILDS = {
     ('Darwin', 'arm64'): ('renode-1.17.0.osx-arm64-portable.dmg',
                           '63b1fb691207f503cea937e4ec8fad3e068a517d0abac3c24c0206c62f6c4d12'),
 }
+BUILDS['FreeBSD', 'amd64'] = BUILDS['Linux', 'x86_64']
 #: The processor whose build a system's others run emulated.
 EMULATED = {'Windows': 'AMD64'}
 

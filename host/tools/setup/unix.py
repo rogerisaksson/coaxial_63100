@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Linux and macOS from a clone to the terminal: system packages, .venv, the shared steps.
+"""Linux, macOS and FreeBSD from a clone to the terminal: system packages, .venv, the shared steps.
 
     ./setup.sh --check        every dependency, nothing installed: the plan (exit 0: nothing outstanding)
     ./setup.sh [--yes]        the plan installed after one yes (--yes: none), then the C cores built
@@ -10,8 +10,8 @@
     ./setup.sh --all          with all of these
 
 setup.sh makes sure of a Python CI runs and hands this its words; setup.ps1 is Windows'. A system's packages are
-tools/setup/system.py's: apt, dnf, zypper or pacman (sudo where not root), Homebrew on macOS, itself laid where it is
-not. The environment is .venv beside setup.sh, held to host/constraints.txt; what is laid into it is tools/setup/
+tools/setup/system.py's: apt, dnf, zypper or pacman (sudo where not root), pkg on FreeBSD, Homebrew on macOS, itself laid
+where it is not. The environment is .venv beside setup.sh, held to host/constraints.txt; what is laid into it is tools/setup/
 shared.py's, run by its own python, the same steps setup.ps1 runs. What does not wait for another is laid beside it
 (tools/setup/tasks.py): each step here is a task's, run by --step. Every shell after: source ./env.sh. Standard library
 alone: it runs on the system's Python, or the one setup.sh fetched, before .venv is.
@@ -31,6 +31,8 @@ from tools.setup import ran, said, system, tasks, toolchain  # noqa: E402
 from tools.setup.tasks import PYTHON, SHARED, VENV  # noqa: E402
 
 MAC = platform.system() == 'Darwin'
+#: The systems this sets up, as a python names them.
+SYSTEMS = ('Linux', 'Darwin', 'FreeBSD')
 #: The optional areas, each an option; and the optional package sets shared.py lays (tools/setup/packages.py).
 AREAS = {'firmware': "the firmware's toolchain and Renode, its images built and run on the emulator",
          'containers': "the gate in containers: the engine, the runner's images, the other architecture emulated",
@@ -151,6 +153,7 @@ def _packages(report, needs):
     for need in own:
         report.row(said.DOING, need, ' '.join(system.packages(need, by)))
     code = system.installed(own, by)
+    toolchain.on_path()                                 # a port's compiler is in a folder of its own
     for need in own:
         there = code == 0 and system.stands(need)
         report.row(said.DONE if there else said.FAILED, need, 'installed' if there else '%s exit %d' % (by, code))
@@ -320,8 +323,8 @@ def _parsed(argv):
 
 
 def main(argv=None):
-    if platform.system() not in ('Linux', 'Darwin'):
-        raise SystemExit('setup.sh: %s is neither Linux nor macOS - on Windows: setup.ps1' % platform.system())
+    if platform.system() not in SYSTEMS:
+        raise SystemExit('setup.sh: %s is none of Linux, macOS and FreeBSD - on Windows: setup.ps1' % platform.system())
     args = _parsed(argv)
     toolchain.on_path()
     system.on_path()

@@ -8,7 +8,7 @@ import platform
 import sys
 import tempfile
 
-from tools.dev.shell import LOCAL
+from tools.dev.shell import CROSS, LOCAL, ported
 from tools.setup import said
 from tools.setup.fetched import FAULTS, fetched, unpacked
 
@@ -19,7 +19,7 @@ NAMED = 'arm-gnu-toolchain-' + RELEASE + '-%s-arm-none-eabi'
 DIGESTS = {'x86_64': '8f6903f8ceb084d9227b9ef991490413014d991874a1e34074443c2a72b14dbd',
            'aarch64': '2d465847eb1d05f876270494f51034de9ace9abe87a4222d079f3360240184d3'}
 #: Where bundles of its kind are, and the need it stands for.
-BUNDLES, NEED = os.path.join(LOCAL, 'stm32cube', 'bundles', 'gnu-tools-for-stm32'), 'arm-none-eabi-gcc'
+BUNDLES, NEED = os.path.join(LOCAL, 'stm32cube', 'bundles', 'gnu-tools-for-stm32'), CROSS
 HOME = os.path.join(BUNDLES, RELEASE)
 
 
@@ -29,10 +29,10 @@ def makes():
 
 
 def on_path():
-    """The compiler laid here put on this process' PATH, where there is one."""
-    folder = os.path.join(HOME, 'bin')
-    if os.path.isdir(folder) and folder not in os.environ.get('PATH', '').split(os.pathsep):
-        os.environ['PATH'] = folder + os.pathsep + os.environ.get('PATH', '')
+    """The compiler laid here put on this process' PATH, where there is one: Arm's own, or FreeBSD's port's."""
+    for folder in (os.path.join(HOME, 'bin'), ported() or ''):
+        if os.path.isdir(folder) and folder not in os.environ.get('PATH', '').split(os.pathsep):
+            os.environ['PATH'] = folder + os.pathsep + os.environ.get('PATH', '')
 
 
 def laid(report):

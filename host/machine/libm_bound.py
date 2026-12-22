@@ -6,7 +6,7 @@ MuJoCo's shared library calls the system's libm for its compiler's turns (fromto
 its hinges' and free joints' turns, its contacts' impedance (pow): Windows' UCRT and Linux's glibc round a last bit
 apart on a few inputs in a thousand, and the robot's walk parted between the systems from a step's sine on. MuJoCo's
 binary, built as it is, calls the robot's libm instead: on Windows the slots of mujoco.dll's import table of
-api-ms-win-crt-math, on Linux those of libmujoco.so's GOT of libm.so.6, on macOS its image's symbol pointers
+api-ms-win-crt-math, on Linux and FreeBSD those of libmujoco.so's GOT of the system's libm, on macOS its image's symbol pointers
 (`machine.libm_macho`), each written once with the robot's function
 (`tools.cores.libm_quick`'s addresses) - floor and sqrt left, exact on every system.
 """
@@ -35,6 +35,9 @@ def mujoco():
 BOUND: list = []
 #: Where Linux tells a process's own mappings.
 MAPS = '/proc/self/maps'
+#: FreeBSD's, by its libutil's kinfo_getvmmap: an entry's size, and where its start, end, offset, protection and path
+#: stand in it, bytes (sys/user.h, struct kinfo_vmentry); a path's length at most.
+UTIL, ENTRY, PLACED, PROTECTION, PATH, PATH_MAX = 'libutil.so', 1160, 8, 56, 136, 1024
 
 
 def _ours():
@@ -55,9 +58,9 @@ def bind(mj):
         from machine import libm_macho
         return libm_macho.bound(here, _ours())
     found = sorted(glob.glob(os.path.join(here, 'libmujoco.so*')))
-    if sys.platform.startswith('linux') and found:
+    if sys.platform.startswith(('linux', 'freebsd')) and found:
         return _elf(os.path.realpath(found[0]), _ours())
-    raise RuntimeError("MuJoCo's libm is bound on Windows, Linux and macOS alone, not on %s" % sys.platform)
+    raise RuntimeError("MuJoCo's libm is bound on Windows, Linux, FreeBSD and macOS alone, not on %s" % sys.platform)
 
 
 def _pe(path, ours):
@@ -115,7 +118,26 @@ def _elf(path, ours):
     return bound
 
 
+def _mapped():
+    """FreeBSD's mappings of this process, as `_maps` gives Linux's: (lo, hi, 'rwx' with - for none, offset, path)."""
+    util, count = ctypes.CDLL(UTIL), ctypes.c_int(0)
+    util.kinfo_getvmmap.restype = ctypes.c_void_p
+    held = util.kinfo_getvmmap(os.getpid(), ctypes.byref(count))
+    try:
+        for k in range(count.value if held else 0):
+            entry = ctypes.string_at(held + k * ENTRY, ENTRY)
+            lo, hi, offset = struct.unpack_from('<QQQ', entry, PLACED)
+            allowed = struct.unpack_from('<i', entry, PROTECTION)[0]
+            perms = ''.join(letter if allowed >> bit & 1 else '-' for bit, letter in enumerate('rwx'))
+            yield lo, hi, perms, offset, entry[PATH:PATH + PATH_MAX].split(b'\0', 1)[0].decode()
+    finally:
+        ctypes.CDLL(None).free(ctypes.c_void_p(held))
+
+
 def _maps():
+    if sys.platform.startswith('freebsd'):
+        yield from _mapped()
+        return
     with open(MAPS, encoding='utf-8') as f:
         for line in f:
             cut = line.split()

@@ -99,14 +99,19 @@ def test_what_both_setups_lay_is_named_once(report):
              (os.path.join(HOST, n) for n in os.listdir(HOST)) if re.match(r'requirements-.*\.txt$', os.path.basename(p))}
     held = {file for file, _word, _what in packages.SETS} | {'requirements-linux.txt'}
     report.check('every requirements file beside the host\'s is a set of setup\'s', asked == held, asked ^ held)
-    linux = [m for m in system.MANAGERS if m != 'brew']
+    linux = [m for m in system.MANAGERS if m not in ('brew', 'pkg')]
     lacks = [(need, m) for need in system.TERMINAL + system.FIRMWARE + system.GATE for m in linux
              if not system.packages(need, m) and (need, m) not in {
                  ('tools', m), ('arm-none-eabi-gcc', 'zypper'), ('venv', 'dnf'), ('venv', 'zypper'), ('venv', 'pacman'), ('headers', 'pacman')}]
     report.check("every need has its package by each of Linux' managers, or comes with its python", not lacks, lacks)
+    ported = ('compiler', 'git', 'gl', 'cmake', 'ninja', 'windowed', 'arm-none-eabi-gcc', 'linux')
+    report.check("FreeBSD's pkg has each need its base and its python do not bring",
+                 all(system.packages(need, 'pkg') for need in ported), [n for n in ported if not system.packages(n, 'pkg')])
     report.check('Renode: a build for each system CI runs a new machine of, its bytes pinned',
                  all(len(digest) == 64 and renode.RELEASE in name for name, digest in renode.BUILDS.values())
-                 and {s for s, _m in renode.BUILDS} == {'Windows', 'Linux', 'Darwin'})
+                 and {s for s, _m in renode.BUILDS} == {'Windows', 'Linux', 'Darwin', 'FreeBSD'})
+    report.check("FreeBSD runs Linux's Renode, the same bytes",
+                 renode.BUILDS['FreeBSD', 'amd64'] == renode.BUILDS['Linux', 'x86_64'])
     with open(os.path.join(HOST, 'requirements.txt'), encoding='utf-8') as f:
         report.check('the MuJoCo an Intel Mac builds is the one every other machine installs',
                      re.search(r'^mujoco==%s(?:;.*)?$' % re.escape(physics.RELEASE), f.read(), re.M) is not None
@@ -247,6 +252,13 @@ def test_a_run_of_new_machines_takes_those_asked(report):
             'windows-11-arm': {'os': 'windows-11-arm'}})
     report.check('a job named by its kind, not its matrix: one skipped shows its name as written',
                  not re.search(r'^ {4}name:.*\$\{\{\s*matrix', text, re.M))
+    guests = fresh_machines.told('bsd')
+    report.check('a guest is a system GitHub has no runner of, on the x86-64 Linux runner: no arm64 one shows a KVM',
+                 list(guests) == ['freebsd 15'] and guests['freebsd 15'] == {'guest': 'freebsd', 'os': 'ubuntu-latest'}
+                 and fresh_machines.matrices('bsd')['guests'] == [{'machine': 'freebsd 15'}], guests)
+    report.check("a guest's runner lays what the setup names, by the gate's apt path, and keeps the machine laid",
+                 'apt: %s\n' % ' '.join(system.GUEST) in text and '--keep /mnt/guest/machine' in text
+                 and 'path: /mnt/guest/machine' in text)
 
 
 ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_reach_the_setup_that_ran_it,

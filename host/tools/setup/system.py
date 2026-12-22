@@ -1,6 +1,6 @@
-"""What a Linux or macOS machine's own package manager lays: each need, and what each manager calls it.
+"""What a Unix machine's own package manager lays: each need, and what each manager calls it.
 
-A need is there by its program, its library or its python module, whoever laid it; the rest is asked of the first
+The machines are Linux, macOS and FreeBSD. A need is there by its program, its library or its python module, whoever laid it; the rest is asked of the first
 manager of MANAGERS on PATH, in one go, with an administrator's yes where the manager wants one (sudo).
 """
 import ctypes.util
@@ -18,6 +18,9 @@ from tools.dev.shell import HOMEBREW
 from tools.setup import physics, ran
 from tools.setup.ran import NONE
 
+#: Whether this is FreeBSD: Renode's build for Linux runs there, on the kernel's own Linux binary compatibility, with
+#: that Linux's libraries in place of the system's ICU and OpenSSL.
+FREEBSD = physics.FREEBSD
 #: The header a python's C extensions are built on.
 PYTHON_H = 'Python.h'
 #: This python's minor as a distribution names its packages.
@@ -29,11 +32,13 @@ MANAGERS = {
     'zypper': (None, ('zypper', '--non-interactive', 'install'), True),
     'pacman': (None, ('pacman', '-Sy', '--noconfirm', '--needed'), True),
     'brew': (None, ('brew', 'install'), False),
+    'pkg': (('pkg', 'update', '-q'), ('pkg', 'install', '-y'), True),
 }
 #: Homebrew, where it comes from and where it lays itself: on an ARM Mac, on an Intel one.
 BREW, BREW_AT = 'Homebrew', 'https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh'
 #: What keeps a manager from asking, and Homebrew from bringing itself up to date first.
-QUIET = {'DEBIAN_FRONTEND': 'noninteractive', 'HOMEBREW_NO_ASK': '1', 'HOMEBREW_NO_AUTO_UPDATE': '1', 'HOMEBREW_NO_ENV_HINTS': '1'}
+QUIET = {'DEBIAN_FRONTEND': 'noninteractive', 'HOMEBREW_NO_ASK': '1', 'HOMEBREW_NO_AUTO_UPDATE': '1', 'HOMEBREW_NO_ENV_HINTS': '1',
+         'ASSUME_ALWAYS_YES': 'yes'}
 #: What each need is called by each manager; none where the manager has none or the system brings it.
 NAMES = {
     'venv': {'apt-get': ('python%s-venv' % MINOR,)},
@@ -41,32 +46,46 @@ NAMES = {
                 'zypper': ('python%s-devel' % MINOR.replace('.', ''),)},
     'tools': {},
     'compiler': {'brew': ('gcc',), 'apt-get': ('build-essential',), 'dnf': ('gcc', 'gcc-c++', 'make'),
-                 'zypper': ('gcc', 'gcc-c++', 'make'), 'pacman': ('base-devel',)},
-    'git': {'apt-get': ('git',), 'dnf': ('git',), 'zypper': ('git',), 'pacman': ('git',), 'brew': ('git',)},
+                 'zypper': ('gcc', 'gcc-c++', 'make'), 'pacman': ('base-devel',), 'pkg': ('gcc',)},
+    'git': {'apt-get': ('git',), 'dnf': ('git',), 'zypper': ('git',), 'pacman': ('git',), 'brew': ('git',), 'pkg': ('git',)},
     'gl': {'apt-get': ('libegl1', 'libgl1', 'libgl1-mesa-dri'), 'dnf': ('mesa-libEGL', 'mesa-libGL', 'mesa-dri-drivers'),
-           'zypper': ('Mesa-libEGL1', 'Mesa-libGL1', 'Mesa-dri'), 'pacman': ('mesa', 'libglvnd')},
-    'cmake': {'apt-get': ('cmake',), 'dnf': ('cmake',), 'zypper': ('cmake',), 'pacman': ('cmake',), 'brew': ('cmake',)},
+           'zypper': ('Mesa-libEGL1', 'Mesa-libGL1', 'Mesa-dri'), 'pacman': ('mesa', 'libglvnd'), 'pkg': ('libglvnd', 'mesa-libs', 'mesa-dri')},
+    'cmake': {'apt-get': ('cmake',), 'dnf': ('cmake',), 'zypper': ('cmake',), 'pacman': ('cmake',), 'brew': ('cmake',),
+              'pkg': ('cmake-core',)},
     'ninja': {'apt-get': ('ninja-build',), 'dnf': ('ninja-build',), 'zypper': ('ninja',), 'pacman': ('ninja',),
-              'brew': ('ninja',)},
+              'brew': ('ninja',), 'pkg': ('ninja',)},
     'arm-none-eabi-gcc': {'apt-get': ('gcc-arm-none-eabi',),
                           'dnf': ('arm-none-eabi-gcc-cs', 'arm-none-eabi-gcc-cs-c++', 'arm-none-eabi-newlib'),
                           'pacman': ('arm-none-eabi-gcc', 'arm-none-eabi-newlib'),
-                          'brew': ('--cask', 'gcc-arm-embedded')},
+                          'brew': ('--cask', 'gcc-arm-embedded'), 'pkg': ('gcc-arm-embedded',)},
     'icu': {'apt-get': ('libicu-dev',), 'dnf': ('libicu',), 'zypper': ('libicu-devel',), 'pacman': ('icu',)},
     'openssl': {'apt-get': ('openssl',), 'dnf': ('openssl3-libs',), 'zypper': ('libopenssl3',), 'pacman': ('openssl',)},
+    'linux': {'pkg': ('linux_base-rl9', 'linux-rl9-icu')},
+    'windowed': {'pkg': ('pkgconf', 'libXrandr', 'libXinerama', 'libXcursor', 'libXi', 'xorgproto')},
     'docker': {'apt-get': ('docker.io',), 'dnf': ('moby-engine',), 'zypper': ('docker',), 'pacman': ('docker',),
                'brew': ('--cask', 'docker-desktop')},
 }
 #: What the terminal runs on; what the firmware is built and emulated with; what the gate in containers takes.
-TERMINAL, FIRMWARE, GATE = (('venv', 'headers', 'tools', 'compiler', 'git', 'gl') + (('cmake',) if physics.here() else ()),
-                            ('cmake', 'ninja', 'arm-none-eabi-gcc', 'icu', 'openssl'),
+TERMINAL, FIRMWARE, GATE = (('venv', 'headers', 'tools', 'compiler', 'git', 'gl') + (('cmake',) if physics.here() else ())
+                            + (('ninja', 'windowed') if FREEBSD else ()),
+                            ('cmake', 'ninja', 'arm-none-eabi-gcc') + (('linux',) if FREEBSD else ('icu', 'openssl')),
                             ('docker',))
+#: What goes before a need's packages, as an administrator: FreeBSD's kernel takes Linux's programs once told to, now
+#: and at each start. Where a Linux's loader and its /proc stand once it does.
+BEFORE = {'linux': (('sysrc', 'linux_enable=YES'), ('service', 'linux', 'start'))}
+LINUX = ('/compat/linux/lib64/ld-linux-x86-64.so.2', '/compat/linux/proc/version')
+#: The headers MuJoCo's window library is built on where MuJoCo's Python is built here, FreeBSD: X's.
+WINDOWED = ('X11/extensions/Xrandr.h', 'X11/extensions/Xinerama.h', 'X11/Xcursor/Xcursor.h', 'X11/extensions/XInput2.h')
 #: Where Mesa keeps the drivers its EGL draws by, its software one among them.
-DRIVERS = ('/usr/lib*/dri/*_dri.so', '/usr/lib/*/dri/*_dri.so', '/usr/lib*/libgallium*.so*', '/usr/lib/*/libgallium*.so*')
+DRIVERS = ('/usr/lib*/dri/*_dri.so', '/usr/lib/*/dri/*_dri.so', '/usr/lib*/libgallium*.so*', '/usr/lib/*/libgallium*.so*',
+           '/usr/local/lib/dri/*_dri.so', '/usr/local/lib/libgallium*.so*')
 #: The OpenSSL libraries .NET 8 takes.
 OPENSSL = ('libssl.so.3', 'libssl.so.1.1')
 #: The compilers the host's C cores are built by, the first found taken (tools/cores/build.py).
 COMPILERS = ('gcc', 'clang', 'cc')
+#: What a guest runs on (tools/dev/guest.py), as a Linux runner's apt-get calls it and no more of it: QEMU for x86-64
+#: with its firmware, qemu-img, genisoimage for its seed. ssh and ssh-keygen are the runner's own.
+GUEST = ('--no-install-recommends', 'qemu-system-x86', 'qemu-utils', 'genisoimage')
 
 
 def manager():
@@ -86,9 +105,10 @@ def _tools():
 
 
 def _compiler():
-    """Whether the cores' compiler is here: GNU's by its own name on macOS, any of COMPILERS elsewhere."""
+    """Whether the cores' compiler is here: GNU's by its own name on macOS and on FreeBSD, whose own `cc` is clang as
+    well; any of COMPILERS elsewhere."""
     if platform.system() != 'Darwin':
-        return any(shutil.which(cc) for cc in COMPILERS)
+        return any(shutil.which(cc) for cc in (COMPILERS[:1] if FREEBSD else COMPILERS))
     return any(GNU.fullmatch(name) for folder in os.environ.get('PATH', '').split(os.pathsep) if os.path.isdir(folder)
                for name in os.listdir(folder))
 
@@ -126,6 +146,8 @@ def _cross():
 def stands(need):
     """Whether `need` is here, whoever laid it."""
     asked = {'venv': _venv, 'tools': _tools, 'compiler': _compiler, 'gl': _gl, 'icu': _icu, 'openssl': _openssl, 'arm-none-eabi-gcc': _cross,
+             'linux': lambda: all(os.path.exists(path) for path in LINUX),
+             'windowed': lambda: all(os.path.isfile(os.path.join(physics.PORTS['CPATH'], h)) for h in WINDOWED),
              'headers': lambda: os.path.isfile(os.path.join(sysconfig.get_paths()['include'], PYTHON_H))}
     return asked[need]() if need in asked else shutil.which(need) is not None
 
@@ -201,4 +223,5 @@ def installed(needs, by):
     named = [names for names in (packages(need, by) for need in needs) if names]
     plain = [name for names in named if not names[0].startswith('-') for name in names]
     start = [*_before(by), *MANAGERS[by][1]]
-    return _run([[*start, *plain]] * bool(plain) + [[*start, *names] for names in named if names[0].startswith('-')])
+    first = [[*root(), *run] for need in needs if packages(need, by) for run in BEFORE.get(need, ())]
+    return _run(first + [[*start, *plain]] * bool(plain) + [[*start, *names] for names in named if names[0].startswith('-')])

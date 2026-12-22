@@ -31,10 +31,13 @@ SETUP = 'setup.ps1' if WINDOWS else './setup.sh'
 LOCAL = os.environ.get('LOCALAPPDATA', os.path.expanduser(os.path.join('~', '.local', 'share')))
 EXTENSIONS = os.path.expanduser(os.path.join('~', '.vscode', 'extensions'))
 #: The bundles a firmware build, a flash and a debug take, each by the program that says it is there.
-BUNDLES = {'gnu-tools-for-stm32': 'arm-none-eabi-gcc', 'cmake': 'cmake', 'ninja': 'ninja',
+CROSS = 'arm-none-eabi-gcc'
+BUNDLES = {'gnu-tools-for-stm32': CROSS, 'cmake': 'cmake', 'ninja': 'ninja',
            'programmer': 'STM32_Programmer_CLI', 'gnu-gdb-for-stm32': 'arm-none-eabi-gdb'}
 #: Where Homebrew puts its programs on macOS, an ARM Mac's and an Intel one's: on a new one's PATH by its own line alone.
 HOMEBREW = ('/opt/homebrew/bin', '/usr/local/bin')
+#: Where FreeBSD's port keeps the firmware's compiler: a folder of its own a release, on no shell's PATH.
+PORTED = '/usr/local/gcc-arm-embedded-*/bin'
 #: The build helpers a cube-cmake leaves running, and the java a headless CubeMX parks.
 HELPERS, PARKED = ('cube', 'cube-cmsis-scanner'), ('java',)
 #: Said where all the terminal runs on is here, else unsaid: system_terminal.* opens its install page then. The modules
@@ -66,6 +69,11 @@ def extension(prefix, *inner):
     return path if path and os.path.isdir(path) else None
 
 
+def ported():
+    """The folder FreeBSD's port keeps the firmware's compiler in, the newest release's; None where there is none."""
+    return max(glob.glob(PORTED), default=None)
+
+
 def holding(program, folders):
     """The first of `folders` that holds `program`, None where none does."""
     exe = program + ('.exe' if WINDOWS else '')
@@ -76,7 +84,7 @@ def _bundled():
     """([(folder, what it is)], [what is absent]) of the toolchain's BUNDLES."""
     bundles, adds, absent = os.path.join(LOCAL, 'stm32cube', 'bundles'), [], []
     for name, program in BUNDLES.items():
-        bin_ = newest(os.path.join(bundles, name))
+        bin_ = newest(os.path.join(bundles, name)) or (ported() if program == CROSS else None)
         if bin_ is None and shutil.which(program) is None:
             absent.append(name)
         elif bin_ is not None:
