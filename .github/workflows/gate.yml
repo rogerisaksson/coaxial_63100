@@ -446,6 +446,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
+        # the action's own archive reader calls node's deprecated Buffer(): its code (DEP0005), not this tree's
+        env:
+          NODE_OPTIONS: --disable-warning=DEP0005
         with:
           pattern: carried-${{ matrix.platform }}-*
           path: ${{ runner.temp }}/carried
@@ -467,6 +470,9 @@ jobs:
           enableCrossOsArchive: true
       - if: matrix.platform == 'x86-64'
         uses: actions/download-artifact@v7
+        # the action's own archive reader calls node's deprecated Buffer(): its code (DEP0005), not this tree's
+        env:
+          NODE_OPTIONS: --disable-warning=DEP0005
         with:
           pattern: carried-meshes-*
           path: ${{ runner.temp }}/carried-meshes

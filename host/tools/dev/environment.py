@@ -44,6 +44,9 @@ OPENBLAS = '*scipy_openblas64*'
 NUMPY_SAYS = 'import numpy, os; print(numpy.__version__, os.path.dirname(numpy.__file__))'
 #: pip's patience with a slow index, as CI's.
 PIP = ('--disable-pip-version-check', '--retries', '10', '--timeout', '60')
+#: The one warning an editable install is let by (PYTHONWARNINGS): setuptools' note that a folder named as the package
+#: may shadow it, said on every such install and shown by pip from 26.3 on - the checkout is the package here.
+QUIET = 'ignore:Editable installation.'
 
 
 def lock():
@@ -98,7 +101,7 @@ def editable():
     """host itself installed editable - the checkout stays the source -, its requirements and its build's
     installed before: pip's exit code."""
     return subprocess.call([sys.executable, '-m', 'pip', 'install', *PIP, '--no-deps', '--no-build-isolation',
-                            '-e', HOST])
+                            '-e', HOST], env=dict(os.environ, PYTHONWARNINGS=QUIET))
 
 
 def cores():

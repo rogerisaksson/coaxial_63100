@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 
-from tools.dev import counts, machine_detector
+from tools.dev import counts, machine_detector, warned
 from tools.dev.focus import LEDGER, TALLY_RE, TOOK_RE, WORKER_GB, Job, last_words, relay
 from tools.dev.suites import ARITHMETIC, EMULATOR_GROUPS, OLLAMA, PORT, ROOT, SHARDED, STRUCTURES, alone, asked
 from tools.dev.suites_failed import FAILED_FIRST
@@ -365,10 +365,10 @@ def _ran(stream, dirs, words, measure):
     `stream`, each job's table laid in `dirs` as it ends: stopped at the first red one, unless the run is to `measure`."""
     got, seconds, tested = {}, {}, {}
     for job, out, code, took_s in stream:
-        parsed = parse(out, code, took_s, job.timeout)
+        suite = job.name.split()[0]
+        parsed = warned.held(parse(out, code, took_s, job.timeout), out, suite)
         got[job.name] = parsed
         _write_shard_csv(dirs, job, out, parsed)
-        suite = job.name.split()[0]
         if not words.get(suite):
             seconds[job.name] = round(took_s, 1)
         if suite in SHARDED:

@@ -7,7 +7,7 @@ import tempfile
 import threading
 import time
 
-from tools.dev import arithmetic, bookings, engine_cache, ledger, linux, linux_cross
+from tools.dev import arithmetic, bookings, engine_cache, ledger, linux, linux_cross, warned
 from tools.dev.job_limit import LIMIT
 from tools.dev.suites_named import (AEROBAT, AERO_CORE, CI, CI_LEDGER, DEPENDS, HELICOPTER, LIBM, METACOMPILER_BUS,
                                     METACOMPILER_CRAFTS, METACOMPILER_JOINTS, METACOMPILER_SOLVER, MPPI_CORE,
@@ -366,7 +366,7 @@ class Pool:
         cmd = list(job.argv)
         if job.timeout is not None:
             cmd = ['timeout', '-s', 'ABRT', '-k', '10s', '%.1fs' % job.timeout] + cmd
-        env = dict(self.env, PYTHONPATH=self.workdir + '/host',
+        env = dict(self.env, PYTHONPATH=self.workdir + '/host', PYTHONWARNINGS=warned.SHOWN,
                    **{LIMIT: str(job.timeout or '')})
         try:
             code, out = container.exec_run(cmd, workdir=self.workdir + '/host', environment=env)

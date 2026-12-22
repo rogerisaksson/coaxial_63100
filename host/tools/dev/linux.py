@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools.cores.build import ISA_VAR
 from tools.dev import background, bookings, census, engine_cache, ledger, linux_image as _img, spread
+from tools.dev.environment import QUIET
 from tools.dev.suites import ROOT
 from tools.dev.verified import RUN_TESTS
 
@@ -64,7 +65,8 @@ SETUP = ('set -eo pipefail\n'
          'while read -r sha path; do [ -n "$sha" ] || continue; mkdir -p "$path"\n'
          '  git update-index --add --cacheinfo "160000,$sha,$path"; done <<< "$GITLINKS"\n'
          'git -c user.name=%s -c user.email=%s@localhost commit -qm tree\n'
-         'python -m pip install -q --no-deps --no-build-isolation -e "$EDITABLE"\n' % (USER, USER, USER, USER))
+         'PYTHONWARNINGS="%s" python -m pip install -q --no-deps --no-build-isolation -e "$EDITABLE"\n'
+         % (USER, USER, USER, USER, QUIET))
 #: In the container: the robot's cores' target as the gate's own step resolves it on its machine (tools/dev/metal.py),
 #: `isa=` and it - the one COAXIAL_ISA asks, else the widest the processor runs and its compiler builds for.
 HELD = 'cd "$DIRECTORY" && python tools/dev/metal.py ${COAXIAL_ISA:+"$COAXIAL_ISA"}\n'

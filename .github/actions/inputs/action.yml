@@ -111,6 +111,7 @@ runs:
         CONSTRAINTS: ${{ inputs.constraints }}
         EDITABLE: ${{ inputs.editable }}
         BIN: ${{ steps.keys.outputs.bin }}
+        PIP_DISABLE_PIP_VERSION_CHECK: '1'   # the venv's pip is the interpreter's own: no notice of a newer one
       run: |
         python -m venv ~/.ci-venv
         build=()
@@ -142,4 +143,7 @@ runs:
       env:
         EDITABLE: ${{ inputs.editable }}
         BIN: ${{ steps.keys.outputs.bin }}
+        PIP_DISABLE_PIP_VERSION_CHECK: '1'
+        # setuptools' note on every editable install, shown by pip from 26.3 on (tools/dev/environment.py QUIET)
+        PYTHONWARNINGS: 'ignore:Editable installation.'
       run: ~/.ci-venv/$BIN/python -m pip install --no-deps --no-build-isolation -e "$EDITABLE"
