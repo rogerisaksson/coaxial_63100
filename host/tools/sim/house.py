@@ -291,12 +291,15 @@ def docked(verb):
 
 def _relayed(argvs, bench=None) -> list[dict]:
     """Each run its own process on the relay's batons (`focus.relay`), on `bench` (another tree's house.py) or this
-    one: their lines' fields."""
+    one: their lines' fields, in `argvs`' order - the relay hands them back as they end, and read in that order a
+    verb's means were another verb's and a pair two different runs."""
     from tools.dev import focus
     jobs = [focus.Job('house_%d' % k, [sys.executable, '-X', 'utf8', bench or os.path.abspath(__file__)] + a, RUN_GB, RUN_S, None)
             for k, a in enumerate(argvs)]
-    lines = [[ln for ln in (text or '').splitlines() if ln.startswith('{')] for _job, text, _code, _s in focus.relay(jobs)]
-    return [dict(json.loads(ln[-1])) if ln else dict(result='crashed', spasm={}) for ln in lines]
+    lines = {job.name: [ln for ln in (text or '').splitlines() if ln.startswith('{')]
+             for job, text, _code, _s in focus.relay(jobs)}
+    return [dict(json.loads(lines[job.name][-1])) if lines.get(job.name) else dict(result='crashed', spasm={})
+            for job in jobs]
 
 
 def _runs(args):
