@@ -76,7 +76,8 @@ def _english(items):
 def budget(items):
     """1 where a file of `items`, (path, tokens, text) each, is past what a model reads whole."""
     caps = [(p, t, token_budget.HEAVY.get(p, token_budget.BUDGET)) for p, t, _text in items]
-    return listed('a file past what a model reads whole - split before committing', [
+    return listed('a file past what a model reads whole - split it into files before committing, never by shortening '
+                  'its wording or comments', [
         '%s  %.1f k tokens of %.1f k: %s' % (p, t / 1e3, cap / 1e3, how(p)) for p, t, cap in caps if t > cap])
 
 
@@ -148,7 +149,8 @@ TREES = (
     (magic_static.staged_hits, "a value no definition states - a spec's (.toml) or the meta-compiler's where hardware or a "
                                "build says it, else a constant named at the module's top, its unit and reason in a comment "
                                '(docs/CONSTANTS.md, tools/dev/magic_static.py)'),
-    (measured.staged_hits, 'a function past an aerospace limit - split it, or say at its line what the split cost, timed '
+    (measured.staged_hits, 'a function past an aerospace limit - split it into functions, never by joining lines or shortening '
+                           'comments, or say at its line what the split cost, timed '
                            '(docs/MISRA.md, tools/dev/measured.py)'),
     (module_names.staged_hits, 'a name read of a module that no longer holds it - read it where it lives now '
                                '(tools/dev/module_names.py)'),

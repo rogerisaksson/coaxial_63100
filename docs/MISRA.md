@@ -167,6 +167,7 @@ takes one further past a limit; a pull's are told.
 | `FN_PARAMS` | 7 parameters given by their place | JSF AV C++, rule 110 |
 | `FN_LINES` | 60 lines, Python's (C's are `p10.4`) | Power of 10, rule 4 |
 | `FN_LOOP` | 0 branches in a kernel's innermost loop | the cores' own: a branch keeps a loop scalar and its time uneven |
+| `FN_AOS` | 0 members of an indexed element read in a kernel's loop | data-oriented design: a structure of arrays fills the lanes and the cache lines |
 
 - The tree stands at none past the first four (`measured.py`). What a file
   holds past a limit in all is compared with `HEAD`'s, so a function split or
