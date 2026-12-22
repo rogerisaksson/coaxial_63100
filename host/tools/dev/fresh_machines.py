@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """The new machines setup is tried on in CI, and which of them a run takes: a few, all, or those named.
 
-    python host/tools/dev/fresh_machines.py few                # one a system: what a push to main is held to
+    python host/tools/dev/fresh_machines.py few                # one a system
+    python host/tools/dev/fresh_machines.py tenth              # those and Windows on Arm: each tenth push to main
     python host/tools/dev/fresh_machines.py all                # every one: each week, and by hand
     python host/tools/dev/fresh_machines.py 'windows debian'   # by a word of their names
 
 .github/workflows/setup.yml asks this for its matrices, a line a kind of job as GitHub's outputs take them. What breaks
 a setup is as often what it fetches as what is changed here - Homebrew began to ask before it installs, Fedora went to
 an OpenSSL Renode does not know, openSUSE's newlib lost a function -, so all of them run each week with nothing pushed;
-a push takes one a system, eleven more jobs beside the gate's being most of what GitHub runs at once. Standard library
-alone.
+a push to main takes none but each tenth (the gate asks: tools/dev/tenth.py), then one a system and Windows
+on Arm, eleven more jobs beside the gate's being most of what GitHub runs at once. Standard library alone.
 """
 import json
 import re
@@ -31,16 +32,20 @@ MACHINES = {
 }
 #: One a system; the words that ask for machines beside their names, each by the parts of a name it stands for.
 FEW = ('ubuntu-latest', 'windows-latest', 'macos-latest')
-ALSO = {'all': ('',), 'few': FEW, 'linux': ('ubuntu', 'debian', 'fedora', 'archlinux', 'opensuse'), 'mac': ('macos',), 'arm': ('-arm', 'macos-latest')}
+#: Each tenth push to main: one a system, and Windows on Arm - 28 minutes where Windows' x86-64 takes 20, side by side.
+TENTH = FEW + ('windows-11-arm',)
+#: The words that name their machines whole, not by a part of a name.
+WHOLE = {'few': FEW, 'tenth': TENTH}
+ALSO = {'all': ('',), **WHOLE, 'linux': ('ubuntu', 'debian', 'fedora', 'archlinux', 'opensuse'), 'mac': ('macos',), 'arm': ('-arm', 'macos-latest')}
 
 
 def taken(words):
-    """The names of MACHINES that `words` ask for, in their order: 'few', 'all', or any word a name holds."""
+    """The names of MACHINES that `words` ask for, in their order: 'few', 'tenth', 'all', or any word a name holds."""
     asked = [word for word in re.split(r'[\s,]+', words.strip().lower()) if word] or ['all']
     names = set()
     for word in asked:
         found = [name for name in MACHINES if any(part in name for part in ALSO.get(word, (word,)))]
-        found = [name for name in found if word != 'few' or name in FEW]     # not the Mac a longer name tells
+        found = [name for name in found if word not in WHOLE or name in WHOLE[word]]    # not the Mac a longer name tells
         if not found:
             raise SystemExit('fresh_machines: no machine by %r - %s, or of: %s'
                              % (word, ', '.join(ALSO), ', '.join(MACHINES)))

@@ -103,6 +103,23 @@ jobs:
           python3 host/tools/dev/workflow.py "$MACHINES" "$PYTHONS" "$PRESETS" "$SEED" "$CARRY" >> "$GITHUB_OUTPUT"
           echo "probe=$(python3 -c 'import json, os; print(json.dumps(list(range(1, int(os.environ["PROBE_JOBS"]) + 1))))')" >> "$GITHUB_OUTPUT"
 
+  # Setup tried on new machines each tenth push to main (host/tools/dev/tenth.py): where setup.yml has no run on main
+  # among the gate's last ten for a push, one is asked - one a system and Windows on Arm; else nothing. No push starts
+  # setup.yml itself: a run made to skip its jobs would stand under every push. A job of its own, as asking a run
+  # takes a right no other job here is to hold.
+  tenth:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 host/tools/dev/tenth.py
+
   # The offline gate: the suites that need no board, no ollama daemon and no bench - the same set
   # `run_tests.py --offline` has always named - every one, every run, on the reference: x86-64 Linux, the robot's C for
   # AVX2 -, in the workflow's parts of equal work (tests/runner.json, the heaviest first into the lightest part:

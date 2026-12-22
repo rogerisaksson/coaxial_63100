@@ -208,10 +208,30 @@ def test_the_launcher_knows_a_machine_with_nothing_laid(report):
 
 
 def test_a_run_of_new_machines_takes_those_asked(report):
-    """`fresh_machines.taken` and `matrices`: one a system for a push, all each week, any by a word; a word of none refused."""
+    """`fresh_machines.taken` and `matrices`: one a system, those and Windows on Arm each tenth push to main - asked
+    by the gate (`tenth.due`), no push starting a run of setup's -, all each week, any by a word; a word of none
+    refused."""
     held = fresh_machines.MACHINES
     report.check('few: one of each system; all: every one, in their order', [n.split('-')[0] for n in fresh_machines.taken('few')] ==
                  ['ubuntu', 'macos', 'windows'] and fresh_machines.taken('all') == list(held) == fresh_machines.taken(''))
+    from tools.dev import tenth
+    with open(os.path.join(REPO, '.github', 'workflows', 'gate.yml'), encoding='utf-8') as f:
+        gate = f.read()
+    with open(os.path.join(REPO, '.github', 'workflows', 'setup.yml'), encoding='utf-8') as f:
+        starts = re.search(r'^on:\n((?:  .*\n)+)', f.read(), re.M)
+    report.check('tenth: one a system and Windows on Arm', fresh_machines.taken(tenth.MACHINES) == [
+        'ubuntu-latest', 'macos-latest', 'windows-latest', 'windows-11-arm'], fresh_machines.taken(tenth.MACHINES))
+    made = ['2026-01-%02dT00:00:00Z' % day for day in range(tenth.EVERY, 0, -1)]
+    report.check('setup is asked where every one of the last ten pushes came after its newest run, or it never ran; a '
+                 'run of the same moment as a push, queued or red, is one that ran',
+                 tenth.due(None, []) == (True, 0) and tenth.due('2025-12-31T23:59:59Z', made) == (True, tenth.EVERY)
+                 and tenth.due(made[-1], made) == (False, tenth.EVERY - 1) and tenth.due(made[0], made) == (False, 0),
+                 tenth.due(made[-1], made))
+    report.check("the gate asks on a push to main, in a job that alone may; no push starts setup's own run",
+                 re.search(r"\n  tenth:\n    if: \$\{\{ github.event_name == 'push' && github.ref == 'refs/heads/main' \}\}\n"
+                           r"(?:    .*\n)*?      actions: write\n(?:    .*\n)*?        run: python3 host/tools/dev/tenth.py\n", gate)
+                 and starts is not None and re.findall(r'^  (\w+):', starts.group(1), re.M) == ['schedule', 'workflow_dispatch'],
+                 starts and starts.group(1))
     report.check('by a word of their names, or a system', fresh_machines.taken('debian, mac') == [
         'macos-latest', 'macos-latest bare', 'macos-15-intel', 'debian 12'], fresh_machines.taken('debian, mac'))
     laid = fresh_machines.matrices('windows')

@@ -4,23 +4,20 @@
 # its compilers, Homebrew and the command line tools on one of the Macs - so setup finds what a person's new machine has.
 #
 # Apart from the gate, and on its own clock (host/tools/dev/fresh_machines.py says which machines): all of them each
-# week, as what setup fetches changes without a push here; one a system where a push changes setup; any by hand:
+# week, as what setup fetches changes without a push here; one a system and Windows on Arm each tenth push to main,
+# asked by the gate's `tenth` job (host/tools/dev/tenth.py) - no push starts a run here, so nine pushes of ten show
+# none -; any by hand:
 #     gh workflow run setup.yml                              # all
 #     gh workflow run setup.yml -f machines='mac debian'     # by a word of their names; few, linux, windows, mac, arm
 name: setup
 
 on:
-  push:
-    branches: [main, 'setup/**']
-    paths: [setup.ps1, setup.sh, 'setup/**', env.ps1, env.sh, 'system_terminal.*', 'host/tools/setup/**', 'host/requirements.txt',
-            host/constraints.txt, host/pyproject.toml, host/tools/dev/environment.py, host/tools/dev/shell.py,
-            'host/tools/dev/fresh*.py', host/tools/dev/typed_at.py, .github/workflows/setup.yml]
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
     inputs:
       machines:
-        description: "all, few, linux, windows, mac, arm, or words of their names: 'debian macos-15'"
+        description: "all, few, tenth, linux, windows, mac, arm, or words of their names: 'debian macos-15'"
         default: all
 
 concurrency:
@@ -47,7 +44,7 @@ jobs:
       - uses: actions/checkout@v7
       - id: laid
         env:
-          WORDS: ${{ inputs.machines || (github.event_name == 'push' && 'few') || 'all' }}
+          WORDS: ${{ inputs.machines || 'all' }}
         run: python3 host/tools/dev/fresh_machines.py "$WORDS" | tee -a "$GITHUB_OUTPUT"
 
   unix:
