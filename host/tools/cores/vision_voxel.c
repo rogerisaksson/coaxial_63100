@@ -1,5 +1,5 @@
 /** vision_voxel.c - C11 voxel raycast/scatter kernel: a cloud carved along its rays and laid into the grid; a bridged
-    surface's cells split round the free space seen between them. */
+    surface's cells split round the free space seen between them; a look's kept pixels gathered off its lattice. */
 #include "vision.h"
 
 #include <math.h>
@@ -308,6 +308,30 @@ static int32_t vs_surface_carved(const double *restrict ctr, const double *restr
     }
   }
   return (int32_t)carved;
+}
+
+int32_t vs_lattice(const uint8_t *restrict kept, const double *restrict disp, const uint8_t *restrict rgb,
+                   const int32_t *restrict shape, int64_t *restrict rows, int64_t *restrict cols,
+                   double *restrict disp_out, uint8_t *restrict rgb_out)
+{
+  const size_t width = (size_t)shape[1];
+  const size_t every = (size_t)shape[2];
+  size_t       n = 0U;
+  for (size_t r = 0U; r < (size_t)shape[0]; r += every)
+  {
+    for (size_t c = 0U; c < width; c += every)
+    {
+      const size_t p = (r * width) + c;
+      rows[n] = (int64_t)r;
+      cols[n] = (int64_t)c;
+      disp_out[n] = disp[p];
+      rgb_out[n * 3U] = rgb[p * 3U];
+      rgb_out[(n * 3U) + 1U] = rgb[(p * 3U) + 1U];
+      rgb_out[(n * 3U) + 2U] = rgb[(p * 3U) + 2U];
+      n += (kept[p] != 0U) ? 1U : 0U;
+    }
+  }
+  return (int32_t)n;
 }
 
 /* `order` and `pts` laid those reaching on along a first (`on` of them), each side in its order. */

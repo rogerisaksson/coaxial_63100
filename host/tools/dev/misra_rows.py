@@ -57,7 +57,7 @@ ROWS = {
     'host/tools/cores/vision_grid.c': {'8.14': 69},
     'host/tools/cores/vision_sgm.c': {'8.14': 15},
     'host/tools/cores/vision_squint.c': {'8.14': 34},
-    'host/tools/cores/vision_voxel.c': {'8.14': 42},
+    'host/tools/cores/vision_voxel.c': {'8.14': 50},
     'host/tools/cores/way.c': {'8.14': 36},
     'host/tools/cores/way_search.c': {'8.14': 18},
     'host/tools/cores/way_shaped.c': {'8.14': 14},

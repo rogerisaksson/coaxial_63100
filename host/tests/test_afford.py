@@ -4,7 +4,7 @@
 left, each row's nearness bit for bit; boxes' tops drawn under things of every height and turn, each top's clear area
 bit for bit, its list's too; the robot's lodge's own things, every box's top on either slab and each thing crept in
 turn; a look's time beside numpy's. The robot's squint's tiles matched and followed (`vision_squint.c`) beside
-`squint`'s twins, bit for bit."""
+`squint`'s twins, bit for bit; a look's kept pixels gathered off its lattice (`vision_voxel.c`) beside `sight`'s twin."""
 import math
 import os
 import sys
@@ -175,6 +175,25 @@ def test_a_bridged_surface_split_in_c_as_in_numpy(report, _c):
                  '%d apart, %d whole, the rectangle in %d' % (apart, whole, len(kept)))
 
 
+def test_a_looks_lattice_gathered_in_c_as_in_numpy(report, _c):
+    """Pictures drawn kept here and there, of sizes a stride divides and does not: the kept pixels on every stride's
+    rows and columns (`vision.lattice`, `vision_voxel.c`) `sight._lattice_twin`'s - rows, columns, disparities and
+    colours, bit for bit -, all kept and none kept among them."""
+    from machine.eyes import sight
+    from tools.cores import vision
+    rng = np.random.default_rng(SEED + 4)
+    apart, told = 0, 0
+    for draw in range(SURFACES):
+        shape, every = tuple(int(v) for v in rng.integers(1, 70, 2)), int(rng.integers(1, 6))
+        kept = rng.random(shape) < (0.0, 0.5, 1.0)[draw % 3]
+        disp, rgb = rng.random(shape) * 70.0, rng.integers(0, 256, shape + (3,)).astype(np.uint8)
+        got, twin = vision.lattice(kept, disp, rgb, every), sight._lattice_twin(kept, disp, rgb, every)
+        apart += got is None or not _same(got, twin)
+        told += len(twin[0])
+    report.check('%d pictures: each kept pixel of the lattice C\'s as numpy\'s, %d of them' % (SURFACES, told),
+                 not apart and told > SURFACES, '%d pictures apart' % apart)
+
+
 def _pictures(rng):
     """(left, right, rows, columns, right columns): a textured picture, the same moved 5 to 20 px across and a part
     of a pixel down with a grain on it and a patch laid flat, and TILES tiles' places on both."""
@@ -235,7 +254,8 @@ def test_the_squints_tiles_matched_and_followed_in_c_as_in_numpy(report, _c):
 
 ROSTER = (test_a_looks_rows_told_anew_in_c_as_in_numpy, test_a_tops_clear_area_in_c_as_in_numpy,
           test_the_lodges_things_told_in_c_as_in_numpy, test_a_bridged_surface_split_in_c_as_in_numpy,
-          test_the_squints_tiles_matched_and_followed_in_c_as_in_numpy)
+          test_the_squints_tiles_matched_and_followed_in_c_as_in_numpy,
+          test_a_looks_lattice_gathered_in_c_as_in_numpy)
 
 
 def main(argv=None):

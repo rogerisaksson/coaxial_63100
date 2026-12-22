@@ -82,6 +82,8 @@ def library():
     lib.vs_surface_wide.restype = i32
     lib.vs_surface_split.argtypes = [vp, vp, i32, vp, vp, vp, i32, i32, i32, i32, f64, vp, vp, vp, vp]
     lib.vs_surface_split.restype = i32
+    lib.vs_lattice.argtypes = [vp, vp, vp, vp, vp, vp, vp, vp]
+    lib.vs_lattice.restype = i32
     lib.vs_squint_ncc.argtypes = [vp, vp, i32, vp, vp, vp, i32, vp, vp, vp]
     lib.vs_squint_ncc.restype = None
     lib.vs_squint_follow.argtypes = [vp, vp, vp, vp, i32, vp, vp, vp, vp]
@@ -396,6 +398,23 @@ def surface_pieces(at, free, told, fit, limits):
         else:
             out.append(order[lo:hi].copy())
     return [(i0[n_], j0[n_], k0[n_]) for n_ in out]
+
+
+def lattice(kept, disp, rgb, every):
+    """((n,) rows, (n,) columns, (n,) disparities, (n, 3) colours) of the pixels `kept` (H, W) on every `every`th row
+    and column in C, matching `sight._lattice_twin`; `None` without C or where the pictures are not laid alike."""
+    lib = library()
+    if (lib is None or every < 1 or kept.dtype != np.bool_ or rgb.dtype != np.uint8 or disp.dtype != np.float64
+            or disp.shape != kept.shape or rgb.shape != kept.shape + (3,)):
+        return None
+    kept, disp, rgb = (np.ascontiguousarray(a) for a in (kept, disp, rgb))
+    shape = np.array(kept.shape + (every,), dtype=np.int32)
+    most = len(range(0, kept.shape[0], every)) * len(range(0, kept.shape[1], every))
+    rows, cols = np.empty(most, dtype=np.int64), np.empty(most, dtype=np.int64)
+    d, c = np.empty(most, dtype=np.float64), np.empty((most, 3), dtype=np.uint8)
+    n = lib.vs_lattice(kept.ctypes.data, disp.ctypes.data, rgb.ctypes.data, shape.ctypes.data, rows.ctypes.data,
+                       cols.ctypes.data, d.ctypes.data, c.ctypes.data)
+    return rows[:n], cols[:n], d[:n], c[:n]
 
 
 def _offs3(offsets, ndim: int):

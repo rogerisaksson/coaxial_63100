@@ -18,7 +18,7 @@ import math
 import weakref
 
 from machine import libm, libm_bound
-from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, EY, numpy_once, indices
+from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, EY, numpy_once
 from machine.eyes.voxels import CELL_M, X_M, Z_M
 from machine.eyes import epipolar, gimbal, grids, ground, instances, sight_looks as _looks, squint, voxels
 from machine.eyes.grids import coded, convex, joined_by, rim as _rim
@@ -192,10 +192,18 @@ def points(seen, disp, kept, every=EVERY):
     """World (x, y, z), colours (r, g, b) and pixels (row, col) of the kept pixels, every
     `every`th row and column (`epipolar.points`)."""
     np = numpy_once()
-    rows, cols = indices(np)
-    sel = kept & (rows % every == 0) & (cols % every == 0)
-    cam = epipolar.points(rows[sel], cols[sel], disp[sel], *seen.lay)
-    return cam @ seen.turn.T + seen.at, seen.left[sel].astype(np.float32) / EY['rgb_max'], rows[sel], cols[sel]
+    from tools.cores import vision
+    got = vision.lattice(kept, disp, seen.left, every)
+    rows, cols, far, rgb = _lattice_twin(kept, disp, seen.left, every) if got is None else got
+    cam = epipolar.points(rows, cols, far, *seen.lay)
+    return cam @ seen.turn.T + seen.at, rgb.astype(np.float32) / EY['rgb_max'], rows, cols
+
+
+def _lattice_twin(kept, disp, rgb, every):
+    """((n,) rows, (n,) columns, (n,) disparities, (n, 3) colours) of the pixels `kept` on every `every`th row and
+    column, in row order: the bit-exact oracle of `vision_voxel.c`'s `vs_lattice`."""
+    rows, cols = (at * every for at in numpy_once().nonzero(kept[::every, ::every]))
+    return rows, cols, disp[rows, cols], rgb[rows, cols]
 
 
 class Look:
