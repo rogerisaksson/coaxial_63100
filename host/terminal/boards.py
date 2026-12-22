@@ -132,11 +132,11 @@ class EmulatedLimb:
     of its own on Renode (`emulator://`), in the body's world for it; what `port` asks of the
     emulator laid over that."""
 
-    _bus_lock: threading.Lock | None = None
-    _disarm_asked: bool = False
-    _disarmed: bool = False
+    _bus_lock = None
+    _disarm_asked = False
+    _disarmed = False
 
-    def _bus(self) -> threading.Lock:
+    def _bus(self):
         lock = self._bus_lock
         if lock is None:
             lock = self._bus_lock = threading.Lock()
