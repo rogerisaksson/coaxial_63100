@@ -1,4 +1,5 @@
 """The terminal the pages draw on: its rate and chrome, the CRT, the console, a frame as it rasterises."""
+import atexit
 import sys
 
 from tools.dev.focus import chosen
@@ -132,6 +133,13 @@ def test_the_console_it_draws_on(report):
         def SetConsoleMode(self, handle, mode):
             asked.append(('set', handle, mode & 0x0004))
 
+        def GetConsoleOutputCP(self):
+            return 850
+
+        def SetConsoleOutputCP(self, page):
+            asked.append(('page', page))
+            return 1
+
     class Windows:
         kernel32 = Kernel()
 
@@ -145,8 +153,9 @@ def test_the_console_it_draws_on(report):
     finally:
         if had is not None:
             stage.ctypes.windll = had
-    report.check('VT processing is switched on through kernel32, and skipped without it',
-                 asked == [('handle', -11), ('get', 7), ('set', 7, 4)], str(asked))
+        atexit.unregister(Windows.kernel32.SetConsoleOutputCP)
+    report.check('VT processing and UTF-8 output are switched on through kernel32, and skipped without it',
+                 asked == [('handle', -11), ('get', 7), ('set', 7, 4), ('page', 65001)], str(asked))
 
     made = []
     real = stage.Staged                # the console the page makes (`terminal.ui.window`)

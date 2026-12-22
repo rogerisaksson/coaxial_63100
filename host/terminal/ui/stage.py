@@ -17,6 +17,7 @@ green phosphor terminal. What that means concretely, as rules:
 Every style is named here in the Theme and nowhere else - a view says
 `value` or `label`, never a colour number, so the palette is one edit.
 """
+import atexit
 import ctypes
 import io
 import time
@@ -39,6 +40,7 @@ from coaxial.comm import broker
 from machine.rig.links import NATIVE_URL
 from machine.process import placed
 from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_out, tty_plane
+from tools.setup.console import UTF8_PAGE
 from terminal.ui.window import Staged
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
 from terminal.ui.laid import Laid, panel_grid
@@ -56,7 +58,8 @@ STD_OUTPUT, STATUS_CHARS = -11, 22
 
 def vt_on():
     """Enable VT processing on the Windows stdout console before rich looks
-    at it.
+    at it, and UTF-8 as its output code page: a frame is written to it as UTF-8 bytes, which a console left on
+    its system's page (850) draws three cells a glyph. The page as it was is given back as the process ends.
     """
     try:
         kernel = ctypes.windll.kernel32
@@ -66,6 +69,9 @@ def vt_on():
     mode = ctypes.c_uint()
     if kernel.GetConsoleMode(handle, ctypes.byref(mode)):
         kernel.SetConsoleMode(handle, mode.value | 0x0004)
+        was = kernel.GetConsoleOutputCP()
+        if was != UTF8_PAGE and kernel.SetConsoleOutputCP(UTF8_PAGE):
+            atexit.register(kernel.SetConsoleOutputCP, was)
 
 
 def stage():

@@ -21,10 +21,11 @@ _ESCAPE = re.compile(rb'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)
 class Typed:
     """`words` run from the folder `root` on a terminal of `size` (columns, rows): what it wrote in `wrote`, typed at by
     `type`, its window dragged by `drag`, waited for by `until` and `ended`. `kept`: a file what it writes goes to as it
-    comes, so a run stopped from outside leaves what it showed."""
+    comes, so a run stopped from outside leaves what it showed. `conpty`: on Windows a conpty.dll to make the
+    pseudoconsole with (VS Code's own, `conpty_frames.vscode_conpty`), the system's where None."""
 
-    def __init__(self, words, root, size, env=None, kept=None):
-        self.wrote, self._held, self._kept = bytearray(), threading.Lock(), kept
+    def __init__(self, words, root, size, env=None, kept=None, conpty=None):
+        self.wrote, self._held, self._kept, self._conpty = bytearray(), threading.Lock(), kept, conpty
         if kept is not None:
             open(kept, 'wb').close()
         self._pid, self._fd, self._left = 0, -1, 0
@@ -36,7 +37,7 @@ class Typed:
         if env is not None:                             # the child takes this process's own environment
             os.environ.clear()
             os.environ.update(env)
-        self._console = conpty_input.Pseudo(size, None, self._heard)
+        self._console = conpty_input.Pseudo(size, self._conpty, self._heard)
         self._console.__enter__()
         self._console.start(words, root)
 
@@ -77,8 +78,16 @@ class Typed:
             os.write(self._fd, text.encode('utf-8'))
 
     def drag(self, size):
-        """The terminal's window made `size`; the kernel tells the program (SIGWINCH). Unix alone."""
-        _sized(self._fd, *size)
+        """The terminal's window made `size`; the kernel tells the program (SIGWINCH), on Windows its console."""
+        if self._console is not None:
+            self._console.resize(size)
+        else:
+            _sized(self._fd, *size)
+
+    def said(self, since=0):
+        """The bytes written from the byte `since` on, as they came."""
+        with self._held:
+            return bytes(self.wrote[since:])
 
     def shown(self, since=0):
         """The words written from the byte `since` on, the terminal's escapes left out."""

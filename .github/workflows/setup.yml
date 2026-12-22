@@ -89,6 +89,19 @@ jobs:
           else
             echo "no Renode build for this machine: the emulator's suites stand aside"
           fi
+      # The front page as VS Code's terminal shows it, on this machine's own pseudo-terminal: read by xterm.js on the
+      # runner's node, judged (host/tools/dev/xterm_read.py). A bare Mac has no node; an Intel Mac is not held to it.
+      - name: xterm.js
+        if: ${{ !fromJSON(needs.machines.outputs.told)[matrix.machine].bare && matrix.machine != 'macos-15-intel' }}
+        env:
+          HOME: ${{ runner.temp }}/home
+        run: |
+          node="$(dirname "$(command -v node)")"
+          . ./env.sh
+          export PATH="$PATH:$node"
+          cd host
+          python -X utf8 tools/dev/xterm_js.py
+          python -X utf8 tools/dev/xterm_read.py
       - if: always()
         run: |
           tail -n 120 .cache/setup/install.log || true
@@ -174,6 +187,19 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
           python -X utf8 -c "$env:LEFT"
+          exit $LASTEXITCODE
+      # The front page as VS Code's terminal shows it, in Windows' pseudoconsole: read by xterm.js on the runner's
+      # node, judged (host/tools/dev/xterm_read.py).
+      - name: xterm.js
+        shell: powershell
+        run: |
+          $node = Split-Path (Get-Command node).Source
+          . .\env.ps1
+          $env:Path += ";$node"
+          Set-Location host
+          python -X utf8 tools\dev\xterm_js.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 tools\dev\xterm_read.py
           exit $LASTEXITCODE
       - if: always()
         shell: cmd

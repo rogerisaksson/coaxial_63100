@@ -1,5 +1,6 @@
 """A POSIX terminal's keys under the kitty keyboard protocol (`terminal.ui.kitty`, `console.Keys`). Pressed,
-repeated and let go as VS Code's xterm.js tells them, the reader's keys as a tty types them."""
+repeated and let go as VS Code's xterm.js tells them, the reader's keys as a tty types them; the front page as
+xterm.js itself shows it (`tools.dev.xterm_read`)."""
 import os
 import sys
 import time
@@ -142,8 +143,24 @@ def test_the_front_page_is_left_whole(report):
     report.check('Q leaves the front page with 0, soon or late', all(opened and code == 0 for _w, opened, code, _t in left), left)
 
 
+def test_xterm_js_shows_the_front_page_whole(report):
+    """The front page on a terminal of its own, read by the xterm.js VS Code draws with (`xterm_read.judged`): the
+    alternate screen taken and given back, each glyph the cells counted for it, Braille drawn, a dragged window
+    filled, the keys' and the mouse's modes given back. Skipped where no xterm.js is."""
+    from tools.dev import xterm_read
+    seen = xterm_read.read((sys.executable, '-X', 'utf8', '-m', 'terminal', '--simulated'), HOST,
+                           dict(os.environ, PYTHONFAULTHANDLER='1'))
+    if seen is None:
+        report.skip('xterm.js shows the front page whole', 'no xterm.js here: VS Code, or node and tools/dev/xterm_js.py run')
+        return
+    faults = xterm_read.judged(seen)
+    report.check('xterm.js shows the front page whole: %s, %.1f frames a second' % (seen['runtime'], seen['fps']),
+                 not faults, faults[:6])
+
+
 ROSTER = (
     test_the_front_page_is_left_whole,
+    test_xterm_js_shows_the_front_page_whole,
     test_the_protocol_reads_as_a_tty_types,
     test_held_keys_are_the_ones_pressed,
     test_a_tty_is_told_the_protocol_and_given_it_back,

@@ -92,8 +92,8 @@ class ProcessInfo(ctypes.Structure):
 
 
 def kernel(conpty):
-    """(kernel32, its CreatePseudoConsole, its ClosePseudoConsole) - the two taken from `conpty` when told (a
-    conpty.dll, `Conpty` before each)."""
+    """(kernel32, its CreatePseudoConsole, its ClosePseudoConsole, its ResizePseudoConsole) - the three taken from
+    `conpty` when told (a conpty.dll, `Conpty` before each)."""
     k = ctypes.WinDLL('kernel32', use_last_error=True)
     maker = ctypes.WinDLL(conpty, use_last_error=True) if conpty else k
     prefix = 'Conpty' if conpty else ''
@@ -101,6 +101,8 @@ def kernel(conpty):
     create.argtypes = (Coord, wintypes.HANDLE, wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p))
     create.restype = ctypes.c_long
     close.argtypes = (ctypes.c_void_p,)
+    resize = getattr(maker, prefix + 'ResizePseudoConsole')
+    resize.argtypes, resize.restype = (ctypes.c_void_p, Coord), ctypes.c_long
     k.InitializeProcThreadAttributeList.argtypes = (ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
                                                     ctypes.POINTER(ctypes.c_size_t))
     k.DeleteProcThreadAttributeList.argtypes = (ctypes.c_void_p,)
@@ -108,7 +110,7 @@ def kernel(conpty):
                                             ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p)
     k.CreateProcessW.argtypes = (wintypes.LPCWSTR, wintypes.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, wintypes.BOOL,
                                  wintypes.DWORD, ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p)
-    return k, create, close
+    return k, create, close, resize
 
 
 class Pseudo:
@@ -116,7 +118,7 @@ class Pseudo:
     `heard` as it comes, its question of the cursor's place answered; closed with its process's handles at the end."""
 
     def __init__(self, size, conpty=None, heard=lambda data: None):
-        self.k, self._create, self._close = kernel(conpty)
+        self.k, self._create, self._close, self._resize = kernel(conpty)
         self.size, self.heard = size, heard
         self.reads, self.writes = wintypes.HANDLE(), wintypes.HANDLE()      # this side's ends
         self._from, self._to = wintypes.HANDLE(), wintypes.HANDLE()         # the console's, its own once it stands
@@ -159,6 +161,12 @@ class Pseudo:
         """`text` typed at the process."""
         data, done = text.encode('utf-8'), wintypes.DWORD()
         self.k.WriteFile(self.writes, data, len(data), ctypes.byref(done), None)
+
+    def resize(self, size):
+        """The console's window made `size` cells; its process is told by the console."""
+        self.size = size
+        if self._resize(self.console, Coord(*size)):
+            raise OSError('ResizePseudoConsole failed')
 
     def _drain(self):
         """The pseudoconsole's output read away, its cursor-position question answered."""
