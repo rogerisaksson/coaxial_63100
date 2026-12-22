@@ -19,7 +19,8 @@ for widths - |dc|^2 + |dh|^2, the slot's centre where its velocity carries it - 
 variances, within the text's gate (`assimilate-semantic-quadrics`, chi2 5.99, GATE), and is filtered in (a
 Kalman gain of the variances); a match +0.85, a slot in the frustum and not matched -0.22 a look, out of it 0
 while its blind spot is kept (45 s, `specialize-with-blindspot-memory-persistence`) and -0.22 past that; a
-thing with no slot within the gate takes a free slot, else the least salient's; a slot under -3.5 is pruned. A
+thing with no slot within the gate takes a free slot, else the least salient's; a slot under -3.5 is pruned, and an
+unmatched slot within the gate of a thing's slot of its class is that thing (`merged.merged`). A
 movable's variance (a class not STRUCTURAL) grows 0.45 mm^2/s between looks; a slot out of the robot's frustum
 swells 1.5 mm/s to 120 mm, a match resets it. A slot's drift is its looks' moves from its centre over the
 variances, summed - the still model's evidence against it -; past the text's chi2 (16.27,
@@ -37,6 +38,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import libm
+from machine.eyes.merged import merged, w2 as _w2
 from machine.texts import kernel
 from machine.eyes import stacked
 from machine.eyes.gimbal import DOWN_DEG, EYES
@@ -153,14 +155,6 @@ def seen_of(centre, half, R, eye, turn):
     return shown(points.reshape(-1, 3), eye, turn).reshape(len(centre), -1).any(axis=1)
 
 
-def _w2(centre, half, at, halves, scale):
-    """(n, m) the Wasserstein metric squared of each thing (`centre`, `half` (n, 3)) to each slot (`at`, `halves`
-    (m, 3)), over the variances `scale` (m,)."""
-    d, h = libm.sq(at - centre[:, None]), libm.sq(halves - half[:, None])
-    # a sum over 3 in order, as .sum(2) adds it, without its reduction's setup on a 3-long axis
-    return ((d[..., 0] + d[..., 1] + d[..., 2]) + (h[..., 0] + h[..., 1] + h[..., 2])) / scale
-
-
 def _core(r):
     """`r`'s look in C (`tools.cores.registry`), laid at its first; None for a numpy twin's."""
     if r.twin:
@@ -203,20 +197,24 @@ def seen(slots, looks, head, t, everywhere=False, kept=None, changed=None):
 
 def _seen_np(slots, look, live, t, eye, turn):
     """`seen`'s look in numpy past its things' classes: `look` the shown things' (names, centres, halves, rotations, ids,
-    clears), each in turn into the nearest of the slots `live` within the gate, else a new one."""
+    clears), each in turn into the nearest of the slots `live` within the gate, else a new one. The twin of
+    wbc_registry.c's `seen_fast` and `looped`."""
     r, (names, centre, half, R, ids, clear) = slots['rows'], look
     pairs = _pairs(slots, look, live, t)
     d2, known, matched, touched = pairs['d2'], pairs['known'], pairs['matched'], pairs['touched']
+    coded = (pairs['codes'], pairs['slot_codes'])
     if len(live) and len(names):
         best = d2.argmin(axis=1)
         if (d2[np.arange(len(names)), best] <= GATE).all() and len(np.unique(best)) == len(best):
-            return _matched(slots, live, best, matched, known, names, centre, half=half, R=R, clear=clear, t=t, eye=eye, turn=turn)
-    free = iter(np.flatnonzero(r['on'] == 0.0))
+            return _matched(slots, live, best, matched, known, names, centre, half=half, R=R, clear=clear, t=t, eye=eye,
+                            turn=turn, coded=coded)
+    free, slot_of = iter(np.flatnonzero(r['on'] == 0.0)), []
     for k, name in enumerate(names):
         best = int(d2[k].argmin()) if len(live) else -1
         if best >= 0 and d2[k, best] <= GATE:
             i, matched[best], touched[best], d2[:, best] = int(live[best]), True, True, np.inf
             slots['kinds'][i] = name
+            slot_of.append(i)
             _filtered(r, i, (centre[k], half[k], R[k], clear[k]), t, float(known[k, best]))
             continue
         i = next(free, None)
@@ -227,9 +225,10 @@ def _seen_np(slots, look, live, t, eye, turn):
                                                     0.0, 0.0, 1.0, ids[k], clear[k])):
             r[field][i] = v
         slots['kinds'][i] = name
+        slot_of.append(i)
         if evicted:
             _evicted(pairs, look, k, np.flatnonzero(live == i), r['half'][live])
-    return _missed(slots, live, touched, t, eye, turn)
+    return _missed(slots, live, touched, t, eye, turn, took=(np.array(slot_of, int), *coded))
 
 
 def _pairs(slots, look, live, t):
@@ -245,7 +244,7 @@ def _pairs(slots, look, live, t):
     d2 = np.where(alike, _w2(centre, half, ahead, r['half'][live], scale), np.inf)
     known = (ids[:, None] > 0) & (ids[:, None] == lid[None, :])
     return {'d2': np.where(known.any(axis=1)[:, None], np.where(known, 0.0, np.inf), d2), 'known': known, 'alike': alike,
-            'ahead': ahead, 'scale': scale, 'codes': codes, 'lid': lid,
+            'ahead': ahead, 'scale': scale, 'codes': codes, 'slot_codes': slot_codes, 'lid': lid,
             'matched': np.zeros(len(live), bool), 'touched': np.zeros(len(live), bool)}
 
 
@@ -305,7 +304,7 @@ def _seen_c(core, slots, names, centre, half, R, ids, *, clear, live, head, t, e
     return slots
 
 
-def _matched(slots, live, best, matched, known, names, centre, *, half, R, clear, t, eye, turn):
+def _matched(slots, live, best, matched, known, names, centre, *, half, R, clear, t, eye, turn, coded):
     """`seen`'s loop at once where each thing's nearest gated slot is no other's: the loop's greedy pick is
     then each row's own, and its arithmetic run element by element - the same bits; each slot its thing's class."""
     r = slots['rows']
@@ -325,12 +324,13 @@ def _matched(slots, live, best, matched, known, names, centre, *, half, R, clear
     r['R'][i], var[i], r['clear'][i] = R, (1.0 - gain) * var[i] + moving * CELL2, clear
     r['salience'][i] += HIT
     last[i], r['seen_at'][i], r['swell'][i], r['shown'][i] = centre, t, 0.0, 1.0
-    return _missed(slots, live, matched, t, eye, turn)
+    return _missed(slots, live, matched, t, eye, turn, took=(i, *coded))
 
 
-def _missed(slots, live, matched, t, eye, turn):
-    """The live slots no thing matched: shown as the robot's frustum holds them, their salience moved; the pruned
-    let go."""
+def _missed(slots, live, matched, t, eye, turn, *, took):
+    """The live slots no thing matched: those that are a thing's of this look after all merged with its slot
+    (`merged.merged`), the rest shown as the robot's frustum holds them, their salience moved; the pruned let go."""
+    merged(slots, live, matched, took, gate=GATE, cell2=CELL2)
     r = slots['rows']
     on, salience, seen_at = r['on'], r['salience'], r['seen_at']
     rest = live[~matched]

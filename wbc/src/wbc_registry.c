@@ -234,6 +234,63 @@ static void laid(wbc_registry_t *r, int k, int64_t i, double t)
   r->clear[i] = r->fclear[k];
 }
 
+/** Slot `b` takes the look of slot `a` - its box, filter and id - and the higher salience of the two; `a` is let go. */
+static void absorbed(wbc_registry_t *r, int64_t b, int64_t a)
+{
+  (void)memcpy(&r->centre[3 * b], &r->centre[3 * a], 3U * sizeof(double));
+  (void)memcpy(&r->half[3 * b], &r->half[3 * a], 3U * sizeof(double));
+  (void)memcpy(&r->R[9 * b], &r->R[9 * a], 9U * sizeof(double));
+  (void)memcpy(&r->vel[3 * b], &r->vel[3 * a], 3U * sizeof(double));
+  (void)memcpy(&r->last[3 * b], &r->last[3 * a], 3U * sizeof(double));
+  r->var[b] = r->var[a];
+  r->seen_at[b] = r->seen_at[a];
+  r->swell[b] = r->swell[a];
+  r->drift[b] = r->drift[a];
+  r->moving[b] = r->moving[a];
+  r->shown[b] = r->shown[a];
+  r->id[b] = r->id[a];
+  r->clear[b] = r->clear[a];
+  r->salience[b] = (r->salience[a] > r->salience[b]) ? r->salience[a] : r->salience[b];
+  r->on[a] = 0.0;
+}
+
+/** registry._merged's distances of the `nf` things' slots to the live slot `b` of class `code`: inf for another class. */
+static void merged_row(const wbc_registry_t *r, int nf, int64_t b, int64_t code, double *d)
+{
+  for (int k = 0; k < nf; k++)
+  {
+    const int64_t a = (int64_t)r->slot_of[k];
+    const double  w = w2(&r->centre[3 * a], &r->half[3 * a], &r->centre[3 * b], &r->half[3 * b], r->var[b] + r->cell2);
+
+    d[k] = (r->fcode[k] == code) ? w : INFINITY;
+  }
+}
+
+/** registry._merged: a live slot no thing took, of a thing's class and within the gate of that thing's slot, is the
+    same thing: the elder keeps its place and takes the look, the thing's slot is let go; the first such slot
+    nearest a thing's takes it. */
+static void merged(wbc_registry_t *r, int nf, const int64_t *live, int nl, const int64_t *slot_codes)
+{
+  double d[WBC_REGISTRY_BOXES];
+  int    gone[WBC_REGISTRY_BOXES];
+
+  (void)memset(gone, 0, sizeof(gone));
+  for (int j = 0; (j < nl) && (nf > 0); j++)
+  {
+    int best;
+
+    merged_row(r, nf, live[j], slot_codes[j], d);
+    best = argmin(d, nf);
+    if ((r->matched[j] == 0) && (d[best] <= r->gate) && (gone[best] == 0))
+    {
+      absorbed(r, live[j], (int64_t)r->slot_of[best]);
+      gone[best] = 1;
+      r->matched[j] = 1;
+      r->slot_of[best] = (int)live[j];
+    }
+  }
+}
+
 /** registry._missed: the live slots no thing took shown as the robot's frustum holds them, their salience
     moved; the pruned let go. */
 static void missed(wbc_registry_t *r, const int64_t *live, int nl, double t, const double eye[3], const double turn[9])
@@ -580,6 +637,7 @@ int wbc_registry_seen(wbc_registry_t *r, int n, const double *centre, const doub
     {
       looped(r, nf, live, nl, slot_codes, t);
     }
+    merged(r, nf, live, nl, slot_codes);
     missed(r, live, nl, t, eye, turn);
     rc = nf;
   }
