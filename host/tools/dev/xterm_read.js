@@ -1,14 +1,14 @@
-// xterm.js headless, laid as VS Code lays its terminal's, for tools/dev/xterm_read.py: node xterm_read.js MODULES COLS ROWS.
-// A line of JSON in is a step - {"w": base64} bytes the program wrote, {"size": [cols, rows]} the window dragged,
+// xterm.js headless, laid as VS Code lays its terminal's, for tools/dev/xterm_read.py: node xterm_read.js HEADLESS UNICODE11 COLS ROWS,
+// the two its packages' folders. A line of JSON in is a step - {"w": base64} bytes the program wrote, {"size": [cols, rows]} the window dragged,
 // {"seen": 1} the screen asked for; a line out is {"reply": base64}, what the terminal answers the program, or
 // {"seen": {...}}, the screen as it stands.
 'use strict';
 const path = require('path');
 const readline = require('readline');
 
-const [modules, cols, rows] = process.argv.slice(2);
-const { Terminal } = require(path.join(modules, '@xterm', 'headless'));
-const { Unicode11Addon } = require(path.join(modules, '@xterm', 'addon-unicode11'));
+const [headless, unicode11, cols, rows] = process.argv.slice(2);
+const { Terminal } = require(path.resolve(headless));
+const { Unicode11Addon } = require(path.resolve(unicode11));
 
 // VS Code's defaults: the kitty keyboard protocol spoken (terminal.integrated.enableKittyKeyboardProtocol), Windows'
 // own key records not (enableWin32InputMode), widths by Unicode 11 (unicodeVersion).

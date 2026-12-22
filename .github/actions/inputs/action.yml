@@ -8,6 +8,9 @@ inputs:
   tools:
     description: "'true' for the pinned tools of .github/inputs.txt, on PATH and in their variables"
     default: 'false'
+  xterm:
+    description: "'true' for xterm.js as .github/xterm.txt pins it, its packages in their variables"
+    default: 'false'
   apt:
     description: apt packages, space-separated
     default: ''
@@ -54,6 +57,22 @@ runs:
       with:
         path: ~/.ci-inputs
         key: ${{ steps.tools.outputs.cache-primary-key }}
+
+    # xterm.js: the same bytes on every system and processor, so one kept for all of a system's runners.
+    - if: inputs.xterm == 'true'
+      id: xterm
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.ci-xterm
+        key: xterm-${{ runner.os }}-${{ hashFiles('.github/xterm.txt', '.github/inputs.sh') }}
+    - if: inputs.xterm == 'true'
+      shell: bash
+      run: INPUTS="$HOME/.ci-xterm" bash .github/inputs.sh .github/xterm.txt
+    - if: inputs.xterm == 'true' && steps.xterm.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.ci-xterm
+        key: ${{ steps.xterm.outputs.cache-primary-key }}
 
     - if: inputs.apt != ''
       id: apt

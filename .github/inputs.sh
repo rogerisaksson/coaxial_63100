@@ -23,10 +23,14 @@ unpack() {  # archive folder
   mkdir -p "$2"
   case "$1" in
     *.zip) unzip -q -o "$1" -d "$2" ;;
-    *.tar.gz) tar -xzf "$1" -C "$2" ;;
+    *.tar.gz|*.tgz) tar -xzf "$1" -C "$2" ;;
     *.deb) dpkg-deb -x "$1" "$2" ;;
     *) echo "::error::$1: no way to unpack it" >&2; return 1 ;;
   esac
+}
+
+summed() {  # file: its sha256, by the system's own program - a Mac has shasum
+  if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
 }
 
 get() {  # sha256 program source folder: the source fetched (retried), its bytes checked, unpacked into
@@ -34,7 +38,7 @@ get() {  # sha256 program source folder: the source fetched (retried), its bytes
   local archive="$4.download/${3##*/}" found
   mkdir -p "$4.download"
   curl -sSfL --retry 4 --retry-all-errors -o "$archive" "$3" \
-    && echo "$1  $archive" | sha256sum -c --quiet - \
+    && [ "$(summed "$archive")" = "$1" ] \
     && unpack "$archive" "$4" \
     && found=( "$4"/$2 ) && [ -f "${found[0]}" ] \
     && rm -rf "$4.download" && return 0
@@ -74,5 +78,5 @@ for tool in $(rows | awk '{print $1}' | sort -u); do
   found=( "$INPUTS/$tool"/$(cat "$INPUTS/$tool/.program") )
   program="${found[0]}"
   echo "$(dirname "$program")" >> "$GITHUB_PATH"
-  echo "${tool^^}=$program" >> "$GITHUB_ENV"
+  echo "$(echo "$tool" | tr '[:lower:]' '[:upper:]')=$program" >> "$GITHUB_ENV"   # a Mac's bash has no ^^
 done

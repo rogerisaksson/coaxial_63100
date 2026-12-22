@@ -131,6 +131,7 @@ jobs:
       - uses: ./.github/actions/inputs
         with:
           apt: libegl1 libgl1-mesa-dri
+          xterm: 'true'
           requirements: host/requirements.txt
           constraints: host/constraints.txt     # one version a distribution, as on the desk and in the Linux containers
           editable: host
@@ -290,6 +291,7 @@ jobs:
       - uses: ./.github/actions/inputs
         with:
           apt: ${{ runner.os == 'Linux' && 'libegl1 libgl1-mesa-dri' || '' }}
+          xterm: 'true'
           requirements: host/requirements.txt
           constraints: host/constraints.txt
           editable: host
@@ -428,6 +430,7 @@ jobs:
       - uses: ./.github/actions/inputs
         with:
           apt: libegl1 libgl1-mesa-dri
+          xterm: 'true'
           requirements: host/requirements.txt
           constraints: host/constraints.txt
           editable: host
@@ -502,15 +505,10 @@ jobs:
       - uses: ./.github/actions/inputs
         with:
           apt: ${{ runner.os == 'Linux' && 'libegl1 libgl1-mesa-dri' || '' }}
+          xterm: 'true'
           requirements: host/requirements.txt
           constraints: host/constraints.txt
           editable: host
-      # xterm.js on the runner's node, for a suite that reads a page with it (host/tools/dev/xterm_read.py); a probe
-      # of anything else runs without.
-      - shell: bash
-        working-directory: host
-        continue-on-error: true
-        run: python tools/dev/xterm_js.py
       # As the gate runs on each: on an x86 numpy's AVX2 paths and the robot's C for AVX2 (the host job), on an arm64
       # Linux its C for SVE2, on a Mac its processor's own sets (the arch job); `isa` another target.
       - shell: bash

@@ -8,9 +8,9 @@ name: inputs
 on:
   push:
     branches: [main]
-    paths: ['.github/inputs.txt', '.github/inputs.sh', '.github/apt.sh', '.github/workflows/inputs.yml']
+    paths: ['.github/inputs.txt', '.github/xterm.txt', '.github/inputs.sh', '.github/apt.sh', '.github/workflows/inputs.yml']
   pull_request:
-    paths: ['.github/inputs.txt', '.github/inputs.sh', '.github/apt.sh', '.github/workflows/inputs.yml']
+    paths: ['.github/inputs.txt', '.github/xterm.txt', '.github/inputs.sh', '.github/apt.sh', '.github/workflows/inputs.yml']
   schedule:
     - cron: '17 4 * * 1'
   workflow_dispatch:
@@ -24,6 +24,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: bash .github/inputs.sh --every
+      - if: always()
+        run: bash .github/inputs.sh --every .github/xterm.txt
       - if: always()
         run: bash .github/apt.sh --every
   ports:

@@ -1,0 +1,8 @@
+# xterm.js, the terminal VS Code draws with, as the gate's jobs take it from outside (.github/inputs.sh, the inputs
+# action's `xterm`) and a desk fetches it (host/tools/dev/xterm_js.py): its packages as VS Code 1.151 ships them, each
+# its registry's archive pinned by the sha256 of what it serves, its program the file that names the package. A row's
+# tool is the variable a job finds the package by (XTERM_HEADLESS, XTERM_UNICODE11).
+#
+# tool            sha256                                                            program               source
+xterm_headless   95f419af6589ed966f5e9028dcbfd5620a4dd4ab0bbaeed0b7bbd24a4f3841c2  package/package.json  https://registry.npmjs.org/@xterm/headless/-/headless-6.1.0-beta.335.tgz
+xterm_unicode11  11525311046b1836ef7bddbbdf77c18ef92ee41ef600047f4d0895a8ed6c5cbd  package/package.json  https://registry.npmjs.org/@xterm/addon-unicode11/-/addon-unicode11-0.10.0-beta.331.tgz

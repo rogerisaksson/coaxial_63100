@@ -17,7 +17,7 @@ from gynoid_kit import Report
 
 
 def test_the_jobs_take_their_inputs_kept(report):
-    """.github/inputs.txt pins each tool a job takes from outside: a row a tool, the sha256 of what its
+    """.github/inputs.txt and .github/xterm.txt pin each tool a job takes from outside: a row a tool, the sha256 of what its
     source serves, its program inside that, and an https archive of a kind .github/inputs.sh unpacks; a
     tool's sources of one kind name one program. The workflows running the robot's suites (the gate, the
     firmware's, the runner probe's) take their inputs through the inputs
@@ -25,9 +25,9 @@ def test_the_jobs_take_their_inputs_kept(report):
     mirrors not resolving had failed the host's gate before a suite ran, three pushes running. Every
     fetcher's fallbacks are checked by the inputs workflow, run when the fetcher changes."""
     root = pathlib.Path(__file__).resolve().parents[2] / '.github'
-    rows = [line.split() for line in (root / 'inputs.txt').read_text(encoding='utf-8').splitlines()
-            if line.strip() and not line.startswith('#')]
-    kinds = ('.zip', '.tar.gz', '.deb')
+    rows = [line.split() for table in ('inputs.txt', 'xterm.txt')
+            for line in (root / table).read_text(encoding='utf-8').splitlines() if line.strip() and not line.startswith('#')]
+    kinds = ('.zip', '.tar.gz', '.deb', '.tgz')
     bad = [row for row in rows if len(row) != 4 or not re.fullmatch('[0-9a-f]{64}', row[1])
            or not row[3].startswith('https://') or not row[3].endswith(kinds)]
     report.check('every pinned source: a tool, its sha256, its program, an https archive', rows and not bad,
@@ -47,6 +47,11 @@ def test_the_jobs_take_their_inputs_kept(report):
                  if not watched or any("'.github/%s'" % name not in paths for paths in watched)
                  or not re.search(r'run: bash \.github/%s --every' % re.escape(name), health)]
     report.check("every fetcher's fallbacks checked, whenever it changes", not unchecked, str(unchecked))
+    gate = (root / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
+    without = [job for job in ('host', 'arch', 'heat', 'probe')
+               if "xterm: 'true'" not in re.split(r'^  \w+:$', gate.split('\n  %s:\n' % job, 1)[1], maxsplit=1, flags=re.M)[0]]
+    report.check('every job that runs the host\'s suites takes xterm.js pinned (.github/xterm.txt), its sources checked',
+                 not without and 'inputs.sh --every .github/xterm.txt' in health, str(without))
     jobs = re.findall(r'runs-on: (\S+)\n(?:(?!    runs-on).)*?run: bash \.github/apt\.sh --every', health, re.S)
     report.check("apt's fallbacks checked on both machines it serves: the archive's on amd64, the ports' on arm64",
                  'ubuntu-latest' in jobs and 'ubuntu-24.04-arm' in jobs, str(jobs))

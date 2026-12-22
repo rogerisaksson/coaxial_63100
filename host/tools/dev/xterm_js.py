@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """xterm.js, VS Code's terminal, headless in a process of its own: found, fetched, written to, asked.
 
-    python -X utf8 tools/dev/xterm_js.py    # PACKAGES fetched where VS Code is not installed; what runs xterm.js said
+    python -X utf8 tools/dev/xterm_js.py    # the packages fetched where VS Code is not installed; what runs xterm.js said
 
-    runtime()                       # VS Code's own program and packages where it is installed, else node and PACKAGES
-    fetched()                       # PACKAGES from their registry into KEPT, each held to its digest
+    runtime()                       # VS Code's own program and packages where it is installed, else node and PINNED's
+    fetched()                       # PINNED's packages from their registry into KEPT, each held to its digest
     Xterm(size, answer, runtime)    # .write(bytes), .resize(size), .seen() the screen (tools/dev/xterm_read.js)
 
 Standard library alone.
@@ -17,6 +17,7 @@ import io
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -29,13 +30,13 @@ if __package__ in (None, ''):
 
 from tools import REPO  # noqa: E402
 
-#: xterm.js' packages as VS Code 1.151 ships them: the name, the version, the sha256 of its registry's archive.
-PACKAGES = (
-    ('@xterm/headless', '6.1.0-beta.335', '95f419af6589ed966f5e9028dcbfd5620a4dd4ab0bbaeed0b7bbd24a4f3841c2'),
-    ('@xterm/addon-unicode11', '0.10.0-beta.331', '11525311046b1836ef7bddbbdf77c18ef92ee41ef600047f4d0895a8ed6c5cbd'),
-)
-#: A package's archive at its registry, by its name, its name's last part and its version; the folder all lie in there.
-REGISTRY, PACKED = 'https://registry.npmjs.org/%s/-/%s-%s.tgz', 'package/'
+#: xterm.js' packages pinned, a row each: the variable a job's inputs name it by, the sha256 of its registry's
+#: archive, the file inside that names it, the archive (.github/inputs.sh reads the same table for the gate's jobs).
+PINNED = os.path.join(REPO, '.github', 'xterm.txt')
+#: A package's name and version in its archive's address; the folder all of an archive lies in.
+NAMED, PACKED = re.compile(r'https://[^/]+/(.+)/-/[^/]+?-(\d[^/]*)\.tgz$'), 'package/'
+#: The file that names a package, at its folder's top.
+NAMES = 'package.json'
 #: Where fetched packages are kept, as node looks them up; how long a fetch and xterm.js' answer may take, s.
 KEPT, FETCH_S, SEEN_S = os.path.join(REPO, '.cache', 'xterm', 'node_modules'), 120, 60
 #: The script that lays xterm.js and takes the steps.
@@ -47,8 +48,9 @@ ASARS = (os.path.join('*', 'resources', 'app', 'node_modules.asar'), os.path.joi
          'node_modules.asar')
 AS_NODE = 'ELECTRON_RUN_AS_NODE'
 
-#: What runs xterm.js: the program, the folder of its packages, what its environment is told, and which it is in words.
-Runtime = collections.namedtuple('Runtime', 'program modules env what')
+#: What runs xterm.js: the program, its two packages' folders (the terminal's, Unicode 11's), what its environment
+#: is told, and which it is in words.
+Runtime = collections.namedtuple('Runtime', 'program packages env what')
 
 
 def _vscode():
@@ -61,23 +63,41 @@ def _vscode():
     asars = [path for name in ASARS for path in sorted(glob.glob(os.path.join(top, name)), key=os.path.getmtime)[-1:]]
     if not programs or not asars:
         return None
-    return Runtime(programs[0], asars[0], {AS_NODE: '1'}, "VS Code's own xterm.js (%s)" % top)
+    held = tuple(os.path.join(asars[0], *name.split('/')) for _variable, name, *_rest in packages())
+    return Runtime(programs[0], held, {AS_NODE: '1'}, "VS Code's own xterm.js (%s)" % top)
+
+
+def packages():
+    """PINNED's rows: [(the variable, the package's name, its version, its sha256, its archive's address)]."""
+    with open(PINNED, encoding='utf-8') as f:
+        rows = [line.split() for line in f if line.strip() and not line.startswith('#')]
+    return [(tool.upper(), *found.groups(), digest, source) for tool, digest, _program, source in rows
+            if (found := NAMED.fullmatch(source))]
+
+
+def _noded():
+    """node on PATH with the packages as a Runtime - where a job's inputs name them (the gate's), else kept in KEPT
+    (`fetched`); None where node or a package is not there."""
+    node, pinned = shutil.which('node'), packages()
+    named = [os.path.dirname(os.environ.get(variable, '')) for variable, *_rest in pinned]
+    kept = [os.path.join(KEPT, *name.split('/')) for _variable, name, *_rest in pinned]
+    found = next((folders for folders in (named, kept) if all(os.path.isfile(os.path.join(folder, NAMES))
+                                                               for folder in folders)), None)
+    if node is None or found is None:
+        return None
+    return Runtime(node, tuple(found), {}, 'node with %s' % ', '.join('%s %s' % row[1:3] for row in pinned))
 
 
 def runtime():
-    """The Runtime here: VS Code's own, else node on PATH with PACKAGES kept (`fetched`); None where neither."""
-    found = _vscode()
-    node = shutil.which('node')
-    if found is None and node and all(os.path.isdir(os.path.join(KEPT, *name.split('/'))) for name, _v, _d in PACKAGES):
-        found = Runtime(node, KEPT, {}, 'node with %s' % ', '.join('%s %s' % (name, version) for name, version, _d in PACKAGES))
-    return found
+    """The Runtime here: VS Code's own, else node on PATH with the pinned packages (`_noded`); None where neither."""
+    return _vscode() or _noded()
 
 
 def fetched():
-    """PACKAGES fetched into KEPT, each archive held to its digest before it is unpacked: KEPT."""
-    for name, version, digest in PACKAGES:
-        with urllib.request.urlopen(REGISTRY % (name, name.rsplit('/', 1)[-1], version), timeout=FETCH_S) as source:
-            data = source.read()
+    """The pinned packages fetched into KEPT, each archive held to its digest before it is unpacked: KEPT."""
+    for _variable, name, version, digest, source in packages():
+        with urllib.request.urlopen(source, timeout=FETCH_S) as served:
+            data = served.read()
         if hashlib.sha256(data).hexdigest() != digest:
             raise SystemExit('xterm_js: %s %s: not the bytes its registry gave before' % (name, version))
         into = os.path.join(KEPT, *name.split('/'))
@@ -95,7 +115,7 @@ class Xterm:
     program handed to `answer` as text, its screen asked for by `seen`."""
 
     def __init__(self, size, answer, runtime):
-        self._run = subprocess.Popen([runtime.program, SCRIPT, runtime.modules, *map(str, size)], stdin=subprocess.PIPE,
+        self._run = subprocess.Popen([runtime.program, SCRIPT, *runtime.packages, *map(str, size)], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, env=dict(os.environ, **runtime.env))
         self._seen: queue.Queue = queue.Queue()
         self._hearer = threading.Thread(target=self._hear, args=(answer,), name='xterm-js', daemon=True)
