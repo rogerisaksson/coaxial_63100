@@ -1,0 +1,24 @@
+{
+ "walk": {
+  "bend_power": 0.035,
+  "bend_rms": 0.114,
+  "flips": 0,
+  "jerk": 145.85,
+  "leg": 0.77,
+  "over": 1.016,
+  "seconds": 6.0,
+  "speed": 0.656,
+  "yaw_jerk": 3573.89
+ },
+ "walking_arc_left": {
+  "bend_power": 0.027,
+  "bend_rms": 0.058,
+  "flips": 0,
+  "jerk": 123.95,
+  "leg": 0.889,
+  "over": 1.004,
+  "seconds": 1.0,
+  "speed": 1.488,
+  "yaw_jerk": 3777.71
+ }
+}

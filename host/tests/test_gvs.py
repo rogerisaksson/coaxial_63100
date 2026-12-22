@@ -370,6 +370,26 @@ def test_a_house_runs_way_is_told_by_its_twists(report):
                  and line.endswith('set off spinning 1'), line)
 
 
+def test_a_persons_way_is_its_takes_card(report):
+    """A person's way (`way_person`): the repo's walk take through the house bench's scorecard is the card kept, its
+    heading its path's; a card the person's own ranks ahead of one twice as jerky."""
+    import json
+    from tools.sim import fbx, way_person
+    times, joints = fbx.take(way_person.WALKS[way_person.PERSON])
+    way, got = way_person.walked(times, joints), way_person.card(times, joints)
+    with open(way_person.REFERENCE, encoding='utf-8') as f:
+        kept = json.load(f)[way_person.PERSON]
+    ahead = math.atan2(way[-1][1] - way[0][1], way[-1][2] - way[0][2])
+    report.check('a take\'s way: the card kept is the take\'s (way_person.py --reference), its heading along its path',
+                 got == kept and abs(math.remainder(way[0][3] - ahead, math.tau)) < 0.2 and 1.0 <= got['over'] < 1.05,
+                 '%s %s %.3f %.3f' % (got, kept, way[0][3], ahead))
+    person = way_person.column()
+    order = way_person.ranked({'rough': dict(person, jerk=2.0 * person['jerk'], flips=3), 'own': dict(person)}, person)
+    report.check('ways ranked: the person\'s own first and no way off it, the rougher one a log of two off in its jerk',
+                 [row[0] for row in order] == ['own', 'rough'] and not any(order[0][2].values())
+                 and abs(order[1][2]['jerk'] - math.log(2.0)) < 1e-9 and order[1][2]['flips'] == 3, str(order))
+
+
 ROSTER = [test_hof_scaling_axiom_strips_dimensions,
           test_temporal_rigidity_capture_point_phase,
           test_so3_geodesic_distance_lie_log_map,
@@ -381,7 +401,8 @@ ROSTER = [test_hof_scaling_axiom_strips_dimensions,
           test_limping_and_transition_artifacts_rejected,
           test_a_take_is_drawn_a_strip_and_its_poses_a_row,
           test_a_house_run_is_parted_and_read_beside_another_tree,
-          test_a_house_runs_way_is_told_by_its_twists]
+          test_a_house_runs_way_is_told_by_its_twists,
+          test_a_persons_way_is_its_takes_card]
 
 
 def main():
