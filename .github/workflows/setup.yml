@@ -214,8 +214,8 @@ jobs:
   # A system GitHub has no runner of - FreeBSD, the Unix nearest macOS -, as a virtual machine on a Linux runner's own
   # virtualisation, at about the runner's pace: a runner that shows none refuses the run, and none is ever emulated here
   # (host/tools/dev/guest.py). What a person's has before the clone is laid first, then the same run as the others'.
-  # QEMU comes by the gate's own apt path, kept (tools/setup/system.py GUEST names it). A machine setup laid whole is
-  # kept in the cache, keyed by all that defines it: what only needs one ready boots that, and lays none.
+  # QEMU comes by the gate's own apt path, kept (tools/setup/system.py GUEST names it). The machine setup laid is not
+  # kept: its disk is 18.9 GB, 6.6 GB as the cache packs it, of the 10 GB a repository's caches share (run 51183054324).
   guests:
     needs: machines
     if: needs.machines.outputs.guests != '[]'
@@ -246,18 +246,13 @@ jobs:
           GUEST: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].guest }}
         run: |
           sudo chmod 666 /dev/kvm || echo "this runner shows no /dev/kvm"
-          python3 host/tools/dev/guest.py "$GUEST" --logs "$RUNNER_TEMP/guest" --kept /mnt/guest --built /mnt/guest/built --keep /mnt/guest/machine
-          du -sh /mnt/guest/machine /mnt/guest/built
+          python3 host/tools/dev/guest.py "$GUEST" --logs "$RUNNER_TEMP/guest" --kept /mnt/guest --built /mnt/guest/built
+          du -sh /mnt/guest/built
       - if: always() && steps.built.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: /mnt/guest/built
           key: ${{ steps.built.outputs.cache-primary-key }}
-      - if: steps.guest.outcome == 'success'
-        uses: actions/cache/save@v6
-        with:
-          path: /mnt/guest/machine
-          key: guest-${{ fromJSON(needs.machines.outputs.told)[matrix.machine].guest }}-${{ hashFiles('host/tools/dev/guest.py', 'host/tools/setup/**', 'host/tools/dev/environment.py', 'setup.sh', 'host/requirements.txt', 'host/constraints.txt', 'host/pyproject.toml') }}
       - if: always()
         run: |
           tail -n 120 "$RUNNER_TEMP/guest/.cache/setup/install.log" || true

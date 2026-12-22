@@ -254,9 +254,9 @@ def test_a_run_of_new_machines_takes_those_asked(report):
     report.check('a guest is a system GitHub has no runner of, on the x86-64 Linux runner: no arm64 one shows a KVM',
                  list(guests) == ['freebsd 15'] and guests['freebsd 15'] == {'guest': 'freebsd', 'os': 'ubuntu-latest'}
                  and fresh_machines.matrices('bsd')['guests'] == [{'machine': 'freebsd 15'}], guests)
-    report.check("a guest's runner lays what the setup names, by the gate's apt path, and keeps the machine laid",
-                 'apt: %s\n' % ' '.join(system.GUEST) in text and '--keep /mnt/guest/machine' in text
-                 and 'path: /mnt/guest/machine' in text)
+    report.check("a guest's runner lays what the setup names, by the gate's apt path, and keeps what a run built",
+                 'apt: %s\n' % ' '.join(system.GUEST) in text and '--built /mnt/guest/built' in text
+                 and 'path: /mnt/guest/built' in text and '/mnt/guest/machine' not in text)
 
 
 ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_reach_the_setup_that_ran_it,

@@ -53,8 +53,10 @@ QEMU = ('qemu-system-x86_64', '-machine', 'q35', '-accel', 'kvm', '-cpu', 'host'
 NEEDS = ('qemu-img', 'genisoimage', 'ssh', 'ssh-keygen')
 #: This machine, as a guest's forwarded port and a run's ssh name it.
 LOOPBACK = str(ipaddress.IPv4Address(socket.INADDR_LOOPBACK))
-#: The guest's disk, GB, and its memory, MB; the processors it leaves the machine.
-ROOM_GB, MEMORY_MB, LEFT = 40, 12288, 0
+#: The guest's disk, GB, and its memory, MB; the processors it leaves the machine. FreeBSD fills what memory it is
+#: given with files read, so QEMU holds all of it: 12.6 GB resident of 12 given, where the builds' own stood under 3
+#: (692 MB active, 1.7 GB wired, 8 compilers at once). Eight is given: four compilers' need twice over.
+ROOM_GB, MEMORY_MB, LEFT = 40, 8192, 0
 #: Who signs in, as the seed says; the seed's label, by which a guest's cloud-init knows it. The tree goes to WORK.
 WHO, LABEL = 'freebsd', 'cidata'
 SEED = '#cloud-config\nssh_authorized_keys:\n  - %s\n'
@@ -131,12 +133,12 @@ def port():
         return probe.getsockname()[1]
 
 
-def words(image, seeded, at, console):
+def words(image, seeded, at, console, cores=0):
     """QEMU's words for a guest on the disk `image` and the seed `seeded` (None: a kept machine, told already), its ssh
-    at this machine's port `at`, its console written to `console`."""
+    at this machine's port `at`, its console written to `console`; `cores` its processors, the machine's where 0."""
     told = ['-drive', 'if=none,id=seed,format=raw,readonly=on,media=cdrom,file=' + seeded,
             '-device', 'virtio-scsi-pci', '-device', 'scsi-cd,drive=seed'] if seeded else []
-    return [*QEMU, '-smp', str(max(1, (os.cpu_count() or 1) - LEFT)),
+    return [*QEMU, '-smp', str(cores or max(1, (os.cpu_count() or 1) - LEFT)),
             '-m', str(MEMORY_MB), '-display', 'none', '-serial', 'file:' + console,
             '-drive', 'if=virtio,format=qcow2,file=' + image, *told,
             '-netdev', 'user,id=net,hostfwd=tcp:%s:%d-:22' % (LOOPBACK, at), '-device', 'virtio-net-pci,netdev=net']
@@ -230,7 +232,7 @@ def tried(args, kept):
     1 where the guest never answered or took no tree."""
     key, image, seeded = machine(args, kept)
     at, console = port(), os.path.join(args.logs, CONSOLE)
-    with subprocess.Popen(words(image, seeded, at, console), stdin=subprocess.DEVNULL) as run:
+    with subprocess.Popen(words(image, seeded, at, console, args.cores), stdin=subprocess.DEVNULL) as run:
         try:
             if not answers(run, key, at, UP_S):
                 print('guest: %s never answered ssh - its console is %s' % (args.guest, console), file=sys.stderr)
@@ -301,6 +303,7 @@ def main(argv=None):
     parser.add_argument('--logs', default=os.path.join(REPO, '.cache', 'guest'), help='the console and the logs, kept there')
     parser.add_argument('--kept', help='where the image is unpacked: a folder with ROOM_GB free; a temporary one else')
     parser.add_argument('--within', type=int, default=RUN_S, help='how long the command may take, s: stopped past it')
+    parser.add_argument('--cores', type=int, default=0, help="the guest's processors: the machine's where none is told")
     parser.add_argument('--built', help='a folder: what a run before built is taken from it, what this one built left in it')
     parser.add_argument('--says', help="the guest's file whose last line tells how far the command is: setup's, with no --run")
     parser.add_argument('--keep', help='a folder: a run that held leaves its machine there, shut down')
