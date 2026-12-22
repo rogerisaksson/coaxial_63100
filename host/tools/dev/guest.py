@@ -33,6 +33,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools import REPO  # noqa: E402 - the standard library's alone: the runner has nothing of host/ laid
+from tools.cores.compiler import ISA_VAR  # noqa: E402
 from tools.dev.linux_fresh import WORK  # noqa: E402
 from tools.setup import system  # noqa: E402
 from tools.setup.fetched import fetched  # noqa: E402
@@ -65,7 +66,10 @@ SSH = ('-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '
 #: What a person's FreeBSD has before the clone, by its own manager: git, the shell the tree's scripts are in, a python
 #: CI runs. Then the new machine's run, its logs beside the tree.
 LAID = 'env ASSUME_ALWAYS_YES=yes pkg install -y git bash python314'
-RUN = LAID + ' && python3.14 -X utf8 host/tools/dev/fresh.py --home /root/new --logs %s/fresh' % WORK
+#: The robot's C built for the reference's target, stated: the guest has the runner's own processor, AVX-512 on one
+#: runner and none on the next, and what its compiler would find is no target of the tree's.
+TARGET = '%s=avx2' % ISA_VAR
+RUN = LAID + ' && env %s python3.14 -X utf8 host/tools/dev/fresh.py --home /root/new --logs %s/fresh' % (TARGET, WORK)
 #: What is kept of a run: the guest's console, and its logs' folder brought back.
 CONSOLE, LOGS = 'console.log', 'fresh'
 #: A kept machine's files in its folder, its disk and its key; how long a guest may take to shut down, s.

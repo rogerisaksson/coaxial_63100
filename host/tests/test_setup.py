@@ -104,7 +104,7 @@ def test_what_both_setups_lay_is_named_once(report):
              if not system.packages(need, m) and (need, m) not in {
                  ('tools', m), ('arm-none-eabi-gcc', 'zypper'), ('venv', 'dnf'), ('venv', 'zypper'), ('venv', 'pacman'), ('headers', 'pacman')}]
     report.check("every need has its package by each of Linux' managers, or comes with its python", not lacks, lacks)
-    ported = ('compiler', 'git', 'gl', 'cmake', 'ninja', 'windowed', 'arm-none-eabi-gcc', 'linux')
+    ported = ('compiler', 'git', 'gl', 'cmake', 'ninja', 'windowed', 'sources', 'arm-none-eabi-gcc', 'linux')
     report.check("FreeBSD's pkg has each need its base and its python do not bring",
                  all(system.packages(need, 'pkg') for need in ported), [n for n in ported if not system.packages(n, 'pkg')])
     report.check('Renode: a build for each system CI runs a new machine of, its bytes pinned',

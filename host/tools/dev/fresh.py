@@ -21,6 +21,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools import REPO  # noqa: E402 - the standard library's alone: nothing is laid yet
+from tools.cores.compiler import ISA_VAR  # noqa: E402
 from tools.dev.typed_at import Typed  # noqa: E402
 
 WINDOWS = os.name == 'nt'
@@ -54,7 +55,7 @@ def environment(home):
         return dict(os.environ, PYTHONFAULTHANDLER='1')
     os.makedirs(home, exist_ok=True)
     # a crash of the terminal's own says where every thread stood
-    kept = {k: os.environ[k] for k in ('USER', 'LOGNAME', 'LANG') if k in os.environ}
+    kept = {k: os.environ[k] for k in ('USER', 'LOGNAME', 'LANG', ISA_VAR) if k in os.environ}   # a stated target stays
     return dict(kept, PYTHONFAULTHANDLER='1', HOME=home, TERM='xterm-256color', PATH=NEW_PATH)
 
 

@@ -59,8 +59,9 @@ contourpy>=1.0
 # STEP out a print - in place of meshes laid triangle by triangle. Imported where it is called; its
 # wheels carry the kernel and VTK, so a bench PC that never draws a piece never loads either.
 # None on an Intel Mac: numba, llvmlite and nlopt, which it asks for, have no wheel for one. None on an arm64
-# Windows: cadquery-ocp, VTK, casadi and nlopt have none for one.
-cadquery>=2.8; (sys_platform != 'darwin' or platform_machine != 'x86_64') and (sys_platform != 'win32' or platform_machine != 'ARM64')
+# Windows: cadquery-ocp, VTK, casadi and nlopt have none for one. None on FreeBSD: its kernel's wheel,
+# cadquery-ocp, is made for no system but Linux, macOS and Windows, and has no source distribution.
+cadquery>=2.8; (sys_platform != 'darwin' or platform_machine != 'x86_64') and (sys_platform != 'win32' or platform_machine != 'ARM64') and platform_system != 'FreeBSD'
 
 # Only for tools/dev/cover.py: the line coverage of the hand-written code, the
 # Python followed into every suite's process (`patch = subprocess`, 7.10).
