@@ -31,6 +31,12 @@ LATENCY_S, WATCH_S = _APART['watch-latency-s'], _APART['watch-period-s']
 #: What an ask tells of the robot's things where they are the ask before's (`Planner.ask`): those its planner
 #: apart kept.
 SAME, ROWS = 'its things as last asked', 'its things as last asked but these rows'
+#: What an answer first uses, laid before the first ask (`main`): the modules a dock and a way import as they go and
+#: the cores they open (`ensure`). A process's first dock took 150 to 173 ms, 8 to 9 once it had answered one, and
+#: the robot's loop stood waiting on it.
+WARM = ('machine.way.dock', 'machine.way.route', 'machine.texts.maneuver', 'machine.way.dock_laying',
+        'machine.way.furniture', 'machine.way.peek', 'machine.way.free_floor')
+CORES = ('machine.way.affordance', 'tools.cores.way')
 
 
 def _squeezed_where_shut(ask: dict[str, Any], cost, to, face, crowd, ditch):
@@ -86,8 +92,10 @@ def main():
     """The robot's planner apart: each ask answered (`aside.serve`), its things those of the ask before
     where it tells them SAME (`Planner.ask`)."""
     import importlib
-    for warm in ('machine.way.dock', 'machine.way.route'):     # laid before the first ask
+    for warm in WARM:
         importlib.import_module(warm)
+    for core in CORES:
+        importlib.import_module(core).ensure()
     kept: dict = {}
 
     def served(ask):
