@@ -7,6 +7,8 @@ import sys
 
 from tools.dev.focus import chosen
 import quad_course_kit as kit
+import quad_freestyle_kit as freestyle
+from quad_freestyle_kit import test_a_line_ends_itself
 from views_kit import Report
 
 
@@ -162,14 +164,15 @@ def test_its_figures_are_flown(report):
                      % (max((r['tilt'] for r in over), default=math.nan),
                         min((r['h'] for r in over), default=math.nan), caught['h'], caught['v'],
                         caught['tilt']))
+    freestyle.check_freestyle_figures(report, flight, high, quad.STUNTS['deck']['height'])
     level = (seen.get('level') or [{'h': math.nan, 'x': math.nan, 'z': math.nan}])[-1]
     report.check('unwound, the quad is level over its spot at its hover again',
                  abs(level['h'] - quad.HOVER_M) <= 0.05
                  and math.hypot(level['x'], level['z']) <= 0.2,
                  '%.2f m up, %.2f m off' % (level['h'], math.hypot(level['x'], level['z'])))
-    # Gently: outside the figures, full tilt and the burn, the pull within 0.7 g of none.
-    hard = ('lift', 'orbit', 'corkscrew', 'home', 'toss', 'roll', 'flip', 'catch', 'unwind', 'full tilt', 'burn')
-    pull = max(abs(r['a']) / quad.GRAVITY for r in flown() if r['name'] not in hard)
+    # Gently: outside aerobatic figures, full tilt, and the burn, the pull stays within 0.7 g of hover.
+    gentle = ('idle', 'spool', 'hover', 'pirouette', 'poise', 'level', 'hold', 'descend', 'land')
+    pull = max(abs(r['a']) / quad.GRAVITY for r in flown() if r['name'] in gentle)
     still = [r['thrust'] for r in spin]
     px, pz = scenery.POLE_AT
     pole = min(math.hypot(r['x'] - px, r['z'] - pz) for r in flown())
@@ -343,39 +346,6 @@ def test_it_holds_in_wind(report):
     report.check('in gusts to 7 m/s the quad within half a metre of its spot',
                  gusty[0] <= 0.5, '%.2f m off at the most, held %.0f %% of it' % (
                      gusty[0], 100.0 * gusty[1]))
-
-
-def test_a_line_ends_itself(report):
-    """A routine's card with a row that gives its own (aerobatics.fly): spent, a figure's row
-    leaves for its flight's way down - not the card's first, nor on it the next flight's -; the
-    line's row stays its own until it holds what it waits for."""
-    from machine.aircraft import aerobatics
-
-    def line(route, _now):
-        if route.get('done'):
-            route['holds'] = ('lapped',)
-        return dict(aerobatics.HOVER, speed=2.0)
-    card = (('idle', aerobatics.DOWN, 0.0, 0.0, 'fit'), ('hover', aerobatics.HOVER, 9.0, 0.0, ''),
-            ('descend', aerobatics.OVER, 0.0, 0.0, 'held'),
-            ('idle', aerobatics.DOWN, 0.0, 0.0, 'fit'), ('lift', aerobatics.HOVER, 9.0, 0.0, ''),
-            ('lap', line, 0.0, 0.0, 'lapped'), ('descend', aerobatics.OVER, 0.0, 0.0, 'held'))
-    went = []
-    for row in (1, 2, 4, 5):
-        route = dict(aerobatics.routine(card), row=row)
-        went.append(aerobatics.fly(route, 1.0, ('spent',))[0])
-        went.append(route['row'])
-    report.check('spent: the first flight\'s hover to its own way down and no further from '
-                 'there, the second\'s lift to the second\'s, the line\'s row its own',
-                 went == ['descend', 2, 'descend', 2, 'descend', 6, 'lap', 5], str(went))
-    route = dict(aerobatics.routine(card), row=5)
-    first = aerobatics.fly(route, 1.0, ('fit',))
-    route['done'] = True
-    aerobatics.fly(route, 2.0, ('fit',))
-    after = aerobatics.fly(route, 3.0, ('fit',))
-    report.check('the line gives its row, and holding what it waits for it is left',
-                 first[0] == 'lap' and first[1]['speed'] == 2.0 and after[0] == 'descend'
-                 and route['row'] == 6,
-                 '%s at %.1f m/s, then %s' % (first[0], first[1]['speed'], after[0]))
 
 
 ROSTER = (test_the_flight_stops_at_its_mark, test_its_figures_are_flown, test_spent_it_comes_down,

@@ -103,6 +103,26 @@
 (defstunt deck_roll
   (base high) (roll 2.5))
 
+; Half turns stopped dead (`aerobatics.fly` paces a turn's row), each axis held to the figure's reference, a third
+; of a second each: a locked Rubik's cube - a half roll, a half flip, a half roll and a half flip - and a juicy
+; flick rewound - the half flip turned back the way the quad came.
+(defstunt half_roll
+  (base high) (roll -1.5))
+
+(defstunt half_flip
+  (base high) (flip 1.5))
+
+(defstunt rewind
+  (base high) (flip -1.5))
+
+; A split-S on no thrust: a half roll onto the quad's back, then half a loop down on the throttle cut (`kept` 0)
+; turning away from the pole, caught upright on the deck 1.5 m up.
+(defstunt split_s
+  (base deck) (flip 1.0) (kept 0.0))
+
+(defstunt low_catch
+  (base deck) (lean 8.0m_s2))
+
 (defroutine quadcopter
   (stage idle (stunt down) (duration 3.2s) (ramp 0.0s) (gate fit))
   (stage spool (stunt pressed) (duration 0.60s) (ramp 0.60s))
@@ -119,6 +139,19 @@
   (stage toss (stunt toss) (duration 0.3s) (ramp 0.0s))
   (stage flip (stunt flip) (duration 0.4s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage toss (stunt toss) (duration 0.2s) (ramp 0.0s))
+  (stage cube-roll (stunt half_roll) (duration 0.3333s) (ramp 0.0s))
+  (stage cube-flip (stunt half_flip) (duration 0.3333s) (ramp 0.0s))
+  (stage cube-roll (stunt half_roll) (duration 0.3333s) (ramp 0.0s))
+  (stage cube-flip (stunt half_flip) (duration 0.3333s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage eject (stunt toss) (duration 0.12s) (ramp 0.0s))
+  (stage flick (stunt half_flip) (duration 0.3333s) (ramp 0.0s))
+  (stage rewind (stunt rewind) (duration 0.3333s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage split-roll (stunt half_roll) (duration 0.3333s) (ramp 0.0s))
+  (stage split-s (stunt split_s) (duration 0.5s) (ramp 0.0s))
+  (stage catch (stunt low_catch) (duration 0.3s) (ramp 0.0s) (gate held))
   (stage unwind (stunt unwind) (duration 3.142s) (ramp 0.5s))
   (stage level (stunt hover) (duration 0.6s) (ramp 0.5s) (gate held))
   (stage full_tilt (stunt sky) (duration 0.45s) (ramp 0.0s))

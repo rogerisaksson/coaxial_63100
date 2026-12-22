@@ -256,7 +256,7 @@ def test_full_tilt_cuts_no_rotor_alone(report):
     try:
         sky, route = quad.Sky(()), aerobatics.routine(view.CARD)
         law, flight = aerokin.fresh(), view.fresh()
-        while clock < 60.0 and flight['stage'] != 'fall':
+        while clock < 80.0 and flight['stage'] != 'fall':
             for clock, frame in view.passed(rotors, sky, route, law, flight, clock, 0.05):
                 if flight['stage'] == 'full tilt':
                     rows.append((clock, [r['amps'] for r in rotors],

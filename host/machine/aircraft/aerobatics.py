@@ -144,6 +144,12 @@ def paced(x):
     return told * x * x * (PACED[0] - PACED[1] * x + PACED[2] * x * x) + (1.0 - told)
 
 
+def accel(x):
+    """The acceleration of `paced` at `x` of the way through a unit span: `ease`'s second derivative; none told (`x` < 0), 0."""
+    told, x = float(x >= 0.0), min(1.0, max(0.0, x))
+    return told * _EASE_ACC * x * (1.0 - x) * (1.0 - 2.0 * x)
+
+
 @functools.lru_cache(maxsize=64)
 def kept_up(turns):
     """A paced figure's thrust a unit of the even turn's (twice gravity by r11): 1 / (2 <r11^2>), its r11
@@ -232,5 +238,5 @@ def fly(route, now, holds=('held', 'fit')) -> tuple[str, dict[str, Any]]:
     seconds = plan['seconds'][row]                # a figure's turns, paced and its thrust kept as its row's `kept` asks
     turns = int(isinstance(target, dict)) * (abs(here.get('flip', 0.0)) + abs(here.get('roll', 0.0))) * seconds
     here = (here, dict(here, through=min(1.0, (now - route['at']) / max(seconds, 1e-12)),
-                       kappa=kept_up(round(turns, 3)) * here.get('kept', 1.0)))[int(turns > 0.0)]
+                       span=seconds, kappa=kept_up(round(turns, 3)) * here.get('kept', 1.0)))[int(turns > 0.0)]
     return plan['name'][row], here

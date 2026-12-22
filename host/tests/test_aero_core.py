@@ -378,11 +378,11 @@ def test_a_flip_asks_the_nose_no_heading(report):
 def _adapted(job):
     """A card's flight on weak rotors in a process of its own (`tools.sim.adapted.flown`)."""
     from tools.sim import adapted
-    return adapted.flown(*job, limit=30.0)
+    return adapted.flown(*job, limit=70.0)
 
 
 def test_a_weak_rotor_is_learnt(report):
-    """The card's first 30 s on a rotor giving 0.6 of the thrust its speed gives as laid, the
+    """The full card flown on a rotor giving 0.6 of the thrust its speed gives as laid, the
     core told nothing: `aero_learn.c` comes to hold that rotor's share of the others' within a
     tenth of it and the tilt misses its asked axis less than with no learning; on rotors as
     laid the shares stay where they are."""

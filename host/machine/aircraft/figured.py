@@ -53,25 +53,31 @@ def _miss(r, ref):
     return 0.5 * (m(2, 1) - m(1, 2)), 0.5 * (m(0, 2) - m(2, 0)), 0.5 * (m(1, 0) - m(0, 1))
 
 
-def asked(law, row, turn, vel, dt, *, pull, least):
+def asked(law, row, turn, vel, dt, *, loop, least):
     """(the rates asked about the wing and the nose, rad/s) of a figure row flown to its reference, none off one;
-    `pull` the gain on its miss, 1/s, the reference kept in `law['figure']` - none off a figure, so a figure after
-    another goes on from its reference's end and one after any other row from where the frame is -, about its way's
-    axes where the row asks them past `least` m/s (`_axes`)."""
+    `loop` (TURN_K, TURN_D) on its miss and acceleration lead, the reference kept in `law['figure']` - none off a
+    figure, so a figure after another goes on from its reference's end and one after any other row from where the
+    frame is -, about its way's axes where the row asks them past `least` m/s (`_axes`)."""
     flip, roll = float(row['flip']), float(row['roll'])
     on = max(float(flip != 0.0), float(roll != 0.0))
     was = law.get('figure')
     start = (was, [list(map(float, turn[0])), list(map(float, turn[1])), list(map(float, turn[2]))])[int(was is None)]
-    pace = aerobatics.paced(float(row.get('through', -1.0)))
+    thr, span = float(row.get('through', -1.0)), max(float(row.get('span', 1.0)), 1e-6)
+    told = float(thr >= 0.0)
+    xm = min(1.0, max(0.0, thr + 0.5 * dt / span))
+    x1 = min(1.0, max(0.0, thr + dt / span))
+    pace_m = told * aerobatics.paced(xm) + (1.0 - told)
+    lead = told * (aerobatics.paced(x1) + aerobatics.accel(x1) / (span * loop[1])) + (1.0 - told)
     over, about = _axes(start, vel, least, float(row.get('way', 0.0)))
-    w_flip, w_roll = -math.tau * flip * pace, -math.tau * roll * pace
-    ref = _spun(_spun(start, over, w_flip * dt), about, w_roll * dt)
+    ref = _spun(_spun(start, over, math.tau * flip * pace_m * dt), about, math.tau * roll * pace_m * dt)
     law['figure'] = (None, ref)[int(on)]
-    miss = _miss(turn, ref)
-    w = (over[0] * w_flip + about[0] * w_roll, over[1] * w_flip + about[1] * w_roll, over[2] * w_flip + about[2] * w_roll)
+    miss = _miss(turn, start)
+    wf, wr = math.tau * flip * lead, math.tau * roll * lead
+    w = (over[0] * wf + about[0] * wr, over[1] * wf + about[1] * wr, over[2] * wf + about[2] * wr)
     wing = turn[0][0] * w[0] + turn[1][0] * w[1] + turn[2][0] * w[2]
     nose = turn[0][2] * w[0] + turn[1][2] * w[1] + turn[2][2] * w[2]
-    return on * (wing + pull * miss[0]), on * (nose + pull * miss[2])
+    gain = loop[0] / loop[1]
+    return -on * (wing + gain * miss[0]), -on * (nose + gain * miss[2])
 
 
 def floor(spin, asked_rates, damping, reach, up):

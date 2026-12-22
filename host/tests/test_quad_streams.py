@@ -11,8 +11,10 @@ import struct
 import sys
 
 from tools.dev.focus import chosen
-from machine.aircraft import aerobatics, aerokin, aerolisp, course, grounds, intents, pull, quad, senses, weather
+from machine.aircraft import aerobatics, aerolisp, course, grounds, intents, pull, quad, senses, weather
 import quad_course_kit as kit
+import quad_freestyle_kit as freestyle
+from quad_freestyle_kit import test_a_pass_above_the_core_has_no_clause
 from gynoid_kit import Report
 
 #: The streams' payloads as they compile on a frame of 100 m/s^2 at the most: (sequence,
@@ -307,15 +309,7 @@ def test_the_routine_is_flown_from_its_rows(report):
                  '%.3f m; %.1f rad/s on %.2f m/s; %.0f deg at %.1f m/s; %.2f m' % (
                      hover[4]['h'], max(turned[2]), max(turned[3]), max(banked),
                      max(orbit[3]), screw[4]['h']))
-    for name, catch in zip(('roll', 'flip'), got['catch']):
-        over = got[name][0]
-        report.check('the %s: over the quad\'s back, caught level over its spot at its height' % name,
-                     max(over[1]) > 170.0 and catch[1][-1] < 2.0
-                     and abs(catch[4]['h'] - aerobatics.HIGH['height']) < 0.05
-                     and math.hypot(float(catch[4]['at'][0]), float(catch[4]['at'][2])) < 0.3,
-                     '%.0f deg off at the most; %.1f off, %.2f m up, %.2f m from the quad\'s spot' % (
-                         max(over[1]), catch[1][-1], catch[4]['h'],
-                         math.hypot(float(catch[4]['at'][0]), float(catch[4]['at'][2]))))
+    freestyle.check_routine_catches(report, got, aerobatics.HIGH['height'], quad.STUNTS['deck']['height'])
     tilt, burn = got['full tilt'][0], got['burn'][0]
     report.check('full tilt, and its burn stopped over the floor, level',
                  max(tilt[0]) > aerobatics.TOP_M and min(burn[0]) > 0.5 * quad.FLOOR_M
@@ -350,28 +344,6 @@ def test_the_course_is_flown_from_its_rows(report):
                      and miss < quad_race.MISS_M - 0.25,
                      '%d gates, the nearest tip %.2f m from a frame' % (
                          passes, quad_race.MISS_M - miss))
-
-
-def test_a_pass_above_the_core_has_no_clause(report):
-    """What makes a pass's payload above the core - a card's step and its figures' easing
-    (aircraft.aerobatics), the lap's plan (aircraft.course), a row's kinematics (aircraft.aerokin),
-    the action space (aircraft.pull) - holds no `if`, no conditional expression, no `while`,
-    `match` or `try`, no `and` or `or`, no filter in a comprehension: a choice is a number of
-    0 or 1. What lays a table once - a card's, the line's, a frame's size - is no pass."""
-    import ast
-    import inspect
-    once, clauses = ('sized', 'laid', '_way_down', 'track'), (
-        ast.If, ast.IfExp, ast.While, ast.Match, ast.Try, ast.BoolOp)
-    found, counted = [], 0
-    for module in (aerobatics, aerokin, course, pull):
-        for node in ast.parse(inspect.getsource(module)).body:
-            if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name not in once:
-                counted += 1
-                found += ['%s.%s' % (module.__name__.split('.')[-1], node.name)
-                          for sub in ast.walk(node) if isinstance(sub, clauses)
-                          or isinstance(sub, ast.comprehension) and sub.ifs]
-    report.check('no clause in the %d functions of a pass above the core' % counted,
-                 counted >= 30 and not found, ', '.join(found[:6]) or 'none')
 
 
 ROSTER = (test_the_power_loop_compiles, test_a_stream_alone_is_its_authors_bytes,

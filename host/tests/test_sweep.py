@@ -216,11 +216,12 @@ def test_a_quad_figure_flies_to_its_reference(report):
     way flips across it whatever the frame's yaw, one not about the frame's wing; no floor's pull upside down."""
     from machine.aircraft import aerobatics, figured
     law, level, dt, still = {}, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], 0.01, (0.0, 0.0, 0.0)
-    told = {'pull': 8.7, 'least': 2.0}
+    told = {'loop': (228.8, 26.2), 'least': 2.0}
     figured.asked(law, dict(aerobatics.HOVER, roll=2.5, through=0.5), level, still, dt, **told)
     kept = law['figure']
     figured.asked(law, dict(aerobatics.HOVER, flip=-2.5, through=0.0), level, still, dt, **told)
-    chained = law['figure'] is not None and abs(law['figure'][0][1] - kept[0][1]) < 1e-12
+    chained = (law['figure'] is not None and abs(law['figure'][0][0] - kept[0][0]) < 1e-12
+               and abs(kept[0][0] - 1.0) > 1e-3)
     figured.asked(law, dict(aerobatics.HOVER), level, still, dt, **told)
     reset = law['figure'] is None
     rolled = figured._spun(level, (0.0, 0.0, 1.0), 0.2)
@@ -230,7 +231,7 @@ def test_a_quad_figure_flies_to_its_reference(report):
                 for w in (1.0, 0.0))
     over = figured.floor((0.0, 0.0, 0.0), (30.0, 0.0), (26.2, 26.2), 100.0, -1.0)
     report.check("a quad's figures chain, drain the other axis, flip across a way asked and about the wing else",
-                 chained and reset and nose < -1.0 and abs(way[0]) < 1e-9 and abs(way[1]) > 1.0
+                 chained and reset and nose > 1.0 and abs(way[0]) < 1e-9 and abs(way[1]) > 1.0
                  and abs(own[1]) < 1e-9 and abs(own[0]) > 1.0 and over == 0.0,
                  'chained %s, reset %s, nose asked %.2f rad/s, way (%.2f, %.2f), own (%.2f, %.2f), floor inverted %.1f' % (
                      chained, reset, nose, way[0], way[1], own[0], own[1], over))
