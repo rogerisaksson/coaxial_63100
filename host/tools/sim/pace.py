@@ -16,7 +16,7 @@ flat out: a line an errand, each second's pace (its world's seconds a wall secon
 and what it was doing, the mean, its qpos's hash at its end - the robot's hot pace: its first second,
 cold, is its tail's with the robot's laying's time, a cold start to cut apart from a hot pace to raise; a profile's
 samples and a clock's calls the hot ones, `--cold` the cold ones (WARM). `--float` leaves the robot's processes where
-the system moves them, unplaced. `--profile` samples the robot's main thread's stack every SAMPLE_S from a thread of
+the system moves them, unplaced. `--profile` samples the robot's main thread's stack every `sampler.SAMPLE_S` from a thread of
 its own (cProfile on this interpreter mixes threads): each function's own share of the samples and its share with what
 it calls - a sample waits on the interpreter's lock, so a C call holding it is under-counted. `--time` wraps each
 function named (a module's, or a class's in it, where the robot's code calls it through its module or its object) in a
@@ -36,7 +36,6 @@ collector's runs by generation, and the slowest passes, each with what the robot
 generation that ran in it.
 """
 import argparse
-import collections
 import hashlib
 import math
 import os
@@ -46,17 +45,15 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.sim import ticks  # noqa: E402
+from tools.sim import sampler, ticks  # noqa: E402
 from tools.sim import RUN_S  # noqa: E402
 from tools.sim.told import LAIN_S, OUT_S, SAT_S  # noqa: E402
 from tools.sim.calls import Calls  # noqa: E402 - `tools` before numpy: OpenBLAS held to the relay's kernels (`tools.dev.arithmetic`)
 
 #: W's twist; a sit or a lie held this long once there, s.
 WALK, HELD_S = (0.69, 0.0, 0.0), 3.0
-#: The sampler's period, s; the functions a profile lists, by own and by inclusive share.
-SAMPLE_S, LISTED = 0.0005, 24
-#: The interpreter's threads change over this many times a sample.
-SWITCHED_X = 5.0
+#: The functions a profile lists, by own and by inclusive share.
+LISTED = 24
 #: Set once an errand's first second has passed (`warmed`). Before it the robot's cold start - its laying, its
 #: imports a tenth of a profile's samples, the robot's first looks, its planner's first answer, cold caches -,
 #: after it the robot's hot pace: its line tells each apart (its seconds hot, its tail cold: laid in, the
@@ -314,42 +311,6 @@ def paced(name, here=False, blind=False, ticked=None):
             + ', cold: laid in %.2f s, first second x%.2f' % (laid, r.seconds[0][1] if r.seconds else 0.0))
 
 
-def sampled(fn):
-    """fn() run while a thread samples this thread's stack every SAMPLE_S: (its result, {function:
-    own samples}, {function: samples it was on the stack}, samples)."""
-    own: collections.Counter = collections.Counter()
-    inclusive: collections.Counter = collections.Counter()
-    main, done, count = threading.get_ident(), threading.Event(), [0]
-
-    def sample():
-        # a sleep's own clock: an Event's wait rounds up to the system's tick (15.6 ms on Windows), a sample 18 ms
-        while not done.is_set():
-            time.sleep(SAMPLE_S)
-            # The one deviation docs/TYPED.md holds: no public read of another thread's stack keeps a sample cheap.
-            frame = sys._current_frames().get(main)  # pyright: ignore[reportPrivateUsage]
-            if frame is None or SHUT.is_set() or WARM.is_set() == COLD[0]:
-                continue
-            count[0] += 1
-            stack = []
-            own[_named(frame)] += 1
-            while frame is not None:
-                stack.append(_named(frame))
-                frame = frame.f_back
-            inclusive.update(set(stack))
-            ticks.sampled(stack)
-    switch = sys.getswitchinterval()
-    sys.setswitchinterval(SAMPLE_S / SWITCHED_X)
-    sampler = threading.Thread(target=sample, daemon=True)
-    sampler.start()
-    try:
-        got = fn()
-    finally:
-        done.set()
-        sampler.join()
-        sys.setswitchinterval(switch)
-    return got, own, inclusive, count[0]
-
-
 def timed(names):
     """Each function of its dotted name in `names` (a module's, or a class's in it) wrapped in a wall
     clock where it is found: {name: [calls, seconds, its longest call's seconds]}, counted as the robot's code calls
@@ -403,12 +364,6 @@ def _module(parts):
     raise ModuleNotFoundError('.'.join(parts))
 
 
-def _named(frame):
-    code = frame.f_code
-    path = code.co_filename.replace('\\', '/')
-    return '%s:%s' % ('/'.join(path.split('/')[-2:]), code.co_name)
-
-
 def relayed(names):
     """[(errand, its line)] of `names`, each its own process on the relay's batons at a benchmark's priority
     (`focus.relay`'s bench: the robot's own above normal, the host's other loads under them), alone - the robot's
@@ -439,7 +394,8 @@ def _clocked(name, args, ticked):
 
 def _profiled(name, args, ticked):
     """An errand paced under the sampler: the functions by own and by inclusive share, the late ticks, the errand's line."""
-    line, own, inclusive, n = sampled(lambda: paced(name, args.here, args.blind, ticked))
+    line, own, inclusive, n = sampler.sampled(lambda: paced(name, args.here, args.blind, ticked),
+                                              lambda: not SHUT.is_set() and WARM.is_set() != COLD[0], ticks.sampled)
     for title, counts in (('own', own), ('inclusive', inclusive)):
         print('%s, %d samples:' % (title, n))
         for fn, k in counts.most_common(LISTED):
