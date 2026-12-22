@@ -7,7 +7,8 @@ from typing import Any, Callable
 from coaxial.comm.transport import ACK
 
 from coaxial.comm import protocol
-from coaxial.errors import RigError
+from coaxial.comm.since import SINCE
+from coaxial.errors import AbsentError, RigError
 from coaxial.comm.wire import Reader
 
 
@@ -75,8 +76,22 @@ class Device(Subsystem):
         return bytes((self.DEVICE, op)) + bytes(payload)
 
     def _op(self, op, payload=b'', **kwargs):
+        self._present(op)
         return self.request(protocol.DEVICE, self._frame(op, payload),
                             **kwargs)
+
+    def _present(self, op):
+        """Raise AbsentError where the board's protocol is older than the MINOR `op` came with (`since.SINCE`,
+        laid off the kept maps): said in one line, and nothing sent to a board on which the op's number means
+        nothing - or, before its MAJOR's history, something else."""
+        info = getattr(self._board, 'version_info', None)
+        came = SINCE.get((self.DEVICE, int(op)))
+        if not info or came is None or info.get('proto_major') != protocol.PROTO[0]:
+            return
+        if info.get('proto_minor', came) < came:
+            raise AbsentError('%s op %d came with protocol %d.%d; unit %s speaks %d.%d - absent on this board'
+                              % (type(self).__name__.lower(), int(op), protocol.PROTO[0], came,
+                                 getattr(self._board, 'unit', '?'), info['proto_major'], info['proto_minor']))
 
     def _broadcast(self, op, payload=b'', **kwargs):
         """The same op to every unit on the wire, answered by none."""

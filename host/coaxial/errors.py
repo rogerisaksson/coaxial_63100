@@ -30,6 +30,10 @@ class UnsupportedProtocolError(RigError):
     """The slave speaks a protocol major this host has no codec for."""
 
 
+class AbsentError(RigError):
+    """The op came with a protocol MINOR newer than the board speaks: nothing was sent."""
+
+
 class DeviceStateError(RigError):
     """The board is in a state where the request cannot mean anything."""
 

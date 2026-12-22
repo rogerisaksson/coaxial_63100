@@ -45,10 +45,43 @@ appends; MAJOR breaks a codec.
 MAJOR 2: thermal nodes went per leg, indices repurposed.
 A host ignores fields past the last known.
 
+## The revisions, and the rule that ties them
+
+| Revision | Defined once in | Moves when | A host learns it from |
+| --- | --- | --- | --- |
+| protocol MAJOR.MINOR | `cmd.h` `CMD_PROTO_*`; the host's mirror `protocol.PROTO` | MINOR: anything appended to the wire. MAJOR: anything else | the version record (0x41) |
+| firmware version | `version.h` `FW_VERSION_*`, in the image's header | with every protocol MINOR after 2.36; freely besides | the version record; the header |
+| calibration record | `board_cal.c` `CAL_VERSION` | a parameter appended; ids never reused | device 3 op 0 |
+| board type | `BOOT_BOARD`, in the image's header | another board | device 11 `state`; a bootloader refuses another type's image |
+| bootloader | none of its own: device 11's ops are in the map | with the protocol | not told (open) |
+| image | size and CRC-32 | every build | device 11 `state` (MINOR 19) |
+
+The rule: within a MAJOR every function code, device number, op and record
+parameter an older MINOR had keeps its number, name and widths; a newer MINOR
+appends ops, parameters, and fields at the end of a request or a reply. The
+older of two MINORs is therefore the common tongue: a host ignores fields past
+the last known, and an op newer than the board's MINOR is absent - refused in
+one line before anything is sent (`AbsentError`, `coaxial/comm/since.py`).
+
+`tools/dev/wire_map.py` holds the rule. The tool reads the wire's map off the C
+(codes and devices of `cmd.h`, each op's name and the widths its handler reads
+and writes, the record's parameters) and keeps one a MINOR in
+`host/tools/dev/wire_maps/`, 2.19 to 2.36 read off the commit before each
+MINOR's successor. `--check`, the pre-commit's rule on any commit that touches
+`comms/` or `boot/`, and `test_board_image.py` refuse: a wire that is not the
+kept map of the MINOR `cmd.h` states (move the MINOR, `--write`); anything an
+older kept map had that no longer begins as it did (move the MAJOR); a
+parameter appended with `CAL_VERSION` unmoved; a new MINOR on an unmoved
+firmware version. Not held: a field's unit and meaning, which no tool reads -
+PROTOCOL.md states them and review keeps them - and the count of a field a
+handler writes in a loop.
+
 The host's own number is `coaxial.comm.protocol.PROTO`, held to `cmd.h`'s and
-to this table's last row (`test_board_image.py`). A host speaks to a board of
-its own MAJOR from MINOR 19 on (`coaxial.devices.baselines.OLDEST`: from 19 the
-application names the image it runs, and one that cannot is neither compared
-nor verified); the older of the two MINORs is the common tongue. Which image a
-board holds and what an open does about it: docs/BOOT.md.
+to this table's last row. A host speaks to a board of the host's MAJOR from
+MINOR 19 on (`coaxial.devices.baselines.OLDEST`): from 19 the application
+names the image it runs, and one that cannot is neither compared nor verified.
+No number was reused and no request or reply stopped beginning as it did
+between 2.19 and 2.36, by the kept maps. Which image a board holds and what an
+open does about it: docs/BOOT.md.
+
 `test_protocol_doc.py` holds PROTOCOL.md's op tables to the handlers.

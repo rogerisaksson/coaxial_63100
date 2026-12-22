@@ -10,7 +10,7 @@ from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_IMAG
                                     PORTED, QUAD_STREAMS, QUICK, REGISTRY, RENDER, REPLAYS, SCENARIOS, SE3_CORE,
                                     SE3_GRIP, SENSORLESS, SERVO_CORE, SETUP, SHIELD, SHTP_CORE, SIGHT, SIMULATED, SMART,
                                     SPREAD, STICTION, STRUCTURE, TERMS, THERMAL_APP, THERMAL_CORE, TICK, TUNE, VECTORIZED,
-                                    VERIFIED, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_KEYS, WAYFINDER, WBC, WBC_CORE, WIRE,
+                                    VERIFIED, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_KEYS, WAYFINDER, WBC, WBC_CORE, WIRE, WIRE_MAP,
                                     WORKFLOW, WORLD_CORE, WRENCH)
 from tools.dev.touches_cores import CORES
 from tools.dev.touches_drawn import DRAWN
@@ -203,10 +203,9 @@ TOUCHES = (
     ('host/tools/sim/quad_race.py',            QUADS + (QUAD_STREAMS,)),
     # BENCH: firmware in the main loop is what slows the board (the thermal
     # observer's per-poll ADC and SPI reads; a poll that lost a Modbus byte).
-    # The protocol's own number, which the host's is held to.
-    ('comms/inc/cmd.h',                        (WIRE, NATIVE, EMULATOR, CONFORMANCE, MCP, BENCH, BOARD_IMAGE)),
+    # The wire: its shapes, and the kept maps a change of them is held to (WIRE_MAP).
     ('comms/',                                 (WIRE, NATIVE, EMULATOR, CONFORMANCE, MCP,
-                                                BENCH)),
+                                                BENCH, WIRE_MAP)),
     ('board/src/board_mem.c',                  (BOARD_MEM, EMULATOR, CONFORMANCE)),
     ('board/',                                 (WIRE, NATIVE, NATIVE_BODY, NATIVE_HEAT, EMULATOR, CONFORMANCE,
                                                 MCP, PARITY, BENCH)),
@@ -220,10 +219,13 @@ TOUCHES = (
     # The acquisition engine is hardware-free like the observer, so the host
     # build covers it; the glue that reads the converter is board_daq.c and the
     # bench's, and the record's bytes cross the wire.
-    ('boot/',                                  (BOOT_CORE, BOOT_CLIENT, BOARD_IMAGE, STRUCTURE)),
+    ('boot/',                                  (BOOT_CORE, BOOT_CLIENT, BOARD_IMAGE, WIRE_MAP, STRUCTURE)),
     ('host/coaxial/devices/boot.py',           (BOOT, BOOT_CLIENT, BOARD_IMAGE, STRUCTURE)),
     # Which image a board runs, the question about it and the record of its loads.
     ('host/coaxial/devices/owning.py',         (BOARD_IMAGE, BOOT_CLIENT, STRUCTURE)),
+    # The wire's kept maps and what is laid of them.
+    ('host/tools/dev/wire_map',                (WIRE_MAP, STRUCTURE)),
+    ('host/coaxial/comm/since.py',             (WIRE_MAP, SIMULATED, WIRE, STRUCTURE)),
     ('host/coaxial/devices/images.py',         (BOARD_IMAGE, STRUCTURE)),
     ('host/coaxial/devices/baselines.py',      (BOARD_IMAGE, BOOT, STRUCTURE)),
     ('host/coaxial/devices/loads.py',          (BOARD_IMAGE, STRUCTURE)),
@@ -243,7 +245,7 @@ TOUCHES = (
     ('host/tools/notebooks/make_notebooks.py', (STRUCTURE,)),
     # A document can only break the docs index and the phrase table.
     ('docs/structure.py',                      (ATLAS, OLLAMA_RUNNER)),
-    ('docs/PROTOCOL_VERSIONS.md',              (OLLAMA_RUNNER, BOARD_IMAGE)),
+    ('docs/PROTOCOL_VERSIONS.md',              (OLLAMA_RUNNER, WIRE_MAP)),
     ('docs/',                                  (OLLAMA_RUNNER,)),
     ('CLAUDE.md',                              (OLLAMA_RUNNER,)),
     ('README.md',                              (OLLAMA_RUNNER,)),

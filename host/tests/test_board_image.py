@@ -3,12 +3,10 @@
 import contextlib
 import io
 import os
-import re
 import struct
 import sys
 import tempfile
 import zlib
-from pathlib import Path
 
 from test_boot_client import Bench
 from test_boot_core import CHUNK, SEAL_MAGIC, STORE_BASE, image, run
@@ -20,7 +18,6 @@ from coaxial.devices import baselines, boot, images, loads, owning
 from coaxial.devices.board import Board
 from coaxial.errors import RigError
 
-ROOT = Path(__file__).resolve().parents[2]
 #: The unit the desk's node answers as, and where an image's stamp is laid: past its header.
 UNIT, STAMP_AT = 3, 0x440
 #: The host's build as the suite names it: no tree of this checkout, so no ninja is asked of it.
@@ -269,37 +266,6 @@ def test_the_refusals(report, node):
                      and len(loads.history()) == recorded, refused)
 
 
-def test_one_definition(report, node):
-    """The host's protocol is the firmware's, the history's last row; an image states its own versions; the
-    board's preset is one rule."""
-    header = (ROOT / 'comms' / 'inc' / 'cmd.h').read_text(encoding='utf-8')
-    said = tuple(int(n) for part in ('MAJOR', 'MINOR') for n in re.findall(r'#define CMD_PROTO_%s (\d+)U' % part, header))
-    report.check('protocol.PROTO is cmd.h\'s CMD_PROTO_MAJOR.MINOR', said == protocol.PROTO, said)
-    history = (ROOT / 'docs' / 'PROTOCOL_VERSIONS.md').read_text(encoding='utf-8')
-    minors = [int(n) for n in re.findall(r'^\| (\d+) \|', history, re.M)]
-    report.check('docs/PROTOCOL_VERSIONS.md\'s last MINOR is the host\'s, none skipped',
-                 minors == list(range(1, protocol.PROTO[1] + 1)), minors[-3:])
-    report.check('the cut is of this MAJOR and no newer than the host',
-                 baselines.OLDEST[0] == protocol.PROTO[0] and baselines.OLDEST <= protocol.PROTO)
-    img = built((1, 6, 0), 'Dec 13 2031 23:10:49')
-    report.check('an image states its firmware in its header and its stamp in its body',
-                 (images.firmware_of(img), images.stamp_of(img)) == ('1.6.0', 'Dec 13 2031 23:10:49')
-                 and images.stamp_of(image(8 * CHUNK)) == images.UNKNOWN)
-    version = (ROOT / 'comms' / 'inc' / 'version.h').read_text(encoding='utf-8')
-    stated = (re.findall(r'FW_VERSION_STRING "([\d.]+)"', version) or [''])[0]
-    found = boot.host_image() if not os.environ.get(boot.IMAGE_ENV) else None
-    if found is not None and not owning.behind(found[0]):
-        report.check('this checkout\'s build states version.h\'s firmware, and a stamp',
-                     images.firmware_of(found[1]) == stated and images.stamp_of(found[1]) != images.UNKNOWN,
-                     '%s %s' % (images.firmware_of(found[1]), images.stamp_of(found[1])))
-        report.check('an open means the board\'s preset where it is built: %s' % baselines.PRESET,
-                     found[0].parent.name == baselines.PRESET
-                     or not (boot.BUILD / baselines.PRESET / baselines.APP_ELF).exists(), found[0])
-    report.check('every baseline is of a protocol this host speaks, oldest first, named once',
-                 all(images.spoken(row.proto) for row in baselines.BASELINES)
-                 and len({row.name for row in baselines.BASELINES}) == len(baselines.BASELINES))
-
-
 def test_the_terminals_question(report, node):
     """The terminal's question: the keys' answers, a bare Enter the one that programs nothing, the kitty
     protocol's sequences decoded as the views' reader decodes them, and nobody asked where no terminal is."""
@@ -359,7 +325,7 @@ def test_the_terminals_question(report, node):
 
 
 ROSTER = (test_yes_loads_the_build, test_baseline_keeps_a_supported_one, test_baseline_loads_the_newest,
-          test_no_and_nobody, test_the_verdicts, test_the_refusals, test_one_definition, test_the_terminals_question)
+          test_no_and_nobody, test_the_verdicts, test_the_refusals, test_the_terminals_question)
 
 
 if __name__ == '__main__':

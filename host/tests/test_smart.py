@@ -150,7 +150,7 @@ def test_smart_selection(report):
                  'joins at %d %%' % table.LIVE_FROM)
 
     quarter = {*table.STRUCTURES, table.MODBUS_CORE, table.SHTP_CORE, 'test_simulated.py', table.DRIVE_CORE, table.DRIVE_OBSERVER, table.FILTER_CORE, table.THERMAL_CORE, table.THERMAL_APP, table.BOOT_CORE,
-               table.BOOT_CLIENT, table.BOARD_IMAGE, table.CTRL_CORE, table.WORLD_CORE, table.SERVO_CORE, table.WIRE, table.SENSORLESS, table.DAQ_API, table.CONTROLLER, table.GYNOID,
+               table.BOOT_CLIENT, table.BOARD_IMAGE, table.WIRE_MAP, table.CTRL_CORE, table.WORLD_CORE, table.SERVO_CORE, table.WIRE, table.SENSORLESS, table.DAQ_API, table.CONTROLLER, table.GYNOID,
                table.SIGHT, table.CAMERA, table.GAZE, table.REACH, table.TERMS, table.GVS, table.REPLAYS, table.SCENARIOS, table.WBC, table.WBC_CORE, table.CHAIN, table.LEAP, table.WASD, table.TURN_ENTRY,
                table.ORTHO, table.POSTURES, table.FOURS, table.GROUNDWORK, table.SUBSTRATE, table.CRAWL, table.BEDSIDE, table.VAULT, table.BALLISTIC, table.DSP, table.KERNEL, table.SHIELD, table.WAYFINDER, table.SAYS, table.INTROSPECT,
                table.GATE, table.TUNE, table.FLOOR, table.SITUATION, table.BUSES, table.WRENCH, table.SYSID, table.SYSID_LIVE, table.WEAR, table.ERRANDS, table.DOCKS, table.CHAIR_SEATED, table.MOVE_HANDOVER, table.ENGRAMS, table.HOTSWAP, table.CYCLIC, table.QUAD, table.QUAD_PULL,

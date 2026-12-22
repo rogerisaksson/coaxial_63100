@@ -96,7 +96,7 @@ def test_generated_files_name_their_tools(r):
     every tracked file saying so is one of theirs: the generators' outputs and the notices, one set."""
     from machine.body import mechatronics
     from tools.cores import defaults, footprint, libm, manifest, model, reach, terms, vectorized
-    from tools.dev import ci, cover, misra, misra_builds, pinned, stacked, suite_names, token_budget, typed
+    from tools.dev import ci, cover, misra, misra_builds, pinned, stacked, suite_names, token_budget, typed, wire_map
     from tools.render import hosed, pelvis_held, weighed
     from tools.sim import bom, dimensions, legload
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -111,6 +111,7 @@ def test_generated_files_name_their_tools(r):
     outputs.update(dict.fromkeys(weighed.outputs(), weighed))
     outputs.update(dict.fromkeys(pelvis_held.outputs(), pelvis_held))
     outputs.update(dict.fromkeys(legload.outputs(), legload))
+    outputs.update(dict.fromkeys(wire_map.outputs(), wire_map))
 
     def key(path):
         return os.path.normcase(os.path.relpath(os.path.abspath(path), REPO)).replace(os.sep, '/')

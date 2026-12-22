@@ -20,7 +20,7 @@ from tools.dev.suites_named import (AERO_CORE, AFFORD, ATLAS, BALLISTIC, BEDSIDE
                                     THERMAL_APP, THERMAL_CORE, TICK, TUNE, VAULT, VECTORIZED, VERIFIED, VIEWS_BUILT,
                                     VIEWS_CLOTHES, VIEWS_DEMO, VIEWS_FLYING, VIEWS_INSET, VIEWS_QUAD,
                                     VIEWS_TERMINAL,
-                                    VIEWS_QUAD_FLIGHT, VIEWS_SEGMENTS, WASD, WAYFINDER, WBC, WBC_CORE, WEAR, WIRE,
+                                    VIEWS_QUAD_FLIGHT, VIEWS_SEGMENTS, WASD, WAYFINDER, WBC, WBC_CORE, WEAR, WIRE, WIRE_MAP,
                                     WIRE_REQUESTS, WIRE_SHAPES, WORKFLOW, WORLD_CORE, WRENCH)
 from tools.dev.suites_views import VIEWS      # every live view's suite, a file a subject
 
@@ -64,7 +64,7 @@ QUADS = (QUAD, QUAD_COURSE, VIEWS_QUAD, QUAD_PULL, SWEEP, VIEWS_QUAD_FLIGHT,
 
 DEFAULT_SUITES = (STRUCTURES + (MODBUS_CORE, SHTP_CORE, DRIVE_CORE, DRIVE_OBSERVER, FILTER_CORE, THERMAL_CORE, THERMAL_APP,
                                 DAQ_CORE, BOARD_MEM,
-                                BOOT_CORE, BOOT_CLIENT, BOARD_IMAGE,
+                                BOOT_CORE, BOOT_CLIENT, BOARD_IMAGE, WIRE_MAP,
                    CTRL_CORE, WORLD_CORE, SERVO_CORE, WIRE, NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, EMULATOR,
                    SENSORLESS,
                    BROKER, DAQ_API, CONTROLLER, GYNOID, SIGHT, CAMERA, GAZE, REACH, TERMS, GVS, REPLAYS, SCENARIOS, WBC,
@@ -156,6 +156,8 @@ JOINS = (
     (20, BOOT_CLIENT),
     # The image question on the same core: which image a board runs, and what each answer does to it.
     (20, BOARD_IMAGE),
+    # The revisions' rule on the wire's kept maps: a reader of the C and a second.
+    (20, WIRE_MAP),
     (20, CTRL_CORE),
     (20, WORLD_CORE),
     (20, SERVO_CORE),
