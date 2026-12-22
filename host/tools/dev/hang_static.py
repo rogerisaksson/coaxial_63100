@@ -28,7 +28,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import HOST, REPO
-from tools.dev import hang_forks, hot_static, leak_audit
+from tools.dev import hang_forks, hot_static, leak_audit, within
 
 #: Directories skipped during Python static traversal.
 PY_SKIP = frozenset({'__pycache__', '.git', 'build', 'dist', '.venv', 'venv', '.pytest_cache'})
@@ -257,7 +257,7 @@ def _hs_scan_py_file(path):
     """Run all Python static hang/deadlock rules on one file; return `(hits, lock_edges)`."""
     try:
         with open(path, encoding='utf-8', errors='replace') as handle:
-            return scan_py(os.path.relpath(path, REPO).replace('\\', '/'), handle.read())
+            return scan_py(within.named(path, REPO), handle.read())
     except OSError:
         return [], []
 
@@ -346,7 +346,7 @@ def _hs_scan_c_file(path):
     """Scan one C11 file for unsigned underflow loops, if-cond_wait, and unguarded spin loops."""
     try:
         with open(path, encoding='utf-8', errors='replace') as handle:
-            return scan_c(os.path.relpath(path, REPO).replace('\\', '/'), handle.read())
+            return scan_c(within.named(path, REPO), handle.read())
     except OSError:
         return []
 

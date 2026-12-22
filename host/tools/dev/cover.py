@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools import REPO
 from tools.cores.build import OUT
 from tools.cores.compiler import find_cc
+from tools.dev import within
 from tools.dev.readme import MARKS, RESULTS
 from tools.dev.suites import ROOT
 from tools.dev.verified import RUN_TESTS
@@ -137,7 +138,7 @@ def gcov_json(gcov, notes, cwd, decided=None):
     out = []
     for line in got.stdout.splitlines():
         for record in json.loads(line)['files'] if line.startswith('{') else ():
-            source = os.path.relpath(os.path.join(cwd, record['file']), REPO).replace('\\', '/')
+            source = within.named(os.path.join(cwd, record['file']), REPO)
             out.append((source, {entry['line_number']: entry['count'] for entry in record['lines']}))
             if decided is not None:
                 _conditions(decided.setdefault(source, {}), record['lines'])

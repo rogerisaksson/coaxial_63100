@@ -126,6 +126,14 @@ def _check_a_condition_is_shown_to_decide(report):
         subprocess.run([os.path.join(top, 't.exe')], cwd=top, check=True)
         seen = {}
         cover.gcov_json(cover.gcov_tool(cc), 't.gcda', top, seen)
+    import ntpath
+    import posixpath
+    from tools.dev import within
+    names = [within.named(*told) for told in ((r'C:\Temp\t.c', r'D:\a\tree', ntpath), (r'D:\a\tree\wbc\x.c', r'D:\a\tree', ntpath),
+                                              (r'D:\a\tree2\x.c', r'D:\a\tree', ntpath), ('/tmp/t.c', '/a/tree', posixpath),
+                                              ('/a/tree/wbc/x.c', '/a/tree', posixpath))]
+    report.check("a file is named from the repository where it lies in it, whole elsewhere - on another drive too, "
+                 "where a runner's TEMP is", names == ['C:/Temp/t.c', 'wbc/x.c', 'D:/a/tree2/x.c', '/tmp/t.c', 'wbc/x.c'], names)
     shown = [v for rows in seen.values() for v in rows.values()]
     missed = sorted(k for rows in seen.values() for k, v in rows.items() if not v)
     report.check("a decision's six outcomes read, five shown to decide, the third condition's true not",
