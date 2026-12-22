@@ -62,41 +62,45 @@
   (task_constraints
     (maintain_altitude 8.0m)))
 
-; The quad's own deck, flat out: room under the discs to lean whole, the paces the pull's.
+; The quad's own deck, flat out, the paces the pull's: every figure is entered, flown and left on it. The deck's
+; height is the floor's mark, 0.10 m, the most a figure's lowest point - a disc's rim, the frame turned - comes under its
+; entry, and a margin: 0.39 m under in the split-S's catch, 0.30 rolled, 0.38 banked up the corkscrew, 0.02 m of
+; deviation over 60 flights in every air on the instruments (`tools/sim/decked.py`), and 0.48 m under on the
+; heavy frame, the most of the frames this text flies; 0.12 m over that.
 (defstunt deck
-  (base hover) (height 1.5m) (pace 12.0m_s) (lean 30.0m_s2))
+  (base hover) (height 0.7m) (pace 12.0m_s) (lean 30.0m_s2))
 
 ; The quad's orbit at 10 m/s round 4.5 m, 2.3 g: a turn of 2.2 rad/s, inside what the discs' drag yaws the quad
 ; by (`solved`: the yaw loop's authority, 4.3 1/s, over the motion's share); round to the right, the height
-; pole behind on the left 3 m off the circle.
+; pole behind on the left 3 m off the circle; on the deck, its discs' rims 0.33 m under it.
 (defstunt orbit
-  (base deck) (height 2.0m) (pace 4.0m_s) (slide -10.0m_s) (turn 127.3deg_s) (home 0.0))
+  (base deck) (pace 4.0m_s) (slide -10.0m_s) (turn 127.3deg_s) (home 0.0))
 
 ; A turn on the spot as fast as the discs' drag turns the quad: 140 deg/s, under the yaw loop's authority.
 (defstunt pirouette
   (base hover) (turn 140.0deg_s))
 
-; The orbit climbed to the top over a lap, 2 m/s up: at the deck's pace the quad overshot the top 0.9 m.
+; The orbit climbed to the top over a lap, 2.5 m of it, 2 m/s up: at the deck's pace the quad overshot the top 0.9 m.
 (defstunt corkscrew
-  (base orbit) (height 4.5m) (pace 2.0m_s))
+  (base orbit) (height 3.2m) (pace 2.0m_s))
 
-; The way back down round to the left to 0.75 m, 5 m/s round 2.5 m, 45 degrees banked and leant no further than
-; 51: a circle that side as wide as the orbit's clips the pole, and spent above 2 m on its way down the quad came
-; down 3-4 cm under the stop's mark.
+; The way back round to the left on the deck, 5 m/s round 2.5 m, 45 degrees banked and leant no further than
+; 51: a circle that side as wide as the orbit's clips the pole.
 (defstunt unwind
-  (base orbit) (pace 2.0m_s) (lean 12.0m_s2) (slide 5.0m_s) (turn -114.6deg_s) (height 0.75m))
+  (base orbit) (pace 2.0m_s) (lean 12.0m_s2) (slide 5.0m_s) (turn -114.6deg_s))
 
-; The quad's turns over tossed from and caught at 3 m, leant whole between them, a catch's corrections within
+; The quad's turns over begun from and caught on the deck, leant whole between them, a catch's corrections within
 ; 39 degrees.
 (defstunt high
-  (base deck) (height 3.0m))
+  (base deck))
 
 (defstunt catch
   (base high) (lean 8.0m_s2))
 
-(defstunt pop
-  (base high) (height 3.8m) (pace 8.0m_s))
-
+; A figure's toss: up at 12 m/s^2 for the card's seconds, the speed that brings the figure back to the deck as its
+; turns end. A half turn and its way back take 0.14 s of it and top 1.1 m over the deck; the cube's four take 0.34 s
+; and top 2.95 m - tossed 0.26 s it came 1.27 m under its entry, 0.38 s it topped 3.2 m. A whole turn takes none:
+; tossed, it ended still climbing 1.9 m/s and topped 1.8 m over its entry.
 (defstunt toss
   (base sky) (pace 12.0m_s))
 
@@ -124,8 +128,8 @@
 (defstunt cube_flip
   (base high) (flip 1.5) (kept 0.35))
 
-; A split-S on no thrust: a half roll onto the quad's back, then half a loop down on the throttle cut (`kept` 0)
-; turning away from the pole, caught upright on the deck 1.5 m up.
+; A split-S on no thrust: tossed, a half roll onto the quad's back, then half a loop down on the throttle cut
+; (`kept` 0) turning away from the pole, caught upright on the deck it left.
 (defstunt split_s
   (base deck) (flip 1.0) (kept 0.0))
 
@@ -146,18 +150,17 @@
   (stage flick (stunt half_flip) (duration 0.3333s) (ramp 0.0s))
   (stage rewind (stunt rewind) (duration 0.3333s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
-  (stage snap (stunt pop) (duration 0.22s) (ramp 0.0s))
+  (stage snap (stunt toss) (duration 0.34s) (ramp 0.0s))
   (stage cube-roll (stunt cube_roll) (duration 0.3333s) (ramp 0.0s))
   (stage cube-flip (stunt cube_flip) (duration 0.3333s) (ramp 0.0s))
   (stage cube-roll (stunt cube_roll) (duration 0.3333s) (ramp 0.0s))
   (stage cube-flip (stunt cube_flip) (duration 0.3333s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
-  (stage toss (stunt pop) (duration 0.3s) (ramp 0.0s))
   (stage roll (stunt deck_roll) (duration 0.4s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
-  (stage toss (stunt pop) (duration 0.3s) (ramp 0.0s))
   (stage flip (stunt flip) (duration 0.4s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage eject (stunt toss) (duration 0.14s) (ramp 0.0s))
   (stage split-roll (stunt half_roll) (duration 0.3333s) (ramp 0.0s))
   (stage split-s (stunt split_s) (duration 0.5s) (ramp 0.0s))
   (stage catch (stunt low_catch) (duration 0.3s) (ramp 0.0s) (gate held))

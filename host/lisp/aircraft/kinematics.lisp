@@ -27,9 +27,9 @@
 (defblock oscillator heli_3d_tictoc
   (tictoc_frequency 2.5Hz))
 
-; The quad's figures climb to 4.5 m: its corkscrew's top, over the deck its flips are caught on.
+; The quad's figures climb to 3.2 m: its corkscrew's top, a lap's climb over the deck its flips are caught on.
 (defblock envelope quad_flat_top
-  (top_height 4.5m))
+  (top_height 3.2m))
 
 ; A figure's thrust a share of what keeps its height through its turns (`kept`): 0 flies it on no thrust.
 ; A row comes round to the world's heading `face` by its share `facing` (1: whatever turned it before).

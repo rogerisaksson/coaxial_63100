@@ -8,7 +8,7 @@ import sys
 from tools.dev.focus import chosen
 import quad_course_kit as kit
 import quad_freestyle_kit as freestyle
-from quad_freestyle_kit import test_a_line_ends_itself
+from quad_freestyle_kit import test_a_line_ends_itself, test_its_figures_keep_the_deck
 from views_kit import Report
 
 
@@ -349,7 +349,7 @@ def test_it_holds_in_wind(report):
 
 
 ROSTER = (test_the_flight_stops_at_its_mark, test_its_figures_are_flown, test_spent_it_comes_down,
-          test_a_line_ends_itself, test_its_pack, test_its_air, test_it_holds_in_wind)
+          test_a_line_ends_itself, test_its_figures_keep_the_deck, test_its_pack, test_its_air, test_it_holds_in_wind)
 
 
 def main(argv=None):

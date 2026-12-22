@@ -45,6 +45,55 @@ def check_routine_catches(report, got, high, deck_h):
                      % (max(over[1]), max(catch[1]), catch[1][-1], catch[4]['h'], off_spot))
 
 
+#: The seeds an air is flown from, and a knock down as a stage begins, m/s: an impulse of the frame's mass by it,
+#: at the card's lowest point - the split-S's catch, the fifth - and at a turn begun on the deck.
+DECK_SEEDS, KNOCK_M_S, KNOCKS = (1, 2, 3), 1.0, (('catch', 5), ('roll', 1))
+#: The stages flown on the deck, the card's own stop over the floor, and the most a figure tops the deck by, m:
+#: the cube's four half turns tossed 0.34 s, 2.97 m over 60 flights.
+DECKED = ('orbit', 'corkscrew', 'home', 'eject', 'flick', 'rewind', 'catch', 'snap', 'cube-roll', 'cube-flip',
+          'roll', 'flip', 'split-roll', 'split-s', 'unwind', 'level')
+STOPS, DECK_TOP_M = ('burn', 'hold'), 3.2
+
+
+def test_its_figures_keep_the_deck(report):
+    """The card in every air from DECK_SEEDS on its instruments (`tools.sim.decked`), a process a flight: nothing
+    struck and every flight landed; no point of the frame - a disc's rim as it is turned - under the floor's mark in
+    a figure, nor on the floor in the burn's stop; every figure begun from and caught on the deck, none topping it
+    DECK_TOP_M; and the same knocked KNOCK_M_S down at its lowest point and as a turn begins."""
+    from machine.aircraft import quad, weather
+    from tools.sim import decked
+    plain = [('quad', air, seed) for air in weather.AIR for seed in DECK_SEEDS]
+    hard = [('quad', 'gusty', seed, name, turn, KNOCK_M_S) for name, turn in KNOCKS for seed in DECK_SEEDS[:2]]
+    got = decked.flights(plain + hard)
+    flown, knocked = got[:len(plain)], got[len(plain):]
+    deck, mark = quad.STUNTS['deck']['height'], quad.FLOOR_M
+    bad = [(f['air'], f['seed'], f['hit'] or 'not landed') for f in got if f['hit'] or not f['landed']]
+    report.check('%d flights in %d airs, %d of them knocked %.0f m/s down: nothing struck, every one landed'
+                 % (len(got), len(weather.AIR), len(knocked), KNOCK_M_S), not bad, str(bad[:4]) if bad else 'all')
+
+    def least(flights, names):
+        return min((row['low'] for f in flights for row in f['rows'] if row['name'] in names), default=math.nan)
+    low, stop = least(flown, DECKED), least(flown, STOPS)
+    report.check("no point of the frame under the floor's mark, %.2f m, in a figure; the burn's stop 2 cm and more "
+                 'clear of the floor' % mark, low >= mark and stop >= 0.02,
+                 'the lowest %.3f m in a figure, %.3f m in the stop' % (low, stop))
+    caught = [row for f in flown for row in f['rows'] if row['name'] == 'catch']
+    begun = [row for f in flown for row in f['rows'] if row['name'] in ('eject', 'snap', 'roll', 'flip')]
+    top = max((row['hmax'] for f in flown for row in f['rows'] if row['name'] in DECKED), default=math.nan)
+    report.check('every figure begun within 5 cm of the deck, %.2f m, and caught there; none tops it by %.1f m'
+                 % (deck, DECK_TOP_M),
+                 bool(caught) and bool(begun) and max(abs(row['h0'] - deck) for row in begun) <= 0.05
+                 and max(abs(row['hend'] - deck) for row in caught) <= 0.05 and top <= deck + DECK_TOP_M,
+                 'begun %.2f-%.2f m, caught %.2f-%.2f m, the top %.2f m' % (
+                     min((row['h0'] for row in begun), default=math.nan),
+                     max((row['h0'] for row in begun), default=math.nan),
+                     min((row['hend'] for row in caught), default=math.nan),
+                     max((row['hend'] for row in caught), default=math.nan), top))
+    hit = least(knocked, DECKED)
+    report.check("knocked down as the split-S's catch and as a roll begin: no point under the floor's mark",
+                 hit >= mark, 'the lowest %.3f m' % hit)
+
+
 def test_a_line_ends_itself(report):
     """A routine's card with a row that gives its own (`aerobatics.fly`): spent, a figure's row
     leaves for its flight's way down - not the card's first, nor on it the next flight's -; the

@@ -345,7 +345,9 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, *, spool=(0
     rate, turned = turns.slewed(law, math.radians(row['turn']), 1.0 - row['home'], lined(row, vel),
                                 most / max(math.hypot(float(vel[0]), float(vel[2])), 1e-9), TURN_A, dt)
     law['heading'] = turns.headed(aligned, rate, dt)
-    up_pull, law['doing'] = climb(row, frame['h'], frame['v'], reach - quad.GRAVITY, spool, dt)
+    # a fall's brake is led by the axis's own turn back up: leant into a wind it was braked late, onto the skids
+    led = (spool[0] + float(law['doing'] is not None) * turns.righted(axis[1], FORCE_W), spool[1])
+    up_pull, law['doing'] = climb(row, frame['h'], frame['v'], reach - quad.GRAVITY, led, dt)
     light = row['light'] * quad.GRAVITY + float(law['doing'] == FALL) * min(
         1.5 * quad.GRAVITY, FALL_DRAG_SHARE * KD * max(0.0, float(frame['v'])))
     along = lean(law, row, frame['at'], vel, dt, most)

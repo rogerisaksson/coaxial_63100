@@ -56,6 +56,11 @@ def forced(law, raw_want, dt, reach):
     return want, w_rate, a_rate
 
 
+def righted(up, most_w):
+    """The seconds a force axis `up` of the way up (its cosine off up) takes back up at `most_w`, rad/s: a brake's lead."""
+    return libm.arccos(max(-1.0, min(1.0, up))) / most_w
+
+
 def stopping(axis, spin_p, sp_norm, brake):
     """Where `axis`, a unit vector turning at `spin_p` (`sp_norm` its size), rad/s, stops braked at `brake`, rad/s^2."""
     h_st = min(1.0, 0.25 * sp_norm * sp_norm / brake)

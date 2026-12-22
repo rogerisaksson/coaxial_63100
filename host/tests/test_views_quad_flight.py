@@ -138,11 +138,11 @@ def test_a_late_pass_is_its_steps(report):
                  count == 2 and abs(owed - 0.01) < 1e-12 and view.steps(0.019)[0] == 0,
                  '%d and %.3f s owed, %d' % (count, owed, view.steps(0.019)[0]))
     # The page's card sweeps past the spectator first, 14 s.
-    rows, flight = flown(48.0, lambda flight: flight['stage'] == 'toss')
+    rows, flight = flown(48.0, lambda flight: flight['stage'] == 'roll')
     hard = [r for r in rows if r[0] in ('corkscrew', 'home')]
     report.check('passes of 50 ms: the corkscrew on three fifths of the rotors\' pull and more, '
                  'home held in its seconds, nothing struck',
-                 flight['stage'] == 'toss' and rows[-1][1] <= 43.0 and not flight['crashes']
+                 flight['stage'] == 'roll' and rows[-1][1] <= 43.0 and not flight['crashes']
                  and min(r[2] for r in hard) >= 0.6,
                  '%s at %.1f s; %.0f %% of their pull at the least, %.1f A at the most' % (
                      flight['stage'], rows[-1][1],
