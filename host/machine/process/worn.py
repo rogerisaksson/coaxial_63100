@@ -11,6 +11,7 @@ after its window shut, not when its last part ran: the same pass here and apart,
     if worn.put(y, tau): worn.shut(at)      # a pass's edge array and drives' torques; a window whole at `at`
     told = worn.due(at, g)                  # a part a pass; at its landing the robot's load laid: `wear.told`, else None
 """
+import copy
 import os
 import queue
 import sys
@@ -27,6 +28,8 @@ LAND = 500
 #: A ring's row: the robot's edge array, then its drives' torques.
 WIDTH = edge.SENSED + len(JOINTS)
 ASIDE_CLOSE_S = 0.2
+#: What a read moves of a wear (`wear.step`, `wear.boxed`, `wear.torso_loading`): put back after a rehearsal.
+MOVED = ('z', 'P', 'hours', 'residual', 'read', 'zero', 'boxes', 'box_n', 'torso')
 
 
 def _steps(dt):
@@ -125,6 +128,16 @@ def _read(w, ys, taus, dt):
     return wear.deltas(w)
 
 
+def _rehearsed(w, ys, taus, dt):
+    """A window read and nothing of it kept: a process's first read is its slowest, 264 to 268 ms against 180 to 212
+    for those after it, its kernels' and arrays' first use in it."""
+    was = {k: copy.deepcopy(w[k]) for k in MOVED}
+    try:
+        sysid.done(_read(w, ys, taus, dt))
+    finally:
+        w.update(was)
+
+
 class Here:
 
     """The robot's wear's windows in its loop's process: a window's parts one a pass, its load laid at
@@ -203,6 +216,7 @@ class Apart(Here):
         try:
             super().__init__(dt, ring)
             self.aside, self.answers, self.asked, self.flight = aside.Aside('machine.process.worn', 'its wear'), None, 0, None
+            self.rehearsed = False
         except BaseException:
             ring.close()
             raise
@@ -226,6 +240,14 @@ class Apart(Here):
     def ready(self):
         """Wait until the wear process has laid its body and warmed its kernels."""
         self._heard(block=True)
+
+    def put(self, y, tau):
+        whole = super().put(y, tau)
+        if not self.rehearsed and self.aside is not None and self.ring.n == LAND:
+            # its process reads the first window's rows so far and keeps nothing: its first read is not a landing's
+            self.rehearsed = True
+            self._ask(('rehearse', self.ring.start, self.ring.n))
+        return whole
 
     def shut(self, at):
         self._heard(block=False)
@@ -333,6 +355,9 @@ def main():
         if w is None:
             return False
         ys, taus = kept['ring'].window(ask[1], ask[2])
+        if ask[0] == 'rehearse':
+            _rehearsed(w, ys, taus, kept['dt'])
+            return True
         moved = sysid.done(_read(w, ys, taus, kept['dt']))
         wear.landed(w, moved)
         return moved, wear.told(w)
