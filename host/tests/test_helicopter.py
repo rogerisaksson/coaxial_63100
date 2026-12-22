@@ -7,6 +7,7 @@ from rich.console import Console
 from tools.dev.focus import chosen
 from machine.aircraft import aerobat, aerobatics, aerokin, aerolisp, course, grounds, helicopter, ornithopter, pull, quad, weather
 from views_kit import Report, ansi_plain
+from rotary_kit import test_rotary_lqr_step_and_gust, test_rotary_overshoot_and_speed, test_the_cards_keep_their_decks
 
 
 def test_helicopter_stunt_routine(report):
@@ -341,18 +342,6 @@ def test_helicopter_streams(report):
                  and rcpg['nose'] == -3.0 and rows[5]['pace'] == 100.0)
 
 
-def test_rotary_overshoot_and_speed(report):
-    """Quad, helicopter and ornithopter exit turns, brake and reverse with minimal overshoot and full speed."""
-    from aero_kit import check_rotary_overshoot_and_speed
-    check_rotary_overshoot_and_speed(report)
-
-
-def test_rotary_lqr_step_and_gust(report):
-    """CARE LQR hold drives fast overshoot-free 4 m steps and holds gusty hover tightly across rotary crafts."""
-    from aero_kit import check_rotary_lqr_hold
-    check_rotary_lqr_hold(report)
-
-
 ROSTER = (
     test_lisp_manifests_and_validation,
     test_helicopter_stunt_routine,
@@ -361,6 +350,7 @@ ROSTER = (
     test_helicopter_course_laps,
     test_rotary_overshoot_and_speed,
     test_rotary_lqr_step_and_gust,
+    test_the_cards_keep_their_decks,
     test_helicopter_boards_and_view,
 )
 

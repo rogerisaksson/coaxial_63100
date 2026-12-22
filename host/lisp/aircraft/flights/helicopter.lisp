@@ -100,29 +100,32 @@
 
 ; The helicopter's own bases, a 3D machine's: room under the disc to lean whole on its orbits, the paces its pull's;
 ; its hover held on the arena's lean - leant 3 g, the hover after the sweep whipped the head round at 1 555 deg/s.
+; Every figure is entered, flown and left on one deck, a metre up: the floor's mark, 0.10 m, the most a figure's
+; lowest point - the disc's tip or the tail, the frame turned - comes under its height, 0.75 m in the double flip
+; and 0.72 m smacked, 0.02 m of deviation over 80 flights in every air (`tools/sim/decked.py`), and 0.15 m over.
 (defstunt hover
-  (base hover) (height 1.5m) (pace 12.0m_s))
+  (base hover) (height 1.0m) (pace 12.0m_s))
 
 (defstunt orbit
-  (base hover) (height 2.0m) (lean 30.0m_s2) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S) (home 0.0))
+  (base hover) (height 1.0m) (lean 30.0m_s2) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S) (home 0.0))
 
 (defstunt high
-  (base hover) (height 1.5m))
+  (base hover) (height 1.0m))
 
 (defstunt catch
   (base high) (lean 8.0m_s2))
 
 (defstunt catch_high
-  (base catch) (height 3.0m))
+  (base catch) (height 1.0m))
 
 (defstunt pirouette
   (base hover) (turn PIRO_TURN_DEG_S))
 
 (defstunt funnel
-  (base orbit) (height 2.0m) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S))
+  (base orbit) (height 1.0m) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S))
 
 (defstunt spiral
-  (base funnel) (height 3.0m))
+  (base funnel) (height 2.0m))
 
 (defstunt flip_in
   (base high) (flip -0.5) (nose -1.0))
@@ -131,11 +134,13 @@
 (defstunt snap_in
   (base flip_in) (flip -2.0))
 
+; Inverted over the floor: its disc 0.16 m off it at the least over 80 flights; asked 0.20 m the disc came to
+; 0.08 m, under the floor's mark.
 (defstunt inverted
-  (base high) (nose -1.0) (height 0.2m))
+  (base high) (nose -1.0) (height 0.25m))
 
 (defstunt inv_piro
-  (base inverted) (turn PIRO_TURN_DEG_S) (height 1.5m) (pace 4.0m_s))
+  (base inverted) (turn PIRO_TURN_DEG_S) (height 1.0m) (pace 4.0m_s))
 
 ; The deck-line: flipped inverted high, an inverted hurricane round the funnel's circle a metre up, smacked to a stand
 ; inverted - a free stop, braked at 4.5 g, the frame stood up into it -, side-on tic-tocs, a half piro-flip scooped
@@ -147,10 +152,10 @@
   (base hurricane) (slide 0.0m_s) (turn 0.0deg_s) (speed 0.0m_s) (lined 0.0) (lean 45.0m_s2))
 
 (defstunt side_toc
-  (base high) (nose -3.0) (height 1.2m))
+  (base high) (nose -3.0) (height 1.0m))
 
 (defstunt scoop
-  (base high) (flip -2.0) (turn PIRO_TURN_DEG_S) (height 1.2m))
+  (base high) (flip -2.0) (turn PIRO_TURN_DEG_S) (height 1.0m))
 
 (defstunt chaos
   (base high) (nose -2.0) (turn PIRO_TURN_DEG_S) (height 1.0m))
@@ -161,7 +166,7 @@
   (base hurricane) (slide 0.0m_s) (speed -9.0m_s) (turn 171.9deg_s))
 
 (defstunt piro_flips
-  (base high) (flip -2.0) (turn PIRO_TURN_DEG_S) (height 1.2m))
+  (base high) (flip -2.0) (turn PIRO_TURN_DEG_S) (height 1.0m))
 
 (defstunt punch
   (base high) (height 8.0m) (pace 12.0m_s))
@@ -170,20 +175,20 @@
   (base punch) (turn 540.0deg_s))
 
 (defstunt tictoc
-  (base high) (nose -2.0) (height 1.5m))
+  (base high) (nose -2.0) (height 1.0m))
 
 (defstunt piro_flip
-  (base high) (flip -1.6) (turn PIRO_TURN_DEG_S) (height 1.5m))
+  (base high) (flip -1.6) (turn PIRO_TURN_DEG_S) (height 1.0m))
 
 ; The head at a 3D machine's speed turns the figures at its pace: three turns a second, a roll in a third of one.
 (defstunt snap_roll
   (base high) (roll 3.0))
 
 (defstunt snap_double_flip
-  (base high) (height 3.0m) (flip -3.0))
+  (base high) (height 1.0m) (flip -3.0))
 
 (defstunt snap_double_roll
-  (base high) (height 3.0m) (roll 3.0))
+  (base high) (height 1.0m) (roll 3.0))
 
 (defroutine helicopter_3d
   (stage idle (stunt down) (duration 2.0s) (ramp 0.0s) (gate fit))
