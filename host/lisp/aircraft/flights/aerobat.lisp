@@ -101,8 +101,10 @@
 (defstunt hover
   (base hover) (height 0.579m))
 
+; The waterfall's and the snap roll's height: a waterfall comes 2.63 m under its entry on the heavy frame, 0.06 m of
+; deviation over 160 flights in every air (`tools/sim/decked.py`), its catch 0.67 m off the floor at the least.
 (defstunt high
-  (base high) (height 6.0m))
+  (base high) (height 3.6m))
 
 (defstunt torque_roll
   (base hover) (turn 220.0deg_s))
@@ -111,7 +113,7 @@
   (base orbit) (height 0.9m) (slide 2.0m_s) (turn FUNNEL_TURN_DEG_S))
 
 (defstunt climbing_harrier
-  (base knife_circle) (height 4.5m) (pace 2.0m_s))
+  (base knife_circle) (height 2.5m) (pace 2.0m_s))
 
 (defstunt waterfall
   (base high) (nose -2.0))
@@ -132,9 +134,11 @@
 
 ; The XA line's high-speed half: a dash down the runway at 18 m/s, a rifle roll - two turns in 1.3 s, 655 deg/s at
 ; the most, all the ailerons give at 20 m/s (asked three in a second, 1.8 turned and left the aerobat on its back) -
-; and snapped to the wall: stopped dead, pitched 85 degrees up onto its prop in 9 m.
+; and snapped to the wall: stopped dead, pitched 85 degrees up onto its prop in 9 m. The line's height is the wall's:
+; pitched up, the tail comes 1.66 m under the wall's entry on the heavy frame, 0.05 m of deviation over 160 flights
+; in every air, 0.42 m off the floor at the least.
 (defstunt dash
-  (base hover) (height 4.0m) (pace 5.0m_s) (speed 18.0m_s) (lean 147.15m_s2) (home 0.0) (lined 0.0))
+  (base hover) (height 2.2m) (pace 5.0m_s) (speed 18.0m_s) (lean 147.15m_s2) (home 0.0) (lined 0.0))
 
 (defstunt rifle_roll
   (base dash) (roll 1.5))
@@ -145,7 +149,7 @@
 ; The tumble line's half off the wall, on the aerobat's prop: a lomcevak - a flip, a roll and a turn at once -, a
 ; hang, a punch straight up and a pop over the top on the throttle cut (`kept` 0), caught and flown home.
 (defstunt lomcevak
-  (base wall) (height 6.0m) (flip -1.0) (roll 1.0) (turn 360.0deg_s))
+  (base wall) (height 4.2m) (flip -1.0) (roll 1.0) (turn 360.0deg_s))
 
 (defstunt pop_up
   (base wall) (height 12.0m) (pace 12.0m_s))
@@ -154,7 +158,8 @@
   (base pop_up) (flip -1.0) (kept 0.0))
 
 ; The tumble line's end off the pop: dropped onto the prop at 2.5 m, a 3D box turn - half a round in half a second -,
-; a low inverted harrier back down the runway - 7.6 m/s at a metre, the prop 38 degrees up, off 10 m it ran 12 m/s -,
+; an inverted harrier back down the runway - 7.6 m/s, the prop 38 degrees up, off 10 m it ran 12 m/s; asked a
+; metre it struck the floor in 4 flights of 80 in gusts, at 1.6 m in 1 of 160: a gust sinks it 1.6 m, at 2.2 m none -,
 ; a knife-edge locked, rolled level and snapped to the wall at home: each heading told (`face`, laid by `airframe` on
 ; the runway's way back, as the dash's on its way up). Snapped off the knife-edge, the wall turned 5 times a second.
 (defstunt top
@@ -164,10 +169,10 @@
   (base top) (turn 360.0deg_s))
 
 (defstunt knife_back
-  (base dash) (height 3.0m) (knife -1.0))
+  (base dash) (height 2.2m) (knife -1.0))
 
 (defstunt inverted_harrier
-  (base rolling_harrier) (height 1.0m) (roll 0.0) (knife -2.0))
+  (base rolling_harrier) (height 2.2m) (roll 0.0) (knife -2.0))
 
 (defstunt dash_back
   (base knife_back) (knife 0.0))

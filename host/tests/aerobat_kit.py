@@ -4,6 +4,25 @@ import math
 #: The constant winds' seeds a wind's clause is flown in: held where most of them hold it, none struck - one
 #: flight of a low figure is one sample of a knife edge.
 WINDS = (1, 2, 3)
+#: The card's figures flown off the floor, the seeds an air is flown from, and the least a point of the frame
+#: keeps off the floor in them, m: its scraping figures - the passes, the hangs, the landing - are the floor's own.
+AIRBORNE = ('rifle-roll', 'wall', 'lomcevak', 'hang', 'pop-up', 'pop-top', 'top', 'box-turn', 'inverted-harrier',
+            'dash-back', 'wall-back', 'catch', 'harrier', 'home', 'waterfall', 'snap-roll')
+DECK_SEEDS, CLEAR_M = (2, 4), 0.10
+
+
+def test_aerobat_keeps_its_deck(report):
+    """The card in every air from DECK_SEEDS (`tools.sim.decked`), a process a flight - the seeds an inverted harrier
+    asked a metre struck the floor from in gusts: nothing struck, every flight landed, no point of the frame within
+    CLEAR_M of the floor in a figure flown off it."""
+    from machine.aircraft import weather
+    from tools.sim import decked
+    got = decked.flights([('aerobat', air, seed) for air in weather.AIR for seed in DECK_SEEDS])
+    bad = [(f['air'], f['seed'], f['hit'] or 'not landed') for f in got if f['hit'] or not f['landed']]
+    low = min((row['low'] for f in got for row in f['rows'] if row['name'] in AIRBORNE), default=math.nan)
+    report.check('%d flights in %d airs: nothing struck, every one landed; no point of the frame within %.2f m of '
+                 'the floor in a figure flown off it' % (len(got), len(weather.AIR), CLEAR_M),
+                 not bad and low >= CLEAR_M, '%s; the lowest %.3f m' % (bad[:3] or 'all landed', low))
 
 
 def check_aerobat_page_in_wind(report):

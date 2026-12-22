@@ -4,6 +4,7 @@ import sys
 
 from tools.dev.focus import chosen
 from views_kit import Report
+from aerobat_kit import test_aerobat_keeps_its_deck
 
 
 def _routine():
@@ -341,6 +342,7 @@ ROSTER = (
     test_aerobat_airfield_laps,
     test_aerobat_speed_bank,
     test_aerobat_gusty_landings,
+    test_aerobat_keeps_its_deck,
     test_aerobat_page_in_wind,
     test_aerobat_torque_roll_and_course,
     test_every_craft_flies_as_built,
