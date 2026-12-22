@@ -36,6 +36,12 @@ def named(m, i, heads):
     return any(m.geom(i).name.startswith(h) for h in heads)
 
 
+def furnished(m, i):
+    """Whether the model's geom `i` is furniture: named as FURNITURE, or its body is - the lamp's foot, post and shade
+    are its body's by name alone, and a spot laid on the lamp stood the robot in it (12 of 336 starts, 9 short, 3 fell)."""
+    return named(m, i, FURNITURE) or any(m.body(int(m.geom_bodyid[i])).name.startswith(h) for h in FURNITURE)
+
+
 class Watch:
 
     """The robot's session stepped: each joint group's fastest swing (deg/s) and widest sweep (deg), the
@@ -51,7 +57,7 @@ class Watch:
         sprung.relaid(s['g'], (x, z), yaw)
         self.g, self.world = s['g'], s['g']['world']
         m = self.world.model
-        self.furn = {i for i in range(m.ngeom) if named(m, i, FURNITURE) and float(self.world.data.geom_xpos[i][1]) > -0.5}
+        self.furn = {i for i in range(m.ngeom) if furnished(m, i) and float(self.world.data.geom_xpos[i][1]) > -0.5}
         self.robot_own = {i for i in range(m.ngeom) if int(m.geom_bodyid[i]) > 0 and i not in self.furn and not named(m, i, SCENERY)}
         self.last, self.read, self.fast, self.lo, self.hi, self.when, self.held = None, -1.0, {}, {}, {}, {}, {}
         self.phases, self.bumps, self.stops = [], {}, []

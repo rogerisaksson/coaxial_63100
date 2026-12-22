@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools.sim import RUN_S
 from tools.sim.house_pairs import mean_parts, paired
-from tools.sim.house_watch import FURNITURE, Watch, named
+from tools.sim.house_watch import Watch, furnished
 from tools.sim.house_way import mean_ways, told as way_told
 from tools.sim.told import WALK
 
@@ -257,7 +257,7 @@ def spots():
     world = worker.session()['g']['world']
     m, d = world.model, world.data
     boxes = [(float(d.geom_xpos[i][0]), float(d.geom_xpos[i][2]), float(m.geom_size[i][0]), float(m.geom_size[i][2]))
-             for i in range(m.ngeom) if named(m, i, FURNITURE) and float(d.geom_xpos[i][1]) > -0.5]
+             for i in range(m.ngeom) if furnished(m, i) and float(d.geom_xpos[i][1]) > -0.5]
     xs = [round(-room.WIDE + 0.5 + GRID_M * k, 2) for k in range(int((2.0 * room.WIDE - 1.0) / GRID_M) + 1)]
     zs = [round(room.FROM + 0.5 + GRID_M * k, 2) for k in range(int((room.TO - room.FROM - 1.0) / GRID_M) + 1)]
     return [(x, z) for x in xs for z in zs
