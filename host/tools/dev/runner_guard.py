@@ -34,9 +34,10 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-#: How long the run's last jobs, unstarted macOS ones, may queue before the run is cancelled, s: past the longest
-#: queue that still ran (2522 s). And before the heat runs in their place, s: past nine queues of ten (489 s).
-STALL_S, HEAT_S = 3600.0, 600.0
+#: How long the run's last jobs, unstarted macOS ones, may queue before the run is cancelled, s: half an hour, past a
+#: whole run's twenty minutes and past the quarter to twenty-six minutes at which GitHub drops one itself. And before
+#: the heat runs in their place, s: past nine queues of ten (489 s).
+STALL_S, HEAT_S = 1800.0, 600.0
 #: How long after GitHub last gave a platform no machine its machines are not asked for, s: a run an hour tries them.
 AWAY_S = 3600.0
 #: Polling cadence, the watch's horizon past the stall and the HTTP timeout, s.

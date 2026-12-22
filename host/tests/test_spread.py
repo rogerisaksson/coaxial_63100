@@ -234,7 +234,7 @@ def test_a_run_carries_what_it_built(report):
                  and all(w in gate for w in mesh_wired), (c_a, c_b, kept_m))
 
 
-def test_the_runner_guard_waits_an_hour_and_restarts_nothing(report):
+def test_the_runner_guard_waits_and_restarts_nothing(report):
     """`tools.dev.runner_guard`: a run's guard job waits while anything runs or anything but macOS is queued and gives
     unstarted macOS jobs STALL_S in the queue; then the gate's heat runs macOS's parts on the reference's runner and the run is
     released, setup's run cancelled. No workflow of its own, no run restarted, no pool switched."""
@@ -243,7 +243,7 @@ def test_the_runner_guard_waits_an_hour_and_restarts_nothing(report):
 
 ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_every_suite_visits_every_platform, test_the_machines_end_together,
           test_a_suite_left_off_a_platform_has_its_reason, test_a_machine_runs_what_the_gate_lays,
-          test_the_runner_guard_waits_an_hour_and_restarts_nothing)
+          test_the_runner_guard_waits_and_restarts_nothing)
 
 
 def main(argv=None):

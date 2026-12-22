@@ -26,10 +26,10 @@ def guard_waits_and_stands_in(report, seed):
         [done, mac, {**done, 'status': 'queued', 'created_at': at(2.0 * rg.STALL_S)}, guard],
         [done, {**mac, 'status': 'completed', 'conclusion': 'cancelled'}, guard],
         [{**done, 'status': 'in_progress'}, {**mac, 'status': 'completed', 'conclusion': 'cancelled'}, guard])]
-    report.check('the guard ends with the run, tells a stall where macOS alone has queued its hour - a red job beside it '
+    report.check('the guard ends with the run, tells a stall where macOS alone has queued its half hour - a red job beside it '
                  'or none - or was dropped unstarted, and waits on a younger queue, a running job or another queued',
                  got == ['done', 'stalled', 'stalled', 'wait', 'wait', 'wait', 'wait', 'stalled', 'wait']
-                 and rg.STALL_S >= 3600.0, got)
+                 and rg.HEAT_S < rg.STALL_S == 1800.0, got)
     young = {**mac, 'created_at': at(rg.HEAT_S + 60.0)}
     after = [rg.release_decision(jobs, now)[0] for jobs in (
         [done, mac], [done, young], [done, {**mac, 'status': 'in_progress', 'steps': [{'name': 'run'}]}], [done],
@@ -56,8 +56,8 @@ def guard_waits_and_stands_in(report, seed):
     gone = [rg.away_decision(jobs, now) for jobs in (
         [lost], [lost, {**lost, 'conclusion': 'success', 'steps': [{'name': 'run'}], 'completed_at': at(60.0)}],
         [{**mac, 'created_at': at(rg.HEAT_S + 5.0)}], [{**lost, 'completed_at': at(rg.AWAY_S + 5.0)}], [stand_in], [])]
-    report.check("the heat told at ten minutes, not the run's end; after it macOS given its hour, the run cancelled where "
-                 "macOS never started and left where it runs, is done or still has its hour; the verdict green where "
+    report.check("the heat told at ten minutes, not the run's end; after it macOS given its half hour, the run cancelled where "
+                 "macOS never started and left where it runs, is done or still has its half hour; the verdict green where "
                  "macOS ran green or a green heat stood in, red where it ran red or nothing stood in; the heat macOS's "
                  "parts on the reference's runner",
                  heats == ['stalled', 'wait'] and after == ['cancel', 'wait', 'done', 'done', 'wait']

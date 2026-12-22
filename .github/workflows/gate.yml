@@ -415,14 +415,14 @@ jobs:
 
   # GitHub's macOS queue waited on in the run itself (tools/dev/runner_guard.py): once every other job is done and a
   # macOS job has queued ten minutes unstarted, the guard says so and `heat` runs macOS's parts on x86-64 Linux while
-  # macOS keeps its place; `released` then gives macOS its hour and cancels the run where it never started - a job
+  # macOS keeps its place; `released` then gives macOS its half hour and cancels the run where it never started - a job
   # cannot be cancelled alone; the heat is then the verdict (tools/dev/ci.py). No restart, no pool switched, no second
   # workflow.
   guard:
     if: ${{ !inputs.probe }}
     needs: [workflow, host]
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -477,7 +477,7 @@ jobs:
     if: ${{ always() && needs.guard.outputs.stalled == 'true' }}
     needs: [guard, heat]
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: write
