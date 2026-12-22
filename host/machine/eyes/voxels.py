@@ -26,6 +26,7 @@ import numpy as np
 
 from machine import libm
 from machine.body import figure
+from machine.eyes import tops
 from machine.eyes.footprints import fitted, surface_pieces
 from machine.eyes.grids import grown, joined as _joined
 from machine.world import room
@@ -66,20 +67,6 @@ def lit(c, means):
     span = np.maximum(libm.sq(body).sum(axis=1), 1e-12)
     t = np.clip(((c[..., None, :] - GREY) * body).sum(axis=-1) / span, 0.0, 1.0)
     return np.sqrt(libm.sq(c[..., None, :] - (GREY + t[..., None] * body)).sum(axis=-1))
-
-
-def _spread(top, grows):
-    """`top` (nx, ny, nz) grown through `grows` across each layer till no voxel is added."""
-    while True:
-        by = np.zeros_like(top)
-        by[1:] |= top[:-1]
-        by[:-1] |= top[1:]
-        by[:, :, 1:] |= top[:, :, :-1]
-        by[:, :, :-1] |= top[:, :, 1:]
-        more = top | (grows & by)
-        if (more == top).all():
-            return top
-        top = more
 
 
 class Map:
@@ -225,27 +212,8 @@ class Map:
         return ids
 
     def _topped(self, occ):
-        """(nx, ny, nz) which of the voxels `occ` are a top's: seen through above and nothing standing over them, or a top's
-        neighbour under which its points lie level."""
-        n = np.maximum(self.moments[..., 0], 1.0)
-        mean_y = self.moments[..., 5] / n
-        stood = np.zeros_like(occ)
-        for di in (-1, 0, 1):
-            for dk in (-1, 0, 1):
-                s_i, d_i = slice(max(0, -di), self.nx - max(0, di)), slice(max(0, di), self.nx - max(0, -di))
-                s_k, d_k = slice(max(0, -dk), self.nz - max(0, dk)), slice(max(0, dk), self.nz - max(0, -dk))
-                over_y = (di == 0 and dk == 0) | (self.moments[d_i, 1:, d_k, 0] == 0) | (
-                    mean_y[d_i, 1:, d_k] - mean_y[s_i, :-1, s_k] > 0.5 * self.voxel)
-                stood[s_i, :-1, s_k] |= occ[d_i, 1:, d_k] & over_y
-        above = np.zeros_like(occ)
-        above[:, :-1] = self.free[:, 1:] > 0
-        # sharpened: a voxel held from a top though nothing stands over it, seen through above and its points level
-        level = (self.moments[..., 0] > 0) & (np.sqrt(np.maximum(self.moments[..., 6] / n - mean_y * mean_y, 0.0))
-                                              < self.voxel / math.sqrt(12.0))
-        capped = np.zeros_like(occ)
-        capped[:, :-1] = occ[:, 1:]
-        top = occ & ~stood & above
-        return _spread(top, occ & ~top & ~capped & above & level)
+        """(nx, ny, nz) which of the voxels `occ` are a top's (`tops.topped`)."""
+        return tops.topped(occ, self.moments, self.free, self.voxel)
 
     def _surfaces(self, top):
         """[(i, j, k, kind, height)] of the tops' voxels `top` in surfaces: a layer's pieces, met with those of their kind

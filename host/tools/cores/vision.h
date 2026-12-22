@@ -80,6 +80,13 @@ int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes,
 int32_t vs_lattice(const uint8_t *restrict kept, const double *restrict disp, const uint8_t *restrict rgb,
                    const int32_t *restrict shape, int64_t *restrict rows, int64_t *restrict cols,
                    double *restrict disp_out, uint8_t *restrict rgb_out);
+/* Which voxels of a map are a top's (`tops.topped_twin`): `occ` (nx, ny, nz) the occupied, `moments` (.., 7) their
+   points' count and sums, `free_arr` how often each was seen through, `shape` (nx, ny, nz), `lim` (how much higher
+   a neighbour above stands over one, the spread a voxel's points lie level within); `top` the tops, `mean` and
+   `grows` scratch a grid each. Returns the rounds they were grown. */
+int32_t vs_topped(const uint8_t *restrict occ, const double *restrict moments, const int32_t *restrict free_arr,
+                  const int32_t *restrict shape, const double *restrict lim, double *restrict mean,
+                  uint8_t *restrict grows, uint8_t *restrict top);
 /* A look's tiles matched (`squint._matched_twin`): each left window about (`rows`, `cols`) its mean off into `lw_out`
    (n, side, side), and into `best_out` the first of its greatest normalised correlations on the right picture about
    (`rows`, `right`), `reach` (side, rows either way, columns either way), rows before columns. */

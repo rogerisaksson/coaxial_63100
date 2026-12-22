@@ -4,7 +4,8 @@
 left, each row's nearness bit for bit; boxes' tops drawn under things of every height and turn, each top's clear area
 bit for bit, its list's too; the robot's lodge's own things, every box's top on either slab and each thing crept in
 turn; a look's time beside numpy's. The robot's squint's tiles matched and followed (`vision_squint.c`) beside
-`squint`'s twins, bit for bit; a look's kept pixels gathered off its lattice (`vision_voxel.c`) beside `sight`'s twin."""
+`squint`'s twins, bit for bit; a look's kept pixels gathered off its lattice (`vision_voxel.c`) beside `sight`'s twin; a map's tops
+(`vision_tops.c`) beside `tops`' twin."""
 import math
 import os
 import sys
@@ -194,6 +195,37 @@ def test_a_looks_lattice_gathered_in_c_as_in_numpy(report, _c):
                  not apart and told > SURFACES, '%d pictures apart' % apart)
 
 
+def test_a_maps_tops_told_in_c_as_in_numpy(report, _c):
+    """Maps drawn - voxels occupied in stacks and slabs, points in some and none in others, level and scattered,
+    seen through above here and there -, small ones and one the room's size: the tops `vision.topped`
+    (`vision_tops.c`) tells `tops.topped_twin`'s, voxel for voxel; tops grown through level neighbours in
+    some of them (more tops than with no spread counted level); the room's map's time beside numpy's."""
+    from machine.eyes import tops, voxels
+    from tools.cores import vision
+    rng = np.random.default_rng(SEED + 5)
+    apart, told, grew, pace = 0, 0, 0, (0.0, 0.0)
+    for draw in range(SURFACES):
+        room = draw == 0
+        shape = (70, 23, 70) if room else tuple(int(v) for v in rng.integers(1, 12, 3))
+        occ = rng.random(shape) < (0.15, 0.5, 0.9)[draw % 3]
+        occ[:, : shape[1] // 2] |= rng.random((shape[0], 1, shape[2])) < 0.3
+        moments = np.zeros(shape + (7,))
+        count = rng.integers(0, 4, shape) * (rng.random(shape) < 0.7)
+        mean, sd = rng.random(shape) * 2.0, rng.random(shape) * (0.0, 0.02, 0.06)[draw % 3]
+        moments[..., 0], moments[..., 5], moments[..., 6] = count, count * mean, count * (mean * mean + sd * sd)
+        free = (rng.integers(0, 3, shape) * (rng.random(shape) < 0.8)).astype(np.int32)
+        lim = (0.5 * voxels.CELL_M, voxels.CELL_M / math.sqrt(12.0))
+        t_c, got = _paced(lambda: vision.topped(occ, moments, free, lim))
+        t_n, twin = _paced(lambda: tops.topped_twin(occ, moments, free, voxels.CELL_M))
+        apart += got is None or got.dtype != twin.dtype or not np.array_equal(got, twin)
+        bare = vision.topped(occ, moments, free, (lim[0], 0.0))
+        told, grew = told + int(twin.sum()), grew + int(bare is not None and int(bare.sum()) < int(twin.sum()))
+        pace = (t_c, t_n) if room else pace
+    report.check('%d maps: each top C\'s as numpy\'s, %d tops among them, grown through level neighbours in %d maps '
+                 '(the room\'s map %.2f ms, numpy %.2f)' % ((SURFACES, told, grew) + pace),
+                 not apart and told > SURFACES and grew > SURFACES // 8, '%d maps apart' % apart)
+
+
 def _pictures(rng):
     """(left, right, rows, columns, right columns): a textured picture, the same moved 5 to 20 px across and a part
     of a pixel down with a grain on it and a patch laid flat, and TILES tiles' places on both."""
@@ -255,7 +287,7 @@ def test_the_squints_tiles_matched_and_followed_in_c_as_in_numpy(report, _c):
 ROSTER = (test_a_looks_rows_told_anew_in_c_as_in_numpy, test_a_tops_clear_area_in_c_as_in_numpy,
           test_the_lodges_things_told_in_c_as_in_numpy, test_a_bridged_surface_split_in_c_as_in_numpy,
           test_the_squints_tiles_matched_and_followed_in_c_as_in_numpy,
-          test_a_looks_lattice_gathered_in_c_as_in_numpy)
+          test_a_looks_lattice_gathered_in_c_as_in_numpy, test_a_maps_tops_told_in_c_as_in_numpy)
 
 
 def main(argv=None):

@@ -14,8 +14,8 @@ VISION_EPI_C = os.path.join(_DIR, 'vision_epi.c')
 VISION_GRID_C = os.path.join(_DIR, 'vision_grid.c')
 VISION_SGM_C = os.path.join(_DIR, 'vision_sgm.c')
 VISION_VOXEL_C = os.path.join(_DIR, 'vision_voxel.c')
-VISION_SQUINT_C = os.path.join(_DIR, 'vision_squint.c')
-VISION_SOURCES = [VISION_C, VISION_EPI_C, VISION_GRID_C, VISION_SGM_C, VISION_VOXEL_C, VISION_SQUINT_C]
+VISION_SQUINT_C, VISION_TOPS_C = os.path.join(_DIR, 'vision_squint.c'), os.path.join(_DIR, 'vision_tops.c')
+VISION_SOURCES = [VISION_C, VISION_EPI_C, VISION_GRID_C, VISION_SGM_C, VISION_VOXEL_C, VISION_SQUINT_C, VISION_TOPS_C]
 VISION_FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
                 '-fvect-cost-model=dynamic') + build.native()
 MAX_THREADS = 8
@@ -82,6 +82,8 @@ def library():
     lib.vs_surface_wide.restype = i32
     lib.vs_surface_split.argtypes = [vp, vp, i32, vp, vp, vp, i32, i32, i32, i32, f64, vp, vp, vp, vp]
     lib.vs_surface_split.restype = i32
+    lib.vs_topped.argtypes = [vp, vp, vp, vp, vp, vp, vp, vp]
+    lib.vs_topped.restype = i32
     lib.vs_lattice.argtypes = [vp, vp, vp, vp, vp, vp, vp, vp]
     lib.vs_lattice.restype = i32
     lib.vs_squint_ncc.argtypes = [vp, vp, i32, vp, vp, vp, i32, vp, vp, vp]
@@ -398,6 +400,22 @@ def surface_pieces(at, free, told, fit, limits):
         else:
             out.append(order[lo:hi].copy())
     return [(i0[n_], j0[n_], k0[n_]) for n_ in out]
+
+
+def topped(occ, moments, free, lim):
+    """(nx, ny, nz) which of the voxels `occ` are a top's in C, matching `tops.topped_twin`: `moments` (.., 7) their
+    points' sums, `free` how often each was seen through, `lim` (the rise that stands over, the level spread); `None`
+    without C or where the arrays are not laid as the map lays them."""
+    lib = library()
+    if (lib is None or occ.dtype != np.bool_ or occ.ndim != 3 or moments.dtype != np.float64 or free.dtype != np.int32
+            or moments.shape != occ.shape + (7,) or free.shape != occ.shape or 0 in occ.shape):
+        return None
+    occ, moments, free = (np.ascontiguousarray(a) for a in (occ, moments, free))
+    shape, lims = np.array(occ.shape, dtype=np.int32), np.array(lim, dtype=np.float64)
+    mean, grows, top = np.empty(occ.shape), np.empty(occ.shape, dtype=np.uint8), np.empty(occ.shape, dtype=np.uint8)
+    lib.vs_topped(occ.ctypes.data, moments.ctypes.data, free.ctypes.data, shape.ctypes.data, lims.ctypes.data,
+                  mean.ctypes.data, grows.ctypes.data, top.ctypes.data)
+    return top.view(np.bool_)
 
 
 def lattice(kept, disp, rgb, every):
