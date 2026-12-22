@@ -28,7 +28,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import REPO
-from tools.dev import lint
+from tools.dev import lint, within
 from tools.dev.misra import counted as counted, rows as rows
 
 #: The rules held: a wrong program's, and the dead's.
@@ -83,6 +83,14 @@ def _copied(top, paths):
             dst.write(src.read())
 
 
+def _file(d, top, paths=os.path):
+    """The file pyright's diagnostic `d` names, from the tree laid at `top` (pyright prints the drive's letter small);
+    None where it names none, or one outside that tree: neither is a file of the tree's own, whatever its name ends
+    on. `paths`: the system's rules, this one's unless told."""
+    name = within.named(d['file'], top, paths) if d.get('file') else None
+    return None if name is None or paths.isabs(name) else name
+
+
 def findings(files=None, index=False):
     """`Read`: {(path, line, rule): n} of the held rules over `files` (host's own Python where None), as staged where
     `index`; None where pyright is not laid here."""
@@ -101,8 +109,8 @@ def findings(files=None, index=False):
         told = json.loads(said or '{}').get('generalDiagnostics', [])
         lines = collections.Counter()
         for d in told:
-            path = os.path.relpath(d.get('file', ''), top).replace(os.sep, '/')
-            if d.get('severity') == 'error' and d.get('rule') in HELD and own(path):
+            path = _file(d, top)
+            if d.get('severity') == 'error' and d.get('rule') in HELD and path is not None and own(path):
                 lines[(path, d['range']['start']['line'] + 1, d['rule'])] += 1
     return Read(dict(lines), version, frozenset(asked))
 

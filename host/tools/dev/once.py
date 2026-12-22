@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools import REPO
 from tools.dev.module_names import UNDER
-from tools.dev.named import generated
+from tools.dev.named import asked, generated
 
 #: The shortest literal that names a thing: a character alone is a glyph or a mark.
 LEAST = 2
@@ -161,8 +161,7 @@ def main(argv):
     """Print each literal declared twice - in the tree, or by the files given and another module -, file:line;
     exit 1 on any."""
     if argv:
-        paths = [os.path.relpath(os.path.abspath(p), REPO).replace('\\', '/') for p in argv]
-        found = finds(sorted(read(paths).items()))
+        found = finds(sorted(read(asked(argv)).items()))
         for path, line, name, literal, there in found:
             print('%s:%d: %s = %r, as %s' % (path, line, name, literal, there))
     else:

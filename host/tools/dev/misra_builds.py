@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools import REPO
 from tools.cores import build
-from tools.dev import cover, leak_audit
+from tools.dev import cover, leak_audit, within
 
 #: What the vendor ships: ST's HAL and CMSIS, the core CubeMX generates.
 VENDOR = ('drivers/', 'core/')
@@ -45,10 +45,12 @@ def own(path):
     return path.endswith(('.c', '.h')) and not path.startswith(VENDOR)
 
 
-def rel(path, top):
-    """`path` relative to `top` where it is absolute, '/'-separated."""
-    path = os.path.normpath(path)
-    return (os.path.relpath(path, top) if os.path.isabs(path) else path).replace(os.sep, '/')
+def rel(path, top, paths=os.path):
+    """`path` from `top` where it is absolute and lies in it, '/'-separated; whole where it lies elsewhere - a
+    package's header, found through its own folder, is no file of the tree laid at `top`, and on another drive
+    than a TEMP's no relative path leads there. `paths`: the system's rules, this one's unless told."""
+    path = paths.normpath(path)
+    return within.named(path, top, paths) if paths.isabs(path) else path.replace(paths.sep, '/')
 
 
 def listed(index):

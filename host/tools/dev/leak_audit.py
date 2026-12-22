@@ -33,6 +33,7 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import HOST, REPO
+from tools.dev import within
 from tools.dev.suites_named import (AERO_CORE, BOOT_CLIENT, BOOT_CORE, BROKER, CTRL_CORE, DAQ_API, DAQ_CORE, DEPENDS,
                                     DRIVE_CORE, FILTER_CORE, LIBM, MCP, MODBUS_CORE, MPPI_CORE, PROTOCOL_DOC, QP,
                                     SE3_CORE, SHTP_CORE, THERMAL_CORE, WIRE, WORLD_CORE)
@@ -296,6 +297,14 @@ def check_c_static(jobs=None):
             'gcc_compiled': compiled, 'fanalyzer': gcc_hits}
 
 
+def _carried(script, root=REPO, paths=os.path):
+    """`script` as the container holds it, named from `root`; None where it lies outside it - the container is laid
+    from the tree alone, and a path leading out of /tmp/work runs nothing of ours. `paths`: the system's rules, this
+    one's unless told."""
+    name = within.named(script, root, paths)
+    return None if paths.isabs(name) else name
+
+
 def run_memray(script=None, container=False, image=RUNNER_IMAGE):
     """Profile Python + native C allocations with `memray run --native` locally or in Linux Docker."""
     if not container and sys.platform != 'win32':
@@ -317,7 +326,9 @@ def run_memray(script=None, container=False, image=RUNNER_IMAGE):
     docker = shutil.which('docker')
     if docker is None:
         return 1, 'docker not on PATH: memray requires Linux/macOS or the coaxial-runner container'
-    rel_script = os.path.relpath(script, REPO).replace('\\', '/') if script else SWEEP_AT
+    rel_script = _carried(script) if script else SWEEP_AT
+    if rel_script is None:
+        return 1, 'memray: %s is not in the repository, and the container holds the tree alone' % script
     extra_arg = '' if script else ' relays --relays 4 --passes 40'
     bash = (
         'set -euo pipefail; mkdir -p /tmp/work /tmp/mp; '

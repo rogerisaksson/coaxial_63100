@@ -235,6 +235,13 @@ def _uncovered(name, entry, gcc, gcov, work):
     return [len(own[-1]), 0, sorted(own[-1])] if own else None
 
 
+def _compiled(database, root=REPO, paths=os.path):
+    """{source: its entry} of a compile `database`'s, each source named from `root`: whole where the build was laid
+    through another path or drive, and so no firmware file's name. `paths`: the system's rules, this one's unless
+    told."""
+    return {within.named(e['file'], root, paths): e for e in database}
+
+
 def target_only(c):
     """{source: [lines, 0, every line]} for the firmware's files no host build compiled: each
     compiled as the Debug build compiles it with -ftest-coverage by the ARM toolchain, its
@@ -247,7 +254,7 @@ def target_only(c):
         return {}
     gcov = re.sub(r'gcc(\.exe)?$', r'gcov\1', gcc)
     with open(database, encoding='utf-8') as f:
-        entries = {os.path.relpath(e['file'], REPO).replace('\\', '/'): e for e in json.load(f)}
+        entries = _compiled(json.load(f))
     with tempfile.TemporaryDirectory() as work:
         told = {name: _uncovered(name, entries[name], gcc, gcov, work) for name in alone if name in entries}
     return {name: row for name, row in told.items() if row is not None}

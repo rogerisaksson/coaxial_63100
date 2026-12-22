@@ -25,6 +25,7 @@ import tokenize
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import REPO
+from tools.dev import within
 from tools.dev.token_budget import GENERATED
 
 #: The suffixes whose comments open on a hash; Python and Markdown are parsed apart.
@@ -303,10 +304,16 @@ def read(paths=None):
     return texts
 
 
+def asked(argv, root=REPO, paths=os.path):
+    """The files a command line `argv` names, each from `root`: whole where it lies outside it - read all the same,
+    and no file of the tree's by its name. `paths`: the system's rules, this one's unless told."""
+    return [within.named(p, root, paths) for p in argv]
+
+
 def main(argv):
     """Print each sentence opening on It or Its, and each pronoun in an EXPLICIT file's prose or a
     SHOWN file's strings, as file:line; exit 1 on any."""
-    paths = [os.path.relpath(os.path.abspath(p), REPO).replace('\\', '/') for p in argv] or None
+    paths = asked(argv) or None
     opens, said = finds(sorted(read(paths).items()))
     for path, line, sentence in opens:
         print('%s:%d: %s' % (path, line, sentence))

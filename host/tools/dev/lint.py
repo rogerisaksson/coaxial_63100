@@ -25,6 +25,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import HOST, REPO
+from tools.dev import within
 
 CACHE = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~/.cache'),
                      'coaxial_63100', 'lint')
@@ -109,6 +110,17 @@ def _shares(files):
     return shares
 
 
+def _where(path, row, cells, root=REPO, paths=os.path):
+    """Where pyright's line `row` of `path` is: the notebook's cell and line where `path` is a twin of `cells`, else
+    the file's line - each named from `root`, whole where it lies outside it (a twin pyright names in another form
+    than the one laid, in a TEMP on another drive). `paths`: the system's rules, this one's unless told."""
+    twin = cells.get(paths.normcase(path))
+    if twin:
+        start, cell = max(s for s in twin[1] if s[0] <= row)
+        return '%s: code cell %d, line %d' % (within.named(twin[0], root, paths), cell, row - start + 1)
+    return '%s:%d' % (within.named(path, root, paths), row)
+
+
 def lint_py(paths):
     """pyright over .py files and notebooks' code cells, with the tree's import roots."""
     if not paths:
@@ -145,14 +157,7 @@ def lint_py(paths):
                     and lines[i + 1][:1].isspace() and lines[i + 1].strip():
                 i += 1
                 msg += ' ' + lines[i].strip()
-            twin = cells.get(os.path.normcase(path))
-            if twin:
-                start, cell = max(s for s in twin[1] if s[0] <= row)
-                where = '%s: code cell %d, line %d' % (os.path.relpath(twin[0], REPO), cell,
-                                                        row - start + 1)
-            else:
-                where = '%s:%d' % (os.path.relpath(path, REPO), row)
-            found.append('%s pyright %s' % (where, msg))
+            found.append('%s pyright %s' % (_where(path, row, cells), msg))
         return found
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -181,6 +186,12 @@ def changed():
     return [os.path.join(REPO, n) for n in names if n.endswith(KINDS)]
 
 
+def _blocked(path, found, root=REPO, paths=os.path):
+    """What stops the model after an edit of `path`: its findings `found`, the file named from `root` - whole where
+    the edit was outside it, on another drive too. `paths`: the system's rules, this one's unless told."""
+    return {'decision': 'block', 'reason': 'lint, %s:\n%s' % (within.named(path, root, paths), '\n'.join(found[:40]))}
+
+
 def hook(event):
     """A Claude Code hook: findings go back to the model as the reason to go on."""
     payload = json.load(sys.stdin)
@@ -189,8 +200,7 @@ def hook(event):
         path = given.get('file_path') or given.get('notebook_path') or ''
         found = lint([path])
         if found:
-            print(json.dumps({'decision': 'block', 'reason': 'lint, %s:\n%s' % (
-                os.path.relpath(path, REPO), '\n'.join(found[:40]))}))
+            print(json.dumps(_blocked(path, found)))
         return 0
     found = lint(changed())
     if not found:
