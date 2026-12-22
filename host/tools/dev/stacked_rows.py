@@ -1,13 +1,13 @@
 """The firmware images' stack bounds: written by host/tools/dev/stacked.py, not by hand."""
 # each image: its bound in bytes, the parts, and what the call graph could not follow.
-ROWS = {'app': {'bound': 14604,
+ROWS = {'app': {'bound': 13524,
          'compiler': '15.3.1',
          'cycles': [],
          'deepest_handler': ['ADC3_IRQHandler', 404],
-         'functions': 1608,
+         'functions': 1606,
          'handlers': 2328,
          'handlers_found': 16,
-         'main': 12276,
+         'main': 11196,
          'main_chain': ['main',
                         'link_poll',
                         'pump',

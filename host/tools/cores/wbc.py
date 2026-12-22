@@ -98,6 +98,7 @@ def ask_of(ask, a=None):
         a.mu[0], a.mu[1] = float(mu[0]), float(mu[1])
     np.ctypeslib.as_array(a.lo)[:] = ask.get('lo', -np.inf)
     np.ctypeslib.as_array(a.hi)[:] = ask.get('hi', np.inf)
+    a.hold = float(ask.get('hold', 1.0))
     return a
 
 

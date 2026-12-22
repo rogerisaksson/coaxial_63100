@@ -94,26 +94,35 @@
 (defstunt catch
   (base high) (lean 8.0m_s2))
 
+(defstunt pop
+  (base high) (height 3.8m) (pace 8.0m_s))
+
 (defstunt toss
   (base sky) (pace 12.0m_s))
 
 (defstunt flip
-  (base high) (flip -2.5))
+  (base high) (flip -2.5) (kept 0.0))
 
 (defstunt deck_roll
-  (base high) (roll 2.5))
+  (base high) (roll 2.5) (kept 0.0))
 
 ; Half turns stopped dead (`aerobatics.fly` paces a turn's row), each axis held to the figure's reference, a third
 ; of a second each: a locked Rubik's cube - a half roll, a half flip, a half roll and a half flip - and a juicy
 ; flick rewound - the half flip turned back the way the quad came.
 (defstunt half_roll
-  (base high) (roll -1.5))
+  (base high) (roll -1.5) (kept 0.0))
 
 (defstunt half_flip
-  (base high) (flip 1.5))
+  (base high) (flip 1.5) (kept 0.0))
 
 (defstunt rewind
-  (base high) (flip -1.5))
+  (base high) (flip -1.5) (kept 0.0))
+
+(defstunt cube_roll
+  (base high) (roll -1.5) (kept 0.35))
+
+(defstunt cube_flip
+  (base high) (flip 1.5) (kept 0.35))
 
 ; A split-S on no thrust: a half roll onto the quad's back, then half a loop down on the throttle cut (`kept` 0)
 ; turning away from the pole, caught upright on the deck 1.5 m up.
@@ -132,22 +141,22 @@
   (stage poise (stunt hover) (duration 0.3s) (ramp 0.3s))
   (stage orbit (stunt orbit) (duration 2.827s) (ramp 0.5s))
   (stage corkscrew (stunt corkscrew) (duration 2.827s) (ramp 0.5s))
-  (stage home (stunt high) (duration 0.5s) (ramp 0.5s) (gate held))
-  (stage toss (stunt toss) (duration 0.3s) (ramp 0.0s))
-  (stage roll (stunt deck_roll) (duration 0.4s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
-  (stage toss (stunt toss) (duration 0.3s) (ramp 0.0s))
-  (stage flip (stunt flip) (duration 0.4s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
-  (stage toss (stunt toss) (duration 0.2s) (ramp 0.0s))
-  (stage cube-roll (stunt half_roll) (duration 0.3333s) (ramp 0.0s))
-  (stage cube-flip (stunt half_flip) (duration 0.3333s) (ramp 0.0s))
-  (stage cube-roll (stunt half_roll) (duration 0.3333s) (ramp 0.0s))
-  (stage cube-flip (stunt half_flip) (duration 0.3333s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
-  (stage eject (stunt toss) (duration 0.12s) (ramp 0.0s))
+  (stage home (stunt catch) (duration 0.5s) (ramp 1.0s) (gate held))
+  (stage eject (stunt toss) (duration 0.14s) (ramp 0.0s))
   (stage flick (stunt half_flip) (duration 0.3333s) (ramp 0.0s))
   (stage rewind (stunt rewind) (duration 0.3333s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage snap (stunt pop) (duration 0.22s) (ramp 0.0s))
+  (stage cube-roll (stunt cube_roll) (duration 0.3333s) (ramp 0.0s))
+  (stage cube-flip (stunt cube_flip) (duration 0.3333s) (ramp 0.0s))
+  (stage cube-roll (stunt cube_roll) (duration 0.3333s) (ramp 0.0s))
+  (stage cube-flip (stunt cube_flip) (duration 0.3333s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage toss (stunt pop) (duration 0.3s) (ramp 0.0s))
+  (stage roll (stunt deck_roll) (duration 0.4s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage toss (stunt pop) (duration 0.3s) (ramp 0.0s))
+  (stage flip (stunt flip) (duration 0.4s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
   (stage split-roll (stunt half_roll) (duration 0.3333s) (ramp 0.0s))
   (stage split-s (stunt split_s) (duration 0.5s) (ramp 0.0s))

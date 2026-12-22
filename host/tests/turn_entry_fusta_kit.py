@@ -115,3 +115,56 @@ def test_humanoid_fusta_playback_wasd_moves_robot(report):
         srv.close()
         worker.close_session(s)
         physics.ROOM, physics.CAMERA, physics.SIGHT = prev
+
+
+def test_walk_and_spin_transitions_stay_smooth(report):
+    """Straight forward walk keeps shoulder rate bounded and torso yaw symmetric, and spin-to-walk avoids false
+    `_w_back` waist twists."""
+    from machine.law import se2
+    from machine.process import worker
+    from machine.world import physics
+    prev_room, prev_sight = physics.ROOM, physics.SIGHT
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    try:
+        s = worker.session()
+        g, m, d = s['g'], s['g']['world'].model, s['g']['world'].data
+        jads = {jn: int(m.jnt_dofadr[m.joint(jn).id]) for jn in ('left_shoulder', 'right_shoulder', 'waist')}
+        for _ in range(round(0.8 / worker.DT)):
+            worker.stepped(s)
+        worker.apply(s, {'twist': (se2.WALK_SPEED, 0.0, 0.0)})
+        pk_ls = pk_rs = 0.0
+        ty_lo, ty_hi = math.inf, -math.inf
+        torso_id = m.body('torso').id
+        for k in range(round(7.0 / worker.DT)):
+            worker.stepped(s)
+            pk_ls = max(pk_ls, abs(math.degrees(float(d.qvel[jads['left_shoulder']]))))
+            pk_rs = max(pk_rs, abs(math.degrees(float(d.qvel[jads['right_shoulder']]))))
+            if k >= round(3.0 / worker.DT):
+                tm = d.xmat[torso_id].reshape(3, 3)
+                ty = math.degrees(se2.wrap_angle(math.atan2(tm[0, 2], tm[2, 2]) - float(g['heading'])))
+                ty_lo, ty_hi = min(ty_lo, ty), max(ty_hi, ty)
+        walk_ok = (s['fallen_at'] is None and max(pk_ls, pk_rs) < 200.0 and abs(ty_lo + ty_hi) < 4.0)
+        report.check('straight walk keeps shoulder rate under 200 deg/s and steady torso yaw symmetric',
+                     walk_ok, 'pk=(%.1f, %.1f) deg/s ty_ss=[%.1f, %.1f] deg fell=%s'
+                     % (pk_ls, pk_rs, ty_lo, ty_hi, s['fallen_at']))
+
+        s2 = worker.session()
+        g2, m2, d2 = s2['g'], s2['g']['world'].model, s2['g']['world'].data
+        w_ad = int(m2.jnt_dofadr[m2.joint('waist').id])
+        for _ in range(round(0.8 / worker.DT)):
+            worker.stepped(s2)
+        worker.apply(s2, {'twist': (0.0, 0.0, -0.7)})
+        wb_spin = 0.0
+        for _ in range(round(2.0 / worker.DT)):
+            worker.stepped(s2)
+            wb_spin = max(wb_spin, abs(float(g2.get('_w_back', 0.0))))
+        worker.apply(s2, {'twist': (se2.WALK_SPEED, 0.0, 0.0)})
+        pk_w = 0.0
+        for _ in range(round(2.0 / worker.DT)):
+            worker.stepped(s2)
+            pk_w = max(pk_w, abs(math.degrees(float(d2.qvel[w_ad]))))
+        report.check('spin right into forward walk keeps _w_back zero during spin and waist rate under 120 deg/s',
+                     s2['fallen_at'] is None and wb_spin == 0.0 and pk_w < 120.0,
+                     'wb_spin=%.2f pk_waist=%.1f deg/s fell=%s' % (wb_spin, pk_w, s2['fallen_at']))
+    finally:
+        physics.ROOM, physics.SIGHT = prev_room, prev_sight

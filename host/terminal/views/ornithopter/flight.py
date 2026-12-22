@@ -27,6 +27,7 @@ def arm(rig, **kw):
     """A stand-in board armed (`quad.flight.arm`) under one flapping wing pair's reflected inertia
     and drag on the drive's model and speed loop."""
     rotor_m = kw.pop('rotor_m', ornithopter.ROTOR)
+    kw.setdefault('speed_hz', qflight.GOVERNED_HZ)
     return qflight.arm(rig, rotor_m=rotor_m, **kw)
 
 

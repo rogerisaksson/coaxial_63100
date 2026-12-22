@@ -120,10 +120,12 @@ class Core:
             return None, None, 0.0, False, 0.0, c, s, rate, along, (0.0, 0.0, 0.0)
         light_val = float(row.get('light', 0.5))
         ax_des, az_des = along[0] - air_acc[0], along[1] - air_acc[2]
+        moving = 0.0 if (float(row.get('home', 0.0)) > 0.5 and abs(float(row.get('speed', 0.0))) <= 1e-6
+                         and abs(float(row.get('slide', 0.0))) <= 1e-6) else 1.0
         ay_des, ay_use = dive_vertical(
             GRAVITY + self.up_pull - air_acc[1], math.hypot(ax_des, az_des),
             light_val, law.get('doing') == aerokin.FALL, GRAVITY,
-            speed=math.hypot(float(state['vel'][0]), float(state['vel'][2])))
+            speed=math.hypot(float(state['vel'][0]), float(state['vel'][2])), moving=moving)
         acc_des = (ax_des, ay_des, az_des)
         r_des, w_ff, f_des, stunt, inv, a_ff = self._target_attitude(
             row, state, turn, yaw, rate, acc_des, ay_use, dt=dt)

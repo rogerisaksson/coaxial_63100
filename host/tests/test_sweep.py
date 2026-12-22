@@ -236,11 +236,34 @@ def test_a_quad_figure_flies_to_its_reference(report):
                  'chained %s, reset %s, nose asked %.2f rad/s, way (%.2f, %.2f), own (%.2f, %.2f), floor inverted %.1f' % (
                      chained, reset, nose, way[0], way[1], own[0], own[1], over))
 
+def test_helicopter_home_stays_upright(report):
+    """The helicopter entering a stationary home catch from cruise stays upright under 90 deg."""
+    from machine.aircraft import aerobatics, aerokin, helicopter
+    sky, core, law, dt = helicopter.Sky(), helicopter.Core(), aerokin.fresh(), 1.0 / 120.0
+    hover = dict(aerobatics.HOVER, height=2.5, pace=4.0, lean=12.0)
+    for _ in range(int(2.5 / dt)):
+        ans = core.step(law, hover, sky.state(), dt, helicopter.PULL_MAX)
+        sky.step(ans.speeds + ans.controls, dt)
+    cruise = dict(aerobatics.HOVER, height=2.5, pace=10.0, speed=9.0, home=0.0, lean=30.0)
+    for _ in range(int(1.2 / dt)):
+        ans = core.step(law, cruise, sky.state(), dt, helicopter.PULL_MAX)
+        sky.step(ans.speeds + ans.controls, dt)
+    peak_tilt = 0.0
+    catch = dict(helicopter.STUNTS['catch'], height=2.5, x=0.0, z=0.0, home=1.0)
+    for _ in range(int(2.0 / dt)):
+        ans = core.step(law, catch, sky.state(), dt, helicopter.PULL_MAX)
+        sky.step(ans.speeds + ans.controls, dt)
+        r11 = float(sky.state()['turn'][1][1])
+        peak_tilt = max(peak_tilt, math.degrees(math.acos(max(-1.0, min(1.0, r11)))))
+    report.check('stationary home return keeps the helicopter upright (< 90 deg)',
+                 peak_tilt < 90.0, 'peak %.1f deg' % peak_tilt)
+
+
 ROSTER = (test_the_quad_sweeps, test_the_helicopter_and_the_ornithopter_sweep,
           test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor,
           test_a_figure_flies_on_the_thrust_its_row_keeps, test_a_rows_mode_is_taken_at_once,
           test_a_nose_stop_tilts_nothing, test_a_row_comes_round_to_its_heading,
-          test_a_quad_figure_flies_to_its_reference)
+          test_a_quad_figure_flies_to_its_reference, test_helicopter_home_stays_upright)
 
 
 def main(argv=None):

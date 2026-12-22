@@ -19,7 +19,8 @@ from terminal.views.quad import flight as qflight
 MIRROR_JOIN_S = 5.0
 
 
-def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None, stood=None, *, profile=None):
+def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None, stood=None, *, profile=None,
+                 speed_hz=None):
     """Arm an emulated STM32H753 board (`emulator://`) for flight and pair a local C stand-in slot
     for 1 kHz inner substeps; the rotor and stand-in spun up once `go` returns (`quad.flight.arm`).
     The board's STO armed (+5), its bus's pilot `stood`'s - the SIL's, once for every board of the
@@ -50,7 +51,8 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None
     params = drive.params()
     pairs = max(1.0, params.get('motor_pole_pairs') or 1.0)
     kt = 1.5 * pairs * (params.get('motor_lambda') or qflight.LAMBDA_WB)
-    board.ctrl.load(Feedback(SpeedPI(qflight.SPEED_HZ, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
+    hz = qflight.SPEED_HZ if speed_hz is None else speed_hz
+    board.ctrl.load(Feedback(SpeedPI(hz, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
                              prefilter=Slew(pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
     board.ctrl.wire('omega_hat', 'iq_ref', qflight.LOOP_HZ)
     board.ctrl.off()
@@ -66,7 +68,7 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None
     sim = Coaxial63100(execution_mode=SIMULATED).open()
     try:
         rotor = qflight.arm(sim, clock=clock, warm_s=warm_s, room=room, rotor_m=rotor_m, go=spun_up,
-                            profile=profile)
+                            profile=profile, speed_hz=hz)
     except BaseException:
         with suppress(Exception):
             sim.close()

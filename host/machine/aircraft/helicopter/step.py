@@ -93,9 +93,11 @@ def _asked_np(inp, turn, along, air_acc, stand, kept, clear_tan):
     import numpy as np
     ax_des = along[0] - air_acc[0] - stand * turn[0, 0] / MASS_KG
     az_des = along[1] - air_acc[2] - stand * turn[2, 0] / MASS_KG
+    moving = 1.0 - np.where((inp[P.I_HOME] > 0.5) & (np.abs(inp[P.I_SPEED]) <= 1e-6)
+                            & (np.abs(inp[P.I_SLIDE]) <= 1e-6), 1.0, 0.0)
     ay_des, ay_use = dive_vertical_np(
         GRAVITY + kept['up_pull'] - air_acc[1], libm.hypot(ax_des, az_des), inp[P.I_LIGHT], kept['doing'] > 1.5, GRAVITY,
-        speed=libm.hypot(inp[P.I_VEL], inp[P.I_VEL + 2]))
+        speed=libm.hypot(inp[P.I_VEL], inp[P.I_VEL + 2]), moving=moving)
     a_h = libm.hypot(ax_des, az_des)
     h_cap = ay_des * clear_tan
     sc_c = np.where((ay_des > 0.0) & (a_h > 1e-9), np.minimum(1.0, h_cap / np.maximum(a_h, 1e-9)), 1.0)

@@ -195,7 +195,7 @@ def _heard(g, entry):
     # brake, turn for brake, turn on the page's WD, SD, SA)
     same_way = _way_of(name, (way, was if doing == 'brake' else None))
     goes_on = (doing not in ('brake', 'stand') and not _turned_aside(name, was, spd)
-               and name in (sprung.BACK_GAITS if back else sprung.FWD_GAITS))
+               and (name in (sprung.BACK_GAITS if back else sprung.FWD_GAITS) or name in SPIN_GAITS))
     return _Heard(entry, name, was, doing, spd, back=back, striding=striding, off=not striding and _off_stand(g, doing),
                   braked_back=braked in sprung.BACK_GAITS, same_way=same_way, goes_on=goes_on, ends=ends,
                   at=g['t'] + TICK_S, sure=float(g.get('surety', 1.0)) >= SE2['surety_min'])
@@ -274,6 +274,8 @@ def _stride_on(g, _by, h):
         gait_rows.brake_and_switch(g, _by, _by['stand'], h.at, h.spd, h.back)
         g['_slowing_to'] = (h.entry, False, rhythm.R['spin_fast_m_s'])
         return
+    g['_brake_from'], g['_halt_at'], g['_after_halt'] = None, None, None
+    gait_rows.cut(g, h.at)
     sprung.said(g, *nxt, at=h.at, reset=rst)
 
 
@@ -422,6 +424,7 @@ def halted(g, gym):
         after = g.pop('_after_halt', None)
         g['_halt_at'] = None
         by = {e[0]: e for e in gym}
+        gait_rows.cut(g, g['t'] + TICK_S)
         sprung.said(g, *by['stand'], at=g['t'] + TICK_S, reset=True)
         if after is not None:
             start_mode(g, by, after[0], at=g['t'] + TICK_S + after[1])

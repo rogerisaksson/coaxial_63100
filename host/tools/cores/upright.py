@@ -23,7 +23,7 @@ class Upright(ctypes.Structure):
                                          'out_slid', 'out_held')]
                 + [('out_ks', _i * 3), ('rest_k', _i * 3)]
                 + [(name, _i) for name in ('a_strides', 'a_borne', 'told_isch', 'told_palmar', 'told_n', 'tab_cols',
-                                           'tab_pal', 'pelvis', 'spare')]
+                                           'tab_pal', 'pelvis', 'st_now_arms')]
                 + [(name, _d) for name in ('touch_n', 'tiny', 'prop_on', 'stirs', 'gain_max', 'mu', 'arm_brake')])
 
 
@@ -52,7 +52,8 @@ def uprighted(g, read):
     to, now, pal = latent.TO.start, latent.NOW.start, latent.MANIFOLD.start + ortho.PALMAR
     armed = [int(k) for k in law.ARMED]
     u = Upright(st_to_pal=to + pal, st_to_zmp=to + latent.ZMP, st_to_gain=to + latent.GAIN, st_now_gain=now + latent.GAIN,
-                st_to_drive=to + latent.AMP.start + modal.DRIVE, out_slid=latent.SLID, out_held=latent.HELD,
+                st_to_drive=to + latent.AMP.start + modal.DRIVE, st_now_arms=now + latent.AMP.start + modal.ARMS,
+                out_slid=latent.SLID, out_held=latent.HELD,
                 a_strides=modal.STRIDES, a_borne=modal.BORNE, told_isch=int(emancipation.SEAT_ROWS[0]),
                 told_palmar=ortho.PALMAR, told_n=len(ortho.MANIFOLDS), tab_cols=latent.TABLE, tab_pal=pal,
                 pelvis=g['body'].pelvis, touch_n=leap.TOUCH_N, tiny=TINY, prop_on=impedance.PROP_ON,

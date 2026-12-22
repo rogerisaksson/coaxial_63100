@@ -35,14 +35,14 @@ def check_freestyle_figures(report, flight, high, deck_h):
 def check_routine_catches(report, got, high, deck_h):
     """Verify every inverted freestyle figure in `aerobatics.CARD` catches level over the spot at target height."""
     targets = [high] * 4 + [deck_h]
-    for name, catch, mark in zip(('roll', 'flip', 'cube-roll', 'flick', 'split-s'), got['catch'], targets):
+    for name, catch, mark in zip(('flick', 'cube-roll', 'roll', 'flip', 'split-s'), got['catch'], targets):
         over = got[name][0]
         off_spot = math.hypot(float(catch[4]['at'][0]), float(catch[4]['at'][2]))
         report.check("the %s: over the quad's back, caught level over its spot at %.1f m" % (name, mark),
-                     max(over[1]) > 170.0 and catch[1][-1] < 2.0
+                     max(over[1]) > 170.0 and catch[1][-1] < 2.0 and max(catch[1]) < 60.0
                      and abs(catch[4]['h'] - mark) < 0.05 and off_spot < 0.3,
-                     '%.0f deg off at the most; %.1f off, %.2f m up, %.2f m from the quad\'s spot'
-                     % (max(over[1]), catch[1][-1], catch[4]['h'], off_spot))
+                     '%.0f deg off at the most; catch peak %.1f, end %.1f off, %.2f m up, %.2f m from the quad\'s spot'
+                     % (max(over[1]), max(catch[1]), catch[1][-1], catch[4]['h'], off_spot))
 
 
 def test_a_line_ends_itself(report):

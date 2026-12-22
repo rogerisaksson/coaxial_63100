@@ -75,8 +75,7 @@ CARD = quad.MANIFEST['routines']['quadcopter']
 #: A back flip lost 1.5 m, a roll ended 83-111 degrees off; pirouetted back low, the quad slid 2 m off its line
 #: into the house beside it.
 _FRONT_FLIP = (('flip', -2.0), ('way', 1.0))
-SWEEP = (math.inf, 2, ((0, 14.0, 0.5, _FRONT_FLIP), (1, 32.0, 0.5, _FRONT_FLIP), (2, 14.0, 0.5, _FRONT_FLIP),
-                       (3, 32.0, 0.5, _FRONT_FLIP)), 2.0, 0.5)
+SWEEP = (math.inf, 1, ((0, 14.0, 0.5, _FRONT_FLIP), (1, 32.0, 0.5, _FRONT_FLIP)), 2.0, 0.5)
 #: `spent` among what holds takes the routine to its flight's row of this name, the next before
 #: one that waits to be fit - but from one that waits to be fit, on the floor already, and from
 #: one that gives its own row: a line ends itself (`aircraft.course`: where the quad is on it, things

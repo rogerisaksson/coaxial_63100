@@ -16,10 +16,11 @@
 #define WBC_SWUNG_KNEE 0.6
 
 /* The loop's state, 471 KB, lives in the acquisition ring while it ticks (`Board_DaqLend`),
-   the step's 43 KB there too; the body, 31 KB, and the out in DTCM. */
+   the step's 43 KB there too; the body, 31 KB, the ask and the out in DTCM. */
 _Static_assert(sizeof(wbc_stack_t) <= DAQ_BYTES, "the loop's state outgrew the ring");
 _Static_assert(sizeof(wbc_wrench_t) <= DAQ_BYTES, "the step's state outgrew the ring");
 static wbc_body_t s_body;
+static wbc_ask_t  s_ask;
 static wbc_out_t  s_out;
 
 static int32_t milli_of(double x)
@@ -84,7 +85,6 @@ static cmd_status_t h_wbc_tick(rd_t *in, wr_t *out)
   const uint8_t ticks = rd_u8(in);
   wbc_stack_t  *s;
   wbc_frame_t   base;
-  wbc_ask_t     ask;
   double        u[WBC_N];
   uint32_t      first = 0U;
   uint32_t      last = 0U;
@@ -109,14 +109,14 @@ static cmd_status_t h_wbc_tick(rd_t *in, wr_t *out)
     else
     {
       (void)memset(u, 0, sizeof(u));
-      stand(&base, &ask);
+      stand(&base, &s_ask);
       wbc_stack_init(s);
       for (uint8_t k = 0U; k < ticks; k++)
       {
         const uint32_t t0 = Board_Cycles();
 
         Board_StoKeepalive();
-        wbc_stack_step(&s_body, s, &base, wbc_stand_q, u, &ask, &s_out);
+        wbc_stack_step(&s_body, s, &base, wbc_stand_q, u, &s_ask, &s_out);
         last = Board_Cycles() - t0;
         if (k == 0U)
         {
@@ -186,7 +186,6 @@ static cmd_status_t h_wbc_step(rd_t *in, wr_t *out)
 {
   const uint8_t ticks = rd_u8(in);
   wbc_frame_t   base;
-  wbc_ask_t     ask;
   cmd_status_t  st = CMD_OK;
 
   if (!rd_ok(in))
@@ -199,8 +198,8 @@ static cmd_status_t h_wbc_step(rd_t *in, wr_t *out)
   }
   else
   {
-    stand(&base, &ask);
-    stepped(out, ticks, &base, &ask);
+    stand(&base, &s_ask);
+    stepped(out, ticks, &base, &s_ask);
   }
   return st;
 }
@@ -214,7 +213,6 @@ static cmd_status_t h_wbc_swung(rd_t *in, wr_t *out)
   const uint8_t ticks = rd_u8(in);
   const uint8_t strides = rd_u8(in);
   wbc_frame_t   base;
-  wbc_ask_t     ask;
   cmd_status_t  st = CMD_OK;
 
   if (!rd_ok(in))
@@ -227,15 +225,15 @@ static cmd_status_t h_wbc_swung(rd_t *in, wr_t *out)
   }
   else
   {
-    stand(&base, &ask);
-    ask.stance[1] = 0;
-    ask.swing[1] = 1;
-    wbc_body_point(&s_body, wbc_sole[1], wbc_sole_at, ask.swing_at[1]);
-    wbc_quat_of(s_body.t[wbc_sole[1]].r, ask.swing_quat[1]);
-    ask.fold[1] = 1;
-    ask.fold_knee[1] = WBC_SWUNG_KNEE;
-    ask.strides = (double)strides / 100.0;
-    stepped(out, ticks, &base, &ask);
+    stand(&base, &s_ask);
+    s_ask.stance[1] = 0;
+    s_ask.swing[1] = 1;
+    wbc_body_point(&s_body, wbc_sole[1], wbc_sole_at, s_ask.swing_at[1]);
+    wbc_quat_of(s_body.t[wbc_sole[1]].r, s_ask.swing_quat[1]);
+    s_ask.fold[1] = 1;
+    s_ask.fold_knee[1] = WBC_SWUNG_KNEE;
+    s_ask.strides = (double)strides / 100.0;
+    stepped(out, ticks, &base, &s_ask);
   }
   return st;
 }

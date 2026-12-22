@@ -37,9 +37,8 @@ CARD = sweep.opened(aerobatics.CARD, *aerobatics.SWEEP) + course.CARD
 #: Each rotor's machine and its trip for a flight, A, the board's rating (`machine.aircraft.pull`).
 PROFILE, I_TRIP = aircraft_compile.MOTOR, 100.0
 
-#: The rotors' speed loop, Hz: each board's own (device 12), ticked LOOP_HZ a second in its
-#: drive's sample.
-SPEED_HZ, LOOP_HZ = 3.0, 1000
+#: The rotors' speed loop, Hz (`GOVERNED_HZ` on governed crafts), ticked `LOOP_HZ` a second.
+SPEED_HZ, GOVERNED_HZ, LOOP_HZ = 16.0, 3.0, 1000
 
 #: A rotor's speed is come to no faster than this, rad/s^2 - its loop's own slew (`pull.slew`).
 SPOOL_RAD_S2 = pull.slew(pull.I_WEP)
@@ -83,7 +82,7 @@ APPLICATION = 'air_sink'
 
 
 def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, stood=None,
-        *, profile=PROFILE):
+        *, profile=PROFILE, speed_hz=SPEED_HZ):
     """A stand-in board's stage and drive for flight: its gates on the master's pilot as the board
     reads its chain up (`GateStage.on`), the 63100's model under the propeller's inertia, a flight's
     clamp, its record's gains commissioning's arithmetic on that motor - on the record's placeholders
@@ -97,7 +96,8 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
     before a first flight."""
     if not getattr(rig, 'simulated', True):
         from terminal.views.quad import emulated
-        return emulated.arm_emulated(rig, clock, warm_s, room, rotor_m, go, stood, profile=profile)
+        return emulated.arm_emulated(rig, clock, warm_s, room, rotor_m, go, stood, profile=profile,
+                                     speed_hz=speed_hz)
     board = rig.board
     # The board's heat on the flight's clock from here: on the wall's until the first pass, four boards
     # armed took a run's own seconds of it, and a flight run again was another.
@@ -118,7 +118,7 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
     params = drive.params()
     pairs = max(1.0, params.get('motor_pole_pairs') or 1.0)
     kt = 1.5 * pairs * (params.get('motor_lambda') or LAMBDA_WB)
-    board.ctrl.load(Feedback(SpeedPI(SPEED_HZ, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
+    board.ctrl.load(Feedback(SpeedPI(speed_hz, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
                              prefilter=Slew(pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
     board.ctrl.wire('omega_hat', 'iq_ref', LOOP_HZ)
     rotor = {'rig': rig, 'rotor': rotor_m, 'pairs': pairs, 'w': 0.0, 'w_hat': 0.0, 'iq': 0.0,

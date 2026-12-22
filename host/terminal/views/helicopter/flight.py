@@ -31,6 +31,7 @@ def arm(rig, slot=0, **kw):
     """A stand-in board armed (`quad.flight.arm`) under the helicopter's own drive's (`slot`) reflected
     inertia and drag: its main rotor's and, on the belt, its tail's."""
     rotor_m = kw.pop('rotor_m', helicopter.DRIVE_ROTORS[slot])
+    kw.setdefault('speed_hz', qflight.GOVERNED_HZ)
     return qflight.arm(rig, rotor_m=rotor_m, **kw)
 
 

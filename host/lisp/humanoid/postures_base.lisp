@@ -110,7 +110,7 @@
       (enable true) (frequency 0.92Hz)
       (amplitude mode_lateral_shift 0.31) (amplitude mode_sagittal_drive 0.35)
       (amplitude mode_limb_lift 0.95) (amplitude mode_foot_rock 0.0)
-      (amplitude mode_pelvis_list 0.35) (amplitude mode_pelvis_turn 0.35)
+      (amplitude mode_pelvis_list 0.35) (amplitude mode_pelvis_turn 0.20)
       (amplitude mode_arm_swing 0.70)
       (phase_offset mode_lateral_shift mode_sagittal_drive 108deg)
       (phase_offset mode_pelvis_list mode_sagittal_drive 108deg))))

@@ -38,19 +38,22 @@ def weighs(g, s, told, ask, sw, w_hop):
     hold = max(1.0, float((out[latent.KS][ARMED] / g['rest'][latent.K][ARMED]).max()))
     w_gait = min(1.0, max(0.0, (GAIN_MAX - float(st[latent.NOW][latent.GAIN])) / GAIN_MAX))
     w_drive = min(1.0, abs(float(st[latent.TO][latent.AMP][modal.DRIVE])) / stride.STIRS)
+    w_arms = min(1.0, abs(float(st[latent.NOW][latent.AMP][modal.ARMS])) / stride.STIRS)
     foot = min(1.0, max(0.0, float(out[latent.HELD]) - 1.0))
     # a sole up while borne is no stride: counted one, lying back the robot's neck let go and flexed at 1034
     # deg/s
-    rest = (1.0 - float(g['a'][modal.STRIDES]) * (1.0 - float(g['a'][modal.BORNE]))) * w_gait
+    strides = float(g['a'][modal.STRIDES]) * (1.0 - float(g['a'][modal.BORNE]))
+    rest = (1.0 - strides) * w_gait
     w_base = sw * max(w_hop, rest)
     # the robot's neck holds pitch through a brake and its blend into stand (`NOW[GAIN]`), and when seated;
-    # arms brace against reversal whip in proportion to squared floor grip, staying free as reaction
-    # inertia on slippery floors
+    # arms brace against reversal whip and stance transitions in proportion to squared floor grip, staying free
+    # as reaction inertia on slippery floors
     g_on = max(float(st[latent.TO][latent.GAIN]), float(st[latent.NOW][latent.GAIN]))
     brake = foot * (1.0 - w_drive) * g_on
     held = g['held']
     grip_s = min(1.0, max(0.0, min(float(held[0]), float(held[1])) / wbc.MU))
-    hold = max(hold, 1.0 + wbc.ARM_BRAKE * (grip_s * grip_s) * float(g.get('_w_back', 0.0)))
+    active_arm = max(float(g.get('_w_back', 0.0)), max((0.5 * strides) * w_arms, brake))
+    hold = max(hold, 1.0 + wbc.ARM_BRAKE * (grip_s * grip_s) * active_arm)
     w_neck = sw * max(w_hop, max(rest, brake))
     pelvic = any(int(c.get('body', -1)) == pelvis for c in s.get('contacts', ()))
     return float(isch_w * borne_w * up), hold, w_neck, w_base, w_hop * w_base, w_hop * w_base, pelvic

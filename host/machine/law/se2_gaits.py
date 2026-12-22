@@ -313,7 +313,7 @@ WALK_ON = (
         WALK_HZ,
         ' '.join('(amplitude mode_%s %g)' % kv for kv in (
             ('lateral_shift', 0.28), ('sagittal_drive', 0.85), ('limb_lift', 1.05), ('foot_rock', 0.6),
-            ('pelvis_list', 0.4), ('pelvis_turn', 0.4), ('arm_swing', 0.8), ('stance_width', 0))),
+            ('pelvis_list', 0.4), ('pelvis_turn', 0.22), ('arm_swing', 0.8), ('stance_width', 0))),
         ' '.join('(phase_offset mode_%s mode_sagittal_drive %ddeg)' % kv for kv in (
             ('lateral_shift', 108), ('pelvis_list', 108), ('pelvis_turn', 0),
             ('arm_swing', 0), ('foot_rock', 0)))))

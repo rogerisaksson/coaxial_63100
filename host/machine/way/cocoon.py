@@ -259,7 +259,8 @@ def _other_blocked(g, way, v_along):
     if uh <= _SWAY_M_S or waking or leaving(g, _seen(g)):
         return False
     need = _vel_stop(uh, _mu_scale(g), bool(g.get('_cocoon_cut')))
-    return not _spared(g, need) and need >= _room(g, (ux / uh, uz / uh))
+    room = _room(g, (ux / uh, uz / uh))
+    return not _spared(g, need) and room <= HALT_CUT_M and need >= room
 
 
 def blocked(g):

@@ -36,9 +36,7 @@ COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
 #: spectator tail first, then sideways, its nose to them (`sweep.faced`) -, the turns' thrust the whole pull's
 #: (`kit`'s stunt thrust). Pirouetted at 600 deg/s, the low legs' rates reversed 21-23 times a second; told a
 #: heading, 4-8.
-SWEEP = (COURSE_PITCH, 2, ((0, 3.0, 2.0 / 3.0, (('flip', -3.0),)), (1, 2.0, 1.3, _sweep.faced(math.pi)),
-                          (2, 4.0, 2.0 / 3.0, (('roll', 3.0),)), (2, 22.0, 1.0, (('nose', -1.0),)),
-                          (3, 2.0, 1.3, _sweep.faced(-0.5 * math.pi))), 3.0)
+SWEEP = (COURSE_PITCH, 1, ((0, 3.0, 2.0 / 3.0, (('flip', -3.0),)), (1, 2.0, 1.3, _sweep.faced(math.pi))), 3.0)
 
 __all__ = [
     'BLADE_PITCH', 'BODY_CDA', 'CARD', 'COLL_DEG', 'COOLING', 'CYC_DEG', 'DISC_M',

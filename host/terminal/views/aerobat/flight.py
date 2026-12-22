@@ -27,6 +27,7 @@ def arm(rig, **kw):
     """A stand-in board armed (`quad.flight.arm`) under the tractor propeller's load: its inertia
     and its drag on the drive's model and its speed's loop."""
     rotor_m = kw.pop('rotor_m', aerobat.ROTOR)
+    kw.setdefault('speed_hz', qflight.GOVERNED_HZ)
     return qflight.arm(rig, rotor_m=rotor_m, profile=aircraft_compile.motor_of('aerobat'), **kw)
 
 

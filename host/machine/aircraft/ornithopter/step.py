@@ -176,8 +176,10 @@ def step_arrays(mem, inp, out):
                                       doing_p=doing_p)
     yaw, stopped = libm.arctan2(s, c), inp[P.I_HEIGHT] < 0.0
     ax_des, az_des = along[0] - air_acc[0], along[1] - air_acc[2]
+    moving = 1.0 - np.where((inp[P.I_HOME] > 0.5) & (np.abs(inp[P.I_SPEED]) <= 1e-6)
+                            & (np.abs(inp[P.I_SLIDE]) <= 1e-6), 1.0, 0.0)
     ay_des, ay_use = dive_vertical_np(GRAVITY + kept['up_pull'] - air_acc[1], libm.hypot(ax_des, az_des), inp[P.I_LIGHT],
-                                      kept['doing'] > 1.5, GRAVITY, speed=libm.hypot(vel[0], vel[2]))
+                                      kept['doing'] > 1.5, GRAVITY, speed=libm.hypot(vel[0], vel[2]), moving=moving)
     acc_des, nose_val = np.stack([ax_des, ay_des, az_des]), inp[P.I_NOSE]
     rock_amp = np.where(nose_val <= SO3['nose_tictoc'], FLAP_ROCK_RAD, 0.0)
     inv = np.where((nose_val > SO3['nose_tictoc']) & (nose_val <= SO3['nose_inv']), 1.0, 0.0)

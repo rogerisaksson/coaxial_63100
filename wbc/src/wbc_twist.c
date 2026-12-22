@@ -249,7 +249,7 @@ static void looked(const wbc_imp_t *k, const wbc_twist_t *t, double dt, double h
   const double  drv_abs = fabs(out[k->o_sway + k->drive]);
   const double  drive_sway = npmax(drv_abs, lat_on * fabs(out[k->o_sway + k->lateral]));
   const double  active = npmin(1.0, npmax(0.0, (drive_sway - t->stirs) / t->look_drive)) * unborne;
-  const double  back_way = ((cw < 0.0) ? 1.0 : 0.0) * ((drv_abs > t->stirs) ? 1.0 : 0.0);
+  const double  back_way = ((cw < 0.0) ? 1.0 : 0.0) * ((drv_abs > (t->stirs + t->look_drive)) ? 1.0 : 0.0);
   const double  w_back = ((active > t->look_on) ? 1.0 : 0.0) * npmax(back_way, (vx < -t->backing_m_s) ? 1.0 : 0.0);
   const double  tl_back = copysign(1.0, wz + t->look_back_rad_s);
   const double  tl_fwd = ((fabs(wz) > t->look_turn_rad_s) ? 1.0 : 0.0) * ((t->look_rad * wz) / t->yaw_rate);

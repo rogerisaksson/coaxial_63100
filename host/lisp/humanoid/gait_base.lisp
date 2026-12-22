@@ -115,7 +115,7 @@
     (amplitude mode_sagittal_drive 0.85)
     (amplitude mode_foot_rock 0.6)
     (amplitude mode_pelvis_list 0.4)
-    (amplitude mode_pelvis_turn 0.4)
+    (amplitude mode_pelvis_turn 0.22)
     (amplitude mode_arm_swing 0.8)))
 
 ;; back: the same rhythm, the robot's sway and its list the other side of its drive

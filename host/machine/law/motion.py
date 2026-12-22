@@ -146,7 +146,10 @@ def _leant(g, s, y, out, dt):
     """(the robot's upper body's yield, its ask, how far its head turns): the ask (`upper.step_modal`) turned, banked and
     ducked by its wayfinder's way."""
     dq, imp = step_modal(g, s, y, g['sense'], out)
-    w_back = float(g.get('_w_back', 0.0))
+    w_back_raw = float(g.get('_w_back', 0.0))
+    w_back = float(g.get('_w_back_s', w_back_raw))
+    w_back = w_back + min(1.0, se2.STEER['look_1_s'] * dt) * (w_back_raw - w_back)
+    g['_w_back_s'] = w_back
     imp[modal.HEADED][1] += w_back * (float(g.get('_backing_yaw', 0.0)) - imp[modal.HEADED][1])
     torso_yaw, head_yaw, reach_rad, elbow_rad, bank_roll = wayfinder.poised(g, s, dt)
     duck_bend, duck_pitch = wayfinder.ducked(g, s, dt)

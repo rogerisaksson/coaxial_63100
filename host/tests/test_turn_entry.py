@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-from turn_entry_fusta_kit import test_humanoid_fusta_playback_wasd_moves_robot
+from turn_entry_fusta_kit import (test_humanoid_fusta_playback_wasd_moves_robot,
+                                    test_walk_and_spin_transitions_stay_smooth)
 
 #: How long the robot walks before it is told to turn, and how long the turn is watched, s.
 WALK_S, TOLD_S = 4.0, 3.0
@@ -260,7 +261,8 @@ def test_cocoon_allows_directional_turn_out_and_sway(report):
 
 ROSTER = [test_a_walk_told_a_slight_turn_turns_its_way_that_fast, test_a_fast_walk_brakes_into_a_turn,
           test_dynamic_furniture_clearance_and_creep, test_walk_start_shifts_weight_right_without_left_stumble,
-          test_cocoon_allows_directional_turn_out_and_sway, test_humanoid_fusta_playback_wasd_moves_robot]
+          test_cocoon_allows_directional_turn_out_and_sway, test_walk_and_spin_transitions_stay_smooth,
+          test_humanoid_fusta_playback_wasd_moves_robot]
 
 
 def main(argv=None):

@@ -203,7 +203,7 @@ def _looked(out, state, twist, cw, lat_on, *, unborne, dt):
     drv_abs = abs(float(out[latent.SWAY][modal.DRIVE]))
     drive_sway = max(drv_abs, lat_on * abs(float(out[latent.SWAY][modal.LATERAL])))
     active = min(1.0, max(0.0, (drive_sway - stride.STIRS) / s['look_drive'])) * unborne
-    w_back = float(active > s['look_on']) * max(float(cw < 0.0) * float(drv_abs > stride.STIRS), float(vx < -back))
+    w_back = float(active > s['look_on']) * max(float(cw < 0.0) * float(drv_abs > stride.STIRS + s['look_drive']), float(vx < -back))
     tl_back = math.copysign(1.0, wz + s['look_back_rad_s'])
     tl_fwd = float(abs(wz) > s['look_turn_rad_s']) * ((s['look_rad'] * wz) / YAW_RATE)
     tl_side = lat_on * ((s['look_rad'] * vy) / STRAFE_SPEED)

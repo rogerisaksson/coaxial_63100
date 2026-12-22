@@ -407,7 +407,7 @@ def step(b, s, ask, solve=None):
         left = -t['dJr'] - t['Jr'] @ full0
         lay(t['Jr'] @ full, TURN_KD[0] * turn_error(turn, t['quat']) - TURN_KD[1] * t['w'] + left, W_TURN * turned, left, group=2)
     lay((_UPPER_ROWS, np.eye(nu)[12:NU])[bool(k3)], spring[UPPER] * (1.0 - _reaching(ask)) - damped[UPPER],
-        W_POSTURE * (1.0 + (ask.get('hold', 1.0) - 1.0) * _loose(contacts)), group=3)
+        W_POSTURE * (1.0 + (ask.get('hold', 1.0) - 1.0) * (_loose(contacts) * (1.0 - _reaching(ask)))), group=3)
     edges, mu, strides = ask.get('edge', (0.0, 0.0)), ask.get('mu', (MU, MU)), float(ask.get('strides', 0.0))
     swung = np.concatenate([np.repeat(asked, 6), np.zeros(nu - 12)])
     resting = np.asarray(ask.get('rests', (0.0, 0.0)), float) * (1.0 - np.asarray(ask.get('let_go', (False, False)), float))

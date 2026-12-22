@@ -111,6 +111,7 @@ typedef struct
   double mu[2];                   /**< each standing sole's friction: the robot's grip (machine.senses.grip) */
   double lo[WBC_DRIVEN];          /**< each drive's back-EMF bounds, N m (machine.body.bemf): none -inf, inf */
   double hi[WBC_DRIVEN];
+  double hold;                    /**< posture hold scale on arm rows: <= 0 defaults to 1 */
 } wbc_ask_t;
 
 /** What the loop answers: the drives' torques; every acceleration (u's order); each sole's
@@ -231,6 +232,7 @@ typedef struct
 {
   int    leg[2][6];               /**< each leg's drives, hip to sole, among the drives */
   int    upper[WBC_DRIVEN - 12];  /**< the rest of them */
+  double armed[WBC_DRIVEN - 12];  /**< 1 on arm drives above held hands, 0 elsewhere */
   int    passive[WBC_PASSIVE];    /**< the dofs no drive and no stop holds, and how many */
   int    npassive;
   int    led[12 + WBC_PASSIVE];   /**< the dofs the pelvis's six move: the robot's legs', the passive */

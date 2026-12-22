@@ -427,11 +427,16 @@ static void step_knees(const wbc_body_t *restrict b, wbc_wrench_t *restrict w, c
   double rhs = 0.0;
   double none = 0.0;
 
-  /* an unknown asked alone: its own weight on the diagonal */
+  /* an unknown asked alone: its own weight on the diagonal, arms scaled by ask->hold */
+  const double hold = (ask->hold > 0.0) ? ask->hold : 1.0;
+
   for (int i = 0; i < UPPER; i++)
   {
-    w->h[12 + i][12 + i] += W_POSTURE * W_POSTURE;
-    w->g[12 + i] += (W_POSTURE * W_POSTURE) * want[w->upper[i]];
+    const double wp = W_POSTURE * (1.0 + ((hold - 1.0) * w->armed[i]));
+    const double ww = wp * wp;
+
+    w->h[12 + i][12 + i] += ww;
+    w->g[12 + i] += ww * want[w->upper[i]];
   }
   for (int c = 0; c < 12; c++)
   {

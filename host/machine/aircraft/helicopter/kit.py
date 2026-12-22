@@ -350,7 +350,7 @@ def so3_torques(core, turn, r_des, w_ff, spin, inertia, kp, *, kd, a_ff=(0.0, 0.
             inertia[2] * (kp[2] * er[2] + kd[2] * ew[2] + a_ff[2] - core.turn_hat[2]) + (inertia[1] - inertia[0]) * spin[0] * spin[1])
 
 
-def dive_vertical(ay_raw, a_horiz, light_val, falling, gravity, *, speed):
+def dive_vertical(ay_raw, a_horiz, light_val, falling, gravity, *, speed, moving=1.0):
     """`(ay_des, ay_use)` for the desired thrust axis and vertical thrust projection, the frame at `speed` m/s along
     the floor: past level only as fast as a dive flies (`dive_start_m_s`), a brake at less never tips it.
 
@@ -362,7 +362,7 @@ def dive_vertical(ay_raw, a_horiz, light_val, falling, gravity, *, speed):
     10 m dive's gate in turbulent air.
     """
     dive_blend = max(0.0, min(1.0, (a_horiz - SO3['dive_start_g'] * gravity) / (SO3['dive_span_g'] * gravity))) * max(
-        0.0, min(1.0, (speed - SO3['dive_start_m_s']) / SO3['dive_span_m_s']))
+        0.0, min(1.0, (speed * moving - SO3['dive_start_m_s']) / SO3['dive_span_m_s']))
     ay_floor = (1.0 - dive_blend) * (light_val * gravity) + dive_blend * min(
         light_val * gravity, SO3['dive_tilt_share'] * a_horiz)
     ay_des = max(ay_raw, ay_floor)

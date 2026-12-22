@@ -33,7 +33,7 @@ class Ask(ctypes.Structure):
                 ('fold_knee', _d * 2), ('fold_rate', _d * 2), ('fold_acc', _d * 2), ('knee_rate', _d * 2),
                 ('posture', _d * DRIVEN), ('derate', _d * DRIVEN), ('wep', _i),
                 ('kdot_given', _i), ('kdot', _d * 3), ('settle', (_d * 6) * 2), ('edge', _d * 2),
-                ('strides', _d), ('mu', _d * 2), ('lo', _d * DRIVEN), ('hi', _d * DRIVEN)]
+                ('strides', _d), ('mu', _d * 2), ('lo', _d * DRIVEN), ('hi', _d * DRIVEN), ('hold', _d)]
 
 
 class Out(ctypes.Structure):

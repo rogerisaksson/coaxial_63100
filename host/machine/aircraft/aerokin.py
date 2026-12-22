@@ -371,7 +371,7 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, *, spool=(0
     # a figure: both tilts' rates, the attitudes dropped, the share of its weight its row keeps and under it the
     # pull that leaves the rotors the difference those rates ask
     least = figured.floor(spin, tilt, (damping[PITCH_RATE], damping[ROLL_RATE]), reach, axis[1])
-    law['lift'] = turning * max(row.get('kept', 1.0) * quad.GRAVITY, least) + (1.0 - turning) * lift
+    law['lift'] = turning * max(max(0.0, axis[1]) * row.get('kept', 1.0) * quad.GRAVITY, least) + (1.0 - turning) * lift
     targets = [math.nan] * K_MODES
     targets[0] = law['lift']
     targets[PITCH], targets[ROLL] = (back, math.nan)[int(turning)], (right, math.nan)[int(turning)]

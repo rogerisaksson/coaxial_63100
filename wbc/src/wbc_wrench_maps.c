@@ -91,6 +91,19 @@ void wbc_wrench_init(wbc_wrench_t *w)
       upper++;
     }
   }
+  for (int i = 0; i < UPPER; i++)
+  {
+    const int arm = wbc_driven[w->upper[i]];
+
+    w->armed[i] = 0.0;
+    for (int h = 0; h < WBC_HELD; h++)
+    {
+      for (int link = wbc_held[h]; link > wbc_trunk; link = wbc_parent[link])
+      {
+        w->armed[i] = (link == arm) ? 1.0 : w->armed[i];
+      }
+    }
+  }
   for (int link = 1; link < WBC_LINKS; link++)
   {
     if (wbc_kind[link] == WBC_FREE)
