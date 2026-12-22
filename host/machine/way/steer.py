@@ -158,14 +158,24 @@ def _pursuit(err_f: float, speed: float, bend: float, slack: float, aim_m: float
             else max(-se2.YAW_RATE, min(se2.YAW_RATE, raw_wz)))
 
 
+@functools.cache
+def _turned_rad_s() -> float:
+    """rad/s the turn told from which the robot's gait is a turn's, not its walk's (`se2`'s gaits' boxes)."""
+    from machine.law import rhythm
+    return float(rhythm.R['still_rad_s'])
+
+
 def _twist(turn: bool, arc: bool, speed: float, vy: float, wz: float, wz_turn: float, se2):
     """The twist told: the turn in place at `wz_turn`, or the walk with its glide `vy` held to its share of a strafe, on
-    its `arc` at `wz` or straight on."""
+    its `arc` at `wz` or straight on. The glide is the walk's own vernier: none is told with a turn's gait. Set off
+    beside its dock on an arc at its turn's most with the glide (0.12, -0.245, -0.7), the robot was heard a strafe,
+    ran to 1.0 m/s in a second and fell."""
     if turn:
         return 0.0, 0.0, wz_turn
-    vy_c = (0.0 if (speed <= 0.0 or vy == 0.0)
+    wz = wz if arc else 0.0
+    vy_c = (0.0 if (speed <= 0.0 or vy == 0.0 or abs(wz) >= _turned_rad_s())
             else max(-_GLIDE_CAP_SHARE * se2.STRAFE_SPEED, min(_GLIDE_CAP_SHARE * se2.STRAFE_SPEED, float(vy))))
-    return (speed, vy_c, wz) if arc else (speed, vy_c, 0.0)
+    return speed, vy_c, wz
 
 
 def _turning(g, err_h: float, off_h: float, speed: float, spinning: bool, *, w: float, slack: float, aim_m: float,

@@ -259,7 +259,7 @@ def test_cocoon_allows_directional_turn_out_and_sway(report):
         physics.ROOM, physics.SIGHT = prev_room, prev_sight
 
 
-def _steered(err, aim_m, gain, *, arcing=False, corridor_m=0.0, clear=False):
+def _steered(err, aim_m, gain, *, arcing=False, corridor_m=0.0, clear=False, vy=0.0):
     """The twist `steer` tells the robot, its aim `err` rad off and `aim_m` m away at the walk's pace, its rhythm's
     gain `gain`, on an arc already where `arcing`, its corridor's slack `corridor_m`, an arc onto its aim `clear`."""
     from machine.law import latent, se2
@@ -274,7 +274,7 @@ def _steered(err, aim_m, gain, *, arcing=False, corridor_m=0.0, clear=False):
     g.update(asked=None, has_heading=0.0, _steer_spin=False, _steer_arc=arcing, heading=py)
     g['st'][latent.NOW][latent.GAIN] = gain
     steer.steer(g, s['gym'], lambda _g, _m, c: told.append(c['twist']), err, 1.0, se2.WALK_SPEED, err, aim_m=aim_m, pyaw=py,
-                corridor_m=corridor_m, clear=clear)
+                corridor_m=corridor_m, clear=clear, vy=vy)
     return told[0]
 
 
@@ -322,6 +322,9 @@ def test_an_arc_in_a_spins_place(report):
                  and math.isclose(beside[2] * beside[1], route.TURN * math.sin(1.5))
                  and free_floor.arc_fits(field, (0.0, 0.0), 1.5, se2.WALK_SPEED) < fits,
                  '%s, %s, %s; room %.2f m' % (open_arc, beside, cornered, room))
+    glided, turned = _steered(0.0, 1.2, 0.0, vy=0.2), _steered(1.5, 1.2, 0.0, clear=True, vy=0.2)
+    report.check("the dock's glide is told with the walk's own twist and none with a turn's",
+                 glided == (se2.WALK_SPEED, 0.2, 0.0) and turned == (v_arc, 0.0, se2.YAW_RATE), '%s, %s' % (glided, turned))
     spun, arced = _steered(1.5, 1.2, 0.0), _steered(1.5, 1.2, 0.0, clear=True)
     report.check('from a stand the robot is told the arc where one clears, the turn in place where none does',
                  spun == (0.0, 0.0, se2.YAW_RATE) and arced == (v_arc, 0.0, se2.YAW_RATE), '%s, %s' % (spun, arced))
