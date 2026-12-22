@@ -591,7 +591,7 @@ void wbc_sil_burst(int bus_id, int frames)
 }
 
 int wbc_sil_stalest(int *bus_id)
-{
+{ /* measured(FN_AOS): a bus is one device's record, five of them, asked now and then */
   int most = 0;
 
   *bus_id = -1;

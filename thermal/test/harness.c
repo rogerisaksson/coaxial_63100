@@ -148,14 +148,13 @@ API void thm_cfg(const thermal_t *th, float *out)
   {
     for (int i = 0; i < (int)THERMAL_NODES; i++)
     {
-      const thermal_node_cfg_t *n = &th->cfg.node[i];
       const int at = CFG_PER_NODE * i;
 
-      out[at] = n->capacity;
-      out[at + 1] = n->to_ambient;
-      out[at + 2] = n->area_share;
-      out[at + 3] = n->rth_die;
-      out[at + 4] = n->forced;
+      out[at] = th->cfg.capacity[i];
+      out[at + 1] = th->cfg.to_ambient[i];
+      out[at + 2] = th->cfg.area_share[i];
+      out[at + 3] = th->cfg.rth_die[i];
+      out[at + 4] = th->cfg.forced[i];
     }
   }
 }
@@ -216,7 +215,7 @@ API float thm_capacity(const thermal_t *th, int node)
 
   if ((th != NULL) && (node >= 0) && (node < (int)THERMAL_NODES))
   {
-    capacity = th->cfg.node[node].capacity;
+    capacity = th->cfg.capacity[node];
   }
   return capacity;
 }

@@ -75,30 +75,25 @@ thermal_edge_t thermal_edge(int e);
     number for a node has somewhere to put it. */
 int thermal_sink_edge(thermal_node_t node);
 
-/** One node's thermal properties. Set from the calibration record. */
-typedef struct
-{
-  float capacity;        /**< J/K - what sets how fast it responds. 0 = off */
-  /** K/W to the air at `board_cal_rise_k`, or zero for a node whose only
-      paths are edges. */
-  float to_ambient;
-  /** The node's share of the board's face, 0..1, for the patches: what
-      scales its convection, its radiation and its capacity out of the bulk's
-      measured figures. */
-  float area_share;
-  /** Junction over node per watt in the part, K/W: `R_th,JC` for the FETs
-      (0.69, datasheets/mosfet), the die's own for the two that report one.
-      A node with one is judged on its die (`thermal_junction`). */
-  float rth_die;
-  /** How much better the node's air path carries per sqrt(krpm) of rotor
-      speed - forced convection, `Nu ~ Re^1/2` over a plate. */
-  float forced;
-} thermal_node_cfg_t;
-
 /** What the thermal observer needs to know about the board, once. */
 typedef struct
 {
-  thermal_node_cfg_t node[THERMAL_NODES];
+  /** Each node's properties, a flat array a property (a structure of arrays): set from the calibration record. */
+  float capacity[THERMAL_NODES];    /**< J/K - what sets how fast it responds. 0 = off */
+  /** K/W to the air at `board_cal_rise_k`, or zero for a node whose only
+      paths are edges. */
+  float to_ambient[THERMAL_NODES];
+  /** The node's share of the board's face, 0..1, for the patches: what
+      scales its convection, its radiation and its capacity out of the bulk's
+      measured figures. */
+  float area_share[THERMAL_NODES];
+  /** Junction over node per watt in the part, K/W: `R_th,JC` for the FETs
+      (0.69, datasheets/mosfet), the die's own for the two that report one.
+      A node with one is judged on its die (`thermal_junction`). */
+  float rth_die[THERMAL_NODES];
+  /** How much better the node's air path carries per sqrt(krpm) of rotor
+      speed - forced convection, `Nu ~ Re^1/2` over a plate. */
+  float forced[THERMAL_NODES];
   /** K/W across each edge of THERMAL_EDGE_ENDS. Zero opens it. */
   float r_edge[THERMAL_EDGES];
 

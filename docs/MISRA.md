@@ -167,7 +167,7 @@ takes one further past a limit; a pull's are told.
 | `FN_PARAMS` | 7 parameters given by their place | JSF AV C++, rule 110 |
 | `FN_LINES` | 60 lines, Python's (C's are `p10.4`) | Power of 10, rule 4 |
 | `FN_LOOP` | 0 branches in a kernel's innermost loop | the cores' own: a branch keeps a loop scalar and its time uneven |
-| `FN_AOS` | 0 members of an indexed element read in a kernel's loop | data-oriented design: a structure of arrays fills the lanes and the cache lines |
+| `FN_AOS` | 0 members of an indexed element read in a kernel's loop, a constant's table aside | data-oriented design: a structure of arrays fills the lanes and the cache lines |
 
 - The tree stands at none past the first four (`measured.py`). What a file
   holds past a limit in all is compared with `HEAD`'s, so a function split or
@@ -182,6 +182,12 @@ takes one further past a limit; a pull's are told.
   gcc 16 lays 28 of those branch-free itself; the others leave early, sift a
   heap or pack what passed, where the branch-free form has other bits or runs
   slower. They stand; `FN_LOOP` tells one added.
+- `FN_AOS` stands at none. The thermal network's nodes and the controller's
+  rows are flat arrays a field (the thermal step 303 ns either way, bit for
+  bit). A link's frame stays one value (R, p): as a structure of arrays its
+  centre's loop took 48.6 ns for 26.4, its points' 62.6 for 66.1; those
+  loops say so at their line, as do MuJoCo's contact rows and the pools'
+  workers, a cache line each.
 
 ## Deviations
 

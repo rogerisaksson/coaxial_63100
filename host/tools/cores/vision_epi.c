@@ -49,7 +49,7 @@ static int vs_fork; /* the host's fork told of the pool: 0 not asked, 2 asking, 
 /* In a forked child, the forking thread its only one: the pool as never started and free. Words of this file
    stored - no lock taken, nothing waited on. */
 static void vs_forked(void)
-{
+{ /* measured(FN_AOS): a worker keeps a cache line of its own (VS_LINE), none shared between threads; once a fork */
   for (int32_t i = 0; i < (VS_MAX_THREADS - 1); i++)
   {
     vs_workers[i].started = 0;

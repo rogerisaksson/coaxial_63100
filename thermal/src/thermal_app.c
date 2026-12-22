@@ -41,12 +41,10 @@ static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
 
   for (int i = 0; i < (int)THERMAL_NODES; i++)
   {
-    thermal_node_cfg_t *n = &cfg->node[i];
-
-    if (n->area_share > 0.0f)
+    if (cfg->area_share[i] > 0.0f)
     {
-      n->to_ambient *= APP_LAMINATE_AIR[app];
-      n->forced = APP_LAMINATE_FORCED[app];
+      cfg->to_ambient[i] *= APP_LAMINATE_AIR[app];
+      cfg->forced[i] = APP_LAMINATE_FORCED[app];
     }
   }
   cfg->board_to_ambient *= APP_LAMINATE_AIR[app];
@@ -55,7 +53,7 @@ static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
 
   for (int leg = 0; leg < 3; leg++)
   {
-    leg_share += cfg->node[THERMAL_PATCH_AT(leg)].area_share;
+    leg_share += cfg->area_share[THERMAL_PATCH_AT(leg)];
     if (APP_LEG_INTO[app] > 0.0f)
     {
       cfg->r_edge[leg] = APP_LEG_INTO[app];      /* edges 0..2: a leg into its patch */
@@ -96,12 +94,10 @@ static void app_stage_body(thermal_cfg_t *cfg, thermal_app_t app, float leg_shar
   {
     for (int leg = 0; leg < 3; leg++)
     {
-      thermal_node_cfg_t *p = &cfg->node[THERMAL_PATCH_AT(leg)];
-
-      p->to_ambient *= APP_LEG_PATCH_AIR[app];
+      cfg->to_ambient[THERMAL_PATCH_AT(leg)] *= APP_LEG_PATCH_AIR[app];
       if ((APP_LEG_PATCH_CAP[app] > 0.0f) && (leg_share > 0.0f))
       {
-        p->capacity += APP_LEG_PATCH_CAP[app] * (p->area_share / leg_share);
+        cfg->capacity[THERMAL_PATCH_AT(leg)] += APP_LEG_PATCH_CAP[app] * (cfg->area_share[THERMAL_PATCH_AT(leg)] / leg_share);
       }
     }
   }
@@ -110,12 +106,10 @@ static void app_stage_body(thermal_cfg_t *cfg, thermal_app_t app, float leg_shar
     cfg->r_edge[THERMAL_EDGE_LEG_BRIDGE_FIRST] = APP_LEG_BRIDGE[app];
     cfg->r_edge[THERMAL_EDGE_LEG_BRIDGE_FIRST + 1] = APP_LEG_BRIDGE[app];
   }
-  thermal_node_cfg_t *body = &cfg->node[THERMAL_STATOR];
-
-  body->to_ambient *= APP_BODY_AIR[app];
-  body->capacity += APP_BODY_CAPACITY[app];
-  body->forced = APP_BODY_FORCED[app];
-  cfg->node[THERMAL_ROTOR].to_ambient *= APP_BELL_AIR[app];
+  cfg->to_ambient[THERMAL_STATOR] *= APP_BODY_AIR[app];
+  cfg->capacity[THERMAL_STATOR] += APP_BODY_CAPACITY[app];
+  cfg->forced[THERMAL_STATOR] = APP_BODY_FORCED[app];
+  cfg->to_ambient[THERMAL_ROTOR] *= APP_BELL_AIR[app];
 }
 
 void thermal_application(thermal_cfg_t *cfg, thermal_app_t app)

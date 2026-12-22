@@ -182,7 +182,7 @@ void wbc_world_slipped(const mjData *d, wbc_stuck_t *k)
 }
 
 int wbc_world_paired(const wbc_steps_t *s, const unsigned char *a, const unsigned char *b, double below)
-{
+{ /* measured(FN_AOS): MuJoCo's own contact rows, read where the engine lays them */
   const mjData    *d = s->d;
   const mjContact *con = d->contact;
   const int        n = d->ncon;
@@ -237,7 +237,7 @@ int wbc_world_contacted(const mjData *d, wbc_contacts_t *c)
 }
 
 int wbc_world_held(mjData *d, const wbc_held_t *h)
-{
+{ /* measured(FN_AOS): MuJoCo's own contact rows, read where the engine lays them */
   const mjContact *con = d->contact;
   int              woke = 0;
 

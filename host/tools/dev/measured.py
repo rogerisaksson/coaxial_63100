@@ -20,7 +20,8 @@ Own C and Python, function by function, tests aside (docs/MISRA.md says where ea
   keeps a loop scalar: told where one is added. Those that stand are early ways out, sifts and packings, or loops gcc
   turns branch-free itself (docs/MISRA.md).
 - FN_AOS: a member of an indexed element read in a kernel's loop (`x[i].m`): an array of structs, where a structure of
-  arrays - each field a flat array of its own - keeps the loop's lanes full and its cache lines whole.
+  arrays - each field a flat array of its own - keeps the loop's lanes full and its cache lines whole. A constant's
+  table, named in capitals, is none: its rows are read whole, in table order.
 
 A function that stands past a limit may stay there, not go further; a new one is held to the limit. What a file holds
 past a limit in all is what may not grow: a function split, or one moved under its own name, is no growth. Where a split
@@ -46,8 +47,8 @@ KERNELS = re.compile(r'^(wbc|se3|aero|mppi|ctrl|drive|filter|thermal)/src/|^host
 #: What opens a level in a C function, what a loop is, and what branches inside one.
 CONTROL = re.compile(r'\b(?:if|else|for|while|do|switch)\b')
 LOOPS, BRANCHES = re.compile(r'\b(?:for|while|do)\b'), re.compile(r'\b(?:if|switch|goto|continue|break|return)\b|&&|\|\|')
-#: An indexed element's member: an array of structs read.
-ELEMENT = re.compile(r'\]\s*(?:\.|->)\s*[A-Za-z_]')
+#: An indexed element's member, the array's name before its index: an array of structs read.
+ELEMENT = re.compile(r'\b(\w+)\s*\[[^\[\]]*(?:\[[^\[\]]*\][^\[\]]*)*\]\s*(?:\.|->)\s*[A-Za-z_]')
 DIRECTIVE = re.compile(r'^[ \t]*#(?:[^\n\\]|\\.|\\\n)*', re.M)
 #: What a tool lays a table in, and how a function says what its split cost.
 TABLE, WAIVED = '_rows.py', re.compile(r'measured\((FN_\w+)\):\s*\S')
@@ -113,10 +114,10 @@ def _parameters(head):
 
 
 def _walked(body, blocks):
-    """The members of indexed elements read in the outermost loops of `body`, by its `blocks`."""
+    """The members of indexed elements read in the outermost loops of `body`, by its `blocks`: a constant's table's none."""
     loops = [b for b in blocks if LOOPS.fullmatch(b[0])]
     outer = [body[b[1]:b[2]] for b in loops if not any(c[1] < b[1] and b[2] < c[2] for c in loops)]
-    return sum(len(ELEMENT.findall(text)) for text in outer)
+    return sum(not name.isupper() for text in outer for name in ELEMENT.findall(text))
 
 
 def of_c(path, text):

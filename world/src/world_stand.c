@@ -485,11 +485,11 @@ static int view_network(const world_stand_t *b, float *out)
 
   for (int k = 0; k < (int)THERMAL_NODES; k++)
   {
-    n = put(out, n, cfg->node[k].capacity);
-    n = put(out, n, cfg->node[k].to_ambient);
-    n = put(out, n, cfg->node[k].area_share);
-    n = put(out, n, cfg->node[k].rth_die);
-    n = put(out, n, cfg->node[k].forced);
+    n = put(out, n, cfg->capacity[k]);
+    n = put(out, n, cfg->to_ambient[k]);
+    n = put(out, n, cfg->area_share[k]);
+    n = put(out, n, cfg->rth_die[k]);
+    n = put(out, n, cfg->forced[k]);
   }
   for (int e = 0; e < (int)THERMAL_EDGES; e++)
   {

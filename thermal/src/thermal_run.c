@@ -43,11 +43,11 @@ void thermal_run_winding(thermal_cfg_t *cfg, float k_per_w, float j_per_k)
 {
   const int into_iron = thermal_sink_edge(THERMAL_WINDING);
 
-  cfg->node[THERMAL_WINDING].capacity = j_per_k;
+  cfg->capacity[THERMAL_WINDING] = j_per_k;
   if ((k_per_w > 0.0f) && (into_iron >= 0))
   {
     cfg->r_edge[into_iron] = THERMAL_WINDING_INTO_IRON * k_per_w;
-    cfg->node[THERMAL_STATOR].to_ambient = (1.0f - THERMAL_WINDING_INTO_IRON) * k_per_w;
+    cfg->to_ambient[THERMAL_STATOR] = (1.0f - THERMAL_WINDING_INTO_IRON) * k_per_w;
   }
 }
 
@@ -147,11 +147,11 @@ static bool holds(const thermal_run_t *r, const thermal_power_t *p, const float 
     {
       const float span = r->soa.limit_c[i] - th->ambient;
       const float gain = net[i] + p->watt[i] - r->power.watt[i];
-      const float capacity = th->cfg.node[i].capacity;
+      const float capacity = th->cfg.capacity[i];
 
       if (!r->soa.undriven[i] && (span > 0.0f) && (gain > 0.0f) && (capacity > 0.0f))
       {
-        const float at = (th->cfg.node[i].rth_die > 0.0f)
+        const float at = (th->cfg.rth_die[i] > 0.0f)
                          ? thermal_junction(th, p, (thermal_node_t)i) : th->t[i];
         const float togo = th->ambient + (r->soa.throttle_at * span) - at;
 

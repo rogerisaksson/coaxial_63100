@@ -61,7 +61,7 @@ void world_heat_step(world_heat_t *h, const thermal_load_t *load, float dt,
   thermal_step(&h->th, &h->power, &none, load, dt);
   seen->ntc_c = thermal_expected_ntc(&h->th);
   seen->mcu_c = h->th.t[THERMAL_MCU]
-                + (h->power.watt[THERMAL_MCU] * h->th.cfg.node[THERMAL_MCU].rth_die);
+                + (h->power.watt[THERMAL_MCU] * h->th.cfg.rth_die[THERMAL_MCU]);
   seen->afe_c = h->th.t[THERMAL_AFE]
-                + (h->power.watt[THERMAL_AFE] * h->th.cfg.node[THERMAL_AFE].rth_die);
+                + (h->power.watt[THERMAL_AFE] * h->th.cfg.rth_die[THERMAL_AFE]);
 }

@@ -78,18 +78,16 @@ static void share_bulk(thermal_cfg_t *cfg, const board_cal_t *cal)
 {
   for (uint8_t i = 0U; i < (uint8_t)THERMAL_NODES; i++)
   {
-    thermal_node_cfg_t *n = &cfg->node[i];
-
-    const bool shared = n->area_share > 0.0f;
+    const bool shared = cfg->area_share[i] > 0.0f;
 
     if (shared && (cal->thermal_to_ambient_milli != 0U))
     {
-      n->to_ambient = cfg->board_to_ambient / n->area_share;
+      cfg->to_ambient[i] = cfg->board_to_ambient / cfg->area_share[i];
     }
     if (shared && (cal->thermal_capacity_milli != 0U))
     {
-      n->capacity = ((float)cal->thermal_capacity_milli / MILLI_PER_UNIT)
-                    * n->area_share;
+      cfg->capacity[i] = ((float)cal->thermal_capacity_milli / MILLI_PER_UNIT)
+                    * cfg->area_share[i];
     }
   }
 }
@@ -100,23 +98,21 @@ static void lay_nodes(thermal_cfg_t *cfg, const board_cal_t *cal)
   for (uint8_t i = 0U; i < (uint8_t)THERMAL_NODES; i++)
   {
     const board_cal_node_t *rec = &cal->thermal_node[i];
-    thermal_node_cfg_t *n = &cfg->node[i];
-
     if (rec->capacity_milli != 0U)
     {
-      n->capacity = (float)rec->capacity_milli / MILLI_PER_UNIT;
+      cfg->capacity[i] = (float)rec->capacity_milli / MILLI_PER_UNIT;
     }
     if (rec->to_ambient_milli != 0U)
     {
-      n->to_ambient = (float)rec->to_ambient_milli / MILLI_PER_UNIT;
+      cfg->to_ambient[i] = (float)rec->to_ambient_milli / MILLI_PER_UNIT;
     }
     if (rec->forced_milli != 0U)
     {
-      n->forced = (float)rec->forced_milli / MILLI_PER_UNIT;
+      cfg->forced[i] = (float)rec->forced_milli / MILLI_PER_UNIT;
     }
     if (rec->rth_milli != 0U)
     {
-      n->rth_die = (float)rec->rth_milli / MILLI_PER_UNIT;
+      cfg->rth_die[i] = (float)rec->rth_milli / MILLI_PER_UNIT;
     }
   }
 }
@@ -305,13 +301,11 @@ bool Board_ThermalNodeCfg(uint8_t node, float *capacity, float *to_ambient,
 
   if (board_thermal_s.ready && (node < (uint8_t)THERMAL_NODES))
   {
-    const thermal_node_cfg_t *n = &board_thermal_s.run.th.cfg.node[node];
-
-    *capacity = n->capacity;
-    *to_ambient = n->to_ambient;
-    *area_share = n->area_share;
-    *rth_die = n->rth_die;
-    *forced = n->forced;
+    *capacity = board_thermal_s.run.th.cfg.capacity[node];
+    *to_ambient = board_thermal_s.run.th.cfg.to_ambient[node];
+    *area_share = board_thermal_s.run.th.cfg.area_share[node];
+    *rth_die = board_thermal_s.run.th.cfg.rth_die[node];
+    *forced = board_thermal_s.run.th.cfg.forced[node];
     found = true;
   }
   return found;

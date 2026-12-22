@@ -154,14 +154,12 @@ float thermal_to_ambient_at(const thermal_cfg_t *cfg, thermal_node_t node,
 {
   float r = 0.0f;
 
-  if ((cfg != NULL) && (node < THERMAL_NODES) && (cfg->node[node].to_ambient > 0.0f))
+  if ((cfg != NULL) && (node < THERMAL_NODES) && (cfg->to_ambient[node] > 0.0f))
   {
-    const thermal_node_cfg_t *n = &cfg->node[node];
-
-    r = n->to_ambient;
+    r = cfg->to_ambient[node];
     /* A patch carries the bulk's law - the same fourth root and the same
        bracket, at its own rise - scaled to its share of the face. */
-    if (n->area_share > 0.0f)
+    if (cfg->area_share[node] > 0.0f)
     {
       const float bulk = thermal_board_to_ambient_at(cfg, rise_k);
 
@@ -170,9 +168,9 @@ float thermal_to_ambient_at(const thermal_cfg_t *cfg, thermal_node_t node,
     }
     /* Forced convection with the rotor's speed: `Nu ~ Re^1/2`, so the air path
        improves with the square root of the speed. */
-    if ((n->forced > 0.0f) && (speed_rpm > 0.0f))
+    if ((cfg->forced[node] > 0.0f) && (speed_rpm > 0.0f))
     {
-      r /= (1.0f + (n->forced * sqrtf(speed_rpm / 1000.0f)));
+      r /= (1.0f + (cfg->forced[node] * sqrtf(speed_rpm / 1000.0f)));
     }
   }
   return r;
@@ -232,7 +230,7 @@ static void net_flows(const thermal_t *th, const thermal_power_t *p,
 
     for (int i = 0; i < (int)THERMAL_NODES; i++)
     {
-      const float share = cfg->node[i].area_share;
+      const float share = cfg->area_share[i];
 
       if (share > 0.0f)
       {
@@ -275,9 +273,9 @@ bool thermal_set_node(thermal_t *th, thermal_node_t node,
     }
     else
     {
-      th->cfg.node[node].to_ambient = k_per_w;
+      th->cfg.to_ambient[node] = k_per_w;
     }
-    th->cfg.node[node].capacity = capacity;
+    th->cfg.capacity[node] = capacity;
     set = true;
   }
   return set;
@@ -306,12 +304,10 @@ bool thermal_set_board(thermal_t *th, float to_ambient, float capacity)
     /* Shared out by area, so the bulk's two numbers stay the bulk's. */
     for (int i = 0; i < (int)THERMAL_NODES; i++)
     {
-      thermal_node_cfg_t *n = &th->cfg.node[i];
-
-      if (n->area_share > 0.0f)
+      if (th->cfg.area_share[i] > 0.0f)
       {
-        n->to_ambient = to_ambient / n->area_share;
-        n->capacity   = capacity * n->area_share;
+        th->cfg.to_ambient[i] = to_ambient / th->cfg.area_share[i];
+        th->cfg.capacity[i]   = capacity * th->cfg.area_share[i];
       }
     }
     set = true;
@@ -376,10 +372,9 @@ float thermal_expected_ntc(const thermal_t *th)
 static float anchor_die(thermal_t *th, thermal_node_t node, float seen,
                         const thermal_power_t *p, float k, float rate)
 {
-  const thermal_node_cfg_t *n = &th->cfg.node[node];
   const int edge = thermal_sink_edge(node);
   /* The die reads the junction; the node is the package. */
-  const float at = seen - (p->watt[node] * n->rth_die);
+  const float at = seen - (p->watt[node] * th->cfg.rth_die[node]);
   float implied = at;
 
   th->t[node] += k * (at - th->t[node]);
@@ -388,7 +383,7 @@ static float anchor_die(thermal_t *th, thermal_node_t node, float seen,
     /* The node lags its patch. */
     const float r = th->cfg.r_edge[edge];
 
-    implied = at - (p->watt[node] * r) + (n->capacity * r * rate);
+    implied = at - (p->watt[node] * r) + (th->cfg.capacity[node] * r * rate);
   }
   return implied;
 }
@@ -410,7 +405,7 @@ static void integrate(thermal_t *th, const thermal_power_t *p,
   net_flows(th, p, speed_rpm, net);
   for (int i = 0; i < (int)THERMAL_NODES; i++)
   {
-    const float c = th->cfg.node[i].capacity;
+    const float c = th->cfg.capacity[i];
 
     if (c > 0.0f)
     {
@@ -476,7 +471,7 @@ static void anchor_ntc_alone(thermal_t *th, const thermal_sense_t *seen, float k
   th->ntc += k * miss;
   for (int i = 0; i < (int)THERMAL_WINDING; i++)
   {
-    if (th->cfg.node[i].capacity > 0.0f)
+    if (th->cfg.capacity[i] > 0.0f)
     {
       th->t[i] += k * miss;
     }
@@ -506,7 +501,7 @@ static void anchor(thermal_t *th, const thermal_power_t *p,
     {
       continue;
     }
-    const float cap = th->cfg.node[die].capacity;
+    const float cap = th->cfg.capacity[die];
     const float rate = (cap > 0.0f) ? (net[die] / cap) : 0.0f;
     const float implied = anchor_die(th, die, readings[d], p, k, rate);
     const thermal_node_t patch = patch_under(die);
@@ -523,7 +518,7 @@ static void anchor(thermal_t *th, const thermal_power_t *p,
     common /= (float)dies;
     for (int i = 0; i < (int)THERMAL_WINDING; i++)
     {
-      if (!held[i] && (th->cfg.node[i].capacity > 0.0f))
+      if (!held[i] && (th->cfg.capacity[i] > 0.0f))
       {
         th->t[i] += k * common;
       }

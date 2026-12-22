@@ -25,10 +25,10 @@ def _check_counts(report, measured):
                  c == [['f', 5, {'FN_DEPTH': 3, 'FN_LOOP': 2, 'FN_AOS': 0}]]
                  and board == [['f', 5, {'FN_DEPTH': 3, 'FN_PARAMS': 3}]], (c, board))
     aos = 'void f(const p_t *p, const float *x, int n)\n{\n  for (int i = 0; i < n; i++)\n  {\n' \
-          '    s += (p[i].x * x[i]) + g->w[i] + q[i]->y;\n  }\n  s += p[0].x;\n}\n'
+          '    s += (p[i].x * x[i]) + g->w[i] + q[k[i]]->y + ENDS[i].a;\n  }\n  s += p[0].x;\n}\n'
     walked = [row[2].get('FN_AOS') for folder in ('wbc', 'board') for row in measured.of_c(folder + '/src/x.c', aos)]
     report.check("a kernel's loop reading an indexed element's member is an array of structs: a field's own array is "
-                 'none, nor a read outside a loop, nor the board', walked == [2, None], walked)
+                 "none, nor a constant's table, a read outside a loop, the board", walked == [2, None], walked)
     report.check('a Python function reads as counted by hand, its docstring and its inner function apart',
                  python == [['outer', 1, {'FN_PATHS': 9, 'FN_DEPTH': 2, 'FN_LINES': 14, 'FN_PARAMS': 1}],
                             ['outer.inner', 15, {'FN_PATHS': 2, 'FN_DEPTH': 0, 'FN_LINES': 2, 'FN_PARAMS': 1}]], python)

@@ -80,14 +80,12 @@ static void defaults_laminate(thermal_cfg_t *cfg)
   /* The laminate as seven patches. */
   for (unsigned i = 0U; i < sizeof(PATCHES) / sizeof(PATCHES[0]); i++)
   {
-    thermal_node_cfg_t *n = &cfg->node[PATCHES[i].node];
-
-    n->area_share = PATCHES[i].share;
-    n->capacity   = BULK_CAPACITY * PATCHES[i].share;
-    n->to_ambient = BULK_TO_AMBIENT / PATCHES[i].share;
+    cfg->area_share[PATCHES[i].node] = PATCHES[i].share;
+    cfg->capacity[PATCHES[i].node]   = BULK_CAPACITY * PATCHES[i].share;
+    cfg->to_ambient[PATCHES[i].node] = BULK_TO_AMBIENT / PATCHES[i].share;
     /* The rotor's air on the face behind the stator: a third of the
        stator's gain, an estimate; none on a bench. */
-    n->forced     = PATCH_FORCED_GAIN;
+    cfg->forced[PATCHES[i].node]     = PATCH_FORCED_GAIN;
   }
   for (int e = 0; e < 12; e++)
   {
@@ -102,15 +100,15 @@ static void defaults_laminate(thermal_cfg_t *cfg)
 static void defaults_motor(thermal_cfg_t *cfg)
 {
   /* The motor. */
-  cfg->node[THERMAL_WINDING].capacity  = WINDING_CAP_DEFAULT;
+  cfg->capacity[THERMAL_WINDING]  = WINDING_CAP_DEFAULT;
   cfg->r_edge[THERMAL_EDGE_WINDING_STATOR] = WINDING_STATOR_R;
-  cfg->node[THERMAL_STATOR].capacity   = STATOR_CAP_DEFAULT;
-  cfg->node[THERMAL_STATOR].to_ambient = STATOR_TO_AMBIENT;
-  cfg->node[THERMAL_STATOR].forced     = STATOR_FORCED_GAIN;
+  cfg->capacity[THERMAL_STATOR]   = STATOR_CAP_DEFAULT;
+  cfg->to_ambient[THERMAL_STATOR] = STATOR_TO_AMBIENT;
+  cfg->forced[THERMAL_STATOR]     = STATOR_FORCED_GAIN;
   cfg->r_edge[THERMAL_EDGE_STATOR_ROTOR] = STATOR_ROTOR_R;
-  cfg->node[THERMAL_ROTOR].capacity    = ROTOR_CAP_DEFAULT;
-  cfg->node[THERMAL_ROTOR].to_ambient  = ROTOR_TO_AMBIENT;
-  cfg->node[THERMAL_ROTOR].forced      = ROTOR_FORCED_GAIN;
+  cfg->capacity[THERMAL_ROTOR]    = ROTOR_CAP_DEFAULT;
+  cfg->to_ambient[THERMAL_ROTOR]  = ROTOR_TO_AMBIENT;
+  cfg->forced[THERMAL_ROTOR]      = ROTOR_FORCED_GAIN;
   /* The mount and the faces: open on the bench, where the board lies in
      still air and nothing faces it. */
   for (int m = 0; m < THERMAL_EDGE_MOUNTS; m++)
@@ -151,16 +149,16 @@ void thermal_defaults(thermal_cfg_t *cfg)
     /* Heat capacity and junction-to-case resistances. */
     for (int leg = 0; leg < 3; leg++)
     {
-      cfg->node[THERMAL_DRIVER_AT(leg)].capacity = DRIVER_CAP_TOTAL / 3.0f;
-      cfg->node[THERMAL_PHASE_AT(leg)].capacity  = PHASE_CAP_TOTAL / 3.0f;
+      cfg->capacity[THERMAL_DRIVER_AT(leg)] = DRIVER_CAP_TOTAL / 3.0f;
+      cfg->capacity[THERMAL_PHASE_AT(leg)]  = PHASE_CAP_TOTAL / 3.0f;
       /* R_th,JC of the IAUCN10S7N021, datasheets/mosfet: what the datasheet's
          175 C is against. */
-      cfg->node[THERMAL_DRIVER_AT(leg)].rth_die  = DRIVER_RTH_JC;
+      cfg->rth_die[THERMAL_DRIVER_AT(leg)]  = DRIVER_RTH_JC;
     }
     for (unsigned i = 0U; i < sizeof(HOUSE) / sizeof(HOUSE[0]); i++)
     {
-      cfg->node[HOUSE[i].node].capacity = HOUSE[i].cap;
-      cfg->node[HOUSE[i].node].rth_die  = HOUSE[i].rth;
+      cfg->capacity[HOUSE[i].node] = HOUSE[i].cap;
+      cfg->rth_die[HOUSE[i].node]  = HOUSE[i].rth;
     }
     defaults_motor(cfg);
   }
@@ -171,7 +169,7 @@ static float judged(const thermal_t *th, const thermal_power_t *p, int node)
 {
   float at = th->t[node];
 
-  if ((p != NULL) && (th->cfg.node[node].rth_die > 0.0f))
+  if ((p != NULL) && (th->cfg.rth_die[node] > 0.0f))
   {
     at = thermal_junction(th, p, (thermal_node_t)node);
   }
@@ -185,7 +183,7 @@ static float hold_seconds(const thermal_t *th, const thermal_power_t *p,
                           thermal_node_t node)
 {
   const float gain = net[node];
-  const float capacity = th->cfg.node[node].capacity;
+  const float capacity = th->cfg.capacity[node];
   const float togo = soa->limit_c[node] - judged(th, p, node);
   float hold = -1.0f;                  /* not heading anywhere warmer */
 
@@ -305,7 +303,7 @@ static void budget_node(const thermal_t *th, const thermal_power_t *p,
       /* What is left in it, in joules. */
       const float left = limit - at;
 
-      out->soak_j[i] = (left > 0.0f) ? (th->cfg.node[i].capacity * left) : 0.0f;
+      out->soak_j[i] = (left > 0.0f) ? (th->cfg.capacity[i] * left) : 0.0f;
       if (!soa->undriven[i])
       {
         *spent = fmaxf(*spent, spend_of(th, p, net, soa, (thermal_node_t)i));
@@ -402,7 +400,7 @@ float thermal_junction(const thermal_t *th, const thermal_power_t *p,
     {
       watt *= 0.5f;
     }
-    at = th->t[node] + (watt * th->cfg.node[node].rth_die);
+    at = th->t[node] + (watt * th->cfg.rth_die[node]);
   }
   return at;
 }

@@ -232,7 +232,7 @@ uint32_t world_drive_pass(int i, uint32_t periods, bool moe, bool supplied, floa
   {
     if (!b->loop.r.playing && (b->loop.r.tail != b->loop.r.head))
     {
-      b->speed_ask = b->loop.r.row[(b->loop.r.head + CTRL_ROWS - 1U) % CTRL_ROWS].setpoint;
+      b->speed_ask = b->loop.r.row_setpoint[(b->loop.r.head + CTRL_ROWS - 1U) % CTRL_ROWS];
     }
     if ((speed >= 0.0f) && (speed != b->speed_ask))
     {

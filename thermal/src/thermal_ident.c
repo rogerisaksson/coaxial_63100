@@ -362,7 +362,7 @@ static void predict(const thermal_ident_t *id, const thermal_power_t *p,
     const thermal_node_t node = DIES[d];
 
     predicted[1 + d] = id->shadow.t[node]
-                       + (p->watt[node] * id->shadow.cfg.node[node].rth_die);
+                       + (p->watt[node] * id->shadow.cfg.rth_die[node]);
     for (int k = 0; k < (int)THERMAL_IDENT_PARAMS; k++)
     {
       h[1 + d][k] = id->s[k][node];

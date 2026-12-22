@@ -14,12 +14,10 @@ static void apply(const float *scale, const thermal_cfg_t *base,
   out->board_to_ambient = base->board_to_ambient * scale[THERMAL_IDENT_AIR];
   for (int i = 0; i < (int)THERMAL_NODES; i++)
   {
-    thermal_node_cfg_t *n = &out->node[i];
-
-    if (n->area_share > 0.0f)
+    if (out->area_share[i] > 0.0f)
     {
-      n->to_ambient = base->node[i].to_ambient * scale[THERMAL_IDENT_AIR];
-      n->capacity = base->node[i].capacity * scale[THERMAL_IDENT_CAPACITY];
+      out->to_ambient[i] = base->to_ambient[i] * scale[THERMAL_IDENT_AIR];
+      out->capacity[i] = base->capacity[i] * scale[THERMAL_IDENT_CAPACITY];
     }
   }
   /* The sources' edges into their patches: the first ten of the table. */
@@ -49,7 +47,7 @@ static void rates(const thermal_t *th, const thermal_power_t *p,
   thermal_net_flows(th, p, speed_rpm, net);
   for (int i = 0; i < (int)THERMAL_NODES; i++)
   {
-    const float c = th->cfg.node[i].capacity;
+    const float c = th->cfg.capacity[i];
 
     out[i] = (c > 0.0f) ? (net[i] / c) : 0.0f;
   }
@@ -202,7 +200,7 @@ void thermal_ident_reseat(thermal_ident_t *id, const thermal_t *th,
       }
       const thermal_node_t node = DIES[d];
       const int edge = thermal_sink_edge(node);
-      const float at = readings[d] - (p->watt[node] * sh->cfg.node[node].rth_die);
+      const float at = readings[d] - (p->watt[node] * sh->cfg.rth_die[node]);
 
       sh->t[node] = at;
       if (edge >= 0)
@@ -210,7 +208,7 @@ void thermal_ident_reseat(thermal_ident_t *id, const thermal_t *th,
         const thermal_node_t patch = (thermal_node_t)thermal_edge(edge).b;
         /* The observer's own algebra for the patch under a die, lag term
            included: node - P R + C R dT/dt (thermal.c, anchor_die). */
-        const float per_r = -p->watt[node] + (sh->cfg.node[node].capacity * f0[node]);
+        const float per_r = -p->watt[node] + (sh->cfg.capacity[node] * f0[node]);
 
         sh->t[patch] = at + (per_r * sh->cfg.r_edge[edge]);
         /* The seat itself depends on the spread: the patch is placed the die's

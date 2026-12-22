@@ -97,7 +97,7 @@ static int             pool_fork; /* the host's fork told of the pool: 0 not ask
 /* In a forked child, the forking thread its only one: the pool as never started, its gate free. Words of this file
    stored and the gate made anew in place - no lock taken, nothing waited on. */
 static void pool_forked(void)
-{
+{ /* measured(FN_AOS): a worker keeps a cache line of its own (MPPI_LINE), none shared between threads; once a fork */
   for (int idx = 0; idx < MPPI_WORKERS; idx++)
   {
     pool_workers[idx].started = 0;

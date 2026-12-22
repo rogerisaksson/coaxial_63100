@@ -55,18 +55,12 @@ typedef struct
 /** Rows a runner queues. */
 #define CTRL_ROWS 64U
 
-/** One row the host streams: hold `setpoint` for `ms`. */
-typedef struct
-{
-  uint16_t ms;
-  float    setpoint;
-} ctrl_row_t;
-
 /** A feedback playing rows: the host pushes (comms), one tick plays (the ISR). */
 typedef struct
 {
   ctrl_feedback_t   f;
-  ctrl_row_t        row[CTRL_ROWS];
+  uint16_t          row_ms[CTRL_ROWS];       /**< each row the host streams: hold its setpoint this long, ms */
+  float             row_setpoint[CTRL_ROWS]; /**< the setpoint each row holds */
   volatile uint16_t head;     /**< written by the pusher only */
   volatile uint16_t tail;     /**< written by the tick only */
   float             setpoint; /**< the row playing, or the last one, held */

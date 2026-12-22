@@ -120,7 +120,7 @@ static void touch_brake(const wbc_imp_t *k, const wbc_touch_t *t, const double a
 }
 
 static void touch_z0(const wbc_imp_t *k, const wbc_touch_t *t, touch_ws_t *ws)
-{
+{ /* measured(FN_AOS): a mode's sine and cosine are one value, wbc_sc's */
   const int n = k->n;
 
   for (int m = 0; m < n; m++)
@@ -139,7 +139,7 @@ static void touch_z0(const wbc_imp_t *k, const wbc_touch_t *t, touch_ws_t *ws)
 }
 
 static void touch_write_out(const wbc_imp_t *k, const wbc_touch_t *t, touch_ws_t *ws)
-{
+{ /* measured(FN_AOS): a mode's sine and cosine are one value, wbc_sc's */
   const int    n = k->n;
   const double turns = t->out[k->o_turns];
 
@@ -210,7 +210,7 @@ static void touch_soles(const wbc_imp_t *k, const wbc_touch_t *t, touch_ws_t *ws
 
 void wbc_touch_step(const wbc_imp_t *k, const wbc_touch_t *t, const double asked[3], double twist[3], double tw_on,
                     double heading, double dt, const double *vel)
-{
+{ /* measured(FN_AOS): a mode's sine and cosine are one value, wbc_sc's */
   const int     n = k->n;
   const double *touch = &t->y_in[t->touch_at];
   touch_ws_t    ws;
