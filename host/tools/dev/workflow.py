@@ -22,11 +22,13 @@ from tools.dev import spread
 SUMMARY = 'GITHUB_STEP_SUMMARY'
 
 
-def plan(machines, pythons, presets, seed, carry='') -> dict[str, Any]:
+def plan(machines, pythons, presets, seed, carry='', away='') -> dict[str, Any]:
     """{'presets': the firmware's; 'host': [{'python', 'part', 'n'}] the reference's machines; 'arch': [{'platform',
     'runner', 'isa', 'python', 'part', 'n'}] the other platforms'; 'seed'; 'carry': whether the run keeps what it
-    builds, and 'kinds': [{'platform', 'runner'}] the machines it is kept for (tools/dev/carried.py); 'heat': macOS's
-    rows on the reference's runner, run where GitHub gives no macOS machine (tools/dev/runner_guard.py); 'jobs': the run's
+    builds, and 'kinds': [{'platform', 'runner'}] the machines it is kept for (tools/dev/carried.py); 'heat': the
+    rows of each platform that has a stand-in (`spread.FALLBACK`) on its runner, run where GitHub gives none of its
+    machines; `away`, the platforms GitHub gives no machine now (tools/dev/runner_guard.py `away`): their 'arch' rows on
+    their stand-in's runner and target from the start, 'stand' true, and none of them in 'heat' (tools/dev/runner_guard.py); 'jobs': the run's
     machines}: the host's on what is left of `machines` after the presets, one a platform at least (`spread.machines`)."""
     pythons, presets, seed = list(filter(None, str(pythons).split())), list(filter(None, str(presets).split())), int(seed)
     shared = spread.machines(int(machines) - len(presets), seed)
@@ -35,7 +37,12 @@ def plan(machines, pythons, presets, seed, carry='') -> dict[str, Any]:
     arch = [{'platform': p, 'runner': spread.PLATFORMS[p].runner, 'isa': spread.PLATFORMS[p].isa, **row}
             for p, held in rows.items() if p != spread.REFERENCE for row in held]
     kinds = [{'platform': p, 'runner': spread.PLATFORMS[p].runner} for p in shared] if carry else []
-    heat = [dict(row, runner=spread.PLATFORMS[spread.REFERENCE].runner) for row in arch if row['platform'] == spread.MACOS]
+    stood = {p: spread.PLATFORMS[spread.FALLBACK[p][0]] for p in spread.FALLBACK}
+    gone = set(str(away).split()) & set(stood)
+    arch = [dict(row, runner=stood[row['platform']].runner, isa=stood[row['platform']].isa, stand=True)
+            if row['platform'] in gone else row for row in arch]
+    heat = [dict(row, runner=stood[row['platform']].runner) for row in arch
+            if row['platform'] in stood and row['platform'] not in gone]
     return {'presets': presets, 'host': rows[spread.REFERENCE], 'arch': arch, 'seed': seed, 'carry': bool(carry),
             'kinds': kinds, 'heat': heat, 'jobs': len(presets) + sum(shared.values())}
 
@@ -44,13 +51,17 @@ def main(argv=None):
     """The workflow job's outputs as GitHub's output file takes them, KEY=json a line; which suites run where in the
     job's summary, a line a machine, and a line saying the plan."""
     words = sys.argv[1:] if argv is None else list(argv)
-    if len(words) not in (4, 5):
-        print('usage: workflow.py MACHINES PYTHONS PRESETS SEED [CARRY]', file=sys.stderr)
+    if len(words) not in (4, 5, 6):
+        print('usage: workflow.py MACHINES PYTHONS PRESETS SEED [CARRY [AWAY]]', file=sys.stderr)
         return 2
     laid = plan(*words)
     for key, value in laid.items():
         print('%s=%s' % (key, json.dumps(value) if key != 'carry' else 'true' * bool(value)))
     seed, presets, told = int(words[3]), len(laid['presets']), os.environ.get(SUMMARY)
+    for row in laid['arch']:
+        if row.get('stand') and row['part'] == 1:
+            print('::notice::%s: GitHub gave no machine lately, its parts run on %s' % (row['platform'], row['runner']),
+                  file=sys.stderr)
     if told:
         with open(told, 'a', encoding='utf-8') as f:
             f.write(''.join('- %s\n' % line for line in spread.said(seed, int(words[0]) - presets, words[1].split())))

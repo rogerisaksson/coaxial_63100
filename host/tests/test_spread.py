@@ -12,9 +12,9 @@ import types
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from tools.dev import spread, workflow
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+import spread_guard_kit
 
 #: The seeds the checks lay: past twice a tour, from a run's number like any other.
 SEEDS = range(1087, 1087 + 11)
@@ -238,75 +238,7 @@ def test_the_runner_guard_waits_an_hour_and_restarts_nothing(report):
     """`tools.dev.runner_guard`: a run's guard job waits while anything runs or anything but macOS is queued and gives
     unstarted macOS jobs STALL_S in the queue; then the gate's heat runs macOS's parts on the reference's runner and the run is
     released, setup's run cancelled. No workflow of its own, no run restarted, no pool switched."""
-    import datetime
-    import time
-    from tools.dev import runner_guard as rg
-    now = time.time()
-
-    def at(ago):
-        return datetime.datetime.fromtimestamp(now - ago, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-
-    mac = {'name': 'arch (macos, macos-latest, 3.12, 1, 2)', 'labels': ['macos-latest'], 'status': 'queued',
-           'created_at': at(rg.STALL_S + 60.0), 'steps': []}
-    done = {'name': 'host (3.14, 1, 9)', 'labels': ['ubuntu-latest'], 'status': 'completed', 'conclusion': 'success'}
-    red = {**done, 'conclusion': 'failure'}
-    guard = {'name': 'guard', 'labels': ['ubuntu-latest'], 'status': 'in_progress'}
-    got = [rg.watch_decision(jobs, now)[0] for jobs in (
-        [done, guard], [done, mac, guard], [red, mac, guard], [done, {**mac, 'created_at': at(rg.STALL_S - 60.0)}, guard],
-        [{**done, 'status': 'in_progress'}, mac, guard], [done, mac, {**mac, 'status': 'in_progress'}, guard],
-        [done, mac, {**done, 'status': 'queued', 'created_at': at(2.0 * rg.STALL_S)}, guard],
-        [done, {**mac, 'status': 'completed', 'conclusion': 'cancelled'}, guard],
-        [{**done, 'status': 'in_progress'}, {**mac, 'status': 'completed', 'conclusion': 'cancelled'}, guard])]
-    report.check('the guard ends with the run, tells a stall where macOS alone has queued its hour - a red job beside it '
-                 'or none - or was dropped unstarted, and waits on a younger queue, a running job or another queued',
-                 got == ['done', 'stalled', 'stalled', 'wait', 'wait', 'wait', 'wait', 'stalled', 'wait']
-                 and rg.STALL_S >= 3600.0, got)
-    young = {**mac, 'created_at': at(rg.HEAT_S + 60.0)}
-    after = [rg.release_decision(jobs, now)[0] for jobs in (
-        [done, mac], [done, young], [done, {**mac, 'status': 'in_progress', 'steps': [{'name': 'run'}]}], [done],
-        [done, young, {**mac, 'status': 'completed', 'conclusion': 'cancelled'}])]
-    lost, ran = {**mac, 'status': 'completed', 'conclusion': 'cancelled'}, [{'name': 'run'}]
-    stood = {'name': 'heat (macos, ubuntu-latest, 3.12, 1, 2)', 'labels': ['ubuntu-latest'], 'status': 'completed',
-             'conclusion': 'success', 'steps': ran}
-    said = [rg.verdict_decision(jobs)[0] for jobs in (
-        [done, {**lost, 'conclusion': 'success', 'steps': ran}], [done, lost, stood], [done, lost],
-        [done, lost, {**stood, 'conclusion': 'failure'}], [done, {**lost, 'conclusion': 'failure', 'steps': ran}, stood],
-        [red, lost, stood])]
-    heats = [rg.watch_decision([done, young, guard], now, 'guard', stall)[0] for stall in (rg.HEAT_S, rg.STALL_S)]
-    asked, was = [], rg._api
-    rg._api = lambda method, path, _token: asked.append((method, path)) or {'jobs': [done, mac]}
-    try:
-        rg.released('o/r', 't', 7)
-    finally:
-        rg._api = was
-    laid = workflow.plan(20, '3.12 3.14', 'Debug Release', SEEDS[0])
-    mac_rows = [row for row in laid['arch'] if row['platform'] == spread.MACOS]
-    report.check("the heat told at ten minutes, not the run's end; after it macOS given its hour, the run cancelled where "
-                 "macOS never started and left where it runs, is done or still has its hour; the verdict green where "
-                 "macOS ran green or a green heat stood in, red where it ran red or nothing stood in; the heat macOS's "
-                 "parts on the reference's runner",
-                 heats == ['stalled', 'wait'] and after == ['cancel', 'wait', 'done', 'done', 'wait']
-                 and said == ['green', 'green', 'red', 'red', 'red', 'green']
-                 and [m for m, _p in asked] == ['GET', 'POST'] and asked[1][1].endswith('/runs/7/cancel')
-                 and mac_rows and laid['heat'] == [dict(row, runner=spread.PLATFORMS[spread.REFERENCE].runner) for row in mac_rows],
-                 (heats, after, said, asked, laid['heat']))
-    wf_dir = pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows'
-    told = {name: (wf_dir / name).read_text(encoding='utf-8') for name in ('gate.yml', 'setup.yml')}
-    source = pathlib.Path(rg.__file__).read_text(encoding='utf-8')
-    gate_yml = told['gate.yml']
-    report.check('gate and setup watch in the run itself, the gate with its heat and release: no guard workflow, no rerun, '
-                 'no dispatch, no other pool',
-                 all('runner_guard.py watch' in text and 'run_attempt' not in text and "'macos-15'" not in text
-                     for text in told.values())
-                 and '--self-job guard --heat' in gate_yml and '--heat' not in told['setup.yml']
-                 and 'include: ${{ fromJSON(needs.workflow.outputs.heat) }}' in gate_yml
-                 and "if: ${{ needs.guard.outputs.stalled == 'true' }}" in gate_yml
-                 and 'runner_guard.py release' in gate_yml and 'runner_guard.py verdict' in gate_yml
-                 and "continue-on-error: ${{ matrix.platform == 'macos' }}" in gate_yml
-                 and 'needs: [arch, heat, released]' in gate_yml
-                 and not (wf_dir / 'runner_guard.yml').exists()
-                 and not any(word in source for word in ('rerun', 'dispatches', 'DELETE')),
-                 sorted(p.name for p in wf_dir.iterdir()))
+    spread_guard_kit.guard_waits_and_stands_in(report, SEEDS[0])
 
 
 ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_every_suite_visits_every_platform, test_the_machines_end_together,

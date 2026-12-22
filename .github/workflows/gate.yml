@@ -80,6 +80,9 @@ jobs:
   # workflow.py as the matrices below, which suites run where in this job's summary.
   workflow:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     env:
       MACHINES: ${{ inputs.machines || '20' }}
       PYTHONS: ${{ inputs.pythons || '3.12 3.14' }}   # the declared floor, and the one it is developed on
@@ -98,9 +101,15 @@ jobs:
       probe: ${{ steps.laid.outputs.probe }}
     steps:
       - uses: actions/checkout@v7
+      # A platform GitHub gave no machine within the hour is not asked for: its parts go to its stand-in's runner from
+      # the start (runner_guard.py away), since GitHub shows a run red where it dropped a job, whatever stood in.
       - id: laid
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          python3 host/tools/dev/workflow.py "$MACHINES" "$PYTHONS" "$PRESETS" "$SEED" "$CARRY" >> "$GITHUB_OUTPUT"
+          AWAY="$(python3 host/tools/dev/runner_guard.py away --run "${{ github.run_id }}")"
+          python3 host/tools/dev/workflow.py "$MACHINES" "$PYTHONS" "$PRESETS" "$SEED" "$CARRY" "$AWAY" >> "$GITHUB_OUTPUT"
           echo "probe=$(python3 -c 'import json, os; print(json.dumps(list(range(1, int(os.environ["PROBE_JOBS"]) + 1))))')" >> "$GITHUB_OUTPUT"
 
   # Setup tried on new machines each tenth push to main (host/tools/dev/tenth.py): where setup.yml has no run on main
@@ -284,7 +293,7 @@ jobs:
     needs: workflow
     runs-on: ${{ matrix.runner }}
     # A macOS job GitHub drops unstarted does not fail the run: `verdict` judges macOS, by its heat where it never ran.
-    continue-on-error: ${{ matrix.platform == 'macos' }}
+    continue-on-error: ${{ matrix.platform == 'macos' && !matrix.stand }}
     strategy:
       fail-fast: false
       matrix:
@@ -333,10 +342,10 @@ jobs:
           MUJOCO_GL: ${{ runner.os == 'Linux' && 'egl' || '' }}
           NPY_DISABLE_CPU_FEATURES: ${{ runner.arch == 'X64' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}
           COAXIAL_ISA: ${{ steps.held.outputs.isa }}
-      - if: always() && needs.workflow.outputs.carry
+      - if: always() && needs.workflow.outputs.carry && !matrix.stand
         shell: bash
         run: echo "${{ steps.carried.outputs.key }}" > build/hosttest/carried.key && tar -cf carried.tar -C build hosttest
-      - if: always() && needs.workflow.outputs.carry
+      - if: always() && needs.workflow.outputs.carry && !matrix.stand
         uses: actions/upload-artifact@v7
         with:
           name: carried-${{ matrix.platform }}-${{ matrix.part }}
@@ -430,7 +439,7 @@ jobs:
         run: python3 host/tools/dev/runner_guard.py watch --run "${{ github.run_id }}" --self-job guard --heat
 
   heat:
-    if: ${{ needs.guard.outputs.stalled == 'true' }}
+    if: ${{ needs.guard.outputs.stalled == 'true' && needs.workflow.outputs.heat != '[]' }}
     needs: [workflow, guard]
     runs-on: ${{ matrix.runner }}
     strategy:

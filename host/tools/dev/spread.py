@@ -45,6 +45,12 @@ PLATFORMS = {
 #: suites in the reference's time, 306 to 470 s where it takes 525 (tests/test_spread.py holds them under it).
 TURNS = (ARM64, ARM64, MACOS, ARM64, ARM64)
 TOUR = len(TURNS)
+#: Where a platform's parts run in a run GitHub gives none of its machines (tools/dev/runner_guard.py, the gate's
+#: `heat`): the systems that stand in, the nearest first, each one that always answers. macOS runs on its own
+#: machines, Apple silicon of 3 processors, and that pool runs short: of 115 jobs 17 never started, dropped after a
+#: quarter of an hour in the queue. The reference stands in today; a FreeBSD guest on the reference's runner, the
+#: nearer Unix, goes in front of it once the guest holds the relay.
+FALLBACK = {MACOS: (REFERENCE,)}
 #: The robot's C beside its Python, to the bit: what a change of C breaks on one target alone; and the targets they
 #: are held on every run.
 PARITY = (AERO_CORE, BORNE, COMPILED, MPPI_CORE, NATIVE, QP, QUICK, REGISTRY, SE3_CORE, SE3_GRIP, SYSID, TICK,
