@@ -6,6 +6,7 @@ CROSS names another's (a container's cross compiler, `tools.dev.linux_cross`); e
 then where winget puts one on Windows. macOS's own `gcc` is clang under that name: Homebrew's gcc-<major> is taken
 there, so that every system's cores are one compiler's.
 """
+import ctypes
 import functools
 import os
 import re
@@ -22,6 +23,18 @@ CROSS = 'COAXIAL_CROSS_CC'
 #: The variables naming the target the robot's cores are built for, one of build.TARGETS, and a build for gcov
 #: (build.GCOV): here, of the standard library alone, for a bare python's relay to read (`tools.dev.counts`).
 ISA_VAR, GCOV_VAR = 'COAXIAL_ISA', 'COAXIAL_GCOV'
+
+
+def interpreter():
+    """What the extension links against: on Windows this interpreter's own DLL; on macOS nothing, its symbols left
+    to the interpreter that loads it (a Python extension links no libpython there); elsewhere nothing."""
+    if sys.platform == 'darwin':
+        return ['-Wl,-undefined,dynamic_lookup']
+    if os.name != 'nt':
+        return []
+    path = ctypes.create_unicode_buffer(32768)
+    ctypes.windll.kernel32.GetModuleFileNameW(ctypes.c_void_p(sys.dllhandle), path, len(path))
+    return [path.value]
 
 
 def find_cc():

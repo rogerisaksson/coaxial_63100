@@ -28,6 +28,7 @@ import numpy as np
 from machine.carried import carrying
 from tools.cores import build
 from tools.cores.arrays import address
+from tools.cores.compiler import interpreter
 
 #: The extension's sources, beside this: its walk and calls, its runner, the robot's step's call
 #: (`tools.cores.step`).
@@ -70,18 +71,6 @@ def module():
         if not _BUILT:
             _BUILT.append(_loaded())
         return _BUILT[0]
-
-
-def interpreter():
-    """What the extension links against: on Windows this interpreter's own DLL; on macOS nothing, its symbols left
-    to the interpreter that loads it (a Python extension links no libpython there); elsewhere nothing."""
-    if sys.platform == 'darwin':
-        return ['-Wl,-undefined,dynamic_lookup']
-    if os.name != 'nt':
-        return []
-    path = ctypes.create_unicode_buffer(32768)
-    ctypes.windll.kernel32.GetModuleFileNameW(ctypes.c_void_p(sys.dllhandle), path, len(path))
-    return [path.value]
 
 
 def flags():
