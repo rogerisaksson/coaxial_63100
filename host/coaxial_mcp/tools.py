@@ -1,4 +1,5 @@
 """Tool schemas and handlers."""
+import contextlib
 import os
 import re
 import subprocess
@@ -368,9 +369,24 @@ def _live(op, text, live):
     return '\n'.join(refused) or 'queued, %.2f s to play' % live.buffered()
 
 
-def _stopped(live, built):
-    """A live run stopped: how it ended, why, where the machine stands."""
+def _started(held, machine, built):
+    """A live run of `built` begun on its stand-ins' own seconds at the wall's pace (`Machine.told`), held till it stops
+    (`_stopped`): its silence, its waits and its rows in them - on the wall's a host that held the loop a second played
+    the failsafe though the writer had sent."""
+    from machine.rig.live import Live
+    told = held.setdefault('told', {})
+    if machine not in told:
+        told[machine] = stack = contextlib.ExitStack()
+        stack.enter_context(built.told(paced=True))
+    return Live(built).start()
+
+
+def _stopped(live, built, told=None):
+    """A live run stopped, its seconds the wall's again (`told`, `_started`'s): how it ended, why, where the machine
+    stands."""
     state = live.stop()
+    if told is not None:
+        told.close()
     return '%s%s | %s' % (state['status'], ' - ' + state['reason'] if state['reason'] else '',
                           built.status(changed=True))
 
@@ -379,7 +395,6 @@ def program(session, op='card', text='', machine='humanoid', **_):
     """The machine the session's buses make - found once, each type built once: its card, a
     whole run, or live - start, send (a line plays once checked), wait (one line), now, stop."""
     from machine import MachineError
-    from machine.rig.live import Live
     held = vars(session)
     lives = held.setdefault('lives', {})
     built, live = _built(session, held, machine), lives.get(machine)
@@ -389,14 +404,15 @@ def program(session, op='card', text='', machine='humanoid', **_):
         return built.status()
     if op == 'start':
         if live is None or live.status in ('stopped', 'tripped', 'fault'):
-            lives[machine] = live = Live(built).start()
+            lives[machine] = live = _started(held, machine, built)
         status = built.status(changed=True)
         live.touch()
         return 'started, failsafe %s | %s' % (built.failsafe, status)
     if op in ('send', 'wait', 'stop'):
         if live is None:
             raise MachineError('%s is not live - op=start first' % machine)
-        return _live(op, text, live) if op != 'stop' else _stopped(lives.pop(machine), built)
+        return (_live(op, text, live) if op != 'stop'
+                else _stopped(lives.pop(machine), built, held.get('told', {}).pop(machine, None)))
     if live is not None:
         raise MachineError('%s is live - op=stop first, or op=send' % machine)
     named = [name for name in built.actuators if re.search(r'\b%s\b' % name, text)]
@@ -409,6 +425,8 @@ def close_programs(session):
     held = vars(session)
     for live in held.pop('lives', {}).values():
         live.stop()
+    for told in held.pop('told', {}).values():
+        told.close()
     held.pop('machines', None)
     nodes = held.pop('nodes', None)
     if nodes is not None:
