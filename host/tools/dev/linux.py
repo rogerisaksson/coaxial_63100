@@ -52,6 +52,8 @@ X86_ENV = ('NPY_DISABLE_CPU_FEATURES', ISA_VAR)
 ONLINE = '/sys/devices/system/cpu/online'
 #: The workflow job's one stated default of a list, quoted in its expression: PYTHONS: ${{ inputs.pythons || '3.12 3.14' }}.
 PLANNED = re.compile(r"'([^']*)'")
+#: A value gate.yml gives a Linux runner alone, as it writes one - the matrix holds Windows rows too -: its words.
+ON_LINUX = re.compile(r"\$\{\{ runner\.os == 'Linux' && '([^']*)' \|\| '' \}\}")
 #: The relay's arguments that ask for this host - a board, a model, a benchmark's priority -: not a container's.
 HOSTS = ('--conformance', '--live', '--model', '--sections', '--match', '--tags', '--only', '--bench')
 #: In the container, from its workspace: checkout commit and offline editable install.
@@ -75,7 +77,8 @@ def workflow(path=WORKFLOW) -> dict[str, Any]:
     """What the reference runs on and runs, gate.yml's x86-64 matrix: {'release': its runner's Ubuntu ('latest' of
     ubuntu-latest, `spread`'s reference), 'pythons': the workflow job's default Pythons (its PYTHONS line, the one
     place they are stated), 'apt': the packages, 'requirements', 'constraints' (its lock, tools/dev/pinned.py) and
-    'editable': what its inputs action is given, 'env': the gate's step's environment as written - the robot's cores'
+    'editable': what its inputs action is given, 'env': the gate's step's environment as a Linux runner is given it
+    (ON_LINUX) - the robot's cores'
     target none of it: the step takes that from its machine, as a container here does (HELD) -, 'directory': where
     that step runs}."""
     import yaml
@@ -87,9 +90,9 @@ def workflow(path=WORKFLOW) -> dict[str, Any]:
         raise SystemExit('linux: gate.yml runs on %s - an image here is of an Ubuntu runner' % reference.runner)
     given = next(step.get('with', {}) for step in steps if step.get('uses') == './.github/actions/inputs')
     gate = next(step for step in steps if RUN_TESTS in step.get('run', ''))
-    env = {k: str(v) for k, v in gate.get('env', {}).items() if '${{' not in str(v)}
+    env = {k: v for k, v in ((k, ON_LINUX.sub(r'\1', str(v))) for k, v in gate.get('env', {}).items()) if '${{' not in v}
     return {'release': reference.runner.split('-', 1)[1], 'pythons': planned.group(1).split() if planned else [],
-            'apt': str(given.get('apt', '')).split(), 'requirements': given['requirements'],
+            'apt': ON_LINUX.sub(r'\1', str(given.get('apt', ''))).split(), 'requirements': given['requirements'],
             'constraints': given.get('constraints') or None, 'editable': given['editable'],
             'env': env, 'directory': gate.get('working-directory', '.')}
 

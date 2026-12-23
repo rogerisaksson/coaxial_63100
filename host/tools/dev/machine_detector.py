@@ -45,8 +45,9 @@ PATH = ROOT / 'tests' / 'work.json'
 RUNNER_PATH = ROOT / 'tests' / 'runner.json'
 #: The gate's other machines, each its own table of the suites' work there, by what its host line names (`said`):
 #: a suite costs another share of the kernel's pace on another processor and system.
-X86, ARM, MAC = 'x86_64 Linux', 'aarch64 Linux', 'arm64 Darwin'
-TABLES = {X86: RUNNER_PATH, ARM: ROOT / 'tests' / 'runner_arm64.json', MAC: ROOT / 'tests' / 'runner_macos.json'}
+X86, ARM, MAC, WIN, WINARM = 'x86_64 Linux', 'aarch64 Linux', 'arm64 Darwin', 'amd64 Windows', 'arm64 Windows'
+TABLES = {X86: RUNNER_PATH, ARM: ROOT / 'tests' / 'runner_arm64.json', MAC: ROOT / 'tests' / 'runner_macos.json',
+          WIN: ROOT / 'tests' / 'runner_windows.json', WINARM: ROOT / 'tests' / 'runner_windows_arm64.json'}
 #: The runner's row of the batons its parts ran at (`ci.measured`): a suite alone on it holds them all (`held`).
 BATONS = 'batons'
 #: The runner's row of the robot drawn once before a part's suites that draw it (`run_tests._drawn`, `DRAWN`), the

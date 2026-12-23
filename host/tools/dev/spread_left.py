@@ -12,10 +12,13 @@ from tools.dev.suites_named import (CAMERA, CONTROLLER, DAQ_API, DOCKS, ENGRAMS,
                                     VECTORIZED, WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER,
                                     VIEWS_KITTY, VIEWS_PLANE, VIEWS_STUTTERS)
 from tools.dev.suites_views import DRAWN
+from tools.dev.spread_left_windows import ON_ARM as WINARM_NOT_YET, ON_X86 as WINDOWS_NOT_YET
 
 #: The platforms beside the reference (`tools.dev.spread`): arm64 Linux; arm64 macOS; x86-64 Linux again, on the
-#: other Python. Each builds the robot's C for the widest instruction set its processor runs (tools/dev/metal.py).
-ARM64, MACOS, AGAIN = 'arm64', 'macos', 'x86-64-again'
+#: other Python; x86-64 Windows, by the GNU compiler setup lays there; arm64 Windows, its own Python and no
+#: translated process (`tools.dev.spread_left_windows`). Each builds the robot's C for the widest instruction set
+#: its processor runs (tools/dev/metal.py).
+ARM64, MACOS, AGAIN, WINDOWS, WINARM = 'arm64', 'macos', 'x86-64-again', 'windows', 'windows-arm64'
 
 #: Why a suite of the robot's numerics parts from the reference on arm64, and what takes it off.
 _JUMP = ("the standing jump's 5 ms hold leaves the floor on x86-64 and not on arm64: air 0.000 s, rise 71.3 mm, the "
@@ -93,4 +96,6 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
                 "visits (run 50709461395), where x86-64 completes it", 'a divergence trace of the rise against x86-64'),
     },
     AGAIN: {},
+    WINDOWS: WINDOWS_NOT_YET,
+    WINARM: WINARM_NOT_YET,
 }

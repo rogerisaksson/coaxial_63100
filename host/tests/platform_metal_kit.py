@@ -11,6 +11,9 @@ GATE = pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / '
 #: what it gives.
 STEP = 'run: python tools/dev/metal.py >> "$GITHUB_OUTPUT"'
 TAKEN = ('key=$(python tools/dev/carried.py key)-${COAXIAL_ISA:-own}', 'COAXIAL_ISA: ${{ steps.held.outputs.isa }}')
+#: The inputs' line that takes Windows' tools - a compiler of the runner's own code, each processor its table - and
+#: a flag no compiler takes.
+TOOLS, REFUSED = "tools: ${{ runner.os == 'Windows' }}", '-march=no-such-processor'
 #: A level in a target's first flag: x86-64-v3's 3, armv9.2-a's 9.2.
 LEVEL = re.compile(r'v(\d+(?:\.\d+)?)')
 
@@ -62,6 +65,17 @@ def a_target_is_held_to_the_machine(report):
     rungs = metal.LADDERS.get(metal.kind(machine), ())
     runs, asked = [build.held(target) for target in rungs], os.environ.get('COAXIAL_ISA', '')
     built = [target for target in rungs if build.held(target) and not metal.builds(target)]
+    sorry = ('D:\\a\\tree\\se3\\src/se3_sums.c: In function \'bristled\':\n'
+             'D:\\a\\tree\\se3\\src/se3_sums.c:352:1: sorry, unimplemented: stack probes for SVE frames\n  352 | }\n')
+    reasons = [metal.reason(sorry, 1), metal.reason("cc1.exe: error: unknown value 'native' for '-mcpu'\n", 1),
+               metal.reason('<stdin>:2:2: error: #error "these flags build no sve2"\n', 1), metal.reason('', 3)]
+    report.check("a compiler's refusal is told in its own words, its place in the source left out - GCC's 'sorry, "
+                 "unimplemented' as its errors -, its exit only where it said nothing; the targets a core is built "
+                 'for here are those the processor runs and the compiler builds for',
+                 reasons == ['sorry, unimplemented: stack probes for SVE frames',
+                             "cc1.exe: error: unknown value 'native' for '-mcpu'",
+                             'error: #error "these flags build no sve2"', 'its compiler left with 3']
+                 and metal.built() == built, (reasons, metal.built()))
     own = metal.kind(beneath) != metal.kind(machine) or metal.resolved('', machine, beneath, build.held, metal.builds)
     report.check('on this processor (%s) a target runs wherever a wider one does; its compiler builds for each it runs, '
                  'the trial compiled; the widest of them is what none asked resolves to, and the target this run is '
@@ -98,3 +112,16 @@ def a_target_is_held_to_the_machine(report):
                  "cpuid on x86, the system's own call on ARM: Linux, Windows, macOS",
                  all(-1 < at[0] < at[1] < at[2] < at[3] for at in order.values()) and not named and not asks,
                  (order, named, asks))
+    windows = {name: (its.arch, its.system, its.runner) for name, its in spread.PLATFORMS.items() if its.runner.startswith('windows')}
+    action = (GATE.parents[1] / 'actions' / 'inputs' / 'action.yml').read_text(encoding='utf-8')
+    tables = {name: [line.split()[0] for line in (GATE.parents[1] / name).read_text(encoding='utf-8').splitlines()
+                     if line.strip() and not line.startswith('#')] for name in ('inputs_windows.txt', 'inputs_windows_arm64.txt')}
+    report.check("Windows is a platform of each architecture's matrix, its Python and its compiler the machine's own "
+                 "code: each processor's table pins a GNU compiler of its own, no job asks a Python of another "
+                 "architecture than its runner's, and a flag the compiler refuses outright is none - its default sets",
+                 windows == {spread.WINDOWS: (spread.X86, spread.WINDOWS, 'windows-latest'),
+                             spread.WINARM: (spread.ARM, spread.WINDOWS, 'windows-11-arm')}
+                 and all(TOOLS in text for text in jobs.values()) and not re.search(r'^\s+architecture:', gate, re.M)
+                 and action.count("runner.arch == 'ARM64' && '.github/inputs_windows_arm64.txt' || '.github/inputs_windows.txt'") == 2
+                 and all('gcc' in tools for tools in tables.values())
+                 and (build.find_cc() is None or build._own(REFUSED) == ()), (windows, tables))

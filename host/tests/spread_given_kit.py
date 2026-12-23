@@ -52,14 +52,18 @@ def _planned(report, seeds):
     laid = workflow.plan(20, '3.12 3.14', 'Debug Release', seeds[0], 'true')
     whole, alone, mac = laid['arm64'][workflow.WHOLE], laid['arm64'][spread.MACOS], spread.PLATFORMS[spread.MACOS]
     own, rows = laid['scarce'][spread.MACOS], laid['x86'] + laid['arm64'][workflow.WHOLE] + laid['arm64'][spread.MACOS]
-    report.check("a matrix an architecture: x86-64's is the reference's machines and Linux again, laid once; arm64's is "
-                 "laid both ways, a row of neither macOS's - with a Mac given its one machine runs in a run of its own, "
-                 'marked so; with none arm64 Linux has its machine, and nothing is kept for it either way',
+    report.check("a matrix an architecture: x86-64's is the reference's machines, Linux again and Windows, laid once; "
+                 "arm64's is laid both ways, a row of neither macOS's - with a Mac given its one machine runs in a run "
+                 'of its own, marked so; with none arm64 Linux has its machine, and nothing is kept for it either way; '
+                 'arm64 Windows, no scarce platform, has its one machine either way',
                  sorted(laid['arm64']) == sorted(laid['kinds']) == sorted((workflow.WHOLE, spread.MACOS))
                  and list(laid['scarce']) == [spread.MACOS] and mac.most == 1 == len(own)
                  and own[0]['runner'] == mac.runner and own[0]['alone'] is True and not any('alone' in r for r in rows)
-                 and {r['platform'] for r in whole + alone} == {spread.ARM64} and len(alone) == len(whole) + len(own)
-                 and list(dict.fromkeys(r['platform'] for r in laid['x86'])) == [spread.REFERENCE, spread.AGAIN]
+                 and {r['platform'] for r in whole + alone} == {spread.ARM64, spread.WINARM}
+                 and [[(r['runner'], r['system'], r['n']) for r in some if r['platform'] == spread.WINARM] for some in (whole, alone)]
+                 == [[('windows-11-arm', spread.WINDOWS, 1)]] * 2 and len(alone) == len(whole) + len(own)
+                 and list(dict.fromkeys(r['platform'] for r in laid['x86'])) == [spread.REFERENCE, spread.AGAIN, spread.WINDOWS]
+                 and {(r['runner'], r['system']) for r in laid['x86'] if r['platform'] == spread.WINDOWS} == {('windows-latest', spread.WINDOWS)}
                  and not any(spread.MACOS in {k['platform'] for k in kinds} for kinds in laid['kinds'].values())
                  and len(laid['x86']) + len(whole) + len(own) == laid['jobs'] - 2,
                  {k: [(r['platform'], r['part'], r['n']) for r in v] for k, v in laid['arm64'].items()})
@@ -68,11 +72,11 @@ def _planned(report, seeds):
     said = sorted({str(value) for row in rows + own for value in row.values()} & set(build.TARGETS)) + [
         key for row in rows + own for key in row if key not in ('platform', 'runner', 'system', 'python', 'part', 'n', 'alone')]
     report.check("a job is named by its row - its system, its Python, its part - and on the gate's two Pythons the name "
-                 "is one job's in its matrix: x86-64's two platforms are Linux on a Python each; no row names an "
-                 'instruction set',
+                 "is one job's in its matrix: x86-64's two Linux platforms are Linux on a Python each, Windows is "
+                 "Windows under either architecture; no row names an instruction set",
                  all(len(set(some)) == len(some) for some in names.values()) and not said
                  and names['own'] == ['macos %s 1/1' % own[0]['python']] and names[spread.X86][0].startswith('linux 3.')
-                 and {name.split()[0] for name in names[spread.X86] + names[spread.ARM]} == {spread.LINUX}
+                 and {name.split()[0] for name in names[spread.X86] + names[spread.ARM]} == {spread.LINUX, spread.WINDOWS}
                  and len({r['python'] for r in laid['x86']}) == 2,
                  (names[spread.X86][:2] + names[spread.X86][-1:], names[spread.ARM][:1], names['own'], said))
 

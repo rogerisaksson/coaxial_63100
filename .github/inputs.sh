@@ -19,10 +19,23 @@ rows() {  # the table's rows, its comments and blank lines left out
   grep -v -e '^#' -e '^[[:space:]]*$' "$table"
 }
 
+spelled() {  # path: as the runner's system spells it - with its drive on Windows, a shell's /c/... is none to it
+  if command -v cygpath > /dev/null; then cygpath -m "$1"; else echo "$1"; fi
+}
+
+wintar() {  # archive folder: by Windows' own tar, which reads a zip and a 7z
+  "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$1")" -C "$(cygpath -w "$2")"
+}
+
+unzip_() {  # archive folder: by unzip, or where a Windows runner's shell has none by Windows' own tar
+  if command -v unzip > /dev/null; then unzip -q -o "$1" -d "$2"; else wintar "$1" "$2"; fi
+}
+
 unpack() {  # archive folder
   mkdir -p "$2"
   case "$1" in
-    *.zip) unzip -q -o "$1" -d "$2" ;;
+    *.zip) unzip_ "$1" "$2" ;;
+    *.7z) wintar "$1" "$2" ;;
     *.tar.gz|*.tgz) tar -xzf "$1" -C "$2" ;;
     *.deb) dpkg-deb -x "$1" "$2" ;;
     *) echo "::error::$1: no way to unpack it" >&2; return 1 ;;
@@ -77,6 +90,6 @@ for tool in $(rows | awk '{print $1}' | sort -u); do
   [ -f "$INPUTS/$tool/.program" ] || fetch "$tool"
   found=( "$INPUTS/$tool"/$(cat "$INPUTS/$tool/.program") )
   program="${found[0]}"
-  echo "$(dirname "$program")" >> "$GITHUB_PATH"
-  echo "$(echo "$tool" | tr '[:lower:]' '[:upper:]')=$program" >> "$GITHUB_ENV"   # a Mac's bash has no ^^
+  spelled "$(dirname "$program")" >> "$GITHUB_PATH"
+  echo "$(echo "$tool" | tr '[:lower:]' '[:upper:]')=$(spelled "$program")" >> "$GITHUB_ENV"   # a Mac's bash has no ^^
 done

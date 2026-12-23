@@ -20,7 +20,7 @@ import weakref
 from machine import libm, libm_bound
 from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, EY, numpy_once
 from machine.eyes.voxels import CELL_M, X_M, Z_M
-from machine.eyes import epipolar, gimbal, grids, ground, instances, sight_looks as _looks, squint, voxels
+from machine.eyes import epipolar, gimbal, grids, ground, instances, opengl, sight_looks as _looks, squint, voxels
 from machine.eyes.grids import coded, convex, joined_by, rim as _rim
 
 #: A look's points every EVERY'th pixel each way: at 640 x 480 the robot's map's 19 200 points a look as at
@@ -92,6 +92,7 @@ class Eyes:
         # (`camera.main`), the robot's camera apart and its map here took 101 to 107 things of the same looks
         quality = world.model.vis.quality
         samples, quality.offsamples = quality.offsamples, 0
+        opengl.laid()        # a software OpenGL where one is named: a Windows with no driver
         try:
             self.renderer = mujoco.Renderer(world.model, epipolar.FINE * H, epipolar.FINE * W)
         finally:

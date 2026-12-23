@@ -1,0 +1,12 @@
+# The tools a Windows job takes from outside, as .github/inputs.sh fetches them (.github/inputs.txt's columns): the GNU
+# compiler setup lays on Windows (setup/machine.ps1: WinLibs' POSIX UCRT build), its release pinned: the runner image's
+# own GCC is another, its headers' isfinite a warning in the robot's C and no section of the vectoriser's table its.
+# x86-64 code, taken on an x86-64 Windows alone: an arm64 Windows would run it translated, and the gate holds a
+# machine's own code (host/tools/dev/metal.py).
+#
+# tool  sha256                                                            program              source
+gcc     d5dbafc4a170e762ca6143151ec918fb9e2c72736fb14cd704abebc6bdd5276a  mingw64/bin/gcc.exe  https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-14.0.0-ucrt-r2/winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r2.zip
+# Mesa's software OpenGL for the robot's eyes (host/machine/eyes/opengl.py): a runner has no display driver, and
+# MuJoCo's renderer ended in gladLoadGL error on Windows' own OpenGL 1.1. Its variable names opengl32.dll, the
+# driver (libgallium_wgl.dll) beside it. The build has x86-64 and x86 code, none for arm64.
+coaxial_opengl  c84f03ab5732298821e9d72c9d459f5301a1f1a98ce9a195f0e5fabfc8056d08  x64/opengl32.dll  https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z

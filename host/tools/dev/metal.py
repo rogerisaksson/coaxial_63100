@@ -17,6 +17,7 @@ no SVE2. On every platform alike:
 """
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -71,6 +72,25 @@ def kind(name: str) -> tuple[str, ...]:
     return next((names for names in LADDERS if name in names), ())
 
 
+#: The words a compiler refuses in - GCC's own for what it has not written yet among them -, and the place of a
+#: source it sets before them: a file, a line, a column.
+REFUSALS, PLACED = ('error', 'sorry, unimplemented'), re.compile(r'^.*?:\d+:(?:\d+:)?\s*')
+
+
+def reason(stderr, code):
+    """Why a compiler built nothing, in its own words: the first line of `stderr` that refuses (REFUSALS), without
+    its place in the source; its exit `code` only where it said nothing."""
+    said = next((line.strip() for line in stderr.splitlines() if any(word in line for word in REFUSALS)), '')
+    return PLACED.sub('', said) or 'its compiler left with %d' % code
+
+
+def built():
+    """The robot's targets this machine's processor runs and its compiler builds for, the narrowest first: what a
+    core is built for here beside the family's own vectors."""
+    from tools.cores import build
+    return [target for target in LADDERS.get(kind(arithmetic.machine()), ()) if build.held(target) and not builds(target)]
+
+
 def builds(target):
     """'' where this machine's compiler builds for `target` - TRIAL, and FRAMED for an ARM target, to an object under
     the target's flags, the compiler itself uninstrumented -, else why not: its own first line of it."""
@@ -84,8 +104,7 @@ def builds(target):
                                os.path.join(folder, 'trial.o')],
                               input=TRIAL % (MARKS[target], target) + FRAMED * (target in LADDERS[arithmetic.ARM]),
                               capture_output=True, text=True, timeout=build.OWN_S, env=env)
-    faults = [line.strip() for line in done.stderr.splitlines() if 'error' in line]
-    return '' if done.returncode == 0 else (faults or ['its compiler left with %d' % done.returncode])[0]
+    return '' if done.returncode == 0 else reason(done.stderr, done.returncode)
 
 
 def resolved(asked, machine, metal, held, builds=lambda target: ''):

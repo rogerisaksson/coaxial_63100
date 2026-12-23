@@ -15,7 +15,7 @@ import tomllib
 from tools import HOST
 from tools.dev import depends
 from tools.dev.environment import LOCK, PYPROJECT, REQUIREMENTS, lock
-from tools.setup import ran, said
+from tools.setup import opengl, ran, said
 
 #: The recipe both setups lay by; host/ as its distribution is named.
 LAID, OWN = os.path.join('tools', 'dev', 'environment.py'), 'coaxial63100'
@@ -164,4 +164,5 @@ def laid(report, asked=()):
     stand = editable(report) and stand
     if stand:
         kernel(report)
+        opengl.laid(report)
     return stand

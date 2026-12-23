@@ -6,7 +6,7 @@ name: inputs
 description: The job's tools, apt packages and Python environment, kept in the Actions cache.
 inputs:
   tools:
-    description: "'true' for the pinned tools of .github/inputs.txt, on PATH and in their variables"
+    description: "'true' for the pinned tools of .github/inputs.txt (inputs_windows.txt on an x86-64 Windows, inputs_windows_arm64.txt on an arm64 one), on PATH and in their variables"
     default: 'false'
   xterm:
     description: "'true' for xterm.js as .github/xterm.txt pins it, its packages in their variables"
@@ -27,7 +27,8 @@ runs:
   using: composite
   steps:
     # What a kept input depends on beyond its own files: the runner's image (apt's packages, a
-    # virtual environment's libraries) and the exact interpreter the environment was made for.
+    # virtual environment's libraries) and the exact interpreter the environment was made for. And
+    # where an environment keeps its programs: Scripts on Windows, bin elsewhere.
     - id: keys
       shell: bash
       env:
@@ -36,11 +37,14 @@ runs:
         CONSTRAINTS: ${{ inputs.constraints }}
         EDITABLE: ${{ inputs.editable }}
       run: |
+        # A Mac has shasum and no sha256sum, a Windows runner's shell the other: the same digest.
+        digest() { if command -v shasum > /dev/null; then shasum -a 256; else sha256sum; fi | cut -c1-16; }
         echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
-        echo "apt=$(printf '%s' "$APT" | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        echo "bin=$([ "$RUNNER_OS" = Windows ] && echo Scripts || echo bin)" >> "$GITHUB_OUTPUT"
+        echo "apt=$(printf '%s' "$APT" | digest)" >> "$GITHUB_OUTPUT"
         if [ -n "$REQUIREMENTS" ]; then
-          echo "python=$(python -c 'import sys; print(sys.version.split()[0], sys.executable)' | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
-          echo "deps=$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml"} ${CONSTRAINTS:+"$CONSTRAINTS"} | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "python=$(python -c 'import sys; print(sys.version.split()[0], sys.executable)' | digest)" >> "$GITHUB_OUTPUT"
+          echo "deps=$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml"} ${CONSTRAINTS:+"$CONSTRAINTS"} | digest)" >> "$GITHUB_OUTPUT"
         fi
 
     - if: inputs.tools == 'true'
@@ -48,10 +52,10 @@ runs:
       uses: actions/cache/restore@v6
       with:
         path: ~/.ci-inputs
-        key: tools-${{ runner.os }}-${{ hashFiles('.github/inputs.txt', '.github/inputs.sh') }}
+        key: tools-${{ runner.os }}-${{ hashFiles(runner.os == 'Windows' && (runner.arch == 'ARM64' && '.github/inputs_windows_arm64.txt' || '.github/inputs_windows.txt') || '.github/inputs.txt', '.github/inputs.sh') }}
     - if: inputs.tools == 'true'
       shell: bash
-      run: bash .github/inputs.sh
+      run: bash .github/inputs.sh ${{ runner.os == 'Windows' && (runner.arch == 'ARM64' && '.github/inputs_windows_arm64.txt' || '.github/inputs_windows.txt') || '' }}
     - if: inputs.tools == 'true' && steps.tools.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
@@ -106,29 +110,36 @@ runs:
         REQUIREMENTS: ${{ inputs.requirements }}
         CONSTRAINTS: ${{ inputs.constraints }}
         EDITABLE: ${{ inputs.editable }}
+        BIN: ${{ steps.keys.outputs.bin }}
       run: |
         python -m venv ~/.ci-venv
         build=()
         if [ -n "$EDITABLE" ]; then
-          while IFS= read -r asked; do build+=("$asked"); done < <(~/.ci-venv/bin/python -c "import sys, tomllib; print('\n'.join(tomllib.load(open(sys.argv[1], 'rb'))['build-system']['requires']))" "$EDITABLE/pyproject.toml")
+          while IFS= read -r asked; do build+=("${asked%$'\r'}"); done < <(~/.ci-venv/$BIN/python -c "import sys, tomllib; print('\n'.join(tomllib.load(open(sys.argv[1], 'rb'))['build-system']['requires']))" "$EDITABLE/pyproject.toml")
         fi
-        ~/.ci-venv/bin/python -m pip install --retries 10 --timeout 60 -r "$REQUIREMENTS" ${CONSTRAINTS:+-c "$CONSTRAINTS"} "${build[@]}"
+        ~/.ci-venv/$BIN/python -m pip install --retries 10 --timeout 60 -r "$REQUIREMENTS" ${CONSTRAINTS:+-c "$CONSTRAINTS"} "${build[@]}"
         # A Mac's newest numpy wheel is built on Accelerate; the robot's C calls numpy's own OpenBLAS.
         if [ "$RUNNER_OS" = macOS ] && [ -n "$EDITABLE" ]; then
-          (cd "$EDITABLE" && ~/.ci-venv/bin/python -c 'from tools.dev import environment; raise SystemExit(environment.blas())')
+          (cd "$EDITABLE" && ~/.ci-venv/$BIN/python -c 'from tools.dev import environment; raise SystemExit(environment.blas())')
         fi
     - if: inputs.requirements != '' && steps.venv.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
         path: ~/.ci-venv
         key: ${{ steps.venv.outputs.cache-primary-key }}
+    # On PATH as the runner's system spells a folder: with its drive on Windows, a shell's /c/... is none to it.
     - if: inputs.requirements != ''
       shell: bash
+      env:
+        BIN: ${{ steps.keys.outputs.bin }}
       run: |
-        echo "$HOME/.ci-venv/bin" >> "$GITHUB_PATH"
-        echo "VIRTUAL_ENV=$HOME/.ci-venv" >> "$GITHUB_ENV"
+        kept="$HOME/.ci-venv"
+        [ "$RUNNER_OS" != Windows ] || kept="$(cygpath -m "$kept")"
+        echo "$kept/$BIN" >> "$GITHUB_PATH"
+        echo "VIRTUAL_ENV=$kept" >> "$GITHUB_ENV"
     - if: inputs.editable != ''
       shell: bash
       env:
         EDITABLE: ${{ inputs.editable }}
-      run: ~/.ci-venv/bin/python -m pip install --no-deps --no-build-isolation -e "$EDITABLE"
+        BIN: ${{ steps.keys.outputs.bin }}
+      run: ~/.ci-venv/$BIN/python -m pip install --no-deps --no-build-isolation -e "$EDITABLE"

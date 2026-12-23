@@ -109,7 +109,8 @@ def test_what_both_setups_lay_is_named_once(report):
                  and {s for s, _m in renode.BUILDS} == {'Windows', 'Linux', 'Darwin'})
     with open(os.path.join(HOST, 'requirements.txt'), encoding='utf-8') as f:
         report.check('the MuJoCo an Intel Mac builds is the one every other machine installs',
-                     'mujoco==%s\n' % physics.RELEASE in f.read() and physics.RELEASE in physics.LIBRARY)
+                     re.search(r'^mujoco==%s(?:;.*)?$' % re.escape(physics.RELEASE), f.read(), re.M) is not None
+                     and physics.RELEASE in physics.LIBRARY)
 
 
 def _git(folder, *words):

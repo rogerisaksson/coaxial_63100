@@ -1,0 +1,8 @@
+# The tools an arm64 Windows job takes from outside, as .github/inputs.sh fetches them (.github/inputs.txt's columns): a
+# GNU compiler whose code is the machine's own - the runner image's gcc is x86-64's, run translated, and the libraries
+# it built no arm64 Python loads (WinError 193). Arm's weekly build of GCC's trunk for aarch64-w64-mingw32, 17.0.0
+# 20261219, experimental: no release of GCC is built for an arm64 Windows yet. It makes no frame for a scalable vector
+# ("sorry, unimplemented: stack probes for SVE frames"), so the robot's C is built there for the sets it does build.
+#
+# tool  sha256                                                            program      source
+gcc     636daae661efb8b57d2bc71a55752209f906ec89123a9a5dde2f551b7e7913f0  bin/gcc.exe  https://github.com/arm/gnu-toolchain-for-windows-on-arm64/releases/download/v2026.12.19/aarch64-w64-mingw32-2026.12.19.zip

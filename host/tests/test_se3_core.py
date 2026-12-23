@@ -119,11 +119,12 @@ def test_a_step_has_no_branch(report):
 def test_the_c_is_its_twin(report):
     """A pose's steps on a sole's points, a line of them, one point, none bearing, with damping, soft weights, a
     wild goal and weights under zero: each of a step's 48 numbers the numpy twin's bits, six steps on, in double
-    and in float; and the same bits from the core built for each target this processor runs."""
+    and in float; and the same bits from the core built for each target this processor runs and its compiler builds
+    for (`metal.built`)."""
     import numpy as np
     from tools.cores import se3
-    from tools.cores.build import TARGETS, held
-    targets = [isa for isa in TARGETS if held(isa)]
+    from tools.dev import metal
+    targets = metal.built()        # each its compiler builds for: Arm's GCC for Windows builds none for SVE2
     for single in (False, True):
         rng, word = np.random.default_rng(7), (np.uint32 if single else np.uint64)
         apart, across, steps = [], [], 0

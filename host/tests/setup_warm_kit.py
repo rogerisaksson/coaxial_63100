@@ -3,6 +3,7 @@ import ctypes
 import os
 import tempfile
 import threading
+import time
 
 #: How long a build stands still with every slot of the compilers' gate taken, s, and the most it then takes.
 GATE_HELD_S, GATE_ENDS_S = 0.5, 60.0
@@ -96,13 +97,17 @@ def test_a_kept_library_tells_what_its_build_warned(report):
         source = os.path.join(top, 'warned.c')
         with open(source, 'w', encoding='ascii') as f:
             f.write('int warned(void) { int unused; return 0; }\n')
-        name = 'setup_warned_%d' % os.getpid()
+        # named by the process and the moment: by the process alone, a gate's job found the library a run before
+        # it had carried under the same number, and was told that run's warnings, its folder's name in them
+        name = 'setup_warned_%d_%d' % (os.getpid(), time.time_ns())
         lib, built = build.cached([source], [], name)
         again = build.cached([source], [], name)
         os.remove(lib + kept_libs.WARNINGS)
-        anew = build.cached([source], [], name)
+        anew, stands = build.cached([source], [], name), kept_libs.laid(lib)
+        for left in (lib, lib + kept_libs.WARNINGS):      # the check's own library: none left for a run to carry
+            os.remove(left)
     report.check('a build that warned, found built, tells the same; one with its warnings gone built anew and told again',
-                 bool(built) and again == (lib, built) and anew == (lib, built) and kept_libs.laid(lib), (built, again[1], anew[1]))
+                 bool(built) and again == (lib, built) and anew == (lib, built) and stands, (built, again[1], anew[1]))
 
 
 def test_a_drawing_is_kept_by_what_it_read(report):

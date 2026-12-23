@@ -17,7 +17,8 @@ from gynoid_kit import Report
 
 
 def test_the_jobs_take_their_inputs_kept(report):
-    """.github/inputs.txt and .github/xterm.txt pin each tool a job takes from outside: a row a tool, the sha256 of what its
+    """.github/inputs.txt, Windows' two tables and .github/xterm.txt pin each tool a job takes from outside: a row a
+    tool, the sha256 of what its
     source serves, its program inside that, and an https archive of a kind .github/inputs.sh unpacks; a
     tool's sources of one kind name one program. The workflows running the robot's suites (the gate, the
     firmware's, the runner probe's) take their inputs through the inputs
@@ -25,17 +26,20 @@ def test_the_jobs_take_their_inputs_kept(report):
     mirrors not resolving had failed the host's gate before a suite ran, three pushes running. Every
     fetcher's fallbacks are checked by the inputs workflow, run when the fetcher changes."""
     root = pathlib.Path(__file__).resolve().parents[2] / '.github'
-    rows = [line.split() for table in ('inputs.txt', 'xterm.txt')
-            for line in (root / table).read_text(encoding='utf-8').splitlines() if line.strip() and not line.startswith('#')]
-    kinds = ('.zip', '.tar.gz', '.deb', '.tgz')
+    tables = {table: [line.split() for line in (root / table).read_text(encoding='utf-8').splitlines()
+                      if line.strip() and not line.startswith('#')]
+              for table in ('inputs.txt', 'inputs_windows.txt', 'inputs_windows_arm64.txt', 'xterm.txt')}
+    rows = sum(tables.values(), [])
+    kinds = ('.zip', '.tar.gz', '.deb', '.tgz', '.7z')
     bad = [row for row in rows if len(row) != 4 or not re.fullmatch('[0-9a-f]{64}', row[1])
            or not row[3].startswith('https://') or not row[3].endswith(kinds)]
     report.check('every pinned source: a tool, its sha256, its program, an https archive', rows and not bad,
                  str(bad[:2]))
     programs = {}
-    for tool, _sum, program, source in (row for row in rows if len(row) == 4 and row[3].endswith(kinds)):
-        programs.setdefault((tool, next(k for k in kinds if source.endswith(k))), set()).add(program)
-    report.check("a tool's sources of one kind name one program",
+    for table, tool, _sum, program, source in ((table, *row) for table, held in tables.items() for row in held
+                                               if len(row) == 4 and row[3].endswith(kinds)):
+        programs.setdefault((table, tool, next(k for k in kinds if source.endswith(k))), set()).add(program)
+    report.check("a tool's sources of one kind name one program, in each machine's table",
                  all(len(names) == 1 for names in programs.values()), str(programs))
     raw = [name for name in ('gate.yml', 'probe.yml')
            if './.github/actions/inputs' not in (text := (root / 'workflows' / name).read_text(encoding='utf-8'))
@@ -245,13 +249,17 @@ def test_the_last_green_commit_is_the_reference(report):
         [jobs[0], built, arm, again, told, asked], [jobs[0], built, arm, jobs[3]], [jobs[0], built, arm],
         [jobs[0], built, arm, {**told, 'conclusion': 'failure'}], before, named,
         [jobs[0], built, arm, {**ended, 'name': 'linux 3.12 2/6', 'conclusion': 'cancelled', 'steps': []}],
-        [jobs[0], built, arm, {**asked, 'conclusion': 'skipped'}])]
+        [jobs[0], built, arm, {**asked, 'conclusion': 'skipped'}],
+        [jobs[0], built, arm, ran('windows 3.14 1/2', spread.WINDOWS, conclusion='failure')],
+        [jobs[0], built, arm, ran('windows 3.14 1/2', spread.WINDOWS), ran('windows 3.14 1/1', spread.WINARM)])]
     report.check("a job's kind is what it runs, its name its row's alone - the suites on the reference the host's, on "
-                 "another platform the others', with the job that tells a scarce platform's own run; a preset built the "
+                 "another platform the others' - a Windows row of either matrix among them -, with the job that tells a "
+                 "scarce platform's own run; a preset built the "
                  "firmware's -, and a run's of before, named by its matrix or its job, counts as it did; a job no machine "
                  'came for ran no step, tells no kind and leaves none green; one not run by design leaves all',
                  kinds == [[True, True, True], [True, True, False], [True, True, True], [True, True, False],
-                           [True, True, True], [True, True, True], [False, False, False], [True, True, True]], kinds)
+                           [True, True, True], [True, True, True], [False, False, False], [True, True, True],
+                           [True, True, False], [True, True, True]], kinds)
     report.check('another word: usage, 2; the gate one workflow, its jobs host, firmware and arch',
                  ci.main(['--red']) == 2 and ci.WORKFLOW == 'gate.yml' and tuple(ci.JOBS) == ('host', 'firmware', 'arch'))
 

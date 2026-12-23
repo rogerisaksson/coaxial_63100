@@ -2,9 +2,10 @@
 # rest queue - by its first job, workflow (host/tools/dev/workflow.py): the firmware's presets a machine each, and the
 # host's offline suites over what is left, in parts of equal work (run_tests.py --part k/n, machine_detector.parts).
 # A matrix an architecture, its jobs named by what the matrix does not say - system, Python, part: `arch-x86-64` holds
-# every suite on x86-64 Linux, the reference, and again on the other Python the suites that hold the robot's C to its
-# Python; `arch-arm64` each suite a second time on the other Python where its turn is (host/tools/dev/spread.py) -
-# arm64 Linux, and arm64 macOS where GitHub gives a Mac, asked first and run in a run of its own (`mac`, `macos`);
+# every suite on x86-64 Linux, the reference, again on the other Python the suites that hold the robot's C to its
+# Python, and x86-64 Windows in its turn; `arch-arm64` each suite a second time on the other Python where its turn
+# is (host/tools/dev/spread.py) - arm64 Linux, and arm64 macOS where GitHub gives a Mac, asked first and run in a
+# run of its own (`mac`, `macos`) -, and what arm64 Windows holds in its own code every run;
 # `arch-stm32h7` the firmware. No job names an instruction set: each machine is asked what its processor runs and
 # builds the robot's C for the widest of it (host/tools/dev/metal.py).
 # The turn follows from the run's seed, its number: the same seed lays the same run, by hand too (`seed`). Asked by
@@ -143,8 +144,10 @@ jobs:
   # The offline gate on x86-64: the suites that need no board, no ollama daemon and no bench - the same set
   # `run_tests.py --offline` has always named - every one, every run, on the reference, x86-64 Linux, in the workflow's
   # parts of equal work (tests/runner.json, the heaviest first into the lightest part: machine_detector.parts); and
-  # beside them, again on the other Python, the suites that hold the robot's C to its Python. Every part reports: with
-  # fail-fast the first red cancelled the others and their verdict went unseen for weeks.
+  # beside them, again on the other Python, the suites that hold the robot's C to its Python; and x86-64 Windows in
+  # its turn (`windows-latest`), the robot's C by the GNU compiler setup lays there and its eyes on Mesa's software
+  # OpenGL (.github/inputs_windows.txt), every step in the one shell. Every part reports: with fail-fast the first
+  # red cancelled the others and their verdict went unseen for weeks.
   arch-x86-64:
     name: ${{ matrix.system }} ${{ matrix.python }} ${{ matrix.part }}/${{ matrix.n }}
     if: ${{ !inputs.machine }}
@@ -168,7 +171,8 @@ jobs:
       # ran (f97eab6b, c3a6174a, 074c24b0).
       - uses: ./.github/actions/inputs
         with:
-          apt: libegl1 libgl1-mesa-dri
+          tools: ${{ runner.os == 'Windows' }}
+          apt: ${{ runner.os == 'Linux' && 'libegl1 libgl1-mesa-dri' || '' }}
           xterm: 'true'
           requirements: host/requirements.txt
           constraints: host/constraints.txt     # one version a distribution, as on the desk and in the Linux containers
@@ -177,12 +181,14 @@ jobs:
       # widest instruction set its processor runs, said in the log; a process the system runs translated builds
       # nothing. What was built is read in its code by tests/test_vectorized.py.
       - id: held
+        shell: bash
         working-directory: host
         run: python tools/dev/metal.py >> "$GITHUB_OUTPUT"
       # The robot's C as the newest push to main built it on this kind of machine (host/tools/dev/carried.py): a
       # library is named by its sources', its headers' and its flags' digest - a Python's own headers too -, so what
       # this tree changed is built and the rest taken, whichever Python.
       - id: carried
+        shell: bash
         working-directory: host
         run: echo "key=$(python tools/dev/carried.py key)-${COAXIAL_ISA:-own}" >> "$GITHUB_OUTPUT"
         env:
@@ -192,11 +198,13 @@ jobs:
           path: build/hosttest
           key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
           restore-keys: ${{ steps.carried.outputs.key }}-
+          enableCrossOsArchive: true      # kept on Linux (`carried`), taken on Windows too
       - uses: actions/cache/restore@v6
         with:
           path: .cache/compiled
           key: meshes-${{ github.run_id }}
           restore-keys: meshes-
+          enableCrossOsArchive: true
       # numpy's AVX2 paths on every runner, as on the desk and the EPYC 7763: on AVX-512 (Xeon 8370C/8573C,
       # EPYC 9V45/9V74) numpy sent tan, asin, acos, atan2, exp and log to SVML, a last bit apart from the libm
       # the robot's C calls, and its wrench magnified it past the robot's twins' bounds (5.33e-05 N m of
@@ -207,10 +215,11 @@ jobs:
         shell: bash
         working-directory: host
         env:
-          MUJOCO_GL: egl
-          NPY_DISABLE_CPU_FEATURES: X86_V4 AVX512_ICL AVX512_SPR
+          MUJOCO_GL: ${{ runner.os == 'Linux' && 'egl' || '' }}
+          NPY_DISABLE_CPU_FEATURES: ${{ runner.os == 'Linux' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}   # Windows' numpy has none of them
           COAXIAL_ISA: ${{ steps.held.outputs.isa }}
       - if: always() && needs.workflow.outputs.carry
+        shell: bash
         run: echo "${{ steps.carried.outputs.key }}" > build/hosttest/carried.key && tar -cf carried.tar -C build hosttest
       - if: always() && needs.workflow.outputs.carry
         uses: actions/upload-artifact@v7
@@ -229,6 +238,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
       - if: failure()
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
@@ -306,7 +316,9 @@ jobs:
 
   # The second run of each suite, on the other Python, where its turn is (host/tools/dev/spread.py): arm64 Linux
   # (Cobalt 100, Neoverse N2 - numpy's einsums fused there, its OpenBLAS's own kernels), the suites that hold the
-  # robot's C to its Python every run. In a run a gate asked for (`machine`) the rows are that platform's alone,
+  # robot's C to its Python every run; and arm64 Windows (`windows-11-arm`), its own Python and no translated
+  # process, the robot's C by Arm's GNU compiler for it (.github/inputs_windows_arm64.txt), what holds there every
+  # run. In a run a gate asked for (`machine`) the rows are that platform's alone,
   # the Mac's, its seed and its carrying the asking gate's.
   # A suite that does not hold on a platform yet is listed with its reason (host/tools/dev/spread_left.py).
   # SME2 is emulated on a desk alone (run_tests.py --linux --arch arm64 --isa sme2): hours under QEMU.
@@ -332,6 +344,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - uses: ./.github/actions/inputs
         with:
+          tools: ${{ runner.os == 'Windows' }}
           apt: ${{ runner.os == 'Linux' && 'libegl1 libgl1-mesa-dri' || '' }}
           xterm: 'true'
           requirements: host/requirements.txt
@@ -355,17 +368,19 @@ jobs:
           path: build/hosttest
           key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
           restore-keys: ${{ steps.carried.outputs.key }}-
+          enableCrossOsArchive: true      # kept on Linux (`carried`), taken on Windows too
       - uses: actions/cache/restore@v6
         with:
           path: .cache/compiled
           key: meshes-${{ github.run_id }}
           restore-keys: meshes-
+          enableCrossOsArchive: true
       - run: python tools/dev/run_tests.py --offline --on ${{ matrix.platform }} --seed "$SEED" --part ${{ matrix.part }}/${{ matrix.n }} ${{ needs.mac.outputs.without && needs.mac.outputs.without != 'none' && format('--without {0}', needs.mac.outputs.without) || '' }} ${{ inputs.measure && '--measure' || '' }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
         shell: bash
         working-directory: host
         env:
           MUJOCO_GL: ${{ runner.os == 'Linux' && 'egl' || '' }}
-          NPY_DISABLE_CPU_FEATURES: ${{ runner.arch == 'X64' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}
+          NPY_DISABLE_CPU_FEATURES: ${{ runner.os == 'Linux' && runner.arch == 'X64' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}
           COAXIAL_ISA: ${{ steps.held.outputs.isa }}
       - if: always() && env.CARRY && !matrix.alone
         shell: bash
@@ -449,6 +464,7 @@ jobs:
         with:
           path: build/hosttest
           key: ${{ steps.laid.outputs.key }}-${{ github.run_id }}
+          enableCrossOsArchive: true
       - if: matrix.platform == 'x86-64'
         uses: actions/download-artifact@v7
         with:
@@ -470,3 +486,4 @@ jobs:
         with:
           path: .cache/compiled
           key: meshes-${{ github.run_id }}
+          enableCrossOsArchive: true

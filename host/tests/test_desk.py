@@ -70,7 +70,9 @@ def test_a_quieted_app_is_lowered_and_set_back(report):
 
 def test_the_compile_builds_on_beside_a_page_at_the_lowest_priority(report):
     """The front page's compile, a page opened, runs on at the lowest priority with every process it started, and
-    below normal again at the front page (POSIX: niceness 19, it only goes lower); none running, nothing is set."""
+    below normal again at the front page (POSIX: niceness 19, it only goes lower); none running, nothing is set.
+    A virtual environment's python on Windows is a launcher that starts the interpreter as its child: two
+    processes each python started there, every one of them held to the class."""
     import psutil
     from terminal import compiling
     run = subprocess.Popen([sys.executable, '-c', 'import subprocess, sys, time; '
@@ -103,8 +105,9 @@ def test_the_compile_builds_on_beside_a_page_at_the_lowest_priority(report):
                                                             ctypes.sizeof(held), None)
                 and held.flags & background.LIMIT_PRIORITY):
             lowest = below = held.priority      # a relay's job holds every process in it at its own class
+    each = 2 if os.name == 'nt' and getattr(sys, '_base_executable', sys.executable) != sys.executable else 1
     report.check('beside a page the compile and its children at the lowest priority, below normal back at the menu',
-                 len(tree) == 2 and low == [lowest] * 2 and back == [below] * 2, (low, back))
+                 len(tree) == 2 * each and low == [lowest] * len(tree) and back == [below] * len(tree), (low, back))
 
 
 def test_a_compile_stopped_under_its_reader(report):

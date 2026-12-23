@@ -14,6 +14,7 @@ from tools.dev.focus import chosen
 from gynoid_kit import Report
 from machine.eyes import voxels
 from machine import sown
+import sight_opengl_kit
 
 #: A look round is LOOKS looks, the robot's heading posed a turn about.
 LOOKS = 25
@@ -82,6 +83,7 @@ def test_the_robots_map_is_the_room(report):
     body, world = _room()
     try:
         eyes, keep = sight.Eyes(world), sight.Keep()
+        sight_opengl_kit.the_eyes_draw_on_the_opengl_named(report)
         _looked_round(world, eyes, keep)
         occ = keep.map.occupied().any(axis=1)
         boxes = [((-room.WIDE, (room.FROM + room.TO) / 2.0), (room.THICK, (room.TO - room.FROM) / 2.0)),

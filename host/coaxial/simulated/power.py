@@ -72,7 +72,7 @@ class SimulatedGateDrivers(GateControl):
         self.thermal: Any = None
         self._updates = 0
         self._keepalive = 0
-        self._counted_at = time.monotonic()
+        self._counted_at = time.perf_counter()
         self._bypassed = False
         #: The chain; the board wires its +5 and pump.
         self.sto = sto.SimulatedSto(DCBUS_V)
@@ -106,8 +106,9 @@ class SimulatedGateDrivers(GateControl):
 
     def state(self):
         # The keepalive's edges at the measured idle rate and the triple's updates at the PWM's,
-        # over the wall's time since the last look.
-        now = time.monotonic()
+        # over the wall's time since the last look - time.perf_counter's: time.monotonic steps 15.6 ms on Windows
+        # before Python 3.13, and two looks within a step counted no edge.
+        now = time.perf_counter()
         span, self._counted_at = now - self._counted_at, now
         self._keepalive += int(self.KEEPALIVE_HZ * span)
         if self.armed:

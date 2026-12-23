@@ -58,11 +58,12 @@ def test_the_c_is_its_twin(report):
     under way with drag, one with points in the air and loads under zero, one point, none bearing and bristles of
     no stiffness: each of a step's 48 numbers and each anchor the numpy twin's bits, six ticks on, in double and in
     float; a step that takes no anchors leaves theirs, one that takes them in its own pass leaves the step's and
-    the return's bits both; and the same bits from the core built for each target this processor runs."""
+    the return's bits both; and the same bits from the core built for each target this processor runs and its compiler
+    builds for (`metal.built`)."""
     import numpy as np
     from tools.cores import se3
-    from tools.cores.build import TARGETS, held
-    targets = [isa for isa in TARGETS if held(isa)]
+    from tools.dev import metal
+    targets = metal.built()        # each its compiler builds for: Arm's GCC for Windows builds none for SVE2
     for single in (False, True):
         rng, word = np.random.default_rng(11), (np.uint32 if single else np.uint64)
         apart, across, passes, ticks = [], [], [], 0

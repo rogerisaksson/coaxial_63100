@@ -12,12 +12,13 @@ import types
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from tools.dev import spread as _spread
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 import spread_given_kit
 
 #: The seeds the checks lay: past twice a tour, from a run's number like any other.
-SEEDS = range(1087, 1087 + 23)
+SEEDS = range(1087, 1087 + 2 * _spread.TOUR + 1)
 PYTHONS = ['3.12', '3.14']
 
 
@@ -143,9 +144,10 @@ def test_a_machine_runs_what_the_gate_lays(report):
                 args = run_tests.options(['--offline', '--on', platform, '--seed', str(seed), '--part', '%d/%d' % (k, n)])
                 ran = run_tests.asked_suites(args)
                 units = [(name, i, m) for name in ran for i, m in args.slices.get(name, [(1, 1)])]
-                laid = [(name, 1, 1) for name in suites.ARITHMETIC if name not in {u[0] for u in part}] + part
+                laid = [(name, 1, 1) for name in suites.ARITHMETIC
+                        if name not in {u[0] for u in part} and name not in spread.NOT_YET.get(platform, {})] + part
                 wrong += [] if units == laid else [(seed, platform, k, n)]
-    report.check("each machine's command line runs its part, the arithmetic first", not wrong, wrong[:5])
+    report.check("each machine's command line runs its part, the arithmetic its platform holds first", not wrong, wrong[:5])
     gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
     told = dict(re.findall(r"^\s+(MACHINES|PYTHONS|PRESETS): \$\{\{ inputs\.\w+ \|\| '([^']*)' \}\}", gate, re.M))
     laid = workflow.plan(told.get('MACHINES', 0), told.get('PYTHONS', ''), told.get('PRESETS', ''), SEEDS[0])
