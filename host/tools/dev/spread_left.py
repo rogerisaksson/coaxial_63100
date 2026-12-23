@@ -52,6 +52,10 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
     MACOS: {
         **dict.fromkeys(DRAWN, _DRAWN),
         LEAP: _JUMP,
+        WASD: ("the keys' leap (W2 h3 -3) ends fallen at 9.7 s from each of its 3 starts on arm64 macOS, stumbling at "
+               '8.42 and 9.6 s, where x86-64 stands (Python 3.12, seed 1303, run 51221184166): the same each start, a '
+               "parting of the robot's numerics on arm64 as the standing jump's",
+               "a divergence trace of that leap on arm64 against x86-64 (the numerics lane), the parting's cause fixed"),
         VIEWS_BUILT: _ROOMS,
         CAMERA: _CGL, ENGRAMS: _CGL, GAZE: _CGL, VIEWS_FRONT: _CGL, SIGHT: _CGL, VIEWS_STUTTERS: _CGL,
         NATIVE_SYSID: ("the native board's identification ran 1868 s alone %s, 100 s on x86-64: past any part's "
