@@ -361,12 +361,18 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None, free=None)
         _stop_relay(aborted, waits, runner, procs, baton_threads)
 
 
+def _counts(tally):
+    """(passed, failed, skipped) of a group's tally line `tally` (TALLY_RE's match), none skipped where it tells
+    none."""
+    return int(tally.group(1)), int(tally.group(2)), int(tally.group(3) or 0)
+
+
 def run_groups(path, groups, timeout, batons=None):
     """A suite's `groups` on the relay, `python path group` each, the longest first as given:
-    each group's lines as it ends, and one tally over them, a group out of time or ending
+    each group's lines as it ends, and one tally over them - its skips summed too -, a group out of time or ending
     without a tally one failure. `timeout`, s: one for all, or a group's own by name. The exit
     code."""
-    passed = failed = 0
+    passed = failed = skipped = 0
     needs = asked(path)
     jobs = [Job(group, [sys.executable, '-X', 'utf8', '-u', str(path), group], WORKER_GB,
                 timeout[group] if isinstance(timeout, dict) else timeout, cores=1 + needs.get(group, 0))
@@ -384,10 +390,10 @@ def run_groups(path, groups, timeout, batons=None):
             sys.stdout.flush()
             break
         else:
-            passed += int(tally.group(1))
-            failed += int(tally.group(2))
+            ran = _counts(tally)
+            passed, failed, skipped = passed + ran[0], failed + ran[1], skipped + ran[2]
         sys.stdout.flush()
         if failed or code != 0:
             break
-    print('\n%d passed, %d failed' % (passed, failed))
+    print('\n%d passed, %d failed, %d skipped' % (passed, failed, skipped))
     return 1 if failed else 0

@@ -350,6 +350,9 @@ def test_the_table(report, _names=()):
         for row in baselines.buildable():
             found = baselines.cached(row)
             if found is None:
+                # building an old image is the baseline's own group's work (image_of): this group runs anywhere
+                report.skip('baseline %s flashed over SWD is recorded as that baseline' % row.name,
+                            'its image is not built here - the %s group builds it' % row.name)
                 continue
             with contextlib.redirect_stdout(io.StringIO()) as said:
                 build_and_flash._recorded(found[0], found[1], (row.size + 16, 0x23d34967))
@@ -403,7 +406,7 @@ def main(argv=None):
     report = wire.Report()
     print('\n-- %s --' % groups[0])
     GROUPS[groups[0]](report)
-    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
     return 1 if report.failed else 0
 
 
