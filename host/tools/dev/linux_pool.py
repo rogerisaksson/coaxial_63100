@@ -13,6 +13,7 @@ from tools.dev.suites_named import (AEROBAT, AERO_CORE, CI, CI_LEDGER, DEPENDS, 
                                     METACOMPILER_CRAFTS, METACOMPILER_JOINTS, METACOMPILER_SOLVER, MPPI_CORE,
                                     ORTHO_TEXTS, PLATFORM, PROTOCOL_DOC, SAYS, SE3_CORE, SE3_GRIP, SMART, VERIFIED,
                                     WIRE_REQUESTS, WIRE_SHAPES, WORKFLOW)
+from tools.dev.suites_views import DRAWING, WARM_DRAWN
 
 #: The suites that read the se3 core, the planner's, and those beside them that need no chain library.
 SE3, MPPI = {SE3_CORE, SE3_GRIP}, {MPPI_CORE}
@@ -93,8 +94,9 @@ def _decoded(out):
 
 
 class Pool:
-    """Warm persistent runner containers fed as batons by `focus.relay`, sharing one C core build: the first started
-    before the relay runs, the others joining from the ledger's queue while it runs (`BATONS`)."""
+    """Warm persistent runner containers fed as batons by `focus.relay`, sharing one C core build and one drawing of
+    the robot: the first started before the relay runs, the others joining from the ledger's queue while it runs
+    (`BATONS`)."""
 
     def __init__(self, target='linux', python=None, batons=None, arch=None, isa=None, cpu=None, suites=(),
                  *, float_cpus=False):
@@ -108,7 +110,7 @@ class Pool:
         self._joining: list = []
         self._lock = threading.Lock()
         self._stop, self._built = threading.Event(), threading.Event()
-        self._blob = None
+        self._blobs: list = []
         self._aborted = False
         self._expected, self._entered, self._ended = None, 0, 0
 
@@ -146,7 +148,7 @@ class Pool:
                     first.__exit__(None, None, None)
             self.width = len(sets)
             self._held()
-            self._warm_c()
+            self._warm()
             self.host = self._measure(self._slots[0][0], self._slots[0][3], self._slots[0][4])
             self._free.put(self._slots[0][0])
             return self
@@ -220,8 +222,8 @@ class Pool:
         try:
             slot = self._started(idx, cpus, booking)
             self._built.wait()
-            if self._blob is not None:
-                slot[0].put_archive(self.workdir, self._blob)
+            for blob in self._blobs:
+                slot[0].put_archive(self.workdir, blob)
             with self._lock:
                 if self._stop.is_set():
                     raise RuntimeError('the relay ended')
@@ -306,35 +308,56 @@ class Pool:
             say('arm64 cores built where they run: crossed, %s' % str(exc)[-300:])
             return False
 
-    def _warm_c(self):
-        """Build shared C libraries once in baton 0, its `build/` kept for the batons that join (`_join`): built
-        crossed where the target lets it (`_crossed`) - a lone baton too, its own builds under QEMU saved -, baton 0's
-        warm-up then the cache's, timed and said."""
+    def _warm(self):
+        """Baton 0's C built (`_warm_c`) and the robot drawn (`_drawn`) before the relay's jobs, what each made kept for
+        the batons that join (`_join`)."""
         try:
-            crossing = self.arch == 'arm64' and self.isa in ARM_CPUS
-            if (self.width < 2 and not crossing) or set(self.suites) <= PURE_SUITES:
-                return
-            mods, s = [], set(self.suites)
-            if not s or any(x not in PURE_SUITES | SE3 | MPPI | APART for x in s):
-                mods.append('from tools.cores import wbc; wbc.library()')
-            if not s or SE3 & s:
-                mods.append('from tools.cores import se3; se3.library(False); se3.library(True)')
-            if not s or (MPPI | FLOWN) & s:
-                mods.append('from tools.cores import mppi; mppi.library()')
-            if not mods:
-                return
-            c0, crossed, started = self._slots[0][0], self._crossed(mods), time.monotonic()
-            code, _ = c0.exec_run(['python', '-X', 'utf8', '-c', '; '.join(mods)], workdir=self.workdir + '/host',
-                                  environment=dict(self.env, PYTHONPATH=self.workdir + '/host'))
-            print('linux: baton 1 warmed its C in %.1f s%s' % (time.monotonic() - started,
-                                                              ', built crossed' if crossed else ''), flush=True)
-            if code != 0:
-                return
-            with suppress(Exception):
-                bits, _ = c0.get_archive(self.workdir + '/build')
-                self._blob = b''.join(bits)
+            self._blobs = [blob for blob in (self._warm_c(), self._drawn()) if blob is not None]
         finally:
             self._built.set()
+
+    def _kept(self, folder):
+        """Baton 0's `folder` of the tree as an archive, None where it cannot be read."""
+        with suppress(Exception):
+            bits, _ = self._slots[0][0].get_archive('%s/%s' % (self.workdir, folder))
+            return b''.join(bits)
+        return None
+
+    def _warm_c(self):
+        """Build shared C libraries once in baton 0, its `build/` kept (None where none is): built crossed where the
+        target lets it (`_crossed`) - a lone baton too, its own builds under QEMU saved -, baton 0's warm-up then the
+        cache's, timed and said."""
+        crossing = self.arch == 'arm64' and self.isa in ARM_CPUS
+        if (self.width < 2 and not crossing) or set(self.suites) <= PURE_SUITES:
+            return None
+        mods, s = [], set(self.suites)
+        if not s or any(x not in PURE_SUITES | SE3 | MPPI | APART for x in s):
+            mods.append('from tools.cores import wbc; wbc.library()')
+        if not s or SE3 & s:
+            mods.append('from tools.cores import se3; se3.library(False); se3.library(True)')
+        if not s or (MPPI | FLOWN) & s:
+            mods.append('from tools.cores import mppi; mppi.library()')
+        if not mods:
+            return None
+        c0, crossed, started = self._slots[0][0], self._crossed(mods), time.monotonic()
+        code, _ = c0.exec_run(['python', '-X', 'utf8', '-c', '; '.join(mods)], workdir=self.workdir + '/host',
+                              environment=dict(self.env, PYTHONPATH=self.workdir + '/host'))
+        print('linux: baton 1 warmed its C in %.1f s%s' % (time.monotonic() - started,
+                                                          ', built crossed' if crossed else ''), flush=True)
+        return self._kept('build') if code == 0 else None
+
+    def _drawn(self):
+        """The robot drawn once in baton 0 where a suite of the pool's draws it (`suites_views.WARM_DRAWN`), as a
+        host's relay draws it (`run_tests._drawn`): out of every suite's timeout - cold in its suite, test_views_front's
+        mechanism took 270 s and more of its 377. The drawing's `.cache` kept (None where none is), timed and said."""
+        if self.suites and not set(self.suites) & set(WARM_DRAWN):
+            return None
+        started = time.monotonic()
+        code, out = self._slots[0][0].exec_run(['python', '-X', 'utf8', '-c', DRAWING], workdir=self.workdir + '/host',
+                                               environment=dict(self.env, PYTHONPATH=self.workdir + '/host'))
+        print('linux: baton 1 drew the robot once in %.1f s%s' % (
+            time.monotonic() - started, '' if code == 0 else ', its fault: ' + _decoded(out).strip()[-200:]), flush=True)
+        return self._kept('.cache') if code == 0 and self.width > 1 else None
 
     def _measure(self, c0, held_cores, threads):
         """Measure container pace with a short probe so QEMU calibration stays under a few seconds."""

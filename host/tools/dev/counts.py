@@ -10,26 +10,29 @@ from tools.dev.suites import ROOT
 #: seconds a plain run's many times over (test_wasd 409 s, 16729 s so), its record kept apart and planned by alone.
 INSTRUMENTED = bool(os.environ.get(GCOV_VAR))
 PATH = ROOT / 'tests' / ('.counts.gcov.json' if INSTRUMENTED else '.counts.json')
+#: A container relay's suites' seconds and paces, kept apart as an instrumented run's are: laid from the desk's own,
+#: test_views_front's 186 s there set its limit in a container baton of one core at 300 s, where it took 340.
+CONTAINER = PATH.with_name(PATH.stem + '.linux.json')
 
 
-def load():
+def load(path=None):
     try:
-        with io.open(PATH, encoding='utf-8') as handle:
+        with io.open(PATH if path is None else path, encoding='utf-8') as handle:
             got = json.load(handle)
     except (OSError, ValueError):       # absent, unreadable, or not JSON
         return {}
     return got if isinstance(got, dict) else {}
 
 
-def record(section, sizes):
-    """Merge sizes into one section and return the whole file."""
+def record(section, sizes, path=None):
+    """Merge sizes into one section of the record (`path`, the plain one unless told) and return the whole file."""
     # A suite that ran nothing measured nothing.
     sizes = {name: n for name, n in sizes.items() if n}
-    got = load()
+    got = load(path)
     have = got.get(section)
     got[section] = dict(have if isinstance(have, dict) else {}, **sizes)
     try:
-        with io.open(PATH, 'w', encoding='utf-8') as handle:
+        with io.open(PATH if path is None else path, 'w', encoding='utf-8') as handle:
             json.dump(got, handle, indent=1, sort_keys=True)
     except OSError:
         pass
