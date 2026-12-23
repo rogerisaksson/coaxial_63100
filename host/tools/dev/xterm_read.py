@@ -25,9 +25,11 @@ if __package__ in (None, ''):
 from tools import HOST  # noqa: E402
 from tools.dev import xterm_js  # noqa: E402
 from tools.dev.fresh import LEAVE_S, OPEN, OPEN_S, SIZE  # noqa: E402
+from tools.dev.job_limit import bounded  # noqa: E402
 from tools.dev.typed_at import Typed  # noqa: E402
 
-#: The window dragged to, cells; the frames waited for at each look, and how long they may take, s.
+#: The window dragged to, cells; the frames waited for at each look, and how long they may take by hand, s - in a
+#: relay's job no longer than what is left of its limit (`job_limit.bounded`).
 RESIZED, FRAMES, FRAMES_S = (120, 36), 60, 120
 #: How often the page's bytes are handed to xterm.js, s; the key that leaves a page.
 FEED_S, LEAVE = 0.002, 'q'
@@ -89,16 +91,19 @@ def rate(ends):
 
 def _looked(run, term, fed, seen, mark):
     """`seen` filled: whether the page opened, each of LOOKS, the frames a second at the first, its exit code."""
-    seen['opened'] = bool(run.until((mark,), OPEN_S))
-    seen['framed'] = fed.frames(FRAMES, FRAMES_S)
+    seen['waited'] = bounded(OPEN_S)
+    seen['opened'] = bool(run.until((mark,), seen['waited']))
+    seen['look_s'] = bounded(FRAMES_S)
+    seen['framed'] = fed.frames(FRAMES, seen['look_s'])
     seen['fps'] = rate(fed.ends[-FRAMES:])
     seen['open'] = term.seen()
     term.resize(RESIZED)
     run.drag(RESIZED)
-    seen['framed'] = fed.frames(FRAMES, FRAMES_S) and seen['framed']
+    seen['look_s'] = bounded(FRAMES_S)
+    seen['framed'] = fed.frames(FRAMES, seen['look_s']) and seen['framed']
     seen['resized'] = term.seen()
     run.type(LEAVE)
-    seen['exit'] = run.ended(LEAVE_S)
+    seen['exit'] = run.ended(bounded(LEAVE_S))
     fed.close()
     seen['left'] = term.seen()
     said = run.said()
@@ -156,9 +161,11 @@ def _given_back(screen):
 def judged(seen):
     """What `seen` (`read`) holds against the page: [] where xterm.js shows it whole."""
     if not seen['opened']:
-        return ['the page never opened: ' + ' / '.join(line for line in seen.get('open', {}).get('lines', ()) if line.strip())[-400:]]
+        return ['the page never opened in the %.0f s waited: ' % seen.get('waited', OPEN_S)
+                + ' / '.join(line for line in seen.get('open', {}).get('lines', ()) if line.strip())[-400:]]
     faults = [] if seen['exit'] == 0 else ['the page left with %s' % seen['exit']]
-    faults += [] if seen['framed'] else ['fewer than %d frames in %d s at a look' % (FRAMES, FRAMES_S)]
+    look_s = seen.get('look_s', FRAMES_S)
+    faults += [] if seen['framed'] else ['fewer than %d frames in %.0f s at a look' % (FRAMES, look_s)]
     faults += [] if seen['begun'] == seen['ended'] else ['%d synchronized updates begun, %d ended' % (seen['begun'], seen['ended'])]
     faults += _drawn('open', seen['open']) + _drawn('resized', seen['resized'])
     resized = seen['resized']

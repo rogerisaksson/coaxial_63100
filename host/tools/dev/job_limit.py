@@ -47,6 +47,14 @@ def left(seconds: float | Callable[[], float]) -> float | None:
     return gone - SAY_S if gone > SAY_S else gone
 
 
+def bounded(seconds: float) -> float:
+    """s a wait inside a job may take: what is left of the relay's limit (`left`), `seconds` by hand and where the relay
+    sets none - a wait that ends before the relay's cut says what it waited for, where a cut job says only where it
+    stood."""
+    gone = left(seconds)
+    return seconds if gone is None else max(0.0, gone)
+
+
 def told(timeout: float | None) -> str:
     """`timeout` as LIMIT says it to a job: its seconds, '' where the relay sets none."""
     return str(timeout or '')
