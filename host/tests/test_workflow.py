@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools.dev import focus
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from workflow_fetched_kit import test_no_download_runs_unchecked
 from workflow_probe_kit import test_a_probe_s_runs_are_laid_bounded_told_and_counted
 
 
@@ -322,7 +323,7 @@ def test_c_builds_bound_their_workers_and_claim_one_builder(report):
 ROSTER = (test_the_jobs_take_their_inputs_kept, test_the_runner_here_is_gate_yml_s,
           test_the_gate_builds_the_robots_c_for_its_target, test_a_sharded_suite_builds_and_splits_soundly,
           test_the_last_green_commit_is_the_reference, test_c_builds_bound_their_workers_and_claim_one_builder,
-          test_a_probe_s_runs_are_laid_bounded_told_and_counted)
+          test_a_probe_s_runs_are_laid_bounded_told_and_counted, test_no_download_runs_unchecked)
 
 
 def main(argv=None):

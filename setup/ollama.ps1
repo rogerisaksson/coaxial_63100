@@ -27,18 +27,11 @@ function Find-Ollama {
 
 function Install-OllamaBinary {
     <#
-  Two ways in, and the order is deliberate.
-        winget is the tidy one: a known package, an uninstall entry, no code
-        off
-        the internet through iex.
-        source index, and the winget install wants elevation.
-        Ollama's own installer script is the fallback.
-        under %LOCALAPPDATA%\Programs\Ollama and needs no administrator -
-        which
-        is also why it is worth having when winget declines.
-        remote script, so it is behind its own confirmation rather than
-        folded
-        into the first one.
+  One way in: winget - a known package from a signed source, an uninstall
+        entry, no code off the internet run unchecked. Ollama's own installer
+        script, fetched and run by iex, is never run here: a remote script, its bytes held
+        to nothing, ran with the user's rights. Where winget is missing or
+        declines, a person installs from https://ollama.com/download.
 #>
 
     if ($null -ne (Get-Tool 'winget')) {
@@ -51,17 +44,7 @@ function Install-OllamaBinary {
             Write-Item 'ollama' 'note' 'winget did not produce an ollama on PATH'
         }
     } else {
-        Write-Item 'winget' 'missing' 'falling back to the ollama installer script'
-    }
-
-    if (Confirm-Step 'irm https://ollama.com/install.ps1 | iex   ?  (per-user, no admin)') {
-        try {
-            Invoke-RestMethod -Uri 'https://ollama.com/install.ps1' | Invoke-Expression | Out-Host
-        } catch {
-            Write-Item 'ollama' 'failed' $_.Exception.Message
-            return $null
-        }
-        return (Find-Ollama)
+        Write-Item 'winget' 'missing' 'no unchecked script is run in its place'
     }
 
     return $null
@@ -114,10 +97,10 @@ function Install-Ollama {
     Write-Head 'ollama'
     $ollama = Find-Ollama
     if ($null -eq $ollama) {
-        Write-Item 'ollama' 'missing' 'Ollama.Ollama, or ollama.com/install.ps1'
+        Write-Item 'ollama' 'missing' 'Ollama.Ollama by winget, or ollama.com/download'
         if (-not $Check) { $ollama = Install-OllamaBinary }
         if ($null -eq $ollama) {
-            Add-Todo 'winget install --id Ollama.Ollama --exact   (or: irm https://ollama.com/install.ps1 | iex)'
+            Add-Todo 'winget install --id Ollama.Ollama --exact   (or the installer from https://ollama.com/download)'
         } else {
             Write-Item 'ollama' 'done' $ollama
         }

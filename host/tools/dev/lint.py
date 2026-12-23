@@ -13,7 +13,9 @@ The tools live in %LOCALAPPDATA%/coaxial_63100/lint, fetched on first use: pyrig
 markdownlint-cli2 through npm, run by node from PATH or the one Autodesk Fusion ships.
 """
 import argparse
+import base64
 import glob
+import hashlib
 import json
 import os
 import re
@@ -33,6 +35,11 @@ CACHE = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~/.ca
                      'coaxial_63100', 'lint')
 KINDS = ('.py', '.md', '.ipynb', '.c', '.h')
 NPM = 'https://registry.npmjs.org/npm/-/npm-10.9.2.tgz'
+#: The tarball's bytes as the registry gives them (its dist.integrity, sha512): one that differs is never run.
+NPM_SHA512 = 'iriPEPIkoMYUy3F6f3wwSZAU93E0Eg6cHwIR6jzzOXWSy+SD/rOODEs74cVONHKSx2obXtuUoyidVEhISrisgQ=='
+#: The linters at their own versions, exact: a range took whatever was published last, onto every desk.
+MDLINT_AT = 'markdownlint-cli2@0.23.3'
+PYRIGHT_AT = ('pyright==1.1.414', 'nodeenv==1.11.0', 'typing_extensions==4.16.0')
 MDLINT = os.path.join(CACHE, 'mdlint', 'node_modules', 'markdownlint-cli2',
                       'markdownlint-cli2-bin.mjs')
 PYRIGHT = os.path.join(CACHE, 'pyright')
@@ -67,18 +74,23 @@ def _ensure_mdlint():
     os.makedirs(base, exist_ok=True)
     tgz = os.path.join(base, 'npm.tgz')
     urllib.request.urlretrieve(NPM, tgz)
+    with open(tgz, 'rb') as f:
+        got = base64.b64encode(hashlib.sha512(f.read()).digest()).decode('ascii')
+    if got != NPM_SHA512:
+        os.remove(tgz)
+        raise SystemExit('lint: %s is not the bytes the registry gives (sha512 %s): not run' % (NPM, got))
     with tarfile.open(tgz) as t:
         t.extractall(os.path.join(base, 'npmpkg'), filter='data')
     subprocess.run([_node(), os.path.join(base, 'npmpkg', 'package', 'bin', NPM_CLI),
-                    'install', '--no-audit', '--no-fund', 'markdownlint-cli2@0.23'],
+                    'install', '--no-audit', '--no-fund', MDLINT_AT],
                    cwd=base, capture_output=True, check=True)
 
 
 def _ensure_pyright():
     if os.path.exists(PYRIGHT_MAIN):
         return
-    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--target', PYRIGHT,
-                    'pyright'], capture_output=True, check=True)
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--target', PYRIGHT, *PYRIGHT_AT],
+                   capture_output=True, check=True)
 
 
 def lint_md(paths):
