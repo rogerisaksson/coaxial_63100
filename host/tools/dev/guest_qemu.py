@@ -68,11 +68,12 @@ SECTOR, BOOTED, PROBE_B, PROBED, TOLD, PROBE_S = 512, b'\x55\xaa', 1 << 20, 'pro
 #: The processors a guest leaves the machine where none are told.
 LEFT = 0
 #: What UEFI firmware says at its console as it starts what it boots: where the disk is blank, an installer's disc,
-#: which then asks for a key - on the screen alone, for five seconds - before it goes on. The key that answers, how
-#: many times it is given and how far apart, s: the question's whole time, as the disc's own start is not told. The
-#: bytes of the console kept to find the firmware's words in; how often the console and the monitor are asked, s,
-#: and the longest waited for either's answer, s.
-ASKS, PRESSED, TIMES, APART_S = b'BdsDxe: starting Boot', b'\r', 12, 0.5
+#: which then asks for a key - on the screen alone, for five seconds - before it goes on; where the installer has
+#: made the disk the machine's own, a partition of it (OWN, the start's path), which asks for none. The key that
+#: answers, how many times it is given and how far apart, s: the question's whole time, as the disc's own start is
+#: not told. The bytes of the console kept to find the firmware's words in; how often the console and the monitor
+#: are asked, s, and the longest waited for either's answer, s.
+ASKS, OWN, PRESSED, TIMES, APART_S = b'BdsDxe: starting Boot', b'HD(', b'\r', 12, 0.5
 HEARD, POLL_S, ANSWER_S = 1 << 12, 0.2, 30.0
 
 
@@ -174,10 +175,11 @@ def _joined(path, end) -> socket.socket | None:
 
 
 def started(console, end):
-    """Whether the console says the firmware starts what it boots (ASKS) before the moment `end`, read as it speaks."""
+    """Whether the console says the firmware starts a disc (ASKS) before the moment `end`, read as it speaks to the
+    start's line end: not where what it starts is a partition of the machine's own disk (OWN), a system laid there."""
     heard = b''
     console.settimeout(POLL_S)
-    while time.monotonic() < end and ASKS not in heard:
+    while time.monotonic() < end and b'\n' not in heard.partition(ASKS)[2]:
         try:
             said = console.recv(HEARD)
         except TimeoutError:
@@ -185,14 +187,14 @@ def started(console, end):
         if not said:
             break
         heard = (heard + said)[-HEARD:]
-    return ASKS in heard
+    return ASKS in heard and OWN not in heard.partition(ASKS)[2].split(b'\n')[0]
 
 
 def pressed(row, image, seconds):
     """A key given at the console of the guest `row` on the disk `image` when its firmware first starts what it
     boots within `seconds`, by a thread that then lets the console go: an installer's disc under UEFI boots at a key
-    alone, and a key given at a later start would begin the installer again over the machine it laid. The thread,
-    None where the guest's firmware asks for no key."""
+    alone, and a key given at a later start would begin the installer again over the machine it laid - none where the
+    firmware first starts that machine, a half laid one booted again. The thread, None where the firmware asks none."""
     if not row.uefi:
         return None
 
