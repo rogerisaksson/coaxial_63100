@@ -1,6 +1,8 @@
 /** wbc_qp.c - machine.stack.qp.solve (wbc_qp.h): Goldfarb and Idnani's dual active set on the rows scaled to unit
-    norm, the interior point (wbc_qp_interior.c) where it gives up - numpy's arithmetic and its OpenBLAS (wbc_blas.h)
-    operation for operation, every product in python's order and layout. Portable C11, the host's alone. */
+    norm, the interior point (wbc_qp_interior.c) where it gives up - numpy's arithmetic and the robot's own products
+    and solves (wbc_fixed.h) operation for operation, every product in python's order and layout, whoever calls it.
+    Portable C11, the host's alone. */
+#include "wbc_fixed.h"
 #include "wbc_np.h"
 #include "wbc_qp.h"
 
@@ -636,11 +638,15 @@ static int qp_run(const wbc_blas_t *l, const double *restrict H, const double *r
   return ret;
 }
 
-int wbc_qp_solve(const wbc_blas_t *l, const double *restrict H, const double *restrict g, const double *restrict A,
-                 const double *restrict b, int n, int m, const int *restrict warm, int nwarm, int most,
-                 double *restrict x, int *restrict act, int *restrict nact, double *restrict u, double *work)
+int wbc_qp_solve(const wbc_blas_t *given, const double *restrict H, const double *restrict g,
+                 const double *restrict A, const double *restrict b, int n, int m, const int *restrict warm, int nwarm,
+                 int most, double *restrict x, int *restrict act, int *restrict nact, double *restrict u, double *work)
 {
-  int ret;
+  /* the robot's own kernels on every caller's step, as its twin machine.stack.qp computes */
+  const wbc_blas_t *l = &wbc_blas_own;
+  int               ret;
+
+  (void)given;
 
   *nact = 0;
   if ((n < 1) || (n > WBC_QP_N) || (m < 0) || (m > WBC_QP_M))

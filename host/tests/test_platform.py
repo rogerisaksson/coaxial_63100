@@ -2,8 +2,8 @@
 """What each machine computes its own way and what every one computes alike, layer by layer.
 
 Each layer under the robot's arithmetic on seeded work alone, not a step of MuJoCo's. IEEE 754's basic operations and square root, and the
-robot's C on whatever target it is built for (COAXIAL_ISA: its QP, wbc_qp.c, by OpenBLAS's kernels alone - its QR the
-robot's own) - one set of bits on every machine; the platform's libm (math's: UCRT's on Windows, glibc's on Linux, each rounding its last bit its own way), numpy's
+robot's C on whatever target it is built for (COAXIAL_ISA: its QP, wbc_qp.c, on its own products and solves and its
+own QR) and those products and solves (wbc_fixed.h) - one set of bits on every machine; the platform's libm (math's: UCRT's on Windows, glibc's on Linux, each rounding its last bit its own way), numpy's
 float64 functions over arrays (its own SIMD paths where it dispatches them - X86_V3, ASIMD, SVE -, the platform's
 libm where it does not), OpenBLAS's products and solves (by its kernels), numpy's LAPACK (by its kernels and system:
 its Fortran's auxiliaries take the platform's runtime) and MuJoCo's compiler turning a geom by
@@ -25,7 +25,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-from platform_laid import BLAS, IEEE, LAPACKS, LIBM, NUMPY, PLATFORM_CALLS, QPS, QR_ALIKE, TURNS
+from platform_laid import BLAS, FIXED, IEEE, LAPACKS, LIBM, NUMPY, PLATFORM_CALLS, QP, QR_ALIKE, TURNS
 from machine import sown
 
 SEED, N = 63100, 20000
@@ -186,8 +186,8 @@ def test_mujocos_compiler_turns(report):
 
 def test_the_robots_qp_in_c(report):
     """The robot's QP in C (wbc_qp.c, built for this host's target) over seeded problems built of elementwise
-    operations alone: by OpenBLAS's kernels, Windows and Linux alike on them and every target alike (avx, avx2 and
-    native one digest on the desk)."""
+    operations alone: its products and solves the robot's own (wbc_fixed.h) whoever calls it - one digest on every
+    machine and every target, whatever kernels numpy's OpenBLAS picks."""
     from tools.cores import qp
     rng = np.random.default_rng(SEED + 2)
     out = []
@@ -198,8 +198,21 @@ def test_the_robots_qp_in_c(report):
         x, _held_rows, mult = qp.solve(h, sown.uniform(rng, -1.0, 1.0, n), sown.uniform(rng, -1.0, 1.0, (m, n)), sown.uniform(rng, -1.0, 1.0, m))
         out.append(np.zeros(n) if x is None else x)
         out.append(np.asarray(mult, dtype=np.float64).ravel() if mult is not None else np.zeros(0))
-    _held(report, "the robot's QP in C (%s)" % os.environ.get('COAXIAL_ISA', 'native'), QPS, _kernels(),
-          {'qp': _digest(np.concatenate(out))})
+    got = _digest(np.concatenate(out))
+    report.check("the robot's QP in C (%s): one digest on every machine" % os.environ.get('COAXIAL_ISA', 'native'),
+                 got == QP, '%s, laid %s' % (got, QP))
+
+
+def test_the_robots_products_and_solves_alike(report):
+    """The robot's own products and solves (wbc_fixed.h): its C - the interpreter's extension, the cores' library,
+    a part the tracer compiles - its numpy twin's bit for bit at every layout and size (`platform_blas_kit`), and one
+    digest on every machine and target: no sum split across vector lanes, nothing contracted."""
+    import platform_blas_kit as kit
+    rng = np.random.default_rng(SEED + 5)
+    out = kit.products(report, rng) + kit.solves(report, rng) + kit.contractions(report, rng) + kit.traced(report, rng)
+    got = _digest(np.concatenate([np.ravel(x) for x in out]))
+    report.check("the robot's products and solves (%s): one digest on every machine" % os.environ.get('COAXIAL_ISA', 'native'),
+                 got == FIXED, '%s, laid %s' % (got, FIXED))
 
 
 def test_the_robots_sums_and_qr_alike(report):
@@ -331,7 +344,7 @@ ROSTER = (test_basic_operations_and_square_root_alike, test_a_seeded_draw_is_one
           test_a_c_function_is_declared_as_it_takes,
           test_the_platforms_libm, test_numpys_float64_functions,
           test_openblas_products_and_solves, test_lapacks_factorings, test_mujocos_compiler_turns, test_the_robots_qp_in_c,
-          test_the_robots_sums_and_qr_alike, test_an_x86_is_held_to_the_desks_arithmetic,
+          test_the_robots_products_and_solves_alike, test_the_robots_sums_and_qr_alike, test_an_x86_is_held_to_the_desks_arithmetic,
           test_a_target_is_held_to_the_machine, test_the_stand_in_reads_no_stepping_clock,
           test_the_platforms_math_is_called_no_more)
 

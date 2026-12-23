@@ -36,8 +36,9 @@ GENERATED = FLAGS + ('-O3',)
 #: The states a batched build is traced and held on, at most: numpy's orders read and its bits held
 #: at as many, one state's program the same at any number (a first build 1.42 GB at 400).
 STATES = 64
-#: numpy's matmul in C (`wbc_matmul`), built beside a program that has one.
-BLAS_C = os.path.join(REPO, 'wbc', 'src', 'wbc_blas.c')
+#: numpy's matmul in C (`wbc_matmul`) and the robot's own kernels it hands an own wbc_blas_t to (`wbc_fx_matmul`),
+#: built beside a program that has a product or a solve of either.
+BLAS_C = (os.path.join(REPO, 'wbc', 'src', 'wbc_blas.c'), os.path.join(REPO, 'wbc', 'src', 'wbc_fixed.c'))
 #: The robot's libm's reduction past 2^22 (wbc_libm.c's lm_reduce_far, its arrays' runs left out), built beside a
 #: program that calls its sin, cos or tan (FAR); the rest of the libm a program inlines from its header.
 LIBM_C, FAR, FAR_ONLY = os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c'), ('wbc_sin(', 'wbc_cos(', 'wbc_tan('), '-DWBC_LIBM_FAR_ONLY'
@@ -91,7 +92,7 @@ def _made_of(source, name, matmul):
     paths = [os.path.join(folder, SOURCE % (name, key))] + [
         os.path.join(folder, PART_SOURCE % (name, key, k)) for k in range(len(texts) - 1)]
     far = any(call in text for text in texts for call in FAR)
-    return (texts, paths, paths + ([BLAS_C] if matmul else []) + ([LIBM_C] if far else []), '%s_%s' % (name, key),
+    return (texts, paths, paths + (list(BLAS_C) if matmul else []) + ([LIBM_C] if far else []), '%s_%s' % (name, key),
             GENERATED + ((FAR_ONLY,) if far else ()))
 
 
@@ -298,7 +299,8 @@ def _builds():
 
 
 def matmuls(prog):
-    """Whether `prog` calls numpy's BLAS or LAPACK: wbc_blas.c built beside it, numpy's table passed."""
+    """Whether `prog` has a product or a solve, numpy's or the robot's own: wbc_blas.c and wbc_fixed.c built beside it,
+    numpy's table passed."""
     return any(st.kind in ('matmul', 'solve') for st in prog.statements)
 
 

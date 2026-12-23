@@ -13,6 +13,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.law import latent, poise
 from machine.law.modal import AXIAL, COM, DRIVE, G, HOT, LIFT, LOWEST, SOLE, VCOM, VSOLE, WIDTH, Z0
 from machine.law.poise import TINY
@@ -55,8 +56,8 @@ def free(y, fr, at, said, clear, stance, cruise, *, grounded, propped):
     speed = (y[VSOLE].reshape(2, 3) - y[VCOM]) @ frame.T
     # a sole in the air is asked no further from the robot than its legs reach standing
     reach = ref - HOT[AXIAL] * np.minimum(ref[AXIAL], 0.0)
-    off3 = np.stack([np.einsum('nia,n->ia', hands, reach - fr[Z0]) - arm @ frame.T,
-                     np.einsum('nia,n->ia', hands, rate) - speed, np.einsum('nia,n->ia', hands, acc)])
+    off3 = np.stack([blas.einsum('nia,n->ia', hands, reach - fr[Z0]) - arm @ frame.T,
+                     blas.einsum('nia,n->ia', hands, rate) - speed, blas.einsum('nia,n->ia', hands, acc)])
     off3[:, :, UP] += clear
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
     off3 = off3 - stood * BETWEEN * (bears[0] * off3[:, 0] + bears[1] * off3[:, 1])[:, None, :]

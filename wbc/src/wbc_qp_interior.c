@@ -1,6 +1,7 @@
 /** wbc_qp_interior.c - machine.stack.qp.interior (wbc_qp.h): Mehrotra's predictor-corrector where the dual active
-    set gives up - numpy's arithmetic and its OpenBLAS (wbc_blas.h) operation for operation, every product in
-    python's order and layout. Portable C11, the host's alone. */
+    set gives up - numpy's arithmetic and the robot's own products and solves (wbc_fixed.h) operation for operation,
+    every product in python's order and layout, whoever calls it. Portable C11, the host's alone. */
+#include "wbc_fixed.h"
 #include "wbc_np.h"
 #include "wbc_qp.h"
 #include "wbc_libm.h"
@@ -316,14 +317,17 @@ static double int_init(const wbc_blas_t *l, const double *restrict A, const doub
   return 1.0 + ((ba > ga) ? ba : ga);
 }
 
-int wbc_qp_interior(const wbc_blas_t *l, const double *restrict H, const double *restrict g, const double *restrict A,
-                    const double *restrict b, int n, int m, double *restrict x, int *restrict act, int *restrict nact,
-                    double *restrict u, double *work)
+int wbc_qp_interior(const wbc_blas_t *given, const double *restrict H, const double *restrict g,
+                    const double *restrict A, const double *restrict b, int n, int m, double *restrict x,
+                    int *restrict act, int *restrict nact, double *restrict u, double *work)
 {
-  double     *w = work;
-  qp_int_ws_t ws;
-  int         ret = 1;
+  /* the robot's own kernels on every caller's step, as its twin machine.stack.qp computes */
+  const wbc_blas_t *l = &wbc_blas_own;
+  double           *w = work;
+  qp_int_ws_t       ws;
+  int               ret = 1;
 
+  (void)given;
   int_carve(n, m, work, &w, &ws);
   *nact = 0;
   for (int i = 0; i < n; i++)

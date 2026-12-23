@@ -1,7 +1,8 @@
 /** wbc_blas.h - numpy's own OpenBLAS as numpy calls it (wbc_blas.c): its matmul's choice of
     gemm, syrk, gemv, dot or its own loop by shapes and strides, its linalg's solve and inv on
     Fortran-ordered copies through dgesv - so a product or a solve here is numpy's bit for bit.
-    The functions are numpy's, handed over by the host (ILP64). Portable C11, the host's alone. */
+    The functions are numpy's, handed over by the host (ILP64); a wbc_blas_t laid `own` takes the robot's own kernels
+    instead (wbc_fixed.h), one set of bits on every machine. Portable C11, the host's alone. */
 #ifndef WBC_BLAS_H
 #define WBC_BLAS_H
 
@@ -13,7 +14,8 @@
     the robot's hand ports' two in here (npsumof's `order`, an index of tools.cores.orders.ORDERS): 'nia,ia->n' of
     six contiguous, then 'nia,n->ia'; whether numpy's own matmul loop (matmul_inner_noblas: an operand no BLAS takes)
     adds each product fused into its sum, as C's fma - clang contracts it in macOS's numpy, Linux's and Windows'
-    add each product rounded. */
+    add each product rounded; and whether the products and solves are the robot's own (`own`: wbc_blas_own, its
+    routines none of numpy's) - numpy's BLAS parts its last bits between machines, the robot's does not. */
 typedef struct
 {
   void   (*gemm)(int order, int ta, int tb, int64_t m, int64_t n, int64_t k, double alpha, const double *a,
@@ -28,6 +30,7 @@ typedef struct
   void   (*potrf)(const char *uplo, const int64_t *n, double *a, const int64_t *lda, int64_t *info);
   int32_t einsum[2];
   int32_t fused;
+  int32_t own;
 } wbc_blas_t;
 
 /** An array's view: its first element and its strides, elements. */

@@ -8,7 +8,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.senses.borne import CARPAL, LET
 from machine.stack.rounds import NU
 from machine.stack.wbc import CONTACT_K, LOOP, SLIDE_M_S
@@ -38,24 +38,24 @@ def patch(cs, idx, nu, full, full0, v, slide, *, pin, palmed=False, hold=(0.0, 0
     `wrench.step`). Returns (rows, felt, each contact's (sliding, its slip along the world's x and z) for
     `rounds.pushed`)."""
     n = sum(c['f'] for c in cs)
-    n = n / max(float(np.sqrt(n @ n)), 1e-9)
-    felt = np.array([max(float(c['f'] @ n), 0.0) for c in cs])
+    n = n / max(float(np.sqrt(blas.mm(n, n))), 1e-9)
+    felt = np.array([max(float(blas.mm(c['f'], n)), 0.0) for c in cs])
     share = felt / felt.sum() if felt.sum() > 0.0 else np.full(len(cs), 1.0 / len(cs))
     rows, slips = [], []
     for m, (w, c) in enumerate(zip(share, cs)):
         split = np.zeros(nu)
         for k, j in enumerate(idx):
             split[NU + 3 * j:NU + 3 * j + 3] = n * (float(k == m) - w)
-        jv, said, let = c['J'] @ v, slide[[0, 2]], c.get('patch', 0) >= LET
+        jv, said, let = blas.mm(c['J'], v), slide[[0, 2]], c.get('patch', 0) >= LET
         let = let * (1.0 - float(np.asarray(hold, float)[int(c.get('side', 0))]))
         body = (c.get('patch', 0) < CARPAL) | (c.get('patch', 0) >= LET)
         way = jv[[0, 2]]
-        sliding = float(body & (libm.hypot(way[0], way[1]) > SLIDE_M_S) & (way @ said > 0.0))
-        freed = max(sliding, float(let), float(body & palmed & (pin == 0.0) & (said @ said > 0.0)))
+        sliding = float(body & (libm.hypot(way[0], way[1]) > SLIDE_M_S) & (blas.mm(way, said) > 0.0))
+        freed = max(sliding, float(let), float(body & palmed & (pin == 0.0) & (blas.mm(said, said) > 0.0)))
         mix = (1.0 - freed) * _EYE3 + freed * np.outer(_UP, _UP)
-        left = -c['dJv'] - c['J'] @ full0
-        rows.append((np.vstack([still * (mix @ (c['J'] @ full)), pin * split[None, :]]),
-                     np.append(still * (mix @ (left - CONTACT_K * jv)), 0.0), np.append(still * (mix @ left), 0.0)))
+        left = -c['dJv'] - blas.mm(c['J'], full0)
+        rows.append((np.vstack([still * blas.mm(mix, blas.mm(c['J'], full)), pin * split[None, :]]),
+                     np.append(still * blas.mm(mix, left - CONTACT_K * jv), 0.0), np.append(still * blas.mm(mix, left), 0.0)))
         to = sliding * way + (1.0 - sliding) * said
         slips.append((freed, freed * to[0], freed * to[1]))
     return rows, felt, slips

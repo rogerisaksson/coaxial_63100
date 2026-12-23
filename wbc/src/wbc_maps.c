@@ -1,5 +1,7 @@
 /** wbc_maps.c - machine.stack.wrench._maps in C (wbc_step.h): a leg through its sole's damped inverse, the joints no drive
-    holds, each swinging sole's asked acceleration - numpy's arithmetic and its OpenBLAS operation for operation. */
+    holds, each swinging sole's asked acceleration - numpy's arithmetic and the step's products and solves (its
+    wbc_blas_t's: the robot's own) operation for operation. */
+#include "wbc_fixed.h"
 #include "wbc_np.h"
 #include "wbc_step.h"
 #include "wbc_libm_arc.h"
@@ -9,7 +11,8 @@
 
 #define VIEW(at, s0, s1) ((wbc_view_t){(at), (s0), (s1)})
 
-/** machine.stack.wbc.turn_error: the world-frame rotation vector taking `have` to `want`, rad. */
+/** machine.stack.wbc.turn_error: the world-frame rotation vector taking `have` to `want`, rad - its norm the robot's
+    own whatever its caller's step is laid with (`l` read by none), as its twin's. */
 void wbc_step_turn_error(const wbc_blas_t *l, const double want[4], const double have[4], double out[3])
 {
   const double w0 = have[0];
@@ -32,8 +35,9 @@ void wbc_step_turn_error(const wbc_blas_t *l, const double want[4], const double
     v[1] = -v[1];
     v[2] = -v[2];
   }
-  const double s = sqrt(wbc_dot(l, v, 1, v, 1, 3));
+  const double s = sqrt(wbc_fx_dot(v, 1, v, 1, 3));
 
+  (void)l;
   for (int i = 0; i < 3; i++)
   {
     out[i] = (s > 1e-12) ? v[i] * ((2.0 * wbc_arctan2(s, w)) / s) : (2.0 * v[i]);

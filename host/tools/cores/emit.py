@@ -2,7 +2,8 @@
 
 The program's buffers laid in one workspace by when each lives (`layout`); an elementwise tree per element,
 elementwise temps read once folded into their reader (`fused`), an einsum summed in the order numpy's own
-result shows (`orders`), a matmul numpy's BLAS's (`wbc_matmul`), a MuJoCo function called by its
+result shows (`orders`), a matmul numpy's BLAS's (`wbc_matmul`) - those marked 'fixed' the robot's own order
+(`wbc_fx_matmul`, `wbc_fx_solve`, an einsum from zero in turn) -, a MuJoCo function called by its
 prototype, a gather or a scatter through separable index tables.
 
     source, info = emit.c(prog, 'sense')        # the C; each buffer's place, the blocks' spans
@@ -228,20 +229,27 @@ def _viewed(w, x, strides):
 
 
 def _matmul(w, _prog, st):
-    """numpy's a @ b: `wbc_matmul` on its operands' views, numpy's dispatch and BLAS."""
-    (a, sa), (b, sb), (om, op), (m, n, p) = st.args
-    return ['  wbc_matmul(blas, %s, %s, %s, %d, %d, %d, %d, %d);' % (_viewed(w, a, sa), _viewed(w, b, sb),
-                                                                   w.pointer(st.out), om, op, m, n, p)]
+    """numpy's a @ b: `wbc_matmul` on its operands' views, numpy's dispatch and BLAS; one marked 'fixed' the robot's
+    own `wbc_fx_matmul`."""
+    (a, sa), (b, sb), (om, op), (m, n, p) = st.args[:4]
+    call = 'wbc_fx_matmul(' if st.args[4:] == ('fixed',) else 'wbc_matmul(blas, '
+    return ['  %s%s, %s, %s, %d, %d, %d, %d, %d);' % (call, _viewed(w, a, sa), _viewed(w, b, sb), w.pointer(st.out),
+                                                      om, op, m, n, p)]
 
 
 def _solved(w, _prog, st):
     """linalg's solve, or inv where b is None: `wbc_solve` or `wbc_inv`, numpy's dgesv on Fortran-ordered
-    copies, into its C-ordered result - where numpy raises LinAlgError the function's 1, nothing
-    after it run."""
-    (a, sa), b, n, nrhs, scratch = st.args
-    call = ('wbc_inv(blas, %s, %d, %s, %s)' % (_viewed(w, a, sa), n, w.pointer(st.out), w.pointer(scratch))
-            if b is None else 'wbc_solve(blas, %s, %s, %d, %d, %s, %s)' % (
-                _viewed(w, a, sa), _viewed(w, *b), n, nrhs, w.pointer(st.out), w.pointer(scratch)))
+    copies, into its C-ordered result - one marked 'fixed' the robot's own `wbc_fx_solve`, its identity a view of
+    none -; where numpy raises LinAlgError the function's 1, nothing after it run."""
+    (a, sa), b, n, nrhs, scratch = st.args[:5]
+    if st.args[5:] == ('fixed',):
+        right = '(wbc_view_t){NULL, 0, 0}' if b is None else _viewed(w, *b)
+        call = 'wbc_fx_solve(%s, %s, %d, %d, %s, %s)' % (_viewed(w, a, sa), right, n, nrhs, w.pointer(st.out),
+                                                         w.pointer(scratch))
+    else:
+        call = ('wbc_inv(blas, %s, %d, %s, %s)' % (_viewed(w, a, sa), n, w.pointer(st.out), w.pointer(scratch))
+                if b is None else 'wbc_solve(blas, %s, %s, %d, %d, %s, %s)' % (
+                    _viewed(w, a, sa), _viewed(w, *b), n, nrhs, w.pointer(st.out), w.pointer(scratch)))
     return ['  if (%s)' % call, '  {', '    return 1;', '  }']
 
 

@@ -24,7 +24,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import errors, libm, libm_bound
+from machine import blas, errors, libm, libm_bound
 from machine.body import drives, gait, linkage, peripherals
 from machine.body.compile import G_M_S2 as G
 from machine.stack import qp
@@ -107,7 +107,7 @@ def turn_error(want, have):
                   -w1 * z0 + z1 * w0 - x1 * y0 + y1 * x0])
     sign = 1.0 - 2.0 * float(w < 0.0)
     w, v = sign * w, sign * v
-    s = float(np.linalg.norm(v))
+    s = float(blas.norm(v))
     ok = s > 1e-12
     return (2.0 * v, v * (2.0 * libm.arctan2(s, w) / (s + float(not ok))))[ok]
 
@@ -140,7 +140,7 @@ def _cop_none(_corners, _load):
 
 
 def _cop_corners(corners, load):
-    return corners[:, (0, 2)].T @ load / load.sum()
+    return blas.mm(corners[:, (0, 2)].T, load) / load.sum()
 
 
 _COP_PICK = (_cop_none, _cop_corners)
@@ -280,12 +280,12 @@ def sense(b, qpos, qvel) -> dict[str, Any]:
     v = d.qvel[:n].copy()
     jp, jr = b._jp, b._jr
     mj.mj_jacSubtreeCom(m, d, jp, b.pelvis)
-    vcom = jp[:, :n] @ v
+    vcom = blas.mm(jp[:, :n], v)
     mj.mj_angmomMat(m, d, b._am, b.pelvis)
     feet = []
     for foot in b.feet:
         rot, o = d.xmat[foot].reshape(3, 3).copy(), d.xpos[foot].copy()
-        pts, sole = o + b.corners @ rot.T, o + rot @ b.sole
+        pts, sole = o + blas.mm(b.corners, rot.T), o + blas.mm(rot, b.sole)
         mj.mj_jac(m, d, jp, jr, sole, foot)
         J6 = np.vstack([jr[:, :n], jp[:, :n]])
         r = pts - sole
@@ -294,28 +294,28 @@ def sense(b, qpos, qvel) -> dict[str, Any]:
         Jc = J6[3:][None] - np.stack([ry * wz - rz * wy, rz * wx - rx * wz, rx * wy - ry * wx], axis=1)
         mj.mj_jacDot(m, d, jp, jr, sole, foot)
         feet.append({'R': rot, 'quat': d.xquat[foot].copy(), 'pts': pts, 'Jc': Jc, 'J6': J6,
-                     'dJv': np.vstack([jr[:, :n], jp[:, :n]]) @ v, 'sole': sole})
+                     'dJv': blas.mm(np.vstack([jr[:, :n], jp[:, :n]]), v), 'sole': sole})
     turns = []
     for body in (b.pelvis, b.torso):
         at = d.xpos[body].copy()
         mj.mj_jac(m, d, None, jr, at, body)
         Jr = jr[:, :n].copy()
         mj.mj_jacDot(m, d, None, jr, at, body)
-        turns.append({'quat': d.xquat[body].copy(), 'Jr': Jr, 'dJr': jr[:, :n] @ v, 'w': Jr @ v})
+        turns.append({'quat': d.xquat[body].copy(), 'Jr': Jr, 'dJr': blas.mm(jr[:, :n], v), 'w': blas.mm(Jr, v)})
     hands = []
     for hand in b.hands:
         rot, o = d.xmat[hand].reshape(3, 3).copy(), d.xpos[hand].copy()
-        fist = o + rot @ b.fist
+        fist = o + blas.mm(rot, b.fist)
         mj.mj_jac(m, d, jp, None, fist, hand)
         J = jp[:, :n].copy()
         mj.mj_jacDot(m, d, jp, None, fist, hand)
-        hands.append({'p': fist, 'J': J, 'dJv': jp[:, :n] @ v, 'v': J @ v})
+        hands.append({'p': fist, 'J': J, 'dJv': blas.mm(jp[:, :n], v), 'v': blas.mm(J, v)})
     at_h = d.xpos[b.head].copy()
     mj.mj_jac(m, d, jp, jr, at_h, b.head)
-    head = {'pos': at_h, 'v': jp[:, :n] @ v, 'quat': d.xquat[b.head].copy(), 'w': jr[:, :n] @ v}
+    head = {'pos': at_h, 'v': blas.mm(jp[:, :n], v), 'quat': d.xquat[b.head].copy(), 'w': blas.mm(jr[:, :n], v)}
     return {'M': b._M[:n, :n].copy(), 'h': d.qfrc_bias[:n] - d.qfrc_passive[:n], 'v': v,
             'q': d.qpos[b.qact].copy(), 'com': d.subtree_com[b.pelvis].copy(), 'vcom': vcom,
-            'k': b._am[:, :n] @ v, 'feet': feet, 'turns': turns, 'hands': hands, 'head': head}
+            'k': blas.mm(b._am[:, :n], v), 'feet': feet, 'turns': turns, 'hands': hands, 'head': head}
 
 
 def _relaxed_qp(E, e, Gh, hh, nx, levels):
@@ -349,12 +349,12 @@ def step(b, s, ask):
         load = f[4 * j:4 * j + 4, 1]
         bears[k] = float(load.sum())
         cop.append(_COP_PICK[bool(load.sum() > 1e-6)](b.corners, load))
-    b.load = np.abs(Th @ x + th) / nominal
+    b.load = np.abs(blas.mm(Th, x) + th) / nominal
     past = b.load > 1.0 + 1e-6
     over = past.copy()
     for p, r in b.pairs:
         over[p] = over[r] = past[p] or past[r]
-    return {'tau': T @ x + t0, 'qacc': x[:n], 'force': f, 'cop': cop, 'bears': bears,
+    return {'tau': blas.mm(T, x) + t0, 'qacc': x[:n], 'force': f, 'cop': cop, 'bears': bears,
             'slack': slack, 'held': active, 'over': over}
 
 
@@ -377,7 +377,7 @@ def _held(b, s, ask, stance):
     for k in stance:
         f = s['feet'][k]
         E.append(np.hstack([f['J6'], np.zeros((6, 3 * nc))]))
-        e.append(-f['dJv'] - CONTACT_K * (f['J6'] @ v))
+        e.append(-f['dJv'] - CONTACT_K * blas.mm(f['J6'], v))
     Gf = np.zeros((5 * nc, nx))
     for j, k in enumerate(stance):
         R = s['feet'][k]['R']
@@ -467,7 +467,7 @@ def _levels(b, s, ask, stance, held):
         b2.append(TURN_W * (wdot - t['dJr']))
     for k, (at, speed, acc, want) in ask.get('swing', {}).items():
         f = s['feet'][k]
-        twist = f['J6'] @ v
+        twist = blas.mm(f['J6'], v)
         a6 = np.concatenate([TURN_KD[0] * turn_error(want, f['quat']) - TURN_KD[1] * twist[:3],
                              np.asarray(acc) + SWING_KD[0] * (np.asarray(at) - f['sole'])
                              + SWING_KD[1] * (np.asarray(speed) - twist[3:])])

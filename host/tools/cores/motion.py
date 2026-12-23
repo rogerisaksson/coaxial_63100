@@ -178,10 +178,11 @@ def exact_host(draws=1000):
 class Blas(ctypes.Structure):
 
     """wbc_blas_t: numpy's own OpenBLAS - cblas_dgemm, cblas_dsyrk, cblas_dgemv, cblas_ddot, dgesv, dpotrf -, and the
-    order numpy's einsum sums the robot's hand ports' two in here (`einsums`)."""
+    order numpy's einsum sums the robot's hand ports' two in here (`einsums`); or, `own` set, the robot's own kernels
+    (wbc_fixed.h, `own_blas`)."""
 
     _fields_ = ([(name, ctypes.c_void_p) for name in ('gemm', 'syrk', 'gemv', 'dot', 'gesv', 'potrf')]
-                + [('einsum', ctypes.c_int32 * 2), ('fused', ctypes.c_int32)])
+                + [('einsum', ctypes.c_int32 * 2), ('fused', ctypes.c_int32), ('own', ctypes.c_int32)])
 
 
 def einsums(draws=64):
@@ -225,6 +226,14 @@ def numpy_blas():
              'scipy_dgesv_64_', 'scipy_dpotrf_64_')
     return Blas(*[ctypes.cast(getattr(lib, n), ctypes.c_void_p).value for n in names],
                 einsum=(ctypes.c_int32 * 2)(*einsums()), fused=int(own_fused()))
+
+
+@functools.lru_cache(maxsize=None)
+def own_blas():
+    """The robot's own kernels as wbc_blas_t (wbc_fixed.h's wbc_blas_own): `own` set, no routine of numpy's, the
+    einsums summed from zero (orders.ORDERS's 'seq') - what the cores moved to them are laid with, one set of bits on
+    every machine."""
+    return Blas(einsum=(ctypes.c_int32 * 2)(0, 0), fused=0, own=1)
 
 
 #: Every C or compiled hook `machine.law.motion.control` dispatches through on `g` (`sprung.laid` and `motion.laid`).

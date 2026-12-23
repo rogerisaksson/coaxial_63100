@@ -9,7 +9,8 @@ A statement over dense buffers and their affine views, what `tools.cores.emit` w
 A statement: 'fill' a buffer laid by np.zeros; 'ew' an elementwise tree (IEEE per element, any loop
 order the same); 'reduce' a sum, min or max in numpy's own order; 'einsum' a contraction, its order
 numpy's to be found (`orders.ordered`); 'matmul' numpy's a @ b, its BLAS's in C (`wbc_matmul`);
-'solve' linalg's solve or inv, numpy's dgesv (`wbc_solve`); 'gather' and 'scatter' a copy through
+'solve' linalg's solve or inv, numpy's dgesv (`wbc_solve`) - the last three, marked 'fixed', the
+robot's own (`machine.blas`, wbc_fixed.h: one order on every machine); 'gather' and 'scatter' a copy through
 index tables; 'mj' a MuJoCo function on the robot's model and data (`trace_mj`), an extern's memory theirs.
 numpy's functions: `trace_np`. A branch, a float, a write into a plain array on the robot's state or an
 array's method not held cannot be traced and raises: what is compiled is a function of its arrays
@@ -269,6 +270,10 @@ class Traced:
     def own(self, name, *inputs):
         """`machine.libm`'s `name` of `inputs`, this among them (`trace_np.own`)."""
         return _np('own')(self.prog, name, *inputs)
+
+    def fixed(self, name, *args):
+        """`machine.blas`'s `name` of `args`, this among them (`trace_np.fixed`)."""
+        return _np('fixed')(self.prog, name, *args)
 
     def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
         from tools.cores import trace_np

@@ -10,7 +10,7 @@ closing speed and `wayfinder.MARGIN`. Disabled on errands or blind open floors.
 import functools
 import math
 
-from machine import libm
+from machine import blas, libm
 from machine.body import figure, footprint
 from machine.eyes import classes, registry, voxels
 from machine.law import rhythm, schema, se2
@@ -487,7 +487,7 @@ def ahead(boxes, at, way, rooms=None):
 def rooms_of(c, axes, half, off, at, way):
     """Slab-method ray distance for `ahead` on flat box arrays; compiled to C per box capacity (`g['rooms']`)."""
     np = _np()
-    o = np.einsum('nij,nj->ni', axes, at - c)
+    o = blas.einsum('nij,nj->ni', axes, at - c)
     d = (axes.reshape(-1, 2) @ way).reshape(-1, 2)
     flat, within = np.abs(d) > 1e-12, np.abs(o) <= half
     with np.errstate(divide='ignore', invalid='ignore'):

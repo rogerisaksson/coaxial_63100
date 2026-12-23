@@ -17,7 +17,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.texts import kernel
 
 #: The text's barrier: its decay, /s; the robot's capture point kept this far in of its support's
@@ -54,9 +54,9 @@ def ringed(acc, com, vcom, om, ring, rest):
     np.maximum(0.0, d) Python's max(0.0, d) but at nan."""
     edge = np.roll(ring, -1, axis=0) - ring
     n = np.stack([edge[:, 1], -edge[:, 0]], axis=1) / np.linalg.norm(edge, axis=1)[:, None]
-    n *= np.sign(np.einsum('ij,ij->i', n, ring - ring.mean(axis=0)))[:, None]
+    n *= np.sign(blas.einsum('ij,ij->i', n, ring - ring.mean(axis=0)))[:, None]
     v, xi = vcom[[0, 2]], com[[0, 2]] + vcom[[0, 2]] / om
-    h = np.einsum('ij,ij->i', n, ring) - n @ xi - MARGIN_M
+    h = blas.einsum('ij,ij->i', n, ring) - n @ xi - MARGIN_M
     bound = om * (GAMMA * np.maximum(h, 0.0) - n @ v)
     a = acc[[0, 2]]
     for _k in range(SWEEPS):

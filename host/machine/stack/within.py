@@ -9,7 +9,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.stack import qp
 from machine.stack.rounds import CONE, COS16, GROW_N, NU, ROOM, YAW_M, floor_frame, taken
 from machine.stack.wbc import LOOP, MU, G
@@ -34,9 +34,9 @@ RIDGE = 1e-12
 def solved(K, rhs, free):
     """K^-1 rhs, K ridged by RIDGE on its `free` unknowns where it has no inverse."""
     try:
-        return np.linalg.solve(K, rhs)
+        return blas.solve(K, rhs)
     except np.linalg.LinAlgError:
-        return np.linalg.solve(K + np.diag(free * RIDGE * float(np.diag(K).max())), rhs)
+        return blas.solve(K + np.diag(free * RIDGE * float(np.diag(K).max())), rhs)
 
 
 def _pushes(bears, cap, give, slides):
@@ -115,8 +115,8 @@ def within(H0, g0, held, bears, lo, hi, geo, *, stride):
     caps = np.broadcast_to(cap, (len(bears),))
     pressed = (caps > 0.0).astype(float)
     if held:
-        Hr = H0 + sum(p * S.T @ S for p, (S, _r) in zip(pressed, held))
-        gr = g0 + sum(p * S.T @ r for p, (S, r) in zip(pressed, held))
+        Hr = H0 + sum(blas.mm(p * S.T, S) for p, (S, _r) in zip(pressed, held))
+        gr = g0 + sum(blas.mm(p * S.T, r) for p, (S, r) in zip(pressed, held))
     else:
         Hr, gr = H0, g0
     ones = np.ones(nu)
@@ -126,9 +126,9 @@ def within(H0, g0, held, bears, lo, hi, geo, *, stride):
     Hk = Hr + np.diag(keep * keep)
     if net is not None:
         w2 = part[:12] * part[:12]
-        least = (net.T / w2[:, None]) @ np.linalg.solve((net / w2[None, :]) @ net.T, net)
+        least = blas.mm(net.T / w2[:, None], blas.solve(blas.mm(net / w2[None, :], net.T), net))
         inner = (W_KEEP * G) * (part[:12][:, None] * (np.eye(12) - least))
-        Hk[:12, :12] = Hk[:12, :12] + inner.T @ inner
+        Hk[:12, :12] = Hk[:12, :12] + blas.mm(inner.T, inner)
     gk = gr + keep * keep * np.concatenate([np.zeros(NU), np.outer(np.asarray(bears, float), [0.0, 1.0, 0.0]).ravel()])
     rows, rhs = bounds(nu, frames, stance, edges, mu, caps, pressed, bears=bears, slips=slips, give=give)
     banded = grounded > 0.0

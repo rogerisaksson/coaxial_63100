@@ -25,7 +25,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body import drives, figure, mechatronics, peripherals
 from machine.law import se2
 from machine.senses import edge
@@ -54,13 +54,13 @@ def _skew(w):
 
 def _exp(phi):
     """(Exp(phi), its left Jacobian) on SO(3)."""
-    a = np.linalg.norm(phi)
+    a = blas.norm(phi)
     k = _skew(phi)
     small, b = a < 1e-9, np.maximum(a, 1e-9)
     s = np.where(small, 1.0, libm.sin(b) / b)
     c = np.where(small, 0.5, (1.0 - libm.cos(b)) / (b * b))
     j = np.where(small, 1.0 / 6.0, (b - libm.sin(b)) / (b * b * b))
-    return np.eye(3) + s * k + c * k @ k, np.eye(3) + c * k + j * k @ k
+    return np.eye(3) + s * k + blas.mm(c * k, k), np.eye(3) + c * k + blas.mm(j * k, k)
 
 
 #: A contact's innovation past this Mahalanobis square is a slide, let go (the text's gate).
@@ -92,15 +92,15 @@ def head(f, body):
     R, p = f['R'], f['p']
     Rp, pp = d.xmat[body.pelvis].reshape(3, 3), d.xpos[body.pelvis]
     Rh, ph = d.xmat[body.head].reshape(3, 3), d.xpos[body.head]
-    T = R @ Rp.T
-    M = T @ Rh
+    T = blas.mm(R, Rp.T)
+    M = blas.mm(T, Rh)
     w = 0.5 * math.sqrt(max(0.0, 1.0 + float(M[0, 0]) + float(M[1, 1]) + float(M[2, 2])))
     inv = 1.0 / max(4.0 * w, 1e-12)
     qx, qy, qz = ((float(M[2, 1]) - float(M[1, 2])) * inv,
                   (float(M[0, 2]) - float(M[2, 0])) * inv,
                   (float(M[1, 0]) - float(M[0, 1])) * inv)
     n = math.sqrt(w * w + qx * qx + qy * qy + qz * qz)
-    return {'pos': p + T @ (ph - pp), 'quat': np.array([w / n, qx / n, qy / n, qz / n])}
+    return {'pos': p + blas.mm(T, ph - pp), 'quat': np.array([w / n, qx / n, qy / n, qz / n])}
 
 
 def felt(f, y, dt):
@@ -119,9 +119,9 @@ def points(body, y, local, weights):
     Rp, pp = d.xmat[body.pelvis].reshape(3, 3), d.xpos[body.pelvis]
     out = np.zeros((CONTACTS, 3))
     for k in range(CONTACTS):
-        pts = [d.xpos[ids[2 * k + j]] + d.xmat[ids[2 * k + j]].reshape(3, 3) @ local[2 * k + j] for j in range(2)]
+        pts = [d.xpos[ids[2 * k + j]] + blas.mm(d.xmat[ids[2 * k + j]].reshape(3, 3), local[2 * k + j]) for j in range(2)]
         w = weights[2 * k:2 * k + 2]
-        out[k] = Rp.T @ ((w[0] * pts[0] + w[1] * pts[1]) / np.maximum(w.sum(), 1e-9) - pp)
+        out[k] = blas.mm(Rp.T, (w[0] * pts[0] + w[1] * pts[1]) / np.maximum(w.sum(), 1e-9) - pp)
     return out
 
 
@@ -186,38 +186,38 @@ def step(f, y, soles, anchors, shares, dt):
     w, a, g = f['gyro'] / span, f['accel'] / span, edge.G
     f['gyro'][:], f['accel'][:], f['span'][...] = 0.0, 0.0, 0.0
     turn, _j = _exp(w * dt)
-    acc = R @ a + g
-    f['R'], f['v'], f['p'] = R @ turn, v + acc * dt, p + v * dt + 0.5 * acc * dt * dt
+    acc = blas.mm(R, a) + g
+    f['R'], f['v'], f['p'] = blas.mm(R, turn), v + acc * dt, p + v * dt + 0.5 * acc * dt * dt
     phi = np.eye(N)
     phi[3:6, 0:3], phi[6:9, 0:3], phi[6:9, 3:6] = _skew(g) * dt, 0.5 * _skew(g) * dt * dt, np.eye(3) * dt
     ad = np.zeros((N, N))
     for k, block in enumerate((None, f['v'], f['p'], d[0], d[1], d[2])):
-        ad[3 * k:3 * k + 3, 0:3] = 0.0 if block is None else _skew(block) @ f['R']
+        ad[3 * k:3 * k + 3, 0:3] = 0.0 if block is None else blas.mm(_skew(block), f['R'])
         ad[3 * k:3 * k + 3, 3 * k:3 * k + 3] = f['R']
     q_diag = np.array([GYRO * GYRO] * 3 + [ACCEL * ACCEL] * 3 + [0.0] * 3 + [libm.sq(GRAIN * REACH) / dt] * (3 * CONTACTS))
-    cov = phi @ cov @ phi.T + (ad * q_diag) @ ad.T * dt
-    r = np.concatenate([f['R'] @ soles[k] - (d[k] - f['p']) for k in range(CONTACTS)])
+    cov = blas.mm(blas.mm(phi, cov), phi.T) + blas.mm(ad * q_diag, ad.T) * dt
+    r = np.concatenate([blas.mm(f['R'], soles[k]) - (d[k] - f['p']) for k in range(CONTACTS)])
     H = np.zeros((3 * CONTACTS, N))
     for k in range(CONTACTS):
         H[3 * k:3 * k + 3, 6:9], H[3 * k:3 * k + 3, 9 + 3 * k:12 + 3 * k] = -np.eye(3), np.eye(3)
     fk = libm.sq(GRAIN * REACH) / np.maximum(np.asarray(shares, float), 1e-12)
-    HPHt = H @ cov @ H.T
+    HPHt = blas.mm(blas.mm(H, cov), H.T)
     S0 = HPHt + np.diag(np.repeat(fk, 3))
-    slid = np.array([r[3 * k:3 * k + 3] @ np.linalg.solve(S0[3 * k:3 * k + 3, 3 * k:3 * k + 3], r[3 * k:3 * k + 3]) > GATE
+    slid = np.array([blas.mm(r[3 * k:3 * k + 3], blas.solve(S0[3 * k:3 * k + 3, 3 * k:3 * k + 3], r[3 * k:3 * k + 3])) > GATE
                      for k in range(CONTACTS)])
     bear = (np.asarray(shares) >= observer.RELEASE) & (f['on'] > 0.5) & ~slid
     noise = np.repeat(fk / np.maximum(bear, 1e-12), 3)
     S = HPHt + np.diag(noise)
-    K = cov @ H.T @ np.linalg.inv(S)
-    dx = K @ r
+    K = blas.mm(blas.mm(cov, H.T), blas.inv(S))
+    dx = blas.mm(K, r)
     E, J = _exp(dx[0:3])
-    f['R'], f['v'], f['p'] = E @ f['R'], E @ f['v'] + J @ dx[3:6], E @ f['p'] + J @ dx[6:9]
-    IKH = np.eye(N) - K @ H
-    cov = IKH @ cov @ IKH.T + (K * noise) @ K.T
+    f['R'], f['v'], f['p'] = blas.mm(E, f['R']), blas.mm(E, f['v']) + blas.mm(J, dx[3:6]), blas.mm(E, f['p']) + blas.mm(J, dx[6:9])
+    IKH = np.eye(N) - blas.mm(K, H)
+    cov = blas.mm(blas.mm(IKH, cov), IKH.T) + blas.mm(K * noise, K.T)
     for k in range(CONTACTS):
         idx = slice(9 + 3 * k, 12 + 3 * k)
         anew = 1.0 - bear[k]
-        d[k] = f['p'] + f['R'] @ anchors[k]
+        d[k] = f['p'] + blas.mm(f['R'], anchors[k])
         cov[idx, :] *= 1.0 - anew
         cov[:, idx] *= 1.0 - anew
         cov[idx, idx] += anew * (cov[6:9, 6:9] + np.eye(3) * libm.sq(GRAIN * REACH))
@@ -235,7 +235,7 @@ def stood(f, anchors, shares, bear):
     the floor's height from then on: one being let go tells its point 45-107 mm off."""
     floor, drift = f['floor'], f['drift']
     for k in range(SOLES):
-        y = f['p'][1] + f['R'][1] @ anchors[k]
+        y = f['p'][1] + blas.dot(f['R'][1], anchors[k])
         spread, miss = drift[2, 2] + GIVE_M * GIVE_M, floor[0] - y
         same = bear[k] * (floor[1] > 0.5) * (miss * miss <= GATE * spread)
         gain = same * drift[2, 2] / spread
@@ -258,15 +258,15 @@ def seen(f, fix, info, eye):
     robot is, and its filter's own spread said so to 0.3-2 mm while its head read 0.142 m high in 21 s
     of a bed errand."""
     drift = f['drift']
-    told = np.linalg.inv(np.linalg.inv(drift + np.eye(4) * libm.sq(GRAIN * REACH)) + info)
-    held = float(fix @ (info - info @ told @ info) @ fix <= GATE)
-    step = held * (told @ info @ fix)
+    told = blas.inv(blas.inv(drift + np.eye(4) * libm.sq(GRAIN * REACH)) + info)
+    held = float(blas.mm(blas.mm(fix, info - blas.mm(blas.mm(info, told), info)), fix) <= GATE)
+    step = held * blas.mm(blas.mm(told, info), fix)
     c, s = libm.cos(step[0]), libm.sin(step[0])
     turn = np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
     e = np.asarray(eye, float)
-    f['R'][...], f['v'][...] = turn @ f['R'], turn @ f['v']
-    f['p'][...] = e + turn @ (f['p'] - e) + step[1:]
-    f['d'][...] = e + (f['d'] - e) @ turn.T + step[1:]
+    f['R'][...], f['v'][...] = blas.mm(turn, f['R']), blas.mm(turn, f['v'])
+    f['p'][...] = e + blas.mm(turn, f['p'] - e) + step[1:]
+    f['d'][...] = e + blas.mm(f['d'] - e, turn.T) + step[1:]
     f['drift'][...] = held * 0.5 * (told + told.T) + (1.0 - held) * drift
     f['floor'][0] += step[2]
     return held

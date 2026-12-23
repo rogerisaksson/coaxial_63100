@@ -15,7 +15,7 @@ import numpy as np
 
 from machine.senses import borne
 from tools.cores import wbc
-from tools.cores.motion import Blas, numpy_blas
+from tools.cores.motion import Blas, numpy_blas, own_blas
 
 
 @functools.lru_cache(maxsize=None)
@@ -69,11 +69,11 @@ def step_typed():
     return Step, (lib.wbh_step, lib.wbh_chain), (n, d, c)
 
 
-def _laid(b, sensed):
+def _laid(b, sensed, blas):
     """(the step laid for the robot's law's body `b`, its fields' views): the robot's body's indices and the
     step's constants laid once, its mass, clamps and WEP read at each call - its model's masses
-    move as its wear finds a load. `s` the robot's compiled sensing's last (`sensed`, `bodied.on_body`),
-    the step pointed at its block in one write (POINTED)."""
+    move as its wear finds a load; its products and solves `blas`'s. `s` the robot's compiled sensing's last
+    (`sensed`, `bodied.on_body`), the step pointed at its block in one write (POINTED)."""
     from machine.stack import rounds, wbc as law, within, wrench
     Step, _steps, (most_n, most_d, _most_c) = step_typed()
     passive, active = np.flatnonzero(b.passive), np.flatnonzero(b.active_dof)
@@ -106,7 +106,7 @@ def _laid(b, sensed):
     for name in 'COM TURN SWING KNEE POSTURE HEIGHT MOMENT FOLD STOP PART AIR PIN KEEP STILL HAND'.split():
         setattr(k, 'w_' + name.lower(), getattr(wrench, 'W_' + name))
     k.posture_kd[:], k.swing_kd[:], k.turn_kd[:], k.hand_kd[:] = law.POSTURE_KD, law.SWING_KD, law.TURN_KD, law.HAND_KD
-    k.blas = numpy_blas()
+    k.blas = blas
     views = {name: wbc.plain(np.ctypeslib.as_array(getattr(k, name))) for name in VIEWED}
     first = getattr(Step, POINTED[0][0]).offset
     k.sensed, k.placed, k.quick, views['words'] = sensed, None, None, np.frombuffer(k, dtype=np.uint64)
@@ -127,9 +127,9 @@ def reset_chain(solve):
 
 
 def wrench_laid(b, sensed=None):
-    """`machine.stack.wrench.step` in C (wbc_step.c) on the robot's law's body `b`: a solve (b, s, ask) -> its dict,
-    `b.load` set (`_laid`)."""
-    k, views = _laid(b, sensed)
+    """`machine.stack.wrench.step` in C (wbc_step.c) on the robot's law's body `b`, its products and solves the robot's
+    own (`own_blas`, as its twin's `machine.blas`): a solve (b, s, ask) -> its dict, `b.load` set (`_laid`)."""
+    k, views = _laid(b, sensed, own_blas())
     k.quick = _quick(k, step_typed()[1][0])
     return functools.partial(stepped, k, step_typed()[1][0], views)
 
@@ -158,13 +158,13 @@ def regime():
 
 def chain_laid(b, sensed=None, twin=False):
     """`machine.stack.chain.step` in C (wbc_chain.c) on the robot's law's body `b`, laid as `wrench_laid` lays the
-    step, the closed chains' `regime` laid once: a solve (b, s, ask) -> its dict; its python twin itself where
-    `twin`."""
+    step but on numpy's OpenBLAS (`numpy_blas`: its twin's products numpy's yet), the closed chains' `regime` laid
+    once: a solve (b, s, ask) -> its dict; its python twin itself where `twin`."""
     from machine.stack import chain
     said = regime()
     if twin:
         return functools.partial(chain.step, regime=said)
-    k, views = _laid(b, sensed)
+    k, views = _laid(b, sensed, numpy_blas())
     k.chain_lam, k.chain_task_lam, k.chain_soft, k.chain_bleed, k.chain_mu = said.lam, said.task, said.soft, said.bleed, said.mu
     k.chain_hold_n, k.chain_anchor_mu, k.chain_w_stick, k.chain_reg, k.chain_nreg = said.hold, said.anchor, said.stick, said.reg, said.nreg
     k.chain_w_turn, k.chain_w_swing, k.chain_w_posture = said.turn, said.swing, said.posture

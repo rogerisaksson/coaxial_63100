@@ -1,6 +1,8 @@
 /** wbc_stride.c - under `wbc_imp.h`: `machine.law.modal`'s reading, `shortened`, `under`, `shares` and
-    `pitched` for `wbc_touch.c` and `wbc_wait.c` - numpy's arithmetic operation for operation (`wbc_np.h`).
-    Portable C11, the host's alone. */
+    `pitched` for `wbc_touch.c` and `wbc_wait.c` - numpy's arithmetic operation for operation (`wbc_np.h`), the
+    hands' heights summed in the robot's own order (`machine.blas.einsum`, wbc_blas_own's). Portable C11, the host's
+    alone. */
+#include "wbc_fixed.h"
 #include "wbc_imp.h"
 #include "wbc_np.h"
 #include "wbc_libm_arc.h"
@@ -196,8 +198,8 @@ void wbc_imp_reading(const wbc_imp_t *k, const double *y, const double *fr, cons
   wbc_imp_shortened(k, len, lrate, fr, stance, b.axial);
   for (int m = 0; m < k->n; m++)
   {
-    z[m] = ((0.5 * npein6(&k->hands[6 * m], &b.place[0][0], k->blas.einsum[0])) / unit[m]) + fr[k->f_z0 + m];
-    zd[m] = (0.5 * npein6(&k->hands[6 * m], &b.speed[0][0], k->blas.einsum[0])) / unit[m];
+    z[m] = ((0.5 * npein6(&k->hands[6 * m], &b.place[0][0], wbc_blas_own.einsum[0])) / unit[m]) + fr[k->f_z0 + m];
+    zd[m] = (0.5 * npein6(&k->hands[6 * m], &b.speed[0][0], wbc_blas_own.einsum[0])) / unit[m];
   }
   for (int m = 0; m < k->n; m++)
   {

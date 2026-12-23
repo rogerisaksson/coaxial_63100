@@ -159,11 +159,22 @@ def _narrowed(st, found):
     return found
 
 
+def fixed(st):
+    """(the summed letters as they first stand, one coalesced group, 'seq'): the order of an einsum marked 'fixed'
+    (`machine.blas.einsum`) on every machine - its terms, the last letter fastest, summed from zero in turn."""
+    from machine import blas_twin
+    letters(st)
+    return (blas_twin.summed_letters(st.args[0])[2],), 'seq'
+
+
 def ordered(st):
     """(the summed letters outer to inner - a coalesced inner group joined as one string -, the
     inner run's order) numpy summed an einsum's terms in, as its result and DRAWS dense draws laid
     as its operands show: unfused orders tried first and verified against dense draws so sparse or
-    zero traced inputs never mask an Arm FMA kernel; fused orders tried where unfused fail."""
+    zero traced inputs never mask an Arm FMA kernel; fused orders tried where unfused fail. One marked
+    'fixed' the robot's own (`fixed`)."""
+    if st.args[3:] == ('fixed',):
+        return fixed(st)
     _ops, _out, contracted = letters(st)
     perms = list(itertools.permutations(contracted))
     flats = (False, True) if len(contracted) > 1 else (False,)

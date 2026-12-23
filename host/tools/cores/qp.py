@@ -1,4 +1,4 @@
-"""machine.stack.qp.solve in C (wbc_qp.c), its QR and its sums: bit for bit on an exact host.
+"""machine.stack.qp.solve in C (wbc_qp.c), its QR and its sums: bit for bit on every machine.
 
     x, held, u = qp.solve(H, g, A, b, warm=(), most=None)   # machine.stack.qp.solve's tuple; x None where none meets it
     Q, R = qp.qr(a)                                         # wbc_qr: machine.stack.qp.householder's bits, every machine's

@@ -21,7 +21,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 
 #: A constraint violated by more than TOL (its row unit-norm) is added; a direction or a
 #: multiplier under TINY is none.
@@ -82,8 +82,8 @@ def _factor(J0, N):
     q = N.shape[1]
     if not q:
         return J0, np.zeros((0, 0))
-    Q, R = householder(J0.T @ N)
-    return J0 @ Q, R[:q, :q]
+    Q, R = householder(blas.mm(J0.T, N))
+    return blas.mm(J0, Q), R[:q, :q]
 
 
 def _pair(J0, x0, N, d, act):
@@ -97,10 +97,10 @@ def _pair(J0, x0, N, d, act):
             break
         act.pop(int(np.argmin(diag)))
     while act:
-        w = np.linalg.solve(r.T, d[act] - N[:, act].T @ x0)
-        u = np.linalg.solve(r, w)
+        w = blas.solve(r.T, d[act] - blas.mm(N[:, act].T, x0))
+        u = blas.solve(r, w)
         if u.min() >= 0.0:
-            return act, j, r, x0 + j[:, :len(act)] @ w, u
+            return act, j, r, x0 + blas.mm(j[:, :len(act)], w), u
         act.pop(int(np.argmin(u)))
         j, r = _factor(J0, N[:, act])
     return act, j, r, x0.copy(), np.zeros(0)
@@ -111,7 +111,7 @@ def solve(H, g, A, b, warm=(), most=None):
     meets it: the dual active set, else the interior point, on the rows scaled to unit norm -
     unscaled, rows from 5e-17 to 327 long, the interior point failed a stack's third level."""
     if not len(b):
-        return np.linalg.solve(H, -g), (), np.zeros(0)
+        return blas.solve(H, -g), (), np.zeros(0)
     norm = np.sqrt((A * A).sum(axis=1))
     rows = np.flatnonzero(norm >= TINY)
     if (b[norm < TINY] < -TOL).any():
@@ -119,7 +119,7 @@ def solve(H, g, A, b, warm=(), most=None):
     a_rows, b = A[rows] / norm[rows, None], b[rows] / norm[rows]
     back = {int(r): i for i, r in enumerate(rows)}
     x, act, u = _dual(H, g, a_rows, b, [back[i] for i in warm if i in back], most)
-    if x is None or (len(b) and float((a_rows @ x - b).max()) > LOOSE):
+    if x is None or (len(b) and float((blas.mm(a_rows, x) - b).max()) > LOOSE):
         x, act, u = interior(H, g, a_rows, b)
     return x, tuple(int(rows[i]) for i in act), u / norm[rows[list(act)]] if len(act) else u
 
@@ -143,9 +143,9 @@ def _blocked(r, u):
 
 
 def _dual(H, g, A, b, warm, most):
-    L = np.linalg.cholesky(H)
-    J0 = np.linalg.inv(L).T
-    x0 = -J0 @ (J0.T @ g)
+    L = blas.cholesky(H)
+    J0 = blas.inv(L).T
+    x0 = blas.mm(-J0, blas.mm(J0.T, g))
     m = len(b)
     if not m:
         return x0, (), np.zeros(0)
@@ -154,7 +154,7 @@ def _dual(H, g, A, b, warm, most):
     most = most or 10 * (len(g) + m)
     steps, met = 0, set()
     while True:
-        p, short = _worst(N.T @ x - d, act, met)
+        p, short = _worst(blas.mm(N.T, x) - d, act, met)
         if short >= -TOL:
             return x, tuple(act), u
         n, up = N[:, p], 0.0
@@ -163,12 +163,12 @@ def _dual(H, g, A, b, warm, most):
             if steps > most:
                 return None, tuple(act), u
             q = len(act)
-            dv = j.T @ n
-            z = j[:, q:] @ dv[q:]
-            r = np.linalg.solve(upper, dv[:q]) if q else np.zeros(0)
-            zn = float(z @ n)
-            t2 = -float(n @ x - d[p]) / zn if zn > TINY * max(1.0, float(dv @ dv)) else np.inf
-            if t2 == np.inf and -float(n @ x - d[p]) < LOOSE:
+            dv = blas.mm(j.T, n)
+            z = blas.mm(j[:, q:], dv[q:])
+            r = blas.solve(upper, dv[:q]) if q else np.zeros(0)
+            zn = float(blas.mm(z, n))
+            t2 = -float(blas.mm(n, x) - d[p]) / zn if zn > TINY * max(1.0, float(blas.mm(dv, dv))) else np.inf
+            if t2 == np.inf and -float(blas.mm(n, x) - d[p]) < LOOSE:
                 # A row in the span of the held ones, over by noise: met. Stepped on in the
                 # dual, a 2.4e-6 miss drove the multipliers to 1e15 (a shove).
                 met.add(p)
@@ -197,25 +197,25 @@ def interior(H, g, A, b, most=60):
     n, m = len(g), len(b)
     x = np.zeros(n)
     if not m:
-        return np.linalg.solve(H, -g), (), np.zeros(0)
+        return blas.solve(H, -g), (), np.zeros(0)
     scale = 1.0 + max(float(np.abs(g).max()), float(np.abs(b).max()))
-    s = np.maximum(b - A @ x, 1.0)
+    s = np.maximum(b - blas.mm(A, x), 1.0)
     lam = np.ones(m)
     for _ in range(most):
-        rd, rp = H @ x + g + A.T @ lam, A @ x + s - b
-        mu = float(s @ lam) / m
+        rd, rp = blas.mm(H, x) + g + blas.mm(A.T, lam), blas.mm(A, x) + s - b
+        mu = float(blas.mm(s, lam)) / m
         if (np.abs(rd).max() < 1e-8 * scale and np.abs(rp).max() < 1e-8 * scale
                 and mu < 1e-10 * scale):
             act = np.flatnonzero(s < 1e-6 * scale)
             return x, tuple(int(i) for i in act), lam[act]
         D = lam / s
-        K = H + A.T @ (A * D[:, None])
+        K = H + blas.mm(A.T, A * D[:, None])
         # The held rows' lam/s runs to 1e12 near the end: K tied on its diagonal where Cholesky
         # refuses it (7 random problems of 300 refused at their 14th-17th step).
         c = None
         for tie in (0.0, 1e-12, 1e-9, 1e-6):
             try:
-                c = np.linalg.cholesky(K + tie * float(K.diagonal().max()) * np.eye(n))
+                c = blas.cholesky(K + tie * float(K.diagonal().max()) * np.eye(n))
                 break
             except np.linalg.LinAlgError:
                 continue
@@ -223,20 +223,20 @@ def interior(H, g, A, b, most=60):
             return None, (), np.zeros(0)
 
         def newton(rc, C):
-            dx = np.linalg.solve(C.T, np.linalg.solve(C, -rd - A.T @ (D * rp - rc / s)))
-            dl = D * (A @ dx + rp) - rc / s
+            dx = blas.solve(C.T, blas.solve(C, -rd - blas.mm(A.T, D * rp - rc / s)))
+            dl = D * (blas.mm(A, dx) + rp) - rc / s
             return dx, dl, -(rc + s * dl) / lam
 
         def reach(v, dv):
             neg = dv < 0.0
             return min(1.0, float((-v[neg] / dv[neg]).min())) if neg.any() else 1.0
 
-        # A solve through C numpy refuses as Cholesky refused K: none - on an Arm's OpenBLAS (Neoverse N2) its LU met
-        # a pivot of 0 there in test_qp's draws, numpy's LinAlgError out of the stack.
+        # A solve refused through C as Cholesky refused K: none - a pivot of exactly 0 (numpy's OpenBLAS met one on an
+        # Arm, Neoverse N2, in test_qp's draws), numpy's LinAlgError out of the stack.
         try:
             dx, dl, ds = newton(s * lam, c)
             a = min(reach(s, ds), reach(lam, dl))
-            sigma = libm.cube(float((s + a * ds) @ (lam + a * dl)) / m / mu)
+            sigma = libm.cube(float(blas.mm(s + a * ds, lam + a * dl)) / m / mu)
             dx, dl, ds = newton(s * lam + ds * dl - sigma * mu, c)
         except np.linalg.LinAlgError:
             return None, (), np.zeros(0)
@@ -254,7 +254,7 @@ def _strong(A, act, grad):
     Ga = A[list(act)]
     Ga = Ga / np.maximum(np.sqrt((Ga * Ga).sum(axis=1)), TINY)[:, None]
     u = np.linalg.lstsq(Ga.T, -grad, rcond=None)[0]
-    return [i for i, ui in zip(act, u) if ui > STRONG * max(TINY, float(np.linalg.norm(grad)))]
+    return [i for i, ui in zip(act, u) if ui > STRONG * max(TINY, float(blas.norm(grad)))]
 
 
 def null(B, rel=1e-9):
@@ -272,7 +272,7 @@ def _spanned(E, e):
         return np.zeros(E.shape[1]), np.eye(E.shape[1])
     _u, sv, vt = np.linalg.svd(E, full_matrices=True)
     rank = int((sv > 1e-9 * max(1.0, sv[0])).sum())
-    return vt[:rank].T @ ((_u[:, :rank].T @ e) / sv[:rank]), vt[rank:].T
+    return blas.mm(vt[:rank].T, blas.mm(_u[:, :rank].T, e) / sv[:rank]), vt[rank:].T
 
 
 def _below(levels, n):
@@ -287,12 +287,12 @@ def _squares(AZ, r, LZ, lr, ns, w, eps):
     of its weight, its `ns` slacks at `w`, all damped by `eps`."""
     nz = AZ.shape[1]
     Hz = np.zeros((nz + ns, nz + ns))
-    Hz[:nz, :nz] = AZ.T @ AZ
+    Hz[:nz, :nz] = blas.mm(AZ.T, AZ)
     scale = max(1.0, float(Hz.diagonal().max()))
     low = LOWER * scale / max(1.0, float((LZ * LZ).sum(axis=0).max())) if len(lr) else 0.0
-    Hz[:nz, :nz] += low * (LZ.T @ LZ) + eps * scale * np.eye(nz)
+    Hz[:nz, :nz] += low * blas.mm(LZ.T, LZ) + eps * scale * np.eye(nz)
     Hz[nz:, nz:] = (w + eps * scale) * np.eye(ns)
-    return Hz, np.concatenate([-(AZ.T @ r) - low * (LZ.T @ lr), np.zeros(ns)])
+    return Hz, np.concatenate([-blas.mm(AZ.T, r) - low * blas.mm(LZ.T, lr), np.zeros(ns)])
 
 
 def stack(E, e, G, h, levels, warm=(), eps=EPS):
@@ -310,24 +310,24 @@ def stack(E, e, G, h, levels, warm=(), eps=EPS):
             break
         Gl, hl, on = np.vstack(rows), np.concatenate(bounds), np.concatenate(live)
         at = np.flatnonzero(on)
-        AZ, r = A @ z, b - A @ x
-        Hz, gz = _squares(AZ, r, below[k][0] @ z, below[k][1] - below[k][0] @ x, ns, w, eps)
-        Aq = [np.hstack([Gl[at] @ z, np.zeros((len(at), ns))])]
+        AZ, r = blas.mm(A, z), b - blas.mm(A, x)
+        Hz, gz = _squares(AZ, r, blas.mm(below[k][0], z), below[k][1] - blas.mm(below[k][0], x), ns, w, eps)
+        Aq = [np.hstack([blas.mm(Gl[at], z), np.zeros((len(at), ns))])]
         # Met by the level above to its tolerance: a row over by 1e-9 that the null space left
         # cannot move made the third level infeasible (a shove).
-        room = hl[at] - Gl[at] @ x
+        room = hl[at] - blas.mm(Gl[at], x)
         bq = [np.maximum(room, 0.0) if held else room]
         if ns:
-            Aq += [np.hstack([S @ z, -np.eye(ns)]), np.hstack([np.zeros((ns, nz)), -np.eye(ns)])]
-            bq += [s - S @ x, np.zeros(ns)]
+            Aq += [np.hstack([blas.mm(S, z), -np.eye(ns)]), np.hstack([np.zeros((ns, nz)), -np.eye(ns)])]
+            bq += [s - blas.mm(S, x), np.zeros(ns)]
         y, act, _u = solve(Hz, gz, np.vstack(Aq), np.concatenate(bq),
                           warm[k] if k < len(warm) else ())
         if y is None:
             return None, tuple(held), slacks
-        x = x + z @ y[:nz]
+        x = x + blas.mm(z, y[:nz])
         held.append(act)
         slacks.append(y[nz:])
-        strong = _strong(np.vstack(Aq), act, np.concatenate([AZ.T @ (AZ @ y[:nz] - r),
+        strong = _strong(np.vstack(Aq), act, np.concatenate([blas.mm(AZ.T, blas.mm(AZ, y[:nz]) - r),
                                                               w * y[nz:]]))
         kept = [at[i] for i in strong if i < len(at)]
         soft = [i - len(at) for i in strong if len(at) <= i < len(at) + ns]
@@ -341,5 +341,5 @@ def stack(E, e, G, h, levels, warm=(), eps=EPS):
         live = [on]
         rows, bounds = [np.vstack(rows)], [np.concatenate(bounds)]
         fixed = np.vstack([Gl[kept], S[soft]]) if kept or soft else np.zeros((0, len(x)))
-        z = z @ null(np.vstack([AZ, fixed @ z]))
+        z = blas.mm(z, null(np.vstack([AZ, blas.mm(fixed, z)])))
     return x, tuple(held), slacks

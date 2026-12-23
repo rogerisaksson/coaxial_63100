@@ -12,6 +12,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.body import drives
 from machine.body.figure import BALL, HEEL, JOINTS, SOLE_HALF
 from machine.stack.wbc import LOOP, MU, G
@@ -65,7 +66,7 @@ def faced(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
     friction unit direction `(nx, nz)`."""
     out, past, share, dirs = u.copy(), np.zeros(12), np.zeros(12), np.zeros((2, 2))
     for k, R in enumerate(frames):
-        was_m = R.T @ u[6 * k:6 * k + 3]
+        was_m = blas.mm(R.T, u[6 * k:6 * k + 3])
         fx, fy_raw, fz = float(u[6 * k + 3]), float(u[6 * k + 4]), float(u[6 * k + 5])
         fy = max(fy_raw, 0.0)
         ek, muk = float(edge[k]), float(mu[k])
@@ -87,7 +88,7 @@ def faced(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
         share[6 * k + 3], share[6 * k + 4], share[6 * k + 5] = muk, 0.0, 0.0
         dirs[k, 0], dirs[k, 1] = nx, nz
         w = np.empty(6)
-        w[:3] = R @ in_m
+        w[:3] = blas.mm(R, in_m)
         w[3], w[4], w[5] = fx * sc, fy, fz * sc
         out[6 * k:6 * k + 6] += stance[k] * (w - u[6 * k:6 * k + 6])
     return out, past, share, dirs
@@ -128,7 +129,7 @@ def taken(u0, metric, up, frames, stance, edge, band, *, grounded, mu):
     face is a part of a sole's moment about its own axes or its radial friction cone face; the
     robot's height's `band` is decided before the faces - after them a throw's soles, asked to
     pull by its knees' rows, pressed nothing - and gives where a cone and it cannot both be met."""
-    Gi = np.linalg.inv(metric)
+    Gi = blas.inv(metric)
     F, N = np.zeros((13, u0.size)), np.zeros((13, u0.size))
     for k, R in enumerate(frames):
         F[6 * k:6 * k + 3, 6 * k:6 * k + 3] = R.T
@@ -138,14 +139,14 @@ def taken(u0, metric, up, frames, stance, edge, band, *, grounded, mu):
     met, share, level, gives = np.zeros(13), np.zeros(13), np.zeros(13), _GIVES
     u = at = u0
     for _ in range(ROUNDS):
-        ay = float(up @ u) - G
+        ay = float(blas.mm(up, u)) - G
         past = min(max(ay, band[0]), band[1]) + G
         level[12] += (1.0 - met[12]) * (past - level[12])
         met[12] = max(met[12], grounded * float(abs(past - G - ay) > 1e-9))
         C = met[:, None] * (F - share[:, None] * N)
-        u = u0 - Gi @ C.T @ np.linalg.solve(C @ Gi @ C.T + np.diag(1.0 - met + gives), C @ u0 - met * level)
+        u = u0 - blas.mm(blas.mm(Gi, C.T), blas.solve(blas.mm(blas.mm(C, Gi), C.T) + np.diag(1.0 - met + gives), blas.mm(C, u0) - met * level))
         at, out, to, dirs = faced(u, frames, stance, edge, mu)
-        both = (stance[0] > 0.0) and (stance[1] > 0.0) and (float(up @ u) > G / 3.0)
+        both = (stance[0] > 0.0) and (stance[1] > 0.0) and (float(blas.mm(up, u)) > G / 3.0)
         other_new = any(out[j] > met[j] for j in (0, 1, 2, 4, 6, 7, 8, 10))
         for k in range(2):
             at6 = slice(6 * k, 6 * k + 6)

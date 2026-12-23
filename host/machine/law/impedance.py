@@ -22,7 +22,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body import gait
 from machine.senses import borne
 from machine.law import latent, poise, rocker, rocking, stride, swing, treads, vault
@@ -205,7 +205,7 @@ def _placed(fr, zdd):
     """(the robot's limbs' places a unit of each of its modes, their sum's acceleration (2, 3)): its centre of mass's, the
     other way; its ZMP into its soles, and which of them stand, are read off it."""
     hands = HANDS * fr[UNIT][:, None, None]
-    return hands, np.einsum('nia,n->ia', hands, zdd).mean(axis=0)
+    return hands, blas.einsum('nia,n->ia', hands, zdd).mean(axis=0)
 
 
 def _excess(hips, floors, long, propped):

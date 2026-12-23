@@ -1,7 +1,9 @@
 /** wbc_blas.c - numpy's own OpenBLAS as numpy calls it (wbc_blas.h): its matmul's dispatch, its
     dot, its linalg's solve and inv, transcribed from numpy 2.5's umath/matmul.c.src, arraytypes'
-    DOUBLE_dot and umath_linalg.cpp. Portable C11, the host's alone. */
+    DOUBLE_dot and umath_linalg.cpp; a wbc_blas_t laid `own` routed to the robot's own kernels (wbc_fixed.c).
+    Portable C11, the host's alone. */
 #include "wbc_blas.h"
+#include "wbc_fixed.h"
 #include "wbc_np.h"
 
 #include <math.h>
@@ -120,7 +122,11 @@ double wbc_dot(const wbc_blas_t *l, const double *a, ptrdiff_t sa, const double 
 {
   double sum = 0.0;
 
-  if ((sa > 0) && (sb > 0))
+  if (l->own != 0)
+  {
+    sum = wbc_fx_dot(a, sa, b, sb, n);
+  }
+  else if ((sa > 0) && (sb > 0))
   {
     if (n > 0)
     {
@@ -247,7 +253,11 @@ void wbc_matmul(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrd
   const int i1 = (blasable(a.s0, a.s1, n) || blasable(a.s1, a.s0, m)) ? 1 : 0;
   const int i2 = (blasable(b.s0, b.s1, p) || blasable(b.s1, b.s0, n)) ? 1 : 0;
 
-  if ((m == 0) || (n == 0) || (p == 0))
+  if (l->own != 0)
+  {
+    wbc_fx_matmul(a, b, o, o_m, o_p, m, n, p);
+  }
+  else if ((m == 0) || (n == 0) || (p == 0))
   {
     noblas(l, a, b, o, o_m, o_p, m, n, p);
   }
@@ -322,14 +332,14 @@ static int gesv(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, int n, int nrhs
 
 int wbc_solve(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, int n, int nrhs, double *x, double *work)
 {
-  return gesv(l, a, b, n, nrhs, x, work);
+  return (l->own != 0) ? wbc_fx_solve(a, b, n, nrhs, x, work) : gesv(l, a, b, n, nrhs, x, work);
 }
 
 int wbc_inv(const wbc_blas_t *l, wbc_view_t a, int n, double *x, double *work)
 {
   const wbc_view_t eye = {NULL, 0, 0};
 
-  return gesv(l, a, eye, n, n, x, work);
+  return (l->own != 0) ? wbc_fx_solve(a, eye, n, n, x, work) : gesv(l, a, eye, n, n, x, work);
 }
 
 /** a (m, q) view into Fortran order at `af`, m rows a column. */
@@ -354,7 +364,11 @@ int wbc_potrf(const wbc_blas_t *l, wbc_view_t a, int n, double *restrict x, doub
   int64_t    info = 0;
   int        out = (n < 0) ? 1 : 0;
 
-  if (n > 0)
+  if (l->own != 0)
+  {
+    out = wbc_fx_potrf(a, n, x, work);
+  }
+  else if (n > 0)
   {
     fortran(a, n, n, work);
     l->potrf(&uplo, &nn, work, &nn, &info);
@@ -366,6 +380,10 @@ int wbc_potrf(const wbc_blas_t *l, wbc_view_t a, int n, double *restrict x, doub
       }
     }
     out = (info != 0) ? 1 : 0;
+  }
+  else
+  {
+    /* nothing to factor: none, or a bound under it (out 1) */
   }
   return out;
 }

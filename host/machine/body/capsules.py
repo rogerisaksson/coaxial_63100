@@ -22,6 +22,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.body import bemf
 from machine.texts import kernel
 from machine.body.figure import ANKLE_H, BALL, BODY, HEEL, SOLE_HALF
@@ -130,7 +131,7 @@ def laid(d, at):
     """{p0, p1 (n, 3), r0, r1 (n,), ids}: each capsule in the world on the robot's model's data `d` as
     posed, its segments' ids `at` (`ids`)."""
     R, o = d.xmat[at].reshape(-1, 3, 3), d.xpos[at]
-    return {'p0': o + np.einsum('nij,nj->ni', R, P0), 'p1': o + np.einsum('nij,nj->ni', R, P1),
+    return {'p0': o + blas.einsum('nij,nj->ni', R, P0), 'p1': o + blas.einsum('nij,nj->ni', R, P1),
             'r0': R0, 'r1': R1, 'ids': at}
 
 

@@ -6,15 +6,14 @@ layer is theirs (Haswell, SkylakeX, armv9sme, neoversev2). Laid from each machin
 """
 #: The basic operations' and square root's digest: one on every machine.
 IEEE = '1f828e7967236254'
-#: The robot's QP in C (wbc_qp.c) by OpenBLAS's kernels alone: its products OpenBLAS's, its QR the robot's own (wbc_qr:
-#: LAPACK's dgeqrf parted it between Windows and Linux) - one digest on every system with those kernels. GitHub's x86
-#: runners run Haswell's (every EPYC 7763, an EPYC 9V74 whose machine hides its AVX-512: the desk's and the Linux
-#: image's bits in every layer here) or SkylakeX's (an EPYC 9V74, a Xeon 8573C, a Xeon 6975P-C: gemm's, solve's and
-#: cholesky's other bits, the robot's QP's with them - the runs CI alone turns red); its Arm runners neoversev2's.
-#: Every x86-64 is held to Nehalem's under the relay (`tools.dev.arithmetic`): one digest on each of those runners, the
-#: desk and the image; held to Haswell's, AMD's Zen 4 and 5 died on SIGSEGV in a large product (OpenBLAS's Zen blocking).
-QPS = {'Haswell': {'qp': '6e8f44995e48e95a'}, 'SkylakeX': {'qp': '86c8c66fe63f7e41'}, 'Nehalem': {'qp': 'd87a847c472afed5'},
-       'armv9sme': {'qp': 'ec34a4dc2e335bd4'}, 'neoversev2': {'qp': '17bbb04d6d90025c'}}
+#: The robot's QP in C (wbc_qp.c) on its own products and solves (wbc_fixed.h) and its own QR (wbc_qr: LAPACK's
+#: dgeqrf parted it between Windows and Linux): one digest on every machine. On numpy's OpenBLAS it was one a kernel -
+#: Haswell's, SkylakeX's (the runs CI alone turned red), Nehalem's (every x86-64 under the relay), neoversev2's and
+#: armv9sme's each its own.
+QP = '1e0c4cb9fdc0104b'
+#: The robot's own products and solves (wbc_fixed.h) through its extension, its cores' library and a compiled part,
+#: test_platform's `platform_blas_kit` work: one digest on every machine.
+FIXED = '4cd508130bc649a4'
 #: The platform's libm, a function at a time, by system and processor.
 LIBM = {
     'Linux-aarch64': {'sin': '05499355fafc2a34', 'cos': '707818489ee348fd', 'tan': 'f8ae32e49e14a496',

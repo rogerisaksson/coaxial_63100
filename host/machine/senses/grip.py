@@ -17,7 +17,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.senses import edge
 from machine.stack.rounds import COS16
 from machine.stack.wbc import MU, SLIDE_M_S
@@ -85,7 +85,7 @@ def felt(grip, seen, settled, frames, touch, slip, weight, dt, prior=MU):
     the robot knows of the floor. An unloaded sole takes the floor the other stands on, as far as that is
     known under the prior - kept from where it stood itself, past a slick patch a sole's reach was 5 cm on a
     floor of 1.0 for a second and the robot fell there."""
-    pushed = np.einsum('kjab,kjb->kja', frames, touch[SOLES]).sum(axis=1)
+    pushed = blas.einsum('kjab,kjb->kja', frames, touch[SOLES]).sum(axis=1)
     press = pushed @ UP
     across = pushed - press[:, None] * UP
     used = np.linalg.norm(across, axis=1) / np.maximum(press, 1e-9)

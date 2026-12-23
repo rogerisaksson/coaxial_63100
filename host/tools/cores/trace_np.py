@@ -3,14 +3,18 @@
 The functions over `tools.cores.trace`'s arrays: einsum, cross, matmul, stack, vstack and concatenate; the reductions - sum, mean, min, max - in
 numpy's own order (`emit`'s 'reduce'), any and all; where, clip, nan_to_num, power and astype elementwise; full and
 full_like; diag, repeat and roll copies; linalg's norm, solve and inv. And the robot's own libm's (`own`): what
-`machine.libm` is handed a traced array for.
+`machine.libm` is handed a traced array for; the robot's own products, solves and einsums (`fixed`): `machine.blas`'s.
 """
 import numpy as np
 
+from machine import blas, blas_twin
 from tools.cores import trace
 from tools.cores.trace import Ref, Traced, Untraced, operand, owner, where
 
 trace.hide(__file__)
+# the robot's own kernels' python the tracer's own: their arrays numpy's, a statement placed at the code that called them
+trace.hide(blas.__file__)
+trace.hide(blas_twin.__file__)
 #: wbc_blas.c's MOST: the largest solve its dgesv lays on the stack.
 GESV_MOST = 128
 #: numpy's power where its exponent's stride is 0 (DOUBLE_power), by the exponent: an elementwise tree of x.
@@ -26,6 +30,75 @@ def own(prog, name, *inputs):
     if name == 'sincos':
         return own(prog, 'sin', *inputs), own(prog, 'cos', *inputs)
     return trace.traced_ufunc(prog, getattr(libm, name), inputs, None, lambda *ops: ('own_' + name,) + ops)
+
+
+def fixed(prog, name, *args):
+    """`machine.blas`'s `name` of `args`, a traced array among them: its value the robot's own kernels' on their
+    views, a statement marked 'fixed' - `emit`'s wbc_fixed.h call, one order on every machine where numpy's is the
+    platform's OpenBLAS's -; a norm the square root of its dot with itself."""
+    if name in ('mm', 'dot'):
+        return _fixed_mm(prog, *args)
+    if name in ('solve', 'inv'):
+        return _fixed_gesv(prog, args[0], args[1] if name == 'solve' else None)
+    if name == 'einsum':
+        return _fixed_einsum(prog, *args)
+    if name == 'norm':
+        flat = args[0].reshape(-1)
+        return np.sqrt(_fixed_mm(prog, flat, flat))
+    raise Untraced('blas.%s of a traced array at %s' % (name, where()))
+
+
+def _fixed_mm(prog, a, b):
+    """`machine.blas.mm` of 1-d and 2-d operands: a 'matmul' statement marked 'fixed' on each side as it lies, its
+    strides any (wbc_fx_matmul takes them all)."""
+    ca, cb = (x.view if isinstance(x, Traced) else np.asarray(x, dtype=float) for x in (a, b))
+    if ca.ndim > 2 or cb.ndim > 2 or not ca.ndim or not cb.ndim:
+        raise Untraced('blas.mm of %d-d and %d-d at %s' % (ca.ndim, cb.ndim, where()))
+    got = blas.mm(ca, cb)
+    got = got if isinstance(got, np.ndarray) else np.array(got)
+    result = Traced(prog, prog.buffer(owner(got), 'temp'), got)
+    m, n, p = (1 if ca.ndim == 1 else ca.shape[0]), ca.shape[-1], (1 if cb.ndim == 1 else cb.shape[1])
+
+    def side(x, c, left):
+        held, st = (x.ref(), x.ref().strides) if isinstance(x, Traced) else _laid(c)
+        return held, ((0, st[0]) if left else (st[0], 0)) if c.ndim == 1 else st
+    out = result.ref()
+    prog.add('matmul', out, (side(a, ca, True), side(b, cb, False), _out_strides(out, p), (m, n, p), 'fixed'))
+    return result
+
+
+def _fixed_gesv(prog, a, b):
+    """`machine.blas.solve`, or `inv` where b is None: a 'solve' statement marked 'fixed' (`wbc_fx_solve`), its LU's
+    scratch n n doubles of its own."""
+    ca, cb = np.asarray(_view(a)), None if b is None else np.asarray(_view(b))
+    n = len(ca)
+    got = blas.inv(ca) if cb is None else blas.solve(ca, cb)
+    if (ca.ndim != 2 or not 0 < n <= GESV_MOST or (cb is not None and cb.ndim not in (1, 2))
+            or got.dtype != np.float64 or not got.flags.c_contiguous):
+        raise Untraced('blas linalg of %s and %s at %s' % (ca.shape, None if cb is None else cb.shape, where()))
+    result = Traced(prog, prog.buffer(owner(got), 'temp'), got)
+    nrhs = n if cb is None else 1 if cb.ndim == 1 else cb.shape[1]
+    scratch = prog.buffer(np.empty(n * n), 'temp')
+
+    def side(x, c):
+        held = x.ref() if isinstance(x, Traced) else ('const', np.ascontiguousarray(c, dtype=float))
+        st = held.strides if isinstance(held, Ref) else tuple(k // 8 for k in held[1].strides)
+        return held, st + (0,) * (2 - len(st))
+    prog.add('solve', result.ref(), (side(a, ca), None if b is None else side(b, cb), n, nrhs,
+                                     Ref(scratch, 0, (1,), (scratch.size,)), 'fixed'))
+    return result
+
+
+def _fixed_einsum(prog, subscripts, *operands):
+    """`machine.blas.einsum`: an 'einsum' statement marked 'fixed', its terms summed from zero in the order of the
+    summed letters as they first stand (`orders.ordered`)."""
+    concrete = [x.view if isinstance(x, Traced) else np.asarray(x, dtype=float) for x in operands]
+    got = blas_twin.einsum(subscripts, *concrete)
+    buf = prog.buffer(owner(got), 'temp')
+    result = Traced(prog, buf, got)
+    refs = [x.ref() if isinstance(x, Traced) else ('const', np.array(x)) for x in operands]
+    prog.add('einsum', result.ref(), (subscripts, refs, [np.array(c, copy=True) for c in concrete], 'fixed'), got)
+    return result
 
 
 def _einsum(prog, subscripts, *operands, **kwargs):
