@@ -5,12 +5,13 @@
 #include <stdint.h>
 
 /* fake_uart.c: one pass of main()'s loop, as far as the fake builds it; the console's key; the
-   exchange's clock `us` on with a pass after - weak, board/native runs the timer's edges in the
-   step -; the clock alone `us` on. */
+   clock alone `us` on; the clock's microseconds. The exchange's clock `us` on with a pass after:
+   fake_drivers.c's, and native.c's in its place, which runs the timer's edges in the step. */
 void fake_loop(void);
 void fake_console_poll(void);
 void fake_advance(uint32_t us);
 void fake_clock_step(uint32_t us);
+uint32_t fake_clock_us(void);
 
 /* fake_uart.c, the host's side through ctypes: the record and the stack up; a byte's time on
    the wire; bytes in on a port at the line's pace; what a port sent; a request on the console

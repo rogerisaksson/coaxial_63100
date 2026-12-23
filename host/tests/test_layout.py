@@ -9,6 +9,7 @@ import sys
 from tools.dev.focus import chosen
 from structure_kit import HERE, REPO, Report
 import layout_dated_kit
+import layout_weak_kit
 
 
 #: What only this host builds: the fake board, its silicon (native://), Renode's models.
@@ -157,6 +158,13 @@ def test_emulation_is_transparent(r):
                 asks.append(rel)
     r.check('no firmware source asks whether it runs on this host or an emulator',
             not asks, '; '.join(asks[:4]))
+
+
+def test_nothing_is_weak(r):
+    """No own C source makes a definition weak (layout_weak_kit): GNU ld for an arm64 Windows lands a call to a weak
+    default past its entry."""
+    weak = layout_weak_kit.weak(REPO)
+    r.check('no own C source makes a definition weak', not weak, '; '.join(weak[:4]))
 
 
 def _reached(path, headers, seen):
@@ -434,7 +442,7 @@ def test_the_robots_structs_carry_no_padding(r):
     r.check('it %d mirrored C structs carry no implicit padding' % len(mirrors), not padded, ', '.join(padded) or 'none')
 
 
-ROSTER = (test_target_briefs, test_emulation_is_transparent, test_null_has_its_header,
+ROSTER = (test_target_briefs, test_emulation_is_transparent, test_nothing_is_weak, test_null_has_its_header,
           test_counts_are_measured, test_notebooks_are_papers, test_notebooks_are_their_sources,
           test_a_paper_is_run_again_where_its_code_changed, test_the_readme_is_its_sources,
           test_no_dates_in_the_tree, test_prose_names_its_machines,

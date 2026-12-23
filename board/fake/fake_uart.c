@@ -2,13 +2,11 @@
 
 /* Bytes in from the host at 115200's pace, a frame out to it, a clock of one tick a
    microsecond that the exchange steps. */
-#include "board/adc.h"
 #include "board/cal.h"
 #include "board/clock.h"
 #include "board/daq.h"
 #include "board/handover.h"
 #include "board/thermal.h"
-#include "board_hw.h"
 #include "comms_limits.h"
 #include "dev_serial.h"
 #include "fake.h"
@@ -76,19 +74,6 @@ static uint32_t ticks(dev_port_t *ctx)
   return s_clock;
 }
 
-/* Milliseconds. Weak: board/native's moves its clock. */
-__attribute__((weak)) uint32_t HAL_GetTick(void)
-{
-  return s_clock / 1000U;
-}
-
-/* The cycle counter: SYSCLK's cycles on the microsecond clock, wrapping as DWT does. Weak:
-   board/native's moves its clock. */
-__attribute__((weak)) uint32_t Board_Cycles(void)
-{
-  return s_clock * (SystemCoreClock / 1000000U);
-}
-
 /** console.c's one key without its printf, the host's stdout here: 'm' hands the console's
     line to the binary link again after the host gave it back (0x48) - without it a released
     board went silent for every later session in the process. */
@@ -119,18 +104,17 @@ void fake_loop(void)
   fake_console_poll();
 }
 
-/** The exchange's clock `us` on, a pass of main()'s loop after: weak, board/native
-    runs the timer's edges that fall in the step. */
-__attribute__((weak)) void fake_advance(uint32_t us)
-{
-  s_clock += us;
-  fake_loop();
-}
-
-/** The clock alone `us` on: board/native's, whose own clock this follows. */
+/** The clock alone `us` on: fake_advance's step, and board/native's, whose own clock this
+    follows. */
 void fake_clock_step(uint32_t us)
 {
   s_clock += us;
+}
+
+/** The clock's microseconds: HAL's tick and the cycle counter off it (fake_drivers.c). */
+uint32_t fake_clock_us(void)
+{
+  return s_clock;
 }
 
 static uint32_t ticks_per_us(dev_port_t *ctx)

@@ -9,7 +9,7 @@
    board/emu/Coaxial63100_AFE.cs's - the schematic's networks, LTspice's phase transfer, the
    board's spread, the converter's noise -, the heat the plant's; the A1335 reads its shaft,
    the BNO085 ticks each millisecond (native_a1335.c, native_bno085.c, native_io.c). The
-   rest of the board API is the fake board's, weak there. A read of the cycle counter or the
+   rest of the board API is the fake board's: fake_board.c. A read of the cycle counter or the
    tick moves the clock, so a spin ends, and runs the interrupts due unless PRIMASK holds
    them. Driven by tools/cores/native.py. */
 #include "native_internal.h"

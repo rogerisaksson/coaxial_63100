@@ -5,7 +5,8 @@
 
 What answers is the firmware's own wire - the Modbus RTU slave, the command tables, every
 handler - built with the host's compiler; under it the board API answers neutrally
-(board/fake/fake_board.c), the calibration record is the board's own over a RAM sector
+(board/fake/fake_board.c, board/src's drivers by their stand-ins in fake_drivers.c), the
+calibration record is the board's own over a RAM sector
 (board_cal.c, board/fake/fake_flash.c), the thermal observer and the acquisition too
 (board_thermal.c, board_daq.c), the ports are a byte ring and a clock the
 exchange steps (board/fake/fake_uart.c). One fake board a process.
@@ -34,6 +35,11 @@ SOURCES = sorted(p for p in glob.glob(os.path.join(REPO, 'comms', 'src', '*.c'))
     glob.glob(os.path.join(REPO, 'board', 'fake', '*.c'))) + [
     os.path.join(REPO, 'board', 'src', name)
     for name in ('board_cal.c', 'board_thermal.c', 'board_thermal_cal.c', 'board_daq.c', 'board_joint.c')]
+#: The fake board's stand-ins for board/src's drivers and board/native's clock and identity, among SOURCES: native://
+#: builds those in their place (tools.cores.native), so a function is defined once in a build and none is weak - GNU
+#: ld for an arm64 Windows lands a branch to a weak default past its entry. SHARED: what native:// takes of SOURCES.
+DRIVERS = os.path.join(REPO, 'board', 'fake', 'fake_drivers.c')
+SHARED = [p for p in SOURCES if p != DRIVERS]
 
 #: The cores' headers first: comms/inc/board has same-named ones for the board's API,
 #: which comms/ includes as "board/<x>.h"; board/fake before board/inc, for its board_hw.h.

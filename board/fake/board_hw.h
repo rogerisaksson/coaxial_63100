@@ -11,7 +11,7 @@
 #define section(name) section("__DATA,buffers")
 #endif
 
-/* Milliseconds, off the fake clock (fake_uart.c). */
+/* Milliseconds, off the fake clock (fake_drivers.c, fake_uart.c's clock). */
 uint32_t HAL_GetTick(void);
 
 /* SYSCLK in Hz, as CMSIS names it (fake_board.c). */

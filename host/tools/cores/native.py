@@ -45,7 +45,7 @@ from machine.rig.links import NATIVE_URL
 #: A body's limbs, started once, whichever of its buses is asked.
 BODY_URL = NATIVE_URL + '?body=%s'
 
-SOURCES = fakeboard.SOURCES + [
+SOURCES = fakeboard.SHARED + [
     os.path.join(REPO, 'board', 'src', name)
     for name in ('board_pwm.c', 'board_pwm_dt.c', 'board_sync.c', 'board_adc.c',
                  'board_adc_burst.c', 'board_io.c', 'board_power.c',
