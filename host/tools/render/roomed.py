@@ -60,6 +60,35 @@ class Grid:
         return ~np.isin(lab, np.unique(faces[faces > 0]))
 
 
+def crossed(tris, h, shape):
+    """[shape] bool: the cells `h` a side from the origin that a triangle of `tris` (n, 3, 3), in the cells' units,
+    crosses - each cell closed, by the separating-axis test (the cell's three axes, the triangle's normal, and each
+    edge across each axis). A face's triangles tile it, so a cell meets the face where it meets one of them: the
+    cells a drawing crosses are its faces', however its kernel cut them along their diagonals. A point drawn on a
+    face marks only the cell it falls in, and points drawn on triangles follow the cut."""
+    import numpy as np
+    out = np.zeros(shape, bool)
+    half, eye, top = 0.5 * h, np.eye(3), np.asarray(shape)
+    for tri in np.asarray(tris, float):
+        lo = np.maximum(np.floor(tri.min(axis=0) / h).astype(int) - 1, 0)
+        hi = np.minimum(np.floor(tri.max(axis=0) / h).astype(int) + 2, top)
+        if np.any(hi <= lo):
+            continue
+        at = np.stack(np.meshgrid(*[np.arange(a, b) for a, b in zip(lo, hi)], indexing='ij'), -1).reshape(-1, 3)
+        v = tri[None] - ((at + 0.5) * h)[:, None]          # the corners about each cell's middle
+        normal = np.cross(tri[1] - tri[0], tri[2] - tri[0])
+        ok = np.abs(v[:, 0] @ normal) <= half * np.abs(normal).sum()
+        ok &= np.all(v.min(axis=1) <= half, axis=1) & np.all(v.max(axis=1) >= -half, axis=1)
+        for edge in (tri[1] - tri[0], tri[2] - tri[1], tri[0] - tri[2]):
+            for k in range(3):
+                axis = np.cross(eye[k], edge)
+                along, reach = v @ axis, half * np.abs(axis).sum()
+                ok &= (along.min(axis=1) <= reach) & (along.max(axis=1) >= -reach)
+        hit = at[ok]
+        out[hit[:, 0], hit[:, 1], hit[:, 2]] = True
+    return out
+
+
 def free(occupied, h, air):
     """[shape] bool: the voxels whose middles stand `air` and half a voxel or more off every occupied one."""
     from scipy import ndimage
