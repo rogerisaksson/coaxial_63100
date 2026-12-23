@@ -44,6 +44,8 @@ HELPERS, PARKED = ('cube', 'cube-cmsis-scanner'), ('java',)
 LAID, NEEDS = 'COAXIAL_LAID', ('numpy', 'rich', 'mujoco', 'scipy', 'yaml', 'serial', 'PIL', 'psutil', 'matplotlib', 'wgpu')
 #: The firmware's: its presets, what a configured build holds, CubeMX's project and the image, named as it.
 PRESETS, CONFIGURED = 'CMakePresets.json', 'CMakeCache.txt'
+#: The bundles' versions cube-cmake builds with, the STM32 extension's store: the ones laid on PATH, not the newest.
+PINS = os.path.join(ROOT, '.settings', 'bundles.store.json')
 IOC = 'coaxial_63100.ioc'
 ELF = os.path.splitext(IOC)[0] + '.elf'
 
@@ -57,6 +59,28 @@ def newest(folder):
     if not found:
         return None
     return os.path.join(found[-1], 'bin') if os.path.isdir(os.path.join(found[-1], 'bin')) else found[-1]
+
+
+def pinned(name):
+    """The version the bundles' store (PINS) pins bundle `name` to; None where it pins none or there is no store."""
+    try:
+        with open(PINS, encoding='utf-8') as handle:
+            rows = json.load(handle).get('bundles', [])
+    except (OSError, ValueError):
+        return None
+    return next((row.get('version') for row in rows if row.get('name') == name), None)
+
+
+def chosen(folder, name):
+    """Bundle `name`'s bin under its `folder`: the pinned version's (`pinned`), as cube-cmake takes it - another GCC
+    builds other bytes -, the newest where none is pinned; None where the pinned one is not there."""
+    version = pinned(name)
+    if version is None:
+        return newest(folder)
+    path = os.path.join(folder, version)
+    if not os.path.isdir(path):
+        return None
+    return os.path.join(path, 'bin') if os.path.isdir(os.path.join(path, 'bin')) else path
 
 
 def extension(prefix, *inner):
@@ -81,7 +105,7 @@ def _bundled():
     """([(folder, what it is)], [what is absent]) of the toolchain's BUNDLES."""
     bundles, adds, absent = os.path.join(LOCAL, 'stm32cube', 'bundles'), [], []
     for name, program in BUNDLES.items():
-        bin_ = newest(os.path.join(bundles, name)) or (ported() if program == CROSS else None)
+        bin_ = chosen(os.path.join(bundles, name), name) or (ported() if program == CROSS else None)
         if bin_ is None and shutil.which(program) is None:
             absent.append(name)
         elif bin_ is not None:

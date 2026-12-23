@@ -34,7 +34,7 @@ from pathlib import Path
 from shutil import which
 
 from coaxial.devices.baselines import PRESET
-from tools.dev.shell import CONFIGURED
+from tools.dev.shell import CONFIGURED, PINS, chosen, pinned
 from tools.setup import ran
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -55,27 +55,10 @@ EPOCH = 'SOURCE_DATE_EPOCH'
 GIT_S = 10.0
 
 
-def _newest(dir_path):
-    """Newest version subdirectory of a bundle, '+st.N' suffix ignored."""
-    if not dir_path.is_dir():
-        return None
-    def key(p):
-        stem = p.name.split('+')[0]
-        try:
-            return tuple(int(x) for x in stem.split('.'))
-        except ValueError:
-            return (0,)
-    candidates = [p for p in dir_path.iterdir() if p.is_dir()]
-    return max(candidates, key=key, default=None)
-
-
 def _bundle_bin(name):
-    """One bundle's bin dir, or its version dir if it has no 'bin'."""
-    newest = _newest(BUNDLE_ROOT / name)
-    if newest is None:
-        return None
-    bin_dir = newest / 'bin'
-    return bin_dir if bin_dir.is_dir() else newest
+    """One bundle's bin dir - the version the bundles' store pins, cube-cmake's own (`shell.chosen`) - or None."""
+    found = chosen(str(BUNDLE_ROOT / name), name)
+    return Path(found) if found else None
 
 
 def _newest_ext(pattern):
@@ -227,6 +210,21 @@ def stamped(preset):
         return ''
 
 
+#: The bundle the firmware's compiler comes in.
+CROSS = 'gnu-tools-for-stm32'
+
+
+def _compiler(preset):
+    """The version of the CROSS bundle `preset`'s tree is configured with, from the tools its cache names; None where
+    it names none of that bundle's - another toolchain, or no tree."""
+    try:
+        text = (ROOT / 'build' / preset / CONFIGURED).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return None
+    found = re.search(r'^CMAKE_AR:FILEPATH=.*/%s/([^/]+)/' % re.escape(CROSS), text.replace('\\', '/'), re.M)
+    return found.group(1) if found else None
+
+
 def _cache_valid(cache):
     """True when CMakeCache.txt exists and its source dir and tools still match this tree."""
     if not cache.is_file():
@@ -257,6 +255,12 @@ def build(preset, path, said=False):
     if not _cache_valid(cache):
         cache.unlink(missing_ok=True)
         code, output, elapsed = run([cube_cmake, '--preset', preset], str(ROOT), path, said, extra)
+    held, want = _compiler(preset), pinned(CROSS)
+    if code == 0 and want and held and held != want:
+        print('BUILD  FAIL  build/%s is configured with %s %s, not the pinned %s (%s): another compiler builds other '
+              'bytes - delete build/%s, and the next build configures it with the pin' % (preset, CROSS, held, want, PINS,
+                                                                                     preset))
+        return False
     if code == 0:
         # The clock where the stamp's unit reads it, only where it moved: the unit compiles again only then.
         if stamp and stamped(preset) != stamp:
