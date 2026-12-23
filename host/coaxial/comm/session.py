@@ -117,8 +117,8 @@ def answers(served, unit=1):
 
 
 def board_answers(port=None, baud=links.BAUD, unit=1):
-    """Whether a board answers anywhere, without opening a session - or, for a URL, whether
-    one opened on it does."""
+    """Whether a board answers - on `port` alone where one is named, anywhere where none is -, without opening a
+    session - or, for a URL, whether one opened on it does."""
     if port and '://' in port:
         session = Session(port, baud, unit)
         try:
@@ -129,11 +129,19 @@ def board_answers(port=None, baud=links.BAUD, unit=1):
         finally:
             session.close()
     served = broker.serving()
-    if served and answers(served, unit):
+    if _serves(served, port, bool(port)) and answers(served, unit):
         return True
+    if port:
+        return ports.probe(port, baud, unit)
 
     found, _kind = ports.discover(port, baud, unit)
     return found is not None
+
+
+def _serves(served, port, named):
+    """Whether the broker of address file `served` is the board's: `port`'s own where it is `named`, any where
+    none is - one serving another port never answers in its stead."""
+    return bool(served) and (not named or served.get('serial') == port)
 
 
 def _shared(served, baud, unit):
@@ -154,21 +162,27 @@ def _on_emulator(port, baud, unit):
                    INTERFACE['emulator'], unit))
 
 
-def _found(port, baud, unit, only):
-    """`(device, kind)` of the port an application answers on, `(None, None)` where none does. A port that
-    answers as a bootloader instead is refused as a board to recover (`BootloaderError`), never a fallback's
-    cue."""
-    found, kind = ports.discover(port, baud, unit, only=only)
-    if found is None:
-        waits = ports.in_bootloader(port, baud, unit, only=only)[0]
-        if waits is not None:
-            raise BootloaderError('unit %d on %s answers from the bootloader, not as an application: a board '
-                                  'to recover, not an absent one' % (unit, waits), waits)
+def _found(port, baud, unit, only, named):
+    """`(device, kind)` of the port an application answers on - `port` alone where it is `named`, else the first
+    `ports.discover` finds, `port` asked first -, `(None, None)` where none does. A port that answers as a
+    bootloader instead - the one named, else the first `ports.in_bootloader` finds - is refused as a board to
+    recover (`BootloaderError`), never a fallback's cue."""
+    if named:
+        found = port if ports.probe(port, baud, unit) else None
+        kind = None if found is None else ports.kind_of(port)
+        waits = port if found is None and ports.sits(port, baud, unit) else None
+    else:
+        found, kind = ports.discover(port, baud, unit, only=only)
+        waits = None if found is not None else ports.in_bootloader(port, baud, unit, only=only)[0]
+    if waits is not None:
+        raise BootloaderError('unit %d on %s answers from the bootloader, not as an application: a board '
+                              'to recover, not an absent one' % (unit, waits), waits)
     return found, kind
 
 
 def open_session(port=None, baud=links.BAUD, unit=1, simulated=None, only=None):
-    """`(session, origin)` - the board, or a stand-in for it."""
+    """`(session, origin)` - the board, or a stand-in for it: on `port` alone where one is named, another port
+    never answering in its stead; none named, on the first a board answers on, this desk's (`links.PORT`) first."""
     kind = None
     fell_back = False
 
@@ -178,14 +192,15 @@ def open_session(port=None, baud=links.BAUD, unit=1, simulated=None, only=None):
         kind = url_kind(port)
         return (Session(port, baud, unit),
                 Origin(True, port, baud, kind, _label(True, port, kind), INTERFACE[kind], unit))
+    named, port = bool(port), port or links.PORT
 
-    # A broker is the board.
+    # A broker is the board: the named port's own, any where none is named.
     served = broker.serving() if only is None else None
-    if served and simulated is not True and answers(served, unit):
+    if _serves(served, port, named) and simulated is not True and answers(served, unit):
         return _shared(served, baud, unit)
 
     if simulated is None:
-        found, kind = _found(port, baud, unit, only)
+        found, kind = _found(port, baud, unit, only, named)
         simulated = found is None
         fell_back = simulated
         # Nothing answered: this host's firmware on native:// (or Renode), where one runs here.
@@ -202,9 +217,6 @@ def open_session(port=None, baud=links.BAUD, unit=1, simulated=None, only=None):
                        INTERFACE[None], unit))
     # A broker for it, now that the probe has let the port go.
     broker.spawn(port, baud)
-
-    if port is None:
-        raise RigError('no port to open - none given and none found')
     return (Session(port, baud, unit),
             Origin(True, port, baud, kind, _label(True, port, kind),
                    INTERFACE.get(kind, kind), unit))

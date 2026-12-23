@@ -334,29 +334,35 @@ class Silent:
 
 def test_a_bootloader_is_no_absent_board(report, node):
     """A port no application answers on is asked for a bootloader before any fallback: one that answers there
-    is a board to recover, named with its port; silence falls back as before."""
+    is a board to recover, named with its port; silence falls back as before. None named, the debug probes are
+    asked; a port named is asked alone."""
     from coaxial.comm import ports, session as sessionmod
     from coaxial.errors import BootloaderError
     bench = Bench(node.lib, 3, (0, 0))
     bench.in_app = False
     setattr(bench, 'close', lambda: None)
-    kept = (ports.kinds, ports.discover, ports.Transport)
+    kept = (ports.kinds, ports.discover, ports.probe, ports.Transport)
     ports.kinds, ports.discover = (lambda: [('COM9', ports.PROBE), ('COM8', ports.SERIAL)]), (lambda *a, **kw: (None, None))
-    asked, found, fell = [], None, None
+    ports.probe = lambda *a, **kw: False
+    asked, found, named, fell = [], None, None, None
     try:
         ports.Transport = lambda device, baud: asked.append(device) or bench
         try:
-            sessionmod.open_session('COM7', unit=3, only=ports.PROBE)
+            sessionmod.open_session(unit=3, only=ports.PROBE)
         except BootloaderError as exc:
             found = (exc.port, str(exc))
+        try:
+            sessionmod.open_session('COM7', unit=3, only=ports.PROBE)
+        except BootloaderError as exc:
+            named = exc.port
         ports.Transport = lambda device, baud: Silent()
-        _session, fell = sessionmod.open_session('COM7', unit=3, only=ports.PROBE)
+        _session, fell = sessionmod.open_session(unit=3, only=ports.PROBE)
     finally:
-        ports.kinds, ports.discover, ports.Transport = kept
+        ports.kinds, ports.discover, ports.probe, ports.Transport = kept
     report.check('a bootloader answers where no application does: the open is refused as a board to recover, '
-                 'the port named - the debug probe\'s asked, no other serial device',
+                 'the port named - none named the debug probe\'s asked, no other serial device; one named, it alone',
                  found is not None and found[0] == 'COM9' and 'answers from the bootloader' in found[1]
-                 and asked == ['COM9'], (found, asked))
+                 and named == 'COM7' and asked == ['COM9', 'COM7'], (found, named, asked))
     report.check('silence on every port falls back as before, labelled',
                  fell is not None and (not fell.real or fell.kind == 'emulator'), fell)
 

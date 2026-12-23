@@ -19,7 +19,6 @@ import time
 from typing import Any
 
 from machine import libm
-from machine.rig import links
 from machine.rig.alarms import Alarms
 from machine.rig.controller import Feedback
 from machine.errors import MachineError, each
@@ -173,10 +172,10 @@ class Machine:
                 self.limits['%s.%s.%s' % (node.name, m, key)] = dict(levels)
 
     @classmethod
-    def discover(cls, type, port=links.PORT, execution_mode=HARDWARE, **kw):
-        """Every board on every bus (`Nodes.discover`), the type over them; VIRTUAL: the
-        type's own actuators, no board (`machine.rig.virtual`); DYNAMIC: each a drive on a body with
-        mass (`machine.world.physics`)."""
+    def discover(cls, type, port=None, execution_mode=HARDWARE, **kw):
+        """Every board on every bus (`Nodes.discover`) - `port`'s alone where one is named -, the type over
+        them; VIRTUAL: the type's own actuators, no board (`machine.rig.virtual`); DYNAMIC: each a drive on a
+        body with mass (`machine.world.physics`)."""
         if execution_mode is VIRTUAL:
             from machine.rig.virtual import body
             return cls(Nodes(body(type)), type=type, **kw)

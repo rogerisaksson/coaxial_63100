@@ -129,11 +129,12 @@ class Coaxial63100(Task, TaskStream, Acquisition):
     #: before open() by what opens a chain (`coaxial.node.discover`).
     chained = False
 
-    def __init__(self, port=links.PORT, baud=links.BAUD, unit=1, fallback=True,
+    def __init__(self, port=None, baud=links.BAUD, unit=1, fallback=True,
                  execution_mode=HARDWARE, power_afe=False, own_image: Any = True):
-        """Say where the board runs: HARDWARE on `port`, SIMULATED the stand-in, EMULATED
-        this host's image on an emulated MCU (`port` if it is an emulator:// or native:// URL,
-        else EMULATOR_URL). With `fallback`, where no board answers the emulator, and the stand-in
+        """Say where the board runs: HARDWARE on `port` alone where one is named - never another port in its
+        stead -, none named on the first a board answers on, this desk's (links.PORT) first; SIMULATED the
+        stand-in, EMULATED this host's image on an emulated MCU (`port` if it is an emulator:// or native://
+        URL, else EMULATOR_URL). With `fallback`, where no board answers the emulator, and the stand-in
         where no emulator runs (no Renode, no image, COAXIAL_FALLBACK=simulated) - CI's host
         job, a bare machine. Nothing is opened until
         `open()`, whose image step (`own_image`, `owning.own`) asks about a real board running another
@@ -143,7 +144,9 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         self.execution_mode = ExecutionMode(execution_mode)
         if self.execution_mode is EMULATED and sessionmod.url_kind(str(port)) != 'emulator':
             port = links.EMULATOR_URL
-        self.port: str | None = port
+        #: Whether a port was named: open() asks it alone, else every port, this desk's first (`open_session`).
+        self._named = port is not None
+        self.port: str = links.PORT if port is None else port
         self.baud = baud
         self.unit = unit
         self._fallback = fallback
@@ -235,10 +238,10 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         return self
 
     def _connect(self, simulated, why=None):
-        """The session, and the board on it: opening the link is what finds none there.
-        `why` a fallback's label."""
+        """The session, and the board on it: opening the link is what finds none there - the port named alone,
+        none named every port. `why` a fallback's label."""
         self.session, origin = sessionmod.open_session(
-            self.port, baud=self.baud, unit=self.unit, simulated=simulated)
+            self.port if self._named else None, baud=self.baud, unit=self.unit, simulated=simulated)
         self._origin = origin._replace(label=why) if why else origin
         self._board = self.session.board
 

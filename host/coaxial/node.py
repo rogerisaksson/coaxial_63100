@@ -18,7 +18,6 @@ from coaxial.errors import RigError
 from coaxial.simulated.drive.device import SimulatedDrive
 from coaxial.simulated.sto import PILOT_VOLTS
 from machine.errors import each
-from machine.rig import links
 from machine.rig.controller import Feedback
 from machine.rig.machine import Actuator
 from machine.rig.modes import EMULATED, HARDWARE, SIMULATED
@@ -98,10 +97,10 @@ def _chained(rig):
     return rig
 
 
-def discover(port=links.PORT, execution_mode=HARDWARE, units=range(1, 17), **kw):
-    """Every Coaxial answering on every bus this host reaches, each opened as a node, then asked about at once
-    where one runs another image than this checkout's build (`owning.own_all`, the chain's one question):
-    EMULATED, the stand-in's fleet emulated, a Renode a limb."""
+def discover(port=None, execution_mode=HARDWARE, units=range(1, 17), **kw):
+    """Every Coaxial answering on every bus this host reaches - `port`'s alone where one is named -, each opened
+    as a node, then asked about at once where one runs another image than this checkout's build
+    (`owning.own_all`, the chain's one question): EMULATED, the stand-in's fleet emulated, a Renode a limb."""
     from coaxial import Coaxial63100
     from coaxial.devices import owning
     from coaxial.rig import EMULATOR_BODY_URL

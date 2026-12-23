@@ -241,13 +241,13 @@ Exceptions to the question:
   reset and are not refused.
 - `own_image=False` turns the step off.
 - No application at the unit: the port is asked for a bootloader before any
-  fallback (`ports.in_bootloader`: the port asked for, then the debug probes';
-  `BootloaderError` names the port). A board that answers there is one to
-  recover, never an absent one: a node a stopped load left at the unit, or a
-  `stay` left blank at 247 with an image still named, runs that image again
-  and is asked about as any board; a blank node that names none is loaded as
-  the unit, at position = unit (the emulator's `emulator://?nodes=1&boot=1`).
-  Silence alone falls back.
+  fallback (a port named alone; none named, `ports.in_bootloader`: this
+  desk's, then the debug probes'; `BootloaderError` names the port). A board
+  that answers there is one to recover, never an absent one: a node a stopped
+  load left at the unit, or a `stay` left blank at 247 with an image still
+  named, runs that image again and is asked about as any board; a blank node
+  that names none is loaded as the unit, at position = unit (the emulator's
+  `emulator://?nodes=1&boot=1`). Silence alone falls back.
 
 ## Application side
 

@@ -129,3 +129,49 @@ def test_a_port_that_answers_nothing_is_no_board(report, _rig):
     report.check('told at its own port with its own record, none at the port asked, nothing asked',
                  not versions.nodes('COM99') and len(met) >= 1 and met[-1].image.firmware == info['firmware']
                  and 'stands in' in met[-1].why and not asked, met)
+
+
+def test_a_named_port_is_asked_alone(report, _rig):
+    """A port named is asked alone, a debug probe and an adapter listed beside it - COM4's place on the bench -:
+    dead, native:// stands in and the line says so; a broker serving another port never answers in its stead, and
+    refused a fallback the open takes the port named. The broker's own port and none named reach it as before, and
+    none named walks the list. Every opener here records and answers nothing: no port is opened."""
+    import contextlib
+    import io
+    from coaxial import Coaxial63100
+    from coaxial.comm import broker, ports, session as sessionmod
+    asked, said, other = [], io.StringIO(), {'serial': 'COM98', 'kind': ports.PROBE, 'host': '127.0.0.1', 'tcp': 1}
+    told = lambda verb: lambda port, *_a, **_k: asked.append((verb, port)) or False
+    kept = (ports.kinds, ports.probe, ports.sits, broker.serving, broker.spawn, sessionmod.answers,
+            sessionmod.FALLBACK)
+    ports.kinds = lambda: [('COM98', ports.PROBE), ('COM97', ports.SERIAL)]
+    ports.probe, ports.sits, broker.spawn = told('probe'), told('sits'), told('spawn')
+    sessionmod.answers = lambda served, unit=1: asked.append(('broker', served['serial'])) or True
+    broker.serving, sessionmod.FALLBACK = (lambda: None), 'emulated'
+    reached = []
+    try:
+        with contextlib.redirect_stderr(said):
+            stood = Coaxial63100(port='COM99', own_image=lambda offer: None).open()
+        alone, port = asked[:], stood.origin.port
+        stood.close()
+        broker.serving = lambda: other
+        for named, simulated in (('COM99', None), ('COM99', False), ('COM98', None), (None, None)):
+            del asked[:]
+            session, origin = sessionmod.open_session(named, simulated=simulated)
+            session.close()
+            reached.append((origin.port, asked[:]))
+        broker.serving = lambda: None
+        del asked[:]
+        sessionmod.open_session()[0].close()
+    finally:
+        (ports.kinds, ports.probe, ports.sits, broker.serving, broker.spawn, sessionmod.answers,
+         sessionmod.FALLBACK) = kept
+    report.check('a port named is asked alone, two listed beside it: dead, native:// stands in, said in a line',
+                 alone == [('probe', 'COM99'), ('sits', 'COM99')]
+                 and 'nothing answered on COM99 - %s stands in' % port in said.getvalue(), alone)
+    report.check('a broker serving another port never answers for the one named, refused a fallback the port '
+                 'named is opened alone; the broker\'s own port and none named reach it as before',
+                 reached == [(port, [('probe', 'COM99'), ('sits', 'COM99')]), ('COM99', [('spawn', 'COM99')]),
+                             ('COM98', [('broker', 'COM98')]), ('COM98', [('broker', 'COM98')])], reached)
+    report.check('none named walks the list as before: the probe, the adapter, then the probe for a bootloader',
+                 asked == [('probe', 'COM98'), ('probe', 'COM97'), ('sits', 'COM98')], asked)

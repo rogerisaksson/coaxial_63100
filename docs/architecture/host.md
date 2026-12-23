@@ -78,8 +78,10 @@ tools/notebooks/    the example notebooks' sources, a module an area, each a
   `r.q16()`, `r.fraction()`). Decorators: `afe.powered` (a reading refused
   while AFE_ON is off), `subsystem.remembered` (a fetch cached),
   `forgetting` (a writer clearing the named fetches).
-- `session.py`: `open_session()` takes a URL as named, else the broker's
-  board, else a port that answers (`ports.discover`); with none answering,
+- `session.py`: `open_session()` takes a URL as named, a serial port named
+  alone - through its broker where one serves it, never another port in its
+  stead -; none named, the broker's board, else a port that answers
+  (`ports.discover`, this desk's `links.PORT` first); with none answering,
   `native://` (the firmware's C on this host) where a compiler builds the
   firmware, else Renode where Renode runs, else the stand-in;
   `COAXIAL_FALLBACK=simulated` falls back to the stand-in at once.

@@ -97,7 +97,7 @@ def _native_board(port):
 
 
 def watch_link(port, stop=None):
-    """Whether a board answers anywhere, on its own slow clock; where none does, whether the
+    """Whether a board answers on `port`, that port alone, on its own slow clock; where none does, whether the
     pages open the emulator (coaxial.comm.session.emulator_here). An emulated URL is asked nothing:
     its boards are the pages' own. Asked on, its session shared the line with
     the page's - a hand-off into binary between a page's request and its reply - and the

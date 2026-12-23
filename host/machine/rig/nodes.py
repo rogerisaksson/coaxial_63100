@@ -1,6 +1,6 @@
 """The application's IO: boards as nodes, what each offers, loops over their channels.
 
-    nodes = Nodes.discover(port='COM4')                       # every family's boards on every bus
+    nodes = Nodes.discover(port='COM4')                       # every family's boards on COM4's bus alone
     nodes = Nodes.discover(execution_mode=SIMULATED)          # the stand-in robot
     nodes = Nodes([board, bms, camera])                       # nodes in hand
     nodes.capabilities('drive', 'angle')                      # [Channel], '<node>.<module>.<key>'
@@ -17,7 +17,6 @@ import time
 from collections import namedtuple
 from contextlib import suppress
 
-from machine.rig import links
 from machine.rig.controller import Loop, Polled, flat
 from machine.errors import MachineError
 from machine.rig.modes import HARDWARE
@@ -148,10 +147,10 @@ class Nodes:
             self.nodes[node.name] = node
 
     @classmethod
-    def discover(cls, port=links.PORT, execution_mode=HARDWARE, units=range(1, 17), peripherals=None,
+    def discover(cls, port=None, execution_mode=HARDWARE, units=range(1, 17), peripherals=None,
                  families=FAMILIES, **kw):
-        """Every board of every installed family on every bus this host reaches, and the
-        robot's other boards: `peripherals`, or off the bench the stand-in's pack and camera -
+        """Every board of every installed family on every bus this host reaches - `port`'s alone where one is
+        named -, and the robot's other boards: `peripherals`, or off the bench the stand-in's pack and camera -
         an emulator runs the coaxial boards alone."""
         found = []
         try:

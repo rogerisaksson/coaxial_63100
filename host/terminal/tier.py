@@ -8,8 +8,8 @@
 
 SIM is software in the loop: the firmware's own C on this host (`native://`, `tools.cores.native`).
 EMU is the firmware's image on Renode (`emulator://`). NAT is the board itself on its serial port,
-or a HIL rig on it: a session finds the board on any port, the one named asked first
-(`coaxial.comm.ports.discover`). The stand-in (`--simulated`) is none of them.
+or a HIL rig on it: a session asks the port named alone, never another in its stead
+(`coaxial.comm.session.open_session`). The stand-in (`--simulated`) is none of them.
 """
 import json
 import os
