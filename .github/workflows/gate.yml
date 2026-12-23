@@ -74,6 +74,7 @@ jobs:
       arm64: ${{ steps.laid.outputs.arm64 }}
       scarce: ${{ steps.laid.outputs.scarce }}
       kinds: ${{ steps.laid.outputs.kinds }}
+      follow: ${{ steps.laid.outputs.follow }}
       seed: ${{ steps.laid.outputs.seed }}
       carry: ${{ steps.laid.outputs.carry }}
     steps:
@@ -445,8 +446,11 @@ jobs:
   # Mac has mostly ended. A gate cancelled takes the Mac's run with it.
   macos:
     if: ${{ always() && needs.mac.outputs.runs }}
-    needs: [mac, arch-arm64]
+    needs: [workflow, mac, arch-arm64]
     runs-on: ubuntu-latest
+    # Bounded by the relay's own limit on the Mac turn's planned seconds (tools/dev/workflow.py followed): a run
+    # that goes silent is cut there, not followed to GitHub's six hours.
+    timeout-minutes: ${{ fromJSON(needs.workflow.outputs.follow).macos }}
     permissions:
       contents: read
       actions: write

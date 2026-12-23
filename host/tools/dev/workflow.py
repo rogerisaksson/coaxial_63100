@@ -14,18 +14,22 @@ run of its own, which then runs them (`scarce`, tools/dev/given.py), and the gat
 plans is the run's. Asked by hand with fewer machines, fewer parts. Plain Python: the workflow job runs it before
 anything is installed.
 """
+import datetime
 import itertools
 import json
+import math
 import os
 import sys
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import spread
+from tools.dev import job_limit, spread
 
 #: Where GitHub shows a job's own words, a file it names: the run's plan, a line a machine.
 SUMMARY = 'GITHUB_STEP_SUMMARY'
+#: s in a minute: GitHub bounds a job in whole minutes (timeout-minutes).
+MINUTE_S = datetime.timedelta(minutes=1).total_seconds()
 #: The key of arm64's machines laid with no platform absent.
 WHOLE = 'none'
 
@@ -55,12 +59,21 @@ def _ways(count, seed, pythons, scarce, carry):
     return arm, kinds
 
 
+def followed(platform, seed, n):
+    """Whole minutes the job that follows `platform`'s own run of `n` machines waits for that run at most: the relay's
+    own limit for a job of the turn's suites (`job_limit.limited`) on the seconds the turn is planned to take
+    (`spread.longest`), so a run that goes silent is cut there and not at GitHub's six hours."""
+    planned = spread.longest(platform, seed, n)
+    return math.ceil(max(job_limit.limited(name, planned) for name in spread.on(platform, seed)) / MINUTE_S)
+
+
 def plan(machines, pythons, presets, seed, carry='') -> dict[str, Any]:
     """{'presets': the firmware's; 'x86': the x86-64 matrix's rows, the reference's first; 'scarce': {platform: its
     rows} of the platforms GitHub runs short of, each run in a run of its own where a machine is given, and so
     marked ('alone': it keeps what it builds itself); 'arm64': arm64's other rows by which of those is absent, their
     names joined, 'none' where none is; 'kinds': by the same, the machines the run keeps what it builds for
-    (tools/dev/carried.py) - a scarce platform's own run keeps its own; 'seed'; 'carry'; 'jobs': the run's machines,
+    (tools/dev/carried.py) - a scarce platform's own run keeps its own; 'follow': {platform: the minutes the job that
+    follows its own run waits at most (`followed`)}; 'seed'; 'carry'; 'jobs': the run's machines,
     the scarce ones with them}: the host's on what is left of `machines` after the presets, one a platform at least
     (`spread.machines`)."""
     pythons, presets, seed = list(filter(None, str(pythons).split())), list(filter(None, str(presets).split())), int(seed)
@@ -70,7 +83,8 @@ def plan(machines, pythons, presets, seed, carry='') -> dict[str, Any]:
     arm, kinds = _ways(count, seed, pythons, scarce, carry)
     return {'presets': presets, 'x86': rows(_own(spread.X86), shared, seed, pythons),
             'scarce': {p: [dict(row, alone=True) for row in rows([p], shared, seed, pythons)] for p in scarce},
-            'arm64': arm, 'kinds': kinds, 'seed': seed, 'carry': bool(carry), 'jobs': len(presets) + sum(shared.values())}
+            'arm64': arm, 'kinds': kinds, 'follow': {p: followed(p, seed, shared[p]) for p in scarce}, 'seed': seed,
+            'carry': bool(carry), 'jobs': len(presets) + sum(shared.values())}
 
 
 def reference(laid):

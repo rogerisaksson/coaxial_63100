@@ -4,7 +4,7 @@ import pathlib
 import time
 
 from tools.cores import build
-from tools.dev import github, given, run_tests, run_tidy, spread, workflow
+from tools.dev import github, given, job_limit, run_tests, run_tidy, spread, workflow
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows'
 #: The step that deletes the spent runs; a plan's rows by which scarce platform is absent; arm64's matrix, a platform's
@@ -70,6 +70,13 @@ def _planned(report, seeds):
                  and not any(spread.MACOS in {k['platform'] for k in kinds} for kinds in laid['kinds'].values())
                  and len(laid['x86']) + len(whole) + len(own) == laid['jobs'] - 2,
                  {k: [(r['platform'], r['part'], r['n']) for r in v] for k, v in laid['arm64'].items()})
+    planned = spread.longest(spread.MACOS, seeds[0], own[0]['n'])
+    least = max(max(job_limit.timeout(name) for name in spread.on(spread.MACOS, seeds[0])), job_limit.LIMIT_X * planned)
+    report.check("the job that follows the Mac's own run waits the relay's own limit on the turn's planned seconds, "
+                 'in whole minutes and no more: that limit times the turn, its suites\' floor at least',
+                 laid['follow'] == {spread.MACOS: laid['follow'][spread.MACOS]}
+                 and (laid['follow'][spread.MACOS] - 1) * workflow.MINUTE_S < least <= laid['follow'][spread.MACOS] * workflow.MINUTE_S,
+                 (laid['follow'], round(planned), least))
     names = {arch: ['%s %s %d/%d' % (r['system'], r['python'], r['part'], r['n']) for r in some]
              for arch, some in ((spread.X86, laid['x86']), (spread.ARM, whole), ('alone', alone), ('own', own))}
     said = sorted({str(value) for row in rows + own for value in row.values()} & set(build.TARGETS)) + [
@@ -137,7 +144,8 @@ def _wired(report):
                  all(asks) and 'given.py ask "$REF" "$ROWS"' in mac and 'ROWS: ${{ needs.workflow.outputs.scarce }}' in mac
                  and 'actions: write' in mac and '    needs: workflow\n' in mac and '!inputs.machine' in mac
                  and 'given.py drop ${{ steps.asked.outputs.asked }}' in mac
-                 and '    if: ${{ always() && needs.mac.outputs.runs }}\n' in macos and '    needs: [mac, %s]\n' % ARM in macos
+                 and '    if: ${{ always() && needs.mac.outputs.runs }}\n' in macos and '    needs: [workflow, mac, %s]\n' % ARM in macos
+                 and 'timeout-minutes: ${{ fromJSON(needs.workflow.outputs.follow).macos }}' in macos
                  and 'given.py follow ${{ needs.mac.outputs.runs }}' in macos and 'actions: write' in macos
                  and 'given.py drop ${{ needs.mac.outputs.runs }}' in macos
                  and '    needs: workflow\n' in x86 and 'needs.mac' not in x86, (asks, mac[:120]))
