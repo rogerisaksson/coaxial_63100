@@ -171,6 +171,13 @@ def _turned_aside(name, was, spd):
             or (name in SPIN_GAITS and was not in SPIN_GAITS and spd > 2.0 * SE2['strafe_opp_m_s']))
 
 
+def _law_next(g):
+    """The robot's law's next pass after this one, s (`sprung.passed`, a pass in `g['every']`): a gait said is laid
+    from the pass that first reads its rows. Laid a pass on (`TICK_S`), its rows were met on one of the law's three
+    phases by the pass it was heard on, and the standing jump left the floor from 5 of 21 starts."""
+    return g['t'] + TICK_S * ((-g['n'] - 1) % g['every'] + 1)
+
+
 def _heard(g, entry):
     """`entry` said to the robot `g` as it stands or goes (`_Heard`)."""
     name, doing, was = entry[0], sprung.doing(g), g.get('active_entry')
@@ -198,7 +205,7 @@ def _heard(g, entry):
                and (name in (sprung.BACK_GAITS if back else sprung.FWD_GAITS) or name in SPIN_GAITS))
     return _Heard(entry, name, was, doing, spd, back=back, striding=striding, off=not striding and _off_stand(g, doing),
                   braked_back=braked in sprung.BACK_GAITS, same_way=same_way, goes_on=goes_on, ends=ends,
-                  at=g['t'] + TICK_S, sure=float(g.get('surety', 1.0)) >= SE2['surety_min'])
+                  at=_law_next(g), sure=float(g.get('surety', 1.0)) >= SE2['surety_min'])
 
 
 def _splices(g, _by, h):
