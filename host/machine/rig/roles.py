@@ -82,14 +82,14 @@ class Stream(Input):
 
     def collect(self, count=-1, timeout=None):
         """Start, read `count` within `timeout`, stop: one `Run`."""
-        began = time.time()
+        began = time.perf_counter()
         self.start()
         try:
             records = self.read(count, timeout)
             state = self.state()
         finally:
             self.stop()
-        return Run(records, state, time.time() - began)
+        return Run(records, state, time.perf_counter() - began)
 
 
 class Output(Endpoint):

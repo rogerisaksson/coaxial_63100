@@ -130,7 +130,7 @@ class Node(Endpoint):
 
     def clock(self):
         """(clock, sleep) for a Loop over this node: the wall's unless the node keeps its own."""
-        return time.monotonic, time.sleep
+        return time.perf_counter, time.sleep
 
     def close(self):
         pass
