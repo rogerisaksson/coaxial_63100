@@ -5,7 +5,12 @@ import threading
 import types
 
 from tools.dev.focus import chosen
+from tools.dev.job_limit import bounded
 from views_kit import Report
+
+#: How long a page's processes are waited for to end once its shell is gone, and its window's sizes to be told, by
+#: hand, s - in a relay's job what is left of its limit (`job_limit.bounded`).
+GONE_S, SIZES_S = 30.0, 60.0
 
 
 def test_unloader_renode_teardown_counts_and_messages(report):
@@ -302,10 +307,11 @@ def test_spares_are_taken_whole_and_none_left_behind(report):
     while late.process is None and thread.is_alive():
         time.sleep(0.01)
     late.stop()
-    thread.join(emu_monitor.READY_S)
+    joined = bounded(emu_monitor.READY_S)
+    thread.join(joined)
     report.check('a spare ended as it comes up stops there: nothing raised in its thread, no Renode left',
                  not raised and not thread.is_alive() and late.up.is_set() and not late.ok and renodes() == before,
-                 (raised, thread.is_alive(), late.ok, renodes() - before))
+                 (raised, thread.is_alive(), late.ok, renodes() - before, 'its thread waited %.0f s' % joined))
 
 
 #: A process that asks for each port of its line once told to, tells those granted and how many asks raised, and
@@ -433,17 +439,26 @@ def test_a_page_whose_terminal_is_gone_ends(report):
         child = int((shell.stdout or io.StringIO()).readline() or 0)
         page = [p for p in psutil.Process(shell.pid).children() if 'python' in p.name().lower()]
         shell.kill()
-    until = time.monotonic() + 30.0
+    waited = bounded(GONE_S)
+    until = time.monotonic() + waited
     while time.monotonic() < until and (psutil.pid_exists(child) or any(p.is_running() for p in page)):
         time.sleep(0.1)
     report.check('the shell gone, the page ended and the process it held with it', child and page and not
                  psutil.pid_exists(child) and not any(p.is_running() for p in page),
-                 (child, [p.pid for p in page], round(until - time.monotonic(), 1)))
+                 (child, [p.pid for p in page],
+                  '%.1f s left of the %.0f s waited' % (until - time.monotonic(), waited)))
     with tempfile.TemporaryDirectory() as folder:
         said = os.path.join(folder, 'said.txt')
         shown = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=0)
-        subprocess.run([sys.executable, '-X', 'utf8', '-c', _SIZES, said], creationflags=subprocess.CREATE_NEW_CONSOLE,
-                       startupinfo=shown, env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path)), timeout=60)
+        told = bounded(SIZES_S)
+        try:
+            subprocess.run([sys.executable, '-X', 'utf8', '-c', _SIZES, said],
+                           creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=shown,
+                           env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path)), timeout=told)
+        except subprocess.TimeoutExpired:
+            report.check("the window as os asks it, and the page's console's as rich's own", False,
+                         'no sizes told in the %.0f s waited' % told)
+            return
         with open(said, encoding='utf-8') as f:
             sizes = eval(f.read())    # the child's own repr of tuples of ints
     report.check("the window as os asks it, and the page's console's as rich's own",
