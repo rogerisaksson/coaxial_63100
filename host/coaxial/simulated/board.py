@@ -98,6 +98,7 @@ class SimulatedBoard:
         self.daq = SimulatedDaq()
         # One timebase, as the board has one.
         self.daq.clock = self.clock
+        self.daq.board = weakref.proxy(self)
         self.drive = SimulatedDrive()
         self.drive.board = weakref.proxy(self)
         # The load where it sits (LOAD_J): measured by a machine, never sent.
