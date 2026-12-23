@@ -12,7 +12,7 @@ import numpy as np
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from registry_merge_kit import test_a_thing_told_anew_under_another_id_stays_one_slot
-from registry_noise_kit import test_a_looks_depth_noise_told_on_its_tops, test_covers_joined_and_reached_in_c_as_in_numpy
+from registry_noise_kit import ROSTER as NOISE
 from machine import sown
 
 #: The draws' looks and their seed; the kinds they are of; the robot's door errand's seconds.
@@ -394,7 +394,7 @@ ROSTER = (test_c11_vision_and_way_bit_exact_parity, test_c11_shaped_ditch_and_sl
           test_the_robots_map_looks_in_c_as_in_numpy,
           test_the_robots_lodge_looks_in_c_as_in_numpy, test_a_looks_rows_patched_as_laid_whole,
           test_a_slot_taken_on_a_full_map_is_met_as_its_new_thing,
-          test_a_thing_told_anew_under_another_id_stays_one_slot)
+          test_a_thing_told_anew_under_another_id_stays_one_slot) + NOISE
 
 
 def main(argv=None):

@@ -117,3 +117,6 @@ def test_covers_joined_and_reached_in_c_as_in_numpy(report, _c=None):
                  '%d groups over %d sets, %s' % (groups, len(met), met))
     report.check("each layer's tops' reach in C as in numpy, bit for bit", all(reached) and cells_n > 0,
                  '%d cells over %d layers, %d apart' % (cells_n, len(reached), reached.count(False)))
+
+
+ROSTER = (test_a_looks_depth_noise_told_on_its_tops, test_covers_joined_and_reached_in_c_as_in_numpy)
