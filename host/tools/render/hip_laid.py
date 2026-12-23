@@ -92,6 +92,11 @@ CHIN_M, NOSE_M, JOG_SWELL = 0.020, 0.002, (0.128, 0.010)
 #: bore 54 MPa of 50 - and how far under the jog's top the bus goes into the knuckle's inner end, between its
 #: screws' two rows; m.
 PAD_M, ENTRY_M = 0.012, 0.025
+#: How far the knuckle stands in past its collar's inner edge, m: a voxel of section at its inner face, where the
+#: thigh's tube's seat hands the hip's loads across its layers. The knuckle's room all solid read 0.984 of the
+#: margin with none, 0.984 to 1.167 over 27 places of its grid a millimetre apart; 1 and 2 mm read 0.987 and 0.989
+#: at their worst places, 3 mm 1.079 (1.485 as laid).
+KNUCKLE_IN_M = 0.003
 #: The yoke's fins (`fin`): how far under the yaw drive's body's far end - under its guard - they stop, and from the
 #: cheeks' back ends ahead to z - 5.6 mm off the pelvis's yaw band at their inner front corners -; how long the
 #: block's ears lie on them, along the roll's axis; m.

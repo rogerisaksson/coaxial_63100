@@ -332,7 +332,7 @@ def thigh(stack, riser):
     (aft, fore), (ahead, up), (top, low) = hl.ARM_Z, hl.ARM_CUT, hl.JOG
     tube_r, bone = kc.stack()[3], kc.laid()['bone']
     collar, skirt = tube_r + sockets.knuckle_collar() + BOND_M, r_q + 1e-3 * kl.WALL
-    xi, start, chin = bone - collar, (hl.ARM_FROM, hl.ARM_NECK), collar + hl.NOSE_M
+    xi, start, chin = bone - collar - hl.KNUCKLE_IN_M, (hl.ARM_FROM, hl.ARM_NECK), collar + hl.NOSE_M
 
     def flat(points):                                    # (reach, w) to a slab's outline (y, z)
         return np.array([(-r, w) for r, w in points])
