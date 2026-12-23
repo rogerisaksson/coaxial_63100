@@ -16,11 +16,11 @@ import importlib
 import math
 import os
 import sys
-import time
 import traceback
 from contextlib import suppress
 
 from coaxial import Coaxial63100
+from coaxial.comm.hostclock import WALL
 from machine.rig.links import EMULATOR_URL
 from coaxial.errors import RigError
 from machine.process import apart
@@ -415,23 +415,25 @@ class Flying(apart.Apart):
                 told(*state['linking'])
         return [state for state in out if 'linking' not in state]
 
-    def first(self, wait_s=FIRST_S, told=None):
+    def first(self, wait_s=FIRST_S, told=None, clock=None):
         """The states said up to the first, waited for while the flight says its linking's steps (`told` share,
-        words), `wait_s` s of silence at the most."""
-        heard = time.monotonic()
+        words), `wait_s` s of silence at the most on `clock`'s seconds (`hostclock`: the wall's where none is given,
+        or a stand-in's told, `Told`)."""
+        clock = WALL if clock is None else clock
+        heard = clock.perf()
 
         def step(share, words):
             nonlocal heard
-            heard = time.monotonic()
+            heard = clock.perf()
             if told is not None:
                 told(share, words)
-        while time.monotonic() < heard + wait_s:
+        while clock.perf() < heard + wait_s:
             out = self.said(step)
             if out:
                 return out
             if not self.alive():
                 raise RuntimeError('the flight ended before saying a state')
-            time.sleep(LOOK_S)
+            clock.sleep(LOOK_S)
         raise RuntimeError('the flight went silent %.0f s while linking' % wait_s)
 
     def close(self, wait=1.0, heard=None, told=None):
