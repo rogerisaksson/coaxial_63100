@@ -52,6 +52,8 @@ ON_ARM: dict[str, tuple[str, str]] = {
     s.SETUP: ("two of setup's checks read every requirement as laid where the suite runs, and MuJoCo, cadquery and mcp "
               "are held off an arm64 Windows by their markers",
               "those three distributions' wheels for win_arm64, their markers gone"),
-    s.VECTORIZED: ("the table of what each compiler vectorises has no section for GCC 17 on an arm64 Windows",
-                   "that section laid on the runner (tools/cores/vectorized.py --json there, --take here)"),
+    s.VECTORIZED: ("Arm's GCC 17 builds no core for SVE2 there (\"sorry, unimplemented: stack probes for SVE "
+                   'frames\", wbc_gmo_touch.c), and the guard asks it for SVE2, its targets read by -fsyntax-only: '
+                   'the suite ends in vectorized.read (run 51302888991)',
+                   "the guard's targets asked as metal.builds asks, and the cores held as that machine builds them"),
 }

@@ -8,7 +8,7 @@ its reason and its way off the list (tests/test_spread.py); a suite's tolerance,
 keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm64 macOS (M1, GCC 15), each once.
 """
 from tools.dev.suites_named import (CHAIR_SEATED, CONTROLLER, DAQ_API, DOCKS, ERRANDS, FLOOR, HOTSWAP, LEAP, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_CORE, SE3_GRIP,
-                                    VECTORIZED, WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER,
+                                    WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER,
                                     VIEWS_KITTY, VIEWS_PLANE, VIEWS_STUTTERS)
 from tools.dev.suites_views import DRAWN
 from tools.dev.spread_left_windows import ON_ARM as WINARM_NOT_YET, ON_X86 as WINDOWS_NOT_YET
@@ -52,10 +52,6 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
                'red (the gate run on Python 3.12 there held it) - a parting of the robot\'s numerics',
                'a divergence trace of the arc on arm64 against x86-64, Python 3.14 (the numerics lane)'),
         VIEWS_BUILT: _ROOMS,
-        VECTORIZED: ("the table of what each compiler vectorises has no section for GCC 13 on aarch64, and two raster "
-                     'kernels (rt_thermal_rgb, rs_crt_degauss_grid) do not vectorise for SVE2',
-                     "that section laid on the runner (tools/cores/vectorized.py --json there, --take here), the two "
-                     'kernels made to vectorise there'),
     },
     MACOS: {
         **dict.fromkeys(DRAWN, _DRAWN),
