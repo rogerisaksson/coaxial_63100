@@ -49,7 +49,8 @@ def flown(job):
     kit = importlib.import_module('machine.aircraft.helicopter.kit')
     so3 = kit.SO3
     sphere, _pitch, card, _f = course.craft_setup(
-        frame, ways, kit.quick(frame.ATT_KP) * (so3['smooth_pole_base'] + so3['smooth_pole_boost']), laid_g, laid_m_s)
+        frame, ways, kit.quick(frame.ATT_KP) * (so3['smooth_pole_base'] + so3['smooth_pole_boost']), laid_g, laid_m_s,
+        slew=kit.slew(frame.ATT_KP))
     sky, core, law = craft.Sky(grounds.solids()), craft.Core(), aerokin.fresh()
     route, air = aerobatics.routine(card), weather.air(seed, kind)
     w_top = pull.held(pull.I_MAX, craft.ROTOR)

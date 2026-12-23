@@ -21,14 +21,14 @@ from machine.aircraft.helicopter.airframe import (BLADE_PITCH, BODY_CDA, CARD, C
                                                   ROTOR_DRAGS, ROTOR_TURNS, STUNTS, TAIL_DEG, TAIL_INERTIA, TAIL_M,
                                                   TAIL_R, W_TOP, rotor_thrust, drive_loads, mjcf,
                                                   row_from_payload)
-from machine.aircraft.helicopter.kit import SO3 as _SO3, quick as _quick
+from machine.aircraft.helicopter.kit import SO3 as _SO3, quick as _quick, slew as _slew
 from machine.aircraft.helicopter.law import Core
 from machine.aircraft.helicopter.sky import Sky
 
 #: Derived course acceleration sphere, axial inflow ceiling, dedicated card, and dynamic sphere.
 COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
     _af, _course.HELI_WAYS, _quick(_af.ATT_KP) * (_SO3['smooth_pole_base'] + _SO3['smooth_pole_boost']),
-    _course.HELI_WAYS_G)
+    _course.HELI_WAYS_G, slew=_slew(_af.ATT_KP))
 
 #: The helicopter's sweep along the runway (`sweep.opened`: no faster than its dive's ceiling, its trips, its
 #: figures - the leg in the order flown, m into it, seconds, the row's fields -, the height of its legs out): two

@@ -281,6 +281,14 @@ def quick(kp):
     return math.sqrt(kp / SO3['smooth_kp'])
 
 
+def slew(kp):
+    """(the most rate, rad/s, and acceleration, rad/s^2) the smooth target turns its axis at on an attitude loop of
+    stiffness `kp`, its pace's boost whole (`smooth_target`): the axis's real turn a course plans on."""
+    q = quick(kp)
+    return q * (SO3['smooth_wmax_base'] + SO3['smooth_wmax_boost']), q * q * (
+        SO3['smooth_amax_base'] + SO3['smooth_amax_boost'])
+
+
 def smooth_target(core, want_up, sign, yaw, rate, pace, dt):
     r0 = align_axis((0.0, sign, 0.0), want_up, mat_mul(rot_y(yaw), rot_x(core.flip_ang)))
     if core.r_prev is None or dt <= 1e-6:

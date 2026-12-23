@@ -40,10 +40,11 @@ ORNI_WAYS = ((3.8, 0.988, -0.05, -0.05), (-20.5, 1.163, 0.23, 0.02), (-8.8, 1.03
              (3.1, 1.041, 0.04, 0.20))
 
 
-def swing_of(kp, kd):
-    """How long a pull takes from one side to the other at the fastest, s: half a turn of an
-    attitude loop `(kp, kd)`, where its step stands at the far side."""
-    return math.pi / math.sqrt(max(0.5 * kp, kp - 0.25 * kd * kd))
+def reversal(most_w, most_a):
+    """How long a pull takes from one side to the other at the fastest, s: its axis turned half a
+    turn at the most rate its slew turns it at, `most_w`, rad/s, sped up to it and braked from it
+    at its most, `most_a`, rad/s^2."""
+    return math.pi / most_w + most_w / most_a
 
 
 def lag_of(kp, kd, smooth_pole=0.0):

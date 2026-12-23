@@ -37,8 +37,8 @@ HELI_WAYS_G, ORNI_WAYS_G = _cl.HELI_WAYS_G, _cl.ORNI_WAYS_G
 #: braked for BRAKE and sped out of GO of what is left along its way, the air through the discs
 #: taking their thrust (`quad.inflow`), the slope and the drag theirs; braked to the quad's finish
 #: on STOP of it; the sphere comes down to what they have in EASE_S and back in twice that; bends
-#: braked for AHEAD_M ahead; a bend's pull swings from one side to the other in its tilt's own
-#: swing at the fastest (`swing`); the sphere FLOOR of gravity at the least. On a circle of 0.249
+#: braked for AHEAD_M ahead; a bend's pull swings from one side to the other no faster than its
+#: axis's slew reverses (`swing`); the sphere FLOOR of gravity at the least. On a circle of 0.249
 #: of the quad's pull along the floor, a crest no faster than 0.511 g let it fall and 0.30 of the
 #: pull along its way, the 16x14s lapped in 19.6 and 19.2 s, 15.2 m/s at the most, never sped down
 #: past -8.8 m/s^2. Searched raw over boards, winds, sizes and heat: 13.8 and 14.0, on four boards
@@ -176,10 +176,11 @@ def trailed(dt):
 
 
 def swing():
-    """How long a pull takes from one side to the other at the fastest, s: half a turn of the
-    tilt's own loop, where its step stands at the far side. Searched, 0.36 s; at 0.18 every
-    flight whole, at 0.15 a gate's frame 0.17 m past its margin."""
-    return _cl.swing_of(aerokin.TILT_K, aerokin.TILT_D)
+    """How long a pull takes from one side to the other at the fastest, s: the force vector's
+    slew reversed (`course_line.reversal`, FORCE_W and FORCE_A). On the tilt loop's half turn,
+    0.26 s, the plan swung the seam's pull over the crest in 0.11 s where the axis took 0.4 s to
+    turn over, and at 5.6 g the quad struck gate 0's top."""
+    return _cl.reversal(aerokin.FORCE_W, aerokin.FORCE_A)
 
 
 _on, nearest = _cl.on, _cl.nearest
@@ -244,11 +245,13 @@ def craft_sphere(craft, have=None, laid_g=math.inf):
     return _cl.craft_sphere(craft, FLOOR, have, laid_g)
 
 
-def craft_card(ways, kp, kd, drag, pitch, smooth_pole=0.0):
+def craft_card(ways, kp, kd, drag, pitch, smooth_pole=0.0, *, slew):
     """Course flight card for a craft on its own laid crossings `ways`, attitude loop `(kp, kd)`,
-    parasitic drag factor `drag` (1/m), axial inflow ceiling `pitch` (m/s), and SO(3) prefilter
-    pole `smooth_pole` (rad/s). The lap runs on the full sphere passed in `seen['pull']`."""
-    swing_s = _cl.swing_of(kp, kd)
+    parasitic drag factor `drag` (1/m), axial inflow ceiling `pitch` (m/s), SO(3) prefilter
+    pole `smooth_pole` (rad/s) and its axis's slew `slew`, (rad/s, rad/s^2): a bend's pull swung
+    no faster than that reverses it (`course_line.reversal`). The lap runs on the full sphere
+    passed in `seen['pull']`."""
+    swing_s = _cl.reversal(*slew)
     lag = _cl.lag_of(kp, kd, smooth_pole)
 
     def giver(route, now):
@@ -257,13 +260,14 @@ def craft_card(ways, kp, kd, drag, pitch, smooth_pole=0.0):
     return _card(carrying(giver, ways=ways))
 
 
-def craft_setup(craft, ways, smooth_pole=0.0, laid_g=math.inf, laid_m_s=math.inf):
+def craft_setup(craft, ways, smooth_pole=0.0, laid_g=math.inf, laid_m_s=math.inf, *, slew):
     """`(COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere)` for a decoupled craft
-    airframe `craft` on its dedicated crossings `ways` and SO(3) prefilter `smooth_pole`."""
+    airframe `craft` on its dedicated crossings `ways`, SO(3) prefilter `smooth_pole` and axis
+    slew `slew` (`craft_card`)."""
     cda = getattr(craft, 'wing_cda', lambda: craft.BODY_CDA)()
     pitch = min(craft.inflow_v0(craft.GOV_RAD_S * craft.STUNT_BOOST), laid_m_s)
     card = craft_card(ways, craft.ATT_KP, craft.ATT_KD,
-                      0.5 * craft.RHO * cda / craft.MASS_KG, pitch, smooth_pole)
+                      0.5 * craft.RHO * cda / craft.MASS_KG, pitch, smooth_pole, slew=slew)
     return craft_sphere(craft, None, laid_g), pitch, card, lambda have=None: craft_sphere(craft, have, laid_g)
 
 
@@ -329,8 +333,8 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0, swing_s=-1.0, *, drag=-1.
     ahead (`trailed`), no faster than `most_m_s`, its spot kept on the line - the air none of its
     own. The quad's `laps` flown -
     spent, the one it is on - it stands where the line starts, `word`. Where the line's turn
-    swings, no faster than the bend's pull goes from one side to the other in the craft's tilt's
-    swing (`swing_s`): v^3 a metre of swing is the pull's change a second. No clause: a choice is
+    swings, no faster than the bend's pull goes from one side to the other in the time the craft's
+    axis takes to reverse (`swing_s`): v^3 a metre of swing is the pull's change a second. No clause: a choice is
     a number of 0 or 1, a bound a least or a most."""
     lap = _lap_of(route, laps)
     seen = route.get('seen', {})
