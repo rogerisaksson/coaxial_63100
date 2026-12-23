@@ -6,6 +6,7 @@ import sys
 import time
 
 from tools import HOST, REPO
+from tools.dev.job_limit import bounded
 from tools.dev.typed_at import Typed
 from tools.setup import front, page, pictures, ran, rolling, said
 from tools.setup.console import SIZE, Sheet
@@ -33,8 +34,14 @@ SCRIPT = '''
 -- next --------------------------------------------------------
   1. lay it by hand
 '''.strip('\n').splitlines()
-#: The page's window in the pseudo-terminal; how long each of its answers may take, s.
+#: The page's window in the pseudo-terminal; how long each of its answers may take by hand, s - in a relay's job what is
+#: left of its limit (`job_limit.bounded`): seven answers of 60 s ran past the relay's 300.
 WINDOW, ANSWER_S = (100, 30), 60
+#: A program that takes too long (`ran.heard`), itself and what it begins 60 s long: the expiry it is given first, s,
+#: twice that again where it was ended before its first word - a loaded host's start and Popen past 2 s lost its "on" -
+#: up to WITHIN_MOST_S; how long past its expiry it may take to end with what it began, s, never its 60: held open by
+#: what it began, the program's words would end at its child's end.
+WITHIN_S, WITHIN_MOST_S, ENDED_S = 2.0, 16.0, 28.0
 #: The page run on a setup of words: three rows begun at once, and after a while all laid or the first failed.
 PLAYED = r'''
 import sys
@@ -162,15 +169,29 @@ def _played(code, lasts=1.0):
     return Typed((sys.executable, '-X', 'utf8', '-c', PLAYED % HOST, str(code), str(lasts)), HOST, WINDOW)
 
 
+def _answer(run, words, since=0):
+    """The first of `words` the page `run` writes from the byte `since` on, waited for ANSWER_S by hand (`bounded`);
+    where none came, what was waited for and how long."""
+    bound = bounded(ANSWER_S)
+    return run.until(words, bound, since) or 'no %s in the %.0f s waited' % (' or '.join(words), bound)
+
+
+def _ended(run):
+    """The page `run`'s exit code, waited for ANSWER_S by hand (`bounded`); where it runs on, how long it was waited."""
+    bound = bounded(ANSWER_S)
+    code = run.ended(bound)
+    return 'running past the %.0f s waited' % bound if code is None else code
+
+
 def test_the_page_answers_as_a_person_types(report):
     """INSTALL on a terminal: three rows laid at once and the terminal opened; a setup not whole said and tried again; Q."""
     run = _played(0)
     try:
-        came = run.until(('INSTALL',), ANSWER_S)
+        came = _answer(run, ('INSTALL',))
         began = len(run.wrote)
         run.type('\r')
-        rolled = [run.until((name,), ANSWER_S, began) for name in ('widget', 'gadget', 'gizmo', '50%')]
-        whole, code = run.until(('READY',), ANSWER_S, began), run.ended(ANSWER_S)
+        rolled = [_answer(run, (name,), began) for name in ('widget', 'gadget', 'gizmo', '50%')]
+        whole, code = _answer(run, ('READY',), began), _ended(run)
     finally:
         run.close()
     report.check('Enter on INSTALL: the three rows, one with how far it is, READY, and the page leaves for the terminal',
@@ -178,33 +199,35 @@ def test_the_page_answers_as_a_person_types(report):
                  (came, rolled, whole, code))
     run = _played(1)
     try:
-        run.until(('INSTALL',), ANSWER_S)
+        _answer(run, ('INSTALL',))
         run.type('i')
-        first = run.until(('NOT WHOLE',), ANSWER_S)
-        broke, began = run.until(('it broke',), ANSWER_S), len(run.wrote)
+        first = _answer(run, ('NOT WHOLE',))
+        broke, began = _answer(run, ('it broke',)), len(run.wrote)
         run.type('r')
-        again = run.until(('INSTALLING',), ANSWER_S, began)
-        run.until(('NOT WHOLE',), ANSWER_S, began)
+        again = _answer(run, ('INSTALLING',), began)
+        _answer(run, ('NOT WHOLE',), began)
         run.type('q')
-        code = run.ended(ANSWER_S)
+        code = _ended(run)
     finally:
         run.close()
     report.check('not whole: said with why, R tries again, Q leaves', (first, broke, again, code) ==
                  ('NOT WHOLE', 'it broke', 'INSTALLING', page.QUIT), (first, broke, again, code))
     run = _played(0, 600)
     try:
-        run.until(('INSTALL',), ANSWER_S)
+        _answer(run, ('INSTALL',))
         run.type('i')
-        run.until(('widget',), ANSWER_S)
-        began = time.monotonic()
+        _answer(run, ('widget',))
+        began, since = time.monotonic(), len(run.wrote)
         run.type('q')
-        warned = run.until(('Q AGAIN',), ANSWER_S)
+        warned = _answer(run, ('Q AGAIN',))
         run.type('q')
-        code = run.ended(ANSWER_S)
+        code = _ended(run)
     finally:
         run.close()
+    # under way: its 600 s setup never told ended - READY or NOT WHOLE -, where an answer of the page's waited for less
+    told = [word for word in ('READY', 'NOT WHOLE') if word in run.shown(since)]
     report.check('Q twice stops a setup under way, the first time told so', (warned, code) == ('Q AGAIN', page.QUIT)
-                 and time.monotonic() - began < ANSWER_S, (warned, code))
+                 and not told, (warned, code, told, 'left %.1f s after its first Q' % (time.monotonic() - began)))
 
 
 def test_no_one_there_is_told_what_to_run(report):
@@ -217,7 +240,13 @@ def test_no_one_there_is_told_what_to_run(report):
     report.check("a program's exit and its last word", (code, ran.last(words)) == (3, 'b'), (code, words))
     begets = ('import subprocess, sys, time; subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]); '
               'print("on", flush=True); time.sleep(60)')
-    began = time.monotonic()
-    code, words = ran.heard([sys.executable, '-c', begets], said=False, within=2.0)
+    tried, within = [], WITHIN_S
+    while True:
+        began = time.monotonic()
+        code, words = ran.heard([sys.executable, '-c', begets], said=False, within=within)
+        tried.append((within, code, words, round(time.monotonic() - began, 1)))
+        if 'on' in words or within >= WITHIN_MOST_S:
+            break
+        within *= 2.0
     report.check('a program that takes too long is ended with what it began', code != 0 and 'on' in words
-                 and time.monotonic() - began < 30, (code, words, time.monotonic() - began))
+                 and tried[-1][3] < within + ENDED_S, tried)
