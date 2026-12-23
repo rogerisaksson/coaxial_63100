@@ -24,13 +24,15 @@ WINDOW = 6.0
 
 
 def round_trips(rig, window=WINDOW):
-    """Modbus request/reply per second, on the cheapest call there is - its first, cold, out of the window."""
+    """Modbus request/reply per second, on the cheapest call there is - its first, cold, out of the window - timed by
+    time.perf_counter: time.time steps 15.6 ms on Windows before Python 3.13, and a selftest's 10 ms window could end
+    before its first call."""
     try:
         rig.board.afe.is_on()
     except (NoReplyError, RigError):
         pass
-    done, quiet, end = 0, 0, time.time() + window
-    while time.time() < end:
+    done, quiet, end = 0, 0, time.perf_counter() + window
+    while time.perf_counter() < end:
         try:
             rig.board.afe.is_on()
             done += 1
@@ -40,11 +42,12 @@ def round_trips(rig, window=WINDOW):
 
 
 def per_second(rig, read, seconds=WINDOW):
-    """Rate of a monotonic counter the board keeps."""
+    """Rate of a monotonic counter the board keeps, timed by time.perf_counter: on time.time's 15.6 ms steps a 10 ms
+    sleep could read no time, a rate over none."""
     first = read()
-    t0 = time.time()
+    t0 = time.perf_counter()
     time.sleep(seconds)
-    return (read() - first) / (time.time() - t0)
+    return (read() - first) / (time.perf_counter() - t0)
 
 
 def measure(rig, window=WINDOW):
