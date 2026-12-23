@@ -2,7 +2,8 @@
 """A suite probed on a GitHub runner, probe.yml's: its runs laid, bounded, told as they come, counted.
 
     python3 tools/dev/probed.py laid RUNNER PROBE JOBS RUNS      # KEY=value lines: probe.yml's side job's outputs
-    python -X utf8 tools/dev/probed.py run FILE RUNS WARM COLD --on WORDS [--built KEY] [--meshes KEY] [--trace PATH]
+    python -X utf8 tools/dev/probed.py run FILE RUNS WARM COLD --on WORDS [--key KEY --built KEY --meshes KEY]
+                                                                          [--trace PATH]
 
 A run is the relay on the suite alone, each of its jobs to its end (RELAY): its output in the log as it comes, a line
 at its start and at its end - which run of how many, its tally, its seconds. A run's bound is the relay's own rule
@@ -11,7 +12,7 @@ GitHub gives there often): WARM of what the platform's table holds; COLD, the fi
 robot's C was carried (--built) or none of its meshes (--meshes), of the most a whole run from a fresh checkout has
 cost (tests/work.json). The seconds a compiler of the run's tree is at work are left out of the bound, so a cold
 build is never what stops a run. A run past its bound has every Python interpreter of its tree say its threads'
-stacks (`said`), then is ended. A run ended so, crashed, cut or red on a check is red; one red run fails the job, the
+stacks (`say`), then is ended (`ended`). A run ended so, crashed, cut or red on a check is red; one red run fails the job, the
 rate in its notice. The job's own time is the machine's start, its setup's cold start and every run's bound
 (`minutes`).
 """
