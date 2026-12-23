@@ -1,5 +1,6 @@
 """What the controller's suite shares: a rotor and a clock stood in, a speed read, a refusal heard."""
 import random
+import threading
 
 from machine.errors import MachineError
 from machine.rig.controller import Feedback, Loop
@@ -53,6 +54,41 @@ class Clock:
         for _ in range(int(round(seconds / DT))):
             self.rotor.advance(DT)
             self.t += DT
+
+
+class Lockstep:
+
+    """Seconds that `sleepers` threads share - a loop's and its paced parts' - passed only while every one of them
+    sleeps, to the earliest wake: each wakes at its own time, so each keeps its own rate in them whatever the host
+    lets it run. On the wall's a loaded 2-core runner stepped a 400 Hz part 21 times in a 20 Hz loop's 6 passes."""
+
+    def __init__(self, sleepers):
+        self.t, self.sleepers, self._wakes, self._free = 0.0, sleepers, {}, False
+        self._cond = threading.Condition()
+
+    def __call__(self):
+        with self._cond:
+            return self.t
+
+    def sleep(self, seconds):
+        """`seconds` slept in step: on to the earliest wake once every sleeper sleeps; at once once let go."""
+        me = threading.get_ident()
+        with self._cond:
+            self._wakes[me] = self.t + seconds
+            while not self._free and self._wakes[me] > self.t:
+                due = min(self._wakes.values())
+                if len(self._wakes) == self.sleepers and due > self.t:
+                    self.t = due
+                    self._cond.notify_all()
+                else:
+                    self._cond.wait()
+            del self._wakes[me]
+
+    def let_go(self):
+        """Every sleep ended, now and from now: a sleeper that stopped sleeping in step holds no other."""
+        with self._cond:
+            self._free = True
+            self._cond.notify_all()
 
 
 def refused(report, name, call, word):

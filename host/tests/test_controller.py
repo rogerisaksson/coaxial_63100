@@ -19,7 +19,7 @@ from machine.rig.roles import Estimator, Regulator
 from machine.rig.sequencer import Sequencer
 from machine.rig.wiring import diagram, feedback
 from gynoid_kit import Report
-from controller_kit import B, DT, J, KT, Clock, refused, Rotor, served, speed, spread
+from controller_kit import B, DT, J, KT, Clock, Lockstep, refused, Rotor, served, speed, spread
 from controller_machine_kit import (
     test_a_model_streams_and_is_woken, test_a_model_writes_lines,
     test_fitment_by_measurement, test_live_from_a_stream,
@@ -335,15 +335,21 @@ class Counted(Estimator):
 
 
 def test_a_paced_part_keeps_its_own_rate(report):
+    """The paced part's steps and the loop's passes in the seconds the two share in step (`Lockstep`): each its own
+    rate's, whatever the host lets either thread run."""
     rotor = Rotor(noise=0.0)
     counted = Counted()
+    clock = Lockstep(2)
     loop = speed(rotor, PI(1e-3, 0.0, 1.0),
-                 Paced(counted, hz=400, feed=lambda: {'measured': rotor.state()['w']}),
-                 rate_hz=20)
+                 Paced(counted, hz=400, feed=lambda: {'measured': rotor.state()['w']}, clock=clock,
+                       sleep=clock.sleep),
+                 rate_hz=20, clock=clock, sleep=clock.sleep)
     loop.write(w_target=10.0)
     rows = loop.run(0.4)
+    steps = counted.n
     report.check('an estimator at 400 Hz steps many times a 20 Hz pass',
-                 counted.n > 4 * len(rows), '%d steps, %d passes' % (counted.n, len(rows)))
+                 steps > 4 * len(rows), '%d steps, %d passes in %.3f s' % (steps, len(rows), clock()))
+    clock.let_go()
     loop.off()
     stopped = counted.n
     time.sleep(0.05)
