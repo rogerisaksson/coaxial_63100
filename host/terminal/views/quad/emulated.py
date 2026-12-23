@@ -83,11 +83,16 @@ class Mirrored:
     limb's are (`terminal.boards.EmulatedLimb`): the flight never waits on a UART, a write on
     Renode a tenth of a second. `asked` hands the thread the rotors' latest asks; the thread
     writes each board its rotor's speed in turn, at the pace the bus answers, a cut rotor's board
-    left on its last. A write lost is the next round's; a whole round lost ends the thread."""
+    left on its last. A write lost is the next round's; a whole round lost, or the FuSa watchdog's
+    time without an ask once one came, turns every board's drive off and ends the thread, `shutdown`
+    saying why."""
 
-    def __init__(self, rigs):
+    #: Why the boards' drives were turned off, in words; None while they are asked.
+    shutdown = None
+
+    def __init__(self, rigs, watchdog_s=fusa_bridge.DEFAULT_NODE_WATCHDOG_S):
         self.rigs, self.lost, self._asks = list(rigs), 0, ()
-        self.fusa = fusa_bridge.for_rotors(len(self.rigs))
+        self.fusa = fusa_bridge.for_rotors(len(self.rigs), watchdog_s=watchdog_s)
         self._asked, self._stop = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
@@ -99,22 +104,26 @@ class Mirrored:
         self._asked.set()
 
     def _disarm(self):
+        """Every board's loop, drive and gates off, each tried whatever the one before it raised."""
         for rig in self.rigs:
-            with suppress(*LINK_FAULTS):
-                rig.board.ctrl.off()
-                rig.board.drive.off()
-                rig.gates.off()
+            for off in (rig.board.ctrl.off, rig.board.drive.off, rig.gates.off):
+                with suppress(*LINK_FAULTS):
+                    off()
 
     def _run(self):
         lost = 0
-        while self._asked.wait() and not self._stop.is_set() and lost < len(self.rigs):
+        while not self._stop.is_set() and lost < len(self.rigs):
+            self._asked.wait(self.fusa.left_s() if self._asks else None)
             self._asked.clear()
+            if self._stop.is_set():
+                break
             dt = self.fusa.wall_dt()
             asks = self._asks
             if not asks:
                 continue
             targets = [float(asks[i][0]) if i < len(asks) else 0.0 for i in range(len(self.rigs))]
             if self.fusa.step(dt, targets, bus_stale=lost):
+                self.shutdown = 'rotors: FuSa STO (%s), drives off' % self.fusa.why()
                 self._disarm()
                 return
             for i, (rig, (_ask, cut)) in enumerate(zip(self.rigs, asks)):
@@ -127,6 +136,9 @@ class Mirrored:
                     lost = 0
                 except LINK_FAULTS:
                     self.lost, lost = self.lost + 1, lost + 1
+        if lost:
+            self.shutdown = 'rotors: %d writes lost in a row, a round of the boards: drives off' % lost
+            self._disarm()
 
     def close(self):
         """The thread stopped, its write in flight done or MIRROR_JOIN_S waited."""

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 
+from fusta_faults_kit import TESTS as FAULTS
 from fusta_fusa_kit import test_fusta_emu_boot_gap_no_false_sto_livelock, test_fusta_server_emu_and_fusa_clamp
 from fusta_livelock_kit import (
     test_emulated_limb_and_mirror_nonblocking_and_serialized,
@@ -350,7 +351,7 @@ ROSTER = (test_fusta_ethernet_and_saved_ip_dialog, test_node_topology_single_boa
           test_fusta_server_emu_and_fusa_clamp, test_fusta_emu_boot_gap_no_false_sto_livelock,
           test_fusta_paced_closed_loop_never_pins_at_lead,
           test_emulated_limb_and_mirror_nonblocking_and_serialized,
-          test_fusa_realtime_loops_structural_guard)
+          test_fusa_realtime_loops_structural_guard) + FAULTS
 
 
 def main(argv=None):
