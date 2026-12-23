@@ -5,7 +5,8 @@
 
     runtime()                       # VS Code's own program and packages where it is installed, else node and PINNED's
     fetched()                       # PINNED's packages from their registry into KEPT, each held to its digest
-    Xterm(size, answer, runtime)    # .write(bytes), .resize(size), .seen() the screen (tools/dev/xterm_read.js)
+    Xterm(size, answer, runtime)    # .write(bytes), .resize(size), .seen() the screen, .held(cells, size) a frame's
+                                    # own cells against it (tools/dev/xterm_read.js)
 
 Standard library alone.
 """
@@ -122,14 +123,14 @@ class Xterm:
         self._hearer.start()
 
     def _hear(self, answer):
-        """xterm.js' lines till its side closes: an answer handed on, a screen kept for `seen`."""
+        """xterm.js' lines till its side closes: an answer handed on, a screen or a frame held kept for `seen`, `held`."""
         assert self._run.stdout is not None
         for line in self._run.stdout:
             told = json.loads(line)
             if 'reply' in told:
                 answer(base64.b64decode(told['reply']).decode('utf-8'))
             else:
-                self._seen.put(told['seen'])
+                self._seen.put(told)
 
     def _step(self, step):
         assert self._run.stdin is not None
@@ -145,9 +146,17 @@ class Xterm:
         self._step({'size': list(size)})
 
     def seen(self):
-        """The screen once all written before is parsed: {'buffer', 'modes', 'kitty', 'size', 'lines', 'edge', 'widths'}."""
+        """The screen once all written before is parsed: {'buffer', 'modes', 'kitty', 'size', 'lines', 'edge', 'widths',
+        'normal'} - the normal screen's lines kept and the cursor's place among them, shown or not."""
         self._step({'seen': 1})
-        return self._seen.get(timeout=SEEN_S)
+        return self._seen.get(timeout=SEEN_S)['seen']
+
+    def held(self, cells, size):
+        """A frame's own cells (`terminal.ui.tty_cells.model`'s bytes, its `size`) held against the screen once all
+        written before is parsed: {'size', 'window', 'stale', 'erased', 'looks'}, each of the last three (how many cells,
+        the first three told)."""
+        self._step({'cells': base64.b64encode(cells).decode('ascii'), 'size': list(size)})
+        return self._seen.get(timeout=SEEN_S)['held']
 
     def close(self):
         """xterm.js ended: at its input's end by itself, killed where it does not."""

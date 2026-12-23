@@ -204,11 +204,13 @@ def _played(frame, seconds):
 
 
 def on():
-    """What the console shows kept on the alternate screen; the tube opens on the first frame drawn."""
+    """What the console shows kept on the alternate screen, held there till `off` (`window.HELD`); the tube opens on
+    the first frame drawn."""
     OPENING[0] = seen()
     width, height = window.shown()
     sys.stdout.write(ALT + HIDE + HOME + '\n'.join(_grey(OPENING[0], width, height)))
     sys.stdout.flush()
+    window.HELD[0] = True
 
 
 def opening(lines):
@@ -226,3 +228,4 @@ def off(lines):
     finally:
         sys.stdout.write(MAIN + SHOW)
         sys.stdout.flush()
+        window.HELD[0] = False

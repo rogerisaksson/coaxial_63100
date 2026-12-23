@@ -8,7 +8,7 @@ twin's (`chrome.graded`, `tty_out.encode_rows`), for the same screen. The planes
 a window resized, or the styles let go, is sent whole."""
 from rich.style import Style
 
-from terminal.ui import chrome, chrome_row, crt_retro, phosphor, tty_out
+from terminal.ui import chrome, chrome_row, crt_retro, phosphor, tty_cells, tty_out
 from tools.cores import raster_tty
 
 #: A source style's keys: its vignette band (0..2) by two and its row's parity (quick_tty.c's TTY_KINDS).
@@ -39,7 +39,7 @@ class Plane:
 
     def __init__(self):
         from coaxial.model.blocks import numpy as np
-        self.dims = self.cs = self.twin_rows = None
+        self.dims = self.cs = self.twin_rows = self.laid = None
         self.out, self.bare = np.empty(0, np.uint8), Style()
         self._looks_let_go()
 
@@ -69,8 +69,10 @@ class Plane:
         self.held = self.twin_rows = None
 
     def payload(self, console, crt, diff) -> bytes:
-        """`crt`'s frame for `console` as UTF-8: its changes against the frame before where `diff`, whole else."""
+        """`crt`'s frame for `console` as UTF-8: its changes against the frame before where `diff`, whole else; its
+        rows and profile kept as `laid` where a judge asks for its cells (`tty_cells.traced`)."""
         rows, prof = crt.laid(console, console.options)
+        self.laid = (rows, prof) if tty_cells.traced() else None
         return self.frame(console, rows, prof, diff)
 
     def frame(self, console, rows, prof, diff) -> bytes:

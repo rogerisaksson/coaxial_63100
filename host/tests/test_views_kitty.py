@@ -1,6 +1,8 @@
 """A POSIX terminal's keys under the kitty keyboard protocol (`terminal.ui.kitty`, `console.Keys`). Pressed,
 repeated and let go as VS Code's xterm.js tells them, the reader's keys as a tty types them; the front page as
-xterm.js itself shows it (`tools.dev.xterm_read`)."""
+xterm.js itself shows it (`tools.dev.xterm_read`), held to each frame's own cells (`terminal.ui.tty_cells`), the
+shell's screen under it untouched while the tube holds the alternate screen (`terminal.ui.window.HELD`)."""
+import io
 import os
 import sys
 import time
@@ -149,6 +151,60 @@ def test_the_front_page_is_left_whole(report):
                  [said for _o, _c, said in left])
 
 
+def test_the_tube_holds_the_alternate_screen(report):
+    """While the tube holds the alternate screen (`window.HELD`, from `tube.on` to `tube.off`) a page's Live writes no
+    switch of the screen, its console told the switch all the same: each page's Live left it, and its lines after its
+    frame went onto the shell's screen. A console the tube does not hold switches as rich does, there and back."""
+    from rich.live import Live
+    from terminal.ui import window
+    said = {}
+    for held in (True, False):
+        out = io.StringIO()
+        console = window.Staged(file=out, force_terminal=True, width=40, height=10, legacy_windows=False)
+        was, window.HELD[0] = window.HELD[0], held
+        try:
+            with Live(console=console, screen=True, auto_refresh=False, transient=True):
+                inside = console.is_alt_screen
+        finally:
+            window.HELD[0] = was
+        said[held] = (inside, console.is_alt_screen, out.getvalue().count('\x1b[?1049'))
+    report.check('held: no switch written, the console told it; not held: rich\'s two',
+                 said == {True: (True, False, 0), False: (True, False, 2)}, said)
+
+
+def test_a_frames_cells_are_kept_as_it_is_written(report):
+    """A frame's cells (`tty_cells.model`): rich's own rendering of its rows' segments, each in its style from none,
+    rows apart by CR LF; kept by the writer's trace before the frame's bytes go out, marked writing, and marked written
+    after them - as the judge reads them back (`xterm_read._record`): written or not, the process, the size, the cells.
+    A frame with no cells beside it keeps none."""
+    import tempfile
+    from rich.color import ColorSystem
+    from rich.segment import Segment
+    from rich.style import Style
+    from terminal.ui import tty_cells
+    from tools.dev import xterm_read
+    lines = [[Segment('ab', Style(color='#102030', bgcolor='#405060')), Segment('  ')], [Segment('cd', Style(bold=True))]]
+    cells = tty_cells.model(ColorSystem.TRUECOLOR, lines)
+    report.check('the cells: each segment in its own style from none, rows apart by CR LF',
+                 cells == b'\x1b[H\x1b[38;2;16;32;48;48;2;64;80;96mab\x1b[0m  \r\n\x1b[1mcd\x1b[0m', cells)
+    told = tty_cells.Told(('frame', None))
+    told.cells = (cells, 4, 2)
+    with tempfile.TemporaryDirectory() as kept:
+        path = os.path.join(kept, 'cells.bin')
+        trace = tty_cells.Trace(path)
+        try:
+            bare, kept_whole = trace.writing(('frame', None)), trace.writing(told)
+            writing = xterm_read._record(path)
+            trace.written()
+            written = xterm_read._record(path)
+        finally:
+            trace.close()
+    pid = os.getpid()
+    report.check('kept before the bytes, marked writing; marked written after them; none for a frame without cells',
+                 (bare, kept_whole, writing, written) == (False, True, (False, pid, (4, 2), cells), (True, pid, (4, 2), cells)),
+                 (bare, kept_whole, writing, written))
+
+
 def test_xterm_js_shows_the_front_page_whole(report):
     """The front page on a terminal of its own, read by the xterm.js VS Code draws with (`xterm_read.judged`): the
     alternate screen taken and given back, each glyph the cells counted for it, Braille drawn, a dragged window
@@ -166,6 +222,8 @@ def test_xterm_js_shows_the_front_page_whole(report):
 
 ROSTER = (
     test_the_front_page_is_left_whole,
+    test_the_tube_holds_the_alternate_screen,
+    test_a_frames_cells_are_kept_as_it_is_written,
     test_xterm_js_shows_the_front_page_whole,
     test_the_protocol_reads_as_a_tty_types,
     test_held_keys_are_the_ones_pressed,

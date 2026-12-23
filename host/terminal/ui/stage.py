@@ -39,7 +39,7 @@ from rich.text import Text
 from coaxial.comm import broker
 from machine.rig.links import NATIVE_URL
 from machine.process import placed
-from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_out, tty_plane
+from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_cells, tty_out, tty_plane
 from tools.setup.console import UTF8_PAGE
 from terminal.ui.window import Staged
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
@@ -182,7 +182,8 @@ class Tube:
         payload = self._plane.payload(console, LAST[0], self._hold_diff and self._prev_size == size)
         self._prev_size = size
         payload = tty_out.wrap_sync(payload, self._hold_sync)
-        prepared = tty_out.prepare_write(console, payload, direct_tty=self._hold_sync)
+        prepared = tty_cells.told(tty_out.prepare_write(console, payload, direct_tty=self._hold_sync), console,
+                                  self._plane.laid)
         if self._held:
             self._ready = prepared
         else:                   # a frame no beat holds is written as it is drawn, after those before
