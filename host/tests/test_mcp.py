@@ -6,7 +6,12 @@ import subprocess
 import sys
 import time
 
+from tools.dev.job_limit import bounded
+
 PROTOCOL_VERSION = '2024-11-05'
+#: How long the AFE's banner is waited for once it is off, by hand, s - in a relay's job what is left of its limit
+#: (`job_limit.bounded`).
+AFE_OFF_S = 8.0
 
 
 def approx_tokens(text):
@@ -260,15 +265,17 @@ def error_paths(server, report):
 
     # Not refused: labelled.
     server.tool('afe_power', {'action': 'off'})
-    deadline = time.time() + 8.0
+    waited = bounded(AFE_OFF_S)
+    deadline = time.monotonic() + waited
     while True:
         text = server.tool('analog_read')
-        if text.startswith('AFE OFF') or time.time() > deadline:
+        if text.startswith('AFE OFF') or time.monotonic() > deadline:
             break
         time.sleep(0.25)
     report.check('AFE off is labelled, not refused',
                  not text.startswith('ERR') and text.startswith('AFE OFF'),
-                 '%d tok  %s' % (approx_tokens(text), text[:56]))
+                 '%d tok  %s%s' % (approx_tokens(text), text[:56],
+                                   '' if text.startswith('AFE OFF') else ' - in the %.0f s waited' % waited))
     report.check('and the codes are actually there to read',
                  'NTC' in text and 'samples @' in text,
                  text.splitlines()[-1][:56])
