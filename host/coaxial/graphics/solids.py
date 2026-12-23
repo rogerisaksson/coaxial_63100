@@ -1,13 +1,13 @@
 """The STL as solids."""
 import functools
-import os
 import sys
 
 from coaxial.graphics import crew, mesh
 from coaxial.draw import orientation
+from machine.body import stamped
 
 
-#: In-memory decimates of the STL, keyed on (path, divisions, mtime):
+#: In-memory decimates of the STL, keyed on (path, divisions, what it holds - `stamped.signed`):
 #: a fresh export replaces them by itself, and NOTHING is written
 #: beside the model - the mesh module's disk cache is deliberately
 #: bypassed here.
@@ -15,7 +15,7 @@ MESHES = {}
 
 
 def decimated(path, divisions):
-    stamp = (path, divisions, os.path.getmtime(path))
+    stamp = (path, divisions, stamped.signed(path))
     got = MESHES.get(stamp)
     if got is not None:
         return got

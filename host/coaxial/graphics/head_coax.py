@@ -8,6 +8,8 @@ import os
 import threading
 from typing import Any
 
+from machine.body import stamped
+
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))), '.cache', 'compiled')
 #: The bare head's mesh and the mechanisms', by the digest of what they are built of.
@@ -82,8 +84,9 @@ BUILT_BY = ('COAXIAL_ROBOT', 'FACE_TUNE_JSON', 'FACE_CONTOURS_JSON')
 
 
 def fast_mesh_stamp():
-    """Fast stat-only digest over head CAD sources, every file the links were last drawn from (each build's list,
-    `mecha_kept`) and env knobs (zero scipy/mechatronics imports)."""
+    """Fast stat digest over head CAD sources, every file the links were last drawn from (each build's list,
+    `mecha_kept`) and env knobs (zero scipy/mechatronics imports): a file's bytes too while its stat cannot vouch for
+    them (`stamped.signed`)."""
     host_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     render_dir = os.path.join(host_dir, 'tools', 'render')
     h = hashlib.sha256()
@@ -102,8 +105,8 @@ def fast_mesh_stamp():
             paths.append(at)
     for path in paths:
         try:
-            st = os.stat(path)
-            h.update(('%s:%d:%d\n' % (os.path.basename(path), st.st_size, st.st_mtime_ns)).encode('utf-8'))
+            signed = stamped.signed(path, CACHE_DIR)
+            h.update(('%s:%s\n' % (os.path.basename(path), ':'.join(map(str, signed)))).encode('utf-8'))
         except OSError:
             pass
     return h.hexdigest()[:16]

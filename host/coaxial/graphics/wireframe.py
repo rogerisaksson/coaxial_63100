@@ -1,7 +1,6 @@
 """The board's ASCII renderer: a depth-shaded raster with the parts as lines over it; a wire fallback.
 """
 import math
-import os
 
 from coaxial.draw import orientation
 from coaxial.graphics import creases, engine, paint, preload, solids, stereotype
@@ -19,6 +18,7 @@ from coaxial.graphics.solids import (LODS, MESHES_KEPT, decimate_missing, decima
                                      slab_planes)
 from coaxial.graphics.steady import steady
 from coaxial.graphics.triad import gizmo
+from machine.body import stamped
 
 #: Degrees the camera tips from straight-down toward the horizon. Enough
 #: for the ground plane to READ as a landscape; small enough that a tared
@@ -33,7 +33,7 @@ def lods(progress=None):
     since the zoom picks among them by identity.
     """
     path = orientation.MODEL
-    stamp = os.path.getmtime(path)
+    stamp = stamped.signed(path)
     missing = [d for _z, d in LODS if (path, d, stamp) not in solids.MESHES]
     if missing:
         bundle = preload.load(path)
@@ -59,7 +59,7 @@ def adopt(path, bundle):
     process's caches, under the keys the builders would have used, so
     every later ask finds them built.
     """
-    stamp = os.path.getmtime(path)
+    stamp = stamped.signed(path)
     if len(solids.MESHES) + len(bundle['lods']) + 1 > MESHES_KEPT:
         forget()
     for divisions, solid in bundle['lods'].items():
@@ -109,7 +109,7 @@ def model(zoom=1.0, least=0):
                      if d >= least and (upto is None or zoom < upto))
     path = orientation.MODEL
     try:
-        stamp = os.path.getmtime(path)
+        stamp = stamped.signed(path)
         if (path, divisions, stamp) not in solids.MESHES:
             bundle = preload.load(path)
             if bundle is not None:

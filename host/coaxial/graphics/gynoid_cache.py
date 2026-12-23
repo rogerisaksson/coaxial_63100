@@ -8,6 +8,7 @@ import sys
 import threading
 
 from coaxial.graphics import head_coax
+from machine.body import stamped
 
 #: Maximum stamped `gynoid_body_*.pkl` snapshots retained beside the compiled mesh cache.
 KEPT_BODIES = 8
@@ -28,7 +29,8 @@ _TORN = (OSError, EOFError, pickle.UnpicklingError, AttributeError, ImportError,
 
 
 def _body_stamp(key: tuple) -> str:
-    """Fast stat-only digest over `key`, head/mecha mesh stamp, graphics sources, and likeness OBJs."""
+    """Fast stat digest over `key`, head/mecha mesh stamp, graphics sources, and likeness OBJs: a file's bytes
+    too while its stat cannot vouch for them (`stamped.signed`)."""
     from coaxial.model.blocks import numpy as np
     gfx_dir = os.path.dirname(os.path.abspath(__file__))
     h = hashlib.sha256()
@@ -40,8 +42,8 @@ def _body_stamp(key: tuple) -> str:
         paths.extend(sorted(glob.glob(os.path.join(os.path.dirname(like), 'worn', '*.obj'))))
     for path in paths:
         try:
-            st = os.stat(path)
-            h.update(('%s:%d:%d\n' % (os.path.basename(path), st.st_size, st.st_mtime_ns)).encode('utf-8'))
+            signed = stamped.signed(path, head_coax.CACHE_DIR)
+            h.update(('%s:%s\n' % (os.path.basename(path), ':'.join(map(str, signed)))).encode('utf-8'))
         except OSError:
             pass
     return h.hexdigest()[:20]

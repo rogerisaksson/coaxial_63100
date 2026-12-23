@@ -13,6 +13,7 @@ import sys
 import time
 
 from coaxial.memory import physical
+from machine.body import stamped
 
 #: Free memory under which the background build is not started, and
 #: free disk under which the pickle is not written.
@@ -24,7 +25,7 @@ GIB, MIB = 2**30, 2**20
 #: Bundles kept side by side, a file a stamp: one file for the machine's trees had each tree's
 #: build leave the others' pages cold - their decimates 1.5 s, the outline 1.0 s, a start's.
 KEPT = 6
-#: Bounded in-process bundle cache (`final -> (size, mtime_ns, bundle)`) avoiding duplicate unpickles.
+#: Bounded in-process bundle cache (`final -> (what it holds - stamped.signed -, bundle)`) avoiding duplicate unpickles.
 _LOADED_CAP = 4
 _LOADED: dict = {}
 
@@ -44,18 +45,17 @@ def cache_dir():
 
 def stamp(path):
     """What a pickle must match to be trusted: the model's absolute path,
-    size and mtime, and the first twelve hex digits of a hash of the
-    mesh, solids, creases and stereotype sources - a decimate or a fit
-    that changed in the code makes the file stale.
+    size and mtime - its bytes' digest too while that stat cannot vouch
+    for them (`stamped.signed`) -, and the first twelve hex digits of a
+    hash of the mesh, solids, creases and stereotype sources - a decimate
+    or a fit that changed in the code makes the file stale.
     """
     from coaxial.graphics import creases, mesh, solids, stereotype
     digest = hashlib.sha1()
     for module in (mesh, solids, creases, stereotype):
         with open(inspect.getfile(module), 'rb') as source:
             digest.update(source.read())
-    st = os.stat(path)
-    return (os.path.abspath(path), st.st_size, int(st.st_mtime),
-            digest.hexdigest()[:12])
+    return (os.path.abspath(path),) + stamped.signed(path) + (digest.hexdigest()[:12],)
 
 
 def room(where=None):
@@ -157,8 +157,7 @@ def load(path, where=None):
     want = stamp(path)
     final = os.path.join(where or cache_dir(), named(want))
     try:
-        st = os.stat(final)
-        sig = (st.st_size, st.st_mtime_ns)
+        sig = stamped.signed(final)
         cached = _LOADED.get(final)
         if cached is not None and cached[0] == sig and cached[1].get('stamp') == want:
             return cached[1]

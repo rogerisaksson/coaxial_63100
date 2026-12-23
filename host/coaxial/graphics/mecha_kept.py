@@ -15,7 +15,7 @@ import time
 from typing import Any
 
 from coaxial.graphics import head_coax
-from machine.body import mechatronics
+from machine.body import mechatronics, stamped
 
 #: The tree's files a build's links were last drawn from, beside the links.
 SOURCES_JSON = 'mecha_coax_%s_sources.json'
@@ -66,10 +66,10 @@ def _sig(_stamp, build):
 
 
 def sig():
-    """The digest the links are kept by: what every file their drawing read holds now, the build's specs and name."""
+    """The digest the links are kept by: what every file their drawing read holds now, the build's specs and name - the
+    list told by its stat, by its bytes too while that cannot vouch for them (`stamped.signed`)."""
     try:
-        st = os.stat(listed_at())
-        stamp: Any = (st.st_size, st.st_mtime_ns)
+        stamp: Any = stamped.signed(listed_at(), head_coax.CACHE_DIR)
     except OSError:
         stamp = None
     return _sig(stamp, mechatronics.cache_id())

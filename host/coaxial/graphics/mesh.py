@@ -1,7 +1,8 @@
 """An STL read once and reduced to a triangle mesh the renderer can draw."""
 import math
-import os
 import struct
+
+from machine.body import stamped
 
 #: Cells across the model for vertex clustering. Measured at 200x56, where
 #: the triangle loop is 55% of the frame: grid 200 keeps 48,899 triangles and
@@ -157,7 +158,7 @@ def centred(faces):
             for corners, normal in faces]
 
 
-#: The centred faces of the STL read by this process, by (path, mtime):
+#: The centred faces of the STL read by this process, by (path, what it holds - `stamped.signed`):
 #: every LOD and the shadow casters cluster from the same parse. The menu
 #: parsed twice, 0.6 s each, for its two solids.
 _LOADED = {}
@@ -165,7 +166,7 @@ _LOADED = {}
 
 def loaded(path):
     """The model's faces, centred and scaled, parsed once per process."""
-    stamp = (path, os.path.getmtime(path))
+    stamp = (path, stamped.signed(path))
     got = _LOADED.get(stamp)
     if got is None:
         _LOADED.clear()
@@ -180,7 +181,7 @@ _FACETS = {}
 
 def facets(path, divisions=GRID):
     """(positions, indices, normals) for the model at `path`."""
-    stamp = (path, divisions, os.path.getmtime(path))
+    stamp = (path, divisions, stamped.signed(path))
     got = _FACETS.get(stamp)
     if got is None:
         if len(_FACETS) >= 16:
