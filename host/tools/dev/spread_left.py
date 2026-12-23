@@ -7,9 +7,8 @@ Every offline suite is to run on every platform; a row here is one that does not
 its reason and its way off the list (tests/test_spread.py); a suite's tolerance, pin or check is never loosened to
 keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm64 macOS (M1, GCC 15), each once.
 """
-from tools.dev.suites_named import (CAMERA, CHAIR_SEATED, CONTROLLER, DAQ_API, DOCKS, ENGRAMS, ERRANDS, FLOOR, GAZE,
-                                    HOTSWAP, LEAP, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_CORE, SE3_GRIP,
-                                    SIGHT, VECTORIZED, WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER,
+from tools.dev.suites_named import (CHAIR_SEATED, CONTROLLER, DAQ_API, DOCKS, ERRANDS, FLOOR, HOTSWAP, LEAP, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_CORE, SE3_GRIP,
+                                    VECTORIZED, WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER,
                                     VIEWS_KITTY, VIEWS_PLANE, VIEWS_STUTTERS)
 from tools.dev.suites_views import DRAWN
 from tools.dev.spread_left_windows import ON_ARM as WINARM_NOT_YET, ON_X86 as WINDOWS_NOT_YET
@@ -27,11 +26,13 @@ _JUMP = ("the standing jump's 5 ms hold leaves the floor on x86-64 and not on ar
 _ROOMS = ("the thigh knuckle's room carries its load at 0.983 of the margin on arm64, where x86-64's holds: a "
           'parting of the prints\' finite elements on arm64',
           "the solve's arm64 bits traced against x86-64's (the numerics lane), the parting's cause fixed")
-#: A suite that renders the robot's eyes through MuJoCo's own renderer.
-_CGL = ("MuJoCo's renderer finds no pixel format on the macOS runner's virtual display: CGL says invalid pixel "
-        "format, GLFW (probed with gl=glfw) NSGL's none suitable",
-        "the eyes rendered where the runner offers no GL pixel format - a software renderer there, as Mesa's EGL on "
-        'Linux - or a Mac runner with one')
+#: A suite that renders the robot's eyes through MuJoCo's own renderer, not read on a Mac since the eyes draw there:
+#: MuJoCo's own context asks an accelerated renderer alone and the runner's CGL lists Apple's software one alone
+#: (invalid pixel format); the eyes now ask the same context of any renderer (machine/eyes/opengl.py), and test_sight,
+#: test_camera, test_gaze and test_engrams hold on a Mac by it (run 51277043185: 86 passed, 0 failed).
+_CGL = ("drawn through MuJoCo's renderer and not read on a Mac since the eyes draw on Apple's software renderer there, "
+        'as test_sight, test_camera, test_gaze and test_engrams now do',
+        "its turn read on a Mac with the software renderer, the robot's drawing beside it")
 #: A suite that draws the robot as CAD (`suites_views.DRAWN`): its part draws it first, on one baton. The front page's
 #: suites the relay draws the robot before as well (`suites_views.WARM_DRAWN`'s others) hold on a Mac: the turns with
 #: test_views_terminal, test_views_floor and test_views_inset took 221, 287 and 274 s as jobs there (runs 51246689169,
@@ -64,7 +65,7 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
                "parting of the robot's numerics on arm64 as the standing jump's",
                "a divergence trace of that leap on arm64 against x86-64 (the numerics lane), the parting's cause fixed"),
         VIEWS_BUILT: _ROOMS,
-        CAMERA: _CGL, ENGRAMS: _CGL, GAZE: _CGL, VIEWS_FRONT: _CGL, SIGHT: _CGL, VIEWS_STUTTERS: _CGL,
+        VIEWS_FRONT: _CGL, VIEWS_STUTTERS: _CGL,
         NATIVE_SYSID: ("the native board's identification ran 1868 s alone %s, 100 s on x86-64: past any part's "
                        'time' % _THREE,
                        "the native board's pace there traced: the wall it waits on, or its loop too slow on that runner"),
