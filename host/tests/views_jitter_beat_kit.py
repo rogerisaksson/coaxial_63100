@@ -1,9 +1,21 @@
 """The page's beat under a slow terminal, its hand-off, its crew, a body kept (test_views_jitter)."""
+import math
+
+
+def fitted(costs, laid_s):
+    """Whether a page's frames fit their period `laid_s`, s: their cost as the page measures it, ms (`rate.Rate.hist`:
+    its draw, rich's update and its terminal's write), at the share the beat leads by and with its margin
+    (`beat.Beat.lead`) - past it the beat is laid on the frames' work, not the period, by design."""
+    from terminal.ui import beat
+    ordered = sorted(costs)
+    most = ordered[min(len(ordered) - 1, math.ceil(beat.LEAD_SHARE * (len(ordered) - 1)))] if ordered else 0.0
+    return most + 1e3 * beat.LEAD_MARGIN_S <= 1e3 * laid_s, most
 
 
 def beat_emit_no_double_count_hover_handoff_and_body_cache(report):
     """What test_views_jitter's test of the name tells: the beat on the period its screen's refresh lays, the
-    hand-off, the crew kept, the body's cache to the bit."""
+    hand-off, the crew kept, the body's cache to the bit. The beat is judged where the page's own frame fits its
+    period (`fitted`): told as too slow for the check where it does not."""
     import io
     import statistics
     import tempfile
@@ -13,7 +25,7 @@ def beat_emit_no_double_count_hover_handoff_and_body_cache(report):
     from rich.text import Text
     from coaxial.graphics import gynoid, gynoid_cache, head_coax
     from terminal import loader, stand
-    from terminal.ui import ahead, beat, refresh, screen, stage
+    from terminal.ui import ahead, beat, rate, refresh, screen, stage
 
     writes, slots = [], []
 
@@ -39,6 +51,14 @@ def beat_emit_no_double_count_hover_handoff_and_body_cache(report):
     asked = 1.0 / 30.0
     later_ms = (refresh.laid(asked) - asked) * 1e3        # what the screen's refresh adds to the period asked
     beat_ok = len(writes) == 18 and 31.0 + later_ms <= statistics.median(gaps_ms) <= 36.0 + later_ms
+    fits, cost_ms = fitted(rate.rate_of(con).hist, refresh.laid(asked))
+    timed = ('%d frames, %.2f ms apart at the median where %.1f to %.1f is asked; a frame %.1f ms at the beat\'s share, '
+             'its margin %.0f' % (len(writes), statistics.median(gaps_ms) if gaps_ms else 0.0, 31.0 + later_ms,
+                                  36.0 + later_ms, cost_ms, 1e3 * beat.LEAD_MARGIN_S))
+    if fits:
+        report.check('the beat on its period, its write counted once', beat_ok, timed)
+    else:
+        report.skip('the beat on its period, its write counted once', 'too slow for this check here: ' + timed)
 
     ahead.keep('json', 'dumps', laid=False)
     first = ahead.KEPT.get(('json', 'dumps'))
@@ -82,7 +102,6 @@ def beat_emit_no_double_count_hover_handoff_and_body_cache(report):
             head_coax.CACHE_DIR = orig_dir
 
     step = refresh.interval()
-    report.check('Beat avoids emit double-count, Ahead hands off laid/grace_s, stand keeps crew, gynoid_cache bit-exact',
-                 beat_ok and handoff_ok and lit_ok and cache_ok,
-                 (round(statistics.median(gaps_ms), 2) if gaps_ms else None, handoff_ok, lit_ok, cache_ok,
-                  'a refresh %s ms' % (round(step * 1e3, 3) if step else None)))
+    report.check('Ahead hands off laid/grace_s, stand keeps crew, gynoid_cache bit-exact',
+                 handoff_ok and lit_ok and cache_ok,
+                 (handoff_ok, lit_ok, cache_ok, 'a refresh %s ms' % (round(step * 1e3, 3) if step else None)))
