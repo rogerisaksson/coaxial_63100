@@ -30,6 +30,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import REPO  # noqa: E402
+from tools.dev.job_limit import bounded  # noqa: E402
 
 #: xterm.js' packages pinned, a row each: the variable a job's inputs name it by, the sha256 of its registry's
 #: archive, the file inside that names it, the archive (.github/inputs.sh reads the same table for the gate's jobs).
@@ -38,7 +39,8 @@ PINNED = os.path.join(REPO, '.github', 'xterm.txt')
 NAMED, PACKED = re.compile(r'https://[^/]+/(.+)/-/[^/]+?-(\d[^/]*)\.tgz$'), 'package/'
 #: The file that names a package, at its folder's top.
 NAMES = 'package.json'
-#: Where fetched packages are kept, as node looks them up; how long a fetch and xterm.js' answer may take, s.
+#: Where fetched packages are kept, as node looks them up; how long a fetch and xterm.js' answer may take, s - an
+#: answer by hand, in a relay's job what is left of its limit (`job_limit.bounded`).
 KEPT, FETCH_S, SEEN_S = os.path.join(REPO, '.cache', 'xterm', 'node_modules'), 120, 60
 #: The script that lays xterm.js and takes the steps.
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'xterm_read.js')
@@ -147,9 +149,14 @@ class Xterm:
 
     def seen(self):
         """The screen once all written before is parsed: {'buffer', 'modes', 'kitty', 'size', 'lines', 'edge', 'widths',
-        'normal'} - the normal screen's lines kept and the cursor's place among them, shown or not."""
+        'normal'} - the normal screen's lines kept and the cursor's place among them, shown or not; none in what is
+        left to wait (`bounded`) raised, saying so."""
         self._step({'seen': 1})
-        return self._seen.get(timeout=SEEN_S)['seen']
+        bound = bounded(SEEN_S)
+        try:
+            return self._seen.get(timeout=bound)['seen']
+        except queue.Empty:
+            raise RuntimeError('xterm.js told no screen in the %.0f s waited' % bound) from None
 
     def held(self, cells, size):
         """A frame's own cells (`terminal.ui.tty_cells.model`'s bytes, its `size`) held against the screen once all
