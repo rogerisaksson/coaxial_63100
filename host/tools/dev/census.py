@@ -2,6 +2,7 @@
 
     census.physical_cores(), census.threads()     # the machine's - a container's, its own
     census.free_commit_gb()                       # the commit charge still free (Windows)
+    census.ram_gb(), census.commit_gb()           # the RAM, the commit charge's limit
     census.console()                              # whether this process's console answers (Windows)
     census.alive(pid)                             # whether the process lives
     taken = census.Snapshot()                     # every process and its parent, read once
@@ -96,6 +97,16 @@ def free_ram_gb():
     except ImportError:
         status = _status()
         return None if status is None else status.phys_free / GIB
+
+
+def ram_gb():
+    """The machine's physical RAM, GB; None where neither psutil nor Windows tells it."""
+    try:
+        import psutil
+        return psutil.virtual_memory().total / GIB
+    except ImportError:
+        status = _status()
+        return None if status is None else status.phys / GIB
 
 
 def commit_gb():

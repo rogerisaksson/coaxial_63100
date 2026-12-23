@@ -123,6 +123,18 @@ def effective_free_gb():
     return commit if ram_as_commit is None else min(commit, ram_as_commit)
 
 
+def ceiling():
+    """(the most room the machine could ever give a job over its reserve, GB - `effective_free_gb` with nothing held:
+    its commit's limit less the reserve, its RAM less the floor kept of it, the less -, what bounds it, in words);
+    (None, '') where neither is told. A job that asks more waits for good: refused at once (`relay_queue`)."""
+    limit, ram, told = census.commit_gb(), census.ram_gb(), []
+    if limit is not None:
+        told.append((limit - reserve_gb(), 'its commit of %.1f GB less the reserve, %.1f' % (limit, reserve_gb())))
+    if ram is not None:
+        told.append((ram - ram_floor_gb(), 'its RAM of %.1f GB less the floor kept, %.1f' % (ram, ram_floor_gb())))
+    return min(told, default=(None, ''))
+
+
 def owed_gb(growths, young_s=tuned.YOUNG_S):
     """The commit running jobs may still take together, GB, of `growths` [(a job's booking less what it holds, its
     age, s)]: a young job's whole - a relay's first jobs all grow at once -, the older ones' as the root of their

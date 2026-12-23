@@ -1,6 +1,6 @@
 """A relay's jobs that wait: the next that fits, let in on the machine's ledger.
 
-    waits = Waiting(jobs, ledger, commit)        # `commit`: the relay's jobs weighed (focus._Weighed)
+    waits = Waiting(jobs, ledger, commit, pooled, refused)  # `commit`: the jobs weighed (focus._Weighed)
     job, path = waits.take()                     # a baton's next, waited for, its booking's file; None once none is left
     waits.ended(job)                             # its lock and its room free: the next is looked for at once
 """
@@ -17,10 +17,11 @@ class Waiting:
 
     """The `jobs` of one relay that wait (a deque, the longest first) and what the relay runs of them: how many, their
     locks. The relay's tickets in `ledger`: the jobs that wait, since when; its first wide job's cores, since that came.
-    A pool's jobs (`pooled`) ask no ledger: its containers are booked there themselves."""
+    A pool's jobs (`pooled`) ask no ledger: its containers are booked there themselves. A job the machine could never
+    let in is handed to `refused` (job, the words why) at once, never run."""
 
-    def __init__(self, jobs, ledger, commit, pooled):
-        self.jobs, self.ledger, self.commit, self.pooled = jobs, ledger, commit, pooled
+    def __init__(self, jobs, ledger, commit, pooled, refused):
+        self.jobs, self.ledger, self.commit, self.pooled, self.refused = jobs, ledger, commit, pooled, refused
         self.turn = threading.Condition()
         self.running, self.locks, self.booked = 0, set(), 0
         self.asked_at, self.idle_since, self.wide_since = 0.0, 0.0, 0.0
@@ -111,6 +112,7 @@ class Waiting:
                 fresh = learned(list(self.jobs), self.ledger)
                 self.jobs.clear()
                 self.jobs.extend(fresh)
+            self._refuse()
             job = self._roomed(room, used, width, wide)
             if job is not None:
                 self._let_in(job)
@@ -121,6 +123,17 @@ class Waiting:
             self._told(job, wide, width)
             self._say(job, room, used, width)
         return job, path
+
+    def _refuse(self):
+        """Each job that asks more than the machine could ever free over its reserve (`bookings.ceiling`: 57.9 GB of a
+        desk of 63.9 GB of RAM) handed on at once, said why with the numbers: let wait, it would wait for good."""
+        most, why = self.commit.ceiling()
+        for job in [j for j in self.jobs if most is not None and j.gb > most]:
+            self.jobs.remove(job)
+            said = ('relay: %s asks %.1f GB, more than the machine could ever free over its reserve: %.1f GB, %s; '
+                    'not run' % (job.name, job.gb, most, why))
+            print(said, flush=True)
+            self.refused(job, said)
 
     def _roomed(self, room, used, width, wide):
         """The first job within `room` GB and within the machine's `width` of cores beside the `used` and what the wide
@@ -143,7 +156,8 @@ class Waiting:
             return
         held = '; '.join('relay %d (%s): %d jobs, %.1f GB' % h for h in holders(self.ledger)) or 'no relay'
         if why is None:
-            print('relay: waited %.0f s, a job let in' % (time.time() - self.idle_since_said), flush=True)
+            if job is not None:             # else none is left to wait: refused, all of them
+                print('relay: waited %.0f s, a job let in' % (time.time() - self.idle_since_said), flush=True)
         elif why[0] == 'commit':
             print('relay: %d jobs wait for commit: the least asks %.1f GB, %.1f free over the reserve (%.1f GB); the '
                   'desk held by %s' % (len(self.jobs), least, room, self.commit.reserve(), held), flush=True)

@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import time
 
 #: A job that writes a mark as it starts and waits; one that holds 300 MB written for three seconds.
 MARKED = "import sys, time; open(sys.argv[1], 'a').write('x'); time.sleep(%.1f)"
@@ -144,6 +145,23 @@ def _check_a_job_is_counted_by_the_system(report):
                  got)
 
 
+def _check_an_ask_never_met_is_refused(report):
+    """A job that asks more than the machine could ever free over its reserve (`bookings.ceiling`) is refused at once,
+    said why with the numbers, never run: let wait, it waits for good."""
+    from tools.dev import bookings, focus
+    with tempfile.TemporaryDirectory() as folder:
+        mark = os.path.join(folder, '.mark')
+        most, _why = bookings.ceiling()
+        job = focus.Job('more than any machine', [sys.executable, '-c', MARKED % 0.0, mark], 1e6, 60.0)
+        begun = time.monotonic()
+        got = list(focus.relay([job], batons=1, ledger=folder))
+        took, ran = time.monotonic() - begun, os.path.exists(mark)
+    said = got[0][1] if got else ''
+    report.check('an ask no machine meets is refused at once and said, with the most it could free, never run',
+                 most is not None and len(got) == 1 and got[0][2] == 1 and not ran and took < 30.0
+                 and 'asks 1000000.0 GB' in said and ('%.1f GB' % most) in said and 'not run' in said, (said, took, ran))
+
+
 def _check_the_floor_is_kept(report):
     """The machine short of commit while a relay runs: its youngest job is ended and run again; one ended
     `bookings.RERUNS` times fails and says why - nothing ended a job that took the machine's commit."""
@@ -200,4 +218,5 @@ def test_the_ledger_holds_the_machines_commit(report):
     _check_the_settings_turn(report)
     _check_a_run_is_weighed(report)
     _check_a_job_is_counted_by_the_system(report)
+    _check_an_ask_never_met_is_refused(report)
     _check_the_floor_is_kept(report)

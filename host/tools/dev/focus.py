@@ -24,8 +24,8 @@ import time
 from contextlib import suppress
 
 from tools.dev import arithmetic, background, bookings, census, warned
-from tools.dev.bookings import (LEDGER, POLL_S, RERUNS, RESERVE_GB, WORKER_GB, Locked, booked, effective_free_gb,
-                                learned, peaked, reserve_gb, tally, weighed)
+from tools.dev.bookings import (LEDGER, POLL_S, RERUNS, RESERVE_GB, WORKER_GB, Locked, booked, ceiling,
+                                effective_free_gb, learned, peaked, reserve_gb, tally, weighed)
 from tools.dev.job_limit import LIMIT, SAY_S, told
 from tools.dev.relay_queue import Waiting
 from tools.dev.suites import ROOT, asked
@@ -263,11 +263,12 @@ class _Weighed:
     period - and its most, as the system counted it at its end (`run`), kept for its next booking (`peaked`): neither
     let in on less than it takes nor held back for more. Under the floor all the same (`weighed`; `free()`, measured
     unless told), the youngest is ended and run again, RERUNS times at the most - then it fails, told why: no relay
-    takes the machine down. A host told (`free`) keeps RESERVE_GB, its limit untold."""
+    takes the machine down. A host told (`free`) keeps RESERVE_GB, its limit untold, and no ceiling (`ceiling`)."""
 
     def __init__(self, waiting, ledger, runner, free, aborted):
         self.ledger, self.free = ledger, effective_free_gb if free is None else free
         self.reserve = reserve_gb if free is None else (lambda: RESERVE_GB)
+        self.ceiling = ceiling if free is None else (lambda: (None, ''))
         self.watched, self.short, self.again, self.read_at = {}, set(), collections.Counter(), 0.0
         if runner is None:
             jobs = learned(waiting, ledger)
@@ -340,7 +341,7 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None, free=None)
         from machine.process.placed import BENCH
         env[BENCH] = '1'
     commit = _Weighed(left, ledger, runner, free, aborted)
-    waits = Waiting(left, ledger, commit, runner is not None)
+    waits = Waiting(left, ledger, commit, runner is not None, lambda job, said: ended.put((job, said, 1, 0.0)))
 
     def baton():
         while (taken := waits.take()) is not None:
