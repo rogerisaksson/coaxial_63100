@@ -213,12 +213,20 @@ def _ollama(report, args):
 
 
 def _engine(report):
-    """The container engine started, this user in its group, before what it carries is asked of it."""
+    """The container engine started, this user in its group, before what it carries is asked of it: a command that
+    fails told as it said, and the group named as the cause only where both held and the engine still does not
+    answer this login - the group reaches a login as it signs in."""
     if platform.system() != 'Linux' or report.check or ran.asked(['docker', 'info'])[0] == 0:
         return
+    held = True
     for run in (['systemctl', 'enable', '--now', 'docker'], ['usermod', '-aG', 'docker', os.environ.get('USER', '')]):
-        subprocess.call([*system.root(), *run], stdin=subprocess.DEVNULL)
-    if ran.asked(['docker', 'info'])[0]:
+        code, words = ran.asked([*system.root(), *run])
+        if code:
+            held = False
+            last = words.strip().splitlines()[-1:] or ['no word']
+            report.row(said.FAILED, 'container engine', '%s: exit %d, %s' % (' '.join(run), code, last[0]))
+            report.left(' '.join([*system.root(), *run]))
+    if held and ran.asked(['docker', 'info'])[0]:
         report.row(said.NOTE, 'container engine', "this login is not in the engine's group yet")
         report.left('sign out and in once: the docker group reaches a login as it signs in', later=True)
 

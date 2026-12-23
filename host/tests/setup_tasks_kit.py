@@ -172,3 +172,44 @@ def test_one_source_that_does_not_answer_stops_nothing(report):
     rows = [read[0] for line in words.getvalue().splitlines() if (read := said.read(line)) is not None and read[1] == 'package lists']
     report.check('refused: a note; else done; neither left to do', rows == [said.DOING, said.NOTE, said.DOING, said.DONE]
                  and told == [[], []], (rows, told))
+
+
+def test_the_engine_s_commands_are_told_as_they_failed(report):
+    """`unix._engine` on Linux, stand-ins on PATH for docker, systemctl, usermod and sudo: a command that fails told by
+    its exit and its last word, the group named as the cause only where both held and the engine still does not answer
+    this login."""
+    import platform
+    from tools.setup import unix
+    if platform.system() != 'Linux':
+        own, words = said.Report(), io.StringIO()
+        with redirect_stdout(words):
+            unix._engine(own)
+        report.check('off Linux the step is none: nothing said, nothing left', words.getvalue() == ''
+                     and own.todo == own.later == [], (words.getvalue(), own.todo, own.later))
+        return
+    cases = {'no unit': (5, 0), 'joined, not signed in yet': (0, 0), 'no such user': (0, 6)}
+    told, path = {}, os.environ['PATH']
+    for case, (started, joined) in cases.items():
+        with tempfile.TemporaryDirectory() as stand:
+            for name, body in (('docker', 'echo permission denied; exit 1'), ('sudo', 'exec "$@"'),
+                               ('systemctl', 'echo Unit docker.service not found.; exit %d' % started),
+                               ('usermod', "echo user does not exist; exit %d" % joined)):
+                with open(os.path.join(stand, name), 'w', encoding='utf-8', newline='\n') as f:
+                    f.write('#!/bin/sh\n%s\n' % body)
+                os.chmod(os.path.join(stand, name), 0o755)
+            own, words = said.Report(), io.StringIO()
+            os.environ['PATH'] = stand + os.pathsep + path
+            try:
+                with redirect_stdout(words):
+                    unix._engine(own)
+            finally:
+                os.environ['PATH'] = path
+            told[case] = (words.getvalue(), own.todo, own.later)
+    group = "this login is not in the engine's group yet"
+    report.check("a command that fails is told by its exit and word, and the group is not blamed for it",
+                 'systemctl enable --now docker: exit 5, Unit docker.service not found.' in told['no unit'][0]
+                 and 'usermod -aG docker' in told['no such user'][0] and 'exit 6, user does not exist' in told['no such user'][0]
+                 and all(group not in told[case][0] and told[case][1] for case in ('no unit', 'no such user')), told)
+    report.check('both held and the engine still deaf to this login: the group, signing in again, nothing left undone',
+                 group in told['joined, not signed in yet'][0] and told['joined, not signed in yet'][1] == []
+                 and len(told['joined, not signed in yet'][2]) == 1, told['joined, not signed in yet'])

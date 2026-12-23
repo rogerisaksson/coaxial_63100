@@ -27,6 +27,7 @@ from setup_page_kit import (test_no_one_there_is_told_what_to_run, test_programs
                             test_the_page_answers_as_a_person_types, test_the_page_s_own_pictures,
                             test_what_runs_at_once_is_seen_at_once)
 from setup_tasks_kit import (test_every_task_has_one_who_runs_it, test_one_source_that_does_not_answer_stops_nothing,
+                             test_the_engine_s_commands_are_told_as_they_failed,
                              test_one_task_s_fault_is_its_own,
                              test_tasks_run_side_by_side_and_in_their_order,
                              test_what_a_task_laid_is_on_the_next_one_s_path)
@@ -280,7 +281,8 @@ ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_r
           test_windows_setup_takes_a_step_s_rows_whole,
           test_what_both_setups_lay_is_named_once, test_a_checkout_s_hooks_find_the_python_setup_laid,
           test_the_python_a_new_shell_finds, test_only_an_alias_is_turned_off,
-          test_the_engine_s_machine_holds_the_batons_and_no_more, test_the_launcher_knows_a_machine_with_nothing_laid,
+          test_the_engine_s_machine_holds_the_batons_and_no_more, test_the_engine_s_commands_are_told_as_they_failed,
+          test_the_launcher_knows_a_machine_with_nothing_laid,
           test_tasks_run_side_by_side_and_in_their_order, test_one_task_s_fault_is_its_own,
           test_one_source_that_does_not_answer_stops_nothing,
           test_every_task_has_one_who_runs_it, test_what_a_task_laid_is_on_the_next_one_s_path, test_the_list_rolls_as_setup_says_it, test_programs_say_how_far_they_are,
