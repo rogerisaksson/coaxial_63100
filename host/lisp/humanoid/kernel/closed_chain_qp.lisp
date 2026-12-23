@@ -108,7 +108,11 @@
 ;; the pyramid. Roles by what the robot is, never by a text's name: a hand's or a let-go foot's patch (carpal on) and a
 ;; standing sole are anchors at anchor-mu; what it sits or lies on (a body of its own, a patch under carpal) is its sled
 ;; at friction-mu. A touching contact's normal is held unless let go or on a foot told free (the robot's heels stepping
-;; in turn); an anchor's tangents stick where its patch bears hold-n, its points together.
+;; in turn); an anchor's tangents stick where its patch bears hold-n, its points together. The robot's text turning its
+;; pelvis while its sled bears it (the turn's rate, its rhythm's sway off it) spins the sled - the bed pendulum's rotational
+;; pivot cone (`drive-transverse-longitudinal-bed-pendulum`): each sled point's way the one the told planar twist carries
+;; it round the middle of the sled's felt forces, its mode a told sled's, and it sticks across that way (free across it,
+;; the plan slid the robot's pelvis 0.15 m back as its trunk reclined); held still, a sled told nothing takes no turn.
 
 ;; Level 1 over u = (x, zeta). Affine maps through the robot's dynamics on the dofs no drive holds P, M_PP qdd_P +
 ;; M_PG qg

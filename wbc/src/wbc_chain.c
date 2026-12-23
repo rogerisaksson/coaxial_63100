@@ -174,6 +174,54 @@ static void slid(const wbc_step_t *p, double slide[3])
   }
 }
 
+/** Whether contact `i` is the robot's sled: a body of its own on a patch under the carpal's (machine.stack.chain_qp.sledded). */
+static int sledded(const wbc_step_t *p, int i)
+{
+  return ((p->cbody[i] >= 0) && (p->cpatch[i] < p->carpal)) ? 1 : 0;
+}
+
+/** Each contact's way into `ways` (3 a contact), world and level (machine.stack.chain_qp.spun): the twist's `way` where
+    the robot's text turns it not; turned (chain_wz, rad/s about up), each sled point the way the told planar twist
+    carries it round the middle of the sled's felt forces, (0, 0, 0) where none. */
+static void spun(const wbc_step_t *p, const double way[3], double *ways)
+{
+  const int    k = p->nc;
+  const double speed = fabs(p->chain_vx);
+  const double spin = p->chain_wz;
+  double       bore = 0.0;
+  double       cx = 0.0;
+  double       cz = 0.0;
+
+  for (int i = 0; i < k; i++)
+  {
+    const double *f = p->cf[i];
+    const double  w = ((spin != 0.0) ? (double)sledded(p, i) : 0.0) * sqrt(((f[0] * f[0]) + (f[1] * f[1])) + (f[2] * f[2]));
+
+    for (int c = 0; c < 3; c++)
+    {
+      ways[(3 * i) + c] = (spin == 0.0) ? way[c] : 0.0;
+    }
+    bore = bore + w;
+    cx = cx + (w * p->cp[i][0]);
+    cz = cz + (w * p->cp[i][2]);
+  }
+  if ((spin != 0.0) && (bore > 0.0))
+  {
+    cx = cx / bore;
+    cz = cz / bore;
+    for (int i = 0; i < k; i++)
+    {
+      const double ax = (speed * way[0]) + (spin * (p->cp[i][2] - cz));
+      const double az = (speed * way[2]) - (spin * (p->cp[i][0] - cx));
+      const double n = sqrt((ax * ax) + (az * az));
+      const int    keep = (n > 0.0) ? sledded(p, i) : 0;
+
+      ways[3 * i] = (keep != 0) ? (ax / n) : ways[3 * i];
+      ways[(3 * i) + 2] = (keep != 0) ? (az / n) : ways[(3 * i) + 2];
+    }
+  }
+}
+
 typedef struct
 {
   double *J;
@@ -445,6 +493,7 @@ int wbc_chain(wbc_step_t *p)
   double    *base = (double *)(((uintptr_t)p->work + 63u) & ~(uintptr_t)63u);
   double    *w = base;
   double     slide[3] = {0.0, 0.0, 0.0};
+  double     ways[3 * WBC_STEP_C];
   chain_ws_t c;
 
   if (p->nc <= WBC_STEP_C)
@@ -466,8 +515,9 @@ int wbc_chain(wbc_step_t *p)
       m1 = wbc_chain_tasks(p, c.R, c.r, c.want, c.jv6);
       chain_prep(p, np_, P, given, &c, m1);
       slid(p, slide);
+      spun(p, slide, ways);
       if ((wbc_chain_qp(p, np_, p->nd + p->nheld, 3 * p->nc, c.held, c.Minv, c.Mpg, c.rhsh, c.Jp, c.Jg, c.Jv, c.dJv,
-                        c.Q, c.RP, c.RG, c.r, m1, c.want, slide, c.MA, c.hA, c.JA, c.lo, c.hi, c.x, c.qddP, c.z,
+                        c.Q, c.RP, c.RG, c.r, m1, c.want, ways, c.MA, c.hA, c.JA, c.lo, c.hi, c.x, c.qddP, c.z,
                         c.tau1, &p->residual, &met, c.qddP0, c.tau0, &w) == 0)
           && (w <= &base[WBC_STEP_WORK - 64]))
       {

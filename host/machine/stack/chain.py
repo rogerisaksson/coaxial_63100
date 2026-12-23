@@ -319,11 +319,13 @@ def step(b, s, ask, regime, stopped=False, compliant: str | bool = 'sensed'):
     Jp, Jg = np.ascontiguousarray(J[:, P]), np.ascontiguousarray(J[:, given])
     Jv, Q = (J @ v if k else np.zeros(0)), frames(np.concatenate([np.asarray(c['n'], float) for c in contacts]) if k else f)
     R, r, want = tasks(b, s, ask, regime)
-    slide = _sliding(s, ask)
     felt = [math.sqrt(f[3 * i] * f[3 * i] + f[3 * i + 1] * f[3 * i + 1] + f[3 * i + 2] * f[3 * i + 2]) for i in range(k)]
+    # each contact's way: the twist's, or round what the robot sits or lies on where its text turns it (`chain_qp.spun`)
+    slide = chain_qp.spun(_sliding(s, ask), abs(float(ask.get('twist', (0.0,))[0])), float(ask.get('spin', 0.0)),
+                          [c['p'] for c in contacts], felt, chain_qp.sledded(patch, body))
     free = ask.get('free', (False, False))
     width, S, mu, bears, sled, mode, st = chain_qp.unknowns(patch, body, felt, Q, slide, free, regime, Jv=Jv)
-    keys, let, holds, stick = chain_qp.holding(patch, body, free, b.chain_let, bears, sled, slide[0] != 0.0 or slide[2] != 0.0)
+    keys, let, holds, stick = chain_qp.holding(patch, body, free, b.chain_let, bears, sled, bool((slide != 0.0).any()))
     maps = chain_qp.affine(Minv, Mpg, rhs0, held, Jp, Jg, dJv, Q=Q, S=S, RP=np.ascontiguousarray(R[:, P]),
                            RG=np.ascontiguousarray(R[:, given]), r=r, M_A=np.ascontiguousarray(M[np.ix_(A, np.concatenate([P, given]))]),
                            h_A=h[A], J_A=np.ascontiguousarray(J[:, A]), nd=nd)
@@ -331,7 +333,8 @@ def step(b, s, ask, regime, stopped=False, compliant: str | bool = 'sensed'):
     gives = gives_of(b, contacts, regime, compliant, ask.get('_tc'))
     limit, lo, hi = box(b, ask)
     H1, g1, G1, Aq, bq = chain_qp.level1(maps, S, width, mu, holds, stick, mode, st=st, gives=np.zeros(k) if gives is None else gives, Jv=Jv,
-                                         f=f, Q=Q, regime=regime, bounds=(lo, hi), stops=stop_rows(b, s, nd) if stopped else None, mass=float(M[0, 0]))
+                                         f=f, Q=Q, regime=regime, bounds=(lo, hi), stops=stop_rows(b, s, nd) if stopped else None, mass=float(M[0, 0]),
+                                         spun=float(ask.get('spin', 0.0)) != 0.0)
     hands = chain_qp.handed(patch, holds, bears)
     u, b.chain_warm, met = chain_qp.solved(H1, g1, G1, Aq, bq, maps, S, Jg=Jg, hands=hands, want=want, regime=regime, warm=b.chain_warm)
     x, foreseen, z, tau1, residual, al = chain_qp.answer(u, maps, S, Q, nd)

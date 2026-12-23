@@ -55,7 +55,7 @@ def step_typed():
                ('chain_anchor_mu', f), ('chain_w_stick', f), ('chain_reg', f), ('chain_nreg', f),
                ('cbody', i * c), ('chain_w_turn', f), ('chain_w_swing', f), ('chain_w_posture', f), ('chain_turn_kp', f),
                ('chain_turn_kd', f), ('chain_posture_kp', f), ('chain_posture_kd', f), ('chain_w_twist', f), ('chain_twist_kd', f),
-               ('chain_vx', f), ('chain_free', i * 2), ('cgive', f * c), ('hang', f * 2),
+               ('chain_vx', f), ('chain_wz', f), ('chain_free', i * 2), ('cgive', f * c), ('hang', f * 2),
                ('hang_rate', f), ('cn', p * c), ('chain_held', (i * QP_ROWS) * 2), ('chain_nheld', i * 2),
                ('chain_let', (i * 3) * c), ('chain_nlet', i), ('chain_let_pad', i),
                ('chain_slide_m_s', f), ('chain_w_pin', f), ('chain_tilt', f), ('rows_free', f * len(GROUPS)),
@@ -191,7 +191,7 @@ SENSED = ('h', 'v', 'q', 'com', 'k', 'feet', 'turns', 'hands')
 #: The struct's fields `stepped` writes and reads in C, their offsets laid in this order (quick_step.c's enum).
 FIELDS = ('n nd nc M cJ cp cdJv cf cpatch cbody cgive stance let_go com_acc nturns turn kdot_given kdot settle edge mus '
           'rests slide fz_cap slid_cap hand_cap let_cap let_hold open_kp open_kd freed strides borne hold sat chain_vx '
-          'chain_free swing swing_at swing_speed swing_acc swing_quat fold fold_knee fold_rate fold_acc knee_rate wep '
+          'chain_wz chain_free swing swing_at swing_speed swing_acc swing_quat fold fold_knee fold_rate fold_acc knee_rate wep '
           'posture derate clamp wep_nm mass lo hi tau qacc bears cop cop_n cop_none over forces load scale '
           'residual hang hang_rate cn rows_free soles_free soles lean nhands hside hat hspeed hacc').split()
 #: The step's fields read and written through numpy views of the struct's own memory.
@@ -275,6 +275,7 @@ def _asked_in(k, v, ask):
     v['hang'][:], k.hang_rate = ask.get('hang', (0.0, 0.0)), float(ask.get('hang_rate', 0.0))
     k.strides, k.borne, k.hold = float(ask.get('strides', 0.0)), float(ask.get('borne', 0.0)), float(ask.get('hold', 1.0))
     k.sat, k.chain_vx = float(ask.get('sat', 0.0)), float(ask.get('twist', (0.0,))[0])
+    k.chain_wz = float(ask.get('spin', 0.0))
     k.lean = float(ask.get('lean', 0.0))
     k.chain_free[0], k.chain_free[1] = (int(bool(x)) for x in ask.get('free', (False, False)))
 

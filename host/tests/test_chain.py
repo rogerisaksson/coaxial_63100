@@ -152,6 +152,16 @@ def test_the_chain_step_in_c_is_the_steps(report):
         seats.append(sum(float(up @ z) for z in ours['borne'][:2]))
     report.check("told a twist, the robot's seat slides at its friction's edge, bearing the robot still, the C the same",
                  seats[1] >= 0.5 * seats[0] and apart < APART, 'held %.0f N, sliding %.0f N; C %.1e apart' % (seats[0], seats[1], apart))
+    # its text turning it (`spin`, rad/s about up), the same seat turns round its middle, its points sliding along their
+    # ways and stuck across them (`chain_qp.spun`, the kernel's rotational pivot cone), each way and sense alike in C
+    spun, apart = [], 0.0
+    for spin in (0.5, -0.5):
+        ours, theirs = paired(dict(still, contacts=sled), dict(sat, twist=(0.0, 0.0, 0.0), spin=spin))
+        apart = max(apart, float(np.abs(ours['tau'] - theirs['tau']).max()), float(np.abs(ours['borne'] - theirs['borne']).max()))
+        spun.append(sum(float(up @ z) for z in ours['borne'][:2]))
+    report.check("told a spin, the robot's seat turns round its middle at its friction's edge, bearing the robot still, the C the same",
+                 min(spun) >= 0.5 * seats[0] and apart < APART, 'held %.0f N, turning %.0f and %.0f N; C %.1e apart'
+                 % (seats[0], spun[0], spun[1], apart))
     t = time.perf_counter()
     for _ in range(200):
         solve(b, sc, ask)

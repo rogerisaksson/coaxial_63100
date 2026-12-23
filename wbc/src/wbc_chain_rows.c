@@ -113,16 +113,44 @@ static int bounded(const wbc_maps_t *m, const double *S, const double *mu, const
   return at;
 }
 
-/** Contact `i` stick and static-sled pin rows into `L`, `e`; returns updated `ml`. */
-static int row_contact_stick(const wbc_maps_t *m, int i, double bleed, double w_stick, double w_pin, double right,
-                             const double *S, const double *mu, const int *width, const int *held, const int *stick,
-                             const int *mode, const double *vl, const double *normal, const double *along,
-                             double *L, double *e, int ml)
+/** Contact `i`'s row across its way where its sled is spun (machine.stack.chain_qp._rows_of): it slides along its way
+    round the seat's middle alone and sticks across it; returns updated `ml`. */
+static int row_contact_across(const wbc_maps_t *m, int i, double bleed, double w_stick, const double *st,
+                              const double *vl, double *L, double *e, int ml)
 {
-  const int nd = m->nd;
-  const int nz = m->nz;
-  const int nu = nd + nz;
-  int       at = ml;
+  const int    nd = m->nd;
+  const int    nz = m->nz;
+  const int    nu = nd + nz;
+  const double a1 = -st[(2 * i) + 1];
+  const double a2 = st[2 * i];
+  const int    t1 = (3 * i) + 1;
+  const int    t2 = (3 * i) + 2;
+
+  for (int c = 0; c < nd; c++)
+  {
+    L[(ml * nu) + c] = w_stick * ((a1 * m->Ax[(t1 * nd) + c]) + (a2 * m->Ax[(t2 * nd) + c]));
+  }
+  for (int c = 0; c < nz; c++)
+  {
+    L[(ml * nu) + nd + c] = w_stick * ((a1 * m->Az[(t1 * nz) + c]) + (a2 * m->Az[(t2 * nz) + c]));
+  }
+  e[ml] = w_stick * (((-bleed) * ((a1 * vl[t1]) + (a2 * vl[t2]))) - ((a1 * m->a0[t1]) + (a2 * m->a0[t2])));
+  return ml + 1;
+}
+
+/** Contact `i` stick and static-sled pin rows into `L`, `e`, and its row across its way where its sled is spun; returns
+    updated `ml`. */
+static int row_contact_stick(const wbc_step_t *p, const wbc_maps_t *m, int i, double w_pin, double right,
+                             const double *S, const double *mu, const int *width, const int *held, const int *stick,
+                             const int *mode, const double *st, const double *vl, const double *normal,
+                             const double *along, double *L, double *e, int ml)
+{
+  const int    nd = m->nd;
+  const int    nz = m->nz;
+  const int    nu = nd + nz;
+  const double bleed = p->chain_bleed;
+  const double w_stick = p->chain_w_stick;
+  int          at = ml;
 
   if (held[i] != 0)
   {
@@ -157,7 +185,7 @@ static int row_contact_stick(const wbc_maps_t *m, int i, double bleed, double w_
     e[at] = 0.0;
     at++;
   }
-  return at;
+  return ((p->chain_wz != 0.0) && (mode[i] != 0)) ? row_contact_across(m, i, bleed, w_stick, st, vl, L, e, at) : at;
 }
 
 /** Contact `i` inequality laws (normal, friction pyramid, static sled) into `A`, `b`; returns updated `ma`. */
@@ -274,7 +302,6 @@ int wbc_chain_rows(const wbc_step_t *p, const wbc_maps_t *m, const double *restr
   const int        m1 = m->m1;
   const int        most = m1 + k3 + k;
   const double     bleed = p->chain_bleed;
-  const double     w_stick = p->chain_w_stick;
   const double     w_pin = p->chain_w_pin / p->M[0];
   double *restrict L = carve(w, (most * nu) + 1);
   double *restrict e = carve(w, most + 1);
@@ -317,7 +344,7 @@ int wbc_chain_rows(const wbc_step_t *p, const wbc_maps_t *m, const double *restr
         normal[nd + c] = m->Az[((3 * i) * nz) + c] + (p->cgive[i] * S[((3 * i) * nz) + c]);
         along[nd + c] = (st[2 * i] * S[(((3 * i) + 1) * nz) + c]) + (st[(2 * i) + 1] * S[(((3 * i) + 2) * nz) + c]);
       }
-      ml = row_contact_stick(m, i, bleed, w_stick, w_pin, right, S, mu, width, held, stick, mode, vl, normal, along, L, e, ml);
+      ml = row_contact_stick(p, m, i, w_pin, right, S, mu, width, held, stick, mode, st, vl, normal, along, L, e, ml);
       ma = row_contact_laws(m, i, right, S, mu, width, held, mode, st, fl, normal, along, A, b, ma);
     }
     row_objective(p, m, width, L, e, fl, LT, normal, H1, g1, G1, ml);

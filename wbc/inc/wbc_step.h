@@ -214,6 +214,8 @@ typedef struct
   double        chain_w_twist; /**< the twist told the robot: its weight, its gain 1/s, its speed m/s */
   double        chain_twist_kd;
   double        chain_vx;
+  double        chain_wz;          /**< the robot's text turning it, rad/s about up: its sled spun round its seat's
+                                        middle (machine.stack.chain_qp.spun) */
   int           chain_free[2]; /**< the robot's feet told free, its heels stepping in turn (machine.law.somatic) */
   double        cgive[WBC_STEP_C]; /**< each contact's give, m/s^2 a N: what bears it as firm as the robot's skin feels it (borne) */
   double        hang[2];           /**< each let-go leg's share hung off a seat - its knee and ankle as gravity

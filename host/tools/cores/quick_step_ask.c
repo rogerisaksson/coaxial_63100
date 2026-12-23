@@ -247,7 +247,8 @@ static bool numbered(step_t *t, PyObject *ask, bool *bad)
          && number(ask, K_BORNE, quick_step_fd(t, F_BORNE), 0.0, bad)
          && number(ask, K_HOLD, quick_step_fd(t, F_HOLD), 1.0, bad)
          && number(ask, K_SAT, quick_step_fd(t, F_SAT), 0.0, bad)
-         && number(ask, K_LEAN, quick_step_fd(t, F_LEAN), 0.0, bad);
+         && number(ask, K_LEAN, quick_step_fd(t, F_LEAN), 0.0, bad)
+         && number(ask, K_SPIN, quick_step_fd(t, F_CHAIN_WZ), 0.0, bad);
 }
 
 /* The ask's flags, numbers and small arrays, `_stepped`'s defaults where it has none: false where one is not as laid. */

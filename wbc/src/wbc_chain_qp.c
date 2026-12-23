@@ -207,7 +207,7 @@ static int unknowns(const wbc_step_t *p, const double *Q, const double *slide, c
     width[i] = 3;
     if (sled != 0)
     {
-      sled_mode(p, i, &Q[9 * i], slide, Jv, mu[i], width, mode, st, cols[i]);
+      sled_mode(p, i, &Q[9 * i], &slide[3 * i], Jv, mu[i], width, mode, st, cols[i]);
     }
     nz += width[i];
   }
@@ -276,13 +276,18 @@ static void leaned(const wbc_step_t *p, wbc_maps_t *m, const double *TS)
 }
 
 /** A touching contact's normal is held unless let go or on a foot told free; an anchor's tangents stick where its patch
-    bears, a seat's too while nothing tells the robot to slide (machine.stack.chain.step); each one's first row. */
+    bears, a seat's too while nothing tells the robot to slide - no contact's way (`slide`, 3 a contact) told
+    (machine.stack.chain.step); each one's first row. */
 static void holding(const wbc_step_t *p, int k, const double *slide, const int *width, const int *bears,
                     const int *sled, const int *mode, int *let, int *holds, int *stick, int *zrow)
 {
-  const int told = ((slide[0] != 0.0) || (slide[2] != 0.0)) ? 1 : 0;
-  int       at = 0;
+  int told = 0;
+  int at = 0;
 
+  for (int i = 0; i < (3 * k); i++)
+  {
+    told = (slide[i] != 0.0) ? 1 : told;
+  }
   for (int i = 0; i < k; i++)
   {
     const int loose = freed(p, i);

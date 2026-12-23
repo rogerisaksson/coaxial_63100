@@ -66,6 +66,40 @@ def holding(patch, body, free, let_last, bears, sled, told):
     return keys, let, holds, [on and bearing and (not sat or not told) for on, bearing, sat in zip(holds, bears, sled)]
 
 
+def sledded(patch, body):
+    """Each contact's whether it is the robot's sled: a body of its own on a patch under CARPAL, what it sits or lies on."""
+    return [int(at) >= 0 and int(p) < CARPAL for p, at in zip(patch, body)]
+
+
+def spun(way, speed, spin, points, felt, sled):
+    """Each contact's unit way (k, 3), world and level, the robot's sled is told to slide on: its twist's `way` (unit,
+    `speed` m/s along it) where its text turns it not; turned (`spin` rad/s about up, the kernel's rotational pivot
+    cone: what it sits or lies on spins under it as its text turns it), each of its `sled`'s `points` the way the
+    told planar twist carries it round their `felt` forces' middle - held still, its seat took none of a turn -; (0, 0,
+    0) where none."""
+    import numpy as np
+    k = len(points)
+    out = np.zeros((k, 3))
+    if spin == 0.0:
+        out[:] = way
+        return out
+    bore, cx, cz = 0.0, 0.0, 0.0
+    for i in range(k):
+        w = (1.0 if sled[i] else 0.0) * felt[i]
+        bore, cx, cz = bore + w, cx + w * float(points[i][0]), cz + w * float(points[i][2])
+    if not bore > 0.0:
+        return out
+    cx, cz = cx / bore, cz / bore
+    for i in range(k):
+        # the planar twist's velocity at the point: its speed along the way, spin up x (p - c)
+        ax = speed * float(way[0]) + spin * (float(points[i][2]) - cz)
+        az = speed * float(way[2]) - spin * (float(points[i][0]) - cx)
+        n = math.sqrt(ax * ax + az * az)
+        if sled[i] and n > 0.0:
+            out[i] = (ax / n, 0.0, az / n)
+    return out
+
+
 def handed(patch, holds, bears):
     """The contacts that are a hand's, held and bearing."""
     return [i for i, p in enumerate(patch) if holds[i] and bears[i] and CARPAL <= int(p) < LET]
@@ -93,7 +127,7 @@ def unknowns(patch, body, felt, Q, slide, free, regime, *, Jv):
         held.append(by >= regime.hold and not freed(int(patch[i]), int(body[i]), free))
         mu.append(regime.mu if sled else regime.anchor)
         sleds.append(sled)
-        m, col = _sledding(Q[i], slide, Jv[3 * i:3 * i + 3], mu[i], regime, st[i]) if sled else (0, None)
+        m, col = _sledding(Q[i], slide[i], Jv[3 * i:3 * i + 3], mu[i], regime, st[i]) if sled else (0, None)
         mode.append(m)
         width.append(1 if col is not None else 3)
         cols.append(col)
@@ -175,7 +209,7 @@ def _rows_of(maps, S, i, st, mu, give, felt, *, regime, w_pin, told):
     """(rows, right-hand sides, laws' rows, laws' sides) of the `i`-th contact, as `level1` tells them: `felt` (its points'
     speeds and forces in their frames, the bleed), `told` (whether it is held, sticks, its unknowns, its mode)."""
     import numpy as np
-    (vl, fl, bleed), (held, stick, width, mode), nd = felt, told, maps.Ax.shape[1]
+    (vl, fl, bleed), (held, stick, width, mode, spun), nd = felt, told, maps.Ax.shape[1]
     n, rows, rhs = 3 * i, [], []
     zn = np.concatenate([np.zeros(nd), S[n]])
     normal = np.concatenate([maps.Ax[n], maps.Az[n] + give * S[n]])
@@ -190,6 +224,13 @@ def _rows_of(maps, S, i, st, mu, give, felt, *, regime, w_pin, told):
     if mode == 1:
         rows.append((w_pin * (along + mu * zn)).reshape(1, -1))
         rhs.append(np.array([0.0]))
+    if spun and mode:
+        # spun, a sled slides along its way round the seat's middle alone and sticks across it: free across its way the
+        # plan slid the robot's pelvis 0.15 m back as its trunk reclined, and the seat took none of the turn
+        a1, a2 = -float(st[1]), float(st[0])
+        rows.append(regime.stick * np.concatenate([a1 * maps.Ax[n + 1] + a2 * maps.Ax[n + 2],
+                                                   a1 * maps.Az[n + 1] + a2 * maps.Az[n + 2]]).reshape(1, -1))
+        rhs.append(np.array([regime.stick * ((-bleed * (a1 * vl[n + 1] + a2 * vl[n + 2])) - (a1 * maps.a0[n + 1] + a2 * maps.a0[n + 2]))]))
     laws, sides = [-zn, -normal], [0.0, -right]
     if not held:
         laws.append(zn)
@@ -218,7 +259,7 @@ def _braked(S, nd, mode, stick, mu, st):
     return cap
 
 
-def level1(maps, S, width, mu, held, stick, mode, *, st, gives, Jv, f, Q, regime, bounds, stops, mass):
+def level1(maps, S, width, mu, held, stick, mode, *, st, gives, Jv, f, Q, regime, bounds, stops, mass, spun=False):
     """(H1, g1, G1, A, b): level 1's least squares - the robot's tasks' rows; each held contact's normal stick
     row at `regime.stick`, al_n + give (z_n - f_n) = -bleed v_n (its support giving as the force grows past
     what is felt); an anchor's tangents' al_t = -bleed v_t where it bears (`stick`), its slip bled - the
@@ -252,7 +293,7 @@ def level1(maps, S, width, mu, held, stick, mode, *, st, gives, Jv, f, Q, regime
     vl, fl = framed(Q, np.asarray(Jv, float).reshape(-1, 1)).ravel(), framed(Q, np.asarray(f, float).reshape(-1, 1)).ravel()
     for i in range(k):
         laid = _rows_of(maps, S, i, st[i], mu[i], float(gives[i]), (vl, fl, bleed), regime=regime, w_pin=regime.pin / mass,
-                        told=(held[i], stick[i], width[i], mode[i]))
+                        told=(held[i], stick[i], width[i], mode[i], spun))
         for into, part in zip((rows, rhs, a_rows, b), laid):
             into += part
     L, e = np.vstack(rows), np.concatenate(rhs)

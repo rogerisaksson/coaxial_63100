@@ -162,6 +162,17 @@ def _leant(g, s, y, out, dt):
     return dq, imp, head_yaw
 
 
+def _somatic(g, s, out, told, ask, dt):
+    """The ask's let-go legs settled and opened (`emancipation`), its slide, caps and fists (`somatic.asked`), and the
+    robot's text turning its pelvis, rad/s about up, its rhythm's sway off it: what it sits or lies on spins under it as
+    it turns (`spin`, the kernel's rotational pivot cone, `chain_qp.spun`)."""
+    ask['com_acc'] = g['em_settled'](g, ask['com_acc'], s)
+    g['em_opened'](g, s, ask, dt)
+    g['somatic_asked'](g, s, out, told, ask)
+    sway = float(out[latent.SWAY][modal.TURN]) * float(out[latent.TURNS]) * libm.cos(float(out[latent.PSI][modal.TURN]))
+    ask['spin'] = modal.TURN_RAD * (float(out[latent.RATE][modal.TURN]) - sway)
+
+
 def control(g, dt):
     """A pass of the robot's latent loop on what it senses: `g['got']` solved, `g['leg_kp']` its legs'
     stiffness by their stance."""
@@ -181,9 +192,7 @@ def control(g, dt):
     ask = g['ask'] = g['given'](g, imp, y, posed)
     lg = g['a'][modal.LET_GO]
     ask['let_cap'], ask['sat'] = g['let_cap'], max(g['sat'], float(g['a'][modal.BORNE]) * max(float(lg[0]), float(lg[1])))
-    ask['com_acc'] = g['em_settled'](g, ask['com_acc'], s)
-    g['em_opened'](g, s, ask, dt)
-    g['somatic_asked'](g, s, out, told, ask)
+    _somatic(g, s, out, told, ask, dt)
     # control's weighing between its parts at once (`upright.weighs`, its C `g['upright']`): what it reads, none of
     # them writes before it is read below
     seat, hold, w_neck, w_base, w_hop_base, w_hop_base2, pelvic = g['upright'](g, s, told, ask, sw, w_hop)
