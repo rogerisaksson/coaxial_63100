@@ -8,9 +8,13 @@ import threading
 import time
 import types
 
-#: The most a check waits for a process it started to come up or to say a word, s: a spawn on a busy host.
+from tools.dev.job_limit import bounded
+
+#: The most a check waits for a process it started to come up or to say a word, s: a spawn on a busy host. Each wait
+#: here is by hand; in a relay's job what is left of its limit (`job_limit.bounded`), a child's passed down to it.
 SPAWN_S = 20.0
-#: The wait a hang is told by, s: what the fixed code ends at once, the unfixed never.
+#: The wait a hang is told by, s: what the fixed code ends at once, the unfixed never - a spawned world's end after its
+#: last word is its interpreter's teardown, the longer the more loaded its host.
 HANG_S = 2.0
 #: An orphaned world's end is waited this long, s: a look at its parent each `apart.PARENT_TURNS` turns of STEP_S.
 ORPHAN_S = 10.0
@@ -93,17 +97,17 @@ def _stilled(commands, states, shown, own):
     apart.paced(_Still(), queue.Queue() if own else commands, states, say_s=1.0, rest_s=STEP_S)
 
 
-def _keeper(said, half):
+def _keeper(said, half, spawn_s):
     """A process that keeps a still world apart, says the world's pid once that has said a state - half a command
-    left on its pipe where `half` - and waits to be killed."""
+    left on its pipe where `half` - and waits to be killed; `spawn_s` its SPAWN_S as its job bounds it."""
     from machine.process import apart
     world = apart.Apart(_stilled, not half)
     try:
-        _until(lambda: world.latest() is not None, SPAWN_S)
+        _until(lambda: world.latest() is not None, spawn_s)
         if half:
             os.write(_end(world._commands, '_writer').fileno(), struct.pack('!i', WHOLE) + b'h' * HALF)
         said.send(getattr(world._process, 'pid'))
-        time.sleep(SPAWN_S)
+        time.sleep(spawn_s)
     finally:
         world.close()
 
@@ -119,20 +123,22 @@ def _check_dead_world_read(report):
         except Exception as error:
             told['error'] = error
     try:
-        ended = _until(lambda: not world.alive(), SPAWN_S)
+        ended = _until(lambda: not world.alive(), bounded(SPAWN_S))
         reader = threading.Thread(target=read, daemon=True)
         reader.start()
-        reader.join(HANG_S)
+        wait_s = bounded(HANG_S)
+        reader.join(wait_s)
         hung = reader.is_alive()
         if hung:  # the read that waits for the rest of the state is given it, and ends
             os.write(_end(world._states, '_writer').fileno(), b'h' * (WHOLE - HALF))
-            reader.join(HANG_S)
-        closed = _until(lambda: _at_end(_end(world._states, '_reader')), HANG_S)
+            reader.join(bounded(HANG_S))
+        closed = _until(lambda: _at_end(_end(world._states, '_reader')), bounded(HANG_S))
     finally:
         world.close(wait=0.2)
     report.check('a world dead mid-state ends its pipe: latest returns the last state, waiting for no rest',
                  ended and not hung and closed and 'error' not in told,
-                 'world ended %s, latest hung %s, pipe at its end %s, raised %r' % (ended, hung, closed, told.get('error')))
+                 'world ended %s, latest hung %s (waited for %.0f s at the most), pipe at its end %s, raised %r'
+                 % (ended, hung, wait_s, closed, told.get('error')))
 
 
 def _check_log_undrained(report):
@@ -141,9 +147,9 @@ def _check_log_undrained(report):
     heard = apart.CONTEXT.Queue()
     world = apart.Apart(_logged, heard, kept=(heard,))
     try:
-        said = _until(lambda: world.latest() == 'ended' or not world.alive(), SPAWN_S)
+        said = _until(lambda: world.latest() == 'ended' or not world.alive(), bounded(SPAWN_S))
         began = time.monotonic()
-        gone = _until(lambda: not world.alive(), HANG_S)
+        gone = _until(lambda: not world.alive(), bounded(HANG_S))
         took = time.monotonic() - began
     finally:
         world.close(wait=0.5)
@@ -152,44 +158,45 @@ def _check_log_undrained(report):
 
 
 def _orphaned(half):
-    """(whether a still world apart came up, the s it took to end once its parent was killed - None, it did not)."""
+    """(whether a still world apart came up, the s it took to end once its parent was killed - None, it did not -, the
+    s its end was waited for)."""
     import psutil
     from machine.process import apart
     here, there = apart.CONTEXT.Pipe(duplex=False)
-    keeper = apart.CONTEXT.Process(target=_keeper, args=(there, half))
+    keeper = apart.CONTEXT.Process(target=_keeper, args=(there, half, bounded(SPAWN_S)))
     keeper.start()
     there.close()
-    orphan, took = None, None
+    orphan, took, wait_s = None, None, 0.0
     try:
         with contextlib.suppress(EOFError, OSError, psutil.Error):
-            orphan = psutil.Process(here.recv()) if here.poll(2 * SPAWN_S) else None
+            orphan = psutil.Process(here.recv()) if here.poll(bounded(2 * SPAWN_S)) else None
         keeper.kill()
-        keeper.join(HANG_S)
-        began = time.monotonic()
-        if orphan is not None and _until(lambda: _gone(orphan), ORPHAN_S):
+        keeper.join(bounded(HANG_S))
+        began, wait_s = time.monotonic(), bounded(ORPHAN_S)
+        if orphan is not None and _until(lambda: _gone(orphan), wait_s):
             took = time.monotonic() - began
     finally:
         here.close()
         if keeper.is_alive():
             keeper.kill()
-        keeper.join(HANG_S)
+        keeper.join(bounded(HANG_S))
         if orphan is not None and not _gone(orphan):
             with contextlib.suppress(psutil.Error):
                 orphan.kill()
-    return orphan is not None, took
+    return orphan is not None, took, wait_s
 
 
 def _check_orphans_end(report):
     """Q3: a paced world whose parent is killed ends - at its look at the parent, and at its commands' pipe's end."""
-    up, took = _orphaned(False)
+    up, took, wait_s = _orphaned(False)
     report.check("a paced world whose parent is killed ends at its next look at the parent's life",
-                 up and took is not None, 'came up %s, %s' % (up, 'still paced %.0f s after' % ORPHAN_S if took is None
+                 up and took is not None, 'came up %s, %s' % (up, 'still paced %.0f s after' % wait_s if took is None
                                                               else 'ended %.2f s after' % took))
     name = "a paced world left half a command by a killed parent ends at the pipe's end"
     if os.name == 'nt':
         return report.skip(name, 'POSIX only')
-    up, took = _orphaned(True)
-    report.check(name, up and took is not None, 'came up %s, %s' % (up, 'still reading %.0f s after' % ORPHAN_S
+    up, took, wait_s = _orphaned(True)
+    report.check(name, up and took is not None, 'came up %s, %s' % (up, 'still reading %.0f s after' % wait_s
                                                                     if took is None else 'ended %.2f s after' % took))
 
 
@@ -243,11 +250,11 @@ def _flooded(report, introspect, server, hook, s):
         if not asker.is_alive() and server.commands.empty():
             break
         try:
-            taken.append(server.commands.get(timeout=HANG_S))
+            taken.append(server.commands.get(timeout=bounded(HANG_S)))
         except queue.Empty:
             break
     late['end'] = True
-    asker.join(HANG_S)
+    asker.join(bounded(HANG_S))
     own = sum(1 for who, _what in taken if who is late)
     report.check("a command asked while the loop's queue is full waits for room, and is not lost",
                  waited and not asker.is_alive() and own == 1,
@@ -256,7 +263,7 @@ def _flooded(report, introspect, server, hook, s):
 
 def _stalled(report, introspect, server):
     """A client idle, then taking none of its frames, then reading again: kept throughout, laid none meanwhile."""
-    sock = socket.create_connection(('127.0.0.1', server.server_address[1]), timeout=2 * HANG_S)
+    sock = socket.create_connection(('127.0.0.1', server.server_address[1]), timeout=bounded(2 * HANG_S))
     got, tail, snap, big = bytearray(), b'{"t": 0.0}\n', _Counted(), b'.' * LINE
 
     def taking():
@@ -267,7 +274,7 @@ def _stalled(report, introspect, server):
                     break
                 got.extend(chunk)
     try:
-        up = _until(lambda: len(server.clients) == 1, HANG_S)
+        up = _until(lambda: len(server.clients) == 1, bounded(HANG_S))
         c = server.clients[0] if up else {'q': queue.Queue(), 'end': True}
         line, asked = b'', (None, None)
         time.sleep(3 * introspect.CLIENT_POLL_S)
@@ -276,22 +283,22 @@ def _stalled(report, introspect, server):
         with contextlib.suppress(OSError):
             line = sock.recv(WHOLE)
         with contextlib.suppress(queue.Empty):
-            asked = server.commands.get(timeout=HANG_S)
+            asked = server.commands.get(timeout=bounded(HANG_S))
         idle = up and line == b'{"k": 1}\n' and asked[0] is c and asked[1] == {'x': 1} and not c['end']
 
         def fed():
             for _ in range(introspect.QUEUED):
                 introspect.put(c['q'], big)
             return bool(c.get('stalled'))
-        marked = up and _until(fed, 2 * HANG_S)
+        marked = up and _until(fed, bounded(2 * HANG_S))
         for _ in range(FRAMES):
             introspect.served(server, None, snap)
         quiet, kept = snap.laid, c in server.clients
         reader = threading.Thread(target=taking, daemon=True)
         reader.start()
-        caught = _until(lambda: not c.get('stalled') and c['q'].empty(), 2 * HANG_S)
+        caught = _until(lambda: not c.get('stalled') and c['q'].empty(), bounded(2 * HANG_S))
         introspect.served(server, None, snap)
-        reader.join(2 * HANG_S)
+        reader.join(bounded(2 * HANG_S))
         whole = got[-len(tail):] == tail and set(bytes(got).split(b'\n')) <= {big, tail[:-1], b''}
         report.check('a client that takes none of its frames is kept and laid none; reading again, it has them whole',
                      idle and marked and quiet == 0 and kept and caught and snap.laid == 1 and whole,
