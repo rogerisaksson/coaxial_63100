@@ -1,12 +1,14 @@
 """The baselines suite's desk: an emulated node opened under an answer, a baseline's image, a record."""
 import contextlib
 import os
+import re
 import tempfile
 import zlib
 
 from coaxial import EMULATED, Coaxial63100
 from coaxial.devices import baselines, boot, loads, owning
 from coaxial.errors import AbsentError, DeviceStateError, ModbusException, RigError
+from tools.emu import protocol_emulator
 from tools.emu.emulator import FAITHFUL_MIPS
 from tools.render import page
 from tools.target import baselines as built
@@ -108,3 +110,9 @@ def paged(url):
     finally:
         os.environ.pop(owning.ANSWER_ENV, None)
     return found
+
+
+def sector0(url, size):
+    """The first `size` bytes of flash on the node at `url`, as its emulator reads them."""
+    said = protocol_emulator.emulator_for(url).command('sysbus ReadBytes 0x08000000 %d' % size)
+    return bytes(int(byte, 16) for byte in re.findall(r'0x([0-9A-Fa-f]{2}),', said))

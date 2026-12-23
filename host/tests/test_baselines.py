@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import test_wire as wire
-from baselines_kit import BUS, PAGES, REFUSALS, URL, core, desk, image_of, named, opened, paged, refused
+from baselines_kit import BUS, PAGES, REFUSALS, URL, core, desk, image_of, named, opened, paged, refused, sector0
 from coaxial.devices import baselines, boot, images, loads, owning
 from coaxial.comm.transport import Transport
 from coaxial.devices.board import Board
@@ -72,6 +72,10 @@ def against(row):
                 report.check('yes: the current build loaded over the baseline, verified, running',
                              rig.board.boot.state()['image'] == named(host) and rig.image_loaded == (host_path, True)
                              and rig.baseline is None, rig.image_loaded)
+                laid = build_and_flash.flash_of(BOOT_ELF)
+                held = sector0(url, len(laid))
+                report.check('sector 0 after two loads that wrote the store: the bootloader as laid, every byte',
+                             len(laid) > 0 and held == laid, '%d of %d B read' % (len(held), len(laid)))
                 wrong = {key: (was[key], now[key]) for key in now if isinstance(was[key], str)}
                 absent = sorted('%s.%s' % key for key in was
                                 if was[key] is AbsentError and now[key] is not AbsentError)
