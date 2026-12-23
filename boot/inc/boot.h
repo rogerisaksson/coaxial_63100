@@ -16,9 +16,10 @@ extern "C" {
 #define DEVICE_BOOT          11U
 #define BOOT_UNIT            247U
 
-/** This bootloader's own version, told in `state` and handed to the application: 1 sends no exception
-    from the blank unit and tells this number; 0 reads as a bootloader from before either. */
-#define BOOT_VERSION         1U
+/** This bootloader's own version, told in `state` and handed to the application: 2 bounds each flash
+    operation by the clock (boot_main.c's FLASH_OP_MS); 1 sends no exception from the blank unit and tells
+    this number; 0 reads as a bootloader from before either. */
+#define BOOT_VERSION         2U
 
 /** A chunk of image: 224 bytes is seven flash words, and with the frame
     around it 232 bytes on the wire, inside the 253 a PDU allows. */

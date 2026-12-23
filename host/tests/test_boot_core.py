@@ -32,7 +32,7 @@ HOLD, WHO, ASSIGN, ERASE, CHUNK_OP, MISSING, VERIFY, RECORD, SEAL, GO, STATE, DU
 BLANK, HELD, ASSIGNED, ERASED, VERIFIED, SEALED = range(6)
 TYPE = 1
 #: The bootloader's own version, boot.h's BOOT_VERSION: the last byte of its state.
-VERSION = 1
+VERSION = 2
 #: boot_hand_t, and its two magics.
 HAND, HAND_MAGIC, STAY_MAGIC = '<IIBBBxII', 0x444E4148, 0x59415453
 UID = bytes(range(0x10, 0x1C))

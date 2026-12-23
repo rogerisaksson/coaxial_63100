@@ -35,13 +35,18 @@
                                | FLASH_SR_INCERR | FLASH_SR_OPERR | FLASH_SR_RDPERR \
                                | FLASH_SR_RDSERR | FLASH_SR_SNECCERR | FLASH_SR_DBECCERR)
 #define FLASH_WORD_U32        (BOOT_WORD_BYTES / 4U)
-/** The longest one flash operation may take, ms, by the DWT clock: a 128 KB sector's erase at the word
-    parallelism FLASH_CR_PSIZE_1 sets (RM0433 Rev 8, FLASH_CR PSIZE 10), t_ERASE128KB max 2.2 s for x32 in
-    DS12117 Rev 10 Table 42, measured there after 10K erase operations; a word's program, t_prog max
-    260 us there, is far inside it. Measured on the board: 1.0 s a sector, the store's two sectors and
-    142424 B written in 2.463 s at 3.2 us a byte, so the bound stands 2.2 times over this part. Should
-    the PLL not lock, the core counts slower on HSI and the bound only grows. */
-#define FLASH_OP_MS           2200U
+/** The longest one flash operation may take, ms, by the DWT clock, set between two limits.
+    Below: a 128 KB sector's erase at the word parallelism FLASH_CR_PSIZE_1 sets (RM0433 Rev 8, FLASH_CR
+    PSIZE 10), t_ERASE128KB max 2.2 s for x32 in DS12117 Rev 10 Table 139 for device revision V (Table 42,
+    revision Y's copy, the same), guaranteed by characterization at TJ -40 to 125 C; a word's program,
+    t_prog max 260 us there, is far inside it. Measured on this board: 1.0 s a sector.
+    Above: the host's whole persist, 15 s (coaxial/devices/boot.py SEAL_S 3 + PERSIST_S 12), less the work
+    before its last wait at the worst - the largest image's three sectors erased at 2.2 s each and its
+    288 KB and seal programmed at 260 us a 32-byte word, 9.0 s: 6.0 s, so a failing reply still reaches it.
+    The bound splits that span evenly by ratio, sqrt(2.2 s x 6.0 s): 1.65 times over the maximum and
+    under the host's limit alike. On HSI, should the PLL not lock, the count runs 2.5 times longer, but the
+    UARTs' rates are then wrong too and no host asks for a write. */
+#define FLASH_OP_MS           3634U
 
 /** The MCU's unique id, three words. */
 #define UID_WORDS             3U

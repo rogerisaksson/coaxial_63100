@@ -288,10 +288,13 @@ store/records/<bus>/<position>.record
 ## Open (bench)
 
 10 Mbit on the bench adapter; a power cycle (PWR_CR3 on a fresh supply, the
-store alone, unit 1); D2 SRAM execution speed against flash; erase time per
-sector; what a real collision looks like. The bench board's sector 0 holds a
-bootloader from before `BOOT_VERSION` 1 until one is flashed over SWD
-(`build_and_flash.py --flash-only --boot`): `state` then tells `boot` 1.
+store alone, unit 1); D2 SRAM execution speed against flash; what a real
+collision looks like. Measured on the bench board: a store write erases a
+128 KB sector in 1.0 s and programs 3.2 us a byte (two sectors and 142424 B
+in 2.463 s), the bound each flash operation waits at most (`FLASH_OP_MS`)
+set between that sector's characterized maximum and the host's persist. The
+bench board's sector 0 holds a `BOOT_VERSION` 1 bootloader until this one is
+flashed over SWD: `state` then tells `boot` 2.
 
 The routes on the bench board, when the board is free:
 

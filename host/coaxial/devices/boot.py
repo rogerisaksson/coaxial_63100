@@ -41,8 +41,9 @@ BLANK_UNIT = 247
 BOOT_BAUD = 10000000
 STATES = ('blank', 'held', 'assigned', 'erased', 'verified', 'sealed')
 #: The bootloader's own version this host was written beside (boot.h's BOOT_VERSION): from 1 a blank node
-#: sends no exception, so a segment's blank nodes are told apart at once; 0 or none told is one from before.
-BOOTLOADER = 1
+#: sends no exception, so a segment's blank nodes are told apart at once; from 2 each flash operation is bounded
+#: by the clock; 0 or none told is one from before.
+BOOTLOADER = 2
 #: The states only a bootloader names once it gave a node its unit: an application's state is sealed.
 BEFORE_SEAL = ('assigned', 'erased', 'verified')
 #: How many times the missing chunks are re-sent before the node is named.
