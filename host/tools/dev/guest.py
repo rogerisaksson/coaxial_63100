@@ -19,6 +19,12 @@ QEMU, its disk tool, a seed's writer and ssh are the machine's, by its own manag
 A machine that setup laid whole is kept (--keep: the guest shut down, its disk and its key in a folder) for the runs
 that only need it ready - a workflow's cache holds the folder, keyed by all that defines it -, and booted from there
 (--from): the tree sent anew over the one it holds, what setup laid beside it left standing.
+
+What holds in the guest, measured: setup from nothing to the front page (tools/dev/fresh.py's six steps), the
+firmware's images, the twelve host cores unwarned, the host's own suite and the libm suite, MuJoCo stepping. What does
+not yet, each by its measured reason, so the relay's parts are not run there: the robot's law in C asks numpy's own
+OpenBLAS beside it, and a numpy built of its source there carries none; no CAD kernel is made for the system, so
+nothing of the robot is drawn; MuJoCo's Python takes a renderer by EGL on Linux alone; Renode has no build there.
 """
 import argparse
 import ipaddress
@@ -165,11 +171,12 @@ def answers(run, key, at, seconds):
 
 def sent(key, at, folder=REPO, to=WORK, without=('./.cache', './.venv')):
     """The folder `folder` unpacked in the guest at `to` as root's, what is named `without` left out - the tree as it
-    stands, git's folder with it and what is kept of other runs without, where none is told: tar's code there."""
+    stands, git's folder with it and what is kept of other runs without, where none is told -, each file root's own
+    there, as git asks of a tree it reads: tar's code there."""
     with subprocess.Popen(['tar', '-C', folder, *('--exclude=' + name for name in without), '-cf', '-', '.'],
                           stdout=subprocess.PIPE) as packing:
         try:
-            code = asked(key, at, as_root('mkdir -p %s && tar -xf - -C %s' % (to, to)), stdin=packing.stdout,
+            code = asked(key, at, as_root('mkdir -p %s && tar -xof - -C %s' % (to, to)), stdin=packing.stdout,
                          timeout=TREE_S).returncode
         except subprocess.TimeoutExpired:
             packing.kill()
