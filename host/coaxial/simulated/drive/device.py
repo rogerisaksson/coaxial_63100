@@ -84,7 +84,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         self._source = 'adc'
         #: The wall's clock the law stands at, the part of a period it is owed, and the
         #: seconds a world stepped on its own clock told it (`paced`), None on the wall's.
-        self._at = time.time()
+        self._at = time.perf_counter()
         self._sim_s = 0.0
         self._owed = 0.0
         self._pace: Optional[float] = None
@@ -132,7 +132,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
             if self._pace is None and dt is not None:
                 self._owed = 0.0
             self._pace = None if dt is None else (self._pace or 0.0) + float(dt)
-            self._at = time.time()
+            self._at = time.perf_counter()
 
     def _stage(self):
         """(MOE, the bridge switching on it), as whatever owns the gates has them."""
@@ -145,7 +145,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         the drive's world told; a trip drops the stage."""
         if self._pace == 0.0 and least == 0.0 and 0.0 <= self._owed < 1.0:
             return
-        now = time.time()
+        now = time.perf_counter()
         if self._pace is None:
             base = max(self._at, now - CATCH_UP_S)
             until = max(now, base + least)
@@ -163,7 +163,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
 
     def _clock_now(self):
         """Current timestamp in board virtual seconds when paced, else wall seconds."""
-        return self._sim_s if self._pace is not None else time.time()
+        return self._sim_s if self._pace is not None else time.perf_counter()
 
     @rotor_locked
     def _step_window(self, seconds):
@@ -321,7 +321,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
             raise ValueError('%r is not a mode; they are %s' % (name, ', '.join(MODES)))
         self._advance()
         if self._pace is None:
-            self._at = time.time()
+            self._at = time.perf_counter()
         # Board_DriveSetMode: the triple armed for any mode but off, the record taken again.
         if name != 'off' and self.arm_sync is not None:
             self.arm_sync()

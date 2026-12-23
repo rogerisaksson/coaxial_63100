@@ -5,21 +5,23 @@ import time
 from tools.dev import commit_rules, stepped
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-#: A text of the stand-in that reads the stepping clock three ways, and one that reads the others.
-STEPS = 'import time\nfrom time import monotonic\nat = time.monotonic()\nclock = time.monotonic\n'
-HOLDS = 'import time\nat = time.perf_counter()\nwall = time.time()\n'
+#: A text of the stand-in that reads the stepping clocks - imported, read, bound, the wall's -, and one that
+#: reads the fine clock and waits.
+STEPS = 'import time\nfrom time import monotonic\nat = time.monotonic()\nclock = time.monotonic\nwall = time.time()\n'
+HOLDS = 'import time\nat = time.perf_counter()\ntime.sleep(0.01)\n'
 #: The longest step a clock may take for a wait of 10 ms between two looks to be seen, s.
 SEEN_S = 0.001
 
 
 def the_stand_in_reads_no_stepping_clock(report):
-    """`tools.dev.stepped`: time.monotonic steps 15.6 ms on Windows before Python 3.13, and a part of the stand-in
-    stepped by it moved by no time between two looks 10 ms apart. The rule finds the clock read, bound and imported
-    in the stand-in and nowhere else; the stand-in's files read none; the clock they read instead steps finely here."""
+    """`tools.dev.stepped`: time.monotonic and time.time step 15.6 ms on Windows before Python 3.13, and a part of
+    the stand-in stepped by one moved by no time between two looks 10 ms apart. The rule finds each read, bound and
+    imported in the stand-in and nowhere else; the stand-in's files read none; the clock they read steps finely here."""
     inside, outside = stepped.STAND_IN + 'sto.py', 'host/coaxial/comm/session.py'
     hits = stepped.found(inside, STEPS)
-    report.check('the rule finds time.monotonic read, bound and imported in the stand-in',
-                 hits == [(inside, 2), (inside, 3), (inside, 4)], hits)
+    report.check("the rule finds time.monotonic imported, read and bound in the stand-in, and the wall's time.time",
+                 hits == [(inside, 2, 'monotonic'), (inside, 3, 'monotonic'), (inside, 4, 'monotonic'),
+                          (inside, 5, 'time')], hits)
     spared = stepped.found(inside, HOLDS) + stepped.found(outside, STEPS) + stepped.found(inside + 'x', STEPS)
     report.check('and neither another clock there, nor that clock outside the stand-in, nor a file that is not Python',
                  spared == [], spared)

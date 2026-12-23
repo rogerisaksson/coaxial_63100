@@ -178,9 +178,9 @@ class SimulatedDaq(Acquisition):
         self._owed += self._wire_time(records)
         if self._owed < self.SLEEP_FLOOR:
             return
-        began = time.time()
+        began = time.perf_counter()
         time.sleep(self._owed)
-        self._owed = max(self._owed - (time.time() - began), -self.SLEEP_FLOOR)
+        self._owed = max(self._owed - (time.perf_counter() - began), -self.SLEEP_FLOOR)
 
     def _period_us(self):
         base = self.TIM1_PERIOD_US if (self._cfg or {}).get('clock') == 'tim1' else self.SW_PERIOD_US
@@ -358,7 +358,7 @@ class SimulatedDaq(Acquisition):
         self._running = True
         self._done = False
         self._produced = 0
-        self._wall = time.time()
+        self._wall = time.perf_counter()
         self._owed_records = 0.0
         return True
 
@@ -406,7 +406,7 @@ class SimulatedDaq(Acquisition):
         their stamps fall, against the wall since the last read.
         """
         cfg = self._cfg or {}
-        now = time.time()
+        now = time.perf_counter()
         since = self._wall
         if not n:
             return n, step_us

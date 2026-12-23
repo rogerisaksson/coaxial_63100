@@ -128,9 +128,9 @@ def _sown(items):
 
 
 def _stepped(items):
-    return listed('time.monotonic in the stand-in, which steps 15.6 ms on Windows before Python 3.13 - measure the '
-                  'interval with time.perf_counter (tools/dev/stepped.py)',
-                  ['%s:%d time.monotonic' % row for p, _t, text in items for row in stepped.found(p, text)])
+    return listed('a clock in the stand-in that steps 15.6 ms on Windows before Python 3.13 - measure the interval '
+                  'with time.perf_counter (tools/dev/stepped.py)',
+                  ['%s:%d time.%s' % row for p, _t, text in items for row in stepped.found(p, text)])
 
 
 def _suites(items):

@@ -180,7 +180,7 @@ class SimulatedThermal(ThermalControl):
         with self._lock:
             if self._driven:
                 return
-            now = time.time()
+            now = time.perf_counter()
             was, self._at = self._at, now
             if was is None:
                 return
@@ -376,7 +376,7 @@ class SimulatedThermal(ThermalControl):
         with self._lock:
             if switching is not None:
                 self._switching = bool(switching)
-                self._switch_at = (time.time() + sown.uniform(self._random, *self.SWITCH_EVERY_S)
+                self._switch_at = (time.perf_counter() + sown.uniform(self._random, *self.SWITCH_EVERY_S)
                                    if self._switching else None)
             if name is not None:
                 self._tour = name == 'tour'
@@ -407,7 +407,7 @@ class SimulatedThermal(ThermalControl):
             self._lib.world_stand_room(self._slot, float(laid['ambient']), float(laid['air']),
                                        float(laid['capacity']))
             if self._switching:
-                self._switch_at = time.time() + sown.uniform(self._random, *self.SWITCH_EVERY_S)
+                self._switch_at = time.perf_counter() + sown.uniform(self._random, *self.SWITCH_EVERY_S)
 
     def _tour_step(self, dt):
         """The tour `dt` model s on (coaxial.model.rooms.step)."""

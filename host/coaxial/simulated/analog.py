@@ -136,7 +136,7 @@ class SimulatedAnalog(Input):
     def ntc_temperature(self, adc_chan=None, ntc_params=None,
                         samples=DEFAULT_SAMPLES, sample_rate=DEFAULT_RATE_HZ):
         """The NTC in the shape `Analog.ntc_temperature` returns it."""
-        celsius = SIM_NTC_BASE_C + SIM_NTC_SWING_C * math.sin(time.time() / SIM_NTC_PERIOD_S)
+        celsius = SIM_NTC_BASE_C + SIM_NTC_SWING_C * math.sin(time.perf_counter() / SIM_NTC_PERIOD_S)
         return {
             'celsius': celsius,
             'ohms': scaling.NTC_ONBOARD.r25,

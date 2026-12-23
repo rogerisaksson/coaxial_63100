@@ -21,8 +21,8 @@ class SimulatedClock(Timebase):
 
     def _cycles(self):
         if self._t0 is None:
-            self._t0 = time.time()
-        return int((time.time() - self._t0) * self.NOMINAL_HZ
+            self._t0 = time.perf_counter()
+        return int((time.perf_counter() - self._t0) * self.NOMINAL_HZ
                    * self.SKEW) % (1 << 32)
 
     def trigger(self, settle=TRIGGER_SETTLE_S):
