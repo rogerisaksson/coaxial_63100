@@ -62,7 +62,9 @@ document.
   (tools/dev/workflow.py), a matrix an architecture and a job of it named
   by its system, its Python and its part: `arch-stm32h7` builds both images
   in Debug and Release, fails on any warning, keeps the ELFs and runs
-  `test_emulator.py` and `test_parity.py` on each image under Renode;
+  `test_emulator.py` and `test_parity.py` on each image under Renode, and of
+  `test_baselines.py` the `swd` and `table` groups on Release - both
+  baselines' commits fetched and built there - and the `blank` group on Debug;
   `arch-x86-64` runs every offline suite on x86-64 Linux, the reference, on
   one Python, and the parity suites again on the other; `arch-arm64` runs
   each a second time on the other Python where its turn is by the run's

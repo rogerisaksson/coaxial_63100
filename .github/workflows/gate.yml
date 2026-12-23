@@ -304,6 +304,27 @@ jobs:
         env:
           COAXIAL_ELF: ../build/${{ matrix.preset }}/coaxial_63100.elf
           COAXIAL_EMULATOR: required
+      # The baselines on Renode (host/tests/test_baselines.py). On Release a sealed store laid as a
+      # programmer lays one - this build's, each baseline's built here from its commit, an image no
+      # table knows - and then the table, which reads the baselines built: each recorded over SWD as
+      # that baseline. On Debug two blank nodes at once on one bus behind this build's bootloader.
+      - if: matrix.preset == 'Release'
+        run: |
+          git fetch --no-tags --depth 1 origin a92bf689cf957e58fd5583623339c61d1354c93c 32b6288ea722e3d0f2e7051a0acc05b536bb517f
+          python -X utf8 tests/test_baselines.py swd 2>&1 | tee -a ../build.log
+          python -X utf8 tests/test_baselines.py table 2>&1 | tee -a ../build.log
+        shell: bash
+        working-directory: host
+        env:
+          COAXIAL_ELF: ../build/${{ matrix.preset }}/coaxial_63100.elf
+          COAXIAL_EMULATOR: required
+      - if: matrix.preset == 'Debug'
+        run: python -X utf8 tests/test_baselines.py blank 2>&1 | tee -a ../build.log; exit ${PIPESTATUS[0]}
+        shell: bash
+        working-directory: host
+        env:
+          COAXIAL_ELF: ../build/${{ matrix.preset }}/coaxial_63100.elf
+          COAXIAL_EMULATOR: required
       # The stand-in against the firmware it stands in for, emulated: the same calls, the same
       # shapes. Without a board the host's gate has nothing to compare it with.
       - run: python -X utf8 tests/test_parity.py 2>&1 | tee -a ../build.log; exit ${PIPESTATUS[0]}
