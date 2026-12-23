@@ -124,7 +124,8 @@ def _wired(report):
                  not gone and 'rerun' not in source and "['workflow_run_id']" in source
                  and "'X-GitHub-Api-Version': VERSION" in pathlib.Path(github.__file__).read_text(encoding='utf-8')
                  and not (WORKFLOWS / 'runner_guard.yml').exists() and '\n  probe:\n' not in gate
-                 and '\n  probe:\n' in told['probe.yml'] and 'workflow_dispatch:' in told['probe.yml']
+                 and all('\n  %s:\n' % job in told['probe.yml'] for job in ('linux', 'nix', 'windows'))
+                 and 'workflow_dispatch:' in told['probe.yml']
                  and 'push:' not in told['probe.yml'], gone)
     asks = ['    name: %s asked\n' % platform in mac and '\n  %s:\n' % platform in gate for platform in spread.FALLBACK]
     report.check("a Mac is asked for before arm64's matrix is laid, its rows a run of their own that the gate then tells "

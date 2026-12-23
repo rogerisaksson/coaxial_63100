@@ -54,7 +54,7 @@ def test_the_jobs_take_their_inputs_kept(report):
     report.check("every fetcher's fallbacks checked, whenever it changes", not unchecked, str(unchecked))
     gate = (root / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
     probe = (root / 'workflows' / 'probe.yml').read_text(encoding='utf-8')
-    without = [job for job, text in (('arch-x86-64', gate), ('arch-arm64', gate), ('probe', probe))
+    without = [job for job, text in (('arch-x86-64', gate), ('arch-arm64', gate), ('linux', probe))
                if "xterm: 'true'" not in re.split(r'^  [\w-]+:$', text.split('\n  %s:\n' % job, 1)[1], maxsplit=1, flags=re.M)[0]]
     report.check('every job that runs the host\'s suites takes xterm.js pinned (.github/xterm.txt), its sources checked',
                  not without and 'inputs.sh --every .github/xterm.txt' in health, str(without))

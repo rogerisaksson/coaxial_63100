@@ -42,12 +42,13 @@ permissions:
   contents: read
 
 jobs:
-  # The probe laid by the standard library alone: a row a runner side by side, each run's bounds, and the job's minutes
-  # - the machine's start and those bounds (host/tools/dev/probed.py laid); an input that is no whole number of one or
-  # more refused here.
+  # The probe laid by the standard library alone: the runner's system, a row a runner side by side, each run's bounds,
+  # and the job's minutes - the machine's start and those bounds (host/tools/dev/probed.py laid); an input that is no
+  # whole number of one or more refused here.
   side:
     runs-on: ubuntu-latest
     outputs:
+      system: ${{ steps.laid.outputs.system }}
       rows: ${{ steps.laid.outputs.rows }}
       warm: ${{ steps.laid.outputs.warm }}
       cold: ${{ steps.laid.outputs.cold }}
@@ -62,18 +63,20 @@ jobs:
           RUNS: ${{ inputs.runs }}
         run: python3 host/tools/dev/probed.py laid "$RUNNER" "$PROBE" "$JOBS" "$RUNS" >> "$GITHUB_OUTPUT"
 
-  # A job named by its system - Linux, *nix for macOS, Windows -, GitHub writing its row after: the machine, the suite and
-  # its place among those side by side. No matrix in the name: a job skipped shows it as written.
-  probe:
-    name: ${{ startsWith(inputs.runner, 'ubuntu') && 'Linux' || startsWith(inputs.runner, 'macos') && '*nix' || startsWith(inputs.runner, 'windows') && 'Windows' || inputs.runner }}
+  # A job a system, named so - Linux; *nix, macOS; Windows - and GitHub writing its row after: the machine, the suite
+  # and its place among those side by side. The runner's system's job runs, the others skipped; a name is no expression,
+  # which GitHub writes no row after and a job skipped shows as its text. The three run the steps laid here.
+  linux:
+    name: Linux
+    if: ${{ needs.side.outputs.system == 'linux' }}
     needs: side
     runs-on: ${{ inputs.runner }}
     timeout-minutes: ${{ fromJSON(needs.side.outputs.minutes) }}
-    strategy:
+    strategy: &laid
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.side.outputs.rows) }}
-    steps:
+    steps: &probed
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
@@ -120,8 +123,8 @@ jobs:
           key: meshes-${{ github.run_id }}
           restore-keys: meshes-
           enableCrossOsArchive: true
-      # The runs, on an x86-64 Linux numpy's AVX2 paths as the gate runs them: the first bounded cold where neither
-      # carried build was taken, a compiler's seconds left out of every bound (tools/dev/probed.py run).
+      # The runs, on an x86-64 Linux numpy's AVX2 paths as the gate runs them: the first bounded cold where either
+      # carried build was not taken, a compiler's seconds left out of every bound (tools/dev/probed.py run).
       - shell: bash
         working-directory: host
         env:
@@ -139,3 +142,21 @@ jobs:
         run: >-
           python -X utf8 tools/dev/probed.py run "$FILE" "$RUNS" "$WARM" "$COLD" --on "$RUNNER_OS $RUNNER_ARCH ($COAXIAL_ISA)"
           --key "$KEY" --built "$BUILT" --meshes "$MESHES" --trace "$COAXIAL_NATIVE_TRACE"
+
+  nix:
+    name: '*nix'
+    if: ${{ needs.side.outputs.system == 'macos' }}
+    needs: side
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ fromJSON(needs.side.outputs.minutes) }}
+    strategy: *laid
+    steps: *probed
+
+  windows:
+    name: Windows
+    if: ${{ needs.side.outputs.system == 'windows' }}
+    needs: side
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ fromJSON(needs.side.outputs.minutes) }}
+    strategy: *laid
+    steps: *probed

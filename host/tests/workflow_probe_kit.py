@@ -38,6 +38,7 @@ def _laid(report):
     """probed.laid on GitHub's arm64 Linux and the bounds on x86-64 Windows, and what it refuses."""
     lines = dict(line.split('=', 1) for line in probed.laid(spread.PLATFORMS[spread.ARM64].runner, 'test_leap.py:x',
                                                             '3', '2'))
+    report.check("the runner's system said, whose job runs the probe", lines['system'] == spread.LINUX, lines)
     rows, warm, cold = json.loads(lines['rows']), float(lines['warm']), float(lines['cold'])
     arm, its = spread.PLATFORMS[spread.ARM64], spread.PLATFORMS[spread.WINDOWS]
     held = arm.start + cold + warm + 2 * probed.SAYS * job_limit.SAY_S
@@ -62,17 +63,27 @@ def _laid(report):
 
 
 def _wired(report):
-    """probe.yml's probe job: its name, its time, its runs, the builds it takes and keeps none of, no exit lost."""
+    """probe.yml's jobs a system: their names, their conditions, their time, their runs, the builds they take and keep
+    none of, no exit lost."""
+    import yaml
     text = PROBE.read_text(encoding='utf-8')
-    job = text.split('\n  probe:\n', 1)[1]
-    name = next(iter(re.findall(r'^    name: (.*)$', job, re.M)), '')
-    report.check("probe.yml's job named by its system, its matrix not in its name; its time the side job's minutes; "
-                 "its runs probed.py's; the gate's builds taken and none kept; no exit let go",
-                 'matrix.' not in name and all("'%s'" % word in name for word in ('Linux', '*nix', 'Windows'))
-                 and 'timeout-minutes: ${{ fromJSON(needs.side.outputs.minutes) }}' in job
-                 and 'tools/dev/probed.py laid' in text and 'tools/dev/probed.py run' in job
-                 and job.count('actions/cache/restore@') == 2 and 'actions/cache/save@' not in text
-                 and '|| true' not in text and 'key="$(python tools/dev/carried.py key)"' in job, name)
+    jobs = yaml.safe_load(text)['jobs']
+    named = {jobs[job]['name']: jobs[job]['if'] for job in ('linux', 'nix', 'windows')}
+    systems = {each.system for each in spread.PLATFORMS.values()}
+    steps = [jobs[job]['steps'] for job in ('linux', 'nix', 'windows')]
+    told = '\n'.join(str(step.get('run', '')) for step in steps[0])
+    report.check("probe.yml's job a system, its name no expression - GitHub writes its row after it, and a skipped "
+                 "job shows its name's text -, run where the side job says the runner's system is; each the same "
+                 'steps, its time the side job\'s minutes; the runs probed.py\'s; the gate\'s builds taken and none '
+                 'kept; no exit let go', set(named) == {'Linux', '*nix', 'Windows'}
+                 and {re.sub(r"^\$\{\{ needs\.side\.outputs\.system == '(\w+)' \}\}$", r'\1', c) for c in named.values()}
+                 == systems and all(each == steps[0] for each in steps)
+                 and all(jobs[job]['timeout-minutes'] == '${{ fromJSON(needs.side.outputs.minutes) }}' for job in
+                         ('linux', 'nix', 'windows'))
+                 and 'tools/dev/probed.py laid' in text and 'tools/dev/probed.py run' in told
+                 and sum('actions/cache/restore@' in str(step.get('uses')) for step in steps[0]) == 2
+                 and 'actions/cache/save@' not in text and '|| true' not in text
+                 and 'key="$(python tools/dev/carried.py key)"' in told, named)
 
 
 def _ran(report):

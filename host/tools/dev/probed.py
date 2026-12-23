@@ -77,13 +77,14 @@ def whole(what, given):
 
 
 def laid(runner, probe, jobs, runs):
-    """probe.yml's side job's outputs: a row a runner side by side - its machine, the suite and its place among them,
-    what GitHub writes after the job's name -, each run's bounds and the job's minutes, KEY=value lines."""
+    """probe.yml's side job's outputs, KEY=value lines: the runner's system, whose job of three runs the probe; a row a
+    runner side by side - its machine, the suite and its place among them, what GitHub writes after the job's name -;
+    each run's bounds and the job's minutes."""
     n, many = whole('jobs', jobs), whole('runs', runs)
     warm, cold = bounds(probe.split(':')[0], runner)
     rows = [{'runner': runner, 'probe': probe, 'turn': '%d/%d' % (k, n)} for k in range(1, n + 1)]
-    return ['rows=%s' % json.dumps(rows), 'warm=%.1f' % warm, 'cold=%.1f' % cold,
-            'minutes=%d' % minutes(runner, many, warm, cold)]
+    return ['system=%s' % platform(runner).system, 'rows=%s' % json.dumps(rows), 'warm=%.1f' % warm,
+            'cold=%.1f' % cold, 'minutes=%d' % minutes(runner, many, warm, cold)]
 
 
 def tree(pid):
