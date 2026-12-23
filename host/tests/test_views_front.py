@@ -4,7 +4,13 @@ import sys
 import time
 
 from tools.dev.focus import chosen
+from tools.dev.job_limit import bounded
+from views_front_world_kit import test_a_page_s_world_is_kept_for_it
 from views_kit import HOST, Report, run_view, view_s, views
+
+#: How long by hand a feed's thread may take to keep what its read raised, s - in a relay's job what is left of its
+#: limit (`job_limit.bounded`): 50 looks 10 ms apart it was.
+RAISED_S = 0.5
 
 
 def _raised(text):
@@ -155,14 +161,14 @@ def test_the_view_loop_and_its_helpers(report):
             return []
     report.check('a key cuts the wait short', screen.paced(Leaving(), 5.0)[0] == 'quit')
 
-    feed = screen.Feed(lambda: 1 / 0).start()
-    for _ in range(50):
-        if feed.error is not None:
-            break
+    feed, bound = screen.Feed(lambda: 1 / 0).start(), bounded(RAISED_S)
+    until = time.monotonic() + bound
+    while feed.error is None and time.monotonic() < until:
         time.sleep(0.01)
     feed.stop()
     report.check('a feed keeps what its read raised, for the view to show',
-                 isinstance(feed.error, ZeroDivisionError))
+                 isinstance(feed.error, ZeroDivisionError),
+                 repr(feed.error) if feed.error is not None else 'none kept in the %.1f s waited' % bound)
 
     class Silent:
         def __init__(self, **_kwargs):
@@ -460,39 +466,6 @@ def test_the_readout_prints_what_the_bus_said(report):
                  'the cursor',
                  typing.startswith('INQUIRY 1/') and typing.endswith(readout.CURSOR),
                  repr(typing[-40:]))
-
-
-def test_a_page_s_world_is_kept_for_it(report):
-    """The front page's hover keeps a page's world (`terminal.ui.worlds`): made once while kept, the page's where alive
-    and of its arguments - one of others let go -, the rest let go as a page is picked; the robot's the hover's."""
-    from terminal import menu_hover
-    from terminal.ui import worlds
-
-    class World:
-        made = []
-
-        def __init__(self):
-            self.up, self.closed = True, False
-            World.made.append(self)
-
-        def alive(self):
-            return self.up and not self.closed
-
-        def close(self):
-            self.closed = True
-    worlds.let_go()
-    first = worlds.keep('robot', 1, World)
-    again = worlds.keep('robot', 1, World)
-    taken = worlds.take('robot', 1)
-    worlds.keep('robot', 1, World)
-    other = worlds.take('robot', 2)
-    kept = worlds.keep('quad', 1, World), worlds.keep('robot', 1, World)
-    worlds.let_go_except('quad')
-    report.check("a world kept once, the page's of its arguments, one of others let go, the rest let go on a pick",
-                 first is again is taken and len(World.made) == 4 and other is None and World.made[1].closed
-                 and not kept[0].closed and kept[1].closed and worlds.take('quad', 1) is kept[0]
-                 and 'humanoid' in menu_hover.WORLDS, len(World.made))
-    worlds.let_go()
 
 
 ROSTER = (test_each_view_draws_two_frames, test_the_loader_reads_the_pages,

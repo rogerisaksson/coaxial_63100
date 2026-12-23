@@ -2,7 +2,7 @@
 from tools.dev.suites_named import (AERO_CORE, BASELINES, BEDSIDE, COMPILED, CONFORMANCE, CONTROLLER, DAQ_API, EMULATOR,
                                     GROUNDWORK, MODBUS_CORE, NATIVE, OLLAMA_LINK, OLLAMA_PROMPT, OLLAMA_RUNNER,
                                     OLLAMA_TOOLS, RENDER, SENSORLESS, SIMULATED, THERMAL_CORE, VIEWS_ATLAS,
-                                    VIEWS_FACE, VIEWS_FLYING, VIEWS_JITTER, VIEWS_KEYS,
+                                    VIEWS_FACE, VIEWS_FLYING, VIEWS_FRONT, VIEWS_JITTER, VIEWS_KEYS,
                                     VIEWS_TERMINAL, VIEWS_TIER, WBC_CORE, WIRE)
 
 #: host/tests/'s kit rows of the path map (`touches.TOUCHES`), before `('host/tests/', ())`.
@@ -17,6 +17,7 @@ TESTS = (
     ('host/tests/atlas_kit.py',                (VIEWS_ATLAS,)),
     ('host/tests/sleepers_kit.py',             (VIEWS_JITTER, VIEWS_FLYING)),
     ('host/tests/views_flying_ends_kit.py',    (VIEWS_FLYING,)),
+    ('host/tests/views_front_world_kit.py',    (VIEWS_FRONT,)),
     ('host/tests/views_keys_warmup_kit.py',    (VIEWS_KEYS,)),
     ('host/tests/views_terminal_stand_kit.py', (VIEWS_TERMINAL,)),
     ('host/tests/views_tier_parity_kit.py',    (VIEWS_TIER,)),
