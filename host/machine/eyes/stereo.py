@@ -4,15 +4,15 @@
 (`configure-phase-gated-stereo`, `:semi-global-matching-disparity`): a pixel's cost at a disparity the bits its
 census differs in from the right eye's there (CENSUS), aggregated along PATHS - the cost, plus the least of the
 path's last pixel's at that disparity, one off for P1 or any for P2, less that pixel's least - and summed; the least
-sum a pixel's disparity, placed within a pixel by the parabola through its window's own costs about it (WINDOW),
+sum a pixel's disparity, placed within a pixel by the V of its window's own costs about it (WINDOW),
 kept where textured, the best UNIQUE times under the next, the right eye's own match agreeing and no depth's edge
 within half a window. Greys in fixed point, sums in integers, the paths' arithmetic float32 on whole numbers under
 2^24: the card's kernel (`_KERNEL`, a block a path's chain - each independent of the others, its pixels in turn -,
 a thread a disparity) and numpy's (a path's front at a time) in one order, bit for bit alike - a grey in float32
 rounded was not (the dot product's order: 2 of 76 800 pixels a level apart, a subpixel 0.99 px). Against the
 renderer's depth (five looks at the furniture, 320 x 240): 1.13 % of the kept pixels matched a pixel or more off,
-the block match alone 3.61 % (two thirds by depth edges, its windows over both sides); within a pixel 0.121 px, the
-block match's 0.122. `COAXIAL_GPU=0` keeps it on the CPU.
+the block match alone 3.61 % (two thirds by depth edges, its windows over both sides); within a pixel 0.081 px over ten
+looks at 640 x 480, against the world's own range along each ray. `COAXIAL_GPU=0` keeps it on the CPU.
 """
 import math
 import os
@@ -315,10 +315,13 @@ def array_disparity(left, right, xp, card=False):
     c0 = block[best, rows, cols]
     lo = block[xp.maximum(best - 1, 0), rows, cols]
     hi = block[xp.minimum(best + 1, DISPARITIES - 1), rows, cols]
-    denom = lo - 2.0 * c0 + hi
-    curved = xp.isfinite(denom) & (denom > 1e-6)
+    # absolute costs fall and rise alike either side of a disparity, a V, not a parabola: through one its error was a
+    # sawtooth of 0.11 px over the disparity's fraction, 0.02 through the V (the world's own range along each ray)
+    fall = lo - hi
+    steep = 0.5 * (lo + hi + abs(fall)) - c0          # the steeper side's: whole sums, to the bit
+    curved = xp.isfinite(steep) & (steep > 1e-6)
     sub = xp.zeros_like(c0)
-    sub[curved] = 0.5 * (lo[curved] - hi[curved]) / denom[curved]
+    sub[curved] = 0.5 * fall[curved] / steep[curved]
     disp = best + xp.clip(sub, -0.5, 0.5)
     apart = xp.abs(xp.arange(DISPARITIES)[:, None, None] - best[None, :, :]) > 2
     second = xp.where(apart, total, xp.inf).min(axis=0)

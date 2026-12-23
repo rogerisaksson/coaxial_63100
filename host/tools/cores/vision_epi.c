@@ -632,8 +632,8 @@ void vs_epi_kept(const uint8_t *restrict inner0, const uint8_t *restrict inner1,
   }
 }
 
-/* Each pixel's disparity to a fraction: its best with the parabola's vertex through its window sums at the
-   best and beside it, half a disparity at most. */
+/* Each pixel's disparity to a fraction: its best with the foot of the V its window sums at the best and beside
+   it lie on - absolute costs, their slopes alike either side -, half a disparity at most. */
 static void vs_post_fine(const int64_t *best, const float *c0, const float *lo, const float *hi, size_t npix,
                          double *disp_out)
 {
@@ -642,11 +642,11 @@ static void vs_post_fine(const int64_t *best, const float *c0, const float *lo, 
     const float c0v = c0[i];
     const float lov = lo[i];
     const float hiv = hi[i];
-    const float denom = (lov - (2.0f * c0v)) + hiv;
+    const float steep = ((lov > hiv) ? lov : hiv) - c0v;
     float       sub = 0.0f;
-    if (isfinite(denom) && (denom > 1e-6f))
+    if (isfinite(steep) && (steep > 1e-6f))
     {
-      sub = (0.5f * (lov - hiv)) / denom;
+      sub = (0.5f * (lov - hiv)) / steep;
     }
     const float sub_c = (sub < -0.5f) ? -0.5f : ((sub > 0.5f) ? 0.5f : sub);
     disp_out[i] = (double)best[i] + (double)sub_c;
