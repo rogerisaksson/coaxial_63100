@@ -21,6 +21,7 @@ import time
 import tomllib
 from typing import Any
 
+from machine.body import stamped
 from machine.errors import MachineError
 from machine.solver import drivetrain
 from motor import constants
@@ -62,13 +63,18 @@ START_NS = time.time_ns()
 
 
 def toml(path):
-    st = os.stat(path)
+    """The table at `path`, parsed once a version: told by its stat once that vouches for it
+    (`stamped.settled`), by its bytes until then."""
+    (st,), settled = stamped.settled((path,), CACHE)
     sig = (st.st_mtime_ns, st.st_size)
     hit = _READ.get(path)
-    if hit is None or hit[0] != sig:
-        with open(path, 'rb') as f:
-            _READ[path] = (sig, tomllib.load(f))
-    return _READ[path][1]
+    if hit is not None and hit[0] == sig and hit[2] is None:
+        return hit[1]
+    with open(path, 'rb') as f:
+        raw = f.read()
+    table = hit[1] if hit is not None and hit[0] == sig and hit[2] == raw else tomllib.loads(raw.decode('utf-8'))
+    _READ[path] = (sig, table, None if settled else raw)
+    return table
 
 
 def _to_json(v):
@@ -217,26 +223,39 @@ def _keep(key, target, digest, kept):
         raise
 
 
-def compiled(key: str, paths, builder) -> dict[str, Any]:
-    """Load compiled parameterization `key` from `.cache/compiled/<key>.json`, or run `builder()` on
-    first run or whenever any source file in `paths` changes (by stat signature + SHA-256 digest)."""
-    ordered = tuple(sorted({os.path.abspath(p) for p in paths}))
-    sig = tuple((st.st_mtime_ns, st.st_size) for st in (os.stat(p) for p in ordered))
-    mem = COMPILED.get(key)
-    if mem is not None and mem[0] == sig:
-        return mem[1]
-    digest, target = _digest(ordered), os.path.join(CACHE, key + '.json')
-    back = _read_back(target, digest)
-    if back:
-        COMPILED[key] = (sig, back[0])
-        return back[0]
+def _held(mem, sig, digest=None):
+    """(the table `mem` holds in memory,) where it stands for sources of stats `sig`: by those stats
+    alone where they vouched for it (`digest` None), else by the `digest` the sources hold; () where not."""
+    return (mem[1],) if mem is not None and mem[0] == sig and mem[2] == digest else ()
+
+
+def _built(key, target, digest, builder, sources):
+    """`builder()` run, as its kept copy reads back; kept at `target` unless a source of code
+    (`sources`: (path, stat signature)) changed since this process began."""
     # as the kept copy reads back, a table's keys in its order: compiled cold, the crafts' weather toured its kinds
     # in the spec's order and kept, in the alphabet's - the first flight of a tree met another wind than the next
     kept = _to_json(builder())
     payload = _from_json(json.loads(json.dumps(kept, sort_keys=True)))
-    if not any(p.endswith('.py') and s[0] > START_NS for p, s in zip(ordered, sig)):
+    if not any(p.endswith('.py') and s[0] > START_NS for p, s in sources):
         _keep(key, target, digest, kept)
-    COMPILED[key] = (sig, payload)
+    return payload
+
+
+def compiled(key: str, paths, builder) -> dict[str, Any]:
+    """Load compiled parameterization `key` from `.cache/compiled/<key>.json`, or run `builder()` on
+    first run or whenever any source file in `paths` changes (by stat signature + SHA-256 digest; by
+    the digest alone while a source's stat cannot vouch for it, `stamped.settled`)."""
+    ordered = tuple(sorted({os.path.abspath(p) for p in paths}))
+    stats, settled = stamped.settled(ordered, CACHE)
+    sig = tuple((st.st_mtime_ns, st.st_size) for st in stats)
+    mem = COMPILED.get(key)
+    held = _held(mem, sig)
+    if held:
+        return held[0]
+    digest, target = _digest(ordered), os.path.join(CACHE, key + '.json')
+    back = _held(mem, sig, digest) or _read_back(target, digest)
+    payload = back[0] if back else _built(key, target, digest, builder, zip(ordered, sig))
+    COMPILED[key] = (sig, payload, None if settled else digest)
     return payload
 
 
