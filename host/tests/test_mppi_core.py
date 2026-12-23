@@ -124,7 +124,8 @@ def test_the_c_is_its_twin(report):
                  '1d=%s 2d=%s scalar=%s calls=%d' % (u_c1 == u_p1, u_c2 == u_p2, u_sc == u_vec, len(calls)))
     xp = se3mpc.backend()
     if xp is np:
-        report.check('no card answers here: the CPU\'s C is the one path', True, 'COAXIAL_GPU or no cupy')
+        report.skip('the card costs each rollout as the twin, to 1e-12', "no card answers here (COAXIAL_GPU or no "
+                    "cupy): the CPU's C is the one path")
         return
     card = se3mpc.Mppi(aerobat, k=256, xp=xp).costs(x, xp.asarray(u), ref, 365.0, (0.5, 0.0, -0.3)).get()
     report.check('the card costs each rollout as the twin, to 1e-12', worst(card) < 1e-12, '%.1e' % worst(card))
@@ -186,7 +187,7 @@ def main(argv=None):
     for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)
-    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
     return 1 if report.failed else 0
 
 

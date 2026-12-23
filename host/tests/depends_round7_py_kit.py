@@ -84,11 +84,11 @@ def _check_forked_drives(report):
     (`slots.freed_on_fork`, `stand.DRIVES_LOCK`): held there for good, its first use hung."""
     name = "a forked child frees the drives' locks its parent's thread held, and runs a drive"
     if sys.platform == 'win32':
-        report.check(name, True, 'POSIX only')
+        report.skip(name, 'POSIX only')
         return
     from tools.cores import build as c_build
     if c_build.find_cc() is None:
-        report.check(name, True, 'no C compiler: no stand-in drive')
+        report.skip(name, 'no C compiler: no stand-in drive')
         return
     from coaxial.simulated.drive import device
     from tools.cores import stand
@@ -227,11 +227,11 @@ def _check_forked_observers(report):
     `slots.freed_on_fork`): held, its first use or build waited for good."""
     name = "a forked child frees the observer's, the DAQ's and the builds' locks, keeps the forking thread's own"
     if sys.platform == 'win32':
-        report.check(name, True, 'POSIX only')
+        report.skip(name, 'POSIX only')
         return
     from tools.cores import build as c_build
     if c_build.find_cc() is None:
-        report.check(name, True, 'no C compiler: no stand-in observer')
+        report.skip(name, 'no C compiler: no stand-in observer')
         return
     from coaxial.simulated import slots
     from coaxial.simulated.acquire.daq import SimulatedDaq

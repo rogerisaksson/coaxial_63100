@@ -49,7 +49,7 @@ def test_a_part_called_whole_in_c_as_by_its_glue(report, c):
     from machine.process import worker
     from tools.cores import bodied, quick
     if quick.module() is None:
-        report.check('its parts called whole in C, where the extension is built', True, 'not built here')
+        report.skip('its parts called whole in C, where the extension is built', 'not built here')
         return
     tally, call = {'calls': 0, 'apart': 0, 'parts': set()}, bodied.Compiled.__call__
 
@@ -100,7 +100,7 @@ def test_the_robots_step_asked_in_c_as_by_python(report, c):
     from tools.cores import quick, step as cs
     from tools.sim import told
     if quick.module() is None:
-        report.check('its step asked in C, where the extension is built', True, 'not built here')
+        report.skip('its step asked in C, where the extension is built', 'not built here')
         return
     tally, real = {'calls': 0, 'apart': 0, 'miss': 0, 'contacts': 0}, cs.stepped
 
@@ -150,7 +150,7 @@ def test_a_runner_lets_its_part_go(report, c):
     from tools.cores import quick
     q = quick.module()
     if q is None:
-        report.check('a runner lets its part go, where the extension is built', True, 'not built here')
+        report.skip('a runner lets its part go, where the extension is built', 'not built here')
         return
 
     class Part:
@@ -250,8 +250,7 @@ def test_the_robots_compile_leaves_its_pages_core(report, c):
     mask, holding = placed.claim()
     if not mask or len(cores) < 3:
         placed.free(holding)
-        report.check('the robot\'s compile leaves its page\'s core (this host tells none to bind, or none is free)',
-                     True, '')
+        report.skip('the robot\'s compile leaves its page\'s core', 'this host tells none to bind, or none is free')
         return
     env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                **{placed.FLOAT: '1'})
@@ -470,7 +469,7 @@ def main(argv=None):
     for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report, None)
-    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
     return 1 if report.failed else 0
 
 

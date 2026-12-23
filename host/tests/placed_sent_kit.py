@@ -14,7 +14,7 @@ def a_job_is_sent_its_emulator_s_cores(report, env):
     from tools.emu.probes import Cored
     cores = [mask for _klass, mask in placed.topology()[0]]
     if len(cores) < 2:
-        report.check("a job is sent its emulator's cores (this host tells no two cores to bind to)", True, str(cores))
+        report.skip("a job is sent its emulator's cores", 'this host tells no two cores to bind to: %s' % cores)
         return
 
     def whole(mask):

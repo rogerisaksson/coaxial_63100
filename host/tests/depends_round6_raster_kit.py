@@ -89,7 +89,7 @@ def _check_scan_holds(report):
 
     scan = raster_tty.scan()
     if scan is None:
-        report.check('the phosphor scan holds what it reads across calls into Python', True, 'no quick extension')
+        report.skip('the phosphor scan holds what it reads across calls into Python', 'no quick extension')
         return
     width, stride, hot = 8, 10, object()
     seg = (' ' * 6 + 'X ', hot, None)
@@ -272,7 +272,7 @@ def test_round6_raster(report):
 
     _check_plane_keys(report)
     if build.find_cc() is None or raster.ensure() is None:
-        report.check('the raster cores are held to their buffers, casts and sizes', True, 'no C compiler')
+        report.skip('the raster cores are held to their buffers, casts and sizes', 'no C compiler')
         return
     _check_scan_holds(report)
     _check_wrapper_sizes(report)

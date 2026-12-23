@@ -160,7 +160,7 @@ def test_round6_audit_glue_bounds(report):
     _check_rules_read_a_copy_with_no_repository(report)
     q = quick.module()
     if q is None:
-        report.check('the glue is built for the round-6 checks', True, 'no C compiler: none to hold')
+        report.skip('the glue is built for the round-6 checks', 'no C compiler: none to hold')
         return
     _check_a_walks_rows(report, q)
     _check_answers_carry_no_exception(report, q)

@@ -217,8 +217,8 @@ def test_counts_are_measured(r):
     if not suites:
         # A fresh clone has measured nothing - .counts.json is per-host by
         # design.
-        r.check('no suite sizes measured on this host yet - the '
-                'documents keep the last measured totals', True)
+        r.skip('the documents quote the suites\' measured total', 'no suite sizes measured on this host yet - '
+               'the documents keep the last measured totals')
         return
     total = sum(suites.values())
 
@@ -250,8 +250,7 @@ def test_counts_are_measured(r):
                     totals <= {total},
                     ', '.join(str(n) for n in sorted(totals)))
         else:
-            r.check('%s keeps its total until all %d suites have run here'
-                    % (name, len(everything)), True)
+            r.skip('%s quotes the total' % name, 'kept until all %d suites have run here' % len(everything))
 
 
 def test_notebooks_are_papers(r):
@@ -416,7 +415,7 @@ def test_the_robots_structs_carry_no_padding(r):
     import importlib
     from tools.cores.build import find_cc
     if find_cc() is None:
-        r.check('its structs carry no padding, where a host compiler builds them', True, 'no compiler here')
+        r.skip('its structs carry no padding, where a host compiler builds them', 'no compiler here')
         return
     from tools.cores import beat, bedexit, classes, played, scoot, sensed, surety, tick, wbc, world
     wbc.library()
@@ -450,7 +449,7 @@ def main(argv=None):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)
     print('\n%d passed, %d failed, %d skipped'
-          % (report.passed, report.failed, getattr(report, 'skipped', 0)))
+          % (report.passed, report.failed, report.skipped))
     return 1 if report.failed else 0
 
 

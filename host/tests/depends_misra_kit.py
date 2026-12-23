@@ -115,7 +115,7 @@ def _check_a_condition_is_shown_to_decide(report):
     from tools.dev import cover
     cc = build.find_cc()
     if cc is None or not build.conditioned(cc):
-        report.check('no compiler here counts conditions: not read', True)
+        report.skip("a decision's conditions read off the coverage build", 'no compiler here counts conditions')
         return
     with tempfile.TemporaryDirectory(prefix='conditions_') as top:
         with open(os.path.join(top, 't.c'), 'w', encoding='utf-8') as f:
@@ -184,7 +184,7 @@ def _check_a_source_reads_as_its_row(report, misra):
     version, table = misra.laid()
     read = misra.findings([source], jobs=2)
     if read is None or read.version != version:
-        report.check('a source reads as its row', True, 'another reader here (%s): the table is not held' % (
+        report.skip('a source reads as its row', 'another reader here (%s): the table is not held' % (
             read and read.version[:1]))
         return
     now = {r: n for (p, r), n in misra.counted(read.lines).items() if p == source}
