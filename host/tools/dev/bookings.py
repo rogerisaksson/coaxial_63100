@@ -170,29 +170,29 @@ def learned(jobs, ledger=LEDGER):
 
 
 def _weights(watched):
-    """{booking: (process, GB held, GB most)} of the bookings `watched`, read off the machine's processes once."""
+    """{booking: (process, GB held)} of the bookings `watched`, read off the machine's processes once."""
     snap, weights = census.Snapshot(), {}
     for path in list(watched):
         with suppress(OSError, ValueError, KeyError), open(path, encoding='utf-8') as f:
             pid = json.load(f)['pid']
-            weights[path] = (pid,) + ((None, None) if pid is None else snap.held_gb(snap.tree([pid])))
+            weights[path] = (pid, None if pid is None else snap.held_gb(snap.tree([pid])))
     return weights
 
 
 def weighed(watched, free, fresh=False, weights=None, reserve=None):
-    """A look at a relay's running jobs, `watched` {booking: [job, since, the most its tree held, its process]}:
-    each tree's most kept - its processes' own peaks (`census.Snapshot.held_gb`), so a peak between two looks is
-    not missed while its process lives -, `weights` {booking: (process, GB held, GB most)} as an ask of the ledger
-    read them (`tally`), else read here off the machine's processes once, unless `fresh` (an ask read them within
+    """A look at a relay's running jobs, `watched` {booking: [job, since, the most its tree was seen to hold, its
+    process]}: each tree's most kept - what it holds at each look (`census.Snapshot.held_gb`); what the system counted
+    between the looks is told as the job ends (`focus.run`) -, `weights` {booking: (process, GB held)} as an ask of the
+    ledger read them (`tally`), else read here off the machine's processes once, unless `fresh` (an ask read them within
     its period: no second read of the machine for it); (the booking, the process) of the youngest where the machine's
     free commit `free` is under the floor (FLOOR_SHARE of `reserve`, `reserve_gb` where none is told), else None -
     the job the relay ends for the machine's sake."""
     if weights is None and not fresh:
         weights = _weights(watched)
-    for path, (pid, _held, most) in (weights or {}).items():
+    for path, (pid, held) in (weights or {}).items():
         row = watched.get(path)
         if row is not None and pid is not None:
-            row[2], row[3] = max(row[2], most or 0.0), pid
+            row[2], row[3] = max(row[2], held or 0.0), pid
     live = [path for path, row in list(watched.items()) if row[3] is not None]
     if free is None or not live or free >= FLOOR_SHARE * (reserve_gb() if reserve is None else reserve):
         return None
@@ -266,10 +266,10 @@ def holders(ledger=LEDGER):
 
 
 def _held(snap, boxed, job):
-    """(GB held, GB most) by what a booking is for: its process' tree, a block's its owner's; (None, None) untold - a
-    container's memory is the engine's, a job just let in has no process yet."""
+    """GB held by what a booking is for: its process' tree, a block's its owner's; None untold - a container's memory
+    is the engine's, a job just let in has no process yet."""
     root = job['pid'] or (job['relay'] if job.get('cores') and not boxed else None)
-    return (None, None) if root is None else snap.held_gb(snap.tree([root]))
+    return None if root is None else snap.held_gb(snap.tree([root]))
 
 
 def engine_told(gb, ledger=LEDGER):
@@ -288,7 +288,7 @@ def _boxed(snap, boxes, ledger):
     most = boxes
     with suppress(OSError, ValueError), open(os.path.join(ledger, ENGINE), encoding='utf-8') as f:
         most = min(boxes, float(json.load(f)))
-    return max(0.0, most - (snap.held_gb(snap.engine)[0] or 0.0))
+    return max(0.0, most - (snap.held_gb(snap.engine) or 0.0))
 
 
 def _owed(snap, growths, whole, boxes, ledger):
@@ -305,14 +305,14 @@ def tally(ledger=LEDGER, weights=None):
     (`census.Snapshot`): a job counted at its booking less what its tree holds, a block's (`ledger.reserved`) less what
     its owner's does; the containers' together less what the engine's machine holds, cache it gives them as they ask
     (counted whole, nine held 22.5 GB back while that machine held 17 already); one
-    whose relay is gone, dropped. `weights`, where given, takes each job's (process, GB held, GB most) by its
-    booking: what this ask read, for the relay that weighs its jobs (`weighed`)."""
+    whose relay is gone, dropped. `weights`, where given, takes each job's (process, GB held) by its booking: what
+    this ask read, for the relay that weighs its jobs (`weighed`)."""
     snap = census.Snapshot()
     growths, whole, boxes, young, running, pids, cores, own = [], 0.0, 0.0, 0, 0, [], 0, []
     for path, boxed, job, age in _live(ledger, time.time()):
-        held, most = _held(snap, boxed, job)
+        held = _held(snap, boxed, job)
         if weights is not None:
-            weights[path] = (job['pid'], held, most)
+            weights[path] = (job['pid'], held)
         young += max(1, int(job.get('cores') or 0)) * (age < load.OVER_S)
         if boxed:
             boxes += job['gb']

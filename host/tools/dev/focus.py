@@ -209,13 +209,14 @@ def _heard(proc, job, claims, ledger, procs, aborted):
             procs.discard(proc.pid)
 
 
-def run(job, env=None, ledger=None, bench=False, procs=None, aborted=None):
+def run(job, env=None, ledger=None, bench=False, procs=None, aborted=None, measured=None):
     """One job in a process of its own on a core of its own while it runs (`placed.claim`: moved among the batch's
     cores by the system, a job of 28 touched 40 in 5 s, nine moves a second, a tenth less work done), the rest of
     `job.cores` taken with it and sent along (SENT) for the Renode it starts, all of them or none (on its host's
     one core Renode answered late: tools.emu.probes.Cored), stdout and stderr in one, killed with its tree at its
     time, told it (LIMIT): (output, exit code - None out of time -, seconds); `ledger` its booking, its process and
-    the cores sent named in it while it runs; `bench`, above normal priority from its start (Windows')."""
+    the cores sent named in it while it runs; `bench`, above normal priority from its start (Windows'); `measured`
+    told, as it ends, the most it held with all it began, as the system counted it (`background.Counted`)."""
     from machine.process import placed
     started = time.monotonic()
     group = {'start_new_session': True} if os.name != 'nt' else {}
@@ -225,10 +226,13 @@ def run(job, env=None, ledger=None, bench=False, procs=None, aborted=None):
     sent = {SENT: '%x' % sum(mask for mask, _held in claims[1:]),
             LIMIT: told(job.timeout)}
     try:
-        with subprocess.Popen(job.argv, cwd=str(ROOT), env=dict(os.environ if env is None else env, **sent),
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8',
-                              errors='replace', **group) as proc:
+        with background.Counted(job.argv, cwd=str(ROOT), env=dict(os.environ if env is None else env, **sent),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8',
+                                errors='replace', **group) as proc:
             out, code = _heard(proc, job, claims, ledger, procs, aborted)
+            most = proc.most_gb()
+            if measured is not None and most is not None:
+                measured(most)
     finally:
         for _mask, held in claims:
             placed.free(held)
@@ -256,10 +260,10 @@ def _stop_relay(aborted, waits, runner, procs, baton_threads):
 class _Weighed:
     """A relay's jobs held to the machine's commit (`relay`): each booked at what its last runs held (`learned`),
     weighed as it runs - off the read an ask of the ledger makes, a read of its own where none asked within a
-    period - and its most kept for its next booking (`peaked`): neither let in on less than it takes nor held back
-    for more. Under the floor all the same (`weighed`; `free()`, measured unless told), the youngest is ended and
-    run again, RERUNS times at the most - then it fails, told why: no relay takes the machine down. A host told
-    (`free`) keeps RESERVE_GB, its limit untold."""
+    period - and its most, as the system counted it at its end (`run`), kept for its next booking (`peaked`): neither
+    let in on less than it takes nor held back for more. Under the floor all the same (`weighed`; `free()`, measured
+    unless told), the youngest is ended and run again, RERUNS times at the most - then it fails, told why: no relay
+    takes the machine down. A host told (`free`) keeps RESERVE_GB, its limit untold."""
 
     def __init__(self, waiting, ledger, runner, free, aborted):
         self.ledger, self.free = ledger, effective_free_gb if free is None else free
@@ -284,6 +288,15 @@ class _Weighed:
         """`job` booked at `path`, and weighed from now."""
         booked(path, job.gb, cores=job.cores if job.cores > 1 else 0)
         self.watched[path] = [job, time.monotonic(), 0.0, None]
+
+    def measured(self, path):
+        """What the job booked at `path` is told as it ends (`run`): the most the system counted it held, kept with
+        the most it was seen holding."""
+        def told(gb):
+            row = self.watched.get(path)
+            if row is not None:
+                row[2] = max(row[2], gb)
+        return told
 
     def handed(self, job, path, got, ended, waits):
         """A job's run handed on to `ended`, its most kept; ended for the machine's commit, the job is put first
@@ -333,7 +346,8 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None, free=None)
         while (taken := waits.take()) is not None:
             job, path = taken
             try:
-                got = runner(job) if runner is not None else run(job, env, path, bench, procs, aborted)
+                got = (runner(job) if runner is not None else
+                       run(job, env, path, bench, procs, aborted, commit.measured(path)))
             except Exception as exc:
                 got = ('%s: %s' % (type(exc).__name__, exc), 1, 0.0)
             finally:

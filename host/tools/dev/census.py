@@ -6,7 +6,7 @@
     census.alive(pid)                             # whether the process lives
     taken = census.Snapshot()                     # every process and its parent, read once
     taken.tree(pids, own)                         # the live processes in the trees `pids` root, less `own`'s
-    taken.held_gb(taken.tree([pid]))              # what a tree holds and the most it held, GB
+    taken.held_gb(taken.tree([pid]))              # what a tree holds now, GB
 
 The relay and the machine's ledger ask it (tools.dev.focus, tools.dev.ledger), and so do the batch's widths and
 the host's pace (tools.dev.background, tools.dev.machine_detector).
@@ -14,6 +14,7 @@ the host's pace (tools.dev.background, tools.dev.machine_detector).
 import collections
 import ctypes
 import functools
+import importlib.util
 import os
 import subprocess
 from contextlib import suppress
@@ -21,6 +22,8 @@ from contextlib import suppress
 #: A gibibyte, bytes; where Linux tells of a process, by its number.
 GIB, PROC = 2 ** 30, '/proc'
 STAT = PROC + '/%s/stat'
+#: Whether a process's start can be read here (psutil): setup's own python, before its packages, reads none.
+CLOCKED = importlib.util.find_spec('psutil') is not None
 
 
 @functools.lru_cache(maxsize=None)
@@ -241,11 +244,17 @@ class Snapshot:
         return self.began[pid]
 
     def started(self, pid):
-        """The processes `pid` started: those that name it their parent, less any older than it. Windows keeps the
-        number of a parent that is gone and gives it to another process: read by number alone, a job of a few held 221
-        processes."""
-        mine = self._since(pid) if self.kids[pid] else None
-        return [kid for kid in self.kids[pid] if mine is None or (self._since(kid) or mine) >= mine]
+        """The processes `pid` started: those that name it their parent and began after it, both starts read. Windows
+        keeps the number of a parent that is gone and gives it to another process: read by number alone, a job of a few
+        held 221 processes; and one gone between the walk and the read vouches for none - a job's process at the
+        number wininit.exe names, ended as it was read, took every service on the desk into the job: 199 processes,
+        36.4 GB. By number alone where no start is read at all (`CLOCKED`)."""
+        if not self.kids[pid]:
+            return []
+        mine = self._since(pid)
+        if mine is None:
+            return [] if CLOCKED else list(self.kids[pid])
+        return [kid for kid in self.kids[pid] if (self._since(kid) or 0.0) >= mine]
 
     def tree(self, pids, own=()) -> set[int]:
         """The live processes in the trees `pids` root: a job's children - the robot's planner, an emulator's
@@ -260,17 +269,16 @@ class Snapshot:
         return seen - set(own)
 
     def held_gb(self, pids):
-        """(the private bytes the processes `pids` hold, the most each has held - Windows' own peak of its commit,
-        the sum of theirs -), GB, one read of each; (None, None) unread (no psutil). Where no peak is kept (POSIX),
-        the most is what is held: a look once a second missed a suite's peak between two of them."""
+        """The private bytes the processes `pids` hold now, together, GB, one read of each - resident where none are
+        told (POSIX) -; None unread (no psutil). Each one's own peak, summed, was no moment's: peaks apart read as one.
+        The most a relay's job held is the system's count of it (`background.Counted`)."""
         try:
             import psutil
         except ImportError:
-            return None, None
-        held = most = 0
+            return None
+        held = 0
         for pid in pids:
             with suppress(psutil.Error):
                 info = psutil.Process(pid).memory_info()
-                now = getattr(info, 'private', info.rss)
-                held, most = held + now, most + max(now, getattr(info, 'peak_pagefile', 0))
-        return held / GIB, most / GIB
+                held += getattr(info, 'private', info.rss)
+        return held / GIB

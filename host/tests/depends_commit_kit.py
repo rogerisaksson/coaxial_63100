@@ -10,6 +10,9 @@ MARKED = "import sys, time; open(sys.argv[1], 'a').write('x'); time.sleep(%.1f)"
 ONCE = ("import os, sys, time; open(sys.argv[1], 'a').write('x'); "
         "time.sleep(%.1f if os.path.getsize(sys.argv[1]) == 1 else 0.0)")
 HELD = "import time; held = b'x' * (300 << 20); time.sleep(3.0)"
+#: A job that holds 300 MB and lets them go - `kept`, holds them on - then waits on a child holding 300 MB of its own.
+APART = ("import subprocess, sys\nheld = b'x' * (300 << 20)\nif not {kept}:\n    del held\n"
+         "subprocess.run([sys.executable, '-c', %r])" % HELD.replace('3.0', '2.5'))
 
 
 def _check_the_reserve_is_the_hosts(report):
@@ -38,17 +41,19 @@ def _check_a_job_is_booked_at_what_it_held(report):
 
 
 def _check_a_tree_is_its_own(report):
-    """`census.Snapshot.tree`: a process older than the one whose number it names as its parent is another's."""
+    """`census.Snapshot.tree`: a process older than the one whose number it names as its parent is another's, and one
+    whose start is untold - gone between the walk and the read - vouches for none: a job's process at the number
+    wininit.exe names, gone as it was read, took 199 services into the job's tree, 36.4 GB."""
     from tools.dev import census
     snap = census.Snapshot()
-    snap.parents = {10: 1, 11: 10, 12: 10, 13: 12, 14: 11}
+    snap.parents = {10: 1, 11: 10, 12: 10, 13: 12, 14: 11, 15: 14, 16: 11, 17: 16}
     snap.kids.clear()
     for pid, parent in snap.parents.items():
         snap.kids[parent].append(pid)
-    snap.began = {10: 100.0, 11: 101.0, 12: 50.0, 13: 60.0, 14: None}
-    got = snap.tree([10])
-    report.check("a number used again brings no one else's processes: none is weighed with the job; one untold stays",
-                 got == {10, 11, 14}, got)
+    snap.began = {10: 100.0, 11: 101.0, 12: 50.0, 13: 60.0, 14: None, 15: 20.0, 16: 102.0, 17: 103.0}
+    got, gone = snap.tree([10]), snap.tree([14])
+    report.check("a number used again brings no one else's processes, nor does one untold: none is weighed with the job",
+                 got == {10, 11, 16, 17} and gone == {14} and census.CLOCKED, (got, gone))
 
 
 def _check_jobs_peak_apart(report):
@@ -68,10 +73,10 @@ def _check_containers_share_their_engine(report):
             bookings.booked(os.path.join(folder, '%d-linux-r%d' % (os.getpid(), k)), 2.5, None, os.getpid(), 2)
         try:
             for gb in (0.0, 5.0, 20.0):
-                census.Snapshot.held_gb = lambda self, pids, gb=gb: (gb, gb)
+                census.Snapshot.held_gb = lambda self, pids, gb=gb: gb
                 held.append(bookings.tally(folder)[1])
             bookings.engine_told(6.0, folder)
-            census.Snapshot.held_gb = lambda self, pids: (5.0, 5.0)
+            census.Snapshot.held_gb = lambda self, pids: 5.0
             held.append(bookings.tally(folder)[1])
         finally:
             census.Snapshot.held_gb = read
@@ -121,6 +126,22 @@ def _check_a_run_is_weighed(report):
         again = bookings.learned([job], folder)[0].gb
     report.check('a run is weighed as it runs: a job that held 0.3 GB booked 0.05 is booked at what it held',
                  codes == [0] and 0.25 < again < 1.5, (codes, again))
+
+
+def _check_a_job_is_counted_by_the_system(report):
+    """A job's most is what its processes held together as the system counted them (`background.Counted`): 300 MB let
+    go before a child takes 300 of its own is one 300 at a time, though each process's own peak, summed, reads 600 -
+    and 300 held on beside the child's is the 600 it took."""
+    from tools.dev import bookings, focus
+    got = []
+    for kept in (False, True):
+        job = focus.Job('apart' if not kept else 'together', [sys.executable, '-c', APART.format(kept=kept)], 0.05, 60.0)
+        with tempfile.TemporaryDirectory() as folder:
+            codes = [code for _job, _out, code, _took in focus.relay([job], batons=1, ledger=folder, free=lambda: 1e3)]
+            got.append((codes, round(bookings.learned([job], folder)[0].gb, 2)))
+    report.check('a job is booked at the most it held at once, as the system counted it: 300 MB twice apart is 0.3 GB, '
+                 'together 0.6', [codes for codes, _gb in got] == [[0], [0]] and 0.25 < got[0][1] < 0.45 < got[1][1] < 0.9,
+                 got)
 
 
 def _check_the_floor_is_kept(report):
@@ -178,4 +199,5 @@ def test_the_ledger_holds_the_machines_commit(report):
     _check_the_width_is_what_is_busy(report)
     _check_the_settings_turn(report)
     _check_a_run_is_weighed(report)
+    _check_a_job_is_counted_by_the_system(report)
     _check_the_floor_is_kept(report)

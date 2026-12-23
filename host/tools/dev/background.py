@@ -16,6 +16,8 @@ measures it (`widths`, `machine_detector.host`).
     background.widths()                      # the jobs at once it may run: (51,) here, (2, 4) on a runner
     background.guarded(most_gb=8.0)          # this process ends itself before it takes the machine's memory
     background.roomy(each_gb=2.0)            # how many workers of that size SHARE of the free memory holds
+    with background.Counted(argv) as run:    # a program the system counts with all it begins
+        run.wait(); run.most_gb()            # the most they held together, as the system counted it
 
 A heavy batch - a pool drawing CAD pieces, a voxel FE - is held to memory as well: `guarded` watches its own
 private bytes and the machine's free memory and ends the process, told, before it passes `most_gb` or leaves less
@@ -25,7 +27,9 @@ while 37 GB of RAM was, a pool sized by it paged the desk -; and a pool takes SH
 """
 import ctypes
 import os
+import subprocess
 import sys
+from typing import Any
 
 from tools.dev import census, tuned
 
@@ -50,7 +54,22 @@ LIMIT_PRIORITY, BASIC_LIMITS = 0x20, 2
 #: A job's limit of each process's committed memory, the leave it gives the processes they start to stand outside it
 #: (JOB_OBJECT_LIMIT_PROCESS_MEMORY, _SILENT_BREAKAWAY_OK), and its extended limits' information class.
 LIMIT_PROCESS_MEMORY, SILENT_BREAKAWAY, EXTENDED_LIMITS = 0x100, 0x1000, 9
+#: CreateProcess's flag that starts a program with its threads suspended: Windows' own number (winbase.h).
+SUSPENDED = 0x4
+#: What getrusage's ru_maxrss counts in, bytes: kilobytes, bytes on macOS (getrusage(2)).
+RSS_UNIT = 1 if sys.platform == 'darwin' else 1024
 _job = None
+#: kernel32 typed once on an instance of this module's own (`tools.dev.census`' reason): a program's job (`Counted`).
+_KERNEL: Any = ctypes.WinDLL('kernel32', use_last_error=True) if os.name == 'nt' else None
+if _KERNEL is not None:
+    for _name, _args, _res in (('CreateJobObjectW', [ctypes.c_void_p] * 2, ctypes.c_void_p),
+                               ('SetInformationJobObject', [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p,
+                                                            ctypes.c_uint32], ctypes.c_int),
+                               ('QueryInformationJobObject', [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p,
+                                                              ctypes.c_uint32, ctypes.c_void_p], ctypes.c_int),
+                               ('AssignProcessToJobObject', [ctypes.c_void_p] * 2, ctypes.c_int),
+                               ('CloseHandle', [ctypes.c_void_p], ctypes.c_int)):
+        getattr(_KERNEL, _name).argtypes, getattr(_KERNEL, _name).restype = _args, _res
 
 
 class Limits(ctypes.Structure):
@@ -64,6 +83,87 @@ class _Extended(ctypes.Structure):
     """JOBOBJECT_EXTENDED_LIMIT_INFORMATION."""
     _fields_ = [('basic', Limits), ('io', ctypes.c_uint64 * 6), ('process_memory', ctypes.c_size_t),
                 ('job_memory', ctypes.c_size_t), ('peak_process', ctypes.c_size_t), ('peak_job', ctypes.c_size_t)]
+
+
+def _account():
+    """A job object for a program of its own, held at the batch's class where it is lowered (`lower`); None off Windows,
+    without psutil to let a program begun suspended run, or where the system makes none."""
+    if _KERNEL is None or not census.CLOCKED:
+        return None
+    job = _KERNEL.CreateJobObjectW(None, None)
+    if job and _job is not None:
+        limits = Limits(flags=LIMIT_PRIORITY, priority=BELOW_NORMAL)
+        _KERNEL.SetInformationJobObject(job, BASIC_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
+    return job
+
+
+class Counted(subprocess.Popen):
+    """A program the system counts with all it begins, started as `subprocess.Popen` starts one: on Windows in a job
+    object of its own - begun suspended till it stands there, held at the batch's class where it is lowered (`lower`) -;
+    elsewhere its usage and that of those it waited for kept as it is reaped (`os.wait4`). `most_gb()`: the most they
+    held together as the system counted it - Windows' commit (PeakJobMemoryUsed), POSIX's resident set of the largest
+    (ru_maxrss) -; None where it counted none. A tree read by parent numbers summed a stranger's 36.4 GB into a job."""
+
+    def __init__(self, argv, **kw):
+        self.usage, self.job = None, _account()
+        if self.job:
+            kw['creationflags'] = kw.get('creationflags', 0) | SUSPENDED
+        try:
+            super().__init__(argv, **kw)
+        except BaseException:
+            self._let_go()
+            raise
+        if self.job:
+            self._stood()
+
+    def _stood(self):
+        """The program in its job, then let run; refused there, it runs counted by nothing here."""
+        import psutil
+        try:
+            if not _KERNEL.AssignProcessToJobObject(self.job, int(getattr(self, '_handle'))):
+                self._let_go()
+        finally:
+            try:
+                psutil.Process(self.pid).resume()
+            except psutil.Error:
+                self.kill()
+                self._let_go()
+                raise
+
+    if sys.platform != 'win32':
+        def _try_wait(self, wait_flags):
+            """`subprocess.Popen`'s wait on POSIX, by `os.wait4`: the system's count of the program and those it
+            waited for kept as it is reaped."""
+            try:
+                pid, status, usage = os.wait4(self.pid, wait_flags)
+            except ChildProcessError:          # reaped elsewhere: its status, and its count, gone
+                return self.pid, 0
+            if pid == self.pid:
+                self.usage = usage
+            return pid, status
+
+    def most_gb(self):
+        """The most the program and all it began held together as the system counted it, GB; None where none."""
+        if self.job:
+            info = _Extended()
+            if _KERNEL.QueryInformationJobObject(self.job, EXTENDED_LIMITS, ctypes.byref(info), ctypes.sizeof(info),
+                                                 None):
+                return info.peak_job / census.GIB
+        elif self.usage is not None:
+            return self.usage.ru_maxrss * RSS_UNIT / census.GIB
+        return None
+
+    def _let_go(self):
+        """The job let go: what runs in it runs on."""
+        if self.job:
+            _KERNEL.CloseHandle(self.job)
+            self.job = None
+
+    def __exit__(self, exc_type, value, traceback):
+        try:
+            super().__exit__(exc_type, value, traceback)
+        finally:
+            self._let_go()
 
 
 def runner(environ=None):
