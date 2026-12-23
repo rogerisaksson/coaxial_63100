@@ -239,7 +239,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: /mnt/guest/built
-          key: guest-built-${{ fromJSON(needs.machines.outputs.told)[matrix.machine].guest }}-${{ hashFiles('host/constraints.txt', 'host/requirements.txt', 'host/tools/setup/physics.py', 'host/tools/dev/guest.py') }}
+          key: guest-built-${{ fromJSON(needs.machines.outputs.told)[matrix.machine].guest }}-${{ hashFiles('host/constraints.txt', 'host/requirements.txt', 'host/tools/setup/physics.py') }}
           restore-keys: guest-built-${{ fromJSON(needs.machines.outputs.told)[matrix.machine].guest }}-
       - id: guest
         env:
