@@ -217,9 +217,9 @@ def test_the_launcher_knows_a_machine_with_nothing_laid(report):
 
 
 def test_a_run_of_new_machines_takes_those_asked(report):
-    """`fresh_machines.taken` and `matrices`: one a system, those and Windows on Arm each tenth push to main - asked
-    by the gate (`tenth.due`), no push starting a run of setup's -, all each week, any by a word; a word of none
-    refused."""
+    """`fresh_machines.taken` and `matrices`: one a system, each system and processor on its own metal each tenth
+    push to main - asked by the gate (`tenth.due`), no push starting a run of setup's -, all each week, any by a word;
+    a word of none refused."""
     held = fresh_machines.MACHINES
     report.check('few: one of each system; all: every one, in their order', [n.split('-')[0] for n in fresh_machines.taken('few')] ==
                  ['ubuntu', 'macos', 'windows'] and fresh_machines.taken('all') == list(held) == fresh_machines.taken(''))
@@ -228,8 +228,12 @@ def test_a_run_of_new_machines_takes_those_asked(report):
         gate = f.read()
     with open(os.path.join(REPO, '.github', 'workflows', 'setup.yml'), encoding='utf-8') as f:
         starts = re.search(r'^on:\n((?:  .*\n)+)', f.read(), re.M)
-    report.check('tenth: one a system and Windows on Arm', fresh_machines.taken(tenth.MACHINES) == [
-        'ubuntu-latest', 'macos-latest', 'windows-latest', 'windows-11-arm'], fresh_machines.taken(tenth.MACHINES))
+    tenth_laid = fresh_machines.matrices(tenth.MACHINES)
+    report.check('tenth: each system and processor on its own metal - both Linux, both Macs, both Windows, the '
+                 'FreeBSD guest -, not the distributions nor the bare Mac', fresh_machines.taken(tenth.MACHINES) == [
+                     'ubuntu-latest', 'ubuntu-24.04-arm', 'macos-latest', 'macos-15-intel', 'windows-latest',
+                     'windows-11-arm', 'freebsd 15'] and tenth_laid['distributions'] == [],
+                 tenth_laid)
     made = ['2026-01-%02dT00:00:00Z' % day for day in range(tenth.EVERY, 0, -1)]
     report.check('setup is asked where every one of the last ten pushes came after its newest run, or it never ran; a '
                  'run of the same moment as a push, queued or red, is one that ran',

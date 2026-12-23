@@ -2,15 +2,17 @@
 """The new machines setup is tried on in CI, and which of them a run takes: a few, all, or those named.
 
     python host/tools/dev/fresh_machines.py few                # one a system
-    python host/tools/dev/fresh_machines.py tenth              # those and Windows on Arm: each tenth push to main
+    python host/tools/dev/fresh_machines.py tenth              # each platform on its own metal: each tenth push to main
     python host/tools/dev/fresh_machines.py all                # every one: each week, and by hand
     python host/tools/dev/fresh_machines.py 'windows debian'   # by a word of their names
 
 .github/workflows/setup.yml asks this for its matrices, a line a kind of job as GitHub's outputs take them. What breaks
 a setup is as often what it fetches as what is changed here - Homebrew began to ask before it installs, Fedora went to
 an OpenSSL Renode does not know, openSUSE's newlib lost a function -, so all of them run each week with nothing pushed;
-a push to main takes none but each tenth (the gate asks: tools/dev/tenth.py), then one a system and Windows
-on Arm, eleven more jobs beside the gate's being most of what GitHub runs at once. Standard library alone.
+a push to main takes none but each tenth (the gate asks: tools/dev/tenth.py), then each system and processor on its
+own metal, seven jobs beside the gate's; the distributions - other images on x86-64 Linux's metal - and the bare Mac -
+macos-latest's metal again - are the week's, the twelve beside the gate's being most of what GitHub runs at once.
+Standard library alone.
 """
 import json
 import re
@@ -34,8 +36,11 @@ MACHINES = {
 }
 #: One a system; the words that ask for machines beside their names, each by the parts of a name it stands for.
 FEW = ('ubuntu-latest', 'windows-latest', 'macos-latest')
-#: Each tenth push to main: one a system, and Windows on Arm - 28 minutes where Windows' x86-64 takes 20, side by side.
-TENTH = FEW + ('windows-11-arm',)
+#: Each tenth push to main: each system and processor on its own metal, FreeBSD a guest of x86-64 Linux's own
+#: virtualisation. Side by side the run takes as long as its longest job: FreeBSD's, 35 to 37 minutes where it compiles
+#: the requirements' sources anew and 6 to 8 where a run kept them; arm64 Windows' 25 to 27 (runs 51162779433,
+#: 51183054324, 51207892466, 51224964627, 50690001305, 51128638251).
+TENTH = FEW + ('ubuntu-24.04-arm', 'macos-15-intel', 'windows-11-arm', 'freebsd 15')
 #: The words that name their machines whole, not by a part of a name.
 WHOLE = {'few': FEW, 'tenth': TENTH}
 ALSO = {'all': ('',), **WHOLE, 'linux': ('ubuntu', 'debian', 'fedora', 'archlinux', 'opensuse'), 'mac': ('macos',), 'arm': ('-arm', 'macos-latest'),

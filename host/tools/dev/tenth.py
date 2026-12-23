@@ -20,8 +20,8 @@ from tools.dev import github  # noqa: E402
 from tools.dev.ci import BRANCH  # noqa: E402
 from tools.dev.pythons import WORKFLOW  # noqa: E402
 
-#: Setup is asked each so many pushes to main (`ci.BRANCH`); the machines of a run this rare: one a system and
-#: Windows on Arm (`fresh_machines.TENTH`).
+#: Setup is asked each so many pushes to main (`ci.BRANCH`); the machines of a run this rare: each system and
+#: processor on its own metal (`fresh_machines.TENTH`).
 EVERY, MACHINES = 10, 'tenth'
 #: The workflow asked; the gate's (`pythons.WORKFLOW`), whose runs for a push count the pushes.
 SETUP = 'setup.yml'

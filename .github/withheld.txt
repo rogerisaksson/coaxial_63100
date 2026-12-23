@@ -1,0 +1,13 @@
+# The distributions of a requirements file the inputs action (.github/actions/inputs) lays an environment without, by
+# the platform of the job's own Python as sysconfig names it: none of them publishes a wheel for that platform, and
+# pip would build each of its source there and fail. Read of the interpreter, not the processor: pip's
+# platform_machine names the processor on Windows (Python 3.12 on asks WMI), so a marker there held these off the
+# x86-64 Python setup lays on an arm64 Windows too (setup/machine.ps1), whose win_amd64 wheels it runs translated, and
+# setup there stopped at the robot's C (wbc_world.c includes MuJoCo's header; run 51286131411). The gate's arm64
+# Windows row runs its own arm64 Python, as it holds a machine's own code (host/tools/dev/metal.py), and the suites
+# that ask for these stand aside there (host/tools/dev/spread_left_windows.py).
+#
+# platform  distribution  why
+win-arm64   mujoco        # MuJoCo 3.14.0 publishes win_amd64 alone; conda-forge has none either
+win-arm64   mcp           # mcp asks for cryptography, which publishes no win_arm64 wheel
+win-arm64   cadquery      # cadquery asks for cadquery-ocp, VTK, casadi and nlopt: none publishes a win_arm64 wheel

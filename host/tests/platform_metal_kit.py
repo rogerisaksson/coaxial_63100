@@ -125,3 +125,13 @@ def a_target_is_held_to_the_machine(report):
                  and action.count("runner.arch == 'ARM64' && '.github/inputs_windows_arm64.txt' || '.github/inputs_windows.txt'") == 2
                  and all('gcc' in tools for tools in tables.values())
                  and (build.find_cc() is None or build._own(REFUSED) == ()), (windows, tables))
+    withheld = [line.split('#', 1) for line in (GATE.parents[1] / 'withheld.txt').read_text(encoding='utf-8').splitlines()
+                if line.strip() and not line.startswith('#')]
+    asked = (GATE.parents[2] / 'host' / 'requirements.txt').read_text(encoding='utf-8').splitlines()
+    report.check("a distribution with no wheel for a platform is left out of an environment by the platform of the "
+                 "job's own Python, each row with its reason and in the environment's key; no requirement's marker "
+                 "reads the processor on Windows, where pip's platform_machine names it beneath a translated Python",
+                 withheld and all(len(row) == 2 and len(row[0].split()) == 2 and row[1].strip() for row in withheld)
+                 and all(any('.github/withheld.txt' in line and word in line for line in action.splitlines())
+                         for word in ('| digest', 'awk ')) and 'sysconfig.get_platform()' in action
+                 and not [line for line in asked if 'win32' in line and 'platform_machine' in line], withheld)

@@ -82,9 +82,9 @@ jobs:
         run: python3 host/tools/dev/workflow.py "$MACHINES" "$PYTHONS" "$PRESETS" "$SEED" "$CARRY" >> "$GITHUB_OUTPUT"
 
   # Setup tried on new machines each tenth push to main (host/tools/dev/tenth.py): where setup.yml has no run on main
-  # among the gate's last ten for a push, one is asked - one a system and Windows on Arm; else nothing. No push starts
-  # setup.yml itself: a run made to skip its jobs would stand under every push. A job of its own, as asking a run
-  # takes a right no other job here is to hold.
+  # among the gate's last ten for a push, one is asked - each system and processor on its own metal; else nothing.
+  # No push starts setup.yml itself: a run made to skip its jobs would stand under every push. A job of its own, as
+  # asking a run takes a right no other job here is to hold.
   tenth:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

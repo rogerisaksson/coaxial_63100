@@ -27,8 +27,9 @@ runs:
   using: composite
   steps:
     # What a kept input depends on beyond its own files: the runner's image (apt's packages, a
-    # virtual environment's libraries) and the exact interpreter the environment was made for. And
-    # where an environment keeps its programs: Scripts on Windows, bin elsewhere.
+    # virtual environment's libraries), the exact interpreter the environment was made for and the
+    # distributions it is laid without (.github/withheld.txt). And where an environment keeps its
+    # programs: Scripts on Windows, bin elsewhere.
     - id: keys
       shell: bash
       env:
@@ -46,7 +47,7 @@ runs:
         echo "apt=$apt" >> "$GITHUB_OUTPUT"
         if [ -n "$REQUIREMENTS" ]; then
           python="$(python -c 'import sys; print(sys.version.split()[0], sys.executable)' | digest)"
-          deps="$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml"} ${CONSTRAINTS:+"$CONSTRAINTS"} | digest)"
+          deps="$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml"} ${CONSTRAINTS:+"$CONSTRAINTS"} .github/withheld.txt | digest)"
           echo "python=$python" >> "$GITHUB_OUTPUT"
           echo "deps=$deps" >> "$GITHUB_OUTPUT"
         fi
@@ -107,7 +108,8 @@ runs:
         key: venv-${{ steps.keys.outputs.image }}-${{ steps.keys.outputs.python }}-${{ steps.keys.outputs.deps }}
     # Made where not kept: the requirements and what the editable package's own build asks
     # (pyproject's build-system), so its install below needs no index - each at the version the
-    # constraints pin where given, the desk's and the Linux containers' too.
+    # constraints pin where given, the desk's and the Linux containers' too. A distribution that has
+    # no wheel for the platform of this Python is left out of what is asked (.github/withheld.txt).
     - if: inputs.requirements != '' && steps.venv.outputs.cache-hit != 'true'
       shell: bash
       env:
@@ -124,7 +126,16 @@ runs:
           asked="$(~/.ci-venv/$BIN/python -c "import sys, tomllib; print('\n'.join(tomllib.load(open(sys.argv[1], 'rb'))['build-system']['requires']))" "$EDITABLE/pyproject.toml")"
           while IFS= read -r one; do build+=("${one%$'\r'}"); done <<< "$asked"
         fi
-        ~/.ci-venv/$BIN/python -m pip install --retries 10 --timeout 60 -r "$REQUIREMENTS" ${CONSTRAINTS:+-c "$CONSTRAINTS"} "${build[@]}"
+        asked="$REQUIREMENTS"
+        laid="$(~/.ci-venv/$BIN/python -c 'import sysconfig; print(sysconfig.get_platform())')"
+        laid="${laid%$'\r'}"
+        withheld="$(awk -v laid="$laid" '!/^#/ && $1 == laid { print $2 }' .github/withheld.txt | paste -s -d '|' -)"
+        if [ -n "$withheld" ]; then
+          asked="${RUNNER_TEMP//\\//}/requirements.txt"
+          grep -v -i -E "^(${withheld})([^A-Za-z0-9._-]|\$)" "$REQUIREMENTS" > "$asked"
+          echo "laid without ${withheld//|/, }: no wheel of theirs for $laid (.github/withheld.txt)"
+        fi
+        ~/.ci-venv/$BIN/python -m pip install --retries 10 --timeout 60 -r "$asked" ${CONSTRAINTS:+-c "$CONSTRAINTS"} "${build[@]}"
         # A Mac's newest numpy wheel is built on Accelerate; the robot's C calls numpy's own OpenBLAS.
         if [ "$RUNNER_OS" = macOS ] && [ -n "$EDITABLE" ]; then
           (cd "$EDITABLE" && ~/.ci-venv/$BIN/python -c 'from tools.dev import environment; raise SystemExit(environment.blas())')

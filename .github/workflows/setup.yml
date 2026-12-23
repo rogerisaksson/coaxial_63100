@@ -4,7 +4,8 @@
 # its compilers, Homebrew and the command line tools on one of the Macs - so setup finds what a person's new machine has.
 #
 # Apart from the gate, and on its own clock (host/tools/dev/fresh_machines.py says which machines): all of them each
-# week, as what setup fetches changes without a push here; one a system and Windows on Arm each tenth push to main,
+# week, as what setup fetches changes without a push here; each system and processor on its own metal each tenth push
+# to main - both Linux, both Macs, both Windows and the FreeBSD guest, the distributions and the bare Mac the week's -,
 # asked by the gate's `tenth` job (host/tools/dev/tenth.py) - no push starts a run here, so nine pushes of ten show
 # none -; any by hand:
 #     gh workflow run setup.yml                              # all
