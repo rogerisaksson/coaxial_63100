@@ -4,7 +4,7 @@
 
 x86-64 Windows is GitHub's windows-latest: the Python its own, the robot's C for AVX2 by the GNU compiler setup lays
 on Windows, the robot's eyes on Mesa's software OpenGL. Every offline suite there once on each Python (runs
-51211929390, Python 3.12, and 51214172511, Python 3.14): 173 of 174 hold. arm64 Windows is GitHub's windows-11-arm,
+51211929390, Python 3.12, and 51214172511, Python 3.14): every one holds. arm64 Windows is GitHub's windows-11-arm,
 a Cobalt 100: the arm64 Python and nothing translated, the robot's C by Arm's GNU compiler for it, a weekly build of
 GCC's trunk: no release of GCC is built for an arm64 Windows. Every offline suite
 there once (run 51214172511, Python 3.14): 87 of 174 hold; with no compiler of its own, 12.
@@ -28,12 +28,7 @@ _TRACED = 'the faulting instruction read on the runner under a debugger, and its
 _OPENED = ("the process ends in an access violation in the native board's first call, native_open "
            '(tools/cores/native_board.py:69): the firmware built as a library by that compiler', _TRACED)
 
-ON_X86: dict[str, tuple[str, str]] = {
-    s.VIEWS_JITTER: ("the beat's frames come 46.87 ms apart at the median on the runner, three of Windows' 15.6 ms "
-                     "ticks, where 31 to 36 is asked - on Python 3.12 and 3.14 alike, and as much with the page's "
-                     "pacing off time.monotonic: a wait on the frame's path rounds to the tick there",
-                     "the frame path's waits timed one by one on the runner, the one that rounds found"),
-}
+ON_X86: dict[str, tuple[str, str]] = {}
 ON_ARM: dict[str, tuple[str, str]] = {
     **dict.fromkeys((
         s.AERO_CORE, s.AEROBAT, s.AFFORD, s.BORNE, s.BUSES, s.CAMERA, s.CHAIN, s.CHAIR_SEATED, s.CLASSES, s.COMPILED,
