@@ -191,5 +191,5 @@ def test_warm_only_and_cache_fallbacks(report, c):
     report.check('warm_only leaves cold hulls untraced, keep_shape removes temp on error, held retries on OSError',
                  cold_left == [11, 12] and not cold_part and not os.path.exists(stale)
                  and job['done'].is_set() and 'why' not in job and rebuilt == ['rebuilt.so'],
-                 'left=%s stale=%s rebuilt=%s why=%s; its build done %s in %.0f s'
+                 'left=%s stale=%s rebuilt=%s why=%s; its build done %s, waited for %.0f s at the most'
                  % (cold_left, os.path.exists(stale), rebuilt, job.get('why'), job['done'].is_set(), wait_s))
