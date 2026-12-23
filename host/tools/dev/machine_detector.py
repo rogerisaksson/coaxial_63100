@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools.dev import arithmetic, background, counts, metal
 from tools.dev.census import physical_cores, threads
 from tools.dev.suites import ROOT, SHARDED, alone
-from tools.dev.suites_views import DRAWN
+from tools.dev.suites_views import WARM_DRAWN
 
 #: A shardable suite heavier than this share of a part's work is cut in slices each at most that heavy, laid in
 #: parts apart (`parts`): the gate's test_views_built held its part 16.4 of the gate's 19.5 min; cut at half a part,
@@ -50,7 +50,7 @@ TABLES = {X86: RUNNER_PATH, ARM: ROOT / 'tests' / 'runner_arm64.json', MAC: ROOT
           WIN: ROOT / 'tests' / 'runner_windows.json', WINARM: ROOT / 'tests' / 'runner_windows_arm64.json'}
 #: The runner's row of the batons its parts ran at (`ci.measured`): a suite alone on it holds them all (`held`).
 BATONS = 'batons'
-#: The runner's row of the robot drawn once before a part's suites that draw it (`run_tests._drawn`, `DRAWN`), the
+#: The runner's row of the robot drawn once before a part's suites that draw it (`run_tests._drawn`, `WARM_DRAWN`), the
 #: work its whole machine stood for it: a part pays it once, however many of those suites it holds (`parts`).
 DRAWING = 'drawn'
 #: Where Linux names its processor.
@@ -239,7 +239,7 @@ def parts(names, n, work_of=None, sharded=SHARDED):
     the given order - a suite whole, (suite, 1, 1), or where `sharded` has it and its work passes SLICE_SHARE of a
     part's, its slice i of k (`--shard i/k`, `focus.picked`), k at most `n` and its tests weighed, each the work it
     holds its part to (`held`) -, the heaviest unit first into the part it leaves lightest, so the parts differ by one
-    unit's work at most; a suite the table has not weighs none. A part that holds a suite of DRAWN pays the drawing
+    unit's work at most; a suite the table has not weighs none. A part that holds a suite of WARM_DRAWN pays the drawing
     once (`loads`): eleven parts paid it 66 to 112 s each, every part one of those suites. The gate's runners each take
     a part (gate.yml, run_tests.py --part k/n), the same split on every machine."""
     work = weights() if work_of is None else work_of
@@ -252,7 +252,7 @@ def parts(names, n, work_of=None, sharded=SHARDED):
         units += [((name, i, k), held(name, i, k, work)) for i in range(1, k + 1)]
     load, laid, drawing = [0.0] * n, [[] for _ in range(n)], work.get(DRAWING, 0.0)
     for unit, w in sorted(units, key=lambda u: (-u[1], u[0])):
-        drawn = [drawing * (unit[0] in DRAWN and not any(u[0] in DRAWN for u in part)) for part in laid]
+        drawn = [drawing * (unit[0] in WARM_DRAWN and not any(u[0] in WARM_DRAWN for u in part)) for part in laid]
         p = min(range(n), key=lambda i: (load[i] + drawn[i], i))
         load[p] += w + drawn[p]
         laid[p].append(unit)
@@ -261,9 +261,10 @@ def parts(names, n, work_of=None, sharded=SHARDED):
 
 
 def loads(laid, work):
-    """Each part's work of `laid` (`parts`): its units' (`held`), and the drawing where it holds a suite of DRAWN."""
+    """Each part's work of `laid` (`parts`): its units' (`held`), and the drawing where it holds a suite of WARM_DRAWN,
+    the suites the relay draws the robot before (`run_tests`): charged by fewer, six parts of eight drew unpaid."""
     return [sum(held(name, i, k, work) for name, i, k in part)
-            + work.get(DRAWING, 0.0) * any(name in DRAWN for name, _i, _k in part) for part in laid]
+            + work.get(DRAWING, 0.0) * any(name in WARM_DRAWN for name, _i, _k in part) for part in laid]
 
 
 def expected(seconds, paces, pace, work_of=None, suites=()):

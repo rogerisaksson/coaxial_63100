@@ -49,8 +49,8 @@ def test_the_gate_s_parts_cover_its_suites(report):
                     and parts == machine_detector.parts(offline, n))
     report.check('each suite whole in one of n parts or its slices each once, in order, the parts within one unit of '
                  'each other, the split the same asked twice', all(held), '%s; %s' % (held, [round(l) for l in loads]))
-    from tools.dev.suites_views import DRAWN
-    drawn = [sum(any(u[0] in DRAWN for u in part) for part in machine_detector.parts(offline, 11, dict(work, drawn=cost)))
+    from tools.dev.suites_views import WARM_DRAWN
+    drawn = [sum(any(u[0] in WARM_DRAWN for u in part) for part in machine_detector.parts(offline, 11, dict(work, drawn=cost)))
              for cost in (0.0, 1000.0)]
     report.check('the robot drawn in fewer parts where the drawing is dear', drawn[1] < drawn[0], drawn)
     tests = [types.SimpleNamespace(__name__='test_%02d' % t) for t in range(11)]

@@ -11,7 +11,7 @@ from tools.dev.suites_named import (CAMERA, CHAIR_SEATED, CONTROLLER, DAQ_API, D
                                     HOTSWAP, LEAP, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_CORE, SE3_GRIP,
                                     SIGHT, VECTORIZED, WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER,
                                     VIEWS_KITTY, VIEWS_PLANE, VIEWS_STUTTERS)
-from tools.dev.suites_views import DRAWN
+from tools.dev.suites_views import WARM_DRAWN
 from tools.dev.spread_left_windows import ON_ARM as WINARM_NOT_YET, ON_X86 as WINDOWS_NOT_YET
 
 #: The platforms beside the reference (`tools.dev.spread`): arm64 Linux; arm64 macOS; x86-64 Linux again, on the
@@ -32,7 +32,9 @@ _CGL = ("MuJoCo's renderer finds no pixel format on the macOS runner's virtual d
         "format, GLFW (probed with gl=glfw) NSGL's none suitable",
         "the eyes rendered where the runner offers no GL pixel format - a software renderer there, as Mesa's EGL on "
         'Linux - or a Mac runner with one')
-#: A suite that draws the robot as CAD (`suites_views.DRAWN`): its part draws it first, on one baton.
+#: A suite the relay draws the robot as CAD before (`suites_views.WARM_DRAWN`, `run_tests._drawn`): its part draws it
+#: first, on one baton - the front page's suites with those that draw it themselves: counted by the latter alone, a
+#: Mac's part with test_views_terminal stood 830 s by the tables where the reference takes 540.
 _DRAWN = ("slow there, held on arm64 Linux instead (the user's call): the robot's drawing, cold, takes 153 s on the "
           'macOS runner against 86 on x86-64 Linux with its read-out by index on main (setup run 50694005152; 332 to '
           "368 s before it), still a part's longest there",
@@ -53,7 +55,7 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
                      'kernels made to vectorise there'),
     },
     MACOS: {
-        **dict.fromkeys(DRAWN, _DRAWN),
+        **dict.fromkeys(WARM_DRAWN, _DRAWN),
         LEAP: _JUMP,
         WASD: ("the keys' leap (W2 h3 -3) ends fallen at 9.7 s from each of its 3 starts on arm64 macOS, stumbling at "
                '8.42 and 9.6 s, where x86-64 stands (Python 3.12, seed 1303, run 51221184166): the same each start, a '

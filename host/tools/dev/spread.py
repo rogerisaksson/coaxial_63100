@@ -50,12 +50,12 @@ PLATFORMS = {
 #: The stops of a tour: a platform as often as its machines can take of the work, an odd number, so that a suite comes
 #: back to a stop on the other Python. macOS has one machine: the Mac a run asks for first is the one it then needs
 #: (tools/dev/given.py), where a second got none a quarter of an hour on. Of 3 processors at the slowest pace seen, it
-#: holds a fifteenth of the suites in the reference's time, at most 506 s where that takes 575 (tests/test_spread.py
+#: holds a fifteenth of the suites in the reference's time, at most 470 s where that takes 540 (tests/test_spread.py
 #: holds it under it; a ninth took it to 584). x86-64 Windows has one stop too: a machine of 4 threads on 2 cores, the
 #: slowest that comes often an EPYC 7763 at 1.55 kernels a second a baton, 200 s before its first suite (192 at the
 #: median: its compiler, Mesa and its environment unpacked) - a reference machine's work in the time left. One or
-#: two machines end its fifteenth by 618 s. On thirteen stops it took the reference's ninth machine and its eighth
-#: (652 s); on eleven as well.
+#: two machines end its fifteenth by 588 s. On thirteen stops it took the reference's ninth machine and its eighth;
+#: on eleven as well.
 TURNS = (ARM64,) * 5 + (WINDOWS,) + (ARM64,) * 2 + (MACOS,) + (ARM64,) * 6
 TOUR = len(TURNS)
 #: The platforms GitHub runs short of machines for, each with the nearest whose runners always come - its
