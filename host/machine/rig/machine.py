@@ -13,6 +13,7 @@ are read each pass and their outputs set as `<node>.<key>`; their limits trip th
 type is a body and its routines - named programs a line calls: `0 run=walk times=4`. Which
 board is which joint is measured (`fit`), never read from a name.
 """
+import contextlib
 import math
 import time
 from typing import Any
@@ -276,21 +277,34 @@ class Machine:
         lines.append('back now t=4.2 knee=30 ..: what changed')
         return '\n'.join(lines)
 
-    def run(self, text, **kw):
-        """A program as text: checked, armed, run, disarmed however it ends - on stand-ins, in
-        the seconds the run tells them (`Told`): on the wall's, a starved CI runner sampled a
-        rotor's 3 Hz speed loop at a few Hz and read it at -5585 rpm."""
+    @contextlib.contextmanager
+    def told(self, paced=False):
+        """The machine's stand-ins in the seconds its loop's passes tell them (`Told`) while held, the loop's clock
+        theirs where every actuator stands in: a pass's sleep tells them its seconds - and sleeps them on the wall's
+        too where `paced`: a stream at the wall's pace where the host keeps up, on its own seconds where it does not,
+        a starved runner's rows timed out with the knees at 18 of 30 degrees on the wall's -, the wall's after."""
         clock, was = Told(), (self.loop._clock, self.loop._sleep)
         told = [node for node in self.nodes if node.told(clock)]
+
+        def slept(seconds):
+            time.sleep(seconds)
+            clock.sleep(seconds)
         if told and all(a.node in told for a in self.actuators.values()):
-            self.loop._clock, self.loop._sleep = clock.perf, clock.sleep
+            self.loop._clock, self.loop._sleep = clock.perf, slept if paced else clock.sleep
         try:
-            return Sequencer.parse(text, ranges=self.ranges, alarms=self.alarms, init=self.arm,
-                                   cleanup=self.disarm, routines=self.routines, **kw).run(self.loop)
+            yield clock
         finally:
             self.loop._clock, self.loop._sleep = was
             for node in told:
                 node.told(None)
+
+    def run(self, text, **kw):
+        """A program as text: checked, armed, run, disarmed however it ends - on stand-ins, in
+        the seconds the run tells them (`told`): on the wall's, a starved CI runner sampled a
+        rotor's 3 Hz speed loop at a few Hz and read it at -5585 rpm."""
+        with self.told():
+            return Sequencer.parse(text, ranges=self.ranges, alarms=self.alarms, init=self.arm,
+                                   cleanup=self.disarm, routines=self.routines, **kw).run(self.loop)
 
     def status(self, changed=False):
         """Now, as a program writes it: 'now t=4.2 left_knee=30 battery.pack.volts=45.1' -

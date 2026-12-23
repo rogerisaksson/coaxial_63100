@@ -7,9 +7,34 @@ from machine.errors import MachineError
 from machine.rig.modes import SIMULATED
 from machine.rig.parts import PI
 from machine.rig.sequencer import Sequencer
+from tools.dev.job_limit import bounded
 
 #: Four joints by the stand-in's wiring, named by hand.
 LEGS = {'left_hip': 'LL_1', 'left_knee': 'LL_2', 'right_hip': 'RL_1', 'right_knee': 'RL_2'}
+#: How long a live stream's event or its machine's rest is waited for by hand, s - in a relay's job what is left of
+#: its limit (`job_limit.bounded`). The stream plays on its stand-ins' own seconds at the wall's pace
+#: (`Machine.told`): on the wall's alone a starved host's rows timed out, the knees at 18 to 24 of 30 degrees.
+LIVE_S = 30.0
+
+
+def told(live, word, seconds):
+    """The first of the stream's lines opening on `word` (`Live.wait`, each line told once in its order), `seconds`
+    waited at most - the last told where none did: an HH alarm is told before the trip it raises."""
+    end = time.monotonic() + seconds
+    while True:
+        line = live.wait(low=-1.0, timeout=max(0.0, end - time.monotonic()))
+        if line.startswith(word) or time.monotonic() >= end:
+            return line
+
+
+def rested_at(machine, joint, within, seconds):
+    """(whether `joint` stood within `within` degrees of 0, its last reading), `seconds` waited at most."""
+    end = time.monotonic() + seconds
+    while True:
+        deg = machine.pose()[joint]
+        if abs(deg) < within or time.monotonic() >= end:
+            return abs(deg) < within, deg
+        time.sleep(0.05)
 
 
 def test_nodes_offer_then_configure(report):
@@ -196,44 +221,48 @@ def test_live_from_a_stream(report):
     nodes = Nodes.discover(execution_mode=SIMULATED)
     try:
         machine = Machine(nodes, {j: nodes[n].actuator('joint') for j, n in LEGS.items()})
-        live = Live(machine, failsafe='0.6 left_knee=0 right_knee=0', timeout=0.8,
-                    horizon=1.0).start()
-        said = [live.send('0.4 left_knee=20 right_knee=20'),
-                live.send('0.4 left_knee=4O'),
-                live.send('0.4 left_knee=30 right_knee=30'),
-                live.send('0.4 left_knee=40 right_knee=40')]
-        report.check('chunks queue; a bad one is refused alone, in a line',
-                     said[0] is None and 'left_knee=4O is not a number' in (said[1] or '')
-                     and said[2] is None, said[1])
-        report.check('past the horizon the writer is told to wait',
-                     'send when it drains' in (said[3] or ''), said[3])
-        time.sleep(2.5)
-        state = live.state()
-        report.check('silence past the timeout plays the failsafe',
-                     state['status'] == 'failsafe' and state['played'] == 2
-                     and abs(machine.pose()['left_knee']) < 5.0, state)
-        report.check('each chunk\'s wait is kept: the latency', state['wait_max'] is not None)
-        live.stop()
-        report.check('stop: stopped, and nothing more is taken',
-                     live.state()['status'] == 'stopped'
-                     and 'stopped' in (live.send('0.4 left_knee=10') or ''))
-        machine.limits['left_knee.deg'] = {'HH': 15.0}
-        live = Live(machine, failsafe='0.4 left_knee=0', timeout=5.0).start()
-        live.send('0.8 left_knee=30')
-        time.sleep(1.6)
-        report.check('a trip stops the machine, the failsafe played, the reason kept',
-                     live.state()['status'] == 'tripped'
-                     and 'left_knee.deg' in live.state()['reason'], live.state()['reason'])
-        live.stop()
-        machine.limits['left_knee.deg'] = {'H': 15.0}
-        live = Live(machine, failsafe='0.4 left_knee=0', timeout=5.0).start()
-        live.send('0.8 left_knee=30')
-        woke = live.wait(low=-1.0, timeout=3.0)
-        report.check('an H alarm wakes the writer, in a line, and the machine runs on',
-                     woke.startswith('alarm ') and 'H left_knee.deg' in woke
-                     and live.state()['status'] == 'running', woke)
-        live.stop()
-        del machine.limits['left_knee.deg']
+        with machine.told(paced=True):
+            live = Live(machine, failsafe='0.6 left_knee=0 right_knee=0', timeout=0.8,
+                        horizon=1.0).start()
+            said = [live.send('0.4 left_knee=20 right_knee=20'),
+                    live.send('0.4 left_knee=4O'),
+                    live.send('0.4 left_knee=30 right_knee=30'),
+                    live.send('0.4 left_knee=40 right_knee=40')]
+            report.check('chunks queue; a bad one is refused alone, in a line',
+                         said[0] is None and 'left_knee=4O is not a number' in (said[1] or '')
+                         and said[2] is None, said[1])
+            report.check('past the horizon the writer is told to wait',
+                         'send when it drains' in (said[3] or ''), said[3])
+            # The stream's own events, waited for: slept 2.5 s of the wall, a starved host's knees stood at 18 of 30
+            # degrees, the failsafe's row begun late.
+            woke = told(live, 'failsafe', bounded(LIVE_S))
+            rested, knee = rested_at(machine, 'left_knee', 5.0, bounded(LIVE_S))
+            state = live.state()
+            report.check('silence past the timeout plays the failsafe',
+                         woke.startswith('failsafe') and state['status'] == 'failsafe' and state['played'] == 2
+                         and rested, (woke.split(' | ')[0], 'left_knee %.1f' % knee, state))
+            report.check('each chunk\'s wait is kept: the latency', state['wait_max'] is not None)
+            live.stop()
+            report.check('stop: stopped, and nothing more is taken',
+                         live.state()['status'] == 'stopped'
+                         and 'stopped' in (live.send('0.4 left_knee=10') or ''))
+            machine.limits['left_knee.deg'] = {'HH': 15.0}
+            live = Live(machine, failsafe='0.4 left_knee=0', timeout=5.0).start()
+            live.send('0.8 left_knee=30')
+            woke = told(live, 'tripped', bounded(LIVE_S))
+            report.check('a trip stops the machine, the failsafe played, the reason kept',
+                         live.state()['status'] == 'tripped'
+                         and 'left_knee.deg' in live.state()['reason'], (woke.split(' | ')[0], live.state()['reason']))
+            live.stop()
+            machine.limits['left_knee.deg'] = {'H': 15.0}
+            live = Live(machine, failsafe='0.4 left_knee=0', timeout=5.0).start()
+            live.send('0.8 left_knee=30')
+            woke = live.wait(low=-1.0, timeout=bounded(LIVE_S))
+            report.check('an H alarm wakes the writer, in a line, and the machine runs on',
+                         woke.startswith('alarm ') and 'H left_knee.deg' in woke
+                         and live.state()['status'] == 'running', woke)
+            live.stop()
+            del machine.limits['left_knee.deg']
     finally:
         nodes.close()
 
@@ -252,29 +281,30 @@ def test_a_model_streams_and_is_woken(report):
                      and 'battery.pack.volts=' in now and '\n' not in now, now)
         report.check('asked again, only what changed', 'left_hip=' not in
                      machine.status(changed=True), machine.status(changed=True))
-        live = Live(machine, timeout=2.0, horizon=2.0).start()
-        answer = '0.6 left_knee=30 right_knee=30\n0.6 left_knee=0 right_knee=0\n'
-        live.feed(answer[:20])
-        unfinished = live.buffered()
-        live.feed(answer[20:31])
-        report.check('a line plays once finished, the rest of the answer still unwritten',
-                     unfinished == 0.0 and live.buffered() > 0.3, live.buffered())
-        report.check('the rest follows as it comes', live.feed(answer[31:]) == [])
-        woke = live.wait(low=0.3, timeout=5.0)
-        report.check('wait: one line when the buffer runs low, and what moved',
-                     woke.startswith('low') and 'now t=' in woke and '\n' not in woke, woke)
-        before = live.buffered()
-        live.feed('0.4 label=bend left_knee=10\n0.4 left_knee=0 goto=bend times=1\n')
-        tied = live.buffered()
-        live.feed('\n')
-        report.check('lines tied by a jump wait for their blank line, then go whole',
-                     tied <= before and live.buffered() >= 0.5, (before, tied, live.buffered()))
-        woke = live.wait(low=-1.0, timeout=8.0)
-        report.check('silence past the timeout wakes the writer: the failsafe, in a line',
-                     woke.startswith('failsafe: nothing sent'), woke)
-        live.stop()
-        report.check('an output no program set holds what it read: the pack stays closed',
-                     'battery.pack.contactor=1' in machine.status(), machine.status()[-160:])
+        with machine.told(paced=True):
+            live = Live(machine, timeout=2.0, horizon=2.0).start()
+            answer = '0.6 left_knee=30 right_knee=30\n0.6 left_knee=0 right_knee=0\n'
+            live.feed(answer[:20])
+            unfinished = live.buffered()
+            live.feed(answer[20:31])
+            report.check('a line plays once finished, the rest of the answer still unwritten',
+                         unfinished == 0.0 and live.buffered() > 0.3, live.buffered())
+            report.check('the rest follows as it comes', live.feed(answer[31:]) == [])
+            woke = live.wait(low=0.3, timeout=bounded(LIVE_S))
+            report.check('wait: one line when the buffer runs low, and what moved',
+                         woke.startswith('low') and 'now t=' in woke and '\n' not in woke, woke)
+            before = live.buffered()
+            live.feed('0.4 label=bend left_knee=10\n0.4 left_knee=0 goto=bend times=1\n')
+            tied = live.buffered()
+            live.feed('\n')
+            report.check('lines tied by a jump wait for their blank line, then go whole',
+                         tied <= before and live.buffered() >= 0.5, (before, tied, live.buffered()))
+            woke = live.wait(low=-1.0, timeout=bounded(LIVE_S))
+            report.check('silence past the timeout wakes the writer: the failsafe, in a line',
+                         woke.startswith('failsafe: nothing sent'), woke)
+            live.stop()
+            report.check('an output no program set holds what it read: the pack stays closed',
+                         'battery.pack.contactor=1' in machine.status(), machine.status()[-160:])
     finally:
         nodes.close()
 
