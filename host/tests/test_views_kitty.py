@@ -2,7 +2,7 @@
 repeated and let go as VS Code's xterm.js tells them, the reader's keys as a tty types them; the front page as
 xterm.js itself shows it (`tools.dev.xterm_read`), held to each frame's own cells (`terminal.ui.tty_cells`), the
 shell's screen under it untouched while the tube holds the alternate screen (`terminal.ui.window.HELD`), a page's red
-lines said on it once the tube is off (`terminal.ui.screen.said_again`)."""
+lines said on it once the tube is off (`terminal.ui.reds.said_again`)."""
 import contextlib
 import io
 import os
@@ -203,13 +203,13 @@ def test_the_tube_holds_the_alternate_screen(report):
 def test_a_red_line_is_said_again_once_the_tube_is_off(report):
     """Every red line said while the tube holds the alternate screen (`window.HELD`) - a red `say`, a closing's
     failure, a page's traceback and the line the loader holds the page with (`loader.run_page`) -, drawn over there by
-    the front page, is kept and said again once the tube is off (`screen.said_again`, as the loader leaves): after the
+    the front page, is kept and said again once the tube is off (`reds.said_again`, as the loader leaves): after the
     shell's screen is back, in order, each as it was said, its traceback on its stream, once. A red line said with the
     screen not held is kept never, an ok line never."""
     import argparse
     import types
     from terminal import loader
-    from terminal.ui import screen, tube, window
+    from terminal.ui import reds, screen, tube, window
 
     class Tty(io.StringIO):
         def isatty(self):
@@ -227,22 +227,22 @@ def test_a_red_line_is_said_again_once_the_tube_is_off(report):
             screen.closing([('gates', 'off'), REFUSED], True, 0)
             loader.run_page(types.SimpleNamespace(run=broke), 'crash', argparse.Namespace(frames=1))
             tube.off(['row'])
-            screen.said_again()
-            screen.said_again()
+            reds.said_again()
+            reds.said_again()
             after.append(sys.stdout.getvalue().partition(tube.MAIN + tube.SHOW))
         sys.stdout = Tty()
         screen.say('fail', 'link', LINK)
         screen.say('fail', *REFUSED)
-        reds = sys.stdout.getvalue()
+        red_lines = sys.stdout.getvalue()
     finally:
         sys.stdout, sys.stderr, sys.stdin, window.HELD[0] = real
     told, _, again = after[1]
     end = 'RuntimeError: the page broke\n'
     trace = told[told.find('Traceback (most recent call last)'):told.find(end) + len(end)]
-    meant = reds + trace + '\n  crash failed - the traceback\'s last lines above say why\n'
+    meant = red_lines + trace + '\n  crash failed - the traceback\'s last lines above say why\n'
     report.check('the red lines the tube\'s screen held said after the shell\'s is back, in order, as said, once; '
                  'none kept unheld', after[0][2] == '' and again == meant and trace.startswith('Traceback')
-                 and not screen.FAILED, (after[0][2], again[-300:]))
+                 and not reds.FAILED, (after[0][2], again[-300:]))
 
 
 def test_a_frame_after_a_print_is_sent_whole(report):

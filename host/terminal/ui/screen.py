@@ -3,7 +3,6 @@
 Shared: the structure suite fails a definition that lives in two files.
 """
 import faulthandler
-import functools
 import os
 import re
 import sys
@@ -21,7 +20,7 @@ from coaxial.errors import DeviceStateError, NoReplyError, RigError
 from machine.process import collector
 from machine.rig.modes import HARDWARE, SIMULATED
 from machine.rig import ansi
-from terminal.ui import bindings, refresh, sto, tty_out, window
+from terminal.ui import bindings, reds, refresh, sto, tty_out, window
 from terminal.ui.beat import UI_HZ, Beat, aim, drawn_next, settled
 from terminal.ui.console import SELECT_KEYS, Keys, ignore
 from terminal.ui.rate import rate_of
@@ -48,12 +47,6 @@ STATES = {'ok': '32', 'wait': '36', 'warn': '33', 'fail': '31'}
 #: their boot bar replaced the scroll of green lines on the way in, and
 #: the teardown listing on the way out - warn and fail always print.
 CHATTER = True
-
-#: The red lines said while the tube held the alternate screen (`window.HELD`) - each red `say`, a page's traceback and
-#: the line the loader holds the page with (`loader.run_page`, `loader.held`) -, drawn over there by the front page:
-#: each the call that said it (`red`), said again on the shell's screen once the tube is off (`said_again`), in order,
-#: its scrollback keeping them.
-FAILED: list = []
 
 #: The motif's two light sources, wet asphalt between (Blade Runner).
 NEON = 44
@@ -544,9 +537,9 @@ class Freshness:
 
 
 def say(state, text, detail=''):
-    """One preflight line, the shape board_chat.ps1 prints; a red one said through `red`, kept under the tube."""
+    """One preflight line, the shape board_chat.ps1 prints; a red one said through `reds.red`, kept under the tube."""
     if state == 'fail':
-        red(_preflight, state, text, detail)
+        reds.red(_preflight, state, text, detail)
     else:
         _preflight(state, text, detail)
 
@@ -599,20 +592,6 @@ def closing(done, console, drawn):
     for name, what in done:
         failed = str(what).startswith('FAILED')
         say('fail' if failed else 'ok', name, what)
-
-
-def red(how, *words):
-    """A red line said now by `how(*words)`, and kept to be said so again where the tube holds the screen (FAILED)."""
-    how(*words)
-    if window.HELD[0]:
-        FAILED.append(functools.partial(how, *words))
-
-
-def said_again():
-    """The red lines kept (FAILED) said again where the cursor stands, each as it was said, and let go."""
-    for again in FAILED:
-        again()
-    FAILED.clear()
 
 
 def clear(console):

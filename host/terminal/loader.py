@@ -301,8 +301,8 @@ def run_page(page, name, args):
     except KeyboardInterrupt:
         return 0
     except Exception:
-        from terminal.ui import screen
-        screen.red(sys.stderr.write, traceback.format_exc())     # as print_exc writes the trace, kept as a red line
+        from terminal.ui import reds
+        reds.red(sys.stderr.write, traceback.format_exc())     # as print_exc writes the trace, kept as a red line
         return held(name, 'the traceback\'s last lines above say why')
     finally:
         # The page's emulators stopped with the page, said on a strip of the loader's own: every Renode the
@@ -325,9 +325,9 @@ def run_page(page, name, args):
 
 def held(name, why):
     """The front page's answer (TO_MENU) once Enter is typed: page `name`'s failure and `why` said under the
-    page's lines, a red line (`screen.red`) said again on the shell's screen once the tube is off."""
-    from terminal.ui import asked, screen
-    screen.red(print, '\n  %s failed - %s' % (name, why))
+    page's lines, a red line (`reds.red`) said again on the shell's screen once the tube is off."""
+    from terminal.ui import asked, reds
+    reds.red(print, '\n  %s failed - %s' % (name, why))
     asked.hold('  Enter for the front page ')
     return TO_MENU
 
@@ -497,12 +497,12 @@ def _run(args, state, interactive, tubed):
 
 def _left(args, tubed):
     """The tube off, what the pages' closings said failing on the tube's screen said again on the shell's
-    (`screen.FAILED`), everything started beside the pages stopped."""
+    (`reds.FAILED`), everything started beside the pages stopped."""
     if tubed:
-        from terminal.ui import screen, stage, tube
+        from terminal.ui import reds, stage, tube
         tube.off(stage.last_rows(stage.stage()))
         stage.LAST[0] = None
-        screen.said_again()
+        reds.said_again()
     from terminal import compiling, stand
     from terminal.ui import ahead, worlds
     ahead.let_go()

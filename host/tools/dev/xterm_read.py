@@ -343,7 +343,7 @@ def _whole(look, held):
 
 def _found_again(found, left, said=()):
     """What the normal screen after the page left holds against the one the page found, `said` under its lines - the
-    red lines the pages said on the tube's screen, a closing's and a page's own (`screen.said_again`) -: its lines - in
+    red lines the pages said on the tube's screen, a closing's and a page's own (`reds.said_again`) -: its lines - in
     the window and its scrollback - and the cursor's place among them."""
     was, now = found['normal'], left['normal']
     lines, cursor = was['lines'] + list(said), [was['cursor'][0], was['cursor'][1] + len(said)]
