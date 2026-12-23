@@ -12,7 +12,8 @@ robot's C was carried (--built) or none of its meshes (--meshes), of the most a 
 cost (tests/work.json). The seconds a compiler of the run's tree is at work are left out of the bound, so a cold
 build is never what stops a run. A run past its bound has every Python interpreter of its tree say its threads'
 stacks (`said`), then is ended. A run ended so, crashed, cut or red on a check is red; one red run fails the job, the
-rate in its notice. The job's own time is the machine's start and every run's bound (`minutes`).
+rate in its notice. The job's own time is the machine's start, its setup's cold start and every run's bound
+(`minutes`).
 """
 import argparse
 import json
@@ -60,9 +61,10 @@ def bounds(suite, runner):
 
 
 def minutes(runner, runs, warm, cold):
-    """The job's time, whole minutes: its machine's start, the first run's cold bound and the others' warm, each run
-    with its waits to say its stacks."""
-    return math.ceil((platform(runner).start + cold + (runs - 1) * warm + runs * SAYS * job_limit.SAY_S) / 60.0)
+    """The job's time, whole minutes: its machine's start and a cold bound more for its setup's own cold start - its
+    environment made anew where none is kept, as on a runner image GitHub has just laid -, the first run's cold bound
+    and the others' warm, each run with its waits to say its stacks."""
+    return math.ceil((platform(runner).start + 2 * cold + (runs - 1) * warm + runs * SAYS * job_limit.SAY_S) / 60.0)
 
 
 def whole(what, given):

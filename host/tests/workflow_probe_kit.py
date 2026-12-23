@@ -41,9 +41,10 @@ def _laid(report):
     report.check("the runner's system said, whose job runs the probe", lines['system'] == spread.LINUX, lines)
     rows, warm, cold = json.loads(lines['rows']), float(lines['warm']), float(lines['cold'])
     arm, its = spread.PLATFORMS[spread.ARM64], spread.PLATFORMS[spread.WINDOWS]
-    held = arm.start + cold + warm + 2 * probed.SAYS * job_limit.SAY_S
-    report.check("a row a runner side by side - its machine, the suite, its place -; the job's minutes its start and "
-                 'its bounds, the first cold', [(r['runner'], r['probe'], r['turn']) for r in rows]
+    held = arm.start + 2 * cold + warm + 2 * probed.SAYS * job_limit.SAY_S
+    report.check("a row a runner side by side - its machine, the suite, its place -; the job's minutes its start, a "
+                 "cold bound for its setup's cold start and its runs' bounds, the first cold",
+                 [(r['runner'], r['probe'], r['turn']) for r in rows]
                  == [(arm.runner, 'test_leap.py:x', '%d/3' % k) for k in (1, 2, 3)]
                  and int(lines['minutes']) == math.ceil(held / 60.0), lines)
     suite, table, fresh = 'test_gynoid.py', machine_detector.table(its.table), machine_detector.table()
