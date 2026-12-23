@@ -4,6 +4,7 @@
     python tools/sim/offered.py                          # the chair: headings x walks about the test's own
     python tools/sim/offered.py bed door --jobs 4        # those
     python tools/sim/offered.py bed --rise               # the bed's lie and the rise from it, as the test judges
+    python tools/sim/offered.py bed door --eyes 1        # under the robot's own eyes, as its page runs them
     python tools/sim/offered.py --against C:/sources/coaxial_ab     # each run on another tree too, beside
 
 The robot's session in the lodge walked toward a thing at a heading for some seconds (OFFERED, the test's own), F's
@@ -68,16 +69,17 @@ def _pressed_f(st):
         typed(humanoid_keys.PAD, 'f', st)
 
 
-def walked_up(label, hd0, walk_s, verb, goal_phase, sc, said=None, *, each=None):
+def walked_up(label, hd0, walk_s, verb, goal_phase, sc, said=None, *, each=None, eyes=None):
     """(the robot's session, the page's state, whether F's first offer was the verb's and shown, the prompt
     shown, the prompt asked, the most a prop bore of it) of its walked toward `label` and F said; `said(doing,
-    t)` told each change of what it does, `each(s)` called after each pass."""
+    t)` told each change of what it does, `each(s)` called after each pass; `eyes` its sight on or off, the
+    chair's alone on with none said (the test's own)."""
     from types import SimpleNamespace as SN
     from machine.law import modal
     from machine.world import physics
     from machine.process import sprung, worker
     from terminal.views import gym, viewpoint
-    physics.ROOM, physics.SIGHT = 1.0, float(label == 'chair')
+    physics.ROOM, physics.SIGHT = 1.0, float(label == 'chair' if eyes is None else eyes)
     said = said or (lambda _doing, _t: None)
     s = worker.session()
     s['each'].extend([each] if each is not None else [])
@@ -178,14 +180,14 @@ def rose(s, st, said=None):
         prompt, None if stood is None else round(stood, 2), loads, sure, float(g['world'].data.qpos[1]))
 
 
-def judged(label, hd0, walk_s, rise=False, each=None):
+def judged(label, hd0, walk_s, rise=False, each=None, eyes=None):
     """{label, heading, walk, met, t, detail, phases [[doing, t]]} of one run on this process's tree; `rise` the
-    bed's rise after its lie too (`rose`)."""
+    bed's rise after its lie too (`rose`), `eyes` the robot's sight (`walked_up`)."""
     from terminal.views import scanner
     case = next(c for c in OFFERED if c[0] == label)
     phases = []
     s, st, shown, prompt, _asked, prop = walked_up(label, hd0, walk_s, case[3], case[4], scanner.VisionScanner(),
-                                                   lambda d, t: phases.append([d, round(t, 2)]), each=each)
+                                                   lambda d, t: phases.append([d, round(t, 2)]), each=each, eyes=eyes)
     met, detail = bool(reached(label, case[4], s, shown, prop)), described(label, s, prompt, prop)
     if rise and label == 'bed' and met:
         met, more = rose(s, st, lambda d, t: phases.append([d, round(t, 2)]))
@@ -268,7 +270,8 @@ def _work(args):
     trees = [os.path.dirname(HOST)] + ([os.path.abspath(args.against)] if args.against else [])
     return [focus.Job('%s %s %+.2f %+.2f' % (os.path.basename(tree), c[0], dh, dw),
                       [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', tree, c[0], str(c[1] + dh),
-                       str(c[2] + dw), '1' if args.rise else '0'], COMMIT_GB, WALL_X * (PASSES * worker.DT + RISE_S))
+                       str(c[2] + dw), '1' if args.rise else '0'] + ([] if args.eyes is None else ['--eyes', str(args.eyes)]),
+                      COMMIT_GB, WALL_X * (PASSES * worker.DT + RISE_S))
             for c in OFFERED if c[0] in (args.labels or ['chair']) for dh in SPREAD[0] for dw in SPREAD[1]
             for tree in trees]
 
@@ -279,6 +282,8 @@ def main(argv=None):
     p.add_argument('--against', help='another tree (its root), each run there too')
     p.add_argument('--jobs', type=int, default=6, help='runs side by side (`tools.dev.focus.relay`)')
     p.add_argument('--rise', action='store_true', help='the bed\'s rise after its lie too, as test_errands judges it')
+    p.add_argument('--eyes', type=int, choices=(0, 1), help="the robot's sight on (1) or off (0) for every thing: "
+                   "the chair's alone on where not said, the test's own")
     p.add_argument('--one', nargs=5, help=argparse.SUPPRESS)
     p.add_argument('--rows', nargs=2, type=float, metavar=('FROM', 'TO'),
                    help="with --one: its first epoch's mechanics from..to s, a row every ROW_S (`rows`)")
@@ -288,7 +293,8 @@ def main(argv=None):
         sys.path[:0] = [os.path.join(root, 'host'), os.path.join(root, 'host', 'tests')]
         os.environ['PYTHONPATH'] = os.path.join(root, 'host')
         each = rows(*args.rows) if args.rows else None
-        print('OFFERED ' + json.dumps(judged(label, float(hd0), float(walk_s), rise == '1', each)))
+        print('OFFERED ' + json.dumps(judged(label, float(hd0), float(walk_s), rise == '1', each,
+                                             None if args.eyes is None else bool(args.eyes))))
         return 0
     from tools.dev import focus
     for job, text, _code, seconds in focus.relay(_work(args), batons=args.jobs):
