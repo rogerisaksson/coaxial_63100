@@ -47,10 +47,14 @@ def desk():
 
 
 def image_of(row):
-    """Baseline `row`'s image, built first where it is not built here."""
-    found = baselines.cached(row) or built.build(row)
+    """Baseline `row`'s image, built first where it is not built here - the build then told in the table's line,
+    its size and CRC beside the pin's."""
+    found = baselines.cached(row)
     if found is None:
-        raise RigError('baseline %s did not build' % row.name)
+        found = built.build(row)
+        if found is None:
+            raise RigError('baseline %s did not build' % row.name)
+        print(built.told(row), flush=True)
     return found[1]
 
 

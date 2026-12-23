@@ -283,7 +283,7 @@ def test_a_store_laid_over_swd(report, _names=()):
     build, a baseline's as a rollback, and one no table knows, which the question then meets."""
     url, oldest = URL % 1, baselines.buildable()[0]
     path, host = boot.host_image() or (None, b'')
-    old = image_of(oldest)
+    old, newest = image_of(oldest), image_of(baselines.newest())
     with desk(), tempfile.TemporaryDirectory() as folder:
         try:
             emu = protocol_emulator.emulator_for(url)
@@ -311,7 +311,7 @@ def test_a_store_laid_over_swd(report, _names=()):
                          'verified and recorded with what it replaced',
                          left is not None and '%08x' % named(other)[1] in left
                          and rig.baseline == baselines.newest()
-                         and rig.board.boot.state()['image'] == named(image_of(baselines.newest()))
+                         and rig.board.boot.state()['image'] == named(newest)
                          and (row['was'].get('crc'), row['now'].get('name')) == (named(other)[1], baselines.newest().name),
                          (left, row['was'].get('name'), row['now'].get('name')))
             rig.close()
@@ -332,7 +332,8 @@ def test_the_table(report, _names=()):
     report.check('every group but this asks the relay for its Renode, and the relay reads what the suite says',
                  set(RENODE) == set(GROUPS) - set(APART) and suites.asked(__file__) == RENODE, sorted(RENODE))
     steps = _gate_steps()
-    fetched = [full for step in steps for full in re.findall(r'git fetch [^\n]*origin ([0-9a-f]{40})', step)]
+    fetched = [full for step in steps for line in step.splitlines() if 'git fetch' in line
+               for full in re.findall(r'\b[0-9a-f]{40}\b', line)]
     asked = [word for step in steps for word in re.findall(os.path.basename(__file__) + r'((?: [\w.]+(?=\s|$))*)', step)[0].split()]
     report.check('where the gate runs this suite it names groups the suite has, and fetches no commit but one the '
                  'table pins (%d steps)' % len(steps),
