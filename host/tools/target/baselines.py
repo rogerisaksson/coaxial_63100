@@ -21,6 +21,7 @@ import zlib
 from pathlib import Path
 
 from coaxial.devices import baselines, loads
+from tools.setup import ran
 from tools.target.build_and_flash import EPOCH, STEP_S, clock, find_cube_cmake, toolchain_path
 
 ROOT = baselines.ROOT
@@ -34,12 +35,12 @@ def _git(*asked, cwd=ROOT):
 
 
 def _stepped(argv, cwd, env):
-    """Whether `argv` ran to 0 in `cwd`; its last lines said where it did not."""
-    done = subprocess.run(argv, cwd=str(cwd), env=env, capture_output=True, text=True, encoding='utf-8',
-                          errors='replace', timeout=STEP_S)
-    if done.returncode:
-        print('\n'.join((done.stdout + done.stderr).splitlines()[-30:]))
-    return done.returncode == 0
+    """Whether `argv` ran to 0 in `cwd`, what it began and left ended with it in its own job - cube-cmake's helpers
+    -, another build's never; its last lines said where it did not."""
+    code, words = ran.heard(argv, False, STEP_S, own=True, cwd=str(cwd), env=env)
+    if code:
+        print('\n'.join(words.splitlines()[-30:]))
+    return code == 0
 
 
 def _keep(elf, folder):

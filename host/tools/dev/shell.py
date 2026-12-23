@@ -19,12 +19,11 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 
 HERE = os.path.abspath(__file__)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))   # run by its path, host/ unknown
 from tools import REPO as ROOT  # noqa: E402
-from tools.dev import pythons  # noqa: E402
+from tools.dev import jobs, pythons  # noqa: E402
 WINDOWS = os.name == 'nt'
 #: The script that installs what is missing here.
 SETUP = 'setup.ps1' if WINDOWS else './setup.sh'
@@ -43,8 +42,6 @@ HELPERS, PARKED = ('cube', 'cube-cmsis-scanner'), ('java',)
 #: Said where all the terminal runs on is here, else unsaid: system_terminal.* opens its install page then. The modules
 #: it imports, each by the name of its package.
 LAID, NEEDS = 'COAXIAL_LAID', ('numpy', 'rich', 'mujoco', 'scipy', 'yaml', 'serial', 'PIL', 'psutil', 'matplotlib', 'wgpu')
-#: When this shell took the environment in, s since the epoch: what cube-release leaves alone is older.
-BEGAN = 'COAXIAL_SHELL_START'
 #: The firmware's: its presets, what a configured build holds, CubeMX's project and the image, named as it.
 PRESETS, CONFIGURED = 'CMakePresets.json', 'CMakeCache.txt'
 IOC = 'coaxial_63100.ioc'
@@ -150,7 +147,7 @@ def said(dialect, quiet):
     if dialect == 'pwsh':
         quote = lambda text: "'" + text.replace("'", "''") + "'"
         lines += ["$env:%s = '%s'" % (LAID, 'yes' if laid() else '')]
-        lines += ["$env:PYTHONUTF8 = '1'", 'if (-not $env:%s) { $env:%s = %s }' % (BEGAN, BEGAN, quote(str(time.time())))]
+        lines += ["$env:PYTHONUTF8 = '1'"]
         lines += ['$env:Path = %s + $env:Path' % quote(''.join(f + ';' for f in folders))] if folders else []
         lines += ['function global:%s { & python -X utf8 %s %s @args }' % (name, quote(HERE), name)
                   for name in COMMANDS]
@@ -158,7 +155,7 @@ def said(dialect, quiet):
     else:
         quote = lambda text: "'" + text.replace("'", "'\\''") + "'"
         lines += ['export %s=%s' % (LAID, 'yes')] if laid() else ['unset ' + LAID]
-        lines += ['export PYTHONUTF8=1', 'export %s="${%s:-%s}"' % (BEGAN, BEGAN, time.time())]
+        lines += ['export PYTHONUTF8=1']
         lines += ['export PATH=%s"$PATH"' % quote(''.join(f + ':' for f in folders))] if folders else []
         lines += ['%s() { python -X utf8 %s %s "$@"; }' % (name, quote(HERE), name) for name in COMMANDS]
         say = lambda text, _colour: 'printf "%%s\\n" %s >&2' % quote(text)
@@ -178,16 +175,14 @@ def helpers(names):
     return {p.pid for p in psutil.process_iter(['name']) if p.info['name'] in names}
 
 
-def stopped(names, before=(), since=None):
-    """How many processes named one of `names` were stopped: those not in `before`, younger than `since` if told."""
+def stopped(names):
+    """How many processes named one of `names` were stopped - every one, whoever began it: --all's sweep alone."""
     import psutil
     count = 0
-    for pid in helpers(names) - set(before):
+    for pid in helpers(names):
         try:
-            process = psutil.Process(pid)
-            if since is None or process.create_time() >= since:
-                process.kill()
-                count += 1
+            psutil.Process(pid).kill()
+            count += 1
         except psutil.Error:
             continue
     return count
@@ -200,11 +195,8 @@ def cube_cmake(argv):
     if exe is None:
         print('neither cube-cmake nor cmake on PATH: run %s' % (SETUP if WINDOWS else SETUP + ' --firmware'))
         return 1
-    before = helpers(HELPERS)
-    try:
-        return subprocess.call([exe, *argv], cwd=ROOT)
-    finally:
-        stopped(HELPERS, before)
+    with jobs.Job() as job, job.started([exe, *argv], cwd=ROOT) as run:
+        return run.wait()
 
 
 def cbuild(argv):
@@ -265,20 +257,18 @@ def cubemx_script(argv):
         print('cubemx-script SCRIPT: STM32CubeMX headless on the script' if found else
               'STM32CubeMX is not installed: run %s' % (SETUP))
         return 1
-    before = helpers(PARKED)
-    try:
-        return subprocess.call([found, '-q', argv[0]], cwd=ROOT)
-    finally:
-        stopped(PARKED, before)
+    with jobs.Job() as job, job.started([found, '-q', argv[0]], cwd=ROOT) as run:
+        return run.wait()
 
 
 def cube_release(argv):
-    """The build helpers this shell's builds left stopped, what is older than it left alone; --all takes every one
-    and CubeMX's java too - the VS Code extension's own cube comes back within a second."""
-    every = '--all' in argv
-    count = stopped(HELPERS + (PARKED if every else ()),
-                    since=None if every else float(os.environ.get(BEGAN, '0') or 0))
-    print('released %d helper(s)' % count)
+    """Every build helper stopped where --all says so - cube-cmake's cube and cube-cmsis-scanner, CubeMX's java;
+    the VS Code extension's own cube comes back within a second. Without it nothing: a build here ends the helpers it
+    began with its own job (`jobs.Job`), and what is left is another's."""
+    if '--all' not in argv:
+        print('released 0 helper(s): a build here ends its own with its job; --all stops every one')
+        return 0
+    print('released %d helper(s)' % stopped(HELPERS + PARKED))
     return 0
 
 

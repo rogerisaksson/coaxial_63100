@@ -30,7 +30,6 @@ import sys
 import tempfile
 import time
 import zlib
-from contextlib import suppress
 from pathlib import Path
 from shutil import which
 
@@ -133,43 +132,12 @@ def find_cube_cmake(path):
 UNREAD = 'not read over SWD'
 #: The longest a build, a configure or a flash takes, s.
 STEP_S = 600
-#: Helpers cube-cmake starts and never stops: four measured, 121 MB, still up
-#: from builds hours apart; the VS Code extension keeps its own besides.
-CUBE_HELPERS = ('cube.exe', 'cube-cmsis-scanner.exe')
-
-
-def cube_helpers():
-    """PIDs of the helpers running now. Empty when tasklist is not there."""
-    try:
-        listed = subprocess.run(
-            ['tasklist', '/fo', 'csv', '/nh'], capture_output=True, text=True,
-            encoding='utf-8', errors='replace', timeout=20).stdout or ''
-    except (OSError, subprocess.SubprocessError):
-        return set()
-
-    found = set()
-    for line in listed.splitlines():
-        parts = [f.strip('"') for f in line.split('","')]
-        if len(parts) > 1 and parts[0].lower() in CUBE_HELPERS:
-            with suppress(ValueError):
-                found.add(int(parts[1]))
-    return found
-
-
-def reap(before):
-    """Stop the helpers this run started, and only those."""
-    for pid in cube_helpers() - before:
-        with suppress(OSError, subprocess.SubprocessError):
-            subprocess.run(['taskkill', '/F', '/PID', str(pid)],
-                           capture_output=True, timeout=20)
-
-
 def run(argv, cwd, path, said=False, extra=None):
     """(exit code, its words, its time, s) of a program with `path` its PATH and `extra` beside it, its words passed
-    on as they come where `said`; one past STEP_S is ended, with what it began."""
-    started, before = time.monotonic(), cube_helpers()
-    code, words = ran.heard(argv, said, STEP_S, cwd=cwd, env=dict(os.environ, PATH=path, **(extra or {})))
-    reap(before)
+    on as they come where `said`; one past STEP_S is ended, with what it began. What it began and left - cube-cmake's
+    cube and cube-cmsis-scanner, which never exit - is ended with it, in its own job: another build's never."""
+    started = time.monotonic()
+    code, words = ran.heard(argv, said, STEP_S, own=True, cwd=cwd, env=dict(os.environ, PATH=path, **(extra or {})))
     return code, words, time.monotonic() - started
 
 

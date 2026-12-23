@@ -7,7 +7,7 @@ import sys
 import threading
 
 from tools import HOST, REPO
-from tools.dev import census
+from tools.dev import census, jobs
 
 #: The folder setup keeps its own files in, out of git: the install page's log, the python setup laid into.
 KEPT = os.path.join(REPO, '.cache', 'setup')
@@ -37,12 +37,13 @@ def _passed_on(run, said):
     return ''.join(words)
 
 
-def heard(argv, said=True, within=None, **kw):
+def heard(argv, said=True, within=None, own=False, **kw):
     """`asked`, its words passed on as they come too where `said` - what takes a minute says how far it is -, itself and
-    all it began ended where it takes longer than `within` s."""
+    all it began ended where it takes longer than `within` s; with `own` what it began and left running ended at its
+    end, in a job of its own (`jobs.Job`), no other program's touched."""
     try:
-        with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **TEXT,
-                              **kw) as run:
+        with jobs.Job(own) as job, job.started(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                               stdin=subprocess.DEVNULL, **TEXT, **kw) as run:
             late = threading.Timer(within or threading.TIMEOUT_MAX, stopped, (run,))
             late.daemon = True
             late.start()

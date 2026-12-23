@@ -4,6 +4,8 @@ import os
 import queue
 import socket
 import struct
+import sys
+import tempfile
 import threading
 import time
 import types
@@ -23,6 +25,16 @@ SPILL = 1 << 22
 #: A snapshot's line as a stalled client is fed it, bytes; the commands a flooding client asks; the law passes a
 #: stalled client is served.
 LINE, FLOOD, FRAMES = 1 << 16, 4096, 8
+#: A build's stand-in, run as `python -c BUILD PIDFILE REST`: a helper begun that outlives the build and holds none
+#: of its pipes, as cube-cmake leaves its cube, its pid written to PIDFILE, then the build's own end after REST s.
+BUILD = ('import subprocess, sys, time\n'
+         'helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(%d)"], stdin=subprocess.DEVNULL,'
+         '                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n'
+         'open(sys.argv[1], "w").write(str(helper.pid))\n'
+         'time.sleep(float(sys.argv[2]))\n')
+#: How long a stand-in's helper waits, s: past every check here; the long build's rest, s: the short build begins
+#: and ends inside it.
+HELPER_S, LONG_S = 120, 8.0
 
 
 def _until(done, wait_s, look_s=0.02):
@@ -392,6 +404,43 @@ def _check_rcu_publish(report):
                  % ('there' if called else 'absent: numpy stores, no release', told))
 
 
+def _helper(path):
+    """The psutil process whose pid a stand-in build wrote to `path`, or None before it is written."""
+    import psutil
+    try:
+        with open(path, encoding='ascii') as handle:
+            return psutil.Process(int(handle.read()))
+    except (OSError, ValueError, psutil.Error):
+        return None
+
+
+def _check_builds_apart(report):
+    """Two builds side by side, each in its own job (tools.dev.jobs, ran.heard's `own`): the one that ends first
+    ends the helper it began and leaves the other's running, and the other ends its own at its end. A reap by name
+    and time ended the other's: the baselines' build that linked and answered 1."""
+    from tools.setup import ran
+    with tempfile.TemporaryDirectory() as folder:
+        paths = {name: os.path.join(folder, name) for name in ('long', 'short')}
+        said = {}
+
+        def build(name, rest):
+            said[name] = ran.heard([sys.executable, '-c', BUILD % HELPER_S, paths[name], str(rest)], False,
+                                   HELPER_S, own=True)
+
+        long = threading.Thread(target=build, args=('long', LONG_S), daemon=True)
+        long.start()
+        up = _until(lambda: _helper(paths['long']) is not None, SPAWN_S)
+        build('short', 0.0)
+        mine, other = _helper(paths['short']), _helper(paths['long'])
+        first = (mine is None or _until(lambda: _gone(mine), HANG_S), other is not None and not _gone(other))
+        long.join(LONG_S + SPAWN_S)
+        report.check('two builds side by side: the first to end ends the helper it began, the other\'s left running',
+                     up and first == (True, True) and said.get('short', (1,))[0] == 0, (up, first, said.get('short')))
+        report.check('and the other ends its own at its end',
+                     other is not None and _until(lambda: _gone(other), HANG_S) and said.get('long', (1,))[0] == 0,
+                     said.get('long'))
+
+
 def test_round6_procs(report):
     """Round 6, the process layer: each check fails on the code before its fix, a hang told by its own bounded wait."""
     _check_homing_retry(report)
@@ -400,3 +449,4 @@ def test_round6_procs(report):
     _check_log_undrained(report)
     _check_orphans_end(report)
     _check_rcu_publish(report)
+    _check_builds_apart(report)
