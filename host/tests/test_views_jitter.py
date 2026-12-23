@@ -295,7 +295,7 @@ def test_beat_emit_no_double_count_hover_handoff_and_body_cache(report):
     from rich.text import Text
     from coaxial.graphics import gynoid, gynoid_cache, head_coax
     from terminal import loader, stand
-    from terminal.ui import ahead, beat, screen, stage
+    from terminal.ui import ahead, beat, refresh, screen, stage
 
     writes, slots = [], []
 
@@ -361,9 +361,11 @@ def test_beat_emit_no_double_count_hover_handoff_and_body_cache(report):
         finally:
             head_coax.CACHE_DIR = orig_dir
 
+    step = refresh.interval()
     report.check('Beat avoids emit double-count, Ahead hands off laid/grace_s, stand keeps crew, gynoid_cache bit-exact',
                  beat_ok and handoff_ok and lit_ok and cache_ok,
-                 (round(statistics.median(gaps_ms), 2) if gaps_ms else None, handoff_ok, lit_ok, cache_ok))
+                 (round(statistics.median(gaps_ms), 2) if gaps_ms else None, handoff_ok, lit_ok, cache_ok,
+                  'a refresh %s ms' % (round(step * 1e3, 3) if step else None)))
 
 
 def test_a_changed_row_sends_its_changed_span(report):

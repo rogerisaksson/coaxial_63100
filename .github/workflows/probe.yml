@@ -14,7 +14,7 @@ on:
       runner:
         description: the runner it is probed on
         type: choice
-        options: [ubuntu-24.04-arm, ubuntu-latest, macos-latest]
+        options: [ubuntu-24.04-arm, ubuntu-latest, macos-latest, windows-latest, windows-11-arm]
         default: ubuntu-24.04-arm
       isa:
         description: the robot's cores' target probed (COAXIAL_ISA); none - the widest the runner's processor runs, as the gate builds
@@ -64,13 +64,15 @@ jobs:
           python-version: ${{ inputs.python }}
       - uses: ./.github/actions/inputs
         with:
+          tools: ${{ runner.os == 'Windows' }}
           apt: ${{ runner.os == 'Linux' && 'libegl1 libgl1-mesa-dri' || '' }}
           xterm: 'true'
           requirements: host/requirements.txt
           constraints: host/constraints.txt
           editable: host
-      # As the gate runs on each: on an x86 numpy's AVX2 paths, and the robot's C for the widest the runner's processor
-      # runs (tools/dev/metal.py); `isa` another target.
+      # As the gate runs on each: on an x86-64 Linux numpy's AVX2 paths, and the robot's C for the widest the runner's
+      # processor runs (tools/dev/metal.py); `isa` another target. The runner's own words of itself: a Windows
+      # shell's uname tells its own program's.
       - shell: bash
         working-directory: host
         env:
@@ -80,7 +82,7 @@ jobs:
           ISA: ${{ inputs.isa }}
           TRACE: ${{ inputs.trace }}
         run: |
-          [ "$(uname -m)" = x86_64 ] && export NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR"
+          [ "$RUNNER_OS $RUNNER_ARCH" = "Linux X64" ] && export NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR"
           held="$(python tools/dev/metal.py $ISA)" && export COAXIAL_ISA="${held#isa=}"
           [ "$TRACE" = true ] && export COAXIAL_NATIVE_TRACE="$RUNNER_TEMP/native.jsonl"
           suite="${FILE%%:*}"
@@ -95,4 +97,4 @@ jobs:
             fi
             [ -n "$COAXIAL_NATIVE_TRACE" ] && rm -f "$COAXIAL_NATIVE_TRACE"
           done
-          echo "::notice::${suite} on $(uname -m) ($COAXIAL_ISA): $reds of $RUNS runs red"
+          echo "::notice::${suite} on $RUNNER_OS $RUNNER_ARCH ($COAXIAL_ISA): $reds of $RUNS runs red"
