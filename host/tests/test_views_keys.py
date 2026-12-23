@@ -2,6 +2,7 @@
 import sys
 
 from tools.dev.focus import chosen
+from views_keys_warmup_kit import test_cold_warmup_covers_sim_cores_and_robot_meshes
 from views_kit import Report, ansi_plain, front_cut, looked_round, typed
 
 
@@ -45,17 +46,19 @@ def test_esc_the_front_page(report):
 def test_a_compiling_machines_entry_waits(report):
     """The front page while a machine's control system compiles (`terminal.compiling`): its entry greyed, a braille
     spinner turning before it, how far its compile has come said on it, chosen by neither the cursor's Enter nor its
-    letter - the cursor left on it -; chosen at once its compile done."""
+    letter - the cursor left on it -; chosen at once its compile done. The front page's rows laid at a time told them
+    (`roster_rows`' `now`), 61 s into the compile: read off the wall, a loaded host's second between the two said 1:02."""
     import time
     from rich.text import Text
     from terminal import compiling, loader, menu
     at = menu.MACHINES.index('robot')
     key, name, _what = menu.ENTRIES[at]
     nav = {'picked': 0, 'who': None}
+    now = time.monotonic()
     with compiling.LOCK:
-        compiling.STATE['robot'] = [0.5, 'STANDING: 3 OF 34 BUILT ON 6 CORES', time.monotonic() - 61.0]
+        compiling.STATE['robot'] = [0.5, 'STANDING: 3 OF 34 BUILT ON 6 CORES', now - 61.0]
     try:
-        row = next(t for t in menu.roster(at).renderables if isinstance(t, Text) and name in t.plain)
+        row = next(t for t in menu.roster_rows(at, now=now)[0] if isinstance(t, Text) and name in t.plain)
         entered = menu.chosen(nav, at)
         typed_in = menu.bindings.act_on(menu.FRONT, [key.lower()], nav)[0]
     finally:
@@ -360,53 +363,6 @@ def test_interactive_ux_priority_guards_batch_and_ci(report):
                  and not placed.interactive_allowed(placed.BELOW_CLASS, {})
                  and not placed.interactive_allowed(placed.IDLE_CLASS, {})
                  and not placed.interactive_allowed(0x0020, {'CI': '1'}), '')
-
-
-def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
-    """`warmup.cold_tasks` schedules cold flight/stand-in/WBC C11 cores and coaxial robot head/mecha caches
-    before the menu opens, and `stand.warm` aborts cleanly without blocking on `_robot` when leaving."""
-    import threading
-    from coaxial.graphics import head_coax
-    from terminal import compiling, stand as term_stand, warmup
-    from tools.cores import aero, identify, libm_quick, mppi, prefetch, quick, raster, stand, vision, way, wbc
-
-    mods = (raster, stand, aero, mppi, quick, libm_quick, wbc, prefetch, identify, vision, way)
-    has_api = all(callable(getattr(m, 'current', None)) and callable(getattr(m, 'ensure', None)) for m in mods)
-    orig_rm, orig_st = head_coax.robot_meshes_current, stand.current
-    try:
-        head_coax.robot_meshes_current = lambda: False
-        stand.current = lambda: False
-        keys = [k for k, _lbl, _fn in warmup.cold_tasks('native://', True, {}, include_preload=False)]
-        quad_keys = [k for k, _lbl, _fn in warmup.cold_tasks('native://', True, {}, include_preload=False, target='quad')]
-    finally:
-        head_coax.robot_meshes_current = orig_rm
-        stand.current = orig_st
-
-    # A craft queued as WAITING behind a compiling humanoid must remain pickable without locking out the view.
-    from terminal import loader, menu
-    quad_at = menu.MACHINES.index('quad')
-    with compiling.LOCK:
-        compiling.STATE['robot'] = [0.4, 'STANDING: 8 OF 34 BUILT ON 6 CORES', 0.0]
-        compiling.STATE['quad'] = [0.0, 'WAITING', 0.0]
-    try:
-        quad_pick = menu.chosen({'picked': 0, 'who': None}, quad_at)
-    finally:
-        with compiling.LOCK:
-            compiling.STATE.pop('robot', None)
-            compiling.STATE.pop('quad', None)
-
-    stop = threading.Event()
-    stop.set()
-    compiling.note('test_dummy', 'BUILDING')
-    try:
-        term_stand.warm(stop=stop)
-    finally:
-        compiling.done('test_dummy')
-    report.check('cold warmup scopes per target and queued crafts are never locked behind humanoid compile',
-                 has_api and 'sim_cores' in keys and 'robot_meshes' in keys
-                 and 'sim_cores' in quad_keys and 'robot_meshes' not in quad_keys and 'cores' not in quad_keys
-                 and quad_pick == loader.FIRST + quad_at,
-                 f'has_api={has_api} keys={keys} quad_keys={quad_keys} quad_pick={quad_pick}')
 
 
 def test_the_help_leaves_the_list_whole(report):
