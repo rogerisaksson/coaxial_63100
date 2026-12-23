@@ -24,7 +24,7 @@ from terminal.ui.demo import cycle_motor, stop_motor
 from terminal.views.rotor.setup import DYNO
 from tools.cores.build import find_cc
 from tools.dev.focus import chosen
-from tools.dev.job_limit import watchdog
+from tools.dev.job_limit import bounded, watchdog
 from views_kit import Report
 
 #: The world's and the observer's haste, three times the pages': at 100 STABLE in the first
@@ -38,7 +38,8 @@ ON_S, OFF_S, AMPS = 120.0, 240.0, 30.0 * math.sqrt(2.0)
 #: Each stage's deadline, observer s: three times the measured, at the least.
 FIRST_S, MOVE_S, LOSE_S, FIND_S = 9000, 600, 600, 4000
 
-#: The wall's budget, s, and how often the identification is read, wall s. Where the host runs
+#: The wall's budget by hand, s - in a relay's job what is left of its limit (`job_limit.bounded`), and a budget
+#: spent before an observer's deadline told -, and how often the identification is read, wall s. Where the host runs
 #: the world's clock under half its haste the tour is not judged: CI's 3.12 runner lost the room
 #: at 2 929 observer s and its 300 s ran out before STABLE came back (3fe01e9).
 WALL_S, READ_S = 400, 0.5
@@ -60,7 +61,7 @@ def test_the_tour_loses_and_finds_the_room(report):
     """STABLE in the first room, the tour on once it is earned, the state lost to the next room
     and STABLE again there, the room identified nearer the new than the old."""
     rig = Coaxial63100(port='native://').open()
-    marks, before = {}, {}
+    marks, before, capped = {}, {}, ''
     try:
         board = rig.board
         board.thermal.configure(clock=HASTE)
@@ -70,9 +71,10 @@ def test_the_tour_loses_and_finds_the_room(report):
         first = rig.thermal.situation('tour')['situation']
         motor = cycle_motor(rig, rig.origin, ON_S / HASTE, OFF_S / HASTE, AMPS)
         began = read_at = time.monotonic()
+        waited = bounded(WALL_S)
         began_s = board.thermal.state()['seconds']
         now = last = began_s
-        while 'found' not in marks and time.monotonic() - began < WALL_S:
+        while 'found' not in marks and time.monotonic() - began < waited:
             if motor is not None:
                 motor()
             time.sleep(0.05)
@@ -103,13 +105,16 @@ def test_the_tour_loses_and_finds_the_room(report):
                 marks['found'], marks['ambient'] = now, ident['ambient']
             elif now > marks['lost'] + FIND_S:
                 break
+        else:
+            capped = ('; the wall\'s %.0f s spent at %.0f observer s, before its deadline' % (waited, now)
+                      if 'found' not in marks else '')
     finally:
         try:
             stop_motor(rig)
         finally:
             rig.close()
     said = ', '.join('%s %s' % (k, ('%.1f' % v) if isinstance(v, float) else v)
-                     for k, v in marks.items())
+                     for k, v in marks.items()) + capped
     rate = (now - began_s) / max(1e-9, time.monotonic() - began)
     if 'found' not in marks and rate < 0.5 * HASTE:
         report.skip('the tour', 'the host ran the world at %.0f observer s a wall s of %d, %s'
