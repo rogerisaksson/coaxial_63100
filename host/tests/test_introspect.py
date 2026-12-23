@@ -7,7 +7,12 @@ import sys
 import time
 
 from tools.dev.focus import chosen
+from tools.dev.job_limit import bounded
 from views_kit import Report
+
+#: How long a client's socket reads and its attaching are waited for, s by hand - in a relay's job what is left of
+#: its limit (`job_limit.bounded`): the server's threads on a loaded host.
+READ_S, ATTACHED_S = 10.0, 5.0
 
 
 def test_the_layouts_are_the_robots_codes_own(report):
@@ -41,9 +46,9 @@ def test_a_client_reads_the_robots_layers_live(report):
         for _ in range(200):
             worker.stepped(s)
         idle = len(made)
-        with socket.create_connection(('127.0.0.1', int(server.server_address[1])), timeout=10.0) as sock:
-            t0 = time.monotonic()
-            while not server.clients and time.monotonic() - t0 < 5.0:
+        with socket.create_connection(('127.0.0.1', int(server.server_address[1])), timeout=bounded(READ_S)) as sock:
+            t0, attached_s = time.monotonic(), bounded(ATTACHED_S)
+            while not server.clients and time.monotonic() - t0 < attached_s:
                 time.sleep(0.01)
             for _ in range(200):
                 worker.stepped(s)
@@ -225,7 +230,7 @@ def test_a_recording_is_60_hz_and_whole_about_the_robots_stumble(report):
         report.check('the robot\'s spasm, its stumble and its fall each told, each in a window',
                      all(at(n) < math.inf and inside(at(n)) for n in ('spasm', 'stumble', 'fall')),
                      'spasm %s, stumble %s, fall %s' % (at('spasm'), at('stumble'), at('fall')))
-        sha = commit.head()
+        sha = commit.head(bounded(commit.GIT_S))
         report.check('each gate marked with the commit it was made at',
                      sha is not None and gates and all(g['meta'].get('commit') == sha for g in gates),
                      sorted({str(g['meta'].get('commit')) for g in gates}))
