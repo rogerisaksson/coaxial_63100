@@ -41,7 +41,6 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
         WASD: ("WA then WD's right arc turns 15 deg where more is asked, on arm64 with Python 3.14: 16 of 16 probe runs "
                'red (the gate run on Python 3.12 there held it) - a parting of the robot\'s numerics',
                'a divergence trace of the arc on arm64 against x86-64, Python 3.14 (the numerics lane)'),
-        VIEWS_BUILT: _ROOMS, VIEWS_ROOMS: _ROOMS,
     },
     MACOS: {
         LEAP: _JUMP,
