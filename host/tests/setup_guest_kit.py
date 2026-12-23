@@ -11,7 +11,7 @@ import time
 import xml.etree.ElementTree as ET
 
 from tools import REPO
-from tools.dev import fresh_machines, guest, guest_desk, guest_kept, guest_qemu, guest_rows, guest_ways, guest_windows
+from tools.dev import fresh_machines, guest, guest_desk, guest_kept, guest_qemu, guest_rows, guest_ways, guest_windows, linux
 from tools.dev.guest_rows import ANSWER, ARM, CLOUD, GUESTS, X86
 from tools.setup import system
 
@@ -42,6 +42,9 @@ def test_a_guest_is_a_row_whole(report):
     report.check('an evaluation tells its days, and the table says what it is',
                  all((row.days > 0) == ('microsoft' in row.image) for row in GUESTS.values())
                  and re.search(r"evaluation images, for test alone.*\n.*180 days.*\n?.*90", text) is not None)
+    report.check("the Server, a runner's twin, has a runner's processors and memory on the desk",
+                 GUESTS['windows'].memory_mb == int(linux.MEMORY.rstrip('g')) << 10 and guest_desk.CORES == linux.PROCESSORS,
+                 (GUESTS['windows'].memory_mb, linux.MEMORY, guest_desk.CORES))
     kept = subprocess.run(['git', 'ls-files', '*.iso', '*.qcow2', '*.vhdx', '*.wim'], cwd=REPO, capture_output=True,
                           text=True, check=False).stdout.split()
     report.check('nothing of an image is in the tree', not kept, kept)
