@@ -506,6 +506,7 @@ static PyObject *given_dict(const given_t *c, const given_in_t *in, PyObject *co
   const double     st1 = in->a[c->off[G_ST0] + 1];
   const double     lg0 = in->a[c->off[G_LG0]];
   const double     lg1 = in->a[c->off[G_LG0] + 1];
+  /* the rate the knees' bend is damped toward: its told rate, its told acceleration fed through the damper */
   const double     bend_rate = in->a[c->off[G_BEND_RATE]];
   const bool       fs[2] = {(st0 < 0.5) && (lg0 < 0.5), (st1 < 0.5) && (lg1 < 0.5)};
   const double     sts[2] = {st0, st1};

@@ -215,8 +215,10 @@ The takes (a leg 0.89 m, a tick 0.30 s), kept in tests/takes/stunts.json:
   widths, 0.6 now; the standing jump 3.9 -> 3.0). The whole-body step's knee
   rows damped against still, so the step's height band pinned the push at 3
   m/s^2 under the ask with the knees at 0.2 of their clamp; the knee rows damp
-  against the told height's rate where the rows let the polygon go
-  (`modal.BEND_RATE`, the ask's `knee_rate`) - under a held polygon the seats'
+  against the told height's rate, its told acceleration fed through the
+  damper, where the rows let the polygon go (`modal.BEND_RATE`, the ask's
+  `knee_rate`: told the rate alone, the band still held a tap's push at its
+  floor and the soles left the floor 0.4 mm) - under a held polygon the seats'
   texts, laid against that damping, sat the robot onto the bed at 1.86 of the
   weight or had the bed bear 0.00, and at the robot's own rate past AHEAD a
   stride's instant throw flew 0.20 s for 0.23. The surety read a mode's phase

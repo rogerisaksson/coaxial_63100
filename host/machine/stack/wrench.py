@@ -316,8 +316,9 @@ def _kneed(knees, ask, lay, maps, stance, want, weight):
     """The row of the standing `knees`, asked `want` at `weight`, laid by `lay`."""
     full, full0 = maps
     left = -float(stance @ full0[knees])
-    # the knees' rows damped against the posture's rate: against still, a push's knees were held
-    # at 0.2 of their clamp and the robot's height at its band's floor
+    # the knees' rows damped against the posture's rate - its told rate, its told acceleration fed through the
+    # damper (`posed`) -: against still, a push's knees were held at 0.2 of their clamp and the robot's height at
+    # its band's floor
     knee_rate = np.asarray(ask.get('knee_rate', (0.0, 0.0)), float)
     lay(stance @ full[knees], float(stance @ (want + POSTURE_KD[1] * knee_rate)) + left, weight, left, group=5)
 
