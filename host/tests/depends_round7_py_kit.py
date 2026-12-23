@@ -9,14 +9,19 @@ import tempfile
 import threading
 import time
 
-#: The longest a forked child, a thread holding a lock or an ended interpreter is waited for, s: each is a fraction of
-#: a second where the code is sound, and forever where one hangs.
+from tools.dev.job_limit import bounded
+
+#: The longest a forked child, a thread holding a lock, an ended interpreter or a client's end is waited for, s by
+#: hand - in a relay's job what is left of its limit (`job_limit.bounded`): each a fraction of a second where the code
+#: is sound and the host idle, a cold interpreter's start more on a loaded one, and forever where one hangs.
 WAIT_S = 5.0
 #: How long a forked child tries a lock its parent's thread held, s: free at once where the child frees it.
 HELD_S = 0.2
-#: The longest a gate writer let go is waited for, s: `gated.close_writer`'s own waits, 7 s at the most, and more.
+#: The longest a gate writer is waited for, to tell its first gate or let go, s by hand (`job_limit.bounded`):
+#: `gated.close_writer`'s own waits, 7 s at the most, and more; a cold writer's start, git's with it.
 CLOSE_S = 8.0
-#: A gate's records queued as its writer is dropped: written in milliseconds, so the writer lives on its start.
+#: A gate's records queued as its writer is dropped, its last held in the writer's pipe till the drop has returned
+#: (`_Held`): written in milliseconds by a writer up.
 RECORDS = 1000
 #: A stand-in robot's boards: (bus, unit, joint index, joint, last on its bus) - two on one bus, one on another.
 ROWS = [(0, 1, 0, 'j0', False), (0, 2, 1, 'j1', True), (1, 1, 2, 'j2', True)]
@@ -68,7 +73,7 @@ def _forked(work):
             code = 0 if work() else 1
         finally:
             os._exit(code)
-    until = time.monotonic() + WAIT_S
+    until = time.monotonic() + bounded(WAIT_S)
     while time.monotonic() < until:
         done, status = os.waitpid(pid, os.WNOHANG)
         if done:
@@ -99,39 +104,59 @@ def _check_forked_drives(report):
     def _hold():
         with drive._lock, device.DRIVES._lock, stand.DRIVES_LOCK:
             taken.set()
-            let.wait(WAIT_S)
+            let.wait(bounded(WAIT_S))
 
     holder = threading.Thread(target=_hold, daemon=True)
     holder.start()
-    taken.wait(WAIT_S)
+    taken.wait(bounded(WAIT_S))
     child = _forked(lambda: all([lock.acquire(timeout=HELD_S) for lock in locks]) and bool(drive.state()))
     let.set()
-    holder.join(WAIT_S)
+    holder.join(bounded(WAIT_S))
     report.check(name, child and not holder.is_alive(), 'child %s' % child)
+
+
+class _Held:
+
+    """A record's number its gate's pipe takes once `let` is set: the gate held in its writer's pipe till then."""
+
+    def __init__(self, value, let):
+        self.value, self.let = value, let
+
+    def __reduce__(self):
+        self.let.wait(bounded(WAIT_S))
+        return float, (self.value,)
 
 
 def _check_drop_lets_writer_go(report):
     """A telemetry fault's drop lets its gate writer go beside the robot's loop (`gate.Scope.dropped`), the gate
-    queued before written whole and told: let go in the loop, the writer was waited for and reaped first."""
+    queued before written whole and told: let go in the loop, the writer was waited for and reaped first. The writer
+    up first, a gate of its told, and the gate dropped held in its pipe till the drop has returned (`_Held`): its start
+    is no part of the drop's waits, and it cannot end before the drop has returned."""
     from machine.rig import gate
-    scope, folder, heard = gate.Scope(), tempfile.mkdtemp(prefix='round7_gate_'), []
-    path = os.path.join(folder, 'dropped.jsonl')
+    scope, folder, heard, let = gate.Scope(), tempfile.mkdtemp(prefix='round7_gate_'), [], threading.Event()
+    path, meta = os.path.join(folder, 'dropped.jsonl'), {'n': 1, 'name': 'round7', 'streams': {'x': {'kind': 'record'}}}
     jobs, writer = scope._writer(), scope.writer
-    taken = {'x': ([float(t) for t in range(RECORDS)], [float(t) for t in range(RECORDS)])}
-    scope.pending[0] = (heard.append, {'t': 0.0})
-    jobs.put((0, path, {'n': 1, 'name': 'round7', 'streams': {'x': {'kind': 'record'}}}, taken,
-              {'n': 1, 'name': 'round7'}))
-    scope.dropped({'heard': None})
-    beside = writer is not None and writer.poll() is None
+    scope.pending[0] = (heard.append, {'t': -1.0})
+    jobs.put((0, os.path.join(folder, 'first.jsonl'), meta, {'x': ([0.0], [0.0])}, {'n': 1, 'name': 'round7'}))
+    up = _until(lambda: heard, bounded(CLOSE_S))
+    times = [float(t) for t in range(RECORDS)]
+    scope.pending[1] = (heard.append, {'t': 0.0})
+    jobs.put((1, path, meta, {'x': (times, times[:-1] + [_Held(times[-1], let)])}, {'n': 1, 'name': 'round7'}))
+    try:
+        scope.dropped({'heard': None})
+        beside = writer is not None and writer.poll() is None
+    finally:
+        let.set()
     closing = getattr(scope, '_closing', None)
     if closing is not None:
-        closing.join(CLOSE_S)
+        closing.join(bounded(CLOSE_S))
     ended = (closing is None or not closing.is_alive()) and writer is not None and writer.poll() is not None
     gates = gate.read(path) if ended and os.path.exists(path) else []
-    whole = len(gates) == 1 and gates[0]['trailer'] is not None and heard == [{'t': 0.0, 'records': RECORDS}]
+    whole = len(gates) == 1 and gates[0]['trailer'] is not None and heard[1:] == [{'t': 0.0, 'records': RECORDS}]
     shutil.rmtree(folder, ignore_errors=True)
     report.check("a drop lets the gate writer go beside the robot's loop, the gate queued before written whole",
-                 beside and ended and whole, 'beside %s, ended %s, whole %s' % (beside, ended, whole))
+                 up and beside and ended and whole,
+                 'writer up %s, beside %s, ended %s, whole %s' % (up, beside, ended, whole))
 
 
 def _check_refused_builder(report):
@@ -139,12 +164,13 @@ def _check_refused_builder(report):
     raised out of `building`, its job left undone and a builder counted that never ran."""
     import tools
     host = os.path.dirname(os.path.dirname(os.path.abspath(tools.__file__)))
+    wait_s = bounded(WAIT_S)
     try:
         run = subprocess.run([sys.executable, '-X', 'utf8', '-c', _LATE], cwd=host, capture_output=True, text=True,
-                             timeout=WAIT_S, env=dict(os.environ, PYTHONPATH=host))
+                             timeout=wait_s, env=dict(os.environ, PYTHONPATH=host))
         said = json.loads(run.stdout.strip().splitlines()[-1]) if run.stdout.strip() else {}
     except subprocess.TimeoutExpired:
-        said = {'hung': True}
+        said = {'hung': 'no end in %.0f s' % wait_s}
     report.check('a build whose thread the host refuses is told done with that fault, no builder counted',
                  said.get('raised') is None and said.get('done') is True and said.get('running') == 0, said)
 
@@ -246,18 +272,18 @@ def _check_forked_observers(report):
         with observer._lock, daq._lock, c_build.ACTIVE_LOCK:
             markers[theirs] = threading.get_ident()
             taken.set()
-            let.wait(WAIT_S)
+            let.wait(bounded(WAIT_S))
             markers.pop(theirs, None)
 
     holder = threading.Thread(target=_hold, daemon=True)
     holder.start()
-    taken.wait(WAIT_S)
+    taken.wait(bounded(WAIT_S))
     with own:
         child = _forked(lambda: all([lock.acquire(timeout=HELD_S) for lock in
                                      (observer._lock, daq._lock, c_build.ACTIVE_LOCK)])
                         and own._is_owned() and mine in markers and theirs not in markers)
     let.set()
-    holder.join(WAIT_S)
+    holder.join(bounded(WAIT_S))
     with c_build.ACTIVE_LOCK:
         markers.pop(mine, None)
     report.check(name, child and not holder.is_alive(), 'child %s' % child)
@@ -278,13 +304,15 @@ def _check_told_after_restart(report):
     dead = scope.writer
     if dead is not None:
         dead.kill()
-        dead.wait(WAIT_S)
+        dead.wait(bounded(WAIT_S))
     scope._every(0, 1.0, True)
-    told = _until(lambda: heard, CLOSE_S)
+    wait_s = bounded(CLOSE_S)
+    told = _until(lambda: heard, wait_s)
     scope.close()
     shutil.rmtree(folder, ignore_errors=True)
     report.check("a gate written after its writer died is told, the writer asked before the gate is laid pending",
-                 told and heard[0]['event'] == 'every' and heard[0]['records'] == 1, heard)
+                 told and heard[0]['event'] == 'every' and heard[0]['records'] == 1,
+                 heard if told else 'none told in %.0f s' % wait_s)
 
 
 def _check_dead_client_reaped(report):
@@ -295,15 +323,15 @@ def _check_dead_client_reaped(report):
     import socket
     from machine.process import introspect
     server = introspect.attach({'each': [], 'g': {'t': 0.0}}, 0)       # its hook never run: a loop that takes none
-    sock = socket.create_connection(('127.0.0.1', server.server_address[1]), timeout=WAIT_S)
+    sock = socket.create_connection(('127.0.0.1', server.server_address[1]), timeout=bounded(WAIT_S))
     full = ended = gone = False
     try:
         sock.sendall(b''.join(b'{"x": %d}\n' % k for k in range(introspect.ASKED + 4)))
-        full = _until(server.commands.full, WAIT_S)
+        full = _until(server.commands.full, bounded(WAIT_S))
         sock.shutdown(socket.SHUT_WR)                                    # its end, as a client's that died
         with contextlib.suppress(OSError):
             ended = sock.recv(1) == b''                                  # the server's end let go: an end of file
-        gone = _until(lambda: not server.clients, WAIT_S)
+        gone = _until(lambda: not server.clients, bounded(WAIT_S))
     finally:
         sock.close()
         server.shutdown()
