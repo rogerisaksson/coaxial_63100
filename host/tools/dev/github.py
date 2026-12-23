@@ -3,12 +3,18 @@
 Standard library alone: the gate's jobs ask before anything is installed.
 """
 import json
+import time
 import urllib.error
 import urllib.request
 from typing import Any
 
 #: The API's root; how long an answer is waited for, s; the most rows a page of a list holds.
 API_ROOT, HTTP_TIMEOUT_S, PER_PAGE = 'https://api.github.com', 20.0, 100
+#: The answers GitHub gives a reader past one of its rate limits: forbidden, too many requests.
+LIMITED = (403, 429)
+#: The least a reader waits past a limit GitHub names no time for, s: a minute, GitHub's "rate limits for the REST
+#: API" (a secondary limit, its retry-after and its primary limit's reset unsaid).
+SECONDARY_S = 60.0
 #: The API's version asked for: from it on a workflow asked to run answers with the run it made (`workflow_run_id`);
 #: the one before answered nothing.
 VERSION = '2026-03-10'
@@ -30,6 +36,28 @@ def _request(method: str, path: str, token: str, body: Any = None) -> urllib.req
     return urllib.request.Request(API_ROOT + path, method=method, data=None if body is None else json.dumps(body).encode(),
                                   headers={'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + token,
                                            'X-GitHub-Api-Version': VERSION})
+
+
+def waited(fault: BaseException, now_s: float | None = None) -> float | None:
+    """s GitHub asks a reader to wait after `fault`, where that is an answer past one of its rate limits (LIMITED):
+    its retry-after; the primary limit's reset where none of it is left; else SECONDARY_S where the answer says a
+    rate limit; None for any other fault, a 403 that refuses a right among them."""
+    if not isinstance(fault, urllib.error.HTTPError) or fault.code not in LIMITED:
+        return None
+    headers = fault.headers or {}
+    after, left, reset = (str(headers.get(name) or '') for name in ('retry-after', 'x-ratelimit-remaining',
+                                                                     'x-ratelimit-reset'))
+    if after.isdigit():
+        return float(after)
+    if left == '0' and reset.isdigit():
+        return max(0.0, float(reset) - (time.time() if now_s is None else now_s))
+    if fault.code != LIMITED[0]:
+        return SECONDARY_S
+    try:
+        said = fault.read().decode('utf-8', 'replace')
+    except (OSError, ValueError):
+        said = ''
+    return SECONDARY_S if 'rate limit' in said.lower() else None
 
 
 def asked(method: str, path: str, token: str, body: Any = None) -> Any:

@@ -191,10 +191,43 @@ def test_a_batch_fits_whose_host_it_is(report):
                  m.said(here))
 
 
+def test_past_github_s_rate_limit_a_reader_waits_and_asks_no_more(report):
+    """`github.waited`: past a rate limit the wait GitHub asks - its retry-after, its primary limit's reset, else a
+    minute -, none for a 403 that refuses a right; `ci.jobs_green` asks GitHub nothing more once it does not answer."""
+    import email.message
+    import io
+    import urllib.error
+    from tools.dev import ci, github
+
+    def answer(code, said=b'', **headers):
+        """An HTTPError as GitHub's answer `code` gives it, its `headers` and its body `said`."""
+        held = email.message.Message()
+        for name, value in headers.items():
+            held[name.replace('_', '-')] = value
+        return urllib.error.HTTPError('https://api.github.com/x', code, 'x', held, io.BytesIO(said))
+    waits = [github.waited(answer(403, retry_after='7')), github.waited(answer(429)),
+             github.waited(answer(403, x_ratelimit_remaining='0', x_ratelimit_reset='1060'), now_s=1000.0),
+             github.waited(answer(403, b'You have exceeded a secondary rate limit')),
+             github.waited(answer(403, b'Resource not accessible by integration')), github.waited(answer(404)),
+             github.waited(ValueError('x'))]
+    report.check("past a rate limit the wait GitHub asks; none for a 403 that refuses, another answer or no answer",
+                 waits == [7.0, github.SECONDARY_S, 60.0, github.SECONDARY_S, None, None, None], waits)
+    asked = []
+    red = [{'headSha': c, 'createdAt': c, 'databaseId': k, 'conclusion': 'failure'} for k, c in enumerate('abc')]
+
+    def gh(*words):
+        """gh as GitHub past its limit answers it: the list, then nothing."""
+        asked.append(words[:2])
+        return red if words[1] == 'list' else None
+    report.check('the greens ask GitHub nothing more once it does not answer, and say none could be asked',
+                 ci.jobs_green(gh=gh) is None and asked == [('run', 'list'), ('run', 'view')], asked)
+
+
 ROSTER = (test_a_log_tail_names_its_red_suites, test_a_tail_tells_the_runner_s_work,
           test_a_job_cut_at_its_time_says_where_it_was, test_the_red_suites_lead_those_that_run_first,
           test_a_suite_s_seconds_are_the_host_s, test_the_gate_s_suites_have_their_work,
-          test_a_table_laid_keeps_what_was_not_run, test_a_batch_fits_whose_host_it_is)
+          test_a_table_laid_keeps_what_was_not_run, test_a_batch_fits_whose_host_it_is,
+          test_past_github_s_rate_limit_a_reader_waits_and_asks_no_more)
 
 
 def main(argv=None):

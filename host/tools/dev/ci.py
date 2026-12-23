@@ -218,11 +218,13 @@ def covered(job, jobs):
                                              for j in named)
 
 
-def jobs_green(limit=GREENS):
+def jobs_green(limit=GREENS, gh=None):
     """{job: (commit, when, run) of the gate's newest run on main where it ended green, or None} for JOBS, read
     off the newest `limit` finished push runs: a run green whole says so of every job, another is asked for its jobs
-    (one call of gh a run, till each job has its green); None where GitHub could not be asked."""
-    runs = _gh('run', 'list', '--branch', BRANCH, '--workflow', WORKFLOW, '--status', 'completed', '--event', 'push',
+    (one call of `gh`, gh itself unless told, a run, till each job has its green); None where GitHub could not be
+    asked - once it does not answer, past a rate limit among the rest, nothing more is asked of it."""
+    ask = _gh if gh is None else gh
+    runs = ask('run', 'list', '--branch', BRANCH, '--workflow', WORKFLOW, '--status', 'completed', '--event', 'push',
                '--limit', str(limit), '--json', 'headSha,createdAt,databaseId,conclusion')
     if runs is None:
         return None
@@ -231,8 +233,11 @@ def jobs_green(limit=GREENS):
         left = [job for job, got in found.items() if got is None]
         if not left:
             break
-        jobs = None if run.get('conclusion') == 'success' else \
-            (_gh('run', 'view', str(run['databaseId']), '--json', 'jobs') or {}).get('jobs', [])
+        ended_green = run.get('conclusion') == 'success'
+        viewed = {} if ended_green else ask('run', 'view', str(run['databaseId']), '--json', 'jobs')
+        if viewed is None:
+            return None
+        jobs = None if ended_green else viewed.get('jobs', [])
         for job in left:
             if jobs is None or covered(job, jobs):
                 found[job] = (run['headSha'], run['createdAt'], run['databaseId'])

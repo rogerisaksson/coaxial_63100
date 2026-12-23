@@ -138,14 +138,18 @@ def _stepped(jobs, said, now):
 
 
 def seen(path, token):
-    """GitHub's word at `path` of a run followed; {} where it does not answer this once - the next look asks again -,
-    a run it lists no more raised."""
+    """GitHub's word at `path` of a run followed; {} where it does not answer this once - the next look asks again,
+    past one of its rate limits only after the wait it asks (`github.waited`) -, a run it lists no more raised."""
     try:
         return github.asked('GET', path, token)
     except github.UNANSWERED as fault:
         if isinstance(fault, urllib.error.HTTPError) and fault.code == UNLISTED:
             raise
-        print('GitHub did not answer (%s): asked again' % fault, flush=True)
+        wait_s = github.waited(fault)
+        print('GitHub did not answer (%s): asked again%s' % (
+            fault, '' if wait_s is None else ' in %.0f s, the wait it asks past its rate limit' % wait_s), flush=True)
+        if wait_s:
+            time.sleep(wait_s)
         return {}
 
 
