@@ -495,11 +495,13 @@ def _run(args, state, interactive, tubed):
 
 
 def _left(args, tubed):
-    """The tube off, everything started beside the pages stopped."""
+    """The tube off, what the pages' closings said failing on the tube's screen said again on the shell's
+    (`screen.FAILED`), everything started beside the pages stopped."""
     if tubed:
-        from terminal.ui import stage, tube
+        from terminal.ui import screen, stage, tube
         tube.off(stage.last_rows(stage.stage()))
         stage.LAST[0] = None
+        screen.said_again()
     from terminal import compiling, stand
     from terminal.ui import ahead, worlds
     ahead.let_go()

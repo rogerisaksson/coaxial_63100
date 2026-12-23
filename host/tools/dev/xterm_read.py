@@ -332,20 +332,21 @@ def _whole(look, held):
     return faults
 
 
-def _found_again(found, left):
-    """What the normal screen after the page left holds against the one the page found: its lines - in the window and
-    its scrollback - and the cursor's place among them."""
+def _found_again(found, left, said=()):
+    """What the normal screen after the page left holds against the one the page found, `said` under its lines - what
+    the pages' closings said failing on the tube's screen (`screen.said_again`) -: its lines - in the window and its
+    scrollback - and the cursor's place among them."""
     was, now = found['normal'], left['normal']
+    lines, cursor = was['lines'] + list(said), [was['cursor'][0], was['cursor'][1] + len(said)]
     faults = []
-    if now['lines'] != was['lines']:
-        first = next((k for k, (a, b) in enumerate(zip(now['lines'], was['lines'])) if a != b),
-                     min(len(now['lines']), len(was['lines'])))
+    if now['lines'] != lines:
+        first = next((k for k, (a, b) in enumerate(zip(now['lines'], lines)) if a != b),
+                     min(len(now['lines']), len(lines)))
         shown = now['lines'][first] if first < len(now['lines']) else '(none)'
-        meant = was['lines'][first] if first < len(was['lines']) else '(none)'
+        meant = lines[first] if first < len(lines) else '(none)'
         faults.append('left: the normal screen not the one the page found: %d lines for %d, the first unlike at %d: '
-                      '%r for %r' % (len(now['lines']), len(was['lines']), first, shown[:60], meant[:60]))
-    return faults + ([] if now['cursor'] == was['cursor'] else [
-        'left: the cursor at %s, where the page found it at %s' % (now['cursor'], was['cursor'])])
+                      '%r for %r' % (len(now['lines']), len(lines), first, shown[:60], meant[:60]))
+    return faults + ([] if now['cursor'] == cursor else ['left: the cursor at %s for %s' % (now['cursor'], cursor)])
 
 
 def _given_back(screen):
@@ -397,12 +398,14 @@ def _keyed(seen):
     return faults + ([] if seen['open']['modes']['sendFocusMode'] else ['open: the focus not reported'])
 
 
-def judged(seen):
-    """What `seen` (`read`) holds against the page: [] where xterm.js shows it whole."""
+def judged(seen, said=()):
+    """What `seen` (`read`) holds against the page: [] where xterm.js shows it whole, the shell's screen given back as
+    found with `said` under its lines (`_found_again`)."""
     if not seen['opened']:
         return ['the page never opened in the %.0f s waited: ' % seen.get('waited', OPEN_S)
                 + ' / '.join(line for line in seen.get('found', {}).get('lines', ()) if line.strip())[-400:]]
-    return _ran(seen) + _shown(seen) + _keyed(seen) + _given_back(seen['left']) + _found_again(seen['found'], seen['left'])
+    return (_ran(seen) + _shown(seen) + _keyed(seen) + _given_back(seen['left'])
+            + _found_again(seen['found'], seen['left'], said))
 
 
 def main(argv=None):

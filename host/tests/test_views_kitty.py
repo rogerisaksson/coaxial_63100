@@ -1,7 +1,9 @@
 """A POSIX terminal's keys under the kitty keyboard protocol (`terminal.ui.kitty`, `console.Keys`). Pressed,
 repeated and let go as VS Code's xterm.js tells them, the reader's keys as a tty types them; the front page as
 xterm.js itself shows it (`tools.dev.xterm_read`), held to each frame's own cells (`terminal.ui.tty_cells`), the
-shell's screen under it untouched while the tube holds the alternate screen (`terminal.ui.window.HELD`)."""
+shell's screen under it untouched while the tube holds the alternate screen (`terminal.ui.window.HELD`), a closing's
+failure said on it once the tube is off (`terminal.ui.screen.said_again`)."""
+import contextlib
 import io
 import os
 import sys
@@ -19,6 +21,12 @@ from views_kit import Report
 #: hand, s - in a relay's job what is left of its limit (`job_limit.bounded`); what is told of one that did not leave
 #: with 0, characters of its last words.
 QUITS, SIZE, OPEN_S, LEAVE_S, TAIL = (0.0, 1.0), (150, 44), 240, 60, 3000
+#: A failure as SHAFT ANGLE's closing says a stop the board refused (`show_angle`); the terminal as `python -m terminal`
+#: runs it, that page's closing told the failure more: a page that fails on closing.
+REFUSED = ('motor', 'FAILED: the stop refused')
+FAILING = ('import runpy; from terminal.ui import screen; from terminal.views import show_angle as page; '
+           'page.closing = lambda done, console, drawn: screen.closing(done + [%r], console, drawn); '
+           "runpy.run_module('terminal', run_name='__main__', alter_sys=True)" % (REFUSED,))
 
 
 def test_the_protocol_reads_as_a_tty_types(report):
@@ -172,6 +180,34 @@ def test_the_tube_holds_the_alternate_screen(report):
                  said == {True: (True, False, 0), False: (True, False, 2)}, said)
 
 
+def test_a_closing_s_failure_is_said_again_once_the_tube_is_off(report):
+    """A closing's failure said while the tube holds the alternate screen (`window.HELD`) - drawn over there by the
+    front page - is kept and said again once the tube is off (`screen.said_again`, as the loader leaves): after the
+    shell's screen is back, in the closing's own words, once. A failure said with the screen not held is kept never,
+    an ok line never."""
+    from terminal.ui import screen, tube, window
+
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+    after, real, was = [], sys.stdout, window.HELD[0]
+    try:
+        for held in (False, True):
+            sys.stdout, window.HELD[0] = Tty(), held
+            screen.closing([('gates', 'off'), REFUSED], True, 0)
+            tube.off(['row'])
+            screen.said_again()
+            screen.said_again()
+            after.append(sys.stdout.getvalue().split(tube.MAIN + tube.SHOW, 1)[-1])
+        sys.stdout = Tty()
+        screen.say('fail', *REFUSED)
+        words = sys.stdout.getvalue()
+    finally:
+        sys.stdout, window.HELD[0] = real, was
+    report.check('a failure the tube\'s screen held said after the shell\'s is back, in its own words, once; '
+                 'none kept unheld', after == ['', words] and not screen.FAILED, after)
+
+
 def test_a_frame_after_a_print_is_sent_whole(report):
     """What is printed through a page's console while its curtain stands - a build's failing words, a thread's
     traceback, by the Live's redirect - is drawn from the screen's top with the frame laid anew under it, rich's way;
@@ -247,12 +283,34 @@ def test_xterm_js_shows_the_front_page_whole(report):
                  not faults, faults[:6])
 
 
+def test_xterm_js_shows_a_failed_closing_on_the_shell_s_screen(report):
+    """The terminal with a page that fails on closing (FAILING), read by xterm.js as the front page is: SHAFT ANGLE's
+    failing line, said on the alternate screen the tube holds and drawn over there by the front page, stands on the
+    shell's screen after Q, under the lines the terminal found, in the closing's own words (`screen.say`) - the shell's
+    screen and its scrollback otherwise as found (`xterm_read.judged`). Skipped where no xterm.js is."""
+    from terminal.ui import screen
+    from tools.dev import xterm_read
+    seen = xterm_read.read((sys.executable, '-X', 'utf8', '-c', FAILING, '--simulated'), HOST,
+                           dict(os.environ, PYTHONFAULTHANDLER='1'))
+    if seen is None:
+        report.skip('xterm.js shows a failed closing on the shell\'s screen',
+                    'no xterm.js here: VS Code, or node and tools/dev/xterm_js.py run')
+        return
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        screen.say('fail', *REFUSED)
+    faults = xterm_read.judged(seen, said=out.getvalue().splitlines())
+    report.check('xterm.js shows a failed closing on the shell\'s screen after Q: %s' % seen['runtime'],
+                 not faults, faults[:6])
+
+
 ROSTER = (
     test_the_front_page_is_left_whole,
     test_the_tube_holds_the_alternate_screen,
+    test_a_closing_s_failure_is_said_again_once_the_tube_is_off,
     test_a_frame_after_a_print_is_sent_whole,
     test_a_frames_cells_are_kept_as_it_is_written,
     test_xterm_js_shows_the_front_page_whole,
+    test_xterm_js_shows_a_failed_closing_on_the_shell_s_screen,
     test_the_protocol_reads_as_a_tty_types,
     test_held_keys_are_the_ones_pressed,
     test_a_tty_is_told_the_protocol_and_given_it_back,

@@ -48,6 +48,10 @@ STATES = {'ok': '32', 'wait': '36', 'warn': '33', 'fail': '31'}
 #: the teardown listing on the way out - warn and fail always print.
 CHATTER = True
 
+#: The failures pages' closings said while the tube held the alternate screen (`window.HELD`), drawn over there by the
+#: front page: said again on the shell's screen once the tube is off (`said_again`), its scrollback keeping them.
+FAILED: list = []
+
 #: The motif's two light sources, wet asphalt between (Blade Runner).
 NEON = 44
 
@@ -578,12 +582,21 @@ def park(rows, console):
 
 
 def closing(done, console, drawn):
-    """List what a view is putting back, under the frame it drew."""
+    """List what a view is putting back, under the frame it drew; a failure said on the tube's screen kept (FAILED)."""
     park(drawn, console)
     say('wait', 'closing', 'putting back what this view changed')
     for name, what in done:
         failed = str(what).startswith('FAILED')
         say('fail' if failed else 'ok', name, what)
+        if failed and window.HELD[0]:
+            FAILED.append((name, what))
+
+
+def said_again():
+    """The closings' failures kept (FAILED) said where the cursor stands, in their own words, and let go."""
+    for name, what in FAILED:
+        say('fail', name, what)
+    FAILED.clear()
 
 
 def clear(console):
