@@ -48,6 +48,7 @@ def measured(times, joints):
     """{measure: value} of a sit from its joints' places (`fbx.take`'s, `fbx.joints`'s): the
     hips' drop and the seconds it takes, how far behind the ankles they end, the trunk's pitch
     at its peak and seated, the knees seated, the shanks off plumb seated (the knee ahead +), the feet's rise, the upper arms' swing."""
+    from machine import blas
     hips, neck = joints['Hips'], joints['Neck']
     feet = np.stack([joints['LeftFoot'], joints['RightFoot']])
     toes = 0.5 * (joints['LeftToeBase'] + joints['RightToeBase'])
@@ -56,7 +57,7 @@ def measured(times, joints):
                          for s in ('Left', 'Right')]))
     seated = times >= times[-1] - SEATED_S
     fwd = (toes[0] - hips[0]) * np.array([1.0, 0.0, 1.0])
-    fwd = fwd / max(float(np.linalg.norm(fwd)), 1e-9)
+    fwd = fwd / max(float(blas.norm(fwd)), 1e-9)
     h0, h1 = float(hips[0, 1]), float(hips[seated, 1].mean())
     drop = h0 - h1
     down = hips[:, 1] < h0 - EDGE * drop
@@ -64,16 +65,16 @@ def measured(times, joints):
     t_down = float(times[down][0]) if down.any() else float(times[-1])
     t_there = float(times[there][0]) if there.any() else float(times[-1])
     trunk = neck - hips
-    pitch = np.degrees(np.arctan2(trunk @ fwd, trunk[:, 1]))
+    pitch = np.degrees(np.arctan2(blas.mm(trunk, fwd), trunk[:, 1]))
     knees = np.mean([180.0 - angle(joints[s + 'UpLeg'] - joints[s + 'Leg'], joints[s + 'Foot'] - joints[s + 'Leg'])
                      for s in ('Left', 'Right')], axis=0)
     shins = [joints[s + 'Leg'] - joints[s + 'Foot'] for s in ('Left', 'Right')]
-    shanks = np.mean([np.degrees(np.arctan2(sh @ fwd, sh[:, 1])) for sh in shins], axis=0)
+    shanks = np.mean([np.degrees(np.arctan2(blas.mm(sh, fwd), sh[:, 1])) for sh in shins], axis=0)
     arms = np.stack([angle(joints[s + 'ForeArm'] - joints[s + 'Arm'], hips - neck) for s in ('Left', 'Right')])
     return {
         'drop': drop / leg,
         'descent': t_there - t_down,
-        'hips back': -float((hips[seated] - feet[:, seated].mean(axis=0)).mean(axis=0) @ fwd) / leg,
+        'hips back': -float(blas.mm((hips[seated] - feet[:, seated].mean(axis=0)).mean(axis=0), fwd)) / leg,
         'trunk peak': float(pitch[np.argmax(np.abs(pitch))]),
         'trunk seated': float(pitch[seated].mean()),
         'knee seated': float(knees[seated].mean()),

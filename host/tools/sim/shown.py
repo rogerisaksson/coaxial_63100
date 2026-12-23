@@ -61,20 +61,22 @@ def poses():
 
 def _sampled(corners, triangles):
     """(points, m2 each) on a mesh's faces: QUARTERS of each triangle."""
+    from machine import blas
     a, b, c = (corners[triangles[:, k]] for k in range(3))
     area = 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1) / len(QUARTERS)
-    return np.einsum('sk,tkx->tsx', QUARTERS, corners[triangles]).reshape(-1, 3), np.repeat(area, len(QUARTERS))
+    return blas.einsum('sk,tkx->tsx', QUARTERS, corners[triangles]).reshape(-1, 3), np.repeat(area, len(QUARTERS))
 
 
 def _winding(points, a, b, c):
     """How many times the closed mesh of triangles (a, b, c) winds about each point."""
+    from machine import blas
     out = np.empty(len(points))
     for k in range(0, len(points), AT_ONCE):
         pa, pb, pc = (v[None] - points[k:k + AT_ONCE, None] for v in (a, b, c))
         la, lb, lc = (np.linalg.norm(v, axis=2) for v in (pa, pb, pc))
-        solid = np.arctan2(np.einsum('ptk,ptk->pt', pa, np.cross(pb, pc)),
-                           la * lb * lc + np.einsum('ptk,ptk->pt', pa, pb) * lc
-                           + np.einsum('ptk,ptk->pt', pb, pc) * la + np.einsum('ptk,ptk->pt', pc, pa) * lb)
+        solid = np.arctan2(blas.einsum('ptk,ptk->pt', pa, np.cross(pb, pc)),
+                           la * lb * lc + blas.einsum('ptk,ptk->pt', pa, pb) * lc
+                           + blas.einsum('ptk,ptk->pt', pb, pc) * la + blas.einsum('ptk,ptk->pt', pc, pa) * lb)
         out[k:k + AT_ONCE] = solid.sum(axis=1) / (2.0 * math.pi)
     return out
 
@@ -103,11 +105,12 @@ class Drawn:
 
 def drives(body, angles):
     """{joint: cm2}: each drive's drum's faces outside every part of `body` as drawn at `angles`."""
+    from machine import blas
     from coaxial.graphics import drums
     drawn, out = Drawn(body, angles), {}
     for name, _parent, _at, (corners, triangles, _uv, _m) in drums.drums():
         turn, spot = drawn.frames[body.drums[name[len('drive_'):]]]
-        points, area = _sampled(corners @ turn.T + spot, triangles)
+        points, area = _sampled(blas.mm(corners, turn.T) + spot, triangles)
         out[name[len('drive_'):]] = 1e4 * float(area[~drawn.under(points)].sum())
     return out
 
@@ -172,6 +175,7 @@ def _boned(body, frames):
     """{segment: (its joint, its bone's way)} of `body` as its `frames` pose it: a limb's bone
     from its joint to the next's, a hand's and a foot's their limb's on, the trunk's its own
     upright."""
+    from machine import blas
     from machine.body import figure
     placed = {part[0]: frames[k] for k, part in enumerate(body.parts) if frames[k] is not None}
     kids, out = {}, {}
@@ -183,7 +187,7 @@ def _boned(body, frames):
             way = placed[name][0][:, 1]
         elif on:
             way = placed[on[0]][1] - placed[name][1]
-            way = way / np.linalg.norm(way)
+            way = way / blas.norm(way)
         else:
             way = out[parent][1]
         out[name] = (placed[name][1], way)
@@ -197,13 +201,14 @@ def girded(cover, joint, way):
     about it reaches (FINE), m (-inf with none that way); whether it stands by a girt run's end
     instead - its last slab or the one past it -, and how far past the furthest cloth its way in
     its slab and the two beside it (inf with none)."""
+    from machine import blas
     n = int(2.0 / SLAB_M)
     aside = np.cross(way, (0.0, 0.0, 1.0) if abs(way[2]) < ALONG else (1.0, 0.0, 0.0))
-    aside = aside / np.linalg.norm(aside)
+    aside = aside / blas.norm(aside)
 
     def laid(points, parts=1):
         off = points - joint
-        t, x, z = off @ way, off @ aside, off @ np.cross(way, aside)
+        t, x, z = blas.mm(off, way), blas.mm(off, aside), blas.mm(off, np.cross(way, aside))
         return (np.clip((t + 1.0) / SLAB_M * parts, 0, n * parts - 1).astype(int),
                 np.floor(np.arctan2(z, x) / (2.0 * math.pi) * WAYS * parts).astype(int) % (WAYS * parts), np.hypot(x, z))
 

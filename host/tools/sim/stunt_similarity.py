@@ -134,6 +134,7 @@ class Followed:
     def note_pass(self):
         """The pass just stepped, read."""
         import numpy as np
+        from machine import blas
         from machine.senses import edge
         from tools.sim import look, scenarios
         s, g = self.s, self.s['g']
@@ -149,7 +150,7 @@ class Followed:
         if s['fallen_at'] is not None and self.fell is None:
             self.fell = float(g['t'])
         if self.fell is not None and self.hit is None and float(d.xpos[self.head][1]) < 0.25:
-            self.hit = float(np.linalg.norm(d.cvel[self.head][3:]))
+            self.hit = float(blas.norm(d.cvel[self.head][3:]))
         self.track.append(d.xpos[self.hands].ravel().tolist())
         if g['t'] - self.told_at >= 1.0 / look.RATE_HZ:
             self.told_at = g['t']

@@ -20,6 +20,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from coaxial.model.blocks import numpy as np  # behind the OpenBLAS cap
+from machine import blas
 from machine.body.compile import G_M_S2 as G
 
 #: A walk's signals: its path's way is its hips' mean over this each side, s; its feet's ways smoothed at this, Hz, their
@@ -139,7 +140,7 @@ def _stride(x, rate):
     robot's texts' walks, their clock's stride 0.909 s, it read 1.80 to 1.84 s in 6 and a take's 1.19 s 2.36;
     the scissor's first 0.88 to 0.95 s in all, 1.19 the take's."""
     x = x - x.mean()
-    r = [0.0] + [float(x[:-k] @ x[k:]) / (len(x) - k) for k in range(1, min(len(x) - 2, int(2.5 * rate)))]
+    r = [0.0] + [float(blas.mm(x[:-k], x[k:])) / (len(x) - k) for k in range(1, min(len(x) - 2, int(2.5 * rate)))]
     step = next((k for k in range(2, len(r) - 1) if r[k] < min(0.0, r[k + 1]) and r[k] <= r[k - 1]), len(r))
     return next((k for k in range(max(step, int(0.5 * rate)), len(r) - 1)
                  if r[k] > max(0.0, r[k + 1]) and r[k] >= r[k - 1]), 0)
@@ -191,7 +192,7 @@ def signals(times, joints):
         sig.update(_side(j, mid, side, ahead, s, sign))
     first, last = ({k: p[i] - j['LeftUpLeg'][i] for k, p in j.items()} for i in (0, -1))
     looped = t[-1] - t[0] <= LOOP_S and max(
-        np.linalg.norm(first[k] - last[k]) for k in first) < LOOP_LEG * leg
+        blas.norm(first[k] - last[k]) for k in first) < LOOP_LEG * leg
     if looped:                                   # three of it, a travelling one's path on
         sig = {k: np.concatenate([v[:-1] + (i * (v[-1] - v[0]) if k == 'mid' else 0.0)
                                   for i in range(3)]) for k, v in sig.items()}

@@ -23,6 +23,7 @@ robot's build the least that fits the campaign and lays it over the robot's law'
 import math
 from typing import Any
 
+from machine import blas
 from machine.body import linkage, peripherals, peripherals_cfg as pcfg, servos
 from machine.senses import edge
 from machine.identify import campaign, regressor, stance, sysid_fit as _fit
@@ -76,8 +77,8 @@ def pendulums(hinge, span, above, limb, vadr):
     import numpy as np
     unm = np.array([k > 0 and not np.isin(hinge[span[k, 0]:span[k, 1]], vadr).any()
                     for k in range(len(span))], bool)
-    hems = [int(k) for k in np.flatnonzero(unm) if (above[k] @ limb).any()]
-    return hems, np.array([(limb @ (above[k] @ limb)) > 0 for k in hems], bool)
+    hems = [int(k) for k in np.flatnonzero(unm) if blas.mm(above[k], limb).any()]
+    return hems, np.array([blas.mm(limb, blas.mm(above[k], limb)) > 0 for k in hems], bool)
 
 
 def laid(body) -> dict[str, Any]:
@@ -200,7 +201,7 @@ def _state(lay, body, ys, dt, every, extra=None, at=None, *, boxed=False):
     qacc[:, vadr] = (then[:, edge.QD] - now[:, edge.QD]) / dt
     if extra is not None:
         qpos[:, extra[0]], qvel[:, extra[1]], qacc[:, extra[1]] = extra[2:]
-    a0 = np.einsum('nij,nj->ni', _rotations(then[:, edge.QUAT]), then[:, edge.ACCEL])
+    a0 = blas.einsum('nij,nj->ni', _rotations(then[:, edge.QUAT]), then[:, edge.ACCEL])
     wacc = (then[:, edge.QM] - 2.0 * now[:, edge.QM] + before[:, edge.QM])[:, lay['joint']] / (dt * dt)
     for i, (j, name) in enumerate(zip(lay['joint'], lay['drives'])):
         if boxed or series(name):
@@ -291,7 +292,7 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False, under=N
     slides = (np.abs(v0) >= stick) & (np.abs(v1) >= stick) & (v0 * v1 > 0.0)
     if own is not None:
         bad = np.abs(own[4]).reshape(len(at), len(lay['hems']), 2).max(axis=2) > HEM_ACC_MAX
-        slides = slides & ((bad.astype(int) @ lay['hem_limb']) == 0)
+        slides = slides & (blas.mm(bad.astype(int), lay['hem_limb']) == 0)
     y *= slides[:, :, None]
     low *= slides[:, :, None]
     if under is not None:
@@ -314,10 +315,10 @@ def free(lay, ys, every=1, stop_deg=STOP_DEG, pad=None):
     q, margin = ys_arr[at, edge.Q], math.radians(stop_deg)
     near = (q < lay['lo'] + margin) | (q > lay['hi'] - margin)
     touch = np.any(ys_arr[:, edge.TOUCH].reshape(len(ys_arr), -1, 3) != 0.0, axis=2)
-    hit = ((touch.astype(int) @ lay['skin'].T) > 0) | campaign.self_hit(lay, ys_arr)
+    hit = (blas.mm(touch.astype(int), lay['skin'].T) > 0) | campaign.self_hit(lay, ys_arr)
     cs = np.vstack([np.zeros((1, hit.shape[1]), int), np.cumsum(hit, axis=0)])
     clear = (cs[np.minimum(at + span + 1, len(hit))] - cs[np.maximum(at - span, 0)]) == 0
-    stopped = (near.astype(int) @ lay['limb'].T) > 0
+    stopped = blas.mm(near.astype(int), lay['limb'].T) > 0
     ends = np.ones_like(clear)
     if len(at):
         ends[0] = ends[-1] = ~lay['skin'].any(axis=1)
@@ -372,12 +373,12 @@ def borning(lay, body, ys, dt, every=1):
     Ri, pi = xm[:, 1:], xp[:, 1:]
     pressed, cop = now[:, edge.PRESS], now[:, edge.COP].reshape(len(at), -1, 3)
     normal = Ri[:, :, :, 1]
-    where = pi + np.einsum('nsij,nsj->nsi', Ri, cop)
+    where = pi + blas.einsum('nsij,nsj->nsi', Ri, cop)
     R, p = xm[:, 0], xp[:, 0]
-    push = np.einsum('nsi,ns->ni', normal, pressed)
-    turn = np.einsum('nsi,ns->ni', np.cross(where - p[:, None], normal), pressed)
+    push = blas.einsum('nsi,ns->ni', normal, pressed)
+    turn = blas.einsum('nsi,ns->ni', np.cross(where - p[:, None], normal), pressed)
     h = p[:, 1] - (pressed * where[:, :, 1]).sum(axis=1) / np.maximum(pressed.sum(axis=1), 1e-9)
-    F, M = y6[:, :3], np.einsum('nij,njc->nic', R, y6[:, 3:6])
+    F, M = y6[:, :3], blas.einsum('nij,njc->nic', R, y6[:, 3:6])
     out = np.stack([LEVER_M * F[:, 1], M[:, 0] + h[:, None] * F[:, 2], M[:, 2] - h[:, None] * F[:, 0]], axis=1)
     f = np.stack([LEVER_M * push[:, 1], turn[:, 0] + h * push[:, 2], turn[:, 2] - h * push[:, 0]], axis=1)
     return out, f
@@ -397,7 +398,7 @@ def hung(lay, body, ys, dt, pulls, every=1):
     Y = regressor.in_c(lay, body, qpos, qvel, qacc, a0, wacc)
     n_h = len(lay['hinge'])
     out = np.concatenate([LEVER_M * Y[:, n_h:n_h + 3],
-                          np.einsum('nij,njc->nic', _rotations(qpos[:, 3:7]), Y[:, n_h + 3:n_h + 6])], axis=1)
+                          blas.einsum('nij,njc->nic', _rotations(qpos[:, 3:7]), Y[:, n_h + 3:n_h + 6])], axis=1)
     f = np.asarray([pulls[i] for i in at], float) * np.r_[[LEVER_M] * 3, [1.0] * 3]
     if extra is not None:
         keep = np.abs(extra[4]).max(axis=1) <= HEM_ACC_MAX

@@ -43,6 +43,7 @@ TRACED, RUN_GB = 25, 0.6
 WAYS = tuple(range(0, 360, 45))
 
 #: The drives' PD round the stack's reference and war emergency power, as the loop has them.
+from machine import blas
 from machine.body.compile import G_M_S2 as G
 from machine.process.sprung import LEAK_S, SERVO_SHARE, SHOVE_S, STANDING_KP, WEP_HOLD_S, WEP_S
 from machine.law.impedance import LOW_M
@@ -161,11 +162,10 @@ class _Stood:
 
     def note_pass(self, s, now):
         """The pass the world took to `now` s: True where the stand is over."""
-        import numpy as np
         q = self.world.data.qpos[3:7]
         self.tilt = max(self.tilt, math.degrees(math.acos(max(-1.0, min(1.0, 1.0 - 2.0 * (q[1] ** 2
                                                                                         + q[3] ** 2))))))
-        self.drift = max(self.drift, float(np.linalg.norm((s['com'] - self.home)[[0, 2]])))
+        self.drift = max(self.drift, float(blas.norm((s['com'] - self.home)[[0, 2]])))
         if self.settled is None and now >= self.seconds - CREEP_S:
             self.settled = s['com'][[0, 2]].copy()
         self.down = self.down or touched(self.world, self.ours, self.own)
@@ -177,10 +177,9 @@ class _Stood:
 
     def creep_mm_s(self, s):
         """The centre of mass's creep over the stand's last CREEP_S, mm/s, None where it never came to them."""
-        import numpy as np
         if self.settled is None:
             return None
-        return round(1e3 * (float(np.linalg.norm(s['com'][[0, 2]] - self.settled)) / CREEP_S), 2)
+        return round(1e3 * (float(blas.norm(s['com'][[0, 2]] - self.settled)) / CREEP_S), 2)
 
 
 def _upright(inner):

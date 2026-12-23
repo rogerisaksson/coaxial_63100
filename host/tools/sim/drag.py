@@ -40,6 +40,7 @@ def soles(world, feet):
     """Each sole's (load N, friction along its plane N, slide m/s (3,) world) as `world`'s last step solved its
     contacts: `feet` each side's bodies; a sole's slide its contacts' weighed by their loads."""
     import numpy as np
+    from machine import blas
     d, m = world.data, world.model
     n = d.ncon
     out = [(0.0, 0.0, np.zeros(3)), (0.0, 0.0, np.zeros(3))]
@@ -55,7 +56,7 @@ def soles(world, feet):
         mine = np.isin(pairs[:, 0], own) | np.isin(pairs[:, 1], own)
         borne = float(load[mine].sum())
         if borne > 0.0:
-            out[k] = (borne, float(np.linalg.norm(pull[mine].sum(axis=0))), (load[mine] @ along[mine]) / borne)
+            out[k] = (borne, float(blas.norm(pull[mine].sum(axis=0))), blas.mm(load[mine], along[mine]) / borne)
     return out
 
 
@@ -126,9 +127,10 @@ class _Soles:
     def sole_cells(self):
         """A pass read: a cell a sole."""
         import numpy as np
+        from machine import blas
         s, stance, cells = self.g['s'], self.g['ask']['stance'], []
         for k, (borne, pull, slide) in enumerate(soles(self.world, self.feet)):
-            sensed = float(np.hypot(*(s['feet'][k]['J6'] @ s['v'])[[3, 5]]))
+            sensed = float(np.hypot(*blas.mm(s['feet'][k]['J6'], s['v'])[[3, 5]]))
             speed = float(np.hypot(slide[0], slide[2]))
             if not stance[k]:
                 # a sole the law let go that still bears: its friction's impulse and its peak

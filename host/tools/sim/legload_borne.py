@@ -6,6 +6,8 @@ from typing import Any
 
 import numpy as np
 
+from machine import blas
+
 #: The cells a hip's pose is told in, deg.
 CELL_DEG = 5
 #: The span a mount's load is meant over (22 Hz: a blow shorter counts by its impulse), how long a load is kept on
@@ -26,7 +28,7 @@ def _reach(m, d, body, joint):
         while b not in (0, body):
             b = int(m.body_parentid[b])
         if b == body:
-            far = max(far, float(np.linalg.norm(d.geom_xpos[g] - d.xanchor[joint])) + float(m.geom_rbound[g]))
+            far = max(far, float(blas.norm(d.geom_xpos[g] - d.xanchor[joint])) + float(m.geom_rbound[g]))
     return far
 
 
@@ -79,7 +81,7 @@ class _Borne:
             self.rows.append((joint, [(m.body(side + segment).id, m.joint(side + joint).id) for side in sides]))
             self.reach[joint] = max(_reach(m, d, b, j) for b, j in self.rows[-1][1])
         root = m.body_rootid[self.rows[0][1][0][0]]
-        self.weight = float(m.body_subtreemass[root]) * float(np.linalg.norm(m.opt.gravity))
+        self.weight = float(m.body_subtreemass[root]) * float(blas.norm(m.opt.gravity))
 
     def note_pass(self, s):
         """A pass of the scenario's session."""
@@ -100,7 +102,7 @@ class _Borne:
                 torque, force = d.cfrc_int[b, :3], d.cfrc_int[b, 3:]
                 moment = torque + np.cross(d.subtree_com[m.body_rootid[b]] - d.xanchor[j], force)
                 frame = d.xmat[b].reshape(3, 3)
-                six = np.maximum(six, np.abs(np.concatenate([force @ frame, moment @ frame])))
+                six = np.maximum(six, np.abs(np.concatenate([blas.mm(force, frame), blas.mm(moment, frame)])))
             self.series[joint].append(six)
             turns = [float(d.qpos[m.jnt_qposadr[j]]) for _b, j in pairs]
             self.angles[joint].append((min(turns), max(turns)))

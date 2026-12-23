@@ -53,6 +53,7 @@ class _Went:
     def note_pass(self, now, s, loads, ask, out):
         """The pass begun at `now` s: what `sprung.passed` gave of it."""
         import numpy as np
+        from machine import blas
         from machine.law import latent, modal
         from machine.process import sprung
         g = self.g
@@ -71,12 +72,12 @@ class _Went:
             for times, touched in zip(self.landed, landed):
                 times.extend([now] if touched else [])
         self.stood = ask['stance']
-        self.track.append(float(s['com'] @ self.along))
+        self.track.append(float(blas.mm(s['com'], self.along)))
         if self.trace and int(round(now * 1000)) % self.trace == 0:
             self.rows.append('%6.3f %-10s asked %s | is %s | y %.3f vy %+5.2f | N %4.0f %4.0f %s | v %+.2f' % (
                 now, sprung.doing(g), ' '.join('%+.2f' % v for v in out[latent.REF]),
                 ' '.join('%+.2f' % v for v in z), s['com'][1], s['vcom'][1], loads[0], loads[1],
-                ''.join('S' if stands else '-' for stands in ask['stance']), float(s['vcom'] @ self.along)))
+                ''.join('S' if stands else '-' for stands in ask['stance']), float(blas.mm(s['vcom'], self.along))))
 
     def whole_strides(self):
         """({mode: its mean over the robot's whole strides}, how many): the sole whose landings past the last asked span the

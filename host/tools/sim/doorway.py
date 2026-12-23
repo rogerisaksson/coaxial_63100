@@ -39,10 +39,11 @@ def clearance(caps, k, box):
     """m capsule `k` of `caps` (`capsules.laid`) clears `box` (centre, half sizes, rotation): its axis
     sampled STEPS times, each point's distance to the box less the radius there, the least."""
     import numpy as np
+    from machine import blas
     centre, half, R = (np.asarray(v, float) for v in box)
     s = np.linspace(0.0, 1.0, STEPS)[:, None]
     p = caps['p0'][k] + s * (caps['p1'][k] - caps['p0'][k])
-    local = (p - centre) @ R
+    local = blas.mm(p - centre, R)
     out = local - np.clip(local, -half, half)
     return float((np.sqrt((out * out).sum(1)) - (caps['r0'][k] + s[:, 0] * (caps['r1'][k] - caps['r0'][k]))).min())
 

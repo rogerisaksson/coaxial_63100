@@ -60,10 +60,11 @@ def _row(g, stage):
 
 def _boxes(g):
     """The furniture's boxes now, [(8, 3) corners]: every box of the world's that is the robot's furniture's."""
+    from machine import blas
     from tools.sim.house_watch import FURNITURE, named
     m, d, box = g['world'].model, g['world'].data, g['world']._mj.mjtGeom.mjGEOM_BOX
     signs = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float)
-    return [d.geom_xpos[i] + (signs * m.geom_size[i]) @ d.geom_xmat[i].reshape(3, 3).T
+    return [d.geom_xpos[i] + blas.mm(signs * m.geom_size[i], d.geom_xmat[i].reshape(3, 3).T)
             for i in range(m.ngeom) if m.geom_type[i] == box and named(m, i, FURNITURE)]
 
 
@@ -190,6 +191,7 @@ def _viewed(pen, at, joints, i, boxes):
 def drawn(times, joints, picks, labels=None, boxes=None):
     """A picture a picked frame: the figure from its side and its front as it heads, `boxes` its furniture's then. The panel is
     known(form: the ground line over its foot, the head, the words, px)."""
+    from machine import blas
     from PIL import Image, ImageDraw
     way, left = _ways(joints)
     w, h = PANEL
@@ -200,10 +202,10 @@ def drawn(times, joints, picks, labels=None, boxes=None):
         pen = ImageDraw.Draw(image)
         origin = joints['Hips'][i] * np.array([1.0, 0.0, 1.0]) + np.array([0.0, floor, 0.0])
         near = [corners for corners in (boxes[i] if boxes else ())
-                if np.linalg.norm((corners.mean(axis=0) - origin)[[0, 2]]) < DRAWN_M]
+                if blas.norm((corners.mean(axis=0) - origin)[[0, 2]]) < DRAWN_M]
         for view, (axis, name) in enumerate(((way[i], 'side'), (-left[i], 'front'))):
             def at(p, view=view, axis=axis, origin=origin):
-                return (view * w + 0.5 * w + SCALE * float((p - origin) @ axis), h - 22.0 - SCALE * float(p[1] - floor))
+                return (view * w + 0.5 * w + SCALE * float(blas.mm(p - origin, axis)), h - 22.0 - SCALE * float(p[1] - floor))
             pen.line([(view * w, h - 22), (view * w + w, h - 22)], fill=FLOOR)
             _viewed(pen, at, joints, i, near)
             pen.text((view * w + 4, h - 14), name, fill=FLOOR)

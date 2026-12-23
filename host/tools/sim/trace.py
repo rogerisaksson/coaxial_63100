@@ -26,6 +26,7 @@ FALLEN_S = 0.3
 
 
 def main(argv=None):
+    from machine import blas
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('scenario')
     parser.add_argument('start', type=float, nargs='?', default=0.0)
@@ -61,7 +62,7 @@ def main(argv=None):
         props = world.props() if props is None else props
         soles = y[modal.SOLE].reshape(2, 3)
         plane = modal.under(y, fr, a[modal.STANCE])[0]
-        v = fr[modal.ROT].reshape(3, 3) @ y[modal.VCOM]
+        v = blas.mm(fr[modal.ROT].reshape(3, 3), y[modal.VCOM])
         under = [arrows.surface_at(float(p[0]), float(p[2]), props)[0] for p in soles]
         print('%.2f %.3f %.2f %.2f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %4.0f %4.0f %d %d %.2f %.2f %.2f %.2f %.3f %.2f %s' % (
             g['t'], y[modal.COM][1], v[0], y[modal.VCOM][1], fr[modal.FLOOR], plane[0], plane[1], under[0], under[1],

@@ -165,6 +165,7 @@ def keys(n, name):
 
 def _turns(deg, order):
     """(n, 3, 3) rotations from Euler degrees (n, 3), `order`'s first axis applied first."""
+    from machine import blas
     c, s = np.cos(np.radians(deg)), np.sin(np.radians(deg))
     one, nil = np.ones(len(deg)), np.zeros(len(deg))
     by = {'x': (one, nil, nil, nil, c[:, 0], -s[:, 0], nil, s[:, 0], c[:, 0]),
@@ -172,7 +173,7 @@ def _turns(deg, order):
           'z': (c[:, 2], -s[:, 2], nil, s[:, 2], c[:, 2], nil, nil, nil, one)}
     out = np.broadcast_to(np.eye(3), (len(deg), 3, 3))
     for axis in order:
-        out = np.stack(by[axis], 1).reshape(-1, 3, 3) @ out
+        out = blas.mm(np.stack(by[axis], 1).reshape(-1, 3, 3), out)
     return out
 
 
@@ -215,16 +216,17 @@ class _Placed:
 
     def place_bone(self, i):
         """(bone `i`'s turns, its places) in the world."""
+        from machine import blas
         if i not in self.placed:
             props = _props(self.models[i])
             pre = _turns(np.array([props.get('PreRotation', [0, 0, 0])], float), 'xyz')
             post = _turns(np.array([props.get('PostRotation', [0, 0, 0])], float), 'xyz')
             order = ORDERS[int(props.get('RotationOrder', [0])[0])]
-            turn = pre @ _turns(self.local_of(i, 'Lcl Rotation'), order) @ np.transpose(post, (0, 2, 1))
+            turn = blas.mm(blas.mm(pre, _turns(self.local_of(i, 'Lcl Rotation'), order)), np.transpose(post, (0, 2, 1)))
             at = self.local_of(i, 'Lcl Translation')
             if i in self.parent:
                 up_turn, up_at = self.place_bone(self.parent[i])
-                turn, at = up_turn @ turn, np.einsum('nij,nj->ni', up_turn, at) + up_at
+                turn, at = blas.mm(up_turn, turn), blas.einsum('nij,nj->ni', up_turn, at) + up_at
             self.placed[i] = (turn, at)
         return self.placed[i]
 
@@ -430,6 +432,7 @@ def joints(rows):
 def wrote(path, rows):
     """The robot's look's rows written a take: a bone a segment, the pelvis's place and every bone's
     turn in its parent's frame keyed a row."""
+    from machine import blas
     from machine.body import figure
     turns = {seg[0]: [] for seg in figure.SEGMENTS}
     for r in rows:
@@ -438,7 +441,7 @@ def wrote(path, rows):
                                figure.quat(*(float(r['q' + k]) for k in 'wxyz')))
         for name, above, *_rest in figure.SEGMENTS:
             here = np.array(placed[name][1])
-            turns[name].append(here if above is None else np.array(placed[above][1]).T @ here)
+            turns[name].append(here if above is None else blas.mm(np.array(placed[above][1]).T, here))
     bones = []
     for name, above, _joints, offset, *_rest in figure.SEGMENTS:
         m = np.array(turns[name])

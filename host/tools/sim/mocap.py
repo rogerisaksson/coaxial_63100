@@ -59,6 +59,7 @@ def straight(times, pelvis):
 
 def walked(times, joints):
     """[(measure, value, unit)] of the take's straight walk: look.py's walk names where the same."""
+    from machine import blas
     up = np.array([0.0, 1.0, 0.0])
     moved = joints['Hips'][-1] - joints['Hips'][0]
     cut = straight(times, joints['Hips']) if np.hypot(moved[0], moved[2]) > IN_PLACE_M else slice(None)
@@ -70,12 +71,12 @@ def walked(times, joints):
     travel = j['Hips'][-1] - j['Hips'][0]
     if cut == slice(None):                                     # on the spot: ahead of the robot's hips
         travel = np.cross(hips.mean(0), up)
-    ahead = (travel - up * travel[1]) / np.linalg.norm(travel - up * travel[1])
+    ahead = (travel - up * travel[1]) / blas.norm(travel - up * travel[1])
     left = np.cross(up, ahead)
-    if np.median(hips @ left / np.linalg.norm(hips, axis=1)) < ACROSS:
+    if np.median(blas.mm(hips, left) / np.linalg.norm(hips, axis=1)) < ACROSS:
         raise ValueError("the robot's hips' line is not across its path: a turning take, or a rig read wrong")
-    roll = np.degrees(np.unwrap(np.arctan2(hips @ up, hips @ left)))      # + the robot's left hip up
-    turn = np.degrees(np.unwrap(np.arctan2(hips @ ahead, hips @ left)))   # + the robot's left hip ahead
+    roll = np.degrees(np.unwrap(np.arctan2(blas.mm(hips, up), blas.mm(hips, left))))      # + the robot's left hip up
+    turn = np.degrees(np.unwrap(np.arctan2(blas.mm(hips, ahead), blas.mm(hips, left))))   # + the robot's left hip ahead
     spectrum = np.abs(np.fft.rfft((roll - roll.mean()) * np.hanning(len(roll))))
     freqs = np.fft.rfftfreq(len(roll), 1.0 / rate)
     stride = freqs[np.argmax(np.where(freqs > STRIDE_HZ, spectrum, 0.0))]
@@ -83,17 +84,17 @@ def walked(times, joints):
 
     def off(p, axis):
         """Along `axis` off the path, the ends' half strides dropped: the mean lags there."""
-        return ((p - _mean(p, n)) @ axis)[n // 2:len(p) - n // 2]
+        return blas.mm(p - _mean(p, n), axis)[n // 2:len(p) - n // 2]
     shoulders = (j['LeftArm'] + j['RightArm']) / 2.0
-    feet = [j['LeftFoot'] @ left, j['RightFoot'] @ left]
+    feet = [blas.mm(j['LeftFoot'], left), blas.mm(j['RightFoot'], left)]
     low = [p[:, 1] < p[:, 1].min() + DOWN_M for p in (j['LeftFoot'], j['RightFoot'])]
     both = low[0] & low[1]
-    thighs = np.array([min(np.linalg.norm((j['LeftUpLeg'][k] + (j['LeftLeg'][k] - j['LeftUpLeg'][k]) * u)
+    thighs = np.array([min(blas.norm((j['LeftUpLeg'][k] + (j['LeftLeg'][k] - j['LeftUpLeg'][k]) * u)
                                           - (j['RightUpLeg'][k] + (j['RightLeg'][k] - j['RightUpLeg'][k]) * w))
                            for u in ALONG for w in ALONG)
                        for k in range(0, len(t), 4)])
-    lean = np.degrees(np.arctan2((j['Neck'] - j['Spine']) @ ahead, (j['Neck'] - j['Spine']) @ up))
-    return [('walked', t[-1] - t[0], 's'), ('speed', np.linalg.norm(travel) / (t[-1] - t[0]), 'm/s'),
+    lean = np.degrees(np.arctan2(blas.mm(j['Neck'] - j['Spine'], ahead), blas.mm(j['Neck'] - j['Spine'], up)))
+    return [('walked', t[-1] - t[0], 's'), ('speed', blas.norm(travel) / (t[-1] - t[0]), 'm/s'),
             ('steps', 2.0 * stride, '/s'),
             ('hips wag', np.ptp(off(j['Hips'], left)) * 1e3, 'mm'),
             ('shoulders wag', np.ptp(off(shoulders, left)) * 1e3, 'mm'),

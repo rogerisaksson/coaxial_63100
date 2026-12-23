@@ -31,7 +31,8 @@ from tools.sim import looks, suite, telemetry
 
 def norm(run):
     """A run's residuals' norm."""
-    return float(np.linalg.norm(run['r']))
+    from machine import blas
+    return float(blas.norm(run['r']))
 
 
 def off(run):
@@ -196,12 +197,13 @@ def stepped(c, state, cur, before, measured):
     till the gain its own model predicts is under the floor, the step under the text's last place
     (its deadband) or the robot's run the same bit for bit (a literal its law rounds: the sit's
     ms)."""
+    from machine import blas
     from machine.texts import tune
     J, held, ok = measured
     r, shrink = np.array(before['r']), 1.0
     while ok:
         d = tune.step(J, r, c['scales'][ok], held, shrink, [before['off_floor'][name] for name, _l, _m in looks.FORM])
-        gain = norm(before) - float(np.linalg.norm(r + J @ d))
+        gain = norm(before) - float(blas.norm(r + blas.mm(J, d)))
         if gain <= before['floor']:
             print('  at %.3g of its trust region its model gains %.4f, under its floor: none kept' % (shrink, gain), flush=True)
             break

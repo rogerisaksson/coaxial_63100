@@ -51,11 +51,12 @@ def fitted(A, b, group, efficiency=EFFICIENCY):
     until the rows weighed down and their residuals' signs repeat, at most k times, each a solve of the
     normal equations - `A`'s columns scaled alike, its Gram well conditioned."""
     import numpy as np
+    from machine import blas
     c, w, side, x = huber(efficiency), np.ones(len(b)), None, np.zeros(A.shape[1])
     groups = [np.flatnonzero(group == g) for g in np.unique(group)]
     for _ in range(max(1, A.shape[1])):
-        x = np.linalg.solve(A.T @ (A * w[:, None]), A.T @ (w * b))
-        r = b - A @ x
+        x = blas.solve(blas.mm(A.T, A * w[:, None]), blas.mm(A.T, w * b))
+        r = b - blas.mm(A, x)
         s = np.zeros(len(b))
         for at in groups:
             s[at] = SPREAD * np.median(np.abs(r[at]))

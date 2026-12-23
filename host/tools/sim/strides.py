@@ -24,12 +24,13 @@ def mid(a, b):
 def out_mm(r, joints):
     """How far the drives of `joints` reach past the robot's skin as `r` poses it, mm: the worst of their
     drums' rims and faces (`drums`) outside every capsule of its own (`figure.BODY`)."""
+    from machine import blas
     from coaxial.model.blocks import numpy as np
     from machine.body import figure
     placed = figure.frames({j: float(r[j]) for j in figure.JOINTS}, (0.0, 0.0, 0.0),
                            ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
     turn = {k: (np.array(R), np.array(p)) for k, (p, R) in placed.items()}
-    ends = np.array([turn[seg][1] + turn[seg][0] @ np.array(e) for seg, _r, a, b in _skin()
+    ends = np.array([turn[seg][1] + blas.mm(turn[seg][0], np.array(e)) for seg, _r, a, b in _skin()
                      for e in (a, b)]).reshape(-1, 2, 3)
     radii = np.array([radius for _seg, radius, _a, _b in _skin()])
     worst = -np.inf
@@ -37,7 +38,7 @@ def out_mm(r, joints):
         parent, dots = _drum(joint)
         if parent not in figure.STAGES and not any(seg == parent for seg, *_rest in _skin()):
             continue                   # no capsule of the robot's own: the shank's put the foot's 87 mm out
-        pts = turn[parent][1] + dots @ turn[parent][0].T
+        pts = turn[parent][1] + blas.mm(dots, turn[parent][0].T)
         a, ab = ends[:, 0][None], (ends[:, 1] - ends[:, 0])[None]
         t = np.clip(((pts[:, None] - a) * ab).sum(-1) / np.maximum((ab * ab).sum(-1), 1e-12),
                     0.0, 1.0)
@@ -62,6 +63,7 @@ def _skin():
 @functools.lru_cache(None)
 def _drum(joint):
     """(part, dots (n, 3) in its frame): `joint`'s drum as drawn, its rims and faces."""
+    from machine import blas
     from coaxial.graphics import drums
     from coaxial.model.blocks import numpy as np
     from machine.body import drives
@@ -69,7 +71,7 @@ def _drum(joint):
     axis, half = (np.array(v, float) if i == 0 else v for i, v in enumerate(drums.AXES[joint]))
     w = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < ALONG else np.array([0.0, 1.0, 0.0])
     u = np.cross(axis, w)
-    u /= np.linalg.norm(u)
+    u /= blas.norm(u)
     v = np.cross(axis, u)
     t = np.linspace(0.0, 2.0 * np.pi, 36, endpoint=False)
     rim = drives.of(joint)[1].diameter / 2.0 * (np.cos(t)[:, None] * u + np.sin(t)[:, None] * v)

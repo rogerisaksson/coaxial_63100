@@ -53,6 +53,7 @@ def walked(joint):
 
 def main(argv=None):
     import numpy as np
+    from machine import blas
     from machine.identify import sysid
     from machine.senses import edge
     from machine.stack import wbc
@@ -67,7 +68,7 @@ def main(argv=None):
     k = lay['drives'].index(args.joint)
     Y, tau = sysid.rows(lay, body, ys, taus, physics.STEP_S, args.every)
     held = sysid.free(lay, ys, args.every)[:, k]
-    left = (tau - Y @ sysid.stepped(lay, sysid.truth(lay, body.m)))[:, k][held]
+    left = (tau - blas.mm(Y, sysid.stepped(lay, sysid.truth(lay, body.m))))[:, k][held]
     at = np.arange(0, len(ys) - 1, args.every)[held]
     qd = ys[at, edge.QD][:, j]
     b = boxes[at]
@@ -75,13 +76,13 @@ def main(argv=None):
     print('%s: %d rows read of %d, misfit rms %.3f N m, mean %+.3f' % (args.joint, held.sum(), len(held), np.sqrt(np.mean(left ** 2)), left.mean()))
     for name, col in cols.items():
         design = np.column_stack([col, np.ones_like(col)])
-        coef, *_ = np.linalg.lstsq(design, left, rcond=None)
-        rest = left - design @ coef
+        coef, *_ = blas.lstsq(design, left)
+        rest = left - blas.mm(design, coef)
         print('  alone %-12s coef %+9.4f  rms left %.3f N m  (%.0f %% explained)' % (
             name, coef[0], np.sqrt(np.mean(rest ** 2)), 100.0 * (1.0 - np.mean(rest ** 2) / np.mean((left - left.mean()) ** 2))))
     design = np.column_stack(list(cols.values()) + [np.ones(len(left))])
-    coef, *_ = np.linalg.lstsq(design, left, rcond=None)
-    rest = left - design @ coef
+    coef, *_ = blas.lstsq(design, left)
+    rest = left - blas.mm(design, coef)
     print('  all together: %s  rms left %.3f N m' % (', '.join('%s %+.4f' % (n, c) for n, c in zip(cols, coef)), np.sqrt(np.mean(rest ** 2))))
     return 0
 

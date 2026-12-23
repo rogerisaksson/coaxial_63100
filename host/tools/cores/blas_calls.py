@@ -21,12 +21,13 @@ sys.path.insert(0, HOST)
 
 from tools.cores.libm_calls import PYTHON
 
-#: numpy's own products and contractions by name.
-PRODUCTS = frozenset(('dot', 'matmul', 'inner', 'vdot', 'tensordot', 'einsum'))
+#: numpy's own products and contractions by name, and its fit of a polynomial (numpy.linalg's lstsq in it).
+PRODUCTS = frozenset(('dot', 'matmul', 'inner', 'vdot', 'tensordot', 'einsum', 'polyfit'))
 #: numpy.linalg's names that are no call of it: its error, caught where a solve finds no answer.
 NOT_CALLS = frozenset(('LinAlgError',))
-#: The tools that lay the robot's cores, walked beside its Python by package (`libm_calls.PYTHON`).
-CORES = os.path.join(HOST, 'tools', 'cores')
+#: The tools that lay the robot's cores, walked beside its Python by package (`libm_calls.PYTHON`), and the
+#: simulator that lays its sessions - their scenes, their stunts, their errands - as one package more ('sim').
+CORES, SIM = os.path.join(HOST, 'tools', 'cores'), os.path.join(HOST, 'tools', 'sim')
 #: The names that lay numpy's library as a wbc_blas_t, and the names numpy goes by wherever it is bound - imported,
 #: or handed back by a call that imports it once (`machine.eyes.stereo.numpy_once`).
 BINDS, NUMPY = frozenset(('numpy_blas',)), frozenset(('np', 'numpy'))
@@ -134,6 +135,13 @@ def counted():
                     found = python(f.read())
                 if found:
                     out[rel.split('/')[0] if '/' in rel else rel][rel] = found
+    for folder, _, files in os.walk(SIM):
+        for name in sorted(files):
+            if name.endswith('.py'):
+                with open(os.path.join(folder, name), encoding='utf-8') as f:
+                    found = python(f.read())
+                if found:
+                    out['sim'][os.path.relpath(os.path.join(folder, name), SIM).replace(os.sep, '/')] = found
     for name in sorted(os.listdir(CORES)):
         if name.endswith('.py'):
             with open(os.path.join(CORES, name), encoding='utf-8') as f:

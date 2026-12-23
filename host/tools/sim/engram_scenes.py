@@ -208,8 +208,9 @@ class _Seat:
     def note_hold(self, sR, late):
         """A moment of the hold: how far in the robot sits, what bears it, and, `late` enough, how fast its joints go."""
         import numpy as np
+        from machine import blas
         m, d = self.w.model, self.w.data
-        pel = sR.T @ (d.xpos[self.pelvis] - d.geom_xpos[self.gid])
+        pel = blas.mm(sR.T, d.xpos[self.pelvis] - d.geom_xpos[self.gid])
         self.front = min(self.front, float(pel[2] + m.geom_size[self.gid][2]))
         soles_n = seat_up = 0.0
         for i in range(d.ncon):

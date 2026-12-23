@@ -6,6 +6,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.body import figure
 from machine.body.compile import G_M_S2 as G
 from tools.sim import fbx, normal
@@ -69,8 +70,8 @@ def geodesic_distance_so3(r1, r2):
     """Geodesic distance on SO(3): arccos(clip((tr(R1^T R2) - 1) / 2, -1, 1))."""
     r1, r2 = np.asarray(r1, float), np.asarray(r2, float)
     if r1.ndim == 2:
-        return float(np.arccos(np.clip((np.trace(r1.T @ r2) - 1.0) / 2.0, -1.0, 1.0)))
-    tr = np.trace(np.einsum('nij,njk->nik', np.transpose(r1, (0, 2, 1)), r2), axis1=1, axis2=2)
+        return float(np.arccos(np.clip((np.trace(blas.mm(r1.T, r2)) - 1.0) / 2.0, -1.0, 1.0)))
+    tr = np.trace(blas.einsum('nij,njk->nik', np.transpose(r1, (0, 2, 1)), r2), axis1=1, axis2=2)
     return np.arccos(np.clip((tr - 1.0) / 2.0, -1.0, 1.0))
 
 
@@ -120,11 +121,11 @@ def anatomical_frames(times, joints_places):
     path_rot = np.stack([side, up, ahead], axis=-1)  # (N, 3, 3): local -> world
 
     def in_path(vec):
-        return np.einsum('nji,nj->ni', path_rot, vec)
+        return blas.einsum('nji,nj->ni', path_rot, vec)
 
     v_world = np.gradient(mid, t, axis=0) if len(t) > 1 else np.zeros_like(mid)
     v_along = (v_world * ahead).sum(axis=1)
-    if len(t) > 1 and np.linalg.norm(mid[-1] - mid[0]) <= 1.0:
+    if len(t) > 1 and blas.norm(mid[-1] - mid[0]) <= 1.0:
         rel_l = -((np.asarray(joints_places['LeftFoot'], float) - mid) * ahead).sum(axis=1)
         rel_r = -((np.asarray(joints_places['RightFoot'], float) - mid) * ahead).sum(axis=1)
         vl, vr = np.gradient(rel_l, t), np.gradient(rel_r, t)
@@ -180,7 +181,7 @@ def _period(sig, rate):
     """A stride's samples by its left ankle's autocorrelation, its half's where two strides were read as one; 0 without."""
     d = sig['ankleLeft'] - sig['ankleLeft'].mean()
     lags = range(int(0.5 * rate), min(len(d) - 2, int(2.5 * rate)))
-    acf = lambda k: float(d[:-k] @ d[k:]) / (len(d) - k)
+    acf = lambda k: float(blas.mm(d[:-k], d[k:])) / (len(d) - k)
     period = max(lags, key=acf, default=0)
     if period >= int(TWO_S * rate) and (period // 2) in lags and acf(period // 2) >= HALF_SHARE * acf(period):
         period //= 2

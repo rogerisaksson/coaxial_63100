@@ -25,7 +25,7 @@ import sys
 import traceback
 from collections.abc import Iterator
 from typing import Any
-from machine import sown
+from machine import blas, sown
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -79,7 +79,7 @@ def _near(lodge, at, half):
     c, axes, halves, names = lodge
     if not len(c):
         return math.inf, ''
-    over = halves + half - np.abs(np.einsum('nij,nj->ni', axes, np.asarray(at, float) - c))
+    over = halves + half - np.abs(blas.einsum('nij,nj->ni', axes, np.asarray(at, float) - c))
     gap = np.where((over > 0.0).all(axis=1), -over.min(axis=1), np.linalg.norm(np.maximum(-over, 0.0), axis=1))
     k = int(np.argmin(gap))
     return float(gap[k]), names[k]

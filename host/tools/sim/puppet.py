@@ -32,6 +32,7 @@ from typing import cast
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from coaxial.model.blocks import numpy as np  # behind the OpenBLAS cap
+from machine import blas
 from machine.body import figure
 from machine.process import joints
 from machine.senses import edge
@@ -100,10 +101,10 @@ class Scene:
         self.force = np.zeros(6)
 
     def along(self, body):
-        return float((self.d.xpos[self.ids[body]] - self.centre) @ self.axis)
+        return float(blas.mm(self.d.xpos[self.ids[body]] - self.centre, self.axis))
 
     def aside(self, body):
-        return float((self.d.xpos[self.ids[body]] - self.centre) @ self.across)
+        return float(blas.mm(self.d.xpos[self.ids[body]] - self.centre, self.across))
 
     def up(self, body):
         return float(self.d.xpos[self.ids[body]][1])
@@ -111,7 +112,7 @@ class Scene:
     def trunk(self):
         """The trunk's elevation deg off flat, pelvis to torso."""
         v = self.d.xpos[self.ids['torso']] - self.d.xpos[self.ids['pelvis']]
-        return math.degrees(math.asin(abs(float(v[1] / np.linalg.norm(v)))))
+        return math.degrees(math.asin(abs(float(v[1] / blas.norm(v)))))
 
     def loads(self):
         """{the robot's body: N} of what it bears on the furniture now."""

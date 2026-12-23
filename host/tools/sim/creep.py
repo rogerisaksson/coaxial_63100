@@ -51,8 +51,11 @@ def bodies(world):
 def drift(times, places):
     """(mm/s along the floor, mm wandered) of a body's `places` (n, 3) at `times`: up is y."""
     import numpy as np
+
+    from machine import blas
     t, p = np.asarray(times, float), np.asarray(places, float)
-    speed = np.hypot(np.polyfit(t, p[:, 0], 1)[0], np.polyfit(t, p[:, 2], 1)[0])
+    line = np.column_stack([t, np.ones_like(t)])
+    speed = np.hypot(blas.lstsq(line, p[:, 0])[0][0], blas.lstsq(line, p[:, 2])[0][0])
     return round(1e3 * float(speed), 5), round(1e3 * float(np.hypot(np.ptp(p[:, 0]), np.ptp(p[:, 2]))), 4)
 
 
@@ -82,9 +85,11 @@ def turned(world, kept):
     """The robot's joints' turning over a read `kept` [(t, angles (n,), drives' torques (n,))]: [[joint, mdeg/s,
     N m in the mean]] its TOLD that turn most."""
     import numpy as np
+
+    from machine import blas
     from machine.body.figure import JOINTS
     t, q = np.array([row[0] for row in kept]), np.degrees(np.array([row[1] for row in kept]))
-    rate, drive = 1e3 * np.polyfit(t, q, 1)[0], np.mean([row[2] for row in kept], axis=0)
+    rate, drive = 1e3 * blas.lstsq(np.column_stack([t, np.ones_like(t)]), q)[0][0], np.mean([row[2] for row in kept], axis=0)
     return [[JOINTS[k], round(float(rate[k]), 3), round(float(drive[k]), 2)] for k in np.argsort(-abs(rate))[:TOLD]]
 
 
@@ -116,13 +121,13 @@ def judged(world, kept, named, fell, slides, angles):
     """A case's reading of its `kept` [(t, {name: place})] over its read, and of its pairs' sliding `slides`
     (`slid`): {fell, read s, own {name: [mm/s, mm]}, loose {name: [mm/s, mm, asleep]}, slid [[pair, mm/s creep, mm/s
     peak, N]] its TOLD worst that bear, rows (`rows`)}."""
-    import numpy as np
+    from machine import blas
     m = world.model
     times = [row[0] for row in kept]
     read = {name: drift(times, [row[1][name] for row in kept]) for name in named}
     things = world.furnished
     asleep = {int(b): bool(state[1]) for b, state in zip(things[5], things[7])} if things else {}
-    crept = sorted(((round(1e3 * float(np.linalg.norm(v)) / n, 5), [m.body(a).name, m.body(b).name],
+    crept = sorted(((round(1e3 * float(blas.norm(v)) / n, 5), [m.body(a).name, m.body(b).name],
                      round(1e3 * peak, 4), round(load / n, 1)) for (a, b), (n, load, v, peak) in slides.items()
                     if load / n >= BORNE_N), key=lambda row: row[0], reverse=True)[:TOLD]
     told = [[pair, creep, peak, load] for creep, pair, peak, load in crept]

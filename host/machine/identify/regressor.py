@@ -37,12 +37,13 @@ def regressor(lay, body, qpos, qvel, qacc, a0, wacc=None, *, frames=None):
     frame - what the floor and whatever else touches the robot must supply. `wacc` (N, driven) each
     motor's acceleration through its gearbox, the armature's column: the joint's own without."""
     import numpy as np
+    from machine import blas
     hinge, parent, span, above = lay['hinge'], lay['parent'], lay['span'], lay['above']
     n, nb, nh = len(qpos), len(lay['bodies']), len(hinge)
     xpos, xmat, axis, anchor = posed(lay, body, qpos) if frames is None else frames
     R, p = xmat[:, 0], xpos[:, 0]
-    w = np.einsum('nij,nj->ni', R, qvel[:, 3:6])
-    al = np.einsum('nij,nj->ni', R, qacc[:, 3:6])
+    w = blas.einsum('nij,nj->ni', R, qvel[:, 3:6])
+    al = blas.einsum('nij,nj->ni', R, qacc[:, 3:6])
     vp = qvel[:, 0:3]
     # Plucker at the world's origin: (w, u) a body's point there and (al, a) its rate; each
     # hinge's axis (sw, su).
@@ -64,9 +65,9 @@ def regressor(lay, body, qpos, qvel, qacc, a0, wacc=None, *, frames=None):
         Rb, pb = xmat[:, k], xpos[:, k]
         (wv, uv), (wa, ua) = V[k], A[k]
         # In the body's frame at its origin: its spin, its angular and its classical acceleration.
-        om = np.einsum('nji,nj->ni', Rb, wv)
-        alb = np.einsum('nji,nj->ni', Rb, wa)
-        ac = np.einsum('nji,nj->ni', Rb, ua + np.cross(wa, pb) + np.cross(wv, uv + np.cross(wv, pb)))
+        om = blas.einsum('nji,nj->ni', Rb, wv)
+        alb = blas.einsum('nji,nj->ni', Rb, wa)
+        ac = blas.einsum('nji,nj->ni', Rb, ua + np.cross(wa, pb) + np.cross(wv, uv + np.cross(wv, pb)))
         f, nn = np.zeros((n, 3, 10)), np.zeros((n, 3, 10))
         f[:, :, 0] = ac
         for a in range(3):
@@ -76,14 +77,14 @@ def regressor(lay, body, qpos, qvel, qacc, a0, wacc=None, *, frames=None):
             nn[:, :, 1 + a] = np.cross(e, ac)
         nn[:, :, 4:10] = _tensor(alb) + np.cross(om[:, :, None], _tensor(om), axis=1)
         # To the world, about its origin; each hinge between the body and the robot's pelvis takes its row.
-        fw = np.einsum('nij,njc->nic', Rb, f)
-        nw = np.einsum('nij,njc->nic', Rb, nn) + np.cross(pb[:, :, None], fw, axis=1)
+        fw = blas.einsum('nij,njc->nic', Rb, f)
+        nw = blas.einsum('nij,njc->nic', Rb, nn) + np.cross(pb[:, :, None], fw, axis=1)
         cols, rows_ = slice(10 * k, 10 * k + 10), np.flatnonzero(above[k])
         Y[:, force, cols] = fw
-        Y[:, moment, cols] = np.einsum('nji,njc->nic', R, nw - np.cross(p[:, :, None], fw, axis=1))
+        Y[:, moment, cols] = blas.einsum('nji,njc->nic', R, nw - np.cross(p[:, :, None], fw, axis=1))
         if len(rows_):
-            Y[:, rows_, cols] = (np.einsum('nhi,nic->nhc', sw[:, rows_], nw)
-                                 + np.einsum('nhi,nic->nhc', su[:, rows_], fw))
+            Y[:, rows_, cols] = (blas.einsum('nhi,nic->nhc', sw[:, rows_], nw)
+                                 + blas.einsum('nhi,nic->nhc', su[:, rows_], fw))
     at = lay['drive']
     for i, (h, dof) in enumerate(zip(lay['driven'], lay['dof'])):
         Y[:, h, at + 3 * i] = qacc[:, dof] if wacc is None else wacc[:, i]

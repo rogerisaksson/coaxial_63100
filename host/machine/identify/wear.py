@@ -23,7 +23,7 @@ last service meets its band. The same rows off a robot's boards, its currents it
 import math
 from typing import Any
 
-from machine import libm
+from machine import blas, libm
 from machine.senses import borne
 from machine.identify import campaign, identified, robust, stance, sysid
 from machine.body import drives, mechatronics, peripherals
@@ -134,7 +134,7 @@ def windowing(w, ys, taus, dt):
     extra, hem_free = yield from _hemming(w, ys_id, dt, EVERY)
     under = {}
     y, tau = yield from sysid.rowing(lay, w['body'], ys_id, taus_id, dt, EVERY, extra, boxed=ringing, under=under)
-    hemmed = ((~hem_free).astype(int) @ w['hem_limb']) == 0
+    hemmed = blas.mm((~hem_free).astype(int), w['hem_limb']) == 0
     held = sysid.free(lay, ys_arr, EVERY, pad=pad) & hemmed
     # a leg on its sole alone: its drives' rows less what the floor's push turns them by (`stance`)
     stood = stance.stood(lay, ys_arr, sysid.STOP_DEG, EVERY, pad) & hemmed & ~held
@@ -147,12 +147,12 @@ def windowing(w, ys, taus, dt):
     movers, drive = w['D'].shape[1], np.tile(np.arange(n_d), n)
     if keep.any():
         nom = w['nominal_boxed'] if ringing else w['nominal']
-        pred = rows_ @ nom
+        pred = blas.mm(rows_, nom)
         fric = nom[lay['drive']:].copy()
         fric[0::3] = 0.0
-        sliding = rows_[:, lay['drive']:] @ fric
+        sliding = blas.mm(rows_[:, lay['drive']:], fric)
         A = np.zeros((n * n_d, movers + n_d))
-        A[:, :movers] = rows_ @ w['D']
+        A[:, :movers] = blas.mm(rows_, w['D'])
         # a stance row tells the loads and its drive's torque, no friction: a leg bearing the robot turns slowly one
         # way, its friction its torque's twin there; and it is a kind of its own to the filter (`step`), a drive's
         # rows past the swing's - weighed with them, their misfit blunted the swing's
@@ -208,12 +208,12 @@ def step(w, got):
         # each row weighed by Huber's rule against its drive's scale this window (`robust.fitted`'s, the filter's prior
         # its first rows): a window's few rows the model cannot place, on a drive that fitted to 0.02 N m the window
         # before, moved a load in the robot's left hand from 0.50 to 0.63 kg and named its elbow's torque an amp
-        prior, was, c, gate, side = np.linalg.inv(w['P']), w['z'], robust.huber(), np.ones(len(left)), None
+        prior, was, c, gate, side = blas.inv(w['P']), w['z'], robust.huber(), np.ones(len(left)), None
         groups = [np.flatnonzero(drive == k) for k in np.unique(drive)]
         for _ in range(regress.shape[1]):
-            w['P'] = np.linalg.inv(prior + np.einsum('ri,rj->ij', regress * gate[:, None], regress))
-            w['z'] = was + w['P'] @ (regress.T @ (gate * (left - regress @ was)))
-            r, s = left - regress @ w['z'], np.zeros(len(left))
+            w['P'] = blas.inv(prior + blas.einsum('ri,rj->ij', regress * gate[:, None], regress))
+            w['z'] = was + blas.mm(w['P'], blas.mm(regress.T, gate * (left - blas.mm(regress, was))))
+            r, s = left - blas.mm(regress, w['z']), np.zeros(len(left))
             for at in groups:
                 s[at] = robust.SPREAD * np.median(np.abs(r[at]))
             gate = np.where(s > 0.0, np.minimum(1.0, c * s / np.maximum(np.abs(r), np.finfo(float).tiny)), 1.0)
@@ -221,7 +221,7 @@ def step(w, got):
             if side is not None and np.array_equal(now, side):
                 break
             side = now
-        r = (left - regress @ w['z']) * sigma
+        r = (left - blas.mm(regress, w['z'])) * sigma
         w['read'] = np.bincount(drive, minlength=n_d)
         w['residual'] = np.sqrt(np.bincount(drive, r * r, minlength=n_d) / np.maximum(w['read'], 1))
     if 'zero' in got:
@@ -410,8 +410,8 @@ def torso_loading(w, ys, dt):
     b = body.m.body('torso').id
     k = lay['col'][b]
     A = Yb[:, :, k:k + 4].reshape(-1, 4)
-    left = (fb - Yb @ w['nominal']).reshape(-1)
-    theta, *_ = np.linalg.lstsq(A, left, rcond=None)
+    left = (fb - blas.mm(Yb, w['nominal'])).reshape(-1)
+    theta, *_ = blas.lstsq(A, left)
     mass = float(theta[0])
     where = tuple((theta[1:4] / mass).tolist()) if abs(mass) > HUNG_KG else (0.0, 0.0, 0.0)
     w['torso'] = (mass, where)

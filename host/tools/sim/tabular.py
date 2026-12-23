@@ -125,6 +125,7 @@ def read_rows(path, gpu=None):
 
 def fit_line(t, a, gpu=None):
     """(mean, p2p, slope_per_min, sd, detrended_sd) via vectorized dot products on `xp(gpu)`."""
+    from machine import blas
     mod = xp(gpu)
     tv = mod.asarray(t, dtype=mod.float64)
     av = mod.asarray(a, dtype=mod.float64)
@@ -133,11 +134,11 @@ def fit_line(t, a, gpu=None):
     tb = float(tv.mean())
     dt = tv - tb
     da = av - m
-    sxx = float(dt @ dt)
-    slope = float(dt @ da) / sxx if sxx > 0.0 else 0.0
+    sxx = float(blas.mm(dt, dt))
+    slope = float(blas.mm(dt, da)) / sxx if sxx > 0.0 else 0.0
     res = da - slope * dt
-    sd = math.sqrt(float(da @ da) / (n - 1))
-    rsd = math.sqrt(float(res @ res) / (n - 1))
+    sd = math.sqrt(float(blas.mm(da, da)) / (n - 1))
+    rsd = math.sqrt(float(blas.mm(res, res)) / (n - 1))
     p2p = float(av.max() - av.min())
     return m, p2p, slope * MINUTE_MS, sd, rsd
 

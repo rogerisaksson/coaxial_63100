@@ -93,12 +93,13 @@ def _on(w):
     robot. Judged by the robot's prop alone, a lie from the long side was held with its pelvis 0.18 m past the edge
     and its feet on the floor."""
     import numpy as np
+    from machine import blas
     m, d = w.world.model, w.world.data
     bed = m.geom('bed').id
     turn, half = d.geom_xmat[bed].reshape(3, 3), m.geom_size[bed]
     ends = [d.qpos[0:3]] + [d.xpos[m.body(n).id] for n in ('head', 'left_foot', 'right_foot')]
     over = all(abs(float(a)) <= float(h) for p in ends
-               for a, h in zip((turn.T @ (np.asarray(p, float) - d.geom_xpos[bed]))[0::2], half[0::2]))
+               for a, h in zip(blas.mm(turn.T, np.asarray(p, float) - d.geom_xpos[bed])[0::2], half[0::2]))
     # the robot's own by its body's root (a rug under the bed on its own body, on the floor, read as the
     # floor bearing the robot)
     mine, force, floor = m.body_rootid[m.geom_bodyid] == m.body_rootid[w.world.pelvis], np.zeros(6), 0.0

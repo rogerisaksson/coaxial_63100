@@ -31,6 +31,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from coaxial.model.blocks import numpy as np  # behind the OpenBLAS cap
+from machine import blas
 from machine.law import poise
 from tools.sim import mocap, normal, stunts
 from tools.sim.fbx import take
@@ -88,7 +89,7 @@ def welch(x, rate, n):
 
 def _pitch(v, ahead):
     """Rad a vector leans ahead of plumb."""
-    return np.arctan2((v * ahead).sum(1), v @ UP)
+    return np.arctan2((v * ahead).sum(1), blas.mm(v, UP))
 
 
 def soa(times, joints):
@@ -131,7 +132,7 @@ def soa(times, joints):
     shoulders = j['LeftArm'] - j['RightArm']
     thorax = _pitch(j['Neck'] - j['Spine'], ahead)
     head = _pitch(j['Head'] - j['Neck'], ahead)
-    out.update(iliac_roll=np.arcsin(np.clip(hips @ UP / np.linalg.norm(hips, axis=1), -1.0, 1.0)),
+    out.update(iliac_roll=np.arcsin(np.clip(blas.mm(hips, UP) / np.linalg.norm(hips, axis=1), -1.0, 1.0)),
                lumbar_pitch=_pitch(j['Spine'] - j['Hips'], ahead), thorax_pitch=thorax,
                thorax_yaw=np.arctan2((shoulders * ahead).sum(1), (shoulders * side).sum(1)),
                gleno_l_pitch=_pitch(j['LeftArm'] - j['LeftForeArm'], ahead), atlas_pitch=head - thorax)
@@ -142,10 +143,10 @@ def soa(times, joints):
     heading = np.unwrap(np.arctan2(going[:, 0], going[:, 2]))
     facing = np.arctan2(ahead[:, 0], ahead[:, 2])
     off = np.angle(np.mean(np.exp(1j * (heading - facing))))
-    out.update(t=t, travel_ahead=size * float(travel @ ahead.mean(0)), travel_side=size * float(travel @ side.mean(0)),
+    out.update(t=t, travel_ahead=size * float(blas.mm(travel, ahead.mean(0))), travel_side=size * float(blas.mm(travel, side.mean(0))),
                heading=heading, off=float(off), height=scale * float(mid[:, 1].mean() - floor))
     looped = t[-1] - t[0] <= normal.LOOP_S and all(
-        np.linalg.norm((p[0] - mid[0]) - (p[-1] - mid[-1])) < normal.LOOP_LEG * leg for p in j.values())
+        blas.norm((p[0] - mid[0]) - (p[-1] - mid[-1])) < normal.LOOP_LEG * leg for p in j.values())
     if looped:
         out.update({k: np.concatenate([v[:-1]] * 3) for k, v in out.items() if isinstance(v, np.ndarray) and k != 't'})
         out['t'] = t[0] + np.arange(3 * (len(t) - 1)) / rate
@@ -220,7 +221,7 @@ def _sidechain(soa_, lands):
     fits = []
     for tau in np.geomspace(*RELEASE_MS, 64):
         shape = 1.0 - np.exp(-ms / tau)
-        gain = float(rise @ shape / max(shape @ shape, 1e-12))
+        gain = float(blas.mm(rise, shape) / max(blas.mm(shape, shape), 1e-12))
         fits.append((float(((rise - gain * shape) ** 2).sum()), tau))
     return {'depth': float(env[nadir]), 'attack': 1e3 * nadir / rate * soa_['time'], 'release': min(fits)[1]}
 
@@ -254,7 +255,8 @@ def _path(soa_, clock):
     travels = math.hypot(soa_['travel_ahead'], soa_['travel_side']) > mocap.IN_PLACE_M
     return {'speed': 1e-3 * clock['stride-mm'] / clock['stride-s'], 'stride': clock['stride-mm'],
             'way': soa_['off'] if travels else 0.0,
-            'turning': float(np.polyfit(soa_['t'] * soa_['time'], soa_['heading'], 1)[0]) if travels else 0.0,
+            'turning': float(blas.lstsq(np.column_stack([soa_['t'] * soa_['time'], np.ones(len(soa_['t']))]), soa_['heading'])[0][0])
+                       if travels else 0.0,
             'height': soa_['height'],
             'clearance': float(np.median(lifts)) if lifts else math.nan}
 

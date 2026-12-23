@@ -90,14 +90,15 @@ def _balanced(m, d):
     """(the way the robot's pelvis faces, level; its centre of mass ahead of its feet's middle that way, m; how far over its
     left foot that is, 0 over the right)."""
     import numpy as np
+    from machine import blas
     pelvis = m.body('pelvis').id
     R = d.xmat[pelvis].reshape(3, 3)
     ahead = R[:, 2] * np.array([1.0, 0.0, 1.0])
-    ahead /= np.linalg.norm(ahead)
+    ahead /= blas.norm(ahead)
     lf, rf = d.xpos[m.body('left_foot').id], d.xpos[m.body('right_foot').id]
     feet, com = 0.5 * (lf + rf), d.subtree_com[m.body_rootid[pelvis]]
     across = np.array([ahead[2], 0.0, -ahead[0]])
-    return ahead, float((com - feet) @ ahead), float((com - rf) @ across / ((lf - rf) @ across))
+    return ahead, float(blas.mm(com - feet, ahead)), float(blas.mm(com - rf, across) / blas.mm(lf - rf, across))
 
 
 def _values(g, names):
@@ -162,16 +163,17 @@ def sat(m, d, seat, ahead):
     """The robot on the seat geom `seat` as test_chair_seated measures it: its pelvis's depth past the seat's front
     edge and its offset across, m; the seat's tilt and the trunk's from plumb, deg, and the trunk's lean along the
     robot's way `ahead` (+ forward); each hand on its thigh (1 a contact) and its gap to it, m."""
+    from machine import blas
     import test_chair_seated as judged
     from machine.body import figure
     gid = m.geom(seat).id
     frame = d.geom_xmat[gid].reshape(3, 3)
-    pel = frame.T @ (d.xpos[m.body('pelvis').id] - d.geom_xpos[gid])
+    pel = blas.mm(frame.T, d.xpos[m.body('pelvis').id] - d.geom_xpos[gid])
     up = d.xmat[m.body('torso').id].reshape(3, 3)[:, 1]
     hands = judged.hand_thigh_stats(m, d, figure)
     return 'seat depth %.3f aside %+.3f tilt %.2f trunk %.2f lean %+.3f hands L %d %.4f R %d %.4f' % (
         pel[2] + m.geom_size[gid][2], pel[0], math.degrees(math.acos(min(1.0, float(frame[1, 1])))),
-        math.degrees(math.acos(min(1.0, float(up[1])))), float(up @ ahead), hands['left'][0], hands['left'][1],
+        math.degrees(math.acos(min(1.0, float(up[1])))), float(blas.mm(up, ahead)), hands['left'][0], hands['left'][1],
         hands['right'][0], hands['right'][1])
 
 

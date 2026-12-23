@@ -32,6 +32,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from coaxial.model.blocks import numpy as np  # behind the OpenBLAS cap
+from machine import blas
 from machine.body import figure
 from machine.body.compile import G_M_S2 as G
 from machine.law import modal, poise, stride
@@ -106,7 +107,7 @@ def _centres():
         below = CHAIN.get(rest if side in ('left', 'right') else name)
         child = by.get((side + '_' + below) if below and side in ('left', 'right') else below) if below else None
         along = np.array(child[3], float) if child else None
-        f = float(np.array(com) @ along / (along @ along)) if along is not None else 0.0
+        f = float(blas.mm(np.array(com), along) / blas.mm(along, along)) if along is not None else 0.0
         out.append((fbx.bone(name), fbx.bone(child[0]) if child else None, share, f))
     return tuple(out)
 
@@ -186,7 +187,7 @@ def _stood(hips):
 def _frame(joints):
     """(left, ahead) of a skeleton on the floor, its hips' line at the first sample."""
     left = (joints['LeftUpLeg'][0] - joints['RightUpLeg'][0]) * FLAT
-    left = left / max(float(np.linalg.norm(left)), 1e-9)
+    left = left / max(float(blas.norm(left)), 1e-9)
     return left, np.cross(left, UP)
 
 
@@ -206,12 +207,12 @@ def measured(times, joints):
     n = max(1, int(round(tick * rate))) | 1
     v = np.gradient(_mean(flat, n), t, axis=0) if len(t) > 1 else np.zeros_like(flat)
     trunk = neck - hips
-    pitch = np.degrees(np.unwrap(np.arctan2(trunk @ fwd, trunk[:, 1])))
+    pitch = np.degrees(np.unwrap(np.arctan2(blas.mm(trunk, fwd), trunk[:, 1])))
     roll = np.degrees(np.arcsin(np.clip(line[:, 1] / np.maximum(np.linalg.norm(line, axis=1), 1e-9), -1.0, 1.0)))
-    heading = np.degrees(np.unwrap(np.arctan2(line @ fwd, line @ left)))
+    heading = np.degrees(np.unwrap(np.arctan2(blas.mm(line, fwd), blas.mm(line, left))))
     w = max(1, int(round(math.pi * tick * rate)))
     chord = hips[-1] - hips[0]
-    way = (hips - hips[0]) @ chord / max(float(chord @ chord), 1e-9)
+    way = blas.mm(hips - hips[0], chord) / max(float(blas.mm(chord, chord)), 1e-9)
     knees = [180.0 - angle(joints[s + 'UpLeg'] - joints[s + 'Leg'], joints[s + 'Foot'] - joints[s + 'Leg']) for s in SIDES]
     arms = [angle(joints[s + 'ForeArm'] - joints[s + 'Arm'], hips - neck) for s in SIDES]
     return {
@@ -219,7 +220,7 @@ def measured(times, joints):
         'drop': float(h[0] - h.min()) / leg,
         'rise': float(h.max() - h[0]) / leg,
         'ended': float(h[-1] - h[0]) / leg,
-        'travel': float((flat[-1] - flat[0]) @ fwd[[0, 2]]) / leg,
+        'travel': float(blas.mm(flat[-1] - flat[0], fwd[[0, 2]])) / leg,
         'speed': float(np.hypot(v[:, 0], v[:, 1]).max()) / math.sqrt(G * leg),
         'flight': float((low - _past_min(low, w)).max()) / leg,
         'lifted': float(max((feet[k, :, 1] - _past_min(feet[k, :, 1], w)).max() for k in (0, 1))) / leg,
@@ -231,7 +232,7 @@ def measured(times, joints):
         'turned': float(heading[-1] - heading[0]),
         'head': float(head[:, 1].min() - floor) / leg,
         'knee': float(max(k.max() for k in knees)),
-        'hips back': -float((hips[-1] - feet[:, -1].mean(axis=0)) @ fwd) / leg,
+        'hips back': -float(blas.mm(hips[-1] - feet[:, -1].mean(axis=0), fwd)) / leg,
         'arms': float(max(a.max() - a.min() for a in arms)),
         'leg': leg, 'seconds': float(t[-1] - t[0]),
     }
@@ -255,31 +256,31 @@ def modes(times, joints, fr):
     place = soles - _com(j)
     mid = 0.5 * (place[0] + place[1])
     trunk = neck - hips
-    pitch = np.arctan2(trunk @ along, trunk @ UP)
+    pitch = np.arctan2(blas.mm(trunk, along), blas.mm(trunk, UP))
     line = j['LeftUpLeg'] - j['RightUpLeg']
     arm = [j[s + 'ForeArm'] - j[s + 'Arm'] for s in SIDES]
-    swing = np.stack([np.arctan2(u @ along, -(u @ UP)) for u in arm])
+    swing = np.stack([np.arctan2(blas.mm(u, along), -blas.mm(u, UP)) for u in arm])
     fore = [j[s + 'Hand'] - j[s + 'ForeArm'] for s in SIDES]
     bend = np.stack([np.arccos(np.clip(
-        np.einsum('ti,ti->t', u, f) / np.maximum(np.linalg.norm(u, axis=1) * np.linalg.norm(f, axis=1), 1e-9),
+        blas.einsum('ti,ti->t', u, f) / np.maximum(np.linalg.norm(u, axis=1) * np.linalg.norm(f, axis=1), 1e-9),
         -1.0, 1.0)) for u, f in zip(arm, fore)])
     foot = [j[s + 'ToeBase'] - j[s + 'Foot'] for s in SIDES]
-    tilt = np.stack([np.arcsin(np.clip(f @ UP / np.maximum(np.linalg.norm(f, axis=1), 1e-9), -1.0, 1.0)) for f in foot])
+    tilt = np.stack([np.arcsin(np.clip(blas.mm(f, UP) / np.maximum(np.linalg.norm(f, axis=1), 1e-9), -1.0, 1.0)) for f in foot])
     out = np.zeros((len(t), modal.N))
     out[:, modal.AXIAL] = (leg - legs) * scale / (modal.AXIAL_M * fr[modal.HIPS_BY])
-    out[:, modal.LATERAL] = -(mid @ left) * scale / fr[modal.W0]
-    out[:, modal.SAGITTAL] = -(mid @ along) * scale / poise.HALF_M
-    out[:, modal.DRIVE] = 0.5 * ((place[1] - place[0]) @ along) * scale / stride.STRIDE_M
-    out[:, modal.LIFT] = ((place[0] - place[1]) @ UP) * scale / modal.CLEAR_M
-    out[:, modal.WIDTH] = 0.5 * ((place[0] - place[1]) @ left) * scale / fr[modal.W0] - 1.0
+    out[:, modal.LATERAL] = -blas.mm(mid, left) * scale / fr[modal.W0]
+    out[:, modal.SAGITTAL] = -blas.mm(mid, along) * scale / poise.HALF_M
+    out[:, modal.DRIVE] = 0.5 * blas.mm(place[1] - place[0], along) * scale / stride.STRIDE_M
+    out[:, modal.LIFT] = blas.mm(place[0] - place[1], UP) * scale / modal.CLEAR_M
+    out[:, modal.WIDTH] = 0.5 * blas.mm(place[0] - place[1], left) * scale / fr[modal.W0] - 1.0
     # the trunk's pitch the robot takes is the human's own, off its stand's: his rig stands with its
     # neck 3-6 deg behind its hips, and zeroed there the robot leant 5 deg past him and fell
     out[:, modal.PITCH] = (pitch - fr[modal.PITCH0][1]) / modal.PITCH_RAD
-    out[:, modal.LIST] = np.arctan2(line @ UP, line @ left) / modal.LIST_RAD
-    out[:, modal.TURN] = np.arctan2(line @ along, line @ left) / modal.TURN_RAD
+    out[:, modal.LIST] = np.arctan2(blas.mm(line, UP), blas.mm(line, left)) / modal.LIST_RAD
+    out[:, modal.TURN] = np.arctan2(blas.mm(line, along), blas.mm(line, left)) / modal.TURN_RAD
     arm_delta = swing - np.median(swing[:, stood], axis=1)[:, None]
-    out[:, modal.ARMS] = 0.5 * (modal.LIMBS @ arm_delta) / modal.ARM_RAD
-    out[:, modal.ROCK] = 0.5 * (modal.LIMBS @ (tilt - np.median(tilt[:, stood], axis=1)[:, None])) / stride.ROCK_RAD
+    out[:, modal.ARMS] = 0.5 * blas.mm(modal.LIMBS, arm_delta) / modal.ARM_RAD
+    out[:, modal.ROCK] = 0.5 * blas.mm(modal.LIMBS, tilt - np.median(tilt[:, stood], axis=1)[:, None]) / stride.ROCK_RAD
     out[:, modal.REACH] = 0.5 * arm_delta.sum(axis=0) / modal.ARM_RAD
     out[:, modal.ELBOWS] = 0.5 * (bend - np.median(bend[:, stood], axis=1)[:, None]).sum(axis=0) / modal.ARM_RAD
     return ((t - t[0]) * similar(leg, 'time')).astype(np.float32), out.astype(np.float32)

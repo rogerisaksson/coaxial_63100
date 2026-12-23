@@ -23,6 +23,7 @@ SINCE_S = 1.0
 def one(name):
     """{scene, went m, per estimate: drift m along the floor, in height, velocity's error p90 m/s}."""
     import numpy as np
+    from machine import blas
     from tools.sim import scenarios
     rows, last = [], [None]
 
@@ -37,11 +38,11 @@ def one(name):
     out = scenarios.ran(name, laid=laid)
     r = np.array(rows)
     line = {'scene': name, 'fell_at': out['fell_at'],
-            'went': round(float(np.linalg.norm(r[-1, [0, 2]] - r[0, [0, 2]])), 2)}
+            'went': round(float(blas.norm(r[-1, [0, 2]] - r[0, [0, 2]])), 2)}
     for k, who in ((6, 'estimate'), (12, 'inekf')):
         e = r[:, k:k + 3] - r[:, 0:3]
         e -= e[0]
-        line[who] = {'floor': round(float(np.linalg.norm(e[-1, [0, 2]])), 3), 'height': round(float(e[-1, 1]), 3),
+        line[who] = {'floor': round(float(blas.norm(e[-1, [0, 2]])), 3), 'height': round(float(e[-1, 1]), 3),
                      'speed': round(float(np.percentile(np.linalg.norm(r[:, k + 3:k + 6] - r[:, 3:6], axis=1), 90)), 3)}
     return line
 

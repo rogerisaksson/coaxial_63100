@@ -2,7 +2,7 @@
 import math
 from typing import Any
 
-from machine import libm
+from machine import blas, libm
 from machine.body import peripherals
 
 _sys = peripherals.identify()['sysid']
@@ -18,7 +18,7 @@ def read(Y):
 def misfit(Y, tau, theta):
     """(driven,) N m rms a drive over its rows read: `tau` less Y theta."""
     import numpy as np
-    left = tau - Y @ theta
+    left = tau - blas.mm(Y, theta)
     return np.sqrt((left * left).sum(axis=0) / np.maximum(read(Y), 1))
 
 
@@ -31,7 +31,7 @@ def base(lay, Y) -> dict[str, Any]:
     lands on the parent, the robot's pelvis's own first."""
     import numpy as np
     flat = Y.reshape(-1, Y.shape[-1])
-    gram = flat.T @ flat
+    gram = blas.mm(flat.T, flat)
     scale = np.sqrt(np.maximum(gram.diagonal(), 0.0))
     none = scale <= NONE * scale.max()
     scale[none] = 1.0
@@ -43,14 +43,14 @@ def base(lay, Y) -> dict[str, Any]:
         k = int(np.argmax(left >= (1.0 - TIE) * left.max()))
         if left[k] <= INDEPENDENT * INDEPENDENT:
             break
-        col = (gram[:, k] - chol @ chol[k]) / math.sqrt(left[k])
+        col = (gram[:, k] - blas.mm(chol, chol[k])) / math.sqrt(left[k])
         chol = np.column_stack([chol, col])
         left = np.maximum(left - col * col, 0.0)
         left[k] = 0.0
         ind.append(k)
     ind.sort()
     dep = [k for k in range(P) if k not in ind]
-    combo = np.linalg.solve(gram[np.ix_(ind, ind)], gram[np.ix_(ind, dep)])
+    combo = blas.solve(gram[np.ix_(ind, ind)], gram[np.ix_(ind, dep)])
     combo = combo * scale[dep][None, :] / scale[ind][:, None]
     combo[np.abs(combo) < 1e-9] = 0.0
     return {'ind': np.array(ind, int), 'dep': np.array(dep, int), 'K': combo,
@@ -59,7 +59,7 @@ def base(lay, Y) -> dict[str, Any]:
 
 def projected(b, theta):
     """A full theta as the base parameters have it."""
-    return theta[b['ind']] + b['K'] @ theta[b['dep']]
+    return theta[b['ind']] + blas.mm(b['K'], theta[b['dep']])
 
 
 def identify(b, Y, tau, min_condition=1e-9) -> dict[str, Any]:
@@ -72,10 +72,10 @@ def identify(b, Y, tau, min_condition=1e-9) -> dict[str, Any]:
     from machine.identify import robust
     ind, on = b['ind'], np.abs(Y).sum(axis=2) > 0.0
     A, target = Y[:, :, ind][on], tau[on]
-    G0 = A.T @ A
+    G0 = blas.mm(A.T, A)
     scale = np.sqrt(np.maximum(G0.diagonal(), 0.0))
     scale[scale == 0.0] = 1.0
-    singular = np.sqrt(np.maximum(np.linalg.eigvalsh(G0 / np.outer(scale, scale))[::-1], 0.0))
+    singular = np.sqrt(np.maximum(blas.eigh(G0 / np.outer(scale, scale))[0][::-1], 0.0))
     condition = float(singular[-1] / singular[0]) if singular[0] else 0.0
     if condition < min_condition:
         raise ValueError('this campaign cannot separate the base parameters - condition %.2e '
@@ -83,10 +83,10 @@ def identify(b, Y, tau, min_condition=1e-9) -> dict[str, Any]:
                          'its own' % (condition, min_condition))
     x, w = robust.fitted(A / scale, target, np.nonzero(on)[1])
     theta, weighed = x / scale, A / scale * np.sqrt(w)[:, None]
-    eig, v = np.linalg.eigh(weighed.T @ weighed)
+    eig, v = blas.eigh(blas.mm(weighed.T, weighed))
     singular, v = np.sqrt(np.maximum(eig[::-1], 0.0)), v[:, ::-1]
-    left, seen = tau - Y[:, :, ind] @ theta, read(Y)
-    spent = float((w * libm.sq(target - A @ theta)).sum())
+    left, seen = tau - blas.mm(Y[:, :, ind], theta), read(Y)
+    spent = float((w * libm.sq(target - blas.mm(A, theta))).sum())
     err = np.sqrt(spent / max(1, on.size - len(ind)) * (libm.sq(v / singular)).sum(axis=1)) / scale
     unc = err / np.maximum(np.abs(theta), 1e-12)
     return {'theta': theta, 'names': b['names'], 'uncertainty': unc, 'trusted': unc < TRUST,
@@ -108,7 +108,7 @@ def motor(t, q, tau, gear=1.0, hz=None):
     near = np.unique(np.clip(np.flatnonzero(np.diff(t) > 1.5 * dt)[:, None] + np.arange(-2, 4), 0, len(t) - 1))
     gaps = int(keep[near].sum())
     keep[near] = False
-    x, *_ = np.linalg.lstsq(A[keep], taus[keep], rcond=None)
-    left = taus[keep] - A[keep] @ x
+    x, *_ = blas.lstsq(A[keep], taus[keep])
+    left = taus[keep] - blas.mm(A[keep], x)
     return dict(zip(('J', 'b', 'f', 'gravity', 'offset'), map(float, x)),
                 residual=float(np.sqrt(np.mean(left * left))), rms=float(np.sqrt(np.mean(taus[keep] * taus[keep]))), gaps=gaps)

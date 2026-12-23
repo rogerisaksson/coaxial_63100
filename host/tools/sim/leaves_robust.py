@@ -176,6 +176,7 @@ def probe_robust_task(task, probe_one):
 def summarize_robust(robot_label, parts):
     """Aggregate R1..R5 worker outputs for `robot_label` into a unified robustness report."""
     import numpy as np
+    from machine import blas
     by_task = {p['task']: p for p in parts}
     bode = by_task['r1_bode']['bode']
     w0, wp, wn = by_task['r2_wob_0'], by_task['r2_wob_p'], by_task['r2_wob_n']
@@ -184,7 +185,7 @@ def summarize_robust(robot_label, parts):
     for w in (wp, wn):
         for row in w['q_trace']:
             if row[0] in base_q:
-                lyap = max(lyap, float(np.linalg.norm(np.array(row[1:]) - base_q[row[0]])) / 1e-4)
+                lyap = max(lyap, float(blas.norm(np.array(row[1:]) - base_q[row[0]])) / 1e-4)
     srs = [w0['sr_min'], wp['sr_min'], wn['sr_min']]
     fells = sum(w['fell'] is not None for w in (w0, wp, wn))
     sat_pct = max(w0['sat_pct'], wp['sat_pct'], wn['sat_pct'])

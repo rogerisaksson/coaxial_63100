@@ -33,6 +33,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from machine import blas
 from machine.law.impedance import LOW_M
 from machine.moves import leap
 from tools.sim.handover_row import summed
@@ -104,18 +105,18 @@ class _Log:
         rot, hips, tilt = np.asarray(fr[modal.ROT]).reshape(3, 3), np.asarray(y[modal.HIP]).reshape(2, 3), np.asarray(y[modal.TILT])
         spoke = np.stack([np.sin(tilt), 0.0 * tilt, np.cos(tilt)], axis=1)
         inward = np.stack([np.cos(tilt), 0.0 * tilt, -np.sin(tilt)], axis=1)
-        leg = (hips - soles) @ rot.T - modal.ANKLE_H * spoke + leap.MIDDLE * inward
+        leg = blas.mm(hips - soles, rot.T) - modal.ANKLE_H * spoke + leap.MIDDLE * inward
         # the ask's ZMP along the robot's way against each sole: -acc_along / omega^2 from its centre, less the sole's place
         om2 = modal.G / max(float(c[1]) - float(fr[modal.FLOOR]), LOW_M)
-        acc_along = float(np.asarray(a[modal.COM_ACC]) @ rot[0])
-        along = list(((soles - c) @ rot.T)[:, 0])
+        acc_along = float(blas.mm(np.asarray(a[modal.COM_ACC]), rot[0]))
+        along = list(blas.mm(soles - c, rot.T)[:, 0])
         return {'t': g['t'], 'ld': [float(x) / float(fr[modal.WEIGHT]) for x in g['loads']],
                 'knee': [math.degrees(float(d.qpos[q])) for q in self.knees], 'ank': [math.degrees(float(d.qpos[q])) for q in self.ankles],
                 'tilt': list(np.degrees(tilt)), 'heeled': list(np.degrees(np.asarray(a[modal.HEELED]))),
                 'hip': float(hips[:, 1].mean() - fr[modal.FLOOR]), 'hips': list(hips[:, 1] - fr[modal.FLOOR]), 'dip': list(a[modal.DIP]),
                 'zmp': [-acc_along / om2 - float(along[b]) for b in (0, 1)] + [acc_along], 'along': along,
                 'leg': list(np.linalg.norm(leg, axis=1)), 'vs': list(np.asarray(y[modal.VSOLE]).reshape(2, 3)[:, 1]),
-                'vcom': float(y[modal.VCOM][1]), 'vx': float(np.asarray(y[modal.VCOM]) @ rot[0]),
+                'vcom': float(y[modal.VCOM][1]), 'vx': float(blas.mm(np.asarray(y[modal.VCOM]), rot[0])),
                 'low': list(np.asarray(y[modal.LOWEST]) - fr[modal.FLOOR])}
 
     def _asked(self, g):
@@ -134,9 +135,9 @@ class _Log:
                 'begun': list(a[modal.BEGUN]), 'lead': list(a[modal.LEAD]), 'off': list(a[modal.SWINGS]),
                 'sw': [float(a[modal.SOLE_ACC][3 * b + 1]) for b in (0, 1)] + [float(a[modal.RAISE])]
                 + [math.degrees(float(a[modal.TIPPED][b])) for b in (0, 1)]
-                + list(np.asarray(a[modal.SOLE_ACC]).reshape(2, 3) @ rot[0]),
+                + list(blas.mm(np.asarray(a[modal.SOLE_ACC]).reshape(2, 3), rot[0])),
                 'qp': [float(x) / float(fr[modal.WEIGHT]) for x in np.asarray(got['bears'], float).ravel()[:2]]
-                + [float(np.linalg.norm(np.asarray(got.get('residual', 0.0), float))), float(np.max(np.asarray(got['over'], float)))],
+                + [float(blas.norm(np.asarray(got.get('residual', 0.0), float))), float(np.max(np.asarray(got['over'], float)))],
                 'bend': math.degrees(float(a[modal.BEND])), 'pre': list(np.degrees(np.asarray(a[modal.PREFOLD])))}
 
     def _torques(self, g):
@@ -153,7 +154,7 @@ class _Log:
         hq = np.asarray(y[modal.HQUAT])
         hup = np.array([2.0 * (hq[1] * hq[2] - hq[0] * hq[3]), 1.0 - 2.0 * (hq[1] * hq[1] + hq[3] * hq[3]), 2.0 * (hq[2] * hq[3] + hq[0] * hq[1])])
         return {'pitch': [math.degrees(float(modal.pitched(y, rot)[0])), math.degrees(float(g['a'][modal.WANT][0])),
-                          math.degrees(math.atan2(float(hup @ rot[0]), float(hup[1]))), math.degrees(float(modal.trunk_turns(y, rot)[0][1, 0]))]}
+                          math.degrees(math.atan2(float(blas.mm(hup, rot[0])), float(hup[1]))), math.degrees(float(modal.trunk_turns(y, rot)[0][1, 0]))]}
 
     def _driven(self, g, d):
         """Each ankle's leaf and its board's loop (gearbox.Boxes.step): the observed torque hat, the feed, the rotor drive,

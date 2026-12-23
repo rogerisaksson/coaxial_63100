@@ -56,6 +56,7 @@ def _truth(world, names, at):
     push in its own frame, then each joint by name): every contact's and joint stop's constraint force through its
     Jacobian, the robot's skin and stops - what the observer's residual reads, its model aside."""
     import numpy as np
+    from machine import blas
     mj, m, d = world._mj, world.model, world.data
     kinds = (mj.mjtConstraint.mjCNSTR_CONTACT_FRICTIONLESS, mj.mjtConstraint.mjCNSTR_CONTACT_PYRAMIDAL,
              mj.mjtConstraint.mjCNSTR_CONTACT_ELLIPTIC, mj.mjtConstraint.mjCNSTR_LIMIT_JOINT)
@@ -65,7 +66,7 @@ def _truth(world, names, at):
     root = next(j for j in range(m.njnt) if m.jnt_type[j] == mj.mjtJoint.mjJNT_FREE and m.body(m.jnt_bodyid[j]).name == 'pelvis')
     dof, out = int(m.jnt_dofadr[root]), np.zeros(5 + len(names))
     rot = d.xmat[m.jnt_bodyid[root]].reshape(3, 3)
-    out[:3], out[3:6] = qfrc[dof + 3:dof + 6], rot.T @ qfrc[dof:dof + 3]
+    out[:3], out[3:6] = qfrc[dof + 3:dof + 6], blas.mm(rot.T, qfrc[dof:dof + 3])
     for i, name in enumerate(names[1:], start=6):
         j = at.get(name)
         out[i] = qfrc[int(m.jnt_dofadr[j])] if j is not None else np.nan

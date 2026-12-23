@@ -50,26 +50,27 @@ class _Snaps:
 
     def take_snap(self, tag):
         """The robot now, kept as `tag`."""
+        from machine import blas
         from coaxial.model.blocks import numpy as np
         from machine.body.figure import JOINTS
         from machine.law import modal
         from machine.senses import edge
         g, d, skin = self.g, self.d, self.skin
         ahead = d.xmat[self.ids['pelvis']].reshape(3, 3)[:, 2] * np.array([1.0, 0.0, 1.0])
-        ahead /= np.linalg.norm(ahead)
+        ahead /= blas.norm(ahead)
         left = np.cross(np.array([0.0, 1.0, 0.0]), ahead)
         q = np.degrees(g['sense'][edge.Q])
         cmd = (g.get('played') or {}).get('cmd')
         touch = np.linalg.norm(g['sense'][edge.TOUCH].reshape(-1, 3), axis=1) / float(g['fr'][modal.WEIGHT])
         out: dict[str, Any] = {'tag': tag, 't': round(g['t'], 2), 'pelvis': self.body_tilt('pelvis'), 'torso': self.body_tilt('torso'),
-               'com': round(float((d.subtree_com[0] - d.xpos[self.ids['pelvis']]) @ left), 3),
+               'com': round(float(blas.mm(d.subtree_com[0] - d.xpos[self.ids['pelvis']], left)), 3),
                'seat': round(float(touch[skin['pelvis']]), 2)}
         for side, sign in (('left', 1.0), ('right', -1.0)):
             foot, fist = self.off_pelvis(side + '_foot'), self.off_pelvis(side + '_hand')
             out[side] = {j: [round(float(q[JOINTS.index(side + '_' + j)]), 1),
                              None if cmd is None else round(float(cmd[JOINTS.index(side + '_' + j)]), 1)] for j in LEG}
-            out[side]['foot'] = [round(float(foot @ ahead), 2), round(sign * float(foot @ left), 2)]
-            out[side]['fist'] = [round(float(fist @ ahead), 2), round(sign * float(fist @ left), 2)]
+            out[side]['foot'] = [round(float(blas.mm(foot, ahead)), 2), round(sign * float(blas.mm(foot, left)), 2)]
+            out[side]['fist'] = [round(float(blas.mm(fist, ahead)), 2), round(sign * float(blas.mm(fist, left)), 2)]
             out[side]['loads'] = [round(float(touch[skin[side + '_foot']] + touch[skin[side + '_toes']]), 2),
                                   round(float(touch[skin[side + '_hand']] + touch[skin[side + '_fingers']]), 2)]
         self.taken.append(out)

@@ -18,6 +18,8 @@ arithmetic.hold()
 
 import numpy as np
 
+from machine import blas
+
 #: The joints a line shows: the robot's left hip, left knee and spine.
 SHOWN = ('left_hip', 'left_knee', 'spine')
 
@@ -45,8 +47,8 @@ def _posed(g, m, d, driven):
     # (`stunts`'s)
     hips = d.xpos[m.body('right_thigh').id] - d.xpos[m.body('left_thigh').id]
     trunk = d.xpos[m.body('head').id] - d.xpos[m.body('pelvis').id]
-    roll = _arc(math.asin, float(hips[1]) / max(float(np.linalg.norm(hips)), 1e-9))
-    plumb = _arc(math.acos, float(trunk[1]) / max(float(np.linalg.norm(trunk)), 1e-9))
+    roll = _arc(math.asin, float(hips[1]) / max(float(blas.norm(hips)), 1e-9))
+    plumb = _arc(math.acos, float(trunk[1]) / max(float(blas.norm(trunk)), 1e-9))
     # the robot's joints' angle and its posture's target for each, deg (its driven joints' order, `wbc.Body`'s: no
     # passive spring)
     ask = g.get('ask', {})
@@ -151,14 +153,14 @@ def _framed(got, contacts, holds, way):
     world."""
     from machine.stack import chain
     z, al = np.asarray(got.get('borne', ()), float).reshape(-1, 3), got.get('al')
-    for i, c in sorted(enumerate(contacts), key=lambda ic: -float(np.linalg.norm(ic[1]['f'])))[:8]:
+    for i, c in sorted(enumerate(contacts), key=lambda ic: -float(blas.norm(ic[1]['f'])))[:8]:
         if i >= len(z):
             continue
         Q = chain.frame(*c['n'])
-        fl, zl, vn = Q @ np.asarray(c['f'], float), Q @ z[i], float(Q[0] @ np.asarray(c['v'], float))
+        fl, zl, vn = blas.mm(Q, np.asarray(c['f'], float)), blas.mm(Q, z[i]), float(blas.mm(Q[0], np.asarray(c['v'], float)))
         print('       frame  %-16s %s felt n %5.0f t %4.0f  step n %5.0f t %4.0f  a_n %+6.1f v_n %+.2f  way felt %+4.0f step %+4.0f' % (
             c['body'], 'held' if holds[i] else 'free', fl[0], np.hypot(fl[1], fl[2]), zl[0], np.hypot(zl[1], zl[2]),
-            float(al[3 * i]) if al is not None else math.nan, vn, float(np.asarray(c['f'], float) @ way), float(z[i] @ way)), flush=True)
+            float(al[3 * i]) if al is not None else math.nan, vn, float(blas.mm(np.asarray(c['f'], float), way)), float(blas.mm(z[i], way))), flush=True)
 
 
 def kinematics(snap, g, m, d, regime):
@@ -176,7 +178,7 @@ def kinematics(snap, g, m, d, regime):
     vel, acc = np.asarray(d.qvel[:3], float), np.asarray(d.qacc[:3], float)
     plan = np.asarray(got['qacc'], float)[:3] if 'qacc' in got else np.full(3, math.nan)
     print('       kin    pelvis along %+.3f up %+.3f m/s (told %+.2f) | base along plan %+5.2f world %+5.2f, up plan %+5.2f world %+5.2f m/s^2 | let %d' % (
-        float(vel @ way), float(vel[1]), float(g.get('ask', {}).get('twist', (0.0,))[0]), float(plan @ way), float(acc @ way),
+        float(blas.mm(vel, way)), float(vel[1]), float(g.get('ask', {}).get('twist', (0.0,))[0]), float(blas.mm(plan, way)), float(blas.mm(acc, way)),
         float(plan[1]), float(acc[1]), len(getattr(g['body'], 'chain_let', ()))), flush=True)
     driven = _driven(body['angles'])
     holds = _level1(g, got, contacts, driven)
@@ -186,7 +188,7 @@ def kinematics(snap, g, m, d, regime):
         if CARPAL <= int(c['patch']) < LET:
             slip, n = np.asarray(c['v'], float), np.asarray(c['n'], float)
             print('       kin    %-20s slip %.3f m/s along, %+.3f out' % (
-                c['body'], float(np.linalg.norm(slip - (slip @ n) * n)), float(slip @ n)), flush=True)
+                c['body'], float(blas.norm(slip - blas.mm(slip, n) * n)), float(blas.mm(slip, n))), flush=True)
 
 
 def _kept(b, load, warm, let, step):
@@ -212,7 +214,7 @@ def replayed(g, regime, flags):
     felt = {n: sum(float(c['f'][1]) for c, n2 in zip(contacts, names) if n2 == n) for n in set(names)}
     # each point's speed along the force it feels, m/s (+ out of what bears it), the robot's bodies' most
     Q = chain.frames(np.concatenate([np.asarray(c['n'], float) for c in contacts])) if len(contacts) else np.zeros((0, 3, 3))
-    vn = [float(Q[i, 0] @ (np.asarray(c['J'], float) @ sc['v'])) for i, c in enumerate(contacts)]
+    vn = [float(blas.mm(Q[i, 0], blas.mm(np.asarray(c['J'], float), sc['v']))) for i, c in enumerate(contacts)]
 
     def up(solved, nm):
         return sum(float(solved['borne'][i][1]) for i, n in enumerate(names) if n == nm)
@@ -300,7 +302,7 @@ class _Told:
         j, bodies = int(np.argmax(v)), {}
         for c in g.get('s', {}).get('contacts', ()):
             nm = _named(m, int(c.get('body', -1)))
-            bodies[nm] = bodies.get(nm, 0.0) + float(np.linalg.norm(c['f']))
+            bodies[nm] = bodies.get(nm, 0.0) + float(blas.norm(c['f']))
         top = ' '.join('%s:%.0f' % kv for kv in sorted(bodies.items(), key=lambda kv: -kv[1])[:3])
         print('%6.2f %-24s pel %+.2f %+.2f %+.2f fast %-14s %4.0f | %-40s | scale %.2f | passes %d unmet %d' % (
             g['t'], str(sprung.doing(g))[:24], d.qpos[0], d.qpos[1], d.qpos[2], m.joint(m.dof_jntid[6 + j]).name,

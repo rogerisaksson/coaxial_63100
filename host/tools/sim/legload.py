@@ -47,6 +47,7 @@ def carried(name, joint='knee'):
     """{name, axial, swing, lateral, torsion: [peak, s]} of one scenario, N and N m, either leg."""
     import mujoco
     import numpy as np
+    from machine import blas
     from tools.sim import scenarios
     peak = {k: [0.0, 0.0] for k in ('axial', 'swing', 'lateral', 'torsion')}
     series = {k: [] for k in peak}
@@ -65,7 +66,7 @@ def carried(name, joint='knee'):
             frame = d.xmat[b].reshape(3, 3)
             for key, axis, value in (('axial', 1, force), ('swing', 0, moment), ('lateral', 2, moment),
                                      ('torsion', 1, moment)):
-                v = abs(float(value @ frame[:, axis]))
+                v = abs(float(blas.mm(value, frame[:, axis])))
                 series[key].append((float(d.time), v))
                 if v > peak[key][0]:
                     peak[key] = [v, float(d.time)]
@@ -179,6 +180,7 @@ def ankle(name) -> dict[str, Any]:
     ankle's two torques through a scenario and what each of its two drives makes of them - the cranks' torques by
     virtual work through the rods (`linkage.crank`), either leg, either drive."""
     import numpy as np
+    from machine import blas
     from machine.body import linkage
     from tools.sim import scenarios
     rows = []
@@ -202,7 +204,7 @@ def ankle(name) -> dict[str, Any]:
         cr = [[linkage.crank('left_' + k, qp + dp, qr + dr) for dp, dr in ((h, 0.0), (-h, 0.0), (0.0, h), (0.0, -h))]
               for k in ('ankle', 'ankle_roll')]
         jac = np.array([[(c[0] - c[1]) / np.radians(2 * h), (c[2] - c[3]) / np.radians(2 * h)] for c in cr])
-        drive = np.linalg.solve(jac.T, np.array([tp, tr]))
+        drive = blas.solve(jac.T, np.array([tp, tr]))
         theta = np.array([linkage.crank('left_' + k, qp, qr) for k in ('ankle', 'ankle_roll')])
         if side in last and t > last[side][0]:
             speed = max(speed, float(np.max(np.abs(theta - last[side][1]))) / (t - last[side][0]))

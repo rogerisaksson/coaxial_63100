@@ -15,6 +15,7 @@ identify_stance.c's (`tools.cores.identify`), `under_py` and `stood_py` its twin
 """
 import math
 
+from machine import blas
 from machine.body import peripherals
 from machine.identify import campaign
 from machine.moves import leap
@@ -65,12 +66,12 @@ def under_py(lay, got, frames, out, only):
     xpos, xmat, axis, anchor = frames
     n_h = len(lay['hinge'])
     force = got[:, n_h:n_h + 3]
-    turn = np.einsum('nij,njc->nic', xmat[:, 0], got[:, n_h + 3:n_h + 6])
+    turn = blas.einsum('nij,njc->nic', xmat[:, 0], got[:, n_h + 3:n_h + 6])
     hinge = of(lay)['hinge']
     for i in np.flatnonzero((hinge >= 0) & np.asarray(only, bool)):
         h = hinge[i]
         arm = xpos[:, 0] - anchor[:, h]
-        out[:, i] = np.einsum('ni,nic->nc', axis[:, h], turn + np.cross(arm[:, :, None], force, axis=1))
+        out[:, i] = blas.einsum('ni,nic->nc', axis[:, h], turn + np.cross(arm[:, :, None], force, axis=1))
     return out
 
 
@@ -97,7 +98,7 @@ def stood_py(lay, ys_arr, hit, margin, every, span):
     clear = (cs[np.minimum(at + span + 1, len(off))] - cs[np.maximum(at - span, 0)]) == 0
     q = ys_arr[at, edge.Q]
     near = (q < laid_['lo'] + margin) | (q > laid_['hi'] - margin)
-    return clear & ~((near.astype(int) @ laid_['limb'].T.astype(int)) > 0)
+    return clear & ~(blas.mm(near.astype(int), laid_['limb'].T.astype(int)) > 0)
 
 
 def stood(lay, ys, stop_deg, every=1, pad=None):

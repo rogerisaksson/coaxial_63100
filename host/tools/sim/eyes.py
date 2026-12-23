@@ -17,6 +17,8 @@ import time
 
 import numpy as np
 
+from machine import blas
+
 #: A thing told within this of a prop is its.
 NEAR_M = 0.5
 #: How far round a point its voxels' column, and its things, are told, m.
@@ -73,7 +75,7 @@ def visible(props, eye, floor_m, ceil_m, far_m):
             continue
         kind, c, h, R = p[0], np.array(p[1], float), np.array(p[2], float), np.array(p[3], float).reshape(3, 3)
         near = registry.nearest(c[None], h[None], R[None], eye)[0]
-        if c[1] + h[1] > floor_m and c[1] - h[1] < ceil_m and np.linalg.norm(near - eye) <= far_m:
+        if c[1] + h[1] > floor_m and c[1] - h[1] < ceil_m and blas.norm(near - eye) <= far_m:
             out.append((kind, c, h, R))
     return out
 

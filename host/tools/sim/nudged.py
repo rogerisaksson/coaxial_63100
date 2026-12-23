@@ -17,6 +17,8 @@ import sys
 
 import numpy as np
 
+from machine import blas
+
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [HOST, os.path.join(HOST, 'tests')]
 
@@ -35,7 +37,7 @@ def nudge(x, ulps, rng):
 def told_matrix(H, A, b, act):
     """The normal matrix `H` of a solve: its spectrum's ends, and its least directions' largest entries; the rows
     held (`act`) and the null space they leave."""
-    w, v = np.linalg.eigh(H)
+    w, v = blas.eigh(H)
     print('  H %d x %d: eigenvalues %s ... %s' % (len(w), len(w), np.array2string(w[:6], precision=3),
                                                    np.array2string(w[-2:], precision=3)))
     for j in range(4):
@@ -43,11 +45,10 @@ def told_matrix(H, A, b, act):
         print('    least %d (%.3g): %s' % (j, w[j], ', '.join('%d:%+.2f' % (i, v[i, j]) for i in big)))
     if len(act):
         Aa = A[list(act)]
-        _u, sv, vt = np.linalg.svd(Aa)
-        null = vt[len(sv[sv > 1e-9 * sv[0]]):]
-        Hn = null @ H @ null.T if len(null) else np.zeros((0, 0))
+        null = blas.null(Aa, 1e-9).T
+        Hn = blas.mm(blas.mm(null, H), null.T) if len(null) else np.zeros((0, 0))
         print('  held %d rows; on their null space (%d) H spans %s' % (
-            len(act), len(null), np.array2string(np.linalg.eigvalsh(Hn)[:6], precision=3) if len(null) else '-'))
+            len(act), len(null), np.array2string(blas.eigh(Hn)[0][:6], precision=3) if len(null) else '-'))
 
 
 class _Beside:

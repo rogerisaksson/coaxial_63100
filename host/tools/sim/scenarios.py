@@ -22,6 +22,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from machine import blas
 from machine.world import floor as fl
 from machine.texts import takes
 from tools.sim import WOBBLE_RAD, stunts
@@ -184,7 +185,8 @@ class _Run:
         self.shrunk += int(sc < 1.0 - 1e-6)
         self.qacc_max = max(self.qacc_max, float(np.abs(got['qacc'][g['body'].act]).max()))
         for side in (0, 1):
-            sv = float(np.linalg.svd(gs['feet'][side]['J6'][:, self.leg_cols[side]], compute_uv=False).min())
+            leg = gs['feet'][side]['J6'][:, self.leg_cols[side]]
+            sv = math.sqrt(max(float(blas.eigh(blas.mm(leg.T, leg))[0][0]), 0.0))
             self.sigma_min = min(self.sigma_min, sv)
 
     def _touched(self, g):
@@ -200,7 +202,6 @@ class _Run:
 
     def note_pass(self):
         """The pass just stepped."""
-        import numpy as np
         from tools.sim import look
         s, d = self.s, self.world.data
         g = s['g']
@@ -210,7 +211,7 @@ class _Run:
         if s['fallen_at'] is not None and self.fell is None:
             self.fell = round(g['t'], 3)
         if self.fell is not None and self.hit is None and float(d.xpos[self.head][1]) < 0.25:
-            self.hit = float(np.linalg.norm(d.cvel[self.head][3:]))
+            self.hit = float(blas.norm(d.cvel[self.head][3:]))
         self.track.append((g['t'], *d.qpos[0:3].tolist(), *d.xpos[self.jerked].ravel().tolist()))
         if g['t'] - self.told_at >= 1.0 / look.RATE_HZ:
             self.told_at = g['t']
@@ -235,7 +236,7 @@ class _Run:
         return {'went': round(float(t[-1, 3] - t[0, 3]), 3), 'rose': round(float(t[-1, 2] - t[0, 2]), 3),
                 'rolled': round(abs(math.degrees(math.atan2(2.0 * (qw * qz + qx * qy),
                                                             math.hypot(1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qz - qw * qy))))), 1),
-                'speed': round(float(np.linalg.norm(t[-1, 1:4] - t[-51, 1:4]) / LAST_S), 3),
+                'speed': round(float(blas.norm(t[-1, 1:4] - t[-51, 1:4]) / LAST_S), 3),
                 'bore': {kd: round(v, 2) for kd, v in self.bore.items()}, 'ended': {kd: round(v) for kd, v in end.items()},
                 'touched': {kd: round(v) for kd, v in self.most.items() if kd not in ('floor', 'soles')},
                 'on_soles': round(sum(s['g']['loads']) / self.weight, 2), 'head_hit': self.hit,

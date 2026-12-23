@@ -33,16 +33,17 @@ def misread(lay, base, Y, tau, true, drive):
     """{total, own, bands, stages, along} of `drive`'s friction misread, relative to its own: what the world's
     model `true` (full theta) leaves of `tau`, each row's share of the least squares on the base parameters."""
     import numpy as np
+    from machine import blas
     from machine.identify import campaign, sysid
     ind, k, i = base['ind'], base['names'].index(drive + '.f'), lay['drives'].index(drive)
     Yi, theta = Y[:, :, ind], sysid.projected(base, true)
-    left = tau - Yi @ theta
-    G = np.einsum('ndp,ndq->pq', Yi, Yi)
-    row = np.linalg.solve(G, np.eye(len(ind))[k])
+    left = tau - blas.mm(Yi, theta)
+    G = blas.einsum('ndp,ndq->pq', Yi, Yi)
+    row = blas.solve(G, np.eye(len(ind))[k])
     inflation = float(row[k] * G[k, k])
     partner = {n: float(-row[j] * np.sqrt(G[j, j] / G[k, k]) / row[k]) for j, n in enumerate(base['names'])}
     partners = sorted(partner.items(), key=lambda kv: -abs(kv[1]) if kv[0] != drive + '.f' else 0.0)[:3]
-    each = np.einsum('ndp,p,nd->nd', Yi, row, left)
+    each = blas.einsum('ndp,p,nd->nd', Yi, row, left)
     share, own = each.sum(axis=1) / theta[k], each[:, i] / theta[k]
     speed = np.abs(Y[:, i, lay['names'].index(drive + '.b')]) / lay['stick'][i]
     sliding = np.sign(Y[:, i, lay['names'].index(drive + '.f')])
@@ -186,6 +187,7 @@ def hems(c, world, drive):
     """{laid: misread %} of `drive`'s friction, the campaign's rows laid with its hems integrated (the test's),
     integrated without the strikes' mask, and the world's own hems."""
     import numpy as np
+    from machine import blas
     import test_sysid as case
     from machine.body import mjcf
     from machine.identify import campaign, sysid
@@ -206,7 +208,7 @@ def hems(c, world, drive):
                         ('on the hems read whole', read['whole']), ('read shared', read['shared']),
                         ('world\'s', true), ('held still', still)):
         y, tau = laid.lay_rows(extra)
-        left = (tau - y @ sysid.truth(lay, m))[:, i][np.abs(y[:, i]).sum(axis=1) > 0.0]
+        left = (tau - blas.mm(y, sysid.truth(lay, m)))[:, i][np.abs(y[:, i]).sum(axis=1) > 0.0]
         off, worst, whose = laid.misread_by(y, tau, drive)
         out[name] = '%+.2f%% (worst %s %.1f%%; its rows %.3f N m rms on the world\'s model)' % (
             off, whose, worst, float(np.sqrt(np.mean(left ** 2))))
@@ -218,7 +220,7 @@ def hems(c, world, drive):
     for name, bad in (('hits', ~free), ('near stops', near_int.reshape(len(at), -1, 2).any(axis=2)),
                       ('near the world\'s stops', near.reshape(len(at), -1, 2).any(axis=2)),
                       ('hits and their decay', _struck(free, decay, case.EVERY * physics.STEP_S))):
-        keep = (bad.astype(int) @ lay['hem_limb']) == 0
+        keep = blas.mm(bad.astype(int), lay['hem_limb']) == 0
         y, tau = Yu * keep[:, :, None], tu * keep
         off, worst, whose = laid.misread_by(y, tau, drive)
         out['masked by ' + name] = '%+.2f%% (worst %s %.1f%%; %d of %d rows kept on %s)' % (
@@ -235,6 +237,7 @@ def sensitive(lay, body, ys, taus, integrated, m, drive, *, step=0.05):
     build's model gives as its pendulum's J or its m L moves `step` of itself, the other held."""
     import time
     import numpy as np
+    from machine import blas
     import test_sysid as case
     from machine.identify import campaign, sysid
     from machine.stack import wbc
@@ -256,11 +259,11 @@ def sensitive(lay, body, ys, taus, integrated, m, drive, *, step=0.05):
             twin.mj.mj_setConst(twin.m, twin.d)
             moved_hems, _free = sysid.done(campaign.hemming(lay, twin, ys, physics.STEP_S, case.EVERY))
             Yk, _tau = sysid.rows(lay, body, ys, taus, physics.STEP_S, case.EVERY, moved_hems)
-            cols.append((Yk - Y0) @ nominal / step)
+            cols.append(blas.mm(Yk - Y0, nominal) / step)
     base = sysid.base(lay, Y0)
     Ya = np.concatenate([Y0[:, :, base['ind']], np.stack(cols, axis=2) * (np.abs(Y0).sum(axis=2) > 0.0)[:, :, None]],
                         axis=2).reshape(-1, len(base['ind']) + len(cols))
-    got = np.linalg.lstsq(Ya, tau.reshape(-1), rcond=None)[0]
+    got = blas.lstsq(Ya, tau.reshape(-1))[0]
     theta = sysid.projected(base, sysid.truth(lay, m))
     err = (got[:len(theta)] - theta) / np.maximum(np.abs(theta), 1e-9)
     worst = max((abs(float(e)), n[:-2]) for e, n in zip(err, base['names']) if n.endswith('.f'))

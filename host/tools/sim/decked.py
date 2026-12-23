@@ -37,6 +37,7 @@ SPHERE, CAPSULE, CYLINDER, BOX, MESH = 2, 3, 5, 6, 7
 
 def lowest(sky):
     """The lowest point of the frame's shapes over the floor, m: each shape's own reach down as it is turned."""
+    from machine import blas
     model, data, low = sky.model, sky.data, math.inf
     for g in sky._mine:
         y, turn, size, shape = data.geom_xpos[g][1], data.geom_xmat[g], model.geom_size[g], int(model.geom_type[g])
@@ -52,7 +53,7 @@ def lowest(sky):
         elif shape == MESH:
             mesh = model.geom_dataid[g]
             first, count = model.mesh_vertadr[mesh], model.mesh_vertnum[mesh]
-            y += float((model.mesh_vert[first:first + count] @ row).min())
+            y += float(blas.mm(model.mesh_vert[first:first + count], row).min())
         else:
             raise ValueError('a shape of kind %d' % shape)
         low = min(low, y)

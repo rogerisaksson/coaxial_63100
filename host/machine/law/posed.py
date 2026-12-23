@@ -8,7 +8,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body import gait
 from machine.law import latent, poise
 from machine.law.modal import (ARM_RAD, ARMS, AXIAL, AXIAL_M, BEND, BEND_RATE, BORNE, CLEAR_M, ELBOWED, ELBOWS,
@@ -42,7 +42,7 @@ def posed(out, y, fr, a, said, turned, up, *, folds, still):
     is asked up, `folds` which soles' knees are asked a fold."""
     z, ref, rate, acc, kp, kd = said
     turn, spun = turned
-    wh = fr[ROT].reshape(3, 3) @ y[HSPIN]
+    wh = blas.mm(fr[ROT].reshape(3, 3), y[HSPIN])
     dwh = np.array([wh[LEFT] - spun[0, 1], wh[ALONG] - spun[1, 1], 0.0])
     dwh4 = libm.sq(dwh * dwh)
     spun = spun + 0.5 * still * (1.0 - PELVIS) * (dwh * dwh4 / (dwh4 + HSPIN_REG))[:, None]

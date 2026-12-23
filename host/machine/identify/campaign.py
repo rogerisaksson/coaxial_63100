@@ -11,7 +11,7 @@ drives' torques a step, on the world or on a robot of its build, its boards' cur
 """
 import math
 
-from machine import libm
+from machine import blas, libm
 from machine.body import drives, figure, gearbox, peripherals, peripherals_cfg as pcfg, terms
 from machine.senses import edge
 from machine.errors import MachineError
@@ -103,12 +103,12 @@ def _box(delta, rel, passed, wound_nm=WOUND_NM, rounding=gearbox.MESH_RAD_S):
     pos, neg = passed > wound_nm, passed < -wound_nm
     if pos.sum() < WOUND_ROWS or neg.sum() < WOUND_ROWS:
         design = np.column_stack([delta[wound], -np.sign(delta[wound]), rel[wound], np.tanh(rel[wound] / rounding)])
-        fit = np.linalg.lstsq(design, passed[wound], rcond=None)[0]
+        fit = blas.lstsq(design, passed[wound])[0]
         return float(fit[0]), float(fit[1] / fit[0]) if fit[0] > 0.0 else 0.0, float(fit[2]), float(fit[3]), 0.0
     m0 = 0.5 * (float(np.median(delta[pos])) + float(np.median(delta[neg])))
     design = np.column_stack([delta[wound], -np.sign(delta[wound] - m0), rel[wound],
                          np.tanh(rel[wound] / rounding), -np.ones(wound.sum())])
-    fit = np.linalg.lstsq(design, passed[wound], rcond=None)[0]
+    fit = blas.lstsq(design, passed[wound])[0]
     k = float(fit[0])
     return (k, float(fit[1]) / k if k > 0.0 else 0.0, float(fit[2]), float(fit[3]),
             float(fit[4]) / k if k > 0.0 else 0.0)
@@ -130,8 +130,7 @@ def _deadband(delta, rel, passed, wound_nm, rounding=gearbox.MESH_RAD_S):
     keep = high & (past * passed > 0.0)
     if keep.sum() < ROTOR_ROWS // 2 or keep.sum() < pcfg.DEADBAND_KEEP_SHARE * high.sum():
         return None
-    f = np.linalg.lstsq(np.column_stack([past[keep], rel[keep], np.tanh(rel[keep] / rounding)]),
-                        passed[keep], rcond=None)[0]
+    f = blas.lstsq(np.column_stack([past[keep], rel[keep], np.tanh(rel[keep] / rounding)]), passed[keep])[0]
     return float(f[0]), play, float(f[1]), float(f[2]), zero
 
 
@@ -142,10 +141,10 @@ def _rotor(inside, mean, second, least_nm):
     size = np.abs(mean)
     rows = inside & (size > ROTOR_NM)
     rows = (inside & (size > least_nm)) if rows.sum() < ROTOR_ROWS else rows
-    if rows.sum() < ROTOR_ROWS or not (mean[rows] @ second[rows]) > 0.0:
+    if rows.sum() < ROTOR_ROWS or not blas.mm(mean[rows], second[rows]) > 0.0:
         return None
     mr = mean[rows]
-    return float(mr @ mr / (mr @ second[rows]))
+    return float(blas.mm(mr, mr) / blas.mm(mr, second[rows]))
 
 
 def boxes(body, ys, taus, dt, armature, every=1):

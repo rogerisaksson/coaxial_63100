@@ -17,6 +17,7 @@ import os
 import tomllib
 from typing import Any
 
+from machine import blas
 from machine.body import mechatronics, peripherals
 from machine.errors import MachineError
 from machine.identify.campaign import STAGES
@@ -41,7 +42,7 @@ def links_of(lay, m, theta):
         mass, h = float(theta[10 * k]), theta[10 * k + 1:10 * k + 4]
         about = np.zeros((3, 3))
         about[np.triu_indices(3)] = theta[10 * k + 4:10 * k + 10] - shifted(mass, h)
-        eig, axes = np.linalg.eigh(about + np.triu(about, 1).T)
+        eig, axes = blas.eigh(about + np.triu(about, 1).T)
         ok = bool(mass > 0.0 and eig[0] > 0.0 and float(eig[0] + eig[1]) > float(eig[2]))
         out.append((b, mass, h / mass if mass > 0.0 else np.zeros(3), eig, axes, ok))
     return out
@@ -55,7 +56,7 @@ def _project_inertia(about, eig0):
     up = np.triu_indices(3)
     mat = np.zeros((3, 3))
     mat[up] = about
-    eig, axes = np.linalg.eigh(mat + np.triu(mat, 1).T)
+    eig, axes = blas.eigh(mat + np.triu(mat, 1).T)
     floor = KEPT * float(eig0[0])
     margin = KEPT * max(0.0, float(eig0[0] + eig0[1] - eig0[2]))
     eig = np.maximum(eig, floor)
@@ -63,7 +64,7 @@ def _project_inertia(about, eig0):
     if gap > 0.0:
         step = gap / 3.0
         eig = np.array([eig[0] + step, eig[1] + step, eig[2] - step])
-    return ((axes * eig) @ axes.T)[up]
+    return blas.mm(axes * eig, axes.T)[up]
 
 
 def _combine(lay, nominal, d_base, d_ten, share):
@@ -118,8 +119,8 @@ def _borne_out(part, off, Yh, drives):
     explain of `off` (a drive's misfit) to what it lays; None where it lays nothing there."""
     rp = pp = 0.0
     for k in drives:
-        r0, p = off(k), Yh[:, k] @ part
-        rp, pp = rp + float(r0 @ p), pp + float(p @ p)
+        r0, p = off(k), blas.mm(Yh[:, k], part)
+        rp, pp = rp + float(blas.mm(r0, p)), pp + float(blas.mm(p, p))
     return min(1.0, max(0.0, rp / pp)) if pp > 0.0 else None
 
 
@@ -148,11 +149,11 @@ def shares(lay, body, rows, ridge=RIDGE):
             if got is not None:
                 share[shared] = np.minimum(share[shared], got)
     for i, Yh, th in others:
-        judged(fits[i][0], mh_groups + dr_groups, Yh, lambda k: th[:, k] - Yh[:, k] @ nominal)
+        judged(fits[i][0], mh_groups + dr_groups, Yh, lambda k: th[:, k] - blas.mm(Yh[:, k], nominal))
     for i, (d_base, d_ten) in enumerate(fits):
         base_i = _combine(lay, nominal, d_base, np.zeros(P), share)
         for Yh, th in [(Yh, th) for of, Yh, th in others if of == i]:
-            res_i = th - Yh @ (nominal + base_i)
+            res_i = th - blas.mm(Yh, nominal + base_i)
             judged(d_ten, ten_groups, Yh, lambda k: res_i[:, k])
     return share
 
@@ -165,7 +166,7 @@ def _fit_parts(lay, body, Y, tau, ridge):
     nominal = truth(lay, body.m)
     n_b, n_d, P = len(lay['bodies']), len(lay['driven']), len(nominal)
     rows_ = Y.reshape(-1, P)
-    left = tau.reshape(-1) - rows_ @ nominal
+    left = tau.reshape(-1) - blas.mm(rows_, nominal)
     kinds = np.array(INERTIAL * n_b + FRICTION * n_d)
     unit = np.array([UNITS[k] for k in kinds])
     # D: column j moves parameter j by unit[j]; a link's (m, h) columns carry the linearised
@@ -176,12 +177,12 @@ def _fit_parts(lay, body, Y, tau, ridge):
         d[10 * k + 4:10 * k + 10, 10 * k:10 * k + 4] = following(
             float(nominal[10 * k]), nominal[10 * k + 1:10 * k + 4]).T
     d *= unit
-    g = d.T @ (rows_.T @ rows_) @ d
+    g = blas.mm(blas.mm(d.T, blas.mm(rows_.T, rows_)), d)
     base_cols = np.r_[(10 * np.arange(n_b)[:, None] + np.arange(4)).ravel(),
                       lay['drive'] + np.arange(3 * n_d)]
     lam = ridge * float(np.sqrt(np.diag(g)[base_cols].mean()))
     g += (lam * lam) * np.eye(P)
-    rhs = d.T @ (rows_.T @ left)
+    rhs = blas.mm(d.T, blas.mm(rows_.T, left))
     # No mass under KEPT of itself, no drive parameter under none: a bound met is held there
     # and the rest fitted again.
     low = np.where(kinds == 'm', -(1.0 - KEPT) * nominal / unit,
@@ -190,7 +191,7 @@ def _fit_parts(lay, body, Y, tau, ridge):
     z = np.zeros(P)
     for _ in range(P):
         free = np.flatnonzero(~held)
-        z[free] = np.linalg.solve(g[np.ix_(free, free)], rhs[free] - g[np.ix_(free, held)] @ z[held])
+        z[free] = blas.solve(g[np.ix_(free, free)], rhs[free] - blas.mm(g[np.ix_(free, held)], z[held]))
         under = (z < low) & ~held
         if not under.any():
             break
@@ -208,7 +209,7 @@ def _fit_parts(lay, body, Y, tau, ridge):
         ic0 = nominal[s + 4:s + 10] - shifted(m0, h0)
         mat0 = np.zeros((3, 3))
         mat0[up] = ic0
-        eig0 = np.linalg.eigvalsh(mat0 + np.triu(mat0, 1).T)
+        eig0 = blas.eigh(mat0 + np.triu(mat0, 1).T)[0]
         d_ten[s + 4:s + 10] = _project_inertia(ic0 + dz[s + 4:s + 10], eig0) - ic0
     return d_base, d_ten
 
@@ -263,7 +264,7 @@ def _refuse(m, links, drives_):
 def _turned(mj, axes):
     """The quaternion of a link's principal `axes`, columns, the third turned where they are no turn."""
     import numpy as np
-    if np.linalg.det(axes) < 0.0:
+    if blas.dot(np.cross(axes[:, 0], axes[:, 1]), axes[:, 2]) < 0.0:
         axes[:, 2] *= -1.0
     quat = np.zeros(4)
     mj.mju_mat2Quat(quat, axes.ravel())

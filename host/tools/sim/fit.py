@@ -140,20 +140,22 @@ def _frames(angles):
 
 def _shaped(shape, R, p):
     """A holder's `shape` in its frame's turn `R` at `p`: a ring a drum, any other a tube."""
+    from machine import blas
     if shape[0] == 'ring':
-        return ('drum', p + R @ np.array(shape[1]), R @ np.array(shape[2]), shape[3], shape[4])
-    return ('tube', p + R @ np.array(shape[1]), p + R @ np.array(shape[2]), shape[3])
+        return ('drum', p + blas.mm(R, np.array(shape[1])), blas.mm(R, np.array(shape[2])), shape[3], shape[4])
+    return ('tube', p + blas.mm(R, np.array(shape[1])), p + blas.mm(R, np.array(shape[2])), shape[3])
 
 
 def _drummed(put, fr):
     """The drives' stacks, each part its own drum (`drives.along`): the motor the drive's name."""
+    from machine import blas
     from coaxial.graphics import drums
     from machine.body import drives
     for name, parent, at, *_mesh in drums.drums():
         joint = name[len('drive_'):]
         axis, _half = drums.AXES[joint]
         R, p = fr[parent]
-        c, a = p + R @ np.array(at, float), R @ np.array(axis, float)
+        c, a = p + blas.mm(R, np.array(at, float)), blas.mm(R, np.array(axis, float))
         for part, radius, along, long in drives.along(joint):
             put({'board': 'inv_', 'motor': 'drive_', 'gear': 'gear_'}[part] + joint,
                 ('drum', c + a * along, a, radius, long / 2.0), parent)
@@ -161,9 +163,10 @@ def _drummed(put, fr):
 
 def _gimbals(put, fr):
     """The pelvis's boom and the hips' gimbals."""
+    from machine import blas
     from machine.body import skeleton
     rot, p = fr['pelvis']
-    boom = [p + rot @ np.array(q, float) for q in skeleton.BOOM[1]]
+    boom = [p + blas.mm(rot, np.array(q, float)) for q in skeleton.BOOM[1]]
     for k, (a, b) in enumerate(zip(boom, boom[1:])):
         put('bone_pelvis>pelvis' + '+' * k, ('tube', a, b, skeleton.BOOM[0]), 'pelvis')
     for side in ('left_', 'right_'):
@@ -171,9 +174,9 @@ def _gimbals(put, fr):
         for stage in ('hip_yaw', 'hip_roll'):
             rot, p = fr[side + stage]
             tubes, rings = skeleton.gimbal(stage)
-            on = [('tube', p + rot @ np.array((s * a[0],) + a[1:]), p + rot @ np.array(
-                (s * b[0],) + b[1:]), r) for a, b, r in tubes] + [
-                ('drum', p + rot @ np.array((s * c[0],) + c[1:]), rot @ np.eye(3)['xyz'.index(axis)],
+            on = [('tube', p + blas.mm(rot, np.array((s * a[0],) + a[1:])), p + blas.mm(rot, np.array(
+                (s * b[0],) + b[1:])), r) for a, b, r in tubes] + [
+                ('drum', p + blas.mm(rot, np.array((s * c[0],) + c[1:])), blas.mm(rot, np.eye(3)['xyz'.index(axis)]),
                  r, half) for c, axis, r, half in rings]
             for k, part in enumerate(on):
                 put('gimbal_' + side + stage + '+' * k, part, side + stage)
@@ -181,6 +184,7 @@ def _gimbals(put, fr):
 
 def _bones(put, fr):
     """The segments' carbon tubes, a hung one by its runs."""
+    from machine import blas
     from machine.body import figure, skeleton
     for seg in figure.SEGMENTS:
         if seg[1] is None or seg[1] in skeleton.TRUNK:
@@ -190,18 +194,19 @@ def _bones(put, fr):
             continue
         Rp, pp = fr[seg[1]]
         if seg[0].endswith('upper_arm'):
-            pp = pp + Rp @ np.array([0.0, GIRDLE_Y, 0.0])
+            pp = pp + blas.mm(Rp, np.array([0.0, GIRDLE_Y, 0.0]))
         name = 'bone_%s>%s' % (seg[1], seg[0])
         if bare in skeleton.HUNG:
             s = 1.0 if seg[1].startswith('left_') else -1.0
             for k, (a, b, r) in enumerate(skeleton.runs(bare, s)):
-                put(name + '+' * k, ('tube', pp + Rp @ np.array(a), pp + Rp @ np.array(b), r), seg[1])
+                put(name + '+' * k, ('tube', pp + blas.mm(Rp, np.array(a)), pp + blas.mm(Rp, np.array(b)), r), seg[1])
         else:
             put(name, ('tube', pp, fr[seg[0]][1], TUBE_R[bare]), seg[1])
 
 
 def _rod(put, fr, kind, joint, angles):
     """One joint's bent rod, from its crank's pin to its ball."""
+    from machine import blas
     from machine.body import drives, figure, linkage
     rod, side = linkage.RODS[kind][0], joint[:-len(kind)]
     seg = next(s for s in figure.SEGMENTS
@@ -211,17 +216,17 @@ def _rod(put, fr, kind, joint, angles):
     on = (drives.mount(joint) or (seg[1],))[0]
     if on == seg[0]:
         Rp, pp = fr[seg[0]]
-        hub = pp + Rp @ np.array([s * linkage.ROD_AT[kind][1], up, ahead])
+        hub = pp + blas.mm(Rp, np.array([s * linkage.ROD_AT[kind][1], up, ahead]))
         Rj, pj = fr[seg[1]]
-        ball = pj + Rj @ (np.array(seg[3], float) + np.array([s * x, by, bz]))
+        ball = pj + blas.mm(Rj, np.array(seg[3], float) + np.array([s * x, by, bz]))
     else:
         Rp, pp = fr[seg[1]]
-        hub = pp + Rp @ (np.array(seg[3], float)
+        hub = pp + blas.mm(Rp, np.array(seg[3], float)
                          + np.array([s * linkage.ROD_AT[kind][1], up, ahead]))
         Rj, pj = fr[seg[0]]
-        ball = pj + Rj @ np.array([s * x, by, bz])
+        ball = pj + blas.mm(Rj, np.array([s * x, by, bz]))
     t = t0 + linkage.crank(joint, *linkage.turns(joint, angles))
-    pin = hub + Rp @ np.array([0.0, -r * math.cos(t), r * math.sin(t)])
+    pin = hub + blas.mm(Rp, np.array([0.0, -r * math.cos(t), r * math.sin(t)]))
     bend = np.array(linkage.bent(kind, pin, ball, s * Rp[:, 0], s))
     put('rod_' + joint, ('tube', pin, bend, linkage.ROD_R), on)
     put('rod_' + joint + '+', ('tube', bend, ball, linkage.ROD_R), on)
@@ -229,10 +234,11 @@ def _rod(put, fr, kind, joint, angles):
 
 def _planar(put, fr, joint, angles):
     """One joint's four-bar: its rod, its crank and its horn."""
+    from machine import blas
     from machine.body import drives, linkage
     on = (drives.mount(joint) or ('pelvis',))[0]
     R, p = fr[on]
-    crank, horn, pin, ball = (p + R @ np.array(q) for q in linkage.four_bar(joint, angles))
+    crank, horn, pin, ball = (p + blas.mm(R, np.array(q)) for q in linkage.four_bar(joint, angles))
     put('rod_' + joint, ('tube', pin, ball, linkage.ROD_R), on)
     put('crank_' + joint, ('tube', crank, pin, linkage.PLATE_R), on)
     put('horn_' + joint, ('tube', horn, ball, linkage.PLATE_R), joint)
@@ -240,6 +246,7 @@ def _planar(put, fr, joint, angles):
 
 def _holders(put, fr):
     """The trunk's frame, each side's holders and the collars on its hung bones."""
+    from machine import blas
     from machine.body import skeleton
     for k, (frame, shape) in enumerate(skeleton.trunk()):
         put('frame_%s%s' % (frame, '+' * k), _shaped(shape, *fr[frame]), frame)
@@ -250,12 +257,13 @@ def _holders(put, fr):
             R, p = fr[side + seg]
             for k, (at, r, half) in enumerate(skeleton.collars(side, seg)):
                 put('collar_%s%s%s' % (side, skeleton.HUNG[seg][2][k][0], '+' * k),
-                    ('drum', p + R @ np.array(at), R[:, 0], r, half), side + seg)
+                    ('drum', p + blas.mm(R, np.array(at)), R[:, 0], r, half), side + seg)
 
 
 def parts(angles):
     """{name: ('drum', centre, axis, radius, half) | ('tube', a, b, radius)}, world, and the
     segment each rides."""
+    from machine import blas
     from machine.body import drives, linkage
     fr, out, rides = _frames(angles), {}, {}
 
@@ -269,7 +277,7 @@ def parts(angles):
             _rod(put, fr, kind, joint, angles)
     for joint, (seg, at, _kg, radius, faces) in drives.boards().items():
         R, p = fr[seg]
-        put('board_' + joint, ('drum', p + R @ np.array(at, float), R @ np.eye(3)['xyz'.index(faces)], radius,
+        put('board_' + joint, ('drum', p + blas.mm(R, np.array(at, float)), blas.mm(R, np.eye(3)['xyz'.index(faces)]), radius,
                                drives.tall(joint) / 2.0), seg)
     for joint in [j for kind in linkage.PLANAR for j in linkage.joints(kind)]:
         _planar(put, fr, joint, angles)
@@ -279,13 +287,14 @@ def parts(angles):
 
 def part_points(part, n=12):
     """Points over a part's surface or axis, and the radius they stand for."""
+    from machine import blas
     if part[0] == 'tube':
         _k, a, b, r = part
         return a + np.linspace(0.0, 1.0, n)[:, None] * (b - a), r
     _k, c, ax, r, half = part
     w = np.array([1.0, 0.0, 0.0]) if abs(ax[0]) < ALONG else np.array([0.0, 1.0, 0.0])
     u = np.cross(ax, w)
-    u /= np.linalg.norm(u)
+    u /= blas.norm(u)
     v = np.cross(ax, u)
     t = np.linspace(0.0, 2.0 * np.pi, 16, endpoint=False)
     ring = np.cos(t)[:, None] * u + np.sin(t)[:, None] * v
@@ -295,14 +304,15 @@ def part_points(part, n=12):
 
 def gap(points, part):
     """The least distance of `points` outside `part`, m: under 0 inside."""
+    from machine import blas
     if part[0] == 'tube':
         _k, a, b, r = part
         ab = b - a
-        t = np.clip(((points - a) @ ab) / max(ab @ ab, 1e-12), 0.0, 1.0)
+        t = np.clip(blas.mm(points - a, ab) / max(blas.mm(ab, ab), 1e-12), 0.0, 1.0)
         return float((np.linalg.norm(points - (a + t[:, None] * ab), axis=1) - r).min())
     _k, c, ax, r, half = part
     d = points - c
-    along = d @ ax
+    along = blas.mm(d, ax)
     radial = np.linalg.norm(d - along[:, None] * ax, axis=1)
     out_a, out_r = np.abs(along) - half, radial - r
     return float(np.where((out_a > 0) & (out_r > 0), np.hypot(out_a, out_r),
@@ -427,6 +437,7 @@ def drawn(dressed):
     """{joint: m}: each drum's, board's and rod's worst reach past the robot's drawn shell (`dressed`
     False) or past its clothes and its skin where they leave it bare, standing - its drives' covers
     (`drums.covers`) of both."""
+    from machine import blas
     from coaxial.graphics import gynoid
     from coaxial.graphics.shapes import excess, ringed
     from machine.body import figure
@@ -444,7 +455,7 @@ def drawn(dressed):
         points, radius = part_points(part)
         best = np.full(len(points), np.inf)
         for rings, turn, spot in worn:
-            best = np.minimum(best, excess((points - spot) @ turn, rings))
+            best = np.minimum(best, excess(blas.mm(points - spot, turn), rings))
         key = name.split('_', 1)[1] if name.startswith('drive_') else name
         out[key] = max(out.get(key, -1.0), float(best.max() + radius))
     return out

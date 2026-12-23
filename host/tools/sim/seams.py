@@ -31,6 +31,7 @@ def _sided(name):
 
 def seams():
     """{shell part: m}: each covered part's worst reach past the clothes over it, standing."""
+    from machine import blas
     from coaxial.graphics import gynoid
     from machine.body import figure
     stand = figure.stand()
@@ -45,11 +46,11 @@ def seams():
         if frame is None or name not in COVERED:
             continue
         turn, spot = frame
-        points = np.asarray(part[5][0]) @ turn.T + spot
+        points = blas.mm(np.asarray(part[5][0]), turn.T) + spot
         best = np.full(len(points), np.inf)
         for (side_c, kind), rings, turn_c, spot_c in worn:
             if kind in COVERED[name] and side_c in (None, side):
-                best = np.minimum(best, excess((points - spot_c) @ turn_c, rings))
+                best = np.minimum(best, excess(blas.mm(points - spot_c, turn_c), rings))
         if np.isfinite(best).any():
             out[name] = max(out.get(name, -1.0), float(best[np.isfinite(best)].max()))
     return out

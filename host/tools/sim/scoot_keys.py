@@ -107,8 +107,9 @@ class _Scoot:
 
     def close_leg(self):
         """The leg under way told: how far along it went, what it turned."""
+        from machine import blas
         leg = self.legs[-1]
-        leg[1:] = [round(float((self.pelvis_at() - leg[1]) @ self.ahead), 2), round(_turned(self.faces_deg(), leg[2]), 1)]
+        leg[1:] = [round(float(blas.mm(self.pelvis_at() - leg[1], self.ahead)), 2), round(_turned(self.faces_deg(), leg[2]), 1)]
 
     def next_keys(self):
         """The keys of the hold the robot is in, said as it begins."""
@@ -127,6 +128,7 @@ class _Scoot:
 
     def note_phase(self, state):
         """What the law's phase of `state` turned, how far it went along and how long it lasted, a pass on."""
+        from machine import blas
         from machine.process import worker
         law = self.law
         named = law.NAMED[int(state[law.PHASE])]
@@ -134,7 +136,7 @@ class _Scoot:
         now = self.faces_deg()
         got = self.by.setdefault(pair, [0.0, 0.0, 0.0])
         got[0] += _turned(now, self.was[0])
-        got[1] += float((self.pelvis_at() - self.was[1]) @ self.ahead)
+        got[1] += float(blas.mm(self.pelvis_at() - self.was[1], self.ahead))
         got[2] += worker.DT
         self.was = (now, self.pelvis_at())
 
@@ -172,6 +174,7 @@ def run(keys, at, python=False, trace=False, say=1.0, module='machine.moves.scoo
     its measures as a dict, each side's phase, the robot's heading's turn, pitch and loads a line every TRACE_S where
     `trace`."""
     import numpy as np
+    from machine import blas
     from machine.body.figure import JOINTS
     import importlib
     law = importlib.import_module(module)
@@ -199,8 +202,8 @@ def run(keys, at, python=False, trace=False, say=1.0, module='machine.moves.scoo
     scoot.close_leg()
     knees = np.asarray(scoot.rows, float)[:, [JOINTS.index(s_ + 'knee') for s_ in ('left_', 'right_')]]
     return {'keys': keys, 'at': at, 'fallen': s['fallen_at'], 'tipped': scoot.tipped, 'high': round(scoot.high, 3),
-            'along': round(float(went @ scoot.ahead), 2),
-            'across': round(float(went @ left), 2), 'turned': round(_turned(scoot.faces_deg(), scoot.h0), 1),
+            'along': round(float(blas.mm(went, scoot.ahead)), 2),
+            'across': round(float(blas.mm(went, left)), 2), 'turned': round(_turned(scoot.faces_deg(), scoot.h0), 1),
             'knee_lag': lag(knees[:, 0], knees[:, 1], ROW_S), **ranged(scoot.rows, RANGED),
             'legs': scoot.legs if len(scoot.legs) > 1 else None,
             'phases': {p: [round(v[0], 1), round(v[1], 2), round(v[2], 1)] for p, v in sorted(scoot.by.items())}}

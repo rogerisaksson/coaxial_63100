@@ -112,6 +112,7 @@ def stood(corners, height):
     """`corners` of a body stood upright, m: its longest side up, y, its feet - two, apart -
     down on the floor; across its wider side, its left +x; its toes ahead, +z; `height` tall -
     a file's unit is its maker's, 0.019 a mannequin's height. The body is turned, none of it mirrored."""
+    from machine import blas
     up, wide, deep = (int(k) for k in np.argsort(-np.ptp(corners, axis=0)))
     y = (corners[:, up] - corners[:, up].min()) / np.ptp(corners[:, up])
 
@@ -121,7 +122,7 @@ def stood(corners, height):
     y = y if raised[up] > 0.0 else 1.0 - y
     toes = corners[y < TOES, deep].mean() - corners[(y > ANKLES) & (y < 0.1), deep].mean()
     ahead = np.eye(3)[deep] * (1.0 if toes > 0.0 else -1.0)
-    out = corners @ np.stack([np.cross(raised, ahead), raised, ahead], 1)
+    out = blas.mm(corners, np.stack([np.cross(raised, ahead), raised, ahead], 1))
     out -= (np.median(out[:, 0]), out[:, 1].min(), np.median(out[:, 2]))
     return out * height / np.ptp(out[:, 1])
 

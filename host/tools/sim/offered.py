@@ -22,6 +22,7 @@ from typing import Any
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
 
+from machine import blas
 from machine.law.impedance import LOW_M
 from tools.sim.house import PROPPED
 
@@ -225,7 +226,7 @@ def rows(t0, t1):
         body = lambda name: m.body(name).id
         R, up = d.xmat[body('pelvis')].reshape(3, 3), np.array([0.0, 1.0, 0.0])
         ahead = R[:, 2] * np.array([1.0, 0.0, 1.0])
-        ahead /= np.linalg.norm(ahead)
+        ahead /= blas.norm(ahead)
         trunk = d.xmat[body('torso')].reshape(3, 3)[:, 1]
         feet = 0.5 * (d.xpos[body('left_foot')] + d.xpos[body('right_foot')])
         toes = 0.5 * (d.xpos[body('left_toes')] + d.xpos[body('right_toes')])
@@ -235,9 +236,9 @@ def rows(t0, t1):
         sides = lambda *ends: tuple(side + end for side in ('left', 'right') for end in ends)
         y, fr, a, tab = g['y'], g['fr'], g['a'], g['tab']
         rot = fr[modal.ROT].reshape(3, 3)
-        c, v = rot @ y[modal.COM], rot @ y[modal.VCOM]
+        c, v = blas.mm(rot, y[modal.COM]), blas.mm(rot, y[modal.VCOM])
         xi = c[:2] + v[:2] / math.sqrt(modal.G / max(float(c[2] - fr[modal.FLOOR]), LOW_M))
-        lo, hi = poise.boxes((y[modal.SOLE].reshape(2, 3) @ rot.T)[:, :2], a[modal.EDGE], y[modal.TILT])
+        lo, hi = poise.boxes(blas.mm(y[modal.SOLE].reshape(2, 3), rot.T)[:, :2], a[modal.EDGE], y[modal.TILT])
         stood = a[modal.STANCE]
         w = stood / max(float(stood[0] + stood[1]), poise.TINY)
         dt = worker.DT * g['every']
@@ -250,8 +251,8 @@ def rows(t0, t1):
         later = [(at, n) for at, n in g['labels'] if at > g['t']]
         nxt = min(later) if later else (math.inf, '-')
         print('ROW %.3f %s %.3f %+.1f %+.3f %+.3f %.2f %.2f %.2f %+.3f %+.3f %+.3f %.2f %.2f %s %.2f %.2f/%.2f %s %.3f %.2f' % (
-            g['t'], sprung.doing(g), float(d.qpos[1]), math.degrees(math.atan2(float(trunk @ ahead), float(trunk @ up))),
-            float((com - feet) @ ahead), float((toes - feet) @ ahead), part(*sides('_foot', '_toes')),
+            g['t'], sprung.doing(g), float(d.qpos[1]), math.degrees(math.atan2(float(blas.mm(trunk, ahead)), float(blas.mm(trunk, up)))),
+            float(blas.mm(com - feet, ahead)), float(blas.mm(toes - feet, ahead)), part(*sides('_foot', '_toes')),
             part('pelvis', *sides('_thigh')), part(*sides('_hand', '_fingers')), float(xi[0]),
             float(w[0] * lo[0, 0] + w[1] * lo[1, 0]), float(w[0] * hi[0, 0] + w[1] * hi[1, 0]), float(y[modal.PROP]),
             float(y[modal.PALMS].sum()), held_by, float(a[modal.NEED]), *(float(sw) for sw in a[modal.SWINGS]), nxt[1],

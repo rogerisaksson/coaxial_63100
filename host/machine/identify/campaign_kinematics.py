@@ -1,5 +1,5 @@
 """Kinematic chain, pendulum hem integration, and capsule self-contact masks for stand sysid."""
-from machine import libm
+from machine import blas, libm
 from machine.body import peripherals_cfg as pcfg
 from machine.senses import edge
 
@@ -18,9 +18,9 @@ def hem_anchor_py(m, lay, ys, dt, k):
     import numpy as np
     n, rot, b = len(ys) - 1, rotations, int(lay['bodies'][k])
     r = rot(ys[:n, edge.QUAT])
-    wv = np.einsum('nij,nj->ni', r, ys[:n, edge.GYRO])
-    al = np.einsum('nij,nj->ni', r, (ys[1:n + 1, edge.GYRO] - ys[:n, edge.GYRO]) / dt)
-    a = np.einsum('nij,nj->ni', rot(ys[1:n + 1, edge.QUAT]), ys[1:n + 1, edge.ACCEL])
+    wv = blas.einsum('nij,nj->ni', r, ys[:n, edge.GYRO])
+    al = blas.einsum('nij,nj->ni', r, (ys[1:n + 1, edge.GYRO] - ys[:n, edge.GYRO]) / dt)
+    a = blas.einsum('nij,nj->ni', rot(ys[1:n + 1, edge.QUAT]), ys[1:n + 1, edge.ACCEL])
     qd_all = ys[:n, edge.QD]
     qdd_all = (ys[1:n + 1, edge.QD] - qd_all) / dt
     chain, p = [], int(lay['parent'][k])
@@ -28,20 +28,20 @@ def hem_anchor_py(m, lay, ys, dt, k):
         chain.append(int(lay['bodies'][p]))
         p = int(lay['parent'][p])
     for link in reversed(chain):
-        dp = np.einsum('nij,j->ni', r, m.body_pos[link])
+        dp = blas.einsum('nij,j->ni', r, m.body_pos[link])
         a = a + np.cross(al, dp) + np.cross(wv, np.cross(wv, dp))
-        r = r @ rot(m.body_quat[link])
+        r = blas.mm(r, rot(m.body_quat[link]))
         first = int(m.body_jntadr[link])
         for j in range(first, first + int(m.body_jntnum[link])):
             ax, ji = m.jnt_axis[j], int(np.flatnonzero(lay['vadr'] == m.jnt_dofadr[j])[0])
             q, qd, qdd_j = ys[:n, edge.Q][:, ji], qd_all[:, ji:ji + 1], qdd_all[:, ji:ji + 1]
-            sw = np.einsum('nij,j->ni', r, ax)
+            sw = blas.einsum('nij,j->ni', r, ax)
             al, wv = al + sw * qdd_j + np.cross(wv, sw) * qd, wv + sw * qd
             c, s = libm.cos(0.5 * q), libm.sin(0.5 * q)
-            r = r @ rot(np.column_stack([c, s * ax[0], s * ax[1], s * ax[2]]))
-    dp = np.einsum('nij,j->ni', r, m.body_pos[b])
-    ap = np.einsum('nji,nj->ni', r, a + np.cross(al, dp) + np.cross(wv, np.cross(wv, dp)))
-    return ap, np.einsum('nji,nj->ni', r, wv), np.einsum('nji,nj->ni', r, al)
+            r = blas.mm(r, rot(np.column_stack([c, s * ax[0], s * ax[1], s * ax[2]])))
+    dp = blas.einsum('nij,j->ni', r, m.body_pos[b])
+    ap = blas.einsum('nji,nj->ni', r, a + np.cross(al, dp) + np.cross(wv, np.cross(wv, dp)))
+    return ap, blas.einsum('nji,nj->ni', r, wv), blas.einsum('nji,nj->ni', r, al)
 
 
 def _struck(hit, at):
@@ -152,18 +152,18 @@ def self_hit_py(lay, ys_arr, chunk=pcfg.SELF_HIT_CHUNK):
         for k in range(1, nb):
             p_idx = int(lay['parent'][k])
             Rp, pp = xmat[:, p_idx], xpos[:, p_idx]
-            rot, p = Rp @ b_rot[k], pp + np.einsum('nij,j->ni', Rp, b_pos[k])
+            rot, p = blas.mm(Rp, b_rot[k]), pp + blas.einsum('nij,j->ni', Rp, b_pos[k])
             for ji, ax, jp in jnts[k]:
                 q = ys[:, edge.Q][:, ji]
                 c, s = libm.cos(0.5 * q), libm.sin(0.5 * q)
                 dR = rotations(np.column_stack([c, s * ax[0], s * ax[1], s * ax[2]]))
                 if any(jp):
                     jp_a = np.array(jp)
-                    p = p + np.einsum('nij,j->ni', rot, jp_a) - np.einsum('nij,j->ni', rot @ dR, jp_a)
-                rot = rot @ dR
+                    p = p + blas.einsum('nij,j->ni', rot, jp_a) - blas.einsum('nij,j->ni', blas.mm(rot, dR), jp_a)
+                rot = blas.mm(rot, dR)
             xpos[:, k], xmat[:, k] = p, rot
-        pa = xpos[:, ck] + np.einsum('ncij,cj->nci', xmat[:, ck], ca)
-        pb = xpos[:, ck] + np.einsum('ncij,cj->nci', xmat[:, ck], cb)
+        pa = xpos[:, ck] + blas.einsum('ncij,cj->nci', xmat[:, ck], ca)
+        pb = xpos[:, ck] + blas.einsum('ncij,cj->nci', xmat[:, ck], cb)
         mid = 0.5 * (pa + pb)
         step_i, pair_i = np.nonzero(np.sum(libm.sq(mid[:, ia] - mid[:, ib]), axis=2) < reach_sq)
         if not len(step_i):
@@ -182,7 +182,7 @@ def self_hit_py(lay, ys_arr, chunk=pcfg.SELF_HIT_CHUNK):
         over = np.sum(libm.sq((p1 + s[:, None] * d1) - (p2 + t[:, None] * d2)), axis=1) < rad_sq[pair_i]
         hit = np.zeros((m, len(pr)), bool)
         hit[step_i[over], pair_i[over]] = True
-        out[start:start + m] = (hit.astype(int) @ pdrv_i) > 0
+        out[start:start + m] = blas.mm(hit.astype(int), pdrv_i) > 0
     return out
 
 
