@@ -16,9 +16,12 @@ from tools.dev.job_limit import bounded
 ADDRESS = ('127.0.0.1', 8791)
 broker.WHERE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             '.session.addr.test')
-#: How long a broker's address file, an attach's answer and a broker's exit are waited for by hand, s - in a relay's
-#: job what is left of its limit (`job_limit.bounded`).
-SERVED_S, ANSWER_S = 4.0, 1.0
+#: How long a broker's address file, an attach's answer, a broker's exit and its port given back are waited for by
+#: hand, s - in a relay's job what is left of its limit (`job_limit.bounded`).
+SERVED_S, ANSWER_S, STOP_S = 4.0, 1.0, 5.0
+#: The thread of the broker `served` started last: `stop` waits for its end - the address file it removes as it ends
+#: with it, which a broker served next in its place had written already.
+LAST = {}
 
 
 class Report:
@@ -68,38 +71,48 @@ class Fake:
 
 
 def served(fake, address=ADDRESS):
-    """Run a broker over `fake` in a thread, and hand back a stopper."""
-    box = {}
+    """Run a broker over `fake` in a thread, and hand back a stopper: begun again where its port was still the last
+    broker's, a bind refused, SERVED_S by hand at the most - the last broker's thread kept for `stop` (`LAST`)."""
+    box, failed = {}, []
 
     def run():
         # serve() blocks; the server object is reachable through the module
         # only while it lives, so the thread keeps it and the stopper waits.
-        broker.serve('FAKE', 115200, address, transport=fake, linger=0.0)
-
-    thread = threading.Thread(target=run, daemon=True)
-    thread.start()
+        try:
+            broker.serve('FAKE', 115200, address, transport=fake, linger=0.0)
+        except OSError as exc:
+            failed.append(exc)
 
     # Wait on the address file, not on a probe connection: serve() writes it
     # before it answers, and a probe that attached and closed would be the last
     # one out and take the broker down before the test began.
     waited = bounded(SERVED_S)
     until = time.monotonic() + waited          # up in milliseconds
-    while not broker.serving():
+    while True:
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        while not broker.serving() and thread.is_alive() and time.monotonic() < until:
+            time.sleep(0.02)
+        if broker.serving():
+            break
         if time.monotonic() >= until:
-            raise RuntimeError('the broker on %s:%d wrote no address file in the %.0f s waited' % (*address, waited))
-        time.sleep(0.02)
-    box['thread'] = thread
+            raise RuntimeError('the broker on %s:%d wrote no address file in the %.0f s waited%s'
+                               % (*address, waited, ': %s' % failed[-1] if failed else ''))
+        time.sleep(0.05)
+    box['thread'] = LAST['thread'] = thread
     return box
 
 
 def stop(address=ADDRESS):
-    """Wait until nothing answers, then clear the address file."""
-    for _ in range(200):
-        probe = broker.attach(address, timeout=0.4)
-        if probe is None:
-            break
-        probe.close()
-        time.sleep(0.02)
+    """Ask the broker at `address` to give its port back and wait until nothing answers (`broker.stand_down`), STOP_S
+    by hand at the most, then clear the address file. A look is not a use, and a broker only looked at stood on through
+    200 probes where it lingers 0 s: test_a_client_never_hands_the_line_back's answered the next test's clients, and on
+    Linux that test's own broker found its port taken. The broker's thread is waited for to its end, as it removes
+    its address file there."""
+    gave = broker.stand_down(address, wait=bounded(STOP_S))
+    thread = LAST.pop('thread', None)
+    if gave and thread is not None:
+        thread.join(bounded(STOP_S))
     try:
         os.remove(broker.WHERE)
     except OSError:
