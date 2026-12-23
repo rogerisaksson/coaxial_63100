@@ -1,26 +1,28 @@
 """The robot's build as sketched: a joint's mount holds its loads, turns its travel and keeps its hose."""
-import os
 import sys
 from typing import Any
 
-from machine.body.mechatronics import COAX
 from tools.dev.focus import chosen
+from views_built_kit import _told
 from views_kit import Report
 
-#: The build the sketches draw, each check in a process apart.
-BUILD = COAX
 
-
-def _told(code):
-    """What `code` prints last, as JSON, run in a process of its own on the build; {'failed': its fault} else."""
-    import json
-    import subprocess
-    host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    env = dict(os.environ, PYTHONPATH=host, COAXIAL_ROBOT=BUILD)
-    env.setdefault('OPENBLAS_NUM_THREADS', '1')
-    run = subprocess.run([sys.executable, '-X', 'utf8', '-c', 'import json; ' + code], cwd=host, capture_output=True,
-                         text=True, env=env)
-    return json.loads(run.stdout.strip().splitlines()[-1]) if run.returncode == 0 else {'failed': run.stderr[-400:]}
+def _check_prints(report, label, names_expr, rows_expr):
+    """Verify every piece in `names_expr` closes its shell, hangs <= NOISE_CM2 and fits on plates (`rows_expr`)."""
+    got: Any = _told('from tools.render import prints as p, solids as s; names = %s; '
+                     'told = {n: s.told(n) for n in names}; '
+                     'print(json.dumps({"n": len(names), "noise": s.NOISE_CM2, "told": told, '
+                     '"fit": p.fitted(%s)}))' % (names_expr, rows_expr))
+    told = got.get('told') or {}
+    noise = got.get('noise', 0.0)
+    over = {n: row['over'] for n, row in told.items() if row['over'] > noise}
+    open_ = {n: row['shell'] for n, row in told.items() if row['shell'] >= 0.9}
+    report.check('every %s print stands on its bed within 45 degrees and closes its shell' % label,
+                 'failed' not in got and len(told) == got.get('n', -1) and not over and not open_,
+                 got.get('failed') or {'over': over, 'open': open_})
+    fit: Any = got.get('fit') or {'over': ['none told']}
+    report.check('every %s print fits within the printer plates' % label,
+                 fit.get('over') == [] and fit.get('pieces', 0) > 0, fit)
 
 
 def test_the_shoulder_holds_turns_and_keeps_its_coil(report):
@@ -177,113 +179,6 @@ def test_the_trunk_reaches_its_travel_and_prints_standing(report):
                  (worn.get('laid') or 0) > 0 and worn.get('crossing') == 0, worn)
 
 
-def test_a_print_shaped_by_its_loads_stands_on_its_bed(report):
-    """The optimiser the prints are shaped with (`tools.render.topo`), on its own trial piece - a bracket held by
-    one end's face, pushed down at its other end's top edge: what the optimiser keeps is less than the room it
-    was given, carries the load within the printed polymer's allowable - the room all solid (`topo.whole`) no less
-    -, keeps every voxel told to stay, and hangs no voxel over the bed - each stands on one of the nine under it;
-    shaped extruded, as a load-bearing slab is,
-    it is a prism up its bed - each column's own voxels all kept or all gone, its pockets through -, it keeps
-    every voxel told to stay, and its outline is drawn smooth (`topo.outlined`)."""
-    told: Any = _told('import numpy as np; from tools.render import solids, topo; g = topo.shaped(topo.trial(), fresh=True); '
-                      'layers = g["solid"].transpose(1, 0, 2); c = dict(topo.trial(), extruded=True); '
-                      'e = topo.shaped(c, fresh=True); s, own = e["solid"], ~c["kept"]; '
-                      'pe = solids.printable(topo.faced(e, c)); '
-                      'sm = round(topo.surfaced_margin(g, topo.trial()), 3); '
-                      'print(json.dumps({"grams": g["grams"], "room": g["room"], "margin": g["margin"], '
-                      '"whole": topo.whole(topo.trial())["margin"], "pe": pe, "sm": sm, '
-                      '"lost": g["lost"], "hung": int((layers & ~topo.stood(layers)).sum()), '
-                      '"prism": bool((((s & own).any(axis=1) == (s | ~own).all(axis=1)) | ~own.any(axis=1)).all()), '
-                      '"extruded lost": e["lost"], "faces": len(topo.outlined(s, e["h"])), "margin x": e["margin"]}))')
-    report.check('what the optimiser keeps is less than its room and carries the load within the allowable, the '
-                 'room all solid no less',
-                 0.0 < (told.get('grams') or 0.0) < 0.6 * (told.get('room') or 0.0)
-                 and 1.0 <= (told.get('margin') or 0.0) <= (told.get('whole') or 0.0),
-                 told.get('failed') or (told.get('grams'), told.get('room'), told.get('margin'), told.get('whole')))
-    report.check('every voxel told to stay is kept, and none hangs over the bed',
-                 told.get('lost') == 0 and told.get('hung') == 0, (told.get('lost'), told.get('hung')))
-    pe: Any = told.get('pe') or {}
-    report.check('the trial cut free-form carries its loads smoothed, and cut extruded its CAD prism stays closed on '
-                 'a flat bed with <=45-deg overhangs',
-                 (told.get('sm') or 0.0) >= 1.0 and pe.get('over_cm2', 1.0) <= 0.05 and pe.get('worst_deg', 90.0) <= 45.0
-                 and pe.get('open', 1) == 0 and pe.get('bed_cm2', 0.0) >= 0.4, (pe, told.get('sm')))
-    report.check('extruded, it is a prism up its bed that carries the load, keeps what it was told to and is drawn smooth',
-                 bool(told.get('prism')) and told.get('extruded lost') == 0 and (told.get('faces') or 0) > 0
-                 and (told.get('margin x') or 0.0) >= 1.0,
-                 (told.get('prism'), told.get('extruded lost'), told.get('faces'), told.get('margin x')))
-
-
-def _check_rooms(report, label, exprs):
-    """Verify `exprs` {name: (module, expr)} carry their loads all solid (`topo.whole`) and, where cached, shaped."""
-    mods = ', '.join(sorted({mod for mod, _e in exprs.values()}))
-    items = ', '.join('%r: %s' % (k, e) for k, (_m, e) in exprs.items())
-    got: Any = _told('from tools.render import solids, topo, %s; out = {}\n'
-                     'for k, c in {%s}.items():\n'
-                     '    w = topo.whole(c)\n'
-                     '    s = topo.shaped(c) if topo.ready(c) else None\n'
-                     '    layers = s["solid"].transpose(1, 0, 2) if s else None\n'
-                     '    p = solids.printable(topo.faced(s, c)) if s else None\n'
-                     '    sm = round(topo.surfaced_margin(s, c), 3) if s else None\n'
-                     '    out[k] = {"whole": round(w["margin"], 3), "shaped": None if s is None else '
-                     '{"grams": round(float(s["grams"]), 1), "room": round(float(s["room"]), 1), '
-                     '"margin": round(float(s["margin"]), 3), "lost": int(s["lost"]), '
-                     '"hung": int((layers & ~topo.stood(layers)).sum()), "print": p, "surf_margin": sm}}\n'
-                     'print(json.dumps(out))' % (mods, items))
-    wholes = {k: (got.get(k) or {}).get('whole') or 0.0 for k in exprs}
-    report.check('%s carry their loads all solid at the margin' % label,
-                 'failed' not in got and min(wholes.values()) >= 1.0, got if 'failed' in got else wholes)
-    shaped = {k: got[k]['shaped'] for k in exprs if isinstance((got.get(k) or {}).get('shaped'), dict)}
-    if shaped:
-        report.check('cached %s weigh less than their rooms, hold, keep their seats and hang nothing' % label,
-                     all(0.0 < d['grams'] < d['room'] and d['margin'] >= 1.0 and d['lost'] == 0 and d['hung'] == 0
-                         for d in shaped.values()), shaped)
-        report.check('cached %s drawn as their CAD prisms stand closed on a flat bed within 45 deg and carry their '
-                     'loads' % label,
-                     all(d['print']['over_cm2'] <= 0.05 and d['print']['worst_deg'] <= 45.0
-                         and d['print']['open'] == 0 and d['print']['bed_cm2'] >= 8.0 and d['surf_margin'] >= 1.0
-                         for d in shaped.values()), shaped)
-
-
-def test_the_hood_room_carries_its_loads(report):
-    """The shoulder abduction hood's room (`shoulder_shaped`) carries its loads all solid and, where cached, shaped."""
-    _check_rooms(report, "the shoulder hood's room", {'hood': ('shoulder_shaped', 'shoulder_shaped.case()')})
-
-
-def test_the_trunk_and_hip_rooms_carry_their_loads(report):
-    """The trunk's and hip's rooms (`trunk_shaped`, `leg_shaped`) carry their loads all solid and, where cached, shaped."""
-    _check_rooms(report, "the trunk's and hip's rooms",
-                 {'trunk yoke': ('trunk_shaped', 'trunk_shaped.cases()["yoke"]'),
-                  'trunk lever': ('trunk_shaped', 'trunk_shaped.cases()["lever"]'),
-                  'hip yoke': ('leg_shaped', 'leg_shaped.cases()["yoke"]'),
-                  'hip block': ('leg_shaped', 'leg_shaped.cases()["block"]')})
-
-
-def test_the_thigh_and_knee_rooms_carry_their_loads(report):
-    """The thigh's and knee's rooms (`leg_shaped`) carry their loads all solid and, where cached, shaped."""
-    _check_rooms(report, "the thigh's and knee's rooms",
-                 {'thigh arm': ('leg_shaped', 'leg_shaped.cases()["thigh arm"]'),
-                  'thigh knuckle': ('leg_shaped', 'leg_shaped.cases()["thigh knuckle"]'),
-                  'stator clamp': ('leg_shaped', 'leg_shaped.cases()["stator clamp"]')})
-
-
-def _check_prints(report, label, names_expr, rows_expr):
-    """Verify every piece in `names_expr` closes its shell, hangs <= NOISE_CM2 and fits on plates (`rows_expr`)."""
-    got: Any = _told('from tools.render import prints as p, solids as s; names = %s; '
-                     'told = {n: s.told(n) for n in names}; '
-                     'print(json.dumps({"n": len(names), "noise": s.NOISE_CM2, "told": told, '
-                     '"fit": p.fitted(%s)}))' % (names_expr, rows_expr))
-    told = got.get('told') or {}
-    noise = got.get('noise', 0.0)
-    over = {n: row['over'] for n, row in told.items() if row['over'] > noise}
-    open_ = {n: row['shell'] for n, row in told.items() if row['shell'] >= 0.9}
-    report.check('every %s print stands on its bed within 45 degrees and closes its shell' % label,
-                 'failed' not in got and len(told) == got.get('n', -1) and not over and not open_,
-                 got.get('failed') or {'over': over, 'open': open_})
-    fit: Any = got.get('fit') or {'over': ['none told']}
-    report.check('every %s print fits within the printer plates' % label,
-                 fit.get('over') == [] and fit.get('pieces', 0) > 0, fit)
-
-
 def test_every_limb_print_stands_and_fits_a_plate(report):
     """Every printed PAHT-CF piece of the legs (`solids.STANDING`) closes its shell, stands <=45 deg and fits plates."""
     _check_prints(report, 'leg', 's.STANDING', 'p.PIECES')
@@ -300,11 +195,12 @@ def test_the_build_wears_symbolic_parts_clothes_and_neck_skin(report):
     report.check('neck skin, shoes, seat nets, sleeves and dress hold', bool(g.get('ok')), g.get('failed') or g)
 
 
-ROSTER = (test_the_shoulder_holds_turns_and_keeps_its_coil, test_the_neck_holds_clears_and_keeps_its_hose,
-          test_a_mount_is_sized_for_what_it_bore_not_for_a_peak, test_the_trunk_reaches_its_travel_and_prints_standing,
-          test_a_print_shaped_by_its_loads_stands_on_its_bed, test_the_hood_room_carries_its_loads,
-          test_the_trunk_and_hip_rooms_carry_their_loads, test_the_thigh_and_knee_rooms_carry_their_loads,
-          test_every_limb_print_stands_and_fits_a_plate, test_every_upper_print_stands_and_fits_a_plate,
+ROSTER = (test_the_shoulder_holds_turns_and_keeps_its_coil,
+          test_the_neck_holds_clears_and_keeps_its_hose,
+          test_a_mount_is_sized_for_what_it_bore_not_for_a_peak,
+          test_the_trunk_reaches_its_travel_and_prints_standing,
+          test_every_limb_print_stands_and_fits_a_plate,
+          test_every_upper_print_stands_and_fits_a_plate,
           test_the_build_wears_symbolic_parts_clothes_and_neck_skin)
 
 
@@ -314,7 +210,8 @@ def main(argv=None):
     for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)
-    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
+    print('\n%d passed, %d failed, %d skipped'
+          % (report.passed, report.failed, getattr(report, 'skipped', 0)))
     return 1 if report.failed else 0
 
 

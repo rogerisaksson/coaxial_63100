@@ -43,8 +43,8 @@ ON_ARM: dict[str, tuple[str, str]] = {
     s.VIEWS_FRONT: ("three checks of show_humanoid.py: 'exits 0 simulated' - its drawing's CAD kernel refuses (`_CAD`) -, "
                     "'raised nothing' and 'humanoid runs here for two frames and answers 0' (answered 64) - its law in C "
                     "at numpy_blas (`_BLAS`)", "cadquery's wheels for win_arm64, and the law in C on its own kernels"),
-    **dict.fromkeys((s.VIEWS_BUILT, s.VIEWS_CLOTHES, s.VIEWS_FACE, s.VIEWS_RIBBED, s.VIEWS_STUTTERS, s.VIEWS_TERMINAL),
-                    _CAD),
+    **dict.fromkeys((s.VIEWS_BUILT, s.VIEWS_CLOTHES, s.VIEWS_FACE, s.VIEWS_RIBBED, s.VIEWS_ROOMS, s.VIEWS_STUTTERS,
+                     s.VIEWS_TERMINAL), _CAD),
     **dict.fromkeys((s.MCP, s.STRUCTURE), _MCP),
     s.WBC: ("the process ends in an access violation in ntdll under numpy's OpenBLAS (numpy.linalg.inv, "
             "machine/stack/qp.py:147), x18 - the TEB's register - 0 in the main thread once tools.dev.focus is loaded "

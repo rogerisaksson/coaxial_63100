@@ -8,6 +8,7 @@ solve, and `shaped` caches under `.cache/topo` the first cut whose `stood` + `pr
 holds within PAHT-CF allowable and `ACROSS_SHARE` either way. `faced` draws an extruded cut as its CAD solid
 (`outlined`).
 """
+import itertools
 import math
 import os
 import sys
@@ -28,6 +29,10 @@ SHARP, EPS, HALF, LEVELS = 40.0, 1e-4, 0.5, (0.5, 0.4, 0.3, 0.2)
 #: (the knuckle's room 0.98 -> 0.74 from 3 to 2 mm voxels; a stator clamp's band 142 -> 247 MPa from 3 to 1.5), 3 to 6
 #: mm off it converges - a quarter of the piece at the least left to read (`fe_prints` reads its pieces so too).
 READ_OFF_MM = 3.0
+#: Where a room's grid is laid to be judged, voxels past the drawing's least corner along each axis: there, or half
+#: a voxel on - the eight places a room's verdict holds at (`whole` at each): a grid's place under a part moves its
+#: reading, the knuckle's 0.984 to 1.167 over 27 places a millimetre apart.
+PLACES = tuple(itertools.product((0.0, 0.5), repeat=3))
 
 
 def case(name, room, kept, held, loads, h, share, *, extruded=False, mounted=None):
@@ -76,10 +81,10 @@ def own_voxels(c, cells):
     return c['room'][at], (c['mounted'][at] if 'mounted' in c else np.zeros(len(cells)))
 
 
-def filled(drawing, way, h, fine=3):
+def filled(drawing, way, h, fine=3, place=PLACES[0]):
     """(room [across, up, deep], turn, corner, (x, y, z)): a print's `drawing` [(tri, colour)] filled to `h`-mm
     voxels on its bed - grown along `way`, its frame's rows across, up and deep (`turn`), its low corner there, mm:
-    the least of its corners -, and the voxels' middles in the drawing's frame, mm: the cells `fine` to a voxel's
+    the least of its corners, `place` voxels lower (`PLACES`) -, and the voxels' middles in the drawing's frame, mm: the cells `fine` to a voxel's
     side that its faces cross marked (`roomed.crossed`: a face's, however it is cut), the room round them flooded
     from outside, what the flood never reached the solid, a voxel solid where half its cells are."""
     import numpy as np
@@ -90,7 +95,7 @@ def filled(drawing, way, h, fine=3):
     turn = np.array((across / np.linalg.norm(across), up, np.cross(across / np.linalg.norm(across), up)))
     cell = h / fine
     tris = 1e3 * np.array([tri for tri, _c in drawing], float) @ turn.T
-    corner = tris.reshape(-1, 3).min(axis=0)
+    corner = tris.reshape(-1, 3).min(axis=0) - h * np.asarray(place, float)
     top = np.floor((tris.reshape(-1, 3).max(axis=0) - corner) / cell).astype(int) + fine
     faces = roomed.crossed(tris - corner + fine * cell, cell, tuple(fine * (-(-(top + 1 + fine) // fine))))
     labelled: Any = ndimage.label(~faces)
