@@ -180,12 +180,13 @@ def _asked_here(name, args):
 
 
 def _worded(name, words, needs, laid):
-    """A suite's jobs of its `words`' tests alone: one a word where it runs as shards, else one for all."""
+    """A suite's jobs of its `words`' tests alone: one a word where it runs as shards, else one for all - each named by
+    its words, so booked at what its own runs held (`bookings.learned`), not at the whole suite's."""
     # A word the suite asked with, its machines; any other may pick a test that starts an emulator: the most.
     most = 1 + max((needs[w] for w in words if w in needs), default=max(needs.values(), default=0))
     if name in SHARDED and len(words) > 1:
         return [laid('%s %s' % (name, w), [w], most) for w in words]
-    return [laid(name, list(words), most)]
+    return [laid('%s %s' % (name, ' '.join(words)), list(words), most)]
 
 
 def _sliced(name, slices, expected, cap, laid):
