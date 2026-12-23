@@ -40,6 +40,9 @@ HAND_MAGIC = 0x444E4148
 BLANK_UNIT = 247
 BOOT_BAUD = 10000000
 STATES = ('blank', 'held', 'assigned', 'erased', 'verified', 'sealed')
+#: The bootloader's own version this host was written beside (boot.h's BOOT_VERSION): from 1 a blank node
+#: sends no exception, so a segment's blank nodes are told apart at once; 0 or none told is one from before.
+BOOTLOADER = 1
 #: The states only a bootloader names once it gave a node its unit: an application's state is sealed.
 BEFORE_SEAL = ('assigned', 'erased', 'verified')
 #: How many times the missing chunks are re-sent before the node is named.
@@ -110,8 +113,9 @@ class BootControl(ABC):
     @abstractmethod
     def state(self) -> dict:
         """{'state', 'type', 'unit', 'position', 'held', 'of', 'valid', 'uid',
-        'image', 'flags'} - image is (bytes, crc) of what RAM holds verified,
-        (0, 0) for none; image and flags None from a node older than MINOR 19."""
+        'image', 'flags', 'boot'} - image is (bytes, crc) of what RAM holds verified,
+        (0, 0) for none; image and flags None from a node older than MINOR 19; boot the
+        bootloader's own version, None from a node older than MINOR 37."""
 
     @abstractmethod
     def stay(self) -> Any:
@@ -218,7 +222,7 @@ class Boot(Device, BootControl, device=protocol.DEVICE_BOOT):
         st_name = STATES[state] if 0 <= state < len(STATES) else ('unknown_%d' % state)
         return {'state': st_name, 'type': type_, 'unit': unit,
                 'position': position, 'held': held, 'of': of, 'valid': valid,
-                'uid': uid, 'image': image, 'flags': r.maybe('u8')}
+                'uid': uid, 'image': image, 'flags': r.maybe('u8'), 'boot': r.maybe('u8')}
 
     def stay(self):
         return self._ack(BootOp.STAY)

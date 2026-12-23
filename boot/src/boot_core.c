@@ -12,6 +12,8 @@
 #define CRC32_INIT      0xFFFFFFFFU
 /** A thumb address is odd. */
 #define THUMB_BIT       1U
+/** Bit 7 of a reply's function code says exception (Modbus Application Protocol 1.1b3, 7). */
+#define EXCEPTION_BIT   0x80U
 
 static struct
 {
@@ -573,6 +575,7 @@ static boot_answer_t h_boot_state(rd_t *in, wr_t *out)
   wr_u32(out, s.run_bytes);
   wr_u32(out, s.run_crc);
   wr_u8(out, s.flags);
+  wr_u8(out, (uint8_t)BOOT_VERSION);
   return BOOT_REPLY;
 }
 
@@ -710,6 +713,8 @@ void boot_hand_over(boot_hand_t *slot)
   }
   slot->magic = BOOT_HAND_MAGIC;
   slot->stay = 0U;
+  slot->boot = (uint8_t)BOOT_VERSION;
+  slot->told = BOOT_TOLD_MAGIC;
   slot->bytes = s.run_bytes;
   slot->crc = s.run_crc;
 }
@@ -732,6 +737,11 @@ bool boot_wants_go(void)
 bool boot_terminates(void)
 {
   return (s.flags & BOOT_FLAG_TERMINATE) != 0U;
+}
+
+bool boot_sends(const uint8_t *frame, size_t n)
+{
+  return (s.unit != BOOT_UNIT) || (n < 2U) || ((frame[1] & EXCEPTION_BIT) == 0U);
 }
 
 uint32_t boot_crc32(uint32_t crc, const uint8_t *data, size_t len)

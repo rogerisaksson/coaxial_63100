@@ -25,6 +25,7 @@ static cmd_status_t h_boot_state(rd_t *in, wr_t *out)
   wr_u32(out, id.image_bytes);
   wr_u32(out, id.image_crc);
   wr_u8(out, id.flags);
+  wr_u8(out, id.boot);
   return CMD_OK;
 }
 

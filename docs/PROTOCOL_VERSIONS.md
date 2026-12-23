@@ -41,6 +41,7 @@ appends; MAJOR breaks a codec.
 | 34 | device 14 AERO: a frame's core laid and stepped a pass |
 | 35 | device 13 op 2: the step with a sole swung, rounds or striding |
 | 36 | device 12 CTRL kind 11 Rate: a whole angle's rise over a pass |
+| 37 | device 11 `state` appends `u8 boot`, the bootloader's own version, the application's reply too; a blank node sends no exception (BOOT.md) |
 
 MAJOR 2: thermal nodes went per leg, indices repurposed.
 A host ignores fields past the last known.
@@ -50,10 +51,10 @@ A host ignores fields past the last known.
 | Revision | Defined once in | Moves when | A host learns it from |
 | --- | --- | --- | --- |
 | protocol MAJOR.MINOR | `cmd.h` `CMD_PROTO_*`; the host's mirror `protocol.PROTO` | MINOR: anything appended to the wire. MAJOR: anything else | the version record (0x41) |
-| firmware version | `version.h` `FW_VERSION_*`, in the image's header | with every protocol MINOR after 2.36; freely besides | the version record; the header |
+| firmware version | `version.h` `FW_VERSION_*`, in the image's header; `host/pyproject.toml`'s version is the firmware's | its MINOR with every protocol MINOR after 2.36, an appended field being an added capability; its PATCH for a fix that changes no interface | the version record; the header |
 | calibration record | `board_cal.c` `CAL_VERSION` | a parameter appended; ids never reused | device 3 op 0 |
 | board type | `BOOT_BOARD`, in the image's header | another board | device 11 `state`; a bootloader refuses another type's image |
-| bootloader | none of its own: device 11's ops are in the map | with the protocol | not told (open) |
+| bootloader | `boot.h` `BOOT_VERSION`; the host's mirror `boot.BOOTLOADER` | what a bootloader does or tells changes | device 11 `state` (MINOR 37), the bootloader's and, handed over in the slot, the application's; 0 or none from one before |
 | image | size and CRC-32 | every build | device 11 `state` (MINOR 19) |
 
 The rule: within a MAJOR every function code, device number, op and record
@@ -67,7 +68,8 @@ one line before anything is sent (`AbsentError`, `coaxial/comm/since.py`).
 (codes and devices of `cmd.h`, each op's name and the widths its handler reads
 and writes, the record's parameters) and keeps one a MINOR in
 `host/tools/dev/wire_maps/`, 2.19 to 2.36 read off the commit before each
-MINOR's successor. `--check`, the pre-commit's rule on any commit that touches
+MINOR's successor, each later one laid with its MINOR. `--check`, the
+pre-commit's rule on any commit that touches
 `comms/` or `boot/`, and `test_board_image.py` refuse: a wire that is not the
 kept map of the MINOR `cmd.h` states (move the MINOR, `--write`); anything an
 older kept map had that no longer begins as it did (move the MAJOR); a
@@ -81,7 +83,7 @@ to this table's last row. A host speaks to a board of the host's MAJOR from
 MINOR 19 on (`coaxial.devices.baselines.OLDEST`): from 19 the application
 names the image it runs, and one that cannot is neither compared nor verified.
 No number was reused and no request or reply stopped beginning as it did
-between 2.19 and 2.36, by the kept maps. Which image a board holds and what an
+between 2.19 and 2.37, by the kept maps. Which image a board holds and what an
 open does about it: docs/BOOT.md.
 
 `test_protocol_doc.py` holds PROTOCOL.md's op tables to the handlers.

@@ -78,6 +78,7 @@ board_identity_t Board_Identity(void)
   id.unit = modbus_map_unit_id();
   id.position = id.assigned ? boot_hand.position : 0U;
   id.flags = id.assigned ? boot_hand.flags : 0U;
+  id.boot = (id.assigned && (boot_hand.told == BOOT_TOLD_MAGIC)) ? boot_hand.boot : 0U;
   id.image_bytes = id.assigned ? boot_hand.bytes : 0U;
   id.image_crc = id.assigned ? boot_hand.crc : 0U;
   return id;

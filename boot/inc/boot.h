@@ -16,6 +16,10 @@ extern "C" {
 #define DEVICE_BOOT          11U
 #define BOOT_UNIT            247U
 
+/** This bootloader's own version, told in `state` and handed to the application: 1 sends no exception
+    from the blank unit and tells this number; 0 reads as a bootloader from before either. */
+#define BOOT_VERSION         1U
+
 /** A chunk of image: 224 bytes is seven flash words, and with the frame
     around it 232 bytes on the wire, inside the 253 a PDU allows. */
 #define BOOT_CHUNK_BYTES     224U
@@ -87,6 +91,7 @@ typedef struct
 #define BOOT_HAND_BYTES      32U
 #define BOOT_HAND_MAGIC      0x444E4148U   /**< 'HAND' */
 #define BOOT_STAY_MAGIC      0x59415453U   /**< 'STAY' */
+#define BOOT_TOLD_MAGIC      0x444C4F54U   /**< 'TOLD': the slot's `boot` was written by a bootloader */
 
 typedef struct
 {
@@ -95,9 +100,11 @@ typedef struct
   uint8_t  unit;       /**< 0: nobody assigned one, the application keeps its own */
   uint8_t  position;
   uint8_t  flags;
-  uint8_t  reserved;
+  uint8_t  boot;       /**< the bootloader's BOOT_VERSION; 0 from one that told none */
   uint32_t bytes;      /**< the image the bootloader verified and ran: its size */
   uint32_t crc;        /**< and its CRC-32 - what a warm reset checks RAM against */
+  uint32_t told;       /**< BOOT_TOLD_MAGIC where `boot` holds a version: an older bootloader wrote
+                            neither, and its `boot` is what RAM held */
 } boot_hand_t;
 
 _Static_assert(sizeof(boot_hand_t) <= BOOT_HAND_BYTES, "the handover slot is 32 bytes");
@@ -113,7 +120,7 @@ _Static_assert(sizeof(boot_hand_t) <= BOOT_HAND_BYTES, "the handover slot is 32 
 #define BOOT_OP_RECORD    7U   /**< u16 offset, bytes -> u8 took */
 #define BOOT_OP_SEAL      8U   /**< [u8 flags] -> u8 took */
 #define BOOT_OP_GO        9U   /**< u32 session -> none; broadcast */
-#define BOOT_OP_STATE     10U  /**< -> u8 state, u8 type, u8 unit, u8 position, u32 chunks_held, u32 chunks_of, u8 app_valid, u8 x12 uid, u32 image_bytes, u32 image_crc, u8 flags */
+#define BOOT_OP_STATE     10U  /**< -> u8 state, u8 type, u8 unit, u8 position, u32 chunks_held, u32 chunks_of, u8 app_valid, u8 x12 uid, u32 image_bytes, u32 image_crc, u8 flags, u8 boot */
 #define BOOT_OP_DUMP      11U  /**< u16 offset -> u16 offset, bytes */
 #define BOOT_OP_STAY      12U  /**< -> u8 took; the application: back to the bootloader */
 
@@ -193,6 +200,11 @@ boot_state_t boot_state(void);
 uint8_t      boot_unit(void);             /**< BOOT_UNIT until assigned */
 bool         boot_wants_go(void);         /**< a go for a sealed node */
 bool         boot_terminates(void);       /**< assign's flag bit 0 */
+
+/** Whether this node sends the reply `frame` of `n` bytes: every frame but an exception from the blank
+    unit. Every blank node on a segment answers at 247 and hears another's answer as a request; answered
+    with an exception, that exception is a request in turn, and two blank nodes never fall silent. */
+bool         boot_sends(const uint8_t *frame, size_t n);
 
 /** CRC-32, IEEE, as every host library computes it. */
 uint32_t boot_crc32(uint32_t crc, const uint8_t *data, size_t len);

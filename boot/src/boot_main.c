@@ -414,7 +414,7 @@ static void rtu_poll(uint32_t i)
   }
   const size_t n = mb_rtu_service(rtu, ticks(), &reply);
 
-  if (n != 0U)
+  if ((n != 0U) && boot_sends(reply, n))
   {
     usart_send(u, reply, n);
     if (i < 2U)

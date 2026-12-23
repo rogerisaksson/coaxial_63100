@@ -79,11 +79,13 @@ class Master:
         self.persist = persist
         self.unknown = []
 
-    def run(self):
-        """Every node through to go; returns {unit: state}."""
+    def run(self, nodes=None):
+        """Every node through to go - `nodes` those a search already found (`enumerate_blank`), searched for
+        here where none are given; returns {unit: its state sealed, read before the jump}: a node gone to
+        its application answers no bootloader's rate."""
         blank = self.segment.blank()
         blank.hold(self.session)
-        nodes = enumerate_blank(blank)
+        nodes = enumerate_blank(blank) if nodes is None else nodes
         assigned = {}
         for node in nodes:
             row = self.table.get(node['uid'])
@@ -116,7 +118,6 @@ class Master:
             for at in range(0, len(record), CHUNK):
                 node.record(at, record[at:at + CHUNK])
             node.seal(self.persist)
+            states[unit] = node.state()
         blank.go(self.session)
-        for unit in assigned:
-            states[unit] = self.segment.at(unit).state()
         return states

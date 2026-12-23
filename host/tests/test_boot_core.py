@@ -31,6 +31,8 @@ UNIT_BLANK = 247
 HOLD, WHO, ASSIGN, ERASE, CHUNK_OP, MISSING, VERIFY, RECORD, SEAL, GO, STATE, DUMP, STAY = range(13)
 BLANK, HELD, ASSIGNED, ERASED, VERIFIED, SEALED = range(6)
 TYPE = 1
+#: The bootloader's own version, boot.h's BOOT_VERSION: the last byte of its state.
+VERSION = 1
 #: boot_hand_t, and its two magics.
 HAND, HAND_MAGIC, STAY_MAGIC = '<IIBBBxII', 0x444E4148, 0x59415453
 UID = bytes(range(0x10, 0x1C))
@@ -165,7 +167,7 @@ def test_a_blank_node(report, node):
                  and node.state == ASSIGNED and node.lib.boot_h_terminates() == 1)
     report.check('state says so: state, type, unit, position, 0 of 0 chunks, no app, the uid',
                  node.op(STATE) == bytes([ASSIGNED, TYPE, 2, 2]) + struct.pack('>II', 0, 0) + b'\x00' + UID
-                 + struct.pack('>II', 0, 0) + b'\x01')
+                 + struct.pack('>II', 0, 0) + bytes([1, VERSION]))
 
 
 def test_an_image_streamed(report, node):
@@ -190,7 +192,7 @@ def test_an_image_streamed(report, node):
                  node.programs == len(record) // WORD and node.erases == 1
                  and node.read(STORE_BASE, 4) == b'\xff' * 4)
     report.check('state names the image RAM holds verified: its size and crc',
-                 node.op(STATE)[-9:] == struct.pack('>IIB', len(img), zlib.crc32(img), 0))
+                 node.op(STATE)[-10:] == struct.pack('>IIBB', len(img), zlib.crc32(img), 0, VERSION))
     report.check('go for the session sets the jump; nothing is answered',
                  node.op(GO, struct.pack('>I', SESSION)) == b'' and node.go)
     report.check('dump pages the record back, 224 bytes at a time',

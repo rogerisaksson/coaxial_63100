@@ -3,7 +3,7 @@
 import struct
 import zlib
 
-from coaxial.devices.boot import (BLANK_UNIT, CHUNK, HEADER, MAGIC, RECORD_MAX, RUN_BASE,
+from coaxial.devices.boot import (BLANK_UNIT, BOOTLOADER, CHUNK, HEADER, MAGIC, RECORD_MAX, RUN_BASE,
                                   RUN_BYTES, SEAL_MAGIC, STATES, WORD, BootControl)
 from coaxial.devices.master import Segment
 from coaxial.errors import CrcError, DeviceStateError, NoReplyError
@@ -76,7 +76,7 @@ class SimulatedBoot(BootControl):
         return {'state': STATES[self._state], 'type': self.type, 'unit': self.unit,
                 'position': self.position, 'held': len(self.held), 'of': self.chunks,
                 'valid': bool(self.valid()), 'uid': self.uid.hex(),
-                'image': self.image, 'flags': self.flags}
+                'image': self.image, 'flags': self.flags, 'boot': BOOTLOADER}
 
     def stay(self):
         _refused('this node is in its bootloader already')

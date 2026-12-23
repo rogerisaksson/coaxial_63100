@@ -3,7 +3,7 @@
 Host mirror: `host/coaxial/comm/protocol.py`, `wire.py`, `transport.py`; the
 device clients in `host/coaxial/devices/`, the log's, DAQ's and time's in
 `host/coaxial/acquire/`. Version in `comms/inc/cmd.h`
-(`CMD_PROTO_MAJOR`/`MINOR`, 2.36); firmware version in `version.h` (1.6.0). A
+(`CMD_PROTO_MAJOR`/`MINOR`, 2.37); firmware version in `version.h` (1.7.0). A
 host picks the codec on MAJOR only.
 
 Framing, serial ports, wire types, the standard Modbus map, and user function
@@ -310,7 +310,7 @@ are broadcasts. Design: [BOOT.md](BOOT.md).
 | 7 record | `u16 offset, bytes` | `u8 took`; the record's bytes into RAM, 2048 at most, refused before assign |
 | 8 seal | `[u8 flags]` | `u8 took`; refused before verify; the record's sector erased and programmed unless the sector holds every word of the record already, the first word written, the image valid; flags bit 0 persists the image: the store erased and written, the seal last, unless the store holds the image already |
 | 9 go | `u32 session` | none; a sealed node of the session jumps |
-| 10 state | - | `u8 state, u8 type, u8 unit, u8 position, u32 chunks_held, u32 chunks_of, u8 app_valid, u8 x12 uid, u32 image_bytes, u32 image_crc, u8 flags` - the image RAM holds verified, 0 for none, and assign's flags (MINOR 19) |
+| 10 state | - | `u8 state, u8 type, u8 unit, u8 position, u32 chunks_held, u32 chunks_of, u8 app_valid, u8 x12 uid, u32 image_bytes, u32 image_crc, u8 flags, u8 boot` - the image RAM holds verified, 0 for none, and assign's flags (MINOR 19); `boot` the bootloader's own version, 0 from one that told none (MINOR 37) |
 | 11 dump | `u16 offset` | `u16 offset, bytes` - the record sector, 224 bytes a page |
 | 12 stay | - | `u8 took`; the application writes STAY and resets; the bootloader refuses |
 

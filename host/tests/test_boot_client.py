@@ -9,6 +9,9 @@ import zlib
 from test_boot_core import (CHUNK, CHUNK_OP, HAND, SEAL_MAGIC, SEALED, SESSION, STATE, STAY, STORE_BASE, TYPE,
                             UID, UNIT_BLANK, image, run)
 
+#: Where the handover slot keeps the bootloader's version (boot_hand_t.boot), and the word that says a
+#: bootloader wrote it (boot_hand_t.told, BOOT_TOLD_MAGIC).
+HAND_BOOT_AT, HAND_TOLD_AT, TOLD = 11, 20, 0x444C4F54
 #: What a running application answers an op only a bootloader takes (cmd_boot.c): `u8 took` 0, the words.
 REFUSED = b'only the bootloader takes an image - send stay, and the master finds this node there'
 
@@ -236,6 +239,7 @@ def test_the_front_door_owns_the_image(report, node):
     the question's other answers)."""
     import contextlib
     import io as _io
+    from coaxial.comm.protocol import PROTO
     from coaxial import Coaxial63100
     import os
     import tempfile
@@ -262,7 +266,7 @@ def test_the_front_door_owns_the_image(report, node):
             said = _io.StringIO()
             try:
                 with contextlib.redirect_stderr(said):
-                    rig._board.probe = lambda tries=3: {'proto_major': 2, 'proto_minor': 36, 'firmware': '0.0.7'}
+                    rig._board.probe = lambda tries=3: dict(zip(('proto_major', 'proto_minor'), PROTO), firmware='0.0.7')
                     rig._own_image()
                 refused = None
             except RigError as exc:
@@ -282,6 +286,32 @@ def test_the_front_door_owns_the_image(report, node):
         if kept is not None:
             os.environ[loads.ENV] = kept
         folder.cleanup()
+
+
+def test_a_blank_node_sends_no_exception(report, node):
+    """A blank node's exception is never sent - every blank node on a segment answers at 247 and hears
+    another's answer as a request -, one with a unit of its own answers as any server; and the bootloader
+    tells its version, in state and in the slot the application reads."""
+    from coaxial.comm import protocol
+    from coaxial.devices import boot
+    from coaxial.devices.boot import Boot
+    refusal = protocol.DEVICE | 0x80
+    sends = node.lib.boot_h_sends
+    report.check('blank at 247: an exception is not sent, an answer is',
+                 (sends(bytes([UNIT_BLANK, refusal, 1, 0, 0]), 5), sends(bytes([UNIT_BLANK, protocol.DEVICE, 1]), 3))
+                 == (0, 1))
+    client = Boot(Wire(node.lib))
+    client.hold(SESSION)
+    client.assign(UID.hex(), 2, 2)
+    report.check('given a unit of its own, an exception is sent as any server sends one',
+                 sends(bytes([2, refusal, 1, 0, 0]), 5) == 1)
+    slot = ctypes.create_string_buffer(32)
+    node.lib.boot_h_hand(slot)
+    told = client.state()['boot']
+    report.check('the bootloader tells its version: in state, and in the slot the application is handed, '
+                 'behind the word that says a bootloader wrote it',
+                 told == boot.BOOTLOADER == slot.raw[HAND_BOOT_AT]
+                 and struct.unpack_from('<I', slot.raw, HAND_TOLD_AT)[0] == TOLD, (told, slot.raw[HAND_BOOT_AT]))
 
 
 def test_the_terminals_flag(report, node):
@@ -312,7 +342,7 @@ def test_the_terminals_flag(report, node):
 
 
 ROSTER = (test_the_hosts_client, test_the_host_loads_its_image, test_a_stopped_load_is_put_back,
-          test_the_front_door_owns_the_image, test_the_terminals_flag)
+          test_the_front_door_owns_the_image, test_a_blank_node_sends_no_exception, test_the_terminals_flag)
 
 
 if __name__ == '__main__':

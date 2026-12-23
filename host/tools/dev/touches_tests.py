@@ -1,5 +1,5 @@
 """What a change to host/tests/'s shared kit modules reaches: each kit, its owning suites."""
-from tools.dev.suites_named import (AERO_CORE, BEDSIDE, COMPILED, CONFORMANCE, CONTROLLER, DAQ_API, EMULATOR,
+from tools.dev.suites_named import (AERO_CORE, BASELINES, BEDSIDE, COMPILED, CONFORMANCE, CONTROLLER, DAQ_API, EMULATOR,
                                     GROUNDWORK, MODBUS_CORE, NATIVE, OLLAMA_LINK, OLLAMA_PROMPT, OLLAMA_RUNNER,
                                     OLLAMA_TOOLS, RENDER, SENSORLESS, SIMULATED, THERMAL_CORE, VIEWS_ATLAS,
                                     VIEWS_FACE, VIEWS_FLYING, VIEWS_JITTER, WBC_CORE, WIRE)
@@ -7,6 +7,7 @@ from tools.dev.suites_named import (AERO_CORE, BEDSIDE, COMPILED, CONFORMANCE, C
 #: host/tests/'s kit rows of the path map (`touches.TOUCHES`), before `('host/tests/', ())`.
 TESTS = (
     ('host/tests/aero_kit.py',                 (AERO_CORE, WIRE, EMULATOR)),
+    ('host/tests/baselines_kit.py',            (BASELINES,)),
     ('host/tests/cores_kit.py',                (WBC_CORE, COMPILED)),
     ('host/tests/daq_kit.py',                  (DAQ_API,)),
     ('host/tests/daq_reads_kit.py',            (DAQ_API,)),

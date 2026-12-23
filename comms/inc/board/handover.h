@@ -21,6 +21,7 @@ typedef struct
   uint8_t unit;       /**< the unit id answered to */
   uint8_t position;   /**< down the limb; 0 where nobody assigned one */
   uint8_t flags;      /**< assign's flags; 0 where nobody assigned them */
+  uint8_t boot;       /**< the bootloader's own version as handed over; 0 where none told one */
   bool    assigned;   /**< a bootloader left these, or they are defaults */
   uint32_t image_bytes;   /**< the image the bootloader verified and ran; 0 unknown */
   uint32_t image_crc;

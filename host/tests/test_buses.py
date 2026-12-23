@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""The robot's buses under faults (`machine.senses.edge`, wbc_sil.c, Renode): a burst within its horizon ridden, past it drives off."""
+"""The robot's buses under faults: a burst within its horizon ridden, past it drives off.
+
+On `machine.senses.edge`, wbc_sil.c and Renode.
+"""
 import os
 import sys
 
@@ -17,6 +20,8 @@ NOISY, SEED = 10_000, 3
 RENODE = {'renode': 3}
 #: A limb on Renode, and the echoes through it: a request among them corrupted.
 RENODE_NODES, RENODE_ECHOES = RENODE['renode'], 24
+#: Where the handover slot keeps the bootloader's version (boot_hand_t.boot).
+HAND_BOOT_AT = 11
 
 
 def _laid():
@@ -106,6 +111,7 @@ def test_a_corrupt_request_on_renode_is_one_lost(report):
     every node refuses it on its CRC and stays silent, that echo alone lost, the next answered."""
     from coaxial import EMULATED, Coaxial63100
     from coaxial.errors import RigError
+    from coaxial.devices.boot import HAND_AT
     from tools.emu import protocol_emulator
     from tools.emu.emulator import ELF, find_renode
     if find_renode() is None or not os.path.exists(ELF):
@@ -123,12 +129,17 @@ def test_a_corrupt_request_on_renode_is_one_lost(report):
             except RigError as exc:
                 lost.append((k, type(exc).__name__))
         seen = [rig.board.link.state(port=1)['bus_comm_error'] - b for rig, b in zip(rigs, before)]
+        # The slot as a bootloader from before it told a version left it: no word says the byte was written.
+        protocol_emulator.emulator_for(url).command('sysbus WriteByte 0x%08X 0x5A' % (HAND_AT + HAND_BOOT_AT))
+        told = [rig.board.boot.state()['boot'] for rig in rigs]
     finally:
         for rig in rigs:
             rig.close()
         protocol_emulator.release(url)
     report.check('on Renode a corrupt request: that echo alone lost, silent; every node counted it once',
                  lost == [(0, 'NoReplyError')] and all(n == 1 for n in seen), 'lost %s, comm errors %s' % (lost, seen))
+    report.check('behind a bootloader that told no version an application tells none: whatever the slot\'s byte '
+                 'holds, 0', told == [0] * RENODE_NODES, told)
 
 
 def test_rs485_transmission_line_impedance_and_faults(report):

@@ -230,9 +230,9 @@ def test_no_and_nobody(report, node):
                      words)
         report.check('the refusal shows both images - firmware, protocol, stamp, preset, size, CRC - and the verdict',
                      all(part in words for part in (
-                         'firmware 1.6.0, protocol 2.36, built Dec 13 2031 23:10:49',
+                         'firmware 1.6.0, protocol %d.%d, built Dec 13 2031 23:10:49' % protocol.PROTO,
                          '%d B, crc %08x' % named(scene.old), 'firmware 1.7.0', 'preset Release',
-                         '%d B, crc %08x' % named(scene.host), 'compatible - both speak protocol 2.36')), words)
+                         '%d B, crc %08x' % named(scene.host), 'compatible - both speak protocol %d.%d' % protocol.PROTO)), words)
         report.check('and names the three ways a script states its choice',
                      all(part in words for part in (owning.ANSWER_ENV + '=yes|baseline|no', 'own_image=', '--image')),
                      words)

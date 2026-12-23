@@ -45,8 +45,11 @@ bench board over the ST-Link's port; 10 Mbit and a power cycle are open.
   and `coaxial_63020`, the same pins.
 - Unique id: 96 bits at `UID_BASE`.
 - Handed to the app in the **handover slot** (`boot_hand_t`, top 32 B of
-  DTCM, NOLOAD in both linker scripts): unit, position, flags, and the size
-  and crc of the image verified. `Board_BootInit` applies unit id and
+  DTCM, NOLOAD in both linker scripts): unit, position, flags, the
+  bootloader's own version (`BOOT_VERSION`, told in `state` too, MINOR 37)
+  behind a word that says a bootloader wrote it (`BOOT_TOLD_MAGIC`: an older
+  one wrote neither, and the byte is what RAM held), and the size and crc of
+  the image verified. `Board_BootInit` applies unit id and
   termination. No magic (a debugger started the app) = unit 1, image unknown.
 - The slot's identity (`boot_hand_over`): this run's assign; else what a warm
   slot holds; else unit 0, and the application's own unit 1 holds. Unit 247
@@ -74,7 +77,11 @@ bench board over the ST-Link's port; 10 Mbit and a power cycle are open.
 A blank node answers unit 247. Broadcasts are never answered; a user
 function returns `MB_NO_REPLY` for a request not addressed to this uid. A
 0x6E reply carries the fields alone, as the application's (`boot_pdu`).
-Another device under 0x6E, or another user function code, answers 01.
+Another device under 0x6E, or another user function code, answers 01 from a
+node that holds a unit of its own; a blank node sends no exception
+(`boot_sends`, `BOOT_VERSION` 1): every blank node on a segment hears
+another's answer as a request, and an exception answered with an exception
+never ends.
 
 ## Master sequence (`coaxial.devices.master.Master`)
 
@@ -193,7 +200,7 @@ reporting the expected versions - or says what the route cannot do.
 | --- | --- | --- |
 | the ST-Link's virtual COM port, through the bootloader | an open's answer; `boot.load` at 115 200 | - |
 | RS485, Modbus RTU, through the bootloader | the same on the bus's port at 10 Mbit: `stay` goes to one unit, which alone answers at 247; the bus's other units keep running at the application's rate and hear nothing they can frame | load two units at once on a running bus: one at a time |
-| a bus of blank nodes | `tools/target/flash_nodes.py`, the master's sequence, one stream a type | tell two blank nodes apart at once: each answers at 247, hears another's answer as a request and answers an exception, and the exceptions never end - on Renode a prefix search over two isolates neither. One blank node on a segment at a time, until the bootloader keeps silent at 247 (open) |
+| a bus of blank nodes | `tools/target/flash_nodes.py`, the master's sequence: told apart by uid at once, one stream a type | behind a bootloader that tells no version (sector 0 flashed before `BOOT_VERSION` 1), tell two blank nodes apart at once: each answered another's answer at 247 with an exception, and the exceptions never ended - on Renode a prefix search over two isolated neither. One blank node on a segment at a time there, or the bootloader flashed over SWD first |
 | SWD, the ST-Link | `cflash`, `tools/target/build_and_flash.py`: the store's seal read, the sealed store programmed behind this build's bootloader, read back by the programmer, the handover slot cleared, started; recorded with the image the seal named before | read the versions the board reports - the next open holds them. Rolls back by flashing a baseline's ELF (`--elf .cache/baselines/<commit>/coaxial_63100.elf`), recorded as that baseline |
 | USB, a device of the board's own | none: the firmware starts the OTG_FS core and carries no device class, so the board enumerates nothing | everything |
 
@@ -257,7 +264,8 @@ store/records/<bus>/<position>.record
   the pages' opens in the baseline's terms, the current build on a yes, the
   baseline put back; a load cut at half its chunks, the node put back by the
   next open, and the next load taken whole; two nodes on one bus powered up one
-  at a time, one reloaded by the question's yes, the other undisturbed; a
+  at a time, one reloaded by the question's yes, the other undisturbed; two
+  blank nodes at once told apart by their uids and loaded in one stream; a
   sealed store laid as a programmer lays one over SWD - this build's, a
   baseline's, an image no table knows - and the part started.
 - `test_boot.py`: the master against `SimulatedBoot` / `SimulatedSegment`,
@@ -270,9 +278,9 @@ store/records/<bus>/<position>.record
 
 10 Mbit on the bench adapter; a power cycle (PWR_CR3 on a fresh supply, the
 store alone, unit 1); D2 SRAM execution speed against flash; erase time per
-sector; what a real collision looks like; a segment's blank nodes told apart
-at once (the exceptions at 247, Routes); the bootloader's own version, told to
-no host.
+sector; what a real collision looks like. The bench board's sector 0 holds a
+bootloader from before `BOOT_VERSION` 1 until one is flashed over SWD
+(`build_and_flash.py --flash-only --boot`): `state` then tells `boot` 1.
 
 The routes on the bench board, when the board is free:
 

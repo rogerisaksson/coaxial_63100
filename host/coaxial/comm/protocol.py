@@ -269,7 +269,7 @@ the firmware's do."""
 
 #: The protocol this host was written to, cmd.h's CMD_PROTO_MAJOR and CMD_PROTO_MINOR: what the checkout's
 #: own build answers (docs/PROTOCOL_VERSIONS.md).
-PROTO: tuple[int, int] = (2, 36)
+PROTO: tuple[int, int] = (2, 37)
 
 #: The MAJOR.MINOR from which the board dispatches a proven request on its
 #: own CRC (MINOR 9), so a host may drop its pre-TX gap after one.

@@ -3,10 +3,10 @@
 #define VERSION_H
 
 #define FW_VERSION_MAJOR 1U
-#define FW_VERSION_MINOR 6U
+#define FW_VERSION_MINOR 7U
 #define FW_VERSION_PATCH 0U
 
-#define FW_VERSION_STRING "1.6.0"
+#define FW_VERSION_STRING "1.7.0"
 
 /* Costs reproducibility, deliberately: a rig that cannot tell which build a
    board carries cannot investigate a failure after the fact. */

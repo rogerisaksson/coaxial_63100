@@ -13,31 +13,29 @@ built first.
 import contextlib
 import io
 import os
+import struct
 import sys
 import tempfile
-import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import test_wire as wire
-from coaxial import EMULATED, Coaxial63100
+from baselines_kit import BUS, URL, desk, image_of, named, opened, refused
 from coaxial.devices import baselines, boot, images, loads, owning
+from coaxial.comm.transport import Transport
 from coaxial.devices.board import Board
+from coaxial.devices.master import Master, TransportSegment, enumerate_blank
 from coaxial.errors import AbsentError, DeviceStateError, ModbusException, RigError
+from machine.rig import links
 from tools.dev import suites
 from tools.dev.focus import run_groups
 from tools.dev.job_limit import watchdog
 from tools.emu import protocol_emulator
-from tools.emu.emulator import BOOT_ELF, ELF, FAITHFUL_MIPS, find_renode
+from tools.emu.emulator import BOOT_ELF, ELF, find_renode
 from tools.render import page
 from tools.target import baselines as built, build_and_flash
 
-#: A limb of blank nodes at the part's own speed, the bootloader's rate on its bus.
-URL = 'emulator://?nodes=%d&boot=1&mpu=1&mips=' + str(FAITHFUL_MIPS)
-#: A bus of two at the part's speed, the image's MPU off: the group's subject is the line, and two machines
-#: under the MPU ran past a group's limit.
-BUS = 'emulator://?nodes=2&boot=1&mips=' + str(FAITHFUL_MIPS)
 #: The read-only core: what a page asks of a board on its open, by subsystem and read.
 CORE = (('system', 'version'), ('system', 'clock'), ('system', 'channel_map'), ('link', 'state'), ('afe', 'state'),
         ('analog', 'state'), ('gpio', 'state'), ('imu', 'state'), ('angle', 'state'), ('calibration', 'read'),
@@ -52,49 +50,6 @@ FRAMES = 2
 REFUSALS = (DeviceStateError, ModbusException)
 #: The relay's word for a group left to a job of its own.
 BUT = '--but='
-
-
-@contextlib.contextmanager
-def desk():
-    """The loads' record in a file of the suite's own, no answer stated in the environment."""
-    kept = {name: os.environ.pop(name, None) for name in (loads.ENV, owning.ANSWER_ENV, boot.IMAGE_ENV)}
-    with tempfile.TemporaryDirectory() as folder:
-        os.environ[loads.ENV] = os.path.join(folder, 'loads.jsonl')
-        try:
-            yield
-        finally:
-            for name, value in kept.items():
-                os.environ.pop(name, None)
-                if value is not None:
-                    os.environ[name] = value
-
-
-def image_of(row):
-    """Baseline `row`'s image, built first where it is not built here."""
-    found = baselines.cached(row) or built.build(row)
-    if found is None:
-        raise RigError('baseline %s did not build' % row.name)
-    return found[1]
-
-
-def named(image):
-    return len(image), zlib.crc32(image)
-
-
-def opened(url, own_image, unit=1):
-    return Coaxial63100(port=url, unit=unit, execution_mode=EMULATED, fallback=False, own_image=own_image).open()
-
-
-def refused(url, own_image, unit=1):
-    """The words an open of `url` under `own_image` was refused in, None where it opened; nothing left open."""
-    rig = Coaxial63100(port=url, unit=unit, execution_mode=EMULATED, fallback=False, own_image=own_image)
-    try:
-        rig.open()
-        return None
-    except RigError as exc:
-        return str(exc)
-    finally:
-        rig.close()
 
 
 def core(board):
@@ -296,6 +251,45 @@ def test_a_bus_of_two(report, _names=()):
             protocol_emulator.release(url)
 
 
+def test_two_blank_nodes(report, _names=()):
+    """Two blank nodes on one bus at once, behind a bootloader that sends no exception from the blank unit:
+    told apart by their uids, assigned off a table, loaded in one stream, sealed - and both applications
+    answer, each telling the bootloader's version as the slot handed it over."""
+    path, host = boot.host_image() or (None, b'')
+    type_ = struct.unpack_from('<I', host, boot.HEADER + 12)[0]
+    with desk():
+        try:
+            transport = Transport(BUS, links.BAUD)
+            app_baud = boot.to_bootloader(transport)
+            segment = TransportSegment(transport)
+            blank = segment.blank()
+            blank.hold(1)
+            nodes = enumerate_blank(blank)
+            uids = [node['uid'] for node in nodes]
+            report.check('two blank nodes at once are told apart by their uids', len(set(uids)) == 2, uids)
+            table = {uid: {'unit': at + 1, 'position': at + 1, 'type': type_, 'terminate': at == 1}
+                     for at, uid in enumerate(uids)}
+            states = Master(segment, table, {type_: host}, {}, persist=True).run(nodes)
+            report.check('assigned off the table, loaded in one stream, both sealed: the image named, the '
+                         'bootloader\'s version told',
+                         sorted(states) == [1, 2] and all((state['state'], state['image'], state['boot'])
+                                                          == ('sealed', named(host), boot.BOOTLOADER)
+                                                          for state in states.values()), states)
+            transport.set_baud(app_baud)
+            transport.close()
+            rigs = [opened(BUS, True, unit) for unit in (1, 2)]
+            told = [rig.board.boot.state() for rig in rigs]
+            report.check('both applications answer at their units on that image, the open asking nothing, the '
+                         'bootloader\'s version handed over in the slot',
+                         [state['unit'] for state in told] == [1, 2]
+                         and all((state['image'], state['boot']) == (named(host), boot.BOOTLOADER) for state in told)
+                         and all(rig.image_loaded == (path, False) for rig in rigs), told)
+            for rig in rigs:
+                rig.close()
+        finally:
+            protocol_emulator.release(BUS)
+
+
 def _laid(emu, image, folder):
     """`image` laid on the node as a programmer lays one over SWD (tools/target/build_and_flash.py `flash`):
     its sealed store written at the store's base behind the bootloader, the handover slot's magic cleared,
@@ -382,9 +376,10 @@ def test_the_table(report, _names=()):
                      and all(loads.SWD in line for line in said.getvalue().splitlines()), said.getvalue()[:200])
 
 
-RENODE = {'2.24': 1, '2.36': 1, 'cut': 1, 'bus': 2, 'swd': 1}
+RENODE = {'2.24': 1, '2.36': 1, 'cut': 1, 'bus': 2, 'blank': 2, 'swd': 1}
 GROUPS = {row.name: against(row) for row in baselines.buildable()}
-GROUPS.update(cut=test_a_cut_load, bus=test_a_bus_of_two, swd=test_a_store_laid_over_swd, table=test_the_table)
+GROUPS.update(cut=test_a_cut_load, bus=test_a_bus_of_two, blank=test_two_blank_nodes, swd=test_a_store_laid_over_swd,
+              table=test_the_table)
 #: The groups that start no emulator: run wherever the suite is, Renode there or not.
 APART = ('table',)
 

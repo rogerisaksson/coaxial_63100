@@ -154,6 +154,7 @@ API void boot_h_hand(uint8_t *slot);
 API int boot_h_state(void);
 API int boot_h_unit(void);
 API int boot_h_go(void);
+API int boot_h_sends(const uint8_t *frame, uint16_t n);
 API int boot_h_terminates(void);
 API int boot_h_app_valid(void);
 API uint32_t boot_h_erases(void);
@@ -265,6 +266,7 @@ API void boot_h_hand(uint8_t *slot)
 API int      boot_h_state(void)         { return (int)boot_state(); }
 API int      boot_h_unit(void)          { return (int)boot_unit(); }
 API int      boot_h_go(void)            { return boot_wants_go() ? 1 : 0; }
+API int      boot_h_sends(const uint8_t *frame, uint16_t n) { return boot_sends(frame, n) ? 1 : 0; }
 API int      boot_h_terminates(void)    { return boot_terminates() ? 1 : 0; }
 API int      boot_h_app_valid(void)     { return boot_app_valid() ? 1 : 0; }
 API uint32_t boot_h_erases(void)        { return s_erases; }
