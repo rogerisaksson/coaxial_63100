@@ -46,7 +46,7 @@ class Live:
         self._until, self._partial, self._block = 0.0, '', []
         self._idle, self._parsing = self._clock(), 0
         self.status, self.reason, self.errors, self.waits, self.played = 'stopped', None, [], [], 0
-        self.events, self._heard = [], 0
+        self.events, self._heard, self._told = [], 0, 0
         if self._failsafe:
             self._parse(self._failsafe)      # a failsafe that would be refused is refused now
 
@@ -125,13 +125,20 @@ class Live:
         return [said] if said else []
 
     def wait(self, low=0.5, timeout=5.0):
-        """Until `low` seconds or less are left to play, an event (a failsafe, a trip, a
-        fault, a stop) or `timeout`: then one line - what happened, and what changed."""
-        deadline, seen = self._clock() + timeout, len(self.events)
+        """Until `low` seconds or less are left to play, an event (an alarm, a failsafe, a
+        trip, a fault, a stop) or `timeout`: then one line - what happened, and what changed.
+        Each event is told once, in the order it came, the rest kept for the next wait: told
+        the last, a runner that stalled a row past its seconds woke the writer on the row's
+        timeout, the H alarm before it never told."""
+        deadline = self._clock() + timeout
         with self._cond:
             while True:
-                if len(self.events) > seen or self.status in ('tripped', 'fault', 'stopped'):
-                    what = self.events[-1] if self.events else self.status
+                if self._told < len(self.events):
+                    what = self.events[self._told]
+                    self._told += 1
+                    break
+                if self.status in ('tripped', 'fault', 'stopped'):
+                    what = self.status + (': ' + self.reason if self.reason else '')
                     break
                 if self.buffered() <= low:
                     what = 'low %.2f s' % self.buffered()
@@ -148,19 +155,22 @@ class Live:
             self.events.append(status + (': ' + reason if reason else ''))
             self._cond.notify_all()
 
-    def _alarmed(self):
-        """The handler's new log lines, each an event: `wait` wakes on an alarm."""
+    def _alarmed(self, *_):
+        """The handler's new log lines, each an event in the order logged: `wait` wakes on
+        an alarm. A play's watch, so a pass after its line: told at the chunk's end, an H
+        alarm 0.2 s into a row woke the writer at 0.43 s."""
         log = self.machine.alarms.log
         with self._cond:
-            if len(log) > self._heard:
-                self.events += ['alarm ' + line for line in log[self._heard:]]
-                self._heard = len(log)
+            new = log[self._heard:]
+            if new:
+                self.events += ['alarm ' + line for line in new]
+                self._heard += len(new)  # not len(log): a stop logged meanwhile is next
                 self._cond.notify_all()
 
     def start(self):
         """Arm, then play from the buffer on a thread of its own."""
         self.machine.arm()
-        self._heard = self.machine.alarms.begin()
+        self._heard, self._told = self.machine.alarms.begin(), len(self.events)
         self.status, self.reason, self._stopping = 'running', None, False
         self._passed.clear()
         self._thread = threading.Thread(target=self._play, daemon=True)
@@ -186,7 +196,7 @@ class Live:
                         del self.waits[:-50]
                     self.status = 'running'
                     try:
-                        seq.play(loop)
+                        seq.play(loop, watch=self._alarmed)
                     finally:
                         self._alarmed()
                     self.played += 1
@@ -201,7 +211,7 @@ class Live:
                               and self._clock() - self._idle > self.timeout)
                 if not failed and self._failsafe and silent:
                     self._event('failsafe', 'nothing sent for %.2f s' % self.timeout)
-                    self._parse(self._failsafe).play(loop)
+                    self._parse(self._failsafe).play(loop, watch=self._alarmed)
                     failed = True
             if not failed:
                 self._safe(loop)
@@ -228,9 +238,11 @@ class Live:
     def _safe(self, loop):
         if self._failsafe:
             try:
-                self._parse(self._failsafe).play(loop, trips=False)
+                self._parse(self._failsafe).play(loop, watch=self._alarmed, trips=False)
             except Exception as exc:        # the failsafe itself failed: disarm is next
                 self.errors.append('failsafe: %s' % exc)
+            finally:
+                self._alarmed()
 
     def stop(self):
         """Stop playing: whatever is queued is dropped; the failsafe; disarmed."""
