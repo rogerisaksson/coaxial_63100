@@ -172,13 +172,14 @@ def learned(jobs, ledger=LEDGER):
     """`jobs` each booked at the most its last runs held (`peaked`), by its name, where that is more than it asks -
     read again by a relay while it waits (`relay_queue`):
     a flat booking let a suite of 3 GB in as 0.3. Less than it asks where KEPT runs say so: a suite's own booking is
-    the whole suite's, and each of its eleven shards took 5.5 GB of the ledger for the one that held it."""
+    the whole suite's, and each of its eleven shards took 5.5 GB of the ledger for the one that held it. What the job
+    asks of itself is kept (`asks`) and read against each time: a run told wrong and set right lets a waiting job in."""
     table = _peaks(ledger)
 
-    def gb(job):
-        runs = table.get(job.name) or [0.0]
-        return max(runs) if len(runs) >= KEPT else max(job.gb, *runs)
-    return [job._replace(gb=gb(job)) for job in jobs]
+    def told(job):
+        own, runs = job.gb if job.asks is None else job.asks, table.get(job.name) or [0.0]
+        return job._replace(gb=max(runs) if len(runs) >= KEPT else max(own, *runs), asks=own)
+    return [told(job) for job in jobs]
 
 
 def _weights(watched):

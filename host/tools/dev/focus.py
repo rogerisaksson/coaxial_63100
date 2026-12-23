@@ -43,9 +43,10 @@ TALLY_RE = re.compile(r'^(\d+) passed, (\d+) failed(?:, ~?(\d+) skipped)?$')
 #: One job on the relay: its name, its command, its commit (GB), its time (s), its lock -
 #: jobs holding the same one never run together (a board's port), 'alone' none beside it -
 #: and its cores: its own and, where its suite asked (`suites.asked`), a core a machine of the
-#: Renode it starts, sent along with it (`run`).
-Job = collections.namedtuple('Job', 'name argv gb timeout lock cores',
-                             defaults=(WORKER_GB, 600.0, None, 1))
+#: Renode it starts, sent along with it (`run`); its commit as it asked it, where its booking was learned
+#: (`bookings.learned`).
+Job = collections.namedtuple('Job', 'name argv gb timeout lock cores asks',
+                             defaults=(WORKER_GB, 600.0, None, 1, None))
 #: The cores sent along with a job, a mask in its environment: Renode is bound to them where it
 #: starts (tools.emu.probes.Cored).
 SENT = 'COAXIAL_RENODE'
@@ -311,7 +312,7 @@ class _Weighed:
             said = 'relay: %s ended at %.1f GB, the machine short of commit' % (job.name, most)
             if self.again[job.name] < RERUNS:
                 sys.stderr.write(said + ': run again\n')
-                waits.again(job._replace(gb=max(job.gb, most)))
+                waits.again(job._replace(gb=max(job.gb, most), asks=max(job.gb, most)))
                 return
             got = (got[0] + '\n%s %d times: not run again\n' % (said, self.again[job.name]), got[1] or 1, got[2])
         ended.put((job,) + got)

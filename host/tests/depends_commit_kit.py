@@ -1,5 +1,7 @@
 """The ledger's commit and width: jobs booked at what their runs held, a reserve, a floor kept."""
+import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -37,8 +39,31 @@ def _check_a_job_is_booked_at_what_it_held(report):
             bookings.peaked('shard', 0.12, folder)
         jobs = [focus.Job('heavy', [], 0.3), focus.Job('light', [], 1.8), focus.Job('shard', [], 5.5), focus.Job('new', [], 0.3)]
         got = [job.gb for job in bookings.learned(jobs, folder)]
+        for gb in (0.03, 36.4):
+            bookings.peaked('told wrong', gb, folder)
+        waits = bookings.learned([focus.Job('told wrong', [], 0.3)], folder)
+        with open(os.path.join(folder, bookings.PEAKS), 'w', encoding='utf-8') as f:
+            json.dump({'told wrong': [0.03]}, f)
+        right = bookings.learned(waits, folder)
     report.check('a job is booked at the most its last five runs held where that is more than it asks, or where all '
                  'five say less; a new one as given', got == [3.1, 1.8, 0.12, 0.3] and bookings.KEPT == 5, got)
+    report.check('a job that waits on a run told wrong asks its own again once the run is set right',
+                 [job.gb for job in waits + right] == [36.4, 0.3], [job.gb for job in waits + right])
+
+
+def _check_an_ended_process_lives_no_more(report):
+    """`census.alive` of a process that ended and whose parent has not reaped it: its number answers still."""
+    from tools.dev import census
+    with subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read()'], stdin=subprocess.PIPE) as child:
+        lives = census.alive(child.pid)
+        if child.stdin is not None:
+            child.stdin.close()
+        if sys.platform != 'win32':
+            os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
+        else:
+            child.wait(60.0)
+        ended = census.alive(child.pid)
+    report.check('a process that has ended lives no more, its parent yet to reap it', lives and not ended, (lives, ended))
 
 
 def _check_a_tree_is_its_own(report):
@@ -212,6 +237,7 @@ def test_the_ledger_holds_the_machines_commit(report):
     _check_the_machine_is_read_by_threads_at_once(report)
     _check_a_job_is_booked_at_what_it_held(report)
     _check_a_tree_is_its_own(report)
+    _check_an_ended_process_lives_no_more(report)
     _check_jobs_peak_apart(report)
     _check_containers_share_their_engine(report)
     _check_the_width_is_what_is_busy(report)

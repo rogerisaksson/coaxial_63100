@@ -123,10 +123,16 @@ def console():
 
 
 def alive(pid):
-    """Whether process `pid` lives."""
+    """Whether process `pid` lives: one that has ended does not, though its parent has not reaped it and its number
+    answers a signal still - a container whose first process reaps none kept two ended helpers so, and they filled its
+    width for good."""
     try:
         import psutil
-        return psutil.pid_exists(pid)
+        if os.name == 'nt':
+            return psutil.pid_exists(pid)
+        with suppress(psutil.NoSuchProcess):
+            return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+        return False
     except ImportError:
         if os.name != 'nt':
             with suppress(OSError):
