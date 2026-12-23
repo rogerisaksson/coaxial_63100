@@ -4,14 +4,16 @@ import platform
 import subprocess
 import tempfile
 
-from tools import HOST
+from tools import HOST, REPO
 
 #: A product and the sum after it, which a compiler may fuse; what lets it - on an x86-64 the set that has the
 #: instruction too.
 SOURCE = 'double fused(double a, double b, double c) { return a * b + c; }\n'
 HAS_ONE = ('-mfma',) if platform.machine().lower() in ('x86_64', 'amd64') else ()
-#: Where the library is laid: setup's recipe.
-LAID_BY = {'setup': os.path.join(HOST, 'tools', 'dev', 'environment.py')}
+#: Where the library is laid: setup's recipe, a runner's inputs, the desk's runner images.
+LAID_BY = {'setup': os.path.join(HOST, 'tools', 'dev', 'environment.py'),
+           "a runner's inputs": os.path.join(REPO, '.github', 'actions', 'inputs', 'action.yml'),
+           "the desk's runner images": os.path.join(REPO, '.github', 'runner.Dockerfile')}
 
 
 def test_mujocos_library_contracts_nothing(report):

@@ -12,11 +12,15 @@ from tools.dev.environment import LOCK, PYPROJECT, REQUIREMENTS
 
 #: The modes the archive gives what git keeps none of: a folder and a file run, rwxr-xr-x; any other, rw-r--r--.
 FOLDER, FILE = 0o755, 0o644
+#: What lays MuJoCo's library in an image as a runner's inputs lay it, the two files of the editable package the
+#: image is built of beside its requirements (.github/runner.Dockerfile).
+PHYSICS = (os.path.join('tools', 'setup', 'physics.py'), os.path.join('tools', 'setup', 'fetched.py'))
 
 
 def built(info, minor, fresh=False, arch='amd64'):
     """The runner's image for Python `minor` on `arch`, built by the engine's command line (BuildKit, each step kept;
-    from scratch where `fresh`) of the Dockerfile, the requirements, their lock and the package's build: its tag."""
+    from scratch where `fresh`) of the Dockerfile, the requirements, their lock, the package's build and what lays
+    MuJoCo's library (PHYSICS): its tag."""
     from tools.dev import linux
     program = shutil.which('docker')
     if program is None:
@@ -27,7 +31,8 @@ def built(info, minor, fresh=False, arch='amd64'):
     # record (a file's mtime to the nanosecond) ends past them - the archive was read as a Dockerfile
     with tarfile.open(fileobj=context, mode='w', format=tarfile.USTAR_FORMAT) as tar:
         for name, path in (('Dockerfile', linux.DOCKERFILE), (REQUIREMENTS, linux.REPO / info['requirements']),
-                           (PYPROJECT, linux.REPO / info['editable'] / PYPROJECT)):
+                           (PYPROJECT, linux.REPO / info['editable'] / PYPROJECT),
+                           *((os.path.basename(part), linux.REPO / info['editable'] / part) for part in PHYSICS)):
             tar.add(str(path), arcname=name)
         lock = linux.REPO / info['constraints'] if info['constraints'] else None
         if lock is not None and lock.is_file():

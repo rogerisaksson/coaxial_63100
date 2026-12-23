@@ -47,7 +47,7 @@ runs:
         echo "apt=$apt" >> "$GITHUB_OUTPUT"
         if [ -n "$REQUIREMENTS" ]; then
           python="$(python -c 'import sys; print(sys.version.split()[0], sys.executable)' | digest)"
-          deps="$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml"} ${CONSTRAINTS:+"$CONSTRAINTS"} .github/withheld.txt | digest)"
+          deps="$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml" "$EDITABLE/tools/setup/physics.py"} ${CONSTRAINTS:+"$CONSTRAINTS"} .github/withheld.txt | digest)"
           echo "python=$python" >> "$GITHUB_OUTPUT"
           echo "deps=$deps" >> "$GITHUB_OUTPUT"
         fi
@@ -140,6 +140,37 @@ runs:
         if [ "$RUNNER_OS" = macOS ] && [ -n "$EDITABLE" ]; then
           (cd "$EDITABLE" && ~/.ci-venv/$BIN/python -c 'from tools.dev import environment; raise SystemExit(environment.blas())')
         fi
+    # MuJoCo's library with nothing contracted (host/tools/setup/physics.py): the wheel's is counted in the file
+    # itself, and where it fuses products into sums - arm64 Linux's 13 020 - the library built of the pinned source
+    # replaces it in the environment, before that is kept; every runner's log says which it runs. The build is
+    # kept by its source's bytes, what its compilers are told, the compiler's version and the machine: an
+    # environment made anew - another Python's, other requirements - takes it from there, 44 s where it is not.
+    - if: inputs.requirements != '' && inputs.editable != ''
+      id: physics
+      shell: bash
+      env:
+        EDITABLE: ${{ inputs.editable }}
+        BIN: ${{ steps.keys.outputs.bin }}
+      run: |
+        cd "$EDITABLE"
+        ~/.ci-venv/$BIN/python -c 'import os; from tools.setup import physics; print("key=" + physics.cached()); print("kept=" + os.path.dirname(physics.kept("")))' | tr -d '\r' >> "$GITHUB_OUTPUT"
+    - if: steps.physics.outputs.key != '' && steps.venv.outputs.cache-hit != 'true'
+      id: built
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.physics.outputs.kept }}
+        key: mujoco-${{ steps.physics.outputs.key }}
+    - if: inputs.requirements != '' && inputs.editable != ''
+      shell: bash
+      env:
+        EDITABLE: ${{ inputs.editable }}
+        BIN: ${{ steps.keys.outputs.bin }}
+      run: cd "$EDITABLE" && ~/.ci-venv/$BIN/python -u -c 'from tools.setup import physics; raise SystemExit(physics.uncontracted())'
+    - if: steps.physics.outputs.key != '' && steps.venv.outputs.cache-hit != 'true' && steps.built.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.physics.outputs.kept }}
+        key: mujoco-${{ steps.physics.outputs.key }}
     - if: inputs.requirements != '' && steps.venv.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
