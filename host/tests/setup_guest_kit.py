@@ -11,7 +11,7 @@ import time
 import xml.etree.ElementTree as ET
 
 from tools import REPO
-from tools.dev import fresh_machines, guest, guest_desk, guest_qemu, guest_rows, guest_ways, guest_windows
+from tools.dev import fresh_machines, guest, guest_desk, guest_kept, guest_qemu, guest_rows, guest_ways, guest_windows
 from tools.dev.guest_rows import ANSWER, ARM, CLOUD, GUESTS, X86
 from tools.setup import system
 
@@ -160,7 +160,8 @@ def test_each_system_is_driven_its_own_way(report):
 
 
 def test_what_is_fetched_is_held_to_its_sum(report):
-    """`guest.held`: a file is fetched where it is not there, taken where its sum holds, refused where it does not."""
+    """`guest_kept.held`, `laid`: a file is fetched where it is not there, taken where its sum holds, refused where it
+    does not; an installer's machine is kept whole by what defines it, and the one a change left behind goes."""
     with tempfile.TemporaryDirectory() as top:
         source, folder = os.path.join(top, 'image.iso'), os.path.join(top, 'kept')
         with open(source, 'wb') as f:
@@ -168,16 +169,33 @@ def test_what_is_fetched_is_held_to_its_sum(report):
         with open(source, 'rb') as f:
             digest = hashlib.sha256(f.read()).hexdigest()
         url = pathlib.Path(source).as_uri()
-        path = guest.held(url, digest, folder)
+        path = guest_kept.held(url, digest, folder)
         report.check('fetched into the folder kept for images', os.path.dirname(path) == folder and os.path.getsize(path) == 8 * 4096)
         os.remove(source)
-        report.check('taken where it is there and its sum holds, its source gone', guest.held(url, digest, folder) == path)
+        report.check('taken where it is there and its sum holds, its source gone', guest_kept.held(url, digest, folder) == path)
         try:
-            guest.held(url, '0' * 64, folder)
+            guest_kept.held(url, '0' * 64, folder)
             refused = False
         except OSError:
             refused = True
         report.check('one whose sum does not hold is not taken as it is', refused)
+        for digest in ('a' * 64, 'b' * 64):
+            with open(os.path.join(top, guest_kept.DISK), 'wb'):
+                pass
+            whole = guest_kept.laid(top, folder, 'windows', digest, (guest_kept.DISK, guest_kept.KEY))
+        other = guest_kept.laid(top, folder, 'windows-arm64', 'c' * 64, ())
+        ready = os.path.join(top, 'ready')
+        with open(os.path.join(top, 'settings.fd'), 'wb'), open(os.path.join(top, guest_kept.KEY), 'wb'), open(
+                os.path.join(top, guest_kept.KEY + guest_kept.PUBLIC), 'wb'), open(os.path.join(top, 'run.qcow2'), 'wb'):
+            pass
+        guest_kept.kept(ready, os.path.join(top, 'run.qcow2'), os.path.join(top, guest_kept.KEY), False)
+        report.check("a machine that ran whole is kept with its key's copy and its firmware's settings, the key left where it was",
+                     sorted(os.listdir(ready)) == sorted([guest_kept.DISK, guest_kept.KEY, guest_kept.KEY + guest_kept.PUBLIC, 'settings.fd'])
+                     and os.path.exists(os.path.join(top, guest_kept.KEY)), os.listdir(ready))
+        report.check("a machine is kept under its guest's name and what defines it, the one before of that guest gone",
+                     sorted(name for name in os.listdir(folder) if name.startswith('base-')) == sorted([
+                         os.path.basename(whole), os.path.basename(other)]) and whole == guest_kept.base(folder, 'windows', 'b' * 64)
+                     and os.path.exists(os.path.join(whole, guest_kept.DISK)), os.listdir(folder))
 
 
 def test_the_desk_books_a_guest_and_runs_it_as_a_runner_does(report):

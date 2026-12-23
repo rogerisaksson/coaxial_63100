@@ -11,9 +11,10 @@ The workflow's step and this are one entry: guest.py, the tree mounted as it sta
 (IMAGE) with what guest.py --needs names laid by apt. A guest of the machine's own processor is shown the engine's
 /dev/kvm - there where the engine's Linux has its KVM module loaded (`modprobe kvm_amd` in the docker-desktop VM;
 gone at that VM's restart) -, and guest.py refuses where it is not; an emulated guest asks for none. The container's
-processors and the guest's memory are booked in the machine's ledger as a relay's container's are, its memory the
-engine's - a guest that must wait its turn says what for -, and the guest is not begun till the engine's machine can
-give that memory and keep what it keeps free beside the relay's containers. One guest of a name at a time: the container bears the name, and the labels by which the ledger removes one whose desk process is
+processors are booked in the machine's ledger as a relay's container's are, with the commit a relay keeps while the
+engine's machine grows - a guest that must wait its turn says what for -; the guest's memory is the engine's, and the
+guest is not begun till the engine's machine can give it and keep what it keeps free beside the relay's containers:
+what that machine holds already is not asked of the desk again. One guest of a name at a time: the container bears the name, and the labels by which the ledger removes one whose desk process is
 gone. What is fetched, an installer's machine and what a run built are kept in the engine's volume KEPT (--kept,
 --built there), by which the next run fetches, lays and compiles nothing; --forget removes it. The tree's submodules
 are told to the guest as its index holds them (LINKS): a worktree's git folder is not in the tree that is mounted.
@@ -33,7 +34,7 @@ from tools.dev.guest import RUN
 from tools.dev.guest_qemu import KVM
 from tools.dev.guest_rows import GUESTS
 from tools.dev.guest_ways import LINKS
-from tools.dev.linux import HEADROOM_ENGINE_GB
+from tools.dev.linux import BOOKED_GB, HEADROOM_ENGINE_GB
 from tools.dev.linux_fresh import IMAGE
 
 #: The engine's volume a guest's images, its installer's machine and what it built are kept in; where the container
@@ -103,7 +104,7 @@ def main(argv=None):
         return 2
     row = GUESTS[said[0]]
     gb = row.memory_mb / 1024 + OVER_GB[row.emulated]
-    with ledger.reserved(CORES, gb, CONTAINER + 'guest-' + said[0], say=lambda waits: print('guest_desk: ' + waits, flush=True)):
+    with ledger.reserved(CORES, BOOKED_GB, CONTAINER + 'guest-' + said[0], say=lambda waits: print('guest_desk: ' + waits, flush=True)):
         roomy(gb)
         return subprocess.call(words(said[0], said, os.getpid()), env=dict(os.environ, MSYS_NO_PATHCONV='1'))
 

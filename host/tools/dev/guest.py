@@ -14,8 +14,8 @@ A guest is a row of tools/dev/guest_rows.py: its system, its processor, its imag
 and reached. An image its project made ready is the guest's disk as it comes, grown to the row's room and told by a
 cloud-init disc who signs in (this run's key). An installer's image lays the machine first, unattended, by an answer
 file on a seed disc (tools/dev/guest_windows.py); that machine is kept under --kept by all that defines it, laid anew
-past an evaluation's days, and a run boots a leaf of it that is thrown away. What is fetched is kept there too
-(IMAGES) and held to its sum each time it is used. A guest of the machine's own processor runs on the machine's
+past an evaluation's days, and a run boots a leaf of it that is thrown away. What is fetched is kept there too and
+held to its sum each time it is used (tools/dev/guest_kept.py). A guest of the machine's own processor runs on the machine's
 virtualisation, KVM, at about the machine's pace, and is refused where there is none: GitHub's arm64 runners show no
 /dev/kvm (ubuntu-24.04-arm, asked there). A row that says so is emulated instead, on any machine and many times
 slower (PACE): smoke and a trace alone. The tree goes in as it stands and the row's run is run in it
@@ -24,14 +24,13 @@ page to the front page. Each wait ends, and says which it was. The guest's conso
 lays it, and the run's logs are kept in --logs. Standard library alone; QEMU, its disk tool, a seed's writer and ssh
 are the machine's, by its own manager (--needs: tools/setup/system.py GUEST, EMULATED).
 
-A machine that setup laid whole is kept (--keep: the guest shut down, its disk and its key in a folder) for the runs
-that only need it ready - a workflow's cache holds the folder, keyed by all that defines it -, and booted from there
-(--from): the tree sent anew over the one it holds, what setup laid beside it left standing.
+A machine that setup laid whole is kept (--keep: the guest shut down, its disk and its key in a folder, a leaf made
+whole of the machine it stood on) for the runs that only need it ready - a workflow's cache holds the folder, keyed
+by all that defines it -, and booted from there (--from): the tree sent anew over the one it holds, what setup laid
+beside it left standing.
 """
 import argparse
 import contextlib
-import hashlib
-import lzma
 import os
 import platform
 import shutil
@@ -44,23 +43,23 @@ from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools import REPO  # noqa: E402 - the standard library's alone: the runner has nothing of host/ laid
-from tools.dev import guest_qemu, guest_ways, guest_windows  # noqa: E402
+from tools.dev import guest_kept, guest_qemu, guest_ways, guest_windows  # noqa: E402
+from tools.dev.guest_kept import DISK, IMAGES, KEY, held, keyed  # noqa: E402
 from tools.dev.guest_qemu import KVM, LOOPBACK  # noqa: E402
 from tools.dev.guest_rows import CLOUD, DISC, GUESTS, SEEDED  # noqa: E402
 from tools.dev.guest_ways import LOGS, SAID_IN, WAYS, Ways  # noqa: E402
 from tools.setup import system  # noqa: E402
-from tools.setup.fetched import fetched  # noqa: E402
 
 #: What the machine is asked for beside QEMU itself: its disk tool, the seed's writer, ssh and its keys' maker.
 NEEDS = ('qemu-img', 'genisoimage', 'ssh', 'ssh-keygen')
 #: The seed's label, by which a guest's cloud-init knows it, and what it says.
 LABEL, SEED = 'cidata', '#cloud-config\nssh_authorized_keys:\n  - %s\n'
 TOLD = 'instance-id: guest\nlocal-hostname: guest\n'
-#: How long a guest may take to answer ssh, and between two asks, s; a download's chunk. How long one ask of it, the
+#: How long a guest may take to answer ssh, and between two asks, s. How long one ask of it, the
 #: tree's way in or the logs' way back, and its command may take, s: each wait ends, and says which it was. How long
 #: an installer may take to lay its machine, s, and how many times as long as each of these an emulated guest is
 #: given - Windows on Arm on four emulated processors against Windows Server on four of the machine's.
-UP_S, ASK_S, CHUNK = 600, 5, 1 << 20
+UP_S, ASK_S = 600, 5
 ANSWER_S, TREE_S, RUN_S, LAY_S = 30, 900, 7200, 3600
 PACE = {False: 1, True: 4}
 #: ssh as a run asks it: no question, no host kept, a silent link kept alive.
@@ -71,14 +70,12 @@ WITHOUT = ('./.cache', './.venv', './build')
 #: What a run tells of how far it is, in the guest: its last line is told here each BEAT_S, s, and a run whose line
 #: stands still QUIET_S is stopped with that line - past the longest one build says nothing, scipy's 437 s as measured.
 BEAT_S, QUIET_S = 60, 900
-#: What is kept of a run: the guest's console, and its screen as it stood where its installer was not through.
-CONSOLE, SCREEN = 'console.log', 'screen.png'
-#: A kept machine's files in its folder, its disk and its key; how long a guest may take to shut down, s.
-DISK, KEY, OFF_S = 'disk.qcow2', 'key', 300
-#: Under --kept: what is fetched, and an installer's machine by its guest's name and the head of what defines it,
-#: so many digits - under another name till all of it is there; the ending of an image its project packed; an
-#: evaluation's day, s; a run's own folder there, after its guest's name.
-IMAGES, BASE, DIGITS, HALF, PACKED, DAY_S, RUN = 'images', 'base-%s-%s', 12, '.half', '.xz', 86400, '.run.'
+#: What is kept of a run: the guest's console - its installer's apart, where one laid the machine - and its screen
+#: as it stood where the installer was not through.
+CONSOLE, INSTALLER, SCREEN = 'console.log', 'installer.log', 'screen.png'
+#: How long a guest may take to shut down, s; an evaluation's day, s; a run's own folder under --kept, after its
+#: guest's name.
+OFF_S, DAY_S, RUN = 300, 86400, '.run.'
 
 
 class Reach(NamedTuple):
@@ -89,36 +86,6 @@ class Reach(NamedTuple):
     key: str
     at: int
     pace: int
-
-
-def held(url, digest, folder):
-    """The path of the file at `url` in the folder `folder`, its bytes held to `digest` (sha256): taken where the
-    file is there and its sum holds, fetched else."""
-    os.makedirs(folder, exist_ok=True)
-    path, read = os.path.join(folder, url.rsplit('/', 1)[1]), hashlib.sha256()
-    if os.path.exists(path):
-        with open(path, 'rb') as f:
-            for chunk in iter(lambda: f.read(CHUNK), b''):
-                read.update(chunk)
-    return path if read.hexdigest() == digest else fetched(url, digest, folder)
-
-
-def disk(row, kept, images):
-    """The image of the guest `row` unpacked in the folder `kept` and grown, fetched into `images`: its path."""
-    packed = held(row.image, row.sha256, images)
-    path = os.path.join(kept, os.path.basename(packed)[:-len(PACKED)])
-    with lzma.open(packed) as read, open(path, 'wb') as written:
-        shutil.copyfileobj(read, written, CHUNK)
-    subprocess.run(['qemu-img', 'resize', path, '%dG' % row.room_gb], check=True, stdout=subprocess.DEVNULL)
-    return path
-
-
-def keyed(kept):
-    """A key of this run's own in the folder `kept`: (its path, its public line)."""
-    path = os.path.join(kept, KEY)
-    subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', path], check=True)
-    with open(path + '.pub', encoding='ascii') as f:
-        return path, f.read().strip()
 
 
 def port():
@@ -212,11 +179,11 @@ def watched(run, reach, says, within):
 
 
 @contextlib.contextmanager
-def up(args, row, image, discs=()):
+def up(args, row, image, discs=(), said=CONSOLE):
     """The guest `row` of `args` booted on the disk `image` and the discs `discs` while the block runs, ended after
-    it: (its QEMU, the port of this machine its ssh is at)."""
+    it, its console kept in the logs as `said`: (its QEMU, the port of this machine its ssh is at)."""
     at = port()
-    words = guest_qemu.words(row, image, at, os.path.join(args.logs, CONSOLE), args.cores, discs)
+    words = guest_qemu.words(row, image, at, os.path.join(args.logs, said), args.cores, discs)
     with subprocess.Popen(words, stdin=subprocess.DEVNULL) as run:
         try:
             yield run, at
@@ -248,7 +215,7 @@ def lay(args, row, kept, images):
     pace = PACE[row.emulated]
     if guest_qemu.trapped(row, kept) is False:
         print(guest_windows.STILLS, flush=True)
-    with up(args, row, image, discs) as (run, at):
+    with up(args, row, image, discs, INSTALLER) as (run, at):
         guest_qemu.pressed(row, image, UP_S * pace)
         reach = Reach(WAYS[row.system], row.who, key, at, pace)
         if not answers(run, reach, LAY_S * pace, lambda: guest_qemu.shot(image, os.path.join(args.logs, SCREEN))):
@@ -259,7 +226,8 @@ def lay(args, row, kept, images):
 def based(args, row, kept, images):
     """The folder of the machine of the guest `row` of `args` as its installer laid it, kept beside `images` under
     what defines it; laid now, in `kept`, where none is kept or an evaluation's days are out. None where it was not."""
-    base = os.path.join(os.path.dirname(images), BASE % (args.guest, guest_windows.defined(args.guest, row)[:DIGITS]))
+    folder, digest = os.path.dirname(images), guest_windows.defined(args.guest, row)
+    base = guest_kept.base(folder, args.guest, digest)
     if os.path.isdir(base) and row.days and time.time() - os.path.getmtime(base) > row.days * DAY_S:
         print('guest: the machine kept at %s is past its %d days - laid anew' % (base, row.days), flush=True)
         shutil.rmtree(base)
@@ -267,12 +235,7 @@ def based(args, row, kept, images):
         began = time.monotonic()
         if lay(args, row, kept, images):
             return None
-        shutil.rmtree(base + HALF, ignore_errors=True)
-        os.makedirs(base + HALF)
-        for name in (DISK, KEY, KEY + '.pub', guest_qemu.SETTINGS):
-            if os.path.exists(os.path.join(kept, name)):
-                shutil.move(os.path.join(kept, name), os.path.join(base + HALF, name))
-        os.replace(base + HALF, base)
+        guest_kept.laid(kept, folder, args.guest, digest, (DISK, KEY, KEY + '.pub', guest_qemu.SETTINGS))
         print('guest: %s laid by its installer in %d s, kept at %s' % (args.guest, time.monotonic() - began, base), flush=True)
     return base
 
@@ -286,7 +249,7 @@ def machine(args, row, kept):
     images = os.path.join(args.kept or kept, IMAGES)
     if row.seeded == CLOUD:
         key, public = keyed(kept)
-        return key, disk(row, kept, images), (guest_qemu.disc(kept, LABEL, {'user-data': SEED % public, 'meta-data': TOLD}),)
+        return key, guest_kept.disk(row, kept, images), (guest_qemu.disc(kept, LABEL, {'user-data': SEED % public, 'meta-data': TOLD}),)
     base = based(args, row, kept, images)
     if base is None:
         return None
@@ -367,9 +330,7 @@ def tried(args, kept):
         if code == 0 and args.keep:
             code = stopped(run, reach)
     if code == 0 and args.keep:
-        os.makedirs(args.keep, exist_ok=True)
-        for path, name in ((image, DISK), (key, KEY), (key + '.pub', KEY + '.pub')):
-            shutil.move(path, os.path.join(args.keep, name))
+        guest_kept.kept(args.keep, image, key, row.seeded != CLOUD)
     return code
 
 
