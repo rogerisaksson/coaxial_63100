@@ -43,6 +43,7 @@ from machine.body import drives, figure, peripherals
 from machine.body.servos import SERVO
 from machine.errors import MachineError
 from machine.law.se2 import BACK_SPEED, WALK_SPEED, YAW_RATE, doing
+from machine.process.paced import INDEX, paced
 from machine.senses import edge
 from machine.texts import gcode
 
@@ -103,8 +104,7 @@ SENSED = ('soles', 'shins', 'pitch')
 #: The senses `bodily` tells at once: the robot's soles', shanks', fists' and each foot's share of its weight,
 #: its pitch.
 BODILY = ('soles', 'shins', 'hands', 'left_foot', 'right_foot', 'pitch')
-#: Each joint's index (`figure.JOINTS`); the servo table's stiffness and damping a joint, N m/rad and N m s/rad.
-INDEX = {j: i for i, j in enumerate(figure.JOINTS)}
+#: The servo table's stiffness and damping a joint, N m/rad and N m s/rad.
 KP = tuple(float(SERVO[drives.kind(j)][1]) for j in figure.JOINTS)
 #: The robot's shanks in its skin (`edge.SKIN`): a move feels the edge it scoots over by them; the robot's
 #: fists (hands and fingers) and each foot (foot and toes) the floor it scoots on.
@@ -332,21 +332,6 @@ def posed(score, elapsed):
         k += 1
         score['k'], score['base'] = k, out.copy()
     return out
-
-
-def paced(beats, start):
-    """`beats` with the first over no less time than the program's own pace asks of each joint from the pose `start`
-    (deg, every joint) the robot begins it at: no joint faster than the program moves it from beat to beat. Over its
-    own time - a take's first frame its T0, 1 ms - the robot's trunk swung 734 deg/s, its arms 702 and the
-    robot's ankles 784 into the take's sit on the bed's side, and threw its 0.30 m in."""
-    name, seconds, goals = beats[0]
-    held, pace = dict(goals), {}
-    for _beat, s, now in beats[1:]:
-        for j, v in now.items():
-            pace[j] = max(pace.get(j, 0.0), abs(v - held[j]) / s) if j in held else pace.get(j, 0.0)
-            held[j] = v
-    need = max((abs(v - float(start[INDEX[j]])) / pace[j] for j, v in goals.items() if pace.get(j, 0.0) > 0.0), default=0.0)
-    return ((name, max(seconds, need), goals),) + tuple(beats[1:])
 
 
 def _begun(g, world, p):

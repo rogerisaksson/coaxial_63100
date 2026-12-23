@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from paced_kit import test_a_programs_first_beat_is_paced_by_what_carries_a_joint
 
 
 def test_warm_move_bank_and_reset_keep_slots(report):
@@ -135,7 +136,8 @@ def test_bumpless_live_hotswaps_across_modes(report):
 
 ROSTER = (test_warm_move_bank_and_reset_keep_slots,
           test_latent_multi_row_collision_atomic_in_c_and_python,
-          test_bumpless_live_hotswaps_across_modes)
+          test_bumpless_live_hotswaps_across_modes,
+          test_a_programs_first_beat_is_paced_by_what_carries_a_joint)
 
 
 def main(argv=None):
