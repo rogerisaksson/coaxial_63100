@@ -22,7 +22,9 @@ from tools.setup.abreast import Task  # noqa: E402
 
 #: What one task at a time may have: the system's package manager, ST's bundle manager.
 MANAGER, CUBE = 'package manager', 'cube'
-#: Every task, the first that may begin first: a python before all, as most of the rest is laid into it.
+#: Every task, the first that may begin first: a python before all, as most of the rest is laid into it. The packages
+#: wait for the compiler: their last steps ask the robot's own machine - whether its eyes make a renderer -, whose C is
+#: built as it is imported, and a new Windows lays its compiler by a manager it lays first.
 TASKS = (
     Task('python', holds=(MANAGER,)),
     Task('arm'),
@@ -30,7 +32,7 @@ TASKS = (
     Task('policy'),
     Task('environment', ('system',)),
     Task('path', ('python', 'environment', 'manager'), (MANAGER,), ('shells', shells.FOUND)),
-    Task('packages', ('python', 'environment'), shows=('python packages', 'requirements', 'pip install -e host/')),
+    Task('packages', ('python', 'environment', 'compiler'), shows=('python packages', 'requirements', 'pip install -e host/')),
     Task('manager', holds=(MANAGER,)),
     Task('system', ('manager',), (MANAGER,)),
     Task('git', ('manager',), (MANAGER,)),
