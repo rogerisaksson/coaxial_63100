@@ -8,6 +8,24 @@ from daq_kit import opened
 from tools.dev.job_limit import bounded
 
 
+class Walled(Told):
+
+    """Told seconds, each sleep's slept on the wall as well, as `Machine.told(paced=True)` sleeps a stream's: a stall
+    tells the board none, and no thread runs them ahead of the wall - on Told alone the reader's hold, once it had its
+    rate, told 3.26 s past a read whose 0.5 had ended (the loaded desk, 1 of 3). A read of the clock is told its STEP
+    and slept nowhere."""
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+        Told.sleep(self, seconds)
+
+    def perf(self):
+        Told.sleep(self, self.STEP)
+        return self._at
+
+    now = perf
+
+
 def _read_within(daq, count, budget=10.0, now=time.time, **kw):
     """`daq.read(count)` on a thread, so a hang is a failure and not one: what it gave, and in how long by
     `now` - the board's told seconds where its world is told. The wall guards a hang alone, as long as the relay
@@ -29,7 +47,7 @@ def test_read_stops_at_its_timeout(report):
         if device.simulated:
             # In the stand-in's own seconds: on the wall's an arm64 runner that stood still 2 s read 0 records
             # in 2.46 s of a read of 0.5.
-            told = device.board.host_clock = Told(device.board.drive.paced)
+            told = device.board.host_clock = Walled(device.board.drive.paced)
             now = told.perf
         daq.configure('NTC', sample_rate=20)
         with daq:
