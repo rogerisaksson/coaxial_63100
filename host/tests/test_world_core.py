@@ -40,6 +40,7 @@ def library():
     lib.emu_sto_reset.argtypes = [i]
     lib.emu_sto_step.argtypes = [i, f, ctypes.POINTER(f), i, ctypes.POINTER(f),
                                  ctypes.POINTER(f)]
+    lib.emu_sto_held.argtypes, lib.emu_sto_held.restype = [i], i
     lib.emu_world_model.argtypes = [i, f, f, f]
     lib.emu_plant_reset.argtypes = [i]
     return lib
@@ -160,6 +161,8 @@ VGATE = 15.5 * 50.0 / 52.0
 UVLO, LINK = GATE_UVLO_V, DCBUS_V
 #: PA10's toggle, s: main()'s 200 kHz of edges.
 EDGE_S = 5e-6
+#: SysTicks a hold's window spans: world_sto.c's HOLD_WINDOW, 5 ms; two agreeing hold a regime.
+WINDOW_TICKS = 5
 
 
 class Chain:
@@ -169,7 +172,20 @@ class Chain:
         self.lib, self.unit, self.pin = lib, unit, False
         self.given = (ctypes.c_float * 6)(1.5, 5000.0, 0.0, LINK, 1.0, 0.0)
         self.pins = (ctypes.c_float * 5)()
+        #: Whether each step held, its substeps skipped (`step`).
+        self.held = []
         lib.emu_sto_reset(unit)
+
+    def step(self, dt):
+        """One step of `dt` s, PA10 as `given` says; its s of wall. Held where the chain was held
+        before and after it: a step that drops the hold runs its substeps and holds again at a
+        window's end at the earliest (world_sto_step)."""
+        was = self.lib.emu_sto_held(self.unit)
+        t0 = time.perf_counter()
+        self.lib.emu_sto_step(self.unit, dt, self.given, 0, None, self.pins)
+        took = time.perf_counter() - t0
+        self.held.append(bool(was and self.lib.emu_sto_held(self.unit)))
+        return took
 
     def run(self, seconds, volts=1.5, hz=5000.0, link=LINK, rail5=True, pump=True):
         """`seconds` on these inputs; (t, Cinj, Clevel, FAULTOUT, +15V7) at each step's end."""
@@ -178,7 +194,7 @@ class Chain:
         rows = []
         for k in range(int(round(seconds / EDGE_S))):
             self.given[5] = 1.0 if self.pin else 0.0
-            self.lib.emu_sto_step(self.unit, EDGE_S, self.given, 0, None, self.pins)
+            self.step(EDGE_S)
             if pump:
                 self.pin = not self.pin
             p = self.pins
@@ -246,36 +262,41 @@ def test_the_pilot_window(report, lib):
 
 def test_the_sto_chain_holds_settled(report, lib):
     """Settled on a steady pilot and keepalive, the chain holds its outputs and skips its
-    substeps; the pilot lost ends the hold and trips it as fast as ever."""
+    substeps; the pilot lost ends the hold and trips it as fast as ever. Each step's hold is the
+    chain's own (`Chain.step`); the wall is said, never judged - a held step's is the call's,
+    1.5 to 2.4 us on the desk, and the host's where its load takes the core: a held SysTick of a
+    2-core runner's read over 20 us."""
     chain = Chain(lib)
     chain.run(0.03)
     steps = int(0.02 / EDGE_S)
     t0 = time.perf_counter()
     chain.run(0.02)
-    held = time.perf_counter() - t0
+    wall = time.perf_counter() - t0
+    settled = chain.held[-steps:]
     rows = chain.run(0.01, volts=0.0)
     low = first(rows, lambda c, l, f, g: f < FAULT_HIGH / 2)
-    report.check('held, a step costs the call alone; the pilot lost trips it within 2 ms',
-                 held / steps < 20e-6 and low is not None and low <= 2e-3,
-                 '%.1f us a step held, FAULTOUT low %s ms after the pilot went'
-                 % (held / steps * 1e6, '%.3f' % (low * 1e3) if low else '-'))
+    report.check('held, a step the call alone, its substeps skipped; the pilot lost trips it within 2 ms',
+                 all(settled) and low is not None and low <= 2e-3,
+                 '%d of %d steps held, %.1f us a step; FAULTOUT low %s ms after the pilot went'
+                 % (sum(settled), steps, wall / steps * 1e6, '%.3f' % (low * 1e3) if low else '-'))
     # Idle: AFE_ON off, main() in WFI toggling PA10 a SysTick apart - down, and held down.
     def idle(steps):
-        """`steps` of a SysTick each, PA10 toggled a step apart; each step's s."""
-        costs = []
+        """`steps` of a SysTick each, PA10 toggled a step apart: whether each held, and their s."""
+        spent = 0.0
         for _ in range(steps):
             chain.given[5] = 1.0 if chain.pin else 0.0
-            t0 = time.perf_counter()
-            lib.emu_sto_step(chain.unit, 1e-3, chain.given, 0, None, chain.pins)
-            costs.append(time.perf_counter() - t0)
+            spent += chain.step(1e-3)
             chain.pin = not chain.pin
-        return costs
+        return chain.held[-steps:], spent
 
+    # The regime's two windows, then held: a simulated second costs those ten SysTicks' substeps.
     chain.given[4] = 0.0
-    second = sum(idle(1000))
-    report.check('idle with AFE_ON off, down and held: a simulated second in under 50 ms',
-                 second < 0.05 and chain.pins[3] < FAULT_HIGH / 2,
-                 '%.1f ms, FAULTOUT %.2f V' % (second * 1e3, chain.pins[3]))
+    ticks, second = idle(1000)
+    report.check('idle with AFE_ON off, down and held: a simulated second held but its first two windows',
+                 ticks == [False] * (2 * WINDOW_TICKS) + [True] * (1000 - 2 * WINDOW_TICKS)
+                 and chain.pins[3] < FAULT_HIGH / 2,
+                 'held from SysTick %s, %d held, %.1f ms; FAULTOUT %.2f V'
+                 % (ticks.index(True) if True in ticks else '-', sum(ticks), second * 1e3, chain.pins[3]))
     # A frame heard idle, the master's pilot on the bus: main() out of WFI 2.3 ms (six bytes
     # and t3.5), PA10 at its pace, then asleep again - a disturbance, not a regime; the
     # recovery's and the check's steps, then held again.
@@ -283,13 +304,12 @@ def test_the_sto_chain_holds_settled(report, lib):
     idle(20)
     t0 = time.perf_counter()
     chain.run(2.3e-3, rail5=False)
-    costs = idle(10)
+    ticks, _spent = idle(10)
     woke = time.perf_counter() - t0
-    held_at = next((k for k, c in enumerate(costs) if c < 20e-6), None)
     report.check('a frame heard idle: held again from the third SysTick after, down throughout',
-                 held_at == 2 and chain.pins[3] < FAULT_HIGH / 2,
-                 'held again from step %s; the wake and 10 ms after it %.1f ms, FAULTOUT %.2f V'
-                 % (held_at, woke * 1e3, chain.pins[3]))
+                 ticks == [False] * 2 + [True] * 8 and chain.pins[3] < FAULT_HIGH / 2,
+                 'held again from step %s, %d of 10 held; the wake and 10 ms after it %.1f ms, FAULTOUT %.2f V'
+                 % (ticks.index(True) if True in ticks else '-', sum(ticks), woke * 1e3, chain.pins[3]))
 
 
 def test_the_model_parameters_laid_live(report, lib):
