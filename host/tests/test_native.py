@@ -22,7 +22,9 @@ from coaxial.node import discover
 from coaxial.model.inverter import GATE_UVLO_V
 from coaxial.model.thermal import HASTE
 from coaxial.rig import NATIVE_BODY_URL as BODY
+from coaxial.simulated import sto
 from coaxial.simulated.sto import PILOT_VOLTS
+from native_faults_kit import TESTS as FAULTS
 from native_page_kit import test_a_page_drawing_leaves_the_board_its_time
 from terminal.ui.demo import stop_motor, turn_motor
 from tools.cores import native
@@ -37,7 +39,7 @@ THERMOMETER_K = {'ntc': 0.1, 'mcu': 0.2, 'afe': 0.2}
 HELD_A = 10.0
 SQUARE_SHARE = 0.03
 LEG_K = 2.0
-STO_SETTLE_S = 0.05
+STO_SETTLE_S = sto.SETTLE_S
 #: The alternate's least periods, and how many writes and asks of the host's they outlast.
 ALTERNATE_PERIODS, ALTERNATE_ASKS = 500, 4
 #: How often the pace's trail is read in the clock's window, s, and the share of those reads within TRAIL_S: a
@@ -417,8 +419,8 @@ def sto_seen(board):
 RIG = (test_it_stands_as_an_emulated_board, test_the_clock_keeps_the_wall,
        test_the_demo_motor_turns_in_real_time, test_the_parts_answer,
        test_the_current_is_the_worlds, test_the_drive_lets_the_rotor_go,
-       test_the_sto_chain_follows_the_pilot, test_an_alternate_counts_its_periods,
-       test_a_page_drawing_leaves_the_board_its_time,
+       test_the_sto_chain_follows_the_pilot, *FAULTS,
+       test_an_alternate_counts_its_periods, test_a_page_drawing_leaves_the_board_its_time,
        test_the_thermometers_read_the_world)
 
 #: The suite's time, s: the rig's tests ran 20 s; the humanoid's fleet its own.

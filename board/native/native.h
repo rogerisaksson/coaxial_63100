@@ -96,6 +96,9 @@ void native_angle(double degrees);
 void native_hand(uint8_t unit, uint8_t position, uint8_t flags);
 void native_open(void);
 void native_run(uint32_t us);
+/* native.c: main() held `us` from now, a stalled loop's - time, the interrupts and the keepalive's
+   burst running, no pass of main()'s. */
+void native_stall(uint32_t us);
 double native_seconds(void);
 void native_lockstep(void (*const *run_to)(uint64_t us), int boards, uint64_t from, uint64_t to,
                      uint64_t step);

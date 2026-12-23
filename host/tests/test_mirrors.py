@@ -45,6 +45,8 @@ MIRRORS = (
     ('coaxial.simulated.sensors', 'SPI4_KERNEL_HZ', 'board/native/native_io.c', 'SPI4_KERNEL_HZ', 1.0),
     ('coaxial.devices.angle', 'STALE_READS', 'board/src/board_angle.c', 'ANGLE_STALE', 1.0),
     ('tools.cores.native', 'HOST_QUIET_S', 'board/inc/board_limits.h', 'BOARD_POWER_HOST_QUIET_MS', 1e-3),
+    *(('coaxial.simulated.sto', k, 'board/src/board_sto.c', m, 1.0) for k, m in (
+        ('BURST_EDGES', 'STO_DMA_EDGES'), ('BURST_REARM', 'STO_DMA_REARM'), ('BURST_HZ', 'STO_DMA_HZ'))),
     ('machine.stack.wbc', 'MU', 'wbc/inc/wbc.h', 'WBC_MU', 1.0),
     ('machine.stack.rounds', 'ROUNDS', 'wbc/inc/wbc.h', 'WBC_ROUNDS', 1.0),
     ('machine.stack.clipped', 'PAST', 'wbc/inc/wbc.h', 'WBC_PAST', 1.0),

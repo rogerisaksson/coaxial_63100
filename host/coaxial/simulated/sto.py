@@ -6,6 +6,13 @@ from tools.cores.stand import StoCore
 
 #: The master's pilot (sto.asc's PAM8406): amplitude V, Hz.
 PILOT_VOLTS, PILOT_HZ = 1.5, 5000.0
+#: The board's keepalive burst (board_sto.c): its edges, the edges left below which main() renews it, and their
+#: rate, Hz. A loop that stalls holds PA10 at most BURST_EDGES / BURST_HZ before it goes quiet, and never less than
+#: BURST_REARM / BURST_HZ after a pass renewed it.
+BURST_EDGES, BURST_REARM, BURST_HZ = 1024, 768, 200000
+#: The chain's time to release or trip from any input and settle, s of the board's: 1.5 ms at the circuit's
+#: (world_sto.c), many times over.
+SETTLE_S = 0.05
 
 
 class SimulatedSto:

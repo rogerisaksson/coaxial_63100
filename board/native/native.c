@@ -28,6 +28,9 @@ native_state_t       native_n;
 native_world_state_t native_w;
 world_afe_t          native_afe_state;
 
+/* Where main()'s loop is held to, cycles: time and the interrupts run, no pass (native_stall). */
+static uint64_t native_stalled_to;
+
 /* The code `adc` converts on `channel`: AFE_ON off, the reference unpowered, mid-scale. */
 uint32_t native_afe_code(uint8_t adc, uint32_t channel)
 {
@@ -379,6 +382,12 @@ static void native_until(uint64_t target)
     {
       native_n.tick_at += native_cycles_per_ms();
       bno085_tick();
+      /* A stalled main() steps no chain of its own: SysTick's millisecond steps it, the burst's
+         lapse dropping MOE within one as the chain does it on the board. */
+      if (native_n.cycles < native_stalled_to)
+      {
+        native_sto_to();
+      }
     }
     else
     {
@@ -539,7 +548,7 @@ static void native_loop(void)
 }
 
 /* The exchange's clock `us` on: the edges in it run, and a pass of main()'s loop at least
-   every NATIVE_LOOP_US. */
+   every NATIVE_LOOP_US - none while main() is held (native_stall). */
 void fake_advance(uint32_t us)
 {
   const uint64_t end = native_n.cycles + (uint64_t)us * native_cycles_per_us();
@@ -550,6 +559,14 @@ void fake_advance(uint32_t us)
     const uint64_t pass = native_n.cycles + (uint64_t)NATIVE_LOOP_US * native_cycles_per_us();
 
     native_until((pass < end) ? pass : end);
-    native_loop();
+    if (native_n.cycles >= native_stalled_to)
+    {
+      native_loop();
+    }
   } while (native_n.cycles < end);
+}
+
+void native_stall(uint32_t us)
+{
+  native_stalled_to = native_n.cycles + ((uint64_t)us * native_cycles_per_us());
 }

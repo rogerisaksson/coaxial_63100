@@ -48,6 +48,7 @@ class Board:
         lib.fake_said.restype = ctypes.c_uint16
         lib.fake_said.argtypes = [ctypes.c_uint8, ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint16]
         lib.native_run.argtypes = [ctypes.c_uint32]
+        lib.native_stall.argtypes = [ctypes.c_uint32]
         lib.native_run_to.argtypes = [ctypes.c_uint64]
         lib.native_lockstep.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_int,
                                         ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64]
@@ -92,6 +93,11 @@ class Board:
 
     def seconds(self):
         return self._with_lock(self.lib.native_seconds)
+
+    def stall(self, us):
+        """main() held `us` of the board's clock from now, the limb's pace running it on: a loop that stalls - time,
+        the interrupts and the STO keepalive's burst running, no pass to renew the burst. A fault injected."""
+        self._with_lock(lambda: self.lib.native_stall(int(us)))
 
     def temperatures(self):
         """The world's NTC element, MCU die and A1335 die under this board, C."""
