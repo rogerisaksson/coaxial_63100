@@ -10,7 +10,6 @@ import io
 import itertools
 import math
 import os
-import platform
 import random
 import re
 import shutil
@@ -18,6 +17,7 @@ import struct
 import subprocess
 import sys
 
+from tools.dev import arithmetic
 from tools.dev.focus import chosen
 from aero_kit import Vacuum, hover
 from gynoid_kit import Report
@@ -63,7 +63,7 @@ def test_a_pass_has_no_branch(report):
     _lib, warnings = build(cc, aero.SOURCES, aero.INCLUDES, 'aero_warned', list(aero.BUILT))
     report.check('built under the firmware\'s warnings with none', not warnings,
                  '; '.join(warnings[:2]) or '0 warnings')
-    machine = 'arm' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86'
+    machine = 'arm' if arithmetic.machine() in arithmetic.ARM else 'x86'
     objdump = shutil.which('objdump') or os.path.join(os.path.dirname(cc or ''), 'objdump')
     flagged, jumps, size = [], 0, 0
     for path in (p for p in sources if p.endswith('.c')):

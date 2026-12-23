@@ -23,6 +23,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools.cores.kept_libs import WARNINGS  # noqa: E402 - the tree on the path first: beside a library, what its build warned
+from tools.dev import arithmetic  # noqa: E402
 
 #: The oldest a library is carried, s.
 KEPT_S = 7 * 86400.0
@@ -37,12 +38,13 @@ PASSING = ('.building', '.part')
 
 
 def key():
-    """This machine's kind, as a cache key's stem: its system, its processor and its compiler's own words of
-    itself, digested - a library is its sources', its flags' and its compiler's."""
+    """This machine's kind, as a cache key's stem: its system, the processor this process's code is for
+    (`arithmetic.machine`: the libraries') and its compiler's own words of itself, digested - a library is its
+    sources', its flags' and its compiler's."""
     from tools.cores.compiler import find_cc
     cc = find_cc()
     said = subprocess.run([cc, '--version'], capture_output=True, text=True).stdout.splitlines()[:1] if cc else []
-    return 'c-%s-%s-%s' % (platform.system().lower(), platform.machine().lower(),
+    return 'c-%s-%s-%s' % (platform.system().lower(), arithmetic.machine(),
                            hashlib.sha256(' '.join(said).encode()).hexdigest()[:12])
 
 

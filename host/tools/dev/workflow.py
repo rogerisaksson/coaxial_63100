@@ -6,9 +6,15 @@
 GitHub runs twenty jobs of a public repository at once and queues the rest, so the gate relays a run to twenty
 machines (gate.yml, its workflow job): the firmware's presets take one each, and the host's suites the rest - the
 reference whole in so many parts, and the other platforms what the run's seed gives them in turn (`tools.dev.spread`),
-each as many machines as make the run's longest job shortest. Asked by hand with fewer machines, fewer parts. Plain
-Python: the workflow job runs it before anything is installed.
+each as many machines as make the run's longest job shortest. A matrix an architecture, a row named by its system,
+its Python and its part: x86-64's - the reference's machines, and Linux again on the other Python - is one plan;
+arm64's is laid twice over, with a machine given of each platform GitHub runs short of (`spread.FALLBACK`) and with
+none, their turn then their stand-ins'. Those platforms' own machines are no rows of the run: each is asked for in a
+run of its own, which then runs them (`scarce`, tools/dev/given.py), and the gate's `mac` job says which of the two
+plans is the run's. Asked by hand with fewer machines, fewer parts. Plain Python: the workflow job runs it before
+anything is installed.
 """
+import itertools
 import json
 import os
 import sys
@@ -20,55 +26,87 @@ from tools.dev import spread
 
 #: Where GitHub shows a job's own words, a file it names: the run's plan, a line a machine.
 SUMMARY = 'GITHUB_STEP_SUMMARY'
+#: The key of arm64's machines laid with no platform absent.
+WHOLE = 'none'
 
 
-def plan(machines, pythons, presets, seed, carry='', away='') -> dict[str, Any]:
-    """{'presets': the firmware's; 'host': [{'python', 'part', 'n'}] the reference's machines; 'arch': [{'platform',
-    'runner', 'isa', 'python', 'part', 'n'}] the other platforms'; 'seed'; 'carry': whether the run keeps what it
-    builds, and 'kinds': [{'platform', 'runner'}] the machines it is kept for (tools/dev/carried.py); 'heat': the
-    rows of each platform that has a stand-in (`spread.FALLBACK`) on its runner, run where GitHub gives none of its
-    machines; `away`, the platforms GitHub gives no machine now (tools/dev/runner_guard.py `away`): their 'arch' rows on
-    their stand-in's runner and target from the start, 'stand' true, and none of them in 'heat' (tools/dev/runner_guard.py); 'jobs': the run's
-    machines}: the host's on what is left of `machines` after the presets, one a platform at least (`spread.machines`)."""
+def rows(platforms, shared, seed, pythons) -> list[dict[str, Any]]:
+    """[{'platform', 'runner', 'system', 'python', 'part', 'n'}] the machines `shared` gives those of `platforms` it
+    names, in their order: a matrix's rows, a job named by the last four."""
+    return [{'platform': p, 'runner': spread.PLATFORMS[p].runner, 'system': spread.PLATFORMS[p].system,
+             'python': spread.python_of(p, seed, pythons), 'part': k, 'n': shared[p]}
+            for p in platforms if p in shared for k in range(1, shared[p] + 1)]
+
+
+def _own(arch):
+    """The platforms of `arch` the run lays as rows of its own, in their order: those GitHub runs short of apart."""
+    return [p for p, its in spread.PLATFORMS.items() if its.arch == arch and p not in spread.FALLBACK]
+
+
+def _ways(count, seed, pythons, scarce, carry):
+    """(arm64's rows, [{'platform', 'runner'}] the machines the run keeps what it builds for - none where `carry` is
+    not), each by which of the `scarce` platforms is absent: their names joined, WHOLE where none is."""
+    arm, kinds = {}, {}
+    for size in range(len(scarce) + 1):
+        for absent in itertools.combinations(scarce, size):
+            given = spread.machines(count, seed, absent=absent)
+            kept = [{'platform': p, 'runner': spread.PLATFORMS[p].runner} for p in given if p not in spread.FALLBACK]
+            arm[' '.join(absent) or WHOLE], kinds[' '.join(absent) or WHOLE] = rows(_own(spread.ARM), given, seed, pythons), kept * bool(carry)
+    return arm, kinds
+
+
+def plan(machines, pythons, presets, seed, carry='') -> dict[str, Any]:
+    """{'presets': the firmware's; 'x86': the x86-64 matrix's rows, the reference's first; 'scarce': {platform: its
+    rows} of the platforms GitHub runs short of, each run in a run of its own where a machine is given, and so
+    marked ('alone': it keeps what it builds itself); 'arm64': arm64's other rows by which of those is absent, their
+    names joined, 'none' where none is; 'kinds': by the same, the machines the run keeps what it builds for
+    (tools/dev/carried.py) - a scarce platform's own run keeps its own; 'seed'; 'carry'; 'jobs': the run's machines,
+    the scarce ones with them}: the host's on what is left of `machines` after the presets, one a platform at least
+    (`spread.machines`)."""
     pythons, presets, seed = list(filter(None, str(pythons).split())), list(filter(None, str(presets).split())), int(seed)
-    shared = spread.machines(int(machines) - len(presets), seed)
-    rows = {p: [{'python': spread.python_of(p, seed, pythons), 'part': k, 'n': n} for k in range(1, n + 1)]
-            for p, n in shared.items()}
-    arch = [{'platform': p, 'runner': spread.PLATFORMS[p].runner, 'isa': spread.PLATFORMS[p].isa, **row}
-            for p, held in rows.items() if p != spread.REFERENCE for row in held]
-    kinds = [{'platform': p, 'runner': spread.PLATFORMS[p].runner} for p in shared] if carry else []
-    stood = {p: spread.PLATFORMS[spread.FALLBACK[p][0]] for p in spread.FALLBACK}
-    gone = set(str(away).split()) & set(stood)
-    arch = [dict(row, runner=stood[row['platform']].runner, isa=stood[row['platform']].isa, stand=True)
-            if row['platform'] in gone else row for row in arch]
-    heat = [dict(row, runner=stood[row['platform']].runner) for row in arch
-            if row['platform'] in stood and row['platform'] not in gone]
-    return {'presets': presets, 'host': rows[spread.REFERENCE], 'arch': arch, 'seed': seed, 'carry': bool(carry),
-            'kinds': kinds, 'heat': heat, 'jobs': len(presets) + sum(shared.values())}
+    count = int(machines) - len(presets)
+    shared = spread.machines(count, seed)
+    scarce = [p for p in spread.FALLBACK if p in shared]
+    arm, kinds = _ways(count, seed, pythons, scarce, carry)
+    return {'presets': presets, 'x86': rows(_own(spread.X86), shared, seed, pythons),
+            'scarce': {p: [dict(row, alone=True) for row in rows([p], shared, seed, pythons)] for p in scarce},
+            'arm64': arm, 'kinds': kinds, 'seed': seed, 'carry': bool(carry), 'jobs': len(presets) + sum(shared.values())}
+
+
+def reference(laid):
+    """The reference's machines of a plan `laid`."""
+    return [row for row in laid['x86'] if row['platform'] == spread.REFERENCE]
+
+
+def others(laid, absent=WHOLE):
+    """The other platforms' machines of a plan `laid` with the scarce platforms `absent` (their names joined, 'none'
+    for none): x86-64's beside the reference's, arm64's, and the machines of the scarce platforms that are given."""
+    given = [row for platform, its in laid['scarce'].items() if platform not in absent.split() for row in its]
+    return [row for row in laid['x86'] if row['platform'] != spread.REFERENCE] + given + laid['arm64'][absent]
 
 
 def main(argv=None):
     """The workflow job's outputs as GitHub's output file takes them, KEY=json a line; which suites run where in the
-    job's summary, a line a machine, and a line saying the plan."""
+    job's summary, a line a machine - with every platform, and with those GitHub runs short of absent -, and a line
+    saying the plan."""
     words = sys.argv[1:] if argv is None else list(argv)
-    if len(words) not in (4, 5, 6):
-        print('usage: workflow.py MACHINES PYTHONS PRESETS SEED [CARRY [AWAY]]', file=sys.stderr)
+    if len(words) not in (4, 5):
+        print('usage: workflow.py MACHINES PYTHONS PRESETS SEED [CARRY]', file=sys.stderr)
         return 2
     laid = plan(*words)
     for key, value in laid.items():
         print('%s=%s' % (key, json.dumps(value) if key != 'carry' else 'true' * bool(value)))
     seed, presets, told = int(words[3]), len(laid['presets']), os.environ.get(SUMMARY)
-    for row in laid['arch']:
-        if row.get('stand') and row['part'] == 1:
-            print('::notice::%s: GitHub gave no machine lately, its parts run on %s' % (row['platform'], row['runner']),
-                  file=sys.stderr)
     if told:
         with open(told, 'a', encoding='utf-8') as f:
-            f.write(''.join('- %s\n' % line for line in spread.said(seed, int(words[0]) - presets, words[1].split())))
-    others: list[str] = [row['platform'] for row in laid['arch']]
-    print('::notice::seed %d, %s machines: host %d on %s, %s, firmware %d - %d jobs' % (
-        seed, words[0], len(laid['host']), spread.REFERENCE,
-        ', '.join('%s %d' % (p, others.count(p)) for p in dict.fromkeys(others)), presets, laid['jobs']), file=sys.stderr)
+            for absent in laid['arm64']:
+                f.write('\n%s\n\n' % ('every platform given a machine:' if absent == WHOLE else 'no machine of %s given:' % absent))
+                f.write(''.join('- %s\n' % line for line in spread.said(
+                    seed, int(words[0]) - presets, words[1].split(), () if absent == WHOLE else tuple(absent.split()))))
+    asked: list[str] = [row['platform'] for row in reference(laid) + others(laid)]
+    print('::notice::seed %d, %s machines: %s, firmware %d - %d jobs' % (
+        seed, words[0], ', '.join('%s %d' % (p, asked.count(p)) for p in dict.fromkeys(asked)), presets, laid['jobs']),
+        file=sys.stderr)
     return 0
 
 

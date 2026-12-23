@@ -209,22 +209,3 @@ jobs:
             ${{ runner.temp }}/fresh
             .cache/setup/install.log
           include-hidden-files: true
-
-  # GitHub's macOS queue given half an hour: where only unstarted macOS jobs are left that long, the run is cancelled
-  # (tools/dev/runner_guard.py). No restart, no pool switched, no second workflow.
-  guard:
-    if: ${{ needs.machines.outputs.unix != '[]' }}
-    needs: [machines]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-      - env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: python3 host/tools/dev/runner_guard.py watch --run "${{ github.run_id }}" --self-job guard

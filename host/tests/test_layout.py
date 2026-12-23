@@ -8,6 +8,7 @@ import sys
 
 from tools.dev.focus import chosen
 from structure_kit import HERE, REPO, Report
+import layout_dated_kit
 
 
 #: What only this host builds: the fake board, its silicon (native://), Renode's models.
@@ -326,29 +327,9 @@ def test_the_readme_is_its_sources(r):
                 for word in ('host/gone/away.py', 'docs/GONE.md', 'coaxial.gone', 'NoSuchName')), gone[:4])
 
 
-DATE = re.compile(
-    r'\b202\d-[01]\d-[0-3]\d\b'
-    r'|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+202\d\b'
-    r'|\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+202\d\b')
-_TEXT_EXT = ('.py', '.c', '.h', '.md', '.ps1', '.yaml')
-_SKIP_DIRS = {'.git', 'build', 'drivers', 'middlewares', '.venv', '__pycache__', '.pytest_cache'}
-
-
 def test_no_dates_in_the_tree(r):
     """Comments, docstrings, docs and test labels hold the fact and the number, no date."""
-    dated = []
-    for here, dirs, names in os.walk(REPO):
-        dirs[:] = sorted(d for d in dirs if d not in _SKIP_DIRS and not d.startswith('.'))
-        for name in sorted(names):
-            if not name.endswith(_TEXT_EXT):
-                continue
-            path = os.path.join(here, name)
-            rel = os.path.relpath(path, REPO).replace(os.sep, '/')
-            with io.open(path, encoding='utf-8', errors='replace') as fh:
-                text = fh.read()
-            hits = [m for m in DATE.findall(text) if m != '2024-11-05']
-            if hits:
-                dated.append('%s (%s)' % (rel, hits[0]))
+    dated = layout_dated_kit.dated(REPO)
     r.check('the tree\'s text holds no dates', not dated, '; '.join(dated[:4]))
 
 

@@ -266,6 +266,7 @@ TOUCHES = (
     ('host/tools/dev/focus.py',                (CI, CI_LEDGER, PLACED, PLATFORM, STRUCTURE)),
     ('host/tools/dev/bookings.py',             (CI, CI_LEDGER, CONTAINER_RELAY, PLACED, STRUCTURE)),
     ('host/tools/dev/arithmetic.py',           (PLATFORM, CI, STRUCTURE)),
+    ('host/tools/dev/metal.py',                (PLATFORM, CI, STRUCTURE)),
     ('host/tools/dev/ledger.py',               (CI, CI_LEDGER, CONTAINER_RELAY, STRUCTURE)),
     # The machine's cores, commit and processes: the relay's and the ledger's asks, the batch's widths.
     ('host/tools/dev/census.py',               (CI, CI_LEDGER, WORKFLOW, PLACED, STRUCTURE)),
@@ -274,7 +275,10 @@ TOUCHES = (
     ('host/tools/dev/foreground.py',           (DESK, STRUCTURE)),
     ('host/tools/dev/linux',                   (WORKFLOW, CONTAINER_RELAY, STRUCTURE)),
     ('host/tools/dev/workflow.py',             (WORKFLOW, SPREAD, STRUCTURE)),
-    ('host/tools/dev/runner_guard.py',         (WORKFLOW, SPREAD, STRUCTURE)),
+    # What the gate asks of GitHub itself: a machine of a scarce platform, the spent runs, setup each tenth push.
+    ('host/tools/dev/given.py',                (WORKFLOW, SPREAD, STRUCTURE)),
+    ('host/tools/dev/run_tidy.py',             (SPREAD, STRUCTURE)),
+    ('host/tools/dev/github.py',               (SPREAD, SETUP, STRUCTURE)),
     # Which platform of the gate each suite runs on at a seed, and those it does not run on yet.
     ('host/tools/dev/spread',                  (SPREAD, VERIFIED, STRUCTURE)),
     # The relay's choice of suites, the path map and the tiers: test_smart holds them.

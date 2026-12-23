@@ -9,12 +9,12 @@ reach; a point with no load pulls nothing and its anchor stands under it; a sole
 pulled the other way where it started and, let go, rests off its start on bristles still strained."""
 import math
 import os
-import platform
 import re
 import shutil
 import subprocess
 import sys
 
+from tools.dev import arithmetic
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from machine import sown
@@ -258,7 +258,7 @@ def test_its_form_and_its_pace(report):
     from tools.cores.build import FLAGS, OUT, find_cc
     p, g, w = _sole(np)
     cc, pose, said = find_cc(), (np.eye(3), np.array([3e-5, 0.0, 0.0])), []
-    machine = 'arm' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86'
+    machine = 'arm' if arithmetic.machine() in arithmetic.ARM else 'x86'
     objdump = shutil.which('objdump') or os.path.join(os.path.dirname(cc or ''), 'objdump')
     source = [path for path in se3.SOURCES if path.endswith('se3_sums.c')][0]
     for single in (False, True):

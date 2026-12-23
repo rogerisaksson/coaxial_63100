@@ -37,7 +37,7 @@ def test_the_jobs_take_their_inputs_kept(report):
         programs.setdefault((tool, next(k for k in kinds if source.endswith(k))), set()).add(program)
     report.check("a tool's sources of one kind name one program",
                  all(len(names) == 1 for names in programs.values()), str(programs))
-    raw = [name for name in ('gate.yml',)
+    raw = [name for name in ('gate.yml', 'probe.yml')
            if './.github/actions/inputs' not in (text := (root / 'workflows' / name).read_text(encoding='utf-8'))
            or re.search(r'apt-get|curl |pip install', text)]
     report.check('every job running the robot\'s suites takes its inputs kept, fetching nothing itself', not raw, str(raw))
@@ -48,8 +48,9 @@ def test_the_jobs_take_their_inputs_kept(report):
                  or not re.search(r'run: bash \.github/%s --every' % re.escape(name), health)]
     report.check("every fetcher's fallbacks checked, whenever it changes", not unchecked, str(unchecked))
     gate = (root / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
-    without = [job for job in ('host', 'arch', 'heat', 'probe')
-               if "xterm: 'true'" not in re.split(r'^  \w+:$', gate.split('\n  %s:\n' % job, 1)[1], maxsplit=1, flags=re.M)[0]]
+    probe = (root / 'workflows' / 'probe.yml').read_text(encoding='utf-8')
+    without = [job for job, text in (('arch-x86-64', gate), ('arch-arm64', gate), ('probe', probe))
+               if "xterm: 'true'" not in re.split(r'^  [\w-]+:$', text.split('\n  %s:\n' % job, 1)[1], maxsplit=1, flags=re.M)[0]]
     report.check('every job that runs the host\'s suites takes xterm.js pinned (.github/xterm.txt), its sources checked',
                  not without and 'inputs.sh --every .github/xterm.txt' in health, str(without))
     jobs = re.findall(r'runs-on: (\S+)\n(?:(?!    runs-on).)*?run: bash \.github/apt\.sh --every', health, re.S)
@@ -132,22 +133,25 @@ def test_the_runner_here_is_gate_yml_s(report):
 
 
 def test_the_gate_builds_the_robots_c_for_its_target(report):
-    """gate.yml's host job names the robot's cores' target (COAXIAL_ISA), one of `build.TARGETS`, its flags those
-    `native` gives under it, nothing contracted; a name none of them refused; unset, this host's own
-    (or a target's). And the probe (isa.c) says of this processor what numpy finds where nothing disables its
-    sets: AVX on x86-64-v2, AVX2 as x86-64-v3."""
+    """gate.yml's host job names no target: its step resolves the widest its machine runs (`metal.resolved`), one of
+    `build.TARGETS` or none, its flags those `native` gives under it, nothing contracted; a name none of them
+    refused; unset, this host's own (or a target's). A container here resolves it by the same step. And the probe
+    (isa.c) says of this processor what numpy finds where nothing disables its sets: AVX on x86-64-v2, AVX2 as
+    x86-64-v3."""
     from tools.cores import build
-    from tools.dev import linux
+    from tools.dev import arithmetic, linux, metal
     found = set(build.host().split(','))
     off = set(os.environ.get('NPY_DISABLE_CPU_FEATURES', '').replace(',', ' ').split())
     probed = {isa: (build.held(isa), needs <= found) for isa, needs in
               (('avx', {'X86_V2', 'AVX'}), ('fma3', {'X86_V2', 'AVX', 'FMA3'}), ('avx2', {'X86_V3'}))
               if not needs & off}
     report.check("the probe's targets numpy's sets", all(a == b for a, b in probed.values()), str(probed))
-    isa, kept = linux.workflow()['env'].get('COAXIAL_ISA'), os.environ.pop('COAXIAL_ISA', None)
+    named = linux.workflow()['env'].get('COAXIAL_ISA')
+    isa = metal.resolved('', arithmetic.machine(), arithmetic.machine(), build.held, metal.builds)[0]
+    kept = os.environ.pop('COAXIAL_ISA', None)
     try:
-        os.environ['COAXIAL_ISA'] = str(isa)
-        given = build.native() if isa in build.TARGETS and build.held(isa) else None
+        os.environ['COAXIAL_ISA'] = isa
+        given = build.native() if isa else None
         os.environ['COAXIAL_ISA'] = 'none'
         try:
             build.native()
@@ -160,8 +164,11 @@ def test_the_gate_builds_the_robots_c_for_its_target(report):
         os.environ.pop('COAXIAL_ISA', None)
         if kept is not None:
             os.environ['COAXIAL_ISA'] = kept
-    report.check("the gate's target one of the robot's targets, its flags given under it, nothing contracted",
-                 isa in build.TARGETS and given in (None, ('-ffp-contract=off',) + build.TARGETS[isa]),
+    report.check("the gate names no target and a container here none: each resolves its machine's by the one step; what "
+                 "this machine resolves to is one of the robot's targets or its family's vectors alone, its flags given "
+                 'under it, nothing contracted',
+                 named is None and 'tools/dev/metal.py' in linux.HELD and linux.HELD.strip() in linux.GATE
+                 and (isa == '' or (isa in build.TARGETS and given == ('-ffp-contract=off',) + build.TARGETS[isa])),
                  '%s: %s' % (isa, given))
     its = own[1:] in build.TARGETS.values() or all(f.endswith('=native') for f in own[1:])
     report.check('a name none of the robot\'s targets refused; unset, this host\'s own', refused
@@ -202,7 +209,7 @@ def test_the_last_green_commit_is_the_reference(report):
     many commits HEAD is past it, None for one not here; `ci.said`: a line a name - its commit, that distance
     and its subject -, 'none green' where none ended green; `ci.main` on another word: usage, 2."""
     import subprocess
-    from tools.dev import ci
+    from tools.dev import ci, spread
     host = [('c', '3', 3), ('b', '2', 2), ('a', '1', 1)]
     firmware = [('d', '4', 4), ('b', '2', 2), ('a', '1', 1)]
     report.check('the newest commit green in both lists, each newest first; none where they share none',
@@ -215,21 +222,36 @@ def test_the_last_green_commit_is_the_reference(report):
     report.check("a line a name: the commit, how far HEAD is past it, its subject; 'none green' where none",
                  len(lines) == 2 and head[:8] in lines[0] and '0 commits behind HEAD' in lines[0]
                  and lines[1].startswith('ci: gate') and 'none green' in lines[1], lines)
-    jobs = [{'name': 'host (3.12, 1, 11)', 'status': 'completed', 'conclusion': 'success'},
-            {'name': 'host (3.12, 2, 11)', 'status': 'completed', 'conclusion': 'failure'},
-            {'name': 'firmware (Release)', 'status': 'completed', 'conclusion': 'success'},
-            {'name': 'arch (avx512, ubuntu-latest, avx512, 3.14, 1, 2)', 'status': 'completed', 'conclusion': 'cancelled'}]
-    report.check("a job green in a run where each of its name ended green, one at least; the newest run by its time",
+    ended = {'status': 'completed', 'conclusion': 'success'}
+    def ran(name, platform='', **more):
+        """A job of the gate that ran the host's suites on `platform`, or `more` of it."""
+        step = 'Run python tools/dev/run_tests.py --offline --on %s --seed 7 --part 1/2  2>&1 | tee run.log' % platform
+        return {**ended, 'name': name, 'steps': [{'name': 'Set up job'}] + [{'name': step}] * bool(platform), **more}
+
+    built = ran('Release', steps=[{'name': 'Run cmake --preset Release'}])
+    jobs = [ran('linux 3.12 1/11', spread.REFERENCE), ran('linux 3.12 2/11', spread.REFERENCE, conclusion='failure'),
+            built, ran('linux 3.14 1/2', spread.AGAIN, conclusion='cancelled')]
+    report.check("a job green in a run where each of its kind ended green, one at least; the newest run by its time",
                  not ci.covered('host', jobs) and ci.covered('firmware', jobs) and not ci.covered('arch', jobs)
                  and not ci.covered('probe', jobs) and ci.newest(None, ('a', '1', 1), ('b', '2', 2)) == ('b', '2', 2)
                  and ci.newest(None) is None, str([ci.covered(j, jobs) for j in ci.JOBS]))
-    mac = {'name': 'arch (macos, macos-latest, 3.12, 1, 2)', 'status': 'completed', 'conclusion': 'cancelled', 'steps': []}
-    heat = {'name': 'heat (macos, ubuntu-latest, 3.12, 1, 2)', 'status': 'completed', 'conclusion': 'success'}
-    stood = [ci.covered('arch', rows) for rows in (
-        [mac, heat], [mac], [mac, {**heat, 'conclusion': 'failure'}], [{**mac, 'steps': [{'name': 'run'}]}, heat],
-        [{**jobs[3], 'steps': []}, heat])]
-    report.check("a macOS job that never started is green where the run's heat ended green: not without one, not under a "
-                 'red one, not where it started, nor another platform', stood == [True, False, False, False, False], stood)
+    arm, again = ran('linux 3.12 1/6', spread.ARM64), {**jobs[3], 'conclusion': 'success'}
+    told = ran('macos', steps=[{'name': 'Run python3 host/tools/dev/given.py follow 7'}])
+    asked = ran('macos asked', steps=[{'name': 'Run python3 host/tools/dev/given.py ask main'}])
+    before = [{**ended, 'name': name} for name in ('host (3.12, 1, 9)', 'firmware (Debug)', 'arch (macos, macos-latest, 3.12, 1, 2)')]
+    named = [{**ended, 'name': name} for name in ('arch x86-64 (x86-64, ubuntu-latest, avx2, 3.12, 1, 11)', 'arch stm32h7 (Release)',
+                                                  'arch arm64 (arm64, ubuntu-24.04-arm, sve2, 3.12, 1, 6)')]
+    kinds = [[ci.covered(kind, rows) for kind in ci.JOBS] for rows in (
+        [jobs[0], built, arm, again, told, asked], [jobs[0], built, arm, jobs[3]], [jobs[0], built, arm],
+        [jobs[0], built, arm, {**told, 'conclusion': 'failure'}], before, named,
+        [jobs[0], built, arm, {**ended, 'name': 'linux 3.12 2/6', 'conclusion': 'cancelled', 'steps': []}],
+        [jobs[0], built, arm, {**asked, 'conclusion': 'skipped'}])]
+    report.check("a job's kind is what it runs, its name its row's alone - the suites on the reference the host's, on "
+                 "another platform the others', with the job that tells a scarce platform's own run; a preset built the "
+                 "firmware's -, and a run's of before, named by its matrix or its job, counts as it did; a job no machine "
+                 'came for ran no step, tells no kind and leaves none green; one not run by design leaves all',
+                 kinds == [[True, True, True], [True, True, False], [True, True, True], [True, True, False],
+                           [True, True, True], [True, True, True], [False, False, False], [True, True, True]], kinds)
     report.check('another word: usage, 2; the gate one workflow, its jobs host, firmware and arch',
                  ci.main(['--red']) == 2 and ci.WORKFLOW == 'gate.yml' and tuple(ci.JOBS) == ('host', 'firmware', 'arch'))
 

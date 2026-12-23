@@ -11,17 +11,14 @@ nothing, the count said. A setup run queued or under way is one that ran: no sec
 a red one - it is read, not run again by this; and a gate run a newer push cancelled is still a push. GitHub not
 answering asks nothing this time and never fails the gate. Standard library alone.
 """
-import json
 import os
 import sys
-import urllib.error
-import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.dev import github  # noqa: E402
 from tools.dev.ci import BRANCH  # noqa: E402
 from tools.dev.pythons import WORKFLOW  # noqa: E402
-from tools.dev.runner_guard import API_ROOT, HTTP_TIMEOUT_S  # noqa: E402
 
 #: Setup is asked each so many pushes to main (`ci.BRANCH`); the machines of a run this rare: one a system and
 #: Windows on Arm (`fresh_machines.TENTH`).
@@ -38,19 +35,10 @@ def due(newest_setup, pushes):
     return newest_setup is None or len(since) >= EVERY, len(since)
 
 
-def _api(method, path, token, body=None):
-    """GitHub's answer to `method` `path` as JSON; None where it has no body."""
-    request = urllib.request.Request(API_ROOT + path, method=method, data=None if body is None else json.dumps(body).encode(),
-                                     headers={'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + token})
-    with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_S) as answer:
-        said = answer.read()
-    return json.loads(said) if said else None
-
-
 def _made(repo, token, workflow, asked, count):
     """When the newest `count` runs of `workflow` on main were made, `asked` narrowing them (an event)."""
-    runs = _api('GET', '/repos/%s/actions/workflows/%s/runs?branch=%s&per_page=%d%s' % (repo, workflow, BRANCH, count, asked), token)
-    return [run['created_at'] for run in (runs or {})['workflow_runs']]
+    runs = github.asked('GET', '/repos/%s/actions/workflows/%s/runs?branch=%s&per_page=%d%s' % (repo, workflow, BRANCH, count, asked), token)
+    return [run['created_at'] for run in runs['workflow_runs']]
 
 
 def main():
@@ -61,9 +49,9 @@ def main():
     try:
         asked, since = due(next(iter(_made(repo, token, SETUP, '', 1)), None), _made(repo, token, WORKFLOW, '&event=push', EVERY))
         if asked:
-            _api('POST', '/repos/%s/actions/workflows/%s/dispatches' % (repo, SETUP), token,
-                 {'ref': BRANCH, 'inputs': {'machines': MACHINES}})
-    except (urllib.error.URLError, TimeoutError, OSError, KeyError, ValueError) as fault:
+            github.asked('POST', '/repos/%s/actions/workflows/%s/dispatches' % (repo, SETUP), token,
+                         {'ref': BRANCH, 'inputs': {'machines': MACHINES}})
+    except github.UNANSWERED as fault:
         print('::notice::tenth: GitHub did not answer (%s): no setup asked this push' % fault)
         return 0
     print('::notice::tenth: %d pushes to %s since setup ran, asked each %d: %s' % (

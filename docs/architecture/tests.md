@@ -59,23 +59,30 @@ document.
   holds the map and the tiers.
 - CI: one workflow, `gate.yml`, on every push to main and every pull
   request, twenty machines laid out by the first job, `workflow`
-  (tools/dev/workflow.py): `firmware` builds both images in Debug and
-  Release, fails on any warning, keeps the ELFs and runs `test_emulator.py`
-  and `test_parity.py` on each image under Renode; `host` runs every offline
-  suite on x86-64 Linux, the reference, on one Python; `arch` runs each a
-  second time on the other Python where its turn is by the run's seed
-  (tools/dev/spread.py: arm64 Linux, arm64 macOS; the parity suites on SVE2
-  and AVX-512 every run), the suites not run on a platform yet each with its
-  reason (tools/dev/spread_left.py). Each platform's machines as many as end
-  together, their parts of equal work by that runner's own measure
+  (tools/dev/workflow.py), a matrix an architecture and a job of it named
+  by its system, its Python and its part: `arch-stm32h7` builds both images
+  in Debug and Release, fails on any warning, keeps the ELFs and runs
+  `test_emulator.py` and `test_parity.py` on each image under Renode;
+  `arch-x86-64` runs every offline suite on x86-64 Linux, the reference, on
+  one Python, and the parity suites again on the other; `arch-arm64` runs
+  each a second time on the other Python where its turn is by the run's
+  seed (tools/dev/spread.py: arm64 Linux, the parity suites every run, and
+  arm64 macOS where GitHub gives a Mac - asked for first, run in a run of
+  its own and told by the job `macos`, tools/dev/given.py), the suites not
+  run on a platform yet each with its reason (tools/dev/spread_left.py). No
+  job names an instruction set: each machine builds the robot's C for the
+  widest its processor runs (tools/dev/metal.py). Each platform's machines
+  as many as end together, their parts of equal work by that runner's own
+  measure
   (tests/runner.json, runner_arm64.json, runner_macos.json; tests/work.json
   where none holds one); what a push to main built of the robot's C is kept
   for the runs after (tools/dev/carried.py). A red job leaves the log's tail,
   its seed and the command that repeats it as a comment on the commit.
   `python tools/dev/spread.py SEED` says where each suite ran. Asked by hand,
-  `gh workflow run gate.yml -f probe=test_native.py` runs one suite again
-  and again on a runner (`-f runner=ubuntu-24.04-arm`) in place of the gate,
-  the reds counted; `-f measure=true` runs every suite of the gate whole.
+  `gh workflow run probe.yml -f probe=test_native.py` runs one suite again
+  and again on a runner (`-f runner=ubuntu-24.04-arm`), the reds counted;
+  `gh workflow run gate.yml -f measure=true` runs every suite of the gate
+  whole.
 - The machine's ledger (`tools/dev/ledger.py`): every relay's jobs and
   every container of the gate booked in one place a machine, admitted while
   the batch's width (four fifths of a desk's threads, measured busy past its

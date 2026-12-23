@@ -21,6 +21,8 @@ import sys
 WIDER = ('X86_V4', 'AVX512_ICL', 'AVX512_SPR')
 #: The x86-64 machine's names as Python's platform has them; the OpenBLAS kernels every one of them runs.
 X86, CORE = ('x86_64', 'amd64'), 'Nehalem'
+#: The 64-bit Arm's names: Linux's, and Windows' and macOS's.
+ARM = ('aarch64', 'arm64')
 
 
 def machine():

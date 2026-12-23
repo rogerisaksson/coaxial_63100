@@ -25,7 +25,7 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.cores.build import ISA_VAR
-from tools.dev import background, bookings, census, engine_cache, ledger, linux_image as _img
+from tools.dev import background, bookings, census, engine_cache, ledger, linux_image as _img, spread
 from tools.dev.suites import ROOT
 from tools.dev.verified import RUN_TESTS
 
@@ -63,29 +63,35 @@ SETUP = ('set -eo pipefail\n'
          '  git update-index --add --cacheinfo "160000,$sha,$path"; done <<< "$GITLINKS"\n'
          'git -c user.name=%s -c user.email=%s@localhost commit -qm tree\n'
          'python -m pip install -q --no-deps --no-build-isolation -e "$EDITABLE"\n' % (USER, USER, USER, USER))
-GATE = SETUP + 'cd "$DIRECTORY" && exec python tools/dev/run_tests.py --offline "$@"\n'
+#: In the container: the robot's cores' target as the gate's own step resolves it on its machine (tools/dev/metal.py),
+#: `isa=` and it - the one COAXIAL_ISA asks, else the widest the processor runs and its compiler builds for.
+HELD = 'cd "$DIRECTORY" && python tools/dev/metal.py ${COAXIAL_ISA:+"$COAXIAL_ISA"}\n'
+GATE = SETUP + 'held="$(%s)"\nexport COAXIAL_ISA="${held#isa=}"\nexec python tools/dev/run_tests.py --offline "$@"\n' % HELD.strip()
 #: The containers running now: removed at once where the run is stopped.
 LIVE = []
 
 
 def workflow(path=WORKFLOW) -> dict[str, Any]:
-    """What gate.yml's host job runs on and runs: {'release': its runner's Ubuntu ('latest' of ubuntu-latest),
-    'pythons': the workflow job's default Pythons (its PYTHONS line, the one place they are stated), 'apt': the packages, 'requirements', 'constraints' (its lock, tools/dev/pinned.py) and
-    'editable': what its inputs action is given, 'env': the gate's step's environment, 'directory': where that step
-    runs}."""
+    """What the reference runs on and runs, gate.yml's x86-64 matrix: {'release': its runner's Ubuntu ('latest' of
+    ubuntu-latest, `spread`'s reference), 'pythons': the workflow job's default Pythons (its PYTHONS line, the one
+    place they are stated), 'apt': the packages, 'requirements', 'constraints' (its lock, tools/dev/pinned.py) and
+    'editable': what its inputs action is given, 'env': the gate's step's environment as written - the robot's cores'
+    target none of it: the step takes that from its machine, as a container here does (HELD) -, 'directory': where
+    that step runs}."""
     import yaml
     with open(path, encoding='utf-8') as f:
         jobs = yaml.safe_load(f)['jobs']
-    job, planned = jobs['host'], PLANNED.search(str(jobs['workflow']['env']['PYTHONS']))
-    runs, steps = str(job['runs-on']), job['steps']
-    if not runs.startswith('ubuntu-'):
-        raise SystemExit('linux: gate.yml runs on %s - an image here is of an Ubuntu runner' % runs)
+    job, planned = jobs['arch-%s' % spread.X86], PLANNED.search(str(jobs['workflow']['env']['PYTHONS']))
+    reference, steps = spread.PLATFORMS[spread.REFERENCE], job['steps']
+    if not reference.runner.startswith('ubuntu-'):
+        raise SystemExit('linux: gate.yml runs on %s - an image here is of an Ubuntu runner' % reference.runner)
     given = next(step.get('with', {}) for step in steps if step.get('uses') == './.github/actions/inputs')
     gate = next(step for step in steps if RUN_TESTS in step.get('run', ''))
-    return {'release': runs.split('-', 1)[1], 'pythons': planned.group(1).split() if planned else [],
+    env = {k: str(v) for k, v in gate.get('env', {}).items() if '${{' not in str(v)}
+    return {'release': reference.runner.split('-', 1)[1], 'pythons': planned.group(1).split() if planned else [],
             'apt': str(given.get('apt', '')).split(), 'requirements': given['requirements'],
-            'constraints': given.get('constraints') or None, 'editable': given['editable'], 'env': {k: str(v) for k, v in gate.get('env', {}).items()},
-            'directory': gate.get('working-directory', '.')}
+            'constraints': given.get('constraints') or None, 'editable': given['editable'],
+            'env': env, 'directory': gate.get('working-directory', '.')}
 
 
 def engine():

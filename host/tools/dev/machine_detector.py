@@ -27,7 +27,7 @@ from contextlib import suppress
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import background, counts
+from tools.dev import arithmetic, background, counts, metal
 from tools.dev.census import physical_cores, threads
 from tools.dev.suites import ROOT, SHARDED, alone
 from tools.dev.suites_views import DRAWN
@@ -125,16 +125,16 @@ def chosen(paces):
 
 
 def processor():
-    """This host's processor as its system names it: /proc/cpuinfo's model name on Linux, the registry's on
-    Windows, its machine else (an arm runner names none) - a runner's class read off its log, where its
-    OpenBLAS blocks a long product apart from another's."""
+    """This host's processor as its system names it: /proc/cpuinfo's model name on Linux - an Arm has none there: its
+    machine with its implementer and part (0x41 0xd49: Arm's Neoverse N2) -, the registry's on Windows, its machine
+    else - a runner's class read off its log, where its OpenBLAS blocks a long product apart from another's."""
     if sys.platform.startswith('linux'):
-        try:
-            with open(CPUINFO, encoding='utf-8') as f:
-                named = [line.split(':', 1)[1].strip() for line in f if line.lower().startswith('model name')]
-        except OSError:
-            named = []
-        return named[0] if named else platform.machine()
+        told = {}
+        with suppress(OSError), open(CPUINFO, encoding='utf-8') as f:
+            for name, _, value in (line.partition(':') for line in f):
+                told.setdefault(name.strip().lower(), value.strip())
+        return told.get('model name') or ' '.join(filter(None, (platform.machine(), told.get('cpu implementer'),
+                                                                 told.get('cpu part'))))
     if sys.platform == 'win32':
         import winreg
         try:
@@ -147,22 +147,26 @@ def processor():
 
 def host(width=None):
     """This host as a run finds it: whose it is - a CI runner or a desk (`background.runner`) -, its physical
-    cores, its threads, its processor and its system, and its pace at the relay's width: `width` where told,
+    cores, its threads, its processor, the machine this process's code runs as and the one beneath (`metal.beneath`),
+    its system, and its pace at the relay's width: `width` where told,
     else of the widths its batch may run at (`background.widths`: a desk's share of its threads; a runner's
     cores and its every thread) the one that does most work (`chosen`), each measured (`paces`)."""
     cores = physical_cores()
     paces = {wide: paced(wide) for wide in ((width,) if width else background.widths())}
     width = chosen(paces)
     return {'runner': background.runner(), 'cores': cores, 'threads': threads(), 'processor': processor(),
-            'machine': platform.machine(), 'system': platform.system(), 'width': width, 'pace': paces[width],
-            'paces': paces}
+            'machine': arithmetic.machine(), 'metal': metal.beneath(), 'system': platform.system(), 'width': width,
+            'pace': paces[width], 'paces': paces}
 
 
 def said(here):
-    """A host, in a line: the width its run takes, and any other it measured."""
+    """A host, in a line: the machine its code runs as - and the processor beneath where the system runs that
+    translated -, the width its run takes, and any other it measured."""
     others = ''.join(', %.2f at %d' % (pace, wide) for wide, pace in here['paces'].items() if wide != here['width'])
-    return 'host: a %s, %d cores, %d threads, %s %s (%s); %.2f kernels a second a baton, %d at once%s' % (
-        ('desk', 'runner')[here['runner']], here['cores'], here['threads'], here['machine'], here['system'],
+    beneath = here.get('metal', here['machine'])
+    translated = ' translated on %s' % beneath if metal.kind(beneath) != metal.kind(here['machine']) else ''
+    return 'host: a %s, %d cores, %d threads, %s %s%s (%s); %.2f kernels a second a baton, %d at once%s' % (
+        ('desk', 'runner')[here['runner']], here['cores'], here['threads'], here['machine'], here['system'], translated,
         here.get('processor', '?'), here['pace'], here['width'], others)
 
 

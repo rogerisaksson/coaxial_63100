@@ -237,19 +237,36 @@ def test_the_robots_sums_and_qr_alike(report):
                  '%s, laid %s' % (got, QR_ALIKE or 'none: told'))
 
 
+def _built():
+    """The machine this Python is built for, lower case: its build's own word on Windows (`sysconfig`: win-amd64,
+    win-arm64) - platform there names the processor beneath, another under a translated process -, platform's else."""
+    if sys.platform == 'win32':
+        import sysconfig
+        return sysconfig.get_platform().rpartition('-')[2].lower()
+    return platform.machine().lower()
+
+
 def test_an_x86_is_held_to_the_desks_arithmetic(report):
     """Under the relay an x86-64 runs no numpy path past X86_V3 and OpenBLAS's Nehalem kernels (`tools.dev.arithmetic`)
     whatever its processor: GitHub's runners as the desk and the Linux image - its products and LAPACK held by them
     above."""
     from tools.dev import arithmetic
-    report.check("the machine `tools` reads as it loads is platform's own, asked of no service and no child",
-                 arithmetic.machine() == platform.machine().lower(), (arithmetic.machine(), platform.machine()))
-    if platform.machine().lower() not in arithmetic.X86:
+    report.check("the machine `tools` reads as it loads is the one this Python is built for, asked of no service and "
+                 'no child', arithmetic.machine() == _built(), (arithmetic.machine(), _built(), platform.machine()))
+    if arithmetic.machine() not in arithmetic.X86:
         report.check('not an x86-64 (%s): its own arithmetic, held to its class' % _class(), True)
         return
     wider = sorted(set(_targets().values()) & set(arithmetic.WIDER))
     report.check("an x86-64's numpy runs no path past X86_V3", not wider, 'wider paths %s, OpenBLAS %s' % (wider, _kernels()))
     report.check("an x86-64's OpenBLAS runs %s's kernels" % arithmetic.CORE, _kernels() == arithmetic.CORE, _kernels())
+
+
+def test_a_target_is_held_to_the_machine(report):
+    """`tools.dev.metal`: the robot's cores' target is one of this process's processor, built where it runs and
+    resolved where the processor lacks it; a translated process and another processor's target are refused; the
+    gate's jobs resolve theirs by it."""
+    import platform_metal_kit
+    platform_metal_kit.a_target_is_held_to_the_machine(report)
 
 
 def test_the_platforms_math_is_called_no_more(report):
@@ -307,7 +324,7 @@ ROSTER = (test_basic_operations_and_square_root_alike, test_a_seeded_draw_is_one
           test_the_platforms_libm, test_numpys_float64_functions,
           test_openblas_products_and_solves, test_lapacks_factorings, test_mujocos_compiler_turns, test_the_robots_qp_in_c,
           test_the_robots_sums_and_qr_alike, test_an_x86_is_held_to_the_desks_arithmetic,
-          test_the_platforms_math_is_called_no_more)
+          test_a_target_is_held_to_the_machine, test_the_platforms_math_is_called_no_more)
 
 
 def main(argv=None):

@@ -7,12 +7,12 @@ where one answers; the twin's forces the plant's own (`aerobat`'s functions)."""
 import glob
 import io
 import os
-import platform
 import re
 import shutil
 import subprocess
 import sys
 
+from tools.dev import arithmetic
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from test_aero_core import BANNED, FLAGGED, INSTRUCTION, JUMPS
@@ -58,7 +58,7 @@ def test_a_rollout_has_no_branch(report):
     warnings = cached(mppi.SOURCES, mppi.INCLUDES, 'mppi', list(mppi.BUILT))[1]
     report.check('built under the aero core\'s warnings with none', not warnings, '; '.join(warnings[:2]) or '0')
     cc = find_cc()
-    machine = 'arm' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86'
+    machine = 'arm' if arithmetic.machine() in arithmetic.ARM else 'x86'
     objdump = shutil.which('objdump') or os.path.join(os.path.dirname(cc or ''), 'objdump')
     obj = os.path.join(OUT, 'mppi_%d.o' % os.getpid())
     subprocess.run([cc, '-c'] + FLAGS + ['-O2', '-fno-math-errno']

@@ -9,9 +9,9 @@ log="$1" what="$2" seed="${3:-}" runner="${4:-}" python="${5:-}"
 tail -c 60000 "$log" > tail.log 2>/dev/null || echo "no gate ran: a step before it failed" > tail.log
 again=
 if [ -n "$seed" ]; then
-  gate="gh workflow run gate.yml --ref $GITHUB_REF_NAME"
+  gate="gh workflow run gate.yml --ref $GITHUB_REF_NAME" probe="gh workflow run probe.yml --ref $GITHUB_REF_NAME"
   again="$(printf '\nAgain: `%s -f seed=%s`; a suite of it alone: `%s -f probe=SUITE -f runner=%s -f python=%s`.' \
-    "$gate" "$seed" "$gate" "$runner" "$python")"
+    "$gate" "$seed" "$probe" "$runner" "$python")"
 fi
 gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
   -f body="$(printf 'CI %s failed.%s Log tail:\n\n~~~\n' "$what" "$again"; cat tail.log; printf '\n~~~\n')" || true

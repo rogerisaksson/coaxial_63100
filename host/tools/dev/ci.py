@@ -28,7 +28,7 @@ import subprocess
 import sys
 import textwrap
 
-from tools.dev import machine_detector
+from tools.dev import machine_detector, spread
 from tools.dev.pythons import WORKFLOW
 from tools.dev.suites import ROOT
 
@@ -36,11 +36,16 @@ from tools.dev.suites import ROOT
 SUITES, BRANCH = 'host/tools/dev/suites_failed.py', 'main'
 
 #: The gate's jobs whose greens are each a reference - the host's suites whole on x86-64 Linux, the target's firmware,
-#: the suites' second run on the other platforms (`tools.dev.spread`) -, each with the workflow that held it before the gate was one (gate.yml): their greens count
+#: the suites' second run on the other platforms, a matrix an architecture (`tools.dev.spread`) -, each with the workflow that held it before the gate was one (gate.yml): their greens count
 #: on, the host's last one of host.yml's (f169f839).
 JOBS = {'host': 'host.yml', 'firmware': 'firmware.yml', 'arch': 'host.yml'}
-#: The gate's job that runs macOS's parts on Linux where GitHub gives no macOS machine (tools/dev/runner_guard.py).
-HEAT = 'heat'
+#: What tells a job of the gate by the steps it runs, its name saying no more than its row: the step that runs the
+#: host's suites, its platform read off it; the firmware's; the one that tells a scarce platform's own run
+#: (tools/dev/given.py). And the two matrices' names of the runs that named a job by its matrix.
+ON, PRESET, TOLD = re.compile(r'run_tests\.py --offline --on (\S+)'), 'cmake --preset', 'given.py follow'
+X86, FIRMWARE = 'arch x86-64', 'arch stm32h7'
+#: The ends of a job that count against nothing: green, or not run by design.
+HELD = ('success', 'skipped')
 
 #: How many of a workflow's green runs are asked at most, the newest first; `whole` meets in them.
 GREENS = 100
@@ -185,17 +190,32 @@ def behind(sha):
     return None if count is None else int(count)
 
 
+def kind(job):
+    """Which of JOBS a gate's `job` (a row of gh run view --json jobs) is, None where none: by what it runs - the
+    step that runs the host's suites names its platform, the reference's the host's and another's the other
+    platforms', with the job that tells a scarce platform's own run; the firmware's builds a preset. A job no step
+    of which says so by its name, as the runs before named it: 'arch x86-64 (x86-64, ...)' and 'host (...)' the
+    host's, 'arch stm32h7 (...)' and 'firmware (...)' the firmware's, another row of an 'arch' matrix the others'."""
+    steps = ' | '.join(str(step.get('name', '')) for step in job.get('steps') or ())
+    on = ON.search(steps)
+    if on or TOLD in steps:
+        return 'host' if on and on.group(1) == spread.REFERENCE else 'arch'
+    head, _, row = str(job.get('name', '')).partition(' (')
+    if PRESET in steps or head in ('firmware', FIRMWARE):
+        return 'firmware'
+    if head == 'host' or (head == X86 and row.split(',')[0].rstrip(')') == spread.REFERENCE):
+        return 'host'
+    return 'arch' if row and head.split(' ')[0] == 'arch' else None
+
+
 def covered(job, jobs):
     """Whether the gate's `job` (host, firmware, arch) ended green in a run's `jobs` (gh run view --json jobs): each
-    of its name - 'host (3.12, 3, 11)', 'firmware (Release)', 'arch (arm64, ubuntu-24.04-arm, sve2, 3.14, 2, 4)' - completed green, one
-    at least. A macOS job that never started is green where the run's heat - its parts on Linux, GitHub having given
-    no macOS machine (tools/dev/runner_guard.py) - ended green."""
-    named = {kind: [j for j in jobs if str(j.get('name', '')).split(' (')[0] == kind] for kind in (job, HEAT)}
-    green = {kind: [j.get('status') == 'completed' and j.get('conclusion') == 'success' for j in rows]
-             for kind, rows in named.items()}
-    stood_in = bool(green[HEAT]) and all(green[HEAT])
-    return bool(named[job]) and all(ok or (stood_in and not j.get('steps') and 'macos' in str(j.get('name')))
-                                    for j, ok in zip(named[job], green[job]))
+    of its kind (`kind`) completed green, one at least, and no job of no kind left otherwise than green or not run -
+    one no machine came for ran no step, and tells no kind."""
+    named = [j for j in jobs if kind(j) == job]
+    apart = [j for j in jobs if kind(j) is None and j.get('conclusion') not in HELD]
+    return bool(named) and not apart and all(j.get('status') == 'completed' and j.get('conclusion') == 'success'
+                                             for j in named)
 
 
 def jobs_green(limit=GREENS):

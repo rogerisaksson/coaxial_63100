@@ -79,7 +79,7 @@ def asked_suites(args):
     if prepend:
         suites[:0] = [name for name in STRUCTURES if name not in suites]
     if args.on:
-        suites = spread.on(args.on, args.seed, suites)
+        suites = spread.on(args.on, args.seed, suites, tuple(args.without))
     if args.part:
         suites = _part_of(args, suites)
     if prepend:
@@ -182,8 +182,8 @@ def _hosted(args, suites, pool):
     print('tree: %s' % (pool.workdir if pool is not None else ROOT.parent), flush=True)
     if args.part:
         k, n = args.part
-        print('part %d of %d%s: %d suites - %s' % (k, n, ' on %s, seed %d' % (args.on, args.seed) if args.on else '',
-                                                   len(suites), ', '.join(suites)), flush=True)
+        told = ' on %s, seed %d%s' % (args.on, args.seed, ''.join(', without %s' % p for p in args.without)) if args.on else ''
+        print('part %d of %d%s: %d suites - %s' % (k, n, told, len(suites), ', '.join(suites)), flush=True)
     if pool is None and set(suites) & set(WARM_DRAWN):
         _drawn()
 

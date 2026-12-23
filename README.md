@@ -355,8 +355,8 @@ folder, hook and document named by hand held to the tree at every commit.
 One workflow (`.github/workflows/gate.yml`) on every push to main and every
 pull request: both presets built warning-free and each image run on Renode,
 the offline suites on x86-64 Linux and again on arm64 Linux or macOS in turn,
-the robot's C on SVE2 and AVX-512; a red job leaves the log's tail and the
-seed that repeats it as a comment on the commit.
+the robot's C built for each processor; a red job leaves the log's tail and
+the seed that repeats it as a comment on the commit.
 
 </details>
 

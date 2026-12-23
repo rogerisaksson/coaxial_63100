@@ -3,7 +3,7 @@
     NOT_YET[platform][suite]     # (why it does not hold there, what it would take)
 
 Every offline suite is to run on every platform; a row here is one that does not, measured there
-(`gh workflow run gate.yml -f probe=SUITE -f runner=RUNNER`), and goes as soon as its suite holds. A new row tells
+(`gh workflow run probe.yml -f probe=SUITE -f runner=RUNNER`), and goes as soon as its suite holds. A new row tells
 its reason and its way off the list (tests/test_spread.py); a suite's tolerance, pin or check is never loosened to
 keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm64 macOS (M1, GCC 15), each once.
 """
@@ -13,9 +13,9 @@ from tools.dev.suites_named import (CAMERA, CONTROLLER, DAQ_API, DOCKS, ENGRAMS,
                                     VIEWS_KITTY, VIEWS_PLANE, VIEWS_STUTTERS)
 from tools.dev.suites_views import DRAWN
 
-#: The platforms beside the reference (`tools.dev.spread`): arm64 Linux, the robot's C for SVE2; arm64 macOS, NEON;
-#: x86-64 Linux, the robot's C for AVX-512.
-ARM64, MACOS, AVX512 = 'arm64', 'macos', 'avx512'
+#: The platforms beside the reference (`tools.dev.spread`): arm64 Linux; arm64 macOS; x86-64 Linux again, on the
+#: other Python. Each builds the robot's C for the widest instruction set its processor runs (tools/dev/metal.py).
+ARM64, MACOS, AGAIN = 'arm64', 'macos', 'x86-64-again'
 
 #: Why a suite of the robot's numerics parts from the reference on arm64, and what takes it off.
 _JUMP = ("the standing jump's 5 ms hold leaves the floor on x86-64 and not on arm64: air 0.000 s, rise 71.3 mm, the "
@@ -88,5 +88,5 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
         FLOOR: ("a chair rise ended at its lean on the slowest macOS runner seen (2.24 a baton): red in 1 of 4 "
                 "visits (run 50709461395), where x86-64 completes it", 'a divergence trace of the rise against x86-64'),
     },
-    AVX512: {},
+    AGAIN: {},
 }

@@ -143,6 +143,7 @@ class Pool:
                 if not owned:
                     first.__exit__(None, None, None)
             self.width = len(sets)
+            self._held()
             self._warm_c()
             self.host = self._measure(self._slots[0][0], self._slots[0][3], self._slots[0][4])
             self._free.put(self._slots[0][0])
@@ -150,6 +151,17 @@ class Pool:
         except BaseException:
             self.__exit__(None, None, None)
             raise
+
+    def _held(self):
+        """The robot's cores' target resolved in baton 0 before a core is built there, as the gate's step resolves it
+        on its machine (`linux.HELD`), said, and every baton's from then on."""
+        code, out = self._slots[0][0].exec_run(['bash', '-c', linux.HELD], workdir=self.workdir, environment=self.env,
+                                               demux=True)
+        told, said = (_decoded(part) for part in out or (b'', b''))
+        if code != 0:
+            raise RuntimeError(said[-800:])
+        self.env[linux.ISA_VAR] = told.strip().rpartition('isa=')[2]
+        print('linux: ' + (said.strip().splitlines() or [told.strip()])[-1].replace('::notice::', ''), flush=True)
 
     def _booked(self, idx, cpus, say=None):
         """Baton `idx`'s cores (its processors `cpus`) and `bookings.WORKER_GB`, waited for in the ledger's queue till

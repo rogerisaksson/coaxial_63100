@@ -14,10 +14,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-import spread_guard_kit
+import spread_given_kit
 
 #: The seeds the checks lay: past twice a tour, from a run's number like any other.
-SEEDS = range(1087, 1087 + 11)
+SEEDS = range(1087, 1087 + 23)
 PYTHONS = ['3.12', '3.14']
 
 
@@ -149,31 +149,35 @@ def test_a_machine_runs_what_the_gate_lays(report):
     gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
     told = dict(re.findall(r"^\s+(MACHINES|PYTHONS|PRESETS): \$\{\{ inputs\.\w+ \|\| '([^']*)' \}\}", gate, re.M))
     laid = workflow.plan(told.get('MACHINES', 0), told.get('PYTHONS', ''), told.get('PRESETS', ''), SEEDS[0])
-    of = {p: [(row['part'], row['n']) for row in laid['arch'] if row['platform'] == p] for p in {r['platform'] for r in laid['arch']}}
-    of[spread.REFERENCE] = [(row['part'], row['n']) for row in laid['host']]
+    arch = workflow.others(laid)
+    of = {p: [(row['part'], row['n']) for row in arch if row['platform'] == p] for p in {r['platform'] for r in arch}}
+    of[spread.REFERENCE] = [(row['part'], row['n']) for row in workflow.reference(laid)]
     report.check("gate.yml's defaults stated once, twenty machines every one taken, each platform's parts each once",
                  len(told) == 3 and laid['jobs'] == int(told.get('MACHINES', 0)) == 20
                  and all(rows == [(k, len(rows)) for k in range(1, len(rows) + 1)] for rows in of.values()), (told, of))
-    held = [{row['python'] for row in laid[job]} for job in ('host', 'arch')]
+    held = [{row['python'] for row in rows} for rows in (workflow.reference(laid), arch)]
     report.check('the reference whole on one Python, the others on the next', held[0] | held[1] == set(told.get('PYTHONS', '').split())
                  and len(held[0]) == len(held[1]) == 1, held)
-    wired = ('include: ${{ fromJSON(needs.workflow.outputs.host) }}', 'include: ${{ fromJSON(needs.workflow.outputs.arch) }}',
-             'preset: ${{ fromJSON(needs.workflow.outputs.presets) }}', 'job: ${{ fromJSON(needs.workflow.outputs.probe) }}',
+    wired = ('include: ${{ fromJSON(needs.workflow.outputs.x86) }}', spread_given_kit.ROWS,
+             'preset: ${{ fromJSON(needs.workflow.outputs.presets) }}',
              'SEED: ${{ inputs.seed || github.run_number }}',
              'runs-on: ${{ matrix.runner }}',
-             '--on x86-64 --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }}',
-             '--on ${{ matrix.platform }} --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }}')
+             '--on ${{ matrix.platform }} --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }}',
+             '--on ${{ matrix.platform }} --seed "$SEED" --part ${{ matrix.part }}/${{ matrix.n }}')
     report.check("gate.yml's matrices, seed and command lines off the plan", all(w in gate for w in wired),
                  [w for w in wired if w not in gate])
-    named = [line.strip() for line in gate.splitlines() if line.startswith('    name:') and '${{' in line]
-    report.check("no job named of its matrix: a job its if skips shows the name as written", not named, named)
+    named = {line.strip() for line in gate.splitlines() if line.startswith('    name:') and '${{' in line}
+    report.check("a matrix's job is named by its row and no more, its matrix saying the rest; no other job's name is "
+                 'reckoned: a job its if skips shows the name as written',
+                 named == {spread_given_kit.NAMED.strip(), 'name: ${{ matrix.preset }}'}, named)
     asked = set(re.findall(r'needs\.workflow\.outputs\.(\w+)', gate))
     given = set(re.findall(r'^      (\w+): \$\{\{ steps\.laid\.outputs\.\1 \}\}$', gate, re.M))
     report.check("every output of the workflow job a job reads is one it gives, every one it lays", asked <= given
                  and set(laid) - {'jobs'} <= given, (asked - given, set(laid) - given))
     fewer = workflow.plan(10, '3.12', 'Release', 7)
-    report.check('fewer machines fewer parts; one Python, both runs on it', fewer['jobs'] == 10 and len(fewer['host']) < len(laid['host'])
-                 and {row['python'] for row in fewer['host'] + fewer['arch']} == {'3.12'}, fewer['jobs'])
+    report.check('fewer machines fewer parts; one Python, both runs on it', fewer['jobs'] == 10
+                 and len(workflow.reference(fewer)) < len(workflow.reference(laid))
+                 and {row['python'] for row in fewer['x86'] + workflow.others(fewer)} == {'3.12'}, fewer['jobs'])
 
 
 def test_a_run_carries_what_it_built(report):
@@ -207,10 +211,13 @@ def test_a_run_carries_what_it_built(report):
     stem = carried.key().split('-')
     gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
     wired = ('restore-keys: ${{ steps.carried.outputs.key }}-', 'key: ${{ steps.laid.outputs.key }}-${{ github.run_id }}',
-             'include: ${{ fromJSON(needs.workflow.outputs.kinds) }}', "CARRY: ${{ (github.event_name == 'push' || inputs.carry)")
-    report.check("the key's stem: c, the system, the processor, the compiler's digest; gate.yml restores and keeps it",
+             'include: ${{ %s }}' % (spread_given_kit.LAID % 'kinds'), "CARRY: ${{ (github.event_name == 'push' || inputs.carry)")
+    kept = ('python3 host/tools/dev/carried.py union build/hosttest carried.tar',
+            'key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}')
+    report.check("the key's stem: c, the system, the processor, the compiler's digest; gate.yml restores and keeps it, a "
+                 "row run in a run of its own by the same union of its own build",
                  len(stem) == 4 and stem[0] == 'c' and len(stem[3]) == 12 and gate.count(wired[0]) == 2
-                 and all(w in gate for w in wired), (stem, [w for w in wired if w not in gate]))
+                 and all(w in gate for w in wired + kept), (stem, [w for w in wired + kept if w not in gate]))
     with tempfile.TemporaryDirectory() as top:
         src_a, src_b, out_m = (os.path.join(top, d) for d in ('a', 'b', 'out'))
         os.makedirs(src_a)
@@ -234,16 +241,18 @@ def test_a_run_carries_what_it_built(report):
                  and all(w in gate for w in mesh_wired), (c_a, c_b, kept_m))
 
 
-def test_the_runner_guard_waits_and_restarts_nothing(report):
-    """`tools.dev.runner_guard`: a run's guard job waits while anything runs or anything but macOS is queued and gives
-    unstarted macOS jobs STALL_S in the queue; then the gate's heat runs macOS's parts on the reference's runner and the run is
-    released, setup's run cancelled. No workflow of its own, no run restarted, no pool switched."""
-    spread_guard_kit.guard_waits_and_stands_in(report, SEEDS[0])
+def test_a_scarce_platform_is_asked_for_first(report):
+    """`tools.dev.given`, `spread`'s absent platforms: a run asks GitHub for a Mac in a run of its own before it lays an
+    arm64 machine, and the Mac that takes it runs macOS's turn there; where none is given, the turn is arm64 Linux's
+    that run under arm64's own name, none of it lost. Nothing waits on a laid job, mops up after one or restarts a
+    run; a job is named by its row alone, and no row names an instruction set."""
+    from tools.dev import spread
+    spread_given_kit.asked_first_and_laid_without(report, SEEDS[:spread.TOUR])
 
 
 ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_every_suite_visits_every_platform, test_the_machines_end_together,
           test_a_suite_left_off_a_platform_has_its_reason, test_a_machine_runs_what_the_gate_lays,
-          test_the_runner_guard_waits_and_restarts_nothing)
+          test_a_scarce_platform_is_asked_for_first)
 
 
 def main(argv=None):

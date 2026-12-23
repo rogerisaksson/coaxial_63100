@@ -1,0 +1,98 @@
+# A fault only a runner shows, probed there: a suite run again and again, side by side, its reds counted and a red
+# run's tail kept. test_native's thermometers went red 1 to 9 % of runs on the N2 alone, a limb 16 s behind the wall
+# (native.send); found so in 96 runs a round, with its transport's slow moments (tools/cores/native_trace.py) where
+# `trace`. Asked by hand alone:
+#     gh workflow run probe.yml --ref BRANCH -f probe=test_native.py -f runner=ubuntu-24.04-arm
+name: probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: the suite probed (run_tests.py --file), words after a colon its tests
+        required: true
+      runner:
+        description: the runner it is probed on
+        type: choice
+        options: [ubuntu-24.04-arm, ubuntu-latest, macos-latest]
+        default: ubuntu-24.04-arm
+      isa:
+        description: the robot's cores' target probed (COAXIAL_ISA); none - the widest the runner's processor runs, as the gate builds
+        default: ''
+      jobs:
+        description: runners side by side probing
+        default: '16'
+      runs:
+        description: runs a runner probing
+        default: '6'
+      python:
+        description: the Python probing
+        default: '3.12'
+      gl:
+        description: MuJoCo's renderer probed (MUJOCO_GL); the gate's where empty - EGL on Linux, CGL on a Mac
+        default: ''
+      trace:
+        description: the native transport's slow moments beside a red probe run (COAXIAL_NATIVE_TRACE)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  side:
+    runs-on: ubuntu-latest
+    outputs:
+      by: ${{ steps.laid.outputs.by }}
+    steps:
+      - id: laid
+        run: echo "by=$(python3 -c 'import json; print(json.dumps(list(range(1, ${{ inputs.jobs }} + 1))))')" >> "$GITHUB_OUTPUT"
+
+  probe:
+    needs: side
+    runs-on: ${{ inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.side.outputs.by) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python }}
+      - uses: ./.github/actions/inputs
+        with:
+          apt: ${{ runner.os == 'Linux' && 'libegl1 libgl1-mesa-dri' || '' }}
+          xterm: 'true'
+          requirements: host/requirements.txt
+          constraints: host/constraints.txt
+          editable: host
+      # As the gate runs on each: on an x86 numpy's AVX2 paths, and the robot's C for the widest the runner's processor
+      # runs (tools/dev/metal.py); `isa` another target.
+      - shell: bash
+        working-directory: host
+        env:
+          MUJOCO_GL: ${{ inputs.gl || (runner.os == 'Linux' && 'egl' || '') }}
+          FILE: ${{ inputs.probe }}
+          RUNS: ${{ inputs.runs }}
+          ISA: ${{ inputs.isa }}
+          TRACE: ${{ inputs.trace }}
+        run: |
+          [ "$(uname -m)" = x86_64 ] && export NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR"
+          held="$(python tools/dev/metal.py $ISA)" && export COAXIAL_ISA="${held#isa=}"
+          [ "$TRACE" = true ] && export COAXIAL_NATIVE_TRACE="$RUNNER_TEMP/native.jsonl"
+          suite="${FILE%%:*}"
+          reds=0
+          for k in $(seq 1 "$RUNS"); do
+            python tools/dev/run_tests.py --offline --measure --file "$FILE" > out.txt 2>&1 || true
+            grep -E "^${suite} |^  ${suite}:" out.txt || true
+            if ! grep -qE "^${suite} +[0-9]+ passed, 0 failed" out.txt; then
+              reds=$((reds + 1))
+              echo "--- run $k red: its tail"; tail -80 out.txt
+              [ -n "$COAXIAL_NATIVE_TRACE" ] && [ -f "$COAXIAL_NATIVE_TRACE" ] && { echo "--- its transport's slow moments"; tail -40 "$COAXIAL_NATIVE_TRACE"; }
+            fi
+            [ -n "$COAXIAL_NATIVE_TRACE" ] && rm -f "$COAXIAL_NATIVE_TRACE"
+          done
+          echo "::notice::${suite} on $(uname -m) ($COAXIAL_ISA): $reds of $RUNS runs red"

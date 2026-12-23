@@ -9,13 +9,13 @@ import glob
 import io
 import math
 import os
-import platform
 import re
 import shutil
 import subprocess
 import sys
 import time
 
+from tools.dev import arithmetic
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from test_aero_core import BANNED, FLAGGED, JUMPS
@@ -88,7 +88,7 @@ def test_a_step_has_no_branch(report):
     report.check('no jump the data decides in %d sources' % len(sources), len(sources) == 5 and not found,
                  ', '.join(found[:6]) or ' '.join(os.path.basename(p) for p in sources))
     cc = find_cc()
-    machine = 'arm' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86'
+    machine = 'arm' if arithmetic.machine() in arithmetic.ARM else 'x86'
     objdump = shutil.which('objdump') or os.path.join(os.path.dirname(cc or ''), 'objdump')
     for single in (False, True):
         name = 'float' if single else 'double'
