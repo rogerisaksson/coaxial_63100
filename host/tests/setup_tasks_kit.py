@@ -2,6 +2,7 @@
 import io
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from contextlib import redirect_stdout
@@ -9,6 +10,11 @@ from contextlib import redirect_stdout
 from tools import HOST, REPO
 from tools.setup import abreast, said, shared, system, tasks, toolchain
 from tools.setup.abreast import Task
+
+#: What the packages' last step imports, the notebooks' kernel asked: which of the robot's C, its machine and the relay
+#: that loads them are in the process then.
+ASKED = ("import sys, tools.notebooks.make_notebooks; "
+         "print(sorted(name for name in sys.modules if name.startswith(('tools.cores', 'machine', 'tools.dev.focus'))))")
 
 #: A task's program: what it finds and leaves in the folder it shares with the others. `meet`: both here or neither goes
 #: on; `alone`: no other in the same place.
@@ -116,6 +122,10 @@ def test_every_task_has_one_who_runs_it(report):
     report.check('what each is built of comes before it', {'python', 'environment'} <= after['packages'] & after['firmware']
                  and {'packages', 'compiler'} <= after['cores'] and {'cross', 'bundles'} <= after['firmware']
                  and {'firmware', 'emulator', 'packages'} <= after['emulated'], after)
+    loaded = subprocess.run([sys.executable, '-X', 'utf8', '-c', ASKED], cwd=HOST, capture_output=True, text=True, check=False)
+    report.check("what waits for no compiler asks for none: the packages' kernel loads none of the robot's C - a new "
+                 "Windows lays its compiler by a manager it lays first, after the packages are in", 'compiler' not in after['packages']
+                 and loaded.stdout.strip() == '[]', loaded.stdout + loaded.stderr[-300:])
     report.check("one package manager at a time, and the user's PATH written by none beside it", all(
         tasks.MANAGER in task.holds for task in tasks.TASKS if task.name in (
             'python', 'path', 'manager', 'system', 'git', 'editor', 'compiler', 'cross', 'toolchain')))

@@ -24,7 +24,6 @@ if sys.path[:1] != [HOST]:
     sys.path.insert(0, HOST)
 
 from tools import notebooks
-from tools.dev.focus import Job, relay
 from tools.notebooks.parts import KERNEL, KERNEL_DISPLAY
 
 OUT_DIR = os.path.join(
@@ -251,7 +250,8 @@ def _seconds():
 
 def _relayed(jobs, batons):
     """`jobs` on the relay, the longest last time first; each one's seconds kept for the next."""
-    took = _seconds()
+    from tools.dev.focus import relay                   # here, not as this is imported: the relay loads the robot's C,
+    took = _seconds()                                   # and a kernel is asked for on a new machine before a compiler is laid
     order = sorted(jobs, key=lambda job: -took.get(job.name, float('inf')))
     for job, out, code, seconds in relay(order, batons):
         took[job.name] = round(seconds, 1)
@@ -269,6 +269,7 @@ def _mode_of(name, mode=None):
 def executed(wanted, args):
     """`wanted` written and run on the relay into `args.out`, a process each, a line each as it ends:
     the names that failed."""
+    from tools.dev.focus import Job
     jobs = [Job('%s:%s' % (name, _mode_of(name, args.mode)),
                 [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--execute',
                  '--out', args.out] + (['--mode', args.mode] if args.mode else []) + [name],
@@ -328,6 +329,7 @@ def compare(wanted, args):
     runs = {mode: os.path.join(COMPARED, mode.lower()) for mode in ('SIMULATED', 'EMULATED')}
     for folder in runs.values():
         os.makedirs(folder, exist_ok=True)
+    from tools.dev.focus import Job
     jobs = [Job('%s:%s' % (name, mode),
                 [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--execute', '--mode',
                  mode, '--out', runs[mode], name],
