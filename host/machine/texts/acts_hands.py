@@ -5,16 +5,21 @@
 """
 import math
 
-from machine.body import drives, figure
+from machine.body import bends, drives, figure
 from machine.errors import MachineError
 from machine.law import impedance
-from machine.moves import seated
+from machine.law.stride import LIMBS
+from machine.moves import anatomy, seated
 from machine.stack import wrench
 from machine.texts import kernel, ortho
 from machine.texts.acts_nodes import ARMS, Phase, sprung
 
-#: The robot's hands' frames a seat's manifold bears on (`sought`), its carpal heels.
+#: The robot's hands' frames a seat's manifold bears on (`sought`), its carpal heels; or one side's column alone, its
+#: olecranon to its carpal heel (the kernel's one-sided prop, `specialize-egress-turkish-getup-spiral`), by its side.
 CARPAL = (':carpal-heel-l', ':carpal-heel-r')
+COLUMNS = {(':olecranon-l', ':carpal-heel-l'): 0, (':olecranon-r', ':carpal-heel-r'): 1}
+#: Each side's palmar wait (`ortho.WAITS`).
+SIDED = ('palmar-l', 'palmar-r')
 #: The kernel's seek of the robot's arms down onto what its hands find (`specialize-with-tactile-arm-sweep`),
 #: m/s.
 SEEK_M_S = -kernel.node('specialize-with-tactile-arm-sweep', 'appendage-admittance')['seek-velocity-mps'][2]
@@ -33,14 +38,67 @@ def over_seat(trunk, modes):
             'mode_arm_fold': (elbow - math.radians(deg['left_elbow'])) / modes['mode_arm_fold'][0]}
 
 
+def parted(side, shoulder, elbow, modes):
+    """The arm modes setting the robot's `side` arm at `shoulder` and `elbow` flexion (rad) and its other fist at its
+    lap's height over its thigh (`anatomy.on_thighs`): the swing parts the shoulders (`bends.swing`: a shoulder each
+    way, each elbow ELBOW_BY of its shoulder's way), the fold the side's elbow's, the other's shoulder halved for to
+    the lap's height - its elbow follows the swing - so it never passes through the seat's band as it moves (hung
+    straight there and swung to its place, the latch took it on the seat and it bore)."""
+    lap = seated.fist(*anatomy.on_thighs()[:2])[0]
+    lo, hi = -0.5 * math.pi, 0.5 * math.pi
+    for _ in range(seated.HALVINGS):
+        free = 0.5 * (lo + hi)
+        up = seated.fist(free, elbow - bends.ELBOW_BY * (shoulder - free))[0]
+        lo, hi = (free, hi) if up < lap else (lo, free)
+    swing = float(LIMBS[side]) * 0.5 * (shoulder - free)
+    return {'mode_arm_reach': 0.5 * (shoulder + free) / modes['mode_arm_reach'][0],
+            'mode_arm_swing': swing / modes['mode_arm_swing'][0],
+            'mode_arm_fold': (elbow - seated.STAND_ELBOW - bends.ELBOW_BY * float(LIMBS[side]) * swing)
+            / modes['mode_arm_fold'][0]}
+
+
+def _column(p, side, at, modes, body):
+    """A seek of one side's column, a recline's prop: its fist lifted a fist's height over the seat where its arm braces the robot
+    behind its hips (`seated.braced`), sought onto it at the kernel's seek, told the weight law's share as it comes
+    down, held where it bears once it does (`ortho.PALM_L`, `PALM_R`); the other hand at its lap's height
+    (`parted`). The weight law's push refused by name past the arm drives' peak (PEAKS) as the two fists'."""
+    share, trunk = p['weight-law'].args['max-share'], at.get('trunk', 0.0)
+    _peaked(2.0 * share, seated.placed(seated.ON, trunk)[3], body)
+    deg = dict(figure.stand(), spine=math.degrees(trunk))
+    deg['left_shoulder'] = math.degrees(seated.braced(trunk))
+    ahead = figure.fist(deg)[2]
+    on, over = seated.ON, 2.0 * figure.FIST_R
+    lift_to, down_to = seated.fisted(on + over, ahead, trunk), seated.fisted(on, ahead, trunk)
+    reach = math.dist(figure.fist(dict(deg, left_shoulder=0.0))[1:], (on + over, ahead))
+    lift, down = 1e3 * reach / SEEK_M_S, 1e3 * over / SEEK_M_S
+    pan = tuple(share if k == ortho.PALMAR else w * (1.0 - share) for k, w in enumerate(at['weighs']))
+    at['palmed'] = share
+    rest = {m: sprung(m, 1.0, 1.0, modes) for m in ARMS + ('mode_arm_swing',)}
+    held = {m: sprung(m, wrench.W_STILL / wrench.W_POSTURE, 1.0, modes) for m in ARMS + ('mode_arm_swing',)}
+    return [Phase('recline', 'carpal-reach', lift, lift, parted(side, *lift_to, modes), rest, None, None),
+            Phase('recline', 'carpal-seek', down, down, parted(side, *down_to, modes), rest, None, None, weighs=pan),
+            Phase('recline', p['patch-id'], PRESS_MS, PRESS_MS, {}, held, None, (SIDED[side], 0.0), weighs=pan)]
+
+
+def _faults(share, levers, body):
+    """Why the robot's fists cannot bear `share` of it on their levers, m: the push past an arm drive's peak."""
+    torques = tuple(0.5 * share * body['weight'] * lever for lever in levers)
+    return [('the robot\'s fists bearing %.2f of its ask its shoulder %.1f, its elbow %.1f N m past their peak %.1f, %.1f'
+             % ((share,) + torques + PEAKS)) for _ in range(any(t > k for t, k in zip(torques, PEAKS)))]
+
+
+def _peaked(share, levers, body):
+    """Refused by name where the robot's fists cannot bear `share` of it (`_faults`)."""
+    faults = _faults(share, levers, body)
+    if faults:
+        raise MachineError('refused: %s' % '; '.join(faults))
+
+
 def _borne(share, at, levers, body):
     """Refused by name where the robot's fists cannot bear `share` of it on the seat: its legs reaching no floor from it, or
     the push past an arm drive's peak on its lever, m."""
-    torques = tuple(0.5 * share * body['weight'] * lever for lever in levers)
-    faults = [why for why, bad in (
-        ('the robot\'s legs reach no floor from its hips on a seat %.2f m up' % at['seat'], not seated.reaches(at['seat'])),
-        ('the robot\'s fists bearing %.2f of its ask its shoulder %.1f, its elbow %.1f N m past their peak %.1f, %.1f'
-         % ((share,) + torques + PEAKS), any(t > k for t, k in zip(torques, PEAKS)))) if bad]
+    faults = (['the robot\'s legs reach no floor from its hips on a seat %.2f m up' % at['seat']] * (not seated.reaches(at['seat']))
+              + _faults(share, levers, body))
     if faults:
         raise MachineError('refused: %s' % '; '.join(faults))
 
@@ -57,9 +115,17 @@ def sought(p, then, at, modes, body):
     room where it sits (`furniture.seen`; landed 0.151 m aside, a fist met none and the wait never ended):
     none. Refused by name where the robot cannot: its legs reaching no floor from it (`seated.reaches`), or
     their push past its arm drives' peak (PEAKS)."""
-    if tuple(p['anatomical-frames']) != CARPAL or p['weight-law'].name != 'wrench-proportional':
-        raise MachineError('refused: a manifold on %s, %s; the robot\'s hands bear on %s by a wrench-proportional share'
-                           % (' '.join(p['anatomical-frames']), p['weight-law'].name, ' '.join(CARPAL)))
+    side = COLUMNS.get(tuple(p['anatomical-frames']))
+    if (tuple(p['anatomical-frames']) != CARPAL and side is None) or p['weight-law'].name != 'wrench-proportional':
+        raise MachineError('refused: a manifold on %s, %s; the robot\'s hands bear on %s or one side\'s column by a '
+                           'wrench-proportional share' % (' '.join(p['anatomical-frames']), p['weight-law'].name, ' '.join(CARPAL)))
+    if side is not None:
+        return _column(p, side, at, modes, body) if at['seat'] is not None and at.get('weighs') is not None else []
+    return _carpal(p, at, modes, body)
+
+
+def _carpal(p, at, modes, body):
+    """The seek of both fists onto a seat over the robot's shins (`sought`)."""
     if at['seat'] is None or at['seat'] <= seated.POPLITEAL:
         return []
     share, trunk = p['weight-law'].args['max-share'], at.get('trunk', 0.0)

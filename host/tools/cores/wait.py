@@ -28,7 +28,7 @@ class Wait(ctypes.Structure):
                                                    'st_v0_z', 'st_v1_z', 'rise', 'zmp', 'st_theta0')]
                 + [(name, ctypes.c_double) for name in ('edge_s', 'tiny', 'phi_w', 'halt_gain', 'held_turns',
                                                         'prop_linger_s', 'rise_axial_cap', 'wake_amp_gain',
-                                                        'wake_gain_hi', 'wake_gain_band')]
+                                                        'wake_gain_hi', 'wake_gain_band', 'palm_left', 'palm_right')]
                 + [('blas', c_motion.Blas)])
 
 
@@ -88,7 +88,8 @@ class Waits:
                       phi_w=stride.PHI_W, halt_gain=py_waits.HALT_GAIN, held_turns=py_waits.HELD_TURNS,
                       prop_linger_s=py_waits.PROP_LINGER_S, rise_axial_cap=py_waits.RISE_AXIAL_CAP,
                       wake_amp_gain=py_waits.WAKE_AMP_GAIN, wake_gain_hi=py_waits.WAKE_GAIN_HI,
-                      wake_gain_band=py_waits.WAKE_GAIN_BAND, blas=c_motion.numpy_blas())
+                      wake_gain_band=py_waits.WAKE_GAIN_BAND, palm_left=latent.PALM_SIDES[0],
+                      palm_right=latent.PALM_SIDES[1], blas=c_motion.numpy_blas())
         self.kept = (a, out, y, fr, st, np.zeros((1, latent.TABLE)))
         self.at = [wbc.pointer(arr) for arr in self.kept]
         self.k_kept = k

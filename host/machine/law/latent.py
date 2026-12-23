@@ -50,6 +50,9 @@ ROWS = 512
 #: whether it waits while the robot's centre of mass sinks (`ortho.RISE`).
 VALS, SAID = slice(0, P), slice(P, 2 * P)
 AT, LERP, CURVE, CONTACT, LATCH = 2 * P, 2 * P + 1, 2 * P + 2, 2 * P + 3, 2 * P + 4
+#: The contact column of a palmar wait on the robot's left limb alone and on its right (`ortho.PALM_L`, `ortho.PALM_R`):
+#: past the wait on any palm's 2, its share past each (`waits.borne_rows`).
+PALM_SIDES = (4.0, 6.0)
 SHAPED = slice(2 * P + 5, 2 * P + 10)
 RISES = 2 * P + 10
 TABLE = 2 * P + 11
@@ -101,8 +104,10 @@ def table(wire, begin, rest):
     tab[:, AT] = begin + 1e-3 * rows['at']
     tab[:, LERP] = 1e-3 * rows['blend']
     tab[:, CURVE] = (rows['flags'] & ortho.CURVE).astype(bool)
+    share = ((rows['flags'] >> ortho.SHARE_BIT) & 1023) / 1e3
     tab[:, CONTACT] = ((rows['flags'] & ortho.CONTACT) > 0) + 2.0 * ((rows['flags'] & ortho.PALMED) > 0) - (
-        (rows['flags'] & ortho.SOLES) > 0) * ((rows['flags'] >> ortho.SHARE_BIT) & 1023) / 1e3
+        (rows['flags'] & ortho.SOLES) > 0) * share + sum(
+        ((rows['flags'] & bit) > 0) * (base - 2.0 + share) for bit, base in zip((ortho.PALM_L, ortho.PALM_R), PALM_SIDES))
     tab[:, LATCH] = (rows['flags'] & ortho.LATCH).astype(bool)
     tab[:, SHAPED] = SHAPES[(rows['flags'] >> ortho.SHAPE_BIT) & 15]
     tab[:, RISES] = (rows['flags'] & ortho.RISE).astype(bool)

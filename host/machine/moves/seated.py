@@ -178,7 +178,8 @@ def kept(y, fr, palmar, posture, q, fists):
     the point the robot's text set (`planted`, read back off `posture` by `fist`); one that has borne
     (`modal.PALMS`, felt at all) keeps that point, fixed along its way as its hips scoot past
     it (the take's hands stay planted as the hips pass them; pelvis-relative in height the chair's rise lifted
-    them off its seat), and is pressed into the seat to its told share by the kernel's admittance (SEEK_M_S,
+    them off its seat), and is pressed into the seat to its told share - each fist the text plants its own arm's
+    point, the share over the fists it plants: one side's limb prop bears it all - by the kernel's admittance (SEEK_M_S,
     YIELD_NS_M) at a gain bounded by the seat's stiffness as identified - the secant of its felt force over
     its sink since the touch (`_at` of the robot's arm as sensed), the admittance's critical stiffness
     YIELD_NS_M / dt before any -, the press leading the fist by LEAD in the air to break the elbow's stiction
@@ -209,8 +210,9 @@ def kept(y, fr, palmar, posture, q, fists):
     where = np.stack([_turned(pitch[0], *_at(spine, q[IDX[0]], q[IDX[1]]))[0],
                       _turned(pitch[0], *_at(spine, q[IDX[2]], q[IDX[3]]))[0]])
     was = np.stack([fists[3], fists[10]])
-    pt_up, pt_ahead = fist(posture[IDX[0]], posture[IDX[1]])
-    on = (palmar > 0.0) * np.maximum(was, (pt_up >= ON - READ) * (pt_up <= ON + LEAD) * 1.0)
+    pt_up, pt_ahead = (np.stack(v) for v in zip(fist(posture[IDX[0]], posture[IDX[1]]), fist(posture[IDX[2]], posture[IDX[3]])))
+    band = (pt_up >= ON - READ) * (pt_up <= ON + LEAD) * 1.0
+    on = (palmar > 0.0) * np.maximum(was, band)
     up = was * np.stack([fists[0], fists[7]]) + (1.0 - was) * pt_up
     ahead = was * np.stack([fists[1], fists[8]]) + (1.0 - was) * pt_ahead
     at = was * np.stack([fists[2], fists[9]]) + (1.0 - was) * along
@@ -220,7 +222,8 @@ def kept(y, fr, palmar, posture, q, fists):
     sink = np.maximum(touched - where, 0.0)
     known = (felt > 0.0) * (sink > 0.0) * 1.0
     stiff = known * felt / np.maximum(sink, 1e-6) + (1.0 - known) * YIELD_NS_M / dt
-    rate = np.clip((0.5 * palmar * weight - felt) / np.maximum(YIELD_NS_M, stiff * dt), -SEEK_M_S, SEEK_M_S)
+    rate = np.clip((palmar * weight / (2.0 - np.abs(band[0] - band[1])) - felt) / np.maximum(YIELD_NS_M, stiff * dt),
+                   -SEEK_M_S, SEEK_M_S)
     press = on * np.maximum(np.minimum(np.stack([fists[4], fists[11]]) + rate * dt,
                                        np.maximum(up - where, 0.0) + (1.0 - borne) * LEAD + SEEK_M_S * dt), 0.0)
     pu, pa = _turned(-pitch[0], up - (tall - high_at) - press, ahead - (along - at))

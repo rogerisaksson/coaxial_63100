@@ -19,8 +19,9 @@ from machine.texts import ortho
 from machine.moves import anatomy, leap, seated
 from machine.stack import wrench
 from machine.errors import MachineError
-from machine.texts.acts_hands import over_seat, sought
-from machine.texts.acts_nodes import ARMS, BUSES, ENVELOPES, LEGS, NODES, PLANTAR, Phase, sprung, weighs as _weighs
+from machine.texts.acts_hands import over_seat, parted, sought
+from machine.texts.acts_nodes import (ARMS, BUSES, ENVELOPES, LEGS, NODES, PLANTAR, SIDES, Phase, propped, sprung,
+                                      weighs as _weighs)
 
 #: The robot's ZMP's words (`modal`): let go, in its support.
 NONE, SUPPORT = 0.0, 1.0
@@ -110,13 +111,16 @@ def _envelope(p, at, modes, body):
 def _contact(p, then, at, modes, body):
     """A contact's threshold: a seat's, the robot's support's own (`impedance.PROP_ON`) - the acts it releases
     wait for it, the first laid at the descent's start -; its soles', its share of the robot: the acts it
-    releases wait till its soles bear it (`ortho.SOLES`)."""
-    plantar = p['sensor-bus'] in PLANTAR
-    if not plantar and p['trigger-fz-ratio'] != impedance.PROP_ON:
+    releases wait till its soles bear it (`ortho.SOLES`); a limb prop's on one side (`acts_nodes.SIDES`), its share:
+    the acts it releases wait till that limb bears it (`ortho.PALM_L`, `ortho.PALM_R`)."""
+    plantar, side = p['sensor-bus'] in PLANTAR, SIDES.get(p['sensor-bus'])
+    if not plantar and side is None and p['trigger-fz-ratio'] != impedance.PROP_ON:
         raise MachineError('refused: a seat bears the robot from %g of its weight (impedance.PROP_ON), not %g'
                            % (impedance.PROP_ON, p['trigger-fz-ratio']))
+    waits = (('soles', p['trigger-fz-ratio']) if plantar else ('contact',) if side is None
+             else (('palmar-l', 'palmar-r')[side], p['trigger-fz-ratio']))
     out = [phase for op, q, more in then for phase in ACTS[op](q, more, at, modes, body)]
-    return [out[0]._replace(waits=('soles', p['trigger-fz-ratio']) if plantar else ('contact',))] + out[1:] if out else out
+    return [out[0]._replace(waits=waits)] + out[1:] if out else out
 
 
 def _settled(p, at, seat, ms, shape, modes, body):
@@ -210,6 +214,13 @@ def _arms_laid(weighs, spine, modes):
     return {'mode_arm_reach': reach, 'mode_arm_fold': fold, 'mode_arm_swing': 0.0}
 
 
+def _propped(side, ahead, modes):
+    """The arm modes of a limb prop on one `side`: its fist planted `ahead` m of the robot's pelvis's middle
+    (`seated.planted`), the other at its lap's height (`acts_hands.parted`)."""
+    shoulder, elbow = seated.planted(ahead)
+    return parted(side, shoulder, elbow + seated.STAND_ELBOW, modes)
+
+
 def _recline_springs(weighs, supine, modes):
     """A recline's springs: the robot's rest's, its sagittal one's damping alone lying down; its legs' none where its back
     bears half of it, its arms a pressing contact's where its hands bear."""
@@ -242,8 +253,16 @@ def _recline(p, then, at, modes, body):
     if 'limb-lift' in sweep:
         targets['mode_limb_lift'] = sweep['limb-lift']
     targets.update(_arms_laid(weighs, spine, modes))
-    targets.update(zip(ARMS, seated.planted(p['carpal-ahead-m'], modes)) if 'carpal-ahead-m' in p else ())
+    side = propped(p.get('manifold-pan'))
+    if side is None:
+        targets.update(zip(ARMS, seated.planted(p['carpal-ahead-m'], modes)) if 'carpal-ahead-m' in p else ())
+    else:
+        if 'carpal-ahead-m' not in p:
+            raise MachineError('refused: a limb prop with no point; the robot plants its fist :carpal-ahead-m of its pelvis')
+        targets.update(_propped(side, p['carpal-ahead-m'], modes))
     springs = _recline_springs(weighs, supine, modes)
+    if side is not None:
+        springs['mode_arm_swing'] = springs['mode_arm_reach']
     chain = p.get('contact-chain', ('recline',))
     what, ms = str(chain[-1]) if len(chain) > 1 else 'recline', p['duration-ms']
     return [Phase('recline', what, ms, ms, targets, springs, None, None, weighs=weighs, slide=p.get('slide-speed-mps'))]

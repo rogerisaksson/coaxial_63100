@@ -48,6 +48,8 @@ typedef struct
   double     wake_amp_gain;
   double     wake_gain_hi;
   double     wake_gain_band;
+  double     palm_left;
+  double     palm_right;
   wbc_blas_t blas;
 } wbc_wait_t;
 

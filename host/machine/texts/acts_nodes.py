@@ -37,7 +37,11 @@ Phase = collections.namedtuple('Phase', 'stage what ms blend targets springs zmp
                                defaults=(False, 'linear', None, None))
 #: A support bus's contact manifold (`ortho.MANIFOLDS`).
 BUSES = {':plantar-bilateral': 0, ':ischial-bilateral': 1, ':trochanter-lateral': 2, ':scapular-dorsal': 3,
-         ':occipital': 3, ':palmar-carpal-bilateral': 4}
+         ':occipital': 3, ':palmar-carpal-bilateral': 4, ':palmar-carpal-l': 4, ':palmar-carpal-r': 4,
+         ':olecranon-l': 4, ':olecranon-r': 4}
+#: A limb prop on one side (the kernel's frames, `splice-auxiliary-manifold`'s one-sided columns): the side's arm
+#: (0 the robot's left), its fist kept on what bears it (`seated.kept`) as its forearm comes down onto it.
+SIDES = {':palmar-carpal-l': 0, ':olecranon-l': 0, ':palmar-carpal-r': 1, ':olecranon-r': 1}
 #: The modes that set the robot's arms.
 ARMS = ('mode_arm_reach', 'mode_arm_fold')
 
@@ -45,6 +49,11 @@ ARMS = ('mode_arm_reach', 'mode_arm_fold')
 def weighs(pan):
     """Each manifold's weight of a pan ((bus weight) ..), None unsaid."""
     return None if pan is None else tuple(sum(w for bus, w in pan if BUSES[bus] == k) for k in range(len(ortho.MANIFOLDS)))
+
+
+def propped(pan):
+    """The side of a pan's one-sided limb prop that bears (`SIDES`), None where none does."""
+    return next((SIDES[bus] for bus, w in (pan or ()) if bus in SIDES and w > 0.0), None)
 
 
 def sprung(mode, gain, zeta, modes):

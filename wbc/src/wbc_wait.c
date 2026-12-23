@@ -207,15 +207,29 @@ static double over(const wbc_imp_t *k, const double *y, const double *fr)
   return npminimum(com, com + (r[0] * (v[0] / om) + (r[1] * (v[1] / om)) + (r[2] * (v[2] / om)))) - back;
 }
 
+/** Whether a row of contact column `contact` waits on what bears the robot now, `held` its seat's share, both
+    palms', its left's, its right's and its soles': a seat short of the robot's support, no palm bearing, one side's
+    limb at its share or under it, the soles short of theirs or the robot not over them (`under`). */
+static bool borne_short(const wbc_imp_t *k, const wbc_wait_t *w, double contact, const double held[5], bool under)
+{
+  const bool seat = ((contact > 0.5) && (contact < 1.5)) && (held[0] < k->prop_on);
+  const bool any = ((contact > 1.5) && (contact < (w->palm_left - 0.5))) && (held[1] <= 0.0);
+  const bool left = ((contact > (w->palm_left - 0.5)) && (contact < (w->palm_right - 0.5)))
+                    && (held[2] <= (contact - w->palm_left));
+  const bool right = (contact > (w->palm_right - 0.5)) && (held[3] <= (contact - w->palm_right));
+  const bool soles = (contact < 0.0) && ((held[4] < -contact) || under);
+
+  return seat || any || left || right || soles;
+}
+
 void wbc_wait_borne(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, int n, const double *y, const double *fr,
                     double t, double dt, double got[3])
 {
   unsigned char released[WBC_WAIT_ROWS] = {0};
   unsigned char short_[WBC_WAIT_ROWS] = {0};
   const int     rows = (n < WBC_WAIT_ROWS) ? n : WBC_WAIT_ROWS;
-  const double  prop = y[k->y_prop];
-  const double  palm = y[k->y_palms] + y[k->y_palms + 1];
-  const double  soles = (y[k->y_load] + y[k->y_load + 1] + k->touch_n) / fr[k->f_weight];
+  const double  held[5] = {y[k->y_prop], y[k->y_palms] + y[k->y_palms + 1], y[k->y_palms], y[k->y_palms + 1],
+                           (y[k->y_load] + y[k->y_load + 1] + k->touch_n) / fr[k->f_weight]};
   const bool    under = over(k, y, fr) < 0.0;
   double        first;
   double        first_short;
@@ -225,10 +239,7 @@ void wbc_wait_borne(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, int n,
     const double contact = tab[(r * w->table) + w->contact];
 
     released[r] = (contact != 0.0) ? 1U : 0U;
-    short_[r] = ((((contact > 0.5) && (contact < 1.5)) && (prop < k->prop_on)) || ((contact > 1.5) && (palm <= 0.0))
-                 || ((contact < 0.0) && ((soles < -contact) || under)))
-                  ? 1U
-                  : 0U;
+    short_[r] = borne_short(k, w, contact, held, under) ? 1U : 0U;
   }
   const double shift = dt * (double)due_rows(w, tab, rows, short_, t, dt, &first_short);
 

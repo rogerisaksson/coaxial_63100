@@ -178,16 +178,22 @@ def over(y, fr):
 
 def borne_rows(tab, y, fr, t, dt):
     """(shift, first) of contact, plantar and palmar waits on the robot's table `tab` (its times shifted in place), modal's `y`
-    and `fr`, at `t`, `dt` on: a plantar one till its soles bear their share of the robot, within a sole's touch
+    and `fr`, at `t`, `dt` on: a palmar one till a palm bears, or one side's limb its share (`latent.PALM_SIDES`); a
+    plantar one till its soles bear their share of the robot, within a sole's touch
     (`leap.TOUCH_N`), and it stands over them (`over`) - let go at the share alone, its soles bore 0.90 of the robot
     with its centre of mass 4.0 cm behind their back edge and its seat took it back to 0.77. The share is the one
     the lean before it pans the robot's soles to (`supported.panned`): waited for to the last newton, a lean that
     settled at 0.819 of the 0.82 asked - 0.749 of 0.75 - sat on the bed's edge for good. In C bit for bit
     (`g['waits']`)."""
     prop, palm, contact, at = float(y[modal.PROP]), float(y[modal.PALMS].sum()), tab[:, latent.CONTACT], tab[:, latent.AT]
+    left, right = float(y[modal.PALMS][0]), float(y[modal.PALMS][1])
     soles = (float(y[modal.LOAD][0]) + float(y[modal.LOAD][1]) + leap.TOUCH_N) / float(fr[modal.WEIGHT])
     due = (contact != 0.0) & (at <= t + latent.EDGE_S) & (at > t - dt + latent.EDGE_S)
-    short = (((contact > 0.5) & (contact < 1.5) & (prop < impedance.PROP_ON)) | ((contact > 1.5) & (palm <= 0.0))
+    low, high = latent.PALM_SIDES
+    short = (((contact > 0.5) & (contact < 1.5) & (prop < impedance.PROP_ON))
+             | ((contact > 1.5) & (contact < low - 0.5) & (palm <= 0.0))
+             | ((contact > low - 0.5) & (contact < high - 0.5) & (left <= contact - low))
+             | ((contact > high - 0.5) & (right <= contact - high))
              | ((contact < 0.0) & ((soles < -contact) | (over(y, fr) < 0.0))))
     shift = dt * float(np.any(due & short))
     first = float(np.min(at, where=due, initial=math.inf)) - latent.EDGE_S

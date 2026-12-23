@@ -59,7 +59,11 @@ ROW = struct.Struct('<4I%df' % P)
 REST, REST_MS, CURVE, CONTACT, LATCH, SOLES, SHARE_BIT, PALMED = 1, 200, 2, 4, 8, 256, 9, 1 << 19
 #: A row that raises the robot out of a dip waits while its centre of mass still sinks (RISE: a leap's push).
 RISE = 1 << 20
-WAITS = {'contact': CONTACT, 'soles': SOLES, 'palmar': PALMED}
+#: A palmar wait on one side's limb alone (PALM_L the robot's left, PALM_R its right): till it bears its SHARE.
+PALM_L, PALM_R = 1 << 21, 1 << 22
+WAITS = {'contact': CONTACT, 'soles': SOLES, 'palmar': PALMED, 'palmar-l': PALMED | PALM_L, 'palmar-r': PALMED | PALM_R}
+#: The waits said with a share.
+SHARED = ('soles', 'palmar-l', 'palmar-r')
 #: A row's blend's shape (shape NAME): its index in the flags from SHAPE_BIT (`latent.SHAPES`);
 #: unsaid, linear.
 SHAPES = tuple(QUINTICS)
@@ -182,8 +186,9 @@ def _shape(r, v):
 
 
 def _waits(r, v, *share):
-    if v not in WAITS or len(share) != (v == 'soles'):
-        raise ValueError('a phase waits for contact, palmar or soles SHARE, not %s' % said([v, *share]))
+    if v not in WAITS or len(share) != (v in SHARED):
+        raise ValueError('a phase waits for contact, palmar, soles SHARE or palmar-l/palmar-r SHARE, not %s'
+                         % said([v, *share]))
     r[_FLAGS] |= WAITS[v] | sum(round(1e3 * _number(s, 0.0, 1.0)) << SHARE_BIT for s in share)
 
 

@@ -1,5 +1,7 @@
-"""Orthokinematics on the robot: its latent state stepped, rendered on it, on the loop (its texts:
-test_ortho_texts.py)."""
+"""Orthokinematics on the robot: its latent state stepped, rendered on it, on the loop.
+
+The robot's texts: test_ortho_texts.py.
+"""
 import math
 import os
 import sys
@@ -247,11 +249,44 @@ def test_the_pages_keys_on_the_loop(report):
                  gym.status({'fallen': False, 'doing': 'rest', 'refused': 'a ( never closed'}).startswith('REFUSED'))
 
 
+def test_a_limb_props_wait_in_c_as_in_python(report):
+    """A text's waits for one side's limb prop (`ortho.PALM_L`, `ortho.PALM_R`: that palm past its told share), any
+    palm and a seat, laid as the robot's table lays them (`ortho.compiled`, `latent.table`, `latent.PALM_SIDES`), in C
+    (`c_wait`'s `borne`, wbc_wait.c) beside their python (`waits.borne_rows`) as each row comes due, each palm's share
+    about each row's own: the table's times, the shift and the first row waiting bit for bit, and each limb's row
+    waiting while its own palm bears less than its share, let go past it, whatever the other's (at the share itself
+    the column's last bit decides: its share read back off a sum with the side's base)."""
+    from machine.law import latent, modal, waits as py_waits
+    from machine.process import worker
+    from machine.texts import ortho
+    from tools.cores.orders import same
+    g = worker.session()['g']
+    text = ('(defbehavior propped (phase left (duration 100ms) (wait palmar-l 0.05)) (phase right (duration 100ms)'
+            ' (wait palmar-r 0.1)) (phase any (duration 100ms) (wait palmar)) (phase seat (duration 100ms) (wait contact)))')
+    tab = latent.table(ortho.compiled(text)[0]['propped'], 0.0, g['rest'])
+    shares, palms, dt = (0.05, 0.1), g['y'][modal.PALMS], 1e-3
+    n, bad, wrong = 0, 0, 0
+    for row in range(3):
+        for left in (0.0, 0.03, 0.0499, 0.0501, 0.2):
+            for right in (0.0, 0.0999, 0.1001, 0.3):
+                palms[:] = (left, right)
+                at = float(tab[row, latent.AT]) - latent.EDGE_S
+                mine, theirs = tab.copy(), tab.copy()
+                want = py_waits.borne_rows(mine, g['y'], g['fr'], at, dt)
+                got = g['waits'].borne(theirs, at, dt)
+                n, bad = n + 1, bad + (not (same(theirs, mine) and same(got, want)))
+                waits = (left < shares[0], right < shares[1], left + right <= 0.0)[row]
+                wrong += (want[0] > 0.0) != waits
+    report.check("a limb prop's wait in C is its python's bit for bit and waits on its own side's share at %d dues" % n,
+                 n == 60 and not bad and not wrong, '%d apart, %d waited wrong' % (bad, wrong))
+
+
 ROSTER = [test_the_robots_latent_state_blends_and_turns,
           test_the_robot_crouches_as_asked, test_the_robots_weight_goes_over_one_sole, test_the_robot_bows_as_asked,
           test_the_robot_stands_on_one_sole, test_the_robot_hops_and_stands, test_the_robot_walks_on_its_own_payloads,
           test_the_robots_walk_is_none_of_the_gaits_it_is_not_to_be, test_the_first_texts_as_given,
-          test_the_gym_runs_the_robot_in_a_process, test_the_pages_keys_on_the_loop]
+          test_the_gym_runs_the_robot_in_a_process, test_the_pages_keys_on_the_loop,
+          test_a_limb_props_wait_in_c_as_in_python]
 
 
 def main(argv=None):
