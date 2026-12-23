@@ -8,6 +8,7 @@
 import ctypes
 import math
 import os
+import statistics
 import sys
 import time
 
@@ -26,11 +27,12 @@ from coaxial.simulated import sto
 from coaxial.simulated.sto import PILOT_VOLTS
 from native_faults_kit import TESTS as FAULTS
 from native_page_kit import test_a_page_drawing_leaves_the_board_its_time
+from timed_kit import typical
 from terminal.ui.demo import stop_motor, turn_motor
 from tools.cores import native
 from tools.cores.build import find_cc
 from tools.dev.focus import pick
-from tools.dev.job_limit import watchdog
+from tools.dev.job_limit import bounded, watchdog
 
 WINDOW_S = 1.0
 ANGLE_COUNT = 360.0 / 4096
@@ -40,11 +42,15 @@ HELD_A = 10.0
 SQUARE_SHARE = 0.03
 LEG_K = 2.0
 STO_SETTLE_S = sto.SETTLE_S
-#: The alternate's least periods, and how many writes and asks of the host's they outlast.
-ALTERNATE_PERIODS, ALTERNATE_ASKS = 500, 4
-#: How often the pace's trail is read in the clock's window, s, and the share of those reads within TRAIL_S: a
-#: core withheld a while (165 ms on GitHub's three-core Mac) spoils a read or two, a pace stopped or slower all.
-PACE_READ_S, PACED_SHARE = 0.01, 0.9
+#: The alternate's least periods; how many times the host's time from a write to its first read the next count is
+#: laid over, where that read came once the count could have run out; how long the counts are laid by hand, s - in a
+#: relay's job what is left of its limit (`job_limit.bounded`).
+ALTERNATE_PERIODS, ALTERNATE_ASKS, ALTERNATE_S = 500, 4, 30.0
+#: How often the pace's trail is read in the clock's window, s - after a window of the pace alone, where a pace
+#: slower than the wall by TRAIL_S a window stands past TRAIL_S at every read -, and the reads a batch of them holds
+#: (`timed_kit.typical`): a core withheld a while (165 ms on GitHub's three-core Mac) spoils a batch or two, a pace
+#: stopped or slower all.
+PACE_READ_S, PACE_BATCH = 0.01, 16
 NODES = ('driver_u', 'driver_v', 'driver_w', 'phase_u', 'phase_v', 'phase_w', 'mcu',
          'regulators', 'afe', 'board', 'hotswap', 'patch_u', 'patch_v', 'patch_w',
          'patch_left', 'patch_bottom', 'patch_right', 'winding', 'stator', 'rotor')
@@ -105,17 +111,24 @@ def test_the_clock_keeps_the_wall(report, rig):
     serial = rig.board.transport.serial
     # each read within its own span: one waits on the lock while the pace runs a burst
     a0, v0, w0 = time.monotonic(), serial.virtual_seconds(), time.monotonic()
-    limb, trail = native.limb_for(native.NATIVE_URL), []
-    while time.monotonic() < w0 + WINDOW_S:    # a read runs the boards on to the wall: the pace's own trail apart
-        trail.append(limb.trailing())
+    limb = native.limb_for(native.NATIVE_URL)
+    time.sleep(WINDOW_S)                       # the pace alone: one slower than the wall falls behind it
+    trail = [limb.trailing()]                  # a read runs the boards on to the wall: the pace's own trail apart
+    while time.monotonic() < w0 + 2.0 * WINDOW_S:
         time.sleep(PACE_READ_S)
+        trail.append(limb.trailing())
     a1, v1, w1 = time.monotonic(), serial.virtual_seconds(), time.monotonic()
     report.check('the board\'s clock keeps the wall\'s, within TRAIL_S',
                  a1 - w0 - native.TRAIL_S <= v1 - v0 <= w1 - a0 + native.TRAIL_S,
                  '%.4f virtual s in %.4f to %.4f wall s' % (v1 - v0, a1 - w0, w1 - a0))
-    held = sum(t <= native.TRAIL_S for t in trail)
-    report.check('and the pace holds it there between reads: 9 in 10 within TRAIL_S',
-                 held >= PACED_SHARE * len(trail), '%d of %d, the most %.3f s' % (held, len(trail), max(trail)))
+    # The pace's typical trail where the host let it run, the least of its batches' medians: the whole's said, never
+    # judged.
+    least = typical(trail, PACE_BATCH)
+    report.check('and the pace holds it there between reads: its typical trail within TRAIL_S',
+                 least <= native.TRAIL_S,
+                 '%.4f s the least of %d batches of %d reads, the whole %.4f, its least percent %.4f, the most %.3f'
+                 % (least, max(1, len(trail) // PACE_BATCH), PACE_BATCH, statistics.median(trail),
+                    sorted(trail)[len(trail) // 100], max(trail)))
 
 
 def test_the_demo_motor_turns_in_real_time(report, rig):
@@ -297,6 +310,13 @@ def test_the_drive_lets_the_rotor_go(report, rig):
                  % (was, now, math.sqrt(left), 'armed' if armed else 'down', state['fault']))
 
 
+def spanned(limbs):
+    """{limb: (the wall's before, its clock, the wall's after)}: each limb's clock read within its own span of the
+    wall's - five read in a row and the wall once after them, each read stood off it by the reads after it, each of
+    which runs its limb's boards on to the wall first and waits on its lock while the pace runs a burst."""
+    return {k: (time.monotonic(), limb.seconds(), time.monotonic()) for k, limb in limbs.items()}
+
+
 def test_the_body_keeps_the_wall(report):
     """The humanoid's twenty boards on five buses, every drive holding: each limb's clock on
     the wall's, each board a triple every period."""
@@ -308,9 +328,9 @@ def test_the_body_keeps_the_wall(report):
         limbs = native.limb_for(BODY) and native.LIMBS[BODY]
         try:
             u0 = [n.rig.board.gate_drivers.state()['updates'] for n in nodes]
-            v0, w0 = {k: limb.seconds() for k, limb in limbs.items()}, time.monotonic()
+            v0 = spanned(limbs)
             time.sleep(WINDOW_S)
-            v1, w1 = {k: limb.seconds() for k, limb in limbs.items()}, time.monotonic()
+            v1 = spanned(limbs)
             g1 = [n.rig.board.gate_drivers.state() for n in nodes]
             ts = nodes[0].rig.board.drive.state()['ts']
             for step in steps:
@@ -319,14 +339,15 @@ def test_the_body_keeps_the_wall(report):
         finally:
             for n in nodes:
                 stop_motor(n.rig)
-        off = {k: (v1[k] - v0[k]) - (w1 - w0) for k in v1}
+        # (its clock's seconds, the wall's least and most between its two reads)
+        off = {k: (v1[k][1] - v0[k][1], v1[k][0] - v0[k][2], v1[k][2] - v0[k][0]) for k in v1}
         if GCOV:
             report.skip('each limb\'s clock keeps the wall\'s, within TRAIL_S',
                         'built for gcov, unoptimised')
         else:
             report.check('each limb\'s clock keeps the wall\'s, within TRAIL_S',
-                         all(abs(e) <= native.TRAIL_S for e in off.values()),
-                         ' '.join('%s %+.4f' % kv for kv in sorted(off.items())))
+                         all(lo - native.TRAIL_S <= v <= hi + native.TRAIL_S for v, lo, hi in off.values()),
+                         ' '.join('%s %.4f in %.4f to %.4f' % (k, *off[k]) for k in sorted(off)))
         short = [(n.name, g['updates'] - u) for n, g, u in zip(nodes, g1, u0)
                  if (g['updates'] - u) * ts < WINDOW_S - native.TRAIL_S or g['overruns']]
         report.check('every board a triple every period, none overrun', not short, str(short[:4]))
@@ -374,9 +395,20 @@ def test_the_sto_chain_follows_the_pilot(report, rig):
                  'MOE %s then %s' % (armed['pwm_enabled'], broken['pwm_enabled']))
 
 
+def alternated(b, periods):
+    """(the gate drivers' state at the first read after an alternate of `periods` written, the board's seconds from
+    before its write to after that read): its clock run on to the wall's at each look (`virtual_seconds`)."""
+    serial = b.transport.serial
+    before = serial.virtual_seconds()
+    b.gate_drivers.write((200, 0, 0), then=(0, 200, 0), periods=periods)
+    live = b.gate_drivers.state()
+    return live, serial.virtual_seconds() - before
+
+
 def test_an_alternate_counts_its_periods(report, rig):
     """Gate op 10 counted (MINOR 27): A one period and B the next, as many as asked, then every
-    compare zero - board_pwm.c's own countdown under native's TIM1."""
+    compare zero - board_pwm.c's own countdown under native's TIM1. The count's first read is judged where it came
+    within the count on the board's clock: a write, an ask and a slice lost ran 500 out on a 3-core Mac."""
     b = rig.board
     b.afe.on()
     try:
@@ -384,24 +416,24 @@ def test_an_alternate_counts_its_periods(report, rig):
         b.transport.sleep(STO_SETTLE_S)
         b.gate_drivers.clear()
         rig.gates.on()
-        # a write, an ask, a slice lost (TRAIL_S): 500 ran out on a 3-core Mac
-        began = time.monotonic()
         b.gate_drivers.clear()
         ts = b.drive.state()['ts']
-        asked = time.monotonic() - began
-        periods = max(ALTERNATE_PERIODS, math.ceil((ALTERNATE_ASKS * asked + native.TRAIL_S) / ts))
-        b.gate_drivers.write((200, 0, 0), then=(0, 200, 0), periods=periods)
-        live = b.gate_drivers.state()
-        b.transport.sleep(periods * ts + ALTERNATE_ASKS * asked)
+        periods, end = ALTERNATE_PERIODS, time.monotonic() + bounded(ALTERNATE_S)
+        live, took = alternated(b, periods)
+        while took >= periods * ts and time.monotonic() < end:
+            periods = math.ceil(ALTERNATE_ASKS * took / ts)
+            live, took = alternated(b, periods)
+        b.transport.sleep(periods * ts + took)
         done = b.gate_drivers.state()
     finally:
         rig.gates.off()
         b.afe.off()
     report.check('%d periods: A or B as the last update wrote, its count running, then all zero' % periods,
-                 tuple(live['duty']) in ((200, 0, 0), (0, 200, 0)) and 0 < live['periods_left'] <= periods
+                 took < periods * ts
+                 and tuple(live['duty']) in ((200, 0, 0), (0, 200, 0)) and 0 < live['periods_left'] <= periods
                  and tuple(done['duty']) == (0, 0, 0) and done['periods_left'] == 0,
-                 '%s, %s left; then %s, %s left' % (live['duty'], live['periods_left'],
-                                                    done['duty'], done['periods_left']))
+                 '%s, %s left, read within %.4f board s of the write; then %s, %s left'
+                 % (live['duty'], live['periods_left'], took, done['duty'], done['periods_left']))
 
 
 def sto_seen(board):
