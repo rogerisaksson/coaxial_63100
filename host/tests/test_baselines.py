@@ -13,6 +13,7 @@ built first.
 import contextlib
 import io
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -318,11 +319,26 @@ def test_a_store_laid_over_swd(report, _names=()):
             protocol_emulator.release(url)
 
 
+def _gate_steps():
+    """The gate's steps that run this suite, each its text; none where the workflow runs it nowhere."""
+    path = baselines.ROOT / '.github' / 'workflows' / 'gate.yml'
+    text = path.read_text(encoding='utf-8') if path.exists() else ''
+    return [step for step in re.split(r'(?m)^      - ', text) if os.path.basename(__file__) in step]
+
+
 def test_the_table(report, _names=()):
     """No emulator asked: every group that starts one says so to the relay, and a load over SWD is recorded
     as the baseline its image is, with the image the store's seal named before."""
     report.check('every group but this asks the relay for its Renode, and the relay reads what the suite says',
                  set(RENODE) == set(GROUPS) - set(APART) and suites.asked(__file__) == RENODE, sorted(RENODE))
+    steps = _gate_steps()
+    fetched = [full for step in steps for full in re.findall(r'git fetch [^\n]*origin ([0-9a-f]{40})', step)]
+    asked = [word for step in steps for word in re.findall(os.path.basename(__file__) + r'((?: [\w.]+(?=\s|$))*)', step)[0].split()]
+    report.check('where the gate runs this suite it names groups the suite has, and fetches no commit but one the '
+                 'table pins (%d steps)' % len(steps),
+                 all(word in GROUPS for word in asked)
+                 and all(any(full.startswith(row.commit) for row in baselines.buildable()) for full in fetched),
+                 (asked, fetched))
     with desk():
         for row in baselines.buildable():
             found = baselines.cached(row)
