@@ -106,6 +106,7 @@ class SimulatedBoard:
         self._wire_stage()
         self._wire_heat()
         self._wire_measured()
+        self._wire_lease()
 
     def _wire_stage(self):
         """The drive, the gate drivers, the STO chain and the analog front end, each told of the others."""
@@ -124,7 +125,8 @@ class SimulatedBoard:
         # The STO chain: +5 the AFE's switch, the pump main() awake, FAULTOUT onto PE15, its
         # nodes on three channels.
         self.gate_drivers.sto.rail5 = lambda: self.afe.powered
-        self.gate_drivers.sto.pumping = lambda: self.afe.powered or self.gate_drivers.enabled
+        self.gate_drivers.sto.pumping = lambda: ((self.afe.powered or self.gate_drivers.enabled)
+                                                 and not self.gate_drivers.held)
         gates = self.gate_drivers
         self.afe.pe15 = lambda: gates.chain().faultout
         self.analog.sto = self.daq.sto = self.gate_drivers.sto
@@ -176,6 +178,13 @@ class SimulatedBoard:
         # `zero()` reads a channel, so it needs the board that has them; the scaling is its record.
         self.calibration.board = self
         self.analog.calibration = self.daq.calibration = self.calibration
+
+    def _wire_lease(self):
+        """The stage's lease (gate op 11): the drive's and the loop's taken writes renew it, and rows playing on
+        the loop keep it as the board's main() does."""
+        gates = self.gate_drivers
+        self.drive.renewed = self.ctrl.renewed = gates.renew
+        gates.playing = self.ctrl.rows_playing
 
     def __repr__(self):
         return '<SimulatedBoard - no port, no cable, invented values>'

@@ -15,7 +15,7 @@ _LOOK_S, _N = 0.01, 3
 
 def _log():
     """A count of the calls the fake boards were made."""
-    return {'writes': 0, 'offs': 0, 'ctrl_offs': 0, 'gates': 0, 'lock': threading.Lock()}
+    return {'writes': 0, 'offs': 0, 'ctrl_offs': 0, 'gates': 0, 'leases': 0, 'lock': threading.Lock()}
 
 
 def _rig(log, cut=False):
@@ -30,7 +30,7 @@ def _rig(log, cut=False):
     drive = types.SimpleNamespace(write=call('writes', cut), off=call('offs'))
     ctrl = types.SimpleNamespace(rows=call('writes', cut), off=call('ctrl_offs'))
     return types.SimpleNamespace(board=types.SimpleNamespace(drive=drive, ctrl=ctrl),
-                                 gates=types.SimpleNamespace(off=call('gates')))
+                                 gates=types.SimpleNamespace(off=call('gates'), lease=call('leases')))
 
 
 def _awaited(log, key, count):

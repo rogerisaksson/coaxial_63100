@@ -3,7 +3,7 @@
 Host mirror: `host/coaxial/comm/protocol.py`, `wire.py`, `transport.py`; the
 device clients in `host/coaxial/devices/`, the log's, DAQ's and time's in
 `host/coaxial/acquire/`. Version in `comms/inc/cmd.h`
-(`CMD_PROTO_MAJOR`/`MINOR`, 2.37); firmware version in `version.h` (1.7.0). A
+(`CMD_PROTO_MAJOR`/`MINOR`, 2.38); firmware version in `version.h` (1.8.0). A
 host picks the codec on MAJOR only.
 
 Framing, serial ports, wire types, the standard Modbus map, and user function
@@ -105,6 +105,8 @@ except the three before (prefix layouts). 49 parameters: ids in
 | 8 dutyq | `u32 x3 Q16.16 ticks` | `u8 took`; sigma-delta dither |
 | 9 deadtime | `u32 ns, i8 skew` | `u8 took`, then `u32 ns, i8 skew, u8 floor` as applied |
 | 10 alternate | `u16 x3 A, u16 x3 B` [, `u32 periods`] | `u8 took`; A a period, B the next, `periods` in all |
+| 11 lease | `u32 ms` | `u8 took`; MINOR 38: armed, the stage stays armed only on motion within it |
+| 12 stall | `u8 ms` | `u8 took`; MINOR 38, test builds alone: main() held, the interrupts on |
 
 Op 0: `u8 flags` (0x01 ready, 0x02 enabled, 0x04 fault, 0x08 sync
 ready, 0x10 sync armed, 0x20 afe_on, 0x40 pilot ok, 0x80 level ok),
@@ -116,10 +118,18 @@ six gate lines in one instant), `u32 deadtime_ns, i8 skew, u8 floor`,
 `u8 gate_shorts` (bit 0 U, 1 V, 2 W; 0 while armed), `u32 dcbus_raw,
 u32 ntc_raw` (MINOR 2), `u32 periods_left` (MINOR 8), `u8 nfault, i32 vgate_mv`
 (MINOR 23: PE15, the STO chain's FAULTOUT; +15V7 through the record's divider,
-INT32_MIN unread while the current loop holds the converters).
+INT32_MIN unread while the current loop holds the converters), `u8 lapsed`
+(MINOR 38: op 11's lease ran out, sticky until stated or armed again).
 
 Duty is refused before op 1 and while the drive holds the compares. Op 2's
 count: 500 periods = 10.000 ms.
+
+Op 11's lease is 5 s until stated, 1 ms up to the host deadman's 10 s. A motion
+write taken renews it - ops 1, 2, 8, 10; drive ops 1, 2, 4; ctrl ops 3, 5; a
+joint's setpoint banks and TURN block -, and committed rows or a counted hold
+playing keep it; a read or the broker's keepalive never does. Past it the
+session drops as a silent host's does, MOE and the bypass with it. Op 12 is a
+test build's alone (`CMD_TEST_OPS`, Debug): a Release image refuses it.
 
 ### 5 LOG, `cmd_log.c`
 

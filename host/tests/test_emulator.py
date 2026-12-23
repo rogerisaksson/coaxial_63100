@@ -35,6 +35,7 @@ from tools.emu import world as worlds
 from tools.emu.emulator import (BOOT_ELF, ELF, FAITHFUL_MIPS, QUANTUM, Emulator,
                                 Limb, find_renode)
 from emulator_kit import one, run, stock_wbc
+from emulator_faults_kit import FAULTS
 
 AFE = worlds.AFE
 ANGLE = 'sysbus.spi4.angle'
@@ -400,7 +401,7 @@ BOARD = (wire.test_every_read_decodes, wire.test_settings_are_taken, wire.test_t
          wire.test_the_record_survives_a_save, test_the_image_proves_itself,
          test_the_front_end_feeds_the_image,
          test_the_injected_triple_runs, test_the_angle_sensor_reads, test_the_imu_answers,
-         test_the_sto_chain_follows_the_pilot, test_the_loop_ticks_on_the_image,
+         test_the_sto_chain_follows_the_pilot, *FAULTS, test_the_loop_ticks_on_the_image,
          test_the_step_ticks_on_the_image, test_the_core_ticks_on_the_image,
          wire.test_acquisition_answers_or_refuses)
 

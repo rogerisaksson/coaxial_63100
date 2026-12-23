@@ -183,9 +183,75 @@ bool Board_PwmEnable(void)
     TIM1->BDTR |= TIM_BDTR_MOE;
     board_pwm_s.armed = true;
     Board_IrqRelease(masked);
+    /* Armed, a lease begins: the last one's lapse forgotten. */
+    board_pwm_s.lapsed = false;
+    board_pwm_s.renewed = true;
     armed = true;
   }
   return armed;
+}
+
+const char *Board_PwmSetLease(uint32_t ms)
+{
+  const char *why = NULL;
+
+  if ((ms == 0U) || (ms > BOARD_POWER_HOST_QUIET_MS))
+  {
+    why = "a lease is 1 ms up to the host deadman's, BOARD_POWER_HOST_QUIET_MS - none, or a longer one, "
+          "would leave a stage armed past the host that moved the motor";
+  }
+  else
+  {
+    board_pwm_s.lease_ms = ms;
+    board_pwm_s.lapsed = false;
+    board_pwm_s.renewed = true;
+  }
+  return why;
+}
+
+void Board_PwmRenew(void)
+{
+  board_pwm_s.renewed = true;
+}
+
+/* Whether the stage is moving with no write due: a counted hold, or committed rows playing on the board's loop -
+   a row the loop's ticks are taking, not rows queued on a loop that does not tick. */
+static bool lease_playing(void)
+{
+  board_ctrl_state_t loop;
+
+  Board_CtrlState(&loop);
+  return (board_pwm_s.countdown != 0U) || (loop.running && loop.playing);
+}
+
+void Board_PwmLeasePoll(uint32_t now)
+{
+  const uint32_t lease = (board_pwm_s.lease_ms != 0U) ? board_pwm_s.lease_ms : BOARD_PWM_LEASE_MS;
+
+  if (board_pwm_s.renewed)
+  {
+    board_pwm_s.renewed = false;
+    board_pwm_s.leased = true;
+    board_pwm_s.leased_at = now;
+  }
+  else if (board_pwm_s.leased && ((uint32_t)(now - board_pwm_s.leased_at) >= lease))
+  {
+    if (lease_playing())
+    {
+      board_pwm_s.leased_at = now;
+    }
+    else
+    {
+      /* No motion within the lease: the session's footprint goes as a silent host's does. */
+      board_pwm_s.leased = false;
+      board_pwm_s.lapsed = true;
+      Board_PwmSessionDrop();
+    }
+  }
+  else
+  {
+    /* Within the lease, or none begun. */
+  }
 }
 
 bool Board_PwmIsEnabled(void)

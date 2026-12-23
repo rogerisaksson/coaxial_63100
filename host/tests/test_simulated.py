@@ -19,8 +19,8 @@ from simulated_desk_kit import (
     test_scaling, test_tumble,
 )
 from simulated_gates_kit import (
-    REPO, test_closing_leaves_another_session_armed, test_dead_time,
-    test_gate_driver_arming, test_gate_snapshot, test_sto_probe,
+    REPO, test_a_held_main_drops_the_stage, test_closing_leaves_another_session_armed, test_dead_time,
+    test_gate_driver_arming, test_gate_snapshot, test_sto_probe, test_the_lease_holds_the_stage_to_motion,
     test_views, test_virtual_rotor,
 )
 from simulated_thermal_kit import (
@@ -355,7 +355,8 @@ def main(argv=None):
                         test_dead_time, test_views, test_virtual_rotor,
                         test_thermal_identification,
                         test_a_ceiling_pulled_in_under_a_node_closes_the_clamp,
-                        test_sto_probe), sys.argv[1:] if argv is None else argv):
+                        test_sto_probe, test_the_lease_holds_the_stage_to_motion,
+                        test_a_held_main_drops_the_stage), sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)
     print('\n%d passed, %d failed' % (report.passed, report.failed))

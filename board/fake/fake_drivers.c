@@ -817,6 +817,21 @@ const char * Board_PwmSetDeadTimeSkew(int8_t counts)
   return NULL;
 }
 
+const char * Board_PwmSetLease(uint32_t ms)
+{
+  (void)ms;
+  return NULL;
+}
+
+void Board_PwmRenew(void)
+{
+}
+
+void Board_PwmLeasePoll(uint32_t now)
+{
+  (void)now;
+}
+
 void Board_PwmState(board_pwm_state_t *out)
 {
   if (out != NULL)

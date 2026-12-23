@@ -1,6 +1,7 @@
 /** cmd_gate_drivers.c - Device 4: the gate drivers. */
 #include "cmd.h"
 #include "board.h"
+#include "board_units.h"
 #include "wire.h"
 
 static void gate_drivers_tails(wr_t *out, const board_pwm_state_t *pwm,
@@ -42,6 +43,9 @@ static void gate_drivers_tails(wr_t *out, const board_pwm_state_t *pwm,
      INT32_MIN unread, the current loop holding the converters. */
   wr_u8(out, sto->nfault ? 0x01U : 0x00U);
   wr_i32(out, sto->supply_ok ? sto->supply_millivolts : INT32_MIN);
+
+  /* The lease ran out (op 11), sticky until stated or armed again - appended at MINOR 38. */
+  wr_u8(out, pwm->lapsed ? 0x01U : 0x00U);
 }
 
 /** op 0 - the gate drivers, the triple and the STO chain, one sample. */
@@ -134,7 +138,7 @@ static cmd_status_t h_gate_drivers_duty(rd_t *in, wr_t *out)
   }
   if (rd_ok(in))
   {
-    wr_took(out, Board_PwmSetAllCounted(ticks, periods));
+    cmd_took_motion(out, Board_PwmSetAllCounted(ticks, periods));
     st = CMD_OK;
   }
   return st;
@@ -163,7 +167,7 @@ static cmd_status_t h_gate_drivers_alternate(rd_t *in, wr_t *out)
   }
   if (rd_ok(in))
   {
-    wr_took(out, Board_PwmSetAlternate(a, b, periods));
+    cmd_took_motion(out, Board_PwmSetAlternate(a, b, periods));
     st = CMD_OK;
   }
   return st;
@@ -181,11 +185,54 @@ static cmd_status_t h_gate_drivers_duty_fine(rd_t *in, wr_t *out)
   }
   if (rd_ok(in))
   {
-    wr_took(out, Board_PwmSetAllFine(ticks));
+    cmd_took_motion(out, Board_PwmSetAllFine(ticks));
     st = CMD_OK;
   }
   return st;
 }
+
+/** op 11 - the lease, ms: an armed stage stays armed only on a motion write within it, or while committed
+    rows or a counted hold play; past it the session drops and op 0's `lapsed` holds. */
+static cmd_status_t h_gate_drivers_lease(rd_t *in, wr_t *out)
+{
+  const uint32_t ms = rd_u32(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
+
+  if (rd_ok(in))
+  {
+    wr_took(out, Board_PwmSetLease(ms));
+    st = CMD_OK;
+  }
+  return st;
+}
+
+#if defined(CMD_TEST_OPS)
+/** op 12, a test build's alone - main() held `ms`, its polls and the keepalive's renewal with it, the
+    interrupts and the DMA running on: past the burst the STO chain drops the stage by itself. */
+static cmd_status_t h_gate_drivers_stall(rd_t *in, wr_t *out)
+{
+  const uint8_t ms = rd_u8(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
+
+  if (rd_ok(in))
+  {
+    /* A cycle at least each turn: the cycles held bound the turns. */
+    const uint32_t cycles = (uint32_t)ms * (Board_SysClkHz() / MS_PER_S);
+    const uint32_t from = Board_Cycles();
+    uint32_t turns = 0U;
+    bool held = (cycles != 0U);
+
+    while (held)
+    {
+      turns++;
+      held = (turns < cycles) && ((uint32_t)(Board_Cycles() - from) < cycles);
+    }
+    wr_took(out, NULL);
+    st = CMD_OK;
+  }
+  return st;
+}
+#endif
 
 /** op 3 - start or stop latching the injected triple. */
 static cmd_status_t h_gate_drivers_sync(rd_t *in, wr_t *out)
@@ -311,6 +358,10 @@ cmd_status_t cmd_gate_drivers_op(uint8_t op, rd_t *in, wr_t *out)
     case GATEDRIVERS_OP_DUTY_FINE: answer = h_gate_drivers_duty_fine(in, out); break;
     case GATEDRIVERS_OP_DEADTIME:  answer = h_gate_drivers_deadtime(in, out);  break;
     case GATEDRIVERS_OP_ALTERNATE: answer = h_gate_drivers_alternate(in, out); break;
+    case GATEDRIVERS_OP_LEASE:     answer = h_gate_drivers_lease(in, out);     break;
+#if defined(CMD_TEST_OPS)
+    case GATEDRIVERS_OP_STALL:     answer = h_gate_drivers_stall(in, out);     break;
+#endif
     default:                       answer = CMD_ERR_VALUE;                     break;
   }
   return answer;

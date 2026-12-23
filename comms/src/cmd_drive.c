@@ -127,7 +127,7 @@ static cmd_status_t h_drive_mode(rd_t *in, wr_t *out)
 
   if (rd_ok(in))
   {
-    wr_took(out, Board_DriveSetMode(mode));
+    cmd_took_motion(out, Board_DriveSetMode(mode));
     st = CMD_OK;
   }
   return st;
@@ -142,7 +142,7 @@ static cmd_status_t h_drive_setpoint(rd_t *in, wr_t *out)
 
   if (rd_ok(in))
   {
-    wr_took(out, Board_DriveSetpoint(id, value));
+    cmd_took_motion(out, Board_DriveSetpoint(id, value));
     st = CMD_OK;
   }
   return st;
@@ -171,7 +171,7 @@ static cmd_status_t h_drive_theta(rd_t *in, wr_t *out)
   if (rd_ok(in))
   {
     Board_DriveSetTheta(urad);
-    wr_took(out, NULL);
+    cmd_took_motion(out, NULL);
     st = CMD_OK;
   }
   return st;

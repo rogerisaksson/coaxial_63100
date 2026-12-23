@@ -103,6 +103,8 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         self.afe_on: Callable[[], bool] = lambda: True
         self.drop: Optional[Callable[[], Any]] = None
         self.record: Callable[[], Any] = dict
+        #: And the stage's lease (gate op 11), a taken mode, setpoint or theta renewing it.
+        self.renewed: Callable[[], Any] = lambda: None
         #: What the thermal envelope is scaling the clamp by, 1 to 0.
         self._derate = 1.0
         #: The sync's last window: the phases' mean squares, the link's mean amps.
@@ -329,6 +331,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         why = self._law.mode(MODES[name], self._stage()[0], self.afe_on())
         if why:
             raise RigError('%s (simulated)' % why)
+        self.renewed()
         return True
 
     @rotor_locked
@@ -339,6 +342,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         self._advance()                              # the old command's time, first
         self._sp.update({k: float(v) for k, v in values.items()})
         self._law.setpoints(**self._sp)
+        self.renewed()
         return dict(values)
 
     def setpoints(self):
@@ -348,6 +352,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
     def set_theta(self, radians):
         self._advance()
         self._law.set_theta(radians)
+        self.renewed()
         return True
 
     @rotor_locked

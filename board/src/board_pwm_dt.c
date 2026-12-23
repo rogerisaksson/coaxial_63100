@@ -81,6 +81,7 @@ void Board_PwmState(board_pwm_state_t *out)
     out->pins = (uint8_t)(((idr >> 8) & 0x3FU));   /* PE8..PE13, in order */
     out->at = (uint16_t)TIM1->CNT;
     out->bypassed = Board_PwmBreakBypassed();
+    out->lapsed = board_pwm_s.lapsed;
 
     for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
     {

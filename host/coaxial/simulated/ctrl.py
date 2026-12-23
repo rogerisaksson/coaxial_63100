@@ -17,8 +17,10 @@ class SimulatedCtrl(Controller):
     rows played on that drive's clock, the shaft its angle."""
 
     def __init__(self):
-        #: The drive whose slot carries the loop; the board wires it.
+        #: The drive whose slot carries the loop, and the stage's lease (gate op 11) a taken rows or run renews;
+        #: the board wires both.
         self.drive: Any = None
+        self.renewed: Any = lambda: None
 
     def _loop(self, call, *args):
         """ctrl_loop's `call` on the drive's loop, the drive brought to now first; a refusal
@@ -71,6 +73,7 @@ class SimulatedCtrl(Controller):
             chunk = wire[at:at + ROWS_A_CALL]
             self._loop('ctrl_loop_rows', (ctypes.c_uint16 * len(chunk))(*[ms for ms, _ in chunk]),
                        stand.floats([milli / 1e3 for _, milli in chunk]), len(chunk))
+            self.renewed()
         return len(wire)
 
     def drop(self):
@@ -90,10 +93,26 @@ class SimulatedCtrl(Controller):
         return True
 
     def on(self):
-        return self._loop('ctrl_loop_run', True)
+        return self._run(True)
 
     def off(self):
-        return self._loop('ctrl_loop_run', False)
+        return self._run(False)
+
+    def _run(self, on):
+        """The loop on or off (op 5), the lease renewed once taken."""
+        took = self._loop('ctrl_loop_run', on)
+        self.renewed()
+        return took
+
+    def rows_playing(self):
+        """Committed rows playing on the running loop as it stands, the drive not stepped for it: the lease's
+        progress (gate op 11), asked from inside the drive's own step. The loop here is stepped when its drive is,
+        every period of the drive's whatever its mode: a queued row is the next step's, played as the board's
+        loop plays one on a drive's sample."""
+        drive = self.drive
+        with drive._lock:
+            row = stand.loop(drive._slot)
+        return bool(row['running']) and (bool(row['playing']) or int(row['rows']) != 0)
 
     def is_on(self):
         return self.state()['running']

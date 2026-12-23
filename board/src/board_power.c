@@ -180,6 +180,8 @@ void Board_PowerPoll(void)
 
   drop_host_claims(now);
   expire_leases(now);
+  /* And the stage's lease: a host whose link the broker keeps up, its motion stopped. */
+  Board_PwmLeasePoll(now);
 }
 
 void Board_PowerReleaseAll(void)

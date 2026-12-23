@@ -175,6 +175,10 @@ class EmulatedLimb:
             self.origin = self.rigs[0].origin
             self.held = [(rigs_map[u], j) for u, j in zip(units, self.joints) if drives.passive(j) is None]
             self.fusa = limb_fusa([j for _r, j in self.held])
+            # Each driven board's stage leased to the bridge's watchdog: a page gone still past it lets the
+            # board drop the stage by itself, the thread here waiting on a frame that does not come.
+            for rig, _joint in self.held:
+                rig.gates.lease(float(self.fusa.sup.raw.watchdog_s))
             self._bus_lock = threading.Lock()
             self._disarm_asked = False
             self._disarmed = False

@@ -104,6 +104,8 @@ class GateOp(IntEnum):
     DUTY_FINE = 8
     DEADTIME = 9
     ALTERNATE = 10
+    LEASE = 11
+    STALL = 12
 
 
 class LogOp(IntEnum):
@@ -269,7 +271,7 @@ the firmware's do."""
 
 #: The protocol this host was written to, cmd.h's CMD_PROTO_MAJOR and CMD_PROTO_MINOR: what the checkout's
 #: own build answers (docs/PROTOCOL_VERSIONS.md).
-PROTO: tuple[int, int] = (2, 37)
+PROTO: tuple[int, int] = (2, 38)
 
 #: The MAJOR.MINOR from which the board dispatches a proven request on its
 #: own CRC (MINOR 9), so a host may drop its pre-TX gap after one.
@@ -280,10 +282,13 @@ PROVEN_DISPATCH_SINCE = (2, 9)
 #: op` being 3. A row exists only where the handler takes nothing optional
 #: past it; an op that grows an optional tail moves to GROWN_REQUESTS in the
 #: same commit, and the suite's prefix sweep fails the row that fires early.
+#: Gate op 12's row is a test build's alone (CMD_TEST_OPS) and none here: a
+#: Release board never proves the op, so the host pays the gap for it.
 DEVICE_REQUESTS = {
     (DEVICE_CAL, CalOp.GET): 3,
     (DEVICE_CAL, CalOp.SET_PARAM): 8,                # u8 id, u32
     (DEVICE_GATE_DRIVERS, GateOp.STATE): 3,
+    (DEVICE_GATE_DRIVERS, GateOp.LEASE): 7,          # u32 ms
     (DEVICE_DAQ, DaqOp.STATE): 3,
     (DEVICE_DAQ, DaqOp.START): 3,
     (DEVICE_DAQ, DaqOp.STOP): 3,

@@ -165,7 +165,7 @@ static cmd_status_t h_ctrl_rows(rd_t *in, wr_t *out)
     }
     if (rd_ok(in))
     {
-      wr_took(out, Board_CtrlRows(ms, setpoint, n));
+      cmd_took_motion(out, Board_CtrlRows(ms, setpoint, n));
     }
     else
     {
@@ -191,7 +191,7 @@ static cmd_status_t h_ctrl_run(rd_t *in, wr_t *out)
 
   if (rd_ok(in))
   {
-    wr_took(out, Board_CtrlRun(on != 0U));
+    cmd_took_motion(out, Board_CtrlRun(on != 0U));
     st = CMD_OK;
   }
   return st;

@@ -83,7 +83,7 @@ the terminals that hold a key as held: the document named above.
 | `notebooks` | the papers behind their sources, written and run | `host/tools/setup/shared.py` |
 
 Python 3.12 to 3.14 is what CI runs the host on. The host is one package,
-`coaxial63100` 1.7.0: `pip install -e host/`, which setup does.
+`coaxial63100` 1.8.0: `pip install -e host/`, which setup does.
 
 `.\system_terminal.ps1 adc --simulated` (`./system_terminal.sh` alike, `-h`
 the options) opens one page with no cable; `--frames N` ends the page after N

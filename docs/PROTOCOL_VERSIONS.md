@@ -42,6 +42,7 @@ appends; MAJOR breaks a codec.
 | 35 | device 13 op 2: the step with a sole swung, rounds or striding |
 | 36 | device 12 CTRL kind 11 Rate: a whole angle's rise over a pass |
 | 37 | device 11 `state` appends `u8 boot`, the bootloader's own version, the application's reply too; a blank node sends no exception (BOOT.md) |
+| 38 | gate op 11 the lease, op 12 the stall (test builds alone); gate op 0 appends `u8 lapsed` |
 
 MAJOR 2: thermal nodes went per leg, indices repurposed.
 A host ignores fields past the last known.
@@ -83,7 +84,7 @@ to this table's last row. A host speaks to a board of the host's MAJOR from
 MINOR 19 on (`coaxial.devices.baselines.OLDEST`): from 19 the application
 names the image it runs, and one that cannot is neither compared nor verified.
 No number was reused and no request or reply stopped beginning as it did
-between 2.19 and 2.37, by the kept maps. Which image a board holds and what an
+between 2.19 and 2.38, by the kept maps. Which image a board holds and what an
 open does about it: docs/BOOT.md.
 
 `test_protocol_doc.py` holds PROTOCOL.md's op tables to the handlers.

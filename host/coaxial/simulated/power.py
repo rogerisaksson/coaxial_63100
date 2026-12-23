@@ -2,7 +2,7 @@
 import time
 from typing import Any, Callable
 
-from coaxial.devices.gates import GateControl
+from coaxial.devices.gates import LEASE_MOST_S, LEASE_S, GateControl
 from coaxial.devices.power import named
 from coaxial.errors import RigError
 from coaxial.model import inverter
@@ -78,10 +78,18 @@ class SimulatedGateDrivers(GateControl):
         self.sto = sto.SimulatedSto(DCBUS_V)
         #: BIF: the chain is down from power-on, the break enabled.
         self._fault = True
+        #: The stage's lease (gate op 11): its seconds, the wall's time motion last renewed it (None: none runs),
+        #: whether one ran out - sticky until stated or armed again -, and the board's loop's rows playing, which
+        #: the board wires.
+        self._lease_s, self._leased_at, self._lapsed = LEASE_S, None, False
+        self.playing: Callable[[], bool] = lambda: False
+        #: main() held (`stall`): the chain unpumped, as the board wires its pump.
+        self.held = False
 
     def chain(self):
         """The chain on to now, and the break as its FAULTOUT stands: BIF latched while it is
         low and the break enabled, MOE cleared."""
+        self._leased()
         self.sto.advance()
         if not self.sto.faultout and not self._bypassed:
             self._fault = True
@@ -154,6 +162,8 @@ class SimulatedGateDrivers(GateControl):
             'vgate_mv': None if self.armed else int(round(
                 (min(chain.vgate * VGATE_PIN_RATIO, VREF_V) if afe else 0.5 * VREF_V)
                 / VGATE_PIN_RATIO * 1000.0)),
+            # The lease ran out (MINOR 38).
+            'lapsed': self._lapsed,
         }
 
     def _latched(self):
@@ -246,6 +256,9 @@ class SimulatedGateDrivers(GateControl):
                            'fault, and whether the STO chain has released '
                            '(simulated)')
         self.enabled = True
+        # Armed, a lease begins: the last one's lapse forgotten.
+        self._lapsed = False
+        self.renew()
         return True
 
     def off(self):
@@ -267,6 +280,7 @@ class SimulatedGateDrivers(GateControl):
         # from the link.
         self._hold_until = (time.perf_counter() + periods / self.PWM_HZ
                             if periods else None)
+        self.renew()
         return True
 
     def _duty_fine(self, fractions):
@@ -276,6 +290,7 @@ class SimulatedGateDrivers(GateControl):
             raise RigError('the gate drivers are not enabled (simulated)')
         period = self.PERIOD - 1
         self.compares = tuple(max(0.0, min(1.0, f)) * period for f in fractions)
+        self.renew()
         return True
 
     def _alternate(self, ticks_a, ticks_b, periods=0):
@@ -292,6 +307,7 @@ class SimulatedGateDrivers(GateControl):
         self.compares = ticks_a
         self._hold_until = (time.perf_counter() + periods / self.PWM_HZ
                             if periods else None)
+        self.renew()
         return True
 
     def _sync(self, on):
@@ -311,4 +327,48 @@ class SimulatedGateDrivers(GateControl):
         chain = self.chain()
         if chain.faultout or self._bypassed:
             self._fault = False
+        return True
+
+    def renew(self):
+        """A motion write taken - a duty, the drive's mode, setpoint or theta, the loop's rows or run: the lease
+        counts anew from now."""
+        self._leased_at = time.perf_counter()
+
+    def _lease(self, ms):
+        if not 0 < int(ms) <= LEASE_MOST_S * 1e3:
+            raise RigError('a lease is 1 ms up to the host deadman\'s, %d - none, or a longer one, would leave a '
+                           'stage armed past the host that moved the motor (simulated)' % (LEASE_MOST_S * 1e3))
+        self._lease_s, self._lapsed = int(ms) / 1e3, False
+        self.renew()
+        return True
+
+    def _leased(self):
+        """The lease on to now, as the board's main() polls it: past its seconds with neither committed rows nor a
+        counted hold playing, the session drops - MOE, and the break's bypass - and the lease stays lapsed."""
+        if self._leased_at is None:
+            return
+        now = time.perf_counter()
+        if now - self._leased_at < self._lease_s:
+            return
+        if self.playing() or self._periods_left():
+            self._leased_at = now
+            return
+        self._leased_at, self._lapsed, self._bypassed = None, True, False
+        self.off()
+
+    def stall(self, ms):
+        """main() held `ms` (gate op 12, a test build's): the keepalive's burst pumps on BURST_EDGES / BURST_HZ at
+        most, then the chain goes unpumped - the board's own drop, BIF latched past the burst."""
+        held = int(ms)
+        if not 0 <= held <= 0xFF:
+            raise RigError('a stall is 0 to 255 ms, a u8 (simulated)')
+        span, burst = held / 1e3, sto.BURST_EDGES / sto.BURST_HZ
+        time.sleep(min(span, burst))
+        self.chain()
+        self.held = True
+        try:
+            time.sleep(max(0.0, span - burst))
+            self.chain()
+        finally:
+            self.held = False
         return True

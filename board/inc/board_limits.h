@@ -10,6 +10,12 @@
 
 #define BOARD_PWM_DTG_MAX 127U
 
+/* The stage's lease (gate op 11) until a host states one: the most an armed stage waits on a motion write while
+   nothing plays. A node's tolerance of a host whose link lives on - the broker's keepalive holds the link up past
+   BOARD_POWER_HOST_QUIET_MS - and whose motion stopped. A lease is stated up to BOARD_POWER_HOST_QUIET_MS. */
+
+#define BOARD_PWM_LEASE_MS 5000U
+
 /* ---- IMU, on SPI2 ------------------------------------------------------ */
 
 /* Figure 6-8 puts the ceiling at 3 MHz. */

@@ -296,6 +296,12 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
 )
 
+# The test ops (gate op 12, the stall) in the Debug image alone - Renode's and the bench's test image -,
+# never in Release: test_emulator's census holds the Release ELF to no handler and no length row of one.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE CMD_TEST_OPS)
+endif()
+
 # Remove wrong libob.a library dependency when using cpp files
 list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)
 

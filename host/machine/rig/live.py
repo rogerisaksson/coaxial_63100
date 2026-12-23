@@ -170,6 +170,10 @@ class Live:
     def start(self):
         """Arm, then play from the buffer on a thread of its own."""
         self.machine.arm()
+        # No lease stated here yet: the nodes keep the board's 5 s default (`coaxial.devices.gates.LEASE_S`). The
+        # loop's silence is timed on time.monotonic, which steps 15.6 ms on Windows before Python 3.13 - a coarser
+        # clock than the board's millisecond; once the rig times its intervals by time.perf_counter, each node's
+        # gates are leased to self.timeout (`GateControl.lease`).
         self._heard, self._told = self.machine.alarms.begin(), len(self.events)
         self.status, self.reason, self._stopping = 'running', None, False
         self._passed.clear()

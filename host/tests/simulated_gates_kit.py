@@ -355,3 +355,106 @@ def test_closing_leaves_another_session_armed(report):
     rig.close()
     report.check('the last session out disarms it even so',
                  board.gate_drivers.state()['pwm_enabled'] is False)
+
+
+def _spent(gd, span, step, every):
+    """`step` every `every` s for `span` s of the wall's; the stand-in's gate state then."""
+    until = time.perf_counter() + span
+    while time.perf_counter() < until:
+        step()
+        time.sleep(every)
+    return gd.state()
+
+
+def test_the_lease_holds_the_stage_to_motion(report):
+    """The stand-in's lease, the board's twin (gate op 11): stated, reads alone let it lapse - MOE down, the bypass
+    back, `lapsed` held through a write after -; each motion write keeps it, a duty, the drive's setpoint, the
+    loop's rows; a counted hold, and committed rows the loop plays, keep it while they play; armed again, the lapse
+    is forgotten."""
+    from coaxial import Coaxial63100
+    from coaxial.devices.gates import LEASE_S
+    from coaxial.errors import RigError
+    from machine.rig.parts import PI
+    # The wall's lease, a write each tenth of it: a thread withheld its core 165 ms on GitHub's Mac.
+    lease, every, leases = 0.5, 0.05, 3
+    rig = Coaxial63100(execution_mode=SIMULATED, power_afe=True).open()
+    gd, board = rig.board.gate_drivers, rig.board
+    try:
+        try:
+            gd.lease(0)
+            zero = None
+        except RigError as exc:
+            zero = str(exc)
+        rig.gates.on(bypass_sto=True)
+        gd.lease(lease)
+        read = _spent(gd, leases * lease, gd.state, every)
+        board.drive.write(id_ref=0.0)
+        after = gd.state()
+        kept = {}
+        for name, renew in (('a duty', lambda: gd.write((0, 0, 0))),
+                            ('the drive\'s setpoint', lambda: board.drive.write(id_ref=0.0)),
+                            ('the loop\'s rows', lambda: board.ctrl.rows([(0.0, 0.0)]))):
+            rig.gates.on(bypass_sto=True)
+            gd.lease(lease)
+            done = _spent(gd, leases * lease, renew, every)
+            kept[name] = done['pwm_enabled'] and not done['lapsed']
+        gd.lease(lease)
+        gd.write((0, 0, 0), periods=int(leases * lease * gd.PWM_HZ))
+        held = _spent(gd, (leases - 0.5) * lease, lambda: None, every)
+        ran = _spent(gd, 2 * lease, lambda: None, every)
+        rig.gates.on(bypass_sto=True)
+        gd.lease(lease)
+        board.ctrl.wire('angle', 'iq_ref', 1000)
+        board.ctrl.slot('regulator', PI(kp=0.0, ki=0.0, limit=0.5))
+        board.ctrl.drop()
+        board.ctrl.rows([(leases * lease, 0.0)])
+        board.ctrl.on()
+        rowed = _spent(gd, (leases - 0.5) * lease, board.drive.state, every)
+        rowed_out = _spent(gd, 2 * lease, board.drive.state, every)
+        board.ctrl.off()
+        rig.gates.on(bypass_sto=True)
+        again = gd.state()
+    finally:
+        gd.lease(LEASE_S)
+        rig.close()
+    report.check('a lease of none is refused in words', zero is not None and 'lease' in zero, zero)
+    report.check('stated, the lease lapses on reads alone: MOE down, the bypass back, lapsed through a write after',
+                 not read['pwm_enabled'] and read['lapsed'] and not read['break_bypassed'] and after['lapsed'],
+                 'MOE %s, bypassed %s, lapsed %s then %s' % (read['pwm_enabled'], read['break_bypassed'],
+                                                            read['lapsed'], after['lapsed']))
+    report.check('each motion write keeps the lease alone', all(kept.values()), kept)
+    report.check('a counted hold keeps it while it plays; run out, the lease lapses; armed again, forgotten',
+                 held['pwm_enabled'] and held['periods_left'] > 0 and not ran['pwm_enabled'] and ran['lapsed']
+                 and again['pwm_enabled'] and not again['lapsed'],
+                 'playing %s, %s left; run out %s, lapsed %s; again %s, lapsed %s'
+                 % (held['pwm_enabled'], held['periods_left'], ran['pwm_enabled'], ran['lapsed'],
+                    again['pwm_enabled'], again['lapsed']))
+    report.check('committed rows keep it while the loop plays them, the drive only read; played out, it lapses',
+                 rowed['pwm_enabled'] and not rowed['lapsed'] and not rowed_out['pwm_enabled'] and rowed_out['lapsed'],
+                 'playing %s; played out %s, lapsed %s' % (rowed['pwm_enabled'], rowed_out['pwm_enabled'],
+                                                          rowed_out['lapsed']))
+
+
+def test_a_held_main_drops_the_stage(report):
+    """The stand-in's stall, the board's twin (gate op 12): main() held under the keepalive's burst keeps MOE; past
+    it the chain goes unpumped and the break drops MOE, BIF latched - with neither bypass."""
+    from coaxial import Coaxial63100
+    from coaxial.simulated import sto
+    kept_ms = int(1e3 * sto.BURST_REARM / sto.BURST_HZ / 2)
+    lapsed_ms = int(1e3 * 2 * sto.BURST_EDGES / sto.BURST_HZ) + 1
+    rig = Coaxial63100(execution_mode=SIMULATED, power_afe=True).open()
+    gd = rig.board.gate_drivers
+    try:
+        time.sleep(sto.SETTLE_S)
+        gd.clear()
+        rig.gates.on()
+        gd.stall(kept_ms)
+        kept = gd.state()
+        gd.stall(lapsed_ms)
+        dropped = gd.state()
+    finally:
+        rig.close()
+    report.check('main() held under the burst keeps MOE; past it the break drops MOE and latches BIF',
+                 kept['pwm_enabled'] and not kept['fault'] and not dropped['pwm_enabled'] and dropped['fault'],
+                 '%d ms: MOE %s, BIF %s; %d ms: MOE %s, BIF %s' % (kept_ms, kept['pwm_enabled'], kept['fault'],
+                                                                 lapsed_ms, dropped['pwm_enabled'], dropped['fault']))

@@ -2,6 +2,8 @@
 Off.
 """
 from coaxial.comm import protocol
+from coaxial.comm.transport import ACK, Transport
+from coaxial.errors import RigError
 from coaxial.devices.gates import GateControl
 from coaxial.comm.protocol import GateOp
 from coaxial.devices.subsystem import Device
@@ -30,6 +32,9 @@ OFF = pack(('u8', 0))
 #: Protocol minor from which GateOp.STATE appends nfault and vgate_mv, and its payload size (bytes).
 STATE_MINOR, STATE_HEAD_BYTES = 23, 92
 STATE_SHAPE = {'head': STATE_HEAD_BYTES, 'stride': 0}
+#: ... and from which it appends the lease's `lapsed` (gate op 11), and that payload's size (bytes).
+LAPSED_MINOR, LAPSED_HEAD_BYTES = 38, 93
+LAPSED_SHAPE = {'head': LAPSED_HEAD_BYTES, 'stride': 0}
 
 
 def _triple(ticks):
@@ -62,8 +67,8 @@ class GateDrivers(Device, GateControl, device=protocol.DEVICE_GATE_DRIVERS):
         """Everything the gate drivers know, from one conversion's worth of
         time.
         """
-        r = Reader(self._op(GateOp.STATE,
-                            reply_shape=self._shape(STATE_MINOR, STATE_SHAPE)))
+        shape = self._shape(LAPSED_MINOR, LAPSED_SHAPE) or self._shape(STATE_MINOR, STATE_SHAPE)
+        r = Reader(self._op(GateOp.STATE, reply_shape=shape))
         out: dict[str, Any] = r.flags(FLAGS)
         out['period'] = r.u16()
         out['deadtime'] = r.u8()
@@ -107,6 +112,9 @@ class GateDrivers(Device, GateControl, device=protocol.DEVICE_GATE_DRIVERS):
         out['nfault'] = None if nfault is None else bool(nfault & 0x01)
         vgate = r.maybe('i32')
         out['vgate_mv'] = None if vgate in (None, UNREAD) else vgate
+        # The lease ran out (op 11), sticky until stated or armed again, MINOR 38.
+        lapsed = r.maybe('u8')
+        out['lapsed'] = None if lapsed is None else bool(lapsed & 0x01)
         return out
 
     def on(self):
@@ -145,6 +153,19 @@ class GateDrivers(Device, GateControl, device=protocol.DEVICE_GATE_DRIVERS):
 
     def reset_worst_gap(self):
         return bool(Reader(self._op(GateOp.GAP_RESET)).u8())
+
+    def _lease(self, ms):
+        return self._ack(GateOp.LEASE, pack(('u32', int(ms))))
+
+    def stall(self, ms):
+        """main() held `ms` (0..255) on a test build's image (gate op 12, CMD_TEST_OPS), the interrupts and the DMA
+        running: past the keepalive's burst the STO chain drops the stage, BIF latched. A Release image has no
+        such op and refuses it; the reply comes once main() turns again."""
+        held = int(ms)
+        if not 0 <= held <= 0xFF:
+            raise RigError('a stall is 0 to 255 ms, a u8')
+        return self.took(self._op(GateOp.STALL, pack(('u8', held)), reply_shape=ACK,
+                                  timeout=Transport.DEFAULT_TIMEOUT + held / 1e3))
 
     def clear(self):
         return bool(Reader(self._op(GateOp.CLEAR)).u8())

@@ -5,6 +5,13 @@ from typing import Any
 from coaxial.errors import RigError
 from machine.rig.roles import Output
 
+#: A node's tolerance, s, of a host whose link lives on and whose motion stopped: the stage's lease until one is
+#: stated (BOARD_PWM_LEASE_MS); every live node's FuSa watchdog is the same (`fusa_bridge.DEFAULT_NODE_WATCHDOG_S`,
+#: machine/ importing no board family), test_mirrors holding both to the board's.
+LEASE_S = 5.0
+#: The longest lease a board takes, s: the host deadman's (BOARD_POWER_HOST_QUIET_MS).
+LEASE_MOST_S = 10.0
+
 
 class GateControl(Output, ABC):
 
@@ -17,7 +24,15 @@ class GateControl(Output, ABC):
         DTG (floored at 20 ns) and its skew; CCR4, where the triple is sampled;
         TIM1's break input off (bench only, a reset restores); the injected
         triple latched every period
+    lease(seconds)               the stage armed only on motion within it (MINOR 38)
     """
+
+    def lease(self, seconds=LEASE_S):
+        """State the stage's lease (gate op 11): armed, the stage stays armed only on a motion write within it -
+        a duty, a drive's mode, setpoint or theta, the loop's rows or run, a joint's banks - or while committed
+        rows or a counted hold play; past it the session drops and the state's `lapsed` holds. A read never
+        renews it, nor the broker's keepalive. Stating it forgets a lapse and begins the count."""
+        return self._lease(int(round(float(seconds) * 1e3)))
 
     def write(self, ticks=None, periods=0, then=None, fractions=None):
         if fractions is not None:
@@ -97,6 +112,10 @@ class GateControl(Output, ABC):
     def _sync(self, on) -> Any:
         """Latch the injected triple every period, or give the converters back."""
 
+    @abstractmethod
+    def _lease(self, ms) -> Any:
+        """The stage's lease, ms: 1 up to the host deadman's (LEASE_MOST_S), or refused."""
+
 
 class GateStage(Output):
 
@@ -145,6 +164,10 @@ class GateStage(Output):
 
     def clear(self):
         return self.control.clear()
+
+    def lease(self, seconds=LEASE_S):
+        """The stage's lease, stated (`GateControl.lease`)."""
+        return self.control.lease(seconds)
 
     def interlock(self):
         """What the arming conditions read now, and which of them hold."""

@@ -24,6 +24,7 @@ typedef struct
   bool     bypassed;                 /**< BDTR.BKE cleared - break ignored */
   uint8_t  pins;                     /**< PE8..PE13 as one IDR read: bit 0 UL, 1 UH, 2 VL, 3 VH, 4 WL, 5 WH */
   uint16_t at;                       /**< TIM1->CNT beside that read, so a host knows where in the period */
+  bool     lapsed;                   /**< the lease ran out, sticky until stated or armed again */
 } board_pwm_state_t;
 
 bool Board_PwmInit(void);
@@ -67,6 +68,17 @@ bool Board_PwmBreakBypassed(void);
 /** The silent host's stage cleanup: MOE down, the break bypass back in
     force. */
 void Board_PwmSessionDrop(void);
+
+/** The lease, ms (gate op 11): stated, a lapse forgotten and the count begun anew; refused at 0 and past
+    BOARD_POWER_HOST_QUIET_MS. Until stated, BOARD_PWM_LEASE_MS. */
+const char *Board_PwmSetLease(uint32_t ms);
+
+/** A motion write taken: main()'s next pass renews the lease. A read never does. */
+void Board_PwmRenew(void);
+
+/** main()'s pass at `now`, HAL ticks: a renewal stamped; a lease past its ms with neither committed rows nor
+    a counted hold playing drops the session (Board_PwmSessionDrop) and leaves it lapsed. */
+void Board_PwmLeasePoll(uint32_t now);
 
 /** Clear the break latch. Does NOT re-arm - the caller must ask again. */
 bool Board_PwmClearFault(void);

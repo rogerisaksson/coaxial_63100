@@ -95,6 +95,11 @@ static uint16_t device_length(const uint8_t *pdu, uint16_t have)
     /* Op 2 has two shapes since MINOR 8 - u16 x3, or that plus a u32 period count. */
     { DEVICE_GATE_DRIVERS, GATEDRIVERS_OP_DUTY,   10U,              13U },
     { DEVICE_GATE_DRIVERS, GATEDRIVERS_OP_STATE,  DEVICE_HEAD,      DEVICE_HEAD },
+    { DEVICE_GATE_DRIVERS, GATEDRIVERS_OP_LEASE,  DEVICE_HEAD,      DEVICE_HEAD + 4U },
+#if defined(CMD_TEST_OPS)
+    /* A test build's alone: a Release image holds no row of the op, as no handler (test_emulator's census). */
+    { DEVICE_GATE_DRIVERS, GATEDRIVERS_OP_STALL,  DEVICE_HEAD,      DEVICE_HEAD + 1U },
+#endif
     /* Op 4's `want` is optional: three bytes might be whole; the fourth settles it. */
     { DEVICE_DAQ,          DAQ_OP_READ,           DEVICE_HEAD + 1U, DEVICE_HEAD + 1U },
     { DEVICE_DAQ,          DAQ_OP_STATE,          DEVICE_HEAD,      DEVICE_HEAD },

@@ -63,6 +63,15 @@ typedef struct
   /** RCR 1: update at overflow alone, UIE off; entered at underflow. */
   volatile bool direct;
   volatile bool to_direct;
+
+  /** The lease (gate op 11), main()'s alone: its stated ms, 0 the default's; the tick motion last renewed
+      it at; a renewal the next pass stamps; whether one runs; whether one ran out, sticky until stated or
+      armed again. */
+  uint32_t lease_ms;
+  uint32_t leased_at;
+  bool renewed;
+  bool leased;
+  bool lapsed;
 } board_pwm_internal_t;
 
 extern board_pwm_internal_t board_pwm_s;

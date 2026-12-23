@@ -160,7 +160,8 @@ def _slow_rig(tracker):
     drive = types.SimpleNamespace(
         write=lambda theta=0.0: _call('write', lambda: _rec('writes')),
         off=lambda: _call('drive_off', lambda: _rec('offs')))
-    gates = types.SimpleNamespace(off=lambda: _call('gate_off', lambda: _rec('gates')))
+    gates = types.SimpleNamespace(off=lambda: _call('gate_off', lambda: _rec('gates')),
+                                  lease=lambda seconds: _call('lease', lambda: tracker['leased'].append(seconds)))
     ctrl = types.SimpleNamespace(
         rows=lambda _rows: _call('rows', lambda: _rec('writes')),
         off=lambda: _call('ctrl_off', lambda: _rec('offs')))
@@ -187,10 +188,11 @@ def _new_limb(rigs):
 
 def test_emulated_limb_and_mirror_nonblocking_and_serialized(report):
     """`EmulatedLimb` and `Mirrored` survive idle boot gaps, return fast from `disarm()`, and serialize bus I/O."""
+    from machine.process import fusa_bridge
     from terminal.views.quad.emulated import Mirrored
 
-    tr_limb = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0}
-    tr_mir = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0}
+    tr_limb = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0, 'leased': []}
+    tr_mir = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0, 'leased': []}
     limb = _new_limb([_slow_rig(tr_limb) for _ in range(4)])
     mirror = Mirrored([_slow_rig(tr_mir) for _ in range(4)])
     try:
@@ -221,6 +223,8 @@ def test_emulated_limb_and_mirror_nonblocking_and_serialized(report):
     report.check('EmulatedLimb and Mirrored survive boot gaps, disarm without blocking, and serialize rig I/O',
                  idle_ok and off_ok,
                  (idle_ok, off_ok, round(sync_dt, 4), round(disarm_dt, 4), tr_limb, tr_mir))
+    report.check('Mirrored leases each board\'s stage to the bridge\'s watchdog',
+                 tr_mir['leased'] == [fusa_bridge.DEFAULT_NODE_WATCHDOG_S] * 4, tr_mir['leased'])
 
 
 def _calls_in_method(path, cls_name, method_name):

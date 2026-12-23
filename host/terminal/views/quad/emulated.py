@@ -93,6 +93,10 @@ class Mirrored:
     def __init__(self, rigs, watchdog_s=fusa_bridge.DEFAULT_NODE_WATCHDOG_S):
         self.rigs, self.lost, self._asks = list(rigs), 0, ()
         self.fusa = fusa_bridge.for_rotors(len(self.rigs), watchdog_s=watchdog_s)
+        # Each board's stage leased to the bridge's watchdog: a flight gone still past it lets the board
+        # drop the stage by itself, the thread here waiting on asks that do not come.
+        for rig in self.rigs:
+            rig.gates.lease(float(self.fusa.sup.raw.watchdog_s))
         self._asked, self._stop = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()

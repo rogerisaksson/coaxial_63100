@@ -145,6 +145,7 @@ uint8_t Board_JointWrite(uint8_t unit, uint16_t addr, uint16_t value)
     const uint16_t off = (uint16_t)(addr - BOARD_JOINT_TURN);
 
     bank_word((uint8_t)(off / 2U), off, value);    /* its turn: its own block */
+    Board_PwmRenew();                              /* a motion write: the stage's lease renewed */
   }
   else if (b >= 0)
   {
@@ -153,6 +154,7 @@ uint8_t Board_JointWrite(uint8_t unit, uint16_t addr, uint16_t value)
     if ((uint16_t)((off / 2U) + 1U) == (uint16_t)unit)   /* not another unit's slice */
     {
       bank_word((uint8_t)b, off, value);
+      Board_PwmRenew();
     }
   }
   else if (in_span(addr, BOARD_JOINT_CONFIG, BOARD_JOINT_CONFIG_WORDS))

@@ -117,6 +117,8 @@ extern "C" {
 #define GATEDRIVERS_OP_DUTY_FINE 8U   /**< u32 x3 ticks Q16.16 -> u8 took */
 #define GATEDRIVERS_OP_DEADTIME 9U   /**< u32 ns, i8 skew -> u8 took */
 #define GATEDRIVERS_OP_ALTERNATE 10U /**< u16 x3 ticks A, u16 x3 ticks B [, u32 periods] -> u8 took: A one period, B the next */
+#define GATEDRIVERS_OP_LEASE    11U  /**< u32 ms -> u8 took; MINOR 38: armed only on motion within it */
+#define GATEDRIVERS_OP_STALL    12U  /**< u8 ms -> u8 took; MINOR 38, test builds alone (CMD_TEST_OPS) */
 
 /** Device 5's ops: the measurement ring. */
 #define LOG_OP_STATE    0U   /**< -> u8 sources, u16 count, u16 depth, u32 dropped */
@@ -181,7 +183,7 @@ extern "C" {
 /* 2.0: the thermal nodes went per leg, which REPURPOSED wire
    indices - device 8 node order and the cal record's ceilings both. */
 #define CMD_PROTO_MAJOR 2U
-#define CMD_PROTO_MINOR 37U        /* history: docs/PROTOCOL_VERSIONS.md */
+#define CMD_PROTO_MINOR 38U        /* history: docs/PROTOCOL_VERSIONS.md */
 
 /** Request payload length of a command that takes a variable-length payload. */
 #define CMD_LEN_VARIABLE 0xFFU
@@ -245,6 +247,9 @@ typedef struct
 
 /** Records per second the link can carry at this record size. */
 uint32_t cmd_link_records_per_second(uint16_t record_bytes);
+
+/** A motion write's `u8 took`: a take renews the stage's lease (gate op 11), a refusal does not. */
+void cmd_took_motion(wr_t *out, const char *refusal);
 
 /** How many subsystems this firmware has. */
 uint8_t cmd_group_count(void);

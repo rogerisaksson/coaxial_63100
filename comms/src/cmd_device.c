@@ -1,8 +1,18 @@
 /** cmd_device.c - Command 0x6E: dispatch on the device byte. */
+#include "board.h"
 #include "boot.h"
 #include "cmd.h"
 #include "dev_serial.h"
 #include "wire.h"
+
+void cmd_took_motion(wr_t *out, const char *refusal)
+{
+  if (refusal == NULL)
+  {
+    Board_PwmRenew();
+  }
+  wr_took(out, refusal);
+}
 
 /** What the link can carry in records per second at this record size. */
 uint32_t cmd_link_records_per_second(uint16_t record_bytes)

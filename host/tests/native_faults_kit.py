@@ -1,9 +1,15 @@
-"""Faults on `native://` for `test_native`: main() stalled, the A1335 unread, a long frame."""
+"""Faults on `native://` for `test_native`: main() stalled, the A1335 unread, long frames, a lease out."""
+import struct
+
 from coaxial.comm import protocol
+from coaxial.comm.hostclock import clock_of
+from coaxial.devices import gates
+from coaxial.model.inverter import FSW
 from coaxial.node import arm_stage
 from coaxial.simulated import sto
+from machine.rig import rtu
 from machine.rig.parts import PI
-from tools.cores import native
+from tools.cores import native, sil_master
 
 #: A stalled loop's holds, us: half the least burst a pass leaves (BURST_REARM), which every board's keepalive
 #: outlasts; twice the most it leaves (BURST_EDGES), the chain's drop and the stalled chain's millisecond step inside.
@@ -14,6 +20,12 @@ LAPSED_US = int(1e6 * 2 * sto.BURST_EDGES / sto.BURST_HZ)
 #: half turn from the shaft asks the most; how long each stage of a check runs, s of the board's, and its echoes.
 LOOP_HZ, LOOP_KP, LOOP_A = 1000, 0.01, 0.5
 RUN_S, ECHOES = 0.05, 8
+
+#: The lease the renewals' checks state, s of the board's - a host's thread withheld its core 165 ms on GitHub's
+#: Mac, and a native board's clock runs on without it -, a renewal or a read every fifth of it, and the leases each
+#: check runs: three, a renewal's last a lease past its first; a stage read past the default lease by one.
+LEASE_S, EVERY_S, LEASES = 0.5, 0.1, 3
+UNLEASED_S = gates.LEASE_S + 1.0
 
 
 def _armed(rig):
@@ -125,5 +137,132 @@ def test_a_long_frame_leaves_the_loop_its_angle(report, rig):
                  % (ECHOES, protocol.MAX_PAYLOAD, before[1], after[1], after[0]))
 
 
+def _read(rig):
+    """A read of each kind a lease takes no motion from: the gate drivers', the drive's, the loop's, and the
+    broker's keepalive - the version (`broker.tick`)."""
+    b = rig.board
+    b.gate_drivers.state()
+    b.drive.state()
+    b.ctrl.state()
+    b.system.version()
+
+
+def _spent(rig, span, step):
+    """`step` every EVERY_S for `span` s of the board's; the gate drivers' state then."""
+    clock = clock_of(rig)
+    until = clock.now() + span
+    while clock.now() < until:
+        step()
+        clock.sleep(EVERY_S)
+    return rig.board.gate_drivers.state()
+
+
+def test_a_stage_held_on_reads_lapses(report, rig):
+    """The stage armed and then only read - its gate, its drive, its loop, the broker's keepalive - past the
+    default lease: the board drops the session, MOE and the bypass with it, and holds `lapsed` through a motion
+    write after; armed again, the lapse is forgotten."""
+    b = rig.board
+    try:
+        armed = _armed(rig)
+        lapsed = _spent(rig, UNLEASED_S, lambda: _read(rig))
+        b.drive.write(id_ref=0.0)
+        after = b.gate_drivers.state()
+        again = _armed(rig)
+    finally:
+        _disarmed(rig)
+    report.check('held on reads and the keepalive past the default lease, the session drops and stays lapsed',
+                 armed['pwm_enabled'] and not lapsed['pwm_enabled'] and lapsed.get('lapsed') is True
+                 and not lapsed['break_bypassed'] and not after['pwm_enabled'] and after.get('lapsed') is True,
+                 '%.1f s of reads: MOE %s, lapsed %s; a write after: MOE %s, lapsed %s'
+                 % (UNLEASED_S, lapsed['pwm_enabled'], lapsed.get('lapsed'), after['pwm_enabled'],
+                    after.get('lapsed')))
+    report.check('armed again, the lapse is forgotten', again['pwm_enabled'] and again.get('lapsed') is False,
+                 'MOE %s, lapsed %s' % (again['pwm_enabled'], again.get('lapsed')))
+
+
+def _joint(rig, address, words):
+    """The joint's registers from `address` written (FC16) for this board: a motion write the onboard computer's."""
+    data = struct.pack('>%di' % len(words), *words)
+    rig.board.request(rtu.WRITE, struct.pack('>HHB', address, 2 * len(words), len(data)) + data)
+
+
+def _turn(rig):
+    """The board's turn round its limb (FC23): its own block written - nothing asked -, its state read back."""
+    data = struct.pack('>5i', 0, 0, 0, 0, 0)
+    rig.board.request(sil_master.READ_WRITE, struct.pack('>HHHHB', sil_master.STATE, sil_master.STATE_WORDS,
+                                                         sil_master.TURN, len(data) // 2, len(data)) + data)
+
+
+def _renewals(rig):
+    """(name, a motion write taken) of every kind the lease renews on, the stage still and nothing driven."""
+    b, g = rig.board, rig.board.gate_drivers
+    return (('gate op 1 on', g.on), ('gate op 2 duty', lambda: g.write((0, 0, 0))),
+            ('gate op 8 dutyq', lambda: g.write(fractions=(0.0, 0.0, 0.0))),
+            ('gate op 10 alternate', lambda: g.write((0, 0, 0), then=(0, 0, 0))),
+            ('drive op 1 mode', b.drive.off), ('drive op 2 setpoint', lambda: b.drive.write(id_ref=0.0)),
+            ('drive op 4 theta', lambda: b.drive.set_theta(0.0)),
+            ('ctrl op 3 rows', lambda: b.ctrl.rows([(0.0, 0.0)])), ('ctrl op 5 run', b.ctrl.off),
+            ('the setpoint bank', lambda: _joint(rig, sil_master.SETPOINT, (0,))), ('the TURN block', lambda: _turn(rig)))
+
+
+def _rows_played(rig):
+    """The stage armed again under a lease of LEASE_S, the drive sampling and the loop asking it nothing - a gain
+    of none -, one row of LEASES leases committed and the loop run: the gate drivers' state as the row plays, and
+    once the row has played out."""
+    b, g = rig.board, rig.board.gate_drivers
+    _armed(rig)
+    g.lease(LEASE_S)
+    b.drive.on('sensorless')
+    b.ctrl.wire('angle', 'iq_ref', LOOP_HZ)
+    b.ctrl.slot('regulator', PI(kp=0.0, ki=0.0, limit=LOOP_A))
+    b.ctrl.rows([(LEASES * LEASE_S, 0.0)])
+    b.ctrl.on()
+    return (_spent(rig, (LEASES - 0.5) * LEASE_S, lambda: None),
+            _spent(rig, 2 * LEASE_S, lambda: None))
+
+
+def test_a_stated_lease_lapses_on_reads_and_each_renewal_keeps_it(report, rig):
+    """A lease of LEASE_S stated on the armed stage: reads alone - the keepalive's among them - let it lapse
+    within the lease's time, not the default's; each kind of motion write keeps it three leases, alone; a counted
+    hold, and committed rows the loop plays, keep it as long as they play; and stopped, the lease runs out."""
+    b, g = rig.board, rig.board.gate_drivers
+    kept = {}
+    try:
+        _armed(rig)
+        g.lease(LEASE_S)
+        read = _spent(rig, LEASES * LEASE_S, lambda: _read(rig))
+        for name, renew in _renewals(rig):
+            if not g.state()['pwm_enabled']:
+                _armed(rig)
+            g.lease(LEASE_S)
+            done = _spent(rig, LEASES * LEASE_S, renew)
+            kept[name] = done['pwm_enabled'] and done.get('lapsed') is False
+        b.ctrl.drop()
+        g.lease(LEASE_S)
+        g.write((0, 0, 0), periods=int(LEASES * LEASE_S * FSW))
+        held = _spent(rig, (LEASES - 0.5) * LEASE_S, lambda: None)
+        ran = _spent(rig, 2 * LEASE_S, lambda: None)
+        rowed, rowed_out = _rows_played(rig)
+    finally:
+        g.lease(gates.LEASE_S)
+        _disarmed(rig)
+    report.check('stated, the lease lapses on reads and the keepalive alone, the session dropped',
+                 not read['pwm_enabled'] and read.get('lapsed') is True,
+                 'lease %.2f s, %.2f s of reads: MOE %s, lapsed %s'
+                 % (LEASE_S, LEASES * LEASE_S, read['pwm_enabled'], read.get('lapsed')))
+    report.check('each motion write keeps the lease alone', all(kept.values()),
+                 ', '.join('%s %s' % (name, 'kept' if ok else 'LAPSED') for name, ok in kept.items()))
+    report.check('a counted hold keeps it while it plays; run out, the lease lapses',
+                 held['pwm_enabled'] and held['periods_left'] > 0 and not ran['pwm_enabled']
+                 and ran.get('lapsed') is True,
+                 'playing: MOE %s, %s periods left; run out: MOE %s, lapsed %s'
+                 % (held['pwm_enabled'], held['periods_left'], ran['pwm_enabled'], ran.get('lapsed')))
+    report.check('committed rows keep it while the loop plays them; played out, the lease lapses',
+                 rowed['pwm_enabled'] and not rowed_out['pwm_enabled'] and rowed_out.get('lapsed') is True,
+                 'playing: MOE %s; played out: MOE %s, lapsed %s'
+                 % (rowed['pwm_enabled'], rowed_out['pwm_enabled'], rowed_out.get('lapsed')))
+
+
 TESTS = (test_a_stalled_loop_drops_the_stage, test_a_blind_loop_asks_no_torque,
-         test_a_long_frame_leaves_the_loop_its_angle)
+         test_a_long_frame_leaves_the_loop_its_angle, test_a_stage_held_on_reads_lapses,
+         test_a_stated_lease_lapses_on_reads_and_each_renewal_keeps_it)
