@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from coaxial.comm.hostclock import clock_of
-from machine.rig.roles import Stream
+from machine.rig.roles import Run, Stream
 
 #: Between two looks at whether a timed burst has ended, s.
 LOOK_S = 0.005
@@ -45,6 +45,19 @@ class Acquisition(Stream, ABC):
     @abstractmethod
     def shape(self, sections=(), decimate=1) -> Any:
         """Load an anti-alias chain; none clears it."""
+
+    def collect(self, count=-1, timeout=None):
+        """Start, read `count` within `timeout`, stop: one `Run`, its seconds the board's as its read waits them
+        (`clock_of`) - the stand-in's told seconds where its world is told, the PC's perf_counter on the PC's."""
+        clock = clock_of(self)
+        began = clock.perf()
+        self.start()
+        try:
+            records = self.read(count, timeout)
+            state = self.state()
+        finally:
+            self.stop()
+        return Run(records, state, clock.perf() - began)
 
     def sweep_rate(self, channels, records=300, timeout=6.0):
         """Sweeps a second the poll loop manages over `channels`: a finite burst, timed."""

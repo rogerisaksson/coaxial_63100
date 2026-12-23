@@ -63,6 +63,10 @@ def test_read_stops_at_its_timeout(report):
 def test_collect_is_one_run(report):
     with opened() as device:
         daq = device.daq
+        if device.simulated:
+            # In the stand-in's own seconds, as its read waits them and its run tells them: on the wall's a host that
+            # stood still the read's five seconds cut it short.
+            device.board.host_clock = Told(device.board.drive.paced)
         daq.configure('NTC', sample_rate=200)
         run = daq.collect(20, timeout=5.0)
         report.check('collect(n, timeout=) starts, reads n and stops',
