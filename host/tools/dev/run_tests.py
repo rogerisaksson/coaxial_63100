@@ -109,7 +109,7 @@ class _Tally:
     def __init__(self, args):
         self.args, self.slices, self.words = args, getattr(args, 'slices', None) or {}, getattr(args, 'words', None) or {}
         self.passed = self.failed = self.skipped = self.ran = 0
-        self.crashed, self.sizes, self.seconds, self.failing = [], {}, {}, []
+        self.crashed, self.sizes, self.seconds, self.failing, self.unmeasured = [], {}, {}, [], []
         self.approx, self.ok = False, True
 
     def take(self, name, result, ran_whole, tested):
@@ -126,9 +126,14 @@ class _Tally:
         # Some tests by their words time only those: kept as the suite's, they planned the
         # falls suite whole into its 300 s cut. A suite cut short - the run stopped at its first
         # red suite, a job killed at its limit - is timed by what ran: test_wasd's 800.8 s stood
-        # as 415.8, its next run was one job of 831.6 s and was killed there.
+        # as 415.8, its next run was one job of 831.6 s and was killed there. A run that skipped
+        # or crashed did less than the suite's work, its record forgotten: test_pace's skip on
+        # Windows, 0.3 s, laid its limit in a container at the 300 s floor, the table's 6457 s.
         if ran_whole and name not in self.slices and not self.words.get(name):
-            self.seconds[name] = round(elapsed, 1)
+            if tally is not None and not tally[2]:
+                self.seconds[name] = round(elapsed, 1)
+            else:
+                self.unmeasured.append(name)
         if tally is None:
             print('\n'.join(filter(None, ['%-20s CRASHED exit=%s %.1fs' % (label, code, elapsed), crash])), flush=True)
             self.ok = False
@@ -221,6 +226,8 @@ def _run_once(args, suites, tags, live_sections):
         timed = None if pool is None else counts.CONTAINER
         counts.record('seconds', run.seconds, timed)
         counts.record('paces', dict.fromkeys(run.seconds, round(args.host['pace'], 3)), timed)
+        for section in ('seconds', 'paces'):
+            counts.forget(section, run.unmeasured, timed)
         run.total()
         kept = verified.stamped(args, getattr(args, 'tree_at', None), suites, run.sizes, run.crashed)
         if kept is not None:

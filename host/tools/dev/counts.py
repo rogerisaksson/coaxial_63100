@@ -31,6 +31,22 @@ def record(section, sizes, path=None):
     got = load(path)
     have = got.get(section)
     got[section] = dict(have if isinstance(have, dict) else {}, **sizes)
+    return _written(got, path)
+
+
+def forget(section, names, path=None):
+    """Each of `names` out of one section of the record (`path`, the plain one unless told) - a measure it no longer
+    holds -, and the whole file returned."""
+    got = load(path)
+    have = got.get(section)
+    if isinstance(have, dict) and any(name in have for name in names):
+        got[section] = {name: n for name, n in have.items() if name not in names}
+        _written(got, path)
+    return got
+
+
+def _written(got, path=None):
+    """`got` as the record (`path`, the plain one unless told), returned."""
     try:
         with io.open(PATH if path is None else path, 'w', encoding='utf-8') as handle:
             json.dump(got, handle, indent=1, sort_keys=True)
