@@ -23,6 +23,7 @@ from setup_current_kit import (test_a_module_that_does_not_import_is_named,
                                test_the_terminal_names_a_module_that_does_not_import)
 from setup_fetch_kit import (test_a_python_is_fetched_under_the_shells_own_panel, test_a_server_windows_has_not_met_is_asked_by_windows_first,
                              test_the_python_setup_fetches_is_one_ci_runs)
+from setup_fresh_kit import test_a_run_of_new_machines_takes_those_asked
 from setup_guest_kit import (test_a_guest_is_a_row_whole, test_a_guest_s_words_follow_its_row, test_a_licence_is_read_from_the_guest,
                              test_a_key_is_given_as_the_firmware_starts_a_disc, test_an_installer_is_answered_whole,
                              test_each_system_is_driven_its_own_way, test_the_desk_books_a_guest_and_runs_it_as_a_runner_does,
@@ -42,7 +43,7 @@ from setup_warm_kit import (test_a_drawing_is_kept_by_what_it_read, test_a_drawi
                             test_a_library_is_compiled_a_source_at_a_time)
 from test_modbus_core import Report
 from tools import HOST, REPO
-from tools.dev import depends, fresh_machines, pythons, shell
+from tools.dev import depends, pythons, shell
 from tools.setup import current, engine_memory, packages, physics, renode, said, shared, shells, system
 
 
@@ -221,66 +222,6 @@ def test_the_launcher_knows_a_machine_with_nothing_laid(report):
     named = {'yaml': 'pyyaml', 'serial': 'pyserial', 'PIL': 'pillow'}
     report.check('every module it looks for is a requirement', all(named.get(n, n) in asks for n in current.NEEDS))
     report.check("setup's python range is CI's", [depends.met('%d.%d' % v, '>=3.12') for v in pythons.gate()] == [True] * 2)
-
-
-def test_a_run_of_new_machines_takes_those_asked(report):
-    """`fresh_machines.taken` and `matrix`: one a system, each system and processor on its own metal each tenth
-    push to main - asked by the gate (`tenth.due`), no push starting a run of setup's -, all each week, any by a word;
-    a word of none refused."""
-    held = fresh_machines.MACHINES
-    report.check('few: one of each system; all: every one, in their order', [n.split('-')[0] for n in fresh_machines.taken('few')] ==
-                 ['ubuntu', 'macos', 'windows'] and fresh_machines.taken('all') == list(held) == fresh_machines.taken(''))
-    from tools.dev import tenth
-    with open(os.path.join(REPO, '.github', 'workflows', 'gate.yml'), encoding='utf-8') as f:
-        gate = f.read()
-    with open(os.path.join(REPO, '.github', 'workflows', 'setup.yml'), encoding='utf-8') as f:
-        starts = re.search(r'^on:\n((?:  .*\n)+)', f.read(), re.M)
-    tenth_laid = fresh_machines.matrix(tenth.MACHINES)
-    report.check('tenth: each system and processor on its own metal - both Linux, both Macs, both Windows, the '
-                 'FreeBSD guest -, not the distributions nor the bare Mac', fresh_machines.taken(tenth.MACHINES) == [
-                     'ubuntu-latest', 'ubuntu-24.04-arm', 'macos-latest', 'macos-15-intel', 'windows-latest',
-                     'windows-11-arm', 'freebsd 15'] and 'distributions' not in {row['kind'] for row in tenth_laid},
-                 tenth_laid)
-    made = ['2026-01-%02dT00:00:00Z' % day for day in range(tenth.EVERY, 0, -1)]
-    report.check('setup is asked where every one of the last ten pushes came after its newest run, or it never ran; a '
-                 'run of the same moment as a push, queued or red, is one that ran',
-                 tenth.due(None, []) == (True, 0) and tenth.due('2025-12-31T23:59:59Z', made) == (True, tenth.EVERY)
-                 and tenth.due(made[-1], made) == (False, tenth.EVERY - 1) and tenth.due(made[0], made) == (False, 0),
-                 tenth.due(made[-1], made))
-    report.check("the gate asks on a push to main, in a job that alone may, once its Mac is asked whatever the "
-                 "answer; no push starts setup's own run",
-                 re.search(r"\n  tenth:\n    if: \$\{\{ !cancelled\(\) && github.event_name == 'push' && "
-                           r"github.ref == 'refs/heads/main' \}\}\n    needs: mac\n"
-                           r"(?:    .*\n)*?      actions: write\n(?:    .*\n)*?        run: python3 host/tools/dev/tenth.py\n", gate)
-                 and starts is not None and re.findall(r'^  (\w+):', starts.group(1), re.M) == ['schedule', 'workflow_dispatch'],
-                 starts and starts.group(1))
-    report.check('by a word of their names, or a system', fresh_machines.taken('debian, mac') == [
-        'macos-latest', 'macos-latest bare', 'macos-15-intel', 'debian 12'], fresh_machines.taken('debian, mac'))
-    laid = fresh_machines.matrix('windows')
-    report.check('a run takes the machines asked alone, each told its kind, its family and its runner',
-                 laid == [{'machine': name, 'kind': 'windows', 'family': fresh_machines.WINDOWS, 'os': name}
-                          for name in ('windows-latest', 'windows-11-arm')], laid)
-    refused = subprocess.run([sys.executable, fresh_machines.__file__, 'amiga'], capture_output=True, text=True, check=False)
-    report.check('a word of none is refused, the machines named', refused.returncode == 1 and 'debian 12' in refused.stderr, refused.stderr)
-    with open(os.path.join(REPO, '.github', 'workflows', 'setup.yml'), encoding='utf-8') as f:
-        text = f.read()
-    families = {name: told['family'] for name, (_kind, told) in held.items()}
-    jobs = re.findall(r'^  ([\w-]+):$', text.split('\njobs:\n', 1)[1], re.M)
-    report.check('one job over every machine the run takes, each named by the family of systems it runs and the '
-                 "machine, its kind choosing its steps: a job a kind would stand skipped, its name shown as written",
-                 jobs == ['machines', 'setup'] and 'include: ${{ fromJSON(needs.machines.outputs.machines) }}' in text
-                 and '    name: ${{ matrix.family }} (${{ matrix.machine }})\n' in text
-                 and all("matrix.kind == '%s'" % kind in text for kind, _told in held.values())
-                 and families == {name: (fresh_machines.WINDOWS if name.startswith('windows') else fresh_machines.LINUX
-                                         if name.startswith('ubuntu') or held[name][0] == 'distributions'
-                                         else fresh_machines.UNIX) for name in held}, (jobs, families))
-    guests = fresh_machines.matrix('bsd')
-    report.check('a guest is a system GitHub has no runner of, on the x86-64 Linux runner: no arm64 one shows a KVM',
-                 guests == [{'machine': 'freebsd 15', 'kind': 'guests', 'family': fresh_machines.UNIX,
-                             'os': 'ubuntu-latest', 'guest': 'freebsd'}], guests)
-    report.check("a guest's runner lays what the setup names, by the gate's apt path, and keeps what a run built",
-                 'apt: %s\n' % ' '.join(system.GUEST) in text and '--built /mnt/guest/built' in text
-                 and 'path: /mnt/guest/built' in text and '/mnt/guest/machine' not in text)
 
 
 ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_reach_the_setup_that_ran_it,
