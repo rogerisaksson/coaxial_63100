@@ -11,31 +11,31 @@ from helicopter_boards_kit import test_helicopter_boards_and_view
 
 
 def test_helicopter_stunt_routine(report):
-    """`helicopter` and `ornithopter` fly their cards in MuJoCo (the aerobat: `test_aerobat`)."""
-    dt, runs = 1.0 / 120.0, {}
+    """`helicopter` and `ornithopter` fly their cards in MuJoCo on their page's steps (`flights.stepped`; the aerobat:
+    `test_aerobat`)."""
+    from tools.sim import flights
+    runs = {}
     for craft in (helicopter, ornithopter):
         sky, core, law = craft.Sky(), craft.Core(), aerokin.fresh()
         route = aerobatics.routine(craft.CARD)
         pull_max = craft.PULL_MAX
         by_stage, stages = {}, []
-        for step_idx in range(int(115.0 / dt)):
-            stage, row = aerobatics.fly(route, step_idx * dt, ('held', 'fit') if law['held'] else ('fit',))
-            state = sky.state()
-            ans = core.step(law, row, state, dt, pull_max)
-            sky.step(ans.speeds + ans.controls, dt)
-            shown = aerokin.FALL if stage == 'burn' and law['doing'] == aerokin.FALL else stage
-            if not stages or stages[-1] != shown:
-                stages.append(shown)
-                if stages[-2:] == ['land', 'idle']:
-                    break
-            tilt = math.degrees(math.acos(max(-1.0, min(1.0, float(state['turn'][1][1])))))
-            by_stage.setdefault(stage, []).append({
-                'h': state['h'], 'v': state['v'], 'tilt': tilt, 'r11': float(state['turn'][1][1]),
-                'lift': state['lift'], 'coll': ans.controls[0], 'cyc_p': abs(ans.controls[1]),
-                'cyc_r': abs(ans.controls[2]), 'held': law['held'], 'z': float(state['at'][2]),
-                'vz': float(state['vel'][2]), 'hdg': law['heading'][0],
-                'r': math.hypot(float(state['at'][0]), float(state['at'][2])),
-                'borne': -state['lift'] * sky.ground(ans.controls[0])})
+        for step_idx in range(round(115.0 / flights.STEP_S)):
+            stage, row = aerobatics.fly(route, step_idx * flights.STEP_S, ('held', 'fit') if law['held'] else ('fit',))
+            for state, ans in flights.stepped(sky, core, law, row, pull_max):
+                shown = aerokin.FALL if stage == 'burn' and law['doing'] == aerokin.FALL else stage
+                if not stages or stages[-1] != shown:
+                    stages.append(shown)
+                tilt = math.degrees(math.acos(max(-1.0, min(1.0, float(state['turn'][1][1])))))
+                by_stage.setdefault(stage, []).append({
+                    'h': state['h'], 'v': state['v'], 'tilt': tilt, 'r11': float(state['turn'][1][1]),
+                    'lift': state['lift'], 'coll': ans.controls[0], 'cyc_p': abs(ans.controls[1]),
+                    'cyc_r': abs(ans.controls[2]), 'held': law['held'], 'z': float(state['at'][2]),
+                    'vz': float(state['vel'][2]), 'hdg': law['heading'][0],
+                    'r': math.hypot(float(state['at'][0]), float(state['at'][2])),
+                    'borne': -state['lift'] * sky.ground(ans.controls[0])})
+            if stages[-2:] == ['land', 'idle']:
+                break
         runs[craft] = (sky, by_stage, stages)
 
     sky, by_stage, stages = runs[helicopter]
@@ -88,16 +88,25 @@ def test_helicopter_stunt_routine(report):
 def test_helicopter_wind_observer_and_inverted_hold(report):
     """The three flip from `high` to their inverted rows once their air has come to its kind
     (`weather.EASE_S`) and track its gusts: flipped at 5 s, the ornithopter had read none of a
-    wind come over 8 s."""
-    dt, flip = 1.0 / 120.0, weather.EASE_S + 2.0
+    wind come over 8 s. The helicopter and the ornithopter on their page's steps (`flights.stepped`), the aerobat a
+    pass of 1/120 s."""
+    from tools.sim import flights
+    flip = weather.EASE_S + 2.0
     for c, inv_row in ((helicopter, helicopter.INVERTED),
                        (ornithopter, ornithopter.SANDSTORM_DIVE),
                        (aerobat, aerobat.STUNTS['high'])):
         sky, core, law, air = c.Sky(), c.Core(), aerokin.fresh(), weather.air(7, 'gusty')
-        for k in range(int((flip + 5.0) / dt)):
-            weather.blown(air, dt)
-            ans = core.step(law, c.STUNTS['high'] if k * dt < flip else inv_row, sky.state(), dt, c.PULL_MAX)
-            sky.step(ans.speeds + ans.controls, dt, air)
+        if c is aerobat:
+            dt = 1.0 / 120.0
+            for k in range(int((flip + 5.0) / dt)):
+                weather.blown(air, dt)
+                ans = core.step(law, c.STUNTS['high'] if k * dt < flip else inv_row, sky.state(), dt, c.PULL_MAX)
+                sky.step(ans.speeds + ans.controls, dt, air)
+        else:
+            for k in range(round((flip + 5.0) / flights.STEP_S)):
+                row = c.STUNTS['high'] if k * flights.STEP_S < flip else inv_row
+                for _state, ans in flights.stepped(sky, core, law, row, c.PULL_MAX, air):
+                    pass
         st = sky.state()
         act, est = weather.wind_at(air['wind'], st['h'], air['steady']), ans.wind
         # Gusty, the aerobat's figures higher by its law's margin.

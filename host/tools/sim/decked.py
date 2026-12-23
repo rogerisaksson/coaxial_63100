@@ -28,8 +28,8 @@ from concurrent.futures import ThreadPoolExecutor
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
 
-#: A flight's commit, GB, the passes a second the crafts with no page of their own are stepped at, and the most
-#: a card may take, s (`flights.LIMIT_S`, the aerobat's in wind longer).
+#: A flight's commit, GB, the passes a second the aerobat is stepped at (the helicopter and the ornithopter fly their
+#: page's steps, `flights.stepped`), and the most a card may take, s (`flights.LIMIT_S`, the aerobat's in wind longer).
 RUN_GB, PASSES_HZ, LIMIT_S = 0.4, 120.0, {'quad': 120.0, 'helicopter': 115.0, 'ornithopter': 115.0, 'aerobat': 240.0}
 #: MuJoCo's shapes by their number: a sphere, a capsule, a cylinder, a box, a mesh.
 SPHERE, CAPSULE, CYLINDER, BOX, MESH = 2, 3, 5, 6, 7
@@ -122,25 +122,32 @@ def _quad(air, seed, eyed, knock=None):
 
 def _law(kind, air):
     """(the stages' rows, what was struck, landed) of the helicopter's, the ornithopter's or the aerobat's card on
-    its law (`flights`' loops), in `air`."""
+    its law (`flights`' loops), in `air`: the helicopter's and the ornithopter's on their page's steps
+    (`flights.stepped`), each pass noted, the aerobat's a pass of 1 / PASSES_HZ s."""
     from machine.aircraft import aerobatics, aerokin, airfield, weather
-    craft, dt, wing = importlib.import_module('machine.aircraft.' + kind), 1.0 / PASSES_HZ, kind == 'aerobat'
+    from tools.sim import flights
+    craft, wing = importlib.import_module('machine.aircraft.' + kind), kind == 'aerobat'
+    dt = 1.0 / PASSES_HZ if wing else flights.STEP_S
     sky, core, law = craft.Sky(airfield.solids() if wing else ()), craft.Core(), aerokin.fresh()
     if wing:
         sky.stand(False)
     route, rows = aerobatics.routine(craft.CARD), []
-    for k in range(int(LIMIT_S[kind] / dt)):
+    for k in range(int(LIMIT_S[kind] / dt) if wing else round(LIMIT_S[kind] / dt)):
         state = sky.state()
         if wing:
             route['seen'] = dict(aerokin.seen(law, state, dt, craft.PULL_MAX, craft.PULL_MAX), spent=False)
         stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
-        ans = core.step(law, row, state, dt, craft.PULL_MAX)
-        if air is not None:
-            weather.blown(air, dt)
-        sky.step(ans.speeds + ans.controls, dt, air)
-        _noted(rows, stage, row, state, sky, swept(sky, ans.controls) if kind == 'ornithopter' else math.inf)
-        if wing and sky.hit is not None:
-            break
+        if wing:
+            ans = core.step(law, row, state, dt, craft.PULL_MAX)
+            if air is not None:
+                weather.blown(air, dt)
+            sky.step(ans.speeds + ans.controls, dt, air)
+            _noted(rows, stage, row, state, sky)
+            if sky.hit is not None:
+                break
+        else:
+            for _state, ans in flights.stepped(sky, core, law, row, craft.PULL_MAX, air):
+                _noted(rows, stage, row, state, sky, swept(sky, ans.controls) if kind == 'ornithopter' else math.inf)
         if [r['name'] for r in rows[-2:]] == ['land', 'idle']:
             return rows, sky.hit, True
     return rows, sky.hit, False

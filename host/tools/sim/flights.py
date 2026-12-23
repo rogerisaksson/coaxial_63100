@@ -6,7 +6,8 @@
 
 A craft's module reads its text as it loads (`machine.aircraft.text`, COAXIAL_<KIND>), so each text flies in a
 process of its own, its kind's card as its suite flies it (tests/test_quad.py, test_helicopter.py, test_aerobat.py)
-to the card's end or LIMIT_S: landed, the card's last stage reached and nothing struck.
+to the card's end or LIMIT_S: landed, the card's last stage reached and nothing struck. The helicopter and the
+ornithopter fly their page's steps (`stepped`).
 """
 import json
 import math
@@ -17,10 +18,27 @@ import sys
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
 
+from terminal.views.quad.flight import STEP_S, TICK_S
+
 #: The most a card may take, s, by kind.
 LIMIT_S = {'quad': 120.0, 'helicopter': 115.0, 'ornithopter': 115.0, 'aerobat': 160.0}
-#: The passes a second a card's flight is stepped at, as its suite's.
+#: The passes a second the aerobat's card is stepped at, as its suites'.
 PASSES_HZ = 120.0
+
+
+def stepped(sky, core, law, row, pull_max, air=None):
+    """A step of the helicopter's or the ornithopter's flight as its page flies it (`terminal.views.helicopter.
+    flight.flown`), its boards aside: `row` planned once for STEP_S s, then the law and the sky a pass of TICK_S
+    each on that plan, the air blown between; each pass's (the state its law read, its answer), once flown."""
+    from machine.aircraft import weather
+    along = core.plan(law, row, sky.state(), STEP_S, pull_max)
+    for _ in range(round(STEP_S / TICK_S)):
+        state = sky.state()
+        ans = core.step(law, row, state, TICK_S, pull_max, None, along)
+        if air is not None:
+            weather.blown(air, TICK_S)
+        sky.step(ans.speeds + ans.controls, TICK_S, air)
+        yield state, ans
 
 
 def _tilt(state):
@@ -46,21 +64,20 @@ def _quad():
 
 
 def _rotary(kind):
-    """(stages, seconds, landed, tilt) of the helicopter's or the ornithopter's card (`test_helicopter`)."""
+    """(stages, seconds, landed, tilt) of the helicopter's or the ornithopter's card (`test_helicopter`) on its page's
+    steps."""
     import importlib
     from machine.aircraft import aerobatics, aerokin
-    craft, dt = importlib.import_module('machine.aircraft.' + kind), 1.0 / PASSES_HZ
+    craft = importlib.import_module('machine.aircraft.' + kind)
     sky, core, law = craft.Sky(), craft.Core(), aerokin.fresh()
     route, stages, tilt = aerobatics.routine(craft.CARD), [], 0.0
-    for k in range(int(LIMIT_S[kind] / dt)):
-        stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
-        state = sky.state()
-        ans = core.step(law, row, state, dt, craft.PULL_MAX)
-        sky.step(ans.speeds + ans.controls, dt)
+    for k in range(round(LIMIT_S[kind] / STEP_S)):
+        stage, row = aerobatics.fly(route, k * STEP_S, ('held', 'fit') if law['held'] else ('fit',))
+        for state, _ans in stepped(sky, core, law, row, craft.PULL_MAX):
+            tilt = max(tilt, _tilt(state))
         stages += [stage] if not stages or stages[-1] != stage else []
-        tilt = max(tilt, _tilt(state))
         if stages[-2:] == ['land', 'idle']:
-            return stages, k * dt, True, tilt
+            return stages, k * STEP_S, True, tilt
     return stages, LIMIT_S[kind], False, tilt
 
 
