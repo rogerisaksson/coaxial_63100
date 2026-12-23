@@ -85,6 +85,22 @@ class FuSaBridge:
         idle_cap = min(IDLE_SLEW_DT_S, IDLE_WD_SHARE * float(self.sup.raw.watchdog_s))
         return min(raw_dt, max(idle_cap, hb_age))
 
+    def left_s(self) -> float:
+        """Seconds the link watchdog has left from its age at the last pass: how long a supervising loop may wait
+        for its next frame before it steps the watchdog without one, so silence trips STO on time."""
+        raw = self.sup.raw
+        return max(MIN_STEP_DT_S, float(raw.watchdog_s) - float(raw.link_age_s))
+
+    def why(self) -> str:
+        """The STO's causes in words, off the last pass: the E-stop, the bus's writes lost past their bound, the
+        link silent past its watchdog."""
+        raw = self.sup.raw
+        causes = (['E-stop'] * bool(raw.estop_flag)
+                  + ['%d writes lost in a row' % raw.bus_stale] * (raw.bus_stale > raw.max_stale)
+                  + ['link silent %.1f s past its %.1f s watchdog' % (raw.link_age_s, raw.watchdog_s)]
+                  * (raw.link_age_s > raw.watchdog_s))
+        return ', '.join(causes) or 'no cause on its last pass'
+
     def ingest_seq(self, seq: int) -> bool:
         """Validate modular uint32 sequence freshness; return True when accepted."""
         return self.sup.ingest_seq(seq)
@@ -109,27 +125,28 @@ class FuSaBridge:
                 [int(r.rtu_feed[i]) for i in range(n)], [int(r.rtu_lim[i]) for i in range(n)])
 
     def apply_rigs(self, rigs: Any, sto_active: int) -> int:
-        """Apply supervised targets to connected Coaxial 63100 rigs; disarm immediately on STO."""
+        """Apply supervised targets to connected Coaxial 63100 rigs; disarm immediately on STO, the drive's off and
+        the gates' each tried whatever the other raised. The calls refused, counted."""
         faults = 0
         for i, rig in enumerate(rigs):
             if i >= self.n_nodes:
                 break
-            try:
-                if sto_active:
-                    rig.board.drive.off()
-                    rig.gates.off()
-                else:
-                    rig.board.drive.write(theta=float(self.sup.raw.out_pos[i]))
-            except _RIG_FAULTS:
-                faults += 1
+            calls = ((rig.board.drive.off, rig.gates.off) if sto_active
+                     else (lambda r=rig, at=i: r.board.drive.write(theta=float(self.sup.raw.out_pos[at])),))
+            for call in calls:
+                try:
+                    call()
+                except _RIG_FAULTS:
+                    faults += 1
         return faults
 
     def disarm_rigs(self, rigs: Any) -> None:
-        """Force drives and gates off across all connected Coaxial 63100 rigs."""
+        """Force drives and gates off across all connected Coaxial 63100 rigs, each tried whatever the one before
+        it raised."""
         for rig in rigs:
-            with suppress(*_RIG_FAULTS):
-                rig.board.drive.off()
-                rig.gates.off()
+            for off in (rig.board.drive.off, rig.gates.off):
+                with suppress(*_RIG_FAULTS):
+                    off()
 
     def snapshot(self) -> dict[str, object]:
         """Telemetry dictionary embedded in FuSta state updates."""

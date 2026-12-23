@@ -121,6 +121,14 @@ class _Arming:
                       '%d OF %d DRIVES ARMED' % (self._armed, self._drives))
 
 
+def _stood_off(rig):
+    """A board's drive off and its gates off, each tried whatever the other raised: a drive refusing its off
+    left the gates on."""
+    for off in (rig.board.drive.off, rig.gates.off):
+        with suppress(*LINK_FAULTS, RigError):
+            off()
+
+
 def limb_fusa(joints):
     """Build a `FuSaBridge` bounded to each humanoid joint's mechanical travel and speed."""
     return fusa_bridge.for_joints(joints, watchdog_s=fusa_bridge.DEFAULT_NODE_WATCHDOG_S)
@@ -135,6 +143,8 @@ class EmulatedLimb:
     _bus_lock = None
     _disarm_asked = False
     _disarmed = False
+    #: Whether a frame has come: the FuSa watchdog runs from the first, a boot's gap before it waited out.
+    _framed = False
 
     def _bus(self):
         lock = self._bus_lock
@@ -202,6 +212,7 @@ class EmulatedLimb:
         """The frame the page shows: its angles the drives' next."""
         self._now = now
         self.fusa.heartbeat()
+        self._framed = True
         self._shown.set()
 
     def mode_badge(self):
@@ -223,9 +234,15 @@ class EmulatedLimb:
             rig.board.drive.write(theta=theta)
             return True
 
+    def _waited(self):
+        """True once the next frame has come or, the first one seen, the watchdog's time has passed without one: the
+        pass then steps the watchdog on the last frame, so a pump stalled or a page gone trips the limb's STO."""
+        self._shown.wait(self.fusa.left_s() if self._framed else None)
+        return True
+
     def _run(self):
         lost = 0
-        while self._shown.wait() and not self._stop.is_set() and lost < len(self.held):
+        while self._waited() and not self._stop.is_set() and lost < len(self.held):
             self._shown.clear()
             if self._disarm_asked:
                 self.shutdown = self.shutdown or ('%s: FuSa STO tripped, drives off' % self.limb)
@@ -239,7 +256,7 @@ class EmulatedLimb:
             ]
             sto = self.fusa.step(dt, targets, bus_stale=lost, estop=int(bool(self._now.get('estop'))))
             if sto:
-                self.shutdown = '%s: FuSa STO tripped, drives off' % self.limb
+                self.shutdown = '%s: FuSa STO (%s), drives off' % (self.limb, self.fusa.why())
                 self._off()
                 return
             for i, (rig, joint) in enumerate(self.held):
@@ -263,9 +280,7 @@ class EmulatedLimb:
                 return
             self._disarmed = True
             for rig, _joint in self.held:
-                with suppress(*LINK_FAULTS, RigError):
-                    rig.board.drive.off()
-                    rig.gates.off()
+                _stood_off(rig)
 
     def disarm(self) -> None:
         """Signal non-blocking ISO 13849 STO disarm on this limb's bus thread."""
@@ -291,9 +306,7 @@ class EmulatedLimb:
             with self._bus():
                 for rig in group:
                     if id(rig) in held and not self._disarmed:
-                        with suppress(*LINK_FAULTS, RigError):
-                            rig.board.drive.off()
-                            rig.gates.off()
+                        _stood_off(rig)
             for rig in group:
                 with suppress(Exception):
                     rig.close()

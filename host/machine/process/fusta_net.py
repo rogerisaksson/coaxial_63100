@@ -82,13 +82,15 @@ class FuStaServer:
         self._last_state = None
         self._ever_connected = False
         self._emu_disarmed = False
+        #: Why the pump stood the buses down - the world ended or a pass raised -, None while it pumps.
+        self.fault: str | None = None
         self.udp_tx = 0
         self.udp_bad_crc = 0
         if self.fusa is not None:
             self.fusa.heartbeat()
         self._accept_thr = threading.Thread(target=self._accept_loop, daemon=True)
         self._udp_thr = threading.Thread(target=self._udp_loop, daemon=True)
-        self._pump_thr = threading.Thread(target=self._pump_loop, daemon=True)
+        self._pump_thr = threading.Thread(target=self._pump, daemon=True)
         self._accept_thr.start()
         self._udp_thr.start()
         self._pump_thr.start()
@@ -262,6 +264,36 @@ class FuStaServer:
                         self._last_state = out_states[-1]
                 self._broadcast(encode_frame({'op': 'state', 'states': out_states, 'heard': heard}))
             time.sleep(_PUMP_S)
+
+    def _pump(self) -> None:
+        """The pump's thread, and its edge: the world ended, or a pass raising, stands the buses down in words."""
+        try:
+            self._pump_loop()
+        except Exception as exc:            # the supervisor's edge: whatever a pass raised stands the buses down
+            self._stand_down('the FuSta world failed: %s: %s' % (type(exc).__name__, exc))
+            return
+        if not self._stop.is_set():
+            self._stand_down('the FuSta world ended')
+
+    def _stand_down(self, why: str) -> None:
+        """The world gone from under the pump: the FuSa supervisor in STO, the server's buses disarmed, and every
+        client sent the last state with `why` as its shutdown - the terminal's status line says it."""
+        self.fault = why
+        snap = None
+        if self.fusa is not None:
+            self.fusa.step(_fusa_bridge.MIN_STEP_DT_S, [0.0] * self.fusa.n_nodes, estop=1)
+            snap = self.fusa.snapshot()
+        with self._emu_lock:
+            emu = self.emu
+        if emu is not None and not self._emu_disarmed and hasattr(emu, 'disarm'):
+            self._emu_disarmed = True
+            emu.disarm()
+        with self._clients_lock:
+            last = dict(self._last_state or {}, shutdown=why, estop=True)
+            if snap is not None:
+                last['fusa'] = snap
+            self._last_state = last
+        self._broadcast(encode_frame({'op': 'state', 'states': [last], 'heard': []}))
 
     def attach_emu(self, emu: Any) -> None:
         """Bind an RS-485/Renode bus driver (`EmulatedBody`) to be synced on the FuSta/FuSa pump."""
