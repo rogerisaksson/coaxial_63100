@@ -128,21 +128,26 @@ class Session:
             self.note = '%s started' % activity.name
 
     def stop(self, name):
+        """`name`'s steps undone in turn: what the board said to each step it refused, none where all took - the
+        note says which."""
         # One try per step: a failed first undo must not skip the rest, which
         # is how a disarm gets missed and a stage is left switching.
+        refused = []
         for undo in self.running.pop(name, ()):
             try:
                 undo()
             except QUIET as exc:
-                self.note = '%s: %s' % (name, exc)
-        self.note = '%s stopped' % name
+                refused.append(str(exc))
+        self.note = ('%s: a step of the stop did not take - %s' % (name, '; '.join(refused)) if refused
+                     else '%s stopped' % name)
+        return refused
 
     def stop_all(self):
-        """Stop everything, and say what each one was."""
+        """Stop everything, and say what each one was: FAILED and what the board said where a step did not take."""
         said = []
         for name in list(self.running):
-            self.stop(name)
-            said.append((name, UNDONE.get(name, 'stopped')))
+            refused = self.stop(name)
+            said.append((name, 'FAILED: %s' % '; '.join(refused) if refused else UNDONE.get(name, 'stopped')))
         return said
 
 

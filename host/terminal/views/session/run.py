@@ -1,8 +1,8 @@
 """The session dash's run: its keys (PAD), the plan, the sweep, the way out."""
 import time
-from contextlib import suppress
 
 from coaxial import Coaxial63100
+from coaxial.devices import imu
 from machine.errors import MachineError
 from machine.rig.modes import HARDWARE, SIMULATED
 from terminal.ui import bindings
@@ -12,6 +12,8 @@ from terminal.views.session.state import ACTIVITIES, DEFAULT_PHASES
 
 #: Seconds the teardown list stays on screen before the process exits.
 TEARDOWN_HOLD = 2.0
+#: A rail's state in a teardown line, by whether the rail is on.
+ON = ('off', 'on')
 
 #: What one arrow press moves it. Coarse enough to get somewhere by hand,
 #: fine enough that the step is not the experiment. One TIM1 tick of ARR 2375
@@ -107,41 +109,74 @@ class Plan:
 
 
 def teardown(session, console, drawn, hold=True):
-    """List what is being put back, under the last frame, and hold it there."""
+    """List what is being put back, under the last frame, and hold it there: a step the board refused said as
+    failed, the rail and the board as read back."""
     park(drawn, console)
     say('wait', 'stopping', 'putting back what the session started')
 
+    undone = None
     try:
         undone = session.stop_all()
     except (MachineError, OSError) as exc:
         # The library's raise, or the port's: the lines matter more than the
         # exception - this is the only place that says what was put back.
         say('fail', 'stopping', str(exc)[:60])
-        undone = []
 
-    for name, what in undone:
-        say('ok', name, what)
-    if not undone:
+    for name, what in undone or ():
+        say('fail' if what.startswith('FAILED') else 'ok', name, what)
+    if undone == []:
         say('ok', 'nothing ran', 'no activity was started this session')
 
     if session.imu_started:
-        with suppress(*QUIET):
-            session.rig.board.imu.configure({0x05: 0})
+        try:
+            session.rig.board.imu.configure({imu.ROTATION_VECTOR: 0})
             say('ok', 'rotation vector', 'disabled - as the session '
                                          'asked')
+        except QUIET as exc:
+            say('fail', 'rotation vector', 'FAILED: %s' % exc)
 
-    # Put back, not just claimed: the session may have raised the rail on the
-    # way in, or the user toggled it with A.
-    rail = steady(session.rig.board.afe.state)
-    others = [u for u in (rail or {}).get('users', ()) if u != 'host']
-    if (session.afe_found is not None and rail is not None
-            and rail['on'] != session.afe_found and not others):
-        steady(session.rig.board.afe.on if session.afe_found
-               else session.rig.board.afe.off)
-    say('ok', 'AFE_ON', 'back as the session found the rail')
-    say('ok', 'board', 'nothing the session started is still running')
+    _rail_back(session)
+    still = _still(session.rig)
+    if still is None:
+        say('warn', 'board', 'did not say what is still running')
+    elif still:
+        say('fail', 'board', 'still on: %s' % ', '.join(still))
+    else:
+        say('ok', 'board', 'nothing the session started is still running')
     if console and hold:
         time.sleep(TEARDOWN_HOLD)
+
+
+def _rail_back(session):
+    """The front end's rail put back as the session found it, where the session read the rail then and nobody else
+    holds the rail now; said as read back after."""
+    # Put back, not just claimed: the session may have raised the rail on the
+    # way in, or the user toggled it with A.
+    afe, found = session.rig.board.afe, session.afe_found
+    rail = steady(afe.state)
+    others = [u for u in (rail or {}).get('users', ()) if u != 'host']
+    if found is not None and rail is not None and rail['on'] != found and not others:
+        steady(afe.on if found else afe.off)
+        rail = steady(afe.state)
+    if found is None or rail is None:
+        say('warn', 'AFE_ON', 'the board did not say the rail %s' % ('as the session began' if found is None
+                                                                    else 'on the way out'))
+    elif rail['on'] == found:
+        say('ok', 'AFE_ON', 'back as the session found the rail')
+    elif others:
+        say('warn', 'AFE_ON', 'held by %s - left alone, the rail is theirs' % ', '.join(others))
+    else:
+        say('fail', 'AFE_ON', 'still %s - %s as the session found the rail' % (ON[rail['on']], ON[found]))
+
+
+def _still(rig):
+    """What the session's activities leave running, as the board reads back - the stage armed, the acquisition on -;
+    None where the board does not say."""
+    gates, task = steady(rig.gates.state), steady(rig.board.daq.state)
+    if gates is None or task is None:
+        return None
+    return [what for what, on in (('the gate stage armed', gates['pwm_enabled']),
+                                  ('the acquisition running', task.get('running'))) if on]
 
 
 def sweep(rig):
