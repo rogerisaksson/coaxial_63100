@@ -1,11 +1,14 @@
 """A release's file fetched, held to the digest its project gives, and unpacked: zip, tar, disk image."""
+import contextlib
 import hashlib
 import os
 import shutil
 import ssl
 import subprocess
+import sys
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -20,6 +23,10 @@ HELD = ('.app', '.framework')
 SAYS, SAID_SHARE, MB = '%.1f MB / %.1f MB', 0.02, 1e6
 #: What either goes wrong by.
 FAULTS = (OSError, subprocess.CalledProcessError, tarfile.TarError, zipfile.BadZipFile)
+#: Windows' own program that reaches a server by Windows' own trust, asked a file's head wherever it is sent on to,
+#: nothing kept: a new Windows holds sixteen authorities and fetches another as itself meets a server of it, and this
+#: python reads the store as it stands - a release on GitHub was refused there till Windows had asked once.
+REACHES = ('curl.exe', '--silent', '--head', '--location', '--output', os.devnull)
 
 
 def _trusting():
@@ -33,9 +40,29 @@ def _trusting():
     return context
 
 
+def unrooted(fault, system=sys.platform):
+    """Whether `fault` is a server's certificate held to no authority this python found, on a Windows (`system`):
+    one its store takes once Windows itself has met the server."""
+    return system == 'win32' and isinstance(getattr(fault, 'reason', None), ssl.SSLCertVerificationError)
+
+
 def fetched(url, digest, into):
     """The file at `url` fetched into the folder `into`, how far it is said as it comes, its bytes held to `digest`
-    (sha256): its path."""
+    (sha256): its path. Where Windows' store lacks the server's authority, Windows is asked to reach the address
+    first (REACHES), and the file is fetched then."""
+    try:
+        return _taken(url, digest, into)
+    except urllib.error.URLError as fault:
+        if not unrooted(fault):
+            raise
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        subprocess.run([*REACHES, url], check=False, timeout=PATIENCE_S, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return _taken(url, digest, into)
+
+
+def _taken(url, digest, into):
+    """`fetched`'s file, by the authorities this python finds as it is asked."""
     path, read, here, told = os.path.join(into, url.rsplit('/', 1)[1]), hashlib.sha256(), 0, 0
     with urllib.request.urlopen(url, timeout=PATIENCE_S, context=_trusting()) as source, open(path, 'wb') as kept:
         whole = int(source.headers.get('Content-Length') or 0)
