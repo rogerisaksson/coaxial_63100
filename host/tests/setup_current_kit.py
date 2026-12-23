@@ -11,7 +11,7 @@ from contextlib import redirect_stdout
 
 from tools import HOST, REPO
 from tools.dev import shell
-from tools.setup import current, packages, page, said
+from tools.setup import current, packages, page, physics, said
 
 #: How long the terminal may take to name a module that does not import, s: its first imports, no page drawn.
 NAMED_S = 120
@@ -54,15 +54,18 @@ def test_the_record_holds_what_setup_laid(report):
 
 def test_the_look_says_what_is_behind(report):
     """`current.behind`, `lacks` and the lines they say: a distribution here at another version than the lock pins, one
-    not installed, one off what host/requirements.txt asks, a module of the terminal's not found; the record kept
-    only where setup laid the machine and nothing is behind (`looked`)."""
+    not installed, one off what host/requirements.txt asks, MuJoCo's library its rule would lay anew - its count kept
+    nowhere by the look -, a module of the terminal's not found; the record kept only where setup laid the machine and
+    nothing is behind (`looked`)."""
     with tempfile.TemporaryDirectory() as folder:
         lock = os.path.join(folder, 'constraints.txt')
         with open(lock, 'w', encoding='utf-8') as f:
             f.write('pip==0.0.1\n')
-        told = current.behind(lock)
+        told, anew = current.behind(lock), _laid_anew(lock)
     report.check('pip here, its pin moved: said with both versions', any(
         line.startswith('pip ') and line.endswith(' is installed, the lock pins 0.0.1') for line in told), told)
+    report.check("MuJoCo's library its rule would lay anew: said with why, nothing of the look kept",
+                 '%s: %s' % (physics.NAME, LAID_ANEW) in anew, anew)
     lines = [current._unpinned(item, {'numpy': '>=99'}) for item in ('numpy', 'no-such-distribution',
                                                                      'numpy 1.0 (locked 2.0)')]
     report.check("each of unpinned's words as a line", lines[0].startswith('numpy ') and lines[0].endswith(
@@ -89,6 +92,21 @@ def _looked_keeps(behind):
             return told['set_up'] and os.path.exists(current.RECORD) and told['behind'] == behind
         finally:
             current.RECORD, current.behind = was
+
+
+#: What the kit's stand-in of `physics.asked` says of a library its rule would lay anew.
+LAID_ANEW = 'laid by another rule'
+
+
+def _laid_anew(lock):
+    """What `current.behind` says with the lock `lock` where this python's MuJoCo's library is one its rule lays anew:
+    `physics.asked` stood in for, saying so only where the look keeps nothing of it."""
+    was = physics.wheel, physics.asked
+    physics.wheel, physics.asked = (lambda: 'mujoco.dll'), (lambda library, keep=True: (not keep, LAID_ANEW))
+    try:
+        return current.behind(lock)
+    finally:
+        physics.wheel, physics.asked = was
 
 
 def test_the_bundles_look_at_their_pins(report):

@@ -8,11 +8,11 @@ A shell says COAXIAL_LAID (tools/dev/shell.py) where all the terminal runs on is
 setup's inputs as they stand (`held`): a few small files summed, a millisecond. Where one moved - a pull of the lock or
 its recipe, the firmware toolchain's pins, MuJoCo's build rule, another Python - the install page asks `looked`:
 setup's own looks at the lock's pins of what is installed (tools/dev/depends.py), host's own install and the bundles at
-the versions .settings pins. Nothing behind keeps the record anew and nothing is asked. MuJoCo's rule has no look of
-setup's yet - setup builds MuJoCo once a release (tools/setup/physics.py) -: a moved rule is looked at, and the record
-kept. The host's C cores are no input: each library is kept by its sources', headers' and flags' bytes (tools/cores/
-build.py), and the terminal's boot screen builds one that is not current. Linux' Arm compiler and Renode are none
-either: setup lays them only where none stands, a moved release or not. Standard library alone.
+the versions .settings pins, and MuJoCo's library as setup's own row counts it (tools/setup/physics.py `asked`): one
+its rule would lay anew is behind. Nothing behind keeps the record anew and nothing is asked. The host's C cores are no
+input: each library is kept by its sources', headers' and flags' bytes (tools/cores/build.py), and the terminal's boot
+screen builds one that is not current. Linux' Arm compiler and Renode are none either: setup lays them only where none
+stands, a moved release or not. Standard library alone.
 """
 import glob
 import importlib.util
@@ -171,15 +171,19 @@ def set_up():
 def behind(lock=None):
     """What setup laid that the checkout asks otherwise now, a line each: each distribution off what
     host/requirements.txt asks or the lock pins (the lock's file `lock`: this machine's, unsaid), host's own packages
-    its install does not map, the bundles off their pins (`unbundled`)."""
+    its install does not map, MuJoCo's library where its rule would lay it anew (`physics.asked`, nothing kept of it),
+    the bundles off their pins (`unbundled`)."""
     from tools.dev import depends
     from tools.dev.environment import REQUIREMENTS, lock as locked
-    from tools.setup import packages
+    from tools.setup import packages, physics
     requirements = os.path.join(HOST, REQUIREMENTS)
     asked = {dist: spec for dist, _extras, spec in depends.asked(requirements)}
     told = [_unpinned(item, asked) for item in depends.unpinned(requirements, lock or locked())]
     stale = packages.stale()
     told += ['the install of host/ maps none of %s' % ', '.join(stale)] if stale else []
+    library = physics.wheel()
+    anew, why = physics.asked(library, keep=False) if library else (False, '')
+    told += ['%s: %s' % (physics.NAME, why)] if anew else []
     return told + unbundled()
 
 
