@@ -79,11 +79,12 @@ _PYTHON_ARM = Beside(LAID, 'https://www.python.org/ftp/python/3.14.11/python-3.1
 #: its days is laid anew. Microsoft publishes no sum for the Server's image: the sum is of the bytes its server gave,
 #: the one others measured too. The arm64 image's sum is likewise of the bytes served: the sum in the document its
 #: page links is an older build's (ccec358a...). In both, the boot manager and setup verify under Microsoft's roots.
-#: The Server is shown Hyper-V's clocks and interrupt controller, which Windows runs slowly without under another
-#: hypervisor; the arm64 guest the core of the runner's Cobalt 100, a Neoverse N2, its pointers signed by QEMU's own
-#: quick sum, the architecture's taking much of an emulated processor's time, and less memory, as it runs no suite
-#: beside another. Both boot by UEFI: Windows'
-#: installer lays no NVMe disk a BIOS would start ("can't be installed on disk 0 partition 1", as measured).
+#: The Server has a runner's sixteen GB: on eight the relay's own guard ended a suite of the gate's part twice, the
+#: machine short of commit. The Server is shown Hyper-V's clocks and interrupt controller, which Windows runs slowly
+#: without under another hypervisor; the arm64 guest the core of the runner's Cobalt 100, a Neoverse N2, its pointers
+#: signed by QEMU's own quick sum, the architecture's taking much of an emulated processor's time, and less memory,
+#: as it runs no suite beside another. Both boot by UEFI: Windows' installer lays no NVMe disk a BIOS would start
+#: ("can't be installed on disk 0 partition 1", as measured).
 GUESTS = {
     'freebsd': Guest('freebsd', X86, 'host', False,
                      'https://download.freebsd.org/releases/VM-IMAGES/15.2-RELEASE/amd64/Latest/'
@@ -92,7 +93,7 @@ GUESTS = {
     'windows': Guest('windows', X86, 'host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time', False,
                      _EVALUATION + '26100.32230.260111-0550.lt_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso',
                      '7b052573ba7894c9924e3e87ba732ccd354d18cb75a883efa9b900ea125bfd51', ANSWER, 'Administrator', 'nvme', 'sata', True,
-                     (_DRIVERS, _GIT), room_gb=64, days=180),
+                     (_DRIVERS, _GIT), room_gb=64, memory_mb=16384, days=180),
     'windows-arm64': Guest('windows', ARM, 'neoverse-n2,pauth-impdef=on', True,
                            _EVALUATION + '26100.1742.240906-0331.ge_release_svc_refresh_CLIENT_IOT_LTSC_EVAL_A64FRE_en-us.iso',
                            '3dcdba9c9c0aa0430d4332b60c9afcb3cd613d648a49cbba2d4ef7b5978f32e8', ANSWER, 'Administrator', 'nvme', 'usb', True,

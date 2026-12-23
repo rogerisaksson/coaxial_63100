@@ -104,6 +104,7 @@ def main(argv=None):
         return 2
     row = GUESTS[said[0]]
     gb = row.memory_mb / 1024 + OVER_GB[row.emulated]
+    roomy(gb)                                           # before a processor is booked: the engine's room may be long in coming
     with ledger.reserved(CORES, BOOKED_GB, CONTAINER + 'guest-' + said[0], say=lambda waits: print('guest_desk: ' + waits, flush=True)):
         roomy(gb)
         return subprocess.call(words(said[0], said, os.getpid()), env=dict(os.environ, MSYS_NO_PATHCONV='1'))
