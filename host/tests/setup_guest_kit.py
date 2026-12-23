@@ -90,6 +90,12 @@ def test_a_key_is_given_as_the_firmware_starts_a_disc(report):
     report.check('a disk that failed, and the menu offered at any key, are not', not heard(
         b'BdsDxe: failed to load Boot0003: Not Found\r\nBdsDxe: Press any key to enter the Boot Manager Menu.\r\n'))
     report.check('a guest of the BIOS is given no key', guest_qemu.pressed(GUESTS['freebsd'], 'disk.qcow2', SPOKEN_S) is None)
+    probe = guest_qemu.PROBE
+    report.check("the probe of a virtualisation: one INT1, its handler's place in vector 1, T told after it and F from "
+                 "the handler, a sector's room", probe.count(b'\xf1') == 1 and probe.endswith(b'\xcf')
+                 and probe[probe.index(b'\xc7\x06\x04\x00') + 4:][:2] == (0x7c00 + probe.index(b'\x41\x83\xf9')).to_bytes(2, 'little')
+                 and probe.index(b'\xb0T') < probe.index(b'\xb0F') and len(probe) < guest_qemu.SECTOR, probe.hex())
+    report.check("an emulated guest's processor is QEMU's own: not asked", guest_qemu.trapped(GUESTS['windows-arm64'], '.') is True)
 
 
 def test_an_installer_is_answered_whole(report):
@@ -112,10 +118,12 @@ def test_an_installer_is_answered_whole(report):
                      and root.findtext('.//%sInstallTo/%sPartitionID' % (UNATTEND, UNATTEND)) == '3', kinds)
         report.check('%s: who signs in is signed in at each boot, and runs the seed\'s script once' % name,
                      text['Username'] == row.who and guest_windows.FIRST in text['CommandLine'] and text['PlainText'] == 'true')
-        said = guest_windows.script(name)
+        said = guest_windows.script(name, row)
         report.check("%s: the script takes the row's driver and this run's key, and starts ssh last" % name,
                      guest_windows.EDITIONS[name][1] in said and guest_windows.PUBLIC in said
                      and said.rstrip().splitlines()[-2:] == ['Start-Service sshd', "Say 'ssh on'"], said[-80:])
+        report.check("%s: the kernel's debugging is switched on where the machine's virtualisation runs the guest" % name,
+                     ('bcdedit /debug on' in said) == (not row.emulated), row.emulated)
         other = row._replace(room_gb=row.room_gb + 1)
         report.check('%s: kept under all that lays it, the password none of it' % name,
                      guest_windows.defined(name, row) == guest_windows.defined(name, row) != guest_windows.defined(name, other)

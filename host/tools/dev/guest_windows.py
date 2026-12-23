@@ -8,8 +8,13 @@ installer finds ANSWERED at the root of a disc and by it wipes the disk, lays th
 Administrator in and runs FIRST there once - the network card's driver from the drivers' disc, an ssh server (its own
 on a Server; OpenSSH's from the seed where the system has none), this run's key as an administrator's, the port open,
 the updates and the scanner that would take the machine's hours left off as on a runner, the evaluation activated -
-asked again while Windows' own activation is under way, its end told - and the ssh server last, so a guest that
-answers is whole. What it does is told at the guest's console. The
+asked again while Windows' own activation is under way, its end told -, the kernel's own debugging switched on with
+no port to it where the guest runs on the machine's virtualisation, and the ssh server last, so a guest that answers
+is whole. The debugging is for what it leaves out:
+Windows' kernel watches itself by a routine that probes AMD's erratum 361 with INT1, at a random minute of a boot in
+about one of three, and a virtualisation nested in Hyper-V on AMD - a desk's container engine, measured by the same
+instruction in a FreeBSD guest - returns from INT1 to the instruction itself, for ever: every processor of the guest
+then stands still. A kernel booted for debugging does not start that watch. The installer's own boot has it. What it does is told at the guest's console. The
 Administrator's password is made anew for each machine laid and kept nowhere: the key signs in. Standard library alone.
 """
 import hashlib
@@ -30,6 +35,10 @@ ARCHITECTURES = {X86: 'amd64', ARM: 'arm64'}
 SPARED = ('BypassTPMCheck', 'BypassSecureBootCheck', 'BypassRAMCheck')
 #: A sign-in each boot, for as long as a machine is kept; the characters a password must mix, before its random ones.
 SIGNS, MIXED = 9999, 'Aa1-'
+#: What is said before an installer is booted on a virtualisation that returns from INT1 to the instruction itself.
+STILLS = ("guest: this machine's virtualisation returns a guest from INT1 to the instruction itself (guest_qemu.trapped): "
+          "Windows' installer stands still where its kernel's watch probes by it, at a random minute of about one boot "
+          "in three - laid again then. The machine laid boots for debugging, which leaves that watch out.")
 
 
 def _made(order, kind, megabytes=0):
@@ -93,6 +102,9 @@ ANSWER = '''<?xml version="1.0" encoding="utf-8"?>
 </unattend>
 '''
 HELD = 'processorArchitecture="%s" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"'
+#: What switches the kernel's own debugging on, no port to it: a guest on the machine's virtualisation alone - an
+#: emulated one's processor is QEMU's own, and returns from INT1 as a processor does.
+UNWATCHED = 'bcdedit /debug on | Out-Null\nbcdedit /dbgsettings local | Out-Null\n'
 #: The first sign-in: each step told at the console, the ssh server started last.
 SCRIPT = r'''$ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
@@ -135,7 +147,7 @@ for ($asked = 0; $asked -lt 6; $asked++) {
 }
 Say "licence: $licence"
 Say ('licence: ' + ((cscript //nologo "$env:SystemRoot\System32\slmgr.vbs" /xpr) -join ' '))
-Set-Service sshd -StartupType Automatic
+%(unwatched)sSet-Service sshd -StartupType Automatic
 Start-Service sshd
 Say 'ssh on'
 '''
@@ -149,15 +161,15 @@ def answer(name, row, password):
                          index=index, partition=WINDOWS, who=row.who, password=password, signs=SIGNS, signed=SIGNED)
 
 
-def script(name):
-    """The first sign-in's script of the guest `name`."""
-    return SCRIPT % {'driver': EDITIONS[name][1], 'public': PUBLIC}
+def script(name, row):
+    """The first sign-in's script of the guest `name`, the row `row`."""
+    return SCRIPT % {'driver': EDITIONS[name][1], 'public': PUBLIC, 'unwatched': UNWATCHED * (not row.emulated)}
 
 
 def defined(name, row):
     """What a laid machine of the guest `name` is kept under: a digest of all that lays it - its image and what is
     fetched beside, its answer file but for the password, its first sign-in, its disk's size."""
-    said = (row.sha256, *(one.sha256 for one in row.beside), answer(name, row, ''), script(name), str(row.room_gb))
+    said = (row.sha256, *(one.sha256 for one in row.beside), answer(name, row, ''), script(name, row), str(row.room_gb))
     return hashlib.sha256('\n'.join(said).encode('utf-8')).hexdigest()
 
 
@@ -165,5 +177,5 @@ def seed(kept, name, row, public, files=()):
     """The seed disc in the folder `kept` by which the installer of the guest `name` lays its machine and the first
     sign-in takes the key `public`, with the `files` its row puts there beside: its path."""
     password = MIXED + secrets.token_urlsafe()
-    said = {ANSWERED: answer(name, row, password), FIRST: script(name), PUBLIC: public + '\n'}
+    said = {ANSWERED: answer(name, row, password), FIRST: script(name, row), PUBLIC: public + '\n'}
     return guest_qemu.disc(kept, LABEL, said, files)

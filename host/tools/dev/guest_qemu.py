@@ -3,13 +3,17 @@
     words = guest_qemu.words(row, image, at, console, cores, discs)   # tools/dev/guest.py boots a row by them
     guest_qemu.pressed(image, seconds)       # a key at the console, the first time an installer asks for one
     guest_qemu.shot(image, 'screen.png')     # the guest's screen, where its console says nothing
+    guest_qemu.trapped(row, kept)            # whether the machine's virtualisation returns from INT1 as a processor does
 
 An x86-64 guest runs on the machine's virtualisation (KVM), an arm64 one is emulated, a thread a processor. A guest
 boots by the BIOS QEMU carries or, where its row says so, by UEFI firmware with settings of the machine's own; under
 UEFI an installer's disc boots at a key alone, given at the console when the console asks. A guest's disk and discs
 are on the buses its row names: the ones its first boot has a driver for. What is a guest's
 own beside its disk stands in the disk's folder: its monitor, its console's socket, its firmware's settings.
-Standard library alone.
+A virtualisation is asked one thing before an installer is trusted to it (`trapped`): a boot sector of PROBE's
+bytes executes INT1 and says at the serial port where it came back to. Nested in Hyper-V on AMD the answer is the
+instruction itself, for ever, and Windows' kernel executes INT1 in the watch it keeps on itself (tools/dev/
+guest_windows.py). Standard library alone.
 """
 import ipaddress
 import json
@@ -46,6 +50,21 @@ DISCS = {'scsi': (('-device', 'virtio-scsi-pci'), 'scsi-cd,drive={0}'),
          'usb': (('-device', 'qemu-xhci'), 'usb-storage,drive={0}')}
 #: What makes an installer's disc the one a blank disk falls through to.
 FALLS = ',bootindex=1'
+#: A boot sector that asks a virtualisation how it returns from INT1 (0xF1), and says so at the serial port - T after
+#: the instruction, as a processor does, its handler entered once; F at the instruction itself, the handler entered
+#: again and again:
+#:         cli; xor ax, ax; mov ds, ax; mov ss, ax; mov sp, 0x7c00
+#:         mov word [4], handler; mov word [6], ax; xor cx, cx
+#:         db 0xf1
+#:         mov al, 'T'
+#: tell:   mov dx, 0x3f8; out dx, al
+#: still:  hlt; jmp still
+#: handler: inc cx; cmp cx, 3; jb back; mov al, 'F'; jmp tell
+#: back:   iret
+PROBE = bytes.fromhex('fa31c08ed88ed0bc007cc70604001f7ca3060031c9f1b054baf803eef4ebfd4183f9037204b046ebefcf')
+#: A boot sector's bytes and the two a BIOS boots one by; the bytes of the disk the probe is on, the least SeaBIOS
+#: boots; the probe's disk and what it said, in a run's folder; the longest its answer is waited for, s.
+SECTOR, BOOTED, PROBE_B, PROBED, TOLD, PROBE_S = 512, b'\x55\xaa', 1 << 20, 'probe.img', 'probe.said', 20.0
 #: The processors a guest leaves the machine where none are told.
 LEFT = 0
 #: What UEFI firmware says at its console as it starts what it boots: where the disk is blank, an installer's disc,
@@ -108,6 +127,27 @@ def disc(kept, label, said, files=()):
     subprocess.run(['genisoimage', '-quiet', '-output', path, '-volid', label, '-joliet', '-rock',
                     *(os.path.join(kept, name) for name in said), *files], check=True)
     return path
+
+
+def trapped(row, kept):
+    """How this machine returns a guest of `row`'s kind from INT1, asked by PROBE on a disk in the folder `kept`:
+    True after the instruction, as a processor does and QEMU's own emulation; False at the instruction itself, for
+    ever; None where the probe said nothing in PROBE_S."""
+    if row.emulated or row.machine != X86:
+        return True
+    disk, said = os.path.join(kept, PROBED), os.path.join(kept, TOLD)
+    with open(disk, 'wb') as f:
+        f.write(PROBE.ljust(SECTOR - len(BOOTED), b'\0') + BOOTED + bytes(PROBE_B - SECTOR))
+    asks = [*MACHINES[row.machine], '-cpu', 'host', '-display', 'none', '-serial', 'file:' + said, '-nic', 'none',
+            '-drive', 'if=none,id=disk,format=raw,file=' + disk, '-device', 'ide-hd,drive=disk,bootindex=0']
+    with subprocess.Popen(asks, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as probe:
+        end = time.monotonic() + PROBE_S
+        while time.monotonic() < end and probe.poll() is None and not (os.path.exists(said) and os.path.getsize(said)):
+            time.sleep(POLL_S)
+        probe.kill()
+    with open(said, 'rb') as f:
+        answer = f.read(1)
+    return {b'T': True, b'F': False}.get(answer)
 
 
 def settled(row, image, of=None):

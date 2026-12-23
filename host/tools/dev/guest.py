@@ -246,6 +246,8 @@ def lay(args, row, kept, images):
     seeded = guest_windows.seed(kept, args.guest, row, public, [path for one, path in beside.items() if one.kind == SEEDED])
     discs = (held(row.image, row.sha256, images), *(path for one, path in beside.items() if one.kind == DISC), seeded)
     pace = PACE[row.emulated]
+    if guest_qemu.trapped(row, kept) is False:
+        print(guest_windows.STILLS, flush=True)
     with up(args, row, image, discs) as (run, at):
         guest_qemu.pressed(row, image, UP_S * pace)
         reach = Reach(WAYS[row.system], row.who, key, at, pace)
