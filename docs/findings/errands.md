@@ -337,6 +337,15 @@ vaults are open-loop programs, and closing the vaults on what the robot senses -
 the centre of mass past the fists, both feet bearing before the law latches - is
 what is left.
 
+Sat by F under its own eyes the robot fell or slid off the lodge chair within
+3 s of `seated_crossfade` in 11 of 43 walked-up sits, the test's own start among
+them; without eyes 21 of 21 held, rose and walked on. The seat's top is told
+1.2-2.9 cm high (0.482-0.499 for 0.47), and each phase after the contact asks
+the hips at the told height (`acts._crossfade`). Told -3 to +3 cm off without
+eyes, 2, 16, 19, 21, 18, 5 and 3 of 21 held: the sit wants its seat's height
+within 1 cm; its edge told 3 cm near cost nothing. Left: the height taken where
+the hips meet the seat.
+
 ## Tour seat rises and lying-on-floor errand refusal
 
 - `HouseTour` (`machine.way.tour`) previously fired `rise_chair` and `rise_bed`
