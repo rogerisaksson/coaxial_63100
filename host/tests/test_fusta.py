@@ -14,7 +14,25 @@ from fusta_livelock_kit import (
     test_fusta_paced_closed_loop_never_pins_at_lead,
 )
 from tools.dev.focus import chosen
+from tools.dev.job_limit import bounded
 from views_kit import Report
+
+#: How long a stream's first state, a command's echo, a shown time or a datagram's count is waited for by hand, s - in
+#: a relay's job what is left of its limit (`job_limit.bounded`).
+HEARD_S = 3.0
+
+
+def _until(ready, what, late):
+    """Whether `ready()` came true, asked each 10 ms, HEARD_S waited at most by hand (`job_limit.bounded`): where it
+    did not, `what` and the seconds waited told in `late`."""
+    seconds = bounded(HEARD_S)
+    end = time.monotonic() + seconds
+    while not ready():
+        if time.monotonic() >= end:
+            late.append('no %s in the %.0f s waited' % (what, seconds))
+            return False
+        time.sleep(0.01)
+    return True
 
 
 def test_fusta_ethernet_and_saved_ip_dialog(report):
@@ -61,25 +79,24 @@ def test_fusta_ethernet_and_saved_ip_dialog(report):
 
     srv = fusta_net.FuStaServer('127.0.0.1', 0, world_factory=_FakeWorld)
     cli = fusta_net.FuStaClient('127.0.0.1:%d' % srv.address[1], spawn_local=False)
+    said, heard, late = [], [], []
+
+    def _heard():
+        heard.extend(cli.heard())
+        return bool(heard)
     try:
-        until = time.monotonic() + 3.0
-        said = []
-        while not said and time.monotonic() < until:
-            cli.latest(into=said)
-            time.sleep(0.01)
+        _until(lambda: cli.latest(into=said) is not None, 'state', late)
         cli.send(walk=True)
         cli.shown(0.25)
-        heard = []
-        until = time.monotonic() + 3.0
-        while not heard and time.monotonic() < until:
-            heard.extend(cli.heard())
-            time.sleep(0.01)
+        _until(_heard, 'command heard', late)
+        # The shown time goes on UDP, handled on the server's own thread, the command on TCP: each waited for.
+        shown = _until(lambda: abs(srv.world._shown - 0.25) < 1e-6, 'shown 0.25', late)
         st = said[-1] if said else {}
         net_ok = (st.get('tuple_v') == (1.0, 2.0) and isinstance(st.get('arr'), np.ndarray)
                   and st['arr'].tolist() == [[1, 2], [3, 4]]
                   and cli.mj is not None and cli.mj[:3] == (1000.0, 1.0, 2.5)
                   and isinstance(cli.fusa, dict) and int(cli.fusa.get('rtu_frames', 0)) >= 1
-                  and bool(heard) and heard[0][3] == {'walk': True} and abs(srv.world._shown - 0.25) < 1e-6)
+                  and bool(heard) and heard[0][3] == {'walk': True} and shown)
     finally:
         cli.close()
         srv.close()
@@ -121,7 +138,7 @@ def test_fusta_ethernet_and_saved_ip_dialog(report):
                  and 'FUSTA CONTROLLER ETHERNET' in dlg_text and '192.168.1.50' in dlg_text
                  and back_local == ('localhost', ['localhost', '192.168.1.50'])
                  and after_del == ('localhost', ['localhost']) and nav['fusta'] is None,
-                 (net_ok, after_add, back_local, after_del, picked_log))
+                 (net_ok, late, after_add, back_local, after_del, picked_log))
 
 
 def test_node_topology_single_board_centering(report):
@@ -281,14 +298,11 @@ def test_fusta_udp_fusa_sto_end_to_end(report):
     )
     srv = fusta_net.FuStaServer('127.0.0.1', 0, world_factory=_CyclicWorld, fusa_bridge=bridge, emu=fake_emu)
     cli = fusta_net.FuStaClient('127.0.0.1:%d' % srv.address[1], spawn_local=False)
+    late = []
     try:
-        until = time.monotonic() + 3.0
-        while cli.link_stats()['udp_rx'] < 3 and time.monotonic() < until:
-            time.sleep(0.01)
+        _until(lambda: cli.link_stats()['udp_rx'] >= 3, 'third datagram', late)
         cli.shown(0.75)
-        until = time.monotonic() + 2.0
-        while abs(srv.world._shown - 0.75) > 1e-6 and time.monotonic() < until:
-            time.sleep(0.01)
+        _until(lambda: abs(srv.world._shown - 0.75) <= 1e-6, 'shown 0.75', late)
         sid = int(cli.link_stats()['session_id'])
         # Inject one bad-CRC datagram and one stale-sequence datagram onto client UDP socket.
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as injector:
@@ -297,9 +311,8 @@ def test_fusta_udp_fusa_sto_end_to_end(report):
             injector.sendto(bytes(bad), ('127.0.0.1', cli.udp_port))
             stale = fusa.pack_chunk(fusa.KIND_STATE, 1, sid, 0, 1, b'stale')
             injector.sendto(stale, ('127.0.0.1', cli.udp_port))
-        until = time.monotonic() + 2.0
-        while (cli.link_stats()['crc_errors'] < 1 or cli.link_stats()['udp_drops'] < 1) and time.monotonic() < until:
-            time.sleep(0.01)
+        _until(lambda: cli.link_stats()['crc_errors'] >= 1 and cli.link_stats()['udp_drops'] >= 1,
+               'bad CRC and stale datagram counted', late)
         stats = cli.link_stats()
         udp_ok = (bool(stats['udp_bound']) and int(stats['udp_rx']) >= 3
                   and int(stats['crc_errors']) >= 1 and int(stats['udp_drops']) >= 1
@@ -343,7 +356,7 @@ def test_fusta_udp_fusa_sto_end_to_end(report):
              and abs(float(jb.sup.raw.out_pos[1]) - hi_rad) < 1e-9)
     report.check('dual-stack TCP+UDP streams state, drops bad CRC/stale seq, and disarms 63100 rigs on STO',
                  udp_ok and sto_ok and jb_ok and common_ok,
-                 (stats, sto0, sto1, faults0, faults1, len(events), jb_ok, common_ok))
+                 (stats, late, sto0, sto1, faults0, faults1, len(events), jb_ok, common_ok))
 
 
 ROSTER = (test_fusta_ethernet_and_saved_ip_dialog, test_node_topology_single_board_centering,
