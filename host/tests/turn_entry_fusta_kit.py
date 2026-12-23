@@ -5,10 +5,18 @@ import threading
 import time
 import types
 
-_WD_S = 0.85
-_WARMUP_S = 0.95
+from tools.dev.job_limit import bounded
+
+#: The link's watchdog and the warmup in the client's longest keepalive gaps (`fusta_client._KEEPALIVE_S`, sent at
+#: its read loop's next poll, `_POLL_S` on at the most): a keepalive a whole gap late holds, the warmup a gap past the
+#: watchdog - at 0.85 s and 0.95 the robot's world, slow on the loaded desk, said its first states into the warmup
+#: and the link's age read 0.47 s of the 0.85 between keepalives.
+_WD_GAPS, _WARMUP_GAPS = 2.0, 3.0
 _SIM_GOAL_S = 2.2
-_WALL_MAX_S = 8.0
+#: How long the walk's told goal is waited for by hand, s - in a relay's job what is left of its limit
+#: (`job_limit.bounded`): the world, the pump, the client and the page in one process, 8 s of the wall asked a quarter
+#: of real time of them.
+_WALL_MAX_S = 60.0
 
 
 def _humanoid_paced_world(s):
@@ -68,10 +76,11 @@ def _humanoid_paced_world(s):
 
 def test_humanoid_fusta_playback_wasd_moves_robot(report):
     """Real MuJoCo humanoid walks physically on `'w'` through `FuStaServer`, `FuStaClient`, and `Playback.steady()`."""
-    from machine.process import apart, fusa_bridge, fusta_net, worker
+    from machine.process import apart, fusa_bridge, fusta_client, fusta_net, worker
     from machine.world import physics
     from terminal.views import humanoid_keys, playback, show_humanoid, viewpoint
 
+    gap = fusta_client._KEEPALIVE_S + fusta_client._POLL_S
     prev = physics.ROOM, physics.CAMERA, physics.SIGHT
     physics.ROOM, physics.CAMERA, physics.SIGHT = 1.0, 0.0, 0.0
     s = worker.session()
@@ -82,7 +91,7 @@ def test_humanoid_fusta_playback_wasd_moves_robot(report):
         sync=lambda _st: None,
         disarm=lambda: disarms.__setitem__(0, disarms[0] + 1),
         close=lambda: None)
-    bridge = fusa_bridge.for_buses(watchdog_s=_WD_S)
+    bridge = fusa_bridge.for_buses(watchdog_s=_WD_GAPS * gap)
     srv = fusta_net.FuStaServer('127.0.0.1', 0, world_factory=_humanoid_paced_world(s),
                                 fusa_bridge=bridge, emu_port='emulator://',
                                 emu_factory=lambda *a, **kw: emu)
@@ -92,9 +101,10 @@ def test_humanoid_fusta_playback_wasd_moves_robot(report):
           **viewpoint.HOME}
     try:
         x0, z0 = float(s['g']['world'].data.qpos[0]), float(s['g']['world'].data.qpos[2])
-        time.sleep(_WARMUP_S)
+        time.sleep(_WARMUP_GAPS * gap)
+        waited = bounded(_WALL_MAX_S)
         t0 = time.monotonic()
-        while time.monotonic() - t0 < _WALL_MAX_S:
+        while time.monotonic() - t0 < waited:
             now = show_humanoid._told(ui)
             heading = float(now.get('heading', 0.0)) if now is not None else 0.0
             humanoid_keys.steered(ui, time.monotonic(), heading)
@@ -109,6 +119,7 @@ def test_humanoid_fusta_playback_wasd_moves_robot(report):
               and isinstance(cli.fusa, dict) and not cli.fusa.get('sto'))
         report.check('humanoid walks physically under FuStaServer + Playback.steady() + held W after warmup',
                      ok, (None if now is None else (round(now['t'], 3), now['stage'], now['fallen']),
+                          't=%.1f the goal, %.0f s waited' % (_SIM_GOAL_S, waited),
                           round(dist, 3), s['fallen_at'], disarms[0], cli.fusa))
     finally:
         cli.close()
