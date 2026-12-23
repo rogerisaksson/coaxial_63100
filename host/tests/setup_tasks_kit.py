@@ -123,9 +123,10 @@ def test_every_task_has_one_who_runs_it(report):
                  and {'packages', 'compiler'} <= after['cores'] and {'cross', 'bundles'} <= after['firmware']
                  and {'firmware', 'emulator', 'packages'} <= after['emulated'], after)
     loaded = subprocess.run([sys.executable, '-X', 'utf8', '-c', ASKED], cwd=HOST, capture_output=True, text=True, check=False)
-    report.check("what waits for no compiler asks for none: the packages' kernel loads none of the robot's C - a new "
-                 "Windows lays its compiler by a manager it lays first, after the packages are in", 'compiler' not in after['packages']
-                 and loaded.stdout.strip() == '[]', loaded.stdout + loaded.stderr[-300:])
+    report.check("the packages wait for the compiler: their eyes' OpenGL is asked of the robot's machine, whose C is "
+                 "built as it is imported - a new Windows lays its compiler by a manager it lays first", 'compiler' in after['packages'])
+    report.check("the notebooks' kernel is asked of a python that loads none of the robot's C",
+                 loaded.stdout.strip() == '[]', loaded.stdout + loaded.stderr[-300:])
     report.check("one package manager at a time, and the user's PATH written by none beside it", all(
         tasks.MANAGER in task.holds for task in tasks.TASKS if task.name in (
             'python', 'path', 'manager', 'system', 'git', 'editor', 'compiler', 'cross', 'toolchain')))

@@ -1,5 +1,5 @@
 # machine.ps1 - Windows, winget, python (found, or installed from python.org), git, gh, node,
-# a host gcc, the execution policy, each an area of setup.ps1's. Which python a new shell finds
+# a host gcc with Microsoft's C++ runtime, the execution policy, each an area of setup.ps1's. Which python a new shell finds
 # is tools/setup/shells.py's.
 #
 # What host/ looks up or runs that no step of setup installs, and what each comes with - a commit
@@ -367,6 +367,30 @@ function Install-Compiler {
                               -Why 'to build the Modbus core on this machine') {
         $cc = Find-Compiler
         Write-Item 'host gcc' 'done' $(if ($cc) { $cc } else { 'installed - new shells only' })
+    }
+}
+
+function Install-Runtime {
+    <#
+  Microsoft's C++ runtime, which MuJoCo's library is loaded by (MSVCP140.dll, VCRUNTIME140.dll): its wheel carries
+        none of it and a new Windows has none - `import mujoco` ended in "Could not find module ... mujoco.dll (or
+        one of its dependencies)" on a Windows Server as it comes, where a machine that ever had Visual Studio or
+        a runner's image has it.
+#>
+    Write-Head 'machine'
+    $runtime = Join-Path $env:SystemRoot 'System32\msvcp140.dll'
+    if (Test-Path $runtime) {
+        Write-Item 'c++ runtime' 'ok' $runtime
+        return
+    }
+    Write-Item 'c++ runtime' 'missing' 'Microsoft.VCRedist.2015+.x64 - MuJoCo''s library is loaded by it'
+    if (Install-WingetPackage -Id 'Microsoft.VCRedist.2015+.x64' -Why 'to load MuJoCo''s library') {
+        if (Test-Path $runtime) {
+            Write-Item 'c++ runtime' 'done' $runtime
+        } else {
+            Write-Item 'c++ runtime' 'failed' "installed, and no $runtime"
+            Add-Todo 'winget install --id Microsoft.VCRedist.2015+.x64 --exact   (MuJoCo''s library is loaded by it)'
+        }
     }
 }
 

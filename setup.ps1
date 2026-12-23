@@ -122,7 +122,7 @@ $Areas = [ordered]@{
     manager = { Install-Manager }
     python = { Install-Python }
     git = { Install-Git }
-    compiler = { Install-Compiler }
+    compiler = { Install-Compiler; Install-Runtime }
     policy = { Set-ShellPolicy }
 }
 if ($WingetToolchain) {
