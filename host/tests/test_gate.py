@@ -261,26 +261,32 @@ def _writers(me):
 
 
 def test_a_recording_ended_lets_its_writer_go(report):
-    """The robot's recordings begun and ended as its page's R does (`watch.recorded`): each written, and each ended
-    let go - its hook off the robot's passes, its writer's process ended. Kept, every recording left a process, two
-    threads and a hook a pass for the robot's session."""
+    """The robot's recordings begun and ended as its page's R does (`watch.recorded`), each a name in recordings as
+    the page's are: each written, and each ended let go - its hook off the robot's passes, its writer's process
+    ended. Kept, every recording left a process, two threads and a hook a pass for the robot's session."""
     import psutil
-    from machine.process import worker
+    from machine.process import introspect, worker
     me, s = psutil.Process(), worker.session()
     hooks, ran = len(s['each']), len(_writers(me))
-    with tempfile.TemporaryDirectory() as folder:
-        for k in range(3):
-            worker.apply(s, {'record': os.path.join(folder, 'r%d' % k)})
+    names = ['test_gate_%d_r%d' % (os.getpid(), k) for k in range(3)]
+    paths = [os.path.join(introspect.RECORDINGS, name + '.jsonl') for name in names]
+    try:
+        for name in names:
+            worker.apply(s, {'record': name})
             for _ in range(60):
                 worker.stepped(s)
             worker.apply(s, {'record': None})
         t0 = time.monotonic()
         while len(_writers(me)) > ran and time.monotonic() - t0 < 30.0:
             time.sleep(0.05)
-        sizes = [os.path.getsize(os.path.join(folder, name)) for name in sorted(os.listdir(folder))]
-        report.check('three recordings written, each ended let go: its hook off the robot\'s passes, its writer ended',
-                     len(sizes) == 3 and all(sizes) and len(s['each']) == hooks and len(_writers(me)) == ran,
-                     (sizes, len(s['each']) - hooks, len(_writers(me)) - ran))
+        sizes = [os.path.getsize(path) for path in paths if os.path.exists(path)]
+    finally:
+        for path in paths:
+            if os.path.exists(path):
+                os.remove(path)
+    report.check('three recordings written, each ended let go: its hook off the robot\'s passes, its writer ended',
+                 len(sizes) == 3 and all(sizes) and len(s['each']) == hooks and len(_writers(me)) == ran,
+                 (sizes, len(s['each']) - hooks, len(_writers(me)) - ran))
 
 
 def test_a_gate_file_is_a_name_in_recordings(report):
