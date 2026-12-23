@@ -13,8 +13,10 @@ finding nothing to do), driven by a python of its own put in beside (DRIVER), as
 cores' own suites (SUITES) on the distribution's compiler; and the terminal, on a pseudo-terminal of SIZE resized to
 RESIZED midway, read by xterm.js (XTERM, headless): the kitty keyboard protocol pushed and popped, focus reports
 asked, every frame a synchronized update, the alternate screen left, its last frame drawn to the new size's last row
-and column with no replacement character. The container's processors are booked in the machine's ledger as linux.py's
-are; each step's words go to a folder of logs, its path said.
+and column with no replacement character; then the terminal judged as setup.yml judges each machine's
+(tools/dev/xterm_read.py, on the xterm.js VS Code ships: every cell its frame's, the shell's screen given back). The
+container's processors are booked in the machine's ledger as linux.py's are; each step's words go to a folder of
+logs, its path said.
 """
 import argparse
 import glob
@@ -50,7 +52,7 @@ SYNC = b'\x1b[?2026h'
 TERMINAL, READ_AT, SCREEN = './system_terminal.sh', '/opt/xterm/read.js', 'screen.txt'
 #: The python that drives the launcher where there is none: the one setup fetches there (setup/python.txt), by the
 #: processor's name in a container's platform and in the kernel.
-PYTHONS, PROCESSORS = os.path.join(ROOT, 'setup', 'python.txt'), {'amd64': 'x86_64', 'arm64': 'aarch64'}
+PYTHONS, PROCESSORS = os.path.join(os.path.dirname(ROOT), 'setup', 'python.txt'), {'amd64': 'x86_64', 'arm64': 'aarch64'}
 DRIVEN, DRIVES = '/opt', '/opt/python/bin/python3 -X utf8 '
 #: xterm.js' own programs by the distribution's manager, the first of them found.
 NODE = ('if command -v apt-get; then apt-get install -y -q nodejs npm; elif command -v dnf; then dnf install -y -q nodejs npm; '
@@ -68,6 +70,7 @@ STEPS = (
     ('terminal', '. ./env.sh && cd host && python -X utf8 tools/dev/linux_fresh.py --pty /tmp/stream'),
     ('xterm.js', '{ ' + NODE + '; } && npm install -q --prefix /opt/xterm ' + XTERM),
     ('read', 'NODE_PATH=/opt/xterm/node_modules node /opt/xterm/read.js /tmp/stream.bin /tmp/stream.json'),
+    ('judged', '. ./env.sh && cd host && python -X utf8 tools/dev/xterm_js.py && python -X utf8 tools/dev/xterm_read.py'),
 )
 #: xterm.js reading the terminal's bytes: the window resized where the terminal's was, the screen as left.
 READER = r"""
@@ -140,6 +143,8 @@ def judged(step, code, text):
         faults += [line.strip() for line in text.splitlines() if line.startswith(('Total:', '  test_'))]
     elif step == 'read':
         faults += _judged_read(text)
+    elif step == 'judged' and code:
+        faults += [line.strip() for line in text.splitlines() if line.startswith('  ')]
     return faults
 
 
