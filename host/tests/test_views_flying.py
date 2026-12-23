@@ -2,15 +2,27 @@
 import sys
 
 from tools.dev.focus import chosen
+from tools.dev.job_limit import bounded
 from sleepers_kit import EVEN_S, LEFT_S, beat_of, slept
+from views_flying_ends_kit import test_a_drawing_whose_worker_ends_is_told_at_once
 from views_kit import Report
 from machine import sown
+
+#: The page's shows by hand (`test_the_flight_apart_keeps_to_what_is_shown`): SHOWS of SHOW_S each, the 1.5 s the
+#: wall's ran, none set before the wall has passed it. Shown on the wall's, a loaded host's flight fell behind the 1.2 s
+#: it was held to: what it flies is judged by what was shown, each show waited on till the flight is its lead past it.
+SHOW_S, SHOWS = 0.05, 30
+#: How long by hand a wait on another process or thread may take, s - in a relay's job what is left of its limit
+#: (`job_limit.bounded`): the flight its lead past every show, its new epoch and its first state (`Flying.first`'s
+#: silence), a world's close and its end, a drawing's first, boards armed side by side.
+FOLLOW_S, EPOCH_S, CLOSE_S, DRAWN_S, ARMED_S = 10.0, 3.0, 5.0, 30.0, 10.0
 
 
 def test_the_flight_apart_keeps_to_what_is_shown(report):
     """The page's flight in its own process (`flying.Flying`): its first state at its start, none
     past LEAD_S of what the page has shown while it shows nothing, a state a STEP_S as the page
-    shows it in real time and none ahead of the wall; A begins it again, a new epoch."""
+    shows it at the wall's pace or slower - each show flown to its lead, none past it nor ahead of
+    the wall -; A begins it again, a new epoch."""
     import time
     from machine.process import apart as world_apart
     from machine.aircraft import quad
@@ -19,35 +31,46 @@ def test_the_flight_apart_keeps_to_what_is_shown(report):
     lead = world_apart.LEAD_S
     apart = flying.Flying(quad, view, 4)
     try:
-        said = apart.first()
+        said = apart.first(wait_s=bounded(flying.FIRST_S))
         time.sleep(0.5)
         said += apart.said()
         held = max(s['t'] for s in said)
         report.check('shown nothing, it waits LEAD_S past its start',
                      said[0]['t'] == 0.0 and held <= lead + view.STEP_S + 1e-9,
                      '%d states to %.2f s' % (len(said), held))
-        began, ahead, spans, times = time.monotonic(), 0.0, set(), [said[-1]['t']]
-        while time.monotonic() - began < 1.5:
-            apart.shown(held + time.monotonic() - began)
-            time.sleep(0.05)
-            for s in apart.said():
-                spans.add(round(s['t'] - times[-1], 9))
-                times.append(s['t'])
-                ahead = max(ahead, s['t'] - (held + time.monotonic() - began))
-        ran = times[-1] - held
-        report.check('shown in real time, a state a STEP_S, none LEAD_S past it nor ahead of the wall',
-                     spans == {view.STEP_S} and ahead <= lead + view.STEP_S
-                     and 1.2 <= ran <= 1.5 + lead + view.STEP_S,
-                     '%.2f s flown on 1.5 s of the wall, %.3f s at most past the shown, steps %s'
-                     % (ran, ahead, sorted(spans)))
+        began, ahead, spans, times, behind, at = time.monotonic(), 0.0, set(), [said[-1]['t']], [], held
+        until = began + bounded(FOLLOW_S)
+        for k in range(1, SHOWS + 1):
+            time.sleep(max(0.0, began + k * SHOW_S - time.monotonic()))     # never ahead of the wall
+            at = held + k * SHOW_S
+            apart.shown(at)
+            while True:
+                for s in apart.said():
+                    spans.add(round(s['t'] - times[-1], 9))
+                    times.append(s['t'])
+                    ahead = max(ahead, s['t'] - at)
+                if times[-1] >= at + lead - 1e-9 or time.monotonic() >= until:
+                    break
+                time.sleep(0.01)
+            if times[-1] < at + lead - 1e-9:
+                behind.append('%.2f s shown, %.2f flown' % (at - held, times[-1] - held))
+        ran, wall = times[-1] - held, time.monotonic() - began
+        report.check('shown at the wall\'s or slower, a state a STEP_S, each show flown to its lead, none LEAD_S past '
+                     'it nor ahead of the wall',
+                     spans == {view.STEP_S} and ahead <= lead + view.STEP_S and not behind
+                     and ran <= SHOWS * SHOW_S + lead + view.STEP_S,
+                     '%.2f s flown on %.2f s shown, %.2f of the wall, %.3f s at most past the shown, steps %s%s'
+                     % (ran, SHOWS * SHOW_S, wall, ahead, sorted(spans),
+                        '; short of its lead: ' + ', '.join(behind[:3]) if behind else ''))
         apart.send(reset=True)
-        epochs = set()
-        until = time.monotonic() + 3.0
+        epochs, bound = set(), bounded(EPOCH_S)
+        until = time.monotonic() + bound
         while time.monotonic() < until and 1 not in epochs:
             apart.shown(held + time.monotonic() - began)
             time.sleep(0.05)
             epochs |= {s['epoch'] for s in apart.said()}
-        report.check('A begins it again: a new epoch said', 1 in epochs, str(sorted(epochs)))
+        report.check('A begins it again: a new epoch said', 1 in epochs,
+                     'epochs %s%s' % (sorted(epochs), '' if 1 in epochs else ' in the %.0f s waited' % bound))
     finally:
         apart.close(wait=3.0)
 
@@ -185,13 +208,20 @@ def test_a_world_ended_mid_state_is_left_unread(report):
     from machine.process import apart as world_apart
     apart = world_apart.Apart(_spilling)
     time.sleep(0.5)
-    began = time.monotonic()
+    began, bound = time.monotonic(), bounded(CLOSE_S)
     closing = threading.Thread(target=apart.close, kwargs={'wait': 0.5}, daemon=True)
     closing.start()
-    closing.join(5.0)
+    closing.join(bound)
     took = time.monotonic() - began
+    # terminated past its wait, the world is joined TERM_JOIN_S at the most in close: a loaded host's end after that
+    # waited for here, the end of a process the close ended
+    until = time.monotonic() + bounded(CLOSE_S)
+    while apart.alive() and time.monotonic() < until:
+        time.sleep(0.01)
     report.check('closed within its wait and ended, its pipe not read after',
-                 not closing.is_alive() and not apart.alive(), '%.2f s' % took)
+                 not closing.is_alive() and not apart.alive(),
+                 '%s, the world %s' % ('closing past the %.0f s waited' % bound if closing.is_alive() else
+                                       'closed in %.2f s' % took, 'alive' if apart.alive() else 'ended'))
 
 
 def test_the_drawing_is_a_frame_ahead(report):
@@ -214,8 +244,8 @@ def test_a_live_drawing_is_never_waited_for(report):
     from terminal.ui.ahead import Ahead
     ahead = Ahead('builtins', 'dict', waits=False)
     try:
-        card, got, began = ahead.name, [], time.monotonic()
-        while (not got or got[-1] is None) and time.monotonic() - began < 30.0:
+        card, got, began, bound = ahead.name, [], time.monotonic(), bounded(DRAWN_S)
+        while (not got or got[-1] is None) and time.monotonic() - began < bound:
             got.append(ahead.drawn(k=len(got)))
         behind = ahead.behind
         after = ahead.drawn(k=len(got))
@@ -224,101 +254,9 @@ def test_a_live_drawing_is_never_waited_for(report):
     report.check('none before the first, then the first asked, as many calls behind as were made since',
                  got[0] is None and got[-1] == {'k': 0} and behind == len(got) - 1
                  and after in ({'k': 0}, {'k': len(got) - 1}),
-                 '%d calls, behind %d, then %r (%s)' % (len(got), behind, after, card))
-
-
-def test_a_drawing_whose_worker_ends_is_told_at_once(report):
-    """`Ahead`: a drawing waited for while its worker runs, and a worker that ended without a word told at
-    once with its exit code - a dead one was waited out for a fixed bound and said as silence."""
-    from terminal.ui.ahead import Ahead
-    ahead = Ahead('os', '_exit')
-    try:
-        ahead.drawn(7)
-        said = 'drawn'
-    except RuntimeError as e:
-        said = str(e)
-    finally:
-        ahead.close()
-    report.check('the worker ended on its drawing: said so with its exit code', 'ended, exit 7' in said, said)
-    from terminal.ui import ahead as ahead_mod
-    closed = []
-    dead = type('D', (), {'alive': lambda self: False, 'close': lambda self: closed.append(1)})()
-    key = ('builtins', 'dict')
-    ahead_mod.KEPT[key] = dead
-    ok_keep = False
-    try:
-        ahead_mod.keep(*key)
-        got_w = ahead_mod.take(*key)
-        try:
-            ok_keep = closed == [1] and got_w.alive()
-        finally:
-            got_w.close()
-    finally:
-        old = ahead_mod.KEPT.pop(key, None)
-        if old is not None and old is not dead:
-            old.close()
-    report.check('ahead.keep closes a dead worker before replacing', ok_keep, closed)
-    from rich.color import Color
-    from terminal.ui import marquee
-    was_styles = dict(marquee.STYLES)
-    try:
-        marquee.STYLES.clear()
-        for k in range(marquee.SGR_KEPT + 100):
-            marquee.style_of(Color.from_rgb(k & 255, (k >> 8) & 255, (k >> 16) & 255), None)
-        capped = len(marquee.STYLES) <= marquee.SGR_KEPT
-    finally:
-        marquee.STYLES.clear()
-        marquee.STYLES.update(was_styles)
-    report.check('marquee.style_of bounds _STYLES at SGR_KEPT across distinct RGB colours',
-                 capped, len(marquee.STYLES))
-    from coaxial.graphics import crew as crew_mod
-    ev = []
-
-    class _FakeProc:
-        def join(self, timeout=None):
-            ev.append('join')
-
-        def is_alive(self):
-            return True
-
-        def terminate(self):
-            ev.append('term')
-
-        def close(self):
-            ev.append('close')
-
-    class _FakeConn:
-        def send(self, _x):
-            pass
-
-        def close(self):
-            ev.append('conn')
-
-    fake_crew = crew_mod.Crew.__new__(crew_mod.Crew)
-    fake_crew.conns, fake_crew.procs = [_FakeConn()], [_FakeProc()]
-    fake_crew.close()
-    report.check('Crew.close joins and closes terminated workers and closes pipes',
-                 ev == ['join', 'term', 'join', 'close', 'conn'], ev)
-    from machine.process import apart as apart_mod
-    q_extra = apart_mod.CONTEXT.Queue()
-    ap_failed = False
-    try:
-        apart_mod.Apart(lambda *_a: None, kept=(q_extra,))
-    except Exception:
-        ap_failed = True
-    q_closed = False
-    try:
-        q_extra.put_nowait(1)
-    except ValueError:
-        q_closed = True
-    ah_failed = False
-    try:
-        ahead_mod.Ahead('builtins', lambda *_a: None)
-    except Exception:
-        ah_failed = True
-    report.check('Apart and Ahead close IPC queues when child spawn fails',
-                 ap_failed and q_closed and ah_failed, (ap_failed, q_closed, ah_failed))
-
+                 '%d calls in %.1f s%s, behind %d, then %r (%s)'
+                 % (len(got), time.monotonic() - began, ' - none drawn in the %.0f s waited' % bound
+                    if got[-1] is None else '', behind, after, card))
 
 
 def test_a_wing_flapping_past_a_frame_is_not_smeared(report):
@@ -382,16 +320,19 @@ def test_a_flight_still_linking_is_waited_for(report):
     """`Flying.first` waits while the flight says its linking's steps and calls a silence of `wait_s` a stall: a
     total cap of 120 s cut Renode's loaded starts still under way (20.8 s from its start to its board on the bus
     under two busy processes a core, more beside a relay's jobs)."""
-    import time
+    from coaxial.comm.hostclock import Told
     from terminal.views.quad import flying
 
     class Linking(flying.Flying):
-        """A flight saying a step each 0.05 s for `steps`, then its first state - or nothing more, `silent`."""
-        def __init__(self, steps, silent=False):    # no process: what `first` reads, laid in place
-            self.begun, self.steps, self.silent = time.monotonic(), steps, silent
+        """A flight saying a step each 0.05 s of `clock`'s for `steps`, then its first state - or nothing more,
+        `silent`: on a stand-in's told seconds (`Told`), as `first` waits on them - on the wall's a loaded host's
+        stall between two looks read as the flight's silence."""
+        def __init__(self, steps, clock, silent=False):    # no process: what `first` reads, laid in place
+            self.clock, self.steps, self.silent = clock, steps, silent
+            self.begun = clock.perf()
 
         def said(self, told=None):
-            k = int((time.monotonic() - self.begun) / 0.05)
+            k = int((self.clock.perf() - self.begun) / 0.05)
             if k < self.steps:
                 if told is not None:
                     told(k / self.steps, 'STEP %d' % k)
@@ -400,9 +341,13 @@ def test_a_flight_still_linking_is_waited_for(report):
 
         def alive(self):
             return True
-    got = Linking(10).first(wait_s=0.2)
+    linking, silent = Told(lambda _s: None), Told(lambda _s: None)
     try:
-        Linking(2, silent=True).first(wait_s=0.2)
+        got = Linking(10, linking).first(wait_s=0.2, clock=linking)
+    except RuntimeError as e:
+        got = str(e)
+    try:
+        Linking(2, silent, silent=True).first(wait_s=0.2, clock=silent)
         stalled = None
     except RuntimeError as e:
         stalled = str(e)
@@ -438,14 +383,16 @@ def test_boards_armed_side_by_side_wait_for_those_armed(report):
     worker = threading.Thread(target=lambda: got.append(armed.armed(Stub, [Rig(1), Rig(1), Rig(2)], ['m', 'm'], True,
                                                                      lambda _k, _n: None)), daemon=True)
     worker.start()
-    worker.join(10.0)
+    bound = bounded(ARMED_S)
+    worker.join(bound)
     try:
         flying.Flight(helicopter, flown, 2)
         refused = ''
     except ValueError as e:
         refused = str(e)
     report.check('three boards on two drives arm two, none held; two on the helicopter refused by name',
-                 not worker.is_alive() and got and len(got[0][0]) == 2 and 'MAIN' in refused, (got, refused))
+                 not worker.is_alive() and got and len(got[0][0]) == 2 and 'MAIN' in refused,
+                 (got, refused) + (('held past the %.0f s waited' % bound,) if worker.is_alive() else ()))
 
 
 ROSTER = (test_the_flight_apart_keeps_to_what_is_shown, test_the_page_plays_it_back_never_ahead,

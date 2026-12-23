@@ -14,6 +14,7 @@ TESTS = (
     ('host/tests/ground_kit.py',               (GROUNDWORK, BEDSIDE)),
     ('host/tests/atlas_kit.py',                (VIEWS_ATLAS,)),
     ('host/tests/sleepers_kit.py',             (VIEWS_JITTER, VIEWS_FLYING)),
+    ('host/tests/views_flying_ends_kit.py',    (VIEWS_FLYING,)),
     ('host/tests/views_face_round_kit.py',     (VIEWS_FACE,)),
     ('host/tests/controller_kit.py',           (CONTROLLER,)),
     ('host/tests/controller_machine_kit.py',   (CONTROLLER,)),
