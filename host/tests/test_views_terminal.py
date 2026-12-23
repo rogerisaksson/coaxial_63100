@@ -3,13 +3,24 @@ import atexit
 import sys
 
 from tools.dev.focus import chosen
-from tools.dev.job_limit import watchdog
+from tools.dev.job_limit import bounded, watchdog
+from views_terminal_stand_kit import test_the_stand_shows_its_acts
 from views_kit import Report
+
+#: A page's draws (`test_the_screen_keeps_its_own_rate`): at its data's 2.5 Hz, six of them - five stretches between
+#: two, each a page shown again on UI beats; the stretch the host left alone held to them as stated, as a step's
+#: typical call is its batches' least (`timed_kit`). One stretch of the wall's read a loaded host's late wakes.
+DRAWN_HZ, DRAWS = 2.5, 6
+#: A stalled draw (`test_a_stalled_frame_leaves_its_stack`): how long it stands, s, three of the 0.2 s STALL_S held to
+#: there; how long by hand it stands on till its stack is in the stall log, s - in a relay's job what is left of its
+#: limit (`job_limit.bounded`): the watchdog's thread a loaded host's to wake.
+STOOD_S, NAMED_S = 0.6, 5.0
 
 
 def test_the_screen_keeps_its_own_rate(report):
     """A page drawing at 2.5 Hz - its data's rate - is shown again at UI_HZ between
-    draws, so what moves with the clock never waits on the data."""
+    draws, so what moves with the clock never waits on the data: where the host left it alone, the
+    most of its stretches between two draws."""
     import io
     from rich.console import Console
     from rich.live import Live
@@ -28,14 +39,14 @@ def test_the_screen_keeps_its_own_rate(report):
         return drawn[-1]
     Live.update = counted
     try:
-        screen.run_view(Console(file=io.StringIO()), False, 0.4, 2, draw,
+        screen.run_view(Console(file=io.StringIO()), False, 1.0 / DRAWN_HZ, DRAWS, draw,
                         scroll_keys=False)
     finally:
         Live.update = real
-    again = sum(1 for r in shown if r is drawn[0])
+    again = [sum(1 for r in shown if r is each) for each in drawn[:-1]]
     report.check('between two draws the frame is shown again at UI_HZ',
-                 len(drawn) == 2 and again >= 0.4 * screen.UI_HZ - 2,
-                 '%d draws, the first shown %d times' % (len(drawn), again))
+                 len(drawn) == DRAWS and max(again, default=0) >= screen.UI_HZ / DRAWN_HZ - 2,
+                 '%d draws, each but the last shown %s times till the next' % (len(drawn), again))
 
 
 def test_a_stalled_frame_leaves_its_stack(report):
@@ -51,10 +62,20 @@ def test_a_stalled_frame_leaves_its_stack(report):
     with tempfile.TemporaryDirectory() as tmp:
         log = os.path.join(tmp, 'stalls.txt')
 
+        def logged():
+            try:
+                with open(log, encoding='utf-8') as f:
+                    return f.read()
+            except OSError:
+                return ''
+
         def stalled_draw():
             drawn.append(len(drawn))
-            if len(drawn) == 2:
-                time.sleep(0.6)
+            if len(drawn) == 2:     # stood past STALL_S, and on till its stack is in the log where the host is late
+                time.sleep(STOOD_S)
+                until = time.monotonic() + bounded(NAMED_S)
+                while 'stalled_draw' not in logged() and time.monotonic() < until:
+                    time.sleep(0.01)
             return 'frame %d' % len(drawn)
         screen.STALL_S, screen.STALL_LOG = 0.2, log
         try:
@@ -362,65 +383,6 @@ def test_the_attitude_caps_its_frame_rate(report):
                  '%.4f s' % view.period_of(20.0))
     report.check('and nothing slower than one frame every two seconds',
                  view.period_of(0.0) == 2.0, '%.4f s' % view.period_of(0.0))
-
-
-def test_the_stand_shows_its_acts(report):
-    """The front page's stand through its cycle, its three pictures stood in for: the board,
-    the robot, the quad and the board again, each torn into the next about its turn - and the board
-    alone where no card lights the others. Then the quad as the stand draws it."""
-    import time
-    from terminal import stand
-    was = dict(stand.STAGE), stand.draw, stand.robot, stand.quad, stand.time
-    clock = {'now': 1000.0}
-
-    class Clock:
-        monotonic = staticmethod(lambda: clock['now'])
-
-    def picture(letter):
-        return lambda _view, width, height: '\n'.join([letter * width] * height)
-    stand.draw, stand.robot, stand.quad = picture('B'), picture('H'), picture('Q')
-    stand.time = Clock
-    view = {'opened': 1000.0}
-    cycle = stand.BOARD_S + stand.ROBOT_S + stand.QUAD_S
-
-    def at(seconds):
-        clock['now'] = 1000.0 + seconds
-        return set(stand.turntable(view, 20, 6)) - set('\n')
-    try:
-        stand.STAGE.update(ready=True, lit=object())
-        got = [at(1.0), at(stand.BOARD_S + 2.0), at(stand.BOARD_S + stand.ROBOT_S + 2.0),
-               at(cycle + 2.0)]
-        report.check('the stand: the board, the robot, the quad and the board again',
-                     got == [{'B'}, {'H'}, {'Q'}, {'B'}], str(got))
-        torn = [at(stand.BOARD_S), at(stand.BOARD_S + stand.ROBOT_S), at(cycle)]
-        report.check('the stand: each torn into the next about its turn',
-                     all(pair <= mix for pair, mix in zip(({'B', 'H'}, {'H', 'Q'}, {'Q', 'B'}),
-                                                          torn)), str([sorted(m)[:6] for m in torn]))
-        stand.STAGE.update(lit=None)
-        alone = [at(stand.BOARD_S + 2.0), at(stand.BOARD_S + stand.ROBOT_S + 2.0)]
-        report.check('the stand: the board alone where no card lights the others',
-                     alone == [{'B'}, {'B'}], str(alone))
-    finally:
-        stand.draw, stand.robot, stand.quad, stand.time = was[1:]
-        stand.STAGE.clear()
-        stand.STAGE.update(was[0])
-    # On the CPU where no card answers: its dots, as the QUAD page draws them.
-    from coaxial.graphics import card, gpu
-    found = card.adapter()
-    lr = gpu.LitRaster(found=found) if found is not None else None
-    stand.STAGE['lit'] = lr
-    try:
-        art = stand.quad({'opened': time.monotonic() - cycle + 1.0, 'spun': 1.0}, 52, 18)
-    finally:
-        if lr is not None:
-            lr.close()
-        stand.STAGE.clear()
-        stand.STAGE.update(was[0])
-    lines = art.split('\n')
-    report.check('the stand: the quad drawn alone, 52 x 18 cells of it',
-                 len(lines) == 18 and sum(0x2800 < ord(c) <= 0x28FF for c in art) >= 60,
-                 '%d lines, %d braille cells' % (len(lines),
-                                                sum(0x2800 < ord(c) <= 0x28FF for c in art)))
 
 
 def test_the_thermal_page_arms_with_the_break_in(report):
