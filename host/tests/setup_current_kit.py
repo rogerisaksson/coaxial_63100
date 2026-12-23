@@ -150,23 +150,38 @@ def test_a_module_that_does_not_import_is_named(report):
         'none': "no_such_module_anywhere fails to import: No module named 'no_such_module_anywhere'"}, told)
 
 
-def test_setup_lays_anew_a_module_that_does_not_import(report):
-    """`packages.broken` and the requirements' step: each module the terminal imports asked in a python apart - one
-    that raises named with why, one not installed not asked -; one that does not import is what is missing, laid anew
-    at the lock's version (tools/dev/environment.py again); here every one of the terminal's imports."""
-    with tempfile.TemporaryDirectory() as folder:
-        os.makedirs(os.path.join(folder, 'brokenmod'))
-        with open(os.path.join(folder, 'brokenmod', '__init__.py'), 'w', encoding='utf-8') as f:
-            f.write(BROKEN['brokenmod'] + '\n')
-        run = subprocess.run([sys.executable, '-X', 'utf8', '-c', packages.IMPORTS, 'brokenmod', 'json'],
-                             capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=folder), check=False)
-    report.check('a module that raises said with why, a whole one not', run.stdout.splitlines() == [
-        json.dumps(['brokenmod', 'no core of its own here'])], run.stdout + run.stderr)
-    report.check('a module not installed is not asked, and here every one the terminal imports does',
-                 packages.broken(('no_such_module_anywhere',)) == {} and packages.broken() == {})
+#: A distribution of the kit's own, as pip lays one: its module's files and their bytes, its metadata.
+LAID_FILES = {'fakepkg/__init__.py': b'from fakepkg import part\n', 'fakepkg/part.py': b'PART = 1\n'}
+METADATA = 'Metadata-Version: 2.1\nName: fake-dist\nVersion: 1.0\n'
+
+
+def _laid(folder):
+    """The kit's distribution laid in `folder`, its record naming each file and its size - compiled bytecode too, never
+    laid -: the path of a lock that pins it."""
+    info = os.path.join(folder, 'fake_dist-1.0.dist-info')
+    os.makedirs(info)
+    os.makedirs(os.path.join(folder, 'fakepkg'))
+    for name, data in LAID_FILES.items():
+        with open(os.path.join(folder, *name.split('/')), 'wb') as f:
+            f.write(data)
+    with open(os.path.join(info, 'METADATA'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(METADATA)
+    with open(os.path.join(info, 'RECORD'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(''.join('%s,,%d\n' % (name, len(data)) for name, data in LAID_FILES.items()))
+        f.write('fakepkg/__pycache__/part.cpython-314.pyc,,9\nfake_dist-1.0.dist-info/METADATA,,\n'
+                'fake_dist-1.0.dist-info/RECORD,,\n')
+    lock = os.path.join(folder, 'constraints.txt')
+    with open(lock, 'w', encoding='utf-8') as f:
+        f.write('fake-dist==1.0\nno-such-distribution==1.0\n')
+    return lock
+
+
+def _requirement_row(broke):
+    """(whether the requirements stand, what the row said, what is left to do) of the requirements' step looking, the
+    lock's pins all held and `broke` what `packages.broken` says."""
     was = packages.broken, packages._lacks
     told = io.StringIO()
-    packages.broken = lambda names=current.NEEDS: {'rich': "rich does not import: No module named 'rich.console'"}
+    packages.broken = lambda constraints=None: dict(broke)
     packages._lacks = lambda file, pinned=False: ''
     try:
         laid = said.Report(check=True)
@@ -174,9 +189,36 @@ def test_setup_lays_anew_a_module_that_does_not_import(report):
             stands = packages.requirements(laid)
     finally:
         packages.broken, packages._lacks = was
-    report.check("not importing: missing with why, and laid anew by hand at the lock's version", not stands
-                 and "rich does not import: No module named 'rich.console'" in told.getvalue() and laid.todo == [
-                     'python -m pip install --force-reinstall --no-deps -c host/constraints.txt rich'], laid.todo)
+    return stands, told.getvalue(), laid.todo
+
+
+def test_setup_lays_anew_a_module_that_does_not_import(report):
+    """`packages.broken` and the requirements' step: each distribution the lock pins held to its own record - whole
+    as laid; a file of it gone, or of another size, named; its bytecode, and a distribution not here, never -; one that
+    is not as recorded is what is missing, laid anew at the lock's version (tools/dev/environment.py again)."""
+    with tempfile.TemporaryDirectory() as folder:
+        lock = _laid(folder)
+        sys.path.insert(0, folder)
+        importlib.invalidate_caches()
+        try:
+            whole = packages.broken(lock)
+            os.remove(os.path.join(folder, 'fakepkg', 'part.py'))
+            gone = packages.broken(lock)
+            with open(os.path.join(folder, 'fakepkg', '__init__.py'), 'ab') as f:
+                f.write(b'# grown\n')
+            grown = packages.broken(lock)
+        finally:
+            sys.path.remove(folder)
+            importlib.invalidate_caches()
+    report.check('whole as recorded: nothing; its bytecode never laid, and a distribution not here, not asked',
+                 whole == {}, whole)
+    report.check('a file gone, then another of another size: each named', (gone, grown) == (
+        {'fake-dist': 'fake-dist: fakepkg/part.py gone'}, {'fake-dist': 'fake-dist: fakepkg/__init__.py another size'}),
+                 (gone, grown))
+    stands, row, todo = _requirement_row({'rich': 'rich: rich/console.py gone'})
+    report.check("not as recorded: missing with what is gone, and laid anew by hand at the lock's version",
+                 not stands and 'rich: rich/console.py gone' in row and todo == [
+                     'python -m pip install --force-reinstall --no-deps -c host/constraints.txt rich'], (row, todo))
 
 
 def _terminal(folder, **env):

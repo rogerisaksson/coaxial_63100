@@ -125,10 +125,11 @@ tools/render/       the renderer held to the exporter (demo, oracle,
   lock, host's own install, a bundle off its pin -, Enter's pick, beside the
   terminal as it is. A module installed here that fails to import as the
   terminal opens is named with why, and the same question follows
-  (`terminal/__main__.py`): setup's packages step asks each module the
-  terminal imports in a python apart and lays anew, at the lock's version, a
-  distribution whose module does not - pip's look reads its metadata, not its
-  files (`tools/setup/packages.py` broken). With no one there a line says
+  (`terminal/__main__.py`): setup's packages step holds each distribution the
+  lock pins to its own record of its files and lays anew, at the lock's
+  version, one whose files went from under its metadata - `import rich` whole
+  and `rich.console` gone, which pip's look does not see
+  (`tools/setup/packages.py` broken). With no one there a line says
   what is behind and what to run, and the terminal opens where it does as it
   is. The host's C cores are no input: each library is kept by its sources'
   bytes, and the boot screen builds one that is not current.

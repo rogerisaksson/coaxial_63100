@@ -35,10 +35,10 @@ and answer the one question it asks:
 On a new machine the question is INSTALL: Enter lays what the terminal runs
 on and opens the front page. After a pull that moves what setup laid - the
 lock, the toolchain's pins, another Python - or where a module fails to
-import, the question is UPDATE, what is behind named: Enter lays it again, L
-opens the terminal as it is. With no one there, as in a job, nothing waits: a
-line says what to run. Setup by hand, and how the launcher knows what is
-behind: [docs/architecture/views.md](docs/architecture/views.md).
+import, the question is UPDATE, what is behind named: Enter lays it again; L
+opens the terminal as laid, where it opens so. With no one there, as in a job,
+nothing waits: a line says what to run. Setup by hand, and how the launcher
+knows what is behind: [docs/architecture/views.md](docs/architecture/views.md).
 
 **Platforms.** Setup goes from a clone to the front page, green, on Linux
 x86-64 and arm64, macOS arm64 and x86-64, Windows x86-64 and arm64 (the

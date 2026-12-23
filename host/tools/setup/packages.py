@@ -1,26 +1,25 @@
 """The Python packages a new machine takes, as the lock pins them; host itself; the kernel.
 
 Asked of this interpreter's own metadata (tools/dev/depends.py) and laid by the recipe CI's environment is laid by
-(tools/dev/environment.py), on the python that runs this: .venv's on Linux and macOS, the user's on Windows. A module
-the terminal imports is asked to import too, in a python apart: a distribution whose files went from under its
-metadata stands to pip's look, and is laid anew.
+(tools/dev/environment.py), on the python that runs this: .venv's on Linux and macOS, the user's on Windows. Each
+distribution the lock pins is held to its own record of its files too: one whose files went from under its metadata
+stands to pip's look - a module of it gone, `import rich` whole and `rich.console` not -, and is laid anew.
 """
+import csv
 import fnmatch
 import glob
 import importlib
 import importlib.metadata as metadata
 import importlib.util
-import json
 import os
 import shutil
-import sys
 import tomllib
 
 from tools import HOST
 from tools.dev import depends
 from tools.dev.environment import LOCK, PYPROJECT, REQUIREMENTS, lock
+from tools.render.sourced import COMPILED
 from tools.setup import opengl, ran, said
-from tools.setup.current import NEEDS
 
 #: The recipe both setups lay by; host/ as its distribution is named.
 LAID, OWN = os.path.join('tools', 'dev', 'environment.py'), 'coaxial63100'
@@ -39,14 +38,9 @@ WORDS = tuple(word for _file, word, _what in SETS if word)
 CARD, DRIVER = 'requirements-gpu.txt', 'nvidia-smi'
 #: The notebooks' kernel, registered on this python (host/tools/notebooks/make_notebooks.py).
 KERNEL = ('-m', 'tools.notebooks.make_notebooks', '--kernel')
-#: A python asked to import each module named after the script, saying of one that does not its name and why, a JSON
-#: line each - apart, as a module half imported stays so in the python that tried it.
-IMPORTS = ('import importlib, json, sys\n'
-           'for name in sys.argv[1:]:\n'
-           '    try:\n'
-           '        importlib.import_module(name)\n'
-           '    except Exception as fault:\n'
-           '        print(json.dumps([name, str(fault) or type(fault).__name__]))\n')
+#: What a distribution's record names that Python lays again by itself: compiled bytecode, by its suffix - and all in
+#: COMPILED, the folder of the modules' compiled copies.
+BYTECODE = '.pyc'
 
 
 def _pip(file):
@@ -61,19 +55,39 @@ def _lacks(file, pinned=False):
     return ','.join(depends.unpinned(path, lock()) if pinned else depends.absent(path))
 
 
-def broken(names=NEEDS):
-    """{distribution: why} of the modules `names` - the terminal's - found here that do not import, asked of a python
-    apart: a distribution whose files went from under its metadata."""
-    found = [name for name in names if importlib.util.find_spec(name) is not None]
-    words = ran.asked([sys.executable, '-X', 'utf8', '-c', IMPORTS, *found], cwd=HOST)[1] if found else ''
-    made, told = metadata.packages_distributions(), {}
-    for line in words.splitlines():
+def _recorded(found):
+    """[(path, size or None)] of each file the distribution `found` records it laid (pip's RECORD), as written: importlib
+    leaves those that are gone out of `files`, and a gone one is what is asked of here."""
+    text = found.read_text('RECORD') or ''
+    return [(row[0], int(row[2]) if len(row) > 2 and row[2].isdigit() else None) for row in csv.reader(text.splitlines())
+            if row]
+
+
+def _off(found, path, size):
+    """What is wrong of the file `path` that the distribution `found` records at `size`: 'gone', 'another size', or ''
+    where it is as recorded - compiled bytecode always, Python lays it again."""
+    if path.endswith(BYTECODE) or COMPILED in path.split('/'):
+        return ''
+    try:
+        held = os.stat(found.locate_file(path)).st_size
+    except OSError:
+        return 'gone'
+    return 'another size' if size is not None and held != size else ''
+
+
+def broken(constraints=None):
+    """{distribution: why} of each distribution the lock `constraints` pins (this machine's, unsaid) that is installed
+    here and whose files are not as its record says (pip's RECORD): a file of it gone or of another size - its metadata
+    stands, pip's look is satisfied, and a module of it does not import."""
+    told = {}
+    for dist, _extras, _spec in depends.asked(constraints or lock()):
         try:
-            name, why = json.loads(line)
-        except (ValueError, TypeError):                 # a module's own words as it imports
+            found = metadata.distribution(dist)
+        except metadata.PackageNotFoundError:
             continue
-        for dist in made.get(name, [name]):
-            told[dist] = '%s does not import: %s' % (name, why)
+        off = next(((path, why) for path, size in _recorded(found) for why in [_off(found, path, size)] if why), None)
+        if off is not None:
+            told[dist] = '%s: %s %s' % (dist, *off)
     return told
 
 
@@ -83,8 +97,8 @@ def _again(names):
 
 
 def requirements(report):
-    """host/requirements.txt at the lock's versions, each module the terminal imports importing (`broken`): whether all
-    of it is here, laid where it was not - a distribution whose module does not import laid anew."""
+    """host/requirements.txt at the lock's versions, each distribution as its record says (`broken`): whether all of it
+    is here, laid where it was not - a distribution whose files went from under its metadata laid anew."""
     lacks, broke = _lacks(REQUIREMENTS, pinned=True), broken()
     if not lacks and not broke:
         report.row(said.OK, 'requirements', 'all present')
