@@ -411,6 +411,9 @@ def test_sensor_fields_ride_the_record(report):
         d.hold()
         daq.start()
         time.sleep(0.8)
+        # Read once the reader has taken the records of the time waited (`_taken`): at once, a starved reader holds
+        # the first few, the rotor barely turned in them.
+        taken = _taken(daq, bounded(TAKEN_S))
         recs = list(daq.read(-1))
         daq.stop()
         d.off()
@@ -419,7 +422,8 @@ def test_sensor_fields_ride_the_record(report):
                      len(r.sensors['shaft angle']) == 4, r.sensors)
         vals = [rec.sensors['shaft angle'][0] & 0x0FFF for rec in recs]
         report.check('and the shaft in the stream is the rotor turning',
-                     max(vals) - min(vals) > 500, (min(vals), max(vals)))
+                     max(vals) - min(vals) > 500, (min(vals), max(vals), '%d records, a block after the wait %s'
+                                                   % (len(recs), 'taken' if taken else 'not taken')))
         frame = daq.frame(recs, scaled=True)
         report.check('the frame scales it to degrees beside the amps',
                      'shaft angle (deg)' in frame
