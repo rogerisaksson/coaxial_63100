@@ -17,7 +17,8 @@ file on a seed disc (tools/dev/guest_windows.py); that machine is kept under --k
 past an evaluation's days, and a run boots a leaf of it that is thrown away. The installer's machine is laid there
 under another name till whole: a run stopped as the machine lays - the desk's machine restarted - leaves it, and the
 next run of that definition boots it again on the same discs, its firmware going on from where the installer stood,
-till its ssh answers; one that never answers within LAY_S is laid anew. What is fetched is kept there too and
+till its ssh answers; one that never answers within LAY_S is laid anew. A guest whose licence, by its own words,
+ends within the run and its hold is not run. What is fetched is kept there too and
 held to its sum each time it is used (tools/dev/guest_kept.py). A guest of the machine's own processor runs on the
 machine's virtualisation, KVM, at about the machine's pace, and is refused where there is none: GitHub's arm64
 runners show no /dev/kvm (ubuntu-24.04-arm, asked there). A row that says so is emulated instead, on any machine
@@ -342,6 +343,8 @@ def tried(args, kept):
         reach = Reach(WAYS[row.system], row.who, key, at, pace)
         if not answers(run, reach, UP_S * pace):
             return unanswered(args, row, image, UP_S * pace)
+        if not guest_windows.licensed(args.guest, reach, asked, ANSWER_S * pace, args.within + args.hold):
+            return 1
         code = ran(args, row, reach, os.path.join(args.kept or kept, IMAGES))
         if args.hold:
             print('guest: up for %d s more: ssh -i %s -p %d %s@%s' % (args.hold, key, at, row.who, LOOPBACK), flush=True)

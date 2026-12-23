@@ -18,7 +18,7 @@ from contextlib import redirect_stdout
 
 from setup_fetch_kit import (test_a_python_is_fetched_under_the_shells_own_panel, test_a_server_windows_has_not_met_is_asked_by_windows_first,
                              test_the_python_setup_fetches_is_one_ci_runs)
-from setup_guest_kit import (test_a_guest_is_a_row_whole, test_a_guest_s_words_follow_its_row,
+from setup_guest_kit import (test_a_guest_is_a_row_whole, test_a_guest_s_words_follow_its_row, test_a_licence_is_read_from_the_guest,
                              test_a_key_is_given_as_the_firmware_starts_a_disc, test_an_installer_is_answered_whole,
                              test_each_system_is_driven_its_own_way, test_the_desk_books_a_guest_and_runs_it_as_a_runner_does,
                              test_what_is_fetched_is_held_to_its_sum)
@@ -278,7 +278,8 @@ ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_r
           test_the_page_answers_as_a_person_types, test_no_one_there_is_told_what_to_run,
           test_a_run_of_new_machines_takes_those_asked,
           test_a_guest_is_a_row_whole, test_a_guest_s_words_follow_its_row, test_a_key_is_given_as_the_firmware_starts_a_disc,
-          test_an_installer_is_answered_whole, test_each_system_is_driven_its_own_way, test_what_is_fetched_is_held_to_its_sum,
+          test_an_installer_is_answered_whole, test_a_licence_is_read_from_the_guest,
+          test_each_system_is_driven_its_own_way, test_what_is_fetched_is_held_to_its_sum,
           test_the_desk_books_a_guest_and_runs_it_as_a_runner_does,
           test_a_drawing_s_pieces_side_by_side, test_a_library_is_compiled_a_source_at_a_time,
           test_a_drawing_is_kept_by_what_it_read, test_a_kept_library_tells_what_its_build_warned)
