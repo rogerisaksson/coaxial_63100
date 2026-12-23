@@ -9,11 +9,16 @@ import tempfile
 import time
 
 from tools.dev.focus import chosen
+from tools.dev.job_limit import bounded
 from views_kit import Report
 
 #: The robot's marks, s after the gate is armed: a trigger, one held off in its window, one re-armed, one past
 #: the count.
 MARKS = (1.0, 1.3, 2.5, 3.9)
+#: How long a client's socket reads and its gate's command is waited for, s; a gate's last notice; a daemon's gate
+#: written, its notices, its end; the writers of ended recordings gone - each by hand, in a relay's job what is left
+#: of its limit (`job_limit.bounded`), a daemon's passed down to it.
+READ_S, ASKED_S, GATED_S, DAEMON_S, NOTICES_S, ENDED_S, LET_GO_S = 30.0, 10.0, 60.0, 60.0, 300.0, 30.0, 30.0
 
 
 def _harnessed(s):
@@ -172,11 +177,11 @@ def test_each_gated_section_is_the_robots_passes_own(report):
                     "    st['done'].update(due)\n    return [{'event': 'mark', 'at': at, 'capture': True} for at in due]\n"
                     % [t_arm + m for m in MARKS])
         server = introspect.attach(s, 0)
-        sock = socket.create_connection(('127.0.0.1', int(server.server_address[1])), timeout=30.0)
+        sock = socket.create_connection(('127.0.0.1', int(server.server_address[1])), timeout=bounded(READ_S))
         try:
             sock.sendall(json.dumps({'gate': {'tag': 'harnessed', 'count': 2, 'folder': folder}}).encode() + b'\n')
-            t0 = time.monotonic()
-            while server.commands.empty() and time.monotonic() - t0 < 10.0:
+            t0, asked_s = time.monotonic(), bounded(ASKED_S)
+            while server.commands.empty() and time.monotonic() - t0 < asked_s:
                 time.sleep(0.01)
             worker.stepped(s)
             worker.apply(s, {'say': 'lie_floor'})
@@ -185,8 +190,8 @@ def test_each_gated_section_is_the_robots_passes_own(report):
                 if k == int(2.0 / worker.DT):
                     worker.apply(s, {})
             with sock.makefile('rb') as f:
-                told, t0 = [], time.monotonic()
-                while not any(e['event'] == 'gated' and not e['armed'] for e in told) and time.monotonic() - t0 < 60.0:
+                told, t0, gated_s = [], time.monotonic(), bounded(GATED_S)
+                while not any(e['event'] == 'gated' and not e['armed'] for e in told) and time.monotonic() - t0 < gated_s:
                     rec = json.loads(f.readline())
                     told.extend([rec] if 'event' in rec else [])
         finally:
@@ -209,9 +214,9 @@ def test_each_gated_section_is_the_robots_passes_own(report):
     os.remove(path)
 
 
-def _in_a_daemon(out):
+def _in_a_daemon(out, wait_s):
     """The robot's session in a daemon process, as its page's worker runs it: a gate armed,
-    fired and its window written - its notices put on `out`."""
+    fired and its window written - its notices put on `out`, `wait_s` at the most for its gate's."""
     from machine.rig import gate
     from machine.process import worker
     s = worker.session()
@@ -223,7 +228,7 @@ def _in_a_daemon(out):
         scope.fired(key, [{'t': float(s['g']['t']), 'analyzer': 'test', 'event': 'mark', 'capture': True}] if k == 200 else [])
         scope.closed(s)
     t0 = time.monotonic()
-    while not any(n['event'] == 'gated' for n in told) and time.monotonic() - t0 < 60.0:
+    while not any(n['event'] == 'gated' for n in told) and time.monotonic() - t0 < wait_s:
         time.sleep(0.05)
     out.put(told)
 
@@ -232,16 +237,21 @@ def test_a_gate_writes_from_a_daemon(report):
     """A gate fired in a daemon process - the robot's page's worker is one, and may start no multiprocessing
     child - written by its writer all the same."""
     import multiprocessing
+    import queue
     ctx = multiprocessing.get_context('spawn')
     out = ctx.Queue()
-    p = ctx.Process(target=_in_a_daemon, args=(out,), daemon=True)
+    p = ctx.Process(target=_in_a_daemon, args=(out, bounded(DAEMON_S)), daemon=True)
     p.start()
-    told = out.get(timeout=300.0)
-    p.join(30.0)
+    notices_s, told = bounded(NOTICES_S), None
+    try:
+        told = out.get(timeout=notices_s)
+    except queue.Empty:
+        told = []
+    p.join(bounded(ENDED_S))
     gated = [n for n in told if n['event'] == 'gated']
     report.check('written from a daemon process: its gate and its records told',
                  len(gated) == 1 and gated[0]['records'] > 0 and os.path.exists(gated[0]['file']),
-                 [(n['event'], n.get('records')) for n in told])
+                 [(n['event'], n.get('records')) for n in told] or 'no notices in %.0f s' % notices_s)
     for n in gated:
         os.remove(n['file'])
 
@@ -272,13 +282,13 @@ def test_a_recording_ended_lets_its_writer_go(report):
             for _ in range(60):
                 worker.stepped(s)
             worker.apply(s, {'record': None})
-        t0 = time.monotonic()
-        while len(_writers(me)) > ran and time.monotonic() - t0 < 30.0:
+        t0, let_go_s = time.monotonic(), bounded(LET_GO_S)
+        while len(_writers(me)) > ran and time.monotonic() - t0 < let_go_s:
             time.sleep(0.05)
         sizes = [os.path.getsize(os.path.join(folder, name)) for name in sorted(os.listdir(folder))]
         report.check('three recordings written, each ended let go: its hook off the robot\'s passes, its writer ended',
                      len(sizes) == 3 and all(sizes) and len(s['each']) == hooks and len(_writers(me)) == ran,
-                     (sizes, len(s['each']) - hooks, len(_writers(me)) - ran))
+                     (sizes, len(s['each']) - hooks, len(_writers(me)) - ran, 'waited %.0f s at the most' % let_go_s))
 
 
 ROSTER = (test_each_gated_section_is_the_robots_passes_own, test_a_gate_writes_from_a_daemon,
