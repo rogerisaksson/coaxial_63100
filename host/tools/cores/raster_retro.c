@@ -304,12 +304,12 @@ void rs_crt_degauss_grid(int height, int width, double u, double env, double bro
       const double yc = (ny * 2.0) - 1.0;
       const double pinch_f = (pinch_base * (RR_PINCH_MID + ((RR_PINCH_EDGE * yc) * yc))) +
                              (((hum_w > RR_CREST_HUM) && (brownout > RR_CREST_BROWN)) ? RR_CREST_CELLS : 0.0);
-      const int    ip = (int)rr_clamp(pinch_f + RR_PINCH_UP, -1.0, 4.0);
-      pinch_cols[r] = (uint8_t)((ip < 0) ? 0 : ((ip > 3) ? 3 : ip));
+      /* Each held to its cell's range ahead of its cast, once: a second hold on the cast's integer gave GCC 13's
+         if-conversion a choice of five ways, and the loop no vectors. */
+      pinch_cols[r] = (uint8_t)rr_clamp(pinch_f + RR_PINCH_UP, 0.0, 3.0);
       const bool   hum_lit = (brownout > RR_CHROMA_BROWN) && (hum_w > RR_CHROMA_HUM);
       const double ch_f = (loc * 255.0) + (hum_lit ? (brownout * RR_HUM_CHROMA) : 0.0);
-      const int    ic = (int)rr_clamp(ch_f + 0.5, -1.0, 256.0);
-      chroma_row[r] = (uint8_t)((ic < 0) ? 0 : ((ic > 255) ? 255 : ic));
+      chroma_row[r] = (uint8_t)rr_clamp(ch_f + 0.5, 0.0, 255.0);
     }
   }
 }
