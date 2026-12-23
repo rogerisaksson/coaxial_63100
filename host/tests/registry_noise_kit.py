@@ -62,3 +62,58 @@ def test_a_looks_depth_noise_told_on_its_tops(report, _c=None):
                  and np.array_equal(m_c.noise.view(np.uint64), m_py.noise.view(np.uint64))
                  and np.array_equal(m_c.moments.view(np.uint64), m_py.moments.view(np.uint64)) and bool(m_c.noise.any()),
                  'noise summed %.3e m^2' % float(m_c.noise.sum()))
+
+
+#: A block seen: its low and high corners (x, y, z), m; its faces' points each way.
+BLOCK_LO, BLOCK_HI, FACE = (1.6, 0.0, 0.6), (2.4, 0.7, 1.4), 36
+
+
+def _block(rng):
+    """(points (n, 3), colours (n, 3)) of one look at the block's near faces and its top, each point's range off by the
+    disparity noise."""
+    lo, hi = np.asarray(BLOCK_LO), np.asarray(BLOCK_HI)
+    u, v = np.meshgrid(np.linspace(0.0, 1.0, FACE), np.linspace(0.0, 1.0, FACE))
+    u, v = u.ravel(), v.ravel()
+    faces = [np.column_stack([np.full(u.size, lo[0]), lo[1] + u * (hi[1] - lo[1]), lo[2] + v * (hi[2] - lo[2])]),
+             np.column_stack([lo[0] + u * (hi[0] - lo[0]), lo[1] + v * (hi[1] - lo[1]), np.full(u.size, lo[2])]),
+             np.column_stack([lo[0] + u * (hi[0] - lo[0]), np.full(u.size, hi[1]), lo[2] + v * (hi[2] - lo[2])])]
+    true, eye = np.concatenate(faces), np.asarray(EYE)
+    away = true - eye
+    r = np.linalg.norm(away, axis=1)
+    pts = eye + away * ((r + rng.normal(0.0, 1.0, len(r)) * NOISE_PX * r * r / FVB) / r)[:, None]
+    return pts, np.tile(np.array([180, 140, 90], np.uint8), (len(pts), 1))
+
+
+def test_covers_joined_and_reached_in_c_as_in_numpy(report, _c=None):
+    """Looks at a block's faces and its top: its voxels' covers joined where they meet (`covers.met`, a structure's
+    voxels and random parts of them) and each layer's tops' reach a cell round (`covers.reach`, the tops and random
+    cells) in C as in numpy (`met_twin`, `reach_twin`), to the bit."""
+    from machine.eyes import covers, voxels
+    from tools.cores import vision_covers
+    rng = np.random.default_rng(63102)
+    chart = voxels.Map({'wood': (180, 140, 90), 'wall': (210, 210, 210)})
+    for _ in range(LOOKS):
+        pts, rgb = _block(rng)
+        chart.add(pts, rgb, np.asarray(EYE), (NOISE_PX, FVB))
+    at, occ = (voxels.X_M[0], voxels.FLOOR_M, voxels.Z_M[0]), chart.occupied()
+    top = chart.tops()
+    met, groups = [], 0
+    for share in (1.0, 0.8, 0.5):
+        on = occ & ~top & (rng.random(occ.shape) < share)
+        c = vision_covers.met(on, chart.moments, chart.noise, at, chart.voxel, voxels._AROUND, covers.MEETS)
+        t = covers.met_twin(on, chart.moments, chart.noise, at, chart.voxel, voxels._AROUND)
+        met.append(c is not None and len(c) == len(t) and all(
+            len(a) == len(b) and all(np.array_equal(x, y) and x.dtype == y.dtype for x, y in zip(a, b))
+            for a, b in zip(c, t)))
+        groups += len(t)
+    reached, cells_n = [], 0
+    for j in range(chart.ny):
+        for cells in (top[:, j, :], rng.random(top[:, j, :].shape) < 0.05):
+            c = vision_covers.reach(cells, j, chart.moments, chart.noise, at, chart.voxel, covers.MEETS)
+            t = covers.reach_twin(cells, j, chart.moments, chart.noise, at, chart.voxel)
+            reached.append(c is not None and np.array_equal(c, t))
+            cells_n += int(t.sum())
+    report.check("a block's voxels' covers joined in C as in numpy, bit for bit", all(met) and groups > 0,
+                 '%d groups over %d sets, %s' % (groups, len(met), met))
+    report.check("each layer's tops' reach in C as in numpy, bit for bit", all(reached) and cells_n > 0,
+                 '%d cells over %d layers, %d apart' % (cells_n, len(reached), reached.count(False)))

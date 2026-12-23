@@ -7,7 +7,8 @@ What the robot's looks put there, in its estimate's frame.
     things, labels = chart.things()              # (kind, centre, half, R, id, clear) each, a voxel's thing in labels
     chart.blocked()                              # the floor's cells the robot may not stand in, its radius round
 
-A voxel holds TOLD looks and HITS points, hit more often than seen through; its kind the `palette`'s
+A voxel holds TOLD looks and HITS points, hit more often than seen through, two neighbours one where their points'
+covers meet within their uncertainty (`covers`); its kind the `palette`'s
 nearest body chroma with highlight light on the line to grey (dichromatic model). A top is an occupied
 voxel seen through above with nothing round above it - normal up -, or nothing over it with level points
 (`_segmented`); 4-connected level tops form a surface, 26-connected rest a structure - split over and under
@@ -26,7 +27,7 @@ import numpy as np
 
 from machine import libm
 from machine.body import figure
-from machine.eyes import tops
+from machine.eyes import covers, tops
 from machine.eyes.footprints import fitted, surface_pieces
 from machine.eyes.grids import grown, joined as _joined
 from machine.world import room
@@ -253,7 +254,8 @@ class Map:
         over, run = np.full(occ.shape, -1), np.full((self.nx, self.nz), -1)
         for j in reversed(range(self.ny)):
             over[:, j, :] = run
-            run = np.where(grown(top[:, j, :], 1), j, run)
+            run = np.where(covers.reach(top[:, j, :], j, self.moments, self.noise, (X_M[0], FLOOR_M, Z_M[0]), self.voxel), j,
+                           run)
         return over
 
     def _segmented(self):
@@ -268,7 +270,10 @@ class Map:
         surfaces, over = len(out), self._covered(occ, top)
         for level in np.unique(over[occ & ~top]):
             at = occ & ~top & (over == level)
-            for group in self._once(('level', np.flatnonzero(at).tobytes()), lambda: _joined(at, _AROUND)):
+            fl = np.flatnonzero(at)
+            told = (self.moments.reshape(-1, 7)[fl].tobytes(), self.noise.reshape(-1, 2)[fl].tobytes())
+            for group in self._once(('level', fl.tobytes()) + told, lambda: covers.met(
+                    at, self.moments, self.noise, (X_M[0], FLOOR_M, Z_M[0]), self.voxel, _AROUND)):
                 key = ('group', int(level)) + tuple(a.tobytes() for a in group) + tuple(
                     a[group].tobytes() for a in (kind, self.colour, self.hits, self.moments))
                 for piece, box in self._once(key, lambda: self._grouped(group, kind, level)):

@@ -47,6 +47,20 @@ def joined(on, offsets) -> list[tuple[Any, ...]]:
     return _grouped(idx, label, np.argsort(label, kind='stable'))
 
 
+def joined_if(on, offsets, meets):
+    """`joined`'s groups of the set voxels of `on`, a pair of neighbours by `offsets` joined only where `meets(a, b,
+    off)` holds - (k,) bool, `a` and `b` (k,) the pairs' places among the set voxels (flat, ascending), `off` their
+    offset -: in `joined`'s order, the least voxel's group first."""
+    import numpy as np
+    at = np.flatnonzero(on)
+    if not len(at):
+        return []
+    idx = np.array(np.unravel_index(at, on.shape))
+    kept = [(a[ok], b[ok]) for off in offsets for a, b in (_paired(at, on.shape, (off,))[1:],) for ok in (meets(a, b, off),)]
+    label = _unioned(np.arange(len(at)), np.concatenate([q[0] for q in kept]), np.concatenate([q[1] for q in kept]))
+    return _grouped(idx, label, np.argsort(label, kind='stable'))
+
+
 def joined_by(codes, offsets, xyz=None, gap=0.0, flat=None):
     """[(value, index arrays)] the connected groups of each value's cells of `codes` (integers, -1 none), value by
     value and each value's lowest first - `joined(codes == value)` a value at a time, in one union-find: a full grid's

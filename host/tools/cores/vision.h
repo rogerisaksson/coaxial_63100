@@ -58,6 +58,14 @@ double vs_voxel_noise(const double *restrict xyz, int32_t n_pts, const double *r
                       int32_t ny, int32_t nz, double ox, double floor_m, double oz, double voxel,
                       const uint8_t *restrict top, int32_t hits_min, double mad, int32_t *restrict count_buf,
                       double *restrict sum_buf, double *restrict z_buf);
+int32_t vs_voxel_met(const uint8_t *restrict on, int32_t nx, int32_t ny, int32_t nz, const int32_t *restrict offs,
+                     int32_t n_off, const double *restrict moments, const double *restrict noise, double ox, double oy,
+                     double oz, double voxel, double meets, int32_t *restrict pos_of, int32_t *restrict at,
+                     int32_t *restrict parent, int32_t *restrict counts, double *restrict lo, double *restrict hi,
+                     double *restrict tol, int64_t *restrict coords_out, int32_t *restrict starts_out);
+void    vs_voxel_reach(const uint8_t *restrict cells, int32_t j, int32_t nx, int32_t ny, int32_t nz,
+                       const double *restrict moments, const double *restrict noise, double ox, double oy, double oz,
+                       double voxel, double meets, uint8_t *restrict out);
 void vs_warp_u8(const uint8_t *restrict src, const int32_t *restrict at4, const int32_t *restrict wt4,
                 const uint8_t *restrict on_mask, int32_t height, int32_t width, int32_t bits, uint8_t *restrict dst);
 void vs_epi_from_d(const double *restrict d_xyz, int32_t height, int32_t width, double f_px, int32_t bits, int32_t fine,

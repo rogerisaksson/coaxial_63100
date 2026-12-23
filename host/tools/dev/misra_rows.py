@@ -53,6 +53,7 @@ ROWS = {
     'host/tools/cores/raster_tty.c': {'8.14': 36, 'dev:18.4': 1},
     'host/tools/cores/raster_win.c': {'8.14': 30},
     'host/tools/cores/vision.c': {'8.14': 41, '11.5': 5},
+    'host/tools/cores/vision_covers.c': {'8.14': 17},
     'host/tools/cores/vision_epi.c': {'8.14': 29, '11.5': 3},
     'host/tools/cores/vision_grid.c': {'8.14': 69},
     'host/tools/cores/vision_sgm.c': {'8.14': 15},
