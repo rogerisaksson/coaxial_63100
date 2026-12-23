@@ -7,22 +7,33 @@ import os
 import sys
 
 from tools.dev.focus import chosen
+from tools.dev.job_limit import bounded
+from views_tier_parity_kit import test_l_tier_parity_across_nat_sim_and_standin
 from views_kit import Report
+
+#: How long by hand the terminal's first Renode count (`renodes.counted`, its own thread's) and a hover's world let go
+#: may take, s - in a relay's job what is left of its limit (`job_limit.bounded`): uncounted, the band shows a spinner
+#: where its count stands, not RENODE 0.
+COUNTED_S, LET_GO_S = 5.0, 2.0
 
 
 def _counted():
+    """The terminal's first Renode count waited for (`renodes.counted`): what came of the wait, said."""
     import time
     from terminal.ui import renodes
-    until = time.monotonic() + 5.0
+    bound = bounded(COUNTED_S)
+    until = time.monotonic() + bound
     while renodes.counted() is None and time.monotonic() < until:
         time.sleep(0.01)
+    return ('Renodes counted' if renodes.counted() is not None else
+            'no Renode counted in the %.0f s waited' % bound)
 
 
 def test_the_tier_is_kept_and_stepped(report):
     """SIM, EMU and NAT (`terminal.tier`), L key steps, and masthead lights."""
     import tempfile
     from terminal import menu, menu_link, tier
-    _counted()
+    counted = _counted()
     was = tier.KEPT
     try:
         with tempfile.TemporaryDirectory() as home:
@@ -61,13 +72,13 @@ def test_the_tier_is_kept_and_stepped(report):
     report.check('the front page\'s L moves the pages, l and L alike', moved == [True, True], str(moved))
     report.check('the masthead lights the pages\' tier and draws the unified Braille meter, never RENODE 0',
                  lights == [['SIM', '\u28c0'], ['EMU', '\u28c0', '\u28ff\u28c0'], ['NAT', '\u28c0'],
-                            ['NAT', '\u28c0'], ['STAND-IN', '\u28c0']], str(lights))
+                            ['NAT', '\u28c0'], ['STAND-IN', '\u28c0']], '%s; %s' % (lights, counted))
 
 
 def test_the_band_lights_the_tier(report):
     """A page's band (`terminal.ui.stage.chip`): LIVE and its sessions on a board, NAT lit before it; SIM EMU
     NAT with the page's own lit, none and STAND-IN on the stand-in; a Live passes the rest on."""
-    _counted()
+    counted = _counted()
     import types
     from coaxial.comm.session import Origin
     from terminal.ui import stage
@@ -93,7 +104,7 @@ def test_the_band_lights_the_tier(report):
                  and live.console == 'the console', str(chips))
     report.check('and SIM EMU NAT: SIM native, EMU on Renode, STAND-IN on the stand-in',
                  modes == [(' SIM  EMU  NAT  RENODE 0 ', ['EMU', 'RENODE 0']), (' SIM  EMU  NAT ', ['SIM']),
-                           (' SIM  EMU  NAT  STAND-IN ', ['STAND-IN'])], str(modes))
+                           (' SIM  EMU  NAT  STAND-IN ', ['STAND-IN'])], '%s; %s' % (modes, counted))
 
 
 def test_the_front_page_node_plan_and_graphics(report):
@@ -193,12 +204,14 @@ def test_the_front_page_node_plan_and_graphics(report):
     kept_quad = worlds.keep('quad', 1, _World)
     warmer = menu_hover.HoverWarmer(threading.Event(), emu_args)
     warmer.maybe_start(None, 'session')
-    until = time.monotonic() + 2.0
+    bound = bounded(LET_GO_S)
+    until = time.monotonic() + bound
     while not kept_quad.closed and time.monotonic() < until:
         time.sleep(0.01)
     worlds.let_go()
     report.check('EMU hover starts no Renode flight, and hovering a board row lets any kept world go',
-                 no_emu_hover and kept_quad.closed, (no_emu_hover, kept_quad.closed))
+                 no_emu_hover and kept_quad.closed,
+                 (no_emu_hover, kept_quad.closed if kept_quad.closed else 'kept past the %.0f s waited' % bound))
 
 
 def test_the_signal_path_diagram_and_threadripper_full_emu(report):
@@ -328,60 +341,6 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
                  not shared or (env_a == env_b and aside.CLAIMED[1] is None and not placed.taken(shared, 'core')
                                 and ok_s and not alone_s and (now_s & shared == now_s) and now_s != 0),
                  '%x (%s %s %x)' % (shared, ok_s, alone_s, now_s))
-
-
-def test_l_tier_parity_across_nat_sim_and_standin(report):
-    """Pressing L keeps NAT cobalt HW, SIM yellow SIL, EMU cyan Renode, and STAND-IN grey everywhere."""
-    from terminal import menu_diagram, menu_nodes
-    from terminal.ui.marquee import HAS_WIDE
-
-    hum_nat_nb = menu_nodes.plan_of('humanoid', 'COM4', board='emulated', free=5, has_renode=True)
-    hum_nat_pr = menu_nodes.plan_of('humanoid', 'COM4', board=None, free=5, has_renode=True)
-    hum_sim = menu_nodes.plan_of('humanoid', 'native://', board=True, free=5, has_renode=True)
-    hum_stand = menu_nodes.plan_of('humanoid', 'native://', simulated=True, board=False, free=5, has_renode=True)
-    quad_nat = menu_nodes.plan_of('quad', 'COM4', board='emulated', free=5, has_renode=True)
-    sess_nb = menu_nodes.plan_of('session', 'COM4', board='emulated', free=5, has_renode=True)
-
-    nat_rows = menu_diagram.diagram_lines(hum_nat_nb, 108, now=0.0, art_h=17, allow_3d=False)
-    nat_compact = menu_diagram.diagram_lines(hum_nat_nb, 58, now=0.0, include_header=False, art_h=4, allow_3d=False)
-    sim_rows = menu_diagram.diagram_lines(hum_sim, 108, now=0.0, art_h=17, allow_3d=False)
-    nat_txt = '\n'.join(r.plain for r in nat_rows)
-    sim_txt = '\n'.join(r.plain for r in sim_rows)
-
-    bz_nb = menu_nodes.bezel_title(hum_nat_nb, 108, 'HUMANOID')
-    bz_pr = menu_nodes.bezel_title(hum_nat_pr, 108, 'HUMANOID')
-    bz_sim = menu_nodes.bezel_title(hum_sim, 108, 'HUMANOID')
-    bz_stand = menu_nodes.bezel_title(hum_stand, 108, 'HUMANOID')
-    sub_nb = menu_diagram.bezel_subtitle(hum_nat_nb)
-    sub_pr = menu_diagram.bezel_subtitle(hum_nat_pr)
-    sub_stand = menu_diagram.bezel_subtitle(hum_stand)
-
-    nat_ok = ((hum_nat_nb.nat, hum_nat_nb.sim, quad_nat.nat, sess_nb.nat) == (20, 0, 4, 1)
-              and 'USB-RS485' in nat_txt and 'NATIVE SIL' in sim_txt
-              and ' SW' not in '\n'.join(r.plain for r in nat_rows[1:18])
-              and ' SW' not in '\n'.join(r.plain for r in nat_compact[:4])
-              and all(b in nat_txt for b in ('LA', 'LL', 'RL', 'RA', 'AX'))
-              and any(s.style == 'node.nat' for r in nat_rows[1:18] for s in r.spans)
-              and not any(s.style == 'node.sim' for r in nat_rows[1:18] for s in r.spans)
-              and menu_nodes.row_rack(hum_nat_nb).spans[0].style == 'node.nat'
-              and menu_nodes.band_rack(sess_nb).spans[1].style == 'node.nat.bar')
-    bezel_ok = (all(HAS_WIDE(t.plain) is None for t in (bz_nb, bz_pr, bz_sim, bz_stand, sub_nb, sub_pr, sub_stand))
-                and any(s.style == 'chip.nat' for s in bz_nb.spans)
-                and not any(s.style == 'chip.sim' for s in bz_nb.spans)
-                and 'NO BOARD' in bz_nb.plain and 'NO BOARD' not in bz_pr.plain
-                and '20 HW (NO BOARD)' in sub_nb.plain and '20 HW ->' in sub_pr.plain
-                and any(s.style == 'chip.sim' for s in bz_sim.spans)
-                and any(s.style == 'chip.stand' for s in bz_stand.spans)
-                and 'STAND-IN' in sub_stand.plain)
-    from terminal import compiling, menu
-    compiling.note('board', 'X')
-    try:
-        comp_rows, _cp, _cn = menu.roster_rows(0, 'emulator://', now=0.0)
-    finally:
-        compiling.done('board')
-    comp_ok = menu_nodes.METER_ONE in comp_rows[1].plain.split('COMPILING')[0]
-    report.check('L -> NAT keeps cobalt HW across masthead, rows, bezels, and all nodes',
-                 nat_ok and bezel_ok and comp_ok, (nat_ok, bezel_ok, comp_ok))
 
 
 ROSTER = (test_the_tier_is_kept_and_stepped, test_the_band_lights_the_tier,
