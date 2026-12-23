@@ -170,7 +170,7 @@ def step_arrays(mem, inp, out):
     spin_eff, along_u, vh_u = _rocked_np(mem, inp, turn, spin, u, h, pctrl)
     air_acc = push_hat - ((0.5 * RHO * _cda_np(pctrl[0]) / MASS_KG) * norm3(u)) * u
     reach = np.maximum(aerokin.LEAST * GRAVITY, pull_max)
-    beside, rate, (c, s), ahead, sp_rot = rotor_step.course_np(mem, inp, vel, dt, reach, GRAVITY)
+    beside, rate, (c, s), ahead, sp_rot, (c_t, s_t) = rotor_step.course_np(mem, inp, vel, dt, reach, GRAVITY)
     up_p, doing_p = rotor_step.rise_np(inp, h, v, dt, reach, _BUILD)
     along, kept = rotor_step.along_np(mem, inp, vel, at, dt, ahead=ahead, sp_rot=sp_rot, beside=beside, up_p=up_p,
                                       doing_p=doing_p)
@@ -184,7 +184,8 @@ def step_arrays(mem, inp, out):
     rock_amp = np.where(nose_val <= SO3['nose_tictoc'], FLAP_ROCK_RAD, 0.0)
     inv = np.where((nose_val > SO3['nose_tictoc']) & (nose_val <= SO3['nose_inv']), 1.0, 0.0)
     posed = rotor_step.posed_np(mem, inp, turn, dt, _BUILD, swing=rock_amp, inv=inv, yaw=yaw, rate=rate, acc_des=acc_des,
-                                thrust_acc=(ax_des, ay_use, az_des), stopped=stopped)
+                                thrust_acc=(ax_des, ay_use, az_des), stopped=stopped,
+                                told=libm.arctan2(s_t, c_t))
     tau, f_des, sense = rotor_step.torques_np(mem, turn, spin_eff, turn_hat, posed, reach, _BUILD)
     has_lim, asked, turning = _speeds_np(inp, f_des, along_u, vh_u, stunt=posed.stunt, inv=inv, rate=rate, along=along)
     controls, inflow = _allocate_np(turn, h, tau, f_des, turning, along_u, vh_u, gives=1.0 + mem[P.M_GIVE:P.M_GIVE + 3])
