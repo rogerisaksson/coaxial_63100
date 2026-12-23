@@ -3,6 +3,7 @@
 #include "board_ctrl.h"
 #include "board_drive.h"
 #include "board_irq.h"
+#include "board_limits.h"
 
 #include <math.h>
 
@@ -12,24 +13,46 @@
 
 static ctrl_loop_t s;
 
+/* The shaft's angle, deg, for a tick: NAN without a reading of the angle register, or with none newer than
+   ANGLE_STALE_S on the loop's clock - its reads stopped: failed, held by the host, or kept off. A loop closed on
+   it closes on a shaft that is no longer there. */
+static float fresh_angle(void)
+{
+  /* The A1335's readings counted as the loop last looked, and the loop's ticks since the count moved. */
+  static uint32_t s_seen;
+  static uint32_t s_since;
+  board_angle_state_t a;
+  float angle = NAN;
+
+  Board_AngleState(&a);
+  if (a.updates != s_seen)
+  {
+    s_seen = a.updates;
+    s_since = 0U;
+  }
+  else if (s_since < UINT32_MAX)
+  {
+    s_since++;
+  }
+  else
+  {
+    /* A count that has not moved in UINT32_MAX ticks stays as stale as it was. */
+  }
+  if (a.have && (a.reg == ANGLE_REG_ANG) && (((float)s_since * s.dt) < ANGLE_STALE_S))
+  {
+    const uint32_t counts = (uint32_t)a.value & ANGLE_BITS;
+
+    angle = (float)counts * DEG_PER_COUNT;
+  }
+  return angle;
+}
+
 void Board_CtrlTick(drive_t *d)
 {
   if (ctrl_loop_due(&s))
   {
-    float angle = NAN;
+    const float angle = (s.measured == CTRL_LOOP_ANGLE) ? fresh_angle() : NAN;
 
-    if (s.measured == CTRL_LOOP_ANGLE)
-    {
-      board_angle_state_t a;
-
-      Board_AngleState(&a);
-      if (a.have && (a.reg == ANGLE_REG_ANG))
-      {
-        const uint32_t counts = (uint32_t)a.value & ANGLE_BITS;
-
-        angle = (float)counts * DEG_PER_COUNT;
-      }
-    }
     ctrl_loop_step(&s, d, angle);
   }
 }

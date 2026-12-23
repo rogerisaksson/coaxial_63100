@@ -200,12 +200,16 @@ int main(void)
        - the reset waits here, not in the handler. */
     Board_BootPoll();
 
+    /* The A1335 every pass, a frame or none: the board's loop and its joint close on its angle in the drive's
+       interrupt, and a frame that held the poll off left them the angle of the frame's start. Its read is
+       stepped by DMA, a few microseconds a pass, not the IMU's blocking cargo. */
+    Board_AnglePoll();
+
     /* The IMU polls itself into shared memory; the host only ever reads
        that. */
     if (!link_busy())
     {
       Board_ImuPoll();
-      Board_AnglePoll();
       Board_DaqPoll();
 
       /* Arithmetic over cached state plus one NTC read, gated to 10 Hz

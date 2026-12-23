@@ -70,6 +70,12 @@
 
 #define ANGLE_IDLE_HZ 1000U
 
+/* A reading older than this is stale, s: read_due keeps a read due every ANGLE_IDLE_HZ period, in phase with
+   one period owed, so two idle reads stand two periods apart at the most - back to back with the drive or the
+   DAQ on. The board's loop and its joint finding none newer have lost the part's reads: failed, held, or kept
+   off. */
+#define ANGLE_STALE_S (2.0f / (float)ANGLE_IDLE_HZ)
+
 /* ---- Acquisition ------------------------------------------------------- */
 
 /** The reference up behind AFE_ON before the converters calibrate on it: the

@@ -57,6 +57,13 @@ void ctrl_loop_step(ctrl_loop_t *l, drive_t *d, float angle_deg)
   else
   {
     l->blind++;
+    if (l->command == CTRL_LOOP_IQ_REF)
+    {
+      /* No reading, no torque: the current last asked was closed on a shaft the loop no longer sees, and stood
+         it would run the shaft away; the drive takes a zero as it takes a current asked that is not a number.
+         A theta's frame stands: the drive's own loop holds the rotor on it. */
+      d->sp.iq_ref = 0.0f;
+    }
   }
 }
 

@@ -337,9 +337,10 @@ Slots: 0 prefilter, 1 measure, 2 estimator, 3 regulator. Kinds: 0 none, 1 Gain,
 SpeedPI, 10 Eso, 11 Rate (MINOR 36), each kind's `PARAMS` in order. Measured:
 0 the A1335's angle, deg; 1 omega_hat, rad/s; 2 iq, A. Command: 0 theta, rad; 1
 iq_ref, A. `hz` kept: the PWM rate over the nearest whole divider. `blind`:
-ticks with no reading; the command stood. A SpeedPI's sum and fed-forward drag
-stay within what the drive carries of an iq_ref: the drive's clamp, the derate
-in the clamp, and what the link's volts leave.
+ticks with no reading newer than `ANGLE_STALE_S` (two of the A1335's idle
+periods); an iq_ref asked zero, a theta's frame held. A SpeedPI's sum and
+fed-forward drag stay within what the drive carries of an iq_ref: the drive's
+clamp, the derate in the clamp, and what the link's volts leave.
 
 ### 13 WBC, `cmd_wbc.c`
 

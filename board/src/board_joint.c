@@ -6,6 +6,7 @@
 #include "board_joint.h"
 #include "board_joint_law.h"
 #include "board.h"
+#include "board_limits.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -52,6 +53,7 @@ typedef struct
   int32_t  turns;                     /* the shaft's whole turns */
   uint16_t last;                      /* the A1335's last reading */
   uint32_t updates;                   /* the A1335's readings taken */
+  double   seen_at;                   /* s: `now` at the newest of them */
   double   seen;                      /* rad */
   double   seen_d;                    /* rad/s */
   double   seen_was;                  /* rad at the last setpoint */
@@ -287,7 +289,15 @@ static void see(double ratio)
     const double shaft = (((double)s.turns * JOINT_COUNTS) + (double)v) * (JOINT_TAU / JOINT_COUNTS);
     s.seen = (shaft / ratio) + ((double)s.config[JOINT_ZERO] * JOINT_MICRO);
     s.updates = a.updates;
+    s.seen_at = s.now;
   }
+}
+
+/* Whether the joint's angle is the shaft's: a reading since the board was told what it drives, newer than
+   ANGLE_STALE_S - one that old says its reads stopped. */
+static bool seen_fresh(void)
+{
+  return (s.updates != 0U) && ((s.now - s.seen_at) < (double)ANGLE_STALE_S);
 }
 
 bool Board_JointTick(float ts, float *iq_amps)
@@ -323,7 +333,9 @@ bool Board_JointTick(float ts, float *iq_amps)
           s.iq = (float)iq;
           s.fresh = false;
         }
-        *iq_amps = s.iq;
+        /* The law's ask held to the next setpoint while the joint is seen; blind, no torque: an ask held on a
+           shaft no longer seen would run it away. */
+        *iq_amps = seen_fresh() ? s.iq : 0.0f;
         driven = true;
       }
     }

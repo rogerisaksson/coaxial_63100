@@ -530,10 +530,10 @@ static void native_loop(void)
   Board_StoKeepalive();
   Board_PowerPoll();
   link_poll();
+  Board_AnglePoll();
   if (!link_busy())
   {
     Board_ImuPoll();
-    Board_AnglePoll();
     Board_DaqPoll();
     Board_ThermalPoll();
   }

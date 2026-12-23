@@ -34,7 +34,7 @@ typedef struct
   uint16_t divider;     /**< PWM periods a tick */
   uint16_t count;
   float    dt;
-  uint32_t blind;       /**< ticks with no reading: the command stood */
+  uint32_t blind;       /**< ticks with no reading: an iq_ref asked zero, a theta's frame held */
 } ctrl_loop_t;
 
 /** The loop as it stands, its channels in their units. */
@@ -61,9 +61,9 @@ typedef struct
 /** Once a PWM period, before the drive steps: whether a tick is due now. */
 bool ctrl_loop_due(ctrl_loop_t *l);
 
-/** The tick that is due: the measure off `d`, or the shaft's `angle_deg` (NAN: no reading,
-    the command stands); the runner stepped; its command into `d`'s setpoints - a current
-    within `d`'s clamp, a theta as the host's is taken, the held frame moved by its change. */
+/** The tick that is due: the measure off `d`, or the shaft's `angle_deg` (NAN: no reading - an
+    iq_ref asked zero, a theta's frame held); the runner stepped; its command into `d`'s setpoints
+    - a current within `d`'s clamp, a theta as the host's is taken, the held frame moved by its change. */
 void ctrl_loop_step(ctrl_loop_t *l, drive_t *d, float angle_deg);
 
 void ctrl_loop_state(const ctrl_loop_t *l, ctrl_loop_state_t *out);
