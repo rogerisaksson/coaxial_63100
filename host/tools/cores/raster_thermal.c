@@ -112,27 +112,31 @@ static int32_t rt_thermal_rgb(double celsius, const double *stops_c, const int32
   int32_t rgb = (int32_t)pk0;
   if (celsius > stops_c[0])
   {
-    int i = 0;
-    for (; i < (n_stops - 1); i++)
+    /* The first stop at or over `celsius`, `n_stops` where none is: the least index of every stop that is, taken
+       without an exit from the loop, which a compiler without early-exit vectorisation (GCC 13) vectorises. */
+    int above = n_stops;
+    for (int k = 1; k < n_stops; k++)
     {
-      if (celsius <= stops_c[i + 1])
-      {
-        const double   f = (celsius - stops_c[i]) / (stops_c[i + 1] - stops_c[i]);
-        const double   dr = (double)stops_rgb[(i + 1) * 3] - (double)stops_rgb[i * 3];
-        const double   dg = (double)stops_rgb[((i + 1) * 3) + 1] - (double)stops_rgb[(i * 3) + 1];
-        const double   db = (double)stops_rgb[((i + 1) * 3) + 2] - (double)stops_rgb[(i * 3) + 2];
-        const double   vr = ((double)stops_rgb[i * 3] + (dr * f)) + 0.5;
-        const double   vg = ((double)stops_rgb[(i * 3) + 1] + (dg * f)) + 0.5;
-        const double   vb = ((double)stops_rgb[(i * 3) + 2] + (db * f)) + 0.5;
-        const int32_t  ir = (int32_t)vr;
-        const int32_t  ig = (int32_t)vg;
-        const int32_t  ib = (int32_t)vb;
-        const uint32_t pk = (((uint32_t)ir & 0xFFu) << 16u) | (((uint32_t)ig & 0xFFu) << 8u) | ((uint32_t)ib & 0xFFu);
-        rgb = (int32_t)pk;
-        break;
-      }
+      const int at = (celsius <= stops_c[k]) ? k : n_stops;
+      above = (at < above) ? at : above;
     }
-    if (i == (n_stops - 1))
+    if (above < n_stops)
+    {
+      const int      i = above - 1;
+      const double   f = (celsius - stops_c[i]) / (stops_c[i + 1] - stops_c[i]);
+      const double   dr = (double)stops_rgb[(i + 1) * 3] - (double)stops_rgb[i * 3];
+      const double   dg = (double)stops_rgb[((i + 1) * 3) + 1] - (double)stops_rgb[(i * 3) + 1];
+      const double   db = (double)stops_rgb[((i + 1) * 3) + 2] - (double)stops_rgb[(i * 3) + 2];
+      const double   vr = ((double)stops_rgb[i * 3] + (dr * f)) + 0.5;
+      const double   vg = ((double)stops_rgb[(i * 3) + 1] + (dg * f)) + 0.5;
+      const double   vb = ((double)stops_rgb[(i * 3) + 2] + (db * f)) + 0.5;
+      const int32_t  ir = (int32_t)vr;
+      const int32_t  ig = (int32_t)vg;
+      const int32_t  ib = (int32_t)vb;
+      const uint32_t pk = (((uint32_t)ir & 0xFFu) << 16u) | (((uint32_t)ig & 0xFFu) << 8u) | ((uint32_t)ib & 0xFFu);
+      rgb = (int32_t)pk;
+    }
+    else
     {
       const int      last = (n_stops - 1) * 3;
       const uint32_t pkl = (((uint32_t)stops_rgb[last] & 0xFFu) << 16u) |
