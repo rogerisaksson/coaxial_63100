@@ -240,7 +240,8 @@ def rows_held(tool, name, told):
     whole, or the table raised a row; a row the code lowered is laid and staged."""
     faults, lowered = told
     if faults:
-        print('pre-commit: %s past a row - fix the code, never the table (tools/dev/%s.py --show RULE --path FILE):'
+        print('pre-commit: %s past a row, or a text its tool did not read whole - fix the code, or what kept the tool '
+              'from reading; never the table (tools/dev/%s.py --show RULE --path FILE):'
               % (name, tool.__name__.rsplit('.', 1)[-1]))
         for fault in faults[:30]:
             print('  ' + fault)

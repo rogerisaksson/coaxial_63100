@@ -14,7 +14,8 @@ variable, a function or a class unused, a private name read outside its module, 
 mode's unknown-type family (reportUnknown*, a parameter or type argument unannotated) is not held yet - most of it is
 the libraries' untyped surface - nor what the machine decides (an import missing here). A file's count of a rule only
 falls: a commit raising one stops, one lowering one lays its row anew, and a new file holds none. A table another
-pyright or Python laid is not held.
+pyright or Python laid is not held. A pyright laid here that reads nothing - `--version` silent, or a run without its
+summary - is a fault, why told: never a reading of no errors.
 """
 import argparse
 import ast
@@ -46,7 +47,9 @@ HELD = frozenset((
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'typed_rows.py')
 REL = 'host/tools/dev/typed_rows.py'
 NOTICE = "Pyright strict's held errors in own Python: written by host/tools/dev/typed.py, not by hand."
-Read = collections.namedtuple('Read', 'lines version files')
+#: A reading: its lines, the pyright and Python that read, the files asked, and why none was read where pyright is
+#: laid here and did not finish (`lint.unrun`'s line), else none.
+Read = collections.namedtuple('Read', 'lines version files unread')
 
 
 def own(path):
@@ -55,12 +58,36 @@ def own(path):
 
 
 def _version():
-    """(pyright's version, Python's) where pyright is laid here, else None."""
+    """((pyright's version, Python's), '') where pyright is laid here and answers; (None, why) where laid and silent;
+    (None, '') where not laid."""
     if not os.path.isfile(lint.PYRIGHT_MAIN):
-        return None
+        return None, ''
     said = subprocess.run([sys.executable, '-m', 'pyright', '--version'], capture_output=True, text=True,
-                          env=dict(os.environ, PYTHONPATH=lint.PYRIGHT)).stdout.split()
-    return ('pyright ' + (said[-1] if said else '?'), 'python %d.%d' % sys.version_info[:2])
+                          env=dict(os.environ, PYTHONPATH=lint.PYRIGHT))
+    words = said.stdout.split()
+    if said.returncode or not words:
+        return None, lint.unrun('pyright --version', said)
+    return ('pyright ' + words[-1], 'python %d.%d' % sys.version_info[:2]), ''
+
+
+def _strict(top, asked):
+    """(pyright strict's JSON report over `asked`, laid at `top`; [why none was read] where pyright ended without
+    the report's summary, else []): ({}, []) where none is asked."""
+    if not asked:
+        return {}, []
+    with open(os.path.join(top, lint.PYRIGHT_CONFIG), 'w', encoding='utf-8') as f:
+        json.dump({'include': asked, 'extraPaths': ['host', 'host/tools', 'host/tests'],
+                   'typeCheckingMode': 'strict'}, f)
+    said = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pyright', '-p', top, '--outputjson'], cwd=top,
+                          capture_output=True, text=True, encoding='utf-8', errors='replace',
+                          env=dict(os.environ, PYTHONPATH=lint.PYRIGHT))
+    try:
+        report = json.loads(said.stdout)
+    except ValueError:
+        report = {}
+    if 'summary' in report:
+        return report, []
+    return {}, ['pyright strict, %d files: %s' % (len(asked), lint.unrun('pyright', said))]
 
 
 def _laid(top, index):
@@ -93,26 +120,23 @@ def _file(d, top, paths=os.path):
 
 def findings(files=None, index=False):
     """`Read`: {(path, line, rule): n} of the held rules over `files` (host's own Python where None), as staged where
-    `index`; None where pyright is not laid here."""
-    version = _version()
+    `index`; None where pyright is not laid here. A pyright laid here that read nothing says why in `unread`, its
+    lines none."""
+    version, why = _version()
+    if why:
+        return Read({}, None, frozenset(), [why])
     if version is None:
         return None
     with tempfile.TemporaryDirectory(prefix='typed_') as top:
         paths = _laid(top, index)
         asked = sorted(p for p in (files if files is not None else paths) if own(p) and p in set(paths))
-        with open(os.path.join(top, lint.PYRIGHT_CONFIG), 'w', encoding='utf-8') as f:
-            json.dump({'include': asked, 'extraPaths': ['host', 'host/tools', 'host/tests'],
-                       'typeCheckingMode': 'strict'}, f)
-        said = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pyright', '-p', top, '--outputjson'], cwd=top,
-                              capture_output=True, text=True, encoding='utf-8', errors='replace',
-                              env=dict(os.environ, PYTHONPATH=lint.PYRIGHT)).stdout if asked else '{}'
-        told = json.loads(said or '{}').get('generalDiagnostics', [])
+        report, unread = _strict(top, asked)
         lines = collections.Counter()
-        for d in told:
+        for d in report.get('generalDiagnostics', []):
             path = _file(d, top)
             if d.get('severity') == 'error' and d.get('rule') in HELD and path is not None and own(path):
                 lines[(path, d['range']['start']['line'] + 1, d['rule'])] += 1
-    return Read(dict(lines), version, frozenset(asked))
+    return Read(dict(lines), version, frozenset(asked), unread)
 
 
 def laid(text=None):
@@ -172,7 +196,8 @@ def _lowered(rows_now, found, gone, read):
 def staged(changes, table, head=''):
     """(faults: a file past its row, a row raised; the table laid anew where a row fell or a file went, else None) of
     the staged `changes` (`git diff --cached --name-status -M` lines), the table's text `table` as staged, `head`
-    as HEAD holds it; ([], None) where they touch no own Python, pyright is not here or another laid the table."""
+    as HEAD holds it; ([], None) where they touch no own Python, pyright is not here or another laid the table. A
+    pyright laid here that read nothing is a fault, why told."""
     gone, touched = _moved(changes)
     up = raised(head, table) if REL in touched else []
     gone, touched = {p for p in gone if own(p)}, {p for p in touched if own(p)}
@@ -180,6 +205,8 @@ def staged(changes, table, head=''):
     if not gone | touched or version is None:
         return up, None
     read = findings(sorted(touched), index=True)
+    if read is not None and read.unread:
+        return up + read.unread, None
     if read is None or read.version != tuple(version):
         return up, None
     found = counted(read.lines)
@@ -208,6 +235,9 @@ def main(argv=None):
     if read is None:
         print('typed: no pyright laid here (tools/dev/lint.py lays it on first use)')
         return 0
+    if read.unread:
+        print('\n'.join('typed: nothing read - ' + why for why in read.unread))
+        return 1
     if args.show:
         print('\n'.join('%s:%d %s' % k for k in sorted(read.lines) if k[2] == args.show) or 'typed: none')
         return 0

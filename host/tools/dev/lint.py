@@ -1,6 +1,7 @@
 """The editor's linters on the command line: markdownlint, and pyright as Pylance runs it.
 
-markdownlint for .md; pyright in basic mode for .py and a notebook's code cells.
+markdownlint for .md; pyright in basic mode for .py and a notebook's code cells. A linter that did not
+finish its run is a finding (`unrun`), and so is a file named that no linter here reads.
 
     python host/tools/dev/lint.py FILE ...      # findings, a line each; exit 1 on any
     python host/tools/dev/lint.py --changed     # every changed or new file git sees
@@ -38,6 +39,23 @@ PYRIGHT = os.path.join(CACHE, 'pyright')
 NODE, NPM_CLI, CELLS = 'node.exe', 'npm-cli.js', '_cells.py'
 #: Pyright's entry, there once pyright is laid, and the name of its settings' file.
 PYRIGHT_MAIN, PYRIGHT_CONFIG = os.path.join(PYRIGHT, 'pyright', '__main__.py'), 'pyrightconfig.json'
+#: Pyright's last line on a run it finished, its counts: a run without it read nothing (`lint_py`).
+PYRIGHT_DONE = re.compile(r'^\d+ errors?, \d+ warnings?, \d+ informations?\s*$', re.M)
+#: markdownlint-cli2's exits on a run it finished, none found and some found: past them it did not run.
+MDLINT_DONE = (0, 1)
+
+
+def unrun(tool, done):
+    """The finding a run `done` of `tool` that did not finish makes: its exit, and the last line it said naming an
+    error, else its last line."""
+    said = [line.strip() for line in ((done.stderr or '') + '\n' + (done.stdout or '')).splitlines() if line.strip()]
+    why = next((line for line in reversed(said) if 'Error' in line), said[-1] if said else 'nothing said')
+    return '%s did not run (exit %s): %s' % (tool, done.returncode, why)
+
+
+def inside(path):
+    """Whether `path` lies in the repository, where the linters read."""
+    return os.path.normcase(os.path.abspath(path)).startswith(os.path.normcase(REPO))
 
 
 def _node():
@@ -74,13 +92,15 @@ def lint_md(paths):
     if not paths:
         return []
     _ensure_mdlint()
-    out = ''
+    out, unran = '', []
     for share in _shares([os.path.relpath(p, REPO).replace('\\', '/') for p in paths]):     # globs: \ escapes
         done = subprocess.run([_node(), MDLINT] + share, cwd=REPO, capture_output=True, text=True,
                               encoding='utf-8', errors='replace')
         out += done.stdout + done.stderr
-    return [line.strip() for line in out.splitlines()
-            if re.match(r'\S+\.md:\d+(:\d+)? error MD\d+', line.strip())]
+        if done.returncode not in MDLINT_DONE:
+            unran.append('lint: ' + unrun('markdownlint-cli2', done))
+    return unran + [line.strip() for line in out.splitlines()
+                    if re.match(r'\S+\.md:\d+(:\d+)? error MD\d+', line.strip())]
 
 
 def _cells(path):
@@ -148,6 +168,8 @@ def lint_py(paths):
                                   env=dict(os.environ, PYTHONPATH=PYRIGHT), capture_output=True,
                                   text=True, encoding='utf-8', errors='replace')
             lines += done.stdout.splitlines()
+            if not PYRIGHT_DONE.search(done.stdout):
+                found.append('lint: ' + unrun('pyright', done))
         for i, line in enumerate(lines):
             m = re.match(r'\s*(.+\.py):(\d+):(\d+) - error: (.*)', line)
             if not m:
@@ -170,8 +192,7 @@ def lint(paths):
     for p in abs_all:
         with open(p, encoding='utf-8', errors='replace') as f:
             non_en.extend(token_budget.english_text_faults(p, f.read()))
-    paths = [p for p in abs_all
-             if os.path.normcase(p).startswith(os.path.normcase(REPO))]
+    paths = [p for p in abs_all if inside(p)]
     return (non_en
             + lint_md([p for p in paths if p.endswith('.md')])
             + lint_py([p for p in paths if p.endswith(('.py', '.ipynb'))]))
@@ -221,8 +242,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.hook:
         return hook(args.hook)
-    missing = ['%s: no such file' % f for f in args.files if not os.path.isfile(f)]
-    found = missing + lint(args.files + (changed() if args.changed else []))
+    asked = [f for f in args.files if os.path.isfile(f)]
+    unread = (['%s: no such file' % f for f in args.files if not os.path.isfile(f)]
+              + ['%s: outside %s - not linted' % (f, REPO) for f in asked if not inside(f)]
+              + ['%s: not linted - the linters here read %s only' % (f, ', '.join(KINDS))
+                 for f in asked if not f.endswith(KINDS)])
+    found = unread + lint(args.files + (changed() if args.changed else []))
     print('\n'.join(found) or 'lint: clean')
     return 1 if found else 0
 
