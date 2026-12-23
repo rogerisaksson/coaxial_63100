@@ -6,13 +6,20 @@ import threading
 import time
 import types
 
-#: Thresholds for paced FuSta loop progress, non-blocking caller latency (s), and slow rig I/O (s).
+from tools.dev.job_limit import bounded
+
+#: Thresholds for paced FuSta loop progress and slow rig I/O (s).
 _WARMUP_S = 1.00
 _WD_S = 0.85
 _BOOT_SLEEP_S = 0.95
 _DISARM_SLEEP_S = 0.40
 _RIG_IO_S = 0.035
-_CALL_MAX_S = 0.050
+#: The closed loop's span and its keys' release, s of the world's told time since the loop's first state: the wall's
+#: 0.95 s and 0.35 to 0.45 s of it at the world's pace - a page shows 0.1 s of it a frame at the most
+#: (`playback.STEADY_S`), so a frame falls in the release. How long the span, the rigs' writes and the bus thread's end
+#: are waited for by hand, s - in a relay's job what is left of its limit (`job_limit.bounded`).
+_LOOP_S, _RELEASE_S, _LOOP_WAIT_S = 0.95, (0.35, 0.45), 30.0
+_WRITES_S, _JOIN_S = 2.0, 2.0
 
 
 class _PacedWorld:
@@ -118,13 +125,18 @@ def test_fusta_paced_closed_loop_never_pins_at_lead(report):
           **viewpoint.HOME}
     try:
         time.sleep(_WARMUP_S)
-        t0 = time.monotonic()
-        while time.monotonic() - t0 < 0.95:
-            if 0.35 <= time.monotonic() - t0 <= 0.45:
+        # The loop's span and its keys on the world's told seconds: on the wall's a starved loop told too little of it.
+        waited, began, told = bounded(_LOOP_WAIT_S), None, 0.0
+        end = time.monotonic() + waited
+        while told < _LOOP_S and time.monotonic() < end:
+            if _RELEASE_S[0] <= told <= _RELEASE_S[1]:
                 ui['keyboard'] = lambda: set()
             else:
                 ui['keyboard'] = lambda: {'w'}
             now = show_humanoid._told(ui)
+            if now is not None:
+                began = now['t'] if began is None else began
+                told = now['t'] - began
             humanoid_keys.steered(ui, time.monotonic(), 0.0)
             time.sleep(1.0 / 30.0)
         now = ui['now']
@@ -135,6 +147,7 @@ def test_fusta_paced_closed_loop_never_pins_at_lead(report):
               and disarms[0] == 0 and isinstance(cli.fusa, dict) and not cli.fusa.get('sto'))
         report.check('paced FuSta closed loop advances past LEAD_S with distinct twist passes and zero false STO',
                      ok, (None if now is None else (round(now['t'], 3), round(now['where'][2], 3)),
+                          '%.2f s of %.2f told in the %.0f s waited' % (told, _LOOP_S, waited),
                           passes, disarms[0], cli.fusa))
     finally:
         cli.close()
@@ -142,11 +155,13 @@ def test_fusta_paced_closed_loop_never_pins_at_lead(report):
 
 
 def _slow_rig(tracker):
-    """Build a fake STM32 rig whose blocking UART calls enforce single-flight serialization."""
+    """Build a fake STM32 rig whose blocking UART calls enforce single-flight serialization, each call's thread kept
+    (`on`)."""
     def _call(tag, fn):
         with tracker['lock']:
             tracker['active'] += 1
             tracker['peak'] = max(tracker['peak'], tracker['active'])
+            tracker['on'].append(threading.get_ident())
         try:
             time.sleep(_RIG_IO_S)
             fn()
@@ -189,38 +204,43 @@ def test_emulated_limb_and_mirror_nonblocking_and_serialized(report):
     """`EmulatedLimb` and `Mirrored` survive idle boot gaps, return fast from `disarm()`, and serialize bus I/O."""
     from terminal.views.quad.emulated import Mirrored
 
-    tr_limb = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0}
-    tr_mir = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0}
+    tr_limb = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0, 'on': []}
+    tr_mir = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0, 'on': []}
     limb = _new_limb([_slow_rig(tr_limb) for _ in range(4)])
     mirror = Mirrored([_slow_rig(tr_mir) for _ in range(4)])
+    # Neither the sync nor the disarm blocks its caller: no rig call of the limb's runs on this thread, each on the
+    # bus thread - timed on the wall, a starved host's 50 ms read as the call's.
+    caller, inline, ended = threading.get_ident(), -1, False
     try:
         limb.fusa._step_t -= 6.0
         limb.fusa._hb_fresh = False
         mirror.fusa._step_t -= 6.0
         mirror.fusa._hb_fresh = False
-        t0 = time.monotonic()
         limb.sync({'angles': {'left_knee': 0.0}})
-        sync_dt = time.monotonic() - t0
         mirror.asked([{'emu': r, 'ask': 100.0, 'cut': False} for r in mirror.rigs])
-        until = time.monotonic() + 2.0
+        waited = bounded(_WRITES_S)
+        until = time.monotonic() + waited
         while (tr_limb['writes'] < 4 or tr_mir['writes'] < 4) and time.monotonic() < until:
             time.sleep(0.01)
         idle_ok = (limb.shutdown is None and mirror.lost == 0
                    and tr_limb['writes'] >= 4 and tr_mir['writes'] >= 4)
-        t1 = time.monotonic()
         limb.disarm()
-        disarm_dt = time.monotonic() - t1
-        limb._thread.join(timeout=2.0)
-        off_ok = (sync_dt < _CALL_MAX_S and disarm_dt < _CALL_MAX_S
+        joined = bounded(_JOIN_S)
+        limb._thread.join(timeout=joined)
+        inline, ended = sum(ident == caller for ident in tr_limb['on']), not limb._thread.is_alive()
+        off_ok = (inline == 0
                   and tr_limb['offs'] == 4 and tr_limb['gates'] == 4 and tr_limb['peak'] == 1)
     finally:
         limb._stop.set()
         limb._shown.set()
-        limb._thread.join(timeout=2.0)
+        limb._thread.join(timeout=bounded(_JOIN_S))
         mirror.close()
     report.check('EmulatedLimb and Mirrored survive boot gaps, disarm without blocking, and serialize rig I/O',
                  idle_ok and off_ok,
-                 (idle_ok, off_ok, round(sync_dt, 4), round(disarm_dt, 4), tr_limb, tr_mir))
+                 (idle_ok, off_ok, '%d rig calls on the caller\'s thread; writes waited %.0f s, the bus thread %s in '
+                  'the %.0f s waited' % (inline, waited, 'ended' if ended else 'running', joined),
+                  {k: v for k, v in tr_limb.items() if k != 'on'},
+                  {k: v for k, v in tr_mir.items() if k != 'on'}))
 
 
 def _calls_in_method(path, cls_name, method_name):
