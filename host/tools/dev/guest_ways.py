@@ -30,7 +30,8 @@ class Ways(NamedTuple):
     the machine's whole say takes it. `there`: a command that does nothing. The system's commands: `unpacks` a folder
     made and a tar read into it, `packs` names under a folder written as a tar, `tails` a file's last line, `stops` the
     machine shut down with its disk whole, `enters` a command run in a folder. `built`: what a run builds that the
-    next need not build again, each by the name a kept folder holds it under."""
+    next need not build again, each by the name a kept folder holds it under. `licence`: a command that tells when
+    the system's licence ends, '' where it has none."""
     work: str
     run: Callable[[str], str]
     there: str
@@ -40,6 +41,7 @@ class Ways(NamedTuple):
     stops: str
     enters: str
     built: dict[str, str]
+    licence: str = ''
 
 
 def rooted(command):
@@ -69,7 +71,8 @@ WAYS = {
                     'tar -cf - -C {under} {names}',
                     'powershell -NoProfile -Command "Get-Content -Tail 1 -Encoding utf8 -ErrorAction SilentlyContinue {path}"',
                     'shutdown /s /t 0', 'cd /d {to} && {command}',
-                    {'pip': 'C:\\Users\\Administrator\\AppData\\Local\\pip\\Cache'}),
+                    {'pip': 'C:\\Users\\Administrator\\AppData\\Local\\pip\\Cache'},
+                    'cscript //nologo %SystemRoot%\\System32\\slmgr.vbs /xpr'),
 }
 #: What a person's FreeBSD has before the clone, by its own manager: git, the shell the tree's scripts are in, a python
 #: CI runs.

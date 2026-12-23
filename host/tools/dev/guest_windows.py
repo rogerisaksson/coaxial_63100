@@ -17,8 +17,13 @@ instruction in a FreeBSD guest - returns from INT1 to the instruction itself, fo
 then stands still. A kernel booted for debugging does not start that watch. The installer's own boot has it. What it does is told at the guest's console. The
 Administrator's password is made anew for each machine laid and kept nowhere: the key signs in. Standard library alone.
 """
+import calendar
 import hashlib
+import re
 import secrets
+import subprocess
+import sys
+import time
 
 from tools.dev import guest_qemu
 from tools.dev.guest_rows import ARM, X86
@@ -179,3 +184,36 @@ def seed(kept, name, row, public, files=()):
     password = MIXED + secrets.token_urlsafe()
     said = {ANSWERED: answer(name, row, password), FIRST: script(name, row), PUBLIC: public + '\n'}
     return guest_qemu.disc(kept, LABEL, said, files)
+
+
+#: What slmgr /xpr says of a licence, in the answer file's English and its clock's UTC: the moment one with an end
+#: ends - an evaluation's, a grace period's -, and the words of one with none.
+ENDS, ENDLESS = re.compile(r'(?:will expire|ends)\s+(\d{1,2}/\d{1,2}/\d{4} \d{1,2}:\d{2}:\d{2} [AP]M)'), 'permanently activated'
+
+
+def lasts(said, now):
+    """The seconds the licence a Windows guest told of in `said` (slmgr /xpr's words) lasts past the moment `now`, s
+    since the epoch: None where it has no end; 0 where it has ended, or its words are not read."""
+    if ENDLESS in said:
+        return None
+    found = ENDS.search(said)
+    return 0 if found is None else max(0, calendar.timegm(time.strptime(found.group(1), '%m/%d/%Y %I:%M:%S %p')) - now)
+
+
+def licensed(name, reach, asked, seconds, needed):
+    """Whether the licence of the guest `name` (`reach`, asked by `asked` within `seconds`) lasts the `needed` s a run
+    and its hold may take, by the guest's own words (Ways.licence) - said where it does not: a machine past its
+    evaluation shuts down hourly and would hand back half run suites. A system that tells of none has no end."""
+    if not reach.ways.licence:
+        return True
+    try:
+        said = asked(reach, reach.ways.run(reach.ways.licence), stdin=subprocess.DEVNULL, capture_output=True,
+                     timeout=seconds).stdout.decode('utf-8', 'replace')
+    except subprocess.TimeoutExpired:
+        said = ''
+    left = lasts(said, time.time())
+    if left is None or left > needed:
+        return True
+    print('guest: %s not run - its licence lasts %d s, the run and its hold may take %d: %s' % (
+        name, left, needed, ' '.join(said.split()) or 'its words not read'), file=sys.stderr)
+    return False

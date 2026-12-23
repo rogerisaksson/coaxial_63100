@@ -1,5 +1,6 @@
 """A guest's rows, QEMU's words, its installer's answer and its ways, held where no guest is booted."""
 import argparse
+import calendar
 import hashlib
 import os
 import pathlib
@@ -136,6 +137,27 @@ def test_an_installer_is_answered_whole(report):
         report.check('%s: kept under all that lays it, the password none of it' % name,
                      guest_windows.defined(name, row) == guest_windows.defined(name, row) != guest_windows.defined(name, other)
                      and 'Aa1-word' not in guest_windows.answer(name, row, ''))
+
+
+def test_a_licence_is_read_from_the_guest(report):
+    """`guest_windows.lasts`, `licensed`: a Windows guest's licence read in its own words, and a run it does not
+    outlast refused; a system that tells of none is not asked."""
+    now = calendar.timegm((2026, 12, 23, 12, 0, 0, 0, 0, 0))
+    told = 'Windows(R), IoTEnterpriseSEval edition:\r\n    Timebased activation will expire 3/23/2027 9:59:47 AM\r\n'
+    left = guest_windows.lasts(told, now)
+    report.check("an evaluation's end, as the guest's slmgr said it, UTC", left is not None and 89 * 86400 < left < 90 * 86400, left)
+    report.check('a licence with no end has none; one ended, or its words not read, is ended',
+                 guest_windows.lasts('The machine is permanently activated.', now) is None
+                 and guest_windows.lasts('Windows is in Notification mode', now) == 0 and guest_windows.lasts('', now) == 0)
+
+    def says(words):
+        return lambda _reach, command, **_how: subprocess.CompletedProcess(command, 0, words.encode())
+    windows = guest.Reach(guest_ways.WAYS['windows'], 'Administrator', 'key', 22, 1)
+    unix = guest.Reach(guest_ways.WAYS['freebsd'], 'root', 'key', 22, 1)
+    report.check('a run its licence does not outlast is refused, one it does is run, a Unix not asked',
+                 not guest_windows.licensed('windows', windows, says(told), 30, 91 * 86400)
+                 and guest_windows.licensed('windows', windows, says(told), 30, 3600)
+                 and guest_windows.licensed('freebsd', unix, None, 30, 3600))
 
 
 def test_each_system_is_driven_its_own_way(report):
