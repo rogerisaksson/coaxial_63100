@@ -5,17 +5,21 @@ import time
 from coaxial.acquire import bessel
 from coaxial.comm.hostclock import Told
 from daq_kit import opened
+from tools.dev.job_limit import bounded
 
 
 def _read_within(daq, count, budget=10.0, now=time.time, **kw):
     """`daq.read(count)` on a thread, so a hang is a failure and not one: what it gave, and in how long by
-    `now` - the board's told seconds where its world is told; the wall's `budget` guards a hang alone."""
+    `now` - the board's told seconds where its world is told. The wall guards a hang alone, as long as the relay
+    leaves (`bounded`): told seconds pass only as the read's polls read the clock (`Told.STEP`), a told 0.5 s
+    took 4.0 to 4.25 s of the loaded desk's wall, and a gate's part on four arm64 cores cut one at `budget`'s
+    10 s with 0.37 s told."""
     got = []
     worker = threading.Thread(target=lambda: got.append(daq.read(count, **kw)),
                               daemon=True)
     began = now()
     worker.start()
-    worker.join(budget)
+    worker.join(bounded(budget))
     return (got[0] if got else None), now() - began
 
 
@@ -29,10 +33,13 @@ def test_read_stops_at_its_timeout(report):
             now = told.perf
         daq.configure('NTC', sample_rate=20)
         with daq:
+            wall = time.monotonic()
             got, took = _read_within(daq, 10 ** 6, now=now, timeout=0.5)
+            wall = time.monotonic() - wall
         report.check('read(n, timeout=) gives what came in the time',
                      got is not None and 0 < len(got) < 10 ** 6 and took < 2.0,
-                     '%s records in %.2f s' % (len(got or ()), took))
+                     '%s in %.2f s, %.1f s of the wall' % ('no read returned' if got is None else
+                                                          '%d records' % len(got), took, wall))
 
 
 def test_collect_is_one_run(report):
