@@ -224,6 +224,14 @@ def slack(g):
     return voxels.CELL_M if g.get('eyes') else 0.0
 
 
+def level(g):
+    """m a thing's top may lie over its telling: under the robot's eyes the spread its map calls a level top's
+    (`tops.level`: the lodge chair's 0.47 m seat told 1.2-2.9 cm high in 49 walked-up sits), none of the world's props
+    standing in for them."""
+    from machine.eyes import tops, voxels
+    return tops.level(voxels.CELL_M) if g.get('eyes') else 0.0
+
+
 def _spared(afforded, but):
     """`afforded` without the things whose footprint holds a place of `but` (x, z)."""
     if not but:
@@ -340,7 +348,8 @@ def lain(g, verb='lie_bed'):
 def seen(g, stunt, at=None, thing=None, things=None):
     """(its top, the face the robot backs into behind its soles' middle along its way, its
     middle to the robot's left of theirs, m; that face's turn off square to its way, rad; its depth
-    across that face and its width along it, m) of the furniture stunt `stunt` is on nearest `at` (the robot
+    across that face and its width along it, how far over its telling its top may lie (`level`), m) of the
+    furniture stunt `stunt` is on nearest `at` (the robot
     without one) among `things` (its own without), the thing of slot `thing` where given - a rise's that of the
     stunt it rises from -; None where the robot sees none. The face is the side whose outward normal lies most
     along the robot's way: read as the box's reach along its way, a bed turned 0.6 rad to it was its far corner,
@@ -366,7 +375,8 @@ def seen(g, stunt, at=None, thing=None, things=None):
     j, cos = 2 * k, max(abs(dots[k]), 1e-9)
     face = (-math.copysign(1.0, dots[k]) * (off[0] * turn[0][j] + off[1] * turn[2][j]) - half[j]) / cos
     return (py + half[1], face, aside_off[0] * way[1] - aside_off[1] * way[0],
-            math.remainder(libm.arctan2(turn[0][2], turn[2][2]) - yaw, 0.5 * math.pi), 2.0 * half[j], 2.0 * half[2 - j])
+            math.remainder(libm.arctan2(turn[0][2], turn[2][2]) - yaw, 0.5 * math.pi), 2.0 * half[j], 2.0 * half[2 - j],
+            level(g))
 
 
 def _sat_on(g, stunt, verb, at):

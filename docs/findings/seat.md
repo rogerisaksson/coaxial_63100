@@ -293,6 +293,59 @@ The robot's shank sits 25.4 deg ahead of plumb, the takes' -9.5 and -0.3
 (`seats.py`, shank seated): where `seated.landed` sets the hips (the deep
 landing, [hitch](hitch.md)).
 
+## The seat's height as told
+
+Under its own eyes the robot is told the lodge chair's 0.47 m seat 1.2-2.9 cm
+high (49 walked-up sits, median 2.2) and fell off it sitting in 14 of them.
+Three things, each traced on two sits that differ by the told height alone:
+
+- A seek for the seat was there (`field.seek`, the kernel's blind settle) at
+  its free-air 0.30 m/s. Told 2 cm high the descent lands where the thighs
+  perch on the front edge, 1.6-2.1 cm of the hips' height over the seat; the
+  seek then drops the hips at 0.36 m/s with the soles bearing 0.75 of the
+  robot, the thighs meet the edge at 0.23 m/s and bear 1.0-1.7 of it for 55 ms,
+  the pelvis pitches 4.5 deg over the edge and the settle never brings the
+  trunk up. The suite's contact says `:max-impact-velocity-mps 0.08`, read by
+  nothing: at that speed the thighs meet the edge at 0.05 m/s, bear 0.48 at
+  most and the soles keep 0.57.
+- What the seek found leaked: let go at its own rate while the rows lean on no
+  seat it reaches 43 ms of its speed, and three quarters of the rest went in
+  the 0.1 s the cross-fade's pan takes to engage.
+- The cross-fade asked the hips at the seat as told while the height's spring
+  is still stiff. Told 3 cm low that is 5 cm of the legs' reach under the
+  perched robot: the legs let go, the thighs take all of it and it tips. The
+  cross-fade says no height now: the knees stay where the descent and the seek
+  left them.
+
+The descent is laid for the highest seat the telling allows (`furniture.level`:
+the spread the map calls a level top's, 2.9 cm under the robot's eyes, none
+told by the world) and seeks the rest at the contact's speed, no further than
+the lowest seat told: a chair pulled from under the sit, the robot stands
+there and rises. Of 21 walked-up starts without eyes, the top told -3 to +3 cm
+off and its tolerance told, as many sat and none fell; its rise after, said
+once the sit had ended, stood in 15 to 21:
+
+| told off, cm | -3 | -2 | -1 | 0 | +1 | +2 | +3 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| held, as it was | 2 | 16 | 19 | 21 | 18 | 5 | 3 |
+| sat | 21 | 21 | 21 | 21 | 21 | 21 | 21 |
+| rose and walked on | 20 | 20 | 20 | 15 | 20 | 18 | 21 |
+
+Under its eyes 34 of 49 sat, rose and walked on where 14 did, and 3 fell where
+14 did. The lodge's loose 5 kg chair keeps the pelvis 0.181 m in from its
+front edge at worst over 21 starts (0.178, two under the suite's 0.18).
+
+The errand's judge held the sit met in its cross-fade's 0.32 s with the seat
+having borne over 0.45 of the robot: the law tells the seat 0.45 there and
+0.30-0.41 is borne, so the blow of a landing alone passed it, 2.9 s before the
+fall. The chair's goal is the stunt's last phase (`offered.OFFERED`).
+
+Left: sat by its fists, the robot's rise is compiled without them where the
+seat as told leaves them no room beside its hips (`maneuver._fitting`: 5.0 cm
+either side on the lodge chair) and waits for ever on soles that reach no
+floor: 11 of 46 sits ended under its eyes, 17 of 34 before, and the walks that
+dock it 5 cm aside without them.
+
 ## The floor lie
 
 The floor lie, the fall window's spasm and the rise from the floor:

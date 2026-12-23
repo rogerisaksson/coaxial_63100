@@ -25,7 +25,7 @@ from machine.body import defrobot, figure
 from machine.law import impedance, supervisor
 from machine.moves import seated
 from machine.stack import wrench
-from machine.texts.acts import ACTS, GRAIN_MS
+from machine.texts.acts import ACTS, GRAIN_MS, met
 from machine.texts.acts_nodes import sprung
 from machine.texts.supported import supported
 from machine.errors import MachineError
@@ -140,12 +140,14 @@ def _fitting(name, seen, modes, body):
 
 def _standing(name, seen, stool, given, events, body):
     """The robot's running place as its stunt's acts start: its knee and ankle as it stands, the furniture `seen` - its edge
-    behind it, how it lies to it -, and whether its `events` recline it or seek its hands' seat."""
+    behind it, how it lies to it, how far over its telling its top may lie -, and whether its `events` recline it or seek
+    its hands' seat."""
     ops = {op for op, _p, _then in events}
     return {'knee': math.radians(body['knee']), 'ankle': 0.5 * math.radians(body['knee']), 'stool': stool,
             'behind': seen[1] if seen else standoff(name, given) + 0.5 * (figure.BALL + figure.HEEL),
             'aside': seen[2] if seen else 0.0, 'turn': seen[3] if seen else 0.0, 'deep': seen[4] if seen else None,
             'across': seen[5] if seen and len(seen) > 5 else None,
+            'level': seen[6] if seen and len(seen) > 6 else 0.0,
             'reclines': 'stage-sequential-manifold' in ops, 'sought': 'seek-auxiliary-manifold' in ops}
 
 
@@ -386,8 +388,9 @@ def said(g, item, at=None, thing=None):
     """A gym entry `item` as the robot's session says it: a stunt (PLAYED) compiled for the furniture seen
     nearest `at` (slot `thing` where given, `furniture.seen`); unseen, the robot looks till a sighting is its
     own (`registry.TAKEN` of HIT a look), else refused by name. The joint programs laid on `g['programs']`
-    (`machine.process.joints`), the seat's top m on `g['seat']` (`melt.step`, inf outside stunts)."""
-    g['seat'] = math.inf
+    (`machine.process.joints`), the seat's top m on `g['seat']` (`melt.step`, inf outside stunts), the speed its
+    contact lets the robot meet it at and its top's tolerance on `g['impact']`, `g['level']` (`acts.met`, `field.seek`)."""
+    g['seat'] = g['impact'] = g['level'] = math.inf
     if item[0] not in PLAYED:
         return item
     floor, seen, sat_slot = _within_reach(g, item[0], PLAYED[item[0]][1] or item[0], at, thing)
@@ -397,6 +400,7 @@ def said(g, item, at=None, thing=None):
     if item[0] == 'rise_chair' and 'y' in g and 'loads' in g and 'fr' in g and _off_its_seat(g):
         programs_ = {k: v for k, v in programs_.items() if v.get('joints') != 'chair_dismount'}
     g['programs'], g['seat'] = programs_, float(seen[0])
+    g['impact'], g['level'] = met(ps, seen)
     return _entry(item[0], _text(item[0], names, ps), g['texts'])
 
 

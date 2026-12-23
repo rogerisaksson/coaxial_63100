@@ -2,12 +2,17 @@
 import math
 
 
+def level(voxel):
+    """m, the spread a voxel's points are a level top's within: a voxel filled evenly, its edge `voxel` m, spreads so."""
+    return voxel / math.sqrt(12.0)
+
+
 def topped(occ, moments, free, voxel):
     """(nx, ny, nz) which of the voxels `occ` are a top's: seen through above and nothing standing over them, or a top's
     neighbour under which its points lie level - `moments` (.., 7) each voxel's points' count and sums, `free` how
     often it was seen through, `voxel` its edge, m. In C (`vision_tops.c`'s `vs_topped`), the twin where no C is."""
     from tools.cores import vision
-    got = vision.topped(occ, moments, free, (0.5 * voxel, voxel / math.sqrt(12.0)))
+    got = vision.topped(occ, moments, free, (0.5 * voxel, level(voxel)))
     return topped_twin(occ, moments, free, voxel) if got is None else got
 
 
@@ -28,12 +33,11 @@ def topped_twin(occ, moments, free, voxel):
     above = np.zeros_like(occ)
     above[:, :-1] = free[:, 1:] > 0
     # sharpened: a voxel held from a top though nothing stands over it, seen through above and its points level
-    level = (moments[..., 0] > 0) & (np.sqrt(np.maximum(moments[..., 6] / n - mean_y * mean_y, 0.0))
-                                     < voxel / math.sqrt(12.0))
+    even = (moments[..., 0] > 0) & (np.sqrt(np.maximum(moments[..., 6] / n - mean_y * mean_y, 0.0)) < level(voxel))
     capped = np.zeros_like(occ)
     capped[:, :-1] = occ[:, 1:]
     top = occ & ~stood & above
-    return _spread(top, occ & ~top & ~capped & above & level)
+    return _spread(top, occ & ~top & ~capped & above & even)
 
 
 def _spread(top, grows):

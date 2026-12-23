@@ -38,6 +38,7 @@ from machine.body.compile import G_M_S2 as G
 from machine.law import modal, poise, stride
 from machine.texts import takes
 from tools import REPO
+from tools.sim import skeleton
 
 #: The takes beside the repo; their measures kept here, their modes in `takes.FILE`.
 TAKES = os.environ.get('COAXIAL_STUNTS') or os.path.join(os.path.dirname(REPO), 'stunts')
@@ -91,42 +92,6 @@ SIMILAR = {'length': 1.0, 'time': 0.5, 'speed': 0.5, 'acceleration': 0.0, 'mass'
 SIDES = ('Left', 'Right')
 UP = np.array([0.0, 1.0, 0.0])
 FLAT = np.array([1.0, 0.0, 1.0])
-#: Each of the robot's segments' bone, its share of the robot's weight (`figure.SEGMENTS`, de Leva's for a
-#: woman) and where its centre lies: this far along the bone to the next joint's, or at the
-#: joint itself with none below it.
-CHAIN = {'torso': 'neck', 'neck': 'head', 'upper_arm': 'forearm', 'forearm': 'hand', 'hand': 'fingers',
-         'thigh': 'shank', 'shank': 'foot', 'foot': 'toes'}
-
-
-def _centres():
-    from tools.sim import fbx
-    by = {seg[0]: seg for seg in figure.SEGMENTS}
-    out = []
-    for name, _above, _joints, _offset, _z, share, com, _size in figure.SEGMENTS:
-        side, _bar, rest = name.partition('_')
-        below = CHAIN.get(rest if side in ('left', 'right') else name)
-        child = by.get((side + '_' + below) if below and side in ('left', 'right') else below) if below else None
-        along = np.array(child[3], float) if child else None
-        f = float(blas.mm(np.array(com), along) / blas.mm(along, along)) if along is not None else 0.0
-        out.append((fbx.bone(name), fbx.bone(child[0]) if child else None, share, f))
-    return tuple(out)
-
-
-CENTRES = _centres()
-
-
-def _com(joints):
-    """A skeleton's centre of mass, (n, 3), by the robot's segments' shares laid on its bones (CENTRES);
-    a bone the take lacks weighs nothing."""
-    total, com = 0.0, 0.0
-    for bone, child, share, f in CENTRES:
-        if bone not in joints:
-            continue
-        at = joints[bone]
-        if child in joints:
-            at = at + f * (joints[child] - at)
-        total, com = total + share, com + share * at
-    return com / total
 
 
 def similar(leg, quantity):
@@ -253,7 +218,7 @@ def modes(times, joints, fr):
     soles, legs = _reach(j)
     stood = np.zeros(len(t), bool)
     stood[_stood(hips)] = True
-    place = soles - _com(j)
+    place = soles - skeleton.com(j)
     mid = 0.5 * (place[0] + place[1])
     trunk = neck - hips
     pitch = np.arctan2(blas.mm(trunk, along), blas.mm(trunk, UP))

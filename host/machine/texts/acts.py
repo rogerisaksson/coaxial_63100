@@ -50,12 +50,13 @@ def _curve(p):
 
 
 def _legs_to(joints, at, trunk, landing, sat, modes, body):
-    """(knee, ankle) rad an envelope ends at: landed on the seat seen as its law presses it, where the seat holds them once
+    """(knee, ankle) rad an envelope ends at: landed on the seat seen as its law presses it - the highest its top's
+    telling allows (`at['level']`, `furniture.seen`), its seek the rest (`field.seek`) -, where the seat holds them once
     sat, or as its `joints` say."""
     if landing:
         pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
-        return seated.landed(seated.sat(at['seat']) - pressed, at['behind'] - leap.MIDDLE, at['seat'], trunk, at.get('stool'),
-                             at.get('hip_depth', 0.0))
+        return seated.landed(seated.sat(at['seat'] + at.get('level', 0.0)) - pressed, at['behind'] - leap.MIDDLE, at['seat'],
+                             trunk, at.get('stool'), at.get('hip_depth', 0.0))
     if sat:
         return at['knee'], at['ankle']
     return joints.get(':tibiofemoral', at['knee']), joints.get(':talocrural', at['ankle'])
@@ -108,11 +109,18 @@ def _envelope(p, at, modes, body):
                   weighs=_weighs(p.get('manifold-pan')), slide=somatic.EGRESS_M_S if sat else None)]
 
 
+def met(ps, seen):
+    """(m/s, m) of a stunt's phases `ps` on the furniture `seen` (`furniture.seen`): the least speed its contacts let the
+    robot meet what bears it at - inf where none says one - and how far over its telling its top may lie."""
+    return min((p.met for p in ps if p.met is not None), default=math.inf), float(seen[6]) if len(seen) > 6 else 0.0
+
+
 def _contact(p, then, at, modes, body):
     """A contact's threshold: a seat's, the robot's support's own (`impedance.PROP_ON`) - the acts it releases
-    wait for it, the first laid at the descent's start -; its soles', its share of the robot: the acts it
-    releases wait till its soles bear it (`ortho.SOLES`); a limb prop's on one side (`acts_nodes.SIDES`), its share:
-    the acts it releases wait till that limb bears it (`ortho.PALM_L`, `ortho.PALM_R`)."""
+    wait for it, the first laid at the descent's start, met no faster than it says (`max-impact-velocity-mps`,
+    `Phase.met`) -; its soles', its share of the robot: the acts it releases wait till its soles bear it
+    (`ortho.SOLES`); a limb prop's on one side (`acts_nodes.SIDES`), its share: the acts it releases wait till that
+    limb bears it (`ortho.PALM_L`, `ortho.PALM_R`)."""
     plantar, side = p['sensor-bus'] in PLANTAR, SIDES.get(p['sensor-bus'])
     if not plantar and side is None and p['trigger-fz-ratio'] != impedance.PROP_ON:
         raise MachineError('refused: a seat bears the robot from %g of its weight (impedance.PROP_ON), not %g'
@@ -120,7 +128,8 @@ def _contact(p, then, at, modes, body):
     waits = (('soles', p['trigger-fz-ratio']) if plantar else ('contact',) if side is None
              else (('palmar-l', 'palmar-r')[side], p['trigger-fz-ratio']))
     out = [phase for op, q, more in then for phase in ACTS[op](q, more, at, modes, body)]
-    return [out[0]._replace(waits=waits)] + out[1:] if out else out
+    speed = p.get('max-impact-velocity-mps') if not plantar and side is None else None
+    return [out[0]._replace(waits=waits, met=speed)] + out[1:] if out else out
 
 
 def _settled(p, at, seat, ms, shape, modes, body):
@@ -138,7 +147,9 @@ def _settled(p, at, seat, ms, shape, modes, body):
 
 def _crossfade(p, then, at, modes, body):
     """A cross-fade: the furniture taking the robot - its ZMP let go, its knees held where its hips met the
-    seat (bent on, its feet came off the floor), its legs at its post-contact gain -, then its trunk settled
+    seat (bent on, its feet came off the floor: no height said, its descent's and its seek's kept - asked at the
+    seat as told, 3 cm low, its legs let go under a spring still stiff, its thighs took it at the front edge and 10
+    sits of 21 fell), its legs at its post-contact gain -, then its trunk settled
     on it, its centre of mass where it sits so (`seated.com`; left at its heels its law folded the robot over
     it and stood it up), back as it leaned over its descent, its time and curve, its legs still at their
     post-contact gain; or its soles, its ZMP engaged and its slide over the seat ended. Settled as the seat took the
@@ -157,8 +168,7 @@ def _crossfade(p, then, at, modes, body):
     post = libm.power(10.0, at.get('legs-db', 0.0) / 20.0)
     gain = 1.0 if plantar else post + kept * (1.0 - post)
     springs = {m: sprung(m, 1.0 if 'pelvis' in m else gain, 1.0, modes) for node in LEGS for m in NODES[node]}
-    fade = Phase('contact', 'crossfade', ms, ms, {'mode_axial_compression': seated.axial(at['knee'], modes, body)} if seat else {},
-                 springs, SUPPORT if plantar else NONE, None, shape=shape,
+    fade = Phase('contact', 'crossfade', ms, ms, {}, springs, SUPPORT if plantar else NONE, None, shape=shape,
                  weighs=_weighs(((p['from-bus'], left), (p['to-bus'], 1.0 - left))), slide=0.0 if plantar else None)
     at['weighs'] = fade.weighs
     return [fade] + _settled(p, at, seat, ms, shape, modes, body)

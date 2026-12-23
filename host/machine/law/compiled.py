@@ -44,7 +44,7 @@ def laid(g):
     g['inekf_step'] = bodied.on_args(inekf.step, 'inekf', (0, 1, 2, 3, 4))
     from tools.cores import inekf as c_inekf
     g['inekf_glue'] = c_inekf.glued()     # `inekf.stepped`'s arithmetic around its points and step, in C
-    g['seek'] = bodied.on_args(field.seek, 'seek', (0, 1, 2, 3, 4, 6))
+    g['seek'] = bodied.on_args(field.seek, 'seek', (0, 1, 2, 3, 4, 5, 6, 8))
     g.update(cascade.compiled())
     g['kept'] = bodied.on_args(seated.kept, 'kept', (0, 1, 2, 3, 4, 5))
     g['shield'] = bodied.on_args(schema.shield, 'shield', (0, 1, 2, 3, 4, 5, 6))

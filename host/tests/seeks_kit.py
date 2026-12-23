@@ -1,0 +1,76 @@
+"""A sit that seeks its seat, for `test_kernel`.
+
+The field at a contact's own speed, what it sought kept; a descent laid for its top's telling, held where it met.
+"""
+import math
+
+#: A law pass, s; the passes a seek is run, and what the robot's rows lean while they hold it.
+DT, PASSES, LEANT = 0.003, 200, 0.85
+#: How far a seat's telling lets a seek go in the bound's check, m; a seat as `furniture.seen` tells it: its top, its
+#: edge behind, aside, its turn, its depth and its width, m.
+BAND = 0.02
+SEAT = (0.47, 0.15, 0.0, 0.0, 0.44, 0.606)
+
+
+def _sought(speed, lean, passes=PASSES, reach=math.inf):
+    """The field after `passes` passes on a seat's contact row that waits, its rows landed and leaning `lean`."""
+    import numpy as np
+    from machine.law import latent, modal
+    from machine.senses import field
+    tab = np.zeros((1, latent.TABLE))
+    tab[0, latent.CONTACT] = 1.0
+    y, out, f = np.zeros(modal.SENSED), np.zeros(latent.OUT), field.laid()
+    for k in range(passes):
+        tab[0, latent.AT] = k * DT
+        field.step(f, tab, y, lean, 0.0, k * DT, DT, out=out.copy(), speed=speed, reach=reach)
+    return f, tab, y, out
+
+
+def test_the_field_seeks_at_its_contacts_speed(report):
+    """`field.step` told the speed a contact may be met at: its legs' reach goes down at it, no faster, and at its
+    free-air seek where none is told, no further than its seat's telling allows; what it sought is kept while it
+    seeks with its rows leaning on nothing, held once the seat bears the robot and they lean, let go as they lean on
+    none."""
+    from machine.law import impedance, modal
+    from machine.senses import field
+    from machine.texts import maneuver
+    met = next(p.met for p in maneuver.phases('sit_chair', SEAT) if p.waits)
+    slow, tab, y, out = _sought(met, 0.0)
+    free = _sought(math.inf, LEANT)[0]
+    bound = float(_sought(met, 0.0, reach=BAND)[0]['offset'][0]) * field.REACH_M
+    span = PASSES * DT - 1.0 / field.RATE
+    reach = float(slow['offset'][0]) * field.REACH_M
+    y[modal.PROP] = impedance.PROP_ON
+    at = PASSES * DT
+    held = [float(field.step(slow, tab, y, LEANT, 0.0, at + k * DT, DT, out=out.copy(), speed=met)['offset'][0])
+            for k in range(100)]
+    gone = [float(field.step(slow, tab, y, 0.0, 0.0, at + (100 + k) * DT, DT, out=out.copy(), speed=met)['offset'][0])
+            for k in range(100)]
+    report.check('the sit\'s contact says %.2f m/s: sought %.4f m of reach in %.1f s leaning on nothing (%.4f at it), '
+                 '%.4f where its telling allows %.2f, %.3f at its free-air seek; held %.3g on the seat, let go %.2g'
+                 % (met, reach, PASSES * DT, met * span, bound, BAND,
+                    float(free['offset'][0]) * field.MODE_ROWS['mode_axial_compression'][0], held[-1] - held[-10], gone[-1]),
+                 met == 0.08 and abs(reach - met * span) < 1e-2 * met * span and abs(bound - BAND) < 1e-9
+                 and abs(float(free['offset'][0]) * field.MODE_ROWS['mode_axial_compression'][0] - 0.30 * span) < 0.01
+                 and abs(held[-1] - held[-10]) < 1e-3 * held[0] and gone[-1] < 1e-3 * held[0], '')
+
+
+def test_a_descent_is_laid_for_its_tops_telling(report):
+    """A sit's text: its descent lands where a seat as high as its top's telling allows would be met, its
+    cross-fade says no height - its knees stay where the descent and its seek left them - and a stunt said lays
+    its contact's speed for the field, none outside one."""
+    from machine.eyes import tops, voxels
+    from machine.texts import maneuver
+    level = tops.level(voxels.CELL_M)
+    told, raised = maneuver.phases('sit_chair', SEAT), maneuver.phases('sit_chair', SEAT + (level,))
+    high = maneuver.phases('sit_chair', (SEAT[0] + level,) + SEAT[1:])
+    axial = lambda ps: ps[0].targets['mode_axial_compression']
+    fades = [p for ps in (told, raised) for p in ps if p.what == 'crossfade']
+    g = {'suite': None, 'texts': None, 'things': ()}
+    walk = maneuver.said(g, ('walk', b'', ()))
+    report.check('a seat %.2f m up told within %.4f m: its descent ends at %.4f of its height\'s mode, a seat that much '
+                 'higher\'s %.4f, told exactly %.4f; its cross-fade says %s; a walk said lays %s m/s'
+                 % (SEAT[0], level, axial(raised), axial(high), axial(told), sorted(fades[0].targets), g['impact']),
+                 abs(axial(raised) - axial(high)) < 1e-9 and axial(high) < axial(told) and len(fades) == 2
+                 and all('mode_axial_compression' not in p.targets for p in fades)
+                 and walk[0] == 'walk' and g['impact'] == g['level'] == g['seat'] == math.inf, '')

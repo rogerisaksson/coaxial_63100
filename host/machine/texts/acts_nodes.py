@@ -32,9 +32,10 @@ ENVELOPES = {':eccentric-feathered-zero': 'descent', ':eccentric-damping': 'desc
 PLANTAR = (':plantar-bilateral',)
 #: A phase of the robot's text: its stage, what it does, ms, blend ms, {mode: target}, {mode: (stiffness,
 #: damping)}, ZMP or None, the event it waits for or None, whether it latches the robot where it is, its
-#: blend's shape (`ortho.SHAPES`), what bears the robot panned (`ortho.MANIFOLDS`), its slide over it m/s.
-Phase = collections.namedtuple('Phase', 'stage what ms blend targets springs zmp waits latch shape weighs slide',
-                               defaults=(False, 'linear', None, None))
+#: blend's shape (`ortho.SHAPES`), what bears the robot panned (`ortho.MANIFOLDS`), its slide over it m/s, the
+#: speed it may meet what it waits for at, m/s.
+Phase = collections.namedtuple('Phase', 'stage what ms blend targets springs zmp waits latch shape weighs slide met',
+                               defaults=(False, 'linear', None, None, None))
 #: A support bus's contact manifold (`ortho.MANIFOLDS`).
 BUSES = {':plantar-bilateral': 0, ':ischial-bilateral': 1, ':trochanter-lateral': 2, ':scapular-dorsal': 3,
          ':occipital': 3, ':palmar-carpal-bilateral': 4, ':palmar-carpal-l': 4, ':palmar-carpal-r': 4,

@@ -134,7 +134,12 @@ def _heard(g, dt):
     g['melt_step'](g, out, told, weighed, dt)
     g['em_step'](g, s, out, told, dt)
     unfelt, lean = g['unfelt_lean'](told, weighed)
-    g['seek'](g['field'], g['field_due'](g, dt), y, lean, float(g['st'][latent.TO][latent.Z][modal.AXIAL]), dt, out)
+    # the seek's find kept from the pass its rows are told to lean on a seat: read as they lean, 75 % of it was
+    # let go in the 0.1 s the pan takes to pass its engage
+    to = g['st'][latent.TO]
+    g['seek'](g['field'], g['field_due'](g, dt), y, max(lean, float(to[latent.MANIFOLD][ortho.FURNITURE].sum())),
+              float(to[latent.Z][modal.AXIAL]), float(g.get('impact', math.inf)), 2.0 * float(g.get('level', math.inf)),
+              dt, out)
     g['twist_fn'](g, dt, out)
     sits = g['situations']
     g['gripped'](out, g['held'], g['a'][modal.STANCE], sits['caps'], g['into'], sits['floors'], sits['period'], g['eased'], dt)

@@ -28,8 +28,10 @@ from machine.law.impedance import LOW_M
 from tools.sim.house import PROPPED
 
 #: F's errands walked into (test_errands' viewport test's): its thing, the robot's heading, its walk's
-#: seconds, its verb, the phase its goal is.
-OFFERED = (('chair', 1.0, 0.6, 'sit_chair', 'seated_crossfade'), ('bed', -0.65, 1.0, 'lie_bed', 'bed_rest'),
+#: seconds, its verb, the phase its goal is - a stunt's last: held met at the chair's cross-fade, its first 0.32 s on
+#: the seat, the sit was met 2.9 s before the robot fell off it, and by the blow of a landing alone (its seat told
+#: 0.45 of it there, 0.30-0.41 borne).
+OFFERED = (('chair', 1.0, 0.6, 'sit_chair', 'seated'), ('bed', -0.65, 1.0, 'lie_bed', 'bed_rest'),
            ('door', 0.22, 1.5, 'exit_door', 'stand'))
 #: The robot's passes to an errand's goal at most (40 s at `worker.DT`).
 PASSES = 40000
