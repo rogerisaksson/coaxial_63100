@@ -1,7 +1,8 @@
 """The editor's linters on the command line: markdownlint, and pyright as Pylance runs it.
 
-markdownlint for .md; pyright in basic mode for .py and a notebook's code cells. A linter that did not
-finish its run is a finding (`unrun`), and so is a file named that no linter here reads.
+markdownlint for .md; pyright in basic mode for .py and a notebook's code cells; own C and its headers compiled
+as each build here compiles them, every warning a finding (tools/dev/c_warned.py). A linter that did not
+finish its run is a finding (`unrun.said`), and so is a file named that no linter here reads.
 
     python host/tools/dev/lint.py FILE ...      # findings, a line each; exit 1 on any
     python host/tools/dev/lint.py --changed     # every changed or new file git sees
@@ -26,11 +27,11 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import HOST, REPO
-from tools.dev import within
+from tools.dev import unrun, within
 
 CACHE = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~/.cache'),
                      'coaxial_63100', 'lint')
-KINDS = ('.py', '.md', '.ipynb')
+KINDS = ('.py', '.md', '.ipynb', '.c', '.h')
 NPM = 'https://registry.npmjs.org/npm/-/npm-10.9.2.tgz'
 MDLINT = os.path.join(CACHE, 'mdlint', 'node_modules', 'markdownlint-cli2',
                       'markdownlint-cli2-bin.mjs')
@@ -43,14 +44,6 @@ PYRIGHT_MAIN, PYRIGHT_CONFIG = os.path.join(PYRIGHT, 'pyright', '__main__.py'), 
 PYRIGHT_DONE = re.compile(r'^\d+ errors?, \d+ warnings?, \d+ informations?\s*$', re.M)
 #: markdownlint-cli2's exits on a run it finished, none found and some found: past them it did not run.
 MDLINT_DONE = (0, 1)
-
-
-def unrun(tool, done):
-    """The finding a run `done` of `tool` that did not finish makes: its exit, and the last line it said naming an
-    error, else its last line."""
-    said = [line.strip() for line in ((done.stderr or '') + '\n' + (done.stdout or '')).splitlines() if line.strip()]
-    why = next((line for line in reversed(said) if 'Error' in line), said[-1] if said else 'nothing said')
-    return '%s did not run (exit %s): %s' % (tool, done.returncode, why)
 
 
 def inside(path):
@@ -98,7 +91,7 @@ def lint_md(paths):
                               encoding='utf-8', errors='replace')
         out += done.stdout + done.stderr
         if done.returncode not in MDLINT_DONE:
-            unran.append('lint: ' + unrun('markdownlint-cli2', done))
+            unran.append('lint: ' + unrun.said('markdownlint-cli2', done))
     return unran + [line.strip() for line in out.splitlines()
                     if re.match(r'\S+\.md:\d+(:\d+)? error MD\d+', line.strip())]
 
@@ -169,7 +162,7 @@ def lint_py(paths):
                                   text=True, encoding='utf-8', errors='replace')
             lines += done.stdout.splitlines()
             if not PYRIGHT_DONE.search(done.stdout):
-                found.append('lint: ' + unrun('pyright', done))
+                found.append('lint: ' + unrun.said('pyright', done))
         for i, line in enumerate(lines):
             m = re.match(r'\s*(.+\.py):(\d+):(\d+) - error: (.*)', line)
             if not m:
@@ -195,7 +188,17 @@ def lint(paths):
     paths = [p for p in abs_all if inside(p)]
     return (non_en
             + lint_md([p for p in paths if p.endswith('.md')])
-            + lint_py([p for p in paths if p.endswith(('.py', '.ipynb'))]))
+            + lint_py([p for p in paths if p.endswith(('.py', '.ipynb'))])
+            + lint_c([p for p in paths if p.endswith(('.c', '.h'))]))
+
+
+def lint_c(paths):
+    """Own C and its headers compiled as each build here compiles them, each warning a finding
+    (tools/dev/c_warned.py)."""
+    if not paths:
+        return []
+    from tools.dev import c_warned
+    return c_warned.found(paths)
 
 
 def changed():

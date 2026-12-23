@@ -29,7 +29,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import REPO
-from tools.dev import lint, within
+from tools.dev import lint, unrun, within
 from tools.dev.misra import counted as counted, rows as rows
 
 #: The rules held: a wrong program's, and the dead's.
@@ -48,7 +48,7 @@ PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'typed_rows.py')
 REL = 'host/tools/dev/typed_rows.py'
 NOTICE = "Pyright strict's held errors in own Python: written by host/tools/dev/typed.py, not by hand."
 #: A reading: its lines, the pyright and Python that read, the files asked, and why none was read where pyright is
-#: laid here and did not finish (`lint.unrun`'s line), else none.
+#: laid here and did not finish (`unrun.said`'s line), else none.
 Read = collections.namedtuple('Read', 'lines version files unread')
 
 
@@ -66,7 +66,7 @@ def _version():
                           env=dict(os.environ, PYTHONPATH=lint.PYRIGHT))
     words = said.stdout.split()
     if said.returncode or not words:
-        return None, lint.unrun('pyright --version', said)
+        return None, unrun.said('pyright --version', said)
     return ('pyright ' + words[-1], 'python %d.%d' % sys.version_info[:2]), ''
 
 
@@ -87,7 +87,7 @@ def _strict(top, asked):
         report = {}
     if 'summary' in report:
         return report, []
-    return {}, ['pyright strict, %d files: %s' % (len(asked), lint.unrun('pyright', said))]
+    return {}, ['pyright strict, %d files: %s' % (len(asked), unrun.said('pyright', said))]
 
 
 def _laid(top, index):
