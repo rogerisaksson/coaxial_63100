@@ -7,6 +7,7 @@ import time
 
 from coaxial import errors
 from coaxial.comm import broker, broker_client
+from tools.dev.job_limit import bounded
 
 #: A TCP port and an address file of its own, so a suite run never fights a
 #: broker started at the bench: a shared file pointed the bench's
@@ -15,6 +16,9 @@ from coaxial.comm import broker, broker_client
 ADDRESS = ('127.0.0.1', 8791)
 broker.WHERE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             '.session.addr.test')
+#: How long a broker's address file, an attach's answer and a broker's exit are waited for by hand, s - in a relay's
+#: job what is left of its limit (`job_limit.bounded`).
+SERVED_S, ANSWER_S = 4.0, 1.0
 
 
 class Report:
@@ -78,9 +82,11 @@ def served(fake, address=ADDRESS):
     # Wait on the address file, not on a probe connection: serve() writes it
     # before it answers, and a probe that attached and closed would be the last
     # one out and take the broker down before the test began.
-    for _ in range(200):                       # up in milliseconds
-        if broker.serving():
-            break
+    waited = bounded(SERVED_S)
+    until = time.monotonic() + waited          # up in milliseconds
+    while not broker.serving():
+        if time.monotonic() >= until:
+            raise RuntimeError('the broker on %s:%d wrote no address file in the %.0f s waited' % (*address, waited))
         time.sleep(0.02)
     box['thread'] = thread
     return box
@@ -278,9 +284,11 @@ def test_a_stale_address_is_not_a_broker(report):
         from coaxial.comm.session import answers as asks
         report.check('a live broker answers that question',
                      asks({'host': ADDRESS[0], 'tcp': ADDRESS[1]}) is True)
-        attached = broker.attach(ADDRESS, timeout=1.0)
+        waited = bounded(ANSWER_S)
+        attached = broker.attach(ADDRESS, timeout=waited)
         try:
-            report.check('and asking did not take it down', attached is not None)
+            report.check('and asking did not take it down', attached is not None,
+                         '' if attached is not None else 'no answer in the %.0f s waited' % waited)
         finally:
             if attached is not None:
                 attached.close()
@@ -482,13 +490,14 @@ def test_cleanup_closes_sockets(report):
         return None
 
     broker.attach = fake_attach
+    waited = bounded(ANSWER_S)
     try:
-        ok = broker.stand_down(address=(broker.HOST, broker.PORT), wait=1.0)
+        ok = broker.stand_down(address=(broker.HOST, broker.PORT), wait=waited)
     finally:
         broker.attach = real_attach
     report.check('stand_down closes every probe socket while waiting for broker exit',
                  ok and len(probes) == 3 and all(p.closed for p in probes),
-                 (ok, [p.closed for p in probes]))
+                 (ok, [p.closed for p in probes], 'the exit waited %.0f s' % waited))
 
     import socket
     created = []
