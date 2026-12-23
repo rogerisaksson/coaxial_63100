@@ -43,7 +43,9 @@ jobs:
       machines: ${{ steps.laid.outputs.machines }}
     steps:
       - uses: actions/checkout@v7
+      # bash's pipefail: fresh_machines.py's exit, a word of no machine's among them, is the step's, not tee's.
       - id: laid
+        shell: bash
         env:
           WORDS: ${{ inputs.machines || 'all' }}
         run: python3 host/tools/dev/fresh_machines.py "$WORDS" | tee -a "$GITHUB_OUTPUT"
@@ -66,8 +68,10 @@ jobs:
       - uses: actions/checkout@v7
 
       # The runner's own Linux or macOS. A Mac as it comes: no Homebrew, no Xcode, no command line tools. A standalone
-      # python drives, off PATH.
+      # python drives, off PATH, fetched under bash's pipefail: a download that fails is the step's fault, not an
+      # empty stream tar may or may not refuse.
       - if: matrix.kind == 'unix' && matrix.bare
+        shell: bash
         run: |
           curl -fsSL "$(sed -n 's/^Darwin arm64 .* //p' setup/python.txt)" | tar xz -C "$RUNNER_TEMP"
           sudo rm -rf /opt/homebrew /usr/local/bin/python3* /Library/Developer/CommandLineTools
@@ -87,7 +91,9 @@ jobs:
         run: |
           . ./env.sh
           cd host
-          if python -X utf8 -c "import sys; from tools.setup import renode; sys.exit(renode.build() is None)"; then
+          # Asked as a word, so a crash fails the step under -e and is never read as no build.
+          built="$(python -X utf8 -c "from tools.setup import renode; print('none' if renode.build() is None else 'built')")"
+          if [ "$built" = built ]; then
             python -X utf8 tests/test_unloader.py
             python -X utf8 tests/test_buses.py
             python -X utf8 tests/test_emulator.py
@@ -125,6 +131,7 @@ jobs:
       # The other distributions, each as its image comes - no python, no git, no compiler -, its own package manager
       # asked: apt with a python older than the floor, dnf, pacman, zypper. A standalone python drives, off PATH.
       - if: matrix.kind == 'distributions'
+        shell: bash
         env:
           IMAGE: ${{ matrix.image }}
         run: |
