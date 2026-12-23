@@ -60,17 +60,24 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
                        "the native board's pace there traced: the wall it waits on, or its loop too slow on that runner"),
         NATIVE_BODY: ("the native board's body did not end in the 60 minutes its probe was given %s" % _THREE,
                       "the native board's pace there traced, as its identification's"),
-        VIEWS_KITTY: ("the front page under a typed terminal never stands whole on the macOS runner: 300 s waiting in "
-                      'typed_at.until, the suite cut', "the page's terminal traced there: what it waits for"),
-        CONTROLLER: ("the model's stream misses its 0.6 s alarm row %s (knees at 18 of 30 degrees)" % _THREE,
-                     'the stream timed there: the failsafe on time, or the runner too slow for it'),
-        VIEWS_DEMO: ("the rotor demo's switches spend 18.3 %% of their margin where 20 is asked, %s" % _THREE,
-                     "the page's switches timed on that runner"),
-        VIEWS_JITTER: ("the beat's hand-off timed past its grace %s (54.13)" % _THREE, 'the beat timed on that runner'),
+        VIEWS_KITTY: ("'Q leaves the front page with 0, soon or late' saw no front page open on the macOS runner: 300 s "
+                      "in typed_at.until and the suite cut; its waits now end within the relay's limit and say what they "
+                      'waited for - timing or a hang, not yet read on a Mac since',
+                      "its turn read on a Mac: the front page's open timed there, or what it waits for traced"),
+        CONTROLLER: ("'wait: one line when the buffer runs low' told a 0.6 s row's timeout first %s, the knees at 18 of "
+                     "30 degrees on the wall's clock; the stream now plays on its stand-ins' own seconds, not yet read on "
+                     'a Mac since' % _THREE, 'its turn read on a Mac'),
+        VIEWS_DEMO: ("'the switches have spent a fifth of their margin' read 18.3 %% %s, the demo on the wall's clock; it "
+                     "now runs on its stand-in's own seconds, not yet read on a Mac since" % _THREE,
+                     'its turn read on a Mac'),
+        VIEWS_JITTER: ("'the beat on its period' saw frames 54.13 ms apart where 31 to 36 is asked %s; the beat is now "
+                       "judged where the page's own frame fits its period, not yet read on a Mac since" % _THREE,
+                       'its turn read on a Mac'),
         VIEWS_PLANE: ("a terminal stalled 0.5 s at its second frame let 25 of the 30 beats draw where fewer are asked, %s "
-                      '(seed 1169, run 50718411459)' % _THREE, 'the beats timed on that runner'),
-        DAQ_API: ("the sweep's stamps span 0.1987 s of the wall where the check asks the sweep's count's; %s" % _THREE,
-                  "the front door's clock against the wall traced there"),
+                      "(seed 1169, run 50718411459); the loop now keeps its beat through a stall, counted at its own, "
+                      'not yet read on a Mac since' % _THREE, 'its turn read on a Mac'),
+        DAQ_API: ("'the at stamps span the wall' read 0.1987 s of a half second %s, read before the reader took it; "
+                  'now read once it has, not yet read on a Mac since' % _THREE, 'its turn read on a Mac'),
         HOTSWAP: ('the prefetch core pins no library on macOS (pinned_libs 0, two asked)',
                   'a pinning of the mapped libraries on macOS, as on Linux and Windows'),
         SE3_GRIP: ('under friction no root is taken on a vector\'s lanes, nor on a single number, with GCC 15 for NEON',
