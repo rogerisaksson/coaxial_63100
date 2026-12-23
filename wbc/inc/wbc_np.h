@@ -1,6 +1,6 @@
 /** wbc_np.h - numpy's arithmetic from C, operation for operation, as numpy 2.5 and this host's
     libm give it: maximum, minimum, clip and sign; the pairwise sum; the orders its einsums add in
-    here (its products are its OpenBLAS's own, wbc_blas.h). ISO C contracts nothing: an fma is
+    here (its products are wbc_blas.h's: the robot's own, wbc_fixed.h). ISO C contracts nothing: an fma is
     asked by name. Portable C11, the host's alone. */
 #ifndef WBC_NP_H
 #define WBC_NP_H

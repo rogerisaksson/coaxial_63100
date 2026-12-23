@@ -1,6 +1,6 @@
 /** wbc_borne.h - what bears the robot off its soles as its skin feels it: machine.senses.borne.read in C (wbc_borne.c).
     The robot's support and its step's contacts laid on its law's model once: its constants, the
-    robot's model's posed arrays, MuJoCo's own Jacobians by their pointers and numpy's OpenBLAS (wbc_blas.h).
+    robot's model's posed arrays, MuJoCo's own Jacobians by their pointers and the robot's own products (wbc_fixed.h).
     Portable C11, the host's alone. */
 #ifndef WBC_BORNE_H
 #define WBC_BORNE_H
@@ -52,7 +52,7 @@ typedef struct
   const void            *d;
   wbc_borne_jac_t        jac;                       /* mj_jac, mj_jacDot */
   wbc_borne_jac_t        jac_dot;
-  const wbc_blas_t      *blas;                      /* numpy's OpenBLAS */
+  const wbc_blas_t      *blas;                      /* the robot's own products (wbc_fixed.h) */
   int                    nc;                        /* a read's contacts */
   int                    spare;                     /* explicit: its ints a whole number of doubles */
   double                 up;
@@ -117,7 +117,7 @@ int wbc_borne_supports(const wbc_borne_t *b, int np_, const unsigned char *said,
     bears it but its hands must take - its centre of mass `com` along its `way` between their middle and its soles'
     (`sole0`, `sole1`) middle `behind` it, the gap no less than `tiny`, less what its hands bear -, out[1] its hands'
     share sat - its capture point (`vcom`, its pendulum's `g` over the seat's height, no less than `ankle_h`) behind
-    its seat's contacts toward its hands' middle; numpy's means, its OpenBLAS's dots. The count of the robot's
+    its seat's contacts toward its hands' middle; numpy's means, the robot's own dots. The count of the robot's
     contacts but its hands'. */
 int wbc_borne_leaned(const wbc_borne_t *b, const double way[3], const double sole0[3], const double sole1[3],
                      const double com[3], const double vcom[3], double weight, double behind, double tiny, double g,

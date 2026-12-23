@@ -13,6 +13,7 @@
 import collections
 import math
 
+from machine import blas
 from machine.senses.borne import CARPAL, LET
 
 #: Level 1's affine maps in u = (x, zeta): the dofs no drive holds qdd_P = p0 + Px x + Pz zeta, the contacts'
@@ -187,21 +188,21 @@ def affine(Minv, Mpg, rhs0, held_q, Jp, Jg, dJv, *, Q, S, RP, RG, r, M_A, h_A, J
     k3 = len(dJv)
     TS = np.zeros(S.shape)
     for i in range(len(Q)):
-        TS[3 * i:3 * i + 3] = np.ascontiguousarray(Q[i].T) @ S[3 * i:3 * i + 3]
+        TS[3 * i:3 * i + 3] = blas.mm(np.ascontiguousarray(Q[i].T), S[3 * i:3 * i + 3])
     MpgD, MpgH = np.ascontiguousarray(Mpg[:, :nd]), np.ascontiguousarray(Mpg[:, nd:])
     JgD, JgH = np.ascontiguousarray(Jg[:, :nd]), np.ascontiguousarray(Jg[:, nd:])
-    p0 = Minv @ (rhs0 - MpgH @ held_q)
-    Px = -(Minv @ MpgD)
-    Pz = Minv @ (np.ascontiguousarray(Jp.T) @ TS) if k3 else np.zeros((len(rhs0), 0))
-    c0 = (Jp @ p0 + JgH @ held_q) + dJv
-    a0, Ax, Az = framed(Q, c0.reshape(-1, 1)).ravel(), framed(Q, Jp @ Px + JgD), framed(Q, Jp @ Pz)
-    Rx, Rz, rr = RP @ Px + np.ascontiguousarray(RG[:, :nd]), RP @ Pz, (r - RP @ p0) - np.ascontiguousarray(RG[:, nd:]) @ held_q
+    p0 = blas.mm(Minv, rhs0 - blas.mm(MpgH, held_q))
+    Px = -blas.mm(Minv, MpgD)
+    Pz = blas.mm(Minv, blas.mm(np.ascontiguousarray(Jp.T), TS)) if k3 else np.zeros((len(rhs0), 0))
+    c0 = (blas.mm(Jp, p0) + blas.mm(JgH, held_q)) + dJv
+    a0, Ax, Az = framed(Q, c0.reshape(-1, 1)).ravel(), framed(Q, blas.mm(Jp, Px) + JgD), framed(Q, blas.mm(Jp, Pz))
+    Rx, Rz, rr = blas.mm(RP, Px) + np.ascontiguousarray(RG[:, :nd]), blas.mm(RP, Pz), (r - blas.mm(RP, p0)) - blas.mm(np.ascontiguousarray(RG[:, nd:]), held_q)
     npp = len(rhs0)
     MAP, MAD, MAH = (np.ascontiguousarray(M_A[:, :npp]), np.ascontiguousarray(M_A[:, npp:npp + nd]),
                      np.ascontiguousarray(M_A[:, npp + nd:]))
-    t0 = (MAP @ p0 + MAH @ held_q) + h_A
-    Tx = MAP @ Px + MAD
-    Tz = MAP @ Pz - np.ascontiguousarray(J_A.T) @ TS
+    t0 = (blas.mm(MAP, p0) + blas.mm(MAH, held_q)) + h_A
+    Tx = blas.mm(MAP, Px) + MAD
+    Tz = blas.mm(MAP, Pz) - blas.mm(np.ascontiguousarray(J_A.T), TS)
     return Maps(p0, Px, Pz, a0, Ax, Az, Rx, Rz, rr, t0, Tx, Tz)
 
 
@@ -298,13 +299,13 @@ def level1(maps, S, width, mu, held, stick, mode, *, st, gives, Jv, f, Q, regime
             into += part
     L, e = np.vstack(rows), np.concatenate(rhs)
     LT = np.ascontiguousarray(L.T)
-    G1 = LT @ L
+    G1 = blas.mm(LT, L)
     # each contact's tangents regularised toward none at `regime.reg`, its normal toward what is felt at `regime.nreg`
     damp = [regime.task * regime.task] * nd
     for i in range(k):
         damp += [regime.nreg * regime.nreg] + [regime.reg * regime.reg] * (width[i] - 1)
     H1 = G1 + np.diag(np.array(damp))
-    g1 = -(LT @ e)
+    g1 = -blas.mm(LT, e)
     at = nd
     for i in range(k):
         g1[at] = g1[at] - (regime.nreg * regime.nreg) * fl[3 * i]
@@ -328,10 +329,10 @@ def projector(Jg, hands, nd, lam2):
         return np.eye(nd)
     J = np.ascontiguousarray(np.vstack([Jg[3 * i:3 * i + 3, :nd] for i in hands]))
     JT = np.ascontiguousarray(J.T)
-    K = J @ JT
+    K = blas.mm(J, JT)
     for i in range(len(K)):
         K[i, i] = K[i, i] + lam2
-    return np.eye(nd) - JT @ np.linalg.solve(K, J)
+    return np.eye(nd) - blas.mm(JT, blas.solve(K, J))
 
 
 def solved(H1, g1, G1, A, b, maps, S, *, Jg, hands, want, regime, warm):
@@ -344,21 +345,21 @@ def solved(H1, g1, G1, A, b, maps, S, *, Jg, hands, want, regime, warm):
     u1, held1, _u = qp.solve(H1, g1, A, b, warm[0])
     met = u1 is not None
     if not met:
-        u1, held1 = np.linalg.solve(H1, -g1), ()
-    N = np.eye(nu) - np.linalg.solve(H1, G1)
+        u1, held1 = blas.solve(H1, -g1), ()
+    N = np.eye(nu) - blas.solve(H1, G1)
     P = projector(Jg, hands, nd, lam2)
     L2 = np.hstack([regime.posture * P, np.zeros((nd, nu - nd))])
-    R2n = L2 @ N
+    R2n = blas.mm(L2, N)
     R2nT = np.ascontiguousarray(R2n.T)
-    e2 = regime.posture * (P @ (want - u1[:nd]))
-    H2 = R2nT @ R2n
+    e2 = regime.posture * blas.mm(P, want - u1[:nd])
+    H2 = blas.mm(R2nT, R2n)
     for i in range(nu):
         H2[i, i] = H2[i, i] + lam2
-    g2 = -(R2nT @ e2)
-    y, held2, _u = qp.solve(H2, g2, A @ N, b - A @ u1, warm[1]) if met else (None, (), None)
+    g2 = -blas.mm(R2nT, e2)
+    y, held2, _u = qp.solve(H2, g2, blas.mm(A, N), b - blas.mm(A, u1), warm[1]) if met else (None, (), None)
     if y is None:
-        y, held2 = np.linalg.solve(H2, -g2), ()
-    return u1 + N @ y, (held1, held2), met
+        y, held2 = blas.solve(H2, -g2), ()
+    return u1 + blas.mm(N, y), (held1, held2), met
 
 
 def answer(u, maps, S, Q, nd):
@@ -366,11 +367,11 @@ def answer(u, maps, S, Q, nd):
     |min(al_n, z_n)| over the contacts, `al` the contacts' accelerations in their frames (3k)."""
     import numpy as np
     x, zeta = u[:nd], u[nd:]
-    zl = S @ zeta
+    zl = blas.mm(S, zeta)
     z, residual = np.zeros(len(zl)), 0.0
-    al = (maps.a0 + maps.Ax @ x) + maps.Az @ zeta
+    al = (maps.a0 + blas.mm(maps.Ax, x)) + blas.mm(maps.Az, zeta)
     for i in range(len(Q)):
-        z[3 * i:3 * i + 3] = np.ascontiguousarray(Q[i].T) @ zl[3 * i:3 * i + 3]
+        z[3 * i:3 * i + 3] = blas.mm(np.ascontiguousarray(Q[i].T), zl[3 * i:3 * i + 3])
         gap = abs(min(float(al[3 * i]), float(zl[3 * i])))
         residual = gap if gap > residual else residual
-    return x, (maps.p0 + maps.Px @ x) + maps.Pz @ zeta, z, (maps.t0 + maps.Tx @ x) + maps.Tz @ zeta, residual, al
+    return x, (maps.p0 + blas.mm(maps.Px, x)) + blas.mm(maps.Pz, zeta), z, (maps.t0 + blas.mm(maps.Tx, x)) + blas.mm(maps.Tz, zeta), residual, al

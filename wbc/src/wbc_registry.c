@@ -1,6 +1,6 @@
 /** wbc_registry.c - the robot's map's look (wbc_registry.h): machine.eyes.registry's passed and seen past its things'
-    classes over its slots' fields, numpy's arithmetic operation for operation (wbc_np.h), its OpenBLAS for each
-    product (wbc_blas.h). Portable C11, the host's alone. */
+    classes over its slots' fields, numpy's arithmetic operation for operation (wbc_np.h), the robot's own for each
+    product (wbc_fixed.h). Portable C11, the host's alone. */
 #include "wbc_registry.h"
 #include "wbc_np.h"
 

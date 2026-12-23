@@ -1,7 +1,7 @@
 /** wbc_afford.h - what the robot's things afford it, told anew as a look moves them (wbc_afford.c):
     machine.way.furniture's `_near` and machine.way.affordance's `clear` over a look's rows as registry.Things
     lays them (centres (n, 3), half sizes (n, 3), rotations (n, 3, 3), C-ordered), numpy's arithmetic operation for
-    operation (wbc_np.h), its OpenBLAS for each product (wbc_blas.h), the robot's hypot (wbc_libm.h). Portable C11,
+    operation (wbc_np.h), the robot's own for each product (wbc_fixed.h), the robot's hypot (wbc_libm.h). Portable C11,
     the host's alone. */
 #ifndef WBC_AFFORD_H
 #define WBC_AFFORD_H

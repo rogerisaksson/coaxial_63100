@@ -1,6 +1,6 @@
 /** wbc_afford.c - what the robot's things afford it, told anew as a look moves them (wbc_afford.h):
     furniture._near and affordance.clear over a look's rows, numpy's arithmetic operation for operation (wbc_np.h),
-    its OpenBLAS for each product (wbc_blas.h), the robot's hypot (wbc_libm.h). Portable C11, the host's alone. */
+    the robot's own for each product (wbc_fixed.h), the robot's hypot (wbc_libm.h). Portable C11, the host's alone. */
 #include "wbc_afford.h"
 #include "wbc_libm.h"
 #include "wbc_np.h"

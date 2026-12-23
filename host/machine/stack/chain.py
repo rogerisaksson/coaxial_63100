@@ -25,7 +25,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.stack import chain_qp
 from machine.stack.rounds import LEGS
 from machine.stack.shrunk import box, overloaded, paired, paired_limit, paired_shrunk
@@ -93,10 +93,10 @@ def outside(s, ask, loads, om, weight, told):
         return 1.0
     edge = np.roll(ring, -1, axis=0) - ring
     n = np.stack([edge[:, 1], -edge[:, 0]], axis=1) / np.linalg.norm(edge, axis=1)[:, None]
-    n *= np.sign(np.einsum('ij,ij->i', n, ring - ring.mean(axis=0)))[:, None]
+    n *= np.sign(blas.einsum('ij,ij->i', n, ring - ring.mean(axis=0)))[:, None]
     com, vcom = np.asarray(s['com'], float), np.asarray(s['vcom'], float)
     xi = com[[0, 2]] + vcom[[0, 2]] / om
-    short = (np.einsum('ij,ij->i', n, ring) - n @ xi - barrier.MARGIN_M < 0.0).any()
+    short = (blas.einsum('ij,ij->i', n, ring) - blas.mm(n, xi) - barrier.MARGIN_M < 0.0).any()
     return float(bool(short) or feel < rise()[1] * weight)
 
 
@@ -110,7 +110,7 @@ def leaned(maps, Q, S, ask, mass, nd):
         return maps
     ts = np.zeros((3, S.shape[1]))
     for i in range(len(Q)):
-        ts += np.ascontiguousarray(Q[i].T) @ S[3 * i:3 * i + 3]
+        ts += blas.mm(np.ascontiguousarray(Q[i].T), S[3 * i:3 * i + 3])
     a = np.asarray(ask['com_acc'], float) - np.array([0.0, -G, 0.0])
     return maps._replace(Rx=np.vstack([maps.Rx, np.zeros((3, nd))]), Rz=np.vstack([maps.Rz, (w / mass) * ts]),
                          rr=np.concatenate([maps.rr, w * a]))
@@ -197,7 +197,7 @@ def tasks(b, s, ask, regime):
                                       + ax[2] * (regime.tkp * float(err[2]) - regime.tkd * float(w[2]) - float(dJr[2]))))
     for k, (at, speed, acc, quat) in sorted(ask.get('swing', {}).items()):
         f = s['feet'][k]
-        twist = f['J6'] @ v
+        twist = blas.mm(f['J6'], v)
         err = turn_error(np.asarray(quat, float), f['quat'])
         a6 = np.concatenate([regime.tkp * err - regime.tkd * twist[:3],
                              np.asarray(acc, float) + SWING_KD[0] * (np.asarray(at, float) - f['sole'])
@@ -314,10 +314,10 @@ def step(b, s, ask, regime, stopped=False, compliant: str | bool = 'sensed'):
     held = -HELD_K * v[H]
     J, dJv, f, patch, body = _gathered(b, s)
     Mpp, Mpg = np.ascontiguousarray(M[np.ix_(P, P)]), np.ascontiguousarray(M[np.ix_(P, given)])
-    Minv = np.linalg.inv(Mpp)
+    Minv = blas.inv(Mpp)
     rhs0 = -h[P]
     Jp, Jg = np.ascontiguousarray(J[:, P]), np.ascontiguousarray(J[:, given])
-    Jv, Q = (J @ v if k else np.zeros(0)), frames(np.concatenate([np.asarray(c['n'], float) for c in contacts]) if k else f)
+    Jv, Q = (blas.mm(J, v) if k else np.zeros(0)), frames(np.concatenate([np.asarray(c['n'], float) for c in contacts]) if k else f)
     R, r, want = tasks(b, s, ask, regime)
     felt = [math.sqrt(f[3 * i] * f[3 * i] + f[3 * i + 1] * f[3 * i + 1] + f[3 * i + 2] * f[3 * i + 2]) for i in range(k)]
     # each contact's way: the twist's, or round what the robot sits or lies on where its text turns it (`chain_qp.spun`)
@@ -345,8 +345,8 @@ def step(b, s, ask, regime, stopped=False, compliant: str | bool = 'sensed'):
     scale, tau = 1.0, tau1
     if not met and ((np.abs(tau1) > limit).any() or (np.abs(ptau1) > plim).any()):
         zeta, qdd0 = u[nd:], np.zeros(n)
-        qdd0[given], qdd0[P] = np.concatenate([np.zeros(nd), held]), maps.p0 + maps.Pz @ zeta
-        scale, tau, qdd = _carried(b, tau1, maps.t0 + maps.Tz @ zeta, qdd, qdd0, limit, (plim, ptau1))
+        qdd0[given], qdd0[P] = np.concatenate([np.zeros(nd), held]), maps.p0 + blas.mm(maps.Pz, zeta)
+        scale, tau, qdd = _carried(b, tau1, maps.t0 + blas.mm(maps.Tz, zeta), qdd, qdd0, limit, (plim, ptau1))
     over, b.load = overloaded(tau1, ptau1, b.clamp, b.pairs, b.kt)
     return {'tau': np.clip(tau, lo, hi), 'qacc': qdd, 'bears': [0.0, 0.0], 'cop': [], 'over': over, 'slack': [],
             'held': b.chain_warm, 'holds': holds, 'modes': mode, 'borne': z.reshape(-1, 3), 'scale': scale,

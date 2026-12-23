@@ -1,6 +1,6 @@
 /** wbc_step.h - the robot's whole body's step on the host (wbc_step.c, wbc_rounds.c): machine.stack.wrench.step,
     numpy's arithmetic and the products and solves of the wbc_blas_t it is laid with (wbc_blas.h: the robot's own,
-    wbc_fixed.h, for the upright step; numpy's OpenBLAS for the closed chains' yet) operation for operation - its
+    wbc_fixed.h, for the upright step and the closed chains') operation for operation - its
     law's step the same bit for bit, where wbc_wrench.c is the firmware's own. Portable C11, the host's alone. */
 #ifndef WBC_STEP_H
 #define WBC_STEP_H

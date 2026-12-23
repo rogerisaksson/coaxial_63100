@@ -235,8 +235,8 @@ struct wbc_imp_s
   double        rest_lat_reach_share;
   double        hspin_reg;
   double        trunk_turn_gain;
-  /* numpy's own OpenBLAS: the robot's law's 1-d dots and vector-matrix products taken as numpy takes them,
-     the kernel its CPU picks (SkylakeX's on AVX-512 sums otherwise than Haswell's) */
+  /* the robot's own products and solves (wbc_fixed.h, `own` set): the law's 1-d dots and vector-matrix products
+     each summed from zero in turn, as its twin's machine.blas sums them on every machine */
   wbc_blas_t    blas;
 } ;
 

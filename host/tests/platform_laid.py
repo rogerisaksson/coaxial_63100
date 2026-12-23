@@ -124,11 +124,11 @@ PLATFORM_CALLS = {'aircraft': 194, 'body': 160, 'daq/src': 2, 'eyes': 1, 'mppi/s
                   'wbc/inc': 1, 'world/src': 12}
 #: The products, solves and numpy.linalg calls on numpy's own OpenBLAS still standing (`tools.cores.blas_calls`), by
 #: package of machine/ and the simulator ('sim'), and the robot's cores laid on numpy's library ('cores'): what has not
-#: moved to the robot's own (`machine.blas`, wbc_fixed.h, wbc_solved.h) yet - the crafts and the static solver; a part
-#: whose program has numpy's own `@` or linalg traced (`tools.cores.held.laid`: its python's bits, the tracer's tests');
-#: and while their lanes hold them the closed chains' step (chain, chain_qp and its laying in C) and the eyes' squint
-#: and voxels. A package not here has none.
-NUMPY_PRODUCTS = {'aircraft': 35, 'cores': 2, 'eyes': 25, 'solver': 6, 'stack': 51}
+#: moved to the robot's own (`machine.blas`, wbc_fixed.h, wbc_solved.h) yet - the crafts, while their lanes hold their
+#: laws; the static solver, which imports the language's own and numpy alone (test_metacompiler_solver); a part whose
+#: program has numpy's own `@` or linalg traced (`tools.cores.held.laid`: its python's bits, the tracer's tests'); and
+#: the eyes' squint and voxels until the registry's map lands. A package not here has none.
+NUMPY_PRODUCTS = {'aircraft': 35, 'cores': 1, 'eyes': 25, 'solver': 6}
 #: The robot's own pivoted QR, least squares, pseudo-inverse and symmetric eigensystem (wbc_solved.h, its twin
 #: machine.blas_twin's bits) over seeded shapes: pairwise sums and sums from zero alone - one digest on every machine.
 SOLVED_ALIKE = '5f1b71287c9f79fb'

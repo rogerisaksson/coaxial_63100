@@ -15,7 +15,7 @@ import numpy as np
 
 from machine.senses import borne
 from tools.cores import wbc
-from tools.cores.motion import Blas, numpy_blas, own_blas
+from tools.cores.motion import Blas, own_blas
 
 
 @functools.lru_cache(maxsize=None)
@@ -158,13 +158,13 @@ def regime():
 
 def chain_laid(b, sensed=None, twin=False):
     """`machine.stack.chain.step` in C (wbc_chain.c) on the robot's law's body `b`, laid as `wrench_laid` lays the
-    step but on numpy's OpenBLAS (`numpy_blas`: its twin's products numpy's yet), the closed chains' `regime` laid
+    step, its products and solves the robot's own (`own_blas`, as its twin's `machine.blas`), the closed chains' `regime` laid
     once: a solve (b, s, ask) -> its dict; its python twin itself where `twin`."""
     from machine.stack import chain
     said = regime()
     if twin:
         return functools.partial(chain.step, regime=said)
-    k, views = _laid(b, sensed, numpy_blas())
+    k, views = _laid(b, sensed, own_blas())
     k.chain_lam, k.chain_task_lam, k.chain_soft, k.chain_bleed, k.chain_mu = said.lam, said.task, said.soft, said.bleed, said.mu
     k.chain_hold_n, k.chain_anchor_mu, k.chain_w_stick, k.chain_reg, k.chain_nreg = said.hold, said.anchor, said.stick, said.reg, said.nreg
     k.chain_w_turn, k.chain_w_swing, k.chain_w_posture = said.turn, said.swing, said.posture

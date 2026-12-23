@@ -98,7 +98,7 @@ typedef struct
 {
   wbc_world_t           *pass;       /**< the robot's drives on their setpoints (wbc_pass.c) */
   struct mjData_        *d;          /**< MuJoCo's data: its contacts, its friction rows' references */
-  const wbc_blas_t      *blas;       /**< numpy's OpenBLAS: the link's dots */
+  const wbc_blas_t      *blas;       /**< the robot's own products (wbc_fixed.h): the link's dots */
   const double          *target;     /**< each setpoint, its rate, as last stamped (n) */
   double                *rate;
   double                *was;

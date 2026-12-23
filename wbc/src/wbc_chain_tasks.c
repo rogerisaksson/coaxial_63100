@@ -1,5 +1,5 @@
 /** wbc_chain_tasks.c - the closed chains' rows above posture (wbc_step.h): machine.stack.chain.tasks and
-    ways, numpy's arithmetic and its OpenBLAS (wbc_blas.h) operation for operation. Portable C11, the host's
+    ways, numpy's arithmetic and the robot's own products (wbc_fixed.h) operation for operation. Portable C11, the host's
     alone; wbc_chain.c solves over them. */
 #include "wbc_np.h"
 #include "wbc_step.h"

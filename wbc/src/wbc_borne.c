@@ -1,5 +1,5 @@
 /** wbc_borne.c - what bears the robot off its soles as its skin feels it (wbc_borne.h): machine.senses.borne.read on the robot's
-    law's model, numpy's arithmetic and its OpenBLAS operation for operation (wbc_np.h, wbc_blas.h), MuJoCo's own
+    law's model, numpy's arithmetic and the robot's own products operation for operation (wbc_np.h, wbc_fixed.h), MuJoCo's own
     Jacobians by their pointers. Portable C11, the host's alone. */
 #include "wbc_borne.h"
 #include "wbc_np.h"

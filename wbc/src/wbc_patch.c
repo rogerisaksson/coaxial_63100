@@ -1,5 +1,5 @@
-/** wbc_patch.c - a bearing patch's rows (wbc_step.h): machine.stack.wrench._patch, numpy's arithmetic and numpy's
-    own OpenBLAS (wbc_blas.h) operation for operation. The segments one surface bears are a patch
+/** wbc_patch.c - a bearing patch's rows (wbc_step.h): machine.stack.wrench._patch, numpy's arithmetic and the robot's
+    own products (wbc_fixed.h) operation for operation. The segments one surface bears are a patch
     (machine.senses.borne's cpatch): each contact's point held still, up alone where it slides along the floor's plane
     along the slide its text says it may (p->slide); and the
     patch's normal force split as it is felt - each contact's, along the patch's normal, its share of the forces

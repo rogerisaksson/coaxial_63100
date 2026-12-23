@@ -1,6 +1,6 @@
 /** wbc_chain_rows.c - machine.stack.chain_qp.level1 and solved (wbc_step.h): level 1's least squares and laws over
     u = (x, zeta) and the two levels by the dual active set (wbc_qp.c), the robot's posture projected off the
-    robot's held hands; numpy's arithmetic and its OpenBLAS (wbc_blas.h) operation for operation, every product
+    robot's held hands; numpy's arithmetic and the robot's own products (wbc_fixed.h) operation for operation, every product
     in python's order and layout; carved 64-byte aligned from the step's workspace. Portable C11, the host's
     alone. */
 #include "wbc_np.h"

@@ -1,6 +1,6 @@
 /** wbc_chain_qp.c - machine.stack.chain_qp (wbc_step.h): the robot's step in closed chains as one QP - the unknowns u =
     (x, zeta), level 1's affine maps through its dynamics, the answer's parts -, its rows and levels in
-    wbc_chain_rows.c; numpy's arithmetic and its OpenBLAS (wbc_blas.h) operation for operation, every product in
+    wbc_chain_rows.c; numpy's arithmetic and the robot's own products (wbc_fixed.h) operation for operation, every product in
     python's order and layout; carved 64-byte aligned from the step's workspace. Portable C11, the host's alone. */
 #include "wbc_np.h"
 #include "wbc_step.h"

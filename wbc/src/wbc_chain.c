@@ -1,6 +1,6 @@
 /** wbc_chain.c - machine.stack.chain.step in C (wbc_step.h): the robot's tasks and the contacts' forces one QP within
     friction (wbc_chain_qp.c), its torques those forces', shrunk where no answer met the laws - numpy's
-    arithmetic and its OpenBLAS (wbc_blas.h) operation for operation; carved 64-byte aligned from the step's
+    arithmetic and the robot's own products (wbc_fixed.h) operation for operation; carved 64-byte aligned from the step's
     workspace. Portable C11. */
 #include "wbc_np.h"
 #include "wbc_step.h"

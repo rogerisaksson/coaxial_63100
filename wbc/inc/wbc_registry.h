@@ -1,6 +1,6 @@
 /** wbc_registry.h - the robot's map's look in C (wbc_registry.c): machine.eyes.registry's passed and seen past its things'
     classes, over its slots' fields as the host lays them (`registry.Rows`: an array a field, each on 64-byte lines),
-    numpy's arithmetic operation for operation (wbc_np.h), its OpenBLAS for each product (wbc_blas.h). Portable C11,
+    numpy's arithmetic operation for operation (wbc_np.h), the robot's own for each product (wbc_fixed.h). Portable C11,
     the host's alone. */
 #ifndef WBC_REGISTRY_H
 #define WBC_REGISTRY_H
@@ -32,7 +32,7 @@ typedef struct
   double           *clear;
   int64_t          *id;
   int32_t          *kind;
-  const wbc_blas_t *blas;                      /* numpy's OpenBLAS */
+  const wbc_blas_t *blas;                      /* the robot's own products (wbc_fixed.h) */
   int               slots;                     /* registry.SLOTS */
   int               lanes[3];                  /* numpy's sum of each einsum, an index of orders.ORDERS: in turn, 2 or 4
                                                   lanes, fused in turn or in 2 lanes - a box's corners, its nearest
