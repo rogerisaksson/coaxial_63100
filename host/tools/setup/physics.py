@@ -68,8 +68,9 @@ LOADED = ('libmujoco.so.*', 'libmujoco.*.dylib', 'mujoco.dll')
 FUSED = re.compile(r'^\s*[0-9a-f]+:\s+(?:fn?m(?:add|sub|ad|sb|la|ls)|vfn?m(?:add|sub)\d{3}[ps][sd])\b')
 #: Setup's row of it, and what lays it by hand.
 NAME, BY_HAND = "MuJoCo's library", 'python -c "from tools.setup import physics; physics.uncontracted()"   (in host/)'
-#: The file in a library's folder that tells what the rule found of it - BUILT and the `key` it was built by, or
-#: COUNTED, the wheel's file's digest and its count -, and the folder a build is kept in by its key. And the name the
+#: The file in a library's folder that tells what the rule found of it - WAS_BUILT, the `key` it was built by, the
+#: laid file's digest and its count, or COUNTED, the wheel's file's digest and its count -, and the folder a build is
+#: kept in by its key. A file is trusted by its own bytes' count alone: a key's word of it is no count. And the name the
 #: build is copied under beside the wheel's file, before it takes that file's place.
 MARK, FOLDER, WAS_BUILT, COUNTED = 'uncontracted', 'uncontracted-%s', 'built', 'counted'
 LAYING = MARK + '.laying'
@@ -222,19 +223,34 @@ def _digest(path):
         return hashlib.sha256(f.read()).hexdigest()[:16]
 
 
+def _trusted(library, said, bits, keep):
+    """What a library the build laid asks, `said` its mark's words and `bits` its file's digest: counted as a wheel's
+    is - once, its count kept beside it by its bytes where `keep` -, and to be built again where it holds a fused
+    multiply-add after all or was laid by another `key`."""
+    now = key()
+    count = int(said[3]) if said[2:3] == [bits] and said[3:4] else fused(library)
+    if keep and count is not None and said[2:] != [bits, str(count)]:
+        _marked(library, WAS_BUILT, *said[1:2], bits, str(count))
+    if count:
+        return bool(now), 'laid as built, yet %d fused multiply-adds counted in its file %s' % (count, bits)
+    if bool(now) and said[1:2] != [now]:
+        return True, 'built with nothing contracted, by another compiler or other flags'
+    counted = 'no fused multiply-add counted in' if count == 0 else 'no objdump here to count'
+    return False, 'built with nothing contracted (%s): %s its file %s' % (' '.join(said[1:2]), counted, bits)
+
+
 def asked(library, keep=True):
     """What this machine's MuJoCo's `library` asks of the rule: (whether it is to be replaced by the build, the word
-    that says why). A library the build laid by another `key` is replaced again; a wheel's is counted once (`fused`),
-    its count kept beside it by its bytes where `keep`."""
-    said, now = _marked(library), key()
+    that says why). A library the build laid is counted as a wheel's is (`_trusted`); a wheel's is counted once
+    (`fused`), its count kept beside it by its bytes where `keep`."""
+    said, bits = _marked(library), _digest(library)
     if said[:1] == [WAS_BUILT]:
-        stale = bool(now) and said[1:] != [now]
-        return stale, 'built with nothing contracted' + (', by another compiler or other flags' if stale else '')
-    count = int(said[2]) if said[:2] == [COUNTED, _digest(library)] else fused(library)
+        return _trusted(library, said, bits, keep)
+    count = int(said[2]) if said[:2] == [COUNTED, bits] else fused(library)
     if count is None:
         return False, "the wheel's, not counted: no objdump here reads it"
     if keep:
-        _marked(library, COUNTED, _digest(library), str(count))
+        _marked(library, COUNTED, bits, str(count))
     if count == 0:
         return False, "the wheel's: no fused multiply-add in it"
     if platform.system() not in REPLACED:
@@ -270,12 +286,18 @@ def uncontracted(say=print):
         if not os.path.isfile(built):
             say('MuJoCo: %s - built of its source with nothing contracted, a minute' % why)
             _made(built)
+        count = fused(built)                # the file itself, built now or kept: a key's word of it is no count
+        if count != 0:
+            os.remove(built)
+            raise OSError('%s fused multiply-adds counted in the library built (%s): not laid, built anew next time'
+                          % ('uncounted' if count is None else count, built))
         os.replace(shutil.copy2(built, os.path.join(os.path.dirname(library), LAYING)), library)
-        _marked(library, WAS_BUILT, key())
+        _marked(library, WAS_BUILT, key(), _digest(library), str(count))
     except FAULTS as fault:
         say('MuJoCo: %s - its build failed: %s' % (why, fault))
         return 1
-    say('MuJoCo: %s - replaced by the library built with nothing contracted (%s)' % (why, key()))
+    say('MuJoCo: %s - replaced by the library built with nothing contracted (%s): no fused multiply-add counted '
+        'in its file %s' % (why, key(), _digest(library)))
     return 0
 
 

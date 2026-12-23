@@ -19,12 +19,13 @@ LAID_BY = {'setup': os.path.join(HOST, 'tools', 'dev', 'environment.py'),
 def test_mujocos_library_contracts_nothing(report):
     """`tools.setup.physics`: a fused multiply-add is counted in a library's own instructions - one where the compiler
     may contract, none where it is told UNCONTRACTED, the instruction there to be had -; this python's MuJoCo's
-    library asks the rule nothing more: its wheel's with none in it, the build, or a system whose build is not laid
-    yet; each that lays it (LAID_BY) does so by the one entry; and setup's own tier brings CMake wherever a library
-    may be built (`physics.builds`), the count unread till the wheel is laid."""
+    library asks the rule nothing more: its wheel's with none in it, the build - counted as a wheel's is, a key's word
+    of a file no count -, or a system whose build is not laid yet; each that lays it (LAID_BY) does so by the one
+    entry; and setup's own tier brings CMake wherever a library may be built (`physics.builds`), the count unread till
+    the wheel is laid."""
     from tools.cores import build
     from tools.setup import physics, system
-    counts = {}
+    counts, again = {}, {}
     with tempfile.TemporaryDirectory() as top:
         source = os.path.join(top, 'fused.c')
         with open(source, 'w', encoding='utf-8') as f:
@@ -34,8 +35,12 @@ def test_mujocos_library_contracts_nothing(report):
             subprocess.run([build.find_cc() or 'cc', '-shared', '-O2', *HAS_ONE, *told, '-o', library, source],
                            check=True, capture_output=True)
             counts[name] = physics.fused(library)
+            physics._marked(library, physics.WAS_BUILT, physics.key())       # laid as built, by the key's word alone
+            again[name] = physics.asked(library, keep=False)[0]
     report.check("a fused multiply-add is read in a library's own instructions: one where the compiler may contract, "
                  'none where it is told nothing is contracted', counts == {'may contract': 1, 'told not to': 0}, counts)
+    report.check('a file laid as built is counted before it is trusted, whatever its key says: one that fuses is '
+                 'built again', again == {'may contract': True, 'told not to': False}, again)
     library = physics.wheel()
     replace, why = physics.asked(library) if library else (False, 'no MuJoCo here')
     report.check("this python's MuJoCo's library asks the rule nothing more: the wheel's with no fused multiply-add in "
