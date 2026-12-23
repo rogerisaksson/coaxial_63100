@@ -14,13 +14,16 @@ from tools.dev import job_limit, machine_detector, probed, spread
 PROBE = pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'probe.yml'
 #: A stand-in relay: a suite's tally line as run_tests.py prints one, and its exit.
 SAID = "import sys; print('test_x.py            %s  0.1s', flush=True); sys.exit(%d)"
-#: A stand-in relay whose suite hangs: a child interpreter asleep, waited on.
-HUNG = ('import subprocess, sys; print("relay", flush=True); '
-        'subprocess.run([sys.executable, "-c", "import time; print(\'suite\', flush=True); time.sleep(600)"])')
-#: A stand-in run past its bound while a process of the compiler's names is at work: the stand-in itself, so named.
-BUILDING = 'import time; time.sleep(%r); print("test_x.py            1 passed, 0 failed  0.1s", flush=True)'
-#: The bound a stand-in is held to, s: two of the watch's reads.
+#: A stand-in relay whose suite hangs: a child interpreter that waits on what never comes, waited on - past any bound
+#: whatever the machine's pace, the one run of the kit that is held to one.
+HUNG = ('import subprocess, sys; print("relay", flush=True); subprocess.run([sys.executable, "-c", '
+        '"import threading; print(\'suite\', flush=True); threading.Event().wait()"])')
+#: The bound the hung stand-in is held to, s: two of the watch's reads.
 HELD_S = 2.0
+#: A run's reads as `probed.bounded` takes them, (the clock, a compiler at work), s: one compiling three of its 3.5.
+BUILT = ((0.0, False), (1.0, True), (2.0, True), (3.0, True), (3.5, False))
+#: Bounds no stand-in that ends of itself comes near, s, warm and cold: the runs' verdicts held apart from the pace.
+FAR_S = (1e6, 2e6)
 
 
 def test_a_probe_s_runs_are_laid_bounded_told_and_counted(report):
@@ -88,37 +91,35 @@ def _wired(report):
 
 
 def _ran(report):
-    """Stand-in relays run by probed.one and probed.runs, their words caught."""
+    """Stand-in relays run by probed.one and probed.runs, their words caught; none held to a bound but the hung one,
+    and the bound's arithmetic on stated reads (`probed.bounded`)."""
     out, line = io.StringIO(), [sys.executable, '-c']
     with contextlib.redirect_stdout(out):
-        came = [probed.one(line + [SAID % said], 10 * HELD_S, set(), 'test_x.py')
+        came = [probed.one(line + [SAID % said], math.inf, set(), 'test_x.py')
                 for said in (('3 passed, 0 failed', 0), ('2 passed, 1 failed', 1), ('3 passed, 0 failed', 1))]
         crash = "print('test_x.py            CRASHED exit=3 0.1s')"
-        came.append(probed.one(line + [crash], 10 * HELD_S, set(), 'test_x.py'))
+        came.append(probed.one(line + [crash], math.inf, set(), 'test_x.py'))
         hung = probed.one(line + [HUNG], HELD_S, set(), 'test_x.py')
-        built = probed.one(line + [BUILDING % (2 * HELD_S)], HELD_S / 2, {probed.named(_self())}, 'test_x.py')
     report.check('a run green on its tally and exit; red on a check, a lost exit or a crash',
                  [red for red, _came in came] == [False, True, True, True] and 'the relay exited 1' in came[2][1], came)
     report.check('a hung run ended past its bound, red, every interpreter of its tree saying its stacks first',
                  hung[0] and 'ended past its bound' in hung[1] and 'most recent call first' in out.getvalue(), hung)
-    report.check("a compiler's seconds left out of the bound: a run past it while one is at work runs on",
-                 not built[0] and 'of it compiling' in built[1], built)
+    laid = [probed.bounded(BUILT, 1.0), probed.bounded(BUILT, 0.25), probed.bounded(((0.0, False), (1.0, False),
+                                                                                    (2.0, False), (3.0, False)), 1.5)]
+    report.check("a compiler's seconds left out of the bound: 3 of 3.5 s compiling held to 1 s runs on, to 0.25 s "
+                 'is past it; 2 s of no compiler past 1.5 s, at that read', laid == [(3.5, 3.0, False), (3.5, 3.0, True),
+                                                                                    (2.0, 0.0, True)], laid)
     told = io.StringIO()
-    args = argparse.Namespace(file='test_x.py', runs=2, warm=10 * HELD_S, cold=20 * HELD_S, on='Test X64 (none)',
+    args = argparse.Namespace(file='test_x.py', runs=2, warm=FAR_S[0], cold=FAR_S[1], on='Test X64 (none)',
                               key='k', built='', meshes='m', trace='')
     with contextlib.redirect_stdout(told):
         verdicts = [probed.runs(args, command=lambda _file, said=said: line + [SAID % said])
                     for said in (('3 passed, 0 failed', 0), ('2 passed, 1 failed', 1))]
     said = told.getvalue()
-    report.check('one red run fails the job, its error and its notice saying the rate; the first run cold, the rest '
-                 'warm',
+    report.check('one red run fails the job, its error and its notice saying the rate; the first run cold where a '
+                 'build was not carried, the rest warm',
                  verdicts == [0, 1] and '::notice::test_x.py on Test X64 (none): 0 of 2 runs red' in said
                  and said.count('::error::') == 1 and '::error::test_x.py on Test X64 (none): 2 of 2 runs red' in said
-                 and 'run 1 of 2: %s test_x.py, bounded at 40 s' % ' '.join(probed.RELAY) in said
-                 and 'run 2 of 2: %s test_x.py, bounded at 20 s' % ' '.join(probed.RELAY) in said, said[-600:])
-
-
-def _self():
-    """This process, as psutil reads it."""
-    import psutil
-    return psutil.Process()
+                 and 'run 1 of 2: %s test_x.py, bounded at %.0f s' % (' '.join(probed.RELAY), FAR_S[1]) in said
+                 and 'run 2 of 2: %s test_x.py, bounded at %.0f s' % (' '.join(probed.RELAY), FAR_S[0]) in said,
+                 said[-600:])

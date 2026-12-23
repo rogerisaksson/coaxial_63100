@@ -172,22 +172,36 @@ def ended(proc):
             each.kill()
 
 
-def watched(proc, bound_s, names):
-    """(s `proc`'s run took, s of them a compiler of its tree was at work, whether the rest went past `bound_s`): the
-    tree read as often as a relay asks its ledger (POLL_S)."""
+def reads(proc, names):
+    """(the clock, whether a compiler of `names` is at work in `proc`'s tree) at `proc`'s start, then as often as a
+    relay asks its ledger (POLL_S) till `proc` ends."""
     from tools.dev.bookings import POLL_S
-    began = last = time.monotonic()
-    built = 0.0
+    yield time.monotonic(), False
     while proc.poll() is None:
         with suppress(subprocess.TimeoutExpired):
             proc.wait(timeout=POLL_S)
-        now = time.monotonic()
-        if any(named(each) in names for each in tree(proc.pid)):
-            built += now - last
+        yield time.monotonic(), any(named(each) in names for each in tree(proc.pid))
+
+
+def bounded(read, bound_s):
+    """(s a run took, s of them a compiler was at work, whether the rest went past `bound_s`) of `read`, its reads
+    (the clock, a compiler at work) from its start: each interval laid to the compiler where the read that ends it
+    finds one at work; done at the first read past the bound, or the last."""
+    read = iter(read)
+    began, _at_work = next(read)
+    last, built = began, 0.0
+    for now, at_work in read:
+        built += now - last if at_work else 0.0
         last = now
         if now - began - built > bound_s:
             return now - began, built, True
-    return time.monotonic() - began, built, False
+    return last - began, built, False
+
+
+def watched(proc, bound_s, names):
+    """(s `proc`'s run took, s of them a compiler of its tree was at work, whether the rest went past `bound_s`), of
+    its tree's reads (`reads`) as `bounded` lays them out."""
+    return bounded(reads(proc, names), bound_s)
 
 
 def heard(proc, lines):
