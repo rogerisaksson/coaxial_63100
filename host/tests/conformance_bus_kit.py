@@ -7,14 +7,19 @@ from typing import TypeGuard
 import serial
 
 from machine.rig.links import BAUD, PORT
+from tools.dev.job_limit import bounded
 
 SLAVE = 1
 T35 = 0.005          # generous inter-frame gap; spec minimum at this baud is 1.75 ms
 REPLY_TIMEOUT = 0.30
 #: A reply's end: the line quiet this long, s of the board's.
 QUIET_S = 0.02
-#: A board whose time stood still this long, wall s, answers no more (`Bus.raw`): an emulator stalled.
+#: A board whose time stood still this long, wall s, answers no more (`Bus.raw`): an emulator stalled - in a relay's
+#: job what is left of its limit (`job_limit.bounded`), a starved emulator's clock moving again inside it.
 STALL_S = 5.0
+#: How long the port is asked to open again, s by hand - in a relay's job what is left of its limit - and how often:
+#: a broker that stood down lets it go late.
+OPEN_S, OPEN_EVERY_S = 5.0, 0.25
 #: A beat's head on stderr after each frame (`Bus(beat=True)`): the board's seconds and the wall's since the bus
 #: opened, the pace the suite's runner caps the suite by (test_wire.conformance).
 BEAT = 'beat '
@@ -53,15 +58,17 @@ class Bus:
                 'port raw, so close the sessions using it first' % port)
 
         self.s = None
-        for attempt in range(20):
+        waited = bounded(OPEN_S)
+        until = time.monotonic() + waited
+        while self.s is None:
             try:
                 self.s = serial.serial_for_url(port, baud, bytesize=8, parity='N',
                                                stopbits=1, timeout=QUIET_S)
-                break
-            except serial.SerialException:
-                if attempt == 19:
-                    raise
-                time.sleep(0.25)
+            except serial.SerialException as exc:
+                if time.monotonic() >= until:
+                    raise serial.SerialException('%s did not open in the %.0f s waited: %s'
+                                                 % (port, waited, exc)) from exc
+                time.sleep(OPEN_EVERY_S)
         self.log = []
         from coaxial.comm.hostclock import HostClock
         #: The board's time - the PC's, or an emulated board's virtual seconds (`HostClock`), as the session's
@@ -101,7 +108,7 @@ class Bus:
             self.clock.sleep(0.05)
             return port.read(256)
         start_w = moved_at = time.monotonic()
-        moved = self.clock.synced_perf()
+        moved, stall_s = self.clock.synced_perf(), bounded(STALL_S)
         reply_until = moved + REPLY_TIMEOUT
         buf, gap_w, quiet_until = b'', start_w, None
         while True:
@@ -114,7 +121,7 @@ class Bus:
             now = self.clock.synced_perf()
             if now > moved:
                 moved, moved_at = now, now_w
-            elif now_w - moved_at >= STALL_S:
+            elif now_w - moved_at >= stall_s:
                 break
             if not buf:
                 if now >= reply_until and now_w - start_w >= REPLY_TIMEOUT:
