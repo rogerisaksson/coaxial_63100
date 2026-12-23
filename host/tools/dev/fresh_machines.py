@@ -6,7 +6,9 @@
     python host/tools/dev/fresh_machines.py all                # every one: each week, and by hand
     python host/tools/dev/fresh_machines.py 'windows debian'   # by a word of their names
 
-.github/workflows/setup.yml asks this for its matrices, a line a kind of job as GitHub's outputs take them. What breaks
+.github/workflows/setup.yml asks this for its matrix, a line as GitHub's outputs take it: one job over every machine the
+run takes, named by the family of systems it runs and the machine - Linux (debian 12), *nix (freebsd 15), Windows
+(windows-11-arm) -, the kind of setup it is choosing its steps and never standing in its name. What breaks
 a setup is as often what it fetches as what is changed here - Homebrew began to ask before it installs, Fedora went to
 an OpenSSL Renode does not know, openSUSE's newlib lost a function -, so all of them run each week with nothing pushed;
 a push to main takes none but each tenth (the gate asks: tools/dev/tenth.py), then each system and processor on its
@@ -18,21 +20,25 @@ import json
 import re
 import sys
 
-#: The machines by the name a run shows: the kind of job that takes it, and what its job is told of it (`told`).
-#: A guest is a system GitHub has no runner of, a virtual machine on the runner `os` (tools/dev/guest.py).
+#: The families of systems a job is named by.
+LINUX, UNIX, WINDOWS = 'Linux', '*nix', 'Windows'
+#: The machines by the name a run shows: the kind of setup that takes it - a runner's own system, a distribution's
+#: image on the x86-64 Linux runner, a guest -, and what its job is told of it: the family its name begins with, the
+#: runner `os` and what the kind asks. A guest is a system GitHub has no runner of, a virtual machine on the runner
+#: (tools/dev/guest.py).
 MACHINES = {
-    'ubuntu-latest': ('unix', {'os': 'ubuntu-latest'}),
-    'ubuntu-24.04-arm': ('unix', {'os': 'ubuntu-24.04-arm'}),
-    'macos-latest': ('unix', {'os': 'macos-latest'}),
-    'macos-latest bare': ('unix', {'os': 'macos-latest', 'bare': True}),
-    'macos-15-intel': ('unix', {'os': 'macos-15-intel'}),
-    'windows-latest': ('windows', {'os': 'windows-latest'}),
-    'windows-11-arm': ('windows', {'os': 'windows-11-arm'}),
-    'debian 12': ('distributions', {'image': 'debian:12'}),
-    'fedora': ('distributions', {'image': 'fedora:latest'}),
-    'archlinux': ('distributions', {'image': 'archlinux:latest'}),
-    'opensuse': ('distributions', {'image': 'opensuse/tumbleweed:latest'}),
-    'freebsd 15': ('guests', {'guest': 'freebsd', 'os': 'ubuntu-latest'}),
+    'ubuntu-latest': ('unix', {'family': LINUX, 'os': 'ubuntu-latest'}),
+    'ubuntu-24.04-arm': ('unix', {'family': LINUX, 'os': 'ubuntu-24.04-arm'}),
+    'macos-latest': ('unix', {'family': UNIX, 'os': 'macos-latest'}),
+    'macos-latest bare': ('unix', {'family': UNIX, 'os': 'macos-latest', 'bare': True}),
+    'macos-15-intel': ('unix', {'family': UNIX, 'os': 'macos-15-intel'}),
+    'windows-latest': ('windows', {'family': WINDOWS, 'os': 'windows-latest'}),
+    'windows-11-arm': ('windows', {'family': WINDOWS, 'os': 'windows-11-arm'}),
+    'debian 12': ('distributions', {'family': LINUX, 'os': 'ubuntu-latest', 'image': 'debian:12'}),
+    'fedora': ('distributions', {'family': LINUX, 'os': 'ubuntu-latest', 'image': 'fedora:latest'}),
+    'archlinux': ('distributions', {'family': LINUX, 'os': 'ubuntu-latest', 'image': 'archlinux:latest'}),
+    'opensuse': ('distributions', {'family': LINUX, 'os': 'ubuntu-latest', 'image': 'opensuse/tumbleweed:latest'}),
+    'freebsd 15': ('guests', {'family': UNIX, 'os': 'ubuntu-latest', 'guest': 'freebsd'}),
 }
 #: One a system; the words that ask for machines beside their names, each by the parts of a name it stands for.
 FEW = ('ubuntu-latest', 'windows-latest', 'macos-latest')
@@ -61,26 +67,15 @@ def taken(words):
     return [name for name in MACHINES if name in names]
 
 
-def matrices(words):
-    """{kind of job: [{'machine': name}]} of the machines `words` ask for, a kind none of them is empty. A matrix holds the
-    name alone: GitHub shows a job by its kind's word and its matrix after it, and one it skips by its word as written -
-    named by its matrix, a kind none was asked of showed `matrix.name`."""
-    laid = {kind: [] for kind, _told in MACHINES.values()}
-    for name in taken(words):
-        laid[MACHINES[name][0]].append({'machine': name})
-    return laid
-
-
-def told(words):
-    """{name: what its matrix says of it} of the machines `words` ask for: the jobs look their machine up in it."""
-    return {name: MACHINES[name][1] for name in taken(words)}
+def matrix(words):
+    """[{'machine': name, 'kind': its kind, and what its job is told}] of the machines `words` ask for, in their order: the
+    one job's rows, each named by its family and machine. A job a kind would stand skipped in a run that takes none of
+    its kind, and GitHub shows a skipped job's name as written - `${{ matrix.family }}`."""
+    return [{'machine': name, 'kind': MACHINES[name][0], **MACHINES[name][1]} for name in taken(words)]
 
 
 def main(argv=None):
-    words = ' '.join(sys.argv[1:] if argv is None else argv)
-    for kind, rows in matrices(words).items():
-        print('%s=%s' % (kind, json.dumps(rows)))
-    print('told=%s' % json.dumps(told(words)))
+    print('machines=%s' % json.dumps(matrix(' '.join(sys.argv[1:] if argv is None else argv))))
     return 0
 
 

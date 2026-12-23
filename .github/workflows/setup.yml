@@ -2,6 +2,9 @@
 # distributions beside: the launcher on a terminal of its own, INSTALL chosen on its install page, the setup's list to
 # its end, the terminal it opens (host/tools/dev/fresh.py). What a runner is sent with is taken away first - its pythons,
 # its compilers, Homebrew and the command line tools on one of the Macs - so setup finds what a person's new machine has.
+# A job a machine, named by the family of systems it runs and the machine: Linux (ubuntu-24.04-arm), Linux (debian 12),
+# *nix (macos-15-intel), *nix (freebsd 15), Windows (windows-11-arm). The kind of setup it is - a runner's own system,
+# a distribution's image, a guest - chooses its steps and never stands in its name.
 #
 # Apart from the gate, and on its own clock (host/tools/dev/fresh_machines.py says which machines): all of them each
 # week, as what setup fetches changes without a push here; each system and processor on its own metal each tenth push
@@ -37,11 +40,7 @@ jobs:
   machines:
     runs-on: ubuntu-latest
     outputs:
-      unix: ${{ steps.laid.outputs.unix }}
-      distributions: ${{ steps.laid.outputs.distributions }}
-      windows: ${{ steps.laid.outputs.windows }}
-      guests: ${{ steps.laid.outputs.guests }}
-      told: ${{ steps.laid.outputs.told }}
+      machines: ${{ steps.laid.outputs.machines }}
     steps:
       - uses: actions/checkout@v7
       - id: laid
@@ -49,31 +48,39 @@ jobs:
           WORDS: ${{ inputs.machines || 'all' }}
         run: python3 host/tools/dev/fresh_machines.py "$WORDS" | tee -a "$GITHUB_OUTPUT"
 
-  unix:
+  # One job over every machine the run takes, its steps those of the machine's kind (`matrix.kind`), each in the
+  # shell its runner's system runs or the one it names: a job a kind would stand skipped in a run that takes none of
+  # its kind, its name shown as written.
+  setup:
     needs: machines
-    if: needs.machines.outputs.unix != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.machines.outputs.unix) }}
-    name: unix
-    runs-on: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].os }}
-    timeout-minutes: 120
+        include: ${{ fromJSON(needs.machines.outputs.machines) }}
+    name: ${{ matrix.family }} (${{ matrix.machine }})
+    runs-on: ${{ matrix.os }}
+    # A guest's command is given two hours in the guest (guest.py RUN_S), stopped where it says nothing a quarter of
+    # one (QUIET_S); boot, tree and logs each their own bound.
+    timeout-minutes: ${{ matrix.kind == 'guests' && 150 || 120 }}
     steps:
       - uses: actions/checkout@v7
-      # A Mac as it comes: no Homebrew, no Xcode, no command line tools. A standalone python drives, off PATH.
-      - if: fromJSON(needs.machines.outputs.told)[matrix.machine].bare
+
+      # The runner's own Linux or macOS. A Mac as it comes: no Homebrew, no Xcode, no command line tools. A standalone
+      # python drives, off PATH.
+      - if: matrix.kind == 'unix' && matrix.bare
         run: |
           curl -fsSL "$(sed -n 's/^Darwin arm64 .* //p' setup/python.txt)" | tar xz -C "$RUNNER_TEMP"
           sudo rm -rf /opt/homebrew /usr/local/bin/python3* /Library/Developer/CommandLineTools
           sudo mv /Applications /Applications_away && sudo mkdir /Applications
           sudo xcode-select --reset || true
-      - run: |
+      - if: matrix.kind == 'unix'
+        run: |
           driver="$(ls "$RUNNER_TEMP"/python/bin/python3 2>/dev/null || command -v python3)"
           "$driver" -X utf8 host/tools/dev/fresh.py --home "$RUNNER_TEMP/home" --logs "$RUNNER_TEMP/fresh"
       # The emulator on what setup laid, where Renode makes a build for the machine (tools/setup/renode.py): its
       # suites with none skipped, then no Renode left running.
       - name: emulator
+        if: matrix.kind == 'unix'
         env:
           HOME: ${{ runner.temp }}/home
           COAXIAL_EMULATOR: required
@@ -91,7 +98,7 @@ jobs:
       # The front page as VS Code's terminal shows it, on this machine's own pseudo-terminal: read by xterm.js on the
       # runner's node, judged (host/tools/dev/xterm_read.py). A bare Mac has no node; an Intel Mac is not held to it.
       - name: xterm.js
-        if: ${{ !fromJSON(needs.machines.outputs.told)[matrix.machine].bare && matrix.machine != 'macos-15-intel' }}
+        if: matrix.kind == 'unix' && !matrix.bare && matrix.machine != 'macos-15-intel'
         env:
           HOME: ${{ runner.temp }}/home
         run: |
@@ -101,12 +108,12 @@ jobs:
           cd host
           python -X utf8 tools/dev/xterm_js.py
           python -X utf8 tools/dev/xterm_read.py
-      - if: always()
+      - if: always() && matrix.kind == 'unix'
         run: |
           tail -n 120 .cache/setup/install.log || true
           [ ! -f "$RUNNER_TEMP/fresh/terminal.bin" ] || LC_ALL=C tr -d '\r' < "$RUNNER_TEMP/fresh/terminal.bin" |
             LC_ALL=C sed $'s/\x1b\\[[0-9;?]*[A-Za-z]//g' | tail -c 3000
-      - if: always()
+      - if: always() && matrix.kind == 'unix'
         uses: actions/upload-artifact@v7
         with:
           name: setup-${{ matrix.machine }}
@@ -115,22 +122,11 @@ jobs:
             .cache/setup/install.log
           include-hidden-files: true
 
-  # The other distributions, each as its image comes - no python, no git, no compiler -, its own package manager asked:
-  # apt with a python older than the floor, dnf, pacman, zypper. A standalone python drives, off PATH.
-  distributions:
-    needs: machines
-    if: needs.machines.outputs.distributions != '[]'
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.machines.outputs.distributions) }}
-    name: distribution
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
-      - env:
-          IMAGE: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].image }}
+      # The other distributions, each as its image comes - no python, no git, no compiler -, its own package manager
+      # asked: apt with a python older than the floor, dnf, pacman, zypper. A standalone python drives, off PATH.
+      - if: matrix.kind == 'distributions'
+        env:
+          IMAGE: ${{ matrix.image }}
         run: |
           curl -fsSL "$(sed -n 's/^Linux x86_64 .* //p' setup/python.txt)" | tar xz -C "$RUNNER_TEMP"
           mkdir -p "$RUNNER_TEMP/fresh"
@@ -138,28 +134,17 @@ jobs:
             cp -r /source /work && cd /work
             /kept/python/bin/python3 -X utf8 host/tools/dev/fresh.py --home /root/new --logs /kept/fresh; code=$?
             cp .cache/setup/install.log /kept/fresh/ 2>/dev/null; exit $code'
-      - if: always()
+      - if: always() && matrix.kind == 'distributions'
         run: tail -n 120 "$RUNNER_TEMP/fresh/install.log" || true
-      - if: always()
+      - if: always() && matrix.kind == 'distributions'
         uses: actions/upload-artifact@v7
         with:
           name: setup-${{ matrix.machine }}
           path: ${{ runner.temp }}/fresh
 
-  windows:
-    needs: machines
-    if: needs.machines.outputs.windows != '[]'
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.machines.outputs.windows) }}
-    name: windows
-    runs-on: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].os }}
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
       # Windows as it comes: its own folders and git's on PATH, scripts not let run, no python, no compiler.
-      - shell: powershell
+      - if: matrix.kind == 'windows'
+        shell: powershell
         run: |
           $python = Split-Path (Get-Command python).Source
           Copy-Item $python "$env:RUNNER_TEMP\driver" -Recurse
@@ -169,12 +154,14 @@ jobs:
           [Environment]::SetEnvironmentVariable('Path', $own, 'Machine')
           [Environment]::SetEnvironmentVariable('Path', "$env:LOCALAPPDATA\Microsoft\WindowsApps", 'User')
           Set-ExecutionPolicy -Scope LocalMachine Restricted -Force -ErrorAction SilentlyContinue
-      - shell: cmd
+      - if: matrix.kind == 'windows'
+        shell: cmd
         run: |
           set "PATH=%SystemRoot%\system32;%SystemRoot%;%SystemRoot%\System32\Wbem;%SystemRoot%\System32\WindowsPowerShell\v1.0;%ProgramFiles%\Git\cmd;%LOCALAPPDATA%\Microsoft\WindowsApps"
           "%RUNNER_TEMP%\driver\python.exe" -X utf8 host\tools\dev\fresh.py --logs "%RUNNER_TEMP%\fresh"
       # The emulator on what setup laid: its suites with none skipped, then no Renode left running.
       - name: emulator
+        if: matrix.kind == 'windows'
         shell: powershell
         env:
           COAXIAL_EMULATOR: required
@@ -190,6 +177,7 @@ jobs:
       # The front page as VS Code's terminal shows it, in Windows' pseudoconsole: read by xterm.js on the runner's
       # node, judged (host/tools/dev/xterm_read.py).
       - name: xterm.js
+        if: matrix.kind == 'windows'
         shell: powershell
         run: |
           $node = Split-Path (Get-Command node).Source
@@ -200,10 +188,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -X utf8 tools\dev\xterm_read.py
           exit $LASTEXITCODE
-      - if: always()
+      - if: always() && matrix.kind == 'windows'
         shell: cmd
         run: powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content .cache\setup\install.log -Tail 160 -Encoding utf8"
-      - if: always()
+      - if: always() && matrix.kind == 'windows'
         uses: actions/upload-artifact@v7
         with:
           name: setup-${{ matrix.machine }}
@@ -212,53 +200,45 @@ jobs:
             .cache/setup/install.log
           include-hidden-files: true
 
-  # A system GitHub has no runner of - FreeBSD, the Unix nearest macOS -, as a virtual machine on a Linux runner's own
-  # virtualisation, at about the runner's pace: a runner that shows none refuses the run, and none is ever emulated here
-  # (host/tools/dev/guest.py). What a person's has before the clone is laid first, then the same run as the others'.
-  # QEMU comes by the gate's own apt path, kept (tools/setup/system.py GUEST names it). The machine setup laid is not
-  # kept: its disk is 18.9 GB, 6.6 GB as the cache packs it, of the 10 GB a repository's caches share (run 51183054324).
-  guests:
-    needs: machines
-    if: needs.machines.outputs.guests != '[]'
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.machines.outputs.guests) }}
-    name: guest
-    runs-on: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].os }}
-    timeout-minutes: 150      # its command is given two hours in the guest (guest.py RUN_S), stopped where it says nothing
-                              # a quarter of one (QUIET_S); boot, tree and logs each their own bound
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/inputs
+      # A system GitHub has no runner of - FreeBSD, the Unix nearest macOS -, as a virtual machine on a Linux runner's
+      # own virtualisation, at about the runner's pace: a runner that shows none refuses the run, and none is ever
+      # emulated here (host/tools/dev/guest.py). What a person's has before the clone is laid first, then the same run
+      # as the others'. QEMU comes by the gate's own apt path, kept (tools/setup/system.py GUEST names it). The machine
+      # setup laid is not kept: its disk is 18.9 GB, 6.6 GB as the cache packs it, of the 10 GB a repository's caches
+      # share (run 51183054324).
+      - if: matrix.kind == 'guests'
+        uses: ./.github/actions/inputs
         with:
           apt: --no-install-recommends qemu-system-x86 qemu-utils genisoimage
       # What a run compiled of the requirements' sources - PyPI has no wheel for FreeBSD - and MuJoCo's library, kept
       # whatever the run's end: the next compiles what the lock changed and no more.
-      - run: sudo mkdir -p /mnt/guest && sudo chown "$USER" /mnt/guest
+      - if: matrix.kind == 'guests'
+        run: sudo mkdir -p /mnt/guest && sudo chown "$USER" /mnt/guest
       - id: built
+        if: matrix.kind == 'guests'
         uses: actions/cache/restore@v6
         with:
           path: /mnt/guest/built
-          key: guest-built-${{ fromJSON(needs.machines.outputs.told)[matrix.machine].guest }}-${{ hashFiles('host/constraints.txt', 'host/requirements.txt', 'host/tools/setup/physics.py') }}
-          restore-keys: guest-built-${{ fromJSON(needs.machines.outputs.told)[matrix.machine].guest }}-
+          key: guest-built-${{ matrix.guest }}-${{ hashFiles('host/constraints.txt', 'host/requirements.txt', 'host/tools/setup/physics.py') }}
+          restore-keys: guest-built-${{ matrix.guest }}-
       - id: guest
+        if: matrix.kind == 'guests'
         env:
-          GUEST: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].guest }}
+          GUEST: ${{ matrix.guest }}
         run: |
           sudo chmod 666 /dev/kvm || echo "this runner shows no /dev/kvm"
           python3 host/tools/dev/guest.py "$GUEST" --logs "$RUNNER_TEMP/guest" --kept /mnt/guest --built /mnt/guest/built
           du -sh /mnt/guest/built
-      - if: always() && steps.built.outputs.cache-hit != 'true'
+      - if: always() && matrix.kind == 'guests' && steps.built.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: /mnt/guest/built
           key: ${{ steps.built.outputs.cache-primary-key }}
-      - if: always()
+      - if: always() && matrix.kind == 'guests'
         run: |
           tail -n 120 "$RUNNER_TEMP/guest/.cache/setup/install.log" || true
           tail -c 3000 "$RUNNER_TEMP/guest/console.log" || true
-      - if: always()
+      - if: always() && matrix.kind == 'guests'
         uses: actions/upload-artifact@v7
         with:
           name: setup-${{ matrix.machine }}

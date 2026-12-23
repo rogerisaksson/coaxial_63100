@@ -217,7 +217,7 @@ def test_the_launcher_knows_a_machine_with_nothing_laid(report):
 
 
 def test_a_run_of_new_machines_takes_those_asked(report):
-    """`fresh_machines.taken` and `matrices`: one a system, each system and processor on its own metal each tenth
+    """`fresh_machines.taken` and `matrix`: one a system, each system and processor on its own metal each tenth
     push to main - asked by the gate (`tenth.due`), no push starting a run of setup's -, all each week, any by a word;
     a word of none refused."""
     held = fresh_machines.MACHINES
@@ -228,11 +228,11 @@ def test_a_run_of_new_machines_takes_those_asked(report):
         gate = f.read()
     with open(os.path.join(REPO, '.github', 'workflows', 'setup.yml'), encoding='utf-8') as f:
         starts = re.search(r'^on:\n((?:  .*\n)+)', f.read(), re.M)
-    tenth_laid = fresh_machines.matrices(tenth.MACHINES)
+    tenth_laid = fresh_machines.matrix(tenth.MACHINES)
     report.check('tenth: each system and processor on its own metal - both Linux, both Macs, both Windows, the '
                  'FreeBSD guest -, not the distributions nor the bare Mac', fresh_machines.taken(tenth.MACHINES) == [
                      'ubuntu-latest', 'ubuntu-24.04-arm', 'macos-latest', 'macos-15-intel', 'windows-latest',
-                     'windows-11-arm', 'freebsd 15'] and tenth_laid['distributions'] == [],
+                     'windows-11-arm', 'freebsd 15'] and 'distributions' not in {row['kind'] for row in tenth_laid},
                  tenth_laid)
     made = ['2026-01-%02dT00:00:00Z' % day for day in range(tenth.EVERY, 0, -1)]
     report.check('setup is asked where every one of the last ten pushes came after its newest run, or it never ran; a '
@@ -249,22 +249,28 @@ def test_a_run_of_new_machines_takes_those_asked(report):
                  starts and starts.group(1))
     report.check('by a word of their names, or a system', fresh_machines.taken('debian, mac') == [
         'macos-latest', 'macos-latest bare', 'macos-15-intel', 'debian 12'], fresh_machines.taken('debian, mac'))
-    laid = fresh_machines.matrices('windows')
-    report.check('a kind of job none is asked of stands empty', laid['unix'] == [] == laid['distributions'] and len(laid['windows']) == 2, laid)
+    laid = fresh_machines.matrix('windows')
+    report.check('a run takes the machines asked alone, each told its kind, its family and its runner',
+                 laid == [{'machine': name, 'kind': 'windows', 'family': fresh_machines.WINDOWS, 'os': name}
+                          for name in ('windows-latest', 'windows-11-arm')], laid)
     refused = subprocess.run([sys.executable, fresh_machines.__file__, 'amiga'], capture_output=True, text=True, check=False)
     report.check('a word of none is refused, the machines named', refused.returncode == 1 and 'debian 12' in refused.stderr, refused.stderr)
     with open(os.path.join(REPO, '.github', 'workflows', 'setup.yml'), encoding='utf-8') as f:
         text = f.read()
-    report.check('each kind of job is one of the workflow\'s, its matrix asked here, its machine looked up', all(
-        'fromJSON(needs.machines.outputs.%s)' % kind in text for kind in laid)
-        and 'fromJSON(needs.machines.outputs.told)[matrix.machine]' in text and fresh_machines.told('windows-11-arm') == {
-            'windows-11-arm': {'os': 'windows-11-arm'}})
-    report.check('a job named by its kind, not its matrix: one skipped shows its name as written',
-                 not re.search(r'^ {4}name:.*\$\{\{\s*matrix', text, re.M))
-    guests = fresh_machines.told('bsd')
+    families = {name: told['family'] for name, (_kind, told) in held.items()}
+    jobs = re.findall(r'^  ([\w-]+):$', text.split('\njobs:\n', 1)[1], re.M)
+    report.check('one job over every machine the run takes, each named by the family of systems it runs and the '
+                 "machine, its kind choosing its steps: a job a kind would stand skipped, its name shown as written",
+                 jobs == ['machines', 'setup'] and 'include: ${{ fromJSON(needs.machines.outputs.machines) }}' in text
+                 and '    name: ${{ matrix.family }} (${{ matrix.machine }})\n' in text
+                 and all("matrix.kind == '%s'" % kind in text for kind, _told in held.values())
+                 and families == {name: (fresh_machines.WINDOWS if name.startswith('windows') else fresh_machines.LINUX
+                                         if name.startswith('ubuntu') or held[name][0] == 'distributions'
+                                         else fresh_machines.UNIX) for name in held}, (jobs, families))
+    guests = fresh_machines.matrix('bsd')
     report.check('a guest is a system GitHub has no runner of, on the x86-64 Linux runner: no arm64 one shows a KVM',
-                 list(guests) == ['freebsd 15'] and guests['freebsd 15'] == {'guest': 'freebsd', 'os': 'ubuntu-latest'}
-                 and fresh_machines.matrices('bsd')['guests'] == [{'machine': 'freebsd 15'}], guests)
+                 guests == [{'machine': 'freebsd 15', 'kind': 'guests', 'family': fresh_machines.UNIX,
+                             'os': 'ubuntu-latest', 'guest': 'freebsd'}], guests)
     report.check("a guest's runner lays what the setup names, by the gate's apt path, and keeps what a run built",
                  'apt: %s\n' % ' '.join(system.GUEST) in text and '--built /mnt/guest/built' in text
                  and 'path: /mnt/guest/built' in text and '/mnt/guest/machine' not in text)
