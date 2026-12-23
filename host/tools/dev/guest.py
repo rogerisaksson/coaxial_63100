@@ -14,7 +14,10 @@ A guest is a row of tools/dev/guest_rows.py: its system, its processor, its imag
 and reached. An image its project made ready is the guest's disk as it comes, grown to the row's room and told by a
 cloud-init disc who signs in (this run's key). An installer's image lays the machine first, unattended, by an answer
 file on a seed disc (tools/dev/guest_windows.py); that machine is kept under --kept by all that defines it, laid anew
-past an evaluation's days, and a run boots a leaf of it that is thrown away. What is fetched is kept there too and
+past an evaluation's days, and a run boots a leaf of it that is thrown away. The installer's machine is laid there
+under another name till whole: a run stopped as the machine lays - the desk's machine restarted - leaves it, and the
+next run of that definition boots it again on the same discs, its firmware going on from where the installer stood,
+till its ssh answers; one that never answers within LAY_S is laid anew. What is fetched is kept there too and
 held to its sum each time it is used (tools/dev/guest_kept.py). A guest of the machine's own processor runs on the
 machine's virtualisation, KVM, at about the machine's pace, and is refused where there is none: GitHub's arm64
 runners show no /dev/kvm (ubuntu-24.04-arm, asked there). A row that says so is emulated instead, on any machine
@@ -202,31 +205,47 @@ def unanswered(args, row, image, seconds):
     return 1
 
 
-def lay(args, row, kept, images):
-    """The machine of the guest `row` of `args` laid in the folder `kept` by its own installer, unattended, what it
-    reads fetched into `images`: its disk and its key there, shut down whole - 0, or 1 where the installer was not
-    through within LAY_S or the machine did not shut down."""
-    key, public = keyed(kept)
-    image = os.path.join(kept, DISK)
-    subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', image, '%dG' % row.room_gb], check=True)
-    guest_qemu.settled(row, image)
+def halved(half):
+    """Whether the folder `half` holds a machine its installer was laying when the run stopped: its disk, its key and
+    the seed that tells it, all of which are made before it is first booted."""
+    return all(os.path.exists(os.path.join(half, name)) for name in (DISK, KEY, guest_qemu.SEED))
+
+
+def lay(args, row, half, images):
+    """The machine of the guest `row` of `args` laid in the folder `half` by its own installer, unattended, what it
+    reads fetched into `images` - or the one a stopped run left there half laid (halved) booted again on the same
+    discs, its firmware going on from where the installer stood: its disk and its key there, shut down whole - 0, or
+    1 where the installer was not through within LAY_S, the half then gone, or the machine did not shut down."""
+    image, seeded = os.path.join(half, DISK), os.path.join(half, guest_qemu.SEED)
     beside = {one: held(one.url, one.sha256, images) for one in row.beside if one.kind in (DISC, SEEDED)}
-    seeded = guest_windows.seed(kept, args.guest, row, public, [path for one, path in beside.items() if one.kind == SEEDED])
+    key = os.path.join(half, KEY)
+    if halved(half):
+        print('guest: %s half laid at %s - booted again where its installer stood' % (args.guest, half), flush=True)
+    else:
+        shutil.rmtree(half, ignore_errors=True)
+        os.makedirs(half)
+        key, public = keyed(half)
+        subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', image, '%dG' % row.room_gb], check=True)
+        guest_qemu.settled(row, image)
+        seeded = guest_windows.seed(half, args.guest, row, public, [path for one, path in beside.items() if one.kind == SEEDED])
     discs = (held(row.image, row.sha256, images), *(path for one, path in beside.items() if one.kind == DISC), seeded)
     pace = PACE[row.emulated]
-    if guest_qemu.trapped(row, kept) is False:
+    if guest_qemu.trapped(row, half) is False:
         print(guest_windows.STILLS, flush=True)
     with up(args, row, image, discs, INSTALLER) as (run, at):
         guest_qemu.pressed(row, image, UP_S * pace)
         reach = Reach(WAYS[row.system], row.who, key, at, pace)
-        if not answers(run, reach, LAY_S * pace, lambda: guest_qemu.shot(image, os.path.join(args.logs, SCREEN))):
-            return unanswered(args, row, image, LAY_S * pace)
-        return stopped(run, reach)
+        through = answers(run, reach, LAY_S * pace, lambda: guest_qemu.shot(image, os.path.join(args.logs, SCREEN)))
+        code = stopped(run, reach) if through else unanswered(args, row, image, LAY_S * pace)
+    if not through:
+        shutil.rmtree(half, ignore_errors=True)
+    return code
 
 
-def based(args, row, kept, images):
+def based(args, row, images):
     """The folder of the machine of the guest `row` of `args` as its installer laid it, kept beside `images` under
-    what defines it; laid now, in `kept`, where none is kept or an evaluation's days are out. None where it was not."""
+    what defines it; laid now under that name and HALF, where none is kept or an evaluation's days are out, or gone
+    on with where a stopped run left it half laid. None where it was not."""
     folder, digest = os.path.dirname(images), guest_windows.defined(args.guest, row)
     base = guest_kept.base(folder, args.guest, digest)
     if os.path.isdir(base) and row.days and time.time() - os.path.getmtime(base) > row.days * DAY_S:
@@ -234,9 +253,9 @@ def based(args, row, kept, images):
         shutil.rmtree(base)
     if not os.path.isdir(base):
         began = time.monotonic()
-        if lay(args, row, kept, images):
+        if lay(args, row, base + guest_kept.HALF, images):
             return None
-        guest_kept.laid(kept, folder, args.guest, digest, (DISK, KEY, KEY + '.pub', guest_qemu.SETTINGS))
+        guest_kept.laid(base + guest_kept.HALF, folder, args.guest, digest, (DISK, KEY, KEY + '.pub', guest_qemu.SETTINGS))
         print('guest: %s laid by its installer in %d s, kept at %s' % (args.guest, time.monotonic() - began, base), flush=True)
     return base
 
@@ -251,7 +270,7 @@ def machine(args, row, kept):
     if row.seeded == CLOUD:
         key, public = keyed(kept)
         return key, guest_kept.disk(row, kept, images), (guest_qemu.disc(kept, LABEL, {'user-data': SEED % public, 'meta-data': TOLD}),)
-    base = based(args, row, kept, images)
+    base = based(args, row, images)
     if base is None:
         return None
     image = os.path.join(kept, DISK)

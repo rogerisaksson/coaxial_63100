@@ -92,6 +92,11 @@ def test_a_key_is_given_as_the_firmware_starts_a_disc(report):
         b'BdsDxe: starting Boot0002 "UEFI QEMU DVD-ROM QM00001 "\r\n'))
     report.check('a disk that failed, and the menu offered at any key, are not', not heard(
         b'BdsDxe: failed to load Boot0003: Not Found\r\nBdsDxe: Press any key to enter the Boot Manager Menu.\r\n'))
+    report.check("Windows on Arm's installer, a disc on the USB bus, is answered", heard(
+        b'BdsDxe: starting Boot0002 "UEFI QEMU QEMU USB HARDDRIVE 1-0000:00:02.0-1" from PciRoot(0x0)/Pci(0x2,0x0)/USB(0x0,0x0)\r\n'))
+    report.check("the system laid on the machine's own disk, a half laid one booted again, is given no key", not heard(
+        b'BdsDxe: starting Boot0005 "Windows Boot Manager" from HD(1,GPT,4F50EDCC-63DE-437B-85BB-D59DFEDF19A3,0x800,'
+        b'0x82000)/\\EFI\\Microsoft\\Boot\\bootmgfw.efi\r\n'))
     report.check('a guest of the BIOS is given no key', guest_qemu.pressed(GUESTS['freebsd'], 'disk.qcow2', SPOKEN_S) is None)
     probe = guest_qemu.PROBE
     report.check("the probe of a virtualisation: one INT1, its handler's place in vector 1, T told after it and F from "
@@ -199,6 +204,20 @@ def test_what_is_fetched_is_held_to_its_sum(report):
                      sorted(name for name in os.listdir(folder) if name.startswith('base-')) == sorted([
                          os.path.basename(whole), os.path.basename(other)]) and whole == guest_kept.base(folder, 'windows', 'b' * 64)
                      and os.path.exists(os.path.join(whole, guest_kept.DISK)), os.listdir(folder))
+        half = guest_kept.base(folder, 'windows-arm64', 'd' * 64) + guest_kept.HALF
+        os.makedirs(half)
+        for name in (guest_kept.DISK, guest_kept.KEY, guest_kept.KEY + guest_kept.PUBLIC, 'autounattend.xml'):
+            with open(os.path.join(half, name), 'wb'):
+                pass
+        report.check('a half laid machine with no seed made is laid anew', not guest.halved(half))
+        with open(os.path.join(half, guest_qemu.SEED), 'wb'):
+            pass
+        report.check('one with its disk, its key and its seed is booted again', guest.halved(half))
+        again = guest_kept.laid(half, folder, 'windows-arm64', 'd' * 64, (guest_kept.DISK, guest_kept.KEY, guest_kept.KEY + guest_kept.PUBLIC))
+        report.check("a machine laid in its half is renamed whole, its seed and its answer gone, that guest's other "
+                     "machine gone and another guest's kept", sorted(os.listdir(again)) == sorted([
+                         guest_kept.DISK, guest_kept.KEY, guest_kept.KEY + guest_kept.PUBLIC]) and not os.path.exists(half)
+                     and not os.path.exists(other) and os.path.isdir(whole), os.listdir(folder))
 
 
 def test_the_desk_books_a_guest_and_runs_it_as_a_runner_does(report):

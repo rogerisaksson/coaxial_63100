@@ -4,13 +4,14 @@
     disk = guest_kept.disk(row, kept, images)               # an image its project made ready, unpacked and grown
     key, public = guest_kept.keyed(kept)                    # a key of a run's own
     base = guest_kept.base(folder, guest, digest)           # where an installer's machine is kept, by what defines it
-    guest_kept.laid(kept, folder, guest, digest, names)     # such a machine put there whole, an older one of it removed
+    guest_kept.laid(half, folder, guest, digest, names)     # such a machine renamed whole, an older one of it removed
     guest_kept.kept(folder, image, key, leaf)               # a machine that ran whole, kept for the runs that need it ready
 
 tools/dev/guest.py keeps under --kept what the next run need not fetch or lay again: every file fetched (IMAGES),
 its bytes read and summed each time it is taken, and an installer's machine under its guest's name and the head of
-the digest of all that lays it - so a changed answer, image or seed lays another, and the one before goes. Standard
-library alone.
+the digest of all that lays it - so a changed answer, image or seed lays another, and the one before goes. That
+machine is laid under its name and HALF till whole, so that a run stopped while the machine lays leaves it to be
+booted again. Standard library alone.
 """
 import glob
 import hashlib
@@ -81,16 +82,23 @@ def base(folder, guest, digest):
 
 def laid(kept, folder, guest, digest, names):
     """The machine an installer laid in the folder `kept` - its files `names`, those there are - kept under
-    `folder` for the guest named `guest` by `digest`, whole or not at all; a machine of that guest kept under
-    another digest is removed, what defined it being no more: the kept machine's path."""
+    `folder` for the guest named `guest` by `digest`, whole or not at all: gathered under its name and HALF, where
+    it was laid already, and what laid it beside them gone - its seed, its answer - before it is renamed whole; a
+    machine of that guest kept or half laid under another digest is removed, what defined it being no more: the
+    kept machine's path."""
     whole = base(folder, guest, digest)
-    shutil.rmtree(whole + HALF, ignore_errors=True)
-    os.makedirs(whole + HALF)
-    for name in names:
-        if os.path.exists(os.path.join(kept, name)):
-            shutil.move(os.path.join(kept, name), os.path.join(whole + HALF, name))
-    os.replace(whole + HALF, whole)
-    for other in glob.glob(os.path.join(folder, BASE % (guest, '?' * DIGITS))):
+    half = whole + HALF
+    if os.path.abspath(kept) != os.path.abspath(half):
+        shutil.rmtree(half, ignore_errors=True)
+        os.makedirs(half)
+        for name in names:
+            if os.path.exists(os.path.join(kept, name)):
+                shutil.move(os.path.join(kept, name), os.path.join(half, name))
+    for left in set(os.listdir(half)) - set(names):
+        os.remove(os.path.join(half, left))
+    os.replace(half, whole)
+    kind = os.path.join(folder, BASE % (guest, '?' * DIGITS))
+    for other in glob.glob(kind) + glob.glob(kind + HALF):
         if other != whole:
             shutil.rmtree(other, ignore_errors=True)
     return whole
