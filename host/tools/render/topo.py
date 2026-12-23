@@ -78,21 +78,21 @@ def own_voxels(c, cells):
 
 def filled(drawing, way, h, fine=3):
     """(room [across, up, deep], turn, corner, (x, y, z)): a print's `drawing` [(tri, colour)] filled to `h`-mm
-    voxels on its bed - grown along `way`, its frame's rows across, up and deep (`turn`), its low corner there, mm -
-    and the voxels' middles in the drawing's frame, mm: its faces marked in cells `fine` to a voxel's side, the room
-    round them flooded from outside, what the flood never reached the solid, a voxel solid where half its cells are."""
+    voxels on its bed - grown along `way`, its frame's rows across, up and deep (`turn`), its low corner there, mm:
+    the least of its corners -, and the voxels' middles in the drawing's frame, mm: the cells `fine` to a voxel's
+    side that its faces cross marked (`roomed.crossed`: a face's, however it is cut), the room round them flooded
+    from outside, what the flood never reached the solid, a voxel solid where half its cells are."""
     import numpy as np
     from scipy import ndimage
-    from tools.render import knee_mount as km
+    from tools.render import roomed
     up = np.asarray(way, float)
     across = np.cross(up, (1.0, 0.0, 0.0) if abs(up[0]) < primitives.ALONG else (0.0, 1.0, 0.0))
     turn = np.array((across / np.linalg.norm(across), up, np.cross(across / np.linalg.norm(across), up)))
     cell = h / fine
-    points = 1e3 * km.points(drawing, 1e-3 * cell / 3.0) @ turn.T
-    corner = points.min(axis=0)
-    at = np.floor((points - corner) / cell).astype(int) + fine
-    faces = np.zeros(fine * (-(-(at.max(axis=0) + 1 + fine) // fine)), bool)
-    faces[tuple(at.T)] = True
+    tris = 1e3 * np.array([tri for tri, _c in drawing], float) @ turn.T
+    corner = tris.reshape(-1, 3).min(axis=0)
+    top = np.floor((tris.reshape(-1, 3).max(axis=0) - corner) / cell).astype(int) + fine
+    faces = roomed.crossed(tris - corner + fine * cell, cell, tuple(fine * (-(-(top + 1 + fine) // fine))))
     labelled: Any = ndimage.label(~faces)
     flood = np.asarray(labelled[0])
     solid = flood != flood[0, 0, 0]

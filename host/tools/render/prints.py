@@ -207,10 +207,12 @@ def _way(points, way=None):
 
 
 def _tube(name):
-    """(a tube's middle, its way, its points): the carbon tube a piece of ON_TUBE stands on, or one of `cut`'s."""
+    """(a tube's middle, its way, its points): the carbon tube a piece of ON_TUBE stands on, or one of `cut`'s - of
+    its corners each once, so that no cut of a face weights them: a corner stands in as many triangles as the kernel
+    cut round it, and two hosts' kernels cut one end's disc along other diagonals."""
     import numpy as np
     sketch, part = ON_TUBE[name]
-    points = np.concatenate([tri for tri, c in drawn_parts()[sketch][part] if tuple(c) == em.CARBON])
+    points = np.unique(np.concatenate([tri for tri, c in drawn_parts()[sketch][part] if tuple(c) == em.CARBON]), axis=0)
     middle = points.mean(axis=0)
     return middle, np.linalg.svd(points - middle, full_matrices=False)[2][0], points
 
@@ -236,7 +238,7 @@ def piece(name):
     inks = INKS.get(name, PRINTED)
     drawn = _trunk() if sketch == 'trunk' else (_upper() if sketch == 'upper' else drawn_parts()[sketch])
     tris = [(tri, c) for part in parts for tri, c in drawn[part] if tuple(c) in inks]
-    points = np.concatenate([tri for tri, _c in tris])
+    points = np.unique(np.concatenate([tri for tri, _c in tris]), axis=0)          # each corner once (`_tube`)
     return tris, np.asarray(way, float) if way else _way(points, _tube(name)[1] if name in ON_TUBE else None)
 
 
