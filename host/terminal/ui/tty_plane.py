@@ -69,8 +69,12 @@ class Plane:
         self.held = self.twin_rows = None
 
     def payload(self, console, crt, diff) -> bytes:
-        """`crt`'s frame for `console` as UTF-8: its changes against the frame before where `diff`, whole else; its
+        """`crt`'s frame for `console` as UTF-8: its changes against the frame before where `diff`, whole else - and
+        whole after anything was printed through `console` (`window.Staged.over`), drawn over the frame before; its
         rows and profile kept as `laid` where a judge asks for its cells (`tty_cells.traced`)."""
+        if getattr(console, 'over', False):
+            console.over = False
+            self.forget()
         rows, prof = crt.laid(console, console.options)
         self.laid = (rows, prof) if tty_cells.traced() else None
         return self.frame(console, rows, prof, diff)
