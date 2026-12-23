@@ -84,7 +84,7 @@ def asked_suites(args):
         suites = _part_of(args, suites)
     if prepend:
         # a part's runner its own processor: each part tells its own arithmetic first - what its platform holds of
-        # it (`spread.NOT_YET`: an arm64 Windows has no MuJoCo, which both suites build on)
+        # it (`spread.NOT_YET`: an arm64 Windows lays no robot's world yet, which test_platform builds on)
         left = spread.NOT_YET.get(args.on or spread.REFERENCE, {})
         suites[:0] = [name for name in ARITHMETIC if name not in suites and name not in left]
     return suites

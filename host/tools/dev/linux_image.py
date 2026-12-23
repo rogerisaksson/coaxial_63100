@@ -12,9 +12,9 @@ from tools.dev.environment import LOCK, PYPROJECT, REQUIREMENTS
 
 #: The modes the archive gives what git keeps none of: a folder and a file run, rwxr-xr-x; any other, rw-r--r--.
 FOLDER, FILE = 0o755, 0o644
-#: What lays MuJoCo's library in an image as a runner's inputs lay it, the two files of the editable package the
+#: What lays MuJoCo's library in an image as a runner's inputs lay it, the three files of the editable package the
 #: image is built of beside its requirements (.github/runner.Dockerfile).
-PHYSICS = (os.path.join('tools', 'setup', 'physics.py'), os.path.join('tools', 'setup', 'fetched.py'))
+PHYSICS = tuple(os.path.join('tools', 'setup', name) for name in ('physics.py', 'studio.py', 'fetched.py'))
 
 
 def built(info, minor, fresh=False, arch='amd64'):

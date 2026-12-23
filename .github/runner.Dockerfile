@@ -2,7 +2,7 @@
 # host/tools/dev/linux.py (run_tests.py --linux), which passes gate.yml's own choices as the arguments below:
 # its Ubuntu release, its apt packages, its Python; and its processor's architecture as actions/python-versions
 # names it (x64; arm64 for an arm64 image, linux.py --arch). Built of this file, host/requirements.txt,
-# host/pyproject.toml and what lays MuJoCo's library (host/tools/setup/physics.py, fetched.py) alone.
+# host/pyproject.toml and what lays MuJoCo's library (host/tools/setup/physics.py, studio.py, fetched.py) alone.
 ARG RELEASE=latest
 FROM ubuntu:${RELEASE}
 ARG PYTHON
@@ -56,14 +56,15 @@ RUN python=$(ls -d "${RUNNER_TOOL_CACHE}/Python/${PYTHON}".*/"${ARCH}"/bin/pytho
       -c /tmp/inputs/constraints.txt ${build}
 
 # MuJoCo's library with nothing contracted, as the inputs action lays it on a runner (host/tools/setup/physics.py):
-# counted in the wheel's file, and built of the pinned source where it fuses products into sums - an arm64 image's
-# 13 020 -, by CMake as GitHub's runner brings it. The build is kept by its key in the engine's own cache, one
-# image's build at it at a time, as a runner keeps it in the Actions cache: another line of physics.py builds no
-# other library. The two files stand alone under a bare package of their names.
+# counted in the wheel's file, and built of the pinned source where it fuses products into sums on a system of
+# physics.REPLACED - none yet: an arm64 image's 13 020 stay the wheel's -, by CMake as GitHub's runner brings it. The
+# build is kept by its key in the engine's own cache, one image's build at it at a time, as a runner keeps it in the
+# Actions cache: another line of physics.py builds no other library. The three files stand alone under a bare
+# package of their names.
 RUN sudo apt-get update -qq; \
     sudo apt-get install -y -qq --no-install-recommends cmake ninja-build; \
     sudo rm -rf /var/lib/apt/lists/*
-COPY --chown=${USER} physics.py fetched.py /tmp/inputs/tools/setup/
+COPY --chown=${USER} physics.py studio.py fetched.py /tmp/inputs/tools/setup/
 RUN --mount=type=cache,target=/home/${USER}/.local/share/mujoco,uid=${UID},gid=${UID},sharing=locked \
     touch /tmp/inputs/tools/__init__.py /tmp/inputs/tools/setup/__init__.py; \
     cd /tmp/inputs; \

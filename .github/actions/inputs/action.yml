@@ -47,7 +47,7 @@ runs:
         echo "apt=$apt" >> "$GITHUB_OUTPUT"
         if [ -n "$REQUIREMENTS" ]; then
           python="$(python -c 'import sys; print(sys.version.split()[0], sys.executable)' | digest)"
-          deps="$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml" "$EDITABLE/tools/setup/physics.py"} ${CONSTRAINTS:+"$CONSTRAINTS"} .github/withheld.txt | digest)"
+          deps="$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml" "$EDITABLE/tools/setup/physics.py" "$EDITABLE/tools/setup/studio.py"} ${CONSTRAINTS:+"$CONSTRAINTS"} .github/withheld.txt | digest)"
           echo "python=$python" >> "$GITHUB_OUTPUT"
           echo "deps=$deps" >> "$GITHUB_OUTPUT"
         fi
@@ -106,10 +106,40 @@ runs:
       with:
         path: ~/.ci-venv
         key: venv-${{ steps.keys.outputs.image }}-${{ steps.keys.outputs.python }}-${{ steps.keys.outputs.deps }}
+    # MuJoCo where its release has no wheel for this Python - an arm64 Windows -: the library, its
+    # plugins and its bindings built here of the pinned sources with nothing contracted, the binaries
+    # counted, a wheel kept by the sources' bytes, what its compiler is told, the compiler's version
+    # and the Python (host/tools/setup/physics.py `wheeled`), which pip takes below with the
+    # requirements. Built where it is not kept, and kept at once; elsewhere the key is ''.
+    - if: inputs.requirements != '' && inputs.editable != '' && steps.venv.outputs.cache-hit != 'true'
+      id: sourced
+      shell: bash
+      env:
+        EDITABLE: ${{ inputs.editable }}
+      run: |
+        cd "$EDITABLE"
+        python -c 'import os; from tools.setup import physics; print("key=" + physics.sourced()); print("kept=" + os.path.dirname(physics.kept("")))' | tr -d '\r' >> "$GITHUB_OUTPUT"
+    - if: steps.sourced.outputs.key != ''
+      id: wheeled
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.sourced.outputs.kept }}
+        key: mujoco-${{ steps.sourced.outputs.key }}
+    - if: steps.sourced.outputs.key != '' && steps.wheeled.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        EDITABLE: ${{ inputs.editable }}
+      run: cd "$EDITABLE" && python -u -c 'from tools.setup import physics; raise SystemExit(physics.wheeled())'
+    - if: steps.sourced.outputs.key != '' && steps.wheeled.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.sourced.outputs.kept }}
+        key: mujoco-${{ steps.sourced.outputs.key }}
     # Made where not kept: the requirements and what the editable package's own build asks
     # (pyproject's build-system), so its install below needs no index - each at the version the
     # constraints pin where given, the desk's and the Linux containers' too. A distribution that has
-    # no wheel for the platform of this Python is left out of what is asked (.github/withheld.txt).
+    # no wheel for the platform of this Python is left out of what is asked (.github/withheld.txt);
+    # MuJoCo's wheel is taken from where it is kept, where it is built here.
     - if: inputs.requirements != '' && steps.venv.outputs.cache-hit != 'true'
       shell: bash
       env:
@@ -117,6 +147,7 @@ runs:
         CONSTRAINTS: ${{ inputs.constraints }}
         EDITABLE: ${{ inputs.editable }}
         BIN: ${{ steps.keys.outputs.bin }}
+        WHEELED: ${{ steps.sourced.outputs.key && steps.sourced.outputs.kept || '' }}
         PIP_DISABLE_PIP_VERSION_CHECK: '1'   # the venv's pip is the interpreter's own: no notice of a newer one
       run: |
         python -m venv ~/.ci-venv
@@ -135,14 +166,15 @@ runs:
           grep -v -i -E "^(${withheld})([^A-Za-z0-9._-]|\$)" "$REQUIREMENTS" > "$asked"
           echo "laid without ${withheld//|/, }: no wheel of theirs for $laid (.github/withheld.txt)"
         fi
-        ~/.ci-venv/$BIN/python -m pip install --retries 10 --timeout 60 -r "$asked" ${CONSTRAINTS:+-c "$CONSTRAINTS"} "${build[@]}"
+        ~/.ci-venv/$BIN/python -m pip install --retries 10 --timeout 60 -r "$asked" ${CONSTRAINTS:+-c "$CONSTRAINTS"} ${WHEELED:+--find-links "$WHEELED"} "${build[@]}"
         # A Mac's newest numpy wheel is built on Accelerate; the robot's C calls numpy's own OpenBLAS.
         if [ "$RUNNER_OS" = macOS ] && [ -n "$EDITABLE" ]; then
           (cd "$EDITABLE" && ~/.ci-venv/$BIN/python -c 'from tools.dev import environment; raise SystemExit(environment.blas())')
         fi
     # MuJoCo's library with nothing contracted (host/tools/setup/physics.py): the wheel's is counted in the file
-    # itself, and where it fuses products into sums - arm64 Linux's 13 020 - the library built of the pinned source
-    # replaces it in the environment, before that is kept; every runner's log says which it runs. The build is
+    # itself, and where it fuses products into sums on a system of physics.REPLACED - none yet: arm64 Linux's
+    # 13 020 stay the wheel's - the library built of the pinned source replaces it in the environment, before that
+    # is kept; every runner's log says which it runs, its file's digest and count. The build is
     # kept by its source's bytes, what its compilers are told, the compiler's version and the machine: an
     # environment made anew - another Python's, other requirements - takes it from there, 44 s where it is not.
     - if: inputs.requirements != '' && inputs.editable != ''

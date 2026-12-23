@@ -27,7 +27,8 @@ function Test-PythonRuns {
   Whether the python at $Exe runs, is between the minors CI runs and is an x86-64 one. The Store's alias
         is a zero-byte file that prints "Python was not found" and exits 49; an Anaconda's 3.8 and a Visual Studio's
         3.6 stood on the machine this was measured on. x86-64 on an ARM64 Windows too, which runs it emulated:
-        MuJoCo, VTK, cadquery-ocp and casadi have no win_arm64 wheel, and the C cores are built beside them.
+        VTK, cadquery-ocp and casadi have no win_arm64 wheel (an arm64 Python builds MuJoCo's of its source,
+        host/tools/setup/physics.py), and the C cores are built beside them.
 #>
     param([string]$Exe)
 

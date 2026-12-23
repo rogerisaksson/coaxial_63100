@@ -21,8 +21,9 @@ def test_mujocos_library_contracts_nothing(report):
     may contract, none where it is told UNCONTRACTED, the instruction there to be had -; this python's MuJoCo's
     library asks the rule nothing more: its wheel's with none in it, the build - counted as a wheel's is, a key's word
     of a file no count -, or a system whose build is not laid yet; each that lays it (LAID_BY) does so by the one
-    entry; and setup's own tier brings CMake wherever a library may be built (`physics.builds`), the count unread till
-    the wheel is laid."""
+    entry, and where the release has no wheel for a Python (an arm64 Windows) the runner's inputs build MuJoCo's own
+    by one entry before the requirements and lay it with them, kept by its key; and setup's own tier brings CMake
+    wherever a library may be built (`physics.builds`), the count unread till the wheel is laid."""
     from tools.cores import build
     from tools.setup import physics, system
     counts, again = {}, {}
@@ -50,6 +51,12 @@ def test_mujocos_library_contracts_nothing(report):
         with open(path, encoding='utf-8') as f:
             laid[name] = 'physics.uncontracted()' in f.read()
     report.check('each that lays it - %s - does so by the one entry' % ', '.join(LAID_BY), all(laid.values()), laid)
+    with open(LAID_BY["a runner's inputs"], encoding='utf-8') as f:
+        inputs = f.read()
+    wheeled = {entry: entry in inputs for entry in ('physics.sourced()', 'physics.wheeled()', '--find-links')}
+    report.check("where the release has no wheel for a Python, the runner's inputs build MuJoCo's own by one entry, "
+                 'kept by its key, and lay it with the requirements', all(wheeled.values())
+                 and inputs.index('physics.wheeled()') < inputs.index('--find-links'), wheeled)
     report.check("setup's own tier brings CMake wherever a library may be built, before its wheel is counted",
                  ('cmake' in system.TERMINAL) == physics.builds()
                  and physics.builds() == (physics.here() or platform.system() in physics.REPLACED),
