@@ -6,7 +6,7 @@ import math
 from typing import Any
 
 from machine import libm
-from machine.aircraft import aerobatics, aerokin, grounds, pull, quad, so3_pack as P
+from machine.aircraft import aerobatics, aerokin, grounds, lining, pull, quad, so3_pack as P
 from machine.aircraft.helicopter import airframe as _heli_af
 from machine.aircraft.helicopter.kit import SO3
 
@@ -214,9 +214,9 @@ def climb_np(height, pace, climb_r, push_r, h, v, room, *, sp0, sp1, dt, kd):
 
 
 def course_bound(rate, row, vel, most):
-    """`rate`, rad/s, on a straight free cruise (`aerokin.lined`) no faster than the pull `most` turns the course."""
+    """`rate`, rad/s, on a straight free cruise (`lining.lined`) no faster than the pull `most` turns the course."""
     course = most / max(libm.hypot(float(vel[0]), float(vel[2])), 1e-9)
-    return rate + aerokin.lined(row, vel) * (max(-course, min(course, rate)) - rate)
+    return rate + lining.lined(row, vel) * (max(-course, min(course, rate)) - rate)
 
 
 def course_bound_np(rate, home_r, speed_r, slide_r, roll_r, flip_r, *, vel, most):
@@ -224,23 +224,23 @@ def course_bound_np(rate, home_r, speed_r, slide_r, roll_r, flip_r, *, vel, most
     import numpy as np
     vh = libm.hypot(vel[0], vel[2])
     lined = ((1.0 - home_r) * np.where(np.abs(slide_r) < 1e-6, 1.0, 0.0)
-             * np.where(speed_r > aerokin.FREE_ALIGN_V_MIN, 1.0, 0.0) * np.where(vh > aerokin.FREE_ALIGN_V_MIN, 1.0, 0.0)
+             * np.where(speed_r > lining.FREE_ALIGN_V_MIN, 1.0, 0.0) * np.where(vh > lining.FREE_ALIGN_V_MIN, 1.0, 0.0)
              * np.where(roll_r == 0.0, 1.0, 0.0) * np.where(flip_r == 0.0, 1.0, 0.0))
     course = most / np.maximum(vh, 1e-9)
     return rate + lined * (np.clip(rate, -course, course) - rate)
 
 
 def free_align_rate_np(c0, s0, home_r, speed_r, slide_r, turn_deg, roll_r, *, flip_r, vel, dt):
-    """Branchless coordinated heading alignment rate matching `aerokin.free_align_rate`."""
+    """Branchless coordinated heading alignment rate matching `lining.free_align_rate`."""
     import numpy as np
     vh = libm.hypot(vel[0], vel[2])
     share = ((1.0 - home_r) * np.where(np.abs(slide_r) < 1e-6, 1.0, 0.0)
-             * np.where(speed_r > aerokin.FREE_ALIGN_V_MIN, 1.0, 0.0)
-             * np.where(vh > aerokin.FREE_ALIGN_V_MIN, 1.0, 0.0)
+             * np.where(speed_r > lining.FREE_ALIGN_V_MIN, 1.0, 0.0)
+             * np.where(vh > lining.FREE_ALIGN_V_MIN, 1.0, 0.0)
              * np.where(np.abs(turn_deg) < 1e-6, 1.0, 0.0)
              * np.where(roll_r == 0.0, 1.0, 0.0) * np.where(flip_r == 0.0, 1.0, 0.0))
     v_err = wrap_pi(libm.arctan2(vel[0], vel[2]) - libm.arctan2(s0, c0))
-    return np.minimum(aerokin.FREE_ALIGN_KP, aerokin.FREE_ALIGN_DT_CAP / np.maximum(dt, 1e-6)) * share * v_err
+    return np.minimum(lining.FREE_ALIGN_KP, lining.FREE_ALIGN_DT_CAP / np.maximum(dt, 1e-6)) * share * v_err
 
 
 def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, *, z_r, home_r, surge_r, sway_r, rail_r, at, vel, dt, most,
