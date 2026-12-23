@@ -52,6 +52,12 @@ THEME = Theme({
     'chip.stand': 'black on #c8d0d8',
     'chip.sto':   'black on color(214)',         # the drivers supplied: the light source
     'chip.sto.off': 'color(66) on color(23)',   # the safe state, the band's own
+    'version.green':  'bold green3 on color(23)',     # what runs, on the band: the latest
+    'version.yellow': 'bold yellow3 on color(23)',    # older, spoken
+    'version.red':    'bold red3 on color(23)',       # ancient
+    'tint.green':  'bold green3',              # the same, in the firmware question's rows
+    'tint.yellow': 'bold yellow3',
+    'tint.red':    'bold red3',
     'alarm':      'bold black on red3',
     'progress.elapsed': 'color(66)',           # a boot strip's clock, a label's
     'greyed':     'color(239)',                # a choice not to be made yet: its machine compiling

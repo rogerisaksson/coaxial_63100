@@ -1,14 +1,18 @@
 """What a change to host/tests/'s shared kit modules reaches: each kit, its owning suites."""
-from tools.dev.suites_named import (AERO_CORE, BASELINES, BEDSIDE, COMPILED, CONFORMANCE, CONTROLLER, DAQ_API, EMULATOR,
-                                    GROUNDWORK, MCP, MODBUS_CORE, NATIVE, OLLAMA_LINK, OLLAMA_PROMPT, OLLAMA_RUNNER,
-                                    OLLAMA_TOOLS, RENDER, SENSORLESS, SIMULATED, THERMAL_CORE, VIEWS_ATLAS,
-                                    VIEWS_FACE, VIEWS_FLYING, VIEWS_FRONT, VIEWS_JITTER, VIEWS_KEYS,
+from tools.dev.suites_named import (AERO_CORE, BASELINES, BEDSIDE, BOARD_IMAGE, COMPILED, CONFORMANCE, CONTROLLER,
+                                    DAQ_API, EMULATOR, GROUNDWORK, MCP, MODBUS_CORE, NATIVE, OLLAMA_LINK,
+                                    OLLAMA_PROMPT, OLLAMA_RUNNER, OLLAMA_TOOLS, RENDER, SENSORLESS, SIMULATED,
+                                    THERMAL_CORE, VIEWS_ATLAS, VIEWS_FACE, VIEWS_FLYING, VIEWS_FRONT, VIEWS_JITTER,
+                                    VIEWS_KEYS,
                                     VIEWS_TERMINAL, VIEWS_TIER, WBC_CORE, WIRE)
 
 #: host/tests/'s kit rows of the path map (`touches.TOUCHES`), before `('host/tests/', ())`.
 TESTS = (
     ('host/tests/aero_kit.py',                 (AERO_CORE, WIRE, EMULATOR)),
     ('host/tests/baselines_kit.py',            (BASELINES,)),
+    ('host/tests/baselines_question_kit.py',   (BASELINES,)),
+    ('host/tests/board_image_kit.py',          (BOARD_IMAGE,)),
+    ('host/tests/board_question_kit.py',       (BOARD_IMAGE,)),
     ('host/tests/cores_kit.py',                (WBC_CORE, COMPILED)),
     ('host/tests/daq_kit.py',                  (DAQ_API,)),
     ('host/tests/daq_reads_kit.py',            (DAQ_API,)),

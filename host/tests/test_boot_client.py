@@ -75,11 +75,14 @@ def test_the_hosts_client(report, node):
 
 class Bench:
     """A transport with one node on it: its application answering `unit`
-    (device 11 state and stay, the rest refused in words) until stay, then the C
-    bootloader, and after go the application again, running what the bootloader
-    verified. `chunks` counts the chunks a master streamed."""
+    (device 11 state and stay, the rest refused in words; its gates' state, MOE
+    as `armed`) until stay, then the C bootloader, and after go the application
+    again, running what the bootloader verified. `chunks` counts the chunks a
+    master streamed."""
 
     port, baud, time_scale = 'bench', 115200, 1.0
+    #: Whether the node's stage is armed: MOE, the gate state's second flag.
+    armed = False
 
     def __init__(self, lib, unit, running):
         self.lib, self.unit, self.running = lib, unit, running
@@ -87,6 +90,10 @@ class Bench:
 
     def _app(self, unit, payload):
         from coaxial import errors
+        from coaxial.comm import protocol
+        from coaxial.devices.gate_drivers import STATE_HEAD_BYTES
+        if unit == self.unit and payload[:2] == bytes([protocol.DEVICE_GATE_DRIVERS, protocol.GateOp.STATE]):
+            return bytes([0x02 if self.armed else 0x00]) + bytes(STATE_HEAD_BYTES - 1)
         if unit != self.unit or payload[:1] != b'\x0b':
             raise errors.NoReplyError('silence')
         if payload[1] == STATE:

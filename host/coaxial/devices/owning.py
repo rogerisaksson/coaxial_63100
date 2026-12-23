@@ -1,32 +1,30 @@
-"""The image step of an open: a board running another image than the checkout's is asked about.
+"""The image step of an open: each node against this checkout's build, one question where needed.
 
-    owning.own(rig)        # Coaxial63100.open()'s step on a real board
+    owning.own(rig)          # Coaxial63100.open()'s step on a real board: a chain of one
+    owning.own_all(rigs)     # a chain's, every node opened first (coaxial.node.discover)
 
-Three answers (docs/BOOT.md): YES loads this checkout's build, reads back, verifies and runs; BASELINE runs
-against a supported baseline - the one the board holds, nothing programmed, else the newest, loaded the same way;
-NO leaves, the board untouched. Who answers is the rig's `own_image`: an answer's word, a callable given the
-`Offer` (the terminal's question), or True - `$COAXIAL_IMAGE_ANSWER`, and with none stated a refusal that shows
-the two images and names the three ways to state one. Nothing here waits on a person.
+Every node is told (coaxial.devices.versions): its image, its bootloader, its stage, its colour - the verdict
+against this checkout's build. Where one is not green, every stage is disarmed and no other session shares a board,
+one question asks (docs/BOOT.md): YES loads this checkout's build onto each node behind, node by node - into RAM,
+its versions read back, then its store -, stopping at the first that fails; LATER keeps the boards as they are, run
+by the host that matches them - this one where it speaks to every node, else the newest commit that builds their
+image, laid from git (`lineage.plan`, tools/target/hosts.py) -; NO leaves them untouched. Stated: an answer's word -
+BASELINE among them, a supported baseline run against or loaded -, a callable given the `Offer` (the terminal's
+question), or True: $COAXIAL_IMAGE_ANSWER. With nobody to ask, a stage armed, a board shared or a host laid from git
+nothing is asked: a line a node, green and yellow opened as they stand, red refused. Nothing here waits on a person.
 """
 import os
 import sys
-import zlib
-from typing import NamedTuple
 
 from coaxial.comm.session import standing
-from coaxial.devices import baselines, boot as bootmod, images, loads
+from coaxial.devices import baselines, boot as bootmod, images, lineage, loads, versions
+from coaxial.devices.answers import (ANSWER_ENV, BASELINE, BUILDS, HOST_WITH, KEPT, LATER, LOADED, NO, UNBUILT,
+                                     UPDATE_WITH, YES, Offer, baseline_for, baseline_words, parsed)
 from coaxial.comm.broker_client import UNNAMED, who
 from coaxial.errors import RigError
 
-YES, BASELINE, NO = 'yes', 'baseline', 'no'
-ANSWERS = (YES, BASELINE, NO)
-#: A script's stated choice, where the rig was given none.
-ANSWER_ENV = 'COAXIAL_IMAGE_ANSWER'
-#: What a baseline answer does on a given board: the board's own kept; the newest loaded; neither possible.
-KEPT, LOADED, UNBUILT = 'kept', 'loaded', 'unbuilt'
-#: The command that brings this checkout's builds up to their sources, and the one that builds a baseline.
-BUILDS = 'python -X utf8 host/tools/target/current.py'
-BUILDS_BASELINE = 'python -X utf8 host/tools/target/baselines.py --build %s'
+#: LATER's plan once taken, for the terminal to run the host it names (`handed`).
+_HANDED = [None]
 
 
 class Declined(RigError):
@@ -36,82 +34,17 @@ class Declined(RigError):
 
 class Unanswered(RigError):
 
-    """Nobody was there to answer and no choice was stated."""
+    """Nobody was there to answer and no choice was stated, and a node is one this host cannot speak to."""
 
 
-class Offer(NamedTuple):
+class Later(RigError):
 
-    """What a question shows: the two images, the verdict between them, and what each answer would do."""
+    """The answer was later: the boards are as they are, and a host from git runs them (`plan`)."""
 
-    unit: int
-    where: str
-    board: images.Image
-    host: images.Image
-    verdict: tuple
-    baseline: tuple
-
-    def rows(self):
-        """The two images side by side (`images.beside`)."""
-        return images.beside(self.board, self.host)
-
-    def answers(self):
-        """((answer, key, what it does) ...) in the order asked; NO is what a bare Enter means."""
-        return ((YES, 'Y', 'load this checkout\'s build through the bootloader, read back, verify, run'),
-                (BASELINE, 'B', _baseline_words(self.baseline)),
-                (NO, 'N', 'leave - the board untouched'))
-
-    def said(self):
-        """The whole offer in lines, for a refusal: the board's image, the host's, the verdict."""
-        return ('unit %d on %s runs another image than this checkout\'s build\n  on the board:  %s\n'
-                '  this checkout: %s\n  verdict:       %s'
-                % (self.unit, self.where, images.line(self.board), images.line(self.host), self.verdict[1]))
-
-
-def _baseline_words(baseline, asked=False):
-    """What a baseline answer does, in words: `baseline` (how, row); `asked` where the answer named the row."""
-    how, row = baseline
-    named = '%s (firmware %s, protocol %d.%d)' % ((row.name, row.firmware) + tuple(row.proto))
-    if how == KEPT and row.commit is None:
-        return ('the board holds baseline %s - %s: program nothing, run in its terms'
-                % (named, baselines.IDENTITY_ONLY))
-    if how == KEPT:
-        return 'the board holds baseline %s: program nothing, run in its terms' % named
-    if row.commit is None:
-        return 'the board does not hold baseline %s, which is %s' % (named, baselines.IDENTITY_ONLY)
-    if how == LOADED:
-        return 'the board holds no supported baseline: load the newest, %s, read back, verify, run' % named
-    if asked:
-        return 'baseline %s is not built here: %s' % (named, BUILDS_BASELINE % row.name)
-    return ('the board holds no supported baseline, and the newest, %s, is not built here: %s'
-            % (named, BUILDS_BASELINE % row.name))
-
-
-def baseline_for(board, want=None):
-    """What a baseline answer does on a board running `board` (`images.Image`): (KEPT, its baseline) where the
-    board holds one this host speaks to - the one named `want`, where one was - else (LOADED | UNBUILT, the
-    one named, the newest a commit builds with none named)."""
-    row = baselines.known(board.size, board.crc)
-    if row is not None and images.spoken(board.proto) and want in (None, row):
-        return KEPT, row
-    wanted = want or baselines.newest()
-    return (LOADED if baselines.cached(wanted) else UNBUILT), wanted
-
-
-def parsed(asked):
-    """(answer, the baseline it names or None) of a stated answer: one of ANSWERS, 'baseline:NAME', or a
-    `baselines.Baseline` row itself; (None, None) for none stated."""
-    if isinstance(asked, baselines.Baseline):
-        return BASELINE, asked
-    word = str(asked or '').strip()
-    answer, _, name = word.partition(':')
-    answer = answer.lower()
-    if not word:
-        return None, None
-    row = baselines.named(name) if name else None
-    if answer not in ANSWERS or (name and (answer != BASELINE or row is None)):
-        raise RigError('%r is no answer to the image question: %s, or baseline:NAME of %s'
-                       % (asked, ', '.join(ANSWERS), ', '.join(r.name for r in baselines.BASELINES)))
-    return answer, row
+    def __init__(self, plan):
+        self.plan = plan
+        super().__init__('the answer was later: host %s from git %s runs the boards as they are - %s'
+                         % (plan.version, lineage.short(plan.commit), HOST_WITH % lineage.short(plan.commit)))
 
 
 def behind(path):
@@ -121,22 +54,16 @@ def behind(path):
     return current.late(path)
 
 
-def _stated(rig, offer, live):
-    """(answer, the baseline it names or None) to `offer`: the rig's own word, its callable's, the
-    environment's - or Unanswered. An emulated node is this host's own to load: YES where nothing was stated
-    and the board is not `live`."""
+def _stated(rig, offer, live, quiet):
+    """(answer, the baseline it names or None) to `offer`: the rig's own word, its callable's - not asked where
+    `quiet` says why nothing is -, the environment's; (None, None) where none. An emulated node is this host's own
+    to load: YES where nothing was stated and the board is not `live`."""
     asked = rig.own_image
     if callable(asked) and not isinstance(asked, baselines.Baseline):
-        asked = asked(offer)
+        asked = None if quiet else asked(offer)
     elif asked is True:
         asked = os.environ.get(ANSWER_ENV, '') or (None if live else YES)
-    answer, want = parsed(asked)
-    if answer is None:
-        raise Unanswered('%s\n  nobody is here to ask, and no answer was stated: %s=yes|baseline|no, '
-                         'Coaxial63100(own_image=\'yes\'|\'baseline\'|\'no\'), or the terminal\'s --image; '
-                         'baseline:NAME names one of %s'
-                         % (offer.said(), ANSWER_ENV, ', '.join(row.name for row in baselines.BASELINES)))
-    return answer, want
+    return parsed(asked)
 
 
 def _others(rig):
@@ -181,30 +108,32 @@ def _back(rig, was, why):
     return RigError('%s; nothing was written to the store, %s' % (why, back))
 
 
-def _load(rig, offer, answer, image, now):
+def _load(rig, was, answer, image, now):
     """`image` onto the board through its bootloader, the store written last: loaded into RAM alone and run
     (`boot.load`: the application polled until it names the image's size and CRC), its versions read back -
     and only then persisted, by a second pass that streams nothing. Until that pass the store holds the image
-    before: a load that answers wrong is undone out of it (`_back`), one that stops midway leaves its node
+    before, `was`: a load that answers wrong is undone out of it (`_back`), one that stops midway leaves its node
     for the next open to put back (`boot.resumed`), and one that never answers leaves it there for a power
-    cycle. The load is recorded once the store holds it."""
+    cycle. The load is recorded once the store holds it, and said in a line."""
     print('coaxial: unit %d runs image (%d B, crc %08x); loading %s (%d B, crc %08x) through the unit\'s '
-          'bootloader' % (rig.unit, offer.board.size, offer.board.crc, now.name, now.size, now.crc),
-          file=sys.stderr)
+          'bootloader' % (rig.unit, was.size, was.crc, now.name, now.size, now.crc), file=sys.stderr)
     try:
         bootmod.load(rig.board, image, persist=False)
     except RigError as exc:
         raise RigError('%s; the load stopped with nothing written to the store, which still holds the image '
                        'before (%d B, crc %08x): the next open, or a reset, puts a node that waits in its '
                        'bootloader back on it, and a power cycle one that answers nothing'
-                       % (exc, offer.board.size, offer.board.crc)) from exc
+                       % (exc, was.size, was.crc)) from exc
     try:
         _verified(rig, now, answer)
     except RigError as exc:
-        raise _back(rig, offer.board, str(exc)) from exc
+        raise _back(rig, was, str(exc)) from exc
     bootmod.load(rig.board, image, persist=True)
     rig.board.probe()
-    loads.told(rig.origin.port, rig.unit, answer, loads.BOOTLOADER, offer.board, now)
+    loads.told(rig.origin.port, rig.unit, answer, loads.BOOTLOADER, was, now)
+    print('coaxial: unit %d on %s: loaded %s (%d B, crc %08x), sealed, running; was %s (%d B, crc %08x)'
+          % (rig.unit, rig.origin.port, now.firmware, now.size, now.crc, was.firmware, was.size, was.crc),
+          file=sys.stderr)
 
 
 def _refuse_shared(rig, offer):
@@ -219,7 +148,7 @@ def _refuse_shared(rig, offer):
 def for_blank(rig):
     """(path, image, its identity, the answer, the baseline or None) a node blank in its bootloader is loaded
     with: this checkout's build, or the baseline a stated answer names - the newest with none named. Nobody is
-    asked: a blank node holds nothing to lose. None where no image is at hand."""
+    asked: a blank node holds nothing to lose, nor anything to run as it is. None where no image is at hand."""
     asked = rig.own_image
     answer, want = parsed(os.environ.get(ANSWER_ENV, '') if asked is True or callable(asked) else asked)
     if answer == NO:
@@ -228,7 +157,7 @@ def for_blank(rig):
         row = want or baselines.newest()
         found = baselines.cached(row)
         if found is None:
-            raise RigError(_baseline_words((UNBUILT, row), want is not None))
+            raise RigError(baseline_words((UNBUILT, row), want is not None))
         return found + (images.of_baseline(row, found[1]), BASELINE, row)
     found = bootmod.host_image()
     return None if found is None else found + (images.of_build(*found), YES, None)
@@ -241,42 +170,254 @@ def _named(rig):
     return None if callable(asked) and not isinstance(asked, baselines.Baseline) else parsed(asked)[1]
 
 
+def _stands_in(rig):
+    """What answers in the place of the port `rig` asked for, in words; None where that port answered itself."""
+    asked, answers = str(rig.port or ''), str(rig.origin.port)
+    if not asked or asked == answers:
+        return None
+    if rig.origin.kind == 'emulator':
+        return ('nothing answered on %s - %s stands in, an emulated board: its versions are its own, no board\'s'
+                % (asked, answers))
+    return 'asked on %s, the board answers on %s: the versions are that board\'s' % (asked, answers)
+
+
+def _seen(rig, against):
+    """`rig`'s node told against this host's build `against`: its image, its bootloader's version - its version
+    record read first, which says how much of `state` the node tells -, and what stands in for the port asked."""
+    try:
+        if not rig.board.version_info:
+            rig.board.probe()
+        state = rig.board.boot.state()
+    except RigError:
+        state = None                        # before MINOR 18: no device 11 in the application
+    node = versions.seen(rig.origin.port, rig.unit, images.of_board(rig.board, state), against,
+                         (state or {}).get('boot'))
+    instead = _stands_in(rig)
+    return versions.told(node._replace(why='%s; %s' % (node.why, instead)) if instead else node)
+
+
+def _armed(rig):
+    """Whether `rig`'s stage is armed - MOE set -; None where its gates cannot be read."""
+    try:
+        return bool(rig.board.gate_drivers.is_on())
+    except RigError:
+        return None
+
+
+def _quiet(pairs):
+    """Why nothing is asked of a person, or None: a stage armed or unread, a board others share, a host from git."""
+    armed = [node.unit for _rig, node in pairs if node.armed is not False]
+    if armed:
+        return ('unit%s %s: a stage armed or unread - nothing asked, nothing loaded while one is'
+                % ('' if len(armed) == 1 else 's', ', '.join(map(str, armed))))
+    shared = [rig.unit for rig, _node in pairs if _others(rig)]
+    if shared:
+        return 'unit%s %s: shared with other sessions - nothing asked' % ('' if len(shared) == 1 else 's',
+                                                                         ', '.join(map(str, shared)))
+    return 'this host was laid from git to run the boards as they are' if versions.host().from_git else None
+
+
+def _commands(node):
+    """What a line says after a node behind: the update's statement, and the node's own host where one is known."""
+    if node.colour == versions.GREEN:
+        return ''
+    held = lineage.host_for(node.image)
+    return ' - update: %s%s' % (UPDATE_WITH, '; its host: ' + HOST_WITH % lineage.short(held.commit)
+                                if isinstance(held, lineage.Match) else '')
+
+
+def _as_they_are(behind, offer, why):
+    """Nothing asked or LATER on this host: a line a node, the nodes behind run as they stand - refused where one is
+    red, which nothing here speaks to."""
+    print('coaxial: %s' % why, file=sys.stderr)
+    for node in offer.nodes:
+        print('coaxial: %s%s' % (versions.line(node), _commands(node)), file=sys.stderr)
+    red = [node.unit for node in offer.nodes if node.colour == versions.RED]
+    if red:
+        raise Unanswered('%s\n  %s; unit%s %s red - this host speaks to none of %s: update with %s'
+                         % (offer.said(), why, '' if len(red) == 1 else 's', ', '.join(map(str, red)),
+                            'it' if len(red) == 1 else 'them', UPDATE_WITH))
+    for rig, node in behind:
+        rig.image_loaded, rig.baseline = (None, False), baselines.known(node.image.size, node.image.crc)
+
+
+def _update(behind, offer, answer, path, image, host):
+    """This checkout's build onto each of `behind` in the order of the line, each verified and told green: stopped
+    at the first that fails, the rest left as they were and said."""
+    for rig, node in behind:
+        if node.armed is not False:
+            raise RigError('unit %d: a stage armed or unread - nothing is loaded while one is' % node.unit)
+        _refuse_shared(rig, offer)
+    done = []
+    for rig, node in sorted(behind, key=lambda pair: (pair[1].port, pair[1].unit)):
+        try:
+            _load(rig, node.image, answer, image, host)
+        except RigError as exc:
+            left = [n for r, n in behind if r is not rig and r not in done]
+            raise RigError('%s%s' % (exc, ''.join('; unit %d left as it was: %s' % (n.unit, images.line(n.image))
+                                                  for n in left))) from exc
+        rig.image_loaded, rig.baseline = (path, True), None
+        versions.told(_seen(rig, host)._replace(armed=False))
+        done.append(rig)
+
+
+def _baseline(behind, offer, want):
+    """BASELINE on each of `behind`: its own kept where it holds one, else the one named - the newest with none -
+    loaded the same way."""
+    for rig, node in behind:
+        how, row = baseline_for(node.image, want)
+        if how == KEPT:
+            rig.image_loaded, rig.baseline = (None, False), row
+            continue
+        found = baselines.cached(row) if how == LOADED else None
+        if found is None:
+            raise RigError(baseline_words((UNBUILT, row), want is not None))
+        if node.armed is not False:
+            raise RigError('unit %d: a stage armed or unread - nothing is loaded while one is' % node.unit)
+        _refuse_shared(rig, offer)
+        kept, old = found
+        _load(rig, node.image, BASELINE, old, images.of_baseline(row, old))
+        rig.image_loaded, rig.baseline = (kept, True), row
+
+
+def handed():
+    """LATER's plan the terminal is to run, told once; None where none was taken."""
+    was, _HANDED[0] = _HANDED[0], None
+    return was
+
+
+def handing():
+    """Whether LATER's plan waits for the terminal (`handed`)."""
+    return _HANDED[0] is not None
+
+
 def own(rig):
-    """The image step (the module's words): returns with `rig.image_loaded` (path, whether loaded) and
-    `rig.baseline` the baseline the rig runs against, None on this checkout's build."""
-    found = bootmod.host_image()
-    if found is None:
-        return                              # no build at hand: nothing to compare
+    """The image step on one board (`own_all`)."""
+    own_all([rig])
+
+
+def _say_stand_ins(rigs):
+    """A line for each rig a port answered in another's place - nothing answering there -, before its versions."""
+    for rig in rigs:
+        said = _stands_in(rig)
+        if said:
+            print('coaxial: unit %d: %s' % (rig.unit, said), file=sys.stderr)
+
+
+def _built(rigs, found):
+    """This checkout's build as `images.Image`, `found` its (path, image): refused where a real board's open finds
+    its tree behind its sources - the latest is the build that tree has nothing left to build."""
     path, image = found
-    live = standing(rig.origin) == 'live'
-    late = live and behind(path)
+    late = any(standing(rig.origin) == 'live' for rig in rigs) and behind(path)
     if late:
         raise RigError('this checkout\'s build %s is behind its sources (%s), so it is not the latest: %s '
                        'builds it' % (path, late, BUILDS))
-    running = rig.board.boot.state()['image']
-    if running == (0, 0) or (running == (len(image), zlib.crc32(image)) and _named(rig) is None):
-        rig.image_loaded = (path, False)    # a debugger's start, left alone; the build itself, nothing named
-        return
-    host, board = images.of_build(path, image), images.of_board(rig.board)
-    offer = Offer(rig.unit, rig.origin.label, board, host, images.verdict(board, host), baseline_for(board))
-    answer, want = _stated(rig, offer, live)
+    return images.of_build(path, image)
+
+
+def _met(rigs, host, path):
+    """(every node told against `host`, the nodes behind it - with a stated baseline that names one, a board that
+    runs the build too -): each other rig's image left as it runs."""
+    pairs = [(rig, _seen(rig, host)) for rig in rigs]
+    named = _named(rigs[0]) if len(rigs) == 1 else None
+    behind_ = [(rig, node) for rig, node in pairs
+               if node.image.size and (node.colour != versions.GREEN or named is not None)]
+    for rig, _node in [pair for pair in pairs if not any(pair[0] is held for held, _n in behind_)]:
+        rig.image_loaded = (path, False)    # this checkout's build, or a debugger's start: left alone
+    return pairs, behind_
+
+
+def _offered(pairs, behind_, host):
+    """(the offer, the nodes behind) once every stage was read: armed or not, as the question asks before it asks."""
+    pairs = [(rig, versions.told(node._replace(armed=_armed(rig)))) for rig, node in pairs]
+    behind_ = [(rig, node) for rig, node in pairs if any(rig is held for held, _n in behind_)]
+    nodes = tuple(node for _rig, node in pairs)
+    plan = lineage.plan(nodes, lineage.Versions(host.firmware, host.firmware, versions.host().proto, baselines.OLDEST))
+    return Offer(nodes, host, _proven(plan, nodes), baseline_for(behind_[0][1].image),
+                 cost(plan) if plan.offered and plan.commit else ''), pairs, behind_
+
+
+def _declined(behind_):
+    """No: a refusal naming each node kept and the image it keeps."""
+    return Declined('unit%s %s keep%s %s: the answer was no, the boards untouched'
+                    % ('' if len(behind_) == 1 else 's', ', '.join(str(node.unit) for _rig, node in behind_),
+                       's' if len(behind_) == 1 else '', ', '.join('%d B, crc %08x' % (node.image.size, node.image.crc)
+                                                                for _rig, node in behind_)))
+
+
+def own_all(rigs):
+    """The image step on `rigs` - a chain's nodes, or one board - (the module's words): each returns with
+    `image_loaded` (path, whether loaded) and `baseline`, the baseline it runs against, None on this build."""
+    _say_stand_ins(rigs)
+    found = bootmod.host_image()
+    if found is None:                       # no build at hand: each node told by its versions, nothing compared
+        for rig in rigs:
+            _seen(rig, versions.against())
+        return None
+    host = _built(rigs, found)
+    pairs, behind_ = _met(rigs, host, found[0])
+    if not behind_:
+        return None
+    offer, pairs, behind_ = _offered(pairs, behind_, host)
+    quiet = _quiet(pairs)
+    answer, want = _stated(rigs[0], offer, any(standing(rig.origin) == 'live' for rig in rigs), quiet)
+    if answer is None:
+        return _as_they_are(behind_, offer, quiet or 'nobody is here to ask, and no answer was stated')
     if answer == NO:
-        raise Declined('unit %d keeps its image (%d B, crc %08x): the answer was no, the board is untouched'
-                       % (rig.unit, board.size, board.crc))
-    how, row = baseline_for(board, want)
-    if answer == BASELINE and how == KEPT:
-        rig.image_loaded, rig.baseline = (None, False), row
-        return
-    if answer == BASELINE and how == UNBUILT:
-        raise RigError(_baseline_words((how, row), want is not None))
-    _refuse_shared(rig, offer)
-    if answer == YES:
-        _load(rig, offer, answer, image, host)
-        rig.image_loaded = (path, True)
-        return
-    found = baselines.cached(row)
-    if found is None:                       # gone since the offer was made
-        raise RigError(_baseline_words((UNBUILT, row), want is not None))
-    kept, old = found
-    _load(rig, offer, answer, old, images.of_baseline(row, old))
-    rig.image_loaded, rig.baseline = (kept, True), row
+        raise _declined(behind_)
+    if answer == BASELINE:
+        return _baseline(behind_, offer, want)
+    if answer == LATER:
+        return _later(behind_, offer, *found, host)
+    return _update(behind_, offer, YES, *found, host)
+
+
+def cost(plan):
+    """What laying LATER's host costs, in words (tools/target/hosts.py): its build proven, or what comes first."""
+    from tools.target import hosts
+    return hosts.said(plan.commit)
+
+
+def _matched(plan, nodes):
+    """The nodes LATER's host matches: those whose own host it is."""
+    return [node for node in nodes if node.colour != versions.GREEN
+            and getattr(lineage.host_for(node.image), 'commit', None) == plan.commit]
+
+
+def _proven(plan, nodes):
+    """`plan` where LATER's host was built here and its image is a node's it matches - or not built here yet -; not
+    offered, and said why, where its build here is another image."""
+    if not (plan.offered and plan.commit):
+        return plan
+    from tools.target import hosts
+    built = hosts.proven(plan.commit)
+    if built is None or any((node.image.size, node.image.crc) == built for node in _matched(plan, nodes)):
+        return plan
+    return plan._replace(offered=False, why='host %s from git %s builds %d B, crc %08x here, not the image its unit%s '
+                         'run%s - only the update' % ((plan.version, lineage.short(plan.commit)) + built + (
+                             ('', 's') if len(_matched(plan, nodes)) == 1 else ('s', ''))))
+
+
+def _later(behind, offer, path, image, host):
+    """LATER: the boards as they are - run here where this host speaks to every node, or by a host laid from git,
+    the units its plan names loaded first; refused in words where nothing matches."""
+    plan = offer.plan
+    if versions.host().from_git:
+        return _as_they_are(behind, offer, 'later: %s' % _quiet([]))
+    if not plan.offered:
+        raise RigError('%s\n  later: %s' % (offer.said(), plan.why))
+    if plan.commit is None:
+        return _as_they_are(behind, offer, 'later: %s' % plan.why)
+    from tools.target import hosts
+    laid = hosts.lay(plan.commit, told=lambda words: print(words, file=sys.stderr))
+    built, matched = (hosts.proven(plan.commit) if laid is not None else None), _matched(plan, offer.nodes)
+    if built is None or not any((node.image.size, node.image.crc) == built for node in matched):
+        raise RigError('%s\n  later: host %s from git %s %s - nothing proves it runs unit %s, so only the update'
+                       % (offer.said(), plan.version, lineage.short(plan.commit),
+                          'could not be laid here' if laid is None else
+                          'did not build here' if built is None else 'builds %d B, crc %08x here' % built,
+                          ', '.join(str(node.unit) for node in matched)))
+    if plan.first:
+        _update([(rig, node) for rig, node in behind if node.unit in plan.first], offer, LATER, path, image, host)
+    _HANDED[0] = plan
+    raise Later(plan)

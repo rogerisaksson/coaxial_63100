@@ -63,10 +63,25 @@ def identity_of(port, simulated):
     try:
         info = session.info()[0]
         parts = session.board.system.channel_map().get('parts', [])
+        if standing(origin) == 'live':
+            _told(session.board, origin)
     finally:
         session.close()
     return {'info': dict(info), 'parts': [dict(p) for p in parts],
             'origin': origin.label, 'real': origin.real, 'standing': standing(origin)}
+
+
+def _told(board, origin):
+    """A live board's versions told for every band (coaxial.devices.versions): its image, its bootloader's version,
+    its colour against this checkout's build."""
+    from coaxial.devices import images, versions
+    from coaxial.errors import RigError
+    try:
+        state = board.boot.state()
+    except RigError:
+        state = None                        # before MINOR 18: no device 11 in the application
+    versions.told(versions.seen(origin.port, origin.unit, images.of_board(board, state), versions.against(),
+                                (state or {}).get('boot')))
 
 
 _ORIG_COUNTS_LOAD = counts.load
@@ -182,8 +197,20 @@ def pages(identity, width, note=None, preload=None):
                  ('verification', proof),
                  ('record', 'findings: every measurement kept')])
              + _said('end of inquiry. standing by', width))
-    return ahead + [('IDENTITY', first), ('FITMENT', fitment),
+    return ahead + [('IDENTITY', first + _versions(width, table)), ('FITMENT', fitment),
                     ('PROVENANCE', third)]
+
+
+def _versions(width, table):
+    """The chain on the identity page: this host and each node met (coaxial.devices.versions), each its colour."""
+    from coaxial.devices import versions
+    own = versions.host()
+    rows = [('host', '%s  api %s  %s' % (own.version, versions.api(own.proto),
+                                         'yellow, from git %s' % own.commit if own.from_git else 'green'))]
+    rows += [('unit %d %s' % (node.unit, node.port.lower()), '%s  api %s%s  %s' % (
+        node.image.firmware, versions.api(node.image.proto), '  boot %d' % node.boot if node.boot else '',
+        node.colour)) for node in versions.nodes()]
+    return _said('> enumerate versions', width) + table(rows)
 
 
 def inquiries(pages_, rows):
@@ -271,7 +298,8 @@ def frame(state, inquiry, count, now, width):
 
 def _cached_cut(identity, width, box_rows, note=None, preload=None):
     measured = suites_measured() if identity is not None else None
-    key = (repr(identity), width, box_rows, note, repr(preload), measured)
+    from coaxial.devices import versions
+    key = (repr(identity), width, box_rows, note, repr(preload), measured, tuple(versions.nodes()))
     got = _CUT_CACHE.get(key)
     if got is None:
         if len(_CUT_CACHE) >= 8:

@@ -39,6 +39,9 @@ APART = {
     'robot': (('host/terminal/pages/humanoid.py', 'host/tools/sim/pace.py'),
               "the robot among the machines compiled: the humanoid page's COMPILED, light for the front page, and "
               "the compile's own (warmed.MACHINES); neither may import the other at its top"),
+    'later': (('host/tools/setup/said.py', 'host/coaxial/devices/answers.py'),
+              "two words alike: a setup report's row kind for what a shared step leaves optional, and the firmware "
+              "question's answer that keeps the boards as they are, run by the host that matches them"),
     'gynoid_mesomorph_medium_coax': (
         ('host/machine/body/mechatronics.py', 'host/tools/render/face_calibration.py'),
         "the head's build, put in the environment before the body's specs are read: their module reads it at import"),

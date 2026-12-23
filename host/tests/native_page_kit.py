@@ -74,3 +74,58 @@ def test_a_page_drawing_leaves_the_board_its_time(report, _rig):
     else:
         report.check('and the page\'s attitude moves with the part: none stands 2 s',
                      stood < 2.0, said)
+
+
+def test_the_board_is_told_green(report, rig):
+    """The firmware question on native://: this checkout's own C told green by its versions - no bootloader names its
+    image -, the band saying so beside this host; its stage's MOE read disarmed, armed and disarmed again as the
+    question reads it before it asks."""
+    from coaxial.devices import owning, versions
+    from coaxial.node import arm_stage
+    from terminal.ui import told
+    met = versions.nodes(rig.origin.port)
+    chips = str(told.chips(rig.origin.port))
+    info = rig.board.version_info
+    report.check('told green by its versions, its image named by no bootloader: firmware %s' % info['firmware'],
+                 len(met) == 1 and met[0].colour == versions.GREEN and 'by its versions' in met[0].why
+                 and met[0].image.size == 0 and met[0].image.firmware == info['firmware'], met)
+    report.check('the band: this host, then the node, each its version and API',
+                 'HOST %s' % versions.host().version in chips
+                 and 'U%d %s %d.%d' % (rig.unit, info['firmware'], info['proto_major'], info['proto_minor']) in chips,
+                 chips)
+    was = owning._armed(rig)
+    arm_stage(rig, {'bypass_sto': True, 'ignore_interlock': True})
+    armed = owning._armed(rig)
+    rig.gates.off()
+    report.check('the stage read as the question reads it: disarmed, armed, disarmed',
+                 (was, armed, owning._armed(rig)) == (False, True, False), (was, armed))
+
+
+def test_a_port_that_answers_nothing_is_no_board(report, _rig):
+    """A port where nothing answers, no serial port listed: native:// stands in, an emulated board, and the image
+    step says so in a line; its node is told at its own port with its own record - this checkout's C, never a
+    board's on the port asked -, no node at the port asked, and nothing is asked."""
+    import contextlib
+    import io
+    from coaxial import Coaxial63100
+    from coaxial.comm import broker, ports, session as sessionmod
+    from coaxial.devices import versions
+    kept = (ports.kinds, broker.serving, sessionmod.FALLBACK)
+    ports.kinds, broker.serving, sessionmod.FALLBACK = (lambda: []), (lambda: None), 'emulated'
+    asked, said = [], io.StringIO()
+    try:
+        with contextlib.redirect_stderr(said):
+            stood = Coaxial63100(port='COM99', own_image=lambda offer: asked.append(offer)).open()
+        try:
+            info, port = stood.board.version_info, stood.origin.port
+        finally:
+            stood.close()
+    finally:
+        ports.kinds, broker.serving, sessionmod.FALLBACK = kept
+    met = versions.nodes(port)
+    report.check('said in a line: nothing answered on COM99, native:// stands in, no board',
+                 'nothing answered on COM99 - %s stands in, an emulated board' % port in said.getvalue(),
+                 said.getvalue())
+    report.check('told at its own port with its own record, none at the port asked, nothing asked',
+                 not versions.nodes('COM99') and len(met) >= 1 and met[-1].image.firmware == info['firmware']
+                 and 'stands in' in met[-1].why and not asked, met)

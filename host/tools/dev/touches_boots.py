@@ -9,6 +9,11 @@ BOOTS = (
     ('host/coaxial/devices/master.py',         (BOOT, BASELINES, STRUCTURE)),
     # Which image a board runs, the question about it and the record of its loads.
     ('host/coaxial/devices/owning.py',         (BOARD_IMAGE, BOOT_CLIENT, BASELINES, STRUCTURE)),
+    ('host/coaxial/devices/answers.py',        (BOARD_IMAGE, BOOT_CLIENT, BASELINES, STRUCTURE)),
+    # What runs where, and the commit that built it: the host that matches a board, laid from git.
+    ('host/coaxial/devices/versions.py',       (BOARD_IMAGE, BASELINES, STRUCTURE)),
+    ('host/coaxial/devices/lineage.py',        (BOARD_IMAGE, BASELINES, STRUCTURE)),
+    ('host/tools/target/hosts.py',             (BOARD_IMAGE, BASELINES, STRUCTURE)),
     # The wire's kept maps and what is laid of them.
     ('host/tools/dev/wire_map',                (WIRE_MAP, STRUCTURE)),
     ('host/coaxial/comm/since.py',             (WIRE_MAP, SIMULATED, WIRE, STRUCTURE)),

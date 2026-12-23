@@ -125,6 +125,9 @@ class Coaxial63100(Task, TaskStream, Acquisition):
 
     #: The gate stage open() lays; before it a Later (__getattr__), never none.
     gates: GateStage
+    #: Whether open() leaves the image step to its chain's, every node at once (`owning.own_all`): a rig's own, set
+    #: before open() by what opens a chain (`coaxial.node.discover`).
+    chained = False
 
     def __init__(self, port=links.PORT, baud=links.BAUD, unit=1, fallback=True,
                  execution_mode=HARDWARE, power_afe=False, own_image: Any = True):
@@ -135,7 +138,7 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         job, a bare machine. Nothing is opened until
         `open()`, whose image step (`own_image`, `owning.own`) asks about a real board running another
         image than this checkout's build: 'yes', 'baseline' or 'no' states the answer, a callable is
-        asked, True reads $COAXIAL_IMAGE_ANSWER and refuses with none stated, False skips the step. A
+        asked, True reads $COAXIAL_IMAGE_ANSWER and says a line with none stated, False skips the step. A
         board waiting blank in its bootloader is loaded with the build."""
         self.execution_mode = ExecutionMode(execution_mode)
         if self.execution_mode is EMULATED and sessionmod.url_kind(str(port)) != 'emulator':
@@ -218,8 +221,12 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         # The board's way back to its rig.
         self.board.rig = self
         self.simulated = not self.origin.real
-        if self.own_image and not self.simulated and not loaded:
-            self._own_image()
+        if self.own_image and not self.simulated and not loaded and not self.chained:
+            try:
+                self._own_image()
+            except BaseException:
+                self.close()                # its port let go: a refusal's, or a host from git's to open (later)
+                raise
         if sessionmod.standing(self.origin) == 'emulated':
             self._in_its_world()
 

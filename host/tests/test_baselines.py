@@ -16,14 +16,15 @@ import os
 import re
 import struct
 import sys
-import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import test_wire as wire
-from baselines_kit import BUS, PAGES, REFUSALS, URL, core, desk, image_of, named, opened, paged, refused, sector0
-from coaxial.devices import baselines, boot, images, loads, owning
+from baselines_kit import (BUS, PAGES, REFUSALS, URL, core, desk, image_of, named, opened, paged, sector0,
+                           test_a_store_laid_over_swd)
+from baselines_question_kit import test_a_chain_on_renode, test_later_on_renode, test_the_question_on_renode
+from coaxial.devices import baselines, boot, loads, owning
 from coaxial.comm.transport import Transport
 from coaxial.devices.board import Board
 from coaxial.devices.master import Master, TransportSegment, enumerate_blank
@@ -261,68 +262,6 @@ def test_two_blank_nodes(report, _names=()):
             protocol_emulator.release(BUS)
 
 
-def _laid(emu, image, folder):
-    """`image` laid on the node as a programmer lays one over SWD (tools/target/build_and_flash.py `flash`):
-    its sealed store written at the store's base behind the bootloader, the handover slot's magic cleared,
-    the part started from reset."""
-    path = os.path.join(folder, 'laid.store.bin')
-    with open(path, 'wb') as handle:
-        handle.write(boot.store_of(image))
-    emu.command('sysbus LoadBinary @%s 0x%08X' % (path.replace(os.sep, '/'), boot.STORE_BASE))
-    emu.command('sysbus WriteDoubleWord 0x%08X 0' % boot.HAND_AT)
-    emu.command('machine Reset')
-
-
-def _restamped(image):
-    """`image` with the last digit of its build stamp another: the same firmware as another build's - an
-    image no table knows, as the bench board's was found."""
-    found = images.STAMP.search(image)
-    at = found.end() - 1 if found else len(image) - 1
-    return image[:at] + bytes([image[at] ^ 1]) + image[at + 1:]
-
-
-def test_a_store_laid_over_swd(report, _names=()):
-    """The SWD route's effect, the programmer's own link aside: an image's sealed store laid behind the
-    bootloader and the part started runs that image, named and reporting its versions - this checkout's
-    build, a baseline's as a rollback, and one no table knows, which the question then meets."""
-    url, oldest = URL % 1, baselines.buildable()[0]
-    path, host = boot.host_image() or (None, b'')
-    old, newest = image_of(oldest), image_of(baselines.newest())
-    with desk(), tempfile.TemporaryDirectory() as folder:
-        try:
-            emu = protocol_emulator.emulator_for(url)
-            _laid(emu, host, folder)
-            rig = opened(url, True)
-            report.check('this checkout\'s build laid in the store and the part started: verified, copied and '
-                         'run by the bootloader, named by the application, and the open asks nothing',
-                         rig.board.boot.state()['image'] == named(host) and rig.image_loaded == (path, False)
-                         and not loads.history(), rig.image_loaded)
-            rig.close()
-            _laid(emu, old, folder)
-            rig = opened(url, owning.BASELINE)
-            info = rig.board.version_info
-            report.check('a baseline\'s image laid the same way, a rollback over SWD: run, named, reporting its '
-                         'versions, kept by the baseline answer',
-                         rig.board.boot.state()['image'] == named(old) and rig.baseline == oldest
-                         and (info['proto_major'], info['proto_minor']) == tuple(oldest.proto), rig.baseline)
-            rig.close()
-            other = _restamped(host)
-            _laid(emu, other, folder)
-            left = refused(url, owning.NO)
-            rig = opened(url, owning.BASELINE)
-            row = loads.history()[-1] if loads.history() else {'was': {}, 'now': {}}
-            report.check('an image no table knows: no leaves it running, baseline loads the newest over it, '
-                         'verified and recorded with what it replaced',
-                         left is not None and '%08x' % named(other)[1] in left
-                         and rig.baseline == baselines.newest()
-                         and rig.board.boot.state()['image'] == named(newest)
-                         and (row['was'].get('crc'), row['now'].get('name')) == (named(other)[1], baselines.newest().name),
-                         (left, row['was'].get('name'), row['now'].get('name')))
-            rig.close()
-        finally:
-            protocol_emulator.release(url)
-
-
 def _gate_steps():
     """The gate's steps that run this suite, each its text less its comments - one that names the suite runs
     nothing; none where the workflow runs it nowhere."""
@@ -368,10 +307,11 @@ def test_the_table(report, _names=()):
                      and all(loads.SWD in line for line in said.getvalue().splitlines()), said.getvalue()[:200])
 
 
-RENODE = {'2.24': 1, '2.36': 1, 'cut': 1, 'bus': 2, 'blank': 2, 'swd': 1}
+RENODE = {'2.24': 1, '2.36': 1, 'cut': 1, 'bus': 2, 'blank': 2, 'swd': 1, 'question': 1, 'chain': 2, 'later': 1}
 GROUPS = {row.name: against(row) for row in baselines.buildable()}
 GROUPS.update(cut=test_a_cut_load, bus=test_a_bus_of_two, blank=test_two_blank_nodes, swd=test_a_store_laid_over_swd,
-              table=test_the_table)
+              table=test_the_table, question=test_the_question_on_renode, chain=test_a_chain_on_renode,
+              later=test_later_on_renode)
 #: The groups that start no emulator: run wherever the suite is, Renode there or not.
 APART = ('table',)
 

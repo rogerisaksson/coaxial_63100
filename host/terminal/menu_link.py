@@ -12,6 +12,7 @@ from terminal import compiling
 from terminal import menu_nodes
 from terminal import readout
 from terminal import tier
+from terminal.ui import told
 from terminal.ui.stage import STAND_IN_CHIP, band_of, live, modes
 
 #: What the masthead knows. `held` is how many sessions have the port,
@@ -148,7 +149,7 @@ def tag_of(port, simulated=False, page=None, free=None, has_renode=None):
     plan = menu_nodes.plan_of(page, port, simulated, board=BROKER['board'], free=free, has_renode=has_renode)
     rack = menu_nodes.band_rack(plan)
     if simulated:
-        return Text.assemble(modes(None, live=False), STAND_IN_CHIP, rack)
+        return Text.assemble(told.chips(''), modes(None, live=False), STAND_IN_CHIP, rack)
     held, board = BROKER['held'], BROKER['board']
     if board is None or held is None:
         link = Text(' LINK: PROBING ', style='bar.dim')
@@ -160,7 +161,7 @@ def tag_of(port, simulated=False, page=None, free=None, has_renode=None):
         link = NO_BOARD
     else:
         link = live(held) if held else Text('')
-    return Text.assemble(modes(tier.of(port), live=False), rack, link)
+    return Text.assemble(told.chips(port), modes(tier.of(port), live=False), rack, link)
 
 
 def masthead(port, simulated=False, page=None, fusta=None):

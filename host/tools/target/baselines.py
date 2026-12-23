@@ -56,27 +56,38 @@ def _keep(elf, folder):
         part.unlink(missing_ok=True)
 
 
-def build(row, epoch=None):
-    """Baseline `row` built and kept: (path, image), or None with the failing step's words said."""
+def built_in(tree, commit, epoch=None):
+    """The board's preset built in `tree`, a worktree of `commit`, the compiler's clock at the commit's firmware's
+    newest commit (`epoch` where given): (the ELF's path, None), or (None, why in words)."""
     path = toolchain_path()
     cmake = find_cube_cmake(path)
-    when = clock(row.commit)
+    when = clock(commit)
     if cmake is None or when is None:
-        print('BASELINE  FAIL  %s' % ('no cmake on the toolchain\'s path (setup.ps1)' if cmake is None
-                                      else 'commit %s is not in this repository' % row.commit))
-        return None
+        return None, ('no cmake on the toolchain\'s path (setup.ps1)' if cmake is None
+                      else 'commit %s is not in this repository' % commit)
     env = dict(os.environ, PATH=path, **{EPOCH: str(epoch if epoch is not None else when)})
+    if not (_stepped([cmake, '--preset', baselines.PRESET], tree, env)
+            and _stepped([cmake, '--build', '--preset', baselines.PRESET], tree, env)):
+        return None, 'it did not build at %s' % commit
+    return Path(tree) / 'build' / baselines.PRESET / baselines.APP_ELF, None
+
+
+def build(row, epoch=None):
+    """Baseline `row` built and kept: (path, image), or None with the failing step's words said."""
+    if find_cube_cmake(toolchain_path()) is None or clock(row.commit) is None:
+        print('BASELINE  FAIL  %s' % built_in(None, row.commit)[1])
+        return None
     with tempfile.TemporaryDirectory(prefix='coaxial-baseline-') as scratch:
         tree = Path(scratch) / row.commit
         try:
             if _git('worktree', 'add', '--detach', str(tree), row.commit).returncode:
                 print('BASELINE  FAIL  no worktree of %s' % row.commit)
                 return None
-            if not (_stepped([cmake, '--preset', baselines.PRESET], tree, env)
-                    and _stepped([cmake, '--build', '--preset', baselines.PRESET], tree, env)):
-                print('BASELINE  FAIL  %s did not build at %s' % (row.name, row.commit))
+            elf, why = built_in(tree, row.commit, epoch)
+            if elf is None:
+                print('BASELINE  FAIL  %s: %s' % (row.name, why))
                 return None
-            _keep(tree / 'build' / baselines.PRESET / baselines.APP_ELF, baselines.CACHE / row.commit)
+            _keep(elf, baselines.CACHE / row.commit)
         finally:
             _git('worktree', 'remove', '--force', str(tree))
             _git('worktree', 'prune')

@@ -6,12 +6,12 @@ import tempfile
 import zlib
 
 from coaxial import EMULATED, Coaxial63100
-from coaxial.devices import baselines, boot, loads, owning
+from coaxial.devices import baselines, boot, images, loads, owning
 from coaxial.errors import AbsentError, DeviceStateError, ModbusException, RigError
 from tools.emu import protocol_emulator
 from tools.emu.emulator import FAITHFUL_MIPS
 from tools.render import page
-from tools.target import baselines as built
+from tools.target import baselines as built, hosts
 
 #: A limb of blank nodes at the part's own speed, the bootloader's rate on its bus.
 URL = 'emulator://?nodes=%d&boot=1&mpu=1&mips=' + str(FAITHFUL_MIPS)
@@ -35,10 +35,12 @@ REFUSALS = (DeviceStateError, ModbusException)
 
 @contextlib.contextmanager
 def desk():
-    """The loads' record in a file of the suite's own, no answer stated in the environment."""
-    kept = {name: os.environ.pop(name, None) for name in (loads.ENV, owning.ANSWER_ENV, boot.IMAGE_ENV)}
+    """The loads' record and the hosts laid from git in a folder of the suite's own, no answer stated in the
+    environment."""
+    kept = {name: os.environ.pop(name, None) for name in (loads.ENV, owning.ANSWER_ENV, boot.IMAGE_ENV, hosts.ENV)}
     with tempfile.TemporaryDirectory() as folder:
         os.environ[loads.ENV] = os.path.join(folder, 'loads.jsonl')
+        os.environ[hosts.ENV] = os.path.join(folder, 'hosts')
         try:
             yield
         finally:
@@ -116,3 +118,65 @@ def sector0(url, size):
     """The first `size` bytes of flash on the node at `url`, as its emulator reads them."""
     said = protocol_emulator.emulator_for(url).command('sysbus ReadBytes 0x08000000 %d' % size)
     return bytes(int(byte, 16) for byte in re.findall(r'0x([0-9A-Fa-f]{2}),', said))
+
+
+def _laid(emu, image, folder):
+    """`image` laid on the node as a programmer lays one over SWD (tools/target/build_and_flash.py `flash`):
+    its sealed store written at the store's base behind the bootloader, the handover slot's magic cleared,
+    the part started from reset."""
+    path = os.path.join(folder, 'laid.store.bin')
+    with open(path, 'wb') as handle:
+        handle.write(boot.store_of(image))
+    emu.command('sysbus LoadBinary @%s 0x%08X' % (path.replace(os.sep, '/'), boot.STORE_BASE))
+    emu.command('sysbus WriteDoubleWord 0x%08X 0' % boot.HAND_AT)
+    emu.command('machine Reset')
+
+
+def _restamped(image):
+    """`image` with the last digit of its build stamp another: the same firmware as another build's - an
+    image no table knows, as the bench board's was found."""
+    found = images.STAMP.search(image)
+    at = found.end() - 1 if found else len(image) - 1
+    return image[:at] + bytes([image[at] ^ 1]) + image[at + 1:]
+
+
+def test_a_store_laid_over_swd(report, _names=()):
+    """The SWD route's effect, the programmer's own link aside: an image's sealed store laid behind the
+    bootloader and the part started runs that image, named and reporting its versions - this checkout's
+    build, a baseline's as a rollback, and one no table knows, which the question then meets."""
+    url, oldest = URL % 1, baselines.buildable()[0]
+    path, host = boot.host_image() or (None, b'')
+    old, newest = image_of(oldest), image_of(baselines.newest())
+    with desk(), tempfile.TemporaryDirectory() as folder:
+        try:
+            emu = protocol_emulator.emulator_for(url)
+            _laid(emu, host, folder)
+            rig = opened(url, True)
+            report.check('this checkout\'s build laid in the store and the part started: verified, copied and '
+                         'run by the bootloader, named by the application, and the open asks nothing',
+                         rig.board.boot.state()['image'] == named(host) and rig.image_loaded == (path, False)
+                         and not loads.history(), rig.image_loaded)
+            rig.close()
+            _laid(emu, old, folder)
+            rig = opened(url, owning.BASELINE)
+            info = rig.board.version_info
+            report.check('a baseline\'s image laid the same way, a rollback over SWD: run, named, reporting its '
+                         'versions, kept by the baseline answer',
+                         rig.board.boot.state()['image'] == named(old) and rig.baseline == oldest
+                         and (info['proto_major'], info['proto_minor']) == tuple(oldest.proto), rig.baseline)
+            rig.close()
+            other = _restamped(host)
+            _laid(emu, other, folder)
+            left = refused(url, owning.NO)
+            rig = opened(url, owning.BASELINE)
+            row = loads.history()[-1] if loads.history() else {'was': {}, 'now': {}}
+            report.check('an image no table knows: no leaves it running, baseline loads the newest over it, '
+                         'verified and recorded with what it replaced',
+                         left is not None and '%08x' % named(other)[1] in left
+                         and rig.baseline == baselines.newest()
+                         and rig.board.boot.state()['image'] == named(newest)
+                         and (row['was'].get('crc'), row['now'].get('name')) == (named(other)[1], baselines.newest().name),
+                         (left, row['was'].get('name'), row['now'].get('name')))
+            rig.close()
+        finally:
+            protocol_emulator.release(url)

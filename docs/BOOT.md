@@ -119,15 +119,33 @@ latest only when the build's tree has nothing left to build: ninja's dry run,
 is refused with the command that builds it (`tools/target/current.py`; the
 terminal runs it before a board's page).
 
-Where the images differ the open asks (`coaxial.devices.owning`), showing both
-side by side - firmware, protocol, build stamp, preset, commit, size, CRC - and
-the verdict (docs/PROTOCOL_VERSIONS.md):
+Each node an open meets is told in its colour (`coaxial.devices.versions`) -
+the verdict (docs/PROTOCOL_VERSIONS.md), no threshold of its own: green, the
+very image this checkout builds; yellow, another image this host speaks to,
+older, newer or another build; red, a protocol below `baselines.OLDEST` or of
+another MAJOR. Every band shows this host, `HOST 1.7.0 2.37`, then each node,
+`U1 1.7.0 2.37 B2` (bootloader 2), tinted; the readout lists them a row each.
+Where a node is not green, no stage is armed (MOE read off the gates) and no
+other session shares a board, one question asks for the whole chain - a page's
+one board, or every node `coaxial.node.discover` found:
 
-| Answer | What it does |
-| --- | --- |
-| yes | loads this checkout's build, reads back, verifies, runs |
-| baseline | runs against a supported baseline: the one the board holds, nothing programmed; else the newest (`baselines.BASELINES`), loaded the same way |
-| no | leaves, the board untouched; a bare Enter |
+| Answer | Key | What it does |
+| --- | --- | --- |
+| yes | U, Enter's pick | loads this checkout's build onto each node behind, node by node, each read back, verified and sealed; stopped at the first that fails, the rest left as they were and said |
+| later | L | the boards as they are, run by the host that matches them: this one where it speaks to every node, else the newest commit on HEAD's first-parent line that builds their image - the commit that built it where that line holds none - laid from git (`tools/target/hosts.py`) and run in this terminal's place, its build proven the board's image first |
+| no | Q, Esc | leaves, the boards untouched |
+
+A node's commit is found in the loads' record, the baselines' table, or by its
+stamp - every build is stamped at its firmware's newest commit - over every
+ref (`coaxial.devices.lineage`), each held to the versions that commit's own
+files state. A chain no one host speaks to names the nodes that block it, and
+later loads those first. A node whose commit is not known offers the update
+alone, and says why. The hosts laid from git share one folder a machine beside
+the loads' record: a worktree a commit, the python its lock asks - this one
+where nothing it pins is off -, its image's size and CRC; the line names the
+room they take, and `hosts.py --drop` gives it back. Run so, a host says
+`HOST 1.6.0 2.36 FROM GIT af8f691d2` in yellow and asks nothing; one from
+before that word is named in the window's title and in a line either side.
 
 The baselines (`coaxial.devices.baselines.BASELINES`,
 `tools/target/baselines.py` lists them):
@@ -147,11 +165,18 @@ bootloader (`test_baselines.py`). The host speaks the protocol down to 2.19 by
 the kept maps; no image older than 2.24 is offered, since no application
 before f741fc6b9 ran behind the bench board's bootloader.
 
-- The terminal asks on the boot capsule (`terminal.ui.asked`): Y, B, N.
-- Nobody at a terminal: never blocked. The answer is stated -
-  `COAXIAL_IMAGE_ANSWER=yes|baseline|no`, `Coaxial63100(own_image='yes')`, the
-  terminal's `--image` - or the open refuses with both images in words.
+- The terminal asks on the boot capsule (`terminal.ui.asked`), setup's UPDATE
+  box's family: Up and Down move the pick, Enter takes it, U, L, Q state theirs.
+- Nobody at a terminal, a stage armed, a board shared: nothing asked, a line a
+  node - its firmware, API, bootloader, colour, and how to update - and green
+  and yellow opened as they stand, red refused. The answer may be stated:
+  `COAXIAL_IMAGE_ANSWER=yes|later|no|baseline[:NAME]`,
+  `Coaxial63100(own_image='yes')`, the terminal's `--image`; `--host COMMIT`
+  runs that commit's host. Nothing is loaded while a stage is armed.
 - An emulated node is the host's own: yes where nothing was stated.
+- A port asked where nothing answers is said, never shown as a board: `nothing
+  answered on COM4 - native:// stands in, an emulated board: its versions are
+  its own, no board's`; its node is told at its own port, none at the port asked.
 
 A load: `coaxial.devices.boot.load` sends `stay`, moves an RS485 port to the
 bootloader's 10 Mbit, runs the master's sequence on the one node at unit 247
@@ -299,7 +324,7 @@ flashed over SWD: `state` then tells `boot` 2.
 The routes on the bench board, when the board is free:
 
 ```text
-.\system_terminal.ps1 imu                                  the question: Y, B, N, a bare Enter
+.\system_terminal.ps1 imu                                  the question: U, L, Q, Enter the pick
 .\system_terminal.ps1 imu --image baseline:2.36 --frames 1  stated: the newest baseline, loaded or kept
 .\system_terminal.ps1 imu --image yes --frames 1            stated: this checkout's build
 python -X utf8 host/tools/target/baselines.py --loads      what each load replaced

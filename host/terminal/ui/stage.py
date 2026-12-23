@@ -37,6 +37,7 @@ from rich.table import Table
 from rich.text import Text
 
 from coaxial.comm import broker
+from terminal.ui import told
 from machine.rig.links import NATIVE_URL
 from machine.process import placed
 from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_cells, tty_out, tty_plane
@@ -320,11 +321,11 @@ class _Ticking(Text):
 
 
 def header(title, origin, gauges=None, now=None):
-    """A view's band: its name, the port, the view's `gauges`, the STO chain's chip and the
-    meaning chip right."""
+    """A view's band: its name, the port, the view's `gauges`, the STO chain's chip, what runs (`told`)
+    and the meaning chip right."""
     where = ("PORT: %s" % origin.port if origin.real
              else "" if origin.label == "Simulated" else origin.label)
-    tag = chip(origin)
+    tag = Text.assemble(told.chips(origin.port if origin.real else ''), chip(origin))
     sto = sto_chip()
     return band_of(title, where, Text.assemble(sto, ' ', tag) if sto is not None else tag,
                    gauges, now=now)

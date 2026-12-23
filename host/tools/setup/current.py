@@ -49,18 +49,19 @@ RECORD = os.path.join(KEPT, 'laid.json')
 LOCKED = re.compile(r'(\S+) (\S+) \(locked (.+)\)$')
 
 
-def _path(name):
-    """`name`, a path from the checkout's top written with '/', or one of its own."""
-    return name if os.path.isabs(name) else os.path.join(REPO, *name.split('/'))
+def _path(name, root=REPO):
+    """`name`, a path from the top of the checkout `root` written with '/', or one of its own."""
+    return name if os.path.isabs(name) else os.path.join(root, *name.split('/'))
 
 
-def _summed(names):
-    """The files `names`, one after another, as one CRC-32 and their bytes' count - a change's look, not a guard
-    against one made to pass, and no OpenSSL loaded (hashlib's 9 ms) -: a file that is not there adds none."""
+def summed(names, root=REPO):
+    """The files `names` of the checkout `root`, one after another, as one CRC-32 and their bytes' count - a change's
+    look, not a guard against one made to pass, and no OpenSSL loaded (hashlib's 9 ms) -: a file that is not there
+    adds none. Another checkout's - a host laid from git (tools/target/hosts.py) - is summed alike."""
     crc, size = 0, 0
     for name in names:
         try:
-            with open(_path(name), 'rb') as f:
+            with open(_path(name, root), 'rb') as f:
                 data = f.read()
         except OSError:
             data = b''
@@ -78,9 +79,9 @@ def _processor():
 
 def digests():
     """{input: what it is now}: the python this runs on - its bytecode's tag, its system and processor -, then each of
-    INPUTS by its files' bytes (`_summed`)."""
+    INPUTS by its files' bytes (`summed`)."""
     return {'python': '%s %s %s' % (sys.implementation.cache_tag, sys.platform, _processor()),
-            **{part: _summed(names) for part, names in INPUTS.items()}}
+            **{part: summed(names) for part, names in INPUTS.items()}}
 
 
 def kept():

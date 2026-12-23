@@ -127,6 +127,7 @@ TOUCHES = (
     ('host/terminal/ui/stage.py',              (STRUCTURE, *VIEWS, SIMULATED, QUICK)),
     # The image question a view's open asks.
     ('host/terminal/ui/asked.py',              (BOARD_IMAGE, STRUCTURE, *VIEWS)),
+    ('host/terminal/ui/told.py',               (BOARD_IMAGE, STRUCTURE, *VIEWS)),
     ('host/terminal/ui/',                      (STRUCTURE, *VIEWS,
                                                 SIMULATED)),
     ('host/terminal/compiling.py',             (STRUCTURE, VIEWS_KEYS, QUICK)),

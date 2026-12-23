@@ -87,4 +87,10 @@ No number was reused and no request or reply stopped beginning as it did
 between 2.19 and 2.38, by the kept maps. Which image a board holds and what an
 open does about it: docs/BOOT.md.
 
+The colours every band shows are this rule, nothing more (`coaxial.devices.versions`):
+green, the very image this checkout builds; yellow, another image of a protocol
+this host speaks - from OLDEST to any newer MINOR of its MAJOR; red, any other.
+A host laid from git speaks by its own commit's window: its OLDEST where its
+files state one, else its own MINOR (`coaxial.devices.lineage.window`).
+
 `test_protocol_doc.py` holds PROTOCOL.md's op tables to the handlers.

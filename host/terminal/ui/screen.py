@@ -304,7 +304,9 @@ def open_rig(banner, *, step=None, span=(0.0, 1.0), **kwargs):
                 pass
         if step is not None:
             step()
-        say('fail', 'link', str(exc))
+        from coaxial.devices.owning import Later
+        handed = isinstance(exc, Later)         # later: a host from git runs the boards once this one lets go
+        say('warn' if handed else 'fail', 'later' if handed else 'link', str(exc))
         return None
     except BaseException:
         if rig is not None:

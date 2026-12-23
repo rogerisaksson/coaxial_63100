@@ -18,6 +18,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 #: What a view exits with for the front page (the start menu's 0): not 0 (that
 #: is all), not 130 (Ctrl+C).
 TO_MENU = 64
+#: What a page leaves with where the firmware question's LATER handed the boards to a host from git: the loader
+#: runs that host once the loader's own pages are let go (`owning.handed`, tools/target/hosts.py).
+HANDED = 65
 #: The front page answers with FIRST + the entry's index - a view with a page
 #: picked off the start menu over the view too -; a second question's later options
 #: take codes past the list.
@@ -318,6 +321,8 @@ def run_page(page, name, args):
     if not code or code == TO_MENU or code in listing()[3] or getattr(args, 'frames', 0) or not sys.stdin.isatty():
         return code
     from terminal.ui import asked
+    if owning.handing():
+        return HANDED                        # later: a host from git runs the boards, once this one lets go
     if asked.left():
         return TO_MENU                       # the image question answered no: the front page, nothing failed
     return held(name, 'code %s, the lines above say why' % code)
@@ -359,8 +364,12 @@ def _asked(argv):
                         help='draw this many and exit - the smoke')
     parser.add_argument('--image', default=None, metavar='ANSWER',
                         help='the answer where a board runs another image than this checkout\'s build, stated '
-                             'and not asked: yes loads the build, baseline runs a supported one (baseline:NAME '
-                             'that one, tools/target/baselines.py lists them), no leaves')
+                             'and not asked: yes loads the build, later runs the boards as they are with the host '
+                             'that matches them, no leaves; baseline runs a supported one (baseline:NAME that one, '
+                             'tools/target/baselines.py lists them)')
+    parser.add_argument('--host', default=None, metavar='COMMIT',
+                        help='this run on the host of COMMIT, laid from git beside the loads\' record where none '
+                             'is laid yet (tools/target/hosts.py): the boards as that commit built them')
     args = parser.parse_args(argv)
     if args.image:
         try:
@@ -514,8 +523,23 @@ def _left(args, tubed):
     leave(args)
 
 
+def _handed_on(argv):
+    """`argv` for a host from git: without the answer and the host this run was given."""
+    words, skip = [], False
+    for word in argv:
+        if skip or word.split('=')[0] in ('--image', '--host'):
+            skip = not skip and '=' not in word
+            continue
+        words.append(word)
+    return words
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
     args = _asked(argv)
+    if args.host:
+        from tools.target import hosts
+        return hosts.run(args.host, _handed_on(argv), told=lambda words: print(words, file=sys.stderr))
     interactive = sys.stdin.isatty() and not args.frames
     _settled(args, interactive)
     state = fresh()
@@ -530,6 +554,11 @@ def main(argv=None):
         from terminal.ui import tube
         tube.on()
     try:
-        return _run(args, state, interactive, tubed)
+        code = _run(args, state, interactive, tubed)
     finally:
         _left(args, tubed)
+    plan = owning.handed()
+    if plan is None:
+        return code
+    from tools.target import hosts
+    return hosts.run(plan.commit, _handed_on(argv), told=lambda words: print(words, file=sys.stderr))

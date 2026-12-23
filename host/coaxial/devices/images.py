@@ -100,12 +100,13 @@ def of_baseline(row, image):
     return of_image(image, row.proto, baselines.PRESET, row.commit or UNKNOWN, row.name)
 
 
-def of_board(board):
-    """What `board` runs: its version record, the image its bootloader verified, and - by that size and CRC -
-    the preset and commit the loads' record holds and the baseline's name."""
+def of_board(board, state=None):
+    """What `board` runs: its version record, the image its bootloader verified - `state`'s, device 11's as read
+    already, where given -, and - by that size and CRC - the preset and commit the loads' record holds and the
+    baseline's name."""
     info = board.version_info or board.probe()
     try:
-        size, crc = board.boot.state()['image']
+        size, crc = (state or board.boot.state())['image']
     except errors.RigError:
         size = crc = None                    # before MINOR 18: no device 11 in the application
     row = baselines.known(size, crc)
@@ -135,17 +136,21 @@ def spoken(proto):
 
 def verdict(board, host):
     """(SAME | SPEAKS | UNSPEAKABLE, why in words) for the image on a board against the one a host holds."""
-    ours, oldest = '%d.%d' % protocol.PROTO, '%d.%d' % baselines.OLDEST
     if (board.size, board.crc) == (host.size, host.crc):
         return SAME, 'the very image'
-    theirs = '%d.%d' % tuple(board.proto)
-    if not spoken(board.proto):
+    return by_protocol(board.proto)
+
+
+def by_protocol(proto):
+    """(SPEAKS | UNSPEAKABLE, why in words) for a board of protocol `proto`, whatever image it runs."""
+    ours, oldest, theirs = '%d.%d' % protocol.PROTO, '%d.%d' % baselines.OLDEST, '%d.%d' % tuple(proto)
+    if not spoken(proto):
         return UNSPEAKABLE, ('the board speaks protocol %s, this host %s down to %s: %s'
                              % (theirs, ours, oldest, baselines.WHY_OLDEST))
-    if tuple(board.proto) > protocol.PROTO:
+    if tuple(proto) > protocol.PROTO:
         return SPEAKS, ('compatible - the board speaks %s, newer than this host\'s %s: the host uses what %s has'
                         % (theirs, ours, ours))
-    if tuple(board.proto) < protocol.PROTO:
+    if tuple(proto) < protocol.PROTO:
         return SPEAKS, ('compatible - the board speaks %s, this host %s down to %s: what came after %s is absent'
                         % (theirs, ours, oldest, theirs))
     return SPEAKS, 'compatible - both speak protocol %s' % ours

@@ -32,6 +32,7 @@ def _counted():
 def test_the_tier_is_kept_and_stepped(report):
     """SIM, EMU and NAT (`terminal.tier`), L key steps, and masthead lights."""
     import tempfile
+    from coaxial.devices import versions
     from terminal import menu, menu_link, tier
     counted = _counted()
     was = tier.KEPT
@@ -70,9 +71,12 @@ def test_the_tier_is_kept_and_stepped(report):
         menu_link.BROKER.clear()
         menu_link.BROKER.update(real)
     report.check('the front page\'s L moves the pages, l and L alike', moved == [True, True], str(moved))
-    report.check('the masthead lights the pages\' tier and draws the unified Braille meter, never RENODE 0',
-                 lights == [['SIM', '\u28c0'], ['EMU', '\u28c0', '\u28ff\u28c0'], ['NAT', '\u28c0'],
-                            ['NAT', '\u28c0'], ['STAND-IN', '\u28c0']], '%s; %s' % (lights, counted))
+    own = versions.host()
+    host = 'HOST %s %s' % (own.version, versions.api(own.proto))
+    report.check('the masthead says this host\'s versions, lights the pages\' tier and draws the unified Braille '
+                 'meter, never RENODE 0',
+                 lights == [[host, 'SIM', '\u28c0'], [host, 'EMU', '\u28c0', '\u28ff\u28c0'], [host, 'NAT', '\u28c0'],
+                            [host, 'NAT', '\u28c0'], [host, 'STAND-IN', '\u28c0']], '%s; %s' % (lights, counted))
 
 
 def test_the_band_lights_the_tier(report):

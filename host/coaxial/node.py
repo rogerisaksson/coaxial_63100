@@ -92,14 +92,22 @@ def arm_stage(rig, arming=None, piloted=False):
     rig.gates.on(**_arming(rig, arming))
 
 
+def _chained(rig):
+    """`rig`, its image step left to its chain's (`owning.own_all`)."""
+    rig.chained = True
+    return rig
+
+
 def discover(port=links.PORT, execution_mode=HARDWARE, units=range(1, 17), **kw):
-    """Every Coaxial answering on every bus this host reaches, each opened as a node: EMULATED,
-    the stand-in's fleet emulated, a Renode a limb."""
+    """Every Coaxial answering on every bus this host reaches, each opened as a node, then asked about at once
+    where one runs another image than this checkout's build (`owning.own_all`, the chain's one question):
+    EMULATED, the stand-in's fleet emulated, a Renode a limb."""
     from coaxial import Coaxial63100
+    from coaxial.devices import owning
     from coaxial.rig import EMULATOR_BODY_URL
     if execution_mode is EMULATED and '://' not in str(port):
         port = EMULATOR_BODY_URL
-    first = Coaxial63100(port=port, execution_mode=execution_mode, **kw).open()
+    first = _chained(Coaxial63100(port=port, execution_mode=execution_mode, **kw)).open()
     try:
         found = [(bus, unit) for bus, _ in first.session.buses()
                  for unit, _ in first.session.scan(units, bus)]
@@ -107,15 +115,18 @@ def discover(port=links.PORT, execution_mode=HARDWARE, units=range(1, 17), **kw)
         mode = SIMULATED if first.simulated else execution_mode
     finally:
         first.close()
-    opened = []
+    rigs = []
     try:
         for bus, unit in found:
-            opened.append(Coaxial(Coaxial63100(port=bus, unit=unit, execution_mode=mode, **kw).open()))
-        return opened
+            rigs.append(_chained(Coaxial63100(port=bus, unit=unit, execution_mode=mode, **kw)).open())
+        asked = [rig for rig in rigs if rig.own_image and not rig.simulated]
+        if asked:
+            owning.own_all(asked)           # before a node is configured: a load starts its application anew
+        return [Coaxial(rig) for rig in rigs]
     except BaseException:
-        for node in opened:
+        for rig in rigs:
             try:
-                node.rig.close()
+                rig.close()
             except Exception:
                 pass
         raise

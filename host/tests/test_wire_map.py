@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-from test_board_image import UNIT, Desk, Scene, built, named
+from board_image_kit import UNIT, Desk, Scene, built, named
 from test_boot_core import CHUNK, image, run
 
 from coaxial.comm import protocol
