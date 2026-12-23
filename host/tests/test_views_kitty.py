@@ -21,16 +21,32 @@ from views_kit import Report
 #: hand, s - in a relay's job what is left of its limit (`job_limit.bounded`); what is told of one that did not leave
 #: with 0, characters of its last words.
 QUITS, SIZE, OPEN_S, LEAVE_S, TAIL = (0.0, 1.0), (150, 44), 240, 60, 3000
-#: A failure as SHAFT ANGLE's closing says a stop the board refused (`show_angle`), and the line the loader holds a page
-#: that answered 1 with (`loader.held`); the terminal as `python -m terminal` runs it, that page's closing told the
-#: failure more and its answer 1: a page that fails on closing, held for Enter.
-REFUSED = ('motor', 'FAILED: the stop refused')
+#: SHAFT ANGLE failing three ways, a program of its own (FAILING), the terminal otherwise as `python -m terminal` runs
+#: it: its first open finds no board (LINK, `open_rig`'s red line), its closing tells a stop the board refused
+#: (REFUSED, `show_angle`), and it answers 1, which the loader holds the page with (ANSWERED, `loader.held`).
+LINK, REFUSED = 'no board answered', ('motor', 'FAILED: the stop refused')
 ANSWERED = '\n  angle failed - code 1, the lines above say why'
-FAILING = ('import runpy; from terminal.pages import angle; from terminal.ui import screen; '
-           'from terminal.views import show_angle as page; '
-           'page.closing = lambda done, console, drawn: screen.closing(done + [%r], console, drawn); '
-           'run = angle.run; angle.run = lambda args, name: run(args, name) and 1; '
-           "runpy.run_module('terminal', run_name='__main__', alter_sys=True)" % (REFUSED,))
+FAILING = '''import runpy, sys
+sys.path.insert(0, %r)
+from coaxial.errors import RigError
+from terminal.pages import angle
+from terminal.ui import screen
+from terminal.views import show_angle
+
+opened, run = screen._open_rig_in, angle.run
+
+
+def unanswered(*args):
+    """The first open: no board answered; the next as the stand-in answers."""
+    screen._open_rig_in = opened
+    raise RigError(%r)
+
+
+screen._open_rig_in = unanswered
+show_angle.closing = lambda done, console, drawn: screen.closing(done + [%r], console, drawn)
+angle.run = lambda args, name: run(args, name) and 1
+runpy.run_module('terminal', run_name='__main__', alter_sys=True)
+''' % (HOST, LINK, REFUSED)
 
 
 def test_the_protocol_reads_as_a_tty_types(report):
@@ -185,33 +201,48 @@ def test_the_tube_holds_the_alternate_screen(report):
 
 
 def test_a_red_line_is_said_again_once_the_tube_is_off(report):
-    """A red line said while the tube holds the alternate screen (`window.HELD`) - a closing's failure, the line the
-    loader holds a failed page with (`screen.red`) - drawn over there by the front page, is kept and said again once
-    the tube is off (`screen.said_again`, as the loader leaves): after the shell's screen is back, in order, each as it
-    was said, once. A red line said with the screen not held is kept never, an ok line never."""
+    """Every red line said while the tube holds the alternate screen (`window.HELD`) - a red `say`, a closing's
+    failure, a page's traceback and the line the loader holds the page with (`loader.run_page`) -, drawn over there by
+    the front page, is kept and said again once the tube is off (`screen.said_again`, as the loader leaves): after the
+    shell's screen is back, in order, each as it was said, its traceback on its stream, once. A red line said with the
+    screen not held is kept never, an ok line never."""
+    import argparse
+    import types
+    from terminal import loader
     from terminal.ui import screen, tube, window
 
     class Tty(io.StringIO):
         def isatty(self):
             return True
-    after, real, was = [], sys.stdout, window.HELD[0]
+
+    def broke(_args, _name):
+        raise RuntimeError('the page broke')
+    after, real = [], (sys.stdout, sys.stderr, sys.stdin, window.HELD[0])
     try:
         for held in (False, True):
-            sys.stdout, window.HELD[0] = Tty(), held
+            sys.stdout = sys.stderr = Tty()                 # one screen, both streams on it in order
+            sys.stdin, window.HELD[0] = io.StringIO(), held  # no keys: the hold for Enter passes at once
+            screen.say('fail', 'link', LINK)
+            screen.say('ok', 'link', 'answered')
             screen.closing([('gates', 'off'), REFUSED], True, 0)
-            screen.red(print, ANSWERED)
+            loader.run_page(types.SimpleNamespace(run=broke), 'crash', argparse.Namespace(frames=1))
             tube.off(['row'])
             screen.said_again()
             screen.said_again()
-            after.append(sys.stdout.getvalue().split(tube.MAIN + tube.SHOW, 1)[-1])
+            after.append(sys.stdout.getvalue().partition(tube.MAIN + tube.SHOW))
         sys.stdout = Tty()
+        screen.say('fail', 'link', LINK)
         screen.say('fail', *REFUSED)
-        print(ANSWERED)
-        words = sys.stdout.getvalue()
+        reds = sys.stdout.getvalue()
     finally:
-        sys.stdout, window.HELD[0] = real, was
+        sys.stdout, sys.stderr, sys.stdin, window.HELD[0] = real
+    told, _, again = after[1]
+    end = 'RuntimeError: the page broke\n'
+    trace = told[told.find('Traceback (most recent call last)'):told.find(end) + len(end)]
+    meant = reds + trace + '\n  crash failed - the traceback\'s last lines above say why\n'
     report.check('the red lines the tube\'s screen held said after the shell\'s is back, in order, as said, once; '
-                 'none kept unheld', after == ['', words] and not screen.FAILED, after)
+                 'none kept unheld', after[0][2] == '' and again == meant and trace.startswith('Traceback')
+                 and not screen.FAILED, (after[0][2], again[-300:]))
 
 
 def test_a_frame_after_a_print_is_sent_whole(report):
@@ -290,20 +321,27 @@ def test_xterm_js_shows_the_front_page_whole(report):
 
 
 def test_xterm_js_shows_a_failed_page_on_the_shell_s_screen(report):
-    """The terminal with a page that fails on closing and is held for Enter (FAILING), read by xterm.js as the front
-    page is, Enter typed at the hold: SHAFT ANGLE's failing line and the loader's line for the page, said on the
-    alternate screen the tube holds and drawn over there by the front page, stand on the shell's screen after Q, under
-    the lines the terminal found, as they were said - the shell's screen and its scrollback otherwise as found
-    (`xterm_read.judged`). Skipped where no xterm.js is."""
+    """The terminal with SHAFT ANGLE failing (FAILING) named first, read by xterm.js as the front page is, Enter typed
+    at each hold: the page's red lines - no link at its first open, its closing's failure at the second, the loader's
+    line for each answer of 1 -, said on the alternate screen the tube holds and drawn over there by the front page,
+    stand on the shell's screen after Q, under the lines the terminal found, in order, as they were said - the shell's
+    screen and its scrollback otherwise as found (`xterm_read.judged`). Skipped where no xterm.js is."""
+    import tempfile
     from terminal.ui import screen
     from tools.dev import xterm_read
-    seen = xterm_read.read((sys.executable, '-X', 'utf8', '-c', FAILING, '--simulated'), HOST,
-                           dict(os.environ, PYTHONFAULTHANDLER='1'))
+    with tempfile.TemporaryDirectory(prefix='failing_', ignore_cleanup_errors=True) as kept:
+        program = os.path.join(kept, 'failing.py')
+        with open(program, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(FAILING)
+        seen = xterm_read.read((sys.executable, '-X', 'utf8', program, 'angle', '--simulated'), HOST,
+                               dict(os.environ, PYTHONFAULTHANDLER='1'))
     if seen is None:
         report.skip('xterm.js shows a failed page on the shell\'s screen',
                     'no xterm.js here: VS Code, or node and tools/dev/xterm_js.py run')
         return
     with contextlib.redirect_stdout(io.StringIO()) as out:
+        screen.say('fail', 'link', LINK)
+        print(ANSWERED)
         screen.say('fail', *REFUSED)
         print(ANSWERED)
     faults = xterm_read.judged(seen, said=out.getvalue().splitlines())

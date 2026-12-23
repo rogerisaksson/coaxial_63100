@@ -301,7 +301,8 @@ def run_page(page, name, args):
     except KeyboardInterrupt:
         return 0
     except Exception:
-        traceback.print_exc()
+        from terminal.ui import screen
+        screen.red(sys.stderr.write, traceback.format_exc())     # as print_exc writes the trace, kept as a red line
         return held(name, 'the traceback\'s last lines above say why')
     finally:
         # The page's emulators stopped with the page, said on a strip of the loader's own: every Renode the

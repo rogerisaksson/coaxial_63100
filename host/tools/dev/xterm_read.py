@@ -242,10 +242,12 @@ def _shelled(run, term, fed, seen):
 
 
 def _looked(run, term, fed, seen, mark, cells, switch):
-    """`seen` filled: the screen the page found, whether it opened, each of OPENED with its frame held, the pages
-    switched to, the frames a second at the first, its exit code, the screen it left - each wait what is left of the
-    relay's limit at most (`job_limit.bounded`)."""
+    """`seen` filled: the screen the page found, whether it opened - a page named first that failed answered at its
+    hold (HOLD) -, each of OPENED with its frame held, the pages switched to, the frames a second at the first, its exit
+    code, the screen it left - each wait what is left of the relay's limit at most (`job_limit.bounded`)."""
     _shelled(run, term, fed, seen)
+    if run.until((mark, HOLD), bounded(OPEN_S)) == HOLD:
+        run.type(GO)
     seen['waited'] = bounded(OPEN_S)
     seen['opened'] = bool(run.until((mark,), seen['waited']))
     seen['look_s'] = bounded(FRAMES_S)

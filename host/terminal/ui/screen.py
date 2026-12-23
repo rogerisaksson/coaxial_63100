@@ -49,9 +49,10 @@ STATES = {'ok': '32', 'wait': '36', 'warn': '33', 'fail': '31'}
 #: the teardown listing on the way out - warn and fail always print.
 CHATTER = True
 
-#: The red lines said while the tube held the alternate screen (`window.HELD`) - a closing's failures, a page's own
-#: (`loader.held`) -, drawn over there by the front page: each the call that said it (`red`), said again on the shell's
-#: screen once the tube is off (`said_again`), its scrollback keeping them.
+#: The red lines said while the tube held the alternate screen (`window.HELD`) - each red `say`, a page's traceback and
+#: the line the loader holds the page with (`loader.run_page`, `loader.held`) -, drawn over there by the front page:
+#: each the call that said it (`red`), said again on the shell's screen once the tube is off (`said_again`), in order,
+#: its scrollback keeping them.
 FAILED: list = []
 
 #: The motif's two light sources, wet asphalt between (Blade Runner).
@@ -543,7 +544,15 @@ class Freshness:
 
 
 def say(state, text, detail=''):
-    """One preflight line, the shape board_chat.ps1 prints."""
+    """One preflight line, the shape board_chat.ps1 prints; a red one said through `red`, kept under the tube."""
+    if state == 'fail':
+        red(_preflight, state, text, detail)
+    else:
+        _preflight(state, text, detail)
+
+
+def _preflight(state, text, detail):
+    """`say`'s line written: in colour on a terminal, plain down a pipe."""
     if not CHATTER and state in ('ok', 'wait'):
         return
     if not sys.stdout.isatty():
@@ -584,14 +593,12 @@ def park(rows, console):
 
 
 def closing(done, console, drawn):
-    """List what a view is putting back, under the frame it drew; each failure said as a red line (`red`)."""
+    """List what a view is putting back, under the frame it drew."""
     park(drawn, console)
     say('wait', 'closing', 'putting back what this view changed')
     for name, what in done:
-        if str(what).startswith('FAILED'):
-            red(say, 'fail', name, what)
-        else:
-            say('ok', name, what)
+        failed = str(what).startswith('FAILED')
+        say('fail' if failed else 'ok', name, what)
 
 
 def red(how, *words):
