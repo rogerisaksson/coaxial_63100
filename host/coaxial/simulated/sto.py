@@ -21,7 +21,7 @@ class SimulatedSto:
         self.pumping: Callable[[], bool] = lambda: True
         self.link_volts = link_volts
         self.cinj, self.clevel, self.faultout, self.vgate = 0.0, 0.0, False, 0.0
-        self._at = time.monotonic()
+        self._at = time.perf_counter()
 
     def set_pilot(self, volts, hz=PILOT_HZ, noise=0.0):
         """The master's pilot from now: amplitude V (0 none), Hz; the far end's noise, V."""
@@ -29,8 +29,9 @@ class SimulatedSto:
         self.pilot = (float(volts), float(hz), float(noise))
 
     def advance(self):
-        """The chain on to now."""
-        now = time.monotonic()
+        """The chain on to now, by time.perf_counter: time.monotonic steps 15.6 ms on Windows before Python 3.13,
+        and a look within a step of the last moved the chain by no time (tools/dev/stepped.py)."""
+        now = time.perf_counter()
         dt, self._at = now - self._at, now
         self.cinj, self.clevel, self.faultout, self.vgate = self._core.step(
             dt, self.pilot, self.link_volts, self.rail5(), self.pumping())

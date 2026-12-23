@@ -229,7 +229,7 @@ class SimulatedGateDrivers(GateControl):
         """
         if self._hold_until is None:
             return 0
-        remaining = self._hold_until - time.monotonic()
+        remaining = self._hold_until - time.perf_counter()
         if remaining > 0.0:
             return max(1, int(remaining * self.PWM_HZ))
         self.compares = (0, 0, 0)
@@ -265,7 +265,7 @@ class SimulatedGateDrivers(GateControl):
         # virtual interrupt zeroes the compares when the count runs out, and
         # state() is where the expiry is noticed - the board's own shape, seen
         # from the link.
-        self._hold_until = (time.monotonic() + periods / self.PWM_HZ
+        self._hold_until = (time.perf_counter() + periods / self.PWM_HZ
                             if periods else None)
         return True
 
@@ -290,7 +290,7 @@ class SimulatedGateDrivers(GateControl):
         # The stand-in holds A: the real board's state shows whichever triple
         # the last update wrote. Counted as the duty's hold is.
         self.compares = ticks_a
-        self._hold_until = (time.monotonic() + periods / self.PWM_HZ
+        self._hold_until = (time.perf_counter() + periods / self.PWM_HZ
                             if periods else None)
         return True
 

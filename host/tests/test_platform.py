@@ -269,6 +269,13 @@ def test_a_target_is_held_to_the_machine(report):
     platform_metal_kit.a_target_is_held_to_the_machine(report)
 
 
+def test_the_stand_in_reads_no_stepping_clock(report):
+    """`tools.dev.stepped`: the stand-in board measures its intervals by a clock that steps finely on every system,
+    not time.monotonic, which steps 15.6 ms on Windows before Python 3.13; the commit's rule holds it there."""
+    import platform_stepped_kit
+    platform_stepped_kit.the_stand_in_reads_no_stepping_clock(report)
+
+
 def test_the_platforms_math_is_called_no_more(report):
     """The robot's code's calls into the platform's math library (`tools.cores.libm_calls`: math's, numpy's and
     <math.h>'s elementary functions and every `**`), by package and by C tree: none where the code has moved to its
@@ -324,7 +331,8 @@ ROSTER = (test_basic_operations_and_square_root_alike, test_a_seeded_draw_is_one
           test_the_platforms_libm, test_numpys_float64_functions,
           test_openblas_products_and_solves, test_lapacks_factorings, test_mujocos_compiler_turns, test_the_robots_qp_in_c,
           test_the_robots_sums_and_qr_alike, test_an_x86_is_held_to_the_desks_arithmetic,
-          test_a_target_is_held_to_the_machine, test_the_platforms_math_is_called_no_more)
+          test_a_target_is_held_to_the_machine, test_the_stand_in_reads_no_stepping_clock,
+          test_the_platforms_math_is_called_no_more)
 
 
 def main(argv=None):

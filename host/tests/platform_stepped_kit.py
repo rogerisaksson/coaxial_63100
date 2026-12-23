@@ -1,0 +1,36 @@
+"""The stand-in's clock steps on no system: the commit's rule and the tree (test_platform)."""
+import pathlib
+import time
+
+from tools.dev import commit_rules, stepped
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+#: A text of the stand-in that reads the stepping clock three ways, and one that reads the others.
+STEPS = 'import time\nfrom time import monotonic\nat = time.monotonic()\nclock = time.monotonic\n'
+HOLDS = 'import time\nat = time.perf_counter()\nwall = time.time()\n'
+#: The longest step a clock may take for a wait of 10 ms between two looks to be seen, s.
+SEEN_S = 0.001
+
+
+def the_stand_in_reads_no_stepping_clock(report):
+    """`tools.dev.stepped`: time.monotonic steps 15.6 ms on Windows before Python 3.13, and a part of the stand-in
+    stepped by it moved by no time between two looks 10 ms apart. The rule finds the clock read, bound and imported
+    in the stand-in and nowhere else; the stand-in's files read none; the clock they read instead steps finely here."""
+    inside, outside = stepped.STAND_IN + 'sto.py', 'host/coaxial/comm/session.py'
+    hits = stepped.found(inside, STEPS)
+    report.check('the rule finds time.monotonic read, bound and imported in the stand-in',
+                 hits == [(inside, 2), (inside, 3), (inside, 4)], hits)
+    spared = stepped.found(inside, HOLDS) + stepped.found(outside, STEPS) + stepped.found(inside + 'x', STEPS)
+    report.check('and neither another clock there, nor that clock outside the stand-in, nor a file that is not Python',
+                 spared == [], spared)
+    bites = commit_rules.texts([(inside, 0, STEPS)], rules=(commit_rules._stepped,))
+    passes = commit_rules.texts([(inside, 0, HOLDS)], rules=(commit_rules._stepped,))
+    report.check("a commit staging it in the stand-in is stopped, one staging the fine clock is not",
+                 (bites, passes) == (1, 0), (bites, passes))
+    files = sorted((ROOT / stepped.STAND_IN).rglob('*.py'))
+    left = [hit for path in files
+            for hit in stepped.found(path.relative_to(ROOT).as_posix(), path.read_text(encoding='utf-8'))]
+    report.check("the stand-in's own files read none", len(files) > 0 and left == [], left or len(files))
+    fine = time.get_clock_info('perf_counter').resolution
+    report.check('the clock the stand-in reads steps finely enough for a wait of 10 ms to be seen, on this system',
+                 fine <= SEEN_S, fine)

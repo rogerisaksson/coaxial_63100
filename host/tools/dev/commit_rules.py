@@ -11,7 +11,7 @@ import os
 
 from tools.dev import (
     arity, doc_names, enrolled, fused, hang_static, hot_numpy, hot_static, leak_static, magic_static,
-    measured, module_names, named, once, schemes, suite_names, token_budget, wire_map,
+    measured, module_names, named, once, schemes, stepped, suite_names, token_budget, wire_map,
 )
 from tools.dev.host_map import brief
 
@@ -127,6 +127,12 @@ def _sown(items):
                   ['%s:%d %s.uniform' % row for row in fused.finds((p, text) for p, _t, text in items)])
 
 
+def _stepped(items):
+    return listed('time.monotonic in the stand-in, which steps 15.6 ms on Windows before Python 3.13 - measure the '
+                  'interval with time.perf_counter (tools/dev/stepped.py)',
+                  ['%s:%d time.monotonic' % row for p, _t, text in items for row in stepped.found(p, text)])
+
+
 def _suites(items):
     bare = ['%s:%d %r' % row for row in suite_names.finds((p, text) for p, _t, text in items)]
     laid = any(p.startswith(suite_names.LAYS) for p, _t, _x in items) and suite_names.stale()
@@ -147,7 +153,7 @@ def _wire(items):
 
 #: The rules on how a text is written and how long it is; they and the rest on the staged texts, in the order told.
 SAID = (_briefs, _english, budget, _named)
-TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _sown, _arity, _wire)
+TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _sown, _stepped, _arity, _wire)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (
     (hot_numpy.staged_hits, 'array work the interpreter runs in a loop - write it in its C core, or have it compiled by '

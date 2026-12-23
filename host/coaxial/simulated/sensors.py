@@ -34,7 +34,7 @@ class SimulatedImu(ImuSensor):
         self._seq = 0
         self._enabled = {}
         self._updates = 0.0
-        self._at = self._born = time.monotonic()
+        self._at = self._born = time.perf_counter()
         #: The last Set Feature that took, zero before one: the board's record.
         self._asked = (0, 0)
         self._held = False
@@ -43,7 +43,7 @@ class SimulatedImu(ImuSensor):
         """Rotation vectors the running loop took since the last call, at the
         interval asked for - the board counts those as `updates`.
         """
-        now = time.monotonic()
+        now = time.perf_counter()
         interval_us = self._enabled.get(ROTATION_VECTOR)
         if interval_us and not self._held:
             self._updates += (now - self._at) * 1e6 / interval_us
@@ -75,7 +75,7 @@ class SimulatedImu(ImuSensor):
 
         if 0x05 in wanted:
             cargo += bytes([0x05, self._seq, 0x03, 0])
-            for value in tumble(time.monotonic() - self._born, self.UNIT) + (0,):
+            for value in tumble(time.perf_counter() - self._born, self.UNIT) + (0,):
                 cargo += int(value).to_bytes(2, 'little', signed=True)
 
         return {'channel': 3, 'channel_name': CHANNELS[3],
@@ -188,7 +188,7 @@ class SimulatedAngle(AngleSensor):
     MAGNET_GAUSS = 380
     UPDATES_PER_READ = 37
     def __init__(self):
-        self._at = time.monotonic()
+        self._at = time.perf_counter()
         self._updates = 0
         self._reg = 0x20
         self._held = False
@@ -206,7 +206,7 @@ class SimulatedAngle(AngleSensor):
             drive.model.read()                      # advance to now
             return int(drive._mech
                        / (2.0 * math.pi) * 4096.0) % 4096
-        return int(((time.monotonic() - self._at) / 12.0) * 4096.0) % 4096
+        return int(((time.perf_counter() - self._at) / 12.0) * 4096.0) % 4096
 
     def _value(self, register):
         if register == angle.ANG:
