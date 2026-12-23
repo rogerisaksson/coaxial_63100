@@ -4,6 +4,11 @@ import time
 
 from terminal.ui.screen import FEED_HZ
 from tools.cores import native
+from tools.dev.job_limit import bounded
+
+#: How long by hand the front page's watcher may take to its first answer before the page opens, s - in a relay's job
+#: what is left of its limit (`job_limit.bounded`).
+IDENTITY_S = 30.0
 
 
 def test_a_page_drawing_leaves_the_board_its_time(report, _rig):
@@ -24,9 +29,11 @@ def test_a_page_drawing_leaves_the_board_its_time(report, _rig):
     was, menu_link.PROBE_EVERY = menu_link.PROBE_EVERY, 0.5
     menu_link.BROKER.pop('identity', None)
     threading.Thread(target=menu_link.watch_link, args=(port,), daemon=True).start()
-    began = time.monotonic()
-    while menu_link.BROKER.get('identity') is None and time.monotonic() - began < 30.0:
+    began, bound = time.monotonic(), bounded(IDENTITY_S)
+    while menu_link.BROKER.get('identity') is None and time.monotonic() - began < bound:
         time.sleep(0.1)
+    answered = ('the watcher answered in %.1f s' % (time.monotonic() - began) if menu_link.BROKER.get('identity')
+                is not None else 'no answer from the watcher in the %.0f s waited' % bound)
     drawn, clock, real = [], [], view.boxes
 
     def boxes(part, pid, record, q, rate):
@@ -43,7 +50,7 @@ def test_a_page_drawing_leaves_the_board_its_time(report, _rig):
     (w0, b0), (w1, b1) = clock[0], clock[-1]
     share = (b1 - b0) / max(1e-9, w1 - w0)
     report.check('a page drawing beside it, the board keeps the wall\'s time: 90 % or more',
-                 share >= 0.9, '%.2f board s in %.2f wall s' % (b1 - b0, w1 - w0))
+                 share >= 0.9, '%.2f board s in %.2f wall s; %s' % (b1 - b0, w1 - w0, answered))
     # A freeze is an attitude drawn on while the part moves: the longest it stood, wall s. Not
     # a count a frame - on CI's two batons, beside the other suites, the feed read slower and
     # 8 attitudes in 80 frames moved throughout (b75844a); frozen, 3 stood 5 s.
