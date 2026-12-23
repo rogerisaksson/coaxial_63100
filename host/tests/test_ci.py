@@ -12,6 +12,8 @@ import os
 import pathlib
 import sys
 import tempfile
+import time
+from contextlib import suppress
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -70,22 +72,93 @@ def test_a_tail_tells_the_runner_s_work(report):
                  (ci.told(runs) or {}).get('headSha') == 'b' and ci.told(runs[:1]) is None, ci.told(runs))
 
 
+#: A cut job's time, s; how long a job is run again while its cut came before it was up, s by hand - in a relay's job
+#: what is left of its limit (`job_limit.bounded`): two Python starts, a grandchild's behind its parent's, outlast a
+#: cut of 3 s on a loaded desk -; how long a grandchild cut with its job's tree is waited for to be gone, s by hand:
+#: its words back, it let its job's pipe go as it ended.
+CUT_S, UP_S, GONE_S = 3.0, 60.0, 2.0
+#: A job up says so in its mark, a file of the test's (`mark`), once its words are said: its pid, whole or none.
+MARKED = "open(%(mark)r + '~', 'w').write(str(os.getpid())); os.replace(%(mark)r + '~', %(mark)r)"
+#: A job held past its time; a grandchild in a session of its own that ignores SIGABRT, the job's pipe in hand, held
+#: for good; the job that starts it and is held past its time.
+HELD = "import os, time; print('-- held --', flush=True); " + MARKED + '; time.sleep(60)'
+GRAND = ("import os, signal, threading; signal.signal(signal.SIGABRT, signal.SIG_IGN); print('grand', flush=True); "
+         + MARKED + '; threading.Event().wait()')
+CHILD = 'import subprocess, sys, time; subprocess.Popen([sys.executable, "-c", %r], start_new_session=True); time.sleep(60)'
+
+
+def _until(done, wait_s):
+    """Whether `done()` came true within `wait_s`, looked at every 20 ms."""
+    end = time.monotonic() + wait_s
+    while not done():
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def _gone(pid, at):
+    """Whether process `pid`, begun by the wall time `at`, has ended: none there or one begun since, or a zombie."""
+    import psutil
+    try:
+        process = psutil.Process(pid)
+        return process.create_time() > at or process.status() == psutil.STATUS_ZOMBIE
+    except psutil.Error:
+        return True
+
+
+def _cut(name, coded, folder):
+    """`focus.run` in the relay's environment (`focus.environment`) on a job of `coded(mark)` cut at CUT_S, its mark in
+    `folder`; run again while the cut came before it was up, UP_S at the most (`job_limit.bounded`): (what it printed,
+    its code, its seconds, (its marking pid, when it marked) - None, never up at its cut -, its runs)."""
+    from tools.dev import focus
+    from tools.dev.job_limit import bounded
+    end, runs = time.monotonic() + bounded(UP_S), 0
+    while True:
+        runs += 1
+        mark = os.path.join(folder, '%s%d' % (name, runs))
+        out, code, took = focus.run(focus.Job(name, [sys.executable, '-c', coded(mark)], timeout=CUT_S),
+                                    focus.environment())
+        up = (int(pathlib.Path(mark).read_text()), os.path.getmtime(mark)) if os.path.exists(mark) else None
+        if up is not None or time.monotonic() >= end:
+            return out, code, took, up, runs
+
+
+def _left(folder):
+    """The pids of the processes marked in `folder` still there, each then killed: none outlives the test."""
+    import psutil
+    left = []
+    for name in sorted(n for n in os.listdir(folder) if not n.endswith('~')):
+        at = os.path.join(folder, name)
+        pid = int(pathlib.Path(at).read_text())
+        if not _gone(pid, os.path.getmtime(at)):
+            left.append(pid)
+            with suppress(psutil.Error):
+                psutil.Process(pid).kill()
+    return left
+
+
 def test_a_job_cut_at_its_time_says_where_it_was(report):
     """`focus.run` in the relay's environment (`focus.environment`) on a job printing and then held past its
     time: what it printed comes back, not lost in a pipe's buffer - test_sight cut at 300 s on the runner
     said nothing -, on POSIX with its threads' stacks; its code None. The job's tree goes with it: a grandchild in
-    a session of its own that ignores SIGABRT, the job's pipe in hand, held the baton its whole life."""
-    from tools.dev import focus
-    job = focus.Job('held', [sys.executable, '-c', "print('-- held --'); import time; time.sleep(60)"], timeout=3.0)
-    out, code, took = focus.run(job, focus.environment())
-    report.check('a job cut at its time: what it printed and its code None, at its time',
-                 '-- held --' in out and code is None and took < 30.0, '%r %r %.1f s' % (out[:80], code, took))
-    report.check('on POSIX its stacks with it', ('most recent call first' in out) == (os.name != 'nt'), out[-200:])
-    grand = "import signal, time; signal.signal(signal.SIGABRT, signal.SIG_IGN); print('grand', flush=True); time.sleep(60)"
-    child = 'import subprocess, sys, time; subprocess.Popen([sys.executable, "-c", %r], start_new_session=True); time.sleep(60)'
-    out, code, took = focus.run(focus.Job('tree', [sys.executable, '-c', child % grand], timeout=3.0), focus.environment())
+    a session of its own that ignores SIGABRT, the job's pipe in hand, held the baton its whole life. A run whose
+    cut came before the job was up, its words unsaid, is no case of it and is run again (`_cut`)."""
+    from tools.dev.job_limit import bounded
+    with tempfile.TemporaryDirectory() as folder:
+        out, code, took, up, runs = _cut('held', lambda mark: HELD % {'mark': mark}, folder)
+        report.check('a job cut at its time: what it printed and its code None, at its time',
+                     up is not None and '-- held --' in out and code is None and took < 30.0,
+                     '%r %r %.1f s, up at its cut %s, run %d times' % (out[:80], code, took, up is not None, runs))
+        report.check('on POSIX its stacks with it', ('most recent call first' in out) == (os.name != 'nt'), out[-200:])
+        out, code, took, up, runs = _cut('tree', lambda mark: CHILD % (GRAND % {'mark': mark}), folder)
+        gone = up is not None and _until(lambda: _gone(*up), bounded(GONE_S))
+        left = _left(folder)
     report.check('a job cut at its time takes its tree with it, its baton free at its time (25 s for 3 before)',
-                 'grand' in out and code is None and took < 30.0, '%r %r %.1f s' % (out[:80], code, took))
+                 up is not None and 'grand' in out and code is None and took < 30.0 and gone,
+                 '%r %r %.1f s; its grandchild %s; run %d times; marked processes left and killed: %s'
+                 % (out[:80], code, took, 'never up at its cut' if up is None else 'gone' if gone else 'there',
+                    runs, left or 'none'))
 
 
 def test_the_red_suites_lead_those_that_run_first(report):
