@@ -34,6 +34,7 @@ void    emu_heat_application(int i, int app);
 void    emu_heat_step(int i, float dt, const float *in, float *out);
 void    emu_sto_reset(int i);
 void    emu_sto_step(int i, float dt, const float *in, int edges, const float *at, float *out);
+int     emu_sto_held(int i);
 void    emu_afe_init(int i);
 void    emu_afe_reset(int i);
 void    emu_afe_draw(int i, uint32_t seed);
@@ -354,6 +355,19 @@ void emu_sto_step(int i, float dt, const float *in, int edges, const float *at, 
     out[3] = pins.faultout;
     out[4] = pins.vgate;
   }
+}
+
+/** Whether board `i`'s STO chain is held: its last step's outputs its windows' means, and a step
+    on its regime skips its substeps. */
+int emu_sto_held(int i)
+{
+  int held = 0;
+
+  if ((i >= 0) && (i < (int)WORLD_MOTORS))
+  {
+    held = s.sto[i].held ? 1 : 0;
+  }
+  return held;
 }
 
 /** Board `i`'s analog front end: init, reset, seed draw, field write and pin read. */
