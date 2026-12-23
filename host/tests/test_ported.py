@@ -18,6 +18,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from timed_kit import test_a_steps_time_is_its_least_batchs, timed
 from machine import sown
 
 #: The passes of the robot's walk each part is held over, its law every third, four times: into its walk.
@@ -57,8 +58,7 @@ def test_the_robots_surety_in_c_as_it_walks(report, c):
     else:
         report.check("the robot's surety field in C is its python's within its last bits where numpy dispatches elsewhere",
                      n >= PASSES and apart <= 1e-9, '%d of %d not bit for bit, %.3g apart at most' % (bad, n, apart))
-    us = [1e6 * float(np.median(each)) for each in spent]
-    report.check('a step of the robot\'s surety field in C on this host', us[0] < 20.0, '%.1f us, its python %.0f' % tuple(us))
+    timed(report, 'a step of the robot\'s surety field in C on this host', spent, 20.0, s)
 
 
 def test_the_robots_touch_in_c_as_it_walks(report, c):
@@ -102,8 +102,7 @@ def test_the_robots_touch_in_c_as_it_walks(report, c):
     else:
         report.check("the robot's touch's filter in C is its python's within its last bits where numpy dispatches elsewhere",
                      n >= PASSES and apart <= 1e-9, '%d of %d not bit for bit, %.3g apart at most' % (bad, n, apart))
-    us = [1e6 * float(np.median(each)) for each in spent]
-    report.check("a step of the robot's touch's filter in C on this host", us[0] < 30.0, '%.1f us, its python %.0f' % tuple(us))
+    timed(report, "a step of the robot's touch's filter in C on this host", spent, 30.0, s)
 
 
 def test_the_robots_twist_in_c_as_it_walks(report, c):
@@ -143,8 +142,7 @@ def test_the_robots_twist_in_c_as_it_walks(report, c):
     else:
         report.check("the robot's twist's step in C is its python's within its last bits where numpy dispatches elsewhere",
                      n >= PASSES and apart <= 1e-9, '%d of %d not bit for bit, %.3g apart at most' % (bad, n, apart))
-    us = [1e6 * float(np.median(each)) for each in spent]
-    report.check("a step of the robot's twist in C on this host", us[0] < 30.0, '%.1f us, its python %.0f' % tuple(us))
+    timed(report, "a step of the robot's twist in C on this host", spent, 30.0, s)
 
 
 def test_the_robots_waits_in_c_as_it_walks(report, c):
@@ -204,8 +202,7 @@ def test_the_robots_waits_in_c_as_it_walks(report, c):
     else:
         report.check("the robot's table's waits in C are its python's within their last bits where numpy dispatches elsewhere",
                      n >= 3 * PASSES and apart <= 1e-9, '%d of %d not bit for bit, %.3g apart at most' % (bad, n, apart))
-    us = [1e6 * float(np.median(each)) for each in spent]
-    report.check("a wait in C on this host", us[0] < 20.0, '%.1f us, its python %.0f' % tuple(us))
+    timed(report, "a wait in C on this host", spent, 20.0, s)
 
 
 def test_the_robots_played_wait_in_c_as_said(report, c):
@@ -358,8 +355,7 @@ def test_the_robots_brace_in_c_as_it_walks(report, c):
     else:
         report.check("the robot's brace in C is its python's within its last bits where numpy dispatches elsewhere",
                      n >= PASSES and apart <= 1e-9, '%d of %d not bit for bit, %.3g apart at most' % (bad, n, apart))
-    us = [1e6 * float(np.median(each)) for each in spent]
-    report.check("a blend of the robot's brace in C on this host", us[0] < 40.0, '%.1f us, its python %.0f' % tuple(us))
+    timed(report, "a blend of the robot's brace in C on this host", spent, 40.0, s)
 
 
 def _leaves(x, d, s):
@@ -409,7 +405,8 @@ def test_the_robots_leaves_laid_in_c_as_in_python(report, c):
                  'apart %s; called %s; why %s' % (apart, called, part.why))
 
 
-ROSTER = (test_the_robots_surety_in_c_as_it_walks,
+ROSTER = (test_a_steps_time_is_its_least_batchs,
+          test_the_robots_surety_in_c_as_it_walks,
           test_the_robots_touch_in_c_as_it_walks,
           test_the_robots_twist_in_c_as_it_walks,
           test_the_robots_waits_in_c_as_it_walks,
