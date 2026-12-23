@@ -40,16 +40,16 @@ SHAPED, FINE, ROUND_MM = {'yoke': (4.0, 0.72), 'lever': (2.0, 0.6)}, 3, 4.0
 STL = 'trunk_%s.stl'
 
 
-def _room(name, h):
+def _room(name, h, place=topo.PLACES[0]):
     """(room [across, up, deep], turn, corner, (x, y, z)): a print's drawing filled to `h`-mm voxels on its bed -
     the frame's rows across, up the way it grows and deep, its low corner there, mm - and its voxels' middles in
     the joint's frame, mm."""
     if name == 'yoke' and tm.stated():                   # a frame: all its plates, printed flat on their faces
         plates = [(tri, c) for part, tris in tc.links()['pelvis'].items() if part.startswith('frame ')
                   for tri, c in tris if tuple(c) == em.FRAME]
-        return topo.filled(plates, (1.0, 0.0, 0.0), h, FINE)
+        return topo.filled(plates, (1.0, 0.0, 0.0), h, FINE, place)
     link, way = tc.printed()[0][name]
-    return topo.filled([(tri, c) for tri, c in tc.links()[link][name] if tuple(c) == em.FRAME], way, h, FINE)
+    return topo.filled([(tri, c) for tri, c in tc.links()[link][name] if tuple(c) == em.FRAME], way, h, FINE, place)
 
 
 def loader(turn, corner):
@@ -63,12 +63,12 @@ def loader(turn, corner):
     return load
 
 
-def _yoke(name, h, share):
+def _yoke(name, h, share, place=topo.PLACES[0]):
     """The pelvis's yoke's case: held by its base's foot on the web - a frame's where its web plates reach into the
     yaw drives' bands' walls -, loaded on its pins and its eyes."""
     import numpy as np
     spine, none = kl.loads('spine'), (0.0, 0.0, 0.0)
-    room, turn, corner, (x, y, z) = _room(name, h)
+    room, turn, corner, (x, y, z) = _room(name, h, place)
     load, ball = loader(turn, corner), 1e3 * np.array(tl.BALL)
     held = ((y <= y[room].min() + 2.0 * h) & (np.abs(x) <= 1e3 * tc.BASE_X)          # the base's foot on the web
             & (z >= 1e3 * max(tc.BASE_Z[0], tc.WEB_Z[0])) & (z <= 1e3 * min(tc.BASE_Z[1], tc.WEB_Z[1])))
@@ -94,11 +94,11 @@ def _yoke(name, h, share):
     return topo.case('trunk ' + name, room, held | eyes | boss, held, loads, h, share, extruded=True)
 
 
-def _lever(name, h, share):
+def _lever(name, h, share, place=topo.PLACES[0]):
     """A drive's lever's case: held at its band's bore round the output ring, its band and its eye kept, the rod's
     most pull (`trunk_rods.worst`) on the pin's middle out at the cross, across the arm and along it."""
     import numpy as np
-    room, turn, corner, (_x, y, z) = _room(name, h)
+    room, turn, corner, (_x, y, z) = _room(name, h, place)
     lay, load = tr.laid(), loader(turn, corner)
     at, pin = 1e3 * lay['at'], 1e3 * lay['pin']
     hub, round_pin = np.hypot(y - at[0], z - at[1]), np.hypot(y - pin[0], z - pin[1])
@@ -110,10 +110,11 @@ def _lever(name, h, share):
     return topo.case('trunk ' + name, room, kept, hub <= 1e3 * lay['ring'] + ROUND_MM, loads, h, share, extruded=True)
 
 
-def cases():
-    """{name: its case for `topo`}: the room, what must stay, what holds it and its loads - in its bed's frame."""
+def cases(place=topo.PLACES[0]):
+    """{name: its case for `topo`}: the room, what must stay, what holds it and its loads - in its bed's frame, its grid
+    laid at `place` (`topo.PLACES`)."""
     made = {'yoke': _yoke, 'lever': _lever}
-    return {name: made[name](name, h, share) for name, (h, share) in SHAPED.items()}
+    return {name: made[name](name, h, share, place) for name, (h, share) in SHAPED.items()}
 
 
 def shaped(name, log=None) -> dict[str, Any]:

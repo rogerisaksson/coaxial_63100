@@ -39,7 +39,7 @@ ON_ARM: dict[str, tuple[str, str]] = {
         s.SWEEP, s.SYSID, s.SYSID_LIVE, s.TERMS, s.THERMAL_APP, s.TICK, s.TUNE, s.TURN_ENTRY, s.VIEWS_FLOOR,
         s.VIEWS_FLYING, s.VIEWS_FRONT, s.VIEWS_JITTER, s.VIEWS_QUAD, s.VIEWS_QUAD_FLIGHT, s.VIEWS_SEAT, s.VIEWS_TERMINAL,
         s.WASD, s.WBC_CORE, s.WEAR, s.WRENCH), _MUJOCO),
-    **dict.fromkeys((s.VIEWS_BUILT, s.VIEWS_CLOTHES, s.VIEWS_FACE, s.VIEWS_RIBBED, s.VIEWS_STUTTERS), _CAD),
+    **dict.fromkeys((s.VIEWS_BUILT, s.VIEWS_CLOTHES, s.VIEWS_FACE, s.VIEWS_RIBBED, s.VIEWS_ROOMS, s.VIEWS_STUTTERS), _CAD),
     **dict.fromkeys((s.MCP, s.STRUCTURE), _MCP),
     **dict.fromkeys((s.NATIVE, s.NATIVE_BODY, s.NATIVE_HEAT, s.NATIVE_SYSID), _OPENED),
     s.WIRE: ("the process ends in an access violation as the fake board opens (tools/cores/fakeboard.py:80), in "
