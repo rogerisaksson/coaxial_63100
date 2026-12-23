@@ -164,10 +164,13 @@ def test_a_generated_file_another_job_lays_is_kept(report):
 
 
 def test_ram_floor_and_aside_parent_watch(report):
-    """Physical RAM bounds `bookings.effective_free_gb()` and `background.workers()`, and an aside child exits when the parent dies."""
+    """Physical RAM bounds `bookings.effective_free_gb()` and `background.workers()`, and an aside child exits when the parent dies.
+    The child tells its pid once its watch on its parent runs: its start is no part of the wait for its end, each wait
+    5 s and 4 by hand, in a relay's job what is left of its limit (`job_limit.bounded`)."""
     import subprocess
     from machine.process import aside
     from tools.dev import background, bookings, census
+    from tools.dev.job_limit import bounded
     was_commit, was_ram = census.free_commit_gb, census.free_ram_gb
     try:
         census.free_commit_gb = lambda: 80.0
@@ -181,20 +184,20 @@ def test_ram_floor_and_aside_parent_watch(report):
         'import os, subprocess, sys, time; '
         'from machine.process import aside; '
         'env = dict(os.environ, %s=str(os.getpid())); '
-        'child = subprocess.Popen([sys.executable, "-c", "import time; from machine.process import aside; '
-        'aside._watch_parent(); time.sleep(30)"], env=env, close_fds=True); '
-        'print(child.pid, flush=True); '
+        'subprocess.Popen([sys.executable, "-c", "import os, time; from machine.process import aside; '
+        'aside._watch_parent(); print(os.getpid(), flush=True); time.sleep(30)"], env=env, close_fds=True); '
         'time.sleep(30)' % aside.PARENT_ENV
     )
     parent = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', code],
                               stdout=subprocess.PIPE, text=True, cwd=aside.HOST)
-    child_pid, said = 0, parent.stdout
+    child_pid, said, wait_s = 0, parent.stdout, 0.0
     assert said is not None
     try:
         child_pid = int(said.readline().strip())
         parent.kill()
-        parent.wait(timeout=5.0)
-        deadline = time.monotonic() + 4.0
+        parent.wait(timeout=bounded(5.0))
+        wait_s = bounded(4.0)
+        deadline = time.monotonic() + wait_s
         while child_pid and aside._pid_alive(child_pid) and time.monotonic() < deadline:
             time.sleep(0.1)
         gone = child_pid > 0 and not aside._pid_alive(child_pid)
@@ -207,8 +210,9 @@ def test_ram_floor_and_aside_parent_watch(report):
     report.check('physical RAM caps effective free commit and worker count; aside child exits after parent dies',
                  eff is not None and abs(eff - (bookings.reserve_gb() + 1.0)) < 0.05
                  and 1 <= cap <= cap_expected and gone,
-                 'eff=%s reserve+1=%.2f cap=%s roomy=%s gone=%s'
-                 % (eff, bookings.reserve_gb() + 1.0, cap, cap_expected, gone))
+                 'eff=%s reserve+1=%.2f cap=%s roomy=%s child gone %s, waited for %.0f s at the most from its '
+                 'parent\'s kill'
+                 % (eff, bookings.reserve_gb() + 1.0, cap, cap_expected, gone, wait_s))
 
 
 ROSTER = (test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_suite_asks_the_relay_for_its_emulator,
