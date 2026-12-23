@@ -10,7 +10,7 @@ import time
 from contextlib import suppress
 
 from tools.dev import background
-from tools.dev.bookings import POLL_S, Locked, nested, queued, waiting
+from tools.dev.bookings import POLL_S, Locked, holders, learned, nested, queued, waiting
 
 
 class Waiting:
@@ -24,6 +24,8 @@ class Waiting:
         self.turn = threading.Condition()
         self.running, self.locks, self.booked = 0, set(), 0
         self.asked_at, self.idle_since, self.wide_since = 0.0, 0.0, 0.0
+        #: What the relay last said it waits for: said again only where that changes (`_say`).
+        self.said, self.idle_since_said = None, 0.0
         self.tickets = [os.path.join(ledger, '.wait-%d-%s' % (os.getpid(), kind)) for kind in ('jobs', 'wide')]
 
     def fits(self, job, room):
@@ -105,6 +107,10 @@ class Waiting:
             used, owed, running, cores = self.commit.tallied()
             room = None if free is None or not (running or cores) else free - owed - self.commit.reserve()
             width, wide, path = background.widths()[-1], self._wide(), None
+            if self.said is not None:       # waiting: the table read again - a booking set right lets the jobs in
+                fresh = learned(list(self.jobs), self.ledger)
+                self.jobs.clear()
+                self.jobs.extend(fresh)
             job = self._roomed(room, used, width, wide)
             if job is not None:
                 self._let_in(job)
@@ -113,6 +119,7 @@ class Waiting:
                 with suppress(OSError):
                     self.commit.booked(path, job)
             self._told(job, wide, width)
+            self._say(job, room, used, width)
         return job, path
 
     def _roomed(self, room, used, width, wide):
@@ -124,6 +131,26 @@ class Waiting:
         if job is None and not self.running and nested(self.ledger):
             job = next((j for j in self.jobs if self.fits(j, room)), None)
         return job
+
+    def _say(self, job, room, used, width):
+        """What the relay waits for, said as the wait begins and whenever that changes - never on a timer, never left
+        unsaid: the least commit a job asks against the room free over the reserve, or the cores, and who holds the
+        desk; the wait's end, its seconds."""
+        least = min((j.gb for j in self.jobs), default=0.0)
+        why = None if job is not None or not self.jobs else (
+            ('commit', round(least, 1)) if room is not None and least > room else ('cores', used, width))
+        if why == self.said:
+            return
+        held = '; '.join('relay %d (%s): %d jobs, %.1f GB' % h for h in holders(self.ledger)) or 'no relay'
+        if why is None:
+            print('relay: waited %.0f s, a job let in' % (time.time() - self.idle_since_said), flush=True)
+        elif why[0] == 'commit':
+            print('relay: %d jobs wait for commit: the least asks %.1f GB, %.1f free over the reserve (%.1f GB); the '
+                  'desk held by %s' % (len(self.jobs), least, room, self.commit.reserve(), held), flush=True)
+        else:
+            print('relay: %d jobs wait for cores: %d of %d taken; the desk held by %s' % (len(self.jobs), used, width,
+                                                                                    held), flush=True)
+        self.said, self.idle_since_said = why, self.idle_since_said if self.said else time.time()
 
     def _told(self, job, wide, width):
         """The tickets as `job` was taken, or none was: the jobs that wait, since the relay last took one; its first wide

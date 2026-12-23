@@ -1,4 +1,5 @@
 """Machine-wide relay ledger primitives: lock, bookings, wait tickets, tally, and admission."""
+import collections
 import json
 import math
 import os
@@ -156,7 +157,8 @@ def peaked(name, gb, ledger=LEDGER):
 
 
 def learned(jobs, ledger=LEDGER):
-    """`jobs` each booked at the most its last runs held (`peaked`), by its name, where that is more than it asks:
+    """`jobs` each booked at the most its last runs held (`peaked`), by its name, where that is more than it asks -
+    read again by a relay while it waits (`relay_queue`):
     a flat booking let a suite of 3 GB in as 0.3. Less than it asks where KEPT runs say so: a suite's own booking is
     the whole suite's, and each of its eleven shards took 5.5 GB of the ledger for the one that held it."""
     table = _peaks(ledger)
@@ -251,6 +253,16 @@ def _live(ledger, now):
                 os.remove(path)
             continue
         yield path, name.partition('-')[2].startswith(CONTAINER), job, age
+
+
+def holders(ledger=LEDGER):
+    """[(relay, its tree's folder, its jobs, GB booked)] of every relay with jobs booked in `ledger`, the most first:
+    who holds the desk, as a relay that waits says it."""
+    live = [job for _path, _boxed, job, _age in _live(ledger, time.time())]
+    jobs = collections.Counter(job['relay'] for job in live)
+    gb = {relay: sum(float(job['gb']) for job in live if job['relay'] == relay) for relay in jobs}
+    trees = {job['relay']: os.path.basename(job.get('tree', '')) for job in live}
+    return sorted(((relay, trees[relay], jobs[relay], gb[relay]) for relay in jobs), key=lambda row: -row[3])
 
 
 def _held(snap, boxed, job):
