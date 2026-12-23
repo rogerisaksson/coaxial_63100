@@ -1,11 +1,10 @@
-"""The robot's figure: segments, joints and masses; a leg's six joints from its foot, and back.
+"""The robot's figure: segments, joints and masses, every frame of them at a pose.
 
     SEGMENTS                                   # parents first; `machine.world.physics` builds on them
-    angles = leg(1.0, pelvis, turn, ankle, foot)   # the left leg's six joints, radians
-    at = ball(1.0, pelvis, turn, angles)           # where its ball stands, world
+    placed = frames({joint: deg}, pelvis, turn)    # every segment's place and turn, world
 
 Frames: x the robot's left, y up, z ahead; a turn a 3x3 of rows. A joint turns its segment by sign x
-angle about its axis.
+angle about its axis, through its anchor where it has one (ANCHORS).
 """
 import math
 
@@ -73,6 +72,22 @@ def _gyr3(g):
     return _m(float(g[0]), float(g[1]), float(g[2]))
 
 
+#: The arm's joints from the trunk out, the left's (`[figure.segments] upper_arm` `joints`): [name, axis, sign] a
+#: joint, and [name, axis, sign, [x, y, z]] one whose axis passes through that point of the segment's frame, m.
+_ARM = tuple(tuple(row) for row in _SEG['upper_arm'].get('joints', (('shoulder', 'x', -1),)))
+
+
+def _sided(rows, side, x):
+    """`rows`' joints on `side`, each named after it: a turn about y or z the other way on the mirror (x -1)."""
+    return tuple((side + '_' + str(r[0]), str(r[1]), int(r[2]) * (1 if r[1] == 'x' else int(x))) for r in rows)
+
+
+#: Each joint whose axis passes off its segment's origin: that point of the segment's frame, m, a right side's x
+#: mirrored (`frames`, `machine.body.mjcf`).
+ANCHORS = {side + '_' + str(r[0]): _m(float(r[3][0]) * x, float(r[3][1]), float(r[3][2]))
+           for side, x in (('left', 1.0), ('right', -1.0)) for r in _ARM if len(r) > 3}
+
+
 def _sides():
     out = []
     a, f, h, g, th, sh, ft, to = (_SEG[k] for k in ('upper_arm', 'forearm', 'hand', 'fingers', 'thigh', 'shank',
@@ -80,7 +95,7 @@ def _sides():
     for side, x in (('left', 1.0), ('right', -1.0)):
         s = int(x)
         out += [
-            (side + '_upper_arm', 'torso', ((side + '_shoulder', 'x', -1),),
+            (side + '_upper_arm', 'torso', _sided(_ARM, side, x),
              _m(a['at'][0] * x, a['at'][1], a['at'][2]), a['turn'] * x, a['share'],
              (0.0, a['com_along'] * UPPER_ARM, 0.0), _gyr3(a['gyration'])),
             (side + '_forearm', side + '_upper_arm', ((side + '_elbow', 'x', -1),),
@@ -240,9 +255,6 @@ STAGES = tuple(j for seg in SEGMENTS for j, _axis, _sign in seg[2][:-1])
 #: A leg's joints after its side, the order `leg` answers them in.
 LEG = ('_hip_yaw', '_hip_roll', '_hip', '_knee', '_ankle', '_ankle_roll')
 
-#: The ball's and the heel's points on the sole, the foot's frame.
-SOLE_BALL, SOLE_HEEL = (0.0, -ANKLE_H, BALL), (0.0, -ANKLE_H, -HEEL)
-
 #: No turn.
 IDENT = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
@@ -301,52 +313,6 @@ def sub(a, b):
     return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
 
-def hip(sign, pelvis, turn):
-    """The hip joint's place, world, for the pelvis at `pelvis` turned `turn`."""
-    return add(pelvis, apply(turn, (sign * HIP_HALF, -HIP_DROP, 0.0)))
-
-
-def leg(sign, pelvis, turn, ankle, foot):
-    """(hip_yaw, hip_roll, hip, knee, ankle, ankle_roll) radians, the joints' signs, for the ankle
-    at `ankle` and the foot turned `foot` with the pelvis at `pelvis` turned `turn` (world): from
-    the ankle back to the hip (Kajita's order). Out of reach, the leg straightens toward it."""
-    rf = mul(t(turn), foot)
-    r = apply(t(foot), sub(hip(sign, pelvis, turn), ankle))
-    # Sat, the hip at or under the ankle: atan2's other root turned the leg 179 degrees about its
-    # yaw, the knee 0.24 m through the floor.
-    rho_a = math.atan2(r[0], r[1]) if r[1] > 0.0 else math.atan2(-r[0], -r[1])
-    u_y = math.sin(rho_a) * r[0] + math.cos(rho_a) * r[1]
-    length = min(math.hypot(u_y, r[2]), THIGH + SHANK)
-    kappa = math.acos(max(-1.0, min(1.0, (length * length - SHANK * SHANK - THIGH * THIGH)
-                                    / (2.0 * SHANK * THIGH))))
-    theta_a = (math.atan2(-THIGH * math.sin(kappa), SHANK + THIGH * math.cos(kappa))
-               - math.atan2(r[2], u_y))
-    q = mul(mul(rf, rz(-rho_a)), rx(-theta_a - kappa))
-    rho = math.asin(max(-1.0, min(1.0, q[1][0])))
-    return (sign * math.atan2(-q[2][0], q[0][0]), sign * rho, math.atan2(-q[1][2], q[1][1]),
-            kappa, theta_a, sign * rho_a)
-
-
-def foot_of(sign, pelvis, turn, angles):
-    """(ankle, the foot's turn), world, for the leg's six joints `angles` (as `leg` answers)."""
-    yaw, roll, pitch, knee, ankle, ankle_roll = angles
-    thigh = mul(mul(mul(turn, ry(sign * yaw)), rz(sign * roll)), rx(pitch))
-    at = add(hip(sign, pelvis, turn), apply(thigh, (0.0, -THIGH, 0.0)))
-    shank = mul(thigh, rx(knee))
-    return (add(at, apply(shank, (0.0, -SHANK, 0.0))),
-            mul(mul(shank, rx(ankle)), rz(sign * ankle_roll)))
-
-
-def ball(sign, pelvis, turn, angles):
-    """The ball's point on the sole, world, for the leg's six joints `angles`, the foot rolled flat
-    about whichever of its heel and ball is lower."""
-    ankle, foot = foot_of(sign, pelvis, turn, angles)
-    heel, at = (add(ankle, apply(foot, p)) for p in (SOLE_HEEL, SOLE_BALL))
-    if at[1] <= heel[1]:
-        return at
-    return add(heel, apply(ry(math.atan2(foot[0][2], foot[2][2])), sub(SOLE_BALL, SOLE_HEEL)))
-
-
 AXES = {'x': rx, 'y': ry, 'z': rz}
 
 
@@ -363,7 +329,10 @@ def frames(degrees, pelvis, turn):
             at = add(where, apply(above, offset))
             here = mul(above, rz(math.radians(rest))) if rest else above
         for k, (joint, axis, sign) in enumerate(joints):
-            here = mul(here, AXES[axis](sign * math.radians(degrees.get(joint, 0.0))))
+            turned = mul(here, AXES[axis](sign * math.radians(degrees.get(joint, 0.0))))
+            if joint in ANCHORS:
+                at = add(at, sub(apply(here, ANCHORS[joint]), apply(turned, ANCHORS[joint])))
+            here = turned
             if k < len(joints) - 1:
                 out[joint] = (at, here)
         out[name] = (at, here)

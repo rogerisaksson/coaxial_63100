@@ -28,8 +28,11 @@
 /** The friction band's rounds at most a pass. */
 #define WBC_GMO_ROUNDS    8
 #define WBC_GMO_MANIFOLDS 8
-/** A row of the split's matrices padded to whole 64-byte lines: its unknowns' columns, none past them read. */
-#define WBC_GMO_LD        (((WBC_GMO_F) + 7) / 8 * 8)
+/** The unknowns a row of `h` or `w` is summed for at once: one 64-byte cache line of doubles (wbc_gmo_factor.c). */
+#define WBC_GMO_LANES     8
+/** A row of the split's matrices padded to whole 64-byte lines: its unknowns' columns and what its last block of
+    WBC_GMO_LANES reads past them. */
+#define WBC_GMO_LD        (((WBC_GMO_F) + WBC_GMO_LANES - 1 + 7) / 8 * 8)
 
 typedef struct
 {

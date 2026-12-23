@@ -2,7 +2,7 @@
 
 Each board and each bus a process of its own (`sil_node`, `sil_bus`) on one shared block (`sil_plane`).
 
-    world.wire_native()    # 21 boards on 5 buses, 50 kHz FOC and 10 Mbit/s Modbus RTU in lockstep
+    world.wire_native()    # a board a drive on 5 buses, 50 kHz FOC and 10 Mbit/s Modbus RTU in lockstep
 
 Each driven joint's board runs its firmware's own C - its 50 kHz FOC current regulator, TIM1 SVPWM, ADC1-3
 front end, STO chain and thermal network, and its joint's servo (`board_joint.c`) - while MuJoCo owns the coupled

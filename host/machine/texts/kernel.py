@@ -22,6 +22,9 @@ _ORIGIN_MOVES = {
     'glenohumeral-abduction': ('shoulder', 'abduction'), 'glenohumeral-abduct': ('shoulder', 'abduction'),
     'coxofemoral-abduct': ('hip', 'abduction'), 'coxofemoral-ext-rot': ('hip', 'lateral-rotation'),
 }
+#: Movements the robot's law holds at their rest whatever a posture asks of them, a posture laid on the robot leaving
+#: them there: its arms posed in pitch alone, its shoulders' rolls at rest (`voicing`'s glenohumeral abduction).
+HELD = (('shoulder', 'abduction'),)
 
 #: Each op's mechanism, the node its params land in.
 MECHANISMS = {
@@ -165,7 +168,7 @@ def _laid_origin(origin):
     deg = figure.stand()
     deg.update({k: 0.0 for k in deg if k.endswith(('_hip', '_knee', '_ankle', '_shoulder', '_elbow'))})
     for name, rad in origin.items():
-        if _ORIGIN_MOVES[name] in ABSENT:
+        if _ORIGIN_MOVES[name] in ABSENT or _ORIGIN_MOVES[name] in HELD:
             continue
         kind, sign = TERMS[_ORIGIN_MOVES[name]][:2]
         d = sign * math.degrees(rad)

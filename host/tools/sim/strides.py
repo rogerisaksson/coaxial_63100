@@ -304,9 +304,9 @@ def _alone(rs):
 def _foot(r):
     """(toe-out, roll) of the left foot, degrees: its toes out of the walk's line, and its outer
     edge up off the floor (everted, pronation)."""
-    from machine.body import figure
+    from machine.body import figure, legged
     turn = figure.quat(*(float(r['q' + k]) for k in 'wxyz'))
-    _at, foot = figure.foot_of(1.0, (0.0, 0.0, 0.0), turn,
+    _at, foot = legged.foot_of(1.0, (0.0, 0.0, 0.0), turn,
                                [math.radians(float(r['left' + k])) for k in figure.LEG])
     ahead, out = figure.apply(foot, (0.0, 0.0, 1.0)), figure.apply(foot, (1.0, 0.0, 0.0))
     return (math.degrees(math.atan2(ahead[0], ahead[2])),

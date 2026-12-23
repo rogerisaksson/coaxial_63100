@@ -2,7 +2,7 @@
 import functools
 import math
 
-from machine.body import figure, mechatronics
+from machine.body import figure, legged, mechatronics
 
 
 def squat(arm=(35.0, 70.0, 10.0, 30.0)):
@@ -20,7 +20,7 @@ def squat(arm=(35.0, 70.0, 10.0, 30.0)):
     xa, zp = figure.HIP_HALF - 3.0 * figure.PAD_M, -figure.HEEL
     for _ in range(6):
         for side, sgn in (('left', 1.0), ('right', -1.0)):
-            angles = figure.leg(sgn, (0.0, yp, zp), turn, (sgn * xa, figure.ANKLE_H, 0.0), figure.IDENT)
+            angles = legged.leg(sgn, (0.0, yp, zp), turn, (sgn * xa, figure.ANKLE_H, 0.0), figure.IDENT)
             for k, a in zip(figure.LEG, angles):
                 out[side + k] = round(math.degrees(a), 3)
         zp += 0.5 * (figure.BALL - figure.HEEL) - figure.com(out, (0.0, yp, zp), turn)[2]

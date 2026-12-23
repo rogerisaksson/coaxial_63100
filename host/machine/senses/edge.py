@@ -210,9 +210,9 @@ BAUD = _bus['baud']
 LINE_BER = _bus['line_ber']
 LIMBS = (
     ('axis', ('spine', 'spine_roll', 'waist', 'neck', 'head')),
-    ('left_arm', ('left_shoulder', 'left_elbow', 'left_wrist', 'left_gripper')),
+    ('left_arm', ('left_shoulder_roll', 'left_shoulder', 'left_elbow', 'left_wrist', 'left_gripper')),
     ('left_leg', ('left_hip_yaw', 'left_hip_roll', 'left_hip', 'left_knee', 'left_ankle', 'left_ankle_roll', 'left_foot')),
-    ('right_arm', ('right_shoulder', 'right_elbow', 'right_wrist', 'right_gripper')),
+    ('right_arm', ('right_shoulder_roll', 'right_shoulder', 'right_elbow', 'right_wrist', 'right_gripper')),
     ('right_leg', ('right_hip_yaw', 'right_hip_roll', 'right_hip', 'right_knee', 'right_ankle', 'right_ankle_roll', 'right_foot')),
 )
 

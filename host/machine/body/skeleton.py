@@ -16,7 +16,7 @@ from typing import Any
 
 from machine import libm_bound
 from machine.body import drives, linkage, mechatronics
-from machine.body.figure import FOREARM, JOINTS, SEGMENTS, SHANK, THIGH, UPPER_ARM
+from machine.body.figure import ANCHORS, FOREARM, JOINTS, SEGMENTS, SHANK, THIGH, UPPER_ARM
 
 _SKEL = mechatronics.robot()['skeleton']
 _LIMB_M = {'thigh': THIGH, 'shank': SHANK, 'upper_arm': UPPER_ARM, 'forearm': FOREARM}
@@ -224,9 +224,14 @@ def _links():
         out.append((joint + '_rod', (drives.mount(joint) or ('pelvis',))[0], [
             _geom('capsule', linkage.PLATE_R, crank, pin),
             _geom('capsule', linkage.ROD_R, pin, ball)]))
+        # the horn in its stage's frame: from the joint's axis - its anchor, the plane's height over the stage's
+        # origin - to its ball, turned as the segment rests
+        seg = next(s for s in SEGMENTS if joint in [j for j, *_ in s[2]])
+        ax, ay, _az = ANCHORS.get(joint, (0.0, 0.0, 0.0))
+        c, s = math.cos(math.radians(seg[4])), math.sin(math.radians(seg[4]))
+        dx, dy, z = ball[0] - horn[0], ball[1] - horn[1], horn[2] - seg[3][2]
         out.append((joint + '_horn', joint, [
-            _geom('capsule', linkage.PLATE_R, (0.0, 0.0, horn[2]),
-                  (ball[0] - horn[0], ball[1] - horn[1], ball[2]))]))
+            _geom('capsule', linkage.PLATE_R, (ax, ay, z), (ax + c * dx + s * dy, ay - s * dx + c * dy, z))]))
     for joint in [j for kind in linkage.GEARS for j in linkage.joints(kind)]:
         rides, (x, y, z) = drives.mount(joint) or ('', (0.0, 0.0, 0.0))
         pivot = drives.pivot(joint)

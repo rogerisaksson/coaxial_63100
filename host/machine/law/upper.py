@@ -27,11 +27,15 @@ def _arm_peak(t_arr, indices):
     return v
 
 
+#: Each arm's yielding joints among the driven (`support.ARM_DRIVEN`): the left's two, the right's two.
+_L0, _L1, _R0, _R1 = (int(k) for k in support.ARM_DRIVEN)
+
+
 def arm_touch(y_in, arm_f):
     """Fill `arm_f` (driven,) with peak tactile contact force norm (N) across left and right arm segments."""
     t_arr = y_in[edge.TOUCH].reshape(-1, 3)
-    arm_f[5] = arm_f[6] = _arm_peak(t_arr, touch.ARMS[0])
-    arm_f[13] = arm_f[14] = _arm_peak(t_arr, touch.ARMS[1])
+    arm_f[_L0] = arm_f[_L1] = _arm_peak(t_arr, touch.ARMS[0])
+    arm_f[_R0] = arm_f[_R1] = _arm_peak(t_arr, touch.ARMS[1])
     return arm_f
 
 
@@ -45,8 +49,8 @@ def arm_admit(g, s, y_in, dq, dt, *, bw, w_hop):
     bear_l = min(1.0, max(bear_shared, float(_ARM_JOINTS[0] in mine or _ARM_JOINTS[1] in mine)))
     bear_r = min(1.0, max(bear_shared, float(_ARM_JOINTS[2] in mine or _ARM_JOINTS[3] in mine)))
     free_arm = g['_free_arm']
-    free_arm[5] = free_arm[6] = 1.0 - bear_l
-    free_arm[13] = free_arm[14] = 1.0 - bear_r
+    free_arm[_L0] = free_arm[_L1] = 1.0 - bear_l
+    free_arm[_R0] = free_arm[_R1] = 1.0 - bear_r
     arm_f = g['arm_touch'](y_in, g['_arm_f'])
     return g['admit'](dq, g['_arm_dq'], g['_arm_snag'], _flat(s['q']), g['ref_q'], g['ref_v'], g['eso'][2], arm_f,
                       free_arm, dt)

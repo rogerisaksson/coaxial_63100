@@ -274,10 +274,7 @@ TRAVEL = {**{k: (float(s[0]), float(s[1])) for k, s in _BUILD.get('stops', {}).i
 
 def kind(joint):
     """A joint's kind: its name after the side."""
-    for k in ('hip_yaw', 'hip_roll', 'ankle_roll', 'spine_roll'):
-        if joint.endswith(k):
-            return k
-    return joint.rsplit('_', 1)[-1]
+    return joint.split('_', 1)[1] if joint.startswith(('left_', 'right_')) else joint
 
 
 #: RS-485 8N1 bits/char, lockstep header and drive-slot bytes, wire share, and pendulum factor.

@@ -70,10 +70,13 @@ limb_slim = 0.84
 torso = [[0.355, -104.0, -76.0]]
 
 # The elbow turned: its gearbox out, its motor's back with its inverter and its hose's fittings in toward the body.
+# The shoulder's pitch drive on its gimbal's arbor: the gearbox's ring on the foot in toward the trunk, the motor
+# out, their middle 27.5 mm out from the shoulder (`tools/render/shoulder_laid.py` laid).
 [mounts]
 ankle = { x_m = 0.0325, dy_m = 0.0 }
 ankle_roll = { x_m = -0.0325 }
 elbow = { face = "x" }
+shoulder = { along_m = 0.0275, face = "-x" }
 
 # Each crank a tight clamp on its drive's output ring (`sized.band`, its screws hid), its lever out past the band
 # and the leaf's eye (56 mm), as long as its ball's arm and parallel to it: the rod a parallelogram, the ratio near

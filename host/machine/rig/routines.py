@@ -57,9 +57,9 @@ TYPES = {
     }, '0 run=stand'),
     'gynoid': Type([
         _limb('axis', '', 'spine', 'spine_roll', 'waist', 'neck', 'head'),
-        _limb('left_arm', 'left_', 'shoulder', 'elbow', 'wrist', 'gripper'),
+        _limb('left_arm', 'left_', 'shoulder_roll', 'shoulder', 'elbow', 'wrist', 'gripper'),
         _limb('left_leg', 'left_', 'hip_yaw', 'hip_roll', 'hip', 'knee', 'ankle', 'ankle_roll', 'foot'),
-        _limb('right_arm', 'right_', 'shoulder', 'elbow', 'wrist', 'gripper'),
+        _limb('right_arm', 'right_', 'shoulder_roll', 'shoulder', 'elbow', 'wrist', 'gripper'),
         _limb('right_leg', 'right_', 'hip_yaw', 'hip_roll', 'hip', 'knee', 'ankle', 'ankle_roll',
               'foot')], {
         'look': Routine('{seconds} head={yaw} neck={pitch}',

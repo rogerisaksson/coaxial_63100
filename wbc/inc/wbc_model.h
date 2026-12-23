@@ -4,11 +4,11 @@
 
 /** Links, link 0 the floating pelvis; the robot's degrees of freedom, 6 of them the pelvis's:
     link k > 0 is u[5 + k]; the drives and the held joints, as links. */
-#define WBC_LINKS 34
-#define WBC_N 39
-#define WBC_DRIVEN 21
+#define WBC_LINKS 36
+#define WBC_N 41
+#define WBC_DRIVEN 23
 #define WBC_HELD 4
-#define WBC_BUFFERS 12
+#define WBC_BUFFERS 16
 #define WBC_LOOP 40
 
 /** The world's gravity, m/s^2, down its y: -wbc_gravity[1] where a constant is asked. */

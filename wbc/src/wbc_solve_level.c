@@ -718,6 +718,25 @@ static void cut_basis(wbc_stack_t *restrict s, int level, int rows, int m)
   s->zm = found;
 }
 
+/** The level being solved's working vectors in the loop's memory (`wbc_stack_t` work): the levels above's sum, the
+    reduced solution, its unconstrained start, the right-hand side, the gradient, and the active set's step, residual,
+    primal step, dual step and pending bound's row. */
+enum
+{
+  LEVEL_SUM,
+  LEVEL_Y,
+  LEVEL_Y0,
+  LEVEL_RHS,
+  LEVEL_Q,
+  LEVEL_NV,
+  LEVEL_R,
+  LEVEL_VP,
+  LEVEL_Z,
+  LEVEL_GP,
+  LEVEL_WORKS
+};
+_Static_assert(LEVEL_WORKS == WBC_LEVEL_WORK, "a level's working vectors, each one row of the loop's memory");
+
 /** Solve one active level given projected `rows` and reduced dimension `m`, then cut `s->zb`. */
 static void solve_level(wbc_stack_t *restrict s, int level, int last, int rows, int m, const double *restrict sum,
                         double *restrict y, double *restrict y0, double *restrict rhs, double *restrict q,
@@ -769,18 +788,18 @@ static void solve_level(wbc_stack_t *restrict s, int level, int last, int rows, 
     bounds (LEVEL_UNIT) each scaled to unit norm before the solve. */
 void wbc_level_solve(wbc_stack_t *restrict s, int level, int last)
 {
-  const int           m = s->zm;
-  int                 rows;
-  _Alignas(64) double sum[(WBC_V)];
-  _Alignas(64) double y[(WBC_V)];
-  _Alignas(64) double y0[(WBC_V)];
-  _Alignas(64) double rhs[(WBC_V)];
-  _Alignas(64) double q[(WBC_V)];
-  _Alignas(64) double nv[(WBC_V)];
-  _Alignas(64) double r[(WBC_V)];
-  _Alignas(64) double vp[(WBC_V)];
-  _Alignas(64) double z[(WBC_V)];
-  _Alignas(64) double gp[(WBC_V)];
+  const int m = s->zm;
+  int       rows;
+  double   *sum = s->work[LEVEL_SUM];
+  double   *y = s->work[LEVEL_Y];
+  double   *y0 = s->work[LEVEL_Y0];
+  double   *rhs = s->work[LEVEL_RHS];
+  double   *q = s->work[LEVEL_Q];
+  double   *nv = s->work[LEVEL_NV];
+  double   *r = s->work[LEVEL_R];
+  double   *vp = s->work[LEVEL_VP];
+  double   *z = s->work[LEVEL_Z];
+  double   *gp = s->work[LEVEL_GP];
 
   for (int ix = 0; ix < (WBC_V); ix++)
   {

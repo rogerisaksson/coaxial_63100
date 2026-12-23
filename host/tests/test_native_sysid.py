@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Identification on native:// boards: one drive by its own loop, the robot's 21 boards on five buses.
+"""Identification on native:// boards: one drive by its own loop, the robot's boards on five buses.
 
 On STM32H753 boards: a single drive swung by its own board loop (`coaxial.control.identify`) and the full
-21-board humanoid tree campaign across all five extremity buses (`machine.identify.sysid`,
+humanoid tree campaign, a board a drive, across all five extremity buses (`machine.identify.sysid`,
 `machine.identify.identified`, `World.wire_native`)."""
 import json
 import os
@@ -19,7 +19,7 @@ from gynoid_kit import Report
 #: 0.355 for 0.327 N m, b 1.35 to 1.42e-3 for 1.19e-3 (identification.md).
 PORT, UNIT, SECONDS = 'native://?nodes=1&world=humanoid_leg', 1, 16.0
 WITHIN = {'J': 0.15, 'gravity': 0.15, 'b': 0.30}
-#: The suite's time, s: the board's library built, 11 s to open, single-drive + 21-board tree campaign.
+#: The suite's time, s: the board's library built, 11 s to open, single-drive + a board a drive tree campaign.
 GCOV = bool(os.environ.get('COAXIAL_GCOV'))
 SUITE_S = 240
 #: Full-tree native:// campaign duration (s), row stride, drive tolerances and residual ceiling.
@@ -57,7 +57,7 @@ def test_the_hips_drive_is_read_off_its_board(report):
 
 
 def test_the_trees_campaign_on_native_boards(report):
-    """The full 21-board tree campaign on emulated native:// STM32H753 boards across five extremity
+    """The full tree campaign, a board a drive, on emulated native:// STM32H753 boards across five extremity
     buses (`World.wire_native()`): zero comm errors, faults or overruns across all Modbus RTU frames;
     every drive's Coulomb friction, viscous damping, identifiable armatures and trusted base
     parameters read back cleanly; `identified.correction` lays back a strictly realizable model."""
@@ -65,7 +65,7 @@ def test_the_trees_campaign_on_native_boards(report):
     from machine.body import mjcf
     from machine.body.drives import kind
     from machine.identify import campaign, identified, sysid
-    from machine.stack import wbc
+    from machine.stack import rounds, wbc
     from machine.world import physics
 
     was_stand = mjcf.STAND
@@ -88,9 +88,10 @@ def test_the_trees_campaign_on_native_boards(report):
 
     steps = len(ys) - 1
     # Every board has its turn each pass, round its limb at the bus's rate: told and answering in one FC23.
-    report.check('native:// drives all 21 boards across 5 buses with zero comm errors, faults or overruns',
-                 st['boards'] == 21 and st['buses'] == 5 and st['frames'] == steps * 21
-                 and st['comm_errors'] == 0 and st['armed'] == 21 and st['faults'] == 0
+    n = len(rounds.DRIVEN)
+    report.check('native:// drives all %d boards across 5 buses with zero comm errors, faults or overruns' % n,
+                 st['boards'] == n and st['buses'] == 5 and st['frames'] == steps * n
+                 and st['comm_errors'] == 0 and st['armed'] == n and st['faults'] == 0
                  and st['overruns'] == 0 and touched == 0,
                  '%d frames, %d errs, %d armed, %d faults, %d overruns, %d touched, max NTC %.1f C'
                  % (st['frames'], st['comm_errors'], st['armed'], st['faults'], st['overruns'],

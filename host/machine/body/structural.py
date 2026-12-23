@@ -29,10 +29,11 @@ TUBES = tuple((float(d) / 2e3, float(t)) for d, t in _MAT['tubes']['stock'])
 ROOM, CF_KG_M3 = float(_SHELL['room_m']), float(_MAT['cf_kg_m3'])
 #: Steel, kg/m^3 (`materials.toml`): the spine roll's rods and a hip cradle's trunnions.
 STEEL_KG_M3 = float(_MAT['steel_kg_m3'])
-#: Series structural load path from each joint kind's gearbox to its driven segment.
+#: Series structural load path from each joint kind's gearbox to its driven segment: a four-bar's its crank, its
+#: horn and its rod (`linkage.PLANAR`).
 PATH = {
     'spine': ('spine frame 0', 'pelvis frame 0'),
-    'spine_roll': ('spine_roll crank', 'spine_roll horn', 'spine_roll rod'),
+    **{k: ('%s crank' % k, '%s horn' % k, '%s rod' % k) for k in linkage.PLANAR},
     'waist': ('torso frame 0',),
     'neck': ('neck frame 0',),
     'head': ('neck frame 0',),

@@ -16,8 +16,8 @@ build/prototypes/motors.py.
 
 | Check | Result |
 | --- | --- |
-| forward against `figure.foot_of`, 2 000 poses | 1e-15 m |
-| inverse against `figure.leg` from 0.05 rad off | 2.3e-6 rad, 5.5 passes mean |
+| forward against `legged.foot_of`, 2 000 poses | 1e-15 m |
+| inverse against `legged.leg` from 0.05 rad off | 2.3e-6 rad, 5.5 passes mean |
 | a call, pure Python | recipe 8 us; chain of motors 43; one solve pass 109; 482 to 1e-9 |
 | near the straight knee (6 deg), the pelvis asked 1 mm down and 1 mm up | recipe: the knee turns 2.4 and 4.6 deg, and straight past the reach; solve at damping 1e-3: 1.5 and 1.4 deg, the hip 0.4-0.6 mm off |
 
@@ -160,4 +160,4 @@ Static rows (`machine/body/term_rows.py`, laid by `tools/cores/terms.py`) read b
   neck's lateral flexion.
 - Held to MuJoCo: 46 asks of 10 deg, either limb, each term both ways - 0.995
   of the motion goes the term's way at the least. The leg's own IK
-  (`figure.leg`) bends each joint the term's way, 12 of 12.
+  (`legged.leg`) bends each joint the term's way, 12 of 12.

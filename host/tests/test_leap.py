@@ -40,12 +40,12 @@ def test_a_landing_is_under_the_robot_within_reach(report):
     """`leap.landing` from a hip over a floor, the robot's centre of mass still or moving: the sole
     asked flat, falling as it falls, its ankle within the robot's leg's reach (`reach.margins`); still,
     under its centre of mass by its own way off it."""
-    from machine.body import figure, reach
+    from machine.body import figure, legged, reach
     from machine.moves import leap
     from machine.body.figure import ANKLE_H
     pelvis, worst, off_by, asks = (0.0, 0.92, 0.0), math.inf, 0.0, 0
     for limb, mirror in enumerate(reach.LIMBS):
-        hip = figure.hip(mirror, pelvis, figure.IDENT)
+        hip = legged.hip(mirror, pelvis, figure.IDENT)
         way = (mirror * 0.09, 0.0)
         for vx, vz in ((0.0, 0.0), (0.0, 0.4), (0.3, -0.2), (-0.5, 1.5), (2.0, 0.0)):
             com, vcom = (0.0, 1.0, 0.01), (vx, -0.6, vz)

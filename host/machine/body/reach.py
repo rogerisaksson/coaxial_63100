@@ -19,7 +19,7 @@ import math
 from typing import Any
 
 from machine import errors
-from machine.body import drives, figure, linkage, mechatronics
+from machine.body import drives, figure, legged, linkage, mechatronics
 from machine.body.figure import BALL, HEEL, HIP_DROP, HIP_HALF, SHANK, THIGH, TOE_M
 
 #: The rows: the hip from U0 m up in its leg's plane, DU apart; a row scanned SCAN_M apart, its
@@ -38,7 +38,7 @@ def stops():
 
 def bend(r):
     """(knee, ankle, ankle_roll) rad of the robot's left leg, its hip at `r` in its foot's frame."""
-    return figure.leg(1.0, (r[0] - HIP_HALF, r[1] + HIP_DROP, r[2]), figure.IDENT, (0.0, 0.0, 0.0),
+    return legged.leg(1.0, (r[0] - HIP_HALF, r[1] + HIP_DROP, r[2]), figure.IDENT, (0.0, 0.0, 0.0),
                       figure.IDENT)[3:]
 
 

@@ -67,12 +67,14 @@ def test_an_idle_limb_pays_the_wire(report):
 
 
 def test_the_robots_balance_and_gait_on_native(report):
-    """The robot's 21 driven joints wired to native:// STM32H753 boards across five extremity
+    """The robot's driven joints, a board each, wired to native:// STM32H753 boards across five extremity
     buses: balance and walking gait over real 50 kHz FOC and CRC-16 Modbus RTU frames, then
     the master STO pilot dropped to trip every hardware break without bypass."""
     from machine.process import sprung, worker
+    from machine.stack import rounds
     from machine.world import physics
 
+    n = len(rounds.DRIVEN)
     was_room, was_sight = physics.ROOM, physics.SIGHT
     physics.ROOM, physics.SIGHT = 0.0, 0.0
     steps = 1000 if GCOV else 9500
@@ -95,9 +97,9 @@ def test_the_robots_balance_and_gait_on_native(report):
         g['world'].close()
         physics.ROOM, physics.SIGHT = was_room, was_sight
     # Every board has its turn each pass, round its limb at the bus's rate: told and answering in one FC23.
-    report.check('native:// drives all 21 joints across 5 buses with zero comm errors or overruns',
-                 st['boards'] == 21 and st['buses'] == 5 and st['frames'] == steps * 21
-                 and st['comm_errors'] == 0 and st['armed'] == 21 and st['faults'] == 0
+    report.check('native:// drives all %d joints across 5 buses with zero comm errors or overruns' % n,
+                 st['boards'] == n and st['buses'] == 5 and st['frames'] == steps * n
+                 and st['comm_errors'] == 0 and st['armed'] == n and st['faults'] == 0
                  and st['overruns'] == 0,
                  '%d frames, %d errs, %d armed, %d faults, %d overruns, max NTC %.1f C'
                  % (st['frames'], st['comm_errors'], st['armed'], st['faults'], st['overruns'],
@@ -107,7 +109,7 @@ def test_the_robots_balance_and_gait_on_native(report):
                  fallen is None and y_m > 0.7 and tilt < 15.0 and walked,
                  'z=%.3f m, y=%.3f m, tilt=%.2f deg, fallen=%s' % (z_m, y_m, tilt, fallen))
     report.check('dropping the STO pilot trips every board break without bypass',
-                 st_cut['armed'] == 0 and st_cut['faults'] == 21,
+                 st_cut['armed'] == 0 and st_cut['faults'] == n,
                  'armed %d, faults %d' % (st_cut['armed'], st_cut['faults']))
 
 

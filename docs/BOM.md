@@ -9,21 +9,21 @@ and its printed frame (`machine/body/prints/`); written by
 | ---: | --- |
 | 4 | bearing 18x14 mm, the hips' roll |
 | 14 | bond, epoxy: a print on its bone |
-| 2 | crank and horn, printed plates |
+| 6 | crank and horn, printed plates |
 | 4 | crank, printed |
 | 4.55 | filament paht_cf, kg |
-| 17 | gearbox B, 1:30 |
+| 19 | gearbox B, 1:30 |
 | 4 | gearbox B45, 1:45 |
-| 21 | inverter 100 mm |
-| 10 | motor MN6007 KV 160 |
+| 23 | inverter 100 mm |
+| 12 | motor MN6007 KV 160 |
 | 11 | motor U8 KV 100 |
 | 4 | pin 14 mm, the ankles' crosses |
 | 4 | pin 14 mm, the hips' trunnions |
 | 2 | pin 14 mm, the trunk's roll |
 | 127 | print, paht_cf |
-| 1 | rod 12 mm |
+| 3 | rod 12 mm |
 | 4 | rod 12 mm, bent |
-| 10 | rod end |
+| 14 | rod end |
 | 2 | spur pair 1:1.67 |
 | 12 | tube 12x1 mm |
 | 0.61 | tube 12x1 mm, m |

@@ -57,7 +57,7 @@ REACHES = tuple((re.compile(caller), re.compile(held)) for caller, held in (
     (r'Console_\w+|build|link_\w+|take|boot_\w+', r'u_\w+'),                            # a port's driver (dev_uart.c)
     (r'lm_drive\d', r'lm_run_\w+'),                                                    # wbc_libm.c's lanes
     (r'boot_\w+|image_crc|read_u32|to_run|word_of|store_\w+|shape_ok', r'mem_\w+|flash_\w+|say\w*'),       # boot.h's port
-    (r'wbc_\w+', r'relay')))
+    (r'wbc_\w+|level_tiebreak', r'relay')))                                              # a level's rows laid
 #: The vendor's callers, whose callbacks the board leaves empty or lays itself; a clone's name after its function's.
 VENDORS, CLONE = re.compile(r'(HAL|LL|USBD?|PCD|HCD|UART|SPI|DMA|ADC|TIM|I2C)_\w+'), re.compile(r'\.(?:constprop|isra|part|cold)\b.*$')
 #: An image's linker script and the stack the script asks.

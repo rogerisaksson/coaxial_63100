@@ -69,6 +69,8 @@ void wbc_body_momentum(const wbc_body_t *b, const double com[3], double k[3]);
 /** The slacks: each sole's four centre-of-pressure margins. */
 #define WBC_S 8
 #define WBC_V (WBC_N + (2 * WBC_F) + WBC_S)
+/** A level's working vectors over the variables, its solve's (`wbc_level_solve`). */
+#define WBC_LEVEL_WORK 10
 /** The levels - the dynamics' undriven rows, the held joints and the standing soles (exact);
     the centre of mass; the turns and a swing; nothing; the form - and the most rows one lays. */
 #define WBC_LEVELS 5
@@ -190,6 +192,9 @@ typedef struct
   double vw[WBC_SMALL][WBC_V];    /**< K^-1 of the held bounds' rows */
   double sm[WBC_SMALL][WBC_SMALL]; /**< their Schur complement S = N K^-1 N^T */
   double tau[WBC_LEVELS][WBC_V];  /**< each level's contribution */
+  double work[WBC_LEVEL_WORK][WBC_V]; /**< the level being solved's working vectors, in the loop's memory: on the
+                                            solve's frame the board's deepest chain laid the level's rows (its relay)
+                                            over them */
   double total[WBC_V];            /**< their sum: the accelerations, then the corners' forces */
   double torque[WBC_X];           /**< the drives' torques they give; the held joints' 0 */
   double load_now[WBC_DRIVEN];
