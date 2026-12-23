@@ -5,7 +5,13 @@ Checks `terminal.ui.tty_plane` and `tools.cores.raster_tty` against `chrome.grad
 import sys
 
 from tools.dev.focus import chosen
+from tools.dev.job_limit import bounded
 from views_kit import Report
+
+#: A terminal that stops reading (`test_a_terminal_that_stops_reading_holds_no_frame_loop`): how long after its hold
+#: began the keys write and the hold ends, s, the hold no sooner than the keys' write returned; how long by hand the
+#: held write waits for its gate, s - in a relay's job what is left of its limit (`job_limit.bounded`).
+KEYS_AT_S, HOLD_S, GATE_S = 0.25, 0.5, 5.0
 
 
 def test_a_frame_is_written_from_its_cell_planes(report):
@@ -101,10 +107,11 @@ def test_a_frame_is_written_from_its_cell_planes(report):
 def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
     """`tty_out.Writer`: while the terminal takes no more - a frame's write held 0.5 s - the loop draws no frame and
     keeps its own beat, its keys read; the terminal reading again, the frames go on, each written whole and in order;
-    what the keys write meanwhile (`tty_out.written`) waits for no frame and goes out after it. The hold and the
-    keys' write are timed from the hold's start: timed from the test's, a view slow to its second frame - a loaded
-    runner's - had the keys write before the hold and the hold cut short. The beat is the loop's own, its beats told
-    by its tick: counted as fewer than 25 frames of 30, a loop beating slower than 83 ms could not show it."""
+    what the keys write meanwhile (`tty_out.written`) waits for no frame - it returns with the frame still held - and
+    goes out after it. The hold and the keys' write are timed from the hold's start: timed from the test's, a view
+    slow to its second frame - a loaded runner's - had the keys write before the hold and the hold cut short; the
+    hold ends once the keys' write returned, never before. The beat is the loop's own, its beats told by its tick:
+    counted as fewer than 25 frames of 30, a loop beating slower than 83 ms could not show it."""
     import io
     import statistics
     import threading
@@ -118,23 +125,30 @@ def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
         """A terminal that stops reading at its second frame till `gate` opens."""
 
         def write(self, s):
-            if s.startswith(tty_out.CURSOR_HOME) and sum(w.startswith(tty_out.CURSOR_HOME) for _t, w in writes) == 1:
+            if s.startswith(tty_out.CURSOR_HOME) and _frames() == 1:
                 said['held'] = time.perf_counter()
-                for at, then in ((0.25, keys_write), (0.5, gate.set)):
-                    timer = threading.Timer(at, then)
-                    timer.daemon = True                 # fired by the time the gate opens; none outlives the test
-                    timer.start()
-                gate.wait(5.0)
+                _timed(KEYS_AT_S, keys_write)
+                gate.wait(bounded(GATE_S))
             writes.append((time.perf_counter(), s))
             return len(s)
 
         def isatty(self):
             return True
 
+    def _frames():
+        return sum(w.startswith(tty_out.CURSOR_HOME) for _t, w in writes)
+
+    def _timed(at, then):
+        timer = threading.Timer(at, then)
+        timer.daemon = True                 # fired by the time the gate opens; none outlives the test
+        timer.start()
+
     def keys_write():
         began = time.perf_counter()
         tty_out.written('\x1b[0m')
-        said.update(took=time.perf_counter() - began, waited='\x1b[0m' in tty_out.LATER)
+        # returned while the held frame is still unwritten: it waited for none; then the hold's rest, the gate after
+        said.update(took=time.perf_counter() - began, waited='\x1b[0m' in tty_out.LATER, unwritten=_frames() == 1)
+        _timed(max(0.0, said['held'] + HOLD_S - time.perf_counter()), gate.set)
     con = Console(file=Stalled(), force_terminal=True, width=80, height=20, color_system='truecolor',
                   theme=stage.THEME, highlight=False, legacy_windows=False)
     drawn = []
@@ -158,7 +172,7 @@ def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
     report.check('each frame written whole and in order',
                  all(s.count('\n') == 19 for _t, s in frames) and numbers == sorted(set(numbers)), numbers)
     report.check("the keys' write waited for no frame, held till it was written",
-                 said.get('took', 1.0) < 0.05 and said.get('waited') and not tty_out.LATER, said)
+                 said.get('unwritten') and said.get('waited') and not tty_out.LATER, said)
 
 
 def test_a_frame_lasts_whole_refreshes_of_the_screen(report):
