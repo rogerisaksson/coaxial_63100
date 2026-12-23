@@ -1,7 +1,6 @@
 """What a change to each part of the tree reaches: a path's prefix, its suites."""
 from tools.dev.suites import HEATED, OLLAMA, QUADS, VIEWS
-from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_IMAGE, BOARD_MEM, BOOT, BOOT_CLIENT,
-                                    BOOT_CORE, BORNE,
+from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_IMAGE, BOARD_MEM, BOOT_CLIENT, BORNE,
                                     BROKER, BUSES, CI, CLASSES, CONFORMANCE, CONTROLLER,
                                     CTRL_CORE, DAQ_API, DAQ_CORE, DEPENDS, DRIVE_CORE, DRIVE_OBSERVER, DSP,
                                     EMULATOR, ENGRAMS, ERRANDS, FILTER_CORE, GROUND, GVS, HELICOPTER, HOTSWAP, KERNEL,
@@ -12,6 +11,7 @@ from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_IMAG
                                     SPREAD, STICTION, STRUCTURE, TERMS, THERMAL_APP, THERMAL_CORE, TICK, TUNE, VECTORIZED,
                                     VERIFIED, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_KEYS, WAYFINDER, WBC, WBC_CORE, WIRE, WIRE_MAP,
                                     WORKFLOW, WORLD_CORE, WRENCH)
+from tools.dev.touches_boots import BOOTS
 from tools.dev.touches_cores import CORES
 from tools.dev.touches_dev import DEV
 from tools.dev.touches_drawn import DRAWN
@@ -217,24 +217,10 @@ TOUCHES = (
     # Hardware-free like the filter: the host build covers it; board/'s glue is the bench's.
     ('thermal/',                               (THERMAL_CORE, THERMAL_APP, NATIVE_HEAT, CONFORMANCE,
                                                 BENCH)),
+) + BOOTS + (
     # The acquisition engine is hardware-free like the observer, so the host
     # build covers it; the glue that reads the converter is board_daq.c and the
     # bench's, and the record's bytes cross the wire.
-    ('boot/',                                  (BOOT_CORE, BOOT_CLIENT, BOARD_IMAGE, WIRE_MAP, STRUCTURE)),
-    ('host/coaxial/devices/boot.py',           (BOOT, BOOT_CLIENT, BOARD_IMAGE, STRUCTURE)),
-    # Which image a board runs, the question about it and the record of its loads.
-    ('host/coaxial/devices/owning.py',         (BOARD_IMAGE, BOOT_CLIENT, STRUCTURE)),
-    # The wire's kept maps and what is laid of them.
-    ('host/tools/dev/wire_map',                (WIRE_MAP, STRUCTURE)),
-    ('host/coaxial/comm/since.py',             (WIRE_MAP, SIMULATED, WIRE, STRUCTURE)),
-    ('host/coaxial/devices/images.py',         (BOARD_IMAGE, STRUCTURE)),
-    ('host/coaxial/devices/baselines.py',      (BOARD_IMAGE, BOOT, STRUCTURE)),
-    ('host/coaxial/devices/loads.py',          (BOARD_IMAGE, STRUCTURE)),
-    ('host/coaxial/simulated/boot.py',         (BOOT, STRUCTURE)),
-    ('host/tools/target/flash_nodes.py',       (BOOT, STRUCTURE)),
-    ('host/tools/target/current.py',           (BOOT, BOARD_IMAGE, STRUCTURE)),
-    # Git's hooks after a pull, a rebase and a checkout run that check.
-    ('.githooks/post-',                        (BOOT,)),
     ('daq/',                                   (DAQ_CORE, CONFORMANCE, PARITY,
                                                 BENCH)),
     ('host/coaxial/model/thermal.py',          (THERMAL_CORE, SENSORLESS,

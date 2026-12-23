@@ -221,11 +221,14 @@ def cbuild(argv):
 
 
 def cflash(argv):
-    """The image flashed over SWD and the core started - SWD under reset: any connect that asserts NRST on this
-    probe fails with 'Unable to get core ID'. The Debug image unless one is named."""
-    elf = argv[0] if argv else os.path.join('build', 'Debug', ELF)
-    return subprocess.call(['STM32_Programmer_CLI', '-c', 'port=SWD', 'mode=UR', '-d', elf, '-v', '--start'],
-                           cwd=ROOT)
+    """The image flashed over SWD and the core started, by the one way a load over SWD is made
+    (tools/target/build_and_flash.py `flash`): the application's sealed store behind this build's bootloader,
+    read back by the programmer, the load recorded. The board's preset's image (`baselines.PRESET`) unless an
+    ELF is named - a baseline's among them (tools/target/baselines.py)."""
+    from coaxial.devices.baselines import PRESET
+    from tools.target import build_and_flash
+    elf = argv[0] if argv else os.path.join(ROOT, 'build', PRESET, ELF)
+    return 0 if build_and_flash.flash(elf, build_and_flash.toolchain_path()) else 1
 
 
 def cubemx_found():

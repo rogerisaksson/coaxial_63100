@@ -6,7 +6,7 @@ import threading
 import time
 
 from coaxial import errors
-from coaxial.comm import broker
+from coaxial.comm import broker, broker_client
 
 #: A TCP port and an address file of its own, so a suite run never fights a
 #: broker started at the bench: a shared file pointed the bench's
@@ -175,6 +175,9 @@ def test_two_sessions(report):
         # inside a transaction is a frame split between them.
         report.check('never two inside the transport at once',
                      not fake.overlapped)
+        told = clients[0].sessions() if clients[0] is not None else []
+        report.check('the broker names its sessions, each as it named itself: a load refused under them says '
+                     'which to close', told == [broker_client.who()] * 2 and told[0].startswith('pid '), told)
         for client in clients:
             if client is not None:
                 client.close()

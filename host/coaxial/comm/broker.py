@@ -14,8 +14,7 @@ from coaxial import errors
 from coaxial.acquire.fanout import Fanout
 from coaxial.comm import ports, protocol
 from coaxial.comm.broker_client import (
-    CONNECT_S, HOST, PORT, BrokerTransport, line,
-)
+    CONNECT_S, HOST, PORT, BrokerTransport, line, UNNAMED)
 from coaxial.comm.transport import Transport, hand_to_binary
 from coaxial.errors import NoReplyError, RigError
 from machine.rig import links
@@ -45,6 +44,8 @@ class _Handler(socketserver.StreamRequestHandler):
         socketserver.StreamRequestHandler.setup(self)
         # A look is not a use.
         self.uses = False
+        #: What the client says it is (`broker_client.who`), told with each line.
+        self.who = None
 
     def finish(self):
         # The count comes down first.
@@ -65,6 +66,7 @@ class _Handler(socketserver.StreamRequestHandler):
         self.uses = False
         with self.served.lock:
             self.served.clients -= 1
+            self.served.users.discard(self)
             return self.served.clients == 0
 
     def handle(self):
@@ -86,10 +88,12 @@ class _Handler(socketserver.StreamRequestHandler):
     def _answer(self, message):
         served = self.served
         op = message.get('op')
+        self.who = message.get('who') or self.who
         if op in ('request', 'broadcast', 'daq_stream', 'daq_take') and not self.uses:
             self.uses = True
             with served.lock:
                 served.clients += 1
+                served.users.add(self)
                 served.ever_used = True
         try:
             return self._do(served, op, message)
@@ -126,6 +130,12 @@ def _port(served, message):
 
 def _clients(served, message):
     return {'clients': served.clients}
+
+
+def _sessions(served, message):
+    """Who uses the port, as each named itself: a refusal to load under them says which to close."""
+    with served.lock:
+        return {'sessions': sorted(user.who or UNNAMED for user in served.users)}
 
 
 def _answers(served, message):
@@ -209,7 +219,7 @@ def _broadcast(served, message):
 #: function of the server and the message, answering a dict the client
 #: reads back as the reply or the raise.
 OPS = {
-    'baud': _baud, 'port': _port, 'clients': _clients, 'answers': _answers,
+    'baud': _baud, 'port': _port, 'clients': _clients, 'sessions': _sessions, 'answers': _answers,
     'stand_down': _stand_down, 'request': _request, 'broadcast': _broadcast,
     'daq_stream': _daq_stream, 'daq_unstream': _daq_unstream,
     'daq_state': _daq_state, 'daq_take': _daq_take,
@@ -222,6 +232,8 @@ class _Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     clients = 0
     until_idle = True
+    #: The handlers that use the port, `clients` of them: each names its session.
+    users: set
     #: Set by `serve()` once the port is open: the wire, its name, and
     #: the one lock every request takes.
     transport: Any
@@ -514,6 +526,7 @@ def serve(port, baud=links.BAUD, address=(HOST, PORT), transport=None,
         server.until_idle = until_idle
         server.linger = linger
         server.ever_used = False
+        server.users = set()
         threading.Thread(target=server.tick, args=(quiet,), daemon=True).start()
         if until_idle and linger > 0.0:
             threading.Thread(target=_stand_down_when_idle, args=(server, True), daemon=True).start()

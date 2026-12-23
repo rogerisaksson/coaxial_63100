@@ -157,7 +157,7 @@ def test_smart_selection(report):
                table.QUAD_COURSE, table.SWEEP, table.COMPILED, table.QUICK, table.TICK, table.LIBM, table.PLATFORM, table.PLACED, table.DEPENDS, table.SETUP, table.CI, table.CI_LEDGER, table.DESK, table.VERIFIED, table.WORKFLOW, table.SPREAD, table.CONTAINER_RELAY, table.BORNE, table.REGISTRY, table.AFFORD, table.CLASSES, table.AERO_CORE, table.MPPI_CORE, table.SE3_CORE,
                table.SE3_GRIP, table.SMART, table.QUAD_STREAMS, table.BOOT} | set(table.OLLAMA)
     for percent, expect in ((25, quarter),
-                            (75, quarter | {'test_parity.py', 'test_mcp.py', table.EMULATOR, table.PORTED,
+                            (75, quarter | {'test_parity.py', 'test_mcp.py', table.EMULATOR, table.BASELINES, table.PORTED,
                                             table.NATIVE, table.NATIVE_BODY, table.NATIVE_HEAT, table.NATIVE_SYSID,
                                             table.CONFORMANCE, table.BENCH})):
         suites, _ = table.plan_for(percent)

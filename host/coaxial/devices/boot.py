@@ -40,6 +40,8 @@ HAND_MAGIC = 0x444E4148
 BLANK_UNIT = 247
 BOOT_BAUD = 10000000
 STATES = ('blank', 'held', 'assigned', 'erased', 'verified', 'sealed')
+#: The states only a bootloader names once it gave a node its unit: an application's state is sealed.
+BEFORE_SEAL = ('assigned', 'erased', 'verified')
 #: How many times the missing chunks are re-sent before the node is named.
 MISSING_ROUNDS = 3
 #: The bootloader works inside its receive path and hears nothing meanwhile,
@@ -132,6 +134,11 @@ class BootControl(ABC):
         """Broadcast: every node of the type takes the image's shape."""
 
     @abstractmethod
+    def offer(self, type_, size, crc) -> Any:
+        """Broadcast: the image of that size and CRC offered by its identity alone - `erase` with no image
+        behind it: a node whose RAM or store holds it keeps or copies it."""
+
+    @abstractmethod
     def chunk(self, index, data) -> Any:
         """Broadcast: one chunk."""
 
@@ -165,14 +172,15 @@ class BootControl(ABC):
         state.
         """
         self.erase(type_, image)
-        for index, piece in enumerate(chunks_of(image)):
-            self.chunk(index, piece)
-        for _round in range(MISSING_ROUNDS):
+        pieces = chunks_of(image)
+        # The node says what it lacks before anything is streamed: one whose RAM or store holds the
+        # image lacks nothing, and is sent nothing.
+        for _round in range(1 + MISSING_ROUNDS):
             left = self.missing()
             if not left:
                 break
             for index in left:
-                self.chunk(index, chunks_of(image)[index])
+                self.chunk(index, pieces[index])
         ok, crc = self.verify()
         if not ok:
             raise errors.DeviceStateError(
@@ -234,9 +242,11 @@ class Boot(Device, BootControl, device=protocol.DEVICE_BOOT):
                          + bytes([unit, position, 1 if terminate else 0]))
 
     def erase(self, type_, image):
-        self._broadcast(BootOp.ERASE, struct.pack(
-            '>BIIH', type_, len(image), zlib.crc32(image), len(chunks_of(image))),
-            settle=ERASE_S)
+        self.offer(type_, len(image), zlib.crc32(image))
+
+    def offer(self, type_, size, crc):
+        """`erase`'s frame: a node that holds no such image is left erased and missing it all."""
+        self._broadcast(BootOp.ERASE, struct.pack('>BIIH', type_, size, crc, -(-size // CHUNK)), settle=ERASE_S)
 
     def chunk(self, index, data):
         self._broadcast(BootOp.CHUNK, struct.pack('>H', index) + bytes(data),
@@ -434,23 +444,104 @@ def load(board, image, persist=True, session=0x10AD):
 
 def from_bootloader(transport, image, unit=1, position=1, flags=0, persist=True,
                     session=0x10AD, *, app_baud=None):
-    """The node in its bootloader on `transport` - after a `stay`, or blank from power-up -
-    onto `image`: held, found by its uid, assigned `unit` and `position` (flags bit 0 closes
-    the termination), flashed as the type it names, sent `go`, and its application polled
-    at `app_baud` until it names the image. Returns the application's state."""
+    """The node in its bootloader on `transport` - after a `stay`, blank from power-up, or left
+    assigned by a load that stopped (`waiting`) - onto `image`: held, found by its uid, assigned
+    `unit` and `position` (flags bit 0 closes the termination), flashed as the type it names,
+    sent `go`, and its application polled at `app_baud` until it names the image. Returns the
+    application's state."""
     from coaxial.devices.board import Board
     blank = Board(transport, unit=BLANK_UNIT).boot
     blank.hold(session)
     node = blank.who()
     if node is None:
-        raise errors.NoReplyError('no bootloader answered at unit %d' % BLANK_UNIT)
-    blank.assign(node['uid'], unit, position, terminate=bool(flags & 1))
-    Board(transport, unit=unit).boot.flash(node['type'], image, persist=persist)
+        type_ = waiting(transport, unit)
+        if type_ is None:
+            raise errors.NoReplyError('no bootloader answered at unit %d, and none waits assigned at unit %d'
+                                      % (BLANK_UNIT, unit))
+    else:
+        blank.assign(node['uid'], unit, position, terminate=bool(flags & 1))
+        type_ = node['type']
+    Board(transport, unit=unit).boot.flash(type_, image, persist=persist)
     blank.go(session)
+    return answering(transport, unit, (len(image), zlib.crc32(image)), app_baud)
+
+
+def waiting(transport, unit):
+    """The type of the node that waits in its bootloader at `unit` - where a load that stopped left it, silent
+    at the blank unit - or None: a state before the seal, or sealed and answering `missing`, which an
+    application refuses in words."""
+    from coaxial.devices.board import Board
+    node = Board(transport, unit=unit).boot
+    try:
+        state = node.state()
+        if state['state'] not in BEFORE_SEAL:
+            node.missing()
+    except errors.RigError:
+        return None
+    return state['type']
+
+
+def _held_run(transport, unit, type_, identity, session, app_baud):
+    """The node in its bootloader at `unit` onto the image `identity`, (size, CRC), out of its RAM or its
+    store, nothing streamed: offered, verified, sealed without persist, sent `go`, its application polled
+    until it names the image - its state. None where neither holds it: the node is left erased."""
+    from coaxial.devices.board import Board
+    blank, held = Board(transport, unit=BLANK_UNIT).boot, Board(transport, unit=unit).boot
+    blank.hold(session)
+    held.offer(type_, *identity)
+    if held.missing() or not held.verify()[0]:
+        return None
+    held.seal(False)
+    blank.go(session)
+    return answering(transport, unit, tuple(identity), app_baud)
+
+
+def resumed(transport, unit, app_baud=None, session=0x10AD):
+    """The node a load that stopped left in its bootloader at `unit`, run again on the image it names - the
+    one before, out of its store; its own where it was sealed and never sent `go` - nothing streamed: the
+    application's state. None where no node waits there, or it names no image its RAM or store holds."""
+    from coaxial.devices.board import Board
+    type_ = waiting(transport, unit)
+    if type_ is None:
+        return None
+    identity = Board(transport, unit=unit).boot.state()['image']
+    if identity in ((0, 0), (None, None)):
+        return None
+    return _held_run(transport, unit, type_, identity, session, app_baud)
+
+
+def restore(board, identity, session=0x10AD):
+    """The node behind `board` back onto the image its store holds, `identity` its (size, CRC), nothing
+    streamed: `stay`, the image offered by its identity - which the bootloader copies out of the store and
+    verifies -, sealed without persist, `go`, the application polled until it names the image. The way back
+    from a load whose application answered wrong: until a load persists, the store is the image before.
+    DeviceStateError where the store holds another image; the node is then left in its bootloader, erased."""
+    from coaxial.devices.board import Board
+    was = board.boot.state()
+    board.boot.stay()
+    board.transport.sleep(STAY_S)
+    transport, unit = board.transport, was['unit']
+    app_baud = to_bootloader(transport)
+    blank = Board(transport, unit=BLANK_UNIT).boot
+    blank.hold(session)
+    node = blank.who()
+    if node is None:
+        raise errors.NoReplyError('no bootloader answered at unit %d' % BLANK_UNIT)
+    blank.assign(node['uid'], unit, was['position'], terminate=bool((was.get('flags') or 0) & 1))
+    back = _held_run(transport, unit, node['type'], identity, session, app_baud)
+    if back is None:
+        raise errors.DeviceStateError('unit %d\'s store does not hold the image (%d B, crc %08x): nothing '
+                                      'to go back to, the node waits in its bootloader' % ((unit,) + tuple(identity)))
+    return back
+
+
+def answering(transport, unit, want, app_baud=None):
+    """The application at `unit` polled at `app_baud` after a `go` until it names the image `want`, (size,
+    CRC): its state. DeviceStateError where it has not within GO_S."""
+    from coaxial.devices.board import Board
     if app_baud is not None and app_baud != transport.baud:
         transport.set_baud(app_baud)
     app = Board(transport, unit=unit).boot
-    want = (len(image), zlib.crc32(image))
     console = wakes_as_console(transport)
     until = time.monotonic() + GO_S * transport.time_scale
     while True:

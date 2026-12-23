@@ -6,8 +6,11 @@ import sys
 import time
 import zlib
 
-from test_boot_core import (CHUNK, HAND, SEAL_MAGIC, SEALED, SESSION, STATE, STORE_BASE, TYPE,
+from test_boot_core import (CHUNK, CHUNK_OP, HAND, SEAL_MAGIC, SEALED, SESSION, STATE, STAY, STORE_BASE, TYPE,
                             UID, UNIT_BLANK, image, run)
+
+#: What a running application answers an op only a bootloader takes (cmd_boot.c): `u8 took` 0, the words.
+REFUSED = b'only the bootloader takes an image - send stay, and the master finds this node there'
 
 
 class Wire:
@@ -69,14 +72,15 @@ def test_the_hosts_client(report, node):
 
 class Bench:
     """A transport with one node on it: its application answering `unit`
-    (device 11 state and stay) until stay, then the C bootloader, and after
-    go the application again, running what the bootloader verified."""
+    (device 11 state and stay, the rest refused in words) until stay, then the C
+    bootloader, and after go the application again, running what the bootloader
+    verified. `chunks` counts the chunks a master streamed."""
 
     port, baud, time_scale = 'bench', 115200, 1.0
 
     def __init__(self, lib, unit, running):
         self.lib, self.unit, self.running = lib, unit, running
-        self.in_app, self.frames = True, 0
+        self.in_app, self.frames, self.chunks = True, 0, 0
 
     def _app(self, unit, payload):
         from coaxial import errors
@@ -85,8 +89,11 @@ class Bench:
         if payload[1] == STATE:
             return (bytes([SEALED, TYPE, self.unit, 3]) + struct.pack('>II', 0, 0) + b'\x01'
                     + UID + struct.pack('>II', *self.running) + b'\x01')
-        self.in_app = False                     # stay: the reset, RAM kept
+        if payload[1] != STAY:
+            return bytes([0, len(REFUSED)]) + REFUSED
+        self.in_app = False                     # stay: the reset, RAM kept, and the gate on what the slot names
         self.lib.boot_h_reboot()
+        self.lib.boot_h_ready(*self.running)
         return b'\x01'
 
     def _core(self, payload):
@@ -110,6 +117,7 @@ class Bench:
 
     def broadcast(self, function, payload=b'', settle=0.05):
         self.frames += 1
+        self.chunks += payload[1:2] == bytes([CHUNK_OP])
         if not self.in_app:
             self._core(payload)
             if self.lib.boot_h_go():
@@ -151,6 +159,75 @@ def test_the_host_loads_its_image(report, node):
     bench.running = (0, 0)
     report.check('started by a debugger (no image named): left alone',
                  boot.stale(board, img) is None and bench.in_app)
+    bench.running = (len(img), zlib.crc32(img))
+    newer = image(20 * CHUNK + 3, version=8)
+    board.boot.stay()
+    blank = Board(bench, unit=UNIT_BLANK).boot
+    blank.hold(SESSION)
+    blank.assign((blank.who() or {'uid': UID.hex()})['uid'], 3, 3)
+    board.boot.erase(TYPE, newer)
+    for index, piece in enumerate(boot.chunks_of(newer)[:9]):
+        board.boot.chunk(index, piece)
+    report.check('a load that stopped leaves its node assigned: silent at the blank unit, waiting at its own',
+                 blank.who() is None and boot.waiting(bench, 3) == TYPE and not bench.in_app)
+    state = boot.from_bootloader(bench, newer, 3, 3)
+    report.check('and the next load finds it there and is taken whole',
+                 state['image'] == (len(newer), zlib.crc32(newer)) and bench.in_app, state['image'])
+    report.check('an application is not taken for a node that waits: asked, the application runs on',
+                 boot.waiting(bench, 3) is None and boot.resumed(bench, 3) is None and bench.in_app)
+
+
+def _stopped(bench, img, chunks=None):
+    """A load of `img` onto the bench's node begun and left: stay, held, assigned, erased, and `chunks` of its
+    chunks streamed - all of them, verified and sealed, never sent go, where none is given."""
+    from coaxial.devices import boot
+    from coaxial.devices.board import Board
+    node, blank = Board(bench, unit=bench.unit).boot, Board(bench, unit=UNIT_BLANK).boot
+    node.stay()
+    blank.hold(SESSION)
+    blank.assign((blank.who() or {'uid': UID.hex()})['uid'], bench.unit, 3)
+    if chunks is None:
+        return node.flash(TYPE, img)
+    node.erase(TYPE, img)
+    for index, piece in enumerate(boot.chunks_of(img)[:chunks]):
+        node.chunk(index, piece)
+    return node.state()
+
+
+def test_a_stopped_load_is_put_back(report, node):
+    """A node a stopped load left in its bootloader at its unit is run again on the image it names, nothing
+    streamed: the one before out of its store where RAM was torn, its own where it was sealed and never sent
+    go; and where neither holds one it waits for a load, as a blank node does."""
+    from coaxial.devices import boot
+    from coaxial.devices.board import Board
+    boot.STAY_S, boot.GO_S = 0.0, 1.0
+    old, newer, third = (image(20 * CHUNK + 3, version=at) for at in (6, 8, 9))
+    named = [(len(img), zlib.crc32(img)) for img in (old, newer, third)]
+    bench = Bench(node.lib, 3, (0, 0))
+    boot.load(Board(bench, unit=3), old)
+    streamed = bench.chunks
+    torn = _stopped(bench, newer, 9)
+    back = boot.resumed(bench, 3)
+    report.check('cut while chunks stream: the node names the image before, and is put back on it out of its '
+                 'store, nothing streamed',
+                 torn['state'] == 'erased' and torn['image'] == named[0] and back is not None
+                 and back['image'] == named[0] and bench.running == named[0] and bench.in_app
+                 and bench.chunks == streamed + 9, (torn['state'], bench.running, bench.chunks - streamed))
+    sealed = _stopped(bench, newer)
+    streamed = bench.chunks
+    waits = boot.waiting(bench, 3)
+    back = boot.resumed(bench, 3)
+    report.check('sealed and never sent go: found in its bootloader by the op an application refuses, and run '
+                 'on the image it sealed, nothing streamed, the store as it was',
+                 sealed['state'] == 'sealed' and waits == TYPE and back is not None and bench.running == named[1]
+                 and bench.in_app and bench.chunks == streamed
+                 and struct.unpack('<III', node.read(STORE_BASE, 12)) == (SEAL_MAGIC,) + named[0], bench.running)
+    _stopped(bench, third, 9)
+    report.check('cut on an image only RAM held: neither RAM nor the store holds what the node names - nothing '
+                 'to go back to, and the node waits for a load',
+                 boot.resumed(bench, 3) is None and not bench.in_app and boot.waiting(bench, 3) == TYPE)
+    state = boot.from_bootloader(bench, third, 3, 3)
+    report.check('which it takes whole', state['image'] == named[2] and bench.in_app, state['image'])
 
 
 def test_the_front_door_owns_the_image(report, node):
@@ -198,7 +275,7 @@ def test_the_front_door_owns_the_image(report, node):
                 report.check('an unshared one: loaded, said on stderr, recorded',
                              refused is None and rig.image_loaded == ('build/Debug/coaxial_63100.elf', True)
                              and bench.running == (len(img), zlib.crc32(img))
-                             and 'loading this checkout' in said.getvalue(), said.getvalue())
+                             and 'loading this checkout' in said.getvalue(), (refused, said.getvalue()))
     finally:
         boot.host_image = real_host_image
         os.environ.pop(loads.ENV)
@@ -207,8 +284,35 @@ def test_the_front_door_owns_the_image(report, node):
         folder.cleanup()
 
 
-ROSTER = (test_the_hosts_client, test_the_host_loads_its_image,
-          test_the_front_door_owns_the_image)
+def test_the_terminals_flag(report, node):
+    """The terminal's --image: the answer stated on the command line is the environment's for every open of
+    the run, a baseline named among them; a word that is no answer ends the run in the usage."""
+    import contextlib
+    import io
+    import os
+    from coaxial.devices import baselines, owning
+    from terminal import loader
+    kept = os.environ.pop(owning.ANSWER_ENV, None)
+    named, said, ended = 'baseline:%s' % baselines.BASELINES[0].name, io.StringIO(), None
+    try:
+        args = loader._asked(['--image', named])
+        stated = os.environ.get(owning.ANSWER_ENV)
+        try:
+            with contextlib.redirect_stderr(said):
+                loader._asked(['--image', 'maybe'])
+        except SystemExit as exc:
+            ended = exc.code
+    finally:
+        os.environ.pop(owning.ANSWER_ENV, None)
+        if kept is not None:
+            os.environ[owning.ANSWER_ENV] = kept
+    report.check('--image states the answer for the run, a baseline named', args.image == named == stated, stated)
+    report.check('a word that is no answer ends the run in the usage, the answers told',
+                 ended == 2 and 'no answer to the image question' in said.getvalue(), said.getvalue()[-160:])
+
+
+ROSTER = (test_the_hosts_client, test_the_host_loads_its_image, test_a_stopped_load_is_put_back,
+          test_the_front_door_owns_the_image, test_the_terminals_flag)
 
 
 if __name__ == '__main__':

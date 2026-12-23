@@ -51,7 +51,10 @@ def of(size, crc):
 
 def told(port, unit, answer, route, was, now):
     """One load recorded: images `was` and `now` (`images.Image`), the answer that asked for it and its route.
-    A record that cannot be written stops no load."""
+    A record that cannot be written stops no load. An emulated node's load is recorded only in a file named
+    ($COAXIAL_LOADS): the machine's record is of the boards on its desk."""
+    if '://' in str(port) and not os.environ.get(ENV):
+        return None
     row = {'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'port': str(port), 'unit': unit, 'answer': answer,
            'route': route, 'was': was._asdict(), 'now': now._asdict()}
     try:

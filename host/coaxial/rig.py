@@ -12,10 +12,10 @@ from coaxial.acquire.task import Task
 from coaxial.comm import broker, session as sessionmod
 from coaxial.comm.transport import Transport
 from coaxial.control.motion import Motion
-from coaxial.devices import boot as bootmod, owning
+from coaxial.devices import boot as bootmod, images, loads, owning
 from coaxial.devices.board import Board, url_transport
 from coaxial.devices.gates import GateStage
-from coaxial.errors import LINK_FAULTS, ConnectError, RigError
+from coaxial.errors import LINK_FAULTS, AbsentError, ConnectError, RigError
 from coaxial.model import thermal
 from machine.rig import links
 from machine.rig.modes import EMULATED, HARDWARE, SIMULATED, ExecutionMode
@@ -187,14 +187,15 @@ class Coaxial63100(Task, TaskStream, Acquisition):
     # -- opening and closing --------------------------------------------
 
     def _link(self, simulated):
-        """The link opened - on a blank board once its image is loaded, on the stand-in where no emulator is here -:
-        whether an image was loaded."""
+        """The link opened - on a node found in its bootloader once it runs (`_load_blank`), on the stand-in where
+        no emulator is here -: whether an image was loaded."""
         loaded = False
         try:
             self._connect(simulated)
         except ConnectError as exc:
-            loaded = self.own_image and simulated is not True and self._load_blank()
-            if loaded:
+            took = self._load_blank() if self.own_image and simulated is not True else None
+            loaded = bool(took)
+            if took is not None:
                 self._connect(simulated)
             elif self._fallback and (self.execution_mode is EMULATED
                                      or getattr(self._origin, 'kind', None) == 'emulator'):
@@ -248,7 +249,9 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         # What its world has it mounted in, its record told so.
         mounted = getattr(serial, 'mounted', None)
         if mounted:
-            board.thermal.configure(application=mounted)
+            # A board from before MINOR 26 is told none: the observer of that firmware knows no application.
+            with suppress(AbsentError):
+                board.thermal.configure(application=mounted)
         cal = board.calibration.read()
         told = cal['params']['shunt_uohm'] * cal['params']['amp_gain_ppm'] * 1e-12
         ppm = int(round((told / afe_values()[0] - 1.0) * 1e6))
@@ -281,39 +284,57 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         master(volts, hz, noise)
 
     def _load_blank(self):
-        """A node waiting blank in its bootloader on the port (docs/BOOT.md) onto this host's
-        build as `unit`, at position `unit`. Whether one was."""
-        found = bootmod.host_image()
-        if found is None or self.port is None:
-            return False
+        """A node in its bootloader on the port (docs/BOOT.md) brought to run as `unit` (`_from_bootloader`):
+        True where an image was loaded, False where the node was put back on one it held, None where none
+        waits there."""
+        if self.port is None:
+            return None
         shared = url_transport(self.port, self.baud)
         if shared is not None:
             serial = getattr(shared, 'serial', None)
             units = getattr(serial, 'units', None)
             if getattr(serial, 'console', True) or (units is not None and self.unit not in units):
-                return False
+                return None
             transport = shared
         else:
             try:
                 transport = Transport(self.port, self.baud)
             except ConnectError:
-                return False
+                return None
         app_baud = bootmod.to_bootloader(transport)
         try:
-            try:
-                Board(transport, unit=bootmod.BLANK_UNIT).boot.state()
-            except RigError:
-                return False
-            path, image = found
-            print('coaxial: a blank node on %s; loading this host\'s build %s (%d B, crc %08x) '
-                  'as unit %d' % (self.port, path, len(image), zlib.crc32(image), self.unit),
-                  file=sys.stderr)
-            bootmod.from_bootloader(transport, image, self.unit, self.unit, app_baud=app_baud)
+            return self._from_bootloader(transport, app_baud)
         finally:
             # The port back at the application's rate: a bus's adapter is the rig's too.
             transport.set_baud(app_baud)
             if shared is None:
                 transport.close()
+
+    def _from_bootloader(self, transport, app_baud):
+        """`_load_blank`'s node on `transport`, at the bootloader's rate. One a load that stopped left at
+        `unit` is put back on the image it names, nothing streamed (`boot.resumed`), and the open asks about
+        that image as on any board. One blank at 247, or with nothing to go back to, takes this host's build
+        - or the baseline a stated answer names (`owning.for_blank`) - at position `unit`, the load recorded."""
+        try:
+            Board(transport, unit=bootmod.BLANK_UNIT).boot.state()
+        except RigError:
+            back = bootmod.resumed(transport, self.unit, app_baud)
+            if back is not None:
+                print('coaxial: unit %d waited in the bootloader, a load having stopped; the image the node '
+                      'held (%s) runs again, nothing streamed' % (self.unit, '%d B, crc %08x' % back['image']),
+                      file=sys.stderr)
+                return False
+            if bootmod.waiting(transport, self.unit) is None:
+                return None
+        found = owning.for_blank(self)
+        if found is None:
+            return None
+        path, image, now, answer, self.baseline = found
+        print('coaxial: a blank node on %s; loading %s, %s (%d B, crc %08x) '
+              'as unit %d' % (self.port, now.name, path, len(image), zlib.crc32(image), self.unit),
+              file=sys.stderr)
+        bootmod.from_bootloader(transport, image, self.unit, self.unit, app_baud=app_baud)
+        loads.told(self.port, self.unit, answer, loads.BOOTLOADER, images.BLANK, now)
         self.image_loaded = (path, True)
         return True
 

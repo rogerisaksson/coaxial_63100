@@ -97,6 +97,13 @@ def settings(port):
             % (os.path.join(WORK, 'history_%d' % port), MIN_TB_SIZE))
 
 
+#: A bootloader node's reset once its flash is laid: the vector table's place, and nothing loaded again - a
+#: part's flash keeps its bootloader. The script's own reset loads the ELF anew, and Renode zero-fills the ELF's
+#: NOLOAD handover slot with it: the application's `stay` was lost at its own reset, and the bootloader ran the
+#: image again where a part's waits for the master.
+KEPT_RESET = ['macro reset', '"""', '    cpu VectorTableOffset 0x%08X' % BOOT_VTOR, '"""']
+
+
 def board_script(emu):
     """The monitor's commands that build a single-board emulation, its part held in reset - not started
     (`Emulator.released`): the board's script, its models one source (`one_source`), after its port and image."""
@@ -104,7 +111,7 @@ def board_script(emu):
         board = [line for line in f.read().splitlines() if not line.startswith(':')]
     return (['$port=%d' % emu.port, '$elf=@%s' % emu.elf.replace(os.sep, '/')]
             + (['$vtor=0x%08X' % BOOT_VTOR] if emu.boot else [])
-            + one_source(board) + emu.planted(0) + emu.guarded() + emu.paced()
+            + one_source(board) + (KEPT_RESET if emu.boot else []) + emu.planted(0) + emu.guarded() + emu.paced()
             + ['emulation SetGlobalQuantum "%s"' % QUANTUM] + _clock(emu))
 
 
@@ -138,7 +145,7 @@ def limb_script(limb):
     for node, port in enumerate(limb.consoles, 1):
         unit = limb.first + node - 1
         flags = FLAG_TERMINATE if node == limb.nodes else 0
-        out += node_board(node, port, BOOT_VTOR if limb.boot else IMAGE_VTOR)
+        out += node_board(node, port, BOOT_VTOR if limb.boot else IMAGE_VTOR) + (KEPT_RESET if limb.boot else [])
         out += limb.planted(node - 1) + limb.guarded() + limb.paced()
         if not limb.boot:
             # As a bootloader leaves it; a node in boot mode is blank, the host assigns it.

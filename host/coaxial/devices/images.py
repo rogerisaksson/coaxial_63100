@@ -46,6 +46,10 @@ class Image(NamedTuple):
     name: str
 
 
+#: A node blank in its bootloader, as the loads' record tells what a load found.
+BLANK = Image(UNKNOWN, None, UNKNOWN, UNKNOWN, UNKNOWN, 0, 0, 'blank')
+
+
 def firmware_of(image):
     """The firmware version an image's header states, 'major.minor.patch'."""
     word = struct.unpack_from('<I', image, VERSION_AT)[0]
@@ -83,7 +87,7 @@ def of_build(path, image):
 
 def of_baseline(row, image):
     """Baseline `row`'s image as built here."""
-    return of_image(image, row.proto, baselines.PRESET, row.commit, row.name)
+    return of_image(image, row.proto, baselines.PRESET, row.commit or UNKNOWN, row.name)
 
 
 def of_board(board):
@@ -98,7 +102,7 @@ def of_board(board):
     was = loads.of(size, crc) or {}
     return Image(info.get('firmware', UNKNOWN), (info['proto_major'], info['proto_minor']),
                  info.get('build', UNKNOWN), was.get('preset', baselines.PRESET if row else UNKNOWN),
-                 was.get('commit', row.commit if row else UNKNOWN), size or 0, crc or 0,
+                 was.get('commit', (row.commit if row else None) or UNKNOWN), size or 0, crc or 0,
                  row.name if row else was.get('name', UNKNOWN))
 
 

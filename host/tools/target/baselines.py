@@ -43,6 +43,19 @@ def _stepped(argv, cwd, env):
     return done.returncode == 0
 
 
+def _keep(elf, folder):
+    """`elf` kept in `folder` under the application's name, laid whole: copied beside it, then renamed. Two
+    builds of one commit at once - a suite's groups on a cold cache - build the same bytes, and the one that
+    finds the name held open by a reader leaves the other's there."""
+    folder.mkdir(parents=True, exist_ok=True)
+    part = folder / ('%s.%d.part' % (baselines.APP_ELF, os.getpid()))
+    shutil.copyfile(elf, part)
+    try:
+        os.replace(part, folder / baselines.APP_ELF)
+    except OSError:
+        part.unlink(missing_ok=True)
+
+
 def build(row, epoch=None):
     """Baseline `row` built and kept: (path, image), or None with the failing step's words said."""
     path = toolchain_path()
@@ -63,9 +76,7 @@ def build(row, epoch=None):
                     and _stepped([cmake, '--build', '--preset', baselines.PRESET], tree, env)):
                 print('BASELINE  FAIL  %s did not build at %s' % (row.name, row.commit))
                 return None
-            kept = baselines.CACHE / row.commit
-            kept.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(tree / 'build' / baselines.PRESET / baselines.APP_ELF, kept / baselines.APP_ELF)
+            _keep(tree / 'build' / baselines.PRESET / baselines.APP_ELF, baselines.CACHE / row.commit)
         finally:
             _git('worktree', 'remove', '--force', str(tree))
             _git('worktree', 'prune')
@@ -73,12 +84,19 @@ def build(row, epoch=None):
 
 
 def told(row):
-    """One line of the table: the baseline, and its build here."""
+    """One line of the table: the baseline, and its build here against what the table pins."""
     found = baselines.cached(row)
-    here = ('built here: %d B, crc %08x' % (len(found[1]), zlib.crc32(found[1])) if found
-            else 'not built here')
-    return ('%-10s firmware %s  protocol %d.%d  commit %s  as found %d B, crc %08x  %s'
-            % ((row.name, row.firmware) + tuple(row.proto) + (row.commit, row.size, row.crc, here)))
+    if row.commit is None:
+        here = baselines.IDENTITY_ONLY
+    elif found is None:
+        here = 'not built here'
+    elif (len(found[1]), zlib.crc32(found[1])) == (row.size, row.crc):
+        here = 'built here, as pinned'
+    else:
+        here = ('built here to %d B, crc %08x - another toolchain than the pin\'s'
+                % (len(found[1]), zlib.crc32(found[1])))
+    return ('%-9s firmware %s  protocol %d.%d  commit %s  %d B, crc %08x  %s'
+            % ((row.name, row.firmware) + tuple(row.proto) + (row.commit or '-', row.size, row.crc, here)))
 
 
 def main(argv=None):
@@ -86,9 +104,10 @@ def main(argv=None):
     parser.add_argument('--build', metavar='NAME', help='build this baseline, or all')
     parser.add_argument('--epoch', type=int, default=None, help='the compiler\'s clock, s; the commit\'s time else')
     args = parser.parse_args(argv)
-    rows = [row for row in baselines.BASELINES if args.build in (row.name, 'all')]
+    rows = [row for row in baselines.buildable() if args.build in (row.name, 'all')]
     if args.build and not rows:
-        print('BASELINE  FAIL  %r is no baseline: %s' % (args.build, ', '.join(r.name for r in baselines.BASELINES)))
+        print('BASELINE  FAIL  %r is no baseline a commit builds: %s'
+              % (args.build, ', '.join(row.name for row in baselines.buildable())))
         return 1
     built = [build(row, args.epoch) for row in rows]
     for row in baselines.BASELINES:

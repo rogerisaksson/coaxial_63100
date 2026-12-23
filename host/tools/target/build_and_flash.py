@@ -5,9 +5,10 @@ This exists so `run_command` never needs `cube-cmake` or
 `STM32_Programmer_CLI` on its own allowlist. Either of those, called
 directly, lets the model choose its own arguments - a different preset, a
 different `-d`, a mode that asserts reset. This script takes none of that
-from the caller: the preset name and the flash incantation are fixed here,
-the same ones `cbuild`/`cflash` in env.ps1 use, and the only knobs exposed
-are which of the two steps to run. `run_command`'s own allowlist already
+from the caller: the preset names and the flash incantation are fixed here -
+`cflash` in env.ps1 flashes through this file's `flash` -, the preset the
+board's (`coaxial.devices.baselines.PRESET`) unless said, and the only knobs
+exposed are which of the two steps to run. `run_command`'s own allowlist already
 gates on `python`, and every write still passes through the toolbox's
 `--confirm` gate before this file is ever reached - see
 `coaxial_ollama/sandbox.py` and `tools.py`.
@@ -32,6 +33,7 @@ from contextlib import suppress
 from pathlib import Path
 from shutil import which
 
+from coaxial.devices.baselines import PRESET
 from tools.dev.shell import CONFIGURED
 from tools.setup import ran
 
@@ -115,6 +117,8 @@ def find_cube_cmake(path):
     return which('cube-cmake', path=path) or which('cmake', path=path)
 
 
+#: What the loads' record says of the image a load over SWD replaced: the programmer never read it.
+UNREAD = 'not read over SWD'
 #: The longest a build, a configure or a flash takes, s.
 STEP_S = 600
 #: Helpers cube-cmake starts and never stops: four measured, 121 MB, still up
@@ -328,12 +332,25 @@ def flash(elf, path):
     if sealed is not None:
         print('       stored sealed at 0x%08X: %d B, crc %08x - the bootloader '
               '(--boot flashes it) copies it into RAM at reset' % ((STORE_BASE,) + sealed))
+        _recorded(elf, image)
     return True
+
+
+def _recorded(elf, image):
+    """A load over SWD told in the loads' record, and what this route leaves to the next open said: the
+    programmer read the store back against the file (-v), but nothing here read what the store held before,
+    nor the versions the application reports."""
+    from coaxial.devices import images, loads
+    now = images.of_build(elf, image)
+    loads.told(loads.SWD, 0, loads.SWD, loads.SWD, images.BLANK._replace(name=UNREAD), now)
+    print('       recorded: firmware %s, %s, %s; read back by the programmer - the image before was not read, and '
+          'the versions the board reports are held at the next open' % (now.firmware, now.build, now.preset))
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    parser.add_argument('--preset', default='Debug', choices=['Debug', 'Release'])
+    parser.add_argument('--preset', default=PRESET, choices=['Debug', 'Release'],
+                        help='the board\'s, %s, unless said (coaxial.devices.baselines.PRESET)' % PRESET)
     parser.add_argument('--elf', default=None,
                         help='defaults to build/<preset>/coaxial_63100.elf')
     parser.add_argument('--build-only', action='store_true')

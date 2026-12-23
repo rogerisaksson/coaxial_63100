@@ -122,6 +122,24 @@ the verdict (docs/PROTOCOL_VERSIONS.md):
 | baseline | runs against a supported baseline: the one the board holds, nothing programmed; else the newest (`baselines.BASELINES`), loaded the same way |
 | no | leaves, the board untouched; a bare Enter |
 
+The baselines (`coaxial.devices.baselines.BASELINES`,
+`tools/target/baselines.py` lists them):
+
+| Baseline | Commit | Size, CRC | Why |
+| --- | --- | --- | --- |
+| 2.24 | 32b6288ea | 142408 B, e5ca6822 | the oldest: the last commit of the MINOR at which the bootloader went onto the bench board (f741fc6b9) |
+| 2.36 | a92bf689c | 219176 B, d0156459 | the newest: the firmware as committed when the bench board's image was built |
+| as-found | none | 219192 B, 23d34967 | the image the bench board held: 16 B longer than 2.36 builds, off a tree no commit holds |
+
+A row with a commit is built on demand, its size and CRC pinned and built
+twice alike. `as-found` is an identity only: kept where a board holds it,
+never loadable. An answer may name its baseline, `baseline:2.24`: that one is
+run against, loaded where the board holds another - which is how any released
+image is put back. A baseline is an image proven to run behind this tree's
+bootloader (`test_baselines.py`). The host speaks the protocol down to 2.19 by
+the kept maps; no image older than 2.24 is offered, since no application
+before f741fc6b9 ran behind the bench board's bootloader.
+
 - The terminal asks on the boot capsule (`terminal.ui.asked`): Y, B, N.
 - Nobody at a terminal: never blocked. The answer is stated -
   `COAXIAL_IMAGE_ANSWER=yes|baseline|no`, `Coaxial63100(own_image='yes')`, the
@@ -130,15 +148,56 @@ the verdict (docs/PROTOCOL_VERSIONS.md):
 
 A load: `coaxial.devices.boot.load` sends `stay`, moves an RS485 port to the
 bootloader's 10 Mbit, runs the master's sequence on the one node at unit 247
-with the node's unit, position and flags given back, persists, sends `go`,
-returns the port to the application's rate, hands the ST-Link's port from the
-console the port wakes as, and waits until the application names the new
-image's size and CRC. The board's version record is then read back and held to
-the firmware the image's header states and the protocol expected. Each load is
-recorded (`coaxial.devices.loads`: when, port, unit, answer, route, the image
-replaced, the image loaded), one file a machine, so any checkout can say what
-was on the board before. The ST-Link's port costs ~22 s.
-Exceptions:
+with the node's unit, position and flags given back, sends `go`, returns the
+port to the application's rate, hands the ST-Link's port from the console the
+port wakes as, and waits until the application names the new image's size and
+CRC. An open's load (`owning._load`) makes two such passes, the store written
+last: the first into RAM alone; then the board's version record is read back
+and held to the firmware the image's header states and the protocol expected;
+only then the second, which persists and streams nothing, the node saying it
+lacks no chunk. Each load is recorded once the store holds it
+(`coaxial.devices.loads`: when, port, unit, answer, route, the image replaced,
+the image loaded), one file a machine, so any checkout can say what was on the
+board before. The ST-Link's port costs ~22 s.
+
+## What protects a load
+
+There is one store and no second slot; until a load persists, the store is the
+image before, and that is the way back.
+
+| Where a load stops | What the node holds | What runs next |
+| --- | --- | --- |
+| while chunks stream | RAM torn, the store the image before | the next open finds the node waiting at the node's unit and puts the image before back out of the store, nothing streamed (`boot.resumed`), then asks as on any board; a reset does the same: the bootloader's CRC over RAM fails and the store's image is copied and run |
+| the new application answers other versions than its image states | RAM the new image, the store the image before | `boot.restore`: `stay`, the image before offered by size and CRC, copied out of the store, verified, `go` - nothing streamed, the open refused in words |
+| the new application never answers | the same | a warm reset runs RAM's image again, whose CRC holds; a power cycle runs the store's. Said in the refusal; nothing here cycles the power |
+| while the second pass persists | RAM the new image, verified and answered for; the store erased, its seal word programmed last | a node left sealed and never sent `go` is sent it by the next open; a warm reset runs RAM's image; a power cycle finds no seal and waits blank at unit 247 for a master |
+
+The bootloader (sector 0) is written by no load, and jumps to nothing whose CRC
+it has not recomputed: over RAM at a warm reset, over the store before the copy.
+What the bootloader checks of an image is the stack pointer, reset vector,
+magic, type and size, never a version. Held by `test_boot_core.py` (a torn
+store, a power-up, the master dying), `test_board_image.py` (a wrong answer
+undone out of the store, the store written once and last),
+`test_boot_client.py` (a node a stopped load left at its unit: put back out of
+its store, sent `go` where sealed, loaded where neither holds an image) and
+`test_baselines.py` on Renode (a load cut at half its chunks, a reset on it
+running the store's image, the next open putting the image before back, the
+next load taken whole).
+
+## Routes
+
+Each ends with the image asked for on the board, verified by size and CRC and
+reporting the expected versions - or says what the route cannot do.
+
+| Route | How | Cannot |
+| --- | --- | --- |
+| the ST-Link's virtual COM port, through the bootloader | an open's answer; `boot.load` at 115 200 | - |
+| RS485, Modbus RTU, through the bootloader | the same on the bus's port at 10 Mbit: `stay` goes to one unit, which alone answers at 247; the bus's other units keep running at the application's rate and hear nothing they can frame | load two units at once on a running bus: one at a time |
+| a bus of blank nodes | `tools/target/flash_nodes.py`, the master's sequence, one stream a type | tell two blank nodes apart at once: each answers at 247, hears another's answer as a request and answers an exception, and the exceptions never end - on Renode a prefix search over two isolates neither. One blank node on a segment at a time, until the bootloader keeps silent at 247 (open) |
+| SWD, the ST-Link | `cflash`, `tools/target/build_and_flash.py`: the sealed store programmed behind this build's bootloader, read back by the programmer, the handover slot cleared, started; recorded | read the image before; read the versions the board reports - the next open holds them. Rolls back by flashing a baseline's ELF (`--elf .cache/baselines/<commit>/coaxial_63100.elf`) |
+| USB, a device of the board's own | none: the firmware starts the OTG_FS core and carries no device class, so the board enumerates nothing | everything |
+
+Exceptions to the question:
 
 - No build at hand: nothing is compared.
 - Image (0, 0), meaning a debugger started the app: left alone.
@@ -192,6 +251,12 @@ store/records/<bus>/<position>.record
   `boot_pdu`, a running node reloaded through `load`, the front door's step.
 - `test_board_image.py`: the image question on the same core: its cases, each
   answer's effect, the default, the refusals, the record, the terminal's keys.
+- `test_baselines.py`: the current host against each baseline's image on
+  Renode, a group a baseline: loaded onto a blank node, the read-only core and
+  the pages' opens in the baseline's terms, the current build on a yes, the
+  baseline put back; a load cut at half its chunks, the node put back by the
+  next open, and the next load taken whole; two nodes on one bus, one reloaded,
+  the other undisturbed.
 - `test_boot.py`: the master against `SimulatedBoot` / `SimulatedSegment`,
   persist, the image cut from an ELF, `current.py`'s dry run and the hooks
   that run the check.
@@ -202,4 +267,6 @@ store/records/<bus>/<position>.record
 
 10 Mbit on the bench adapter; a power cycle (PWR_CR3 on a fresh supply, the
 store alone, unit 1); D2 SRAM execution speed against flash; erase time per
-sector; what a real collision looks like.
+sector; what a real collision looks like; a segment's blank nodes told apart
+at once (the exceptions at 247, Routes); the bootloader's own version, told to
+no host.

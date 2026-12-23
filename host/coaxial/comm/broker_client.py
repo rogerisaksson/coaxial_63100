@@ -1,6 +1,8 @@
 """Loopback JSON-line client transport for the serial session broker (`coaxial.comm.broker`)."""
 import json
+import os
 import socket
+import sys
 import threading
 import time
 from contextlib import suppress
@@ -14,6 +16,20 @@ from machine.rig import links
 HOST = links.LOOPBACK
 PORT = 8763
 CONNECT_S = 1.0
+#: What a session is called that told the broker no name: a client older than the name.
+UNNAMED = 'a session that names none'
+#: The file a package run as a module starts as (`python -m terminal`): told by the package's folder.
+RUN_AS_MODULE = '__main__.py'
+
+
+def who():
+    """This process as a broker names a session of its: its pid and what it was started as - a package run
+    as a module by the package's name, `terminal imu`."""
+    path = sys.argv[0] if sys.argv and sys.argv[0] else 'python'
+    name = os.path.basename(path)
+    if name == RUN_AS_MODULE:
+        name = os.path.basename(os.path.dirname(os.path.abspath(path)))
+    return 'pid %d %s' % (os.getpid(), ' '.join([name] + sys.argv[1:3]))
 
 
 def line(payload):
@@ -71,7 +87,7 @@ class BrokerTransport:
     def _ask(self, message):
         try:
             with self._lock:
-                self._file.write(line(message))
+                self._file.write(line(dict(message, who=who())))
                 self._file.flush()
                 raw = self._file.readline()
         except ValueError as exc:
@@ -130,6 +146,14 @@ class BrokerTransport:
     def clients(self):
         """How many sessions are using the broker."""
         return self._ask({'op': 'clients'})['clients']
+
+    def sessions(self):
+        """Who is using the broker, a name a session (`who`); a broker older than the op tells none: the
+        count's worth of 'a session that names none'."""
+        try:
+            return list(self._ask({'op': 'sessions'})['sessions'])
+        except errors.RigError:
+            return [UNNAMED] * self.clients()
 
     def stand_down(self):
         """Ask the broker to give the port back: DeviceStateError if in use."""

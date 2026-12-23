@@ -13,6 +13,7 @@ from test_boot_core import CHUNK, SEAL_MAGIC, STORE_BASE, image, run
 
 from coaxial import Coaxial63100
 from coaxial.comm import protocol
+from coaxial.comm.broker_client import who
 from coaxial.comm.session import Origin
 from coaxial.devices import baselines, boot, images, loads, owning
 from coaxial.devices.board import Board
@@ -20,6 +21,8 @@ from coaxial.errors import RigError
 
 #: The unit the desk's node answers as, and where an image's stamp is laid: past its header.
 UNIT, STAMP_AT = 3, 0x440
+#: The sessions a broker tells beside this one, as each named itself.
+OTHERS = ['pid 4242 terminal imu', 'pid 5151 test_bench.py']
 #: The host's build as the suite names it: no tree of this checkout, so no ninja is asked of it.
 BUILD = 'build/Release/coaxial_63100.elf'
 
@@ -47,7 +50,7 @@ class Desk(Bench):
         super().__init__(lib, UNIT, running)
         self.says = says
         if sessions is not None:
-            self.clients = lambda: sessions
+            self.sessions = lambda: [who()] + OTHERS[:sessions - 1]
 
     def request(self, unit, function, payload=b'', exact_payload=None, timeout=None, reply_shape=None):
         if self.in_app and unit == self.unit and function == protocol.VERSION:
@@ -119,8 +122,9 @@ def test_yes_loads_the_build(report, node):
     report.check('read back: the board reports the firmware and protocol the build states',
                  rig.board.version_info['firmware'] == '1.7.0'
                  and (rig.board.version_info['proto_major'], rig.board.version_info['proto_minor']) == protocol.PROTO)
-    report.check('the store keeps it, sealed',
-                 struct.unpack('<III', node.read(STORE_BASE, 12)) == (SEAL_MAGIC,) + named(scene.host))
+    report.check('the store keeps it, sealed - written by a second pass that streamed nothing again',
+                 struct.unpack('<III', node.read(STORE_BASE, 12)) == (SEAL_MAGIC,) + named(scene.host)
+                 and desk.chunks == len(boot.chunks_of(scene.host)), desk.chunks)
     row = rows[-1] if rows else {}
     report.check('the load recorded: the answer, the route, what was on the board and what is',
                  len(rows) == 1 and row['answer'] == owning.YES and row['route'] == loads.BOOTLOADER
@@ -168,6 +172,47 @@ def test_baseline_loads_the_newest(report, node):
     report.check('and recorded as the baseline answer\'s load',
                  len(rows) == 1 and rows[0]['answer'] == owning.BASELINE and rows[0]['now']['name'] == 'released',
                  rows)
+
+
+def test_a_named_baseline(report, node):
+    """An answer may name its baseline: that one is run against - loaded where the board holds another - and
+    one known by its identity alone is said to be so."""
+    boot.STAY_S, boot.GO_S = 0.0, 1.0
+    scene = Scene(node)
+    released = built((1, 5, 0), 'Nov 02 2031 10:00:00')
+    scene.says[named(released)] = ((2, 30), (1, 5, 0), 'Nov 02 2031 10:00:00')
+    other = baselines.Baseline('released', '1.5.0', (2, 30), 'c0ffee124', *named(released))
+    with record():
+        rig, desk, refused, _said = scene.asked(other, cached=('kept/coaxial_63100.elf', released))
+        report.check('a baseline named where the board holds another: the one named loaded, verified, recorded',
+                     refused is None and desk.running == named(released) and rig.baseline == other
+                     and loads.history()[-1]['now']['name'] == 'released', refused)
+        rig, desk, refused, _said = scene.asked('baseline:desk')
+        report.check('named by its name where the board holds it: kept, nothing programmed',
+                     refused is None and rig.baseline == scene.row and desk.running == named(scene.old), refused)
+        same = Scene(node)
+        same.old, same.says = same.host, dict(scene.says)
+        rig, desk, refused, _said = same.asked(other, cached=('kept/coaxial_63100.elf', released))
+        report.check('named on a board that runs this checkout\'s build: put on it all the same - the way back',
+                     refused is None and desk.running == named(released) and rig.baseline == other, refused)
+        _rig, _desk, refused, _said = scene.asked('baseline:nowhere')
+        report.check('a name no baseline has is refused, the names told',
+                     refused is not None and 'baseline:NAME of desk' in str(refused), refused)
+    found = baselines.named('as-found')
+    report.check('the table: the newest a commit builds is what baseline loads; the as-found image is an '
+                 'identity only, and said to be wherever it is kept',
+                 found is not None and found.commit is None and found not in baselines.buildable()
+                 and baselines.newest() == baselines.buildable()[-1] and baselines.cached(found) is None
+                 and baselines.IDENTITY_ONLY in owning._baseline_words((owning.KEPT, found)),
+                 owning._baseline_words((owning.KEPT, found)) if found else None)
+    how = owning.baseline_for(images.of_image(scene.old, (2, 30)), found)
+    lost = owning._baseline_words(how, True)
+    report.check('named on a board that holds another image, one known by its identity alone is refused as not '
+                 'buildable, no command told', how == (owning.UNBUILT, found)
+                 and baselines.IDENTITY_ONLY in lost and '--build' not in lost, lost)
+    report.check('every pinned baseline built here is the size and CRC the table pins',
+                 all(named(kept[1]) == (row.size, row.crc)
+                     for row in baselines.buildable() for kept in [baselines.cached(row)] if kept))
 
 
 def test_no_and_nobody(report, node):
@@ -243,8 +288,8 @@ def test_the_refusals(report, node):
     scene = Scene(node)
     with record():
         _rig, desk, refused, _said = scene.asked(owning.YES, shared=3)
-        report.check('yes on a board two other sessions share: refused, their number said, not reset',
-                     refused is not None and '2 other sessions share the board' in str(refused)
+        report.check('yes on a board two other sessions share: refused, each named, not reset',
+                     refused is not None and '2 other sessions share the board (%s)' % '; '.join(OTHERS) in str(refused)
                      and desk.in_app and desk.running == named(scene.old), refused)
         _rig, desk, refused, _said = scene.asked(owning.YES, shared=1)
         report.check('a broker serving this session alone shares nothing: loaded',
@@ -264,6 +309,29 @@ def test_the_refusals(report, node):
         report.check('loaded and reporting another firmware than the image states: refused in words, not recorded',
                      refused is not None and 'reports firmware 1.6.9' in str(refused)
                      and len(loads.history()) == recorded, refused)
+
+
+def test_a_wrong_answer_is_undone(report, node):
+    """A load whose application answers other versions than its image states: nothing is written to the
+    store, and the board is put back on the image before, out of the store."""
+    boot.STAY_S, boot.GO_S = 0.0, 1.0
+    scene = Scene(node)
+    with record():
+        scene.asked(owning.YES)
+        newer = Scene(node)
+        newer.old, newer.host = scene.host, built((1, 8, 0), 'Dec 24 2031 09:00:00')
+        newer.says = {named(newer.old): scene.says[named(scene.host)],
+                      named(newer.host): (protocol.PROTO, (1, 6, 9), 'Dec 24 2031 09:00:00')}
+        recorded = len(loads.history())
+        _rig, desk, refused, _said = newer.asked(owning.YES, known=False)
+        report.check('the new application reports another firmware: refused in words, the load not recorded',
+                     refused is not None and 'reports firmware 1.6.9' in str(refused)
+                     and len(loads.history()) == recorded, refused)
+        report.check('the board is back on the image before, out of the store, and says so',
+                     desk.running == named(newer.old) and desk.in_app
+                     and 'the board is back on the image before' in str(refused), desk.running)
+        report.check('the store was never written with the image that answered wrong',
+                     struct.unpack('<III', node.read(STORE_BASE, 12)) == (SEAL_MAGIC,) + named(newer.old))
 
 
 def test_the_terminals_question(report, node):
@@ -325,7 +393,9 @@ def test_the_terminals_question(report, node):
 
 
 ROSTER = (test_yes_loads_the_build, test_baseline_keeps_a_supported_one, test_baseline_loads_the_newest,
-          test_no_and_nobody, test_the_verdicts, test_the_refusals, test_the_terminals_question)
+          test_a_named_baseline,
+          test_no_and_nobody, test_the_verdicts, test_the_refusals, test_a_wrong_answer_is_undone,
+          test_the_terminals_question)
 
 
 if __name__ == '__main__':

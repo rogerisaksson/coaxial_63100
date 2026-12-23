@@ -25,25 +25,36 @@ APP_ELF = 'coaxial_63100.elf'
 
 class Baseline(NamedTuple):
 
-    """One released image: its name, versions, the commit that builds it, and the image as it was found."""
+    """One released image: its name, versions, the commit that builds it - None for one known by its identity
+    alone - and its size and CRC."""
 
     name: str
     firmware: str
     proto: tuple
-    commit: str
+    commit: 'str | None'
     size: int
     crc: int
 
 
-#: Oldest first. `as-found` is the image the bench board held before this checkout's loads; its commit is the
-#: last one before the build stamp the board answered, the nearest the stamp names.
+#: Oldest first. A row with a commit is built from it on demand (tools/target/baselines.py), the compiler's
+#: clock at the commit's time: its size and CRC are what gnu-tools-for-stm32 14.3.rel1 builds, twice alike.
+#: 2.24 is the last commit of the MINOR at which the bootloader went onto the bench board (f741fc6b9): the
+#: oldest protocol an application spoke from D2 SRAM behind that bootloader. 2.36 is the firmware as committed
+#: when the bench board's image was built. `as-found` is that image itself, the one the board held before
+#: this checkout's loads: 16 B longer than 2.36 builds, off a tree no commit holds - an identity only.
+#: No row older than 2.24: no application before f741fc6b9 ran behind the bench board's bootloader. A
+#: baseline is an image proven to run behind this tree's (tests/test_baselines.py).
 BASELINES = (
-    Baseline('as-found', '1.6.0', (2, 36), '2d861a3aa', 219192, 0x23d34967),
+    Baseline('2.24', '1.6.0', (2, 24), '32b6288ea', 142408, 0xe5ca6822),
+    Baseline('2.36', '1.6.0', (2, 36), 'a92bf689c', 219176, 0xd0156459),
+    Baseline('as-found', '1.6.0', (2, 36), None, 219192, 0x23d34967),
 )
+#: What an identity-only baseline is said to be, wherever one is named.
+IDENTITY_ONLY = 'identity only, not buildable: once replaced, that image cannot be put back'
 
 
 def known(size, crc):
-    """The baseline whose image is `size` bytes of CRC `crc` - as it was found, or as its commit builds here -
+    """The baseline whose image is `size` bytes of CRC `crc` - as pinned, or as its commit builds here -
     or None."""
     for row in BASELINES:
         if (row.size, row.crc) == (size, crc):
@@ -55,13 +66,25 @@ def known(size, crc):
     return None
 
 
+def buildable():
+    """The baselines a commit builds, oldest first."""
+    return tuple(row for row in BASELINES if row.commit is not None)
+
+
+def named(name):
+    """The baseline called `name`, or None."""
+    return next((row for row in BASELINES if row.name == name), None)
+
+
 def newest():
-    """The newest baseline: what a 'baseline' answer loads onto a board holding none."""
-    return BASELINES[-1]
+    """The newest baseline a commit builds: what a 'baseline' answer loads onto a board holding none."""
+    return buildable()[-1]
 
 
 def cached(row):
     """(path, image) of `row`'s build kept on this machine, or None where it was never built here."""
     from coaxial.devices.boot import image_of
+    if row.commit is None:
+        return None
     path = CACHE / row.commit / APP_ELF
     return (path, image_of(path)) if path.exists() else None

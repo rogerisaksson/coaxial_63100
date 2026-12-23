@@ -4,8 +4,7 @@ import struct
 import zlib
 
 from coaxial.devices.boot import (BLANK_UNIT, CHUNK, HEADER, MAGIC, RECORD_MAX, RUN_BASE,
-                                  RUN_BYTES, SEAL_MAGIC, STATES, WORD, BootControl, Segment,
-                                  chunks_of)
+                                  RUN_BYTES, SEAL_MAGIC, STATES, WORD, BootControl, Segment)
 from coaxial.errors import CrcError, DeviceStateError, NoReplyError
 
 #: The stand-in's unique id, twelve bytes as the part's.
@@ -107,9 +106,12 @@ class SimulatedBoot(BootControl):
         self._state = 2
 
     def erase(self, type_, image):
+        self.offer(type_, len(image), zlib.crc32(image))
+
+    def offer(self, type_, size, crc):
         if type_ != self.type or self._state < 2:
             return
-        self.size, self.crc, self.chunks = len(image), zlib.crc32(image), len(chunks_of(image))
+        self.size, self.crc, self.chunks = size, crc, -(-size // CHUNK)
         self.first, self.record_bytes = None, bytearray()
         held_size = struct.unpack_from('<I', self.ram, HEADER + 4)[0]
         kept = self.valid() and held_size == self.size and self._image_crc() == self.crc
@@ -243,6 +245,10 @@ class _Blank(BootControl):
     def erase(self, type_, image):
         for node in self.nodes:
             node.erase(type_, image)
+
+    def offer(self, type_, size, crc):
+        for node in self.nodes:
+            node.offer(type_, size, crc)
 
     def chunk(self, index, data):
         for node in self.nodes:

@@ -10,10 +10,12 @@ the two images and names the three ways to state one. Nothing here waits on a pe
 """
 import os
 import sys
+import zlib
 from typing import NamedTuple
 
 from coaxial.comm.session import standing
 from coaxial.devices import baselines, boot as bootmod, images, loads
+from coaxial.comm.broker_client import UNNAMED, who
 from coaxial.errors import RigError
 
 YES, BASELINE, NO = 'yes', 'baseline', 'no'
@@ -65,25 +67,51 @@ class Offer(NamedTuple):
                 % (self.unit, self.where, images.line(self.board), images.line(self.host), self.verdict[1]))
 
 
-def _baseline_words(baseline):
+def _baseline_words(baseline, asked=False):
+    """What a baseline answer does, in words: `baseline` (how, row); `asked` where the answer named the row."""
     how, row = baseline
     named = '%s (firmware %s, protocol %d.%d)' % ((row.name, row.firmware) + tuple(row.proto))
+    if how == KEPT and row.commit is None:
+        return ('the board holds baseline %s - %s: program nothing, run in its terms'
+                % (named, baselines.IDENTITY_ONLY))
     if how == KEPT:
         return 'the board holds baseline %s: program nothing, run in its terms' % named
+    if row.commit is None:
+        return 'the board does not hold baseline %s, which is %s' % (named, baselines.IDENTITY_ONLY)
     if how == LOADED:
         return 'the board holds no supported baseline: load the newest, %s, read back, verify, run' % named
+    if asked:
+        return 'baseline %s is not built here: %s' % (named, BUILDS_BASELINE % row.name)
     return ('the board holds no supported baseline, and the newest, %s, is not built here: %s'
             % (named, BUILDS_BASELINE % row.name))
 
 
-def baseline_for(board):
+def baseline_for(board, want=None):
     """What a baseline answer does on a board running `board` (`images.Image`): (KEPT, its baseline) where the
-    board holds one this host speaks to, else (LOADED | UNBUILT, the newest)."""
+    board holds one this host speaks to - the one named `want`, where one was - else (LOADED | UNBUILT, the
+    one named, the newest a commit builds with none named)."""
     row = baselines.known(board.size, board.crc)
-    if row is not None and images.spoken(board.proto):
+    if row is not None and images.spoken(board.proto) and want in (None, row):
         return KEPT, row
-    newest = baselines.newest()
-    return (LOADED if baselines.cached(newest) else UNBUILT), newest
+    wanted = want or baselines.newest()
+    return (LOADED if baselines.cached(wanted) else UNBUILT), wanted
+
+
+def parsed(asked):
+    """(answer, the baseline it names or None) of a stated answer: one of ANSWERS, 'baseline:NAME', or a
+    `baselines.Baseline` row itself; (None, None) for none stated."""
+    if isinstance(asked, baselines.Baseline):
+        return BASELINE, asked
+    word = str(asked or '').strip()
+    answer, _, name = word.partition(':')
+    answer = answer.lower()
+    if not word:
+        return None, None
+    row = baselines.named(name) if name else None
+    if answer not in ANSWERS or (name and (answer != BASELINE or row is None)):
+        raise RigError('%r is no answer to the image question: %s, or baseline:NAME of %s'
+                       % (asked, ', '.join(ANSWERS), ', '.join(r.name for r in baselines.BASELINES)))
+    return answer, row
 
 
 def behind(path):
@@ -94,28 +122,39 @@ def behind(path):
 
 
 def _stated(rig, offer, live):
-    """The answer to `offer`: the rig's own word, its callable's, the environment's - or Unanswered. An
-    emulated node is this host's own to load: YES where nothing was stated and the board is not `live`."""
+    """(answer, the baseline it names or None) to `offer`: the rig's own word, its callable's, the
+    environment's - or Unanswered. An emulated node is this host's own to load: YES where nothing was stated
+    and the board is not `live`."""
     asked = rig.own_image
-    if callable(asked):
+    if callable(asked) and not isinstance(asked, baselines.Baseline):
         asked = asked(offer)
     elif asked is True:
-        asked = os.environ.get(ANSWER_ENV, '').strip().lower() or (None if live else YES)
-    if asked in ANSWERS:
-        return asked
-    if asked is None:
+        asked = os.environ.get(ANSWER_ENV, '') or (None if live else YES)
+    answer, want = parsed(asked)
+    if answer is None:
         raise Unanswered('%s\n  nobody is here to ask, and no answer was stated: %s=yes|baseline|no, '
-                         'Coaxial63100(own_image=\'yes\'|\'baseline\'|\'no\'), or the terminal\'s --image'
-                         % (offer.said(), ANSWER_ENV))
-    raise RigError('%r is no answer to the image question: %s' % (asked, ', '.join(ANSWERS)))
+                         'Coaxial63100(own_image=\'yes\'|\'baseline\'|\'no\'), or the terminal\'s --image; '
+                         'baseline:NAME names one of %s'
+                         % (offer.said(), ANSWER_ENV, ', '.join(row.name for row in baselines.BASELINES)))
+    return answer, want
 
 
 def _others(rig):
-    """How many other sessions share the board through a broker: 0 on a port of this process's own."""
-    clients = getattr(rig.board.transport, 'clients', None)
+    """The other sessions that share the board through a broker, each as it named itself (`broker_client.who`);
+    none on a port of this process's own."""
     if not rig.origin.label.endswith('- shared'):
-        return 0
-    return 1 if clients is None else max(0, clients() - 1)
+        return []
+    sessions = getattr(rig.board.transport, 'sessions', None)
+    clients = getattr(rig.board.transport, 'clients', None)
+    if sessions is not None:
+        named = list(sessions())
+    else:                                   # a transport that counts and names none; one that does neither
+        named = [UNNAMED] * (clients() if clients is not None else 2)
+    if who() in named:
+        named.remove(who())
+    else:
+        named = named[1:]                   # this session, told by a broker that names none
+    return named
 
 
 def _verified(rig, want, answer):
@@ -130,23 +169,76 @@ def _verified(rig, want, answer):
                           + (want.firmware,) + tuple(want.proto)))
 
 
+def _back(rig, was, why):
+    """The board put back on the image its store still holds, `was`, after a load that answered wrong
+    (`boot.restore`): a refusal saying `why` and which image runs now."""
+    try:
+        bootmod.restore(rig.board, (was.size, was.crc))
+        rig.board.probe()
+        back = 'the board is back on the image before (%d B, crc %08x), out of its store' % (was.size, was.crc)
+    except RigError as exc:
+        back = 'and the image before (%d B, crc %08x) could not be put back: %s' % (was.size, was.crc, exc)
+    return RigError('%s; nothing was written to the store, %s' % (why, back))
+
+
 def _load(rig, offer, answer, image, now):
-    """`image` onto the board through its bootloader (`boot.load`: the application polled until it names the
-    image's size and CRC), its versions read back, the load recorded."""
+    """`image` onto the board through its bootloader, the store written last: loaded into RAM alone and run
+    (`boot.load`: the application polled until it names the image's size and CRC), its versions read back -
+    and only then persisted, by a second pass that streams nothing. Until that pass the store holds the image
+    before: a load that answers wrong is undone out of it (`_back`), one that stops midway leaves its node
+    for the next open to put back (`boot.resumed`), and one that never answers leaves it there for a power
+    cycle. The load is recorded once the store holds it."""
     print('coaxial: unit %d runs image (%d B, crc %08x); loading %s (%d B, crc %08x) through the unit\'s '
           'bootloader' % (rig.unit, offer.board.size, offer.board.crc, now.name, now.size, now.crc),
           file=sys.stderr)
-    bootmod.load(rig.board, image)
-    _verified(rig, now, answer)
+    try:
+        bootmod.load(rig.board, image, persist=False)
+    except RigError as exc:
+        raise RigError('%s; the load stopped with nothing written to the store, which still holds the image '
+                       'before (%d B, crc %08x): the next open, or a reset, puts a node that waits in its '
+                       'bootloader back on it, and a power cycle one that answers nothing'
+                       % (exc, offer.board.size, offer.board.crc)) from exc
+    try:
+        _verified(rig, now, answer)
+    except RigError as exc:
+        raise _back(rig, offer.board, str(exc)) from exc
+    bootmod.load(rig.board, image, persist=True)
+    rig.board.probe()
     loads.told(rig.origin.port, rig.unit, answer, loads.BOOTLOADER, offer.board, now)
 
 
 def _refuse_shared(rig, offer):
     others = _others(rig)
     if others:
-        raise RigError('%s\n  and %d other session%s the board - close them, and the next open asks '
+        raise RigError('%s\n  and %d other session%s the board (%s) - close them, and the next open asks '
                        'again; nothing is loaded under a session that runs'
-                       % (offer.said(), others, ' shares' if others == 1 else 's share'))
+                       % (offer.said(), len(others), ' shares' if len(others) == 1 else 's share',
+                          '; '.join(others)))
+
+
+def for_blank(rig):
+    """(path, image, its identity, the answer, the baseline or None) a node blank in its bootloader is loaded
+    with: this checkout's build, or the baseline a stated answer names - the newest with none named. Nobody is
+    asked: a blank node holds nothing to lose. None where no image is at hand."""
+    asked = rig.own_image
+    answer, want = parsed(os.environ.get(ANSWER_ENV, '') if asked is True or callable(asked) else asked)
+    if answer == NO:
+        return None
+    if answer == BASELINE:
+        row = want or baselines.newest()
+        found = baselines.cached(row)
+        if found is None:
+            raise RigError(_baseline_words((UNBUILT, row), want is not None))
+        return found + (images.of_baseline(row, found[1]), BASELINE, row)
+    found = bootmod.host_image()
+    return None if found is None else found + (images.of_build(*found), YES, None)
+
+
+def _named(rig):
+    """The baseline the rig's stated answer names - its own word's or the environment's - or None: one named
+    is put on the board though the board runs this checkout's build."""
+    asked = os.environ.get(ANSWER_ENV, '') if rig.own_image is True else rig.own_image
+    return None if callable(asked) and not isinstance(asked, baselines.Baseline) else parsed(asked)[1]
 
 
 def own(rig):
@@ -161,21 +253,22 @@ def own(rig):
     if late:
         raise RigError('this checkout\'s build %s is behind its sources (%s), so it is not the latest: %s '
                        'builds it' % (path, late, BUILDS))
-    if bootmod.stale(rig.board, image) is None:
-        rig.image_loaded = (path, False)
+    running = rig.board.boot.state()['image']
+    if running == (0, 0) or (running == (len(image), zlib.crc32(image)) and _named(rig) is None):
+        rig.image_loaded = (path, False)    # a debugger's start, left alone; the build itself, nothing named
         return
     host, board = images.of_build(path, image), images.of_board(rig.board)
     offer = Offer(rig.unit, rig.origin.label, board, host, images.verdict(board, host), baseline_for(board))
-    answer = _stated(rig, offer, live)
+    answer, want = _stated(rig, offer, live)
     if answer == NO:
         raise Declined('unit %d keeps its image (%d B, crc %08x): the answer was no, the board is untouched'
                        % (rig.unit, board.size, board.crc))
-    how, row = offer.baseline
+    how, row = baseline_for(board, want)
     if answer == BASELINE and how == KEPT:
         rig.image_loaded, rig.baseline = (None, False), row
         return
     if answer == BASELINE and how == UNBUILT:
-        raise RigError(_baseline_words(offer.baseline))
+        raise RigError(_baseline_words((how, row), want is not None))
     _refuse_shared(rig, offer)
     if answer == YES:
         _load(rig, offer, answer, image, host)
@@ -183,7 +276,7 @@ def own(rig):
         return
     found = baselines.cached(row)
     if found is None:                       # gone since the offer was made
-        raise RigError(_baseline_words((UNBUILT, row)))
+        raise RigError(_baseline_words((UNBUILT, row), want is not None))
     kept, old = found
     _load(rig, offer, answer, old, images.of_baseline(row, old))
     rig.image_loaded, rig.baseline = (kept, True), row

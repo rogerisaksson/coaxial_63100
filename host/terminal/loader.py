@@ -1,5 +1,6 @@
 """The loader: reads pages/, lists them on the front page, preloads, and runs the pick in-process."""
 from coaxial.devices import owning
+from coaxial.errors import RigError
 from machine.rig import links
 from terminal.ui.screen import PORT
 import argparse
@@ -355,11 +356,16 @@ def _asked(argv):
                         help='Soft RT FuSta Ethernet host[:port]; default kept from last run or localhost')
     parser.add_argument('--frames', type=int, default=0,
                         help='draw this many and exit - the smoke')
-    parser.add_argument('--image', choices=owning.ANSWERS, default=None,
+    parser.add_argument('--image', default=None, metavar='ANSWER',
                         help='the answer where a board runs another image than this checkout\'s build, stated '
-                             'and not asked: yes loads the build, baseline runs a supported one, no leaves')
+                             'and not asked: yes loads the build, baseline runs a supported one (baseline:NAME '
+                             'that one, tools/target/baselines.py lists them), no leaves')
     args = parser.parse_args(argv)
     if args.image:
+        try:
+            owning.parsed(args.image)
+        except RigError as exc:
+            parser.error(str(exc))
         os.environ[owning.ANSWER_ENV] = args.image
     return args
 
