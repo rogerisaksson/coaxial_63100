@@ -57,8 +57,10 @@ ON_ARM: dict[str, tuple[str, str]] = {
     s.SETUP: ("two of setup's checks read every requirement as laid where the suite runs, and cadquery and mcp are laid "
               "on no arm64 Python there (.github/withheld.txt)",
               "those two distributions' wheels for win_arm64, their rows of .github/withheld.txt gone"),
-    s.VECTORIZED: ("Arm's GCC 17 builds no core for SVE2 there (\"sorry, unimplemented: stack probes for SVE "
-                   'frames\", wbc_gmo_touch.c), and the guard asks it for SVE2, its targets read by -fsyntax-only: '
-                   'the suite ends in vectorized.read (run 51302888991)',
-                   "the guard's targets asked as metal.builds asks, and the cores held as that machine builds them"),
+    s.VECTORIZED: ("three checks (run 51461988586): Arm's GCC 17 builds no SVE2 core there, so the guard reads the cores for "
+                   "NEON, and eight required kernels hold no vectorised loop for it (rs_strokes_emit, rs_fan_lit, "
+                   "rs_radar_p7_trail, wy_tile_box, wy_tile_box_ap, wy_gap_theirs, vs_vox_tally, vs_voxel_add); and "
+                   "GCC PR 54412's check counts x86's vector moves, none in an arm64 core",
+                   "those kernels made to vectorise for NEON, or the kernels a NEON core must vectorise settled; that "
+                   "check held to the x86 cores it is about"),
 }
