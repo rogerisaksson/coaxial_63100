@@ -11,6 +11,7 @@ from . import replies
 from . import tools as toolmod
 from .client import FAULTS
 from .sandbox import clip
+from coaxial.comm.wire import printable as shown
 from coaxial.errors import LINK_FAULTS, RigError
 from coaxial.simulated import bus_nodes
 from coaxial_ollama.words import BLANK_LINE, board_switch
@@ -521,8 +522,9 @@ class ChatTurn:
             lead = '\n'
         self._traced = True
         # English stays in the result the model reads, the log keeps and the
-        # MCP server serves; the screen gets the operator's language.
-        lines = (language.localise(str(result), self.screen_language())
+        # MCP server serves; the screen gets the operator's language, and
+        # what model-written code printed shown, never acted on.
+        lines = (shown(language.localise(str(result), self.screen_language()))
                  .splitlines() or [''])
         with self.print_lock:
             if lead:

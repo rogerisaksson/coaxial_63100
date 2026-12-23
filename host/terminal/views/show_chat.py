@@ -23,6 +23,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from coaxial.comm.session import Origin
+from coaxial.comm.wire import printable
 from coaxial_mcp.schema import TOOLS, unasked
 from coaxial_ollama import cli, language, pull as pulling
 from coaxial_ollama.client import OllamaError
@@ -75,8 +76,9 @@ class Script:
         self.pin = None
 
     def say(self, style, text):
+        # A model's answer and its tools' output: their controls shown, never acted on (`wire.printable`).
         with self.lock:
-            for line in str(text).split('\n'):
+            for line in printable(text).split('\n'):
                 self.rows.append((style, line))
             excess = len(self.rows) - self.MAX_ROWS
             if excess > 0:

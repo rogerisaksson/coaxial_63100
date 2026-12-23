@@ -12,6 +12,7 @@ from .iolog import IOLog
 from .sandbox import Scope, Shell, clip, clip_ends
 from .tools import Toolbox
 from coaxial.comm import session as sessionmod
+from coaxial.comm.wire import printable as shown
 from coaxial.errors import RigError
 from coaxial.simulated import SimulatedSession
 from coaxial_mcp import detail, render
@@ -290,10 +291,10 @@ def _turn(chat, face, line):
             chat.toolbox.asked = line
             # No note when the lock moves.
             done = chat.ask(line)
-        # Stop ticking before the answer prints, not after.
+        # Stop ticking before the answer prints, not after: a model's words, their controls shown, not acted on.
         stopped = True
         face.stop(chat.link_ok)
-        print(done, file=face.out)
+        print(shown(done), file=face.out)
     except SystemExit:
         stopped = True
         face.stop(chat.link_ok)

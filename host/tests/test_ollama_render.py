@@ -212,10 +212,47 @@ def test_screen(report):
                  piped.encoding)
 
 
+def test_controls_shown(report):
+    """What reaches the operator's screen from outside - a board's string, a model's answer, what its code
+    printed - carries nothing a terminal acts on: an escape there retitled, cleared or repainted the screen,
+    a 'stage disarmed' drawn over an armed stage. Each control is shown as U+FFFD, the lines kept."""
+    from types import SimpleNamespace
+    from coaxial.comm.wire import Reader, printable
+    from coaxial_ollama import cli, debug
+    from terminal.views.show_chat import Script
+    esc, bel, csi = chr(27), chr(7), chr(0x9B)
+
+    def controls(text):
+        return [c for c in text if (ord(c) < 32 and c not in '\t\n') or 127 <= ord(c) < 160]
+
+    raw = ('knee' + esc + ']0;STAGE DISARMED' + bel + esc + '[2J').encode('ascii')
+    name = Reader(bytes([len(raw)]) + raw).string()
+    report.check("a board's string read with no control in it", not controls(name) and name.startswith('knee'),
+                 ascii(name))
+    said = printable('line one\r\nline' + chr(9) + 'two ' + esc + '[31m' + csi + '2J')
+    report.check("a model's answer shown with its lines and tabs and no control",
+                 said.split('\n')[0] == 'line one' and chr(9) in said and not controls(said), ascii(said))
+    script = Script()
+    script.say('name', 'answer ' + esc + ']52;c;cGF5bG9hZA==' + bel)
+    report.check('the chat page shows no control', not controls(''.join(t for _s, t in script.rows)),
+                 ascii(script.rows))
+    out = io.StringIO()
+    talk = debug.Chat(ScriptedModel([]), toolmod.Toolbox(SimulatedSession(), scope=Scope()), out=out)
+    talk._trace('printed ' + esc + '[2J by model code')
+    face = SimpleNamespace(out=io.StringIO(), stop=lambda ok: None)
+    asker = SimpleNamespace(link_ok=True, history=[], toolbox=SimpleNamespace(), command=lambda line: None,
+                            ask=lambda line: 'done ' + esc + '[2J')
+    cli._turn(asker, face, 'a question')
+    report.check('a traced result and the printed answer carry no control',
+                 not controls(out.getvalue()) and not controls(face.out.getvalue())
+                 and 'done' in face.out.getvalue(), ascii(out.getvalue() + face.out.getvalue()))
+
+
 ROSTER = (
     (test_reading_block, ('render',)),
     (test_map_sections, ('render', 'board')),
     (test_screen, ('render', 'link')),
+    (test_controls_shown, ('render',)),
 )
 
 

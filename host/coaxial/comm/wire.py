@@ -17,6 +17,21 @@ NANO = 1_000_000_000
 Q16 = 1 << 16
 #: A fraction in one byte, 255 being all of it.
 BYTE_FRACTION = 255
+#: What a terminal acts on rather than shows - C0 but tab and newline, DEL, C1 -, each shown as U+FFFD
+#: (`printable`): an escape in a board's string or a model's answer retitled, cleared or repainted the
+#: operator's screen, a 'stage disarmed' drawn over an armed one.
+_SHOWN = dict.fromkeys([*range(0, 9), *range(11, 32), 127, *range(128, 160)], 0xFFFD)
+#: A name's: a newline and a tab too.
+_NAMED = {**_SHOWN, 9: 0xFFFD, 10: 0xFFFD}
+
+
+def printable(text, lines=True):
+    """`text` from outside - a board's, a model's, a recording's - with nothing in it a terminal acts on
+    (_SHOWN): its lines and tabs kept where `lines`, a CR LF a newline; a name's (`lines` False) on one line."""
+    text = str(text)
+    if not lines:
+        return text.translate(_NAMED)
+    return text.replace('\r\n', '\n').translate(_SHOWN)
 
 
 def centi(value):
@@ -148,8 +163,9 @@ class Reader:
         return bits(self.u8(), names)
 
     def string(self):
-        """One length byte, then that many ASCII characters. Never terminated."""
-        return self.take(self.u8()).decode('ascii', 'replace')
+        """One length byte, then that many ASCII characters. Never terminated. A control among them is
+        shown, never acted on (`printable`): the board's words reach the operator's screen."""
+        return printable(self.take(self.u8()).decode('ascii', 'replace'), lines=False)
 
     @property
     def remaining(self):

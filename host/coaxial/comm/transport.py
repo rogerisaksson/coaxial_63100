@@ -12,6 +12,7 @@ import serial
 from machine.rig.rtu import crc16
 from coaxial.comm.hostclock import HostClock
 from coaxial.comm.protocol import BROADCAST, MAX_PAYLOAD, request_length
+from coaxial.comm.wire import printable
 from coaxial.errors import ConnectError, CrcError, FrameError, ModbusException, NoReplyError
 
 #: A frame's fixed bytes around the payload: the unit id and function
@@ -234,7 +235,8 @@ class Transport:
                     return
 
     def read_text(self, seconds=1.0):
-        """Collect whatever the console prints. For banners and diagnostics."""
+        """Collect whatever the console prints, its controls shown, never acted on (`wire.printable`). For
+        banners and diagnostics."""
         deadline = time.time() + seconds * self._time_scale
         chunks = []
         with self._link_errors('reading the console'):
@@ -242,7 +244,7 @@ class Transport:
                 data = self.serial.read(256)
                 if data:
                     chunks.append(data)
-        return b''.join(chunks).decode('ascii', 'replace')
+        return printable(b''.join(chunks).decode('ascii', 'replace'))
 
     # -- framing -----------------------------------------------------------
 
