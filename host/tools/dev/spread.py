@@ -54,7 +54,7 @@ PLATFORMS = {
                     "there, in 0.7 s on Mesa's on x86-64 Linux"),
     AGAIN: Platform('ubuntu-latest', X86, LINUX, 30.0, 4, 1.9, None, machine_detector.TABLES[machine_detector.X86]),
     WINDOWS: Platform('windows-latest', X86, WINDOWS, 200.0, 4, 1.55, None, machine_detector.TABLES[machine_detector.WIN]),
-    WINARM: Platform('windows-11-arm', ARM, WINDOWS, 150.0, 4, 2.4, 1, machine_detector.TABLES[machine_detector.WINARM])}
+    WINARM: Platform('windows-11-arm', ARM, WINDOWS, 150.0, 4, 2.4, None, machine_detector.TABLES[machine_detector.WINARM])}
 #: The stops of a tour: a platform as often as its machines can take of the work, an odd number, so that a suite comes
 #: back to a stop on the other Python. macOS has one machine: the Mac a run asks for first is the one it then needs
 #: (tools/dev/given.py), where a second got none a quarter of an hour on. Of 3 processors at the slowest pace seen, it
@@ -78,7 +78,8 @@ PARITY = (AERO_CORE, BORNE, COMPILED, MPPI_CORE, NATIVE, QP, QUICK, REGISTRY, SE
           WBC_CORE, WEAR)
 FIXED = (ARM64, AGAIN)
 #: The platforms that run what they hold of the suites every run, no stop of a tour theirs: arm64 Windows, where
-#: half hold yet (`tools.dev.spread_left_windows`) - one machine's work, each run on the Python of its turn.
+#: half hold yet (`tools.dev.spread_left_windows`) - in as many machines as its table's work there asks of the run's,
+#: as any platform's (`machines`), each run on the Python of its turn.
 EACH = (WINARM,)
 #: Where a suite makes a stop of TURNS on a platform it does not hold on yet.
 ALSO = AGAIN
