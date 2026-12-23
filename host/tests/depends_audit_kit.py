@@ -4,12 +4,33 @@ import sys
 import tempfile
 import time
 
+from tools.dev.job_limit import bounded
+
 #: A drawing's worker spawned and failing at its import, in kernels of `machine_detector.work` timed in the check's own
 #: process, whose core the worker's start shares: 4.2 to 4.5 alone here, 14.1 to 20.7 with every hardware thread busy
 #: (a start's many wakeups each wait on a loaded scheduler; a kernel's one run does not); the most of them times the
 #: relay's margin on a suite's work (1.5, `runner`). A fixed 5 s failed once with the desk loaded by seven agents;
-#: `machine_detector.paced` read a baton on an idle core of its own beside a relay, too short again.
+#: `machine_detector.paced` read a baton on an idle core of its own beside a relay, too short again. By hand; in a
+#: relay's job what is left of its limit (`job_limit.bounded`).
 FAILED_START_KERNELS = 20.7 * 1.5
+#: A killed planner's process and its word of the crash, waited for, s by hand (`job_limit.bounded`).
+KILLED_S, CRASH_TOLD_S = 2.0, 3.0
+
+
+def _polls(call):
+    """(`call()`, the times it slept - `time.sleep`, its polls -) as the interpreter's profile tells its calls."""
+    slept = []
+
+    def heard(_frame, event, arg):
+        if event == 'c_call' and arg is time.sleep:
+            slept.append(arg)
+
+    was = sys.getprofile()
+    sys.setprofile(heard)
+    try:
+        return call(), len(slept)
+    finally:
+        sys.setprofile(was)
 
 
 def test_core_audit_leaks_deadlocks_and_regressor(report):
@@ -54,15 +75,14 @@ def test_core_audit_leaks_deadlocks_and_regressor(report):
     report.check('orders.grouped handles 0-size contracted arrays without reshape ValueError',
                  z_out.shape == (4, 0, 10) and z_out.size == 0, z_out.shape)
 
-    # 3. build.claimed recovers immediately from a stale same-PID marker (no self-deadlock spin).
+    # 3. build.claimed recovers immediately from a stale same-PID marker (no self-deadlock spin): at its next look, a
+    #    poll at the most - its own clock, the polls it sleeps (`_polls`).
     with tempfile.TemporaryDirectory() as top:
         fake_lib = os.path.join(top, 'stale_probe.dll')
         marker = fake_lib + '.building'
         with open(marker, 'w', encoding='utf-8') as f:
             f.write('%d@%s' % (os.getpid(), platform.node()))
-        t0 = time.monotonic()
-        got_claim = build.claimed(fake_lib)
-        elapsed = time.monotonic() - t0
+        got_claim, polls = _polls(lambda: build.claimed(fake_lib))
         try:
             with build.ACTIVE_LOCK:
                 in_active = marker in build.ACTIVE_MARKERS
@@ -71,7 +91,7 @@ def test_core_audit_leaks_deadlocks_and_regressor(report):
             with build.ACTIVE_LOCK:
                 build.ACTIVE_MARKERS.pop(marker, None)
     report.check('build.claimed clears stale same-PID marker without self-deadlock',
-                 got_claim and in_active and elapsed < 2.0, (got_claim, in_active, round(elapsed, 3)))
+                 got_claim and in_active and polls <= 1, (got_claim, in_active, '%d polls' % polls))
 
     # 4. warmup.close_proc and early _stop_procs close stdout pipe without ResourceWarning; compiling.stop is safe.
     with warnings.catch_warnings(record=True) as caught:
@@ -158,7 +178,8 @@ def test_round2_audit_c11_bounds_comm_and_cleanup(report):
     bad_pair = ('terminal.ui._nonexistent_audit_mod', 'render')
     kernel_s = machine_detector.work()        # a kernel in this process, as loaded now
     ahead.keep(*bad_pair)
-    deadline = time.monotonic() + FAILED_START_KERNELS * kernel_s
+    wait_s = bounded(FAILED_START_KERNELS * kernel_s)
+    deadline = time.monotonic() + wait_s
     warm_res = False
     still_kept = True
     while time.monotonic() < deadline:
@@ -170,7 +191,7 @@ def test_round2_audit_c11_bounds_comm_and_cleanup(report):
         time.sleep(0.05)
     ahead.let_go_except(None)
     report.check('ahead.is_warm catches background worker failure without raising and evicts dead worker',
-                 not warm_res and not still_kept, (warm_res, still_kept))
+                 not warm_res and not still_kept, (warm_res, still_kept, 'waited for %.0f s at the most' % wait_s))
 
 
 def test_round3_audit_c11_ipc_caches_and_nan(report):
@@ -232,9 +253,9 @@ def test_round3_audit_c11_ipc_caches_and_nan(report):
     pl.start()
     assert pl._aside.process is not None
     pl._aside.process.kill()
-    pl._aside.process.wait(timeout=2.0)
+    pl._aside.process.wait(timeout=bounded(KILLED_S))
     crashed_cleanly = False
-    deadline = time.monotonic() + 3.0
+    deadline = time.monotonic() + bounded(CRASH_TOLD_S)
     while time.monotonic() < deadline and pl._told_q.empty():
         time.sleep(0.02)
     pl.asked_at, pl._wait = 0.0, 0.0
