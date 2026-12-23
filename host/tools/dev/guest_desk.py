@@ -14,11 +14,13 @@ gone at that VM's restart) -, and guest.py refuses where it is not; an emulated 
 processors are booked in the machine's ledger as a relay's container's are, with the commit a relay keeps while the
 engine's machine grows - a guest that must wait its turn says what for -; the guest's memory is the engine's, and the
 guest is not begun till the engine's machine can give it and keep what it keeps free beside the relay's containers:
-what that machine holds already is not asked of the desk again. One guest of a name at a time: the container bears the name, and the labels by which the ledger removes one whose desk process is
-gone. What is fetched, an installer's machine and what a run built are kept in the engine's volume KEPT (--kept,
---built there), by which the next run fetches, lays and compiles nothing; --forget removes it. The tree's submodules
-are told to the guest as its index holds them (LINKS): a worktree's git folder is not in the tree that is mounted.
-The engine stays in its Linux mode: Windows is QEMU's guest here, never a container of the engine's.
+what that machine holds already is not asked of the desk again, and no processor is booked while that room is waited
+for. One guest of a name at a time: the container bears the name, and the labels by which the ledger removes one
+whose desk process is gone. What is fetched, an installer's machine and what a run built are kept in the engine's
+volume KEPT (--kept, --built there), by which the next run fetches, lays and compiles nothing; --forget removes it.
+The tree's submodules are told to the guest as its index holds them (LINKS): a worktree's git folder is not in the
+tree that is mounted. The engine stays in its Linux mode: Windows is QEMU's guest here, never a container of the
+engine's.
 """
 import os
 import subprocess

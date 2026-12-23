@@ -15,14 +15,15 @@ and reached. An image its project made ready is the guest's disk as it comes, gr
 cloud-init disc who signs in (this run's key). An installer's image lays the machine first, unattended, by an answer
 file on a seed disc (tools/dev/guest_windows.py); that machine is kept under --kept by all that defines it, laid anew
 past an evaluation's days, and a run boots a leaf of it that is thrown away. What is fetched is kept there too and
-held to its sum each time it is used (tools/dev/guest_kept.py). A guest of the machine's own processor runs on the machine's
-virtualisation, KVM, at about the machine's pace, and is refused where there is none: GitHub's arm64 runners show no
-/dev/kvm (ubuntu-24.04-arm, asked there). A row that says so is emulated instead, on any machine and many times
-slower (PACE): smoke and a trace alone. The tree goes in as it stands and the row's run is run in it
+held to its sum each time it is used (tools/dev/guest_kept.py). A guest of the machine's own processor runs on the
+machine's virtualisation, KVM, at about the machine's pace, and is refused where there is none: GitHub's arm64
+runners show no /dev/kvm (ubuntu-24.04-arm, asked there). A row that says so is emulated instead, on any machine
+and many times slower (PACE): smoke and a trace alone. The tree goes in as it stands and the row's run is run in it
 (tools/dev/guest_ways.py): what a person's machine has before the clone, then tools/dev/fresh.py from the install
-page to the front page. Each wait ends, and says which it was. The guest's console, its screen where an installer
-lays it, and the run's logs are kept in --logs. Standard library alone; QEMU, its disk tool, a seed's writer and ssh
-are the machine's, by its own manager (--needs: tools/setup/system.py GUEST, EMULATED).
+page to the front page, and on Windows one part of the gate's rows. Each wait ends, and says which it was. The
+guest's console, its installer's apart, its screen where an installer lays it, and the run's logs are kept in
+--logs. Standard library alone; QEMU, its disk tool, a seed's writer and ssh are the machine's, by its own manager
+(--needs: tools/setup/system.py GUEST, UEFI, EMULATED).
 
 A machine that setup laid whole is kept (--keep: the guest shut down, its disk and its key in a folder, a leaf made
 whole of the machine it stood on) for the runs that only need it ready - a workflow's cache holds the folder, keyed
