@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 
+from machine.body import stamped
 from tools import REPO
 from tools.dev import atlas_calls, host_map, target_map
 from tools.dev.readme import LAID
@@ -83,9 +84,10 @@ COMMAND = re.compile(r'^\s*#\s*define\s+CMD_(\w+)\s+(0x[0-9A-Fa-f]+|\d+)', re.M)
 DEF = re.compile(r'^\((def[\w-]*)\s+\(?([^\s()]+)', re.M)
 LEAD = re.compile(r'^\s*(?:#+|//+|;+|\*+|/\*+)\s?(.*?)\s*(?:\*/)?$')
 #: Where a build keeps what it read off each file (git leaves build/ out), and a file's rows as kept: its
-#: stamp (size, time) when read, its brief, its symbols, a module's import statements and top-level
-#: numbers, the file names it says, the headers it includes, a header's command numbers, a C file's wire
-#: rows, what a module's defs name (atlas_calls) - None where its kind has none.
+#: stamp when read (size, time, its digest while those cannot vouch: `stamped.signed`), its brief, its
+#: symbols, a module's import statements and top-level numbers, the file names it says, the headers it
+#: includes, a header's command numbers, a C file's wire rows, what a module's defs name (atlas_calls) -
+#: None where its kind has none.
 CACHE = os.path.join(REPO, 'build', 'atlas.cache')
 STAMP, BRIEF, DEFS, IMPORTS, NUMBERS, NAMES, INCLUDES, COMMANDS, CODES, CALLS = range(10)
 
@@ -373,12 +375,12 @@ def _wire(atlas, files):
 
 
 def _stamp(path):
-    """A file's size and time as it stands; None where there is none to read."""
+    """A file's size and time as it stands, its bytes' digest too while those cannot vouch for them
+    (`stamped.signed`); None where there is none to read."""
     try:
-        st = os.stat(os.path.join(REPO, path))
+        return stamped.signed(os.path.join(REPO, path))
     except OSError:
         return None
-    return st.st_size, st.st_mtime_ns
 
 
 def _code():

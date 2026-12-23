@@ -25,7 +25,6 @@ import pickle
 import struct
 import sys
 import threading
-import time
 import types
 
 import numpy as np
@@ -35,9 +34,8 @@ from tools.cores import build
 
 #: Where held programs are kept between processes: a file a kind, beside the libraries they are built in.
 KEPT = os.path.join(build.OUT, 'kept')
-#: Persistent `(size, mtime_ns) -> sha1` cache for `stamp()`, with a 2 s racy-clean window for recent writes.
+#: Persistent `(size, mtime_ns) -> sha1` cache for `stamp()`: a file's kept once its stat vouched (`stamped.settled`).
 _DIGESTS_FILE = os.path.join(KEPT, 'digests.pkl')
-RACY_NS = 2_000_000_000
 #: The first of the frames' kernels and their binding, as all `raster_`'s after them: no law is generated of these.
 RASTER_C, RASTER_PY = 'raster.c', 'raster.py'
 _DIGESTS_LOADED = [False]
@@ -51,7 +49,7 @@ TORN = (OSError, EOFError, pickle.UnpicklingError, AttributeError, ImportError, 
 HELD: dict = {}
 #: The kinds whose kept file was read in this process.
 _READ: set = set()
-#: In-process content digests keyed by path -> ((size, mtime_ns), sha1_hex) so timestamp-only touches do not restamp.
+#: In-process content digests keyed by path -> (size, mtime_ns, sha1_hex) so timestamp-only touches do not restamp.
 _DIGESTS: dict = {}
 HELD_LOCK = threading.RLock()
 _STAMP_LOCK = threading.Lock()
@@ -168,10 +166,9 @@ def stamp():
     from machine.body import mechatronics
     with _STAMP_LOCK:
         _load_digests()
-        now_ns, dirty = time.time_ns(), [False]
-        out = hashlib.sha1()
+        dirty, out = [False], hashlib.sha1()
         for root in SOURCES:
-            _stamped(root, out, now_ns, dirty)
+            _stamped(root, out, dirty)
         if dirty[0]:
             _save_digests()
     mj = sys.modules.get('mujoco')
@@ -181,22 +178,23 @@ def stamp():
     return out.hexdigest()
 
 
-def _digested(e, now_ns, dirty):
-    """The file of the directory entry `e`'s size and digest, read anew - and `dirty` marked - where its size or its time
-    moved, read too where it was written within RACY_NS."""
+def _digested(e, dirty):
+    """The file of the directory entry `e`'s size and digest, read anew where its size or its time moved, kept - and
+    `dirty` marked - where its stat vouched for what it read (`stamped.settled`)."""
+    from machine.body import stamped
     st = e.stat(follow_symlinks=False)
-    stat_key = (st.st_size, st.st_mtime_ns)
     cached = _DIGESTS.get(e.path)
-    if cached is None or cached[0] != stat_key or now_ns - st.st_mtime_ns <= RACY_NS:
-        with open(e.path, 'rb') as f:
-            sha = hashlib.sha1(f.read()).hexdigest()
-        if cached is None or cached != (stat_key, sha):
-            dirty[0] = True
-        cached = _DIGESTS[e.path] = (stat_key, sha)
-    return st.st_size, cached[1]
+    if cached is not None and cached[:2] == (st.st_size, st.st_mtime_ns):
+        return cached[0], cached[2]
+    (st,), vouched = stamped.settled((e.path,), KEPT)
+    with open(e.path, 'rb') as f:
+        sha = hashlib.sha1(f.read()).hexdigest()
+    if vouched:
+        _DIGESTS[e.path], dirty[0] = (st.st_size, st.st_mtime_ns, sha), True
+    return st.st_size, sha
 
 
-def _stamped(at, out, now_ns, dirty):
+def _stamped(at, out, dirty):
     """Folder `at`'s sources stamped into `out` by their directory entries' own sizes and times - a stat of each
     path its own was 131 ms of the robot's laying."""
     try:
@@ -208,12 +206,12 @@ def _stamped(at, out, now_ns, dirty):
     for e in found:
         if e.is_dir(follow_symlinks=False):
             if e.name != '__pycache__':
-                _stamped(e.path, out, now_ns, dirty)
+                _stamped(e.path, out, dirty)
         elif e.name.endswith(('.py', '.lisp', '.c', '.h', '.toml')):
             # UX raster/CRT kernels never feed control-law C codegen, so edits there do not restamp laws.
             if is_cores and (e.name == RASTER_C or e.name == RASTER_PY or e.name.startswith('raster_')):
                 continue
-            out.update(('%s %d %s\n' % ((e.path[len(REPO):],) + _digested(e, now_ns, dirty))).encode())
+            out.update(('%s %d %s\n' % ((e.path[len(REPO):],) + _digested(e, dirty))).encode())
 
 
 def _file(part):
