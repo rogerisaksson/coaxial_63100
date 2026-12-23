@@ -1,7 +1,7 @@
 """The loader: reads pages/, lists them on the front page, preloads, and runs the pick in-process."""
 from coaxial.devices import owning
 from machine.rig import links
-from terminal.ui.screen import PORT
+from terminal.ui.screen import PORT, keep, said_again
 import argparse
 import ctypes
 import importlib
@@ -323,9 +323,10 @@ def run_page(page, name, args):
 
 def held(name, why):
     """The front page's answer (TO_MENU) once Enter is typed: page `name`'s failure and `why` said under the
-    page's lines."""
+    page's lines, and kept to be said again once the tube gives the shell's screen back (`screen.said_again`)."""
     from terminal.ui import asked
     print('\n  %s failed - %s' % (name, why))
+    keep(name, 'failed - %s' % why)
     asked.hold('  Enter for the front page ')
     return TO_MENU
 
@@ -489,11 +490,13 @@ def _run(args, state, interactive, tubed):
 
 
 def _left(args, tubed):
-    """The tube off, everything started beside the pages stopped."""
+    """The tube off and the red lines said under the tube said again on the shell's screen, below what the tube found
+    there; everything started beside the pages stopped."""
     if tubed:
         from terminal.ui import stage, tube
         tube.off(stage.last_rows(stage.stage()))
         stage.LAST[0] = None
+        said_again()
     from terminal import compiling, stand
     from terminal.ui import ahead, worlds
     ahead.let_go()

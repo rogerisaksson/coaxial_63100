@@ -15,7 +15,8 @@ stopped where a frame was written whole, that frame's own cells (`terminal.ui.tt
 and when the page has left on LEAVE. `judged` holds each against what a whole terminal shows - the alternate screen
 taken and given back, every cell the frame's (none stale, none erased in a ground the frame does not mean), every
 glyph the cells the page counts for it, Braille drawn, the window filled, the keys' and the mouse's modes given back,
-the shell's screen and its scrollback as the page found them - and tells the frames a second xterm.js got.
+the shell's screen and its scrollback as the page found them, a red line under them for each page told failed as it
+closed (CLOSED) - and tells the frames a second xterm.js got.
 """
 import argparse
 import contextlib
@@ -76,6 +77,9 @@ sys.exit(subprocess.call(sys.argv[1:]))
 ''' % (FOUND + PROMPT)
 #: The shell's program and the frames' cells (`tty_cells.Trace`), files in a folder of their own a run.
 SHELL_AT, CELLS_AT = 'shell.py', 'cells.bin'
+#: What every page's closing is told failed (`terminal.ui.screen.FAILED`): a red line kept under the tube and said
+#: under the shell's screen after Q, a page that closes failed by ESC each.
+CLOSED = 'judge: told failed as the page closed'
 #: Another page opened from the front page, by its key, and its band's words; the front page back on ESC (the kitty
 #: protocol's off Windows, whose keys come as its console's records) and its band's.
 SWITCH = (('a', 'SHAFT ANGLE'), ('\x1b' if WINDOWS else '\x1b[27u', 'COAXIAL 63100'))
@@ -246,7 +250,7 @@ def _looked(run, term, fed, seen, mark, cells, switch):
         run.drag(size)
         seen['framed'] = fed.frames(FRAMES, FRAMES_S) and seen['framed']
         seen[look], seen[look + ' held'] = _held(term, fed, cells)
-    seen['switched to'] = []
+    seen['switched to'], seen['closed'] = [], sum(key == SWITCH[1][0] for key, _band in switch)
     for look, (key, band) in zip(OPENED[-2:], switch):
         run.type(key)
         seen['switched to'].append((band, _banded(term, band, OPEN_S)))
@@ -270,10 +274,11 @@ def switched(words):
 
 def read(words, root, env=None, conpty=None, mark=OPEN):
     """What xterm.js saw of the program `words` run from `root` on a terminal of SIZE, opened from SHELL's screen:
-    {'runtime', 'shelled', 'found', 'opened', 'framed', 'fps', 'switched to', 'exit', 'begun', 'ended', 'left', each of
-    OPENED: its screen (`xterm_js.Xterm.seen`), and each with ' held': its frame's cells held against it
+    {'runtime', 'shelled', 'found', 'opened', 'framed', 'fps', 'switched to', 'closed', 'exit', 'begun', 'ended', 'left',
+    each of OPENED: its screen (`xterm_js.Xterm.seen`), and each with ' held': its frame's cells held against it
     (`xterm_js.Xterm.held`)}; None where no xterm.js is here (`xterm_js.runtime`). `mark`: the word that tells the page
-    open; `conpty`: `typed_at.Typed`'s."""
+    open; `conpty`: `typed_at.Typed`'s. Every page's closing told failed (CLOSED)."""
+    from terminal.ui import screen
     runtime = xterm_js.runtime()
     if runtime is None:
         return None
@@ -281,7 +286,8 @@ def read(words, root, env=None, conpty=None, mark=OPEN):
         shell, cells = os.path.join(kept, SHELL_AT), os.path.join(kept, CELLS_AT)
         with open(shell, 'w', encoding='utf-8', newline='\n') as f:
             f.write(SHELL)
-        env = dict(os.environ if env is None else env, **VSCODE, **({} if WINDOWS else NAMED), **{tty_cells.TRACE: cells})
+        env = dict(os.environ if env is None else env, **VSCODE, **({} if WINDOWS else NAMED),
+                   **{tty_cells.TRACE: cells, screen.FAILED: CLOSED})
         seen: dict = {'runtime': runtime.what}
         term = xterm_js.Xterm(SIZE, lambda reply: run.type(reply), runtime)
         run = Typed((sys.executable, '-X', 'utf8', shell, *words), root, SIZE, env, conpty=conpty)
@@ -326,20 +332,22 @@ def _whole(look, held):
     return faults
 
 
-def _found_again(found, left):
+def _found_again(found, left, closed):
     """What the normal screen after the page left holds against the one the page found: its lines - in the window and
-    its scrollback - and the cursor's place among them."""
+    its scrollback -, under them a red line for each of the `closed` pages told failed as it closed (CLOSED), and the
+    cursor's place below those."""
     was, now = found['normal'], left['normal']
+    kept, said = now['lines'][:len(was['lines'])], now['lines'][len(was['lines']):]
     faults = []
-    if now['lines'] != was['lines']:
-        first = next((k for k, (a, b) in enumerate(zip(now['lines'], was['lines'])) if a != b),
-                     min(len(now['lines']), len(was['lines'])))
-        shown = now['lines'][first] if first < len(now['lines']) else '(none)'
-        meant = was['lines'][first] if first < len(was['lines']) else '(none)'
+    if kept != was['lines']:
+        first = next((k for k, (a, b) in enumerate(zip(kept, was['lines'])) if a != b), len(kept))
+        shown = kept[first] if first < len(kept) else '(none)'
         faults.append('left: the normal screen not the one the page found: %d lines for %d, the first unlike at %d: '
-                      '%r for %r' % (len(now['lines']), len(was['lines']), first, shown[:60], meant[:60]))
-    return faults + ([] if now['cursor'] == was['cursor'] else [
-        'left: the cursor at %s, where the page found it at %s' % (now['cursor'], was['cursor'])])
+                      '%r for %r' % (len(kept), len(was['lines']), first, shown[:60], was['lines'][first][:60]))
+    faults += [] if len(said) == closed and all(CLOSED.partition(': ')[2] in line for line in said) else [
+        'left: %d lines said under the shell\'s for %d pages that closed failed: %r' % (len(said), closed, said[:3])]
+    cursor = [0, was['cursor'][1] + closed]
+    return faults + ([] if now['cursor'] == cursor else ['left: the cursor at %s, not %s' % (now['cursor'], cursor)])
 
 
 def _given_back(screen):
@@ -394,7 +402,8 @@ def judged(seen):
     """What `seen` (`read`) holds against the page: [] where xterm.js shows it whole."""
     if not seen['opened']:
         return ['the page never opened: ' + ' / '.join(line for line in seen.get('found', {}).get('lines', ()) if line.strip())[-400:]]
-    return _ran(seen) + _shown(seen) + _keyed(seen) + _given_back(seen['left']) + _found_again(seen['found'], seen['left'])
+    return (_ran(seen) + _shown(seen) + _keyed(seen) + _given_back(seen['left'])
+            + _found_again(seen['found'], seen['left'], seen['closed']))
 
 
 def main(argv=None):

@@ -193,6 +193,30 @@ def test_a_frame_after_a_print_is_sent_whole(report):
                  sent == [True, False, True, False], sent)
 
 
+def test_a_red_line_under_the_tube_is_said_after_it(report):
+    """A red line said while the tube holds the alternate screen - a page's closing told failed (`screen.FAILED`, as
+    the judge tells one) - is kept, not drawn there, where the front page would draw over the line; the line is said
+    once the tube gives the shell's screen back (`screen.said_again`, the loader's `_left`), and kept no more."""
+    from terminal.ui import screen, window
+    out, was = io.StringIO(), (window.HELD[0], screen.CHATTER, sys.stdout, os.environ.get(screen.FAILED))
+    try:
+        window.HELD[0], screen.CHATTER, sys.stdout = True, False, out
+        os.environ[screen.FAILED] = 'judge: told failed'
+        screen.closing([('rail', 'back as found')], False, 0)
+        under = out.getvalue()
+        window.HELD[0] = False
+        screen.said_again()
+        after = out.getvalue()
+    finally:
+        window.HELD[0], screen.CHATTER, sys.stdout = was[:3]
+        os.environ.pop(screen.FAILED)
+        if was[3] is not None:
+            os.environ[screen.FAILED] = was[3]
+    report.check('under the tube nothing drawn, the red line said after it, once',
+                 (under, after.split(), list(screen.KEPT)) == ('', ['fail', 'judge', 'FAILED:', 'told', 'failed'], []),
+                 (under, after))
+
+
 def test_a_frames_cells_are_kept_as_it_is_written(report):
     """A frame's cells (`tty_cells.model`): rich's own rendering of its rows' segments, each in its style from none,
     rows apart by CR LF; kept by the writer's trace before the frame's bytes go out, marked writing, and marked written
@@ -245,6 +269,7 @@ ROSTER = (
     test_the_front_page_is_left_whole,
     test_the_tube_holds_the_alternate_screen,
     test_a_frame_after_a_print_is_sent_whole,
+    test_a_red_line_under_the_tube_is_said_after_it,
     test_a_frames_cells_are_kept_as_it_is_written,
     test_xterm_js_shows_the_front_page_whole,
     test_the_protocol_reads_as_a_tty_types,

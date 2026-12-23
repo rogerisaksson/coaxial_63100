@@ -2,6 +2,7 @@
 
 Shared: the structure suite fails a definition that lives in two files.
 """
+import collections
 import faulthandler
 import os
 import re
@@ -524,9 +525,20 @@ class Freshness:
         return ('stale %.1f s' % still) if still >= self.STILL_S else 'live'
 
 
+#: The red lines said while the tube holds the alternate screen (`window.HELD`), the last KEPT_MOST: the front page
+#: drew over them, so each is said again on the shell's screen once the tube gives it back (`said_again`).
+KEPT_MOST = 64
+KEPT: collections.deque = collections.deque(maxlen=KEPT_MOST)
+#: A judge's (tools/dev/xterm_read.py): 'name: what', an item every view's closing tells failed (`closing`).
+FAILED = 'COAXIAL_CLOSING_FAILED'
+
+
 def say(state, text, detail=''):
-    """One preflight line, the shape board_chat.ps1 prints."""
+    """One preflight line, the shape board_chat.ps1 prints; a red one under the tube kept (KEPT)."""
     if not CHATTER and state in ('ok', 'wait'):
+        return
+    if state == 'fail' and window.HELD[0]:
+        keep(text, detail)
         return
     if not sys.stdout.isatty():
         # Same rule the views follow: colour at the edge, and a pipe is not
@@ -566,12 +578,25 @@ def park(rows, console):
 
 
 def closing(done, console, drawn):
-    """List what a view is putting back, under the frame it drew."""
+    """List what a view is putting back, under the frame it drew; FAILED's item beside it where a judge tells one."""
     park(drawn, console)
     say('wait', 'closing', 'putting back what this view changed')
-    for name, what in done:
+    who, _, told = os.environ.get(FAILED, '').partition(': ')
+    for name, what in list(done) + ([(who, 'FAILED: ' + told)] if told else []):
         failed = str(what).startswith('FAILED')
         say('fail' if failed else 'ok', name, what)
+
+
+def keep(text, detail=''):
+    """A red line kept (KEPT) where the tube holds the alternate screen, to be said once it gives the shell's back."""
+    if window.HELD[0]:
+        KEPT.append(('fail', text, detail))
+
+
+def said_again():
+    """The red lines kept under the tube (KEPT) said, the screen given back."""
+    while KEPT:
+        say(*KEPT.popleft())
 
 
 def clear(console):
