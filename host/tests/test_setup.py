@@ -16,7 +16,8 @@ import sys
 import tempfile
 from contextlib import redirect_stdout
 
-from setup_fetch_kit import test_a_python_is_fetched_under_the_shells_own_panel, test_the_python_setup_fetches_is_one_ci_runs
+from setup_fetch_kit import (test_a_python_is_fetched_under_the_shells_own_panel, test_a_server_windows_has_not_met_is_asked_by_windows_first,
+                             test_the_python_setup_fetches_is_one_ci_runs)
 from setup_guest_kit import (test_a_guest_is_a_row_whole, test_a_guest_s_words_follow_its_row,
                              test_a_key_is_given_as_the_firmware_starts_a_disc, test_an_installer_is_answered_whole,
                              test_each_system_is_driven_its_own_way, test_the_desk_books_a_guest_and_runs_it_as_a_runner_does,
@@ -273,6 +274,7 @@ ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_r
           test_every_task_has_one_who_runs_it, test_what_a_task_laid_is_on_the_next_one_s_path, test_the_list_rolls_as_setup_says_it, test_programs_say_how_far_they_are,
           test_the_page_s_own_pictures, test_the_box_stands_in_the_middle, test_what_runs_at_once_is_seen_at_once,
           test_the_python_setup_fetches_is_one_ci_runs, test_a_python_is_fetched_under_the_shells_own_panel,
+          test_a_server_windows_has_not_met_is_asked_by_windows_first,
           test_the_page_answers_as_a_person_types, test_no_one_there_is_told_what_to_run,
           test_a_run_of_new_machines_takes_those_asked,
           test_a_guest_is_a_row_whole, test_a_guest_s_words_follow_its_row, test_a_key_is_given_as_the_firmware_starts_a_disc,

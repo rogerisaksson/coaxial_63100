@@ -5,16 +5,19 @@ import io
 import os
 import re
 import shutil
+import ssl
 import sys
 import tarfile
 import tempfile
 import threading
 import time
+import urllib.error
 
 from setup_page_kit import ANSWER_S, WINDOW
 from tools import REPO
 from tools.dev import pythons
 from tools.dev.typed_at import Typed
+from tools.setup import fetched
 
 #: The python the shells fetch where a test serves it: a script that runs whatever it is asked, and says it is there.
 STAND_IN = '#!/bin/sh\ncase "$*" in *page.py*) echo "STAGE TWO $*" ;; esac\nexit 0\n'
@@ -45,6 +48,20 @@ def test_the_python_setup_fetches_is_one_ci_runs(report):
         with open(os.path.join(REPO, path), encoding='utf-8') as f:
             text = f.read()
         report.check('%s reads it' % path, 'python.txt' in text and 'python-build-standalone' not in text)
+
+
+def test_a_server_windows_has_not_met_is_asked_by_windows_first(report):
+    """`fetched.unrooted`, `REACHES`: a certificate no authority of the store holds is a new Windows' fault alone -
+    Windows asks the address itself and the file is fetched then; any other fault is the fetch's own."""
+    refused = urllib.error.URLError(ssl.SSLCertVerificationError(1, 'unable to get local issuer certificate'))
+    report.check("on Windows a certificate held to no authority is the store's lack; on another system the server's",
+                 fetched.unrooted(refused, 'win32') and not fetched.unrooted(refused, 'linux'))
+    report.check('a server that does not answer, a disk that is full: no question of authorities',
+                 not fetched.unrooted(urllib.error.URLError(TimeoutError('timed out')), 'win32')
+                 and not fetched.unrooted(OSError('disk full'), 'win32'))
+    report.check("Windows is asked by its own program, a file's head wherever it is sent on to, nothing kept",
+                 fetched.REACHES[0] == 'curl.exe' and {'--head', '--location'} <= set(fetched.REACHES)
+                 and fetched.REACHES[-1] == os.devnull, fetched.REACHES)
 
 
 class _Served(http.server.BaseHTTPRequestHandler):
