@@ -1,0 +1,169 @@
+"""A Windows guest's seed: the answer file its installer lays the machine by, its first sign-in.
+
+    seeded = guest_windows.seed(kept, name, row, public, files)    # the disc tools/dev/guest.py lays the machine by
+    key = guest_windows.defined(name, row)                         # what a laid machine is kept under
+
+Microsoft makes no image that reads a cloud-init disc, so Windows is laid by its own installer, unattended: the
+installer finds ANSWERED at the root of a disc and by it wipes the disk, lays the edition EDITIONS names, signs the
+Administrator in and runs FIRST there once - the network card's driver from the drivers' disc, an ssh server (its own
+on a Server; OpenSSH's from the seed where the system has none), this run's key as an administrator's, the port open,
+the updates and the scanner that would take the machine's hours left off as on a runner, the evaluation activated -
+asked again while Windows' own activation is under way, its end told - and the ssh server last, so a guest that
+answers is whole. What it does is told at the guest's console. The
+Administrator's password is made anew for each machine laid and kept nowhere: the key signs in. Standard library alone.
+"""
+import hashlib
+import secrets
+
+from tools.dev import guest_qemu
+from tools.dev.guest_rows import ARM, X86
+
+#: The answer file as an installer looks for it at a disc's root, the first sign-in's script and the public key
+#: beside it; the seed's label.
+ANSWERED, FIRST, PUBLIC, LABEL = 'autounattend.xml', 'first.ps1', 'key.pub', 'seed'
+#: A guest by its name: which image of its installer's is laid, by its index there - the Server's Datacenter with the
+#: desktop, as a runner has; IoT Enterprise's one - and its network card's driver on the drivers' disc.
+EDITIONS = {'windows': (4, 'NetKVM\\2k25\\amd64'), 'windows-arm64': (1, 'NetKVM\\w11\\ARM64')}
+#: A processor as an answer file names it.
+ARCHITECTURES = {X86: 'amd64', ARM: 'arm64'}
+#: What Windows 11's installer is told not to ask of a machine: a virtual one has no TPM and no secure boot.
+SPARED = ('BypassTPMCheck', 'BypassSecureBootCheck', 'BypassRAMCheck')
+#: A sign-in each boot, for as long as a machine is kept; the characters a password must mix, before its random ones.
+SIGNS, MIXED = 9999, 'Aa1-'
+
+
+def _made(order, kind, megabytes=0):
+    """One partition made, the `order`-th: of `megabytes`, or the rest of the disk where 0."""
+    size = '<Size>%d</Size>' % megabytes if megabytes else '<Extend>true</Extend>'
+    return '<CreatePartition wcm:action="add"><Order>%d</Order><Type>%s</Type>%s</CreatePartition>' % (order, kind, size)
+
+
+def _formatted(order, partition, form, label, more=''):
+    """One partition formatted, the `order`-th change: `partition` as `form`, named `label`."""
+    return ('<ModifyPartition wcm:action="add"><Order>%d</Order><PartitionID>%d</PartitionID><Format>%s</Format>'
+            '<Label>%s</Label>%s</ModifyPartition>' % (order, partition, form, label, more))
+
+
+#: The disk as UEFI boots it, which both rows boot by (tools/dev/guest_qemu.py): the three partitions it asks for -
+#: its own, Microsoft's reserved one, Windows' -, how each is formatted, and the one Windows is laid on.
+MADE = _made(1, 'EFI', 260) + _made(2, 'MSR', 16) + _made(3, 'Primary')
+FORMATTED, WINDOWS = _formatted(1, 1, 'FAT32', 'System') + _formatted(2, 3, 'NTFS', 'Windows', '<Letter>C</Letter>'), 3
+#: One command the installer runs before it looks at the machine.
+RAN = '<RunSynchronousCommand wcm:action="add"><Order>%d</Order><Path>%s</Path></RunSynchronousCommand>'
+SPARES = 'reg add HKLM\\SYSTEM\\Setup\\LabConfig /v %s /t REG_DWORD /d 1 /f'
+#: The first sign-in's one command: the script, on whichever letter the seed's disc has.
+SIGNED = ('cmd /c "for %d in (C D E F G H I J) do if exist %d:\\{0} '
+          'powershell -NoProfile -ExecutionPolicy Bypass -File %d:\\{0}"').format(FIRST)
+#: The answer file: the installer's pass, the machine's, the first sign-in's.
+ANSWER = '''<?xml version="1.0" encoding="utf-8"?>
+<unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+<settings pass="windowsPE">
+<component name="Microsoft-Windows-International-Core-WinPE" {held}>
+<SetupUILanguage><UILanguage>en-US</UILanguage></SetupUILanguage>
+<InputLocale>en-US</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale>
+</component>
+<component name="Microsoft-Windows-Setup" {held}>
+<DynamicUpdate><Enable>false</Enable><WillShowUI>Never</WillShowUI></DynamicUpdate>
+<RunSynchronous>{spared}</RunSynchronous>
+<DiskConfiguration><WillShowUI>OnError</WillShowUI><Disk wcm:action="add"><DiskID>0</DiskID><WillWipeDisk>true</WillWipeDisk>
+<CreatePartitions>{made}</CreatePartitions><ModifyPartitions>{formatted}</ModifyPartitions></Disk></DiskConfiguration>
+<ImageInstall><OSImage><InstallFrom><MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>{index}</Value></MetaData></InstallFrom>
+<InstallTo><DiskID>0</DiskID><PartitionID>{partition}</PartitionID></InstallTo></OSImage></ImageInstall>
+<UserData><AcceptEula>true</AcceptEula></UserData>
+</component>
+</settings>
+<settings pass="specialize">
+<component name="Microsoft-Windows-Shell-Setup" {held}><ComputerName>guest</ComputerName><TimeZone>UTC</TimeZone></component>
+</settings>
+<settings pass="oobeSystem">
+<component name="Microsoft-Windows-International-Core" {held}>
+<InputLocale>en-US</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale>
+</component>
+<component name="Microsoft-Windows-Shell-Setup" {held}>
+<OOBE><HideEULAPage>true</HideEULAPage><HideLocalAccountScreen>true</HideLocalAccountScreen>
+<HideOEMRegistrationScreen>true</HideOEMRegistrationScreen><HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+<HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE><ProtectYourPC>3</ProtectYourPC></OOBE>
+<UserAccounts><AdministratorPassword><Value>{password}</Value><PlainText>true</PlainText></AdministratorPassword></UserAccounts>
+<AutoLogon><Enabled>true</Enabled><Username>{who}</Username><LogonCount>{signs}</LogonCount>
+<Password><Value>{password}</Value><PlainText>true</PlainText></Password></AutoLogon>
+<FirstLogonCommands><SynchronousCommand wcm:action="add"><Order>1</Order><CommandLine>{signed}</CommandLine>
+</SynchronousCommand></FirstLogonCommands>
+</component>
+</settings>
+</unattend>
+'''
+HELD = 'processorArchitecture="%s" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"'
+#: The first sign-in: each step told at the console, the ssh server started last.
+SCRIPT = r'''$ErrorActionPreference = 'Continue'
+$ProgressPreference = 'SilentlyContinue'
+function Say($words) {
+    try { $port = New-Object System.IO.Ports.SerialPort 'COM1'; $port.Open(); $port.WriteLine("guest: $words"); $port.Close() }
+    catch { $null = $_ }
+}
+Say 'first sign-in'
+foreach ($drive in (Get-PSDrive -PSProvider FileSystem)) {
+    $driver = Join-Path $drive.Root '%(driver)s\netkvm.inf'
+    if (Test-Path $driver) { pnputil /add-driver $driver /install | Out-Null; Say "network card's driver from $driver" }
+}
+if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) {
+    $packed = Get-ChildItem $PSScriptRoot -Filter 'OpenSSH-*.zip' | Select-Object -First 1
+    Expand-Archive $packed.FullName $env:ProgramFiles -Force
+    $laid = Get-ChildItem $env:ProgramFiles -Directory -Filter 'OpenSSH-*' | Select-Object -First 1
+    & (Join-Path $laid.FullName 'install-sshd.ps1') | Out-Null
+    Say "ssh server laid from $($packed.Name)"
+}
+New-Item -ItemType Directory -Force (Join-Path $env:ProgramData 'ssh') | Out-Null
+$keys = Join-Path $env:ProgramData 'ssh\administrators_authorized_keys'
+Copy-Item (Join-Path $PSScriptRoot '%(public)s') $keys -Force
+icacls $keys /inheritance:r /grant '*S-1-5-32-544:F' /grant '*S-1-5-18:F' | Out-Null
+netsh advfirewall firewall add rule name=sshd dir=in action=allow protocol=TCP localport=22 | Out-Null
+reg add 'HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' /v NoAutoUpdate /t REG_DWORD /d 1 /f | Out-Null
+reg add 'HKLM\SOFTWARE\Microsoft\ServerManager' /v DoNotOpenServerManagerAtLogon /t REG_DWORD /d 1 /f | Out-Null
+Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction SilentlyContinue
+Add-MpPreference -ExclusionPath "$env:SystemDrive\" -ErrorAction SilentlyContinue
+powercfg /hibernate off
+powercfg /change standby-timeout-ac 0
+powercfg /change monitor-timeout-ac 0
+for ($asked = 0; $asked -lt 30 -and -not (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue); $asked++) {
+    Start-Sleep -Seconds 2
+}
+$licence = ''
+for ($asked = 0; $asked -lt 6; $asked++) {
+    $licence = (cscript //nologo "$env:SystemRoot\System32\slmgr.vbs" /ato) -join ' '
+    if ($licence -notmatch 'Error') { break }
+    Start-Sleep -Seconds 15
+}
+Say "licence: $licence"
+Say ('licence: ' + ((cscript //nologo "$env:SystemRoot\System32\slmgr.vbs" /xpr) -join ' '))
+Set-Service sshd -StartupType Automatic
+Start-Service sshd
+Say 'ssh on'
+'''
+
+
+def answer(name, row, password):
+    """The answer file of the guest `name`, the row `row`: its Administrator signed in by `password`."""
+    index, _driver = EDITIONS[name]
+    spared = ''.join(RAN % (order, SPARES % what) for order, what in enumerate(SPARED, 1))
+    return ANSWER.format(held=HELD % ARCHITECTURES[row.machine], spared=spared, made=MADE, formatted=FORMATTED,
+                         index=index, partition=WINDOWS, who=row.who, password=password, signs=SIGNS, signed=SIGNED)
+
+
+def script(name):
+    """The first sign-in's script of the guest `name`."""
+    return SCRIPT % {'driver': EDITIONS[name][1], 'public': PUBLIC}
+
+
+def defined(name, row):
+    """What a laid machine of the guest `name` is kept under: a digest of all that lays it - its image and what is
+    fetched beside, its answer file but for the password, its first sign-in, its disk's size."""
+    said = (row.sha256, *(one.sha256 for one in row.beside), answer(name, row, ''), script(name), str(row.room_gb))
+    return hashlib.sha256('\n'.join(said).encode('utf-8')).hexdigest()
+
+
+def seed(kept, name, row, public, files=()):
+    """The seed disc in the folder `kept` by which the installer of the guest `name` lays its machine and the first
+    sign-in takes the key `public`, with the `files` its row puts there beside: its path."""
+    password = MIXED + secrets.token_urlsafe()
+    said = {ANSWERED: answer(name, row, password), FIRST: script(name), PUBLIC: public + '\n'}
+    return guest_qemu.disc(kept, LABEL, said, files)

@@ -83,8 +83,12 @@ OPENSSL = ('libssl.so.3', 'libssl.so.1.1')
 #: The compilers the host's C cores are built by, the first found taken (tools/cores/build.py).
 COMPILERS = ('gcc', 'clang', 'cc')
 #: What a guest runs on (tools/dev/guest.py), as a Linux runner's apt-get calls it and no more of it: QEMU for x86-64
-#: with its firmware, qemu-img, genisoimage for its seed. ssh and ssh-keygen are the runner's own.
+#: with its firmware, qemu-img, genisoimage for its seed. ssh and ssh-keygen are the runner's own. And what an emulated
+#: arm64 guest runs on, a desk's alone: qemu-system-aarch64, the network card's own ROM, which its package only
+#: recommends, and the UEFI firmware Windows boots by there; UEFI is x86-64's firmware where a guest asks for one.
 GUEST = ('--no-install-recommends', 'qemu-system-x86', 'qemu-utils', 'genisoimage')
+EMULATED = ('--no-install-recommends', 'qemu-system-arm', 'qemu-efi-aarch64', 'ipxe-qemu', 'qemu-utils', 'genisoimage')
+UEFI = ('ovmf',)
 
 
 def manager():
