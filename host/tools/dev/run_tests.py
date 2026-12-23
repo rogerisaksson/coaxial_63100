@@ -30,7 +30,7 @@ from tools.dev.runner import results
 from tools.dev.scope import plan, hold_model, release_model
 from tools.dev.suites import ALL_SUITES, ARITHMETIC, BENCHMARKS, DEFAULT_SUITES, NEEDS_BOARD, ROOT, SHARDED, STRUCTURES
 from tools.dev.suites_named import CONFORMANCE, LIVE_MODEL
-from tools.dev.suites_views import WARM_DRAWN
+from tools.dev.suites_views import DRAWING, WARM_DRAWN
 from tools.target import find_board
 
 
@@ -92,12 +92,12 @@ def asked_suites(args):
 
 def _drawn():
     """The coaxial build's mechanism (`coaxial.graphics.mecha_coax.meshes`) built once, its limbs side by side, and kept in `.cache` before
-    the suites that draw it run (`suites_views.DRAWN`): out of every suite's timeout, as a container's C is warmed."""
+    the suites that draw it run (`suites_views.DRAWN`): out of every suite's timeout, as a container pool's first baton
+    draws it (`linux_pool.Pool`)."""
     import subprocess
     import time
     started = time.monotonic()
-    code = 'from coaxial.graphics import head_coax; head_coax.warm_robot_meshes(head=False)'
-    run = subprocess.run([sys.executable, '-X', 'utf8', '-c', code], cwd=ROOT, capture_output=True, text=True,
+    run = subprocess.run([sys.executable, '-X', 'utf8', '-c', DRAWING], cwd=ROOT, capture_output=True, text=True,
                          env=dict(os.environ, PYTHONPATH=str(ROOT)), encoding='utf-8', errors='replace')
     print('relay: the robot drawn once in %.1f s%s' % (time.monotonic() - started, '' if run.returncode == 0 else
                                                        ', its fault: ' + run.stderr.strip()[-200:]), flush=True)
@@ -217,8 +217,10 @@ def _run_once(args, suites, tags, live_sections):
             run.take(name, result, ran_whole, tested)
         if pool is None:
             counts.record('suites', {n: sum(size) for n, size in run.sizes.items()})
-            counts.record('seconds', run.seconds)
-            counts.record('paces', dict.fromkeys(run.seconds, round(args.host['pace'], 3)))
+        # each whole suite's seconds and the pace they were run at, a container relay's in a record of its own
+        timed = None if pool is None else counts.CONTAINER
+        counts.record('seconds', run.seconds, timed)
+        counts.record('paces', dict.fromkeys(run.seconds, round(args.host['pace'], 3)), timed)
         run.total()
         kept = verified.stamped(args, getattr(args, 'tree_at', None), suites, run.sizes, run.crashed)
         if kept is not None:

@@ -374,16 +374,17 @@ def results(suites, args, tags, live_sections):
     none of its jobs ran - not left out: asked after a red one, three suites of seven went unsaid, the tally's
     skipped counting them by their last run's.
     """
-    known = counts.load()
-    # a suite's seconds as this host runs them: the tree's own record by the pace it was run at, the table's
-    # work where it has none, the heaviest known where neither tells (`machine_detector.expected`) - a number
-    # written in the tree was another host's; an instrumented run's its own record's alone, the table's work plain
-    took = machine_detector.expected(known.get('seconds') or {}, known.get('paces') or {}, args.host['pace'],
+    known, pool = counts.load(), getattr(args, 'container_pool', None)
+    # a suite's seconds as this host runs them: the tree's own record by the pace it was run at - a container
+    # relay's own (`counts.CONTAINER`) -, the table's work where it has none, the heaviest known where neither tells
+    # (`machine_detector.expected`) - a number written in the tree was another host's; an instrumented run's its own
+    # record's alone, the table's work plain
+    timed = known if pool is None else counts.load(counts.CONTAINER)
+    took = machine_detector.expected(timed.get('seconds') or {}, timed.get('paces') or {}, args.host['pace'],
                                      {} if counts.INSTRUMENTED else None, suites=suites)
     words = getattr(args, 'words', None) or {}
     plan = _planned(suites, args, tags, live_sections, took, words)
     queue, dirs = _queued(plan, known, took, args.jobs), _init_run_dirs()
-    pool = getattr(args, 'container_pool', None)
     if pool is not None:
         pool.expect(len(queue))
     # held here till the report is read: let go, the relay ends what still runs
