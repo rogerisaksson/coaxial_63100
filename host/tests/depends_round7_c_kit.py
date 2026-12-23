@@ -133,7 +133,7 @@ def _check_degauss_twin(report):
     from tools.cores import raster_retro
     name = "the degauss grid's Python twin is its C, bit for bit, over a sweep of its inputs"
     if raster_retro.crt_degauss_grid(8, 20, 0.0, 0.5, 0.5, 0.0, 0.5) is None:
-        report.check(name, True, 'no C compiler')
+        report.skip(name, 'no C compiler')
         return
     apart, cases = [], list(itertools.product(*SWEEP))
     for height, u, env, brownout, hum, hsync in cases:
@@ -148,7 +148,7 @@ def _check_clusters_held(report):
     from tools.cores import raster_tty
     scan = raster_tty.scan()
     if scan is None:
-        report.check('the scan holds each cluster while Python runs', True, 'no quick extension')
+        report.skip('the scan holds each cluster while Python runs', 'no quick extension')
         return
     lit = chr(0x2801)
     clusters, seen, gone = [(lit, 1), (lit, 1), (lit, 1), (lit, 1)], [], []
@@ -246,7 +246,7 @@ def _check_degauss_halves(report):
         c_grid = raster_retro.crt_degauss_grid(8, 20, 0.0, env, brownout, hum, 0.0)
         py_grid = crt_coil.grid_py(8, 20, 0.0, env, brownout, hum, 0.0)
         if c_grid is None:
-            report.check("the degauss grid's twin rounds a half as its C", True, 'no C compiler')
+            report.skip("the degauss grid's twin rounds a half as its C", 'no C compiler')
             return
         rows.append(((c_grid[0][0], c_grid[2][0]), (py_grid[0][0], py_grid[2][0]), (shift, chroma)))
     report.check("the degauss grid's Python twin rounds an exact half of a shear and a chroma as its C: away from 0",
@@ -381,7 +381,7 @@ def test_round7_c(report):
     _check_spans(report)
     _check_rest_laid(report)
     if build.find_cc() is None:
-        report.check('round-7 checks hold the C cores and their glue', True, 'no C compiler')
+        report.skip('round-7 checks hold the C cores and their glue', 'no C compiler')
         return
     q = quick.module()
     if q is not None:

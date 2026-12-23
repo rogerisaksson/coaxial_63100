@@ -99,7 +99,7 @@ def _held(report, label, table, key, got):
     """`got` ({name: digest}) held to `table`'s laid for `key`: each name its own check, or the class told."""
     laid = table.get(key)
     if laid is None:
-        report.check('%s: %s not laid yet, told' % (label, key), True, repr(got))
+        report.skip('%s: the draws as %s laid them' % (label, key), 'not laid yet: %r' % (got,))
         return
     for name, digest in got.items():
         report.check('%s: %s as %s laid it' % (label, name, key), laid.get(name) == digest, '%s, laid %s' % (digest, laid.get(name)))
@@ -254,7 +254,8 @@ def test_an_x86_is_held_to_the_desks_arithmetic(report):
     report.check("the machine `tools` reads as it loads is the one this Python is built for, asked of no service and "
                  'no child', arithmetic.machine() == _built(), (arithmetic.machine(), _built(), platform.machine()))
     if arithmetic.machine() not in arithmetic.X86:
-        report.check('not an x86-64 (%s): its own arithmetic, held to its class' % _class(), True)
+        report.skip("an x86-64's numpy paths and OpenBLAS kernels",
+                    'not an x86-64 (%s): its own arithmetic, held to its class' % _class())
         return
     wider = sorted(set(_targets().values()) & set(arithmetic.WIDER))
     report.check("an x86-64's numpy runs no path past X86_V3", not wider, 'wider paths %s, OpenBLAS %s' % (wider, _kernels()))
@@ -342,7 +343,7 @@ def main(argv=None):
     for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)
-    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
     return 1 if report.failed else 0
 
 

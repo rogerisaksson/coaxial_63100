@@ -335,7 +335,7 @@ def test_the_gynoid(report):
                  sum(ch not in ' ' for line in here for ch in line))
     found = card.adapter()
     if found is None:
-        report.check('gynoid: no card here - drawn by this process alone', True)
+        report.skip('gynoid: the card lights the cells the splat does', 'no card here - drawn by this process alone')
         return
     with gpu.LitRaster(found=found) as lr:
         there = gynoid.render(stride, 48, 22, colour=False, lit=lr)

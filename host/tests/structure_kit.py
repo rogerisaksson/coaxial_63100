@@ -45,7 +45,11 @@ NESTS = (ast.If, ast.For, ast.While, ast.With, ast.Try, ast.ExceptHandler)
 
 class Report:
     def __init__(self):
-        self.passed = self.failed = 0
+        self.passed = self.failed = self.skipped = 0
+
+    def skip(self, what, why):
+        self.skipped += 1
+        print('  SKIP  %-52s %s' % (what, why))
 
     def check(self, what, ok, detail=''):
         self.passed += bool(ok)

@@ -144,8 +144,8 @@ def test_a_batch_binds_its_jobs_each_to_a_core(report):
     if not (first and second):
         placed.free(held_first)
         placed.free(held_second)
-        report.check('a batch binds its jobs each to a core (this host tells none to bind, or none is free)', True,
-                     '%x %x' % (first, second))
+        report.skip('a batch binds its jobs each to a core', 'this host tells none to bind, or none is free: %x %x'
+                    % (first, second))
         return
     env = _env()
     said = []
@@ -230,8 +230,8 @@ def test_two_loops_take_each_a_cache_and_another_process_leaves_both(report):
     own, fast = placed.apart(found) if found else (0, 0)
     fits = [g for g in caches if (g & own) & ((g & own) - 1)]
     if len(fits) < 3:
-        report.check('its loops each take a cache of their own (this host tells fewer than three such)', True,
-                     '%d caches of two of the robot\'s cores' % len(fits))
+        report.skip('its loops each take a cache of their own', 'this host tells fewer than three such: %d caches '
+                    'of two of the robot\'s cores' % len(fits))
         return
     env = _env()
     alive = []
@@ -275,7 +275,7 @@ def test_a_relay_whose_console_is_gone_stops(report):
     (0xC0000142), 110 suites told red in 11 s (`census.console`; Windows' consoles alone)."""
     from tools.dev import census, focus
     if os.name != 'nt':
-        report.check("a relay whose console is gone stops (Windows' consoles alone)", True)
+        report.skip('a relay whose console is gone stops', "Windows' consoles alone")
         return
     import psutil
     proc = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', RELAY], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -311,7 +311,7 @@ def main(argv=None):
     for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)
-    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
     return 1 if report.failed else 0
 
 

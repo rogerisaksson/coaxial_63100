@@ -187,7 +187,7 @@ def _check_orphans_end(report):
                                                               else 'ended %.2f s after' % took))
     name = "a paced world left half a command by a killed parent ends at the pipe's end"
     if os.name == 'nt':
-        return report.check(name, True, 'POSIX only')
+        return report.skip(name, 'POSIX only')
     up, took = _orphaned(True)
     report.check(name, up and took is not None, 'came up %s, %s' % (up, 'still reading %.0f s after' % ORPHAN_S
                                                                     if took is None else 'ended %.2f s after' % took))
@@ -374,7 +374,7 @@ def _check_rcu_publish(report):
     from tools.cores import build as c_build
     name = "the tuner's table is published by the core's one call, its sequence stored last"
     if c_build.find_cc() is None:
-        return report.check(name, True, 'no C compiler here')
+        return report.skip(name, 'no C compiler here')
     link = rcu.Link.made((), cols=2, capacity=4)
     try:
         one = np.arange(6.0).reshape(3, 2).T

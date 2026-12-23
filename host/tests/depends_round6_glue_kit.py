@@ -292,7 +292,7 @@ def test_round6_glue(report):
     from tools.cores import quick
     q = quick.module()
     if q is None:
-        report.check('round-6 glue checks compare the quick extension against its reference', True, 'no C compiler')
+        report.skip('round-6 glue checks compare the quick extension against its reference', 'no C compiler')
         return
     _check_row(report, q)
     _check_misses(report, q)

@@ -41,7 +41,7 @@ def _check_a_file_reads_as_its_row(report, typed):
     version, table = typed.laid()
     read = typed.findings([path])
     if read is None or read.version != version:
-        report.check('a file reads as its row', True, 'another reader here (%s): the table is not held' % (
+        report.skip('a file reads as its row', 'another reader here (%s): the table is not held' % (
             read and read.version))
         return
     now = {r: n for (p, r), n in typed.counted(read.lines).items() if p == path}

@@ -159,7 +159,7 @@ def test_a_fist_said_to_a_point_gets_there(report):
                  out['stood'] and last < NEAR_M and out['tilt'] < TILT_DEG,
                  'drift %.1f mm, the most a clamp %.2f' % (out['drift_mm'], out['top']))
     if not laid_c:
-        report.check('and wbc_step.c on the way, where a host compiler builds it', True, 'no compiler here')
+        report.skip('and wbc_step.c on the way, where a host compiler builds it', 'no compiler here')
         return
     report.check('and wbc_step.c pulls the fist as the python does, %s at %d of the reach\'s passes'
                  % ('bit for bit' if laid_c['exact'] else 'within the last bits', tally[0]),

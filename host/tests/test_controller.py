@@ -370,7 +370,7 @@ def test_the_pictures_and_the_panel(report):
     report.check('the overview draws every part', all(p in diagram(loop, colour=False)
                                                      for p in loop.parts))
     if importlib.util.find_spec('ipywidgets') is None:
-        report.check('the panel (ipywidgets absent: skipped)', True)
+        report.skip('the panel', 'ipywidgets absent')
         return
     from machine.rig.panel import kinds, panel
     report.check('a part of your own is a kind the panel offers',
@@ -435,7 +435,7 @@ def main(argv=None):
     for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)
-    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
     return 1 if report.failed else 0
 
 
