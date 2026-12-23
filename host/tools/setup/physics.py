@@ -80,6 +80,13 @@ def here():
     return (sys.platform, platform.machine()) == INTEL_MAC or FREEBSD
 
 
+def builds():
+    """Whether this machine may build anything of MuJoCo's: its Python where no wheel is (`here`), or its library
+    where the wheel's is counted to fuse - any system of REPLACED, the count read only once the wheel is laid. What
+    setup brings the build's tools by, before either is known (tools/setup/system.py)."""
+    return here() or platform.system() in REPLACED
+
+
 def _sourced(scratch):
     """The release's source fetched into `scratch`, held to its digest and unpacked there: its folder."""
     unpacked(fetched(SOURCE, SOURCE_DIGEST, scratch), scratch)

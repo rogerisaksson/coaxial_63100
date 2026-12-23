@@ -67,7 +67,7 @@ NAMES = {
                'brew': ('--cask', 'docker-desktop')},
 }
 #: What the terminal runs on; what the firmware is built and emulated with; what the gate in containers takes.
-TERMINAL, FIRMWARE, GATE = (('venv', 'headers', 'tools', 'compiler', 'git', 'gl') + (('cmake',) if physics.here() else ())
+TERMINAL, FIRMWARE, GATE = (('venv', 'headers', 'tools', 'compiler', 'git', 'gl') + (('cmake',) if physics.builds() else ())
                             + (('ninja', 'windowed', 'sources') if FREEBSD else ()),
                             ('cmake', 'ninja', 'arm-none-eabi-gcc') + (() if FREEBSD else ('icu', 'openssl')),
                             ('docker',))

@@ -20,9 +20,10 @@ def test_mujocos_library_contracts_nothing(report):
     """`tools.setup.physics`: a fused multiply-add is counted in a library's own instructions - one where the compiler
     may contract, none where it is told UNCONTRACTED, the instruction there to be had -; this python's MuJoCo's
     library asks the rule nothing more: its wheel's with none in it, the build, or a system whose build is not laid
-    yet; and each that lays it (LAID_BY) does so by the one entry."""
+    yet; each that lays it (LAID_BY) does so by the one entry; and setup's own tier brings CMake wherever a library
+    may be built (`physics.builds`), the count unread till the wheel is laid."""
     from tools.cores import build
-    from tools.setup import physics
+    from tools.setup import physics, system
     counts = {}
     with tempfile.TemporaryDirectory() as top:
         source = os.path.join(top, 'fused.c')
@@ -44,6 +45,10 @@ def test_mujocos_library_contracts_nothing(report):
         with open(path, encoding='utf-8') as f:
             laid[name] = 'physics.uncontracted()' in f.read()
     report.check('each that lays it - %s - does so by the one entry' % ', '.join(LAID_BY), all(laid.values()), laid)
+    report.check("setup's own tier brings CMake wherever a library may be built, before its wheel is counted",
+                 ('cmake' in system.TERMINAL) == physics.builds()
+                 and physics.builds() == (physics.here() or platform.system() in physics.REPLACED),
+                 (physics.builds(), platform.system()))
     report.check('a build is kept by its source, its flags and its compiler: sixteen digits of them hashed',
                  len(physics.key()) == 16 and physics.kept('x').endswith(os.path.join(physics.FOLDER % physics.key(), 'x'))
                  and physics.RELEASE in physics.SOURCE and len(physics.SOURCE_DIGEST) == 64, physics.key())
