@@ -240,8 +240,10 @@ def test_a_run_of_new_machines_takes_those_asked(report):
                  tenth.due(None, []) == (True, 0) and tenth.due('2025-12-31T23:59:59Z', made) == (True, tenth.EVERY)
                  and tenth.due(made[-1], made) == (False, tenth.EVERY - 1) and tenth.due(made[0], made) == (False, 0),
                  tenth.due(made[-1], made))
-    report.check("the gate asks on a push to main, in a job that alone may; no push starts setup's own run",
-                 re.search(r"\n  tenth:\n    if: \$\{\{ github.event_name == 'push' && github.ref == 'refs/heads/main' \}\}\n"
+    report.check("the gate asks on a push to main, in a job that alone may, once its Mac is asked whatever the "
+                 "answer; no push starts setup's own run",
+                 re.search(r"\n  tenth:\n    if: \$\{\{ !cancelled\(\) && github.event_name == 'push' && "
+                           r"github.ref == 'refs/heads/main' \}\}\n    needs: mac\n"
                            r"(?:    .*\n)*?      actions: write\n(?:    .*\n)*?        run: python3 host/tools/dev/tenth.py\n", gate)
                  and starts is not None and re.findall(r'^  (\w+):', starts.group(1), re.M) == ['schedule', 'workflow_dispatch'],
                  starts and starts.group(1))
