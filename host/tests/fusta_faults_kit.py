@@ -78,7 +78,9 @@ def test_a_limb_left_without_frames_turns_its_drives_off(report):
     report.check('a limb framed once then left turns every drive off within its watchdog, and says why',
                  waited_ok and took is not None and log['offs'] == _N and log['writes'] == _N
                  and 'FuSa STO' in said and 'silent' in said,
-                 'boot gap held %s, off after %s s of %.1f, %r' % (waited_ok, took and round(took, 3), _WD_S, said))
+                 'boot gap held %s, off after %s s of %.1f, %d offs and %d writes of %d each in %d passes, %r'
+                 % (waited_ok, took and round(took, 3), _WD_S, log['offs'], log['writes'], _N, limb.fusa.rtu_frames,
+                    said))
 
 
 def test_a_flight_left_without_asks_turns_its_rotors_off(report):
@@ -99,8 +101,9 @@ def test_a_flight_left_without_asks_turns_its_rotors_off(report):
     report.check('a flight asked once then left turns every rotor off within its watchdog, and says why',
                  waited_ok and took is not None and log['offs'] == _N and log['ctrl_offs'] == _N
                  and 'FuSa STO' in said and 'silent' in said,
-                 'before the first ask held %s, off after %s s of %.1f, %r'
-                 % (waited_ok, took and round(took, 3), _WD_S, said))
+                 'before the first ask held %s, off after %s s of %.1f, %d drives and %d loops off of %d each in %d '
+                 'passes, %r' % (waited_ok, took and round(took, 3), _WD_S, log['offs'], log['ctrl_offs'], _N,
+                                 mirror.fusa.rtu_frames, said))
 
 
 def test_a_flight_whose_round_is_lost_turns_its_rotors_off(report):
@@ -119,7 +122,8 @@ def test_a_flight_whose_round_is_lost_turns_its_rotors_off(report):
     report.check('a flight whose round of writes is lost turns every rotor off, and says why',
                  took is not None and mirror.lost == _N and log['offs'] == _N and log['ctrl_offs'] == _N
                  and ('%d writes lost' % _N) in said,
-                 'lost %d, off after %s s, %r' % (mirror.lost, took and round(took, 3), said))
+                 'lost %d, %d drives and %d loops off of %d each, off after %s s, %r'
+                 % (mirror.lost, log['offs'], log['ctrl_offs'], _N, took and round(took, 3), said))
 
 
 class _Ending:
