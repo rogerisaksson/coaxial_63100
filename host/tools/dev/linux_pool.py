@@ -7,7 +7,7 @@ import tempfile
 import threading
 import time
 
-from tools.dev import arithmetic, bookings, engine_cache, ledger, linux, linux_cross, warned
+from tools.dev import arithmetic, bookings, engine_cache, ledger, linux, linux_cross, spread, warned
 from tools.dev.job_limit import LIMIT
 from tools.dev.suites_named import (AEROBAT, AERO_CORE, CI, CI_LEDGER, DEPENDS, HELICOPTER, LIBM, METACOMPILER_BUS,
                                     METACOMPILER_CRAFTS, METACOMPILER_JOINTS, METACOMPILER_SOLVER, MPPI_CORE,
@@ -72,11 +72,13 @@ def resolved(target=None, arch=None, isa=None, cpu=None):
 
 
 def environment(info, arch, isa, cpu, links='', float_cpus=False):
-    """Warm container job environment: relay defaults and x86-64 OpenBLAS Nehalem pinning."""
+    """Warm container job environment: relay defaults, x86-64 OpenBLAS Nehalem pinning, and the relay's word that the
+    eyes draw few frames where it holds one (`spread.FRAMES`)."""
     env = dict(linux.environment(info, arch, isa, cpu), CI='true',
                EDITABLE=info['editable'], DIRECTORY=info['directory'], GITLINKS=links,
                PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1', PYTHONFAULTHANDLER='1',
-               OPENBLAS_NUM_THREADS='1', COAXIAL_FALLBACK='simulated')
+               OPENBLAS_NUM_THREADS='1', COAXIAL_FALLBACK='simulated',
+               **{name: os.environ[name] for name in (spread.FRAMES,) if name in os.environ})
     if arch == next(iter(linux.ARCHS)):
         env.setdefault('OPENBLAS_CORETYPE', arithmetic.CORE)
     if float_cpus:

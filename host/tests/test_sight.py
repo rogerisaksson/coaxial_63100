@@ -16,8 +16,9 @@ from machine.eyes import voxels
 from machine import sown
 import sight_opengl_kit
 
-#: A look round is LOOKS looks, the robot's heading posed a turn about.
+#: A look round is LOOKS looks, the robot's heading posed a turn about; the look round after the bed is moved told.
 LOOKS = 25
+BED_MOVED = 'the bed moved and turned 0.5 rad is told within 0.3 m of its new place, its size and its turn'
 
 
 def _room():
@@ -77,7 +78,8 @@ def test_the_robots_map_is_the_room(report):
     """A look round, posed standing: nine in ten occupied cells within 0.15 m of a wall or a thing
     of the room, a way to the chair found clear of what the robot knows; its view for the page hulls what it
     told. What a thing is, the classifier's own (`test_the_robots_kinds_from_their_boxes`): held to the robot's
-    eyes' fragments the chair came and went with 0.05 px of its card's disparity against its CPU's."""
+    eyes' fragments the chair came and went with 0.05 px of its card's disparity against its CPU's. Where the eyes
+    draw few frames (`sight_opengl_kit.few_frames`) the bed's look round after it moved skipped."""
     from machine.world import room
     from machine.eyes import sight
     body, world = _room()
@@ -131,6 +133,8 @@ def test_the_robots_map_is_the_room(report):
         cells = inset.eyes(seen, 120, 40)
         report.check('the picture\'s cells fill its frame', len(cells) >= sight.VIEW[0] * sight.VIEW[1] // 2,
                      '%d cells' % len(cells))
+        if sight_opengl_kit.few_frames(report, BED_MOVED):
+            return
         moved, yaw = (-0.9, 1.2), 0.5
         bed = world.model.body('bed')
         bed.pos[:], bed.quat[:] = (moved[0], room.BED[1], moved[1]), (math.cos(yaw / 2.0), 0.0, math.sin(yaw / 2.0), 0.0)
@@ -138,7 +142,7 @@ def test_the_robots_map_is_the_room(report):
         _looked_round(world, eyes, keep)
         found = nearest(sight.told(keep), 'bed', moved)
         turn = None if found is None else abs(math.remainder(axis(found[1][2], found[1][3]) - axis((room.BED[0], 0.0, room.BED[2]), _turned(yaw)), math.pi))
-        report.check('the bed moved and turned 0.5 rad is told within 0.3 m of its new place, its size and its turn',
+        report.check(BED_MOVED,
                      found is not None and found[0] < 0.3 and turn is not None and turn < 0.15
                      and abs(max(found[1][2][0], found[1][2][2]) - room.BED[2]) < 0.2,
                      '%.2f m off, half (%.2f %.2f), turn off %.2f rad' % (found[0], found[1][2][0], found[1][2][2], turn)
@@ -404,7 +408,7 @@ def main(argv=None):
     for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)
-    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
     return 1 if report.failed else 0
 
 

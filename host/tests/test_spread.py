@@ -252,9 +252,42 @@ def test_a_scarce_platform_is_asked_for_first(report):
     spread_given_kit.asked_first_and_laid_without(report, SEEDS[:spread.TOUR])
 
 
+class _Skips:
+    """A report's skips counted, each one's reason kept."""
+
+    def __init__(self):
+        self.whys = []
+
+    def skip(self, _name, why):
+        self.whys.append(why)
+
+
+def test_a_slow_software_opengl_alone_draws_few_frames(report):
+    """`spread.Platform.frames`, `run_tests.frames`: the platforms whose OpenGL draws the robot's eyes in software alone
+    and slowly say why - macOS alone -, and the relay tells their suites so (`spread.FRAMES`), which skip the checks
+    that draw many by that reason (`sight_opengl_kit.few_frames`); the reference and every other platform none,
+    whatever the relay's environment held."""
+    from tools.dev import run_tests, spread
+    import sight_opengl_kit
+    few, was, seen = {p for p, row in spread.PLATFORMS.items() if row.frames}, os.environ.get(spread.FRAMES), {}
+    try:
+        for platform, row in spread.PLATFORMS.items():
+            os.environ[spread.FRAMES] = 'held before'
+            why, skips = run_tests.frames(platform), _Skips()
+            seen[platform] = (why == row.frames, sight_opengl_kit.few_frames(skips, 'one', 'another'), skips.whys)
+    finally:
+        os.environ.pop(spread.FRAMES, None)
+        if was is not None:
+            os.environ[spread.FRAMES] = was
+    report.check("macOS alone says why its eyes draw few frames; the relay tells its suites so, which skip what draws "
+                 "many by that reason, the reference and the rest none whatever the environment held",
+                 few == {spread.MACOS} and all(seen[p] == ((True, True, [spread.PLATFORMS[p].frames] * 2) if p in few
+                                                           else (True, False, [])) for p in seen), (sorted(few), seen))
+
+
 ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_every_suite_visits_every_platform, test_the_machines_end_together,
           test_a_suite_left_off_a_platform_has_its_reason, test_a_machine_runs_what_the_gate_lays,
-          test_a_scarce_platform_is_asked_for_first)
+          test_a_scarce_platform_is_asked_for_first, test_a_slow_software_opengl_alone_draws_few_frames)
 
 
 def main(argv=None):

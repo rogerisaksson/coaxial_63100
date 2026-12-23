@@ -1,15 +1,29 @@
-"""The OpenGL the robot's eyes draw on: the software one where one is named (test_sight)."""
+"""The OpenGL the robot's eyes draw on; the checks that skip where they draw few frames.
+
+The software one where one is named (test_sight); where the relay tells the eyes draw few frames (`spread.FRAMES`),
+the checks that draw many skipped by its reason."""
 import ctypes
 import os
 import pathlib
 
 from machine.eyes import opengl
+from tools.dev import spread
 from tools.setup import opengl as fetched
 
 #: OpenGL's name of a context's renderer (GL_RENDERER); a Mac's OpenGL, its framework's library.
 RENDERER = 0x1F01
 FRAMEWORK = '/System/Library/Frameworks/OpenGL.framework/OpenGL'
 INPUTS = pathlib.Path(__file__).resolve().parents[2] / '.github' / 'inputs_windows.txt'
+
+
+def few_frames(report, *names):
+    """Whether this run's eyes draw few frames - its platform's OpenGL software alone and slow, as the relay tells it
+    (`spread.FRAMES`) -: there each check of `names`, one that draws many, skipped by that reason, the tally counting it
+    skipped; where every frame is drawn, False and nothing skipped."""
+    why = os.environ.get(spread.FRAMES)
+    for name in names if why else ():
+        report.skip(name, why)
+    return bool(why)
 
 
 def the_eyes_draw_on_the_opengl_named(report):

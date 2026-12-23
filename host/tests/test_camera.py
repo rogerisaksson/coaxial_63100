@@ -9,10 +9,16 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+import sight_opengl_kit
 from test_sight import LOOKS, head, nearest, _room, stood, told_as
 
 #: A box upright: (kind, centre, half sizes, turn, its slot or the robot's eyes' id, whether seen clear over it).
 UP = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+#: The room's furniture the fake camera's look round tells, (name, what it affords); its checks.
+TOLD = (('chair', 'chair'), ('table', 'seat'), ('bed', 'bed'))
+WITHIN = 'the %s is told a %s within 0.3 m of where it stands'
+APART = "the robot's camera apart tells the things its map here does, a look later"
+BY_CLASS = "the robot's map tells its things by class, none by material; its picture names the floor"
 
 
 def _box(kind, centre, half, clear=1.0, slot=0):
@@ -22,9 +28,13 @@ def _box(kind, centre, half, clear=1.0, slot=0):
 def test_the_robots_fake_camera_tells_the_room(report):
     """Looked round on the robot's stereo's frames: the chair a seat with a back, the table a seat, the bed a bed
     within 0.3 m of where they stand; its camera apart (`camera.Camera`) tells the things its map here does; its
-    things told by class, none by material, its picture the floor under its map's (`classes`, `sight.Keep.hulls`)."""
+    things told by class, none by material, its picture the floor under its map's (`classes`, `sight.Keep.hulls`).
+    Where the eyes draw few frames (`sight_opengl_kit.few_frames`) skipped: the lodge's deck and the robot's loop
+    draw and tell them there."""
     from machine.eyes import camera, classes, sight, wholes
     from machine.world import room
+    if sight_opengl_kit.few_frames(report, *(WITHIN % t for t in TOLD), APART, BY_CLASS):
+        return
     body, world = _room()
     cam = None
     try:
@@ -35,18 +45,18 @@ def test_the_robots_fake_camera_tells_the_room(report):
                 keep.took(*eyes.stereo(world, head(world)))
             cam.look(world, k * sight.LOOK_S, head(world))
         here = sight.told(keep)
-        for name, affords, at in (('chair', 'chair', room.CHAIR_AT), ('table', 'seat', room.TABLE_AT), ('bed', 'bed', room.BED_AT)):
+        for (name, affords), at in zip(TOLD, (room.CHAIR_AT, room.TABLE_AT, room.BED_AT)):
             found = nearest(here, affords, at)
-            report.check('the %s is told a %s within 0.3 m of where it stands' % (name, affords),
+            report.check(WITHIN % (name, affords),
                          found is not None and found[0] < 0.3,
                          '%.2f m off' % found[0] if found else 'not told; ' + told_as(here, at))
         laid = lambda things: [(t[0], np.round(t[1], 9).tolist(), np.round(t[2], 9).tolist()) for t in things]
-        report.check('the robot\'s camera apart tells the things its map here does, a look later',
+        report.check(APART,
                      cam.looks == keep.map.looks and laid(cam.told()) == laid(here),
                      '%d looks apart, %d here; %d things apart, %d here' % (cam.looks, keep.map.looks, len(cam.told()), len(here)))
         materials = {look for look, told in classes.LOOKED.items() if told is None}
         named, shown = {n for n in wholes.named(here) if n}, {k for k, _i, _h in keep.hulls()}
-        report.check('the robot\'s map tells its things by class, none by material; its picture names the floor',
+        report.check(BY_CLASS,
                      bool(named) and not named & materials and 'floor' in shown and not shown & materials,
                      '%s; picture %s' % (sorted(named), sorted(shown)))
     finally:
@@ -348,7 +358,7 @@ def main(argv=None):
     for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)
-    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
     return 1 if report.failed else 0
 
 

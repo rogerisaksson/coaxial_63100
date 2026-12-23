@@ -12,10 +12,14 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+import sight_opengl_kit
 
 #: The gazes the robot's stereo is held to the renderer's depth at, (yaw, pitch) deg: ahead, across both ways
 #: to its eyes' reach, and down; out to STEREO_M, the room's depth.
 GAZES, STEREO_M = ((0, 0, 0), (17, 0, 0), (-35, 0, 0), (50, 0, 0), (-50, 25, 0), (17, 25, 0), (0, 35, 0), (0, 10, 6)), 4.0
+#: The squint's checks, told look by look: the robot's depth at every look, its right eye's turn after each.
+SQUINT = ("its depth within 3 % of the renderer's at the median at every look, its first at a gaze too",
+          "its right eye's turn off the robot's left's as it holds it within 0.05 deg of theirs as built after each")
 
 
 def _room():
@@ -112,8 +116,11 @@ def test_the_robots_squint_told_from_its_pictures(report):
     look a gaze held twice: its squint told look by look from its pictures (`squint.Squint`), the
     robot's depth within 3 % of the renderer's at the median at every look - its first at a gaze too -, the robot's
     right eye's turn off its left's as it holds it within 0.05 deg of theirs as built and played after
-    each."""
+    each. Where the eyes draw few frames (`sight_opengl_kit.few_frames`) skipped: the stereo held to the depth
+    draws and tells them there."""
     from machine.eyes import gaze, sight
+    if sight_opengl_kit.few_frames(report, *SQUINT):
+        return
     body, world = _room()
     try:
         _stood(world)
@@ -124,10 +131,8 @@ def test_the_robots_squint_told_from_its_pictures(report):
             pictured, disp, kept = eyes.stereo(world, _head(world), gz)
             err = _errors(eyes, world, pictured.left, disp, kept, eyes.laid)
             worst, off = max(worst, float(np.median(err))), max(off, float(np.abs(_squinted(world, eyes)).max()))
-        report.check('its depth within 3 % of the renderer\'s at the median at every look, its first at a gaze too',
-                     worst < 0.03, 'at most %.1f %%' % (100 * worst))
-        report.check('its right eye\'s turn off the robot\'s left\'s as it holds it within 0.05 deg of theirs as built after each',
-                     off < 0.05, 'at most %.3f deg' % off)
+        report.check(SQUINT[0], worst < 0.03, 'at most %.1f %%' % (100 * worst))
+        report.check(SQUINT[1], off < 0.05, 'at most %.3f deg' % off)
     finally:
         body.close()
 
@@ -398,7 +403,7 @@ def main(argv=None):
     for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)
-    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
     return 1 if report.failed else 0
 
 

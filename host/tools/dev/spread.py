@@ -31,9 +31,15 @@ from tools.dev.suites_named import (AERO_CORE, BORNE, COMPILED, MPPI_CORE, NATIV
 #: A platform: GitHub's runner; its processor's architecture, the gate's matrix it runs in, and its system, what a
 #: job of that matrix is called by with its Python and its part; s its machine takes before its first suite; its batons and the kernels a second
 #: each does (`machine_detector.host`), of the processors GitHub gives there the slowest that comes often - of a run's
-#: machines one is that; the most machines it may have in a run; its table of the suites' work. No platform names an
+#: machines one is that; the most machines it may have in a run; its table of the suites' work; and where its OpenGL
+#: draws the robot's eyes' frames in software alone and slowly, why (`FRAMES`), else None. No platform names an
 #: instruction set: each machine builds the robot's C for the widest its processor runs (tools/dev/metal.py).
-Platform = collections.namedtuple('Platform', 'runner arch system start batons pace most table')
+Platform = collections.namedtuple('Platform', 'runner arch system start batons pace most table frames', defaults=(None,))
+#: The switch the relay passes its suites where its platform's row says why its eyes draw few frames (`Platform.frames`):
+#: the eyes' suites keep the checks that prove their pipeline whole, a frame drawn, seen and told, and skip the rest
+#: by that reason (tests/sight_opengl_kit.few_frames). GitHub's Linux runners draw through Mesa's software EGL too, at
+#: the pace the reference's suites are laid for: no row of theirs names it, and the reference draws every frame.
+FRAMES = 'COAXIAL_FRAMES'
 #: Linux, the system of most - x86-64's two platforms told apart by their Pythons (asked by hand with one Python and
 #: few machines, a job of each can read alike: its step's --on tells them); macOS's platform is named as its system is.
 LINUX = 'linux'
@@ -43,7 +49,9 @@ X86, ARM = REFERENCE, ARM64
 PLATFORMS = {
     REFERENCE: Platform('ubuntu-latest', X86, LINUX, 30.0, 2, 3.35, None, machine_detector.TABLES[machine_detector.X86]),
     ARM64: Platform('ubuntu-24.04-arm', ARM, LINUX, 30.0, 4, 3.65, None, machine_detector.TABLES[machine_detector.ARM]),
-    MACOS: Platform('macos-latest', ARM, MACOS, 60.0, 3, 2.4, 1, machine_detector.TABLES[machine_detector.MAC]),
+    MACOS: Platform('macos-latest', ARM, MACOS, 60.0, 3, 2.4, 1, machine_detector.TABLES[machine_detector.MAC],
+                    "its OpenGL is Apple's software renderer alone: the robot's eyes draw a frame of the room in 1.8 s "
+                    "there, in 0.7 s on Mesa's on x86-64 Linux"),
     AGAIN: Platform('ubuntu-latest', X86, LINUX, 30.0, 4, 1.9, None, machine_detector.TABLES[machine_detector.X86]),
     WINDOWS: Platform('windows-latest', X86, WINDOWS, 200.0, 4, 1.55, None, machine_detector.TABLES[machine_detector.WIN]),
     WINARM: Platform('windows-11-arm', ARM, WINDOWS, 150.0, 4, 2.4, 1, machine_detector.TABLES[machine_detector.WINARM])}

@@ -168,6 +168,19 @@ class _Tally:
             print(board_note(), flush=True)
 
 
+def frames(platform):
+    """Why the robot's eyes draw few frames on this run, told to its suites in their environment (`spread.FRAMES`), or
+    None: a platform's as its row says it (`spread.Platform.frames`) - one that draws every frame none, the reference's
+    whatever the environment held -, a desk's run on no platform what its environment says."""
+    if platform:
+        why = spread.PLATFORMS[platform].frames
+        if why:
+            os.environ[spread.FRAMES] = why
+        else:
+            os.environ.pop(spread.FRAMES, None)
+    return os.environ.get(spread.FRAMES)
+
+
 def _hosted(args, suites, pool):
     """Where the run goes - this host, or the containers of `pool` -, measured and told with the tree and the part."""
     if pool is None:
@@ -182,6 +195,8 @@ def _hosted(args, suites, pool):
         args.jobs = pool.width
     print(machine_detector.said(args.host), flush=True)
     print('tree: %s' % (pool.workdir if pool is not None else ROOT.parent), flush=True)
+    if args.frames:
+        print('relay: the eyes draw few frames%s - %s' % (' on %s' % args.on if args.on else '', args.frames), flush=True)
     if args.part:
         k, n = args.part
         told = ' on %s, seed %d%s' % (args.on, args.seed, ''.join(', without %s' % p for p in args.without)) if args.on else ''
@@ -218,6 +233,7 @@ def _run(args, tags, live_sections):
     """Run what the plan chose, on this host or in warm containers (`--container`), and report it."""
     suites = asked_suites(args)
     args.tree_at = verified.tree()
+    args.frames = frames(args.on)          # before a container is laid: its environment carries it
     if not args.container:
         args.container_pool = None
         return _run_once(args, suites, tags, live_sections)
