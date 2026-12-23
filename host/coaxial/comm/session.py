@@ -8,7 +8,7 @@ import os
 from coaxial.comm import broker, ports, protocol
 from coaxial.comm.transport import url_buses
 from coaxial.devices.board import connect, disconnect, scan
-from coaxial.errors import RigError
+from coaxial.errors import BootloaderError, RigError
 from coaxial.simulated import SimulatedSession
 from machine.rig import links
 
@@ -154,6 +154,19 @@ def _on_emulator(port, baud, unit):
                    INTERFACE['emulator'], unit))
 
 
+def _found(port, baud, unit, only):
+    """`(device, kind)` of the port an application answers on, `(None, None)` where none does. A port that
+    answers as a bootloader instead is refused as a board to recover (`BootloaderError`), never a fallback's
+    cue."""
+    found, kind = ports.discover(port, baud, unit, only=only)
+    if found is None:
+        waits = ports.in_bootloader(port, baud, unit, only=only)[0]
+        if waits is not None:
+            raise BootloaderError('unit %d on %s answers from the bootloader, not as an application: a board '
+                                  'to recover, not an absent one' % (unit, waits), waits)
+    return found, kind
+
+
 def open_session(port=None, baud=links.BAUD, unit=1, simulated=None, only=None):
     """`(session, origin)` - the board, or a stand-in for it."""
     kind = None
@@ -172,7 +185,7 @@ def open_session(port=None, baud=links.BAUD, unit=1, simulated=None, only=None):
         return _shared(served, baud, unit)
 
     if simulated is None:
-        found, kind = ports.discover(port, baud, unit, only=only)
+        found, kind = _found(port, baud, unit, only)
         simulated = found is None
         fell_back = simulated
         # Nothing answered: this host's firmware on native:// (or Renode), where one runs here.

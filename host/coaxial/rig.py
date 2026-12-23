@@ -193,10 +193,13 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         try:
             self._connect(simulated)
         except ConnectError as exc:
-            took = self._load_blank() if self.own_image and simulated is not True else None
+            waits = getattr(exc, 'port', None)       # where a bootloader answered (`BootloaderError`)
+            took = self._load_blank(waits) if self.own_image and simulated is not True else None
             loaded = bool(took)
             if took is not None:
                 self._connect(simulated)
+            elif waits is not None:
+                raise
             elif self._fallback and (self.execution_mode is EMULATED
                                      or getattr(self._origin, 'kind', None) == 'emulator'):
                 self._connect(True, 'Simulated - no emulator here: %s' % exc)
@@ -283,13 +286,14 @@ class Coaxial63100(Task, TaskStream, Acquisition):
                            'what the bus\'s master sends' % self.origin.label)
         master(volts, hz, noise)
 
-    def _load_blank(self):
-        """A node in its bootloader on the port (docs/BOOT.md) brought to run as `unit` (`_from_bootloader`):
-        True where an image was loaded, False where the node was put back on one it held, None where none
-        waits there."""
-        if self.port is None:
+    def _load_blank(self, port=None):
+        """A node in its bootloader on the port - `port` where the session found one answering, the rig's own
+        else (docs/BOOT.md) - brought to run as `unit` (`_from_bootloader`): True where an image was loaded,
+        False where the node was put back on one it held, None where none waits there."""
+        port = port or self.port
+        if port is None:
             return None
-        shared = url_transport(self.port, self.baud)
+        shared = url_transport(port, self.baud)
         if shared is not None:
             serial = getattr(shared, 'serial', None)
             units = getattr(serial, 'units', None)
@@ -298,43 +302,46 @@ class Coaxial63100(Task, TaskStream, Acquisition):
             transport = shared
         else:
             try:
-                transport = Transport(self.port, self.baud)
+                transport = Transport(port, self.baud)
             except ConnectError:
                 return None
         app_baud = bootmod.to_bootloader(transport)
         try:
-            return self._from_bootloader(transport, app_baud)
+            return self._from_bootloader(transport, app_baud, port)
         finally:
             # The port back at the application's rate: a bus's adapter is the rig's too.
             transport.set_baud(app_baud)
             if shared is None:
                 transport.close()
 
-    def _from_bootloader(self, transport, app_baud):
+    def _from_bootloader(self, transport, app_baud, port):
         """`_load_blank`'s node on `transport`, at the bootloader's rate. One a load that stopped left at
-        `unit` is put back on the image it names, nothing streamed (`boot.resumed`), and the open asks about
-        that image as on any board. One blank at 247, or with nothing to go back to, takes this host's build
-        - or the baseline a stated answer names (`owning.for_blank`) - at position `unit`, the load recorded."""
+        `unit`, or a `stay` left blank and still naming an image, is put back on that image, nothing streamed
+        (`boot.resumed`, `boot.revived`), and the open asks about the image as on any board. One blank at 247
+        that names none, or with nothing to go back to, takes this host's build - or the baseline a stated
+        answer names (`owning.for_blank`) - at position `unit`, the load recorded."""
+        blank = True
         try:
             Board(transport, unit=bootmod.BLANK_UNIT).boot.state()
         except RigError:
-            back = bootmod.resumed(transport, self.unit, app_baud)
-            if back is not None:
-                print('coaxial: unit %d waited in the bootloader, a load having stopped; the image the node '
-                      'held (%s) runs again, nothing streamed' % (self.unit, '%d B, crc %08x' % back['image']),
-                      file=sys.stderr)
-                return False
-            if bootmod.waiting(transport, self.unit) is None:
-                return None
+            blank = False
+        back = (bootmod.revived if blank else bootmod.resumed)(transport, self.unit, app_baud)
+        if back is not None:
+            print('coaxial: unit %d waited in the bootloader on %s, %s; the image the node held (%s) runs again, '
+                  'nothing streamed' % (self.unit, port, 'left blank by a stay' if blank else 'a load having stopped',
+                                        '%d B, crc %08x' % back['image']), file=sys.stderr)
+            return False
+        if not blank and bootmod.waiting(transport, self.unit) is None:
+            return None
         found = owning.for_blank(self)
         if found is None:
             return None
         path, image, now, answer, self.baseline = found
         print('coaxial: a blank node on %s; loading %s, %s (%d B, crc %08x) '
-              'as unit %d' % (self.port, now.name, path, len(image), zlib.crc32(image), self.unit),
+              'as unit %d' % (port, now.name, path, len(image), zlib.crc32(image), self.unit),
               file=sys.stderr)
         bootmod.from_bootloader(transport, image, self.unit, self.unit, app_baud=app_baud)
-        loads.told(self.port, self.unit, answer, loads.BOOTLOADER, images.BLANK, now)
+        loads.told(port, self.unit, answer, loads.BOOTLOADER, images.BLANK, now)
         self.image_loaded = (path, True)
         return True
 

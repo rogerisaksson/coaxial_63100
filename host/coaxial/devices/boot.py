@@ -399,6 +399,27 @@ def resumed(transport, unit, app_baud=None, session=0x10AD):
     return _held_run(transport, unit, type_, identity, session, app_baud)
 
 
+def revived(transport, unit, app_baud=None, session=0x10AD):
+    """The node blank at 247 that still names an image - one an application's `stay` left there, its master
+    gone before it gave a unit - given `unit`, at position `unit`, its termination open as a blank node's,
+    and run again on that image out of its RAM or its store, nothing streamed: the application's state.
+    None where no node answers blank, or it names no image either holds."""
+    from coaxial.devices.board import Board
+    blank = Board(transport, unit=BLANK_UNIT).boot
+    try:
+        identity = blank.state()['image']
+    except errors.RigError:
+        return None
+    if identity in ((0, 0), (None, None)):
+        return None
+    blank.hold(session)
+    node = blank.who()
+    if node is None:
+        return None
+    blank.assign(node['uid'], unit, unit)
+    return _held_run(transport, unit, node['type'], identity, session, app_baud)
+
+
 def restore(board, identity, session=0x10AD):
     """The node behind `board` back onto the image its store holds, `identity` its (size, CRC), nothing
     streamed: `stay`, the image offered by its identity - which the bootloader copies out of the store and

@@ -10,6 +10,15 @@ class ConnectError(RigError):
     """The serial port would not open, or a slave did not answer on it."""
 
 
+class BootloaderError(ConnectError):
+    """A node answered from its bootloader where an application was asked for: a board to recover, not an
+    absent one. `port` is where it answers."""
+
+    def __init__(self, words, port=None):
+        super().__init__(words)
+        self.port = port
+
+
 class NoReplyError(RigError):
     """The slave said nothing within the timeout."""
 

@@ -6,8 +6,9 @@ import zlib
 
 from coaxial import EMULATED, Coaxial63100
 from coaxial.devices import baselines, boot, loads, owning
-from coaxial.errors import RigError
+from coaxial.errors import AbsentError, DeviceStateError, ModbusException, RigError
 from tools.emu.emulator import FAITHFUL_MIPS
+from tools.render import page
 from tools.target import baselines as built
 
 #: A limb of blank nodes at the part's own speed, the bootloader's rate on its bus.
@@ -15,6 +16,19 @@ URL = 'emulator://?nodes=%d&boot=1&mpu=1&mips=' + str(FAITHFUL_MIPS)
 #: A bus of two at the part's speed, the image's MPU off: the group's subject is the line, and two machines
 #: under the MPU ran past a group's limit.
 BUS = 'emulator://?nodes=2&boot=1&mips=' + str(FAITHFUL_MIPS)
+
+#: The read-only core: what a page asks of a board on its open, by subsystem and read.
+CORE = (('system', 'version'), ('system', 'clock'), ('system', 'channel_map'), ('link', 'state'), ('afe', 'state'),
+        ('analog', 'state'), ('gpio', 'state'), ('imu', 'state'), ('angle', 'state'), ('calibration', 'read'),
+        ('gate_drivers', 'state'), ('thermal', 'state'), ('thermal', 'budget'), ('thermal', 'network'),
+        ('thermal', 'identification'), ('power', 'state'), ('boot', 'state'),
+        ('daq', 'state'), ('daq', 'layout'), ('drive', 'state'), ('drive', 'params'),
+        ('ctrl', 'state'))
+#: The pages opened on each baseline: a board's views, two frames each.
+PAGES = ('angle', 'desk', 'gate_drivers')
+FRAMES = 2
+#: A board's refusal in words or by its exception code: what a read's state may answer, on any version.
+REFUSALS = (DeviceStateError, ModbusException)
 
 
 @contextlib.contextmanager
@@ -44,8 +58,8 @@ def named(image):
     return len(image), zlib.crc32(image)
 
 
-def opened(url, own_image, unit=1):
-    return Coaxial63100(port=url, unit=unit, execution_mode=EMULATED, fallback=False, own_image=own_image).open()
+def opened(url, own_image, unit=1, fallback=False):
+    return Coaxial63100(port=url, unit=unit, execution_mode=EMULATED, fallback=fallback, own_image=own_image).open()
 
 
 def refused(url, own_image, unit=1):
@@ -58,3 +72,35 @@ def refused(url, own_image, unit=1):
         return str(exc)
     finally:
         rig.close()
+
+
+def core(board):
+    """{(subsystem, read): what the read of the read-only core came to on `board`} - None answered,
+    AbsentError absent on that protocol, REFUSALS refused in the board's own words, or a fault's type by name."""
+    found = {}
+    for part, read in CORE:
+        try:
+            getattr(getattr(board, part), read)()
+            found[part, read] = None
+        except AbsentError:
+            found[part, read] = AbsentError
+        except REFUSALS:
+            found[part, read] = REFUSALS
+        except RigError as exc:
+            found[part, read] = type(exc).__name__
+    return found
+
+
+def paged(url):
+    """{page: 'drawn' or what stopped it} of PAGES opened on `url`, the baseline answer stated."""
+    os.environ[owning.ANSWER_ENV] = owning.BASELINE
+    found = {}
+    try:
+        for name in PAGES:
+            try:
+                found[name] = 'drawn' if page.frame(name, port=url, frames=FRAMES) else 'empty'
+            except Exception as exc:        # whatever a page raised is the finding, named
+                found[name] = '%s: %s' % (type(exc).__name__, str(exc)[:120])
+    finally:
+        os.environ.pop(owning.ANSWER_ENV, None)
+    return found

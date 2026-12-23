@@ -21,67 +21,22 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import test_wire as wire
-from baselines_kit import BUS, URL, desk, image_of, named, opened, refused
+from baselines_kit import BUS, PAGES, REFUSALS, URL, core, desk, image_of, named, opened, paged, refused
 from coaxial.devices import baselines, boot, images, loads, owning
 from coaxial.comm.transport import Transport
 from coaxial.devices.board import Board
 from coaxial.devices.master import Master, TransportSegment, enumerate_blank
-from coaxial.errors import AbsentError, DeviceStateError, ModbusException, RigError
+from coaxial.errors import AbsentError, RigError
 from machine.rig import links
 from tools.dev import suites
 from tools.dev.focus import run_groups
 from tools.dev.job_limit import watchdog
 from tools.emu import protocol_emulator
 from tools.emu.emulator import BOOT_ELF, ELF, find_renode
-from tools.render import page
 from tools.target import baselines as built, build_and_flash
 
-#: The read-only core: what a page asks of a board on its open, by subsystem and read.
-CORE = (('system', 'version'), ('system', 'clock'), ('system', 'channel_map'), ('link', 'state'), ('afe', 'state'),
-        ('analog', 'state'), ('gpio', 'state'), ('imu', 'state'), ('angle', 'state'), ('calibration', 'read'),
-        ('gate_drivers', 'state'), ('thermal', 'state'), ('thermal', 'budget'), ('thermal', 'network'),
-        ('thermal', 'identification'), ('power', 'state'), ('boot', 'state'),
-        ('daq', 'state'), ('daq', 'layout'), ('drive', 'state'), ('drive', 'params'),
-        ('ctrl', 'state'))
-#: The pages opened on each baseline: a board's views, two frames each.
-PAGES = ('angle', 'desk', 'gate_drivers')
-FRAMES = 2
-#: A board's refusal in words or by its exception code: what a read's state may answer, on any version.
-REFUSALS = (DeviceStateError, ModbusException)
 #: The relay's word for a group left to a job of its own.
 BUT = '--but='
-
-
-def core(board):
-    """{(subsystem, read): what the read of the read-only core came to on `board`} - None answered,
-    AbsentError absent on that protocol, REFUSALS refused in the board's own words, or a fault's type by name."""
-    found = {}
-    for part, read in CORE:
-        try:
-            getattr(getattr(board, part), read)()
-            found[part, read] = None
-        except AbsentError:
-            found[part, read] = AbsentError
-        except REFUSALS:
-            found[part, read] = REFUSALS
-        except RigError as exc:
-            found[part, read] = type(exc).__name__
-    return found
-
-
-def paged(url):
-    """{page: 'drawn' or what stopped it} of PAGES opened on `url`, the baseline answer stated."""
-    os.environ[owning.ANSWER_ENV] = owning.BASELINE
-    found = {}
-    try:
-        for name in PAGES:
-            try:
-                found[name] = 'drawn' if page.frame(name, port=url, frames=FRAMES) else 'empty'
-            except Exception as exc:        # whatever a page raised is the finding, named
-                found[name] = '%s: %s' % (type(exc).__name__, str(exc)[:120])
-    finally:
-        os.environ.pop(owning.ANSWER_ENV, None)
-    return found
 
 
 def against(row):
@@ -194,13 +149,24 @@ def test_a_cut_load(report, _names=()):
                          back['image'] == named(old) and back['valid'], back['image'])
             _cut(transport, host)
             rig.close()
-            rig = opened(url, owning.BASELINE)
+            rig = opened(url, owning.BASELINE, fallback=True)
             transport = rig.board.transport
-            report.check('the next open on a node a cut load left waiting: put back on the image before out of '
-                         'its store, nothing loaded or recorded, and asked about as on any board',
-                         rig.board.boot.state()['image'] == named(old) and rig.baseline == baselines.newest()
-                         and rig.image_loaded == (None, False) and len(loads.history()) == 1,
-                         '%s %s' % (rig.image_loaded, len(loads.history())))
+            report.check('the next open on a node a cut load left waiting, a fallback allowed: put back on the '
+                         'image before out of its store, nothing loaded or recorded, asked about as on any '
+                         'board - never the stand-in',
+                         not rig.simulated and rig.board.boot.state()['image'] == named(old)
+                         and rig.baseline == baselines.newest() and rig.image_loaded == (None, False)
+                         and len(loads.history()) == 1, '%s %s' % (rig.image_loaded, len(loads.history())))
+            Board(transport, unit=1).boot.stay()
+            transport.sleep(boot.STAY_S)
+            rig.close()
+            rig = opened(url, owning.BASELINE, fallback=True)
+            transport = rig.board.transport
+            report.check('a node a stay left blank, its master gone before it gave a unit: given its unit and run '
+                         'again on the image it names, nothing streamed or recorded - never the stand-in',
+                         not rig.simulated and rig.board.boot.state()['image'] == named(old)
+                         and rig.baseline == baselines.newest() and len(loads.history()) == 1,
+                         '%s %s' % (rig.simulated, len(loads.history())))
             _cut(transport, host)
             after = boot.from_bootloader(transport, host, 1, 1, 1, app_baud=app_baud)
             report.check('the bootloader takes the next load whole: verified, and the application names it',

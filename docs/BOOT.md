@@ -175,6 +175,7 @@ image before, and that is the way back.
 | Where a load stops | What the node holds | What runs next |
 | --- | --- | --- |
 | while chunks stream | RAM torn, the store the image before | the next open finds the node waiting at the node's unit and puts the image before back out of the store, nothing streamed (`boot.resumed`), then asks as on any board; a reset does the same: the bootloader's CRC over RAM fails and the store's image is copied and run |
+| after `stay`, before the master gave a unit | blank at 247, RAM the image before, the store too | the next open gives the unit, at position = unit with the termination open, and runs RAM's image again, nothing streamed (`boot.revived`), then asks as on any board |
 | the new application answers other versions than its image states | RAM the new image, the store the image before | `boot.restore`: `stay`, the image before offered by size and CRC, copied out of the store, verified, `go` - nothing streamed, the open refused in words |
 | the new application never answers | the same | a warm reset runs RAM's image again, whose CRC holds; a power cycle runs the store's. Said in the refusal; nothing here cycles the power |
 | while the second pass persists | RAM the new image, verified and answered for; the store erased, its seal word programmed last | a node left sealed and never sent `go` is sent it by the next open; a warm reset runs RAM's image; a power cycle finds no seal and waits blank at unit 247 for a master |
@@ -186,7 +187,9 @@ magic, type and size, never a version. Held by `test_boot_core.py` (a torn
 store, a power-up, the master dying), `test_board_image.py` (a wrong answer
 undone out of the store, the store written once and last),
 `test_boot_client.py` (a node a stopped load left at its unit: put back out of
-its store, sent `go` where sealed, loaded where neither holds an image) and
+its store, sent `go` where sealed, loaded where neither holds an image; one a
+`stay` left blank run again; a bootloader told from silence before a
+fallback) and
 `test_baselines.py` on Renode (a load cut at half its chunks, a reset on it
 running the store's image, the next open putting the image before back, the
 next load taken whole).
@@ -212,8 +215,14 @@ Exceptions to the question:
   number said, never reset; `baseline` on a board holding one and `no` need no
   reset and are not refused.
 - `own_image=False` turns the step off.
-- Nothing at the unit and a node waiting blank at 247: loaded as the unit, at
-  position = unit (the emulator's `emulator://?nodes=1&boot=1`).
+- No application at the unit: the port is asked for a bootloader before any
+  fallback (`ports.in_bootloader`: the port asked for, then the debug probes';
+  `BootloaderError` names the port). A board that answers there is one to
+  recover, never an absent one: a node a stopped load left at the unit, or a
+  `stay` left blank at 247 with an image still named, runs that image again
+  and is asked about as any board; a blank node that names none is loaded as
+  the unit, at position = unit (the emulator's `emulator://?nodes=1&boot=1`).
+  Silence alone falls back.
 
 ## Application side
 

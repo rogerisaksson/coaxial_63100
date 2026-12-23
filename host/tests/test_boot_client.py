@@ -288,6 +288,72 @@ def test_the_front_door_owns_the_image(report, node):
         folder.cleanup()
 
 
+def test_a_node_left_blank_is_run_again(report, node):
+    """A node an application's stay left blank at 247, its master gone before it gave a unit, still names the
+    image it ran: given its unit and run again on it, nothing streamed. A blank part names none."""
+    from coaxial.devices import boot
+    from coaxial.devices.board import Board
+    boot.STAY_S, boot.GO_S = 0.0, 1.0
+    old = image(20 * CHUNK + 3, version=6)
+    bench = Bench(node.lib, 3, (0, 0))
+    bench.in_app = False
+    report.check('a blank part names no image: none to run again, the part left for a load',
+                 boot.revived(bench, 3) is None and not bench.in_app)
+    bench.in_app = True
+    boot.load(Board(bench, unit=3), old)
+    streamed = bench.chunks
+    Board(bench, unit=3).boot.stay()
+    left = Board(bench, unit=UNIT_BLANK).boot.state()
+    back = boot.revived(bench, 3)
+    report.check('left blank by a stay, the image it ran still named: given its unit and run again on it, '
+                 'nothing streamed',
+                 left['state'] == 'blank' and left['image'] == (len(old), zlib.crc32(old)) and back is not None
+                 and back['image'] == left['image'] and bench.in_app and bench.chunks == streamed
+                 and node.unit == 3, (left['state'], left['image'], bench.chunks - streamed))
+
+
+class Silent:
+    """A port nothing answers on."""
+
+    baud, time_scale = 115200, 1.0
+
+    def request(self, unit, function, payload=b'', exact_payload=None, timeout=None, reply_shape=None):
+        from coaxial import errors
+        raise errors.NoReplyError('silence')
+
+    def close(self):
+        """Nothing held."""
+
+
+def test_a_bootloader_is_no_absent_board(report, node):
+    """A port no application answers on is asked for a bootloader before any fallback: one that answers there
+    is a board to recover, named with its port; silence falls back as before."""
+    from coaxial.comm import ports, session as sessionmod
+    from coaxial.errors import BootloaderError
+    bench = Bench(node.lib, 3, (0, 0))
+    bench.in_app = False
+    setattr(bench, 'close', lambda: None)
+    kept = (ports.kinds, ports.discover, ports.Transport)
+    ports.kinds, ports.discover = (lambda: [('COM9', ports.PROBE), ('COM8', ports.SERIAL)]), (lambda *a, **kw: (None, None))
+    asked, found, fell = [], None, None
+    try:
+        ports.Transport = lambda device, baud: asked.append(device) or bench
+        try:
+            sessionmod.open_session('COM7', unit=3, only=ports.PROBE)
+        except BootloaderError as exc:
+            found = (exc.port, str(exc))
+        ports.Transport = lambda device, baud: Silent()
+        _session, fell = sessionmod.open_session('COM7', unit=3, only=ports.PROBE)
+    finally:
+        ports.kinds, ports.discover, ports.Transport = kept
+    report.check('a bootloader answers where no application does: the open is refused as a board to recover, '
+                 'the port named - the debug probe\'s asked, no other serial device',
+                 found is not None and found[0] == 'COM9' and 'answers from the bootloader' in found[1]
+                 and asked == ['COM9'], (found, asked))
+    report.check('silence on every port falls back as before, labelled',
+                 fell is not None and (not fell.real or fell.kind == 'emulator'), fell)
+
+
 def test_a_blank_node_sends_no_exception(report, node):
     """A blank node's exception is never sent - every blank node on a segment answers at 247 and hears
     another's answer as a request -, one with a unit of its own answers as any server; and the bootloader
@@ -342,7 +408,8 @@ def test_the_terminals_flag(report, node):
 
 
 ROSTER = (test_the_hosts_client, test_the_host_loads_its_image, test_a_stopped_load_is_put_back,
-          test_the_front_door_owns_the_image, test_a_blank_node_sends_no_exception, test_the_terminals_flag)
+          test_the_front_door_owns_the_image, test_a_node_left_blank_is_run_again,
+          test_a_bootloader_is_no_absent_board, test_a_blank_node_sends_no_exception, test_the_terminals_flag)
 
 
 if __name__ == '__main__':
