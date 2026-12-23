@@ -324,9 +324,9 @@ def run_page(page, name, args):
 
 def held(name, why):
     """The front page's answer (TO_MENU) once Enter is typed: page `name`'s failure and `why` said under the
-    page's lines."""
-    from terminal.ui import asked
-    print('\n  %s failed - %s' % (name, why))
+    page's lines, a red line (`screen.red`) said again on the shell's screen once the tube is off."""
+    from terminal.ui import asked, screen
+    screen.red(print, '\n  %s failed - %s' % (name, why))
     asked.hold('  Enter for the front page ')
     return TO_MENU
 

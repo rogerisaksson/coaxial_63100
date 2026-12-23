@@ -58,6 +58,8 @@ DRAGGED = (('resized', RESIZED), ('grown', GROWN), ('restored', SIZE))
 #: key that then starts the page, read unechoed.
 FOUND = ''.join('found %02d: a line the shell left on its screen\n' % k for k in range(1, 61))
 PROMPT, TYPED, GO = '$ ', 'python -m terminal', '\r'
+#: The words a page's failure holds the terminal at till Enter is typed (`loader.held`): GO typed then.
+HOLD = 'Enter for the front page'
 #: The shell, as a program: its lines and prompt; the command read as a shell reads a line, echoed; then the page's own
 #: words run, on the go read unechoed - till then nothing more is written, and the screen it found is looked at.
 SHELL = '''import os, subprocess, sys
@@ -212,12 +214,17 @@ def _stopped_look(term, fed, cells, pid):
             _stopped(pid, False)
 
 
-def _banded(term, words, seconds):
-    """Whether the screen's first row came to hold `words`, a page's band, in `seconds`."""
-    end = time.monotonic() + seconds
+def _banded(run, term, words, seconds):
+    """Whether the screen's first row came to hold `words`, a page's band, in `seconds`; a page's failure held for
+    Enter (HOLD) answered once on the way."""
+    end, answered = time.monotonic() + seconds, False
     while time.monotonic() < end:
-        if words in term.seen()['lines'][0]:
+        lines = term.seen()['lines']
+        if words in lines[0]:
             return True
+        if not answered and any(HOLD in line for line in lines):
+            run.type(GO)
+            answered = True
         time.sleep(LOOK_S)
     return False
 
@@ -254,7 +261,7 @@ def _looked(run, term, fed, seen, mark, cells, switch):
     seen['switched to'] = []
     for look, (key, band) in zip(OPENED[-2:], switch):
         run.type(key)
-        seen['switched to'].append((band, _banded(term, band, bounded(OPEN_S))))
+        seen['switched to'].append((band, _banded(run, term, band, bounded(OPEN_S))))
         seen['look_s'] = bounded(FRAMES_S)
         seen['framed'] = fed.frames(FRAMES, seen['look_s']) and seen['framed']
         seen[look], seen[look + ' held'] = _held(term, fed, cells)
@@ -333,9 +340,9 @@ def _whole(look, held):
 
 
 def _found_again(found, left, said=()):
-    """What the normal screen after the page left holds against the one the page found, `said` under its lines - what
-    the pages' closings said failing on the tube's screen (`screen.said_again`) -: its lines - in the window and its
-    scrollback - and the cursor's place among them."""
+    """What the normal screen after the page left holds against the one the page found, `said` under its lines - the
+    red lines the pages said on the tube's screen, a closing's and a page's own (`screen.said_again`) -: its lines - in
+    the window and its scrollback - and the cursor's place among them."""
     was, now = found['normal'], left['normal']
     lines, cursor = was['lines'] + list(said), [was['cursor'][0], was['cursor'][1] + len(said)]
     faults = []

@@ -3,6 +3,7 @@
 Shared: the structure suite fails a definition that lives in two files.
 """
 import faulthandler
+import functools
 import os
 import re
 import sys
@@ -48,8 +49,9 @@ STATES = {'ok': '32', 'wait': '36', 'warn': '33', 'fail': '31'}
 #: the teardown listing on the way out - warn and fail always print.
 CHATTER = True
 
-#: The failures pages' closings said while the tube held the alternate screen (`window.HELD`), drawn over there by the
-#: front page: said again on the shell's screen once the tube is off (`said_again`), its scrollback keeping them.
+#: The red lines said while the tube held the alternate screen (`window.HELD`) - a closing's failures, a page's own
+#: (`loader.held`) -, drawn over there by the front page: each the call that said it (`red`), said again on the shell's
+#: screen once the tube is off (`said_again`), its scrollback keeping them.
 FAILED: list = []
 
 #: The motif's two light sources, wet asphalt between (Blade Runner).
@@ -582,20 +584,27 @@ def park(rows, console):
 
 
 def closing(done, console, drawn):
-    """List what a view is putting back, under the frame it drew; a failure said on the tube's screen kept (FAILED)."""
+    """List what a view is putting back, under the frame it drew; each failure said as a red line (`red`)."""
     park(drawn, console)
     say('wait', 'closing', 'putting back what this view changed')
     for name, what in done:
-        failed = str(what).startswith('FAILED')
-        say('fail' if failed else 'ok', name, what)
-        if failed and window.HELD[0]:
-            FAILED.append((name, what))
+        if str(what).startswith('FAILED'):
+            red(say, 'fail', name, what)
+        else:
+            say('ok', name, what)
+
+
+def red(how, *words):
+    """A red line said now by `how(*words)`, and kept to be said so again where the tube holds the screen (FAILED)."""
+    how(*words)
+    if window.HELD[0]:
+        FAILED.append(functools.partial(how, *words))
 
 
 def said_again():
-    """The closings' failures kept (FAILED) said where the cursor stands, in their own words, and let go."""
-    for name, what in FAILED:
-        say('fail', name, what)
+    """The red lines kept (FAILED) said again where the cursor stands, each as it was said, and let go."""
+    for again in FAILED:
+        again()
     FAILED.clear()
 
 
