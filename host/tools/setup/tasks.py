@@ -24,7 +24,8 @@ from tools.setup.abreast import Task  # noqa: E402
 MANAGER, CUBE = 'package manager', 'cube'
 #: Every task, the first that may begin first: a python before all, as most of the rest is laid into it. The packages
 #: wait for the compiler: their last steps ask the robot's own machine - whether its eyes make a renderer -, whose C is
-#: built as it is imported, and a new Windows lays its compiler by a manager it lays first.
+#: built as it is imported, and a new Windows lays its compiler by a manager it lays first. The images wait for the
+#: packages too: their build reads the board's own modules (`coaxial`), which load numpy.
 TASKS = (
     Task('python', holds=(MANAGER,)),
     Task('arm'),
@@ -46,7 +47,7 @@ TASKS = (
     Task('driver', ('bundles',), (CUBE,)),
     Task('cores', ('packages', 'compiler'), shows=('host cores', 'host cores')),
     Task('meshes', ('packages', 'compiler'), shows=('drawings', 'robot meshes')),
-    Task('firmware', ('python', 'environment', 'cross', 'arm', 'toolchain', 'bundles', 'driver'),
+    Task('firmware', ('python', 'environment', 'packages', 'cross', 'arm', 'toolchain', 'bundles', 'driver'),
          shows=('firmware', 'image Debug', 'image Release')),
     Task('emulated', ('packages', 'cores', 'firmware', 'emulator'), shows=('emulated board', 'image on Renode')),
     Task('notebooks', ('packages', 'cores'), shows=('notebooks', 'notebooks')),

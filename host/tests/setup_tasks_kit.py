@@ -122,6 +122,10 @@ def test_every_task_has_one_who_runs_it(report):
     report.check('what each is built of comes before it', {'python', 'environment'} <= after['packages'] & after['firmware']
                  and {'packages', 'compiler'} <= after['cores'] and {'cross', 'bundles'} <= after['firmware']
                  and {'firmware', 'emulator', 'packages'} <= after['emulated'], after)
+    bare = subprocess.run([sys.executable, '-X', 'utf8', '-S', shared.BUILDS, '--help'], cwd=HOST, capture_output=True,
+                          text=True, check=False, env={**os.environ, 'PYTHONPATH': HOST})
+    report.check('the images wait for the packages their build imports, as a python with none of them shows',
+                 bare.returncode == 0 or 'packages' in after['firmware'], bare.stderr[-300:])
     loaded = subprocess.run([sys.executable, '-X', 'utf8', '-c', ASKED], cwd=HOST, capture_output=True, text=True, check=False)
     report.check("the packages wait for the compiler: their eyes' OpenGL is asked of the robot's machine, whose C is "
                  "built as it is imported - a new Windows lays its compiler by a manager it lays first", 'compiler' in after['packages'])
