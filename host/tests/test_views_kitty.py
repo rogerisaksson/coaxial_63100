@@ -8,12 +8,14 @@ import time
 from tools import HOST
 from tools.dev.focus import chosen
 from tools.dev.fresh import OPEN
+from tools.dev.job_limit import bounded
 from tools.dev.typed_at import Typed
 from views_kit import Report
 
 
-#: How long after the front page opened Q is pressed, s; its window; how long it may take to
-#: open and to leave, s; what is told of one that did not leave with 0, characters of its last words.
+#: How long after the front page opened Q is pressed, s; its window; how long it may take to open and to leave by
+#: hand, s - in a relay's job what is left of its limit (`job_limit.bounded`); what is told of one that did not leave
+#: with 0, characters of its last words.
 QUITS, SIZE, OPEN_S, LEAVE_S, TAIL = (0.0, 1.0), (150, 44), 240, 60, 3000
 
 
@@ -133,14 +135,18 @@ def test_the_front_page_is_left_whole(report):
     for wait in QUITS:
         run = Typed((sys.executable, '-X', 'utf8', '-m', 'terminal', '--simulated'), HOST, SIZE, env)
         try:
-            opened = run.until((OPEN,), OPEN_S)
+            bound = bounded(OPEN_S)
+            opened = run.until((OPEN,), bound)
             time.sleep(wait)
             run.type('q')
-            code = run.ended(LEAVE_S)
-            left.append((wait, bool(opened), code, '' if code == 0 else run.shown()[-TAIL:]))
+            code = run.ended(bounded(LEAVE_S))
+            said = ('Q %.0f s after %s: %s' % (wait, OPEN, 'left with %s' % code) if opened else
+                    'no %s in the %.0f s waited for it' % (OPEN, bound))
+            left.append((bool(opened), code, said + ('' if code == 0 else ': ' + run.shown()[-TAIL:])))
         finally:
             run.close()
-    report.check('Q leaves the front page with 0, soon or late', all(opened and code == 0 for _w, opened, code, _t in left), left)
+    report.check('Q leaves the front page with 0, soon or late', all(opened and code == 0 for opened, code, _s in left),
+                 [said for _o, _c, said in left])
 
 
 def test_xterm_js_shows_the_front_page_whole(report):
