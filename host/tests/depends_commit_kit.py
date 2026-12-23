@@ -5,6 +5,10 @@ import tempfile
 
 #: A job that writes a mark as it starts and waits; one that holds 300 MB written for three seconds.
 MARKED = "import sys, time; open(sys.argv[1], 'a').write('x'); time.sleep(%.1f)"
+#: A job that writes a mark as it starts, and waits its first run till it is ended - that long at the most -, its
+#: next not at all: a first run of 2.5 s ended of itself on a loaded desk before the relay's watch saw the shortage.
+ONCE = ("import os, sys, time; open(sys.argv[1], 'a').write('x'); "
+        "time.sleep(%.1f if os.path.getsize(sys.argv[1]) == 1 else 0.0)")
 HELD = "import time; held = b'x' * (300 << 20); time.sleep(3.0)"
 
 
@@ -128,7 +132,7 @@ def _check_the_floor_is_kept(report):
 
         def runs(path):
             return os.path.getsize(path) if os.path.exists(path) else 0
-        job = focus.Job('ended once', [sys.executable, '-c', MARKED % 2.5, mark], 0.1, 60.0)
+        job = focus.Job('ended once', [sys.executable, '-c', ONCE % 60.0, mark], 0.1, 60.0)
         once = list(focus.relay([job], batons=1, ledger=folder, free=lambda: 0.5 if runs(mark) == 1 else 1e3))
         job = focus.Job('takes the machine', [sys.executable, '-c', MARKED % 30.0, twice], 0.1, 60.0)
         gone = list(focus.relay([job], batons=1, ledger=folder, free=lambda: 0.5 if runs(twice) else 1e3))
