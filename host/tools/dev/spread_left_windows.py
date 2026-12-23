@@ -22,11 +22,6 @@ _CAD = ("cadquery's kernel (cadquery-ocp), VTK, casadi and nlopt publish no whee
         "hours on the runner's four processors, not tried")
 _MCP = ("cryptography, which mcp asks for, publishes no wheel for an arm64 Windows: coaxial_mcp.server does not import",
         "a cryptography wheel for win_arm64 from its project, or its build from source there")
-#: A suite whose process ends in an access violation (exit 3221225477, run 51214172511): a fault to trace, each told
-#: by the last Python line before it. The C there is built by Arm's weekly build of GCC's trunk, 17.0.0 20261219.
-_TRACED = 'the faulting instruction read on the runner under a debugger, and its cause fixed where it lies'
-_OPENED = ("the process ends in an access violation in the native board's first call, native_open "
-           '(tools/cores/native_board.py:69): the firmware built as a library by that compiler', _TRACED)
 
 ON_X86: dict[str, tuple[str, str]] = {}
 ON_ARM: dict[str, tuple[str, str]] = {
@@ -41,11 +36,12 @@ ON_ARM: dict[str, tuple[str, str]] = {
         s.WASD, s.WBC_CORE, s.WEAR, s.WRENCH), _MUJOCO),
     **dict.fromkeys((s.VIEWS_BUILT, s.VIEWS_CLOTHES, s.VIEWS_FACE, s.VIEWS_RIBBED, s.VIEWS_STUTTERS), _CAD),
     **dict.fromkeys((s.MCP, s.STRUCTURE), _MCP),
-    **dict.fromkeys((s.NATIVE, s.NATIVE_BODY, s.NATIVE_HEAT, s.NATIVE_SYSID), _OPENED),
-    s.WIRE: ("the process ends in an access violation as the fake board opens (tools/cores/fakeboard.py:80), in "
-             "its C built by that compiler", _TRACED),
-    s.WBC: ("the process ends in an access violation inside numpy.linalg.inv (machine/stack/qp.py:147), numpy's "
-            "own code of its win_arm64 wheel, in the solver's first check", _TRACED),
+    **dict.fromkeys((s.NATIVE_BODY, s.NATIVE_SYSID), _MUJOCO),
+    s.WBC: ("the process ends in an access violation in ntdll under numpy's OpenBLAS (numpy.linalg.inv, "
+            "machine/stack/qp.py:147), x18 - the TEB's register - 0 in the main thread once tools.dev.focus is loaded "
+            "and the stack's QP has run (run 51351098484); no call of the robot's C lands off an entry (run "
+            "51341939124)", "what leaves x18 at 0 found - numpy 2.5.4's win_arm64 OpenBLAS alone of the process's "
+            "libraries saves and restores it, in its kernels - and fixed where it lies"),
     s.WAYFINDER: ("numpy's wheel for an arm64 Windows carries no scipy-openblas64 beside it, and the robot's law in C "
                   "calls numpy's own BLAS (tools.cores.motion.numpy_blas)",
                   "an OpenBLAS the law in C links on an arm64 Windows, pinned as numpy's is elsewhere"),
