@@ -40,7 +40,7 @@ import time
 import typing
 
 from machine.process import introspect
-from machine.rig.gated import close_writer, piped as _piped, read, told, writes as _writes, written
+from machine.rig.gated import close_writer, piped as _piped, read, told, writer_argv, writes as _writes, written
 
 _REEXPORT = (written,)
 
@@ -366,7 +366,7 @@ class Scope:
         if self.writer is None or self.writer.poll() is not None:
             if self.writer is not None or self.jobs is not None:
                 self.close()
-            self.writer = subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'machine.rig.gate', '--writes'],
+            self.writer = subprocess.Popen(writer_argv(),
                                            cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             self.jobs = queue.Queue()
@@ -408,9 +408,10 @@ def main(argv=None):
     parser.add_argument('file', nargs='?', help='a gate file (recordings/*.jsonl)')
     parser.add_argument('--field', action='append', default=[], help="'stream.FIELD': its largest entry each gate")
     parser.add_argument('--writes', action='store_true', help="a scope's writer: gates piped in, written")
+    parser.add_argument('--git-s', type=float, help="a writer's git's time to tell HEAD, s (commit.GIT_S)")
     args = parser.parse_args(argv)
     if args.writes:
-        return _writes(sys.stdin.buffer, sys.stdout)
+        return _writes(sys.stdin.buffer, sys.stdout, args.git_s)
     for g in read(args.file):
         sys.stdout.write(json.dumps(told(g, args.field)) + '\n')
     return 0

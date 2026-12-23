@@ -6,6 +6,7 @@
 import json
 import pickle
 import subprocess
+import sys
 import threading
 from contextlib import suppress
 
@@ -74,12 +75,21 @@ def piped(writer, jobs, after=None):
             pass
 
 
-def writes(pipe, done):
-    """The writer's process: each gate its parent pipes in written (`written`), its metadata the commit
-    HEAD stood at as the writer began (`commit.head`: git apart from the robot's loop), its records told
-    back a JSON line each; the pipe closed - its parent gone -, it ends."""
+def writer_argv():
+    """The writer's process's command line (`writes`), its git's time told it: `commit.GIT_S`, in a relay's job what
+    is left of its limit as this process reckons it (`job_limit.bounded`) - the writer's own, younger, would reckon
+    more than is left."""
     from machine.process import commit
-    sha = commit.head()
+    from tools.dev.job_limit import bounded
+    return [sys.executable, '-X', 'utf8', '-m', 'machine.rig.gate', '--writes', '--git-s', repr(bounded(commit.GIT_S))]
+
+
+def writes(pipe, done, git_s=None):
+    """The writer's process: each gate its parent pipes in written (`written`), its metadata the commit
+    HEAD stood at as the writer began (`commit.head`, `git_s` s at the most, `commit.GIT_S` untold: git apart from
+    the robot's loop), its records told back a JSON line each; the pipe closed - its parent gone -, it ends."""
+    from machine.process import commit
+    sha = commit.head(commit.GIT_S if git_s is None else git_s)
     while True:
         try:
             job, path, meta, taken, trailer = pickle.load(pipe)

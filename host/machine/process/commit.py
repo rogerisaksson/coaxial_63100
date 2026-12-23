@@ -6,14 +6,17 @@ from machine.process import introspect
 
 #: The digits of a commit a recording's name carries.
 SHORT = 8
+#: How long git is given to tell HEAD, s, unless told: a git that hangs leaves a recording's commit untold, never its
+#: writer held.
+GIT_S = 2.0
 
 
-def head():
-    """HEAD of the checkout `introspect.RECORDINGS` sits in, as `git rev-parse` gives it; None without git or
-    outside a repository. Asked each time, never kept: a page's session outlives commits."""
+def head(timeout=GIT_S):
+    """HEAD of the checkout `introspect.RECORDINGS` sits in, as `git rev-parse` gives it within `timeout` s; None
+    without git, outside a repository or past it. Asked each time, never kept: a page's session outlives commits."""
     try:
         run = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=os.path.dirname(introspect.RECORDINGS),
-                             capture_output=True, text=True, timeout=2.0)
+                             capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return (run.stdout.strip() if run.returncode == 0 else '') or None
