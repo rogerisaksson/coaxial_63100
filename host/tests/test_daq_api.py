@@ -9,6 +9,7 @@ from coaxial import Coaxial63100
 from coaxial.acquire.fanout import Fanout
 from coaxial.errors import RigError
 from machine.rig.modes import SIMULATED
+from tools.dev.job_limit import bounded
 from daq_kit import opened
 from daq_reads_kit import (test_a_finite_run_ends_on_its_records, test_collect_is_one_run,
                             test_configure_takes_a_designed_chain, test_read_of_a_finite_run, test_read_of_a_running_task,
@@ -357,19 +358,39 @@ def test_open_is_idempotent(report):
         device.close()
 
 
+#: How long the reader's next blocks are waited for by hand, s - in a relay's job what is left of its limit.
+TAKEN_S = 10.0
+
+
+def _taken(daq, seconds):
+    """Whether the reader took a block begun after now, `seconds` waited at most: two more reads (`buffered`), the one
+    under way when asked begun before."""
+    reads, end = daq.buffered['reads'], time.monotonic() + seconds
+    while daq.buffered['reads'] <= reads + 1 and time.monotonic() < end:
+        time.sleep(0.005)
+    return daq.buffered['reads'] > reads + 1
+
+
 def test_records_track_the_wall(report):
+    """A free-running task's stamps span the time its records were taken in - the stand-in's clock, the wall's here -,
+    not the sweep count (47 us a record), and no more than the time that passed: read once the reader has taken the
+    records of the half second waited (`_taken`) - read at once, a starved reader had taken 0.19 s of it."""
     with opened() as device:
         daq = device.daq
         daq.configure('NTC')
+        began = time.perf_counter()
         daq.start()
         time.sleep(0.5)
+        taken = _taken(daq, bounded(TAKEN_S))
         recs = list(daq.read(-1))
+        passed = time.perf_counter() - began
         daq.stop()
     span = ((recs[-1]['at'] - recs[0]['at']) & 0xFFFFFFFF) / 475e6
-    report.check('the at stamps span the wall, not the sweep count',
-                 0.2 < span < 2.0, span)
+    said = '%.4f s of %.4f, %d records, a block after the half second %s' % (span, passed, len(recs),
+                                                                           'taken' if taken else 'not taken')
+    report.check('the at stamps span the wall, not the sweep count', taken and 0.2 < span <= passed, said)
     report.check('start_time spans it the same way',
-                 0.2 < recs[-1].start_time - recs[0].start_time < 2.0,
+                 0.2 < recs[-1].start_time - recs[0].start_time <= passed,
                  recs[-1].start_time - recs[0].start_time)
 
 
