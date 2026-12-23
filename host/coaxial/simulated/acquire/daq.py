@@ -5,11 +5,11 @@ import functools
 import math
 import random
 import threading
-import time
 from typing import Any
 
 from coaxial.acquire.acquisition import Acquisition
 from coaxial.acquire.daq import REPLY_ROOM, decoded
+from coaxial.comm.hostclock import clock_of
 from coaxial.devices import angle, imu
 from coaxial.errors import RigError
 from coaxial.simulated.slots import freed_on_fork
@@ -54,6 +54,9 @@ class SimulatedDaq(Acquisition):
         self._cfg: dict[str, Any] | None = None
         self.clock: Any = None
         self.drive: Any = None
+        #: The board it samples on, whose time paces its records and its line (`clock_of`): the PC's on the
+        #: wall's, told seconds where the board's world is told (`Told`).
+        self.board: Any = None
         self.thermal: Any = None
         self.sto: Any = None
         self.calibration: Any = None
@@ -178,9 +181,10 @@ class SimulatedDaq(Acquisition):
         self._owed += self._wire_time(records)
         if self._owed < self.SLEEP_FLOOR:
             return
-        began = time.perf_counter()
-        time.sleep(self._owed)
-        self._owed = max(self._owed - (time.perf_counter() - began), -self.SLEEP_FLOOR)
+        clock = clock_of(self.board)
+        began = clock.perf()
+        clock.sleep(self._owed)
+        self._owed = max(self._owed - (clock.perf() - began), -self.SLEEP_FLOOR)
 
     def _period_us(self):
         base = self.TIM1_PERIOD_US if (self._cfg or {}).get('clock') == 'tim1' else self.SW_PERIOD_US
@@ -358,7 +362,7 @@ class SimulatedDaq(Acquisition):
         self._running = True
         self._done = False
         self._produced = 0
-        self._wall = time.perf_counter()
+        self._wall = clock_of(self.board).perf()
         self._owed_records = 0.0
         return True
 
@@ -403,10 +407,10 @@ class SimulatedDaq(Acquisition):
 
     def _pace(self, n, step_us):
         """How many of the `n` records a read may answer, and how far apart
-        their stamps fall, against the wall since the last read.
+        their stamps fall, against the board's time since the last read (`clock_of`).
         """
         cfg = self._cfg or {}
-        now = time.perf_counter()
+        now = clock_of(self.board).perf()
         since = self._wall
         if not n:
             return n, step_us

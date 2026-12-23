@@ -7,23 +7,29 @@ from coaxial.comm.hostclock import Told
 from daq_kit import opened
 
 
-def _read_within(daq, count, budget=10.0, **kw):
-    """`daq.read(count)` on a thread, so a hang is a failure and not one."""
+def _read_within(daq, count, budget=10.0, now=time.time, **kw):
+    """`daq.read(count)` on a thread, so a hang is a failure and not one: what it gave, and in how long by
+    `now` - the board's told seconds where its world is told; the wall's `budget` guards a hang alone."""
     got = []
     worker = threading.Thread(target=lambda: got.append(daq.read(count, **kw)),
                               daemon=True)
-    began = time.time()
+    began = now()
     worker.start()
     worker.join(budget)
-    return (got[0] if got else None), time.time() - began
+    return (got[0] if got else None), now() - began
 
 
 def test_read_stops_at_its_timeout(report):
     with opened() as device:
-        daq = device.daq
+        daq, now = device.daq, time.time
+        if device.simulated:
+            # In the stand-in's own seconds: on the wall's an arm64 runner that stood still 2 s read 0 records
+            # in 2.46 s of a read of 0.5.
+            told = device.board.host_clock = Told(device.board.drive.paced)
+            now = told.perf
         daq.configure('NTC', sample_rate=20)
         with daq:
-            got, took = _read_within(daq, 10 ** 6, timeout=0.5)
+            got, took = _read_within(daq, 10 ** 6, now=now, timeout=0.5)
         report.check('read(n, timeout=) gives what came in the time',
                      got is not None and 0 < len(got) < 10 ** 6 and took < 2.0,
                      '%s records in %.2f s' % (len(got or ()), took))
