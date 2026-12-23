@@ -130,11 +130,13 @@ def envelope_acting(view):
 FLASH_HZ = 1.5
 
 
-def flashing(view):
-    """Whether this frame takes the bright half of the alarm pulse."""
+def flashing(view, now=None):
+    """Whether this frame takes the bright half of the alarm pulse at `now` (`time.monotonic`'s, the wall's where none
+    is told)."""
     if not envelope_acting(view):
         return False
-    return (time.monotonic() * FLASH_HZ * 2.0) % 2.0 < 1.0
+    now = time.monotonic() if now is None else now
+    return (now * FLASH_HZ * 2.0) % 2.0 < 1.0
 
 
 def ntc_bar(view):

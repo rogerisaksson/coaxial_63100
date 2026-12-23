@@ -5,6 +5,9 @@ import time
 from tools.dev.focus import chosen
 from views_kit import Report, rows_of
 
+#: The SOA's pulse looked at a frame each this often over a second of stated time (`thermal.flashing`'s `now`), s.
+PULSE_LOOK_S = 0.01
+
 
 def test_the_instruments_stand_clear_of_the_motor(report):
     """The gutters equidistant, and the foot gauges off the can."""
@@ -355,12 +358,11 @@ def test_the_soa_gauge_pulses_only_when_the_board_acts(report):
                  not thermal.flashing({'budget': {'worst': 0.99,
                                                'throttling': False}}))
 
+    # a second's frames at a stated time each (`flashing`'s `now`): sampled off the wall, a loaded host's stall
+    # could leave a second's looks in one half
     for flag in ('throttling', 'tripped'):
-        seen = set()
-        until = time.monotonic() + 1.0
-        while time.monotonic() < until:
-            seen.add(thermal.flashing({'budget': {flag: True}}))
-            time.sleep(0.01)
+        seen = {thermal.flashing({'budget': {flag: True}}, now=k * PULSE_LOOK_S)
+                for k in range(round(1.0 / PULSE_LOOK_S))}
         report.check('while %s it pulses - both halves inside a second at '
                      '%.0f Hz' % (flag, thermal.FLASH_HZ),
                      seen == {True, False}, str(sorted(seen)))
