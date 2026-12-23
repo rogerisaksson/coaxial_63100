@@ -320,9 +320,10 @@ def test_a_store_laid_over_swd(report, _names=()):
 
 
 def _gate_steps():
-    """The gate's steps that run this suite, each its text; none where the workflow runs it nowhere."""
+    """The gate's steps that run this suite, each its text less its comments - one that names the suite runs
+    nothing; none where the workflow runs it nowhere."""
     path = baselines.ROOT / '.github' / 'workflows' / 'gate.yml'
-    text = path.read_text(encoding='utf-8') if path.exists() else ''
+    text = re.sub(r'(?m)^ *#.*\n', '', path.read_text(encoding='utf-8')) if path.exists() else ''
     return [step for step in re.split(r'(?m)^      - ', text) if os.path.basename(__file__) in step]
 
 
@@ -334,7 +335,8 @@ def test_the_table(report, _names=()):
     steps = _gate_steps()
     fetched = [full for step in steps for line in step.splitlines() if 'git fetch' in line
                for full in re.findall(r'\b[0-9a-f]{40}\b', line)]
-    asked = [word for step in steps for word in re.findall(os.path.basename(__file__) + r'((?: [\w.]+(?=\s|$))*)', step)[0].split()]
+    asked = [word for step in steps for words in re.findall(os.path.basename(__file__) + r'((?: [\w.]+(?=\s|$))*)', step)
+             for word in words.split()]
     report.check('where the gate runs this suite it names groups the suite has, and fetches no commit but one the '
                  'table pins (%d steps)' % len(steps),
                  all(word in GROUPS for word in asked)
