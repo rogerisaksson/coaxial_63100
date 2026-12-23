@@ -14,9 +14,11 @@ import xml.etree.ElementTree as ET
 from tools import REPO
 from tools.dev import fresh_machines, guest, guest_desk, guest_kept, guest_qemu, guest_rows, guest_ways, guest_windows, linux
 from tools.dev.guest_rows import ANSWER, ARM, CLOUD, GUESTS, X86
+from tools.dev.job_limit import bounded
 from tools.setup import system
 
-#: An answer file's own namespace, and a moment a console is given to speak in, s.
+#: An answer file's own namespace, and a moment a console is given to speak in, s - by hand, in a relay's job what is
+#: left of its limit (`job_limit.bounded`); a console that has said all it says ends its words.
 UNATTEND, SPOKEN_S = '{urn:schemas-microsoft-com:unattend}', 2.0
 #: A run's arguments as its steps read them: the gate's part, the tree's one submodule.
 ASKED = argparse.Namespace(suites=None, seed=7, links='0123abc electronic_simulations\n')
@@ -87,7 +89,8 @@ def test_a_key_is_given_as_the_firmware_starts_a_disc(report):
         ours, theirs = socket.socketpair()
         with ours, theirs:
             theirs.sendall(said)
-            return guest_qemu.started(ours, time.monotonic() + SPOKEN_S)
+            theirs.shutdown(socket.SHUT_WR)
+            return guest_qemu.started(ours, time.monotonic() + bounded(SPOKEN_S))
     report.check('a disc started is answered', heard(
         b'BdsDxe: failed to load Boot0003 "UEFI QEMU NVMe Ctrl" : Not Found\r\nBdsDxe: loading Boot0002 "UEFI QEMU DVD-ROM"\r\n'
         b'BdsDxe: starting Boot0002 "UEFI QEMU DVD-ROM QM00001 "\r\n'))
