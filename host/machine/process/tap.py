@@ -21,7 +21,7 @@ import ctypes
 import math
 from typing import Any
 
-from machine import libm
+from machine import blas, libm
 
 #: A raw pass's head: its time and the sequence laid, the tank (J), the robot's drives' watts, its
 #: centre of mass (m), its feet's gap (mm, nan between its ROW_S), how many contacts the robot had,
@@ -115,7 +115,7 @@ def cooked(raws):
     held = np.arange(CONTACTS)[None, :] < np.minimum(head[:, HE['n']], CONTACTS)[:, None]
     frame = c[..., C['nx']:C['bz'] + 1].reshape(len(x), CONTACTS, 3, 3)
     f = c[..., C['fn']:C['fb'] + 1] * held[..., None]
-    f_on = np.einsum('nkji,nkj->ni', frame, f * np.where(c[..., C['own1']] > 0, -1.0, 1.0)[..., None])
+    f_on = blas.einsum('nkji,nkj->ni', frame, f * np.where(c[..., C['own1']] > 0, -1.0, 1.0)[..., None])
     normal = np.abs(f[..., 0])
     borne, grip = normal.sum(1), (c[..., C['mu']] * normal).sum(1)
     slip = (normal * libm.hypot(c[..., C['va']], c[..., C['vb']])).sum(1) / np.where(borne > 0.0, borne, 1.0)

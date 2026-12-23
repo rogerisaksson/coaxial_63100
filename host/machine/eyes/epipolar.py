@@ -20,7 +20,7 @@ baseline over their tangents' gap, along it that times the left's (`points`).
 import math
 import threading
 
-from machine import libm
+from machine import blas, libm
 from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, WINDOW, array_disparity, boxed, numpy_once, card, cpu_disparity, indices
 
 #: The robot's eyes' focal length, px (`sight.focal`).
@@ -58,11 +58,11 @@ def turn(w):
     """(3, 3) the turn about `w` (3,) by its length, rad (Rodrigues')."""
     np = numpy_once()
     w = np.asarray(w, float)
-    a = float(np.linalg.norm(w))
+    a = float(blas.norm(w))
     if a == 0.0:
         return np.eye(3)
     k = np.array([[0.0, -w[2], w[1]], [w[2], 0.0, -w[0]], [-w[1], w[0], 0.0]])
-    return np.eye(3) + libm.sin(a) / a * k + (1.0 - libm.cos(a)) / (a * a) * k @ k
+    return np.eye(3) + libm.sin(a) / a * k + blas.mm((1.0 - libm.cos(a)) / (a * a) * k, k)
 
 
 #: Cached CPU `Laid` geometry keyed by `(left_R, right_R, line)` bytes so steady-gaze looks skip recomputing maps.
@@ -83,21 +83,21 @@ def _planes(left_R, right_R, line):
     """(the line's length B, the planes' frame E, their gaze's bearing off square beta) of `Laid` for eyes turned `left_R`
     and `right_R` and `line` apart."""
     np = numpy_once()
-    B = float(np.linalg.norm(line))
+    B = float(blas.norm(line))
     if not (B > 1e-9):
         raise ValueError('coincident stereo baseline')
     e1 = line / B
     o = -(left_R[:, 2] + right_R[:, 2])
-    o_n = float(np.linalg.norm(o))
+    o_n = float(blas.norm(o))
     if not (o_n > 1e-9):
         raise ValueError('degenerate stereo gaze direction')
     o = o / o_n
-    e3 = -(o - (o @ e1) * e1)
-    e3_n = float(np.linalg.norm(e3))
+    e3 = -(o - blas.mm(o, e1) * e1)
+    e3_n = float(blas.norm(e3))
     if not (e3_n > 1e-9):
         raise ValueError('optical axis collinear with stereo baseline')
     e3 = e3 / e3_n
-    return B, np.column_stack([e1, np.cross(e3, e1), e3]), libm.arcsin(max(-1.0, min(1.0, float(o @ e1))))
+    return B, np.column_stack([e1, np.cross(e3, e1), e3]), libm.arcsin(max(-1.0, min(1.0, float(blas.mm(o, e1)))))
 
 
 class Laid:
@@ -162,7 +162,7 @@ class Laid:
         turned `R` (its axes the columns), (H, W) whether it falls on it, and its four areas' (flat places (4, H W) on
         the finer picture's FINE x FINE sums `_areas`, weights (4, H W) in 2^BITS squared) about it there."""
         xp = self.xp
-        d = rays @ xp.asarray((R.T @ self.planes).T)
+        d = blas.mm(rays, xp.asarray(blas.mm(R.T, self.planes).T))
         if xp is numpy_once():
             from tools.cores import vision
             got = vision.epi_from_d(d, H, W, F, BITS, FINE)

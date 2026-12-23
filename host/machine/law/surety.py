@@ -9,7 +9,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body import gait
 from machine.law import impedance, latent, modal, poise
 from machine.senses import edge
@@ -34,15 +34,15 @@ def field(y_in, y, fr, a, st, out, prev, *, dt, ct, t):
     0. In C bit for bit (`g['surety_field']`, `motion.laid`)."""
     s = S
     rot = fr[modal.ROT].reshape(3, 3)
-    c, v = rot @ y[modal.COM], rot @ y[modal.VCOM]
+    c, v = blas.mm(rot, y[modal.COM]), blas.mm(rot, y[modal.VCOM])
     om = math.sqrt(modal.G / max(float(c[2] - fr[modal.FLOOR]), impedance.LOW_M))
-    xi, flat = c[:2] + v[:2] / om, (y[modal.SOLE].reshape(2, 3) @ rot.T)[:, :2]
+    xi, flat = c[:2] + v[:2] / om, blas.mm(y[modal.SOLE].reshape(2, 3), rot.T)[:, :2]
     lo, hi = poise.boxes(flat, a[modal.EDGE], y[modal.TILT])
     qw, qx, qj, qk = y_in[edge.QUAT]
     acc, gyro = y_in[edge.ACCEL], y_in[edge.GYRO]
     up_w = np.array([2.0 * (qx * qj - qw * qk), 1.0 - 2.0 * (qx * qx + qk * qk), 2.0 * (qj * qk + qw * qx)])
     r_y = np.array([2.0 * (qx * qj + qw * qk), 1.0 - 2.0 * (qx * qx + qk * qk), 2.0 * (qj * qk - qw * qx)])
-    ap_y, w_gyro = float(r_y @ acc), float(np.linalg.norm(gyro))
+    ap_y, w_gyro = float(blas.mm(r_y, acc)), float(blas.norm(gyro))
     wt = max(float(fr[modal.WEIGHT]), 1.0)
     loads = np.maximum(y[modal.LOAD], y_in[edge.LOAD])
     k_ax = max(float(st[latent.TO][latent.K][modal.AXIAL]), float(st[latent.FROM][latent.K][modal.AXIAL]))
@@ -53,14 +53,14 @@ def field(y_in, y, fr, a, st, out, prev, *, dt, ct, t):
     # robot's surety fell to 0.03 and its brace stood in for the robot's law through its rise; past
     # flat, rolled back over it
     theta_e = max(0.0, theta - max(abs(float(a[modal.WANT][0])), float(a[modal.BORNE]) * (0.5 * math.pi)))
-    v_norm = float(np.linalg.norm(v))
+    v_norm = float(blas.norm(v))
     w_ext = (min(1.0, max(0.0, (ap_y / modal.G - f_soles) / s['ext_share']))
              * libm.exp(-libm.sq(w_gyro / s['ext_gyro_rad_s']) - libm.sq(v_norm / s['ext_vel_m_s'])
                         - libm.quart(theta_e / s['ext_tilt_rad'])))
     probe = (s['probe_amp'] * max(0.0, 4.0 * f_soles * (1.0 - f_soles))
              * libm.exp(-libm.sq(w_gyro / s['probe_gyro_rad_s'])) * libm.sin(math.tau * s['probe_hz'] * t))
     w_sum, w_both = float(w[0] + w[1]) + 1e-9, float(min(w[0], w[1]))
-    lo_1, hi_1 = (w @ lo) / w_sum, (w @ hi) / w_sum
+    lo_1, hi_1 = blas.mm(w, lo) / w_sum, blas.mm(w, hi) / w_sum
     b_lo = (1.0 - w_both) * lo_1 + w_both * lo.min(axis=0) - w_ext * s['ext_box_m']
     b_hi = (1.0 - w_both) * hi_1 + w_both * hi.max(axis=0) + w_ext * s['ext_box_m']
     mid, span = 0.5 * (b_lo + b_hi), np.maximum(0.5 * (b_hi - b_lo), s['span_min_m'])
@@ -79,7 +79,7 @@ def field(y_in, y, fr, a, st, out, prev, *, dt, ct, t):
     s_dir = cap * (s['dir_base'] + s['dir_exp'] * libm.exp(
         -(libm.sq(out_xi / s['xi_scale_m'])) - s['vel_decay_s2_m2'] * (libm.sq(v[:2] * (1.0 - w_prop)))
         - libm.sq(s['tilt_rate_s'] * w_tilt)))
-    u_xy = np.array([float(up_w @ rot[0]), float(up_w @ rot[1])])
+    u_xy = np.array([float(blas.mm(up_w, rot[0])), float(blas.mm(up_w, rot[1]))])
     e_vec = (xi - mid) * (1.0 - w_ext) + s['dir_up_m'] * u_xy + s['dir_vel_s'] * v[:2]
     d_xy = e_vec / math.hypot(float(e_vec[0]), float(e_vec[1]), s['dir_reg_m'])
     f_att = libm.sq(max(0.0, 1.0 - libm.quart(theta_e / s['att_tilt_rad'])))

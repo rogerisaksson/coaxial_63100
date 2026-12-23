@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from tools.cores.build import cached, is_built
+from machine import blas
 from machine.texts import ortho
 from machine.stack.wbc import MU
 from tools.cores.model import built, named, rotation
@@ -371,7 +372,7 @@ def state_of(b):
     T = np.eye(n)
     T[:3, :3], T[:3, 3:6], T[3:6, :3], T[3:6, 3:6] = 0.0, R, np.eye(3), 0.0
     u, base = np.empty(n), np.empty(12)
-    u[:3], u[3:6], u[6:] = qvel[3:6], R.T @ qvel[:3], qvel[6:n]
+    u[:3], u[3:6], u[6:] = qvel[3:6], blas.mm(R.T, qvel[:3]), qvel[6:n]
     base[:9], base[9:] = R.ravel(), qpos[:3]
     return base, qpos[7:7 + n - 6].copy(), u, T
 
@@ -391,13 +392,13 @@ def stack_step(b, s, ask, core=None):
     base, q, u, T = state_of(b)
     out = core.stack(base, q, u, ask)
     dT_u = np.zeros(b.n)
-    dT_u[:3] = T[:3, 3:6] @ np.cross(u[:3], u[3:6])
+    dT_u[:3] = blas.mm(T[:3, 3:6], np.cross(u[:3], u[3:6]))
     cop = []
     for k in (0, 1):
         if ask['stance'][k]:
             m, f = out['wrench'][k][:3], out['wrench'][k][3:]
             cop.append(np.array([m[2] / f[1], -m[0] / f[1]]) if f[1] > 1e-6 else None)
-    return {'tau': out['tau'], 'qacc': T @ out['udot'] + dT_u, 'bears': out['bears'], 'cop': cop,
+    return {'tau': out['tau'], 'qacc': blas.mm(T, out['udot']) + dT_u, 'bears': out['bears'], 'cop': cop,
             'over': out['over'], 'slack': [], 'held': out['held'], 'passes': out['passes'],
             'guarded': out['guarded'], 'ids': out['ids'], 'residual': out['residual'],
             'alpha': out['alpha'], 'force': out['force'], 'stuck': out['stuck'],
@@ -413,18 +414,18 @@ def wrench_step(b, s, ask, core=None):
     R = rotation(qpos[3:7])
     base, u = core.in_base, core.in_u
     base[:9], base[9:] = R.ravel(), qpos[:3]
-    u[:3], u[3:6], u[6:] = qvel[3:6], R.T @ qvel[:3], qvel[6:n]
+    u[:3], u[3:6], u[6:] = qvel[3:6], blas.mm(R.T, qvel[:3]), qvel[6:n]
     core.in_q[:] = qpos[7:7 + n - 6]
     out = core.wrench_laid(ask)
     udot = out['udot']
     qacc = udot.copy()
     w0, w1, w2, v0, v1, v2 = u[:6].tolist()
-    qacc[:3] = R @ (udot[3:6] + np.array([w1 * v2 - w2 * v1, w2 * v0 - w0 * v2, w0 * v1 - w1 * v0]))
+    qacc[:3] = blas.mm(R, udot[3:6] + np.array([w1 * v2 - w2 * v1, w2 * v0 - w0 * v2, w0 * v1 - w1 * v0]))
     qacc[3:6] = udot[:3]
     cop = []
     for k in (0, 1):
         if ask['stance'][k]:
-            ml, fy = s['feet'][k]['R'].T @ out['wrench'][k][:3], float(out['wrench'][k][4])
+            ml, fy = blas.mm(s['feet'][k]['R'].T, out['wrench'][k][:3]), float(out['wrench'][k][4])
             cop.append(np.array([ml[2], -ml[0]]) / fy if fy > 1e-6 else None)
     b.load = out['load']
     return {'tau': out['tau'], 'qacc': qacc, 'bears': out['bears'], 'cop': cop,

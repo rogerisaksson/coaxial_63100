@@ -11,6 +11,7 @@ elementwise operations alone, no fused multiply-add anywhere. A solve is LU with
 magnitude a column's pivot, rows swapped whole, each multiplier a quotient - then the substitution back; a Cholesky a
 column at a time: the C's step for step.
 """
+import math
 import os
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
@@ -153,3 +154,164 @@ def einsum(spec, *operands):
     for k in range(terms.shape[-1]):
         acc = acc + terms[..., k]
     return acc
+
+
+#: The most sweeps `eigh` makes; numpy's float64 resolution, `lstsq`'s default share of the largest pivot by it; the
+#: largest tangent argument a rotation squares (the square of 1.3e154 overflows: past it half its reciprocal).
+SWEEPS, EPS, THETA_BIG = 64, float(np.finfo(np.float64).eps), 1e150
+
+
+def _reflect(a, k, tau, x, j0):
+    """Reflector k of `a` (its column below row k, 1 at k) on `x`'s columns from j0, in place: each column's sum
+    along it - its row k and the rest's pairwise sum, each column's products a contiguous run - times tau, taken
+    down it."""
+    v = np.ascontiguousarray(a[k + 1:, k])
+    c = tau * (x[k, j0:] + np.sum(np.ascontiguousarray((v[:, None] * x[k + 1:, j0:]).T), axis=1))
+    x[k, j0:] -= c
+    x[k + 1:, j0:] -= v[:, None] * c[None, :]
+
+
+def _factored(a):
+    """(af, taus, perm) of a (m, n) copied: its columns pivoted - at each step the remaining one of the largest sum of
+    squares (the first of equals, a nan the first) swapped in, the sums laid anew - and its reflectors below the
+    diagonal as LAPACK's dlarfg lays them."""
+    af = np.array(a, dtype=np.float64, order='C', copy=True)
+    m, n = af.shape
+    perm, taus = np.arange(n), np.zeros(min(m, n))
+    for k in range(min(m, n)):
+        tail = af[k:, k:]
+        j = k + int(np.argmax(np.sum(np.ascontiguousarray((tail * tail).T), axis=1)))
+        if j != k:
+            af[:, [k, j]], perm[[k, j]] = af[:, [j, k]], perm[[j, k]]
+        alpha, rest = float(af[k, k]), np.ascontiguousarray(af[k + 1:, k])
+        xnorm2 = float(np.sum(rest * rest))
+        if xnorm2 != 0.0:
+            beta = -math.copysign(math.sqrt(alpha * alpha + xnorm2), alpha)
+            taus[k] = (beta - alpha) / beta
+            af[k, k], af[k + 1:, k] = beta, rest * (1.0 / (alpha - beta))
+            _reflect(af, k, taus[k], af, k + 1)
+    return af, taus, perm
+
+
+def qrp(a):
+    """(q, r, perm) of a (m, n): a[:, perm] = q r, q (m, m) orthogonal, r (m, n) upper, its diagonal's magnitudes
+    falling (`_factored`), q the identity each reflector taken to from the last. numpy's elementwise operations and
+    its pairwise sums alone - wbc_fx_qrp's bits, no LAPACK."""
+    a = _given(a)
+    if a.ndim != 2:
+        raise LinAlgError('a pivoted QR of a %d-d array: a matrix alone' % a.ndim)
+    af, taus, perm = _factored(a)
+    q = np.eye(len(af))
+    for k in range(len(taus) - 1, -1, -1):
+        if taus[k] != 0.0:
+            _reflect(af, k, taus[k], q, k)
+    return q, np.triu(af), perm
+
+
+def _rows(a, rcond, floor):
+    """(q, r, perm, rank) of a (m, n): its rows through a pivoted QR of a' (`qrp`), the pivots past `rcond` (numpy's
+    lstsq's eps max(m, n) where None) of the largest - or of `floor` where that is larger - its rank."""
+    if a.ndim != 2:
+        raise LinAlgError('a least squares of a %d-d array: a matrix alone' % a.ndim)
+    q, r, perm = qrp(a.T)
+    pivots = np.abs(np.diagonal(r))
+    biggest = float(pivots[0]) if len(pivots) else 0.0
+    cut = (EPS * max(a.shape) if rcond is None else rcond) * max(floor, biggest)
+    return q, r, perm, int(np.sum(pivots > cut))
+
+
+def null(a, rcond=None, floor=0.0) -> np.ndarray:
+    """An orthonormal basis of a's null space, columns: q's past a's rank (`_rows`), wbc_fx_null's."""
+    q, _r, _perm, rank = _rows(_given(a), rcond, floor)
+    return q[:, rank:]
+
+
+def _back(r, y):
+    """x of r x = y, r (k, k) upper with no zero on its diagonal, y (k, p): each row from the last, its known terms
+    summed from zero in turn."""
+    x = np.zeros_like(y)
+    for i in range(len(r) - 1, -1, -1):
+        known = np.zeros(y.shape[1])
+        for j in range(i + 1, len(r)):
+            known = known + r[i, j] * x[j]
+        x[i] = (y[i] - known) / r[i, i]
+    return x
+
+
+def lstsq(a, b, rcond=None, floor=0.0) -> tuple[np.ndarray, int, np.ndarray]:
+    """(x, rank, null) of a (m, n): x the least-norm least squares of a x = b (b (m,) or (m, p)), a's rank and an
+    orthonormal basis of its null space, columns (`_rows`): x in its rows' span, the pivots kept solved by a second
+    pivoted QR whose reflectors are taken to b in turn - wbc_fx_lstsq's bits."""
+    a = _given(a)
+    q, r, perm, rank = _rows(a, rcond, floor)
+    m, n = a.shape
+    given = _given(b)
+    if given.ndim not in (1, 2) or given.shape[0] != m:
+        raise ValueError('lstsq: a %s matrix and a right side %s' % (a.shape, given.shape))
+    rhs = np.array(given.reshape(m, -1)[perm], dtype=np.float64, order='C')
+    x = np.zeros((n, rhs.shape[1]))
+    if rank:
+        lf, taus, p2 = _factored(r[:rank].T)
+        for k in range(rank):
+            if taus[k] != 0.0:
+                _reflect(lf, k, taus[k], rhs, 0)
+        w = np.zeros((rank, rhs.shape[1]))
+        w[p2] = _back(lf[:rank, :rank], rhs[:rank])
+        x = np.asarray(mm(q[:, :rank], w))
+    return (x[:, 0] if given.ndim == 1 else x), rank, q[:, rank:]
+
+
+def pinv(a, rcond=1e-15):
+    """np.linalg.pinv(a) of a (m, n): the least-norm least squares of a against the identity (`lstsq`), the pivots
+    past `rcond` of the largest kept - numpy's own default."""
+    return lstsq(a, np.eye(len(_given(a))), rcond)[0]
+
+
+def _turn(x, p, q, c, sn, rows):
+    """Columns p and q of `x` turned by (c, sn) - its rows where `rows` -: each element's two products, rounded,
+    then their difference or sum."""
+    if rows:
+        sp, sq = x[p, :].copy(), x[q, :].copy()
+        x[p, :], x[q, :] = c * sp - sn * sq, sn * sp + c * sq
+    else:
+        sp, sq = x[:, p].copy(), x[:, q].copy()
+        x[:, p], x[:, q] = c * sp - sn * sq, sn * sp + c * sq
+
+
+def _sweep(s, v):
+    """One sweep of `s` and its vectors `v`: each pair turned whose element is not negligible against its two on the
+    diagonal, then set zero; whether any was turned."""
+    turned, n = False, len(s)
+    for p in range(n - 1):
+        for q in range(p + 1, n):
+            apq = float(s[p, q])
+            if apq != 0.0 and abs(apq) > EPS * math.sqrt(abs(float(s[p, p]) * float(s[q, q]))):
+                theta = (float(s[q, q]) - float(s[p, p])) / (2.0 * apq)
+                t = (math.copysign(1.0, theta) / (abs(theta) + math.sqrt(theta * theta + 1.0))
+                     if abs(theta) < THETA_BIG else 0.5 / theta)
+                c = 1.0 / math.sqrt(t * t + 1.0)
+                turned = True
+                _turn(s, p, q, c, t * c, False)
+                _turn(s, p, q, c, t * c, True)
+                _turn(v, p, q, c, t * c, False)
+            s[p, q] = s[q, p] = 0.0
+    return turned
+
+
+def eigh(a):
+    """np.linalg.eigh(a): (w, v) of a finite symmetric a, its lower triangle read - w rising, v's columns their
+    vectors, each's first element of its largest magnitude positive. Cyclic Jacobi, a sweep at a time until one
+    turns nothing (`_sweep`), the order a stable sort's - wbc_fx_eigh's bits."""
+    a = _given(a)
+    if a.ndim != 2 or a.shape[0] != a.shape[1]:
+        raise LinAlgError('an eigh of a %s matrix: a square one alone' % (a.shape,))
+    n = len(a)
+    s, v = np.tril(a) + np.tril(a, -1).T, np.eye(n)
+    for _sweep_k in range(SWEEPS):
+        if not _sweep(s, v):
+            break
+    w = np.diagonal(s).copy()
+    order = np.argsort(w, kind='stable')
+    w, v = w[order], v[:, order]
+    lead = v[np.argmax(np.abs(v), axis=0), np.arange(n)]
+    return w, v * np.where(lead < 0.0, -1.0, 1.0)

@@ -23,6 +23,7 @@ import os
 import re
 from typing import Any
 
+from machine import blas
 from machine.texts import dsp, maneuver, ortho, patch, voicing
 from machine.errors import MachineError
 
@@ -425,7 +426,7 @@ def step(J, r, scales, held=(), shrink=1.0, slack=None):
     rows, room = [row for row, _b in pairs if np.all(np.isfinite(row)) and np.any(row)], [
         b for row, b in pairs if np.all(np.isfinite(row)) and np.any(row)]
     n, trust = a.shape[1], shrink * k[('compute-adjoint-ast-deltas', 'trust-region-scale')]
-    x = qp.solve(a.T @ a + k[('compute-adjoint-ast-deltas', 'damping-lambda')] * np.eye(n), a.T @ r,
+    x = qp.solve(blas.mm(a.T, a) + k[('compute-adjoint-ast-deltas', 'damping-lambda')] * np.eye(n), blas.mm(a.T, r),
                  np.vstack([np.eye(n), -np.eye(n)] + rows),
                  np.concatenate([np.full(2 * n, trust), room]))[0]
     return x * s

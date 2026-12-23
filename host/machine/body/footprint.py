@@ -17,6 +17,7 @@ K) - so never more than the true gap: two shapes touching never read apart.
 import functools
 import math
 
+from machine import blas
 from machine.way import affordance
 from machine.body import figure, footprint_rows
 from machine.moves import leap
@@ -172,14 +173,14 @@ def gaps_twin(poses, h, things, floor):
     yaw, at = poses[:, 2], poses[:, :2]
     ahead, left = np.stack([np.sin(yaw), np.cos(yaw)], -1), np.stack([np.cos(yaw), -np.sin(yaw)], -1)
     dirs = np.cos(phi)[None, :, None] * ahead[:, None, :] + np.sin(phi)[None, :, None] * left[:, None, :]
-    least = np.einsum('mi,nki->nmk', c, dirs) - np.einsum('nmkj,mj->nmk', np.abs(np.einsum('mji,nki->nmkj', axes, dirs)), half)
-    mine = (least - np.einsum('ni,nki->nk', at, dirs)[:, None, :] - toward[None, :, :]).max(axis=2)
+    least = blas.einsum('mi,nki->nmk', c, dirs) - blas.einsum('nmkj,mj->nmk', np.abs(blas.einsum('mji,nki->nmkj', axes, dirs)), half)
+    mine = (least - blas.einsum('ni,nki->nk', at, dirs)[:, None, :] - toward[None, :, :]).max(axis=2)
     ax, hb = np.concatenate([axes, -axes], axis=1), np.concatenate([half, half], axis=1)
-    ang = np.mod(np.arctan2(np.einsum('mai,ni->nma', ax, left), np.einsum('mai,ni->nma', ax, ahead)), 2.0 * np.pi)
+    ang = np.mod(np.arctan2(blas.einsum('mai,ni->nma', ax, left), blas.einsum('mai,ni->nma', ax, ahead)), 2.0 * np.pi)
     k0 = np.floor(ang / (2.0 * np.pi / K)).astype(int) % K
     m = np.arange(len(things))[None, :, None]
     bound = np.maximum(toward[m, k0], toward[m, (k0 + 1) % K]) / math.cos(math.pi / K)
-    theirs = (np.einsum('mi,mai->ma', c, ax)[None] - hb[None] - np.einsum('ni,mai->nma', at, ax) - bound).max(axis=2)
+    theirs = (blas.einsum('mi,mai->ma', c, ax)[None] - hb[None] - blas.einsum('ni,mai->nma', at, ax) - bound).max(axis=2)
     return np.where(meets[None, :], np.maximum(mine, theirs), np.inf)
 
 

@@ -4,6 +4,7 @@
     boxed.rounds(world)         # whether each is a round geom's - the stool's -: the page draws it round
 """
 from typing import Any
+from machine import blas
 from machine.world.room import KINDS
 
 
@@ -144,6 +145,6 @@ def _box_of(m, d, g, boxed=True):
         return None
     xm = d.geom_xmat[g]
     if not boxed:
-        return tuple(pos.tolist()), tuple((abs(xm.reshape(3, 3)) @ m.geom_aabb[g][3:]).tolist()), UPRIGHT
+        return tuple(pos.tolist()), tuple(blas.mm(abs(xm.reshape(3, 3)), m.geom_aabb[g][3:]).tolist()), UPRIGHT
     r = xm.tolist()
     return tuple(pos.tolist()), tuple(m.geom_size[g].tolist()), ((r[0], r[1], r[2]), (r[3], r[4], r[5]), (r[6], r[7], r[8]))

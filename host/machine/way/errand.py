@@ -17,7 +17,7 @@ the robot's dock and way its planner's (`machine.way.planner`), the stunt on it
 import functools
 import math
 
-from machine import libm
+from machine import blas, libm
 from machine.way.words import (
     arrived, asked, at_hand, begun, cornered, ended, faced, faced_placing, fixed, glimpsed, halted, held,
     lay_errand, looking, near, nothing, out, passed, placing, ran, refreshed, reported, rested, retreat,
@@ -220,10 +220,10 @@ def settled(y, fr, a, sway):
     from machine.body import figure
     from machine.law import modal, poise
     rot = fr[modal.ROT].reshape(3, 3)
-    c, v = rot @ y[modal.COM], rot @ y[modal.VCOM]
+    c, v = blas.mm(rot, y[modal.COM]), blas.mm(rot, y[modal.VCOM])
     drift = v[:2] / fr[modal.OMEGA]
     xi = c[:2] + drift
-    lo, hi = poise.boxes((y[modal.SOLE].reshape(2, 3) @ rot.T)[:, :2], a[modal.EDGE], y[modal.TILT])
+    lo, hi = poise.boxes(blas.mm(y[modal.SOLE].reshape(2, 3), rot.T)[:, :2], a[modal.EDGE], y[modal.TILT])
     inside = np.minimum((xi - lo.min(axis=0)).min(), (hi.max(axis=0) - xi).min())
     swayed = libm.hypot(sway[modal.DRIVE], sway[modal.LATERAL])
     return np.minimum(inside - swayed, figure.SOLE_HALF - libm.hypot(drift[0], drift[1])) * a[modal.STANCE].prod()

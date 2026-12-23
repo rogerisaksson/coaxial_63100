@@ -24,7 +24,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.way import affordance
 from machine.body import footprint
 from machine.texts import kernel
@@ -81,7 +81,7 @@ def apart_twin(points, things):
     c = np.array([p[0] for p in prints], float).reshape(-1, 2)
     axes = np.array([p[1] for p in prints], float).reshape(-1, 2, 2)
     half = np.array([p[2] for p in prints], float).reshape(-1, 2)
-    out = np.maximum(np.abs(np.einsum('mij,nmj->nmi', axes, np.asarray(points, float)[:, None, :] - c[None])) - half[None], 0.0)
+    out = np.maximum(np.abs(blas.einsum('mij,nmj->nmi', axes, np.asarray(points, float)[:, None, :] - c[None])) - half[None], 0.0)
     return libm.hypot(out[..., 0], out[..., 1])
 
 
@@ -119,7 +119,7 @@ def _affordance_aperture(field, node):
     target = field['things'][k]
     hit = goes | (apart(field['centres'], [target])[:, 0] <= 0.0)
     off = field['points'] - np.array([target[1][0], target[1][2]], float)
-    cos = off @ np.asarray(field['face'], float) / np.maximum(libm.hypot(off[:, 0], off[:, 1]), 1e-9)
+    cos = blas.mm(off, np.asarray(field['face'], float)) / np.maximum(libm.hypot(off[:, 0], off[:, 1]), 1e-9)
     s = libm.power(0.5 * (1.0 + cos), funnel['cone-exponent'])
     margin = np.broadcast_to(field['margin'], (len(field['points']), len(hit))).copy()
     ahead = np.minimum(margin[0, hit], margin[0, hit] - field['reach'][hit] + field['ahead'][k] + funnel['touch-standoff-m'])

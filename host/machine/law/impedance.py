@@ -59,11 +59,11 @@ def ask(out, y, fr, a):
     stood, begun, was, thrown = a[STANCE].copy(), a[BEGUN].copy(), a[SWINGS].copy(), 1.0 - poise.clip(out[latent.HELD], 0.0, 1.0)
     z, zd, legs, turn, spun = reading(y, fr, stood)
     turns, sway, psi = out[latent.TURNS], out[latent.SWAY], out[latent.PSI]
-    c, v, vh = rot @ y[COM], rot @ y[VCOM], rot @ y[VHEAD]
+    c, v, vh = blas.mm(rot, y[COM]), blas.mm(rot, y[VCOM]), blas.mm(rot, y[VHEAD])
     om = np.sqrt(G / np.maximum(c[UP] - fr[FLOOR], LOW_M))
-    soles, shod = y[SOLE].reshape(2, 3), y[VSOLE].reshape(2, 3) @ rot.T
+    soles, shod = y[SOLE].reshape(2, 3), blas.mm(y[VSOLE].reshape(2, 3), rot.T)
     tilt = y[TILT]
-    flat, xi = (soles @ rot.T)[:, :2], c[:2] + v[:2] / om
+    flat, xi = blas.mm(soles, rot.T)[:, :2], c[:2] + v[:2] / om
     low, high = poise.boxes(flat, a[EDGE], tilt)
     floors, rise = under(y, fr, stood)
     propped, prop = borne.latched(y, rot, a, fr[DT])
@@ -85,7 +85,7 @@ def ask(out, y, fr, a):
     zdd = acc + kp * (ref - z) + kd * (rate - zd)
     hands, both = _placed(fr, zdd)
     swaying = (np.abs(ref[LATERAL] - lat_dc - z[LATERAL]) < ON[0]) & (np.abs(rate[LATERAL] - zd[LATERAL]) < ON[1])
-    hips = y[HIP].reshape(2, 3) @ rot.T
+    hips = blas.mm(y[HIP].reshape(2, 3), rot.T)
     long = fr[REACH0] - AXIAL_M * fr[HIPS_BY] * np.maximum(ref[AXIAL], 0.0)
     short_h = _excess(hips, floors, long, propped)
     up = up + thrown * short_h / CLEAR_M
@@ -106,12 +106,12 @@ def ask(out, y, fr, a):
     free, frame = swing.free(y, fr, (rot, v, om, shod, floors, rise), (ref, rate, acc, kp, kd, hands), clear, stance, cruise,
                              grounded=grounded, propped=propped)
     (free, went, strides, level), fell = swing.hung(free, (stride.goes(a[AIM].reshape(2, 2), flat, shod, v, u, off, turns * np.sqrt(hurry) / (1.0 - begun), kp=kp[FREE_BY][:2], kd=kd[FREE_BY][:2], phi_w=phi_w), a[AIM].reshape(2, 2), flat, v, stride.eased(u, off)),
-                                                    limbs * np.maximum(grounded, stride.flown(a[STRODE], off, stood, u, thrown, 1.0 * (v[UP] > 0.0))), flew, (lift2, y[LOWEST] - floors, shod), (kp, kd)), ((1.0 - grounded) * com) @ rot
-    a[SOLE_ACC] = ((1.0 - strides) * (free @ frame + ((1.0 - grounded * BETWEEN) * com) @ rot) + strides * (fell + went @ rot)).ravel()
+                                                    limbs * np.maximum(grounded, stride.flown(a[STRODE], off, stood, u, thrown, 1.0 * (v[UP] > 0.0))), flew, (lift2, y[LOWEST] - floors, shod), (kp, kd)), blas.mm((1.0 - grounded) * com, rot)
+    a[SOLE_ACC] = ((1.0 - strides) * (blas.mm(free, frame) + blas.mm((1.0 - grounded * BETWEEN) * com, rot)) + strides * (fell + blas.mm(went, rot))).ravel()
     a[SOLE_ACC], a[RESTS] = swing.rested(a[SOLE_ACC], out, (grounded, aloft, strides), (kp, kd), (floors, y, shod, rot))
     a[TIPPED] = rocking.pitch_asked(y, fr, aloft * stride.eased(u, off), level, rock, (kp[ROCK], kd[ROCK]), bears)
-    a[GOING] += fr[DT] / GOING_S * ((y[VSOLE].reshape(2, 3) @ rot[ALONG]).mean() - a[GOING])
-    a[STANCE], a[COM_ACC], a[STRIDES], a[BORNE], a[BEGUN], a[DIP], a[STRODE] = stance, com @ rot, stepping, propped, stride.begins(begun, was, stood, stance, on, off, phi, phi_w=phi_w, thrown=thrown), reach_h - (hips[:, UP] - floors), strides[:, 0]
+    a[GOING] += fr[DT] / GOING_S * (blas.mm(y[VSOLE].reshape(2, 3), rot[ALONG]).mean() - a[GOING])
+    a[STANCE], a[COM_ACC], a[STRIDES], a[BORNE], a[BEGUN], a[DIP], a[STRODE] = stance, blas.mm(com, rot), stepping, propped, stride.begins(begun, was, stood, stance, on, off, phi, phi_w=phi_w, thrown=thrown), reach_h - (hips[:, UP] - floors), strides[:, 0]
     posed(out, y, fr, a, (z, ref, rate, acc, kp, kd), (turn, spun), up, folds=aloft * (1.0 - limbs), still=still)
     return a
 
@@ -119,12 +119,12 @@ def ask(out, y, fr, a):
 def _needed(out, y, a, xi, flat, sway, up, *, floors, stood, propped, prop):
     """(how still the robot's rhythm is, 0 to 1, its capture point past the soles that stood): past its ZMP's margin in
     them it steps the robot (`a[NEED]`) while the rows hold the polygon - let go, a push stepped a sole at its end (0/497 N)."""
-    still = 1.0 - poise.clip(np.linalg.norm(sway) / TINY, 0.0, 1.0)
+    still = 1.0 - poise.clip(blas.norm(sway) / TINY, 0.0, 1.0)
     out_of = poise.BIG * (1.0 - stood)[:, None]
     lifted = out_of * np.maximum(1.0 - still, np.maximum(a[SWINGS], np.maximum(up > poise.LIFT_EPS, y[LOWEST] - floors > 0.5 * CLEAR_M)))[:, None]
     lo, hi = poise.boxes(flat, 0.0 * a[EDGE], y[TILT])
     beyond = xi - poise.clip(xi, *poise.spanned((lo + out_of).min(axis=0), (hi - out_of).max(axis=0), prop))
-    past = np.linalg.norm(xi - poise.clip(xi, *poise.spanned((lo + lifted).min(axis=0), (hi - lifted).max(axis=0), prop)))
+    past = blas.norm(xi - poise.clip(xi, *poise.spanned((lo + lifted).min(axis=0), (hi - lifted).max(axis=0), prop)))
     a[NEED] = (1.0 - propped) * stood.max() * poise.clip(past / poise.MARGIN_M, 0.0, 1.0) * poise.clip(out[latent.HELD], 0.0, 1.0)
     return still, beyond
 
@@ -137,7 +137,7 @@ def _hurries(out, fr, a, where, beat, *, beyond, still, stood, om, kp):
     (xi, c, flat), (on, u, flying, swung) = where, beat
     aside = stood.max() * np.maximum(np.maximum(LIMBS * beyond[LEFT], 0.0), still * np.abs(beyond[ALONG]))
     # past a lone standing sole's own side no swing reaches: never in a plain walk
-    a[OUTSIDE] = (stood * (stood.sum() < 1.5)) @ np.maximum(LIMBS * beyond[LEFT], 0.0)
+    a[OUTSIDE] = blas.mm(stood * (stood.sum() < 1.5), np.maximum(LIMBS * beyond[LEFT], 0.0))
     hurry = 1.0 + flying * (stride.hurried(aside, om, u, swung, kp[FREE_BY][:2], vault.vaulted(xi, c, flat, stood, om, out[latent.ASKED][DRIVE])) - 1.0)
     a[LEAD] = on * (a[LEAD] + fr[DT] * swung * (hurry - 1.0))
     return hurry
@@ -170,14 +170,14 @@ def _risen(out, y, fr, a, limbs, modes, held, *, v, along, dvh, short_h, flying)
     stance, stood, bears, aloft, upright, grounded, propped = held
     axial, (a[DUCKING], duck) = shortened((legs[0], legs[1] + adj, legs[2]), fr, stance), stride.ducked(out[latent.DUCKED], a[DUCKING], stance, stood, fr[DT])
     air = propped * aloft
-    z += HOT[AXIAL] * (axial[0] - (bears @ (air * np.maximum(y[LOWEST] - floors, 0.0))) / (AXIAL_M * fr[HIPS_BY]) - z[AXIAL])
-    zd += HOT[AXIAL] * (axial[1] - (bears @ (air * shod[:, UP]) + stance.max() * dvh[2]) / (AXIAL_M * fr[HIPS_BY]) - zd[AXIAL])
+    z += HOT[AXIAL] * (axial[0] - blas.mm(bears, air * np.maximum(y[LOWEST] - floors, 0.0)) / (AXIAL_M * fr[HIPS_BY]) - z[AXIAL])
+    zd += HOT[AXIAL] * (axial[1] - (blas.mm(bears, air * shod[:, UP]) + stance.max() * dvh[2]) / (AXIAL_M * fr[HIPS_BY]) - zd[AXIAL])
     pressed = acc[AXIAL] + kp[AXIAL] * (ref[AXIAL] + duck[0] / AXIAL_M - short_h / (AXIAL_M * fr[HIPS_BY]) - z[AXIAL]) + kd[AXIAL] * (rate[AXIAL] + duck[1] / AXIAL_M - zd[AXIAL])
     risen = vault.vaults(legs, v, shod, along, propped, pressed, AXIAL_M, hips_by=fr[HIPS_BY], low=LOW_LEG * fr[REACH0], high=hips[:, UP] - floors, reach=reach_h, duck=duck, heeled=a[HEELED],
                          striding=poise.clip(out[latent.HELD], 0.0, 1.0) * flying[::-1], asked=out[latent.ASKED][DRIVE], kp=kp[AXIAL], kd=kd[AXIAL], full=fr[REACH0] / libm.cos(0.5 * fr[KNEE]), dt=fr[DT], hold=out[latent.HELD])
     # borne off the robot's soles alone (propped, its floor sit's legs threw it back at 110-330 N), up as its
     # height asks
-    lifted = upright * (bears @ risen) / fr[HIPS_BY] - (1.0 - upright) * AXIAL_M * pressed
+    lifted = upright * blas.mm(bears, risen) / fr[HIPS_BY] - (1.0 - upright) * AXIAL_M * pressed
     return grounded * np.array([along[0], along[1], poise.clip(lifted, -G, THROW_M_S2)]) + (1.0 - grounded) * FALLS
 
 
@@ -219,7 +219,7 @@ def _gripped(y, along, high):
     grip either sole feels (`y[GRIP].min()`, `situation.readings`) so a sole that just slid on ice holds the other's
     push and landing reach inside that friction cone."""
     grip = np.min(y[GRIP])
-    along = along * np.minimum(1.0, grip * G / np.maximum(np.linalg.norm(along), TINY))
+    along = along * np.minimum(1.0, grip * G / np.maximum(blas.norm(along), TINY))
     return along, np.minimum(stride.REACH_M, grip * high)
 
 
@@ -266,27 +266,27 @@ def _landings(y, fr, a, rot, c, flat, xi, *, cruise, om, turns, wide, across, re
     capture point; on the ask alone its march's first steps, placed for a pace it had not reached, fell it at 4.1 s on the 143 N m/rad leaf; on
     the lesser of the two, rhythm.modulated's re-asking of the drive every pass of a turn moved the landings through it and the turn's stop fell (1040 turns 9/9 -> 8/9, the
     143 leaf's -> 6/9)."""
-    way, told, start = fr[MAP_WAY], fr[MAP_N], fr[MAP_AT] @ fr[MAP_WAY]
+    way, told, start = fr[MAP_WAY], fr[MAP_N], blas.mm(fr[MAP_AT], fr[MAP_WAY])
     xz = np.stack([rot[ALONG][[0, 2]], rot[LEFT][[0, 2]]])
-    s_now, s_com = y[SOLE].reshape(2, 3)[:, [0, 2]] @ way - start, y[COM][[0, 2]] @ way - start
+    s_now, s_com = blas.mm(y[SOLE].reshape(2, 3)[:, [0, 2]], way) - start, blas.mm(y[COM][[0, 2]], way) - start
     hold = np.where(stood > 0.5, -1.0, a[CELL])
     # the told floor over the felt one, anchored under the standing soles: anchored at the telling,
     # its observer's height drifted 1.2 cm/s on the landing and each swing was driven under the floor
     under_now = treads.floor_at(fr[MAP_ALONG], fr[MAP_RISE], told, s_now)
-    gap = -(((stood + TINY) / (stood.sum() + 2.0 * TINY)) @ under_now)
+    gap = -blas.mm((stood + TINY) / (stood.sum() + 2.0 * TINY), under_now)
     step_s = np.pi / np.maximum(turns, TINY)
     left_s = step_s * (1.0 - u * flying)
     apart = stride.APART_M * np.minimum(wide / (2.0 * fr[W0]), 1.0) * (1.0 - flown)
     meet = stride.meets(xi, c, flat, cruise, om, turns, wide, across=across, reach=reach, apart=apart, planted=fr[PLANTED], rest=rest, on=fr[REST_ON])
-    s_meet = (meet @ xz) @ way - start
+    s_meet = blas.mm(blas.mm(meet, xz), way) - start
     run = treads.runs(fr[MAP_ALONG], fr[MAP_RISE], told, s_meet + cruise * left_s, s_com, reach, hold)
     cruise = np.minimum(cruise, run.min() * turns / np.pi)
     meet = stride.meets(xi, c, flat, cruise, om, turns, wide, across=across, reach=reach, apart=apart, planted=fr[PLANTED], rest=rest, on=fr[REST_ON])
-    s_meet = (meet @ xz) @ way - start
+    s_meet = blas.mm(blas.mm(meet, xz), way) - start
     s_new, top, land, _run, a[CELL] = treads.footholds(
         fr[MAP_ALONG], fr[MAP_RISE], told, s_meet, s_meet + cruise * left_s, s_now, s_com, reach=reach, hold=hold, gap=gap, step=cruise * step_s)
     adj = (told > 0) * (under_now - treads.floor_mean(fr[MAP_ALONG], fr[MAP_RISE], told, s_com - stride.STRIDE_M, s_com))
-    meet = meet + ((s_new - s_meet)[:, None] * way[None, :]) @ xz.T
+    meet = meet + blas.mm((s_new - s_meet)[:, None] * way[None, :], xz.T)
     over = poise.clip((y[LOWEST] - fr[FLOOR] - top) / CLEAR_M, 0.0, 1.0)
     # each sole's landing and its aim this pass (`stride.guarded`), told in the ask
     a[MEET], a[AIM] = meet.ravel(), stride.guarded(meet, over, flat, apart, fr[PLANTED]).ravel()

@@ -24,6 +24,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.body import bemf
 from machine.texts import kernel
 from machine.stack import qp
@@ -74,7 +75,7 @@ def braking(J, M, act, dq, volts):
     """The most each row of `J` can be opened by, m/s^2: the robot's drives' bounds at their speeds `dq` on
     `volts` (`bemf.bounds`) through its mass matrix `M`, each drive at the bound that opens it."""
     lo, hi = bemf.bounds(dq, volts, bemf.PEAK)
-    C = np.linalg.solve(M, J.T)[act].T
+    C = blas.solve(M, J.T)[act].T
     return np.maximum(C * lo, C * hi).sum(1)
 
 
@@ -159,13 +160,13 @@ def shield(d, J, M, v, q, posture, volts, act):
     back, peak = bemf.E * v[act], _PEAK
     lo = np.maximum(-peak, np.minimum(0.0, bemf.K * (-(bemf.REACH * volts) - back)))
     hi = np.minimum(peak, np.maximum(0.0, bemf.K * (bemf.REACH * volts - back)))
-    C = np.linalg.solve(M, J.T)[act].T
+    C = blas.solve(M, J.T)[act].T
     reach = np.maximum(C * lo, C * hi).sum(1)
-    rate = J @ v
+    rate = blas.mm(J, v)
     closing = np.maximum(0.0, -rate)
     h = d - FLOOR - np.minimum((closing * closing) / (2.0 * np.maximum(reach, 1e-9)), closing * HORIZON)
     want = POSTURE_KD[0] * (posture - q) - POSTURE_KD[1] * v[act]
-    return h, -KD * rate - KP * h - J[:, act] @ want
+    return h, -KD * rate - KP * h - blas.mm(J[:, act], want)
 
 
 #: The robot's drives' peaks, each (`bemf.PEAK`), as `bemf.bounds` takes them.
@@ -181,12 +182,12 @@ def _shielded(body, near, s, ask, volts, which=None, posture=None, *, h=None, sh
         which = np.flatnonzero(near['d'] < THRESH)
     J = near['J'][which]
     if h is None or short is None:
-        rate = J @ s['v']
+        rate = blas.mm(J, s['v'])
         reach = braking(J, s['M'], act, s['v'][act], volts)
         closing = np.maximum(0.0, -rate)
         h = near['d'][which] - FLOOR[which] - np.minimum((closing * closing) / (2.0 * np.maximum(reach, 1e-9)), closing * HORIZON)
         want = POSTURE_KD[0] * (posture - s['q']) - POSTURE_KD[1] * s['v'][act]
-        short = -KD * rate - KP * h - J[:, act] @ want
+        short = -KD * rate - KP * h - blas.mm(J[:, act], want)
     free = np.flatnonzero(EVADES[which].any(0))
     k, f = len(which), len(free)
     # nothing short, nothing changes: the QP's least is its origin

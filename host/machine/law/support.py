@@ -17,7 +17,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body import gait
 from machine.law import latent
 from machine.law.modal import LATERAL, N, TURN
@@ -58,7 +58,7 @@ def couple(q, qd, ref_q, ref_v, eso_z, out):
     e4, z4, s4, sz4 = e2 * e2, z2 * z2, s2 * s2, z0 * z0
     e8, s8 = e4 * e4, s4 * s4
     phi = (z4 / (z4 + sz4)) * (e8 / (e8 + s8)) * (err + TAU_V * (qd - ref_v) * e2 / (e2 + s2))
-    out[latent.REF] += PI @ phi
+    out[latent.REF] += blas.mm(PI, phi)
     eso_z /= 1.0 + BLEED * GAMMA * (phi * phi)
     return GAMMA * phi
 

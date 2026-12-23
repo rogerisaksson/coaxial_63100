@@ -3,7 +3,7 @@
     compiled.laid(g)     # `g['latent']`, `g['impedance']`, .. (`tools.cores.bodied`), as `motion.laid` lays the law
 """
 from machine.body import bemf, capsules
-from machine.law import barrier, brace, impedance, latent, modal, release, schema, somatic, support, upper
+from machine.law import barrier, brace, impedance, latent, modal, postures, release, schema, somatic, support, upper
 from machine.moves import cascade, emancipation, seated
 from machine.senses import estimate, field, grip, inekf, observer, situation
 from machine.way import cocoon, wayfinder
@@ -34,7 +34,7 @@ def laid(g):
     g['gripped'] = bodied.on_args(situation.gripped, 'gripped', tuple(range(9)))
     g['sured'] = bodied.on_args(brace.sured, 'sured', tuple(range(8)))     # the robot's ask and posture by its surety
     g['released'] = bodied.on_args(release.released, 'released', (0, 1, 2, 3, 5))     # the joints' clamps' shares
-    g['poses'] = bodied.on_args(modal.poses, 'poses', (0, 1, 2, 3, 4, 5, 6, 7, 9, 10))
+    g['poses'] = bodied.on_args(postures.poses, 'poses', (0, 1, 2, 3, 4, 5, 6, 7, 9, 10))
     g['ringed'] = bodied.on_shapes(barrier.ringed, 'ringed', (0, 1, 2, 3, 4, 5))
     g['ringed_ahead'] = list(barrier.HULLS)
     g['modal_sensed'] = bodied.on_args(modal.sensed, 'modal_sensed', (0, 1, 2))     # the robot's sensing's arrays walked in C

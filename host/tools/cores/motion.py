@@ -120,7 +120,7 @@ def laid():
                        + [('free_by', ctypes.c_int * 3), ('hands', ctypes.c_void_p)]
                        + [(name, ctypes.c_double * len(v) if many else ctypes.c_double)
                           for name, many, v in doubles] + [('blas', Blas)]))
-    k = Imp(**{name: int(v) for name, v in ints}, blas=numpy_blas())
+    k = Imp(**{name: int(v) for name, v in ints}, blas=own_blas())
     k.free_by[:] = [int(i) for i in impedance.FREE_BY]
     k.kept = np.array(modal.HANDS, dtype=np.float64)
     k.hands = wbc.pointer(k.kept)
@@ -133,12 +133,13 @@ def laid():
 @functools.lru_cache(maxsize=None)
 def exact_host(draws=1000):
     """Whether this host's numpy computes the robot's law's primitives as its law's C does, bit for
-    bit - its small matmuls', dots' and einsum's orders (wbh_np_probe); its sin, cos, tan, arcsin, arccos,
+    bit - the products, dots and einsums of its twins (`machine.blas`) as the C's own kernels lay them
+    (wbh_np_probe on `own_blas`); its sin, cos, tan, arcsin, arccos,
     arctan2, exp, log and hypot on arrays and on scalars and a scalar's square its pow, libm called side by
     side as the robot's C calls it, 10^5 draws across its paths (wbh_np_libm): where it does, the robot's law
-    in C is its python's bit for bit; a numpy dispatching elsewhere (SVML, other OpenBLAS kernels)
-    parts the last bits."""
-    lib, blas = wbc.library(), numpy_blas()
+    in C is its python's bit for bit; a numpy dispatching elsewhere (SVML) parts the last bits."""
+    from machine import blas as own
+    lib, blas = wbc.library(), own_blas()
     lib.wbh_np_probe.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int,
                                  ctypes.c_void_p]
     lib.wbh_np_probe.restype = None
@@ -152,12 +153,12 @@ def exact_host(draws=1000):
         out = np.zeros((draws, 9))
         lib.wbh_np_probe(which, a.ctypes.data, b.ctypes.data, out.ctypes.data, draws, ctypes.addressof(blas))
         return out
-    wants = {0: (a.reshape(draws, 3, 3) @ b[:, :3, None])[:, :, 0],
-             1: (a[:, :4].reshape(draws, 2, 2) @ b[:, :2, None])[:, :, 0],
-             2: (a[:, :6].reshape(draws, 2, 3) @ np.transpose(b.reshape(draws, 3, 3), (0, 2, 1))).reshape(draws, 6),
-             3: (a[:, :6].reshape(draws, 2, 3) @ b.reshape(draws, 3, 3)).reshape(draws, 6),
-             4: np.array([x[:3] @ y[:3] for x, y in zip(a, b)])[:, None],
-             5: np.array([np.einsum('nia,ia->n', x[None, :6].reshape(1, 2, 3), y[:6].reshape(2, 3))[0]
+    wants = {0: own.mm(a.reshape(draws, 3, 3), b[:, :3, None])[:, :, 0],
+             1: own.mm(a[:, :4].reshape(draws, 2, 2), b[:, :2, None])[:, :, 0],
+             2: own.mm(a[:, :6].reshape(draws, 2, 3), np.transpose(b.reshape(draws, 3, 3), (0, 2, 1))).reshape(draws, 6),
+             3: own.mm(a[:, :6].reshape(draws, 2, 3), b.reshape(draws, 3, 3)).reshape(draws, 6),
+             4: np.array([own.dot(x[:3], y[:3]) for x, y in zip(a, b)])[:, None],
+             5: np.array([own.einsum('nia,ia->n', x[None, :6].reshape(1, 2, 3), y[:6].reshape(2, 3))[0]
                           for x, y in zip(a, b)])[:, None]}
     for which, want in wants.items():
         if not np.array_equal(probe(which)[:, :want.shape[1]], want):

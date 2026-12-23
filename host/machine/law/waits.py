@@ -15,6 +15,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.body import gait
 from machine.law import impedance, latent, modal, poise, stride
 from machine.moves import leap
@@ -59,12 +60,12 @@ def risen_rows(tab, y, fr, a, st, t, dt, *, prop_until):
     until = has_prop * (t + PROP_LINGER_S) + (1.0 - has_prop) * prop_until
     propped = float((bears >= borne.PROP_RELEASE) | (t <= until))
     rot = fr[modal.ROT].reshape(3, 3)
-    c, v = rot @ y[modal.COM], rot @ y[modal.VCOM]
+    c, v = blas.mm(rot, y[modal.COM]), blas.mm(rot, y[modal.VCOM])
     xi = c[:2] + v[:2] / math.sqrt(modal.G / max(float(c[2] - fr[modal.FLOOR]), impedance.LOW_M))
     # over the soles that stand (`modal.STANCE`): a sole being placed, in the air, holds the robot's capture point up
     # nowhere
     off = poise.BIG * (1.0 - a[modal.STANCE])[:, None]
-    lo, hi = poise.boxes((y[modal.SOLE].reshape(2, 3) @ rot.T)[:, :2], a[modal.EDGE], y[modal.TILT])
+    lo, hi = poise.boxes(blas.mm(y[modal.SOLE].reshape(2, 3), rot.T)[:, :2], a[modal.EDGE], y[modal.TILT])
     # along the robot's way over its standing soles' middle - their boxes meaned by how each stands -, across
     # over either: over the rearmost heel, a sole slid back 3-10 cm let it thrust off a bed's end with the
     # robot's capture point 7.5-10 cm behind its soles' middle and it fell back onto it (7 that rose:
@@ -109,7 +110,7 @@ def sunk_rows(tab, y, fr, t, dt):
     """(shift, first) on the robot's table `tab` (its times shifted in place), modal's `y` and `fr`,
     at `t`, `dt` on: rows that raise the robot out of a dip (`ortho.RISE`) wait while its centre of mass
     still sinks. In C bit for bit (`g['waits']`, `laid`)."""
-    sinking = float(fr[modal.ROT].reshape(3, 3)[2] @ y[modal.VCOM] < 0.0)
+    sinking = float(blas.mm(fr[modal.ROT].reshape(3, 3)[2], y[modal.VCOM]) < 0.0)
     at = tab[:, latent.AT]
     due = (tab[:, latent.RISES] > 0.5) & (at <= t + latent.EDGE_S) & (at > t - dt + latent.EDGE_S)
     shift = dt * sinking * float(np.any(due))
@@ -220,8 +221,8 @@ def woken_rows(tab, st, t, dt):
     hit = ((tab[:, latent.AT] <= t + latent.EDGE_S) & (tab[:, latent.AT] > t - dt + latent.EDGE_S)).astype(float)
     vals = tab[:, latent.VALS]
     w_row = (vals[:, latent.GAIN] * vals[:, latent.AMP].max(axis=1) > WAKE_AMP_GAIN).astype(float)
-    wake = min(1.0, max(0.0, (WAKE_GAIN_HI - float(st[latent.NOW][latent.GAIN])) / WAKE_GAIN_BAND)) * min(1.0, float(hit @ w_row))
+    wake = min(1.0, max(0.0, (WAKE_GAIN_HI - float(st[latent.NOW][latent.GAIN])) / WAKE_GAIN_BAND)) * min(1.0, float(blas.mm(hit, w_row)))
     st[latent.THETA] = st[latent.THETA] * (1.0 - wake) + wake * st[latent.THETA0]
     st[latent.THETA0] *= 1.0 - min(1.0, float(hit.sum()))
-    w_ph = wake * np.minimum(hit @ tab[:, latent.SAID][:, latent.PHASE], 1.0)
-    st[latent.NOW][latent.PHASE] += w_ph * (hit @ tab[:, latent.VALS][:, latent.PHASE] - st[latent.NOW][latent.PHASE])
+    w_ph = wake * np.minimum(blas.mm(hit, tab[:, latent.SAID][:, latent.PHASE]), 1.0)
+    st[latent.NOW][latent.PHASE] += w_ph * (blas.mm(hit, tab[:, latent.VALS][:, latent.PHASE]) - st[latent.NOW][latent.PHASE])

@@ -18,6 +18,7 @@ current loops far under a step: read at the step's start, feedback of 22 A/V on 
 import math
 from typing import Any
 
+from machine import blas
 from machine.body import battery, cables, drives, linkage, mechatronics
 from machine.texts import kernel
 from machine.body.figure import JOINTS
@@ -196,7 +197,7 @@ def _tree_forward(link, v_new, coeffs, i_sink, s2, zero, dt, *, inv_dt):
     i_seg = np.stack(i_seg_vals)
     i_in = np.stack(i_in_vals)
     v_board = np.stack(v_board_vals)
-    cable_w = (seg_r @ (i_seg * i_seg)) + (stub_r @ (i_in * i_in))
+    cable_w = blas.mm(seg_r, i_seg * i_seg) + blas.mm(stub_r, i_in * i_in)
     link['i_seg'][:] = i_seg
     link['i_in'][:] = i_in
     link['v_tap'][:] = np.stack(v_tap_vals)
@@ -239,7 +240,7 @@ def step(link, tau, qvel, vadr, dt):
     u_low = np.maximum(0.0, (battery.SOC_LOW_KNEE - left) / battery.SOC_LOW_KNEE)
     r_eff = (PACK_OHM * ft) * (1.0 + battery.R_SOC_LOW * (u_low * u_low))
     r1_eff, r2_eff = battery.R1_OHM * ft, battery.R2_OHM * ft
-    rest = FOOT_V + link['slope'] @ np.minimum(np.maximum(left - link['knot'], 0.0), link['span'])
+    rest = FOOT_V + blas.mm(link['slope'], np.minimum(np.maximum(left - link['knot'], 0.0), link['span']))
     emf = ((rest - v_rc1) - v_rc2) - v_hyst
     lp_dt = PACK_L_H * inv_dt
     inv_z = 1.0 / (r_eff + lp_dt)
@@ -267,7 +268,7 @@ def step(link, tau, qvel, vadr, dt):
     share = np.clip((v_new - ONSET_V) / (CLAMP_V - ONSET_V), 0.0, 1.0)
     _tree_forward(link, v_new, coeffs, i_sink, share * share, zero, dt, inv_dt=inv_dt)
     np.multiply(spare, share, out=link['id'])
-    bleed = link['ohm'] @ (link['id'] * link['id'])
+    bleed = blas.mm(link['ohm'], link['id'] * link['id'])
     np.maximum(link['peak'], v_new, out=link['peak'])
     link['bled'][()] = link['bled'][()] + bleed * dt
 

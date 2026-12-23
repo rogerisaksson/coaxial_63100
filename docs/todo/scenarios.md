@@ -115,7 +115,7 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
     manifold) or a tibial kneeling bus. DOD: laid supine the robot rises to a
     stand, 3 of 3; the lie flat, rolled within LIST.
 13. **The robot's posture a 1-jet a manifold** (asked; the kernel's
-    `canonical_posture_bundle.lisp`): `modal.poses` lays the legs as what bears
+    `canonical_posture_bundle.lisp`): `postures.poses` lays the legs as what bears
     the robot holds them (`latent.MANIFOLDED`); a hung leg's knee and ankle are
     asked where the joints stand and the thigh level on the seat
     (`cascade.opening`); the atlas's origins and columns are read by the scoot

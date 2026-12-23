@@ -89,7 +89,7 @@ class Waits:
                       prop_linger_s=py_waits.PROP_LINGER_S, rise_axial_cap=py_waits.RISE_AXIAL_CAP,
                       wake_amp_gain=py_waits.WAKE_AMP_GAIN, wake_gain_hi=py_waits.WAKE_GAIN_HI,
                       wake_gain_band=py_waits.WAKE_GAIN_BAND, palm_left=latent.PALM_SIDES[0],
-                      palm_right=latent.PALM_SIDES[1], blas=c_motion.numpy_blas())
+                      palm_right=latent.PALM_SIDES[1], blas=c_motion.own_blas())
         self.kept = (a, out, y, fr, st, np.zeros((1, latent.TABLE)))
         self.at = [wbc.pointer(arr) for arr in self.kept]
         self.k_kept = k

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The robot's posture as what bears it holds it (`modal.poses`, `modal.seat`; the kernel's
-`canonical_posture_bundle.lisp`): the seat's chain against its landing, the blend over what bears it,
-the atlas read, its ask sat on the chair."""
+"""The robot's posture as what bears it holds it (`postures.poses`, `postures.seat`).
+
+The kernel's `canonical_posture_bundle.lisp`: the seat's chain against its landing, the blend over what bears the
+robot, the atlas read, its ask sat on the chair."""
 import math
 import os
 import sys
@@ -32,11 +33,11 @@ def _seated(hips, behind, trunk):
 
 
 def test_the_seat_holds_the_robots_legs_as_it_sits(report):
-    """`modal.seat`: the robot's hips where a seat lands them (`seated.legs`: 0.40-0.55 m up, 0.10-0.30 m
+    """`postures.seat`: the robot's hips where a seat lands them (`seated.legs`: 0.40-0.55 m up, 0.10-0.30 m
     behind its ankles), its pelvis pitched -0.3 to 0.3 rad, its knee as landed - each leg's hip and ankle the
     landing's (`seated.posed`)."""
     import numpy as np
-    from machine.law import modal
+    from machine.law import modal, postures
     from machine.stack import rounds
     from machine.moves import seated
     worst = 0.0
@@ -48,18 +49,18 @@ def test_the_seat_holds_the_robots_legs_as_it_sits(report):
                 pose[modal.CHAIN[:, 1]] = knee
                 deg = seated.posed(knee, ankle, trunk)
                 want = np.radians([[deg[side + j] for j in ('hip', 'knee', 'ankle')] for side in ('left_', 'right_')])
-                worst = max(worst, float(np.abs(modal.seat(y, fr, pose) - want).max()))
+                worst = max(worst, float(np.abs(postures.seat(y, fr, pose) - want).max()))
     report.check("sat, each leg's hip and ankle the landing's, 27 seats and pitches", worst < 1e-9, '%.1e rad' % worst)
 
 
 def test_the_robots_legs_as_what_bears_its_holds_them(report):
-    """`modal.poses` over what bears the robot (`ortho.MANIFOLDS`): its soles alone, the crouch's pose bit for
-    bit (its walk's), its side, its back and its hands the same; the seat alone, `modal.seat`'s legs, the
+    """`postures.poses` over what bears the robot (`ortho.MANIFOLDS`): its soles alone, the crouch's pose bit for
+    bit (its walk's), its side, its back and its hands the same; the seat alone, `postures.seat`'s legs, the
     rest of it the crouch's; half on each, half way; its knees as asked whatever bears it; a let-go
     leg on the same, an open chain (`machine.moves.emancipation`)."""
     import numpy as np
     from machine.body import bends
-    from machine.law import modal
+    from machine.law import modal, postures
     from machine.texts import ortho
     from machine.stack import rounds
     names = rounds.DRIVEN
@@ -74,9 +75,9 @@ def test_the_robots_legs_as_what_bears_its_holds_them(report):
 
     def posed(w, let_go=(0.0, 0.0)):
         a[modal.LET_GO] = let_go
-        return modal.poses(a, y, fr, posture, *columns, knees, w)[1]
+        return postures.poses(a, y, fr, posture, *columns, knees, w)[1]
 
-    seat = modal.seat(y, fr, crouch)
+    seat = postures.seat(y, fr, crouch)
     alone = {m: posed(hot[k]) for k, m in enumerate(ortho.MANIFOLDS)}
     rest = np.ones(len(names), bool)
     rest[modal.CHAIN.ravel()] = False
@@ -123,7 +124,7 @@ def test_the_posture_atlas_reads_whole(report):
 
 def test_sat_the_robots_legs_are_asked_as_the_seat_holds_them(report):
     """Down onto the chair and up (`chair`), sat - the seat 0.8 of what bears the robot or more, felt -: its
-    ask's hips and ankles (`modal.poses`) nearer its legs than half what the crouch's column asks of its knee
+    ask's hips and ankles (`postures.poses`) nearer its legs than half what the crouch's column asks of its knee
     (`bends.crouch`, hip and ankle half the knee: 25-29 deg off them, findings/seat.md)."""
     import numpy as np
     from machine.law import modal

@@ -122,3 +122,13 @@ QR_ALIKE = 'd68c8b1c522d5f93'
 #: numpy's own power behind wbc_np.h's nppow. A package or a tree not here has none.
 PLATFORM_CALLS = {'aircraft': 194, 'body': 160, 'daq/src': 2, 'eyes': 1, 'mppi/src': 7, 'solver': 23, 'thermal/src': 3,
                   'wbc/inc': 1, 'world/src': 12}
+#: The products, solves and numpy.linalg calls on numpy's own OpenBLAS still standing (`tools.cores.blas_calls`), by
+#: package of machine/, and the robot's cores laid on numpy's library ('cores'): what has not moved to the robot's own
+#: (`machine.blas`, wbc_fixed.h) yet - the crafts, the identification's fits and the static solver; a part whose
+#: program has numpy's own `@` or linalg traced (`tools.cores.held.laid`: its python's bits, the tracer's tests'); and
+#: while their lanes hold them the closed chains' step (chain, chain_qp, posed and its laying in C) and the eyes'
+#: squint and voxels. A package not here has none.
+NUMPY_PRODUCTS = {'aircraft': 35, 'cores': 2, 'eyes': 25, 'identify': 100, 'law': 1, 'solver': 6, 'stack': 51}
+#: The robot's own pivoted QR, least squares, pseudo-inverse and symmetric eigensystem (wbc_solved.h, its twin
+#: machine.blas_twin's bits) over seeded shapes: pairwise sums and sums from zero alone - one digest on every machine.
+SOLVED_ALIKE = '5f1b71287c9f79fb'

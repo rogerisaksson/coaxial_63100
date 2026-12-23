@@ -21,7 +21,6 @@ FLAGS = ('-O3',) + build.native()
 #: What a pass's warm-up may take of the second-level cache, the code read ahead, and what each part brings there, bytes.
 BUDGET_SHARE = 0.75
 CODE_WINDOW_B = 4096
-OPENBLAS_CAP_B = 2 * 1024 * 1024
 STEP_WORK_L2_B = 96 * 1024
 GMO_LAW_L2_B = 64 * 1024
 PART_WORK_L2_B = 64 * 1024
@@ -348,15 +347,13 @@ def _quick_init_addr() -> int:
 
 def _collect_code(g, add_span, extra_syms: list[tuple[int, int]]) -> int:
     """Pin shared-library `.text` segments into OS RAM and register hot entrypoints in L2 and segments in L3."""
-    from tools.cores import motion as c_motion, wbc
+    from tools.cores import wbc
     lib = wbc.library()
     syms: list[tuple[int, int]] = [
         (_fn_addr(getattr(lib, 'wbh_beat_passed', None)), 0),
         (_fn_addr(getattr(lib, 'wbh_pass_drives', None)), 0),
         (_fn_addr(getattr(lib, 'wbh_step', None)), 0),
     ]
-    blas = c_motion.numpy_blas()
-    syms.append((int(blas.gemm or 0), OPENBLAS_CAP_B))
     q_addr = _quick_init_addr()
     if q_addr:
         syms.append((q_addr, 0))

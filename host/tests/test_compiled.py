@@ -146,14 +146,14 @@ def test_the_robots_law_in_c_as_it_walks(report, c):
     (`motion.laid`) - at every pass of its motion over PASSES of its walk, built at their first and held there,
     each beside its numpy on copies."""
     from machine.senses import estimate, grip, situation
-    from machine.law import impedance, latent, modal, support
+    from machine.law import impedance, latent, modal, postures, support
     from machine.stack import wbc
     from machine.process import worker
     from tools.cores import motion as c_motion, trace_mj
     s = worker.session(walks=True)
     g = s['g']
     parts = {'estimated': estimate.step, 'sensed': wbc.sense, 'felt': grip.felt, 'outside': grip.outside,
-             'readings': situation.readings, 'read': situation.read, 'gripped': situation.gripped, 'poses': modal.poses,
+             'readings': situation.readings, 'read': situation.read, 'gripped': situation.gripped, 'poses': postures.poses,
              'modal_sensed': modal.sensed, 'latent': latent.step, 'couple': support.couple, 'impedance': impedance.ask}
     tallies, reals = {name: [0, 0, None] for name in parts}, {name: g[name] for name in parts}
     for name, fn in parts.items():

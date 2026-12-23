@@ -7,6 +7,7 @@
 in `d`, MuJoCo's data; `np` the world's numpy.
 """
 
+from machine import blas
 from machine.body import peripherals
 
 #: The robot's harness (`World.hang`, derived in `peripherals.harness()`): N/m and N s/m on its
@@ -18,7 +19,7 @@ def wrench(d, np, hung, pelvis):
     """The harness's wrench on the robot's pelvis, world: twice the vector part of turn * conj(q) is the
     small turn from q to turn."""
     at, turn = hung
-    q, w = d.qpos[3:7], d.xmat[pelvis].reshape(3, 3) @ d.qvel[3:6]
+    q, w = d.qpos[3:7], blas.mm(d.xmat[pelvis].reshape(3, 3), d.qvel[3:6])
     off = 2.0 * (q[0] * turn[1:] - turn[0] * q[1:] - np.cross(turn[1:], q[1:]))
     return np.r_[HANG[0] * (at - d.qpos[0:3]) - HANG[1] * d.qvel[0:3], HANG[2] * off - HANG[3] * w]
 

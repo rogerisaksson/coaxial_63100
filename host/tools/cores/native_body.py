@@ -19,6 +19,7 @@ import multiprocessing
 
 import numpy as np
 
+from machine import blas
 from machine.body import cables, drives
 from machine.body.figure import JOINTS
 from machine.senses import edge
@@ -280,7 +281,7 @@ class NativeBody:
         # the twin's, in quaternions - no matrix's diagonal to lose a small tilt in.
         c = math.sqrt(0.5)
         q = np.array([c * (r + i), c * (i - r), c * (j + k), c * (k - j)])
-        y[edge.QUAT] = q / np.linalg.norm(q)
+        y[edge.QUAT] = q / blas.norm(q)
         return y
 
     def _torques(self, world, ctrl):

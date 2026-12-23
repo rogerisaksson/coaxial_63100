@@ -253,26 +253,24 @@ def _strong(A, act, grad):
         return []
     Ga = A[list(act)]
     Ga = Ga / np.maximum(np.sqrt((Ga * Ga).sum(axis=1)), TINY)[:, None]
-    u = np.linalg.lstsq(Ga.T, -grad, rcond=None)[0]
+    u = blas.lstsq(Ga.T, -grad)[0]
     return [i for i, ui in zip(act, u) if ui > STRONG * max(TINY, float(blas.norm(grad)))]
 
 
 def null(B, rel=1e-9):
-    """An orthonormal basis of B's null space, columns."""
+    """An orthonormal basis of B's null space, columns: B's rows past `rel` of the largest pivot (or of 1) in a
+    pivoted QR, the rest's span (`blas.lstsq`)."""
     if not B.shape[0]:
         return np.eye(B.shape[1])
-    _u, sv, vt = np.linalg.svd(B, full_matrices=True)
-    rank = int((sv > rel * max(1.0, sv[0] if len(sv) else 0.0)).sum())
-    return vt[rank:].T
+    return blas.null(B, rel, 1.0)
 
 
 def _spanned(E, e):
     """(the least x with E x = e, the null space of E)."""
     if not len(e):
         return np.zeros(E.shape[1]), np.eye(E.shape[1])
-    _u, sv, vt = np.linalg.svd(E, full_matrices=True)
-    rank = int((sv > 1e-9 * max(1.0, sv[0])).sum())
-    return blas.mm(vt[:rank].T, blas.mm(_u[:, :rank].T, e) / sv[:rank]), vt[rank:].T
+    x, _rank, z = blas.lstsq(E, e, 1e-9, 1.0)
+    return x, z
 
 
 def _below(levels, n):

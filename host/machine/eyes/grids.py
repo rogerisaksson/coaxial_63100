@@ -13,7 +13,7 @@ from typing import Any
 import heapq
 import math
 
-from machine import libm
+from machine import blas, libm
 
 
 def grown(cells, r, join=None):
@@ -115,7 +115,7 @@ def _paired(at, shape, offsets):
     for off in offsets:
         other = idx + off[:, None]
         inside = ((other >= 0) & (other < np.array(shape)[:, None])).all(axis=0)
-        flat = (strides @ other)[inside]
+        flat = blas.mm(strides, other)[inside]
         where = np.searchsorted(at, flat)
         found = where < len(at)
         found[found] = at[where[found]] == flat[found]

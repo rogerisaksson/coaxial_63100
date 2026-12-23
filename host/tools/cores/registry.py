@@ -22,8 +22,6 @@ BOXES = 1024
 #: The slots' fields wbc_registry_t points at, in its order.
 FIELDS = ('on', 'centre', 'half', 'R', 'var', 'salience', 'vel', 'last', 'seen_at', 'swell', 'drift', 'moving',
           'shown', 'clear', 'id', 'kind')
-#: The draw numpy's sums are read off (`lanes`), its seed.
-SEED = 5
 
 
 class Registry(ctypes.Structure):
@@ -59,20 +57,11 @@ def _typed():
     return lib.wbh_registry_passed, lib.wbh_registry_seen
 
 
-@functools.lru_cache(maxsize=None)
 def lanes():
-    """numpy's sum of each einsum of a look here, as wbc_registry_t takes it (an index of `orders.ORDERS`): a box's
-    corners ('nij,ncj->nci'), its nearest point's turn in ('nji,nj->ni') and out ('nij,nj->ni') - read off numpy's
-    own results on a draw (`orders.summed`): AVX2's lanes or SSE's where it dispatches them, an Arm's fused."""
-    rng = np.random.default_rng(SEED)
-    R, X, e = rng.standard_normal((64, 3, 3)), rng.standard_normal((64, 8, 3)), rng.standard_normal((64, 3))
-    forms = (('nij,ncj->nci', X, R[:, None, :, :], X[:, :, None, :]),
-             ('nji,nj->ni', e, np.swapaxes(R, 1, 2), e[:, None, :]), ('nij,nj->ni', e, R, e[:, None, :]))
-    got = []
-    for subscripts, b, A, B in forms:
-        terms, by = np.broadcast_arrays(A, B)
-        got.append(orders.fitted(terms, by, np.einsum(subscripts, R, b)))
-    return tuple(got)
+    """The order wbc_registry_t sums each einsum of a look in (an index of `orders.ORDERS`): a box's corners
+    ('nij,ncj->nci'), its nearest point's turn in ('nji,nj->ni') and out ('nij,nj->ni') - the robot's own, each from
+    zero in turn ('seq'), as its twin's `machine.blas.einsum` sums them on every machine."""
+    return (orders.ORDERS.index('seq'),) * 3
 
 
 def _flat(a, dtype: type = np.float64):

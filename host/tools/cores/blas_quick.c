@@ -4,12 +4,7 @@
  * or a Cholesky into a new C-ordered one, None where numpy raises (machine.blas raises it); anything else - a stack,
  * another type, a list, a traced array - handed to Python's (`laid`'s other). The same bits each way. The host's
  * alone. */
-#define PY_SSIZE_T_CLEAN
-#include <Python.h>
-#define NPY_NO_DEPRECATED_API NPY_2_0_API_VERSION
-#include <numpy/arrayobject.h>
-
-#include "quick_abi.h"
+#include "blas_quick.h"
 #include "wbc_fixed.h"
 
 #include <math.h>
@@ -80,6 +75,42 @@ static PyObject *elsewhere(const char *name, PyObject *const *args, Py_ssize_t n
 static PyArrayObject *made(int nd, npy_intp *dims)
 {
   return quick_as_arr(PyArray_SimpleNew(nd, dims, NPY_DOUBLE));
+}
+
+int bq_taken(PyObject *x, wbc_view_t *v, npy_intp d[2])
+{
+  return taken(x, v, d);
+}
+
+PyArrayObject *bq_made(int nd, npy_intp *dims)
+{
+  return made(nd, dims);
+}
+
+PyObject *bq_elsewhere(const char *name, PyObject *const *args, Py_ssize_t n)
+{
+  PyObject *out = NULL;
+  PyObject *tuple = (other != NULL) ? PyTuple_New(n + 1) : NULL;
+
+  if (tuple != NULL)
+  {
+    PyTuple_SET_ITEM(tuple, 0, PyUnicode_FromString(name));
+    for (Py_ssize_t i = 0; i < n; i++)
+    {
+      PyTuple_SET_ITEM(tuple, i + 1, Py_NewRef(args[i]));
+    }
+    out = PyObject_Call(other, tuple, NULL);
+    Py_DECREF(tuple);
+  }
+  else if (PyErr_Occurred() == NULL)
+  {
+    (void)PyErr_Format(PyExc_TypeError, "%s: float64 arrays of one or two dimensions (no other way laid)", name);
+  }
+  else
+  {
+    /* its error set */
+  }
+  return out;
 }
 
 /* The dot of two vectors (`wbc_fx_matmul` of one row and one column), numpy's float64 of it, or NULL. */
@@ -544,6 +575,11 @@ PyMODINIT_FUNC PyInit__blas_quick(void)
   if (unsolvable != NULL)
   {
     module = PyModule_Create(&blas_quick);
+    if ((module != NULL) && (PyModule_AddFunctions(module, bq_solved) != 0))
+    {
+      Py_DECREF(module);
+      module = NULL;
+    }
   }
   else
   {

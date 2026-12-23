@@ -9,7 +9,7 @@
 import math
 from typing import Any
 
-from machine import libm
+from machine import blas, libm
 from machine.eyes import gimbal, registry, sightline
 from machine.senses import inekf
 from machine.eyes.epipolar import F
@@ -40,7 +40,7 @@ def shown(head, sector):
     its eyes' rest."""
     np = numpy_once()
     down = math.radians(DOWN_DEG) + sector[1]
-    eye = np.asarray(head['pos'], float) + _frame(head['quat']) @ np.asarray(EYES, float)
+    eye = np.asarray(head['pos'], float) + blas.mm(_frame(head['quat']), np.asarray(EYES, float))
     return eye + FAR_M * np.array([libm.sin(sector[0]) * libm.cos(down), -libm.sin(down), libm.cos(sector[0]) * libm.cos(down)])
 
 
@@ -130,8 +130,8 @@ def anchored(g):
     a_c, _, _ = _bearings(head, p)
     a_c, down = max(-ANCHOR_REACH_SHARE * YAW, min(ANCHOR_REACH_SHARE * YAW, a_c)), math.radians(DOWN_DEG) + ANCHOR_REACH_SHARE * PITCH[1]
     R = _frame(head['quat'])
-    mid = np.asarray(head['pos'], float) + R @ (np.asarray(EYES, float) - np.array([0.5 * BASELINE_M, 0.0, 0.0]))
-    ray = R @ np.array([libm.sin(a_c) * libm.cos(down), -libm.sin(down), libm.cos(a_c) * libm.cos(down)])
+    mid = np.asarray(head['pos'], float) + blas.mm(R, np.asarray(EYES, float) - np.array([0.5 * BASELINE_M, 0.0, 0.0]))
+    ray = blas.mm(R, np.array([libm.sin(a_c) * libm.cos(down), -libm.sin(down), libm.cos(a_c) * libm.cos(down)]))
     dist = (float(mid[1]) - _floor(g)) / max(-float(ray[1]), 0.25)
     q = tuple(map(float, mid + min(FAR_M, max(NEAR_M + ANCHOR_NEAR_PAD_M, dist)) * ray))
     return q if reached(head, q) else None
@@ -143,7 +143,7 @@ def _ahead(g, st):
     head, way = head_pose(g), st['way']
     here = np.array([float(head['pos'][0]), float(head['pos'][2])])
     a, ab, s, v = way[:-1, :2], np.diff(way[:, :2], axis=0), way[:, 2], way[:, 3]
-    u = np.clip(np.einsum('ij,ij->i', here - a, ab) / np.maximum(np.einsum('ij,ij->i', ab, ab), 1e-300), 0.0, 1.0)
+    u = np.clip(blas.einsum('ij,ij->i', here - a, ab) / np.maximum(blas.einsum('ij,ij->i', ab, ab), 1e-300), 0.0, 1.0)
     k = int(np.argmin(np.linalg.norm(a + u[:, None] * ab - here, axis=1)))
     # the robot's way's time walked to each of its places, each leg at its ends' pace's mean
     t = np.r_[0.0, np.cumsum(np.diff(s) / np.maximum(0.5 * (v[:-1] + v[1:]), 1e-300))]

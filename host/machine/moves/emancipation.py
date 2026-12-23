@@ -24,7 +24,7 @@ import numpy as np
 # np.clip's own ufunc, its Python layers left out: the same bits, 3.7 -> 1.3 us a call, 14 a law pass here
 from numpy._core.umath import clip as CLIP  # pyright: ignore[reportAttributeAccessIssue]
 
-from machine import libm
+from machine import blas, libm
 from machine.senses import borne, field, observer, edge
 from machine.texts import kernel, ortho
 from machine.law import composer, latent, modal
@@ -83,7 +83,7 @@ def on_floor(soled, row, latch_of, points, told, floor):
     """`told_on`'s arithmetic of the robot's observer's arrays alone, numpy's, so compiled (g['told_on']): 14 us a
     call in numpy, twice a law pass."""
     return np.logical_and(np.logical_and(np.logical_and(np.logical_not(soled), row != PLANTAR),
-                                         latch_of[:, 1:] @ told[1:] > 0.0), points[:, 1] - floor <= observer.REACH_M)
+                                         blas.mm(latch_of[:, 1:], told[1:]) > 0.0), points[:, 1] - floor <= observer.REACH_M)
 
 
 def supports(s, obs, told, floor, legs, loads, on=None):
@@ -253,7 +253,7 @@ def opened(g, s, ask, dt):
     """`ask`'s posture of each let-go leg its open chain's (`open-chain`): its reference on its joints as they
     are while it bears; let go, its knee drawn to the robot's text's over the cascade's slew, its hip and
     ankle where that knee puts its sole on the floor from its hip's height over its ankle as it was let go
-    (`modal.seat`'s chain, that height held) and the robot's pelvis on its pitch's aim
+    (`postures.seat`'s chain, that height held) and the robot's pelvis on its pitch's aim
     (`posed.posed`) while the leg's sole is down - its weight, out ahead of the robot, holds it there; on
     the robot's pelvis as it was the robot's legs let it roll back 48 -> 61 deg and the robot's trunk -5 ->
     -31 deg, the floor sit fell at 7.1 s - and on its pelvis's pitch as sensed as the leg is lifted -
@@ -299,7 +299,7 @@ def hipped(g, s, ask):
         have = np.asarray(s['turns'][0]['quat'], float)
         w0, x0, y0, z0 = have
         up = np.array([2.0 * (x0 * y0 - w0 * z0), 1.0 - 2.0 * (x0 * x0 + z0 * z0), 2.0 * (y0 * z0 + w0 * x0)])
-        yaw = float(turn_error(np.asarray(turns[0], float), have) @ up)
+        yaw = float(blas.mm(turn_error(np.asarray(turns[0], float), have), up))
     for k, sign in ((0, 1.0), (1, -1.0)):
         if let[k] > 0.5:
             j = LEG_JOINTS[k][0]
@@ -310,7 +310,7 @@ def _lowest(b, seg, at):
     """The height, m, of the lowest point of the capsules of the segment `seg`, the body `at` of `b`'s model as posed."""
     R, x = b.d.xmat[at].reshape(3, 3), b.d.xpos[at]
     capsules = borne.CAPSULES[edge.SKIN.index(seg)]
-    return min((x + R @ e)[1] - r for r, e0, e1 in capsules for e in (e0, e1))
+    return min((x + blas.mm(R, e))[1] - r for r, e0, e1 in capsules for e in (e0, e1))
 
 
 def _seat_of(contacts, at):
@@ -348,7 +348,7 @@ def seated(g, s):
         return s
     jp, jr = b.jacs
     ahead = b.d.xmat[b.pelvis].reshape(3, 3)[:, 2] * np.array([1.0, 0.0, 1.0])
-    ahead /= np.linalg.norm(ahead)
+    ahead /= blas.norm(ahead)
     across = np.cross(np.array([0.0, 1.0, 0.0]), ahead)
     for r in rows:
         at = b.m.body(SEAT_SEG[r]).id
@@ -362,7 +362,7 @@ def seated(g, s):
                 J = jp[:, :b.n].copy()
                 b.mj.mj_jacDot(b.m, b.d, jp, jr, p, at)
                 s['contacts'].append({'p': p, 'f': np.array([0.0, bears, 0.0]), 'n': np.array([0.0, 1.0, 0.0]), 'J': J,
-                                      'dJv': jp[:, :b.n] @ s['v'],
+                                      'dJv': blas.mm(jp[:, :b.n], s['v']),
                                       'carpal': 0.0, 'side': 0, 'patch': 2, 'room': 0.0, 'body': at, 'corner': corner,
                                       'give': give})
     return s

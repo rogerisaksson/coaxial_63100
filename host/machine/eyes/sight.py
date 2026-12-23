@@ -17,7 +17,7 @@ import atexit
 import math
 import weakref
 
-from machine import libm, libm_bound
+from machine import blas, libm, libm_bound
 from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, EY, numpy_once
 from machine.eyes.voxels import CELL_M, X_M, Z_M
 from machine.eyes import (epipolar, gimbal, grids, ground, instances, noise, opengl, sight_looks as _looks, squint,
@@ -61,7 +61,7 @@ def eye_pose(head, turn=None, at=gimbal.EYES):
     R = np.array([[1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - w * z), 2.0 * (x * z + w * y)],
                   [2.0 * (x * y + w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - w * x)],
                   [2.0 * (x * z - w * y), 2.0 * (y * z + w * x), 1.0 - 2.0 * (x * x + y * y)]])
-    return np.asarray(head['pos'], float) + R @ np.asarray(at, float), R @ (gimbal.mounted() if turn is None else turn)
+    return np.asarray(head['pos'], float) + blas.mm(R, np.asarray(at, float)), blas.mm(R, gimbal.mounted() if turn is None else turn)
 
 
 class Seen:
@@ -133,7 +133,7 @@ class Eyes:
         first match took 683 ms of the card's start, one after it 28."""
         blank = numpy_once().zeros((epipolar.FINE * H, epipolar.FINE * W, 3), 'uint8')
         (lr, lc), (told, rc) = [(gimbal.eye(s, a, True), gimbal.place(s, a, True)) for s, a in self.held.items()]
-        epipolar.matched(blank, blank, lr, told @ self.squint.turn(), rc - lc)
+        epipolar.matched(blank, blank, lr, blas.mm(told, self.squint.turn()), rc - lc)
 
     def stereo(self, world, head, gz=(0.0, 0.0), held=None):
         """A look's frame (seen, disparity, kept) at the robot's servos' gaze `gz`: both eyes' pictures laid by
@@ -148,7 +148,7 @@ class Eyes:
             s: gimbal.played(self.held[s], gimbal.angles(s, gz, True), s, True) for s in ('left', 'right')}
         (lr, lc), (told, rc) = [(gimbal.eye(s, a, True), gimbal.place(s, a, True)) for s, a in self.held.items()]
         for _ in range(int(EY['squint_iters'])):
-            rr = told @ self.squint.turn()
+            rr = blas.mm(told, self.squint.turn())
             left, right, disp, kept, laid = epipolar.matched(seen.left, seen.right, lr, rr, rc - lc)
             start, again = self.squint.told(laid, (left, right, disp, kept), (lr, rr, rc - lc), gz, start)
             if not again:
@@ -200,7 +200,7 @@ def points(seen, disp, kept, every=EVERY):
     got = vision.lattice(kept, disp, seen.left, every)
     rows, cols, far, rgb = _lattice_twin(kept, disp, seen.left, every) if got is None else got
     cam = epipolar.points(rows, cols, far, *seen.lay)
-    return cam @ seen.turn.T + seen.at, rgb.astype(np.float32) / EY['rgb_max'], rows, cols
+    return blas.mm(cam, seen.turn.T) + seen.at, rgb.astype(np.float32) / EY['rgb_max'], rows, cols
 
 
 def _lattice_twin(kept, disp, rgb, every):
@@ -386,8 +386,8 @@ def _split_lumps(lumps, xyz, low):
             cells = np.unique((ci - ci.min() + 1) * span + (ck - ck.min() + 1))
             ik = np.column_stack([ci, ck]).astype(float)
             ik -= ik.mean(axis=0)
-            _w, v = np.linalg.eigh(ik.T @ ik)
-            along, across = ik @ v[:, 1], ik @ v[:, 0]
+            _w, v = blas.eigh(blas.mm(ik.T, ik))
+            along, across = blas.mm(ik, v[:, 1]), blas.mm(ik, v[:, 0])
             near = np.unique((cells[:, None] + (voxels.ROUND[:, 0] * span + voxels.ROUND[:, 1])[None, :]).ravel())
             if len(cells) > 1 and (np.ptp(along) + 1.0) * (np.ptp(across) + 1.0) > len(near) + 1e-9:
                 a, b = idx[along >= 0.0], idx[along < 0.0]

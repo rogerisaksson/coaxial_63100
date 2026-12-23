@@ -181,11 +181,11 @@
         :interpolation-space :so3-product-lie-algebra
         :lowpass-smoothing-hz slew-filter-cutoff-hz
         :outputs [:composite-base-posture-q0         ; Direct drop-in for `g['posture']`!
-                  :composite-modal-jacobian-3xn      ; Direct drop-in for `modal.poses` `bend` basis!
+                  :composite-modal-jacobian-3xn      ; Direct drop-in for `postures.poses` `bend` basis!
                   :composite-joint-stiffness-mask])))
 
 ;; -----------------------------------------------------------------------------
-;; 3. UNIFIED MODAL POSE RECONSTRUCTOR (DROP-IN REPLACEMENT FOR `modal.poses`)
+;; 3. UNIFIED MODAL POSE RECONSTRUCTOR (DROP-IN REPLACEMENT FOR `postures.poses`)
 ;; Decodes the 3 scalar modes from `acts.py` through the manifold-blended
 ;; tangent basis B_modal(w, rho) instead of a hardcoded standing-squat vector.
 ;; -----------------------------------------------------------------------------

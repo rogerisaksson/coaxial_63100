@@ -56,6 +56,7 @@ def way(y: Any, fr: Any, a: Any) -> dict[str, Any]:
     """The robot's CoM, capture point, angular momentum, pelvis/trunk turns, soles and legs in its way's
     frame."""
     import numpy as np
+    from machine import blas
     from machine.law import modal
     from machine.process import introspect
     y_a, fr_a, a_a = (np.asarray(v, float).ravel() for v in (y, fr, a))
@@ -63,12 +64,12 @@ def way(y: Any, fr: Any, a: Any) -> dict[str, Any]:
     stance = a_a[modal.STANCE]
     _z, _zd, legs, turn, spun = modal.reading(y_a, fr_a, stance)
     floors, rise = modal.under(y_a, fr_a, stance)
-    c_way = y_a[modal.COM] @ rot.T
-    v_way = y_a[modal.VCOM] @ rot.T
+    c_way = blas.mm(y_a[modal.COM], rot.T)
+    v_way = blas.mm(y_a[modal.VCOM], rot.T)
     om = max(float(fr_a[modal.OMEGA]), 1e-9)
-    place = (y_a[modal.SOLE].reshape(2, 3) - y_a[modal.COM]) @ rot.T
-    vsole = y_a[modal.VSOLE].reshape(2, 3) @ rot.T
-    hips_up = (y_a[modal.HIP].reshape(2, 3) @ rot.T)[:, 2] - floors
+    place = blas.mm(y_a[modal.SOLE].reshape(2, 3) - y_a[modal.COM], rot.T)
+    vsole = blas.mm(y_a[modal.VSOLE].reshape(2, 3), rot.T)
+    hips_up = blas.mm(y_a[modal.HIP].reshape(2, 3), rot.T)[:, 2] - floors
     sides = ('left', 'right')
     soles = {sides[i]: _sole_entry(i, place, vsole, y_a, fr_a, a_a, floors, c_way=c_way) for i in range(2)}
     leg_d = {sides[i]: {'hip_from_ankle_way_m': legs[0][i].tolist(), 'length_m': float(legs[1][i]),
@@ -81,7 +82,7 @@ def way(y: Any, fr: Any, a: Any) -> dict[str, Any]:
             'floor_m': float(fr_a[modal.FLOOR]), 'floor_rise': float(rise), 'going_m_s': float(a_a[modal.GOING]),
             'com_m': y_a[modal.COM].tolist(), 'com_above_floor_m': float(y_a[modal.COM][1] - fr_a[modal.FLOOR]),
             'v_way_m_s': v_way.tolist(), 'capture_way_m': (v_way[:2] / om).tolist(),
-            'momentum_way': (rot @ y_a[modal.MOMENT]).tolist(),
+            'momentum_way': blas.mm(rot, y_a[modal.MOMENT]).tolist(),
             'pelvis_deg': [math.degrees(float(x)) for x in turn[:, 0]],
             'trunk_deg': [math.degrees(float(x)) for x in turn[:, 1]],
             'pelvis_deg_s': [math.degrees(float(x)) for x in spun[:, 0]],

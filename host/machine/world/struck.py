@@ -15,6 +15,8 @@ def touching(world):
     touches, m/s]} this pass, of `world` (`physics.World`): 121 us with the robot's two soles down, twenty
     contacts."""
     import numpy as np
+
+    from machine import blas
     m, d, mj = world.model, world.data, world._mj
     # the robot's root off the world's pelvis, and the names of the bodies touching alone: cached by the world's
     # model, they kept the model of every world laid anew
@@ -32,7 +34,7 @@ def touching(world):
         mj.mj_objectVelocity(m, d, mj.mjtObj.mjOBJ_BODY, int(b), w[k], 0)
     w = w[which]
     v = w[:, 3:] + np.cross(w[:, :3], con.pos[at] - d.xipos[mine])
-    closing = np.where(h1[at], 1.0, -1.0) * np.einsum('ij,ij->i', v, con.frame[at, :3])
+    closing = np.where(h1[at], 1.0, -1.0) * blas.einsum('ij,ij->i', v, con.frame[at, :3])
     normal = np.empty(len(at))
     for k, i in enumerate(at):
         mj.mj_contactForce(m, d, int(i), f6)
@@ -49,7 +51,8 @@ def rubbing(world):
     of `world` (`physics.World`): what bears the robot and how near each patch is to sliding - its shear against its
     friction times its normal - on whatever it rests, a loose chair sliding with it no slip of its own."""
     import numpy as np
-    from machine import libm
+
+    from machine import blas, libm
     m, d, mj = world.model, world.data, world._mj
     root = m.body_rootid[world.pelvis]
     con, f6, w, o = d.contact, np.zeros(6), np.empty(6), np.empty(6)
@@ -65,7 +68,7 @@ def rubbing(world):
         n = con.frame[i, :3]
         got = out.setdefault(m.body(mine).name, [0.0, 0.0, 0.0, 0.0, 0])
         got[0] += float(f6[0])
-        t = v - (v @ n) * n
+        t = v - blas.mm(v, n) * n
         got[1] += float(libm.hypot(f6[1], f6[2]))
         got[2] = max(got[2], float(libm.hypot(libm.hypot(t[0], t[1]), t[2])))
         got[3] += float(con.friction[i][0])

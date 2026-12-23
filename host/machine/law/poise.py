@@ -16,7 +16,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body import gait
 from machine.moves import leap
 from machine.body.figure import BALL, HEEL, SOLE_HALF
@@ -82,7 +82,7 @@ def ignited(zmp, xi, flat, om, beat, stood, was, *, need, own, spot=0.0):
     ahead = np.maximum(spot, 1.0 * (flat[:, 0] > xi[0])[:, None]) * ON
     target = ahead * np.maximum(xi[0], flat[:, 0])[:, None] + (1.0 - ON) * (flat + (flat[::-1] - flat) / (orbit + 1.0))
     placed = zmp + (ahead + (1.0 - ON)) * (xi + (xi - target) / np.maximum(grown - 1.0, TINY)[:, None] - zmp)
-    return zmp + held @ (placed - zmp)
+    return zmp + blas.mm(held, placed - zmp)
 
 
 def _standing(meant, loads, over, rising, borne):

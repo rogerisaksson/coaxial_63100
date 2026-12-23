@@ -13,7 +13,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.stack.rounds import GROW_N, NU, ROOM, ROUNDS, YAW_M, taken
 from machine.stack.wbc import MU, G
 from machine.stack import wrench
@@ -32,7 +32,7 @@ def bounded(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
     out = u.copy()
     for k, R in enumerate(frames):
         uk = u[6 * k:6 * k + 6]
-        m = R.T @ uk[:3]
+        m = blas.mm(R.T, uk[:3])
         fx, fy, fz = float(uk[3]), max(float(uk[4]), 0.0), float(uk[5])
         ek, muk = float(edge[k]), float(mu[k])
         c0, c1, c2, mf = ROOM[1] * fy, muk * YAW_M * fy, ROOM[0] * fy, muk * fy
@@ -45,7 +45,7 @@ def bounded(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
         over = float(fh > mf) * float(fh > 1e-12)
         sc = 1.0 + over * (mf / (fh + (1.0 - over)) - 1.0)
         inside = np.empty(6)
-        inside[:3] = R @ mc
+        inside[:3] = blas.mm(R, mc)
         inside[3], inside[4], inside[5] = fx * sc, fy, fz * sc
         out[6 * k:6 * k + 6] += stance[k] * (inside - uk)
     return out, (np.abs(out - u) > 1e-9).astype(float)
@@ -81,8 +81,8 @@ def _pressed(H0, g0, held, pressed):
     """The normal matrix and the right-hand side with the contacts' `held` rows on them, each as far as it is `pressed`."""
     if not held:
         return H0, g0
-    return (H0 + sum(p * S.T @ S for p, (S, _r) in zip(pressed, held)),
-            g0 + sum(p * S.T @ r for p, (S, r) in zip(pressed, held)))
+    return (H0 + sum(blas.mm(p * S.T, S) for p, (S, _r) in zip(pressed, held)),
+            g0 + sum(blas.mm(p * S.T, r) for p, (S, r) in zip(pressed, held)))
 
 
 def _coned(nu, k3, pinned, at, soft):
@@ -122,11 +122,11 @@ def solve(H0, g0, held, bears, lo, hi, geo, *, stride):
         s_t, rhs_s = _coned(nu, k3, pinned, at, soft)
         H, free = Hr + np.diag(soft) + s_t, 1.0 - hard
         K = H * np.outer(free, free) + np.diag(hard)
-        u, way = solved(K, np.array([free * (gr + rhs_s - H @ (hard * at)) + hard * at, up]).T, free).T
-        u = u + band * (edge - up @ u) / (up @ way + 1.0 - band) * way
+        u, way = solved(K, np.array([free * (gr + rhs_s - blas.mm(H, hard * at)) + hard * at, up]).T, free).T
+        u = u + band * (edge - blas.mm(up, u)) / (blas.mm(up, way) + 1.0 - band) * way
         first = u.copy() if done == 0 else first
         # the robot's height's band: past an edge, held to it
-        ay = float(lift @ u) / mass - G
+        ay = float(blas.mm(lift, u)) / mass - G
         past = min(max(ay, lo), hi) + G
         band, edge = max(band, grounded * float(abs(past - G - ay) > 1e-9)), edge + (1.0 - band) * (past - edge)
         at, moved = bounded(u, frames, stance, edges, mu)
@@ -140,7 +140,7 @@ def solve(H0, g0, held, bears, lo, hi, geo, *, stride):
         # an answer past the robot's height's band after the rounds - a contact let go in the last, its
         # solve never held to it - is held to its edge: off a mattress's edge the step planned 145
         # N up of the robot's 358 asked and the edge took 309 along its normal, 23 deg ahead
-        ay = float(lift @ at) / mass - G
+        ay = float(blas.mm(lift, at)) / mass - G
         if (done == rounds < ROUNDS + PAST and not strides
                 and grounded * abs(min(max(ay, lo), hi) - ay) > 1e-9):
             band, edge, rounds = 1.0, min(max(ay, lo), hi) + G, rounds + 1

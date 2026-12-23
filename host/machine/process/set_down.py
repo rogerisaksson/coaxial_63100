@@ -5,7 +5,7 @@
 """
 import math
 
-from machine import libm
+from machine import blas, libm
 
 
 def quat_mul(a, b):
@@ -45,7 +45,7 @@ def _turned(d, h0, yaw, quat):
     import numpy as np
     if quat is not None:
         qv = np.asarray(quat, dtype=float)
-        qv = qv / max(1e-12, float(np.linalg.norm(qv)))
+        qv = qv / max(1e-12, float(blas.norm(qv)))
         d.qpos[3:7] = qv
         return _yawed(qv) - h0
     if yaw is None:
@@ -53,7 +53,7 @@ def _turned(d, h0, yaw, quat):
     dyaw = float(yaw) - h0
     qy = np.array([libm.cos(0.5 * dyaw), 0.0, libm.sin(0.5 * dyaw), 0.0])
     q_new = quat_mul(qy, d.qpos[3:7])
-    d.qpos[3:7] = q_new / max(1e-12, float(np.linalg.norm(q_new)))
+    d.qpos[3:7] = q_new / max(1e-12, float(blas.norm(q_new)))
     if abs(dyaw) > 1e-12:
         cd, sd = libm.cos(dyaw), libm.sin(dyaw)
         vx, vy, vz = float(d.qvel[0]), float(d.qvel[1]), float(d.qvel[2])
@@ -111,8 +111,7 @@ def _estimate_told(g, d, dyaw, zero_vel, qvel):
 
 def _renormed(d, h0):
     """The robot's attitude as a pose of all its rows left it, at length 1: its heading off `h0`, rad."""
-    import numpy as np
-    qn = float(np.linalg.norm(d.qpos[3:7]))
+    qn = float(blas.norm(d.qpos[3:7]))
     if qn > 1e-12:
         d.qpos[3:7] /= qn
     return _yawed([float(x) for x in d.qpos[3:7]]) - h0

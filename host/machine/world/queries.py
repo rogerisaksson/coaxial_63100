@@ -2,7 +2,7 @@
 import ctypes
 import math
 
-from machine import libm
+from machine import blas, libm
 from machine.body import drives, heat
 from machine.body.figure import JOINTS
 from machine.body.mjcf import LACE_HOLD_N, LACE_M, LOOSE
@@ -197,7 +197,7 @@ def pose(self, load_s):
     work done and braked and their heat (J), and the torque they held (N m s)."""
     self.advance()
     d, m, np = self.data, self.model, self._np
-    omega = (d.xmat[self.pelvis].reshape(3, 3) @ d.qvel[3:6]).tolist()
+    omega = blas.mm(d.xmat[self.pelvis].reshape(3, 3), d.qvel[3:6]).tolist()
     loads, force = [0.0, 0.0], np.zeros(6)
     if d.ncon:
         on = self.soles[m.geom_bodyid[d.contact.geom]].any(axis=1)

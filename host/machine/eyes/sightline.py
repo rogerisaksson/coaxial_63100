@@ -12,7 +12,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.eyes import gimbal
 from machine.eyes.epipolar import F
 from machine.eyes.gimbal import DOWN_DEG, EYES, turned
@@ -53,7 +53,7 @@ def quat(R):
         s = 2.0 * math.sqrt(max(_QUAT_DIAG_FLOOR, 1.0 + r22 - r00 - r11))
         w, x, y, z = (r10 - r01) / s, (r02 + r20) / s, (r12 + r21) / s, 0.25 * s
     q = np.array([w, x, y, z], dtype=float)
-    n = float(np.linalg.norm(q))
+    n = float(blas.norm(q))
     if not (n > 1e-12 and math.isfinite(n)):
         return np.array([1.0, 0.0, 0.0, 0.0], dtype=float)
     q /= n
@@ -98,13 +98,13 @@ def shows(head, gz, point):
     """Whether a look at gaze `gz` from the robot's `head` shows world `point`: ahead of its left eye, within
     its view."""
     eye = gazed(head, gz)
-    d = gimbal.mounted().T @ (frame(eye['quat']).T @ (np.asarray(point, float) - eye['pos']) - np.asarray(EYES, float))
+    d = blas.mm(gimbal.mounted().T, blas.mm(frame(eye['quat']).T, np.asarray(point, float) - eye['pos']) - np.asarray(EYES, float))
     return bool(d[2] < 0.0 and 2.0 * F * abs(d[0]) <= -d[2] * W and 2.0 * F * abs(d[1]) <= -d[2] * H)
 
 
 def gazed(head, gz):
     """Virtual head `{pos, quat}` turned by `gz[:2]` about the left eye (`EYES`)."""
     R = frame(head['quat'])
-    turn = R @ turned(gz[:2])
-    eye = np.asarray(head['pos'], float) + R @ np.asarray(EYES, float)
-    return {'pos': eye - turn @ np.asarray(EYES, float), 'quat': quat(turn)}
+    turn = blas.mm(R, turned(gz[:2]))
+    eye = np.asarray(head['pos'], float) + blas.mm(R, np.asarray(EYES, float))
+    return {'pos': eye - blas.mm(turn, np.asarray(EYES, float)), 'quat': quat(turn)}

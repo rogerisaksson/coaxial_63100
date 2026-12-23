@@ -13,7 +13,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body.compile import G_M_S2 as G
 from machine.law.poise import BIG, TINY, clip
 from machine.law.stride import ALONG, EDGE_RAD, REACH_M, UP
@@ -46,7 +46,7 @@ def vaults(legs, v, shod, along, propped, pressed, axial_m, *, hips_by, low, hig
     robot's walk on a world 15 % off its figure misfit its trunk's model by 2.3 N m; held through a throw, the walk's
     leap cleared 36.8 mm under its soles."""
     push = 1.0 - (np.abs(asked) <= TINY)
-    la = legs[0][:, :2] @ along
+    la = blas.mm(legs[0][:, :2], along)
     free = -axial_m * hips_by * pressed
     stretch = free + clip(hold, 0.0, 1.0) * (np.minimum(free, (np.sqrt(2.0 * G * np.maximum(full - legs[1], 0.0)) - legs[2]) / dt) - free)
     arc = ((legs[2] * legs[2] - (libm.sq(v - shod)).sum(axis=1) - np.maximum(la, (1.0 - propped) * la)

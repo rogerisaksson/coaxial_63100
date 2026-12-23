@@ -8,6 +8,7 @@ What a gait said asks of them is `gaits.heard_say`'s, split from there; a stop's
 halted (`gaits.halted`).
 """
 import math
+from machine import blas
 from machine.body import gait, peripherals
 from machine.law import latent, modal, se2
 from machine.process import sprung
@@ -53,7 +54,7 @@ def ahead(g):
     first, the robot's weight onto the sole ahead put its ZMP 78 mm before its centre of mass, which went back
     0.05 m/s, and its first stride peaked 0.30 m/s, 0.3 m/s at 1.145 s; the left 101.5 mm ahead and first, 0.665 s."""
     from machine.law import poise, stride
-    soles = g['y'][modal.SOLE].reshape(2, 3) @ g['fr'][modal.ROT].reshape(3, 3).T
+    soles = blas.mm(g['y'][modal.SOLE].reshape(2, 3), g['fr'][modal.ROT].reshape(3, 3).T)
     return math.pi * float(soles[1, stride.ALONG] - soles[0, stride.ALONG] > poise.MARGIN_M)
 
 

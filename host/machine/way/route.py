@@ -8,7 +8,7 @@
 import bisect
 import math
 
-from machine import libm
+from machine import blas, libm
 from machine.way import obstacles
 from machine.way.route_curves import (
     BRAKE, CENTRIPETAL_SCALING, CORNER_SPEED, DKAPPA, SLOWEST, TURN,
@@ -100,7 +100,7 @@ def rounded(cells, pts):
     p = np.asarray(pts, float)
     ell = np.hypot(*np.diff(p, axis=0).T)
     u = np.diff(p, axis=0) / np.maximum(ell, 1e-12)[:, None]
-    tans = [max(libm.tan(0.5 * abs(libm.arctan2(a[0] * b[1] - a[1] * b[0], a @ b))), 1e-12) for a, b in zip(u, u[1:])]
+    tans = [max(libm.tan(0.5 * abs(libm.arctan2(a[0] * b[1] - a[1] * b[0], blas.mm(a, b)))), 1e-12) for a, b in zip(u, u[1:])]
     n = len(p) - 1
     radii, last = _radii(cells, p, ell, u, tans)
     q = np.asarray(_joined(_pieces(p, u, radii, last)), float)

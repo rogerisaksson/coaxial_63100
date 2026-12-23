@@ -148,7 +148,7 @@ def clear_of_rise(g):
     if not len(c):
         return True
     q = furniture.where(g)
-    o = np.einsum('nij,nj->ni', axes, np.array([float(q[0]), float(q[2])]) - c)
+    o = blas.einsum('nij,nj->ni', axes, np.array([float(q[0]), float(q[2])]) - c)
     pad = np.where(off > 0.0, 0.0, wayfinder.MARGIN)[:, None]
     inside = (np.abs(o) <= half + pad).all(axis=1)
     if not inside.any():
@@ -158,8 +158,8 @@ def clear_of_rise(g):
     if v <= 1e-6:
         return False
     h = float(g['heading'])
-    d = axes @ np.array([(tw[0] * libm.sin(h) + tw[1] * libm.cos(h)) / v,
-                         (tw[0] * libm.cos(h) - tw[1] * libm.sin(h)) / v])
+    d = blas.mm(axes, np.array([(tw[0] * libm.sin(h) + tw[1] * libm.cos(h)) / v,
+                         (tw[0] * libm.cos(h) - tw[1] * libm.sin(h)) / v]))
     return bool((inside & _deeper(o, d, half, off, pad)).any())
 
 
@@ -408,7 +408,7 @@ def _clear(things, at):
     if kept is not things or moved > _AGAIN:
         np = _np()
         c, axes, half, off = _boxes(things)
-        gap = np.abs(np.einsum('nij,nj->ni', axes, np.asarray(at, float) - c)) - half
+        gap = np.abs(blas.einsum('nij,nj->ni', axes, np.asarray(at, float) - c)) - half
         free = float((gap.max(axis=1) - off).min()) if len(c) else math.inf
         _FREE[:] = things, at, free
         return free
@@ -488,7 +488,7 @@ def rooms_of(c, axes, half, off, at, way):
     """Slab-method ray distance for `ahead` on flat box arrays; compiled to C per box capacity (`g['rooms']`)."""
     np = _np()
     o = blas.einsum('nij,nj->ni', axes, at - c)
-    d = (axes.reshape(-1, 2) @ way).reshape(-1, 2)
+    d = blas.mm(axes.reshape(-1, 2), way).reshape(-1, 2)
     flat, within = np.abs(d) > 1e-12, np.abs(o) <= half
     with np.errstate(divide='ignore', invalid='ignore'):
         t1, t2 = (-half - o) / d, (half - o) / d

@@ -27,7 +27,7 @@ import math
 import os
 from typing import Any
 
-from machine import libm
+from machine import blas, libm
 from machine.body import defrobot, figure, mechatronics
 from machine.errors import MachineError
 
@@ -164,7 +164,7 @@ def leg(joints):
     """m, the rig's leg: its left thigh and shank at the first frame."""
     import numpy as np
     J = {k: np.asarray(joints[k], float)[0] for k in ('LeftUpLeg', 'LeftLeg', 'LeftFoot')}
-    return float(np.linalg.norm(J['LeftLeg'] - J['LeftUpLeg']) + np.linalg.norm(J['LeftFoot'] - J['LeftLeg']))
+    return float(blas.norm(J['LeftLeg'] - J['LeftUpLeg']) + blas.norm(J['LeftFoot'] - J['LeftLeg']))
 
 
 def _manifest():

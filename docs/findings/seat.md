@@ -282,7 +282,7 @@ In [hitch](hitch.md).
 
 ## The robot's seated legs' posture
 
-Sat on the chair, the posture of the robot's ask (`modal.poses`: the stand and
+Sat on the chair, the posture of the robot's ask (`postures.poses`: the stand and
 the crouch by the knees' bend) holds each hip and ankle at -51 deg where the
 robot sits at -84 and -25. The solve never reads the posture's angles: a
 standing leg's joints follow the sole (`wrench._maps`); a leg's posture is read

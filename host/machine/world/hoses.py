@@ -24,7 +24,7 @@ What a hose pulls on the robot is left out: its ~10 g against the robot's ~29 kg
 import math
 import os
 
-from machine import libm_bound
+from machine import blas, libm_bound
 from machine.solver import drivetrain
 
 #: Where each build's hoses are laid (`tools/render/hosed.py --write`), a file a build.
@@ -123,8 +123,8 @@ def _strung(k, span, poses, link, step, inside):
     (seg_a, at_a, way_a), (seg_b, at_b, way_b) = span['from'], span['to']
     turn_a, put_a = (np.asarray(q, float) for q in poses[seg_a])
     turn_b, put_b = (np.asarray(q, float) for q in poses[seg_b])
-    b = turn_a.T @ (turn_b @ np.asarray(at_b, float) + put_b - put_a)    # the far fitting in the near's frame
-    into = turn_a.T @ turn_b @ np.asarray(way_b, float)
+    b = blas.mm(turn_a.T, blas.mm(turn_b, np.asarray(at_b, float)) + put_b - put_a)    # the far fitting in the near's frame
+    into = blas.mm(blas.mm(turn_a.T, turn_b), np.asarray(way_b, float))
     links = (max(2, int(span['length'] / max(math.sqrt(step * wave), step * twist))) if step
              else max(2, int(math.ceil(span['length'] / (link or bend)))))
     free = _curve(at_a, way_a, b, into, span['length'], links)      # mouth to mouth

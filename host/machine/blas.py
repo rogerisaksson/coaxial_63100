@@ -6,6 +6,9 @@
     r = blas.norm(x)                       # np.linalg.norm(x) of no axis: sqrt of its dot with itself
     x = blas.solve(a, b), blas.inv(a), blas.cholesky(a)   # np.linalg's, LinAlgError where numpy raises it
     z = blas.einsum('nia,ia->n', h, p)     # np.einsum of whole letters
+    x, rank, z = blas.lstsq(a, b)          # the least-norm least squares, a's rank and null space (blas_twin's)
+    z = blas.null(a, rcond, floor)         # a's null space alone
+    p, (w, v) = blas.pinv(a), blas.eigh(s) # np.linalg's pinv, eigh: numpy's elementwise operations alone
 
 numpy's own products and solves are its OpenBLAS's, whose kernels part their last bits between machines - Windows'
 build and Linux's on one processor, x86-64's and arm64's -, and its einsum sums in its processor's lanes, fused on an
@@ -39,11 +42,12 @@ def _other(name, *args):
         fixed = getattr(a, 'fixed', None)
         if fixed is not None:
             return fixed(name, *args)
+    held = blas_quick.ARRAYS.get(name)
     lead = args[:1] if name == 'einsum' else ()
-    rest = args[len(lead):]
+    rest, after = (args[len(lead):], ()) if held is None else (args[:held], args[held:])
     if any(np.iscomplexobj(a) for a in rest):
         raise TypeError('blas.%s of a complex number: the kernels take reals alone' % name)
-    return getattr(blas_twin, name)(*lead, *[np.asarray(a, dtype=np.float64) for a in rest])
+    return getattr(blas_twin, name)(*lead, *[np.asarray(a, dtype=np.float64) for a in rest], *after)
 
 
 if _QUICK is not None:
@@ -53,3 +57,7 @@ if _QUICK is not None:
                                             for name in blas_quick.NAMES)
 #: x @ y of two vectors, a float: the product's own call.
 dot = mm
+#: The least squares and eigensystems (wbc_solved.h): a pivoted QR, a null space, least squares, a pseudo-inverse, a
+#: symmetric eigensystem - positional, the extension's calls or the twin's.
+(qrp, null, lstsq, pinv, eigh) = (getattr(_QUICK, name) if _QUICK is not None else functools.partial(_other, name)
+                                  for name in blas_quick.SOLVED)

@@ -3,6 +3,7 @@ import os
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
+from machine import blas
 from machine.body import figure
 from machine.law import latent, modal, support
 from machine.senses import edge, touch
@@ -62,8 +63,8 @@ def _struck(a, touched, weight):
     """Which way the robot recoils off what strikes its calves in the air, a lateral share: the more of a quarter of its
     `weight` past a quarter of it each swinging calf is `touched` by, the further."""
     t_arr = touched.reshape(-1, 3)
-    fl = (1.0 - float(a[modal.STANCE][0])) * float(np.linalg.norm(t_arr[_SHANK_L]))
-    fr_ = (1.0 - float(a[modal.STANCE][1])) * float(np.linalg.norm(t_arr[_SHANK_R]))
+    fl = (1.0 - float(a[modal.STANCE][0])) * float(blas.norm(t_arr[_SHANK_L]))
+    fr_ = (1.0 - float(a[modal.STANCE][1])) * float(blas.norm(t_arr[_SHANK_R]))
     ul = min(1.0, max(0.0, (fl - 0.25 * weight) / (0.25 * weight)))
     ur = min(1.0, max(0.0, (fr_ - 0.25 * weight) / (0.25 * weight)))
     return -(ul - ur) * 0.25

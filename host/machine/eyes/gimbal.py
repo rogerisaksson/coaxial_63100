@@ -19,7 +19,7 @@ eyes' line held to their build.
 import functools
 import math
 
-from machine import libm
+from machine import blas, libm
 from machine.body import peripherals
 from machine.eyes.stereo import BASELINE_M, FOVY_DEG, numpy_once
 from machine.eyes import epipolar
@@ -69,7 +69,7 @@ def mounted(side=None, told=False):
 @functools.cache
 def _mounted(side, told):
     np = numpy_once()
-    R = np.array(_EYE_R).T @ (np.eye(3) if side is None else epipolar.turn(np.radians(built(side, told)[0])))
+    R = blas.mm(np.array(_EYE_R).T, np.eye(3) if side is None else epipolar.turn(np.radians(built(side, told)[0])))
     R.setflags(write=False)
     return R
 
@@ -94,7 +94,7 @@ def played(was, to, side, told=False):
 def eye(side, a, told=False):
     """(3, 3) the robot's eye `side`'s camera in its head's frame, its gimbal turned `a` (across, down)
     rad, its axes the columns, as built or `told`."""
-    return turned(a) @ mounted(side, told)
+    return blas.mm(turned(a), mounted(side, told))
 
 
 @functools.cache
@@ -104,7 +104,7 @@ def pivot(side):
     only."""
     np = numpy_once()
     at = np.asarray(EYES, float) - np.array([BASELINE_M if side == 'right' else 0.0, 0.0, 0.0])
-    p = at - mounted(side) @ np.array([0.0, 0.0, -LEVER[side]])
+    p = at - blas.mm(mounted(side), np.array([0.0, 0.0, -LEVER[side]]))
     p.setflags(write=False)
     return p
 
@@ -114,7 +114,7 @@ def place(side, a, told=False, R=None):
     lever ahead of its pivot along its axis, as built or `told` - `R` its camera's turn there (`eye`'s) where it is in
     hand."""
     np = numpy_once()
-    return pivot(side) + (eye(side, a, told) if R is None else R) @ np.array([0.0, 0.0, -built(side, told)[2]])
+    return pivot(side) + blas.mm(eye(side, a, told) if R is None else R, np.array([0.0, 0.0, -built(side, told)[2]]))
 
 
 def cameras():

@@ -11,7 +11,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body.figure import ANKLE_H
 from machine.law import latent
 from machine.law.modal import (ARM, ARM0, ARM_RAD, AXIAL, AXIAL_M, CLEAR_M, COM, DT, ELBOW, ELBOW0, FLOOR, FLOOR_AT,
@@ -38,7 +38,7 @@ def frame(y, mass, limb, trunk, arm, forearm, knee, *, dt):
     fr[ROT] = rot.ravel()
     fr[FLOOR], fr[FLOOR_AT] = soles[:, 1].mean(), soles[:, [0, 2]].mean(axis=0)
     fr[H0] = y[COM][1] - fr[FLOOR]
-    fr[W0] = 0.5 * abs((soles[0] - soles[1]) @ rot[LEFT])
+    fr[W0] = 0.5 * abs(blas.mm(soles[0] - soles[1], rot[LEFT]))
     fr[OMEGA], fr[WEIGHT], fr[KNEE], fr[DT] = np.sqrt(G / fr[H0]), mass * G, knee, dt
     fr[PITCH0] = pitched(y, rot)
     fr[HEADING], fr[ARM0], fr[ELBOW0] = yaw, y[ARM], y[ELBOW]

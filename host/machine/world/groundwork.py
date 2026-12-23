@@ -21,7 +21,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 
 #: The ring's quarters, rad of roll: the robot's back, the side it rolls onto, its front, the other side, its
 #: back.
@@ -45,13 +45,13 @@ def rolled(theta, side):
 def low(points, radii, up):
     """(m, n) m: each point's skin along `up` (m, 3), the robot's frame: its place's height less its
     radius."""
-    return up @ points.T - radii
+    return blas.mm(up, points.T) - radii
 
 
 def rest(points, radii, centre, up):
     """(m,) m: the robot's `centre` over the floor it rests on, its up `up` (m, 3): the robot's lowest
     skin on it."""
-    return up @ centre - low(points, radii, up).min(axis=1)
+    return blas.mm(up, centre) - low(points, radii, up).min(axis=1)
 
 
 def clear(points, radii, up):

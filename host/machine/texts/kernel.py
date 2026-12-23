@@ -6,7 +6,7 @@ import functools
 import itertools
 import math
 
-from machine import libm
+from machine import blas, libm
 
 #: The steps a launch's push is summed over, its depth to its straight legs.
 LAUNCH_STEPS = 4000
@@ -217,7 +217,7 @@ def _roll_radius_cached(_robot, origin_items, r_sh, r_el, l_hip, l_add, l_sh):
     centre = np.array(figure.com(deg, (0.0, 0.0, 0.0), figure.IDENT))
     theta = np.linspace(0.0, 0.5 * math.pi, 1801)
     up = np.stack([libm.sin(theta), np.zeros_like(theta), libm.cos(theta)], axis=1)
-    h = up @ centre - (up @ pts.T - rad).min(axis=1)
+    h = blas.mm(up, centre) - (blas.mm(up, pts.T) - rad).min(axis=1)
     quarter = float(np.sum(0.5 * (h[1:] + h[:-1]) * np.diff(theta)))
     return round(quarter / (0.5 * math.pi), 4)
 

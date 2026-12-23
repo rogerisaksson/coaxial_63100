@@ -132,11 +132,11 @@ def beside_fill_laid(orig_g):
 def _overlapped(orig_g, overlap):
     """What `observer.beside` runs while its C is out: the grip felt, the InEKF's points laid and, the robot not seated,
     what bears it read - the points, their shares and whether it was read in `overlap`."""
-    from machine.law import latent, modal
+    from machine.law import latent, modal, postures
     from machine.senses import edge
     from machine.texts import ortho
     palmar_off = latent.MANIFOLD.start + ortho.PALMAR
-    to_sl, ischial, wt_idx, lg_sl = latent.TO, modal.ISCHIAL, modal.WEIGHT, modal.LET_GO
+    to_sl, ischial, wt_idx, lg_sl = latent.TO, postures.ISCHIAL, modal.WEIGHT, modal.LET_GO
     palmar_idx, orig_glue = ortho.PALMAR, orig_g['inekf_glue']
 
     def _mid(g_, body_, s, dt):

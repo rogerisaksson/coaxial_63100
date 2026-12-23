@@ -22,7 +22,7 @@ look changed its mosaic alone (`add`): blurred whole each look, its 347 x 347 ce
 """
 import math
 
-from machine import libm
+from machine import blas, libm
 from machine.eyes import voxels
 from machine.eyes.stereo import numpy_once
 
@@ -155,7 +155,7 @@ class Mosaic:
         r = y[held] - self.sums[3].ravel()[at] / count[held]
         s_r = _scale(r)
         wgt = _huber(r - _median(r), s_r)
-        return -float(wgt @ r / wgt.sum()), min(len(np.unique(at)) / (s_r * s_r), self.finest)
+        return -float(blas.mm(wgt, r) / wgt.sum()), min(len(np.unique(at)) / (s_r * s_r), self.finest)
 
     def add(self, xyz, grey):
         """A look's floor points `xyz` (n, 3) and their `grey` (n,) into the robot's mosaic, summed over the cells
@@ -223,9 +223,9 @@ class Mosaic:
         # closed form
         mo, go = m[ok], g[ok]
         dm, dg = mo - mo.sum() / len(mo), go - go.sum() / len(go)
-        gain = float(dm @ dg) / max(float(dm @ dm), 1e-300)
+        gain = float(blas.mm(dm, dg)) / max(float(blas.mm(dm, dm)), 1e-300)
         r = dg - gain * dm
-        fit = 1.0 - float(r @ r) / max(float(dg @ dg), 1e-12)
+        fit = 1.0 - float(blas.mm(r, r)) / max(float(blas.mm(dg, dg)), 1e-12)
         return q, du, dv, ok, n_ok, gain, r, fit
 
     def fixed(self, xyz, grey, eye):
@@ -263,12 +263,12 @@ class Mosaic:
                 reach = math.sqrt(float(np.mean(qo[:, 0] * qo[:, 0] + qo[:, 1] * qo[:, 1])))
                 scale = np.array([reach, 1.0, 1.0])
                 Jw = J * wgt[:, None]
-                lam, u = np.linalg.eigh(Jw.T @ J / np.outer(scale, scale))
+                lam, u = blas.eigh(blas.mm(Jw.T, J) / np.outer(scale, scale))
                 u, lam = u[:, lam > self.finest], lam[lam > self.finest]
-                step = -u @ ((u.T @ (Jw.T @ r / scale)) / lam) / scale
+                step = blas.mm(-u, blas.mm(u.T, blas.mm(Jw.T, r) / scale) / lam) / scale
                 # told no finer than the robot's mosaic's cell (`finest`): its points' errors within a look are one
                 # look's, not each their own - their sum's information said 1-4 mm
-                info[np.ix_([0, 1, 3], [0, 1, 3])] = np.outer(scale, scale) * self.finest * (u @ u.T)
+                info[np.ix_([0, 1, 3], [0, 1, 3])] = np.outer(scale, scale) * self.finest * blas.mm(u, u.T)
                 accepted = False
                 for alpha in (1.0, 0.5, 0.25):
                     cand = fix[[0, 1, 3]] + alpha * step

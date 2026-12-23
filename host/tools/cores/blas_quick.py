@@ -4,6 +4,8 @@
     q.mm(a, b), q.solve(a, b)          # wbc_fixed.h's bits: float64 arrays of one or two dimensions, any strides
     q.inv(a), q.cholesky(a), q.norm(x) # numpy's LinAlgError where numpy raises it
     q.einsum('nia,ia->n', h, p)        # whole letters, up to three float64 arrays
+    q.qrp(a), q.null(a, rcond, floor)  # wbc_solved.h's: a pivoted QR, a null space (blas_solved.c)
+    q.lstsq(a, b, rcond, floor)        # (x, rank, null); q.pinv(a, rcond), q.eigh(a) - positional, rcond None numpy's
     q.laid(other)                      # other(name, *args): Python's way with anything else it is given
 
 numpy's `a @ b` of two small arrays is about a microsecond, most of it the call; here a float64 array goes straight
@@ -26,9 +28,14 @@ from tools.cores.compiler import interpreter
 
 #: The extension's sources: its calls beside this, the kernels the robot's cores' own.
 SOURCES = (os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blas_quick.c'),
-           os.path.join(REPO, 'wbc', 'src', 'wbc_fixed.c'))
-#: The functions it has, `machine.blas`'s names.
+           os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blas_solved.c'),
+           os.path.join(REPO, 'wbc', 'src', 'wbc_fixed.c'), os.path.join(REPO, 'wbc', 'src', 'wbc_solved.c'))
+#: The functions it has, `machine.blas`'s names: the products and solves, and the least squares and eigensystems.
 NAMES = ('mm', 'solve', 'inv', 'cholesky', 'norm', 'einsum')
+SOLVED = ('qrp', 'null', 'lstsq', 'pinv', 'eigh')
+#: How many of a solved call's first arguments are arrays (Python's way lays them as numpy's float64), the rest
+#: its scalars as given.
+ARRAYS = {'qrp': 1, 'null': 1, 'lstsq': 2, 'pinv': 1, 'eigh': 1}
 
 
 #: The cores' own optimisation (`wbc_sources.FLAGS`): no errno branch on sqrt, no floating trap read, a loop vectorised

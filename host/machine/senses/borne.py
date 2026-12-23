@@ -20,6 +20,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.senses import edge
 from machine.body import figure, gait
 from machine.law import supervisor
@@ -62,8 +63,8 @@ def skin_room(k, local):
     gaps = []
     for r, a, b in CAPSULES[k]:
         ab = b - a
-        t = float(np.clip((local - a) @ ab / max(float(ab @ ab), 1e-12), 0.0, 1.0))
-        gaps.append((float(np.linalg.norm(local - (a + t * ab))) - r, r))
+        t = float(np.clip(blas.mm(local - a, ab) / max(float(blas.mm(ab, ab)), 1e-12), 0.0, 1.0))
+        gaps.append((float(blas.norm(local - (a + t * ab))) - r, r))
     return min(gaps, default=(0.0, 0.0))[1] * ALONG
 
 
@@ -77,14 +78,14 @@ def _normal(k, local, R):
     best = (math.inf, math.inf, np.zeros(3))
     for r, a, b in CAPSULES[k]:
         ab = b - a
-        t = float(np.clip((local - a) @ ab / max(float(ab @ ab), 1e-12), 0.0, 1.0))
+        t = float(np.clip(blas.mm(local - a, ab) / max(float(blas.mm(ab, ab)), 1e-12), 0.0, 1.0))
         q = local - (a + t * ab)
-        here = float(np.linalg.norm(q)) - r
+        here = float(blas.norm(q)) - r
         wins = (here < best[0]) or (here == best[0] and r < best[1])
         best = (best, (here, r, q))[wins]
-    size = float(np.linalg.norm(best[2]))
+    size = float(blas.norm(best[2]))
     ok = bool(CAPSULES[k]) and (size > 0.0)
-    return (np.array([0.0, 1.0, 0.0]), -(R @ (best[2] / (size + float(not ok)))))[ok]
+    return (np.array([0.0, 1.0, 0.0]), -blas.mm(R, best[2] / (size + float(not ok))))[ok]
 #: The segments one surface bears are one patch of the robot's step: the way of what bears it (`_normal`), the
 #: world's axis it is most along and its sign - a seat's, a bed's or a floor's all up, a backrest's or a wall's all
 #: one way across (the lodge's surfaces stand square; a yawed wall's split); by the push's way, the robot's fists'
@@ -99,7 +100,7 @@ LET = 3 * CARPAL
 
 
 def _pelvis_points(push, at):
-    sat = float(np.clip(push[1] / max(float(np.linalg.norm(push)), 1e-9), 0.0, 1.0))
+    sat = float(np.clip(push[1] / max(float(blas.norm(push)), 1e-9), 0.0, 1.0))
     left = float(np.clip((at[0] + figure.SEAT_X) / (2.0 * figure.SEAT_X), 0.0, 1.0))
     to_left = np.array([sat * (figure.SEAT_X - at[0]), 0.0, 0.0])
     to_right = np.array([sat * (-figure.SEAT_X - at[0]), 0.0, 0.0])
@@ -160,18 +161,18 @@ def _add_points(b, s, borne, felt, box, contacts):
     axis = int(np.argmax(np.abs(nrm)))
     patch = 2 * axis + int(nrm[axis] < 0.0) + CARPAL * (1 + side) * int(carpal) + LET * (1 + side) * let
     for share, local in _points(k, push, at_k):
-        p, room = b.d.xpos[body] + R @ local, skin_room(k, local)
+        p, room = b.d.xpos[body] + blas.mm(R, local), skin_room(k, local)
         low, high = np.where(prop, np.minimum(low, p - room), low), np.where(prop, np.maximum(high, p + room), high)
         b.mj.mj_jac(b.m, b.d, jp, jr, p, body)
         J = jp[:, :b.n].copy()
         b.mj.mj_jacDot(b.m, b.d, jp, jr, p, body)
-        contacts.append({'p': p, 'f': share * f, 'n': nrm, 'J': J, 'dJv': jp[:, :b.n] @ s['v'], 'carpal': carpal,
+        contacts.append({'p': p, 'f': share * f, 'n': nrm, 'J': J, 'dJv': blas.mm(jp[:, :b.n], s['v']), 'carpal': carpal,
                          'side': side, 'patch': patch, 'room': float(room[0]), 'body': int(body), 'give': give})
     return f[1] * float(k not in HANDS) * prop, low, high
 
 
 def _edge_normal(_k, _at_k, R, nrm_k):
-    return R @ nrm_k
+    return blas.mm(R, nrm_k)
 
 
 def _caps_normal(k, at_k, R, _nrm_k):
@@ -204,7 +205,7 @@ def _zero_vel(_j, _v):
 
 
 def _jac_vel(j, v):
-    return (np.asarray(j, float) @ v).tolist()
+    return blas.mm(np.asarray(j, float), v).tolist()
 
 
 _CONTACT_VEL = (_zero_vel, _jac_vel)
@@ -236,7 +237,7 @@ def read(b, s, y, weight, hands=0.0, let_go=(0.0, 0.0)):
     foot = {touch.SOLES[k][0]: k for k in (0, 1)}
     skin, handless = _SKINS.get(tuple(soled)) or _SKINS.setdefault(tuple(soled), _skin(soled))
     pushed, untold = skin[pushes[skin].any(axis=1)], (set(skin[~handless].tolist()), set())[bool(hands > 0.0)]
-    bearing = [(k, d.xmat[ids[k]].reshape(3, 3), d.xmat[ids[k]].reshape(3, 3) @ pushes[k]) for k in pushed]
+    bearing = [(k, d.xmat[ids[k]].reshape(3, 3), blas.mm(d.xmat[ids[k]].reshape(3, 3), pushes[k])) for k in pushed]
     eligible = []
     for k, rot, f in filter(lambda item: item[2][1] > BEARS_N, bearing):
         let = int(k in soled)
@@ -277,7 +278,7 @@ def latched(y, rot, a, dt):
     off = under * (a[PROPPED_SINCE] >= PROP_BLANK_S) * (a[PROPPED_BELOW] >= PROP_DWELL_S)
     a[PROPPED] = latched + on - off
     xs, zs = np.array([y[PROP_LO][0], y[PROP_HI][0]]), np.array([y[PROP_LO][2], y[PROP_HI][2]])
-    way = np.stack([np.repeat(xs, 2), np.zeros(4), np.tile(zs, 2)], axis=1) @ rot.T
+    way = blas.mm(np.stack([np.repeat(xs, 2), np.zeros(4), np.tile(zs, 2)], axis=1), rot.T)
     box = np.concatenate([way[:, :2].min(axis=0), way[:, :2].max(axis=0)])
     a[PROPPED_BOX] = np.where(share >= PROP_RELEASE, box, a[PROPPED_BOX])
     propped = a[PROPPED].copy()

@@ -18,6 +18,8 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
+
 #: Seated hip abduction, shoulder flexion and spine pitch (deg) for hands resting on mid-thighs.
 THIGH_HIP_YAW_DEG, THIGH_SHOULDER_DEG, THIGH_SPINE_DEG = 12.0, -8.0, -4.0
 
@@ -72,7 +74,7 @@ def _on_thighs_rad():
         pose = dict(figure.stand(), left_hip=hip_deg, left_knee=90.0, left_hip_yaw=THIGH_HIP_YAW_DEG)
         tp, tR = figure.frames(pose, (0.0, pel_y, 0.0), figure.IDENT)['left_thigh']
         tp_v, tR_m = np.asarray(tp, float), np.asarray(tR, float)
-        return min(float((tp_v + tR_m @ p)[1] - r) for r, a, b in thighs[:1] for p in (a, b))
+        return min(float((tp_v + blas.mm(tR_m, p))[1] - r) for r, a, b in thighs[:1] for p in (a, b))
 
     h_lo, h_hi = HEAD_BRACKET_DEG
     for _ in range(SEARCH_ITERS):
@@ -86,17 +88,17 @@ def _on_thighs_rad():
         fr = figure.frames(deg, (0.0, pel_y, 0.0), figure.IDENT)
         tp, tR = fr['left_thigh']
         tp_v, tR_m = np.asarray(tp, float), np.asarray(tR, float)
-        tw = [(tr, tp_v + tR_m @ ta0, tp_v + tR_m @ tb0) for tr, ta0, tb0 in thighs]
+        tw = [(tr, tp_v + blas.mm(tR_m, ta0), tp_v + blas.mm(tR_m, tb0)) for tr, ta0, tb0 in thighs]
         best = math.inf
         for seg, hr, ha0, hb0 in hands:
             sp, sR = fr['left_' + seg]
             sp_v, sR_m = np.asarray(sp, float), np.asarray(sR, float)
             for frac in (0.0, 0.5, 1.0):
-                pt = sp_v + sR_m @ (ha0 + frac * (hb0 - ha0))
+                pt = sp_v + blas.mm(sR_m, ha0 + frac * (hb0 - ha0))
                 for tr, ta, tb in tw:
                     u = tb - ta
-                    t = float(np.clip(((pt - ta) @ u) / (u @ u), 0.0, 1.0))
-                    best = min(best, float(np.linalg.norm(pt - (ta + t * u)) - hr - tr))
+                    t = float(np.clip(blas.mm(pt - ta, u) / blas.mm(u, u), 0.0, 1.0))
+                    best = min(best, float(blas.norm(pt - (ta + t * u)) - hr - tr))
         return best
 
     # Deepest hand-to-thigh contact on the flat-seat resting thigh (golden-section minimum in [40, 85] deg).

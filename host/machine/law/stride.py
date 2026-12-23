@@ -25,7 +25,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body import drives as _drives, gait
 from machine.body.figure import TOE_M
 from machine.law.poise import BIG, EARLY, HALF_M, TINY, clip
@@ -145,12 +145,12 @@ def first(need, still, rate, was, stood, drive, asked, *, lat, beyond, loads, ph
     """The rhythm's turn, rad, to the swing's start on a fresh `need` at rest or a sidestep's leading sole."""
     key = LIMBS * beyond[LEFT] - TINY * loads
     pick = 1.0 * (key > key[::-1]) + 1.0 * (key == key[::-1]) * (LIMBS > 0.0)
-    fresh = still * (1.0 - clip(np.linalg.norm(rate) / TINY, 0.0, 1.0)) * (need > 0.5) * (np.max(was) < 0.5)
+    fresh = still * (1.0 - clip(blas.norm(rate) / TINY, 0.0, 1.0)) * (need > 0.5) * (np.max(was) < 0.5)
     side = (1.0 * (np.min(stood) > 0.5) * (np.max(was) < 0.5) * (np.abs(drive) < FIRST_DRIVE_X * STIRS)
             * (np.abs(asked) > TINY) * (np.abs(asked) < FIRST_ASKED_X * STIRS) * (np.abs(lat) > FIRST_LAT_X * STIRS))
     turn = -FIRST_TURN_X * phi_w - phi
-    return (fresh * (pick @ np.mod(-phi_w - phi, 2.0 * np.pi))
-            + (1.0 - fresh) * side * ((1.0 * (LIMBS * lat > 0.0)) @ (turn - 2.0 * np.pi * np.round(turn / (2.0 * np.pi)))))
+    return (fresh * blas.mm(pick, np.mod(-phi_w - phi, 2.0 * np.pi))
+            + (1.0 - fresh) * side * blas.mm(1.0 * (LIMBS * lat > 0.0), turn - 2.0 * np.pi * np.round(turn / (2.0 * np.pi))))
 
 
 def ignites(drive, asked, lat, held=1.0):

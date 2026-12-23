@@ -21,7 +21,7 @@ def laid(world, wound):
         setattr(p, name, cores.pointer(a))
     for name, a in (('shorted', world.shorted), ('cut', world.cut)):
         setattr(p, name, cores.pointer(a, np.bool_))
-    p.blas = ctypes.addressof(motion.numpy_blas())
+    p.blas = ctypes.addressof(motion.own_blas())
     lib = cores.library()
     world._ctrl, world._motor, world._metered = lib.wbh_pass_ctrl, lib.wbh_pass_motor, lib.wbh_pass_metered
     world._drawn, world._at = lib.wbh_pass_drawn, cores.address

@@ -24,6 +24,7 @@ import numpy as np
 # np.clip's own ufunc, its Python layers left out: the same bits, 3.7 -> 1.3 us a call
 from numpy._core.umath import clip as CLIP  # pyright: ignore[reportAttributeAccessIssue]
 
+from machine import blas
 from machine.texts import kernel, ortho
 from machine.law import impedance, latent, modal, stride
 from machine.moves import seated
@@ -138,7 +139,7 @@ def capped(hips, sole0, sole1, told, edge, rot, along, weight, sat, lever_, prop
     alone = (told[ortho.FURNITURE].sum() <= 0.0) & (told[ortho.PALMAR] > 0.0)
     folded = np.where(rho.mean() < THIGH / LEG_M, sat * braced + (1.0 - sat) * weight * (told[ortho.PALMAR] > 0.0),
                       told_hand)
-    return (np.clip(edge + equinus, -1.0, 1.0), rot.reshape(3, 3).T @ local, np.maximum(told_cap, lever_ * weight),
+    return (np.clip(edge + equinus, -1.0, 1.0), blas.mm(rot.reshape(3, 3).T, local), np.maximum(told_cap, lever_ * weight),
             np.where(alone, np.minimum(told_hand, np.maximum(propped_, PROP_ENGAGE) * weight), folded),
             np.where(np.abs(along) > 0.0, np.where(along > 0.0, CAPS[1], CAPS[0]) * weight, np.inf))
 
@@ -166,10 +167,10 @@ def propped(s, way):
     if not len(hands):
         return 0.0
     middle = _middle(seat or [f['sole'] for f in s['feet']])
-    at, palm = way @ middle - (0.0 if seat else ROOM[1]), way @ _middle(hands)
+    at, palm = blas.mm(way, middle) - (0.0 if seat else ROOM[1]), blas.mm(way, _middle(hands))
     c, v = np.asarray(s['com'], float), np.asarray(s['vcom'], float)
     xi = c + v / np.sqrt(modal.G / max(float(c[1]) - float(middle[1]), ANKLE_H))
-    return float(CLIP((at - way @ xi) / np.maximum(at - palm, 1e-3), 0.0, 1.0))
+    return float(CLIP((at - blas.mm(way, xi)) / np.maximum(at - palm, 1e-3), 0.0, 1.0))
 
 
 def lever(s, way, weight):
@@ -183,10 +184,10 @@ def lever(s, way, weight):
     hands = sum(max(float(c['f'][1]), 0.0) for c in s.get('contacts', ()) if c.get('carpal')) / weight
     if not len(contacts):
         return 0.0
-    seat = way @ _middle([c['p'] for c in contacts])
-    rear = way @ _middle([f['sole'] for f in s['feet']]) - ROOM[1]
+    seat = blas.mm(way, _middle([c['p'] for c in contacts]))
+    rear = blas.mm(way, _middle([f['sole'] for f in s['feet']])) - ROOM[1]
     gap = rear - seat
-    need = np.where(gap > 0.0, CLIP((rear - way @ np.asarray(s['com'])) / np.maximum(gap, TINY), 0.0, 1.0), 0.0)
+    need = np.where(gap > 0.0, CLIP((rear - blas.mm(way, np.asarray(s['com']))) / np.maximum(gap, TINY), 0.0, 1.0), 0.0)
     return np.maximum(need - hands, 0.0)
 
 

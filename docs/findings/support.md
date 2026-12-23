@@ -79,9 +79,9 @@ law and step take the support. The robot's scenarios: [scenarios](scenarios.md).
   16 seated and risen, the others' trajectories and the walk the same to the
   bit. Not kept: a prop kept on the last felt force within 2 mm of where the
   prop bore, 6 of 16 risen.
-- The robot's legs posed by what bears the robot (`modal.poses`): sat on the
+- The robot's legs posed by what bears the robot (`postures.poses`): sat on the
   chair the crouch's column asked the ankle 25.4 deg past the ankle's own, the
-  hip 28.6 short (chair_low 33.8, 37.0); the seat's chain (`modal.seat`, the
+  hip 28.6 short (chair_low 33.8, 37.0); the seat's chain (`postures.seat`, the
   legs to 0.1 deg) blended by the support asks 7.8 and 6.2, the soles' 0.15 the
   rest. The robot's legs, the contacts', moved not at all; the chair and the
   walk the same to the digit; bed_rise, unmet both, fell at 19.7 s and now never

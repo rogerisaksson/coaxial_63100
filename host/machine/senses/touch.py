@@ -16,7 +16,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.senses import edge
 from machine.body import figure, gait
 
@@ -159,7 +159,7 @@ def _braked(out, rest, u_b, u_s, u_drv):
 def pushed_core(soled, touch):
     """The robot's core's touch turned out of its segments by the frames `soled` carries: `soles`'s
     fifth, (4, 3)."""
-    return (soled[4].reshape(-1, 3, 3) @ touch[CORE][..., None]).squeeze(-1)
+    return blas.mm(soled[4].reshape(-1, 3, 3), touch[CORE][..., None]).squeeze(-1)
 
 
 def soles(b, touch, ids, tips, y, fr, stance):
@@ -169,9 +169,9 @@ def soles(b, touch, ids, tips, y, fr, stance):
     (SKIN, 3), `ids` its segments' bodies, `tips` TIPS."""
     from machine.law import modal
     d = b.d
-    pushed = [[d.xmat[ids[k]].reshape(3, 3) @ touch[k] for k in segs] for segs in SOLES]
-    sizes = [[np.linalg.norm(p) for p in side] for side in pushed]
-    lowest = [(d.xpos[ids[segs[1]]] + tips @ d.xmat[ids[segs[1]]].reshape(3, 3).T)[:, 1].min() for segs in SOLES]
+    pushed = [[blas.mm(d.xmat[ids[k]].reshape(3, 3), touch[k]) for k in segs] for segs in SOLES]
+    sizes = [[blas.norm(p) for p in side] for side in pushed]
+    lowest = [(d.xpos[ids[segs[1]]] + blas.mm(tips, d.xmat[ids[segs[1]]].reshape(3, 3).T))[:, 1].min() for segs in SOLES]
     return pushed, sizes, lowest, modal.under(y, fr, stance)[0], d.xmat[ids[CORE]].copy()
 
 

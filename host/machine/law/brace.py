@@ -13,6 +13,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.body import gait
 from machine.law import modal, se2
 from machine.stack import wbc
@@ -43,7 +44,7 @@ def sured(imp, posture, dq, brace, sw, bw, d_ax, d_lat):
     imp[modal.STRIDES] *= sw
     imp[modal.COM_ACC] = np.stack([sw * imp[modal.COM_ACC][0], sw * imp[modal.COM_ACC][1] - bw * FALL_ACC_M_S2,
                                    sw * imp[modal.COM_ACC][2]])
-    return sw * (posture + dq) + bw * (np.stack([1.0, d_ax, d_lat]) @ brace)
+    return sw * (posture + dq) + bw * blas.mm(np.stack([1.0, d_ax, d_lat]), brace)
 
 
 def scaled(M, acv, w_up):
@@ -64,16 +65,16 @@ def braced(M, Ms, q, v, h, posture, qacc, *, tau, over, sw, bw, d_ax, d_lat, w_h
     drives' inertia and its `legs`' stiffness off `free_kp` by their `stance`."""
     qacc_s = qacc.copy()
     tau_s0 = float(tau[cv[0]])
-    q_brace = np.array([1.0, d_ax, d_lat]) @ brace
+    q_brace = blas.mm(np.array([1.0, d_ax, d_lat]), brace)
     qdd_br = np.clip(TUCK_KP_X * wbc.POSTURE_KD[0] * (q_brace - q) - TUCK_KD_X * wbc.POSTURE_KD[1] * v[act],
                      -TUCK_QDD, TUCK_QDD)
-    tau_br = np.clip(M[act, :][:, act] @ qdd_br + M[act, :6] @ qacc[:6] + h[act], -clamp, clamp)
+    tau_br = np.clip(blas.mm(M[act, :][:, act], qdd_br) + blas.mm(M[act, :6], qacc[:6]) + h[act], -clamp, clamp)
     qacc[act] = sw * qacc[act] + bw * qdd_br
     tau[:] = sw * tau + bw * tau_br
     kp_cv = np.array([CV_KP_X, CV_KP_X, 1.0 + CV_HOP_KP_X * w_hop, 1.0 + CV_HOP_KP_X * w_hop]) * wbc.POSTURE_KD[0]
     kd_cv = np.array([CV_KD_X, CV_KD_X, 1.0 + CV_HOP_KD_X * w_hop, 1.0 + CV_HOP_KD_X * w_hop]) * wbc.POSTURE_KD[1]
     qdd_cv = np.clip(kp_cv * (posture[cv] - q[cv]) - kd_cv * v[acv], -CV_QDD, CV_QDD)
-    tau_cv = Ms[acv, :][:, acv] @ qdd_cv + Ms[acv, :6] @ qacc[:6] + h[acv]
+    tau_cv = blas.mm(Ms[acv, :][:, acv], qdd_cv) + blas.mm(Ms[acv, :6], qacc[:6]) + h[acv]
     # cap neck acceleration drift smoothly during striding (0 when braced) and cancel full-body whip
     # while preserving any solver contact torque on the head/trunk (e.g. lying on the floor)
     lim = wbc.NECK_DRIFT * (1.0 - w_up[0])
@@ -81,7 +82,7 @@ def braced(M, Ms, q, v, h, posture, qacc, *, tau, over, sw, bw, d_ax, d_lat, w_h
     q_neck = qdd_cv[0] + e_neck * lim / np.sqrt(lim * lim + e_neck * e_neck + NECK_EPS)
     qacc[acv[0]] += sw * (q_neck - qacc[acv[0]])
     qacc[acv[1:]] += w_up[1:] * (qdd_cv[1:] - qacc[acv[1:]])
-    tau_cv[0] = np.clip((tau_s0 + float(M[acv[0], :] @ qacc)) - float(Ms[acv[0], :] @ qacc_s),
+    tau_cv[0] = np.clip((tau_s0 + float(blas.mm(M[acv[0], :], qacc))) - float(blas.mm(Ms[acv[0], :], qacc_s)),
                         -clamp[cv[0]], clamp[cv[0]])
     tau[cv[0]] += sw * (tau_cv[0] - tau[cv[0]])
     tau[cv[1:]] += w_up[1:] * (tau_cv[1:] - tau[cv[1:]])

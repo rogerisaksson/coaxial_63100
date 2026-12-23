@@ -9,7 +9,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.eyes.grids import convex_xy, grown
 
 #: Minimum surface voxels, floor cell span, and observed interior free cells to split a concave bridged surface.
@@ -24,7 +24,7 @@ def least_area(at, voxel):
     e = np.roll(h, -1, axis=0) - h
     th = libm.arctan2(e[:, 1], e[:, 0]) % (0.5 * math.pi)
     c, s = libm.cos(th), libm.sin(th)
-    along, across = np.ptp(h @ np.stack([c, s]), axis=0) + voxel, np.ptp(h @ np.stack([-s, c]), axis=0) + voxel
+    along, across = np.ptp(blas.mm(h, np.stack([c, s])), axis=0) + voxel, np.ptp(blas.mm(h, np.stack([-s, c])), axis=0) + voxel
     k = int(np.argmin(along * across))
     a, b = np.array([c[k], s[k]]), np.array([-s[k], c[k]])
     return (a, b) if along[k] >= across[k] else (b, -a)
@@ -33,7 +33,7 @@ def least_area(at, voxel):
 def principal(at, voxel):
     """(a, b) the principal axes of points `at` (n, 2), a the larger's."""
     mean = at.mean(axis=0)
-    _w, v = np.linalg.eigh((at - mean).T @ (at - mean) / len(at))
+    _w, v = blas.eigh(blas.mm((at - mean).T, at - mean) / len(at))
     return v[:, 1], v[:, 0]
 
 

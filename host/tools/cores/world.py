@@ -229,7 +229,7 @@ def laid(w):
     chain_idx = np.ascontiguousarray(flat_idx or [0], np.int32)
     chain_off = np.ascontiguousarray(offs, np.int32)
     chain_len = np.ascontiguousarray(lens, np.int32)
-    s = Steps(pass_=ctypes.addressof(w.passing), d=w.data._address, blas=ctypes.addressof(motion.numpy_blas()),
+    s = Steps(pass_=ctypes.addressof(w.passing), d=w.data._address, blas=ctypes.addressof(motion.own_blas()),
               target=point(w.target), rate=point(w.rate), was=point(w.was),
               **{'link_' + k: point(link[k]) for k in ('v', 'peak', 'bled', 'id', 'kt', 'ohm', 'amps', 'left',
                                                         'knot', 'span', 'slope', 'v_rc1', 'v_rc2', 'v_hyst', 'temp_c',

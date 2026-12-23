@@ -47,7 +47,7 @@ cost in time and in memory. The board's findings: [FINDINGS](../FINDINGS.md).
   max and float numpy's, the same bits. The robot's walk 780 -> 648 us a pass
   with the seven, p99 2.32 -> 1.76 ms, the two in one process pass by pass, the
   trajectory the same to the bit.
-- The arithmetic of the robot's ask a function apart, compiled (`modal.poses`;
+- The arithmetic of the robot's ask a function apart, compiled (`postures.poses`;
   `given` the ask from the poses by the robot's stance). A compiled call 16 ->
   6.75 us: an argument the same array as the last call's keeps the address, one
   converted written into a dedicated buffer, an address read off numpy's array

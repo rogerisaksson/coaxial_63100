@@ -19,7 +19,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body.compile import G_M_S2 as G
 
 
@@ -76,4 +76,4 @@ def cop(points, forces, weight):
     N pressing on it at `points` (n, 2) [x, up] m, its own `weight` N over x 0 (`inject-two-body-stability-barrier`):
     it tips once the centre leaves its base."""
     up = weight - forces[:, 1].sum()
-    return (points[:, 1] @ forces[:, 0] - points[:, 0] @ forces[:, 1]) / up, up
+    return (blas.mm(points[:, 1], forces[:, 0]) - blas.mm(points[:, 0], forces[:, 1])) / up, up

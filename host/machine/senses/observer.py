@@ -32,6 +32,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.senses import edge, observer_points as _pts, touch
 from machine.texts import ortho
 from machine.body.figure import BALL, HEEL
@@ -100,7 +101,7 @@ def weighed(obs, told, weight, dt):
     obs['since'] = (1.0 - on) * (obs['since'] + dt)
     obs['latched'] = latched + on - under * (obs['since'] >= BLANK_S) * (obs['below'] >= DWELL_S)
     gate = obs['gate'] = obs['gate'] + np.clip(obs['latched'] - obs['gate'], -DOWN * dt, UP * dt)
-    aux = told[2:] @ (1.0 - gate[2:])
+    aux = blas.mm(told[2:], 1.0 - gate[2:])
     w = told * gate
     w[1] += aux * gate[1]
     w[0] = told[0] + told[1] * (1.0 - gate[1]) + aux * (1.0 - gate[1])
@@ -112,13 +113,13 @@ def skin(world, y):
     each segment's touch (`edge.TOUCH`) along each of its points' manifolds' normals (POINTS), once a segment
     and normal."""
     pushed, m, xmat = y[edge.TOUCH].reshape(-1, 3), world.model, world.data.xmat
-    world_of = lambda seg: xmat[m.body(seg).id].reshape(3, 3) @ pushed[edge.SKIN.index(seg)]
+    world_of = lambda seg: blas.mm(xmat[m.body(seg).id].reshape(3, 3), pushed[edge.SKIN.index(seg)])
     out, seen = np.zeros(len(MANIFOLDS)), set()
     for shares, seg, _p, _normal in POINTS:
         force = world_of(seg)
         for manifold, frame, axis in shares:
             key = (seg, manifold, frame, repr(axis))
-            along = float(force @ (xmat[m.body(frame).id].reshape(3, 3) @ np.array(axis)))
+            along = float(blas.mm(force, blas.mm(xmat[m.body(frame).id].reshape(3, 3), np.array(axis))))
             out[MANIFOLDS.index(manifold)] += 0.0 if key in seen else max(0.0, along)
             seen.add(key)
     # the robot's forefeet: its toes' push and of each sole's the share its touch's centre has gone to
@@ -185,7 +186,7 @@ def felt(obs, y, dt):
 def _prepared(obs, qpos, v):
     latched = obs['latched'].tobytes()
     if obs['gated_of'][0] != latched:     # the robot's gate of its comparator's latches alone: told anew as they change
-        obs['gated'][:] = ~obs['soled'] & (obs['latch_of'] @ (obs['latched'] > 0.5) == 0.0)
+        obs['gated'][:] = ~obs['soled'] & (blas.mm(obs['latch_of'], obs['latched'] > 0.5) == 0.0)
         obs['gated_of'][0] = latched
     prep = obs.get('prepare')
     nu = len(obs['u'])

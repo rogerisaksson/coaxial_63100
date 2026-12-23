@@ -18,7 +18,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 
 
 def coronal(twist):
@@ -60,8 +60,8 @@ def partitioned(M, h, free):
     (`partition-fault-tolerant-dynamics`)."""
     free = np.asarray(free, bool)
     act = ~free
-    taken = np.linalg.solve(M[np.ix_(free, free)], np.column_stack([M[np.ix_(free, act)], h[free]]))
-    return M[np.ix_(act, act)] - M[np.ix_(act, free)] @ taken[:, :-1], -taken[:, :-1], -taken[:, -1]
+    taken = blas.solve(M[np.ix_(free, free)], np.column_stack([M[np.ix_(free, act)], h[free]]))
+    return M[np.ix_(act, act)] - blas.mm(M[np.ix_(act, free)], taken[:, :-1]), -taken[:, :-1], -taken[:, -1]
 
 
 def lifted(across, roll):

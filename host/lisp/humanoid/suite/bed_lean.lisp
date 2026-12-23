@@ -175,7 +175,7 @@
 
 ;; From its end, the robot's left leg over the edge onto the bed in its law (no program): leant back
 ;; onto its fists (-0.60 rad, its hips holding its pelvis at its wanted pitch,
-;; `modal.seat`), the leg lifted its full reach (6 units, 4 cm each over the hip, `cascade.opening`) and folded
+;; `postures.seat`), the leg lifted its full reach (6 units, 4 cm each over the hip, `cascade.opening`) and folded
 ;; over 2 s, drawn 0.55 m back of where its knee had its ankle (`:limb-back-m`, `maneuver._placed`), set down on
 ;; the foam; the other leg hangs. The puppet's crab (tools/sim/puppet.py) lifts, folds and sets one leg at a
 ;; time this way, the trunk regulated.

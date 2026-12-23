@@ -20,7 +20,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 
 TAU = 2.0 * np.pi
 
@@ -95,10 +95,10 @@ def truss(points, wrench, metric, told):
     robot's contacts' costs (`modulate-nullspace-inertia-metric`)."""
     root = np.repeat(1.0 / np.sqrt(metric), 3)
     a, e = grasp(points) * root, squeezes(points) * root
-    inv = np.linalg.pinv(a)
-    x = inv @ wrench
-    free = np.eye(len(root)) - inv @ a
-    x = x + free @ np.linalg.pinv(e @ free) @ (told - e @ x)
+    inv = blas.pinv(a)
+    x = blas.mm(inv, wrench)
+    free = np.eye(len(root)) - blas.mm(inv, a)
+    x = x + blas.mm(blas.mm(free, blas.pinv(blas.mm(e, free))), told - blas.mm(e, x))
     return (root * x).reshape(-1, 3)
 
 

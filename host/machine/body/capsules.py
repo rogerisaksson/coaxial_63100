@@ -176,8 +176,8 @@ def rows(body, d, near, pairs, which, at, v):
     for k, w in enumerate(which):
         mj.mj_jac(m, d, jp, None, near['a'][w], int(at[pairs[w, 0]]))
         mj.mj_jac(m, d, jq, None, near['b'][w], int(at[pairs[w, 1]]))
-        J[k] = near['n'][w] @ (jp - jq)[:, :n]
-    return J, J @ v
+        J[k] = blas.mm(near['n'][w], (jp - jq)[:, :n])
+    return J, blas.mm(J, v)
 
 
 def posed(body, d, s):

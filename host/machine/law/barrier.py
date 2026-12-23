@@ -56,12 +56,12 @@ def ringed(acc, com, vcom, om, ring, rest):
     n = np.stack([edge[:, 1], -edge[:, 0]], axis=1) / np.linalg.norm(edge, axis=1)[:, None]
     n *= np.sign(blas.einsum('ij,ij->i', n, ring - ring.mean(axis=0)))[:, None]
     v, xi = vcom[[0, 2]], com[[0, 2]] + vcom[[0, 2]] / om
-    h = blas.einsum('ij,ij->i', n, ring) - n @ xi - MARGIN_M
-    bound = om * (GAMMA * np.maximum(h, 0.0) - n @ v)
+    h = blas.einsum('ij,ij->i', n, ring) - blas.mm(n, xi) - MARGIN_M
+    bound = om * (GAMMA * np.maximum(h, 0.0) - blas.mm(n, v))
     a = acc[[0, 2]]
     for _k in range(SWEEPS):
         for ni, bi in zip(n, bound):
-            a -= ni * np.maximum(0.0, ni @ a - bi)
+            a -= ni * np.maximum(0.0, blas.mm(ni, a) - bi)
     out = acc.copy()
     out[[0, 2]] += rest * (a - acc[[0, 2]])
     return out

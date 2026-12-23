@@ -28,8 +28,8 @@ from tools.cores.wbc_sources import FLAGS, INCLUDES
 
 #: A program's source by its name and its digest; a long program's part k beside it (`framed.PART`).
 SOURCE, PART_SOURCE = '%s_%s.c', '%s_%s_%d.c'
-#: Beside it: a batched build's note (name, key).
-NOTE = '%s_%s.json'
+#: Beside it: a batched build's note (name, key), whether its program has a product of numpy's among what it keeps.
+NOTE = '%s_%s.laid.json'
 #: Generated C as the robot's chain's library is built, at -O3: a loop nest a statement, numpy's arithmetic
 #: the same at every level (ISO C contracts nothing), the regressor 8.0 -> 5.95 ms at 400 states.
 GENERATED = FLAGS + ('-O3',)
@@ -304,9 +304,24 @@ def matmuls(prog):
     return any(st.kind in ('matmul', 'solve') for st in prog.statements)
 
 
+def numpys(prog):
+    """Whether `prog` has a product or a solve of numpy's own - one not marked 'fixed', numpy's `a @ b` or linalg
+    traced -: the library it is laid with numpy's OpenBLAS (`laid`), its python's bits."""
+    return any(st.kind in ('matmul', 'solve') and st.args[-1:] != ('fixed',) for st in prog.statements)
+
+
 @functools.lru_cache(maxsize=None)
 def blas():
-    """numpy's own BLAS laid once (`motion.numpy_blas`), every build's matmuls'."""
+    """The robot's own kernels laid once (`motion.own_blas`), the hand ports' products and solves'."""
+    from tools.cores import motion
+    return motion.own_blas()
+
+
+def laid(numpy):
+    """The wbc_blas_t a build runs on: numpy's own OpenBLAS where its program has a product of numpy's (`numpys`), as
+    its python computes it; else the robot's own (`blas`) - numpy's library bound by none of the robot's parts."""
+    if not numpy:
+        return blas()
     from tools.cores import motion
     return motion.numpy_blas()
 
@@ -382,14 +397,15 @@ def batched(fn, args, inputs, name, fresh=2, seed=1, made_of=None):
         return run
     args, prog, found_ = _states(fn, args, inputs, name, seed)
     source, info = emit.c(prog, name, found_, batch=True)
-    made, matmul = built(source, name, matmuls(prog)), matmuls(prog)
+    made, matmul, numpy = built(source, name, matmuls(prog)), matmuls(prog), numpys(prog)
     outs = [tuple(r.shape[1:]) for r in prog.outs]
-    run = _batched_run(made, name, rest, outs, info['doubles'], matmul)
+    run = _batched_run(made, name, rest, outs, info['doubles'], matmul, numpy)
     shapes = [np.shape(args[k]) for k in inputs]
     held(run, fn, args, inputs, shapes, fresh, seed, name=name, prog=prog, flat=True)
     run.source, run.info, run.prog = source, info, prog
     if note is not None:
-        _noted(note, {'lib': made, 'ins': rest, 'outs': outs, 'doubles': info['doubles'], 'matmul': matmul})
+        _noted(note, {'lib': made, 'ins': rest, 'outs': outs, 'doubles': info['doubles'], 'matmul': matmul,
+                      'numpy': numpy})
     return run
 
 
@@ -421,18 +437,18 @@ def found(name, made_of, rest):
     if kept_ is None or kept_['lib'] is None or not os.path.exists(kept_['lib']):
         return None
     return _batched_run(kept_['lib'], name, [tuple(r) for r in kept_['ins']], [tuple(r) for r in kept_['outs']],
-                        kept_['doubles'], kept_['matmul'])
+                        kept_['doubles'], kept_['matmul'], kept_['numpy'])
 
 
 _held_tls = threading.local()
 
 
-def _batched_run(path, name, rest, outs, doubles, matmul):
+def _batched_run(path, name, rest, outs, doubles, matmul, numpy):
     """A batched build's callable: its states' arrays in, fn's outputs over as many states out, a tuple
     of views of one block."""
     lib, cfn = loaded(path, name, batch=True)
     need = max(1, doubles)
-    lapack = ctypes.addressof(blas()) if matmul else None
+    lapack = ctypes.addressof(laid(numpy)) if matmul else None
     spans, total = layout.blocks(outs)
 
     def run(*arrays):

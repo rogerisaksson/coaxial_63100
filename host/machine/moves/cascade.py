@@ -15,7 +15,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.law import impedance, latent, melt, modal, poise
 from machine.law.stride import STRIDE_M
 from machine.moves.seated import POPLITEAL, RESTS
@@ -89,7 +89,7 @@ def window(gamma, span):
 
 def reached(point, pts, room, mask):
     """(k, DIRECTIONS) each lane's support's reach past `point` along each of `U`: `margin`'s, of arrays alone."""
-    return np.where(mask[:, None, :] > 0.0, (U @ pts.T + room)[None], -np.inf).max(axis=2) - (U @ point)[None]
+    return np.where(mask[:, None, :] > 0.0, (blas.mm(U, pts.T) + room)[None], -np.inf).max(axis=2) - blas.mm(U, point)[None]
 
 
 def nothing(told):
@@ -196,7 +196,7 @@ def _leant(knee, high):
 
 def _level(aim):
     """A hung leg's hip, rad: its thigh lies along the seat that holds it, level - its hip a right angle off the robot's
-    pelvis's pitch as asked (`aim`) -, a passenger's: held at the seat's posture instead (`modal.seat`'s chain to its sole
+    pelvis's pitch as asked (`aim`) -, a passenger's: held at the seat's posture instead (`postures.seat`'s chain to its sole
     on the floor) its hip reached its foot down, its thighs sloped off the seat under its lap and its hands hung 4-6 cm
     over them, and on the lodge's chair over its popliteal height its toes bore 40-180 N."""
     return modal.FLEX[0] * (0.5 * np.pi + aim)

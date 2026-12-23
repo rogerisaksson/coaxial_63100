@@ -2,7 +2,7 @@
 import functools
 import math
 
-from machine import libm
+from machine import blas, libm
 from machine.body import gait
 from machine.law import rhythm, se2_gaits as _g
 
@@ -84,9 +84,9 @@ def floored(y, fr, dt):
     bear = y[modal.LOAD] * (over / (over + 1.0))
     total = float(bear.sum())
     k = (total / (total + 1e-9)) * min(1.0, FLOOR_HZ * dt)
-    under = float(bear @ y[modal.LOWEST]) / max(total, 1e-9)
+    under = float(blas.mm(bear, y[modal.LOWEST])) / max(total, 1e-9)
     fr[modal.FLOOR] += k * (under - float(fr[modal.FLOOR]))
-    at = (bear @ y[modal.SOLE].reshape(2, 3)[:, [0, 2]]) / max(total, 1e-9)
+    at = blas.mm(bear, y[modal.SOLE].reshape(2, 3)[:, [0, 2]]) / max(total, 1e-9)
     fr[modal.FLOOR_AT] += k * (at - fr[modal.FLOOR_AT])
     cells = y[modal.CELLS].reshape(2, 2)
     c_min = cells.min(axis=1)

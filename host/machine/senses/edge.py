@@ -23,7 +23,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body import compile as _compile, peripherals
 from machine.body.figure import BALL, HEEL, JOINTS, SEGMENTS
 from machine.carried import carrying
@@ -171,11 +171,11 @@ def contacted(world, y):
         for k, body in enumerate(sb):
             hand = hands[k]
             if hand[0] != 0.0 or hand[1] != 0.0 or hand[2] != 0.0:
-                hn = float(np.linalg.norm(hand))
+                hn = float(blas.norm(hand))
                 rm_t = d.xmat[body].reshape(3, 3).T
-                touch[k] += rm_t @ hand
+                touch[k] += blas.mm(rm_t, hand)
                 felt_n[k] += hn
-                felt_at[k] += hn * rm_t @ (d.xipos[body] - d.xpos[body])
+                felt_at[k] += blas.mm(hn * rm_t, d.xipos[body] - d.xpos[body])
     sensed(c_ref, addr(y), LOAD.start, TOUCH.start, PRESS.start, COP.start, CELLS.start, AT.start,
            GIVE.start, NORMAL.start)
     return y

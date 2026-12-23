@@ -25,7 +25,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-from platform_laid import BLAS, FIXED, IEEE, LAPACKS, LIBM, NUMPY, PLATFORM_CALLS, QP, QR_ALIKE, TURNS
+from platform_laid import BLAS, FIXED, IEEE, LAPACKS, LIBM, NUMPY, PLATFORM_CALLS, QP, QR_ALIKE, SOLVED_ALIKE, TURNS
 from machine import sown
 
 SEED, N = 63100, 20000
@@ -216,36 +216,10 @@ def test_the_robots_products_and_solves_alike(report):
 
 
 def test_the_robots_sums_and_qr_alike(report):
-    """The robot's pairwise sum (npsum) beside numpy's at every length to 1100, a run and a row of a block; its QR
-    (wbc_qr) beside its twin (machine.stack.qp.householder) on every shape to 24 by 24 and on a zero, a repeated and a
-    scaled column: the same bits, Q orthogonal and QR its matrix within 8 m units, one digest on every machine."""
-    from machine.stack import qp as twin
-    from tools.cores import qp
-    rng = np.random.default_rng(SEED + 4)
-    runs = [sown.uniform(rng, -1.0, 1.0, n) * sown.uniform(rng, 0.5, 2.0) for n in range(1101)]
-    block = np.ascontiguousarray(sown.uniform(rng, -1.0, 1.0, (9, 300)))
-    apart = sum(qp.npsum(r) != float(np.sum(r)) for r in runs) + int(np.sum(np.array([qp.npsum(row) for row in block])
-                                                                         != np.sum(block, axis=1)))
-    report.check("the robot's pairwise sum is numpy's: every length to 1100 and a block's rows", apart == 0,
-                 '%d apart' % apart)
-    shapes = [sown.uniform(rng, -1.0, 1.0, (m, q)) for m in range(1, 25) for q in range(1, m + 1)]
-    edge = sown.uniform(rng, -1.0, 1.0, (12, 6))
-    edge[:, 1], edge[:, 3], edge[:, 4], edge[:, 5] = 0.0, edge[:, 2], edge[:, 4] * 1e150, edge[:, 5] * 1e-150
-    out, unlike, worst = [], 0, 0.0
-    for a in shapes + [edge]:
-        got, (tq, tr) = qp.qr(a), twin.householder(a)
-        if got is None:
-            unlike += 1
-            continue
-        cq, cr = got
-        unlike += int(not (np.array_equal(cq.view(np.uint64), tq.view(np.uint64)) and np.array_equal(cr.view(np.uint64), tr.view(np.uint64))))
-        m, scale = a.shape[0], float(np.abs(a).max())
-        worst = max(worst, float(np.abs(cq.T @ cq - np.eye(m)).max()) / (m * 2.0 ** -52),
-                    float(np.abs((cq @ cr - a) / np.maximum(np.abs(a).max(axis=0), 1e-300)).max()) / (m * 2.0 ** -52) if scale else 0.0)
-        out += [cq.ravel(), cr.ravel()]
-    report.check("the robot's QR in C is its twin's bits on %d shapes, Q orthogonal and QR its matrix within 8 m units"
-                 % (len(shapes) + 1), unlike == 0 and worst <= 8.0, '%d unlike, worst %.2f m units' % (unlike, worst))
-    got = _digest(np.concatenate(out + [np.array([qp.npsum(r) for r in runs])]))
+    """The robot's pairwise sum (npsum) beside numpy's and its QR (wbc_qr) beside its twin: the same bits, one digest on
+    every machine (`platform_solved_kit`)."""
+    import platform_solved_kit as kit
+    got = _digest(np.concatenate(kit.sums_and_qr(report, np.random.default_rng(SEED + 4))))
     report.check("the robot's QR and sums: the digest every machine has", got == QR_ALIKE or not QR_ALIKE,
                  '%s, laid %s' % (got, QR_ALIKE or 'none: told'))
 
@@ -305,6 +279,22 @@ def test_the_platforms_math_is_called_no_more(report):
     report.check('what is laid is what is left: a call that moved is taken off', not under, '; '.join(under) or 'each as laid')
 
 
+def test_numpys_own_blas_is_called_no_more(report):
+    """The robot's code's products, solves and numpy.linalg calls on numpy's own OpenBLAS (`tools.cores.blas_calls`),
+    by package, and its cores laid on numpy's library: none where the code has moved to its own, no more than laid
+    where it has not yet - a new one is written with `machine.blas` (`platform_solved_kit`)."""
+    import platform_solved_kit as kit
+    kit.numpys_own_blas_is_called_no_more(report)
+
+
+def test_the_robots_least_squares_and_eigensystems_alike(report):
+    """The robot's own pivoted QR, least squares, pseudo-inverse and symmetric eigensystem (`machine.blas`): LAPACK's
+    within a few units on seeded shapes, every rank its, one digest on every machine (`platform_solved_kit`)."""
+    import platform_solved_kit as kit
+    got = _digest(np.concatenate(kit.least_squares_and_eigensystems(report, np.random.default_rng(SEED + 11))))
+    report.check('their bits one digest on every machine', got == SOLVED_ALIKE, '%s, laid %s' % (got, SOLVED_ALIKE))
+
+
 def test_a_seeded_draw_is_one_on_every_machine(report):
     """`machine.sown.uniform`: a generator's raw doubles laid over a span in two operations of IEEE 754's, so one
     set of bits on every machine - numpy's own uniform fuses the two on macOS arm64, and parts in a last bit there;
@@ -346,7 +336,8 @@ ROSTER = (test_basic_operations_and_square_root_alike, test_a_seeded_draw_is_one
           test_openblas_products_and_solves, test_lapacks_factorings, test_mujocos_compiler_turns, test_the_robots_qp_in_c,
           test_the_robots_products_and_solves_alike, test_the_robots_sums_and_qr_alike, test_an_x86_is_held_to_the_desks_arithmetic,
           test_a_target_is_held_to_the_machine, test_the_stand_in_reads_no_stepping_clock,
-          test_the_platforms_math_is_called_no_more)
+          test_the_platforms_math_is_called_no_more, test_numpys_own_blas_is_called_no_more,
+          test_the_robots_least_squares_and_eigensystems_alike)
 
 
 def main(argv=None):

@@ -20,6 +20,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.senses import edge
 from machine.body.figure import JOINTS
 from machine.moves.leap import TOUCH_N
@@ -59,15 +60,15 @@ def step(est, body, y, dt):
     mj.mj_kinematics(m, d)
     mj.mj_comPos(m, d)
     for k, seg in enumerate(est['insoles']):
-        at = d.xpos[seg] + d.xmat[seg].reshape(3, 3) @ y[edge.COP][3 * k:3 * k + 3]
+        at = d.xpos[seg] + blas.mm(d.xmat[seg].reshape(3, 3), y[edge.COP][3 * k:3 * k + 3])
         mj.mj_jac(m, d, jp, None, at, seg)
-        est['speeds'][k] = jp @ qvel
+        est['speeds'][k] = blas.mm(jp, qvel)
     rot = _rot(y[edge.QUAT])
-    up_f = (rot @ y[edge.TOUCH][0:3])[1]
+    up_f = blas.mm(rot, y[edge.TOUCH][0:3])[1]
     loads = y[edge.PRESS] * (y[edge.PRESS] >= TOUCH_N / 2.0)
     bears = loads.sum() + up_f * (up_f >= TOUCH_N / 2.0)
-    falls = est['vel'] + (rot @ y[edge.ACCEL] + edge.G) * dt
-    went = -(loads @ est['speeds']) / np.maximum(bears, 1e-9)
+    falls = est['vel'] + (blas.mm(rot, y[edge.ACCEL]) + edge.G) * dt
+    went = -blas.mm(loads, est['speeds']) / np.maximum(bears, 1e-9)
     vel = falls + (bears > 0.0) * min(1.0, dt / HOLD_S) * (went - falls)
     est['slip'] = (1.0 - dt / SLIP_S) * (est['slip'] + falls - vel)
     est['pos'] += 0.5 * (est['vel'] + vel) * dt

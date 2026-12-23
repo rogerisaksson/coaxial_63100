@@ -28,6 +28,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.body import figure
 from machine.eyes.sight import ALPHA
 from machine.eyes.voxels import CELL_M, FAR_M
@@ -222,7 +223,7 @@ def _of(kinds, centre, half, R, clear):
     n = len(kinds)
     if not n:
         return [], np.zeros(0, int)
-    e = np.einsum('nij,nj->ni', np.abs(R), half)               # half extents along the room's axes
+    e = blas.einsum('nij,nj->ni', np.abs(R), half)               # half extents along the room's axes
     top, bottom = centre[:, 1] + e[:, 1], centre[:, 1] - e[:, 1]
     kinds = [BORNE[k][1] if k in BORNE and not BORNE[k][0](t, b) else k for k, t, b in zip(kinds, top, bottom)]
     told = [LOOKED.get(k, k) for k in kinds]

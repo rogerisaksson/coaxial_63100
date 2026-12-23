@@ -342,7 +342,7 @@ class Bound:
         self.outs = _placed_outs(prog, specs, spans)
         self.made = glue.maker(prog.shape, self.outs)
         self.work = np.empty(max(1, info['doubles']))
-        self.lapack = ctypes.addressof(held.blas()) if held.matmuls(prog) else None
+        self.lapack = ctypes.addressof(held.laid(held.numpys(prog))) if held.matmuls(prog) else None
         self.funcs = (ctypes.c_void_p * max(1, len(prog.calls)))(*trace_mj.functions(prog))
         self.body, self.kept, self.model, self.data = None, [], None, None
         self.last: tuple | None = None

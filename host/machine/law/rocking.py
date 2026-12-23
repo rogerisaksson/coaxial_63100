@@ -11,6 +11,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.law import rocker
 from machine.law.modal import BEND, DT, EDGE, GRIP, GROUND, HEELED, KNEE, LOAD, PREFOLD, ROCK, SETTLE, TILT, TILT_RATE
 from machine.law.stride import LEFT
@@ -24,10 +25,10 @@ def rocked(y, fr, a, rot, told, legs, beat, *, stance):
     tip, tipping, tipped = rocker.rocks(ref[ROCK], rate[ROCK], acc[ROCK])
     a[PREFOLD], short = rocker.folds(off * (1.0 - u), y[LOAD], fr[KNEE] + a[BEND])
     a[HEELED], flatten, a[EDGE], rounds, reach_h = rocker.heels(
-        (soles @ rot.T, y[TILT], y[TILT_RATE]), hips, floors, long, short, off,
+        (blas.mm(soles, rot.T), y[TILT], y[TILT_RATE]), hips, floors, long, short, off,
         tip, stance=stance, stepping=stepping, was=a[HEELED], dt=fr[DT], ground=fr[GROUND],
         grip=np.min(y[GRIP]))
-    a[SETTLE] = np.concatenate([flatten[:, None] * rot[LEFT], rounds @ rot], axis=1).ravel()
+    a[SETTLE] = np.concatenate([flatten[:, None] * rot[LEFT], blas.mm(rounds, rot)], axis=1).ravel()
     return (tip, tipping, tipped), reach_h
 
 
@@ -35,5 +36,5 @@ def pitch_asked(y, fr, eased, level, rock, spring, bears):
     """Each sole's pitch on the rock's own spring (its k and d), from the floor's under the soles that stand; the loop's
     turn law asked for what gives that."""
     (tip, tipping, tipped), (kp, kd), tilt, tilting = rock, spring, y[TILT], y[TILT_RATE]
-    return tilt + (eased * (level * tipped + kp * (level * tip + bears @ rocker.pitched(fr[GROUND]) - tilt) + rocker.settles(kp, kd) * (level * tipping - tilting))
+    return tilt + (eased * (level * tipped + kp * (level * tip + blas.mm(bears, rocker.pitched(fr[GROUND])) - tilt) + rocker.settles(kp, kd) * (level * tipping - tilting))
                    + TURN_KD[1] * tilting) / TURN_KD[0]

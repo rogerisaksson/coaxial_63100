@@ -13,6 +13,7 @@ attitude the twin's world from its segment's - the robot's world y up, the twin'
 """
 import numpy as np
 
+from machine import blas
 from machine.body import compile as body_compile, drives
 
 #: The earth's field as the BNO085 twin lays it, uT in its world (x east, y north, z up: world_bno085.c FIELD).
@@ -56,7 +57,7 @@ class Imus:
     def _points(self, d):
         """Each board's point in the world, m."""
         r = d.xmat[self.body].reshape(-1, 3, 3)
-        pts = d.xpos[self.body] + np.einsum('nij,nj->ni', r, self.at)
+        pts = d.xpos[self.body] + blas.einsum('nij,nj->ni', r, self.at)
         on_axis = self.joint >= 0
         pts[on_axis] = d.xanchor[self.joint[on_axis]]
         return r, pts
@@ -74,8 +75,8 @@ class Imus:
         self.was, self.speed, self.time = pts, speed, float(d.time)
         rt = np.transpose(r, (0, 2, 1))
         spin = d.cvel[self.body, :3]
-        out[:, 0:3] = np.einsum('nij,nj->ni', rt, accel - GRAVITY)
-        out[:, 3:6] = np.einsum('nij,nj->ni', rt, spin)
-        out[:, 6:9] = np.einsum('nij,j->ni', rt, TO_TWIN.T @ FIELD_UT)
-        out[:, 9:13] = _quat(np.einsum('ij,njk->nik', TO_TWIN, r))
+        out[:, 0:3] = blas.einsum('nij,nj->ni', rt, accel - GRAVITY)
+        out[:, 3:6] = blas.einsum('nij,nj->ni', rt, spin)
+        out[:, 6:9] = blas.einsum('nij,j->ni', rt, blas.mm(TO_TWIN.T, FIELD_UT))
+        out[:, 9:13] = _quat(blas.einsum('ij,njk->nik', TO_TWIN, r))
         return out

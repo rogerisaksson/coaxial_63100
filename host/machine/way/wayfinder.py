@@ -124,8 +124,8 @@ def side_sign(boxes, at, along, floor):
         return 1.0
     y = np.clip(centre[:, 1], floor + BAND[0], floor + BAND[1])
     o = np.stack([np.full(len(centre), at[0]), y, np.full(len(centre), at[1])], 1)
-    lo_ = np.einsum('kji,kj->ki', R, o - centre)
-    d = np.einsum('kji,j->ki', R, np.array([along[1], 0.0, -along[0]]))
+    lo_ = blas.einsum('kji,kj->ki', R, o - centre)
+    d = blas.einsum('kji,j->ki', R, np.array([along[1], 0.0, -along[0]]))
     flat = np.abs(d) < 1e-12
     with np.errstate(divide='ignore', invalid='ignore'):
         t1, t2 = (-half - lo_) / d, (half - lo_) / d

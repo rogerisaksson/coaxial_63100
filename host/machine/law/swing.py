@@ -53,18 +53,18 @@ def free(y, fr, at, said, clear, stance, cruise, *, grounded, propped):
     frame = rot
     soles = y[SOLE].reshape(2, 3)
     arm = soles - y[COM]
-    speed = (y[VSOLE].reshape(2, 3) - y[VCOM]) @ frame.T
+    speed = blas.mm(y[VSOLE].reshape(2, 3) - y[VCOM], frame.T)
     # a sole in the air is asked no further from the robot than its legs reach standing
     reach = ref - HOT[AXIAL] * np.minimum(ref[AXIAL], 0.0)
-    off3 = np.stack([blas.einsum('nia,n->ia', hands, reach - fr[Z0]) - arm @ frame.T,
+    off3 = np.stack([blas.einsum('nia,n->ia', hands, reach - fr[Z0]) - blas.mm(arm, frame.T),
                      blas.einsum('nia,n->ia', hands, rate) - speed, blas.einsum('nia,n->ia', hands, acc)])
     off3[:, :, UP] += clear
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
     off3 = off3 - stood * BETWEEN * (bears[0] * off3[:, 0] + bears[1] * off3[:, 1])[:, None, :]
     aloft = stood * (1.0 - stance)
-    along = (soles @ rot.T)[:, ALONG]
-    off3[0, :, UP] -= aloft * (bears @ (soles[:, 1] - y[LOWEST]) - rise * (along - bears @ along))
-    off3[1, :, UP] -= aloft * (bears @ shod[:, UP] - rise * (shod[:, ALONG] - bears @ shod[:, ALONG]))
+    along = blas.mm(soles, rot.T)[:, ALONG]
+    off3[0, :, UP] -= aloft * (blas.mm(bears, soles[:, 1] - y[LOWEST]) - rise * (along - blas.mm(bears, along)))
+    off3[1, :, UP] -= aloft * (blas.mm(bears, shod[:, UP]) - rise * (shod[:, ALONG] - blas.mm(bears, shod[:, ALONG])))
     floor = np.stack([clear[0] - (y[LOWEST] - floors), clear[1] - shod[:, UP], clear[2]])
     off3[:, :, UP] += np.maximum(grounded - stood, propped * (1.0 - stance)) * (floor - off3[:, :, UP])
     lead = grounded * HOT3[ALONG] * (v[ALONG] - cruise) / om
@@ -85,7 +85,7 @@ def rested(sole_acc, out, on, gains, at):
     off_soles = 1.0 * (out[latent.MANIFOLDED][1:].sum() > 0.0)
     held = out[latent.HELD] + off_soles * (np.minimum(out[latent.HELD], out[latent.HELD_TO]) - out[latent.HELD])
     rest = ((1.0 - poise.clip(held, 0.0, 1.0)) * grounded * aloft)[:, None] * (1.0 - strides)
-    kept = (kp[FREE_BY] * HOT3[UP] * (floors - y[LOWEST])[:, None] - kd[FREE_BY] * shod) @ rot
+    kept = blas.mm(kp[FREE_BY] * HOT3[UP] * (floors - y[LOWEST])[:, None] - kd[FREE_BY] * shod, rot)
     return sole_acc + (rest * (kept - sole_acc.reshape(2, 3))).ravel(), rest[:, 0]
 
 

@@ -21,6 +21,7 @@ import importlib
 import os
 import sys
 
+from machine import blas
 from machine.eyes import footprints, voxels
 from machine.eyes.stereo import ENV, H, W, numpy_once
 
@@ -176,7 +177,7 @@ def box(p):
     a, b = footprints.fitted(xz, 0.0)
     if a[0] * b[1] - a[1] * b[0] < 0.0:
         b = -b
-    (a0, a1), (b0, b1), (y0, y1) = (np.percentile(q, PERCENT) for q in (xz @ a, xz @ b, p[:, 1]))
+    (a0, a1), (b0, b1), (y0, y1) = (np.percentile(q, PERCENT) for q in (blas.mm(xz, a), blas.mm(xz, b), p[:, 1]))
     c = m + 0.5 * (a0 + a1) * a + 0.5 * (b0 + b1) * b
     return ((float(c[0]), 0.5 * float(y0 + y1), float(c[1])), (0.5 * float(a1 - a0), 0.5 * float(y1 - y0), 0.5 * float(b1 - b0)),
             ((float(a[0]), 0.0, float(b[0])), (0.0, 1.0, 0.0), (float(a[1]), 0.0, float(b[1]))))
@@ -185,7 +186,7 @@ def box(p):
 def _top(box_):
     """A box's top, m: its centre and its turned half sizes' height."""
     np = numpy_once()
-    return float(box_[1][1] + (np.abs(np.asarray(box_[3], float)) @ np.asarray(box_[2], float))[1])
+    return float(box_[1][1] + blas.mm(np.abs(np.asarray(box_[3], float)), np.asarray(box_[2], float))[1])
 
 
 def _within(box_, x, z, slack):

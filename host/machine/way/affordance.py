@@ -20,7 +20,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.body import figure
 from machine.texts import kernel
 
@@ -102,14 +102,14 @@ def footprint(box):
 def distance(box, at):
     """m from `at` (x, z) to a box's footprint, 0 within it."""
     c, axes, h = footprint(box)
-    return float(libm.hypot(*np.maximum(np.abs(axes @ (np.asarray(at, float) - c)) - h, 0.0)))
+    return float(libm.hypot(*np.maximum(np.abs(blas.mm(axes, np.asarray(at, float) - c)) - h, 0.0)))
 
 
 def support(box, heading):
     """The half extent of a box's footprint along `heading` (rad, (sin, cos) along x, z): its edge's
     distance from its centre that way."""
     _c, axes, h = footprint(box)
-    return float(np.abs(axes @ np.array([libm.sin(heading), libm.cos(heading)])) @ h)
+    return float(blas.mm(np.abs(blas.mm(axes, np.array([libm.sin(heading), libm.cos(heading)]))), h))
 
 
 def within(box, other, fb=None):
@@ -117,8 +117,8 @@ def within(box, other, fb=None):
     along each of box's axes (2, 2))."""
     c, axes, _h = fb or footprint(box)
     oc, oaxes, oh = footprint(other)
-    corners = oc + CORNERS * oh @ oaxes
-    local = (corners - c) @ axes.T
+    corners = oc + blas.mm(CORNERS * oh, oaxes)
+    local = blas.mm(corners - c, axes.T)
     return np.column_stack([local.min(axis=0), local.max(axis=0)])
 
 
@@ -184,7 +184,7 @@ def covers(box, things, fb, slab, reach):
     others = np.fromiter((t is not box for t in things), bool, len(things))
     k = np.flatnonzero((bottoms >= slab[0]) & (bottoms <= slab[1]) & near & others)
     oaxes = np.ascontiguousarray(R[k][:, ::2, ::2].transpose(0, 2, 1))
-    local = (centre[k][:, None, ::2] + CORNERS * half[k][:, None, ::2] @ oaxes - c) @ axes.T
+    local = blas.mm(centre[k][:, None, ::2] + blas.mm(CORNERS * half[k][:, None, ::2], oaxes) - c, axes.T)
     side = np.maximum(np.minimum(local.max(axis=1), h) - np.maximum(local.min(axis=1), -h), 0.0)
     return side[:, 0] * side[:, 1]
 

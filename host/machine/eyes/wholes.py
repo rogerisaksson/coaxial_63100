@@ -17,6 +17,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.eyes import classes
 from machine.eyes.classes import FURNITURE, STEP, THIN, THROUGH
 from machine.eyes.voxels import CELL_M, FAR_M
@@ -105,7 +106,7 @@ def _grouped(names, whole, centre, half, R):
     """`grouped` in numpy, its twin."""
     if not len(names):
         return np.zeros(0, int), []
-    e = np.einsum('nij,nj->ni', np.abs(R), half)
+    e = blas.einsum('nij,nj->ni', np.abs(R), half)
     lo, hi, beside = centre - e, centre + e, classes.meet(centre, e)
     built = classes.houses(names, beside, lo, hi)
     return (_instances(names, whole, beside, lo, hi, built),

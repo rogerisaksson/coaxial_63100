@@ -37,7 +37,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import blas, libm
 from machine.eyes.merged import merged, w2 as _w2
 from machine.texts import kernel
 from machine.eyes import stacked
@@ -124,20 +124,20 @@ def _frame(q):
 def _eye(head):
     """(the robot's eye's place, its head's rotation) of `head` {pos, quat}."""
     R = _frame(head['quat'])
-    return np.asarray(head['pos']) + R @ np.asarray(EYES), R
+    return np.asarray(head['pos']) + blas.mm(R, np.asarray(EYES)), R
 
 
 def nearest(centre, half, R, eye):
     """(n, 3) each box's point nearest `eye`."""
-    local = np.clip(np.einsum('nji,nj->ni', R, eye - centre), -half, half)
-    return centre + np.einsum('nij,nj->ni', R, local)
+    local = np.clip(blas.einsum('nji,nj->ni', R, eye - centre), -half, half)
+    return centre + blas.einsum('nij,nj->ni', R, local)
 
 
 def shown(points, eye, R):
     """(n,) whether each of `points` lies in the robot's eyes' frustum, its eye at `eye`, its head's rotation
     `R`."""
-    v = (np.asarray(points).reshape(-1, 3) - eye) @ R
-    depth, up = v @ AXIS, v @ UP
+    v = blas.mm(np.asarray(points).reshape(-1, 3) - eye, R)
+    depth, up = blas.mm(v, AXIS), blas.mm(v, UP)
     return (depth >= NEAR_M) & (depth <= FAR_M) & (np.abs(up) <= depth * TAN_UP) & (np.abs(v[:, 0]) <= depth * TAN_ACROSS)
 
 
@@ -150,7 +150,7 @@ def seen_of(centre, half, R, eye, turn):
     nearest the robot's eye in it - a table top's near edge under the robot's view, its far edge in it."""
     if not len(centre):
         return np.zeros(0, bool)
-    corners = centre[:, None, :] + np.einsum('nij,ncj->nci', R, CORNERS * half[:, None, :])
+    corners = centre[:, None, :] + blas.einsum('nij,ncj->nci', R, CORNERS * half[:, None, :])
     points = np.concatenate([corners, centre[:, None, :], nearest(centre, half, R, eye)[:, None, :]], axis=1)
     return shown(points.reshape(-1, 3), eye, turn).reshape(len(centre), -1).any(axis=1)
 
@@ -253,7 +253,7 @@ def _filtered(r, i, box, t, known):
     where its id is the slot's (`known` 1.0)."""
     centre, half, R, clear = box
     var, dt, move = r['var'], max(t - r['seen_at'][i], 1e-9), centre - r['centre'][i]
-    r['drift'][i] += float(move @ move) / (var[i] + CELL2)
+    r['drift'][i] += float(blas.mm(move, move)) / (var[i] + CELL2)
     moving = float(r['drift'][i] > MOVING)
     gain = max(moving + (1.0 - moving) * var[i] / (var[i] + CELL2), known)
     r['moving'][i], r['vel'][i] = moving, moving * (centre - r['last'][i]) / dt

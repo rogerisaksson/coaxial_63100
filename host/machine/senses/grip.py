@@ -86,7 +86,7 @@ def felt(grip, seen, settled, frames, touch, slip, weight, dt, prior=MU):
     known under the prior - kept from where it stood itself, past a slick patch a sole's reach was 5 cm on a
     floor of 1.0 for a second and the robot fell there."""
     pushed = blas.einsum('kjab,kjb->kja', frames, touch[SOLES]).sum(axis=1)
-    press = pushed @ UP
+    press = blas.mm(pushed, UP)
     across = pushed - press[:, None] * UP
     used = np.linalg.norm(across, axis=1) / np.maximum(press, 1e-9)
     bears = press >= BEARS * weight
@@ -96,7 +96,7 @@ def felt(grip, seen, settled, frames, touch, slip, weight, dt, prior=MU):
     grip = grip + touchdown * (np.minimum(prior, grip.min()) - grip)
     # friction on a sliding sole is against its slide: the robot's estimator's slip past SLIDE_M_S in a
     # turnabout's pivot, a trip or a shove read as slides, and walking 80 N shoves fell 30 -> 25
-    against = across @ slip <= -AGAINST * np.linalg.norm(across, axis=1) * np.linalg.norm(slip)
+    against = blas.mm(across, slip) <= -AGAINST * np.linalg.norm(across, axis=1) * blas.norm(slip)
     moving = bears & (libm.hypot(slip[0], slip[2]) > SLIDE_M_S) & against
     seen[:, :-1], seen[:, -1] = seen[:, 1:].copy(), moving * used - ~bears
     slides = (moving & (settled >= SETTLE_S) & (seen.min(axis=1) > 0.0)

@@ -2,7 +2,7 @@
 
     y = modal.sensed(s, loads, y)                       # flat, of `wbc.sense`'s s and the robot's soles' N
     z, rate = modal.read(y, fr, a[modal.STANCE])        # its modes as it is, and their rates
-    posed = modal.poses(a, y, fr, posture, bend, arms, reaches, folds, knees)  # the stack's ask's arithmetic
+    posed = postures.poses(a, y, fr, posture, bend, arms, reaches, folds, knees)  # the stack's ask's arithmetic
     ask = modal.given(a, y, posed, knees, bend, fr)     # the stack's ask (`wbc.step`) of `a`
 
 Flat arrays and arithmetic on them; a choice is a mask, a limit a minimum or a maximum, a
@@ -173,15 +173,13 @@ NONE, SUPPORT, FOOTPRINT, FREE = 0.0, 1.0, 2.0, 1e9
 HIPS = np.array([leg[:3] for leg in rounds.LEGS])
 CHAIN = np.array([leg[2:5] for leg in rounds.LEGS])
 FLEX = np.array([terms.TERMS[pt][1] for pt in (('hip', 'flexion'), ('knee', 'flexion'), ('ankle', 'dorsiflexion'))], float)
-ISCHIAL = ortho.MANIFOLDS.index('ischial')
-SOLE_LEAD_S, DORSAL_LO, DORSAL_HI, DORSAL_HEAD_SPAN = 0.05, 0.35, 0.85, 0.6
 
 
 def pitched(y, rot):
     """The pelvis's and the trunk's pitch along the robot's way, rad (2,): `trunk_turns`' first row alone."""
     w, x, j, k = y[QUAT].reshape(2, 4).T
     up = np.stack([2.0 * (x * j - w * k), 1.0 - 2.0 * (x * x + k * k), 2.0 * (j * k + w * x)], axis=1)
-    return libm.arctan2(up @ rot[ALONG], up[:, 1])
+    return libm.arctan2(blas.mm(up, rot[ALONG]), up[:, 1])
 
 
 def trunk_turns(y, rot):
@@ -191,33 +189,25 @@ def trunk_turns(y, rot):
     left = np.stack([1.0 - 2.0 * (j * j + k * k), 2.0 * (x * j + w * k), 2.0 * (x * k - w * j)], axis=1)
     on = np.stack([2.0 * (x * k + w * j), 2.0 * (j * k - w * x), 1.0 - 2.0 * (x * x + j * j)], axis=1)
     spin = y[SPIN].reshape(2, 3)
-    return (np.stack([pitched(y, rot), libm.arctan2(left[:, 1], left @ rot[LEFT]),
-                      libm.arctan2(on @ rot[LEFT], on @ rot[ALONG])]),
-            np.stack([spin @ rot[LEFT], spin @ rot[ALONG], spin @ rot[UP]]))
+    return (np.stack([pitched(y, rot), libm.arctan2(left[:, 1], blas.mm(left, rot[LEFT])),
+                      libm.arctan2(blas.mm(on, rot[LEFT]), blas.mm(on, rot[ALONG]))]),
+            np.stack([blas.mm(spin, rot[LEFT]), blas.mm(spin, rot[ALONG]), blas.mm(spin, rot[UP])]))
 
 
-def _turned(yaw, pitch, roll):
-    """Quaternions (n, 4): a turn about up, then a pitch about the left, then a roll about
-    the way on, rad."""
-    (cy, cp, cr), (sy, sp, sr) = libm.cos(0.5 * np.stack([yaw, pitch, roll])), libm.sin(0.5 * np.stack([yaw, pitch, roll]))
-    return np.stack([cy * cp * cr + sy * sp * sr, cy * sp * cr + sy * cp * sr,
-                     sy * cp * cr - cy * sp * sr, cy * cp * sr - sy * sp * cr], axis=1)
-
-
-def _legs(y, rot):
+def legs(y, rot):
     """Each leg, its hip from its ankle in the robot's way's frame (2, 3), its length and that's
     rate: the robot's hips go as its centre of mass does, an ankle as its sole."""
     leg = hip_from_ankle(y, rot)
     long = np.linalg.norm(leg, axis=1)
-    return leg, long, ((y[VCOM] - y[VSOLE].reshape(2, 3)) @ rot.T * leg).sum(axis=1) / long
+    return leg, long, (blas.mm(y[VCOM] - y[VSOLE].reshape(2, 3), rot.T) * leg).sum(axis=1) / long
 
 
 def hip_from_ankle(y, rot):
-    """`_legs`'s first: each leg, its hip from its ankle in the robot's way's frame (2, 3)."""
+    """`legs`'s first: each leg, its hip from its ankle in the robot's way's frame (2, 3)."""
     tilt = y[TILT]
     spoke = np.stack([libm.sin(tilt), 0.0 * tilt, libm.cos(tilt)], axis=1)
     inward = np.stack([libm.cos(tilt), 0.0 * tilt, -libm.sin(tilt)], axis=1)
-    return (y[HIP].reshape(2, 3) - y[SOLE].reshape(2, 3)) @ rot.T - ANKLE_H * spoke + leap.MIDDLE * inward
+    return blas.mm(y[HIP].reshape(2, 3) - y[SOLE].reshape(2, 3), rot.T) - ANKLE_H * spoke + leap.MIDDLE * inward
 
 
 def under(y, fr, stance):
@@ -226,8 +216,8 @@ def under(y, fr, stance):
     half `stride.EDGE_RAD`. Read level, each swing up a 10 deg ramp came down on it early, 0.05
     to 0.09 m behind the robot's centre of mass, and it ran on to 1.7 m/s and fell at 5.1 s."""
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
-    rise = bears @ -libm.tan(rocker.pitched(fr[GROUND]))
-    return fr[FLOOR] + rise * ((y[SOLE].reshape(2, 3)[:, [0, 2]] - fr[FLOOR_AT]) @ fr[ROT][[0, 2]]), rise
+    rise = blas.mm(bears, -libm.tan(rocker.pitched(fr[GROUND])))
+    return fr[FLOOR] + rise * blas.mm(y[SOLE].reshape(2, 3)[:, [0, 2]] - fr[FLOOR_AT], fr[ROT][[0, 2]]), rise
 
 
 def shortened(legs, fr, stance):
@@ -235,28 +225,28 @@ def shortened(legs, fr, stance):
     `stance` are - none in it, both. Each by the load it bears (not kept): the chairs fell 3 of
     3 laid, snow 2, the run leap lost its flight and the viewport's errands fell."""
     w = (stance + TINY) / (stance.sum() + 2.0 * TINY)
-    return ((fr[REACH0] - w @ legs[1]) / (AXIAL_M * fr[HIPS_BY]), -(w @ legs[2]) / (AXIAL_M * fr[HIPS_BY]))
+    return ((fr[REACH0] - blas.mm(w, legs[1])) / (AXIAL_M * fr[HIPS_BY]), -blas.mm(w, legs[2]) / (AXIAL_M * fr[HIPS_BY]))
 
 
 def reading(y, fr, stance):
     """(the robot's modes, their rates, its legs, its turns and their rates) as it is, the soles in
     `stance` its standing ones."""
     rot = fr[ROT].reshape(3, 3)
-    place = (y[SOLE].reshape(2, 3) - y[COM]) @ rot.T
-    speed = (y[VSOLE].reshape(2, 3) - y[VCOM]) @ rot.T
+    place = blas.mm(y[SOLE].reshape(2, 3) - y[COM], rot.T)
+    speed = blas.mm(y[VSOLE].reshape(2, 3) - y[VCOM], rot.T)
     turn, spun = trunk_turns(y, rot)
-    legs = _legs(y, rot)
-    axial = shortened(legs, fr, stance)
+    held = legs(y, rot)
+    axial = shortened(held, fr, stance)
     z = 0.5 * blas.einsum('nia,ia->n', HANDS, place) / fr[UNIT] + fr[Z0]
     zd = 0.5 * blas.einsum('nia,ia->n', HANDS, speed) / fr[UNIT]
     z += HOT[AXIAL] * (axial[0] - z[AXIAL])
     zd += HOT[AXIAL] * (axial[1] - zd[AXIAL])
     angle = (HOT[PITCH] * (turn[0, 1] - fr[PITCH0][1]) + HOT[LIST] * turn[1, 0] + HOT[TURN] * turn[2, 0]
-             + HOT[ROCK] * 0.5 * (LIMBS @ y[TILT]) + HOT[ARMS] * 0.5 * (LIMBS @ (y[ARM] - fr[ARM0]))
+             + HOT[ROCK] * 0.5 * blas.mm(LIMBS, y[TILT]) + HOT[ARMS] * 0.5 * blas.mm(LIMBS, y[ARM] - fr[ARM0])
              + HOT[REACH] * 0.5 * (y[ARM] - fr[ARM0]).sum() + HOT[ELBOWS] * 0.5 * (y[ELBOW] - fr[ELBOW0]).sum())
     rate = (HOT[PITCH] * spun[0, 1] + HOT[LIST] * spun[1, 0] + HOT[TURN] * spun[2, 0]
-            + HOT[ROCK] * 0.5 * (LIMBS @ y[TILT_RATE]))
-    return z + angle / fr[UNIT], zd + rate / fr[UNIT], legs, turn, spun
+            + HOT[ROCK] * 0.5 * blas.mm(LIMBS, y[TILT_RATE]))
+    return z + angle / fr[UNIT], zd + rate / fr[UNIT], held, turn, spun
 
 
 def read(y, fr, stance):
@@ -272,7 +262,7 @@ def sensed(s, loads, y):
     feet, turns, head = s['feet'], s['turns'], s['head']
     y[COM], y[VCOM], y[LOAD], y[MOMENT] = s['com'], s['vcom'], loads, s['k']
     y[SOLE] = np.concatenate([f['sole'] for f in feet])
-    y[VSOLE] = np.concatenate([f['J6'][3:] @ s['v'] for f in feet])
+    y[VSOLE] = np.concatenate([blas.mm(f['J6'][3:], s['v']) for f in feet])
     y[QUAT] = np.concatenate([t['quat'] for t in turns])
     y[SPIN] = np.concatenate([t['w'] for t in turns])
     y[LOWEST] = [f['pts'][:, 1].min() for f in feet]
@@ -280,52 +270,9 @@ def sensed(s, loads, y):
     y[PROP], y[PROP_LO], y[PROP_HI] = s.get('prop', (0.0, 0.0, 0.0))
     y[PALMS] = s.get('palms', (0.0, 0.0))
     y[TILT] = [libm.arcsin(clip(-f['R'][1, 2], -1.0, 1.0)) for f in feet]
-    y[TILT_RATE] = [(f['J6'][:3] @ s['v']) @ f['R'][:, 0] for f in feet]
+    y[TILT_RATE] = [blas.mm(blas.mm(f['J6'][:3], s['v']), f['R'][:, 0]) for f in feet]
     y[VHEAD], y[HQUAT], y[HSPIN] = head['v'], head['quat'], head['w']
     return y
-
-
-def seat(y, fr, pose):
-    """Each leg's hip pitch, knee and ankle (2, 3), rad, as a seat holds them: the knee as `pose` bends
-    it, the hip as high over the ankle and as far aside as the robot is (`_legs`), the sole flat - the ankle
-    where that chain puts it (`seated.legs`), the hip off the robot's pelvis's pitch (`pitched`)."""
-    rot = fr[ROT].reshape(3, 3)
-    leg = _legs(y, rot)[0]
-    knee = FLEX[1] * pose[CHAIN[:, 1]]
-    high = np.sqrt(leg[:, UP] * leg[:, UP] + leg[:, LEFT] * leg[:, LEFT])
-    behind = np.sqrt(np.maximum(SHANK * SHANK + THIGH * THIGH + 2.0 * SHANK * THIGH * libm.cos(knee) - high * high, 0.0))
-    lean = libm.arctan2(-behind, high) + libm.arctan2(THIGH * libm.sin(knee), SHANK + THIGH * libm.cos(knee))
-    return np.stack([FLEX[0] * (knee - lean + pitched(y, rot)[0]), FLEX[1] * knee, FLEX[2] * lean], axis=1)
-
-
-def poses(a, y, fr, posture, bend, arms, reaches, folds, knees, w, clear=0.0):
-    """(each sole's place asked as it swings (2, 3), the robot's posture (driven), its turns (pelvis,
-    trunk) and a swinging sole's quaternion (2, 4)) of `a`, the stack's ask's arithmetic
-    (`given`): `posture` its driven joints standing, rad; `bend` how each goes with its knees'
-    (`bends.crouch`), `arms` with its arms' swing (`bends.swing`), `reaches` with their reach (`bends.reach`),
-    `folds` with their fold (`bends.fold`); `knees` each knee's index among them; `w` what bears it
-    (`latent.MANIFOLDED`). The robot's legs as it holds them: the robot's soles, its side and its back
-    each hip on a line with its ankle - the crouch's column -, a seat its thigh (`seat`); a leg let go on the same, an
-    open chain (`machine.moves.emancipation`): hung with its thigh level, on the floor its foot pressed the robot's
-    pelvis up off it. A palm told to bear its arm a column."""
-    soles, speeds = y[SOLE].reshape(2, 3), y[VSOLE].reshape(2, 3)
-    # aside across the robot's way, the coronal plane its track is kept in (`:tarsal-coronal`, a swing's
-    # circumduction 0): across its pelvis's own yaw, 18 deg into a swing with its soles 0.29-0.52 m apart along,
-    # a standing sole 0.18-0.21 m aside read 0.085 and the swinging one was pushed 31 mm out, to land 0.15 m
-    # aside for 0.08 aimed - its walk's leap stood 57 of 100 starts on the coaxial calf, 97 on the stock's
-    lat = fr[ROT].reshape(3, 3)[LEFT]
-    signs = np.array([1.0, -1.0])
-    dl = signs * ((soles + SOLE_LEAD_S * speeds - soles[::-1]) @ lat)
-    sw_at = soles + (a[STANCE][::-1] * signs * np.maximum(clear - dl, 0.0))[:, None] * lat
-    pose = posture + bend * a[BEND] + arms * a[SWUNG] + reaches * a[REACHED] + folds * a[ELBOWED]
-    pose[list(knees)] += a[STANCE] * a[PREFOLD]
-    pose[CHAIN] += w[ISCHIAL] * (seat(y, fr, pose) - pose[CHAIN])
-    dorsal = a[BORNE] * clip((-a[WANT][1] - DORSAL_LO) / (DORSAL_HI - DORSAL_LO), 0.0, 1.0)
-    headed = (1.0 - dorsal) * a[HEADED] + dorsal * (0.5 * np.pi / DORSAL_HEAD_SPAN) * a[HEADED][0]
-    rolled = (1.0 - dorsal) * a[ROLLED] * (libm.sq(libm.cos(headed)))
-    turns = _turned(fr[HEADING] + headed, a[WANT], rolled)
-    tips = _turned(fr[HEADING] + 0.0 * a[TIPPED], a[TIPPED], 0.0 * a[TIPPED])
-    return sw_at, pose, turns, tips
 
 
 #: Borne, the robot's trunk sensed this far back, rad, is a recline: the chain's step holds it
@@ -361,12 +308,12 @@ _RECLINED = (_zero_reclined, _borne_reclined)
 
 
 def given(a, y, posed, knees, bend, fr, pitched_=pitched):
-    """The stack's ask (`wbc.step`) of `a` and its poses (`posed`, `poses`), by the robot's stance: a sole
+    """The stack's ask (`wbc.step`) of `a` and its poses (`posed`, `postures.poses`), by the robot's stance: a sole
     that does not stand is asked its acceleration where it is; no turn is asked with none standing;
     each knee's posture is damped toward its share (`bend`, `crouch`) of the rate the robot's knees' bend is
     told (BEND_RATE: its told rate, its told acceleration fed through the damper); `reclined`
     borne with its trunk sensed past RECLINED_RAD back along its way (`fr`; `pitched_` its C).
-    A standing knee the robot's stride has off (pre-swing) is asked its fold (`poses`' PREFOLD) as a row of
+    A standing knee the robot's stride has off (pre-swing) is asked its fold (`postures.poses`' PREFOLD) as a row of
     its own: through the knees' summed row and the robot's posture alone it stayed at 30 deg and the robot's
     hip was still extending, 82 deg/s, as its toes left - a woman's flexes there."""
     sw_at, pose, turns, tips = posed
