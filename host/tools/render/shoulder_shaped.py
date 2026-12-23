@@ -208,14 +208,14 @@ def pectoral():
 
 
 @functools.lru_cache(maxsize=None)
-def _room(up=UP):
+def _room(up=UP, place=topo.PLACES[0]):
     """(room, kept, held [across, up, deep], band voxels, the drive's housing mounted in it MPa, bed corner mm, turn):
     parametric pectoral mount voxelized."""
     import numpy as np
     pec, st, lay_n = sr.pectoral(), sr.stack(), nl_seat_and_xy()
     tris = pectoral()
     way = (0.0, 0.0, -1.0) if up > 0 else (1.0, 0.0, 0.0)
-    room, turn, corner, (x, y, z) = topo.filled(tris, way, H_MM, fine=3)
+    room, turn, corner, (x, y, z) = topo.filled(tris, way, H_MM, fine=3, place=place)
     cx, cy = 1e3 * pec['xy'][0], 1e3 * pec['xy'][1]
     sp_z, sp_r = 1e3 * lay_n[1], 1e3 * lay_n[2]
     can_mm, z_top = 1e3 * st['motor'][0], 1e3 * pec['band'][1]
@@ -238,11 +238,11 @@ def nl_seat_and_xy() -> Any:
 
 
 @functools.lru_cache(maxsize=None)
-def case(share=SHARE, up=UP):
+def case(share=SHARE, up=UP, place=topo.PLACES[0]):
     """`topo` case for the pectoral mount in bed coordinates, mm: the drive's housing mounted in its collar
     (`topo.housed`), the drive's loads on that housing."""
     import numpy as np
-    room, kept, held, band, motor, corner, turn = _room(up)
+    room, kept, held, band, motor, corner, turn = _room(up, place)
     band = motor > 0.0 if motor.any() else band              # no housing stated: on the collar itself
     pec = sr.pectoral()
     _ld, own, _push, rod_f = sr.carried()

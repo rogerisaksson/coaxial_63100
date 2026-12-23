@@ -9,7 +9,7 @@ keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm6
 """
 from tools.dev.suites_named import (CHAIR_SEATED, CONTROLLER, DAQ_API, DOCKS, ERRANDS, FLOOR, HOTSWAP, LEAP, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_CORE, SE3_GRIP,
                                     WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_JITTER,
-                                    VIEWS_KITTY, VIEWS_PLANE, VIEWS_STUTTERS)
+                                    VIEWS_KITTY, VIEWS_PLANE, VIEWS_ROOMS, VIEWS_STUTTERS)
 from tools.dev.spread_left_windows import ON_ARM as WINARM_NOT_YET, ON_X86 as WINDOWS_NOT_YET
 
 #: The platforms beside the reference (`tools.dev.spread`): arm64 Linux; arm64 macOS; x86-64 Linux again, on the
@@ -41,7 +41,7 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
         WASD: ("WA then WD's right arc turns 15 deg where more is asked, on arm64 with Python 3.14: 16 of 16 probe runs "
                'red (the gate run on Python 3.12 there held it) - a parting of the robot\'s numerics',
                'a divergence trace of the arc on arm64 against x86-64, Python 3.14 (the numerics lane)'),
-        VIEWS_BUILT: _ROOMS,
+        VIEWS_BUILT: _ROOMS, VIEWS_ROOMS: _ROOMS,
     },
     MACOS: {
         LEAP: _JUMP,
@@ -49,7 +49,7 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
                '8.42 and 9.6 s, where x86-64 stands (Python 3.12, seed 1303, run 51221184166): the same each start, a '
                "parting of the robot's numerics on arm64 as the standing jump's",
                "a divergence trace of that leap on arm64 against x86-64 (the numerics lane), the parting's cause fixed"),
-        VIEWS_BUILT: _ROOMS,
+        VIEWS_BUILT: _ROOMS, VIEWS_ROOMS: _ROOMS,
         VIEWS_STUTTERS: _CGL,
         NATIVE_SYSID: ("the native board's identification ran 1868 s alone %s, 100 s on x86-64: past any part's "
                        'time' % _THREE,

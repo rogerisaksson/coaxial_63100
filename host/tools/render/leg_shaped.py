@@ -52,14 +52,14 @@ TILE_PX = 640
 
 
 @functools.lru_cache(maxsize=None)
-def _room(name, h):
+def _room(name, h, place=topo.PLACES[0]):
     """(room [across, up, deep], turn, corner, (x, y, z) mm in the hip's frame, (y, z) mm upright): a print's
     drawing filled to `h`-mm voxels on its bed, and its voxels' middles - upright as well: a thigh's print with the
     thigh's lean turned back about the hub, the rest as they stand."""
     from tools.render import knee_clamped as kc
     from tools.render import prints
     tris, way = prints.piece(name)
-    room, turn, corner, (x, y, z) = topo.filled(tris, way, h)
+    room, turn, corner, (x, y, z) = topo.filled(tris, way, h, place=place)
     lean = kc.tilt(kl.stated()) if name.startswith('thigh ') else 0.0
     c, s = math.cos(lean), math.sin(lean)
     return room, turn, corner, (x, y, z), (c * y - s * z, s * y + c * z)
@@ -92,11 +92,11 @@ def _screws(x, yu, zu, x0, x1):
     return near & (x >= x0) & (x <= x1)
 
 
-def _arm(name, h, share):
+def _arm(name, h, share, place=topo.PLACES[0]):
     """The thigh's arm's case: held by its head's face on the hub, its head, its skirt and the knuckle's screws'
     bosses kept, the hip's loads on those bosses."""
     import numpy as np
-    room, turn, corner, (x, y, z), (yu, zu) = _room(name, h)
+    room, turn, corner, (x, y, z), (yu, zu) = _room(name, h, place)
     (q0, q1, r_q), r = hl.stacks()['pitch']['gear'], np.hypot(y, z)
     face, split, x0 = 1e3 * (q1 + hf.HEAD_AIR_M), 1e3 * (q0 + em.OUTPUT_SHARE * (q1 - q0)), 1e3 * (q1 + hl.ARM_X)
     x1, head, pad = x0 + 1e3 * hl.ARM_M, 1e3 * hl.HEAD_R, x0 - 1e3 * hl.PAD_M
@@ -107,12 +107,12 @@ def _arm(name, h, share):
     return topo.case(name, room, kept | bosses, held, _loads(bosses & room, turn, corner), h, share, extruded=True)
 
 
-def _knuckle(name, h, share):
+def _knuckle(name, h, share, place=topo.PLACES[0]):
     """The thigh's knuckle's case: held by the four screws through it into the arm's pad, its collar, spigot and
     flat bed datum kept, the hip's loads on them where the thigh's tube bears."""
     import numpy as np
     from tools.render import knee_clamped as kc
-    room, turn, corner, (x, _y, _z), (yu, zu) = _room(name, h)
+    room, turn, corner, (x, _y, _z), (yu, zu) = _room(name, h, place)
     x0 = 1e3 * (hl.stacks()['pitch']['gear'][1] + hl.ARM_X)
     bone, tube = 1e3 * kc.laid()['bone'], 1e3 * (kc.stack()[3] + sockets.knuckle_collar() + hf.BOND_M)
     held = _screws(x, yu, zu, -1e9, x0 - 1e3 * hl.PAD_M)
@@ -133,11 +133,11 @@ def _block_screws(x, y, z, z0, z1):
     return near & (z >= z0) & (z <= z1)
 
 
-def _yoke(name, h, share):
+def _yoke(name, h, share, place=topo.PLACES[0]):
     """The yaw's yoke's case: held by its crown's face under the yaw drive's hub, the crown under the ring and the
     block's screws' bosses kept, the hip's loads - all the block hands on - on those bosses."""
     import numpy as np
-    room, turn, corner, (x, y, z), _up = _room(name, h)
+    room, turn, corner, (x, y, z), _up = _room(name, h, place)
     st = hl.stacks()
     low, back = 1e3 * min(a for a, _b, _r in st['yaw'].values()), 1e3 * st['roll']['gear'][1]
     seat = (np.hypot(x, z) <= 1e3 * st['yaw']['gear'][2] + SEAT_MM) & (y <= low + 1.0)
@@ -146,14 +146,14 @@ def _yoke(name, h, share):
     return topo.case(name, room, seat | bosses, held, _loads(bosses & room, turn, corner), h, share, extruded=True)
 
 
-def _block(name, h, share):
+def _block(name, h, share, place=topo.PLACES[0]):
     """The yaw's block's case: held by the four screws through its ears into the yoke, its band round the roll
     drive and its needle bearings' bore kept, the drive's housing - its motor's, its gearbox's - mounted in the
     band (`topo.housed`); the hip's forces and its moments across the pin on the bore, about the hip's middle -
     the pin turns in it about the roll's axis -, and the roll's moment through the sector into the pinion: its
     tooth's push on the bore, and back on the drive's housing where the pinion meets the sector."""
     import numpy as np
-    room, turn, corner, (x, y, z), _up = _room(name, h)
+    room, turn, corner, (x, y, z), _up = _room(name, h, place)
     st, (small, big, _tip) = hl.stacks(), hl.teeth()
     (m0, m1, can), (_g0, g1, r_g) = st['roll']['motor'], st['roll']['gear']
     (_f0, f1), (b0, _b1) = hl.needles()
@@ -198,14 +198,14 @@ def _knee_loads(patch, turn, corner):
     return [[(patch, turn @ f, turn @ m, -corner)] for f, m in each]
 
 
-def _stator(name, h, share):
+def _stator(name, h, share, place=topo.PLACES[0]):
     """The knee's stator clamp's case: held by its saddle's top where the thigh's tube's foot is seated, its band
     round the knee's motor and on round the gearbox's housing kept, the motor's housing mounted in it
     (`topo.housed`), the knee's loads on that housing - its stator's, the drive's torque and what the shank hands
     up through the drive's bearings."""
     import numpy as np
     from tools.render import knee_clamped as kc, leg_clamped as lc
-    room, turn, corner, (x, y, z), _up = _room(name, h)
+    room, turn, corner, (x, y, z), _up = _room(name, h, place)
     lay, top, (m0, m1, can) = kc.laid(), 1e3 * kc.seats(lc.stated())[0], kc.stack()[0]
     (x0, _r0, _o0), (x1, _r1, out) = lay['stator'][0], lay['stator'][-1]
     held = room & (y >= top - 1.5 * h)
@@ -217,10 +217,11 @@ def _stator(name, h, share):
 
 
 @functools.lru_cache(maxsize=None)
-def cases():
-    """{name: its case for `topo`}: the room, what must stay, what holds it and its loads - in its bed's frame."""
+def cases(place=topo.PLACES[0]):
+    """{name: its case for `topo`}: the room, what must stay, what holds it and its loads - in its bed's frame, its grid
+    laid at `place` (`topo.PLACES`)."""
     made = {'thigh arm': _arm, 'thigh knuckle': _knuckle, 'yoke': _yoke, 'block': _block, 'stator clamp': _stator}
-    return {name: made[name](name, h, share) for name, (h, share) in SHAPED.items()}
+    return {name: made[name](name, h, share, place) for name, (h, share) in SHAPED.items()}
 
 
 def drawn(name):
