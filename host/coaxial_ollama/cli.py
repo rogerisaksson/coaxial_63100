@@ -172,14 +172,16 @@ def _permission_arguments(parser):
                              'on this list - see the build_firmware tool, '
                              "which is in the default `code` set and always "
                              'runs tools/target/build_and_flash.py regardless of '
-                             '--allow.')
+                             '--allow - a flash once a person said yes (--confirm).')
     parser.add_argument('--allow-writes', action='store_true')
     parser.add_argument('--confirm', action='store_true',
                         help='ask before every state change - a pin write, '
                              'run_python, run_command. Off by default, same '
-                             'as board_chat without the flag; the two tools '
-                             'this loop is actually built for, analog_read '
-                             'and docs, are reads and never ask.')
+                             'as board_chat without the flag, and then a '
+                             'firmware load, and a move or code beside a real '
+                             'board, are refused: a person says yes to each. '
+                             'The two tools this loop is actually built for, '
+                             'analog_read and docs, are reads and never ask.')
 
 
 def ask_operator(name, args):

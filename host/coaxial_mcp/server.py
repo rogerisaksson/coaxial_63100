@@ -1,5 +1,6 @@
 """MCP wiring: the low-level Server over stdio."""
 import argparse
+import json
 import sys
 
 import anyio
@@ -11,17 +12,36 @@ from mcp.server.stdio import stdio_server
 from . import detail as detailmod
 from . import render
 from coaxial.comm.session import open_session
-from coaxial_mcp.schema import TOOLS
-from coaxial_mcp.tools import HANDLERS
+from coaxial_mcp.schema import TOOLS, moves
+from coaxial_mcp.tools import HANDLERS, hardware
 from coaxial.errors import RigError
 from machine.errors import MachineError
 from machine.rig import links
 
 SERVER_NAME = 'coaxial-63100'
+#: What the client shows the person it asks before a move of a real board, and the answer it takes back.
+ASKED = {'type': 'object', 'properties': {'move': {
+    'type': 'boolean', 'title': 'Move the real machine',
+    'description': 'Yes only with the machine in view and nothing in its way.'}}, 'required': ['move']}
 
 
-def build(session, level=detailmod.FULL):
-    """The server, at one level of documentation."""
+async def person(server, name, arguments):
+    """'' where a person said yes to this move of a real board through the client (MCP elicitation), else why
+    not: a model's call is no person's, and a client that cannot ask moves nothing."""
+    session = server.request_context.session
+    if not session.check_client_capability(types.ClientCapabilities(elicitation=types.ElicitationCapability())):
+        return ('ERR %s %s moves the real machine, and a person says yes to each move: this client asks '
+                'nobody (MCP elicitation) - move it from the terminal' % (name, arguments.get('op')))
+    said = await session.elicit(message='Move the real machine: %s %s' % (name, json.dumps(arguments)[:400]),
+                                requestedSchema=ASKED)
+    if said.action == 'accept' and (said.content or {}).get('move') is True:
+        return ''
+    return 'ERR the person said no to %s %s: nothing moved' % (name, arguments.get('op'))
+
+
+def build(session, level=detailmod.FULL, handlers=None):
+    """The server, at one level of documentation; `handlers` the tools' (HANDLERS unless told)."""
+    handlers = HANDLERS if handlers is None else handlers
     server = Server(SERVER_NAME)
     call_lock = anyio.Lock()
 
@@ -34,10 +54,14 @@ def build(session, level=detailmod.FULL):
 
     @server.call_tool()
     async def call_tool(name, arguments):
-        handler = HANDLERS.get(name)
+        handler = handlers.get(name)
         if handler is None:
             return [types.TextContent(type='text',
                                       text='ERR unknown tool %r' % name)]
+        refused = (await person(server, name, arguments or {})
+                   if moves(name, arguments) and hardware(session) else '')
+        if refused:
+            return [types.TextContent(type='text', text=refused)]
 
         # The board is a serial port: every handler blocks.
         def run():

@@ -69,10 +69,11 @@ class ChatCommands:
         return '\n'.join(lines + [HELP])
 
     def _cmd_py(self, rest):
-        return self.toolbox.call('run_python', {'code': rest})
+        # typed: the operator's own line, no model's - the person a real board's code waits for.
+        return self.toolbox.call('run_python', {'code': rest}, typed=True)
 
     def _cmd_sh(self, rest):
-        return self.toolbox.call('run_command', {'cmd': rest})
+        return self.toolbox.call('run_command', {'cmd': rest}, typed=True)
 
     def _cmd_reconnect(self, rest):
         return self._reconnect()

@@ -331,19 +331,31 @@ def gpio_port(session, op='read', port='E', mask=0, value=0, **_):
                             reserved)
 
 
+def mode(session):
+    """What the session's machine runs on (`_built`): SIMULATED, EMULATED (Renode's), else HARDWARE - a real
+    board, found on the session's port or, with none, wherever discovery finds one."""
+    from coaxial.comm import session as sessionmod
+    from machine import EMULATED, HARDWARE, SIMULATED
+    if getattr(session, 'simulated', False):
+        return SIMULATED
+    return EMULATED if sessionmod.url_kind(str(getattr(session, 'port', None))) == 'emulator' else HARDWARE
+
+
+def hardware(session):
+    """Whether the session's machine is a real board's: what a person says yes to moving (`schema.MOVES`)."""
+    from machine import HARDWARE
+    return mode(session) == HARDWARE
+
+
 def _built(session, held, machine):
     """The machine of the type `machine` on the session's nodes, found once and built once (`held`, the session's)."""
-    from coaxial.comm import session as sessionmod
-    from machine import EMULATED, HARDWARE, SIMULATED, Machine, Nodes
+    from machine import Machine, Nodes
     machines = held.setdefault('machines', {})
     if machine not in machines:
         if 'nodes' not in held:
-            mode = (SIMULATED if session.simulated
-                    else EMULATED if sessionmod.url_kind(str(session.port)) == 'emulator'
-                    else HARDWARE)
             port = (NATIVE_BODY_URL if session.port == links.NATIVE_URL
                     else '' if session.port == links.EMULATOR_URL else session.port)
-            held['nodes'] = Nodes.discover(port=port, execution_mode=mode)
+            held['nodes'] = Nodes.discover(port=port, execution_mode=mode(session))
         machines[machine] = Machine(held['nodes'], type=machine)
     return machines[machine]
 

@@ -10,6 +10,7 @@ from coaxial_ollama import tools as toolmod
 from coaxial_ollama.sandbox import Scope, Shell
 
 from ollama_docs_kit import test_docs
+from ollama_person_kit import test_mcp_person, test_person
 from ollama_support import ScriptedModel, SimulatedSession, build, call, run_file
 from ollama_tools_debug_kit import check_debug_session
 from ollama_tools_replies_kit import check_debug_replies
@@ -384,6 +385,8 @@ ROSTER = (
     (test_detail, ('tools', 'prompt')),
     (test_coerce, ('tools',)),
     (test_docs, ('tools', 'runner')),
+    (test_person, ('tools',)),
+    (test_mcp_person, ('tools',)),
 )
 
 

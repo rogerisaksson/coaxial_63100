@@ -217,22 +217,55 @@ SCHEMAS = {spec['name']: spec['inputSchema'].get('properties', {})
 
 TRUE = ('1', 'true', 'yes', 'on')
 
+#: The ops that move the machine, by tool: on a real board a person says yes to each (the MCP server has its
+#: client ask, `server.build`; the local model's toolbox its operator, `coaxial_ollama.tools.Toolbox`).
+MOVES = {'program': ('run', 'start', 'send')}
+#: The tools that drive the board's pins raw - the STO keepalive and the bus's drivers among them.
+RAW = ('gpio_pin', 'gpio_port', 'test_gate')
+
+
+def moves(name, arguments):
+    """Whether a call of the tool `name` with `arguments` moves the machine (MOVES)."""
+    return str((arguments or {}).get('op', '')).strip().lower() in MOVES.get(name, ())
+
+
+def unasked():
+    """The tools a client may let a model call with no person asked each time: none that moves the machine or
+    drives a pin raw (MOVES, RAW)."""
+    return tuple(spec['name'] for spec in TOOLS if spec['name'] not in MOVES and spec['name'] not in RAW)
+
 
 def coerce(name, arguments):
-    """The arguments as the schema declares them, whatever the model sent."""
+    """The arguments as the schema declares them, whatever the model sent: a value of a declared `enum` its
+    member, a word's case and spaces aside, and one outside it refused - a handler's last branch took any op it
+    did not name (`program` ran a whole program for op='go', `gpio_port` wrote for op='set')."""
     properties = SCHEMAS.get(name) or {}
     coerced = {}
     for key, value in (arguments or {}).items():
-        kind = (properties.get(key) or {}).get('type')
-        if value is None or kind is None:
+        declared = properties.get(key) or {}
+        kind = declared.get('type')
+        if value is None:
             coerced[key] = value
             continue
         try:
-            coerced[key] = _as(kind, value)
+            coerced[key] = value if kind is None else _as(kind, value)
         except (TypeError, ValueError):
             raise ValueError('%s: %s should be %s, got %r'
                              % (name, key, kind, value))
+        if 'enum' in declared:
+            coerced[key] = _member(name, key, declared['enum'], coerced[key])
     return coerced
+
+
+def _member(name, key, members, value):
+    """`value` as one of `members`, a word's case and spaces aside; refused, the members named, where none."""
+    if value in members:
+        return value
+    word = value.strip().lower() if isinstance(value, str) else value
+    if word in members:
+        return word
+    raise ValueError('%s: %s is one of %s, not %r'
+                     % (name, key, ', '.join(str(m) for m in members), value))
 
 
 def _boolean(value):

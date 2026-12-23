@@ -48,7 +48,8 @@ def parse(argv):
     parser.add_argument('--read-only', action='store_true',
                         help='no code and no commands; board tools only')
     parser.add_argument('--confirm', action='store_true',
-                        help='ask before every state change')
+                        help='ask before every state change; a firmware load, and a move or code '
+                             'beside a real board, are refused without it')
     parser.add_argument('--only', help='comma separated step ids')
     parser.add_argument('--max-turns', type=int,
                         help='override the plan, per step')

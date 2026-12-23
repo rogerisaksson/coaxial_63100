@@ -23,7 +23,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from coaxial.comm.session import Origin
-from coaxial_mcp.schema import TOOLS
+from coaxial_mcp.schema import TOOLS, unasked
 from coaxial_ollama import cli, language, pull as pulling
 from coaxial_ollama.client import OllamaError
 from typing import Any
@@ -44,8 +44,9 @@ CLAUDE_EXE = 'claude.exe'
 #: Rows the page spends outside the transcript: band, input, key bar,
 #: and the frame's own two edges.
 RESERVE = 5
-#: The MCP configuration handed to claude, in the temporary folder: this process's number and the chat's.
-MCP_CONFIG = 'coaxial_mcp_config_%d_%d.json'
+#: The MCP configuration handed to claude, in the temporary folder: a name of its own made there, readable by this
+#: user alone (`tempfile.mkstemp`) - a shared folder's guessable name let another account swap the server claude runs.
+MCP_CONFIG = 'coaxial_mcp_config_'
 #: The boot bar's share as that is written and as claude is at the prompt.
 CONFIG_SHARE, PROMPT_SHARE = 0.3, 0.9
 #: The page's width where none is told, and what of it the boot strip's bar and brackets take, cells.
@@ -231,10 +232,8 @@ class _Claude:
             'command': sys.executable,
             'args': ['-m', 'coaxial_mcp', '--port', port],
             'env': {'PYTHONUNBUFFERED': '1'}}}}
-        self.config = os.path.join(
-            tempfile.gettempdir(),
-            MCP_CONFIG % (os.getpid(), id(self)))
-        with open(self.config, 'w', encoding='utf-8') as f:
+        held, self.config = tempfile.mkstemp(prefix=MCP_CONFIG, suffix='.json')
+        with os.fdopen(held, 'w', encoding='utf-8') as f:
             json.dump(spec, f)
 
     def command(self, _line):
@@ -268,8 +267,10 @@ class _Claude:
 
     def ask(self, line):
 
+        # The tools let through unasked: none that moves the machine or drives a pin raw (`schema.unasked`) - -p
+        # asks nobody, so those stay refused, the terminal's own.
         cmd = ([self.exe, '-p'] + (['--continue'] if self.turns else [])
-               + [line, '--allowedTools', 'mcp__coaxial',
+               + [line, '--allowedTools', ','.join('mcp__coaxial__' + name for name in unasked()),
                   '--mcp-config', self.config, '--strict-mcp-config',
                   '--append-system-prompt', PAGE,
                   '--output-format', 'stream-json', '--verbose'])

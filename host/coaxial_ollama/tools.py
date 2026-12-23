@@ -16,7 +16,9 @@ from coaxial_mcp import detail
 from coaxial_mcp import render
 from coaxial_mcp.schema import TOOLS as BOARD_TOOLS
 from coaxial_mcp.schema import coerce as board_coerce
+from coaxial_mcp.schema import moves
 from coaxial_mcp.tools import HANDLERS as BOARD_HANDLERS
+from coaxial_mcp.tools import hardware
 from tools.target import find_board
 
 # host/, from this file rather than the working directory.
@@ -117,11 +119,19 @@ WRITE_CALLS = {
     'gpio_pin': lambda a: a.get('op') in ('write', 'mode'),
     'gpio_port': lambda a: a.get('op') == 'write',
     'test_gate': lambda a: bool(a.get('enable')),
-    'program': lambda a: a.get('op') == 'run',
+    'program': lambda a: moves('program', a),
 }
 
 # On by default, and what --read-only takes away.
 CODE_CALLS = ('run_python', 'run_command', 'build_firmware')
+#: What a person says yes to each time, whatever the flags, as the terminal asks: a firmware load anywhere; a
+#: move, and code (it reaches the board and the probe), beside a real board (`coaxial_mcp.tools.hardware`).
+PERSON = {
+    'build_firmware': lambda a, real: 'loads firmware' if (a.get('action') or 'both') != 'build' else '',
+    'program': lambda a, real: 'moves the real machine' if real and moves('program', a) else '',
+    'run_python': lambda a, real: 'runs code beside the real board' if real else '',
+    'run_command': lambda a, real: 'runs a program beside the real board' if real else '',
+}
 
 # Tools that are neither a board handler nor a CODE_CALLS entry, and need no
 # gate at all - see _permit().
@@ -247,8 +257,9 @@ class Toolbox:
         test = WRITE_CALLS.get(name)
         return name in CODE_CALLS or bool(test and test(args or {}))
 
-    def call(self, name, args):
-        """Never raises for anything the model did."""
+    def call(self, name, args, typed=False):
+        """Never raises for anything the model did. `typed`: the operator's own line (a slash command), a person's
+        step."""
         args = dict(args or {})
         self.log.append((name, args))
 
@@ -262,7 +273,9 @@ class Toolbox:
                             args.get('note', ''))
 
         try:
-            self._permit(name, args)
+            # Coerced first, then permitted: the gates judge the op the handler takes ('Write ' is 'write').
+            args = board_coerce(name, args) if name in BOARD_HANDLERS else args
+            self._permit(name, args, typed)
             return bounded(self._dispatch(name, args))
         except Refused as exc:
             return 'ERR %s' % exc
@@ -285,7 +298,12 @@ class Toolbox:
 
     # ---- policy ------------------------------------------------------------
 
-    def _permit(self, name, args):
+    def _person(self, name, args):
+        """What the call does that a person says yes to (PERSON), '' where nothing."""
+        test = PERSON.get(name)
+        return test(args, hardware(self.session)) if test else ''
+
+    def _permit(self, name, args, typed=False):
         # UNGATED_EXTRAS touch neither the board's state nor its flash: no
         # --read-only, --allow-writes or --confirm gate, as for `docs`.
         if (name not in BOARD_HANDLERS and name not in CODE_CALLS
@@ -309,8 +327,17 @@ class Toolbox:
                 and not self.afe_mentioned):
             raise Refused('not asked for - call analog_read instead, it '
                           'works either way.')
+        self._asked(name, args, typed)
 
-        if (self.confirm is not None and self.is_write(name, args)
+    def _asked(self, name, args, typed):
+        """A person's word on the call: with nobody to ask, what PERSON names refused; under --confirm, that and
+        each write asked."""
+        does = '' if typed else self._person(name, args)
+        if does and self.confirm is None:
+            raise Refused('%s %s, and a person says yes to each such call: this run asks nobody. The operator '
+                          'starts it with --confirm, or does it from the terminal.' % (name, does))
+
+        if (self.confirm is not None and (does or self.is_write(name, args))
                 and not self.confirm(name, args)):
             raise Refused('the operator declined this call. Do not retry '
                           'it; report what you have or explain what is '
