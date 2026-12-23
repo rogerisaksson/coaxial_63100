@@ -87,6 +87,34 @@ document.
   (tools/dev/probed.py);
   `gh workflow run gate.yml -f measure=true` runs every suite of the gate
   whole.
+- Setup on new machines: `setup.yml`, apart from the gate. `tools/dev/fresh.py`
+  goes from a clone to the front page as a person does: the launcher,
+  INSTALL on its install page, setup's list to its end, the terminal it
+  opens, on a machine stripped of what its runner came with
+  (`tools/dev/linux_fresh.py` the same in containers here). One job a
+  machine, named by its family of systems and the machine - Linux
+  (ubuntu-24.04-arm), \*nix (freebsd 15), Windows (windows-11-arm) -, the
+  kind of setup choosing its steps (`tools/dev/fresh_machines.py`). Each
+  tenth push to main the gate's `tenth` asks for each system and processor
+  on its own metal, once its Mac is asked; the week's run takes those, the
+  distributions and a Mac with no Homebrew and no Xcode. A green run of
+  each, from nothing to the front page:
+
+  | System | Processor | How | Green |
+  | --- | --- | --- | --- |
+  | Linux | x86-64, arm64 | ubuntu-latest, ubuntu-24.04-arm | setup 51295432256 |
+  | macOS | arm64, x86-64 | macos-latest, macos-15-intel | setup 51295432256 |
+  | Windows | x86-64 | windows-latest | setup 51295432256 |
+  | Windows | arm64 | windows-11-arm; setup's Python is x86-64's, run translated: MuJoCo, VTK, cadquery-ocp and casadi have no win_arm64 wheel | setup 51295432256 |
+  | FreeBSD | x86-64 | a guest under KVM on ubuntu-latest (`tools/dev/guest.py`) | setup 51295432256 |
+  | Debian 12, Fedora, Arch, openSUSE | x86-64 | each image as it comes, in Docker on ubuntu-latest | setup 50690001305 |
+  | macOS bare | arm64 | macos-latest without Homebrew, Xcode or its tools | setup 50690001305 |
+
+  FreeBSD on arm is not supported: no arm64 runner of GitHub's shows a KVM,
+  and a guest is never emulated. The gate holds each platform's own code:
+  arm64 Windows runs its own arm64 Python there, laid without what has no
+  win_arm64 wheel (`.github/withheld.txt`), the suites that hold there
+  (`tools/dev/spread_left_windows.py`).
 - The machine's ledger (`tools/dev/ledger.py`): every relay's jobs and
   every container of the gate booked in one place a machine, admitted while
   the batch's width (four fifths of a desk's threads, measured busy past its

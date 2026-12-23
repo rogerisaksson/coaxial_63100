@@ -38,6 +38,11 @@ source ./env.sh             # each shell: the environment active
 ./system_terminal.sh        # terminal front page
 ```
 
+**Platforms.** Setup goes from a clone to the front page, green, on Linux
+x86-64 and arm64, macOS arm64 and x86-64, Windows x86-64 and arm64 (the
+x86-64 Python, run translated) and FreeBSD x86-64 (a guest); not on FreeBSD
+on arm. The runs that show each: [docs/architecture/tests.md](docs/architecture/tests.md).
+
 **Look.** On the front page pick a page by letter: the motor controller
 turns a demo rotor, the robot walks. L steps the pages' boards, kept for the
 next run: `native://` (SIM, the first), the image on Renode (EMU), the board
@@ -67,8 +72,7 @@ fetched; `-Check` only reports. `setup.sh` does the same on Linux and macOS:
 `--check`, `--yes`; `--firmware`, `--containers`, `--ollama`, `--warm` add an
 area each, `--all` all. `./system_terminal.sh` holds a key as held in a
 terminal speaking the kitty keyboard protocol (VS Code's, kitty, WezTerm,
-foot, iTerm2, Ghostty). `host/tools/dev/fresh.py` goes from nothing to the
-front page as a person does: on every system in CI, `linux_fresh.py` here.
+foot, iTerm2, Ghostty).
 
 <!-- setup -->
 
@@ -314,15 +318,8 @@ folder, hook and document named by hand held to the tree at every commit.
 
 </details>
 
-<details><summary>CI</summary>
-
-One workflow (`.github/workflows/gate.yml`) on every push to main and every
-pull request: both presets built warning-free and each image run on Renode,
-the offline suites on x86-64 Linux and again on arm64 Linux or macOS in turn,
-the robot's C built for each processor; a red job leaves the log's tail and
-the seed that repeats it as a comment on the commit.
-
-</details>
+**CI.** `gate.yml` on every push to main and every pull request, `setup.yml`
+on new machines: [docs/architecture/tests.md](docs/architecture/tests.md).
 
 ## 8 Inside: the board and the firmware
 
