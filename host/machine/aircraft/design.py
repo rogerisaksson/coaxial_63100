@@ -155,7 +155,7 @@ QUAD_CORE = {
     'wo_turn_spin_share': 0.25, 'wo_turn_step_x': 2.5, 'turn_adapt': 100.0,
     'home_brake_share': 0.50, 'hold_pace_max': 50.0,
     'free_aw_k': 15.0, 'free_kd_boost': 0.5, 'free_aff_scale': 0.5,
-    'free_align_kp': 40.0, 'free_align_dt_cap': 0.9, 'free_align_v_min': 2.0,
+    'free_align_kp': 40.0, 'free_align_v_min': 2.0,
 }
 MPC_LAW = {
     'inflow_gain': AERO_INFLOW_GAIN, 'cle_gain': AERO_CLE_GAIN,
@@ -226,7 +226,6 @@ SO3_LAW = {
     'smooth_pole_base': 7.0, 'smooth_pole_boost': 3.0, 'smooth_kd_x': 4.0,
     'smooth_amax_base': 80.0, 'smooth_amax_boost': 52.5,
     'smooth_wmax_base': 6.0, 'smooth_wmax_boost': 2.0,
-    'smooth_aff_scale': 0.5,
     # the attitude stiffness the smooth target's bounds were laid on, 1/s^2: a stiffer loop's target as much quicker
     'smooth_kp': 262.7,
     'course_h_max': 2.0, 'course_h_default': 9.0, 'head_rate_max': 2.4, 'head_kp': 3.0,

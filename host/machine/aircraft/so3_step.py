@@ -240,7 +240,8 @@ def free_align_rate_np(c0, s0, home_r, speed_r, slide_r, turn_deg, roll_r, *, fl
              * np.where(np.abs(turn_deg) < 1e-6, 1.0, 0.0)
              * np.where(roll_r == 0.0, 1.0, 0.0) * np.where(flip_r == 0.0, 1.0, 0.0))
     v_err = wrap_pi(libm.arctan2(vel[0], vel[2]) - libm.arctan2(s0, c0))
-    return np.minimum(lining.FREE_ALIGN_KP, lining.FREE_ALIGN_DT_CAP / np.maximum(dt, 1e-6)) * share * v_err
+    span = np.maximum(dt, 1e-6)
+    return -libm.expm1(-lining.FREE_ALIGN_KP * span) / span * share * v_err
 
 
 def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, *, z_r, home_r, surge_r, sway_r, rail_r, at, vel, dt, most,

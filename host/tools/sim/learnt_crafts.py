@@ -26,7 +26,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 CASES = {'as built': (1.0, 1.0, 1.0), 'x z 0.7': (0.7, 1.0, 0.7), 'x z 1.3': (1.3, 1.0, 1.3), 'y 0.7': (1.0, 0.7, 1.0),
          'z 1.4': (1.0, 1.0, 1.4), 'all 0.7': (0.7, 0.7, 0.7), 'all 1.3': (1.3, 1.3, 1.3), 'x 0.6': (0.6, 1.0, 1.0)}
 KINDS = ('helicopter', 'ornithopter', 'aerobat')
-#: The passes a second, as the kinds' suites fly them; the longest card, s; the height a miss is read above, m.
+#: The aerobat's passes a second, as its suites fly it (the helicopter and the ornithopter fly their page's steps,
+#: `flights.stepped`); the longest card, s; the height a miss is read above, m.
 PASSES_HZ, LIMIT_S, ABOVE_M = 120.0, 160.0, 0.5
 
 
@@ -52,24 +53,55 @@ def _miss(core, row, state):
     return math.degrees(math.acos(max(-1.0, min(1.0, cos))))
 
 
+def _aerobat_pass(laid, law, route, t):
+    """The aerobat's pass of 1 / PASSES_HZ s at `t` s, as its suites fly it: (its stage, its row, ((the state its
+    law read, its answer),))."""
+    from machine.aircraft import aerobatics, aerokin
+    sky, core, craft = laid
+    dt, state = 1.0 / PASSES_HZ, sky.state()
+    route['seen'] = dict(aerokin.seen(law, state, dt, craft.PULL_MAX, craft.PULL_MAX), spent=False)
+    stage, row = aerobatics.fly(route, t, ('held', 'fit') if law['held'] else ('fit',))
+    ans = core.step(law, row, state, dt, craft.PULL_MAX)
+    sky.step(ans.speeds + ans.controls, dt)
+    return stage, row, ((state, ans),)
+
+
+def _rotary_step(laid, law, route, t):
+    """The helicopter's or the ornithopter's page step at `t` s (`flights.stepped`): (its stage, its row, its passes,
+    each (the state its law read, its answer), flown as they are read)."""
+    from machine.aircraft import aerobatics
+    from tools.sim import flights
+    sky, core, craft = laid
+    stage, row = aerobatics.fly(route, t, ('held', 'fit') if law['held'] else ('fit',))
+    return stage, row, flights.stepped(sky, core, law, row, craft.PULL_MAX)
+
+
+def _steps(kind):
+    """(a step's seconds, the steps LIMIT_S holds, the step) of `kind`'s card: the aerobat's a pass of 1 / PASSES_HZ
+    s, the helicopter's and the ornithopter's their page's (`flights.STEP_S`)."""
+    from tools.sim import flights
+    if kind == 'aerobat':
+        dt = 1.0 / PASSES_HZ
+        return dt, int(LIMIT_S / dt), _aerobat_pass
+    return flights.STEP_S, round(LIMIT_S / flights.STEP_S), _rotary_step
+
+
 def flown(kind, gives) -> dict[str, Any]:
     """`kind`'s card on a plant giving `gives`: {'landed', 'hit', 'seconds', 'miss', 'most', 'share', 'worst'}."""
     import numpy as np
     from machine.aircraft import aerobatics, aerokin
-    sky, core, craft = _laid(kind, gives)
-    law, dt = aerokin.fresh(), 1.0 / PASSES_HZ
+    laid = _laid(kind, gives)
+    sky, core, craft = laid
+    law = aerokin.fresh()
+    dt, steps, step = _steps(kind)
     route, stages, by = aerobatics.routine(craft.CARD), [], {}
     k = 0
-    for k in range(int(LIMIT_S / dt)):
-        state = sky.state()
-        if kind == 'aerobat':
-            route['seen'] = dict(aerokin.seen(law, state, dt, craft.PULL_MAX, craft.PULL_MAX), spent=False)
-        stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
-        ans = core.step(law, row, state, dt, craft.PULL_MAX)
-        sky.step(ans.speeds + ans.controls, dt)
+    for k in range(steps):
+        stage, row, passes = step(laid, law, route, k * dt)
         stages += [stage] if not stages or stages[-1] != stage else []
-        off = _miss(core, row, state)
-        by.setdefault(stage, []).extend([] if off is None else [off])
+        for read, _ans in passes:
+            off = _miss(core, row, read)
+            by.setdefault(stage, []).extend([] if off is None else [off])
         if sky.hit is not None or stages[-2:] == ['land', 'idle']:
             break
     miss = np.array([x for v in by.values() for x in v] or [0.0])

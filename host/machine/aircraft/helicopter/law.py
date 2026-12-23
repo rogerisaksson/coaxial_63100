@@ -83,7 +83,7 @@ class Core:
         want_up = (sign * ax_des / a_norm, sign * ay_des / a_norm, sign * az_des / a_norm)
         has_r, w_prev = self.r_prev is not None and dt > 1e-6, self.w_ff
         r_des, w_ff = smooth_target(self, want_up, sign, told, rate, float(row.get('pace', 0.0)), dt)
-        sc = SO3['smooth_aff_scale'] / dt if has_r else 0.0
+        sc = 1.0 / dt if has_r else 0.0
         a_ff = self.a_fed = jerked(self.a_fed, (sc * (w_ff[0] - w_prev[0]), sc * (w_ff[1] - w_prev[1]), sc * (w_ff[2] - w_prev[2])), JERK, dt)
         return r_des, w_ff, MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1]), stunt, inv, a_ff
 
