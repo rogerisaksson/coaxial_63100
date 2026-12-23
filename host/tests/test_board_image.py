@@ -132,6 +132,11 @@ def test_yes_loads_the_build(report, node):
                  == named(scene.old) + ('1.6.0', 'desk')
                  and (row['now']['size'], row['now']['crc'], row['now']['preset']) == named(scene.host) + ('Release',),
                  row)
+    report.check('the record names the build by its commit, not as the checkout that loaded it - and reads a row '
+                 'from before that named it so by its commit too',
+                 row.get('now', {}).get('name') == row.get('now', {}).get('commit') != loads.HERE
+                 and loads.named({'name': loads.HERE, 'commit': 'c051dc7fb+'})['name'] == 'c051dc7fb+',
+                 row.get('now'))
 
 
 def test_baseline_keeps_a_supported_one(report, node):

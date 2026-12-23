@@ -7,6 +7,9 @@
 #include "link.h"
 #include "version.h"
 
+/* The build stamp's one unit (version.h). */
+const char fw_build[sizeof FW_BUILD_STRING] = FW_BUILD_STRING;
+
 /* What a channel's row takes of a reply beside its two names, bytes: ADC, channel, differential, unit, the raw code,
    the microvolts and the scaled value, and each name's length. */
 #define ADC_ROW_BYTES 18U
@@ -23,7 +26,7 @@ static cmd_status_t h_version(rd_t *in, wr_t *out)
   wr_u8(out, FW_VERSION_PATCH);
   wr_str(out, FW_DEVICE_NAME);
   wr_str(out, FW_MCU_NAME);
-  wr_str(out, FW_BUILD_STRING);
+  wr_str(out, fw_build);
   wr_u16(out, cmd_count());
   /* Appended, which is the one thing this record allows. */
   wr_str(out, FW_DEVICE_DESCRIPTION);

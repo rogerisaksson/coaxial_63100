@@ -15,6 +15,9 @@ import time
 ENV = 'COAXIAL_LOADS'
 KEPT = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~/.cache'), 'coaxial_63100',
                     'loads.jsonl')
+#: The name a host's own build goes by on its screen; the record names that image by its commit, which every
+#: checkout reads alike.
+HERE = 'this checkout'
 #: The routes a load takes (docs/BOOT.md).
 BOOTLOADER, SWD = 'bootloader', 'swd'
 
@@ -40,12 +43,17 @@ def history():
     return found
 
 
+def named(side):
+    """One side of a load, `side` its fields, named by its commit where it went by a host's own build (HERE)."""
+    return dict(side, name=side.get('commit')) if side.get('name') == HERE else side
+
+
 def of(size, crc):
     """What the newest load of the image of `size` and `crc` put on a board, or None where none was recorded."""
     for row in reversed(history()):
         now = row.get('now', {})
         if (now.get('size'), now.get('crc')) == (size, crc):
-            return now
+            return named(now)
     return None
 
 
@@ -56,7 +64,7 @@ def told(port, unit, answer, route, was, now):
     if '://' in str(port) and not os.environ.get(ENV):
         return None
     row = {'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'port': str(port), 'unit': unit, 'answer': answer,
-           'route': route, 'was': was._asdict(), 'now': now._asdict()}
+           'route': route, 'was': named(was._asdict()), 'now': named(now._asdict())}
     try:
         os.makedirs(os.path.dirname(where()), exist_ok=True)
         with open(where(), 'a', encoding='utf-8', newline='\n') as handle:

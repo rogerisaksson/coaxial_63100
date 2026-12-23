@@ -247,13 +247,15 @@ store/records/<bus>/<position>.record
   nodes.
 - `build_and_flash.py` programs the app's sealed store over SWD (`.store.bin`
   at 0x08020000) and zeroes the handover slot's magic, so the start is a
-  power-up's and the store runs; refused while sector 0 holds no bootloader
-  of the same build. `--boot` flashes the bootloader first.
+  power-up's and the store runs; refused unless sector 0 holds this build's
+  bootloader, every byte, read back over SWD with no reset and compared
+  whole. `--boot` flashes the bootloader first.
 - `tools/target/baselines.py --build NAME` builds a baseline's image from the
   baseline's commit in a scratch worktree (24 s), the compiler's clock at the
-  commit's time, and keeps the ELF under `.cache/baselines/<commit>/`: what a
-  `baseline` answer loads. No argument: the table, and which are built here;
-  `--loads`: the record of every load, a line each.
+  newest commit of the firmware's sources there, as every build's, and keeps
+  the ELF under `.cache/baselines/<commit>/`: what a `baseline` answer loads.
+  No argument: the table, and which are built here; `--loads`: the record of
+  every load, a line each.
 - `tools/target/current.py` asks each tree's ninja whether the images are
   behind the sources and builds Debug, then Release, where behind; git's
   post-merge, post-rewrite and post-checkout hooks run the check, so the

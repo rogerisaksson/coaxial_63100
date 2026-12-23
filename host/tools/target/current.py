@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tools.target.build_and_flash import APP, ROOT, build, toolchain_path
+from tools.target.build_and_flash import APP, ROOT, build, clock, stamped, toolchain_path
 
 #: Built in this order where either is behind.
 PRESETS = ('Debug', 'Release')
@@ -25,8 +25,9 @@ def pending(said):
 
 
 def behind(preset, path):
-    """What `preset`'s tree would build on `path`'s ninja - 'not configured' without its tree -,
-    '' where nothing, None where no ninja is found."""
+    """What `preset`'s tree would build on `path`'s ninja - 'not configured' without its tree, its stamp where
+    compiled at another clock than the firmware's newest commit's -, '' where nothing, None where no ninja is
+    found."""
     tree = ROOT / 'build' / preset
     if not (tree / 'build.ninja').exists():
         return 'not configured'
@@ -35,7 +36,10 @@ def behind(preset, path):
         return None
     said = subprocess.run([ninja, '-C', str(tree), '-n'], capture_output=True, text=True,
                           encoding='utf-8', errors='replace').stdout
-    return pending(said)
+    left, stamp = pending(said), clock()
+    if not left and stamp and stamped(preset) != stamp:
+        return 'the build stamp: the firmware\'s newest commit is at %s' % stamp
+    return left
 
 
 def late(elf):

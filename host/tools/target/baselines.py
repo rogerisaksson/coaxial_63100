@@ -8,8 +8,8 @@
 
 The commit is checked out detached in a worktree under the system's temporary folder, configured and built with
 the board's preset (`coaxial.devices.baselines.PRESET`), its ELF copied to .cache/baselines/<commit>/, and the
-worktree removed. The compiler's __DATE__ and __TIME__ are the commit's own time ($SOURCE_DATE_EPOCH), so one
-toolchain builds one commit to one size and CRC.
+worktree removed. The compiler's __DATE__ and __TIME__ are the newest commit of the firmware's sources at it, as
+every build's ($SOURCE_DATE_EPOCH, `build_and_flash.clock`), so one toolchain builds one commit to one size and CRC.
 """
 import argparse
 import os
@@ -21,11 +21,9 @@ import zlib
 from pathlib import Path
 
 from coaxial.devices import baselines, loads
-from tools.target.build_and_flash import STEP_S, find_cube_cmake, toolchain_path
+from tools.target.build_and_flash import EPOCH, STEP_S, clock, find_cube_cmake, toolchain_path
 
 ROOT = baselines.ROOT
-#: The compiler's clock, the variable gcc reads __DATE__ and __TIME__ of.
-EPOCH = 'SOURCE_DATE_EPOCH'
 #: Git's own steps, s at most.
 GIT_S = 120
 
@@ -61,12 +59,12 @@ def build(row, epoch=None):
     """Baseline `row` built and kept: (path, image), or None with the failing step's words said."""
     path = toolchain_path()
     cmake = find_cube_cmake(path)
-    when = _git('show', '-s', '--format=%ct', row.commit)
-    if cmake is None or when.returncode:
+    when = clock(row.commit)
+    if cmake is None or when is None:
         print('BASELINE  FAIL  %s' % ('no cmake on the toolchain\'s path (setup.ps1)' if cmake is None
                                       else 'commit %s is not in this repository' % row.commit))
         return None
-    env = dict(os.environ, PATH=path, **{EPOCH: str(epoch if epoch is not None else int(when.stdout.strip()))})
+    env = dict(os.environ, PATH=path, **{EPOCH: str(epoch if epoch is not None else when)})
     with tempfile.TemporaryDirectory(prefix='coaxial-baseline-') as scratch:
         tree = Path(scratch) / row.commit
         try:
@@ -105,7 +103,8 @@ def loaded(row):
     was, now = row.get('was', {}), row.get('now', {})
     return ('%s  %s unit %s  %s over %s: %s (%s B, crc %08x) -> %s (%s B, crc %08x)'
             % (row.get('at'), row.get('port'), row.get('unit'), row.get('answer'), row.get('route'),
-               was.get('name'), was.get('size'), was.get('crc') or 0, now.get('name'), now.get('size'),
+               loads.named(was).get('name'), was.get('size'), was.get('crc') or 0, loads.named(now).get('name'),
+               now.get('size'),
                now.get('crc') or 0))
 
 

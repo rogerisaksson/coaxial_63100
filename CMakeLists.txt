@@ -197,6 +197,14 @@ set(COAXIAL_SOURCES
 set_source_files_properties(${COAXIAL_SOURCES} PROPERTIES
                             COMPILE_OPTIONS "-Wextra;-Wshadow")
 
+# The build stamp's one unit compiles again when the stamp's clock moves (comms/inc/version.h): the build
+# writes the clock here and hands the compiler the same as $SOURCE_DATE_EPOCH (tools/target/build_and_flash.py).
+set(COAXIAL_STAMPED ${CMAKE_BINARY_DIR}/stamped)
+if(NOT EXISTS ${COAXIAL_STAMPED})
+    file(WRITE ${COAXIAL_STAMPED} "")
+endif()
+set_source_files_properties(comms/src/cmd_board.c PROPERTIES OBJECT_DEPENDS ${COAXIAL_STAMPED})
+
 # -Wconversion, on exactly the files that include no HAL header.
 set_source_files_properties(
     modbus/src/modbus_crc.c modbus/src/modbus_slave.c modbus/src/modbus_rtu.c

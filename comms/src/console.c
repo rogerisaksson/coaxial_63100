@@ -23,7 +23,7 @@ void Console_Banner(void)
   say_text(".");
   say_u32(CMD_PROTO_MINOR);
   say_text("  build ");
-  say_text(FW_BUILD_STRING);
+  say_text(fw_build);
   say_text("\r\nSYSCLK source = ");
   say_text(SRC[src]);
   say_text(" -> SYSCLK = ");

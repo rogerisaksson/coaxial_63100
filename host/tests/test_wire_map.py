@@ -11,6 +11,7 @@ from test_boot_core import CHUNK, image, run
 from coaxial.comm import protocol
 from coaxial.devices import baselines, boot, images, owning
 from coaxial.devices.board import Board
+from tools.target import build_and_flash
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -97,6 +98,11 @@ def test_one_definition(report, node):
         report.check('this checkout\'s build states version.h\'s firmware, and a stamp',
                      images.firmware_of(found[1]) == stated and images.stamp_of(found[1]) != images.UNKNOWN,
                      '%s %s' % (images.firmware_of(found[1]), images.stamp_of(found[1])))
+        at = build_and_flash.clock()
+        stamps = [stamp.decode('ascii') for stamp in images.STAMP.findall(found[1])]
+        if at is not None:
+            report.check('and one stamp only, at the newest commit of the firmware\'s sources: one commit, one image',
+                         stamps == [images.stamp_at(int(at))], (stamps, at))
         report.check('an open means the board\'s preset where it is built: %s' % baselines.PRESET,
                      found[0].parent.name == baselines.PRESET
                      or not (boot.BUILD / baselines.PRESET / baselines.APP_ELF).exists(), found[0])

@@ -11,6 +11,7 @@ The rule the verdict states (docs/PROTOCOL_VERSIONS.md): the same protocol MAJOR
 import re
 import struct
 import subprocess
+import time
 import zlib
 from pathlib import Path
 from typing import NamedTuple
@@ -24,6 +25,8 @@ from coaxial.devices.boot import HEADER
 UNKNOWN = 'unknown'
 #: The verdicts: the very image; another image this host speaks to; one this host cannot speak to.
 SAME, SPEAKS, UNSPEAKABLE = 'same', 'speaks', 'unspeakable'
+#: __DATE__'s months.
+MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 #: The compiler's __DATE__ " " __TIME__ in an image (version.h's FW_BUILD_STRING).
 STAMP = re.compile(rb'[A-Z][a-z]{2} [ \d]\d \d{4} \d\d:\d\d:\d\d')
 #: Where the header's version word stands past the header's start, and the bits of its three fields.
@@ -56,6 +59,13 @@ def firmware_of(image):
     return '%d.%d.%d' % (word >> 16 & 0xFF, word >> 8 & 0xFF, word & 0xFF)
 
 
+def stamp_at(clock):
+    """The stamp gcc compiles at $SOURCE_DATE_EPOCH `clock`, s: __DATE__ and __TIME__ in UTC."""
+    at = time.gmtime(clock)
+    return '%s %2d %d %02d:%02d:%02d' % (MONTHS[at.tm_mon - 1], at.tm_mday, at.tm_year, at.tm_hour, at.tm_min,
+                                        at.tm_sec)
+
+
 def stamp_of(image):
     """The build stamp compiled into an image, UNKNOWN where none is found."""
     found = STAMP.search(image)
@@ -82,7 +92,7 @@ def of_image(image, proto=None, preset=UNKNOWN, commit=UNKNOWN, name=UNKNOWN):
 def of_build(path, image):
     """This checkout's build at `path`: its preset the tree's name, its protocol the host's own."""
     path = Path(path)
-    return of_image(image, protocol.PROTO, path.parent.name, checkout(path.parent), 'this checkout')
+    return of_image(image, protocol.PROTO, path.parent.name, checkout(path.parent), loads.HERE)
 
 
 def of_baseline(row, image):
@@ -151,7 +161,7 @@ def _fields(image):
 FIELDS = ('firmware', 'protocol', 'built', 'preset', 'commit', 'size', 'crc', 'known as')
 
 
-def beside(board, host, right='this checkout'):
+def beside(board, host, right=loads.HERE):
     """The two images side by side: a header row, then (field, the board's, the host's) for each of FIELDS."""
     return [('', 'on the board', right)] + list(zip(FIELDS, _fields(board), _fields(host)))
 
