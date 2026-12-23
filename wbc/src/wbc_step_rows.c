@@ -307,7 +307,8 @@ static int lay_upper_swing(const wbc_step_t *p, const wbc_step_ws_t *ws, int nu,
   return cur + nu;
 }
 
-/** Lay knee and fold rows (groups 5..6). */
+/** Lay knee and fold rows (groups 5..6): the standing knees damped toward `knee_rate`, their told rate with
+    their told acceleration fed through the damper. */
 static int lay_knees_fold(const wbc_step_t *p, const wbc_step_ws_t *ws, const double stance[2], double grounded,
                           int nu, const double *want, int mark[WBC_STEP_GROUPS + 1], int at)
 {

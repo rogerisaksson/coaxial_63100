@@ -74,9 +74,13 @@ def posed(out, y, fr, a, said, turned, up, *, folds, still):
     # damping, sat the robot onto the bed at 1.86 of its weight and it fell, or had it bear 0.00 of it; at its
     # own rate past AHEAD, a stride's instant throw left its knees undamped and the leap flew 0.20 s for 0.23;
     # at its own where it outran the told height's rate toward that height, 11 of the walk's leap's 27 starts
-    # fell at the stop that followed (the told rate's: 1)
-    a[BEND_RATE] = (2.0 * AXIAL_M * fr[HIPS_BY] * rate[AXIAL] * (np.abs(cosine) < 1.0) / LEG_M
-                    / np.sqrt(np.maximum(1.0 - cosine * cosine, TINY))) * (1.0 - poise.clip(out[latent.HELD], 0.0, 1.0))
+    # fell at the stop that followed (the told rate's: 1). The told bend's acceleration rides that damper, over
+    # its damping, as the arms' rides their spring: told its rate alone, a push's knee row asked the knees half
+    # the acceleration its height row asked, the step laid the band's floor and the tap left the floor 0.4 mm
+    s = np.sqrt(np.maximum(1.0 - cosine * cosine, TINY))
+    per = 2.0 * AXIAL_M * fr[HIPS_BY] * (np.abs(cosine) < 1.0) / LEG_M / s
+    told = rate[AXIAL] + (acc[AXIAL] - 0.5 * per * cosine * rate[AXIAL] * rate[AXIAL] / s) / POSTURE_KD[1]
+    a[BEND_RATE] = per * told * (1.0 - poise.clip(out[latent.HELD], 0.0, 1.0))
     # a sole asked up where the robot stands: its knee folded as its leg is shorter by the lift
     # under its hip. Striding, a limb's knee is its sole's place's alone
     short = poise.clip(libm.cos(0.5 * (fr[KNEE] + a[BEND])) - CLEAR_M * np.maximum(up, 0.0) / LEG_M, -1.0, 1.0)

@@ -168,7 +168,8 @@ typedef struct
   double        fold_knee[2];
   double        fold_rate[2];
   double        fold_acc[2];
-  double        knee_rate[2];
+  double        knee_rate[2]; /**< each standing knee damped toward: its told rate, its told
+                                   acceleration fed through the damper (posed.py) */
   const double *posture;    /* lo, hi: each drive's back-EMF bounds */
   const double *derate;
   const double *clamp;

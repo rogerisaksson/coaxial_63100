@@ -445,8 +445,8 @@ static void step_knees(const wbc_body_t *restrict b, wbc_wrench_t *restrict w, c
     w->h[c][c] += ww;
     w->g[c] += ww * a6[c];
   }
-  /* each knee's acceleration over the unknowns: the robot's standing knees' posture, a swinging
-     knee's fold */
+  /* each knee's acceleration over the unknowns: the robot's standing knees' posture, damped toward
+     `knee_rate` (its told rate, its told acceleration fed through the damper), a swinging knee's fold */
   (void)memset(row, 0, sizeof(row));
   for (int k = 0; k < 2; k++)
   {

@@ -118,7 +118,7 @@ def _a_z(fr, z):
     cos_knee = (figure.THIGH * figure.THIGH + figure.SHANK * figure.SHANK - reach * reach) / (2.0 * figure.THIGH * figure.SHANK)
     lever = max(figure.THIGH * figure.SHANK * math.sqrt(1.0 - libm.sq(max(-1.0, min(1.0, cos_knee)))) / reach, 1e-6)
     force = 2.0 * PUSH * drives.peak('left_knee') / lever
-    return (force / fr[modal.WEIGHT] * G - G) / (modal.AXIAL_M * fr[modal.HIPS_BY])
+    return (force / fr[modal.WEIGHT] * G - G) / modal.AXIAL_M
 
 
 def pushed(fr, z0):
@@ -303,7 +303,7 @@ def _flown(rows, fr, t_off, sag0, his, *, v_off, a_z, push_ms):
     # the floor slower), the polygon held again from the floor (let go through the absorption, no parry stepped the
     # robot off a landing's tip and it fell); then its rest over his rise's seconds (his own rise,
     # told as rows, carries his rebound - a second squat at 1.3-1.5 s - and it jumped again off the landing)
-    flight_s = 2.0 * v_off * modal.AXIAL_M * fr[modal.HIPS_BY] / G
+    flight_s = 2.0 * v_off * modal.AXIAL_M / G
     fold = min(1.0, v_off / LEAVES)
     deep = bottom(fr, v_off)
     n_f, n_b = max(1, int(round(1e3 * flight_s / push_ms))), max(2, int(round(1e3 * v_off / a_z / push_ms)))

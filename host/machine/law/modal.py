@@ -108,7 +108,8 @@ SETTLE, EDGE, HEELED = slice(32, 44), slice(44, 46), slice(46, 48)
 #: standing sole's own side, m - where no swing reaches; how far what bears it off its soles
 #: supports it, 0 to 1.
 STRIDES, PREFOLD, SWINGS, RAISE, NEED, LEAD, OUTSIDE, BORNE = 48, slice(49, 51), slice(51, 53), 53, 54, slice(55, 57), 57, 58
-#: And the robot's knees' bend's rate, rad/s: the stack's knee rows damp against it, not against still.
+#: And the rate the robot's knees' bend is damped toward, rad/s: its told rate, its told acceleration fed
+#: through the damper (over POSTURE_KD's damping) - the stack's knee rows damp against it, not against still.
 BEND_RATE = 59
 #: And, kept, the tread of a floor told the robot each swing lands on (`treads.footholds`), -1 none.
 CELL = slice(60, 62)
@@ -362,7 +363,8 @@ _RECLINED = (_zero_reclined, _borne_reclined)
 def given(a, y, posed, knees, bend, fr, pitched_=pitched):
     """The stack's ask (`wbc.step`) of `a` and its poses (`posed`, `poses`), by the robot's stance: a sole
     that does not stand is asked its acceleration where it is; no turn is asked with none standing;
-    each knee's posture goes at its share (`bend`, `crouch`) of the robot's knees' bend's rate; `reclined`
+    each knee's posture is damped toward its share (`bend`, `crouch`) of the rate the robot's knees' bend is
+    told (BEND_RATE: its told rate, its told acceleration fed through the damper); `reclined`
     borne with its trunk sensed past RECLINED_RAD back along its way (`fr`; `pitched_` its C).
     A standing knee the robot's stride has off (pre-swing) is asked its fold (`poses`' PREFOLD) as a row of
     its own: through the knees' summed row and the robot's posture alone it stayed at 30 deg and the robot's
