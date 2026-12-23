@@ -17,7 +17,7 @@ import math
 from typing import Any
 
 from machine import libm
-from machine.aircraft import compile as aircraft_compile, figured, pull, quad, turns
+from machine.aircraft import compile as aircraft_compile, figured, lining, pull, quad, turns
 from machine.aircraft.aerolisp import CompiledAeroPayload, K_MODES, LATENT_SYMBOL_MAP
 from machine.body.figure import cross
 
@@ -74,11 +74,9 @@ FORCE_W, FORCE_A, FORCE_K, FORCE_SHARE = (_AK['force_w'], _AK['force_a'], _AK['f
 #: The heading's slew, rad/s^2: the force vector's share of what the yaw's loop asks at its excursion.
 TURN_A = _AK['turn_a']
 #: Free-velocity mode (`home = 0`) spot anti-windup, velocity damping boost, acceleration
-#: feedforward share, and coordinated turn-out heading alignment constants.
+#: feedforward share.
 FREE_AW_K, FREE_KD_BOOST, FREE_AFF_SCALE = (
     _AK['free_aw_k'], _AK['free_kd_boost'], _AK['free_aff_scale'])
-FREE_ALIGN_KP, FREE_ALIGN_DT_CAP, FREE_ALIGN_V_MIN = (
-    _AK['free_align_kp'], _AK['free_align_dt_cap'], _AK['free_align_v_min'])
 
 #: The law's constants that have a unit, by the powers of their metres and seconds
 #: (`quad.rescaled`).
@@ -163,21 +161,6 @@ def climb(row, h, v, room, spool=(0.0, 0.0), dt=0.0, kd=KD):
     return pull, DOING[int(far * (1.0 + float(quad.GRAVITY + pull <= idle())))]
 
 
-def lined(row, vel):
-    """1 on a straight free cruise (`home = 0`, past FREE_ALIGN_V_MIN, no slide, roll or flip), else 0."""
-    vh = libm.hypot(float(vel[0]), float(vel[2]))
-    return ((1.0 - row['home']) * float(abs(row.get('slide', 0.0)) < 1e-6)
-            * float(row['speed'] > FREE_ALIGN_V_MIN) * float(vh > FREE_ALIGN_V_MIN)
-            * float(row.get('roll', 0.0) == 0.0) * float(row.get('flip', 0.0) == 0.0))
-
-
-def free_align_rate(heading, row, vel, dt):
-    """Coordinated heading alignment rate toward ground velocity on straight free cruise (`home = 0`)."""
-    share = lined(row, vel) * float(abs(row.get('turn', 0.0)) < 1e-6)
-    v_err = (libm.arctan2(float(vel[0]), float(vel[2])) - libm.arctan2(heading[1], heading[0]) + math.pi) % math.tau - math.pi
-    return min(FREE_ALIGN_KP, FREE_ALIGN_DT_CAP / max(dt, 1e-6)) * share * v_err
-
-
 def lean(law, row, at, vel, dt, most, free_share=1.0):
     """The pull asked along the floor, world (x, z), m/s^2, `most` at the most: the law's spot
     gone on at the speed asked and to its place, the frame kept on it and leant into what
@@ -238,9 +221,9 @@ def seen(law, frame, dt, pull, top):
 
 
 def _aligned(law, row, vel, dt):
-    """`law`'s heading turned into a straight free cruise's course (`free_align_rate`), its speed with it: (cos, sin)."""
+    """`law`'s heading turned into a straight free cruise's course (`lining.free_align_rate`), its speed with it: (cos, sin)."""
     c0, s0 = law['heading']
-    c_al, s_al = turns.headed((c0, s0), free_align_rate((c0, s0), row, vel, dt), dt)
+    c_al, s_al = turns.headed((c0, s0), lining.free_align_rate((c0, s0), row, vel, dt), dt)
     d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
     lsp0, lsp1 = law['speed']
     law['speed'] = (lsp0 * d_c + lsp1 * d_s, -lsp0 * d_s + lsp1 * d_c)
@@ -342,7 +325,7 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, *, spool=(0
     spin, axis = frame.get('spin', (0.0, 0.0, 0.0)), (turn[0][1], turn[1][1], turn[2][1])
     aligned = _aligned(law, row, vel, dt)
     reach, most = _room(row, frame, axis, pull, pitch)
-    rate, turned = turns.slewed(law, math.radians(row['turn']), 1.0 - row['home'], lined(row, vel),
+    rate, turned = turns.slewed(law, math.radians(row['turn']), 1.0 - row['home'], lining.lined(row, vel),
                                 most / max(math.hypot(float(vel[0]), float(vel[2])), 1e-9), TURN_A, dt)
     law['heading'] = turns.headed(aligned, rate, dt)
     # a fall's brake is led by the axis's own turn back up: leant into a wind it was braked late, onto the skids
@@ -368,7 +351,7 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, *, spool=(0
     lift = (along[0] * axis[0] + down * axis[1] + along[1] * axis[2]) / max(dot, AHEAD[0])
     back, right = _tilts(turn, want, head)
     tilt = _tilt_rates(row, turn, rate, w_rate, a_rate, turning,
-                       figured.asked(law, row, turn, vel, dt, loop=(TURN_K, TURN_D), least=FREE_ALIGN_V_MIN))
+                       figured.asked(law, row, turn, vel, dt, loop=(TURN_K, TURN_D), least=lining.FREE_ALIGN_V_MIN))
     stiffness, damping = _impedance(turning)
     # a figure: both tilts' rates, the attitudes dropped, the share of its weight its row keeps and under it the
     # pull that leaves the rotors the difference those rates ask
