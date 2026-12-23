@@ -477,7 +477,7 @@ def _run(args, state, interactive, tubed):
                 preloading = True
             picked, tasks = _picked(args, opened, state, tasks), []
             if picked < FIRST:
-                return code
+                return picked
             view = listing()[3][picked]
         page, name = view
         code = _visited(args, page, name, tubed)

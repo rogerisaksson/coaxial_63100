@@ -11,7 +11,7 @@ from rich.cells import cell_len
 from rich.color import ColorSystem, ColorType
 
 from machine.rig.ansi import RESET
-from terminal.ui import stalls
+from terminal.ui import stalls, tty_cells
 
 #: Bounded style-to-SGR lookup cap (`id(style) -> (style_ref, open_seq, plain_fg)`).
 STYLE_CACHE_CAP = 8192
@@ -287,6 +287,8 @@ class Writer:
         # host's one clock on Windows), its bytes and its slot - what tools/dev/conpty_frames.py holds a
         # pseudoconsole's output against
         self._trace = open(os.environ[TRACE], 'a', encoding='ascii') if os.environ.get(TRACE) else None
+        # each frame's cells, kept as it is written where tty_cells.TRACE names a file: what a judge holds the screen to
+        self._cells = tty_cells.Trace(os.environ[tty_cells.TRACE]) if tty_cells.traced() else None
         # a frame begun a refresh past its slot is shown late: what else loads the machine reported (`stalls`)
         self._late = stalls.late_s()
 
@@ -336,6 +338,9 @@ class Writer:
             if self._trace is not None:
                 self._trace.close()
                 self._trace = None
+            if self._cells is not None:
+                self._cells.close()
+                self._cells = None
 
     def _run(self):
         while True:
@@ -354,8 +359,11 @@ class Writer:
             began = time.perf_counter()
             try:
                 with WRITING:
+                    cells = self._cells if self._cells is not None and self._cells.writing(prepared) else None
                     emit_atomic(self.console, prepared)
                     _later()
+                    if cells is not None:
+                        cells.written()
             except OSError as e:
                 self.fault = e
             ended = time.perf_counter()

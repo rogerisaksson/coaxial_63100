@@ -64,11 +64,21 @@ def shown(fallback=FALLBACK):
 
 #: rich's own window, asked of os.get_terminal_size, and the setter of a fixed one.
 _RICH_SIZE: Any = Console.size
+#: Whether the tube holds the alternate screen, from `tube.on` to `tube.off`: a Live's own switches to it and back
+#: are then written by none - each page's left it, and its lines after its frame went onto the shell's screen.
+HELD = [False]
 
 
 class Staged(Console):
     """rich's console with its window asked of the console with the interpreter let go (`size`): rich's own asks
-    os.get_terminal_size, which held every thread of the page while a console host did not answer."""
+    os.get_terminal_size, which held every thread of the page while a console host did not answer. Where the tube
+    holds the alternate screen (HELD), rich's switches to it and back are told it and written by none."""
+
+    def set_alt_screen(self, enable: bool = True) -> bool:
+        if not HELD[0] or not self.is_terminal or self.legacy_windows:
+            return super().set_alt_screen(enable)
+        self._is_alt_screen = enable
+        return True
 
     @property
     def size(self) -> ConsoleDimensions:
