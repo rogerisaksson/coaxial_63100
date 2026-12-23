@@ -49,10 +49,15 @@ void vs_stereo_post(const int64_t *restrict gl, const int64_t *restrict best, co
                     int64_t *restrict vsum_buf, double *restrict disp_out, uint8_t *restrict kept_out);
 void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t n_pts, const double *restrict eye,
                   int32_t nx, int32_t ny, int32_t nz, double ox, double floor_m, double oz, double voxel,
-                  double ceil_m, double near_m, double far_m, double step_vox, int32_t hits_min, int32_t told_min,
-                  int32_t *restrict hits, int32_t *restrict told, int32_t *restrict free_arr, double *restrict top,
-                  double *restrict moments, float *restrict colour, uint8_t *restrict occ_buf,
-                  int32_t *restrict pass_cnt, int32_t *restrict counts_buf, int64_t *restrict out_flat);
+                  double ceil_m, double near_m, double far_m, double step_vox, double sd, double fvb,
+                  int32_t hits_min, int32_t told_min, int32_t *restrict hits, int32_t *restrict told,
+                  int32_t *restrict free_arr, double *restrict top, double *restrict moments, float *restrict colour,
+                  double *restrict noise_sum, uint8_t *restrict occ_buf, int32_t *restrict pass_cnt,
+                  int32_t *restrict counts_buf, int64_t *restrict out_flat);
+double vs_voxel_noise(const double *restrict xyz, int32_t n_pts, const double *restrict eye, double fvb, int32_t nx,
+                      int32_t ny, int32_t nz, double ox, double floor_m, double oz, double voxel,
+                      const uint8_t *restrict top, int32_t hits_min, double mad, int32_t *restrict count_buf,
+                      double *restrict sum_buf, double *restrict z_buf);
 void vs_warp_u8(const uint8_t *restrict src, const int32_t *restrict at4, const int32_t *restrict wt4,
                 const uint8_t *restrict on_mask, int32_t height, int32_t width, int32_t bits, uint8_t *restrict dst);
 void vs_epi_from_d(const double *restrict d_xyz, int32_t height, int32_t width, double f_px, int32_t bits, int32_t fine,

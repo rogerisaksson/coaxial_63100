@@ -12,6 +12,7 @@ import numpy as np
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from registry_merge_kit import test_a_thing_told_anew_under_another_id_stays_one_slot
+from registry_noise_kit import test_a_looks_depth_noise_told_on_its_tops
 from machine import sown
 
 #: The draws' looks and their seed; the kinds they are of; the robot's door errand's seconds.

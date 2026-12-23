@@ -1,5 +1,6 @@
-/** vision_voxel.c - C11 voxel raycast/scatter kernel: a cloud carved along its rays and laid into the grid; a bridged
-    surface's cells split round the free space seen between them; a look's kept pixels gathered off its lattice. */
+/** vision_voxel.c - C11 voxel raycast/scatter kernel: a cloud carved along its rays and laid into the grid with its
+    depth noise; a look's disparity noise told on the grid's tops; a bridged surface's cells split round the free space
+    seen between them; a look's kept pixels gathered off its lattice. */
 #include "vision.h"
 
 #include <math.h>
@@ -81,16 +82,25 @@ static void vs_vox_ray(const vs_vox_t *g, const double e[3], const double d[3], 
   }
 }
 
-/* A point `q` of colour `c` laid into its voxel: its hit, its top, its moments and its colour; the voxel's flat
- * index, -1 outside the grid. */
-static int64_t vs_vox_hit(const vs_vox_t *g, const double q[3], const float c[3], int32_t *hits,
-                          int32_t *counts_buf, double *top, double *moments, float *colour)
+/* A point `q` of colour `c` laid into its voxel: its hit, its top, its moments, its colour and its depth noise's
+ * variances along x and z - its range's noise, `k` (a look's disparity noise over fv B) its range r squared, along its
+ * ray off the eye `e` (noise.spread's) -; the voxel's flat index, -1 outside the grid. */
+static int64_t vs_vox_hit(const vs_vox_t *g, const double q[3], const float c[3], const double e[3], double k,
+                          int32_t *hits, int32_t *counts_buf, double *top, double *moments, float *colour,
+                          double *noise_sum)
 {
   size_t  f = 0U;
   int64_t flat = -1;
 
   if (vs_vox_at(g, q[0], q[1], q[2], &f))
   {
+    const double d[3] = {q[0] - e[0], q[1] - e[1], q[2] - e[2]};
+    const double kr = k * sqrt(((d[0] * d[0]) + (d[1] * d[1])) + (d[2] * d[2]));
+    const double sx = kr * d[0];
+    const double sz = kr * d[2];
+    double      *ns = &noise_sum[f * 2U];
+    ns[0] += sx * sx;
+    ns[1] += sz * sz;
     flat = (int64_t)f;
     hits[f] += 1;
     counts_buf[f] += 1;
@@ -144,16 +154,18 @@ static void vs_vox_tally(size_t nvox, int32_t hits_min, int32_t *pass_cnt, int32
 
 void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t n_pts, const double *restrict eye,
                   int32_t nx, int32_t ny, int32_t nz, double ox, double floor_m, double oz, double voxel,
-                  double ceil_m, double near_m, double far_m, double step_vox, int32_t hits_min, int32_t told_min,
-                  int32_t *restrict hits, int32_t *restrict told, int32_t *restrict free_arr, double *restrict top,
-                  double *restrict moments, float *restrict colour, uint8_t *restrict occ_buf,
-                  int32_t *restrict pass_cnt, int32_t *restrict counts_buf, int64_t *restrict out_flat)
+                  double ceil_m, double near_m, double far_m, double step_vox, double sd, double fvb,
+                  int32_t hits_min, int32_t told_min, int32_t *restrict hits, int32_t *restrict told,
+                  int32_t *restrict free_arr, double *restrict top, double *restrict moments, float *restrict colour,
+                  double *restrict noise_sum, uint8_t *restrict occ_buf, int32_t *restrict pass_cnt,
+                  int32_t *restrict counts_buf, int64_t *restrict out_flat)
 {
   if ((n_pts > 0) && (nx > 0) && (ny > 0) && (nz > 0) && (voxel > 0.0) && (step_vox > 0.0))
   {
     const size_t   nvox = (size_t)nx * (size_t)ny * (size_t)nz;
     const double   e[3] = {eye[0], eye[1], eye[2]};
     const double   step_m = step_vox * voxel;
+    const double   k = sd / fvb;
     const vs_vox_t g = {ox, floor_m, oz, voxel, (double)nx, (double)ny, (double)nz, (size_t)ny, (size_t)nz};
     if ((step_m > 0.0) && (isfinite(e[0] + e[1] + e[2] + ox + floor_m + oz) != 0))
     {
@@ -178,13 +190,164 @@ void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t
       {
         if (out_flat[p] >= 0)
         {
-          out_flat[p] = vs_vox_hit(&g, &xyz[(size_t)p * 3U], &rgb[(size_t)p * 3U], hits, counts_buf, top, moments,
-                                   colour);
+          out_flat[p] = vs_vox_hit(&g, &xyz[(size_t)p * 3U], &rgb[(size_t)p * 3U], e, k, hits, counts_buf, top,
+                                   moments, colour, noise_sum);
         }
       }
       vs_vox_tally(nvox, hits_min, pass_cnt, counts_buf, free_arr, told);
     }
   }
+}
+
+/* Whether point `q` tells its look's noise (1U) or not (0U): in the grid, in a top's voxel (`top`), off the eye's height
+ * `ey`; `*f` its voxel's flat index, 0 off the grid. */
+static inline uint32_t vs_noise_on(const vs_vox_t *g, const double q[3], double ey, const uint8_t *top, size_t *f)
+{
+  size_t         at = 0U;
+  const uint32_t inside = vs_vox_at(g, q[0], q[1], q[2], &at) ? 1U : 0U;
+  *f = at;
+  return inside & ((top[at] != 0U) ? 1U : 0U) & (((q[1] - ey) != 0.0) ? 1U : 0U);
+}
+
+/* Each point of `xyz` that tells the noise (vs_noise_on) counted into its voxel's `count_buf`, its height into its
+ * `sum_buf`, in the points' order; the others add none (-0.0, which leaves a sum's bits as they were). */
+static void vs_noise_count(const vs_vox_t *g, const double *xyz, int32_t n_pts, double ey, const uint8_t *top,
+                           int32_t *count_buf, double *sum_buf)
+{
+  for (int32_t p = 0; p < n_pts; p++)
+  {
+    const double  *q = &xyz[(size_t)p * 3U];
+    size_t         f = 0U;
+    const uint32_t on = vs_noise_on(g, q, ey, top, &f);
+    count_buf[f] += (int32_t)on;
+    sum_buf[f] += (on != 0U) ? q[1] : -0.0;
+  }
+}
+
+/* The voxels of the points of `xyz` (voxel 0 for those off the grid) put at rest again: every one `vs_noise_count`
+ * counted into among them. */
+static void vs_noise_rest(const vs_vox_t *g, const double *xyz, int32_t n_pts, int32_t *count_buf, double *sum_buf)
+{
+  for (int32_t p = 0; p < n_pts; p++)
+  {
+    const double *q = &xyz[(size_t)p * 3U];
+    size_t        f = 0U;
+    (void)vs_vox_at(g, q[0], q[1], q[2], &f);
+    count_buf[f] = 0;
+    sum_buf[f] = 0.0;
+  }
+}
+
+/* Into `z_buf`, how far each telling point's height in a voxel of `hits_min` points or more lies off their mean, over
+ * the lift a pixel of disparity gives it (r |dy| / fvb), times root n / (n - 1); how many. Each point's is laid where
+ * the next is, kept where it tells - the others' denominators held off zero, their sizes laid over. */
+static int32_t vs_noise_z(const vs_vox_t *g, const double *xyz, int32_t n_pts, const double e[3], double fvb,
+                          const uint8_t *top, int32_t hits_min, const int32_t *count_buf, const double *sum_buf,
+                          double *z_buf)
+{
+  int32_t m = 0;
+
+  for (int32_t p = 0; p < n_pts; p++)
+  {
+    const double  *q = &xyz[(size_t)p * 3U];
+    size_t         f = 0U;
+    const uint32_t keep = vs_noise_on(g, q, e[1], top, &f) & ((count_buf[f] >= hits_min) ? 1U : 0U);
+    const double   n = (keep != 0U) ? (double)count_buf[f] : 2.0;
+    const double   d[3] = {q[0] - e[0], q[1] - e[1], q[2] - e[2]};
+    const double   r = sqrt(((d[0] * d[0]) + (d[1] * d[1])) + (d[2] * d[2]));
+    const double   lift = (keep != 0U) ? ((r * fabs(d[1])) / fvb) : 1.0;
+    z_buf[m] = fabs(((q[1] - (sum_buf[f] / n)) / lift) * sqrt(n / (n - 1.0)));
+    m += (int32_t)keep;
+  }
+  return m;
+}
+
+/* `v`'s (n of them) `k`th least, `v` ordered round it as Hoare's selection leaves it, its middle's value the pivot:
+ * none before it more. */
+static double vs_noise_kth(double *v, int32_t n, int32_t k)
+{
+  int32_t lo = 0;
+  int32_t hi = n - 1;
+
+  while (lo < hi)
+  {
+    const double pivot = v[lo + ((hi - lo) / 2)];
+    int32_t      i = lo;
+    int32_t      j = hi;
+    while (i <= j)
+    {
+      while (v[i] < pivot)
+      {
+        i++;
+      }
+      while (v[j] > pivot)
+      {
+        j--;
+      }
+      if (i <= j)
+      {
+        const double t = v[i];
+        v[i] = v[j];
+        v[j] = t;
+        i++;
+        j--;
+      }
+    }
+    if (k <= j)
+    {
+      hi = j;
+    }
+    else if (k >= i)
+    {
+      lo = i;
+    }
+    else
+    {
+      lo = hi; /* between the two: the pivot's value, in place */
+    }
+  }
+  return v[k];
+}
+
+/* numpy's median of `v` (n > 0 of them): its middle, the mean of its two middles where n is even. */
+static double vs_noise_median(double *v, int32_t n)
+{
+  const int32_t k = n / 2;
+  const double  hi = vs_noise_kth(v, n, k);
+  double        lo = hi;
+
+  if ((n % 2) == 0)
+  {
+    lo = v[0];
+    for (int32_t p = 1; p < k; p++)
+    {
+      lo = (v[p] > lo) ? v[p] : lo;
+    }
+    lo = (lo + hi) / 2.0;
+  }
+  return lo;
+}
+
+double vs_voxel_noise(const double *restrict xyz, int32_t n_pts, const double *restrict eye, double fvb, int32_t nx,
+                      int32_t ny, int32_t nz, double ox, double floor_m, double oz, double voxel,
+                      const uint8_t *restrict top, int32_t hits_min, double mad, int32_t *restrict count_buf,
+                      double *restrict sum_buf, double *restrict z_buf)
+{
+  double sd = 0.0;
+
+  if ((n_pts > 0) && (nx > 0) && (ny > 0) && (nz > 0) && (voxel > 0.0))
+  {
+    const double   e[3] = {eye[0], eye[1], eye[2]};
+    const vs_vox_t g = {ox, floor_m, oz, voxel, (double)nx, (double)ny, (double)nz, (size_t)ny, (size_t)nz};
+    vs_noise_count(&g, xyz, n_pts, e[1], top, count_buf, sum_buf);
+    const int32_t m = vs_noise_z(&g, xyz, n_pts, e, fvb, top, hits_min, count_buf, sum_buf, z_buf);
+    vs_noise_rest(&g, xyz, n_pts, count_buf, sum_buf);
+    if (m > 0)
+    {
+      sd = mad * vs_noise_median(z_buf, m);
+    }
+  }
+  return sd;
 }
 
 int32_t vs_surface_level(const int64_t *restrict jj, int32_t n)

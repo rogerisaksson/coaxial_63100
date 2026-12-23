@@ -12,9 +12,14 @@ TILE (Shi-Tomasi's least eigenvalue), each matched in its right eye's laid pictu
 disparity REACH rows and SIDE columns either way by normalised correlation, placed within a pixel by a parabola each
 way, read back on each eye's own picture (`Laid.at`) as its ray. Weighed against what the robot knew before the
 look - a Kalman's step on a turn its pushrods play between looks -, robust (Huber's, HUBER times a misfit's spread),
-STEPS of Gauss-Newton's a look. Pitch and roll misfit the robot's rows at once; its squint across, the
-robot's vergence, shows only at its pictures' corners: held to its church's word on it and the
-robot's pushrods' play, it moves as the robot's pictures show it and no further.
+STEPS of Gauss-Newton's a look. Pitch and roll misfit the robot's rows at once and are told (UPDATED); the squint's
+across turn, the robot's vergence, shows only at the pictures' corners and is no state of the look's update: the
+gimbals' model (`gimbal.eye`, the church's word and the pushrods' play) is the across turn's only source. Replayed
+against the world's own rays in the lodge, the pictures told the across turn with sd 0.10-0.71 mrad, while the eyes'
+line's tilt (the levers' church share) and the textured matches' rows erring together within a look moved the across
+turn 0.1-0.25 mrad. Updated by them, the across turn laid each look's disparity -0.21 to +0.20 px off (98 % of the
+looks' offsets, ranges 2-10 cm off at 2-3.5 m); held to the model, 0.026 px sd and the same for every look. No
+reweighting of the matches, and no line's tilt told beside the across turn, left the across turn unbiased.
 """
 import math
 
@@ -29,6 +34,11 @@ from machine.eyes.stereo import H, W, WINDOW, boxed, grey, numpy_once, indices
 TILE, REACH, SIDE = 32, 3, 2
 #: Gauss-Newton's steps a look.
 STEPS = 3
+#: The squint's axes a look's pictures tell, in its eye's frame: its pitch (x) and roll (z); its across turn (y) its
+#: gimbals' model's alone.
+UPDATED = (0, 2)
+#: UPDATED as an array's index: its rows of a vector, its block of a 3 x 3 matrix (rows by columns).
+_AX, _BLOCK = list(UPDATED), ([[a] for a in UPDATED], [list(UPDATED)])
 #: The robot's pictures blurred by a normal SMOOTH px wide for their matches' places (`_smoothed`), px.
 SMOOTH = 1.0
 #: Bilinear interior margin past `1 px` and Gaussian consistency factor `1 / Phi^-1(3/4)` for MAD.
@@ -254,16 +264,21 @@ class Squint:
         bl = np.asarray(right_R, float).T @ np.asarray(line, float)
         v = np.cross(q, bl / np.linalg.norm(bl))
         rp = p @ R.T
-        r, J = np.einsum('ij,ij->i', v, rp), np.cross(rp, v)
-        prior, off, d = np.linalg.inv(start[1]), _vee(epipolar.turn(self.w) @ epipolar.turn(-start[0])), np.zeros(3)
+        r, J = np.einsum('ij,ij->i', v, rp), np.cross(rp, v)[:, _AX]
+        # the information on the told axes given the across turn as its model holds it: their block of the prior's
+        prior = np.linalg.inv(start[1])[_BLOCK]
+        off, d = _vee(epipolar.turn(self.w) @ epipolar.turn(-start[0]))[_AX], np.zeros(3)
         for _ in range(STEPS):
-            e = r + J @ d
+            e = r + J @ d[_AX]
             spread = MAD_NORMAL_SCALE * float(np.median(np.abs(e)))
             if spread <= 0.0:
                 return start, False
             k = HUBER * spread
             wt = np.where(np.abs(e) > k, k / np.maximum(np.abs(e), 1e-300), 1.0) / (spread * spread)
             seen = (J * wt[:, None]).T @ J
-            d = d + np.linalg.solve(prior + seen, -((J * wt[:, None]).T @ e + prior @ (off + d)))
-        self.w, self.cov = _vee(epipolar.turn(d) @ epipolar.turn(self.w)), np.linalg.inv(prior + seen)
+            d[_AX] = d[_AX] + np.linalg.solve(prior + seen, -((J * wt[:, None]).T @ e + prior @ (off + d[_AX])))
+        cov = self.cov.copy()
+        cov[_AX, :], cov[:, _AX] = 0.0, 0.0
+        cov[_BLOCK] = np.linalg.inv(prior + seen)
+        self.w, self.cov = _vee(epipolar.turn(d) @ epipolar.turn(self.w)), cov
         return start, float(np.abs(d).max()) > spread

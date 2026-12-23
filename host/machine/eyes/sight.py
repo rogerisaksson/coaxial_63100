@@ -20,7 +20,7 @@ import weakref
 from machine import libm, libm_bound
 from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, EY, numpy_once
 from machine.eyes.voxels import CELL_M, X_M, Z_M
-from machine.eyes import epipolar, gimbal, grids, ground, instances, opengl, sight_looks as _looks, squint, voxels
+from machine.eyes import epipolar, gimbal, grids, ground, instances, noise, opengl, sight_looks as _looks, squint, voxels
 from machine.eyes.grids import coded, convex, joined_by, rim as _rim
 
 #: A look's points every EVERY'th pixel each way: at 640 x 480 the robot's map's 19 200 points a look as at
@@ -231,20 +231,24 @@ class Keep:
         """The map and floor laid anew, the last look let go: the room changed under it."""
         np = numpy_once()
         self.map, self.last, self.objects = voxels.Map(self.map.means_of, after=self.map), None, None
-        self.ground, self.fix = ground.Mosaic(EVERY / focal()), None
+        self.ground, self.fix, self.sd = ground.Mosaic(EVERY / focal()), None, 0.0
         self.low_n = np.zeros((self.map.nx, self.map.nz), dtype=np.int32)
         self.low_y = np.zeros((self.map.nx, self.map.nz), dtype=np.float64)
 
     def took(self, seen, disp, kept):
         """A look's frame (`Eyes.stereo`, `Eyes.shot`) laid onto the robot's floor (`ground.Mosaic`, `fix` its
-        estimate's to take) and into the map, its objects boxed (`instances`) where its segmenter is; the Look."""
+        estimate's to take) and into the map with its depth noise as the look tells it (`noise`, `sd` px), its objects
+        boxed (`instances`) where its segmenter is; the Look."""
         np = numpy_once()
         xyz, rgb, rows, cols = points(seen, disp, kept)
         grey = rgb.mean(axis=1)
         fix, info, fit = self.ground.fixed(xyz, grey, seen.at)
         eye_at = seen.at + fix[1:]
         self.fix, xyz = (fix, info, seen.at.copy(), fit), ground.laid(xyz, seen.at, fix)
-        self.last = Look(seen, rows, cols, self.map.add(xyz, rgb, eye_at), xyz, rgb)
+        fvb = seen.lay[1] * seen.lay[2]
+        self.sd = noise.told(self.map, xyz, eye_at, fvb)
+        cells = self.map.add(xyz, rgb, eye_at, (self.sd, fvb))
+        self.last = Look(seen, rows, cols, cells, xyz, rgb)
         self.ground.add(xyz, grey)
         off = xyz - eye_at
         d2 = np.sum(off * off, axis=1)

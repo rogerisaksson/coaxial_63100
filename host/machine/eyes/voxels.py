@@ -3,7 +3,7 @@
 What the robot's looks put there, in its estimate's frame.
 
     chart = voxels.Map(palette)                  # CELL_M voxels over the room's floor, FLOOR_M to CEIL_M
-    cells = chart.add(xyz, rgb, eye)             # one look's points and their colours; the rays' voxels freed
+    cells = chart.add(xyz, rgb, eye, (sd, fvB))  # one look's points, their colours and noise; the rays' voxels freed
     things, labels = chart.things()              # (kind, centre, half, R, id, clear) each, a voxel's thing in labels
     chart.blocked()                              # the floor's cells the robot may not stand in, its radius round
 
@@ -14,7 +14,7 @@ voxel seen through above with nothing round above it - normal up -, or nothing o
 a surface's padded footprint so seats stay separate from legs and loads -; parts differing from their
 structure past three-sigma (`SIGMA`) split into separate things; floating structures are dropped. Surfaces
 take their pooled colour's kind, structures their mode voxel kind; boxes bound floor footprint and point
-tops (`_box`, `_pieces`); ids track max voxel overlap (`machine.eyes.registry`); `clear` is 1.0 over seen
+tops (`_box`, `_pieces`) - each voxel's points' cover its spread less their depth noise's (`noise`) -; ids track max voxel overlap (`machine.eyes.registry`); `clear` is 1.0 over seen
 surfaces, 0.0 for structures (`machine.way.affordance`). Nothing here reads world geometry.
 """
 import math
@@ -84,6 +84,7 @@ class Map:
         self.colour = np.zeros(shape + (3,), dtype=np.float32)
         self.top = np.full(shape, -np.inf)              # each voxel's highest point told, m
         self.moments = np.zeros(shape + (7,))           # each voxel's points' count and sums: x, x^2, z, z^2, y, y^2
+        self.noise = np.zeros(shape + (2,))             # each voxel's points' depth noise variances summed, x and z
         self.looks, self._made = 0, None
         # ids after `after`'s: the registry matches by id
         self._labels, self._ids, self._next = None, [], 1 if after is None else after._next
@@ -103,15 +104,19 @@ class Map:
         inside = (i >= 0) & (i < self.nx) & (j >= 0) & (j < self.ny) & (k >= 0) & (k < self.nz)
         return i, j, k, inside
 
-    def add(self, xyz, rgb, eye):
+    def add(self, xyz, rgb, eye, noise=None):
         """One look into the map: points `xyz` (n, 3) and colours `rgb` (n, 3) between FLOOR_M and CEIL_M, NEAR_M to
-        FAR_M from `eye`; crossed voxels marked free. Returns (n,) flat voxel index per point, -1 off the map."""
+        FAR_M from `eye`, their depth noise's variances along x and z summed into their voxels' (`noise.spread`) -
+        `noise` the look's disparity noise and its eyes' fv B (sd px, px m) where told -; crossed voxels marked free.
+        Returns (n,) flat voxel index per point, -1 off the map."""
         from tools.cores import vision
-        got = vision.voxel_add(self, xyz, rgb, eye, X_M[0], FLOOR_M, Z_M[0], ceil_m=CEIL_M, near_m=NEAR_M, far_m=FAR_M, hits_min=HITS, told_min=TOLD)
-        return self.add_twin(xyz, rgb, eye) if got is None else got
+        got = vision.voxel_add(self, xyz, rgb, eye, X_M[0], FLOOR_M, Z_M[0], ceil_m=CEIL_M, near_m=NEAR_M, far_m=FAR_M,
+                               hits_min=HITS, told_min=TOLD, noise=noise)
+        return self.add_twin(xyz, rgb, eye, noise) if got is None else got
 
-    def add_twin(self, xyz, rgb, eye):
-        """`add` in NumPy alone, bit-for-bit identical to `vision.voxel_add`."""
+    def add_twin(self, xyz, rgb, eye, noise=None):
+        """`add` in NumPy alone, bit-for-bit identical to `vision.voxel_add`; no `noise` told, none (0 px)."""
+        from machine.eyes.noise import spread
         away = np.linalg.norm(xyz - eye, axis=1)
         ok = (xyz[:, 1] > FLOOR_M) & (xyz[:, 1] < CEIL_M) & (away > NEAR_M) & (away < FAR_M)
         i, j, k, inside = self._index(xyz)
@@ -126,8 +131,18 @@ class Map:
         np.add.at(self.moments.reshape(-1, 7), at, np.column_stack([np.ones(len(x)), x, x * x, z, z * z, y, y * y]))
         self.told.reshape(-1)[:] += hit_cnt >= HITS
         np.add.at(self.colour.reshape(-1, 3), at, rgb[on])
+        np.add.at(self.noise.reshape(-1, 2), at, spread(xyz, eye, *(noise or (0.0, 1.0)))[on])
         self.looks, self._made = self.looks + 1, None
         return flat
+
+    def flat(self, xyz):
+        """(n,) each of points `xyz`' (n, 3) voxel's flat index, -1 off the map."""
+        i, j, k, inside = self._index(xyz)
+        return np.where(inside, (i * self.ny + j) * self.nz + k, -1)
+
+    def tops(self):
+        """(nx, ny, nz) which voxels are a top's (`_topped`) as the map stands."""
+        return self._topped(self.occupied())
 
     def _seen_through(self, eye, xyz, hit_cnt=None, step=RAY_STEP_VOXELS):
         """The voxels each ray from `eye` crossed short of its point by a voxel, `step` voxels a sample, up to the
@@ -331,17 +346,22 @@ class Map:
         points' mean. Of its voxels' places and their points' sums alone: kept from the last look where they are
         the same (`_once`) - told anew each look the 91 boxes were 51 ms of it, most of things the look had not
         reached."""
-        sums = self.moments[i, np.full(len(i), j_lo) if j is None else j, k]
-        key = ('box', i.tobytes(), k.tobytes(), j_lo, j_hi, kind, None if j is None else j.tobytes(), surface, sums.tobytes())
-        return self._once(key, lambda: self._boxed(i, k, j_lo, j_hi, kind, surface, sums))
+        jj = np.full(len(i), j_lo) if j is None else j
+        sums, var = self.moments[i, jj, k], self.noise[i, jj, k]
+        key = ('box', i.tobytes(), k.tobytes(), j_lo, j_hi, kind, None if j is None else j.tobytes(), surface, sums.tobytes(),
+               var.tobytes())
+        return self._once(key, lambda: self._boxed(i, k, j_lo, j_hi, kind, surface, (sums, var)))
 
-    def _boxed(self, i, k, j_lo, j_hi, kind, surface, sums):
-        """`_box` told of its voxels' sums `sums`."""
+    def _boxed(self, i, k, j_lo, j_hi, kind, surface, summed):
+        """`_box` told of its voxels' sums and their points' depth noise, `summed` (sums, var - each's variances along x
+        and z summed): a cover's spread its points' less their noise's - a uniform cover's under a normal noise."""
+        sums, var = summed
         n, at, pad = sums[:, 0], np.column_stack([X_M[0] + (i + 0.5) * self.voxel, Z_M[0] + (k + 0.5) * self.voxel]), self.voxel
         lo, hi = FLOOR_M + j_lo * self.voxel, FLOOR_M + (j_hi + 1) * self.voxel
         if n.sum():
             m, cell = sums[n > 0] / n[n > 0, None], at[n > 0]
-            spread = math.sqrt(3.0) * np.sqrt(np.maximum(m[:, [2, 4]] - libm.sq(m[:, [1, 3]]), 0.0))
+            told = var[n > 0] / n[n > 0, None]
+            spread = math.sqrt(3.0) * np.sqrt(np.maximum(m[:, [2, 4]] - libm.sq(m[:, [1, 3]]) - told, 0.0))
             ends = [np.clip(m[:, [1, 3]] + s * spread, cell - 0.5 * pad, cell + 0.5 * pad) for s in (-1.0, 1.0)]
             at, pad = np.concatenate([np.column_stack([e[:, 0], f[:, 1]]) for e in ends for f in ends]), 0.0
             if j_lo == j_hi or surface:

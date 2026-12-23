@@ -104,6 +104,7 @@ CORES = (
     ('host/tools/cores/raster_thermal.c',      (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/vision.py',             (STRUCTURE, REGISTRY, SIGHT, GAZE)),
     ('host/tools/cores/vision.c',              (STRUCTURE, REGISTRY, SIGHT, GAZE)),
+    ('host/tools/cores/vision_',               (STRUCTURE, REGISTRY, SIGHT, GAZE)),
     ('host/tools/cores/way.py',                (STRUCTURE, REGISTRY, WAYFINDER, REACH, DOCKS, SIGHT)),
     ('host/tools/cores/way.c',                 (STRUCTURE, REGISTRY, WAYFINDER, REACH, DOCKS, SIGHT)),
     ('host/tools/cores/way_shaped.c',          (STRUCTURE, REGISTRY, WAYFINDER, REACH, DOCKS, SIGHT)),

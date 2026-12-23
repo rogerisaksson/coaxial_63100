@@ -62,10 +62,12 @@ def library():
     lib.vs_stereo_post.restype = None
     lib.vs_voxel_add.argtypes = [
         vp, vp, i32, vp, i32, i32, i32,
-        f64, f64, f64, f64, f64, f64, f64, f64, i32, i32,
-        vp, vp, vp, vp, vp, vp, vp, vp, vp, vp,
+        f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, i32, i32,
+        vp, vp, vp, vp, vp, vp, vp, vp, vp, vp, vp,
     ]
     lib.vs_voxel_add.restype = None
+    lib.vs_voxel_noise.argtypes = [vp, i32, vp, f64, i32, i32, i32, f64, f64, f64, f64, vp, i32, f64, vp, vp, vp]
+    lib.vs_voxel_noise.restype = f64
     lib.vs_warp_u8.argtypes = [vp, vp, vp, vp, i32, i32, i32, vp]
     lib.vs_warp_u8.restype = None
     lib.vs_epi_from_d.argtypes = [vp, i32, i32, f64, i32, i32, vp, vp, vp, vp, vp]
@@ -226,13 +228,15 @@ def _chart_ok(chart) -> bool:
     """Whether `chart`'s arrays hold its voxels, each in C's order."""
     nx, ny, nz = int(chart.nx), int(chart.ny), int(chart.nz)
     n = nx * ny * nz
-    held = ((chart.hits, n), (chart.told, n), (chart.free, n), (chart.top, n), (chart.moments, n * 7), (chart.colour, n * 3))
+    held = ((chart.hits, n), (chart.told, n), (chart.free, n), (chart.top, n), (chart.moments, n * 7), (chart.colour, n * 3),
+            (chart.noise, n * 2))
     return min(nx, ny, nz) > 0 and all(a.size >= need and a.flags.c_contiguous for a, need in held)
 
 
 def voxel_add(chart, xyz, rgb, eye, ox: float, floor_m: float, oz: float, *, ceil_m: float,
-              near_m: float, far_m: float, hits_min: int, told_min: int, step_vox: float = 0.8):
-    """Update `chart` (`voxels.Map`) in C matching `Map.add` bit-for-bit, or `None` without C."""
+              near_m: float, far_m: float, hits_min: int, told_min: int, step_vox: float = 0.8, noise=None):
+    """Update `chart` (`voxels.Map`) in C matching `Map.add` bit-for-bit - its points' depth noise summed into each
+    voxel's, `noise` (sd px, fv B px m) the look's where told -, or `None` without C."""
     lib = library()
     if lib is None:
         return None
@@ -241,6 +245,7 @@ def voxel_add(chart, xyz, rgb, eye, ox: float, floor_m: float, oz: float, *, cei
         return None
     pts, cols = cloud
     n_pts = len(pts)
+    sd, fvb = noise or (0.0, 1.0)
     out_flat = np.empty(n_pts, dtype=np.int64)
     if n_pts > 0:
         occ_buf, pass_cnt, counts_buf = _voxel_scratch(chart.hits.size)
@@ -248,10 +253,10 @@ def voxel_add(chart, xyz, rgb, eye, ox: float, floor_m: float, oz: float, *, cei
             pts.ctypes.data, cols.ctypes.data, n_pts, eye_c.ctypes.data,
             int(chart.nx), int(chart.ny), int(chart.nz),
             float(ox), float(floor_m), float(oz), float(chart.voxel),
-            float(ceil_m), float(near_m), float(far_m), float(step_vox),
+            float(ceil_m), float(near_m), float(far_m), float(step_vox), float(sd), float(fvb),
             int(hits_min), int(told_min),
             chart.hits.ctypes.data, chart.told.ctypes.data, chart.free.ctypes.data,
-            chart.top.ctypes.data, chart.moments.ctypes.data, chart.colour.ctypes.data,
+            chart.top.ctypes.data, chart.moments.ctypes.data, chart.colour.ctypes.data, chart.noise.ctypes.data,
             occ_buf.ctypes.data, pass_cnt.ctypes.data, counts_buf.ctypes.data,
             out_flat.ctypes.data,
         )
