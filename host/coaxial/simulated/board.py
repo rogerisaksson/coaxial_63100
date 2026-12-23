@@ -125,8 +125,9 @@ class SimulatedBoard:
         # The STO chain: +5 the AFE's switch, the pump main() awake, FAULTOUT onto PE15, its
         # nodes on three channels.
         self.gate_drivers.sto.rail5 = lambda: self.afe.powered
-        self.gate_drivers.sto.pumping = lambda: ((self.afe.powered or self.gate_drivers.enabled)
-                                                 and not self.gate_drivers.held)
+        self.gate_drivers.sto.pumping = lambda: self.afe.powered or self.gate_drivers.enabled
+        # And whose own time a stall of main() holds (gate op 12).
+        self.gate_drivers.board = weakref.proxy(self)
         gates = self.gate_drivers
         self.afe.pe15 = lambda: gates.chain().faultout
         self.analog.sto = self.daq.sto = self.gate_drivers.sto

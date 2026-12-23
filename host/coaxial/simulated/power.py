@@ -2,6 +2,7 @@
 import time
 from typing import Any, Callable
 
+from coaxial.comm.hostclock import clock_of
 from coaxial.devices.gates import LEASE_MOST_S, LEASE_S, GateControl
 from coaxial.devices.power import named
 from coaxial.errors import RigError
@@ -83,14 +84,18 @@ class SimulatedGateDrivers(GateControl):
         #: the board wires.
         self._lease_s, self._leased_at, self._lapsed = LEASE_S, None, False
         self.playing: Callable[[], bool] = lambda: False
-        #: main() held (`stall`): the chain unpumped, as the board wires its pump.
-        self.held = False
+        #: The board whose own time a stall holds main() for (`clock_of`); the board wires it.
+        self.board: Any = None
 
-    def chain(self):
+    def chain(self, stalled=None):
         """The chain on to now, and the break as its FAULTOUT stands: BIF latched while it is
-        low and the break enabled, MOE cleared."""
+        low and the break enabled, MOE cleared. `stalled`: (the burst's s, the held s) of main() held since the
+        last look (`stall`), the break judged at the hold's end as the board's acts inside it."""
         self._leased()
-        self.sto.advance()
+        if stalled is None:
+            self.sto.advance()
+        else:
+            self.sto.stalled(*stalled)
         if not self.sto.faultout and not self._bypassed:
             self._fault = True
             self.enabled = False
@@ -357,18 +362,15 @@ class SimulatedGateDrivers(GateControl):
         self.off()
 
     def stall(self, ms):
-        """main() held `ms` (gate op 12, a test build's): the keepalive's burst pumps on BURST_EDGES / BURST_HZ at
-        most, then the chain goes unpumped - the board's own drop, BIF latched past the burst."""
+        """main() held `ms` of the board's own time (gate op 12, a test build's; `clock_of`): the keepalive's burst
+        pumps on BURST_EDGES / BURST_HZ at most, then the chain goes unpumped - the board's own drop, BIF latched past
+        the burst. The chain is stepped by the hold's own spans (`SimulatedSto.stalled`), never by the wall between
+        two looks: there a 1 ms hold read a starved processor's yield as main() unpumped, MOE dropped."""
         held = int(ms)
         if not 0 <= held <= 0xFF:
             raise RigError('a stall is 0 to 255 ms, a u8 (simulated)')
         span, burst = held / 1e3, sto.BURST_EDGES / sto.BURST_HZ
-        time.sleep(min(span, burst))
         self.chain()
-        self.held = True
-        try:
-            time.sleep(max(0.0, span - burst))
-            self.chain()
-        finally:
-            self.held = False
+        clock_of(self.board).sleep(span)
+        self.chain(stalled=(min(span, burst), max(0.0, span - burst)))
         return True

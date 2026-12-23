@@ -437,8 +437,11 @@ def test_the_lease_holds_the_stage_to_motion(report):
 
 def test_a_held_main_drops_the_stage(report):
     """The stand-in's stall, the board's twin (gate op 12): main() held under the keepalive's burst keeps MOE; past
-    it the chain goes unpumped and the break drops MOE, BIF latched - with neither bypass."""
+    it the chain goes unpumped and the break drops MOE, BIF latched - with neither bypass. Each hold is the board's
+    own time, told it (`Told`), no wall waited: judged on the wall, a starved processor's yield inside the 1 ms hold
+    read as main() unpumped and dropped MOE."""
     from coaxial import Coaxial63100
+    from coaxial.comm.hostclock import Told
     from coaxial.simulated import sto
     kept_ms = int(1e3 * sto.BURST_REARM / sto.BURST_HZ / 2)
     lapsed_ms = int(1e3 * 2 * sto.BURST_EDGES / sto.BURST_HZ) + 1
@@ -448,6 +451,7 @@ def test_a_held_main_drops_the_stage(report):
         time.sleep(sto.SETTLE_S)
         gd.clear()
         rig.gates.on()
+        rig.board.host_clock = Told(rig.board.drive.paced)
         gd.stall(kept_ms)
         kept = gd.state()
         gd.stall(lapsed_ms)

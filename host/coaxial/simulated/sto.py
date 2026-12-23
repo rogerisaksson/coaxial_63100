@@ -40,5 +40,18 @@ class SimulatedSto:
         and a look within a step of the last moved the chain by no time (tools/dev/stepped.py)."""
         now = time.perf_counter()
         dt, self._at = now - self._at, now
+        self._step(dt, self.pumping())
+
+    def stalled(self, burst_s, held_s):
+        """The chain through main() held since the last look: the keepalive's burst pumping `burst_s`, then `held_s`
+        unpumped - each the stall's own span of the board's time -, the wall's since taken by the stall. Read off the
+        wall, a starved processor's yield inside a 1 ms hold outlasted the burst and dropped MOE. A span of none is
+        no step: a regime of no time would still be adopted."""
+        for span, pumping in ((burst_s, self.pumping()), (held_s, False)):
+            if span > 0.0:
+                self._step(span, pumping)
+        self._at = time.perf_counter()
+
+    def _step(self, dt, pumping):
         self.cinj, self.clevel, self.faultout, self.vgate = self._core.step(
-            dt, self.pilot, self.link_volts, self.rail5(), self.pumping())
+            dt, self.pilot, self.link_volts, self.rail5(), pumping)
