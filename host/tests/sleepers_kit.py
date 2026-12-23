@@ -1,6 +1,7 @@
 """What the views' beat suites share: bare sleepers on a beat, a host's own baseline beside a view's."""
 import sys
 
+from tools.dev.job_limit import bounded
 from views_kit import HOST
 from machine import sown
 
@@ -12,6 +13,12 @@ from machine import sown
 #: skip with both numbers: four logical cores here beside three to eight bursting loads spread the writer's beat up to
 #: 10.8 ms, a red in 28 of 46 runs against the bare 1.2, and a bare sleeper's beside it 1.3 to 17.5 in the runs skipped.
 BEAT_MS = 1.2
+
+#: What the writer may add, at the median, to a bare sleeper's lateness past its slot beside it on the same beat
+#: (`Sleeper.late`), ms (test_views_jitter): a frame's bytes written at its beat's instant (`beat.drawn_at`), held to
+#: 0.8 ms alone as it was. Lateness adds where spreads add in variance: the host's own wakes, a loaded one's later
+#: than that, are not the writer's.
+LATE_MS = 0.8
 
 #: What a view may add to a bare sleeper's beat on the host it runs on (test_views_flying's frames on their beat), s: a
 #: frame's bytes left from its instant at most, and its gaps' change gap to gap at p90. A host that holds a bare sleeper
@@ -49,7 +56,7 @@ def beat_of(left):
 
 
 #: A bare sleeper on a beat in a process of its own: woken through the writer's own wait (`tty_out.sleep_until`) at each
-#: slot until a line on its stdin, its wakes said then, perf_counter's s.
+#: slot until a line on its stdin, its wakes and their slots said then, perf_counter's s.
 SLEEPER = ('import sys, threading, time\n'
            'from terminal.ui import tty_out\n'
            'period, woke, told = float(sys.argv[1]), [], threading.Event()\n'
@@ -59,9 +66,12 @@ SLEEPER = ('import sys, threading, time\n'
            '    slot = time.perf_counter() + period\n'
            '    while not told.is_set():\n'
            '        tty_out.sleep_until(slot)\n'
-           '        woke.append(time.perf_counter())\n'
+           '        woke.append((time.perf_counter(), slot))\n'
            '        slot += period\n'
-           'print(" ".join(repr(t) for t in woke), flush=True)\n')
+           'print(" ".join("%r %r" % each for each in woke), flush=True)\n')
+#: How long by hand the bare sleeper may take to say it is ready, and to stop and say its wakes, s - in a relay's job
+#: what is left of its limit (`job_limit.bounded`): a child's start on a loaded host, its stop a line on its stdin.
+READY_S, ENDED_S = 60.0, 10.0
 
 
 class Sleeper:
@@ -72,14 +82,21 @@ class Sleeper:
 
     def __init__(self, period, span):
         import subprocess
-        self.span = span
+        self.span, self.wakes = span, None
         self.proc = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', SLEEPER, repr(period)], cwd=HOST,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
     def __enter__(self):
+        import threading
         import time
-        if self.proc.stdout is not None:
-            self.proc.stdout.readline()
+        said, bound = [], bounded(READY_S)
+        reader = threading.Thread(target=lambda: said.append(self.proc.stdout.readline() if self.proc.stdout else ''),
+                                  daemon=True)
+        reader.start()
+        reader.join(bound)
+        if not said or said[0].strip() != 'ready':
+            self.__exit__()
+            raise RuntimeError('the bare sleeper said %r, not ready, in the %.0f s waited' % (said[:1], bound))
         time.sleep(self.span)
         return self
 
@@ -88,13 +105,33 @@ class Sleeper:
             self.proc.kill()
         self.proc.wait()
 
+    def _woken(self):
+        """[(woke, slot)] of its run, perf_counter's s: a `span` more of the host waited first, then stopped."""
+        import subprocess
+        import time
+        if self.wakes is None:
+            time.sleep(self.span)
+            bound = bounded(ENDED_S)
+            try:
+                out, _err = self.proc.communicate('stop\n', timeout=bound)
+            except subprocess.TimeoutExpired:
+                self.__exit__()
+                raise RuntimeError('the bare sleeper did not stop and say its wakes in the %.0f s waited' % bound)
+            said = [float(t) for t in out.split()]
+            self.wakes = list(zip(said[0::2], said[1::2]))
+        return self.wakes
+
     def spread(self, gaps):
         """The most its gaps' stdev, ms, over any `gaps` gaps in a row of its run - before, beside and after, a `span`
         more of the host waited first: the host's worst in a window of the writer's own length."""
         import statistics
-        import time
-        time.sleep(self.span)
-        out, _err = self.proc.communicate('stop\n', timeout=10.0)
-        woke = [float(t) for t in out.split()]
+        woke = [w for w, _slot in self._woken()]
         ms = [(b - a) * 1e3 for a, b in zip(woke, woke[1:])]
         return max((statistics.stdev(ms[k:k + gaps]) for k in range(len(ms) - gaps + 1)), default=0.0)
+
+    def late(self, frames):
+        """The most its wakes' median lateness past their slots, ms, over any `frames` wakes in a row of its run - as
+        `spread` reads its gaps: the host's worst in a window of the writer's own length."""
+        import statistics
+        ms = [(w - slot) * 1e3 for w, slot in self._woken()]
+        return max((statistics.median(ms[k:k + frames]) for k in range(len(ms) - frames + 1)), default=0.0)

@@ -5,7 +5,7 @@ and zero-spike obstacle-course entry across all four aircraft."""
 import sys
 
 from tools.dev.focus import chosen
-from sleepers_kit import BEAT_MS, Sleeper
+from sleepers_kit import BEAT_MS, LATE_MS, Sleeper
 from views_kit import Report
 import views_jitter_beat_kit
 
@@ -14,6 +14,7 @@ def test_atomic_tty_beat_and_diff_encoding(report):
     """`tty_out.encode_rows` strips redundant SGR resets, row-diffs static rows cleanly, and `run_view`
     delivers each `_Tube` frame in a single atomic write pinned tightly to `beat.drawn_at()`."""
     import io
+    import math
     import re
     import statistics
     import time
@@ -64,21 +65,23 @@ def test_atomic_tty_beat_and_diff_encoding(report):
     period = 1.0 / 30.0
     with Sleeper(period, 20 * period) as sleeper:
         screen.run_view(con2, False, period, 20, _draw, scroll_keys=False)
-        host_ms = sleeper.spread(max(2, len(writes) - 6))
-    errs_ms = [abs(writes[i][0] - slots[i]) * 1e3 for i in range(5, min(len(writes), len(slots)))]
+        errs_ms = [abs(writes[i][0] - slots[i]) * 1e3 for i in range(5, min(len(writes), len(slots)))]
+        host_ms, host_late_ms = sleeper.spread(max(2, len(writes) - 6)), sleeper.late(max(1, len(errs_ms)))
     dts_ms = [(writes[i][0] - writes[i - 1][0]) * 1e3 for i in range(6, len(writes))]
     spread_ms, bound_ms = statistics.stdev(dts_ms), (BEAT_MS ** 2 + host_ms ** 2) ** 0.5
+    late_ms = statistics.median(errs_ms) if errs_ms else math.inf
     name = 'atomic ANSI encoder skips redundant resets, row-diffs static lines, and pins frame beat'
-    said = 'beat spread %.3f ms, a bare sleeper beside %.3f, bound %.3f' % (spread_ms, host_ms, bound_ms)
+    said = ('beat spread %.3f ms, a bare sleeper beside %.3f, bound %.3f; a frame written %.3f ms from its slot at the '
+            'median, a bare sleeper woken %.3f past its own, bound %.3f'
+            % (spread_ms, host_ms, bound_ms, late_ms, host_late_ms, LATE_MS + host_late_ms))
     encoded = same_cells and fewer_resets and diff_ok
     if encoded and host_ms >= BEAT_MS:
         report.skip(name, 'the host spreads a bare sleeper past the bound %.1f ms: %s' % (BEAT_MS, said))
         return
     beat_ok = (len(writes) == len(slots) == 20
-               and statistics.median(errs_ms) < 0.8 and spread_ms < bound_ms
+               and late_ms < LATE_MS + host_late_ms and spread_ms < bound_ms
                and beat.LEAD_MARGIN_S >= 0.004)
-    report.check(name, encoded and beat_ok,
-                 (same_cells, fewer_resets, diff_ok, len(writes), round(statistics.median(errs_ms), 3), said))
+    report.check(name, encoded and beat_ok, (same_cells, fewer_resets, diff_ok, len(writes), said))
 
 
 def test_blend_continuity_and_crt_shear_guards(report):
