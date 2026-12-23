@@ -14,9 +14,10 @@ compiler: the macros each predefines are laid in a header cppcheck reads first; 
 stops at its #error and its includers read empty. A source is dumped in its own process, the addon run on the
 dump - `cppcheck --addon=misra` ran nothing, silently, here. A line's count of a rule is the most any read told
 (a header is read by each source that includes it). A source cppcheck could not read whole is named, never
-counted clean: --write refuses it, the hook stops on it. A file's findings only fall: a commit raising one stops,
-one lowering one lays its row anew, a table laid again raises none; a deviated rule (misra_register.DEVIATED,
-docs/MISRA.md) is told, never held; one HELD elsewhere is not counted. A table another cppcheck, compiler or header laid is not held.
+counted clean - nor one whose dump or addon run did not finish: --write refuses it, the hook stops on it. A
+file's findings only fall: a commit raising one stops, one lowering one lays its row anew, a table laid again
+raises none; a deviated rule (misra_register.DEVIATED, docs/MISRA.md) is told, never held; one HELD elsewhere is
+not counted. A table another cppcheck, compiler or header laid is not held.
 """
 import argparse
 import ast
@@ -34,31 +35,14 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import REPO
-from tools.dev import power10
-from tools.dev.misra_register import deviated, held as held_elsewhere, marked
-from tools.dev.misra_builds import builds, listed, own, reads, rel
+from tools.dev import misra_read as read, power10
+from tools.dev.misra_register import deviated
+from tools.dev.misra_builds import builds, listed, own, reads
 
-#: The compiler's macros, laid in each tree read; cppcheck's addon under its folder.
-PREDEFINED, ADDON = '.predefined.h', ('addons', 'misra.py')
-
-#: What gcc answers or knows itself and -dM never lists: its feature tests, read as gcc reads them - MuJoCo's
-#: mjplugin.h meets its #error without them -, and ACLE's SME keywords, read as the attributes they are -
-#: `__arm_locally_streaming` was a syntax to cppcheck, and se3's sums read short of their end.
-TESTS = ('#define __has_attribute(x) 1\n#define __has_builtin(x) 1\n'
-         '#define __arm_streaming\n#define __arm_locally_streaming\n#define __arm_streaming_compatible\n'
-         '#define __arm_new(...)\n#define __arm_in(...)\n#define __arm_out(...)\n#define __arm_inout(...)\n'
-         '#define __arm_preserves(...)\n')
-#: cppcheck's word for a source it could not read whole, by its start: a quoted include not found among them - a
-#: header git does not hold read a source near empty, its findings gone.
-UNREAD = ('syntax', 'internal', 'preprocessorError', 'unknownMacro', 'cppcheckError', 'noValidConfiguration')
-MISSING, SYSTEM = 'missingInclude', 'missingIncludeSystem'     # a quoted include not found; a system one, never read
 #: The table, where git has it, and its first line.
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'misra_rows.py')
 REL = 'host/tools/dev/misra_rows.py'
 NOTICE = "MISRA C:2012's findings in the tree's own C: written by host/tools/dev/misra.py, not by hand."
-#: A finding as the addon tells it, and as cppcheck does (`--template`): its file, its line, its rule.
-FOUND = re.compile(r'^\[(.+?):(\d+)\] \(\w+\) .*\[misra-c2012-([\d.]+)\]$')
-TOLD = re.compile(r'^(.+):(\d+):(\w+)$')
 Read = collections.namedtuple('Read', 'lines held unread version sources')
 #: Where each source's read is kept by what it was read of - this tool, the build's digest, the source and every
 #: file its includes can reach, told by name: read again only where one of them changed; a read not whole never kept.
@@ -74,42 +58,7 @@ def _digest(*names):
     return told.hexdigest()
 
 
-SELF = _digest('misra.py', 'misra_register.py')
-
-
-def tool():
-    """(cppcheck, its MISRA addon, cppcheck's version), each None where it is not here."""
-    exe = shutil.which('cppcheck')
-    if exe is None:
-        return None, None, None
-    top = os.path.dirname(os.path.realpath(exe))
-    found = [p for p in (os.path.join(top, '..', 'share', 'cppcheck', *ADDON), os.path.join(top, *ADDON),
-                         os.path.join('/usr', 'share', 'cppcheck', *ADDON))
-             if os.path.isfile(p)]
-    said = subprocess.run([exe, '--version'], capture_output=True, text=True).stdout.strip()
-    return exe, (os.path.normpath(found[0]) if found else None), said or None
-
-
-def _macros(b):
-    """(build `b`'s compiler's own macros, cppcheck's header of them, the build's digest: they, its defines and
-    folders, this python)."""
-    said = (b.predefined if b.predefined is not None else subprocess.run(
-        [b.cc, '-dM', '-E', '-x', 'c'] + list(b.flags) + ['-'], input='', capture_output=True, text=True,
-        check=True).stdout) + TESTS
-    told = said + repr((b.defines, [i for i in b.includes if not os.path.isabs(i)], b.platform, sys.version_info[:2]))
-    return said, '%s %s' % (b.name, hashlib.sha256(told.encode()).hexdigest()[:12])
-
-
-def _args(b, top, said):
-    """cppcheck's arguments for build `b` in the tree laid at `top`: its compiler's macros `said` laid as a header
-    cppcheck reads first, the headers it includes first, its defines and folders."""
-    with open(os.path.join(top, PREDEFINED), 'w', encoding='utf-8', newline='\n') as f:
-        f.write(said)
-    forced = [os.path.join(top, d[len('--include='):]) for d in b.defines if d.startswith('--include=')]
-    defines = [d for d in b.defines if not d.startswith('--')]
-    return (['--std=c11', '--platform=' + b.platform, '--include=' + os.path.join(top, PREDEFINED)]
-            + ['--include=' + p for p in forced] + ['-D' + d for d in defines]
-            + [x for i in b.includes if os.path.isdir(os.path.join(top, i)) for x in ('-I', i)])
+SELF = _digest('misra.py', 'misra_read.py', 'misra_register.py')
 
 
 def _laid(top, paths, index):
@@ -156,34 +105,6 @@ def includers(top, paths, headers):
                 seen.add(path)
                 todo.append(os.path.basename(path))
     return sorted(p for p in seen if p.endswith('.c'))
-
-
-def _one(exe, addon, b, top, source, args):
-    """(source, faults of a read not whole, {(path, line, rule): n} counted, ... held - HELD) of `source` read
-    under build `b`."""
-    told = subprocess.run([exe, '--dump', '--quiet', '--enable=missingInclude', '--template={file}:{line}:{id}'] + args
-                          + [source], cwd=top,
-                          capture_output=True, text=True, encoding='utf-8', errors='replace')
-    said = subprocess.run([sys.executable, '-X', 'utf8', addon, os.path.join(top, source + '.dump')],
-                          capture_output=True, text=True, encoding='utf-8', errors='replace')
-    lines, held, unread, texts = collections.Counter(), collections.Counter(), [], {}
-    for line in (told.stdout + told.stderr).splitlines():
-        m = TOLD.match(line.strip())
-        if m and m.group(3) == SYSTEM:
-            continue
-        if m and (m.group(3).startswith(UNREAD) or m.group(3) == MISSING):
-            unread.append('%s (%s): %s at %s:%s' % (source, b.name, m.group(3), rel(m.group(1), top), m.group(2)))
-        elif m and own(rel(m.group(1), top)):
-            lines[(rel(m.group(1), top), int(m.group(2)), m.group(3))] += 1
-    for line in (said.stdout + said.stderr).splitlines():
-        m = FOUND.match(line.strip())
-        if m:
-            key = (rel(m.group(1), top), int(m.group(2)), m.group(3))
-            if held_elsewhere(key, texts, top):
-                held[key] += 1
-            else:
-                lines[marked(key, texts, top)] += 1
-    return source, unread, lines, held
 
 
 def _reached(top, paths):
@@ -257,12 +178,12 @@ def _known(sources, sums, *by):
 def _work(b, top, sources, sums, reader):
     """(the key of the build `b`, the reads kept of its `sources`, [(what to keep another's under, `_one`'s arguments)]):
     the tree at `top` linked as the build's own where any is to be read; `reader` cppcheck, its addon, its version."""
-    (exe, addon, version), root, (said, key) = reader, os.path.join(top, b.name), _macros(b)
+    (exe, addon, version), root, (said, key) = reader, os.path.join(top, b.name), read.macros(b)
     done, todo = _known(sources, sums, str(version), SELF, key)
     if not todo:
         return key, done, []
     shutil.copytree(os.path.join(top, 'tree'), root, copy_function=os.link)
-    args = _args(b, root, said)
+    args = read.args(b, root, said)
     return key, done, [(kept, (exe, addon, b, root, p, args)) for kept, p in todo]
 
 
@@ -280,7 +201,7 @@ def _most(done, mine, most):
 def findings(sources=None, headers=(), index=False, jobs=None):
     """The tree's own C read (`Read`): `sources` and every includer of `headers` (every own source where none
     is told), as staged where `index`; None where cppcheck or its addon is not here."""
-    reader = tool()
+    reader = read.tool()
     if None in reader[:2]:
         return None
     paths = listed(index)
@@ -298,7 +219,7 @@ def findings(sources=None, headers=(), index=False, jobs=None):
             done, work = done + kept, work + todo
         work.sort(key=lambda w: 'quick' not in w[1][4])     # the cores' glue reads CPython's and numpy's whole
         with concurrent.futures.ThreadPoolExecutor(jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
-            done += list(pool.map(lambda w: _keep(w[0], _one(*w[1])), work))
+            done += list(pool.map(lambda w: _keep(w[0], read.one(*w[1])), work))
     most, held = _most(done, mine, pages)
     return Read(most, held, sorted(u for r in done for u in r[1]), tuple(keys), frozenset(r[0] for r in done))
 

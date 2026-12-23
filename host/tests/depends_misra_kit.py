@@ -15,10 +15,10 @@ def _check_the_table_is_its_tools(report, misra):
 def _check_lines_are_read(report, misra):
     """The addon's lines and cppcheck's are read for their file, line and rule, a drive's colon in a path too;
     a rule deviated where it is, held where its lines are."""
-    from tools.dev import misra_register as register
+    from tools.dev import misra_read, misra_register as register
     addon = '[wbc/src/wbc_qp.c:207] (style) misra violation (use --rule-texts=<file>) (Undefined) [misra-c2012-12.1]'
     told = 'C:\\x\\drivers\\CMSIS\\Include\\cmsis_gcc.h:151:comparePointers'
-    m, t = misra.FOUND.match(addon), misra.TOLD.match(told)
+    m, t = misra_read.FOUND.match(addon), misra_read.TOLD.match(told)
     report.check('a finding is read for its file, line and rule', m is not None and m.groups() == (
         'wbc/src/wbc_qp.c', '207', '12.1') and t is not None and t.group(2) == '151' and t.group(3)
         == 'comparePointers', (m and m.groups(), t and t.groups()))
