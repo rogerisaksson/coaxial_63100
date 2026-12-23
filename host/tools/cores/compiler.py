@@ -1,6 +1,7 @@
 """The C compiler the host's cores are built with: found once a process, GNU's on every system.
 
     compiler.find_cc()        # its path, or None
+    compiler.interpreter()    # what an extension of this interpreter links against
 
 CROSS names another's (a container's cross compiler, `tools.dev.linux_cross`); else this host's own, PATH first,
 then where winget puts one on Windows. macOS's own `gcc` is clang under that name: Homebrew's gcc-<major> is taken
@@ -26,8 +27,9 @@ ISA_VAR, GCOV_VAR = 'COAXIAL_ISA', 'COAXIAL_GCOV'
 
 
 def interpreter():
-    """What the extension links against: on Windows this interpreter's own DLL; on macOS nothing, its symbols left
-    to the interpreter that loads it (a Python extension links no libpython there); elsewhere nothing."""
+    """What an extension of this interpreter links against (`quick`, `libm_quick`): on Windows this interpreter's own
+    DLL; on macOS nothing, its symbols left to the interpreter that loads it (a Python extension links no libpython
+    there); elsewhere nothing."""
     if sys.platform == 'darwin':
         return ['-Wl,-undefined,dynamic_lookup']
     if os.name != 'nt':

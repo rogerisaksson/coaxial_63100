@@ -77,7 +77,7 @@ def flags():
     """The extension's own flags: nothing contracted, as the robot's cores are built (`build.native`) - a fused
     multiply-add in its glue's sums is not the reference's bits -, the interpreter's header asserts off as in every
     extension of a release build (an eighth of the glue's code), numpy's version (a build its headers') and what it
-    links against (`interpreter`)."""
+    links against (`compiler.interpreter`)."""
     return ('-O2', '-DNDEBUG', '-ffp-contract=off', '-DQUICK_NUMPY=%s' % np.__version__, *interpreter())
 
 
