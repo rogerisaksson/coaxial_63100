@@ -344,6 +344,12 @@ def _again(fault, run):
     return [f for f in run['faults'] if f['kind'] == fault['kind'] and (' into %s' % thing) in ' into ' + f['detail'].split(' into ')[-1]]
 
 
+def _verdict(fault, run):
+    """The faults of a staged case's `run` that keep it red: `fault` anew (`_again`), else the crash of a process
+    that said no run (`_relayed`) - a case that did not run is no case gone."""
+    return _again(fault, run) or [f for f in run['faults'] if f['kind'] == 'crash']
+
+
 def _replayed(a):
     """`replay`: each staged case run anew, red where its fault comes again."""
     failed, cases, calls = 0, {}, []
@@ -353,9 +359,10 @@ def _replayed(a):
         calls.append((name, (case['seed'], case['until'], case['eyes'], _until(case['words'], case['until']), None,
                              case.get('held', False))))
     for name, run in _relayed(calls, a.jobs):
-        again = _again(cases[name]['fault'], run)
+        again = _verdict(cases[name]['fault'], run)
         failed += bool(again)
-        print('%s %s: %s' % ('FAIL' if again else 'PASS', name, again[0]['detail'] if again else 'gone'))
+        print('%s %s: %s' % ('FAIL' if again else 'PASS', name,
+                             again[0]['detail'].replace('\n', ' | ') if again else 'gone'))
     print('staged: %d passed, %d failed' % (len(_staged()) - failed, failed))
     return 1 if failed else 0
 

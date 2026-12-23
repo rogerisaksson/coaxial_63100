@@ -319,9 +319,11 @@ def _torques(esos, world, body, out):
 
 def _told_force(force, mine):
     """A force's line: how many of its shoves `mine` the robot stood, the war emergency power spent, each way's outcomes."""
-    print('%4g N  %d of %d stood, WEP %.1f s   %s' % (
-        force, sum(r['stood'] for r in mine), len(mine), sum(r['wep_s'] for r in mine), '  '.join(
-            '%d:%s' % (w, ''.join('u' if r['stood'] else 'F' if r['failed'] else '.'
+    crashed = sum(bool(r.get('crashed')) for r in mine)
+    print('%4g N  %d of %d stood%s, WEP %.1f s   %s' % (
+        force, sum(bool(r.get('stood')) for r in mine), len(mine), ', %d crashed' % crashed if crashed else '',
+        sum(r.get('wep_s', 0.0) for r in mine), '  '.join(
+            '%d:%s' % (w, ''.join('X' if r.get('crashed') else 'u' if r['stood'] else 'F' if r['failed'] else '.'
                                   for r in mine if r['way'] == w)) for w in WAYS)))
 
 
@@ -339,8 +341,9 @@ def polar(forces, wep=True, spread=1, core=False, inner='pd', wrench=False):
     rows = []
     for _job, text, _code, _s in focus.relay(jobs):
         line = next((ln for ln in reversed(text.splitlines()) if ln.startswith('{')), None)
-        if line:
-            rows.append(json.loads(line))
+        push, way = _job.name.split('@')
+        # a shove whose run crashed is counted, told X: none dropped from its force's tally
+        rows.append(json.loads(line) if line else {'push': float(push), 'way': int(way.split('.')[0]), 'crashed': True})
     for n in forces:
         _told_force(n, sorted((r for r in rows if r['push'] == n), key=lambda r: r['way']))
     return rows

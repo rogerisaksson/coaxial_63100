@@ -53,15 +53,22 @@ def peaks(name, t0, t1):
 
 
 def _told(got):
-    """The table: the robot's steady walk's jerks, each transition's as shares of them, and the worst."""
+    """The table: the robot's steady walk's jerks, each transition's as shares of them, and the worst; a run that
+    crashed told so, never as one that jerked nothing."""
     from tools.sim import scenarios
+    if 'crashed' in got['play_walk']:
+        print('steady walk crashed - no shares: %s' % got['play_walk']['crashed'])
+        return
     walk = got['play_walk']['peaks']
     print('%-16s %s' % ('steady walk', ' '.join('%10s' % s[:10] for s in scenarios.JERKED)))
     print('%-16s %s' % ('m/s^3', ' '.join('%10.0f' % walk.get(s, 0.0) for s in scenarios.JERKED)))
-    shares = {n: [got[n]['peaks'].get(s, 0.0) / max(walk.get(s, 1.0), 1.0) for s in scenarios.JERKED] for n in TRANSITIONS}
-    for name, row in shares.items():
-        print('%-16s %s%s' % (name, ' '.join('%10.1f' % v for v in row), '' if got[name]['met'] else '  (goal missed)'))
-    print('the worst, of the robot\'s walk: %.1f' % max(max(row) for row in shares.values()))
+    shares = {n: [got[n]['peaks'].get(s, 0.0) / max(walk.get(s, 1.0), 1.0) for s in scenarios.JERKED]
+              for n in TRANSITIONS if 'crashed' not in got[n]}
+    for name in TRANSITIONS:
+        print('%-16s crashed: %s' % (name, got[name]['crashed']) if name not in shares else '%-16s %s%s' % (
+            name, ' '.join('%10.1f' % v for v in shares[name]), '' if got[name]['met'] else '  (goal missed)'))
+    print('the worst, of the robot\'s walk: %.1f%s' % (max((max(row) for row in shares.values()), default=float('nan')),
+          '' if len(shares) == len(TRANSITIONS) else ', of the %d that ran' % len(shares)))
 
 
 def main(argv=None):
@@ -79,7 +86,7 @@ def main(argv=None):
     got = {}
     for job, text, _code, _s in focus.relay(jobs):
         line = next((ln for ln in reversed((text or '').splitlines()) if ln.startswith('{')), None)
-        got[job.name] = json.loads(line) if line else {'peaks': {}, 'met': False}
+        got[job.name] = json.loads(line) if line else {'crashed': (text or 'out of time')[-300:].replace('\n', ' | ')}
     _told(got)
     return 0
 

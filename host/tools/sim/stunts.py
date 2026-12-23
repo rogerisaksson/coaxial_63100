@@ -392,6 +392,19 @@ def line(name, got, ref, signature):
     return '%-24s %5.1f %-4s %-14s hands %6.0f  %s' % (name, got['far'], 'met' if got['met'] else '-', fell, hands, pairs)
 
 
+def _against(got, path):
+    """What moved of the runs `got` against a saved run at `path`: its tally, each stunt's widths off moved, and a
+    stunt gone into error or out of it - a NaN moves by no number."""
+    with open(path, encoding='utf-8') as f:
+        was = json.load(f)
+    print('was %d of %d met, %.1f widths off' % total(was))
+    moved_ = ['%s %+.1f' % (n, got[n]['far'] - was[n]['far']) for n in got
+              if n in was and abs(got[n]['far'] - was[n]['far']) > 1e-9]
+    moved_ += ['%s %s' % (n, 'ERROR' if 'error' in got[n] else 'ran again') for n in got
+               if n in was and ('error' in got[n]) != ('error' in was[n])]
+    print('moved: ' + (', '.join(moved_) or 'nothing'))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('names', nargs='*', help='stunts (all where none)')
@@ -416,17 +429,14 @@ def main(argv=None):
     got = evaluate(args.names, args.wobble)
     for n, r in got.items():
         print('%-24s ERROR %s' % (n, r['error'][-150:]) if 'error' in r else line(n, r, ref[n], scenarios.STUNTS[n][4]))
-    print('%d of %d met, %d refused, %.1f widths off' % (*total(got)[:2], sum(bool(r.get('refused')) for r in got.values()), total(got)[2]))
+    print('%d of %d met, %d refused, %d in error, %.1f widths off of those that ran' % (
+        *total(got)[:2], sum(bool(r.get('refused')) for r in got.values()), sum('error' in r for r in got.values()),
+        total(got)[2]))
     if args.save:
         with open(args.save, 'w', encoding='utf-8') as f:
             json.dump(got, f, indent=0, sort_keys=True)
     if args.against:
-        with open(args.against, encoding='utf-8') as f:
-            was = json.load(f)
-        print('was %d of %d met, %.1f widths off' % total(was))
-        moved_ = ['%s %+.1f' % (n, got[n]['far'] - was[n]['far']) for n in got
-                  if n in was and abs(got[n]['far'] - was[n]['far']) > 1e-9]
-        print('moved: ' + (', '.join(moved_) or 'nothing'))
+        _against(got, args.against)
     return 0
 
 
