@@ -1,4 +1,5 @@
 """Whether a file's stat vouches for what it holds: stamped by the disk's own clock, before the stat."""
+import hashlib
 import os
 import tempfile
 
@@ -30,3 +31,13 @@ def settled(paths, folder):
     _AT[0] = at = stamp(folder)
     stats = tuple(os.stat(p) for p in paths)
     return stats, all(st.st_mtime_ns < at for st in stats)
+
+
+def signed(path, folder=None):
+    """A key for what `path` holds: its (size, mtime_ns), with its bytes' digest while they cannot vouch.
+    Stamped in `folder` (`settled`), the file's own where none is told: two keys alike, two contents alike."""
+    (st,), vouched = settled((path,), folder or os.path.dirname(path))
+    if vouched:
+        return st.st_size, st.st_mtime_ns
+    with open(path, 'rb') as f:
+        return st.st_size, st.st_mtime_ns, hashlib.sha256(f.read()).hexdigest()

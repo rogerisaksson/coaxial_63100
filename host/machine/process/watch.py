@@ -23,6 +23,8 @@ import os
 import time
 from typing import Any
 
+from machine.body import stamped
+
 #: Where the robot's analyzers are, one a file.
 FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'analyzers')
 #: How often the folder is read again, s of the wall: a file saved is in within it.
@@ -50,33 +52,47 @@ class Watch:
         self.folder, self.meta = folder, laid_meta if laid_meta is not None else meta()
         self.on, self.read_at, self.epoch = {}, -float('inf'), None
 
-    def _load(self, path):
-        """(module, its state) of the analyzer file at `path`, laid anew."""
+    def _load(self, path, text=None):
+        """(module, its state) of the analyzer file at `path`, laid anew from its bytes `text` (read where none) -
+        never from a bytecode cache, which tells a source by its second and size: rewritten at its size in that
+        second, a reload ran the old."""
         spec = importlib.util.spec_from_file_location('analyzer_' + os.path.basename(path)[:-3], path)
         if spec is None or spec.loader is None:
             raise ImportError('no analyzer at %s' % path)
+        if text is None:
+            with open(path, 'rb') as f:
+                text = f.read()
         mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        exec(compile(text, path, 'exec'), vars(mod))
         return mod, mod.laid(self.meta)
 
     def scan(self, t):
-        """The folder read again: [event] of each analyzer loaded, reloaded, dropped or failing."""
+        """The folder read again: [event] of each analyzer loaded, reloaded, dropped or failing - a file told changed
+        by its stat, by its bytes too while that cannot vouch for them (`stamped.settled`)."""
         out, files = [], {os.path.basename(p)[:-3]: p for p in glob.glob(os.path.join(self.folder, '*.py'))
                           if not os.path.basename(p).startswith('_')}
         for name in set(self.on) - set(files):
             del self.on[name]
             out.append({'t': t, 'analyzer': name, 'event': 'dropped'})
         for name, path in files.items():
-            stamp = os.path.getmtime(path)
-            was = self.on.get(name)
-            if was is not None and was['stamp'] == stamp:
+            (st,), vouched = stamped.settled((path,), self.folder)
+            stamp, was = (st.st_size, st.st_mtime_ns), self.on.get(name)
+            # the bytes its stat was kept with (None: that vouched), False where the stat moved or none was kept
+            told = was['text'] if was is not None and was['stamp'] == stamp else False
+            if told is None:
+                continue
+            with open(path, 'rb') as f:
+                text = f.read()
+            kept = None if vouched else text
+            if told == text:
+                self.on[name]['text'] = kept
                 continue
             try:
-                mod, state = self._load(path)
-                self.on[name] = {'mod': mod, 'state': state, 'stamp': stamp, 'failed': False}
+                mod, state = self._load(path, text)
+                self.on[name] = {'mod': mod, 'state': state, 'stamp': stamp, 'text': kept, 'failed': False}
                 out.append({'t': t, 'analyzer': name, 'event': 'reloaded' if was else 'loaded'})
             except Exception as exc:
-                self.on[name] = {'mod': None, 'state': None, 'stamp': stamp, 'failed': True}
+                self.on[name] = {'mod': None, 'state': None, 'stamp': stamp, 'text': kept, 'failed': True}
                 out.append({'t': t, 'analyzer': name, 'event': 'error', 'error': '%s: %s' % (type(exc).__name__, exc)})
         return out
 

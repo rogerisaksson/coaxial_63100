@@ -5,6 +5,8 @@ import pickle
 import sys
 import tempfile
 
+from machine.body import stamped
+
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 CACHE = os.path.join(REPO, '.cache', 'compiled', 'texts')
 #: A kept result's file: its tag, the digest of what it was made of.
@@ -32,15 +34,19 @@ def loaded(kept, key, fn, size=8):
 
 
 def _file_digest(path: str) -> bytes:
-    """Return SHA-256 digest of `path` cached in-process by `(st_mtime_ns, st_size)`."""
+    """Return SHA-256 digest of `path` cached in-process by `(st_mtime_ns, st_size)` once that stat vouches for the
+    bytes (`stamped.settled`), read anew till then."""
     ap = os.path.abspath(path)
-    st = os.stat(ap)
+    (st,), vouched = stamped.settled((ap,), CACHE)
     sig = (st.st_mtime_ns, st.st_size)
     hit = _FILE_DIGESTS.get(ap)
-    if hit is None or hit[0] != sig:
-        with open(ap, 'rb') as f:
-            _FILE_DIGESTS[ap] = (sig, hashlib.sha256(f.read()).digest())
-    return _FILE_DIGESTS[ap][1]
+    if hit is not None and hit[0] == sig:
+        return hit[1]
+    with open(ap, 'rb') as f:
+        digest = hashlib.sha256(f.read()).digest()
+    if vouched:
+        _FILE_DIGESTS[ap] = (sig, digest)
+    return digest
 
 
 def _atomic_write(prefix: str, target: str, data: bytes) -> None:
@@ -143,12 +149,14 @@ def _made(kept, key, fn, size, tag, *, target, idx_prefix, idx_path, digest_hex)
         _atomic_write(tag, target, blob)
     except OSError:
         return got
-    _index(idx_prefix, idx_path, digest_hex)
+    if idx_path:
+        _index(idx_prefix, idx_path, digest_hex)
     return got
 
 
 def disk(kept, tag: str, key, files, extra, fn, size: int = 8):
-    """`loaded` backed by `.cache/compiled/texts/<tag>_<sha256>.pkl` keyed by `files` and `extra`."""
+    """`loaded` backed by `.cache/compiled/texts/<tag>_<sha256>.pkl` keyed by `files` and `extra`: the files' stats
+    indexed to that digest only where they vouch for the bytes (`stamped.settled`)."""
     blob = kept.pop(key, None)
     if blob is not None:
         kept[key] = blob
@@ -156,8 +164,8 @@ def disk(kept, tag: str, key, files, extra, fn, size: int = 8):
     meta = (sys.version_info[:3], pickle.HIGHEST_PROTOCOL, extra)
     try:
         paths = sorted({os.path.abspath(f) for f in files if f})
-        stats = [(p, st.st_mtime_ns, getattr(st, 'st_ctime_ns', 0), st.st_size)
-                 for p in paths for st in (os.stat(p),)]
+        found, vouched = stamped.settled(paths, CACHE)
+        stats = [(p, st.st_mtime_ns, getattr(st, 'st_ctime_ns', 0), st.st_size) for p, st in zip(paths, found)]
     except OSError:
         return loaded(kept, key, fn, size)
     stat_sig = hashlib.sha256(repr((meta, stats)).encode('utf-8')).hexdigest()[:DIGEST]
@@ -172,7 +180,8 @@ def disk(kept, tag: str, key, files, extra, fn, size: int = 8):
                 h.update(os.path.basename(p).encode('utf-8') + b'\0' + _file_digest(p))
         except OSError:
             return loaded(kept, key, fn, size)
-        digest_hex, wrote_idx = h.hexdigest()[:DIGEST], True
+        digest_hex, wrote_idx = h.hexdigest()[:DIGEST], vouched
+    idx_path = idx_path if vouched else ''
     target = os.path.join(CACHE, KEPT % (tag, digest_hex))
     stored = _pickled(target)
     if stored is None:
