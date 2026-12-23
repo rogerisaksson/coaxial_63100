@@ -8,8 +8,13 @@ import tempfile
 from contextlib import redirect_stdout
 
 from tools import HOST, REPO
+from tools.dev.job_limit import bounded
 from tools.setup import abreast, said, shared, system, tasks, toolchain
 from tools.setup.abreast import Task
+
+#: How long a task's program waits for its fellow's file, s by hand - in a relay's job what is left of its limit
+#: (`job_limit.bounded`), told it by its job: a fellow begun beside it on a loaded host.
+MEET_S = 30.0
 
 #: What the packages' last step imports, the notebooks' kernel asked: which of the robot's C, its machine and the relay
 #: that loads them are in the process then.
@@ -20,13 +25,13 @@ ASKED = ("import sys, tools.notebooks.make_notebooks; "
 #: on; `alone`: no other in the same place.
 PROGRAM = r'''
 import os, sys, time
-name, does, top = sys.argv[1:4]
+name, does, top, meet_s = sys.argv[1:5]
 if does == "quiet":
     sys.exit(0)
 print("-- head of %s ---" % name)
 print("  missing %-26s to be laid" % name, flush=True)
 def waited(path):
-    end = time.monotonic() + 30
+    end = time.monotonic() + float(meet_s)
     while not os.path.exists(os.path.join(top, path)):
         if time.monotonic() > end:
             sys.exit("no %s" % path)
@@ -52,9 +57,10 @@ else:
 
 def _ran(top, does, rows):
     """`rows` (Task) run, each doing what `does` says of its name: (what each ended as, the report, its lines)."""
-    words, report = io.StringIO(), said.Report(changes=True)
+    words, report, meet_s = io.StringIO(), said.Report(changes=True), '%.1f' % bounded(MEET_S)
     with redirect_stdout(words):
-        ended = abreast.run(rows, lambda name: [sys.executable, '-c', PROGRAM, name, does.get(name, ''), top], report)
+        ended = abreast.run(rows, lambda name: [sys.executable, '-c', PROGRAM, name, does.get(name, ''), top, meet_s],
+                            report)
     return ended, report, words.getvalue().splitlines()
 
 
