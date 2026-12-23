@@ -100,23 +100,26 @@ def test_a_frame_is_written_from_its_cell_planes(report):
 
 def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
     """`tty_out.Writer`: while the terminal takes no more - a frame's write held 0.5 s - the loop draws no frame and
-    keeps its beat, its keys read; the terminal reading again, the frames go on, each written whole and in order;
+    keeps its own beat, its keys read; the terminal reading again, the frames go on, each written whole and in order;
     what the keys write meanwhile (`tty_out.written`) waits for no frame and goes out after it. The hold and the
     keys' write are timed from the hold's start: timed from the test's, a view slow to its second frame - a loaded
-    runner's - had the keys write before the hold and the hold cut short."""
+    runner's - had the keys write before the hold and the hold cut short. The beat is the loop's own, its beats told
+    by its tick: counted as fewer than 25 frames of 30, a loop beating slower than 83 ms could not show it."""
     import io
+    import statistics
     import threading
     import time
     from rich.console import Console
     from rich.text import Text
     from terminal.ui import screen, stage, tty_out
-    gate, writes, said = threading.Event(), [], {}
+    gate, writes, said, beats = threading.Event(), [], {}, []
 
     class Stalled(io.StringIO):
         """A terminal that stops reading at its second frame till `gate` opens."""
 
         def write(self, s):
             if s.startswith(tty_out.CURSOR_HOME) and sum(w.startswith(tty_out.CURSOR_HOME) for _t, w in writes) == 1:
+                said['held'] = time.perf_counter()
                 for at, then in ((0.25, keys_write), (0.5, gate.set)):
                     timer = threading.Timer(at, then)
                     timer.daemon = True                 # fired by the time the gate opens; none outlives the test
@@ -139,13 +142,19 @@ def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
     def draw():
         drawn.append(time.perf_counter())
         return Text('frame %d' % len(drawn))
-    screen.run_view(con, False, 1.0 / 30.0, 30, draw, scroll_keys=False)
+    screen.run_view(con, False, 1.0 / 30.0, 30, draw, scroll_keys=False, tick=lambda: beats.append(time.perf_counter()))
     frames = [(t, s) for t, s in writes if s.startswith(tty_out.CURSOR_HOME) and len(s) > 100]
-    opened = frames[1][0]
+    began, opened = said['held'], frames[1][0]
     held = [t for t in drawn[2:] if t < opened - 1.0 / 30.0]
     numbers = [int(s.split('frame ')[1].split()[0]) for _t, s in frames]
+    # Half the beats the hold's length holds at the loop's beat outside it at the least: a loop the terminal held beats
+    # once in it at most, and the loop's idle waits run over by a few (57 ms in it, 46.9 outside, on arm64 Windows).
+    kept = [t for t in beats if began < t < opened]
+    beat = statistics.median(b - a for a, b in zip(beats, beats[1:]) if not began < b < opened)
     report.check('none drawn while the terminal took none but the one waiting for it, the beats kept: fewer frames '
-                 'than beats', len(held) <= 1 and len(drawn) < 30 - 5, (len(held), len(drawn)))
+                 'than beats', len(held) <= 1 and len(kept) >= 0.5 * (opened - began) / beat,
+                 '%d drawn while held, %d of %d frames drawn, %d beats in the %.0f ms hold at the loop\'s %.1f ms'
+                 % (len(held), len(drawn), len(beats), len(kept), 1e3 * (opened - began), 1e3 * beat))
     report.check('each frame written whole and in order',
                  all(s.count('\n') == 19 for _t, s in frames) and numbers == sorted(set(numbers)), numbers)
     report.check("the keys' write waited for no frame, held till it was written",

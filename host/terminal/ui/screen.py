@@ -316,7 +316,9 @@ def open_rig(banner, *, step=None, span=(0.0, 1.0), **kwargs):
 
 
 def _wait_frame(keys, page, shown, started, period):
-    """Pace until `period` elapses from `started`, refreshing `page` at `UI_HZ` unless input arrives."""
+    """Pace until `period` elapses from `started`, refreshing `page` at `UI_HZ` unless input arrives - and only while its
+    terminal takes a frame (`_free`): written as it is drawn, the refresh held the loop till a terminal that stopped
+    reading took the frame before, 0.46 s where a slow runner's wait ran past a refresh."""
     leaving, moved, typed = None, 0.0, []
     while True:
         left = period - (time.monotonic() - started)
@@ -325,7 +327,15 @@ def _wait_frame(keys, page, shown, started, period):
         typed.extend(got)
         if leaving or typed or moved or _mouse_pending(keys) or left <= 1.0 / UI_HZ:
             return leaving, moved, typed
-        page.update(shown, refresh=True)
+        if _free(page):
+            page.update(shown, refresh=True)
+
+
+def _free(page):
+    """Whether `page`'s terminal takes a frame now: none waiting for it (`stage.Tube.flushed`), none being written
+    (`tty_out.Writer.busy`); a bare Live's always."""
+    writer, flushed = getattr(page, 'writer', None), getattr(page, 'flushed', None)
+    return writer is None or flushed is None or (flushed() and not writer.busy())
 
 
 def _unheld(*_args, **_kwargs):
@@ -355,8 +365,10 @@ class _Frames:
         began = time.perf_counter()
         at = aim(self.beat, began)
         if self.can_hold and self.flushed is not None and not self.flushed():
-            # none drawn: the frame waiting stays the one the next diff is made against, the keys read on the beat
-            worked, idle_until = time.perf_counter(), drawn_next()
+            # none drawn: the frame waiting stays the one the next diff is made against, the keys read on the beat - till
+            # the next frame's start, its lead before its slot: idle to the slot itself, each next beat began a lead
+            # late, 34.7 ms beats 40 apart on a desk and twice a slow runner's frames' work
+            worked, idle_until = time.perf_counter(), drawn_next() - self.beat.lead()
         elif self.can_hold:
             worked, work_s = self._held(draw, period, began, at)
         else:
