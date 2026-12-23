@@ -317,16 +317,33 @@ def test_scaled_columns_use_the_record(report):
                  plain.index.name == 'time', plain.index.name)
 
 
+#: The rolling frames' least run, s - the 1.2 s of the wall it ran -, and how long they are waited for past it by hand,
+#: s, in a relay's job what is left of its limit (`job_limit.bounded`): a third frame, the buffer behind it deeper than
+#: the window. On the wall's 1.2 s alone, the full relay's suites side by side read its stream under 0.2 s deep.
+ROLL_S, ROLLED_S = 1.2, 30.0
+
+
+def _rolled(daq, began, widths):
+    """Whether the frames have rolled: ROLL_S run, a third frame, and the buffer behind them deeper than the window."""
+    if time.monotonic() - began < ROLL_S or len(widths) <= 2:
+        return False
+    deep = daq.history()
+    return bool(len(deep.index)) and deep.index[-1] - deep.index[0] > max(widths)
+
+
 def test_frames_rolls_a_window(report):
     with opened() as device:
         daq = device.daq
         daq.configure('phaseU', sample_rate=1000)
-        widths = []
+        widths, waited = [], ROLL_S + bounded(ROLLED_S)
         with daq:
             try:
+                began = time.monotonic()
                 for frame in daq.frames(window=0.2, buffer=1.0,
-                                        seconds=1.2, scaled=False):
+                                        seconds=waited, scaled=False):
                     widths.append(frame.index[-1] - frame.index[0])
+                    if _rolled(daq, began, widths):
+                        break
             except RigError as exc:
                 report.check('frames() says what it needs without pandas',
                              'pandas' in str(exc), str(exc)[:50])
@@ -335,9 +352,10 @@ def test_frames_rolls_a_window(report):
 
     depth = deep.index[-1] - deep.index[0] if len(deep.index) else 0.0
     if depth < 0.2:
-        report.skip('frames() rolling its window', 'the stream ran %.3f s of 1.2' % depth)
+        report.skip('frames() rolling its window', 'the stream ran %.3f s in the %.0f s waited' % (depth, waited))
         return
-    report.check('frames() yields more than once', len(widths) > 2, len(widths))
+    report.check('frames() yields more than once', len(widths) > 2,
+                 '%d frames in %.1f s, %.0f waited' % (len(widths), time.monotonic() - began, waited))
     report.check('the window stops growing at what was asked',
                  max(widths) <= 0.21, '%.3f s' % max(widths))
     report.check('the buffer behind it is deeper',
