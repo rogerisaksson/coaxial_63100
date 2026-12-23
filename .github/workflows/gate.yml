@@ -190,7 +190,9 @@ jobs:
       - id: carried
         shell: bash
         working-directory: host
-        run: echo "key=$(python tools/dev/carried.py key)-${COAXIAL_ISA:-own}" >> "$GITHUB_OUTPUT"
+        run: |
+          key="$(python tools/dev/carried.py key)"
+          echo "key=$key-${COAXIAL_ISA:-own}" >> "$GITHUB_OUTPUT"
         env:
           COAXIAL_ISA: ${{ steps.held.outputs.isa }}      # in the step's environment: a step's title names no set
       - uses: actions/cache/restore@v6
@@ -360,7 +362,9 @@ jobs:
       - id: carried
         shell: bash
         working-directory: host
-        run: echo "key=$(python tools/dev/carried.py key)-${COAXIAL_ISA:-own}" >> "$GITHUB_OUTPUT"
+        run: |
+          key="$(python tools/dev/carried.py key)"
+          echo "key=$key-${COAXIAL_ISA:-own}" >> "$GITHUB_OUTPUT"
         env:
           COAXIAL_ISA: ${{ steps.held.outputs.isa }}      # in the step's environment: a step's title names no set
       - uses: actions/cache/restore@v6

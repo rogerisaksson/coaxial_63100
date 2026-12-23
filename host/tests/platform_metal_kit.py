@@ -10,7 +10,7 @@ GATE = pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / '
 #: The gate's step that resolves a job's target - none asked: the machine's widest -, and the two lines that take
 #: what it gives.
 STEP = 'run: python tools/dev/metal.py >> "$GITHUB_OUTPUT"'
-TAKEN = ('key=$(python tools/dev/carried.py key)-${COAXIAL_ISA:-own}', 'COAXIAL_ISA: ${{ steps.held.outputs.isa }}')
+TAKEN = ('key="$(python tools/dev/carried.py key)"', 'COAXIAL_ISA: ${{ steps.held.outputs.isa }}')
 #: The inputs' line that takes Windows' tools - a compiler of the runner's own code, each processor its table - and
 #: a flag no compiler takes.
 TOOLS, REFUSED = "tools: ${{ runner.os == 'Windows' }}", '-march=no-such-processor'

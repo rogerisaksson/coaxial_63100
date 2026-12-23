@@ -158,7 +158,7 @@ def test_a_jobs_watchdog_is_its_relays_limit(report):
     report.check('a job told its relay\'s limit, \'\' for none; its watchdog by it, its own by hand; a word\'s and a '
                  'group\'s limit the suite\'s at the host\'s pace', told == ['42.0', ''] and ran == ['outlived'] * 2
                  and 'outlived' not in by_hand.stdout and by_hand.returncode != 0
-                 and [j.timeout for j in worded] == [runner.LIMIT_X * 1000.0]
+                 and [j.timeout for j in worded] == [job_limit.LIMIT_X * 1000.0]
                  and runner.limit('test_x.py', None, {}) == runner.timeout('test_x.py'),
                  '%s %s %s %s' % (told, ran, by_hand.returncode, [j.timeout for j in worded]))
 
@@ -207,11 +207,11 @@ def test_an_instrumented_run_keeps_its_own_record(report):
     its record knows is cut at LIMIT_X its seconds there, one it knows none runs to its end; a plain one cuts none."""
     import subprocess
     from tools.cores.compiler import GCOV_VAR
-    from tools.dev import focus, runner
+    from tools.dev import focus, job_limit
     plain = {k: v for k, v in focus.environment().items() if k != GCOV_VAR}
     said = [subprocess.run([sys.executable, '-X', 'utf8', '-c', MEASURING], env=env, capture_output=True, text=True,
                            encoding='utf-8').stdout.strip() for env in (plain, dict(plain, **{GCOV_VAR: '1'}))]
-    want = ['.counts.json [None] [None]', '.counts.gcov.json [%r] [None]' % (runner.LIMIT_X * 1000.0)]
+    want = ['.counts.json [None] [None]', '.counts.gcov.json [%r] [None]' % (job_limit.LIMIT_X * 1000.0)]
     report.check('an instrumented run\'s record its own, a measured job cut at LIMIT_X its seconds there, none '
                  'where it knows none; a plain measuring run cuts none', said == want, str(said))
 

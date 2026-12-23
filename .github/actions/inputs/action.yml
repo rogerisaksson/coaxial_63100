@@ -37,14 +37,18 @@ runs:
         CONSTRAINTS: ${{ inputs.constraints }}
         EDITABLE: ${{ inputs.editable }}
       run: |
-        # A Mac has shasum and no sha256sum, a Windows runner's shell the other: the same digest.
+        # A Mac has shasum and no sha256sum, a Windows runner's shell the other: the same digest. Each read into its
+        # name first, its command's exit kept: within an echo's words a failing one went unseen.
         digest() { if command -v shasum > /dev/null; then shasum -a 256; else sha256sum; fi | cut -c1-16; }
         echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
         echo "bin=$([ "$RUNNER_OS" = Windows ] && echo Scripts || echo bin)" >> "$GITHUB_OUTPUT"
-        echo "apt=$(printf '%s' "$APT" | digest)" >> "$GITHUB_OUTPUT"
+        apt="$(printf '%s' "$APT" | digest)"
+        echo "apt=$apt" >> "$GITHUB_OUTPUT"
         if [ -n "$REQUIREMENTS" ]; then
-          echo "python=$(python -c 'import sys; print(sys.version.split()[0], sys.executable)' | digest)" >> "$GITHUB_OUTPUT"
-          echo "deps=$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml"} ${CONSTRAINTS:+"$CONSTRAINTS"} | digest)" >> "$GITHUB_OUTPUT"
+          python="$(python -c 'import sys; print(sys.version.split()[0], sys.executable)' | digest)"
+          deps="$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml"} ${CONSTRAINTS:+"$CONSTRAINTS"} | digest)"
+          echo "python=$python" >> "$GITHUB_OUTPUT"
+          echo "deps=$deps" >> "$GITHUB_OUTPUT"
         fi
 
     - if: inputs.tools == 'true'
@@ -116,7 +120,9 @@ runs:
         python -m venv ~/.ci-venv
         build=()
         if [ -n "$EDITABLE" ]; then
-          while IFS= read -r asked; do build+=("${asked%$'\r'}"); done < <(~/.ci-venv/$BIN/python -c "import sys, tomllib; print('\n'.join(tomllib.load(open(sys.argv[1], 'rb'))['build-system']['requires']))" "$EDITABLE/pyproject.toml")
+          # read first, its exit kept: a process substitution's is lost, and a venv made without them would be kept
+          asked="$(~/.ci-venv/$BIN/python -c "import sys, tomllib; print('\n'.join(tomllib.load(open(sys.argv[1], 'rb'))['build-system']['requires']))" "$EDITABLE/pyproject.toml")"
+          while IFS= read -r one; do build+=("${one%$'\r'}"); done <<< "$asked"
         fi
         ~/.ci-venv/$BIN/python -m pip install --retries 10 --timeout 60 -r "$REQUIREMENTS" ${CONSTRAINTS:+-c "$CONSTRAINTS"} "${build[@]}"
         # A Mac's newest numpy wheel is built on Accelerate; the robot's C calls numpy's own OpenBLAS.

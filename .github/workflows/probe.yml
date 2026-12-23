@@ -1,7 +1,9 @@
-# A fault only a runner shows, probed there: a suite run again and again, side by side, its reds counted and a red
-# run's tail kept. test_native's thermometers went red 1 to 9 % of runs on the N2 alone, a limb 16 s behind the wall
-# (native.send); found so in 96 runs a round, with its transport's slow moments (tools/cores/native_trace.py) where
-# `trace`. Asked by hand alone:
+# A fault only a runner shows, probed there: a suite run again and again, side by side, its reds counted. test_native's
+# thermometers went red 1 to 9 % of runs on the N2 alone, a limb 16 s behind the wall (native.send); found so in 96
+# runs a round, with its transport's slow moments (tools/cores/native_trace.py) where `trace`. Each run is the relay on
+# the suite alone, its output in the log as it comes, bounded by the suite's work on that kind of runner and ended
+# past it with every Python interpreter's stacks said (host/tools/dev/probed.py); one red run - red on a check,
+# crashed, cut or ended - fails its job, the rate in its notice. Asked by hand alone:
 #     gh workflow run probe.yml --ref BRANCH -f probe=test_native.py -f runner=ubuntu-24.04-arm
 name: probe
 
@@ -40,21 +42,37 @@ permissions:
   contents: read
 
 jobs:
+  # The probe laid by the standard library alone: a row a runner side by side, each run's bounds, and the job's minutes
+  # - the machine's start and those bounds (host/tools/dev/probed.py laid); an input that is no whole number of one or
+  # more refused here.
   side:
     runs-on: ubuntu-latest
     outputs:
-      by: ${{ steps.laid.outputs.by }}
+      rows: ${{ steps.laid.outputs.rows }}
+      warm: ${{ steps.laid.outputs.warm }}
+      cold: ${{ steps.laid.outputs.cold }}
+      minutes: ${{ steps.laid.outputs.minutes }}
     steps:
+      - uses: actions/checkout@v7
       - id: laid
-        run: echo "by=$(python3 -c 'import json; print(json.dumps(list(range(1, ${{ inputs.jobs }} + 1))))')" >> "$GITHUB_OUTPUT"
+        env:
+          RUNNER: ${{ inputs.runner }}
+          PROBE: ${{ inputs.probe }}
+          JOBS: ${{ inputs.jobs }}
+          RUNS: ${{ inputs.runs }}
+        run: python3 host/tools/dev/probed.py laid "$RUNNER" "$PROBE" "$JOBS" "$RUNS" >> "$GITHUB_OUTPUT"
 
+  # A job named by its system - Linux, *nix for macOS, Windows -, GitHub writing its row after: the machine, the suite and
+  # its place among those side by side. No matrix in the name: a job skipped shows it as written.
   probe:
+    name: ${{ startsWith(inputs.runner, 'ubuntu') && 'Linux' || startsWith(inputs.runner, 'macos') && '*nix' || startsWith(inputs.runner, 'windows') && 'Windows' || inputs.runner }}
     needs: side
     runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ fromJSON(needs.side.outputs.minutes) }}
     strategy:
       fail-fast: false
       matrix:
-        job: ${{ fromJSON(needs.side.outputs.by) }}
+        include: ${{ fromJSON(needs.side.outputs.rows) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -70,31 +88,54 @@ jobs:
           requirements: host/requirements.txt
           constraints: host/constraints.txt
           editable: host
-      # As the gate runs on each: on an x86-64 Linux numpy's AVX2 paths, and the robot's C for the widest the runner's
-      # processor runs (tools/dev/metal.py); `isa` another target. The runner's own words of itself: a Windows
-      # shell's uname tells its own program's.
+      # As the gate builds on each: the robot's C for the widest the runner's processor runs (tools/dev/metal.py), or
+      # `isa`'s target where the processor runs it - one of another processor refused here.
+      - id: held
+        shell: bash
+        working-directory: host
+        env:
+          ISA: ${{ inputs.isa }}
+        run: python tools/dev/metal.py $ISA >> "$GITHUB_OUTPUT"
+      - id: carried
+        shell: bash
+        working-directory: host
+        env:
+          COAXIAL_ISA: ${{ steps.held.outputs.isa }}
+        run: |
+          key="$(python tools/dev/carried.py key)"
+          echo "key=$key-${COAXIAL_ISA:-own}" >> "$GITHUB_OUTPUT"
+      # The robot's C and its CAD meshes as the gate's pushes to main kept them, by the gate's keys (tools/dev/carried.py):
+      # taken, and never kept from here - a probe measures the suite, not a compile.
+      - id: built
+        uses: actions/cache/restore@v6
+        with:
+          path: build/hosttest
+          key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
+          restore-keys: ${{ steps.carried.outputs.key }}-
+          enableCrossOsArchive: true
+      - id: meshes
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/compiled
+          key: meshes-${{ github.run_id }}
+          restore-keys: meshes-
+          enableCrossOsArchive: true
+      # The runs, on an x86-64 Linux numpy's AVX2 paths as the gate runs them: the first bounded cold where neither
+      # carried build was taken, a compiler's seconds left out of every bound (tools/dev/probed.py run).
       - shell: bash
         working-directory: host
         env:
           MUJOCO_GL: ${{ inputs.gl || (runner.os == 'Linux' && 'egl' || '') }}
+          NPY_DISABLE_CPU_FEATURES: ${{ runner.os == 'Linux' && runner.arch == 'X64' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}
+          COAXIAL_ISA: ${{ steps.held.outputs.isa }}
+          COAXIAL_NATIVE_TRACE: ${{ inputs.trace && format('{0}/native.jsonl', runner.temp) || '' }}
           FILE: ${{ inputs.probe }}
           RUNS: ${{ inputs.runs }}
-          ISA: ${{ inputs.isa }}
-          TRACE: ${{ inputs.trace }}
-        run: |
-          [ "$RUNNER_OS $RUNNER_ARCH" = "Linux X64" ] && export NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR"
-          held="$(python tools/dev/metal.py $ISA)" && export COAXIAL_ISA="${held#isa=}"
-          [ "$TRACE" = true ] && export COAXIAL_NATIVE_TRACE="$RUNNER_TEMP/native.jsonl"
-          suite="${FILE%%:*}"
-          reds=0
-          for k in $(seq 1 "$RUNS"); do
-            python tools/dev/run_tests.py --offline --measure --file "$FILE" > out.txt 2>&1 || true
-            grep -E "^${suite} |^  ${suite}:" out.txt || true
-            if ! grep -qE "^${suite} +[0-9]+ passed, 0 failed" out.txt; then
-              reds=$((reds + 1))
-              echo "--- run $k red: its tail"; tail -80 out.txt
-              [ -n "$COAXIAL_NATIVE_TRACE" ] && [ -f "$COAXIAL_NATIVE_TRACE" ] && { echo "--- its transport's slow moments"; tail -40 "$COAXIAL_NATIVE_TRACE"; }
-            fi
-            [ -n "$COAXIAL_NATIVE_TRACE" ] && rm -f "$COAXIAL_NATIVE_TRACE"
-          done
-          echo "::notice::${suite} on $RUNNER_OS $RUNNER_ARCH ($COAXIAL_ISA): $reds of $RUNS runs red"
+          WARM: ${{ needs.side.outputs.warm }}
+          COLD: ${{ needs.side.outputs.cold }}
+          KEY: ${{ steps.carried.outputs.key }}
+          BUILT: ${{ steps.built.outputs.cache-matched-key }}
+          MESHES: ${{ steps.meshes.outputs.cache-matched-key }}
+        run: >-
+          python -X utf8 tools/dev/probed.py run "$FILE" "$RUNS" "$WARM" "$COLD" --on "$RUNNER_OS $RUNNER_ARCH ($COAXIAL_ISA)"
+          --key "$KEY" --built "$BUILT" --meshes "$MESHES" --trace "$COAXIAL_NATIVE_TRACE"

@@ -1,15 +1,37 @@
-"""A relay's job's limit as the job is told it, and the watchdog that fires before it."""
+"""A relay's job's limit, its rule and as the job is told it, and the watchdog that fires before it.
+
+The rule is the standard library's alone: a job laying a probe's bounds before any environment reads it
+(tools/dev/probed.py)."""
 import faulthandler
 import os
 import time
 from typing import Callable
 
+from tools.dev.suites_named import LIVE_GYNOID, LIVE_MODEL
+
 #: A job out of time: its Python processes' stacks said this long before its tree is killed, s.
 SAY_S = 10.0
+#: s a suite runs at most: the live models' - a model's turns, the robot's loop's errands -, the rest's.
+LIVE_MOST_S, MOST_S = 1200, 300
+#: A job's limit over the seconds its suite is expected to take (`limited`): a renderer or a C compiler runs slower
+#: relative to machine_detector.work() than the host that recorded work.json (test_camera at 307.8 s on a 306.2 s
+#: limit, test_tick on ARM64).
+LIMIT_X = 1.5
 
 
 #: A relay's job's limit, s, in its environment; '' none (--measure).
 LIMIT = 'COAXIAL_JOB_S'
+
+
+def timeout(name: str) -> int:
+    """s a suite runs at most: LIVE_MOST_S the live models', MOST_S the rest."""
+    return LIVE_MOST_S if name in (LIVE_MODEL, LIVE_GYNOID) else MOST_S
+
+
+def limited(name: str, seconds: float) -> float:
+    """s a job of suite `name` runs at most where it is expected to take `seconds`: LIMIT_X times those, `timeout`'s
+    at least."""
+    return max(timeout(name), LIMIT_X * seconds)
 
 
 def left(seconds: float | Callable[[], float]) -> float | None:

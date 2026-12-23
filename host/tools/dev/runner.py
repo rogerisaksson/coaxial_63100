@@ -16,9 +16,10 @@ import time
 
 from tools.dev import counts, machine_detector, warned
 from tools.dev.focus import LEDGER, TALLY_RE, TOOK_RE, WORKER_GB, Job, last_words, relay
+from tools.dev.job_limit import limited, timeout
 from tools.dev.suites import ARITHMETIC, EMULATOR_GROUPS, OLLAMA, PORT, ROOT, SHARDED, STRUCTURES, alone, asked
 from tools.dev.suites_failed import FAILED_FIRST
-from tools.dev.suites_named import EMULATOR, LIVE_GYNOID, LIVE_MODEL, VIEWS_BUILT, VIEWS_CLOTHES, VIEWS_FRONT
+from tools.dev.suites_named import EMULATOR, LIVE_MODEL, VIEWS_BUILT, VIEWS_CLOTHES, VIEWS_FRONT
 
 #: A run's table, a row a shard; a shard's own, by its job's name.
 SUMMARY, SHARD_CSV = 'summary.csv', '%s.csv'
@@ -138,29 +139,15 @@ def _extra_for(name, args, tags, live_sections):
     return extra
 
 
-#: s a suite runs at most: the live models' - a model's turns, the robot's loop's errands -, the rest's.
-LIVE_MOST_S, MOST_S = 1200, 300
-
-
-def timeout(name):
-    """s a suite runs at most: LIVE_MOST_S the live models', MOST_S the rest."""
-    return LIVE_MOST_S if name in (LIVE_MODEL, LIVE_GYNOID) else MOST_S
-
-
-#: A job's limit over the seconds its suite is expected to take (`limit`).
-LIMIT_X = 1.5
-
-
 def limit(name, pace, took=None):
-    """s a job of suite `name` runs at most on a host of `pace`: LIMIT_X times what a run expects of the whole suite
-    (`took`, else `machine_detector.expected` of the tree's record and table at `pace`), `timeout`'s at least - a
-    shard's, a word's or an emulator group's the whole suite's: a renderer or a C compiler runs slower relative to
-    machine_detector.work() than the host that recorded work.json (test_camera at 307.8 s on a 306.2 s limit,
-    test_tick on ARM64), and an emulator's group past its fixed 480 s on a core shared three ways."""
+    """s a job of suite `name` runs at most on a host of `pace`: the relay's rule (`job_limit.limited`: LIMIT_X times,
+    `timeout`'s at least) of what a run expects of the whole suite (`took`, else `machine_detector.expected` of the
+    tree's record and table at `pace`) - a shard's, a word's or an emulator group's the whole suite's: an emulator's
+    group past its fixed 480 s on a core shared three ways."""
     if took is None:
         known = counts.load()
         took = machine_detector.expected(known.get('seconds') or {}, known.get('paces') or {}, pace, suites=(name,))
-    return max(timeout(name), LIMIT_X * took.get(name, 0.0))
+    return limited(name, took.get(name, 0.0))
 
 
 def _emulated_here():
