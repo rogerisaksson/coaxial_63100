@@ -18,6 +18,7 @@ glyph the cells the page counts for it, Braille drawn, the window filled, the ke
 the shell's screen and its scrollback as the page found them - and tells the frames a second xterm.js got.
 """
 import argparse
+import contextlib
 import os
 import sys
 import tempfile
@@ -191,8 +192,11 @@ def _held(term, fed, cells):
 
 def _stopped_look(term, fed, cells, pid):
     """(screen, held) as `_held` tells them, the page's process `pid` stopped meanwhile; None where it stopped in the
-    middle of a frame. A screen unlike its frame is looked at again once SETTLE_S more of it is shown."""
-    _stopped(pid, True)
+    middle of a frame, or is gone. A screen unlike its frame is looked at again once SETTLE_S more of it is shown."""
+    try:
+        _stopped(pid, True)
+    except OSError:                     # the page's process gone: its exit told by `judged`, no frame held
+        return None
     try:
         fed.quiet(QUIET_S)
         record = _record(cells)
@@ -204,7 +208,8 @@ def _stopped_look(term, fed, cells, pid):
             held = term.held(record[3], record[2])
         return term.seen(), held
     finally:
-        _stopped(pid, False)
+        with contextlib.suppress(OSError):
+            _stopped(pid, False)
 
 
 def _banded(term, words, seconds):
