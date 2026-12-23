@@ -5,8 +5,12 @@ import sys
 import threading
 import time
 
-#: The longest a pooled call, a forked child or a second caller is waited for, s: each is milliseconds where the
-#: pools are sound, and forever where one hangs.
+from tools.dev.job_limit import bounded
+
+#: The longest a pooled call, a forked child or a second caller is waited for, s by hand - in a relay's job what is
+#: left of its limit (`job_limit.bounded`): each is milliseconds where the pools are sound and the host idle - two
+#: callers' 400 passes each through the one stage thread hand the interpreter over some 800 times, the longer the more
+#: loaded the host -, and forever where one hangs.
 WAIT_S = 2.5
 #: How long a pass must stay blocked behind its rotor's held lock to count as held out, s.
 HELD_S = 0.05
@@ -45,7 +49,7 @@ def _forked(work):
             code = 0 if work() else 1
         finally:
             os._exit(code)
-    until = time.monotonic() + WAIT_S
+    until = time.monotonic() + bounded(WAIT_S)
     while time.monotonic() < until:
         done, status = os.waitpid(pid, os.WNOHANG)
         if done:
@@ -189,7 +193,7 @@ def _check_drives(report):
         thread = threading.Thread(target=_pass, daemon=True)
         thread.start()
         early = done.wait(HELD_S)
-    late = done.wait(WAIT_S)
+    late = done.wait(bounded(WAIT_S))
     report.check("drives_pass waits out a rotor's second thread that holds the rotor's lock",
                  not early and late, (early, late))
 
@@ -205,7 +209,8 @@ def _check_drives(report):
 
 def _two_callers(lib, stage, counts, passes, release=None):
     """Two threads' `passes` each on the one stage thread - where `release` is given, the second asking while the
-    first's stage is held, freed HELD_S on -: (whether both ended, each one's passes found apart)."""
+    first's stage is held, freed HELD_S on -: (whether both ended, each one's passes found apart, the s they were
+    waited for)."""
     apart, asked = [0, 0, 0], threading.Event()
     ended = [threading.Event(), threading.Event()]
 
@@ -220,14 +225,15 @@ def _two_callers(lib, stage, counts, passes, release=None):
         ended[k - 1].set()
 
     threading.Thread(target=_caller, args=(1,), daemon=True).start()
-    asked.wait(WAIT_S)
+    asked.wait(bounded(WAIT_S))
     threading.Thread(target=_caller, args=(2,), daemon=True).start()
     if release is not None:
         time.sleep(HELD_S)
         release.set()
-    until = time.monotonic() + WAIT_S
+    wait_s = bounded(WAIT_S)
+    until = time.monotonic() + wait_s
     both = all(e.wait(max(0.0, until - time.monotonic())) for e in ended)
-    return both, apart[1:]
+    return both, apart[1:], wait_s
 
 
 def _check_stage(report):
@@ -238,20 +244,22 @@ def _check_stage(report):
 
     def _stage(_model, data):
         if data == 1:
-            release.wait(WAIT_S)        # the first caller's: held until the second has asked, then never again
+            release.wait(bounded(WAIT_S))   # the first caller's: held until the second has asked, then never again
         counts[data] += 1
 
     held = _STAGE(_stage)
     stage = ctypes.cast(held, ctypes.c_void_p).value
-    both, apart = _two_callers(lib, stage, counts, 1, release)
+    both, apart, wait_s = _two_callers(lib, stage, counts, 1, release)
     report.check("a second caller asking while the first's stage runs: both stages run, each joined by its caller",
-                 both and apart == [0, 0] and counts[1:3] == [1, 1], (both, apart, counts[1:3]))
+                 both and apart == [0, 0] and counts[1:3] == [1, 1],
+                 ('both ended %s, waited for %.0f s at the most' % (both, wait_s), apart, counts[1:3]))
     release.set()
     if not both:
         return                          # a caller hung on the stage: nothing more may be asked of it
-    both, apart = _two_callers(lib, stage, counts, PASSES)
+    both, apart, wait_s = _two_callers(lib, stage, counts, PASSES)
     report.check("two threads' stages on the one stage thread each run once and are joined by their own caller",
-                 both and apart == [0, 0] and counts[1:3] == [PASSES + 1, PASSES + 1], (both, apart, counts[1:3]))
+                 both and apart == [0, 0] and counts[1:3] == [PASSES + 1, PASSES + 1],
+                 ('both ended %s, waited for %.0f s at the most' % (both, wait_s), apart, counts[1:3]))
     if not both:
         return
 
