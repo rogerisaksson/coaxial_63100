@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""The terminal's install page: a box in the front page's middle offers INSTALL; setup seen as it runs.
+"""The install page: a box in the front page's middle offers INSTALL or UPDATE; setup seen as it runs.
 
-    ./system_terminal.sh   .\\system_terminal.ps1        # opens it on a machine with nothing laid
+    ./system_terminal.sh   .\\system_terminal.ps1        # opens it where COAXIAL_LAID is unsaid (tools/dev/shell.py)
     ./setup.sh --page      .\\setup.ps1 -Page            # opens it
 
-INSTALL runs this system's setup - setup.sh or setup.ps1, for what the terminal runs on: the packages, the compiler and
-the C cores, the firmware's toolchain and its images, Renode - and the box opens into what it lays (tools/setup/
-pictures.py): all that is laid now, side by side, each a row with its bar, its time and its program's last words; the
-whole list under its heads; all of it kept in LOG. Setup whole, the terminal opens; else what is left is said, to be
-tried again or passed by. Standard library alone, on the python the machine has or the one the shells fetched before
-this, under a panel in the box's place (--go: the yes given there, the first frame drawn over it).
+First setup's own interpreter is asked what is laid (tools/setup/current.py, `looked`). A machine setup never laid is
+offered INSTALL. On one setup laid before, nothing behind its checkout opens the terminal unasked, the record kept
+anew; else the box names what is behind and offers UPDATE - Enter's pick - beside the terminal as it is, or QUIT where
+the terminal does not open so. A module installed here that fails to import as the terminal opens is named and asked
+of the same way (`failed`). With no one there the page asks nothing: a line says what to run.
+
+INSTALL and UPDATE run this system's setup - setup.sh or setup.ps1, for what the terminal runs on: the packages, the
+compiler and the C cores, the firmware's toolchain and its images, Renode - and the box opens into what it lays
+(tools/setup/pictures.py): all that is laid now, side by side, each a row with its bar, its time and its program's last
+words; the whole list under its heads; all of it kept in LOG. Setup whole, the terminal opens; else what is left is
+said, to be tried again or passed by. Standard library alone, on the python the machine has or the one the shells
+fetched before this, under a panel in the box's place (--go: the yes given there, the first frame drawn over it).
 """
 import argparse
 import json
@@ -21,8 +27,8 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from tools import REPO  # noqa: E402 - the standard library's alone, as this runs before .venv
-from tools.setup import pictures, ran, rolling, said, system  # noqa: E402
+from tools import HOST, REPO  # noqa: E402 - the standard library's alone, as this runs before .venv
+from tools.setup import pictures, ran, rolling, said, system, tasks  # noqa: E402
 from tools.setup.console import WINDOWS, Screen, Sheet, interactive, size  # noqa: E402
 
 #: The front page's entries, kept (tools/setup/front.py writes them); setup's words, all of them.
@@ -35,15 +41,21 @@ SETUPS = {
 }
 #: What keeps setup's programs from colours and their words from waiting.
 PLAINLY = {'PYTHONUTF8': '1', 'PYTHONUNBUFFERED': '1', 'NO_COLOR': '1'}
-#: What the page says by hand where no one is there.
-BY_HAND = 'nothing laid here yet: run %s' % ('.\\setup.ps1' if WINDOWS else './setup.sh')
+#: What a person runs by hand; what the page says where no one is there: nothing laid, or what is behind.
+RUN = '.\\setup.ps1' if WINDOWS else './setup.sh'
+BY_HAND, BEHIND = 'nothing laid here yet: run ' + RUN, 'setup is behind this checkout: %s - run ' + RUN
+#: What setup's interpreter runs to say what is laid, and how long it may take, s.
+LOOK, LOOK_S = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'current.py'), 120
+#: Said to the terminal opened again once setup laid what did not import: what fails again is told, not asked again.
+LAID_AGAIN = 'COAXIAL_SET_UP_AGAIN'
 #: A frame while setup runs and while the page waits for a key, s; how long a finished setup is shown before the
 #: terminal opens, s.
 FRAME_S, IDLE_S, SHOWN_S = 0.05, 0.25, 2.5
 #: The page's answers: the terminal may open, or it was left.
 OPENED, QUIT = 0, 1
-#: The band's words while setup runs; the foot's keys while it does, and where it left something.
-SETTING_UP = 'SETTING UP'
+#: The band's words while setup runs, and where setup laid this machine before its checkout moved; the foot's keys
+#: while it runs, and where it left something.
+SETTING_UP, BEHIND_NOTE = 'SETTING UP', 'SETUP BEHIND THIS CHECKOUT'
 LIST, AGAIN = ('UP DOWN', 'THE LIST'), (('R', 'AGAIN'), ('ENTER', 'THE TERMINAL AS IT IS'), ('UP DOWN', 'THE LIST'), ('Q', 'EXIT'))
 
 
@@ -107,22 +119,61 @@ def _sheet():
     return Sheet(cols, rows - 1)
 
 
-def asked(screen, listed):
-    """INSTALL or QUIT, asked in the box till one is chosen: whether to install."""
-    picked = 0
+def looked():
+    """(whether setup laid this machine before, whether the terminal opens as it is, what is behind, a line each) as
+    setup's own interpreter says it (tools/setup/current.py), the record kept there where nothing is; nothing set up
+    where that interpreter is not there yet."""
+    python = tasks.interpreter()
+    if not os.access(python, os.X_OK):
+        return False, False, []
+    try:
+        code, words = ran.asked([python, '-X', 'utf8', LOOK], cwd=REPO, timeout=LOOK_S)
+    except subprocess.TimeoutExpired:
+        return True, False, ['%s said nothing of what is laid in %d s' % (python, LOOK_S)]
+    try:
+        told = json.loads(ran.last(words)) if code == 0 else None
+    except ValueError:
+        told = None
+    if not isinstance(told, dict):
+        return True, False, ['%s does not say what is laid: %s' % (python, ran.last(words) or 'exit %d' % code)]
+    return bool(told.get('set_up')), bool(told.get('runs')), [str(line) for line in told.get('behind', [])]
+
+
+def _foot(update, runs):
+    """The keys at the box's foot: INSTALL's, or UPDATE's - LATER among them where the terminal `runs` as it is."""
+    if not update:
+        return ('I', 'INSTALL'), ('Q', 'EXIT')
+    return ('U', 'UPDATE'), *((('L', 'LATER'),) if runs else ()), ('Q', 'EXIT')
+
+
+def _chosen(key, picked, update, second):
+    """What `key` chooses in the box, the choice `picked` lit and `second` the one under it: 'lay', 'later' or 'quit';
+    None where the key chooses nothing."""
+    if key == 'enter':
+        return second if picked else 'lay'
+    if key == ('u' if update else 'i'):
+        return 'lay'
+    if key == 'l' and second == 'later':
+        return 'later'
+    return 'quit' if key in ('q', 'escape', 'stop') else None
+
+
+def asked(screen, listed, lines=None, runs=True):
+    """What is chosen in the box, asked till one is: 'lay' - INSTALL, or UPDATE over `lines` of what is behind -,
+    'later' - the terminal as it is, where it `runs` -, or 'quit'."""
+    picked, update = 0, lines is not None
+    second = 'later' if update and runs else 'quit'
     while True:
         sheet = _sheet()
-        pictures.backdrop(sheet, listed, 'NOTHING LAID HERE YET', ('UP DOWN', 'NAVIGATE'), ('ENTER', 'SELECT'),
-                          ('I', 'INSTALL'), ('Q', 'EXIT'))
-        pictures.offered(sheet, picked)
+        pictures.backdrop(sheet, listed, BEHIND_NOTE if update else 'NOTHING LAID HERE YET', ('UP DOWN', 'NAVIGATE'),
+                          ('ENTER', 'SELECT'), *_foot(update, runs))
+        pictures.offered(sheet, picked, lines, runs)
         screen.draw(sheet)
         for key in screen.keys(IDLE_S):
-            if key in ('up', 'down'):
-                picked = 1 - picked
-            elif key == 'i' or (key == 'enter' and picked == 0):
-                return True
-            elif key in ('q', 'escape', 'stop', 'enter'):
-                return False
+            chosen = None if key in ('up', 'down') else _chosen(key, picked, update, second)
+            if chosen:
+                return chosen
+            picked = 1 - picked if key in ('up', 'down') else picked
 
 
 def _scrolled(back, key, step, most):
@@ -189,27 +240,55 @@ def told(screen, listed, code, roll, began):
     return 'open'
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n', 1)[0])
-    parser.add_argument('--go', action='store_true', help='INSTALL already chosen, on the picture setup showed')
-    args = parser.parse_args(argv)
-    if not interactive():
-        print(BY_HAND, file=sys.stderr)
-        return QUIT
-    listed, go = entries(), args.go
+def paged(listed, go, lines=None, runs=True):
+    """The page on the terminal, the box asked till setup is laid whole or passed by - INSTALL, or UPDATE over `lines`
+    of what is behind - and not asked where `go`: whether the terminal opens."""
     with Screen(cleared=not go) as screen:
-        while go or asked(screen, listed):
+        while True:
+            answer = 'lay' if go else asked(screen, listed, lines, runs)
             go = False
+            if answer != 'lay':
+                return OPENED if answer == 'later' else QUIT
             if not allowed(screen):
                 continue
             code, roll, began = installed(screen, listed)
             answer = 'quit' if code is None else told(screen, listed, code, roll, began)
-            if answer == 'open':
-                return OPENED
-            if answer == 'quit':
-                return QUIT
+            if answer != 'again':
+                return OPENED if answer == 'open' else QUIT
             go = True
-    return QUIT
+
+
+def failed(told, argv):
+    """The terminal's answer where a module installed here stopped its imports, `told` what it is and why: UPDATE asked
+    over it and the terminal on `argv` opened anew once setup ended - its exit code; told by hand and QUIT where the
+    terminal opened anew fails so again, or the update is passed by."""
+    if os.environ.get(LAID_AGAIN):
+        print('%s - run %s' % (told, RUN), file=sys.stderr)
+        return QUIT
+    if main(['--failed', told]) != OPENED:
+        return QUIT
+    with subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'terminal', *argv], cwd=HOST,
+                          env=dict(os.environ, **{LAID_AGAIN: '1'})) as run:
+        while True:
+            try:
+                return run.wait()
+            except KeyboardInterrupt:                   # the terminal's own to answer, as it holds the keyboard
+                continue
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n', 1)[0])
+    parser.add_argument('--go', action='store_true', help='INSTALL already chosen, on the picture setup showed')
+    parser.add_argument('--failed', action='append', default=[],
+                        help='a module the terminal found not to import, and why: UPDATE asked over it, nothing looked at')
+    args = parser.parse_args(argv)
+    set_up, runs, lines = (True, False, args.failed) if args.failed else (False, False, []) if args.go else looked()
+    if set_up and not lines:
+        return OPENED
+    if not interactive():
+        print(BEHIND % '; '.join(lines) if set_up else BY_HAND, file=sys.stderr)
+        return OPENED if set_up and runs else QUIT
+    return paged(entries(), args.go, lines if set_up else None, runs)
 
 
 if __name__ == '__main__':

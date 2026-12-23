@@ -5,8 +5,9 @@ What only a new machine shows - the installers themselves, from nothing to the f
 (.github/workflows/setup.yml, tools/dev/fresh.py). Here: the lines both setups write read back as they were said; every
 package, set and system a setup serves named where it is laid; a checkout's hooks and a PATH put right on copies of
 them; its tasks run side by side on programs of words (setup_tasks_kit); the python a bare machine is fetched
-(setup_fetch_kit); the install page on a terminal of its own, to a setup's every end (setup_page_kit); and what warms a
-new machine, side by side, its drawing kept by what it read (setup_warm_kit).
+(setup_fetch_kit); the install page on a terminal of its own, to a setup's every end, and its UPDATE where setup laid
+the machine before (setup_page_kit); what setup laid held to the checkout, and a module that does not import named
+(setup_current_kit); and what warms a new machine, side by side, its drawing kept by what it read (setup_warm_kit).
 """
 import io
 import os
@@ -16,6 +17,10 @@ import sys
 import tempfile
 from contextlib import redirect_stdout
 
+from setup_current_kit import (test_a_module_that_does_not_import_is_named,
+                               test_setup_lays_anew_a_module_that_does_not_import, test_the_bundles_look_at_their_pins,
+                               test_the_look_says_what_is_behind, test_the_record_holds_what_setup_laid,
+                               test_the_terminal_names_a_module_that_does_not_import)
 from setup_fetch_kit import (test_a_python_is_fetched_under_the_shells_own_panel, test_a_server_windows_has_not_met_is_asked_by_windows_first,
                              test_the_python_setup_fetches_is_one_ci_runs)
 from setup_guest_kit import (test_a_guest_is_a_row_whole, test_a_guest_s_words_follow_its_row, test_a_licence_is_read_from_the_guest,
@@ -23,8 +28,9 @@ from setup_guest_kit import (test_a_guest_is_a_row_whole, test_a_guest_s_words_f
                              test_each_system_is_driven_its_own_way, test_the_desk_books_a_guest_and_runs_it_as_a_runner_does,
                              test_what_is_fetched_is_held_to_its_sum)
 from setup_page_kit import (test_no_one_there_is_told_what_to_run, test_programs_say_how_far_they_are,
-                            test_the_box_stands_in_the_middle, test_the_list_rolls_as_setup_says_it,
-                            test_the_page_answers_as_a_person_types, test_the_page_s_own_pictures,
+                            test_the_box_names_what_is_behind, test_the_box_stands_in_the_middle,
+                            test_the_list_rolls_as_setup_says_it, test_the_page_answers_as_a_person_types,
+                            test_the_page_asks_to_update_as_a_person_types, test_the_page_s_own_pictures,
                             test_what_runs_at_once_is_seen_at_once)
 from setup_tasks_kit import (test_every_task_has_one_who_runs_it, test_one_source_that_does_not_answer_stops_nothing,
                              test_the_engine_s_commands_are_told_as_they_failed,
@@ -37,7 +43,7 @@ from setup_warm_kit import (test_a_drawing_is_kept_by_what_it_read, test_a_drawi
 from test_modbus_core import Report
 from tools import HOST, REPO
 from tools.dev import depends, fresh_machines, pythons, shell
-from tools.setup import engine_memory, packages, physics, renode, said, shared, shells, system
+from tools.setup import current, engine_memory, packages, physics, renode, said, shared, shells, system
 
 
 def test_a_report_s_lines_are_read_as_they_were_said(report):
@@ -202,18 +208,18 @@ def test_the_engine_s_machine_holds_the_batons_and_no_more(report):
 
 def test_the_launcher_knows_a_machine_with_nothing_laid(report):
     """`shell.laid` said to the launcher (COAXIAL_LAID): yes where all the terminal runs on is here, else its page."""
-    report.check('here, where the suite runs, all of it is laid', shell.laid())
-    kept, shell.NEEDS = shell.NEEDS, shell.NEEDS + ('no_module_of_that_name',)
+    report.check('here, where the suite runs, all the terminal runs on is', current.lacks() == [], current.lacks())
+    kept, current.NEEDS = current.NEEDS, current.NEEDS + ('no_module_of_that_name',)
     try:
         told = [shell.said(dialect, True).splitlines()[0] for dialect in ('sh', 'pwsh')]
     finally:
-        shell.NEEDS = kept
+        current.NEEDS = kept
     report.check('one module short it is not, and neither shell is told so', told == [
         'unset COAXIAL_LAID', "$env:COAXIAL_LAID = ''"], told)
     with open(os.path.join(HOST, 'requirements.txt'), encoding='utf-8') as f:
         asks = f.read().lower()
     named = {'yaml': 'pyyaml', 'serial': 'pyserial', 'PIL': 'pillow'}
-    report.check('every module it looks for is a requirement', all(named.get(n, n) in asks for n in shell.NEEDS))
+    report.check('every module it looks for is a requirement', all(named.get(n, n) in asks for n in current.NEEDS))
     report.check("setup's python range is CI's", [depends.met('%d.%d' % v, '>=3.12') for v in pythons.gate()] == [True] * 2)
 
 
@@ -282,14 +288,19 @@ ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_r
           test_what_both_setups_lay_is_named_once, test_a_checkout_s_hooks_find_the_python_setup_laid,
           test_the_python_a_new_shell_finds, test_only_an_alias_is_turned_off,
           test_the_engine_s_machine_holds_the_batons_and_no_more, test_the_engine_s_commands_are_told_as_they_failed,
-          test_the_launcher_knows_a_machine_with_nothing_laid,
+          test_the_launcher_knows_a_machine_with_nothing_laid, test_the_record_holds_what_setup_laid,
+          test_the_look_says_what_is_behind, test_the_bundles_look_at_their_pins,
+          test_a_module_that_does_not_import_is_named, test_the_terminal_names_a_module_that_does_not_import,
+          test_setup_lays_anew_a_module_that_does_not_import,
           test_tasks_run_side_by_side_and_in_their_order, test_one_task_s_fault_is_its_own,
           test_one_source_that_does_not_answer_stops_nothing,
           test_every_task_has_one_who_runs_it, test_what_a_task_laid_is_on_the_next_one_s_path, test_the_list_rolls_as_setup_says_it, test_programs_say_how_far_they_are,
-          test_the_page_s_own_pictures, test_the_box_stands_in_the_middle, test_what_runs_at_once_is_seen_at_once,
+          test_the_page_s_own_pictures, test_the_box_stands_in_the_middle, test_the_box_names_what_is_behind,
+          test_what_runs_at_once_is_seen_at_once,
           test_the_python_setup_fetches_is_one_ci_runs, test_a_python_is_fetched_under_the_shells_own_panel,
           test_a_server_windows_has_not_met_is_asked_by_windows_first,
-          test_the_page_answers_as_a_person_types, test_no_one_there_is_told_what_to_run,
+          test_the_page_answers_as_a_person_types, test_the_page_asks_to_update_as_a_person_types,
+          test_no_one_there_is_told_what_to_run,
           test_a_run_of_new_machines_takes_those_asked,
           test_a_guest_is_a_row_whole, test_a_guest_s_words_follow_its_row, test_a_key_is_given_as_the_firmware_starts_a_disc,
           test_an_installer_is_answered_whole, test_a_licence_is_read_from_the_guest,

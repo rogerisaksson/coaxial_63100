@@ -21,22 +21,24 @@ Changing the tree: section 7. The insides: sections 8 and 9.
 
 ## 1 Start here: no board needed
 
-Everything here runs on this machine alone. On a new one the terminal offers
-INSTALL itself (`system_terminal.cmd`, `.sh`); or by hand:
+Everything here runs on this machine alone. From a clone, start the terminal
+and answer the one question it asks:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1   # pull, check, install, build, emulate, papers
-. .\env.ps1                                           # each shell: PATH + aliases
-.\system_terminal.ps1                                 # terminal front page
+.\system_terminal.cmd      # Windows; .\system_terminal.ps1 where scripts may run
 ```
-
-On Linux or macOS:
 
 ```bash
-./setup.sh                  # check, install (apt, dnf, pacman, Homebrew), .venv, the C cores
-source ./env.sh             # each shell: the environment active
-./system_terminal.sh        # terminal front page
+./system_terminal.sh       # Linux, macOS, FreeBSD
 ```
+
+On a new machine the question is INSTALL: Enter lays what the terminal runs
+on and opens the front page. After a pull that moves what setup laid - the
+lock, the toolchain's pins, another Python - or where a module fails to
+import, the question is UPDATE, what is behind named: Enter lays it again, L
+opens the terminal as it is. With no one there, as in a job, nothing waits: a
+line says what to run. Setup by hand, and how the launcher knows what is
+behind: [docs/architecture/views.md](docs/architecture/views.md).
 
 **Platforms.** Setup goes from a clone to the front page, green, on Linux
 x86-64 and arm64, macOS arm64 and x86-64, Windows x86-64 and arm64 (the
@@ -68,11 +70,8 @@ with Coaxial63100(execution_mode=SIMULATED) as device:   # no board, no cable
 <details><summary>What setup does and needs</summary>
 
 `setup.ps1` runs the stages below, each dependency checked before any is
-fetched; `-Check` only reports. `setup.sh` does the same on Linux and macOS:
-`--check`, `--yes`; `--firmware`, `--containers`, `--ollama`, `--warm` add an
-area each, `--all` all. `./system_terminal.sh` holds a key as held in a
-terminal speaking the kitty keyboard protocol (VS Code's, kitty, WezTerm,
-foot, iTerm2, Ghostty).
+fetched; `setup.sh` the same on Linux, macOS and FreeBSD. Their options, and
+the terminals that hold a key as held: the document named above.
 
 <!-- setup -->
 

@@ -1,21 +1,26 @@
 """The Python packages a new machine takes, as the lock pins them; host itself; the kernel.
 
 Asked of this interpreter's own metadata (tools/dev/depends.py) and laid by the recipe CI's environment is laid by
-(tools/dev/environment.py), on the python that runs this: .venv's on Linux and macOS, the user's on Windows.
+(tools/dev/environment.py), on the python that runs this: .venv's on Linux and macOS, the user's on Windows. A module
+the terminal imports is asked to import too, in a python apart: a distribution whose files went from under its
+metadata stands to pip's look, and is laid anew.
 """
 import fnmatch
 import glob
 import importlib
 import importlib.metadata as metadata
 import importlib.util
+import json
 import os
 import shutil
+import sys
 import tomllib
 
 from tools import HOST
 from tools.dev import depends
 from tools.dev.environment import LOCK, PYPROJECT, REQUIREMENTS, lock
 from tools.setup import opengl, ran, said
+from tools.setup.current import NEEDS
 
 #: The recipe both setups lay by; host/ as its distribution is named.
 LAID, OWN = os.path.join('tools', 'dev', 'environment.py'), 'coaxial63100'
@@ -34,6 +39,14 @@ WORDS = tuple(word for _file, word, _what in SETS if word)
 CARD, DRIVER = 'requirements-gpu.txt', 'nvidia-smi'
 #: The notebooks' kernel, registered on this python (host/tools/notebooks/make_notebooks.py).
 KERNEL = ('-m', 'tools.notebooks.make_notebooks', '--kernel')
+#: A python asked to import each module named after the script, saying of one that does not its name and why, a JSON
+#: line each - apart, as a module half imported stays so in the python that tried it.
+IMPORTS = ('import importlib, json, sys\n'
+           'for name in sys.argv[1:]:\n'
+           '    try:\n'
+           '        importlib.import_module(name)\n'
+           '    except Exception as fault:\n'
+           '        print(json.dumps([name, str(fault) or type(fault).__name__]))\n')
 
 
 def _pip(file):
@@ -48,20 +61,44 @@ def _lacks(file, pinned=False):
     return ','.join(depends.unpinned(path, lock()) if pinned else depends.absent(path))
 
 
+def broken(names=NEEDS):
+    """{distribution: why} of the modules `names` - the terminal's - found here that do not import, asked of a python
+    apart: a distribution whose files went from under its metadata."""
+    found = [name for name in names if importlib.util.find_spec(name) is not None]
+    words = ran.asked([sys.executable, '-X', 'utf8', '-c', IMPORTS, *found], cwd=HOST)[1] if found else ''
+    made, told = metadata.packages_distributions(), {}
+    for line in words.splitlines():
+        try:
+            name, why = json.loads(line)
+        except (ValueError, TypeError):                 # a module's own words as it imports
+            continue
+        for dist in made.get(name, [name]):
+            told[dist] = '%s does not import: %s' % (name, why)
+    return told
+
+
+def _again(names):
+    """The command that lays the distributions `names` anew by hand, as a report says it."""
+    return 'python -m pip install --force-reinstall --no-deps -c host/%s %s' % (LOCK, ' '.join(names))
+
+
 def requirements(report):
-    """host/requirements.txt at the lock's versions: whether all of it is here, laid where it was not."""
-    lacks = _lacks(REQUIREMENTS, pinned=True)
-    if not lacks:
+    """host/requirements.txt at the lock's versions, each module the terminal imports importing (`broken`): whether all
+    of it is here, laid where it was not - a distribution whose module does not import laid anew."""
+    lacks, broke = _lacks(REQUIREMENTS, pinned=True), broken()
+    if not lacks and not broke:
         report.row(said.OK, 'requirements', 'all present')
         return True
-    report.row(said.MISSING, 'requirements', lacks)
+    report.row(said.MISSING, 'requirements', ', '.join([lacks] * bool(lacks) + list(broke.values())))
+    asked = [_pip(REQUIREMENTS)] * bool(lacks) + [_again(broke)] * bool(broke)
     if report.check:
-        report.left(_pip(REQUIREMENTS))
+        for what in asked:
+            report.left(what)
         return False
-    code = ran.shown(LAID, 'install')
+    code = (ran.shown(LAID, 'install') if lacks else 0) or (ran.shown(LAID, 'again', *broke) if broke else 0)
     if code:
         report.row(said.FAILED, 'requirements', 'pip exit %d' % code)
-        report.left('%s failed - read the output above' % _pip(REQUIREMENTS))
+        report.left('%s failed - read the output above' % ' and '.join(asked))
         return False
     report.row(said.DONE, 'requirements', 'installed')
     return True

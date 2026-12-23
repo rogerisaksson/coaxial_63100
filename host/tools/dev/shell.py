@@ -23,7 +23,8 @@ import sys
 HERE = os.path.abspath(__file__)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))   # run by its path, host/ unknown
 from tools import REPO as ROOT  # noqa: E402
-from tools.dev import jobs, pythons  # noqa: E402
+from tools.dev import jobs  # noqa: E402
+from tools.setup import current  # noqa: E402
 WINDOWS = os.name == 'nt'
 #: The script that installs what is missing here.
 SETUP = 'setup.ps1' if WINDOWS else './setup.sh'
@@ -39,9 +40,9 @@ HOMEBREW = ('/opt/homebrew/bin', '/usr/local/bin')
 PORTED = '/usr/local/gcc-arm-embedded-*/bin'
 #: The build helpers a cube-cmake leaves running, and the java a headless CubeMX parks.
 HELPERS, PARKED = ('cube', 'cube-cmsis-scanner'), ('java',)
-#: Said where all the terminal runs on is here, else unsaid: system_terminal.* opens its install page then. The modules
-#: it imports, each by the name of its package.
-LAID, NEEDS = 'COAXIAL_LAID', ('numpy', 'rich', 'mujoco', 'scipy', 'yaml', 'serial', 'PIL', 'psutil', 'matplotlib', 'wgpu')
+#: Said where all the terminal runs on is here as setup laid it last (`laid`), else unsaid: system_terminal.* opens
+#: setup's page then, which installs on a machine with nothing laid and asks to update one behind its checkout.
+LAID = 'COAXIAL_LAID'
 #: The firmware's: its presets, what a configured build holds, CubeMX's project and the image, named as it.
 PRESETS, CONFIGURED = 'CMakePresets.json', 'CMakeCache.txt'
 #: The bundles' versions cube-cmake builds with, the STM32 extension's store: the ones laid on PATH, not the newest.
@@ -151,16 +152,9 @@ def wanted():
 
 
 def laid():
-    """Whether all the terminal runs on is here: a python CI runs, the modules it imports, and the host's C cores built
-    once or a compiler to build them by."""
-    import importlib.util
-    runs = pythons.gate()
-    if not runs or not runs[0] <= sys.version_info[:2] <= runs[-1]:
-        return False
-    if any(importlib.util.find_spec(name) is None for name in NEEDS):
-        return False
-    built = glob.glob(os.path.join(ROOT, 'build', 'hosttest', 'stand_*'))
-    return bool(built) or any(shutil.which(cc) for cc in ('gcc', 'clang', 'cc'))
+    """Whether all the terminal runs on is here (`current.lacks`: a python CI runs, the modules the terminal imports,
+    the host's C cores built once or a compiler to build them by) as setup laid it last (`current.held`)."""
+    return not current.lacks() and current.held()
 
 
 def said(dialect, quiet):

@@ -107,3 +107,45 @@ tools/render/       the renderer held to the exporter (demo, oracle,
   `thermal_observer.ps1`; `system_terminal.ps1` and `.sh` the terminal.
 - Suites: `test_render.py` the 3D engine stage by stage; the pages' in
   `VIEWS` (`tools/dev/suites_views.py`).
+- Setup from the launcher: `system_terminal.ps1` (`.cmd` where PowerShell
+  runs no script yet) and `system_terminal.sh` take in `env.ps1` or
+  `env.sh`, whose `tools/dev/shell.py` says `COAXIAL_LAID` where all the
+  terminal runs on is here and the record of what setup laid holds setup's
+  inputs as they stand (`tools/setup/current.py`, a millisecond): the
+  Python's tag, the lock and its recipe (`host/constraints.txt`,
+  `host/requirements.txt`, `host/pyproject.toml`,
+  `host/tools/dev/environment.py`), the bundles' pins
+  (`.settings/bundles-lock.store.json`) and MuJoCo's own build
+  (`host/tools/setup/physics.py`). A whole setup keeps the record in
+  `.cache/setup/laid.json`. Unsaid, the launcher opens setup's page
+  (`setup.ps1 -Page`, `setup.sh --page`, `tools/setup/page.py`), which asks
+  setup's interpreter what is behind: a machine setup never laid is offered
+  INSTALL; with nothing behind the record is kept anew and the terminal
+  opens unasked; else UPDATE names what is behind - a distribution off the
+  lock, host's own install, a bundle off its pin -, Enter's pick, beside the
+  terminal as it is. A module installed here that fails to import as the
+  terminal opens is named with why, and the same question follows
+  (`terminal/__main__.py`): setup's packages step asks each module the
+  terminal imports in a python apart and lays anew, at the lock's version, a
+  distribution whose module does not - pip's look reads its metadata, not its
+  files (`tools/setup/packages.py` broken). With no one there a line says
+  what is behind and what to run, and the terminal opens where it does as it
+  is. The host's C cores are no input: each library is kept by its sources'
+  bytes, and the boot screen builds one that is not current.
+- Setup by hand, below: `setup.ps1 -Check` only reports; `setup.sh --check`
+  the same, `--yes` asks nothing, `--firmware`, `--containers`, `--ollama`
+  and `--warm` add an area each, `--all` all. `./system_terminal.sh` holds a
+  key as held in a terminal speaking the kitty keyboard protocol (VS Code's,
+  kitty, WezTerm, foot, iTerm2, Ghostty).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1   # pull, check, install, build, emulate, papers
+. .\env.ps1                                           # each shell: PATH + aliases
+.\system_terminal.ps1                                 # terminal front page
+```
+
+```bash
+./setup.sh                  # check, install (apt, dnf, pacman, Homebrew), .venv, the C cores
+source ./env.sh             # each shell: the environment active
+./system_terminal.sh        # terminal front page
+```

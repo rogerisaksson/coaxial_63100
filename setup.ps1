@@ -207,6 +207,8 @@ if ($Check) {
     if ($Tests -and -not $NoBuild) { Test-Gate }
 }
 Test-Setup
+# Whole: what setup laid kept as its inputs stand, so the launcher asks nothing till one moves.
+if ((-not $Check) -and ($script:Todo.Count -eq 0)) { Invoke-Shared @('kept') }
 Write-Summary
 
 exit $(if ($script:Todo.Count -gt 0) { 1 } else { 0 })

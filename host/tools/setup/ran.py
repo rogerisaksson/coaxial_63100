@@ -7,7 +7,7 @@ import sys
 import threading
 
 from tools import HOST, REPO
-from tools.dev import census, jobs
+from tools.dev import jobs
 
 #: The folder setup keeps its own files in, out of git: the install page's log, the python setup laid into.
 KEPT = os.path.join(REPO, '.cache', 'setup')
@@ -62,6 +62,7 @@ def stopped(run):
         if sys.platform == 'win32':
             subprocess.run(['taskkill', '/F', '/T', '/PID', str(run.pid)], capture_output=True, check=False)
         else:
+            from tools.dev import census                # here, not at the top: each shell's check imports this file
             for pid in census.Snapshot().tree([run.pid]):
                 with contextlib.suppress(OSError):      # ended by itself, or an administrator's
                     os.kill(pid, signal.SIGTERM)

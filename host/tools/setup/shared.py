@@ -187,6 +187,13 @@ def path(report, _args):
     shells.laid(report)
 
 
+def kept(report, _args):
+    """What setup laid kept as its inputs stand (tools/setup/current.py): the launcher asks nothing till one moves."""
+    from tools.setup import current
+    report.head('record')
+    report.row(said.DONE, 'what setup laid', os.path.relpath(current.keep(), REPO).replace(os.sep, '/'))
+
+
 def language(report, args):
     """The robot's language model on this machine's own daemon (tools/setup/model.py)."""
     from tools.setup import model
@@ -199,7 +206,8 @@ def language(report, args):
 #: The steps by name, in the order setup runs them.
 STEPS = {'hooks': hooks, 'path': path, 'packages': lambda report, args: packages.laid(report, args.words),
          'emulator': lambda report, _args: renode.laid(report), 'model': language, 'containers': engine, 'cores': cores,
-         'meshes': meshes, 'firmware': firmware, 'emulated': emulated, 'notebooks': notebooks, 'suite': suite}
+         'meshes': meshes, 'firmware': firmware, 'emulated': emulated, 'notebooks': notebooks, 'suite': suite,
+         'kept': kept}
 
 
 def main(argv=None):

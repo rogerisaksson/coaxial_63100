@@ -344,6 +344,8 @@ def main(argv=None):
     if not args.check and (not names or _approved(report, args.yes)):
         report = said.Report(changes=True)
         _laid(report, args, names)
+        if not report.todo:                             # whole: the launcher asks nothing till an input moves
+            _shared(report, ['kept'], args)
     _summary(report)
     return 1 if report.todo else 0
 

@@ -1,4 +1,5 @@
-"""The install page held on terminals of its own: its list, its pictures, the page on a setup of words."""
+"""The install page on terminals of its own: its list, its pictures, on a setup and a look of words."""
+import json
 import os
 import re
 import subprocess
@@ -35,12 +36,14 @@ SCRIPT = '''
 '''.strip('\n').splitlines()
 #: The page's window in the pseudo-terminal; how long each of its answers may take, s.
 WINDOW, ANSWER_S = (100, 30), 60
-#: The page run on a setup of words: three rows begun at once, and after a while all laid or the first failed.
+#: The page run on a setup of words: three rows begun at once, and after a while all laid or the first failed; what
+#: setup's interpreter says is laid (`page.looked`) the words of the third argument.
 PLAYED = r'''
-import sys
+import json, sys
 sys.path.insert(0, %r)
 from tools.setup import page
-code, lasts = int(sys.argv[1]), float(sys.argv[2])
+code, lasts, looked = int(sys.argv[1]), float(sys.argv[2]), json.loads(sys.argv[3])
+page.looked = lambda: tuple(looked)
 rows = ("widget", "gadget", "gizmo")
 words = "-- machine ---\n" + "".join("  missing %%-26s to be laid\n" %% row for row in rows) + "-- plan ---\n-- machine ---\n"
 words += "".join("  doing   %%-26s laid now\n" %% row for row in rows) + "  said    gadget                     5 MB / 10 MB\n"
@@ -131,6 +134,34 @@ def test_the_box_stands_in_the_middle(report):
     report.check('QUIT picked, QUIT lit', ''.join(_cells(other, pictures.LIT)).replace(' ', '') == '>QQUIT')
 
 
+def test_the_box_names_what_is_behind(report):
+    """The UPDATE box at two sizes: in the middle, what is behind a row each - a long one wrapped, past the most
+    counted -, UPDATE alone lit, the terminal as it is beside it, or QUIT where the terminal does not open so."""
+    lines = ['rich 15.0.0 is installed, the lock pins 99.0.0', 'numpy fails to import: ' + 'a why told at length ' * 8]
+    for cols, rows in (SIZE, (150, 44)):
+        sheet = Sheet(cols, rows - 1)
+        pictures.offered(sheet, 0, lines)
+        corners = [(x, y) for y, row in enumerate(sheet.cells) for x, (char, _tint) in enumerate(row) if char in '┏┛']
+        (left, top), (right, foot) = corners[0], corners[-1]
+        text = '\n'.join(''.join(char for char, _tint in row) for row in sheet.cells)
+        report.check('%d by %d: in the middle, to a cell' % (cols, rows), abs(left - (cols - 1 - right)) <= 1
+                     and abs(top - (sheet.rows - 1 - foot)) <= 1, corners)
+        lit = ''.join(_cells(sheet, pictures.LIT)).replace(' ', '')
+        report.check('%d by %d: what is behind named, the long one wrapped; UPDATE alone lit, LATER beside it'
+                     % (cols, rows), lit == '>UUPDATE' and 'rich 15.0.0 is installed' in text and 'LATER' in text
+                     and text.count('length') == 8 and pictures.BEHIND in text, text)
+    many = Sheet(*SIZE)
+    pictures.offered(many, 0, ['row %d' % k for k in range(20)])
+    told = '\n'.join(''.join(char for char, _tint in row) for row in many.cells)
+    report.check('past the most, the rest counted', 'row %d' % (pictures.BEHIND_MOST - 2) in told and
+                 'and %d rows more' % (20 - pictures.BEHIND_MOST + 1) in told, told)
+    alone = Sheet(*SIZE)
+    pictures.offered(alone, 1, lines[:1], runs=False)
+    shown = '\n'.join(''.join(char for char, _tint in row) for row in alone.cells)
+    report.check('no terminal as it is: QUIT in its place, and lit where picked', 'LATER' not in shown and
+                 ''.join(_cells(alone, pictures.LIT)).replace(' ', '') == '>QQUIT', shown)
+
+
 def test_what_runs_at_once_is_seen_at_once(report):
     """The running list at the smallest size and a large one: every row being laid there with its bar - as far as its
     program says, else a light to and fro -, its time and its words; then what failed, with why."""
@@ -157,9 +188,22 @@ def test_what_runs_at_once_is_seen_at_once(report):
     report.check('ended: what failed stands first, in red', any('thing 20' in row for row in _cells(sheet, pictures.RED)))
 
 
-def _played(code, lasts=1.0):
-    """The install page on a terminal of its own, a setup of words that lasts `lasts` s and ends with `code`."""
-    return Typed((sys.executable, '-X', 'utf8', '-c', PLAYED % HOST, str(code), str(lasts)), HOST, WINDOW)
+#: What setup's interpreter says of a machine it never laid: the page offers INSTALL.
+NOTHING = (False, False, [])
+
+
+def _played(code, lasts=1.0, looked=NOTHING):
+    """The install page on a terminal of its own, a setup of words that lasts `lasts` s and ends with `code`, setup's
+    interpreter saying `looked` of what is laid."""
+    return Typed((sys.executable, '-X', 'utf8', '-c', PLAYED % HOST, str(code), str(lasts), json.dumps(looked)), HOST,
+                 WINDOW)
+
+
+def _alone(looked):
+    """(exit code, stdout, stderr) of the page with no one there, setup's interpreter saying `looked`."""
+    run = subprocess.run([sys.executable, '-X', 'utf8', '-c', PLAYED % HOST, '0', '0', json.dumps(looked)],
+                         capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+    return run.returncode, run.stdout, run.stderr
 
 
 def test_the_page_answers_as_a_person_types(report):
@@ -207,12 +251,61 @@ def test_the_page_answers_as_a_person_types(report):
                  and time.monotonic() - began < ANSWER_S, (warned, code))
 
 
+def test_the_page_asks_to_update_as_a_person_types(report):
+    """UPDATE on a terminal where setup laid the machine before: what is behind named, Enter lays it and the terminal
+    opens; L opens the terminal as it is, setup not run; where the terminal does not open so, QUIT in LATER's place."""
+    behind = (True, True, ['rich 15.0.0 is installed, the lock pins 99.0.0'])
+    run = _played(0, looked=behind)
+    try:
+        came, named = run.until(('UPDATE',), ANSWER_S), run.until(('rich 15.0.0 is installed',), ANSWER_S)
+        began = len(run.wrote)
+        run.type('\r')
+        rolled = run.until(('gizmo',), ANSWER_S, began)
+        whole, code = run.until(('READY',), ANSWER_S, began), run.ended(ANSWER_S)
+    finally:
+        run.close()
+    report.check('Enter on UPDATE: what is behind named, setup run to its end, the terminal opened',
+                 (came, named, rolled, whole, code) == ('UPDATE', 'rich 15.0.0 is installed', 'gizmo', 'READY', page.OPENED),
+                 (came, named, rolled, whole, code))
+    run = _played(0, looked=behind)
+    try:
+        offered, began = run.until(('LATER',), ANSWER_S), len(run.wrote)
+        run.type('l')
+        code, after = run.ended(ANSWER_S), run.shown(began)
+    finally:
+        run.close()
+    report.check('L: the terminal opened as it is, setup not run', (offered, code) == ('LATER', page.OPENED)
+                 and 'widget' not in after, (offered, code, after[-300:]))
+    run = _played(0, looked=(True, False, ['the module numpy is not installed']))
+    try:
+        offered = run.until(('DOES NOT OPEN AS LAID',), ANSWER_S)
+        run.type('l')
+        stood = run.ended(1.0)
+        run.type('q')
+        code = run.ended(ANSWER_S)
+    finally:
+        run.close()
+    report.check('the terminal not opening as it is: QUIT offered, L passed by, Q leaves',
+                 (offered, stood, code) == ('DOES NOT OPEN AS LAID', None, page.QUIT), (offered, stood, code))
+
+
 def test_no_one_there_is_told_what_to_run(report):
-    """With no terminal - a pipe, a job - the page draws nothing and asks nothing."""
-    run = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(HOST, 'tools', 'setup', 'page.py')],
-                         capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
-    report.check('one line of what to run, no page', run.returncode == page.QUIT and not run.stdout
-                 and 'setup.' in run.stderr and len(run.stderr.splitlines()) == 1, run.stderr)
+    """With no terminal - a pipe, a job - the page draws nothing and asks nothing: what to run said in a line, and the
+    terminal let open where it opens as it is."""
+    code, out, err = _alone(NOTHING)
+    report.check('nothing laid: one line of what to run, no page, the terminal not opened', code == page.QUIT
+                 and not out and 'setup.' in err and len(err.splitlines()) == 1, err)
+    behind = ['rich 15.0.0 is installed, the lock pins 99.0.0', 'gnu-tools-for-stm32 99.0.0+st.1 is not here']
+    code, out, err = _alone((True, True, behind))
+    report.check('behind: one line of all that is behind and what to run, the terminal opened as it is',
+                 code == page.OPENED and not out and len(err.splitlines()) == 1 and all(b in err for b in behind)
+                 and page.RUN in err, err)
+    code, _out, err = _alone((True, False, ['the module numpy is not installed']))
+    report.check('behind and the terminal does not open so: the line, and not opened', code == page.QUIT
+                 and 'the module numpy is not installed' in err, err)
+    code, out, err = _alone((True, True, []))
+    report.check('nothing behind: nothing said, the terminal opened', (code, out, err) == (page.OPENED, '', ''),
+                 (code, out, err))
     code, words = ran.asked([sys.executable, '-c', 'print("a"); print("b"); raise SystemExit(3)'])
     report.check("a program's exit and its last word", (code, ran.last(words)) == (3, 'b'), (code, words))
     begets = ('import subprocess, sys, time; subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]); '

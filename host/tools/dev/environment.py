@@ -4,6 +4,7 @@
     python -X utf8 host/tools/dev/environment.py install                 # host/requirements.txt, as CI lays it
     python -X utf8 host/tools/dev/environment.py editable                # host itself, editable
     python -X utf8 host/tools/dev/environment.py install REQ.txt ...     # a requirements file of its own
+    python -X utf8 host/tools/dev/environment.py again DIST ...          # distributions laid anew at the lock's pins
     python -X utf8 host/tools/dev/environment.py cores                   # the host's C cores built, asked again
 
 setup.ps1 and setup.sh each run it, through the steps they share (tools/setup/shared.py), on the python they lay
@@ -79,6 +80,16 @@ def install(requirements):
                            env=dict(os.environ, **physics.environment())) or blas()
 
 
+def again(names):
+    """The distributions `names` laid anew at the versions the constraints pin, nothing they ask for touched: one whose
+    files went from under its metadata - pip's look says it stands, its module does not import - whole again: pip's
+    exit code."""
+    constraints = lock()
+    through = ['-c', constraints] if os.path.isfile(constraints) else []
+    return subprocess.call([sys.executable, '-m', 'pip', 'install', *PIP, '--force-reinstall', '--no-deps', *through,
+                            *names], env=dict(os.environ, **physics.environment()))
+
+
 def blas():
     """numpy as its wheel with OpenBLAS on macOS, 0 where it is that already and on another system: pip takes a
     Mac's newest wheel, built on Apple's Accelerate, and the robot's law in C calls numpy's own OpenBLAS for
@@ -142,7 +153,11 @@ def main(argv=None):
     laid.add_argument('requirements', nargs='*', help='requirements files; host/requirements.txt where none')
     steps.add_parser('editable', help='host itself, editable')
     steps.add_parser('cores', help="the host's C cores built, each asked again")
+    anew = steps.add_parser('again', help="distributions laid anew at the lock's versions, nothing they ask touched")
+    anew.add_argument('names', nargs='+', help='the distributions')
     args = parser.parse_args(argv)
+    if args.step == 'again':
+        return again(args.names)
     return install(args.requirements) if args.step == 'install' else editable() if args.step == 'editable' else cores()
 
 

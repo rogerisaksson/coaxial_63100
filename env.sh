@@ -2,7 +2,7 @@
 #
 # The environment setup.sh laid (.venv) active, then what host/tools/dev/shell.py says run: python in UTF-8,
 # the tools it finds before PATH, its commands (cbuild, cflash and the rest) as functions, and COAXIAL_LAID where
-# all the terminal runs on is here.
+# all the terminal runs on is here as setup laid it last (tools/setup/current.py).
 
 coaxial_root="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 unset COAXIAL_LAID

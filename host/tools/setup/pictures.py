@@ -1,10 +1,12 @@
-"""What the install page draws: the front page greyed, the box that offers INSTALL, setup as it runs.
+"""What the install page draws: the front page greyed, the box of INSTALL or UPDATE, setup as it runs.
 
 The terminal's own look (terminal/ui/theme.py) on the standard library alone: the box is the front page's second
 question (terminal/menu_hover.py), the bars are the boot screen's (terminal/warmup.py), the colours theirs. Every bar
 tells what its program said of itself; where a program says nothing of how far it is, a light goes to and fro instead.
 Also the two still pictures the shells show before any python is there (tools/setup/front.py).
 """
+import textwrap
+
 from tools.setup import rolling, said
 from tools.setup.abreast import clock
 from tools.setup.console import Sheet
@@ -40,6 +42,12 @@ ROW_W, ROW_WIDE, GAUGE_W, GAUGE_WIDE, SHARE_W, TIME_W, WIDE_FROM = 24, 30, 14, 3
 #: How fast the box opens into the running list, s.
 OPENS_S = 0.25
 CHOICES = (('I', 'INSTALL', 'SET UP THIS MACHINE'), ('Q', 'QUIT', 'LEAVE IT AS IT IS'))
+#: The box where setup laid this machine before and something is behind: UPDATE, then the terminal as it is where the
+#: terminal opens so, else QUIT; what the box says of the machine; the most rows of what is behind, the widest box, and
+#: the mark a row of it begins with.
+UPDATES = (('U', 'UPDATE', 'LAY WHAT THIS CHECKOUT ASKS'), ('L', 'LATER', 'THE TERMINAL AS LAID NOW'),
+           ('Q', 'QUIT', 'THE TERMINAL DOES NOT OPEN AS LAID'))
+BEHIND, BEHIND_MOST, BEHIND_W, MARK = 'laid, not as this checkout asks', 6, 100, '· '
 
 
 def spinner(now):
@@ -90,18 +98,46 @@ def backdrop(sheet, listed, note, *keys):
     keyed(sheet, *keys)
 
 
-def offered(sheet, picked):
-    """The box in the middle: the second question's quiet rows, only the pick lit."""
-    x, y = _middle(sheet, BOX_W, BOX_H)
-    sheet.box(x, y, BOX_W, BOX_H, title='SYSTEM SETUP', tint=FRAME, lit=NAME)
+def _told(lines, wide):
+    """`lines` of what is behind as the box's rows `wide` cells: each marked and wrapped, at most BEHIND_MOST, the rest
+    counted."""
+    rows = [row for line in lines for row in textwrap.wrap(line, wide, initial_indent=MARK,
+                                                           subsequent_indent=' ' * len(MARK))]
+    if len(rows) > BEHIND_MOST:
+        rows = rows[:BEHIND_MOST - 1] + ['and %d rows more: setup says each' % (len(rows) - BEHIND_MOST + 1)]
+    return rows
+
+
+def _chosen(sheet, x, y, picked, choices):
+    """The box's choices, a row each from `y` two apart, only the pick lit."""
+    for k, (key, name, what) in enumerate(choices):
+        tint, at = (LIT if k == picked else LABEL), y + k * (QUIT_Y - INSTALL_Y)
+        sheet.put(x + 2, at, '>' if k == picked else ' ', LIT)
+        sheet.put(x + KEY_X, at, key, tint)
+        sheet.put(x + CHOICE_X, at, name, tint)
+        sheet.put(x + WHAT_X, at, what, LABEL)
+
+
+def offered(sheet, picked, lines=None, runs=True):
+    """The box in the middle: the second question's quiet rows, only the pick lit. `lines`: what is behind on a machine
+    setup laid before, UPDATE offered over them, and beside it the terminal as it is where it `runs`, else QUIT."""
+    if lines is None:
+        x, y = _middle(sheet, BOX_W, BOX_H)
+        sheet.box(x, y, BOX_W, BOX_H, title='SYSTEM SETUP', tint=FRAME, lit=NAME)
+        at = sheet.put(x + KEY_X, y + 2, 'THIS MACHINE', NAME)
+        sheet.put(at + 3, y + 2, 'nothing laid here yet', LABEL)
+        _chosen(sheet, x, y + INSTALL_Y, picked, CHOICES)
+        return
+    wide = max(BOX_W, min(BEHIND_W, sheet.cols - 2, 2 * KEY_X + len(MARK) + max(map(len, lines), default=0)))
+    rows = _told(lines, wide - 2 * KEY_X)
+    tall = BOX_H + len(rows) + 1
+    x, y = _middle(sheet, wide, tall)
+    sheet.box(x, y, wide, tall, title='SYSTEM SETUP', tint=FRAME, lit=NAME)
     at = sheet.put(x + KEY_X, y + 2, 'THIS MACHINE', NAME)
-    sheet.put(at + 3, y + 2, 'nothing laid here yet', LABEL)
-    for k, (row, (key, name, what)) in enumerate(zip((INSTALL_Y, QUIT_Y), CHOICES)):
-        tint = LIT if k == picked else LABEL
-        sheet.put(x + 2, y + row, '>' if k == picked else ' ', LIT)
-        sheet.put(x + KEY_X, y + row, key, tint)
-        sheet.put(x + CHOICE_X, y + row, name, tint)
-        sheet.put(x + WHAT_X, y + row, what, LABEL)
+    sheet.put(at + 3, y + 2, BEHIND, LABEL)
+    for k, row in enumerate(rows):
+        sheet.put(x + KEY_X, y + INSTALL_Y + k, row, LABEL)
+    _chosen(sheet, x, y + INSTALL_Y + len(rows) + 1, picked, UPDATES[:1] + (UPDATES[1:2] if runs else UPDATES[2:]))
 
 
 def fetching():

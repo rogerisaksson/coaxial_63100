@@ -4,8 +4,9 @@
 .DESCRIPTION
     host/tools/dev/shell.py says what - the STM32 bundles, cube and cube-cmake, ollama and claude before
     PATH; cbuild, cflash, cube-cmake, cube-release, cubemx, cubemx-script, board, dbg and board_chat as
-    functions; COAXIAL_LAID where all the terminal runs on is here - and this runs it; env.sh is the same on
-    Linux and macOS. Only python itself is found here, which python cannot do.
+    functions; COAXIAL_LAID where all the terminal runs on is here as setup laid it last (tools/setup/
+    current.py) - and this runs it; env.sh is the same on Linux and macOS. Only python itself is found here,
+    which python cannot do.
 .PARAMETER Quiet
     Print nothing on success.
 #>

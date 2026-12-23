@@ -16,6 +16,7 @@ import sysconfig
 from tools.cores.compiler import GNU
 from tools.dev.shell import HOMEBREW
 from tools.setup import physics, ran
+from tools.setup.current import COMPILERS
 from tools.setup.ran import NONE
 
 #: Whether this is FreeBSD: Renode makes no build for it (tools/setup/renode.py), so its runtime's ICU and OpenSSL
@@ -80,8 +81,6 @@ DRIVERS = ('/usr/lib*/dri/*_dri.so', '/usr/lib/*/dri/*_dri.so', '/usr/lib*/libga
            '/usr/local/lib/dri/*_dri.so', '/usr/local/lib/libgallium*.so*')
 #: The OpenSSL libraries .NET 8 takes.
 OPENSSL = ('libssl.so.3', 'libssl.so.1.1')
-#: The compilers the host's C cores are built by, the first found taken (tools/cores/build.py).
-COMPILERS = ('gcc', 'clang', 'cc')
 #: What a guest runs on (tools/dev/guest.py), as a Linux runner's apt-get calls it and no more of it: QEMU for x86-64
 #: with its firmware, qemu-img, genisoimage for its seed. ssh and ssh-keygen are the runner's own. And what an emulated
 #: arm64 guest runs on, a desk's alone: qemu-system-aarch64, the network card's own ROM, which its package only

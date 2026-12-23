@@ -1,0 +1,206 @@
+"""Setup's record held to the checkout: the inputs, the look's lines, a module that does not import."""
+import importlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from contextlib import redirect_stdout
+
+from tools import HOST, REPO
+from tools.dev import shell
+from tools.setup import current, packages, page, said
+
+#: How long the terminal may take to name a module that does not import, s: its first imports, no page drawn.
+NAMED_S = 120
+
+
+def _first_lines():
+    """The first line each shell is told, sh's then PowerShell's: COAXIAL_LAID said or unsaid."""
+    return [shell.said(dialect, True).splitlines()[0] for dialect in ('sh', 'pwsh')]
+
+
+def test_the_record_holds_what_setup_laid(report):
+    """`current.keep`, `held`, `moved`: no record moves every input; kept, the record holds them and both shells say
+    COAXIAL_LAID; a moved lock is named and neither shell says it, a lock gone the same."""
+    was = current.RECORD, current.INPUTS
+    with tempfile.TemporaryDirectory() as folder:
+        lock = os.path.join(folder, 'constraints.txt')
+        shutil.copy(os.path.join(HOST, 'constraints.txt'), lock)
+        current.RECORD = os.path.join(folder, 'laid.json')
+        current.INPUTS = dict(was[1], packages=(lock,) + was[1]['packages'][1:])
+        try:
+            before = current.moved()
+            current.keep()
+            held, said, record = current.held(), _first_lines(), current.kept()
+            with open(lock, 'a', encoding='utf-8') as f:
+                f.write('pip==0.0.1\n')
+            moved, told = current.moved(), _first_lines()
+            os.remove(lock)
+            gone = current.moved()
+        finally:
+            current.RECORD, current.INPUTS = was
+    report.check('no record: every input moved, the python first', before == list(current.digests())
+                 and before[0] == 'python', before)
+    report.check('kept: the record holds every input, the python by its tag, and both shells say laid', held and said == [
+        'export COAXIAL_LAID=yes', "$env:COAXIAL_LAID = 'yes'"] and sys.implementation.cache_tag in record['python'],
+                 (said, record))
+    report.check('the lock moved: its input named, neither shell says laid', moved == ['packages'] and told == [
+        'unset COAXIAL_LAID', "$env:COAXIAL_LAID = ''"], (moved, told))
+    report.check('a file gone moves its input too', gone == ['packages'], gone)
+
+
+def test_the_look_says_what_is_behind(report):
+    """`current.behind`, `lacks` and the lines they say: a distribution here at another version than the lock pins, one
+    not installed, one off what host/requirements.txt asks, a module of the terminal's not found; the record kept
+    only where setup laid the machine and nothing is behind (`looked`)."""
+    with tempfile.TemporaryDirectory() as folder:
+        lock = os.path.join(folder, 'constraints.txt')
+        with open(lock, 'w', encoding='utf-8') as f:
+            f.write('pip==0.0.1\n')
+        told = current.behind(lock)
+    report.check('pip here, its pin moved: said with both versions', any(
+        line.startswith('pip ') and line.endswith(' is installed, the lock pins 0.0.1') for line in told), told)
+    lines = [current._unpinned(item, {'numpy': '>=99'}) for item in ('numpy', 'no-such-distribution',
+                                                                     'numpy 1.0 (locked 2.0)')]
+    report.check("each of unpinned's words as a line", lines[0].startswith('numpy ') and lines[0].endswith(
+        ' is installed, host/requirements.txt asks >=99') and lines[1:] == [
+        'no-such-distribution is not installed', 'numpy 1.0 is installed, the lock pins 2.0'], lines)
+    kept, current.NEEDS = current.NEEDS, ('no_module_of_that_name',)
+    try:
+        lacked = current.lacks()
+    finally:
+        current.NEEDS = kept
+    report.check("a module of the terminal's not found: named", lacked == [
+        'the module no_module_of_that_name is not installed'], lacked)
+    report.check('the look keeps the record only where nothing is behind', [_looked_keeps(b) for b in ([], ['x'])] == [
+        True, False])
+
+
+def _looked_keeps(behind):
+    """Whether `current.looked` kept a record of its own where setup laid this python and `behind` is what is behind."""
+    was = current.RECORD, current.behind
+    with tempfile.TemporaryDirectory() as folder:
+        current.RECORD, current.behind = os.path.join(folder, 'laid.json'), lambda lock=None: list(behind)
+        try:
+            told = current.looked()
+            return told['set_up'] and os.path.exists(current.RECORD) and told['behind'] == behind
+        finally:
+            current.RECORD, current.behind = was
+
+
+def test_the_bundles_look_at_their_pins(report):
+    """`current.unbundled`: a pin of a Windows build's platforms with no folder named, one with its folder and one of
+    another platform not; none looked at where no build takes them; the file and the platforms setup.ps1 reads."""
+    with tempfile.TemporaryDirectory() as root:
+        pins = os.path.join(root, 'pins.json')
+        with open(pins, 'w', encoding='utf-8') as f:
+            json.dump({'resolved': [{'name': 'cmake', 'version': '1.0', 'platform': 'x86_64-windows'},
+                                    {'name': 'ninja', 'version': '2.0', 'platform': 'all'},
+                                    {'name': 'gnu', 'version': '3.0', 'platform': 'x86_64-linux'}]}, f)
+        os.makedirs(os.path.join(root, 'ninja', '2.0'))
+        told, unasked = current.unbundled(pins, root, builds=True), current.unbundled(pins, root, builds=False)
+    report.check('the pin with no folder named, the rest not; nothing where no build takes them', told == [
+        'cmake 1.0 is not here, the version %s pins' % current.PINS] and unasked == [], (told, unasked))
+    with open(os.path.join(REPO, 'setup', 'toolchain.ps1'), encoding='utf-8') as f:
+        laid = f.read()
+    report.check("the pins' file and platforms are setup.ps1's own", "'%s'" % current.PINS.replace('/', '\\') in laid
+                 and '$_.platform -in %s' % ', '.join("'%s'" % p for p in current.PLATFORMS) in laid)
+
+
+#: Packages that raise as they are imported: their names and what each runs.
+BROKEN = {'brokenmod': 'raise ImportError("no core of its own here")', 'callsbad': 'import brokenmod',
+          'raises': 'def f():\n    raise RuntimeError("no such value here")\n\n\nf()'}
+
+
+def _failed(folder, name):
+    """What `current.failing` says of the fault importing the module `name` raises, the packages of `folder` counted
+    installed."""
+    try:
+        importlib.import_module(name)
+    except Exception as fault:
+        return current.failing(fault, installed=[folder])
+    return 'raised nothing'
+
+
+def test_a_module_that_does_not_import_is_named(report):
+    """`current.failing`: the innermost module installed here being run where an import failed, named with why; a module
+    an ImportError names; none where the checkout's own code failed."""
+    with tempfile.TemporaryDirectory() as folder:
+        for name, body in BROKEN.items():
+            os.makedirs(os.path.join(folder, name))
+            with open(os.path.join(folder, name, '__init__.py'), 'w', encoding='utf-8') as f:
+                f.write(body + '\n')
+        sys.path.insert(0, folder)
+        try:
+            told = {name: _failed(folder, name) for name in BROKEN}
+            told['own'] = _failed(folder, 'tools.setup.no_such_module')
+            told['none'] = _failed(folder, 'no_such_module_anywhere')
+        finally:
+            sys.path.remove(folder)
+            for name in BROKEN:
+                sys.modules.pop(name, None)
+            importlib.invalidate_caches()
+    report.check('the innermost installed module named with why, the checkout\'s own fault none', told == {
+        'brokenmod': 'brokenmod fails to import: no core of its own here',
+        'callsbad': 'brokenmod fails to import: no core of its own here',
+        'raises': 'raises fails to import: no such value here', 'own': None,
+        'none': "no_such_module_anywhere fails to import: No module named 'no_such_module_anywhere'"}, told)
+
+
+def test_setup_lays_anew_a_module_that_does_not_import(report):
+    """`packages.broken` and the requirements' step: each module the terminal imports asked in a python apart - one
+    that raises named with why, one not installed not asked -; one that does not import is what is missing, laid anew
+    at the lock's version (tools/dev/environment.py again); here every one of the terminal's imports."""
+    with tempfile.TemporaryDirectory() as folder:
+        os.makedirs(os.path.join(folder, 'brokenmod'))
+        with open(os.path.join(folder, 'brokenmod', '__init__.py'), 'w', encoding='utf-8') as f:
+            f.write(BROKEN['brokenmod'] + '\n')
+        run = subprocess.run([sys.executable, '-X', 'utf8', '-c', packages.IMPORTS, 'brokenmod', 'json'],
+                             capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=folder), check=False)
+    report.check('a module that raises said with why, a whole one not', run.stdout.splitlines() == [
+        json.dumps(['brokenmod', 'no core of its own here'])], run.stdout + run.stderr)
+    report.check('a module not installed is not asked, and here every one the terminal imports does',
+                 packages.broken(('no_such_module_anywhere',)) == {} and packages.broken() == {})
+    was = packages.broken, packages._lacks
+    told = io.StringIO()
+    packages.broken = lambda names=current.NEEDS: {'rich': "rich does not import: No module named 'rich.console'"}
+    packages._lacks = lambda file, pinned=False: ''
+    try:
+        laid = said.Report(check=True)
+        with redirect_stdout(told):
+            stands = packages.requirements(laid)
+    finally:
+        packages.broken, packages._lacks = was
+    report.check("not importing: missing with why, and laid anew by hand at the lock's version", not stands
+                 and "rich does not import: No module named 'rich.console'" in told.getvalue() and laid.todo == [
+                     'python -m pip install --force-reinstall --no-deps -c host/constraints.txt rich'], laid.todo)
+
+
+def _terminal(folder, **env):
+    """(exit code, all it said) of `python -m terminal --frames 1` with no one there, `folder` first on its path."""
+    told = dict(os.environ, PYTHONPATH=os.pathsep.join([folder, HOST]), **env)
+    if not env:
+        told.pop(page.LAID_AGAIN, None)
+    run = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'terminal', '--frames', '1'], cwd=HOST, env=told,
+                         capture_output=True, text=True, encoding='utf-8', errors='replace', stdin=subprocess.DEVNULL,
+                         timeout=NAMED_S, check=False)
+    return run.returncode, run.stdout + run.stderr
+
+
+def test_the_terminal_names_a_module_that_does_not_import(report):
+    """`python -m terminal` where a module the terminal needs raises as it is imported, no one there: the module named
+    with why and the command to run in a line, no traceback, the terminal not opened; the same, unasked, where setup
+    has just laid it again."""
+    with tempfile.TemporaryDirectory() as folder:
+        os.makedirs(os.path.join(folder, 'rich'))
+        with open(os.path.join(folder, 'rich', '__init__.py'), 'w', encoding='utf-8') as f:
+            f.write('raise ImportError("a copy laid to be broken")\n')
+        first, again = _terminal(folder), _terminal(folder, **{page.LAID_AGAIN: '1'})
+    why = 'rich fails to import: a copy laid to be broken'
+    report.check('named with why and what to run, no traceback, not opened', first[0] == page.QUIT
+                 and page.BEHIND % why in first[1] and 'Traceback' not in first[1], first[1][-800:])
+    report.check('laid again and failing so: told by hand, nothing asked', again[0] == page.QUIT
+                 and '%s - run %s' % (why, page.RUN) in again[1] and 'Traceback' not in again[1], again[1][-800:])

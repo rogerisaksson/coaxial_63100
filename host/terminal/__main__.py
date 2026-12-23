@@ -2,6 +2,8 @@
 
 A page named on the command line has its drawing's process (its AHEAD) started first, before the
 loader's own imports take their 0.27 s: opened by name, it finds its drawing that much nearer up.
+A module installed here that fails to import is named, with why, and setup's page asks to update
+(tools/setup/page.py `failed`): no traceback ends the terminal there.
 """
 import atexit
 import importlib
@@ -53,10 +55,18 @@ def _drawing_first(argv):
 
 if __name__ == '__main__':
     atexit.register(_gone)                  # before any other is, so after them all
-    if sys.stdin.isatty() and '--frames' not in sys.argv:
-        from machine.process import placed, tether
-        placed.interactive()
-        tether.watch()              # a terminal closed whose console no longer answers ends the page all the same
-    _drawing_first(sys.argv[1:])
-    from .loader import main
-    ANSWER[0] = _answered(main)
+    try:
+        if sys.stdin.isatty() and '--frames' not in sys.argv:
+            from machine.process import placed, tether
+            placed.interactive()
+            tether.watch()          # a terminal closed whose console no longer answers ends the page all the same
+        _drawing_first(sys.argv[1:])
+        from .loader import main
+    except Exception as fault:      # a module installed here that does not import: named, and setup asked to lay it
+        from tools.setup import current, page
+        told = current.failing(fault)
+        if told is None:            # the checkout's own code: its traceback is the answer
+            raise
+        ANSWER[0] = page.failed(told, sys.argv[1:])
+    else:
+        ANSWER[0] = _answered(main)
