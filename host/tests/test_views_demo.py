@@ -1,14 +1,14 @@
 """The rotor demo on the stand-in, each stage by its physics, and the bead that rides the can."""
 import math
 import sys
-import time
 
 from tools.dev.focus import chosen
 from views_kit import Report
+from views_told_kit import Framed
 
 
 def test_the_demo_actually_loads_the_motor(report):
-    """The stand-in's rotor demo to the end of its load stage: up
+    """The stand-in's rotor demo to the end of its load stage, on the stand-in's own seconds (`Framed`): up
     clockwise against a propeller to near a kilowatt, coast, brake, the same the other way, a
     load held at speed. Each stage does what its physics says - the coast on J dw/dt = -b w -
     k w|w| - the bead never turns back against the rotor and speeds and slows with it, and
@@ -23,6 +23,7 @@ def test_the_demo_actually_loads_the_motor(report):
     from terminal.views.rotor import motions
     from tools.render import page
 
+    told = Framed(view, FPS_CAP)
     seconds = 0.0
     for _segment, name, stage_s, _rpm, _load, _how in motions.CYCLE:
         seconds += stage_s
@@ -49,6 +50,7 @@ def test_the_demo_actually_loads_the_motor(report):
         return real_render(rotor_deg, slots, poles, *a, **k)
 
     def compose(rig, origin, console, v):
+        told.frame(rig, v)
         n, k, d = len(beads), len(owned), len(drawn)
         out = real(rig, origin, console, v)
         # The windings judged on the current the frame was drawn on: the state read after it
@@ -57,7 +59,7 @@ def test_the_demo_actually_loads_the_motor(report):
         pairs = max(1.0, v['params'].get('motor_pole_pairs') or 1.0)
         params.update(v['params'])
         st = v['state'] or {}
-        rows.append((time.perf_counter(), v.get('stage'),
+        rows.append((told.at(), v.get('stage'),
                      st.get('omega_hat', 0.0) / pairs * 60.0 / math.tau,
                      v.get('iq') or 0.0, beads[-1] if len(beads) > n else None,
                      (v['j'], v['b'], v.get('drag', motions.prop_k())),
@@ -72,7 +74,8 @@ def test_the_demo_actually_loads_the_motor(report):
     view.compose, cross_section.rotor_bead, cross_section.render = compose, bead, render
     cross_section.Frame.lines = lines
     try:
-        art = page.frame('rotor_observer', 150, 44, frames=int(seconds * FPS_CAP))
+        with told:
+            art = page.frame('rotor_observer', 150, 44, frames=int(seconds * FPS_CAP))
     finally:
         view.compose, cross_section.rotor_bead, cross_section.render = real, real_bead, real_render
         cross_section.Frame.lines = real_lines
@@ -113,27 +116,11 @@ def test_the_demo_actually_loads_the_motor(report):
                      'its peak acceleration',
                      peak > 0.0 and early < 0.25 * peak,
                      '%.0f rpm/s, the peak %.0f' % (early, peak))
-    def starved(index):
-        """Whether the page stalled through stage `index` and into the next: the time between
-        frames past motions.sweep's step is time its reference never turned under a board
-        that ran on, and past 5 % of the stage, the brake's
-        own tolerance, the stage's physics is not the page's to judge. CI's runner braked
-        993 -> 221 rpm, another host 993 -> -69 beside a heavy suite."""
-        times = [row[0] for row in stages[index][1]]
-        if index + 1 < len(stages):
-            times.append(stages[index + 1][1][0][0])
-        dropped = sum(max(0.0, b - a - motions.STEP_MOST_S) for a, b in zip(times, times[1:]))
-        # And the page's rate: the speed loop steps a frame, designed at 20 a second - under
-        # half of it, CI's load held -595 rpm on 10 A with nothing dropped (78a1038).
-        rate = (len(times) - 1) / max(1e-9, times[-1] - times[0])
-        return dropped > 0.05 * max(1e-9, times[-1] - times[0]) or rate < FPS_CAP / 2.0
-
+    # Each stage's physics judged whole: on the stand-in's own seconds no frame comes late to its beat, where on the
+    # wall's a stalled page left the board running under a reference it never turned (CI braked 993 -> 221 rpm).
     for index, (name, st) in enumerate(stages):
         if name in ('coast', 'brake') and index + 1 == len(stages):
             continue                      # the window ends in it: not whole
-        if name in ('coast', 'brake') and starved(index):
-            report.skip('the %s\'s physics' % name, 'the page stalled past its step')
-            continue
         if name == 'coast' and abs(st[0][2]) > 500.0:
             # J dw/dt = -b w - k w|w|, closed form, from where the coast began.
             j, b, k = st[0][5]
@@ -154,14 +141,9 @@ def test_the_demo_actually_loads_the_motor(report):
     # against the vector's own size 0.02 A lit them as 50 did.
     counted = [(name, row) for name, st in stages for row in st if row[9] is not None]
     magnets = [row[9][cross_section.NORTH] + row[9][cross_section.SOUTH] for _, row in counted]
-    # A frame against the one before it at the page's rate: one that came two frames late
-    # draws a rotor the board turned on meanwhile - 0.27 beside a gate's suites.
+    # A frame against the one before it, a beat apart: every frame drawn on the state read on its own beat.
     times = [row[0] for _, row in counted]
-    # And the film's first frame, drawn on the state the page opened with (`board.drive.state()`, at rest): cold
-    # on a loaded host its compose drew the rotor at rest while the board ran 730 rpm, the next its band (213 ->
-    # 378 magnets in 19 ms) - every later compose reads a state the feed has replaced.
-    paired = [(abs(b - a) / max(1, a), i) for i, (a, b, was, now)
-              in enumerate(zip(magnets, magnets[1:], times, times[1:])) if now - was <= 2.0 / FPS_CAP and i > 0]
+    paired = [(abs(b - a) / max(1, a), i) for i, (a, b) in enumerate(zip(magnets, magnets[1:]))]
     steps = [step for step, _i in paired]
     worst = max(paired, default=(0.0, 0))[1]
 
@@ -190,25 +172,19 @@ def test_the_demo_actually_loads_the_motor(report):
                  'coasting %d frames, at most %d cells lit; driven %d frames, %d to %d'
                  % (len(dark), max(dark, default=-1), len(lit), min(lit, default=-1),
                     max(lit, default=-1)))
-    loads = [(index, st) for index, (name, st) in enumerate(stages) if name == 'load']
-    # The load starts where the brake and the up before it left the rotor: starved there, it
-    # starts off - CI's runner held -711 rpm on 10 A (2c15fe4).
-    if loads and any(starved(index) for index in range(max(0, loads[-1][0] - 2),
-                                                       loads[-1][0] + 1)):
-        report.skip('the load\'s physics', 'the page stalled past its step')
-    else:
-        # Unless the envelope holds it back: the dyno runs the switches into their SOA, and a
-        # throttled clamp let 1 500 rpm sag to 1 299 on its 50 A.
-        held = next(stage[3] for stage in motions.CYCLE if stage[1] == 'load') or 0.0
-        load = loads[-1][1] if loads else []
-        throttled = any(r[12] for r in load)
-        report.check('the load holds %.0f rpm to 90 %%, on its current, unless the envelope '
-                     'throttles it' % held,
-                     bool(load) and abs(load[-1][3]) >= 5.0
-                     and (abs(load[-1][2]) >= 0.9 * held or throttled),
-                     '%.0f rpm on %.1f A%s' % (load[-1][2], load[-1][3],
-                                               ', throttled' if throttled else '')
-                     if load else 'none')
+    loads = [st for name, st in stages if name == 'load']
+    # Unless the envelope holds it back: the dyno runs the switches into their SOA, and a
+    # throttled clamp let 1 500 rpm sag to 1 299 on its 50 A.
+    held = next(stage[3] for stage in motions.CYCLE if stage[1] == 'load') or 0.0
+    load = loads[-1] if loads else []
+    throttled = any(r[12] for r in load)
+    report.check('the load holds %.0f rpm to 90 %%, on its current, unless the envelope '
+                 'throttles it' % held,
+                 bool(load) and abs(load[-1][3]) >= 5.0
+                 and (abs(load[-1][2]) >= 0.9 * held or throttled),
+                 '%.0f rpm on %.1f A%s' % (load[-1][2], load[-1][3],
+                                           ', throttled' if throttled else '')
+                 if load else 'none')
     # The mark is on the rotor: one place among the magnets every frame, streaked through
     # their shutter - on a pace of its own it drifted off them - and at a crawl never 0.4 of a
     # pitch at once: the angle over the pole pairs skipped one each electrical turn, the
