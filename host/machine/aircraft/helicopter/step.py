@@ -154,7 +154,7 @@ def step_arrays(mem, inp, out):
     u = vel - wind
     air_acc = push_hat - ((0.5 * RHO * BODY_CDA / MASS_KG) * norm3(u)) * u
     reach = np.maximum(aerokin.LEAST * GRAVITY, pull_max)
-    beside, rate, (c, s), ahead, sp_rot = rotor_step.course_np(mem, inp, vel, dt, reach, GRAVITY)
+    beside, rate, (c, s), ahead, sp_rot, (c_t, s_t) = rotor_step.course_np(mem, inp, vel, dt, reach, GRAVITY)
     up_p, doing_p = rotor_step.rise_np(inp, h, v, dt, reach, _BUILD)
     nose_val = inp[P.I_NOSE]
     inv = np.where((nose_val > SO3['nose_tictoc']) & (nose_val <= SO3['nose_inv']), 1.0, 0.0)
@@ -167,7 +167,8 @@ def step_arrays(mem, inp, out):
     acc_des, thrust_acc = _asked_np(inp, turn, along, air_acc, stand, kept, clear_tan)
     tictoc = np.where(nose_val <= SO3['nose_tictoc'], TICTOC_RAD, 0.0)
     posed = rotor_step.posed_np(mem, inp, turn, dt, _BUILD, swing=tictoc, inv=inv, yaw=yaw, rate=rate, acc_des=acc_des,
-                                thrust_acc=thrust_acc, stopped=stopped)
+                                thrust_acc=thrust_acc, stopped=stopped,
+                                told=libm.arctan2(s_t, c_t))
     tau, f_des, sense = rotor_step.torques_np(mem, turn, spin, turn_hat, posed, reach, _BUILD)
     has_lim, w_ask, w_cur, controls, inflow = _allocate_np(
         inp, turn, u, h, sp0, tau, f_des, stunt=posed.stunt, doing=kept['doing'], inv=inv, rate=rate, along=along,

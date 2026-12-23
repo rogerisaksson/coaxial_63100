@@ -49,7 +49,7 @@ class Core:
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0),
                           (1.0, 0.0), (0.0, 0.0, 0.0))
 
-    def _target_attitude(self, row, state, turn, yaw, rate, acc_des, ay_use, *, dt):
+    def _target_attitude(self, row, state, turn, yaw, rate, acc_des, ay_use, *, dt, told):
         flips, rolls, nose_val = float(row.get('flip', 0.0)), float(row.get('roll', 0.0)), float(row.get('nose', 1.0))
         rock_amp = FLAP_ROCK_RAD if nose_val <= SO3['nose_tictoc'] else 0.0
         inv = 1.0 if SO3['nose_tictoc'] < nose_val <= SO3['nose_inv'] else 0.0
@@ -78,7 +78,7 @@ class Core:
         a_norm = math.hypot(ax_des, ay_des, az_des) or GRAVITY
         want_up = (sign * ax_des / a_norm, sign * ay_des / a_norm, sign * az_des / a_norm)
         has_r, w_prev = self.r_prev is not None and dt > 1e-6, self.w_ff
-        r_des, w_ff = smooth_target(self, want_up, sign, yaw, rate, float(row.get('pace', 0.0)), dt)
+        r_des, w_ff = smooth_target(self, want_up, sign, told, rate, float(row.get('pace', 0.0)), dt)
         sc = SO3['smooth_aff_scale'] / dt if has_r else 0.0
         a_ff = self.a_fed = jerked(self.a_fed, (sc * (w_ff[0] - w_prev[0]), sc * (w_ff[1] - w_prev[1]), sc * (w_ff[2] - w_prev[2])), JERK, dt)
         f_des = MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1])
@@ -114,6 +114,7 @@ class Core:
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         rate = course_bound(course_rate(law['heading'], row), row, state['vel'],
                             min(row['lean'], math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))))
+        start = turn_heading(law['heading'], r_al, dt)     # the heading the smooth target turns from (`posed_np`)
         law['heading'] = c, s = turn_heading(law['heading'], rate + r_al, dt)
         yaw = math.atan2(s, c)
         if row['height'] < 0.0:
@@ -128,7 +129,7 @@ class Core:
             speed=math.hypot(float(state['vel'][0]), float(state['vel'][2])), moving=moving)
         acc_des = (ax_des, ay_des, az_des)
         r_des, w_ff, f_des, stunt, inv, a_ff = self._target_attitude(
-            row, state, turn, yaw, rate, acc_des, ay_use, dt=dt)
+            row, state, turn, yaw, rate, acc_des, ay_use, dt=dt, told=libm.arctan2(start[1], start[0]))
         return r_des, w_ff, f_des, stunt, inv, c, s, rate, along, a_ff
 
     def se3(self, state, turn, spin, u, r_des, w_ff, f_des, *, stunt, inv, rate, along, reach, limits=None,
