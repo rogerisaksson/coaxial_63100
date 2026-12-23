@@ -6,6 +6,7 @@ from tools.dev.suites_named import (BASELINES, BOARD_IMAGE, BOOT, BOOT_CLIENT, B
 BOOTS = (
     ('boot/',                                  (BOOT_CORE, BOOT_CLIENT, BOARD_IMAGE, WIRE_MAP, STRUCTURE)),
     ('host/coaxial/devices/boot.py',           (BOOT, BOOT_CLIENT, BOARD_IMAGE, STRUCTURE)),
+    ('host/coaxial/devices/master.py',         (BOOT, BASELINES, STRUCTURE)),
     # Which image a board runs, the question about it and the record of its loads.
     ('host/coaxial/devices/owning.py',         (BOARD_IMAGE, BOOT_CLIENT, BASELINES, STRUCTURE)),
     # The wire's kept maps and what is laid of them.

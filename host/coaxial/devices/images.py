@@ -106,6 +106,18 @@ def of_board(board):
                  row.name if row else was.get('name', UNKNOWN))
 
 
+def of_store(size, crc):
+    """The image of `size` and `crc` as a store's seal names it, nothing answering for it: what the baselines'
+    table and the loads' record know of it, the rest UNKNOWN."""
+    row = baselines.known(size, crc)
+    was = loads.of(size, crc) or {}
+    proto = was.get('proto') or (row.proto if row else None)
+    return Image(was.get('firmware', row.firmware if row else UNKNOWN), tuple(proto) if proto else None,
+                 was.get('build', UNKNOWN), was.get('preset', baselines.PRESET if row else UNKNOWN),
+                 was.get('commit', (row.commit if row else None) or UNKNOWN), size, crc,
+                 row.name if row else was.get('name', UNKNOWN))
+
+
 def spoken(proto):
     """Whether this host speaks to a board of protocol `proto`: its MAJOR, from `baselines.OLDEST` on."""
     return proto is not None and proto[0] == protocol.PROTO[0] and tuple(proto) >= baselines.OLDEST

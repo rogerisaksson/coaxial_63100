@@ -76,7 +76,7 @@ function returns `MB_NO_REPLY` for a request not addressed to this uid. A
 0x6E reply carries the fields alone, as the application's (`boot_pdu`).
 Another device under 0x6E, or another user function code, answers 01.
 
-## Master sequence (`coaxial.devices.boot.Master`)
+## Master sequence (`coaxial.devices.master.Master`)
 
 ```text
 hold      broadcast once; a node in the 300 ms window stays
@@ -194,7 +194,7 @@ reporting the expected versions - or says what the route cannot do.
 | the ST-Link's virtual COM port, through the bootloader | an open's answer; `boot.load` at 115 200 | - |
 | RS485, Modbus RTU, through the bootloader | the same on the bus's port at 10 Mbit: `stay` goes to one unit, which alone answers at 247; the bus's other units keep running at the application's rate and hear nothing they can frame | load two units at once on a running bus: one at a time |
 | a bus of blank nodes | `tools/target/flash_nodes.py`, the master's sequence, one stream a type | tell two blank nodes apart at once: each answers at 247, hears another's answer as a request and answers an exception, and the exceptions never end - on Renode a prefix search over two isolates neither. One blank node on a segment at a time, until the bootloader keeps silent at 247 (open) |
-| SWD, the ST-Link | `cflash`, `tools/target/build_and_flash.py`: the sealed store programmed behind this build's bootloader, read back by the programmer, the handover slot cleared, started; recorded | read the image before; read the versions the board reports - the next open holds them. Rolls back by flashing a baseline's ELF (`--elf .cache/baselines/<commit>/coaxial_63100.elf`) |
+| SWD, the ST-Link | `cflash`, `tools/target/build_and_flash.py`: the store's seal read, the sealed store programmed behind this build's bootloader, read back by the programmer, the handover slot cleared, started; recorded with the image the seal named before | read the versions the board reports - the next open holds them. Rolls back by flashing a baseline's ELF (`--elf .cache/baselines/<commit>/coaxial_63100.elf`), recorded as that baseline |
 | USB, a device of the board's own | none: the firmware starts the OTG_FS core and carries no device class, so the board enumerates nothing | everything |
 
 Exceptions to the question:
@@ -236,7 +236,8 @@ store/records/<bus>/<position>.record
 - `tools/target/baselines.py --build NAME` builds a baseline's image from the
   baseline's commit in a scratch worktree (24 s), the compiler's clock at the
   commit's time, and keeps the ELF under `.cache/baselines/<commit>/`: what a
-  `baseline` answer loads. No argument: the table, and which are built here.
+  `baseline` answer loads. No argument: the table, and which are built here;
+  `--loads`: the record of every load, a line each.
 - `tools/target/current.py` asks each tree's ninja whether the images are
   behind the sources and builds Debug, then Release, where behind; git's
   post-merge, post-rewrite and post-checkout hooks run the check, so the
@@ -255,8 +256,10 @@ store/records/<bus>/<position>.record
   Renode, a group a baseline: loaded onto a blank node, the read-only core and
   the pages' opens in the baseline's terms, the current build on a yes, the
   baseline put back; a load cut at half its chunks, the node put back by the
-  next open, and the next load taken whole; two nodes on one bus, one reloaded,
-  the other undisturbed.
+  next open, and the next load taken whole; two nodes on one bus powered up one
+  at a time, one reloaded by the question's yes, the other undisturbed; a
+  sealed store laid as a programmer lays one over SWD - this build's, a
+  baseline's, an image no table knows - and the part started.
 - `test_boot.py`: the master against `SimulatedBoot` / `SimulatedSegment`,
   persist, the image cut from an ELF, `current.py`'s dry run and the hooks
   that run the check.
@@ -270,3 +273,14 @@ store alone, unit 1); D2 SRAM execution speed against flash; erase time per
 sector; what a real collision looks like; a segment's blank nodes told apart
 at once (the exceptions at 247, Routes); the bootloader's own version, told to
 no host.
+
+The routes on the bench board, when the board is free:
+
+```text
+.\system_terminal.ps1 imu                                  the question: Y, B, N, a bare Enter
+.\system_terminal.ps1 imu --image baseline:2.36 --frames 1  stated: the newest baseline, loaded or kept
+.\system_terminal.ps1 imu --image yes --frames 1            stated: this checkout's build
+python -X utf8 host/tools/target/baselines.py --loads      what each load replaced
+cflash                                                     SWD: this checkout's build, the store's seal read first
+python -X utf8 host/tools/target/build_and_flash.py --flash-only --elf .cache/baselines/a92bf689c/coaxial_63100.elf
+```

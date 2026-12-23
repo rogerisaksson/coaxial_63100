@@ -4,7 +4,8 @@ import struct
 import zlib
 
 from coaxial.devices.boot import (BLANK_UNIT, CHUNK, HEADER, MAGIC, RECORD_MAX, RUN_BASE,
-                                  RUN_BYTES, SEAL_MAGIC, STATES, WORD, BootControl, Segment)
+                                  RUN_BYTES, SEAL_MAGIC, STATES, WORD, BootControl)
+from coaxial.devices.master import Segment
 from coaxial.errors import CrcError, DeviceStateError, NoReplyError
 
 #: The stand-in's unique id, twelve bytes as the part's.

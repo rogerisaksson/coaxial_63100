@@ -19,7 +19,8 @@ import sys
 from pathlib import Path
 
 from coaxial.comm.transport import Transport
-from coaxial.devices.boot import BOOT_BAUD, Master, TransportSegment
+from coaxial.devices.boot import BOOT_BAUD
+from coaxial.devices.master import Master, TransportSegment
 
 TYPES = {'coaxial_63100': 1, 'coaxial_63020': 2}
 #: The store's nodes, a file in its directory; the bytes of a simulated board's unique id past the one that tells it.

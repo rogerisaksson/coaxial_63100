@@ -9,7 +9,8 @@ import sys
 import zlib
 
 from coaxial import Coaxial63100
-from coaxial.devices.boot import Boot, BootControl, Master, chunks_of, enumerate_blank
+from coaxial.devices.boot import Boot, BootControl, chunks_of
+from coaxial.devices.master import Master, enumerate_blank
 from coaxial.errors import DeviceStateError
 from coaxial.simulated.boot import SimulatedBoot, SimulatedSegment
 from machine.rig.modes import SIMULATED

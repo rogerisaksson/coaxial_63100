@@ -386,6 +386,10 @@ class Limb(Emulator):
         after."""
         self._on_machines((unit - self.first + 1,), text)
 
+    def held(self, unit, on=True):
+        """`unit`'s core held where `on`, as a part not yet powered, or let go."""
+        self._on_unit(unit, 'cpu IsHalted %s' % ('true' if on else 'false'))
+
     def _on_machines(self, units, text):
         """`text`'s commands, `;` between them, on each of `units`' machines, node1 the machine after: the
         machine set and its commands under the monitor's lock as one. The monitor's machine is the Renode's own,

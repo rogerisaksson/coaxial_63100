@@ -4,6 +4,7 @@
     python -X utf8 host/tools/target/baselines.py                   # the table, and which are built here
     python -X utf8 host/tools/target/baselines.py --build NAME      # build one (--build all: every one)
     python -X utf8 host/tools/target/baselines.py --build NAME --epoch N    # with the compiler's clock at N
+    python -X utf8 host/tools/target/baselines.py --loads           # the record of every load onto a board
 
 The commit is checked out detached in a worktree under the system's temporary folder, configured and built with
 the board's preset (`coaxial.devices.baselines.PRESET`), its ELF copied to .cache/baselines/<commit>/, and the
@@ -19,7 +20,7 @@ import tempfile
 import zlib
 from pathlib import Path
 
-from coaxial.devices import baselines
+from coaxial.devices import baselines, loads
 from tools.target.build_and_flash import STEP_S, find_cube_cmake, toolchain_path
 
 ROOT = baselines.ROOT
@@ -99,11 +100,25 @@ def told(row):
             % ((row.name, row.firmware) + tuple(row.proto) + (row.commit or '-', row.size, row.crc, here)))
 
 
+def loaded(row):
+    """One line of the loads' record: when, where, by which answer and route, what was replaced by what."""
+    was, now = row.get('was', {}), row.get('now', {})
+    return ('%s  %s unit %s  %s over %s: %s (%s B, crc %08x) -> %s (%s B, crc %08x)'
+            % (row.get('at'), row.get('port'), row.get('unit'), row.get('answer'), row.get('route'),
+               was.get('name'), was.get('size'), was.get('crc') or 0, now.get('name'), now.get('size'),
+               now.get('crc') or 0))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
+    parser.add_argument('--loads', action='store_true', help='the record of every load onto a board, oldest first')
     parser.add_argument('--build', metavar='NAME', help='build this baseline, or all')
     parser.add_argument('--epoch', type=int, default=None, help='the compiler\'s clock, s; the commit\'s time else')
     args = parser.parse_args(argv)
+    if args.loads:
+        for row in loads.history():
+            print(loaded(row))
+        return 0
     rows = [row for row in baselines.buildable() if args.build in (row.name, 'all')]
     if args.build and not rows:
         print('BASELINE  FAIL  %r is no baseline a commit builds: %s'

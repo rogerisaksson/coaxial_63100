@@ -290,6 +290,18 @@ def _sector0(programmer, path):
     return (int(found.group(1), 16), int(found.group(2), 16)) if code == 0 and found else None
 
 
+def _sealed(programmer, path):
+    """(size, crc) of the image the board's store is sealed with, read over SWD with no reset - None where the
+    store holds no seal, or the programmer read nothing."""
+    from coaxial.devices.boot import SEAL_MAGIC, STORE_BASE
+    code, output, _elapsed = run([programmer, '-c', 'port=SWD', 'mode=HOTPLUG', '-r32',
+                                  '0x%08X' % STORE_BASE, '0x10'], cwd=str(ROOT), path=path)
+    found = re.search(r'0x%08X : ([0-9A-F]{8}) ([0-9A-F]{8}) ([0-9A-F]{8})' % STORE_BASE, output)
+    if code != 0 or not found or int(found.group(1), 16) != SEAL_MAGIC:
+        return None
+    return int(found.group(2), 16), int(found.group(3), 16)
+
+
 def flash(elf, path):
     elf = Path(elf)
     if not elf.exists():
@@ -301,7 +313,7 @@ def flash(elf, path):
         return False
     # The application is linked for RAM: what flash takes is its sealed
     # copy at the store, which the bootloader verifies and copies at reset.
-    target, sealed, slot = [str(elf)], None, []
+    target, sealed, slot, before = [str(elf)], None, [], None
     # The store only behind this build's bootloader: written behind an earlier application,
     # which ran from flash over sectors 0 and 1, it broke it - the board restarted in a loop, its
     # 5 V and 15 V rails switching in turn.
@@ -312,7 +324,7 @@ def flash(elf, path):
     if elf.name == APP:
         from coaxial.devices.boot import HAND_AT, STORE_BASE, image_of, store_of
         image = image_of(elf)
-        sealed = (len(image), zlib.crc32(image))
+        sealed, before = (len(image), zlib.crc32(image)), _sealed(programmer, path)
         store = elf.with_suffix(STORE_END)
         store.write_bytes(store_of(image))
         target = [str(store), '0x%08X' % STORE_BASE]
@@ -332,19 +344,24 @@ def flash(elf, path):
     if sealed is not None:
         print('       stored sealed at 0x%08X: %d B, crc %08x - the bootloader '
               '(--boot flashes it) copies it into RAM at reset' % ((STORE_BASE,) + sealed))
-        _recorded(elf, image)
+        _recorded(elf, image, before)
     return True
 
 
-def _recorded(elf, image):
-    """A load over SWD told in the loads' record, and what this route leaves to the next open said: the
-    programmer read the store back against the file (-v), but nothing here read what the store held before,
-    nor the versions the application reports."""
-    from coaxial.devices import images, loads
-    now = images.of_build(elf, image)
-    loads.told(loads.SWD, 0, loads.SWD, loads.SWD, images.BLANK._replace(name=UNREAD), now)
-    print('       recorded: firmware %s, %s, %s; read back by the programmer - the image before was not read, and '
-          'the versions the board reports are held at the next open' % (now.firmware, now.build, now.preset))
+def _recorded(elf, image, before=None):
+    """A load over SWD told in the loads' record - a baseline's image as that baseline, the image the store's
+    seal named before (`before`, its size and CRC; unread where None) as what was replaced - and what this
+    route leaves to the next open said: the programmer read the store back against the file (-v), nothing
+    here read the versions the application reports."""
+    from coaxial.devices import baselines, images, loads
+    row = baselines.known(len(image), zlib.crc32(image))
+    now = images.of_baseline(row, image) if row else images.of_build(elf, image)
+    was = images.of_store(*before) if before else images.BLANK._replace(name=UNREAD)
+    loads.told(loads.SWD, 0, loads.SWD, loads.SWD, was, now)
+    print('       recorded: %s, firmware %s, %s; read back by the programmer; the store held %s before; the '
+          'versions the board reports are held at the next open'
+          % (now.name, now.firmware, now.build, '%s (%d B, crc %08x)' % (was.name, was.size, was.crc) if before
+             else 'an image ' + UNREAD))
 
 
 def main(argv=None):
