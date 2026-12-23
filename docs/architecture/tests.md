@@ -80,7 +80,9 @@ document.
   its seed and the command that repeats it as a comment on the commit.
   `python tools/dev/spread.py SEED` says where each suite ran. Asked by hand,
   `gh workflow run probe.yml -f probe=test_native.py` runs one suite again
-  and again on a runner (`-f runner=ubuntu-24.04-arm`), the reds counted;
+  and again on a runner (`-f runner=ubuntu-24.04-arm`), each run bounded by
+  the suite's work there, the reds counted and one failing its job
+  (tools/dev/probed.py);
   `gh workflow run gate.yml -f measure=true` runs every suite of the gate
   whole.
 - The machine's ledger (`tools/dev/ledger.py`): every relay's jobs and
