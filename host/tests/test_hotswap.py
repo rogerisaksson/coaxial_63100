@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from hotswap_wire_kit import test_a_terminals_wire_carries_no_checkpoint_hot_swap_or_link
 
 
 def test_compile_and_hotswap_c_python_and_lisp_units(report):
@@ -412,6 +413,7 @@ ROSTER = (
     test_mujoco_pose_reload_disk_checkpoint_and_parallel_iterate,
     test_live_worker_apply_and_tcp_telemetry_hotswap,
     test_tiered_l1_l2_l3_cache_prefetch_loader,
+    test_a_terminals_wire_carries_no_checkpoint_hot_swap_or_link,
 )
 
 

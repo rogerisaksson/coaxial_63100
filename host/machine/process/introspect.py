@@ -14,12 +14,16 @@ wrench (`wrench.step`), observer (`observer.named`), contacts (`borne.named`), a
 Fields are generated from each module's slice and int constants (`layout`), none listed by hand. Attached
 (`s['each']`), the hook publishes JSON snapshots without blocking the loop, or serves analyzer events,
 gates (`Tap`, `machine.rig.gate`), and live `hotswap` / `checkpoint` commands (`show_humanoid --telemetry PORT`).
+Snapshots go to any client; a command is taken from one whose first line gave the port's key, kept where only
+this user reads it (`introspect_client.hello`, `keyed`).
 """
 import contextlib
+import hmac
 import io
 import json
 import os
 import queue
+import secrets
 import socket
 import socketserver
 import sys
@@ -27,6 +31,7 @@ import threading
 import typing
 from typing import Any
 
+from machine.process import introspect_client
 from machine.process.fields import counted, layout, names_of
 from machine.process.introspect_client import events, gated, main, read
 from machine.rig import links
@@ -160,19 +165,46 @@ class _Clients(socketserver.ThreadingTCPServer):
         self.clients, self.commands, self.lock = [], queue.Queue(ASKED), threading.Lock()
         self.gate_scope: typing.Any = None
         self.over = False
+        #: What a client's first command must carry before any other is taken (`_commanded`), kept for this user
+        #: alone (`introspect_client.keyed`): a hot swap runs code and a checkpoint unpickles a file, and the
+        #: loopback port is anyone's on this machine - another account's, a container's.
+        self.key = secrets.token_hex(16)
+        try:
+            self.kept = _kept(self.server_address[1], self.key)
+        except BaseException:
+            self.kept = None
+            super().server_close()
+            raise
 
     def server_close(self):
         self.over = True
         scope, self.gate_scope = self.gate_scope, None
         if scope is not None:
             scope.close()
+        if self.kept is not None:
+            with contextlib.suppress(OSError):
+                os.remove(self.kept)
+            self.kept = None
         super().server_close()
+
+
+def _kept(port, key):
+    """`key` kept for the served `port` where only this user reads it (`introspect_client.keyed`): its path."""
+    os.makedirs(introspect_client.KEYS, exist_ok=True)
+    path = introspect_client.keyed(port)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, introspect_client.KEPT_MODE)
+    with os.fdopen(fd, 'w', encoding='ascii') as f:
+        f.write(key)
+    if os.name != 'nt':
+        os.chmod(path, introspect_client.KEPT_MODE)
+    return path
 
 
 class _Client(socketserver.StreamRequestHandler):
 
     """A client: a snapshot a JSON line each law pass, till a line it sends asks for its analyzers'
-    events ({'watch': {'folder'}}) or arms a gate on them ({'gate': spec}, `gate.Scope.arm`). While it takes
+    events ({'watch': {'folder'}}) or arms a gate on them ({'gate': spec}, `gate.Scope.arm`) - its commands
+    taken once a line has given the server's key ({'key'}, `introspect_client.hello`). While it takes
     none of its frames it is `stalled` (`_sent`) and the loop lays it none (`served`): served on, a stalled
     client cost the loop a whole snapshot each law pass."""
 
@@ -181,7 +213,8 @@ class _Client(socketserver.StreamRequestHandler):
 
     def handle(self):
         srv = typing.cast(_Clients, self.server)
-        c: dict[str, Any] = {'q': queue.Queue(QUEUED), 'watch': None, 'gate': None, 'end': False, 'stalled': False}
+        c: dict[str, Any] = {'q': queue.Queue(QUEUED), 'watch': None, 'gate': None, 'end': False, 'stalled': False,
+                             'key': srv.key, 'keyed': False}
         with srv.lock:
             srv.clients.append(c)
         reader = threading.Thread(target=self._asked, args=(srv, c), daemon=True)
@@ -288,11 +321,32 @@ def _gate_specs(command):
     return specs[0], (specs[1] or specs[0] or {}).get('folder')
 
 
+def _keyed(c, key):
+    """Whether `key` is the key of the server the client `c` is on: a server that keeps none takes no command."""
+    own = c.get('key')
+    return bool(own) and isinstance(key, str) and hmac.compare_digest(key.encode('utf-8'), own.encode('utf-8'))
+
+
+def _unkeyed(s, c, command):
+    """Whether a client's `command` at a pass of session `s` is taken here: its key's line, `c` keyed by it; or one
+    before its key, refused and told it - a command only past these runs."""
+    if 'key' in command:
+        c['keyed'] = _keyed(c, command['key'])
+        return True
+    if c.get('keyed'):
+        return False
+    put(c['q'], json.dumps({'t': float(s['g']['t']), 'analyzer': 'attach', 'event': 'refused',
+                            'why': 'no key: a command is taken after a line with the port\'s key '
+                                   '(introspect_client.hello)'}).encode('utf-8'))
+    return True
+
+
 def _commanded(s, scope, c, command):
-    """A client's `command` at a pass of session `s`: events, a gate, or live `hotswap` / `checkpoint`."""
+    """A client's `command` at a pass of session `s`: its key, then events, a gate, or live `hotswap` /
+    `checkpoint`; any of those before its key refused, told it (`_unkeyed`)."""
     from machine.process import watch
     from machine.errors import MachineError
-    if command is not None and (not isinstance(command, dict) or c.get('end')):
+    if command is not None and (not isinstance(command, dict) or c.get('end') or _unkeyed(s, c, command)):
         return
     if command is not None and ('hotswap' in command or 'checkpoint' in command):
         from machine.process import hotswap

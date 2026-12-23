@@ -32,6 +32,10 @@ DT = 1.0 / sprung.RATE_HZ
 #: The environment's port the robot's loop's layers are served on (`introspect.attach`), unset none.
 TELEMETRY = 'COAXIAL_TELEMETRY'
 K = DT / sprung.AVERAGE_S
+#: The commands only the robot's own process gives (`apply`), never `Running.send`: a checkpoint unpickles the
+#: file it names, a hot swap compiles and runs code, a link taps shared memory. `send` is what a terminal's wire
+#: reaches (`fusta_net`), and a checkpoint sent there ran any pickle a peer named.
+OWN = ('checkpoint', 'hotswap', 'link')
 
 
 def _read_suite(texts):
@@ -478,7 +482,10 @@ class Running(apart.Apart):
         the robot's walk from rest | {'entries': [(label, wire, names)]} | {'gym': one of GYMS} |
         {'text': orthokinematics, begun now} | {'push': (x, y, z) N, 'seconds': s} |
         {'restart': True}: laid anew | {'record': a file's name, or None}: recorded (`watch.recorded`).
-        Any other key is refused, said with the robot's state."""
+        Any other key is refused, said with the robot's state; one of OWN raises, nothing sent."""
+        own = sorted(set(command) & set(OWN))
+        if own:
+            raise MachineError('%s: the robot\'s own process\'s command, not a terminal\'s' % ', '.join(own))
         super().send(**command)
 
     def heard(self):

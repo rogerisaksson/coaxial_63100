@@ -158,7 +158,7 @@ def test_each_gated_section_is_the_robots_passes_own(report):
     recording each subsystem where it runs, none missing and none made up; the fields' names and offsets the
     robot's code's; the records in time, one instant's in its pass's order; the trigger in a window
     held off, the gate re-armed, none past its count."""
-    from machine.process import introspect, worker
+    from machine.process import introspect, introspect_client, worker
     s = worker.session()
     worker.apply(s, {'scenario': 'flat'})
     for _ in range(500):
@@ -172,9 +172,11 @@ def test_each_gated_section_is_the_robots_passes_own(report):
                     "    st['done'].update(due)\n    return [{'event': 'mark', 'at': at, 'capture': True} for at in due]\n"
                     % [t_arm + m for m in MARKS])
         server = introspect.attach(s, 0)
-        sock = socket.create_connection(('127.0.0.1', int(server.server_address[1])), timeout=30.0)
+        port = int(server.server_address[1])
+        sock = socket.create_connection(('127.0.0.1', port), timeout=30.0)
         try:
-            sock.sendall(json.dumps({'gate': {'tag': 'harnessed', 'count': 2, 'folder': folder}}).encode() + b'\n')
+            sock.sendall(introspect_client.hello(port)
+                         + json.dumps({'gate': {'tag': 'harnessed', 'count': 2, 'folder': folder}}).encode() + b'\n')
             t0 = time.monotonic()
             while server.commands.empty() and time.monotonic() - t0 < 10.0:
                 time.sleep(0.01)
@@ -281,8 +283,31 @@ def test_a_recording_ended_lets_its_writer_go(report):
                      (sizes, len(s['each']) - hooks, len(_writers(me)) - ran))
 
 
+def test_a_gate_file_is_a_name_in_recordings(report):
+    """A gate's file - a client's on the attach port, a terminal's recording sent on FuSta's wire - is a name in
+    the recordings folder: one with a folder, a drive, a leading dot or a device's name (COM4, the board's port) is
+    refused before anything is written; the names the robot's pages give are taken."""
+    from machine.errors import MachineError
+    from machine.rig import gate
+
+    def refused(name):
+        try:
+            gate._windowed({'file': name})
+        except MachineError:
+            return True
+        return False
+
+    taken = ['humanoid_20261223_101500_efc1075', 'lie.v2', 'gate-1']
+    wrong = ['..%sescaped' % os.sep, '../escaped', 'C:/Windows/x', '/tmp/x', 'a/b', 'a\\b', '.hidden', '', 'COM4',
+             'com4.jsonl', 'NUL', 5]
+    report.check("a gate's file with a folder, a drive, a leading dot or a device's name refused",
+                 all(refused(name) for name in wrong), [name for name in wrong if not refused(name)])
+    report.check("the names the robot's pages give taken", not any(refused(name) for name in taken),
+                 [name for name in taken if refused(name)])
+
+
 ROSTER = (test_each_gated_section_is_the_robots_passes_own, test_a_gate_writes_from_a_daemon,
-          test_a_recording_ended_lets_its_writer_go)
+          test_a_recording_ended_lets_its_writer_go, test_a_gate_file_is_a_name_in_recordings)
 
 
 def main(argv=None):

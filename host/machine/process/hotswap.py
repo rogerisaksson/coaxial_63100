@@ -9,7 +9,7 @@ import time
 from typing import Any
 
 from machine.errors import MachineError
-from machine.process import checkpoint, engrams
+from machine.process import checkpoint, engrams, introspect_client
 from machine.process.engram_catalog import Engram
 from machine.process.hotswap_cores import (
     CORE_CACHE, ensure_core_bank, validate_and_swap_core,
@@ -397,10 +397,11 @@ def tcp_command(s, command: dict[str, Any], told):
 
 def remote(port: int, payload: dict[str, Any], host: str = links.LOOPBACK,
            timeout: float = REMOTE_TIMEOUT_S) -> dict[str, Any]:
-    """Send a live `hotswap` or `checkpoint` payload to an attached telemetry port and return reply."""
+    """Send a live `hotswap` or `checkpoint` payload to an attached telemetry port, after its key
+    (`introspect_client.hello`), and return reply."""
     end = time.monotonic() + timeout
     with socket.create_connection((host, int(port)), timeout=timeout) as sock, sock.makefile('rb') as f:
-        sock.sendall(json.dumps(payload).encode('utf-8') + b'\n')
+        sock.sendall(introspect_client.hello(int(port)) + json.dumps(payload).encode('utf-8') + b'\n')
         while time.monotonic() < end:
             sock.settimeout(max(SOCK_MIN_TIMEOUT_S, end - time.monotonic()))
             try:

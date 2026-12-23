@@ -1,5 +1,7 @@
-"""The robot's loop's layers served live (`machine.process.introspect`): the layouts generated from its code, a pass's
-snapshot named, a client attached reading them, nothing paid with none attached."""
+"""The robot's loop's layers served live (`machine.process.introspect`); commands past the port's key.
+
+The layouts generated from the robot's code, a pass's snapshot named, a client attached reading them, nothing paid
+with none attached."""
 import socket
 import sys
 import time
@@ -352,13 +354,58 @@ def test_cross_bus_crc_burst_keeps_setpoint_velocity_continuous(report):
                  err < 0.02, 'rates=%s err=%.4f' % ([round(r, 4) for r in rates], err))
 
 
+def test_a_command_waits_for_the_ports_key(report):
+    """A command on the attach port taken only after a line with the port's key, kept for this user alone: before
+    it, or after another key, refused and told - a hot swap runs code, a checkpoint unpickles the file it names,
+    and the loopback port is anyone's on this machine -; after it, the same command answered; the key gone with
+    its server."""
+    import json
+    import os
+    import queue
+    from machine.process import introspect, introspect_client
+    s = {'each': [], 'g': {'t': 0.0}}
+    server = introspect.attach(s, 0)
+    port = int(server.server_address[1])
+    kept, told = introspect_client.keyed(port), {}
+    asked = json.dumps({'checkpoint': {'action': 'list'}}).encode() + b'\n'
+    try:
+        with open(kept, encoding='ascii') as f:
+            own = f.read() == server.key
+        private = os.name == 'nt' or not os.stat(kept).st_mode & 0o077
+        for who, lines in (('none', asked), ('another', b'{"key": "%s"}\n' % (b'0' * 32) + asked),
+                           ('its own', introspect_client.hello(port) + asked)):
+            with socket.create_connection(('127.0.0.1', port), timeout=10.0) as sock:
+                sock.sendall(lines)
+                taken, t0 = 0, time.monotonic()
+                while taken < lines.count(b'\n') and time.monotonic() - t0 < 10.0:
+                    try:
+                        c, command = server.commands.get(timeout=0.5)
+                    except queue.Empty:
+                        continue
+                    introspect._commanded(s, server.gate_scope, c, command)
+                    taken += command is not None
+                with sock.makefile('rb') as f:
+                    told[who] = json.loads(f.readline() or b'{}')
+    finally:
+        server.shutdown()
+        server.server_close()
+    report.check("the port's key kept where this user alone reads it, the server's own", own and private,
+                 'own %s, private %s' % (own, private))
+    report.check('a command before the key, or after another, refused and told; none applied',
+                 all(told.get(w, {}).get('event') == 'refused' for w in ('none', 'another'))
+                 and told['none'].get('analyzer') == 'attach', told)
+    report.check('after the key the same command answered, and the key gone with its server',
+                 told.get('its own', {}).get('ok') is True and 'checkpoint' in told['its own']
+                 and not os.path.exists(kept), told.get('its own'))
+
+
 ROSTER = (test_the_layouts_are_the_robots_codes_own, test_a_client_reads_the_robots_layers_live,
           test_a_traced_pass_names_the_robots_calls_and_its_observer, test_the_robots_analyzers_reduce_as_the_probes_do,
           test_the_analyzers_reload_as_the_robot_runs, test_a_spasm_is_past_the_robots_own_walk,
           test_a_recording_is_60_hz_and_whole_about_the_robots_stumble,
           test_the_robots_modes_kinematics_and_drives_are_named,
           test_introspection_catches_walk_drift_spasm_and_turn_weave,
-          test_cross_bus_crc_burst_keeps_setpoint_velocity_continuous)
+          test_cross_bus_crc_burst_keeps_setpoint_velocity_continuous, test_a_command_waits_for_the_ports_key)
 
 
 def main(argv=None):

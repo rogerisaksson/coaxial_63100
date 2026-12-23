@@ -5,9 +5,25 @@
 """
 import json
 import pickle
+import re
 import subprocess
 import threading
 from contextlib import suppress
+
+
+#: What a gate's file may be named (`named`): no separator, no drive, '.' never first - a name in the
+#: recordings folder (`gate.CAPTURES`).
+FILE_NAME = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*\Z')
+#: The names Windows opens as devices whatever the folder or the extension: COM4 is the board's port.
+DEVICES = frozenset(['CON', 'PRN', 'AUX', 'NUL'] + ['%s%d' % (kind, k) for kind in ('COM', 'LPT') for k in range(10)])
+
+
+def named(name):
+    """Whether `name` names a gate's file in the recordings folder: letters, digits, '_', '-' and '.', the dot
+    never first; no folder, no device (FILE_NAME, DEVICES). A client's or a terminal's name joined unchecked
+    wrote anywhere the user may."""
+    return (isinstance(name, str) and FILE_NAME.match(name) is not None
+            and name.split('.', 1)[0].upper() not in DEVICES)
 
 
 def read(path):

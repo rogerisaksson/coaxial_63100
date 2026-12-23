@@ -40,7 +40,7 @@ import time
 import typing
 
 from machine.process import introspect
-from machine.rig.gated import close_writer, piped as _piped, read, told, writes as _writes, written
+from machine.rig.gated import close_writer, named, piped as _piped, read, told, writes as _writes, written
 
 _REEXPORT = (written,)
 
@@ -120,9 +120,8 @@ def _described(row, lay, s):
 
 def _windowed(spec):
     """A gate's `spec` with each of its fields told, its window's and its streams' seconds numbers; refused by name where one is
-    none, past GATE_MAX_WINDOW_S, or a stream the robot has not."""
+    none, past GATE_MAX_WINDOW_S, or a stream the robot has not (`_named`)."""
     from machine.errors import MachineError
-    from machine.rig import streams
     from machine.texts import takes
     half = float(takes.ENTER_S)
     spec = typing.cast(typing.Any, dict({'triggers': None, 'tag': None, 'pre_s': half, 'post_s': half, 'count': None,
@@ -139,9 +138,19 @@ def _windowed(spec):
     if every_s is not None and not (math.isfinite(every_s) and every_s > 0.0):
         raise MachineError('gate every_s must be finite and positive')
     spec['pre_s'], spec['post_s'], spec['every_s'] = pre_s, post_s, every_s
+    return _named(spec)
+
+
+def _named(spec):
+    """A gate's `spec`, its streams the robot's and its file a name in CAPTURES (`gated.named`); refused by name
+    where either is not."""
+    from machine.errors import MachineError
+    from machine.rig import streams
     unknown = sorted(set(spec['streams'] or ()) - set(streams.NAMES))
     if unknown:
         raise MachineError('no stream %s; the robot\'s streams: %s' % (', '.join(unknown), ', '.join(streams.NAMES)))
+    if spec['file'] is not None and not named(spec['file']):
+        raise MachineError('a gate\'s file is a name in %s, no folder and no device: %r' % (CAPTURES, spec['file']))
     return spec
 
 
