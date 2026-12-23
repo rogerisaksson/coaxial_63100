@@ -9,8 +9,8 @@ from machine.way.tour import STOP
 
 #: The robot's heading docked off the dock's normal, by errand: through the door; its back to a seat, the rest.
 FACES = {'exit_door': math.pi}
-#: Sight-look hold multiplier when retrying a partial stereo dock sighting.
-RETRY_LOOK_X = 1.5
+#: Sight-look hold multiplier when retrying a partial stereo dock sighting, and the retries an errand takes of one.
+RETRY_LOOK_X, RETRY_LOOKS = 1.5, 3
 #: Heading tolerance multipliers (in `modal.LIST_RAD`) while holding vs entering `'look'` alignment.
 HOLD_LIST_X, ENTER_LIST_X = 3.0, 2.0
 #: Maximum vertical level drift (in `voxels.CELL_M`) allowed before a dock refresh keeps its prior dock.

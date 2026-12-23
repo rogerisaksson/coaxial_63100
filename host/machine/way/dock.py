@@ -326,21 +326,18 @@ def _reached(laying, rows):
     return best, reach
 
 
-def docked(at, things, floor, sc, box, standoff):
-    """Errand `sc`'s dock on the robot's thing `box` among `things` over `floor`, from `at` (x, z) - {'hn' the
-    face's outward heading, 'face' its normal (x, z), 'edge' its edge's point the robot docks at (x, z),
-    'lat_tol' how far along the edge it may land off that point, 'd_stage' m out along the face's
-    normal it stands to turn, 'stage' (x, z)} -, None where none fits: the face's middle first, then
-    the face its walk reaches soonest. At the door its face the robot's walk reaches soonest, the
-    robot's run in its stage."""
+def _drawn_in(things, box, slack):
+    """`things` with each but `box` drawn in `slack` m a side across the floor: what of each its box surely holds
+    where the box over-covers it by up to that (`furniture.slack`)."""
+    return [t if t is box else
+            (t[0], t[1], (max(float(t[2][0]) - slack, 0.0), t[2][1], max(float(t[2][2]) - slack, 0.0))) + tuple(t[3:])
+            for t in things]
+
+
+def _among(at, things, floor, box, rows, *, standoff, run_in):
+    """`docked`'s dock of the places `rows` (`_places`) on `box` among the obstructions `things`, None where none fits."""
     import numpy as np
-    from machine.way import affordance, route
-    across, run_in = docks()[sc]
-    over = sc == 'sit_chair' and affordance.top(box) > seated.POPLITEAL
-    if over and not seated.reaches(affordance.top(box)):
-        return None
-    across = seated.across() if over else across
-    things = _dock_obstructions(things, floor, box)
+    from machine.way import route
     cells = route.blocked(things, floor)
     far = walked(at, cells)
     s_dock = poise.HALF_M + standoff
@@ -350,22 +347,49 @@ def docked(at, things, floor, sc, box, standoff):
     if not _reaches(box, far, float(outs.max())):
         return None
     laying = _Laying(things, floor, cells, far, outs, s_dock=s_dock, run_in=run_in, at=at)
-    best, reach = _reached(laying, _places(sc, box, things, across))
+    best, reach = _reached(laying, rows)
     reached = tuple((hn, r['edge']) for hn, r in reach.items())
     return None if best is None or best['key'][0] else dict(best, reach=reached)
+
+
+def docked(at, things, floor, sc, box, standoff, *, slack=0.0):
+    """Errand `sc`'s dock on the robot's thing `box` among `things` over `floor`, from `at` (x, z) - {'hn' the
+    face's outward heading, 'face' its normal (x, z), 'edge' its edge's point the robot docks at (x, z),
+    'lat_tol' how far along the edge it may land off that point, 'd_stage' m out along the face's
+    normal it stands to turn, 'stage' (x, z)} -, None where none fits: the face's middle first, then
+    the face its walk reaches soonest. At the door its face the robot's walk reaches soonest, the
+    robot's run in its stage. Where none fits among the things as told and their boxes over-cover them by up
+    to `slack` m a side (`furniture.slack`), the dock among them drawn in by it (`_drawn_in`): what the robot's
+    map cannot tell from clear is gone to, its turn there judged where the robot stands (`turns`). Held to the
+    boxes as told, the lodge chair's dock - 1 to 4 cm clear of the loft beside it, told 0.10 to 0.20 m
+    nearer - was laid by a first look alone, and 6 of 49 walked-up errands ended where the robot stood."""
+    from machine.way import affordance
+    across, run_in = docks()[sc]
+    over = sc == 'sit_chair' and affordance.top(box) > seated.POPLITEAL
+    if over and not seated.reaches(affordance.top(box)):
+        return None
+    across = seated.across() if over else across
+    things = _dock_obstructions(things, floor, box)
+    rows = _places(sc, box, things, across)
+    laid = _among(at, things, floor, box, rows, standoff=standoff, run_in=run_in)
+    if laid is None and slack > 0.0:
+        laid = _among(at, _drawn_in(things, box, slack), floor, box, rows, standoff=standoff, run_in=run_in)
+        laid = None if laid is None else dict(laid, slack=slack)
+    return laid
 
 
 def staged(laid, prev, yaw, things, floor, cells, dock):
     """The robot's dock `laid` with `d_stage` and `stage` moved in along its face's normal to the nearest
     free cell of `cells` where the robot's walk back and its turn onto the dock from its way's arrival
     from `prev` (within `modal.LIST_RAD` either side) clear its things; None where none does for a dock laid for the
-    robot's own arrival alone (`dock_laying.Laying.fitting`), else `laid` as it was."""
+    robot's own arrival alone (`dock_laying.Laying.fitting`), else `laid` as it was. The things are those the dock was
+    laid among: drawn in by the `slack` the dock took, where one was (`docked`)."""
     import numpy as np
     from machine.way import route
     sc, box, standoff = dock
     if not laid or laid.get('d_stage') is None or docks()[sc][1] is not None:
         return laid
-    things = _dock_obstructions(things, floor, box)
+    things = _drawn_in(_dock_obstructions(things, floor, box), box, laid.get('slack', 0.0))
     edge, hn, n = np.asarray(laid['edge'], float), float(laid['hn']), np.asarray(laid['face'], float)
     s_dock = poise.HALF_M + standoff
     outs = s_dock + np.arange(0.0, float(laid['d_stage']) - s_dock + 1e-9, 0.25 * voxels.CELL_M)

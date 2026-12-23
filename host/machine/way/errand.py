@@ -19,7 +19,7 @@ import math
 
 from machine import blas, libm
 from machine.way.words import (
-    arrived, asked, at_hand, begun, cornered, ended, faced, faced_placing, fixed, glimpsed, halted, held,
+    RETRY_LOOKS, arrived, asked, at_hand, begun, cornered, ended, faced, faced_placing, fixed, glimpsed, halted, held,
     lay_errand, looking, near, nothing, out, passed, placing, ran, refreshed, reported, rested, retreat,
     retry_look, scan_points, scanning, seen_for, stood, stunt, to_aim, to_face, to_look, turning, within,
 )
@@ -138,7 +138,8 @@ def on_rows():
                    or er['swept'] >= math.tau, 'done', ended),
                   (lambda c, er: bool(c['glimpse']) and c['seen'] is None, 'look', held)), to_look),
         'plan': (((lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None
-                   and c['sees'] and er.get('dock_retries', 0) < 3 and er['swept'] < math.tau, 'look', retry_look),
+                   and c['sees'] and er.get('dock_retries', 0) < RETRY_LOOKS and er['swept'] < math.tau,
+                   'look', retry_look),
                   (lambda c, er: c['other'] is not None, 'plan', _passed_over),
                   (lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None, 'done', ended),
                   (lambda c, er: c['answer'] is not None and c['sees'] and not er['scanned']

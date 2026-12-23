@@ -216,6 +216,14 @@ def floor(g):
     return min(float(f['sole'][1]) for f in g['s']['feet']) - float(g['est']['pos'][1]) + float(where(g)[1])
 
 
+def slack(g):
+    """m a side a thing's box may over-cover it across the floor: under the robot's eyes its map's cell - a lump of
+    voxels' box claims floor up to a voxel past the cells its voxels stand in (`voxels.Map._pieces`), its points'
+    cover held to its cell -, none of the world's props standing in for them."""
+    from machine.eyes import voxels
+    return voxels.CELL_M if g.get('eyes') else 0.0
+
+
 def _spared(afforded, but):
     """`afforded` without the things whose footprint holds a place of `but` (x, z)."""
     if not but:

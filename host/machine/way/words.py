@@ -11,7 +11,7 @@ from machine.way.seen_floor import ditch_grid, seen_grid
 from machine.way.steer import steer, tell
 from machine.way.tour import STOP
 from machine.way.words_dock import FACES as _FACES
-from machine.way.words_dock import RETRY_LOOK_X, fix_look, gaze_on, look_toward, refreshed, scan_points
+from machine.way.words_dock import RETRY_LOOK_X, RETRY_LOOKS, fix_look, gaze_on, look_toward, refreshed, scan_points
 
 
 def _fire_errand_stunt(g, gym, kind, heard_say_fn, at=None, thing=None):
@@ -104,7 +104,10 @@ def glimpsed(g, sc, at, er=None):
 def asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, *, crowd_dirty=False):
     """The robot's planner asked a `kind` (`machine.way.planner`: a dock of `dock` (verb, box, standoff), a
     plan to `to`, a watch of its `way` left) from where it will be at its answer, a watch's
-    LATENCY_S on at the robot's velocity and turn rate."""
+    LATENCY_S on at the robot's velocity and turn rate. A dock is asked among the robot's things as told while a
+    later look may still lay it (`retry_look`); its last ask, before the errand gives the thing up, takes their
+    boxes' slack (`furniture.slack`, `dock.docked`). Taken at every ask, a first look's dock - the seat told 0.05 rad
+    askew - led three of nine walked-up errands 0.2 m past their stage: seated 14.5 s later."""
     from machine.senses import edge
     from machine.law import latent
     from machine.way import furniture, planner, wayfinder
@@ -114,19 +117,21 @@ def asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, *, crowd_dirty=Fal
         'yaw': edge.yaw(g['sense']) + float(g['sense'][edge.GYRO][1]) * on,
         'still': float(g['st'][latent.NOW][latent.GAIN]) < 1e-6, 'things': list(g['things']),
         'floor': furniture.floor(g), 'seen': seen_grid(g), 'ditch': ditch_grid(g),
+        'slack': furniture.slack(g) if e.get('dock_retries', 0) >= RETRY_LOOKS else 0.0,
         'slot': e['slot'], 'face': e['face'],
         'crowd': wayfinder.crowded(g), 'crowd_dirty': bool(crowd_dirty),
         'to': to, 'dock': dock, 'warm': e['held'], 'passed': passed, 'way': way})
 
 
-def lay_errand(g, sc, found, at):
-    """Lay errand `sc` on `found` (`seen_for`'s) and ask the robot's planner for its dock and way."""
+def lay_errand(g, sc, found, at, retries=0):
+    """Lay errand `sc` on `found` (`seen_for`'s) and ask the robot's planner for its dock and way, `retries` looks
+    retried for a dock so far (`retry_look`)."""
     from machine.way import dock, peek
     box = found[6]
     top = peek.level(sc, box)
     standoff = dock.standoff(sc, top, g['suite'])
     er = dict(looking(g, sc, at), phase='plan', through=sc in _FACES, thing=found[4], standoff=standoff,
-              slot=int(box[4]) if len(box) > 4 else -1, top=top, box_at=box[1])
+              slot=int(box[4]) if len(box) > 4 else -1, top=top, box_at=box[1], dock_retries=retries)
     fix_look(g, sc, (box[1][0], box[1][2]), top=top)
     asked(g, er, 'dock', dock=(sc, box, standoff))
     return er
@@ -173,8 +178,8 @@ def begun(g, gym, er, c, heard_fn, _say_fn):
     """A thing found looking round, within reach: the errand on it (`lay_errand`), stood."""
     retries = er.get('dock_retries', 0)
     swept, look_dir = er.get('swept', 0.0), er.get('look_dir', 0.0)
-    er.update(lay_errand(g, er['kind'], c['seen'], er.get('at')), phase=er['phase'],
-              dock_retries=retries, swept=swept, look_dir=look_dir)
+    er.update(lay_errand(g, er['kind'], c['seen'], er.get('at'), retries), phase=er['phase'],
+              swept=swept, look_dir=look_dir)
     g['has_heading'] = 0.0
     tell(g, gym, heard_fn, {'twist': STOP})
 

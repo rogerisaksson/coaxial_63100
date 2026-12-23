@@ -177,7 +177,8 @@ def peeked(s):
     # its standoff told by the planner apart (`standoff`): a seat creeping under the robot told it anew at each of
     # its peeks here, 1.2 to 5.6 ms of the robot's loop a peek, 18 to 37 ms of each second it sat
     planner.ask(g['t'], {'kind': 'peek', 'at': (float(q[0]), float(q[2])), 'things': st['things_list'],
-                         'floor': furniture.floor(g), 'dock': (verb, box), 'suite': g['suite']})
+                         'floor': furniture.floor(g), 'slack': furniture.slack(g), 'dock': (verb, box),
+                         'suite': g['suite']})
     st['asked'] = (st['epoch'], verb, box)
 
 

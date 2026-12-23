@@ -65,10 +65,12 @@ def answered(ask: dict[str, Any]):
     watch's that where its way left is barred, else {}."""
     import numpy as np
     from machine.way import dock, peek, route
+    slack = ask.get('slack', 0.0)
     if ask['kind'] == 'peek':
         verb, box = ask['dock']
-        return {'laid': dock.docked(ask['at'], ask['things'], ask['floor'], verb, box, peek.standoff(ask))}
-    laid = dock.docked(ask['at'], ask['things'], ask['floor'], *ask['dock']) if ask['kind'] == 'dock' else {}
+        return {'laid': dock.docked(ask['at'], ask['things'], ask['floor'], verb, box, peek.standoff(ask), slack=slack)}
+    laid = (dock.docked(ask['at'], ask['things'], ask['floor'], *ask['dock'], slack=slack)
+            if ask['kind'] == 'dock' else {})
     if laid is None:
         return {'laid': None}
     to, face, crowd, ditch = laid.get('stage', ask['to']), laid.get('face', ask['face']), ask.get('crowd', ()), ask.get('ditch')

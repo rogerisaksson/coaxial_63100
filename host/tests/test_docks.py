@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from dock_face_kit import ROSTER as FACES
+from docks_slack_kit import test_a_seats_dock_at_its_maps_resolution
 from gynoid_kit import Report
 from machine import sown
 
@@ -392,7 +393,8 @@ ROSTER = (test_the_bed_offers_its_long_side_and_its_foot_on_the_worlds_boxes,
           test_the_robots_floor_mosaic_holds_gain_and_descent,
           test_peek_slot_migration_and_steer_spin_hysteresis,
           test_organic_shortcut_and_fluid_docking,
-          test_clothoid_slicing_cascade_and_gaze_choreography) + FACES
+          test_clothoid_slicing_cascade_and_gaze_choreography,
+          test_a_seats_dock_at_its_maps_resolution) + FACES
 
 
 def main(argv=None):

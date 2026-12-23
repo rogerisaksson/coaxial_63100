@@ -271,6 +271,22 @@ the robot the least out the measured turn clears each thing by height
 (0.17-0.38 m, was 0.215 for all): 12/12 sat or lay (11/12 before), 0.09-0.52 m
 off the face after the turn, backed 0-0.52 m.
 
+Under the robot's eyes a dock is laid at the map's resolution. F walked up to
+the lodge chair from 49 starts (headings and walks about the test's own,
+`tools/sim/offered.py`): 43 sat, 6 stood where they were for the errand's 40 s.
+`dock.docked` answered no dock on each of the errand's four asks (3.7-6.0 s) and
+the errand ended: the loft's face 0.197 m beside the seat (x 2.00) is told from
+x 1.80-1.90, a first look's seat 0.05-0.13 rad askew, and in truth the dock
+clears the loft by 1-4 cm; the 43 were docked by a first look's sparse map, and
+their own later maps laid none either. A lump of voxels' box over-covers it by
+up to a voxel a side (`voxels.Map._pieces`): the errand's last ask, before it
+gives a thing up, takes each other thing drawn in by that (`furniture.slack`,
+`dock.docked`), its turn there judged where the robot stands (`dock.turns`): 49
+of 49 sat, the 43 to the bit as before, the six in 18-34 s. Taken at every ask
+it led three of nine 0.2 m past their stage, seated 14.5 s later. A seat between
+two walls docks as told from 0.50 m a side, with the slack from 0.40 m, no
+narrower (`test_docks`).
+
 ## The robot's wayfinder apart
 
 The robot's dock, way and watch are `machine.way.planner`'s, in
