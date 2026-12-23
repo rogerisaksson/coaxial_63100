@@ -9,8 +9,10 @@
 The cores are portable C11 the compiler vectorises where it can: at -O2 with nothing contracted (`wbc.FLAGS`), a
 loop whose lanes are independent. An edit can lose that without a suite going red - a pointer that may alias, a
 branch in a loop, a sum carried from pass to pass - and the loop runs on, a lane at a time. So each source is built
-for each target its machine's compiler builds (`targets` of BUILDS: avx, avx2 and avx512 on x86; sve2 and sme2 on
-ARM, in the arm64 runner image under QEMU - a compiler that knows no sme2 holds sve2), to assembly and nowhere else, and the compiler's own report read
+for each target its machine's compiler builds a core for (`targets` of BUILDS, asked as the gate asks: avx, avx2 and
+avx512 on x86; sve2 and sme2 on ARM, in the arm64 runner image under QEMU - a compiler that knows no sme2 holds
+sve2; where it builds none, the cores as the machine builds them, its processor's family's section), to assembly
+and nowhere else, and the compiler's own report read
 (-fopt-info-vec-optimized): the loops it vectorised, each once however often it tells it, by the function they
 stand in (`spans`). The table holds them a section - a compiler, its major version, its machine: what one compiler
 vectorises another may not - and test_vectorized fails where a function holds fewer than its row; more is no
@@ -18,6 +20,7 @@ fault. The assembly's fused multiply-adds are counted with them (FUSED): nothing
 where a source asks it by name.
 """
 import argparse
+import functools
 import json
 import os
 import re
@@ -53,19 +56,35 @@ def machine():
 
 
 def section(cc):
-    """This host's section's name: its compiler `cc`, its major version, its machine."""
+    """This host's section's name: its compiler `cc`, its major version, its machine - and the processor's family
+    where the compiler builds the cores for none of BUILDS (`targets`): that section holds other code."""
     said = subprocess.run([cc, '--version'], capture_output=True, text=True).stdout.lower()
     major = subprocess.run([cc, '-dumpversion'], capture_output=True, text=True).stdout.strip().split('.')[0]
-    return '%s %s %s' % ('clang' if 'clang' in said else 'gcc', major, machine())
+    held = targets(cc)
+    return '%s %s %s%s' % ('clang' if 'clang' in said else 'gcc', major, machine(),
+                           '' if set(held) <= set(BUILDS[machine()]) else ' ' + held[0])
 
 
+@functools.lru_cache(maxsize=None)
 def targets(cc):
-    """The targets of this host's machine (BUILDS) that compiler `cc` builds: an older one knows no sme2, and holds
-    what it does build."""
+    """The targets of this host's machine (BUILDS) its compiler builds a core for, asked as the gate asks
+    (`metal.builds`: a trial compiled to an object, a scalable vector kept across a call on ARM): parsing a target's
+    flags builds nothing - Arm's GCC for an arm64 Windows takes SVE2's and builds no core for it ("sorry,
+    unimplemented: stack probes for SVE frames"). Where it builds none, the cores as the machine builds them
+    (`build.native`), named by the processor's family (`metal.BASE`): the code the machine runs. `cc` is the
+    compiler `build.find_cc` gives, the one the gate's trial asks."""
+    from tools.dev import metal
+    held = tuple(isa for isa in BUILDS[machine()] if not metal.builds(isa))
+    return held or (metal.BASE[metal.kind(machine())],)
+
+
+def target_flags(isa):
+    """A target's own flags: a target of BUILDS its `build.TARGETS`, the processor's family (`targets`) the flags
+    the cores are built with where no target is set (`build.native`), nothing contracted apart."""
     from tools.cores import build
-    return tuple(isa for isa in BUILDS[machine()] if not subprocess.run(
-        [cc, '-x', 'c', '-fsyntax-only'] + list(build.TARGETS[isa]) + ['-'], input='', capture_output=True,
-        text=True).returncode)
+    if isa in build.TARGETS:
+        return tuple(build.TARGETS[isa])
+    return tuple(f for f in build.native() if f != '-ffp-contract=off')
 
 
 def sources():
@@ -78,7 +97,7 @@ def flags(isa):
     """The cores' flags for target `isa`: `wbc.FLAGS` with that target's in place of this host's, their includes."""
     from tools.cores import build, wbc
     own = set(build.native()) - {'-ffp-contract=off'}
-    return (build.FLAGS + [f for f in wbc.FLAGS if f not in own] + list(build.TARGETS[isa])
+    return (build.FLAGS + [f for f in wbc.FLAGS if f not in own] + list(target_flags(isa))
             + [x for d in wbc.INCLUDES for x in ('-I', d)])
 
 

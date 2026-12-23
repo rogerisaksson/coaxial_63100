@@ -109,11 +109,11 @@ def test_the_reader_bites(report, _c):
 
 def _raster_flags(isa=None):
     """Compiler flags for `raster.SOURCES`: `raster.FLAGS` for live host, or swapped to target `isa`."""
-    from tools.cores import build, raster
+    from tools.cores import build, raster, vectorized
     if isa is None:
         return list(build.FLAGS) + list(raster.FLAGS)
     own = set(build.native()) - {'-ffp-contract=off'}
-    return list(build.FLAGS) + [f for f in raster.FLAGS if f not in own] + list(build.TARGETS[isa])
+    return list(build.FLAGS) + [f for f in raster.FLAGS if f not in own] + list(vectorized.target_flags(isa))
 
 
 def _read_raster(cc, path, flg):
@@ -170,19 +170,20 @@ CORE_VECTOR_REQUIRED = {
 
 #: UX raster sources allowed to emit hardware FMA3 / ARM FMA via explicit `fma()` under `-ffp-contract=off`.
 UX_FMA_ALLOWED = frozenset({'raster_prop.c', 'raster_fsaa.c'})
-#: Targets whose ISA provides hardware FMA instructions (x86 FMA3/AVX2/AVX-512, ARM SVE2/SME2).
-FMA_ISAS = frozenset({'fma3', 'avx2', 'avx512', 'sve2', 'sme2'})
+#: Targets whose ISA provides hardware FMA instructions (x86 FMA3/AVX2/AVX-512, ARM SVE2/SME2, and ARM's family
+#: alone: AArch64's own set holds fused multiply-adds, NEON's among them).
+FMA_ISAS = frozenset({'fma3', 'avx2', 'avx512', 'sve2', 'sme2', 'neon'})
 
 
 def _ux_targets(cc):
-    """Host-arch targets probed for UX raster cores, including x86 `fma3` alongside `avx`, `avx2`, `avx512`."""
-    import subprocess
-    from tools.cores import build, vectorized
+    """Host-arch targets probed for UX raster cores, including x86 `fma3` alongside `avx`, `avx2`, `avx512`: those
+    the compiler builds a core for, asked as the gate asks (`metal.builds`); where none, the cores as the machine
+    builds them (`vectorized.targets`)."""
+    from tools.cores import vectorized
+    from tools.dev import metal
     mach = vectorized.machine()
     cands = ('avx', 'fma3', 'avx2', 'avx512') if mach == 'x86_64' else vectorized.BUILDS[mach]
-    return tuple(isa for isa in cands if not subprocess.run(
-        [cc, '-x', 'c', '-fsyntax-only'] + list(build.TARGETS[isa]) + ['-'], input='',
-        capture_output=True, text=True).returncode)
+    return tuple(isa for isa in cands if not metal.builds(isa)) or vectorized.targets(cc)
 
 
 def test_ux_raster_cores_vectorize_across_targets(report, _c):
@@ -224,6 +225,7 @@ def test_ux_raster_cores_vectorize_across_targets(report, _c):
 def test_workstation_ux_builds_native_simd(report, _c):
     """Workstation UX loads native-ISA raster library emitting machine-appropriate SIMD and FMA3 instructions."""
     from tools.cores import build, raster, raster_braille, vectorized
+    from tools.dev import metal
     cc = build.find_cc()
     mach = vectorized.machine()
     nat = build.native()
@@ -262,7 +264,7 @@ def test_workstation_ux_builds_native_simd(report, _c):
         else:
             simd_re, label = r'%xmm\d+', 'SSE (xmm)'
     elif mach == 'aarch64':
-        want_sve = (isa_env in ('sve2', 'sme2')) or (not isa_env and build.held('sve2'))
+        want_sve = (isa_env in ('sve2', 'sme2')) or (not isa_env and build.held('sve2') and not metal.builds('sve2'))
         want_fma = True
         if want_sve:
             simd_re, label = r'\bz\d+\.[dsbh]\b', 'ARM SVE/SVE2+FMA (z-regs)'
@@ -292,7 +294,7 @@ def test_way_and_vision_cores_vectorize_across_targets(report, _c):
 
     def _core_flags(base_flags, includes, isa):
         return (list(build.FLAGS) + [f for f in base_flags if f not in own]
-                + list(build.TARGETS[isa]) + [x for d in includes for x in ('-I', d)])
+                + list(vectorized.target_flags(isa)) + [x for d in includes for x in ('-I', d)])
 
     specs = [(way.WAY_C, way.WAY_FLAGS, way.WAY_INCLUDES),
              (vision.VISION_C, vision.VISION_FLAGS, ()),
