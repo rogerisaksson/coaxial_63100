@@ -8,6 +8,7 @@ import sys
 from tools.dev.focus import chosen
 from structure_kit import (HOST, NUMPY_AT_IMPORT, PACKAGES, TWINS, WIRE_ONLY, Report, depth, law_branches, sources,
                            svg_connectors_clear, test_twins_and_errand_rows)
+from roster_kit import ROSTER as RUN
 
 
 MAX_LINES, MAX_DEPTH = 130, 7
@@ -455,7 +456,7 @@ ROSTER = (test_every_file_fits_a_reading, test_imports, test_no_undefined_names,
           test_no_unused_imports, test_numpy_enters_behind_the_thread_cap,
           test_machine_imports_no_board, test_motor_imports_no_board,
           test_the_robots_law_reads_its_sensors_alone, test_the_gym_moves_the_robot_through_the_world_alone, test_shape,
-          test_documented, test_no_escaping_scars, test_twins_and_errand_rows)
+          test_documented, test_no_escaping_scars, test_twins_and_errand_rows) + RUN
 
 def main(argv=None):
     """Every test, or those the command line's words name, or its --shard k/n (tools.dev.focus)."""
