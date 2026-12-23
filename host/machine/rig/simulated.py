@@ -34,7 +34,7 @@ class SimulatedBms(Node):
     CELLS = 12
     UNITS = dict(Node.UNITS, cell_min='V', contactor='0/1')
 
-    def __init__(self, name='battery', ah=PACK_AH, soc=0.9, draw=None, clock=time.monotonic):
+    def __init__(self, name='battery', ah=PACK_AH, soc=0.9, draw=None, clock=time.perf_counter):
         self.ah, self.soc, self.closed = float(ah), float(soc), True
         self.draw = draw or (lambda: 2.0)
         self._clock = clock

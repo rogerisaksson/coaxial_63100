@@ -221,7 +221,7 @@ def cycle(edges, table, f, buffers):
         push(e, f)
 
 
-def run(edges, table, f, cycles, period, clock=time.monotonic, sleep=time.sleep) -> NDArray:
+def run(edges, table, f, cycles, period, clock=time.perf_counter, sleep=time.sleep) -> NDArray:
     """`cycles` passes `period` s apart, the frame after each logged - a structured array,
     (cycles, rows). Every buffer is laid before the first pass."""
     log = np.zeros((cycles, f.size), f.dtype)

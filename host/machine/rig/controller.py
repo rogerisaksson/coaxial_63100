@@ -91,7 +91,7 @@ class Loop(Controller):
     """Sources, feedback loops in order, sinks; one pass = read, step, write."""
 
     def __init__(self, sources, sinks, feedbacks=None, parts=None, wires=None, outputs=None,
-                 rate_hz=25.0, *, clock=time.monotonic, sleep=time.sleep):
+                 rate_hz=25.0, *, clock=time.perf_counter, sleep=time.sleep):
         self.sources, self.sinks = dict(sources), dict(sinks)
         self.parts, self.feedbacks = dict(parts or {}), {}
         self.wires, self.outputs, self.setpoints = {}, {}, set()
@@ -425,7 +425,7 @@ class Paced:
     `feed()` -> {port: float} refreshes inputs between passes (an estimator faster than
     the loop reading its own measurement)."""
 
-    def __init__(self, part, hz, feed=None, clock=time.monotonic, sleep=time.sleep):
+    def __init__(self, part, hz, feed=None, clock=time.perf_counter, sleep=time.sleep):
         self.part, self.pause, self.feed = part, 1.0 / float(hz), feed
         self._clock, self._sleep = clock, sleep
         self._inputs, self._out, self._thread, self._fault = {}, {}, None, None

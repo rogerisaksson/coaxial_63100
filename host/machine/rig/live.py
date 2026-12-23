@@ -37,7 +37,7 @@ class Live:
 
     def __init__(self, machine, failsafe=None, timeout=1.0, horizon=2.0, clock=None):
         self.machine, self.timeout, self.horizon = machine, float(timeout), float(horizon)
-        self._clock = clock or getattr(getattr(machine, 'loop', None), '_clock', time.monotonic)
+        self._clock = clock or getattr(getattr(machine, 'loop', None), '_clock', time.perf_counter)
         self._failsafe = failsafe or getattr(machine, 'failsafe', None)
         self._chunks = collections.deque()
         self._lock = threading.RLock()
