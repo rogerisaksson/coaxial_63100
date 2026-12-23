@@ -33,6 +33,7 @@ from setup_page_kit import (test_no_one_there_is_told_what_to_run, test_programs
                             test_the_list_rolls_as_setup_says_it, test_the_page_answers_as_a_person_types,
                             test_the_page_asks_to_update_as_a_person_types, test_the_page_s_own_pictures,
                             test_what_runs_at_once_is_seen_at_once)
+from setup_physics_kit import test_mujocos_library_contracts_nothing
 from setup_tasks_kit import (test_every_task_has_one_who_runs_it, test_one_source_that_does_not_answer_stops_nothing,
                              test_the_engine_s_commands_are_told_as_they_failed,
                              test_one_task_s_fault_is_its_own,
@@ -242,7 +243,7 @@ ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_r
           test_a_server_windows_has_not_met_is_asked_by_windows_first,
           test_the_page_answers_as_a_person_types, test_the_page_asks_to_update_as_a_person_types,
           test_no_one_there_is_told_what_to_run,
-          test_a_run_of_new_machines_takes_those_asked,
+          test_a_run_of_new_machines_takes_those_asked, test_mujocos_library_contracts_nothing,
           test_a_guest_is_a_row_whole, test_a_guest_s_words_follow_its_row, test_a_key_is_given_as_the_firmware_starts_a_disc,
           test_an_installer_is_answered_whole, test_a_licence_is_read_from_the_guest,
           test_each_system_is_driven_its_own_way, test_what_is_fetched_is_held_to_its_sum,

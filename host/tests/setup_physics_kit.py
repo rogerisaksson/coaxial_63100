@@ -1,0 +1,47 @@
+"""MuJoCo's library as setup leaves it: nothing contracted, counted in the file itself (test_setup)."""
+import os
+import platform
+import subprocess
+import tempfile
+
+from tools import HOST
+
+#: A product and the sum after it, which a compiler may fuse; what lets it - on an x86-64 the set that has the
+#: instruction too.
+SOURCE = 'double fused(double a, double b, double c) { return a * b + c; }\n'
+HAS_ONE = ('-mfma',) if platform.machine().lower() in ('x86_64', 'amd64') else ()
+#: Where the library is laid: setup's recipe.
+LAID_BY = {'setup': os.path.join(HOST, 'tools', 'dev', 'environment.py')}
+
+
+def test_mujocos_library_contracts_nothing(report):
+    """`tools.setup.physics`: a fused multiply-add is counted in a library's own instructions - one where the compiler
+    may contract, none where it is told UNCONTRACTED, the instruction there to be had -; this python's MuJoCo's
+    library asks the rule nothing more: its wheel's with none in it, the build, or a system whose build is not laid
+    yet; and each that lays it (LAID_BY) does so by the one entry."""
+    from tools.cores import build
+    from tools.setup import physics
+    counts = {}
+    with tempfile.TemporaryDirectory() as top:
+        source = os.path.join(top, 'fused.c')
+        with open(source, 'w', encoding='utf-8') as f:
+            f.write(SOURCE)
+        for name, told in (('may contract', ('-ffp-contract=fast',)), ('told not to', physics.UNCONTRACTED)):
+            library = os.path.join(top, 'fused_%d%s' % (len(counts), '.dll' if os.name == 'nt' else '.so'))
+            subprocess.run([build.find_cc() or 'cc', '-shared', '-O2', *HAS_ONE, *told, '-o', library, source],
+                           check=True, capture_output=True)
+            counts[name] = physics.fused(library)
+    report.check("a fused multiply-add is read in a library's own instructions: one where the compiler may contract, "
+                 'none where it is told nothing is contracted', counts == {'may contract': 1, 'told not to': 0}, counts)
+    library = physics.wheel()
+    replace, why = physics.asked(library) if library else (False, 'no MuJoCo here')
+    report.check("this python's MuJoCo's library asks the rule nothing more: the wheel's with no fused multiply-add in "
+                 'it, the build, or a system whose build is not laid yet', not replace, (library, why))
+    laid = {}
+    for name, path in LAID_BY.items():
+        with open(path, encoding='utf-8') as f:
+            laid[name] = 'physics.uncontracted()' in f.read()
+    report.check('each that lays it - %s - does so by the one entry' % ', '.join(LAID_BY), all(laid.values()), laid)
+    report.check('a build is kept by its source, its flags and its compiler: sixteen digits of them hashed',
+                 len(physics.key()) == 16 and physics.kept('x').endswith(os.path.join(physics.FOLDER % physics.key(), 'x'))
+                 and physics.RELEASE in physics.SOURCE and len(physics.SOURCE_DIGEST) == 64, physics.key())

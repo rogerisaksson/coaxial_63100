@@ -67,7 +67,8 @@ def lock():
 
 def install(requirements):
     """`requirements` installed into this python held to the constraints - host/requirements.txt and the package's
-    build requirements where none is named: pip's exit code."""
+    build requirements where none is named -, a Mac's numpy on OpenBLAS (`blas`) and MuJoCo's library with nothing
+    contracted (`physics.uncontracted`): pip's exit code, or theirs."""
     pip = [sys.executable, '-m', 'pip', 'install', *PIP]
     constraints = lock()
     through = ['-c', constraints] if os.path.isfile(constraints) else []
@@ -77,7 +78,7 @@ def install(requirements):
             build = tomllib.load(f)['build-system']['requires']
         requirements = [os.path.join(HOST, REQUIREMENTS)]
     return subprocess.call([*pip, *[w for r in requirements for w in ('-r', r)], *through, *build],
-                           env=dict(os.environ, **physics.environment())) or blas()
+                           env=dict(os.environ, **physics.environment())) or blas() or physics.uncontracted()
 
 
 def again(names):
