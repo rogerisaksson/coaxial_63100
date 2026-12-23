@@ -2,17 +2,18 @@
 from tools.dev.suites import HEATED, OLLAMA, QUADS, VIEWS
 from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_IMAGE, BOARD_MEM, BOOT, BOOT_CLIENT,
                                     BOOT_CORE, BORNE,
-                                    BROKER, BUSES, CI, CI_LEDGER, CLASSES, CONFORMANCE, CONTAINER_RELAY, CONTROLLER,
-                                    CTRL_CORE, DAQ_API, DAQ_CORE, DEPENDS, DESK, DRIVE_CORE, DRIVE_OBSERVER, DSP,
+                                    BROKER, BUSES, CI, CLASSES, CONFORMANCE, CONTROLLER,
+                                    CTRL_CORE, DAQ_API, DAQ_CORE, DEPENDS, DRIVE_CORE, DRIVE_OBSERVER, DSP,
                                     EMULATOR, ENGRAMS, ERRANDS, FILTER_CORE, GROUND, GVS, HELICOPTER, HOTSWAP, KERNEL,
                                     LEAP, LIBM, MCP, MIRRORS, MODBUS_CORE, MPPI_CORE, NATIVE, NATIVE_BODY, NATIVE_HEAT,
                                     NATIVE_SYSID, OLLAMA_LINK, OLLAMA_RUNNER, ORTHO, PAINT, PARITY, PLACED, PLATFORM,
                                     PORTED, QUAD_STREAMS, QUICK, REGISTRY, RENDER, REPLAYS, SCENARIOS, SE3_CORE,
-                                    SE3_GRIP, SENSORLESS, SERVO_CORE, SETUP, SHIELD, SHTP_CORE, SIGHT, SIMULATED, SMART,
+                                    SE3_GRIP, SENSORLESS, SERVO_CORE, SETUP, SHIELD, SHTP_CORE, SIGHT, SIMULATED,
                                     SPREAD, STICTION, STRUCTURE, TERMS, THERMAL_APP, THERMAL_CORE, TICK, TUNE, VECTORIZED,
                                     VERIFIED, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_KEYS, WAYFINDER, WBC, WBC_CORE, WIRE, WIRE_MAP,
                                     WORKFLOW, WORLD_CORE, WRENCH)
 from tools.dev.touches_cores import CORES
+from tools.dev.touches_dev import DEV
 from tools.dev.touches_drawn import DRAWN
 from tools.dev.touches_machine import MACHINE
 from tools.dev.touches_tests import TESTS
@@ -263,52 +264,9 @@ TOUCHES = (
     # What the tree asks of a new machine, written where setup reads it.
     ('host/requirements',                      (DEPENDS, STRUCTURE)),
     ('host/constraints.txt',                   (DEPENDS, WORKFLOW, PLATFORM)),
-    ('host/tools/dev/pinned.py',               (DEPENDS, STRUCTURE)),
-    ('host/tools/dev/depends.py',              (DEPENDS, STRUCTURE)),
-    ('host/tools/dev/leak_audit.py',           (DEPENDS, STRUCTURE)),
-    ('host/tools/dev/hang_audit.py',           (DEPENDS, STRUCTURE)),
-    ('host/tools/dev/hang_static.py',          (DEPENDS, STRUCTURE)),
-    ('host/tools/dev/pre_commit.py',           (DEPENDS, VERIFIED, STRUCTURE)),
-    ('host/tools/dev/ci.py',                   (CI, VERIFIED, WORKFLOW, STRUCTURE)),
-    # A commit told of its tree's whole relays: the relay keeps them, the pre-commit reads them (test_verified).
-    ('host/tools/dev/verified.py',             (VERIFIED, STRUCTURE)),
     # The jobs' inputs from outside, pinned and kept (test_workflow holds the table to its fetcher).
     ('.github/',                               (WORKFLOW, SPREAD, CI, VERIFIED, STRUCTURE)),
-    ('host/tools/dev/machine_detector.py',     (CI, WORKFLOW, SPREAD, STRUCTURE)),
-    # The relay: its jobs' admission and cores (test_ci_ledger), a job sent its emulator's (test_placed).
-    ('host/tools/dev/focus.py',                (CI, CI_LEDGER, PLACED, PLATFORM, STRUCTURE)),
-    ('host/tools/dev/bookings.py',             (CI, CI_LEDGER, CONTAINER_RELAY, PLACED, STRUCTURE)),
-    ('host/tools/dev/arithmetic.py',           (PLATFORM, CI, STRUCTURE)),
-    ('host/tools/dev/metal.py',                (PLATFORM, CI, STRUCTURE)),
-    ('host/tools/dev/ledger.py',               (CI, CI_LEDGER, CONTAINER_RELAY, STRUCTURE)),
-    # The machine's cores, commit and processes: the relay's and the ledger's asks, the batch's widths.
-    ('host/tools/dev/census.py',               (CI, CI_LEDGER, WORKFLOW, PLACED, STRUCTURE)),
-    ('host/tools/dev/background.py',           (CI, STRUCTURE)),
-    # The desk's own service: the wheel's app lowered while neither it nor a game is in front.
-    ('host/tools/dev/foreground.py',           (DESK, STRUCTURE)),
-    ('host/tools/dev/linux',                   (WORKFLOW, CONTAINER_RELAY, STRUCTURE)),
-    ('host/tools/dev/workflow.py',             (WORKFLOW, SPREAD, STRUCTURE)),
-    # What the gate asks of GitHub itself: a machine of a scarce platform, the spent runs, setup each tenth push.
-    ('host/tools/dev/given.py',                (WORKFLOW, SPREAD, STRUCTURE)),
-    ('host/tools/dev/run_tidy.py',             (SPREAD, STRUCTURE)),
-    ('host/tools/dev/github.py',               (SPREAD, SETUP, STRUCTURE)),
-    # Which platform of the gate each suite runs on at a seed, and those it does not run on yet.
-    ('host/tools/dev/spread',                  (SPREAD, VERIFIED, STRUCTURE)),
-    # The relay's choice of suites, the path map and the tiers: test_smart holds them.
-    ('host/tools/dev/scope.py',                OLLAMA + (SMART,)),
-    ('host/tools/dev/suites',                  OLLAMA + (SMART,)),
-    ('host/tools/dev/suite_names.py',          OLLAMA + (SMART, MIRRORS)),
-    ('host/tools/dev/touches',                 OLLAMA + (SMART,)),
-    # The README, laid out of its source and the tree: test_layout holds it, a structural suite.
-    ('host/tools/dev/readme.py',               (STRUCTURE, OLLAMA_RUNNER)),
-    # The atlas, the maps it composes and the page it lays: test_atlas holds them to the tree.
-    ('host/tools/dev/atlas',                   (ATLAS, STRUCTURE)),
-    ('host/tools/dev/host_map.py',             (ATLAS, STRUCTURE)),
-    ('host/tools/dev/target_map.py',           (ATLAS, STRUCTURE)),
-    # What a page's keys read in a pseudoconsole as VS Code's terminal writes to it: Windows only, no suite runs it.
-    ('host/tools/dev/conpty_input.py',         (STRUCTURE,)),
-    # A VS Code of its own driven over DevTools: what a page makes of what VS Code hands it (no suite runs it).
-    ('host/tools/dev/vscode_input.py',         (STRUCTURE,)),
+) + DEV + (
     # Neither the CAD export nor the schematic is read by a suite.
     ('render/',                                ()),
     ('electronics/',                           ()),
