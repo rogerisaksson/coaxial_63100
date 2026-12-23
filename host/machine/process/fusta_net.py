@@ -246,19 +246,19 @@ class FuStaServer:
         return dict(latest, **extra) if extra else latest
 
     def _pump_loop(self) -> None:
-        last_t = time.monotonic()
+        last_t = time.perf_counter()
         while not self._stop.is_set() and self.world.alive():
             said: list[Any] = []
             self.world.latest(into=said)
             heard = list(self.world.heard() or ())
             if said or heard:
-                now_t = time.monotonic()
+                now_t = time.perf_counter()
                 dt = (self.fusa.wall_dt(now_t) if self.fusa is not None
                       else max(_fusa_bridge.MIN_STEP_DT_S, now_t - last_t))
                 out_states = list(said[-2:])
                 if out_states and isinstance(out_states[-1], dict):
                     out_states[-1] = self._supervise_state(out_states[-1], dt)
-                last_t = time.monotonic()
+                last_t = time.perf_counter()
                 if out_states:
                     with self._clients_lock:
                         self._last_state = out_states[-1]

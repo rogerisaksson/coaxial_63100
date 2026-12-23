@@ -237,7 +237,8 @@ def _calls_in_method(path, cls_name, method_name):
 
 
 def test_fusa_realtime_loops_structural_guard(report):
-    """Real-time FuSa pump/bus loops call `wall_dt()`, and `EmulatedLimb.disarm` never calls `_off()` inline."""
+    """Real-time FuSa pump/bus loops call `wall_dt()`, the watchdog's every clock read is time.perf_counter, and
+    `EmulatedLimb.disarm` never calls `_off()` inline."""
     from tools import REPO
     pump_calls = _calls_in_method(os.path.join(REPO, 'host', 'machine', 'process', 'fusta_net.py'),
                                   'FuStaServer', '_pump_loop')
@@ -251,3 +252,9 @@ def test_fusa_realtime_loops_structural_guard(report):
           and '_off' not in disarm_calls and 'off' not in disarm_calls)
     report.check('FuSa real-time loops use wall_dt() and EmulatedLimb.disarm stays non-blocking',
                  ok, ('wall_dt' in pump_calls, 'wall_dt' in limb_calls, 'wall_dt' in mir_calls, sorted(disarm_calls)))
+    bridge = os.path.join(REPO, 'host', 'machine', 'process', 'fusa_bridge.py')
+    timed = {name: _calls_in_method(bridge, 'FuSaBridge', name) for name in ('__init__', 'heartbeat', 'wall_dt')}
+    stepped = sorted(name for name, calls in dict(timed, _pump_loop=pump_calls).items()
+                     if 'perf_counter' not in calls or 'monotonic' in calls)
+    report.check("FuSa's watchdog reads time.perf_counter, not time.monotonic: 15.6 ms steps on Windows before 3.13",
+                 stepped == [], stepped)

@@ -51,7 +51,7 @@ class FuSaBridge:
         self.joint_names: tuple[str, ...] | None = (
             tuple(str(j) for j in joint_names)[:self.n_nodes] if joint_names is not None else None)
         self.rtu_frames = 0
-        now = time.monotonic()
+        now = time.perf_counter()
         self._step_t: float = now
         self._hb_t: float = now
         self._hb_fresh: bool = True
@@ -68,13 +68,15 @@ class FuSaBridge:
 
     def heartbeat(self) -> None:
         """Reset link watchdog age upon receiving a verified FuSta frame or heartbeat."""
-        self._hb_t = time.monotonic()
+        self._hb_t = time.perf_counter()
         self._hb_fresh = True
         self.sup.heartbeat()
 
     def wall_dt(self, now_t: float | None = None) -> float:
-        """Elapsed wall-clock step `dt` (s), bounding post-heartbeat idle wait so fresh links never false-trip STO."""
-        now = time.monotonic() if now_t is None else float(now_t)
+        """Elapsed wall-clock step `dt` (s), bounding post-heartbeat idle wait so fresh links never false-trip STO.
+        Read by time.perf_counter, `now_t` a reading of it: time.monotonic steps 15.6 ms on Windows before Python
+        3.13, and the pass after a wait of `left_s` read the link's age on its watchdog, not past it."""
+        now = time.perf_counter() if now_t is None else float(now_t)
         raw_dt = max(MIN_STEP_DT_S, now - self._step_t)
         had_hb = self._hb_fresh or (self._hb_t > self._step_t)
         self._hb_fresh = False
