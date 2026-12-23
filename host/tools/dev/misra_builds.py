@@ -85,6 +85,15 @@ def _words(text, head):
     return [w for b in re.findall(head + r'(.*?)\)', text, re.S) for w in b.split()]
 
 
+def warned():
+    """The warnings the firmware's toolchain and CMakeLists put on every C file they build: CMAKE_C_FLAGS' -W
+    options and add_compile_options' C ones (a source's own beside them are its `_options`)."""
+    flags = ' '.join(re.findall(r'set\(CMAKE_C_FLAGS\s+"([^"]*)"', _cmake(TOOLCHAIN))).split()
+    for path in (APP, BOOT):
+        flags += re.findall(r'add_compile_options\(\$<\$<COMPILE_LANGUAGE:C>:([^>]+)>\)', _cmake(path))
+    return list(dict.fromkeys(f for f in flags if f.startswith('-W')))
+
+
 def _options(path):
     """{source: its own compile options} of CMake file `path`'s set_source_files_properties, the last set a source
     meets its own, as CMake's (a list in a variable and another directory's sources aside)."""
@@ -121,7 +130,8 @@ def firmware():
 
 def hosts():
     """The host's builds, by its gcc under tools/cores/build.py's FAST (the header it includes first too): the
-    native and the fake board's, each its own sources and folders; every other own source - the cores, the world,
+    native and the fake board's, each its own sources, folders and flags beside FAST (a board's EXTRA, as its own
+    build lays them); every other own source - the cores, the world,
     their harnesses - in the folders' order (sources None: those no build before it names); the variants the
     robot's loop runs, se3's in single and wbc_libm's far only. Python's, numpy's and MuJoCo's headers read."""
     import numpy
@@ -133,10 +143,12 @@ def hosts():
     told = first + [d[2:] for d in mj[2:]] + ['QUICK_NUMPY=' + numpy.__version__,
                                               'LIBM_QUICK_NUMPY=' + numpy.__version__]
 
-    def made(name, defines, sources, incs):
-        return Build(name, build.find_cc(), flags, told + defines, 'native', sources, list(incs) + packages)
+    def made(name, defines, sources, incs, extra=()):
+        own = {p: list(extra) for p in sources} if extra else None
+        return Build(name, build.find_cc(), flags, told + defines, 'native', sources, list(incs) + packages, None, own)
     cores = [rel(p, REPO) for p in leak_audit.C_INCLUDES]
-    return [made(name, [], frozenset(rel(p, REPO) for p in m.SOURCES), [rel(p, REPO) for p in m.INCLUDES])
+    return [made(name, [], frozenset(rel(p, REPO) for p in m.SOURCES), [rel(p, REPO) for p in m.INCLUDES],
+                 getattr(m, 'EXTRA', ()))
             for name, m in (('native', native), ('fake', fakeboard))] + [
         made('cores', [], None, cores),
         made('se3-single', [f[2:] for f in se3.built(single=True) if f.startswith('-D')],

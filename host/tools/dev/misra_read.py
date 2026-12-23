@@ -16,7 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import lint
+from tools.dev import unrun
 from tools.dev.misra_builds import own, rel
 from tools.dev.misra_register import held as held_elsewhere, marked
 
@@ -79,8 +79,8 @@ def args(b, top, said):
 def unfinished(source, b, told, said):
     """The faults of a read of `source` under build `b` whose dump `told` or addon run `said` did not finish: none
     found is no finding where cppcheck wrote no dump or the addon raised (a traceback, exit 1 as on a finding)."""
-    return (['%s (%s): %s' % (source, b.name, lint.unrun('cppcheck --dump', told))] * bool(told.returncode)
-            + ['%s (%s): %s' % (source, b.name, lint.unrun('the MISRA addon', said))]
+    return (['%s (%s): %s' % (source, b.name, unrun.said('cppcheck --dump', told))] * bool(told.returncode)
+            + ['%s (%s): %s' % (source, b.name, unrun.said('the MISRA addon', said))]
             * (said.returncode not in ADDON_DONE or 'Traceback' in said.stderr))
 
 
