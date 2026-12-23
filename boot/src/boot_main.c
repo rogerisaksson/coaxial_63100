@@ -35,6 +35,13 @@
                                | FLASH_SR_INCERR | FLASH_SR_OPERR | FLASH_SR_RDPERR \
                                | FLASH_SR_RDSERR | FLASH_SR_SNECCERR | FLASH_SR_DBECCERR)
 #define FLASH_WORD_U32        (BOOT_WORD_BYTES / 4U)
+/** The longest one flash operation may take, ms, by the DWT clock: a 128 KB sector's erase at the word
+    parallelism FLASH_CR_PSIZE_1 sets (RM0433 Rev 8, FLASH_CR PSIZE 10), t_ERASE128KB max 2.2 s for x32 in
+    DS12117 Rev 10 Table 42, measured there after 10K erase operations; a word's program, t_prog max
+    260 us there, is far inside it. Measured on the board: 1.0 s a sector, the store's two sectors and
+    142424 B written in 2.463 s at 3.2 us a byte, so the bound stands 2.2 times over this part. Should
+    the PLL not lock, the core counts slower on HSI and the bound only grows. */
+#define FLASH_OP_MS           2200U
 
 /** The MCU's unique id, three words. */
 #define UID_WORDS             3U
@@ -127,14 +134,17 @@ static void bank_unlock(const bank_t *b)
   }
 }
 
-/** Waits for the bank, then answers whether the operation was clean; every
-    error flag is cleared on the way, so the next one starts fresh. */
+/** Waits for the bank, FLASH_OP_MS at most by the DWT clock, then answers
+    whether the operation was clean; every error flag is cleared on the way,
+    so the next one starts fresh. */
 static bool bank_done(const bank_t *b)
 {
-  for (uint32_t spins = 0U;
-       (spins < BOOT_SPIN_LIMIT) && ((*b->sr & (FLASH_SR_QW | FLASH_SR_BSY)) != 0U);
-       spins++)
+  const uint32_t since = ticks();
+  bool late = false;
+
+  while (((*b->sr & (FLASH_SR_QW | FLASH_SR_BSY)) != 0U) && !late)
   {
+    late = elapsed_ms(since, FLASH_OP_MS);
   }
   const bool busy = ((*b->sr & (FLASH_SR_QW | FLASH_SR_BSY)) != 0U);
   const bool clean = !busy && ((*b->sr & FLASH_SR_ERRORS) == 0U);

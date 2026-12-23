@@ -19,7 +19,10 @@
 #define BOOT_APB1_HZ       (BOOT_CORE_HZ / 2U)
 #define BOOT_TICKS_PER_US  (BOOT_CORE_HZ / 1000000U)
 #define BOOT_TICKS_PER_MS  (BOOT_CORE_HZ / 1000U)
-#define BOOT_SPIN_LIMIT    40000000U  /**< max polling iterations (~250 ms at 160 MHz) before clock/UART bailout */
+/** Max polling iterations before a clock or UART bailout: a count, not a time - five instructions an iteration,
+    so at least 1.25 s at 160 MHz and longer for every cycle a register read stalls (unmeasured); the flash
+    waits are timed instead (boot_main.c's FLASH_OP_MS). */
+#define BOOT_SPIN_LIMIT    40000000U
 #define BOOT_RX_TAKE_CAP   32U        /**< max echo bytes drained from USART RX FIFO after TX */
 
 typedef enum
