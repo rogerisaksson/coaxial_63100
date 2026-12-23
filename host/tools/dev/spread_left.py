@@ -8,9 +8,8 @@ its reason and its way off the list (tests/test_spread.py); a suite's tolerance,
 keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm64 macOS (M1, GCC 15), each once.
 """
 from tools.dev.suites_named import (CHAIR_SEATED, CONTROLLER, DAQ_API, DOCKS, ERRANDS, FLOOR, HOTSWAP, LEAP, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_CORE, SE3_GRIP,
-                                    VECTORIZED, WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER,
+                                    VECTORIZED, WASD, VIEWS_BUILT, VIEWS_DEMO, VIEWS_JITTER,
                                     VIEWS_KITTY, VIEWS_PLANE, VIEWS_STUTTERS)
-from tools.dev.suites_views import DRAWN
 from tools.dev.spread_left_windows import ON_ARM as WINARM_NOT_YET, ON_X86 as WINDOWS_NOT_YET
 
 #: The platforms beside the reference (`tools.dev.spread`): arm64 Linux; arm64 macOS; x86-64 Linux again, on the
@@ -33,15 +32,6 @@ _ROOMS = ("the thigh knuckle's room carries its load at 0.983 of the margin on a
 _CGL = ("drawn through MuJoCo's renderer and not read on a Mac since the eyes draw on Apple's software renderer there, "
         'as test_sight, test_camera, test_gaze and test_engrams now do',
         "its turn read on a Mac with the software renderer, the robot's drawing beside it")
-#: A suite that draws the robot as CAD (`suites_views.DRAWN`): its part draws it first, on one baton. The front page's
-#: suites the relay draws the robot before as well (`suites_views.WARM_DRAWN`'s others) hold on a Mac: the turns with
-#: test_views_terminal, test_views_floor and test_views_inset took 221, 287 and 274 s as jobs there (runs 51246689169,
-#: 51249070898, 51240849916), the robot drawn in 0.5 to 0.8 s from the meshes the gate keeps - the Mac's table, laid of
-#: one cold drawing, had stood that part 857 s by the plan.
-_DRAWN = ("slow there, held on arm64 Linux instead (the user's call): the robot's drawing, cold, takes 153 s on the "
-          'macOS runner against 86 on x86-64 Linux with its read-out by index on main (setup run 50694005152; 332 to '
-          "368 s before it), still a part's longest there",
-          "a cold drawing on the macOS runner within a part's share of the reference's, measured there")
 #: A suite that holds the wall's time on three processors.
 _THREE = 'on the macOS runner of three processors'
 
@@ -58,14 +48,13 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
                      'kernels made to vectorise there'),
     },
     MACOS: {
-        **dict.fromkeys(DRAWN, _DRAWN),
         LEAP: _JUMP,
         WASD: ("the keys' leap (W2 h3 -3) ends fallen at 9.7 s from each of its 3 starts on arm64 macOS, stumbling at "
                '8.42 and 9.6 s, where x86-64 stands (Python 3.12, seed 1303, run 51221184166): the same each start, a '
                "parting of the robot's numerics on arm64 as the standing jump's",
                "a divergence trace of that leap on arm64 against x86-64 (the numerics lane), the parting's cause fixed"),
         VIEWS_BUILT: _ROOMS,
-        VIEWS_FRONT: _CGL, VIEWS_STUTTERS: _CGL,
+        VIEWS_STUTTERS: _CGL,
         NATIVE_SYSID: ("the native board's identification ran 1868 s alone %s, 100 s on x86-64: past any part's "
                        'time' % _THREE,
                        "the native board's pace there traced: the wall it waits on, or its loop too slow on that runner"),
