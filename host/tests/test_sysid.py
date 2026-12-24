@@ -3,7 +3,7 @@
 dynamics; a campaign on the stand reading its drives' friction and armature and its links; a
 payload in its hand found; its corrections laid over the robot's law's model and judged on a fresh
 campaign; a world built 15 % off the figure read back; its rotors and its gearboxes' wind-up
-and play on the boxed world; hung in a harness. Off the stand: test_sysid_live."""
+and play on the boxed world (`sysid_boxes_kit`); hung in a harness. Off the stand: test_sysid_live."""
 import os
 import sys
 import tempfile
@@ -15,22 +15,17 @@ from gynoid_kit import Report
 from machine.body import mjcf
 from machine.world import physics
 from machine import sown
+from sysid_boxes_kit import EVERY, FRICTION, SECONDS, SHORT, test_the_robots_gearboxes_are_read
 
 mjcf.STAND = 1.0
 
 #: Random states the regressor is held to MuJoCo at, and how far apart they may sit, N m.
 STATES, APART = 40, 1e-9
-#: A campaign's length, s (8 s a limb: at 4 the slow tone has no period and a hip's Coulomb
-#: friction came out 8-22 % off by the phases drawn), the payload's and the judge's (the
-#: relay's watchdog is 300 s a suite), and every how many steps its rows are read (100 Hz: at
-#: 50 a hip yaw's friction came out 28 % off).
-SECONDS, SHORT, EVERY = 48.0, 24.0, 10
 #: What the robot's hand carries in the second campaign, kg.
 PAYLOAD_KG = 0.5
-#: How far a drive's Coulomb friction and its armature may sit from the world's, of themselves;
-#: its viscous friction, N m s/rad; a residual a drive, N m; a payload's shift of a first
-#: moment, of the shift.
-FRICTION, VISCOUS, RESIDUAL, SHIFT = 0.15, 0.20, 1.5, 0.25
+#: How far a drive's viscous friction may sit from the world's, N m s/rad; a residual a drive, N m; a payload's shift of
+#: a first moment, of the shift.
+VISCOUS, RESIDUAL, SHIFT = 0.20, 1.5, 0.25
 #: The drives whose armature a leg's swing tells apart from its link: a knee's and an ankle's; a
 #: hip's yaw swings 8.75 deg within its stops, its roll with the whole leg about its axis, the ankle's
 #: roll 10.5 within its rods' 15 (-14 to +42 % over three draws; its rotor read inside its play, 2 %).
@@ -39,11 +34,6 @@ ARMATURES = ('knee', 'ankle', 'elbow')
 MOVED = ('left_forearm.hy', 'left_upper_arm.hy', 'torso.hy')
 #: How far a world is built off the figure, of each number.
 OFF = 0.15
-#: The drives whose gearboxes the campaign reads: all but the ankles', whose rotors ring across
-#: their play (their mode 93 rad/s, the lowest; the wind-up 28-35 % low, the play 12 %); how far
-#: a rotor's inertia may sit from the world's, of itself.
-BOXES = ('spine_roll', 'spine', 'waist', 'neck', 'head', 'shoulder', 'elbow', 'hip_yaw', 'hip_roll', 'hip', 'knee')
-ROTOR = 0.02
 
 
 def off_by(world, c, seed, keep=False):
@@ -98,7 +88,7 @@ def test_the_regressor_is_mujocos(report, c):
     report.check('its drives\' rows are MuJoCo\'s inverse dynamics at %d states' % STATES,
                  worst < APART, 'worst %.1e N m of %.0f' % (worst, most))
     report.check('%d links, %d columns, %d drives\' rows' % (len(lay['bodies']), len(lay['names']), len(lay['driven'])),
-                 len(lay['names']) == 10 * len(lay['bodies']) + 3 * len(lay['driven']) == 343)
+                 len(lay['names']) == 10 * len(lay['bodies']) + 3 * len(lay['driven']) == 369)
 
 
 def run_campaign(c, seed, world=None, seconds=SECONDS, hung=False):
@@ -185,7 +175,8 @@ def _read(report, c, hung):
         mass = got['names'].index('pelvis.m')
         report.check('the load cell adds the robot\'s pelvis\'s ten base parameters, its mass within 0.1 %%: %d of %d within 10 %% for %d of %d by the drives alone'
                      % (within, got['trusted'].sum(), within_alone, told['trusted'].sum()),
-                     len(base['ind']) == len(alone['ind']) + 10 and abs(got['theta'][mass] / true[mass] - 1.0) < 1e-3
+                     len(base['ind']) >= len(alone['ind']) + 10 and abs(got['theta'][mass] / true[mass] - 1.0) < 1e-3
+                     and [sum(lay['names'][i].startswith('pelvis.') for i in b['ind']) for b in (base, alone)] == [10, 0]
                      and within > within_alone,
                      '%d and %d base parameters, the robot\'s mass %.3f for %.3f kg' % (len(base['ind']), len(alone['ind']), got['theta'][mass], true[mass]))
     report.check('nothing touched the robot through %.0f s%s' % (SECONDS, ', hung %.0f mm down' % (
@@ -314,49 +305,6 @@ def test_a_world_off_the_figure_is_read_back(report, c):
     report.check('its corrections take the build\'s misfit at least halfway to the world\'s own',
                  rms['corrected'] <= 0.5 * (rms['build'] + rms['world']),
                  'build %.3f, corrected %.3f, world %.3f N m rms a drive' % (rms['build'], rms['corrected'], rms['world']))
-
-
-def test_the_robots_gearboxes_are_read(report, c):
-    """On the world with its gearboxes (`physics.BOXED`), the campaign's arrays low-passed both
-    ways, each drive's armature read at its motor's encoder; each rotor's inertia on the steps
-    inside its play, within ROTOR on every drive; each box's wind-up and play from its two
-    encoders on BOXES within FRICTION - at the campaign's phases drawn with seed 1: drawn with 6
-    the robot touched itself 83 steps and the head's wind-up came 24 % off."""
-    from machine.identify import campaign, sysid
-    from machine.body.drives import kind
-    lay = c['lay']
-    physics.BOXED = 1.0
-    try:
-        world = physics.World()
-        world.reset(campaign.pose(), where=(0.0, mjcf.STAND_M, 0.0))
-        ys, taus, touched = campaign.excite(world, campaign.setpoints(world, SECONDS, np.random.default_rng(1)))
-    finally:
-        physics.BOXED = 0.0
-    smooth_ys, smooth_taus = campaign.smoothed(ys, taus, physics.STEP_S)
-    Y, tau = sysid.rows(lay, c['body'], smooth_ys, smooth_taus, physics.STEP_S, EVERY)
-    base = sysid.base(lay, Y)
-    got = sysid.identify(base, Y, tau)
-    driven, joint = lay['drives'], lay['joint']
-    armature = np.array([got['theta'][got['names'].index(j + '.J')] for j in driven])
-    rotor = world.boxes.j[joint]
-    read = campaign.boxes(c['body'], ys, taus, physics.STEP_S, armature)
-    report.check('nothing touched the robot on the boxed world', touched == 0, '%d steps' % touched)
-    named = [i for i, j in enumerate(driven) if kind(j) in BOXES]
-    arm = np.abs(armature[named] - rotor[named]) / rotor[named]
-    report.check('every rotor\'s armature read positive at the motors\' encoders, the hip yaws\' within %.0f %%' % (100 * FRICTION),
-                 (armature > 0.0).all() and all(arm[k] < FRICTION for k, i in enumerate(named) if kind(driven[i]) == 'hip_yaw'),
-                 'worst %.1f %% on %s' % (100 * arm.max(), ', '.join(BOXES)))
-    K, PLAY, J = (campaign.BOX.index(name) for name in ('k', 'play', 'J'))
-    rotor_err = np.abs(read[:, J] - rotor) / rotor
-    report.check('every rotor\'s inertia on the steps inside its play within %.0f %%' % (100 * ROTOR),
-                 rotor_err.max() < ROTOR, 'worst %.1f %% (%s)' % (100 * rotor_err.max(), driven[int(np.argmax(rotor_err))]))
-    k_true, gap_true = world.boxes.k[joint], world.boxes.gap[joint]
-    k_err = np.abs(read[named, K] - k_true[named]) / k_true[named]
-    gap_err = np.abs(read[named, PLAY] - gap_true[named]) / gap_true[named]
-    report.check('each box\'s wind-up within %.0f %% on them' % (100 * FRICTION), k_err.max() < FRICTION,
-                 'worst %.1f %% (%s)' % (100 * k_err.max(), driven[named[int(np.argmax(k_err))]]))
-    report.check('each box\'s play within %.0f %% on them' % (100 * FRICTION), gap_err.max() < FRICTION,
-                 'worst %.1f %% (%s)' % (100 * gap_err.max(), driven[named[int(np.argmax(gap_err))]]))
 
 
 def test_a_motor_is_read_off_its_rows(report, _c):

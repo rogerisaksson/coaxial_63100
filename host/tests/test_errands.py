@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from doorway_arm_kit import (test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on,
+                             test_the_arms_come_in_beside_what_the_robot_passes,
                              test_a_pinched_arm_told_from_one_that_slides_by, test_doorway_arm_yields_and_the_robot_walks_on)
 from tools.sim.offered import OFFERED, STOP, WALK, described, reached, walked_up
 from views_kit import Report, typed
@@ -365,6 +366,7 @@ def test_continuous_outer_loop_told_and_walk_again(report):
 ROSTER = (test_a_stop_settles_and_f_is_heard, test_a_halting_row_waits_for_a_swing_only_while_the_robots_rhythm_turns,
           test_a_chair_a_hair_off_is_sat_on_and_risen_from, test_doorway_arm_yields_and_the_robot_walks_on,
           test_a_pinched_arm_told_from_one_that_slides_by, test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on,
+          test_the_arms_come_in_beside_what_the_robot_passes,
           test_chair_and_bed_seated_and_rising, test_viewport_f_errands_chair_bed_and_door,
           test_the_errand_goes_to_the_thing_told,
           test_the_low_chair_is_docked_as_it_faces,

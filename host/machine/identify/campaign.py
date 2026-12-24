@@ -26,6 +26,10 @@ BOX = ('k', 'play', 'c', 'mesh', 'J', 'zero')
 TONES, SWING, MARGIN, FREE_RAD = _camp['tones'], _camp['swing'], _camp['margin'], _camp['free_rad']
 ABDUCTED, RAMP_S = ('hip',), _camp['ramp_s']
 POSE = _camp['pose']
+#: The kinds swung less than SWING of their range, rad: the shoulders' rolls - at 44 deg of their 125, 29 and 17 a hand
+#: bent up from its arm held ahead was rolled in to the robot's head, 49-163 steps touching it in 4 campaigns of 13;
+#: 11 about 12 deg in, none in 9.
+NARROWED = {'shoulder_roll': 0.2}
 #: The campaign's stages, a limb each: its driven joints swung, the rest held where they stand.
 STAGES = (('spine_roll', 'spine', 'waist', 'neck', 'head'),) + tuple(
     tuple(side + k for k in kinds) for kinds in (('shoulder_roll', 'shoulder', 'elbow'), tuple(k[1:] for k in LEG))
@@ -210,7 +214,7 @@ def boxes(body, ys, taus, dt, armature, every=1):
 
 
 def swing(world, index):
-    """(middle rad, half swing rad) of drive `index`'s excitation: SWING of its range, MARGIN
+    """(middle rad, half swing rad) of drive `index`'s excitation: SWING of its range or NARROWED, MARGIN
     from either stop, from where it stands as far as that leaves it; FREE_RAD with no stop,
     about where it stands - a joint of ABDUCTED swung abducted from there (`machine.body.terms`)."""
     m = world.model
@@ -218,7 +222,7 @@ def swing(world, index):
     j, q0 = m.joint(name).id, float(world.target[index])
     if m.jnt_limited[j]:
         lo, hi = m.jnt_range[j]
-        amp, keep = SWING * (hi - lo), MARGIN * (hi - lo)
+        amp, keep = NARROWED.get(drives.kind(name), SWING * (hi - lo)), MARGIN * (hi - lo)
         return min(max(q0, lo + keep + amp), hi - keep - amp), amp
     for part in ABDUCTED:
         found = terms.find(part, 'abduction')

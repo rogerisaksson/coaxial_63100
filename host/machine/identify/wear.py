@@ -46,6 +46,9 @@ UNIT, PACE = dict(_wear['unit']), dict(_wear['pace'])
 PRIOR, NOISE, SIGMAS = _wear['prior'], _wear['noise'], _wear['sigmas']
 EVERY, WINDOW_S = _wear['every'], _wear['window_s']
 BOX_WINDOWS, HUNG_KG, ALONE_SHARE = _wear['box_windows'], _wear['hung_kg'], _wear['alone_share']
+#: The windows a box is read in before its play and its wind-up alarm: shoved over, a hip roll's wind-up was read once,
+#: in the fall, 94 % off.
+BOX_TOLD = {'play': 1, 'wind_up': 2}
 MIN_ROWS, RING_RAD, SMOOTH_GUARD_S = _wear['min_rows'], _wear['ring_rad'], _wear['smooth_guard_s']
 PLAY, WIND, ZERO = campaign.BOX.index('play'), campaign.BOX.index('k'), campaign.BOX.index('zero')
 
@@ -380,7 +383,7 @@ def told(w):
         play, k = w['boxes'][i, PLAY] / play0 - 1.0, 1.0 - w['boxes'][i, WIND] / k0
         boxes[name] = (float(play), float(k))
         for kind, value in (('play', play), ('wind_up', k)):
-            if value > table[kind]:
+            if value > table[kind] and w['box_n'][i] >= BOX_TOLD[kind]:
                 alarms.append(('%s.%s' % (name, kind), float(value), float(table[kind])))
     since = w['hours'] - w['serviced_at']
     left_h, nxt = _left(w, theta, doubt, first, since)

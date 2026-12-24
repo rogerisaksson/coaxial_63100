@@ -112,7 +112,7 @@ def _relaid(g, er, things, suite, state):
     was = er['off'] if 'off' in er else (er['x_dock'] - mx) * tx + (er['z_dock'] - mz) * tz
     off = max(-lat, min(lat, was))
     s_key, standoff = _standoff(er, top, suite, dock)
-    lat_tol = min(span - figure.HIP_HALF, figure.SOLE_HALF) if lat == 0.0 else max(0.0, lat - abs(off))
+    lat_tol = dock.lands(er['kind'], span, lat, off)
     x_dock, z_dock = mx + off * tx, mz + off * tz
     d_stage = float(er.get('d_stage') or 0.0)
     er.update(x_dock=x_dock, z_dock=z_dock, nx=nx, nz=nz, tx=tx, tz=tz,

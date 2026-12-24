@@ -6,7 +6,7 @@ from machine.body import bemf, capsules
 from machine.law import barrier, brace, impedance, latent, modal, postures, release, schema, somatic, support, upper
 from machine.moves import cascade, emancipation, seated
 from machine.senses import estimate, field, grip, inekf, observer, situation
-from machine.way import cocoon, wayfinder
+from machine.way import beside, cocoon, wayfinder
 
 #: How many arguments the caps of the robot's ask take (`somatic.capped`).
 CAPPED_ARITY = 11
@@ -20,6 +20,8 @@ def laid(g):
     g['weighed'] = bodied.on_args(observer.weighed, 'weighed', (0, 1, 2, 3))
     g['clear'] = bodied.on_body(capsules.felt, 'clear', (1,))
     g['gap'] = bodied.on_shapes(wayfinder.gap, 'gap', (0, 1, 2, 3, 4, 5))
+    g['sides'] = bodied.on_shapes(beside.sides, 'sides', tuple(range(7)))     # what each arm passes
+    beside.laid(g)
     g['rooms'] = bodied.on_shapes(cocoon.rooms_of, 'rooms', (0, 1, 2, 3, 4, 5))     # the cocoon's room along a way
     g['outside'] = bodied.on_args(grip.outside, 'outside', (0, 1))
     g['sloped'] = bodied.on_args(grip.sloped, 'sloped', (0, 1))     # each sole's slope (`ask['mu']`): numpy's 24 us

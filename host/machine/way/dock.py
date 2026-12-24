@@ -37,6 +37,10 @@ from machine.way import wayfinder
 
 #: The robot's arrivals off facing the face, rad: head on, aslant either way, along it either way.
 ARRIVALS = tuple(k * 0.25 * math.pi for k in (0, 1, -1, 2, -2))
+#: How far off its dock's point, along the face, the robot may land on what it lies along, m: its stops' spread. Let
+#: land wherever its hanging hands were within it, the robot stopped 0.29 m aside of the lodge bed's middle, the first
+#: of the end its way met, and lay with an arm on the long side's edge.
+LANDS = {'lie_bed': se2.STOP_SPREAD_M, 'leg_bed': se2.STOP_SPREAD_M}
 
 
 def docks():
@@ -46,6 +50,13 @@ def docks():
     and lay over its corner, 16 deg off its axis."""
     return {'sit_chair': (figure.HIP_HALF, None), 'lie_bed': (figure.ASIDE, None), 'leg_bed': (figure.ASIDE, None),
             'exit_door': (figure.ASIDE, 4.0 * stride.STRIDE_M)}
+
+
+def lands(sc, span, lat, off):
+    """How far along its face the robot may land off errand `sc`'s dock, m: a face `span` m half wide, its docks up to `lat`
+    m off its middle, this one `off` - LANDS at most."""
+    free = min(span - figure.HIP_HALF, figure.SOLE_HALF) if lat == 0.0 else max(0.0, lat - abs(off))
+    return min(free, LANDS.get(sc, free))
 
 
 def _standoff_of(sc, top, got):
@@ -306,9 +317,7 @@ def _places(sc, box, things, across: float):
         steps = int(max(lat, 0.0) / voxels.CELL_M)
         offs = [0.0] * (lat >= 0.0) + [s * k * voxels.CELL_M for k in range(1, steps + 1) for s in (1.0, -1.0)]
         rank = furniture.first(sc, box, things, hn)
-        rows += [(t, hn, mid + t * tan, n,
-                  min(span - figure.HIP_HALF, figure.SOLE_HALF) if lat == 0.0 else lat - abs(t), rank)
-                 for t in offs]
+        rows += [(t, hn, mid + t * tan, n, lands(sc, span, lat, t), rank) for t in offs]
     return rows
 
 

@@ -152,12 +152,13 @@ Static rows (`machine/body/term_rows.py`, laid by `tools/cores/terms.py`) read b
 | foot | eversion +ankle_roll | 15 either way |
 | trunk | flexion +spine; toward limb 0's side: lateral flexion -spine_roll, rotation +waist | 85, extension 30; 35; 50 |
 | neck, head | flexion +neck; rotation toward limb 0's side +head | 60, extension 45; 80 (the whole-body stack's own) |
-| shoulder, elbow | flexion +shoulder, +elbow | none; 160, extension 5 |
+| shoulder | flexion +shoulder, abduction +shoulder_roll | none; 95, adduction 30 |
+| elbow | flexion +elbow | 160, extension 5 |
 
-- 23 movements; 21 that anatomy names are absent, no driven joint of the
-  robot's own making them: the shoulder's abduction and rotation, the forearm's
+- 25 movements; 19 that anatomy names are absent, no driven joint of the
+  robot's own making them: the shoulder's rotation and its girdle's four, the forearm's
   pronation, the wrist's (held), the fingers' (held), the toes' (sprung), the
   neck's lateral flexion.
-- Held to MuJoCo: 46 asks of 10 deg, either limb, each term both ways - 0.995
+- Held to MuJoCo: 50 asks of 10 deg, either limb, each term both ways - 0.971
   of the motion goes the term's way at the least. The leg's own IK
   (`legged.leg`) bends each joint the term's way, 12 of 12.

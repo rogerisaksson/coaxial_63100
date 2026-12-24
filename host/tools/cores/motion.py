@@ -238,7 +238,7 @@ def own_blas():
 
 
 #: Every C or compiled hook `machine.law.motion.control` dispatches through on `g` (`sprung.laid` and `motion.laid`).
-HOOKS = ('sensed', 'solves', 'estimated', 'felt', 'weighed', 'clear', 'gap', 'rooms', 'outside', 'sloped', 'readings', 'read',
+HOOKS = ('sensed', 'solves', 'estimated', 'felt', 'weighed', 'clear', 'gap', 'sides', 'rooms', 'outside', 'sloped', 'readings', 'read',
          'modes', 'pitched', 'capped', 'told_on', 'settling', 'bounds', 'gripped', 'sured', 'released', 'poses', 'ringed',
          'modal_sensed', 'inekf_points', 'inekf_step', 'inekf_glue', 'seek', 'leave', 'em_asked', 'em_released', 'em_opening',
          'kept', 'shield', 'impedance', 'surety_field', 'latent', 'couple', 'borne', 'em_supports', 'leaned', 'hull',

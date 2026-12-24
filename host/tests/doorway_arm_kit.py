@@ -180,3 +180,38 @@ def test_doorway_arm_yields_and_the_robot_walks_on(report):
                  min_snag_q <= -0.25 and hold_nm <= 8.0 and abs(q_end - q_rest) <= 0.10 and s_snag['fallen_at'] is None,
                  'min_q=%.2f hold_nm=%.2f q_rest=%.2f q_end=%.2f fallen=%s'
                  % (min_snag_q, hold_nm, q_rest, q_end, s_snag['fallen_at']))
+
+
+def test_the_arms_come_in_beside_what_the_robot_passes(report):
+    """`beside.sides`: the nearest thing aside of the robot's middle along each arm's lane, a bench under its hands and a
+    wall across its way no side's, the two swapped as it turns round. `beside.drawn`: walking ahead each arm in as its
+    own side is near, its elbow and shoulder forward; back out and the posture as it was once the robot stops, or that
+    arm bears."""
+    import numpy as np
+    from machine.stack import rounds
+    from machine.way import beside
+    things = [(kind, at, half, np.eye(3)) for kind, at, half in (
+        ('post', (0.45, 1.0, 0.0), (0.1, 1.0, 0.05)), ('post', (-0.6, 1.0, 0.3), (0.1, 1.0, 0.05)),
+        ('bench', (0.0, 0.2, 0.2), (0.5, 0.2, 0.5)), ('wall', (0.0, 1.0, 0.5), (0.1, 1.0, 0.02)))]
+    centre, half, turn = (np.array([t[k] for t in things], float) for k in (1, 2, 3))
+    ahead, back = (beside.sides(centre, half, turn, np.zeros(2), np.array([0.0, way]), 0.0, 0.41, 0.6) for way in (1.0, -1.0))
+    report.check('the nearest thing aside along each arm\'s lane, none under the hands and none across the way',
+                 np.allclose(ahead, (0.35, 0.5)) and np.allclose(back, (0.6, 0.35)), '%s, turned round %s' % (ahead, back))
+    n = len(rounds.DRIVEN)
+    g = {'things': things, 'est': {'pos': (0.0, 0.9, 0.0)}, 'heading': 0.0, 'twist': (0.69, 0.0, 0.0), 'sides': beside.sides,
+         '_free_arm': np.ones(n)}
+    beside.laid(g)
+
+    def asked(passes):
+        """The posture asked after `passes` of 4 ms more, off a stand's."""
+        out = [beside.drawn(g, {'feet': [{'sole': np.zeros(3)}] * 2}, np.zeros(n), (0.0, 0.0), 0.004) for _ in range(passes)]
+        return {j: float(np.degrees(out[-1][i])) for i, j in enumerate(rounds.DRIVEN) if out[-1][i] != 0.0}
+
+    walks = asked(1000)
+    g['_free_arm'][rounds.DRIVEN.index('left_shoulder')] = 0.0
+    bears, g['twist'] = asked(1000), (0.0, 0.0, 0.0)
+    stood = asked(2000)
+    report.check('an arm in as its side is near, 0.05 m off its skin and 0.20; none that bears; both out once stood',
+                 abs(walks['left_shoulder_roll'] + 8.3) < 0.1 and abs(walks['right_shoulder_roll'] + 3.0) < 0.1
+                 and min(walks[side + j] for side in ('left_', 'right_') for j in ('shoulder', 'elbow')) > 4.0
+                 and set(bears) == {'right_shoulder_roll', 'right_shoulder', 'right_elbow'} and not stood, '%s, %s, %s' % (walks, bears, stood))

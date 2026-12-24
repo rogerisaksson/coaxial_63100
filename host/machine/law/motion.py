@@ -24,7 +24,7 @@ from machine.stack import chain
 from machine.senses import edge
 from machine.texts import ortho
 from machine.eyes import vision
-from machine.way import wayfinder
+from machine.way import beside, wayfinder
 from machine.law.upper import arm_admit, step_modal, suppress_arm_over
 
 
@@ -148,8 +148,8 @@ def _heard(g, dt):
 
 
 def _leant(g, s, y, out, dt):
-    """(the robot's upper body's yield, its ask, how far its head turns): the ask (`upper.step_modal`) turned, banked and
-    ducked by its wayfinder's way."""
+    """(the robot's upper body's yield, its ask, how far its head turns, its arms' reach and fold by its way): the ask
+    (`upper.step_modal`) turned, banked and ducked by its wayfinder's way."""
     dq, imp = step_modal(g, s, y, g['sense'], out)
     w_back_raw = float(g.get('_w_back', 0.0))
     w_back = float(g.get('_w_back_s', w_back_raw))
@@ -164,7 +164,7 @@ def _leant(g, s, y, out, dt):
     imp[modal.ELBOWED] += elbow_rad
     imp[modal.BEND] += duck_bend
     imp[modal.WANT][1] += duck_pitch
-    return dq, imp, head_yaw
+    return dq, imp, head_yaw, (reach_rad, elbow_rad)
 
 
 def _somatic(g, s, out, told, ask, dt):
@@ -183,7 +183,7 @@ def control(g, dt):
     stiffness by their stance."""
     body, y_in, dt = g['body'], g['sense'], dt * g['every']
     s, y, out, weighed, unfelt = _heard(g, dt)
-    told, (dq, imp, head_yaw) = g['told'], _leant(g, s, y, out, dt)
+    told, (dq, imp, head_yaw, poise) = g['told'], _leant(g, s, y, out, dt)
     sr = g['surety_fn'](g, dt)
     bw = libm.sq(max(0.0, 1.0 - libm.quart(sr / BRACE_SURETY)))
     sw = 1.0 - bw
@@ -209,6 +209,7 @@ def control(g, dt):
                                     hull_=g['hull'])
     barrier.ahead(g['ringed'], g['ringed_ahead'])
     ask['posture'][g['head_idx']] += head_yaw
+    ask['posture'] = beside.drawn(g, s, ask['posture'], poise, dt)
     ask['posture'], g['schema'] = g['shielded'](g, observer.cleared(g, s), s, ask, float(y_in[edge.LINK][0]))
     ask['mu'] = g['_mu']
     ask['hold'] = hold

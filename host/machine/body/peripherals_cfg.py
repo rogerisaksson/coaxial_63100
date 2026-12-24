@@ -59,6 +59,8 @@ MESH_ARM_MIN_NM = 0.2
 LOAD_MIN_KG = 0.5
 SECONDS_PER_HOUR = 3600.0
 ARM_TEST_DEG = 90.0
+#: The stand's arms, deg: held ahead, their shoulders rolled in - a forearm bent up from there leans out, clear of the head.
+ARM_POSE = (('shoulder', 'flexion', ARM_TEST_DEG), ('shoulder', 'adduction', 12.0))
 
 #: On-line wear filter, stand campaign and Newton-Euler sysid design ratios (`_identify`).
 IDENT_SIGMAS = 2.0

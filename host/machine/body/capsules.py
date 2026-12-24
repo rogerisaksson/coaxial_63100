@@ -96,8 +96,8 @@ ALPHA = kernel.node('xform-universal-spatial-awareness', 'clearance-field')['agg
 #: The text's limb retraction: its influence (`machine.law.schema`).
 RETRACTION = kernel.node('specialize-with-nullspace-limb-retraction', 'limb-retraction')
 #: The text's evasion DOFs (its barriers' `evasion-dof`, its synergies' `repulsion-mapping`) as the robot's
-#: joints' kinds: its shoulder only flexes, no glenohumeral abduction or adduction - a row only those
-#: evade by is spilled whole.
+#: joints' kinds: no glenohumeral abduction or adduction, the law holding its shoulders' rolls where it asks them
+#: (`machine.stack.wrench.STILLED`) - a row only those evade by is spilled whole.
 DOFS = {'swing-circumduction-bow': ('hip_roll',), 'coxofemoral-external-rotation': ('hip_yaw',),
         'glenohumeral-abduction': (), 'glenohumeral-adduction': (), 'cubital-flexion': ('elbow',),
         'thoracic-axial-yaw': ('waist',), 'l4-l5-lumbar-flexion': ('spine',), 'iliac-coronal-shift': ('spine_roll',),

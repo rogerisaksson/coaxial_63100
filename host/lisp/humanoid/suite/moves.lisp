@@ -7,8 +7,7 @@
   (:export #:bed-exit
            #:bed-entry
            #:chair-mount
-           #:chair-dismount
-           #:scoot))
+           #:chair-dismount))
 (in-package :ortho-dsp.moves)
 
 ;; A move (`defmove`) is a function of the robot's body's numbers to its table: its numbers (`:constants`) and its
@@ -26,8 +25,10 @@
         set -10.0 push -40.0 stretched 10.0 pulled 60.0 push-s 0.8 stretch-s 0.4 slide-s 0.6
         ;; the robot's trunk's pitch its hips hold stroking, scooting and seated, deg (forward +, its law's
         ;; modal.pitched); their gain, deg/s a deg, and range, deg (scooting they fold past 100: held there it rose
-        ;; and fell back)
-        trunk -20.0 scoot-trunk 15.0 seated-trunk -5.0 trunk-gain 4.0 hip-lo -130.0 hip-hi -40.0
+        ;; and fell back). Scooted 15 deg forward with its shoulders' drives on its chest the robot came off its seat onto
+        ;; its feet and rocked from 19 deg to -20, its law took it over at 0.17 m/s and it fell in 3 of 9; 5 to 10 deg
+        ;; forward, or 0.6 s more to sit still, handed over at 0.02-0.04 and stood
+        trunk -20.0 scoot-trunk 10.0 seated-trunk -5.0 trunk-gain 4.0 hip-lo -130.0 hip-hi -40.0
         ;; past the edge: the robot's shanks' share of its weight under which they hang; its knees drawing its
         ;; buttocks to its feet (tuck, deg); a pull's most past where they are (`:toward`), deg; seated: its soles'
         ;; share and its knees' fold, deg; the strokes at most
@@ -82,11 +83,15 @@
 ;; poses (machine.process.joints' PROGRAMS), its heels drawn in from the robot's stretch at its first stroke's pace.
 ;; The robot's text goes on under it (`:holds`): its flat stage runs under it so the robot's rest limps it on
 ;; the foam as it ends (held back, the robot's rise after it was never said). The bridge lifts the robot's pelvis
-;; till its thighs lie in its trunk's line (hips 0 deg), its back off the foam up to its shoulders: the mattress
-;; rubs every part of the robot alike (0.6), so the heels' push moves the robot only while its feet bear more than
-;; its back. Bridged to -34 deg the robot's back bore 150-190 N to its feet's 150 and its heels slid back: 4 mm a
-;; stroke on the coaxial legs, 0.55 m short of the middle after 12, 24 mm on the gynoid's; in line, pushed at
-;; 30 deg/s, 0.13-0.23 m a stroke at four builds, 16 of 16 docks off by 6 cm and 0.1 rad lain within 0.06 m.
+;; till its thighs lie in its trunk's line (hips 0 deg), its back off the foam up to its shoulders, and stands it on
+;; its toes with its feet drawn in under its knees (136 deg, its ankles pointed 35): the mattress rubs every part of
+;; the robot alike, 0.6 at rest and 0.45 once it slides, so what bears less slides first and goes on sliding, and
+;; the push moves the robot only while its feet bear more than its head and back. Bridged to -34 deg its back bore
+;; 150-190 N to its feet's 150 and its heels slid back: 4 mm a stroke, 0.55 m short of the middle after 12. In line
+;; on its whole soles, its knees at 118, its centre of mass stood midway from its head to its feet and which slid was
+;; a toss: 0.21 m a stroke, and 0.01-0.03 with its shoulders' drives on its chest, 1.4 kg more, its feet bearing 0.43
+;; to 0.51 - it lay 0.6 m short, slid off the bed's end as it rose, and stood in 6 of 11. On its toes its feet bear
+;; 0.64-0.73 of it: 0.20-0.30 m a stroke whatever its hips, neck and pace (11 variants of 12).
 ;; As the robot's legs push it in (`:pull`) its hips open toward its lie at the pull's own pace, whatever the bed's
 ;; height: told the puppet's -75 deg they opened off a bed 0.45 m up, where the robot sits folded -85, and folded
 ;; further off one 0.50 m up, where it sits -69 - its trunk pitched 73 deg forward as its legs straightened, it
@@ -120,10 +125,11 @@
                :goals (:hip [-56.0 95.0] :knee [146.0 135.0]))
               (:name :plant :ends :reached :next :bridge :again :bridge :with [square]
                :goals (:hip [-56.0 35.0] :knee [146.0 95.0]))
-              (:name :bridge :ends :reached :next :push :again :push :goals (:hip [0.0 75.0] :knee [118.0 48.0]))
-              (:name :push :ends :middle :next :set :again :set :goals (:hip [0.0 7.0] :knee [88.0 30.0]))
+              (:name :bridge :ends :reached :next :push :again :push
+               :goals (:hip [0.0 75.0] :knee [136.0 48.0] :ankle [-35.0 90.0]))
+              (:name :push :ends :middle :next :set :again :set :goals (:hip [0.0 7.0] :knee [100.0 40.0]))
               (:name :set :ends :stilled :next :straight :again :plant :counts true
-               :goals (:hip [-46.0 70.0] :knee [108.0 20.0 :least]))
+               :goals (:hip [-46.0 70.0] :knee [108.0 20.0 :least] :ankle [0.0 60.0]))
               (:name :straight :ends :reached :next :done :again :done :with [trunk square]
                :goals (:knee [6.0 120.0] :hip [-3.0 80.0]))
               (:name :done :ends :reached :next :done :again :done)])))
@@ -181,6 +187,8 @@
 ;; 0.425 m up, its rise waiting for ever, and 1 cm over them off 0.45 m; leant further at every height (hips
 ;; -125, shins -24 deg) it rose off 0.40 m and fell forward off 0.45, 8 cm over; its lean itself ended over its
 ;; soles, its shins were short of where its rise takes them over (plumb off 0.475 m) and it fell 2 s after it stood.
+;; With its shoulders' drives on its chest, 1.4 kg more, hips at -114 deg took its centre of mass 5 cm over its soles at
+;; 0.24 m/s and it fell forward off 0.47 m in 2 starts of 5; at -108 in none.
 (defmove chair-dismount []
   (let [;; the robot's soles' share planted, as its rise unlatches its seat; a goal reached within tol deg; the robot's legs
         ;; and its arms' rolls squared
@@ -195,82 +203,6 @@
               (:name :vault :ends :feet :next :lean
                :goals (:shoulder [-50.0 32.0] :elbow [locked 30.0] :ankle [-5.0 30.0]))
               (:name :lean :ends :reached :next :draw
-               :goals (:hip [-114.0 40.0] :ankle [-12.0 40.0] :shoulder [0.0 90.0] :elbow [20.0 90.0]))
+               :goals (:hip [-108.0 40.0] :ankle [-12.0 40.0] :shoulder [0.0 90.0] :elbow [20.0 90.0]))
               (:name :draw :ends :over :next :done :goals (:knee [110.0 20.0] :ankle [-30.0 20.0]))
               (:name :done :ends :reached :next :done)])))
-
-;; The robot's scoot on the floor as its twist tells it (machine.moves.scoot, wbc_scoot.c): a crab on the
-;; robot's seat, heels in turn, then a stroke. Each part's how (:rate its goal at its rate, :end the stroke's end at the
-;; robot's way's rate, :start the stroke's start - a hip by its knee's way -, :setting its goal while its foot touches
-;; none, :even its pair's mean at its rate - a hip holding the robot's trunk as well, its stance square as the
-;; robot sits -, :unseat its goal while the robot's trunk is short of leant back of its lean), goal (deg; `:seat` the
-;; robot's shoulders braced at its lean, seated.braced) and rate; each phase over (`:ends` - :reached its goals,
-;; :braced those, the robot's fists touching and its trunk at its lean, :set its heel touching or its goals,
-;; :stroked the robot's knees at their ends or its twist let go, :asking its twist asking, :off the
-;; robot's trunk leant back of its lean, :leaned the robot's trunk within leant of it), the next asked (`:asked`) and
-;; idle (`:idle`).
-(defmove scoot []
-  (let [;; a stroke's knees, deg: folded as the crawl take's most (126), stretched where the robot's hips have gone the
-        ;; stroke's length (the robot's text's 0.25 m: 78 deg). A hip lifts its foot to folded as its knee folds to a
-        ;; stroke back (folded on the floor, the robot's heels dragged its 0.12-0.21 m forward); stretching to a
-        ;; stroke forward it lifts only while its foot touches (lifted to -100, it threw the robot back); a still side's
-        ;; foot stays down. A hip sets its foot toward down till it touches; the robot's trunk within leant of its lean
-        ;; as the robot braces and once a stroke is over
-        fold 126.0 folded -112.0 down -40.0 leant 6.0
-        ;; the robot's elbows braced at their stop, deg (their range's -5): locked past straight, a load along the
-        ;; robot's arm presses them into it (straight at 0, they gave 17-73 deg as the robot went back over the
-        ;; robot's fists and it fell; bent 75 deg to sit it, they folded under it as a heel
-        ;; lifted and it fell back)
-        locked -5.0
-        ;; the robot's trunk's pitch its hips hold, deg (forward +): the crawl take's lean, 47 deg off the
-        ;; floor (-40, 35 off it, laid the robot down as its legs lifted); their gain, deg/s a deg, and range,
-        ;; deg (its bed exit's, -130: at -115 its hips could flex no further and it fell back).
-        ;; A hip holds the robot's trunk only while a foot bears: sat, it lifts the robot's legs instead (a set foot
-        ;; rose off the floor again, -84 to -103 deg, and W pulled on one heel; pulling, W went 0.03-0.27 m in 8 s)
-        trunk -28.0 gain 12.0 hip-lo -130.0 hip-hi -35.0
-        ;; the robot's shoulders sat on straight arms, its fists on the floor behind it (`:seat`, as the
-        ;; robot's text's sit braces it: its seat bore 0.85 of it); vaulted, its straight
-        ;; arms its struts as its hips open it off its seat till its trunk leans
-        ;; leant back of its lean (the robot's pelvis 0.23 m up, as HEAD's set rose it: its shoulders
-        ;; alone, at their 40 N m, held -56 to -67 deg and its seat bore 0.39-0.90 of it; opened till the
-        ;; robot's arms stood up, its trunk went back to -46 deg and its pelvis to 0.31 m, its
-        ;; arms never)
-        vaulted -45.0
-        ;; rates, deg/s: the robot's limbs in the air, its shoulders, its hips lifting and setting its feet, its squared
-        ;; joints, its legs evened
-        air-rate 300.0 brace-rate 90.0 lift-rate 120.0 set-rate 60.0 square-rate 120.0 even-rate 30.0
-        ;; a foot bears once it takes bear of the robot's weight and touches at skim; a twist asks past ask; a goal is
-        ;; reached within tol deg
-        bear 0.1 skim 0.02 ask 0.01 tol 1e-6
-        ;; a heading's error, deg, a whole way's share of a side (W's pulls turned the robot's 10-12 deg each); a side's
-        ;; share of a turn at most turn of its way, the robot's aim a turn's lead ahead as it turns. Ahead or
-        ;; where the robot sits a side only pulls, the inner one still (a part pull turns it as a whole one: at a
-        ;; share of 0.57 W drifted 22 deg); going back the inner side keeps half its back (still, its leg
-        ;; anchored the robot: S+A 0.03 m in 8 s)
-        stroke-turn 10.0 turn 1.0 half 0.5
-        ;; the robot's legs' rolls and yaws, its shoulders' rolls and its trunk's roll and twist, squared in every
-        ;; phase: sat limp, the robot's arms fell in to their stops 30 deg past plumb, its fists together under it,
-        ;; and held there it fell back over them in 12 of 13 as it went back
-        square (:hip-roll [:rate 0.0 square-rate] :hip-yaw [:rate 0.0 square-rate] :ankle-roll [:rate 0.0 square-rate]
-                :shoulder-roll [:rate 0.0 square-rate] :spine-roll [:rate 0.0 square-rate] :waist [:rate 0.0 square-rate] :spine [:rate 0.0 square-rate])
-        even (:hip [:even 0.0 even-rate] :knee [:rate fold even-rate] :ankle [:even 0.0 even-rate])
-        sat (:shoulder [:rate :seat brace-rate] :elbow [:rate locked brace-rate])
-        lift (:hip [:start 0.0 lift-rate] :knee [:start 0.0 air-rate])]
-    (:constants (:fold fold :folded folded :down down :leant leant :locked locked :trunk trunk :gain gain
-                 :hip-lo hip-lo :hip-hi hip-hi :bear bear :skim skim :ask ask :tol tol
-                 :stroke-turn stroke-turn :turn turn :half half)
-     ;; a hip not moving holds the robot's trunk. The robot sits as both its feet lift (as HEAD's lift sat the
-     ;; robot: none tipped in 10, its shoulders swung back as its feet lifted, 1 of 2); a step (lift,
-     ;; set) moves its heel only, every step taken once the robot sits; past the last its arms reach back to
-     ;; its seat's brace (dragged round over its fists, A tipped it at 43 deg), or it
-     ;; holds where its twist let go; its vault where both heels push
-     :phases [(:name :brace :ends :braced :asked :sit :idle :hold :with [sat even square])
-              (:name :hold :ends :asking :asked :sit :idle :hold :with [sat even square])
-              (:name :sit :ends :reached :asked :lift :idle :lift :with [lift square])
-              (:name :lift :ends :reached :asked :set :idle :set :with [lift square])
-              (:name :set :ends :set :asked :lift :idle :lift :with [square] :goals (:hip [:setting down set-rate]))
-              (:name :reach :ends :reached :asked :vault :idle :hold :with [sat square])
-              (:name :vault :ends :off :asked :push :idle :hold :with [square]
-               :goals (:hip [:unseat hip-hi set-rate] :shoulder [:rate vaulted brace-rate] :elbow [:rate locked air-rate]))
-              (:name :push :ends :stroked :asked :lean :idle :lean :with [square] :goals (:knee [:end 0.0 0.0]))
-              (:name :lean :ends :leaned :asked :sit :idle :sit :with [square])])))

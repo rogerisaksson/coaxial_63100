@@ -297,7 +297,7 @@ def _side_parts(m, side, sgn):
     hip_at, el_at, kn_at = (HIP_HALF * sgn, -HIP_DROP, 0.0), (0.0, -UPPER_ARM, 0.0), (0.0, -THIGH, 0.0)
     ua, fa, hy, hr, th, sh = (side + s for s in ('_upper_arm', '_forearm', '_hip_yaw', '_hip_roll', '_thigh', '_shank'))
     out: list[Any] = [
-        ('stage_' + ua, 'torso', (), ua_seg[3], ua_seg[4], pick('stage_ua_l')),
+        ('stage_' + ua, 'torso', ua_seg[2][:-1], ua_seg[3], ua_seg[4], pick('stage_ua_l')),
         ('coax_' + side + '_elbow', ua, ((side + '_elbow', 'x', -1),), el_at, 0.0, pick('elbow_rotor_l'))]
     return out + [(nm % side, par, (), off, 0.0, pick(key)) for nm, par, off, key in (
         ('coax_%s_pectoral', 'torso', Z0, 'pectoral_l'), ('drive_%s_shoulder', ua, Z0, 'drive_shoulder_l'),

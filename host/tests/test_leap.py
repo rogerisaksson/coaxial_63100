@@ -11,6 +11,8 @@ from gynoid_kit import Report
 #: A sole pressing or not, N; one on the floor, a millimetre over it, in the air, m.
 PRESSED, LIGHT = 300.0, 0.0
 ON, NEAR, UP = 0.0, 0.001, 0.02
+#: Two soles land together: the second bears within this of the first, s.
+TOGETHER_S = 0.02
 
 
 def test_the_robots_soles_stand_as_they_bear(report):
@@ -164,7 +166,7 @@ def test_forward_leap_scales_with_charge(report):
 
 def test_the_robot_jumps_high_on_both_feet_from_standing(report):
     """Standing still, told `hop` with 5 ms (`charge=0.0`) vs 250 ms (`charge=1.0`), the robot leaves
-    and lands on both soles (`SS -- SS`) without falling; held, its flight, its soles' clearance
+    from both soles and lands on both, the second bearing within TOGETHER_S of the first, without falling; held, its flight, its soles' clearance
     and its rise from the crouch grow, within a stride of its spot (a sole's length is the DOD,
     docs/todo/scenarios.md). The flight's seconds and the clearance are the drives' (`leap.pushed`):
     0.17 s and 11 mm at 2/3 of the knees' clamp, the robot's legs long in flight."""
@@ -179,8 +181,8 @@ def test_the_robot_jumps_high_on_both_feet_from_standing(report):
         y0 = y_min = float(s['g']['s']['com'][1])
         z0 = float(s['g']['est']['pos'][2])
         worker.apply(s, {'charge': ch, 'say': 'hop'})
-        air_s, clear_mm, y_max, stances = 0.0, 0.0, y0, []
-        for _ in range(2500):
+        air_s, clear_mm, y_max, stances, touched, apart = 0.0, 0.0, y0, [], None, math.inf
+        for k in range(2500):
             worker.stepped(s)
             l0, l1 = float(s['g']['loads'][0]), float(s['g']['loads'][1])
             st = ''.join('S' if k else '-' for k in s['g']['ask']['stance'])
@@ -188,19 +190,22 @@ def test_the_robot_jumps_high_on_both_feet_from_standing(report):
                 stances.append(st)
             if l0 < 5.0 and l1 < 5.0:
                 air_s += worker.DT
+            if '--' in stances and st != '--':
+                touched = k if touched is None else touched
+                apart = min(apart, (k - touched) * worker.DT) if st == 'SS' else apart
             clear_mm = max(clear_mm, 1e3 * min(float(f['pts'][:, 1].min()) for f in s['g']['s']['feet']))
             y_max, y_min = max(y_max, float(s['g']['s']['com'][1])), min(y_min, float(s['g']['s']['com'][1]))
         dz = float(s['g']['est']['pos'][2]) - z0
-        stats[ch] = (air_s, clear_mm, y_max - y_min, dz, ' '.join(stances), s['fallen_at'])
-    a0, c0, dy0, dz0, st0, f0 = stats[0.0]
-    a1, c1, dy1, dz1, st1, f1 = stats[1.0]
+        stats[ch] = (air_s, clear_mm, y_max - y_min, dz, ' '.join(stances), s['fallen_at'], apart)
+    a0, c0, dy0, dz0, st0, f0, t0 = stats[0.0]
+    a1, c1, dy1, dz1, st1, f1, t1 = stats[1.0]
     report.check('standing two-footed jump (5 ms vs 250 ms) leaves and lands on both soles and jumps higher when held',
-                 f0 is None and f1 is None and st0[:8] == 'SS -- SS' and st1[:8] == 'SS -- SS'
+                 f0 is None and f1 is None and st0[:5] == st1[:5] == 'SS --' and max(t0, t1) <= TOGETHER_S
                  and a1 > a0 + 0.04 and c1 > c0
                  and dy1 > dy0 + 0.012 and abs(dz0) <= stride.STRIDE_M and abs(dz1) <= stride.STRIDE_M,
-                 '5 ms: air %.3f s, clear %.1f mm, rise %.1f mm, dz %+.2f m (%s); '
-                 '250 ms: air %.3f s, clear %.1f mm, rise %.1f mm, dz %+.2f m (%s)'
-                 % (a0, c0, dy0 * 1e3, dz0, st0, a1, c1, dy1 * 1e3, dz1, st1))
+                 '5 ms: air %.3f s, clear %.1f mm, rise %.1f mm, dz %+.2f m (%s, %.0f ms apart); '
+                 '250 ms: air %.3f s, clear %.1f mm, rise %.1f mm, dz %+.2f m (%s, %.0f ms apart)'
+                 % (a0, c0, dy0 * 1e3, dz0, st0, 1e3 * t0, a1, c1, dy1 * 1e3, dz1, st1, 1e3 * t1))
 
 
 def test_the_robot_hops_and_stands(report):

@@ -48,7 +48,7 @@ def driven(how, goal, rate, x, q, start, a, *, dt):
 
 
 def move(name, *numbers):
-    """Move `name`'s table as the suite's lisp says it (`defmove`, moves.lisp), given the robot's body's
+    """Move `name`'s table as the suite's lisp says it (`defmove`, moves.lisp, scoot.lisp), given the robot's body's
     `numbers`: {'constants': {name: value}, 'phases': ({'name', 'seconds', 'next', 'goals', 'over', 'trunk',
     ..} ..)}, its keywords ':'-led."""
     from machine.texts import dsp

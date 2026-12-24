@@ -79,7 +79,7 @@ def _bent(chord):
 
 
 #: The move's numbers and phases as the suite's lisp says them, their reasons there (`defmove scoot`,
-#: moves.lisp): a stroke's knees folded (deg), a hip's lift and set, the robot's trunk within LEANT of its
+#: scoot.lisp): a stroke's knees folded (deg), a hip's lift and set, the robot's trunk within LEANT of its
 #: lean, the robot's braced elbows, the trunk its hips hold with their gain and range, what bears and touches,
 #: a twist's ask and a turn's shares.
 _MOVE = anatomy.move('scoot')

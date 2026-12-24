@@ -14,7 +14,7 @@ what they cannot is the shield's spill.
 The room: each prop a box (`world.props()` through the robot's map, `machine.eyes.registry`), its wayfinder's
 gauge's (`machine.way.wayfinder`). The robot's arms' ECBF against them through their elbows alone (the text's
 limb synergy it has) spared no strike at a doorway's jamb and halved its shoulder's yield after
-it: not held; the text's holds the robot's trunk by its balance bus and its legs by the
+it: not held, its arms come in at the shoulder beside what they pass (`machine.way.beside`); the text's holds the robot's trunk by its balance bus and its legs by the
 robot's footholds.
 """
 import functools

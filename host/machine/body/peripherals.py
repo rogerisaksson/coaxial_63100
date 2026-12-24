@@ -193,7 +193,7 @@ def _identify() -> dict[str, Any]:
             'wound_nm': mesh_arm, 'wound_rows': wound_rows, 'smooth_hz': smooth_hz,
             'inside': inside, 'rotor_rows': wound_rows, 'rotor_nm': round(0.5 * mesh_arm, 2),
             'tones': _tones(every, smooth_hz), 'swing': swing, 'margin': margin, 'free_rad': free_rad,
-            'ramp_s': round(_c.RAMP_SMOOTH_CYCLES / smooth_hz, 2), 'pose': (('shoulder', 'flexion', _c.ARM_TEST_DEG),),
+            'ramp_s': round(_c.RAMP_SMOOTH_CYCLES / smooth_hz, 2), 'pose': _c.ARM_POSE,
         },
         'sysid': {
             'rows_at': rows_at, 'independent': ind_f, 'none': _c.SYSID_NONE_EPS, 'tie': round(math.radians(max_bl), 2),
