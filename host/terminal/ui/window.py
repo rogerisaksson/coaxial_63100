@@ -74,20 +74,26 @@ class Staged(Console):
     os.get_terminal_size, which held every thread of the page while a console host did not answer. Where the tube
     holds the alternate screen (HELD), rich's switches to it and back are told it and written by none. What is
     printed through it is told (`over`): a Live's hook draws it from the screen's top with the Live's renderable
-    laid anew under it, rich's way - a build's failing words, a thread's traceback -, and the tube's frame after it is
-    sent whole (`tty_plane.Plane.payload`): its changes alone left that drawing's cells stale."""
+    laid anew under it, rich's way - a build's failing words, a thread's traceback, a library's warning -, and the
+    tube's frame after it is sent whole (`tty_plane.Plane.payload`): its changes alone left that drawing's cells stale.
+    Told once its bytes are out: told as it began, a frame laid meanwhile was the whole one, and the print then drawn
+    over it stood under every change after."""
 
     #: Whether anything was printed through the console since the tube's last frame.
     over = False
 
     def print(self, *objects: Any, **kwargs: Any) -> None:
-        self.over = True
-        super().print(*objects, **kwargs)
+        try:
+            super().print(*objects, **kwargs)
+        finally:
+            self.over = True
 
     def log(self, *objects: Any, **kwargs: Any) -> None:
-        self.over = True
-        # the caller rich names one frame further out, past this one
-        super().log(*objects, **dict(kwargs, _stack_offset=kwargs.get('_stack_offset', 1) + 1))
+        try:
+            # the caller rich names one frame further out, past this one
+            super().log(*objects, **dict(kwargs, _stack_offset=kwargs.get('_stack_offset', 1) + 1))
+        finally:
+            self.over = True
 
     def set_alt_screen(self, enable: bool = True) -> bool:
         if not HELD[0] or not self.is_terminal or self.legacy_windows:

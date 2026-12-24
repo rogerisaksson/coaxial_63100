@@ -249,7 +249,9 @@ def test_a_frame_after_a_print_is_sent_whole(report):
     """What is printed through a page's console while its curtain stands - a build's failing words, a thread's
     traceback, by the Live's redirect - is drawn from the screen's top with the frame laid anew under it, rich's way;
     the tube's next frame is then sent whole (`window.Staged.over`), as its first is: its changes alone left that
-    drawing's cells stale (24 to 34 of them in xterm.js through Windows' pseudoconsole, a fresh runner's)."""
+    drawing's cells stale (24 to 34 of them in xterm.js through Windows' pseudoconsole, a fresh runner's). So is the
+    one after a print a frame was laid in the midst of, a thread's on a busy machine: told as it began, the print was
+    laid over that whole frame, and every change after it on a page a line up, for good."""
     from rich.text import Text
     from terminal.ui import stage, tty_out, window
     out = io.StringIO()
@@ -258,18 +260,30 @@ def test_a_frame_after_a_print_is_sent_whole(report):
     sent = []
     with stage.curtain(console) as page:
         assert isinstance(page, stage.Tube)             # a terminal's curtain: the tube
-        for k, printed in enumerate((None, None, 'a build failed', None)):
-            if printed:
-                console.print(printed)
+
+        def framed(name):
             at = len(out.getvalue())
             page.hold(True, sync=True, diff=True)
-            page.update(Text('frame %d' % k), refresh=True)
+            page.update(Text(name), refresh=True)
             page.emit(1.0)
             page.hold(False, sync=True, diff=True)
             page.writer.drain(1.0)
-            sent.append(tty_out.CURSOR_HOME in out.getvalue()[at:])
+            return tty_out.CURSOR_HOME in out.getvalue()[at:]
+
+        class Amid:
+
+            """A line printed, a frame laid before its bytes are out."""
+
+            def __rich_console__(self, _console, _options):
+                framed('amid')
+                yield Text('a thread failed')
+        for k, printed in enumerate((None, None, 'a build failed', None, Amid(), None)):
+            if printed:
+                console.print(printed)
+            sent.append(framed('frame %d' % k))
     report.check('the first frame whole, the next its changes, the one after a print whole, the next its changes',
-                 sent == [True, False, True, False], sent)
+                 sent[:4] == [True, False, True, False], sent)
+    report.check('the one after a print a frame was laid amid whole, the next its changes', sent[4:] == [True, False], sent)
 
 
 def test_a_frames_cells_are_kept_as_it_is_written(report):

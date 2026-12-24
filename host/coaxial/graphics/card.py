@@ -4,6 +4,7 @@ Asked once a process: a device a crew re-ran wgpu's start - its C types parsed, 
 compiled -, 1.9 s of a cold attitude page's 5.2 s to its first frame, the bench measured.
 COAXIAL_GPU=0 keeps every frame on the CPU.
 """
+import logging
 import os
 import threading
 
@@ -34,6 +35,9 @@ def _asked():
         import wgpu
     except ImportError:
         return None
+    # The adapters it passes over on the way are no news of a page's: with no handler laid, `Returned GL context is
+    # 1.1, when 3.3+ is needed` went to stderr, across the front page, on every machine whose OpenGL is that old.
+    logging.getLogger('wgpu').setLevel(logging.ERROR)
     try:
         found = wgpu.gpu.request_adapter_sync(power_preference='high-performance')
     except (RuntimeError, OSError, wgpu.GPUError):
