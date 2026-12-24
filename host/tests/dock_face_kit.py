@@ -80,4 +80,24 @@ def test_a_steps_smear_lays_no_point(report):
     report.check('the points of one surface kept in C as in numpy', apart == 0 and told > 0, '%d apart, %d let go' % (apart, told))
 
 
-ROSTER = (test_a_disparity_is_placed_by_the_form_of_its_costs, test_a_steps_smear_lays_no_point)
+def test_a_chairs_back_in_pieces_tells_its_front(report):
+    """A chair's back as a look told it, in halves and slips, the half nearest its edge at a corner: its front is across
+    from the side its pieces hold the most of between them, not the one that half's middle leans to."""
+    from machine.way import affordance
+    ident = np.eye(3)
+    seat = ('chair', (1.47, 0.438, 0.787), (0.282, 0.05, 0.211), ident, 1, 1.0, 0.0)
+    pieces = [('chair', c, h, ident, k + 2, 1.0, 0.0) for k, (c, h) in enumerate((
+        ((1.350, 0.885, 0.997), (0.150, 0.05, 0.011)), ((1.652, 0.877, 0.992), (0.048, 0.05, 0.008)),
+        ((1.684, 0.630, 0.945), (0.078, 0.15, 0.061)), ((1.344, 0.680, 0.965), (0.154, 0.20, 0.065)),
+        ((1.659, 0.786, 0.994), (0.041, 0.05, 0.005))))]
+    walled = [('chair', (0.4, 0.9, 1.01), (1.9, 0.6, 0.02), ident, 9, 1.0, 0.0)]
+    whole = [('chair', (1.47, 0.72, 1.02), (0.282, 0.25, 0.02), ident, 9, 1.0, 0.0)]
+    told = {name: affordance.faced(seat, [seat] + among) for name, among in (
+        ('in pieces', pieces), ('whole', whole), ('one with its wall', walled), ('none', []))}
+    off = {name: None if f is None else abs(math.remainder(f - math.pi, math.tau)) for name, f in told.items()}
+    report.check("a chair's front is across from its back, told whole, in pieces or one with a wall; none without one",
+                 off['none'] is None and all(v is not None and v < 1e-9 for k, v in off.items() if k != 'none'), off)
+
+
+ROSTER = (test_a_disparity_is_placed_by_the_form_of_its_costs, test_a_steps_smear_lays_no_point,
+          test_a_chairs_back_in_pieces_tells_its_front)

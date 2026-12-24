@@ -204,6 +204,22 @@ def lies(box, things):
     return 2.0 * float(h.max()) >= BED_M and float(h.min()) >= figure.ASIDE and clear(box, things, BED_CLEAR) >= BED_M2
 
 
+def _stands(box, things):
+    """[(how far off its edge, the piece, its reach in the seat's frame (`within`))] of each piece of `things` that stands
+    as seat `box`'s back (`back_of`)."""
+    from machine.eyes.voxels import CELL_M
+    _c, _axes, h = footprint(box)
+    lumbar, out = top(box) + LUMBAR_M, []
+    for t in things:
+        if t is box or t[0] != box[0] or not (top(t) >= lumbar and bottom(t) <= top(box) + CELL_M + 1e-9):
+            continue
+        reach = within(box, t)
+        gap = math.hypot(*(np.maximum(reach[:, 0] - h, 0.0) + np.maximum(-h - reach[:, 1], 0.0)))
+        if gap <= CELL_M + 1e-9:
+            out.append((gap, t, reach))
+    return out
+
+
 def back_of(box, things):
     """The back of a seat `box` among `things`: one of its kind reaching LUMBAR_M over the seat's top, its
     bottom no more than a cell (`voxels.CELL_M`) over that top - held within a cell of it, a chair painted
@@ -212,18 +228,8 @@ def back_of(box, things):
     length none of it - a chair's back is one structure with its rear legs, 0.80 m on a 0.50 m seat, a low chair's
     with the wall it stands against, 1.02 m -; of such the nearest its edge, what stands at it - the loft's block a
     cell off the chair's seat was one too; none: None."""
-    from machine.eyes.voxels import CELL_M
-    _c, _axes, h = footprint(box)
-    lumbar = top(box) + LUMBAR_M
-    best = None
-    for t in things:
-        if t is box or t[0] != box[0] or not (top(t) >= lumbar and bottom(t) <= top(box) + CELL_M + 1e-9):
-            continue
-        reach = within(box, t)
-        gap = math.hypot(*(np.maximum(reach[:, 0] - h, 0.0) + np.maximum(-h - reach[:, 1], 0.0)))
-        if gap <= CELL_M + 1e-9 and (best is None or gap < best[0]):
-            best = (gap, t)
-    return None if best is None else best[1]
+    stood = _stands(box, things)
+    return min(stood, key=lambda s: s[0])[1] if stood else None
 
 
 def backed(box, things):
@@ -236,19 +242,32 @@ def door(box, _things):
     return box[0] == 'door'
 
 
+def _held(spans, half):
+    """The share of a side reaching `half` either way of its middle that the `spans` along it ((from, to), ..) cover."""
+    held, end = 0.0, -half
+    for lo, hi in sorted(spans):
+        held += max(min(hi, half) - max(lo, end), 0.0)
+        end = max(end, min(hi, half))
+    return held / max(2.0 * half, 1e-9)
+
+
 def faced(box, things):
-    """The heading a seat `box` faces among `things`, rad (`se2`'s, (sin, cos) along x, z): the outward normal of
-    its side away from its back (`back_of`) - the side its back's footprint lies furthest out past, as `faces`
-    tells each -, whatever the back's length: a back one with a wall puts its centre metres along it; None without
-    a back."""
-    back = back_of(box, things)
-    if back is None:
+    """The heading a seat `box` faces among `things`, rad (`se2`'s, (sin, cos) along x, z): the outward normal of its
+    side across from its back - the side the slab over which its back's pieces (`_stands`) hold the most of between
+    them, the text's `:verify-high-thoracic-slab-occupancy`: a look tells a back in as many pieces as it shows, and the
+    one nearest the edge, half a back at a corner, turned a chair a quarter round by a hundredth of its half side; None
+    without a back."""
+    from machine.eyes.voxels import CELL_M
+    reaches = [reach.tolist() for _gap, _t, reach in _stands(box, things)]
+    if not reaches:
         return None
     _c, axes, h = footprint(box)
-    mid = within(box, back).mean(axis=1)
-    k = int(np.argmax(np.abs(mid) / np.maximum(h, 1e-9)))
-    s = -math.copysign(1.0, float(mid[k]))
-    return libm.arctan2(s * float(axes[k][0]), s * float(axes[k][1]))
+    (first, second), (out, wide) = axes, h.tolist()
+    held = [(_held([along for (lo, hi), along in pieces if (hi if s > 0.0 else -lo) >= edge - CELL_M], half), s, axis)
+            for axis, edge, half, pieces in ((first, out, wide, reaches), (second, wide, out, [(z, x) for x, z in reaches]))
+            for s in (1.0, -1.0)]
+    _most, s, axis = max(held, key=lambda side: side[0])
+    return libm.arctan2(-s * float(axis[0]), -s * float(axis[1]))
 
 
 def faces(box, _things):
