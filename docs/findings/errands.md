@@ -357,4 +357,4 @@ sit seeks its seat now, 21 of 21 at each: [seat](seat.md).
   rests supine on the floor (`floor_rest`) are now refused by name
   (`<verb>: ...`) in `machine.way.errand` and `machine.process.gaits` without
   leaving `floor_rest` or triggering a fall, while velocity twist commands keep
-  floor scooting active (`test_floor`).
+  floor scooting active (`test_floor`; [floor](floor.md)).

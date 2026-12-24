@@ -42,7 +42,7 @@ from machine import libm
 from machine.body import drives, figure, peripherals
 from machine.body.servos import SERVO
 from machine.errors import MachineError
-from machine.law.se2 import BACK_SPEED, WALK_SPEED, YAW_RATE, doing
+from machine.law.se2 import BACK_SPEED, LIMP, WALK_SPEED, YAW_RATE, doing
 from machine.process.paced import INDEX, paced
 from machine.senses import edge
 from machine.texts import gcode
@@ -153,12 +153,13 @@ def ended(g):
 
 def scooted(g, twist):
     """Whether the robot's `twist` is its scoot's (`worker.heard`): sat on the floor (`g['sat']`, the robot's
-    seat on it) or scooting, it drives the robot's scoot (MOVES), begun as it asks one, the robot's gaits untold (told
-    one there, it stood off its seat into a walk and fell at 9.9 s); playing another program, or not
-    sat on the floor, it is the robot's gaits'."""
+    seat on it), at rest on it (`LIMP`) or scooting, it drives the robot's scoot (MOVES), begun as it asks one, the
+    robot's gaits untold (told one there, it stood off its seat into a walk and fell at 9.9 s); playing another
+    program, or neither, it is the robot's gaits'. At rest it lies limp, its seat 0.01-0.13 m over the floor: past its
+    latch's reach (`observer.REACH_M`) in 6 of 50 starts, its walk was told the rise its legs are too short for."""
     p = g.get('played')
     if p is None:
-        if g.get('sat', 0.0) <= 0.5:
+        if g.get('sat', 0.0) <= 0.5 and doing(g) not in LIMP:
             return False
     elif p.get('name') != 'scoot':
         return False

@@ -125,7 +125,7 @@ def _needed(out, y, a, xi, flat, sway, up, *, floors, stood, propped, prop):
     lo, hi = poise.boxes(flat, 0.0 * a[EDGE], y[TILT])
     beyond = xi - poise.clip(xi, *poise.spanned((lo + out_of).min(axis=0), (hi - out_of).max(axis=0), prop))
     past = blas.norm(xi - poise.clip(xi, *poise.spanned((lo + lifted).min(axis=0), (hi - lifted).max(axis=0), prop)))
-    a[NEED] = (1.0 - propped) * stood.max() * poise.clip(past / poise.MARGIN_M, 0.0, 1.0) * poise.clip(out[latent.HELD], 0.0, 1.0)
+    a[NEED] = (1.0 - propped) * stood.max() * poise.clip(past / poise.MARGIN_M, 0.0, 1.0) * poise.clip(np.minimum(out[latent.HELD], out[latent.HELD_TO]), 0.0, 1.0)
     return still, beyond
 
 

@@ -170,7 +170,7 @@ def test_told_to_scoot_on_the_floor_the_robot_sits_on_its_fists_and_its_keys_sco
     left and D right, 2 deg each at least, its trunk never TIPPED off its lean (the robot's law's own rest
     crept on bent elbows and laid it down 4.6 s on; on the floor its fall goes unflagged)."""
     import numpy as np
-    from machine.law import modal
+    from machine.law import latent, modal
     from machine.moves import scoot
     from machine.world import physics
     from machine.process import worker
@@ -182,10 +182,10 @@ def test_told_to_scoot_on_the_floor_the_robot_sits_on_its_fists_and_its_keys_sco
     for _ in range(int(round(0.5 / worker.DT))):
         worker.stepped(s)
     worker.apply(s, {'say': 'scoot_floor'})
-    t0, sat, still, lean = g['t'], False, None, 0.0
+    t0, sat, still, lean, need = g['t'], False, None, 0.0, 0.0
     while g['t'] < t0 + 12.0 and s['fallen_at'] is None:
         worker.stepped(s)
-        sat = sat or float(d.qpos[1]) < 0.25
+        sat, need = sat or float(d.qpos[1]) < 0.25, max(need, float(g['a'][modal.NEED]) * (g['out'][latent.HELD_TO] <= 0.0))
         if g['t'] >= t0 + 9.0:
             still = d.qpos[[0, 2]].copy() if still is None else still
             pitch = float(np.degrees(modal.pitched(g['y'], g['fr'][modal.ROT].reshape(3, 3))[1]))
@@ -195,6 +195,7 @@ def test_told_to_scoot_on_the_floor_the_robot_sits_on_its_fists_and_its_keys_sco
     report.check('it sits on the floor, held on the robot\'s fists by its scoot, still and at its lean, 12 s without a fall',
                  sat and s['fallen_at'] is None and played == 'scoot' and drift < 0.02 and lean <= scoot.LEANT,
                  'sat %s fallen %s playing %s drift %.3f m lean off %.1f deg' % (sat, s['fallen_at'], played, drift, lean))
+    report.check('its support told let go as it tips onto its seat, no step is asked of it', need == 0.0, 'need %.2f' % need)
     yaw = 2.0 * math.atan2(float(d.qpos[5]), float(d.qpos[3]))
     way, went, turned, off = np.array([math.sin(yaw), 0.0, math.cos(yaw)]), {}, {}, 0.0
     for key in ('s', 'w', 'a', 'd'):
@@ -349,7 +350,7 @@ def test_errand_said_lying_on_floor_refused_by_name(report):
         refusals[verb] = (s['refused'], s['g'].get('_errand') is not None, sprung.doing(s['g']))
         for _ in range(int(round(1.0 / worker.DT))):
             worker.stepped(s)
-    s['refused'] = None
+    s['refused'], s['g']['sat'] = None, 0.0     # its seat's latch let go, as where it lies with its seat off the floor
     worker.apply(s, {'twist': tour.WALK})
     for _ in range(int(round(2.0 / worker.DT))):
         worker.stepped(s)

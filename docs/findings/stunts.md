@@ -295,14 +295,8 @@ The takes (a leg 0.89 m, a tick 0.30 s), kept in tests/takes/stunts.json:
 - A take said at the beats, the squats and the dance on the legs and the trunk
   alone, the jogs, the runs and the moonwalk by their patterns over the robot's
   walk: 5 of 31 met, 185.3 widths off ([sequencer](sequencer.md)).
-- The crawl take as the robot's scoot: `scoot_floor` sat, then S held - the
-  twist's move (`machine.moves.scoot`), sat on the fists, the heels stroking the
-  robot, the elbows locked at their stop and the trunk up off the fists over a
-  stroke back: 28.7 widths off, travel -1.06 where -7.03, back 37.5 where 68.8,
-  knees 130 where 126, hips back 0.50 where 0.78 (straight elbows buckled and
-  the robot spun; held at the lean, the locked arms braked the robot to -0.06).
-  The robot's clocked strokes before the move, 35.3 off, stalled on fists that
-  never bore.
+- The crawl take as the robot's scoot, and how it sits down for it:
+  [floor](floor.md).
 - The takes' knees at the robot's size (hip, knee and ankle from the fbx, 30 ms
   means, times by similarity): the jog 10.9 rad/s, the run 17.5, the running
   jump 20.5, the standing jump 13.1; the no-load of the robot's knees 16.8 at 48

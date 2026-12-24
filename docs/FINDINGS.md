@@ -336,6 +336,7 @@ Six firmware defects, no hardware fault:
 | The robot's law compiled from numpy: numpy's orders, the parts, their time and memory | [findings/compiler.md](findings/compiler.md) |
 | The dual-domain kernel: the momentum observer, the steps, the tests in the lodge | [findings/kernel.md](findings/kernel.md) |
 | The robot's seat: where a sit lands the robot, the Coulomb slide as the step's ask, a seat as two points | [findings/seat.md](findings/seat.md) |
+| The robot on the floor: sat down onto it, scooted there, lain on it | [findings/floor.md](findings/floor.md) |
 | The robot's rise from the seat: the lean onto the soles, the pelvis on the seat, the hands hitched from the edge | [findings/seat_rise.md](findings/seat_rise.md) |
 | The hitch on the robot's hands: from the chair's edge onto the seat, what moved the robot's hips 0 | [findings/hitch.md](findings/hitch.md) |
 

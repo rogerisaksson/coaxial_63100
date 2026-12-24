@@ -45,13 +45,14 @@
                       (contact_manifolds (plantar 0.0) (ischial 1.0) (trochanter 0.6) (dorsal 1.0)))))
 
 ;; sat on the floor, the robot drags its butt forward on its hands: off its knees its
-;; palms down beside its hips as columns (`modal.poses`) till each bears, its butt lowered on them
+;; palms down beside its hips as columns (`postures.poses`) till each bears, its butt lowered on them
 ;; and its soles till the floor bears it, the robot's support's polygon held throughout - let go, it
 ;; threw itself back off its knees, its head down in 1.3 s; then a stroke - its elbows
 ;; straightened, its shoulders turned back as its butt slides - and its hands lifted forward
 ;; again. Caught and sat on the robot's tripod: its fists on the floor behind it, its arms straight (seated.braced at
 ;; the sit's pitch, -1.75); on bent elbows its hands came down under its shoulders and nothing held it as it leant
-;; back
+;; back. The robot's arms go back in the squat, before it tips: begun in the tip its fists met the floor 8 cm behind its
+;; shoulders, which ran on past them, and it went over backward from 25 of 25 starts; 20 cm behind, it sits from 25 of 25
 (defbehavior scoot_floor (extends stance_hold)
   (phase kneel
     (duration 2500ms) (blend_duration 1200ms)
@@ -62,13 +63,13 @@
                (stiffness mode_arm_fold 600) (damping mode_arm_fold 90)))
   (phase squat (use kneel)
     (duration 1500ms) (blend_duration 1500ms)
-    (latent_targets (mode_axial_compression 5.0) (mode_pitch_attitude unsaid) (mode_arm_reach -1.4))
+    (latent_targets (mode_axial_compression 5.0) (mode_pitch_attitude unsaid) (mode_arm_reach -2.9))
     (impedance (stiffness mode_pitch_attitude 0) (damping mode_pitch_attitude 0))
     (task_constraints (maintain_zmp (polygon support_polygon)) (contact_manifolds (plantar 1.0))))
   (phase tip (use squat)
     (duration 10ms) (blend_duration 800ms)
     (latent_targets (mode_axial_compression 5.0) (mode_pitch_attitude -0.3)
-                    (mode_arm_reach -2.0) (mode_arm_fold 0.0))
+                    (mode_arm_reach -2.6) (mode_arm_fold 0.0))
     (impedance (stiffness mode_axial_compression 0) (damping mode_axial_compression 120)
                (stiffness mode_pitch_attitude 1458) (damping mode_pitch_attitude 292)
                (stiffness mode_sagittal_shift 0) (damping mode_sagittal_shift 0))
