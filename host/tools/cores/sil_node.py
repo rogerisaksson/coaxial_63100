@@ -28,9 +28,9 @@ _D, _U8, _U16, _U32, _U64, _P = (ctypes.c_double, ctypes.c_uint8, ctypes.c_uint1
 
 class JointRow(ctypes.Structure):
 
-    """native_joint_t: a joint's motor, the link it runs from, its current loop's gains and its drive's bounds."""
+    """native_joint_t: a joint's motor, the link it runs from and its current loop's gains."""
 
-    _fields_ = [(name, _D) for name in ('r', 'ld', 'lq', 'lambda', 'pole_pairs', 'vdc', 'kp', 'ki', 'i_max', 'i_trip')]
+    _fields_ = [(name, _D) for name in ('r', 'ld', 'lq', 'lambda', 'pole_pairs', 'vdc', 'kp', 'ki')]
 
 
 def bound(lib):
@@ -58,7 +58,7 @@ def bound(lib):
 
 def arm(lib, unit, flags, joint_idx, joint, vdc, afe):
     """The board `unit` of its bus powered on `vdc` and its drive attached to `joint`'s motor, its FOC loop
-    closed at FOC_BW_HZ: 0, or the drive's refusal."""
+    closed at FOC_BW_HZ and clamped at the board's rating: 0, or the board's refusal."""
     _, sz = drives.of(joint)
     lib.native_hand(unit, unit, flags)
     lib.native_open()
@@ -66,10 +66,9 @@ def arm(lib, unit, flags, joint_idx, joint, vdc, afe):
     lib.native_link(vdc)
     lib.fake_char_us(BUS_CHAR_US)
     bw = 2.0 * math.pi * FOC_BW_HZ
-    i_max = max(SIL['i_max_scale'] * float(sz.amps), SIL['i_max_floor_a'])
     return lib.native_body_attach(JointRow(
         float(sz.r), INDUCTANCE_H, INDUCTANCE_H, float(sz.kt_motor) / (1.5 * POLE_PAIRS), POLE_PAIRS, vdc,
-        bw * INDUCTANCE_H, bw * float(sz.r), i_max, float(SIL['ntc_trip_c'])))
+        bw * INDUCTANCE_H, bw * float(sz.r)))
 
 
 def _round(lib, plane, k, heard, said, imu, status):

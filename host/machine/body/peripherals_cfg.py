@@ -100,9 +100,7 @@ UNIT_KT_LOSS_SHARE = 0.1
 #: Native STM32H753 SIL electrical and FOC assumptions (`tools.cores.native_body`).
 BUS_BITS_PER_CHAR = 10.0
 NATIVE_SIL = {
-    'pole_pairs': 7.0, 'inductance_h': 30e-6, 'foc_bw_hz': 1500.0,
-    'i_max_scale': 2.5, 'i_max_floor_a': 100.0, 'ntc_trip_c': 150.0,
-    'iq_clamp_ma': 200000, 'pilot_hz': 5000.0,
+    'pole_pairs': 7.0, 'inductance_h': 30e-6, 'foc_bw_hz': 1500.0, 'pilot_hz': 5000.0,
 }
 
 #: Stereo sight rendering, subsampling and segmentation thresholds (`machine.eyes.sight`).

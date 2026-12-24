@@ -54,7 +54,7 @@ double native_ntc_celsius(void);
 void native_run_to(uint64_t us);
 
 /* native_body.c: what the host's body binds - the joint attached, posed and reset. The joint: its
-   motor, the link it runs from, the current loop's gains and the drive's bounds. */
+   motor, the link it runs from and the current loop's gains; the drive's bounds are its board's. */
 typedef struct
 {
   double r;            /* ohm */
@@ -65,10 +65,8 @@ typedef struct
   double vdc;          /* V */
   double kp;           /* the current loop's, V/A and V/(A s) */
   double ki;
-  double i_max;        /* A */
-  double i_trip;       /* A */
 } native_joint_t;
-_Static_assert(sizeof(native_joint_t) == 80U, "native_joint_t is 80 bytes: sil_node.py mirrors it");
+_Static_assert(sizeof(native_joint_t) == 64U, "native_joint_t is 64 bytes: sil_node.py mirrors it");
 
 uint32_t native_joint_bytes(void);
 int native_body_attach(const native_joint_t *joint);

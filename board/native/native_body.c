@@ -139,6 +139,27 @@ uint32_t native_joint_bytes(void)
   return (uint32_t)sizeof(native_joint_t);
 }
 
+/* The joint's motor and its loop's gains in the board's record, its clamp at the board's rating, which is the trip the
+   record holds: whether the board took them all - one refused left the default clamp's 5 A, and a joint too weak to
+   stand said nothing of it. */
+static bool nb_recorded(const native_joint_t *joint)
+{
+  uint32_t rating_ma = 0U;
+  bool taken = Board_CalGetParam(BOARD_CAL_DRV_I_TRIP_MA, &rating_ma);
+
+  taken = Board_CalSetParam(BOARD_CAL_MOTOR_R_UOHM, nb_round_u32(joint->r * 1e6)) && taken;
+  taken = Board_CalSetParam(BOARD_CAL_MOTOR_LD_NH, nb_round_u32(joint->ld * 1e9)) && taken;
+  taken = Board_CalSetParam(BOARD_CAL_MOTOR_LQ_NH, nb_round_u32(joint->lq * 1e9)) && taken;
+  taken = Board_CalSetParam(BOARD_CAL_MOTOR_LAMBDA_UVS, nb_round_u32(joint->lambda * 1e6)) && taken;
+  taken = Board_CalSetParam(BOARD_CAL_MOTOR_POLE_PAIRS, nb_round_u32(joint->pole_pairs)) && taken;
+  taken = Board_CalSetParam(BOARD_CAL_DRV_KP_MV_PER_A, nb_round_u32(joint->kp * 1e3)) && taken;
+  taken = Board_CalSetParam(BOARD_CAL_DRV_KI_V_PER_AS, nb_round_u32(joint->ki)) && taken;
+  taken = Board_CalSetParam(BOARD_CAL_DRV_INJ_MV, 0U) && taken;
+  taken = Board_CalSetParam(BOARD_CAL_DRV_I_MAX_MA, rating_ma) && taken;
+  taken = Board_CalSetParam(BOARD_CAL_DRV_V_FRAC_PPM, NB_V_FRAC_PPM) && taken;
+  return Board_CalSetParam(BOARD_CAL_DRV_DT_STEP_MA, 0U) && taken;
+}
+
 /** Wire this board to a coupled rigid-body joint (MuJoCo): configure the electrical PMSM,
     span and zero the phase shunts, settle the STO interlock on the pilot, arm MOE and enter
     50 kHz FOC DRIVE_HOLD without bypassing the hardware break. */
@@ -158,19 +179,7 @@ int native_body_attach(const native_joint_t *joint)
   native_body_set_motor(joint->pole_pairs, joint->vdc);
   b.attached = true;
 
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_R_UOHM, nb_round_u32(joint->r * 1e6));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LD_NH, nb_round_u32(joint->ld * 1e9));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LQ_NH, nb_round_u32(joint->lq * 1e9));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LAMBDA_UVS, nb_round_u32(joint->lambda * 1e6));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_POLE_PAIRS, nb_round_u32(joint->pole_pairs));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_KP_MV_PER_A, nb_round_u32(joint->kp * 1e3));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_KI_V_PER_AS, nb_round_u32(joint->ki));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_INJ_MV, 0U);
-  (void)Board_CalSetParam(BOARD_CAL_DRV_I_MAX_MA, nb_round_u32(joint->i_max * 1e3));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_I_TRIP_MA, nb_round_u32(joint->i_trip * 1e3));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_V_FRAC_PPM, NB_V_FRAC_PPM);
-  (void)Board_CalSetParam(BOARD_CAL_DRV_DT_STEP_MA, 0U);
-
+  const bool recorded = nb_recorded(joint);
   const board_cal_t *cal = Board_Cal();
   const double told = (double)cal->shunt_uohm * (double)cal->amp_gain_ppm * 1e-12;
   int status = -1;
@@ -191,7 +200,7 @@ int native_body_attach(const native_joint_t *joint)
   }
   Board_DriveParamsFromCal();
   (void)Board_PwmClearFault();
-  if (Board_PwmEnable())
+  if (recorded && Board_PwmEnable())
   {
     (void)Board_DriveSetpoint(0U, 0);
     (void)Board_DriveSetpoint(1U, 0);
