@@ -130,6 +130,12 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
     a walk's turns. At 0.08 the trunk swings -4.2 to +4.2 deg over a straight walk
     where -10.1 to +8.0, its ends' sum +0.1 at the mean of 41 starts where -2.2.
     Left: the C step off its twin on two soles by 7.4e-3 rad/s^2 (test_wbc_core
-    asks 5e-3, 7.1e-4 at 0.04); the door's line 4.5 cm off at the median of 36
-    exits, 3.4 at 0.04; the footprint's table laid anew. DOD: those held, every
-    motion's suite green on x86 and arm64.
+    asks 5e-3, 7.1e-4 at 0.04); F's door walked into as test_errands does, the
+    robot trod at its stage for good and never went out - red on x86 and arm64
+    Linux and on the desk, from 1 of the ensemble's 9 starts (`offered.py door`):
+    a tread that comes no nearer its point ends nowhere (`caught.come` ends its
+    own); on arm64 the chair's sit and the tour's third rise red too; the door's
+    line 4.5 cm off at the median of 36 exits, 3.4 at 0.04; the footprint's table
+    laid anew. The fall onto the floor's seat and the caught arm hold with it, 25
+    of 25 and 41 of 41. DOD: those held, every motion's suite green on x86 and
+    arm64.
