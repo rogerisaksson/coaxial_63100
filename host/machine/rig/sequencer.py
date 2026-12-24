@@ -428,7 +428,8 @@ class Sequencer:
         return ended
 
     def run(self, loop, watch=None):
-        """The whole sequence on `loop`, checked first; cleanup however it ends."""
+        """The whole sequence on `loop`, checked first; cleanup however it ends, and its disarm (`on_cleanup`)
+        whatever a cleanup step raised: a link lost in its ramp down left every actuator armed."""
         self.checked(loop)
         out = {'rows': [], 'steps': []}
         first = self.alarms.begin()
@@ -442,10 +443,12 @@ class Sequencer:
         except Tripped as trip:
             status, reason = 'tripped', str(trip)
         finally:
-            for step in self.groups['cleanup']:
-                self._run(loop, step, out, watch, trips=False)
-            if self.on_cleanup is not None:
-                self.on_cleanup(loop)
+            try:
+                for step in self.groups['cleanup']:
+                    self._run(loop, step, out, watch, trips=False)
+            finally:
+                if self.on_cleanup is not None:
+                    self.on_cleanup(loop)
         return Outcome(out['rows'], status, reason, out['steps'], self.alarms.log[first:])
 
     def play(self, loop, watch=None, trips=True):

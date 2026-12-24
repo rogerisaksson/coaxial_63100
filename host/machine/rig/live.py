@@ -17,6 +17,7 @@ plays the failsafe once. A trip, a fault or a lost node plays the failsafe witho
 then stops.
 """
 import collections
+import contextlib
 import re
 import threading
 import time
@@ -168,8 +169,14 @@ class Live:
                 self._cond.notify_all()
 
     def start(self):
-        """Arm, then play from the buffer on a thread of its own."""
-        self.machine.arm()
+        """Arm, then play from the buffer on a thread of its own. An arming that raised is disarmed whole before it is
+        raised again: the actuators armed before the fault were left on with no thread to play their failsafe."""
+        try:
+            self.machine.arm()
+        except BaseException:
+            with contextlib.suppress(Exception):        # every actuator tried (`Machine.disarm`), the arming's raised
+                self.machine.disarm()
+            raise
         # No lease stated here yet: the nodes keep the board's 5 s default (`coaxial.devices.gates.LEASE_S`). The
         # loop's silence is timed on time.monotonic, which steps 15.6 ms on Windows before Python 3.13 - a coarser
         # clock than the board's millisecond; once the rig times its intervals by time.perf_counter, each node's
@@ -226,9 +233,11 @@ class Live:
             self._event('fault', '%s: %s' % (type(fault).__name__, fault))
             self._safe(loop)
         finally:
-            self.machine.disarm()
-            if self.status in ('running', 'failsafe'):
-                self._event('stopped')
+            try:
+                self.machine.disarm()
+            finally:
+                if self.status in ('running', 'failsafe'):
+                    self._event('stopped')
 
     def _limits(self, loop):
         """The alarm handler on a holding pass: its levels, its stop."""

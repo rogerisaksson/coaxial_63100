@@ -22,7 +22,7 @@ from machine import libm
 from machine.rig import links
 from machine.rig.alarms import Alarms
 from machine.rig.controller import Feedback
-from machine.errors import MachineError
+from machine.errors import MachineError, each
 from machine.rig.modes import DYNAMIC, HARDWARE, VIRTUAL
 from machine.rig.nodes import Nodes, Told
 from machine.rig.parts import Direct
@@ -252,12 +252,14 @@ class Machine:
                                      sink='%s.%s.setpoint' % (actuator.node.name, actuator.LOOPS)))
 
     def disarm(self, loop=None):
-        """Every actuator off; a feedback its node ran, the host's again."""
+        """Every actuator off, each tried whatever another raised - one raising left every actuator after it armed -;
+        a feedback its node ran, the host's again; the first fault raised once all ran."""
+        calls = []
         for name, actuator in self.actuators.items():
             if name in self._handed:
-                actuator.take_back()
-                self.loop.add(name, self._handed.pop(name))
-            actuator.disarm()
+                calls += [actuator.take_back, lambda name=name: self.loop.add(name, self._handed.pop(name))]
+            calls.append(actuator.disarm)
+        each(calls)
         return list(self.actuators)
 
     def prompt(self):

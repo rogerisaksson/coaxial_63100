@@ -64,12 +64,12 @@ class Serial(SerialBase):
     def read(self, size=1):
         if not self.is_open:
             raise serial.PortNotOpenError()
-        deadline = time.monotonic() + (self.timeout if self.timeout is not None else 1e9)
+        deadline = time.perf_counter() + (self.timeout if self.timeout is not None else 1e9)
         while True:
             if not self.is_open:
                 raise serial.PortNotOpenError()
             self._answer += self._limb.take()
-            if len(self._answer) >= size or time.monotonic() >= deadline:
+            if len(self._answer) >= size or time.perf_counter() >= deadline:
                 got, self._answer = bytes(self._answer[:size]), self._answer[size:]
                 return got
             time.sleep(native.PACE_S)

@@ -18,6 +18,7 @@ from coaxial import Coaxial63100
 from coaxial.comm.session import standing
 from coaxial.draw import cross_section, gauges
 from coaxial.draw.thermalmap import CELL_ASPECT, render
+from coaxial.devices.gates import hold_s
 from coaxial.errors import NoReplyError, RigError
 from coaxial.model import thermal
 from coaxial.model.thermal import IDENT_MARGIN_FLOOR
@@ -211,12 +212,24 @@ class _Watched:
         self.rig, self.motor, self.board_view, self.aspect = rig, motor, board_view, aspect
         self.body, self.boxes, self.ident, self.hint, self.afe = ['  waiting for device 8'], [], None, None, None
         self.ident_at, self.quiet = float('-inf'), None
+        #: The duty `--switch` holds on its legs, and when it was last asked: none till it is switched on.
+        self.load, self.asked_at = None, float('-inf')
+        #: How often that duty is asked again, s: the stage's lease held at the feed's looks (`gates.hold_s`).
+        self.every_s = hold_s(1.0 / FEED_HZ)
+
+    def held(self, load):
+        """The switched `load` held from now: asked again each `every_s` (`sample`) - asked once, the stage's lease
+        dropped it 5 s into the run (`gates.LEASE_S`)."""
+        self.load, self.asked_at = load, time.perf_counter()
 
     def sample(self):
         """The board asked. A quiet link keeps the last good picture (FINDINGS): a blank
         board each time made the view unreadable - and says why it stands. On the
         feed's thread: the link need not hold a frame."""
         try:
+            if self.load is not None and time.perf_counter() - self.asked_at >= self.every_s:
+                self.asked_at = time.perf_counter()
+                self.rig.write(analog=self.load)
             if self.motor is not None:
                 self.motor()
             got = self.rig.board.thermal.state()
@@ -312,6 +325,7 @@ def main():
         try:
             if load is not None:
                 switch_on(rig, origin, load)
+                watched.held(load)
             leaving = run_view(board_view, console, 1.0 / max(a.hz, LEAST_HZ), a.frames, watched.draw)
         except RigError as exc:
             done.append(('switching', 'FAILED: %s' % exc))

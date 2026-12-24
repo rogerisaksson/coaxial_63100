@@ -174,13 +174,18 @@ def _slow_rig(tracker):
 
     drive = types.SimpleNamespace(
         write=lambda theta=0.0: _call('write', lambda: _rec('writes')),
-        off=lambda: _call('drive_off', lambda: _rec('offs')))
+        off=lambda: _call('drive_off', lambda: _rec('offs')),
+        configure=lambda **_kw: _call('drive_configure', lambda: None),
+        hold=lambda: _call('hold', lambda: None))
     gates = types.SimpleNamespace(off=lambda: _call('gate_off', lambda: _rec('gates')),
-                                  lease=lambda seconds: _call('lease', lambda: tracker['leased'].append(seconds)))
+                                  lease=lambda seconds: _call('lease', lambda: tracker['leased'].append(seconds)),
+                                  on=lambda **_kw: _call('gate_on', lambda: _rec('arms')))
     ctrl = types.SimpleNamespace(
         rows=lambda _rows: _call('rows', lambda: _rec('writes')),
         off=lambda: _call('ctrl_off', lambda: _rec('offs')))
-    return types.SimpleNamespace(board=types.SimpleNamespace(drive=drive, ctrl=ctrl), gates=gates)
+    gate_drivers = types.SimpleNamespace(configure=lambda **_kw: _call('drivers_configure', lambda: None))
+    return types.SimpleNamespace(board=types.SimpleNamespace(drive=drive, ctrl=ctrl, gate_drivers=gate_drivers),
+                                 gates=gates, simulated=False)
 
 
 def _new_limb(rigs):
@@ -206,8 +211,10 @@ def test_emulated_limb_and_mirror_nonblocking_and_serialized(report):
     from machine.process import fusa_bridge
     from terminal.views.quad.emulated import Mirrored
 
-    tr_limb = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0, 'leased': [], 'on': []}
-    tr_mir = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0, 'leased': [], 'on': []}
+    tr_limb = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0, 'leased': [], 'on': [],
+               'arms': 0}
+    tr_mir = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0, 'leased': [], 'on': [],
+               'arms': 0}
     limb = _new_limb([_slow_rig(tr_limb) for _ in range(4)])
     mirror = Mirrored([_slow_rig(tr_mir) for _ in range(4)])
     # Neither the sync nor the disarm blocks its caller: no rig call of the limb's runs on this thread, each on the
@@ -245,6 +252,9 @@ def test_emulated_limb_and_mirror_nonblocking_and_serialized(report):
                   {k: v for k, v in tr_mir.items() if k != 'on'}))
     report.check('Mirrored leases each board\'s stage to the bridge\'s watchdog',
                  tr_mir['leased'] == [fusa_bridge.DEFAULT_NODE_WATCHDOG_S] * 4, tr_mir['leased'])
+    report.check('the limb arms each board once, on its first frame, its stage leased to the watchdog first',
+                 tr_limb['arms'] == 4 and tr_limb['leased'] == [fusa_bridge.DEFAULT_NODE_WATCHDOG_S] * 4,
+                 (tr_limb['arms'], tr_limb['leased']))
 
 
 def _calls_in_method(path, cls_name, method_name):
@@ -261,21 +271,25 @@ def _calls_in_method(path, cls_name, method_name):
 
 
 def test_fusa_realtime_loops_structural_guard(report):
-    """Real-time FuSa pump/bus loops call `wall_dt()`, the watchdog's every clock read is time.perf_counter, and
-    `EmulatedLimb.disarm` never calls `_off()` inline."""
+    """Real-time FuSa pump/bus loops call `wall_dt()`, each limb's and mirror's thread has an edge that turns its
+    drives off, the watchdog's every clock read is time.perf_counter, and `EmulatedLimb.disarm` never calls `_off()`
+    inline."""
     from tools import REPO
+    boards = os.path.join(REPO, 'host', 'terminal', 'boards.py')
+    mirrored = os.path.join(REPO, 'host', 'terminal', 'views', 'quad', 'emulated.py')
     pump_calls = _calls_in_method(os.path.join(REPO, 'host', 'machine', 'process', 'fusta_net.py'),
                                   'FuStaServer', '_pump_loop')
-    limb_calls = _calls_in_method(os.path.join(REPO, 'host', 'terminal', 'boards.py'),
-                                  'EmulatedLimb', '_run')
-    mir_calls = _calls_in_method(os.path.join(REPO, 'host', 'terminal', 'views', 'quad', 'emulated.py'),
-                                 'Mirrored', '_run')
-    disarm_calls = _calls_in_method(os.path.join(REPO, 'host', 'terminal', 'boards.py'),
-                                    'EmulatedLimb', 'disarm')
+    limb_calls = _calls_in_method(boards, 'EmulatedLimb', '_passes')
+    mir_calls = _calls_in_method(mirrored, 'Mirrored', '_passes')
+    disarm_calls = _calls_in_method(boards, 'EmulatedLimb', 'disarm')
     ok = ('wall_dt' in pump_calls and 'wall_dt' in limb_calls and 'wall_dt' in mir_calls
           and '_off' not in disarm_calls and 'off' not in disarm_calls)
     report.check('FuSa real-time loops use wall_dt() and EmulatedLimb.disarm stays non-blocking',
                  ok, ('wall_dt' in pump_calls, 'wall_dt' in limb_calls, 'wall_dt' in mir_calls, sorted(disarm_calls)))
+    edges = {'limb': _calls_in_method(boards, 'EmulatedLimb', '_run') >= {'_passes', '_off'},
+             'mirror': _calls_in_method(mirrored, 'Mirrored', '_run') >= {'_passes', '_disarm'}}
+    report.check("each emulated bus's thread runs its passes inside an edge that turns its drives off",
+                 all(edges.values()), edges)
     bridge = os.path.join(REPO, 'host', 'machine', 'process', 'fusa_bridge.py')
     timed = {name: _calls_in_method(bridge, 'FuSaBridge', name) for name in ('__init__', 'heartbeat', 'wall_dt')}
     stepped = sorted(name for name, calls in dict(timed, _pump_loop=pump_calls).items()

@@ -269,7 +269,7 @@ class Daq(Device, Acquisition, device=protocol.DEVICE_DAQ):
         layout = layout or self.layout()
         fields, pins = layout['fields'], layout.get('pins') or []
         clock = clock_of(self)
-        deadline = clock.now() + timeout
+        deadline = clock.perf() + timeout
 
         while True:
             r = Reader(self._op(DaqOp.LIVE))
@@ -277,7 +277,7 @@ class Daq(Device, Acquisition, device=protocol.DEVICE_DAQ):
                 break
             if not block:
                 return None
-            if clock.now() > deadline:
+            if clock.perf() > deadline:
                 raise RigError('no sample in %.1f s - is the task running? %s'
                                % (timeout, self.state()))
             time.sleep(poll)

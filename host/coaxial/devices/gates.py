@@ -2,6 +2,7 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
+from coaxial.comm.transport import Transport
 from coaxial.errors import RigError
 from machine.rig.roles import Output
 
@@ -11,6 +12,17 @@ from machine.rig.roles import Output
 LEASE_S = 5.0
 #: The longest lease a board takes, s: the host deadman's (BOARD_POWER_HOST_QUIET_MS).
 LEASE_MOST_S = 10.0
+#: Renewals of the lease lost in a row, each to a reply's whole budget, that a host holding a stage's motion outlives:
+#: one is the link's sporadic loss; two in a row are its failing, and the stage dropping then is the lease's purpose.
+RENEWALS_LOST = 1
+
+
+def hold_s(looked_s, lease_s=LEASE_S, budget_s=Transport.DEFAULT_TIMEOUT):
+    """How often a host holding a stage's motion asks it again, s, looking every `looked_s`: an ask goes at the first
+    look past its time and lands within a reply's `budget_s`, so RENEWALS_LOST lost in a row and the next landed fall
+    within `lease_s` - (RENEWALS_LOST + 1) (hold + look) + budget = lease. Asked once, a thermal run's duty and a page's
+    zero duty lost the stage 5 s on."""
+    return (lease_s - budget_s) / (RENEWALS_LOST + 1) - looked_s
 
 
 class GateControl(Output, ABC):
@@ -240,7 +252,7 @@ class GateStage(Output):
         interlock's rows or the board's refusal."""
         from coaxial.comm.hostclock import clock_of
         clock = clock_of(self._board)
-        until, refused = clock.now() + self.ARM_WITHIN_S, None
+        until, refused = clock.perf() + self.ARM_WITHIN_S, None
         while True:
             failed = [row for row in self.interlock() if not row[2]]
             if not failed and self.control.state().get('nfault') is not False:
@@ -250,7 +262,7 @@ class GateStage(Output):
                     return
                 except RigError as exc:
                     refused = exc
-            if clock.now() >= until:
+            if clock.perf() >= until:
                 if failed:
                     raise self._unlocked(failed)
                 raise refused or RigError('nFAULT stayed low %.1f s of the board\'s time with every arming '

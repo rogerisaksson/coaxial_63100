@@ -198,9 +198,9 @@ class Task:
         deep = max(float(buffer or window), float(window))
         self._history = []
         clock = clock_of(self)
-        began = clock.now()
+        began = clock.perf()
         kw.setdefault('index', 'since')
-        while seconds is None or clock.now() - began < seconds:
+        while seconds is None or clock.perf() - began < seconds:
             got = self.read(-1)
             if not got and self.state().get('done'):
                 return

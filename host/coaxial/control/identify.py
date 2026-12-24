@@ -54,10 +54,10 @@ def held(rig, amps=HOLD_A):
     for k in range(1, RAMP + 1):
         drive.write(id_ref=amps * k / RAMP)
         board.transport.sleep(ID_SETTLE_S)
-    polled, since = board.angle.state()['updates'], clock.now()
+    polled, since = board.angle.state()['updates'], clock.perf()
     board.transport.sleep(0.5)
     angle = board.angle.state()
-    return theta0, angle['degrees'], (clock.now() - since) / max(angle['updates'] - polled, 1)
+    return theta0, angle['degrees'], (clock.perf() - since) / max(angle['updates'] - polled, 1)
 
 
 def played(rig, thetas, rate=RATE_HZ):

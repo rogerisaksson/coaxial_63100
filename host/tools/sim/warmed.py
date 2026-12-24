@@ -154,8 +154,10 @@ def _hold_craft(r):
     fl = getattr(r, 'flight', None)
     if fl is None:
         return
+    from machine.aircraft import pull
     from terminal.views.quad import flying
-    flying.warm_core(fl.flight['core'], fl.sky, fl.law, fl.flight, fl.rotors)
+    models = [rotor.get('rotor', pull.ROTOR) for rotor in fl.rotors]
+    flying.warm_core(fl.flight['core'], fl.sky, fl.law, fl.flight, models)
 
 
 def _laid(machine):

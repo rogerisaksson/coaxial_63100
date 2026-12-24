@@ -37,6 +37,7 @@ from rich.text import Text
 
 from coaxial.comm.session import standing
 from coaxial.devices import scaling
+from coaxial.devices.gates import hold_s
 from coaxial.errors import RigError
 from coaxial.model import inverter
 from coaxial.simulated.sto import PILOT_VOLTS
@@ -45,6 +46,9 @@ from terminal.ui import bindings, screen as _screen, sto
 from terminal.ui.screen import (PORT, ASH, FEED_HZ, FPS_CAP, LABEL, SODIUM, Feed, closing, demo, open_rig,
                                 panel_width, run_view, say, tint, mode_of)
 from terminal.ui.stage import hud, panels_of, stage
+
+#: How often the armed stage's duty is asked again, s: the stage's lease held at the feed's looks (`gates.hold_s`).
+HOLD_S = hold_s(1.0 / FEED_HZ)
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
 
@@ -233,7 +237,15 @@ def _duty(rig, view, by):
         rig.write(analog={'Phase U': view['duty'],
                           'Phase V': view['duty'],
                           'Phase W': view['duty']})
+        view['asked_at'] = time.perf_counter()
     return None
+
+
+def _held(rig, view, got, every_s=HOLD_S):
+    """The armed stage's duty asked again each `every_s`, on the feed's thread: asked once, the stage's lease
+    dropped it 5 s on (`gates.LEASE_S`)."""
+    if got.get('pwm_enabled') and time.perf_counter() - view.get('asked_at', 0.0) >= every_s:
+        _duty(rig, view, 0.0)
 
 
 def _step(view, by):
@@ -247,6 +259,7 @@ def _arm(rig, view):
         rig.gates.off(keep_bypass=True)
         return 'disarmed'
     rig.gates.on(ignore_interlock=view['override'])
+    view['asked_at'] = time.perf_counter()
     return 'armed at zero duty - all three low sides on'
 
 
@@ -446,6 +459,7 @@ def _sample(board, rig, view: dict[str, Any]):
         got = board.gate_drivers.state()
         sto.note(got)
         view['gate_drivers'] = got
+        _held(rig, view, got)
         lock = view['daq_lock']
         if not view['refused'] and lock.acquire(blocking=False):
             try:

@@ -22,7 +22,8 @@ from contextlib import suppress
 from coaxial import Coaxial63100
 from coaxial.comm.hostclock import WALL
 from machine.rig.links import EMULATOR_URL
-from coaxial.errors import RigError
+from coaxial.errors import LINK_FAULTS
+from machine.errors import each
 from machine.process import apart
 from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, pull, weather
 from machine.rig.modes import EMULATED, SIMULATED
@@ -46,10 +47,11 @@ FIRST_S = 120.0
 _CLOSE_SHARE = 0.45
 #: How long between two looks for the flight's first state, s.
 LOOK_S = 0.02
-#: The bar of a flight's linking, its shares as a Renode quad's 40.7 s went - 20 to Renode's start, 2 to the buses, 17 to
-#: the arming -: at the start, the buses' first and theirs, the arming's first and its own, the sky laid, the core warm.
-STARTED, BUSES_FROM, BUSES_SHARE, ARMED_FROM, ARMED_SHARE = 0.02, 0.50, 0.06, 0.56, 0.40
-SKY_LAID, CORE_WARMED = 0.97, 0.99
+#: The bar of a flight's linking, its shares as a Renode quad's 40.7 s went - 20 to Renode's start, 2 to the buses, 17
+#: to the arming -: at the start, the buses' first and theirs, the sky laid, the core warm, the arming's first and its
+#: own - the boards armed last, the flight's first step straight after.
+STARTED, BUSES_FROM, BUSES_SHARE, SKY_LAID, CORE_WARMED = 0.02, 0.50, 0.06, 0.57, 0.59
+ARMED_FROM, ARMED_SHARE = 0.59, 0.41
 #: The bar of its end: the mirror stopped, and the stand-ins' boards closed.
 MIRROR_STOPPED, CLOSED_SHARE = 0.05, 0.95
 #: An emulated bus of as many nodes, the first its number, some held to one core.
@@ -257,7 +259,8 @@ class Flight:
 
     """A craft's flight as `apart.paced` steps it: its time `t`, its `epoch` - begun again each
     reset -, a command applied, a step of STEP_S, its state `said`. The flight's linking `told`
-    (share, words) as it goes: Renode's start, each board on its bus, each armed, its sky, its core."""
+    (share, words) as it goes: Renode's start, each board on its bus, its sky, its core, each board armed - last:
+    armed before the sky and a cold core's builds, an emulated board's stage lapsed its lease before the first ask."""
 
     def __init__(self, craft, flown, count, port=None, told=None, sim_placed=False):
         told = told or _untold
@@ -266,14 +269,20 @@ class Flight:
         self.buses, opened = sorted(set(buses)), []
         try:
             _linked(opened, buses, count, told)
+            self.sky = craft.Sky(grounds.world(getattr(flown, 'FIELD', None)))
+            told(SKY_LAID, 'SKY IN MUJOCO')
+            self.route, self.law, self.flight = aerobatics.routine(flown.CARD), aerokin.fresh(), flown.fresh()
+            warm_tracks(flown, self.flight)
+            warm_core(self.flight['core'], self.sky, self.law, self.flight, models)
+            told(CORE_WARMED, 'CORE WARMED')
             self.rotors, failed = arming.armed(flown, opened, models, bool(buses), lambda k, n: told(
                 ARMED_FROM + ARMED_SHARE * k / n, '%d OF %d BOARDS ARMED' % (k, n)))
             if failed is not None:
                 raise failed
             rigs = [r['emu'] for r in self.rotors if r.get('emu') is not None]
             self.mirror = Mirrored(rigs) if rigs else None
-            self.sky = craft.Sky(grounds.world(getattr(flown, 'FIELD', None)))
-            told(SKY_LAID, 'SKY IN MUJOCO')
+            self.t, self.epoch, self.aim, self.frame = 0.0, 0, gimbal.REST, self.sky.state()
+            self.origin = self.rotors[0].get('origin') or self.rotors[0]['rig'].origin
         except BaseException:
             armed = {id(r.get('emu') or r['rig']) for r in self.rotors}
             for rig in opened:
@@ -282,12 +291,6 @@ class Flight:
                         rig.close()
             self.close()
             raise
-        self.route, self.law, self.flight = aerobatics.routine(flown.CARD), aerokin.fresh(), flown.fresh()
-        self.t, self.epoch, self.aim, self.frame = 0.0, 0, gimbal.REST, self.sky.state()
-        self.origin = self.rotors[0].get('origin') or self.rotors[0]['rig'].origin
-        warm_tracks(flown, self.flight)
-        warm_core(self.flight['core'], self.sky, self.law, self.flight, self.rotors)
-        told(CORE_WARMED, 'CORE WARMED')
 
     def apply(self, command):
         """{'reset': True}: the flight begun again on its spot, a new epoch; {'wind': True}: the
@@ -334,19 +337,23 @@ class Flight:
         n = len(self.rotors)
         end = _CLOSE_SHARE if self.buses else CLOSED_SHARE
         tag = 'STM32H753' if self.buses else 'BOARDS'
-        for k, rotor in enumerate(self.rotors, 1):
-            for rig in (rotor.get('emu'), rotor['rig']):
-                if rig is not None:
-                    with suppress(RigError):
-                        rig.board.drive.off()
-                        rig.gates.off()
-                    rig.close()
-            told(MIRROR_STOPPED + (end - MIRROR_STOPPED) * k / max(1, n), 'CLOSING %d OF %d %s' % (k, n, tag))
-        if self.buses:
-            from tools.emu import protocol_emulator
-            protocol_emulator.release_urls(self.buses, told=told, span=(_CLOSE_SHARE, 1.0))
-        else:
-            told(1.0, '%d OF %d BOARDS CLOSED' % (n, n))
+        def closed(k, rotor):
+            """A rotor's boards' drive and gates off and each closed, each tried whatever another raised: a drive
+            refusing its off left the gates on and the rotors after it armed."""
+            rigs = [rig for rig in (rotor.get('emu'), rotor['rig']) if rig is not None]
+            try:
+                each([off for rig in rigs for off in (rig.board.drive.off, rig.gates.off)]
+                     + [rig.close for rig in rigs], quiet=LINK_FAULTS)
+            finally:
+                told(MIRROR_STOPPED + (end - MIRROR_STOPPED) * k / max(1, n), 'CLOSING %d OF %d %s' % (k, n, tag))
+        try:
+            each([lambda k=k, rotor=rotor: closed(k, rotor) for k, rotor in enumerate(self.rotors, 1)])
+        finally:
+            if self.buses:
+                from tools.emu import protocol_emulator
+                protocol_emulator.release_urls(self.buses, told=told, span=(_CLOSE_SHARE, 1.0))
+            else:
+                told(1.0, '%d OF %d BOARDS CLOSED' % (n, n))
 
 
 def run(commands, states, shown, craft, flown, count, asked=(None, None)):

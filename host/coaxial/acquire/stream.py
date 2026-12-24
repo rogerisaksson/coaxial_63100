@@ -80,10 +80,10 @@ class TaskStream:
         try:
             # To exhaustion, not `read(-1)`.
             clock = clock_of(self)
-            deadline = clock.now() + timeout
+            deadline = clock.perf() + timeout
             for block in self.read_buffer(-1):
                 got.extend(block)
-                if clock.now() > deadline:
+                if clock.perf() > deadline:
                     break
         finally:
             self.stop()
@@ -208,7 +208,7 @@ class TaskStream:
         """Whether a finite run has ended and drained, asked of the board: done there, and every record it produced
         held here (`reader.received`) - an empty look alone a block the reader took and has yet to queue gives too,
         and a starved reader on an arm64 runner read 0 of a run's 5 so."""
-        now = time.time()
+        now = time.perf_counter()
         if now - self._asked_done <= self.DONE_EVERY:
             return False
         self._asked_done = now
@@ -229,8 +229,8 @@ class TaskStream:
         seen = 0
         self._done_seen = 0
         clock = clock_of(self)
-        until = None if timeout is None else clock.now() + timeout
-        while (count < 0 or seen < count) and (until is None or clock.now() < until):
+        until = None if timeout is None else clock.perf() + timeout
+        while (count < 0 or seen < count) and (until is None or clock.perf() < until):
             self._reader.raise_if_failed()
             block = self._reader.take()
             if block:

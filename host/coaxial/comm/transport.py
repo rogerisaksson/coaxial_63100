@@ -140,7 +140,7 @@ class Transport:
         self._wire = threading.RLock()
         #: When the line last went quiet, so t3.5 is only slept for what is
         #: owed.
-        self._quiet_since = time.monotonic()
+        self._quiet_since = time.perf_counter()
         #: Whether the last exchange ended with a validated reply. False
         #: makes the next transmit purge whatever is left over.
         self._clean = False
@@ -183,8 +183,8 @@ class Transport:
 
     def _rescale(self):
         """The time scale as its source has it now, where one does."""
-        if self.time_scale_source is not None and time.monotonic() - self._rescaled > self.RESCALE_S:
-            self._rescaled = time.monotonic()
+        if self.time_scale_source is not None and time.perf_counter() - self._rescaled > self.RESCALE_S:
+            self._rescaled = time.perf_counter()
             scale = self.time_scale_source()
             if math.isfinite(scale) and scale > 0.0 and abs(scale - self._time_scale) > 0.1 * self._time_scale:
                 self.time_scale = scale
@@ -226,21 +226,21 @@ class Transport:
     def drain_quiet(self, least, most):
         """Read and drop until the line is quiet a read's timeout, after `least` and before
         `most`, both of the board's seconds."""
-        begun = time.monotonic()
+        begun = time.perf_counter()
         with self._link_errors('draining the console'):
             while True:
                 taken = self.serial.read(256)
-                gone = (time.monotonic() - begun) / self._time_scale
+                gone = (time.perf_counter() - begun) / self._time_scale
                 if gone >= most or (not taken and gone >= least):
                     return
 
     def read_text(self, seconds=1.0):
         """Collect whatever the console prints, its controls shown, never acted on (`wire.printable`). For
         banners and diagnostics."""
-        deadline = time.time() + seconds * self._time_scale
+        deadline = time.perf_counter() + seconds * self._time_scale
         chunks = []
         with self._link_errors('reading the console'):
-            while time.time() < deadline:
+            while time.perf_counter() < deadline:
                 data = self.serial.read(256)
                 if data:
                     chunks.append(data)
@@ -258,7 +258,7 @@ class Transport:
         """What is left of t3.5 since the line went quiet, slept."""
         if getattr(self.serial, 'paces_gap', False):
             return
-        owed = self.interframe_gap * self._time_scale - (time.monotonic() - self._quiet_since)
+        owed = self.interframe_gap * self._time_scale - (time.perf_counter() - self._quiet_since)
         if owed > 0:
             time.sleep(owed)
 
@@ -283,7 +283,7 @@ class Transport:
             self.serial.write(frame)
             self.serial.flush()
         # Quiet once the frame has left: a reply moves it on, a broadcast has nothing else.
-        self._quiet_since = time.monotonic() + self.on_wire(len(frame)) * self._time_scale
+        self._quiet_since = time.perf_counter() + self.on_wire(len(frame)) * self._time_scale
 
     def receive(self, exact_payload=None, timeout=None, reply_shape=None):
         budget = (self.DEFAULT_TIMEOUT if timeout is None else timeout) * self._time_scale
@@ -295,11 +295,11 @@ class Transport:
     def _first_byte(self, budget):
         """Wait up to `budget` for a reply to start, in QUIET_TIME slices - and as long as its
         board takes to run it."""
-        clock, start = self.host_clock, time.monotonic()
+        clock, start = self.host_clock, time.perf_counter()
         until = clock.perf() + budget / max(1.0, self._time_scale)
         while True:
             byte = self.serial.read(1)
-            gone = time.monotonic() - start
+            gone = time.perf_counter() - start
             if byte or (gone >= budget and clock.perf() >= until) or gone >= self.STALL_X * budget:
                 return byte
 
@@ -308,14 +308,14 @@ class Transport:
         buffer = self._first_byte(budget)
         if not buffer:
             return buffer
-        clock, start = self.host_clock, time.monotonic()
+        clock, start = self.host_clock, time.perf_counter()
         until = clock.perf() + budget / max(1.0, self._time_scale)
         while len(buffer) < want:
             chunk = self.serial.read(want - len(buffer))
             if chunk:
                 buffer += chunk
                 continue
-            gone = time.monotonic() - start
+            gone = time.perf_counter() - start
             if (gone >= budget and clock.perf() >= until) or gone >= self.STALL_X * budget:
                 break
         return buffer
@@ -371,7 +371,7 @@ class Transport:
             self._rescale()
             self.transmit(unit, function, payload)
             reply = self.receive(exact_payload, timeout, reply_shape)
-            self._quiet_since = time.monotonic()
+            self._quiet_since = time.perf_counter()
         payload = validate(reply, unit, function)
         self._clean = True          # only past validate: a raise is not clean
         return payload
@@ -384,7 +384,7 @@ class Transport:
             self._rescale()
             self.transmit(BROADCAST, function, payload)
             self.sleep(self.on_wire(HEAD_BYTES + len(payload) + CRC_BYTES) + (settle or 0.0))
-            self._quiet_since = time.monotonic()
+            self._quiet_since = time.perf_counter()
 
 
 #: The shape of every `u8 took` reply: one byte on success, the

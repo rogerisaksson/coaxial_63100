@@ -43,19 +43,16 @@ def _wait_kept(*objs):
                     entry[3]['done'].wait()
 
 
-def warm_core(core, sky, law, flight, rotors=()):
-    """Bind compiled `bodied`/`aero`/`stand` C libraries, `pull.links` tables, and cooling imports at boot."""
+def warm_core(core, sky, law, flight, models=()):
+    """Bind compiled `bodied`/`aero`/`stand` C libraries, `pull.links` tables of the rotors' `models`, and cooling
+    imports at boot - before any board is armed (`flying.Flight`)."""
     from coaxial.model import thermal_app
     from machine.body import heat as mheat
     from tools.cores import stand
     _ = (thermal_app.APPLICATIONS, mheat.step_board_cooling)
     stand.library()
-    seen_rm = set()
-    for r in rotors:
-        rm = r.get('rotor', pull.ROTOR)
-        if rm not in seen_rm:
-            seen_rm.add(rm)
-            pull.links(rm)
+    for rm in dict.fromkeys(models):
+        pull.links(rm)
     _wait_kept(core, sky)
     frame = sky.state(False)
     if hasattr(core, '_step'):
@@ -85,5 +82,5 @@ def warm_core(core, sky, law, flight, rotors=()):
         sky.reset()
     elif hasattr(sky, '_step'):
         for _ in range(2):
-            sky.step([0.0] * max(4, len(rotors)), qflight.TICK_S, air_w)
+            sky.step([0.0] * max(4, len(models)), qflight.TICK_S, air_w)
         sky.reset()

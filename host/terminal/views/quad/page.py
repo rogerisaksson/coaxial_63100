@@ -138,8 +138,8 @@ class _RemoteFlight:
     def first(self, wait_s=flying.FIRST_S, told=None):
         import time
         _ = told
-        until = time.monotonic() + wait_s
-        while time.monotonic() < until and self._cli.alive():
+        until = time.perf_counter() + wait_s
+        while time.perf_counter() < until and self._cli.alive():
             out = self.said()
             if out:
                 return out

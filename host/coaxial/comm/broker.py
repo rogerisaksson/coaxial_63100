@@ -316,7 +316,7 @@ class _Server(socketserver.ThreadingTCPServer):
             self.streaming = False
 
     def spoke(self):
-        self.heard = time.monotonic()
+        self.heard = time.perf_counter()
 
     def tick(self, stop):
         """One version read per KEEPALIVE of quiet, only while somebody is
@@ -326,7 +326,7 @@ class _Server(socketserver.ThreadingTCPServer):
         while not stop.wait(0.5):
             if self.clients <= 0:
                 continue
-            if time.monotonic() - self.heard < self.KEEPALIVE:
+            if time.perf_counter() - self.heard < self.KEEPALIVE:
                 continue
             with suppress(RigError, OSError):
                 with self.lock:
@@ -347,9 +347,9 @@ class _Server(socketserver.ThreadingTCPServer):
 
 def _stand_down_when_idle(served, initial=False):
     """Shut `served` down once zero clients remain attached across `served.linger` s."""
-    deadline = time.monotonic() + served.linger
-    while time.monotonic() < deadline:
-        time.sleep(min(0.5, max(0.01, deadline - time.monotonic())))
+    deadline = time.perf_counter() + served.linger
+    while time.perf_counter() < deadline:
+        time.sleep(min(0.5, max(0.01, deadline - time.perf_counter())))
         with served.lock:
             if served.clients or (initial and getattr(served, 'ever_used', False)):
                 return                     # somebody came back - stay up
@@ -419,8 +419,8 @@ def stand_down(address=(HOST, PORT), wait=5.0):
     finally:
         reached.close()
 
-    until = time.time() + wait
-    while time.time() < until:
+    until = time.perf_counter() + wait
+    while time.perf_counter() < until:
         probe = attach(address, timeout=0.5)
         if probe is None:
             return True
@@ -470,8 +470,8 @@ def spawn(port, baud=links.BAUD, wait=8.0):
         return False
 
     try:
-        until = time.time() + wait
-        while time.time() < until:
+        until = time.perf_counter() + wait
+        while time.perf_counter() < until:
             said = serving()
             if said and said.get('serial') == port and (said.get('pid') in (None, proc.pid)):
                 probe = attach((said.get('host', HOST), said.get('tcp', PORT)), timeout=0.5)

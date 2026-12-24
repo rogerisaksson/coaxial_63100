@@ -462,3 +462,33 @@ def test_a_held_main_drops_the_stage(report):
                  kept['pwm_enabled'] and not kept['fault'] and not dropped['pwm_enabled'] and dropped['fault'],
                  '%d ms: MOE %s, BIF %s; %d ms: MOE %s, BIF %s' % (kept_ms, kept['pwm_enabled'], kept['fault'],
                                                                  lapsed_ms, dropped['pwm_enabled'], dropped['fault']))
+
+
+def test_a_page_holding_its_duty_keeps_its_stage(report):
+    """The gate drivers page's stage armed at zero duty on a stated lease, its duty asked again as `gates.hold_s`
+    bounds it for the stand-in's answer in place (`show_gate_drivers._held`): four leases on, armed and not lapsed -
+    asked once, it dropped at the first; asked no more, it lapses."""
+    from coaxial import Coaxial63100
+    from coaxial.devices import gates
+    from terminal.views import show_gate_drivers as page
+    lease_s, look_s = 0.3, 0.02
+    rig = Coaxial63100(execution_mode=SIMULATED, power_afe=True).open()
+    gd = rig.board.gate_drivers
+    try:
+        rig.gates.on(bypass_sto=True, ignore_interlock=True)
+        rig.gates.lease(lease_s)
+        view, armed = {'duty': 0.0, 'asked_at': time.perf_counter()}, []
+        until = time.perf_counter() + 4 * lease_s
+        while time.perf_counter() < until:
+            got = gd.state()
+            page._held(rig, view, got, every_s=gates.hold_s(look_s, lease_s=lease_s, budget_s=0.0))
+            armed.append(got['pwm_enabled'] and not got['lapsed'])
+            time.sleep(look_s)
+        time.sleep(2 * lease_s)
+        left = gd.state()
+    finally:
+        rig.close()
+    report.check('a page holding its duty keeps its stage four leases; left, the stage lapses',
+                 len(armed) > 0 and all(armed) and not left['pwm_enabled'] and left['lapsed'],
+                 'armed in %d of %d looks; left: MOE %s, lapsed %s' % (sum(armed), len(armed), left['pwm_enabled'],
+                                                                        left['lapsed']))

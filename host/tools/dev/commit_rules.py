@@ -128,8 +128,8 @@ def _sown(items):
 
 
 def _stepped(items):
-    return listed('a clock in the stand-in or the rig that steps 15.6 ms on Windows before Python 3.13 - measure the '
-                  'interval with time.perf_counter (tools/dev/stepped.py)',
+    return listed('a clock that steps 15.6 ms on Windows before Python 3.13 where a safety or stability decision rests '
+                  'on time - measure the interval with time.perf_counter (tools/dev/stepped.py)',
                   ['%s:%d time.%s' % row for p, _t, text in items for row in stepped.found(p, text)])
 
 

@@ -280,7 +280,7 @@ class Apart:
             while True:
                 self._last = self._states.get_nowait()
                 if isinstance(self._last, dict) and 'mj' in self._last:
-                    self.mj = self._last.pop('mj') + (time.monotonic(),)
+                    self.mj = self._last.pop('mj') + (time.perf_counter(),)
                 if into is not None:
                     into.append(self._last)
         except (queue.Empty, EOFError, OSError):
@@ -297,15 +297,15 @@ class Apart:
 
     def _drained(self, proc, wait, heard):
         """The world's queues read while `proc` ends, `wait` s at the most, again from each state `heard` says is its closing's."""
-        until = time.monotonic() + wait
-        while proc.is_alive() and time.monotonic() < until:
+        until = time.perf_counter() + wait
+        while proc.is_alive() and time.perf_counter() < until:
             for each in (self._states,) + self._kept:
                 try:
                     state = each.get_nowait()
                 except (queue.Empty, EOFError, OSError, ValueError):
                     continue
                 if heard is not None and heard(state):
-                    until = time.monotonic() + wait
+                    until = time.perf_counter() + wait
             proc.join(timeout=DRAIN_S)
         # Ended of itself, its queue's feeder flushed whole: its last steps said, none half written.
         while heard is not None and not proc.is_alive() and proc.exitcode == 0:

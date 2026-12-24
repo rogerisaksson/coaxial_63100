@@ -263,7 +263,24 @@ class FuStaServer:
                     with self._clients_lock:
                         self._last_state = out_states[-1]
                 self._broadcast(encode_frame({'op': 'state', 'states': out_states, 'heard': heard}))
+            elif self.fusa is not None:
+                self._supervise_silence()
             time.sleep(_PUMP_S)
+
+    def _supervise_silence(self) -> None:
+        """A pass the world said nothing on: the FuSa link watchdog stepped all the same, its targets held, and the
+        buses disarmed on its STO. A terminal gone stops the world it paces; stepped on the world's states alone, the
+        watchdog's 2 s never ran, and the emulated limbs' own 5 s stood the boards down."""
+        if not self._ever_connected:
+            self.fusa.heartbeat()
+        raw = self.fusa.sup.raw
+        if not self.fusa.step(self.fusa.wall_dt(), [float(raw.out_pos[i]) for i in range(self.fusa.n_nodes)]):
+            return
+        with self._emu_lock:
+            emu = self.emu
+        if emu is not None and not self._emu_disarmed and hasattr(emu, 'disarm'):
+            self._emu_disarmed = True
+            emu.disarm()
 
     def _pump(self) -> None:
         """The pump's thread, and its edge: the world ended, or a pass raising, stands the buses down in words."""

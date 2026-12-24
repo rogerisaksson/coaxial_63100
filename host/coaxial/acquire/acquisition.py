@@ -64,11 +64,11 @@ class Acquisition(Stream, ABC):
         self.shape()
         self.configure(channels, accumulate=1, digital=True, records=records, interval_us=0)
         clock = clock_of(self)
-        began = clock.now()
+        began = clock.perf()
         self.start()
-        while clock.now() - began < timeout and not self.state()['done']:
+        while clock.perf() - began < timeout and not self.state()['done']:
             time.sleep(LOOK_S)
-        span = clock.now() - began
+        span = clock.perf() - began
         state = self.state()
         self.stop()
         return (state['produced'] + state['dropped']) / max(span, 1e-6)

@@ -7,7 +7,6 @@ noise (`edge.LINE_BER`). A write lost is the next round's; a whole round lost is
 drives off."""
 import math
 import threading
-import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 
@@ -17,21 +16,20 @@ from coaxial.errors import LINK_FAULTS, RigError
 from coaxial.node import arm_stage, stood
 from coaxial.simulated.link import SIMULATED_BUSES
 from machine.body import drives
+from machine.errors import each
 from machine.process import fusa_bridge
 from machine.senses import edge
 from machine.rig.modes import EMULATED
 from tools.emu import protocol_emulator
-from tools.emu.probes import renode_cores, split
-from tools.emu.protocol_emulator import BODIES
-
-#: The head of an emulated board's URL, its query after.
-EMULATOR = EMULATOR_URL + '?'
+from tools.emu.probes import renode_cores
+from terminal.renode_urls import limb_urls
 
 #: Joint names differing between `SIMULATED_BUSES` labels and `figure.JOINTS`.
 _JOINT_NAMES = {'pelvis': 'spine'}
 _CLOSE_BOARD_SHARE = 0.45
-#: A limb's bar: what its machines' start shows, what all its boards on the bus do, and its drives' arming the rest.
-STARTING_SHARE, ON_BUS_SHARE, ARMED_SHARE = 0.02, 0.55, 0.45
+#: A limb's bar: what its machines' start shows, what all its boards on the bus do, and its drives on the bus's pilot
+#: the rest - armed only on the limb's first frame (`EmulatedLimb._arm`).
+STARTING_SHARE, ON_BUS_SHARE, STOOD_SHARE = 0.02, 0.55, 0.45
 #: The body's bar: its machines' start, and its limbs the rest.
 MACHINES_SHARE, LIMBS_SHARE = 0.65, 0.35
 
@@ -46,40 +44,14 @@ def badge(crc_err, write_lost, arm_refused):
     return 'crc %d write %d arm %d' % (crc_err, write_lost, arm_refused)
 
 
-def limb_url(port, bus):
-    """The Renode URL of the robot's bus `bus` (a label of `coaxial.simulated.link`'s fleet): its boards in the
-    body's world for it at the line's error rate, what `port` asks laid over that."""
-    asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(str(port)).query))
-    return EMULATOR + urllib.parse.urlencode(
-        {'limb': bus, 'nodes': len(SIMULATED_BUSES[bus][1]), 'world': BODIES['humanoid'][bus],
-         'ber': edge.LINE_BER, **asked})
-
-
-def limb_urls(port, bus, cores=None, count=None):
-    """Per-unit Renode URLs for bus `bus`: 1 Renode per board when `cores` holds them, else `split`."""
-    asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(str(port)).query))
-    total_b = len(SIMULATED_BUSES[bus][1])
-    n_boards = total_b if count is None else max(1, min(total_b, int(count)))
-    if 'nodes' in asked:
-        return [limb_url(port, bus)] * n_boards
-    groups = split(n_boards, n_boards if cores is None else max(1, int(cores)))
-    out = []
-    for first, nodes in groups:
-        url = EMULATOR + urllib.parse.urlencode(
-            {'limb': bus, 'nodes': nodes, 'first': first, 'world': BODIES['humanoid'][bus],
-             'ber': edge.LINE_BER, **asked})
-        out.extend([url] * nodes)
-    return out
-
-
 class _Arming:
 
-    """A limb's boards `units`, each its joint of `joints`, opened and armed, a Renode's beside another's: `rigs` {unit:
-    its rig}, `refused` the arms refused, each step `told`."""
+    """A limb's boards `units`, each its joint of `joints`, opened and stood on the bus's pilot, a Renode's beside
+    another's: `rigs` {unit: its rig}, each step `told`. None armed: the limb arms them on its first frame."""
 
     def __init__(self, units, joints, told):
         self.units, self.joints, self.told = units, dict(zip(units, joints)), told
-        self.rigs, self.refused, self._lock, self._armed = {}, 0, threading.Lock(), 0
+        self.rigs, self._lock, self._stood = {}, threading.Lock(), 0
         self._drives = sum(1 for j in joints if drives.passive(j) is None)
 
     def run(self, urls):
@@ -92,7 +64,7 @@ class _Arming:
                 future.result()
 
     def _group(self, url, units):
-        """One Renode's boards: all on their bus, powered together, then each drive armed."""
+        """One Renode's boards: all on their bus, then powered together on the bus's pilot (`stood`)."""
         for unit in units:
             rig = Coaxial63100(port=url, unit=unit, execution_mode=EMULATED).open()
             with self._lock:
@@ -102,31 +74,16 @@ class _Arming:
         driven = [self.rigs[unit] for unit in units if drives.passive(self.joints[unit]) is None]
         if driven:
             stood(driven)
-        for rig in driven:
-            self._arm(rig)
-
-    def _arm(self, rig):
-        """One drive armed on the model, holding; a refusal counted."""
-        refused = 0
-        try:
-            arm_stage(rig, piloted=True)
-            rig.board.drive.configure(source='model')
-            rig.board.drive.hold()
-        except RigError:
-            refused = 1
         with self._lock:
-            self.refused += refused
-            self._armed += 1
-            self.told(ON_BUS_SHARE + ARMED_SHARE * self._armed / max(1, self._drives),
-                      '%d OF %d DRIVES ARMED' % (self._armed, self._drives))
+            self._stood += len(driven)
+            self.told(ON_BUS_SHARE + STOOD_SHARE * self._stood / max(1, self._drives),
+                      '%d OF %d DRIVES ON THE PILOT' % (self._stood, self._drives))
 
 
-def _stood_off(rig):
-    """A board's drive off and its gates off, each tried whatever the other raised: a drive refusing its off
-    left the gates on."""
-    for off in (rig.board.drive.off, rig.gates.off):
-        with suppress(*LINK_FAULTS, RigError):
-            off()
+def _stood_off(*rigs):
+    """Each board's drive off and its gates off, each tried whatever another raised - a drive refusing its off
+    left the gates on, and a fault not the link's left the boards after it on -, that fault raised once all ran."""
+    each([off for rig in rigs for off in (rig.board.drive.off, rig.gates.off)], quiet=LINK_FAULTS)
 
 
 def limb_fusa(joints):
@@ -145,6 +102,10 @@ class EmulatedLimb:
     _disarmed = False
     #: Whether a frame has come: the FuSa watchdog runs from the first, a boot's gap before it waited out.
     _framed = False
+    #: Whether the held boards are armed: on the first frame, by the thread that supervises them from then on - armed
+    #: at the end of opening, a page or a world starting past the stage's lease lapsed it before its first write.
+    _armed = False
+    arm_refused = 0
 
     def _bus(self):
         lock = self._bus_lock
@@ -153,8 +114,8 @@ class EmulatedLimb:
         return lock
 
     def __init__(self, port=EMULATOR_URL, bus='LA', told=None, cores=None, count=None):
-        """The limb's boards opened and armed, each step `told` (share, words): Renode's start, each
-        board on its bus, each drive armed."""
+        """The limb's boards opened and on the bus's pilot, each step `told` (share, words): Renode's start, each
+        board on its bus, each drive stood; armed on the first frame (`_arm`)."""
         told = told or (lambda _share, _words: None)
         self.limb, nodes = SIMULATED_BUSES[bus]
         all_units = sorted(nodes)
@@ -170,15 +131,11 @@ class EmulatedLimb:
             protocol_emulator.started(self.urls)
             self.write_lost, self.shutdown, self._now = 0, None, {}
             arming.run(urls)
-            rigs_map, self.arm_refused = arming.rigs, arming.refused
+            rigs_map = arming.rigs
             self.rigs = [rigs_map[u] for u in units]
             self.origin = self.rigs[0].origin
             self.held = [(rigs_map[u], j) for u, j in zip(units, self.joints) if drives.passive(j) is None]
             self.fusa = limb_fusa([j for _r, j in self.held])
-            # Each driven board's stage leased to the bridge's watchdog: a page gone still past it lets the
-            # board drop the stage by itself, the thread here waiting on a frame that does not come.
-            for rig, _joint in self.held:
-                rig.gates.lease(float(self.fusa.sup.raw.watchdog_s))
             self._bus_lock = threading.Lock()
             self._disarm_asked = False
             self._disarmed = False
@@ -244,7 +201,38 @@ class EmulatedLimb:
         self._shown.wait(self.fusa.left_s() if self._framed else None)
         return True
 
+    def _arm(self):
+        """Every held board armed, on the first frame: its stage leased to the FuSa watchdog first - a page gone still
+        past it lets the board drop the stage by itself, and a lease stated after the arming forgot a lapse -, then
+        armed on the model, holding; a refusal counted. None once disarm or close is asked, nor once armed."""
+        if self._armed:
+            return
+        self._armed = True
+        lease = float(self.fusa.sup.raw.watchdog_s)
+        for rig, _joint in self.held:
+            with self._bus():
+                if self._disarm_asked or self._disarmed or self._stop.is_set():
+                    return
+                try:
+                    rig.gates.lease(lease)
+                    arm_stage(rig, piloted=True)
+                    rig.board.drive.configure(source='model')
+                    rig.board.drive.hold()
+                except LINK_FAULTS:
+                    self.arm_refused += 1
+
     def _run(self):
+        """The limb's thread, and its edge: whatever a pass raises turns every drive off, saying why - the thread
+        ended on it and left the boards armed on their last angle."""
+        try:
+            self._passes()
+        except Exception as exc:            # the supervisor's edge: a pass raising stands the drives down
+            said = '%s: %s' % (type(exc).__name__, exc)
+            self.shutdown = ('%s, then %s' % (self.shutdown, said) if self.shutdown
+                             else '%s: %s, drives off' % (self.limb, said))
+            self._off()
+
+    def _passes(self):
         lost = 0
         while self._waited() and not self._stop.is_set() and lost < len(self.held):
             self._shown.clear()
@@ -252,6 +240,7 @@ class EmulatedLimb:
                 self.shutdown = self.shutdown or ('%s: FuSa STO tripped, drives off' % self.limb)
                 self._off()
                 return
+            self._arm()
             dt = self.fusa.wall_dt()
             angles = self._now['angles']
             targets = [
@@ -283,8 +272,7 @@ class EmulatedLimb:
             if self._disarmed:
                 return
             self._disarmed = True
-            for rig, _joint in self.held:
-                _stood_off(rig)
+            _stood_off(*(rig for rig, _joint in self.held))
 
     def disarm(self) -> None:
         """Signal non-blocking ISO 13849 STO disarm on this limb's bus thread."""
@@ -307,15 +295,16 @@ class EmulatedLimb:
             shared.setdefault(getattr(rig, 'port', None), []).append(rig)
 
         def close(group):
-            with self._bus():
+            try:
+                with self._bus():
+                    if not self._disarmed:
+                        _stood_off(*(rig for rig in group if id(rig) in held))
+            finally:
                 for rig in group:
-                    if id(rig) in held and not self._disarmed:
-                        _stood_off(rig)
-            for rig in group:
-                with suppress(Exception):
-                    rig.close()
-                if on_board is not None:
-                    on_board()
+                    with suppress(Exception):
+                        rig.close()
+                    if on_board is not None:
+                        on_board()
 
         try:
             if self._thread.is_alive():

@@ -29,3 +29,19 @@ def noop(*_args):
     """Do nothing and return None; the idle slot of flat dispatch tables."""
     return None
 
+
+def each(calls, quiet=()):
+    """Every one of `calls` made, whatever the one before it raised - an off that raised left the offs after it
+    undone, a drive refusing its own left its gates on -; what `quiet` names (a board gone quiet) passed over, and
+    anything else raised again once every call has run, the first."""
+    first = None
+    for call in calls:
+        try:
+            call()
+        except quiet:
+            pass
+        except BaseException as exc:            # every off is tried before a bug or an interrupt is raised again
+            first = exc if first is None else first
+    if first is not None:
+        raise first
+

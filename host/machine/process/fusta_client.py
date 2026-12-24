@@ -108,7 +108,7 @@ class FuStaClient:
                 pkt = fusa.pack_chunk(fusa.KIND_PING, self._next_udp_seq(), self._session_id, 0, 1, b'')
                 self._udp.sendto(pkt, self._udp_target)
         elif self._connected and not self._closed:
-            self._post({'op': 'ping', 't': time.monotonic()})
+            self._post({'op': 'ping', 't': time.perf_counter()})
 
     def _next_udp_seq(self) -> int:
         seq = self._udp_seq
@@ -120,7 +120,7 @@ class FuStaClient:
             for st in msg.get('states', ()):
                 if isinstance(st, dict):
                     if 'mj' in st:
-                        self.mj = tuple(st.pop('mj')) + (time.monotonic(),)
+                        self.mj = tuple(st.pop('mj')) + (time.perf_counter(),)
                     if 'fusa' in st:
                         self.fusa = st.pop('fusa')
                 self._states.append(st)
@@ -131,9 +131,9 @@ class FuStaClient:
         if sock is None:
             return
         last_bind = 0.0
-        last_ka = time.monotonic()
+        last_ka = time.perf_counter()
         while not self._closed:
-            now_loop = time.monotonic()
+            now_loop = time.perf_counter()
             if self._udp_target is not None and self._udp_rx == 0 and now_loop - last_bind >= _BIND_RETRY_S:
                 self._send_udp_bind()
                 last_bind = now_loop
@@ -157,7 +157,7 @@ class FuStaClient:
                     self._udp_target = (self._connect_host, int(msg['udp_port']))
                     self._session_id = int(msg.get('session_id', 0))
                     self._send_udp_bind()
-                    last_bind = time.monotonic()
+                    last_bind = time.perf_counter()
             elif op == 'state':
                 self._tcp_rx += 1
                 self._hear(msg)

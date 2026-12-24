@@ -50,7 +50,7 @@ class _MonitorClock:
 
     def load(self) -> float:
         from tools.emu import emu_monitor as mon
-        now = time.monotonic()
+        now = time.perf_counter()
         if self._load_at < 0.0 or now - self._load_at >= _LOAD_CACHE_S:
             self._load_val = mon.load(self)
             self._load_at = now

@@ -340,9 +340,9 @@ def swept(work, port, log=None, ports=()):
     for name in (RUN_SCRIPT, AHEAD_SCRIPT, 'renode_%d.config', RUN_LOCK, 'history_%d'):
         with contextlib.suppress(OSError):
             os.remove(os.path.join(work, name % port))
-    temp, held = os.path.join(work, 'temp_%d' % port), time.monotonic() + HELD_S
+    temp, held = os.path.join(work, 'temp_%d' % port), time.perf_counter() + HELD_S
     shutil.rmtree(temp, ignore_errors=True)
-    while os.path.exists(temp) and time.monotonic() < held:
+    while os.path.exists(temp) and time.perf_counter() < held:
         time.sleep(HELD_STEP_S)
         shutil.rmtree(temp, ignore_errors=True)
     for p in {port, *ports}:
@@ -393,8 +393,8 @@ def boot_answers(port):
 def heard_until(s, pattern, seconds):
     """Bytes until `pattern` matches the tail, or `seconds` pass."""
     got = b''
-    end = time.time() + seconds
-    while time.time() < end and not pattern.search(ANSI.sub('', got.decode('utf-8', 'replace'))):
+    end = time.perf_counter() + seconds
+    while time.perf_counter() < end and not pattern.search(ANSI.sub('', got.decode('utf-8', 'replace'))):
         try:
             chunk = s.recv(65536)
         except socket.timeout:
@@ -408,9 +408,9 @@ def heard_until(s, pattern, seconds):
 def heard_quiet(s, quiet, seconds):
     """Bytes until none arrive for `quiet` seconds after the first, or `seconds` pass."""
     got = b''
-    end = time.time() + seconds
+    end = time.perf_counter() + seconds
     last = end
-    while time.time() < end and not (got and time.time() - last > quiet):
+    while time.perf_counter() < end and not (got and time.perf_counter() - last > quiet):
         try:
             chunk = s.recv(65536)
         except socket.timeout:
@@ -418,15 +418,15 @@ def heard_quiet(s, quiet, seconds):
         if not chunk:
             break
         got += chunk
-        last = time.time()
+        last = time.perf_counter()
     return got
 
 
 def heard(s, seconds, enough=None):
     """Bytes for `seconds`, until the socket closes, or until `enough` (of them, a test) holds."""
     got = b''
-    end = time.time() + seconds
-    while time.time() < end and not (enough is not None and enough(got)):
+    end = time.perf_counter() + seconds
+    while time.perf_counter() < end and not (enough is not None and enough(got)):
         try:
             chunk = s.recv(4096)
         except socket.timeout:

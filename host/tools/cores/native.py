@@ -233,7 +233,7 @@ class Limb:
             self._steps = (ctypes.c_void_p * len(self.boards))(*[b.run_to for b in self.boards])
             self._us = 0
             self._line = 0                 # the line's last activity, us of the limb's clock
-            self._start = time.monotonic()
+            self._start = time.perf_counter()
             self._stop = threading.Event()
             self._wake = threading.Event()
             self._open = 0
@@ -266,7 +266,7 @@ class Limb:
         """Mark one serial handle open on this limb and wake the real-time pacer if parked."""
         with self.lock:
             self._open += 1
-            self._start = max(self._start, time.monotonic() - self._us / 1e6 - 0.5 * HOST_QUIET_S)
+            self._start = max(self._start, time.perf_counter() - self._us / 1e6 - 0.5 * HOST_QUIET_S)
         self._wake.set()
 
     def detach(self):
@@ -290,13 +290,13 @@ class Limb:
         """How far the boards' clock stands behind the wall's this moment, s, as the pace left it: none run on."""
         with self.lock:
             self._ensure_open()
-            return time.monotonic() - self._start - self._us / 1e6
+            return time.perf_counter() - self._start - self._us / 1e6
 
     def load(self):
         """Wall s a board s since last measured, at least 1: the transport's time scale, as
         Renode's load is emulator://'s. A host too slow for the boards' haste stretches a reply's
         wait: CI's 3.12 runner heard silence from the dyno's board at haste 30."""
-        wall = time.monotonic()
+        wall = time.perf_counter()
         if wall - self._asked[0] >= LOAD_S:
             with self.lock:
                 us = self._us
@@ -396,27 +396,27 @@ class Limb:
     def _forgiven(self):
         """(the wall's time on the limb's clock, us; the lag forgiven, us): a lag past half the host's quiet
         (HOST_QUIET_S) forgiven, the wall's epoch moved on by it (`send`). Under the lock."""
-        past = int((time.monotonic() - self._start) * 1e6) - self._us - int(0.5 * HOST_QUIET_S * 1e6)
+        past = int((time.perf_counter() - self._start) * 1e6) - self._us - int(0.5 * HOST_QUIET_S * 1e6)
         if past > 0:
             self._start += past / 1e6
-        return int((time.monotonic() - self._start) * 1e6), past
+        return int((time.perf_counter() - self._start) * 1e6), past
 
     def _caught_up(self, last, quiet_us):
         """The boards on to the wall's time, BURST_S at the most: (whether the pace may park, the host quiet past
         `quiet_us`, or None once closed; when the pace last ran, `last` where it is not traced)."""
-        woke = time.monotonic() if TRACE else 0.0
+        woke = time.perf_counter() if TRACE else 0.0
         with self.lock:
             if self._closed:
                 return None, last
-            held = time.monotonic() if TRACE else 0.0
-            wall = int((time.monotonic() - self._start) * 1e6)
+            held = time.perf_counter() if TRACE else 0.0
+            wall = int((time.perf_counter() - self._start) * 1e6)
             if wall - self._us >= PACE_S * 1e6:
                 self._run_to(min(wall, self._us + int(BURST_S * 1e6)))
             park = self._open <= 0 and (self._us - self._line) > quiet_us
             if park:
                 self._wake.clear()
         if TRACE:
-            ran = time.monotonic()
+            ran = time.perf_counter()
             if max(woke - last, held - woke, ran - held) > BURST_S:
                 traced('pace', gap_s=round(woke - last, 3), lock_s=round(held - woke, 3),
                        run_s=round(ran - held, 3), board_s=self._us / 1e6)
@@ -427,7 +427,7 @@ class Limb:
         """The boards' clocks held to the wall's, a lockstep at a time; parked once closed past deadman."""
         with contextlib.ExitStack() as timer:
             timer.enter_context(_fine_timer())
-            last = time.monotonic()
+            last = time.perf_counter()
             quiet_us = int((HOST_QUIET_S + 1.0) * 1e6)
             while not self._stop.wait(PACE_S):
                 park, last = self._caught_up(last, quiet_us)
@@ -440,7 +440,7 @@ class Limb:
                     if self._stop.is_set():
                         return
                     timer.enter_context(_fine_timer())
-                    last = time.monotonic()
+                    last = time.perf_counter()
 
     def send(self, data):
         """`data` onto the limb's port at the line's pace, every board hearing it, the wall
@@ -453,15 +453,15 @@ class Limb:
         quiet apart on the board's clock (on the N2 runner a 16 s lag ran through took 16 s, the
         request after the reply found it 16 s behind again, and the board's deadman dropped the
         host's hold on the AFE rail between them)."""
-        asked = time.monotonic() if TRACE else 0.0
+        asked = time.perf_counter() if TRACE else 0.0
         with self.lock:
             self._ensure_open()
-            held, was = time.monotonic() if TRACE else 0.0, self._us
+            held, was = time.perf_counter() if TRACE else 0.0, self._us
             wall, past = self._forgiven()
             start = max(wall, self._line + T35_US)
             self._run_to(start)
             if TRACE:
-                ran = time.monotonic()
+                ran = time.perf_counter()
                 if past > 0 or max(held - asked, ran - held, (start - was) / 1e6) > BURST_S:
                     traced('send', lock_s=round(held - asked, 3), run_s=round(ran - held, 3), board_s=was / 1e6,
                            caught_s=(start - was) / 1e6, forgiven_s=max(past, 0) / 1e6, bytes=len(data))
@@ -470,7 +470,7 @@ class Limb:
                     board.lib.fake_hear(self.port, byte)
             self._us = max(self._us, int(max(board.seconds() for board in self.boards) * 1e6))
             self._line = self._us
-            ahead = self._us / 1e6 - (time.monotonic() - self._start)
+            ahead = self._us / 1e6 - (time.perf_counter() - self._start)
         self._wake.set()
         if ahead > 0.0:
             time.sleep(ahead)

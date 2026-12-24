@@ -10,6 +10,7 @@ from contextlib import suppress
 from coaxial import Coaxial63100
 from coaxial.errors import LINK_FAULTS
 from machine.aircraft import flightpack
+from machine.errors import each
 from machine.process import fusa_bridge
 from machine.rig.modes import SIMULATED
 from terminal.views.quad import flight as qflight
@@ -89,6 +90,8 @@ class Mirrored:
 
     #: Why the boards' drives were turned off, in words; None while they are asked.
     shutdown = None
+    #: Whether every board's drive has been turned off: once, the edge's after a pass's own.
+    _disarmed = False
 
     def __init__(self, rigs, watchdog_s=fusa_bridge.DEFAULT_NODE_WATCHDOG_S):
         self.rigs, self.lost, self._asks = list(rigs), 0, ()
@@ -108,13 +111,26 @@ class Mirrored:
         self._asked.set()
 
     def _disarm(self):
-        """Every board's loop, drive and gates off, each tried whatever the one before it raised."""
-        for rig in self.rigs:
-            for off in (rig.board.ctrl.off, rig.board.drive.off, rig.gates.off):
-                with suppress(*LINK_FAULTS):
-                    off()
+        """Every board's loop, drive and gates off, once, each tried whatever the one before it raised - a fault not
+        the link's too, raised once every off has run."""
+        if self._disarmed:
+            return
+        self._disarmed = True
+        each([off for rig in self.rigs for off in (rig.board.ctrl.off, rig.board.drive.off, rig.gates.off)],
+             quiet=LINK_FAULTS)
 
     def _run(self):
+        """The mirror's thread, and its edge: whatever a pass raises turns every board off, saying why - the thread
+        ended on it and left the rotors armed on their last speed."""
+        try:
+            self._passes()
+        except Exception as exc:            # the supervisor's edge: a pass raising stands the rotors down
+            said = '%s: %s' % (type(exc).__name__, exc)
+            self.shutdown = ('%s, then %s' % (self.shutdown, said) if self.shutdown
+                             else 'rotors: %s, drives off' % said)
+            self._disarm()
+
+    def _passes(self):
         lost = 0
         while not self._stop.is_set() and lost < len(self.rigs):
             self._asked.wait(self.fusa.left_s() if self._asks else None)

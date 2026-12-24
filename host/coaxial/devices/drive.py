@@ -181,12 +181,12 @@ class Moments(Input):
             return self._drive._read_moments()
         self.trigger(count)
         clock = clock_of(self._drive)
-        deadline = clock.now() + timeout
+        deadline = clock.perf() + timeout
         while True:
             got = self._drive._read_moments()
             if got['done']:
                 return got
-            if clock.now() > deadline:
+            if clock.perf() > deadline:
                 raise RigError('%d of %d periods counted in %.1f s - is the sync armed and '
                                'the timer running? %s'
                                % (got['n'], count, timeout, self._drive.state()))

@@ -168,19 +168,19 @@ class BufferedReader:
         time.
         """
         self.records += len(block)
-        span = self._clock.now() - self._since
+        span = self._clock.perf() - self._since
         if span <= RATE_WINDOW:
             return
         seen = self.records / span
         self._rate = seen if not self._rate else (
             RATE_MEMORY * self._rate + (1.0 - RATE_MEMORY) * seen)
-        self.records, self._since = 0, self._clock.now()
+        self.records, self._since = 0, self._clock.perf()
         self._total += int(seen * span)
 
     def _run(self, stop=None):
         stop_ev = self._stop if stop is None else stop
         misses = 0
-        self._since = self._clock.now()
+        self._since = self._clock.perf()
         while not stop_ev.is_set():
             # A transaction costs the same whatever it carries, and on this
             # board it costs the acquisition loop as well: the sampling and

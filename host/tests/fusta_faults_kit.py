@@ -15,22 +15,27 @@ _LOOK_S, _N = 0.01, 3
 
 def _log():
     """A count of the calls the fake boards were made."""
-    return {'writes': 0, 'offs': 0, 'ctrl_offs': 0, 'gates': 0, 'leases': 0, 'lock': threading.Lock()}
+    return {'writes': 0, 'offs': 0, 'ctrl_offs': 0, 'gates': 0, 'leases': 0, 'arms': 0, 'lock': threading.Lock()}
 
 
-def _rig(log, cut=False):
-    """A fake board whose writes count into `log`, or raise as a cut line does (`cut`); its offs always count."""
-    def call(name, raises=False):
+def _rig(log, cut=False, broken=False):
+    """A fake board whose writes count into `log`, or raise as a cut line does (`cut`); its offs count, its drive's
+    raising a fault not the link's where `broken`, and so do its arming's calls - the gates' lease and on, the
+    drivers' and the drive's configuring, its hold."""
+    def call(name, raises=False, fault: Exception = OSError('the line is cut')):
         def done(*_a, **_k):
             if raises:
-                raise OSError('the line is cut')
-            with log['lock']:
-                log[name] += 1
+                raise fault
+            if name is not None:
+                with log['lock']:
+                    log[name] += 1
         return done
-    drive = types.SimpleNamespace(write=call('writes', cut), off=call('offs'))
+    drive = types.SimpleNamespace(write=call('writes', cut), off=call('offs', broken, RuntimeError('the off broke')),
+                                  configure=call(None), hold=call(None))
     ctrl = types.SimpleNamespace(rows=call('writes', cut), off=call('ctrl_offs'))
-    return types.SimpleNamespace(board=types.SimpleNamespace(drive=drive, ctrl=ctrl),
-                                 gates=types.SimpleNamespace(off=call('gates'), lease=call('leases')))
+    board = types.SimpleNamespace(drive=drive, ctrl=ctrl, gate_drivers=types.SimpleNamespace(configure=call(None)))
+    return types.SimpleNamespace(board=board, simulated=False,
+                                 gates=types.SimpleNamespace(off=call('gates'), lease=call('leases'), on=call('arms')))
 
 
 def _awaited(log, key, count):
@@ -67,7 +72,7 @@ def test_a_limb_left_without_frames_turns_its_drives_off(report):
     limb = _limb([_rig(log) for _ in range(_N)])
     try:
         time.sleep(_WD_S * _WAIT_WD)
-        waited_ok = log['offs'] == 0 and limb.shutdown is None
+        waited_ok = log['offs'] == 0 and log['arms'] == 0 and limb.shutdown is None
         limb.sync({'angles': {'left_knee': 10.0}})
         took = _awaited(log, 'gates', _N)
     finally:
@@ -77,10 +82,59 @@ def test_a_limb_left_without_frames_turns_its_drives_off(report):
     said = limb.shutdown or ''
     report.check('a limb framed once then left turns every drive off within its watchdog, and says why',
                  waited_ok and took is not None and log['offs'] == _N and log['writes'] == _N
-                 and 'FuSa STO' in said and 'silent' in said,
-                 'boot gap held %s, off after %s s of %.1f, %d offs and %d writes of %d each in %d passes, %r'
-                 % (waited_ok, took and round(took, 3), _WD_S, log['offs'], log['writes'], _N, limb.fusa.rtu_frames,
-                    said))
+                 and log['arms'] == _N and log['leases'] == _N and 'FuSa STO' in said and 'silent' in said,
+                 'boot gap held, none armed %s, off after %s s of %.1f, %d arms, %d leases, %d offs and %d writes '
+                 'of %d each in %d passes, %r' % (waited_ok, took and round(took, 3), _WD_S, log['arms'], log['leases'],
+                                                  log['offs'], log['writes'], _N, limb.fusa.rtu_frames, said))
+
+
+def _stood(n):
+    """`n` stand-in boards on the bus's pilot, their stage's lease twinned (`SimulatedGateDrivers`), none armed."""
+    from coaxial import Coaxial63100
+    from coaxial.node import stood
+    from machine.rig.modes import SIMULATED
+
+    rigs = [Coaxial63100(execution_mode=SIMULATED, power_afe=True).open() for _ in range(n)]
+    stood(rigs)
+    return rigs
+
+
+def _stages(rigs):
+    """[(MOE, lapsed)] of each board's stage as it reads now."""
+    return [(st['pwm_enabled'], bool(st.get('lapsed'))) for st in (rig.board.gate_drivers.state() for rig in rigs)]
+
+
+def test_a_limb_started_slowly_lapses_no_lease(report):
+    """The robot's limb on stand-in boards whose stage keeps a lease of its FuSa watchdog: three leases without a frame
+    - a page or a world starting slowly - arm none and lapse none; the first frame arms every board, the frames after
+    keep each stage, and their stopping turns every drive off within the watchdog. Armed at the end of the limb's
+    opening and leased there, every stage lapsed before its first write."""
+    rigs = _stood(_N)
+    limb = _limb(rigs)
+    try:
+        time.sleep(3 * _WD_S)
+        before = _stages(rigs)
+        until = time.perf_counter() + 3 * _WD_S
+        while time.perf_counter() < until:
+            limb.sync({'angles': {'left_knee': 10.0}})
+            time.sleep(_WD_S / 3)
+        framed = _stages(rigs)
+        until = time.perf_counter() + _WD_S * _WAIT_WD
+        while limb.shutdown is None and time.perf_counter() < until:
+            time.sleep(_LOOK_S)
+        left = _stages(rigs)
+    finally:
+        limb._stop.set()
+        limb._shown.set()
+        limb._thread.join(_WD_S * _WAIT_WD)
+        for rig in rigs:
+            rig.close()
+    said = limb.shutdown or ''
+    report.check('a limb started three leases slowly arms on its first frame, lapses none, and drops at its watchdog',
+                 before == [(False, False)] * _N and framed == [(True, False)] * _N and limb.arm_refused == 0
+                 and all(not moe for moe, _lapsed in left) and 'silent' in said,
+                 'before the first frame %s; framed %s, %d refused; left %s, %r'
+                 % (before, framed, limb.arm_refused, left, said))
 
 
 def test_a_flight_left_without_asks_turns_its_rotors_off(report):
@@ -124,6 +178,84 @@ def test_a_flight_whose_round_is_lost_turns_its_rotors_off(report):
                  and ('%d writes lost' % _N) in said,
                  'lost %d, %d drives and %d loops off of %d each, off after %s s, %r'
                  % (mirror.lost, log['offs'], log['ctrl_offs'], _N, took and round(took, 3), said))
+
+
+def test_a_pass_that_raises_turns_the_drives_off(report):
+    """A limb's frame and a flight's ask its pass cannot read - a frame with no angles, an ask that is no number -:
+    the thread's edge turns every drive and its gates off and says what raised, where the thread died on it and left
+    the boards armed on their last angle or speed."""
+    from terminal.views.quad.emulated import Mirrored
+
+    log_limb, log_mirror = _log(), _log()
+    limb = _limb([_rig(log_limb) for _ in range(_N)])
+    mirror = Mirrored([_rig(log_mirror) for _ in range(_N)], watchdog_s=_WD_S)
+    try:
+        limb.sync({'estop': False})
+        mirror.asked([{'emu': rig, 'ask': 'fast', 'cut': False} for rig in mirror.rigs])
+        took = (_awaited(log_limb, 'gates', _N), _awaited(log_mirror, 'gates', _N))
+    finally:
+        limb._stop.set()
+        limb._shown.set()
+        limb._thread.join(_WD_S * _WAIT_WD)
+        mirror.close()
+    said = (limb.shutdown or '', mirror.shutdown or '')
+    report.check('a pass that raises turns every drive off and says what raised, the limb\'s and the mirror\'s',
+                 None not in took and log_limb['offs'] == _N and log_mirror['ctrl_offs'] == _N
+                 and 'KeyError' in said[0] and 'ValueError' in said[1],
+                 'off after %s s, gates %d and %d of %d, %r' % (took, log_limb['gates'], log_mirror['gates'], _N, said))
+
+
+def test_an_off_that_raises_leaves_no_gate_on(report):
+    """The first board's drive raising a fault not the link's from its off: every board's drive, loop and gates off
+    still, the limb's and the mirror's - one raise skipped every off after it, the other boards' gates left on."""
+    from terminal.views.quad.emulated import Mirrored
+
+    log_limb, log_mirror = _log(), _log()
+    limb = _limb([_rig(log_limb, broken=k == 0) for k in range(_N)])
+    mirror = Mirrored([_rig(log_mirror, broken=k == 0) for k in range(_N)], watchdog_s=_WD_S)
+    try:
+        limb.sync({'angles': {'left_knee': 10.0}})
+        mirror.asked([{'emu': rig, 'ask': 300.0, 'cut': False} for rig in mirror.rigs])
+        took = (_awaited(log_limb, 'gates', _N), _awaited(log_mirror, 'gates', _N))
+    finally:
+        limb._stop.set()
+        limb._shown.set()
+        limb._thread.join(_WD_S * _WAIT_WD)
+        mirror.close()
+    report.check('an off that raises leaves no gate on: every board\'s gates off, and every other drive',
+                 None not in took and log_limb['gates'] == _N and log_mirror['gates'] == _N
+                 and log_limb['offs'] == _N - 1 and log_mirror['offs'] == _N - 1 and log_mirror['ctrl_offs'] == _N,
+                 'off after %s s: gates %d and %d of %d, drives %d and %d of %d, %r'
+                 % (took, log_limb['gates'], log_mirror['gates'], _N, log_limb['offs'], log_mirror['offs'], _N - 1,
+                    (limb.shutdown, mirror.shutdown)))
+
+
+def test_a_chain_gone_quiet_shows_no_sto_on(report):
+    """The STO chip off a board whose reads are refused from some moment: the chip says nothing once they are,
+    where the last read's STO ON stood for a board gone quiet (`terminal.ui.sto.watch`)."""
+    from coaxial.errors import NoReplyError
+    from terminal.ui import sto
+
+    quiet = threading.Event()
+
+    def state():
+        if quiet.is_set():
+            raise NoReplyError('the board said nothing')
+        return {'nfault': True, 'afe_on': False, 'vgate_mv': None}
+    rig = types.SimpleNamespace(session=object(), _on_close=[],
+                                board=types.SimpleNamespace(gate_drivers=types.SimpleNamespace(state=state)))
+    halt = sto.watch(rig)
+    try:
+        time.sleep(sto.EVERY_S * 1.5)
+        lit = sto.chip()
+        quiet.set()
+        time.sleep(sto.EVERY_S * 2.5)
+        left = sto.chip()
+    finally:
+        halt()
+    report.check('a chain whose reads are refused shows no STO ON past the next read',
+                 lit is not None and 'STO ON' in lit.plain and left is None,
+                 'read %r; refused %r' % (lit and lit.plain, left and left.plain))
 
 
 class _Ending:
@@ -186,6 +318,51 @@ def _stood_down(how):
     return disarms[0], srv.fault, told, sto
 
 
+class _Quieting(_Ending):
+    """A world that streams safe frames until told to go quiet (`quiet`): alive, saying nothing - as one paced by a
+    terminal that is gone."""
+
+    def __init__(self, spec):
+        super().__init__(spec)
+        self.quiet = threading.Event()
+
+    def latest(self, into=None):
+        return None if self.quiet.is_set() else super().latest(into)
+
+
+def test_a_terminal_gone_with_its_world_quiet_stands_the_buses_down(report):
+    """The terminal gone and the world it paces quiet with it: the pump's FuSa link watchdog runs on all the same and
+    disarms the server's buses once within its time - stepped on the world's states alone, it never ran, and only the
+    emulated limbs' own watchdogs stood the boards down."""
+    from machine.process import fusta_net
+
+    disarms = [0]
+    emu = types.SimpleNamespace(rigs=[object()], asked=1, renodes=1, limb='LA', failed=[],
+                                origin=types.SimpleNamespace(port='emulator://'), sync=lambda _st: None,
+                                disarm=lambda: disarms.__setitem__(0, disarms[0] + 1), close=lambda: None)
+    srv = fusta_net.FuStaServer('127.0.0.1', 0, world_factory=_Quieting, emu=emu)
+    cli = fusta_net.FuStaClient('127.0.0.1:%d' % srv.address[1], spawn_local=False)
+    watchdog_s, took = float(srv.fusa.sup.raw.watchdog_s), None
+    try:
+        until = time.perf_counter() + watchdog_s * _WAIT_WD * 5
+        while cli.link_stats()['udp_rx'] + cli.link_stats()['tcp_rx'] < 3 and time.perf_counter() < until:
+            time.sleep(_LOOK_S)
+        streamed = disarms[0] == 0
+        srv.world.quiet.set()
+        cli.close()
+        gone = time.perf_counter()
+        while disarms[0] == 0 and time.perf_counter() - gone < watchdog_s * _WAIT_WD * 2:
+            time.sleep(_LOOK_S)
+        took = time.perf_counter() - gone if disarms[0] else None
+        time.sleep(watchdog_s / 2)
+    finally:
+        srv.close()
+    report.check('a terminal gone with its world quiet disarms the buses once within the link watchdog',
+                 streamed and disarms[0] == 1 and took is not None and took < watchdog_s * _WAIT_WD,
+                 'armed while streaming %s; %d disarms, after %s s of a %.1f s watchdog'
+                 % (streamed, disarms[0], took and round(took, 2), watchdog_s))
+
+
 def test_a_world_gone_or_failed_stands_the_buses_down(report):
     """The FuSta world ended, or its pass raising: the pump disarms the server's buses once, puts its FuSa
     supervisor in STO, and sends the terminal the last state with why - the pump ended or died with a traceback,
@@ -197,5 +374,8 @@ def test_a_world_gone_or_failed_stands_the_buses_down(report):
                      'disarms %d, STO %s, %r told %r' % (disarms, sto, fault, told))
 
 
-TESTS = (test_a_limb_left_without_frames_turns_its_drives_off, test_a_flight_left_without_asks_turns_its_rotors_off,
-         test_a_flight_whose_round_is_lost_turns_its_rotors_off, test_a_world_gone_or_failed_stands_the_buses_down)
+TESTS = (test_a_limb_left_without_frames_turns_its_drives_off, test_a_limb_started_slowly_lapses_no_lease,
+         test_a_flight_left_without_asks_turns_its_rotors_off, test_a_flight_whose_round_is_lost_turns_its_rotors_off,
+         test_a_pass_that_raises_turns_the_drives_off, test_an_off_that_raises_leaves_no_gate_on,
+         test_a_terminal_gone_with_its_world_quiet_stands_the_buses_down,
+         test_a_world_gone_or_failed_stands_the_buses_down, test_a_chain_gone_quiet_shows_no_sto_on)

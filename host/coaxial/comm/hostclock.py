@@ -12,7 +12,9 @@ STALL_S = 5.0
 class HostClock:
 
     """`now()` a `time.time()` value, `perf()` a `perf_counter()` one, `sleep(s)` s of the
-    board's: the PC's clocks, or `virtual` - the board's seconds - offset to read like them."""
+    board's: the PC's clocks, or `virtual` - the board's seconds - offset to read like them. Every interval here
+    is time.perf_counter's: time.monotonic steps 15.6 ms on Windows before Python 3.13, and a pace measured over a
+    READ_S of 50 ms by it was a third off. `now()` hands the wall on, a stamp, never an interval's clock."""
 
     #: How often the board's time is read, wall s; between, it runs on at the scale.
     READ_S = 0.05
@@ -27,7 +29,7 @@ class HostClock:
         if virtual is not None:
             at = virtual()
             self._wall_at, self._perf_at = time.time() - at, time.perf_counter() - at
-            self._read, self._read_at = at, time.monotonic()
+            self._read, self._read_at = at, time.perf_counter()
             self._last = at
 
     @property
@@ -39,10 +41,10 @@ class HostClock:
         """The board's time read, and its pace since the last read - wall s a board s, over a
         read period at least, under one the monitor's own latency."""
         with self._reading:
-            now, mono = self._read_board(), time.monotonic()
-            if mono - self._read_at > self.READ_S and now > self._read:
-                self._pace = (mono - self._read_at) / (now - self._read)
-            self._read, self._read_at = now, mono
+            now, wall = self._read_board(), time.perf_counter()
+            if wall - self._read_at > self.READ_S and now > self._read:
+                self._pace = (wall - self._read_at) / (now - self._read)
+            self._read, self._read_at = now, wall
             self._last = max(self._last, now)
             return self._last
 
@@ -50,7 +52,7 @@ class HostClock:
         """The board's seconds: read every READ_S, carried between at the scale, never back."""
         if self._virtual is None:
             return 0.0
-        gone = time.monotonic() - self._read_at
+        gone = time.perf_counter() - self._read_at
         if gone > self.READ_S:
             return self._sync()
         self._last = max(self._last, self._read + gone / max(1.0, self._scale(), self._pace))
@@ -80,14 +82,14 @@ class HostClock:
             return
         now_v = self._sync()
         until = now_v + seconds
-        moved_v, moved_w = now_v, time.monotonic()
+        moved_v, moved_w = now_v, time.perf_counter()
         stall_s = max(STALL_S, 4.0 * self.READ_S * max(1.0, self._scale()))
         while True:
             cur_v = self._sync()
             left = until - cur_v
             if left <= 0.0:
                 return
-            now_w = time.monotonic()
+            now_w = time.perf_counter()
             if cur_v > moved_v:
                 moved_v, moved_w = cur_v, now_w
             elif now_w - moved_w >= stall_s:

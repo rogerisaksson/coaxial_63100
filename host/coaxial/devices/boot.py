@@ -454,7 +454,7 @@ def answering(transport, unit, want, app_baud=None):
         transport.set_baud(app_baud)
     app = Board(transport, unit=unit).boot
     console = wakes_as_console(transport)
-    until = time.monotonic() + GO_S * transport.time_scale
+    until = time.perf_counter() + GO_S * transport.time_scale
     while True:
         if console:
             hand_to_binary(transport, 2 * HANDOVER_LEAST)
@@ -464,7 +464,7 @@ def answering(transport, unit, want, app_baud=None):
                 return state
         except errors.RigError:
             pass                          # still booting
-        if time.monotonic() > until:
+        if time.perf_counter() > until:
             raise errors.DeviceStateError(
                 'unit %d took the image (%d B, crc %08x) and did not come back running it '
                 'within %.0f s' % (unit, want[0], want[1], GO_S))

@@ -26,12 +26,12 @@ class PolledSensor(Input, ABC):
     def settled(self, seconds=SETTLED_TIMEOUT_S, poll=SETTLED_POLL_S):
         """Wait for the poll loop to reach 'running' with a reading, and say whether it did.
         """
-        deadline = time.monotonic() + seconds
+        deadline = time.perf_counter() + seconds
         while True:
             state = self.state()
             if state['loop'] == 'running' and (not self.READING or self.READING in state):
                 return True
-            if time.monotonic() >= deadline:
+            if time.perf_counter() >= deadline:
                 return False
             time.sleep(poll)
 

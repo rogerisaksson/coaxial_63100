@@ -17,6 +17,7 @@ from coaxial.comm.session import standing
 from coaxial.errors import RigError
 from coaxial.simulated.drive.device import SimulatedDrive
 from coaxial.simulated.sto import PILOT_VOLTS
+from machine.errors import each
 from machine.rig import links
 from machine.rig.controller import Feedback
 from machine.rig.machine import Actuator
@@ -146,9 +147,10 @@ class _OnDrive(Actuator):
         self.node.rig.ctrl.off()
 
     def disarm(self):
+        """The drive off and the gates off, each tried whatever the other raised - a drive refusing its off left the
+        gates on -, that fault raised once both ran; the stand-in's drive back on its converters."""
         rig = self.node.rig
-        rig.drive.off()
-        rig.gates.off()
+        each((rig.drive.off, rig.gates.off))
         if rig.simulated:
             rig.drive.configure(source='adc')
 
@@ -244,15 +246,18 @@ class Rotor(_OnDrive):
 
     def disarm(self):
         """Turned down to rest as a stepper before its stage goes down - the vector off the
-        rotor's own, at `rpm_s`: left turning, the next to arm it read 10 A."""
+        rotor's own, at `rpm_s`: left turning, the next to arm it read 10 A. The drive and the gates off whatever the
+        turning down raised: a board that went quiet mid-way left its stage armed."""
         drive = self.node.rig.drive
-        state = drive.state()
-        if state['mode'] == 'sensorless' and state['stage_enabled'] and not state['fault']:
-            rate = self.rpm_s * RAD_S_PER_RPM * self.poles
-            drive.write(id_ref=self.amps, iq_ref=0.0, omega_target=0.0, accel=rate)
-            drive.hold()
-            self.rest(abs(state['omega_hat']) / rate + STOP_S)
-        super().disarm()
+        try:
+            state = drive.state()
+            if state['mode'] == 'sensorless' and state['stage_enabled'] and not state['fault']:
+                rate = self.rpm_s * RAD_S_PER_RPM * self.poles
+                drive.write(id_ref=self.amps, iq_ref=0.0, omega_target=0.0, accel=rate)
+                drive.hold()
+                self.rest(abs(state['omega_hat']) / rate + STOP_S)
+        finally:
+            super().disarm()
 
 
 class Torque(Rotor):

@@ -19,7 +19,7 @@ def traced(kind, **said):
     """A slow moment written to TRACE (unset: nothing): the wall's time, its kind, what it says."""
     if TRACE:
         with open(TRACE, 'a', encoding='utf-8') as f:
-            f.write(json.dumps(dict(wall=round(time.monotonic(), 3), kind=kind, **said)) + '\n')
+            f.write(json.dumps(dict(wall=round(time.perf_counter(), 3), kind=kind, **said)) + '\n')
 
 
 def stop_limbs(limbs, timeout=2.0):

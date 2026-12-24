@@ -321,19 +321,19 @@ def awake(emu, seconds=SCALE_S):
 
 def measure(emu, seconds=SCALE_S):
     """`time_scale` over `seconds` of wall time, in `[1.0, MAX_TIME_SCALE]`."""
-    virtual, wall = emu.virtual_seconds(), time.monotonic()
+    virtual, wall = emu.virtual_seconds(), time.perf_counter()
     time.sleep(seconds)
-    virtual2, wall2 = emu.virtual_seconds(), time.monotonic()
+    virtual2, wall2 = emu.virtual_seconds(), time.perf_counter()
     raw = (wall2 - wall) / max(virtual2 - virtual, 1e-9)
     emu.time_scale = min(max(1.0, raw), MAX_TIME_SCALE)
     return emu.time_scale
 
 
 def listening(log, process, deadline):
-    """Until Renode's log `log` says its monitor listens, `process` ends or `deadline` (a wall time) passes;
+    """Until Renode's log `log` says its monitor listens, `process` ends or `deadline` (time.perf_counter's) passes;
     whether it listens. A connect to a port nothing listens on yet is refused only at its timeout here, 2.0 s
     a try: asked for by connecting, a start learned of its Renode in steps of two seconds."""
-    while process.poll() is None and time.time() < deadline:
+    while process.poll() is None and time.perf_counter() < deadline:
         try:
             with open(log, encoding='utf-8', errors='replace') as f:
                 if 'Monitor available' in f.read(4096):
@@ -349,7 +349,7 @@ def built(emu, process):
     held in reset - not started (`Emulator.released`)."""
     nodes = getattr(emu, 'nodes', 0)
     want = ['node%d' % unit for unit in range(1, nodes + 1)] if nodes else ['coaxial_63100']
-    deadline = time.time() + READY_S
+    deadline = time.perf_counter() + READY_S
     listening(emu.log, process, deadline)
     while True:
         if process.poll() is not None:
@@ -362,7 +362,7 @@ def built(emu, process):
             listed = 'no answer on its monitor (%r)' % exc
         if all(name in listed for name in want):
             return
-        if time.time() > deadline:
+        if time.perf_counter() > deadline:
             err = emu.said()
             emu.stop()
             raise RuntimeError('Renode built %s of %s in %.0f s%s' % (listed[-160:], want, READY_S, err))
@@ -372,14 +372,14 @@ def built(emu, process):
 def ready(emu, process):
     """Until every console answers its help key: Renode up, each image through main()'s
     init and polling its console."""
-    deadline = time.time() + READY_S * len(emu.consoles)
+    deadline = time.perf_counter() + READY_S * len(emu.consoles)
     for port in emu.consoles:
         while not (boot_answers(port) if emu.boot else answers(port)):
             if process.poll() is not None:
                 err = emu.said()
                 emu.stop()
                 raise RuntimeError('Renode exited with %d%s' % (process.returncode, err))
-            if time.time() > deadline:
+            if time.perf_counter() > deadline:
                 err = emu.said()
                 emu.stop()
                 raise RuntimeError('the emulated board on %d did not answer%s' % (port, err))

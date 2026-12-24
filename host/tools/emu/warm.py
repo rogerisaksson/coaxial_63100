@@ -165,14 +165,14 @@ class Spare:
             if gone:
                 self.end()
                 return
-            deadline = time.monotonic() + _mon.READY_S
-            _mon.listening(self.log, process, time.time() + _mon.READY_S)
+            deadline = time.perf_counter() + _mon.READY_S
+            _mon.listening(self.log, process, deadline)
             while True:
                 try:
                     _mon.send_command(self, 'version')
                     break
                 except OSError:
-                    if self.gone or process.poll() is not None or time.monotonic() > deadline:
+                    if self.gone or process.poll() is not None or time.perf_counter() > deadline:
                         return
                     time.sleep(_mon.POLL_S)
             head = _mon.limb_head(_mon.ELF)
