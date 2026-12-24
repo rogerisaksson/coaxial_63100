@@ -40,6 +40,7 @@ TESTS = (
     ('host/tests/simulated_ascii_kit.py',      (SIMULATED,)),
     ('host/tests/simulated_desk_kit.py',       (SIMULATED,)),
     ('host/tests/simulated_gates_kit.py',      (SIMULATED,)),
+    ('host/tests/simulated_lease_kit.py',      (SIMULATED,)),
     ('host/tests/simulated_thermal_kit.py',    (SIMULATED,)),
     ('host/tests/mcp_person_kit.py',           (MCP, OLLAMA_TOOLS)),
     ('host/tests/ollama_person_kit.py',        (OLLAMA_TOOLS,)),

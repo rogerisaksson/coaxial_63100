@@ -6,6 +6,7 @@ import time
 from coaxial import Coaxial63100
 from coaxial.comm.hostclock import Told
 from coaxial.control.commission import Commissioning
+from coaxial.devices.gates import LEASE_S
 from coaxial.errors import RigError
 from coaxial.simulated import SimulatedDrive
 from machine.rig.modes import SIMULATED
@@ -185,6 +186,13 @@ def test_motion(r):
             got = s.to(0.0, tol=0.8)
             r.check('a load pulse sags the hold and the servo takes it back',
                     sagged < -1.0 and abs(got) <= 0.8, (sagged, got))
+            clock = rig.board.host_clock
+            until = clock.at + 2.0 * LEASE_S
+            while clock.at < until:
+                s._measure()
+            r.check('a servo that only measures holds its stage past the lease',
+                    rig.gates.is_on() and rig.board.gate_drivers.state()['lapsed'] is False,
+                    '%.0f s of the board\'s, a lease of %.0f' % (2.0 * LEASE_S, LEASE_S))
             # Past 3 A of holding torque by a margin no timing can close.
             rig.drive.model.configure(load=1.2)
             try:

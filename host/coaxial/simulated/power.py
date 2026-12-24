@@ -79,12 +79,12 @@ class SimulatedGateDrivers(GateControl):
         self.sto = sto.SimulatedSto(DCBUS_V)
         #: BIF: the chain is down from power-on, the break enabled.
         self._fault = True
-        #: The stage's lease (gate op 11): its seconds, the wall's time motion last renewed it (None: none runs),
-        #: whether one ran out - sticky until stated or armed again -, and the board's loop's rows playing, which
-        #: the board wires.
-        self._lease_s, self._leased_at, self._lapsed = LEASE_S, None, False
+        #: The stage's lease (gate op 11): its seconds, the board's clock and its time as motion last renewed it
+        #: (None: none runs), whether one ran out - sticky until stated or armed again -, and the board's loop's rows
+        #: playing, which the board wires.
+        self._lease_s, self._renewed, self._lapsed = LEASE_S, None, False
         self.playing: Callable[[], bool] = lambda: False
-        #: The board whose own time a stall holds main() for (`clock_of`); the board wires it.
+        #: The board whose own time a lease counts and a stall holds main() for (`clock_of`); the board wires it.
         self.board: Any = None
 
     def chain(self, stalled=None):
@@ -338,8 +338,9 @@ class SimulatedGateDrivers(GateControl):
 
     def renew(self):
         """A motion write taken - a duty, the drive's mode, setpoint or theta, the loop's rows or run: the lease
-        counts anew from now."""
-        self._leased_at = time.perf_counter()
+        counts anew from now, on the board's own time."""
+        clock = clock_of(self.board)
+        self._renewed = clock, clock.at
 
     def _lease(self, ms):
         if not 0 < int(ms) <= LEASE_MOST_S * 1e3:
@@ -351,16 +352,22 @@ class SimulatedGateDrivers(GateControl):
 
     def _leased(self):
         """The lease on to now, as the board's main() polls it: past its seconds with neither committed rows nor a
-        counted hold playing, the session drops - MOE, and the break's bypass - and the lease stays lapsed."""
-        if self._leased_at is None:
+        counted hold playing, the session drops - MOE, and the break's bypass - and the lease stays lapsed. The
+        seconds are the board's own (`clock_of`), counted anew where the board is told them another way since: on the
+        wall's, a page told its seconds on a loaded host held a setpoint 4.2 s for 5.2 of the wall's, and its stage
+        dropped under its load."""
+        if self._renewed is None:
             return
-        now = time.perf_counter()
-        if now - self._leased_at < self._lease_s:
+        clock, since = self._renewed
+        if clock is not clock_of(self.board):
+            self.renew()
+            return
+        if clock.at - since < self._lease_s:
             return
         if self.playing() or self._periods_left():
-            self._leased_at = now
+            self.renew()
             return
-        self._leased_at, self._lapsed = None, True
+        self._renewed, self._lapsed = None, True
         self.dropped()
 
     def dropped(self):

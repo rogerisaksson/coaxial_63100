@@ -79,16 +79,22 @@ class Commissioning:
 
     def _window(self, settle, seconds):
         """A window over `seconds`, after `settle` seconds discarded."""
-        left = float(settle)
+        self._waited(settle)
+        self.drive.read()
+        self._waited(seconds)
+        return self.drive.read()
+
+    def _waited(self, seconds):
+        """`seconds` waited, the standing current asked again each second between: a flywheel's spin-up outlasts its
+        stage's lease (`gates.LEASE_S`), which no read renews - 8e-3 kg m^2 backed off to its slowest lost the stage
+        midway and read no flux."""
+        left = float(seconds)
         while left > 0.0:
             step = min(left, 1.0)
             self._clock.sleep(step)
             left -= step
             if left > 0.0:
-                self.drive.state()
-        self.drive.read()
-        self._clock.sleep(seconds)
-        return self.drive.read()
+                self.drive.write(id_ref=self.drive.setpoints()['id_ref'])
 
     def _hold(self, settle=_cf.HOLD_SETTLE_S, seconds=_cf.HOLD_WINDOW_S, **setpoints):
         """HOLD with these setpoints, and the window it produced."""

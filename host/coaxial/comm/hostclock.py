@@ -64,6 +64,11 @@ class HostClock:
     def perf(self):
         return time.perf_counter() if self._virtual is None else self._perf_at + self._board()
 
+    @property
+    def at(self):
+        """`perf()` as a look that tells the clock nothing (`Told.at`)."""
+        return self.perf()
+
     def synced_perf(self):
         """`perf()` anchored to a fresh board read when virtual, so a quiet gap never starts from a stale estimate."""
         if self._virtual is not None:
@@ -110,6 +115,11 @@ class Told:
     def __init__(self, paced):
         self._paced, self._at = paced, 0.0
         paced(0.0)
+
+    @property
+    def at(self):
+        """The seconds told so far, read without a STEP: what its own law may read as it runs."""
+        return self._at
 
     def sleep(self, seconds):
         self._paced(seconds)

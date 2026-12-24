@@ -2,6 +2,7 @@
 import math
 
 from coaxial.comm.hostclock import clock_of
+from coaxial.devices.gates import hold_s
 from coaxial.errors import RigError
 from machine.rig.controller import Feedback, Loop, Polled
 from machine.errors import MachineError
@@ -138,12 +139,14 @@ class Servo(_Mode):
     RING_SPAN = 1.0
     RING = 0.25
     READ_GAP = 0.01
+    #: How often a servo that measures asks its vector again, s: no read renews its stage's lease.
+    HOLD_S = hold_s(READ_GAP)
 
     def __init__(self, device, amps, deg_s=90.0, settle=SERVO_SETTLE_S):
         super().__init__(device)
         self.amps, self.deg_s = float(amps), float(deg_s)
         self.settle = float(settle)
-        self._theta_e = 0.0
+        self._theta_e, self._asked_at = 0.0, self._clock.at
         self._shaft0 = None
         self._last = None
         self._turns = 0.0
@@ -181,6 +184,13 @@ class Servo(_Mode):
         self._slew_to(self._theta_e + math.radians(by_degrees) * self.poles,
                       self.deg_s)
 
+    def _held(self):
+        """The vector asked again each HOLD_S: arrived, a servo writes nothing, and measured past the stage's lease
+        (`gates.LEASE_S`) under its load the stage dropped with the shaft on it."""
+        if self._clock.at - self._asked_at >= self.HOLD_S:
+            self._asked_at = self._clock.at
+            self.drive.write(theta=self._theta_e)
+
     def _measure(self):
         """The shaft as a MEAN over its ring, never a read of it."""
         began = self._clock.perf()
@@ -197,6 +207,7 @@ class Servo(_Mode):
                 deadline = began + self.RING_SPAN
             if self._clock.perf() >= deadline:
                 break
+            self._held()
             self._clock.sleep(self.READ_GAP)
         self._swing = high - low
         return total / count

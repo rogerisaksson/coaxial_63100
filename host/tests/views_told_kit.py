@@ -12,11 +12,6 @@ class Beaten(Told):
         self._at = self.began = at
         self.period, self.frames = period, 0
 
-    @property
-    def at(self):
-        """The seconds told so far, read without a STEP."""
-        return self._at
-
     def beat(self):
         """The clock brought to the next frame's beat."""
         self.frames += 1
