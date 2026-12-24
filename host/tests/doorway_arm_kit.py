@@ -212,6 +212,6 @@ def test_the_arms_come_in_beside_what_the_robot_passes(report):
     bears, g['twist'] = asked(1000), (0.0, 0.0, 0.0)
     stood = asked(2000)
     report.check('an arm in as its side is near, 0.05 m off its skin and 0.20; none that bears; both out once stood',
-                 abs(walks['left_shoulder_roll'] + 8.3) < 0.1 and abs(walks['right_shoulder_roll'] + 3.0) < 0.1
-                 and min(walks[side + j] for side in ('left_', 'right_') for j in ('shoulder', 'elbow')) > 4.0
+                 abs(walks['left_shoulder_roll'] + 11.7) < 0.1 and abs(walks['right_shoulder_roll'] + 4.2) < 0.1
+                 and min(walks[side + j] for side in ('left_', 'right_') for j in ('shoulder', 'elbow')) > 2.0
                  and set(bears) == {'right_shoulder_roll', 'right_shoulder', 'right_elbow'} and not stood, '%s, %s, %s' % (walks, bears, stood))

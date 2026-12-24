@@ -40,7 +40,7 @@ _HEAD_TAU_S, _TORSO_TAU_S = 0.08, 0.18
 _BANK_GAIN = float(kernel.node('xform-smooth-interactive-stereo-navigator', 'clothoid')['bank-torso-into-curve-gain'])
 _SLICE_ELBOW_RAD = float(kernel.node('xform-smooth-interactive-stereo-navigator', 'cubital')['flexion-bias-rad'])
 _SLICE_REACH_RAD = 0.12
-_DOOR_REACH_M, _DOOR_CLEAR_M, DOOR_REACH_RAD, DOOR_ELBOW_RAD, DOOR_TAU_S = 1.15, 0.25, 0.26, 0.34, 0.22
+_DOOR_REACH_M, _DOOR_CLEAR_M, _DOOR_REACH_RAD, _DOOR_ELBOW_RAD, DOOR_TAU_S = 1.15, 0.25, 0.26, 0.34, 0.22
 #: Overhead crouch-duck height window (m), duck flexion gains (rad), step-over window (m), and tactile crowding horizon.
 DUCK_MIN_M, _DUCK_CLEAR_M, _DUCK_BEND_RAD, _DUCK_PITCH_RAD, _DUCK_TAU_S = 1.45, 1.82, 0.36, 0.20, 0.18
 _STEP_MIN_M, _STEP_MAX_M, _STEP_CLEAR_M, _STEP_LOOK_M, _STEP_HALF_W_M = 0.03, 0.21, 0.04, 0.45, 0.22
@@ -288,8 +288,8 @@ def poised(g, s, dt):
     u_door = _in_doorway(g, er, unborne) if phase == 'door' and len(er.get('way') or ()) <= 1 else 0.0
     k_door = min(1.0, dt / DOOR_TAU_S)
     u_slice = min(1.0, abs(st_p[0]) / max(TWIST, 1e-6)) * unborne
-    st_p[3] += k_door * (max(u_door * DOOR_REACH_RAD, u_slice * _SLICE_REACH_RAD) - st_p[3])
-    st_p[4] += k_door * (max(u_door * DOOR_ELBOW_RAD, u_slice * _SLICE_ELBOW_RAD) - st_p[4])
+    st_p[3] += k_door * (max(u_door * _DOOR_REACH_RAD, u_slice * _SLICE_REACH_RAD) - st_p[3])
+    st_p[4] += k_door * (max(u_door * _DOOR_ELBOW_RAD, u_slice * _SLICE_ELBOW_RAD) - st_p[4])
     st_p[5] += k_torso * (-_BANK_GAIN * gain * unborne * _curved(er, vx, wz, se2) - st_p[5])
     return st_p[0] + st_p[2], st_p[1] - st_p[0], st_p[3], st_p[4], st_p[5]
 

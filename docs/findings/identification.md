@@ -15,7 +15,7 @@ stand, the boards' currents the torques. What the robot's law senses:
   states, the pelvis anywhere, the loose dofs moving: 5e-14 N m apart of 8. The
   pelvis's frame set still, the specific force the base acceleration: gravity
   rides in the IMU's reading and nowhere else.
-- 28 links, 33 hinges, 21 drives: 343 columns. The pelvis's own ten are zero in
+- 30 links, 35 hinges, 23 drives: 369 columns. The pelvis's own ten are zero in
   every drive's row; the hair's and hems', unsensed and at rest in the law's
   model, fold into the head's and shanks'.
 - A joint's axes and anchors are MuJoCo's per joint (`xaxis`, `xanchor`), not
@@ -30,6 +30,11 @@ stand, the boards' currents the torques. What the robot's law senses:
   either stop and the unlimited 0.5 rad, the hip's roll abducted, the robot's
   arms held out in front (`campaign.POSE`, shoulders flexed 90 deg): 0 steps
   touched in 24 s.
+- The shoulders' rolls swung so too, 17 to 44 deg, rolled a hand bent up from
+  its arm in to the head: 49 to 163 steps touching in 4 campaigns of 13. Swung
+  11 deg about 12 in (`campaign.NARROWED`), 0 in 9. An ankle's rotor is read
+  inside its play or left at its armature, 14 % off, by the phases drawn: with
+  seed 1 on the new body, with seed 2 before it.
 - MuJoCo's `frictionloss` is Coulomb past 0.25 rad/s and a dead band below: read
   everywhere, a drive's viscous friction came out 0.7-2.1 N m s/rad for 0.3 and
   the Coulomb 0.1-0.4 for 1.2-2.2. A drive's row read only where the drive

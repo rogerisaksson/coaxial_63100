@@ -4,11 +4,10 @@
     beside.drawn(g, s, posture, poise, dt)                               # `posture`, each arm in as its side is near
 
 The kernel's limb retraction (`specialize-with-nullspace-limb-retraction`): a thing within its influence of an arm,
-the arm evades it by its shoulder's adduction and its elbow's flexion. The robot's hands hang 0.25 m aside of its middle
+the arm evades it by its shoulder's adduction and its elbow's flexion. The robot's hands hang 0.27 m aside of its middle
 and its shoulders turned in pitch alone: at a doorway's post a hand gone by outside it hooked there, wrist and fingers
-fixed, and only backing out freed it (`machine.way.caught`). The shoulders' rolls bring the hands in to 0.16 m, the
-forearms ahead of the thighs as through a doorway (`wayfinder.poised`), a side as its own thing is near, as the robot
-walks ahead and that arm bears nothing.
+fixed, and only backing out freed it (`machine.way.caught`). The shoulders' rolls bring the hands in to 0.13 m, the
+forearms ahead of the thighs, a side as its own thing is near, as the robot walks ahead and that arm bears nothing.
 """
 import functools
 import math
@@ -20,17 +19,20 @@ from machine.texts import kernel
 
 #: The kernel's limb retraction's influence, m: a thing that far from an arm draws it none.
 INFLUENCE_M = kernel.node('specialize-with-nullspace-limb-retraction', 'limb-retraction')['activation-distance-m']
-_STAND = figure.stand()
-_FIST, _SHOULDER = figure.fist(_STAND), figure.frames(_STAND, (0.0, 0.0, 0.0), figure.IDENT)['left_upper_arm'][0]
 #: An arm's skin's farthest aside of the robot's middle at rest, m: its fist's.
-ASIDE_M = abs(_FIST[0]) + figure.FIST_R
+ASIDE_M = figure.ASIDE + figure.FIST_R
 #: The heights an arm's skin spans over the soles, m: from under its fist to its shoulder.
-BAND_M = tuple(figure.standing() + y for y in (_FIST[1] - figure.FIST_R, _SHOULDER[1]))
+BAND_M = tuple(figure.standing() + y for y in (
+    figure.fist(figure.stand())[1] - figure.FIST_R,
+    figure.frames(figure.stand(), (0.0, 0.0, 0.0), figure.IDENT)['left_upper_arm'][0][1]))
 #: An arm's lane: from BACK_M behind the robot's middle - its elbow's swing - to where its way has it `wayfinder.AHEAD_S`
 #: on, looked across at STATIONS of it, no farther apart than a doorway's post is thick.
 BACK_M, STATIONS = 0.15, 7
-#: An arm whole in: its shoulder's roll, rad; how soon it follows its side, s (the doorway's, `wayfinder.DOOR_TAU_S`).
-IN_RAD = math.radians(10.0)
+#: An arm whole in, rad: its shoulder's roll, then its shoulder and its elbow forward, clear of the thigh. Aimed at a
+#: post, 12 starts at the right one and 6 at the left: left at rest it was caught in 4 and none, 7 deg in in 3 and none,
+#: 10 in 1 and none, 14 in none - and 10 with its forearm as far forward as a doorway's (`wayfinder.poised`: 0.26 and
+#: 0.34) in 4 of the left's 6.
+IN_RAD, REACH_RAD, ELBOW_RAD = math.radians(14.0), 0.13, 0.17
 #: Less of the way in than this is none: an arm back at its rest is asked the same bits as one that never left it.
 NONE = 1e-4
 
@@ -108,12 +110,11 @@ def _walks(g, _s, _posture, _poise, _dt):
 
 def _in(posture, share, joints, poise):
     """An arm `share` of the way in on `posture` (rad), its `joints` (roll, pitch, elbow) among the driven: forward by no
-    more than the way's poise (reach, elbow, rad) leaves of a doorway's."""
-    _schema, wayfinder = _parts()
+    more than the way's poise (reach, elbow, rad) has them by already."""
     roll, shoulder, elbow = joints
     posture[roll] -= IN_RAD * share
-    posture[shoulder] += max(0.0, wayfinder.DOOR_REACH_RAD * share - poise[0])
-    posture[elbow] += max(0.0, wayfinder.DOOR_ELBOW_RAD * share - poise[1])
+    posture[shoulder] += max(0.0, REACH_RAD * share - poise[0])
+    posture[elbow] += max(0.0, ELBOW_RAD * share - poise[1])
 
 
 def _followed(share, told, k):
@@ -125,8 +126,8 @@ def _followed(share, told, k):
 @composer.capability(_walks, lambda _g, _s, posture, _poise, _dt: posture)
 def drawn(g, s, posture, poise, dt):
     """`posture` (rad, the driven joints) with each arm in as far as its side's thing is near: its shoulder's roll by
-    IN_RAD, its shoulder and its elbow forward as through a doorway, less what the way's poise has them forward by
-    already (`poise`: reach, elbow, rad)."""
+    IN_RAD, its shoulder and its elbow forward by REACH_RAD and ELBOW_RAD, less what the way's poise has them forward
+    by already (`poise`: reach, elbow, rad)."""
     _schema, wayfinder = _parts()
     st, vx = g['_beside'], float((g.get('twist') or (0.0,))[0])
     near = _near(g, s, vx) if vx > 0.0 else (0.0, 0.0)
