@@ -171,7 +171,7 @@ def scooted(g, twist):
 
 
 _SENSE_SLOT = {**{n: (0, i) for i, n in enumerate(BODILY)},
-               'along': (1, 0), 'half': (1, 1), 'speed': (1, 2), 'back': (2, 0), 'turn': (2, 1), 'heading': (3, 0),
+               'along': (1, 0), 'half': (1, 1), 'speed': (1, 2), 'aside': (1, 3), 'back': (2, 0), 'turn': (2, 1), 'heading': (3, 0),
                'over': (4, 0)}
 
 

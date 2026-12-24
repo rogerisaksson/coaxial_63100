@@ -4,6 +4,8 @@
 #ifndef WBC_MOVE_H
 #define WBC_MOVE_H
 
+#include <stdint.h>
+
 /** The robot's moves' anatomy (wbc_anatomy.c, machine.moves.anatomy): how a part goes - held where it is, blended
     over its phase from where it began, to its goal at its rate (deg/s), the robot's sensed angle and its goal past
     it, drawn toward its goal from the robot's sensed angle by its rate (deg) at most, yielding past it, to its
@@ -18,12 +20,19 @@ enum
   WBC_ANATOMY_LEAST
 };
 
-/** A joint's goal (deg) as `how` it goes: WBC_ANATOMY_LEAST's no straighter than its command `x`, the larger. */
+/** A joint's goal (deg) as `how` it goes: held, where its command `x` is; WBC_ANATOMY_LEAST's no straighter than that, the
+    larger. */
 double wbc_anatomy_aimed(double how, double goal, double x);
 
 /** A joint's command (deg) a pass `dt` s on, as `how` it goes (WBC_ANATOMY_*): its `goal` and `rate`, its command
     `x`, the robot's sensed angle `q`, where its phase began `start`, `a` of its phase's way. */
 double wbc_anatomy_driven(double how, double goal, double rate, double x, double q, double start, double a, double dt);
+
+/** A joint's command (deg) a pass `dt` s on, one that goes to its `goal` as WBC_ANATOMY_RATE and _LEAST do with its speed
+    `v` (deg/s) carried: up to its `rate` in `ramp` s, down again by that ramp and the last of the way over `arrive` s, so it
+    never passes its goal; held, it comes to a stop. */
+double wbc_anatomy_eased(double how, double goal, double rate, double x, double *v, double ramp, double arrive,
+                         double dt);
 
 /** `x` (deg), the robot's hips holding its trunk's `pitch` at `trunk` (deg): moved `gain` deg/s a deg of
     its error, within [`lo`, `hi`]. */
@@ -193,42 +202,58 @@ double wbc_scoot_step(const wbc_scoot_t *s, double *state, double *cmd, double d
 /** The robot's moves whose phases end by what it senses (machine.moves.sensed: a table each of the suite's
     lisp - its way into a bed over its end to its middle, up onto a seat too high for the robot's feet):
     its phases at most, the parts it moves (shoulders, elbows, hips, knees, ankles and their rolls, the legs' rolls
-    and yaws and the shoulders' rolls a side each, the spine, waist and neck) and their joints. */
-#define WBC_SENSED_PHASES 15
-#define WBC_SENSED_PARTS  12
-#define WBC_SENSED_MOVED  21
+    and yaws and the shoulders' rolls, the near side's then the far side's, then the spine, waist, neck, spine's roll
+    and head) and their joints. */
+#define WBC_SENSED_PHASES 20
+#define WBC_SENSED_PARTS  23
+#define WBC_SENSED_MOVED  23
+/** The bytes that end a move's tables on a double's boundary. */
+#define WBC_SENSED_SPARE  6
 
 /** A sensed move's state's slots: the phase, the strokes, the robot's side of the furniture's middle (0 till
- * its first pass), how short of it the robot's last counted stroke left it (0 till one has). */
+ * its first pass), how short of it the robot's last counted stroke left it (0 till one has), the near side (0 its left,
+ * 1 its right), whether its phase has gripped, then each joint's speed (deg/s). */
 enum
 {
   WBC_SENSED_PHASE,
   WBC_SENSED_COUNT,
   WBC_SENSED_WAY,
   WBC_SENSED_WAS,
-  WBC_SENSED_SLOTS
+  WBC_SENSED_SIDE,
+  WBC_SENSED_HAD,
+  WBC_SENSED_SPEED,
+  WBC_SENSED_SLOTS = WBC_SENSED_SPEED + WBC_SENSED_MOVED
 };
 
-/** A move's tables, filled once from machine.moves.sensed's, its phases first: the joints it moves (figure.JOINTS) and
-    each one's part, how each phase ends (0 its goals reached, 1 the robot's feet planted or that, 2 its pelvis
-    pulled in or that and it still, 3 that and it lying, 4 that and it still, 5 at the middle or
-    that), the last phase; each phase's next, its next while a stroke is due and whether it counts a stroke; each
-    part's goal (deg), how it goes (WBC_ANATOMY_HELD, _RATE, _LEAST) and its rate (deg/s); the robot's feet's share
-    planted, its pelvis's pull in (m), still under its speed (m/s), lying past its pitch (deg),
-    a stroke again while this short of the middle (m), the strokes at most and a goal reached within (deg), one no end
-    of its table reads 0. */
+/** What a sensed move is given a pass (machine.moves.sensed's SENSED): the robot's soles' share of its weight, its pelvis
+ * from the furniture's middle along its length and that half length (m), its trunk's pitch (deg), its speed (m/s), how far
+ * its centre of mass and capture point stand over its soles' back edge (m, machine.law.waits.over), its hands' share, and
+ * its pelvis aside of the furniture's middle (m, to its left +). */
+enum
+{
+  WBC_SENSED_SOLES,
+  WBC_SENSED_ALONG,
+  WBC_SENSED_HALF,
+  WBC_SENSED_PITCH,
+  WBC_SENSED_PELVIS_SPEED,
+  WBC_SENSED_OVER,
+  WBC_SENSED_HANDS,
+  WBC_SENSED_ASIDE,
+  WBC_SENSED_SENSES
+};
+
+/** A move's tables, filled once from machine.moves.sensed's, its phases first, small enough to lie in the loop's
+    first-level cache: how near its goals each phase is over (deg); its numbers, sensed.NUMBERS in order, one no end of
+    its table reads 0; each part's goal (deg), its rate (deg/s) and how it goes (WBC_ANATOMY_HELD, _RATE, _LEAST); the
+    joints it moves (figure.JOINTS), each one's part, its left side near then its right, and the sign its goal takes with
+    each; which a grip holds back and how each turns as the hips shift the pelvis to the robot's right; how each phase
+    ends (0 its goals reached, 1 the robot's feet planted or that, 2 its pelvis pulled in or that and it still, 3 that and
+    it lying, 4 that and it still, 5 at the middle or that, 6 over its soles or that, 7 on its hands or leant back, 8
+    tipped or that and it still, 9 borne by its soles or that); each phase's next, its next while a stroke is due, whether
+    it counts a stroke, whether its sides swap after it, whether it grips and whether it shifts; the last phase. */
 typedef struct
 {
-  int    joint[WBC_SENSED_MOVED];
-  int    part[WBC_SENSED_MOVED];
-  int    over[WBC_SENSED_PHASES];
-  int    done;
-  double next[WBC_SENSED_PHASES];
-  double again[WBC_SENSED_PHASES];
-  double counts[WBC_SENSED_PHASES];
-  double goal[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
-  double how[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
-  double rate[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
+  double within[WBC_SENSED_PHASES];
   double plant;
   double pull_in;
   double still;
@@ -236,16 +261,40 @@ typedef struct
   double near;
   double strokes;
   double tol;
+  double hands;
+  double leant;
+  double tipped;
+  double bear;
+  double grip_lo;
+  double grip_hi;
+  double brief;
+  double home;
+  double ramp;
+  double arrive;
+  float  goal[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
+  float  rate[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
+  int8_t how[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
+  int8_t joint[WBC_SENSED_MOVED];
+  int8_t part[2][WBC_SENSED_MOVED];
+  int8_t sign[2][WBC_SENSED_MOVED];
+  int8_t gripping[WBC_SENSED_MOVED];
+  int8_t sideways[WBC_SENSED_MOVED];
+  int8_t over[WBC_SENSED_PHASES];
+  int8_t next[WBC_SENSED_PHASES];
+  int8_t again[WBC_SENSED_PHASES];
+  int8_t counts[WBC_SENSED_PHASES];
+  int8_t swaps[WBC_SENSED_PHASES];
+  int8_t grips[WBC_SENSED_PHASES];
+  int8_t shifts[WBC_SENSED_PHASES];
+  int8_t done;
+  int8_t spare[WBC_SENSED_SPARE];
 } wbc_sensed_t;
 
-/** A move's `state` as it begins: its first phase, no stroke, no side yet. */
+/** A move's `state` as it begins: its first phase, no stroke, no side yet, its left near, every joint at rest. */
 void wbc_sensed_laid(double *state);
 
-/** A pass of the move of tables `b` `dt` s on: `cmd` (deg, the robot's joints) laid over from `state`, the robot's
-    soles' share of its weight, its pelvis from the furniture's middle along its length and that half
-    length (m), the robot's trunk's pitch (deg), its speed (m/s) and how far its centre of mass and capture point
-    stand over its soles' back edge (m, machine.law.waits.over) sensed; 1.0 once at its last phase. */
-double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double dt, double soles, double along,
-                       double half, double pitch, double speed, double over);
+/** A pass of the move of tables `b` `dt` s on: `cmd` (deg, the robot's joints) laid over from `state` and what it senses
+    (WBC_SENSED_SOLES ..); 1.0 once at its last phase. */
+double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double dt, const double *senses);
 
 #endif

@@ -71,18 +71,15 @@ def _sensed_tables(spec):
     for phase_name, pgoals in spec.get('phase_goals', {}).items():
         idx = base.names.index(phase_name)
         for part, entry in pgoals.items():
-            pidx = sensed.PARTS.index(part)
             deg, rate = float(entry[0]), float(entry[1])
-            mode = float(entry[2]) if len(entry) > 2 else float(how[idx, pidx] or sensed.RATE)
-            goal[idx, pidx], rates[idx, pidx], how[idx, pidx] = deg, rate, mode
+            for pidx in sensed.places(part):
+                mode = float(entry[2]) if len(entry) > 2 else float(how[idx, pidx] or sensed.RATE)
+                goal[idx, pidx], rates[idx, pidx], how[idx, pidx] = deg, rate, mode
     num_map = dict(zip(sensed.NUMBERS, base.numbers))
     num_map.update({k: float(v) for k, v in spec.get('constants', {}).items()})
-    numbers = tuple(num_map[k] for k in sensed.NUMBERS)
-    holds = bool(spec.get('holds', base.holds))
-    return sensed.Tables(base.names, base.over.copy(), base.next.copy(), base.again.copy(),
-                         base.counts.copy(), np.ascontiguousarray(goal, float),
-                         np.ascontiguousarray(rates, float), np.ascontiguousarray(how, float),
-                         base.done, numbers, holds)
+    return base._replace(goal=np.ascontiguousarray(goal), rates=np.ascontiguousarray(rates), how=np.ascontiguousarray(how),
+                         numbers=sensed.Numbers(*(num_map[k] for k in sensed.NUMBERS)),
+                         holds=bool(spec.get('holds', base.holds)))
 
 
 def scale_wire(raw_wire, tempo_scale=1.0, voice_scales=None, voice_offsets=None):

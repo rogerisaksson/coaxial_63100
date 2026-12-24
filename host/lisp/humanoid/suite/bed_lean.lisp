@@ -40,11 +40,10 @@
 ;; the whole lie and its strokes yawed with it; the fists told 0.20 the robot lay square but the pull drew the
 ;; robot's pelvis 0.01 m where it draws 0.13 on fists told 0.35-0.40, and told 0.40 the lodge's lie landed 0.43 m
 ;; in, short of its first stroke's grip). From the scoot's first tick the robot's joints play its way in
-;; (`:joint-program`, moves.lisp's `bed-entry`), told by where it lies on the bed its eyes saw, not
+;; (`:joint-program`, bed_entry.lisp's `bed-entry`), told by where it lies on the bed its eyes saw, not
 ;; by a count: its feet planted, the shoulders flexed against the fists as the hips lift till its
-;; pelvis is 0.30 m in, the trunk down, the legs raised, folded, lowered and stretched, then strokes up the bed -
-;; the heels planted 0.22 m from its hips, the pelvis bridged, the heels pushed, the pelvis set down - while
-;; it is more than half a stroke short of its middle (the robot's text counted the puppet's bed_pull's
+;; pelvis is 0.34 m in, the trunk down over its hands and elbows, the knees up, then a wave up the bed, one side after
+;; the other, while it is short of its middle (the robot's text counted the puppet's bed_pull's
 ;; strokes from the bed's depth, 0.16 m each, and it lay wherever they took it; begun from the landed
 ;; stage, after the law's scoot, it lay diagonal); its text goes flat under it: the robot's trunk
 ;; told down and its back to bear, so its rest limps it on the foam as the program ends and

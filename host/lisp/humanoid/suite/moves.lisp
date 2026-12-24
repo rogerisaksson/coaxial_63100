@@ -5,7 +5,6 @@
 (defpackage :ortho-dsp.moves
   (:use :ortho-dsp.core)
   (:export #:bed-exit
-           #:bed-entry
            #:chair-mount
            #:chair-dismount))
 (in-package :ortho-dsp.moves)
@@ -73,66 +72,6 @@
                        :elbow [19.0 :blend] :spine [-30.0 :blend])
                :trunk seated-trunk)
               (:name :done :next :done)])))
-
-;; The robot's way into a bed over its end to its middle, told by where the robot lies on it - a move whose phases end
-;; by what the robot senses (machine.moves.sensed, wbc_sensed.c): each phase ends by what it senses (`:ends` -
-;; :reached its pose, :feet planted or that, :pulled the robot's pelvis in or that and it still, :lying that and
-;; past its pitch, :stilled that and still, :middle at the middle or that), none by the clock; each part's goal
-;; (deg) and rate (deg/s), `:least` no straighter than it is, a phase's shared goals first (`:with`); the phase after
-;; it and the one while a stroke is due (`:again`), the phase that counts a stroke (`:counts`) - the puppet's program's
-;; poses (machine.process.joints' PROGRAMS), its heels drawn in from the robot's stretch at its first stroke's pace.
-;; The robot's text goes on under it (`:holds`): its flat stage runs under it so the robot's rest limps it on
-;; the foam as it ends (held back, the robot's rise after it was never said). The bridge lifts the robot's pelvis
-;; till its thighs lie in its trunk's line (hips 0 deg), its back off the foam up to its shoulders, and stands it on
-;; its toes with its feet drawn in under its knees (136 deg, its ankles pointed 35): the mattress rubs every part of
-;; the robot alike, 0.6 at rest and 0.45 once it slides, so what bears less slides first and goes on sliding, and
-;; the push moves the robot only while its feet bear more than its head and back. Bridged to -34 deg its back bore
-;; 150-190 N to its feet's 150 and its heels slid back: 4 mm a stroke, 0.55 m short of the middle after 12. In line
-;; on its whole soles, its knees at 118, its centre of mass stood midway from its head to its feet and which slid was
-;; a toss: 0.21 m a stroke, and 0.01-0.03 with its shoulders' drives on its chest, 1.4 kg more, its feet bearing 0.43
-;; to 0.51 - it lay 0.6 m short, slid off the bed's end as it rose, and stood in 6 of 11. On its toes its feet bear
-;; 0.64-0.73 of it: 0.20-0.30 m a stroke whatever its hips, neck and pace (11 variants of 12).
-;; As the robot's legs push it in (`:pull`) its hips open toward its lie at the pull's own pace, whatever the bed's
-;; height: told the puppet's -75 deg they opened off a bed 0.45 m up, where the robot sits folded -85, and folded
-;; further off one 0.50 m up, where it sits -69 - its trunk pitched 73 deg forward as its legs straightened, it
-;; stood up off the bed and fell (3 of 3; lain at the bed's middle and risen again in 3 of 3 with its hips opening).
-;; Lain, the robot lifts its legs onto the bed folded (`:up`: knees to 110 deg at 150 deg/s as the hips fold), its
-;; feet by its buttocks as a human's: told straight (knees 6 deg) the robot's legs stood 60-80 deg up in the air;
-;; folded, the robot lay on 33 of 33 beds 0.35-0.475 m up and stood tall off 32 of 33, as straight.
-(defmove bed-entry []
-  (let [;; the robot's feet's share of its weight planted; its pelvis pulled in from the bed's end (m); still under its speed
-        ;; (m/s: lying still 0.000-0.003, the robot's pull 0.3-0.6); lying past its pitch (deg: flat -97 to -102);
-        ;; a stroke again while this short of the middle (m), the strokes at most; a goal reached within tol deg
-        plant 0.05 pull-in 0.30 still 0.01 lain -90.0 near 0.03 strokes 12.0 tol 1e-6
-        ;; the robot's trunk straightened; its legs square, their hips' roll and yaw at zero, its arms by its sides
-        trunk (:spine [0.0 20.0] :waist [0.0 20.0] :neck [0.0 20.0])
-        square (:hip-roll [0.0 15.0] :hip-yaw [0.0 15.0]) sided (:shoulder-roll [0.0 30.0])]
-    (:constants (:plant plant :pull-in pull-in :still still :lain lain :near near :strokes strokes :tol tol)
-     :holds false
-     :phases [(:name :feet :ends :feet :next :pull :again :pull :with [sided]
-               :goals (:knee [95.0 9.0] :ankle [0.0 30.0]))
-              (:name :pull :ends :pulled :next :lie :again :lie :with [sided]
-               :goals (:shoulder [30.0 83.0] :elbow [0.0 30.0] :hip [-10.0 22.0] :knee [30.0 114.0] :ankle [0.0 46.0]))
-              (:name :lie :ends :lying :next :up :again :up
-               :goals (:shoulder [0.0 40.0] :elbow [5.0 45.0] :hip [-10.0 50.0] :knee [15.0 45.0]))
-              (:name :up :ends :reached :next :fold :again :fold :goals (:hip [-75.0 90.0] :knee [110.0 115.0]))
-              (:name :fold :ends :reached :next :lower :again :lower :goals (:knee [146.0 120.0]))
-              (:name :lower :ends :reached :next :shove :again :shove :goals (:hip [-60.0 50.0]))
-              (:name :shove :ends :reached :next :stretch :again :stretch :goals (:hip [-35.0 42.0] :knee [100.0 83.0]))
-              (:name :stretch :ends :stilled :next :straight :again :draw :with [trunk]
-               :goals (:knee [10.0 125.0] :hip [-5.0 85.0]))
-              (:name :draw :ends :reached :next :bridge :again :bridge :with [square]
-               :goals (:hip [-56.0 95.0] :knee [146.0 135.0]))
-              (:name :plant :ends :reached :next :bridge :again :bridge :with [square]
-               :goals (:hip [-56.0 35.0] :knee [146.0 95.0]))
-              (:name :bridge :ends :reached :next :push :again :push
-               :goals (:hip [0.0 75.0] :knee [136.0 48.0] :ankle [-35.0 90.0]))
-              (:name :push :ends :middle :next :set :again :set :goals (:hip [0.0 7.0] :knee [100.0 40.0]))
-              (:name :set :ends :stilled :next :straight :again :plant :counts true
-               :goals (:hip [-46.0 70.0] :knee [108.0 20.0 :least] :ankle [0.0 60.0]))
-              (:name :straight :ends :reached :next :done :again :done :with [trunk square]
-               :goals (:knee [6.0 120.0] :hip [-3.0 80.0]))
-              (:name :done :ends :reached :next :done :again :done)])))
 
 ;; The robot's way up onto a seat too high for its feet, from its front edge, the robot's fists on it beside the
 ;; robot's hips - the kernel's arm vault (`xform-overheight-arm-vault-ingress`) and its ratchet back to the seat's

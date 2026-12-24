@@ -297,9 +297,11 @@ def test_the_robots_bed_entry_in_c(report, c):
             ps, cs, a, b = pm.laid(q, 0.0), cm.laid(q, 0.0), q.copy(), q.copy()
             for n in range(1, 40000):
                 along = np.sign(side) * (half - 0.1 - pace * n * 1.3e-3)
-                soles = rng.random() if name == 'chair-dismount' and n > 900 else rng.random() / 10
+                late = name == 'chair-dismount' and n > 900
+                bears = n > 90 and pm.tables.grips.any()     # a wave's push grips where its soles bear
+                soles = rng.random() if late else 0.7 * rng.random() if bears else rng.random() / 10
                 sensed = (0.0, 1.3e-3, soles, along, half, sown.uniform(rng, -110, 10), rng.random() / 50,
-                          sown.uniform(rng, -0.3, 0.3) if name == 'chair-dismount' and n > 900 else -0.3)
+                          sown.uniform(rng, -0.3, 0.3) if late else -0.3, 0.2 * rng.random(), sown.uniform(rng, -0.1, 0.1))
                 want, got = pm.step(ps, a, q, *sensed), cm.step(cs, b, q, *sensed)
                 bad += not (same(ps, cs) and same(a, b) and got == want)
                 phases.add(int(ps[py.PHASE]))

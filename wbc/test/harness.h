@@ -119,8 +119,7 @@ API double wbh_scoot_step(const wbc_scoot_t *s, double *state, double *cmd, doub
                           double left, double right, double back, double turn, double heading);
 API int wbh_sensed_size(void);
 API void wbh_sensed_laid(double *state);
-API double wbh_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double dt, double soles, double along,
-                           double half, double pitch, double speed, double over);
+API double wbh_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double dt, const double *senses);
 API void wbh_brace_scaled(const wbc_brace_t *b, const double *M, const double *w_up, double *Ms);
 API void wbh_brace_blend(const wbc_brace_t *b, const double *M, const double *Ms, const double *q, const double *v,
                          const double *h, const double *posture, double *qacc, double *tau, unsigned char *over,

@@ -58,30 +58,9 @@ def _defined_move(name: str, lisp_text: str):
 
 def _tables_from_defmove(name: str, lisp_text: str):
     """Compile a Lisp `(defmove ...)` source string into `machine.moves.sensed.Tables`."""
-    import numpy as np
     from machine.moves import sensed as py_sensed
     move_name, told = _defined_move(name, lisp_text)
-    phases = [(p['name'].lstrip(':'), py_sensed.ENDED[p['ends']], p['next'].lstrip(':'),
-               p.get('again', p['next']).lstrip(':'), float(bool(p.get('counts', False))),
-               py_sensed.goals_of(p)) for p in told['phases']]
-    names, ends, nexts, agains, counts, goals = zip(*phases)
-    said = told.get('constants', {})
-    stroked = agains != nexts or any(counts)
-    unsaid = sorted(({'tol'} | {n for e in ends for n in py_sensed.READS[e]}
-                     | ({'near', 'strokes'} if stroked else set())) - set(said))
-    if unsaid:
-        raise MachineError('%s: move ends read %s, left unsaid' % (move_name, ', '.join(unsaid)))
-    goal, rates, how = (np.zeros((len(phases), len(py_sensed.PARTS))) for _ in range(3))
-    for k, part_goals in enumerate(goals):
-        for part, (deg, rate, *how_) in part_goals.items():
-            i = py_sensed.PARTS.index(part)
-            goal[k, i], rates[k, i], how[k, i] = float(deg), float(rate), float((how_ or [py_sensed.RATE])[0])
-    after, again = (np.array([float(names.index(n)) for n in ns]) for ns in (nexts, agains))
-    return py_sensed.Tables(
-        names, np.array(ends), after, again, np.array(counts),
-        np.ascontiguousarray(goal, float), np.ascontiguousarray(rates, float),
-        np.ascontiguousarray(how, float), names.index('done'),
-        tuple(float(said.get(n, 0.0)) for n in py_sensed.NUMBERS), bool(told.get('holds', True)))
+    return py_sensed.built(move_name, told)
 
 
 def _engram_from_row(row: dict[str, Any]) -> Engram:

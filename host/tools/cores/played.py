@@ -58,7 +58,7 @@ def laid(g, world, p):
                clamp=wbc.pointer(g['clamp']), feed=wbc.pointer(p['feed']), kp=wbc.pointer(p['kp']),
                target=wbc.pointer(p['target']), limit=wbc.pointer(p['limit']), world=ctypes.addressof(world.passing))
     setattr(t, field, ctypes.addressof(tables))
-    senses = (_d * 8)()
+    senses = (_d * 16)()
     return ctypes.addressof(t), lib.wbh_sil_played, t, senses, ctypes.addressof(senses), tables
 
 

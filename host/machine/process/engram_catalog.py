@@ -63,8 +63,8 @@ CATALOG = {
     ),
     'bed_entry_gentle': Engram(
         'bed_entry_gentle', 'bed_entry', 'sensed', 'bed', 'lying_down_from_sitting',
-        'Smoother recline and leg fold matching Lying Down from Sitting',
-        {'base': 'bed-entry', 'rate_scale': 0.85, 'phase_rate_scales': {'lie': 0.78, 'fold': 0.85}},
+        'Smoother recline and knees drawn up matching Lying Down from Sitting',
+        {'base': 'bed-entry', 'rate_scale': 0.85, 'phase_rate_scales': {'down': 0.78, 'back': 0.85}},
     ),
     'bed_entry_deep': Engram(
         'bed_entry_deep', 'bed_entry', 'sensed', 'bed', 'lying_down_from_sitting',
@@ -146,7 +146,7 @@ CATALOG = {
         'bed_entry_poised', 'bed_entry', 'sensed', 'bed', 'lying_down_from_sitting',
         'Calibrated bed-entry rates and 0.32 m pull-in matching Lying Down from Sitting',
         {'base': 'bed-entry', 'rate_scale': 0.94,
-         'phase_rate_scales': {'lie': 0.90, 'fold': 0.94}, 'constants': {'pull-in': 0.32}},
+         'phase_rate_scales': {'down': 0.90, 'back': 0.94}, 'constants': {'pull-in': 0.32}},
     ),
     'crouch_down_paced': Engram(
         'crouch_down_paced', 'crouching_down', 'wire', 'crouch', 'crouching_down',

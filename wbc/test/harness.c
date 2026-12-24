@@ -481,10 +481,9 @@ API void wbh_sensed_laid(double *state)
   wbc_sensed_laid(state);
 }
 
-API double wbh_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double dt, double soles, double along,
-                           double half, double pitch, double speed, double over)
+API double wbh_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double dt, const double *senses)
 {
-  return wbc_sensed_step(b, state, cmd, dt, soles, along, half, pitch, speed, over);
+  return wbc_sensed_step(b, state, cmd, dt, senses);
 }
 
 API void wbh_brace_scaled(const wbc_brace_t *b, const double *M, const double *w_up, double *Ms)

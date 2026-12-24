@@ -38,6 +38,8 @@ moves, each against the tree before it.
   0.20-0.30 m a stroke in 11 variants of 12, by the hips' angle, the neck's and
   the pace. No stiffer neck or hips, slower or faster push did it on the soles
   (0.09 m at the most, 30 variants, each tried from one saved pose).
+- The bridges are a wave now, and the push yields where its feet do
+  ([wriggle](wriggle.md)).
 
 ## In the middle of the bed
 

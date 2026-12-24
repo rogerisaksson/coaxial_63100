@@ -4,20 +4,22 @@
 """
 
 
-def _part_rates(move_obj, phase_idx, cmd):
-    """Signed instantaneous slew rates (deg/s) for active non-HELD joints at `phase_idx`."""
+def _part_rates(move_obj, state, cmd):
+    """Signed instantaneous slew rates (deg/s) for active non-HELD joints at the phase and the near side of `state`."""
     import numpy as np
     from machine.moves import anatomy as an, sensed as py_sensed
     tb = getattr(move_obj, 'tables', None)
+    phase_idx, side = int(state[py_sensed.PHASE]), int(state[py_sensed.SIDE])
     if tb is None or not (0 <= phase_idx < len(tb.names)):
         return None
     x = cmd[py_sensed.JOINT]
-    how = tb.how[phase_idx, py_sensed.PART]
-    goal = an.aimed(how, tb.goal[phase_idx, py_sensed.PART], x)
-    rates = tb.rates[phase_idx, py_sensed.PART]
+    part = py_sensed.PART[side]
+    how = tb.how[phase_idx, part]
+    goal = an.aimed(how, tb.goal[phase_idx, part] * py_sensed.SIGN[side], x)
+    rates = tb.rates[phase_idx, part]
     active = (how == an.RATE) | (how == an.LEAST)
     diff = goal - x
-    return np.where(active & (np.abs(diff) > tb.numbers[-1]), np.sign(diff) * rates, 0.0)
+    return np.where(active & (np.abs(diff) > tb.numbers.tol), np.sign(diff) * rates, 0.0)
 
 
 def _taken_over(g, prev_slot, new_slot, start):
@@ -69,7 +71,6 @@ def _phased(new_slot, prev_state, prev_tb, new_tb):
 def handed(g, prev_slot, new_slot):
     """Perform bumpless C0 handover with phase preservation and genuine discontinuity telemetry."""
     import numpy as np
-    from machine.moves import sensed as py_sensed
     from machine.senses import edge
     start = np.asarray(prev_slot['cmd'], float).copy()
     prev_state = None if prev_slot.get('state') is None else np.asarray(prev_slot['state'], float).copy()
@@ -82,8 +83,8 @@ def handed(g, prev_slot, new_slot):
     track_err = float(np.max(np.abs(new_slot['cmd'] - np.degrees(g['sense'][edge.Q]))))
     rate_jump = 0.0
     if prev_state is not None and prev_tb is not None and new_tb is not None:
-        r0 = _part_rates(prev_slot['move'], int(prev_state[py_sensed.PHASE]), start)
-        r1 = _part_rates(new_slot['move'], int(new_slot['state'][py_sensed.PHASE]), start)
+        r0 = _part_rates(prev_slot['move'], prev_state, start)
+        r1 = _part_rates(new_slot['move'], new_slot['state'], start)
         if r0 is not None and r1 is not None:
             rate_jump = float(np.max(np.abs(r1 - r0)))
     return {
