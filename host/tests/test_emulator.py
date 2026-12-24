@@ -17,25 +17,24 @@ image, unless COAXIAL_EMULATOR is `required` (CI).
 import os
 import subprocess
 import sys
-import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import test_wire as wire
-from coaxial import EMULATED, Coaxial63100
+from coaxial import Coaxial63100
 from coaxial.devices import boot
 from coaxial.errors import RigError
 from coaxial.model.inverter import GATE_UVLO_V
 from coaxial.simulated.sto import PILOT_VOLTS
 from tools.dev.focus import pick, run_groups
 from tools.dev.job_limit import watchdog
-from tools.emu import protocol_emulator
 from tools.emu import world as worlds
 from tools.emu.emulator import (BOOT_ELF, ELF, FAITHFUL_MIPS, QUANTUM, Emulator,
                                 Limb, find_renode)
 from emulator_kit import one, run, stock_wbc
 from emulator_faults_kit import FAULTS
+from emulator_blank_kit import test_a_blank_node_takes_the_host_build
 
 AFE = worlds.AFE
 ANGLE = 'sysbus.spi4.angle'
@@ -302,28 +301,6 @@ def test_a_bus_off_the_nodes_rate_carries_nothing(report):
     report.check('a bus off the node\'s rate carries nothing: the open fails, the node garbles',
                  said != 'answered' and bool(garbles),
                  '%s; %s' % (said, garbles[0][-60:] if garbles else 'no garble logged'))
-
-
-def test_a_blank_node_takes_the_host_build(report):
-    """A node blank in its bootloader on a 10 Mbit limb, the core at the part's own speed:
-    open() finds nothing at the unit, loads this host's build through the bootloader at 247
-    over Modbus, and the application answers naming it - host and target on one build."""
-    url = 'emulator://?nodes=1&boot=1&mpu=1&mips=%d' % FAITHFUL_MIPS
-    path, image = boot.host_image() or (None, b'')
-    want = (len(image), zlib.crc32(image))
-    rig = Coaxial63100(port=url, unit=1, execution_mode=EMULATED, fallback=False)
-    try:
-        rig.open()
-        named = rig.board.boot.state()['image']
-        runs = rig.board.version_info is not None
-        said = 'the application names %s against %s' % (named, want)
-    except RigError as exc:
-        named, runs, said = None, False, '%s: %s' % (type(exc).__name__, exc)
-    finally:
-        rig.close()
-        protocol_emulator.release(url)
-    report.check('a blank node takes this host\'s build over Modbus, and runs it',
-                 rig.image_loaded == (path, True) and named == want and runs, said)
 
 
 def test_emulated_falls_back_where_none_runs(report):
