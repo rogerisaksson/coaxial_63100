@@ -7,12 +7,16 @@ preserves exact stock values at `figure.SCALE == 1.0` and scales with leg length
 """
 from math import radians
 
+from machine.body import figure
+
 
 def wrench_loop(st, s_l):
     """Whole-body wrench solver weights, damping and contact room merged into `[gait.loop]`."""
     return {
         'edge_m': 0.003 * s_l,
-        'yaw_m': 0.04 * s_l,
+        # a sole's yaw arm, the world's own (its bearing rim's polar radius), friction's margin `mu`'s: at half it
+        # the step held a walk's floor to 5 of the 28 N m its turns asked and the robot's trunk took the rest
+        'yaw_m': figure.sole_torsion_m(),
         'damp': 0.02,
         'grow_n': float(round(0.1 * st['weight'], -1)),
         'w_com': 1000.0,
