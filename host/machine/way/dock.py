@@ -273,9 +273,9 @@ def walked(at, cells):
 class _Laying:
     """Backwards-compatible wrapper delegating to `dock_laying.Laying` with `ARRIVALS`."""
 
-    def __new__(cls, things, floor, cells, far, outs, *, s_dock, run_in):
+    def __new__(cls, things, floor, cells, far, outs, *, s_dock, run_in, at=None):
         from machine.way.dock_laying import Laying
-        return Laying(things, floor, cells, far, outs, s_dock=s_dock, run_in=run_in, arrivals=ARRIVALS)
+        return Laying(things, floor, cells, far, outs, s_dock=s_dock, run_in=run_in, arrivals=ARRIVALS, at=at)
 
 
 def _reaches(box, far, most: float) -> bool:
@@ -349,7 +349,7 @@ def docked(at, things, floor, sc, box, standoff):
                     else s_dock + np.arange(0.0, max(0.0, carried) + voxels.CELL_M + se2.STOP_SPREAD_M, 0.25 * voxels.CELL_M))
     if not _reaches(box, far, float(outs.max())):
         return None
-    laying = _Laying(things, floor, cells, far, outs, s_dock=s_dock, run_in=run_in)
+    laying = _Laying(things, floor, cells, far, outs, s_dock=s_dock, run_in=run_in, at=at)
     best, reach = _reached(laying, _places(sc, box, things, across))
     reached = tuple((hn, r['edge']) for hn, r in reach.items())
     return None if best is None or best['key'][0] else dict(best, reach=reached)
@@ -358,7 +358,8 @@ def docked(at, things, floor, sc, box, standoff):
 def staged(laid, prev, yaw, things, floor, cells, dock):
     """The robot's dock `laid` with `d_stage` and `stage` moved in along its face's normal to the nearest
     free cell of `cells` where the robot's walk back and its turn onto the dock from its way's arrival
-    from `prev` (within `modal.LIST_RAD` either side) clear its things."""
+    from `prev` (within `modal.LIST_RAD` either side) clear its things; None where none does for a dock laid for the
+    robot's own arrival alone (`dock_laying.Laying.fitting`), else `laid` as it was."""
     import numpy as np
     from machine.way import route
     sc, box, standoff = dock
@@ -386,4 +387,4 @@ def staged(laid, prev, yaw, things, floor, cells, dock):
                    >= wayfinder.MARGIN + footprint.spread(d, w) for w, d in ways(hn + math.pi + a, hn))
                for a in (a_arr - modal.LIST_RAD, a_arr, a_arr + modal.LIST_RAD)):
             return dict(laid, d_stage=float(s), stage=(float(stage[0]), float(stage[1])))
-    return laid
+    return None if laid.get('own') else laid

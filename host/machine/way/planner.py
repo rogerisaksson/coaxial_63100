@@ -61,7 +61,7 @@ def _squeezed_where_shut(ask: dict[str, Any], cost, to, face, crowd, ditch):
 
 def answered(ask: dict[str, Any]):
     """An ask's answer: a dock's {laid, stops, curve, held}, `laid` (`dock.docked`) None alone where no
-    face fits the robot - a peek's at its standoff told here (`peek.standoff`); a plan's {stops, curve, held}; a
+    face fits the robot or its way's own arrival stages none (`dock.staged`) - a peek's at its standoff told here (`peek.standoff`); a plan's {stops, curve, held}; a
     watch's that where its way left is barred, else {}."""
     import numpy as np
     from machine.way import dock, peek, route
@@ -81,6 +81,8 @@ def answered(ask: dict[str, Any]):
         corners = route.way(ask['at'], to, cost)
         laid = dock.staged(laid, ([ask['at']] + corners)[-2], ask['yaw'], ask['things'], ask['floor'],
                            np.isinf(cost), ask['dock'])
+        if laid is None:
+            return {'laid': None}
         to = laid['stage']
     funnel = ((laid['edge'], laid['face'], laid['d_stage'], laid['lat_tol'], ask['dock'][0] == 'exit_door')
               if (laid and laid.get('d_stage') is not None) else None)

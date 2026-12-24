@@ -99,5 +99,27 @@ def test_a_chairs_back_in_pieces_tells_its_front(report):
                  off['none'] is None and all(v is not None and v < 1e-9 for k, v in off.items() if k != 'none'), off)
 
 
+def test_a_dock_is_laid_for_the_robots_own_arrival(report):
+    """A chair with a block moved in beside it: past where the robot's turns from every arrival clear, its dock is laid for
+    the arrival it comes by, on the stage its way's own arrival clears, and none where its way comes at it head on."""
+    from machine.way import dock, route
+    ident, at, seen = np.eye(3), (0.0, 0.11), []
+    chair = ('chair', (1.46, 0.235, 0.8), (0.29, 0.235, 0.21), ident, 3, 1.0, 0.0)
+    back = ('chair', (1.46, 0.72, 1.02), (0.29, 0.25, 0.02), ident, 5, 1.0, 0.0)
+    for cm in range(202, 180, -1):
+        things = [chair, back, ('wood', (0.01 * cm + 0.5, 0.375, 0.75), (0.5, 0.375, 0.75), ident, 4, 1.0, 0.0)]
+        laid = dock.docked(at, things, 0.0, 'sit_chair', chair, 0.10)
+        if laid is None:
+            break
+        cells = route.blocked(dock._dock_obstructions(things, 0.0, chair), 0.0)
+        side, ahead = (dock.staged(dict(laid), prev, 0.0, things, 0.0, cells, ('sit_chair', chair, 0.10))
+                       for prev in (at, tuple(np.subtract(laid['stage'], (0.0, 1.5)))))
+        seen.append((cm, laid['own'], side is not None, ahead is not None))
+    own = [s for s in seen if s[1]]
+    report.check('its dock laid for its own arrival where no stage clears every one, and none laid it head on there',
+                 not seen[0][1] and len(own) > 0 and all(side and not ahead for _cm, _own, side, ahead in own)
+                 and all(ahead for _cm, mine, _side, ahead in seen if not mine), '(cm, own, by its way, head on) %s' % seen[-3:])
+
+
 ROSTER = (test_a_disparity_is_placed_by_the_form_of_its_costs, test_a_steps_smear_lays_no_point,
-          test_a_chairs_back_in_pieces_tells_its_front)
+          test_a_chairs_back_in_pieces_tells_its_front, test_a_dock_is_laid_for_the_robots_own_arrival)
