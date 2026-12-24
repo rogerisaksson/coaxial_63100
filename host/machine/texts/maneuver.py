@@ -172,17 +172,17 @@ def _descended(ps):
             for p, then in zip(ps, itertools.chain(itertools.islice(ps, 1, None), [None]))]
 
 
-def _phases(name, seen=None, got=None):
+def _phases(name, seen=None, got=None, legs=False):
     """[(Phase, the joint program its first tick begins or None)] of stunt `name`, its furniture `seen` (its
     top, its near edge behind the robot's soles' middle, its
     middle aside, its turn, its depth, its width; None: its patch's own seat at its dock's standoff, no depth), its acts in
     order - those of the stunt it rises from played first, the robot's place and support theirs -, a phase a contact
     releases laid at the descent's start; an act's `:joint-program` on its first phase, the robot's boards' program from
-    that tick (`machine.process.joints`)."""
+    that tick (`machine.process.joints`). On its `legs` alone a rise asks no hands, as where the seat leaves them no room."""
     given, got = got, got if got is not None else dsp.read(dsp.SUITE)
     modes, body = manifest()
     no_palms, stool = _fitting(name, seen)
-    pop = max(seated.POPLITEAL, seen[0]) if seen is not None and no_palms else seated.POPLITEAL
+    pop = max(seated.POPLITEAL, seen[0]) if seen is not None and (no_palms or legs) else seated.POPLITEAL
     g, first = _played(name, got, seen[0] if seen else None, side(seen), pop)
     told = next((info[SEEN] for _step, info in g['_trace'] if isinstance(info, dict) and SEEN in info), None)
     at = {'seat': None if told is None else 1e-3 * told, **_standing(name, seen, stool, given, g['_events'][first:], body)}
@@ -271,8 +271,8 @@ def _program(p, at):
             **({} if strokes is None else {'strokes': strokes})}
 
 
-def _named(name, seen=None, got=None):
-    """([phase name], [Phase], [its joint program or None]) of stunt `name`, its furniture `seen`: its phases
+def _named(name, seen=None, got=None, legs=False):
+    """([phase name], [Phase], [its joint program or None]) of stunt `name`, its furniture `seen`, on its `legs` alone: its phases
     (`_phases`) named by their stage (PLAYED), a stage's run by what each does; a seat asking the robot's
     pelvis under its legs' floor (`_reach`) refused by name - the suite's bed patch at a 0.14 m floor mattress
     asked mode_axial_compression 4.10 where its legs reach 3.4 and it froze mid-descent at 0.505 m, every
@@ -280,7 +280,7 @@ def _named(name, seen=None, got=None):
     if seen is not None and seen[0] + ISCHIA < _reach():
         raise MachineError('%s: a seat %.2f m up asks the robot\'s pelvis %.3f m, under its legs %.3f '
                            '(the deep landing, the protocol\'s Test 3)' % (name, seen[0], seen[0] + ISCHIA, _reach()))
-    named, made = PLAYED[name][2], _phases(name, seen, got)
+    named, made = PLAYED[name][2], _phases(name, seen, got, legs)
     ps, bound = [p for p, _b in made], [b for _p, b in made]
     unnamed = sorted({p.stage for p in ps} - set(named))
     if unnamed:
@@ -388,17 +388,17 @@ def said(g, item, at=None, thing=None):
     nearest `at` (slot `thing` where given, `furniture.seen`); unseen, the robot looks till a sighting is its
     own (`registry.TAKEN` of HIT a look), else refused by name. The joint programs laid on `g['programs']`
     (`machine.process.joints`), the seat's top m on `g['seat']` (`melt.step`, inf outside stunts), the speed its
-    contact lets the robot meet it at and its top's tolerance on `g['impact']`, `g['level']` (`acts.met`, `field.seek`)."""
+    contact lets the robot meet it at and its top's tolerance on `g['impact']`, `g['level']` (`acts.met`, `field.seek`).
+    Crouched on its soles, its seat bearing nothing - pulled from under it -, it rises from a chair on its legs alone: told
+    its arms there it scooted off nothing and fell."""
     g['seat'] = g['impact'] = g['level'] = math.inf
     if item[0] not in PLAYED:
         return item
     floor, seen, sat_slot = _within_reach(g, item[0], PLAYED[item[0]][1] or item[0], at, thing)
     g['sat_thing'] = sat_slot if PLAYED[item[0]][1] is None and not floor else None
-    names, ps, bound = _named(item[0], seen, _suite() if g['suite'] is None else g['suite'])
-    programs_ = _bound(names, bound)
-    if item[0] == 'rise_chair' and 'y' in g and 'loads' in g and 'fr' in g and _off_its_seat(g):
-        programs_ = {k: v for k, v in programs_.items() if v.get('joints') != 'chair_dismount'}
-    g['programs'], g['seat'] = programs_, float(seen[0])
+    legs = item[0] == 'rise_chair' and 'y' in g and 'loads' in g and 'fr' in g and _off_its_seat(g)
+    names, ps, bound = _named(item[0], seen, _suite() if g['suite'] is None else g['suite'], legs)
+    g['programs'], g['seat'] = _bound(names, bound), float(seen[0])
     g['impact'], g['level'] = met(ps, seen)
     return _entry(item[0], _text(item[0], names, ps), g['texts'])
 
