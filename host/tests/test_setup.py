@@ -17,7 +17,8 @@ import sys
 import tempfile
 from contextlib import redirect_stdout
 
-from setup_current_kit import (test_a_module_that_does_not_import_is_named,
+from setup_current_kit import (test_a_build_s_compiler_is_laid_where_no_cube_cmake_is,
+                               test_a_module_that_does_not_import_is_named,
                                test_setup_lays_anew_a_module_that_does_not_import, test_the_bundles_look_at_their_pins,
                                test_the_look_says_what_is_behind, test_the_record_holds_what_setup_laid,
                                test_the_terminal_names_a_module_that_does_not_import)
@@ -232,6 +233,7 @@ ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_r
           test_the_engine_s_machine_holds_the_batons_and_no_more, test_the_engine_s_commands_are_told_as_they_failed,
           test_the_launcher_knows_a_machine_with_nothing_laid, test_the_record_holds_what_setup_laid,
           test_the_look_says_what_is_behind, test_the_bundles_look_at_their_pins,
+          test_a_build_s_compiler_is_laid_where_no_cube_cmake_is,
           test_a_module_that_does_not_import_is_named, test_the_terminal_names_a_module_that_does_not_import,
           test_setup_lays_anew_a_module_that_does_not_import,
           test_tasks_run_side_by_side_and_in_their_order, test_one_task_s_fault_is_its_own,

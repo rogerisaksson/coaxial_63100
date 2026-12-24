@@ -3,6 +3,7 @@ import importlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -126,6 +127,59 @@ def test_the_bundles_look_at_their_pins(report):
         laid = f.read()
     report.check("the pins' file and platforms are setup.ps1's own", "'%s'" % current.PINS.replace('/', '\\') in laid
                  and '$_.platform -in %s' % ', '.join("'%s'" % p for p in current.PLATFORMS) in laid)
+
+
+#: setup.ps1's own look at the pins on a machine in the folder `%s` whose editor carries no cube-cmake, none on PATH.
+LOOK = ("$Check = $true; $script:Todo = @(); $script:Optional = @(); $Root = '%s'; "
+        "foreach ($p in 'report', 'toolchain') { . (Join-Path '%s' \"setup\\$p.ps1\") }; Install-ProjectBundles")
+#: Arm's own compiler laid where setup lays it, a build configured with it, in the machine its environment names: whether
+#: a shell's PATH takes it, and what version of ST's bundle the build is read as.
+ARMS_OWN = """
+import os, pathlib, sys
+from tools.dev import shell
+from tools.setup import toolchain
+from tools.target import build_and_flash
+laid = os.path.join(toolchain.HOME, 'bin')
+build_and_flash.ROOT = pathlib.Path(sys.argv[1])
+cache = build_and_flash.ROOT / 'build' / 'Debug' / build_and_flash.CONFIGURED
+for folder in (laid, cache.parent):
+    os.makedirs(folder)
+cache.write_text('CMAKE_AR:FILEPATH=%s/arm-none-eabi-ar' % laid.replace(os.sep, '/'), encoding='utf-8')
+print(laid in [folder for folder, _what in shell._bundled()[0]], build_and_flash._compiler('Debug'))
+"""
+
+
+def test_a_build_s_compiler_is_laid_where_no_cube_cmake_is(report):
+    """An arm64 Windows, whose editor has no cube-cmake, another version of the compiler laid: `current.unbundled` and
+    setup.ps1's Install-ProjectBundles each name the pinned one, the only one a shell takes. A Linux on Arm's own
+    compiler: a shell finds it, and a build with it is no other version of ST's bundle."""
+    pin = {'name': 'gnu-tools-for-stm32', 'version': '14.3.1+st.2', 'platform': 'x86_64-windows'}
+    with tempfile.TemporaryDirectory() as top:
+        root, pins = os.path.join(top, 'stm32cube', 'bundles'), os.path.join(top, *current.PINS.split('/'))
+        for folder in (os.path.join(root, pin['name'], '15.3.1+st.1'), os.path.dirname(pins)):
+            os.makedirs(folder)
+        with open(pins, 'w', encoding='utf-8') as f:
+            json.dump({'resolved': [pin]}, f)
+        machine = dict(os.environ, LOCALAPPDATA=top, USERPROFILE=top, HOME=top, PYTHONPATH=HOST)
+        path = os.environ['PATH']
+        os.environ['PATH'] = top
+        try:
+            told = current.unbundled(pins, root), current.unbundled(pins, os.path.join(top, 'none laid'))
+        finally:
+            os.environ['PATH'] = path
+        own = subprocess.run([sys.executable, '-X', 'utf8', '-c', ARMS_OWN, top], cwd=HOST, env=machine,
+                             capture_output=True, text=True, check=False)
+        looked = subprocess.run(
+            ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', LOOK % (top, REPO)], capture_output=True,
+            text=True, check=False, env=dict(machine, PATH=os.path.join(os.environ['SystemRoot'], 'System32'))
+        ).stdout if os.name == 'nt' else ''
+    named = '%s %s' % (pin['name'], pin['version'])
+    report.check('the look names the pin where bundles are laid, none where none is', told == (
+        ['%s is not here, the version %s pins' % (named, current.PINS)] if os.name == 'nt' else [], []), told)
+    report.check("setup.ps1 names it missing, and what lays it", os.name != 'nt' or (
+        re.search(r'missing +project bundles +%s\n' % re.escape(named), looked) is not None), looked)
+    report.check("Arm's own: on a shell's PATH, and no version of ST's bundle", own.stdout.split() == ['True', 'None'],
+                 own.stdout + own.stderr[-300:])
 
 
 #: Packages that raise as they are imported: their names and what each runs.

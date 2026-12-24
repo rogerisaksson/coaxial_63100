@@ -302,7 +302,7 @@ function Install-Bundles {
 function Find-CubeCmake {
     <#
   cube-cmake, the editor extension's: it builds with the bundles the project pins. $null where the extension
-        carries none for this processor; cmake builds then.
+        carries none for this processor; cmake builds then, with the same.
 #>
     $ext = Get-ChildItem (Join-Path $env:USERPROFILE '.vscode\extensions') -Directory `
                          -Filter 'stmicroelectronics.stm32cube-ide-build-cmake-*' -ErrorAction SilentlyContinue |
@@ -316,11 +316,12 @@ function Find-CubeCmake {
 
 function Install-ProjectBundles {
     <#
-  The bundles at the versions the project pins (.settings/bundles-lock.store.json), which cube-cmake builds with
-        and warns of in every build where one is not here.
+  The bundles at the versions the project pins (.settings/bundles-lock.store.json): every build takes those
+        alone (tools/dev/shell.py chosen), cube-cmake's and, where the editor's extension carries none for this
+        processor, cmake's.
 #>
     $pins = Join-Path $Root '.settings\bundles-lock.store.json'
-    if (($null -eq (Find-CubeCmake)) -or -not (Test-Path $pins)) { return }
+    if (-not (Test-Path $pins)) { return }
     $lock = Get-Content $pins -Raw | ConvertFrom-Json
     $pinned = @($lock.resolved | Where-Object { $_.platform -in 'x86_64-windows', 'all' })
     $lacks = { @($pinned | Where-Object { -not (Test-Path (Join-Path $BundleRoot "$($_.name)\$($_.version)")) } |

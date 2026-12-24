@@ -34,7 +34,7 @@ NEEDS = ('numpy', 'rich', 'mujoco', 'scipy', 'yaml', 'serial', 'PIL', 'psutil', 
 #: no core is built, no core is.
 COMPILERS = ('gcc', 'clang', 'cc')
 #: The bundles' pins, the platforms of them a Windows build takes, and where ST's bundle manager lays them - as
-#: setup/toolchain.ps1's Install-ProjectBundles reads them; the program that builds with them.
+#: setup/toolchain.ps1's Install-ProjectBundles reads them; the editor's program that builds with them.
 PINS, PLATFORMS = '.settings/bundles-lock.store.json', ('x86_64-windows', 'all')
 BUNDLES, BUILDS_BY = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'stm32cube', 'bundles'), 'cube-cmake'
 #: What setup lays by, each input its files from the checkout's top: the lock and the recipe of the packages, the
@@ -144,8 +144,9 @@ def _unpinned(item, asked):
 
 def unbundled(pins=PINS, root=BUNDLES, builds=None):
     """The firmware toolchain's bundles the `pins` file pins and `root` holds no folder of, a line each - where a build
-    takes them (`builds`; unsaid: on Windows, with cube-cmake on PATH), as setup.ps1 looks at them."""
-    builds = os.name == 'nt' and shutil.which(BUILDS_BY) is not None if builds is None else builds
+    takes them (`builds`; unsaid: on Windows, with cube-cmake on PATH or a bundle laid - cmake builds with them on an
+    arm64 one, where the editor has no cube-cmake; winget's toolchain lays none), as setup.ps1 looks at them."""
+    builds = os.name == 'nt' and (shutil.which(BUILDS_BY) is not None or os.path.isdir(root)) if builds is None else builds
     if not builds:
         return []
     try:

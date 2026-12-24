@@ -36,8 +36,10 @@ BUNDLES = {'gnu-tools-for-stm32': CROSS, 'cmake': 'cmake', 'ninja': 'ninja',
            'programmer': 'STM32_Programmer_CLI', 'gnu-gdb-for-stm32': 'arm-none-eabi-gdb'}
 #: Where Homebrew puts its programs on macOS, an ARM Mac's and an Intel one's: on a new one's PATH by its own line alone.
 HOMEBREW = ('/opt/homebrew/bin', '/usr/local/bin')
-#: Where FreeBSD's port keeps the firmware's compiler: a folder of its own a release, on no shell's PATH.
-PORTED = '/usr/local/gcc-arm-embedded-*/bin'
+#: Where setup lays Arm's own compiler (tools/setup/toolchain.py): no bundle of ST's, so none of its pins' (`pinned`).
+ARMS = os.path.join(LOCAL, 'arm-none-eabi')
+#: Where a compiler of the firmware's stands on no shell's PATH, a folder a release: FreeBSD's port's, Arm's own.
+PORTED = ('/usr/local/gcc-arm-embedded-*/bin', os.path.join(ARMS, '*', 'bin'))
 #: The build helpers a cube-cmake leaves running, and the java a headless CubeMX parks.
 HELPERS, PARKED = ('cube', 'cube-cmsis-scanner'), ('java',)
 #: Said where all the terminal runs on is here as setup laid it last (`laid`), else unsaid: system_terminal.* opens
@@ -92,8 +94,8 @@ def extension(prefix, *inner):
 
 
 def ported():
-    """The folder FreeBSD's port keeps the firmware's compiler in, the newest release's; None where there is none."""
-    return max(glob.glob(PORTED), default=None)
+    """The folder of a compiler of the firmware's off every PATH (PORTED), the newest release's; None where none is."""
+    return max((folder for places in PORTED for folder in glob.glob(places)), default=None)
 
 
 def holding(program, folders):
