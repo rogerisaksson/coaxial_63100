@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""What bears the robot off its soles in C (`tools.cores.borne`, wbc_borne.c) beside its python (`borne.read`, the robot's seat's
-cone `emancipation.seated`): at every pass of its law lying into a bed from its end and walking, on the
-robot's arrays, its support, palms and every contact bit for bit - each push turned to the world, its room,
-its Jacobian and drift MuJoCo's own, the robot's seat's corners -, a read's time beside its python's."""
+"""What bears the robot off its soles in C beside its python, and its soles as looks at its floor.
+
+`tools.cores.borne` (wbc_borne.c) and `borne.read`, the robot's seat's cone `emancipation.seated`: at every pass of its
+law lying into a bed from its end and walking, on the robot's arrays, its support, palms and every contact bit for bit -
+each push turned to the world, its room, its Jacobian and drift MuJoCo's own, the robot's seat's corners -, a read's
+time beside its python's. The floor its pelvis's filter holds its height to: `floor_held_kit`."""
 import os
 import sys
 import time
@@ -12,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
 
 from tools.dev.focus import chosen
+from floor_held_kit import test_a_bearing_sole_stands_on_the_robots_floor
 from gynoid_kit import Report
 
 #: The robot's lie into a bed from its end and the robot's rise off it, s; the robot's walk's passes; its lie onto the
@@ -298,7 +301,8 @@ def test_the_robots_bearing_points_in_c_as_in_python(report, c):
 
 ROSTER = (test_what_bears_the_robot_in_c_as_in_python, test_the_robots_supports_in_c_as_in_python,
           test_the_robots_lean_in_c_as_in_python, test_the_robots_hull_in_c_as_in_python,
-          test_the_robots_weighing_in_c_as_in_python, test_the_robots_bearing_points_in_c_as_in_python)
+          test_the_robots_weighing_in_c_as_in_python, test_the_robots_bearing_points_in_c_as_in_python,
+          test_a_bearing_sole_stands_on_the_robots_floor)
 
 
 def main(argv=None):

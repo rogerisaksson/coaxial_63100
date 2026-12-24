@@ -218,8 +218,10 @@ def test_the_field_seeks_a_seat_not_found(report):
 
 def test_the_invariant_ekf_drifts_less(report):
     """The robot's walk (`tools/sim/drifted.py`): the right-invariant EKF's drift along the floor and in
-    height and its velocity's error each under the robot's estimate's."""
+    height and its velocity's error each under the robot's estimate's; its height within a sole's give of the world's
+    (`inekf.stood`) - its soles' sinking taken for its own rise, 45 mm."""
     import math
+    from machine.senses import inekf
     from tools.sim import drifted
     line = drifted.one('play_walk')
     e, i = line['estimate'], line['inekf']
@@ -227,6 +229,8 @@ def test_the_invariant_ekf_drifts_less(report):
         line['went'], i['floor'], e['floor'], i['height'], e['height'], i['speed'], e['speed']),
         i['floor'] < e['floor'] and math.hypot(i['floor'], i['height']) < math.hypot(e['floor'], e['height'])
         and i['speed'] < e['speed'], '')
+    report.check('its height after %.2f m within a sole\'s give' % line['went'], abs(i['height']) <= inekf.GIVE_M,
+                 '%+.1f mm, %.1f' % (1e3 * i['height'], 1e3 * inekf.GIVE_M))
 
 
 def test_the_kernel_reads_whole(report):

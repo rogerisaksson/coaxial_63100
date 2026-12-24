@@ -26,7 +26,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import libm
-from machine.body import drives, figure, mechatronics
+from machine.body import drives, figure, mechatronics, peripherals
 from machine.law import se2
 from machine.senses import edge
 from machine.texts import kernel
@@ -38,7 +38,10 @@ _INV = mechatronics.library()['inverters'][mechatronics.robot()['stacks']['knee'
 GYRO, ACCEL = _EKF['inertial-noise']['gyro-radps-sqrt-hz'], _EKF['inertial-noise']['accel-mps2-sqrt-hz']
 ENCODER_COUNTS = int(_INV['encoder_counts'])
 GRAIN, REACH = math.tau / (ENCODER_COUNTS * drives.RATIO), round(figure.standing(), 2)
-CONTACTS, N = 3, 18
+CONTACTS, N, SOLES = 3, 18, 2
+#: How far a sole gives under the robot, m: its spec's width of give (`mjcf.SOLE_WIDTH_M`) - what the point under its
+#: centre of pressure stands off its floor by (`stood`).
+GIVE_M = float(peripherals.world()['sole_width_m'])
 CORE = np.array([edge.SKIN.index('pelvis'), edge.SKIN.index('torso')])
 #: How fast a bearing sole's point rolls along it at most, m/s: its length (`figure.SOLE_HALF` twice) once a stride of
 #: the robot's walk (`se2.WALK_HZ`) - its drift's walk a pass (`stepped`).
@@ -77,7 +80,7 @@ def laid(where, turn=(1.0, 0.0, 0.0, 0.0)):
     imu = np.zeros(IMU.stop - IMU.start)
     return {'R': R, 'v': np.zeros(3), 'p': np.array(where, float), 'd': np.zeros((CONTACTS, 3)),
             'P': np.eye(N) * 1e-6, 'on': np.zeros(CONTACTS), 'imu': imu, 'gyro': imu[IMU_GYRO], 'accel': imu[IMU_ACCEL],
-            'drift': np.zeros((4, 4)),
+            'drift': np.zeros((4, 4)), 'floor': np.zeros(2),
             'span': np.zeros(())}
 
 
@@ -218,8 +221,31 @@ def step(f, y, soles, anchors, shares, dt):
         cov[idx, :] *= 1.0 - anew
         cov[:, idx] *= 1.0 - anew
         cov[idx, idx] += anew * (cov[6:9, 6:9] + np.eye(3) * libm.sq(GRAIN * REACH))
+    stood(f, anchors, shares, bear)
     f['P'], f['on'] = cov, (np.asarray(shares) >= observer.RELEASE).astype(float)
     return f
+
+
+def stood(f, anchors, shares, bear):
+    """Each sole that `bear`s, a look at the robot's floor: the point under its centre of pressure (`anchors`) stands on
+    the floor the robot's last ones stood on (`f['floor']`, its height and 1 once one stood on it) within a sole's give
+    (GIVE_M), weighed against its height's drift since (`f['drift']`, as `seen` weighs a look's) and gated as a contact
+    is (GATE); its whole frame raised to it. A sole's point sinks in the strike and is let go before it rises: taken for
+    still alone, the robot rose 45 mm in 14 s of walking. The sole that bears most, off that floor, stands on another,
+    the floor's height from then on: one being let go tells its point 45-107 mm off."""
+    floor, drift = f['floor'], f['drift']
+    for k in range(SOLES):
+        y = f['p'][1] + f['R'][1] @ anchors[k]
+        spread, miss = drift[2, 2] + GIVE_M * GIVE_M, floor[0] - y
+        same = bear[k] * (floor[1] > 0.5) * (miss * miss <= GATE * spread)
+        gain = same * drift[2, 2] / spread
+        f['p'][1] += gain * miss
+        f['d'][:, 1] += gain * miss
+        left = drift[2, :] * (1.0 - gain)
+        drift[2, :], drift[:, 2] = left, left
+        another = bear[k] * (shares[k] >= shares[SOLES - 1 - k]) * (1.0 - same)
+        floor[0] += another * (y - floor[0])
+        floor[1] += another * (1.0 - floor[1])
 
 
 def seen(f, fix, info, eye):
@@ -242,4 +268,5 @@ def seen(f, fix, info, eye):
     f['p'][...] = e + turn @ (f['p'] - e) + step[1:]
     f['d'][...] = e + (f['d'] - e) @ turn.T + step[1:]
     f['drift'][...] = held * 0.5 * (told + told.T) + (1.0 - held) * drift
+    f['floor'][0] += step[2]
     return held

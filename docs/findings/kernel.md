@@ -339,11 +339,21 @@ estimate / EKF):
 
 | scene | went | floor drift | height drift | speed p90 |
 | --- | --- | --- | --- | --- |
-| walk | 7.16 | 0.060 / 0.039 | +0.041 / +0.004 | 0.026 / 0.006 |
-| turns | 3.81 | 0.038 / 0.021 | +0.049 / +0.022 | 0.025 / 0.006 |
-| moves | 3.88 | 0.037 / 0.019 | +0.080 / +0.043 | 0.028 / 0.007 |
-| strafes | 0.19 | 0.010 / 0.003 | +0.039 / +0.026 | 0.013 / 0.006 |
+| walk | 11.15 | 0.151 / 0.017 | +0.059 / 0.000 | 0.049 / 0.015 |
+| turns | 3.92 | 0.025 / 0.012 | +0.042 / 0.000 | 0.023 / 0.008 |
+| moves | 3.97 | 0.044 / 0.003 | +0.073 / 0.000 | 0.029 / 0.011 |
+| strafes | 0.19 | 0.005 / 0.002 | +0.032 / 0.000 | 0.014 / 0.006 |
 
+- Each bearing sole is a look at the floor the last one stood on, within the
+  sole's give of 5 mm (`inekf.stood`), weighed against the height's own drift.
+  On its contacts' stillness alone the EKF rose 22-45 mm over these scenes: a
+  sole's point sinks in the strike, 0.85 of the weight on it by then, and is let
+  go before it rises. Told the points' true travel, the drift was gone (0.8 mm);
+  a give proportional to the felt load, a first-order one, and a share ramped in
+  over 160 ms left -25 to +123 mm. The same for a give of 2 to 20 mm.
+- A sole being let go tells its point 45-107 mm off at a share of 0.07-0.14:
+  another floor is taken from the sole that bears most alone; from either, the
+  floor walked 10 mm in 14 s.
 - The EKF's sole points walked as the slip gate's 0.08 m/s: the EKF took the
   robot's IMU over the soles, 1.02 m off in 13.5 m. Gated on 0.24 mm a pass,
   every contact a slide: 1.41 m. The IMU read at the pass's end, not the mean:
