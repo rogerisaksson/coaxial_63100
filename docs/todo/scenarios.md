@@ -124,3 +124,12 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
     the ask nearer than half the crouch's ([support](../findings/support.md)).
     DOD: sat, the ask's legs within 1 deg of the robot's, held by
     test_postures; no scene lost.
+14. **A sole's yaw as the world gives it** (`fix/sole-yaw-arm`): the whole-body
+    step bounds a standing sole's yaw moment by an arm of 0.04 m where the world
+    is built with 0.08 (`figure.sole_torsion_m`), and the trunk takes the rest of
+    a walk's turns. At 0.08 the trunk swings -4.2 to +4.2 deg over a straight walk
+    where -10.1 to +8.0, its ends' sum +0.1 at the mean of 41 starts where -2.2.
+    Left: the C step off its twin on two soles by 7.4e-3 rad/s^2 (test_wbc_core
+    asks 5e-3, 7.1e-4 at 0.04); the door's line 4.5 cm off at the median of 36
+    exits, 3.4 at 0.04; the footprint's table laid anew. DOD: those held, every
+    motion's suite green on x86 and arm64.

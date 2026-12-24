@@ -128,36 +128,50 @@ def test_humanoid_fusta_playback_wasd_moves_robot(report):
         physics.ROOM, physics.CAMERA, physics.SIGHT = prev
 
 
+#: The starts a straight walk is judged over, the robot's lay turned so much, rad: one start is one draw of its stride.
+STARTS_RAD = (-2e-4, -1e-4, 0.0, 1e-4, 2e-4)
+
+
+def _straight(wobble):
+    """(the shoulders' fastest swing, deg/s, the torso's yaw off the heading at its least and its most from 3 s on, deg,
+    when it fell) of 7 s of straight walk from a lay turned `wobble` rad."""
+    from machine.law import se2
+    from machine.process import worker
+    from tools.sim.engram_scenes import apply_wobble
+    s = worker.session()
+    apply_wobble(s['g']['world'], wobble)
+    g, m, d = s['g'], s['g']['world'].model, s['g']['world'].data
+    arms, torso = [int(m.jnt_dofadr[m.joint(jn).id]) for jn in ('left_shoulder', 'right_shoulder')], m.body('torso').id
+    for _ in range(round(0.8 / worker.DT)):
+        worker.stepped(s)
+    worker.apply(s, {'twist': (se2.WALK_SPEED, 0.0, 0.0)})
+    fast, lo, hi = 0.0, math.inf, -math.inf
+    for k in range(round(7.0 / worker.DT)):
+        worker.stepped(s)
+        fast = max(fast, *(abs(math.degrees(float(d.qvel[a]))) for a in arms))
+        if k >= round(3.0 / worker.DT):
+            tm = d.xmat[torso].reshape(3, 3)
+            yaw = math.degrees(se2.wrap_angle(math.atan2(tm[0, 2], tm[2, 2]) - float(g['heading'])))
+            lo, hi = min(lo, yaw), max(hi, yaw)
+    return fast, lo, hi, s['fallen_at']
+
+
 def test_walk_and_spin_transitions_stay_smooth(report):
-    """Straight forward walk keeps shoulder rate bounded and torso yaw symmetric, and spin-to-walk avoids false
-    `_w_back` waist twists."""
+    """Straight forward walk keeps shoulder rate bounded and torso yaw symmetric - its least and its most summed, the
+    mean of STARTS_RAD's walks: over 41 starts the sum is -2.2 deg at the mean and past 4 from 4 of them, by where the
+    walk's first full stride falls -, and spin-to-walk avoids false `_w_back` waist twists."""
     from machine.law import se2
     from machine.process import worker
     from machine.world import physics
     prev_room, prev_sight = physics.ROOM, physics.SIGHT
     physics.ROOM, physics.SIGHT = 0.0, 0.0
     try:
-        s = worker.session()
-        g, m, d = s['g'], s['g']['world'].model, s['g']['world'].data
-        jads = {jn: int(m.jnt_dofadr[m.joint(jn).id]) for jn in ('left_shoulder', 'right_shoulder', 'waist')}
-        for _ in range(round(0.8 / worker.DT)):
-            worker.stepped(s)
-        worker.apply(s, {'twist': (se2.WALK_SPEED, 0.0, 0.0)})
-        pk_ls = pk_rs = 0.0
-        ty_lo, ty_hi = math.inf, -math.inf
-        torso_id = m.body('torso').id
-        for k in range(round(7.0 / worker.DT)):
-            worker.stepped(s)
-            pk_ls = max(pk_ls, abs(math.degrees(float(d.qvel[jads['left_shoulder']]))))
-            pk_rs = max(pk_rs, abs(math.degrees(float(d.qvel[jads['right_shoulder']]))))
-            if k >= round(3.0 / worker.DT):
-                tm = d.xmat[torso_id].reshape(3, 3)
-                ty = math.degrees(se2.wrap_angle(math.atan2(tm[0, 2], tm[2, 2]) - float(g['heading'])))
-                ty_lo, ty_hi = min(ty_lo, ty), max(ty_hi, ty)
-        walk_ok = (s['fallen_at'] is None and max(pk_ls, pk_rs) < 200.0 and abs(ty_lo + ty_hi) < 4.0)
+        walks = [_straight(w) for w in STARTS_RAD]
+        skew = sum(lo + hi for _f, lo, hi, _fell in walks) / len(walks)
         report.check('straight walk keeps shoulder rate under 200 deg/s and steady torso yaw symmetric',
-                     walk_ok, 'pk=(%.1f, %.1f) deg/s ty_ss=[%.1f, %.1f] deg fell=%s'
-                     % (pk_ls, pk_rs, ty_lo, ty_hi, s['fallen_at']))
+                     max(w[0] for w in walks) < 200.0 and abs(skew) < 4.0 and all(w[3] is None for w in walks),
+                     'summed %+.1f deg at the mean of %d starts; each its shoulders\' deg/s, its yaw\'s ends, its fall: %s'
+                     % (skew, len(walks), ' '.join('%.0f [%.1f, %.1f] %s' % w for w in walks)))
 
         s2 = worker.session()
         g2, m2, d2 = s2['g'], s2['g']['world'].model, s2['g']['world'].data
