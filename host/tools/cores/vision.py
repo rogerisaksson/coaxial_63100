@@ -15,9 +15,9 @@ VISION_GRID_C = os.path.join(_DIR, 'vision_grid.c')
 VISION_SGM_C = os.path.join(_DIR, 'vision_sgm.c')
 VISION_VOXEL_C = os.path.join(_DIR, 'vision_voxel.c')
 VISION_SQUINT_C, VISION_TOPS_C = os.path.join(_DIR, 'vision_squint.c'), os.path.join(_DIR, 'vision_tops.c')
-VISION_COVERS_C = os.path.join(_DIR, 'vision_covers.c')
+VISION_COVERS_C, VISION_PLANE_C = os.path.join(_DIR, 'vision_covers.c'), os.path.join(_DIR, 'vision_plane.c')
 VISION_SOURCES = [VISION_C, VISION_EPI_C, VISION_GRID_C, VISION_SGM_C, VISION_VOXEL_C, VISION_SQUINT_C, VISION_TOPS_C,
-                  VISION_COVERS_C]
+                  VISION_COVERS_C, VISION_PLANE_C]
 VISION_FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
                 '-fvect-cost-model=dynamic') + build.native()
 MAX_THREADS = 8

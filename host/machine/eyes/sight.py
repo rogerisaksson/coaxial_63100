@@ -20,7 +20,8 @@ import weakref
 from machine import libm, libm_bound
 from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, EY, numpy_once
 from machine.eyes.voxels import CELL_M, X_M, Z_M
-from machine.eyes import epipolar, gimbal, grids, ground, instances, noise, opengl, sight_looks as _looks, squint, voxels
+from machine.eyes import (epipolar, gimbal, grids, ground, instances, noise, opengl, sight_looks as _looks, squint,
+                          surfaces, voxels)
 from machine.eyes.grids import coded, convex, joined_by, rim as _rim
 
 #: A look's points every EVERY'th pixel each way: at 640 x 480 the robot's map's 19 200 points a look as at
@@ -138,9 +139,10 @@ class Eyes:
         """A look's frame (seen, disparity, kept) at the robot's servos' gaze `gz`: both eyes' pictures laid by
         their turns and places as its calibration told it them - each gimbal where its pushrods' play leaves it by
         how it turned them (`held`: its own, each command's, `gaze.held`; else played from the last look's) -, its
-        right eye's as its pictures told it past it (`squint.Squint`), and matched (`epipolar.matched`), told on by
-        the look; at its `head` {pos, quat} as its estimate has it - on the CPU too: CI's runner (Mesa's frames)
-        told no chair from the renderer's own depth (`shot`), 4.13 m off, and one from its match."""
+        right eye's as its pictures told it past it (`squint.Squint`), and matched (`epipolar.matched`), a step's
+        smear let go (`surfaces.kept`), told on by the look; at its `head` {pos, quat} as its estimate has it - on
+        the CPU too: CI's runner (Mesa's frames) told no chair from the renderer's own depth (`shot`), 4.13 m off,
+        and one from its match."""
         seen, start = self.see(world), None
         self.held = dict(held) if held is not None else {
             s: gimbal.played(self.held[s], gimbal.angles(s, gz, True), s, True) for s in ('left', 'right')}
@@ -152,7 +154,8 @@ class Eyes:
             if not again:
                 break
         self.laid = laid
-        return Seen(left, right, *eye_pose(head, laid.planes, lc), lay=(laid.beta, laid.fv, laid.baseline_m)), disp, kept
+        return (Seen(left, right, *eye_pose(head, laid.planes, lc), lay=(laid.beta, laid.fv, laid.baseline_m)), disp,
+                surfaces.kept(disp, kept, EVERY))
 
     def shot(self, world, head):
         """A look's frame (seen, disparity, kept) as the robot's fake camera gives it (`machine.eyes.camera`): the

@@ -58,6 +58,15 @@ double vs_voxel_noise(const double *restrict xyz, int32_t n_pts, const double *r
                       int32_t ny, int32_t nz, double ox, double floor_m, double oz, double voxel,
                       const uint8_t *restrict top, int32_t hits_min, double mad, int32_t *restrict count_buf,
                       double *restrict sum_buf, double *restrict z_buf);
+/* numpy's median of `v` (n > 0 of them), `v` left in another order: its middle, the mean of its two middles where n is
+   even. */
+double vs_noise_median(double *v, int32_t n);
+/* Of a look's `kept` pixels into `out`, those on every `shape[4]`th row and column whose disparities round them lie on
+   no one surface let go: their scatter about their own best plane, `shape[2]` rows and `shape[3]` columns round, past
+   `told[1]` times all theirs' median. `shape` begins with the picture's height and width; `told[0]` the whole numbers a
+   pixel of disparity is summed as, `grains` room for them, a picture, `room` for two. */
+void vs_plane_kept(const uint8_t *restrict kept, const double *restrict disp, const int32_t *restrict shape,
+                   const double *restrict told, int32_t *restrict grains, double *restrict room, uint8_t *restrict out);
 int32_t vs_voxel_met(const uint8_t *restrict on, int32_t nx, int32_t ny, int32_t nz, const int32_t *restrict offs,
                      int32_t n_off, const double *restrict moments, const double *restrict noise, double ox, double oy,
                      double oz, double voxel, double meets, int32_t *restrict pos_of, int32_t *restrict at,

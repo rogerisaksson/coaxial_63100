@@ -56,6 +56,7 @@ ROWS = {
     'host/tools/cores/vision_covers.c': {'8.14': 17},
     'host/tools/cores/vision_epi.c': {'8.14': 29, '11.5': 3},
     'host/tools/cores/vision_grid.c': {'8.14': 69},
+    'host/tools/cores/vision_plane.c': {'8.14': 7},
     'host/tools/cores/vision_sgm.c': {'8.14': 15},
     'host/tools/cores/vision_squint.c': {'8.14': 34},
     'host/tools/cores/vision_tops.c': {'8.14': 30},

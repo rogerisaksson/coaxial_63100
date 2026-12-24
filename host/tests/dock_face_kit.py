@@ -3,6 +3,8 @@ import math
 
 import numpy as np
 
+from machine import sown
+
 #: The drawn pictures' seed, and the samples a pixel of their texture is laid at.
 SEED, FINE = 63103, 8
 #: The disparity a drawn wall runs through, px, across the picture: every fraction of a pixel many times over.
@@ -46,4 +48,36 @@ def test_a_disparity_is_placed_by_the_form_of_its_costs(report):
                  '%d of %d apart' % (int((disp != twin)[kept & twin_kept].sum()), int(kept.sum())))
 
 
-ROSTER = (test_a_disparity_is_placed_by_the_form_of_its_costs,)
+def test_a_steps_smear_lays_no_point(report):
+    """A wall a pixel and more before another, its edge smeared into a ramp as a window smears it, beside a wall aslant:
+    no neighbour's step tells the ramp, its points are of no one surface, and all but a few of both walls' are; the same
+    points in C as in numpy, scatter and all, on pictures drawn at random."""
+    from machine.eyes import stereo, surfaces, voxels
+    from tools.cores import vision_plane
+    rng = np.random.default_rng(SEED)
+    H, W = stereo.H, stereo.W
+    x = np.arange(W, dtype=float)
+    half = 0.5 * stereo.WINDOW
+    ramp = np.clip((x - 0.5 * W + half) / (2.0 * half), 0.0, 1.0)
+    disp = (13.0 - 1.3 * ramp + 0.05 * np.maximum(x - 0.75 * W, 0.0))[None, :].repeat(H, axis=0) + rng.normal(0.0, 0.04, (H, W))
+    kept = rng.random((H, W)) < 0.9
+    rows, cols = (at * 4 for at in np.nonzero(kept[::4, ::4]))
+    one = surfaces.kept(disp, kept, 4)[rows, cols]
+    on_ramp, off_it = np.abs(cols - 0.5 * W) <= half, np.abs(cols - 0.5 * W) > half + surfaces.REACH[1]
+    step = float(np.abs(np.diff(ramp)).max()) * 1.3
+    report.check("a step's smear lays no point, its walls theirs, one aslant too, where no neighbour tells it",
+                 step < stereo._EDGE_PX and not one[on_ramp].any() and one[off_it].mean() > 0.97,
+                 'of %d on the ramp %d laid, of the walls %.1f %%; the ramp %.2f px a pixel' % (
+                     int(on_ramp.sum()), int(one[on_ramp].sum()), 100.0 * one[off_it].mean(), step))
+    apart = told = 0
+    for _ in range(4):
+        drawn = np.clip(20.0 + rng.normal(0.0, 0.03) * x + rng.normal(0.0, 0.2, (H, W)), 0.0, stereo.DISPARITIES - 1.0)
+        drawn[rng.integers(0, H - 90):, rng.integers(0, W - 90):] -= sown.uniform(rng, 0.5, 6.0)
+        held = rng.random((H, W)) < sown.uniform(rng, 0.05, 0.95)
+        got = vision_plane.kept(held, drawn, surfaces.REACH + (4,), surfaces.GRAIN, voxels.SIGMA)
+        twin = surfaces.kept_twin(drawn, held, 4)
+        apart, told = apart + (twin.size if got is None else int((got != twin).sum())), told + int((held & ~twin).sum())
+    report.check('the points of one surface kept in C as in numpy', apart == 0 and told > 0, '%d apart, %d let go' % (apart, told))
+
+
+ROSTER = (test_a_disparity_is_placed_by_the_form_of_its_costs, test_a_steps_smear_lays_no_point)

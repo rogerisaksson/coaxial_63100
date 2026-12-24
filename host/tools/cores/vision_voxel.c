@@ -309,8 +309,7 @@ static double vs_noise_kth(double *v, int32_t n, int32_t k)
   return v[k];
 }
 
-/* numpy's median of `v` (n > 0 of them): its middle, the mean of its two middles where n is even. */
-static double vs_noise_median(double *v, int32_t n)
+double vs_noise_median(double *v, int32_t n)
 {
   const int32_t k = n / 2;
   const double  hi = vs_noise_kth(v, n, k);
