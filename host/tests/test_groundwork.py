@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-from ground_kit import LANDMARKS, MOVES, TOUCH, laid, part, skin
+from ground_kit import LANDMARKS, MOVES, TOUCH, at_rest, laid, part, skin
 
 #: The groundwork texts, lisp/humanoid/kernel/.
 TEXTS = ('floor_groundwork_core.lisp', 'ground_rolling_and_transitions.lisp', 'floor_lifecycle_patches.lisp')
@@ -268,7 +268,7 @@ def test_the_postures_on_the_robots_figure(report):
     axial column that sets the robot's centre over them."""
     from machine.body import drives
     from machine.texts import kernel
-    from machine.body.term_rows import ABSENT, TERMS
+    from machine.body.term_rows import TERMS
     got = kernel.read()
     atlas = got['groundwork-1jet-posture-atlas']['postures']
     roll = kernel.node('xform-continuous-ground-roll', 'body-roll')
@@ -276,12 +276,12 @@ def test_the_postures_on_the_robots_figure(report):
     told = [(name, n, rad) for name, p in atlas.items() for n, rad in p['origin-q0'].items()]
     told += [('roll', 'glenohumeral', roll['ipsilateral-limb-clearance']['glenohumeral-flexion-rad'])]
     unknown = [n for _p, n, _r in told if n not in MOVES]
-    lacks = sorted({'%s %s %.2f' % (p, n, r) for p, n, r in told if n in MOVES and MOVES[n] in ABSENT})
+    lacks = sorted({'%s %s %.2f' % (p, n, r) for p, n, r in told if n in MOVES and at_rest(n)})
     stops = {m: (-math.inf if t[2] is None else t[2], math.inf if t[3] is None else t[3]) for m, t in TERMS.items()}
     out = sorted({'%s %s %.0f deg' % (p, n, math.degrees(r)) for p, n, r in told if n in MOVES and MOVES[n] in TERMS
                   and not stops[MOVES[n]][0] <= math.degrees(r) <= stops[MOVES[n]][1]})
     turn = math.degrees(bridge['lead-hip-internal-rot-rad'])
-    report.check('every joint the robot\'s own or one it lacks: %s; past its stops: %s; the 90/90 bridge turns a hip %.0f deg, '
+    report.check('every joint the robot\'s own or one left at rest: %s; past its stops: %s; the 90/90 bridge turns a hip %.0f deg, '
                  'its own %g' % ('; '.join(lacks), '; '.join(out) or 'none', turn, drives.TRAVEL['hip_yaw'][1]),
                  not unknown, str(unknown))
     rests, by_name = [], {}

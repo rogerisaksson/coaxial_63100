@@ -65,6 +65,7 @@ typedef struct
   double        moment[WBC_STEP_U];
   double        room[2];
   double        arms[WBC_STEP_D];
+  double        stilled[WBC_STEP_D]; /**< 1 an upper drive held where it is asked (machine.stack.wrench.STILLED) */
   double        yaw_m;
   double        damp2;
   double        w_com;

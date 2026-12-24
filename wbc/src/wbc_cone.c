@@ -37,7 +37,7 @@ static double clip(double x, double lo, double hi)
 
 /** x with each standing sole's wrench inside its bounds - pressing, in its round friction cone,
     its centre of pressure in its room, toward its ball or heel as `edge` has it - into at;
-    which parts moved into moved. */
+    which parts moved into moved, one along the floor moving its pair (machine.stack.clipped.bounded). */
 void wbc_cone_bounded(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask,
                       const double stance[2], const double x[NU], double at[NU], double moved[NU])
 { /* measured(FN_AOS): a link's frame is one value (R, p): as a structure of arrays its centre's loop took 48.6 ns for 26.4, its points' 62.6 for 66.1 (30 links, gcc -O3) */
@@ -82,6 +82,13 @@ void wbc_cone_bounded(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_
   for (int c = 0; c < NU; c++)
   {
     moved[c] = (fabs(at[c] - x[c]) > 1e-9) ? 1.0 : 0.0;
+  }
+  for (int c = 0; c < 12; c += 3)
+  {
+    const double pair = (moved[c] > moved[c + 2]) ? moved[c] : moved[c + 2];
+
+    moved[c] = pair;
+    moved[c + 2] = pair;
   }
 }
 

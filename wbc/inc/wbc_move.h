@@ -29,10 +29,11 @@ double wbc_anatomy_driven(double how, double goal, double rate, double x, double
     its error, within [`lo`, `hi`]. */
 double wbc_anatomy_held(double x, double gain, double pitch, double trunk, double dt, double lo, double hi);
 
-/** The bed exit's phases, the parts it moves (hips, knees, ankles, shoulders, elbows, spine) and their joints. */
+/** The bed exit's phases, the parts it moves (hips, knees, ankles, shoulders, elbows, the shoulders' rolls, spine) and
+    their joints. */
 #define WBC_BEDEXIT_PHASES 10
-#define WBC_BEDEXIT_PARTS  6
-#define WBC_BEDEXIT_MOVED  11
+#define WBC_BEDEXIT_PARTS  7
+#define WBC_BEDEXIT_MOVED  13
 
 /** The bed exit's state's slots: the phase, when it began, the strokes, past the edge (0/1), the pose the phase
     began from. */
@@ -90,11 +91,11 @@ void wbc_bedexit_laid(const wbc_bedexit_t *b, const double *q_deg, double t, dou
 double wbc_bedexit_step(const wbc_bedexit_t *b, double *state, double *cmd, const double *q_deg, double t, double dt,
                         double soles, double shins, double pitch);
 
-/** The floor scoot's phases, the parts it moves (hips, knees, shoulders, elbows, the legs' rolls and yaws and the
-    ankles a side each, the trunk's roll, twist and pitch), their joints and its heels' steps. */
+/** The floor scoot's phases, the parts it moves (hips, knees, shoulders, elbows, the legs' rolls and yaws, the ankles
+    and the shoulders' rolls a side each, the trunk's roll, twist and pitch), their joints and its heels' steps. */
 #define WBC_SCOOT_PHASES 9
-#define WBC_SCOOT_PARTS  11
-#define WBC_SCOOT_MOVED  19
+#define WBC_SCOOT_PARTS  12
+#define WBC_SCOOT_MOVED  21
 #define WBC_SCOOT_STEPS  2
 
 /** How a scoot part reaches its goal (`machine.moves.scoot`: HELD..UNSEAT). */
@@ -192,10 +193,10 @@ double wbc_scoot_step(const wbc_scoot_t *s, double *state, double *cmd, double d
 /** The robot's moves whose phases end by what it senses (machine.moves.sensed: a table each of the suite's
     lisp - its way into a bed over its end to its middle, up onto a seat too high for the robot's feet):
     its phases at most, the parts it moves (shoulders, elbows, hips, knees, ankles and their rolls, the legs' rolls
-    and yaws a side each, the spine, waist and neck) and their joints. */
+    and yaws and the shoulders' rolls a side each, the spine, waist and neck) and their joints. */
 #define WBC_SENSED_PHASES 15
-#define WBC_SENSED_PARTS  11
-#define WBC_SENSED_MOVED  19
+#define WBC_SENSED_PARTS  12
+#define WBC_SENSED_MOVED  21
 
 /** A sensed move's state's slots: the phase, the strokes, the robot's side of the furniture's middle (0 till
  * its first pass), how short of it the robot's last counted stroke left it (0 till one has). */

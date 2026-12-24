@@ -275,7 +275,8 @@ static int lay_upper_swing(const wbc_step_t *p, const wbc_step_ws_t *ws, int nu,
     const int    u = p->upper[i];
     const double held = (p->sides[i] < 0) ? 0.0 : borne[p->sides[i]];
     const double reach = (p->sides[i] < 0) ? 0.0 : reaching[p->sides[i]];
-    const double w = p->w_posture * (1.0 + ((p->hold - 1.0) * ((p->arms[i] * (1.0 - held)) * (1.0 - reach))));
+    const double wp = p->w_posture * (1.0 + ((p->hold - 1.0) * ((p->arms[i] * (1.0 - held)) * (1.0 - reach))));
+    const double w = wp + ((p->w_still - wp) * p->stilled[i]);
     const double c = ((p->posture_kd[0] * (p->posture[u] - p->q[u])) * (1.0 - (p->arms[i] * reach))) -
                      (p->posture_kd[1] * p->v[p->act[u]]);
 

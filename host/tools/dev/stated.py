@@ -38,8 +38,9 @@ CEILING = {
     'machine/aircraft/crafts.toml': 77,
     # 990: board_link_f moved from [pack] onto the inverter board's `[input]` stage in `inverters.toml`; 1013: the
     # shoulder's roll as built - its joint, axis and anchor on the gimbal, its drive on the chest, its four-bar, its
-    # pitch drive on the gimbal, its cloth: construction, none of it the solver's to derive
-    'machine/humanoids/gynoid_mesomorph_medium.toml': 1013,
+    # pitch drive on the gimbal, its cloth: construction, none of it the solver's to derive; 1022: its chest's mount, a
+    # collar and an arch
+    'machine/humanoids/gynoid_mesomorph_medium.toml': 1022,
     # 119: the coaxial calf - new construction (its drives' places, parts, clamped levers, heel bar and its strut,
     # struts, the foot's keel, the thigh's leant run, the knee's stop, its guards: the arm's on its back, the
     # shin's alone on the calf; every inverter of the leg on its motor's back); its straight parallelogram rod pair

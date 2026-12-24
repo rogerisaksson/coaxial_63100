@@ -60,6 +60,10 @@ _UPPER_ROWS = _EYE_NU[12:NU]
 #: 400-1 800 walking. Not kept: all upper drives at W_TURN (4 800-6 700, 900; pelvis rolled 3 deg, a woman's
 #: 5; walk 2.75 off, 2.55); the arms alone (a crouch's spine folded, fell).
 ARMED = np.array([float(DRIVEN[i].endswith(('shoulder', 'elbow'))) for i in UPPER])
+#: The upper drives held where the law asks them, their rows a contact's point's weight (W_STILL): the shoulders'
+#: rolls. At the posture's the step flung both arms out at their drives' clamp, 50.6 N m, to lift the robot's centre of
+#: mass as it threw itself down off a chair: 2 to 96 deg in 0.1 s, and its soles never left the seat.
+STILLED = np.array([float(DRIVEN[i].endswith('shoulder_roll')) for i in UPPER])
 #: Each upper drive's side, the robot's left 0 and its right 1, -1 neither: an arm whose hand bears is held
 #: by its contact, as a pressing contact's point is, not by its rows - held by both, the first hand down drove the
 #: robot's trunk round 8 cm at the other's and lifted it 5 cm off the seat.
@@ -70,6 +74,12 @@ SIDES = np.array([int(DRIVEN[i].startswith('right_')) - int(not DRIVEN[i].starts
 def _loose(contacts):
     """ARMED but where a hand bears (`contacts`' `carpal`, `side`): held by its contact."""
     return ARMED * (1.0 - np.isin(SIDES, [int(c['side']) for c in filter(lambda c: c.get('carpal'), contacts)]))
+
+
+def _uppers(ask, contacts):
+    """The upper drives' rows' weights: the posture's, the arms' `ask['hold']` times it, W_STILL those STILLED."""
+    held = W_POSTURE * (1.0 + (ask.get('hold', 1.0) - 1.0) * (_loose(contacts) * (1.0 - _reaching(ask))))
+    return held + (W_STILL - held) * STILLED
 
 
 def _reaching(ask):
@@ -408,7 +418,7 @@ def step(b, s, ask, solve=None):
         left = -t['dJr'] - blas.mm(t['Jr'], full0)
         lay(blas.mm(t['Jr'], full), TURN_KD[0] * turn_error(turn, t['quat']) - TURN_KD[1] * t['w'] + left, W_TURN * turned, left, group=2)
     lay((_UPPER_ROWS, np.eye(nu)[12:NU])[bool(k3)], spring[UPPER] * (1.0 - _reaching(ask)) - damped[UPPER],
-        W_POSTURE * (1.0 + (ask.get('hold', 1.0) - 1.0) * (_loose(contacts) * (1.0 - _reaching(ask)))), group=3)
+        _uppers(ask, contacts), group=3)
     edges, mu, strides = ask.get('edge', (0.0, 0.0)), ask.get('mu', (MU, MU)), float(ask.get('strides', 0.0))
     swung = np.concatenate([np.repeat(asked, 6), np.zeros(nu - 12)])
     resting = np.asarray(ask.get('rests', (0.0, 0.0)), float) * (1.0 - np.asarray(ask.get('let_go', (False, False)), float))

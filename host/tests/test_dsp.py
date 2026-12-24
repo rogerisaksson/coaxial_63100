@@ -227,7 +227,7 @@ def test_the_side_lie_reads_and_is_refused_by_name(report):
     """The side-lie (side_lie.lisp): docked, the mattress's edge sat on, the pendulum on the robot's right
     trochanter to 1.57 rad along the bed; played, refused by name - its list mode reaches 0.9 rad -;
     a lean of 0.6 rad on its left plays: one contact phase on its trochanter, its ZMP let go, its
-    legs' free modes at the mattress's -36 dB, its pelvis listed 4 units and turned 3."""
+    legs' free modes at the mattress's -36 dB, its pelvis listed and turned 0.6 rad in its modes' own units."""
     import os
     from unittest import mock
     from machine.texts import acts, dsp, maneuver
@@ -261,11 +261,12 @@ def test_the_side_lie_reads_and_is_refused_by_name(report):
         swung = next(p for p in maneuver.phases('side_lean', got=suite) if p.what == 'pendulum')
     report.check('played: refused by name, 1.5708 rad on the robot\'s list mode past its reach',
                  'refused' in refusal and 'mode_pelvis_list' in refusal and '1.5708' in refusal and 'REACH' in refusal, refusal)
+    listed, turned = (0.6 / rest[mode][0] for mode in ('mode_pelvis_list', 'mode_pelvis_turn'))
     report.check('a 0.6 rad lean on the robot\'s left: a contact phase on its trochanter, ZMP 0, the free leg modes -36 dB, '
-                 'the list at rest, listed 4, turned 3',
+                 'the list at rest, listed %.1f units, turned %.1f' % (listed, turned),
                  swung.stage == 'contact' and swung.weighs == (0.0, 0.0, 1.0, 0.0, 0.0) and swung.zmp == acts.NONE
-                 and swung.ms == 1550.0 and near(swung.targets['mode_pelvis_list'], 4.0)
-                 and near(swung.targets['mode_pelvis_turn'], 3.0) and swung.targets['mode_axial_compression'] > 0.0
+                 and swung.ms == 1550.0 and near(swung.targets['mode_pelvis_list'], listed)
+                 and near(swung.targets['mode_pelvis_turn'], turned) and swung.targets['mode_axial_compression'] > 0.0
                  and near(swung.springs['mode_limb_lift'][0], rest['mode_limb_lift'][1] * 10.0 ** (-36.0 / 20.0))
                  and swung.springs['mode_pelvis_list'][0] == rest['mode_pelvis_list'][1], str(swung))
 

@@ -27,6 +27,7 @@
 #define W_SWING   (wbc_loop[WBC_LOOP_W_SWING])
 #define W_KNEE    (wbc_loop[WBC_LOOP_W_KNEE])
 #define W_POSTURE (wbc_loop[WBC_LOOP_W_POSTURE])
+#define W_STILL (wbc_loop[WBC_LOOP_W_STILL])
 #define W_HEIGHT  (wbc_loop[WBC_LOOP_W_HEIGHT])
 #define W_MOMENT  (wbc_loop[WBC_LOOP_W_MOMENT])
 #define W_FOLD    (wbc_loop[WBC_LOOP_W_FOLD])
@@ -427,12 +428,13 @@ static void step_knees(const wbc_body_t *restrict b, wbc_wrench_t *restrict w, c
   double rhs = 0.0;
   double none = 0.0;
 
-  /* an unknown asked alone: its own weight on the diagonal, arms scaled by ask->hold */
+  /* an unknown asked alone: its own weight on the diagonal, arms scaled by ask->hold, an arm's first drive held where it is asked */
   const double hold = (ask->hold > 0.0) ? ask->hold : 1.0;
 
   for (int i = 0; i < UPPER; i++)
   {
-    const double wp = W_POSTURE * (1.0 + ((hold - 1.0) * w->armed[i]));
+    const double wa = W_POSTURE * (1.0 + ((hold - 1.0) * w->armed[i]));
+    const double wp = wa + ((W_STILL - wa) * w->stilled[i]);
     const double ww = wp * wp;
 
     w->h[12 + i][12 + i] += ww;

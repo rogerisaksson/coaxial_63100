@@ -14,6 +14,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from coaxial import Coaxial63100
 from timed_kit import typical
+from machine.senses import edge
+from machine.stack import rounds
 from tools.cores.build import find_cc
 from tools.dev.focus import pick
 from tools.dev.job_limit import bounded, watchdog
@@ -200,7 +202,7 @@ def test_a_master_ended_leaves_no_sil(report):
         time.sleep(sil_plane.LOOK_S)
         left = [proc for proc in left if running(proc)]
     report.check('a master ended without its exit leaves none of its SIL processes',
-                 out.returncode == 3 and len(pids) == 26 and not left,
+                 out.returncode == 3 and len(pids) == len(rounds.DRIVEN) + len(edge.LIMBS) and not left,
                  'exit %s, %d processes, %d left after the %.0f s waited' % (out.returncode, len(pids), len(left),
                                                                           waited))
 

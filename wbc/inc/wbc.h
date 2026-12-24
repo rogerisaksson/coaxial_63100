@@ -238,7 +238,8 @@ typedef struct
 {
   int    leg[2][6];               /**< each leg's drives, hip to sole, among the drives */
   int    upper[WBC_DRIVEN - 12];  /**< the rest of them */
-  double armed[WBC_DRIVEN - 12];  /**< 1 on arm drives above held hands, 0 elsewhere */
+  double armed[WBC_DRIVEN - 12];  /**< 1 on arm drives above held hands past its first, 0 elsewhere */
+  double stilled[WBC_DRIVEN - 12]; /**< 1 on an arm's first drive off the trunk, held where it is asked, 0 elsewhere */
   int    passive[WBC_PASSIVE];    /**< the dofs no drive and no stop holds, and how many */
   int    npassive;
   int    led[12 + WBC_PASSIVE];   /**< the dofs the pelvis's six move: the robot's legs', the passive */

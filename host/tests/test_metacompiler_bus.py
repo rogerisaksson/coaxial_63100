@@ -257,11 +257,11 @@ def test_physical_five_bus_routing_and_stub_topology(r):
                     '    "cab_err": abs(float(lk["cable_w"]) - cab_pred),\n'
                     '    "phase_m": [dc["phase_m"][j_head], dc["phase_m"][j_nk], dc["phase_m"][j_kn], cables.COAX_PHASE_M]}))')
     dm, rm = got['dc_limbs'], got['rs_m']
-    r.check('5 routed DC and RS-485 buses have distinct symmetric leg/arm/axis lengths matching the ~4.9 m harness',
+    r.check('5 routed DC and RS-485 buses have distinct symmetric leg/arm/axis lengths matching the ~5.6 m harness',
             len(dm) == 5 and len(rm) == 5 and abs(dm['left_leg'] - dm['right_leg']) < 1e-9
             and abs(dm['left_arm'] - dm['right_arm']) < 1e-9
             and dm['left_leg'] > dm['left_arm'] > dm['axis'] > 0.4
-            and 4.4 < got['total_m'] + got['pack_feed_m'] < 5.6
+            and 5.3 < got['total_m'] + got['pack_feed_m'] < 5.9
             and rm['left_leg'] > 1.8 and rm['left_arm'] > 0.7 and rm['axis'] > 0.7, (dm, rm, got['total_m']))
     r.check('RS-485 millimeter PCB stubs keep reflection minimal while a 300 mm stub degrades Z_eff and eye height',
             0.002 <= got['rs_stub_m'] <= 0.015 and got['rs_ok'][0] < 0.02 and got['rs_ok'][1] > 1.2

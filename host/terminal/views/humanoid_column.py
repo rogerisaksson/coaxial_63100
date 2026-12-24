@@ -31,6 +31,8 @@ UPRIGHT_M = 0.85
 WATTS_IDLE, WATTS_FREE, WATTS_SPAN, TEMP_NONE_C = 45.0, 40.0, 1160.0, 125.0
 #: The worst of balance, heat and stability under which the robot is critical, and under which alert.
 WORST_CRITICAL, WORST_ALERT = 0.35, 0.65
+#: The cells a joint's name has in its row, and what the row calls a joint whose name is wider.
+NAMED, SHORT = 10, {'shoulder_roll': 'shldr_roll'}
 #: A joint's heat where none is told, C; the greatest reading a joint's row has three digits for, W or N m.
 AMBIENT_C, ROW_MOST = 25.0, 999.0
 #: A board's mark on the bus row: the heat, C, and the share of its peak torque that light it hot, the share that lights
@@ -100,7 +102,7 @@ def joint_row(now, joint, label, shown):
         tail = '%3.0f\u00b0C %+4.0fW' % (deg_c, p_cl)
     else:
         bar, tail = _screen.gauge(min(1.0, tau / pk), 6), '%3.0fNm %3.0f\u00b0C' % (min(ROW_MOST, tau), deg_c)
-    return (label.rjust(10), _ansi('%+5.0f\u00b0 %s %s' % (deg, bar, tail)))
+    return ((SHORT[label] if label in SHORT else label).rjust(NAMED), _ansi('%+5.0f\u00b0 %s %s' % (deg, bar, tail)))
 
 
 def _bus_row(now, name, joints, renode=False):

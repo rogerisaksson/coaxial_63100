@@ -28,7 +28,7 @@ ABDUCTED, RAMP_S = ('hip',), _camp['ramp_s']
 POSE = _camp['pose']
 #: The campaign's stages, a limb each: its driven joints swung, the rest held where they stand.
 STAGES = (('spine_roll', 'spine', 'waist', 'neck', 'head'),) + tuple(
-    tuple(side + k for k in kinds) for kinds in (('shoulder', 'elbow'), tuple(k[1:] for k in LEG))
+    tuple(side + k for k in kinds) for kinds in (('shoulder_roll', 'shoulder', 'elbow'), tuple(k[1:] for k in LEG))
     for side in ('left_', 'right_'))
 
 

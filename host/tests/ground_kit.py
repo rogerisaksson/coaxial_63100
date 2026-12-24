@@ -25,15 +25,23 @@ LANDMARKS = {'calcaneus': 'foot', 'metatarsal-head': 'toes', 'femoral-diaphysis-
              'carpal-heel': 'hand', 'palmar-carpal': 'hand', 'tibial-tuberosity': 'shank', 'tarsal-dorsum': 'foot'}
 
 
+def at_rest(name):
+    """Whether a posture's joint `name` is left at rest on the robot: a movement it lacks (`term_rows.ABSENT`) or one its
+    law holds there (`kernel.HELD`)."""
+    from machine.body.term_rows import ABSENT
+    from machine.texts import kernel
+    return MOVES[name] in ABSENT or MOVES[name] in kernel.HELD
+
+
 def laid(origin):
     """{joint: deg} of the robot's figure posed as a text's origin ({name: rad}): its hips, knees, ankles,
-    shoulders and elbows as told, both sides, else straight; a movement it lacks left out."""
+    shoulders and elbows as told, both sides, else straight; a movement left at rest (`at_rest`) left out."""
     from machine.body import figure
-    from machine.body.term_rows import ABSENT, TERMS
+    from machine.body.term_rows import TERMS
     deg = figure.stand()
     deg.update({k: 0.0 for k in deg if k.endswith(('_hip', '_knee', '_ankle', '_shoulder', '_elbow'))})
     for name, rad in origin.items():
-        if MOVES[name] in ABSENT:
+        if at_rest(name):
             continue
         kind, sign = TERMS[MOVES[name]][:2]
         d = sign * math.degrees(rad)

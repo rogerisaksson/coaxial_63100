@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-from ground_kit import MOVES, TOUCH, laid
+from ground_kit import MOVES, TOUCH, at_rest, laid
 from test_groundwork import bearing, parts
 
 #: The terrestrial texts, lisp/humanoid/kernel/, and the overlay their patches use that no text defined.
@@ -201,14 +201,14 @@ def test_the_origins_on_the_robots_figure(report):
     over what touches, the rest where its coupled patches bear best and the float of their worst part: the dog and the
     crab on their own."""
     from machine.texts import kernel
-    from machine.body.term_rows import ABSENT, TERMS
+    from machine.body.term_rows import TERMS
     atlas = kernel.read()['terrestrial-1jet-posture-atlas']['postures']
     told = [(name, n, rad) for name, p in atlas.items() for n, rad in p['origin-q0'].items()]
-    lacks = sorted({'%s %s' % (p[12:], n) for p, n, _r in told if MOVES[n] in ABSENT})
+    lacks = sorted({'%s %s' % (p[12:], n) for p, n, _r in told if at_rest(n)})
     stops = {m: (-math.inf if t[2] is None else t[2], math.inf if t[3] is None else t[3]) for m, t in TERMS.items()}
     out = sorted({'%s %s %.0f deg' % (p[12:], n, math.degrees(r)) for p, n, r in told if MOVES[n] in TERMS
                   and not stops[MOVES[n]][0] <= math.degrees(r) <= stops[MOVES[n]][1]})
-    report.check('the robot lacks: %s; past its stops: %s' % ('; '.join(lacks), '; '.join(out) or 'none'), bool(lacks))
+    report.check('the robot leaves at rest: %s; past its stops: %s' % ('; '.join(lacks), '; '.join(out) or 'none'), bool(lacks))
     rests, bears = [], {}
     for name, p in atlas.items():
         coupled = p['coupled-manifold']
@@ -283,17 +283,17 @@ def test_the_degraded_texts_read_whole(report):
 
 
 def test_the_degraded_origins_on_the_robots_figure(report):
-    """The scoot's and the low crawl's origins as the robot's movements: its shoulders' abduction it lacks, nothing
+    """The scoot's and the low crawl's origins as the robot's movements: its shoulders' abduction left at rest, nothing
     past its stops - the frog's 75 deg turnout its own at its hip yaw's 25."""
     from machine.texts import kernel
-    from machine.body.term_rows import ABSENT, TERMS
+    from machine.body.term_rows import TERMS
     atlas = kernel.read()['scoot-and-lowcrawl-1jet-atlas']['postures']
     told = [(name, n, rad) for name, p in atlas.items() for n, rad in p['origin-q0'].items()]
-    lacks = sorted({'%s %s' % (p, n) for p, n, _r in told if MOVES[n] in ABSENT})
+    lacks = sorted({'%s %s' % (p, n) for p, n, _r in told if at_rest(n)})
     stops = {m: (-math.inf if x[2] is None else x[2], math.inf if x[3] is None else x[3]) for m, x in TERMS.items()}
     out = sorted({'%s %s %.0f deg' % (p, n, math.degrees(r)) for p, n, r in told if MOVES[n] in TERMS
                   and not stops[MOVES[n]][0] - 1e-6 <= math.degrees(r) <= stops[MOVES[n]][1] + 1e-6})
-    report.check('the robot lacks: %s; past its stops: %s' % ('; '.join(lacks), '; '.join(out) or 'none'),
+    report.check('the robot leaves at rest: %s; past its stops: %s' % ('; '.join(lacks), '; '.join(out) or 'none'),
                  bool(lacks) and not out)
 
 

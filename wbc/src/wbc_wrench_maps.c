@@ -103,6 +103,9 @@ void wbc_wrench_init(wbc_wrench_t *w)
         w->armed[i] = (link == arm) ? 1.0 : w->armed[i];
       }
     }
+    /* an arm's first drive, off the trunk: held where it is asked, none of the arm's own */
+    w->stilled[i] = w->armed[i] * (double)(wbc_parent[arm] == wbc_trunk);
+    w->armed[i] = w->armed[i] - w->stilled[i];
   }
   for (int link = 1; link < WBC_LINKS; link++)
   {

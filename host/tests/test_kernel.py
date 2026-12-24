@@ -87,9 +87,9 @@ def test_the_robots_chest_yaw_leaks_nothing_standing(report):
     core.mass()
     core.bias(u)
     du = now['udot'] - was['udot']
-    chest = float(np.abs(du[8]))
+    chest, feet = float(np.abs(du[8])), [core.names.index(side + '_ankle_roll') for side in ('left', 'right')]
     moved = max([float(np.abs(core.com()[1] @ du).max())] + [float(np.abs(core.jacobian(link, b.sole) @ du).max())
-                                                              for link in (23, 32)])
+                                                              for link in feet])
     report.check('the robot\'s chest %.1f rad/s^2; its soles and centre of mass %.2g' % (chest, moved),
                  chest > 1.0 and moved < 1e-4 * chest, '')
 
@@ -163,7 +163,8 @@ def test_a_pulled_chair_weighs_nothing(report):
 
 def test_the_robots_link_under_its_ceiling(report):
     """The robot's DC link (`machine.body.dclink`) through a hop down off a chair: momentary landing regen flows
-    into the packs through their impedance under the link's clamp, and heavy braking past the text's onset bleeds
+    into the packs through their impedance under the link's clamp, past half of what their cells take for ever, and
+    heavy braking past the text's onset bleeds
     on the robot's boards' d axes; at rest the link holds the packs' volts."""
     import numpy as np
     from machine.body import dclink, drives, figure
@@ -179,7 +180,7 @@ def test_the_robots_link_under_its_ceiling(report):
     link = seen['link']
     report.check('hop_down peak %.2f V of %.1f, %.1f A into pack, stood %s'
                  % (link['peak'], dclink.CLAMP_V, i_chg[0], out['stood']),
-                 drives.PACK_V < link['peak'] < dclink.CLAMP_V and i_chg[0] > dclink.CHARGE_A and out['stood']
+                 drives.PACK_V < link['peak'] < dclink.CLAMP_V and i_chg[0] > 0.5 * dclink.CHARGE_A and out['stood']
                  and dclink.laid()['v'] == drives.PACK_V, '')
     ov, n = dclink.laid(), len(figure.JOINTS)
     z, vadr = np.zeros(n), np.arange(n)

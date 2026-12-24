@@ -41,7 +41,8 @@
         tucked (:knee [tuck 120.0] :ankle [0.0 60.0])]
     (:constants (:trunk-gain trunk-gain :hip-lo hip-lo :hip-hi hip-hi :shin-share shin-share :pull pull
                  :sole-share sole-share :knee-seat knee-seat :strokes strokes)
-     ;; the sit-up: the elbows under the shoulders, legs straight; the arms lifting the robot as the hips fold, its
+     ;; the sit-up: the elbows under the shoulders, their rolls at rest - lain limp, the robot's arms lie where they
+     ;; fell -, legs straight; the arms lifting the robot as the hips fold, its
      ;; shoulders opened to -60 as a human's hands stay on the bed beside the hips (Lying Down from Sitting: its upper
      ;; arms 15-32 deg behind plumb) - opened to -120 they swung 97 deg back and the hands 0.5 m over the mattress
      ;; as the trunk rose, and the robot stood off a 0.475 m bed in 2 of 2 where it had fallen. The
@@ -49,7 +50,8 @@
      ;; stretched, the arms forward again. The robot's legs settling, its heels down the frame's face; the scoot.
      ;; The robot's law's seat
      :phases [(:name :under :seconds 1.5 :next :up
-               :goals (:hip [0.0 :blend] :knee [5.0 :blend] :shoulder [-90.0 :blend] :elbow [90.0 :blend]))
+               :goals (:hip [0.0 :blend] :knee [5.0 :blend] :shoulder [-90.0 :blend] :elbow [90.0 :blend]
+                       :shoulder-roll [0.0 :blend]))
               (:name :up :seconds 1.5 :next :place
                :goals (:hip [-75.0 :blend] :shoulder [-60.0 :blend] :elbow [30.0 :blend]))
               (:name :place :seconds 1.0 :next :push :goals (:shoulder [set :blend] :elbow [0.0 :blend]) :trunk trunk)
@@ -97,13 +99,14 @@
         ;; (m/s: lying still 0.000-0.003, the robot's pull 0.3-0.6); lying past its pitch (deg: flat -97 to -102);
         ;; a stroke again while this short of the middle (m), the strokes at most; a goal reached within tol deg
         plant 0.05 pull-in 0.30 still 0.01 lain -90.0 near 0.03 strokes 12.0 tol 1e-6
-        ;; the robot's trunk straightened; its legs square, their hips' roll and yaw at zero
+        ;; the robot's trunk straightened; its legs square, their hips' roll and yaw at zero, its arms by its sides
         trunk (:spine [0.0 20.0] :waist [0.0 20.0] :neck [0.0 20.0])
-        square (:hip-roll [0.0 15.0] :hip-yaw [0.0 15.0])]
+        square (:hip-roll [0.0 15.0] :hip-yaw [0.0 15.0]) sided (:shoulder-roll [0.0 30.0])]
     (:constants (:plant plant :pull-in pull-in :still still :lain lain :near near :strokes strokes :tol tol)
      :holds false
-     :phases [(:name :feet :ends :feet :next :pull :again :pull :goals (:knee [95.0 9.0] :ankle [0.0 30.0]))
-              (:name :pull :ends :pulled :next :lie :again :lie
+     :phases [(:name :feet :ends :feet :next :pull :again :pull :with [sided]
+               :goals (:knee [95.0 9.0] :ankle [0.0 30.0]))
+              (:name :pull :ends :pulled :next :lie :again :lie :with [sided]
                :goals (:shoulder [30.0 83.0] :elbow [0.0 30.0] :hip [-10.0 22.0] :knee [30.0 114.0] :ankle [0.0 46.0]))
               (:name :lie :ends :lying :next :up :again :up
                :goals (:shoulder [0.0 40.0] :elbow [5.0 45.0] :hip [-10.0 50.0] :knee [15.0 45.0]))
@@ -146,13 +149,15 @@
 (defmove chair-mount []
   (let [;; the robot's elbows locked at their stop (deg); still under the robot's speed (m/s); a stroke again while
         ;; this short of the seat's middle (m), the strokes at most; a goal reached within tol deg
-        locked -5.0 still 0.01 near 0.03 strokes 6.0 tol 1e-6]
+        locked -5.0 still 0.01 near 0.03 strokes 6.0 tol 1e-6
+        ;; the robot's arms plumb in their shoulders' rolls, the vault's struts
+        plumb (:shoulder-roll [0.0 30.0])]
     (:constants (:still still :near near :strokes strokes :tol tol)
      :holds true
      ;; vault rows the robot's pelvis back over its fists; lift sets the robot down as its fists come up; reach
      ;; brings them behind its shoulders and press sets them on the seat; open lifts hands clear and abducts hips;
      ;; lap rests both hands lightly on mid-thighs
-     :phases [(:name :vault :ends :middle :next :lift
+     :phases [(:name :vault :ends :middle :next :lift :with [plumb]
                :goals (:shoulder [24.0 36.0] :elbow [locked 42.0] :spine [8.0 35.0]
                        :hip [-90.0 30.0] :knee [90.0 30.0]))
               (:name :lift :ends :stilled :next :open :again :reach :counts true :goals (:elbow [60.0 120.0]))
@@ -177,9 +182,10 @@
 ;; -125, shins -24 deg) it rose off 0.40 m and fell forward off 0.45, 8 cm over; its lean itself ended over its
 ;; soles, its shins were short of where its rise takes them over (plumb off 0.475 m) and it fell 2 s after it stood.
 (defmove chair-dismount []
-  (let [;; the robot's soles' share planted, as its rise unlatches its seat; a goal reached within tol deg; the robot's legs squared
+  (let [;; the robot's soles' share planted, as its rise unlatches its seat; a goal reached within tol deg; the robot's legs
+        ;; and its arms' rolls squared
         locked -5.0 plant 0.82 tol 1e-6
-        square (:hip-roll [0.0 30.0] :hip-yaw [0.0 30.0] :ankle-roll [0.0 30.0])]
+        square (:hip-roll [0.0 30.0] :hip-yaw [0.0 30.0] :ankle-roll [0.0 30.0] :shoulder-roll [0.0 30.0])]
     (:constants (:plant plant :tol tol)
      :holds true
      :phases [(:name :place :ends :reached :next :press :with [square]
@@ -242,9 +248,11 @@
         ;; share of 0.57 W drifted 22 deg); going back the inner side keeps half its back (still, its leg
         ;; anchored the robot: S+A 0.03 m in 8 s)
         stroke-turn 10.0 turn 1.0 half 0.5
-        ;; the robot's legs' rolls and yaws and its trunk's roll and twist, squared in every phase
+        ;; the robot's legs' rolls and yaws, its shoulders' rolls and its trunk's roll and twist, squared in every
+        ;; phase: sat limp, the robot's arms fell in to their stops 30 deg past plumb, its fists together under it,
+        ;; and held there it fell back over them in 12 of 13 as it went back
         square (:hip-roll [:rate 0.0 square-rate] :hip-yaw [:rate 0.0 square-rate] :ankle-roll [:rate 0.0 square-rate]
-                :spine-roll [:rate 0.0 square-rate] :waist [:rate 0.0 square-rate] :spine [:rate 0.0 square-rate])
+                :shoulder-roll [:rate 0.0 square-rate] :spine-roll [:rate 0.0 square-rate] :waist [:rate 0.0 square-rate] :spine [:rate 0.0 square-rate])
         even (:hip [:even 0.0 even-rate] :knee [:rate fold even-rate] :ankle [:even 0.0 even-rate])
         sat (:shoulder [:rate :seat brace-rate] :elbow [:rate locked brace-rate])
         lift (:hip [:start 0.0 lift-rate] :knee [:start 0.0 air-rate])]

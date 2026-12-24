@@ -22,12 +22,16 @@ from machine.stack.wrench import W_PIN
 
 #: Rounds more, at most, for an answer past the robot's height's band after them.
 PAST = 2
+#: Each sole's moment's and force's parts along the floor, the world's x and z: a pair pinned as one.
+LEVEL_X = np.array([0, 3, 6, 9])
+LEVEL_Z = LEVEL_X + 2
 
 
 def bounded(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
     """`u` with each standing sole's wrench (moment, force; world) inside its bounds - pressing,
     in its round friction cone (`mu` each's), its centre of pressure in its room -, and which
-    parts moved. A sole on an `edge` - 1 its ball, -1 its heel, a share between - has its centre
+    parts moved, one along the floor moving its pair: pinned an axis of the world at a time, a sole clipped along one
+    of them was left free along the other, and at no other heading. A sole on an `edge` - 1 its ball, -1 its heel, a share between - has its centre
     of pressure that far to it."""
     out = u.copy()
     for k, R in enumerate(frames):
@@ -48,7 +52,9 @@ def bounded(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
         inside[:3] = blas.mm(R, mc)
         inside[3], inside[4], inside[5] = fx * sc, fy, fz * sc
         out[6 * k:6 * k + 6] += stance[k] * (inside - uk)
-    return out, (np.abs(out - u) > 1e-9).astype(float)
+    moved = (np.abs(out - u) > 1e-9).astype(float)
+    moved[LEVEL_X] = moved[LEVEL_Z] = np.maximum(moved[LEVEL_X], moved[LEVEL_Z])
+    return out, moved
 
 
 def pushed(u, bears, cap=np.inf, slips=None, give=1.0):

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Onto and off a stool over the robot's hips (`machine.moves.bedside`; the kernel's overheight_*.lisp): the texts read whole, its
-dip hung from its fists, the seat's edge and the stool under it, its way down to the floor."""
+"""Onto and off a stool over the robot's hips: the kernel's overheight texts on the robot's figure.
+
+The texts (`machine.moves.bedside`; overheight_*.lisp) read whole, the robot's dip hung from its fists, the seat's edge
+and the stool under it, its way down to the floor."""
 import math
 import os
 import re
@@ -10,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-from ground_kit import LANDMARKS, MOVES, laid, part, skin
+from ground_kit import LANDMARKS, at_rest, laid, part, skin
 
 #: The texts' landmarks by the segment of the robot's own that carries each.
 CARRIED = {**LANDMARKS, 'posterior-femoral': 'thigh'}
@@ -118,7 +120,7 @@ def _shares():
 
 
 def test_the_robots_dip_hung_from_its_fists(report):
-    """The dip's joints the robot's own or ones it lacks, its lockout at the robot's elbow's stop. The robot's
+    """The dip's joints the robot's own or left at rest, its lockout at the robot's elbow's stop. The robot's
     fists bear its centre: hung from them it leans back, its pelvis rising from the origin to
     the robot's lockout by the vault's lift and falling over the dip's range by its travel; the robot's shoulder and
     elbow at the anchors' share of it within their peak, past what they hold for ever; its heel hooked
@@ -126,14 +128,13 @@ def test_the_robots_dip_hung_from_its_fists(report):
     import numpy as np
     from machine.body import drives, figure, heat
     from machine.texts import kernel
-    from machine.body.term_rows import ABSENT
     dip, shots = _dip(), _shots()
     origin, column = dip['origin-q0'], dip['modal-basis-columns']['mode-axial-compression']
     lockout = kernel.node('drive-capstan-bevel-arm-vault', 'bevel-vault')['coupled-1jet-vault-trajectory'][
         'lockout-axial-command']
     stop = (math.radians(drives.TRAVEL['elbow'][0]) - origin['cubital']) / column['cubital']
-    lacks = sorted(n for n in origin if MOVES[n] in ABSENT)
-    report.check('it lacks %s; the robot\'s elbow\'s %g deg stop at %.3f along the column, the lockout %.2f' % (
+    lacks = sorted(n for n in origin if at_rest(n))
+    report.check('it leaves %s at rest; the robot\'s elbow\'s %g deg stop at %.3f along the column, the lockout %.2f' % (
         ', '.join(lacks), drives.TRAVEL['elbow'][0], stop, lockout), lacks == ['glenohumeral-abduct']
         and stop <= lockout < stop + 0.01)
     weight, share = figure.mass() * 9.81, max(_shares())

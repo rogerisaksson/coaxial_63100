@@ -14,8 +14,9 @@ robot sits on its seat and fists; each heel sets in its turn, the robot's seat b
 off its seat onto its fists and feet where both heels push it back (sat, a push slid
 the robot's feet out: S +0.01 m in 8 s), or it pulls itself along on its seat where they pull
 (vaulted, W went 0.55-0.72 m in 8 s, sat 1.05-1.60); its stroke; its hips lean the robot's
-trunk back to its lean. The robot's legs' rolls and yaws and its trunk's roll and twist stay square (splayed,
-it spun 37-99 deg a back stroke run and fell). The robot's twist let go, it sits where its last heel set. The
+trunk back to its lean. The robot's legs' rolls and yaws, its shoulders' rolls and its trunk's roll and twist stay
+square (its legs splayed, it spun 37-99 deg a back stroke run and fell; its arms as its limp rest let them in, its
+fists stood together under it and it fell in 12 of 13). The robot's twist let go, it sits where its last heel set. The
 move's phases are a table (PHASES), every branch a select; its arithmetic is wbc_scoot.c's, bit for bit
 (`tools.cores.scoot`, what the robot's loop plays).
 
@@ -40,8 +41,9 @@ from machine.moves import anatomy, clocked, seated
 #: its keys' (1 a key held, -1 its opposite), the robot's pelvis's heading (deg, left +).
 SENSED = ('pitch', 'hands', 'left_foot', 'right_foot', 'back', 'turn', 'heading')
 #: The parts it moves, a side each (left, right) - the robot's hips, knees, shoulders, elbows, its legs' rolls
-#: and yaws and its ankles -, then its trunk's roll and twist.
-PAIRED, SINGLE = ('hip', 'knee', 'shoulder', 'elbow', 'hip_roll', 'hip_yaw', 'ankle_roll', 'ankle'), ('spine_roll', 'waist', 'spine')
+#: and yaws, its ankles and its shoulders' rolls -, then its trunk's roll and twist.
+PAIRED = ('hip', 'knee', 'shoulder', 'elbow', 'hip_roll', 'hip_yaw', 'ankle_roll', 'ankle', 'shoulder_roll')
+SINGLE = ('spine_roll', 'waist', 'spine')
 PARTS = PAIRED + SINGLE
 JOINT = np.array([JOINTS.index(side + p) for p in PAIRED for side in ('left_', 'right_')] + [JOINTS.index(p) for p in SINGLE])
 PART = np.array([k for k in range(len(PAIRED)) for _side in range(2)] + [len(PAIRED) + k for k in range(len(SINGLE))])

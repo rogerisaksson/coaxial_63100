@@ -35,8 +35,9 @@ BODY_DOUBLES = (2 * 12 * LINKS + (N - 6) + 2 * 3 * LINKS + N + 3 * 6 * LINKS + 1
                 + 3 * LINKS + N * N + N)
 
 
-#: A row of the split's matrices, padded to whole 64-byte lines past what its last block of lanes reads (WBC_GMO_LD).
-GMO_LD = (GMO_F + gmo_define('WBC_GMO_LANES') - 1 + 7) // 8 * 8
+#: A row of the split's matrices, padded to whole 64-byte lines past what its last block of lanes reads, an odd count of
+#: them (WBC_GMO_LD).
+GMO_LD = ((GMO_F + gmo_define('WBC_GMO_LANES') - 1 + 7) // 8 | 1) * 8
 _FIELDS = [('a', (_d * GMO_LD) * N), ('h', (_d * GMO_LD) * GMO_F), ('k', (_d * GMO_LD) * GMO_F), ('ag', (_d * GMO_LD) * N),
            ('w', _d * GMO_LD), ('alpha', _d), ('slip', _d), ('eps', _d), ('weight', _d), ('upright', _d), ('reach', _d),
            ('still', _d), ('slide', _d * 3), ('horizon', _d), ('loss', _d * N), ('rotor', _d * N),

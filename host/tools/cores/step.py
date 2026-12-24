@@ -31,7 +31,7 @@ def step_typed():
     fields += [('act', i * d), ('legs', (i * 6) * 2), ('knees', i * 2), ('upper', i * d), ('held', i * n),
                ('passive', i * n), ('active', i * n), ('pairs', (i * 2) * d), ('rounds', i), ('rounds_pad', i),
                ('buffer_at', i * (2 * d)), ('sides', i * d), ('carpal', i), ('buffer_stop', f * (2 * d)), ('buffer_side', f * (2 * d)), ('buffer', f * 4),
-               ('mass', f), ('moment', f * u), ('room', f * 2), ('arms', f * d)]
+               ('mass', f), ('moment', f * u), ('room', f * 2), ('arms', f * d), ('stilled', f * d)]
     fields += [(name, f) for name in ('yaw_m damp2 w_com w_turn w_swing w_knee w_posture w_height w_moment '
                                       'w_fold w_stop w_part w_air w_pin w_keep w_still grow_n ridge contact_k '
                                       'height_band held_k momentum_k mu g slide_m_s').split()]
@@ -93,6 +93,7 @@ def _laid(b, sensed, blas):
         k.buffer_at[at], k.buffer_stop[at], k.buffer_side[at] = i, stop, side
     k.buffer[:] = b.buffers[1]
     k.arms[:len(rounds.UPPER)] = wrench.ARMED.tolist()
+    k.stilled[:len(rounds.UPPER)] = wrench.STILLED.tolist()
     k.sides[:len(rounds.UPPER)] = wrench.SIDES.tolist()
     k.carpal = borne.CARPAL
     k.held[:len(b.held)] = [int(x) for x in b.held]

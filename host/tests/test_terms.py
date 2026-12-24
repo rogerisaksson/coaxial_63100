@@ -94,11 +94,11 @@ def test_its_stops_are_the_figures(report):
 
 def test_what_the_robot_has_not_is_absent(report):
     """A movement anatomy names and no driven joint of the robot's own makes is not found: its shoulder's
-    abduction, its forearm's pronation, its wrist's flexion - held -, its toes' - sprung; no
+    lateral rotation, its forearm's pronation, its wrist's flexion - held -, its toes' - sprung; no
     term is on a joint without a drive."""
     from machine.body import drives, terms
     found = [t for t in terms.ABSENT if terms.find(*t) is not None]
-    named = all(t in terms.ABSENT for t in (('shoulder', 'abduction'), ('forearm', 'pronation'),
+    named = all(t in terms.ABSENT for t in (('shoulder', 'lateral-rotation'), ('forearm', 'pronation'),
                                             ('wrist', 'flexion'), ('toes', 'extension')))
     undriven = [(part, name) for (part, name), (joint, *_rest) in terms.TERMS.items()
                 if any(drives.passive(terms.joint(limb, joint)) for limb in range(2))]

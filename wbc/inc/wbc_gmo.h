@@ -31,8 +31,9 @@
 /** The unknowns a row of `h` or `w` is summed for at once: one 64-byte cache line of doubles (wbc_gmo_factor.c). */
 #define WBC_GMO_LANES     8
 /** A row of the split's matrices padded to whole 64-byte lines: its unknowns' columns and what its last block of
-    WBC_GMO_LANES reads past them. */
-#define WBC_GMO_LD        (((WBC_GMO_F) + WBC_GMO_LANES - 1 + 7) / 8 * 8)
+    WBC_GMO_LANES reads past them, the lines an odd count - at 16 a column walked down its rows lies in a cache's same few
+    sets, and the compiler vectorises none of its sums. */
+#define WBC_GMO_LD        (((((WBC_GMO_F) + WBC_GMO_LANES - 1 + 7) / 8) | 1) * 8)
 
 typedef struct
 {

@@ -53,6 +53,7 @@ LOOP_KEYS = (
     ('W_KNEE', 'w_knee'), ('W_POSTURE', 'w_posture'), ('W_HEIGHT', 'w_height'),
     ('W_MOMENT', 'w_moment'), ('W_FOLD', 'w_fold'), ('W_STOP', 'w_stop'),
     ('W_PART', 'w_part'), ('W_AIR', 'w_air'), ('W_PIN', 'w_pin'), ('W_KEEP', 'w_keep'),
+    ('W_STILL', 'w_still'),
 )
 
 

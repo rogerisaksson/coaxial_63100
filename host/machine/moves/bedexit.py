@@ -43,7 +43,7 @@ from machine.moves import anatomy
 
 J = {j: i for i, j in enumerate(JOINTS)}
 #: The parts it moves; each joint of theirs (both sides, the spine alone) and its part.
-PARTS = ('hip', 'knee', 'ankle', 'shoulder', 'elbow', 'spine')
+PARTS = ('hip', 'knee', 'ankle', 'shoulder', 'elbow', 'shoulder_roll', 'spine')
 JOINT = np.array([J[side + part] for part in PARTS[:-1] for side in ('left_', 'right_')] + [J['spine']])
 PART = np.array([k for k in range(len(PARTS) - 1) for _side in range(2)] + [len(PARTS) - 1])
 KNEES = JOINT[PART == PARTS.index('knee')]
@@ -60,12 +60,17 @@ TRUNK_GAIN, HIP_LO, HIP_HI, SHIN_SHARE, PULL, SOLE_SHARE, KNEE_SEAT, STROKES = (
     'trunk-gain', 'hip-lo', 'hip-hi', 'shin-share', 'pull', 'sole-share', 'knee-seat', 'strokes'))
 #: How the lisp says a goal is reached: BLEND .. TOWARD, a number its rate.
 _BY = {':blend': BLEND, ':follow': FOLLOW, ':toward': TOWARD}
+
+
+def _goals_of(goals):
+    """{part: (deg, how)} of the lisp's `goals`, its hyphens underscores, a number its rate."""
+    return {part.replace('-', '_'): (deg, _BY[by] if isinstance(by, str) else by) for part, (deg, by) in goals.items()}
+
+
 #: The phases: (name, s, the next, {part: (deg, how)}, past the edge {part: (deg, how)}, the trunk the robot's hips
 #: hold or None); no seconds, never by the clock.
 PHASES = tuple((p['name'].lstrip(':'), p.get('seconds', math.inf), p['next'].lstrip(':'),
-                {part: (deg, _BY[by] if isinstance(by, str) else by) for part, (deg, by) in p.get('goals', {}).items()},
-                {part: (deg, _BY[by] if isinstance(by, str) else by) for part, (deg, by) in p.get('over', {}).items()},
-                p.get('trunk'))
+                _goals_of(p.get('goals', {})), _goals_of(p.get('over', {})), p.get('trunk'))
                for p in _MOVE['phases'])
 NAMES = tuple(phase[0] for phase in PHASES)
 #: The push (it counts the strokes and tells the robot seated), the stretch (it tells the robot past the edge), the

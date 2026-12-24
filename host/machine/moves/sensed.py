@@ -39,9 +39,11 @@ from machine.moves import anatomy
 #: edge (m, `machine.law.waits.over`: what its rise's wait opens on).
 SENSED = ('soles', 'along', 'half', 'pitch', 'speed', 'over')
 #: The parts it moves, the first SIDED a side each - shoulders, elbows, hips, knees, ankles and their rolls, the
-#: robot's legs' rolls and yaws -, then its spine, waist and neck; each joint of theirs and its part.
+#: robot's legs' rolls and yaws, its shoulders' rolls -, then its spine, waist and neck; each joint of theirs and its
+#: part.
 PARTS, SIDED = (
-    'shoulder', 'elbow', 'hip', 'knee', 'ankle', 'ankle_roll', 'hip_roll', 'hip_yaw', 'spine', 'waist', 'neck'), 8
+    'shoulder', 'elbow', 'hip', 'knee', 'ankle', 'ankle_roll', 'hip_roll', 'hip_yaw', 'shoulder_roll', 'spine', 'waist',
+    'neck'), 9
 JOINT = np.array([JOINTS.index(side + p) for p in PARTS[:SIDED] for side in ('left_', 'right_')]
                  + [JOINTS.index(p) for p in PARTS[SIDED:]])
 PART = np.repeat(np.arange(len(PARTS)), [2] * SIDED + [1] * (len(PARTS) - SIDED))

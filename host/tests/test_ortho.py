@@ -109,13 +109,14 @@ def test_the_robot_hops_and_stands(report):
                  'tilt %.1f deg, %s N' % (got['tilt'], got['rest']))
     q, qd, ref_q, ref_v, eso_z = (np.zeros(support.DRIVEN) for _ in range(5))
     out = np.zeros(latent.OUT)
-    q[5], eso_z[5] = -0.6, -50.0
+    left = support.ARM_DRIVEN[0]                                  # the left shoulder's pitch among the driven
+    q[left], eso_z[left] = -0.6, -50.0
     dq = support.couple(q, qd, ref_q, ref_v, eso_z, out)
     report.check('left arm held back: posture yields, ESO bleeds, lateral and turn shift right',
-                 dq[5] < -0.35 and abs(eso_z[5]) < 10.0 and out[latent.REF][modal.LATERAL] < -0.08
+                 dq[left] < -0.35 and abs(eso_z[left]) < 10.0 and out[latent.REF][modal.LATERAL] < -0.08
                  and out[latent.REF][modal.TURN] < -0.14,
                  'dq %.2f, eso %.1f, lat %+.3f, turn %+.3f' % (
-                     dq[5], eso_z[5], out[latent.REF][modal.LATERAL], out[latent.REF][modal.TURN]))
+                     dq[left], eso_z[left], out[latent.REF][modal.LATERAL], out[latent.REF][modal.TURN]))
 
 
 def test_the_robot_walks_on_its_own_payloads(report):

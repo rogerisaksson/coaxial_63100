@@ -215,10 +215,13 @@ def test_sole_friction_is_heading_invariant(report):
     world, b = physics.World(), wbc.Body()
     world.reset(figure.stand())
     q0 = world.data.qpos.copy()
-    v0 = np.zeros(len(world.data.qvel))
-    v0[:b.n] = 0.2 * np.random.default_rng(11).normal(size=b.n)
+    # each solver at the speeds of seed 11, the board's rounds at three seeds' more: they told one heading from another at
+    # these and not at that one
     worst = []
-    for st_v, fn in ((0.0, wrench.step), (1.0, wrench.step), (0.0, clipped.step)):
+    for st_v, fn, seed in ((0.0, wrench.step, 11), (1.0, wrench.step, 11),
+                           *((0.0, clipped.step, k) for k in (11, 12, 13, 14))):
+        v0 = np.zeros(len(world.data.qvel))
+        v0[:b.n] = 0.2 * np.random.default_rng(seed).normal(size=b.n)
         ref, w_max = None, 0.0
         for deg in (0.0, 11.25, 22.5, 37.0, 45.0, 90.0, -45.0, -135.0, 180.0):
             th = math.radians(deg)
@@ -237,7 +240,7 @@ def test_sole_friction_is_heading_invariant(report):
             w_max = max(w_max, float(np.abs(got_r['tau'] - ref).max()))
         worst.append(w_max)
     report.check('sole friction cone is heading-invariant across arbitrary yaws under saturated friction',
-                 all(e < 1e-9 for e in worst), 'within %.1e, taken %.1e, clipped %.1e N m' % tuple(worst))
+                 all(e < 1e-9 for e in worst), 'within %.1e, taken %.1e, clipped %.1e N m' % (*worst[:2], max(worst[2:])))
 
 
 ROSTER = (test_the_solver_meets_its_optimality, test_a_level_keeps_what_those_above_it_won,

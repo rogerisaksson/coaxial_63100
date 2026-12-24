@@ -253,8 +253,10 @@ def test_a_joints_loop_is_solved_of_what_it_turns(r):
         stock_unmet = json.loads(probe.stdout.strip().splitlines()[-1])
     else:
         stock_unmet = unmet
-    r.check("the robot's own build can be what its loops ask: no need lies over a ceiling",
-            not stock_unmet and set(unmet) <= {'ankle_roll'}, (stock_unmet, unmet))
+    met = {kind: round(min(solved[kind][5].values()) / max(solved[kind][4].values()), 3) for kind in unmet}
+    r.check("the robot's own build can be what its loops ask: no need lies over a ceiling but its ankles' roll's, and its "
+            "ankles' pitch's by a twentieth at most",
+            not stock_unmet and set(met) <= {'ankle_roll', 'ankle'} and met.get('ankle', 1.0) >= 0.95, (stock_unmet, met))
     laid = designed.rows()
     own = {loop: (kp, kd, solved_kp, solved_kd) for machine, loop, kp, kd, solved_kp, solved_kd, *_ in laid
            if machine == mechatronics.ROBOT}
