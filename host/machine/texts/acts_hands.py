@@ -130,8 +130,9 @@ def _carpal(p, at, modes, body):
         return []
     share, trunk = p['weight-law'].args['max-share'], at.get('trunk', 0.0)
     pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
-    _s, _e, aside, levers = seated.placed(seated.ON - pressed, trunk)
-    if at['across'] is not None and 0.5 * at['across'] - abs(at['aside']) - aside < 0.0 and seated.reaches(at['seat']):
+    levers = seated.placed(seated.ON - pressed, trunk)[3]
+    if (at['across'] is not None and 0.5 * at['across'] - abs(at['aside']) - seated.aside() < 0.0
+            and seated.reaches(at['seat'])):
         return []
     _borne(share, at, levers, body)
     deg = dict(figure.stand(), spine=math.degrees(trunk))

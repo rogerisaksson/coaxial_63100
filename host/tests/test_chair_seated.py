@@ -14,6 +14,9 @@ from gynoid_kit import Report
 
 #: Hold window after joint playback finishes, s; max rise time, s.
 HOLD_S, RISE_S = 5.0, 12.0
+#: A sit from the chair's front to its mount's end at most, s; the least part of a stroke's load a fist bears (0.44-0.56
+#: in 19 sits; past the seat's edge 0.08-0.13) and the farthest aside a mount takes the robot's pelvis, m (0.02; 0.12).
+SAT_S, FIST_SHARE, STROKE_ASIDE_M = 20.0, 0.35, 0.04
 #: Anti-cheat bounds enforced across the closed-loop seated hold; the soles' and the seat's past the passengers'
 #: weight (`passengers`): the soles no more than it and 1 N, the seat its share less 0.10 of the robot.
 BOUNDS = {
@@ -368,7 +371,51 @@ def test_loose_lodge_chair_deep_sit_no_tipping(report):
                  res['ok'], '; '.join(res['reasons']) or 'ok')
 
 
+def stroked(aside):
+    """(the lesser fist's share of what both bear through the mount's strokes, how far aside the robot's pelvis went from
+    where it sat till the mount's end, m, whether that end came unfallen) of a sit begun `aside` m of the lodge chair's
+    middle, the robot docked at it facing away."""
+    import numpy as np
+    from machine.law import poise
+    from machine.process import sprung, worker
+    from machine.senses import edge
+    from machine.way import dock
+    from machine.world import physics, room
+    prev, (physics.ROOM, physics.SIGHT) = (physics.ROOM, physics.SIGHT), (1.0, 0.0)
+    try:
+        s = worker.session()
+        g = s['g']
+        d, bore, sat, went = g['world'].data, np.zeros(2), None, 0.0
+        out = poise.HALF_M + dock.standoff('sit_chair', room.SEAT_H + room.SEAT[1])
+        sprung.relaid(g, (room.CHAIR_AT[0] + aside, room.CHAIR_AT[1] - room.SEAT[2] - out), math.pi)
+        for _ in range(500):
+            worker.stepped(s)
+        worker.apply(s, {'say': 'sit_chair', 'at': room.CHAIR_AT})
+        hands = [[edge.SKIN.index(side + part) for part in ('_hand', '_fingers')] for side in ('left', 'right')]
+        while g['t'] < SAT_S and s['fallen_at'] is None and not (sat is not None and g.get('played') is None):
+            worker.stepped(s)
+            if g.get('played') is not None:
+                sat = float(d.qpos[0]) if sat is None else sat
+                went = float(d.qpos[0]) - sat
+                felt = np.linalg.norm(g['sense'][edge.TOUCH].reshape(-1, 3), axis=1)
+                bore += [felt[parts].sum() for parts in hands]
+    finally:
+        physics.ROOM, physics.SIGHT = prev
+    return float(bore.min() / max(bore.sum(), 1e-9)), abs(went), sat is not None and g.get('played') is None
+
+
+def test_sat_aside_both_fists_bear_the_stroke(report):
+    """Sat up to 5 cm aside of the chair's middle each fist comes down on the seat and bears its part of the stroke: the
+    robot's pelvis stays on its line."""
+    for aside in (-0.05, 0.05):
+        share, went, ended = stroked(aside)
+        report.check('sat %+.2f m aside, each fist bears its part of the stroke' % aside,
+                     ended and share >= FIST_SHARE and went <= STROKE_ASIDE_M,
+                     'the lesser %.2f of both, the pelvis %.3f m aside, ended %s' % (share, went, ended))
+
+
 ROSTER = (test_anti_cheat_judge_rejects_every_shortcut,
+          test_sat_aside_both_fists_bear_the_stroke,
           test_chair_deep_sit_hands_on_thighs_feet_passengers,
           test_loose_lodge_chair_deep_sit_no_tipping)
 

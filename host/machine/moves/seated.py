@@ -16,7 +16,7 @@ import numpy as np
 
 from machine import libm
 from machine.body import figure
-from machine.moves import seated_geom as _geom
+from machine.moves import anatomy, seated_geom as _geom
 from machine.law import modal
 from machine.stack import rounds
 from machine.texts import kernel
@@ -254,6 +254,14 @@ def across():
     plumb), m: the figure's, laid once a process. Asked anew each pass of an errand's settle it was 11 ms a
     call - the robot's figure walked in python - and up to 3.6 s of the chair errand's seconds."""
     return placed(ON, 0.0)[2]
+
+
+@functools.cache
+def aside():
+    """How far aside of the robot's middle its fist bears it on a seat over its shins, m: its arm straight, its shoulder
+    rolled in as its mount presses it onto the seat (moves.lisp `chair-mount`)."""
+    roll = anatomy.move('chair-mount')['constants']['set-in']
+    return abs(figure.fist(dict(figure.stand(), left_shoulder=0.0, left_elbow=0.0, left_shoulder_roll=roll))[0])
 
 
 def reaches(top):

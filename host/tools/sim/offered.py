@@ -33,8 +33,9 @@ from tools.sim.house import PROPPED
 #: 0.45 of it there, 0.30-0.41 borne).
 OFFERED = (('chair', 1.0, 0.6, 'sit_chair', 'seated'), ('bed', -0.65, 1.0, 'lie_bed', 'bed_rest'),
            ('door', 0.22, 1.5, 'exit_door', 'stand'))
-#: The robot's passes to an errand's goal at most (40 s at `worker.DT`).
-PASSES = 40000
+#: The robot's passes to an errand's goal at most (60 s at `worker.DT`): where no turn onto the chair clears its things
+#: the robot backs off, turns 0.45 m aside and steps in - sat at 43 s in 1 start of 15, at 26-36 in the rest.
+PASSES = 60000
 #: The robot's walk's twist toward it, and a stop's.
 WALK, STOP = (0.69, 0.0, 0.0), (0.0, 0.0, 0.0)
 #: The ensemble about the test's own: headings off it, rad, and walks off it, s.

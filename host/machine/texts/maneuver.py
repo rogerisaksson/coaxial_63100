@@ -22,7 +22,7 @@ from typing import Any
 
 from machine.texts import curves, dsp, ortho
 from machine.body import defrobot, figure
-from machine.law import impedance, supervisor
+from machine.law import supervisor
 from machine.moves import seated
 from machine.stack import wrench
 from machine.texts.acts import ACTS, GRAIN_MS, met
@@ -127,11 +127,10 @@ def phases(name, seen=None, got=None):
     return [p for p, _bound in _phases(name, seen, got)]
 
 
-def _fitting(name, seen, modes, body):
+def _fitting(name, seen):
     """(whether the seat `seen` leaves the robot no room for its fists beside its hips, its depth where it is a stool - no
     room for them square on it either -, else None)."""
-    pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
-    aside_fist = seated.placed(seated.ON - pressed, 0.0)[2]
+    aside_fist = seated.aside()
     if ((PLAYED[name][1] or name) != 'sit_chair' or seen is None or len(seen) <= 5 or seen[5] is None
             or not seated.reaches(seen[0])):
         return False, None
@@ -182,7 +181,7 @@ def _phases(name, seen=None, got=None):
     that tick (`machine.process.joints`)."""
     given, got = got, got if got is not None else dsp.read(dsp.SUITE)
     modes, body = manifest()
-    no_palms, stool = _fitting(name, seen, modes, body)
+    no_palms, stool = _fitting(name, seen)
     pop = max(seated.POPLITEAL, seen[0]) if seen is not None and no_palms else seated.POPLITEAL
     g, first = _played(name, got, seen[0] if seen else None, side(seen), pop)
     told = next((info[SEEN] for _step, info in g['_trace'] if isinstance(info, dict) and SEEN in info), None)
