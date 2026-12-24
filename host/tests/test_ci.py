@@ -138,6 +138,22 @@ def _left(folder):
     return left
 
 
+def test_where_no_cad_kernel_is_laid_the_relay_says_so(report):
+    """`run_tests._drawn` where Python has no kernel to draw the robot with: said so in a line, nothing drawn and no
+    traceback told as a fault; the line read by `ci` as no drawing's time."""
+    import io
+    from contextlib import redirect_stdout
+    from tools.dev import ci, run_tests
+    said, began = io.StringIO(), time.monotonic()
+    with redirect_stdout(said):
+        run_tests._drawn('no_such_kernel')
+    line, took = said.getvalue().strip(), time.monotonic() - began
+    report.check('no CAD kernel: the relay says the robot is not drawn here and why, and tells no fault of it',
+                 line.startswith('relay: the robot not drawn here: this Python has no no_such_kernel')
+                 and 'fault' not in line and '\n' not in line and ci.DRAWN.match(line) is None and took < 1.0,
+                 '%s (%.2f s)' % (line, took))
+
+
 def test_a_job_cut_at_its_time_says_where_it_was(report):
     """`focus.run` in the relay's environment (`focus.environment`) on a job printing and then held past its
     time: what it printed comes back, not lost in a pipe's buffer - test_sight cut at 300 s on the runner
@@ -297,6 +313,7 @@ def test_past_github_s_rate_limit_a_reader_waits_and_asks_no_more(report):
 
 
 ROSTER = (test_a_log_tail_names_its_red_suites, test_a_tail_tells_the_runner_s_work,
+          test_where_no_cad_kernel_is_laid_the_relay_says_so,
           test_a_job_cut_at_its_time_says_where_it_was, test_the_red_suites_lead_those_that_run_first,
           test_a_suite_s_seconds_are_the_host_s, test_the_gate_s_suites_have_their_work,
           test_a_table_laid_keeps_what_was_not_run, test_a_batch_fits_whose_host_it_is,

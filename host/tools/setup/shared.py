@@ -18,6 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools import HOST, REPO  # noqa: E402 - the standard library's alone, as this runs before what it installs
 from tools.dev.suites_named import OLLAMA_TOOLS  # noqa: E402
+from tools.dev.suites_views import CAD  # noqa: E402
 from tools.setup import packages, ran, renode, said  # noqa: E402
 
 #: Where git finds the repo's hooks; its filter: the editor's build preset read as the one the terminal runs
@@ -30,8 +31,8 @@ PRESETS, BUILT = ('Debug', 'Release'), re.compile(r'^BUILD\s+(\S+)\s+(.*)$', re.
 BUILDS, EMULATES = os.path.join('tools', 'target', 'build_and_flash.py'), os.path.join('tools', 'emu', 'emulator.py')
 IMAGE = os.path.join(REPO, 'build', PRESETS[0], 'coaxial_63100.elf')
 #: The robot's meshes as the terminal lays them before its first page (host/terminal/warmup.py), each of their parts
-#: counted as it is begun; the CAD kernel they are cut by, which an Intel Mac has no wheel of (host/requirements.txt).
-KERNEL, MESHES = 'cadquery', (
+#: counted as it is begun.
+MESHES = (
     'from coaxial.graphics import head_coax as head; '
     'head.warm_robot_meshes(lambda share, what: print("%d%% %s" % (100 * share, what), flush=True)); '
     'assert head.robot_meshes_current(), "not laid"')
@@ -91,7 +92,7 @@ def meshes(report, _args):
     if report.check:
         return
     report.head('drawings')
-    if importlib.util.find_spec(KERNEL) is None:
+    if importlib.util.find_spec(CAD) is None:
         report.row(said.NOTE, 'robot meshes', 'no CAD kernel is made for this system and processor')
         return
     report.row(said.DOING, 'robot meshes', 'laid where not yet')

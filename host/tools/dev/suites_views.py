@@ -36,3 +36,6 @@ WARM_DRAWN = DRAWN + (VIEWS_FLOOR, VIEWS_INSET, VIEWS_KITTY, VIEWS_STUTTERS, VIE
 #: What draws the robot once before those, out of their timeouts: a host's relay runs it (`run_tests._drawn`), a
 #: container pool's first baton (`linux_pool.Pool`).
 DRAWING = 'from coaxial.graphics import head_coax; head_coax.warm_robot_meshes(head=False)'
+#: The CAD kernel that draws the robot's pieces, as Python names it: none is made for an Intel Mac or an arm64 Windows
+#: (host/requirements.txt, .github/withheld.txt).
+CAD = 'cadquery'

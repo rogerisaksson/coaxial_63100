@@ -30,7 +30,7 @@ from tools.dev.runner import results
 from tools.dev.scope import plan, hold_model, release_model
 from tools.dev.suites import ALL_SUITES, ARITHMETIC, BENCHMARKS, DEFAULT_SUITES, NEEDS_BOARD, ROOT, SHARDED, STRUCTURES
 from tools.dev.suites_named import CONFORMANCE, LIVE_MODEL
-from tools.dev.suites_views import DRAWING, WARM_DRAWN
+from tools.dev.suites_views import CAD, DRAWING, WARM_DRAWN
 from tools.target import find_board
 
 
@@ -90,12 +90,18 @@ def asked_suites(args):
     return suites
 
 
-def _drawn():
+def _drawn(cad=CAD):
     """The coaxial build's mechanism (`coaxial.graphics.mecha_coax.meshes`) built once, its limbs side by side, and kept in `.cache` before
     the suites that draw it run (`suites_views.DRAWN`): out of every suite's timeout, as a container pool's first baton
-    draws it (`linux_pool.Pool`)."""
+    draws it (`linux_pool.Pool`). Said not to be, where this Python has no `cad` to draw it with: on an arm64 Windows
+    the drawing was asked for, and its traceback read as a fault of a green job."""
+    import importlib.util
     import subprocess
     import time
+    if importlib.util.find_spec(cad) is None:
+        print('relay: the robot not drawn here: this Python has no %s - none is made for an arm64 Windows '
+              '(.github/withheld.txt), elsewhere setup lays it (host/requirements.txt)' % cad, flush=True)
+        return
     started = time.monotonic()
     run = subprocess.run([sys.executable, '-X', 'utf8', '-c', DRAWING], cwd=ROOT, capture_output=True, text=True,
                          env=dict(os.environ, PYTHONPATH=str(ROOT)), encoding='utf-8', errors='replace')
