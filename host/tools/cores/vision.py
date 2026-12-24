@@ -84,7 +84,7 @@ def library():
     lib.vs_surface_level.restype = i32
     lib.vs_surface_wide.argtypes = [vp, i32, i32]
     lib.vs_surface_wide.restype = i32
-    lib.vs_surface_split.argtypes = [vp, vp, i32, vp, vp, vp, i32, i32, i32, i32, f64, vp, vp, vp, vp]
+    lib.vs_surface_split.argtypes = [vp, vp, i32, vp, vp, i32, vp, vp, i32, i32, i32, i32, vp, vp, vp, vp]
     lib.vs_surface_split.restype = i32
     lib.vs_topped.argtypes = [vp, vp, vp, vp, vp, vp, vp, vp]
     lib.vs_topped.restype = i32
@@ -382,14 +382,14 @@ def _surface_scratch(n: int, cells: int):
 
 def surface_pieces(at, free, told, fit, limits):
     """[(i, j, k)] a surface's cells `at` split round the free space seen between them in C, matching
-    `footprints.surface_pieces_twin`: `fit` their rectangle's axes, `limits` (span, carved, eps); `None` without C."""
+    `footprints.surface_pieces_twin`: `fit` their rectangle's axes, `limits` (span, carved); `None` without C."""
     lib = library()
     if lib is None:
         return None
     i0, j0, k0 = (np.ascontiguousarray(a, dtype=np.int64) for a in at)
     fr, td = np.ascontiguousarray(free, dtype=np.int32), np.ascontiguousarray(told, dtype=np.int32)
-    (nx, ny, nz), n, (span, carved, eps) = fr.shape, len(i0), limits
-    order, pts, axes = np.arange(n, dtype=np.int32), np.empty((n, 2), dtype=np.float64), np.empty(4, dtype=np.float64)
+    (nx, ny, nz), n, (span, carved) = fr.shape, len(i0), limits
+    order, pts = np.arange(n, dtype=np.int32), np.empty((n, 2), dtype=np.float64)
     pts[:, 0], pts[:, 1] = i0, k0
     along, pts_buf, order_buf, occ = _surface_scratch(n, (nx + 2) * (nz + 2))
     level = lib.vs_surface_level(j0.ctypes.data, n)
@@ -398,10 +398,11 @@ def surface_pieces(at, free, told, fit, limits):
         lo, hi = todo.pop()
         mid, here = 0, pts.ctypes.data + 2 * pts.itemsize * lo
         if lib.vs_surface_wide(here, hi - lo, int(span)):
-            axes[:2], axes[2:] = fit(pts[lo:hi], 1.0)
-            mid = lib.vs_surface_split(order.ctypes.data + order.itemsize * lo, here, hi - lo, axes.ctypes.data,
-                                       fr.ctypes.data, td.ctypes.data, ny, nz, level, int(carved), float(eps),
-                                       along.ctypes.data, pts_buf.ctypes.data, order_buf.ctypes.data, occ.ctypes.data)
+            axis, hull = np.ascontiguousarray(fit(pts[lo:hi], 1.0)[0], dtype=np.float64), convex_f64(pts[lo:hi])
+            mid = lib.vs_surface_split(order.ctypes.data + order.itemsize * lo, here, hi - lo, axis.ctypes.data,
+                                       hull.ctypes.data, len(hull), fr.ctypes.data, td.ctypes.data, ny, nz, level,
+                                       int(carved), along.ctypes.data, pts_buf.ctypes.data, order_buf.ctypes.data,
+                                       occ.ctypes.data)
         if mid:
             todo += [(lo, lo + mid), (lo + mid, hi)]
         else:

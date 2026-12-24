@@ -13,7 +13,7 @@ from machine import blas, libm
 from machine.eyes.grids import convex_xy, grown
 
 #: Minimum surface voxels, floor cell span, and observed interior free cells to split a concave bridged surface.
-_SURFACE_SPLIT_MIN, _SURFACE_SPAN_MIN, _SURFACE_CARVED_MIN, _PAD_CELLS, _OBB_EPS = 4, 2, 2, 1, 1e-6
+_SURFACE_SPLIT_MIN, _SURFACE_SPAN_MIN, _SURFACE_CARVED_MIN, _PAD_CELLS = 4, 2, 2, 1
 
 
 def least_area(at, voxel):
@@ -49,11 +49,13 @@ def fitted(at, voxel):
 
 def surface_pieces(at, free, told):
     """[(i, j, k)] a surface's cells `at` whole where convex or unseen within, a concave bridge split round the free
-    space seen between its parts (`vision_voxel.c`'s `vs_surface_split`, its twin where no C is)."""
+    space seen between its parts, in their hull (`vision_voxel.c`'s `vs_surface_split`, its twin where no C is): counted
+    in their rectangle, the free floor at two of a bed's rounded corners cut it across the middle, and its halves offered
+    no side to lie down from."""
     if len(at[0]) <= _SURFACE_SPLIT_MIN:
         return [at]
     from tools.cores import vision
-    got = vision.surface_pieces(at, free, told, fitted, (_SURFACE_SPAN_MIN, _SURFACE_CARVED_MIN, _OBB_EPS))
+    got = vision.surface_pieces(at, free, told, fitted, (_SURFACE_SPAN_MIN, _SURFACE_CARVED_MIN))
     return surface_pieces_twin(at, free, told) if got is None else got
 
 
@@ -70,20 +72,14 @@ def surface_pieces_twin(at, free, told):
         lo_i, hi_i, lo_k, hi_k = int(ii.min()), int(ii.max()), int(kk.min()), int(kk.max())
         if hi_i - lo_i >= _SURFACE_SPAN_MIN and hi_k - lo_k >= _SURFACE_SPAN_MIN:
             pts = np.column_stack([ii, kk]).astype(float)
-            ctr = pts.mean(axis=0)
-            a, b = fitted(pts, 1.0)
-            off = pts - ctr
-            along, across = off[:, 0] * a[0] + off[:, 1] * a[1], off[:, 0] * b[0] + off[:, 1] * b[1]
-            lo_a, hi_a, lo_c, hi_c = float(along.min()), float(along.max()), float(across.min()), float(across.max())
+            a, off, hull = fitted(pts, 1.0)[0], pts - pts.mean(axis=0), convex_xy(pts)
+            along, edge = off[:, 0] * a[0] + off[:, 1] * a[1], np.roll(hull, -1, axis=0) - hull
             gi, gk = np.meshgrid(np.arange(lo_i, hi_i + 1), np.arange(lo_k, hi_k + 1), indexing='ij')
-            da = (gi - ctr[0]) * a[0] + (gk - ctr[1]) * a[1]
-            dc = (gi - ctr[0]) * b[0] + (gk - ctr[1]) * b[1]
-            in_obb = ((da >= lo_a - _OBB_EPS) & (da <= hi_a + _OBB_EPS)
-                      & (dc >= lo_c - _OBB_EPS) & (dc <= hi_c + _OBB_EPS))
+            between = np.logical_and.reduce([ex * (gk - y) - ey * (gi - x) >= 0.0 for (x, y), (ex, ey) in zip(hull, edge)])
             occ_sub = np.zeros((hi_i - lo_i + 2 * pad + 1, hi_k - lo_k + 2 * pad + 1), bool)
             occ_sub[ii - lo_i + pad, kk - lo_k + pad] = True
             near_sub = grown(occ_sub, pad)[pad:-pad, pad:-pad]
-            carved = seen_free[lo_i:hi_i + 1, lo_k:hi_k + 1] & in_obb & ~near_sub
+            carved = seen_free[lo_i:hi_i + 1, lo_k:hi_k + 1] & between & ~near_sub
             if int(carved.sum()) >= _SURFACE_CARVED_MIN and (along >= 0.0).any() and (along < 0.0).any():
                 todo += [n[along >= 0.0], n[along < 0.0]]
                 continue

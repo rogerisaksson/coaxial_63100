@@ -119,6 +119,11 @@ loft's edge), each given a kind by pooled colour, a part of another colour a
 thing apart past the three-sigma test on the structure's pixels (the door in
 the glass gable, a chair's back against a wall; a highlight none); a structure
 resting on nothing - above the floor's layer under no surface - a stray. A
+surface bridging two things is split round two free cells or more seen between
+its parts, inside its convex hull: counted inside its rectangle, the free floor
+at two opposite corners of the lodge's bed, (11, 26) and (23, 48) of its 261
+cells, cut the bed across the middle at every look on x86 Linux, and neither
+half offered a side to lie down from. A
 thing's box: the footprint's principal axes the turn, the extents along the
 axes a cell wide, the height the levels'; the id from the thing sharing most
 voxels at the look before; whether the space over the box is seen clear

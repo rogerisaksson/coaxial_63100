@@ -171,6 +171,12 @@ def test_a_bridged_surface_split_in_c_as_in_numpy(report, _c):
     clear = np.zeros((FLOOR[0], 8, FLOOR[1]), np.int32)
     i_at, k_at = (a.ravel() for a in np.mgrid[4:12, 5:20])
     kept = footprints.surface_pieces((i_at, np.full(len(i_at), 3), k_at), clear + 1, clear)
+    round_, both = (i_at + k_at > 10) & (i_at + k_at < 29), (i_at < 7) | (k_at < 8)
+    bed, bent = ([fn((i_at[on], np.full(on.sum(), 3), k_at[on]), clear + 1, clear)
+                  for fn in (footprints.surface_pieces, footprints.surface_pieces_twin)] for on in (round_, both))
+    report.check('a bed whose rounded corners are free is whole, an angle of two arms parted, in C and in numpy',
+                 [len(p) for p in bed] == [1, 1] and min(len(p) for p in bent) > 1, 'a bed in %s, an angle in %s' % (
+                     [len(p) for p in bed], [len(p) for p in bent]))
     report.check('%d surfaces, %d of them split: each piece C\'s as numpy\'s, a whole rectangle in free space kept whole'
                  % (SURFACES, split), not apart and split > SURFACES // 8 and whole > SURFACES // 8 and len(kept) == 1,
                  '%d apart, %d whole, the rectangle in %d' % (apart, whole, len(kept)))
