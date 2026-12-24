@@ -230,6 +230,13 @@ def _cocoon():
     return cocoon
 
 
+@functools.cache
+def _caught():
+    """`machine.way.caught`, as `_errand`."""
+    from machine.way import caught
+    return caught
+
+
 def _step_shutdown(s):
     g, world = s['g'], s['g']['world']
     g['t'] += DT
@@ -268,6 +275,18 @@ def _step_cocoon(s, g):
         _retry_cocoon_cut(s, g, kt)
 
 
+def _step_caught(s, g):
+    """An arm of the robot's caught round a post as it goes: the errand that frees it begun (`caught.begun`)."""
+    er = g.get('_errand')
+    if (not g.get('_twist_active') or (er is not None and er['kind'] == 'caught') or g.get('played') is not None
+            or gaits.in_stunt_transient(g)):
+        return
+    caught = _caught()
+    side = caught.pinched(g, g['every'] * DT)
+    if side is not None:
+        caught.begun(g, s['gym'], side, heard)
+
+
 def _wear_row(s, g, non_law):
     if not non_law:
         return g['sense']
@@ -293,6 +312,7 @@ def _step_upright(s, g, world):
     governed.govern_twist(g, s['gym'], DT)
     if not non_law:
         _step_cocoon(s, g)
+        _step_caught(s, g)
     sprung.passed(g, DT)
     if s['worn'].put(_wear_row(s, g, non_law), world.motor):
         s['worn'].shut(s['passes'])

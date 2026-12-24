@@ -11,3 +11,7 @@
   of 25; apart, 28 of 39 and 20 of 25), nothing touched before the stunt, the
   robot's body within 0.10 m of the thing after the turn; the errands' suites
   green.
+- **The line through a door kept**: the robot crosses the lodge's sill 3.4 cm off
+  its planned line at the median and 8.7 at most, an arm on a post in 9 of 36
+  exits ([doorway](../findings/doorway.md)). DOD: under 3 cm in 9 of 10 exits, no
+  arm on a post.

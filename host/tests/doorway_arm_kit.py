@@ -1,0 +1,179 @@
+"""The robot's arm at a doorway: struck, yielding, caught round its post and freed (test_errands)."""
+import math
+
+from machine.way.tour import WALK
+
+#: Past the doorway: its posts and the robot's own width behind it, m.
+PAST_M = 0.45
+#: The walk's bounds, s: to the doorway and past it, freed on the way; a freeing in the open; an exit freed midway.
+WALKED_S, FREED_S, EXIT_S = 30.0, 12.0, 60.0
+
+
+def _run(s, seconds, until=None, seen=None):
+    """`s` stepped `seconds` s, or until `until(g)` is true or the robot falls; `seen(g)` asked each pass."""
+    from machine.process import worker
+    for _ in range(int(round(seconds / worker.DT))):
+        worker.stepped(s)
+        if seen is not None:
+            seen(s['g'])
+        if s['fallen_at'] is not None or (until is not None and until(s['g'])):
+            return
+
+
+def _phases(seen):
+    """What keeps an errand's phases as they come in `seen`, each pass's asked."""
+    def heard(g):
+        phase = (g.get('_errand') or {}).get('phase')
+        if not seen or seen[-1] != phase:
+            seen.append(phase)
+    return heard
+
+
+def test_a_pinched_arm_told_from_one_that_slides_by(report):
+    """`caught.pinched`: an arm whose hand is pushed out and upper arm in at once is caught, its side told; pushed one way
+    whole, on its upper arm alone, or pinched for less than a contact's chatter, it is not."""
+    import numpy as np
+    from machine.process import worker
+    from machine.senses import edge, touch
+    from machine.way import caught
+    from machine.world import physics
+    physics.ROOM = 0.0
+    s = worker.session()
+    worker.apply(s, {'scenario': 'flat'})
+    _run(s, 0.4)
+    g, dt = s['g'], s['g']['every'] * worker.DT
+    yaw, ids, kept = edge.yaw(g['sense']), g['_skin_ids'], g['sense'][edge.TOUCH].copy()
+    left = np.array([math.cos(yaw), 0.0, -math.sin(yaw)])
+
+    def told(side, upper, hand, seconds):
+        """The arm told caught, its upper arm and its hand pushed so many N to the left for so long."""
+        felt = kept.reshape(-1, 3).copy()
+        for k, push in ((touch.ARMS[side][0], upper), (touch.ARMS[side][2], hand)):
+            felt[k] = g['body'].d.xmat[ids[k]].reshape(3, 3).T @ (push * left)
+        g['sense'][edge.TOUCH], g['_pinch'] = felt.ravel(), (0.0, 0.0)
+        g['_arm_f'][5], g['_arm_f'][13] = (max(abs(upper), abs(hand)) * float(side == k) for k in (0, 1))
+        got = None
+        for _ in range(int(round(seconds / dt))):
+            got = caught.pinched(g, dt)
+        g['sense'][edge.TOUCH] = kept
+        return got
+
+    long, short, push = 5.0 * caught.PINCH_S, dt, 8.0 * edge.TOUCHED_N
+    got = {'right pinched': told(1, push, -push, long), 'left pinched': told(0, -push, push, long),
+           'right pushed whole': told(1, push, push, long), 'upper arm alone': told(1, push, 0.0, long),
+           'pulled apart': told(1, -push, push, long), 'a chatter': told(1, push, -push, short)}
+    report.check('an arm pinched round a post is told caught, its side with it; one that slides by it is not',
+                 got == {'right pinched': 1, 'left pinched': 0, 'right pushed whole': None, 'upper arm alone': None,
+                         'pulled apart': None, 'a chatter': None}, got)
+
+
+def test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on(report):
+    """Told its right arm is caught as W is held in the open: the robot stops, backs off, stands ASIDE_M to the left of the
+    line it was caught on and walks on, W pressed again meanwhile kept; told so on its way out of the lodge's door, its
+    exit is taken up again and ends outside."""
+    from machine.body import figure
+    from machine.process import worker
+    from machine.way import caught, furniture
+    from machine.world import physics, room
+    physics.ROOM = 0.0
+    s = worker.session()
+    worker.apply(s, {'scenario': 'flat'})
+    _run(s, 0.4)
+    worker.apply(s, {'heading': 0.0, 'twist': WALK})
+    _run(s, 3.0)
+    g, seen, far, least = s['g'], [], [0.0], [math.inf]
+    x0 = float(furniture.where(g)[0])
+    caught.begun(g, s['gym'], 1, worker.heard)
+    heard = _phases(seen)
+
+    def watched(g_):
+        heard(g_)
+        z, phase = float(furniture.where(g_)[2]), (g_.get('_errand') or {}).get('phase')
+        far[0], least[0] = max(far[0], z * (phase == 'caught')), min(least[0], z if phase == 'aside' else math.inf)
+
+    _run(s, 1.0, seen=watched)
+    worker.apply(s, {'twist': WALK})
+    _run(s, FREED_S, until=lambda g_: g_.get('_errand') is None, seen=watched)
+    aside, stood = float(furniture.where(g)[0]) - x0, float(furniture.where(g)[2])
+    _run(s, 3.0)
+    on = float(furniture.where(g)[2]) - stood
+    report.check('a caught arm: the robot stops, backs off, steps aside of it and walks on as its key is held',
+                 seen == ['caught', 'unhook', 'aside', 'freed', None] and far[0] - least[0] >= 2.0 * figure.FIST_R
+                 and aside >= 0.5 * caught.ASIDE_M and on > 0.5 and s['fallen_at'] is None,
+                 'phases %s, %.2f m back, %.2f m aside, then %.2f m on in 3 s, fallen %s'
+                 % (seen, far[0] - least[0], aside, on, s['fallen_at']))
+    physics.ROOM = 1.0
+    s, seen = worker.session(), []
+    worker.apply(s, {'say': 'exit_door'})
+    g = s['g']
+    _run(s, EXIT_S, until=lambda g_: (g_.get('_errand') or {}).get('phase') == 'door' and bool(g_.get('_twist_active')))
+    caught.begun(g, s['gym'], 1, worker.heard)
+    _run(s, EXIT_S, until=lambda g_: g_.get('_errand') is None, seen=_phases(seen))
+    z = float(furniture.where(g)[2])
+    physics.ROOM = 0.0
+    report.check('caught on its way out of the door, the robot takes its errand up again and ends outside',
+                 seen == ['caught', 'unhook', 'aside', 'freed', 'door', None] and z > room.TO and s['fallen_at'] is None,
+                 'phases %s, z %.2f, fallen %s' % (seen, z, s['fallen_at']))
+
+
+def test_doorway_arm_yields_and_the_robot_walks_on(report):
+    """Walking through the room's doorway (`DOOR_X = (0.3, 1.2)` at `z = 3.5 m`) from the robot's initial lay
+    near either jamb so its hand or forearm strikes the door frame, its arm yields backward and the robot is past the
+    doorway within WALKED_S, up - an arm caught round the post freed on the way, once at most."""
+    import numpy as np
+    from machine.body import compile as body, drives, figure
+    from machine.world import physics, room
+    from machine.senses import edge, touch
+    from machine.process import worker
+    st, k_ar = body.subtrees(), drives.series('left_ankle_roll')
+    d_hd = (0.5 * st['weight'] * (figure.HIP_HALF - figure.SOLE_HALF) / k_ar) * st['h0'] / room.TO if k_ar > 0.0 else 0.0
+    for side_name, hd, sh_idx, arm_skin in (('right jamb', 0.148, 13, touch.ARMS[1]),
+                                            ('left jamb', 0.265 - d_hd, 5, touch.ARMS[0])):
+        sh_m, el_m = figure.JOINTS.index(side_name.split()[0] + '_shoulder'), figure.JOINTS.index(side_name.split()[0] + '_elbow')
+        physics.ROOM = 1.0
+        s, phases = worker.session(), []
+        worker.apply(s, {'scenario': 'flat'})
+        _run(s, 0.4)
+        worker.apply(s, {'heading': hd, 'twist': WALK})
+        most, heard = {'sh': 0.0, 'nm': 0.0, 'n': 0.0}, _phases(phases)
+
+        def felt(g):
+            heard(g)
+            most['sh'] = min(most['sh'], float(g['s']['q'][sh_idx]))
+            t_arr = g['sense'][edge.TOUCH].reshape(-1, 3)
+            arm_f = max(float(np.linalg.norm(t_arr[k])) for k in arm_skin)
+            most['n'] = max(most['n'], arm_f)
+            if arm_f > edge.TOUCHED_N:
+                most['nm'] = max(most['nm'], abs(float(g['world'].motor[sh_m])), abs(float(g['world'].motor[el_m])))
+
+        _run(s, WALKED_S, until=lambda g: float(g['est']['pos'][2]) > room.TO + PAST_M, seen=felt)
+        g = s['g']
+        z_end = float(g['est']['pos'][2])
+        report.check('doorway %s: arm touched (%.0f N), yielded (%.2f rad, <= %.1f N m) and the robot past it in %.1f s'
+                     % (side_name, most['n'], most['sh'], most['nm'], g['t']),
+                     most['n'] > edge.TOUCHED_N and most['sh'] < -0.20 and most['nm'] <= 12.0 and z_end > room.TO + PAST_M
+                     and phases.count('caught') <= 1 and s['fallen_at'] is None,
+                     'z_end=%.2fm phases=%s entry=%s fallen=%s' % (z_end, phases, g.get('active_entry'), s['fallen_at']))
+    physics.ROOM = 0.0
+    s_snag = worker.session()
+    worker.apply(s_snag, {'scenario': 'flat'})
+    _run(s_snag, 0.5)
+    g_s = s_snag['g']
+    r_hand = g_s['world'].model.body('right_hand').id
+    r_sh_m = figure.JOINTS.index('right_shoulder')
+    r_el_m = figure.JOINTS.index('right_elbow')
+    q_rest = float(g_s['s']['q'][13])
+    min_snag_q, hold_nm = q_rest, 0.0
+    for k in range(int(round(0.8 / worker.DT))):
+        g_s['world'].data.xfrc_applied[r_hand, :3] = (0.0, 0.0, -25.0)
+        worker.stepped(s_snag)
+        min_snag_q = min(min_snag_q, float(g_s['s']['q'][13]))
+        if k >= int(round(0.4 / worker.DT)):
+            hold_nm = max(hold_nm, abs(float(g_s['world'].motor[r_sh_m])), abs(float(g_s['world'].motor[r_el_m])))
+    g_s['world'].data.xfrc_applied[r_hand, :3] = 0.0
+    _run(s_snag, 2.5)
+    q_end = float(g_s['s']['q'][13])
+    report.check('snagged arm yields softly (<= -0.25 rad, hold <= 8 N m) and recovers cleanly',
+                 min_snag_q <= -0.25 and hold_nm <= 8.0 and abs(q_end - q_rest) <= 0.10 and s_snag['fallen_at'] is None,
+                 'min_q=%.2f hold_nm=%.2f q_rest=%.2f q_end=%.2f fallen=%s'
+                 % (min_snag_q, hold_nm, q_rest, q_end, s_snag['fallen_at']))

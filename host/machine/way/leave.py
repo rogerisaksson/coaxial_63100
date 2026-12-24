@@ -42,7 +42,7 @@ def laid(g):
 def holds(g, twist):
     """Whether the robot's leave keeps the key `twist` told through it: an errand of this kind, a way asked."""
     er = g.get('_errand')
-    return bool(er and er['kind'] == 'leave' and twist is not None and math.hypot(twist[0], twist[1]) > 0.0)
+    return bool(er and er['kind'] in ('leave', 'caught') and twist is not None and math.hypot(twist[0], twist[1]) > 0.0)
 
 
 def over(g, er):

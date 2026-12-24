@@ -8,6 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
+from doorway_arm_kit import (test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on,
+                             test_a_pinched_arm_told_from_one_that_slides_by, test_doorway_arm_yields_and_the_robot_walks_on)
 from tools.sim.offered import OFFERED, STOP, WALK, described, reached, walked_up
 from views_kit import Report, typed
 from machine import sown
@@ -133,68 +135,6 @@ def test_a_chair_a_hair_off_is_sat_on_and_risen_from(report):
     report.check('the chair 0.4 um off, F sits the robot within 5 s and rises it within 6 s',
                  seated is not None and stand is not None, 'seated at %s s, the robot\'s pelvis %.3f m up, stood at %s s'
                  % (seated, height, stand))
-
-
-def test_doorway_arm_yields_and_the_robot_walks_on(report):
-    """Walking through the room's doorway (`DOOR_X = (0.3, 1.2)` at `z = 3.5 m`) from the robot's initial lay
-    near either jamb so its hand or forearm strikes the door frame, its arm yields backward (`<= -0.40 rad`)
-    and it walks on past the doorway without braking to `stand`."""
-    import numpy as np
-    from machine.body import compile as body, drives, figure
-    from machine.world import physics, room
-    from machine.senses import edge, touch
-    from machine.process import worker
-    st, k_ar = body.subtrees(), drives.series('left_ankle_roll')
-    d_hd = (0.5 * st['weight'] * (figure.HIP_HALF - figure.SOLE_HALF) / k_ar) * st['h0'] / room.TO if k_ar > 0.0 else 0.0
-    for side_name, hd, sh_idx, arm_skin in (('right jamb', 0.148, 13, touch.ARMS[1]),
-                                            ('left jamb', 0.265 - d_hd, 5, touch.ARMS[0])):
-        sh_m, el_m = figure.JOINTS.index(side_name.split()[0] + '_shoulder'), figure.JOINTS.index(side_name.split()[0] + '_elbow')
-        physics.ROOM = 1.0
-        s = worker.session()
-        worker.apply(s, {'scenario': 'flat'})
-        _run(s, 0.4)
-        worker.apply(s, {'heading': hd, 'twist': WALK})
-        g = s['g']
-        min_sh, max_arm_f, peak_nm = 0.0, 0.0, 0.0
-        for _ in range(int(round(7.5 / worker.DT))):
-            worker.stepped(s)
-            min_sh = min(min_sh, float(g['s']['q'][sh_idx]))
-            mot = g['world'].motor
-            t_arr = g['sense'][edge.TOUCH].reshape(-1, 3)
-            arm_f = max(float(np.linalg.norm(t_arr[k])) for k in arm_skin)
-            if arm_f > edge.TOUCHED_N:
-                peak_nm = max(peak_nm, abs(float(mot[sh_m])), abs(float(mot[el_m])))
-            max_arm_f = max(max_arm_f, arm_f)
-        z_end = float(g['est']['pos'][2])
-        report.check('doorway %s: arm touched (%.0f N), yielded (%.2f rad, <= %.1f N m) and walked on past z=3.5m'
-                     % (side_name, max_arm_f, min_sh, peak_nm),
-                     max_arm_f > edge.TOUCHED_N and min_sh < -0.20 and peak_nm <= 12.0 and z_end > 3.35
-                     and g.get('active_entry') == 'walk' and s['fallen_at'] is None,
-                     'z_end=%.2fm min_sh=%.2f peak_nm=%.2f max_f=%.1fN entry=%s fallen=%s'
-                     % (z_end, min_sh, peak_nm, max_arm_f, g.get('active_entry'), s['fallen_at']))
-    physics.ROOM = 0.0
-    s_snag = worker.session()
-    worker.apply(s_snag, {'scenario': 'flat'})
-    _run(s_snag, 0.5)
-    g_s = s_snag['g']
-    r_hand = g_s['world'].model.body('right_hand').id
-    r_sh_m = figure.JOINTS.index('right_shoulder')
-    r_el_m = figure.JOINTS.index('right_elbow')
-    q_rest = float(g_s['s']['q'][13])
-    min_snag_q, hold_nm = q_rest, 0.0
-    for k in range(int(round(0.8 / worker.DT))):
-        g_s['world'].data.xfrc_applied[r_hand, :3] = (0.0, 0.0, -25.0)
-        worker.stepped(s_snag)
-        min_snag_q = min(min_snag_q, float(g_s['s']['q'][13]))
-        if k >= int(round(0.4 / worker.DT)):
-            hold_nm = max(hold_nm, abs(float(g_s['world'].motor[r_sh_m])), abs(float(g_s['world'].motor[r_el_m])))
-    g_s['world'].data.xfrc_applied[r_hand, :3] = 0.0
-    _run(s_snag, 2.5)
-    q_end = float(g_s['s']['q'][13])
-    report.check('snagged arm yields softly (<= -0.25 rad, hold <= 8 N m) and recovers cleanly',
-                 min_snag_q <= -0.25 and hold_nm <= 8.0 and abs(q_end - q_rest) <= 0.10 and s_snag['fallen_at'] is None,
-                 'min_q=%.2f hold_nm=%.2f q_rest=%.2f q_end=%.2f fallen=%s'
-                 % (min_snag_q, hold_nm, q_rest, q_end, s_snag['fallen_at']))
 
 
 def test_chair_and_bed_seated_and_rising(report):
@@ -423,6 +363,7 @@ def test_continuous_outer_loop_told_and_walk_again(report):
 
 ROSTER = (test_a_stop_settles_and_f_is_heard, test_a_halting_row_waits_for_a_swing_only_while_the_robots_rhythm_turns,
           test_a_chair_a_hair_off_is_sat_on_and_risen_from, test_doorway_arm_yields_and_the_robot_walks_on,
+          test_a_pinched_arm_told_from_one_that_slides_by, test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on,
           test_chair_and_bed_seated_and_rising, test_viewport_f_errands_chair_bed_and_door,
           test_the_errand_goes_to_the_thing_told,
           test_the_low_chair_is_docked_as_it_faces,
