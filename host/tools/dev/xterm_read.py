@@ -59,6 +59,8 @@ DRAGGED = (('resized', RESIZED), ('grown', GROWN), ('restored', SIZE))
 FOUND = ''.join('found %02d: a line the shell left on its screen\n' % k for k in range(1, 61))
 PROMPT, TYPED, GO = '$ ', 'python -m terminal', '\r'
 #: The words a page's failure holds the terminal at till Enter is typed (`loader.held`): GO typed then.
+#: The lines told of a screen left otherwise than it was found.
+UNLIKE = 8
 HOLD = 'Enter for the front page'
 #: The shell, as a program: its lines and prompt; the command read as a shell reads a line, echoed; then the page's own
 #: words run, on the go read unechoed - till then nothing more is written, and the screen it found is looked at.
@@ -351,10 +353,10 @@ def _found_again(found, left, said=()):
     if now['lines'] != lines:
         first = next((k for k, (a, b) in enumerate(zip(now['lines'], lines)) if a != b),
                      min(len(now['lines']), len(lines)))
-        shown = now['lines'][first] if first < len(now['lines']) else '(none)'
+        shown = '\n'.join(now['lines'][first:first + UNLIKE]) or '(none)'
         meant = lines[first] if first < len(lines) else '(none)'
         faults.append('left: the normal screen not the one the page found: %d lines for %d, the first unlike at %d: '
-                      '%r for %r' % (len(now['lines']), len(lines), first, shown[:60], meant[:60]))
+                      '%r for %r' % (len(now['lines']), len(lines), first, shown, meant[:60]))
     return faults + ([] if now['cursor'] == cursor else ['left: the cursor at %s for %s' % (now['cursor'], cursor)])
 
 

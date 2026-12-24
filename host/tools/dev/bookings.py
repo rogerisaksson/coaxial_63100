@@ -38,8 +38,8 @@ CONTAINER = 'linux-'
 POLL_S = 1.0
 #: The machine's busy threads between this process' asks of the ledger.
 _LOAD = load.Load(census.threads())
-#: Between two tries at a lock another process holds, s.
-LOCK_S = 0.02
+#: Between two tries at a lock another process holds, s; how long a file of the ledger's is asked to go (`removed`).
+LOCK_S, LET_GO_S = 0.02, 10.0
 
 
 class Locked:
@@ -90,6 +90,22 @@ def booked(path, gb, pid=None, owner=None, cores=0):
     with open(part, 'w', encoding='utf-8') as f:
         json.dump({'relay': owner or os.getpid(), 'gb': gb, 'pid': pid, 'cores': cores, 'tree': str(ROOT.parent)}, f)
     os.replace(part, path)
+
+
+def removed(path):
+    """Whether `path` is gone from the ledger, asked again LET_GO_S at the most while another reads it: Windows lets no
+    open file go, and a container's booking or its ticket left so held its cores for as long as its relay lived."""
+    until = time.monotonic() + LET_GO_S
+    while True:
+        try:
+            os.remove(path)
+            return True
+        except FileNotFoundError:
+            return True
+        except OSError:
+            if time.monotonic() >= until:
+                return False
+        time.sleep(LOCK_S)
 
 
 def reserve_gb(limit=None):
@@ -218,8 +234,7 @@ def waiting(path, count=0, since=None, gb=0.0):
     cores and `gb` of commit, waiting since `since` (now where none is told: laid anew at every poll, a ticket read
     0 s for ever) -, gone when `count` is 0: the queue as `tools.dev.ledger.said` lists it (`.wait-<relay>-<name>`)."""
     if not count:
-        with suppress(OSError):
-            os.remove(path)
+        removed(path)
         return
     with suppress(OSError):
         with open(path + '.part', 'w', encoding='utf-8') as f:

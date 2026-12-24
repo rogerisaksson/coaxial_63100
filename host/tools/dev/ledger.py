@@ -20,7 +20,7 @@ import time
 from contextlib import suppress
 
 from tools.dev import background, census, tuned
-from tools.dev.bookings import effective_free_gb, reserve_gb
+from tools.dev.bookings import effective_free_gb, removed, reserve_gb
 from tools.dev.focus import LEDGER, POLL_S, RESERVE_GB, Locked, booked, queued, tally, waiting
 
 
@@ -74,8 +74,7 @@ class reserved:
 
     def __exit__(self, *exc):
         if self.path is not None:
-            with suppress(OSError):
-                os.remove(self.path)
+            removed(self.path)
             self.path = None
 
 

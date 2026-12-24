@@ -18,6 +18,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 
+#: How long another reader holds a booking open as it ends, s.
+READ_S = 0.3
+
 
 def test_the_ledger_counts_a_container_s_cores(report):
     """`tools.dev.ledger`: a container's booking holds its cores in the ledger while its block runs, waited for while
@@ -59,6 +62,28 @@ def test_the_ledger_counts_a_container_s_cores(report):
                  and any(os.path.basename(str(focus.ROOT.parent)) in line for line in lines if line.startswith('container'))
                  and len(swept) == 2 and left == [],
                  '%s %s %s %s %s | queue %s, got %s | swept %s, left %s' % (cores, refused, again, after, lines, queue, got, swept, left))
+
+
+def test_a_booking_goes_though_another_reads_it(report):
+    """`bookings.removed`: a container's booking and its ticket go once whoever reads them lets go - Windows lets no open
+    file go, and one left held its cores while its relay lived: the next container waited on it for ever."""
+    import threading
+    from tools.dev import ledger
+    with tempfile.TemporaryDirectory() as folder:
+        reading = threading.Event()
+
+        def read():
+            # as another relay's tally has the booking open
+            with open(os.path.join(folder, os.listdir(folder)[0]), encoding='utf-8'):
+                reading.set()
+                time.sleep(READ_S)
+        reader = threading.Thread(target=read, daemon=True)
+        with ledger.reserved(1, 0.0, 'linux-3.12', ledger=folder, width=1, free=100.0):
+            reader.start()
+            reading.wait()
+        gone = os.listdir(folder)
+        reader.join()
+    report.check('a booking another reads as it ends goes all the same', gone == [], gone)
 
 
 def test_a_suite_asks_the_relay_for_its_emulator(report):
@@ -215,7 +240,8 @@ def test_ram_floor_and_aside_parent_watch(report):
                  % (eff, bookings.reserve_gb() + 1.0, cap, cap_expected, gone, wait_s))
 
 
-ROSTER = (test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_suite_asks_the_relay_for_its_emulator,
+ROSTER = (test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_booking_goes_though_another_reads_it,
+          test_a_suite_asks_the_relay_for_its_emulator,
           test_an_ask_of_the_ledger_reads_the_machine_once, test_a_wide_request_keeps_its_turn,
           test_ram_floor_and_aside_parent_watch)
 

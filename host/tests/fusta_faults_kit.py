@@ -119,10 +119,11 @@ def test_a_limb_started_slowly_lapses_no_lease(report):
             limb.sync({'angles': {'left_knee': 10.0}})
             time.sleep(_WD_S / 3)
         framed = _stages(rigs)
-        until = time.perf_counter() + _WD_S * _WAIT_WD
-        while limb.shutdown is None and time.perf_counter() < until:
+        # its words come before its offs: each board's read till all are off, the watchdog's time over
+        until, left = time.perf_counter() + _WD_S * _WAIT_WD, _stages(rigs)
+        while (limb.shutdown is None or any(moe for moe, _lapsed in left)) and time.perf_counter() < until:
             time.sleep(_LOOK_S)
-        left = _stages(rigs)
+            left = _stages(rigs)
     finally:
         limb._stop.set()
         limb._shown.set()
