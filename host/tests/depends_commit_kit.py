@@ -1,11 +1,16 @@
 """The ledger's commit and width: jobs booked at what their runs held, a reserve, a floor kept."""
+import contextlib
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
+#: How long a queue's look at a machine is waited for, s: it asks once a second (`bookings.POLL_S`).
+SOON_S = 10.0
 #: A job that writes a mark as it starts and waits; one that holds 300 MB written for three seconds.
 MARKED = "import sys, time; open(sys.argv[1], 'a').write('x'); time.sleep(%.1f)"
 #: A job that writes a mark as it starts, and waits its first run till it is ended - that long at the most -, its
@@ -64,6 +69,53 @@ def _check_an_ended_process_lives_no_more(report):
             child.wait(60.0)
         ended = census.alive(child.pid)
     report.check('a process that has ended lives no more, its parent yet to reap it', lives and not ended, (lives, ended))
+
+
+class _Machine:
+
+    """A machine with `used` of its width taken and no commit to count: what a relay's queue asks of it."""
+
+    def __init__(self, used):
+        self.used = used
+
+    def free(self):
+        return None
+
+    def tallied(self):
+        return self.used, 0.0, 0, 0
+
+    def reserve(self):
+        return 0.0
+
+    def ceiling(self):
+        return None, ''
+
+    def booked(self, path, job):
+        """A job let in: no booking of its own to keep."""
+
+
+def _check_a_wide_job_waits_no_longer_than_the_machine(report):
+    """`relay_queue.Waiting`: a job as wide as the machine, made to wait and the bookings' table read again meanwhile, is
+    let in once the machine is free, and the narrow one after it. With that job's own ticket counted as another's, the
+    emulator's suite stood 100 minutes on four cores, none of them taken, and would have to its job's end."""
+    import collections
+    from tools.dev import background, focus, relay_queue
+    width, machine, got = background.widths()[-1], _Machine(background.widths()[-1]), []
+    with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+        waits = relay_queue.Waiting(collections.deque([focus.Job('wide', [], 0.1, cores=width), focus.Job('narrow', [], 0.1)]),
+                                    folder, machine, False, lambda *_told: None)
+        taker = threading.Thread(target=lambda: got.extend(waits.take() for _ in range(2)), daemon=True)
+        taker.start()
+        until = time.monotonic() + SOON_S
+        while waits.said is None and time.monotonic() < until:
+            time.sleep(0.01)
+        made, machine.used = waits.said, 0
+        taker.join(SOON_S)
+        waits.emptied()
+        taker.join(SOON_S)
+    names = [taken[0].name for taken in got if taken is not None]
+    report.check('a job as wide as the machine, made to wait, is let in once the machine is free, and the next after it',
+                 made is not None and names == ['wide', 'narrow'], (made, names))
 
 
 def _check_a_tree_is_its_own(report):
@@ -211,7 +263,6 @@ def _check_the_floor_is_kept(report):
 def _check_the_machine_is_read_by_threads_at_once(report):
     """`census.Snapshot` from several threads at once - a relay's watch beside its asks: each call typed the
     library's functions anew, and one thread's read failed on another's types."""
-    import threading
     from tools.dev import census
     faults, reads = [], []
 
@@ -236,6 +287,7 @@ def test_the_ledger_holds_the_machines_commit(report):
     _check_the_reserve_is_the_hosts(report)
     _check_the_machine_is_read_by_threads_at_once(report)
     _check_a_job_is_booked_at_what_it_held(report)
+    _check_a_wide_job_waits_no_longer_than_the_machine(report)
     _check_a_tree_is_its_own(report)
     _check_an_ended_process_lives_no_more(report)
     _check_jobs_peak_apart(report)

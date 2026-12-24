@@ -107,12 +107,15 @@ class Waiting:
             free = self.commit.free()
             used, owed, running, cores = self.commit.tallied()
             room = None if free is None or not (running or cores) else free - owed - self.commit.reserve()
-            width, wide, path = background.widths()[-1], self._wide(), None
+            width, path = background.widths()[-1], None
             if self.said is not None:       # waiting: the table read again - a booking set right lets the jobs in
                 fresh = learned(list(self.jobs), self.ledger)
                 self.jobs.clear()
                 self.jobs.extend(fresh)
             self._refuse()
+            # Of the jobs as they stand now: one from before the table was read again was none of them, and its own
+            # ticket kept the relay's wide job out of a machine with nothing on it.
+            wide = self._wide()
             job = self._roomed(room, used, width, wide)
             if job is not None:
                 self._let_in(job)
