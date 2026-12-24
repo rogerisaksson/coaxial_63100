@@ -18,7 +18,6 @@ import functools
 import importlib.util
 import os
 import subprocess
-import sys
 from contextlib import suppress
 
 #: A gibibyte, bytes; where Linux tells of a process, by its number.
@@ -108,24 +107,6 @@ def ram_gb():
     except ImportError:
         status = _status()
         return None if status is None else status.phys / GIB
-
-
-class _Used(ctypes.Structure):
-    """<sys/resource.h>'s rusage_info_v0: what macOS counts of a process."""
-    _fields_ = [('uuid', ctypes.c_uint8 * 16)] + [(name, ctypes.c_uint64) for name in (
-        'user', 'system', 'idle_wakes', 'wakes', 'pageins', 'wired', 'resident', 'footprint', 'began', 'ended')]
-
-
-def footprint(pid):
-    """The bytes macOS holds for the process `pid` alone (the physical footprint, as Activity Monitor tells one); None
-    elsewhere or untold. A resident set keeps what a process let go: 300 MB freed and 300 of a child's read 0.62 GB."""
-    if sys.platform != 'darwin':
-        return None
-    used = _Used()
-    with suppress(OSError, AttributeError):
-        if ctypes.CDLL(None).proc_pid_rusage(int(pid), 0, ctypes.byref(used)) == 0:
-            return int(used.footprint)
-    return None
 
 
 def commit_gb():
@@ -305,10 +286,9 @@ class Snapshot:
         return seen - set(own)
 
     def held_gb(self, pids):
-        """The private bytes the processes `pids` hold now, together, GB, one read of each - a Mac's physical footprint
-        (`footprint`), resident where neither is told (Linux) -; None unread (no psutil). Each one's own peak, summed,
-        was no moment's: peaks apart read as one. The most a relay's job held is the system's count of it
-        (`background.Counted`)."""
+        """The private bytes the processes `pids` hold now, together, GB, one read of each - resident where none are
+        told (POSIX) -; None unread (no psutil). Each one's own peak, summed, was no moment's: peaks apart read as one.
+        The most a relay's job held is the system's count of it (`background.Counted`)."""
         try:
             import psutil
         except ImportError:
@@ -317,5 +297,5 @@ class Snapshot:
         for pid in pids:
             with suppress(psutil.Error):
                 info = psutil.Process(pid).memory_info()
-                held += footprint(pid) or getattr(info, 'private', info.rss)
+                held += getattr(info, 'private', info.rss)
         return held / GIB

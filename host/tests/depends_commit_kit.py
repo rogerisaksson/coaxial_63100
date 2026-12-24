@@ -19,7 +19,11 @@ ONCE = ("import os, sys, time; open(sys.argv[1], 'a').write('x'); "
         "time.sleep(%.1f if os.path.getsize(sys.argv[1]) == 1 else 0.0)")
 HELD = "import time; held = b'x' * (300 << 20); time.sleep(3.0)"
 #: A job that holds 300 MB and lets them go - `kept`, holds them on - then waits on a child holding 300 MB of its own.
-APART = ("import subprocess, sys\nheld = b'x' * (300 << 20)\nif not {kept}:\n    del held\n"
+#: macOS' malloc keeps a large block let go, still the process's own by the system's count (0.6 GB read apart there):
+#: asked to give up what it keeps.
+APART = ("import ctypes, subprocess, sys\nheld = b'x' * (300 << 20)\nif not {kept}:\n    del held\n"
+         "    if sys.platform == 'darwin':\n"
+         "        ctypes.CDLL(None).malloc_zone_pressure_relief(None, ctypes.c_size_t(0))\n"
          "subprocess.run([sys.executable, '-c', %r])" % HELD.replace('3.0', '2.5'))
 
 

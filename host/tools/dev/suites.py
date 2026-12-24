@@ -4,13 +4,13 @@ import re
 from pathlib import Path
 
 from tools.dev.suites_metacompiler import METACOMPILERS      # the static meta-compiler's suites
-from tools.dev.suites_named import (AERO_CORE, AFFORD, ATLAS, BALLISTIC, BEDSIDE, BASELINES, BENCH, BOARD_IMAGE, BOARD_MEM, BOOT,
+from tools.dev.suites_named import (AEROBAT, AERO_CORE, AFFORD, ATLAS, BALLISTIC, BEDSIDE, BASELINES, BENCH, BOARD_IMAGE, BOARD_MEM, BOOT,
                                     BOOT_CLIENT,
                                     BOOT_CORE, BORNE, BROKER, BUSES, CAMERA, CHAIN, CHAIR_SEATED, CI, CI_LEDGER,
                                     CLASSES, COMPILED, CONFORMANCE, CONTAINER_RELAY, CONTROLLER, CRAWL, CTRL_CORE,
                                     CYCLIC, DAQ_API, DAQ_CORE, DEPENDS, DESK, DOCKS, DRIVE_CORE, DRIVE_OBSERVER, DSP,
                                     EMULATOR, ENGRAMS, ERRANDS, FILTER_CORE, FLOOR, FOURS, GATE, GAZE, GROUND,
-                                    GROUNDWORK, GVS, GYNOID, HOTSWAP, INTROSPECT, KERNEL, LAYOUT, LEAP, LIBM,
+                                    GROUNDWORK, GVS, GYNOID, HELICOPTER, HOTSWAP, INTROSPECT, KERNEL, LAYOUT, LEAP, LIBM,
                                     LIVE_GYNOID, LIVE_MODEL, MCP, MIRRORS, MODBUS_CORE, MOVE_HANDOVER, MPPI_CORE,
                                     NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, ORTHO, ORTHO_TEXTS, PACE, PAINT,
                                     PARITY, PLACED, PLATFORM, PORTED, POSTURES, PROTOCOL_DOC, QP, QUAD, QUAD_COURSE,
@@ -243,7 +243,7 @@ PORT = (MCP, PARITY)
 SHARDED = (SENSORLESS, CONTROLLER, GYNOID, ORTHO, SYSID, SYSID_LIVE, WEAR, SITUATION, SIMULATED, VIEWS_SEGMENTS,
            DAQ_API, VIEWS_QUAD, REPLAYS, SCENARIOS, ERRANDS, CHAIR_SEATED, MOVE_HANDOVER, ENGRAMS, HOTSWAP, WASD, STRUCTURE,
            PORTED, MIRRORS, LEAP, TICK, STICTION, LIBM, COMPILED, WBC_CORE, SE3_GRIP,
-           QP, FLOOR, CAMERA, SIGHT, GAZE, VIEWS_CLOTHES, VIEWS_BUILT, VIEWS_TERMINAL)
+           QP, FLOOR, CAMERA, SIGHT, GAZE, VIEWS_CLOTHES, VIEWS_BUILT, VIEWS_TERMINAL, AEROBAT, HELICOPTER)
 
 #: Suite work estimates live in `tests/work.json` (`machine_detector.py`).
 #: The emulator suite's groups, a Renode and a job each, each job's limit the whole suite's at the host's measured

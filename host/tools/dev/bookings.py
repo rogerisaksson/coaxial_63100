@@ -89,16 +89,17 @@ def booked(path, gb, pid=None, owner=None, cores=0):
     part = os.path.join(folder, '.%s.part' % os.path.basename(path))
     with open(part, 'w', encoding='utf-8') as f:
         json.dump({'relay': owner or os.getpid(), 'gb': gb, 'pid': pid, 'cores': cores, 'tree': str(ROOT.parent)}, f)
-    os.replace(part, path)
+    if not _done(os.replace, part, path):
+        os.replace(part, path)
 
 
-def removed(path):
-    """Whether `path` is gone from the ledger, asked again LET_GO_S at the most while another reads it: Windows lets no
-    open file go, and a container's booking or its ticket left so held its cores for as long as its relay lived."""
+def _done(act, *paths):
+    """Whether `act` (os.remove, os.replace) of a ledger's `paths` was done, asked again LET_GO_S at the most while
+    another reads the file: Windows neither removes nor replaces an open one."""
     until = time.monotonic() + LET_GO_S
     while True:
         try:
-            os.remove(path)
+            act(*paths)
             return True
         except FileNotFoundError:
             return True
@@ -106,6 +107,12 @@ def removed(path):
             if time.monotonic() >= until:
                 return False
         time.sleep(LOCK_S)
+
+
+def removed(path):
+    """Whether `path` is gone from the ledger (`_done`): a container's booking or its ticket that stayed, another
+    reading it as it ended, held its cores for as long as its relay lived."""
+    return _done(os.remove, path)
 
 
 def reserve_gb(limit=None):
@@ -239,7 +246,7 @@ def waiting(path, count=0, since=None, gb=0.0):
     with suppress(OSError):
         with open(path + '.part', 'w', encoding='utf-8') as f:
             json.dump({'relay': os.getpid(), 'count': count, 'since': since or time.time(), 'gb': gb}, f)
-        os.replace(path + '.part', path)
+        _done(os.replace, path + '.part', path)
 
 
 def queued(ledger=LEDGER, mine=None, before=None):
