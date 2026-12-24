@@ -15,7 +15,10 @@ def fitted(costs, laid_s):
 def beat_emit_no_double_count_hover_handoff_and_body_cache(report):
     """What test_views_jitter's test of the name tells: the beat on the period its screen's refresh lays, the
     hand-off, the crew kept, the body's cache to the bit. The beat is judged where the page's own frame fits its
-    period (`fitted`): told as too slow for the check where it does not."""
+    period (`fitted`) and the host wakes a bare sleeper beside it (`Sleeper.late`) within the two margins the page's
+    wait ends ahead of a frame (`beat.Beat.wait`): told as too slow for the check where not - on an arm64 Windows
+    runner with a core burnt each the sleeper woke 35 to 110 ms late and the page stood 82 to 103 ms apart for 46.9,
+    both on their beat with none."""
     import io
     import statistics
     import tempfile
@@ -23,6 +26,7 @@ def beat_emit_no_double_count_hover_handoff_and_body_cache(report):
     import numpy as np
     from rich.console import Console
     from rich.text import Text
+    from sleepers_kit import Sleeper
     from coaxial.graphics import gynoid, gynoid_cache, head_coax
     from terminal import loader, stand
     from terminal.ui import ahead, beat, rate, refresh, screen, stage
@@ -46,16 +50,21 @@ def beat_emit_no_double_count_hover_handoff_and_body_cache(report):
         slots.append(beat.drawn_at())
         return Text('emit %.5f' % slots[-1])
 
-    screen.run_view(con, False, 1.0 / 30.0, 18, _draw, scroll_keys=False)
-    gaps_ms = [(writes[i][0] - writes[i - 1][0]) * 1e3 for i in range(6, len(writes))]
     asked = 1.0 / 30.0
-    later_ms = (refresh.laid(asked) - asked) * 1e3        # what the screen's refresh adds to the period asked
+    laid = refresh.laid(asked)
+    with Sleeper(laid, 18 * laid) as sleeper:
+        screen.run_view(con, False, asked, 18, _draw, scroll_keys=False)
+        host_late_ms = sleeper.late(max(1, len(writes) - 6))
+    gaps_ms = [(writes[i][0] - writes[i - 1][0]) * 1e3 for i in range(6, len(writes))]
+    later_ms = (laid - asked) * 1e3        # what the screen's refresh adds to the period asked
     beat_ok = len(writes) == 18 and 31.0 + later_ms <= statistics.median(gaps_ms) <= 36.0 + later_ms
-    fits, cost_ms = fitted(rate.rate_of(con).hist, refresh.laid(asked))
+    fits, cost_ms = fitted(rate.rate_of(con).hist, laid)
+    woken_ms = 2e3 * beat.LEAD_MARGIN_S
     timed = ('%d frames, %.2f ms apart at the median where %.1f to %.1f is asked; a frame %.1f ms at the beat\'s share, '
-             'its margin %.0f' % (len(writes), statistics.median(gaps_ms) if gaps_ms else 0.0, 31.0 + later_ms,
-                                  36.0 + later_ms, cost_ms, 1e3 * beat.LEAD_MARGIN_S))
-    if fits:
+             'its margin %.0f; a bare sleeper beside woken %.2f past its slot, the wait\'s margins %.0f'
+             % (len(writes), statistics.median(gaps_ms) if gaps_ms else 0.0, 31.0 + later_ms, 36.0 + later_ms, cost_ms,
+                1e3 * beat.LEAD_MARGIN_S, host_late_ms, woken_ms))
+    if fits and host_late_ms < woken_ms:
         report.check('the beat on its period, its write counted once', beat_ok, timed)
     else:
         report.skip('the beat on its period, its write counted once', 'too slow for this check here: ' + timed)
