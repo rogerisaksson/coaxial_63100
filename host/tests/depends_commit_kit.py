@@ -19,11 +19,13 @@ ONCE = ("import os, sys, time; open(sys.argv[1], 'a').write('x'); "
         "time.sleep(%.1f if os.path.getsize(sys.argv[1]) == 1 else 0.0)")
 HELD = "import time; held = b'x' * (300 << 20); time.sleep(3.0)"
 #: A job that holds 300 MB and lets them go - `kept`, holds them on - then waits on a child holding 300 MB of its own.
-#: macOS' malloc keeps a large block let go, still the process's own by the system's count (0.6 GB read apart there):
-#: asked to give up what it keeps.
-APART = ("import ctypes, subprocess, sys\nheld = b'x' * (300 << 20)\nif not {kept}:\n    del held\n"
-         "    if sys.platform == 'darwin':\n"
-         "        ctypes.CDLL(None).malloc_zone_pressure_relief(None, ctypes.c_size_t(0))\n"
+#: Off Windows a map of its own, gone as it is closed: macOS' malloc keeps a large block let go, asked to give it up or
+#: not, and the system counts it the process's still - 0.6 GB read apart there.
+APART = ("import mmap, os, subprocess, sys\nsize = 300 << 20\n"
+         "if os.name == 'nt':\n    held = [b'x' * size]\n    go = held.clear\n"
+         "else:\n    held = mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE | mmap.MAP_ANON)\n    go = held.close\n"
+         "    for at in range(0, size, mmap.PAGESIZE):\n        held[at] = 1\n"
+         "if not {kept}:\n    go()\n"
          "subprocess.run([sys.executable, '-c', %r])" % HELD.replace('3.0', '2.5'))
 
 
