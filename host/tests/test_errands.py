@@ -291,6 +291,7 @@ def test_multi_pose_bed_settle_and_randomized_scenarios(report):
     from machine.law import modal, se2
     from machine.process import sprung, worker
     physics.ROOM, physics.SIGHT = 1.0, 0.0
+    shoulders = [figure.JOINTS.index(side + '_shoulder') for side in ('left', 'right')]
     for name, x0, z0, yaw0 in (('lodge', 0.0, 0.0, 0.0), ('csv_rec', -0.62, 1.86, -1.50), ('south_face', -0.80, 1.50, 3.10)):
         s = worker.session()
         g, d = s['g'], s['g']['world'].data
@@ -300,7 +301,7 @@ def test_multi_pose_bed_settle_and_randomized_scenarios(report):
         er, sh = dict(g['_errand']), 0.0
         while g['t'] < 40.0 and s['fallen_at'] is None and g.get('_errand'):
             worker.stepped(s)
-            er, sh = dict(g['_errand'] or er), max(sh, abs(float(g['sense'][edge.QD][5])), abs(float(g['sense'][edge.QD][13])))
+            er, sh = dict(g['_errand'] or er), max(sh, *(abs(float(g['sense'][edge.QD][k])) for k in shoulders))
         docked_t, dx, dz = g['t'], float(d.qpos[0]) - er['x_dock'], float(d.qpos[2]) - er['z_dock']
         s_par, s_perp = dx * er['nx'] + dz * er['nz'], dx * er['tx'] + dz * er['tz']
         yaw_off = se2.wrap_angle(er['hdd'] - se2.wrap_angle(edge.yaw(g['sense'])))

@@ -1,5 +1,7 @@
-"""The robot's leg's reach (`machine.body.reach`). The reach's rows the robot's figure's laid anew; what they hold, its stops
-allow; a place landed stands in MuJoCo, either limb the one code; two feet's gap."""
+"""The robot's leg's reach (`machine.body.reach`): its rows, where a foot lands, two feet's gap.
+
+The reach's rows the robot's figure's laid anew; what the rows hold, the leg's stops allow; a place landed stands in
+MuJoCo, either limb the one code; two feet's gap."""
 import importlib
 import math
 import random
@@ -32,7 +34,7 @@ def test_the_rows_are_the_robots_figure(report):
 
 def test_what_the_rows_hold_the_robots_stops_allow(report):
     """Hips at random in a foot's frame, a third of them at the leg's length, where `land` draws
-    a place in to: none the rows hold is past a stop (`figure.leg` against the compiled figure's
+    a place in to: none the rows hold is past a stop (`legged.leg` against the compiled figure's
     stops and the rods' strokes). Of what the robot's stops allow the rows leave out a row's caution
     and, at the leg's length, the strip past the ankle's island."""
     from machine.body import reach
@@ -79,9 +81,9 @@ def _foot(mujoco, model, data, side, pelvis, heading, angles):
 
 def test_a_place_landed_stands_in_mujoco(report):
     """Hips and wants at random, either limb: the place `land` answers, its leg solved
-    (`figure.leg`) and set in the compiled figure, has the foot there, flat and turned as told,
+    (`legged.leg`) and set in the compiled figure, has the foot there, flat and turned as told,
     every stopped joint within its stop; its margins not negative, its knee the leg's."""
-    from machine.body import figure, reach
+    from machine.body import figure, legged, reach
     from machine.body.figure import ANKLE_H
     mujoco, model, data = _figure()
     limits, rng = reach.stops(), random.Random(11)
@@ -92,7 +94,7 @@ def test_a_place_landed_stands_in_mujoco(report):
         sign, heading = reach.LIMBS[limb], sown.uniform(rng, -math.pi, math.pi)
         pelvis = (sown.uniform(rng, -1.0, 1.0), sown.uniform(rng, 0.35, 0.95), sown.uniform(rng, -1.0, 1.0))
         turn = figure.ry(heading)
-        hip = figure.hip(sign, pelvis, turn)
+        hip = legged.hip(sign, pelvis, turn)
         want = ((hip[0] + sown.uniform(rng, -0.6, 0.6), ANKLE_H, hip[2] + sown.uniform(rng, -0.6, 0.6)),
                 heading + sown.uniform(rng, -0.7, 0.7))
         short = rng.choice((0.0, 0.0011))
@@ -102,7 +104,7 @@ def test_a_place_landed_stands_in_mujoco(report):
             shy = max(shy, m)
             continue
         landed, moved = landed + 1, moved + (m < 0.0)
-        angles = figure.leg(sign, pelvis, turn, ankle, figure.ry(yaw))
+        angles = legged.leg(sign, pelvis, turn, ankle, figure.ry(yaw))
         at, flat = _foot(mujoco, model, data, SIDES[limb], pelvis, heading, angles)
         off = max(off, math.dist(at, ankle))
         turned = max(turned, max(abs(a - b) for ra, rb in zip(flat, figure.ry(yaw)) for a, b in zip(ra, rb)))

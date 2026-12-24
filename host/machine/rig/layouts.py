@@ -79,6 +79,8 @@ def _software_layers(law_hz, rate_khz, mbps):
     """((a layer's title, its modules' cards (name, what it is, how, what it gives))) of the robot's stack: its law at `law_hz`,
     its drives' loop at `rate_khz`, its buses at `mbps`."""
     from machine.law import latent, modal
+    from machine.stack import rounds
+    driven = len(rounds.DRIVEN)
     return (
         ('terminal, outer setpoint &amp; rig front door (60 Hz)', (
             (PAGE, 'humanoid_keys / WASDQE', 'chase &amp; orbit cam', 'out: twist, say, charge'),
@@ -89,7 +91,7 @@ def _software_layers(law_hz, rate_khz, mbps):
         )),
         ('sensing, continuum touch &amp; outward situation (%d Hz, C)' % law_hz, (
             ('edge.py (y_in[%d])' % SENSED, 'IMU + 27 encoders + qm', '4 analog insoles + 28 skin', 'edge.felt &amp; edge.read'),
-            ('estimate.py &amp; sense', 'bodied.on_body C-compiled', 'com, vcom, M, h, feet J6', 'out: qpos(34), qvel(33)'),
+            ('estimate.py &amp; sense', 'bodied.on_body C-compiled', 'com, vcom, M, h, feet J6', 'out: qpos(%d), qvel(%d)' % (7 + len(JOINTS), 6 + len(JOINTS))),
             ('borne.py &amp; grip.py', 'branchless support span', 'online sole friction mu', 'out: prop, contacts, held'),
             ('touch.py &amp; se2.floored', 'branchless skin admittance', 'insole floor height/pitch', 'out: twist, RAISE, GROUND'),
             ('situation.py (outward)', '6 continuous readings', 'into(S) -&gt; state[situation]', 'outward to UI / LLM only'),
@@ -97,21 +99,21 @@ def _software_layers(law_hz, rate_khz, mbps):
         ('branchless inner SE(3) &amp; modal continuum (%d Hz, C)' % law_hz, (
             ('ortho.py &amp; *.lisp', 'gait / postures / stunts', '244-byte latent.WIRE rows', 'continuous table schedule'),
             ('latent.py &amp; se2.py', '11 modes + CPG phase THETA', 'continuous twist &amp; gripped', 'out: out[%d] (REF..DS)' % latent.OUT),
-            ('support.py (couple)', 'upper-body admittance dq', 'ESO disturbance bleed', 'out: dq(21), PI @ phi'),
+            ('support.py (couple)', 'upper-body admittance dq', 'ESO disturbance bleed', 'out: dq(%d), PI @ phi' % driven),
             ('impedance.py &amp; poise', 'spanned ZMP + h_axial', 'capture point xi = c+v/om', 'out: a[%d] (STANCE, ACC)' % modal.ASK),
             ('stride.py &amp; modal.py', 'beat, meets, heels, clears', 'SE(3) turns &amp; knee folds', 'out: ask dict for WBC'),
         )),
         ('whole-body solver, surety field &amp; health (%d Hz)' % law_hz, (
             ('wrench.py / wbc_wrench', 'reduced contact-wrench QP', '6D sole + prop contacts', '0/9668 C vs Python diff'),
-            ('motion.surety (ukemi)', 'Wendland attitude &amp; support', 'convex Euler-Lagrange brace', 'out: qacc(33), tau(21)'),
+            ('motion.surety (ukemi)', 'Wendland attitude &amp; support', 'convex Euler-Lagrange brace', 'out: qacc(%d), tau(%d)' % (6 + len(JOINTS), driven)),
             ('reach.py &amp; leap.py', 'analytic leg IK guards', 'airborne capture landing', 'reach.within &amp; reach.land'),
             ('heat.py &amp; drives.py', '2-node Cu/Stator thermal', 'WEP_S = 8.0 s power tank', 'voltage ellipse &amp; SOA'),
             ('sysid.py &amp; wear.py', 'RNE base regressor window', 'payload, friction, lash', 'out: identified.toml'),
         )),
         ('inner ESO, SIL buses &amp; MCU (%d kHz)' % rate_khz, (
             ('wbh_pass_drives (C)', '3rd-order ESO (wo=100)', 'qacc -&gt; ref_v, ref_q, kp', 'dt-scaled leak &amp; bleed'),
-            ('wbc_sil.c &amp; rtu.py', '%dx %d Mbit/s RS485 buses' % (len(LIMBS), mbps), 'CRC-16/MODBUS + 27 slaves', 'see: bus_layout.svg'),
-            ('physics.py (MuJoCo)', 'figure + mjcf + sneaker', '27 joints, shells &amp; pads', '1 kHz contact &amp; insoles'),
+            ('wbc_sil.c &amp; rtu.py', '%dx %d Mbit/s RS485 buses' % (len(LIMBS), mbps), 'CRC-16/MODBUS + %d slaves' % len(JOINTS), 'see: bus_layout.svg'),
+            ('physics.py (MuJoCo)', 'figure + mjcf + sneaker', '%d joints, shells &amp; pads' % len(JOINTS), '1 kHz contact &amp; insoles'),
             ('STM32H743 Firmware', 'Cortex-M7 475 MHz (src/)', '35 kHz FOC + CORDIC + ADC', 'DRV8353RS + 12x IPT015N10'),
             ('Stand-In Emulator', 'world_libm.h (277 ns/step)', 'native:// &amp; emulator://', 'bit-identical telemetry'),
         )),
@@ -123,6 +125,7 @@ def software_layout_svg():
     as a deterministic SVG diagram for `docs/architecture/software_layout.svg`."""
     from machine.law import latent, modal
     from machine.process import sprung
+    from machine.stack import rounds
     from machine.aircraft import senses
     law_hz = round(sprung.RATE_HZ / sprung.STACK_EVERY)
     rate_khz = round(sprung.RATE_HZ / 1000.0)
@@ -135,7 +138,7 @@ def software_layout_svg():
         ('#34d399', 'out[%d]       latent.OUT' % latent.OUT),
         ('#fbbf24', 'a[%d]         modal.ASK' % modal.ASK),
         ('#fbbf24', 'got[qacc,tau] wrench.solve'),
-        ('#f472b6', 'eso[3,21]     %d kHz observer' % rate_khz),
+        ('#f472b6', 'eso[3,%d]     %d kHz observer' % (len(rounds.DRIVEN), rate_khz)),
         ('#f472b6', '%dx RS485 RTU  %d Mbit/s SIL' % (len(LIMBS), mbps)),
     )
     layers = _software_layers(law_hz, rate_khz, mbps)

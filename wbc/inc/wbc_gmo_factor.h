@@ -4,9 +4,6 @@
 
 #include "wbc_gmo.h"
 
-/** The unknowns a row of `h` or `w` is summed for at once: one 64-byte cache line of doubles. */
-#define WBC_GMO_LANES 8
-
 /** Push `b` joined to the `n` pushing `at` (in the order they joined): `o->k`'s factor L of K = H over them
     grown a row by forward substitution, the rows before it as they were, its new diagonal's square no less
     than `least`; n + 1. */

@@ -176,7 +176,8 @@ def _stopped(joint, spring):
 
 
 def _joint(joint, axis, sign):
-    """A joint's element: its drive's armature, its stops, its spring or its gearbox's drag."""
+    """A joint's element: its axis through its anchor (`figure.ANCHORS`), its drive's armature, its stops, its
+    spring or its gearbox's drag."""
     from machine.world.physics import BACKDRIVE, REFLECTED
     idx, spring = _J_IDX[joint], drives.passive(joint)
     stop = _stopped(joint, spring)
@@ -184,8 +185,9 @@ def _joint(joint, axis, sign):
     s0 = float(_mj['servo_armature'][idx])
     peers = (idx,) + tuple(b if a == idx else a for a, b in _mj['pairs'] if idx in (a, b))
     drag = 0.0 if all(float(_mj['series'][p]) > 0.0 for p in peers) else BACKDRIVE * float(_mj['backdrive_nm'][idx])
-    return '<joint name="%s" axis="%g %g %g" armature="%g"%s%s/>' % (
-        (joint,) + tuple(sign * v for v in axes[axis]) + (
+    anchor = ' pos="%g %g %g"' % figure.ANCHORS[joint] if joint in figure.ANCHORS else ''
+    return '<joint name="%s"%s axis="%g %g %g" armature="%g"%s%s/>' % (
+        (joint, anchor) + tuple(sign * v for v in axes[axis]) + (
             passive_j(joint) if spring else s0 + REFLECTED * (float(_mj['armature'][idx]) - s0),
             ' limited="true" range="%g %g"' % stop if stop else '',
             ' stiffness="%g" springref="%g" damping="%g"' % (spring[0], spring[2], spring[1])

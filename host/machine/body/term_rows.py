@@ -25,6 +25,8 @@ TERMS = {
     ('head', 'rotation'): ('head', 1, -80, 80),
     ('shoulder', 'flexion'): ('shoulder', 1, None, None),
     ('shoulder', 'extension'): ('shoulder', -1, None, None),
+    ('shoulder', 'abduction'): ('shoulder_roll', 1, -30, 95),
+    ('shoulder', 'adduction'): ('shoulder_roll', -1, -95, 30),
     ('elbow', 'flexion'): ('elbow', 1, -5, 160),
     ('elbow', 'extension'): ('elbow', -1, -160, 5),
 }
@@ -32,17 +34,19 @@ TOWARD = (('trunk', 'lateral-flexion'), ('trunk', 'rotation'), ('head', 'rotatio
 #: Movements anatomy names that no driven joint of the robot's own makes.
 ABSENT = (
     ('toes', 'extension'), ('toes', 'flexion'), ('neck', 'lateral-flexion'),
-    ('shoulder', 'abduction'), ('shoulder', 'adduction'), ('shoulder', 'lateral-rotation'),
-    ('shoulder', 'medial-rotation'), ('shoulder', 'elevation'), ('shoulder', 'depression'),
-    ('shoulder', 'protraction'), ('shoulder', 'retraction'), ('forearm', 'supination'),
-    ('forearm', 'pronation'), ('wrist', 'flexion'), ('wrist', 'extension'),
-    ('wrist', 'radial-deviation'), ('wrist', 'ulnar-deviation'), ('fingers', 'flexion'),
-    ('fingers', 'extension'), ('thumb', 'opposition'), ('thumb', 'reposition'),
+    ('shoulder', 'lateral-rotation'), ('shoulder', 'medial-rotation'), ('shoulder', 'elevation'),
+    ('shoulder', 'depression'), ('shoulder', 'protraction'), ('shoulder', 'retraction'),
+    ('forearm', 'supination'), ('forearm', 'pronation'), ('wrist', 'flexion'),
+    ('wrist', 'extension'), ('wrist', 'radial-deviation'), ('wrist', 'ulnar-deviation'),
+    ('fingers', 'flexion'), ('fingers', 'extension'), ('thumb', 'opposition'),
+    ('thumb', 'reposition'),
 )
 #: Each limb's joints by kind: limb 0 the one on +x, as `reach_rows.LIMBS`.
 LIMBS = (
     {'hip': 'left_hip', 'hip_roll': 'left_hip_roll', 'hip_yaw': 'left_hip_yaw', 'knee': 'left_knee',
-     'ankle': 'left_ankle', 'ankle_roll': 'left_ankle_roll', 'shoulder': 'left_shoulder', 'elbow': 'left_elbow'},
+     'ankle': 'left_ankle', 'ankle_roll': 'left_ankle_roll', 'shoulder': 'left_shoulder', 'shoulder_roll': 'left_shoulder_roll',
+     'elbow': 'left_elbow'},
     {'hip': 'right_hip', 'hip_roll': 'right_hip_roll', 'hip_yaw': 'right_hip_yaw', 'knee': 'right_knee',
-     'ankle': 'right_ankle', 'ankle_roll': 'right_ankle_roll', 'shoulder': 'right_shoulder', 'elbow': 'right_elbow'},
+     'ankle': 'right_ankle', 'ankle_roll': 'right_ankle_roll', 'shoulder': 'right_shoulder', 'shoulder_roll': 'right_shoulder_roll',
+     'elbow': 'right_elbow'},
 )

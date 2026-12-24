@@ -11,8 +11,8 @@ where the whole stands it (`robot_built.whole`: the leg's and the hip's in the t
 the upper arm's at the elbow, the neck's and the pectoral's in the torso's, the trunk's at its joint in the pelvis's)
 and turns it into the frame of the link it rides (`figure.SEGMENTS`; a stage's frame its segment's, the robot at
 rest): what stays of a joint on the link above it, what turns on the one below - the hip's yaw's and roll's each on
-its stage -, the shoulder's roll stage and the pectoral's drive, a joint the figure has not, on the torso, the trunk's
-cranks on its chest with their drives. `weighed` fills it as `solids` fills a piece on its bed (`solids.cells`) and
+its stage, the shoulder's gimbal on its roll's -, the pectoral's drive on the torso, the trunk's cranks on its chest
+with their drives. `weighed` fills it as `solids` fills a piece on its bed (`solids.cells`) and
 reads the solid: its mass in the print's material (`knee_topo.DENSITY`) as drawn - all solid, no shaper's cut -, a
 face's cell counted half as `solids.told` counts it, its centre and its inertia about it, a cell a cube. The foot's
 two halves are one piece, drawn whole; the shoulders' boards' two cups are laid where the neck's sketch lays them,
@@ -41,9 +41,9 @@ UPPER = {
     'elbow stator band': ('elbow', 'left_upper_arm'), 'elbow stator saddle': ('elbow', 'left_upper_arm'),
     'elbow cover': ('elbow', 'left_upper_arm'), 'elbow lid': ('elbow', 'left_upper_arm'),
     'elbow foot': ('elbow', 'left_upper_arm'), 'elbow rotor clamp': ('elbow', 'left_forearm'),
-    'forearm head': ('elbow', 'left_forearm'), 'crossbar foot': ('shoulder', 'torso'),
+    'forearm head': ('elbow', 'left_forearm'), 'crossbar foot': ('shoulder', 'left_shoulder_roll'),
     'shoulder block': ('shoulder', 'torso'), 'clevis socket': ('shoulder', 'torso'),
-    'gimbal bridge': ('shoulder', 'torso'), 'shoulder housing': ('shoulder', 'left_upper_arm'),
+    'gimbal bridge': ('shoulder', 'left_shoulder_roll'), 'shoulder housing': ('shoulder', 'left_upper_arm'),
     'arm saddle': ('shoulder', 'left_upper_arm'), 'shoulder guard': ('shoulder', 'left_upper_arm'),
     'shoulder lid': ('shoulder', 'left_upper_arm'), 'pectoral mount': ('torso', 'torso'),
     'pectoral cover': ('pectoral', 'torso'), 'pectoral lid': ('pectoral', 'torso'),

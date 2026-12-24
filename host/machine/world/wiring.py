@@ -36,7 +36,7 @@ def wire_buses(world, limbs, mj_cfg, envelope, reflected, rotor_ff):
 
 
 def wire_native(world):
-    """Attach `world` to 21 `native://` STM32H753 boards across five extremity buses, closing any prior wiring."""
+    """Attach `world` to a `native://` STM32H753 board a drive across five extremity buses, closing any prior wiring."""
     from tools.cores.native_body import NativeBody
     if world.native_body is not None:
         world.native_body.close()

@@ -36,8 +36,10 @@ CEILING = {
     # 72: aerobat wing_chord_m and tail_arm_m derived from Extra 300 geometry (`aerobat_form`); 77: the
     # receiver's servo bus and each craft's servos as bought (`servoed`)
     'machine/aircraft/crafts.toml': 77,
-    # 990: board_link_f moved from [pack] onto the inverter board's `[input]` stage in `inverters.toml`
-    'machine/humanoids/gynoid_mesomorph_medium.toml': 990,
+    # 990: board_link_f moved from [pack] onto the inverter board's `[input]` stage in `inverters.toml`; 1013: the
+    # shoulder's roll as built - its joint, axis and anchor on the gimbal, its drive on the chest, its four-bar, its
+    # pitch drive on the gimbal, its cloth: construction, none of it the solver's to derive
+    'machine/humanoids/gynoid_mesomorph_medium.toml': 1013,
     # 119: the coaxial calf - new construction (its drives' places, parts, clamped levers, heel bar and its strut,
     # struts, the foot's keel, the thigh's leant run, the knee's stop, its guards: the arm's on its back, the
     # shin's alone on the calf; every inverter of the leg on its motor's back); its straight parallelogram rod pair
@@ -47,7 +49,8 @@ CEILING = {
     # could derive; 179: the elbow turned, its board and its hose's fittings in toward the body (`[mounts]` elbow);
     # 184: each shoulder pitch drive's inverter off the shoulder on the upper torso (`[boards]` shoulder);
     # 182: horizontal belly slats, 64 mm human stereo baseline, full round chest cups and two dorsal/belly hoops;
-    # 175: belly slats and front lower hoop removed so the bowed trunk keeps clear of the hips' yaw drives
+    # 175: belly slats and front lower hoop removed so the bowed trunk keeps clear of the hips' yaw drives; 177: the
+    # shoulder's pitch drive on its gimbal's arbor as built, its gearbox in toward the trunk (`[mounts]` shoulder)
     # 39: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
     # solid, its hips' roll's pair and its ankles' balls laid for its units: construction, none of it the
     # solver's to derive; 40: how high its hips' yaw units stand, over its folded thighs; 41: the reserve its
@@ -69,7 +72,7 @@ CEILING = {
     # how a hose is led is construction: an arch over the lid stands in its bowed chest's and its rods' way; 93:
     # how far its pelvis stands tipped, the hollow of its back - a posture chosen, none the solver derives
     'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 93,
-    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 175,
+    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 177,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
     'machine/humanoids/gynoid_mesomorph_medium_r80.toml': 3,

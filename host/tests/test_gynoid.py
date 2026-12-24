@@ -85,9 +85,9 @@ def test_a_virtual_body_is_told(report):
 
 
 def test_a_leg_by_its_foot(report):
-    """figure.leg answers the six joints that put a foot where `foot_of` finds it across the robot's travel."""
+    """legged.leg answers the six joints that put a foot where `foot_of` finds it across the robot's travel."""
     import math
-    from machine.body import drives, figure
+    from machine.body import drives, figure, legged
     hy = math.radians(0.5 * drives.TRAVEL['hip_yaw'][1])
     hr = math.radians(0.4 * drives.TRAVEL['spine_roll'][1])
     kn_hi = math.radians(0.75 * drives.TRAVEL['knee'][1])
@@ -107,8 +107,8 @@ def test_a_leg_by_its_foot(report):
         turn = figure.mul(figure.mul(figure.ry(_span(-hy, hy, _weyl(i, 9))),
                                      figure.rx(_span(-hr, hr, _weyl(i, 10)))),
                           figure.rz(_span(-hr, hr, _weyl(i, 11))))
-        ankle, foot = figure.foot_of(sign, pelvis, turn, angles)
-        got = figure.leg(sign, pelvis, turn, ankle, foot)
+        ankle, foot = legged.foot_of(sign, pelvis, turn, angles)
+        got = legged.leg(sign, pelvis, turn, ankle, foot)
         worst = max(worst, max(abs(a - b) for a, b in zip(got, angles)))
     report.check('a leg\'s six joints from its foot, 200 poses round trip', worst < 1e-9,
                  '%.2g rad' % worst)
@@ -274,7 +274,7 @@ def _s(words):
 def test_the_robots_gait_is_stated_on_it(report):
     """Declarative `.toml` specs hold physical construction only, cache/recompile on edit."""
     import math, os, tempfile, tomllib
-    from machine.body import build, drives, figure, gait, mechatronics, servos, squatted
+    from machine.body import build, drives, figure, gait, legged, mechatronics, servos, squatted
     with open(os.path.join(mechatronics.ROBOTS, mechatronics.BASE + '.toml'), 'rb') as f:
         raw = tomllib.load(f)
     banned = _s('servo wind series gait service pack_v cooling clamped rigid_play_deg '
@@ -343,7 +343,7 @@ def test_the_robots_gait_is_stated_on_it(report):
     need = boxes.k[ankle] if boxes.k[ankle] >= st['weight'] * st['h0'] else max(looped.table(st)['ankle'][4]['stance'], boxes.k[ankle])
     pk, sq = raw['pack'], squatted.SQUAT
     sq_turn = figure.rx(math.radians(-(sq['left_hip'] + sq['left_knee'] + sq['left_ankle'])))
-    ank_rel, _ = figure.foot_of(1.0, (0.0, 0.0, 0.0), sq_turn, [math.radians(sq['left' + k]) for k in figure.LEG])
+    ank_rel, _ = legged.foot_of(1.0, (0.0, 0.0, 0.0), sq_turn, [math.radians(sq['left' + k]) for k in figure.LEG])
     sq_com = figure.com(sq, (0.0, figure.ANKLE_H - ank_rel[1], -ank_rel[2]), sq_turn)
     report.check('meta-compiler caches first run and recompiles on parameter change',
                  (v1, v2, v3, len(calls)) == (2.0, 2.0, 3.5, 2)

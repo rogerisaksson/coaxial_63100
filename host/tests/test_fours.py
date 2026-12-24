@@ -215,7 +215,7 @@ def test_the_robots_legs_levelled_to_its_arms(report):
     import numpy as np
     from machine.body import drives
     from machine.texts import kernel
-    from machine.body.figure import SOLE_BALL
+    from machine.body.legged import SOLE_BALL
     got = kernel.read()
     origin = got['quadrupedal-posture-extensions']['postures']['pronograde-quadruped']['origin-q0']
     told = kernel.node('xform-gait-pronograde-quadruped', 'limb-lengths')
@@ -241,12 +241,12 @@ def test_the_truss_meets_the_robots_weight_and_squeezes_nothing(report):
     the metric (`heat.held`: arms 22.3 N m, legs 43.0); the scramble's 32 N wedge on all six edges, its hands a riser
     up."""
     import numpy as np
-    from machine.body import figure, heat
+    from machine.body import figure, heat, legged
     from machine.moves import fours
     from machine.texts import kernel
     from machine.law import modal
     origin = kernel.read()['quadrupedal-posture-extensions']['postures']['pronograde-quadruped']['origin-q0']
-    _deg, _turn, points, com, _kappa, _fr = _stance(origin, -0.06, figure.SOLE_BALL)
+    _deg, _turn, points, com, _kappa, _fr = _stance(origin, -0.06, legged.SOLE_BALL)
     weight = fours.held(com, figure.mass() * modal.G, (0.0, 1.0, 0.0))
     torques = np.array([heat.held(j)[0] for j in ('left_hip', 'left_shoulder', 'right_hip', 'right_shoulder')])
     shares = []

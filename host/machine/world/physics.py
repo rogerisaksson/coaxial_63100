@@ -197,7 +197,7 @@ class World:
         wiring.wire_buses(self, limbs, _mj, ENVELOPE, REFLECTED, ROTOR_FF)
 
     def wire_native(self):
-        """Wire the robot's driven joints to 21 `native://` STM32H753 boards across five extremity buses."""
+        """Wire the robot's driven joints, a `native://` STM32H753 board each, across five extremity buses."""
         wiring.wire_native(self)
 
     def close(self):

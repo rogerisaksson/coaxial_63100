@@ -134,6 +134,8 @@ def solve_servos(st):
         'head': sv('head', min(drives.peak('head'), hd_fall), gains['head']),
         'shoulder': sv('shoulder', min(drives.peak('left_shoulder'), palm * (figure.UPPER_ARM + figure.FOREARM)),
                        gains['shoulder']),
+        'shoulder_roll': sv('shoulder_roll', min(drives.peak('left_shoulder_roll'),
+                                                 palm * (figure.UPPER_ARM + figure.FOREARM)), gains['shoulder_roll']),
         'elbow': sv('elbow', min(drives.peak('left_elbow'), palm * figure.FOREARM), gains['elbow']),
         'wrist': sv('wrist', palm * abs(figure.FIST_AT[1]), gains['wrist']),
         'gripper': sv('gripper', palm * (abs(figure.FIST_AT[1]) - 0.5 * figure.FIST_R), gains['gripper']),

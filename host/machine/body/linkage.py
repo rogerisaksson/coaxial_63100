@@ -17,7 +17,7 @@ solves that length on the branch its rest lies on - no dead point over the strok
 import functools
 import math
 
-from machine.body import mechatronics
+from machine.body import figure, mechatronics
 
 _ROBOT = mechatronics.robot()
 _LINK = _ROBOT['linkage']
@@ -40,13 +40,21 @@ GEARS = {k: float(v) for k, v in _LINK['gears'].items()}
 #: A spur pair's teeth: (their module mm, the pinion's count) - its wheel's count the pair's ratio times that.
 TEETH = {k: (float(v[0]), int(v[1])) for k, v in _LINK.get('teeth', {}).items()}
 PLATE_R = float(_LINK['plate_r'])
-def _seg_xy(seg):
+def _seg_xy(seg, kind):
+    """(x, y) of the axis of the joint `kind` of the segment `seg`, its parent's frame: the segment's place, or
+    the joint's anchor there (`[figure.segments]` `joints`) turned as the segment rests."""
     at = _SEG_AT[seg].get('at', (0.0, 0.0, 0.0))
-    return (0.0, float(at)) if isinstance(at, (int, float)) else (float(at[0]), float(at[1]))
+    x, y = (0.0, float(at)) if isinstance(at, (int, float)) else (float(at[0]), float(at[1]))
+    anchor = next((row[3] for row in _SEG_AT[seg].get('joints', ()) if row[0] == kind and len(row) > 3), None)
+    if anchor is None:
+        return x, y
+    turned = figure.rz(math.radians(float(_SEG_AT[seg].get('turn', 0.0))))
+    ax, ay, _az = figure.add((x, y, 0.0), figure.apply(turned, (float(anchor[0]), float(anchor[1]), 0.0)))
+    return ax, ay
 
 
 PLANAR = {k: (tuple(float(v) for v in p['crank_at']),
-              tuple(float(v) for v in p['horn_at']) if 'horn_at' in p else _seg_xy(p['segment']),
+              tuple(float(v) for v in p['horn_at']) if 'horn_at' in p else _seg_xy(p['segment'], k),
               float(p['crank_m']), math.radians(float(p['crank_deg'])),
               float(p['horn_m']), math.radians(float(p['horn_deg'])),
               float(p['z_m']), (float(p['stroke'][0]), float(p['stroke'][1])))
@@ -229,15 +237,22 @@ def lever(joint, deg=0.0):
         return GEARS[kind]
     if kind in BELTS:
         return BELTS[kind][1] / BELTS[kind][0]
-    table = _table(kind)
-    at = min(max((deg + SPAN) / GRID, 0.0), len(table) - INSIDE)
+    table, span = _table(kind), _span(kind)
+    at = min(max((deg + span) / GRID, 0.0), len(table) - INSIDE)
     k = int(at)
     return table[k] + (table[k + 1] - table[k]) * (at - k)
 
 
 @functools.lru_cache(None)
+def _span(kind):
+    """How far either way a kind's lever is tabled, deg: SPAN, or a four-bar's stroke's end past it."""
+    return max([SPAN] + [abs(v) for v in PLANAR[kind][7]]) if kind in PLANAR else SPAN
+
+
+@functools.lru_cache(None)
 def _table(kind):
-    return [_lever(kind, k * GRID - SPAN) for k in range(int(2.0 * SPAN / GRID) + 1)]
+    span = _span(kind)
+    return [_lever(kind, k * GRID - span) for k in range(int(2.0 * span / GRID) + 1)]
 
 
 def _lever(kind, deg):

@@ -68,6 +68,14 @@ def postures():
     return ((figure.stand(), figure.rest()[1]), (squatted.SQUAT, figure.IDENT))
 
 
+def _about(placed, joint, name, letter):
+    """(pivot, axis), world, of `joint` of the segment `name` in the frames `placed`: through its anchor where it
+    has one (`figure.ANCHORS`), else its segment's origin."""
+    at, turn = placed[joint if joint in placed else name]
+    pivot = figure.add(at, figure.apply(turn, figure.ANCHORS[joint])) if joint in figure.ANCHORS else placed[name][0]
+    return pivot, figure.apply(turn, ALONG[letter])
+
+
 def _borne(segs, placed, moved, pivot, axis, gravity):
     """(the inertia of what does not move with a joint about its `axis` at `pivot`, the stiffness `gravity` tips it
     over it with): `segs` in the frames `placed`, less those `moved`."""
@@ -95,8 +103,7 @@ def table(gravity):
             if drives.passive(joint):
                 continue
             name, moved = hung[joint]
-            pivot = placed[name][0]
-            axis = figure.apply(placed[joint if joint in placed else name][1], ALONG[axes[joint]])
+            pivot, axis = _about(placed, joint, name, axes[joint])
             swing = about(segs, placed, moved, pivot, axis)[2]
             stance, tip = _borne(segs, placed, moved, pivot, axis, gravity) if soles & set(moved) else (0.0, 0.0)
             out[kind] = out.get(kind, ()) + ((swing, stance, tip),)
@@ -113,6 +120,6 @@ def swing(kind):
     best = 0.0
     for pose, turn in postures():
         placed = figure.frames(pose, origin, turn)
-        axis = figure.apply(placed[joint if joint in placed else name][1], ALONG[axes[joint]])
-        best = max(best, about(segs, placed, moved, placed[name][0], axis)[2])
+        pivot, axis = _about(placed, joint, name, axes[joint])
+        best = max(best, about(segs, placed, moved, pivot, axis)[2])
     return best

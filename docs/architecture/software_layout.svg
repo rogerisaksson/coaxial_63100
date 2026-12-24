@@ -10,13 +10,13 @@
 <line x1="32" y1="222" x2="213" y2="222" stroke="#334155" stroke-width="1"/>
 <text x="32" y="240" fill="#f8fafc" font-size="10" font-weight="bold">Shared State Arrays:</text>
 <text x="32" y="258" fill="#38bdf8" font-size="9">cmd / states  IPC (60 Hz)</text>
-<text x="32" y="276" fill="#a78bfa" font-size="9">y_in[341]     edge.SENSED</text>
+<text x="32" y="276" fill="#a78bfa" font-size="9">y_in[349]     edge.SENSED</text>
 <text x="32" y="294" fill="#a78bfa" font-size="9">y[78], fr[110] modal.SENSED</text>
 <text x="32" y="312" fill="#34d399" font-size="9">st[400], tab  latent.STATE</text>
 <text x="32" y="330" fill="#34d399" font-size="9">out[130]       latent.OUT</text>
 <text x="32" y="348" fill="#fbbf24" font-size="9">a[93]         modal.ASK</text>
 <text x="32" y="366" fill="#fbbf24" font-size="9">got[qacc,tau] wrench.solve</text>
-<text x="32" y="384" fill="#f472b6" font-size="9">eso[3,21]     1 kHz observer</text>
+<text x="32" y="384" fill="#f472b6" font-size="9">eso[3,23]     1 kHz observer</text>
 <text x="32" y="402" fill="#f472b6" font-size="9">5x RS485 RTU  10 Mbit/s SIL</text>
 <text x="32" y="424" fill="#94a3b8" font-size="9">0 branches in inner core</text>
 </g>
@@ -63,7 +63,7 @@
 <text x="263" y="230" fill="#a78bfa" font-size="11" font-weight="bold">LAYER 2: sensing, continuum touch &amp; outward situation (333 Hz, C)</text>
 <line x1="357" y1="244" x2="357" y2="256" stroke="#a78bfa" stroke-width="1.8"/>
 <rect x="265" y="256" width="184" height="62" rx="5" fill="#1e293b" stroke="#a78bfa" stroke-width="1.3"/>
-<text x="273" y="270" fill="#f8fafc" font-size="10" font-weight="bold">#1 edge.py (y_in[341])</text>
+<text x="273" y="270" fill="#f8fafc" font-size="10" font-weight="bold">#1 edge.py (y_in[349])</text>
 <text x="273" y="285" fill="#94a3b8" font-size="9">IMU + 27 encoders + qm</text>
 <text x="273" y="299" fill="#cbd5e1" font-size="9">4 analog insoles + 28 skin</text>
 <text x="273" y="312" fill="#a78bfa" font-size="9">edge.felt &amp; edge.read</text>
@@ -72,7 +72,7 @@
 <text x="473" y="270" fill="#f8fafc" font-size="10" font-weight="bold">#2 estimate.py &amp; sense</text>
 <text x="473" y="285" fill="#94a3b8" font-size="9">bodied.on_body C-compiled</text>
 <text x="473" y="299" fill="#cbd5e1" font-size="9">com, vcom, M, h, feet J6</text>
-<text x="473" y="312" fill="#a78bfa" font-size="9">out: qpos(34), qvel(33)</text>
+<text x="473" y="312" fill="#a78bfa" font-size="9">out: qpos(36), qvel(35)</text>
 <line x1="757" y1="244" x2="757" y2="256" stroke="#a78bfa" stroke-width="1.8"/>
 <rect x="665" y="256" width="184" height="62" rx="5" fill="#1e293b" stroke="#a78bfa" stroke-width="1.3"/>
 <text x="673" y="270" fill="#f8fafc" font-size="10" font-weight="bold">#3 borne.py &amp; grip.py</text>
@@ -114,7 +114,7 @@
 <text x="673" y="384" fill="#f8fafc" font-size="10" font-weight="bold">#3 support.py (couple)</text>
 <text x="673" y="399" fill="#94a3b8" font-size="9">upper-body admittance dq</text>
 <text x="673" y="413" fill="#cbd5e1" font-size="9">ESO disturbance bleed</text>
-<text x="673" y="426" fill="#34d399" font-size="9">out: dq(21), PI @ phi</text>
+<text x="673" y="426" fill="#34d399" font-size="9">out: dq(23), PI @ phi</text>
 <line x1="957" y1="358" x2="957" y2="370" stroke="#34d399" stroke-width="1.8"/>
 <rect x="865" y="370" width="184" height="62" rx="5" fill="#1e293b" stroke="#34d399" stroke-width="1.3"/>
 <text x="873" y="384" fill="#f8fafc" font-size="10" font-weight="bold">#4 impedance.py &amp; poise</text>
@@ -144,7 +144,7 @@
 <text x="473" y="498" fill="#f8fafc" font-size="10" font-weight="bold">#2 motion.surety (ukemi)</text>
 <text x="473" y="513" fill="#94a3b8" font-size="9">Wendland attitude &amp; support</text>
 <text x="473" y="527" fill="#cbd5e1" font-size="9">convex Euler-Lagrange brace</text>
-<text x="473" y="540" fill="#fbbf24" font-size="9">out: qacc(33), tau(21)</text>
+<text x="473" y="540" fill="#fbbf24" font-size="9">out: qacc(35), tau(23)</text>
 <line x1="757" y1="472" x2="757" y2="484" stroke="#fbbf24" stroke-width="1.8"/>
 <rect x="665" y="484" width="184" height="62" rx="5" fill="#1e293b" stroke="#fbbf24" stroke-width="1.3"/>
 <text x="673" y="498" fill="#f8fafc" font-size="10" font-weight="bold">#3 reach.py &amp; leap.py</text>
@@ -179,13 +179,13 @@
 <rect x="465" y="598" width="184" height="62" rx="5" fill="#1e293b" stroke="#f472b6" stroke-width="1.3"/>
 <text x="473" y="612" fill="#f8fafc" font-size="10" font-weight="bold">#2 wbc_sil.c &amp; rtu.py</text>
 <text x="473" y="627" fill="#94a3b8" font-size="9">5x 10 Mbit/s RS485 buses</text>
-<text x="473" y="641" fill="#cbd5e1" font-size="9">CRC-16/MODBUS + 27 slaves</text>
+<text x="473" y="641" fill="#cbd5e1" font-size="9">CRC-16/MODBUS + 29 slaves</text>
 <text x="473" y="654" fill="#f472b6" font-size="9">see: bus_layout.svg</text>
 <line x1="757" y1="586" x2="757" y2="598" stroke="#f472b6" stroke-width="1.8"/>
 <rect x="665" y="598" width="184" height="62" rx="5" fill="#1e293b" stroke="#f472b6" stroke-width="1.3"/>
 <text x="673" y="612" fill="#f8fafc" font-size="10" font-weight="bold">#3 physics.py (MuJoCo)</text>
 <text x="673" y="627" fill="#94a3b8" font-size="9">figure + mjcf + sneaker</text>
-<text x="673" y="641" fill="#cbd5e1" font-size="9">27 joints, shells &amp; pads</text>
+<text x="673" y="641" fill="#cbd5e1" font-size="9">29 joints, shells &amp; pads</text>
 <text x="673" y="654" fill="#f472b6" font-size="9">1 kHz contact &amp; insoles</text>
 <line x1="957" y1="586" x2="957" y2="598" stroke="#f472b6" stroke-width="1.8"/>
 <rect x="865" y="598" width="184" height="62" rx="5" fill="#1e293b" stroke="#f472b6" stroke-width="1.3"/>

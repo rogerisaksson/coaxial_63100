@@ -51,7 +51,8 @@ def test_a_pinched_arm_told_from_one_that_slides_by(report):
         for k, push in ((touch.ARMS[side][0], upper), (touch.ARMS[side][2], hand)):
             felt[k] = g['body'].d.xmat[ids[k]].reshape(3, 3).T @ (push * left)
         g['sense'][edge.TOUCH], g['_pinch'] = felt.ravel(), (0.0, 0.0)
-        g['_arm_f'][5], g['_arm_f'][13] = (max(abs(upper), abs(hand)) * float(side == k) for k in (0, 1))
+        for k, at in enumerate(caught._FELT):
+            g['_arm_f'][at] = max(abs(upper), abs(hand)) * float(side == k)
         got = None
         for _ in range(int(round(seconds / dt))):
             got = caught.pinched(g, dt)
@@ -125,10 +126,12 @@ def test_doorway_arm_yields_and_the_robot_walks_on(report):
     from machine.world import physics, room
     from machine.senses import edge, touch
     from machine.process import worker
+    from machine.stack import rounds
     st, k_ar = body.subtrees(), drives.series('left_ankle_roll')
     d_hd = (0.5 * st['weight'] * (figure.HIP_HALF - figure.SOLE_HALF) / k_ar) * st['h0'] / room.TO if k_ar > 0.0 else 0.0
-    for side_name, hd, sh_idx, arm_skin in (('right jamb', 0.148, 13, touch.ARMS[1]),
-                                            ('left jamb', 0.265 - d_hd, 5, touch.ARMS[0])):
+    left_sh, right_sh = (rounds.DRIVEN.index(side + '_shoulder') for side in ('left', 'right'))
+    for side_name, hd, sh_idx, arm_skin in (('right jamb', 0.148, right_sh, touch.ARMS[1]),
+                                            ('left jamb', 0.265 - d_hd, left_sh, touch.ARMS[0])):
         sh_m, el_m = figure.JOINTS.index(side_name.split()[0] + '_shoulder'), figure.JOINTS.index(side_name.split()[0] + '_elbow')
         physics.ROOM = 1.0
         s, phases = worker.session(), []
@@ -162,17 +165,17 @@ def test_doorway_arm_yields_and_the_robot_walks_on(report):
     r_hand = g_s['world'].model.body('right_hand').id
     r_sh_m = figure.JOINTS.index('right_shoulder')
     r_el_m = figure.JOINTS.index('right_elbow')
-    q_rest = float(g_s['s']['q'][13])
+    q_rest = float(g_s['s']['q'][right_sh])
     min_snag_q, hold_nm = q_rest, 0.0
     for k in range(int(round(0.8 / worker.DT))):
         g_s['world'].data.xfrc_applied[r_hand, :3] = (0.0, 0.0, -25.0)
         worker.stepped(s_snag)
-        min_snag_q = min(min_snag_q, float(g_s['s']['q'][13]))
+        min_snag_q = min(min_snag_q, float(g_s['s']['q'][right_sh]))
         if k >= int(round(0.4 / worker.DT)):
             hold_nm = max(hold_nm, abs(float(g_s['world'].motor[r_sh_m])), abs(float(g_s['world'].motor[r_el_m])))
     g_s['world'].data.xfrc_applied[r_hand, :3] = 0.0
     _run(s_snag, 2.5)
-    q_end = float(g_s['s']['q'][13])
+    q_end = float(g_s['s']['q'][right_sh])
     report.check('snagged arm yields softly (<= -0.25 rad, hold <= 8 N m) and recovers cleanly',
                  min_snag_q <= -0.25 and hold_nm <= 8.0 and abs(q_end - q_rest) <= 0.10 and s_snag['fallen_at'] is None,
                  'min_q=%.2f hold_nm=%.2f q_rest=%.2f q_end=%.2f fallen=%s'

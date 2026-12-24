@@ -29,7 +29,7 @@ inverter = "coaxial_63100"
 
 [drives.motors]
 U8 = ["spine", "spine_roll", "waist", "hip_yaw", "hip_roll", "hip", "knee", "ankle", "ankle_roll"]
-MN6007 = ["neck", "head", "shoulder", "elbow", "wrist", "gripper", "foot"]
+MN6007 = ["neck", "head", "shoulder_roll", "shoulder", "elbow", "wrist", "gripper", "foot"]
 
 # Pre-curved unidirectional carbon leaf spring standing in for the ankle pitch rod (`structural.leaf_series`):
 # rectangular laminate width and 50-ply cured thickness, m; arc length and crown follow `linkage.RODS`/`BENDS`; its
@@ -64,6 +64,7 @@ ankle_roll = 1.45
 spine = 1.20
 spine_roll = 1.20
 waist = 1.20
+shoulder_roll = 1.20
 shoulder = 1.20
 elbow = 1.20
 
@@ -143,11 +144,14 @@ head = { stack_on = "neck", gap_m = 0.002 }
 
 # Drive assembly mounts (`drives.JOINTS`): omitted joints sit coaxially at (0, 0, 0) on their axis or stage;
 # `along_m` shifts coaxially from the segment pivot, `z_m` places a planar-crank drum, and `x_m`/`dy_m` place
-# rod-crank drums relative to their `[linkage.rods]` hub on `shank`.
+# rod-crank drums relative to their `[linkage.rods]` hub on `shank`. The shoulder's roll drive on the chest, its
+# motor and gearbox's middle 109 mm ahead (`tools/render/shoulder_kinematics.py` pectoral); its pitch drive on the
+# roll's gimbal, turning with it.
 [mounts]
 spine_roll = { on = "pelvis", z_m = 0.005 }
 waist = { on = "torso", along_m = 0.12, face = "-y" }
-shoulder = { on = "torso", along_m = -0.015 }
+shoulder_roll = { on = "torso", z_m = 0.10901 }
+shoulder = { on = "shoulder_roll", along_m = -0.015 }
 elbow = { on = "upper_arm", face = "-x" }
 wrist = { on = "forearm", at = [0.0, -0.12, 0.0], face = "-y" }
 gripper = { on = "forearm", at = [0.0, -0.165, 0.0] }
@@ -173,8 +177,13 @@ belts = { foot = [0.010, 0.010, 0.036] }
 ankle = { up = 0.300, ahead = 0.015, crank_m = 0.020, crank_deg = 90.0, ball_m = 0.018, ball_deg = 255.0, crank_x = 0.045, ball_x = 0.012, bend = [0.045, 0.180, 0.0139], stroke = [-50.0, 45.0] }
 ankle_roll = { up = 0.230, crank_m = 0.024, ball_m = 0.022, crank_x = -0.047, ball_x = -0.016, bend = [-0.047, 0.205, 0.0193] }
 
+# The shoulder's roll through a crank on its chest's drive, a carbon rod and a horn on its gimbal
+# (`tools/render/shoulder_kinematics.py`, `shoulder_rolled.py`): the crank 56 mm on the drive's axis, the horn 28 mm
+# on the roll's, each's angle at rest as the four-bar is solved there, the rod's plane midway between the crank's pin
+# (140 mm ahead) and the horn's (136); its stroke the stops' at the travel's ends.
 [linkage.planar]
 spine_roll = { segment = "torso", crank_at = [0.0, 0.02], crank_m = 0.018, crank_deg = 20.0, horn_m = 0.024, horn_deg = 200.0, z_m = 0.047, stroke = [-35.0, 35.0] }
+shoulder_roll = { segment = "upper_arm", crank_at = [0.0575, 0.218], crank_m = 0.056, crank_deg = -62.68, horn_m = 0.028, horn_deg = -51.59, z_m = 0.138, stroke = [-30.0, 95.0] }
 
 # Structural carbon-tube chassis, hip gimbals, collars, struts and board posts (`machine/body/skeleton.py`).
 [skeleton]
@@ -299,13 +308,16 @@ pads = [
     ["shank", "joint", [0.0, -0.04, 0.0], 0.05, [0.0, -0.03, 0.04], 0.025, 0.025],
 ]
 
-# Anthropometric segment chain attachments and de Leva mass/gyration shares (`machine/body/figure.py`).
+# Anthropometric segment chain attachments and de Leva mass/gyration shares (`machine/body/figure.py`). The upper
+# arm's two joints from the trunk out: its roll, out positive, about the trunk's fore-and-aft axis through the
+# gimbal's clevis 49 mm in from the shoulder along its pitch's axis (`tools/render/shoulder_kinematics.py` X_ABD),
+# then its pitch on that gimbal.
 [figure.segments]
 pelvis = {share = 0.1247, gyration = [0.09, 0.07, 0.08]}
 torso = {at = 0.12, share = 0.301, com = 0.17, gyration = [0.12, 0.09, 0.11]}
 neck = {at = [0.0, 0.385, 0.006], share = 0.006, com = 0.05, gyration = 0.02}
 head = {at = [0.0, 0.065, 0.012], share = 0.0608, com = [0.0, 0.095, 0.012], gyration = [0.075, 0.07]}
-upper_arm = {at = [0.148, 0.325, -0.005], turn = 6.0, share = 0.0255, com_along = -0.437, gyration = [0.075, 0.035]}
+upper_arm = {at = [0.148, 0.325, -0.005], turn = 6.0, joints = [["shoulder_roll", "z", 1, [-0.049, 0.0, 0.0]], ["shoulder", "x", -1]], share = 0.0255, com_along = -0.437, gyration = [0.075, 0.035]}
 forearm = {share = 0.0138, com_along = -0.417, gyration = [0.063, 0.025]}
 hand = {share = 0.0036, com = -0.043, gyration = [0.03, 0.015]}
 fingers = {at = [0.0, -0.086, 0.004], share = 0.002, com = -0.035, gyration = [0.02, 0.01]}

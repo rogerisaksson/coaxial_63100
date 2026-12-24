@@ -1,6 +1,8 @@
-"""The robot's movements' terms (`machine.body.terms`): its rows the robot's figure's laid anew; a term moves it in
-MuJoCo as its name says, either limb the one sign; its stops the figure's; what the robot has not is
-absent; the leg's own IK bends its joints the terms' way."""
+"""The robot's movements' terms (`machine.body.terms`): each a joint, its sign and its stops.
+
+The rows laid anew of the robot's figure; a term moves the robot in MuJoCo as the term's name says, either limb
+the one sign; the terms' stops the figure's; what the robot has not is absent; the leg's own IK bends the leg's
+joints the terms' way."""
 import importlib
 import math
 import sys
@@ -106,14 +108,14 @@ def test_what_the_robot_has_not_is_absent(report):
 
 
 def test_the_legs_ik_bends_the_terms_way(report):
-    """`figure.leg`, either limb: the foot ahead of the hip is hip flexion, behind it extension;
+    """`legged.leg`, either limb: the foot ahead of the hip is hip flexion, behind it extension;
     a foot drawn up, knee flexion; out to its side, abduction; turned out, lateral rotation;
     its toes up, dorsiflexion - each joint's angle times its term's sign."""
-    from machine.body import figure, reach_rows, terms
+    from machine.body import figure, legged, reach_rows, terms
     from machine.body.figure import ANKLE_H
     pelvis, wrong = (0.0, 0.9, 0.0), []
     for limb, mirror in enumerate(reach_rows.LIMBS):
-        hip = figure.hip(mirror, pelvis, IDENT)
+        hip = legged.hip(mirror, pelvis, IDENT)
         under = (hip[0], ANKLE_H, hip[2])
         poses = {
             ('hip', 'flexion'): ((under[0], ANKLE_H + 0.1, under[2] + 0.3), IDENT),
@@ -125,7 +127,7 @@ def test_the_legs_ik_bends_the_terms_way(report):
         }
         for (part, name), (ankle, foot) in poses.items():
             joint, sign, _low, _high = terms.TERMS[(part, name)]
-            angle = dict(zip((n[1:] for n in figure.LEG), figure.leg(mirror, pelvis, IDENT, ankle, foot)))[joint]
+            angle = dict(zip((n[1:] for n in figure.LEG), legged.leg(mirror, pelvis, IDENT, ankle, foot)))[joint]
             if not sign * angle > 0.02:
                 wrong.append((limb, part, name, round(math.degrees(angle), 1)))
     report.check("the leg's IK bends each joint its term's way, either limb", not wrong, '%s' % (wrong or '12 of 12'))

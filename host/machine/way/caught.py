@@ -13,6 +13,7 @@ import math
 
 from machine import libm
 from machine.body import figure
+from machine.law import support
 from machine.senses import edge, touch
 
 #: Each side's way out across the robot, its left +: its left arm's, its right's.
@@ -25,7 +26,7 @@ PINCH_S = 0.05
 #: its walk sways.
 ASIDE_M = 4.0 * figure.FIST_R
 #: The joints whose skin's peak tells whether an arm feels anything (`upper.arm_touch`): a shoulder a side.
-_FELT = (5, 13)
+_FELT = tuple(int(k) for k in support.ARM_DRIVEN[::2])
 
 
 def pinched(g, dt):

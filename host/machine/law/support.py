@@ -21,11 +21,14 @@ from machine import blas, libm
 from machine.body import gait
 from machine.law import latent
 from machine.law.modal import LATERAL, N, TURN
+from machine.stack import rounds
 
-#: Driven indices (`rounds.DRIVEN`) of the non-weight-bearing upper body: waist, left arm, right arm.
-UPPER = np.array([2, 5, 6, 13, 14])
-ARM_DRIVEN = np.array([5, 6, 13, 14])
-DRIVEN = 21
+#: Driven indices (`rounds.DRIVEN`) of the non-weight-bearing upper body: waist, left arm, right arm - each arm's
+#: shoulder's pitch and its elbow; its shoulder's roll held where it is asked, no yield of its own.
+ARMS = (('left_shoulder', 'left_elbow'), ('right_shoulder', 'right_elbow'))
+UPPER = np.array([rounds.DRIVEN.index(j) for j in ('waist',) + ARMS[0] + ARMS[1]])
+ARM_DRIVEN = UPPER[1:]
+DRIVEN = len(rounds.DRIVEN)
 ARM_MASK = np.zeros(DRIVEN)
 ARM_MASK[ARM_DRIVEN] = 1.0
 
