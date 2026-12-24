@@ -157,6 +157,8 @@ jobs:
     if: ${{ !inputs.machine }}
     needs: workflow
     runs-on: ${{ matrix.runner }}
+    # Three times the longest a part of it took: one that hangs is cut there, not at GitHub's six hours.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -258,6 +260,8 @@ jobs:
     if: ${{ !inputs.machine }}
     needs: workflow
     runs-on: ubuntu-latest
+    # As the host's: 14 to 16 minutes of it are the emulator's. A relay that let none of its groups in stood 100.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
