@@ -38,12 +38,16 @@ typedef struct
 /** A length oracle, for ending a frame without the silence: a request's, or an answer's. */
 typedef uint16_t (*mb_rtu_length_fn)(const uint8_t *pdu, uint16_t have);
 
+/** Whether a request may be asked of every unit at once: @p pdu whole, @p len bytes. */
+typedef bool (*mb_rtu_shared_fn)(const uint8_t *pdu, uint16_t len);
+
 typedef struct
 {
   mb_slave_t *slave;
   uint8_t     unit_id;
   mb_rtu_length_fn length_hint;   /**< NULL: every frame waits t3.5 */
   mb_rtu_length_fn answer_hint;   /**< NULL: another node's answer waits t3.5 */
+  mb_rtu_shared_fn shared;        /**< NULL: any request is acted on by broadcast */
 
   uint32_t t15_ticks;
   uint32_t t35_ticks;
@@ -80,6 +84,10 @@ void mb_rtu_set_length_hint(mb_rtu_t *rtu, mb_rtu_length_fn hint);
 
 /** Install the answer-length oracle (NULL removes it): another node's frame closed on its proven shape. */
 void mb_rtu_set_answer_hint(mb_rtu_t *rtu, mb_rtu_length_fn hint);
+
+/** Install the rule of what a broadcast may ask (NULL removes it): one it refuses is another's frame, not
+    executed and not answered. */
+void mb_rtu_set_shared(mb_rtu_t *rtu, mb_rtu_shared_fn shared);
 
 /** Report a UART receive error: overrun, framing, parity or noise. */
 void mb_rtu_on_error(mb_rtu_t *rtu, uint32_t now_ticks);

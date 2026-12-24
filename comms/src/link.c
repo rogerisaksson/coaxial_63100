@@ -31,8 +31,8 @@ static struct
      is answering on. */
   uint8_t current;
 
-  /* Bytes in, from any port. */
-  uint32_t rx_count;
+  /* Requests of this board's served, from any port. */
+  uint32_t served_count;
 } s = {
   .current = LINK_CONSOLE
 };
@@ -97,6 +97,8 @@ static void build(uint8_t index)
   /* Another node's frame - the master's request to it, or its answer - closed on
      its proven shape: a bus polled round-robin is heard on, not 1.75 ms deaf. */
   mb_rtu_set_answer_hint(&l->rtu, cmd_answer_length);
+  /* What every board may take at once: a broadcast armed, bypassed, renamed or reset them all. */
+  mb_rtu_set_shared(&l->rtu, cmd_request_shared);
 
   l->rtu.counters = saved;
 }
@@ -172,9 +174,9 @@ uint32_t link_ticks_per_us(void)
   return l->dev->ticks_per_us(l->dev->ctx);
 }
 
-uint32_t link_rx_count(void)
+uint32_t link_served_count(void)
 {
-  return s.rx_count;
+  return s.served_count;
 }
 
 static void pump(link_port_t *l, uint8_t index, uint32_t now, bool faulted);
@@ -216,7 +218,6 @@ static bool take(link_port_t *l, uint8_t index, bool *faulted)
       if (taking)
       {
         mb_rtu_on_byte(&l->rtu, byte, at);
-        s.rx_count++;
       }
     }
   }
@@ -236,8 +237,10 @@ static void pump(link_port_t *l, uint8_t index, uint32_t now, bool faulted)
 
   s.current = index;
 
-  const size_t n = mb_rtu_service(&l->rtu, now, &frame);
+  const uint32_t before = l->rtu.counters.server_message;
+  const size_t   n = mb_rtu_service(&l->rtu, now, &frame);
 
+  s.served_count += (l->rtu.counters.server_message != before) ? 1U : 0U;
   if (n > 0U)
   {
     l->dev->put(l->dev->ctx, frame, (uint16_t)n);

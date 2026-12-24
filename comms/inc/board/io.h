@@ -42,6 +42,9 @@ bool    Board_DigitalChan(uint8_t index, board_dchan_t *info);
 /** Whether a fixture may drive this pin at all. */
 bool Board_PinUsable(char port, uint8_t pin);
 
+/** Whether the pin table holds this pin and lends it to no host: neither driven nor read raw. */
+bool Board_PinReserved(char port, uint8_t pin);
+
 /** What is fitted on the board, one entry per part. */
 typedef struct
 {

@@ -261,7 +261,8 @@ static cmd_status_t h_thermal_set_limit(rd_t *in, wr_t *out)
   else if (!Board_ThermalSetLimit(node, (float)limit_milli / MILLI_PER_UNIT,
                                   (float)throttle_ppm / PPM_PER_UNIT))
   {
-    wr_took(out, "the thermal observer is not running - it starts with the board");
+    wr_took(out, "a node's limit is over zero and at the most its part's own, "
+                 "and the thermal observer runs - it starts with the board");
   }
   else
   {

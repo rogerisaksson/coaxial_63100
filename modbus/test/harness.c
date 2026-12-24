@@ -55,6 +55,8 @@ API void mbh_rtu_byte(harness_t *h, uint8_t b, uint32_t ticks);
 API void mbh_rtu_error(harness_t *h, uint32_t ticks);
 API int mbh_rtu_busy(harness_t *h);
 API void mbh_rtu_hint(harness_t *h, int on);
+API void mbh_rtu_shared(harness_t *h, int on);
+API int mbh_request_shared(const uint8_t *pdu, uint16_t len);
 API uint16_t mbh_request_length(const uint8_t *pdu, uint16_t have);
 API uint32_t mbh_rtu_t35(harness_t *h);
 API uint32_t mbh_rtu_t15(harness_t *h);
@@ -275,6 +277,19 @@ API void mbh_rtu_hint(harness_t *h, int on)
 {
   mb_rtu_set_length_hint(&h->rtu, on ? cmd_request_length : NULL);
   mb_rtu_set_answer_hint(&h->rtu, on ? cmd_answer_length : NULL);
+}
+
+/* The rule of a broadcast, the same source: on as the application lays it, off as a server without one. */
+extern bool cmd_request_shared(const uint8_t *pdu, uint16_t len);
+
+API void mbh_rtu_shared(harness_t *h, int on)
+{
+  mb_rtu_set_shared(&h->rtu, on ? cmd_request_shared : NULL);
+}
+
+API int mbh_request_shared(const uint8_t *pdu, uint16_t len)
+{
+  return cmd_request_shared(pdu, len) ? 1 : 0;
 }
 
 API uint16_t mbh_request_length(const uint8_t *pdu, uint16_t have)

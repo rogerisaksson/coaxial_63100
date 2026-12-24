@@ -23,6 +23,9 @@
 /* The rates a record may ask of a port, baud; none between them is refused. */
 #define CAL_BAUD_MIN 9600U
 #define CAL_BAUD_MAX 921600U
+/* How far a scale may stand from the schematic's own number, a factor either way: a part fitted for its neighbour - one
+   of a phase's two shunts left out doubles it - is within, a slipped digit is not. */
+#define CAL_SCALE_BAND 4U
 
 /* The image written is padded to whole flash words; the record is a few hundred
    bytes against a 128 KB sector. */
@@ -195,88 +198,6 @@ static size_t cal_earlier(const board_cal_t *stored)
   return kept;
 }
 
-/** Take a stored record into RAM: this version whole, an earlier one's kept bytes over
-    the defaults. */
-static bool cal_take(const board_cal_t *stored)
-{
-  const size_t kept = cal_earlier(stored);
-  bool         taken = false;
-
-  if (cal_valid(stored))
-  {
-    s_cal = *stored;
-    lay();
-    taken = true;
-  }
-  else if (kept > 0U)
-  {
-    s_cal = CAL_DEFAULTS;
-    (void)memcpy(&s_cal, stored, kept);
-    s_cal.version = CAL_VERSION;
-    s_cal.crc = cal_crc(&s_cal);
-    lay();
-    taken = true;
-  }
-  else
-  {
-    /* Neither this version nor one kept: nothing taken. */
-  }
-  return taken;
-}
-
-void Board_CalInit(void)
-{
-  if (!cal_take(Board_FlashRecord()))
-  {
-    /* Never written, or written by an older layout, or corrupted. */
-    s_cal = CAL_DEFAULTS;
-    s_cal.crc = cal_crc(&s_cal);
-    lay();
-  }
-}
-
-const board_cal_t *Board_Cal(void)
-{
-  return &s_cal;
-}
-
-bool Board_CalStored(void)
-{
-  const board_cal_t *stored = Board_FlashRecord();
-
-  return cal_valid(stored) || (cal_earlier(stored) > 0U);
-}
-
-void Board_CalDefaults(void)
-{
-  s_cal = CAL_DEFAULTS;
-  s_cal.crc = cal_crc(&s_cal);
-  lay();
-}
-
-bool Board_CalLoad(void)
-{
-  return cal_take(Board_FlashRecord());
-}
-
-bool Board_CalSave(void)
-{
-  uint8_t image[CAL_IMAGE_BYTES];
-
-  s_cal.crc = cal_crc(&s_cal);
-
-  /* Pad with 0xFF, which is what an erased cell reads, so the tail of the
-     last flash word is indistinguishable from never having been written. */
-  (void)memset(image, 0xFF, sizeof(image));
-  (void)memcpy(image, (const uint8_t *)&s_cal, sizeof(s_cal));
-
-  /* Read it back rather than trust the programmer's return: a save that
-     reports success and left the sector unreadable is the failure this whole
-     record exists to survive. */
-  return Board_FlashRecordWrite(image, (uint32_t)sizeof(image)) &&
-         cal_valid(Board_FlashRecord());
-}
-
 /* Which scalar an id names: the dead-time table's entry, else the record's field at the id's place, none where
    the table holds none. */
 static uint32_t *cal_field(uint8_t id)
@@ -341,22 +262,185 @@ static uint32_t *cal_field(uint8_t id)
   return field;
 }
 
+/* The schematic's own number for each scalar a record is held to; none for one judged where it is used. */
+static const uint32_t *cal_own(uint8_t id)
+{
+  static const uint32_t *const own_of[BOARD_CAL_PARAM_COUNT] = {
+    [BOARD_CAL_VREF_UV] = &CAL_DEFAULTS.vref_uv,
+    [BOARD_CAL_SHUNT_UOHM] = &CAL_DEFAULTS.shunt_uohm,
+    [BOARD_CAL_AMP_GAIN_PPM] = &CAL_DEFAULTS.amp_gain_ppm,
+    [BOARD_CAL_BUS_R_TOP] = &CAL_DEFAULTS.bus_r_top_ohm,
+    [BOARD_CAL_BUS_R_BOTTOM] = &CAL_DEFAULTS.bus_r_bottom_ohm,
+    [BOARD_CAL_NTC_R25] = &CAL_DEFAULTS.ntc_r25_ohm,
+    [BOARD_CAL_NTC_BETA_MK] = &CAL_DEFAULTS.ntc_beta_mk,
+    [BOARD_CAL_NTC_RFIXED] = &CAL_DEFAULTS.ntc_rfixed_ohm,
+    [BOARD_CAL_NTC_T25_CK] = &CAL_DEFAULTS.ntc_t25_ck,
+    [BOARD_CAL_R5_R_TOP] = &CAL_DEFAULTS.r5_r_top_ohm,
+    [BOARD_CAL_R5_R_BOTTOM] = &CAL_DEFAULTS.r5_r_bottom_ohm,
+    [BOARD_CAL_VG_R_TOP] = &CAL_DEFAULTS.vg_r_top_ohm,
+    [BOARD_CAL_VG_R_BOTTOM] = &CAL_DEFAULTS.vg_r_bottom_ohm,
+    [BOARD_CAL_DRV_I_MAX_MA] = &CAL_DEFAULTS.drv_i_max_ma,
+    [BOARD_CAL_DRV_I_TRIP_MA] = &CAL_DEFAULTS.drv_i_trip_ma,
+    [BOARD_CAL_LINK_RATE] = &CAL_DEFAULTS.link_baud,
+  };
+
+  return (id < BOARD_CAL_PARAM_COUNT) ? own_of[id] : NULL;
+}
+
+/** Whether scalar `id` may be `value` on this board. A scale - a part of the schematic's the currents, voltages and
+    temperatures are read by, a divisor or a factor somewhere - within CAL_SCALE_BAND of its own either way. The
+    reference's clamp and the trip no more than the board's rating: past it the trip that guards the bridge would guard
+    nothing. The pair's rate as the port takes it: below it the silences stop fitting the deadman's numbers, above it
+    nothing on this bench has been measured. Any other - a motor's own, a gain, a trim, zero with no skew or the
+    injection off - judged where it is used. */
+static bool cal_within(uint8_t id, uint32_t value)
+{
+  const uint32_t *own = cal_own(id);
+  bool within = true;
+
+  if ((own != NULL) && (id <= BOARD_CAL_VG_R_BOTTOM))
+  {
+    within = (value >= (*own / CAL_SCALE_BAND)) && (value <= (*own * CAL_SCALE_BAND));
+  }
+  else if (id == BOARD_CAL_DRV_I_TRIP_MA)
+  {
+    within = (value != 0U) && (value <= CAL_DEFAULTS.drv_i_trip_ma);
+  }
+  else if (id == BOARD_CAL_DRV_I_MAX_MA)
+  {
+    within = (value <= CAL_DEFAULTS.drv_i_trip_ma);
+  }
+  else if (id == BOARD_CAL_LINK_RATE)
+  {
+    within = (value >= CAL_BAUD_MIN) && (value <= CAL_BAUD_MAX);
+  }
+  else
+  {
+    /* Judged where it is used. */
+  }
+  return within;
+}
+
+/** Whether a node's limit may be `limit_centi`: lowered as wished, raised to the schematic's at the most, the part's
+    own. */
+static bool limit_within(uint8_t node, int32_t limit_centi)
+{
+  return (limit_centi > 0) && (limit_centi <= CAL_DEFAULTS.soa_limit_centi[node]);
+}
+
+/** A record read back is judged as one written is: a number past its bound - an older firmware took any - gives way to
+    the schematic's own. */
+static void cal_judge(void)
+{
+  for (uint8_t id = 0U; id < BOARD_CAL_PARAM_COUNT; id++)
+  {
+    const uint32_t *own = cal_own(id);
+    uint32_t *field = cal_field(id);
+
+    if ((field != NULL) && (own != NULL) && !cal_within(id, *field))
+    {
+      *field = *own;
+    }
+  }
+  for (uint8_t node = 0U; node < (uint8_t)BOARD_THERMAL_NODES; node++)
+  {
+    if (!limit_within(node, s_cal.soa_limit_centi[node]))
+    {
+      s_cal.soa_limit_centi[node] = CAL_DEFAULTS.soa_limit_centi[node];
+    }
+  }
+  s_cal.crc = cal_crc(&s_cal);
+}
+
+/** Take a stored record into RAM: this version whole, an earlier one's kept bytes over
+    the defaults. */
+static bool cal_take(const board_cal_t *stored)
+{
+  const size_t kept = cal_earlier(stored);
+  bool         taken = false;
+
+  if (cal_valid(stored))
+  {
+    s_cal = *stored;
+    cal_judge();
+    lay();
+    taken = true;
+  }
+  else if (kept > 0U)
+  {
+    s_cal = CAL_DEFAULTS;
+    (void)memcpy(&s_cal, stored, kept);
+    s_cal.version = CAL_VERSION;
+    cal_judge();
+    lay();
+    taken = true;
+  }
+  else
+  {
+    /* Neither this version nor one kept: nothing taken. */
+  }
+  return taken;
+}
+
+void Board_CalInit(void)
+{
+  if (!cal_take(Board_FlashRecord()))
+  {
+    /* Never written, or written by an older layout, or corrupted. */
+    s_cal = CAL_DEFAULTS;
+    s_cal.crc = cal_crc(&s_cal);
+    lay();
+  }
+}
+
+const board_cal_t *Board_Cal(void)
+{
+  return &s_cal;
+}
+
+bool Board_CalStored(void)
+{
+  const board_cal_t *stored = Board_FlashRecord();
+
+  return cal_valid(stored) || (cal_earlier(stored) > 0U);
+}
+
+void Board_CalDefaults(void)
+{
+  s_cal = CAL_DEFAULTS;
+  s_cal.crc = cal_crc(&s_cal);
+  lay();
+}
+
+bool Board_CalLoad(void)
+{
+  return cal_take(Board_FlashRecord());
+}
+
+bool Board_CalSave(void)
+{
+  uint8_t image[CAL_IMAGE_BYTES];
+
+  s_cal.crc = cal_crc(&s_cal);
+
+  /* Pad with 0xFF, which is what an erased cell reads, so the tail of the
+     last flash word is indistinguishable from never having been written. */
+  (void)memset(image, 0xFF, sizeof(image));
+  (void)memcpy(image, (const uint8_t *)&s_cal, sizeof(s_cal));
+
+  /* Read it back rather than trust the programmer's return: a save that
+     reports success and left the sector unreadable is the failure this whole
+     record exists to survive. */
+  return Board_FlashRecordWrite(image, (uint32_t)sizeof(image)) &&
+         cal_valid(Board_FlashRecord());
+}
+
 bool Board_CalSetParam(uint8_t id, uint32_t value)
 {
   uint32_t *field = cal_field(id);
-  /* Every one of the thirteen scaling parameters is a divisor or a
-     multiplicand somewhere, so zero is refused for those alike - and only
-     those: the dead time's skew and the drive's numbers are legitimately
-     zero (no skew, injection off), and were once refused at zero. */
-  const bool zero_divisor = (value == 0U) && (id <= BOARD_CAL_VG_R_BOTTOM);
-  /* The RS485 baud is bounded, not judged: below 9600 the RTU silences stop
-     fitting the deadman's numbers, above 921600 nothing on this bench has
-     been measured (the THVD1450 itself is rated 50 Mbps). */
-  const bool baud_out = (id == BOARD_CAL_LINK_RATE)
-                        && ((value < CAL_BAUD_MIN) || (value > CAL_BAUD_MAX));
   bool set = false;
 
-  if ((field != NULL) && !zero_divisor && !baud_out)
+  if ((field != NULL) && cal_within(id, value))
   {
     *field = value;
     set = true;
@@ -381,7 +465,7 @@ bool Board_CalSetLimit(uint8_t node, int32_t limit_centi)
 {
   bool set = false;
 
-  if (node < (uint8_t)BOARD_THERMAL_NODES)
+  if ((node < (uint8_t)BOARD_THERMAL_NODES) && limit_within(node, limit_centi))
   {
     s_cal.soa_limit_centi[node] = limit_centi;
     s_cal.crc = cal_crc(&s_cal);

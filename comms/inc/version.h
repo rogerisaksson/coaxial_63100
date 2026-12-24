@@ -4,9 +4,9 @@
 
 #define FW_VERSION_MAJOR 1U
 #define FW_VERSION_MINOR 8U
-#define FW_VERSION_PATCH 0U
+#define FW_VERSION_PATCH 1U
 
-#define FW_VERSION_STRING "1.8.0"
+#define FW_VERSION_STRING "1.8.1"
 
 /* The build's one stamp, compiled in one unit (cmd_board.c) as `fw_build`:
    two units a second apart held two, and one commit built twice was two

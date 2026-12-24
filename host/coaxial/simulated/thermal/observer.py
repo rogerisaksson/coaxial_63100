@@ -305,6 +305,9 @@ class SimulatedThermal(ThermalControl):
         return True
 
     def _set_limit(self, node, limit_c, throttle_at=THROTTLE_AT):
+        # The winding's is its motor's, zero its envelope off (`Board_CalSetWinding`); any other the board's part's.
+        if not (limit_c >= 0.0 if node == 'winding' else 0.0 < limit_c <= self.LIMIT.get(node, self.DEFAULT_LIMIT)):
+            raise RigError('a node\'s limit is over zero and at the most its part\'s own')
         self.limits = dict(self.limits, **{node: float(limit_c)})
         if 0.0 < throttle_at < 1.0:
             self._throttle_at = float(throttle_at)

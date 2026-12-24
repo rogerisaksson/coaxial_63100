@@ -51,8 +51,9 @@ void link_request_close(void);
 /** Service the stack. Call every main-loop pass while link_active(). */
 void link_poll(void);
 
-/** Bytes received on any port since boot. */
-uint32_t link_rx_count(void);
+/** Requests whole, checked and asked of this board, on any port since boot: what tells its host lives. A byte
+    does not: noise, and another board's traffic on the same bus, held an armed stage past its own host's end. */
+uint32_t link_served_count(void);
 
 uint8_t  link_unit_id(void);
 void     link_stats(link_stats_t *out);

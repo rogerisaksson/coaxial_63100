@@ -68,6 +68,11 @@ void mb_rtu_set_answer_hint(mb_rtu_t *rtu, mb_rtu_length_fn hint)
   rtu->answer_hint = hint;
 }
 
+void mb_rtu_set_shared(mb_rtu_t *rtu, mb_rtu_shared_fn shared)
+{
+  rtu->shared = shared;
+}
+
 /** True when an oracle can already prove this frame whole: the length it
     names has arrived exactly and the CRC over it checks. A frame for this
     node is a request; one for another node a request or that node's answer
@@ -185,6 +190,19 @@ static uint16_t take_frame(mb_rtu_t *rtu, bool *bad, bool *overrun)
   return len;
 }
 
+/* Whether the checked frame of `len` bytes asks this server: by its address, or
+   as every server where the rule of a broadcast lets the request by. */
+static bool addressed(const mb_rtu_t *rtu, uint16_t len)
+{
+  bool ours = (rtu->rx[0] == rtu->unit_id);
+
+  if (rtu->rx[0] == MB_RTU_BROADCAST)
+  {
+    ours = (rtu->shared == NULL) || rtu->shared(&rtu->rx[1], (uint16_t)(len - 3U));
+  }
+  return ours;
+}
+
 /* Counted, checked and addressed: true for a whole frame meant for this
    server. */
 static bool frame_ours(mb_rtu_t *rtu, uint16_t len, bool bad, bool overrun)
@@ -201,9 +219,7 @@ static bool frame_ours(mb_rtu_t *rtu, uint16_t len, bool bad, bool overrun)
     }
     if (!bad && (len >= MB_RTU_ADU_MIN) && (modbus_crc_check(rtu->rx, len) != 0))
     {
-      const uint8_t addr = rtu->rx[0];
-
-      if ((addr == rtu->unit_id) || (addr == MB_RTU_BROADCAST))
+      if (addressed(rtu, len))
       {
         rtu->counters.server_message++;
         ours = true;

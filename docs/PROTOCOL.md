@@ -3,7 +3,7 @@
 Host mirror: `host/coaxial/comm/protocol.py`, `wire.py`, `transport.py`; the
 device clients in `host/coaxial/devices/`, the log's, DAQ's and time's in
 `host/coaxial/acquire/`. Version in `comms/inc/cmd.h`
-(`CMD_PROTO_MAJOR`/`MINOR`, 2.38); firmware version in `version.h` (1.8.0). A
+(`CMD_PROTO_MAJOR`/`MINOR`, 2.38); firmware version in `version.h` (1.8.1). A
 host picks the codec on MAJOR only.
 
 Framing, serial ports, wire types, the standard Modbus map, and user function
@@ -77,12 +77,12 @@ The record at 0x081E0000, magic 'CX63', CAL_VERSION 16, CRC-16/MODBUS.
 | op | Request | Reply |
 | --- | --- | --- |
 | 0 get | - | `u8 stored, u16 version, u8 15`, params 0 .. 14 as u32, `u8 10`, per channel `i32 offset, i32 gain_ppm`, `u8 20`, per node `i32 soa_limit_centi`, then `u32 soa_throttle_ppm` |
-| 1 set_param | `u8 id, u32 value` | empty; 03 on a bad id |
+| 1 set_param | `u8 id, u32 value` | empty; 03 on a bad id, a scale (ids 0-12) past four times or under a quarter of the schematic's, a trip or a clamp past the board's rating |
 | 2 set_channel | `u8 index, i32 offset, i32 gain_ppm` | empty |
 | 3 zero | `u8 index` | `i32 measured` - what became the offset |
 | 4 span | `u8 index, i32 reference` | `i32 measured`; phase (mA) and DC bus (mV) only |
 | 5 save | - | `u8 1` |
-| 6 load | - | `u8 1` |
+| 6 load | - | `u8 1`; at boot and here a number stored past its bound - by an older firmware, which took any - reads as the schematic's |
 | 7 defaults | - | `u8 1`; RAM only until saved |
 | 8 params | `[u8 first]` | `u8 total, u8 first, u8 count`, up to 60 u32 |
 
@@ -100,7 +100,7 @@ except the three before (prefix layouts). 49 parameters: ids in
 | 3 sync | `u8 on` | `u8 took`; TIM1 triggers the injected ADC group |
 | 4 trigger | `u16 ccr` | `u16` as read back |
 | 5 clear | - | `u8`; clears the break flag, does not re-arm |
-| 6 bypass | `u8 on` | `u8`; drops BDTR.BKE |
+| 6 bypass | `u8 on` | `u8`; drops BDTR.BKE, refused a stage armed on it |
 | 7 gap reset | - | `u8`; forgets the worst keepalive gap |
 | 8 dutyq | `u32 x3 Q16.16 ticks` | `u8 took`; sigma-delta dither |
 | 9 deadtime | `u32 ns, i8 skew` | `u8 took`, then `u32 ns, i8 skew, u8 floor` as applied |
@@ -130,6 +130,11 @@ joint's setpoint banks and TURN block -, and committed rows or a counted hold
 playing keep it; a read or the broker's keepalive never does. Past it the
 session drops as a silent host's does, MOE and the bypass with it. Op 12 is a
 test build's alone (`CMD_TEST_OPS`, Debug): a Release image refuses it.
+
+An armed stage keeps its guards: op 6 takes its break away from none, the front
+end's rail released - by a hold's end, a release or its lease - lets the stage go
+first, device 11's `stay` waits for it to be disarmed, and the test rig drives no
+pin under it.
 
 ### 5 LOG, `cmd_log.c`
 
@@ -204,7 +209,7 @@ Ops:
 | 2 set board | `i32 to_ambient_milli, i32 capacity_milli` | `u8 took` |
 | 3 set sample | `u32 every_ms, u32 settle_ms` | `u8 took` |
 | 4 budget | - | below |
-| 5 set limit | `u8 node, i32 limit_milli_c, i32 throttle_ppm` | `u8 took` |
+| 5 set limit | `u8 node, i32 limit_milli_c, i32 throttle_ppm` | `u8 took`; over zero, at the most the part's own |
 | 6 set winding | `i32 limit_milli_c, i32 k_per_w_milli, i32 j_per_k_milli` | `u8 took`; a zero ceiling disables the winding, the constants must be positive (MINOR 12) |
 | 7 nodes | `u8 first` | `u8 count, u8 first, u8 n`, per node `i32 capacity_milli, i32 to_ambient_milli, i32 area_ppm, i32 rth_milli, i32 forced_milli` - ten a page (MINOR 13) |
 | 8 edges | - | `u8 count`, per edge `u8 a, u8 b, i32 r_milli`, zero for an open one (MINOR 13) |

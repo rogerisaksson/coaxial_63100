@@ -37,11 +37,19 @@ static bool blocked(board_rail_t rail)
   return (rail == BOARD_RAIL_AFE) && Board_PwmIsEnabled();
 }
 
+/** The rail as its holds have it. An armed stage goes before its front end: its current sense, its STO pilot and its
+    drivers' supply are the rail's, and with the break bypassed nothing else would drop it. */
 static void apply(board_rail_t rail)
 {
   if (rail == BOARD_RAIL_AFE)
   {
-    Board_SetAfeOn(s_users[rail] != 0U);
+    const bool on = (s_users[rail] != 0U);
+
+    if (!on && Board_PwmIsEnabled())
+    {
+      Board_PwmSessionDrop();
+    }
+    Board_SetAfeOn(on);
   }
 }
 
@@ -121,13 +129,13 @@ bool Board_PowerState(board_rail_t rail, board_rail_state_t *out)
   return known;
 }
 
-/** The host's holds die with the host. */
+/** The host's holds die with the host: with its requests to this board, not with the bytes on its bus. */
 static void drop_host_claims(uint32_t now)
 {
   static uint32_t seen_count;
   static uint32_t seen_at;
   static bool     told;
-  const uint32_t heard = link_rx_count();
+  const uint32_t heard = link_served_count();
 
   if (heard != seen_count)
   {

@@ -8,7 +8,7 @@ from tools.cores.build import build, find_cc
 from modbus_rtu_kit import (
     Core, REPO, test_fixed_dict_matches_tables, test_oracle_prefixes,
     test_rtu_addressing, test_rtu_early_dispatch, test_rtu_exception,
-    test_rtu_frame, test_rtu_gap, test_rtu_rejects, test_rtu_wrap,
+    test_rtu_frame, test_rtu_gap, test_rtu_rejects, test_rtu_shared, test_rtu_wrap,
 )
 
 CORE = os.path.join(REPO, 'modbus')
@@ -290,7 +290,7 @@ def test_server_id(report, lib):
 ROSTER = (test_crc, test_quantities, test_span, test_reads, test_capacity,
           test_writes, test_read_write, test_half_write, test_dispatch, test_server_id,
           test_rtu_frame, test_rtu_gap, test_rtu_wrap, test_rtu_addressing,
-          test_rtu_rejects, test_rtu_exception,
+          test_rtu_shared, test_rtu_rejects, test_rtu_exception,
           test_rtu_early_dispatch, test_oracle_prefixes,
           test_fixed_dict_matches_tables)
 

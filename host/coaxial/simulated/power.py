@@ -233,6 +233,8 @@ class SimulatedGateDrivers(GateControl):
 
     def _bypass(self, on):
         self.chain()
+        if on and self.enabled and not self._bypassed:
+            raise RigError('the board refused, and said nothing about why: its break is taken from no armed stage (simulated)')
         self._bypassed = bool(on)
         if self._bypassed:
             self._fault = False          # BKE and BIF cleared together
@@ -358,7 +360,12 @@ class SimulatedGateDrivers(GateControl):
         if self.playing() or self._periods_left():
             self._leased_at = now
             return
-        self._leased_at, self._lapsed, self._bypassed = None, True, False
+        self._leased_at, self._lapsed = None, True
+        self.dropped()
+
+    def dropped(self):
+        """The session dropped as the board drops one (`Board_PwmSessionDrop`): MOE off and the break put back."""
+        self._bypassed = False
         self.off()
 
     def stall(self, ms):

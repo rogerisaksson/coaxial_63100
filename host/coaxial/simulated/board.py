@@ -130,6 +130,7 @@ class SimulatedBoard:
         self.gate_drivers.board = weakref.proxy(self)
         gates = self.gate_drivers
         self.afe.pe15 = lambda: gates.chain().faultout
+        self.afe.drops_stage = lambda: gates.dropped() if gates.enabled else None
         self.analog.sto = self.daq.sto = self.gate_drivers.sto
 
     def _wire_heat(self):

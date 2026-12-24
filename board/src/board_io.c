@@ -198,21 +198,35 @@ uint32_t Board_DigitalMask(void)
   return bits;
 }
 
-bool Board_PinUsable(char port, uint8_t pin)
+/* The table's row of a pin, NULL where it holds none. */
+static const DigitalDesc *pin_row(char port, uint8_t pin)
 {
-  /* Not in the table at all: nothing on this board claims it, so a fixture
-     may have it. */
-  bool usable = true;
+  const DigitalDesc *row = NULL;
 
-  for (uint8_t i = 0U; i < Board_DigitalCount(); i++)
+  for (uint8_t i = 0U; (row == NULL) && (i < Board_DigitalCount()); i++)
   {
     if ((s_digital[i].port == port) && (s_digital[i].number == pin))
     {
-      usable = s_digital[i].usable;
-      break;
+      row = &s_digital[i];
     }
   }
-  return usable;
+  return row;
+}
+
+bool Board_PinUsable(char port, uint8_t pin)
+{
+  const DigitalDesc *row = pin_row(port, pin);
+
+  /* Not in the table at all: nothing here says what it drives, so no host may - an RS485 pair's driver enable was
+     one such, and an amplifier's output on a converter's input. */
+  return (row != NULL) && row->usable;
+}
+
+bool Board_PinReserved(char port, uint8_t pin)
+{
+  const DigitalDesc *row = pin_row(port, pin);
+
+  return (row != NULL) && !row->usable;
 }
 
 /* PB2 as last written, MX_GPIO_Init's low first: the polls ask three times

@@ -30,12 +30,18 @@ static cmd_status_t h_boot_state(rd_t *in, wr_t *out)
 }
 
 /** The reply goes first; the reset follows once it has left the wire
-    (`Board_BootPoll`), and the bootloader finds STAY in the slot. */
+    (`Board_BootPoll`), and the bootloader finds STAY in the slot. A stage armed is
+    disarmed by its host first: a reset under current lets a turning motor go. */
 static cmd_status_t h_boot_stay(rd_t *in, wr_t *out)
 {
+  const bool armed = Board_PwmIsEnabled();
+
   (void)in;
-  wr_took(out, NULL);
-  Board_BootStay();
+  wr_took(out, armed ? "the stage is armed - disarm it, then send stay: a reset drops it under current" : NULL);
+  if (!armed)
+  {
+    Board_BootStay();
+  }
   return CMD_OK;
 }
 

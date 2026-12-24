@@ -34,6 +34,8 @@ class SimulatedAfe(Output):
     def __init__(self):
         self.powered = False
         self.pe15: Callable[[], bool] = lambda: False
+        #: The armed stage on the rail, dropped before the rail falls: wired by the board.
+        self.drops_stage: Callable[[], None] = lambda: None
 
     def state(self):
         return {'on': self.powered, 'pe15': self.pe15(), 'users': ['host'] if self.powered else []}
@@ -48,6 +50,7 @@ class SimulatedAfe(Output):
         return True
 
     def off(self):
+        self.drops_stage()
         self.powered = False
         return False
 
@@ -55,8 +58,7 @@ class SimulatedAfe(Output):
         return self.on() if on else self.off()
 
     def toggle(self):
-        self.powered = not self.powered
-        return self.powered
+        return self.write(not self.powered)
 
 
 class SimulatedAnalog(Input):

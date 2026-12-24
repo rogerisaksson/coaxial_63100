@@ -1,6 +1,7 @@
-/** cmd_length.c - Request-length oracle: where a PDU ends by its own bytes. */
+/** cmd_length.c - Where a request ends, and whether a broadcast may ask it, by its own bytes. */
 #include "cmd_length.h"
 
+#include "board_joint.h"
 #include "cmd.h"
 #include "modbus_slave.h"
 
@@ -187,4 +188,34 @@ uint16_t cmd_request_length(const uint8_t *pdu, uint16_t have)
     }
   }
   return len;
+}
+
+/* Whether the `n` registers from `at` lie in the span of `words` from `first`. */
+static bool within(uint32_t at, uint32_t n, uint32_t first, uint32_t words)
+{
+  return (at >= first) && ((at + n) <= (first + words));
+}
+
+bool cmd_request_shared(const uint8_t *pdu, uint16_t len)
+{
+  bool shared = false;
+
+  if ((pdu != NULL) && (len >= DEVICE_HEAD) && (pdu[0] == CMD_DEVICE))
+  {
+    shared = (pdu[1] == (uint8_t)DEVICE_TIME) && (pdu[2] == (uint8_t)TIME_OP_LATCH);
+  }
+  else if ((pdu != NULL) && (len >= MB_REQ_MULTI_HEAD) && (pdu[0] == MB_FC_WRITE_MULTIPLE_REGS))
+  {
+    const uint32_t at = ((uint32_t)pdu[1] << 8) | (uint32_t)pdu[2];
+    const uint32_t n = ((uint32_t)pdu[3] << 8) | (uint32_t)pdu[4];
+
+    /* The four banks of a pass lie one after another, the current's past the state's registers. */
+    shared = within(at, n, BOARD_JOINT_SETPOINT, (BOARD_JOINT_BANKS - 1U) * BOARD_JOINT_BANK_WORDS)
+             || within(at, n, BOARD_JOINT_CURRENT, BOARD_JOINT_BANK_WORDS);
+  }
+  else
+  {
+    /* One board's. */
+  }
+  return shared;
 }

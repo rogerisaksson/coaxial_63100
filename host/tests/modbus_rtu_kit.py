@@ -86,6 +86,9 @@ class Core:
     def hint(self, on):
         self.lib.mbh_rtu_hint(self.h, ctypes.c_int(1 if on else 0))
 
+    def shared(self, on):
+        self.lib.mbh_rtu_shared(self.h, ctypes.c_int(1 if on else 0))
+
     def counters(self):
         six = (ctypes.c_uint32 * 6)()
         self.lib.mbh_rtu_counters(self.h, six)
@@ -197,6 +200,52 @@ def test_rtu_addressing(report, lib):
     report.check('and counted as a frame handled with no reply',
                  counters['server_no_response'] == 1, str(counters))
     core.close()
+
+
+def _written(at, words):
+    """FC16 of `words` registers from `at`, each 1."""
+    return b'\x10' + at.to_bytes(2, 'big') + words.to_bytes(2, 'big') + bytes((2 * words,)) + b'\x00\x01' * words
+
+
+def test_rtu_shared(report, lib):
+    """What a broadcast may ask of every board at once (`cmd_request_shared`, the application's rule): the joints' banks
+    and the clock's latch. Every other request, each device's every operation and each register's write, is one
+    board's: neither executed nor answered nor counted its own, where a server without the rule takes it."""
+    from coaxial.comm import protocol
+    lib.mbh_request_shared.restype = ctypes.c_int
+
+    def may(pdu):
+        return bool(lib.mbh_request_shared(bytes(pdu), ctypes.c_uint16(len(pdu))))
+    banks = [r for r in range(0x10000) if 0x0100 <= r < 0x0200 or 0x0240 <= r < 0x0280]
+    ops = [(d, o) for d in range(256) for o in range(256) if may((0x6E, d, o)) or may((0x6E, d, o) + (0,) * 16)]
+    report.check("of the device operations a broadcast may ask the clock's latch alone, with and without a payload",
+                 ops == [(protocol.DEVICE_TIME, protocol.TimeOp.LATCH)], ops[:6])
+    ones = [at for at in range(0x10000) if may(_written(at, 1))]
+    report.check("of the registers' writes the joints' banks alone", ones == banks, '%d of %d' % (len(ones), len(banks)))
+    report.check('a write that leaves the banks, at either end, is none; one over the four of a pass is',
+                 may(_written(0x0100, 120)) and may(_written(0x01C0, 64)) and may(_written(0x0240, 64))
+                 and not any(may(_written(at, n)) for at, n in ((0x00FF, 2), (0x01C1, 64), (0x01FF, 2), (0x023F, 2), (0x0241, 64))))
+    other = [bytes((fc,)) + tail for fc in range(256) if fc not in (0x10, 0x6E)
+             for tail in (b'', b'\x01\x00', b'\x01\x00\x00\x01', b'\x01\x00\x00\x01\x02\x00\x01')]
+    cut = [_written(0x0100, 2)[:n] for n in range(6)] + [bytes((protocol.DEVICE, protocol.DEVICE_TIME)), b'\x6e', b'']
+    report.check('no other function, and none cut short', not any(may(pdu) for pdu in other + cut), '%d asked' % len(other + cut))
+    # The unit id written, the gate armed and a bank's word: on the wire, with the rule and without.
+    took = {}
+    for ruled in (False, True):
+        core = Core(lib)
+        core.rtu_init(unit=1)
+        core.shared(ruled)
+        at, seen = 0, []
+        for pdu in (b'\x06\x00\x07\x12\x34', b'\x06\x03\x00\x00\x01', _written(0x0100, 2)):
+            at = core.feed(core.adu(0, pdu), start=at + core.t35() + 1000)
+            before = core.counters()['server_message']
+            silent = core.service(at + core.t35() + 1) == b''
+            seen.append((silent, core.counters()['server_message'] - before))
+        took[ruled] = seen, core.hold(7)
+        core.close()
+    report.check('a broadcast the rule refuses is not executed, not answered and not counted; one it lets by is served',
+                 took[True] == ([(True, 0), (True, 0), (True, 1)], 0x1007)
+                 and took[False] == ([(True, 1)] * 3, 0x1234), took)
 
 
 def test_rtu_rejects(report, lib):

@@ -124,7 +124,9 @@ bool Board_PwmSetBreakBypass(bool on)
      a level, so the hardware holds MOE clear and software cannot set it. */
   bool set = false;
 
-  if (Board_PwmReady())
+  /* The break is put back at any time, and taken from no stage armed on it: it is what drops one on a fault. Asked
+     again of a stage armed without it, nothing is taken. */
+  if (Board_PwmReady() && (!on || !Board_PwmIsEnabled() || Board_PwmBreakBypassed()))
   {
     const uint32_t masked = Board_IrqHold();
     if (on)

@@ -117,5 +117,40 @@ def test_the_lease_holds_the_stage_to_motion(report, rig):
                  % (kept['pwm_enabled'], kept['lapsed'], ran['pwm_enabled'], ran['lapsed']))
 
 
+def _takes(act, *args):
+    """Whether the board takes `act` of `args`, or refuses it."""
+    try:
+        act(*args)
+        return True
+    except (RigError, ValueError):
+        return False
+
+
+def test_the_rig_drives_no_pin_it_should_not(report, rig):
+    """The image's test rig, its gate open: a pin its table lends is driven, one the table does not name - PA1, an RS485
+    pair's driver enable - read alone, one it keeps neither. With the stage armed none is, the STO keepalive's PA10 the
+    first; the front end's rail let go by its pin takes no stage with it, for none is let go; disarmed, all as before."""
+    b, pins = rig.board, rig.board.gpio
+    lent, unnamed, kept = ('E', 14), ('A', 1), ('B', 12)
+    pins.on()
+    try:
+        idle = [_takes(pins.write, *lent, True), _takes(pins.write, *unnamed, True), _takes(pins.configure, *unnamed, 'output'),
+                _takes(pins.read, *unnamed), _takes(pins.read, *kept)]
+        _armed(rig)
+        armed = [_takes(pins.write, 'A', 10, False), _takes(pins.configure, 'A', 10, 'input'), _takes(pins.write, *lent, False),
+                 _takes(pins.write, 'B', 2, False), _takes(pins.port_write, 'E', 1 << 14, 0), _takes(pins.read, *lent)]
+        stands = b.gate_drivers.state()['pwm_enabled'] and b.afe.state()['on']
+        rig.gates.off()
+        after = _takes(pins.write, *lent, False)
+    finally:
+        pins.off()
+        rig.gates.off()
+        b.afe.off()
+    report.check("the test rig drives a pin its table lends, reads one it does not name and touches none it keeps",
+                 idle == [True, False, False, True, False] and after, (idle, after))
+    report.check('under an armed stage the rig drives no pin: the keepalive, the rail and a port refused, the stage armed on',
+                 armed == [False] * 5 + [True] and stands, (armed, stands))
+
+
 FAULTS = (test_the_test_ops_are_a_test_builds_alone, test_a_held_main_drops_the_stage,
-          test_the_lease_holds_the_stage_to_motion)
+          test_the_lease_holds_the_stage_to_motion, test_the_rig_drives_no_pin_it_should_not)

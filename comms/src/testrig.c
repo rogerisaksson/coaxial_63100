@@ -23,6 +23,13 @@ bool testrig_gate(uint32_t key, bool open)
   return took;
 }
 
+/* Whether the rig may drive: its gate open, and no stage armed - a pin moved under one is the STO keepalive's, or the
+   front end's that the stage is sensed by. */
+static bool driving(void)
+{
+  return s_open && !Board_PwmIsEnabled();
+}
+
 /* Which pins are refused is the board's answer, not this file's: one list,
    the pin table the channels command reports, since two lists of what PB10
    is are one edit away from disagreeing. */
@@ -46,7 +53,7 @@ bool testrig_pin_mode(char port, uint8_t pin, uint8_t mode, uint8_t pull)
   static const uint32_t PULL[3] = { GPIO_NOPULL, GPIO_PULLUP, GPIO_PULLDOWN };
   bool done = false;
 
-  if (s_open && testrig_pin_allowed(port, pin)
+  if (driving() && testrig_pin_allowed(port, pin)
       && (mode <= TESTRIG_MODE_ANALOG) && (pull <= TESTRIG_PULL_DOWN))
   {
     GPIO_InitTypeDef init = { 0 };
@@ -67,8 +74,8 @@ bool testrig_pin_read(char port, uint8_t pin, bool *level)
   bool read = false;
 
   /* Reads need no gate: sensing a pin cannot damage anything, and a fixture
-     wants this far more often than it wants to drive. */
-  if (testrig_pin_allowed(port, pin))
+     wants this far more often than it wants to drive - one no table names too. */
+  if ((board_port(port) != NULL) && (pin <= 15U) && !Board_PinReserved(port, pin))
   {
     *level = (HAL_GPIO_ReadPin(board_port(port), (uint16_t)(1UL << pin)) == GPIO_PIN_SET);
     read = true;
@@ -80,7 +87,7 @@ bool testrig_pin_write(char port, uint8_t pin, bool level)
 {
   bool done = false;
 
-  if (s_open && testrig_pin_allowed(port, pin))
+  if (driving() && testrig_pin_allowed(port, pin))
   {
     /* PB2 is not a signal, it is a rail. */
     if ((port == 'B') && (pin == 2U))
@@ -116,7 +123,7 @@ bool testrig_port_write(char port, uint16_t mask, uint16_t value)
   GPIO_TypeDef *g = board_port(port);
   bool done = false;
 
-  if (s_open && (g != NULL))
+  if (driving() && (g != NULL))
   {
     /* Mask off the reserved pins rather than refusing the whole write: a
        fixture driving a bank of outputs should not have to know which bits

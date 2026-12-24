@@ -4,6 +4,7 @@ import struct
 from coaxial.comm import protocol
 from coaxial.comm.hostclock import clock_of
 from coaxial.devices import gates
+from coaxial.errors import RigError
 from coaxial.model.inverter import FSW
 from coaxial.node import arm_stage
 from coaxial.simulated import sto
@@ -28,7 +29,7 @@ LEASE_S, EVERY_S, LEASES = 0.5, 0.1, 3
 UNLEASED_S = gates.LEASE_S + 1.0
 
 
-def _armed(rig):
+def arm(rig):
     """The stage armed by the node's own arming (`arm_stage`: the pilot, a past drive's sync freed off the meter),
     the chain released and a latch an earlier check left cleared first."""
     b = rig.board
@@ -39,7 +40,7 @@ def _armed(rig):
     return b.gate_drivers.state()
 
 
-def _disarmed(rig):
+def disarm(rig):
     """The board's loop, drive, gates and front end off, as a check leaves them: the drive's sync freed off the meter
     too, or the next check's interlock reads a chain its channels cannot see."""
     b = rig.board
@@ -56,7 +57,7 @@ def test_a_stalled_loop_drops_the_stage(report, rig):
     BIF - the stage off by the chain alone, and held off once main() turns again: no pass renews a latch."""
     b, limb = rig.board, native.limb_for(rig.port)
     try:
-        armed = _armed(rig)
+        armed = arm(rig)
         limb.boards[0].stall(KEPT_US)
         kept = b.gate_drivers.state()
         limb.boards[0].stall(LAPSED_US)
@@ -64,7 +65,7 @@ def test_a_stalled_loop_drops_the_stage(report, rig):
         b.transport.sleep(sto.SETTLE_S)
         after = b.gate_drivers.state()
     finally:
-        _disarmed(rig)
+        disarm(rig)
     report.check('main() held under the keepalive burst keeps MOE',
                  armed['pwm_enabled'] and kept['pwm_enabled'] and not kept['fault'],
                  'held %.2f ms: MOE %s, BIF %s' % (KEPT_US / 1e3, kept['pwm_enabled'], kept['fault']))
@@ -100,7 +101,7 @@ def test_a_blind_loop_asks_no_torque(report, rig):
     last ask, closed on a shaft no longer seen; resumed, it closes again."""
     b = rig.board
     try:
-        _armed(rig)
+        arm(rig)
         _closed(rig)
         closed = _seen(rig)
         b.angle.hold()
@@ -110,7 +111,7 @@ def test_a_blind_loop_asks_no_torque(report, rig):
         b.transport.sleep(RUN_S)
         back = _seen(rig)
     finally:
-        _disarmed(rig)
+        disarm(rig)
     report.check('the A1335 held: the loop asks no torque and counts its ticks blind; resumed, it asks again',
                  abs(closed[0]) > 0.0 and blind[0] == 0.0 and blind[1] > closed[1]
                  and abs(back[0]) > 0.0 and back[1] - blind[1] < blind[1] - closed[1],
@@ -123,14 +124,14 @@ def test_a_long_frame_leaves_the_loop_its_angle(report, rig):
     them, and the loop sees no tick blind - a frame held the poll off and left the loop the angle of its start."""
     b = rig.board
     try:
-        _armed(rig)
+        arm(rig)
         _closed(rig)
         before = _seen(rig)
         for _ in range(ECHOES):
             b.link.echo(bytes(protocol.MAX_PAYLOAD))
         after = _seen(rig)
     finally:
-        _disarmed(rig)
+        disarm(rig)
     report.check('the longest frames back to back leave the loop no tick blind',
                  after[1] == before[1] and abs(after[0]) > 0.0,
                  '%d echoes of %d bytes: blind %d then %d, iq_ref %.3f A'
@@ -147,7 +148,7 @@ def _read(rig):
     b.system.version()
 
 
-def _spent(rig, span, step):
+def spend(rig, span, step):
     """`step` every EVERY_S for `span` s of the board's; the gate drivers' state then."""
     clock = clock_of(rig)
     until = clock.now() + span
@@ -163,13 +164,13 @@ def test_a_stage_held_on_reads_lapses(report, rig):
     write after; armed again, the lapse is forgotten."""
     b = rig.board
     try:
-        armed = _armed(rig)
-        lapsed = _spent(rig, UNLEASED_S, lambda: _read(rig))
+        armed = arm(rig)
+        lapsed = spend(rig, UNLEASED_S, lambda: _read(rig))
         b.drive.write(id_ref=0.0)
         after = b.gate_drivers.state()
-        again = _armed(rig)
+        again = arm(rig)
     finally:
-        _disarmed(rig)
+        disarm(rig)
     report.check('held on reads and the keepalive past the default lease, the session drops and stays lapsed',
                  armed['pwm_enabled'] and not lapsed['pwm_enabled'] and lapsed.get('lapsed') is True
                  and not lapsed['break_bypassed'] and not after['pwm_enabled'] and after.get('lapsed') is True,
@@ -210,15 +211,15 @@ def _rows_played(rig):
     of none -, one row of LEASES leases committed and the loop run: the gate drivers' state as the row plays, and
     once the row has played out."""
     b, g = rig.board, rig.board.gate_drivers
-    _armed(rig)
+    arm(rig)
     g.lease(LEASE_S)
     b.drive.on('sensorless')
     b.ctrl.wire('angle', 'iq_ref', LOOP_HZ)
     b.ctrl.slot('regulator', PI(kp=0.0, ki=0.0, limit=LOOP_A))
     b.ctrl.rows([(LEASES * LEASE_S, 0.0)])
     b.ctrl.on()
-    return (_spent(rig, (LEASES - 0.5) * LEASE_S, lambda: None),
-            _spent(rig, 2 * LEASE_S, lambda: None))
+    return (spend(rig, (LEASES - 0.5) * LEASE_S, lambda: None),
+            spend(rig, 2 * LEASE_S, lambda: None))
 
 
 def test_a_stated_lease_lapses_on_reads_and_each_renewal_keeps_it(report, rig):
@@ -228,24 +229,24 @@ def test_a_stated_lease_lapses_on_reads_and_each_renewal_keeps_it(report, rig):
     b, g = rig.board, rig.board.gate_drivers
     kept = {}
     try:
-        _armed(rig)
+        arm(rig)
         g.lease(LEASE_S)
-        read = _spent(rig, LEASES * LEASE_S, lambda: _read(rig))
+        read = spend(rig, LEASES * LEASE_S, lambda: _read(rig))
         for name, renew in _renewals(rig):
             if not g.state()['pwm_enabled']:
-                _armed(rig)
+                arm(rig)
             g.lease(LEASE_S)
-            done = _spent(rig, LEASES * LEASE_S, renew)
+            done = spend(rig, LEASES * LEASE_S, renew)
             kept[name] = done['pwm_enabled'] and done.get('lapsed') is False
         b.ctrl.drop()
         g.lease(LEASE_S)
         g.write((0, 0, 0), periods=int(LEASES * LEASE_S * FSW))
-        held = _spent(rig, (LEASES - 0.5) * LEASE_S, lambda: None)
-        ran = _spent(rig, 2 * LEASE_S, lambda: None)
+        held = spend(rig, (LEASES - 0.5) * LEASE_S, lambda: None)
+        ran = spend(rig, 2 * LEASE_S, lambda: None)
         rowed, rowed_out = _rows_played(rig)
     finally:
         g.lease(gates.LEASE_S)
-        _disarmed(rig)
+        disarm(rig)
     report.check('stated, the lease lapses on reads and the keepalive alone, the session dropped',
                  not read['pwm_enabled'] and read.get('lapsed') is True,
                  'lease %.2f s, %.2f s of reads: MOE %s, lapsed %s'

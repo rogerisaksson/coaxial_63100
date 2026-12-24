@@ -14,7 +14,10 @@ Device operations under `0x6E DEVICE` (devices 0 .. 14) and protocol versioning:
   (`cmd_answer_length`), so a node on a polled bus is not deaf for t3.5 after
   each frame. Host mirror `host/coaxial/comm/protocol.py` (`request_length`);
   `test_modbus_core.py` sweeps every prefix.
-- `MB_MAX_PDU` 253 bytes. Unit 0 = broadcast: all act, none answer.
+- `MB_MAX_PDU` 253 bytes. Unit 0 = broadcast, never answered: the application
+  acts on a write within the joints' banks (`board_joint.h`) and on the clock's
+  latch (`cmd_request_shared`); any other is one board's, asked by its address,
+  and by broadcast neither taken nor counted.
 
 ## Ports
 
@@ -30,8 +33,10 @@ Device operations under `0x6E DEVICE` (devices 0 .. 14) and protocol versioning:
 - Debug port: console at boot (`m` binary, `r` link status, `?` keys);
   back via 0x48 or holding reg 0x0001 = 1. No printf in binary mode.
 - A stream of records (devices 5 and 6) is paced to 75 % of the console's
-  115 200 baud (`CMD_LINK_SHARE_PCT`). No byte on any port for 10 s: the
-  host's rail holds dropped, the stage disabled, the break bypass cleared.
+  115 200 baud (`CMD_LINK_SHARE_PCT`). No request of this
+  board's served on any port for 10 s - another board's traffic and noise are
+  none -: the host's rail holds dropped, the stage disabled, the break bypass
+  cleared.
 
 ## Wire types
 
@@ -154,7 +159,9 @@ by length, not by silence.
 
 Request: `u32 key, u8 open`; the key is 0x54455354, "TEST". Reply:
 `u8 open`; a wrong key is 03, the gate unchanged. PIN_MODE, PIN_WRITE and
-PORT_WRITE need the gate open, 04 while closed; the reads need no gate.
+PORT_WRITE need the gate open, 04 while closed, and no stage armed; the reads
+need no gate. Only a pin `board_io.c`'s table lends is driven; one the table does
+not name is read alone.
 
 ### 0x65 ECHO
 

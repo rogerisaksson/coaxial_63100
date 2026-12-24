@@ -6,7 +6,7 @@ import re
 import sys
 
 from coaxial import simulated
-from coaxial.errors import DeviceStateError
+from coaxial.errors import DeviceStateError, RigError
 from coaxial.simulated import CHANNELS, SimulatedSession
 from coaxial_mcp import bus as busmod
 from coaxial_mcp import tools as toolmod
@@ -59,6 +59,33 @@ class Report:
         else:
             self.failed += 1
             print('  FAIL  %-60s %s' % (name, detail))
+
+
+def test_an_armed_stage_keeps_its_guards(report):
+    """The stand-in refuses what its board refuses (`native_faults_kit`'s of the firmware itself): an armed stage's break
+    is not taken away, and its front end switched off lets the stage go first, the bypass with it."""
+    from coaxial import SIMULATED, Coaxial63100
+    rig = Coaxial63100(execution_mode=SIMULATED, power_afe=True).open()
+    g = rig.board.gate_drivers
+    try:
+        rig.gates.on()
+        try:
+            g.configure(bypass_break=True)
+            refused = ''
+        except RigError as exc:
+            refused = str(exc)
+        kept = g.state()
+        rig.gates.off()
+        rig.gates.on(bypass_sto=True, ignore_interlock=True)
+        rig.gates.on(bypass_sto=True, ignore_interlock=True)    # asked again, nothing is taken
+        bare = g.state()
+        rig.board.afe.off()
+        gone = g.state()
+    finally:
+        rig.close()
+    report.check('an armed stage keeps its break; its front end switched off, the stage goes first and the bypass with it',
+                 'armed' in refused and kept['pwm_enabled'] and not kept['break_bypassed'] and bare['pwm_enabled']
+                 and bare['break_bypassed'] and not gone['pwm_enabled'] and not gone['break_bypassed'], (refused, gone['pwm_enabled']))
 
 
 def test_session(report):
@@ -356,7 +383,8 @@ def main(argv=None):
                         test_thermal_identification,
                         test_a_ceiling_pulled_in_under_a_node_closes_the_clamp,
                         test_sto_probe, test_the_lease_holds_the_stage_to_motion,
-                        test_a_held_main_drops_the_stage, test_a_page_holding_its_duty_keeps_its_stage),
+                        test_a_held_main_drops_the_stage, test_a_page_holding_its_duty_keeps_its_stage,
+                        test_an_armed_stage_keeps_its_guards),
                        sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)

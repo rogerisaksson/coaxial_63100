@@ -12,7 +12,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coaxial63100"
-version = "1.8.0"                    # tracks the firmware it speaks to
+version = "1.8.1"                    # tracks the firmware it speaks to
 description = "Host stack for the coaxial 63100 BLDC inverter: library, MCP server, local-model runner"
 readme = "README.md"
 requires-python = ">=3.12"           # developed and gated on 3.14

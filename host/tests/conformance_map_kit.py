@@ -1,6 +1,7 @@
 """Channel map, RS485, calibration record and register-map checks for test_conformance."""
 import struct
 
+from coaxial.comm import protocol
 from conformance_bus_kit import (
     adc_channels, answered, coils_from, crc16, enter_modbus, leave_modbus,
     parse, pdu_read, pdu_w_multi_coil, pdu_w_multi_reg, pdu_w_single_coil,
@@ -384,7 +385,7 @@ def map_tests(run):
     run.expect_exception('FC06 unit id 248 -> exc 03',
                          pdu_w_single_reg(0x0000, 248), 0x06, 0x03)
 
-    print('\n-- broadcast is executed but never answered --')
+    print('\n-- a broadcast is never answered, and taken where every board may take it --')
     b.request(pdu_w_single_coil(0x0000, False))
     b.clock.sleep(0.2)
     f = bytes([0x00]) + pdu_w_single_coil(0x0000, True)
@@ -392,9 +393,16 @@ def map_tests(run):
     run.expect_silence('broadcast coil write -> silence', f)
     b.clock.sleep(0.3)
     p = parse(b.request(pdu_read(0x01, 0x0000, 1)))
-    run.check('broadcast write took effect',
-              answered(p) and coils_from(p[2], 1)[0] is True,
+    run.check("broadcast coil write not taken: a coil is one board's (cmd_request_shared)",
+              answered(p) and coils_from(p[2], 1)[0] is False,
               'coil now %s' % (coils_from(p[2], 1)[0] if answered(p) else '?'))
+    latch, read = (struct.pack('>BBB', protocol.DEVICE, protocol.DEVICE_TIME, op) for op in (protocol.TimeOp.LATCH, protocol.TimeOp.READ))
+    f = bytes([0x00]) + latch
+    f += struct.pack('<H', crc16(f))
+    was = b.request(read)
+    run.expect_silence("broadcast latch of the clock -> silence", f)
+    b.clock.sleep(0.05)
+    run.check("the clock's latch taken by broadcast", b.request(read) != was, 'latched %s' % was.hex(' '))
 
     print('\n-- diagnostic counters --')
     p = parse(b.request(pdu_read(0x04, 0x0030, 12)))
