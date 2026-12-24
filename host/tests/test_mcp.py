@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 
+from mcp_person_kit import asks_a_person
 from tools.dev.job_limit import bounded
 
 PROTOCOL_VERSION = '2024-11-05'
@@ -333,6 +334,8 @@ def main():
                 fleet.close()
         weak_model_arguments(server, report)
         error_paths(server, report)
+        print('\n-- a person asked --')
+        asks_a_person(report)
         server.tool('link', {'op': 'release'})
     finally:
         server.close()

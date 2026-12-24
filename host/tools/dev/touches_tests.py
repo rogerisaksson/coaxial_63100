@@ -1,6 +1,6 @@
 """What a change to host/tests/'s shared kit modules reaches: each kit, its owning suites."""
 from tools.dev.suites_named import (AERO_CORE, BASELINES, BEDSIDE, COMPILED, CONFORMANCE, CONTROLLER, DAQ_API, EMULATOR,
-                                    GROUNDWORK, MODBUS_CORE, NATIVE, OLLAMA_LINK, OLLAMA_PROMPT, OLLAMA_RUNNER,
+                                    GROUNDWORK, MCP, MODBUS_CORE, NATIVE, OLLAMA_LINK, OLLAMA_PROMPT, OLLAMA_RUNNER,
                                     OLLAMA_TOOLS, RENDER, SENSORLESS, SIMULATED, THERMAL_CORE, VIEWS_ATLAS,
                                     VIEWS_FACE, VIEWS_FLYING, VIEWS_FRONT, VIEWS_JITTER, VIEWS_KEYS,
                                     VIEWS_TERMINAL, VIEWS_TIER, WBC_CORE, WIRE)
@@ -41,6 +41,8 @@ TESTS = (
     ('host/tests/simulated_desk_kit.py',       (SIMULATED,)),
     ('host/tests/simulated_gates_kit.py',      (SIMULATED,)),
     ('host/tests/simulated_thermal_kit.py',    (SIMULATED,)),
+    ('host/tests/mcp_person_kit.py',           (MCP, OLLAMA_TOOLS)),
+    ('host/tests/ollama_person_kit.py',        (OLLAMA_TOOLS,)),
     ('host/tests/ollama_docs_kit.py',          (OLLAMA_TOOLS,)),
     ('host/tests/ollama_tools_debug_kit.py',   (OLLAMA_TOOLS,)),
     ('host/tests/ollama_tools_replies_kit.py', (OLLAMA_TOOLS,)),
