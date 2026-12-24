@@ -23,7 +23,7 @@ SENSED_CMD_MIN = int(np.max(py.JOINT)) + 1
 #: The bytes that end the C's table on a double's boundary (WBC_SENSED_SPARE).
 SPARE = 6
 #: What a move's tables tell a phase each, as the C lays it: a byte.
-PHASED = ('over', 'next', 'again', 'counts', 'swaps', 'grips', 'shifts')
+PHASED = ('over', 'next', 'again', 'counts', 'swaps', 'grips', 'shifts', 'falls', 'yields')
 BYTE = ctypes.c_int8
 
 
@@ -31,7 +31,7 @@ class Tables(ctypes.Structure):
 
     """wbc_sensed_t: a move's tables (wbc_move.h)."""
 
-    _fields_ = ([('within', ctypes.c_double * P)] + [(name, ctypes.c_double) for name in py.Numbers._fields]
+    _fields_ = ([('within', ctypes.c_double * P), ('short_of', ctypes.c_double * P), ('reach', ctypes.c_double * M)] + [(name, ctypes.c_double) for name in py.Numbers._fields]
                 + [(name, (ctypes.c_float * Q) * P) for name in ('goal', 'rate')]
                 + [('how', (BYTE * Q) * P), ('joint', BYTE * M), ('part', (BYTE * M) * 2), ('sign', (BYTE * M) * 2),
                    ('gripping', BYTE * M), ('sideways', BYTE * M)]
@@ -46,7 +46,7 @@ def typed():
     if lib.wbh_sensed_size() != ctypes.sizeof(Tables):
         raise ValueError('wbc_sensed_t is %d bytes, its mirror %d' % (lib.wbh_sensed_size(), ctypes.sizeof(Tables)))
     lib.wbh_sensed_laid.argtypes, lib.wbh_sensed_laid.restype = [ctypes.c_void_p], None
-    lib.wbh_sensed_step.argtypes = [ctypes.POINTER(Tables), ctypes.c_void_p, ctypes.c_void_p, ctypes.c_double, ctypes.c_void_p]
+    lib.wbh_sensed_step.argtypes = [ctypes.POINTER(Tables)] + [ctypes.c_void_p] * 3 + [ctypes.c_double, ctypes.c_void_p]
     lib.wbh_sensed_step.restype = ctypes.c_double
     return lib
 
@@ -62,7 +62,8 @@ def _pack_tables(name, t):
 
     def padded(a, kind: type = np.int8):
         return cells(np.concatenate([a, np.zeros((P - n,) + a.shape[1:], a.dtype)]), kind)
-    tables = Tables(within=padded(t.within, float), **t.numbers._asdict(), goal=padded(t.goal, np.float32),
+    tables = Tables(within=padded(t.within, float), short_of=padded(t.short_of, float), reach=cells(py.REACH, float),
+                    **t.numbers._asdict(), goal=padded(t.goal, np.float32),
                     rate=padded(t.rates, np.float32), how=padded(t.how), joint=cells(py.JOINT), part=cells(py.PART),
                     sign=cells(py.SIGN), gripping=cells(py.GRIPPING), sideways=cells(py.SIDEWAYS), done=t.done,
                     **{name: padded(getattr(t, name)) for name in PHASED})
@@ -99,7 +100,11 @@ class Move(py.Move):
         if not (isinstance(cmd, np.ndarray) and cmd.dtype == np.float64 and cmd.flags.c_contiguous
                 and cmd.size >= SENSED_CMD_MIN):
             raise ValueError('sensed cmd must be contiguous float64 of size >= %d' % SENSED_CMD_MIN)
-        return lib.wbh_sensed_step(ctypes.byref(tables), state.ctypes.data, cmd.ctypes.data, dt, (ctypes.c_double * N)(*senses))
+        q = np.ascontiguousarray(q_deg, float)
+        if q.size < SENSED_CMD_MIN:
+            raise ValueError('sensed q_deg requires at least %d joints, got %d' % (SENSED_CMD_MIN, q.size))
+        return lib.wbh_sensed_step(ctypes.byref(tables), state.ctypes.data, cmd.ctypes.data, q.ctypes.data, dt,
+                                   (ctypes.c_double * N)(*senses))
 
 
 class CustomMove(Move):

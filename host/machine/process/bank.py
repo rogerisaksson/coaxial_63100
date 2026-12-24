@@ -77,7 +77,7 @@ def build_slot(g, world, name, keep='') -> dict[str, Any]:
             'pose': pose, 'cmd': cmd, 'state': state, 'last': g['t'], 'gains': None,
             'mine': mine, 'joints': j_idx, 'kp': kp, 'kd': kd, 'feed': feed,
             'target': target, 'limit': limit,
-            'sensed': getattr(mv, 'SENSED', joints.SENSED), 'holds': getattr(mv, 'HOLDS', True),
+            'sensed': mv.SENSED, 'holds': getattr(mv, 'HOLDS', True),
             'warm': True, 'enter_t0': None}
     slot['drive'] = edge.bound(world, j_idx, target=target, feed=feed, kp=kp, limit=limit)
     c_played = joints.played_core()

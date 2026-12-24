@@ -105,8 +105,7 @@ def test_the_robots_drives_pass_in_c_as_in_python(report, _c):
 
 
 def test_a_moves_pass_in_c_as_in_python(report, _c):
-    """Each of the robot's C moves played lying in a bed - its bed's exit, its scoot, its bed's
-    entry, MOVE_S each -, its step and its joints' setpoints and clamps in one C call (`tools.cores.played`,
+    """Each of the robot's C moves played lying in a bed (`joints.MOVES`), MOVE_S each, its step and its joints' setpoints and clamps in one C call (`tools.cores.played`,
     wbc_played_step) beside its python's from the same state, the C's pass with its drive kept: the move's state,
     command, setpoints and clamps the same bits, its done the same."""
     from machine.process import joints, worker
@@ -121,13 +120,13 @@ def test_a_moves_pass_in_c_as_in_python(report, _c):
             return None
         lib, arrays = played.typed(), (p['state'], p['cmd'], p['target'], p['limit'])
 
-        def both(at, t, dt, buf_at):
+        def both(at, dt, buf_at):
             senses, held = [float(x) for x in made[3][:len(p['sensed'])]], [a.copy() for a in arrays]
-            done = lib.wbh_played_step(at, t, dt, buf_at)
+            done = lib.wbh_played_step(at, dt, buf_at)
             got = [a.copy() for a in arrays]
             for a, h in zip(arrays, held):
                 a[...] = h
-            mine = p['move'].step(p['state'], p['cmd'], np.degrees(g['sense'][edge.Q]), t, dt, *senses)
+            mine = p['move'].step(p['state'], p['cmd'], np.degrees(g['sense'][edge.Q]), g['t'], dt, *senses)
             if not mine:
                 np.radians(np.take(p['cmd'], p['joints'], out=p['target']), out=p['target'])
                 np.take(g['clamp'], p['joints'], out=p['limit'])
@@ -136,7 +135,7 @@ def test_a_moves_pass_in_c_as_in_python(report, _c):
             tally['moves'].add(p['name'])
             for a, h in zip(arrays, held):
                 a[...] = h
-            return made[1](at, t, dt, buf_at)
+            return made[1](at, dt, buf_at)
         return (made[0], both) + made[2:]
     played.laid = laid
     try:

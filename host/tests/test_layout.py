@@ -425,14 +425,14 @@ def test_the_robots_structs_carry_no_padding(r):
     if find_cc() is None:
         r.skip('its structs carry no padding, where a host compiler builds them', 'no compiler here')
         return
-    from tools.cores import beat, bedexit, classes, played, scoot, sensed, surety, tick, wbc, world
+    from tools.cores import beat, classes, played, scoot, sensed, surety, tick, wbc, world
     wbc.library()
-    for laid in (tick.typed, beat.typed, world.typed, played.typed, surety.typed, bedexit.library_laid, scoot.library_laid,
+    for laid in (tick.typed, beat.typed, world.typed, played.typed, surety.typed, scoot.library_laid,
                  sensed.typed, classes.typed):
         laid()
     mirrors = ([('wbc', n) for n in ('Ask', 'Out', 'Drives', 'World', 'Contacts', 'Heat', 'OrthoRow')]
                + [('surety', 'Surety'), ('tick', 'Tick'), ('beat', 'Beat'), ('world', 'Steps'), ('played', 'Played'),
-                  ('gmo', 'Gmo'), ('borne', 'Borne'), ('bedexit', 'Exit'), ('scoot', 'Scoot'), ('sensed', 'Tables'),
+                  ('gmo', 'Gmo'), ('borne', 'Borne'), ('scoot', 'Scoot'), ('sensed', 'Tables'),
                   ('classes', 'Classes')])
     padded = []
     for mod, name in mirrors:

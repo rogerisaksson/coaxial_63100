@@ -82,17 +82,10 @@ def _check_ipc_rcu_and_kept(report):
 
 def _check_c11_wrappers_and_moves(report):
     import numpy as np
-    from tools.cores import bedexit, build as c_build, scoot, sensed, vision, way
+    from tools.cores import build as c_build, scoot, sensed, vision, way
 
     if c_build.find_cc() is None:
         return
-
-    bad_bed = False
-    try:
-        bedexit.step(np.zeros(4, dtype=np.float32), np.zeros(4, dtype=np.float64),
-                     np.zeros(60), 0.0, 0.01, 0.0, 0.0, 0.0)
-    except ValueError:
-        bad_bed = True
 
     bad_scoot = False
     try:
@@ -110,13 +103,17 @@ def _check_c11_wrappers_and_moves(report):
         bad_sensed = True
 
     q0 = np.zeros(60, dtype=np.float64)
-    st = bedexit.laid(q0, 0.0)
-    cmd = np.zeros(60, dtype=np.float64)
+    st = mv.laid(q0, 0.0)
+    bad_pose = False
+    try:
+        mv.step(st, np.zeros(60, dtype=np.float64), np.zeros(4), 0.0, 0.01)
+    except ValueError:
+        bad_pose = True
     st[0] = float('nan')
-    done_nan = bedexit.step(st, cmd, q0, 0.05, 0.01, 0.0, 0.0, 0.0)
+    done_nan = mv.step(st, np.zeros(60, dtype=np.float64), q0, 0.05, 0.01)
     report.check('C move wrappers reject non-contiguous/short buffers and clamp corrupt NaN phase indices safely',
-                 bad_bed and bad_scoot and bad_sensed and math.isfinite(done_nan),
-                 (bad_bed, bad_scoot, bad_sensed, done_nan))
+                 bad_scoot and bad_sensed and bad_pose and math.isfinite(done_nan),
+                 (bad_scoot, bad_sensed, bad_pose, done_nan))
 
     gaps_zero_k = way.gaps(np.zeros((1, 3)), np.zeros(4), 0, np.ones(1, dtype=np.uint8),
                            np.zeros(4), np.zeros((1, 2)), np.zeros((1, 2, 2)), half=np.zeros((1, 2)))

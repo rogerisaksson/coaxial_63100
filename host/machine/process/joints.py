@@ -89,26 +89,21 @@ PROGRAMS = {
 STROKES = {'bed_pull': ('plant', 'set')}
 #: The robot's moves: programs whose phases its senses tell (a module's `laid` and `step`, or of a
 #: module of them the table its word names, `move`), not beats, the robot's text's rows not yet due waiting
-#: while one plays as it says (`HOLDS`, `waits.played_back`): `bed_exit`, out of a bed over its end onto its
-#: edge as the robot's law sits it (`machine.moves.bedexit`, played in C: `tools.cores.bedexit`);
-#: `scoot`, along the floor as its twist tells it once it sits on it (`scooted`,
-#: `machine.moves.scoot`, in C: `tools.cores.scoot`); `bed_entry`, into a bed over its end to its middle as
-#: where the robot lies tells it, `chair_mount`, up onto a seat too high for its feet on the
+#: while one plays as it says (`HOLDS`, `waits.played_back`): `scoot`, along the floor as its twist tells
+#: it once it sits on it (`scooted`, `machine.moves.scoot`, in C: `tools.cores.scoot`); `bed_entry`, into a
+#: bed over its end to its middle as where the robot lies tells it, `bed_exit`, out of it onto the edge ahead of
+#: its feet as the robot's law sits it, `chair_mount`, up onto a seat too high for its feet on the
 #: robot's arms, and `chair_dismount`, down off it onto them - each the `defmove` of its name, a move whose
 #: phases end by what the robot senses (`machine.moves.sensed`, in C: `tools.cores.sensed`). A move's `SENSED`
-#: names what a pass gives it beyond the robot's pose (`_felt`), its bed exit's soles, shanks and
-#: pitch where it names none.
-MOVES = {'bed_exit': 'tools.cores.bedexit', 'scoot': 'tools.cores.scoot', 'bed_entry': 'tools.cores.sensed',
+#: names what a pass gives it beyond the robot's pose (`_fill_senses`).
+MOVES = {'scoot': 'tools.cores.scoot', 'bed_entry': 'tools.cores.sensed', 'bed_exit': 'tools.cores.sensed',
          'chair_mount': 'tools.cores.sensed', 'chair_dismount': 'tools.cores.sensed'}
-SENSED = ('soles', 'shins', 'pitch')
-#: The senses `bodily` tells at once: the robot's soles', shanks', fists' and each foot's share of its weight,
-#: its pitch.
-BODILY = ('soles', 'shins', 'hands', 'left_foot', 'right_foot', 'pitch')
+#: The senses `bodily` tells at once: the robot's soles', fists' and each foot's share of its weight, its pitch.
+BODILY = ('soles', 'hands', 'left_foot', 'right_foot', 'pitch')
 #: The servo table's stiffness and damping a joint, N m/rad and N m s/rad.
 KP = tuple(float(SERVO[drives.kind(j)][1]) for j in figure.JOINTS)
-#: The robot's shanks in its skin (`edge.SKIN`): a move feels the edge it scoots over by them; the robot's
-#: fists (hands and fingers) and each foot (foot and toes) the floor it scoots on.
-SHANKS = [i for i, segment in enumerate(edge.SKIN) if segment.endswith('_shank')]
+#: The robot's fists (hands and fingers) and each foot (foot and toes) in its skin (`edge.SKIN`): by them a move feels
+#: the floor it scoots on, the bed it climbs into and out of.
 FISTS = [i for i, segment in enumerate(edge.SKIN) if segment.endswith(('_hand', '_fingers'))]
 FEET = tuple([edge.SKIN.index(side + part) for part in ('_foot', '_toes')] for side in ('left', 'right'))
 KD = tuple(float(SERVO[drives.kind(j)][2]) for j in figure.JOINTS)
@@ -171,12 +166,12 @@ def scooted(g, twist):
 
 
 _SENSE_SLOT = {**{n: (0, i) for i, n in enumerate(BODILY)},
-               'along': (1, 0), 'half': (1, 1), 'speed': (1, 2), 'aside': (1, 3), 'back': (2, 0), 'turn': (2, 1), 'heading': (3, 0),
+               'along': (1, 0), 'half': (1, 1), 'speed': (1, 2), 'aside': (1, 3), 'ahead': (1, 4), 'back': (2, 0), 'turn': (2, 1), 'heading': (3, 0),
                'over': (4, 0)}
 
 
 def bodily_vals(g):
-    """The 6 BODILY senses for `g`, served from `g['_bodily_at']` between law ticks."""
+    """The BODILY senses for `g`, served from `g['_bodily_at']` between law ticks."""
     t_law = g.get('t_law')
     cached = g.get('_bodily_at')
     if (t_law is not None and g.get('every', 1) > 1 and g.get('n', 0) % g['every'] != 0
@@ -275,14 +270,14 @@ def _np():
 
 
 def bodily(load0, load1, weight, skin, y, rot):
-    """(the robot's soles', shanks', fists' and each foot's share of its weight off its skin, the
+    """(the robot's soles', fists' and each foot's share of its weight off its skin, the
     robot's trunk's pitch along its way, deg) of its law's arrays (its soles' loads, the
     robot's `weight`, its edge's skin, modal's `y` and its frame's `rot`) - numpy's alone, so compiled
-    (`bodied.on_args`, g['bodily']): told through numpy and byte-keyed memos its bed's exit read them in 39 us
-    of its 109 a pass."""
+    (`bodied.on_args`, g['bodily']): told through numpy and byte-keyed memos they took a move's pass 39 us of
+    its 109."""
     import numpy as np
     touch = np.linalg.norm(skin.reshape(-1, 3), axis=1)
-    return ((load0 + load1) / weight, np.sum(touch[SHANKS]) / weight, np.sum(touch[FISTS]) / weight,
+    return ((load0 + load1) / weight, np.sum(touch[FISTS]) / weight,
             np.sum(touch[FEET[0]]) / weight, np.sum(touch[FEET[1]]) / weight,
             _modal().pitched(y, rot.reshape(3, 3))[1] * (180.0 / np.pi))
 
@@ -354,7 +349,7 @@ def _begun(g, world, p):
         module = importlib.import_module(p['move'])
         p['move'] = module.move(p['name'].replace('_', '-')) if hasattr(module, 'move') else module
         p['state'], p['cmd'], p['last'] = p['move'].laid(p['pose'], g['t']), p['pose'].copy(), g['t']
-        p['sensed'], p['holds'] = getattr(p['move'], 'SENSED', SENSED), getattr(p['move'], 'HOLDS', True)
+        p['sensed'], p['holds'] = p['move'].SENSED, getattr(p['move'], 'HOLDS', True)
         p['pass'] = played_core().laid(g, world, p)
 
 
@@ -385,7 +380,7 @@ def _move_played(g, world, p):
         plan = _sense_plan(p)
     if q is not None:
         _fill_senses(g, plan, q[3])
-        done = q[1](q[0], g['t'], dt, q[4])
+        done = q[1](q[0], dt, q[4])
     else:
         import numpy as np
         senses = [0.0] * len(plan[0])

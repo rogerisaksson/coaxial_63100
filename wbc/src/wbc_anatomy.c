@@ -15,21 +15,16 @@ double wbc_anatomy_aimed(double how, double goal, double x)
   return (how == (double)WBC_ANATOMY_LEAST) ? npmaximum(x, goal) : to;
 }
 
-double wbc_anatomy_driven(double how, double goal, double rate, double x, double q, double start, double a, double dt)
+double wbc_anatomy_driven(double how, double goal, double rate, double x, double dt)
 {
   const double reach = rate * dt;
-  const double to = wbc_anatomy_aimed(how, goal, x);
 
-  return (how == (double)WBC_ANATOMY_BLEND)                                        ? start + (a * (to - start))
-         : ((how == (double)WBC_ANATOMY_RATE) || (how == (double)WBC_ANATOMY_LEAST)) ? x + npclip(to - x, -reach, reach)
-         : (how == (double)WBC_ANATOMY_FOLLOW)                                     ? (q + to)
-         : (how == (double)WBC_ANATOMY_TOWARD)                                     ? q + npclip(to - q, 0.0, rate)
-                                                                                   : x;
+  return x + npclip(wbc_anatomy_aimed(how, goal, x) - x, -reach, reach);
 }
 
 double wbc_anatomy_eased(double how, double goal, double rate, double x, double *v, double ramp, double arrive, double dt)
 {
-  const double goes = ((how == (double)WBC_ANATOMY_RATE) || (how == (double)WBC_ANATOMY_LEAST)) ? 1.0 : 0.0;
+  const double goes = (how == (double)WBC_ANATOMY_HELD) ? 0.0 : 1.0;
   const double gain = npmaximum(npmaximum(rate, fabs(*v)), SLOWEST) / ramp;
   const double off = goal - x;
   const double last = (gain * arrive) * arrive;

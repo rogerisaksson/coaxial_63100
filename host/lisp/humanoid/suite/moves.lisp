@@ -4,74 +4,18 @@
 ;; Take =============================================================================
 (defpackage :ortho-dsp.moves
   (:use :ortho-dsp.core)
-  (:export #:bed-exit
-           #:chair-mount
+  (:export #:chair-mount
            #:chair-dismount))
 (in-package :ortho-dsp.moves)
 
 ;; A move (`defmove`) is a function of the robot's body's numbers to its table: its numbers (`:constants`) and its
-;; phases, each its name, its seconds (none: it never ends by the clock), the phase after it, each part's goal (deg)
-;; and how it goes - `:blend` over the phase from where it began, `:follow` the robot's sensed angle and the goal
-;; past it, `:toward` drawn toward its goal from the robot's sensed angle by the pull at most, else its rate (deg/s)
-;; -, past an edge its parts' own (`:over`), the trunk's pitch the robot's hips hold (deg, forward +) or none. The
-;; robot's joints play it on the robot's anatomy (machine.moves.anatomy, wbc_anatomy.c) as the loop's moves
+;; phases, none by the clock - each its name, how it ends by what the robot senses (`:ends`), the phase after it
+;; (`:next`) and the one a stroke still due goes back to (`:again`), each part's goal (deg) and rate (deg/s), both
+;; sides' (`:goals`, `:with`) or the near and the far one's (`:near`, `:far`), a part no straighter than it is
+;; (`:least`) or a hip that holds the trunk's pitch at its goal (`:trunk`). What a phase may ask besides (`:within`,
+;; `:counts`, `:swaps`, `:grips`, `:shifts`, `:yields`, `:falls`, `:short-of`): machine.moves.sensed, whose tables they
+;; are. The robot's joints play them on its anatomy (machine.moves.anatomy, wbc_anatomy.c) as the loop's moves
 ;; (machine.process.joints.MOVES).
-
-;; The robot's way out of a bed over its end (machine.moves.bedexit, wbc_bedexit.c): sat up on the robot's
-;; arms, scooted to the edge, seated there.
-(defmove bed-exit []
-  (let [;; a stroke: the shoulders from set to push (deg) as the knees pull from stretched to pulled; its phases' s
-        set -10.0 push -40.0 stretched 10.0 pulled 60.0 push-s 0.8 stretch-s 0.4 slide-s 0.6
-        ;; the robot's trunk's pitch its hips hold stroking, scooting and seated, deg (forward +, its law's
-        ;; modal.pitched); their gain, deg/s a deg, and range, deg (scooting they fold past 100: held there it rose
-        ;; and fell back). Scooted 15 deg forward with its shoulders' drives on its chest the robot came off its seat onto
-        ;; its feet and rocked from 19 deg to -20, its law took it over at 0.17 m/s and it fell in 3 of 9; 5 to 10 deg
-        ;; forward, or 0.6 s more to sit still, handed over at 0.02-0.04 and stood
-        trunk -20.0 scoot-trunk 10.0 seated-trunk -5.0 trunk-gain 4.0 hip-lo -130.0 hip-hi -40.0
-        ;; past the edge: the robot's shanks' share of its weight under which they hang; its knees drawing its
-        ;; buttocks to its feet (tuck, deg); a pull's most past where they are (`:toward`), deg; seated: its soles'
-        ;; share and its knees' fold, deg; the strokes at most
-        shin-share 0.02 tuck 105.0 pull 8.0 sole-share 0.25 knee-seat 100.0 strokes 30.0
-        ;; seated, the robot's knees and ankles, deg, scooted to on its heels at the frame's face (the low chair's
-        ;; seat, 104 and -20, sits its hips 0.26 m behind its ankles); its legs settling and the scoot, s. The
-        ;; robot's trunk 20 deg forward stood it on its toes and threw it back onto the bed,
-        ;; 25 slid it off its end; the robot's arms brought forward as it scooted, 3 of 7 starts fell
-        seated-knee 108.0 seated-ankle -28.0 settle-s 0.5 scoot-s 1.5
-        ;; past the edge the robot's knees fold to tuck and its ankles to 0 at the push's rates
-        tucked (:knee [tuck 120.0] :ankle [0.0 60.0])]
-    (:constants (:trunk-gain trunk-gain :hip-lo hip-lo :hip-hi hip-hi :shin-share shin-share :pull pull
-                 :sole-share sole-share :knee-seat knee-seat :strokes strokes)
-     ;; the sit-up: the elbows under the shoulders, their rolls at rest - lain limp, the robot's arms lie where they
-     ;; fell -, legs straight; the arms lifting the robot as the hips fold, its
-     ;; shoulders opened to -60 as a human's hands stay on the bed beside the hips (Lying Down from Sitting: its upper
-     ;; arms 15-32 deg behind plumb) - opened to -120 they swung 97 deg back and the hands 0.5 m over the mattress
-     ;; as the trunk rose, and the robot stood off a 0.475 m bed in 2 of 2 where it had fallen. The
-     ;; robot's hands set by its hips. A stroke: the push (to the settle once the robot is seated), the legs
-     ;; stretched, the arms forward again. The robot's legs settling, its heels down the frame's face; the scoot.
-     ;; The robot's law's seat
-     :phases [(:name :under :seconds 1.5 :next :up
-               :goals (:hip [0.0 :blend] :knee [5.0 :blend] :shoulder [-90.0 :blend] :elbow [90.0 :blend]
-                       :shoulder-roll [0.0 :blend]))
-              (:name :up :seconds 1.5 :next :place
-               :goals (:hip [-75.0 :blend] :shoulder [-60.0 :blend] :elbow [30.0 :blend]))
-              (:name :place :seconds 1.0 :next :push :goals (:shoulder [set :blend] :elbow [0.0 :blend]) :trunk trunk)
-              (:name :push :seconds push-s :next :stretch
-               :goals (:shoulder [push (/ (abs (- push set)) (- push-s 0.1))] :knee [pulled 120.0] :elbow [0.0 200.0]
-                       :ankle [0.0 60.0])
-               :over tucked :trunk trunk)
-              (:name :stretch :seconds stretch-s :next :slide :goals (:knee [stretched 150.0] :ankle [0.0 80.0])
-               :over tucked :trunk trunk)
-              (:name :slide :seconds slide-s :next :push
-               :goals (:shoulder [set (/ (abs (- push set)) (- slide-s 0.1))])
-               :over tucked :trunk trunk)
-              (:name :settle :seconds settle-s :next :scoot :goals tucked :trunk trunk)
-              (:name :scoot :seconds scoot-s :next :seat :goals (:knee [seated-knee :blend] :ankle [seated-ankle :blend])
-               :trunk scoot-trunk)
-              (:name :seat :seconds 1.0 :next :done
-               :goals (:knee [seated-knee :blend] :ankle [seated-ankle :blend] :shoulder [25.0 :blend]
-                       :elbow [19.0 :blend] :spine [-30.0 :blend])
-               :trunk seated-trunk)
-              (:name :done :next :done)])))
 
 ;; The robot's way up onto a seat too high for its feet, from its front edge, the robot's fists on it beside the
 ;; robot's hips - the kernel's arm vault (`xform-overheight-arm-vault-ingress`) and its ratchet back to the seat's

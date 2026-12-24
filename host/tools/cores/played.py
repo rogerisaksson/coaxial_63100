@@ -1,10 +1,10 @@
 """The robot's own move on its boards in C (wbc_sil_played): its step and its joints told in one call.
 
     p['pass'] = played.laid(g, world, p)    # as `joints.played` begins a move: its struct, the pass, its senses
-    done = played.passed(p['pass'], t, dt, senses)
+    done = played.passed(p['pass'], dt, senses)
 
-`machine.process.joints.played`'s move pass - the move's step on the robot's angles in degrees (`tools.cores.bedexit`,
-`scoot`, `sensed`), then its joints' setpoints in radians and the robot's clamps through its boards' drive
+`machine.process.joints.played`'s move pass - the move's step on the robot's angles in degrees (`tools.cores.scoot`,
+`sensed`), then its joints' setpoints in radians and the robot's clamps through its boards' drive
 (`edge.bound`'s) - numpy's degrees, radians and takes operation for operation (test_tick): rising off the bed 47 of its
 79 us a pass were two Python-wrapped C calls and the arrays between them.
 """
@@ -17,7 +17,7 @@ from tools.cores import wbc
 
 _d, _i, _vp = ctypes.c_double, ctypes.c_int, ctypes.c_void_p
 #: The struct's field each move's tables go in, by the module the move is (`joints.MOVES`) or is made in (`move`).
-FIELDS = {'tools.cores.bedexit': 'exit', 'tools.cores.scoot': 'scoot', 'tools.cores.sensed': 'sensed'}
+FIELDS = {'tools.cores.scoot': 'scoot', 'tools.cores.sensed': 'sensed'}
 
 
 class Played(ctypes.Structure):
@@ -25,7 +25,7 @@ class Played(ctypes.Structure):
     """wbc_played_t: a move playing on the robot's boards, pointing at its edge, its clamps and the move's own
     arrays."""
 
-    _fields_ = [('exit', _vp), ('scoot', _vp), ('sensed', _vp), ('state', _vp), ('cmd', _vp), ('y', _vp), ('q_at', _i),
+    _fields_ = [('scoot', _vp), ('sensed', _vp), ('state', _vp), ('cmd', _vp), ('y', _vp), ('q_at', _i),
                 ('nq', _i), ('n', _i), ('spare', _i), ('idx', _vp), ('clamp', _vp), ('feed', _vp), ('kp', _vp), ('target', _vp),
                 ('limit', _vp), ('world', _vp), ('q_deg', _d * 64)]
 
@@ -38,7 +38,7 @@ def typed():
     if lib.wbh_played_size() != ctypes.sizeof(Played):
         raise ValueError('wbc_played_t is %d bytes, its mirror %d' % (lib.wbh_played_size(), ctypes.sizeof(Played)))
     for fn in (lib.wbh_sil_played, lib.wbh_played_step):
-        fn.argtypes, fn.restype = [_vp, _d, _d, _vp], _d
+        fn.argtypes, fn.restype = [_vp, _d, _vp], _d
     return lib
 
 
@@ -62,9 +62,9 @@ def laid(g, world, p):
     return ctypes.addressof(t), lib.wbh_sil_played, t, senses, ctypes.addressof(senses), tables
 
 
-def passed(laid_, t, dt, senses):
-    """The move `dt` s on at `t` on its `senses` (its SENSED's values, in order): its done, its joints told where not."""
+def passed(laid_, dt, senses):
+    """The move `dt` s on on its `senses` (its SENSED's values, in order): its done, its joints told where not."""
     at, fn, _t, buf, buf_at, _tables = laid_
     for i, v in enumerate(senses):
         buf[i] = v
-    return fn(at, t, dt, buf_at)
+    return fn(at, dt, buf_at)

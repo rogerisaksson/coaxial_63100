@@ -2,28 +2,27 @@
 
 A move the robot's joints play as a program does (`machine.process.joints`), bound by its text to a stage of
 the robot's own by its `:joint-program`, the `defmove` of that name: the robot's way into a bed over its end to its
-middle (`bed-entry`, bed_entry.lisp), up onto a seat too high for the robot's feet and down off it (`chair-mount`,
-`chair-dismount`, terminal_sequencer.lisp). Each phase drives the robot's parts to its goals as the robot's anatomy
-goes (`anatomy`: held, at a rate, at a rate but no straighter than it is) and ends by what it senses
-and where a look puts it on the furniture its eyes saw (`furniture.lain`), none by the clock: its
-goals reached; the robot's feet planted (its soles' share PLANT) or that; its pelvis pulled in
-(PULL_IN m from its end), or that and the robot still (its speed under STILL); that and it lying (the
-robot's pitch past LAIN); that and it still; at the middle or that; on its hands (CATCH of it) or leant past LEANT; tipped
-past TIPPED or that and it still; borne by its soles (BEAR of it) or that. The phase after it, or while a stroke is
-due - more than NEAR short of the middle, STROKES at most, a phase's `:counts` one each, and the last one nearer
-it than the one before: a seat's stroke begun 5 cm short rowed the robot 2 cm further off, each after it too, and
-six crept it 12 cm along the seat - its `:again`. The robot's
-text's rows wait while it plays as its table says (`:holds`). A number no end of its table reads it need not say; one
-an end reads it must (`tables` refuses it). Every branch a select; its arithmetic is wbc_sensed.c's, bit for bit
-(`tools.cores.sensed`, what the robot's loop plays).
+middle and out of one to the edge ahead of its feet (`bed-entry`, `bed-exit`), up onto a seat too high for its feet and
+down off it (`chair-mount`, `chair-dismount`). Each phase drives the robot's parts to its goals as the robot's anatomy
+goes (`anatomy`) and ends by what it senses and where a look puts it on the furniture its eyes saw (`furniture.lain`),
+none by the clock: its goals reached; the robot's feet planted (its soles' share PLANT) or that; its pelvis pulled in
+(PULL_IN m from its end), or that and the robot still (its speed under STILL); that and it lying (the robot's pitch past
+LAIN); that and it still; where it goes or that; on its hands (CATCH of it) or leant past LEANT; tipped past TIPPED or
+that and it still; borne by its soles (BEAR of it) or that. The phase after it, or while a stroke is due - more than NEAR
+(a phase's `:short-of`) short of where it goes, STROKES at most, a phase's `:counts` one each, and the last one nearer it
+than the one before: a seat's stroke begun 5 cm short rowed the robot 2 cm further off, each after it too, and six crept
+it 12 cm along the seat - its `:again`; where the robot falls back in it, the one it `:falls` to. The robot goes to
+the furniture's middle, or, OUTWARD, to the edge ahead of its feet. The robot's text's rows wait while it plays as its table
+says (`:holds`). A number no end of its table reads it need not say; one an end reads it must (`tables` refuses it).
+Every branch a select; its arithmetic is wbc_sensed.c's, bit for bit (`tools.cores.sensed`, what the robot's loop plays).
 
 A phase's goals are both sides' (`:goals`) or a near and a far side's (`:near`, `:far`), its trunk's turns and bends
 toward the near one; at a phase that `:swaps` the sides change over. In one that `:shifts` the robot's pelvis goes sideways
 over its feet toward the furniture's middle: its hips' rolls turned together, HOME deg a metre it lies aside, SHIFTED at
-most. A phase that `:grips` opens the knees and ankles only as fast as the soles bear, none at GRIP-LO
-of the robot and whole at GRIP-HI, and a stroke is over where they lose it. Told a RAMP each joint's speed is carried from
-phase to phase,
-up to its rate in it and in to its goal over ARRIVE (`anatomy.eased`), a phase over once within its `:within` deg.
+most. One that `:grips` opens the knees and ankles only as fast as the soles bear, none at GRIP-LO of the robot and whole
+at GRIP-HI, and a stroke is over where they lose it. In one that `:yields` a joint is told less of its rate as its drive
+nears all its torque. Told a RAMP each joint's speed is carried from phase to phase, up to its rate in it and in to its
+goal over ARRIVE (`anatomy.eased`), a phase over once within its `:within` deg.
 
     move = sensed.move('bed-entry')                                                 # its tables, laid and step
     state = move.laid(q_deg, t)                                                     # from where the robot sits
@@ -31,13 +30,16 @@ up to its rate in it and in to its goal over ARRIVE (`anatomy.eased`), a phase o
 """
 import collections
 import functools
+import math
 import os
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine.body import drives
 from machine.body.figure import JOINTS
+from machine.body.servos import SERVO
 from machine.errors import MachineError
 from machine.moves import anatomy
 
@@ -45,9 +47,9 @@ from machine.moves import anatomy
 #: weight, its pelvis from the middle of the furniture it is on along its length (m) and that half
 #: length (m), the robot's trunk's pitch (deg, forward +), its pelvis's speed (m/s) - its place
 #: and speed as a look takes it -, how far its centre of mass and capture point stand over its soles' back
-#: edge (m, `machine.law.waits.over`: what its rise's wait opens on), its hands' share of its weight, and its pelvis aside
-#: of the furniture's middle (m, to its left +).
-SENSED = ('soles', 'along', 'half', 'pitch', 'speed', 'over', 'hands', 'aside')
+#: edge (m, `machine.law.waits.over`: what its rise's wait opens on), its hands' share of its weight, its pelvis aside
+#: of the furniture's middle (m, to its left +), and how far it has to the furniture's end ahead of its feet (m).
+SENSED = ('soles', 'along', 'half', 'pitch', 'speed', 'over', 'hands', 'aside', 'ahead')
 Senses = collections.namedtuple('Senses', SENSED, defaults=(0.0,) * len(SENSED))
 #: The parts it moves, SIDED a side each - shoulders, elbows, hips, knees, ankles and their rolls, the
 #: robot's legs' rolls and yaws, its shoulders' rolls -, the near side's then the far side's, then its spine, waist, neck,
@@ -72,31 +74,43 @@ GRIPPING = np.array([float(p in ('knee', 'ankle')) for p in SIDES for _side in r
 #: leant back; tipped over, or its goals reached and the robot still; borne by its soles or its goals reached - each
 #: the numbers it reads besides a
 #: goal's reach (READS). How a part goes (`anatomy`'s): held, to its goal at its rate, to its goal at its rate
-#: but no straighter than it is.
+#: but no straighter than it is, a hip to where it holds the trunk's pitch at its goal.
 REACHED, FEET, PULLED, LYING, STILLED, MIDDLE, OVER, HANDS, TIPPED, BEARS = range(10)
 READS = ((), ('plant',), ('pull-in', 'still'), ('lain',), ('still',), (), (), ('catch', 'leant'), ('tipped', 'still'),
          ('bear',))
-HELD, RATE, LEAST = anatomy.HELD, anatomy.RATE, anatomy.LEAST
+HELD, RATE, LEAST, TRUNK = anatomy.HELD, anatomy.RATE, anatomy.LEAST, anatomy.TRUNK
+#: How the lisp says a part goes otherwise than to its goal at its rate.
+GOES = {':least': LEAST, ':trunk': TRUNK}
 #: How the lisp says a phase ends.
 ENDED = {':reached': REACHED, ':feet': FEET, ':pulled': PULLED, ':lying': LYING, ':stilled': STILLED,
-         ':middle': MIDDLE, ':over': OVER, ':hands': HANDS, ':tipped': TIPPED, ':bears': BEARS}
+         ':middle': MIDDLE, ':edge': MIDDLE, ':over': OVER, ':hands': HANDS, ':tipped': TIPPED, ':bears': BEARS}
 #: A move's numbers as its lisp names them: the robot's feet's share planted; its pelvis pulled in (m); still
 #: under its speed (m/s); lying past its pitch (deg); a stroke again while this short of the middle
 #: (m), at most this many; a goal reached within this many deg; its hands' share that catches it, or its pitch leant back
 #: past which they need not (deg); tipped past its pitch (deg); its soles' share that bears it, and the shares a grip lets
 #: its knees go from and at their rate; a stroke over this short of the middle (m); its hips' turn a metre aside (deg/m);
-#: a speed's ramp and a goal's arrival (s) - one no end of its table reads laid 0.
+#: a speed's ramp and a goal's arrival (s); whether it goes out, its way left the one to the furniture's end ahead of its
+#: feet, not to its middle; the pitch past which it has fallen back (deg); its hips' gain on its trunk's pitch (deg/s a
+#: deg) and range (deg); the share of a drive's torque from which a joint that yields is told less of its rate - one no
+#: end of its table reads laid 0.
 NUMBERS = ('plant', 'pull-in', 'still', 'lain', 'near', 'strokes', 'tol', 'catch', 'leant', 'tipped', 'bear', 'grip-lo',
-           'grip-hi', 'short', 'home', 'ramp', 'arrive')
+           'grip-hi', 'short', 'home', 'ramp', 'arrive', 'outward', 'fallen', 'trunk-gain', 'hip-lo', 'hip-hi', 'yield-from')
 Numbers = collections.namedtuple('Numbers', [n.replace('-', '_') for n in NUMBERS])
 #: The most its hips turn to shift its pelvis, deg; a grip's least span.
 SHIFTED, SPAN = 12.0, 1e-9
-#: A move's tables (`tables`): each phase's name, how it ends, the next and the next while a stroke is due, whether it
-#: counts a stroke; each part's goal, rate and how it goes; the end; its NUMBERS; whether the robot's text's rows
-#: wait; how near its goals each phase is over, whether its sides swap after it, whether it grips and whether it shifts.
-#: The goals and rates are single precision and how they go a byte each: the C's table is 4.7 kB of the 5.8 the loop
-#: leaves a move in a 32 kB first-level cache, 13.4 in double, past it.
-Tables = collections.namedtuple('Tables', 'names over next again counts goal rates how done numbers holds within swaps grips shifts')
+#: How far ahead of each joint its command has its drive give all its torque (deg, `servos.SERVO`'s torque over its
+#: stiffness), and the least of its rate a joint that yields is told there.
+REACH = np.array([math.degrees(SERVO[k][0] / SERVO[k][1]) for k in (drives.kind(JOINTS[j]) for j in JOINT)])
+CREEP = 0.15
+#: What a phase may do besides (FLAGS): count a stroke, change the sides over after it, grip, shift, yield.
+FLAGS = ('counts', 'swaps', 'grips', 'shifts', 'yields')
+#: A move's tables (`tables`): each phase's name, how it ends, the next, the next while a stroke is due and the one it goes
+#: back to where the robot falls back in it (-1 none); each part's goal, rate and how it goes; the end; its NUMBERS;
+#: whether the robot's text's rows wait; how near its goals each phase is over (deg), how short of where it goes a stroke
+#: is still due after it (m); FLAGS. The goals and rates are single precision and how they go a byte each: the C's table is
+#: 5.2 kB of the 5.8 the loop leaves a move in a 32 kB first-level cache, 13.8 in double, past it.
+Tables = collections.namedtuple('Tables', ('names', 'over', 'next', 'again', 'falls', 'goal', 'rates', 'how', 'done', 'numbers',
+                                           'holds', 'within', 'short_of') + FLAGS)
 #: The state's slots: the phase, the strokes, the robot's side of the furniture's middle (0 till its first
 #: pass), how short of it the robot's last counted stroke left it (m, 0 till one has), the near side (0 its left, 1 its
 #: right), whether its phase has gripped, then each joint's speed (deg/s).
@@ -116,7 +130,7 @@ def goals_of(p):
     told = [goals for goals in p.get('with', ())] + [p.get('goals', {})]
     goals = {part: goal for shared in told for part, goal in shared.items()}
     goals.update({part + '-' + side: goal for side in ('near', 'far') for part, goal in p.get(side, {}).items()})
-    return {part.replace('-', '_'): tuple(LEAST if v == ':least' else v for v in goal) for part, goal in goals.items()}
+    return {part.replace('-', '_'): tuple(GOES[v] if isinstance(v, str) else v for v in goal) for part, goal in goals.items()}
 
 
 @functools.lru_cache(maxsize=None)
@@ -125,36 +139,50 @@ def tables(name):
     return built(name, anatomy.move(name))
 
 
-def _unsaid(ends, said, stroked, gripped, shifted):
-    """The numbers its phases read that `said` does not say."""
-    reads = {'tol'} | {n for e in ends for n in READS[e]}
-    for on, names in ((stroked, ('near', 'strokes')), (gripped, ('grip-lo', 'grip-hi')), (shifted, ('home',)),
+def _unsaid(tb, said):
+    """The numbers the phases of `tb` read that its `said` does not say."""
+    reads = {'tol'} | {n for e in tb.over for n in READS[e]}
+    for on, names in ((tb.counts.any() or (tb.again != tb.next).any(), ('near', 'strokes')),
+                      (tb.grips.any(), ('grip-lo', 'grip-hi')), (tb.shifts.any(), ('home',)), (tb.yields.any(), ('yield-from',)),
+                      ((tb.falls >= 0).any(), ('fallen',)), ((tb.how == TRUNK).any(), ('trunk-gain', 'hip-lo', 'hip-hi', 'arrive')),
                       ('ramp' in said, ('arrive',))):
         reads |= set(names if on else ())
     return sorted(reads - set(said))
 
 
+def _named(names, phases, key, other=None):
+    """The place in `names` of the phase each of `phases` names as its `key`, else as its `other`; -1 where it names none."""
+    told = [p.get(key, p.get(other)) for p in phases]
+    return np.array([-1 if n is None else names.index(n.lstrip(':')) for n in told])
+
+
+def _goals(phases):
+    """(each part's goal, deg, its rate, deg/s, how it goes) in each of `phases`."""
+    goal, rates, how = (np.zeros((len(phases), len(PARTS)), kind) for kind in (np.float32, np.float32, np.int8))
+    for k, p in enumerate(phases):
+        for part, (deg, rate, *how_) in goals_of(p).items():
+            for i in places(part):
+                goal[k, i], rates[k, i], how[k, i] = deg, rate, (how_ or [RATE])[0]
+    return goal, rates, how
+
+
 def built(name, told):
     """Move `name`'s Tables of its evaluated `defmove` `told`: a phase's next while a stroke is due its next where it says
     none; refused where an end of it reads a number it does not say."""
-    phases = [(p['name'].lstrip(':'), ENDED[p['ends']], p['next'].lstrip(':'), p.get('again', p['next']).lstrip(':'),
-               float(bool(p.get('counts', False))), goals_of(p)) for p in told['phases']]
-    names, ends, nexts, agains, counts, goals = zip(*phases)
-    said = told.get('constants', {})
-    flags = {k: np.array([float(bool(p.get(k, False))) for p in told['phases']]) for k in ('swaps', 'grips', 'shifts')}
-    unsaid = _unsaid(ends, said, agains != nexts or any(counts), flags['grips'].any(), flags['shifts'].any())
+    phases, said = told['phases'], told.get('constants', {})
+    names = tuple(p['name'].lstrip(':') for p in phases)
+    numbers = Numbers(*(float(said.get(n, 0.0)) for n in NUMBERS))
+    goal, rates, how = _goals(phases)
+    within, short_of = (np.array([float(p.get(key, usual)) for p in phases])
+                        for key, usual in (('within', numbers.tol), ('short-of', numbers.near)))
+    tb = Tables(names=names, over=np.array([ENDED[p['ends']] for p in phases]), next=_named(names, phases, 'next'),
+                again=_named(names, phases, 'again', 'next'), falls=_named(names, phases, 'falls'), goal=goal, rates=rates, how=how,
+                done=names.index('done'), numbers=numbers, holds=bool(told.get('holds', True)), within=within, short_of=short_of,
+                **{f: np.array([float(bool(p.get(f, False))) for p in phases]) for f in FLAGS})
+    unsaid = _unsaid(tb, said)
     if unsaid:
         raise MachineError('%s: its ends read %s, which it does not say' % (name, ', '.join(unsaid)))
-    goal, rates, how = (np.zeros((len(phases), len(PARTS)), kind) for kind in (np.float32, np.float32, np.int8))
-    for k, part_goals in enumerate(goals):
-        for part, (deg, rate, *how_) in part_goals.items():
-            for i in places(part):
-                goal[k, i], rates[k, i], how[k, i] = deg, rate, (how_ or [RATE])[0]
-    after, again = (np.array([float(names.index(n)) for n in ns]) for ns in (nexts, agains))
-    numbers = Numbers(*(float(said.get(n, 0.0)) for n in NUMBERS))
-    within = np.array([float(p.get('within', numbers.tol)) for p in told['phases']])
-    return Tables(names, np.array(ends), after, again, np.array(counts), goal, rates, how, names.index('done'), numbers,
-                  bool(told.get('holds', True)), within, flags['swaps'], flags['grips'], flags['shifts'])
+    return tb
 
 
 def laid(tb, q_deg, t):
@@ -163,16 +191,27 @@ def laid(tb, q_deg, t):
     return np.zeros(SLOTS)
 
 
-def _told(tb, k, side, x, s):
-    """(how each joint goes in phase `k` of `tb`, its goal, deg, its rate, deg/s) from its command `x` with side `side` near,
-    the robot's senses `s` (Senses): its goals turned to that side and shifted toward the furniture's middle, its rates held
-    back to what its soles bear."""
+def _yielding(tb, k, x, q):
+    """How much of its rate each joint is told in phase `k` of `tb`, its command `x` that far ahead of where it is, `q` (deg):
+    all of it, or, where the phase yields, less from the share YIELD-FROM of its drive's torque on, down to CREEP at all of
+    it - told on at its rate, a command ran 35 deg ahead of a shoulder bearing the robot, and as the load came off the arm
+    snapped through at 399 deg/s."""
+    share = (REACH - np.abs(x - q)) / (REACH * (1.0 - tb.numbers.yield_from))
+    return np.where(tb.yields[k] > 0.0, np.minimum(np.maximum(share, CREEP), 1.0), 1.0)
+
+
+def _told(tb, k, side, x, q, s):
+    """(how each joint goes in phase `k` of `tb`, its goal, deg, its rate, deg/s) from its command `x`, where it is `q` (deg),
+    with side `side` near and the robot's senses `s` (Senses): its goals turned to that side and shifted toward the furniture's middle, a hip's that
+    holds the trunk where that leans it to its pitch, its rates held back to what its soles bear."""
     n, part = tb.numbers, PART[side]
     how = tb.how[k, part]
     shift = tb.shifts[k] * min(max(n.home * s.aside, -SHIFTED), SHIFTED)
     bears = min(max((s.soles - n.grip_lo) / max(n.grip_hi - n.grip_lo, SPAN), 0.0), 1.0)
-    return (how, anatomy.aimed(how, tb.goal[k, part] * SIGN[side] + shift * SIDEWAYS, x),
-            tb.rates[k, part] * (1.0 - tb.grips[k] * GRIPPING * (1.0 - bears)))
+    goal = anatomy.aimed(how, tb.goal[k, part] * SIGN[side] + shift * SIDEWAYS, x)
+    hung = x + n.trunk_gain * n.arrive * (s.pitch - goal)
+    return (how, np.where(how == TRUNK, np.minimum(np.maximum(hung, n.hip_lo), n.hip_hi), goal),
+            tb.rates[k, part] * (1.0 - tb.grips[k] * GRIPPING * (1.0 - bears)) * _yielding(tb, k, x, q))
 
 
 def _moved(n, how, goal, rate, x, v, dt):
@@ -180,12 +219,12 @@ def _moved(n, how, goal, rate, x, v, dt):
     carried where it has a ramp, else at its rate."""
     if n.ramp > 0.0:
         return anatomy.eased(how, goal, rate, x, v, n.ramp, n.arrive, dt=dt)
-    return anatomy.driven(how, goal, rate, x, x, x, 0.0, dt=dt), v
+    return anatomy.driven(how, goal, rate, x, dt=dt), v
 
 
 def _due(tb, k, reached, lost, remaining, s):
     """Whether phase `k` of `tb` is over by the end it names: its goals `reached`, its grip `lost`, `remaining` m short of
-    the middle, the robot's senses `s` (Senses)."""
+    where it goes, the robot's senses `s` (Senses)."""
     n = tb.numbers
     still = reached and s.speed <= n.still
     return (reached, reached or s.soles >= n.plant, s.half - remaining >= n.pull_in or still, reached and s.pitch <= n.lain,
@@ -194,12 +233,12 @@ def _due(tb, k, reached, lost, remaining, s):
 
 
 def step(tb, state, cmd, q_deg, t, dt, *senses):
-    """A pass of move `tb` (its Tables) `dt` s on: `cmd` (deg, figure.JOINTS) laid over from `state`, the robot's `senses`
-    (SENSED's in order, those not given 0); 1.0 once at its last phase."""
+    """A pass of move `tb` (its Tables) `dt` s on: `cmd` (deg, figure.JOINTS) laid over from `state`, the robot's pose
+    `q_deg` (deg) and `senses` (SENSED's in order, those not given 0); 1.0 once at its last phase."""
     n, s, k, side = tb.numbers, Senses(*senses), int(state[PHASE]), int(state[SIDE])
     way = state[WAY] if state[WAY] != 0.0 else (-1.0 if s.along < 0.0 else 1.0)
-    remaining = way * s.along
-    how, goal, rate = _told(tb, k, side, cmd[JOINT], s)
+    remaining = s.ahead if n.outward > 0.0 else way * s.along
+    how, goal, rate = _told(tb, k, side, cmd[JOINT], q_deg[JOINT], s)
     cmd[JOINT], state[SPEED:SLOTS] = _moved(n, how, goal, rate, cmd[JOINT], state[SPEED:SLOTS], dt)
     gripped = tb.grips[k] * max(state[HAD], float(s.soles >= n.grip_hi))
     due = _due(tb, k, float(np.max(np.abs(goal - cmd[JOINT]))) <= tb.within[k], gripped > 0.0 and s.soles < n.grip_lo,
@@ -207,10 +246,11 @@ def step(tb, state, cmd, q_deg, t, dt, *senses):
     state[WAY], state[HAD] = way, gripped * (1.0 - float(due))
     counted = tb.counts[k] * float(due)
     state[COUNT] = state[COUNT] + counted
-    again = remaining > n.near and state[COUNT] < n.strokes and (state[WAS] == 0.0 or remaining < state[WAS])
+    again = remaining > tb.short_of[k] and state[COUNT] < n.strokes and (state[WAS] == 0.0 or remaining < state[WAS])
     state[WAS] = state[WAS] + counted * (remaining - state[WAS])
     state[SIDE] = 1.0 - float(side) if due and tb.swaps[k] > 0.0 else float(side)
-    state[PHASE] = (tb.again[k] if again else tb.next[k]) if due else float(k)
+    fell = tb.falls[k] >= 0 and s.pitch <= n.fallen
+    state[PHASE] = tb.falls[k] if fell else (tb.again[k] if again else tb.next[k]) if due else float(k)
     return float(state[PHASE] >= tb.done)
 
 

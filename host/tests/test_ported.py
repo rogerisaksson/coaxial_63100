@@ -227,34 +227,6 @@ def test_the_robots_played_wait_in_c_as_said(report, c):
                  n > 1000 and not bad, '%d apart' % bad)
 
 
-def test_the_robots_bed_exit_in_c_as_in_python(report, c):
-    """The robot's way out of a bed in C (`tools.cores.bedexit`, wbc_bedexit.c) beside its python
-    (`machine.moves.bedexit`) from poses and senses drawn at random - the robot's pose, its soles' and shanks'
-    shares, its trunk's pitch - through every phase to its seat: the move's state, the robot's joints' command
-    and its end bit for bit at every pass."""
-    from machine.moves import bedexit as py
-    from tools.cores import bedexit as c_exit
-    from tools.cores.orders import same
-    rng = np.random.default_rng(17)
-    passes, bad, phases = 0, 0, set()
-    for _ in range(12):
-        q, t = sown.uniform(rng, -60.0, 60.0, len(py.JOINTS)), 0.0
-        mine, theirs, cmd_py, cmd_c = py.laid(q, t), c_exit.laid(q, t), q.copy(), q.copy()
-        bad += not same(mine, theirs)
-        for n in range(40000):
-            t += 1e-3 * (1 + (n % 3 == 0))
-            sensed, soles, shins, pitch = (sown.uniform(rng, 40.0, 160.0, len(py.JOINTS)), sown.uniform(rng, 0.0, 1.0),
-                                           sown.uniform(rng, 0.0, 0.05), sown.uniform(rng, -40.0, 10.0))
-            want = py.step(mine, cmd_py, sensed, t, 1e-3, soles, shins, pitch)
-            got = c_exit.step(theirs, cmd_c, sensed, t, 1e-3, soles, shins, pitch)
-            passes, bad = passes + 1, bad + (not (same(mine, theirs) and same(cmd_py, cmd_c) and got == want))
-            phases.add(int(mine[py.PHASE]))
-            if want:
-                break
-    report.check("the robot's bed exit in C is its python's bit for bit at %d passes through its %d phases" % (passes, len(phases)),
-                 not bad and len(phases) == len(py.PHASES), '%d apart' % bad)
-
-
 def test_the_robots_scoot_in_c_as_in_python(report, c):
     """The robot's scoot on the floor in C (`tools.cores.scoot`, wbc_scoot.c) beside its python
     (`machine.moves.scoot`) from poses and senses drawn at random - the robot's trunk's pitch, its fists' and
@@ -282,14 +254,14 @@ def test_the_robots_scoot_in_c_as_in_python(report, c):
                  not bad and len(phases) == len(py.PHASES), '%d apart' % bad)
 
 
-def test_the_robots_bed_entry_in_c(report, c):
-    """The robot's sensed moves in C (wbc_sensed.c) as in python, pass by pass (`bed-entry`, `chair-mount`,
-    `chair-dismount`)."""
+def test_the_robots_sensed_moves_in_c(report, c):
+    """The robot's sensed moves in C (wbc_sensed.c) as in python, pass by pass (`bed-entry`, `bed-exit`, `chair-mount`,
+    `chair-dismount`), each joint up to 25 deg off its command."""
     from machine.moves import sensed as py
     from tools.cores import sensed as ce
     from tools.cores.orders import same
     rng = np.random.default_rng(29)
-    for name in ('bed-entry', 'chair-mount', 'chair-dismount'):
+    for name in ('bed-entry', 'bed-exit', 'chair-mount', 'chair-dismount'):
         pm, cm = (m.move(name) for m in (py, ce))
         bad, phases = 0, set()
         for _ in range(12):
@@ -300,8 +272,11 @@ def test_the_robots_bed_entry_in_c(report, c):
                 late = name == 'chair-dismount' and n > 900
                 bears = n > 90 and pm.tables.grips.any()     # a wave's push grips where its soles bear
                 soles = rng.random() if late else 0.7 * rng.random() if bears else rng.random() / 10
-                sensed = (0.0, 1.3e-3, soles, along, half, sown.uniform(rng, -110, 10), rng.random() / 50,
-                          sown.uniform(rng, -0.3, 0.3) if late else -0.3, 0.2 * rng.random(), sown.uniform(rng, -0.1, 0.1))
+                leant = -110 if name == 'bed-entry' or n % 2500 == 0 else -70      # out of bed it falls back now and then
+                sensed = (0.0, 1.3e-3, soles, along, half, sown.uniform(rng, leant, 10), rng.random() / 50,
+                          sown.uniform(rng, -0.3, 0.3) if late else -0.3, 0.2 * rng.random(), sown.uniform(rng, -0.1, 0.1),
+                          1.1 * rng.random())
+                q = a + sown.uniform(rng, -25, 25, len(a))
                 want, got = pm.step(ps, a, q, *sensed), cm.step(cs, b, q, *sensed)
                 bad += not (same(ps, cs) and same(a, b) and got == want)
                 phases.add(int(ps[py.PHASE]))
@@ -413,9 +388,8 @@ ROSTER = (test_a_steps_time_is_its_least_batchs,
           test_the_robots_twist_in_c_as_it_walks,
           test_the_robots_waits_in_c_as_it_walks,
           test_the_robots_played_wait_in_c_as_said,
-          test_the_robots_bed_exit_in_c_as_in_python,
           test_the_robots_scoot_in_c_as_in_python,
-          test_the_robots_bed_entry_in_c,
+          test_the_robots_sensed_moves_in_c,
           test_the_robots_brace_in_c_as_it_walks,
           test_the_robots_leaves_laid_in_c_as_in_python)
 

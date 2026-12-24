@@ -110,7 +110,7 @@ static void step_joint(const wbc_scoot_t *s, const double *state, double *cmd, c
   const double goal = goal_of(s, k, p, how, x, pair, end, begin);
   const double rate = rate_of(s, k, p, how, way, foot, up);
   const double moved = wbc_anatomy_driven(how == (double)WBC_SCOOT_HOW_HELD ? WBC_ANATOMY_HELD : WBC_ANATOMY_RATE,
-                                          goal, rate, x, x, x, 0.0, dt);
+                                          goal, rate, x, dt);
   const double held = wbc_anatomy_held(moved, s->gain, pitch, s->trunk, dt, s->hip_lo, s->hip_hi);
 
   cmd[j] = (hip && (how == (double)WBC_SCOOT_HOW_HELD || (how == (double)WBC_SCOOT_HOW_EVEN) || (rate == 0.0)) && trunked)

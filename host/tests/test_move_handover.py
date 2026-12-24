@@ -9,6 +9,8 @@ from tools.dev.focus import chosen
 from gynoid_kit import Report
 from bed_entry_kit import (test_a_moves_speed_is_carried_its_push_gripped_its_pelvis_shifted,
                            test_the_robot_lands_on_its_hands_and_wriggles_to_the_beds_middle)
+from bed_exit_kit import (test_a_joint_yields_its_hips_hold_the_trunk_it_falls_back,
+                          test_the_robot_rises_out_of_bed_over_its_hands_and_heels)
 from paced_kit import test_a_programs_first_beat_is_paced_by_what_carries_a_joint
 
 
@@ -141,7 +143,9 @@ ROSTER = (test_warm_move_bank_and_reset_keep_slots,
           test_bumpless_live_hotswaps_across_modes,
           test_a_programs_first_beat_is_paced_by_what_carries_a_joint,
           test_a_moves_speed_is_carried_its_push_gripped_its_pelvis_shifted,
-          test_the_robot_lands_on_its_hands_and_wriggles_to_the_beds_middle)
+          test_the_robot_lands_on_its_hands_and_wriggles_to_the_beds_middle,
+          test_a_joint_yields_its_hips_hold_the_trunk_it_falls_back,
+          test_the_robot_rises_out_of_bed_over_its_hands_and_heels)
 
 
 def main(argv=None):

@@ -184,7 +184,9 @@ def text(rows):
 
 
 def written(rows):
-    """The table laid for `rows`, LF alone."""
+    """The table laid for `rows`, LF alone: a source the cores no longer have takes its rows with it, every section's."""
+    have = sources()
+    rows = {key: (targets, {name: fns for name, fns in table.items() if name in have}) for key, (targets, table) in rows.items()}
     with open(PATH, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text(rows))
 

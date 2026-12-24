@@ -25,7 +25,7 @@ NUMPY_AT_IMPORT = tuple(os.path.join('machine', *m.split('/')) + '.py' for m in 
     'senses/situation senses/touch law/waits law/supervisor senses/observer law/barrier senses/field '
     'senses/inekf texts/lowering law/schema stack/shrunk body/capsules eyes/registry eyes/footprints eyes/sightline eyes/classes law/somatic body/bemf '
     'law/brace law/postures way/affordance eyes/voxels way/obstacles moves/fours body/bends stack/pressed world/groundwork '
-    'world/substrate moves/crawl moves/bedside moves/emancipation moves/cascade moves/seated moves/anatomy moves/bedexit '
+    'world/substrate moves/crawl moves/bedside moves/emancipation moves/cascade moves/seated moves/anatomy '
     'moves/scoot moves/sensed law/surety eyes/stacked senses/momentum eyes/wholes libm libm_twin blas blas_twin stack/clipped '
     'stack/within law/posed '
     'law/upright').split())

@@ -195,7 +195,7 @@ def step(state, cmd, q_deg, t, dt, pitch, hands, left, right, back, turn, headin
     rate = np.where(how == END, STROKE_RATE * np.abs(way), np.where(HIP & (how == START), rate * (
         stretched | (foot >= SKIM)), np.where(how == SETTING, rate * (foot < SKIM), np.where(
             how == UNSEAT, rate * float(not up), rate))))
-    moved = anatomy.driven(np.where(how == HELD, anatomy.HELD, anatomy.RATE), goal, rate, x, x, x, 0.0, dt=dt)
+    moved = anatomy.driven(np.where(how == HELD, anatomy.HELD, anatomy.RATE), goal, rate, x, dt=dt)
     held = anatomy.held(moved, GAIN, pitch, TRUNK, dt, HIP_LO, HIP_HI)
     trunked = TRUNKED[k] > 0.5 and (pushed or k != PUSHING) and (left >= BEAR or right >= BEAR)
     cmd[JOINT] = np.where(HIP & ((how == HELD) | (how == EVEN) | (rate == 0.0)) & trunked, held, moved)

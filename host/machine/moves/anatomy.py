@@ -1,13 +1,12 @@
 """The robot's moves' anatomy: each joint driven as its phase says, its trunk held by its hips.
 
 A move the robot's joints play (`machine.process.joints.MOVES`) is its tables of phases over the robot's parts and
-the senses that end them; how a part goes is this module's (HELD .. LEAST), the same for each move - the robot's
-way out of a bed over its end, the robot's scoot on the floor, its moves whose phases end by what the
-robot senses (`machine.moves.bedexit`, `scoot`, `sensed`) drive it through it, the scoot's strokes setting
-its goals and rates. In C: wbc_anatomy.c, bit for bit.
+the senses that end them; how a part goes is this module's (HELD .. TRUNK), the same for each move - the
+robot's scoot on the floor, its moves whose phases end by what the robot senses (`machine.moves.scoot`,
+`sensed`) drive it through it, the scoot's strokes setting its goals and rates. In C: wbc_anatomy.c, bit for bit.
 
     goal = anatomy.aimed(how, goal, x)                          # the goal it goes to: LEAST no straighter than x
-    x = anatomy.driven(how, goal, rate, x, q, start, a, dt)   # each joint's command a pass on, deg
+    x = anatomy.driven(how, goal, rate, x, dt)              # each joint's command a pass on, deg
     x, v = anatomy.eased(how, goal, rate, x, v, ramp, arrive, dt)   # .. its speed carried, up to its rate and in to its goal
     x = anatomy.held(x, gain, pitch, trunk, dt, lo, hi)        # the robot's hips holding its trunk's pitch
 """
@@ -24,10 +23,9 @@ from machine import blas
 #: Seated hip abduction, shoulder flexion and spine pitch (deg) for hands resting on mid-thighs.
 THIGH_HIP_YAW_DEG, THIGH_SHOULDER_DEG, THIGH_SPINE_DEG = 12.0, -8.0, -4.0
 
-#: How a part goes: held where it is; blended over its phase from where it began; to its goal at its rate (deg/s);
-#: the robot's sensed angle and its goal past it; drawn toward its goal from the robot's sensed angle by its rate
-#: (deg) at most, yielding past it; to its goal at its rate but no straighter than it is.
-HELD, BLEND, RATE, FOLLOW, TOWARD, LEAST = 0.0, 1.0, 2.0, 3.0, 4.0, 5.0
+#: How a part goes: held where it is; to its goal at its rate (deg/s); to its goal at its rate but no straighter than it
+#: is; a hip, to where it holds the trunk's pitch at its goal, at its rate.
+HELD, RATE, LEAST, TRUNK = 0.0, 1.0, 2.0, 3.0
 #: The least speed whose ramp a joint takes, deg/s: held, one that still moves stops within it.
 SLOWEST = 30.0
 #: Bisection and golden-section brackets (deg) and iteration count for posture geometry solves.
@@ -40,22 +38,17 @@ def aimed(how, goal, x):
     return np.where(how == LEAST, np.maximum(x, goal), np.where(how == HELD, x, goal))
 
 
-def driven(how, goal, rate, x, q, start, a, *, dt):
-    """Each joint's command `dt` s on (deg): `how` it goes (HELD .. LEAST), its `goal` and `rate`, its command `x`,
-    the robot's sensed angle `q`, where its phase began `start`, `a` of its phase's way."""
+def driven(how, goal, rate, x, *, dt):
+    """Each joint's command `dt` s on from `x` (deg): to its `goal`, as `how` it goes (HELD .. TRUNK), at its `rate`."""
     reach = rate * dt
-    goal = aimed(how, goal, x)
-    return np.where(how == BLEND, start + a * (goal - start),
-                    np.where((how == RATE) | (how == LEAST), x + np.clip(goal - x, -reach, reach),
-                             np.where(how == FOLLOW, q + goal,
-                                      np.where(how == TOWARD, q + np.clip(goal - q, 0.0, rate), x))))
+    return x + np.clip(aimed(how, goal, x) - x, -reach, reach)
 
 
 def eased(how, goal, rate, x, v, ramp, arrive, *, dt):
     """(each joint's command `dt` s on, deg, its speed, deg/s) of one that goes to its `goal` as `driven`'s RATE and LEAST
     do, its speed `v` carried from any phase into the next without a stop: up to its `rate` in `ramp` s, down again by that
     ramp and the last of the way over `arrive` s, so it never passes its goal; held, it comes to a stop."""
-    goes = ((how == RATE) | (how == LEAST)) * 1.0
+    goes = (how != HELD) * 1.0
     gain, off = np.maximum(np.maximum(rate, np.abs(v)), SLOWEST) / ramp, goal - x
     last = gain * arrive * arrive
     top = np.minimum(rate, np.sqrt(2.0 * gain * np.maximum(np.abs(off) - 0.5 * last, 0.5 * last)))
@@ -65,7 +58,7 @@ def eased(how, goal, rate, x, v, ramp, arrive, *, dt):
 
 
 def move(name, *numbers):
-    """Move `name`'s table as the suite's lisp says it (`defmove`: moves.lisp, scoot.lisp, bed_entry.lisp), given the robot's body's
+    """Move `name`'s table as the suite's lisp says it (`defmove`: moves.lisp, scoot.lisp, bed_entry.lisp, bed_exit.lisp), given the robot's body's
     `numbers`: {'constants': {name: value}, 'phases': ({'name', 'seconds', 'next', 'goals', 'over', 'trunk',
     ..} ..)}, its keywords ':'-led."""
     from machine.texts import dsp

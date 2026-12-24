@@ -302,8 +302,9 @@ def slotted(g, verb, at=None, things=None):
 
 def lain(g, verb='lie_bed'):
     """(the robot's root from the middle of the thing `verb` goes to nearest the robot along its axis, m -
-    its sign the box's -, that half length, m; the robot's root's speed, m/s; its root aside of that axis, m (`_aside`)) of its things, (0.0,
-    0.0, speed, 0.0) with none seen: for `sit_chair`, the box's axis lies along the robot's heading (`seen`), for
+    its sign the box's -, that half length, m; the robot's root's speed, m/s; its root aside of that axis and its way to the
+    end ahead of its feet, m (`_bedded`)) of its things, (0.0, 0.0, speed, 0.0, 0.0) with none seen: for `sit_chair`, the
+    box's axis lies along the robot's heading (`seen`), for
     `lie_bed`, along its long side. The root sits where a look takes it (`_found`), as the robot's eyes
     tell it, not the robot's dead reckoning, whose estimate drifted 0.28 m along a bed as it lay."""
     q, qv = where(g), g['world'].data.qvel
@@ -311,7 +312,7 @@ def lain(g, verb='lie_bed'):
     speed = math.sqrt((v0 * v0 + v1 * v1) + v2 * v2)
     afforded = afforded_boxes(g, verb)[1]
     if not afforded:
-        return 0.0, 0.0, speed, 0.0
+        return 0.0, 0.0, speed, 0.0, 0.0
     qx, qz = float(q[0]), float(q[2])
     if len(afforded) == 1:
         box = afforded[0][0]
@@ -326,11 +327,11 @@ def lain(g, verb='lie_bed'):
             elif d == best_d:
                 tied = True
         if box is None:
-            return 0.0, 0.0, speed, 0.0
+            return 0.0, 0.0, speed, 0.0, 0.0
         if tied:
             hit = _found(g, verb, edge=False)
             if hit is None:
-                return 0.0, 0.0, speed, 0.0
+                return 0.0, 0.0, speed, 0.0, 0.0
             box = hit[2]
     _kind, (px, _py, pz), half, turn = box[:4]
     if verb == 'sit_chair':
@@ -342,18 +343,24 @@ def lain(g, verb='lie_bed'):
     else:
         j = 0 if half[0] > half[2] else 2
     along = (qx - px) * turn[0][j] + (qz - pz) * turn[2][j]
-    return (float(along), float(half[j]), speed) + (_aside(g, (qx - px, qz - pz), (float(turn[0][j]), float(turn[2][j]))),)
+    return (float(along), float(half[j]), speed) + _bedded(g, (qx - px, qz - pz), turn, half, j)
 
 
-def _aside(g, off, axis):
-    """How far the robot's root, `off` (x, z) m from a thing's middle, lies aside of its `axis` (x, z, a unit), m, to its left +
-    of a robot on its back: the axis taken the way its head lies, its pelvis's and its trunk's ups summed."""
+def _bedded(g, off, turn, half, j):
+    """(how far the robot's root, `off` (x, z) m from a thing's middle, lies aside of its axis `j` to the robot's left +, how
+    far it has to the thing's edge ahead of its feet), m, the thing's turn `turn` and half sizes `half` - sat on it or lain,
+    along it or across, its feet a quarter turn from its pelvis's left."""
     from machine.law import modal
     q = g['y'][modal.QUAT]
-    (w, x, j, k), (a, b, c, d) = (float(v) for v in q[:4]), (float(v) for v in q[4:8])
-    ux, uz = 2.0 * (x * j - w * k) + 2.0 * (b * c - a * d), 2.0 * (j * k + w * x) + 2.0 * (c * d + a * b)
-    way = 1.0 if ux * axis[0] + uz * axis[1] >= 0.0 else -1.0
-    return way * (axis[0] * off[1] - axis[1] * off[0])
+    w, x, y, k = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+    feet_x, feet_z = 2.0 * (w * y - x * k), 1.0 - 2.0 * (y * y + k * k)
+    short, long = 2 - j, j
+    sx, sz, lx, lz = (float(turn[0][short]), float(turn[2][short]), float(turn[0][long]), float(turn[2][long]))
+    down, over = lx * feet_x + lz * feet_z, sx * feet_x + sz * feet_z
+    along, across = lx * off[0] + lz * off[1], sx * off[0] + sz * off[1]
+    ahead = (float(half[long]) - math.copysign(1.0, down) * along if abs(down) >= abs(over)
+             else float(half[short]) - math.copysign(1.0, over) * across)
+    return math.copysign(1.0, -down) * (lx * off[1] - lz * off[0]), ahead
 
 
 def seen(g, stunt, at=None, thing=None, things=None):

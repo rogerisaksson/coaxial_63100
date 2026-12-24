@@ -12,10 +12,6 @@ ROWS = {
         'wbc_beat.c': {
             'wbc_beat_felt': (3,),
         },
-        'wbc_bedexit.c': {
-            'advanced': (1,),
-            'wbc_bedexit_laid': (1,),
-        },
         'wbc_blas.c': {
             'block': (4,),
             'block_apply': (2,),
@@ -407,9 +403,6 @@ ROWS = {
         'wbc_beat.c': {
             'wbc_beat_felt': (3, 3),
         },
-        'wbc_bedexit.c': {
-            'wbc_bedexit_laid': (1, 1),
-        },
         'wbc_blas.c': {
             'block': (4, 4),
             'block_apply': (2, 2),
@@ -772,9 +765,6 @@ ROWS = {
         },
         'wbc_beat.c': {
             'wbc_beat_felt': (3, 3, 3),
-        },
-        'wbc_bedexit.c': {
-            'wbc_bedexit_laid': (1, 1, 1),
         },
         'wbc_blas.c': {
             'block': (4, 4, 4),
@@ -1149,9 +1139,6 @@ ROWS = {
         'wbc_beat.c': {
             'wbc_beat_felt': (3, 3, 3),
         },
-        'wbc_bedexit.c': {
-            'wbc_bedexit_laid': (1, 1, 1),
-        },
         'wbc_blas.c': {
             'block': (4, 4, 4),
             'block_apply': (2, 2, 2),
@@ -1209,6 +1196,7 @@ ROWS = {
             'affine_p': (3, 3, 3),
             'affine_t': (3, 3, 3),
             'framed': (1, 1, 1),
+            'holding': (1, 1, 1),
             'keyed': (1, 1, 1),
             'qp_forces': (2, 2, 2),
             'qp_motion': (6, 6, 6),
@@ -1221,6 +1209,7 @@ ROWS = {
             'level1_solve': (2, 2, 2),
             'level2_build': (2, 2, 2),
             'level2_solve': (3, 3, 3),
+            'row_contact_across': (2, 2, 2),
             'row_contact_stick': (3, 3, 3),
             'row_objective': (2, 2, 2),
             'wbc_chain_rows': (4, 4, 4),
@@ -1244,7 +1233,15 @@ ROWS = {
             'taken_advance': (2, 2, 2),
             'taken_build_rows': (1, 1, 1),
             'taken_solve_step': (1, 1, 1),
-            'wbc_cone_bounded': (4, 4, 4),
+            'wbc_cone_bounded': (5, 5, 5),
+        },
+        'wbc_fixed.c': {
+            'eliminated': (2, 2, 2),
+            'substituted': (2, 2, 2),
+            'swapped': (1, 1, 1),
+            'tile': (1, 1, 1),
+            'unsolved': (1, 1, 1),
+            'wbc_fx_potrf': (2, 2, 2),
         },
         'wbc_gmo.c': {
             'accelerations': (2, 2, 2),
@@ -1526,9 +1523,6 @@ ROWS = {
         },
         'wbc_beat.c': {
             'wbc_beat_felt': (3,),
-        },
-        'wbc_bedexit.c': {
-            'wbc_bedexit_laid': (1,),
         },
         'wbc_blas.c': {
             'block': (4,),

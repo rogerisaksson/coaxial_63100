@@ -1,9 +1,10 @@
-# Findings: into a bed on its hands, up it as a larva
+# Findings: into a bed on its hands, up it as a larva, and out of it
 
 The robot's way into a bed over its end, from its seat on the end to its lie in
-the middle (`bed-entry`, `host/lisp/humanoid/suite/bed_entry.lisp`). A floor is
-set down on; foam gives, so the robot lands on it, and foam rubs, so what bears
-most stays and what bears least slides. The lodge's bed, 11 starts: up to 12 cm
+the middle (`bed-entry`, `host/lisp/humanoid/suite/bed_entry.lisp`), and out of
+it to its seat on the edge (`bed-exit`, `bed_exit.lisp`). A floor is set down
+on; foam gives, so the robot lands on it, and foam rubs, so what bears most
+stays and what bears least slides. The lodge's bed, 11 starts: up to 12 cm
 aside of the end's middle, up to 8 cm further off it, up to 5 deg askew.
 
 ## The landing
@@ -50,14 +51,50 @@ aside of the end's middle, up to 8 cm further off it, up to 5 deg askew.
 - An arrival shorter than the ramp passed the goal by 2 deg. The brake's law,
   sqrt(2 a (e - last / 2)), holds the ramp's own deceleration to the end.
 
+## The way out
+
+- The robot sat up as a plank on both arms, then scooted: seven strokes of
+  1.8 s, its trunk swung 70 deg in each, its pelvis bearing 0.6-0.9 of it. A
+  stroke took it 3.4 cm, 25 cm in 11 s of the 22 its rise took.
+- What drags on the foam holds the robot, so what is to move is borne off it.
+  The elbows dug in beside its waist and the feet under its knees, its upper
+  arms swing under its shoulders: arms 0.56 and feet 0.44 of it, its pelvis
+  none, 20 cm in 0.5 s. On hands and feet the knees fold and the pelvis goes to
+  the heels, 20-40 cm more. With the feet over the edge the knees fold about it.
+- 11 lies of 11 stand 10.1-11.8 s after the say, the trunk rolled 16 deg at the
+  most, the head no faster than 1.3 m/s (1.8 before). One was 6 cm up the bed
+  and 18 deg askew: the robot pulls twice.
+- The robot rolled over sideways and off the bed in 6 of 11, then 5, then 2,
+  each from what it bore on. A second crab with the feet at the edge: none
+  under 0.58 m from it now. The trunk upright as the legs went out, the hands
+  bearing nothing: the hips hold it leant 38 deg back on them till the feet are
+  down. The hands 10 deg out from its sides, the lie askew: 20.
+- The legs go out nearly together. The near one 0.5 s ahead, the foot still
+  planted lifted that side of the pelvis and the arms turned it 26 deg.
+- Over the edge the legs fold straight down. Stretched out over it their weight
+  tipped the pelvis forward, the trunk swung upright and the robot slid off with
+  its legs straight in 10 of 11.
+- The feet come down flat, their toes up 26 deg. Toes first they bore nothing
+  and the robot slid off the edge.
+- The hips' hold on the trunk's pitch winds up while the trunk hangs back:
+  folded to -118 deg they threw it off the edge as it came up. The range ends
+  at -104, 8 past the seat's.
+- A shoulder's drive gives all its torque 21 deg behind its command. Told on at
+  its rate the command ran 35 ahead of the arm bearing the robot, and as the
+  load came off the arm snapped through at 399 deg/s. A joint that yields is
+  told less of its rate from 0.3 of that torque on, 0.15 of it at all of it:
+  none past 200.
+- Told to go on by the clock's text, a robot fallen onto its back drew its knees
+  to its chest and lay there: past 72 deg back it begins its way out anew.
+
 ## The tables
 
 - Near and far sides, five middles and sixteen phases took a move's table from
   5.0 to 13.4 kB, past the 5.8 the 1 kHz loop leaves it of a 32 kB first-level
-  cache. Goals and rates in single precision, the rest a byte each: 4.7 kB.
+  cache. Goals and rates in single precision, the rest a byte each: 5.2 kB.
 
 ## Checks
 
-- Risen after it 9 of 9, 21.3 s after the say. The chair's moves, on the same
-  tables, play bit for bit as before, 16 000 passes sat and risen; the C as the
-  python.
+- Risen after it by the old way 9 of 9, 21.3 s after the say. The chair's
+  moves, on the same tables, play bit for bit as before, 16 000 passes sat and
+  risen; the C as the python.

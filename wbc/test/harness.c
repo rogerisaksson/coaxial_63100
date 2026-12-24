@@ -439,22 +439,6 @@ API int wbh_wait_rows(void)
   return WBC_WAIT_ROWS;
 }
 
-API int wbh_bedexit_size(void)
-{
-  return (int)sizeof(wbc_bedexit_t);
-}
-
-API void wbh_bedexit_laid(const wbc_bedexit_t *b, const double *q_deg, double t, double *state)
-{
-  wbc_bedexit_laid(b, q_deg, t, state);
-}
-
-API double wbh_bedexit_step(const wbc_bedexit_t *b, double *state, double *cmd, const double *q_deg, double t,
-                            double dt, double soles, double shins, double pitch)
-{
-  return wbc_bedexit_step(b, state, cmd, q_deg, t, dt, soles, shins, pitch);
-}
-
 API int wbh_scoot_size(void)
 {
   return (int)sizeof(wbc_scoot_t);
@@ -481,9 +465,10 @@ API void wbh_sensed_laid(double *state)
   wbc_sensed_laid(state);
 }
 
-API double wbh_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double dt, const double *senses)
+API double wbh_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const double *q_deg, double dt,
+                          const double *senses)
 {
-  return wbc_sensed_step(b, state, cmd, dt, senses);
+  return wbc_sensed_step(b, state, cmd, q_deg, dt, senses);
 }
 
 API void wbh_brace_scaled(const wbc_brace_t *b, const double *M, const double *w_up, double *Ms)
@@ -609,14 +594,14 @@ API void wbh_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *
   wbc_sil_drive(w, n_idx, idx, target, feed, kp, limit);
 }
 
-API double wbh_played_step(wbc_played_t *p, double t, double dt, const double *senses)
+API double wbh_played_step(wbc_played_t *p, double dt, const double *senses)
 {
-  return wbc_played_step(p, t, dt, senses);
+  return wbc_played_step(p, dt, senses);
 }
 
-API double wbh_sil_played(wbc_played_t *p, double t, double dt, const double *senses)
+API double wbh_sil_played(wbc_played_t *p, double dt, const double *senses)
 {
-  return wbc_sil_played(p, t, dt, senses);
+  return wbc_sil_played(p, dt, senses);
 }
 
 API int wbh_played_size(void)

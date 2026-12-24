@@ -242,8 +242,8 @@
       (specialize-leg-over-edge)
       (master-anti-spasm-insert)))
 
-;; From supine along it from its end: the robot's bed_exit move (machine.moves.bedexit) sits it up on the
-;; robot's arms and scoots it onto the edge, its text's rows waiting while it plays
+;; From supine along it or across it: the robot's bed_exit move (bed_exit.lisp) brings it up onto its hands and
+;; draws it to the edge ahead of its feet, its text's rows waiting while it plays
 ;; (`waits.played_back`); both stages ask the seat it leaves the robot on - knees 1.885, shins 0.489, trunk upright,
 ;; the edge bearing what its law's own sit leaves it - so the robot's law, driving again, holds it
 ;; there: asked the sit-up's knees (1.40 -> 1.45) it pushed the robot's 0.07 m back up the bed and the robot's lean
@@ -268,8 +268,8 @@
 ;; at all 4 of 7 docks that thrust; 0.74 stood all 7. From its long side as from its end (the robot's bed exit's
 ;; move): lain there on its back its pelvis is 0.85 m from the edge, its feet at it, and the
 ;; long side's own sit-up - turned and raised in place over 1.9 s - got the robot's trunk no higher than -54 deg as
-;; its pelvis tipped back, and the rise's lean flipped it; the move sits it up on the robot's
-;; arms and scoots it toward its feet till its shanks hang, whichever edge that is
+;; its pelvis tipped back, and the rise's lean flipped it; the move brings it up onto its hands and to the edge ahead
+;; of its feet, whichever that is
 (defpatch patch-rise-bed [seated-state &key (bed-side *bed-side*)]
   (-> seated-state
       (specialize-sit-up-short-side)

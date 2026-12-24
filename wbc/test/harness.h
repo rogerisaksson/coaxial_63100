@@ -109,17 +109,14 @@ API int wbh_wait_size(void);
 API void wbh_wait_woken(const wbc_imp_t *k, const wbc_wait_t *w, const double *tab, int n, double *st, double t,
                         double dt);
 API int wbh_wait_rows(void);
-API int wbh_bedexit_size(void);
-API void wbh_bedexit_laid(const wbc_bedexit_t *b, const double *q_deg, double t, double *state);
-API double wbh_bedexit_step(const wbc_bedexit_t *b, double *state, double *cmd, const double *q_deg, double t,
-                            double dt, double soles, double shins, double pitch);
 API int wbh_scoot_size(void);
 API void wbh_scoot_laid(double *state);
 API double wbh_scoot_step(const wbc_scoot_t *s, double *state, double *cmd, double dt, double pitch, double hands,
                           double left, double right, double back, double turn, double heading);
 API int wbh_sensed_size(void);
 API void wbh_sensed_laid(double *state);
-API double wbh_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double dt, const double *senses);
+API double wbh_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const double *q_deg, double dt,
+                          const double *senses);
 API void wbh_brace_scaled(const wbc_brace_t *b, const double *M, const double *w_up, double *Ms);
 API void wbh_brace_blend(const wbc_brace_t *b, const double *M, const double *Ms, const double *q, const double *v,
                          const double *h, const double *posture, double *qacc, double *tau, unsigned char *over,
@@ -136,8 +133,8 @@ API void wbh_pass_hem(int n, double dt, const double *ap, const double *om, cons
 API void wbh_sil_init(wbc_world_t *w, int nbuses, const int *counts, const int *joints);
 API void wbh_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *target,
                        const double *feed, const double *kp, const double *limit);
-API double wbh_played_step(wbc_played_t *p, double t, double dt, const double *senses);
-API double wbh_sil_played(wbc_played_t *p, double t, double dt, const double *senses);
+API double wbh_played_step(wbc_played_t *p, double dt, const double *senses);
+API double wbh_sil_played(wbc_played_t *p, double dt, const double *senses);
 API int wbh_played_size(void);
 API void wbh_sil_stats(int bus_id, unsigned long long *counts, double *wire_s);
 API void wbh_sil_noise(double ber, unsigned int seed);

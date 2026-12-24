@@ -482,7 +482,7 @@ void wbc_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *targ
   }
 }
 
-double wbc_played_step(wbc_played_t *p, double t, double dt, const double *senses)
+double wbc_played_step(wbc_played_t *p, double dt, const double *senses)
 {
   const int nq = (p->nq < 0) ? 0 : ((p->nq < WBC_PASS_MAX) ? p->nq : WBC_PASS_MAX);
   const int n = (p->n < 0) ? 0 : ((p->n < WBC_PASS_MAX) ? p->n : WBC_PASS_MAX);
@@ -493,18 +493,14 @@ double wbc_played_step(wbc_played_t *p, double t, double dt, const double *sense
   {
     p->q_deg[i] = p->y[p->q_at + i] * RAD_TO_DEG_D;
   }
-  if (p->exit != NULL)
-  {
-    done = wbc_bedexit_step(p->exit, p->state, p->cmd, p->q_deg, t, dt, senses[0], senses[1], senses[2]);
-  }
-  else if (p->scoot != NULL)
+  if (p->scoot != NULL)
   {
     done = wbc_scoot_step(p->scoot, p->state, p->cmd, dt, senses[0], senses[1], senses[2], senses[3], senses[4],
                           senses[5], senses[6]);
   }
   else if (p->sensed != NULL)
   {
-    done = wbc_sensed_step(p->sensed, p->state, p->cmd, dt, senses);
+    done = wbc_sensed_step(p->sensed, p->state, p->cmd, p->q_deg, dt, senses);
   }
   else
   {
@@ -525,9 +521,9 @@ double wbc_played_step(wbc_played_t *p, double t, double dt, const double *sense
   return done;
 }
 
-double wbc_sil_played(wbc_played_t *p, double t, double dt, const double *senses)
+double wbc_sil_played(wbc_played_t *p, double dt, const double *senses)
 {
-  const double done = wbc_played_step(p, t, dt, senses);
+  const double done = wbc_played_step(p, dt, senses);
 
   if (done == 0.0)
   {

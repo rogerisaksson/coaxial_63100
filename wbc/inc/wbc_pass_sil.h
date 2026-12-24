@@ -20,14 +20,12 @@ int  wbc_sil_transceive(wbc_world_t *w, int bus_id, const unsigned char *frame, 
 void wbc_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *target,
                    const double *feed, const double *kp, const double *limit);
 
-/** A move of the robot's own playing on its boards (machine.process.joints.played): its bed's exit,
-    the robot's scoot or a move whose phases end by what it senses (wbc_sensed.c) - the one whose tables are
-    given -, its state and command (deg, every joint), the robot's edge's angles read in degrees, and its joints
+/** A move of the robot's own playing on its boards (machine.process.joints.played): the robot's scoot or a
+    move whose phases end by what it senses (wbc_sensed.c) - the one whose tables are given -, its state and command (deg, every joint), the robot's edge's angles read in degrees, and its joints
     told - in radians, the robot's clamps, its feed and stiffness - through wbc_sil_drive. */
 typedef struct
 {
-  const wbc_bedexit_t  *exit;              /**< the move's tables: one of the three, the others NULL */
-  const wbc_scoot_t    *scoot;
+  const wbc_scoot_t    *scoot;             /**< the move's tables: one of the two, the other NULL */
   const wbc_sensed_t   *sensed;
   double               *state;             /**< the move's state and command */
   double               *cmd;
@@ -46,10 +44,10 @@ typedef struct
   double                q_deg[WBC_PASS_MAX]; /**< the robot's angles in degrees, as its step reads them */
 } wbc_played_t;
 
-/** The move `dt` s on at `t` on the robot's senses (its SENSED's, in order): its done; where it is not, its
+/** The move `dt` s on on the robot's senses (its SENSED's, in order): its done; where it is not, its
     joints' setpoints and clamps laid (wbc_played_step) and, in wbc_sil_played, told. */
-double wbc_played_step(wbc_played_t *p, double t, double dt, const double *senses);
-double wbc_sil_played(wbc_played_t *p, double t, double dt, const double *senses);
+double wbc_played_step(wbc_played_t *p, double dt, const double *senses);
+double wbc_sil_played(wbc_played_t *p, double dt, const double *senses);
 void wbc_sil_stats(int bus_id, unsigned long long *counts, double *wire_s);
 /** The line's noise: each frame on the wire a bit flipped with the chance `ber` gives its 10
     bits a character; `seed` the draw's. */

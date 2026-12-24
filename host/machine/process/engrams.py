@@ -294,7 +294,7 @@ def _build_custom_slot(g, world, slot_name, move_obj, keep=''):
         'pose': pose, 'cmd': cmd, 'state': state, 'last': g['t'], 'gains': None,
         'mine': mine, 'joints': j_idx, 'kp': kp, 'kd': kd, 'feed': feed,
         'target': target, 'limit': limit,
-        'sensed': getattr(move_obj, 'SENSED', joints.SENSED),
+        'sensed': move_obj.SENSED,
         'holds': getattr(move_obj, 'HOLDS', True),
         'warm': True, 'enter_t0': None,
     }

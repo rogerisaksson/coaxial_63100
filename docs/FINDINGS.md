@@ -303,7 +303,7 @@ Six firmware defects, no hardware fault:
 | The robot's errands from every spot of the lodge's floor, four headings | [findings/spots.md](findings/spots.md) |
 | The robot's lie on the floor: the legs' refusal, the fall window let go, the rise | [findings/lie.md](findings/lie.md) |
 | The robot's lie on the bed: the closed chains' step, the release, the plan through the robot's dynamics, the take's pull | [findings/lie_bed.md](findings/lie_bed.md) |
-| The robot's way into a bed: landed on its hands, up it in a wave, its joints' speeds carried | [findings/wriggle.md](findings/wriggle.md) |
+| The robot's way into a bed and out of it: landed on its hands, up it in a wave, out between hands and heels | [findings/wriggle.md](findings/wriggle.md) |
 | The robot's loop's latent, impedance and wrench served live to a debugger or the local model | [findings/introspect.md](findings/introspect.md) |
 | The stairs told the robot: footholds, the height over the incline, the climb | [findings/stairs.md](findings/stairs.md) |
 | The robot's place: the glazed mountain lodge, the scene, the drawing | [findings/lodge.md](findings/lodge.md) |
