@@ -179,19 +179,19 @@ def rowed(g, angles, walking):
                 ahead=look.ahead(world), down='', laid=None, **look.held(world))
 
 
-def looked(plan, to=TO_S, take=None, every=None):
+def looked(plan, to=TO_S, take=None, every=None, wobble=0.0):
     """The robot's walk on the loop as the eye sees it: {stood, t, speed m/s, energy J/m, off (a woman's
     band), out [(measure, value, bound)], words [(word, how far)], named [gait], broken [(measure,
     value, bound)] of `looks.FORM`, measures (`strides.WALK`'s), band (`normal.BAND`'s)} - the
     rows the page records (`humanoid_keys.row`), `look.RATE_HZ` a second, walking from the last
-    of `plan` blended in; written a take at `take`. Empty of measures where the robot walked under
-    3 s."""
+    of `plan` blended in, the robot laid turned `wobble` rad about up; written a take at `take`. Empty of measures
+    where the robot walked under 3 s."""
     import math
     from machine.process import sprung
     from machine.errors import MachineError
     from machine.body.figure import JOINTS
     from tools.sim import fbx, look, looks, normal, strides
-    g = _begun(plan, every)
+    g = _begun(plan, every, wobble)
     walks = _ends(plan)[0]
     world = g['world']
     d, rows, told, stood = world.data, [], -1.0, True
@@ -282,7 +282,7 @@ def main(argv=None):
     except KeyError as error:
         parser.error(error.args[0])
     if args.look:
-        got = looked(plan, args.to, args.fbx, args.every)
+        got = looked(plan, args.to, args.fbx, args.every, args.wobble)
         _told(got)
         return 0 if got['stood'] else 1
     got = went(plan, args.to, args.v, args.every, args.wobble)
