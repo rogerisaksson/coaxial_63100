@@ -102,6 +102,7 @@ class EmulatedLimb:
     _disarmed = False
     #: Whether a frame has come: the FuSa watchdog runs from the first, a boot's gap before it waited out.
     _framed = False
+    _frames = 0
     #: Whether the held boards are armed: on the first frame, by the thread that supervises them from then on - armed
     #: at the end of opening, a page or a world starting past the stage's lease lapsed it before its first write.
     _armed = False
@@ -173,7 +174,7 @@ class EmulatedLimb:
         """The frame the page shows: its angles the drives' next."""
         self._now = now
         self.fusa.heartbeat()
-        self._framed = True
+        self._framed, self._frames = True, self._frames + 1
         self._shown.set()
 
     def mode_badge(self):
@@ -233,9 +234,10 @@ class EmulatedLimb:
             self._off()
 
     def _passes(self):
-        lost = 0
+        lost, written = 0, 0
         while self._waited() and not self._stop.is_set() and lost < len(self.held):
             self._shown.clear()
+            frame = self._frames
             if self._disarm_asked:
                 self.shutdown = self.shutdown or ('%s: FuSa STO tripped, drives off' % self.limb)
                 self._off()
@@ -252,20 +254,27 @@ class EmulatedLimb:
                 self.shutdown = '%s: FuSa STO (%s), drives off' % (self.limb, self.fusa.why())
                 self._off()
                 return
-            for i, (rig, joint) in enumerate(self.held):
-                if self._stop.is_set():
-                    break
-                if angles.get(joint) is None:
-                    continue
-                try:
-                    if not self._write_held(rig, float(self.fusa.sup.raw.out_pos[i])):
-                        break
-                    lost = 0
-                except LINK_FAULTS + (RigError,):
-                    self.write_lost, lost = self.write_lost + 1, lost + 1
+            if frame != written:            # woken a hair before the watchdog's time there is no frame's to write
+                written, lost = frame, self._framed_on(angles, lost)
         if lost:
             self.shutdown = '%s: %d writes lost in a row, a round of the limb\'s boards: drives off' % (self.limb, lost)
             self._off()
+
+    def _framed_on(self, angles, lost):
+        """Each held board whose joint the frame's `angles` tell written its supervisor's own: how many writes in a row
+        the link has lost by the last, `lost` before the first."""
+        for i, (rig, joint) in enumerate(self.held):
+            if self._stop.is_set():
+                break
+            if angles.get(joint) is None:
+                continue
+            try:
+                if not self._write_held(rig, float(self.fusa.sup.raw.out_pos[i])):
+                    break
+                lost = 0
+            except LINK_FAULTS + (RigError,):
+                self.write_lost, lost = self.write_lost + 1, lost + 1
+        return lost
 
     def _off(self):
         with self._bus():
