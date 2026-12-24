@@ -56,13 +56,16 @@ def test_the_robots_loop_takes_a_cache_of_its_own_on_hosts_of_other_shapes(repor
     every = lambda _group: True
     none = lambda _group: False
     # one cache for all of eight cores of two threads: the robot's loop's process on all its cores,
-    # another off its first
+    # another off the three it runs on; of four cores, off as many as leave one
     found, caches = _host([0] * 8, 2, [range(8)])
     own, fast = placed.apart(found)
     mine = placed.chosen(caches, own, every, fast)
-    report.check('one cache for all the robot\'s cores: its loop on them all, another process off its first core alone',
-                 own == fast == 0x5554 and mine == own and placed.left(caches, own, every) == own & ~(mine & -mine)
-                 and placed.left(caches, own, none) == own, '%x, another %x' % (mine, placed.left(caches, own, every)))
+    small = _host([0] * 4, 2, [range(4)])
+    tight = placed.left(small[1], placed.apart(small[0])[0], every)
+    report.check('one cache for all the robot\'s cores: its loop on them all, another process off its thread\'s and stages\'',
+                 own == fast == 0x5554 and mine == own and placed.left(caches, own, every) == 0x5500
+                 and placed.left(caches, own, none) == own and tight == 0x40,
+                 '%x, another %x, of four cores %x' % (mine, placed.left(caches, own, every), tight))
     # two cores or fewer: leaving the first core leaves at most one processor, so the robot's processes are left
     # unplaced
     two = _host([0] * 2, 2, [range(2)])

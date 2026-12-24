@@ -12,7 +12,7 @@ import os
 import subprocess
 import sys
 
-from machine.process import win_cores
+from machine.process import core_masks, win_cores
 
 #: Windows' process information class of its power throttling and its execution speed's bit; its word for a mutex
 #: there already; the right to wait on one, enough to open it.
@@ -47,6 +47,10 @@ _SET_INFORMATION, _QUERY_LIMITED = 0x0200, 0x1000
 _MINE: list = []
 #: This process's core once taken (`core`): what holds it while this process lives, its logical processors.
 _CORED: list = []
+
+
+#: Which processors each process takes, of masks alone (`machine.process.core_masks`).
+apart, chosen, core, left = core_masks.apart, core_masks.chosen, core_masks.core, core_masks.left
 
 
 class _Throttling(ctypes.Structure):
@@ -183,49 +187,6 @@ def loop_active(host=None) -> bool:
     """Whether this process or any real-time loop holds a dedicated LLC group on `host`."""
     _found, caches = topology() if host is None else host
     return bool(_MINE) or any(taken(g, 'loop') for g in caches)
-
-
-def apart(found):
-    """(the robot's processors, the fast of them) of the cores `found` [(class, mask)]: one logical processor of
-    each physical core but the system's first (processor 0's, its interrupts'), and those of them on cores of the
-    highest class - all, where every core is one."""
-    kept = [core for core in sorted(found, key=lambda core: core[1]) if not core[1] & 1]
-    best = max((klass for klass, _mask in kept), default=0)
-    return sum(m & -m for _k, m in kept), sum(m & -m for k, m in kept if k == best)
-
-
-def chosen(caches, own, free, fast=0):
-    """The robot's loop's processors of the cache group it takes: of `caches` (masks) one that `free` (a group
-    -> bool, asked once each till one is) says is none's and that holds two of its processors `own` at
-    least - its loop's thread and the one beside it -, those with a `fast` processor before the rest,
-    the last first: the first's first core is the system's. 0 where none fits: a cache a core, every group
-    taken."""
-    for group in sorted(caches, key=lambda g: (bool(g & fast), g), reverse=True):
-        mine = group & own
-        if mine & (mine - 1) and free(group):
-            return mine
-    return 0
-
-
-def core(found, caches, own, free):
-    """A process's core of its own: of `found`'s [(class, mask)] with a processor in `own`, the fast first, each of
-    `caches`' first core before any's second, the last cache first, the first `free` (mask -> bool) takes; 0, none."""
-    mine = [(klass, mask) for klass, mask in found if mask & own]
-    ranked = []
-    for klass, mask in mine:
-        group = next((g for g in caches if g & mask), 0)
-        rank = sum(1 for _k, other in mine if other < mask and other & group)
-        ranked.append((-klass, rank, -group, mask))
-    return next((mask for *_key, mask in sorted(ranked) if free(mask)), 0)
-
-
-def left(caches, own, taken):
-    """Another process's processors: `own` less every cache group of `caches` that `taken` (a group -> bool) says
-    one of the robot's loops holds; less those loops' first cores alone where that leaves none - a host of one cache
-    for all its cores -; `own` where that leaves none either."""
-    held = [group for group in caches if taken(group)]
-    firsts = sum((group & own) & -(group & own) for group in held)
-    return own & ~sum(held) or own & ~firsts or own
 
 
 def _locked(name):

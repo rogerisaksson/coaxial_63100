@@ -264,3 +264,12 @@ the machine ([body](body.md), [emulation](emulation.md),
   Python glue ~8.8-9.0 % of a pass, and `test_tick` verifies every law
   pass bit for bit against the pure-Python twins across walk, told-rest
   and bed lie.
+- A host of one cache for all its cores (this laptop): the robot's helpers were
+  placed off the loop's first core alone, and the core they share was the one
+  the world's stage - `mj_step1` beside the law (harness_world.c) - is held to.
+  The vision spins there between its looks, so a stage waited for stood behind
+  it for a time slice, 14 ms, in 15 passes of 100: standing x0.57, the chair's
+  errand x0.53 or x2.4 by which came first. Off the loop's three cores
+  (`core_masks.LOOP_CORES`) x3.6 standing, the chair x2.1, the bed x2.1, the
+  walk x2.7, every pass the same bit for bit. The body of 23 drives walks at
+  x2.7 where the one of 21 did at x2.9.
