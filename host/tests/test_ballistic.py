@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Walk to run, a brake, a jump and a leap (`machine.moves.ballistic`; the kernel's ballistic_*.lisp): the texts read
-whole, their regimes on the robot's leg, its run's stance on its knees, its jumps and leap from its drives, its
-brake on a floor's friction and its DC link."""
+"""Walk to run, a brake, a jump and a leap: their texts on the robot's leg, its drives and its packs.
+
+`machine.moves.ballistic`, the kernel's ballistic_*.lisp: the texts read whole, their regimes on the robot's leg, its run's
+stance on its knees, its jumps and leap from its drives, its brake on a floor's friction and its DC link, that link asked
+more than its packs give."""
 import math
 import os
 import re
@@ -183,8 +185,26 @@ def test_the_robots_brake(report):
                  watts < taken and dclink.ONSET_V < brake['bus-voltage-ceiling-v'] < dclink.CLAMP_V)
 
 
+def test_asked_more_than_the_packs_give_the_link_sags_and_comes_back(report):
+    """Every drive at its peak's torque at a fall's speed for 60 ms: each draws no more than its bridge passes at all its
+    modulation of what current its board's volts hold, so they sag and stand; let go they come back. Drawn by the drives'
+    power alone they went through naught as the robot fell at a stop, and its loop ended on a value that was no number."""
+    import numpy as np
+    from machine.body import dclink, figure
+    n = len(figure.JOINTS)
+    vadr, still, fast = np.arange(n), np.zeros(n), np.full(n, 13.0)
+    for how, step in (('its python', dclink.step), ('its C', dclink.compiled())):
+        link, least = dclink.laid(), dclink.REST_V
+        for k in range(1060):
+            step(link, link['amps'] * link['kt'] * float(k < 60), fast if k < 60 else still, vadr, 0.001)
+            least = min(least, float(np.nan_to_num(link['v_board'].min(), nan=-1e9)))
+        report.check('asked more than the packs give, %s: the boards\' volts stand and come back' % how,
+                     0.0 < least < 0.5 * dclink.REST_V and float(link['v']) > 0.9 * dclink.REST_V,
+                     '%.1f V at least, %.1f after, of %.1f' % (least, float(link['v']), dclink.REST_V))
+
+
 ROSTER = [test_the_texts_read_whole, test_the_robots_regimes_on_its_leg, test_the_robots_jumps_and_leap_from_its_drives,
-          test_the_robots_brake]
+          test_the_robots_brake, test_asked_more_than_the_packs_give_the_link_sags_and_comes_back]
 
 
 def main(argv=None):

@@ -403,9 +403,16 @@ void wbc_world_before(wbc_steps_t *s, double since)
   wbc_world_stuck_step(s);
 }
 
-/** Gather motor currents and shunt sink capacities across `n` drives. */
+/** An inverter's DC current at all its modulation, of its phase current's peak (dclink.MODULATED): sqrt(3) / 2. */
+#define MODULATED 0.8660254037844386
+/** The least ohms a joint's drive is divided by: one with no drive has none (dclink.OHM_LEAST). */
+#define OHM_LEAST 1e-6
+
+/** Gather motor currents and shunt sink capacities across `n` drives, each one's phase current `q_abs` and what its board
+    takes besides, `rest`. */
 static void link_currents(const wbc_steps_t *s, const double *restrict speed, double *restrict spare,
-                          double *restrict i_mot, double *restrict i_sink, int n)
+                          double *restrict i_mot, double *restrict i_sink, double *restrict q_abs, double *restrict rest,
+                          int n)
 {
   const double *restrict motor = s->pass->motor;
   const double *restrict kt = s->link_kt;
@@ -433,8 +440,29 @@ static void link_currents(const wbc_steps_t *s, const double *restrict speed, do
     const double pn = ((pair + pcond) + (house_j[i] + psw)) + aux_w[i];
 
     spare[i] = sp;
+    q_abs[i] = fabs(q);
+    rest[i] = ((house_j[i] + psw) + aux_w[i]) / vb;
     i_mot[i] = pn / vb;
     i_sink[i] = (ohm[i] * (sp * sp)) / vb;
+  }
+}
+
+/** Each motor current of `n` no more than its bridge passes at all its modulation: of its phase current, and drawn of what
+    its board's volts hold against its back-EMF where that is less. */
+static void link_held(const wbc_steps_t *s, const double *restrict speed, const double *restrict q_abs,
+                      const double *restrict rest, double *restrict i_mot, int n)
+{
+  const double *restrict kt = s->link_kt;
+  const double *restrict ohm = s->link_ohm;
+  const double *restrict v_board_prev = s->link_v_board;
+
+  for (int i = 0; i < n; i++)
+  {
+    const double left = (MODULATED * v_board_prev[i]) - (kt[i] * fabs(speed[i]));
+    const double held = npmaximum(left / npmaximum(ohm[i], OHM_LEAST), 0.0);
+    const double most = MODULATED * npminimum(q_abs[i], held);
+
+    i_mot[i] = npmaximum(npminimum(i_mot[i], most + rest[i]), -(MODULATED * q_abs[i]));
   }
 }
 
@@ -454,6 +482,8 @@ static void linked(wbc_steps_t *s)
   _Alignas(64) double    bled[WBC_PASS_MAX];
   _Alignas(64) double    i_mot[WBC_PASS_MAX];
   _Alignas(64) double    i_sink[WBC_PASS_MAX];
+  _Alignas(64) double    q_abs[WBC_PASS_MAX];
+  _Alignas(64) double    besides[WBC_PASS_MAX];
   _Alignas(64) double    into[WBC_LINK_KNOTS];
   double                 rest;
   double                 v_new;
@@ -465,12 +495,15 @@ static void linked(wbc_steps_t *s)
   (void)memset(bled, 0, sizeof(bled));
   (void)memset(i_mot, 0, sizeof(i_mot));
   (void)memset(i_sink, 0, sizeof(i_sink));
+  (void)memset(q_abs, 0, sizeof(q_abs));
+  (void)memset(besides, 0, sizeof(besides));
   (void)memset(into, 0, sizeof(into));
   for (int i = 0; i < n; i++)
   {
     speed[i] = ((s->boxes != NULL) && (s->boxes->on[i] != 0U)) ? s->boxes->w[i] : qvel[vadr[i]];
   }
-  link_currents(s, speed, spare, i_mot, i_sink, n);
+  link_currents(s, speed, spare, i_mot, i_sink, q_abs, besides, n);
+  link_held(s, speed, q_abs, besides, i_mot, n);
   for (int k = 0; k < m; k++)
   {
     into[k] = npminimum(npmaximum(left - s->link_knot[k], 0.0), s->link_span[k]);

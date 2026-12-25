@@ -120,6 +120,13 @@ volts.
   (spine, shoulders, elbows: 880 W of d-axis copper); every board bleeding the
   current the drive's peak leaves the torque: 58.93.
 - The bleed's copper is not yet in the robot's drives' heat.
+- A drive drew its power over its board's volts, whatever those were. As the
+  robot fell at a stop its drives asked 6.8 kW of the packs: 27 V, 19, -367,
+  then none a number, and the robot's loop ended on a singular matrix three law
+  passes later, 1 of 100 stops after a run. An inverter passes no more than
+  sqrt(3)/2 of its phase current into its link, nor of what current its volts
+  still hold against the back-EMF: so bounded the volts sag and stand, and a
+  walk, a run and a leap go to the same bit as before.
 
 ## The blind field
 
