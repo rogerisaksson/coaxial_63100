@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The robot's scenarios that hold (`tools/sim/scenarios.py`): each placed, commanded as a player would,
-judged by the world; a scenario joins HELD once it meets its goal, docs/TODO.md the rest."""
+"""The robot's scenarios that hold (`tools/sim/scenarios.py`), judged by the world.
+
+Each is placed and commanded as a player would; a scenario joins HELD once it meets its goal, docs/TODO.md the rest."""
 import os
 import sys
 
@@ -39,6 +40,7 @@ def test_the_referee_judges_by_touch(report):
     """Laid on the robot's back onto a bed it lies, onto the floor it fell (`referee.fallen`): judged
     by what it was doing, a tilt past 45 deg on a bed was a fall."""
     import math
+    from machine.body import figure
     from machine.world import floor, referee
     from machine.process import worker
     s = worker.session()
@@ -60,6 +62,19 @@ def test_the_referee_judges_by_touch(report):
     on_floor = laid()
     report.check('standing no fall, on the robot\'s back on a bed none, on the floor a fall',
                  (stood, on_bed, on_floor) == (False, False, True), (stood, on_bed, on_floor))
+    ankles = [float(d.xpos[m.body(side + '_foot').id, 1]) for side in ('left', 'right')]
+    stands, kneels = (_line(g, world, min(ankles) + height) for height in (0.85, 0.5))
+    report.check('its pelvis at its standing height no touch is a fall, on its knees one under them',
+                 stands == -math.inf and abs(kneels - min(ankles) - figure.SHANK) < 1e-9, (stands, kneels))
+
+
+def _line(g, world, pelvis):
+    """The height under which a touch is a fall (`referee.below`) with the robot's pelvis `pelvis` m up."""
+    from machine.world import referee
+    was, world.data.qpos[1] = float(world.data.qpos[1]), pelvis
+    line = referee.below(g, world)
+    world.data.qpos[1] = was
+    return line
 
 
 ROSTER = [_scenario(name, wobble) for name in HELD for wobble in WOBBLES] + [test_the_referee_judges_by_touch]

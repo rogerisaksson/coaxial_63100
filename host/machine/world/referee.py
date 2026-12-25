@@ -4,6 +4,7 @@
     paired, averaged, address = referee.passing()    # wbc_pass.c's referee and the page's averages, bound once
 """
 import functools
+import math
 from typing import Any
 
 from machine.world import floor, steps
@@ -11,16 +12,23 @@ from machine.senses import edge
 from machine.body import figure
 from machine.senses import observer
 
+#: The robot stands, whatever touches it, with its pelvis this far over its knees' height, m: as 64 falls were judged it was
+#: 0.18 over at most, 73 deg off the plumb and more, and standing it is 0.44.
+STANDS_M = 0.3
+
 
 def below(g, world):
     """m, the world's height a part of the robot's above its shins on its ground is fallen under: its knees' over
-    the floor it stands on, its lower ankle's (the world's) a shank up - standing, its floor's 0.455 m. The robot's
+    the floor it stands on, its lower ankle's (the world's) a shank up - standing, its floor's 0.455 m -, and none with
+    its pelvis STANDS_M over that: turned on the spot beside the stairs its thigh met the second step's edge, 0.45 m up, and
+    it was fallen as it stood, its drives let go. The robot's
     estimate climbs as it walks, its floor (`modal.FLOOR`) with it (0.150 m up after 20 s of a flat walk): read off
     it, the line rose over a thigh that brushed the loft by the chair at 0.603 m, the standing robot let go and fell
     limp onto the loft's edge, face first. The robot's ankles' bodies are `fallen`'s laying (`g['_ref_st']`)."""
     left, right = g['_ref_st'][14]
     at = world.data.xpos
-    return min(float(at[left, 1]), float(at[right, 1])) + figure.SHANK
+    line = min(float(at[left, 1]), float(at[right, 1])) + figure.SHANK
+    return line if float(world.data.qpos[1]) < line + STANDS_M else -math.inf
 
 
 def fallen(g, world):
