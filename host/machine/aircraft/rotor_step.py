@@ -130,7 +130,7 @@ def posed_np(mem, inp, turn, dt, build, *, swing, inv, yaw, rate, acc_des, thrus
         osc_hz=build.swing_hz, turn=turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt, through=inp[P.I_THROUGH], kappa=inp[P.I_KAPPA])
     flip_ns, sign = np.where(inv >= 0.5, math.pi, 0.0), np.where(inv >= 0.5, -1.0, 1.0)
     r_prev0 = mem[P.M_RPREV:P.M_RPREV + 9].reshape(3, 3)
-    jump = flip_ns - mem[P.M_FLIP]                  # to or from inverted: a half turn about the hinge (`hinge_np`)
+    jump = np.where(mem[P.M_RWAS_STUNT] > 0.5, 0.0, flip_ns - mem[P.M_FLIP])                  # to or from inverted: a half turn about the hinge (`hinge_np`)
     hinge = np.where((np.abs(jump) > 0.0) & (mem[P.M_HAS_R] > 0.5), hinge_np(r_prev0), mem[P.M_HINGE])
     turned = exp_so3(np.stack([libm.cos(hinge) * jump, 0.0 * jump, libm.sin(hinge) * jump]))
     r_prev_rot = np.where(mem[P.M_HAS_R] > 0.5, mat_mul(r_prev0, turned), r_prev0)
@@ -154,7 +154,8 @@ def torques_np(mem, turn, spin, turn_hat, posed, reach, build):
     """The torques that bring the craft to `posed`, its thrust held to `reach`: `(tau, f_des, the flip's sense)`."""
     import numpy as np
     f_des = np.clip(posed.f_des, -build.mass * reach, build.mass * reach)
-    sense = flip_sense_np(mem[P.M_HAS_R], posed.stunt, posed.flip_ns - mem[P.M_FLIP], mem[P.M_SENSE])
+    jump = np.where(mem[P.M_RWAS_STUNT] > 0.5, 0.0, posed.flip_ns - mem[P.M_FLIP])
+    sense = flip_sense_np(mem[P.M_HAS_R], posed.stunt, jump, mem[P.M_SENSE])
     er, sense = sensed_error(so3_error(turn, posed.r_des), sense,
                              axis=(libm.cos(posed.hinge), 0.0, libm.sin(posed.hinge)))
     tau = so3_torques_np(turn, posed.r_des, posed.w_ff, spin, turn_hat, np.array(build.inertia, dtype=float),

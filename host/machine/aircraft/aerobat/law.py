@@ -54,7 +54,7 @@ class Core:
         self.wind_slow, self.gust2, self.push_slow, self.landed = [0.0] * 3, 0.0, [0.0] * 3, False
         self.spin_hat, self.turn_hat = [0.0] * 3, [0.0] * 3
         self.learnt, self.act, self.known, self.seen = [0.0] * 15, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), False
-        self.begun, self.flip_ang, self.roll_ang = False, 0.0, 0.0
+        self.begun, self.flip_ang, self.roll_ang, self.was_stunt = False, 0.0, 0.0, False
         self._last_roll, self.piro_ang, self.tic_phase, self.flip_sense = 0.0, 0.0, 0.0, 0.0
         self.r_prev, self.up_filt, self.w_ff, self.a_fed, self.airborne = None, None, (0.0, 0.0, 0.0), None, False
         self._tr_marg = None
@@ -246,6 +246,7 @@ class Core:
             law['heading'] = c, s = math.cos(target_yaw), math.sin(target_yaw)
         self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.rotated = 0.0
         self.wingborne = self.wing_air = 0.0
+        self.was_stunt = False
         self.r_prev, self.up_filt, self.w_ff, self.a_fed, self.airborne = None, None, (0.0, 0.0, 0.0), None, False
         self._tr_marg = None
         law['spot'], law['held'] = [at[0], at[2]], False

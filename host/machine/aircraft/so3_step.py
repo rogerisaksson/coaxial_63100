@@ -351,6 +351,12 @@ def paced_np(x):
     return np.where(x < 0.0, 1.0, xc * xc * (p0 - p1 * xc + p2 * xc * xc))
 
 
+def _osc_ang_np(phi, dir_s, osc_amp):
+    """Quarter-cycle eased oscillator angle (`dir_s` 1 upright, -1 inverted)."""
+    a0 = 0.5 * math.pi * (1.0 - dir_s)
+    return a0 + ease_np(phi / (0.5 * math.pi)) * (0.5 * math.pi - dir_s * osc_amp * libm.cos(phi) - a0)
+
+
 def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_val, *, osc_amp, osc_hz,
                   turn, yaw, rate, acc_des, dt, through=-1.0, kappa=1.0):
     """Open-loop stunt trajectory generator matching `kit.stunt_step`."""
@@ -358,10 +364,11 @@ def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_va
     pace = paced_np(through)
     df, dr = -math.tau * flips * dt * pace, -math.tau * rolls * dt * pace
     is_osc = np.abs(osc_amp) > 1e-6
-    tic0 = np.where(tic_phase == 0.0, np.where(turn[1, 1] > 0.0, math.pi, 0.0), tic_phase)
-    tic_osc = tic0 + math.tau * osc_hz * dt
-    ang0 = 0.5 * math.pi + osc_amp * libm.cos(tic_osc)
-    ang1 = 0.5 * math.pi + osc_amp * libm.cos(tic_osc + math.tau * osc_hz * dt)
+    dir_s = np.where(tic_phase == 0.0, np.where(turn[1, 1] > 0.0, 1.0, -1.0), np.where(tic_phase > 0.0, 1.0, -1.0))
+    dphi = math.tau * osc_hz * dt
+    tic_osc = (np.abs(tic_phase) + dphi) * dir_s
+    phi = np.abs(tic_osc)
+    ang0, ang1 = _osc_ang_np(phi, dir_s, osc_amp), _osc_ang_np(phi + dphi, dir_s, osc_amp)
     use_z = nose_val <= SO3['nose_roll_axis']
     rk0, rk1 = np.where(use_z, rot_z(ang0), rot_x(ang0)), np.where(use_z, rot_z(ang1), rot_x(ang1))
     r_osc = mat_mul(rot_y(yaw), rk0)
@@ -399,9 +406,7 @@ def flip_sense_np(has_r, stunt, jump, sense):
 
 
 def sensed_error(er, sense, axis=(1.0, 0.0, 0.0)):
-    """`(er, sense)`: the SO(3) error the long way round where past a quarter turn it points against
-    `sense` about `axis` (the turn's hinge, the wing in a flip) - a flip goes on the way its reference turned, its
-    angle within 0..pi keeping the tail off the floor - and `sense` cleared once under a quarter turn."""
+    """`(er, sense)` taken the long way past pi/2 when pointing against `sense` about `axis`."""
     import numpy as np
     ang = norm3(er)
     back = (sense * ((er[0] * axis[0] + er[1] * axis[1]) + er[2] * axis[2]) < 0.0) & (ang > 0.5 * math.pi)
@@ -410,8 +415,7 @@ def sensed_error(er, sense, axis=(1.0, 0.0, 0.0)):
 
 
 def so3_torques_np(turn, r_des, w_ff, spin, turn_hat, inertia, kp, *, kd, a_ff=None, er=None):
-    """SO(3) attitude torques with optional angular acceleration feedforward, gyroscopic and ESO terms;
-    `er` the attitude error when the caller has sensed it (`sensed_error`)."""
+    """SO(3) torques with optional `a_ff`, gyroscopic and ESO terms (`er` pre-sensed if given)."""
     import numpy as np
     er, ew = so3_error(turn, r_des) if er is None else er, w_ff - spin
     gyro = np.stack([(inertia[2] - inertia[1]) * spin[1] * spin[2],
@@ -433,14 +437,15 @@ def gov_speed_np(gov, boost, stunt, inv, rate, rate_thr, along, *, f_des, weight
 
 
 def jerked_np(a_was, held, a_ns, jerk, dt):
-    """`a_ns` ramped from `a_was` at `jerk` rad/s^3 an axis (`kit.jerked`), or taken whole."""
+    """`a_ns` ramped from `a_was` (zero if unheld) at `jerk` rad/s^3 (`kit.jerked`)."""
     import numpy as np
     jd = np.array(jerk) * dt
-    return np.where(held > 0.5, a_was + np.maximum(-jd, np.minimum(jd, a_ns - a_was)), a_ns)
+    base = np.where(held > 0.5, a_was, np.zeros(3))
+    return base + np.maximum(-jd, np.minimum(jd, a_ns - base))
 
 
 def fed_np(mem, a_ns, gone, jerk, dt, *, m_aff=P.M_AFF, m_has=P.M_HAS_AFF):
-    """The fed-forward acceleration `a_ns` ramped at `jerk` from `mem` (`jerked_np`), held at `(m_aff, m_has)`."""
+    """`a_ns` ramped at `jerk` from `mem` (`jerked_np`) at `(m_aff, m_has)`."""
     import numpy as np
     a_fed = jerked_np(mem[m_aff:m_aff + 3], mem[m_has], a_ns, jerk, dt)
     mem[m_aff:m_aff + 3] = np.where(gone, np.zeros(3), a_fed)

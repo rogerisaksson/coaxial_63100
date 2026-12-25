@@ -41,7 +41,7 @@ class Core:
         self.vel_hat, self.push_hat, self.wind = [0.0] * 3, [0.0] * 3, [0.0] * 3
         self.spin_hat, self.turn_hat = [0.0] * 3, [0.0] * 3
         self.begun, self.flip_ang, self.roll_ang = False, 0.0, 0.0
-        self.piro_ang, self.tic_phase, self.flip_sense, self.hinge, self.gate_rate = 0.0, 0.0, 0.0, 0.0, 0.0
+        self.piro_ang, self.tic_phase, self.flip_sense, self.hinge, self.gate_rate, self.was_stunt = 0.0, 0.0, 0.0, 0.0, 0.0, False
         self.a_fed = None
         self.learnt, self.act, self.seen = [0.0] * 15, (0.0, 0.0, 0.0), False
         self.r_prev, self.up_filt, self.w_ff = None, None, (0.0, 0.0, 0.0)
@@ -63,12 +63,13 @@ class Core:
             # slash asked 46 degrees in a pass
             self.r_prev = turn
             self.w_ff, self.flip_sense = tuple(float(x) for x in state['spin']), 0.0
-            self.a_fed = None
+            self.a_fed, self.was_stunt = None, True
             return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0
-        prev_flip = self.flip_ang
-        self.flip_ang, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
-        jump = self.flip_ang - prev_flip
+        flip_ns, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
+        prev_flip = flip_ns if self.was_stunt else self.flip_ang
+        self.was_stunt, self.flip_ang = False, flip_ns
+        jump = flip_ns - prev_flip
         self.flip_sense = flip_sense(self.r_prev is not None, False, jump, self.flip_sense)
         if self.r_prev is not None:
             # to or from inverted a half turn about the disc's hinge (`kit.hinge`): about the wing at speed it flipped
@@ -197,7 +198,7 @@ class Core:
     def _stood(self, law, row, limits, head):
         """The answer on the floor: the drives governed or idling as `row` asks, the turns and the filter cleared."""
         self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = self.hinge = 0.0
-        self.gate_rate = 0.0
+        self.gate_rate, self.was_stunt = 0.0, False
         self.r_prev, self.up_filt, self.w_ff, self.a_fed = None, None, (0.0, 0.0, 0.0), None
         w_f_ask = GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
         w_a_ask = AFT_GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S

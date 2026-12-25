@@ -73,7 +73,8 @@ def attitude_np(mem, inp, turn, spin, vel, at, h, *, yaw, rate, acc_des, ay_use,
     roll_ns, w_roll, last_roll_ns = _rolled_np(mem, rolls, fast_row, dt)
     flip_ns, sign = np.where(inv >= 0.5, math.pi, 0.0), np.where(inv >= 0.5, -1.0, 1.0)
     r_prev0 = mem[P.M_RPREV:P.M_RPREV + 9].reshape(3, 3)
-    r_prev_rot = np.where(mem[P.M_HAS_R] > 0.5, mat_mul(r_prev0, rot_x(flip_ns - mem[P.M_FLIP])), r_prev0)
+    jump = np.where(mem[P.M_AWAS_STUNT] > 0.5, 0.0, flip_ns - mem[P.M_FLIP])
+    r_prev_rot = np.where(mem[P.M_HAS_R] > 0.5, mat_mul(r_prev0, rot_x(jump)), r_prev0)
     s_y, c_y = libm.sincos(yaw)
     v_fwd = s_y * vel[0] + c_y * vel[2]
     just_air = (~airborne_in) & (inp[P.I_HEIGHT] >= 0.0) & (h >= AIRBORNE_M)

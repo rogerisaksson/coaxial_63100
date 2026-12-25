@@ -48,12 +48,13 @@ def _rolled(core, rolls, fast_row, dt):
     return math.copysign(math.tau * abs(r_rate), diff)
 
 
-def _way_up(core, inv):
+def _way_up(core, inv, *, was_stunt=False):
     """`core`'s flip set upright, or over where `inv`, its target filter turned with it: 1 upright, -1 over."""
-    prev_flip = core.flip_ang
-    core.flip_ang, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
+    flip_ns, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
+    prev_flip = flip_ns if was_stunt else core.flip_ang
+    core.flip_ang = flip_ns
     if core.r_prev is not None:
-        core.r_prev = mat_mul(core.r_prev, rot_x(core.flip_ang - prev_flip))
+        core.r_prev = mat_mul(core.r_prev, rot_x(flip_ns - prev_flip))
     return sign
 
 
@@ -104,12 +105,13 @@ def posed(core, law, row, state, turn, u, w_lift, *, yaw, rate, acc_des, ay_use,
             core, flips, rolls, nose_val, wfall, WATERFALL_HZ, turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt,
             through=float(row.get('through', -1.0)), kappa=float(row.get('kappa', 1.0)))
         core.r_prev = turn
-        core.w_ff, core.a_fed = tuple(float(x) for x in state['spin']), None
+        core.w_ff, core.a_fed, core.was_stunt = tuple(float(x) for x in state['spin']), None, True
         return asked + (stunt, inv, (0.0, 0.0, 0.0))
 
     core.tic_phase = core.piro_ang = 0.0
     w_roll = _rolled(core, rolls, fast_row, dt)
-    sign = _way_up(core, inv)
+    was_st, core.was_stunt = core.was_stunt, False
+    sign = _way_up(core, inv, was_stunt=was_st)
     rh, h, c, s = float(row['height']), float(state['h']), math.cos(yaw), math.sin(yaw)
     v_fwd = s * float(state['vel'][0]) + c * float(state['vel'][2])
     if not core.airborne and rh >= 0.0 and h >= AIRBORNE_M:

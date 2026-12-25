@@ -103,7 +103,14 @@ tic-toc, roll, full tilt, burn, land).
   easing the governor's yaw share removes the 0.22-0.24 `poise`, `ridge` and
   `home` tail steps at 120 Hz (`< 0.08` on the helicopter) while holding
   pirouette peak angular acceleration at 74.8 rad/s^2 (was 74.9) and cutting the
-  ornithopter's from 84.7 to 57.2 rad/s^2.
+  ornithopter's from 84.7 to 57.2 rad/s^2. Easing oscillator stunt entries over
+  the first quarter-cycle (`_osc_ang_np`), ramping `jerked` from zero after a
+  stunt, and skipping the flip-exit reference turn (`M_RWAS_STUNT`) drop
+  `ornithopter` `piro-dive -> wing-rock` 1.000 -> 0.264, `fold -> dive`
+  1.075 -> 0.628, `double-flip -> catch` 1.015 -> 0.542, `double-roll -> catch`
+  1.002 -> 0.502, `slash -> catch` 0.852 -> 0.262, and `helicopter`
+  `piro-flip -> catch` 1.115 -> 1.032, `piro-flips -> catch` 1.009 -> 0.889
+  (zero strikes; `tic-toc`, `side-toc`, `wing-rock` tilts preserved).
 
 ## Drawn
 

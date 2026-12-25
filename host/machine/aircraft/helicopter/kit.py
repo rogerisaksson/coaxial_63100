@@ -207,19 +207,26 @@ def observe_wind_spin(core, u, fast, alpha, gamma, up, spin, *, tau, inertia, dt
         core.push_hat[b] -= m[b][0] * dw0 + m[b][2] * dw2
 
 
+def _osc_ang(phi, dir_s, osc_amp):
+    """Quarter-cycle eased oscillator angle matching `so3_step._osc_ang_np`."""
+    ang0 = 0.5 * math.pi * (1.0 - dir_s)
+    return ang0 + aerobatics.ease(phi / (0.5 * math.pi)) * (0.5 * math.pi - dir_s * osc_amp * libm.cos(phi) - ang0)
+
+
 def stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, *, yaw, rate, acc_des, dt, through=-1.0,
                 kappa=1.0):
     core.r_prev, core.up_filt, core.w_ff = None, None, (0.0, 0.0, 0.0)
     pace = aerobatics.paced(through)                      # the figure's turns at rest at both ends
     df, dr = -math.tau * flips * dt * pace, -math.tau * rolls * dt * pace
     if abs(osc_amp) > 1e-6:
-        if core.tic_phase == 0.0:
-            core.tic_phase = math.pi if turn[1][1] > 0.0 else 0.0
+        dir_s = (1.0 if turn[1][1] > 0.0 else -1.0) if core.tic_phase == 0.0 else (1.0 if core.tic_phase > 0.0 else -1.0)
         core.flip_ang = core.roll_ang = core.piro_ang = 0.0
-        core.tic_phase += math.tau * osc_hz * dt
+        dphi = math.tau * osc_hz * dt
+        core.tic_phase = (abs(core.tic_phase) + dphi) * dir_s
+        phi = abs(core.tic_phase)
         rk = _rot_z if nose_val <= SO3['nose_roll_axis'] else rot_x
-        r_des = mat_mul(rot_y(yaw), rk(0.5 * math.pi + osc_amp * math.cos(core.tic_phase)))
-        r_next = mat_mul(rot_y(yaw + rate * dt), rk(0.5 * math.pi + osc_amp * math.cos(core.tic_phase + math.tau * osc_hz * dt)))
+        r_des = mat_mul(rot_y(yaw), rk(_osc_ang(phi, dir_s, osc_amp)))
+        r_next = mat_mul(rot_y(yaw + rate * dt), rk(_osc_ang(phi + dphi, dir_s, osc_amp)))
     else:
         core.tic_phase = 0.0
         core.flip_ang, core.roll_ang, core.piro_ang = core.flip_ang + df, core.roll_ang + dr, core.piro_ang + rate * dt
@@ -313,9 +320,12 @@ def smooth_target(core, want_up, sign, yaw, rate, pace, dt):
 
 
 def jerked(a_was, a_ns, jerk, dt):
-    """Scalar twin of `so3_step.jerked_np`: `a_was` None where none is held."""
-    held = a_ns if a_was is None else a_was
-    return tuple(a + max(-j * dt, min(j * dt, n - a)) for a, n, j in zip(held, a_ns, jerk))
+    """Scalar twin of `so3_step.jerked_np`: `a_was` None ramps from zero."""
+    a0, a1, a2 = (0.0, 0.0, 0.0) if a_was is None else a_was
+    d0, d1, d2 = jerk[0] * dt, jerk[1] * dt, jerk[2] * dt
+    return (a0 + max(-d0, min(d0, a_ns[0] - a0)),
+            a1 + max(-d1, min(d1, a_ns[1] - a1)),
+            a2 + max(-d2, min(d2, a_ns[2] - a2)))
 
 
 def flip_sense(has_r, stunt, jump, sense):

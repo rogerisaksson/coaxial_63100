@@ -321,8 +321,9 @@ with a 0.046 m^2 stabiliser and a 0.035 fin; a fuselage 0.14 m deep, the form's
   along all of `RUNWAY_ALONG = (-20.5, 30.0)`. Tightened 447 m course laps in
   21.2 / 23.4 s at 20.6 m/s and 3.60 g with 0/22 live-page wind/tour strikes
   (`test_aerobat` 17/17).
-- Continuum pass: `aerobat.airframe.JERK` (4 569, 5 081, 2 439 rad/s^3) ramps
-  `wing_blend`'s fed-forward acceleration (`M_AAFF`, `M_AHAS_AFF`); unified
-  `home` groundspeed wing share cuts `dash -> home` elevator step 0.254 ->
-  0.093; smooth roll-filter share cuts `rolling harrier` step 0.658 -> 0.400 and
-  `inverted-harrier` 0.913 -> 0.400 (`max_roll` 26.89, landed).
+- Continuum: `JERK` (4 569, 5 081, 2 439 rad/s^3) ramps `wing_blend` (`M_AAFF`,
+  `M_AHAS_AFF`); `home` groundspeed share cuts `dash -> home` elevator 0.254 ->
+  0.093; smooth roll-filter share cuts `rolling harrier` 0.658 -> 0.400 and
+  `inverted-harrier` 0.913 -> 0.400 (`max_roll` 26.89, landed). Quarter-cycle
+  `_osc_ang_np` ease removes `home -> waterfall` 0.999 (`tilt` 0.4..147.6 deg,
+  `min_h` 1.92 m); `M_AWAS_STUNT` cuts `pop-top -> top` 1.630 -> 0.985.

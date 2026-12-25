@@ -270,6 +270,7 @@ def _write_np(mem, felt, posed, plan, *, stopped, in_flare, landed, air_out, use
     mem[P.M_PREV_W:P.M_PREV_W + 2] = np.where(use_plan, plan.wind, mem[P.M_PREV_W:P.M_PREV_W + 2])
     mem[P.M_HAS_PW], mem[P.M_W_GATE] = np.where(use_plan, 1.0, mem[P.M_HAS_PW]), w_gate0
     mem[P.M_HAS_WG], mem[P.M_TR_MARG], mem[P.M_HAS_TRM] = np.where(stopped | in_flare, has_wg0, posed.has_wg), tr_marg_out, has_trm_out
+    mem[P.M_AWAS_STUNT] = np.where(stopped, 0.0, np.where(in_flare, mem[P.M_AWAS_STUNT], np.where(posed.stunt, 1.0, 0.0)))
 
 
 def step_arrays(mem, inp, out):

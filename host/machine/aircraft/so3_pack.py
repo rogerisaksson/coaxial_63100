@@ -20,8 +20,8 @@ M_AFF, M_HAS_AFF = 63, 66
 #: and the observer's turn at rest (`learnt_step.learnt_np`).
 M_GIVE, M_LAG = 67, 70
 #: ... and the axis, rad in the wing-nose plane, a turn to or from inverted turns about (`rotor_step.hinge_np`).
-M_HINGE, M_GRATE = 82, 83
-MEM_ROTOR = 84
+M_HINGE, M_GRATE, M_RWAS_STUNT = 82, 83, 84
+MEM_ROTOR = 85
 M_WSLOW, M_GUST2, M_PSLOW = 63, 66, 67
 M_LANDED, M_LAST_ROLL, M_AIRBORNE, M_ROTATED = 70, 71, 72, 73
 M_WINGBORNE, M_WING_AIR, M_FLOOR = 74, 75, 76
@@ -29,8 +29,8 @@ M_PREV_W, M_HAS_PW, M_W_GATE, M_HAS_WG, M_GUST = 77, 79, 80, 81, 82
 M_TR_MARG, M_HAS_TRM = 83, 84
 #: ... and the aerobat's own share, lags, and fed-forward acceleration past its tail.
 M_AGIVE, M_ALAG = 85, 88
-M_AAFF, M_AHAS_AFF = 100, 103
-MEM_AERO = 104
+M_AAFF, M_AHAS_AFF, M_AWAS_STUNT = 100, 103, 104
+MEM_AERO = 105
 
 #: Per-pass input vector `inp` offsets: row fields, state fields, step arguments.
 (I_HEIGHT, I_PACE, I_CLIMB, I_PUSH, I_SPEED, I_SLIDE, I_X, I_Z, I_HOME, I_SURGE,
@@ -243,6 +243,7 @@ def pack_rotor(core, mv):
     for k, value in enumerate(core.learnt):
         mv[M_GIVE + k] = value
     mv[M_HINGE], mv[M_GRATE] = core.hinge, core.gate_rate
+    mv[M_RWAS_STUNT] = 1.0 if core.was_stunt else 0.0
 
 
 def unpack_rotor(core, mv):
@@ -250,6 +251,7 @@ def unpack_rotor(core, mv):
     core.a_fed = (mv[M_AFF], mv[M_AFF + 1], mv[M_AFF + 2]) if mv[M_HAS_AFF] > 0.5 else None
     core.learnt[:] = mv[M_GIVE:M_HINGE].tolist()
     core.hinge, core.gate_rate = mv[M_HINGE], mv[M_GRATE]
+    core.was_stunt = mv[M_RWAS_STUNT] > 0.5
 
 
 def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
@@ -285,6 +287,7 @@ def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
         mv[M_AAFF], mv[M_AAFF + 1], mv[M_AAFF + 2], mv[M_AHAS_AFF] = af[0], af[1], af[2], 1.0
     else:
         mv[M_AHAS_AFF] = 0.0
+    mv[M_AWAS_STUNT] = 1.0 if core.was_stunt else 0.0
 
 
 def unpack_aero(core, law, mv, ov, answer_cls):
@@ -294,6 +297,7 @@ def unpack_aero(core, law, mv, ov, answer_cls):
     core.gust2 = mv[M_GUST2]
     core.learnt[:] = mv[M_AGIVE:M_AAFF].tolist()
     core.a_fed = (mv[M_AAFF], mv[M_AAFF + 1], mv[M_AAFF + 2]) if mv[M_AHAS_AFF] > 0.5 else None
+    core.was_stunt = mv[M_AWAS_STUNT] > 0.5
     core.push_slow = [mv[M_PSLOW], mv[M_PSLOW + 1], mv[M_PSLOW + 2]]
     core.landed, core._last_roll = mv[M_LANDED] > 0.5, mv[M_LAST_ROLL]
     core.airborne, core.rotated = mv[M_AIRBORNE] > 0.5, mv[M_ROTATED]

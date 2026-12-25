@@ -108,12 +108,15 @@ def test_ornithopter_dive_and_governor(report):
     w_yf = kit.gov_speed(370.0, 1.14, False, 0.0, 1.0, 1.0, (0.0, 0.0), f_des=2.0 * g, weight=2.0 * g, gravity=g)
     cr_dt, cr_lim = 0.01, kit.SO3['head_kp'] * kit.SO3['head_rate_max'] * 0.01
     _r_cr, g_cr = kit.course_rate((0.0, 1.0), {'height': 1.0, 'turn': 0.0, 'slide': 0.0, 'nose': 1.0}, 0.0, cr_dt)
+    j0 = kit.jerked(None, (300.0, 0.0, 0.0), (6000.0, 6000.0, 6000.0), 0.01)
+    osc_u, osc_i = kit._osc_ang(0.0, 1.0, 0.9), kit._osc_ang(0.0, -1.0, 0.9)
     report.check('dive vector stays upright in vertical fall, tilts past level in banked dive, governor holds on thrust',
                  ay_v > 0.0 and use_v == 0.0 and ay_b < 0.0 and use_b == ay_b
                  and abs(w_climb - 370.0 * 1.14) < 1e-6 and 370.0 < w_mid < 370.0 * 1.14
-                 and w_y0 < w_ym < w_yf and abs(g_cr) <= cr_lim + 1e-12,
-                 'vert=(%.2f,%.2f) bank=(%.2f,%.2f) w=(%.1f,%.1f) yaw=(%.1f,%.1f,%.1f) g_cr=%.4f' % (
-                     ay_v, use_v, ay_b, use_b, w_climb, w_mid, w_y0, w_ym, w_yf, g_cr))
+                 and w_y0 < w_ym < w_yf and abs(g_cr) <= cr_lim + 1e-12
+                 and j0 == (60.0, 0.0, 0.0) and osc_u == 0.0 and osc_i == math.pi,
+                 'vert=(%.2f,%.2f) bank=(%.2f,%.2f) w=(%.1f,%.1f) yaw=(%.1f,%.1f,%.1f) g_cr=%.4f j0=%s osc=(%.2f,%.2f)' % (
+                     ay_v, use_v, ay_b, use_b, w_climb, w_mid, w_y0, w_ym, w_yf, g_cr, j0, osc_u, osc_i))
 
     solids, dt, tick, bad = grounds.solids(), 0.02, 0.002, []
     for c, kind, seed in ((ornithopter, 'gusty', 4), (ornithopter, 'turbulent', 6), (helicopter, 'turbulent', 6)):
