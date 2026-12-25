@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from low_seat_kit import test_a_low_seat_is_sat_on_from_wherever_its_dock_lands
 
 #: Hold window after joint playback finishes, s; max rise time, s.
 HOLD_S, RISE_S = 5.0, 12.0
@@ -416,6 +417,7 @@ def test_sat_aside_both_fists_bear_the_stroke(report):
 
 ROSTER = (test_anti_cheat_judge_rejects_every_shortcut,
           test_sat_aside_both_fists_bear_the_stroke,
+          test_a_low_seat_is_sat_on_from_wherever_its_dock_lands,
           test_chair_deep_sit_hands_on_thighs_feet_passengers,
           test_loose_lodge_chair_deep_sit_no_tipping)
 

@@ -169,6 +169,6 @@ def test_the_planner_and_errand_rows_do_not_toggle(report):
     guarded = dict(stale, top=0.36)
     g['things'] = tall
     words.refreshed(g, guarded)
-    report.check('over-popliteal seat keeps base heel standoff and refresh ignores taller platforms',
-                 dock.standoff('sit_chair', 0.47) == dock.standoff('sit_chair', 0.39) == maneuver.standoff('sit_chair')
+    report.check('over-popliteal seat keeps base heel standoff, a low one more, and refresh ignores taller platforms',
+                 dock.standoff('sit_chair', 0.39) > dock.standoff('sit_chair', 0.47) == maneuver.standoff('sit_chair')
                  and guarded['top'] == 0.36, (round(dock.standoff('sit_chair', 0.47), 3), guarded['top']))

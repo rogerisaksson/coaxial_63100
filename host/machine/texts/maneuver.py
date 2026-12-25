@@ -316,25 +316,27 @@ def _suite():
     return dsp.read(dsp.SUITE)
 
 
-def _aligned(name, got):
-    g = _played(name, got, None)[0]
+def _aligned(name, got, seat=None):
+    g = _played(name, got, seat)[0]
     return next((q for step, info in g['_trace'] if step == 'dock-terminal-stance'
                  for op, q, _then in info.acts if op == 'align-terminal-footprint'), {})
 
 
-def _footprint(name, got):
-    return 1e-3 * figure.SCALE * _aligned(name, got).get('sagittal-standoff-mm', 0.0)
+def _footprint(name, got, seat):
+    return 1e-3 * figure.SCALE * _aligned(name, got, seat).get('sagittal-standoff-mm', 0.0)
 
 
 @functools.lru_cache(maxsize=None)
-def _standoff(name):
-    return _footprint(name, _suite())
+def _standoff(name, seat):
+    return _footprint(name, _suite(), seat)
 
 
-def standoff(name, got=None):
-    """m, the robot's heels off the edge of the furniture stunt `name` docks it at, of the suite `got` (else
-    its files'): its patch's terminal footprint (`dock-terminal-stance`), 0 where it docks at none."""
-    return _standoff(name) if got is None else _footprint(name, got)
+def standoff(name, got=None, top=None):
+    """m, the robot's heels off the edge of the furniture stunt `name` docks it at, its top `top` m up (its patch's own
+    unless told), of the suite `got` (else its files'): its patch's terminal footprint (`dock-terminal-stance`), 0 where it
+    docks at none. A patch asks of a top whether it is over the robot's knees alone: laid once for either."""
+    seat = seated.POPLITEAL if top is not None and top <= seated.POPLITEAL else None
+    return _standoff(name, seat) if got is None else _footprint(name, got, seat)
 
 
 @functools.lru_cache(maxsize=None)

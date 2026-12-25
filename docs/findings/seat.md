@@ -346,6 +346,11 @@ either side on the lodge chair) and waits for ever on soles that reach no
 floor: 11 of 46 sits ended under its eyes, 17 of 34 before, and the walks that
 dock it 5 cm aside without them.
 
+On the low chair, no higher than the robot's knees, the sit holds with its heels
+58 to 170 mm off the seat's edge. Docked at 60 a tread lands up to 3 cm near: 2
+of 24 errands rose off the seat again and slid out to its edge. At 90 and 110 mm
+24 of 24 sit 0.10 m in; at 130 one fell. Docked at 110, the middle.
+
 ## The floor lie
 
 The floor lie, the fall window's spasm and the rise from the floor:

@@ -61,7 +61,7 @@ def lands(sc, span, lat, off):
 
 def _standoff_of(sc, top, got):
     from machine.texts import maneuver
-    return maneuver.standoff(sc, got) if sc in maneuver.PLAYED else 0.0
+    return maneuver.standoff(sc, got, top) if sc in maneuver.PLAYED else 0.0
 
 
 @functools.lru_cache(maxsize=64)
@@ -70,9 +70,9 @@ def standoff_at(_robot, _path, sc, top):
 
 
 def standoff(sc, top=None, got=None):
-    """m, the robot's heels off the edge of the furniture stunt `sc` docks it at (`maneuver.standoff`): kept at
-    the base standoff on seats over `seated.POPLITEAL` too so the robot's thighs perch on the edge and its hips
-    land deep inside the seat's support (`seated.landed`)."""
+    """m, the robot's heels off the edge of the furniture stunt `sc` docks it at, its top `top` m up (`maneuver.standoff`):
+    on a seat over `seated.POPLITEAL` close to its edge, so the robot's thighs perch on it and its hips land deep inside
+    the seat's support (`seated.landed`); on one no higher further off."""
     if got is None:
         from machine.body import mechatronics
         from machine.texts import ortho

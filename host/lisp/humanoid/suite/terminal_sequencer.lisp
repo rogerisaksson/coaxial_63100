@@ -82,11 +82,12 @@
 ;; by the seat's height (`xform-sit-on-chair-or-stool`). Mounted on the robot's low chair, at its popliteal
 ;; height, its pelvis went 0.22 m back along its seat as the robot's feet stayed at its edge, the robot's
 ;; ankles asked the hang tipped its soles 0.27 rad onto their heels and it sat on its sacrum,
-;; its soles bearing 0.45 of it.
+;; its soles bearing 0.45 of it. The robot's heels stand 110 mm off a seat no higher than its knees: at 60 a landing
+;; 1 cm near had the robot rise off the seat again and end on its edge.
 (defpatch patch-sit-rigid-chair [approach-gait &key (seat-z-mm 450.0) (popliteal-mm 397.0) ; the seat the robot's eyes see, its knees' height
                                                      (hip-depth 0.0)] ; 0 perch keeping pull-out balance, 1 mocap upright-shin sit
   (-> approach-gait
-      (dock-terminal-stance :standoff-x-mm 60.0 :target-yaw-rad 3.14159)
+      (dock-terminal-stance :standoff-x-mm (if (> seat-z-mm popliteal-mm) 60.0 110.0) :target-yaw-rad 3.14159)
       (substrate-rigid-fixture)
       (transfer-eccentric-handover
         :source-manifold :plantar-bilateral
