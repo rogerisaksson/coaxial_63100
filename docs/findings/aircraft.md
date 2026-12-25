@@ -111,6 +111,10 @@ tic-toc, roll, full tilt, burn, land).
   1.002 -> 0.502, `slash -> catch` 0.852 -> 0.262, and `helicopter`
   `piro-flip -> catch` 1.115 -> 1.032, `piro-flips -> catch` 1.009 -> 0.889
   (zero strikes; `tic-toc`, `side-toc`, `wing-rock` tilts preserved).
+  Aligning inverted roll-axis oscillators (`rot_y(yaw + pi) * rot_z`) and
+  pacing `piro` with `paced(through)` remove `smack -> side-toc` (0.973),
+  `piro-flip -> catch` (1.032) and `tic-toc -> piro-flip` (0.774), and cut
+  `smack -> scoop` 0.932 -> 0.592 and `scoop -> chaos` 0.744 -> 0.516.
 
 ## Drawn
 

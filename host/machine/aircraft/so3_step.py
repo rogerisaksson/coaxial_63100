@@ -362,7 +362,7 @@ def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_va
     """Open-loop stunt trajectory generator matching `kit.stunt_step`."""
     import numpy as np
     pace = paced_np(through)
-    df, dr = -math.tau * flips * dt * pace, -math.tau * rolls * dt * pace
+    df, dr, dp = -math.tau * flips * dt * pace, -math.tau * rolls * dt * pace, rate * dt * pace
     is_osc = np.abs(osc_amp) > 1e-6
     dir_s = np.where(tic_phase == 0.0, np.where(turn[1, 1] > 0.0, 1.0, -1.0), np.where(tic_phase > 0.0, 1.0, -1.0))
     dphi = math.tau * osc_hz * dt
@@ -370,13 +370,13 @@ def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_va
     phi = np.abs(tic_osc)
     ang0, ang1 = _osc_ang_np(phi, dir_s, osc_amp), _osc_ang_np(phi + dphi, dir_s, osc_amp)
     use_z = nose_val <= SO3['nose_roll_axis']
+    yaw_o = yaw + np.where(use_z & (dir_s < 0.0), math.pi, 0.0)
     rk0, rk1 = np.where(use_z, rot_z(ang0), rot_x(ang0)), np.where(use_z, rot_z(ang1), rot_x(ang1))
-    r_osc = mat_mul(rot_y(yaw), rk0)
-    rn_osc = mat_mul(rot_y(yaw + rate * dt), rk1)
-    fl_n, rl_n, pr_n = flip_ang + df, roll_ang + dr, piro_ang + rate * dt
+    r_osc, rn_osc = mat_mul(rot_y(yaw_o), rk0), mat_mul(rot_y(yaw_o + rate * dt), rk1)
+    fl_n, rl_n, pr_n = flip_ang + df, roll_ang + dr, piro_ang + dp
     b = rot_y(yaw - pr_n)
     r_rot = mat_mul(mat_mul(b, rot_x(fl_n)), mat_mul(rot_z(rl_n), rot_y(pr_n)))
-    rn_rot = mat_mul(mat_mul(b, rot_x(fl_n + df)), mat_mul(rot_z(rl_n + dr), rot_y(pr_n + rate * dt)))
+    rn_rot = mat_mul(mat_mul(b, rot_x(fl_n + df)), mat_mul(rot_z(rl_n + dr), rot_y(pr_n + dp)))
     r_des = np.where(is_osc, r_osc, r_rot)
     r_next = np.where(is_osc, rn_osc, rn_rot)
     w_ff = so3_error(r_des, r_next) / np.maximum(dt, 1e-6)

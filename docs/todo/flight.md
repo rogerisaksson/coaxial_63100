@@ -13,13 +13,16 @@
   0.999 removed), `jerked` ramps from zero after a stunt (`fold -> dive`
   1.075 -> 0.628, `double-flip -> catch` 1.015 -> 0.542, `slash -> catch`
   0.852 -> 0.262), and stunt-exit reference flips are skipped (`M_RWAS_STUNT`,
-  `M_AWAS_STUNT`: `pop-top -> top` 1.630 -> 0.985). Left, each measured
+  `M_AWAS_STUNT`: `pop-top -> top` 1.630 -> 0.985). Inverted roll-axis
+  oscillators align yaw (`rot_y(yaw + pi) * rot_z`) and `piro` paces with
+  `paced(through)` (removing `smack -> side-toc` 0.973, `piro-flip -> catch`
+  1.032, `tic-toc -> piro-flip` 0.774, `wall -> lomcevak` 0.585; `scoop ->
+  chaos` 1.392 -> 0.516). Left, each measured
   ([aircraft](../findings/aircraft.md), [aerobat](../findings/aerobat.md)):
-  rotational stunt entry/exit and `full tilt` steps (`scoop -> chaos`,
-  `wing-rock -> slash`, `piro-flip -> catch`, `level -> full tilt`); the lift
-  row's `stopped` switch and touchdown brake throttle (`land` 2.0); remaining
-  data-threshold branches across the three laws. The noses at -1.5 and -0.5 are
-  crossed by no row mid-ease. DOD: no branch on a threshold in the three laws;
-  at each stage change the angular acceleration and the controls' step within
-  the stage's own; the three flown whole on their instruments and in Dryden's
-  scales.
+  `side-toc -> scoop` (0.995), `wing-rock -> slash` (1.187), `pop-top -> top`
+  (0.985) and `level -> full tilt` (0.904/0.880); the lift row's `stopped`
+  switch and touchdown brake throttle (`land` 2.0); remaining data-threshold
+  branches across the three laws. The noses at -1.5 and -0.5 are crossed by no
+  row mid-ease. DOD: no branch on a threshold in the three laws; at each stage
+  change the angular acceleration and the controls' step within the stage's
+  own; the three flown whole on their instruments and in Dryden's scales.

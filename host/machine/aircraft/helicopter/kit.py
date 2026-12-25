@@ -217,22 +217,24 @@ def stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, *, yaw, rate
                 kappa=1.0):
     core.r_prev, core.up_filt, core.w_ff = None, None, (0.0, 0.0, 0.0)
     pace = aerobatics.paced(through)                      # the figure's turns at rest at both ends
-    df, dr = -math.tau * flips * dt * pace, -math.tau * rolls * dt * pace
+    df, dr, dp = -math.tau * flips * dt * pace, -math.tau * rolls * dt * pace, rate * dt * pace
     if abs(osc_amp) > 1e-6:
         dir_s = (1.0 if turn[1][1] > 0.0 else -1.0) if core.tic_phase == 0.0 else (1.0 if core.tic_phase > 0.0 else -1.0)
         core.flip_ang = core.roll_ang = core.piro_ang = 0.0
         dphi = math.tau * osc_hz * dt
         core.tic_phase = (abs(core.tic_phase) + dphi) * dir_s
         phi = abs(core.tic_phase)
-        rk = _rot_z if nose_val <= SO3['nose_roll_axis'] else rot_x
-        r_des = mat_mul(rot_y(yaw), rk(_osc_ang(phi, dir_s, osc_amp)))
-        r_next = mat_mul(rot_y(yaw + rate * dt), rk(_osc_ang(phi + dphi, dir_s, osc_amp)))
+        use_z = nose_val <= SO3['nose_roll_axis']
+        yaw_o = yaw + (math.pi if (use_z and dir_s < 0.0) else 0.0)
+        rk = _rot_z if use_z else rot_x
+        r_des = mat_mul(rot_y(yaw_o), rk(_osc_ang(phi, dir_s, osc_amp)))
+        r_next = mat_mul(rot_y(yaw_o + rate * dt), rk(_osc_ang(phi + dphi, dir_s, osc_amp)))
     else:
         core.tic_phase = 0.0
-        core.flip_ang, core.roll_ang, core.piro_ang = core.flip_ang + df, core.roll_ang + dr, core.piro_ang + rate * dt
+        core.flip_ang, core.roll_ang, core.piro_ang = core.flip_ang + df, core.roll_ang + dr, core.piro_ang + dp
         b = rot_y(yaw - core.piro_ang)
         r_des = mat_mul(mat_mul(b, rot_x(core.flip_ang)), mat_mul(_rot_z(core.roll_ang), rot_y(core.piro_ang)))
-        r_next = mat_mul(mat_mul(b, rot_x(core.flip_ang + df)), mat_mul(_rot_z(core.roll_ang + dr), rot_y(core.piro_ang + rate * dt)))
+        r_next = mat_mul(mat_mul(b, rot_x(core.flip_ang + df)), mat_mul(_rot_z(core.roll_ang + dr), rot_y(core.piro_ang + dp)))
     w_ff = tuple(x / max(dt, 1e-6) for x in so3_error(r_des, r_next))
     r11, (ax, ay, az) = turn[1][1], acc_des
     ay_s = GRAVITY * 2.0 * r_des[1][1] * kappa if abs(osc_amp) <= 1e-6 else ay * r11 / max(r11 * r11, SO3['stunt_r11_sq_min'])
