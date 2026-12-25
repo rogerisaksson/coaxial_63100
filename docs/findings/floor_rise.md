@@ -65,8 +65,11 @@ runs. Now 94, 3 (22 s at most) and 3, 9.5 s in the mean.
 
 - The hands push the robot back till its capture point comes within 6 cm of its
   soles' middle. Pushed on, it sat down backward.
-- The ankles hold that point 2 cm ahead of the middle while the knees open; the
-  hips and the spine go along the poses that balance.
+- The ankles hold that point 3 cm behind the middle while the knees open; the
+  hips and the spine go along the poses that balance. Held 2 cm ahead of it, the
+  robot's law sent the point on past 0.11 m as it took over, and the robot
+  stepped, in 12 rises of 48 with a light hand on it (up to 4 N). Held behind it
+  the point comes 0.09 m ahead at most, and none of 48 steps.
 - The robot's law takes over with the pelvis 0.45 m up, flat on the soles: 0
   steps. Taken on to 0.69 m by its ankles the robot stood on its toes, its heels
   33 deg up, its centre of pressure at their edge, and stepped back 1-4 times.

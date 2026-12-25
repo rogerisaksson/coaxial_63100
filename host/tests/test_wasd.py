@@ -363,7 +363,8 @@ def test_the_keys_drive_the_robot_risen_off_a_thing(report):
 ROSTER = [test_the_keys_that_move_the_robots_are_one_twist, test_the_pages_keys_drive_the_robot,
           test_a_sidestep_lifts_its_leading_sole_and_closes_neutral,
           test_the_robots_neck_stays_level_when_reversing,
-          test_the_keys_drive_the_robot_risen_off_a_thing] + [_play(name) for name in player.PLAYS]
+          test_the_keys_drive_the_robot_risen_off_a_thing,
+          test_the_robots_arms_are_carried_as_a_persons_and_a_run_told_to_walk_walks] + [_play(name) for name in player.PLAYS]
 
 
 def main(argv=None):

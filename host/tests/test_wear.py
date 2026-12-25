@@ -344,7 +344,8 @@ def test_the_campaign_kernels_in_c_are_python_s(report):
 
 
 def test_no_false_alarm_on_chair_sit_rise_and_shove_fall(report):
-    """Sitting on a chair, rising and falling from a shove raise no wear alarm (rigid or boxed)."""
+    """Sitting on a chair, rising and falling from a shove raise no wear alarm (rigid or boxed): of 220 N in its walk it
+    fell 8 times of 10, of 260 and 300 every time."""
     from machine.process import worker
     from tools.sim import house, scenarios
     alarms = []
@@ -376,7 +377,7 @@ def test_no_false_alarm_on_chair_sit_rise_and_shove_fall(report):
         try:
             s2 = worker.session()
             g2 = s2['g']
-            shove_cmds = [(0.5, {'twist': (0.69, 0.0, 0.0)}), (3.7, {'push': (220.0, 0.0, 0.0), 'seconds': 0.35})]
+            shove_cmds = [(0.5, {'twist': (0.69, 0.0, 0.0)}), (3.7, {'push': (300.0, 0.0, 0.0), 'seconds': 0.35})]
             ci2 = 0
             for _ in range(int(7.0 / worker.DT)):
                 while ci2 < len(shove_cmds) and g2['t'] >= shove_cmds[ci2][0]:
@@ -392,7 +393,7 @@ def test_no_false_alarm_on_chair_sit_rise_and_shove_fall(report):
             physics.ROOM, physics.SIGHT = was_r, was_s
     finally:
         physics.BOXED = was_b
-    report.check('no false wear alarm through chair sit/rise (rigid and boxed) and a 220 N shove fall',
+    report.check('no false wear alarm through chair sit/rise (rigid and boxed) and a 300 N shove fall',
                  chair_res['stood'] and chair_res['met'] and boxed_stood and shove_fell and not alarms,
                  'chair=(%s,%s) boxed_stood=%s shove_fell=%s alarms=%s' % (
                      chair_res['stood'], chair_res['met'], boxed_stood, shove_fell, alarms))

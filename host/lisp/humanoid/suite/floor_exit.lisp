@@ -28,7 +28,9 @@
 ;; rolling from their balls to flat (`:rock`), till its capture point comes within `poised` of their middle: pushed on,
 ;; it sat down backward. There its knees open while its ankles hold its capture point over its soles (`:poise`), its hips
 ;; and its spine along the poses that balance, to its pelvis 0.45 m up (`:rise`), flat on its soles: taken on to 0.69 m
-;; so, it stood on its toes, its heels 33 deg up, and stepped back. Back on its back on the way, it begins anew.
+;; so, it stood on its toes, its heels 33 deg up, and stepped back. The ankles hold that point 3 cm behind the soles'
+;; middle: the robot's law, taking over, sends it 2-4 cm on, and held 2 cm ahead of the middle it passed 0.11 m and the
+;; robot stepped, in 12 rises of 48 with a light hand on it (none now). Back on its back on the way, it begins anew.
 (defmove floor-exit []
   (let [;; still under its speed (m/s); a goal reached within tol deg; a joint's speed up in ramp and in to its goal over
         ;; arrive (s); a joint that yields told less of its rate from this share of its drive's torque
@@ -101,6 +103,6 @@
                :goals (:hip [-124.0 40.0] :hip-roll [12.0 90.0] :shoulder [50.0 60.0] :elbow [-4.0 60.0]
                        :spine [44.0 40.0] :neck [-20.0 40.0]))
               (:name :rise :falls :tuck :ends :reached :next :done :within 6.0
-               :goals (:knee [122.0 60.0] :ankle [0.02 120.0 :poise] :hip [-94.0 58.0] :hip-roll [4.0 90.0]
+               :goals (:knee [122.0 60.0] :ankle [-0.03 120.0 :poise] :hip [-94.0 58.0] :hip-roll [4.0 90.0]
                        :shoulder [60.0 40.0] :spine [32.0 24.0] :neck [-8.0 30.0]))
               (:name :done :ends :reached :next :done)])))

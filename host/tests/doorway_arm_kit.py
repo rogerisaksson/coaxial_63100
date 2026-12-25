@@ -151,8 +151,9 @@ def test_a_shut_door_is_met_square_on_and_down_its_middle(report):
 
 def test_doorway_arm_yields_and_the_robot_walks_on(report):
     """Walking through the room's doorway (`DOOR_X = (0.3, 1.2)` at `z = 3.5 m`) from the robot's initial lay
-    near either jamb so its hand or forearm strikes the door frame, its arm yields backward and the robot is past the
-    doorway within WALKED_S, up - an arm caught round the post freed on the way, once at most."""
+    near either jamb so its hand or forearm strikes the door frame, its arm yields backward, well past the 0.19 rad its
+    walk swings it, and the robot is past the doorway within WALKED_S, up - an arm caught round the post freed on the way,
+    once at most."""
     import numpy as np
     from machine.body import compile as body, drives, figure
     from machine.world import physics, room
@@ -163,7 +164,7 @@ def test_doorway_arm_yields_and_the_robot_walks_on(report):
     d_hd = (0.5 * st['weight'] * (figure.HIP_HALF - figure.SOLE_HALF) / k_ar) * st['h0'] / room.TO if k_ar > 0.0 else 0.0
     left_sh, right_sh = (rounds.DRIVEN.index(side + '_shoulder') for side in ('left', 'right'))
     for side_name, hd, sh_idx, arm_skin in (('right jamb', 0.148, right_sh, touch.ARMS[1]),
-                                            ('left jamb', 0.265 - d_hd, left_sh, touch.ARMS[0])):
+                                            ('left jamb', 0.277 - d_hd, left_sh, touch.ARMS[0])):
         sh_m, el_m = figure.JOINTS.index(side_name.split()[0] + '_shoulder'), figure.JOINTS.index(side_name.split()[0] + '_elbow')
         physics.ROOM = 1.0
         s, phases = worker.session(), []
@@ -186,7 +187,7 @@ def test_doorway_arm_yields_and_the_robot_walks_on(report):
         z_end = float(g['est']['pos'][2])
         report.check('doorway %s: arm touched (%.0f N), yielded (%.2f rad, <= %.1f N m) and the robot past it in %.1f s'
                      % (side_name, most['n'], most['sh'], most['nm'], g['t']),
-                     most['n'] > edge.TOUCHED_N and most['sh'] < -0.20 and most['nm'] <= 12.0 and z_end > room.TO + PAST_M
+                     most['n'] > edge.TOUCHED_N and most['sh'] < -0.30 and most['nm'] <= 12.0 and z_end > room.TO + PAST_M
                      and phases.count('caught') <= 1 and s['fallen_at'] is None,
                      'z_end=%.2fm phases=%s entry=%s fallen=%s' % (z_end, phases, g.get('active_entry'), s['fallen_at']))
     physics.ROOM = 0.0
