@@ -7,24 +7,19 @@ the figure as MuJoCo's XML and as the C core's static model. What moves the
 robot: [planners](planners.md); what solves the torques:
 [solvers](solvers.md). Findings: [kinematics](../findings/kinematics.md).
 
+Each module in its own words, as it stands:
+`python -X utf8 docs/structure.py FOLDER` (`host/machine/body`). A row here
+says what the module does not.
+
 | Where | Is |
 | --- | --- |
 | `machine/body/compile` | the static meta-compiler: the build's TOML (`humanoids/<robot>.toml`, `library/`) solved for subtree masses, levers and inertias, servos (each joint's loop, `looped`) and gait tables, cached by content hash under `.cache/compiled/` |
 | `machine/body/compile_laws` | the meta-compiler's law tables - the step's loop, surety, touch, brace, waits, drives, se2, stride, impedance, leap, gaits -, read through `machine.body.gait`: stock values at scale 1, Froude-similar at another |
-| `machine/body/compile_ratios` | the dimensionless ratios and Froude numbers `compile` derives the servo and gait tables by |
-| `machine/body/peripherals` | the static meta-compiler of the fieldbus's timing, the boards' thermal SOA, cooling, the pelvic harness, the eyes, the world's contact solver and the identification, cached under `.cache/compiled/` |
-| `machine/body/peripherals_cfg` | the named design ratios `peripherals` derives by: bus, thermal, eyes, world, service |
 | `machine/body/figure` | the robot's segments, joints and masses, the legs' and soles' dimensions, the skin's capsules and pads; a pose's frames and centre of mass, the stand and the squat; a leg's six joints from the foot and back |
-| `machine/body/bends` | how each driven joint goes a radian of the robot's modes: the knees' bend, the arms' swing, reach and fold |
-| `machine/body/reach` | a leg's reach over the foot, a limb an index and no side in the code: the hip in the foot's frame, margins to the leg's length and stops, the flat place landed, two feet's gap; the stock build's rows (`reach_rows`), another build's compiled from the figure |
 | `machine/body/reach_rows` | the stock build's reach as static arrays, written by tools/cores/reach.py: each limb's mirror, the leg's lengths, the hip yaw's stops, the ankle roll's stroke, the hip's room along the toes by height, the sole's corners |
-| `machine/body/terms` | the robot's movements by orthopaedic names: a part and a movement, the joint kind, sign and stops; the stock build's rows (`term_rows`), another build's compiled from the figure |
 | `machine/body/term_rows` | the stock build's terms as static arrays, written by tools/cores/terms.py: the terms, those told toward a side, those no driven joint makes, each limb's joints by kind |
-| `machine/body/mjcf` | the figure as MuJoCo's XML: segments, a motor a joint, contacts, clothes, what hangs loose |
-| `machine/body/skeleton` | the skeleton MuJoCo collides, a welded massless body a part riding the part's segment |
 | `machine/body/footprint` | the robot's footprint by height from `footprint_rows`, scaled to the build: the gap the robot leaves each thing, a turn in place's sweep, end and time |
 | `machine/body/footprint_rows` | the footprint as static arrays, written by tools/cores/footprint.py from the robot's own motions on the loop: 32 directions, bands 0.1 m apart, the reach standing, walking, docking, backing and sidestepping, turns in place of 45 to 180 deg either way |
-| `machine/body/defrobot` | the robot's manifest's numbers: the (defrobot NAME ..) the robot's gym's text includes, `tools/cores/manifest.py`'s |
 | `wbc/` | the robot's chain on the static model (`wbc_model.c`, written by `tools/cores/model.py`): poses, Jacobians, M, bias, the centre of mass, the angular momentum (`wbc_body.c`), twists and wrenches in body frames |
 | `host/tools/cores/` | model: the robot's figure as static arrays (wbc/); reach, terms and footprint: the rows above; manifest: a robot's build and figure as the orthokinematic manifest (`lisp/humanoid/builds/<robot>.manifest.lisp`) |
 

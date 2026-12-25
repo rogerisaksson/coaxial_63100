@@ -167,7 +167,7 @@ FACTS = {'pages': pages, 'packages': packages, 'types': types, 'cores': cores, '
          'suites': suites, 'setup': setup, 'python': python, 'results': results}
 
 
-def _named(text):
+def named_in(text):
     """The words of `text`, a README laid, that may name a file: what stands in backticks, a link's and a
     picture's target, and each word of a block that is not Python."""
     blocks = re.findall(r'^```(\w*)\n(.*?)^```', text, re.M | re.S)
@@ -180,7 +180,7 @@ def _named(text):
     return words, [body for kind, body in blocks if kind == 'python']
 
 
-def _unheld_paths(tree, words):
+def unheld_paths(tree, words):
     """What of `words`, the README's, is a path under the tree's top that no file or folder of it is."""
     found, tops = [], {p.split('/')[0] for p in tree.paths}
     for word in sorted(words):
@@ -218,8 +218,8 @@ def unheld(tree, text):
     """What `text`, a README laid, says that the tree does not hold: a path no file or folder of it; an
     example that does not parse, or imports from host/ what is not there; a top-level folder, a git hook
     or a document of docs/ it never names."""
-    words, examples = _named(text)
-    found = _unheld_paths(tree, words) + [fault for body in examples for fault in _unheld_names(tree, body)]
+    words, examples = named_in(text)
+    found = unheld_paths(tree, words) + [fault for body in examples for fault in _unheld_names(tree, body)]
     found += ['the tree holds %s/, which the README names nowhere' % folder
               for folder in sorted(f for f in tree.folders if '/' not in f and not f.startswith('.'))
               if '`%s/' % folder not in text]

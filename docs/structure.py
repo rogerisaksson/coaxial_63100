@@ -4,6 +4,7 @@
     python -X utf8 docs/structure.py               # every folder: its files' count, its purpose
     python -X utf8 docs/structure.py host/machine  # that folder and those under it, each file's synopsis
     python -X utf8 docs/structure.py --files       # the whole tree, every file's synopsis
+    python -X utf8 docs/structure.py --find mocap joints   # the files those words tell of, the best first: which tool
 
 A folder's purpose is its lead file's synopsis: a Python package's __init__.py, else the file named after the
 folder (its component's, for an inc/src/test folder); a folder with none is the heads of its files' synopses,
@@ -13,6 +14,7 @@ Read from the files as they are, nothing kept.
 """
 import argparse
 import ast
+import functools
 import io
 import os
 import re
@@ -26,6 +28,8 @@ SKIP = ('drivers/', 'build/')
 ROLES = {'inc': 'headers', 'src': 'sources', 'test': 'tests'}
 #: A folder's purpose compiled from its files' synopses is cut at WIDTH characters, each file's head at HEAD.
 WIDTH, HEAD = 200, 64
+#: How much of a file `--find` reads for its opening comment, characters, and the files it tells at most.
+OPENING, MOST = 3000, 12
 
 
 def tracked():
@@ -132,15 +136,45 @@ def show(folders, under=None, files=False):
     return out
 
 
+def _stem(word):
+    """`word` as its forms share it: small, without the end of a plural, a doing or a deed."""
+    small = word.lower()
+    return next((small[:-len(end)] for end in ('ings', 'ing', 'ies', 'es', 'ed', 's') if small.endswith(end) and len(small) - len(end) > 3), small)
+
+
+@functools.cache
+def _opening(folder, name):
+    """(`name`'s synopsis, its first OPENING characters in small letters)."""
+    with open(os.path.join(REPO, folder, name), encoding='utf-8', errors='replace') as f:
+        text = f.read()
+    return synopsis(folder, name, text), text[:OPENING].lower()
+
+
+def found(folders, words, most=MOST):
+    """[(path, synopsis)] of the sources `words` tell of, `most` of them, the best first: by how many of the words a file
+    holds in its name, its synopsis or its opening, then by where - a name tells more than a synopsis, that more than the
+    rest, and a tool or a program more than a test of it."""
+    stems, rows = [_stem(w) for w in words], []
+    for folder, names in folders.items():
+        for name in names:
+            said, opening = _opening(folder, name)
+            worth = [sum(w for w, place in ((8, name.lower()), (3, said.lower()), (1, opening)) if stem in place) for stem in stems]
+            if any(worth):
+                rows.append((-sum(map(bool, worth)), '/tests/' in '/' + folder + '/', -sum(worth), folder + '/' + name, said))
+    return [(path, said) for *_worth, path, said in sorted(rows)[:most]]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('under', nargs='?', help="a folder from the repo's root: it and those under it, each file")
     parser.add_argument('--files', action='store_true', help='every file, the whole tree')
+    parser.add_argument('--find', nargs='+', metavar='WORD', help='the files these words tell of, the best first')
     args = parser.parse_args(argv)
     under = args.under and args.under.replace('\\', '/').strip('/')
-    lines = show(tracked(), under, files=args.files or bool(under))
+    lines = (['%s - %s' % row for row in found(tracked(), args.find)] if args.find else
+             show(tracked(), under, files=args.files or bool(under)))
     if not lines:
-        print('no source folder %s' % under, file=sys.stderr)
+        print('no source %s' % ('tells of ' + ' '.join(args.find) if args.find else 'folder %s' % under), file=sys.stderr)
         return 1
     if isinstance(sys.stdout, io.TextIOWrapper):   # a cp1252 pipe cannot carry every synopsis
         sys.stdout.reconfigure(encoding='utf-8')

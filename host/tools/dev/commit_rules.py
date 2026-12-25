@@ -11,7 +11,7 @@ import os
 
 from tools.dev import (
     arity, doc_names, enrolled, fused, hang_static, hot_numpy, hot_static, leak_static, magic_static,
-    measured, module_names, named, once, schemes, stepped, suite_names, token_budget, wire_map,
+    measured, module_names, named, once, schemes, signed, stepped, suite_names, token_budget, wire_map,
 )
 from tools.dev.host_map import brief
 
@@ -108,6 +108,16 @@ def _named(items):
                   ['%s:%d %s' % row for row in opens] + ['%s:%d "%s"' % row for row in said])
 
 
+def _persons(items):
+    return listed('a machine told as a person - name it by its noun (tools/dev/named.py)',
+                  ['%s:%d "%s"' % row for row in named.persons((p, text) for p, _t, text in items)])
+
+
+def _signed(items):
+    return listed('a line that says who made it - no trailer, author or copyright (tools/dev/signed.py)',
+                  ['%s:%d %s' % row for row in signed.finds((p, text) for p, _t, text in items)])
+
+
 def _once(items):
     again = once.finds((p, text) for p, _t, text in items)
     return listed('a string constant another module declares - import the name from the module owning the meaning '
@@ -152,7 +162,7 @@ def _wire(items):
 
 
 #: The rules on how a text is written and how long it is; they and the rest on the staged texts, in the order told.
-SAID = (_briefs, _english, budget, _named)
+SAID = (_briefs, _english, budget, _named, _persons, _signed)
 TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _sown, _stepped, _arity, _wire)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (

@@ -6,17 +6,15 @@ stack: [aerodynamics](aerodynamics.md); the helicopter, the ornithopter and
 the aerobat: [aircraft](aircraft.md); drawn: [views](views.md). Findings:
 [quad](../findings/quad.md), [streams](../findings/streams.md).
 
+Each module in its own words, as it stands:
+`python -X utf8 docs/structure.py FOLDER` (`host/machine/aircraft`). A row here
+says what the module does not.
+
 | Where | Is |
 | --- | --- |
 | `machine/aircraft/quad` | a quad on four coaxial boards in MuJoCo, a 2 kg frame on four direct-drive 63100 rotors under 16x14 propellers, the boards on one 15-cell pack: the frame and on what the rotors turn; the `Sky` the other crafts' skies build on |
-| `machine/aircraft/weather` | the air every craft flies through: a kind of weather at a time; wind, gusts and eddies |
 | `machine/aircraft/senses` | what a craft's law reads of the frame: the board's IMU, an RTK receiver on the 10 Mbit RS485 bus, a star camera where the signal is lost; the live aircraft software & bus diagrams (`aircraft_software_layout_svg`, `aircraft_bus_layout_svg`) |
-| `machine/aircraft/ins` | a craft's inertial navigation: the BNO085 gyro's offset, scale and cross-axis errors drawn on the datasheet's spreads, the offset taken out at rest on the ground, an error-state Kalman filter of 19 (speed, attitude, offset, the nine of scale and cross-axis, the magnetometer's heading offset) carried on the rates and the specific force and drawn in at each RTK speed fix, star-camera sight and magnetometer heading; the gyro `senses` reads |
-| `machine/aircraft/gimbal` | a camera on a stabilised gimbal: the sight the world's, leant a little into a turn |
-| `machine/aircraft/flightpack` | a craft's flight pack: the cells' volts by the charge left, the bus under the drives |
 | `aero/` | a frame flown from a compiled intent (machine.aircraft.aerolisp's payload): the blend, oscillator and observers, the lift inside the constraints (aero.c), where the rotors' axis is asked and the torque there (aero_turn.c), the thrusts shared by an active set (aero_share.c); a choice a mask (aero_bits.h), no branch; host-tested; on the image behind device 14 (cmd_aero.c, `coaxial/devices/aero`) |
-| `machine/aircraft/pull` | the quad's action space, no branch: a rotor's top on the clamp and on the link's volts, the four's on the pack's charge, the reach, the stage's watts - from motor, propeller and pack, the tables laid once |
-| `machine/aircraft/intents` | the quad's flights as text, and each stream's seconds |
 | `host/tools/sim/` | quad_race (the quad's laps through fixed flights, a search over the plan and the line); streams (a text's streams flown on aero/, ideal rotors; a hover asked from upsets) |
 | `host/tools/cores/aero.py` | aero/ through ctypes, the core the firmware builds |
 

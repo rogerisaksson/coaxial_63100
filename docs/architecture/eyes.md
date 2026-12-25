@@ -6,27 +6,17 @@ dock. The rest of the robot round the loop: [robotics](robotics.md).
 Findings: [sight](../findings/sight.md), [errands](../findings/errands.md),
 [spots](../findings/spots.md).
 
+Each module in its own words, as it stands:
+`python -X utf8 docs/structure.py FOLDER` (`host/machine/eyes`,
+`host/machine/way`). A row here says what the module does not.
+
 ## The eyes
 
 | Module | Is |
 | --- | --- |
 | eyes/sight | the robot's eyes (`Eyes`): a stereo pair on the robot's head rendered from the world, laid on epipolar planes and matched by semi-global matching; the map kept (`Keep`): each look's floor laid onto the mosaic, the points into the voxels, the objects boxed by the segmenter; the page's picture, each thing the robot tells outlined once, a building seen from outside outlined whole (`hulls`); the way round what the map knows (`plan`) |
 | eyes/sight_looks | the looks of the room's things for the robot's eyes, `sight`'s: each kind's colour and darker speckle (LOOKS, SPECKLE_M; glass seen through, ALPHA), each class's ink on the page (INK), the MJCF's speckled textures and materials (`assets`) and four ceiling lights (`lights`) |
-| eyes/gimbal | the robot's eye gimbals as built and as calibration told them: each camera's turn and place; `gaze` the servos turning them, `squint` the right eye's turn told from the pictures |
 | eyes/gaze | the robot's gaze: three servos turn the eyes by pushrods, across, down and against each other; a saccade a minimum jerk in the main sequence's time, the peak within the servos' slew (`saccade`), then a fixation held as the head moves; at each look (`asked`) a way's places scanned HELD looks each, an errand's dock fixed with glances along the way, the walk's ground ahead held, or each unseen sector (SECTORS) explored |
-| eyes/squint | the turn of the robot's right eye past the calibration's model, told look by look from the pictures |
-| eyes/epipolar | the pictures of the robot's eyes laid on the epipolar planes however the eyes turn: a row a plane through both, a match's point where the bearings from both eyes meet; laid in C (vision.c), numpy's twin alike |
-| eyes/stereo | the stereo disparity by semi-global matching: census costs summed along eight PATHS over DISPARITIES, on the card (cupy) or on the CPU in C (vision.c) or numpy, integers alike, bit for bit |
-| eyes/camera | the robot's fake camera: both eyes drawn and matched by the stereo, the map and the map's things kept (`sight.Keep`), all in a process apart (`python -m machine.eyes.camera`) on the model the world sends at boot, posed as the world's last step left the model; the things reach the robot a look (LOOK_S) later |
-| eyes/vision | the robot's looks beside the law: a look's registry pass in the run's process (`Here`) or a process apart (`Apart`, the page's worker's), asked before the law's pass and joined before the wayfinder reads the things, the bits the same either way |
-| eyes/instances | the objects in the robot's looks: a segmenter's masks on the card, each boxed from the stereo's points under the mask |
-| eyes/classes | what the robot's eyes take a thing for, the text's semantic classifier (`of`): a look that alone tells the class - a door, a bed, a lamp, a switch, a roof, a railing -, a material's thing by the box against the robot's figure and the text's slabs and kernels - by the top a floor, a stair, a step, a platform, a sofa, a chair, a table, a bench, a stool, a cabinet, a shelf; by the faces a window and the framing posts, a railing, a ceiling, a wall, a post -, a chair's back, a leg or a face under a top the top's; a building (`houses`) a shell - walls, windows and doors joined or in one plane - with an opening, enclosing a floor, a cabin of one storey else a house; by the building a floor a veranda and a platform a terrace, a floor apart or a top sunk under the robot's floor the ground; in C (wbc_classes.c), numpy's twin bit for bit |
-| eyes/wholes | what is one thing, many to one (`grouped`): what of one class touches, slabs across each other apart - a window's panes and posts, a stair's treads, not two walls at a corner -, a building's walls on one side one wall, a piece of furniture the top's, two chairs side by side two; the buildings boxes make (`buildings`, `classes.houses`); in C (wbc_wholes.c), numpy's twin bit for bit |
-| eyes/stacked | a look's things as arrays, restacked where changed; the classes kept while the values hold |
-| eyes/registry | the robot's map of the room's things: the kernel's 256 slots filled by the robot's looks (the robot's eyes' or their stand-in), matched in the Wasserstein metric over a thing's own size, filtered in, weighed by the text's log-odds in and out of the robot's eyes' frustum, blind spots kept 45 s and swollen, movables diffused, a mover tracked at the velocity; the boxes on the robot's buses the slots at the buses' salience; in C (wbc_registry.c), numpy's twin bit for bit |
-| eyes/voxels | the robot's map of the room in voxels: a look's points in and the rays' voxels freed, in C (vision.c) beside numpy's twin; surfaces and structures told as boxes, each with a turn |
-| eyes/ground | the floor laid by the robot's looks: a top-down mosaic of grey and height, each look laid onto the mosaic |
-| eyes/grids | the robot's grid cells grown and joined, the points' hulls, the cells of least cost eight ways (`astar`) and the path's corners (`pruned`), nothing of the robot's own read; the joins, hulls and A* in C (vision.c, way.c), numpy's twins else |
 
 ## The way
 
@@ -40,15 +30,7 @@ Findings: [sight](../findings/sight.md), [errands](../findings/errands.md),
 | way/free_floor | the floor's clearance: each cell's m to the nearest blocked one (`clearance`), carried with the dock's funnel in `route.planned`'s corridor (`built`); whether a chord (`clear_line`) or the robot's own arc as the robot walks (`arc_clear`) stays clear of the robot's things |
 | way/corridor | the corridor round the robot's way over that clearance: the receding-horizon racing sightline the errand walks inside the corridor (`ahead`, `step_walk`), its way's own nearer aim where a far one would have it stop and turn in place, the funnel onto the stage (`funnel_aim`), the floor trail the page draws (`trail`) |
 | way/wayfinder | the kernel's wayfinder's gauge: the robot's trunk twisted through the gap the route meets 0.6 s on among what the high band meets (`gauged`); on an errand the shoulders sliced through, the head turned before the torso, a forearm readied at a door, the trunk banked into a curve (`poised`), a crouch under a low beam (`ducked`), the touches felt along the way kept 12 s (`crowded`) |
-| way/dock | where the robot docks at a thing: the face, the place along the face, where the robot stands to turn onto the face |
-| way/peek | the robot's docks foreseen: the faces the wayfinder reaches on each thing, before the robot is told to go |
-| way/planner | the robot's wayfinder apart (`python -m machine.way.planner`): a dock or a plan the robot stands for answered at once, a watch of the way left LATENCY_S on, a new ask letting the one in flight go; as the camera's map is |
-| way/errand | the robot's errands: told a verb, the robot walks to the verb's thing among the others, docks and plays the stunt |
-| way/standing | where the robot's soles stand about an errand's dock (`about`): aside of the dock's line, beside the thing, off the dock, even, ready to turn |
-| way/words | the errand's words: the thing the robot goes to, what the planner is asked, what each phase tells the robot |
-| way/seen_floor | the floor as the robot's eyes have it: the cells seen, the ditches verified under it |
 | way/steer | the errand's words to the robot: a word told once (`tell`); a turn in place toward the way while off the way, begun and ended by one measure and held till aligned (`turning`), then the racing line's arcs within the corridor's slack (`steer`); a curve bowed round the corners of other furniture ahead (`swirl`) |
-| way/cocoon | the robot's braking cocoon on the keys: a stop short of a thing as a let-go key stops the robot |
 | way/tour | the tour (STEPS): the robot's scenes one after another, each step a scene laid and a twist, a verb, a push or a look sent at the step's seconds, as an agent commands the robot; an operator's prompt compiled to the robot's commands (`compile_prompt`) |
 
 ## Suites

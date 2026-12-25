@@ -7,6 +7,8 @@ import re
 import sys
 
 from tools.dev.focus import chosen
+from agent_text_kit import test_the_agents_text_is_short_and_true, test_the_tool_for_a_job_is_found_by_its_words
+from commit_rules_kit import test_a_commits_message_says_no_maker, test_each_rule_of_the_commit_refuses_its_breach
 from structure_kit import HERE, REPO, Report
 import layout_dated_kit
 import layout_weak_kit
@@ -447,7 +449,8 @@ ROSTER = (test_target_briefs, test_emulation_is_transparent, test_nothing_is_wea
           test_a_paper_is_run_again_where_its_code_changed, test_the_readme_is_its_sources,
           test_no_dates_in_the_tree, test_prose_names_its_machines,
           test_every_suite_runs, test_a_crash_names_its_test, test_a_suite_cut_short_keeps_its_seconds,
-          test_docs_name_only_the_tree,
+          test_docs_name_only_the_tree, test_the_agents_text_is_short_and_true, test_the_tool_for_a_job_is_found_by_its_words,
+          test_each_rule_of_the_commit_refuses_its_breach, test_a_commits_message_says_no_maker,
           test_the_robots_structs_carry_no_padding)
 
 def main(argv=None):

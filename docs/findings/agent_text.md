@@ -1,0 +1,107 @@
+# Findings: what an agent is told in words, and what a check holds
+
+An agent that works in this repo reads CLAUDE.md before it does anything, and
+again at each turn. This page says what was taken out of that text and what
+holds it now, what a rule in words was measured to be worth, and how to measure
+again.
+
+## What was there, and what is
+
+| | before | now |
+|---|---|---|
+| CLAUDE.md | 410 lines, 24 kB, about 6 000 tokens | 68 lines, 4 kB, about 1 000 |
+| AGENTS.md | names CLAUDE.md | the same |
+| skills, editor rules | none | none |
+| docs/architecture | 13 pages held 195 rows that said a module's own docstring again, 36 kB | the rows are gone, `docs/structure.py FOLDER` reads the docstrings |
+
+`host/tools/dev/agent_text.py` holds the text: 1 500 tokens at most, every file,
+tool and option it names there in the tree, and no architecture row that says a
+docstring again.
+
+## Where each rule went
+
+| The rule | was in words | is held by |
+|---|---|---|
+| no trailer, author, company or copyright | an axiom | `signed.py`: the commit's texts, the push's messages |
+| a machine is named, never a "she"; no sentence opens on "It" | an axiom | `named.py`: files and messages |
+| a file, a function, a line, a brief no longer than so | a check's line | the commit's rules, as before |
+| a generated file is never edited by hand | a list of 8 commands | `mirrors.py`: 21 files laid by one command, `test_mirrors` |
+| which tool to use for what | 45 lines | `docs/structure.py --find WORDS`, over the tools' own docstrings |
+| how to set up a machine | 25 lines | `setup.ps1 -Check` |
+| 20 invariants to answer yes to | 45 lines | types, MISRA, parity, layering and leaks have their suites; the rest were answered by no one |
+| a blocked command is put in a script another program runs | an axiom | dropped: what is blocked is not done another way |
+
+Every rule of the commit's is told its breach in `tests/commit_rules_kit.py` and
+has to refuse it, saying what to do instead. A rule gone blind would need its
+words back.
+
+## What the words were worth
+
+**By history.** The lines each of 3 897 commits added, a thousand of them:
+
+| Broken, of a thousand | before the words | the words alone | with a check |
+|---|---|---|---|
+| a trailer in a commit's message | 907.7 | 37.8 | |
+| a machine told as a person | 100.5 | 0.2 | |
+| a sentence opens on "It" or "Its" | 6.4 | | 0.0 |
+| a number no name states | 137.3 | 133.9 | 51.8 |
+
+**By a session.** One of 305 messages, the old text read at each. The header
+every message had to open with stood on 23, 10 of the 12 that began a turn among
+them. The 20 invariants were never answered. The checks refused 13 sentences, 12
+briefs, 12 loops and 8 files whose rule stood in the text all the while.
+
+**By asking.** Two models on this machine, asked the same five tasks five ways,
+the answers judged by the checks themselves. How many broke the rule:
+
+| llama3.1 8b | no text | the old text | the short one | its one line | the check's words, told back |
+|---|---|---|---|---|---|
+| a machine told as a person | 3 of 60 | 0 | 0 | 1 | 0 |
+| a sentence opens on "It" | 0 of 60 | 2 | 1 | 4 | 2 |
+| a trailer, an author | 0 of 20 | 0 | 0 | 0 | 0 |
+| C types spelt out | 11 of 20 | 6 | 11 | 5 | 10 |
+| a line past 80 columns | 20 of 20 | 20 | 20 | 20 | 20 |
+| no state header | 20 of 20 | 20 | 20 | 20 | 20 |
+| tokens read | 55 | 6 492 | 1 122 | 81 | 366 |
+
+| gemma4 12b | no text | the old text | the short one | its one line | the check's words, told back |
+|---|---|---|---|---|---|
+| a machine told as a person | 4 of 12 | 0 | 0 | 0 | 0 |
+| a line past 80 columns | 4 of 4 | 4 | 4 | 2 | 4 |
+| no state header | 3 of 3 | 0 | 3 | 1 | 3 |
+| tokens read | 60 | 6 851 | 1 191 | 90 | 416 |
+
+## What earns its place
+
+- **What a check holds needs no words.** With the check no sentence opened on
+  "It" again; with words alone 76 of 2 012 commits still named a maker.
+- **What a model does by itself needs none.** No answer had a trailer or a heap,
+  told or not.
+- **How a thing is laid out is a tool's work.** No text got lines of 80 columns.
+- **One line does what 24 kB did**, where it stands by the task: a seventieth of
+  the tokens, and as few breaches.
+- **What no check can hold earns its words**: in what order to work, when to
+  stop and ask, whose work not to touch, how to tell a cause from a chance.
+  That is what CLAUDE.md is now.
+- **A table is copied as it stands.** The short text said `0 INTENT` in a table
+  and `[STATE X: STATE_NAME]` above it; the larger model wrote `[STATE 0
+  INTENT]`, 3 times of 3. The table says `[STATE 0: INTENT]` now: none of 6.
+
+## What this does not show
+
+The models asked are small ones. The one that works here was not asked with the
+text and without: that takes agents of its own, which this machine's settings
+refuse. The larger model gave three or four answers a cell. The history mixes
+those who wrote and when. Read the counts as what was seen, not as a rate to a
+decimal.
+
+## To measure again
+
+```text
+python -X utf8 host/tools/dev/text_worth.py history
+python -X utf8 host/tools/dev/text_worth.py asked --model NAME --out A.jsonl
+python -X utf8 host/tools/dev/text_worth.py told A.jsonl
+python -X utf8 host/tools/dev/agent_text.py
+```
+
+The models run on this machine (Ollama); nothing leaves it.

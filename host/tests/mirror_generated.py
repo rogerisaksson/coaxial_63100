@@ -1,5 +1,4 @@
 """Static compiler, footprint and generated-file mirror checks (`test_mirrors.py` sibling)."""
-import inspect
 import os
 import re
 import subprocess
@@ -94,37 +93,19 @@ def test_footprint_rows_hold_their_shape(r):
 def test_generated_files_name_their_tools(r):
     """Every file a tool writes names the tool on its first line (`token_budget.GENERATED`), LF-only, and
     every tracked file saying so is one of theirs: the generators' outputs and the notices, one set."""
-    from machine.body import mechatronics
-    from tools.cores import defaults, footprint, libm, manifest, model, reach, terms, vectorized
-    from tools.dev import ci, cover, misra, misra_builds, pinned, stacked, suite_names, token_budget, typed, wire_map
-    from tools.render import hosed, pelvis_held, weighed
-    from tools.sim import bom, dimensions, legload
-    host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    outputs = {footprint.PATH: footprint, reach.PATH: reach, terms.PATH: terms, model.HEADER: model,
-               model.SOURCE: model, dimensions.PAGE: dimensions, bom.PAGE: bom, str(pinned.LOCK): pinned, cover.PAGE: cover,
-               vectorized.PATH: vectorized, libm.C_PATH: libm, libm.PY_PATH: libm, misra.PATH: misra,
-               misra_builds.PREDEFINED: misra_builds, typed.PATH: typed, stacked.PATH: stacked,
-               defaults.DRIVE_HEADER: defaults, defaults.MPPI_HEADER: defaults, suite_names.PATH: suite_names,
-               os.path.join(REPO, ci.SUITES): ci}
-    outputs.update((manifest.path(robot), manifest) for robot in mechatronics.robots())
-    outputs.update(dict.fromkeys(hosed.outputs(), hosed))
-    outputs.update(dict.fromkeys(weighed.outputs(), weighed))
-    outputs.update(dict.fromkeys(pelvis_held.outputs(), pelvis_held))
-    outputs.update(dict.fromkeys(legload.outputs(), legload))
-    outputs.update(dict.fromkeys(wire_map.outputs(), wire_map))
+    from tools.dev import mirrors, token_budget
+    outputs = mirrors.outputs()
 
     def key(path):
-        return os.path.normcase(os.path.relpath(os.path.abspath(path), REPO)).replace(os.sep, '/')
+        return os.path.normcase(os.path.relpath(os.path.join(REPO, path), REPO)).replace(os.sep, '/')
     unnamed, crlf = [], []
-    for path, tool in outputs.items():
-        named = os.path.relpath(inspect.getfile(tool), host).replace(os.sep, '/')
-        with open(path, 'rb') as f:
+    for path, named in outputs.items():
+        with open(os.path.join(REPO, path), 'rb') as f:
             first = f.readline()
             crlf += [key(path)] if b'\r' in first + f.read() else []
         if token_budget.GENERATED.encode() not in first or named.encode() not in first:
             unnamed.append((key(path), named))
-    r.check('%d outputs of %d tools, each naming its tool on its first line' % (len(outputs), len({
-        t.__name__ for t in outputs.values()})), not unnamed, unnamed)
+    r.check('%d outputs of %d tools, each naming its tool on its first line' % (len(outputs), len(set(outputs.values()))), not unnamed, unnamed)
     r.check('each LF-only', not crlf, crlf)
     tracked = subprocess.run(['git', 'ls-files', '-z'], cwd=REPO, capture_output=True, check=True).stdout
     theirs, strays = {key(p) for p in outputs}, []

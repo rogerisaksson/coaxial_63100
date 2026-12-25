@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools import REPO
 from tools.dev import (
-    commit_rules, hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, module_names, token_budget,
+    commit_rules, hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, module_names, signed, token_budget,
 )
 
 #: The texts the rules read; the faults told at most, the rest counted.
@@ -83,6 +83,8 @@ def main(argv=None):
         return 0
     had, has = args[:2] if len(args) >= 2 else ('ORIG_HEAD', 'HEAD')
     paths, worded = changed(had, has), said(changed(had, has, token_budget.EXTENSIONS))
+    worded |= commit_rules.listed('a message that says who made its commit - say it without (tools/dev/signed.py)',
+                                  ['%s:%d %s' % row for row in signed.messages(had, has)])
     found = hits(paths)
     for rule in NETTED if paths else ():
         found += rule.between(had, has)

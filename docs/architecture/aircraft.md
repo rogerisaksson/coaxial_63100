@@ -17,11 +17,14 @@ kinematics, courses, wing, planner: [aerodynamics](aerodynamics.md).
 Findings: [aircraft](../findings/aircraft.md),
 [aerobat](../findings/aerobat.md).
 
+Each module in its own words, as it stands:
+`python -X utf8 docs/structure.py FOLDER` (`host/machine/aircraft`). A row here
+says what the module does not.
+
 | Module | Is |
 | --- | --- |
 | attitude | every flying text - each craft's and variant's, the quad's too - compiled to the text's own blocks, the pitch, roll and yaw loops solved (`solved`) beside the text's live stiffness and damping: the rows `tools/cores/designed.py` prints and `test_metacompiler_crafts.py` holds |
 | solved | a craft's three loops solved of the craft's own blocks (`solver.loops`): the moments and slews the rotors, wings or surfaces and the servos give, tilt at the least of the ceilings, heading a rate loop on multirotors and an attitude loop on the 3D crafts; the impedance a `defvehicle` flies (`aeroblocks`), the quad's outer horizontal LQR (`compile`) |
-| servoed | a craft's servos as bought (`library/servos.toml`, `machine.body.rc_servo`) between the law's controls and what the servos move: the helicopter's three swashplate servos in CCPM at 120 degrees and a tail pitch servo, the aerobat's elevator, ailerons and rudder (the throttle passed as asked), the ornithopter's four wing servos; each sky's `Rack`, the slews `polars` lays in the blocks `solved` reads |
 | so3_pack | the compiled laws' flat float64 layouts - `mem` 63 base, 85 rotary (fed-forward acceleration, slewed course-gate rate and prior stunt flag held), 105 aerobat (fed-forward acceleration and prior stunt flag held), `inp` 63, `out` 14 (33 the aerobat's, the planner's handoff) - and the memoryview packers each `Core.step` runs between; `tag_of` a text's name, so each variant keeps a compiled library apart |
 | so3_step | the branchless numpy SO(3) and flight-law primitives every compiled `step` shares: rotations, the attitude's error and torques, heading, climb, lean, the governor, stunts, the wind and spin observer, ground effect; every transcendental `machine.libm`'s, so traced C and Python agree bit for bit on every host |
 | rotor_step | the passes the helicopter's and the ornithopter's compiled `step`s share, a craft's own numbers in a `Build`: the course and the plan's heading, the pull up, the pull along the floor planned or held, the pose asked - a stunt's or the smooth target's -, the torques, what `write_common` keeps |

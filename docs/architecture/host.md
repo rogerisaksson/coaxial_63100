@@ -5,11 +5,14 @@ acquisition, the MCP server, the local model's runner. Where the boards
 run: [electronics](electronics.md); the terminal: [views](views.md).
 Findings: [host](../findings/host.md).
 
+Each module in its own words, as it stands:
+`python -X utf8 docs/structure.py FOLDER` (`host/machine/rig`). A row here says
+what the module does not.
+
 Three domains; imports run one way: `coaxial` -> `machine`, `motor`.
 
 | Word | Is |
 | --- | --- |
-| machine | the executive: actuators over IO nodes, programs, `machine/` |
 | motor | the PMSM a board drives, `motor/` |
 | board, node | one Coaxial63100 on a bus; as a `machine` node, `coaxial.node` |
 | rig | `Coaxial63100`, the library's front door to one board |

@@ -48,6 +48,8 @@ SHOWN = ('host/terminal/', 'host/machine/process/page.py', 'host/machine/eyes/in
 PRONOUN = re.compile(r"(?<![A-Za-z'])(it|its|it's|itself)(?![A-Za-z]|'[A-Za-z])", re.I)
 #: What opens a sentence on the pronoun: marks and brackets before It or Its.
 OPENS = re.compile(r"\s*[(\[\"'*_~-]*(It|Its|It's)(?![A-Za-z])")
+#: A machine told as a woman, any case; a quoted word is the word itself.
+PERSON = re.compile(r"(?<![A-Za-z'\"`])(she|her|hers|herself)(?![A-Za-z\"`]|'[A-Za-z])", re.I)
 #: A stop before a space, or a blank line.
 STOP = re.compile(r"[.!?][\"')\]]*(?=\s)|\n[ \t]*\n")
 #: Words a stop follows inside a sentence.
@@ -286,6 +288,14 @@ def finds(items):
             opens += [(path, bisect.bisect_right(at, o), s[:110]) for o, s in opened(path, text)]
             said += [(path, bisect.bisect_right(at, o), w) for o, w in pronouns(path, text)]
     return opens, said
+
+
+def persons(items):
+    """[(path, line, word)] of each `she`, `her`, `hers` or `herself` in the prose of the (path, text) given: a machine is named by its
+    noun. Files `finds` passes by are passed by."""
+    return [(path, bisect.bisect_right(rows(text), region[1] + m.start(1)), m.group(1)) for path, text in items
+            if path.endswith(READ) and not path.startswith(SKIPPED) and not generated(text)
+            for region in regions(path, text) for m in PERSON.finditer(masked(text, region))]
 
 
 def read(paths=None):

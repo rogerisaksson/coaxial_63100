@@ -10,6 +10,8 @@ boards, what each did wrong, and what holds it now.
 - **By reading**: every name given constant values in some places and compared
   with them in others. One that is set and never tested, or tested and never
   set, was read first.
+- **By their loops**: a flag a loop sets one way and never back. The live
+  machine's failsafe was one; the seven others say a line once.
 - **By random words**: the robot told a word at random every few seconds, 100
   minutes of it: any fall or fault, any flag left over once it stood still.
 - **By walking them whole**: every word told in every state a machine comes to,
@@ -30,6 +32,8 @@ boards, what each did wrong, and what holds it now.
 | The robot fallen | any touch but its soles | fallen as its hand brushed the stairs, standing |
 | The robot settled | a reading kept over a reset | settled before it had stood |
 | The bootloader | a state and a flag, `verified` | six ways, below |
+| A machine run live by whoever writes to it | `status`, and a flag that its failsafe had been played | silent a second time, it held its last setpoints for good, its knees at 30 deg; stopped then, its failsafe was passed by |
+| The relay of the tests | what a suite is booked for, held from the suite's own jobs too | the errands' suite waited 18 minutes for memory it held itself |
 | The board's motion sensor | `ready` once its bus was up, its reset still on | held within 0.1 s of its supply it stayed silent for good, and told its last values as the robot's now |
 
 The bootloader's six, each found by the walk with the ops that lead there:
@@ -67,6 +71,8 @@ Every one was two values for one thing. The way out was the same each time:
 | Falls | `machine.world.referee` |
 | Bootloader | `tests/boot_states_kit.py`: 2 048 states, 24 588 ops |
 | Motion sensor | `tests/native_imu_kit.py`: held at seven points of its restart |
+| Live machine | `tests/controller_machine_kit.py`: silent twice, stopped as it runs |
+| Relay | `tests/depends_commit_kit.py` |
 
 Read and found sound: the drive's modes, the thermal identification, the
 recorder's tasks, the torque-off chain, the angle sensor's loop.
