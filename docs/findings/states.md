@@ -34,6 +34,7 @@ boards, what each did wrong, and what holds it now.
 | The bootloader | a state and a flag, `verified` | six ways, below |
 | A machine run live by whoever writes to it | `status`, and a flag that its failsafe had been played | silent a second time, it held its last setpoints for good, its knees at 30 deg; stopped then, its failsafe was passed by |
 | The relay of the tests | what a suite is booked for, held from the suite's own jobs too | the errands' suite waited 18 minutes for memory it held itself |
+| A compiled part of the robot's law | the points it was traced on, `why` it stays numpy's | one more point bore the robot, and its legs' leave (`cascade.leave`) ran in numpy for good: 5 of 12 of what the robot does, 72 us a pass for 30 |
 | The board's motion sensor | `ready` once its bus was up, its reset still on | held within 0.1 s of its supply it stayed silent for good, and told its last values as the robot's now |
 
 The bootloader's six, each found by the walk with the ops that lead there:
@@ -73,6 +74,7 @@ Every one was two values for one thing. The way out was the same each time:
 | Motion sensor | `tests/native_imu_kit.py`: held at seven points of its restart |
 | Live machine | `tests/controller_machine_kit.py`: silent twice, stopped as it runs |
 | Relay | `tests/depends_commit_kit.py` |
+| Compiled parts | `tests/test_borne.py`: none of the law's gives its C up |
 
 Read and found sound: the drive's modes, the thermal identification, the
 recorder's tasks, the torque-off chain, the angle sensor's loop.

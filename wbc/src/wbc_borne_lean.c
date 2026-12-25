@@ -5,9 +5,9 @@
 
 #include <math.h>
 
-/** Append sole corners and populate sole support weights in `soles`. */
+/** Append sole corners and populate sole support weights in `soles`; each leg's own the rows past the `n`. */
 static void support_soles(const double *corners[2], const int ncs[2], const double *loads, const double *legs,
-                          double touch_n, int n, int at, double *pts, double *room, double *soles)
+                          double touch_n, int n, int cap, int at, double *pts, double *room, double *soles)
 {
   int pos = at;
 
@@ -21,9 +21,18 @@ static void support_soles(const double *corners[2], const int ncs[2], const doub
       pos++;
     }
   }
-  for (int i = 0; i < (2 * n); i++)
+  for (int i = n; i < cap; i++)
   {
-    soles[i] = 0.0;
+    pts[2 * i] = 0.0;
+    pts[(2 * i) + 1] = 0.0;
+    room[i] = 0.0;
+  }
+  for (int i = 0; i < cap; i++)
+  {
+    const double past = (i < n) ? 0.0 : 1.0;
+
+    soles[i] = past;
+    soles[cap + i] = past;
   }
   pos = at;
   for (int k = 0; k < 2; k++)
@@ -32,8 +41,8 @@ static void support_soles(const double *corners[2], const int ncs[2], const doub
 
     for (int j = 0; j < ncs[k]; j++)
     {
-      soles[(k * n) + pos + j] = 1.0;
-      soles[((1 - k) * n) + pos + j] = 1.0 - stood;
+      soles[(k * cap) + pos + j] = 1.0;
+      soles[((1 - k) * cap) + pos + j] = 1.0 - stood;
     }
     pos += ncs[k];
   }
@@ -88,7 +97,7 @@ int wbc_borne_supports(const wbc_borne_t *b, int np_, const unsigned char *said,
         at++;
       }
     }
-    support_soles(corners, ncs, loads, legs, touch_n, n, at, pts, room, soles);
+    support_soles(corners, ncs, loads, legs, touch_n, n, cap, at, pts, room, soles);
   }
   return n;
 }

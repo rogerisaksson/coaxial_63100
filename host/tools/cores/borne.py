@@ -170,12 +170,12 @@ def supported(read):
     """`emancipation.supports` in C (wbc_borne_supports) on the contacts `read` (`laid`'s) last read - the robot's
     law reads them each pass before its legs' release, its seat's cone among them -: its observer's points told its
     python's (`emancipation.told_on`, its C where laid), the rest copied out in numpy's order into arrays of their
-    own a call. The arrays built in numpy, the robot's legs' release took 47 us a law pass seated of it."""
+    own a call, of one shape at every call. The arrays built in numpy, the robot's legs' release took 47 us a law pass seated of it."""
     from machine.errors import MachineError
-    from machine.moves import emancipation, leap
+    from machine.moves import cascade, emancipation, leap
     t, fn, rooms = read.kept[0], _supporting(), np.ascontiguousarray(emancipation.ROOMS, dtype=np.float64)
-    at, cap = ctypes.byref(t), CONTACTS + len(rooms) + 64
-    pts, room, soles = np.empty((cap, 2)), np.empty(cap), np.empty(2 * cap)
+    at, cap = ctypes.byref(t), cascade.MOST
+    pts, room, soles = np.empty((cap, 2)), np.empty(cap), np.empty((2, cap))
     pts_p, room_p, soles_p, rooms_p = wbc.pointer(pts), wbc.pointer(room), wbc.pointer(soles), wbc.pointer(rooms)
     ptr, touch_n, drop = wbc.pointer, leap.TOUCH_N, emancipation.COM_DROP_M
     f64, b8 = np.float64, np.bool_
@@ -195,7 +195,7 @@ def supported(read):
                touch_n, cap, pts_p, room_p, soles_p)
         if n < 0:
             raise MachineError('its supports past %d points (tools.cores.borne.supported)' % cap)
-        return pts[:n].copy(), room[:n].copy(), soles[:2 * n].reshape(2, n).copy()
+        return pts.copy(), room.copy(), soles.copy()
     return carrying(supports, kept=(read, rooms, pts, room, soles))
 
 

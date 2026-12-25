@@ -29,7 +29,7 @@ from machine.senses import borne, field, observer, edge
 from machine.texts import kernel, ortho
 from machine.law import composer, latent, modal
 from machine.moves import anatomy, leap
-from machine.moves.cascade import (U, asked, HANG_RATE, LEG_JOINTS, LEGGED, leave, MARGIN_NM, OPEN, opening,
+from machine.moves.cascade import (U, asked, HANG_RATE, LEG_JOINTS, LEGGED, leave, MARGIN_NM, MOST, OPEN, opening,
                                    PLANTAR, reached, released, SHED)
 from machine.stack.wbc import turn_error
 
@@ -87,24 +87,24 @@ def on_floor(soled, row, latch_of, points, told, floor):
 
 
 def supports(s, obs, told, floor, legs, loads, on=None):
-    """(the robot's floor points (n, 2), their radii (n,), each leg's own (2, n)): what bears it besides the
-    robot's soles as its text tells it (`told`, `latent.MANIFOLDED`) - the robot's observer's points of each
-    manifold told (`momentum.laid`) within its prior's reach of the `floor` - and as the robot's skin feels it - each
-    contact but a let-go foot (`borne.LET`), its capsule's room round it -, and each sole's corners where it bears the
-    robot (`leap.TOUCH_N`), as far as its leg is not asked released (`legs`, 2). The robot's skin's alone, the robot's
-    seat unloaded as it leant back left it, and the robot's counterweight leant its further onto the
-    robot's hands and over."""
+    """(the robot's floor points (MOST, 2), their radii (MOST,), each leg's own (2, MOST), the rows past its points
+    each leg's own, so none that bears it): what bears it besides the robot's soles as its text tells it (`told`,
+    `latent.MANIFOLDED`) - the robot's observer's points of each manifold told (`momentum.laid`) within its prior's
+    reach of the `floor` - and as the robot's skin feels it - each contact but a let-go foot (`borne.LET`), its
+    capsule's room round it -, and each sole's corners where it bears the robot (`leap.TOUCH_N`), as far as its leg is
+    not asked released (`legs`, 2). The robot's skin's alone, the robot's seat unloaded as it leant back left it, and
+    the robot's counterweight leant its further onto the robot's hands and over."""
     from machine.senses.borne import LET
     held = [c for c in s.get('contacts', ()) if c['patch'] < LET]
     top = max(floor, float(s.get('prop', (0.0, 0.0, (0.0, 0.0, 0.0)))[2][1]), float(s['com'][1]) - COM_DROP_M)
     said = told_on(obs, told, top, on)
     corners = [f['pts'] for f in s['feet']]
-    pts = np.concatenate([np.array([c['p'][[0, 2]] for c in held]).reshape(-1, 2), obs['points'][said][:, [0, 2]]]
-                         + [p[:, [0, 2]] for p in corners])
-    room = np.concatenate([np.array([c['room'] for c in held]), ROOMS[said], np.zeros(sum(len(p) for p in corners))])
+    felt = np.concatenate([np.array([c['p'][[0, 2]] for c in held]).reshape(-1, 2), obs['points'][said][:, [0, 2]]]
+                          + [p[:, [0, 2]] for p in corners])
+    pts, room, soles = np.zeros((MOST, 2)), np.zeros(MOST), np.ones((2, MOST))
+    n, at = len(felt), len(felt) - sum(len(p) for p in corners)
+    pts[:n], room[:len(held)], room[len(held):at], soles[:, :n] = felt, [c['room'] for c in held], ROOMS[said], 0.0
     stood = (loads >= leap.TOUCH_N) * (legs < 1.0)
-    soles = np.zeros((2, len(pts)))
-    at = len(pts) - sum(len(p) for p in corners)
     for k, p in enumerate(corners):
         soles[k, at:at + len(p)] = 1.0
         soles[1 - k, at:at + len(p)] = 1.0 - stood[k]

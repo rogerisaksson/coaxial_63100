@@ -98,11 +98,15 @@ def test_the_robots_supports_in_c_as_in_python(report, c):
     """The robot's supports besides its soles in C on borne's contacts as read
     (`tools.cores.borne.supported`) and `emancipation.supports` on their dicts at every pass of its law
     lying into a bed, rising off it and walking: the robot's points, their rooms and each leg's own the same shapes
-    and bits."""
-    from machine.moves import emancipation
+    and bits. Laid in rows as many at every call, a leg's leave of them is what it is of the points alone: told those
+    alone its C stayed numpy's for good once one more bore the robot, in 5 of 12 of what the robot does."""
+    from machine.moves import cascade, emancipation
     from machine.process import worker
+    from machine.senses import observer
+    from tools.cores import bodied
+    from tools.cores.orders import same
     from tools.sim import told
-    tally = {'calls': 0, 'apart': 0, 'most': 0, 'felt': 0}
+    tally, sizes = {'calls': 0, 'apart': 0, 'most': 0, 'felt': 0}, {}
 
     def held(g):
         real = g['em_supports']
@@ -113,8 +117,9 @@ def test_the_robots_supports_in_c_as_in_python(report, c):
             tally['apart'] += any(a.shape != b.shape or a.dtype != b.dtype or a.tobytes() != b.tobytes()
                                   for a, b in zip(got, twin))
             tally['calls'] += 1
-            tally['most'] = max(tally['most'], len(got[0]))
-            tally['felt'] += int(len(got[0]) > sum(len(f['pts']) for f in s['feet']))
+            bears = got[2].sum(axis=0) < 2.0       # a row both legs' own bears none
+            tally['felt'] += int((got[2].sum(axis=0) < 1.0).any())
+            sizes.setdefault(int(bears.sum()), (got, (got[0][bears], got[1][bears], got[2][:, bears])))
             return got
         g['em_supports'] = beside
     r = told.Run('bed_foot_behind')
@@ -127,9 +132,23 @@ def test_the_robots_supports_in_c_as_in_python(report, c):
     held(s['g'])
     for _ in range(WALK_PASSES // 3):
         worker.stepped(s)
+    tally['most'] = max(sizes)
     report.check('its supports in C as in python lying, rising and walking: %(calls)d law passes (%(felt)d with more than '
                  'its soles, %(most)d points at most)' % tally,
                  tally['calls'] > 1000 and tally['felt'] > 100 and not tally['apart'], '%(apart)d apart' % tally)
+
+    def leaves(rows):
+        eta, *parts = cascade.leave(np.array([0.02, 0.05]), rows, np.array([0.01, 0.0, 0.03]),
+                                    observer.said(r.s['g']['told']), np.array([90.0, 40.0]), 500.0)
+        return np.concatenate([np.ravel(v) for v in (eta, *parts)])
+    parted = [n for n, (rows, alone) in sizes.items() if not same(leaves(rows), leaves(alone))]
+    report.check("a leg's leave the same of its points alone and in rows as many at every call",
+                 len(sizes) > 2 and not parted, 'of %s points; apart %s' % (sorted(sizes), parted))
+    parts = [part for g in (r.s['g'], s['g']) for v in g.values()
+             for part in (v.values() if isinstance(v, bodied.Shaped) else (v,)) if isinstance(part, bodied.Compiled)]
+    fell = sorted({'%s: %s' % (part.name, part.why) for part in parts if part.why is not None})
+    report.check("none of its law's compiled parts gave its C up on the way", len(parts) > 0 and not fell,
+                 '%d parts; %s' % (len(parts), '; '.join(fell) or 'none'))
 
 
 def test_the_robots_lean_in_c_as_in_python(report, c):

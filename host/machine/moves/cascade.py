@@ -5,7 +5,7 @@ arrays back, written nowhere else - so each is held bit for bit in C (`tools.cor
 is.
 
     kept, iota, om, xi = cascade.asked(was, sat, told, out, com, vcom, floor)       # how far each leg is asked
-    eta, *parts, reach = cascade.leave(xi, pts, room, soles, vcom, shares, loads, weight)  # the physics' leave
+    eta, *parts, reach = cascade.leave(xi, (pts, room, soles), vcom, shares, loads, weight)  # the physics' leave
     eta, gamma, *laid = cascade.released(was, iota, eta, kept, sat, told, a, y, com, loads, fr, held, out, dt)
     high, ref, posture, share, hold = cascade.opening(let, q, fr, a, y, out, high, ...)  # the robot's let-go legs' chains
 """
@@ -71,6 +71,10 @@ LEG_JOINTS = np.array(rounds.LEGS)
 #: The directions the robot's support's margin is taken along: its error at most R (1 - cos(pi / DIRECTIONS)), 0.6
 #: mm over the robot's 0.5 m reach.
 DIRECTIONS = 64
+#: A support's rows at every call, the most points that bear the robot at once: its skin's contacts
+#: (`tools.cores.borne.CONTACTS`), its observer's points, its soles' corners. `leave`'s C takes the shape it was
+#: traced on alone: told the points alone, it stayed numpy's for good once one more bore the robot.
+MOST = 64
 
 U = np.stack([libm.cos(np.arange(DIRECTIONS) * 2.0 * np.pi / DIRECTIONS),
                libm.sin(np.arange(DIRECTIONS) * 2.0 * np.pi / DIRECTIONS)], axis=1)
