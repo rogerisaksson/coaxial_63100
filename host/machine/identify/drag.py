@@ -19,11 +19,11 @@ def laid(at, drives, columns):
 
 
 def rates(rows, read, pick, rate):
-    """Each drive's root mean square rate over the window's `rows` (samples, drives, columns) that are `read` (samples,
+    """Each drive's mean rate, whichever way, over the window's `rows` (samples, drives, columns) that are `read` (samples,
     drives), its column by `pick` (`laid`); its `rate` before where the window read none of it."""
     own = blas.einsum('sdp,dp->sd', rows, pick)
     many = blas.einsum('sd,sd->d', read, read)
-    now = (blas.einsum('sd,sd->d', own, own * read) / (many + (many == 0.0))) ** 0.5
+    now = blas.einsum('sd,sd->d', own, read * (2.0 * (own > 0.0) - 1.0)) / (many + (many == 0.0))
     return now + rate * (now == 0.0)
 
 
