@@ -77,11 +77,14 @@
     (latent_targets (mode_lateral_shift -0.08))))
 
 ;; spin in place: the turn's stepping on the robot's stand - no lean into a curve, no cruise -, its
-;; yaw its twist's: on the walking turn a half turn in place crept its 0.45-0.58 m
+;; yaw its twist's: on the walking turn a half turn in place crept its 0.45-0.58 m. The soles land 12 to 13 cm
+;; apart, a person's 21 to 28 as they turn. Told 1 to 2 cm closer, every other one landed at the least they may lie apart,
+;; 10.6 on a turned sole: each pushed the robot on to the same side, its sway aside grew from step to step (0.06 to 0.55
+;; m/s in 5 s) and 4 of 80 stops fell, 8 more ended past 0.6 m off; none of 80 now
 (defbehavior spin_left
   (phase turn (use reverse_gait)
     (duration 60s) (blend_duration 360ms)
-    (latent_targets (mode_axial_compression 0.045) (mode_stance_width 0.14))
+    (latent_targets (mode_axial_compression 0.045) (mode_stance_width 0.5))
     (cpg_config
       (frequency 0.96Hz)
       (amplitude mode_lateral_shift 0.27) (amplitude mode_sagittal_drive 0.04)

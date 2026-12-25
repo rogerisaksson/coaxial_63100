@@ -237,7 +237,7 @@ Six firmware defects, no hardware fault:
 | The robot's errands from every spot of the lodge's floor, four headings | [findings/spots.md](findings/spots.md) |
 | The robot's lie on the floor: the legs' refusal, the fall window let go, the rise | [findings/lie.md](findings/lie.md) |
 | Up off the floor however it lies, over its front | [findings/floor_rise.md](findings/floor_rise.md) |
-| The arms carried as a person's in a walk and a run, the head into a turn | [findings/arms.md](findings/arms.md) |
+| The arms carried as a person's in a walk and a run, the head into a turn, the turn on the spot | [findings/arms.md](findings/arms.md) |
 | Down onto the floor, folded, its head last | [findings/floor_entry.md](findings/floor_entry.md) |
 | What is said midway, kept till it can be done | [findings/kept.md](findings/kept.md) |
 | The robot's lie on the bed: the closed chains' step, the release, the plan through the robot's dynamics, the take's pull | [findings/lie_bed.md](findings/lie_bed.md) |

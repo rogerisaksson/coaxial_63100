@@ -70,3 +70,20 @@ The brake waits, 80 ms at most, till the legs come together from a landing.
 Begun 40 to 85 ms after one, as the trailing leg pushed off, the sway aside grew
 over the next 3 s, 0.3 m/s to 2, and 2 of 120 changeovers fell; none of 120 now,
 none past 0.45 m/s.
+
+## The turn on the spot that ran aside
+
+Turned to its left for 5 s from some starts, the robot swayed farther aside at
+each step, 0.06 m/s to 0.55, and fell however it was stopped: 10 of 15 from one
+start, none of 15 from another 7 ms later, 4 of 80 in all.
+
+- A sole may lie no closer to the other than 10 cm, 10.6 where that one has
+  turned under the robot. The turn told them to land 10 to 13 cm apart, so every
+  other landing was held off at the least and pushed the robot on to the same
+  side.
+- Told wider, they land 12 to 13 cm apart, none held off: of 80 turns none falls
+  and none ends past 0.6 m off, where 8 did; 9 cm off in the mean, where 25. A
+  person's feet are 21 to 28 cm apart as they turn (two takes).
+- Left: the robot turns at 31 deg/s whatever the rate told, a person at 110 to
+  130. The soles land straight ahead and use half of the hips' turn; the pelvis
+  let lag farther behind its way turned 36 to 40 deg/s and ran 0.2 to 1.5 m off.
