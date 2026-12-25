@@ -87,9 +87,10 @@ start, none of 15 from another 7 ms later, 4 of 80 in all.
 - Begun in a sway of 0.05 m/s it ran aside still, 0.69 m in the mean of 24 and
   1.35 at most, its inner sole lifted first ([spots](spots.md)) or not. Every
   other sole landed held off, 10 cm from the other, and the one between landed
-  at its own width again: a push to the same side each step. Told to stay on the
-  spot, a sole lands as far out now as the other was held (0.3 of how far that
-  one stands the other side of the capture point): 0.07 m, 0.08 at most.
+  at its own width again: a push to the same side each step. As the robot turns
+  on the spot, a sole lands as far out now as the other was held (0.3 of how far
+  that one stands the other side of the capture point): 0.07 m, 0.08 at most.
+  With no turn told, a stand's and a stop's steps land as they did.
 - In every gait that rule stood more shoves, 35 falls of 288 where 58, but there
   a step widened the next: a sidestep went 0.2 m for 0.37, a crouched walk fell.
 - Left: the robot turns at 31 deg/s whatever the rate told, a person at 110 to

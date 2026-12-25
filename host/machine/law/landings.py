@@ -20,18 +20,21 @@ from machine.law.poise import HALF_M, TINY, clip
 from machine.law.stride import (ALONG, APART_M, LAND_SHARE, LAT_LEAD_K, LAT_LED_HI_M, LAT_LED_LO_M, LEADS, LED_MIN_M, LEFT, LIMBS,
                                 REACH_M, SEA_ROLL, SIDE_CRUISE_M_S, SIDE_RAMP_M_S, SIDE_SEA_M_S, SIDE_THRESH_M_S, STRIDE_M, UNTOLD, UNTURNED, on_spot)
 
-#: How far its own side of the capture point a sole lands at least with the robot told to stay on the spot, a share of how far
+#: How far its own side of the capture point a sole lands at least as the robot turns on the spot, a share of how far
 #: the other sole stands the other side: that one held off further out by this one's place (APART_M), this one lands as far out.
 #: Else each step pushed the robot on to the same side: turned on the spot from a sway of 0.05 m/s it went 0.7 m aside in 5 s.
 #: On its way the robot's steps widen on it instead, each further out than the last: a crouched walk fell.
 EVENS = gait.table('stride')['evens']
+#: How far the robot's way has turned under a planted sole, rad, for the robot to be turning on the spot: a stand's and a
+#: stop's steps, told no drive either, are not a turn's.
+TURNING_RAD = 0.05
 
 
 def meets(xi, c, flat, cruise, om, turns, wide, *, across=0.0, reach=REACH_M, apart=APART_M, planted=UNTURNED,
           rest=UNTOLD, on=0.0, spot=1.0):
     """Where each sole lands (2, 2: along, across): meeting the robot's capture point `xi`, a step's offset
     short of it along its `cruise` and the sole's own side of it by `wide` (`e^(omega t)` on lost 0.06 m/s a
-    landing; half a step ahead went 0.2 m/s), or, told to stay on the `spot`, as far as the other sole was held off
+    landing; half a step ahead went 0.2 m/s), or, turning on the `spot`, as far as the other sole was held off
     (EVENS). Within `reach` of `c`, and `apart` (or `wide` sidestepping) its own side of the other sole `flat` as
     planted (`planted` rad the robot's way turned since, so an inside sole in a begun turn never lands under its
     centre). Told a point `rest` (`on`, framed as `xi`): where the capture
@@ -93,7 +96,8 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     the lesser of the two, rhythm.modulated's re-asking of the drive every pass of a turn moved the landings through it and the turn's stop fell (1040 turns 9/9 -> 8/9, the
     143 leaf's -> 6/9)."""
     way, told, start = fr[MAP_WAY], fr[MAP_N], blas.mm(fr[MAP_AT], fr[MAP_WAY])
-    cruise, spot = cruise * (np.abs(asked) > TINY), on_spot(asked)
+    cruise = cruise * (np.abs(asked) > TINY)
+    spot = on_spot(asked) * np.minimum(np.abs(fr[PLANTED]).max() / TURNING_RAD, 1.0)
     xz = np.stack([rot[ALONG][[0, 2]], rot[LEFT][[0, 2]]])
     s_now, s_com = blas.mm(y[SOLE].reshape(2, 3)[:, [0, 2]], way) - start, blas.mm(y[COM][[0, 2]], way) - start
     hold = np.where(stood > 0.5, -1.0, a[CELL])

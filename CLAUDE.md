@@ -15,7 +15,7 @@ became: `docs/findings/agent_text.md`.
 
 | State | Does | Ends on |
 | --- | --- | --- |
-| `[STATE 0: INTENT]` | A question, a review or a symptom is READ_ONLY and ends after 2; a command to change code is MUTATE. `git status --short`: uncommitted work of the user's or of another session is never touched. | |
+| `[STATE 0: INTENT]` | A question, a review or a symptom is READ_ONLY and ends after 2; a command to change code is MUTATE. `git status --short`: uncommitted work of the user's or of another session is never touched. `git fetch`: what another session has open on origin is read before anything is planned. | |
 | `[STATE 1: BASELINE]` | Reads and measures. The first turn to a prompt changes no file. | `[STATE 1 GATE: Mapped=[...] Dirty=[...] Baseline=[numbers or N/A]]` |
 | `[STATE 2: PROOF]` | The cause, proven by output in the conversation; the green commit and the diff that holds the fault; each prediction beside its number; the strikes and what they ruled out; the layer that owns the fix. | `[STATE 2 GATE: ...]`. Unproven, or a fixed limit against a chaotic test: halt and ask. |
 | `[STATE 3: MUTATION]` | The proven lines alone, in a worktree. | `[STATE 3 GATE: Mutated=[files] Lines=[count] Attempt=[1 to 5] CumulativeStrikes=[N/5]]` |
