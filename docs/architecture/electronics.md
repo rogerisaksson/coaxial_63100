@@ -23,7 +23,7 @@ power.h, board_console.c's in io.h); board_joint.c's in
 | board_io.c | discrete I/O: AFE_ON and PE15, the termination, the console-mode request; the pins and parts `0x6D` answers from |
 | board_console.c | the ASCII console's bytes out on USART3 |
 | board_angle.c | the A1335 on SPI4 |
-| board_imu.c | the BNO08X on SPI2: bytes only, no meaning |
+| board_imu.c, board_imu_record.c | the BNO08X on SPI2: bytes only, no meaning; what its reports said, kept |
 | board_drive.c | the control law on this hardware, once a PWM period |
 | board_ctrl.c | the board's loop: ctrl_loop's, the angle the A1335's, the guard the IRQ's |
 | board_joint.c | the board as the joint's servo on the holding-register banks: the A1335's angle through the gearbox, the joint law's torque as the drive's q current |

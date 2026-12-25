@@ -34,11 +34,26 @@ static struct
   bool                first_held;
   uint8_t             record[BOOT_RECORD_MAX];
   uint16_t            record_bytes;
-  bool                verified;
-  bool                go;
+  bool                go;                /**< a go heard since the seal */
   uint32_t            run_bytes;         /**< the image RAM holds verified, 0 for none */
   uint32_t            run_crc;
 } s;
+
+/* -- the state ------------------------------------------------------------- */
+
+/* The one way into a state. A go stands only while the node stays sealed: whatever takes the
+   node out of there takes the go back, and nothing jumps into RAM that is being written. */
+static void enter(boot_state_t state)
+{
+  s.state = state;
+  s.go = false;
+}
+
+/* Whether RAM holds, whole, the image offered: the state alone says so. */
+static bool verified(void)
+{
+  return s.state >= BOOT_VERIFIED;
+}
 
 /* -- the wire's shorthand -------------------------------------------------- */
 
@@ -261,7 +276,7 @@ static boot_answer_t h_boot_hold(rd_t *in, wr_t *out)
   {
     if (s.state == BOOT_BLANK)
     {
-      s.state = BOOT_HELD;
+      enter(BOOT_HELD);
     }
     s.session = session;
   }
@@ -304,7 +319,7 @@ static boot_answer_t h_boot_assign(rd_t *in, wr_t *out)
       s.unit = unit;
       s.position = position;
       s.flags = flags;
-      s.state = BOOT_ASSIGNED;
+      enter(BOOT_ASSIGNED);
       wr_took(out, NULL);
     }
     else
@@ -327,9 +342,8 @@ static void offered(uint32_t size, uint32_t crc, uint16_t chunks, bool held)
   (void)memset(s.bitmap, held ? 0xFF : 0x00, sizeof(s.bitmap));
   (void)memset(s.first, 0xFF, sizeof(s.first));
   s.first_held = false;
-  s.verified = held;
   s.record_bytes = 0U;
-  s.state = held ? BOOT_VERIFIED : BOOT_ERASED;
+  enter(held ? BOOT_VERIFIED : BOOT_ERASED);
 }
 
 static boot_answer_t h_boot_erase(rd_t *in, wr_t *out)
@@ -363,6 +377,7 @@ static boot_answer_t h_boot_erase(rd_t *in, wr_t *out)
     }
     else if (!s.port->erase(s.ctx, s.layout.app_base, size))
     {
+      enter(BOOT_ASSIGNED);       /* what RAM holds now is nobody's image */
       s.port->say(s.ctx, "boot: RAM did not erase");
     }
     else
@@ -450,9 +465,13 @@ static boot_answer_t h_boot_verify(rd_t *in, wr_t *out)
   if ((s.state >= BOOT_ERASED) && (s.held == s.chunks))
   {
     crc = image_crc(s.size);
-    s.verified = (crc == s.crc);
-    s.state = s.verified ? BOOT_VERIFIED : s.state;
-    ok = s.verified ? 1U : 0U;
+    ok = (crc == s.crc) ? 1U : 0U;
+    /* The state follows the answer where the two disagree: a no takes back a seal too - that
+       image does not run -, a yes takes nothing back. */
+    if ((ok != 0U) != verified())
+    {
+      enter((ok != 0U) ? BOOT_VERIFIED : BOOT_ERASED);
+    }
   }
   wr_u8(out, ok);
   wr_u32(out, crc);
@@ -487,6 +506,10 @@ static boot_answer_t h_boot_record(rd_t *in, wr_t *out)
     {
       s.record_bytes = (uint16_t)(offset + len);
     }
+    if (s.state == BOOT_SEALED)
+    {
+      enter(BOOT_VERIFIED);       /* a record told after the seal is owed one more */
+    }
     wr_took(out, NULL);
   }
   return BOOT_REPLY;
@@ -514,7 +537,7 @@ static boot_answer_t h_boot_seal(rd_t *in, wr_t *out)
   {
     wr_took(out, "seal takes at most one flags byte");
   }
-  else if (!s.verified)
+  else if (!verified())
   {
     wr_took(out, "the image is not verified - verify first, and it must say ok");
   }
@@ -538,7 +561,7 @@ static boot_answer_t h_boot_seal(rd_t *in, wr_t *out)
     {
       s.run_bytes = s.size;
       s.run_crc = s.crc;
-      s.state = BOOT_SEALED;
+      enter(BOOT_SEALED);
       wr_took(out, NULL);
     }
   }

@@ -100,6 +100,13 @@ seal      per node, [persist]: the record's sector where a word differs, the
 go        broadcast
 ```
 
+What a node is stands in one value, its state (`enter`, `BOOT_VERSION` 3), and
+every op may come in every state: `verify` that says no takes a sealed node
+back to erased, one that says yes takes nothing back; a `record` told after the
+seal is owed one more; a `go` stands only while the node stays sealed, its 20 ms
+included. `tests/boot_states_kit.py` tells every op in every state a node comes
+to: 2 048 states, 24 588 ops.
+
 The bootloader works inside the receive path, so the master waits
 (`coaxial.devices.boot`: ERASE_S, CHUNK_S, VERIFY_S, SEAL_S, PERSIST_S).
 A chunk's frame is 232 B: 20.1 ms on the wire at 115 200, which the host
@@ -319,7 +326,7 @@ collision looks like. Measured on the bench board: a store write erases a
 in 2.463 s), the bound each flash operation waits at most (`FLASH_OP_MS`)
 set between that sector's characterized maximum and the host's persist. The
 bench board's sector 0 holds a `BOOT_VERSION` 1 bootloader until this one is
-flashed over SWD: `state` then tells `boot` 2.
+flashed over SWD: `state` then tells `boot` 3.
 
 The routes on the bench board, when the board is free:
 

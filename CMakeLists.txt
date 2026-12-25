@@ -97,6 +97,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 
     # Board layer: this hardware, behind comms/inc/board.h.
     board/src/board_imu.c
+    board/src/board_imu_record.c
     board/src/board_angle.c
     board/src/board_adc.c
     board/src/board_adc_burst.c
@@ -173,7 +174,7 @@ set(COAXIAL_SOURCES
     wbc/src/wbc_cone.c wbc/src/wbc_shrunk.c wbc/src/wbc_model.c wbc/src/wbc_libm.c
     aero/src/aero.c aero/src/aero_turn.c aero/src/aero_learn.c aero/src/aero_share.c
     board/src/board_adc.c board/src/board_adc_burst.c board/src/board_clock.c board/src/board_selftest.c
-    board/src/board_io.c board/src/board_imu.c board/src/board_angle.c
+    board/src/board_io.c board/src/board_imu.c board/src/board_imu_record.c board/src/board_angle.c
     board/src/board_cal.c board/src/board_flash.c
     board/src/board_pwm.c board/src/board_pwm_dt.c
     board/src/board_sync.c

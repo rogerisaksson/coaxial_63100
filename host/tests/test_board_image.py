@@ -9,7 +9,7 @@ from board_image_kit import BUILD, OTHERS, Scene, built, named, record
 from board_question_kit import (test_a_chain_is_asked_once, test_an_armed_stage_asks_nothing,
                                 test_another_build_is_reported_as_itself, test_green_is_told_and_asked_nothing,
                                 test_later_names_the_host_that_matches)
-from test_boot_core import SEAL_MAGIC, STORE_BASE, run
+from boot_node_kit import SEAL_MAGIC, STORE_BASE, run
 
 from coaxial.comm import protocol
 from coaxial.devices import baselines, boot, images, loads, owning

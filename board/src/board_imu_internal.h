@@ -1,7 +1,8 @@
-/** board_imu_internal.h - The BNO08X's pins, and its link's waits, drains and retries. */
+/** board_imu_internal.h - The BNO08X's pins, its link's waits, drains and retries, and its loop's record. */
 #ifndef BOARD_IMU_INTERNAL_H
 #define BOARD_IMU_INTERNAL_H
 
+#include "board.h"
 #include "board_hw.h"
 
 /* PB12 (SPI2_NSS in the .ioc) as a GPIO: CS stays low across header and cargo. */
@@ -39,5 +40,15 @@
 #define IMU_RST_PIN   GPIO_PIN_10
 #define IMU_BOOT_PORT GPIOD
 #define IMU_BOOT_PIN  GPIO_PIN_11
+
+/** `err` into the loop's record: the count of faults, and the last one kept. */
+void imu_note(board_imu_state_t *rec, uint8_t err);
+
+/** The reports of a cargo on `channel` into the record: the rotation vector, the three-axis ones. */
+void imu_absorb(board_imu_state_t *rec, uint8_t channel, const uint8_t *cargo, uint16_t len);
+
+/** The record of a part that lost its supply: none of its readings stands. A joint told the last ones for the
+    robot's now. */
+void imu_forget(board_imu_state_t *rec);
 
 #endif /* BOARD_IMU_INTERNAL_H */

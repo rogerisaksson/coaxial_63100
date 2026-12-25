@@ -16,10 +16,11 @@ extern "C" {
 #define DEVICE_BOOT          11U
 #define BOOT_UNIT            247U
 
-/** This bootloader's own version, told in `state` and handed to the application: 2 bounds each flash
-    operation by the clock (boot_main.c's FLASH_OP_MS); 1 sends no exception from the blank unit and tells
-    this number; 0 reads as a bootloader from before either. */
-#define BOOT_VERSION         2U
+/** This bootloader's own version, told in `state` and handed to the application: 3 is what its state
+    says - a verify that says no takes a sealed node out of there, one that says yes takes nothing back;
+    2 bounds each flash operation by the clock (boot_main.c's FLASH_OP_MS); 1 sends no exception from the
+    blank unit and tells this number; 0 reads as a bootloader from before either. */
+#define BOOT_VERSION         3U
 
 /** A chunk of image: 224 bytes is seven flash words, and with the frame
     around it 232 bytes on the wire, inside the 253 a PDU allows. */
@@ -199,7 +200,7 @@ void boot_hand_over(boot_hand_t *slot);
 /** What the hardware layer asks after each frame. */
 boot_state_t boot_state(void);
 uint8_t      boot_unit(void);             /**< BOOT_UNIT until assigned */
-bool         boot_wants_go(void);         /**< a go for a sealed node */
+bool         boot_wants_go(void);         /**< a go for a sealed node, sealed still */
 bool         boot_terminates(void);       /**< assign's flag bit 0 */
 
 /** Whether this node sends the reply `frame` of `n` bytes: every frame but an exception from the blank

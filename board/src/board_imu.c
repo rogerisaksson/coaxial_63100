@@ -125,7 +125,17 @@ static void imu_delay_ms(uint32_t ms)
   }
 }
 
-void Board_ImuReset(void)
+/* The part out of a reset: up, and owed again every report asked of it before - its own went with the reset. */
+static void risen(void)
+{
+  s.ready = true;
+  s.feature_pending = (s.features != 0U);
+  s.feature_next = 0U;
+  s.cargoes_at_reset = s.state.cargoes;
+}
+
+/* A reset the board gives the part, waited out. */
+static void restart(void)
 {
   /* Out of the bootloader first: BOOTN is sampled at reset, so it has to be
      high before NRSTN is released, not after. */
@@ -139,6 +149,13 @@ void Board_ImuReset(void)
      have to be caught to be useful, so the wait is the datasheet's number
      rather than an observation. */
   imu_delay_ms(IMU_RESET_WAIT_MS);
+  risen();
+}
+
+void Board_ImuReset(void)
+{
+  s.features = 0U;                 /* the host's own: as from a power-up, nothing asked of the part */
+  restart();
 }
 
 /* SPI2 as the part takes it: bytes, mode 3, under its ceiling. */
@@ -222,7 +239,7 @@ bool Board_ImuInit(void)
 
   if (up)
   {
-    Board_ImuReset();
+    restart();
   }
   return up;
 }
@@ -461,118 +478,15 @@ uint8_t Board_ImuPinCheck(uint8_t pin)
 
 static void note(uint8_t err)
 {
-  s.state.error = err;
-  if (err != BOARD_IMU_ERR_NONE)
-  {
-    s.state.errors++;
-    /* Kept, because `error` is cleared by the next good read and a host
-       polling at 5 Hz never sees a fault at 400 reports a second. */
-    s.state.last_fault = err;
-  }
+  imu_note(&s.state, err);
 }
 
-/* A report's little-endian 16-bit field, two's complement as the part sends it. */
-static int16_t le16(const uint8_t *b)
-{
-  const uint16_t word = (uint16_t)((uint16_t)b[0] | ((uint16_t)b[1] << 8));
-
-  return (int16_t)word;
-}
-
-/** A rotation vector report into the shared record, and the ring. */
-static void take_rotation(uint8_t id, const uint8_t *r)
-{
-  s.state.report_id = id;
-  s.state.status    = r[2];
-  s.state.i    = le16(&r[4]);
-  s.state.j    = le16(&r[6]);
-  s.state.k    = le16(&r[8]);
-  s.state.real = le16(&r[10]);
-  s.state.have = true;
-  s.state.updates++;
-
-  const int16_t logged[4] = { s.state.i, s.state.j, s.state.k, s.state.real };
-  Board_LogPush(BOARD_LOG_SOURCE_IMU, logged, 4U);
-  note(BOARD_IMU_ERR_NONE);
-}
-
-/* The three-axis reports share one shape with each other and with the
-   rotation vector's first three fields: a five-byte header (id, sequence,
-   status, delay) then x, y, z little-endian. */
-static void take_vector(const uint8_t *r, int16_t *out, uint8_t *status)
-{
-  *status = r[2];
-  out[0] = le16(&r[4]);
-  out[1] = le16(&r[6]);
-  out[2] = le16(&r[8]);
-  note(BOARD_IMU_ERR_NONE);
-}
-
-/* A whole report, by its id, into the record: one this board does not keep passes. */
-static void take_report(uint8_t id, const uint8_t *r)
-{
-  if ((id == SH2_ROTATION_VECTOR) || (id == SH2_GAME_ROTATION_VECTOR))
-  {
-    take_rotation(id, r);
-  }
-  else if (id == SH2_REPORT_ACCELEROMETER)
-  {
-    take_vector(r, s.state.accel, &s.state.accel_status);
-    s.state.have_accel = true;
-  }
-  else if (id == SH2_REPORT_GYROSCOPE)
-  {
-    take_vector(r, s.state.gyro, &s.state.gyro_status);
-    s.state.have_gyro = true;
-  }
-  else if (id == SH2_REPORT_MAGNETIC_FIELD)
-  {
-    take_vector(r, s.state.mag, &s.state.mag_status);
-    s.state.have_mag = true;
-  }
-  else
-  {
-    /* Not one of the four. */
-  }
-}
-
-static void absorb(uint8_t channel, const uint8_t *cargo, uint16_t len)
-{
-  uint16_t at = 0U;
-  bool     more = (channel == SHTP_CH_INPUT) || (channel == SHTP_CH_WAKE);
-
-  s.state.cargoes++;
-  while (more && (at < len))
-  {
-    const uint8_t  id = cargo[at];
-    const uint16_t step = (uint16_t)shtp_report_len(id);
-
-    /* A zero byte after the last report is padding, not a report. */
-    if ((step == 0U) && (id == 0U))
-    {
-      more = false;
-    }
-    else if ((step == 0U) || ((at + step) > len))
-    {
-      /* Which id, because "a report id with no length" and "the cargo was
-         cut short" are two different defects and the counter alone cannot
-         tell them apart. */
-      s.state.last_fault_id = id;
-      note(BOARD_IMU_ERR_FRAME);
-      more = false;
-    }
-    else
-    {
-      take_report(id, &cargo[at]);
-      at = (uint16_t)(at + step);
-    }
-  }
-}
-
-/* Where the staged reset has got to. */
+/* Where the staged reset has got to: the bus to configure, the wait after one that failed, NRSTN
+   held low, the part booting. */
 #define IMU_STAGE_BUS   0U
-#define IMU_STAGE_HOLD  1U
-#define IMU_STAGE_WAIT  2U
+#define IMU_STAGE_AGAIN 1U
+#define IMU_STAGE_HOLD  2U
+#define IMU_STAGE_WAIT  3U
 
 /** The last Set Feature asked for, so it can be asked for again. */
 
@@ -634,14 +548,23 @@ static void poll_init(void)
       if (!Board_ImuBusInit())
       {
         note(BOARD_IMU_ERR_INIT);
-        s.stage_at = HAL_GetTick();     /* the next attempt waits a stage */
+        s.stage = IMU_STAGE_AGAIN;
+        s.stage_at = HAL_GetTick();
       }
       else
       {
         HAL_GPIO_WritePin(IMU_BOOT_PORT, IMU_BOOT_PIN, GPIO_PIN_SET);
         HAL_GPIO_WritePin(IMU_RST_PORT, IMU_RST_PIN, GPIO_PIN_RESET);
+        s.ready = false;                /* the part is not up till it has booted: held before, it is reset whole */
         s.stage = IMU_STAGE_HOLD;
         s.stage_at = HAL_GetTick();
+      }
+      break;
+
+    case IMU_STAGE_AGAIN:
+      if ((HAL_GetTick() - s.stage_at) >= IMU_RESET_WAIT_MS)
+      {
+        s.stage = IMU_STAGE_BUS;
       }
       break;
 
@@ -660,12 +583,7 @@ static void poll_init(void)
         s.stage = IMU_STAGE_BUS;
         s.state.loop = BOARD_IMU_LOOP_RUN;
         note(BOARD_IMU_ERR_NONE);
-
-        /* Ask again for whatever was asked for before the reset - but not
-           here. */
-        s.feature_pending = (s.features != 0U);
-        s.feature_next = 0U;
-        s.cargoes_at_reset = s.state.cargoes;
+        risen();
       }
       break;
   }
@@ -677,7 +595,7 @@ static void power_lost(void)
   if (s.state.loop != BOARD_IMU_LOOP_OFF)
   {
     s.state.loop = BOARD_IMU_LOOP_OFF;
-    s.state.have = false;
+    imu_forget(&s.state);
     s.ready = false;
     s.stage = IMU_STAGE_BUS;
     note(BOARD_IMU_ERR_POWER);
@@ -696,8 +614,10 @@ static bool reapply_due(void)
 /** One per turn. */
 static void reapply_one(void)
 {
-  if (Board_ImuSetFeature(s.feature_id_of[s.feature_next],
-                          s.feature_us_of[s.feature_next]))
+  const uint8_t slot = s.feature_next;
+
+  /* Not woken for it, the part is reset within the write (`woken_by_retry`): all before this one are owed again. */
+  if (Board_ImuSetFeature(s.feature_id_of[slot], s.feature_us_of[slot]) && (s.feature_next == slot))
   {
     s.feature_next++;
     s.feature_pending = (s.feature_next < s.features);
@@ -717,7 +637,7 @@ static void read_cargo(uint8_t *cargo, uint16_t cap)
   else if (len > 0U)
   {
     s.last_cargo_ms = HAL_GetTick();
-    absorb(channel, cargo, len);
+    imu_absorb(&s.state, channel, cargo, len);
   }
   else
   {
@@ -849,7 +769,7 @@ static bool woken_by_retry(void)
   if (!woken)
   {
     wake(false);
-    Board_ImuReset();
+    restart();
     (void)Board_ImuDrain(IMU_RESET_DRAIN);
     wake(true);
     woken = wait_intn(IMU_WAKE_WAIT_MS);

@@ -7,7 +7,7 @@ import tempfile
 import zlib
 
 from test_boot_client import Bench
-from test_boot_core import CHUNK, image
+from boot_node_kit import CHUNK, image
 
 from coaxial import Coaxial63100
 from coaxial.comm import protocol

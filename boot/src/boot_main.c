@@ -440,7 +440,7 @@ static void rtu_poll(uint32_t i)
 }
 
 /** What the core decided this pass: the unit both segments answer to, the
-    termination, and whether a go was taken. */
+    termination, and whether a go stands. */
 static void follow_core(void)
 {
   const uint8_t unit = boot_unit();
@@ -450,9 +450,9 @@ static void follow_core(void)
     s.rtu[i].unit_id = unit;
   }
   pin_set(s.board->term_port, s.board->term_pin, boot_terminates());
-  if (boot_wants_go() && !s.going)
+  if (boot_wants_go() != s.going)
   {
-    s.going = true;
+    s.going = !s.going;          /* a go taken back within its settling jumps nowhere */
     s.go_at = ticks();
   }
 }

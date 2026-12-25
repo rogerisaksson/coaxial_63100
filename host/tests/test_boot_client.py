@@ -6,7 +6,7 @@ import sys
 import time
 import zlib
 
-from test_boot_core import (CHUNK, CHUNK_OP, HAND, SEAL_MAGIC, SEALED, SESSION, STATE, STAY, STORE_BASE, TYPE,
+from boot_node_kit import (CHUNK, CHUNK_OP, HAND, SEAL_MAGIC, SEALED, SESSION, STATE, STAY, STORE_BASE, TYPE,
                             UID, UNIT_BLANK, image, run)
 
 #: Where the handover slot keeps the bootloader's version (boot_hand_t.boot), and the word that says a

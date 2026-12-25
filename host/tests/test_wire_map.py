@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from board_image_kit import UNIT, Desk, Scene, built, named
-from test_boot_core import CHUNK, image, run
+from boot_node_kit import CHUNK, image, run
 
 from coaxial.comm import protocol
 from coaxial.devices import baselines, boot, images, owning
