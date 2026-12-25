@@ -54,8 +54,9 @@ _TURN_GAZE_M = 1.5
 
 
 def _ready_here(g, sc, hit, at):
-    """Whether `hit` within a stride is already behind the robot's heels on a dockable face so the stunt can run in
-    place."""
+    """Whether `hit` within a stride is already behind the robot's heels on a face it docks at first (`furniture.first`) so
+    the stunt can run in place: with the bed's long side at its heels the robot sat down there, lay across the bed, and
+    slid off its edge as it rose, 45 of 47; it goes round to the bed's end."""
     from machine.law import se2, stride
     from machine.senses import edge
     from machine.way import furniture
@@ -68,7 +69,8 @@ def _ready_here(g, sc, hit, at):
     if sf is None or not (0.0 <= sf[1] <= stride.STRIDE_M and abs(sf[2]) <= 0.5 * sf[5] and abs(sf[3]) < _READY_YAW_RAD):
         return False
     yaw = edge.yaw(g['sense'])
-    return not hit[5] or any(abs(se2.wrap_angle(fh + _FACES.get(sc, 0.0) - yaw)) < _READY_YAW_RAD for fh in hit[5])
+    return not hit[5] or any(abs(se2.wrap_angle(fh + _FACES.get(sc, 0.0) - yaw)) < _READY_YAW_RAD
+                             and furniture.first(sc, hit[6], (), fh) == 0 for fh in hit[5])
 
 
 def within(sc, hit, g=None, at=None):

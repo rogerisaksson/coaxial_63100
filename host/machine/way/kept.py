@@ -76,7 +76,7 @@ def keeps(g, gym, command):
     if rising:
         return _while_rising(g, gym, verb, command)
     if not rest:
-        return verb == 'lie_floor' and _to_the_floor(g, gym, command)
+        return _to_the_floor(g, gym, command) if verb == 'lie_floor' else _steps_clear(g, verb, command)
     if verb == 'stand':
         verb = se2.RISE_OF[rest]
         command = {'say': verb}
@@ -87,6 +87,22 @@ def keeps(g, gym, command):
         return False
     there = verb == 'hop' or RESTS.get(verb) == rest
     g['_errand'] = None if there else dict(words.looking(g, verb, command.get('at')), phase='down', said=command)
+    return True
+
+
+def _steps_clear(g, verb, command):
+    """Told to go to a thing as it stands close by another, the robot steps clear of that first, as off a thing risen from
+    (`leave`), and is told again there (`_cleared`): turned where it stood, its heels at the bed's side, its foot struck the
+    bed and it fell in 3 of 24. A thing at hand (`words.within`) it is on already."""
+    from machine.law import poise
+    from machine.process import sprung
+    from machine.way import cocoon, dock, leave, words
+    if g.pop('_cleared', None) is command or verb not in dock.docks() or sprung.doing(g) not in ('stand', 'rest'):
+        return False
+    hit = words.seen_for(g, verb, command.get('at'))
+    if (hit is not None and not words.within(verb, hit, g, command.get('at'))) or cocoon.out(g, leave.ahead(g)) <= poise.MARGIN_M:
+        return False
+    g['_cleared'], g['_errand'] = command, dict(leave.laid(g), said=command, phase='risen')
     return True
 
 

@@ -23,3 +23,17 @@ turns to where the floor it takes is free
 
 Told to stand as it braked, the robot braked for good: the stand its brake leads
 into was let go with the keys' twist, and is kept now.
+
+## Beside a thing as it is told
+
+An errand goes to the bed's end, where the robot lies along it. A short cut
+skipped the errand where the bed stood at the robot's heels already, whichever
+side it was: at the long side it sat down there, lay across the bed and slid off
+the edge as it rose, 45 of 47, its rise waiting for good, its pelvis 0.30 m up.
+The short cut asks for a side it docks at first now (`furniture.first`), else
+the errand goes round.
+
+Set off from there it turned where it stood, its heels at the bed, struck it
+with a foot and fell, 3 of 24. Close by any thing the robot steps clear first,
+as off a thing it has risen from (`kept._steps_clear`): 46 of 46 went round, lay
+along the bed and rose, none fell. From 24 places about the lodge, 24.
