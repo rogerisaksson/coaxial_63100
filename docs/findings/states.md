@@ -1,0 +1,72 @@
+# Findings: state kept in more than one place
+
+A state machine nobody wrote down is a few flags that are read together. Each is
+set on its own, so they can disagree, and then the machine is in a state nobody
+thought of. This page lists the ones found in the robot, its errands and its
+boards, what each did wrong, and what holds it now.
+
+## How they were looked for
+
+- **By reading**: every name given constant values in some places and compared
+  with them in others. One that is set and never tested, or tested and never
+  set, was read first.
+- **By random words**: the robot told a word at random every few seconds, 100
+  minutes of it: any fall or fault, any flag left over once it stood still.
+- **By walking them whole**: every word told in every state a machine comes to,
+  where its states can be counted. The bootloader has 2 048.
+- **By proof**: a move's table is refused before it is played, if a phase of it
+  may never end or may find none after it (onward.md).
+
+## What was found
+
+| Machine | State kept in | What it did wrong |
+|---|---|---|
+| A move of the robot's: bed, chair, floor | seven fields and nine numbers a phase | sat up with its feet past the bed's edge and slid off, 45 of 47; turned over anew where it lay on its side, 8 tries in 40 s (onward.md) |
+| An errand of the robot's | a row's word, which could forget to stop it | trod against the loft for good (spots.md) |
+| The robot's brake | four fields | laid down anew as it slowed from a run to a walk, it set out on the spot by itself |
+| The robot's steering | the pelvis ended a turn, the heading told it began one | told an arc and a spin by turns each pass; 0.1 s of it felled the robot by its bed |
+| The robot's way | begun in a thing's margin, any line counted as free | walked over the bed's corner; 2.56 m through a bed in the test |
+| The robot's tread | on until its point was reached | told to stop, it trod on |
+| The robot fallen | any touch but its soles | fallen as its hand brushed the stairs, standing |
+| The robot settled | a reading kept over a reset | settled before it had stood |
+| The bootloader | a state and a flag, `verified` | six ways, below |
+| The board's motion sensor | `ready` once its bus was up, its reset still on | held within 0.1 s of its supply it stayed silent for good, and told its last values as the robot's now |
+
+The bootloader's six, each found by the walk with the ops that lead there:
+
+| Told | the node |
+|---|---|
+| a `verify` that says no, sealed | stayed sealed: `go` ran an image that had just failed |
+| the same, verified | stood verified and refused the seal |
+| a `verify` that says yes, sealed | was taken back, and refused `go` |
+| a `record` after the seal | stood sealed over a record its flash had not |
+| `assign` after the seal | took a seal with no image offered |
+| `erase` within 20 ms of `go` | jumped into the memory it was clearing |
+
+## What they have in common
+
+Every one was two values for one thing. The way out was the same each time:
+
+1. One value holds the state, and one function changes it (`enter`, `Brake`,
+   `phases.entered`).
+2. What follows from the state is worked out, never kept (`verified()`).
+3. A phase says what has to be true for it to begin. Nothing says what comes
+   next.
+4. What a state owns goes with it: a `go` with the seal, a sensor's values with
+   its supply.
+5. Each phase has a longest time and a way out at the end of it.
+
+## What holds it
+
+| | |
+|---|---|
+| Moves | `defmove.checked` as a table is laid; `tests/onward_kit.py` |
+| Errands | `tests/phases_kit.py`: each phase a body, a time and an end |
+| Brake | `tests/braking_kit.py` |
+| Steering, ways | `tests/way_begun_kit.py`: 22 464 turns ended, 288 ways begun by a bed |
+| Falls | `machine.world.referee` |
+| Bootloader | `tests/boot_states_kit.py`: 2 048 states, 24 588 ops |
+| Motion sensor | `tests/native_imu_kit.py`: held at seven points of its restart |
+
+Read and found sound: the drive's modes, the thermal identification, the
+recorder's tasks, the torque-off chain, the angle sensor's loop.

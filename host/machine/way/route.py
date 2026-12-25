@@ -228,8 +228,11 @@ def _graded(v_c: float, ux: float, uz: float, slope) -> float:
                - _ISO_GAIN * (gx_s * gx_s + gz_s * gz_s))
 
 
-def line_cost(cost, cells, pad, a, b, allow_lead, allow_end):
-    """(integrated cost, interior-padded) along `line(a, b)`, `(inf, False)` where `cells` bar the leg."""
+def line_cost(cost, cells, pad, a, b, lead, allow_end):
+    """(integrated cost, interior-padded) along `line(a, b)`, `(inf, False)` where `cells` bar the leg: any of them past a
+    free one, and before the first no further than `lead` m on - the way out of what the robot stands too near to (`way`).
+    With no end to that, a line begun beside a bed and through it was free, and the cheapest: told to bed the robot walked
+    over the bed's corner and fell."""
     nx, nz = cells.shape
     pts = line(a, b)
     n_pts = len(pts)
@@ -237,13 +240,13 @@ def line_cost(cost, cells, pad, a, b, allow_lead, allow_end):
     hi_chk, hi_pad = (n_pts - 1, max(2, n_pts - 4)) if allow_end else (n_pts, max(2, n_pts - 2))
     grad = _slopes_of(cost)
     seg_len, ux, uz = _leg(a, b)
-    vals = []
+    ds, vals = seg_len / max(n_pts - 1, 1), []
     for k, (x, z) in enumerate(pts):
         ci = int(math.floor((x - voxels.X_M[0]) / voxels.CELL_M))
         cj = int(math.floor((z - voxels.Z_M[0]) / voxels.CELL_M))
         free = 0 <= ci < nx and 0 <= cj < nz and not cells[ci, cj]
         if k < hi_chk:
-            if not free and (seen_free or not allow_lead):
+            if not free and (seen_free or k * ds >= lead):
                 return math.inf, False
             seen_free |= free
         if 2 <= k < hi_pad and not (free and pad[ci, cj]):
@@ -252,14 +255,13 @@ def line_cost(cost, cells, pad, a, b, allow_lead, allow_end):
         if free and grad is not None:
             v_c = _graded(v_c, ux, uz, grad[ci, cj])
         vals.append(v_c)
-    ds = seg_len / max(n_pts - 1, 1)
     return ds * (sum(vals) - 0.5 * (vals[0] + vals[-1])), ok_pad
 
 
-def _racing_cost(cost, cells, pad, a, b, allow_lead, allow_end):
+def _racing_cost(cost, cells, pad, a, b, lead, allow_end):
     """`(raw_cost, race_cost, ok_pad)` along `line(a, b)`: `race_cost` strips static proximity/thalweg shaping on
     interior-padded (`ok_pad`) chords while keeping full geometric length and true hazard surcharges."""
-    lc, ok_pad = line_cost(cost, cells, pad, a, b, allow_lead, allow_end)
+    lc, ok_pad = line_cost(cost, cells, pad, a, b, lead, allow_end)
     if math.isinf(lc) or not ok_pad:
         return lc, lc, ok_pad
     seg_len, ux, uz = _leg(a, b)
@@ -280,17 +282,17 @@ def _racing_cost(cost, cells, pad, a, b, allow_lead, allow_end):
     return lc, ds * (sum(excess) - 0.5 * (excess[0] + excess[-1])), True
 
 
-def _pulled(pts, k, cost, cells, pad, dx: float, dz: float):
+def _pulled(pts, k, cost, cells, pad, dx: float, dz: float, *, lead: float):
     """Vertex `k` of `pts` moved by (`dx`, `dz`), or by half or a quarter of it: the first that costs the robot less to walk
     by and keeps the padding its legs have; where it stands, where none does."""
-    m = len(pts) - 1
-    raw_in0, rc_in0, p_in0 = _racing_cost(cost, cells, pad, pts[k - 1], pts[k], k == 1, False)
-    raw_out0, rc_out0, p_out0 = _racing_cost(cost, cells, pad, pts[k], pts[k + 1], False, k + 1 == m)
+    m, lead = len(pts) - 1, lead * float(k == 1)
+    raw_in0, rc_in0, p_in0 = _racing_cost(cost, cells, pad, pts[k - 1], pts[k], lead, False)
+    raw_out0, rc_out0, p_out0 = _racing_cost(cost, cells, pad, pts[k], pts[k + 1], 0.0, k + 1 == m)
     best_rc = (rc_in0 + rc_out0) if (p_in0 and p_out0) else (raw_in0 + raw_out0)
     for scale in (1.0, 0.5, 0.25):
         cand = (pts[k][0] + scale * dx, pts[k][1] + scale * dz)
-        raw_in1, rc_in1, p_in1 = _racing_cost(cost, cells, pad, pts[k - 1], cand, k == 1, False)
-        raw_out1, rc_out1, p_out1 = _racing_cost(cost, cells, pad, cand, pts[k + 1], False, k + 1 == m)
+        raw_in1, rc_in1, p_in1 = _racing_cost(cost, cells, pad, pts[k - 1], cand, lead, False)
+        raw_out1, rc_out1, p_out1 = _racing_cost(cost, cells, pad, cand, pts[k + 1], 0.0, k + 1 == m)
         if math.isinf(raw_in1 + raw_out1) or (p_in0 and not p_in1) or (p_out0 and not p_out1):
             continue
         cand_rc = (rc_in1 + rc_out1) if (p_in0 and p_out0) else (raw_in1 + raw_out1)
@@ -299,7 +301,7 @@ def _pulled(pts, k, cost, cells, pad, dx: float, dz: float):
     return pts[k]
 
 
-def _relaxed(poly, cost, cells, pad):
+def _relaxed(poly, cost, cells, pad, lead):
     """Pull intermediate vertices onto the taut padded racing line (minimum length and curvature apex)."""
     m = len(poly) - 1
     if m < 2:
@@ -319,16 +321,16 @@ def _relaxed(poly, cost, cells, pad):
                 dx, dz = dx * (cap / dn), dz * (cap / dn)
             if dn <= 1e-9:
                 continue
-            pts[k] = _pulled(pts, k, cost, cells, pad, dx, dz)
+            pts[k] = _pulled(pts, k, cost, cells, pad, dx, dz, lead=lead)
     return pts[1:]
 
 
-def _summed(pts, path, cost, cells, pad):
+def _summed(pts, path, cost, cells, pad, lead):
     """(the cost, its racing cost) of `path`'s cells walked to each of their points `pts` from the first; a leg the line
     between two finds barred costs its two cells' mean."""
     n_last, cum, rcum = len(pts) - 1, [0.0], [0.0]
     for k in range(n_last):
-        seg, rseg, _ = _racing_cost(cost, cells, pad, pts[k], pts[k + 1], k == 0, k + 1 == n_last)
+        seg, rseg, _ = _racing_cost(cost, cells, pad, pts[k], pts[k + 1], lead * float(k == 0), k + 1 == n_last)
         if math.isinf(seg):
             ca = float(cost[path[k]]) if not cells[path[k]] else 1.0
             cb = float(cost[path[k + 1]]) if not cells[path[k + 1]] else 1.0
@@ -341,7 +343,7 @@ def _summed(pts, path, cost, cells, pad):
     return cum, rcum
 
 
-def _cut(i, pts, sums, unpad, cost, cells, pad):
+def _cut(i, pts, sums, unpad, cost, cells, pad, *, lead):
     """The farthest of `pts` the robot goes straight to from point `i`: no dearer than the path it cuts (`_summed`'s
     `sums`) and as padded, `unpad` its cells' count without a pad; the next where none is."""
     n_last, (cum, rcum) = len(pts) - 1, sums
@@ -350,7 +352,7 @@ def _cut(i, pts, sums, unpad, cost, cells, pad):
         rbudget = rcum[j] - rcum[i] + 0.5 * voxels.CELL_M
         if math.dist(pts[i], pts[j]) > budget + 2.0 * voxels.CELL_M * float(i == 0 or j == n_last):
             continue
-        lc, rlc, ok_pad = _racing_cost(cost, cells, pad, pts[i], pts[j], i == 0, j == n_last)
+        lc, rlc, ok_pad = _racing_cost(cost, cells, pad, pts[i], pts[j], lead * float(i == 0), j == n_last)
         if math.isinf(lc):
             continue
         lo_p, hi_p = max(i + 1, 2), max(max(i + 1, 2), min(j, n_last - 2))
@@ -362,13 +364,13 @@ def _cut(i, pts, sums, unpad, cost, cells, pad):
     return i + 1
 
 
-def _unstubbed(idx, pts, unpad, cost, cells, pad):
+def _unstubbed(idx, pts, unpad, cost, cells, pad, *, lead):
     """The corners `idx` of `pts` without those left a stop and a stride before the end, where the robot goes straight to the
     end from the corner before each."""
     n_last = len(pts) - 1
     while len(idx) >= 3 and math.dist(pts[idx[-2]], pts[idx[-1]]) < se2.STOP_M + stride.STRIDE_M:
         i0 = idx[-3]
-        lc, ok_pad = line_cost(cost, cells, pad, pts[i0], pts[n_last], i0 == 0, True)
+        lc, ok_pad = line_cost(cost, cells, pad, pts[i0], pts[n_last], lead * float(i0 == 0), True)
         lo_p, hi_p = max(i0 + 1, 2), max(max(i0 + 1, 2), n_last - 2)
         if not math.isinf(lc) and (ok_pad or unpad[hi_p] - unpad[lo_p] > 0):
             idx.pop(-2)
@@ -380,33 +382,35 @@ def _unstubbed(idx, pts, unpad, cost, cells, pad):
 def way(at, to, cost):
     """[(x, z)] the robot's corners from `at` (x, z) to `to` through `cost`'s free cells (`costs`), shortcut
     continuously across any unbarred line whose Riemannian cost integral is no dearer than the 8-way path it cuts
-    while keeping its one-cell clearance cushion, `to` last; [`to`] where no way is found or either end is off map."""
+    while keeping its one-cell clearance cushion, `to` last; [`to`] where no way is found or either end is off map. Begun
+    too near a thing to stand there, it is let out no further than to the nearest free cell and one more."""
     np = sight.numpy_once()
     start, goal = cell(*at), cell(*to)
     end = (float(to[0]), float(to[1]))
     if not all(0 <= c[0] < cost.shape[0] and 0 <= c[1] < cost.shape[1] for c in (start, goal)):
         return [end]
     cells = np.isinf(cost)
-    start = start if not cells[start] else grids.nearest_free(cells, start)
+    here = (float(at[0]), float(at[1]))
+    out = start if not cells[start] else grids.nearest_free(cells, start)
+    lead = 0.0 if out == start else math.dist(here, centre(int(out[0]), int(out[1]))) + voxels.CELL_M
     goal = goal if not cells[goal] else grids.nearest_free(cells, goal)
-    path = grids.astar(cost, start, goal)
+    path = grids.astar(cost, out, goal)
     if not path:
         return [end]
-    here = (float(at[0]), float(at[1]))
     pts = [here] + [centre(int(i), int(j)) for i, j in path[1:-1]] + [end]
     n_last = len(pts) - 1
     if n_last <= 1:
         return [end]
     pad = padded(cells)
-    sums = _summed(pts, path, cost, cells, pad)
+    sums = _summed(pts, path, cost, cells, pad, lead)
     unpad = [0]
     for ci, cj in path:
         unpad.append(unpad[-1] + int(not pad[ci, cj]))
     idx = [0]
     while idx[-1] < n_last:
-        idx.append(_cut(idx[-1], pts, sums, unpad, cost, cells, pad))
-    idx = _unstubbed(idx, pts, unpad, cost, cells, pad)
-    return _relaxed([pts[0]] + [pts[k] for k in idx[1:]], cost, cells, pad)
+        idx.append(_cut(idx[-1], pts, sums, unpad, cost, cells, pad, lead=lead))
+    idx = _unstubbed(idx, pts, unpad, cost, cells, pad, lead=lead)
+    return _relaxed([pts[0]] + [pts[k] for k in idx[1:]], cost, cells, pad, lead)
 
 
 def barred(cells, pts):

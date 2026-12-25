@@ -238,6 +238,7 @@ Six firmware defects, no hardware fault:
 | The robot's lie on the floor: the legs' refusal, the fall window let go, the rise | [findings/lie.md](findings/lie.md) |
 | Up off the floor however it lies, over its front | [findings/floor_rise.md](findings/floor_rise.md) |
 | How a move goes on: the phase that takes the robot as it is, a table proved before it is played | [findings/onward.md](findings/onward.md) |
+| State kept in more than one place: the robot's, its errands' and its boards' state machines, what each did wrong and what holds it | [findings/states.md](findings/states.md) |
 | The arms carried as a person's in a walk and a run, the head into a turn, the turn on the spot | [findings/arms.md](findings/arms.md) |
 | Down onto the floor, folded, its head last | [findings/floor_entry.md](findings/floor_entry.md) |
 | What is said midway, kept till it can be done | [findings/kept.md](findings/kept.md) |

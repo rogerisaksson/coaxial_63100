@@ -7,6 +7,8 @@ import sys
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from machine import sown
+from way_begun_kit import (test_a_turn_ended_is_not_begun_again, test_a_way_begun_beside_a_bed_goes_round_it,
+                           test_the_planner_and_errand_rows_do_not_toggle)
 
 
 def test_the_wayfinder_gauges_the_robots_way(report):
@@ -243,123 +245,9 @@ def test_the_robots_gaps_as_numpys_einsums(report):
                  '%(apart)d apart' % tally)
 
 
-def test_the_planner_and_errand_rows_do_not_toggle(report):
-    """`route.planned` within `passed` next to grown cells returns empty stops instead of detouring out and back;
-    and `errand.step_errand` in `'settle'` and `'done'` reads the robot's position `s_perp` within `lat_tol`, not its
-    standing sway's velocity, waiting for `still` before re-settling from `'done'`; `'place'` holds till its soles
-    stand about the point told it."""
-    import numpy as np
-    from machine.law import latent
-    from machine.process import worker
-    from machine.way import errand, route
-    cost = np.ones(route.grid()[1])
-    ic, jc = route.cell(0.0, 0.0)
-    cost[ic - 1:ic + 5, jc - 2:jc + 3] = np.inf
-    stops, curve, _ = route.planned((-0.30, 0.0), 0.0, True, (0.0, 0.0), cost, passed=0.45)
-    report.check('route.planned within passed of a dock inside grown cells returns [] without detour loop',
-                 stops == [] and len(curve) == 0, stops)
-    s = worker.session()
-    g = s['g']
-    for _ in range(300):
-        worker.stepped(s)
-    worker.apply(s, {'say': 'sit_chair'})
-    while (g.get('_errand') or {}).get('phase') in ('look', 'plan') and g['t'] < 1.0:
-        worker.stepped(s)
-    er = g['_errand']
-    er.update(phase='settle', way=[], curve=(), x_dock=float(g['est']['pos'][0]) - 0.17 * er['nx'],
-              z_dock=float(g['est']['pos'][2]) - 0.17 * er['nz'], d_stage=0.70, lat_tol=0.06,
-              hdd=float(g['heading']))
-    g['st'][latent.NOW][latent.GAIN] = 0.05
-    g['est']['vel'][0], g['est']['vel'][2] = 0.25 * er['tx'], 0.25 * er['tz']
-    errand.step_errand(g, s['gym'], worker.heard, lambda *_a: None)
-    kept_settle = er['phase']
-    er.update(phase='settle', through=True, x_dock=float(g['est']['pos'][0]) - 1.20 * er['nx'],
-              z_dock=float(g['est']['pos'][2]) - 1.20 * er['nz'])
-    errand.step_errand(g, s['gym'], worker.heard, lambda *_a: None)
-    kept_out = er['phase']
-    was_loads = g['loads']
-    g['st'][latent.NOW][latent.GAIN], g['loads'] = 0.0, (240.0, 70.0)
-    er.pop('alike_at', None)
-    er.pop('split_was', None)
-    errand.step_errand(g, s['gym'], worker.heard, lambda *_a: None)
-    kept_uneven = er['phase']
-    g['st'][latent.NOW][latent.GAIN], g['loads'] = 0.05, was_loads
-    er.update(phase='done', through=False, x_dock=float(g['est']['pos'][0]) - 0.17 * er['nx'],
-              z_dock=float(g['est']['pos'][2]) - 0.17 * er['nz'])
-    errand.step_errand(g, s['gym'], worker.heard, lambda *_a: None)
-    kept_done = g.get('_errand') is not None and er['phase']
-    report.check('settle, out and done ignore sway lead s_perp_side within lat_tol and wait for still and even',
-                 kept_settle == 'settle' and kept_out == 'settle' and kept_uneven == 'settle' and kept_done == 'done',
-                 (kept_settle, kept_out, kept_uneven, kept_done))
-    from machine.senses import edge
-    from machine.way import steer
-    told_tw = []
-    g['asked'], g['has_heading'], g['st'][latent.NOW][latent.GAIN] = None, 1.0, 1.0
-    g['heading'] = float(edge.yaw(g['sense'])) + 0.38
-    steer.steer(g, s['gym'], lambda _g, _gym, cmd: told_tw.append(cmd['twist']), 0.38, 1.0, 0.8, 0.38)
-    d = g['world'].data
-    was_q0, was_q2, was_hd = float(d.qpos[0]), float(d.qpos[2]), g['heading']
-    er.update(phase='door', through=True, hdd=0.0, nx=0.0, nz=-1.0, tx=-1.0, tz=0.0, d_stage=1.2,
-              x_dock=0.74, z_dock=3.48, way=[(0.74, 4.68)], curve=())
-    d.qpos[0], d.qpos[2], g['heading'] = 0.50, 2.60, 0.0
-    errand.step_errand(g, s['gym'], lambda *_a: None, lambda *_a: None)
-    in_hd = float(g['target_heading'])
-    d.qpos[0], d.qpos[2], g['heading'] = 0.92, 3.80, 0.0
-    errand.step_errand(g, s['gym'], lambda *_a: None, lambda *_a: None)
-    out_hd = float(g['target_heading'])
-    d.qpos[0], d.qpos[2], g['heading'] = was_q0, was_q2, was_hd
-    report.check('steer measures CONE from held walking heading, and door aims in before threshold and holds hdd past',
-                 told_tw == [(0.8, 0.0, 0.0)] and in_hd > 0.10 and abs(out_hd) < 1e-6, (told_tw, in_hd, out_hd))
-    from machine.way import furniture
-    q, est, soles = furniture.where(g), g['est']['pos'], g['s']['feet']
-    mid = [float(q[i]) + sum(float(f['sole'][i]) - float(est[i]) for f in soles) / len(soles) for i in (0, 2)]
-    er.update(phase='place', lat_tol=0.06, along=0.0, within=0.0,
-              x_dock=mid[0] + 0.12 * er['tx'], z_dock=mid[1] + 0.12 * er['tz'])
-    errand.step_errand(g, s['gym'], worker.heard, lambda *_a: None)
-    off_rest = er['phase']
-    er.update(phase='place', x_dock=mid[0], z_dock=mid[1])
-    errand.step_errand(g, s['gym'], worker.heard, lambda *_a: None)
-    curve, _last = route.rounded(np.ones(route.grid()[1], bool), [(0.0, 0.0), (0.0, 1.5), (1.5, 1.5)])
-    speeds = np.asarray(curve)[:, 3]
-    report.check('place holds 0.12 m off the point told it and is done as its soles stand about it, and rounded '
-                 'corner pace stays above spin threshold',
-                 off_rest == 'place' and er['phase'] == 'done' and float(speeds.min()) >= route.CORNER_SPEED > route.SLOWEST,
-                 (off_rest, er['phase'], float(speeds.min())))
-    from machine.texts import maneuver
-    from machine.way import dock, furniture, words
-    from machine.world import room
-    ident = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-    boxes = [('stool', (0.0, 0.35, -0.30), (0.25, 0.05, 0.20), ident, 97),
-             ('chair', (3.5, 0.40, 0.0), (0.25, 0.05, 0.20), ident, 8),
-             ('wall', (3.8, 0.80, 0.0), (0.05, 0.80, 0.30), ident, 9)]
-    held_edge = furniture.nearest(g, 'sit_chair', (0.0, -0.10), things=boxes, thing=97)
-    report.check('nearest with a held slot keeps the docked stool over a distant backed chair',
-                 held_edge[4] == 97 and held_edge[0] < 0.5, (held_edge[4], round(held_edge[0], 3)))
-    eye = np.eye(3)
-    g['eyes'], g['inekf']['p'][:] = 1, (room.CHAIR_LOW_AT[0] + 0.35, 0.85, room.CHAIR_LOW_AT[1])
-    g['things'] = [('seat', np.array([room.CHAIR_LOW_AT[0], 0.18, room.CHAIR_LOW_AT[1]]), np.array([0.22, 0.18, 0.22]), eye, 3, 1.0),
-                   ('chair', np.array([room.CHAIR_AT[0], 0.22, room.CHAIR_AT[1]]), np.array([0.22, 0.22, 0.22]), eye, 9, 1.0),
-                   ('prop', np.array([room.CHAIR_AT[0] + 0.20, 0.62, room.CHAIR_AT[1]]), np.array([0.03, 0.20, 0.22]), eye, 10, 1.0)]
-    stale = {'kind': 'sit_chair', 'through': False, 'thing': 3, 'nx': 1.0, 'nz': 0.0, 'tx': 0.0, 'tz': -1.0,
-             'x_dock': -2.34, 'z_dock': room.CHAIR_LOW_AT[1]}
-    words.refreshed(g, stale)
-    by = {e[0]: e for e in s['gym']}
-    maneuver.said(g, by['sit_chair'], room.CHAIR_LOW_AT, thing=3)
-    risen = maneuver.said(g, by['rise_chair'])
-    report.check('arrival refreshes stale sight dock to live slot and rise keeps sat_thing across room',
-                 abs(stale['x_dock'] - (room.CHAIR_LOW_AT[0] + 0.22)) < 1e-6 and risen[0] == 'rise_chair',
-                 (stale['x_dock'], risen[0]))
-    tall = [('platform', np.array([stale['x_dock'], 0.365, stale['z_dock']]), np.array([0.4, 0.365, 0.4]), eye, 17, 1.0)]
-    guarded = dict(stale, top=0.36)
-    g['things'] = tall
-    words.refreshed(g, guarded)
-    report.check('over-popliteal seat keeps base heel standoff and refresh ignores taller platforms',
-                 dock.standoff('sit_chair', 0.47) == dock.standoff('sit_chair', 0.39) == maneuver.standoff('sit_chair')
-                 and guarded['top'] == 0.36, (round(dock.standoff('sit_chair', 0.47), 3), guarded['top']))
-
-
 ROSTER = (test_the_wayfinder_gauges_the_robots_way, test_the_robots_map_keeps_what_its_looks_told, test_the_robots_wayfinder_apart,
-          test_the_robots_gaps_as_numpys_einsums, test_the_planner_and_errand_rows_do_not_toggle)
+          test_the_robots_gaps_as_numpys_einsums, test_the_planner_and_errand_rows_do_not_toggle,
+          test_a_way_begun_beside_a_bed_goes_round_it, test_a_turn_ended_is_not_begun_again)
 
 
 def main(argv=None):
