@@ -12,7 +12,8 @@ from machine.process.paced import INDEX
 
 
 @functools.cache
-def _np():
+def arrays():
+    """NumPy, imported at the first pass that needs it and not walked again each."""
     import numpy as np
     return np
 
@@ -48,7 +49,7 @@ def posed(score, elapsed):
     beat its `elapsed` is past), `elapsed` brought to the first not passed by `pose`'s own subtractions in its order
     (numpy's subtract.reduce, sequential). Replayed from its first beat each pass a program's pose took 0.14-1.2 ms over
     the bed's lie (173 beats) and 2.6-18 ms over turning in bed (2550), the robot's world 0.05 of the wall."""
-    np = _np()
+    np = arrays()
     k, seconds = score['k'], score['seconds']
     if k:
         elapsed = float(np.subtract.reduce(score['secs'][:k], initial=elapsed))
