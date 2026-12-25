@@ -23,10 +23,8 @@ from typing import Any
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
 
-from machine import blas
-from machine.law.impedance import LOW_M
-from tools.sim.house import PROPPED
-
+# nothing of the machine's or the tools' is opened here, but as each function runs: with --one the tree to judge is known
+# only then, and what this file had opened stayed this tree's - told --against another, it set a tree beside itself
 #: F's errands walked into (test_errands' viewport test's): its thing, the robot's heading, its walk's
 #: seconds, its verb, the phase its goal is - a stunt's last: held met at the chair's cross-fade, its first 0.32 s on
 #: the seat, the sit was met 2.9 s before the robot fell off it, and by the blow of a landing alone (its seat told
@@ -57,6 +55,7 @@ REST_S = 0.8
 def _got_there(label, goal_phase, g, max_prop):
     """Whether the robot's errand is over: out of the door, or at its goal, borne, with no program of its joints' played."""
     from machine.process import sprung
+    from tools.sim.house import PROPPED
     if label == 'door':
         return g.get('_errand') is None and float(g['world'].data.qpos[2]) > OUT_M
     return (sprung.doing(g) == goal_phase and max_prop > PROPPED and g['t'] > LOOKED_S
@@ -123,6 +122,7 @@ def reached(label, goal_phase, s, shown, max_prop):
     """Whether the robot's errand met its goal as the test judges it: out the door, or in its phase, borne by
     its prop, on it, sure and not fallen."""
     from machine.process import sprung
+    from tools.sim.house import PROPPED
     g = s['g']
     q = g['world'].data.qpos
     if label == 'door':
@@ -213,7 +213,9 @@ def rows(t0, t1):
     its surety."""
     import math
     from coaxial.model.blocks import numpy as np
+    from machine import blas
     from machine.law import modal, poise, waits
+    from machine.law.impedance import LOW_M
     from machine.process import sprung, worker
     from machine.senses import edge
     skin = {n: i for i, n in enumerate(edge.SKIN)}
