@@ -195,6 +195,7 @@ def drives_gait(drives, s_l, s_t):
         'eso_j_floor_kg_m2': 0.05 * s_l5,
         'eso_q_band_rad': 0.08,
         'ref_v_max_rad_s': 18.0 / s_t,
+        'dry_slip_rad_s': 0.05 / s_t,
         'hop_neck_lo_rad': max(-0.35, neck_lo),
         'hop_neck_hi_rad': min(0.45, neck_hi),
         'hop_head_lim_rad': min(0.85, head_lim),

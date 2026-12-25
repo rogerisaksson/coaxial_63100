@@ -268,12 +268,13 @@ def _stride_on(g, _by, h):
         return
     rst = h.name in ('jog', 'walk') and h.was in STRAFE_GAITS + TURN_GAITS
     g['active_entry'], nxt = h.name, gait_rows.on_walk(h.entry)
-    # a run told to walk keeps its rows till it has slowed to the walk's own speed (`slowed`): laid at once,
-    # the walk's straighter legs took the run's speed - the stance's sole gripped and pushed on, the swing
-    # hovered short and landed on a straight knee at 1.59 m/s, 1194 N, and rebounded (the sprint's
-    # stumbles, 7 of 9 starts)
+    # a run told to walk brakes as its stop does and the walk is spliced into that brake once it has slowed to the walk's
+    # own speed (`slowed`): laid at once, the walk's straighter legs took the run's speed - the stance's sole gripped and
+    # pushed on, the swing hovered short and landed on a straight knee at 1.59 m/s, 1194 N, and rebounded (the sprint's
+    # stumbles, 7 of 9 starts) -, and its rows kept till then, nothing slowed it: it ran on at 1.42 for good
     if (h.was, h.name) == ('jog', 'walk') and _going(g) > se2.WALK_SPEED:
-        g['_slowing_to'] = (nxt, rst, se2.WALK_SPEED)
+        gait_rows.brake_and_switch(g, _by, _by['stand'], h.at, h.spd, h.back)
+        g['_slowing_to'] = (h.entry, False, se2.WALK_SPEED)
         return
     # a walk told to turn faster than a turn goes (`rhythm`'s spin_fast_m_s, a ballistic Froude number's pace) brakes
     # as its stop does and the turn is spliced into that brake once it has slowed to that pace (`slowed`), as a person
@@ -415,7 +416,7 @@ def slowed(g):
     if _going(g) <= pending[2]:
         g['_slowing_to'] = None
         h = _heard(g, pending[0])
-        if pending[0][0] in TURN_GAITS[:2] and h.doing == 'brake':
+        if pending[0][0] in TURN_GAITS[:2] + ('walk',) and h.doing == 'brake':
             return _splice_fwd(g, None, h)
         sprung.said(g, *pending[0], at=g['t'] + TICK_S, reset=pending[1])
 

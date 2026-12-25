@@ -70,7 +70,7 @@ class Drives(ctypes.Structure):
                 ('knee_stop_k', _d), ('knee_soft_max', _d), ('knee_ramp_max', _d), ('passive_damp', _d),
                 ('passive_j_cap', _d), ('qacc_max', _d), ('eso_z_share', _d), ('eso_j_floor', _d),
                 ('eso_q_band', _d), ('ref_v_max', _d), ('hop_neck_lo', _d), ('hop_neck_hi', _d),
-                ('hop_head_lim', _d)]
+                ('hop_head_lim', _d), ('dry_slip', _d), ('dry', _vp)]
 
 
 class World(ctypes.Structure):

@@ -71,6 +71,8 @@ typedef struct
   double               hop_neck_lo;
   double               hop_neck_hi;
   double               hop_head_lim;
+  double               dry_slip;   /**< the setpoint's rate a drive's dry drag is fed whole past, rad/s */
+  const double        *dry;        /**< each drive's dry drag fed along its setpoint's way, N m */
 } wbc_drives_t;
 
 /** The step, `dt` s on: `wo` the observers' bandwidth and `wo3` its cube, `ys` the robot's law's yield as

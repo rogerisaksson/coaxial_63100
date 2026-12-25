@@ -85,16 +85,16 @@
       (amplitude mode_lateral_shift 0.30) (amplitude mode_sagittal_drive 0.42)
       (amplitude mode_limb_lift 1.00) (amplitude mode_foot_rock 0.0)
       (amplitude mode_pelvis_list 0.40) (amplitude mode_pelvis_turn 0.40)
-      (amplitude mode_arm_swing 0.80)))
+      (amplitude mode_arm_swing 0.65)))
   (phase stride (use forward_rhythm)
     (duration 60s) (blend_duration 550ms)
-    (latent_targets (mode_axial_compression 0.065) (mode_pitch_attitude 0.03))
+    (latent_targets (mode_axial_compression 0.065) (mode_pitch_attitude 0.03) (mode_arm_fold 0.6))
     (cpg_config
       (frequency 0.98Hz)
       (amplitude mode_lateral_shift 0.28) (amplitude mode_sagittal_drive 0.70)
       (amplitude mode_limb_lift 1.08) (amplitude mode_foot_rock 0.65)
       (amplitude mode_pelvis_list 0.38) (amplitude mode_pelvis_turn 0.40)
-      (amplitude mode_arm_swing 0.95))))
+      (amplitude mode_arm_swing 0.77))))
 
 ;; the first step of the robot's walk, symmetric: lateral target 0.0 by measure. A stance shift set here
 ;; (-0.012, an APA by hand) leaks a crab ask through the walk's 2000 ms blend (impedance's `across`), a
@@ -104,14 +104,15 @@
 (defbehavior init_walk
   (phase init (use stride_spring)
     (duration 700ms) (blend_duration 350ms)
-    (latent_targets (mode_axial_compression 0.03) (mode_pitch_attitude 0.02) (mode_lateral_shift 0.0))
+    (latent_targets (mode_axial_compression 0.03) (mode_pitch_attitude 0.02) (mode_lateral_shift 0.0)
+                    (mode_arm_fold 0.6))
     (impedance (stiffness mode_axial_compression 3200))
     (cpg_config
       (enable true) (frequency 0.92Hz)
       (amplitude mode_lateral_shift 0.31) (amplitude mode_sagittal_drive 0.35)
       (amplitude mode_limb_lift 0.95) (amplitude mode_foot_rock 0.0)
       (amplitude mode_pelvis_list 0.35) (amplitude mode_pelvis_turn 0.20)
-      (amplitude mode_arm_swing 0.70)
+      (amplitude mode_arm_swing 0.57)
       (phase_offset mode_lateral_shift mode_sagittal_drive 108deg)
       (phase_offset mode_pelvis_list mode_sagittal_drive 108deg))))
 
@@ -128,12 +129,12 @@
       (amplitude mode_lateral_shift 0.28) (amplitude mode_sagittal_drive 0.85)
       (amplitude mode_limb_lift 1.04) (amplitude mode_foot_rock 0.60)
       (amplitude mode_pelvis_list 0.35) (amplitude mode_pelvis_turn 0.8)
-      (amplitude mode_arm_swing 0.90)))
+      (amplitude mode_arm_swing 0.80)))
   (phase run
     (latent_targets (mode_axial_compression 0.075) (mode_pitch_attitude 0.01))
     (cpg_config
       (frequency 1.25Hz)
       (amplitude mode_sagittal_drive 0.85) (amplitude mode_limb_lift 1.06)
       (amplitude mode_foot_rock 0.64) (amplitude mode_pelvis_list 0.36)
-      (amplitude mode_pelvis_turn 0.8) (amplitude mode_arm_swing 0.95))))
+      (amplitude mode_pelvis_turn 0.8) (amplitude mode_arm_swing 0.85))))
 

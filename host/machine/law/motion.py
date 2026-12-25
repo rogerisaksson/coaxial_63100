@@ -38,6 +38,12 @@ BRACE_SURETY, WEP_SURETY_MIN, HOP_DRIVE_MAX = (
     brace.B['surety_thresh'], brace.B['wep_surety_min'], brace.B['hop_drive_max'])
 
 
+#: The joints whose drive's dry drag is fed along their setpoint's way (`wbc_pass.c`): light limbs, their drag of the size
+#: of what swings them - 1.23 N m an elbow - and the drives' observer settles at half of any push: asked 20 deg of an
+#: elbow's swing it did 5. Fed to every light joint, the robot's spins drifted past 0.6 m in 12 of 80 where 8 had.
+FED = ('shoulder', 'elbow')
+
+
 def axial_k(st):
     """The robot's axial stiffness asked in its latent `st`, the stiffer of where it goes and where it
     comes from, N/m."""
@@ -315,6 +321,7 @@ def _drive_arrays(g, names):
             'qacc': np.zeros(body.n, dtype=np.float64), 'tau': np.zeros(n, dtype=np.float64),
             'jeff': np.ascontiguousarray(g['jeff'], dtype=np.float64), 'over': np.zeros(n, dtype=np.bool_),
             'sea': np.ascontiguousarray(sea, dtype=np.float64),
+            'dry': np.array([body_drives.backdrive(nm) * float(nm.split('_', 1)[-1] in FED) for nm in names]),
             'release': np.ones(n)}
 
 
@@ -342,7 +349,7 @@ def _driven(g, names, kept):
                      eso_z_share=d_g['eso_z_share'], eso_j_floor=d_g['eso_j_floor_kg_m2'],
                      eso_q_band=d_g['eso_q_band_rad'], ref_v_max=d_g['ref_v_max_rad_s'],
                      hop_neck_lo=d_g['hop_neck_lo_rad'], hop_neck_hi=d_g['hop_neck_hi_rad'],
-                     hop_head_lim=d_g['hop_head_lim_rad'])
+                     hop_head_lim=d_g['hop_head_lim_rad'], dry_slip=d_g['dry_slip_rad_s'])
     p.knee[0], p.knee[1] = body.knees
     p.cervical[0], p.cervical[1] = g['cervical']
     for name, arr in (('joints', kept['joints']), ('act', kept['act'])):
@@ -351,7 +358,7 @@ def _driven(g, names, kept):
                       ('clamp_j', kept['clamp_j']), ('q_lo', g['q_lo']), ('q_hi', g['q_hi']), ('eso', g['eso']),
                       ('ref_q', g['ref_q']), ('ref_v', g['ref_v']), ('hold', g['hold']), ('sb', kept['sb']),
                       ('feed', kept['feed']), ('limit', kept['limit']), ('qacc', kept['qacc']),
-                      ('tau', kept['tau']), ('jeff', kept['jeff']), ('release', kept['release'])):
+                      ('tau', kept['tau']), ('jeff', kept['jeff']), ('release', kept['release']), ('dry', kept['dry'])):
         setattr(p, name, cores.pointer(arr))
     p.over = cores.address(kept['over'])
     p.sea = cores.pointer(kept['sea'])

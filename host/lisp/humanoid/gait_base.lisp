@@ -27,13 +27,15 @@
     (phase_offset mode_arm_swing mode_sagittal_drive 0deg)
     (phase_offset mode_foot_rock mode_sagittal_drive 0deg)))
 
-;; Composite forward gait prototype: posture targets + springs + CPG phase coupling
+;; Composite forward gait prototype: posture targets + springs + CPG phase coupling, the elbows hanging bent as a
+;; person's do, a fold a gait keeps unless it says another (docs/findings/arms.md)
 (deftrait forward_gait (extends stride_spring forward_rhythm)
   (latent_targets
     (mode_axial_compression 0.04)
     (mode_pitch_attitude 0.0)
     (mode_sagittal_shift 0.0)
-    (mode_lateral_shift 0.0)))
+    (mode_lateral_shift 0.0)
+    (mode_arm_fold 0.6)))
 
 ;; Composite reverse / lateral gait prototype
 (deftrait reverse_gait (extends stride_spring)
@@ -105,18 +107,20 @@
 ;; robot's rhythm, 2.3 steps a second: a step past 0.6 m lands its knee bent 40-48 deg (the
 ;; robot's drive 0.95 at 1 Hz) and spends it. The robot's legs 0.03 shorter than standing (0.065
 ;; landed its knee at 26 deg, this 23 and 11 after, its hip held through the handover on its
-;; trailing heel: `stride.vaults`); its drive 0.85 for 1.2 m/s there
+;; trailing heel: `stride.vaults`); its drive 0.85 for 1.2 m/s there. The robot's shoulders swing 30 deg and its
+;; elbows 17 about 22, a person's 23 and 18 about 27
 (stream_inject
   (sequence_id 204)
   (blend_duration 2000ms)
-  (latent_targets (mode_axial_compression 0.03) (mode_pitch_attitude 0.0) (mode_lateral_shift 0.0))
+  (latent_targets (mode_axial_compression 0.03) (mode_pitch_attitude 0.0) (mode_lateral_shift 0.0)
+                  (mode_arm_fold 0.6))
   (cpg_config
     (frequency 1.15Hz)
     (amplitude mode_sagittal_drive 0.85)
     (amplitude mode_foot_rock 0.6)
     (amplitude mode_pelvis_list 0.4)
     (amplitude mode_pelvis_turn 0.22)
-    (amplitude mode_arm_swing 0.8)))
+    (amplitude mode_arm_swing 0.65)))
 
 ;; back: the same rhythm, the robot's sway and its list the other side of its drive
 (stream_inject (use reverse_gait)
@@ -127,7 +131,7 @@
 (defbehavior trip
   (phase mincing (use forward_gait)
     (duration 60s) (blend_duration 500ms)
-    (latent_targets (mode_axial_compression 0.03))
+    (latent_targets (mode_axial_compression 0.03) (mode_arm_fold 0.0))
     (cpg_config
       (frequency 1.08Hz)
       (amplitude mode_lateral_shift 0.28) (amplitude mode_sagittal_drive 0.22)
@@ -136,10 +140,12 @@
       (amplitude mode_arm_swing 0.05)))
   (phase brake (use gait_brake)))
 
-;; 7: jog: brisk high-cadence gait with deeper knee flexion and strong arm drive
+;; 7: jog: brisk high-cadence gait with deeper knee flexion and strong arm drive, its elbows held at a right angle
+;; and its shoulders 18 deg back as a person's in a run: 95 deg and 22 of swing, a person's 105 and 13
 (defbehavior jog
   (phase apa (use forward_gait)
     (duration 550ms) (blend_duration 280ms)
+    (latent_targets (mode_arm_fold 4.2) (mode_arm_reach -0.9))
     (impedance (stiffness mode_axial_compression 3200))
     (cpg_config
       (frequency 0.94Hz)
@@ -149,7 +155,8 @@
       (amplitude mode_arm_swing 0.95)))
   (phase run
     (duration 60s) (blend_duration 500ms)
-    (latent_targets (mode_axial_compression 0.045) (mode_pitch_attitude 0.015))
+    (latent_targets (mode_axial_compression 0.045) (mode_pitch_attitude 0.015)
+                    (mode_arm_fold 4.2) (mode_arm_reach -0.9))
     (cpg_config
       (frequency 0.95Hz)
       (amplitude mode_sagittal_drive 0.68) (amplitude mode_limb_lift 1.04)

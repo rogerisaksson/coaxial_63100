@@ -11,8 +11,8 @@ import numpy as np
 from machine.body import terms
 from machine.law.stride import LIMBS
 
-#: The robot's elbow's bend, of its shoulder's reach.
-ELBOW_BY = 0.4
+#: The robot's elbow's bend, of its shoulder's reach: in a person's walk 18 deg to 23-27.
+ELBOW_BY = 0.65
 
 
 def crouch(names):

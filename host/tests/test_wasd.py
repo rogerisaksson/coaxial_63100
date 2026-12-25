@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from tools.sim import player
+from arms_kit import test_the_robots_arms_are_carried_as_a_persons_and_a_run_told_to_walk_walks
 from gynoid_kit import Report
 from views_kit import typed
 

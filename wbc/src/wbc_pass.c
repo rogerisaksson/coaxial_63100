@@ -138,6 +138,8 @@ static void drives_setpoint(wbc_drives_t *p, int i, double dt, double ys, double
      pushed against the rest - a jamb's touch yielded the robot's arm 0.24 rad where 0.55 */
   p->feed[i] = (((wbc_bus_slew(p->bus, i, dt, p->tau[i] * ys) + p->sb[i]) - (p->jeff[i] * eso2_i)) - (b_pas * qvel))
                - (p->jeff[i] * (asked - qa));
+  /* a light limb's dry drag along the way its setpoint goes: the asked rate's, none the encoder's, no loop on it */
+  p->feed[i] += p->dry[i] * wbc_tanh(p->ref_v[i] / p->dry_slip);
   p->limit[i] = ((p->hold[i] > 0.0) ? ((wb != 0) ? p->wep_lim[i] : p->wep[i]) : p->clamp_j[i]) * p->release[i];
 }
 

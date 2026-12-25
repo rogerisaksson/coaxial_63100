@@ -113,7 +113,7 @@
       (amplitude mode_lateral_shift 0.27) (amplitude mode_sagittal_drive 0.56)
       (amplitude mode_limb_lift 0.86) (amplitude mode_foot_rock 0.45)
       (amplitude mode_pelvis_list 0.34) (amplitude mode_pelvis_turn 0.44)
-      (amplitude mode_arm_swing 0.84) (amplitude mode_stance_width 0.10))))
+      (amplitude mode_arm_swing 0.68) (amplitude mode_stance_width 0.10))))
 
 ;; turn right: forward cruise with right yaw turn
 (derive turn_right turn_left
