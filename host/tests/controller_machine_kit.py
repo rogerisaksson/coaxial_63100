@@ -242,7 +242,23 @@ def test_live_from_a_stream(report):
                          woke.startswith('failsafe') and state['status'] == 'failsafe' and state['played'] == 2
                          and rested, (woke.split(' | ')[0], 'left_knee %.1f' % knee, state))
             report.check('each chunk\'s wait is kept: the latency', state['wait_max'] is not None)
+            # The writer back and gone again: its second silence is one as the first.
+            live.send('0.4 left_knee=30 right_knee=30')
+            again = told(live, 'failsafe', bounded(LIVE_S))
+            rested, knee = rested_at(machine, 'left_knee', 5.0, bounded(LIVE_S))
+            report.check('a second silence plays the failsafe again',
+                         again.startswith('failsafe') and live.state()['played'] == 3 and rested,
+                         (again.split(' | ')[0], 'left_knee %.1f' % knee, live.state()['status']))
+            live.send('0.4 left_knee=20 right_knee=20')
+            until = time.monotonic() + bounded(LIVE_S)
+            while live.state()['played'] < 4 and time.monotonic() < until:
+                time.sleep(0.02)
+            resumed = live.state()
+            report.check('taken up again it runs, no reason left of the silence before',
+                         (resumed['status'], resumed['reason']) == ('running', None), resumed)
             live.stop()
+            report.check('stopped as it runs it plays the failsafe first', abs(machine.pose()['left_knee']) < 5.0,
+                         'left_knee %.1f' % machine.pose()['left_knee'])
             report.check('stop: stopped, and nothing more is taken',
                          live.state()['status'] == 'stopped'
                          and 'stopped' in (live.send('0.4 left_knee=10') or ''))

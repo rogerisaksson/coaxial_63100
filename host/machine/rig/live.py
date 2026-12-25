@@ -13,8 +13,12 @@ A chunk is checked whole on arrival (names, ranges, routines) and refused whole.
 goes a line at a time; a line naming a label, a jump or a group waits for its block's blank
 line. The buffer holds at most `horizon` seconds, the chunk playing included: past it the
 writer is told to wait. Empty, the loop holds the last setpoints; `timeout` seconds of that
-plays the failsafe once. A trip, a fault or a lost node plays the failsafe without limits,
-then stops.
+plays the failsafe, once a silence. A trip, a fault or a lost node plays the failsafe without
+limits, then stops.
+
+`status` alone says where the machine is. A flag beside it said the failsafe had been played, and
+no chunk after it took that back: silent a second time, the machine held its last setpoints for
+good, and stopped then its failsafe was passed by.
 """
 import collections
 import contextlib
@@ -193,7 +197,6 @@ class Live:
         loop = self.machine.loop
         with self._lock:
             self._idle = self._clock()
-        failed = False
         try:
             while not self._stopping:
                 with self._cond:
@@ -205,7 +208,7 @@ class Live:
                     self.waits.append(self._clock() - sent)
                     if len(self.waits) > 256:
                         del self.waits[:-50]
-                    self.status = 'running'
+                    self.status, self.reason = 'running', None
                     try:
                         seq.play(loop, watch=self._alarmed)
                     finally:
@@ -220,11 +223,10 @@ class Live:
                 with self._lock:
                     silent = (not self._chunks and not self._parsing
                               and self._clock() - self._idle > self.timeout)
-                if not failed and self._failsafe and silent:
+                if self.status != 'failsafe' and self._failsafe and silent:
                     self._event('failsafe', 'nothing sent for %.2f s' % self.timeout)
                     self._parse(self._failsafe).play(loop, watch=self._alarmed)
-                    failed = True
-            if not failed:
+            if self.status != 'failsafe':
                 self._safe(loop)
         except Tripped as trip:
             self._event('tripped', str(trip))
