@@ -1,7 +1,7 @@
 """The aerobat's airframe: its numbers (`aerobat.lisp`), its wing, its MuJoCo XML, its drives."""
 import math
 
-from machine.aircraft import aerolisp, airfield, compile as aircraft_compile, opening, pull, quad, text
+from machine.aircraft import aerolisp, airfield, compile as aircraft_compile, opening, pull, quad, solved, text
 from machine.aircraft.aerobat import form
 from machine.aircraft.aerobatics import HOVER
 from machine.aircraft.wingborne import PITCH_REST, Wing
@@ -39,8 +39,9 @@ _AS, _AF, _DL = AERO['aero_surfaces'], AERO['airframe'], AERO['drive_load']
 _RB, _GOV, _IMP, _OBS = (
     DYNAMICS['rigid_body'], DYNAMICS['governor'], DYNAMICS['impedance'], DYNAMICS['observers'])
 
-MASS_KG, GRAVITY, INERTIA = (
-    _RB['mass'], _RB['gravity'], (_RB['inertia_xx'], _RB['inertia_yy'], _RB['inertia_zz']))
+MASS_KG, GRAVITY, INERTIA, JERK = (
+    _RB['mass'], _RB['gravity'], (_RB['inertia_xx'], _RB['inertia_yy'], _RB['inertia_zz']),
+    solved.jerk(AERO, DYNAMICS))
 WING_SPAN, WING_CHORD, WING_AREA = _AS['wing_span'], _AS['wing_chord'], _AS['wing_area']
 PROP_R, PROP_Z, TAIL_ARM, STAB_AREA, FIN_AREA = (
     _AS['prop_radius'], _AS['prop_z'], _AS['tail_arm'], _AS['stab_area'], _AS['fin_area'])

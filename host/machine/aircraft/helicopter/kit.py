@@ -91,17 +91,21 @@ def turn_heading(heading, rate, dt):
     return c / n, s / n
 
 
-def course_rate(heading, row):
-    """The heading's rate, rad/s: the row's turn; low, straight and unslid gate 0's heading come round to; and by its
-    share `facing` the world's heading `face` the row tells (a pass after a figure laid on its line)."""
-    rate = math.radians(row.get('turn', 0.0))
-    gated = float(row.get('height', SO3['course_h_default']) < SO3['course_h_max'] and abs(rate) <= 1e-6
-                  and abs(row.get('slide', 0.0)) <= 1e-6 and row.get('nose', 1.0) > 0.0)
-    facing, now = float(row.get('facing', 0.0)), math.atan2(heading[1], heading[0])
+def course_rate(heading, row, g_was=0.0, dt=0.0):
+    """`(rate, g_rate)`, rad/s: the row's turn, plus low, straight and unslid gate-0 or `face` alignment slewed at
+    `head_kp * head_rate_max`."""
+    rate, cap = math.radians(row.get('turn', 0.0)), SO3['head_rate_max']
+    h = row.get('height', SO3['course_h_default'])
+    gated = (aerobatics.ease((SO3['course_h_max'] - h) / SO3['course_h_span']) * (1.0 - aerobatics.ease(abs(rate) / cap))
+             * (1.0 - aerobatics.ease(abs(row.get('slide', 0.0)) / SO3['course_slide_m_s']))
+             * aerobatics.ease(row.get('nose', 1.0)))
+    facing, now = float(row.get('facing', 0.0)), libm.arctan2(heading[1], heading[0])
     gate = (math.radians(grounds.GATES[0][3]) - now + math.pi) % math.tau - math.pi
     err = gate + facing * ((float(row.get('face', 0.0)) - now + math.pi) % math.tau - math.pi - gate)
-    cap, on = SO3['head_rate_max'], max(gated, facing)
-    return rate + on * (max(-cap, min(cap, SO3['head_kp'] * err)) - rate)
+    lim, on = SO3['head_kp'] * cap * dt, max(gated, facing)
+    g_want = on * (max(-cap, min(cap, SO3['head_kp'] * err)) - rate)
+    g_now = g_was + max(-lim, min(lim, g_want - g_was))
+    return rate + g_now, g_now
 
 
 def plain(state):
@@ -371,12 +375,11 @@ def dive_vertical(ay_raw, a_horiz, light_val, falling, gravity, *, speed, moving
 
 
 def gov_speed(gov, boost, stunt, inv, rate, rate_thr, along, *, f_des, weight, gravity):
-    """Governor speed target: full `gov * boost` in stunts or high thrust load (horizontal
-    cornering or vertical climb/dive thrust), ramped smoothly to prevent low-altitude chatter."""
-    if stunt or inv >= 0.5 or abs(rate) > rate_thr:
-        return gov * boost
-    load = max(math.hypot(along[0], along[1]) / gravity, abs(f_des) / weight - 1.0)
-    share = max(0.0, min(1.0, (load - SO3['gov_load_start']) / SO3['gov_load_span']))
+    """Continuous governor speed target: `gov * boost` under stunt, inverted, yaw rate or thrust load."""
+    lo = SO3['gov_load_start']
+    load = max(libm.hypot(along[0], along[1]) / gravity, abs(f_des) / weight - 1.0)
+    yaw_s = aerobatics.ease((abs(rate) / max(rate_thr, 1e-6) - lo) / (1.0 - lo))
+    share = max(float(stunt), float(inv), aerobatics.ease((load - lo) / SO3['gov_load_span']), yaw_s)
     return gov * (1.0 + (boost - 1.0) * share)
 
 

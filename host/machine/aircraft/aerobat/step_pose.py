@@ -4,7 +4,7 @@ from typing import Any, NamedTuple
 
 from machine import libm
 from machine.aircraft import so3_pack as P
-from machine.aircraft.aerobat.airframe import AB_CFG, GRAVITY, MASS_KG, RUNWAY_M, WATERFALL_HZ, WATERFALL_RAD, WING
+from machine.aircraft.aerobat.airframe import AB_CFG, GRAVITY, MASS_KG, ROTATE_M_S, RUNWAY_M, WATERFALL_HZ, WATERFALL_RAD, WING
 from machine.aircraft.aerobat.step_obs import FAST0, FAST_SPAN, path_pole_np
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.so3_step import dot3, ease_np, mat_mul, norm3, rot_x, smooth_target_np, stunt_step_np
@@ -36,6 +36,7 @@ class Posed(NamedTuple):
     rotated: Any
     spot: Any
     has_wg: Any
+    in_run: Any
 
 
 def _rolled_np(mem, rolls, fast_row, dt):
@@ -89,7 +90,9 @@ def attitude_np(mem, inp, turn, spin, vel, at, h, *, yaw, rate, acc_des, ay_use,
     want_up0 = (sign / np.where(a_norm > 0.0, a_norm, GRAVITY)) * acc_des
     f_w = (MASS_KG * (acc_des[0] * turn[0, 1] + ay_use * turn[1, 1] + acc_des[2] * turn[2, 1])
            - wing_air * dot3(w_lift, turn[:, 1]))
-    w_ask = (1.0 - inp[P.I_HOME]) * ease_np((inp[P.I_SPEED] - FAST0) / FAST_SPAN)
+    v_home = np.minimum(v_fwd, (ROTATE_M_S / RUNWAY_M) * libm.hypot(at[0] - inp[P.I_X], at[2] - inp[P.I_Z]))
+    w_ask = np.maximum(ease_np((inp[P.I_SPEED] - FAST0) / FAST_SPAN),
+                       inp[P.I_HOME] * ease_np((v_home - FAST0) / FAST_SPAN))
     w_on = wingborne * np.where(has_wg_in > 0.5, w_gate_in, w_ask)
     ok_p, r_wing, want_up = plane_np(WING, turn, acc_des, u, w_on, want_up0, inp[P.I_KNIFE] + roll_ns, roll=w_roll)
     pace_s = inp[P.I_PACE] + w_ask * (np.minimum(inp[P.I_PACE], AB_CFG['smooth_pace_cap']) - inp[P.I_PACE])
@@ -98,7 +101,7 @@ def attitude_np(mem, inp, turn, spin, vel, at, h, *, yaw, rate, acc_des, ay_use,
     k_w = np.where(ok_p, whole_np(w_on), 0.0)
     r_out_w, r_prev_w, w_out_w, w_mem_w, a_out_w = wing_blend_np(
         airborne_ns, mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], r_sm, w_sm, ok_p, r_wing=r_wing, k_w=k_w,
-        rolls=rolls, roll_ns=roll_ns, w_roll=w_roll, rate=rate, dt=dt, cfg=AB_CFG)
+        roll_ns=roll_ns, w_roll=w_roll, rate=rate, dt=dt, cfg=AB_CFG)
     return Posed(
         r_des=np.where(stunt, r_st, np.where(in_run, r_run, r_out_w)),
         w_ff=np.where(stunt, w_st, np.where(in_run, w_run, w_out_w)),
@@ -111,4 +114,5 @@ def attitude_np(mem, inp, turn, spin, vel, at, h, *, yaw, rate, acc_des, ay_use,
         piro=np.where(stunt, pr_st, 0.0), tic=np.where(stunt, tc_st, 0.0),
         last_roll=np.where(stunt, mem[P.M_LAST_ROLL], last_roll_ns), airborne=stunt | airborne_ns,
         rotated=np.where(stunt, mem[P.M_ROTATED], np.where(in_run, rot_run, mem[P.M_ROTATED])),
-        spot=np.where(stunt, spot_in, spot_ns), has_wg=np.where(stunt, has_wg_in, np.where(in_run, has_wg_in, 0.0)))
+        spot=np.where(stunt, spot_in, spot_ns), has_wg=np.where(stunt, has_wg_in, np.where(in_run, has_wg_in, 0.0)),
+        in_run=in_run)

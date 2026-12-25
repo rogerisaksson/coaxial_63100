@@ -5,10 +5,12 @@
 """
 import math
 
+from machine import libm
+
 from machine.aircraft.aerobatics import ease
-from machine.aircraft.aerobat.airframe import (ATT_KD, ATT_KP, GRAVITY, MASS_KG, ROTATE_M_S, RUNWAY_M, WATERFALL_HZ,
-                                               WATERFALL_RAD, WING, AB_CFG as _AB)
-from machine.aircraft.helicopter.kit import SO3, mat_mul, rot_x, smooth_target, stunt_step
+from machine.aircraft.aerobat.airframe import (ATT_KD, ATT_KP, GRAVITY, JERK, MASS_KG, ROTATE_M_S, RUNWAY_M,
+                                               WATERFALL_HZ, WATERFALL_RAD, WING, AB_CFG as _AB)
+from machine.aircraft.helicopter.kit import SO3, jerked, mat_mul, rot_x, smooth_target, stunt_step
 from machine.aircraft.wingborne import AIRBORNE_M, plane, run, whole, wing_blend
 
 FAST_M_S = _AB['fast_m_s']
@@ -64,7 +66,7 @@ def _lifted(core, law, row, state, v_fwd, c, s):
                     for a in (0, 2)])
 
 
-def _flown(core, row, turn, u, w_lift, *, sign, yaw, rate, acc_des, ay_use, w_roll, rolls, dt):
+def _flown(core, row, turn, u, w_lift, *, sign, yaw, rate, acc_des, ay_use, w_roll, v_fwd, dt):
     """The hover's smooth target blended into the wing's: `(r_des, w_ff, f_des, a_ff)`."""
     ax_des, ay_des, az_des = acc_des
     a_norm = math.hypot(ax_des, ay_des, az_des) or GRAVITY
@@ -73,7 +75,8 @@ def _flown(core, row, turn, u, w_lift, *, sign, yaw, rate, acc_des, ay_use, w_ro
     w_nose = sum(x * turn[a][1] for a, x in enumerate(w_lift))
     f_des = MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1]) - core.wing_air * w_nose
     gate = getattr(core, '_w_gate', None)
-    w_ask = (1.0 - float(row.get('home', 0.0))) * on_wing(row)
+    w_vel = ease((v_fwd - FAST_M_S[0]) / (FAST_M_S[1] - FAST_M_S[0]))
+    w_ask = max(on_wing(row), float(row.get('home', 0.0)) * w_vel)
     w_on = core.wingborne * (w_ask if gate is None else gate)
     core._w_gate = None
     knife_eff = float(row.get('knife', 0.0)) + core.roll_ang
@@ -81,8 +84,9 @@ def _flown(core, row, turn, u, w_lift, *, sign, yaw, rate, acc_des, ay_use, w_ro
     r_prev_b, w_ff_b, pace = core.r_prev, core.w_ff, float(row.get('pace', 0.0))
     pace_s = pace + w_ask * (min(pace, _AB['smooth_pace_cap']) - pace)
     r_des, w_ff = smooth_target(core, tuple(want_up), sign, yaw, rate, pace_s, dt)
-    r_out, w_out, a_ff = wing_blend(core, r_prev_b, w_ff_b, r_des, w_ff, r_wing,
-                                    whole(w_on) * (r_wing is not None), rolls=rolls, w_roll=w_roll, rate=rate, dt=dt, cfg=_AB)
+    r_out, w_out, a_raw = wing_blend(core, r_prev_b, w_ff_b, r_des, w_ff, r_wing,
+                                     whole(w_on) * (r_wing is not None), w_roll=w_roll, rate=rate, dt=dt, cfg=_AB)
+    a_ff = core.a_fed = jerked(core.a_fed, a_raw, JERK, dt)
     return r_out, w_out, f_des, a_ff
 
 
@@ -100,7 +104,7 @@ def posed(core, law, row, state, turn, u, w_lift, *, yaw, rate, acc_des, ay_use,
             core, flips, rolls, nose_val, wfall, WATERFALL_HZ, turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt,
             through=float(row.get('through', -1.0)), kappa=float(row.get('kappa', 1.0)))
         core.r_prev = turn
-        core.w_ff = tuple(float(x) for x in state['spin'])
+        core.w_ff, core.a_fed = tuple(float(x) for x in state['spin']), None
         return asked + (stunt, inv, (0.0, 0.0, 0.0))
 
     core.tic_phase = core.piro_ang = 0.0
@@ -113,7 +117,10 @@ def posed(core, law, row, state, turn, u, w_lift, *, yaw, rate, acc_des, ay_use,
     if not core.airborne and rh >= 0.0 and float(row.get('pace', 0.0)) < _AB['takeoff_pace_max']:
         # The aerobat climbs out no faster than its wing's loop stops at its height: at 12 deg it
         # rose 1.3 m over the lap's line into the limbo's bar 30 m on.
+        core.a_fed = None
         return run(WING, core, v_fwd, h, yaw, rate, path_pole(v_fwd) * max(0.0, rh - h)) + (stunt, inv, (0.0, 0.0, 0.0))
+    v_home = min(v_fwd, (ROTATE_M_S / RUNWAY_M) * libm.hypot(
+        float(state['at'][0]) - float(row.get('x', 0.0)), float(state['at'][2]) - float(row.get('z', 0.0))))
     r_out, w_out, f_des, a_ff = _flown(core, row, turn, u, w_lift, sign=sign, yaw=yaw, rate=rate, acc_des=acc_des,
-                                       ay_use=ay_use, w_roll=w_roll, rolls=rolls, dt=dt)
+                                       ay_use=ay_use, w_roll=w_roll, v_fwd=v_home, dt=dt)
     return r_out, w_out, f_des, stunt, inv, a_ff

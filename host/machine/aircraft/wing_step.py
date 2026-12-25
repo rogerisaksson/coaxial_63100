@@ -14,7 +14,7 @@ from machine.aircraft.wingborne import (ALPHA_MAX, ALPHA_RAD, CD_LIFT, CLIMB_RAD
                                         TAIL_UP, TOUCH_M_S, WHOLE, WB)
 
 _BISECT_ITERS = int(WB['plane_bisect_iters'])
-_HALF_PI, _C45 = 0.5 * math.pi, math.sqrt(0.5)
+_HALF_PI, _C45, _ROLL_REF = 0.5 * math.pi, math.sqrt(0.5), math.tau * WB['plane_roll_hz']
 
 
 def whole_np(w):
@@ -114,11 +114,10 @@ def flare_np(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err, w_ac=None, landed=No
     return r_des, np.stack([0.0, rate, 0.0]), f_des
 
 
-def _attack_np(wing, k_w, k_plate, al_pos, need_w, rolling):
-    """rad of the wing's angle on the air that bears `need_w` across the path (m/s^2), bisected: its own lift's, `k_w` a
-    radian, or `rolling` a turn's mean of the wing's and the side's `k_plate`."""
+def _attack_np(wing, k_w, k_plate, al_pos, need_w, k_r):
+    """rad of the wing's angle on the air that bears `need_w` across the path (m/s^2), bisected and blended by `k_r`."""
     import numpy as np
-    lo, hi = 0.0, np.where(rolling, WB['plane_roll_alpha_max'], ALPHA_MAX)
+    lo, hi = 0.0, ALPHA_MAX + k_r * (WB['plane_roll_alpha_max'] - ALPHA_MAX)
     for _ in range(_BISECT_ITERS):
         mid = 0.5 * (lo + hi)
         flat = np.clip((mid - STALL_RAD) / STALL_BLEND, 0.0, 1.0)
@@ -133,8 +132,10 @@ def _attack_np(wing, k_w, k_plate, al_pos, need_w, rolling):
         v2_45 = cm * cm + 0.5 * sm * sm
         aw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * c45_l + f45 * 2.0 * s45 * c45_v)
         dw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * CD_LIFT * c45_l * c45_l + f45 * 2.0 * s45 * s45)
-        a_w = np.where(rolling, 0.25 * a_w + 0.5 * _C45 * v2_45 * aw45 + 0.5 * k_plate * sm * cm, a_w)
-        d_w = np.where(rolling, 0.25 * d_w + 0.5 * v2_45 * dw45 + 0.5 * k_plate * sm * sm, d_w)
+        a_r = 0.25 * a_w + 0.5 * _C45 * v2_45 * aw45 + 0.5 * k_plate * sm * cm
+        d_r = 0.25 * d_w + 0.5 * v2_45 * dw45 + 0.5 * k_plate * sm * sm
+        a_w = a_w + k_r * (a_r - a_w)
+        d_w = d_w + k_r * (d_r - d_w)
         above = (need_w - (al_pos + d_w) * libm.tan(mid)) > a_w
         lo = np.where(above, mid, lo)
         hi = np.where(above, hi, mid)
@@ -164,7 +165,8 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, *, roll):
     d0 = np.where(is_under, back, d_pos)
     sign = np.where(is_under, -1.0, 1.0)
     need = np.where(is_under, -under, size)
-    kh = np.maximum(ka, np.minimum(1.0, np.abs(roll) * WB['plane_roll_kh_x']))
+    k_r = ease_np(np.abs(roll) / _ROLL_REF)
+    kh = np.maximum(ka, k_r)
     d = unit3((1.0 - kh) * d0 + kh * upp)
     k_w = wing.q * wing.area * fast * fast / wing.mass
     al_pos = np.maximum(0.0, along)
@@ -172,17 +174,17 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, *, roll):
     sign_w = np.where(kh > 0.5, 1.0, sign)
     k_plate = wing.rho * wing.side * fast * fast / wing.mass
     k_side = k_plate + al_pos
-    rolling = np.abs(roll) > 1e-6
-    a_pre = _attack_np(wing, k_w, k_plate, al_pos, need_w, rolling)
+    a_pre = _attack_np(wing, k_w, k_plate, al_pos, need_w, k_r)
     a_post = libm.arctan2(need_w, al_pos + 2.0 * k_w / wing.cl_alpha)
     s_st = ease_np((need_w / np.maximum(k_w * ALPHA_MAX, 1e-9) - WB['plane_post_start']) / WB['plane_post_span'])
-    a_pre = np.where((sign_w > 0.0) & (~rolling), a_pre + s_st * np.maximum(0.0, a_post - a_pre), a_pre)
+    a_pre = np.where(sign_w > 0.0, a_pre + (1.0 - k_r) * s_st * np.maximum(0.0, a_post - a_pre), a_pre)
     alpha = sign_w * a_pre
     c_kn = libm.cos(libm.arctan2(up_ask, k_side))
     a_knife = libm.arctan2(up_ask, np.maximum(1e-6, (k_plate * c_kn + al_pos) * c_kn))
-    alpha = alpha + np.where(rolling, 0.0, ka) * (a_knife - alpha)
-    k_lat = np.where(rolling, WB['plane_roll_klat_w'] * k_w + WB['plane_roll_klat_side'] * k_side, k_w)
-    lat_sc = np.where(rolling, WB['plane_roll_lat_share'], 1.0)
+    alpha = alpha + (1.0 - k_r) * ka * (a_knife - alpha)
+    k_lat_r = WB['plane_roll_klat_w'] * k_w + WB['plane_roll_klat_side'] * k_side
+    k_lat = k_w + k_r * (k_lat_r - k_w)
+    lat_sc = 1.0 + k_r * (WB['plane_roll_lat_share'] - 1.0)
     a_cross = lat_sc * np.minimum(ALPHA_MAX, across_n / np.maximum(k_lat, 1e-9)) / np.where(across_n > 0.0, across_n, 1.0)
     brake_up = ease_np((up_ask / wing.gravity - WB['plane_brake_up_lo']) / WB['plane_brake_up_span'])
     alpha = np.maximum(alpha, (1.0 - kh) * brake_up * ALPHA_MAX * np.clip(-sign_w * along / wing.gravity, 0.0, 1.0))
@@ -221,14 +223,14 @@ def align_rate_np(c0, s0, vel, on, inp, roll_ang, dt, *, cfg):
     return np.where((vh > cfg['align_vh_min']) & (inp[P.I_HEIGHT] >= 0.0) & (share > 0.0), rate, 0.0)
 
 
-def wing_blend_np(airborne, has_r, r_prev_rot, w_ff_prev, r_sm, w_sm, ok_p, *, r_wing, k_w, rolls, roll_ns, w_roll,
+def wing_blend_np(airborne, has_r, r_prev_rot, w_ff_prev, r_sm, w_sm, ok_p, *, r_wing, k_w, roll_ns, w_roll,
                   rate, dt, cfg):
-    """Branchless hover/wing attitude blend with roll filter matching `wingborne.wing_blend`."""
+    """Branchless hover/wing attitude blend with continuous roll-filter share matching `wingborne.wing_blend`."""
     import numpy as np
     pole, wmax, amax = cfg['wing_roll_pole'], cfg['wing_roll_wmax'], cfg['wing_roll_amax']
     r_raw = np.where(ok_p, toward_np(r_sm, r_wing, k_w), r_sm)
-    rolling = (np.abs(rolls) >= 1e-6) | (roll_ns != 0.0)
-    wing_f = airborne & (has_r > 0.5) & (dt > 1e-6) & (k_w >= SO3['sat_bound']) & (~rolling)
+    k_r = ease_np(np.maximum(np.abs(w_roll) / _ROLL_REF, np.minimum(1.0, np.abs(roll_ns))))
+    k_wf = np.where(airborne & (has_r > 0.5) & (dt > 1e-6), k_w * (1.0 - k_r), 0.0)
     wt_f = rate * r_raw[1, :]
     er1 = so3_error(r_prev_rot, r_raw)[1]
     kd_s, a_p = SO3['smooth_kd_x'] * pole, pole * pole
@@ -238,11 +240,12 @@ def wing_blend_np(airborne, has_r, r_prev_rot, w_ff_prev, r_sm, w_sm, ok_p, *, r
     allow = np.copysign((1.0 - far) * pole * d + far * np.sqrt(2.0 * a_p * np.maximum(d - 0.5 * near, 0.0)), er1)
     a1 = np.clip(kd_s * (allow + wt_f[1] - w_ff_prev[1]), -amax, amax)
     w1 = np.clip(w_ff_prev[1] + a1 * dt, -wmax, wmax)
-    r_wf = mat_mul(r_raw, rot_y(w1 * dt - er1))
+    r_out = mat_mul(r_raw, rot_y(k_wf * (w1 * dt - er1)))
+    r_prev = np.where(airborne, toward_np(r_sm, r_out, k_w), r_sm)
     w_wf = np.stack([wt_f[0], w1, wt_f[2]])
-    a_wf = np.stack([0.0, (w1 - w_ff_prev[1]) / np.maximum(dt, 1e-6), 0.0])
-    r_out = np.where(wing_f, r_wf, r_raw)
-    r_prev = np.where(wing_f, r_wf, np.where(airborne & (k_w >= SO3['sat_bound']), r_raw, r_sm))
-    wt = np.where(rolling, np.stack([0.0, w_roll, 0.0]), wt_f)
+    wt = np.stack([(1.0 - k_r) * wt_f[0], (1.0 - k_r) * wt_f[1] + k_r * w_roll, (1.0 - k_r) * wt_f[2]])
     w_blend = (1.0 - k_w) * w_sm + k_w * wt
-    return r_out, r_prev, np.where(wing_f, w_wf, w_blend), np.where(wing_f, w_wf, w_sm), np.where(wing_f, a_wf, np.zeros(3))
+    w_out = (1.0 - k_wf) * w_blend + k_wf * w_wf
+    w_mem = (1.0 - k_wf) * w_sm + k_wf * w_wf
+    a_wf = np.stack([0.0, k_wf * (w1 - w_ff_prev[1]) / np.maximum(dt, 1e-6), 0.0])
+    return r_out, r_prev, w_out, w_mem, a_wf

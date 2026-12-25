@@ -11,7 +11,7 @@ import math
 from machine import libm
 from machine.aircraft.aerobatics import HOVER, ease
 from machine.aircraft.airfield import (CRUISE, GUST_S, HIGH_M, LEAD_S, PYLON_GAP_M, RUNWAY_ALONG, SLOW_M_S2, AB_TRACK,
-                                       LAP, RB, ROLL_MIN, ROLL_RAMP_M, STARTS, STUNTS, at, followed, laid, on,
+                                       LAP, RB, ROLL_RAMP_M, STARTS, STUNTS, at, followed, laid, on,
                                        ramp, smooth_bend, placed)
 
 KNIFE_PASS, ROLLING_HARRIER = STUNTS['knife_pass'], STUNTS['rolling_harrier']
@@ -89,7 +89,7 @@ def _open_step(route, start, end, hold):
     knife = at(OPENING, s + LEAD_S[1] * PASS_M_S, False)[5]
     roll_env = (ramp((s - _HARR_S0) / ROLL_RAMP_M)
                 * (1.0 - ramp((s - (_HARR_S0 + HARRIER_M - ROLL_RAMP_M)) / ROLL_RAMP_M)))
-    roll = HARRIER_ROLL * (roll_env if roll_env >= ROLL_MIN else 0.0)
+    roll = HARRIER_ROLL * roll_env
     pace = math.sqrt(max(HARRIER_M_S * HARRIER_M_S,
                          OPEN_M_S * OPEN_M_S - 2.0 * SLOW_M_S2 * max(0.0, s - _HARR_SLOW_S0)))
     lead_h = LEAD_S[0] * pace

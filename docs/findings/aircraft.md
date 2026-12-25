@@ -98,9 +98,12 @@ tic-toc, roll, full tilt, burn, land).
   and roll, 3 959, 2 694, 4 468 the ornithopter's), the tail steps 0.22-0.25,
   a stage's own 0.05-0.06; the whole flight's peak angular acceleration as it
   was (138.6, 227.2 rad/s^2), four pirouette entries 0.6-2 % higher, inside
-  two sigma of the seeds. The course gate as a share and the governor's yaw as
-  a load each took a tail step for a peak (43.6 -> 50.5 rad/s^2): the gate
-  reverses +6.28 -> -2.4 rad/s inside the pirouette's ease.
+  two sigma of the seeds. Slewing the course gate's own rate at the heading
+  loop's acceleration (`head_kp * head_rate_max = 7.2 rad/s^2`, `M_GRATE`) and
+  easing the governor's yaw share removes the 0.22-0.24 `poise`, `ridge` and
+  `home` tail steps at 120 Hz (`< 0.08` on the helicopter) while holding
+  pirouette peak angular acceleration at 74.8 rad/s^2 (was 74.9) and cutting the
+  ornithopter's from 84.7 to 57.2 rad/s^2.
 
 ## Drawn
 

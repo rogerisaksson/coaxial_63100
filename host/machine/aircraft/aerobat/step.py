@@ -8,9 +8,9 @@ from typing import Any, NamedTuple
 
 from machine import libm
 from machine.aircraft import aerokin, airfield, so3_pack as P
-from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, GRAVITY, IDLE_RAD_S, INERTIA,
+from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, GRAVITY, IDLE_RAD_S, INERTIA, JERK,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW_Q, LISP_PATH, MASS_KG, RHO,
-                                               ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, SETTLE_KD, W_TOP, WING, YAW_KD,
+                                               ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M, SETTLE_KD, W_TOP, WING, YAW_KD,
                                                YAW_KP, WO_TURN, WO_WIND, AB_CFG)
 from machine.aircraft.aerobat.step_obs import (FAST0, FAST_SPAN, cda_np, flare_step_np, flies_np,
                                                inflow_np, observe_np, path_pole_np, prop_drag_np, prop_speed_np,
@@ -20,7 +20,7 @@ from machine.aircraft.aerobat.step_obs import (FAST0, FAST_SPAN, cda_np, flare_s
 from machine.aircraft.aerobat.step_pose import attitude_np
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.learnt_step import learnt_np, travel_np
-from machine.aircraft.so3_step import (climb_np, dot3, ease_np, held_flag_np, lean_np, norm3, so3_torques_np,
+from machine.aircraft.so3_step import (climb_np, dot3, ease_np, fed_np, held_flag_np, lean_np, norm3, so3_torques_np,
                                        spooled_np, step_hold_np, turn_heading)
 from machine.aircraft.wing_step import align_rate_np, wing_lift_np, wing_moments_np
 from machine.aircraft.wingborne import RUN_EASE, STALL_RAD, WHEELS_M, WB
@@ -48,6 +48,26 @@ class Plan(NamedTuple):
     gate: Any
 
 
+def _wing_rates_np(inp, mem, v2, wingborne, beside, *, v_fwd):
+    """`(kd, across, w_gate)` for `_plan_np` with continuous rolling and harrier shares."""
+    import numpy as np
+    w_spd = ease_np((inp[P.I_SPEED] - FAST0) / FAST_SPAN)
+    roll_s = ease_np(np.abs(inp[P.I_ROLL]) / AB_CFG['roll_default_hz']) * w_spd
+    ka = np.maximum(np.abs(libm.sin(0.5 * math.pi * (inp[P.I_KNIFE] + mem[P.M_ROLL]))), roll_s)
+    kd_wing = np.minimum(SETTLE_KD, AB_CFG['wing_kd_scale'] * 2.0 * path_pole_np(np.sqrt(v2)))
+    kd_knife = min(SETTLE_KD, AB_CFG['knife_kd_share'] * ROLL_KP / ROLL_KD)
+    kd_hi = kd_knife + roll_s * (AB_CFG['roll_kd_share'] * SETTLE_KD - kd_knife)
+    kd = SETTLE_KD + wingborne * (kd_wing + ka * (kd_hi - kd_wing) - SETTLE_KD)
+    h_cap = AB_CFG['harrier_rotate_share'] * ROTATE_M_S
+    harrier_s = np.maximum(roll_s, ease_np(inp[P.I_SPEED] / FAST0) * (
+        1.0 - ease_np((inp[P.I_SPEED] - h_cap) / (ROTATE_M_S - h_cap))))
+    lift_w = WING.q * WING.area * v2 * STALL_RAD / MASS_KG
+    across_w = np.sqrt(np.maximum(lift_w * lift_w - GRAVITY * GRAVITY, 0.0))
+    across_t = across_w + harrier_s * (np.maximum(beside, across_w) - across_w)
+    w_vel = ease_np((v_fwd - FAST0) / FAST_SPAN)
+    return kd, beside + wingborne * (across_t - beside), np.maximum(w_spd, inp[P.I_HOME] * w_vel)
+
+
 def _plan_np(mem, inp, vel, at, h, v, wind, *, margin_v, spin_s, wingborne, airborne, reach, dt):
     """The plan of the outer loop ahead, matching `law.Core.plan` (`Plan`)."""
     import numpy as np
@@ -63,22 +83,13 @@ def _plan_np(mem, inp, vel, at, h, v, wind, *, margin_v, spin_s, wingborne, airb
     floor_p = tail_floor_np(inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_WING])
     h_climb = np.where(inp[P.I_HEIGHT] >= 0.0, np.maximum(floor_p, inp[P.I_HEIGHT] + margin_v), inp[P.I_HEIGHT])
     u = vel - wind
-    v2 = dot3(u, u)
-    roll_on = (np.abs(inp[P.I_ROLL]) > 1e-6) & (inp[P.I_SPEED] > AB_CFG['fast_speed_m_s'])
-    ka = np.maximum(np.abs(libm.sin(0.5 * math.pi * (inp[P.I_KNIFE] + mem[P.M_ROLL]))),
-                    np.minimum(1.0, np.abs(inp[P.I_ROLL]) * WB['plane_roll_kh_x']))
-    kd_wing = np.minimum(SETTLE_KD, AB_CFG['wing_kd_scale'] * 2.0 * path_pole_np(np.sqrt(v2)))
-    kd_knife = min(SETTLE_KD, AB_CFG['knife_kd_share'] * ROLL_KP / ROLL_KD)
-    kd_hi = np.where(roll_on, AB_CFG['roll_kd_share'] * SETTLE_KD, kd_knife)
-    kd = SETTLE_KD + wingborne * (kd_wing + ka * (kd_hi - kd_wing) - SETTLE_KD)
+    beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
+    v_home = np.minimum(sp_h * vel[0] + cp * vel[2],
+                        (ROTATE_M_S / RUNWAY_M) * libm.hypot(at[0] - inp[P.I_X], at[2] - inp[P.I_Z]))
+    kd, across, w_gate = _wing_rates_np(inp, mem, dot3(u, u), wingborne, beside, v_fwd=v_home)
     sp_t0, sp_t1 = spooled_np(inp[P.I_OUT_SP0], np.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)
     up_p, doing_p = climb_np(h_climb, inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
                              reach - GRAVITY, sp0=sp_t0, sp1=sp_t1, dt=dt, kd=kd)
-    harrier_on = roll_on | ((inp[P.I_SPEED] > 0.0) & (inp[P.I_SPEED] < AB_CFG['harrier_rotate_share'] * ROTATE_M_S))
-    beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
-    lift_w = WING.q * WING.area * v2 * STALL_RAD / MASS_KG
-    across_w = np.sqrt(np.maximum(lift_w * lift_w - GRAVITY * GRAVITY, 0.0))
-    across = beside + wingborne * (np.where(harrier_on, np.maximum(beside, across_w), across_w) - beside)
     wx, wz = on * wind[0], on * wind[2]
     pw_x = np.where(mem[P.M_HAS_PW] > 0.5, mem[P.M_PREV_W], wx)
     pw_z = np.where(mem[P.M_HAS_PW] > 0.5, mem[P.M_PREV_W + 1], wz)
@@ -102,7 +113,7 @@ def _plan_np(mem, inp, vel, at, h, v, wind, *, margin_v, spin_s, wingborne, airb
     held_s = 1.0 - np.where(airborne, 1.0, 0.0) * (1.0 - on)
     spot_adj = np.stack([spot_l[0] + held_s * (at[0] - spot_l[0]), spot_l[1] + held_s * (at[2] - spot_l[1])])
     spot_p = np.where(inp[P.I_HEIGHT] >= 0.0, spot_adj, spot_l)
-    return Plan(floor_p, up_p, doing_p, al_p, spot_p, speed_p, np.stack([wx, wz]), ease_np((inp[P.I_SPEED] - FAST0) / FAST_SPAN))
+    return Plan(floor_p, up_p, doing_p, al_p, spot_p, speed_p, np.stack([wx, wz]), w_gate)
 
 
 def _allocate_np(inp, turn, spin, vel, u, h, sp0, *, r_des, w_ff_use, f_des, turn_hat, in_flare, a_att, landed, gives):
@@ -294,17 +305,17 @@ def step_arrays(mem, inp, out):
         airborne_in=airborne0, wingborne=wingborne, wing_air=wing_air, spot_in=spot0, has_wg_in=gate[1], w_gate_in=gate[0], dt=dt)
     in_flare = (~stopped) & (inp[P.I_HEIGHT] < 0.0)
     r_des, w_ff_use = np.where(in_flare, r_fl, posed.r_des), np.where(in_flare, w_fl, posed.w_ff)
-    f_att_c = posed.f_des + np.where(
-        posed.stunt, 0.0, tail_cushion_np(
-            d_tail, v_tail, d_wing, vel[1], turn[1, 1], posed.airborne, inp[P.I_HEIGHT], knife=inp[P.I_KNIFE]))
-    f_des = np.clip(np.where(in_flare, f_fl, f_att_c), 0.0, MASS_KG * reach)
+    cush = tail_cushion_np(d_tail, v_tail, d_wing, vel[1], turn[1, 1], posed.airborne, inp[P.I_HEIGHT], knife=inp[P.I_KNIFE])
+    f_des = np.clip(np.where(in_flare, f_fl, posed.f_des + np.where(posed.stunt, 0.0, cush)), 0.0, MASS_KG * reach)
     stunt, inv = np.where(in_flare, False, posed.stunt), np.where(in_flare, 0.0, posed.inv)
+    gone_aff = stopped | in_flare | posed.stunt | posed.in_run
+    a_ff = np.where(gone_aff, np.zeros(3), fed_np(mem, posed.a_ff, gone_aff, JERK, dt, m_aff=P.M_AAFF, m_has=P.M_AHAS_AFF))
     alloc = _allocate_np(inp, turn, spin, vel, u, h, inp[P.I_SP], r_des=r_des, w_ff_use=w_ff_use, f_des=f_des,
-                         turn_hat=turn_hat, in_flare=in_flare, a_att=posed.a_ff, landed=landed,
+                         turn_hat=turn_hat, in_flare=in_flare, a_att=a_ff, landed=landed,
                          gives=1.0 + mem[P.M_AGIVE:P.M_AGIVE + 3])
     # each surface's share of its torque learnt flying the law's own way, none in a stunt, a flare or a stop
     mem[P.M_AGIVE:P.M_AGIVE + 3], mem[P.M_ALAG:P.M_ALAG + 12], turn_hat = learnt_np(
-        mem[P.M_AGIVE:P.M_AGIVE + 3], mem[P.M_ALAG:P.M_ALAG + 12], posed.a_ff - felt.known, turn_hat, felt.act,
+        mem[P.M_AGIVE:P.M_AGIVE + 3], mem[P.M_ALAG:P.M_ALAG + 12], a_ff - felt.known, turn_hat, felt.act,
         np.where(felt.seen & (inp[P.I_HEIGHT] >= 0.0) & ~posed.stunt, 1.0, 0.0), dt, wo_turn=WO_TURN, wo_wind=WO_WIND,
         adapt=AB_CFG['turn_adapt'], margin=SO3['turn_margin'], cap=SO3['turn_cap'])
     _has_lim, w_top, _w_p_ask, w_p_cur, q_s, thrust, throt, elev0, ail0, rud0, _elev, _ail, bound_f = alloc

@@ -48,7 +48,7 @@ class Core:
         self._mem[:] = 0.0
         self.vel_hat, self.push_hat, self.wind, self.spin_hat, self.turn_hat = ([0.0] * 3 for _ in range(5))
         self.begun, self.flip_ang, self.roll_ang, self.piro_ang, self.tic_phase = False, 0.0, 0.0, 0.0, 0.0
-        self.flip_sense, self.hinge = 0.0, 0.0
+        self.flip_sense, self.hinge, self.gate_rate = 0.0, 0.0, 0.0
         self.a_fed = None
         self.learnt, self.act, self.seen = [0.0] * 15, (0.0, 0.0, 0.0), False
         self.r_prev, self.up_filt, self.w_ff, self.up_pull = None, None, (0.0, 0.0, 0.0), 0.0
@@ -97,7 +97,7 @@ class Core:
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         beside = math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))
         law['heading'] = turn_heading((c_al, s_al), course_bound(
-            course_rate((c0, s0), row), row, state['vel'], min(row['lean'], beside)), dt)
+            course_rate((c0, s0), row, self.gate_rate, dt)[0], row, state['vel'], min(row['lean'], beside)), dt)
         self.up_pull, law['doing'] = aerokin.climb(
             row, state['h'], state['v'], reach - GRAVITY,
             (aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)[0], 0.0), dt)
@@ -117,7 +117,9 @@ class Core:
         along = self.plan(law, row, state, dt, pull_max) if along is None else step_hold(self, along, dt)
         r_al = lining.free_align_rate(law['heading'], row, state['vel'], dt) * (1.0 - float(row.get('facing', 0.0)))
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
-        rate = course_bound(course_rate(law['heading'], row), row, state['vel'],
+        raw_r, g_rate = course_rate(law['heading'], row, self.gate_rate, dt)
+        self.gate_rate = 0.0 if row['height'] < 0.0 else g_rate
+        rate = course_bound(raw_r, row, state['vel'],
                             min(row['lean'], math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))))
         start = turn_heading(law['heading'], r_al, dt)     # the heading the smooth target turns from (`posed_np`)
         law['heading'] = c, s = turn_heading(law['heading'], rate + r_al, dt)
@@ -189,6 +191,7 @@ class Core:
     def _stood(self, law, row, limits, head):
         """The answer on the floor: the drive governed or idling as `row` asks, the turns and the filter cleared."""
         self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = self.hinge = 0.0
+        self.gate_rate = 0.0
         self.r_prev, self.up_filt, self.w_ff, self.a_fed = None, None, (0.0, 0.0, 0.0), None
         w_ask = GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
         if limits:

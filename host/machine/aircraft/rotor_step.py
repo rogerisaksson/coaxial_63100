@@ -62,10 +62,11 @@ def course_np(mem, inp, vel, dt, reach, gravity):
     sp_rot = np.stack([mem[P.M_SPEED] * d_c + mem[P.M_SPEED + 1] * d_s,
                        -mem[P.M_SPEED] * d_s + mem[P.M_SPEED + 1] * d_c])
     beside = np.sqrt(np.maximum(reach * reach - gravity * gravity, 0.0))
-    rate = course_bound_np(course_rate(c0, s0, inp[P.I_HEIGHT], inp[P.I_TURN], inp[P.I_SLIDE], inp[P.I_NOSE],
-                                       face=inp[P.I_FACE], facing=inp[P.I_FACING]),
-                           inp[P.I_HOME], inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_ROLL], inp[P.I_FLIP], vel=vel,
-                           most=np.minimum(inp[P.I_LEAN], beside))
+    raw_r, g_rate = course_rate(c0, s0, inp[P.I_HEIGHT], inp[P.I_TURN], inp[P.I_SLIDE], inp[P.I_NOSE],
+                                face=inp[P.I_FACE], facing=inp[P.I_FACING], g_was=mem[P.M_GRATE], dt=dt)
+    mem[P.M_GRATE] = np.where(inp[P.I_HEIGHT] < 0.0, 0.0, g_rate)
+    rate = course_bound_np(raw_r, inp[P.I_HOME], inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_ROLL], inp[P.I_FLIP],
+                           vel=vel, most=np.minimum(inp[P.I_LEAN], beside))
     ahead = turn_heading(c_al, s_al, rate, dt)
     return beside, rate, turn_heading(c0, s0, rate + r_al, dt), ahead, sp_rot, (c_al, s_al)
 

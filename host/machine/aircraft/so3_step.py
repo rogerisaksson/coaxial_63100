@@ -154,17 +154,19 @@ def turn_heading(c0, s0, rate, dt):
     return c / n, s / n
 
 
-def course_rate(c0, s0, height, turn_deg, slide, nose, *, face, facing):
-    """Heading turn rate, rad/s, matching `kit.course_rate`: row turn, low-altitude gate alignment, `face` by `facing`."""
+def course_rate(c0, s0, height, turn_deg, slide, nose, *, face, facing, g_was=0.0, dt=0.0):
+    """Heading turn rate and slewed gate share `(rate, g_rate)`, rad/s, matching `kit.course_rate`."""
     import numpy as np
-    rate = turn_deg * DEG_TO_RAD
-    gated = np.where((height < SO3['course_h_max']) & (np.abs(rate) <= 1e-6) & (np.abs(slide) <= 1e-6) & (nose > 0.0),
-                     1.0, 0.0)
+    rate, cap = turn_deg * DEG_TO_RAD, SO3['head_rate_max']
+    gated = (ease_np((SO3['course_h_max'] - height) / SO3['course_h_span']) * (1.0 - ease_np(np.abs(rate) / cap))
+             * (1.0 - ease_np(np.abs(slide) / SO3['course_slide_m_s'])) * ease_np(nose))
     now = libm.arctan2(s0, c0)
     gate = wrap_pi(_GATE_RAD - now)
     err = gate + facing * (wrap_pi(face - now) - gate)
-    cap = SO3['head_rate_max']
-    return rate + np.maximum(gated, facing) * (np.clip(SO3['head_kp'] * err, -cap, cap) - rate)
+    lim = SO3['head_kp'] * cap * dt
+    g_now = g_was + np.clip(np.maximum(gated, facing) * (np.clip(SO3['head_kp'] * err, -cap, cap) - rate) - g_was,
+                            -lim, lim)
+    return rate + g_now, g_now
 
 
 def spooled_np(w, w_pull, w_idle, rotor=pull.ROTOR):
@@ -285,7 +287,7 @@ def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, *, z_r, home_r, surge_r,
 
 def observe_wind_spin_np(wind, push_hat, spin_hat, turn_hat, u, fast, alpha, *, gamma, up, spin, tau, inertia, dt,
                          side, span, wing_j, obs_p, fin_k=None, fin_gain=0.0, fin_reg=0.0):
-    """Coupled 2x2 Tikhonov wind observer, fin weathervane crosswind update, and predictor-corrector spin ESO."""
+    """Coupled 2x2 Tikhonov wind observer, fin weathervane update, and spin ESO."""
     import numpy as np
     min_air, wo_wind, wind_reg, wo_turn, reg_share, turn_leak, turn_cap = obs_p
     fk = 0.0 if fin_k is None else fin_k
@@ -318,8 +320,7 @@ def observe_wind_spin_np(wind, push_hat, spin_hat, turn_hat, u, fast, alpha, *, 
 
 
 def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, *, rate, pace, dt, quick=1.0, gives=1.0):
-    """Rate- and acceleration-bounded SO(3) target filter matching `kit.smooth_target`: its acceleration's bound an
-    axis as much less as that axis gives less than its torque (`gives`, `learnt_np`'s share)."""
+    """Rate- and acceleration-bounded SO(3) target filter (`kit.smooth_target`), scaled by `gives`."""
     import numpy as np
     r0 = align_axis(np.stack([0.0, sign, 0.0]), want_up, mat_mul(rot_y(yaw), rot_x(flip_ang)))
     wt = np.stack([0.0, sign * rate, 0.0])
@@ -423,27 +424,27 @@ def so3_torques_np(turn, r_des, w_ff, spin, turn_hat, inertia, kp, *, kd, a_ff=N
 def gov_speed_np(gov, boost, stunt, inv, rate, rate_thr, along, *, f_des, weight, gravity):
     """Governor target speed matching `kit.gov_speed`."""
     import numpy as np
+    lo = SO3['gov_load_start']
     load = np.maximum(libm.hypot(along[0], along[1]) / gravity, np.abs(f_des) / weight - 1.0)
-    share = np.clip((load - SO3['gov_load_start']) / SO3['gov_load_span'], 0.0, 1.0)
-    ramped = gov * (1.0 + (boost - 1.0) * share)
-    return np.where(stunt | (inv >= 0.5) | (np.abs(rate) > rate_thr), gov * boost, ramped)
+    yaw_s = ease_np((np.abs(rate) / np.maximum(rate_thr, 1e-6) - lo) / (1.0 - lo))
+    share = np.maximum(np.maximum(np.where(stunt, 1.0, 0.0), inv),
+                       np.maximum(ease_np((load - lo) / SO3['gov_load_span']), yaw_s))
+    return gov * (1.0 + (boost - 1.0) * share)
 
 
 def jerked_np(a_was, held, a_ns, jerk, dt):
-    """The fed-forward acceleration `a_ns` ramped from `a_was` at `jerk` rad/s^3 an axis (`kit.jerked`),
-    or taken whole where none is held."""
+    """`a_ns` ramped from `a_was` at `jerk` rad/s^3 an axis (`kit.jerked`), or taken whole."""
     import numpy as np
     jd = np.array(jerk) * dt
     return np.where(held > 0.5, a_was + np.maximum(-jd, np.minimum(jd, a_ns - a_was)), a_ns)
 
 
-def fed_np(mem, a_ns, gone, jerk, dt):
-    """The fed-forward acceleration `a_ns` ramped at `jerk` from the one `mem` holds (`jerked_np`), and held there
-    for the next pass (M_AFF, M_HAS_AFF): none where `gone`, a stop's or a stunt's."""
+def fed_np(mem, a_ns, gone, jerk, dt, *, m_aff=P.M_AFF, m_has=P.M_HAS_AFF):
+    """The fed-forward acceleration `a_ns` ramped at `jerk` from `mem` (`jerked_np`), held at `(m_aff, m_has)`."""
     import numpy as np
-    a_fed = jerked_np(mem[P.M_AFF:P.M_AFF + 3], mem[P.M_HAS_AFF], a_ns, jerk, dt)
-    mem[P.M_AFF:P.M_AFF + 3] = np.where(gone, np.zeros(3), a_fed)
-    mem[P.M_HAS_AFF] = np.where(gone, 0.0, 1.0)
+    a_fed = jerked_np(mem[m_aff:m_aff + 3], mem[m_has], a_ns, jerk, dt)
+    mem[m_aff:m_aff + 3] = np.where(gone, np.zeros(3), a_fed)
+    mem[m_has] = np.where(gone, 0.0, 1.0)
     return a_fed
 
 

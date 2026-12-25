@@ -141,10 +141,11 @@ GIMBAL_LOOK_X = 1.1
 GIMBAL_LEAN_X = 0.35
 ARCSEC_PER_DEG = 3600.0
 
-#: Shared aerobat propeller inflow/surface-drag coefficients and tailwheel track share.
+#: Shared aerobat propeller inflow/surface-drag coefficients, roll reference Hz, and tailwheel track share.
 AERO_INFLOW_GAIN = 0.04
 AERO_CLE_GAIN = 0.12
 AERO_TAILWHEEL_X_SHARE = 0.45
+ROLL_DEFAULT_HZ = 0.7
 
 #: Runtime tables merged into `aircraft.compile.part(...)` for MPC, wing-borne, aerobat, SO(3), and senses.
 #: `turn_adapt`: how readily a rotor's share of its thrust is learnt (`aero_learn.c`), the inverse
@@ -176,7 +177,8 @@ WING_LAW = {
     'flare_tail_up': 0.25,
     'flare_idle_v': 2.0, 'flare_idle_r11': 0.4, 'flare_idle_h': 0.04,
     'flare_idle_kp': 3.0, 'flare_idle_sink': 0.4,
-    'plane_back_boost': 3.0, 'plane_roll_kh_x': 4.0, 'plane_bisect_iters': 10,
+    'plane_back_boost': 3.0, 'plane_roll_kh_x': 4.0, 'plane_roll_hz': ROLL_DEFAULT_HZ,
+    'plane_bisect_iters': 10,
     'plane_post_start': 0.90, 'plane_post_span': 0.20,
     'plane_brake_up_lo': 0.95, 'plane_brake_up_span': 0.15,
     'plane_roll_alpha_max': 0.96, 'plane_roll_lat_share': 0.75,
@@ -187,7 +189,7 @@ WING_LAW = {
 AERO_LAW = {
     'inflow_gain': AERO_INFLOW_GAIN, 'cle_gain': AERO_CLE_GAIN,
     'tailwheel_x_share': AERO_TAILWHEEL_X_SHARE,
-    'fast_speed_m_s': 5.0, 'roll_default_hz': 0.7, 'takeoff_pace_max': 20.0,
+    'fast_speed_m_s': 5.0, 'roll_default_hz': ROLL_DEFAULT_HZ, 'takeoff_pace_max': 20.0,
     'runway_behind_x': 0.5, 'runway_ahead_x': 2.5,
     'lined_h_m': 0.05, 'lined_h_span_m': 0.1,
     'verr_vh_m_s': 3.0, 'verr_wb_min': 0.2, 'verr_start_rad': 0.45, 'verr_span_rad': 0.25,
@@ -228,7 +230,8 @@ SO3_LAW = {
     'smooth_wmax_base': 6.0, 'smooth_wmax_boost': 2.0,
     # the attitude stiffness the smooth target's bounds were laid on, 1/s^2: a stiffer loop's target as much quicker
     'smooth_kp': 262.7,
-    'course_h_max': 2.0, 'course_h_default': 9.0, 'head_rate_max': 2.4, 'head_kp': 3.0,
+    'course_h_max': 2.0, 'course_h_span': 0.5, 'course_slide_m_s': 1.0,
+    'course_h_default': 9.0, 'head_rate_max': 2.4, 'head_kp': 3.0,
     'stunt_r11_sq_min': 0.34, 'stunt_lat_share': 0.35,
     'dive_start_g': 0.3, 'dive_span_g': 0.5, 'dive_tilt_share': -1.0,
     # ... and only as fast along the floor as a dive flies, m/s: braking at 0.6-6.6 m/s the helicopter and the

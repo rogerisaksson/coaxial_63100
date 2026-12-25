@@ -11,12 +11,37 @@ AIRBORNE = ('rifle-roll', 'wall', 'lomcevak', 'hang', 'pop-up', 'pop-top', 'top'
 DECK_SEEDS, CLEAR_M = (2, 4), 0.10
 
 
+def _check_home_and_jerk(report):
+    """Aerobat exports `solved.jerk` and keeps `dash -> home` elevator steps below 0.15 at 120 Hz."""
+    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, solved
+    from machine.aircraft.aerobat import airframe
+    want = solved.jerk(airframe.AERO, airframe.DYNAMICS)
+    card = (('idle', aerobatics.DOWN, 0.2, 0.0, 'fit'), ('spool', aerobatics.PRESSED, 0.5, 0.5, ''),
+            ('lift', aerobat.STUNTS['takeoff'], 3.6, 1.0, ''), ('dash', aerobat.STUNTS['dash'], 2.5, 0.5, ''),
+            ('home', aerobat.STUNTS['high'], 3.0, 1.2, 'held'))
+    dt = 1.0 / 120.0
+    sky, core, law, route = aerobat.Sky(airfield.solids()), aerobat.Core(), aerokin.fresh(), aerobatics.routine(card)
+    sky.stand(False)
+    prev_e, max_de = None, 0.0
+    for k in range(int(10.5 / dt)):
+        stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
+        ans = core.step(law, row, sky.state(), dt, aerobat.PULL_MAX)
+        sky.step(ans.speeds + ans.controls, dt)
+        if prev_e is not None and stage == 'home':
+            max_de = max(max_de, abs(ans.controls[1] - prev_e))
+        prev_e = ans.controls[1]
+    report.check('aerobat exports solved.jerk and keeps dash-to-home elevator step under 0.15',
+                 airframe.JERK == want and sky.hit is None and max_de < 0.15,
+                 'jerk=%s max_de=%.3f hit=%s' % (tuple(round(x, 1) for x in airframe.JERK), max_de, sky.hit))
+
+
 def test_aerobat_keeps_its_deck(report):
     """The card in every air from DECK_SEEDS (`tools.sim.decked`), a process a flight - the seeds an inverted harrier
     asked a metre struck the floor from in gusts: nothing struck, every flight landed, no point of the frame within
     CLEAR_M of the floor in a figure flown off it."""
     from machine.aircraft import weather
     from tools.sim import decked
+    _check_home_and_jerk(report)
     got = decked.flights([('aerobat', air, seed) for air in weather.AIR for seed in DECK_SEEDS])
     bad = [(f['air'], f['seed'], f['hit'] or 'not landed') for f in got if f['hit'] or not f['landed']]
     low = min((row['low'] for f in got for row in f['rows'] if row['name'] in AIRBORNE), default=math.nan)
