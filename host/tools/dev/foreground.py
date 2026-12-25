@@ -8,7 +8,7 @@ MOZA Pit House minimized and no game running kept a core busy (0.88-1.20 over tw
 times a second, its timer resolution held machine-wide (power throttling's IGNORE_TIMER_RESOLUTION set off): what a
 page's frames share the machine with. Awake - Pit House itself in front, a known game (GAMES, COAXIAL_GAMES adds) or
 a window over its whole screen that is not the desktop -, a quieted app runs as it ran before; else below normal,
-power-throttled (EcoQoS) and its timer requests ignored. Woken by the foreground's change (SetWinEventHook), and
+power-throttled (EcoQoS) and, from Windows 11 on, its timer requests ignored (`throttles`). Woken by the foreground's change (SetWinEventHook), and
 every LOOK_S for an app started since: no polling of its own.
 """
 import argparse
@@ -39,6 +39,8 @@ MUTEX = 'Local\\coaxial_foreground'
 #: Windows' priority classes, power throttling's class and masks (PROCESS_POWER_THROTTLING_*), process rights.
 NORMAL, BELOW_NORMAL, IDLE = 0x20, 0x4000, 0x40
 POWER_THROTTLING, EXECUTION_SPEED, IGNORE_TIMER_RESOLUTION = 4, 0x1, 0x4
+#: The first build of Windows that ignores a process's timer requests: Windows 11's.
+TIMER_BUILD = 22000
 SET_INFORMATION, QUERY_LIMITED = 0x0200, 0x1000
 EVENT_SYSTEM_FOREGROUND, OUT_OF_CONTEXT = 0x0003, 0x0000
 
@@ -86,15 +88,22 @@ def priority_of(pid):
         k.CloseHandle(handle)
 
 
+def throttles(build=None):
+    """The power throttling this Windows has, its masks, `build` its own unless told: a process's speed, and its timer
+    requests from TIMER_BUILD on. Asked for both, Windows 10 refused both (error 87): no app was ever throttled there."""
+    build = sys.getwindowsversion().build if build is None else build
+    return EXECUTION_SPEED | IGNORE_TIMER_RESOLUTION * (build >= TIMER_BUILD)
+
+
 def set_state(pid, quiet, priority=NORMAL):
-    """Process `pid` quieted - below normal, power-throttled, its timer requests ignored - or woken: `priority` (its
-    own before it was quieted), unthrottled, its timer requests kept. Whether it took it."""
+    """Process `pid` quieted - below normal, power-throttled as far as this Windows throttles (`throttles`) - or woken:
+    `priority` (its own before it was quieted), unthrottled, its timer requests kept. Whether it took it."""
     k = kernel()
     handle = k.OpenProcess(SET_INFORMATION | QUERY_LIMITED, False, pid)
     if not handle:
         return False
     try:
-        mask = EXECUTION_SPEED | IGNORE_TIMER_RESOLUTION
+        mask = throttles()
         state = Throttling(1, mask, mask if quiet else 0)
         throttled = k.SetProcessInformation(handle, POWER_THROTTLING, ctypes.byref(state), ctypes.sizeof(state))
         took = k.SetPriorityClass(handle, BELOW_NORMAL if quiet else priority)

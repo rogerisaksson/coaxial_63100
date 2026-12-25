@@ -36,8 +36,8 @@ def test_the_foreground_wakes_the_quieted_apps(report):
 
 
 def test_a_quieted_app_is_lowered_and_set_back(report):
-    """An app quieted runs below normal, power-throttled with its timer requests ignored; woken, at its own priority
-    before (under a relay's job, the job's) with neither - read back off the process."""
+    """An app quieted runs below normal, power-throttled, from Windows 11 on with its timer requests ignored; woken, at its
+    own priority before (under a relay's job, the job's) with neither - read back off the process."""
     if os.name != 'nt':
         report.skip('a quieted app lowered and set back', "Windows' priority classes and power throttling")
         return
@@ -49,21 +49,28 @@ def test_a_quieted_app_is_lowered_and_set_back(report):
     try:
         k = fg.kernel()
         k.GetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        asked = ctypes.WinDLL('ntdll').NtQueryInformationProcess
+        asked.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.ULONG, ctypes.c_void_p]
 
         def read():
             handle = k.OpenProcess(fg.QUERY_LIMITED, False, child.pid)
             state = fg.Throttling(1, 0, 0)
-            k.GetProcessInformation(handle, fg.POWER_THROTTLING, ctypes.byref(state), ctypes.sizeof(state))
+            if not k.GetProcessInformation(handle, fg.POWER_THROTTLING, ctypes.byref(state), ctypes.sizeof(state)):
+                # Windows 10 takes a throttling and tells none (error 87): its kernel does (ProcessPowerThrottlingState)
+                asked(handle, 77, ctypes.byref(state), ctypes.sizeof(state), None)
             k.CloseHandle(handle)
             return int(psutil.Process(child.pid).nice()), state.ControlMask, state.StateMask
-        mask = fg.EXECUTION_SPEED | fg.IGNORE_TIMER_RESOLUTION
+        mask, eleven = fg.throttles(), sys.getwindowsversion().build >= 22000
         own = fg.priority_of(child.pid)
         quiet = fg.set_state(child.pid, True), read()
         woke = fg.set_state(child.pid, False, own), read()
     finally:
         child.kill()
         child.wait()
-    report.check('quieted: below normal, throttled, its timer requests ignored; woken: its own priority, neither',
+    report.check('Windows is asked for the throttling it has: the speed on any, the timer requests from Windows 11 on',
+                 mask == fg.EXECUTION_SPEED | fg.IGNORE_TIMER_RESOLUTION * eleven
+                 and [fg.throttles(build) for build in (19045, 22000)] == [0x1, 0x5], (mask, eleven))
+    report.check('quieted: below normal, throttled, its timer requests ignored where they can be; woken: its own priority, neither',
                  own in (fg.NORMAL, fg.BELOW_NORMAL) and quiet == (True, (fg.BELOW_NORMAL, mask, mask))
                  and woke == (True, (own, mask, 0)), (own, quiet, woke))
 
