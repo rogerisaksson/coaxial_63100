@@ -266,6 +266,12 @@ def _hop(g, by, h):
     return se2.stride_hop(g, by, h.at, h.spd, h.back, sprung.FWD_GAITS, sprung.BACK_GAITS, said_fn=sprung.said)
 
 
+#: A walk brakes before a turn from this many times the pace a turn goes, and turns once back at that. Braked and let go at
+#: one pace, a robot just set off was braked 0.04 s: 4 of 5 fell, none of 7 that went straight into the turn. On an open
+#: floor both stand alike up to 1.0 m/s.
+TURN_BRAKE_X = 4.0 / 3.0
+
+
 def _stride_on(g, _by, h):
     """The stride the robot is in gone on with in the gait said; the same gait, nothing."""
     if h.was == h.name:
@@ -279,11 +285,11 @@ def _stride_on(g, _by, h):
     if (h.was, h.name) == ('jog', 'walk') and _going(g) > se2.WALK_SPEED:
         g[braking.KEY] = braking.Brake(slows=(h.entry, False, se2.WALK_SPEED))
         return _run_braked(g, h)
-    # a walk told to turn faster than a turn goes (`rhythm`'s spin_fast_m_s, a ballistic Froude number's pace) brakes
+    # a walk told to turn a third faster than a turn goes (`rhythm`'s spin_fast_m_s, a ballistic Froude number's pace) brakes
     # as its stop does and the turn is spliced into that brake once it has slowed to that pace (`slowed`), as a person
     # brakes into a corner: handed to the turn gait at 1.2 m/s, which carries 0.73, its first step landed at 3.4-4.4
     # times the robot's weight and its surety sank to 0.57-0.64 in each of 75 entries; its stop's brake takes 2.1-3.0
-    if h.was == 'walk' and h.name in TURN_GAITS[:2] and _going(g) > rhythm.R['spin_fast_m_s']:
+    if h.was == 'walk' and h.name in TURN_GAITS[:2] and _going(g) > TURN_BRAKE_X * rhythm.R['spin_fast_m_s']:
         gait_rows.brake_and_switch(g, _by, _by['stand'], h.at, h.spd, h.back)
         g[braking.KEY] = braking.of(g)._replace(slows=(h.entry, False, rhythm.R['spin_fast_m_s']))
         return

@@ -86,6 +86,35 @@ def test_a_turns_gait_lasts_a_step(report):
                  and min(lasted) >= step_s - 0.01, '%s, fell %s' % ([(n, round(t, 2)) for n, t in begun], s['fallen_at']))
 
 
+def test_a_walk_a_little_fast_takes_its_turn_straight(report):
+    """Walking a little faster than a turn goes and told one, the robot goes from its walk into the turn, no brake between: with
+    one pace to begin the brake and to let it go, a robot just set off was braked 0.04 s and fell on its way to bed."""
+    from machine.law import rhythm, se2
+    from machine.process import gaits, worker
+    from machine.world import physics
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    s = worker.session()
+    g, said, slow = s['g'], [], rhythm.R['spin_fast_m_s']
+    pace, fast = 1.06 * slow, gaits.TURN_BRAKE_X * slow
+    going = lambda: float(g.get('twist_actual', (0.0,))[0])
+
+    def run(seconds, until=lambda: False):
+        for _ in range(round(seconds / worker.DT)):
+            worker.stepped(s)
+            if until():
+                return
+    run(0.8)
+    worker.apply(s, {'twist': (pace, 0.0, 0.0), '_errand_cmd': True})
+    run(2.0)
+    run(2.0, until=lambda: 1.05 * slow < going() < 0.95 * fast)     # its pace swings within a stride: told as it is so
+    told_at = going()
+    worker.apply(s, {'twist': (pace, 0.0, se2.YAW_RATE), '_errand_cmd': True})
+    run(1.0, until=lambda: bool(said.append(g.get('active_entry')) if not said or said[-1] != g.get('active_entry') else None))
+    report.check('told a turn at %.2f m/s, over the %.2f a turn goes and under the %.2f a walk brakes from: straight into it'
+                 % (told_at, slow, fast), s['fallen_at'] is None and slow < told_at < fast
+                 and said in (['walk', 'turn_left'], ['turn_left']), '%s, fell %s' % (said, s['fallen_at']))
+
+
 def _round_a_corner(x_m, z_m):
     """`(cells, curve)` of a way 2 m ahead and 2.2 m to the left, round a block whose corner stands at (`x_m`, `z_m`)."""
     import numpy as np

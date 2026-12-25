@@ -322,6 +322,10 @@ the robot's gait changed, and who said it.
   errands with five changes in half a second; 8 turns in place at 0.4 m/s or
   faster. As soon at the stage start by start (-0.03 s +- 0.09), none fallen of
   48, as before.
+- The brake a fast walk takes before a turn began and ended at one pace, 0.75
+  m/s. From the lodge's (-0.1, 1.4) a robot just set off was braked at 0.76 and
+  turned at 0.74: 4 of 5 so braked fell, none of 7 handed over straight. Begun
+  from 1.0 m/s (`gaits.TURN_BRAKE_X`) 4 falls of 24 there are 1.
 - Not kept: a sightline held with less room than it is taken with. The aim
   hopped 50 times for 107 but stayed on far ones: 59 turns in place in the walk
   for 41, and each errand 0.8 s (+- 0.4) longer.
