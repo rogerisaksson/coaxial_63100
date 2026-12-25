@@ -110,9 +110,7 @@ are drives (the WBC device benchmarks the step on a model's stand).
    `compile-terrestrial-multimodal-suite-soa` played on the robot's loop, 1 m
    each - the crab on the back and belly down, sideways; the scoot; on the back
    up and down a 175 mm step - with no fall and the shoulders under the held
-   torque on the step. And from its back: a walk told where the robot lies on the
-   floor begins its scoot and gets nowhere, 0.03 to 0.80 m in the first 2 s and
-   still from there, 25 of 25 starts: the scoot sits from a stand alone.
+   torque on the step.
 9. **At a seat's or a bed's edge** (asked; the kernel's `bedside_*.lisp`,
    `machine.moves.bedside`): the robot's loop plays none of the texts. Left:
    patches in the robot's registry, felt by the observer, for the calves (the

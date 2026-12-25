@@ -35,6 +35,15 @@ it, in the simulated world (`lisp/humanoid/motion.lisp`'s `scoot_floor` and
 - At its rest the robot lies limp, its seat 0.01-0.13 m off the floor: past its
   latch's reach (0.07 m) in 6 of 50 starts, and a walk told there was refused as
   a rise its legs are too short for. The rest itself takes the twist now
-  (`joints.scooted`): 0 of 25 refused, none fallen. The scoot it begins gets
-  nowhere from the robot's back: 0.03 to 0.80 m in the first 2 s, still from
-  there ([moves](../todo/moves.md)).
+  (`joints.scooted`): 0 of 25 refused, none fallen.
+- From its back the scoot got nowhere: the pelvis hung 0.2 m up between fists
+  and heels and went 3 cm in 5 s. The robot sits up first now (`floor-sit`,
+  `host/lisp/humanoid/suite/floor_sit.lisp`), 5.5 s: its elbows dig in beside
+  its waist, its trunk comes up on them, its legs swing down and out and carry
+  it up onto its hands, and its heels draw in. Then it scoots, 0.37 m in 5 s.
+- The swing of the legs is what lifts it. With its knees held bent its elbows,
+  their 27 N m, stood at 85 deg under the trunk for good, its feet in the air;
+  the belly alone, the spine bent 62 deg, stood there too.
+- Of 20 starts pushed up to 8 N each way all the while, 3 fell as they stooped
+  to lie down, 17 sat up, and 16 of those scooted on; the last hung on its hands
+  and feet. Told to stand as it sits up it rises from there.

@@ -327,8 +327,8 @@ def test_tour_bed_rises_from_reached_seat(report):
 
 
 def test_an_errand_said_lying_on_the_floor_rises_first(report):
-    """Lying on the lodge's floor, told a twist the robot scoots; told a chair it rises instead, told a bed as it rises it
-    goes on rising, and once it stands it goes for the bed."""
+    """Lying on the lodge's floor, told a twist the robot sits up to scoot; told a chair it rises instead, told a bed as it
+    rises it goes on rising, and once it stands it goes for the bed."""
     from machine.process import sprung, worker
     from machine.way import tour
     from machine.world import physics
@@ -356,8 +356,8 @@ def test_an_errand_said_lying_on_the_floor_rises_first(report):
         seen.append((g['_errand']['said']['say'], sprung.doing(g), (g['played'] or {}).get('at')))
     ran(16.0, lambda: g['_errand'] is None or g['_errand']['kind'] != 'leave')
     er, high = g['_errand'] or {}, float(g['world'].data.qpos[1])
-    report.check('lying on the floor a twist scoots the robot, an errand has it rise first and begins once it stands',
-                 scoots == 'scoot' and [x[:2] for x in seen] == [('sit_chair', 'get_up'), ('lie_bed', 'get_up')]
+    report.check('lying on the floor a twist sits the robot up to scoot, an errand has it rise first and begins once it stands',
+                 scoots == 'floor_sit' and [x[:2] for x in seen] == [('sit_chair', 'get_up'), ('lie_bed', 'get_up')]
                  and seen[1][2] == seen[0][2] is not None and er.get('kind') == 'lie_bed' and high > 0.86
                  and s['refused'] is None and s['fallen_at'] is None and s['epoch'] == 0,
                  (scoots, seen, er.get('kind'), er.get('phase'), round(high, 2), s['refused'], s['fallen_at']))

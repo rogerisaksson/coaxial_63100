@@ -43,7 +43,8 @@ from machine.body import drives, figure, peripherals
 from machine.body.servos import SERVO
 from machine.errors import MachineError
 from machine.law.se2 import BACK_SPEED, LIMP, WALK_SPEED, YAW_RATE, doing
-from machine.process.paced import INDEX, paced
+from machine.process.beats import posed, scored
+from machine.process.paced import paced
 from machine.senses import edge
 from machine.texts import gcode
 
@@ -93,13 +94,17 @@ STROKES = {'bed_pull': ('plant', 'set')}
 #: `machine.moves.scoot`, in C: `tools.cores.scoot`); `bed_entry`, into a bed over its end to its middle as where the
 #: robot lies tells it, `bed_exit`, out of it onto the edge ahead of its feet as the robot's law sits it,
 #: `chair_mount`, up onto a seat too high for its feet on the robot's arms, `chair_dismount`, down off it onto them,
-#: `floor_exit`, up off the floor however it lies to a crouch its law stands up from, and `floor_entry`, down onto the
-#: floor from there - each the `defmove` of its
-#: name, a move whose phases end by what the robot senses (`machine.moves.sensed`, in C: `tools.cores.sensed`). A
-#: move's `SENSED` names what a pass gives it beyond the robot's pose (`_fill_senses`).
+#: `floor_exit`, up off the floor however it lies to a crouch its law stands up from, `floor_entry`, down onto the
+#: floor from there, and `floor_sit`, sat up on it from its back - each the `defmove` of its name, a move whose phases
+#: end by what the robot senses (`machine.moves.sensed`, in C: `tools.cores.sensed`). A move's `SENSED` names what a
+#: pass gives it beyond the robot's pose (`_fill_senses`).
 MOVES = {'scoot': 'tools.cores.scoot', 'bed_entry': 'tools.cores.sensed', 'bed_exit': 'tools.cores.sensed',
          'chair_mount': 'tools.cores.sensed', 'chair_dismount': 'tools.cores.sensed', 'floor_exit': 'tools.cores.sensed',
-         'floor_entry': 'tools.cores.sensed'}
+         'floor_entry': 'tools.cores.sensed', 'floor_sit': 'tools.cores.sensed'}
+#: What a move leads into once over: sat up on its hands, the robot scoots as its twist tells it. On its back its chest
+#: faces up more than SUPINE deg, its pelvis stands up less than FLAT - sat on its fists 30 and 60, limp on its back 45 to
+#: 85 and under 10.
+LEADS, SUPINE, FLAT = {'floor_sit': 'scoot'}, 30.0, 35.0
 #: The senses `bodily` tells at once: the robot's soles', fists' and each foot's share of its weight, its pitch.
 BODILY = ('soles', 'hands', 'left_foot', 'right_foot', 'pitch')
 #: The servo table's stiffness and damping a joint, N m/rad and N m s/rad.
@@ -153,17 +158,19 @@ def scooted(g, twist):
     seat on it), at rest on it (`LIMP`) or scooting, it drives the robot's scoot (MOVES), begun as it asks one, the
     robot's gaits untold (told one there, it stood off its seat into a walk and fell at 9.9 s); playing another
     program, or neither, it is the robot's gaits'. At rest it lies limp, its seat 0.01-0.13 m over the floor: past its
-    latch's reach (`observer.REACH_M`) in 6 of 50 starts, its walk was told the rise its legs are too short for."""
+    latch's reach (`observer.REACH_M`) in 6 of 50 starts, its walk was told the rise its legs are too short for. On its
+    back it sits up first (`floor_sit`, LEADS): from there the scoot lifted its pelvis 0.2 m and went 3 cm in 5 s."""
     p = g.get('played')
     if p is None:
         if g.get('sat', 0.0) <= 0.5 and doing(g) not in LIMP:
             return False
-    elif p.get('name') != 'scoot':
+    elif p.get('name') not in ('scoot', *LEADS):
         return False
     g['asked'] = (0.0, 0.0, 0.0) if twist is None else tuple(float(v) for v in twist)
     vx, _vy, wz = g['twist'] = _touch().against(g, g['asked'])
     if p is None and (vx != 0.0 or wz != 0.0):
-        said(g, {'joints': 'scoot'})
+        chest, _left, up = _waits().lies(g['y'])
+        said(g, {'joints': 'floor_sit' if chest > SUPINE and up < FLAT else 'scoot'})
     return True
 
 
@@ -294,54 +301,6 @@ def bodily(load0, load1, weight, skin, y, rot):
             _modal().pitched(y, rot.reshape(3, 3))[1] * (180.0 / np.pi))
 
 
-def pose(beats, start, elapsed):
-    """A program's pose (deg, every joint) `elapsed` s into its `beats`, from the pose `start` it began at."""
-    import numpy as np
-    out = np.array(start, float)
-    for _beat, seconds, goals in beats:
-        a = min(max(elapsed / seconds, 0.0), 1.0)
-        for j, v in goals.items():
-            out[INDEX[j]] += a * (v - out[INDEX[j]])
-        elapsed -= seconds
-        if elapsed <= 0.0:
-            break
-    return out
-
-
-def scored(beats, start):
-    """`beats` from the pose `start` (deg, every joint) as the score `posed` plays: each beat's seconds, its joints'
-    indices and degrees end to end (`at` each beat's first), the pose the beats passed leave and how many have."""
-    import numpy as np
-    seconds = [float(s) for _beat, s, _goals in beats]
-    return {'seconds': seconds, 'secs': np.array(seconds), 'k': 0, 'base': np.array(start, float),
-            'at': np.cumsum([0] + [len(goals) for _beat, _s, goals in beats]),
-            'joint': np.array([INDEX[j] for _beat, _s, goals in beats for j in goals], np.intp),
-            'deg': np.array([v for _beat, _s, goals in beats for v in goals.values()], float)}
-
-
-def posed(score, elapsed):
-    """`pose` `elapsed` s into a program by its score (`scored`), `elapsed` never less than at the call before - the
-    same bits, a pass a beat's goals: the beats passed kept as the pose they leave (each at a = 1, as `pose` blends a
-    beat its `elapsed` is past), `elapsed` brought to the first not passed by `pose`'s own subtractions in its order
-    (numpy's subtract.reduce, sequential). Replayed from its first beat each pass a program's pose took 0.14-1.2 ms over
-    the bed's lie (173 beats) and 2.6-18 ms over turning in bed (2550), the robot's world 0.05 of the wall."""
-    np = _np()
-    k, seconds = score['k'], score['seconds']
-    if k:
-        elapsed = float(np.subtract.reduce(score['secs'][:k], initial=elapsed))
-    out, at, joint, deg = score['base'].copy(), score['at'], score['joint'], score['deg']
-    while k < len(seconds):
-        a = min(max(elapsed / seconds[k], 0.0), 1.0)
-        j = joint[at[k]:at[k + 1]]
-        out[j] += a * (deg[at[k]:at[k + 1]] - out[j])
-        elapsed -= seconds[k]
-        if elapsed <= 0.0:
-            break
-        k += 1
-        score['k'], score['base'] = k, out.copy()
-    return out
-
-
 def _begun(g, world, p):
     """Program `p` begun this pass: its drives bound at KD's damping, its beats paced and scored from the pose the robot is
     in, its move laid on it."""
@@ -403,6 +362,8 @@ def _move_played(g, world, p):
         if p['holds'] and len(g['tab']):
             _pulled(g)
         ended(g)
+        if p['name'] in LEADS:
+            said(g, {'joints': LEADS[p['name']]})
         return
     if p['holds']:
         _waits().played_back(g, dt)

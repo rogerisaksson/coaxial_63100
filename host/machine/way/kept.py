@@ -30,10 +30,10 @@ RESTS = {'sit_chair': 'seated', 'lie_bed': 'bed_rest', 'lie_floor': 'floor_rest'
 def _placed(g):
     """(the rest the robot is at or on its way onto, '' with none; whether it is still there; whether it gets up off one)."""
     from machine.law import se2
-    from machine.process import risen, sprung
+    from machine.process import joints, risen, sprung
     doing, played = sprung.doing(g), (g.get('played') or {}).get('name')
     rest = se2.rest_of(doing) or ''
-    return rest, doing in se2.RISE_OF and played in (None, 'scoot'), not rest and risen.rise_until(g) > g['t']
+    return rest, doing in se2.RISE_OF and played in (None, 'scoot', *joints.LEADS), not rest and risen.rise_until(g) > g['t']
 
 
 def _at_once(verb, rest, still):

@@ -34,11 +34,12 @@ its front, its sides and between, its limbs at random.
 
 ## Among the room's things
 
-Scooted off the free floor it lay down on, the robot lies between the lodge's
-stool, a timber and the bed. After a scoot of up to 3 s, each joint knocked at
-random, 85 of 100 rises stood within 14 s, 10 took 15 to 35 s and 5 fell or
-never came up; one runner's bits left a start lying after 22 s in each of 77
-runs. Now 94, 3 (22 s at most) and 3, 9.5 s in the mean.
+Where it lay down the robot has room to lie, not to roll and reach: the lodge's
+stool, its wall and its bed are near. Told to stand up to 3 s into a scoot, each
+joint knocked at random, 85 of 100 stood within 14 s, 10 took 15 to 35 s and 5
+fell or never came up; one runner's bits left a start lying after 22 s in each
+of 77 runs. Then 94, 3 (22 s at most) and 3; now that a scoot begins by sitting
+up ([floor](floor.md)) 98 within 14 s, 9.2 s in the mean, and 1 not in 40.
 
 - The near side was chosen as the move began. The trunk's twist, let go, then
   turned the robot onto that side, its arm under it, and it pushed from below.

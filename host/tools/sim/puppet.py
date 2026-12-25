@@ -35,6 +35,7 @@ from coaxial.model.blocks import numpy as np  # behind the OpenBLAS cap
 from machine import blas
 from machine.body import figure
 from machine.process import joints
+from machine.process.beats import pose as pose_at
 from machine.senses import edge
 from machine.texts import gcode
 
@@ -186,7 +187,7 @@ class Regime:
 
 
 class Beats(Regime):
-    """A program of (name, s, {joint: deg}) beats as a regime (`joints.pose`), the phase its beat's name."""
+    """A program of (name, s, {joint: deg}) beats as a regime (`machine.process.beats.pose`), the phase its beat's name."""
     first = 'play'
 
     def __init__(self, beats, **params):
@@ -196,7 +197,7 @@ class Beats(Regime):
     def p_play(self, el, sense):
         if el >= self.length:
             return 'end'
-        self.cmd = joints.pose(self.beats, self.pose0, el)
+        self.cmd = pose_at(self.beats, self.pose0, el)
         t = 0.0
         for name, seconds, _goals in self.beats:
             t += seconds
@@ -230,7 +231,7 @@ class Danced(Beats):
             for s in SIDES:
                 k = JI[s + '_hip']
                 self.offset[k] = max(-OFFSET_DEG, min(OFFSET_DEG, self.offset[k] - self.params['gain'] * err * sense['dt']))
-        self.cmd = joints.pose(self.beats, self.pose0, min(el, self.length)) + self.offset
+        self.cmd = pose_at(self.beats, self.pose0, min(el, self.length)) + self.offset
         t, self.beat = 0.0, 'held'
         for name, seconds, _goals in self.beats:
             t += seconds

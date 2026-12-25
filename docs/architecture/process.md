@@ -13,6 +13,7 @@ The robot's processes, identification and analyzers, out of
 | process/gait_rows | a gait's rows laid on the robot's table: begun from rest or a stand (`start_mode`), or after a brake out of another gait (`brake_and_switch`, `retarget_brake`) |
 | process/governed | the robot's twist governed toward the twist asked, slewed within the clothoid and braking envelope a pass (`govern_twist`), the gait the twist asks heard (`gaits`) |
 | process/joints | the robot's joints driven as said: a program of poses on the drives' own servos, the law's torques aside |
+| process/beats | a joint program's beats as the pose they ask, whole at any moment or as a score played pass by pass |
 | process/bank | the robot's moves laid warm once a session and kept across resets (`laid`, `reset`): joint moves, C tables, bound drives, decoded gait tables; a move begun with C0 pose continuity (`activate`), the law handed back over HANDOVER_S with no jerk (`release`, `blend_exit`) |
 | process/sensed | the law's sense of the robot at the lay (`wbc.sense`), by the sensors and the estimate |
 | process/page | the robot's state as heard by the page: the stage, modes, horizon and things; the tilt from the world |
