@@ -15,6 +15,7 @@ from tools.cores.build import build, find_cc
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from cores_kit import configurations
+from step_c_kit import WALK_S, test_the_step_in_c_is_the_steps, test_the_step_in_c_strides_as_the_steps
 from machine.world import physics
 
 #: The loop's world has the gearboxes with their play (`machine.body.gearbox`).
@@ -23,11 +24,6 @@ physics.BOXED = 1.0
 #: Configurations compared, and how far the core may sit from MuJoCo (m, kg m^2, N m).
 POSES, APART = 40, 1e-9
 
-#: States compared in C, three asks each, and tolerance on torques (N m) and loads (N)
-#: against `machine.stack.wrench` (two soles share to 1e-7 of peak curvature).
-STEPS, STEP_APART = 12, 5e-3
-#: The walk from rest for the striding step, s: it sets out at 5 and strides from there.
-WALK_S = 9.0
 
 #: Links whose Jacobians are compared, at the soles' corners, their middles and the origins.
 POINTED = ('left_ankle_roll', 'right_ankle_roll', 'left_wrist', 'right_wrist', 'head', 'root')
@@ -222,85 +218,6 @@ def test_the_ortho_row_is_the_wires(report, c, b, rows):
             checked += 1
     report.check('every compiled row (%d) unpacks identically through ortho_row_t' % checked,
                  checked > 20 and not mismatch, mismatch or '%d rows' % checked)
-
-
-def test_the_step_in_c_is_the_steps(report, c, b, rows):
-    """wbc_wrench.c beside its twin (`clipped.step`) on the stand's pose under random velocities: both soles
-    standing, one with the other swung and its knee folded (still and striding), neither - the torques, every
-    acceleration and the soles' loads; a tick's microseconds here."""
-    import numpy as np
-    from machine.body import figure
-    from machine.world import physics
-    from machine.stack import clipped, wbc
-    from tools.cores.wbc import state_of, wrench_step
-    world, rng, worst, stride_worst = physics.World(), np.random.default_rng(5), np.zeros(3), np.zeros(3)
-    world.reset(figure.stand())
-    for _ in range(STEPS):
-        qvel = np.zeros(len(world.data.qvel))
-        qvel[:b.n] = 0.3 * rng.normal(size=b.n)
-        s = wbc.sense(b, world.data.qpos, qvel)
-        feet = s['feet']
-        swung = {k: (feet[k]['sole'] + (0.0, 0.02, 0.03), np.zeros(3), np.zeros(3), feet[k]['quat'])
-                 for k in (0, 1)}
-        turns = (s['turns'][0]['quat'], s['turns'][1]['quat'])
-        for stance, swing, fold in (((True, True), {}, {}), ((True, False), {1: swung[1]}, {1: (0.6, 0.0, 0.0)}),
-                                    ((False, False), swung, {})):
-            ask = {'stance': stance, 'com_acc': rng.normal(size=3), 'posture': s['q'] + 0.05 * rng.normal(size=len(s['q'])),
-                   'turns': turns[:2 * any(stance)], 'swing': swing, 'fold': fold, 'wep': False}
-            ours, theirs = clipped.step(b, s, ask), wrench_step(b, s, ask, c)
-            worst = np.maximum(worst, [np.abs(ours['tau'] - theirs['tau']).max(),
-                                       np.abs(ours['qacc'] - theirs['qacc']).max(),
-                                       max(abs(x - y) for x, y in zip(ours['bears'], theirs['bears']))])
-        ask_stride = {'stance': (True, False), 'com_acc': np.array([1.2, 2.0, 2.5]) + 0.3 * rng.normal(size=3),
-                      'posture': s['q'] + 0.05 * rng.normal(size=len(s['q'])), 'turns': turns,
-                      'swing': {1: swung[1]}, 'fold': {1: (0.6, 0.0, 0.0)}, 'strides': 0.8,
-                      'edge': (0.5, 0.0), 'mu': (0.3, 0.6), 'wep': False}
-        ours, theirs = clipped.step(b, s, ask_stride), wrench_step(b, s, ask_stride, c)
-        stride_worst = np.maximum(stride_worst, [np.abs(ours['tau'] - theirs['tau']).max(),
-                                                 np.abs(ours['qacc'] - theirs['qacc']).max(),
-                                                 max(abs(x - y) for x, y in zip(ours['bears'], theirs['bears']))])
-    report.check("the step in C is machine.stack.wrench's over %d states" % (3 * STEPS),
-                 worst[0] < STEP_APART and worst[1] < 1e3 * STEP_APART and worst[2] < STEP_APART,
-                 '%.1e N m, %.1e rad/s^2, %.1e N apart at most' % tuple(worst))
-    report.check("and striding on one sole within %.0e over %d states" % (APART, STEPS),
-                 bool((stride_worst < APART).all()),
-                 '%.1e N m, %.1e rad/s^2, %.1e N apart at most' % tuple(stride_worst))
-    base, q, u, _T = state_of(b)
-    us = 1e6 * c.wrench_seconds(base, q, u, ask)
-    report.check('a tick of it on this host', us < 1000.0, '%.1f us' % us)
-
-
-def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
-    """wbc_wrench.c beside its twin (`clipped.step`) at every solve of the walk from rest, WALK_S s on it:
-    striding, by its standing soles - one, the rows' own answer; two, within what the two share."""
-    import numpy as np
-    from machine.process import sprung
-    from machine.stack import clipped
-    from tools.cores.wbc import wrench_step
-    g = sprung.laid(sprung.STACK_EVERY)
-    sprung.walked(g)
-    python, worst, count = clipped.step, {1: 0.0, 2: 0.0}, {1: 0, 2: 0}
-
-    def both(body, s, ask):
-        ours, theirs = python(body, s, ask), wrench_step(body, s, ask, c)
-        soles = sum(bool(k) for k in ask['stance']) * (float(ask.get('strides', 0.0)) > 0.0)
-        if soles:
-            # two soles leave their shared internal force free; check accelerations and sole loads
-            count[soles] += 1
-            worst[soles] = max(worst[soles], float(np.abs(ours['tau'] - theirs['tau']).max()) if soles == 1 else 0.0,
-                               float(np.abs(ours['qacc'] - theirs['qacc']).max()),
-                               max(abs(x - y) for x, y in zip(ours['bears'], theirs['bears'])))
-        return ours
-
-    g['solves'] = (both, g['solves'][1])
-    while g['t'] < WALK_S:
-        sprung.passed(g)
-    report.check("striding on one sole the step in C is machine.stack.wrench's within %.0e" % APART,
-                 count[1] > 500 and worst[1] < APART,
-                 '%.1e N m, rad/s^2 or N apart at most over %d solves' % (worst[1], count[1]))
-    report.check('and on two, within what they share',
-                 count[2] > 100 and worst[2] < STEP_APART,
-                 '%.1e rad/s^2 or N apart at most over %d solves' % (worst[2], count[2]))
 
 
 def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
