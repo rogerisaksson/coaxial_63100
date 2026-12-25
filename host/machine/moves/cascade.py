@@ -33,6 +33,10 @@ CASCADE = kernel.node('xform-intentional-limb-emancipation', 'unloading-cascade'
 #: the robot's soles on its toes through its window, dangling from its detach (DANGLE); sat, the robot's reach
 #: is the seat's height over its popliteal height (`seated.POPLITEAL`).
 HANG = kernel.node('xform-sit-on-chair-or-stool', 'limb-hang')
+SEATED = kernel.read()['canonical-posture-soa-atlas']['postures']['ischial-seated']
+SEAT_HIP = float(SEATED['origin-q0']['coxofemoral'])
+SEAT_PITCH = float(SEATED['modal-basis-columns']['mode-pitch-attitude']['coxofemoral'])
+PASSIVE_LEG = np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
 #: A hung leg's passive pendulum's damping, 1/s - twice its ratio its eigenfrequency, the robot's shank's own
 #: (test_bedside): its knee and ankle go as gravity swings them, damped so (`wrench._maps`).
 HANG_RATE = (2.0 * HANG['passive-pendulum-dynamics']['damping-ratio']
@@ -194,12 +198,11 @@ def _leant(knee, high):
     return libm.arctan2(-behind, high) + libm.arctan2(modal.THIGH * libm.sin(knee), modal.SHANK + modal.THIGH * libm.cos(knee))
 
 
-def _level(aim):
-    """A hung leg's hip, rad: its thigh lies along the seat that holds it, level - its hip a right angle off the robot's
-    pelvis's pitch as asked (`aim`) -, a passenger's: held at the seat's posture instead (`postures.seat`'s chain to its sole
-    on the floor) its hip reached its foot down, its thighs sloped off the seat under its lap and its hands hung 4-6 cm
-    over them, and on the lodge's chair over its popliteal height its toes bore 40-180 N."""
-    return modal.FLEX[0] * (0.5 * np.pi + aim)
+def _level(sensed):
+    """A hung leg's hip, rad (`canonical-posture-soa-atlas`'s `ischial-seated`): the thigh lies along the seat at the
+    seated origin (`SEAT_HIP`), turning by the pitch column (`SEAT_PITCH`) with the pelvis's sensed pitch `sensed` so
+    the hip keeps a righting spring on the pelvis while following the seat."""
+    return modal.FLEX[0] * (SEAT_HIP + SEAT_PITCH * sensed)
 
 
 def _placed(said, high, back):
@@ -217,6 +220,11 @@ def _sensed_pitch(y, rot):
     qw, qx, qj, qk = y[modal.QUAT][0], y[modal.QUAT][1], y[modal.QUAT][2], y[modal.QUAT][3]
     up0, up1, up2 = 2.0 * (qx * qj - qw * qk), 1.0 - 2.0 * (qx * qx + qk * qk), 2.0 * (qj * qk + qw * qx)
     return libm.arctan2(up0 * rot[modal.ALONG][0] + up1 * rot[modal.ALONG][1] + up2 * rot[modal.ALONG][2], up1)
+
+
+def _slew_step(passive, dt):
+    """Reference step share in [0, 1], bypassing `SLEW_S` on passive hung joints (`passive`)."""
+    return np.minimum(1.0, passive + (1.0 - passive) * (dt / SLEW_S))
 
 
 def opening(leg_in, state_in, env_in, posture_in, bounds_in, dt):
@@ -254,7 +262,7 @@ def opening(leg_in, state_in, env_in, posture_in, bounds_in, dt):
     # jumped as the hang let go
     said = said + hung * (q[modal.CHAIN[:, 1]] - said)
     ref = q_open.copy()
-    ref[modal.CHAIN[:, 1]] += dt * let * (said - ref[modal.CHAIN[:, 1]]) / SLEW_S
+    ref[modal.CHAIN[:, 1]] += let * _slew_step(hung, dt) * (said - ref[modal.CHAIN[:, 1]])
     knee = modal.FLEX[1] * ref[modal.CHAIN[:, 1]]
     lean = _leant(knee, high)
     # the robot's pelvis's pitch as asked while its legs are to stand or rest - their weight, out ahead of
@@ -268,7 +276,7 @@ def opening(leg_in, state_in, env_in, posture_in, bounds_in, dt):
     aim = (1.0 - told_up) * (fr[modal.PITCH0][0] + modal.PITCH_RAD * out[latent.REF][modal.PITCH]) + told_up * sensed
     hip = modal.FLEX[0] * (knee - lean + aim)
     ankle = (1.0 - bed) * modal.FLEX[2] * lean + bed * laid[modal.CHAIN[:, 2]]
-    level = _level(aim)
+    level = _level(sensed)
     chain = np.stack([hip + hung * (level - hip), modal.FLEX[1] * knee,
                       ankle + hung * (q[modal.CHAIN[:, 2]] - ankle)], axis=1)
     # both legs at once, each element's ops as a leg's alone (their joints apart): 20 numpy calls where 10
@@ -276,7 +284,7 @@ def opening(leg_in, state_in, env_in, posture_in, bounds_in, dt):
     target = (1.0 - bed[:, None]) * ref[joints] + bed[:, None] * laid[joints]
     target[:, 2:5] = chain
     target[:, 5] = target[:, 5] + hung * (q[joints][:, 5] - target[:, 5])
-    ref[joints] += dt * on * (target - ref[joints]) / SLEW_S
+    ref[joints] += on * _slew_step(hung[:, None] * PASSIVE_LEG, dt) * (target - ref[joints])
     ref[joints] = np.clip(on * ref[joints] + (1.0 - on) * q[joints], q_lo[joints], q_hi[joints])
     posture = posture.copy()
     posture[joints] = on * ref[joints] + (1.0 - on) * posture[joints]

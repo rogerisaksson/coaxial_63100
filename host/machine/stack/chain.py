@@ -29,7 +29,7 @@ from machine import blas, libm
 from machine.stack import chain_qp
 from machine.stack.rounds import LEGS
 from machine.stack.shrunk import box, overloaded, paired, paired_limit, paired_shrunk
-from machine.stack.wbc import G, HELD_K, LIMIT_S, STOP_RAD, SWING_KD, turn_error
+from machine.stack.wbc import G, HELD_K, LIMIT_S, POSTURE_KD, STOP_RAD, SWING_KD, turn_error
 
 #: The regime as its text says it (`closed-chain-regime`): level 2's damping m and level 1's on x, a contact's
 #: softness m/s^2 a N, a sticking contact's slip bled 1/s, the robot's sled's friction and an anchor's, a
@@ -213,15 +213,19 @@ def tasks(b, s, ask, regime):
         row[0], row[2] = hx / nh, hz / nh
         rows.append(regime.twist * row)
         rhs.append(regime.twist * (regime.vkd * (vx - (float(row[0]) * float(v[0]) + float(row[2]) * float(v[2])))))
-    want = regime.pkp * (np.asarray(ask['posture'], float) - s['q']) - regime.pkd * v[act]
-    # hung off a seat (`ask['hang']`, each leg's share): its knee, ankle and their roll (`rounds.LEGS`' last three) as
-    # gravity swings them, damped at `ask['hang_rate']` - the robot's drives hold none of it (`wrench._maps`' PASSIVE)
+    ap = np.asarray(ask['posture'], float)
+    want = regime.pkp * (ap - s['q']) - regime.pkd * v[act]
+    # hung off a seat: hip pitch at POSTURE_KD, knee/ankle/roll passive (hang_rate)
     rate = float(ask.get('hang_rate', 0.0))
     for k, leg in enumerate(LEGS):
+        hk = float(ask.get('hang', (0.0, 0.0))[k])
+        jh, ch = leg[2], act[leg[2]]
+        hip = POSTURE_KD[0] * (ap[jh] - s['q'][jh]) - POSTURE_KD[1] * v[ch]
+        want[jh] = want[jh] + hk * (hip - want[jh])
         j = np.asarray(leg[3:])
         c = act[j]
         passive = -s['h'][c] / np.diag(s['M'])[c] - rate * v[c]
-        want[j] = want[j] + float(ask.get('hang', (0.0, 0.0))[k]) * (passive - want[j])
+        want[j] = want[j] + hk * (passive - want[j])
     return (np.vstack(rows) if rows else np.zeros((0, n))), np.array(rhs, float), want
 
 

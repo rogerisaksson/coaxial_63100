@@ -123,9 +123,9 @@ def test_the_posture_atlas_reads_whole(report):
 
 
 def test_sat_the_robots_legs_are_asked_as_the_seat_holds_them(report):
-    """Down onto the chair and up (`chair`), sat - the seat 0.8 of what bears the robot or more, felt -: its
-    ask's hips and ankles (`postures.poses`) nearer its legs than half what the crouch's column asks of its knee
-    (`bends.crouch`, hip and ankle half the knee: 25-29 deg off them, findings/seat.md)."""
+    """Down onto the chair and up (`chair`), sat - the seat 0.8 of what bears the robot or more, felt -: the
+    robot's ask's hips and ankles (`postures.poses`, `cascade.opening`) within 1 deg of its legs where the crouch's
+    column asks 34-43 deg off them (`bends.crouch`, hip and ankle half the knee, findings/support.md)."""
     import numpy as np
     from machine.law import modal
     from machine.texts import ortho
@@ -141,10 +141,10 @@ def test_sat_the_robots_legs_are_asked_as_the_seat_holds_them(report):
             offs.append((np.abs(np.asarray(g['ask']['posture'])[legs] - q[legs]), np.abs(crouch - q[legs])))
     got = scenarios.ran('chair', laid=laid)
     asked, crouched = (np.degrees(np.mean([o[k] for o in offs], axis=0)) if offs else np.full((2, 2), np.nan) for k in (0, 1))
-    report.check("sat, the robot's hips and ankles asked nearer its legs than half the crouch's, and it rose",
-                 len(offs) > 100 and bool(np.all(asked < 0.5 * crouched)),
+    report.check("sat, the robot's hips and ankles asked within 1 deg of its legs, and the robot rose",
+                 got['met'] and len(offs) > 100 and bool(np.all(asked < 1.0)),
                  '%d passes sat; asked off (hip, ankle) %s deg, the crouch %s' % (
-                     len(offs), np.round(asked, 1).tolist(), np.round(crouched, 1).tolist()))
+                     len(offs), np.round(asked, 2).tolist(), np.round(crouched, 1).tolist()))
 
 
 ROSTER = [test_the_seat_holds_the_robots_legs_as_it_sits, test_the_robots_legs_as_what_bears_its_holds_them,

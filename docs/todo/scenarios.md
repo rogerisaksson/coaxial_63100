@@ -107,25 +107,15 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
     crossing's bridge, C2 85 ms handover and Schmitt comparators on the soles;
     each alone, tried, felled a walk, a turn, a leap or a seat. DOD: each on
     the robot's loop at the text's numbers, every suite as green as the base.
-12. **The law's own crouch below 0.51 m** ([lie](../findings/lie.md)): upright, the
-    compression pattern binds the ankle at -45 deg there; its trunk 48 deg
+12. **The law's own crouch below 0.51 m** ([lie](../findings/lie.md)): upright,
+    the compression pattern binds the ankle at -45 deg there; its trunk 48 deg
     forward the robot's law holds it at 0.42. Down flat onto the floor and up
     off it the robot goes by moves of its joints
     ([floor_entry](../findings/floor_entry.md),
     [floor_rise](../findings/floor_rise.md)). Left: the heels-up redistribution
     (the kernel's :metatarsal-equinus-bilateral manifold) or a tibial kneeling
     bus. DOD: a crouch held at 0.30 m by the law, a load lifted from there.
-13. **The robot's posture a 1-jet a manifold** (asked; the kernel's
-    `canonical_posture_bundle.lisp`): `postures.poses` lays the legs as what bears
-    the robot holds them (`latent.MANIFOLDED`); a hung leg's knee and ankle are
-    asked where the joints stand and the thigh level on the seat
-    (`cascade.opening`); the atlas's origins and columns are read by the scoot
-    (`machine.moves.clocked`) and by no posture law. Sat, the ask's hip and
-    ankle stood 6-8 deg off the robot's legs at 3f6d572f; test_postures holds
-    the ask nearer than half the crouch's ([support](../findings/support.md)).
-    DOD: sat, the ask's legs within 1 deg of the robot's, held by
-    test_postures; no scene lost.
-14. **A sole's yaw as the world gives it** (`fix/sole-yaw-arm`): the whole-body
+13. **A sole's yaw as the world gives it** (`fix/sole-yaw-arm`): the whole-body
     step bounds a standing sole's yaw moment by an arm of 0.04 m where the world
     is built with 0.08 (`figure.sole_torsion_m`), and the trunk takes the rest of
     a walk's turns. At 0.08 the trunk swings -4.2 to +4.2 deg over a straight walk

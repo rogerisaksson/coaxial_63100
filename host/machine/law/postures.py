@@ -12,7 +12,7 @@ import numpy as np
 from machine import blas, libm
 from machine.body.figure import SHANK, THIGH
 from machine.law.modal import (BEND, BORNE, CHAIN, ELBOWED, FLEX, HEADED, HEADING, PREFOLD, REACHED, ROLLED, ROT, SOLE, STANCE,
-                               SWUNG, TIPPED, VSOLE, WANT, legs, pitched)
+                               SWUNG, TILT, TIPPED, VSOLE, WANT, legs, pitched)
 from machine.law.poise import clip
 from machine.law.stride import LEFT, UP
 from machine.texts import ortho
@@ -34,16 +34,17 @@ def _turned(yaw, pitch, roll):
 
 
 def seat(y, fr, pose):
-    """Each leg's hip pitch, knee and ankle (2, 3), rad, as a seat holds them: the knee as `pose` bends
-    it, the hip as high over the ankle and as far aside as the robot is (`modal.legs`), the sole flat - the ankle
-    where that chain puts it (`seated.legs`), the hip off the robot's pelvis's pitch (`modal.pitched`)."""
+    """Each leg's hip pitch, knee and ankle (2, 3), rad, as a seat holds them: the knee from the hip's
+    chord to the ankle (`modal.legs`, `pose`'s column kept on the knee itself), the sole at its pitch `y[TILT]`
+    (`seated.legs`), the hip off the robot's pelvis's pitch (`modal.pitched`)."""
     rot = fr[ROT].reshape(3, 3)
-    leg = legs(y, rot)[0]
-    knee = FLEX[1] * pose[CHAIN[:, 1]]
+    leg, long, _ = legs(y, rot)
+    knee = libm.arccos(clip((long * long - SHANK * SHANK - THIGH * THIGH) / (2.0 * SHANK * THIGH), -1.0, 1.0))
     high = np.sqrt(leg[:, UP] * leg[:, UP] + leg[:, LEFT] * leg[:, LEFT])
-    behind = np.sqrt(np.maximum(SHANK * SHANK + THIGH * THIGH + 2.0 * SHANK * THIGH * libm.cos(knee) - high * high, 0.0))
+    behind = np.sqrt(np.maximum(long * long - high * high, 0.0))
     lean = libm.arctan2(-behind, high) + libm.arctan2(THIGH * libm.sin(knee), SHANK + THIGH * libm.cos(knee))
-    return np.stack([FLEX[0] * (knee - lean + pitched(y, rot)[0]), FLEX[1] * knee, FLEX[2] * lean], axis=1)
+    return np.stack([FLEX[0] * (knee - lean + pitched(y, rot)[0]), pose[CHAIN[:, 1]],
+                     FLEX[2] * (lean - y[TILT])], axis=1)
 
 
 def poses(a, y, fr, posture, bend, arms, reaches, folds, knees, w, clear=0.0):

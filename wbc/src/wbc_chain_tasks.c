@@ -17,8 +17,8 @@ static void laid(double *R, double *r, int *m, int n, const double *row, double 
   *m = *m + 1;
 }
 
-/** The robot's posture's asks; hung off a seat (hang, each leg's share), its knee, ankle and their roll as gravity
-    swings them, damped at hang_rate (machine.stack.chain.tasks). */
+/** The robot's posture's asks; hung off a seat (hang, each leg's share), the hip's pitch at posture_kd, the knee,
+    ankle and ankle roll as gravity swings them, damped at hang_rate (machine.stack.chain.tasks). */
 static void wanted(const wbc_step_t *p, double *want, int n)
 {
   for (int i = 0; i < p->nd; i++)
@@ -27,6 +27,11 @@ static void wanted(const wbc_step_t *p, double *want, int n)
   }
   for (int k = 0; k < 2; k++)
   {
+    const int    jh = p->legs[k][2];
+    const int    ch = p->act[jh];
+    const double hip = (p->posture_kd[0] * (p->posture[jh] - p->q[jh])) - (p->posture_kd[1] * p->v[ch]);
+
+    want[jh] = want[jh] + (p->hang[k] * (hip - want[jh]));
     for (int i = 3; i < 6; i++)
     {
       const int    j = p->legs[k][i];

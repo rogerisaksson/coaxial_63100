@@ -232,6 +232,17 @@ law and step take the support. The robot's scenarios: [scenarios](scenarios.md).
   the seat is bounded, so the box's corners land off what bears the robot. Open:
   the box clipped to the seat's face, each corner on the segment beneath, as
   `emancipation.seated` corners a seat on the floor.
-- Sat, the ask's hip and ankle 6-8 deg off the robot's legs where 25-29
-  before (test_postures holds "nearer than half the crouch"); the 1-deg
-  seated IK tightened in 537bee35 and undone in 3f6d572f.
+- Sat, the ask's hip and ankle sit within 1 deg of the robot's legs where the
+  crouch's column asks 34-43 deg off them (0.77 and 0.18 deg left, 0.74 and
+  0.18 deg right across 694 seated passes in `chair`, held by
+  `test_postures`): `postures.seat` solves the 1-jet leg-chord IK from
+  `modal.legs` and `y[TILT]`, `motion.control` transfers the resting
+  passenger-leg weight (`_REST_LEG`) and bracing palmar share onto `ISCHIAL`,
+  `cascade.opening` bypasses the `SLEW_S` lag on passive hung distal joints
+  (`PASSIVE_LEG`) and drives the hung hip from `canonical-posture-soa-atlas`'s
+  `ischial-seated` origin (`SEAT_HIP = 1.48 rad`) and pitch column
+  (`SEAT_PITCH = 0.55`) against sensed pelvis pitch, and `chain.tasks` /
+  `wbc_chain_tasks.c` apply `POSTURE_KD` to the hung sagittal hip.
+  `test_chair_seated` holds 7 of 7 (the free 5 kg lodge chair at 5.68 deg
+  trunk pitch and 0.0 mm hand gap, `chair_behind` 3 of 3 wobbles, and
+  `stroked` +-0.05 m 2 of 2).

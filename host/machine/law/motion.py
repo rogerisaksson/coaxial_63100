@@ -17,7 +17,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import libm
-from machine.law import barrier, brace, compiled, composer, latent, modal, release, se2, supervisor
+from machine.law import barrier, brace, compiled, composer, latent, modal, poise, postures, release, se2, supervisor
 from machine.body import capsules, figure, servos, squatted
 from machine.senses import inekf, observer, touch
 from machine.stack import chain
@@ -28,6 +28,9 @@ from machine.way import beside, wayfinder
 from machine.law.upper import arm_admit, step_modal, suppress_arm_over
 
 
+#: One leg's share of the robot's mass below the knee (`figure.shares`), resting on a seated sole.
+_REST_LEG = sum(figure.shares()[part][0] for part in ('left_shank', 'left_foot', 'left_toes'))
+_TINY = poise.TINY
 #: The robot's axial stiffness in its latent state, where it goes and where it comes from; past HOP_K
 #: (midpoint between resting axial stiffness and knee-lever throw stiffness, N/m) a hop's.
 _AXIAL_K = tuple(block.start + latent.K.start + modal.AXIAL for block in (latent.TO, latent.FROM))
@@ -185,6 +188,15 @@ def _somatic(g, s, out, told, ask, dt):
     ask['spin'] = modal.TURN_RAD * (float(out[latent.RATE][modal.TURN]) - sway)
 
 
+def _pose_weights(weighed, sw, out):
+    """Scale `weighed` by `sw`, folding passenger-leg and palmar share onto `ISCHIAL`."""
+    w_sw = np.multiply(weighed, sw, out=out)
+    rest_s = min(float(w_sw[0]), float(w_sw[postures.ISCHIAL]) * _REST_LEG / (1.0 - _REST_LEG))
+    seat_l, stand_l = float(w_sw[postures.ISCHIAL]) + rest_s, float(w_sw[0]) - rest_s
+    w_sw[postures.ISCHIAL] = seat_l + float(w_sw[ortho.PALMAR]) * seat_l / max(seat_l + stand_l, _TINY)
+    return w_sw
+
+
 def control(g, dt):
     """A pass of the robot's latent loop on what it senses: `g['got']` solved, `g['leg_kp']` its legs'
     stiffness by their stance."""
@@ -200,7 +212,7 @@ def control(g, dt):
     # the robot's legs as what bears it holds them, as far as it is sure of it: toppling, the
     # tuck's (`brace`)
     posed = g['poses'](imp, y, g['fr'], q_post, g['bend'], g['arms'], g['reaches'], g['folds'], body.knees,
-                       np.multiply(weighed, sw, out=g['_w_sw']), g.get('_twist_clear', 0.0) * sw)
+                       _pose_weights(weighed, sw, g['_w_sw']), g.get('_twist_clear', 0.0) * sw)
     ask = g['ask'] = g['given'](g, imp, y, posed)
     lg = g['a'][modal.LET_GO]
     ask['let_cap'], ask['sat'] = g['let_cap'], max(g['sat'], float(g['a'][modal.BORNE]) * max(float(lg[0]), float(lg[1])))
