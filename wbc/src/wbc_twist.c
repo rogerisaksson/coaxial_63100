@@ -258,9 +258,14 @@ static void looked(const wbc_imp_t *k, const wbc_twist_t *t, double dt, double h
   const double  tl = active * ((w_back * tl_back) + (1.0 - w_back) * tl_way);
   const double  look = state[t->s_look_yaw] + npmin(1.0, (t->look_1_s - (t->look_back_1_s * w_back)) * dt) * (tl - state[t->s_look_yaw]);
 
+  /* on the spot its head looks there at once, before its first step, its waist not (machine.law.se2) */
+  const double  spot_to = (((fabs(vx) <= t->backing_m_s) ? 1.0 : 0.0) * tl_way) * unborne;
+  const double  spot = state[t->s_spot_yaw] + npmin(1.0, t->look_1_s * dt) * (spot_to - state[t->s_spot_yaw]);
+
   state[t->s_look_yaw] = look;
+  state[t->s_spot_yaw] = spot;
   t->posture[t->waist] = (t->waist_share * look) * unborne;
-  t->posture[t->head] = (t->head_share * look) * unborne;
+  t->posture[t->head] = ((t->head_share * look) + spot) * unborne;
   w[t->w_heading] = heading;
   w[t->w_back] = w_back * ((fabs(look) > 1e-3) ? 1.0 : 0.0);
   w[t->w_backing] = t->posture[t->waist];

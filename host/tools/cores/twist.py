@@ -20,7 +20,7 @@ class Twist(ctypes.Structure):
 
     _fields_ = ([(name, ctypes.c_int) for name in ('gyro_at', 'quat_at', 'y_cells', 'f_heading', 'st_now_gain',
                                                    'st_now_phase', 'st_to_amp', 'st_to_hz', 'st_now_hz', 'st_theta',
-                                                   'waist', 'head', 's_last_way', 's_look_yaw', 's_turn_dc',
+                                                   'waist', 'head', 's_last_way', 's_look_yaw', 's_turn_dc', 's_spot_yaw',
                                                    'w_heading', 'w_target', 'w_has', 'w_twist', 'w_actual', 'w_active',
                                                    'w_stop', 'w_t', 'w_back', 'w_backing', 'w_clear')]
                 + [(name, ctypes.c_double) for name in ('walk_m_s', 'back_m_s', 'strafe_m_s', 'yaw_rate', 'floor_hz',
@@ -53,7 +53,7 @@ def laid(k, y_in, y, fr, a, st, out, *, posture, state, words, waist, head):
               st_now_gain=latent.NOW.start + latent.GAIN, st_now_phase=latent.NOW.start + latent.PHASE.start,
               st_to_amp=latent.TO.start + latent.AMP.start, st_to_hz=latent.TO.start + latent.HZ,
               st_now_hz=latent.NOW.start + latent.HZ, st_theta=latent.THETA, waist=int(waist), head=int(head),
-              s_last_way=se2.LAST_WAY, s_look_yaw=se2.LOOK_YAW, s_turn_dc=se2.TURN_DC,
+              s_last_way=se2.LAST_WAY, s_look_yaw=se2.LOOK_YAW, s_turn_dc=se2.TURN_DC, s_spot_yaw=se2.SPOT_YAW,
               w_heading=se2.W_HEADING, w_target=se2.W_TARGET, w_has=se2.W_HAS, w_twist=se2.W_TWIST.start,
               w_actual=se2.W_ACTUAL.start, w_active=se2.W_ACTIVE, w_stop=se2.W_STOP, w_t=se2.W_T, w_back=se2.W_BACK,
               w_backing=se2.W_BACKING, w_clear=se2.W_CLEAR,

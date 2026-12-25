@@ -39,10 +39,10 @@ def wrap_angle(angle):
 
 
 #: The twist step's memory, one array (`twist_laid`): which way the robot's sway led last (nan till it has),
-#: its look's yaw, its turn's offset. The step's words with `g` each pass (`words_laid`): the robot's heading,
+#: its look's yaw, its turn's offset, its head's look on the spot. The step's words with `g` each pass (`words_laid`): the robot's heading,
 #: the heading told and whether one is, its twist told and as made, whether a twist is active and until when a
 #: stop holds, its time; out its heading, its twist as made, its backing and its yaw, its clearance.
-LAST_WAY, LOOK_YAW, TURN_DC, TWISTED = 0, 1, 2, 3
+LAST_WAY, LOOK_YAW, TURN_DC, SPOT_YAW, TWISTED = 0, 1, 2, 3, 4
 W_HEADING, W_TARGET, W_HAS, W_TWIST, W_ACTUAL, W_ACTIVE, W_STOP, W_T = 0, 1, 2, slice(3, 6), slice(6, 9), 9, 10, 11
 W_BACK, W_BACKING, W_CLEAR, WORDS = 12, 13, 14, 15
 #: The robot's heading's and its look's numbers under a twist, its build's (`[gait.steer]`), in the order its
@@ -60,7 +60,7 @@ FLOOR_HZ = gait.table('drives')['floor_hz']
 def twist_laid():
     """The step's memory at rest, (TWISTED,): no way led yet, no look, no turn."""
     import numpy as np
-    return np.array([math.nan, 0.0, 0.0])
+    return np.array([math.nan, 0.0, 0.0, 0.0])
 
 
 def words_laid():
@@ -162,9 +162,9 @@ def twisted(y_in, vel, y, fr, a, st, out, *, posture, held, prior, state, words,
     fr[modal.PLANTED] = a[modal.STANCE] * (fr[modal.PLANTED] + wrap_angle(heading - float(words[W_HEADING])))
     cw = _flipped(st, out, state)
     rhythm.modulated(st, out, held, prior, state, float(words[W_ACTIVE]), vx, vy=vy, wz=wz, vxp=vxp)
-    look, w_back = _looked(out, state, (vx, vy, wz), cw, (1.0 - has_thd) * float(abs(vy) > rhythm.R['side_m_s']), unborne=unborne, dt=dt)
+    look, spot, w_back = _looked(out, state, (vx, vy, wz), cw, (1.0 - has_thd) * float(abs(vy) > rhythm.R['side_m_s']), unborne=unborne, dt=dt)
     posture[waist] = s['waist_share'] * look * unborne
-    posture[head] = s['head_share'] * look * unborne
+    posture[head] = (s['head_share'] * look + spot) * unborne
     words[W_HEADING] = heading
     words[W_BACK] = w_back * float(abs(look) > 1e-3)
     words[W_BACKING] = posture[waist]
@@ -196,8 +196,9 @@ def _flipped(st, out, state):
 
 
 def _looked(out, state, twist, cw, lat_on, *, unborne, dt):
-    """(how far the robot's waist and head turn to look where the `twist` takes it, rad, stepped `dt` on; whether it
-    backs): over its shoulder backing, into its turn and, told aside (`lat_on`), to that side."""
+    """(how far the robot's waist and head turn to look where the `twist` takes it, rad, stepped `dt` on; how far its head
+    alone does, told to turn on the spot; whether it backs): over its shoulder backing, into its turn and, told aside
+    (`lat_on`), to that side."""
     from machine.law import latent, modal, stride
     s, back, (vx, vy, wz) = STEER, rhythm.R['backing_m_s'], twist
     drv_abs = abs(float(out[latent.SWAY][modal.DRIVE]))
@@ -210,4 +211,8 @@ def _looked(out, state, twist, cw, lat_on, *, unborne, dt):
     tl_way = max(-s['look_rad'], min(s['look_rad'], tl_fwd + tl_side))
     tl = active * (w_back * tl_back + (1.0 - w_back) * tl_way)
     look = state[LOOK_YAW] = float(state[LOOK_YAW]) + min(1.0, (s['look_1_s'] - s['look_back_1_s'] * w_back) * dt) * (tl - float(state[LOOK_YAW]))
-    return look, w_back
+    # on the spot its head looks there at once, before its first step, its waist not: turned with it and let go as the robot
+    # stopped, 13 spins of 160 fell where 7
+    spot = float(abs(vx) <= back) * tl_way * unborne
+    spot = state[SPOT_YAW] = float(state[SPOT_YAW]) + min(1.0, s['look_1_s'] * dt) * (spot - float(state[SPOT_YAW]))
+    return look, spot, w_back

@@ -42,10 +42,10 @@ BRACE_SURETY, WEP_SURETY_MIN, HOP_DRIVE_MAX = (
 
 
 #: The joints whose drive's dry drag is fed along their setpoint's way (`wbc_pass.c`): the elbows', 1.23 N m, three times
-#: what swings a forearm, and the drives' observer settles at half of any push: asked 20 deg of swing they did 5. Fed to
-#: every light joint, the robot's spins drifted past 0.6 m in 12 of 80 where 8 had; to the shoulders too, its first text's
-#: walk bobbed under a woman's least (findings/arms.md).
-FED = ('elbow',)
+#: what swings a forearm, and the drives' observer settles at half of any push: asked 20 deg of swing they did 5; and the
+#: head's, 10 deg round of a look of 14, 2 s late. Fed to every light joint, the robot's spins drifted past 0.6 m in 12 of
+#: 80 where 8 had; to the shoulders too, its first text's walk bobbed under a woman's least (findings/arms.md).
+FED = ('elbow', 'head')
 
 
 def axial_k(st):

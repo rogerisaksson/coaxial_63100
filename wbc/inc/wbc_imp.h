@@ -417,6 +417,7 @@ typedef struct
   int           s_last_way;
   int           s_look_yaw;
   int           s_turn_dc;
+  int           s_spot_yaw;
   int           w_heading;
   int           w_target;
   int           w_has;

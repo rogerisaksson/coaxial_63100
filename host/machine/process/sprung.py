@@ -287,7 +287,7 @@ def relaid_here(g, yaw):
     g['_twist_active'], g['_twist_stop_until'], g['twist'], g['asked'], g['governed'], g['twist_actual'] = (
         False, 0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
     g['active_entry'], g['n'], g['_halt_at'], g['_jog_until'] = None, 0, None, 0.0
-    g['twisted'][se2.LOOK_YAW], g['twisted'][se2.TURN_DC] = 0.0, 0.0
+    g['twisted'][se2.LOOK_YAW:] = 0.0
     g['touched'][:] = touch.REST       # what the robot felt stood in the world laid away
     g['_w_back'], g['_backing_yaw'] = 0.0, 0.0
     g['emancipated'], g['unanchored'], g['let_cap'], g['freed'] = np.zeros(2), np.ones(2), np.full(2, np.inf), np.zeros(2)
