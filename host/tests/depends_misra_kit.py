@@ -110,6 +110,7 @@ def _check_the_stack_bound_adds_up(report):
 def _check_a_condition_is_shown_to_decide(report):
     """A decision's conditions are read off the coverage build (`build.CONDITIONS`): three runs of a decision of
     three conditions show five of its six outcomes to decide, the sixth told by its line, condition and outcome."""
+    import sys
     import tempfile
     from tools.cores import build
     from tools.dev import cover
@@ -120,12 +121,16 @@ def _check_a_condition_is_shown_to_decide(report):
     with tempfile.TemporaryDirectory(prefix='conditions_') as top:
         with open(os.path.join(top, 't.c'), 'w', encoding='utf-8') as f:
             f.write('int f(int a, int b, int c) { if ((a > 0) && ((b > 0) || (c > 0))) { return 1; } return 0; }\n'
-                    'int main(void) { return f(1, 1, 0) + f(0, 1, 0) + f(1, 0, 0) - 1; }\n')
-        subprocess.run([cc] + build.GCOV + [build.CONDITIONS, 't.c', '-o', 't.exe'], cwd=top, check=True,
+                    'int run(void) { return f(1, 1, 0) + f(0, 1, 0) + f(1, 0, 0) - 1; }\n')
+        lib = os.path.join(top, 't' + ('.dll' if os.name == 'nt' else '.so'))
+        flags = ([] if os.name == 'nt' else ['-fPIC']) + ['-shared']
+        subprocess.run([cc] + flags + build.GCOV + [build.CONDITIONS, 't.c', '-o', lib], cwd=top, check=True,
                        capture_output=True)
-        subprocess.run([os.path.join(top, 't.exe')], cwd=top, check=True)
+        subprocess.run([sys.executable, '-c', 'import ctypes, sys; sys.exit(ctypes.CDLL(sys.argv[1]).run())', lib],
+                       cwd=top, check=True)
+        notes = next(n for n in os.listdir(top) if n.endswith('.gcda'))
         seen = {}
-        cover.gcov_json(cover.gcov_tool(cc), 't.gcda', top, seen)
+        cover.gcov_json(cover.gcov_tool(cc), notes, top, seen)
     import ntpath
     import posixpath
     from tools.dev import within

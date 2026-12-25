@@ -63,6 +63,13 @@ def _class():
     return '%s-%s' % (platform.system(), platform.machine())
 
 
+def _libm_class():
+    """`_class()`, with Windows 10's UCRT (before build 22000) apart from Windows 11's where six functions round otherwise."""
+    if sys.platform == 'win32' and sys.getwindowsversion().build < 22000:
+        return 'Windows-10-%s' % platform.machine()
+    return _class()
+
+
 def _draws():
     """The seeded draws, each exact on every machine (uniform's bits scaled by a power of two)."""
     rng = np.random.default_rng(SEED)
@@ -129,7 +136,7 @@ def test_the_platforms_libm(report):
         if name in OWN:
             own = np.asarray(getattr(libm, name)(*[d[k] for k in keys]), dtype=np.float64)
             apart.append('%s %d' % (name, int(np.sum(own != y))))
-    _held(report, 'the platform\'s libm', LIBM, _class(), got)
+    _held(report, 'the platform\'s libm', LIBM, _libm_class(), got)
     report.check('told: of %d draws a function, the platform\'s apart from the robot\'s own (machine.libm)' % N, True, ', '.join(apart))
 
 
@@ -138,7 +145,7 @@ def test_numpys_float64_functions(report):
     d = _draws()
     targets = _targets()
     got = {name: '%s %s' % (targets[name], _digest(fn(*[d[k] for k in keys]))) for name, _m, fn, keys in FUNCS}
-    _held(report, "numpy's functions", NUMPY, _class(), got)
+    _held(report, "numpy's functions", NUMPY, _libm_class(), got)
 
 
 def test_openblas_products_and_solves(report):
