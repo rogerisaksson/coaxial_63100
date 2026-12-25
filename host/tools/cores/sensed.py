@@ -1,6 +1,6 @@
 """The robot's moves whose phases end by what it senses, in C via ctypes (wbc_sensed.c), bit for bit.
 
-`machine.moves.sensed`'s `laid` and `step` on a move's tables, the moves the robot's loop plays
+`machine.moves.sensed`'s `laid` and `step` on a move's tables (`machine.moves.phases`), the moves the robot's loop plays
 (`machine.process.joints.MOVES`): each move's tables laid in C's own once, its phases first and the rest of them, past
 the last, zero.
 
@@ -14,16 +14,17 @@ import functools
 import numpy as np
 
 from machine.errors import MachineError
-from machine.moves import sensed as py
+from machine.moves import phases, sensed as py
+from machine.texts import defmove
 from tools.cores import wbc
 
 #: A move's phases at most (wbc_move.h's WBC_SENSED_PHASES), the parts it moves and their joints.
-P, Q, M, N = 20, len(py.PARTS), len(py.JOINT), len(py.SENSED)
-SENSED_CMD_MIN = int(np.max(py.JOINT)) + 1
+P, Q, M, N = 18, len(phases.PARTS), len(phases.JOINT), len(phases.SENSED)
+SENSED_CMD_MIN = int(np.max(phases.JOINT)) + 1
 #: The bytes that end the C's table on a double's boundary (WBC_SENSED_SPARE).
-SPARE = 2
+SPARE = 6
 #: What a move's tables tell a phase each, as the C lays it: a byte.
-PHASED = ('over', 'next', 'again', 'counts', 'swaps', 'grips', 'shifts', 'falls', 'turns', 'yields')
+PHASED = ('over',) + phases.FLAGS
 BYTE = ctypes.c_int8
 
 
@@ -31,11 +32,11 @@ class Tables(ctypes.Structure):
 
     """wbc_sensed_t: a move's tables (wbc_move.h)."""
 
-    _fields_ = ([('within', ctypes.c_double * P), ('short_of', ctypes.c_double * P), ('reach', ctypes.c_double * M)]
-                + [(name, ctypes.c_double) for name in py.Numbers._fields]
+    _fields_ = ([('within', ctypes.c_double * P), ('reach', ctypes.c_double * M)]
+                + [(name, ctypes.c_double) for name in phases.Numbers._fields]
                 + [(name, (ctypes.c_float * Q) * P) for name in ('goal', 'rate')]
-                + [(name, ctypes.c_float * P) for name in ('front_at', 'back_at', 'lean_at')]
-                + [('how', (BYTE * Q) * P), ('joint', BYTE * M), ('part', (BYTE * M) * 2), ('sign', (BYTE * M) * 2),
+                + [(name, (ctypes.c_float * phases.SPANS) * P) for name in ('least', 'most')]
+                + [('how', (BYTE * Q) * P), ('asks', (BYTE * phases.SPANS) * P), ('joint', BYTE * M), ('part', (BYTE * M) * 2), ('sign', (BYTE * M) * 2),
                    ('gripping', BYTE * M), ('sideways', BYTE * M)]
                 + [(name, BYTE * P) for name in PHASED] + [('done', BYTE), ('spare', BYTE * SPARE)])
 
@@ -54,7 +55,7 @@ def typed():
 
 
 def _pack_tables(name, t):
-    """(the library, Tables) packed from `machine.moves.sensed.Tables` `t`, refused past P phases."""
+    """(the library, Tables) packed from `machine.moves.phases.Tables` `t`, refused past P phases."""
     n = len(t.names)
     if n > P:
         raise MachineError('%s: %d phases, the robot\'s C moves take %d at most' % (name, n, P))
@@ -64,19 +65,18 @@ def _pack_tables(name, t):
 
     def padded(a, kind: type = np.int8):
         return cells(np.concatenate([a, np.zeros((P - n,) + a.shape[1:], a.dtype)]), kind)
-    tables = Tables(within=padded(t.within, float), short_of=padded(t.short_of, float), reach=cells(py.REACH, float),
-                    **t.numbers._asdict(), goal=padded(t.goal, np.float32),
-                    rate=padded(t.rates, np.float32), front_at=padded(t.front_at, np.float32),
-                    back_at=padded(t.back_at, np.float32), lean_at=padded(t.lean_at, np.float32), how=padded(t.how),
-                    joint=cells(py.JOINT), part=cells(py.PART), sign=cells(py.SIGN), gripping=cells(py.GRIPPING), sideways=cells(py.SIDEWAYS), done=t.done,
+    tables = Tables(within=padded(t.within, float), reach=cells(py.REACH, float),
+                    **t.numbers._asdict(), goal=padded(t.goal, np.float32), rate=padded(t.rates, np.float32),
+                    least=padded(t.least, np.float32), most=padded(t.most, np.float32), how=padded(t.how), asks=padded(t.asks),
+                    joint=cells(phases.JOINT), part=cells(phases.PART), sign=cells(phases.SIGN), gripping=cells(phases.GRIPPING), sideways=cells(phases.SIDEWAYS), done=t.done,
                     **{name: padded(getattr(t, name)) for name in PHASED})
     return typed(), tables
 
 
 @functools.lru_cache(maxsize=None)
 def _laid(name):
-    """(the library, move `name`'s tables in C) from `machine.moves.sensed`'s, refused past P phases."""
-    return _pack_tables(name, py.tables(name))
+    """(the library, move `name`'s tables in C) from `machine.moves.phases`'s, refused past P phases."""
+    return _pack_tables(name, defmove.tables(name))
 
 
 class Move(py.Move):
@@ -95,7 +95,7 @@ class Move(py.Move):
 
     def step(self, state, cmd, q_deg, t, dt, *senses):
         """`machine.moves.sensed.step` in C on `state` and `cmd` (contiguous float64, laid over in place) and the
-        robot's senses (`machine.moves.sensed.SENSED`), those not given 0."""
+        robot's senses (`machine.moves.phases.SENSED`), those not given 0."""
         lib, tables = self.library_laid()
         if not (isinstance(state, np.ndarray) and state.dtype == np.float64 and state.flags.c_contiguous
                 and state.size >= py.SLOTS):
@@ -112,11 +112,11 @@ class Move(py.Move):
 
 class CustomMove(Move):
 
-    """Hot-swappable C move backed by explicit `machine.moves.sensed.Tables` without disk edits."""
+    """Hot-swappable C move backed by explicit `machine.moves.phases.Tables` without disk edits."""
 
     def __init__(self, name, tables):
         self.name, self.tables = name, tables
-        self.SENSED, self.HOLDS = py.SENSED, tables.holds
+        self.SENSED, self.HOLDS = phases.SENSED, tables.holds
         self._packed = _pack_tables(name, tables)
 
     def library_laid(self):

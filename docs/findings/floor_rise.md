@@ -43,9 +43,10 @@ its front, its sides and between, its limbs at random.
   to the arm that gave. Now the robot lies still first, its hands 30 deg out and
   its knees 24 apart. Of 48 lies at random 1 takes over 12 s where 8 did, of 60
   more 4 where 6.
-- Left: 2 of those 60 are never risen from, by either text. Dropped limp, one
-  hip folded 234 deg and one leg turned 173 out: the robot's hips have no stops
-  in its text, and its thighs pass through its trunk.
+- Each phase says how the robot has to lie for it ([onward](onward.md)): 48 of
+  48 at random and 59 of 60 more are risen from, where a leg turned 173 deg out
+  had been the end of it. The one left has a hip folded 234 deg: the robot's
+  hips have no stops in its text, and its thighs pass through its trunk.
 - Sat, it folds its arms and lies back, its knees drawn up. With the hips opened
   at once the robot bridged 0.34 m up and fell on its back.
 

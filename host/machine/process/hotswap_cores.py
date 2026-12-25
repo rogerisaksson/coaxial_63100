@@ -1,4 +1,5 @@
 """Compile and dry-run validate LLM-generated C11 microkernels, Python hooks, and Lisp engrams."""
+import functools
 import hashlib
 import json
 import math
@@ -56,11 +57,12 @@ def _defined_move(name: str, lisp_text: str):
     return move_name, dsp.value([move_name], env)
 
 
+@functools.lru_cache(maxsize=CORE_CACHE_MAX)
 def _tables_from_defmove(name: str, lisp_text: str):
-    """Compile a Lisp `(defmove ...)` source string into `machine.moves.sensed.Tables`."""
-    from machine.moves import sensed as py_sensed
+    """Compile a Lisp `(defmove ...)` source string into `machine.moves.phases.Tables`, a text once."""
+    from machine.texts import defmove
     move_name, told = _defined_move(name, lisp_text)
-    return py_sensed.built(move_name, told)
+    return defmove.built(move_name, told)
 
 
 def _engram_from_row(row: dict[str, Any]) -> Engram:

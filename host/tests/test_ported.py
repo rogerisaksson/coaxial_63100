@@ -254,40 +254,58 @@ def test_the_robots_scoot_in_c_as_in_python(report, c):
                  not bad and len(phases) == len(py.PHASES), '%d apart' % bad)
 
 
+def _lying(tb, j, side, rng):
+    """(the robot's senses, its joints, deg) as phase `j` of `tb` asks, side `side` near, drawn: each span's edge as often as
+    its inside, the rest as they come."""
+    from machine.moves import phases, sensed as py
+    senses = np.array([0.7 * rng.random(), sown.uniform(rng, -1.0, 1.0), 1.1, sown.uniform(rng, -110, 20), rng.random() / 50,
+                       sown.uniform(rng, -0.3, 0.3), 0.3 * rng.random(), sown.uniform(rng, -0.1, 0.1), 1.1 * rng.random(),
+                       sown.uniform(rng, 0.02, 0.3), sown.uniform(rng, -90, 90), sown.uniform(rng, -90, 90),
+                       sown.uniform(rng, -30, 90), sown.uniform(rng, -1, 1)])
+    q = sown.uniform(rng, -60, 60, len(py.JOINTS))
+    for place, lo, hi in zip(tb.asks[j].tolist(), tb.least[j].tolist(), tb.most[j].tolist()):
+        at = (lo, hi, sown.uniform(rng, lo, hi))[int(3 * rng.random())]
+        if place >= phases.PARTED:
+            i = int(py.PLACE[side][place - phases.PARTED])
+            q[phases.JOINT[i]] = at * phases.SIGN[side][i]
+        elif place == phases.SHORT:
+            senses[phases.SENSED.index('ahead')] = max(at, 0.0)
+        elif place >= 0:
+            senses[place] = at
+    return senses, q
+
+
 def test_the_robots_sensed_moves_in_c(report, c):
-    """The robot's sensed moves in C (wbc_sensed.c) as in python, pass by pass (`bed-entry`, `bed-exit`, `chair-mount`,
-    `chair-dismount`, `floor-exit`, `floor-entry`), each joint up to 25 deg off its command."""
-    from machine.moves import sensed as py
+    """The robot's sensed moves in C (wbc_sensed.c) as in python, pass by pass, each of its phases come to as the phase asks -
+    on its spans' edges too - from the one before it as often as from any other, each joint up to 25 deg off its command
+    between."""
+    from machine.moves import phases, sensed as py
+    from machine.process import joints
     from tools.cores import sensed as ce
     from tools.cores.orders import same
     rng = np.random.default_rng(29)
-    for name in ('bed-entry', 'bed-exit', 'chair-mount', 'chair-dismount', 'floor-exit', 'floor-entry'):
+    for name in sorted(n.replace('_', '-') for n, by in joints.MOVES.items() if by == 'tools.cores.sensed'):
         pm, cm = (m.move(name) for m in (py, ce))
-        bad, phases = 0, set()
-        for run in range(12):
-            q, (half, side, pace) = sown.uniform(rng, -60, 60, len(py.JOINTS)), sown.uniform(rng, np.array([0.8, -1, 0.05]), np.array([1.2, 1, 0.12]))
-            ps, cs, a, b = pm.laid(q, 0.0), cm.laid(q, 0.0), q.copy(), q.copy()
-            for n in range(1, 40000):
-                along = np.sign(side) * (half - 0.1 - pace * n * 1.3e-3)
-                late = name == 'chair-dismount' and n > 900
-                bears = n > 90 and pm.tables.grips.any()     # a wave's push grips where its soles bear
-                soles = rng.random() if late else 0.7 * rng.random() if bears else rng.random() / 10
-                leant = -110 if name == 'bed-entry' or n % 2500 == 0 else -70      # out of bed it falls back now and then
-                # off the floor it rolls from its back onto its front, at once or by its side, and once falls back on the way
-                rolled = 60.0 - (0.02 * (n - 1500) if run % 2 else 130.0 * (n > 700))
-                chest = max(-70.0, min(60.0, rolled)) + sown.uniform(rng, -8, 8) if n != 6000 else 45.0
-                sensed = (0.0, 1.3e-3, soles, along, half, sown.uniform(rng, leant, 10), rng.random() / 50,
-                          sown.uniform(rng, -0.3, 0.3) if late else -0.3, 0.2 * rng.random(), sown.uniform(rng, -0.1, 0.1),
-                          1.1 * rng.random(), sown.uniform(rng, 0.02, 0.3), chest, sown.uniform(rng, -30, 30),
-                          90.0 * rng.random())
-                q = a + sown.uniform(rng, -25, 25, len(a))
-                want, got = pm.step(ps, a, q, *sensed), cm.step(cs, b, q, *sensed)
-                bad += not (same(ps, cs) and same(a, b) and got == want)
-                phases.add(int(ps[py.PHASE]))
-                if want:
-                    break
-        report.check("the robot %s in C is its python's, %d phases" % (name, len(phases)),
-                     not bad and len(phases) == len(pm.tables.names), '%d apart' % bad)
+        tb, bad, seen = pm.tables, 0, set()
+        q = sown.uniform(rng, -60, 60, len(py.JOINTS))
+        ps, cs, a, b = pm.laid(q, 0.0), cm.laid(q, 0.0), q.copy(), q.copy()
+        for n in range(8000):
+            on, over = int((tb.done + 1) * rng.random()), n % 40 > 36
+            if n % 40 == 0 or over:         # the move somewhere in its phases, the robot lying as the next asks
+                at = max(on - 1, 0) if rng.random() < 0.5 else int(tb.done * rng.random())
+                ps[py.PHASE] = cs[py.PHASE] = float(at)
+                ps[py.COUNT] = cs[py.COUNT] = float(int(4 * rng.random()))
+            senses, lies = _lying(tb, on, int(ps[py.SIDE]), rng)
+            q = lies if over else a + sown.uniform(rng, -25, 25, len(a))
+            if over:                        # .. its command there where the phase is over
+                k, s = int(ps[py.PHASE]), phases.Senses(*senses)
+                a[phases.JOINT] = py._told(tb, k, int(ps[py.SIDE]), a[phases.JOINT], q[phases.JOINT], s)[1]
+                b[:] = a
+            want, got = pm.step(ps, a, q, 0.0, 1.3e-3, *senses), cm.step(cs, b, q, 0.0, 1.3e-3, *senses)
+            bad += not (same(ps, cs) and same(a, b) and got == want)
+            seen.add(int(ps[py.PHASE]))
+        report.check("the robot's %s in C is its python's, %d phases" % (name, len(seen)), not bad and len(seen) == tb.done + 1,
+                     '%d apart, never in %s' % (bad, [tb.names[k] for k in set(range(tb.done + 1)) - seen]))
 
 
 def test_the_robots_brace_in_c_as_it_walks(report, c):

@@ -9,13 +9,19 @@
 (in-package :ortho-dsp.moves)
 
 ;; A move (`defmove`) is a function of the robot's body's numbers to its table: its numbers (`:constants`) and its
-;; phases, none by the clock - each its name, how it ends by what the robot senses (`:ends`), the phase after it
-;; (`:next`) and the one a stroke still due goes back to (`:again`), each part's goal (deg) and rate (deg/s), both
-;; sides' (`:goals`, `:with`) or the near and the far one's (`:near`, `:far`), a part no straighter than it is
-;; (`:least`) or a hip that holds the trunk's pitch at its goal (`:trunk`). What a phase may ask besides (`:within`,
-;; `:counts`, `:swaps`, `:grips`, `:shifts`, `:yields`, `:falls`, `:short-of`): machine.moves.sensed, whose tables they
-;; are. The robot's joints play them on its anatomy (machine.moves.anatomy, wbc_anatomy.c) as the loop's moves
-;; (machine.process.joints.MOVES).
+;; phases, none by the clock - each its name, how it ends by what the robot senses (`:ends`), each part's goal (deg) and
+;; rate (deg/s), both sides' (`:goals`, `:with`) or the near and the far one's (`:near`, `:far`), a part no straighter
+;; than it is (`:least`) or a hip that holds the trunk's pitch at its goal (`:trunk`).
+;; No phase names the one after it. Each says how the robot has to lie for it to begin (`:from`) and to go on
+;; (`:while`): spans, least to most, of its senses, of how short of where it goes it is (`:short`, m) and of its parts'
+;; angles (`:knee` both, `:knee-near`, `:knee-far`). Over, or no longer kept, a phase gives way to the first after it
+;; that takes the robot as it is, else to the nearest before; one that begins `:at-once` is gone to as soon as it takes
+;; the robot. So a stroke still due goes back as the phase after it asks the robot nearer, a robot fallen back begins
+;; anew as nothing later takes one on its back, and one laid down halfway goes on from there. A table that could leave
+;; the robot nowhere is refused (machine.texts.defmove.checked).
+;; What a phase may do besides (`:within`, `:counts`, `:swaps`, `:grips`, `:shifts`, `:yields`): machine.moves.phases,
+;; whose tables they are. The robot's joints play them on its anatomy (machine.moves.anatomy, wbc_anatomy.c) as the
+;; loop's moves (machine.process.joints.MOVES).
 
 ;; The robot's way up onto a seat too high for its feet, from its front edge, the robot's fists on it beside the
 ;; robot's hips - the kernel's arm vault (`xform-overheight-arm-vault-ingress`) and its ratchet back to the seat's
@@ -41,32 +47,33 @@
 ;; drawn on to the middle at once it threw the robot off a loose chair. The robot's text's rows wait while it plays
 ;; (`:holds`): the robot's seat's stage then gives its law where the robot sits.
 (defmove chair-mount []
-  (let [;; the robot's elbows locked at their stop (deg); still under the robot's speed (m/s); a stroke again while
-        ;; this short of the seat's middle (m), the strokes at most; a goal reached within tol deg
+  (let [;; the robot's elbows locked at their stop (deg); still under the robot's speed (m/s); at the seat's
+        ;; middle once this near it (m), the strokes at most; a goal reached within tol deg
         locked -5.0 still 0.01 near 0.03 strokes 6.0 tol 1e-6
         ;; the robot's shoulders' rolls that set its fists in (deg): straight, its arms pass its hips 1 cm off them
         in -3.5]
-    (:constants (:still still :near near :strokes strokes :tol tol :set-in in)
+    (:constants (:still still :strokes strokes :tol tol :set-in in)
      :holds true
      ;; gather draws the fists in over the seat; vault rows the robot's pelvis back over them; lift sets the robot
      ;; down as they come up; reach brings them behind its shoulders and press sets them on the seat; open lifts
      ;; hands clear and abducts hips; lap rests both hands lightly on mid-thighs
-     :phases [(:name :gather :ends :reached :next :vault
+     :phases [(:name :gather :ends :reached
                :goals (:shoulder [-38.0 60.0] :elbow [50.0 120.0] :shoulder-roll [in 30.0] :spine [8.0 35.0]))
-              (:name :vault :ends :middle :next :lift
+              (:name :reach :ends :reached
+               :from (:shoulder [4.0 90.0]) :goals (:shoulder [-16.0 60.0] :elbow [60.0 120.0]))
+              (:name :press :ends :reached :from (:shoulder [-27.0 0.0] :elbow [40.0 90.0])
+               :goals (:shoulder [-16.0 30.0] :elbow [locked 60.0] :shoulder-roll [in 30.0]))
+              (:name :vault :ends :middle :from (:shoulder [-60.0 0.0])
                :goals (:shoulder [24.0 36.0] :elbow [locked 42.0] :spine [8.0 35.0]
                        :hip [-90.0 30.0] :knee [90.0 30.0]))
-              (:name :lift :ends :stilled :next :open :again :reach :counts true
+              (:name :lift :ends :stilled :counts true
                :goals (:elbow [60.0 120.0] :shoulder-roll [0.0 30.0]))
-              (:name :reach :ends :reached :next :press :goals (:shoulder [-16.0 60.0] :elbow [60.0 120.0]))
-              (:name :press :ends :reached :next :vault
-               :goals (:shoulder [-16.0 30.0] :elbow [locked 60.0] :shoulder-roll [in 30.0]))
-              (:name :open :ends :reached :next :lap
+              (:name :open :ends :reached :from (:short [-9.0 near])
                :goals (:shoulder [-8.0 130.0] :elbow [95.0 120.0] :spine [0.0 35.0] :hip-yaw [12.0 80.0]
                        :hip [-90.0 30.0] :knee [90.0 30.0]))
-              (:name :lap :ends :stilled :next :done
+              (:name :lap :ends :stilled :from (:elbow [80.0 160.0])
                :goals (:shoulder [-8.0 50.0] :elbow [53.2 70.0] :hip-yaw [12.0 40.0] :spine [-4.0 35.0]))
-              (:name :done :ends :reached :next :done)])))
+              (:name :done :ends :reached :from (:hip-yaw [4.0 25.0]))])))
 
 ;; The robot's way down off that seat onto its feet, as its mount came up onto it - the kernel's
 ;; arm-dip egress (`xform-overheight-arm-dip-egress`), a move whose phases end by what the robot senses as its
@@ -88,15 +95,15 @@
         square (:hip-roll [0.0 30.0] :hip-yaw [0.0 30.0] :ankle-roll [0.0 30.0] :shoulder-roll [0.0 30.0])]
     (:constants (:plant plant :tol tol)
      :holds true
-     :phases [(:name :place :ends :reached :next :press :with [square]
+     :phases [(:name :place :ends :reached :with [square]
                :goals (:shoulder [-18.0 60.0] :elbow [60.0 120.0] :spine [6.0 60.0]
                        :hip [-90.0 11.0] :knee [90.0 15.0]))
-              (:name :press :ends :reached :next :vault
+              (:name :press :ends :reached
                :goals (:shoulder [-18.0 30.0] :elbow [locked 80.0] :shoulder-roll [in 30.0]))
-              (:name :vault :ends :feet :next :lean
+              (:name :vault :ends :feet
                :goals (:shoulder [-50.0 32.0] :elbow [locked 30.0] :ankle [-5.0 30.0]))
-              (:name :lean :ends :reached :next :draw
+              (:name :lean :ends :reached
                :goals (:hip [-108.0 40.0] :ankle [-12.0 40.0] :shoulder [0.0 90.0] :elbow [20.0 90.0]
                        :shoulder-roll [0.0 30.0]))
-              (:name :draw :ends :over :next :done :goals (:knee [110.0 20.0] :ankle [-30.0 20.0]))
-              (:name :done :ends :reached :next :done)])))
+              (:name :draw :ends :over :goals (:knee [110.0 20.0] :ankle [-30.0 20.0]))
+              (:name :done :ends :reached)])))

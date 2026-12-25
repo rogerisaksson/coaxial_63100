@@ -19,7 +19,7 @@ def rose(aside):
     import numpy as np
     import bed_entry_kit
     from machine.law import modal
-    from machine.moves import sensed
+    from machine.moves import phases, sensed
     from machine.process import sprung, worker
     from machine.senses import edge
     from machine.world import physics
@@ -33,7 +33,7 @@ def rose(aside):
         for _ in range(int(1.0 / worker.DT)):
             worker.stepped(s)
         worker.apply(s, {'say': 'rise_bed'})
-        t0, trunk, joints = g['t'], w.model.body('torso').id, sensed.JOINT
+        t0, trunk, joints = g['t'], w.model.body('torso').id, phases.JOINT
         arms, seat = ([i for i, k in enumerate(edge.SKIN) if k.endswith(ends)] for ends in (
             ('_arm', '_forearm', '_hand', '_fingers'), ('pelvis', '_thigh')))
         out: dict[str, Any] = dict(stood=None, rolled=0.0, fast=0.0, borne=0.0, freed=9.0, waves=0)
@@ -64,14 +64,14 @@ def test_the_robot_rises_out_of_bed_over_its_hands_and_heels(report):
                      ', '.join('%s %s' % (k, v if v is None else '%.2f' % v) for k, v in o.items()))
 
 
-def _table(phase, **said):
-    """A move of one phase `phase` that goes on to its end, `said` its numbers' own."""
-    from machine.moves import sensed
-    numbers = {'tol': 1.0, 'ramp': 0.1, 'arrive': 0.1, 'near': 0.1, 'strokes': 9.0, 'trunk-gain': 4.0, 'hip-lo': -100.0, 'hip-hi': 0.0,
-               'fallen': -70.0, 'yield-from': 0.5, **said}
-    return sensed.built('kit', {'constants': numbers, 'phases': (
-        {'name': ':back', 'ends': ':reached', 'next': ':go', 'goals': {'waist': (5.0, 50.0)}},
-        {'name': ':go', 'ends': ':reached', 'next': ':done', **phase}, {'name': ':done', 'ends': ':reached', 'next': ':done'})})
+def _table(phase, done=None, **said):
+    """A move of one phase `phase` that goes on to its end, `done` what that asks, `said` its numbers' own."""
+    from machine.texts import defmove
+    numbers = {'tol': 1.0, 'ramp': 0.1, 'arrive': 0.1, 'strokes': 9.0, 'trunk-gain': 4.0, 'hip-lo': -100.0, 'hip-hi': 0.0,
+               'yield-from': 0.5, **said}
+    return defmove.built('kit', {'constants': numbers, 'phases': (
+        {'name': ':back', 'ends': ':reached', 'goals': {'waist': (5.0, 50.0)}},
+        {'name': ':go', 'ends': ':reached', **phase}, {'name': ':done', 'ends': ':reached', **(done or {})})})
 
 
 def _on(tb, passes, lag=0.0, begun=None, **senses):
@@ -79,21 +79,21 @@ def _on(tb, passes, lag=0.0, begun=None, **senses):
     `lag` deg behind its command."""
     import numpy as np
     from machine.body.figure import JOINTS
-    from machine.moves import sensed
+    from machine.moves import phases, sensed
     cmd, state = np.zeros(len(JOINTS)), sensed.laid(tb, None, 0.0) if begun is None else begun.copy()
     state[sensed.PHASE] = 1.0
-    told = {**dict.fromkeys(sensed.SENSED, 0.0), **senses}
+    told = {**dict.fromkeys(phases.SENSED, 0.0), **senses}
     for _ in range(passes):
-        sensed.step(tb, state, cmd, cmd - lag, 0.0, 1e-3, *(told[k] for k in sensed.SENSED))
+        sensed.step(tb, state, cmd, cmd - lag, 0.0, 1e-3, *(told[k] for k in phases.SENSED))
     return dict(zip(JOINTS, cmd.tolist())), state
 
 
 def test_a_joint_yields_its_hips_hold_the_trunk_it_falls_back(report):
     """A joint whose command runs ahead of it is told less of its rate from half its drive's torque on, CREEP of it at all of it;
-    the hips fold as the trunk leans back past its pitch and open as it comes past it, within their range; fallen back the move
-    goes to the phase it says; going out, a stroke is due while the edge ahead is farther than its phase says."""
-    from machine.moves import sensed
-    reach = float(sensed.REACH[sensed.SIDES.index('knee') * 2])
+    the hips fold as the trunk leans back past its pitch and open as it comes past it, within their range; fallen back past what
+    a phase keeps the move begins anew; going out, a stroke is due while the edge ahead is farther than the next phase asks."""
+    from machine.moves import phases, sensed
+    reach = float(sensed.REACH[phases.SIDES.index('knee') * 2])
     yields = _table({'goals': {'knee': (90.0, 100.0)}, 'yields': True})
     free, half, whole = (_on(yields, 400, lag=k * reach)[0]['left_knee'] for k in (0.0, 0.75, 1.5))
     report.check('a joint is told less of its rate as its drive nears its torque', abs(half / free - 0.5) < 0.02
@@ -103,12 +103,13 @@ def test_a_joint_yields_its_hips_hold_the_trunk_it_falls_back(report):
     folded = _on(holds, 4000, pitch=-60.0)[0]['right_hip']
     report.check('its hips hold its trunk at its pitch, within their range', back < -10.0 and there == 0.0 and on == 0.0
                  and abs(folded + 100.0) <= 1.0, 'leant back 20 deg %.1f, there %.1f, past it %.1f, long back %.1f' % (back, there, on, folded))
-    falls = _table({'goals': {'knee': (90.0, 100.0)}, 'falls': ':back'})
+    leant = {'pitch': (-70.0, 90.0)}
+    falls = _table({'goals': {'knee': (90.0, 100.0)}, 'while': leant}, {'from': leant})
     up, down = (int(_on(falls, 1, pitch=p)[1][sensed.PHASE]) for p in (-60.0, -80.0))
-    report.check('fallen back it goes to the phase its table says', (up, down) == (1, 0), 'phases %d, %d' % (up, down))
-    out = _table({'goals': {'knee': (2.0, 100.0)}, 'again': ':back', 'counts': True, 'short-of': 0.3}, outward=1.0)
+    report.check('fallen back past what its phase keeps it begins anew', (up, down) == (1, 0), 'phases %d, %d' % (up, down))
+    out = _table({'goals': {'knee': (2.0, 100.0)}, 'counts': True}, {'from': {'short': (-9.0, 0.3)}}, outward=1.0)
     far, near = (_due(out, m) for m in (0.5, 0.2))
-    report.check('going out a stroke is due while the edge ahead is farther than its phase says', (far, near) == (0, 2),
+    report.check('going out a stroke is due while the edge ahead is farther than the next phase asks', (far, near) == (0, 2),
                  'phases %d, %d' % (far, near))
 
 

@@ -9,10 +9,10 @@ import math
 from typing import Any
 
 from machine.law import gait
-from machine.moves import sensed
+from machine.moves import anatomy, phases
 from machine.process import engram_handover
 from machine.process.engram_catalog import CATALOG, STUNT_BUNDLES, SUITES, Engram
-from machine.texts import ortho, takes
+from machine.texts import defmove, ortho, takes
 from machine import sown
 
 _CACHE = {}
@@ -52,33 +52,33 @@ def _mode_id(key):
 
 
 def _sensed_tables(spec):
-    """Build modified `machine.moves.sensed.Tables` from a stock defmove and structured overrides."""
+    """Build modified `machine.moves.phases.Tables` from a stock defmove and structured overrides."""
     import numpy as np
     if 'tables' in spec:
         return spec['tables']
-    base = sensed.tables(spec['base'])
+    base = defmove.tables(spec['base'])
     goal = base.goal.copy()
     rates = base.rates.copy()
     how = base.how.copy()
     scale = float(spec.get('rate_scale', 1.0))
     if scale != 1.0:
-        active = how != sensed.HELD
+        active = how != anatomy.HELD
         rates[active] = rates[active] * scale
     for phase_name, pscale in spec.get('phase_rate_scales', {}).items():
         idx = base.names.index(phase_name)
-        active = how[idx] != sensed.HELD
+        active = how[idx] != anatomy.HELD
         rates[idx, active] = rates[idx, active] * float(pscale)
     for phase_name, pgoals in spec.get('phase_goals', {}).items():
         idx = base.names.index(phase_name)
         for part, entry in pgoals.items():
             deg, rate = float(entry[0]), float(entry[1])
-            for pidx in sensed.places(part):
-                mode = float(entry[2]) if len(entry) > 2 else float(how[idx, pidx] or sensed.RATE)
+            for pidx in phases.places(part):
+                mode = float(entry[2]) if len(entry) > 2 else float(how[idx, pidx] or anatomy.RATE)
                 goal[idx, pidx], rates[idx, pidx], how[idx, pidx] = deg, rate, mode
-    num_map = dict(zip(sensed.NUMBERS, base.numbers))
+    num_map = dict(zip(phases.NUMBERS, base.numbers))
     num_map.update({k: float(v) for k, v in spec.get('constants', {}).items()})
     return base._replace(goal=np.ascontiguousarray(goal), rates=np.ascontiguousarray(rates), how=np.ascontiguousarray(how),
-                         numbers=sensed.Numbers(*(num_map[k] for k in sensed.NUMBERS)),
+                         numbers=phases.Numbers(*(num_map[k] for k in phases.NUMBERS)),
                          holds=bool(spec.get('holds', base.holds)))
 
 
@@ -236,7 +236,7 @@ def variant(base_name, name, rng):
     base = get(base_name)
     spec: dict[str, Any] = {k: (dict(v) if isinstance(v, dict) else v) for k, v in base.spec.items()}
     if base.kind == 'sensed':
-        tb = sensed.tables(spec['base'])
+        tb = defmove.tables(spec['base'])
         spec['rate_scale'] = round(float(spec.get('rate_scale', 1.0)) * sown.uniform(rng, *MUT_RATE_SPAN), 3)
         prs = dict(spec.get('phase_rate_scales', {}))
         active_phases = [n for n in tb.names if n != 'done']
@@ -244,7 +244,7 @@ def variant(base_name, name, rng):
             ph = rng.choice(active_phases)
             prs[ph] = round(float(prs.get(ph, 1.0)) * sown.uniform(rng, *MUT_PHASE_SPAN), 3)
             spec['phase_rate_scales'] = prs
-        num_map = dict(zip(sensed.NUMBERS, tb.numbers))
+        num_map = dict(zip(phases.NUMBERS, tb.numbers))
         consts = dict(spec.get('constants', {}))
         if num_map.get('pull-in', 0.0) > 0.0:
             consts['pull-in'] = round(

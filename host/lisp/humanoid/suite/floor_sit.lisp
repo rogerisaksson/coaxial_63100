@@ -24,17 +24,17 @@
     (:constants (:still still :tol tol :ramp ramp :arrive arrive :yield-from yields :trunk-gain trunk-gain
                  :hip-lo hip-lo :hip-hi hip-hi)
      :holds true
-     :phases [(:name :dig :yields true :ends :reached :next :prop :within 12.0
+     :phases [(:name :dig :yields true :ends :reached :within 12.0
                :goals (:hip [-56.0 90.0] :knee [104.0 130.0] :ankle [-20.0 60.0] :neck [30.0 50.0] :spine [20.0 40.0]
                        :hip-roll [6.0 30.0] :hip-yaw [0.0 30.0] :shoulder [-14.0 60.0] :elbow [88.0 130.0]
                        :shoulder-roll [12.0 40.0] :spine-roll [0.0 30.0] :waist [0.0 30.0] :head [0.0 40.0]))
-              (:name :prop :yields true :ends :reached :next :up :within 12.0
+              (:name :prop :yields true :ends :reached :within 12.0
                :goals (:shoulder [-92.0 110.0] :elbow [92.0 60.0] :hip [-104.0 90.0] :knee [104.0 60.0]
                        :spine [44.0 60.0]))
-              (:name :up :yields true :ends :reached :next :sat :within 10.0
+              (:name :up :yields true :ends :reached :within 10.0
                :goals (:shoulder [-70.0 48.0] :elbow [20.0 90.0] :hip [-60.0 110.0] :knee [20.0 160.0] :ankle [0.0 60.0]
                        :spine [40.0 40.0] :shoulder-roll [18.0 40.0] :neck [10.0 40.0]))
-              (:name :sat :ends :stilled :next :done :within 10.0
+              (:name :sat :ends :stilled :within 10.0
                :goals (:hip [leant 90.0 :trunk] :knee [106.0 70.0] :ankle [-14.0 60.0] :shoulder [-68.0 40.0]
                        :elbow [-5.0 60.0] :spine [0.0 24.0] :neck [0.0 40.0] :shoulder-roll [0.0 30.0]))
-              (:name :done :ends :reached :next :done)])))
+              (:name :done :ends :reached)])))

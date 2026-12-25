@@ -38,7 +38,8 @@ robot's law ([robotics](robotics.md)). Findings:
 | moves/emancipation | the legs released on purpose from what bears the robot: the gate, the cascade, the leg held till free |
 | moves/cascade | the robot's legs' release in arrays alone: `emancipation`'s arithmetic, each compiled by `motion.laid` |
 | moves/anatomy | the anatomy of the robot's moves: each joint driven as the phase says, the trunk held by the hips |
-| moves/sensed | moves whose phases end by what the robot senses, each a table of the suite's lisp (`defmove`) |
+| moves/phases | what a phase of those moves is: what the robot senses, its parts, how a phase ends, what it asks and keeps, the names of the tables |
+| moves/sensed | moves whose phases end by what the robot senses, each a table of the suite's lisp (`defmove`): over, the robot goes on with the first phase after that takes it as it is, else the nearest before (`onward`) |
 | moves/fours | on all fours, no branch, not yet on the loop: the kernel's torus clock (limb phases pulled to their lags), a morph's lags on the torus's shortest arc, the fifth limb antiphase to the limbs' swing, the virtual truss (a wrench met, each edge squeezed as told), a limb bent to a length |
 | moves/crawl | off the robot's feet, no branch, not yet on the loop: a floor twist's coronal index and the turnout asked, a sled's share of the robot's weight over the axial phase, the anchors' friction use and share of the vault; a dead leg's drives in High-Z partitioned out, the far hip a roll onto one buttock lifts, the arm's boost on the dead leg's side |
 | moves/scoot | the scoot on the floor as the robot's twist tells: a crab on the seat, heels in turn, then a stroke |

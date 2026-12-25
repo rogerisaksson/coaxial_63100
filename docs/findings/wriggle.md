@@ -86,6 +86,13 @@ aside of the end's middle, up to 8 cm further off it, up to 5 deg askew.
   none past 200.
 - Told to go on by the clock's text, a robot fallen onto its back drew its knees
   to its chest and lay there: past 72 deg back it begins its way out anew.
+- From 0.07 m aside of the bed's middle on, the feet hung at the bed's end as
+  the trunk was to come up over them: the hips folded, lifted the legs instead
+  and the robot slid off. Now it sits up over its feet only where they bear and
+  its trunk is at most 31 deg back. Else its hands are set down by its hips, the
+  elbows bent, and the elbows bring it up. The hips shift the robot toward the
+  bed's middle on the way, 250 deg a metre. From 0.10 m aside to 0.13 the other way 59
+  of 59 rise within 14 s ([onward](onward.md)).
 
 ## The tables
 

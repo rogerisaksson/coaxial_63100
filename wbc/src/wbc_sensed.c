@@ -11,11 +11,12 @@ void wbc_sensed_laid(double *state)
   }
 }
 
-/** The most its hips turn to shift its pelvis, deg; a grip's least span; the least of its rate a joint that yields is told
-    (machine.moves.sensed). */
+/** The most its hips turn to shift its pelvis, deg; a grip's least span; the least of its rate a joint that yields is told;
+    how short of where it goes the robot is told with no stroke left it, m (machine.moves.sensed). */
 #define SHIFTED 12.0
 #define SPAN    1e-9
 #define CREEP   0.15
+#define SPENT   (-9.0)
 
 /** What of a pass the ends read: whether its goals are reached, or in a phase that yields as far as each joint goes - one
     blocked at all its drive's torque is there -, and its grip lost; how short of the furniture's middle it is, or, going
@@ -154,16 +155,63 @@ static double free_of(const wbc_sensed_t *b, int k, int i, double to, const doub
   return (blocked != 0) ? 0.0 : to;
 }
 
-/** The phase after this pass of phase `k`: `on`, or where its senses tell the robot has fallen back onto its back, or lies on
-    its front, the one it names for that - its lower arm behind it, its shoulder at `arm` deg, where it leans that way. */
-static double phase_of(const wbc_sensed_t *b, int k, const double *senses, double on, double arm)
+/** How the robot is, as a phase asks (machine.moves.sensed.where): its `senses`, how `brief` of where it goes it is (m), its
+    parts' angles of its pose `q_deg` (deg), side `side` near. */
+static void where_of(const wbc_sensed_t *b, int side, const double *senses, double brief, const double *q_deg, double *z)
 {
-  const double front = (arm <= b->behind) ? (double)b->lean_at[k] : (double)b->front_at[k];
-  const double over = ((b->turns[k] >= 0) && (senses[WBC_SENSED_CHEST] <= front)) ? (double)b->turns[k] : on;
-  const int    back = (b->on_back > 0.0) && (senses[WBC_SENSED_CHEST] >= (double)b->back_at[k]);
-  const int    fell = (senses[WBC_SENSED_PITCH] <= b->fallen) || back;
+  for (int i = 0; i < WBC_SENSED_SENSES; i++)
+  {
+    z[i] = senses[i];
+  }
+  z[WBC_SENSED_SHORT] = brief;
+  for (int i = 0; i < WBC_SENSED_MOVED; i++)
+  {
+    z[WBC_SENSED_PARTED + (int)b->part[side][i]] = q_deg[(int)b->joint[i]] * (double)b->sign[side][i];
+  }
+}
 
-  return ((b->falls[k] >= 0) && fell) ? (double)b->falls[k] : over;
+/** Whether phase `j` takes the robot as it is, `z` (WBC_SENSED_WHERE): within the first `spans` of what it asks. */
+static int takes(const wbc_sensed_t *b, int j, const double *z, int spans)
+{
+  int in = 1;
+
+  for (int c = 0; c < spans; c++)
+  {
+    const int    asks = (int)b->asks[j][c];
+    const double at = z[(asks < 0) ? 0 : asks];
+    const int    from = (at >= (double)b->least[j][c]) ? 1 : 0;
+    const int    to = (at <= (double)b->most[j][c]) ? 1 : 0;
+
+    in &= (asks < 0) ? 1 : (from * to);
+  }
+  return in;
+}
+
+/** The phase the robot goes on with from phase `k`, it as `z`: the first after it that begins at once and takes it; the same
+    till it is `due` or no longer keeps what it asks; then the first after it that takes the robot, else the nearest before;
+    once done, that. */
+static double onward(const wbc_sensed_t *b, int k, int due, const double *z)
+{
+  const int last = (int)b->done;
+  int       sudden = -1;
+  int       on = k;
+
+  for (int j = last - 1; j > k; j--)
+  {
+    sudden = ((b->sudden[j] > 0) && (takes(b, j, z, WBC_SENSED_SPANS) != 0)) ? j : sudden;
+  }
+  if ((k < last) && ((due != 0) || (takes(b, k, z, WBC_SENSED_WHILE) == 0)))
+  {
+    for (int j = 0; j < k; j++)
+    {
+      on = (takes(b, j, z, WBC_SENSED_SPANS) != 0) ? j : on;
+    }
+    for (int j = last; j > k; j--)
+    {
+      on = (takes(b, j, z, WBC_SENSED_SPANS) != 0) ? j : on;
+    }
+  }
+  return (double)((sudden >= 0) ? sudden : on);
 }
 
 /** The side near: as the move begins its left, then the state's; by TOPMOST the one on top wherever the robot lies on its side
@@ -198,6 +246,7 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const 
   const double gripped = (double)b->grips[k] * ((holds > state[WBC_SENSED_HAD]) ? holds : state[WBC_SENSED_HAD]);
   double       left = 0.0;
   double       free = 0.0;
+  double       z[WBC_SENSED_WHERE];
   ended_t      e = {0, 0, 0, 0.0};
 
   for (int i = 0; i < WBC_SENSED_MOVED; i++)
@@ -216,11 +265,12 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const 
   state[WBC_SENSED_HAD] = gripped * (1.0 - (double)due);
   const double counted = (double)b->counts[k] * (double)due;
   state[WBC_SENSED_COUNT] = state[WBC_SENSED_COUNT] + counted;
-  const int again = ((e.remaining > b->short_of[k]) && (state[WBC_SENSED_COUNT] < b->strokes)
-                     && ((state[WBC_SENSED_WAS] == 0.0) || (e.remaining < state[WBC_SENSED_WAS]))) ? 1 : 0;
+  const int more = ((state[WBC_SENSED_COUNT] < b->strokes)
+                    && ((state[WBC_SENSED_WAS] == 0.0) || (e.remaining < state[WBC_SENSED_WAS]))) ? 1 : 0;
   state[WBC_SENSED_WAS] = state[WBC_SENSED_WAS] + (counted * (e.remaining - state[WBC_SENSED_WAS]));
-  state[WBC_SENSED_SIDE] = ((due != 0) && (b->swaps[k] > 0)) ? (1.0 - (double)side) : (double)side;
-  const double on = due ? (double)(again ? b->again[k] : b->next[k]) : (double)k;
-  state[WBC_SENSED_PHASE] = phase_of(b, k, senses, on, q_deg[(int)b->joint[1 - side]]);
+  const int near = ((due != 0) && (b->swaps[k] > 0)) ? (1 - side) : side;
+  state[WBC_SENSED_SIDE] = (double)near;
+  where_of(b, near, senses, (more != 0) ? e.remaining : SPENT, q_deg, z);
+  state[WBC_SENSED_PHASE] = onward(b, k, due, z);
   return (double)((state[WBC_SENSED_PHASE] >= (double)b->done) ? 1 : 0);
 }

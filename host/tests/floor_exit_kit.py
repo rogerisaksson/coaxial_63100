@@ -154,13 +154,13 @@ def test_fallen_the_robot_gets_up_where_it_lies(report):
         physics.ROOM, physics.SIGHT = prev
 
 
-def test_a_phase_ends_and_turns_by_how_the_robot_lies(report):
-    """A phase over as the robot comes onto its side, lies level or its capture point comes back over its soles; gone on from
-    to the phase it says as its chest faces down past its own threshold, begun anew as it faces up past another; its near side
+def test_a_phase_ends_by_how_the_robot_lies(report):
+    """A phase over as the robot comes onto its side, lies level or its capture point comes back over its soles; its near side
     the one on top, as it begins and whenever it lies on its side; a joint that yields and is blocked as far as it goes; an
     ankle's goal where it holds the capture point."""
     from bed_exit_kit import _on, _table
     from machine.moves import sensed
+    from machine.texts import defmove
     from machine.process import joints
     from tools.cores import sensed as c_sensed
     far = {'goals': {'knee': (90.0, 1.0)}}
@@ -169,10 +169,6 @@ def test_a_phase_ends_and_turns_by_how_the_robot_lies(report):
     got = [tuple(int(_on(_table({**far, 'ends': end}, **said), 1, **{sense: v})[1][sensed.PHASE]) for v in (no, yes))
            for end, sense, no, yes, said in ends]
     report.check('over on its side, level, balanced', got == [(1, 2)] * 3, 'phases %s' % got)
-    turns = _table({**far, 'turns': ':back', 'on-front': -50.0, 'falls': ':done', 'on-back': 30.0},
-                   **{'on-front': -20.0, 'on-back': 40.0, 'fallen': -200.0})
-    got = [int(_on(turns, 1, chest=c)[1][sensed.PHASE]) for c in (0.0, -30.0, -60.0, 35.0)]
-    report.check('on its front it goes on, on its back it begins anew, by its phase\'s own', got == [1, 1, 0, 2], 'phases %s' % got)
     top = _table({'near': {'knee': (20.0, 100.0)}}, topmost=45.0)
     sides = [_on(top, 100, left=v)[0] for v in (30.0, -30.0)]
     report.check('its near side is the one on top', [s['left_knee'] > 5.0 for s in sides] == [True, False]
@@ -192,7 +188,7 @@ def test_a_phase_ends_and_turns_by_how_the_robot_lies(report):
     report.check('its ankles hold its capture point, within their range', fore > 2.0 and abs(held) < 1e-6 and abs(long + 40.0) < 1.0,
                  'ahead %.1f, there %.1f, long behind %.1f' % (fore, held, long))
     report.check('the floor\'s move is one the robot\'s loop plays', joints.MOVES['floor_exit'] == 'tools.cores.sensed'
-                 and len(sensed.tables('floor-exit').names) <= c_sensed.P, str(sensed.tables('floor-exit').names))
+                 and len(defmove.tables('floor-exit').names) <= c_sensed.P, str(defmove.tables('floor-exit').names))
 
 
 def test_the_robot_knows_its_side_with_more_room(report):

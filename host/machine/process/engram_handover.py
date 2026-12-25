@@ -7,15 +7,15 @@
 def _part_rates(move_obj, state, cmd):
     """Signed instantaneous slew rates (deg/s) for active non-HELD joints at the phase and the near side of `state`."""
     import numpy as np
-    from machine.moves import anatomy as an, sensed as py_sensed
+    from machine.moves import anatomy as an, phases, sensed as py_sensed
     tb = getattr(move_obj, 'tables', None)
     phase_idx, side = int(state[py_sensed.PHASE]), int(state[py_sensed.SIDE])
     if tb is None or not (0 <= phase_idx < len(tb.names)):
         return None
-    x = cmd[py_sensed.JOINT]
-    part = py_sensed.PART[side]
+    x = cmd[phases.JOINT]
+    part = phases.PART[side]
     how = tb.how[phase_idx, part]
-    goal = an.aimed(how, tb.goal[phase_idx, part] * py_sensed.SIGN[side], x)
+    goal = an.aimed(how, tb.goal[phase_idx, part] * phases.SIGN[side], x)
     rates = tb.rates[phase_idx, part]
     active = (how == an.RATE) | (how == an.LEAST)
     diff = goal - x

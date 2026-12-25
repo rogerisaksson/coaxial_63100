@@ -5,7 +5,7 @@ running robot session live: no cold restart, C0 pose continuity, and an unload
 back to the stock move. An engram (`engram_catalog.Engram`: name, slot, kind,
 task, stunt, description, spec) is one of three kinds:
 
-- `sensed`: a sensed move table (`machine.moves.sensed.Tables`: a stock `base`
+- `sensed`: a sensed move table (`machine.moves.phases.Tables`: a stock `base`
   move under `rate_scale`, `phase_rate_scales`, `phase_goals` and `constants`,
   or a Lisp `defmove`) compiled to a C `CustomMove` (`tools.cores.sensed`, the
   `wbc_sensed_t` tables).

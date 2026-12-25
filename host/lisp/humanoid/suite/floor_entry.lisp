@@ -29,26 +29,26 @@
     (:constants (:still still :tol tol :ramp ramp :arrive arrive :yield-from yields :tipped tipped :catch catch
                  :leant leant :poise-gain poise-gain :ankle-lo ankle-lo :ankle-hi ankle-hi)
      :holds true
-     :phases [(:name :squat :ends :reached :next :fold :within 12.0
+     :phases [(:name :squat :ends :reached :within 12.0
                :goals (:knee [150.0 60.0] :ankle [0.0 120.0 :poise] :hip [-124.0 62.0] :hip-roll [10.0 40.0]
                        :shoulder [84.0 70.0] :elbow [6.0 60.0] :spine [64.0 60.0] :neck [-20.0 40.0]))
-              (:name :fold :ends :reached :next :down :within 8.0
+              (:name :fold :ends :reached :within 8.0
                :goals (:knee [152.0 60.0] :ankle [-0.05 120.0 :poise] :hip [-126.0 40.0] :shoulder [104.0 60.0]
                        :elbow [2.0 60.0] :spine [82.0 50.0] :neck [-34.0 40.0]))
-              (:name :down :ends :tipped :next :swing :within 8.0
+              (:name :down :ends :tipped :within 8.0
                :goals (:knee [152.0 60.0] :ankle [-8.0 28.0] :hip [-126.0 40.0]))
-              (:name :swing :ends :reached :next :plant :within 16.0
+              (:name :swing :ends :reached :within 16.0
                :goals (:shoulder [-40.0 300.0] :elbow [70.0 260.0] :shoulder-roll [30.0 120.0] :spine [66.0 40.0]
                        :neck [-10.0 60.0]))
-              (:name :plant :yields true :ends :hands :next :lower :within 4.0
+              (:name :plant :yields true :ends :hands :within 4.0
                :goals (:shoulder [-62.0 140.0] :shoulder-roll [20.0 60.0] :elbow [8.0 200.0] :spine [50.0 30.0]
                        :hip [-66.0 44.0] :knee [116.0 40.0] :ankle [-24.0 50.0] :neck [20.0 60.0]))
-              (:name :lower :yields true :ends :reached :next :lay :within 12.0
+              (:name :lower :yields true :ends :reached :within 12.0
                :goals (:elbow [104.0 76.0] :shoulder [-76.0 20.0] :hip [-56.0 25.0] :knee [100.0 30.0]
                        :spine [36.0 20.0] :neck [36.0 40.0]))
-              (:name :lay :yields true :ends :stilled :next :done :within 8.0
+              (:name :lay :yields true :ends :stilled :within 8.0
                :near (:hip [-20.0 40.0] :knee [36.0 66.0])
                :far (:hip [-46.0 34.0] :knee [92.0 40.0])
                :goals (:shoulder [-24.0 48.0] :elbow [24.0 66.0] :shoulder-roll [24.0 40.0] :spine [0.0 32.0]
                        :neck [4.0 28.0]))
-              (:name :done :ends :reached :next :done)])))
+              (:name :done :ends :reached)])))

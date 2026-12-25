@@ -13,6 +13,7 @@ The texts the robot's law reads, out of [robotics](robotics.md).
 | texts/curves | the suite's curves as shares of the way, and as quintics for a row's blend |
 | texts/voicing | a gait voiced on the row of the robot's walk by the gait's changes off the nominal; what has no voice named, what the robot cannot do refused by name |
 | texts/tune | the autotuner's text (meta_ast_autotuner.lisp) on the robot's texts, the suite's and the gym's given as an argument: the grammar, each literal a root reaches where written (the gym's by the slot the literal's clause lays), what each moves of the robot by evaluation, the damped least-squares step, the texts spliced |
+| texts/defmove | a move's text (`defmove`) laid as its tables, and proved: one that could leave the robot nowhere is refused, by what (`checked`) |
 | texts/kernel | the dual-domain kernel's ops by the mechanism each feeds; the texts read and each stage's defaults |
 | texts/lowering | the kernel's AST-to-SoA lowering: a gait folded into a bank of the kernel's ABI over the robot's nominal's (wbc_soa.h: the text's fields at the ABI's offsets, a biquad a node seeded on the robot's value, the manifolds' weights, the capsules), carried as an rcu table's words; the loop's pass of a node's biquad, float32 as wbc_soa.c runs the biquad |
 | texts/takes | the mocap takes as rows for the robot's loop: a posture take's voices at the beats, a gait take's amounts on the robot's standard gait, entered over the half period of the robot's leg, told by the bench |

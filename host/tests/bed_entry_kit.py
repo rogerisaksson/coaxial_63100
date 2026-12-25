@@ -32,6 +32,7 @@ def went(aside):
     import numpy as np
     from machine.law import modal
     from machine.moves import sensed
+    from machine.texts import defmove
     from machine.process import worker
     from machine.senses import edge
     from machine.world import physics, room
@@ -41,7 +42,7 @@ def went(aside):
         g, w = s['g'], s['g']['world']
         d, head, trunk = w.data, w.model.body('head').id, w.model.body('torso').id
         hands = [edge.SKIN.index(side + part) for side in ('left', 'right') for part in ('_hand', '_fingers')]
-        names, was, begun, led = sensed.tables('bed-entry').names, None, False, []
+        names, was, begun, led = defmove.tables('bed-entry').names, None, False, []
         out = dict(caught=0.0, head=0.0, rolled=0.0, along=9.0, across=9.0)
         while g['t'] < IN_S and s['fallen_at'] is None and not (begun and g.get('played') is None):
             worker.stepped(s)
@@ -81,23 +82,23 @@ def test_the_robot_lands_on_its_hands_and_wriggles_to_the_beds_middle(report):
 
 def _table(**said):
     """A move of one phase that opens the near knee 60 deg at 100 deg/s and folds the far one, `said` its numbers' own."""
-    from machine.moves import sensed
-    numbers = {'tol': 1.0, 'near': 0.05, 'strokes': 9.0, 'home': 100.0, **said}
-    return sensed.built('kit', {'constants': numbers, 'holds': False, 'phases': (
-        {'name': ':go', 'ends': ':reached', 'next': ':done', 'again': ':go', 'swaps': True, 'grips': 'grip-lo' in said, 'shifts': True,
+    from machine.texts import defmove
+    numbers = {'tol': 1.0, 'home': 100.0, **said}
+    return defmove.built('kit', {'constants': numbers, 'holds': False, 'phases': (
+        {'name': ':go', 'ends': ':reached', 'swaps': True, 'grips': 'grip-lo' in said, 'shifts': True,
          'near': {'knee': (60.0, 100.0)}, 'far': {'knee': (20.0, 100.0)}, 'goals': {'waist': (5.0, 50.0), 'hip-roll': (8.0, 100.0)}},
-        {'name': ':done', 'ends': ':reached', 'next': ':done'})})
+        {'name': ':done', 'ends': ':reached'})})
 
 
 def _played(tb, passes, **senses):
     """(each pass's knees (left, right), waist and hips' rolls (left, right), deg, the state left) of `passes` of `tb` from every joint at 0."""
     import numpy as np
     from machine.body.figure import JOINTS
-    from machine.moves import sensed
+    from machine.moves import phases, sensed
     cmd, state, out = np.zeros(len(JOINTS)), sensed.laid(tb, None, 0.0), []
-    told = {**dict.fromkeys(sensed.SENSED, 0.0), 'soles': 1.0, 'half': 1.1, **senses}
+    told = {**dict.fromkeys(phases.SENSED, 0.0), 'soles': 1.0, 'half': 1.1, **senses}
     for _ in range(passes):
-        sensed.step(tb, state, cmd, cmd, 0.0, 1e-3, *(told[k] for k in sensed.SENSED))
+        sensed.step(tb, state, cmd, cmd, 0.0, 1e-3, *(told[k] for k in phases.SENSED))
         out.append([cmd[JOINTS.index(j)] for j in ('left_knee', 'right_knee', 'waist', 'left_hip_roll', 'right_hip_roll')])
     return np.array(out), state
 

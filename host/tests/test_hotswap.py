@@ -80,11 +80,11 @@ def test_compile_and_hotswap_c_python_and_lisp_units(report):
                     '(defmove llm-chair-mount []\n'
                     '  (:constants (:tol 2.0 :still 0.08)\n'
                     '   :holds true\n'
-                    '   :phases [(:name :prep :ends :reached :next :settle\n'
+                    '   :phases [(:name :prep :ends :reached\n'
                     '             :goals (:hip [-65.0 90.0] :knee [72.0 95.0] :ankle [-18.0 70.0] :shoulder [12.0 80.0]))\n'
-                    '            (:name :settle :ends :stilled :next :done\n'
+                    '            (:name :settle :ends :stilled\n'
                     '             :goals (:hip [-86.0 75.0] :knee [88.0 80.0] :ankle [-8.0 60.0]))\n'
-                    '            (:name :done :ends :reached :next :done)]))\n'
+                    '            (:name :done :ends :reached)]))\n'
                 ),
             },
         }
