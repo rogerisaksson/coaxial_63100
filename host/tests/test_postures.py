@@ -125,26 +125,29 @@ def test_the_posture_atlas_reads_whole(report):
 def test_sat_the_robots_legs_are_asked_as_the_seat_holds_them(report):
     """Down onto the chair and up (`chair`), sat - the seat 0.8 of what bears the robot or more, felt -: the
     robot's ask's hips and ankles (`postures.poses`, `cascade.opening`) within 1 deg of its legs where the crouch's
-    column asks 34-43 deg off them (`bends.crouch`, hip and ankle half the knee, findings/support.md)."""
+    column asks 34-43 deg off them (`bends.crouch`, hip and ankle half the knee, findings/support.md). Judged by the median
+    of five sittings begun a hair apart: one of them alone reads 0.7 to 1.6 deg at the same code, 2 of 9 past 1."""
     import numpy as np
     from machine.law import modal
     from machine.texts import ortho
     from tools.sim import scenarios
     seat, legs = ortho.MANIFOLDS.index('ischial'), modal.CHAIN[:, [0, 2]]
-    knees, offs = modal.CHAIN[:, [1, 1]], []
+    knees, runs = modal.CHAIN[:, [1, 1]], []
 
     def laid(s):
         g = s['g']
         if g['n'] % g['every'] == 1 and 'posture' in g.get('ask', {}) and g['weighed_w'][seat] >= 0.8:
             q, posture = np.asarray(g['s']['q']), g['posture']
             crouch = posture[legs] + g['bend'][legs] * (q[knees] - posture[knees])
-            offs.append((np.abs(np.asarray(g['ask']['posture'])[legs] - q[legs]), np.abs(crouch - q[legs])))
-    got = scenarios.ran('chair', laid=laid)
-    asked, crouched = (np.degrees(np.mean([o[k] for o in offs], axis=0)) if offs else np.full((2, 2), np.nan) for k in (0, 1))
+            runs[-1].append((np.abs(np.asarray(g['ask']['posture'])[legs] - q[legs]), np.abs(crouch - q[legs])))
+    rose = [(runs.append([]), scenarios.ran('chair', wobble=turned, laid=laid)['met'])[1] for turned in (-2e-4, -1e-4, 0.0, 1e-4, 2e-4)]
+    sat = min(len(offs) for offs in runs)
+    asked, crouched = (np.degrees(np.median([np.mean([o[k] for o in offs], axis=0) for offs in runs], axis=0)) if sat
+                       else np.full((2, 2), np.nan) for k in (0, 1))
     report.check("sat, the robot's hips and ankles asked within 1 deg of its legs, and the robot rose",
-                 got['met'] and len(offs) > 100 and bool(np.all(asked < 1.0)),
-                 '%d passes sat; asked off (hip, ankle) %s deg, the crouch %s' % (
-                     len(offs), np.round(asked, 2).tolist(), np.round(crouched, 1).tolist()))
+                 all(rose) and sat > 100 and bool(np.all(asked < 1.0)),
+                 '%d passes sat at the least; asked off (hip, ankle) %s deg, the crouch %s' % (
+                     sat, np.round(asked, 2).tolist(), np.round(crouched, 1).tolist()))
 
 
 ROSTER = [test_the_seat_holds_the_robots_legs_as_it_sits, test_the_robots_legs_as_what_bears_its_holds_them,
