@@ -15,7 +15,7 @@ from machine.moves import leap
 from machine.texts import ortho
 from machine.law import se2, supervisor
 from machine.law.se2 import WEP_S, dropped, doing, said
-from machine.process import bank, gym as gyms, joints, page
+from machine.process import bank, braking, gym as gyms, joints, page
 from machine.process.sensed import sensed
 from machine.world import steps
 
@@ -286,7 +286,7 @@ def relaid_here(g, yaw):
     g['heat'], g['temp'][:] = type(g['heat']).for_joints(), AMBIENT_C
     g['_twist_active'], g['_twist_stop_until'], g['twist'], g['asked'], g['governed'], g['twist_actual'] = (
         False, 0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
-    g['active_entry'], g['n'], g['_halt_at'], g['_jog_until'] = None, 0, None, 0.0
+    g['active_entry'], g['n'], g['_jog_until'], g[braking.KEY] = None, 0, 0.0, braking.NONE
     g['twisted'][se2.LOOK_YAW:] = 0.0
     g['touched'][:] = touch.REST       # what the robot felt stood in the world laid away
     g['_w_back'], g['_backing_yaw'] = 0.0, 0.0
@@ -305,8 +305,8 @@ def relaid_here(g, yaw):
         g['posture'][idx] = 0.0
     dropped(g)
     g['labels'] = []
-    g.pop('_post_stunt', None)
-    g.pop('chained', None)
+    for gone in ('_post_stunt', 'chained', '_settled_c'):    # the last by its pass's time, which comes again
+        g.pop(gone, None)
     body.chain_warm, body.chain_let = ((), ()), set()
     from tools.cores import step as c_step
     c_step.reset_chain(g['solves'][1])

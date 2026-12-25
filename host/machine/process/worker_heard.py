@@ -2,7 +2,7 @@
 import functools
 from machine import errors, libm
 from machine.law import modal, se2
-from machine.process import gaits, sprung
+from machine.process import braking, gaits, sprung
 
 #: After a jump, s, before the keys are heard, and the time of none; the sway and the gait's gain under which the
 #: robot stands.
@@ -52,7 +52,7 @@ def _clear_heading(g):
 
 
 def _clear_twist(g):
-    g['_twist_active'], g['_twist_stop_until'], g['_halt_at'], g['_after_halt'] = False, 0.0, None, None
+    g['_twist_active'], g['_twist_stop_until'], g[braking.KEY] = False, 0.0, braking.of(g)._replace(halt=None, then=None)
     g['twist'] = g['governed'] = g['asked'] = ZERO_TWIST
 
 
@@ -70,9 +70,9 @@ def _commit_say(g, gym, command, entry):
     if name == 'hop' and 'charge' not in command and g.get('_jump_until', 0.0) <= g['t']:
         g['_hop_charge'] = worker.HOP_CHARGE
     if 'twist' not in command and name != 'hop' and not (g.get('_twist_active') and name in se2.WASD_GAITS):
-        halt = g.get('_halt_at') if name == 'stand' else None
+        halt = braking.of(g).halt if name == 'stand' else None
         _clear_twist(g)
-        g['_halt_at'] = halt                            # braking into its stand it goes on: let go, it braked for good
+        g[braking.KEY] = braking.of(g)._replace(halt=halt)  # braking into its stand it goes on: let go, it braked for good
     if 'heading' not in command and name in gaits.TURN_ALL:
         _clear_heading(g)
     if name != 'hop':

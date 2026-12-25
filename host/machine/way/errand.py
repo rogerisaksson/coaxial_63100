@@ -361,4 +361,5 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     nxt, say = phases.taken(rows, ctx, e, g['t'])
     e['phase'] = nxt
     say(g, gym, e, ctx, heard_fn, heard_say_fn)
-    _watched(g, e)
+    if g.get('_errand') is e:
+        _watched(g, e)

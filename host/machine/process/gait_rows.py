@@ -11,7 +11,7 @@ import math
 from machine import blas
 from machine.body import gait, peripherals
 from machine.law import latent, modal, se2
-from machine.process import sprung
+from machine.process import braking, sprung
 from machine.texts import ortho
 
 SE2 = gait.table('se2')
@@ -61,7 +61,7 @@ def ahead(g):
 def start_mode(g, by, entry, at):
     """A mode's rows from `at`: a hop's, else its own after init_walk's or the sway's where it takes one."""
     name = g['active_entry'] = entry[0]
-    g['_brake_from'], g['_halt_at'], g['_after_halt'] = None, None, None
+    g[braking.KEY] = braking.NONE
     sync_nominal_twist(g, name)
     if name == 'hop':
         return _start_hop(g, by, entry, at)
@@ -104,14 +104,13 @@ def _stand_after(g, by, entry, t_base, spd, bf, retarget):
         # the robot at 0.5-0.9 m/s after a stop re-pressed into, the trailing sole bearing 0-40 N, and the
         # robot went over the leading foot (the stutter's third stop, 5 of 9 starts); the capture point
         # lies past REACH_M above 1.2 m/s, so its brake takes the steps it takes
-        g['_halt_at'] = (t_s, max(t_s + ts, t_base + tg))
-        g['_after_halt'] = None if name == 'stand' else (entry, dt_after)
-        g['_brake_from'] = bf
+        g[braking.KEY] = braking.of(g)._replace(was=bf, halt=(t_s, max(t_s + ts, t_base + tg)),
+                                                then=None if name == 'stand' else (entry, dt_after))
         return None
     sprung.said(g, *by['stand'], at=t_s, reset=True)
     start_mode(g, by, entry, at=t_s + dt_after)
     if retarget:
-        g['_brake_from'] = bf
+        g[braking.KEY] = braking.Brake(was=bf)
     return None
 
 
@@ -134,8 +133,8 @@ def brake_and_switch(g, by, entry, t0, spd, back_now):
     """The robot's brake said at `t0` out of the gait it goes in, then what `entry` asks (`_finish_brake`)."""
     import numpy as np
     # the gait the robot brakes from, for a key pressed again in the brake (`gaits.heard_say`'s splice)
-    bf = g['_brake_from'] = g.get('active_entry')
-    g['_halt_at'], g['_after_halt'] = None, None
+    bf = g.get('active_entry')
+    g[braking.KEY] = braking.of(g)._replace(was=bf, halt=None, then=None)
     g['active_entry'] = entry[0]
     brake = np.frombuffer(sprung.BRAKE_BACK_WIRE if back_now else sprung.BRAKE_WIRE, latent.WIRE).copy()
     brake['blend'] = round(1e3 * se2.braked(spd))
@@ -151,20 +150,21 @@ def brake_and_switch(g, by, entry, t0, spd, back_now):
 def retarget_brake(g, by, entry, spd, t0=None):
     """The brake the robot is in led into `entry`: started at `t0` where given and no stand is to come, else its stand
     awaited and the gait said after it, or the brake finished anew from now."""
-    bf, name = g.get('_brake_from'), entry[0]
+    was, name = braking.of(g), entry[0]
+    bf = was.was
     t_st = (min((w for w, n in g['labels'] if n == 'stand' and w > g.get('t_law', g['t'])), default=None)
-            if g.get('_halt_at') is None else None)
+            if was.halt is None else None)
     if t0 is not None and t_st is None:
         sprung.dropped(g)
         return start_mode(g, by, entry, at=t0)
     cut(g, max(t_st, g['t']) + 1e-4 if t_st is not None else g['t'])
-    g['_after_halt'], g['active_entry'] = None, name
+    g[braking.KEY], g['active_entry'] = was._replace(then=None), name
     sync_nominal_twist(g, name)
     if t_st is not None:
         if name != 'stand':
             ts, tg = se2.stand_lead(spd)
             start_mode(g, by, entry, at=max(t_st, g['t']) + max(SE2['retarget_pad_s'], tg - ts))
-        g['_brake_from'] = bf
+        g[braking.KEY] = braking.of(g)._replace(was=bf)
         return None
-    g['_halt_at'] = None
+    g[braking.KEY] = was._replace(halt=None, then=None)
     return _finish_brake(g, by, entry, g['t'], spd, bf, retarget=True)

@@ -11,6 +11,7 @@ trod onto its dock was not heard, and the robot trod against the loft for good (
 import enum
 from typing import Any, Callable, NamedTuple
 
+from machine.process import braking
 from machine.way.steer import tell
 from machine.way.tour import STOP
 from machine.way.words import given_up
@@ -63,7 +64,7 @@ def entered(table: dict[str, Phase], g, gym, er: dict[str, Any], heard_fn, heard
     if body is Body.TREADS:
         # on no twist: out of a turn its spin, its brake and the stand said after it are let go
         g['_steer_spin'] = g['_steer_arc'] = g['_twist_active'] = False
-        g['_twist_stop_until'], g['_halt_at'] = 0.0, None
+        g['_twist_stop_until'], g[braking.KEY] = 0.0, braking.NONE
         g['asked'] = g['governed'] = g['twist'] = STOP
         heard_say_fn(g, gym, next(e for e in gym if e[0] == 'place'))
     elif body is Body.STANDS or was is not None and table[was[0]].body is Body.TREADS:
