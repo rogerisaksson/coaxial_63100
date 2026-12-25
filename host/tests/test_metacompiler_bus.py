@@ -133,7 +133,7 @@ def test_servo_motion_efficiency_bridge_losses_rotor_speed_and_eye_servos(r):
                     '    dclink.step(l_r, tau, spd, vadr, dt)\n'
                     'p_reg_board = float(l_r["i_in"][knee] * l_r["v_board"][knee])\n'
                     'l_s["sprung"][ankle] = 1.0\n'
-                    'l_s["w_rot"][ankle] = 6.0\n'
+                    'l_s["w_rot"][ankle] = 4.0\n'
                     'tau_a, spd_a = np.zeros(n), np.zeros(n)\n'
                     'tau_a[ankle] = 50.0\n'
                     'for _ in range(25):\n'
@@ -160,7 +160,7 @@ def test_servo_motion_efficiency_bridge_losses_rotor_speed_and_eye_servos(r):
             and got['p_mot'] > got['p_mech'] / got['eta']
             and -got['p_mech'] * got['eta'] < got['p_reg'] < 0.0, got)
     r.check('sprung rotor velocity (boxes.w) draws real power when winding leaf spring at zero link velocity',
-            got['p_sprung'] > 300.0, got)
+            got['p_sprung'] > 200.0, got)
     r.check('eye gimbal servo saccade draws transient power off the distal head node, sagging v_board[head] and raising axis current',
             got['p_eye'] > 3.0 and got['head_v'][1] < got['head_v'][0] and got['axis_i'][1] > got['axis_i'][0], got)
 

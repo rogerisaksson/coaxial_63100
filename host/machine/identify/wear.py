@@ -17,7 +17,7 @@ in seconds, a drift over hours. Each window's rows are read where the robot's mo
 `sysid.free`) against its build's prediction, each drive's rows weighed by their misfit the
 window before, and a Kalman filter on that random walk keeps every mover with its doubt. The robot's
 build's [service] (`mechatronics`) says the bands: an alarm names a drift past its band by
-SIGMAS of its doubt; service is due at the interval's hours or where a drift's trend from the
+SIGMAS of its doubt, a friction's where the whole of it moved (`drag`); service is due at the interval's hours or where a drift's trend from the
 last service meets its band. The same rows off a robot's boards, its currents its torques.
 """
 import math
@@ -25,7 +25,7 @@ from typing import Any
 
 from machine import blas, libm
 from machine.senses import borne
-from machine.identify import campaign, identified, robust, stance, sysid
+from machine.identify import campaign, drag, identified, robust, stance, sysid
 from machine.body import drives, mechatronics, peripherals
 from machine.senses import edge
 from machine.moves import leap
@@ -96,7 +96,8 @@ def laid(body, build=None) -> dict[str, Any]:
             'names': names, 'unit': unit,
             'pace': np.array([PACE[k] for k in kinds]), 'D': D * unit[:D.shape[1]], 'band': band,
             'z': np.zeros(len(names)), 'P': (PRIOR * PRIOR) * np.eye(len(names)), 'hours': 0.0, 'serviced_at': 0.0,
-            'residual': np.zeros(2 * n_d), 'read': np.zeros(2 * n_d, int), 'armature': built[at:].reshape(n_d, 3)[:, 0].copy(),
+            'residual': np.zeros(2 * n_d), 'read': np.zeros(2 * n_d, int), 'rate': np.zeros(n_d),
+            'pick': drag.laid(lay['drive'], n_d, len(lay['names'])), 'armature': built[at:].reshape(n_d, 3)[:, 0].copy(),
             'boxes': np.zeros((n_d, len(campaign.BOX))), 'box_n': np.zeros(n_d, int),
             'box_on': np.array([drives.series(j) == 0.0 for j in names_d], bool),
             'zero': np.zeros(n_d), 'torso': (0.0, (0.0, 0.0, 0.0)), 'hems': hems, 'hem_limb': hem_limb,
@@ -149,6 +150,7 @@ def windowing(w, ys, taus, dt):
     keep = np.any(rows_ != 0.0, axis=1)
     movers, drive = w['D'].shape[1], np.tile(np.arange(n_d), n)
     if keep.any():
+        w['rate'] = drag.rates(y, keep.reshape(n, n_d) * 1.0, w['pick'], w['rate'])
         nom = w['nominal_boxed'] if ringing else w['nominal']
         pred = blas.mm(rows_, nom)
         fric = nom[lay['drive']:].copy()
@@ -370,7 +372,7 @@ def told(w):
     drift = {name: {'f': float(theta[first + 2 * i]), 'b': float(theta[first + 2 * i + 1]),
                     'kt': float(theta[first + 2 * n_d + i]), 'zero': float(w['zero'][i])}
              for i, name in enumerate(names_d)}
-    over = np.abs(theta) - SIGMAS * doubt > w['band']
+    over = drag.named(np.abs(theta) - SIGMAS * doubt > w['band'], theta, w['band'], w['rate'], first)
     alarms = [(names[k], float(theta[k]), float(w['band'][k])) for k in np.flatnonzero(over)]
     if abs(float(t_mass)) > float(table['load_kg']):
         alarms.append(('torso.m', float(t_mass), float(table['load_kg'])))

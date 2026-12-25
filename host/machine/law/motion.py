@@ -38,10 +38,11 @@ BRACE_SURETY, WEP_SURETY_MIN, HOP_DRIVE_MAX = (
     brace.B['surety_thresh'], brace.B['wep_surety_min'], brace.B['hop_drive_max'])
 
 
-#: The joints whose drive's dry drag is fed along their setpoint's way (`wbc_pass.c`): light limbs, their drag of the size
-#: of what swings them - 1.23 N m an elbow - and the drives' observer settles at half of any push: asked 20 deg of an
-#: elbow's swing it did 5. Fed to every light joint, the robot's spins drifted past 0.6 m in 12 of 80 where 8 had.
-FED = ('shoulder', 'elbow')
+#: The joints whose drive's dry drag is fed along their setpoint's way (`wbc_pass.c`): the elbows', 1.23 N m, three times
+#: what swings a forearm, and the drives' observer settles at half of any push: asked 20 deg of swing they did 5. Fed to
+#: every light joint, the robot's spins drifted past 0.6 m in 12 of 80 where 8 had; to the shoulders too, its first text's
+#: walk bobbed under a woman's least (findings/arms.md).
+FED = ('elbow',)
 
 
 def axial_k(st):

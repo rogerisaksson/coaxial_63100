@@ -123,10 +123,10 @@ volts.
 - A drive drew its power over its board's volts, whatever those were. As the
   robot fell at a stop its drives asked 6.8 kW of the packs: 27 V, 19, -367,
   then none a number, and the robot's loop ended on a singular matrix three law
-  passes later, 1 of 100 stops after a run. An inverter passes no more than
-  sqrt(3)/2 of its phase current into its link, nor of what current its volts
-  still hold against the back-EMF: so bounded the volts sag and stand, and a
-  walk, a run and a leap go to the same bit as before.
+  passes later, 1 of 100 stops after a run. An inverter draws no more than
+  sqrt(3)/2 of its phase current from its link, nor of the current its volts
+  hold against the back-EMF: so bounded the volts sag and stand, and a walk, a
+  run and a leap go to the same bit as before. What braking gives is as it was.
 
 ## The blind field
 

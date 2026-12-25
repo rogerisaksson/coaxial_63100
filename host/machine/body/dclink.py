@@ -8,11 +8,11 @@ Each step the robot's drives' electrical power - the work they do, braking negat
 board's housekeeping and switching - is drawn from its packs through their impedance (`R_eff + L_pack / dt`),
 their rest volts their cells' curve at the charge left in them (`battery`), which goes with their amps;
 momentary braking spikes flow directly into the packs through that impedance without an artificial continuous-
-charge clamp. No drive draws or gives more than its bridge passes at all its modulation (MODULATED) of its phase
-current, nor draws more than of what its board's volts hold against its back-EMF: by its power over its volts alone, the
-drives of a robot falling at a stop asked 6.8 kW of the packs, whose volts went 19, -367, then none a number, and
-the robot's loop ended there. Solved implicit in the link's volts (its RC, 0.52 ms, is under a step). Past the text's bleed
-onset (`shunt-regenerative-bus-overvoltage`) each board drives its d axis in proportion to its clamp, at
+charge clamp. No drive draws more than its bridge passes at all its modulation (MODULATED) of its phase current, or of
+what its board's volts hold against its back-EMF where that is less: by its power over its volts alone, the drives of a
+robot falling at a stop asked 6.8 kW of the packs, whose volts went 19, -367, then none a number, and the robot's loop
+ended there. Solved implicit in the link's volts (its RC, 0.52 ms, is under a step). Past the text's bleed onset
+(`shunt-regenerative-bus-overvoltage`) each board drives its d axis in proportion to its clamp, at
 the current its drive's peak leaves its torque's - copper heat, no torque: the text's sinks,
 unloaded, have the most. The bleed's share is solved with the link's volts at the step's end, its boards'
 current loops far under a step: read at the step's start, feedback of 22 A/V on the link's 6.9 a step rang
@@ -241,7 +241,7 @@ def step(link, tau, qvel, vadr, dt):
     q_held = np.maximum((MODULATED * v_board_prev - link['kt'] * np.abs(speed)) / np.maximum(link['ohm'], OHM_LEAST), 0.0)
     drawn_most = MODULATED * np.minimum(np.abs(q_cur), q_held)
     rest_i = ((link['house_j'] + p_sw) + link['aux_w']) / v_board_prev
-    i_mot = np.maximum(np.minimum(p_node / v_board_prev, drawn_most + rest_i), -(MODULATED * np.abs(q_cur)))
+    i_mot = np.minimum(p_node / v_board_prev, drawn_most + rest_i)
     spare = np.sqrt(np.maximum(link['amps'] * link['amps'] - q_cur * q_cur, 0.0))
     i_sink = (link['ohm'] * (spare * spare)) / v_board_prev
     zero, inv_dt = np.abs(v) * 0.0, 1.0 / dt

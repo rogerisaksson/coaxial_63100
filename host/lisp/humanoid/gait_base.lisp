@@ -107,8 +107,8 @@
 ;; robot's rhythm, 2.3 steps a second: a step past 0.6 m lands its knee bent 40-48 deg (the
 ;; robot's drive 0.95 at 1 Hz) and spends it. The robot's legs 0.03 shorter than standing (0.065
 ;; landed its knee at 26 deg, this 23 and 11 after, its hip held through the handover on its
-;; trailing heel: `stride.vaults`); its drive 0.85 for 1.2 m/s there. The robot's shoulders swing 30 deg and its
-;; elbows 17 about 22, a person's 23 and 18 about 27
+;; trailing heel: `stride.vaults`); its drive 0.85 for 1.2 m/s there. The robot's shoulders swing 24 deg and its
+;; elbows 15 about 25, a person's 23 and 18 about 27
 (stream_inject
   (sequence_id 204)
   (blend_duration 2000ms)
@@ -118,7 +118,7 @@
     (frequency 1.15Hz)
     (amplitude mode_sagittal_drive 0.85)
     (amplitude mode_foot_rock 0.6)
-    (amplitude mode_pelvis_list 0.4)
+    (amplitude mode_pelvis_list 0.43)
     (amplitude mode_pelvis_turn 0.22)
     (amplitude mode_arm_swing 0.65)))
 

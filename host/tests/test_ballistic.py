@@ -187,7 +187,7 @@ def test_the_robots_brake(report):
 
 def test_asked_more_than_the_packs_give_the_link_sags_and_comes_back(report):
     """Every drive at its peak's torque at a fall's speed for 60 ms: each draws no more than its bridge passes at all its
-    modulation of what current its board's volts hold, so they sag and stand; let go they come back. Drawn by the drives'
+    modulation, of what current its board's volts hold, so they sag and stand; let go they come back. Drawn by the drives'
     power alone they went through naught as the robot fell at a stop, and its loop ended on a value that was no number."""
     import numpy as np
     from machine.body import dclink, figure

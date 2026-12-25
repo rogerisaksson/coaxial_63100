@@ -7,10 +7,10 @@ same words: the elbow's bend and the shoulder's angle off the trunk, deg.
 |---|---|---|---|---|
 | Person, walk | 27 | 18 | | 23 |
 | Robot, walk before | 16 | 3 | | 32 |
-| Robot, walk now | 22 | 17 | | 30 |
+| Robot, walk now | 25 | 15 | | 24 |
 | Person, run | 105 | 13 | -19 | 35 |
 | Robot, run before | 16 | 5 | 1 | 36 |
-| Robot, run now | 95 | 22 | -18 | 35 |
+| Robot, run now | 95 | 22 | -18 | 31 |
 
 ## Why the elbows hung still
 
@@ -19,12 +19,17 @@ same words: the elbow's bend and the shoulder's angle off the trunk, deg.
 - The drives' observer does not make up for it: it models the ask and its own
   estimate, but the feed takes the estimate off, so it settles at half of any
   push. The legs are tuned round that and are left alone.
-- So the shoulders' and the elbows' dry drag is fed along the way their setpoint
-  goes (`wbc_pass.c`, `machine.law.motion.FED`), the asked rate's and not the
+- So the elbows' dry drag is fed along the way their setpoint goes
+  (`wbc_pass.c`, `machine.law.motion.FED`), the asked rate's and not the
   encoder's: no loop closes on it.
 - Fed to every light joint - wrists, neck, the shoulders' rolls -, 5 of 80 spins
-  fell and 12 drifted past 0.6 m at their stop; 2 and 3 with the shoulders and
-  the elbows alone, 4 and 8 before.
+  fell and 12 drifted past 0.6 m at their stop, 4 and 8 with none. Fed to the
+  shoulders too the arms swung 29 deg in the walk, and the pelvis of the texts'
+  first walk bobbed 0.018 legs for 0.023, under a woman's least.
+- The wear named the elbows' viscous drag as they swung in earnest: their
+  gearboxes read f -0.6 N m and b +0.66 N m s/rad, 0.05 N m in all at their 1
+  rad/s. A friction counts for an alarm where the whole of it moved
+  (`machine.identify.drag`).
 
 ## The carriage
 
@@ -34,9 +39,10 @@ same words: the elbow's bend and the shoulder's angle off the trunk, deg.
   as it brakes.
 - A spin, a step back and one aside keep the stand's elbows: folded there too, 3
   of 6 spins lost their stop.
-- The elbow swings 0.65 of the shoulder's way, 0.4 before.
-- Of 96 plays of the keys, each of 16 begun at 6 moments, 7 fall, 11 before: 6
-  of them shoved at 90 N.
+- The elbow swings 0.65 of the shoulder's way, 0.4 before; the pelvis lists 4.3
+  deg for 4.1. The walk stands 1.65 off a woman's band, 1.83 before.
+- Of 96 plays of the keys, each of 16 begun at 6 moments, 4 fall, 11 before: 3
+  shoved at 90 N as they ran, and a spin.
 
 ## A run told to walk
 
@@ -45,6 +51,7 @@ nothing slowed it: told 1.17 m/s it ran on at 1.42 for good. The robot brakes
 now as for a stop, and the walk is spliced into that brake once it is slow
 enough, 0.4 s on.
 
-Left: told so within the run's first 2.3 s, as its narrower foot has just
-landed, the sway aside grows for 3 s and 2 of 120 changeovers fall; none of 105
-later.
+The brake waits, 80 ms at most, till the legs come together from a landing.
+Begun 40 to 85 ms after one, as the trailing leg pushed off, the sway aside grew
+over the next 3 s, 0.3 m/s to 2, and 2 of 120 changeovers fell; none of 120 now,
+none past 0.45 m/s.

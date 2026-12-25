@@ -11,6 +11,7 @@ a hop and the gait resumed after it; split from the worker, the rows themselves 
 import functools
 import math
 import typing
+from machine import libm
 from machine.law import latent, modal, rhythm, se2, stride
 from machine.process import gait_rows, sprung
 from machine.process.gait_rows import HALT_M_S, LAT_SPIN, SE2, SPIN_GAITS, STRAFE_GAITS, TICK_S, TURN_GAITS, start_mode
@@ -44,6 +45,8 @@ def twist_with_rise(g, gym, tw, has_say=False):
 
 
 TURN_ALL = TURN_GAITS + ('turn_back_left', 'turn_back_right')
+#: The share of a stride's drive past which its legs stand widest: from a landing, at its peak, to a twelfth of a stride on.
+WIDEST = 0.866
 
 
 def queue_post_rise(g, gym, tw):
@@ -273,9 +276,8 @@ def _stride_on(g, _by, h):
     # pushed on, the swing hovered short and landed on a straight knee at 1.59 m/s, 1194 N, and rebounded (the sprint's
     # stumbles, 7 of 9 starts) -, and its rows kept till then, nothing slowed it: it ran on at 1.42 for good
     if (h.was, h.name) == ('jog', 'walk') and _going(g) > se2.WALK_SPEED:
-        gait_rows.brake_and_switch(g, _by, _by['stand'], h.at, h.spd, h.back)
-        g['_slowing_to'] = (h.entry, False, se2.WALK_SPEED)
-        return
+        g['_slowing_to'], g['_brake_from'] = (h.entry, False, se2.WALK_SPEED), None
+        return _run_braked(g, h)
     # a walk told to turn faster than a turn goes (`rhythm`'s spin_fast_m_s, a ballistic Froude number's pace) brakes
     # as its stop does and the turn is spliced into that brake once it has slowed to that pace (`slowed`), as a person
     # brakes into a corner: handed to the turn gait at 1.2 m/s, which carries 0.73, its first step landed at 3.4-4.4
@@ -287,6 +289,15 @@ def _stride_on(g, _by, h):
     g['_brake_from'], g['_halt_at'], g['_after_halt'] = None, None, None
     gait_rows.cut(g, h.at)
     sprung.said(g, *nxt, at=h.at, reset=rst)
+
+
+def _run_braked(g, h):
+    """The run told to walk braked, its legs coming together from a landing: braked 40-85 ms after one, as the trailing leg
+    pushed off, the sway aside grew till the robot fell, 2 of 120 changeovers."""
+    psi = float(g['out'][latent.PSI][modal.DRIVE])
+    widest = abs(libm.sin(psi)) > WIDEST and libm.sin(psi) * libm.cos(psi) < 0.0
+    if g.get('_brake_from') is None and not widest:
+        gait_rows.brake_and_switch(g, {}, g['_stand_entry'], h.at, h.spd, h.back)
 
 
 def _out_of_sway(g, by, h):
@@ -413,7 +424,10 @@ def slowed(g):
     pending = g.get('_slowing_to')
     if pending is None:
         return
-    if _going(g) <= pending[2]:
+    if _going(g) > pending[2]:
+        if pending[0][0] == 'walk':
+            _run_braked(g, _heard(g, pending[0]))
+    else:
         g['_slowing_to'] = None
         h = _heard(g, pending[0])
         if pending[0][0] in TURN_GAITS[:2] + ('walk',) and h.doing == 'brake':

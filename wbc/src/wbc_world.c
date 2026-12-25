@@ -447,7 +447,7 @@ static void link_currents(const wbc_steps_t *s, const double *restrict speed, do
   }
 }
 
-/** Each motor current of `n` no more than its bridge passes at all its modulation: of its phase current, and drawn of what
+/** Each motor current drawn of `n` no more than its bridge passes at all its modulation: of its phase current, or of what
     its board's volts hold against its back-EMF where that is less. */
 static void link_held(const wbc_steps_t *s, const double *restrict speed, const double *restrict q_abs,
                       const double *restrict rest, double *restrict i_mot, int n)
@@ -462,7 +462,7 @@ static void link_held(const wbc_steps_t *s, const double *restrict speed, const 
     const double held = npmaximum(left / npmaximum(ohm[i], OHM_LEAST), 0.0);
     const double most = MODULATED * npminimum(q_abs[i], held);
 
-    i_mot[i] = npmaximum(npminimum(i_mot[i], most + rest[i]), -(MODULATED * q_abs[i]));
+    i_mot[i] = npminimum(i_mot[i], most + rest[i]);
   }
 }
 
