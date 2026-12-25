@@ -7,6 +7,7 @@ import functools
 import math
 
 from machine import libm
+from machine.errors import MachineError
 from machine.way.seen_floor import ditch_grid, seen_grid
 from machine.way.steer import steer, tell
 from machine.way.tour import STOP
@@ -46,6 +47,8 @@ def _there(box, at, swept=0.0):
 
 #: Heading alignment tolerance, rad, within which a nearby dockable face can run its stunt in place.
 _READY_YAW_RAD = 0.6
+
+
 #: Anticipatory gaze look-out distance along the dock heading when pivoting onto a dock, m.
 _TURN_GAZE_M = 1.5
 
@@ -159,7 +162,7 @@ def looking(g, sc, at):
             'look_dir': 0.0, 'look_hold_t0': None, 'dock_retries': 0, 'retry_at': 0.0,
             'x_dock': float(q[0]), 'z_dock': float(q[2]), 'nx': libm.sin(yaw), 'nz': libm.cos(yaw),
             'tx': libm.cos(yaw), 'tz': -libm.sin(yaw), 'xd': float(q[0]), 'zd': float(q[2]), 'hdd': yaw,
-            'lat_tol': 0.0, 'd_stage': 0.0, 'd_most': 0.0, 'turn_dir': 0.0, 'standoff': 0.0, 'retreats': 0,
+            'lat_tol': 0.0, 'd_stage': 0.0, 'd_most': 0.0, 'turn_dir': 0.0, 'standoff': 0.0,
             'way': [], 'curve': (), 'k': 0, 'held': (), 'slot': -1, 'face': None, 'docks': (), 'scanned': False}
 
 
@@ -202,7 +205,6 @@ def scanning(g, gym, er, c, heard_fn, _say_fn):
     _took(g, gym, er, c, heard_fn, _say_fn)
     gaze.scan(g, scan_points(g, er['way']) or [_docking(er)])
     er['scanned'] = True
-    tell(g, gym, heard_fn, {'twist': STOP})
 
 
 def reported(g, gym, er, c, heard_fn, _say_fn):
@@ -260,9 +262,8 @@ def to_look(g, gym, er, c, heard_fn, _say_fn):
 
 
 def stood(g, gym, er, c, heard_fn, _say_fn):
-    """Walked to the box: stood, the robot's heading released."""
+    """Walked to where it stands: the robot's heading released."""
     er['turn_dir'], g['has_heading'] = 0.0, 0.0
-    tell(g, gym, heard_fn, {'twist': STOP})
 
 
 def cornered(g, gym, er, c, heard_fn, _say_fn):
@@ -274,35 +275,6 @@ def cornered(g, gym, er, c, heard_fn, _say_fn):
     er['turn_dir'] = 0.0
 
 
-def halted(g, gym, er, c, heard_fn, _say_fn):
-    """Settling: told to stand, once - laid within the robot's run-out of its stage it may have been
-    walking."""
-    tell(g, gym, heard_fn, {'twist': STOP})
-
-
-def faced(g, gym, er, c, heard_fn, _say_fn):
-    """Faced away from the prop with the dock's heading, releasing turn gaze to rest."""
-    if '_gaze' in g and gaze_on(g):
-        from machine.eyes import gaze
-        gaze.rest(g)
-    refreshed(g, er)
-    er['turn_dir'] = 0.0
-    tell(g, gym, heard_fn, {'heading': er['hdd'], 'twist': STOP})
-
-
-def faced_placing(g, gym, er, c, heard_fn, heard_say_fn):
-    """Flow directly from turning onto the dock's heading into placing soles onto `rest`."""
-    if '_gaze' in g and gaze_on(g):
-        from machine.eyes import gaze
-        gaze.rest(g)
-    refreshed(g, er)
-    er['turn_dir'] = 0.0
-    g['_steer_spin'] = g['_steer_arc'] = g['_twist_active'] = False
-    g['_twist_stop_until'], g['_halt_at'] = 0.0, None
-    g['asked'] = g['governed'] = g['twist'] = STOP
-    placing(g, gym, er, c, heard_fn, heard_say_fn)
-
-
 def ended(g, gym, er, c, heard_fn, _say_fn):
     """Out of the door, or a look round with nothing in reach found: the errand over, stood, the robot's gaze
     let go."""
@@ -310,6 +282,12 @@ def ended(g, gym, er, c, heard_fn, _say_fn):
     g['_errand'], g['has_heading'] = None, 0.0
     gaze.rest(g)
     tell(g, gym, heard_fn, {'twist': STOP})
+
+
+def given_up(g, gym, er, c, heard_fn, _say_fn):
+    """The errand got no further: over, the robot stood (`ended`), and refused in words (`worker`'s `refused`)."""
+    ended(g, gym, er, c, heard_fn, _say_fn)
+    raise MachineError('%s given up: the robot got no further in its %s' % (er['kind'], er['clock'][0]))
 
 
 def stunt(g, gym, er, c, heard_fn, heard_say_fn):
@@ -364,7 +342,7 @@ def to_face(g, gym, er, c, heard_fn, _say_fn):
 
 def turning(g, gym, er, c, heard_fn, _say_fn):
     """Begin turning the way that clears the robot's things while leading gaze onto the docked heading."""
-    er['turn_dir'] = c.get('turns') or math.copysign(1.0, c['err_yaw'])
+    er['turn_dir'] = c['turns'] or math.copysign(1.0, c['err_yaw'])
     if gaze_on(g):
         from machine.eyes import gaze
         hdd = float(er['hdd'])
@@ -372,30 +350,17 @@ def turning(g, gym, er, c, heard_fn, _say_fn):
                      c['gz'] + _TURN_GAZE_M * libm.cos(hdd)))
 
 
-def retreat(g, gym, er, c, heard_fn, _say_fn):
-    """Still facing the face where no turn onto the dock clears the robot's things: backing off it, the
-    robot's heading as it is - the robot's walk back stops in BACK_STOP_M."""
-    from machine.law import se2
-    er.pop('rest', None)
-    er['retreats'] += 1
-    g['has_heading'] = 0.0
-    tell(g, gym, heard_fn, {'twist': (-se2.BACK_SPEED, 0.0, 0.0)})
+def faced(g, gym, er, c, heard_fn, _say_fn):
+    """Faced away from the prop with the dock's heading, releasing turn gaze to rest."""
+    if '_gaze' in g and gaze_on(g):
+        from machine.eyes import gaze
+        gaze.rest(g)
+    refreshed(g, er)
+    er['turn_dir'], g['has_heading'], g['target_heading'] = 0.0, 1.0, er['hdd']
 
 
 def placing(g, gym, er, c, heard_fn, heard_say_fn):
-    """Still off its dock: the point to come to rest over told the robot (`resting`) - on the dock's line where
-    its heels are the stunt's standoff off the edge, or where it stands along it going through or aside of it
-    (`step_errand`'s `aside`) -, and the robot stepping onto it on the spot, its heading the dock's (`place`,
-    `stride.meets`)."""
-    from machine.law import poise
-    standoff = poise.HALF_M + er['standoff']
-    along = c['s_par'] if er['through'] else max(c['s_par'], standoff) if c['aside'] else standoff
-    er['rest'] = (er['x_dock'] + along * er['nx'], er['z_dock'] + along * er['nz'])
-    g['has_heading'], g['target_heading'] = 1.0, er['hdd']
-    heard_say_fn(g, gym, {e[0]: e for e in gym}['place'])
-
-
-def rested(g, gym, er, c, heard_fn, heard_say_fn):
-    """The robot's soles about the point told it: stood, the point told on till its stunt begins, so the steps
-    its stop takes land on it too."""
-    heard_say_fn(g, gym, {e[0]: e for e in gym}['stand'])
+    """Flow directly from turning onto the dock's heading into treading onto its point (`standing.placing`)."""
+    from machine.way import standing
+    faced(g, gym, er, c, heard_fn, heard_say_fn)
+    standing.placing(g, gym, er, c, heard_fn, heard_say_fn)

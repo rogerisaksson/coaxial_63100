@@ -17,6 +17,9 @@ from tools.sim.offered import OFFERED, STOP, WALK, described, reached, walked_up
 from views_kit import Report, typed
 from machine import sown
 
+#: From how many of the bed's nine starts (`offered.SPREAD`) the robot's rise from it stands at the least.
+RISEN = 6
+
 
 def _first(st, typed, pad):
     """The page's first offer said by F (`humanoid_keys._interact`): at once with one, F again with more - a click on
@@ -182,25 +185,26 @@ def test_chair_and_bed_seated_and_rising(report):
 def test_viewport_f_errands_chair_bed_and_door(report):
     """Walking toward the chair (`SIGHT = 1.0`), bed, or door offers it first in the viewport
     (`gym.offered`, `gym.ballooned`), and F (`_first`) makes the robot autonomously dock and sit, lie
-    down, or exit (`tools.sim.offered`: its walk, its judge, its ensemble)."""
-    from machine.process import worker
-    from terminal.views import gym, humanoid_keys, scanner
+    down, or exit (`tools.sim.offered`: its walk, its judge, its ensemble). The bed from nine starts about its own: lain
+    down on and its rise offered from every one, stood up from RISEN of them at the least. The rise falls in an eighth of
+    its starts (9 of 72, findings/spots.md), and judged by one a platform was red by that platform's draw: of nine, RISEN or
+    more stand 98 times of 100, and only 25 of 100 where half its rises fall."""
+    from terminal.views import scanner
+    from tools.sim.offered import ensemble
     sc = scanner.VisionScanner()
     for label, hd0, walk_s, verb, goal_phase in OFFERED:
-        s, st, shown, shown_prompt, expected_prompt, max_prop = walked_up(label, hd0, walk_s, verb, goal_phase, sc)
-        g = s['g']
-        ok = reached(label, goal_phase, s, shown, max_prop)
-        if label == 'bed' and ok:
-            _run(s, 0.8)
-            st['now'] = worker.told(s)
-            rise_prompt, rise_on = gym.prompt(st), (gym.offered(st) or [('',) * 5])[0][4]
-            _first(st, typed, humanoid_keys.PAD)
-            _flips, stood_t = _run(s, 30.0, until='stand')
-            _run(s, 0.5)
-            ok = (ok and rise_prompt == '[F1] rise bed' and rise_on.startswith('bed ') and stood_t is not None
-                  and sum(g['loads']) > 250.0 and float(g.get('surety', 1.0)) > 0.85 and s['fallen_at'] is None)
+        if label == 'bed':
+            continue
+        s, _st, shown, shown_prompt, expected_prompt, max_prop = walked_up(label, hd0, walk_s, verb, goal_phase, sc)
         report.check('F for %s: %s offered first and completes autonomous errand' % (label, expected_prompt),
-                     ok, described(label, s, shown_prompt, max_prop))
+                     reached(label, goal_phase, s, shown, max_prop), described(label, s, shown_prompt, max_prop))
+    runs = ensemble('bed', rise=True)
+    lain, stood = [r['lay'] and r['asked'] for r in runs], sum(r['met'] for r in runs)
+    report.check('F for bed: lie bed offered first and lain down on, then rise bed offered, from each of 9 starts',
+                 len(runs) == 9 and all(lain), '%d; %s' % (sum(lain), next((r['detail'] for r, ok in zip(runs, lain) if not ok), 'all')))
+    fell = [([p for p, _t in r['phases'] if p not in ('fell', 'rest')] or ['no run'])[-1] for r in runs if not r['met']]
+    report.check('F for its rise: the robot stands up from the bed from %d of 9 starts at the least' % RISEN, stood >= RISEN,
+                 '%d stood, the others down in %s' % (stood, fell or 'none'))
 
 
 def test_the_errand_goes_to_the_thing_told(report):

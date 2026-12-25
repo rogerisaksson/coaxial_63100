@@ -27,12 +27,13 @@ class Laying:
         return footprint.gaps(poses, h, self.things, self.floor).min(axis=1, initial=math.inf)
 
     def turned(self, edge, hn, n, a):
-        """(len(outs),) whether the robot's turn onto the dock from arrival `a` at each stage clears its things."""
+        """(len(outs),) whether the robot's turn onto the dock from arrival `a` at each stage, and a stop's spread nearer the
+        face, clears its things: a stop along the face misses toward it as one head on does."""
         import numpy as np
         outs, gaps = self.outs, self.gaps
-        heading, stop = hn + math.pi + a, se2.STOP_SPREAD_M * max(0.0, libm.cos(a))
+        heading = hn + math.pi + a
         poses = np.column_stack([edge + outs[:, None] * n, np.full(len(outs), heading)])
-        near = np.column_stack([edge + (outs - stop)[:, None] * n, np.full(len(outs), heading)])
+        near = np.column_stack([edge + (outs - se2.STOP_SPREAD_M)[:, None] * n, np.full(len(outs), heading)])
         return np.any([np.minimum(gaps(poses, footprint.swept(d, w)), gaps(near, footprint.swept(d, w)))
                        >= wayfinder.MARGIN + footprint.spread(d, w) for w, d in ways(heading, hn)], axis=0)
 

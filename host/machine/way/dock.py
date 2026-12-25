@@ -11,7 +11,7 @@ floor from (`seated.reaches`) no dock. The robot stands on the face's normal the
 turn in place onto the dock - from each of its ARRIVALS, still, its soles bearing alike
 (`even`), its sweep as measured so (`footprint.swept`) - leaves each thing the robot sees, by its own height
 against the robot's body's bands, its skin, that turn's spread (`footprint.spread`) and the robot's
-stop's spread along its arrival toward the face (`wayfinder.MARGIN`, `se2.STOP_SPREAD_M`): at the
+stop's spread toward the face, arrived head on or along it (`wayfinder.MARGIN`, `se2.STOP_SPREAD_M`): at the
 robot's skin alone it turned 1.6-4.2 cm off and touched -, and its walk back from there onto
 the dock, its arms' swing with it, leaves them the robot's skin: a hand met the loft beside the chair; no
 distance of its own: staged a stride past the robot's back's end (0.52 m), it settled 0.3-1.2 m out and
@@ -84,8 +84,6 @@ def standoff(sc, top=None, got=None):
 _TRAIL_PTS = 16
 #: Maximum turn-crowding aborts before ending a spin onto a crowded dock (`turn_crowded`).
 _TURN_ABORTS_MAX = 2
-#: Maximum tread-crowding aborts back to `'settle'` during `'place'` (`place_crowded`).
-_PLACE_ABORTS_MAX = 2
 
 
 def shown(er, g=None):
@@ -179,6 +177,17 @@ def turns(g, at, heading, to, first):
     return next((w for w in (first, -first) if fits.get(w, False)), 0.0)
 
 
+def turned_from(g, at, heading, to, n, outs):
+    """[whether a turn in place (`turns`), either way round, clears the robot's things from `out` m on along `n` (x, z, a
+    unit) from `at` (x, z)] for each `out` of `outs`."""
+    (x, z), (nx, nz), floor, clear = at, n, _floor(g), [False] * len(outs)
+    poses, obst = [(x + out * nx, z + out * nz, heading) for out in outs], _turn_things(g['things'], floor)
+    for w, d in ways(heading, to):
+        need, gaps = wayfinder.MARGIN + footprint.spread(d, w), footprint.gaps(poses, footprint.swept(d, w), obst, floor).tolist()
+        clear = [was or min(row, default=math.inf) >= need for was, row in zip(clear, gaps)]
+    return clear
+
+
 @functools.cache
 def leap_module():
     """machine.moves.leap for `even`, imported at its first call and not looked up again each pass."""
@@ -238,20 +247,6 @@ def turn_crowded(g, er, c):
         return False
     if float(g['y'][modal.PROP]) > impedance.PROP_ON or float(g.get('surety', 1.0)) < motion.BRACE_SURETY:
         er['turn_aborts'] = er.get('turn_aborts', 0) + 1
-        return True
-    return False
-
-
-def place_crowded(g, er, c):
-    """Whether the robot's tread onto dock `er` in `'place'` lost heading, dock corridor, or stance."""
-    from machine.law import impedance, motion
-    if se2.doing(g) != 'tread' or er.get('place_aborts', 0) >= _PLACE_ABORTS_MAX:
-        return False
-    if (abs(c['err_yaw']) > 2.0 * modal.LIST_RAD
-            or abs(c['s_perp']) > max(er['lat_tol'], stride.STRIDE_M) + stride.STRIDE_M
-            or float(g['y'][modal.PROP]) > impedance.PROP_ON
-            or float(g.get('surety', 1.0)) < motion.BRACE_SURETY):
-        er['place_aborts'] = er.get('place_aborts', 0) + 1
         return True
     return False
 
@@ -413,8 +408,7 @@ def staged(laid, prev, yaw, things, floor, cells, dock):
         h_arr = libm.arctan2(dx, dz) if math.hypot(dx, dz) > voxels.CELL_M else float(yaw)
         a_arr = se2.wrap_angle(h_arr - (hn + math.pi))
         if all(any(footprint.gaps(np.array([[stage[0], stage[1], hn + math.pi + a],
-                                            [edge[0] + (s - se2.STOP_SPREAD_M * max(0.0, libm.cos(a))) * n[0],
-                                             edge[1] + (s - se2.STOP_SPREAD_M * max(0.0, libm.cos(a))) * n[1],
+                                            [edge[0] + (s - se2.STOP_SPREAD_M) * n[0], edge[1] + (s - se2.STOP_SPREAD_M) * n[1],
                                              hn + math.pi + a]]),
                                   footprint.swept(d, w), things, floor).min(initial=math.inf)
                    >= wayfinder.MARGIN + footprint.spread(d, w) for w, d in ways(hn + math.pi + a, hn))

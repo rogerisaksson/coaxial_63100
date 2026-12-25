@@ -224,3 +224,79 @@ the furniture, four headings, the chair said as F does (`gym.offered`,
   in 60 chair errands of 336 (a stride's brake; 232 at 0.5 s); the chair's sit
   held laid at the dock 30 of 50; the bed's rise 69 of 336 after the stride's
   brake, 93 before.
+
+## A turn begun on the wrong sole
+
+Told to lie on the bed from the lodge's (0.5, 0.8) facing 90 deg and from 48
+starts up to 1.5 cm and 1.7 deg off, where 1 of 36 spread over the lodge falls.
+
+- 19 of the 48 fell and 25 lay down within 32 s: the robot rounds the bed's
+  corner, stops along the bed's edge up to 0.47 m past its stage and turns in
+  place there. Begun under 0.25 m from the edge 13 of 14 such turns fell, the
+  left foot on the bed's frame, from farther none of 18.
+- The errand opens with a turn in place to the left, and that turn threw the
+  robot off its way. A turn in place lifted the right sole first either way
+  round: the inner one to the right, the outer one to the left. From still on
+  the open floor 2 of 15 past a quarter turn to the left fell, 2.05 m astray at
+  the most; to the right none, 0.12 m. With the inner sole lifted first
+  (`gait_rows.start_mode`) none of 24, 0.14 m; after a walk its end's farthest
+  0.05 m off its middle at 90 deg where 0.11, 0.13 at 135 where 0.18, and as
+  before at 180.
+- With nothing else changed none of the 48 fell and all lay down, 21 s at the
+  median, the nearest stop 2 cm further from the bed than its stage where 0.47
+  m nearer.
+- The stage lay a stop's spread (0.13 m) out for an arrival head on and none
+  for one along the edge, where stops miss by 0.08 m (sd) over the lodge.
+  Counted from every arrival (`dock_laying.Laying.turned`, `dock.staged`): 0.42
+  m where 0.35, and the bed and each seat docked as before from all 27 spots.
+- Where no turn as measured clears its things (`dock.turns`: from 0.22 to 0.38
+  m off the bed by how far and which way) the robot treads along its dock's
+  normal to the nearest place where one does (`standing.clearing`,
+  `standing.room`), else walks to its stage anew, and turns as it stands only
+  there. From still 0.17 m from the bed's edge and along it the robot was on
+  the bed's dock in 8.3 and 9.8 s at the median, where its way was asked anew
+  and none came in 16.
+- That rule's own faults, from a chair's start 0.35 m aside of its line:
+  trodden out alone, where another thing hemmed the robot further out, 5 of 24
+  never came, their treading out and settling 1000 times a second; given up
+  where no turn cleared, 20 of 24 sat; either way along, and turned at its
+  stage, 24, and 24 from a second such start, where 23 and 23 with the turn's
+  sole alone.
+- Turned as it treads, out and back onto the dock in one movement, the robot
+  fell 2 to 7 of 24 by seven laws of its heading and rest, and from still
+  beside the bed 11 of 36 - and 9 of 36 with the bed taken away: the tread
+  fells it, not the bed. The robot's centre goes aside over the sole it stands
+  on while the other lands up to 7 cm short of its aim; told no speed aside it
+  comes 5 cm in 5 s. Not kept.
+- A stop told an errand as the robot trod was dropped (`se2_gaits._heard_for`),
+  and one told in the brake before a tread to come (`steer.tell`): a step out
+  ended so drifted 0.1 m/s back to the bed, none of 7 came on; one chair start
+  trod on 32 s, its time out, and two of the 48 stood docked 16 s, treading.
+- Every phase of an errand names what the robot's body does in it, how long it
+  lasts at most and where it goes then (`phases.Phase`), and the body is told
+  in one place (`phases.entered`): 22 of 25 had no clock. Nothing about the
+  robot changing, no phase comes round again: an errand at its stage with no
+  turn that cleared asked its way, was told none and stood there again, six
+  phases in 10 ms, and one placed askew went from its dock to its settling and
+  back. One whose phase changes more than `phases.FLIPS` times in a second is
+  given up in words.
+- All of it: none of the 48 fell and 48 lay down, 20.4 s at the median and 23.0
+  at the most, no foot on the bed; the lodge chair's 24 near starts sat, 24.0
+  s; over the lodge from 36 starts each the bed was lain on in 36 where 35 and
+  a chair sat on in 36 where 35, the door gone out of in 18 of 18, from 0.1 s
+  later to 1.1 s sooner at the median.
+- The rise from the bed is no surer or less sure for it: lain down by F's
+  errand from 36 starts each and told to rise, 32 stood on main and 31 here.
+  Two sit-ups alike to the third second, the hands bearing 0.21 of the robot in
+  the one and 0.09 in the other a second on, part there: the one is past
+  upright at 7 s and falls over its knees, the other stands. One such rise a
+  platform was what `test_errands` judged, red by that platform's draw: on
+  arm64 the start judged there stood on main and fell here. Judged of nine
+  since, lain down on from all and stood up from six at the least. Set beside
+  main by `offered.py --against` the figures were this tree's twice, the probe
+  having opened its own tree's machine as it loaded; a test holds the five
+  probes that take another tree to that tree's own code.
+- Left: what `body/footprint_rows.py` holds of the robot's reach is older than
+  its gaits: laid anew its walk's reaches differ by up to 0.185 m and its half
+  turn's spread to the left is 0.14 m where 0.10. Not laid here: every dock and
+  way is staged by it.

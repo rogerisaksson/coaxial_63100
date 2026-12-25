@@ -234,8 +234,7 @@ def _heard_for(g, way, has_say, cur_d):
     (vx, vy, wz), errand, ae_cur = way, g.get('_errand'), g.get('active_entry')
     if max(abs(vx), abs(vy), abs(wz)) > _SE2_G['twist_eps'] and (has_say or errand or not _dying(g, way)):
         return True, gait_for_twist(vx, vy, wz) or ('walk_back' if vx < 0.0 else 'walk')
-    was_on = (bool(g.get('_twist_active')) or ae_cur in _WASD or cur_d in _WASD
-              or (not errand and (ae_cur == 'place' or cur_d == 'tread')))
+    was_on = bool(g.get('_twist_active')) or ae_cur in _WASD or cur_d in _WASD or ae_cur == 'place' or cur_d == 'tread'
     return False, 'stand' if was_on else None
 
 

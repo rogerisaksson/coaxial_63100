@@ -60,13 +60,13 @@ def begun(g, gym, side, heard_fn):
 
 def rows(nothing):
     """The errand's phases (`errand.on_rows`): stopped, back till its hand hangs clear of the post, aside, on."""
-    from machine.way import leave
+    from machine.way.phases import STOOD_S, TROD_S, Body, Phase
     still = lambda c, er: c['idle'] and c['still']
     return {
-        'caught': (((still, 'unhook', back),), nothing),
-        'unhook': (((come, 'aside', aside),), nothing),
-        'aside': (((come, 'freed', leave.stood),), nothing),
-        'freed': (((still, 'freed', over),), nothing)}
+        'caught': Phase(((still, 'unhook', back),), nothing, Body.STANDS, STOOD_S, ('unhook', back)),
+        'unhook': Phase(((come, 'aside', aside),), nothing, Body.TREADS, TROD_S, ('aside', aside)),
+        'aside': Phase(((come, 'freed', nothing),), nothing, Body.TREADS, TROD_S, ('freed', nothing)),
+        'freed': Phase(((still, 'freed', over),), nothing, Body.STANDS, STOOD_S, ('freed', over))}
 
 
 def come(c, er):
@@ -81,9 +81,9 @@ def come(c, er):
     return leave.landed(c, er) or t - er['nearer_at'] >= 2.0 * se2.BRAKE_S
 
 
-def _trodden(g, gym, er, c, heard_say_fn, along, across):
-    """The point `along` the way the robot went as it was caught and `across` it, left +, told it, the robot treading onto
-    it on that heading (`place`)."""
+def _trodden(g, er, c, along, across):
+    """The point `along` the way the robot went as it was caught and `across` it, left +, told it to tread onto on that
+    heading."""
     from machine.law import se2
     from machine.way import errand
     nx, nz = libm.sin(er['hdd']), libm.cos(er['hdd'])
@@ -92,29 +92,30 @@ def _trodden(g, gym, er, c, heard_say_fn, along, across):
               nearest=math.inf, nearer_at=g['t'],
               rest=(mid[0] + along * nx + across * nz, mid[1] + along * nz - across * nx))
     g['has_heading'], g['target_heading'] = 1.0, er['hdd']
-    heard_say_fn(g, gym, {e[0]: e for e in gym}['place'])
 
 
-def back(g, gym, er, c, heard_fn, heard_say_fn):
+def back(g, _gym, er, c, _heard_fn, _say_fn):
     """Stopped: back by as far as its hand is held behind the robot, and its toes' reach more: past the post aside, its
     toes struck it."""
     from machine.law import poise
     hand = g['body'].d.xpos[g['_skin_ids'][touch.ARMS[er['side']][2]]]
     nx, nz, at = libm.sin(er['hdd']), libm.cos(er['hdd']), g['est']['pos']
     behind = -((float(hand[0]) - float(at[0])) * nx + (float(hand[2]) - float(at[2])) * nz)
-    _trodden(g, gym, er, c, heard_say_fn, -(max(0.0, behind) + poise.HALF_M + figure.TOE_M), 0.0)
+    _trodden(g, er, c, -(max(0.0, behind) + poise.HALF_M + figure.TOE_M), 0.0)
 
 
-def aside(g, gym, er, c, heard_fn, heard_say_fn):
+def aside(g, _gym, er, c, _heard_fn, _say_fn):
     """The hand out: onto the line ASIDE_M aside of where it was caught, away from the arm's side."""
     nx, nz, (x, z) = libm.sin(er['hdd']), libm.cos(er['hdd']), er['caught_at']
     off = (x - c['gx']) * nz - (z - c['gz']) * nx
-    _trodden(g, gym, er, c, heard_say_fn, 0.0, off - OUT[er['side']] * ASIDE_M)
+    _trodden(g, er, c, 0.0, off - OUT[er['side']] * ASIDE_M)
 
 
 def over(g, gym, er, c, heard_fn, heard_say_fn):
-    """Free and still: the errand it was at taken up again, or its key told anew as its cocoon lets it (`worker`)."""
+    """Free and still: the errand it was at taken up again, its phase begun anew (`phases.entered`), or its key told anew as
+    its cocoon lets it (`worker`)."""
     g['_errand'], g['_pinch'] = er['was'], (0.0, 0.0)
+    (er['was'] or {}).pop('clock', None)
     g['has_heading'], g['target_heading'] = er['heading']
     if er['was'] is None and er['key'] and math.hypot(er['key'][0], er['key'][1]) > 0.0:
         g['_key_twist'], g['_cocoon_cut'] = er['key'], True

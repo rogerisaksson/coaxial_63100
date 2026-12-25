@@ -196,6 +196,12 @@ def _at_stage(e, s_par_stop: float, s_perp_stop: float, left_m, lat_gate: float,
                 and math.hypot(max(0.0, e['d_stage'] - s_par_stop), s_perp_stop) <= stride_m))
 
 
+def staged(e, s_par: float, s_perp: float) -> bool:
+    """Whether the robot stood there, along and across its dock's line, is at its stage as its walk has it: a way there asked
+    anew is over as it begins."""
+    return _at_stage(e, s_par, s_perp, None, max(e['lat_tol'], 0.5 * stride.STRIDE_M), stride.STRIDE_M)
+
+
 def _stops(e, way, gap: float, left_m, stop_at, track: bool, *, dist_stop: float, carry_m: float, run_out: bool,
            stride_m: float, final_leg: bool):
     """`(stops_in, corner)`: whether the robot's walk ends here, its stop (`stop_at`, along and across its dock's line) on

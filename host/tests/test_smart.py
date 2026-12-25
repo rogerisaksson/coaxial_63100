@@ -5,6 +5,7 @@ import sys
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from probes_kit import test_a_probe_told_another_tree_judges_that_tree
 
 
 def test_smart_selection(report):
@@ -178,7 +179,7 @@ def test_a_suite_added_runs_the_tiers(report):
                  asked == [True, True, False, False], asked)
 
 
-ROSTER = (test_smart_selection, test_a_suite_added_runs_the_tiers)
+ROSTER = (test_smart_selection, test_a_suite_added_runs_the_tiers, test_a_probe_told_another_tree_judges_that_tree)
 
 
 def main(argv=None):

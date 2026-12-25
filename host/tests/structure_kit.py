@@ -466,16 +466,17 @@ def test_twins_and_errand_rows(r):
                 break
     r.check('every ctypes core struct retains Python refs to its pointed-at structs', kept_ok)
     rows = errand.on_rows()
-    bad_dst = [dst for ph, (rs, _) in rows.items() for _, dst, _ in rs if dst not in rows]
-    fn_rows = _fn_ast('machine/way/errand.py', 'on_rows')
-    ret = next(n.value for n in ast.walk(fn_rows) if isinstance(n, ast.Return) and isinstance(n.value, ast.Dict))
-    by_ph = {k.value: ast.unparse(v) for k, v in zip(ret.keys, ret.values)
+    bad_dst = [dst for row in rows.values() for _, dst, _ in row.rows if dst not in rows]
+    rets = [n.value for fn in ('on_rows', '_dock_rows') for n in ast.walk(_fn_ast('machine/way/errand.py', fn))
+            if isinstance(n, ast.Return) and isinstance(n.value, ast.Dict)]
+    by_ph = {k.value: ast.unparse(v) for ret in rets for k, v in zip(ret.keys, ret.values)
              if isinstance(k, ast.Constant) and isinstance(k.value, str)}
     place_leak = [p for p, src in by_ph.items() if p != 'place' and "'placed'" in src]
-    done_first = by_ph['done'].split("'settle'")[0]
+    rocking = {'idle': True, 'still': False, 'even': True, 'off': True, 'off_dock': True}
+    resettled = [dst for on, dst, _ in rows['done'].rows if on(rocking, {'through': False})]
     r.check('errand phases close, only place reads placed, and done re-settles only once still',
-            not bad_dst and not place_leak and "'still'" in done_first,
-            'dst=%s leak=%s done=%s' % (bad_dst, place_leak, done_first))
+            not bad_dst and 'place' in by_ph and not place_leak and not resettled,
+            'dst=%s leak=%s still rocking=%s' % (bad_dst, place_leak, resettled))
     plan_src = ast.unparse(_fn_ast('machine/way/route.py', 'planned'))
     r.check('route.planned guards passed distance before calling way()',
             plan_src.index('passed') < plan_src.index('way('))
