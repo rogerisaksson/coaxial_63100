@@ -22,6 +22,7 @@ found by a run and not by reading:
 | on its front, still rocking | to press itself up | rolled off its hands |
 | on its side, stopped | to turn over, anew | lay there, 8 tries in 40 s |
 | leant back at the bed's edge | to wait till it sat | waited for good |
+| sat 0.18 m short of the edge | to lean till its feet bore it | leant for good |
 
 Each had been put right by one more field and one more number.
 

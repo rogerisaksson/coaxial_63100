@@ -13,6 +13,7 @@ from bed_exit_kit import (test_a_joint_yields_its_hips_hold_the_trunk_it_falls_b
                           test_the_robot_rises_out_of_bed_over_its_hands_and_heels)
 from paced_kit import test_a_programs_first_beat_is_paced_by_what_carries_a_joint
 from onward_kit import (test_a_table_that_could_leave_the_robot_nowhere_is_refused,
+                        test_sat_short_of_the_beds_edge_its_feet_draw_the_robot_on,
                         test_the_robot_goes_on_with_the_phase_that_takes_it_as_it_is, test_what_it_lies_as_reads_each_side)
 
 
@@ -146,6 +147,7 @@ ROSTER = (test_warm_move_bank_and_reset_keep_slots,
           test_a_programs_first_beat_is_paced_by_what_carries_a_joint,
           test_the_robot_goes_on_with_the_phase_that_takes_it_as_it_is,
           test_a_table_that_could_leave_the_robot_nowhere_is_refused, test_what_it_lies_as_reads_each_side,
+          test_sat_short_of_the_beds_edge_its_feet_draw_the_robot_on,
           test_a_moves_speed_is_carried_its_push_gripped_its_pelvis_shifted,
           test_the_robot_lands_on_its_hands_and_wriggles_to_the_beds_middle,
           test_a_joint_yields_its_hips_hold_the_trunk_it_falls_back,

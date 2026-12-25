@@ -21,7 +21,9 @@
 ;; `:over-far`) and the knees fold about it (`:pull`), the heels on the bed's end drawing it to the edge, again while it
 ;; is short of it; the trunk comes upright over its feet on the floor (`:scoot`, `:seat`). Where its feet do not bear
 ;; there, hung at the edge, its hips do not bring its trunk up and it slid off the bed's end: its hands are set down by
-;; its hips, elbows bent (`:prop`), and its elbows, straightening, bring it up (`:press`). From the pull on the feet are to come down flat: toes first they bore nothing and it slid off
+;; its hips, elbows bent (`:prop`), and its elbows, straightening, bring it up (`:press`). Sat up with the edge still a
+;; palm and more ahead of its pelvis, its feet draw it on (`:draw`): from there its trunk leant for good over feet that
+;; bore nothing, 2 of 25. From the pull on the feet are to come down flat: toes first they bore nothing and it slid off
 ;; the edge. The trunk is held leant on its hands by its hips (`:trunk`) from the first foot planted till its feet are
 ;; down: upright as its legs went out, its hands bore nothing, it rolled 20 deg to a side and off the bed in 5 of 11
 ;; lies. Both sides go nearly together, the near one ahead: half a second apart its pelvis turned 26 deg. The hands
@@ -44,7 +46,9 @@
         ;; its hands' out
         leant -38.0 bend 5.0 twist 8.0 nod 12.0 apart 6.0 out 20.0
         ;; seated: the low chair's knees and ankles that bring its heels to the frame's face
-        seated-knee 108.0 seated-ankle -28.0]
+        seated-knee 108.0 seated-ankle -28.0
+        ;; still this far from the edge (m) as it sits, its feet draw it on
+        seated 0.12]
     (:constants (:still still :tol tol :strokes strokes :short short :outward outward :bear bear :home 250.0
                  :ramp ramp :arrive arrive :yield-from yield-from :trunk-gain trunk-gain :hip-lo hip-lo
                  :hip-hi hip-hi)
@@ -105,4 +109,8 @@
                :while (:pitch [fallen 90.0]) :within 4.0
                :goals (:hip [-7.0 50.0 :trunk] :knee [seated-knee 60.0] :ankle [seated-ankle 50.0] :shoulder [20.0 50.0]
                        :elbow [19.0 50.0] :spine [-30.0 50.0]))
-              (:name :done :ends :reached :from (:short [-9.0 short-of] :shoulder [0.0 60.0]))])))
+              (:name :draw :ends :reached :from (:short [seated short-of] :knee-near [84.0 130.0] :pitch [-26.0 90.0])
+               :while (:pitch [fallen 90.0]) :counts true :within 6.0
+               :goals (:hip [16.0 60.0 :trunk] :knee [124.0 50.0] :ankle [-42.0 50.0] :shoulder [40.0 60.0] :elbow [19.0 50.0]
+                       :spine [-10.0 50.0]))
+              (:name :done :ends :reached :from (:short [-9.0 seated] :shoulder [0.0 60.0]))])))

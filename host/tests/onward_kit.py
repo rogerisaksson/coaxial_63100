@@ -57,6 +57,19 @@ def test_the_robot_goes_on_with_the_phase_that_takes_it_as_it_is(report):
                  got == ['kneel', 'catch', 'rest'], got)
 
 
+def test_sat_short_of_the_beds_edge_its_feet_draw_the_robot_on(report):
+    """Sat up at the bed's edge the robot is done where the edge is near its pelvis; a palm and more off, its centre of mass
+    behind its heels, its feet draw it on first: from there it leant for good, 2 of 25 tours."""
+    from machine.moves import sensed
+    tb = sensed.move('bed-exit').tables
+    sat = {'knee': 108.0, 'shoulder': 20.0, 'elbow': 19.0}
+    seat, draw = tb.names.index('seat'), tb.names.index('draw')
+    got = [_onto(tb, seat, short=short, angles=sat, pitch=-7.0, soles=0.4) for short in (0.18, 0.05)]
+    got += [_onto(tb, draw, short=short, angles=sat, pitch=4.0, soles=0.4) for short in (0.05, sensed.SPENT)]
+    report.check('0.18 m short its feet draw it on, 0.05 it is done; drawn there it is done, and with no stroke left it',
+                 got == ['draw', 'done', 'done', 'done'], got)
+
+
 def test_a_table_that_could_leave_the_robot_nowhere_is_refused(report):
     """Laid, a move's table is refused where its first phase asks something, where one asks nothing as it begins though another
     may break off into it, where nothing leads to one, where one that begins at once may find nothing after it, where it goes
