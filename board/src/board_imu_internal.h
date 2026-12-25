@@ -1,4 +1,4 @@
-/** board_imu_internal.h - The BNO08X's pins, its link's waits, drains and retries, and its loop's record. */
+/** board_imu_internal.h - The BNO08X: its pins, waits, drains and retries, and the record of its loop. */
 #ifndef BOARD_IMU_INTERNAL_H
 #define BOARD_IMU_INTERNAL_H
 

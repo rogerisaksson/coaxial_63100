@@ -11,14 +11,6 @@ from bed_entry_kit import (test_a_moves_speed_is_carried_its_push_gripped_its_pe
                            test_the_robot_lands_on_its_hands_and_wriggles_to_the_beds_middle)
 from bed_exit_kit import (test_a_joint_yields_its_hips_hold_the_trunk_it_falls_back,
                           test_the_robot_rises_out_of_bed_over_its_hands_and_heels)
-from floor_entry_kit import test_the_robot_lets_itself_down_onto_the_floor
-from floor_exit_kit import (test_a_phase_ends_by_how_the_robot_lies,
-                            test_fallen_the_robot_gets_up_where_it_lies,
-                            test_how_the_robot_lies_and_leans_is_its_pelvis_own,
-                            test_sat_on_the_floor_it_lets_itself_down_and_rises,
-                            test_the_robot_knows_its_side_with_more_room,
-                            test_the_robot_rises_off_the_floor_however_it_lies)
-from floor_sit_kit import test_the_robot_sits_up_on_the_floor_to_scoot
 from paced_kit import test_a_programs_first_beat_is_paced_by_what_carries_a_joint
 from onward_kit import (test_a_table_that_could_leave_the_robot_nowhere_is_refused,
                         test_the_robot_goes_on_with_the_phase_that_takes_it_as_it_is, test_what_it_lies_as_reads_each_side)
@@ -157,13 +149,7 @@ ROSTER = (test_warm_move_bank_and_reset_keep_slots,
           test_a_moves_speed_is_carried_its_push_gripped_its_pelvis_shifted,
           test_the_robot_lands_on_its_hands_and_wriggles_to_the_beds_middle,
           test_a_joint_yields_its_hips_hold_the_trunk_it_falls_back,
-          test_the_robot_rises_out_of_bed_over_its_hands_and_heels,
-          test_the_robot_rises_off_the_floor_however_it_lies, test_the_robot_knows_its_side_with_more_room,
-          test_sat_on_the_floor_it_lets_itself_down_and_rises,
-          test_fallen_the_robot_gets_up_where_it_lies, test_the_robot_lets_itself_down_onto_the_floor,
-          test_the_robot_sits_up_on_the_floor_to_scoot,
-          test_a_phase_ends_by_how_the_robot_lies,
-          test_how_the_robot_lies_and_leans_is_its_pelvis_own)
+          test_the_robot_rises_out_of_bed_over_its_hands_and_heels)
 
 
 def main(argv=None):

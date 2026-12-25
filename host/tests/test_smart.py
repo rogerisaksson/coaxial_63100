@@ -154,7 +154,7 @@ def test_smart_selection(report):
                table.BOOT_CLIENT, table.BOARD_IMAGE, table.WIRE_MAP, table.CTRL_CORE, table.WORLD_CORE, table.SERVO_CORE, table.WIRE, table.SENSORLESS, table.DAQ_API, table.CONTROLLER, table.GYNOID,
                table.SIGHT, table.CAMERA, table.GAZE, table.REACH, table.TERMS, table.GVS, table.REPLAYS, table.SCENARIOS, table.WBC, table.WBC_CORE, table.CHAIN, table.LEAP, table.WASD, table.TURN_ENTRY,
                table.ORTHO, table.POSTURES, table.FOURS, table.GROUNDWORK, table.SUBSTRATE, table.CRAWL, table.BEDSIDE, table.VAULT, table.BALLISTIC, table.DSP, table.KERNEL, table.SHIELD, table.WAYFINDER, table.SAYS, table.INTROSPECT,
-               table.GATE, table.TUNE, table.FLOOR, table.SITUATION, table.BUSES, table.WRENCH, table.SYSID, table.SYSID_LIVE, table.WEAR, table.ERRANDS, table.DOCKS, table.CHAIR_SEATED, table.MOVE_HANDOVER, table.ENGRAMS, table.HOTSWAP, table.CYCLIC, table.QUAD, table.QUAD_PULL,
+               table.GATE, table.TUNE, table.FLOOR, table.SITUATION, table.BUSES, table.WRENCH, table.SYSID, table.SYSID_LIVE, table.WEAR, table.ERRANDS, table.DOCKS, table.CHAIR_SEATED, table.MOVE_HANDOVER, table.FLOOR_MOVES, table.ENGRAMS, table.HOTSWAP, table.CYCLIC, table.QUAD, table.QUAD_PULL,
                table.QUAD_COURSE, table.SWEEP, table.COMPILED, table.QUICK, table.TICK, table.LIBM, table.PLATFORM, table.PLACED, table.DEPENDS, table.SETUP, table.CI, table.CI_LEDGER, table.DESK, table.VERIFIED, table.WORKFLOW, table.SPREAD, table.CONTAINER_RELAY, table.BORNE, table.REGISTRY, table.AFFORD, table.CLASSES, table.AERO_CORE, table.MPPI_CORE, table.SE3_CORE,
                table.SE3_GRIP, table.SMART, table.QUAD_STREAMS, table.BOOT} | set(table.OLLAMA)
     for percent, expect in ((25, quarter),
