@@ -2,6 +2,10 @@
 import itertools
 import math
 
+#: A sole off the floor under OFF_N, down over ON_N; how far a walk's first step may differ from start to start, m; the longest
+#: it is waited for, s.
+OFF_N, ON_N, ALIKE_M, FIRST_S = 5.0, 60.0, 0.01, 3.0
+
 
 def _said(g, gym, err, passes, **asked):
     """How often in `passes` the robot is told to begin or end a turn in place, nothing moved between them."""
@@ -120,3 +124,38 @@ def test_no_turn_in_place_for_a_far_aim_where_a_near_one_is_ahead(report):
                 needless.append((corner, round(x, 2), round(z, 2), round(yaw, 2), round(ctx['err_w'], 2), round(near, 2)))
     report.check('of %d places round a corner, none has the robot turn in place for a far aim, a near one ahead of it' % tried,
                  not needless, '%d: %s' % (len(needless), needless[:3]))
+
+
+def _first_step(turned):
+    """How far along its way, m, the robot's first sole comes down past where it stood, laid `turned` rad off its heading and
+    told a walk once it has stood; None where none does."""
+    import numpy as np
+    from machine.law import se2
+    from machine.process import worker
+    s = worker.session()
+    g, world = s['g'], s['g']['world']
+    q, cos, sin = world.data.qpos[3:7].copy(), math.cos(0.5 * turned), math.sin(0.5 * turned)
+    world.data.qpos[3:7] = (q[0] * cos - q[2] * sin, q[1] * cos + q[3] * sin, q[2] * cos + q[0] * sin, q[3] * cos - q[1] * sin)
+    while g['t'] < 1.0:
+        worker.stepped(s)
+    along = lambda k: float(np.mean(np.asarray(g['s']['feet'][k]['pts']), axis=0) @ (math.sin(turned), 0.0, math.cos(turned)))
+    stood, off = [along(0), along(1)], [False, False]
+    worker.apply(s, {'twist': (se2.WALK_SPEED, 0.0, 0.0)})
+    while g['t'] < 1.0 + FIRST_S:
+        worker.stepped(s)
+        for k in (0, 1):
+            off[k] = off[k] or float(g['loads'][k]) < OFF_N
+            if off[k] and float(g['loads'][k]) > ON_N:
+                return along(k) - stood[k]
+    return None
+
+
+def test_a_walk_begins_alike_whatever_hair_it_stands_off(report):
+    """The robot's first step is as long from each of seven stands within half a degree. A stand's soles lie within a hair of its
+    capture point; asked which of the two was ahead (`poise.ignited`), its first push came at once or 0.12 s late, its first
+    step was 0.07 or 0.035 m long, and what it met on its second was told by that hair."""
+    from machine.world import physics
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    steps = [_first_step(k * 0.003) for k in range(-3, 4)]
+    report.check("a walk's first step from seven stands within half a degree, as long within a centimetre",
+                 None not in steps and max(steps) - min(steps) < ALIKE_M, [step and round(step, 3) for step in steps])

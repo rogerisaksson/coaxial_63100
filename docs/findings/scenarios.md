@@ -315,3 +315,44 @@ Each take a scenario judged against the take: [stunts](stunts.md).
   3/3 met (`2.25, 2.18, 2.33 -> 2.34, 2.25, 2.34` m), `tree` 3/3 met (`0.45,
   0.31, 1.22 -> 0.42, 0.30, 0.97` m); `test_scenarios.py` 40/40,
   `test_errands.py` 21/21, `test_chair_seated.py` 5/5, `offered.py chair` 9/9.
+
+## A walk's first push, told by a hair
+
+Laid 0.3 to 0.7 deg to one side the robot fell on the ice in 45 of 73 starts, to
+the other in one of 120: a systematic part, not chance. The first step was 7 cm
+to one side and 3.5 to the other, on any floor, so the second came down past the
+ice's edge or across it.
+
+- `poise.ignited` holds the ZMP till a start's first swing so that the capture
+  point comes up to the standing sole, "where that sole stands ahead of it". In
+  a stand the two lie within a millimetre of each other: 0.1 deg of heading told
+  which was ahead. Ahead, the ZMP was held on the capture point and the robot
+  pushed off 0.12 s late.
+- Now it is no further ahead than where it brings the capture point to that
+  sole: the same rule with nothing to ask, and no constant. On its spot the
+  robot is held there as before.
+
+| met, from headings within 0.7 deg | before | after |
+| --- | --- | --- |
+| ice, of 240 | 193 | 239 |
+| hole, of 48 | 34 | 48 |
+| ramp down, of 48 | 15 | 29 |
+| ramp up, of 48 | 31 | 30 |
+| snow, of 48 | 13 | 6 |
+
+The other 25 scenarios of a walk from rest were met as often as before from 12
+headings, 9 of them from none: across a ramp, a run onto ice, the slick patch,
+stairs up and down, down the lodge's stairs, and three turns.
+
+A start made even is no floor won. Each scene lays its floor's edge at one
+place, and what a step meets there is that place's luck. With the edge at 26
+places along a stride, four headings each:
+
+| met, of 104 | before | after |
+| --- | --- | --- |
+| ice | 27 | 31 |
+| snow | 21 | 25 |
+
+Ice that begins 17 cm or more further on fells the robot from 67 of 68 starts,
+from all 68 before: met at a walk's pace, not at a first step's. The suite's ice
+holds by where it begins.

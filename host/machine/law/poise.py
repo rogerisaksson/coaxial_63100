@@ -73,15 +73,17 @@ def into(zmp, xi, lo, hi, om, share):
 def ignited(zmp, xi, flat, om, beat, stood, was, *, need, own, spot=0.0):
     """`zmp` (along, across) put where the linear inverted pendulum brings the robot's capture point `xi`, by the
     time a standing sole's skipped window ends (`stride.beat`: unbegun past EARLY, no step needed - the other sole's
-    swing comes then), up to that sole along where that sole stands ahead of `xi` (or everywhere on the `spot`) and
-    inside that sole across by the soles' width over e^(omega T) + 1: where the first swing begins on its orbit."""
+    swing comes then), inside that sole across by the soles' width over e^(omega T) + 1, where the first swing begins on
+    its orbit, and along up to that sole: there on the `spot`, else no further ahead than that. Asked whether that sole
+    stood ahead of `xi`, a stand's within a hair of it, the first push of a walk came at once or 0.12 s late by 0.1 deg
+    of its heading, its first step 7 or 3.5 cm (docs/findings/scenarios.md)."""
     sweep, phi, phi_w, turns, stepping = beat
     held = own * stepping * (phi > phi_w - np.pi) * (phi < phi_w) * (stood > 0.5) * (was <= 0.5) * (need <= TINY) * (sweep > EARLY)
     spin = np.maximum(turns, TINY)
     grown, orbit = libm.exp(om * (phi_w - phi) / spin), libm.exp(om * 2.0 * phi_w / spin)
-    ahead = np.maximum(spot, 1.0 * (flat[:, 0] > xi[0])[:, None]) * ON
-    target = ahead * np.maximum(xi[0], flat[:, 0])[:, None] + (1.0 - ON) * (flat + (flat[::-1] - flat) / (orbit + 1.0))
-    placed = zmp + (ahead + (1.0 - ON)) * (xi + (xi - target) / np.maximum(grown - 1.0, TINY)[:, None] - zmp)
+    target = ON * np.maximum(xi[0], flat[:, 0])[:, None] + (1.0 - ON) * (flat + (flat[::-1] - flat) / (orbit + 1.0))
+    placed = xi + (xi - target) / np.maximum(grown - 1.0, TINY)[:, None]
+    placed = placed + ON * (1.0 - spot) * (np.minimum(placed, zmp) - placed)
     return zmp + blas.mm(held, placed - zmp)
 
 

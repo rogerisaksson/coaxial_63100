@@ -13,7 +13,8 @@ from phases_kit import (test_a_phase_out_of_time_ends, test_a_phase_that_stands_
                         test_an_unchanged_world_settles_the_errand, test_beside_the_bed_the_robot_treads_out_to_turn,
                         test_every_phase_states_its_body_and_its_end, test_the_nearest_place_to_turn_is_found_either_way)
 from steady_kit import (test_a_turn_in_place_ends_by_what_it_began_by, test_a_turns_gait_is_let_go_after_a_step,
-                        test_a_turns_gait_lasts_a_step, test_no_turn_in_place_for_a_far_aim_where_a_near_one_is_ahead)
+                        test_a_turns_gait_lasts_a_step, test_a_walk_begins_alike_whatever_hair_it_stands_off,
+                        test_no_turn_in_place_for_a_far_aim_where_a_near_one_is_ahead)
 from turn_entry_fusta_kit import (test_humanoid_fusta_playback_wasd_moves_robot,
                                     test_walk_and_spin_transitions_stay_smooth)
 
@@ -372,7 +373,7 @@ ROSTER = [test_a_walk_told_a_slight_turn_turns_its_way_that_fast, test_a_fast_wa
           test_dynamic_furniture_clearance_and_creep, test_walk_start_shifts_weight_right_without_left_stumble,
           test_cocoon_allows_directional_turn_out_and_sway, test_walk_and_spin_transitions_stay_smooth,
           test_humanoid_fusta_playback_wasd_moves_robot, test_an_arc_is_told_at_the_pace_its_turn_rounds,
-          test_an_arc_in_a_spins_place, test_a_turn_in_place_lifts_its_inner_sole_first,
+          test_a_walk_begins_alike_whatever_hair_it_stands_off, test_an_arc_in_a_spins_place, test_a_turn_in_place_lifts_its_inner_sole_first,
           test_every_phase_states_its_body_and_its_end, test_a_phase_out_of_time_ends,
           test_a_turn_goes_where_it_clears_first, test_the_nearest_place_to_turn_is_found_either_way,
           test_an_unchanged_world_settles_the_errand, test_an_errand_that_flips_is_given_up,

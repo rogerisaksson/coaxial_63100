@@ -29,6 +29,7 @@ boards, what each did wrong, and what holds it now.
 | The robot's steering | the pelvis ended a turn, the heading told it began one | told an arc and a spin by turns each pass; 0.1 s of it felled the robot by its bed |
 | The robot's way | begun in a thing's margin, any line counted as free | walked over the bed's corner; 2.56 m through a bed in the test |
 | The robot's tread | on until its point was reached | told to stop, it trod on |
+| The robot's walk as it begins | whether a sole stood ahead of its capture point, a stand's within a hair of it | pushed off at once or 0.12 s late by 0.1 deg of its heading, its first step 7 or 3.5 cm: the same walk crossed a hole in the floor from 34 of 48 stands, from all of them with neither asked (scenarios.md) |
 | The robot fallen | any touch but its soles | fallen as its hand brushed the stairs, standing |
 | The robot settled | a reading kept over a reset | settled before it had stood |
 | The bootloader | a state and a flag, `verified` | six ways, below |
@@ -70,6 +71,7 @@ Every one was two values for one thing. The way out was the same each time:
 | Errands | `tests/phases_kit.py`: each phase a body, a time and an end |
 | Brake | `tests/braking_kit.py` |
 | Steering, ways | `tests/way_begun_kit.py`: 58 752 turns ended, 288 ways begun by a bed; `tests/steady_kit.py` |
+| A walk's first step | `tests/steady_kit.py`: as long from seven stands within half a degree |
 | Falls | `machine.world.referee` |
 | Bootloader | `tests/boot_states_kit.py`: 2 048 states, 24 588 ops |
 | Motion sensor | `tests/native_imu_kit.py`: held at seven points of its restart |
