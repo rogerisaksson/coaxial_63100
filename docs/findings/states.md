@@ -22,10 +22,12 @@ boards, what each did wrong, and what holds it now.
 ## What was found
 
 | Machine | State kept in | What it did wrong |
-|---|---|---|
+| --- | --- | --- |
 | A move of the robot's: bed, chair, floor | seven fields and nine numbers a phase | sat up with its feet past the bed's edge and slid off, 45 of 47; turned over anew where it lay on its side, 8 tries in 40 s (onward.md) |
 | An errand of the robot's | a row's word, which could forget to stop it | trod against the loft for good (spots.md) |
+| An errand docked at its thing | the errand, and the thing among what the robot sees | lost behind the robot, the chair was "nothing affords it": the errand over, the robot left standing before its chair |
 | The robot's brake | four fields | laid down anew as it slowed from a run to a walk, it set out on the spot by itself |
+| A walk's brake before a turn | one pace it began over and ended under | begun at 0.76 m/s it was let go at 0.74, 0.04 s on: the robot fell on its way to bed (spots.md) |
 | The robot's steering | the pelvis ended a turn, the heading told it began one | told an arc and a spin by turns each pass; 0.1 s of it felled the robot by its bed |
 | The robot's way | begun in a thing's margin, any line counted as free | walked over the bed's corner; 2.56 m through a bed in the test |
 | The robot's tread | on until its point was reached | told to stop, it trod on |
@@ -37,12 +39,13 @@ boards, what each did wrong, and what holds it now.
 | The relay of the tests | what a suite is booked for, held from the suite's own jobs too | the errands' suite waited 18 minutes for memory it held itself |
 | A suite of the relay's | its tally, and its process's exit code | every check passed and its process broken as it ended, the run was red and named no suite |
 | A compiled part of the robot's law | the points it was traced on, `why` it stays numpy's | one more point bore the robot, and its legs' leave (`cascade.leave`) ran in numpy for good: 5 of 12 of what the robot does, 72 us a pass for 30 |
+| The board's motor stage | its outputs, which a break clears, and the duty and the lease it was given, which stayed | armed again after a break it drove its old duty unasked; its lease ran on past it |
 | The board's motion sensor | `ready` once its bus was up, its reset still on | held within 0.1 s of its supply it stayed silent for good, and told its last values as the robot's now |
 
 The bootloader's six, each found by the walk with the ops that lead there:
 
 | Told | the node |
-|---|---|
+| --- | --- |
 | a `verify` that says no, sealed | stayed sealed: `go` ran an image that had just failed |
 | the same, verified | stood verified and refused the seal |
 | a `verify` that says yes, sealed | was taken back, and refused `go` |
@@ -66,14 +69,15 @@ Every one was two values for one thing. The way out was the same each time:
 ## What holds it
 
 | | |
-|---|---|
+| --- | --- |
 | Moves | `defmove.checked` as a table is laid; `tests/onward_kit.py` |
-| Errands | `tests/phases_kit.py`: each phase a body, a time and an end |
-| Brake | `tests/braking_kit.py` |
+| Errands | `tests/phases_kit.py`: each phase a body, a time and an end; a thing lost is sought |
+| Brake | `tests/braking_kit.py`; `tests/steady_kit.py`: a walk a little fast turns straight |
 | Steering, ways | `tests/way_begun_kit.py`: 58 752 turns ended, 288 ways begun by a bed; `tests/steady_kit.py` |
 | A walk's first step | `tests/steady_kit.py`: as long from seven stands within half a degree |
 | Falls | `machine.world.referee` |
 | Bootloader | `tests/boot_states_kit.py`: 2 048 states, 24 588 ops |
+| Motor stage | `tests/stage_rest_kit.py`: at rest however it went off |
 | Motion sensor | `tests/native_imu_kit.py`: held at seven points of its restart |
 | Live machine | `tests/controller_machine_kit.py`: silent twice, stopped as it runs |
 | Relay | `tests/depends_commit_kit.py`; `tests/depends_warned_kit.py`: a red end told |

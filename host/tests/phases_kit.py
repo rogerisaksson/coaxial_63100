@@ -115,6 +115,69 @@ def test_beside_the_bed_the_robot_treads_out_to_turn(report):
         physics.ROOM, physics.SIGHT = prev
 
 
+def _docked_at(verb):
+    """The session of the robot stood docked at the lodge's thing `verb` goes to, its back to it, its errand settling."""
+    from machine.process import sprung, worker
+    s = worker.session()
+    g = s['g']
+    worker.apply(s, {'say': verb})
+    _stepped(s, 3.0, until=lambda g_: bool((g_.get('_errand') or {}).get('docks')))
+    er = dict(g['_errand'])
+    worker.apply(s, {'say': 'stand'})
+    sprung.relaid(g, (er['x_dock'], er['z_dock']), er['hdd'])
+    _stepped(s, 0.6)
+    g['_errand'] = dict(er, phase='settle', way=[], curve=(), k=0)
+    return s
+
+
+def _lost_behind(g):
+    """The robot's looks without the thing its errand goes to, till the robot faces where it stood."""
+    from machine.senses import edge
+    from machine.way import affordance, furniture
+    vision, er, found = g['vision'], dict(g['_errand']), [False]
+    at, join, boxes = (er['x_dock'], er['z_dock']), vision.join, vision.boxes
+
+    def left(things):
+        q, yaw = furniture.where(g), edge.yaw(g['sense'])
+        way = [float(er['box_at'][k]) - float(q[k]) for k in (0, 2)]
+        found[0] |= way[0] * math.sin(yaw) + way[1] * math.cos(yaw) > 0.8 * math.hypot(*way)
+        return things if found[0] else [t for t in things if affordance.distance(t, at) > 0.1]
+    vision.join, vision.boxes = lambda: left(join()), lambda g_, least: left(boxes(g_, least))
+    g['things'] = left(g['things'])
+
+
+def test_a_chair_lost_behind_the_robot_is_sought(report):
+    """Docked with its back to its chair and the chair gone from the robot's things: the robot turns to where it saw the
+    chair last, finds it, docks again and sits; sought twice and lost still, its stunt is told and refused by name. Told so at
+    once its errand was over, the robot left standing before its chair."""
+    from machine.process import sprung
+    from machine.way import errand
+    from machine.world import physics
+    prev, (physics.ROOM, physics.SIGHT) = (physics.ROOM, physics.SIGHT), (1.0, 0.0)
+    try:
+        s = _docked_at('sit_chair')
+        g, phases_ = s['g'], []
+        _lost_behind(g)
+
+        def seen(g_):
+            now = (g_.get('_errand') or {}).get('phase')
+            if not phases_ or phases_[-1] != now:
+                phases_.append(now)
+        _stepped(s, 30.0, until=lambda g_: g_.get('_errand') is None, seen=seen)
+        _stepped(s, 3.0)
+    finally:
+        physics.ROOM, physics.SIGHT = prev
+    report.check('its chair lost behind it, the robot looks for it, docks anew and sits',
+                 phases_[:3] == ['settle', 'look', 'plan'] and sprung.doing(g) == 'seated' and s['fallen_at'] is None,
+                 '%s, %s, fallen %s' % (phases_, sprung.doing(g), s['fallen_at']))
+    c = {'idle': True, 'still': True, 'ready': True, 'even': True, 'lost': True, 's_par': 0.0, 'off': False, 'off_dock': False,
+         'away': False, 'beside': False, 'turns': 0.0, 'far': None, 'astray': False}
+    told = [[next(say.__name__ for on, _nxt, say in errand.on_rows()[phase].rows if on(c, {'d_stage': 0.4, 'through': False, 'sought': n}))
+             for n in range(errand.REROUTES + 1)] for phase in ('settle', 'done')]
+    report.check('it is sought %d times an errand at the most' % errand.REROUTES,
+                 told == [['sought'] * errand.REROUTES + ['stunt']] * 2, str(told))
+
+
 def test_a_turn_goes_where_it_clears_first(report):
     """Stood off its dock's heading, the robot turns where a turn clears its things; where none does it treads to where one
     does, else walks to its stage, and turns where none clears only stood at its stage with nowhere better known."""
@@ -168,7 +231,8 @@ def test_an_unchanged_world_settles_the_errand(report):
             continue
         c = Context(idle=idle, still=still, even=still, ready=still, off=off, off_dock=off_dock, beside=beside, away=away,
                     turns=float(turns and off), far=0.13 if far else None, there=not far, astray=astray, placed=placed, s_par=0.4,
-                    corner=False, stops_in=not astray, answer={'stops': ()}, other=None, sees=False, err_yaw=1.0 * off)
+                    corner=False, stops_in=not astray, answer={'stops': ()}, other=None, sees=False, err_yaw=1.0 * off,
+                    lost=False)
         for k in range(2 * len(OF_A_DOCK)):
             er = {'d_stage': 0.42, 'through': bool(k % 2), 'scanned': True, 'turn_aborts': 9, 'swept': 0.0}
             been, seen = [OF_A_DOCK[k // 2]], seen + 1

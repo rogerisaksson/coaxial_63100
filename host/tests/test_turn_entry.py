@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-from phases_kit import (test_a_phase_out_of_time_ends, test_a_phase_that_stands_ends_a_tread,
+from phases_kit import (test_a_chair_lost_behind_the_robot_is_sought, test_a_phase_out_of_time_ends,
+                        test_a_phase_that_stands_ends_a_tread,
                         test_a_turn_goes_where_it_clears_first, test_an_errand_that_flips_is_given_up,
                         test_an_unchanged_world_settles_the_errand, test_beside_the_bed_the_robot_treads_out_to_turn,
                         test_every_phase_states_its_body_and_its_end, test_the_nearest_place_to_turn_is_found_either_way)
@@ -382,7 +383,7 @@ ROSTER = [test_a_walk_told_a_slight_turn_turns_its_way_that_fast, test_a_fast_wa
           test_a_turns_gait_is_let_go_after_a_step, test_a_turns_gait_lasts_a_step,
           test_a_walk_a_little_fast_takes_its_turn_straight,
           test_no_turn_in_place_for_a_far_aim_where_a_near_one_is_ahead,
-          test_beside_the_bed_the_robot_treads_out_to_turn]
+          test_beside_the_bed_the_robot_treads_out_to_turn, test_a_chair_lost_behind_the_robot_is_sought]
 
 
 def main(argv=None):

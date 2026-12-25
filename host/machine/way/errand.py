@@ -22,7 +22,7 @@ from machine.way import phases, standing
 from machine.way.words import (
     RETRY_LOOKS, arrived, asked, at_hand, begun, cornered, ended, faced, fixed, given_up, glimpsed, held, lay_errand,
     looking, near, nothing, out, passed, placing, ran, refreshed, reported, retry_look, scan_points, scanning, seen_for,
-    stood, stunt, to_aim, to_face, to_look, turning, within,
+    sought, stood, stunt, to_aim, to_face, to_look, turning, unseen, within,
 )
 
 #: How many times an errand asks its way to the stage anew, and begins its dock again, before it is given up.
@@ -91,6 +91,7 @@ def _dock_rows():
     from machine.way.phases import STOOD_S, TROD_S, Body, Phase
     ready = lambda c, er: c['idle'] and c['ready']
     docked = lambda c, er: c['idle'] and c['still'] and c['even']
+    lost = lambda c, er: c['lost'] and er.get('sought', 0) < REROUTES
     return {
         'settle': Phase((
             (lambda c, er: c['idle'] and c['s_par'] > er['d_stage'] + se2.STOP_M, 'walk', nothing),
@@ -101,6 +102,7 @@ def _dock_rows():
             (lambda c, er: ready(c, er) and c['off'] and c['astray'] and er.get('reroutes', 0) < REROUTES, 'plan', _anew),
             (lambda c, er: ready(c, er) and c['off'], 'turn', turning),
             (lambda c, er: docked(c, er) and er['through'], 'out', out),
+            (lambda c, er: docked(c, er) and lost(c, er), 'look', sought),
             (docked, 'done', stunt)), nothing, Body.STANDS, STOOD_S, ('room', standing.room)),
         'room': Phase(((lambda c, er: c['there'], 'settle', nothing),), nothing, Body.TREADS, TROD_S, ('settle', nothing)),
         'turn': Phase((
@@ -112,6 +114,7 @@ def _dock_rows():
         'done': Phase((
             (lambda c, er: docked(c, er) and (c['off'] or c['off_dock']), 'settle', nothing),
             (lambda c, er: docked(c, er) and er['through'], 'out', out),
+            (lambda c, er: docked(c, er) and lost(c, er), 'look', sought),
             (docked, 'done', stunt)), nothing, Body.STANDS, STOOD_S, ('settle', _broken_off)),
     }
 
@@ -246,11 +249,16 @@ def settled_on(g):
     return val
 
 
+#: What a pass's context tells as a row first reads it: whether the robot stands still enough for a stunt, and whether its
+#: eyes have lost the thing it stands docked at (`words.unseen`).
+_AS_READ = {'idle': lambda g: bool(settled_on(g) > 0.0), 'lost': lambda g: unseen(g, g['_errand'])}
+
+
 class _Context(dict):
 
-    """A pass's context for the robot's errand's rows, `idle` (`settled_on`) told as a row first reads it - before any
-    word of the pass, the same bits: walking, at the robot's door and turning no row reads it, told each pass it was
-    47 of the robot's errand's 100-194 us."""
+    """A pass's context for the robot's errand's rows, `idle` and `lost` (_AS_READ) told as a row first reads each - before
+    any word of the pass, the same bits: walking, at the robot's door and turning no row reads them, `idle` told each pass
+    was 47 of the robot's errand's 100-194 us."""
 
     __slots__ = ('g',)
 
@@ -258,10 +266,8 @@ class _Context(dict):
         self.g = g
 
     def __missing__(self, key):
-        if key != 'idle':
-            raise KeyError(key)
-        idle = self['idle'] = bool(settled_on(self.g) > 0.0)
-        return idle
+        told = self[key] = _AS_READ[key](self.g)
+        return told
 
 
 def resting(g):

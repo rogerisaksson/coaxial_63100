@@ -293,6 +293,20 @@ def given_up(g, gym, er, c, heard_fn, _say_fn):
     raise MachineError('%s given up: the robot got no further in its %s' % (er['kind'], er['clock'][0]))
 
 
+def unseen(g, er):
+    """Whether nothing of the robot's within its reach affords the errand's verb where it stands docked: its thing lost
+    behind it, the stunt would be refused there (`maneuver.said`)."""
+    from machine.way import furniture
+    seen, off, reach, _slot = furniture.at_hand(g, er['kind'], er['kind'], (er['x_dock'], er['z_dock']), er.get('thing'))
+    return seen is None or off > reach
+
+
+def sought(g, gym, er, c, heard_fn, _say_fn):
+    """Docked and its thing lost: the robot turns to where it last saw it and looks, as at first. Told its stunt there it
+    was refused, and its errand ended with the robot standing before its chair."""
+    er.update(looking(g, er['kind'], er.get('at')), sought=er.get('sought', 0) + 1, dock_retries=1)
+
+
 def stunt(g, gym, er, c, heard_fn, heard_say_fn):
     """Docked and still: the stunt begins on the thing as the robot sees it, the errand over."""
     _fire_errand_stunt(g, gym, er['kind'], heard_say_fn, (er['x_dock'], er['z_dock']), er.get('thing'))
