@@ -15,7 +15,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import blas
+from machine import blas, libm
 from machine.body import gait
 from machine.law import impedance, latent, modal, poise, stride
 from machine.moves import leap
@@ -175,6 +175,28 @@ def over(y, fr):
     back = min(r0 * s[0] + r1 * s[1] + r2 * s[2], r0 * s[3] + r1 * s[4] + r2 * s[5]) - float(poise.EXTENT[0])
     com = r0 * c0 + r1 * c1 + r2 * c2
     return min(com, com + (r0 * (v0 / om) + r1 * (v1 / om) + r2 * (v2 / om))) - back
+
+
+def poised(y, fr):
+    """m, how far the robot's capture point (`modal.OMEGA`) stands ahead of its soles' middle, the way its feet point: a
+    quarter turn from its pelvis's left, however it came to lie - rolled over onto its front it faced the other way than
+    its frame's (`modal.ROT`), and balanced by that its ankles tipped it over."""
+    q, c, v, s, om = y[modal.QUAT], y[modal.COM], y[modal.VCOM], y[modal.SOLE], float(fr[modal.OMEGA])
+    w, x, j, k = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+    ahead_x, ahead_z = 2.0 * (w * j - x * k), 1.0 - 2.0 * (j * j + k * k)
+    over_x = float(c[0]) + float(v[0]) / om - 0.5 * (float(s[0]) + float(s[3]))
+    over_z = float(c[2]) + float(v[2]) / om - 0.5 * (float(s[2]) + float(s[5]))
+    return (ahead_x * over_x + ahead_z * over_z) / math.sqrt(ahead_x * ahead_x + ahead_z * ahead_z)
+
+
+def lies(y):
+    """(how far up the robot's chest faces, deg: 90 on its back, 0 upright or on its side, -90 on its front; how far up its
+    left side does; its head: 90 upright, 0 lying), by its pelvis, whatever way its frame has it facing: told by its trunk's
+    pitch along that, 9 of 11 robots on their backs took themselves to lie on their fronts."""
+    q = y[modal.QUAT]
+    w, x, j, k = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+    up = (2.0 * (j * k - w * x), 2.0 * (x * j + w * k), 1.0 - 2.0 * (x * x + k * k))
+    return tuple(math.degrees(libm.arcsin(min(max(v, -1.0), 1.0))) for v in up)
 
 
 def borne_rows(tab, y, fr, t, dt):

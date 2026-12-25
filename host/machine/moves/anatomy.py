@@ -1,7 +1,7 @@
 """The robot's moves' anatomy: each joint driven as its phase says, its trunk held by its hips.
 
 A move the robot's joints play (`machine.process.joints.MOVES`) is its tables of phases over the robot's parts and
-the senses that end them; how a part goes is this module's (HELD .. TRUNK), the same for each move - the
+the senses that end them; how a part goes is this module's (HELD .. POISE), the same for each move - the
 robot's scoot on the floor, its moves whose phases end by what the robot senses (`machine.moves.scoot`,
 `sensed`) drive it through it, the scoot's strokes setting its goals and rates. In C: wbc_anatomy.c, bit for bit.
 
@@ -24,8 +24,9 @@ from machine import blas
 THIGH_HIP_YAW_DEG, THIGH_SHOULDER_DEG, THIGH_SPINE_DEG = 12.0, -8.0, -4.0
 
 #: How a part goes: held where it is; to its goal at its rate (deg/s); to its goal at its rate but no straighter than it
-#: is; a hip, to where it holds the trunk's pitch at its goal, at its rate.
-HELD, RATE, LEAST, TRUNK = 0.0, 1.0, 2.0, 3.0
+#: is; a hip, to where it holds the trunk's pitch at its goal, at its rate; an ankle, to where it holds the capture point
+#: its goal (m) ahead of the soles' middle, at its rate.
+HELD, RATE, LEAST, TRUNK, POISE = 0.0, 1.0, 2.0, 3.0, 4.0
 #: The least speed whose ramp a joint takes, deg/s: held, one that still moves stops within it.
 SLOWEST = 30.0
 #: Bisection and golden-section brackets (deg) and iteration count for posture geometry solves.
@@ -39,7 +40,7 @@ def aimed(how, goal, x):
 
 
 def driven(how, goal, rate, x, *, dt):
-    """Each joint's command `dt` s on from `x` (deg): to its `goal`, as `how` it goes (HELD .. TRUNK), at its `rate`."""
+    """Each joint's command `dt` s on from `x` (deg): to its `goal`, as `how` it goes (HELD .. POISE), at its `rate`."""
     reach = rate * dt
     return x + np.clip(aimed(how, goal, x) - x, -reach, reach)
 
@@ -58,8 +59,8 @@ def eased(how, goal, rate, x, v, ramp, arrive, *, dt):
 
 
 def move(name, *numbers):
-    """Move `name`'s table as the suite's lisp says it (`defmove`: moves.lisp, scoot.lisp, bed_entry.lisp, bed_exit.lisp), given the robot's body's
-    `numbers`: {'constants': {name: value}, 'phases': ({'name', 'seconds', 'next', 'goals', 'over', 'trunk',
+    """Move `name`'s table as the suite's lisp says it (`defmove`: moves.lisp, scoot.lisp, bed_entry.lisp, bed_exit.lisp,
+    floor_exit.lisp), given the robot's body's `numbers`: {'constants': {name: value}, 'phases': ({'name', 'seconds', 'next', 'goals', 'over', 'trunk',
     ..} ..)}, its keywords ':'-led."""
     from machine.texts import dsp
     return dsp.value([name] + list(numbers), dsp.read(dsp.SUITE))

@@ -10,13 +10,13 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    contact of the host's step (`machine.stack.wrench`, `wbc_step.c`); the
    board's step (`wbc_wrench.c`) knows the soles alone. The chair and the bed
    are sat on, lain on and risen from (test_errands); the floor mattress and the
-   floor are lain on (test_scenarios, test_floor), and the rise off the floor is
-   refused by name: item 12. The lodge's bench lays the robot along the bed from
-   the bed's end 103 of 112 starts (`tools/sim/house.py`); test_errands judges
-   the lie by the bed's share alone. DOD: up off the floor mattress and the
-   floor, no fall called; the bed lain lengthwise from the errand's dock, the
-   pelvis, the head and the soles over the mattress with the floor bearing none,
-   and risen, held in test_errands.
+   floor are lain on (test_scenarios, test_floor) and risen from
+   (test_move_handover; [floor_rise](../findings/floor_rise.md)). The lodge's
+   bench lays the robot along the bed from the bed's end 103 of 112 starts
+   (`tools/sim/house.py`); test_errands judges the lie by the bed's share alone.
+   DOD: the bed lain lengthwise from the errand's dock, the pelvis, the head and
+   the soles over the mattress with the floor bearing none, and risen, held in
+   test_errands.
 2. **Weight handed over, never switched**: a sole's share of the robot's
    support continuous in the height's reading, the support region and the
    step's bounds, where a flag now. Where the support flickers the robot's step
@@ -107,13 +107,13 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
     crossing's bridge, C2 85 ms handover and Schmitt comparators on the soles;
     each alone, tried, felled a walk, a turn, a leap or a seat. DOD: each on
     the robot's loop at the text's numbers, every suite as green as the base.
-12. **The lie as a floor primitive** ([lie](../findings/lie.md)): told to,
-    the robot lies down in place and rests limp (`se2.LIMP`); a rise from the
-    floor is refused by the legs' reach (`machine.texts.maneuver`): below a
-    pelvis of 0.51 m the compression pattern binds the ankle at -45 deg - the
-    heels-up redistribution (the kernel's :metatarsal-equinus-bilateral
-    manifold) or a tibial kneeling bus. DOD: laid supine the robot rises to a
-    stand, 3 of 3; the lie flat, rolled within LIST.
+12. **The lie as a floor primitive** ([lie](../findings/lie.md)): told to, the
+    robot lies down in place and rests limp (`se2.LIMP`), folded back over its
+    heels, and rises however it lies ([floor_rise](../findings/floor_rise.md)).
+    Below a pelvis of 0.51 m the compression pattern binds the ankle at -45
+    deg: the heels-up redistribution (the kernel's
+    :metatarsal-equinus-bilateral manifold) or a tibial kneeling bus. DOD: the
+    lie flat, rolled within LIST.
 13. **The robot's posture a 1-jet a manifold** (asked; the kernel's
     `canonical_posture_bundle.lisp`): `postures.poses` lays the legs as what bears
     the robot holds them (`latent.MANIFOLDED`); a hung leg's knee and ankle are

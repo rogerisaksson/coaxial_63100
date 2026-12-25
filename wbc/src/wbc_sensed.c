@@ -33,7 +33,7 @@ static int due_of(const wbc_sensed_t *b, int k, const ended_t *e, const double *
   const double pitch = senses[WBC_SENSED_PITCH];
   const int    over = (int)b->over[k];
   const int    still = e->reached && (senses[WBC_SENSED_PELVIS_SPEED] <= b->still);
-  int          kinds[10];
+  int          kinds[13];
 
   kinds[0] = e->reached;
   kinds[1] = e->reached || (soles >= b->plant);
@@ -45,7 +45,10 @@ static int due_of(const wbc_sensed_t *b, int k, const ended_t *e, const double *
   kinds[7] = (senses[WBC_SENSED_HANDS] >= b->hands) || (pitch <= b->leant);
   kinds[8] = (pitch <= b->tipped) || still;
   kinds[9] = e->reached || (soles >= b->bear);
-  return ((over >= 0) && (over < 10)) ? kinds[over] : 0;
+  kinds[10] = e->reached || (senses[WBC_SENSED_POISE] <= b->poised);
+  kinds[11] = e->reached || (senses[WBC_SENSED_CHEST] <= b->sided);
+  kinds[12] = e->reached || (senses[WBC_SENSED_UP] <= b->flat);
+  return ((over >= 0) && (over < 13)) ? kinds[over] : 0;
 }
 
 /** A joint's command a pass on: its speed carried where the move has a ramp, else at its rate. */
@@ -84,7 +87,8 @@ static double bears_of(const wbc_sensed_t *b, double soles)
 }
 
 /** What every joint of a pass reads: its phase, its near side, how far the hips shift the pelvis (deg), how much of a
-    grip's rate its soles do not bear (0 to 1), the trunk's pitch (deg), how long it is (s). */
+    grip's rate its soles do not bear (0 to 1), the trunk's pitch (deg), how far the capture point stands ahead of the
+    soles' middle (m), how long it is (s). */
 typedef struct
 {
   int    k;
@@ -92,6 +96,7 @@ typedef struct
   double shift;
   double slack;
   double pitch;
+  double poise;
   double dt;
 } pass_t;
 
@@ -99,6 +104,13 @@ typedef struct
 static double hung_of(const wbc_sensed_t *b, double pitch, double trunk, double x)
 {
   return npminimum(npmaximum(x + ((b->trunk_gain * b->arrive) * (pitch - trunk)), b->hip_lo), b->hip_hi);
+}
+
+/** Where an ankle at `x` (deg) goes to hold the capture point, `poise`, at `told` (m) ahead of the soles' middle, within its
+    range. */
+static double poised_of(const wbc_sensed_t *b, double poise, double told, double x)
+{
+  return npminimum(npmaximum(x + ((b->poise_gain * b->arrive) * (poise - told)), b->ankle_lo), b->ankle_hi);
 }
 
 /** How much of its rate joint `i` is told in phase `k`, its command `x` that far ahead of where it is, `q` (deg): all of
@@ -121,7 +133,8 @@ static double joint_of(const wbc_sensed_t *b, const pass_t *at, int i, double *c
   const double how = (double)b->how[k][p];
   const double told = ((double)b->goal[k][p] * (double)b->sign[at->side][i]) + (at->shift * (double)b->sideways[i]);
   const double aimed = wbc_anatomy_aimed(how, told, cmd[j]);
-  const double goal = (how == (double)WBC_ANATOMY_TRUNK) ? hung_of(b, at->pitch, aimed, cmd[j]) : aimed;
+  const double leant = (how == (double)WBC_ANATOMY_POISE) ? poised_of(b, at->poise, aimed, cmd[j]) : aimed;
+  const double goal = (how == (double)WBC_ANATOMY_TRUNK) ? hung_of(b, at->pitch, aimed, cmd[j]) : leant;
   const double held = 1.0 - (((double)b->grips[k] * (double)b->gripping[i]) * at->slack);
   const double rate = ((double)b->rate[k][p] * held) * yielding_of(b, k, i, cmd[j], q_deg[j]);
 
@@ -129,16 +142,38 @@ static double joint_of(const wbc_sensed_t *b, const pass_t *at, int i, double *c
   return fabs(goal - cmd[j]);
 }
 
+/** The phase after this pass of phase `k`: `on`, or where its senses tell the robot has fallen back onto its back, or lies on
+    its front, the one it names for that. */
+static double phase_of(const wbc_sensed_t *b, int k, const double *senses, double on)
+{
+  const double over = ((b->turns[k] >= 0) && (senses[WBC_SENSED_CHEST] <= (double)b->front_at[k])) ? (double)b->turns[k] : on;
+  const int    back = (b->on_back > 0.0) && (senses[WBC_SENSED_CHEST] >= (double)b->back_at[k]);
+  const int    fell = (senses[WBC_SENSED_PITCH] <= b->fallen) || back;
+
+  return ((b->falls[k] >= 0) && fell) ? (double)b->falls[k] : over;
+}
+
+/** The side near: the state's, or, as the move begins, its left or, topmost, the one on top. */
+static int side_of(const wbc_sensed_t *b, const double *state, const double *senses)
+{
+  const int begun = (state[WBC_SENSED_WAY] != 0.0) ? 1 : 0;
+  const int kept = (state[WBC_SENSED_SIDE] == 1.0) ? 1 : 0;
+  const int top = ((b->topmost > 0.0) && (senses[WBC_SENSED_LEFT] < 0.0)) ? 1 : 0;
+
+  return (begun != 0) ? kept : top;
+}
+
 double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const double *q_deg, double dt,
                        const double *senses)
 {
   const double ph = state[WBC_SENSED_PHASE];
   const int    k = (isfinite(ph) && (ph >= 0.0) && (ph < (double)WBC_SENSED_PHASES)) ? (int)ph : 0;
-  const int    side = (state[WBC_SENSED_SIDE] == 1.0) ? 1 : 0;
+  const int    side = side_of(b, state, senses);
   const double along = senses[WBC_SENSED_ALONG];
   const double soles = senses[WBC_SENSED_SOLES];
   const double way = (state[WBC_SENSED_WAY] != 0.0) ? state[WBC_SENSED_WAY] : ((along < 0.0) ? -1.0 : 1.0);
-  const pass_t at = {k, side, shift_of(b, k, senses), 1.0 - bears_of(b, soles), senses[WBC_SENSED_PITCH], dt};
+  const double pitch = senses[WBC_SENSED_PITCH];
+  const pass_t at = {k, side, shift_of(b, k, senses), 1.0 - bears_of(b, soles), pitch, senses[WBC_SENSED_POISE], dt};
   const double holds = (soles >= b->grip_hi) ? 1.0 : 0.0;
   const double gripped = (double)b->grips[k] * ((holds > state[WBC_SENSED_HAD]) ? holds : state[WBC_SENSED_HAD]);
   double       left = 0.0;
@@ -160,8 +195,7 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const 
                      && ((state[WBC_SENSED_WAS] == 0.0) || (e.remaining < state[WBC_SENSED_WAS]))) ? 1 : 0;
   state[WBC_SENSED_WAS] = state[WBC_SENSED_WAS] + (counted * (e.remaining - state[WBC_SENSED_WAS]));
   state[WBC_SENSED_SIDE] = ((due != 0) && (b->swaps[k] > 0)) ? (1.0 - (double)side) : (double)side;
-  const int    fell = ((b->falls[k] >= 0) && (senses[WBC_SENSED_PITCH] <= b->fallen)) ? 1 : 0;
   const double on = due ? (double)(again ? b->again[k] : b->next[k]) : (double)k;
-  state[WBC_SENSED_PHASE] = fell ? (double)b->falls[k] : on;
+  state[WBC_SENSED_PHASE] = phase_of(b, k, senses, on);
   return (double)((state[WBC_SENSED_PHASE] >= (double)b->done) ? 1 : 0);
 }

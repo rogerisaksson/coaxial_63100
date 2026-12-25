@@ -46,11 +46,11 @@ def _link(seg):
     return joints[-1][0] if joints else 'root'
 
 
-def robot_capsules(m):
+def robot_capsules(m, whole=False):
     """(the robot's capsules, each (segment, radius, its axis's ends in its frame), the pairs of them MuJoCo
     collides) of the robot's model `m`'s colliding geoms: a sphere a capsule of no length, a box one along its
-    longest side as thick as its thinnest, a guard's none - a guard meets the floor and the room alone
-    (`mjcf.GUARDS`) -; a pair on two bodies not welded, not parent and child, not excluded, their bits
+    longest side as thick as its thinnest, or, `whole`, round all of it, a guard's none - a guard meets the floor and
+    the room alone (`mjcf.GUARDS`) -; a pair on two bodies not welded, not parent and child, not excluded, their bits
     meeting."""
     from machine.body.figure import SEGMENTS
     segs, kinds = {s[0] for s in SEGMENTS}, m.geom_type
@@ -59,10 +59,17 @@ def robot_capsules(m):
     out = []
     for g in geoms:
         R, size = rotation(m.geom_quat[g]), m.geom_size[g]
-        r, k, half = _AXES[kinds[g]](size)
+        r, k, half = _round(size) if whole and kinds[g] == 6 else _AXES[kinds[g]](size)
         out.append((m.body(m.geom_bodyid[g]).name, float(r), *(tuple(m.geom_pos[g] + s * half * R[:, k]) for s in (-1, 1))))
     excluded = {int(s) for s in m.exclude_signature}
     return out, [(i, j) for i, a in enumerate(geoms) for j, b in enumerate(geoms) if i < j and _meet(m, a, b, excluded)]
+
+
+def _round(s):
+    """The capsule (radius, axis, half its axis's length) round a box of half sides `s`: along its longest, none of its edges
+    out of it."""
+    across = sorted(s)
+    return math.hypot(across[0], across[1]), int(np.argmax(s)), across[2]
 
 
 def _meet(m, a, b, excluded):

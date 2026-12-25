@@ -31,26 +31,40 @@ def errands():
     return tuple(dock.docks())
 
 
+def _on_the_floor(c, er):
+    """Whether the robot lies on the floor, or gets up off it already: on its way down it is let come to rest."""
+    from machine.process import sprung
+    return sprung.doing(c.g) in ('floor_rest', 'wake', 'get_up')
+
+
+def _up_first(g, gym, er, c, heard_fn, _say_fn):
+    """The robot on the floor: its rise off it said, what it played there ended; none rising already. Told a twist there
+    instead, it scooted at its chair on its seat."""
+    from machine.law import se2
+    from machine.process import joints, sprung
+    if sprung.doing(g) == 'floor_rest':
+        joints.ended(g)
+        heard_fn(g, gym, {'say': se2.RISE_OF['floor_rest'], '_errand_cmd': True})
+        g['_errand'] = er
+
+
+def _anew(g, gym, er, c, heard_fn, heard_say_fn):
+    """Up off the floor: the errand begun from where the robot stands."""
+    start_errand(g, gym, er['kind'], heard_fn, heard_say_fn, er.get('at'))
+
+
 def start_errand(g, gym, sc, heard_fn, heard_say_fn, at=None):
     """An errand `sc` begun to the thing it goes to nearest `at` (x, z), the robot without one; nothing of the
     kind among its things, a look now (`sprung.looked`), nothing in it, begun looking round for one;
     one found out of the robot's reach refused."""
-    from machine.errors import MachineError
     from machine.way import dock
     from machine.law import latent, se2
     from machine.process import sprung
-    from machine.texts import maneuver
     if sc not in dock.docks():
         return False
     if sprung.doing(g) in se2.GROUNDED:
-        by = {e[0]: e for e in gym}
-        rm = se2.RISE_OF.get('floor_rest', 'rise_floor')
-        if rm not in by:
-            raise MachineError('%s: lying on the floor, cannot rise' % sc)
-        try:
-            maneuver.said(g, by[rm])
-        except MachineError as err:
-            raise MachineError('%s: %s' % (sc, err)) from err
+        g['_errand'] = dict(looking(g, sc, at), phase='down')
+        return True
     seen = seen_for(g, sc, at)
     if seen is None:
         sprung.looked(g)
@@ -131,6 +145,7 @@ def on_rows():
     from machine.way import caught, leave
     return {
         **leave.rows(nothing, to_face), **caught.rows(nothing),
+        'down': (((_on_the_floor, 'up', _up_first),), nothing), 'up': (((leave.up, 'up', _anew),), nothing),
         'look': (((lambda c, er: c['seen'] is not None and float(c.g['t']) >= er.get('retry_at', 0.0)
                    and within(er['kind'], c['seen'], c.g, er.get('at')), 'plan', begun),
                   (lambda c, er: c['seen'] is not None and near(c['seen'], c.g, er['kind'], er.get('at')), 'done', at_hand),

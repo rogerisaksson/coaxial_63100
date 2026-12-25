@@ -21,9 +21,9 @@ from tools.cores import wbc
 P, Q, M, N = 20, len(py.PARTS), len(py.JOINT), len(py.SENSED)
 SENSED_CMD_MIN = int(np.max(py.JOINT)) + 1
 #: The bytes that end the C's table on a double's boundary (WBC_SENSED_SPARE).
-SPARE = 6
+SPARE = 2
 #: What a move's tables tell a phase each, as the C lays it: a byte.
-PHASED = ('over', 'next', 'again', 'counts', 'swaps', 'grips', 'shifts', 'falls', 'yields')
+PHASED = ('over', 'next', 'again', 'counts', 'swaps', 'grips', 'shifts', 'falls', 'turns', 'yields')
 BYTE = ctypes.c_int8
 
 
@@ -31,8 +31,10 @@ class Tables(ctypes.Structure):
 
     """wbc_sensed_t: a move's tables (wbc_move.h)."""
 
-    _fields_ = ([('within', ctypes.c_double * P), ('short_of', ctypes.c_double * P), ('reach', ctypes.c_double * M)] + [(name, ctypes.c_double) for name in py.Numbers._fields]
+    _fields_ = ([('within', ctypes.c_double * P), ('short_of', ctypes.c_double * P), ('reach', ctypes.c_double * M)]
+                + [(name, ctypes.c_double) for name in py.Numbers._fields]
                 + [(name, (ctypes.c_float * Q) * P) for name in ('goal', 'rate')]
+                + [(name, ctypes.c_float * P) for name in ('front_at', 'back_at')]
                 + [('how', (BYTE * Q) * P), ('joint', BYTE * M), ('part', (BYTE * M) * 2), ('sign', (BYTE * M) * 2),
                    ('gripping', BYTE * M), ('sideways', BYTE * M)]
                 + [(name, BYTE * P) for name in PHASED] + [('done', BYTE), ('spare', BYTE * SPARE)])
@@ -64,7 +66,8 @@ def _pack_tables(name, t):
         return cells(np.concatenate([a, np.zeros((P - n,) + a.shape[1:], a.dtype)]), kind)
     tables = Tables(within=padded(t.within, float), short_of=padded(t.short_of, float), reach=cells(py.REACH, float),
                     **t.numbers._asdict(), goal=padded(t.goal, np.float32),
-                    rate=padded(t.rates, np.float32), how=padded(t.how), joint=cells(py.JOINT), part=cells(py.PART),
+                    rate=padded(t.rates, np.float32), front_at=padded(t.front_at, np.float32),
+                    back_at=padded(t.back_at, np.float32), how=padded(t.how), joint=cells(py.JOINT), part=cells(py.PART),
                     sign=cells(py.SIGN), gripping=cells(py.GRIPPING), sideways=cells(py.SIDEWAYS), done=t.done,
                     **{name: padded(getattr(t, name)) for name in PHASED})
     return typed(), tables

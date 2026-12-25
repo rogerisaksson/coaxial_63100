@@ -112,10 +112,12 @@ def hemming(lay, body, ys, dt, every, state_holder=None):
 
 def capsules(m, bodies, above, driven, vadr):
     """The robot's colliding capsules (`momentum.robot_capsules`) on `bodies` and the pairs whose chains
-    differ across `driven`, laid once for `self_hit`."""
+    differ across `driven`, laid once for `self_hit`: a box's round the whole of it. As thin as the box, a foot's edge that
+    bore 223 N on the other shank as the robot rolled over was no contact, the torque of it read as a drive's own: a hip
+    said to give 8.5 times its torque was told a ninth of its stiffness."""
     import numpy as np
     from machine.senses import momentum
-    caps, pairs = momentum.robot_capsules(m)
+    caps, pairs = momentum.robot_capsules(m, whole=True)
     place = {m.body(int(b)).name: k for k, b in enumerate(bodies)}
     b_pos, b_rot = np.array(m.body_pos[bodies], float), rotations(m.body_quat[bodies])
     jnts = tuple(tuple((int(np.flatnonzero(vadr == m.jnt_dofadr[j])[0]),

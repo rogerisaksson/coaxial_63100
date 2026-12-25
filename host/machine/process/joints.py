@@ -87,17 +87,17 @@ PROGRAMS = {
 }
 #: A program's stroke: the beats from the first named to the last, played over as many times as said (`strokes`).
 STROKES = {'bed_pull': ('plant', 'set')}
-#: The robot's moves: programs whose phases its senses tell (a module's `laid` and `step`, or of a
-#: module of them the table its word names, `move`), not beats, the robot's text's rows not yet due waiting
-#: while one plays as it says (`HOLDS`, `waits.played_back`): `scoot`, along the floor as its twist tells
-#: it once it sits on it (`scooted`, `machine.moves.scoot`, in C: `tools.cores.scoot`); `bed_entry`, into a
-#: bed over its end to its middle as where the robot lies tells it, `bed_exit`, out of it onto the edge ahead of
-#: its feet as the robot's law sits it, `chair_mount`, up onto a seat too high for its feet on the
-#: robot's arms, and `chair_dismount`, down off it onto them - each the `defmove` of its name, a move whose
-#: phases end by what the robot senses (`machine.moves.sensed`, in C: `tools.cores.sensed`). A move's `SENSED`
-#: names what a pass gives it beyond the robot's pose (`_fill_senses`).
+#: The robot's moves: programs whose phases its senses tell (a module's `laid` and `step`, or of a module of them the
+#: table its word names, `move`), not beats, the robot's text's rows not yet due waiting while one plays as it says
+#: (`HOLDS`, `waits.played_back`): `scoot`, along the floor as its twist tells it once it sits on it (`scooted`,
+#: `machine.moves.scoot`, in C: `tools.cores.scoot`); `bed_entry`, into a bed over its end to its middle as where the
+#: robot lies tells it, `bed_exit`, out of it onto the edge ahead of its feet as the robot's law sits it,
+#: `chair_mount`, up onto a seat too high for its feet on the robot's arms, `chair_dismount`, down off it onto them,
+#: and `floor_exit`, up off the floor however it lies to a crouch its law stands up from - each the `defmove` of its
+#: name, a move whose phases end by what the robot senses (`machine.moves.sensed`, in C: `tools.cores.sensed`). A
+#: move's `SENSED` names what a pass gives it beyond the robot's pose (`_fill_senses`).
 MOVES = {'scoot': 'tools.cores.scoot', 'bed_entry': 'tools.cores.sensed', 'bed_exit': 'tools.cores.sensed',
-         'chair_mount': 'tools.cores.sensed', 'chair_dismount': 'tools.cores.sensed'}
+         'chair_mount': 'tools.cores.sensed', 'chair_dismount': 'tools.cores.sensed', 'floor_exit': 'tools.cores.sensed'}
 #: The senses `bodily` tells at once: the robot's soles', fists' and each foot's share of its weight, its pitch.
 BODILY = ('soles', 'hands', 'left_foot', 'right_foot', 'pitch')
 #: The servo table's stiffness and damping a joint, N m/rad and N m s/rad.
@@ -167,7 +167,7 @@ def scooted(g, twist):
 
 _SENSE_SLOT = {**{n: (0, i) for i, n in enumerate(BODILY)},
                'along': (1, 0), 'half': (1, 1), 'speed': (1, 2), 'aside': (1, 3), 'ahead': (1, 4), 'back': (2, 0), 'turn': (2, 1), 'heading': (3, 0),
-               'over': (4, 0)}
+               'over': (4, 0), 'poise': (4, 1), 'chest': (5, 0), 'left': (5, 1), 'up': (5, 2)}
 
 
 def bodily_vals(g):
@@ -204,7 +204,8 @@ def _sense_plan(p):
 
 def _fill_senses(g, plan, out):
     """Populate `out` with the move's senses (`BODILY`, `furniture.lain`, `asked` twist, pelvis heading, the
-    robot's centre of mass over its soles - `waits.over`)."""
+    robot's centre of mass over its soles' back edge, its capture point ahead of their middle and how it lies - `waits.over`,
+    `poised`, `lies`)."""
     _names, verb, mask, items = plan
     bvals = bodily_vals(g) if mask & 1 else ()
     lvals = _furniture().lain(g, verb) if mask & 2 else ()
@@ -221,7 +222,9 @@ def _fill_senses(g, plan, out):
         hvals = (math.degrees(libm.arctan2(2.0 * (w * j + x * k), 1.0 - 2.0 * (j * j + x * x))),)
     else:
         hvals = ()
-    groups = (bvals, lvals, tvals, hvals, (_waits().over(g['y'], g['fr']),) if mask & 16 else ())
+    groups = (bvals, lvals, tvals, hvals,
+              (_waits().over(g['y'], g['fr']), _waits().poised(g['y'], g['fr'])) if mask & 16 else (),
+              _waits().lies(g['y']) if mask & 32 else ())
     for i, kind, sub in items:
         out[i] = groups[kind][sub]
 

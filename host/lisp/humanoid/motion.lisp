@@ -44,6 +44,31 @@
     (task_constraints (maintain_zmp (polygon 0))
                       (contact_manifolds (plantar 0.0) (ischial 1.0) (trochanter 0.6) (dorsal 1.0)))))
 
+;; up off the floor however the robot lies: a move of its joints (suite/floor_exit.lisp, bound to get_up by
+;; `machine.moves.clocked`) brings it over its soles to a crouch, its text's rows waiting, and its law stands it up from
+;; there by the chair's own thrust. All of it may bear it on the way (wake); its soles alone are told from get_up on, else
+;; its legs' springs stay melted as it lay (`melt.step`) and it sinks from the crouch at 0.5 m/s. get_up says the crouch
+;; the move leaves it in, so its height is asked on from there: latched instead (`latch`), a leg read as lifted held its
+;; legs' modes where they were, and it stepped back three times
+(defbehavior rise_floor (extends stance_hold)
+  (phase wake
+    (duration 20ms) (blend_duration 20ms)
+    (task_constraints (contact_manifolds (plantar 1.0) (ischial 0.01) (trochanter 0.01) (dorsal 0.01) (palmar 0.01))))
+  (phase get_up
+    (duration 20ms) (blend_duration 20ms)
+    (latent_targets (mode_axial_compression 2.96) (mode_pitch_attitude 1.71) (mode_sagittal_shift 0.0)
+                    (mode_arm_reach 3.28) (mode_arm_fold -0.68))
+    (task_constraints (contact_manifolds (plantar 1.0) (ischial 0.0) (trochanter 0.0) (dorsal 0.0) (palmar 0.0)))
+    (impedance (stiffness mode_arm_swing 1328000) (damping mode_arm_swing 2656)))
+  (phase stand
+    (duration 1400ms) (blend_duration 1400ms) (shape hermite_s_curve)
+    (latent_targets (mode_axial_compression 0.0) (mode_sagittal_shift 0.0) (mode_pitch_attitude 0.0)
+                    (mode_arm_reach 0.0) (mode_arm_fold 0.0))
+    (impedance (stiffness mode_arm_swing 1328000) (damping mode_arm_swing 2656)
+               (stiffness mode_axial_compression 8300) (damping mode_axial_compression 1050)
+               (stiffness mode_sagittal_shift 1584) (damping mode_sagittal_shift 375)
+               (stiffness mode_pitch_attitude 1602) (damping mode_pitch_attitude 320.5))))
+
 ;; sat on the floor, the robot drags its butt forward on its hands: off its knees its
 ;; palms down beside its hips as columns (`postures.poses`) till each bears, its butt lowered on them
 ;; and its soles till the floor bears it, the robot's support's polygon held throughout - let go, it

@@ -11,7 +11,7 @@ from machine.process import sprung
 
 STUNT_TRANSIENT = ('approach', 'lower', 'seated_', 'sit_edge', 'recline', 'bed_rest_',
                    'scoot', 'sit_up', 'swing_out', 'plant', 'lean', 'thrust',
-                   'kneel', 'tip', 'push_arms', 'half_kneel', 'cushion', 'descent',
+                   'kneel', 'tip', 'wake', 'get_up', 'push_arms', 'half_kneel', 'cushion', 'descent',
                    'crouch_load', 'propulsion', 'flight_tuck', 'seat_land', 'step_off', 'drop', 'absorb')
 _STUNT_EXACT = frozenset(p for p in STUNT_TRANSIENT if not p.endswith('_'))
 _STUNT_PREFIX = tuple(p if p.endswith('_') else p + '_' for p in STUNT_TRANSIENT)

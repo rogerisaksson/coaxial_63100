@@ -163,20 +163,17 @@ def test_nothing_the_robot_can_do_moves_nothing(report):
     report.check(case, sent == [] and went < 0.05, 'sent %s, went %.3f m' % (sent, went))
 
 
-def test_rise_from_the_floor_refused_by_name(report):
-    """'res dig' lying on the floor: the rise said and refused by name - the robot's legs' floor, the deep landing
-    (the protocol's Test 3) -, the robot lies on, quiet."""
-    import numpy as np
+def test_rise_from_the_floor_said_in_swedish(report):
+    """'res dig' lying on the floor: rise_floor said, standing at rest within 14 s, unfallen."""
     from machine.process import sprung
-    case = 'rise from the floor refused by name'
+    case = 'rise from the floor said in Swedish'
     if _model(report, case) is None:
         return
     s, _st, sent = _said('res dig', before=({'say': 'lie_floor'},), lead_s=12.0)
-    _steps(s, 3.0)
-    d = s['g']['world'].data
-    report.check(case, sent == [{'say': 'rise_floor'}] and 'the deep landing' in (s.get('refused') or '')
-                 and sprung.doing(s['g']) == 'floor_rest' and float(np.abs(d.qvel[6:]).max()) < math.radians(30.0),
-                 'sent %s, refused %r, doing %s' % (sent, (s.get('refused') or '')[:80], sprung.doing(s['g'])))
+    took = _steps(s, 14.0, lambda s: sprung.doing(s['g']) == 'rest' and s['g'].get('played') is None)
+    report.check(case, sent == [{'say': 'rise_floor'}] and took is not None and s['fallen_at'] is None
+                 and _where(s)[1] > 0.75,
+                 'sent %s, rest at %s s, pelvis %.3f, fallen %s' % (sent, took, _where(s)[1], s['fallen_at']))
 
 
 def test_stand_up_from_the_chair_while_seated(report):
@@ -196,7 +193,7 @@ def test_stand_up_from_the_chair_while_seated(report):
 ROSTER = (test_lie_down_on_the_floor_said_in_swedish, test_sit_on_the_chair_said_in_swedish,
           test_lie_on_the_bed_said_in_english, test_out_through_the_door_said_in_swedish,
           test_walk_forward_said_in_swedish, test_dance_said_in_swedish, test_nothing_the_robot_can_do_moves_nothing,
-          test_rise_from_the_floor_refused_by_name, test_stand_up_from_the_chair_while_seated)
+          test_rise_from_the_floor_said_in_swedish, test_stand_up_from_the_chair_while_seated)
 
 
 def main(argv=None):

@@ -24,10 +24,9 @@ thrash of every fall and tipped lie until the epoch relays the robot. Fallen the
 robot's drives let go now (`worker.stepped`, `edge.off`, the bench's STO):
 torque clamps zero within the flag's 0.1 s, the window's rest the laying
 transient's own scale (934 deg/s, 1 219 N against the passive transient's 1 420,
-2 936). The rise from the floor stays open: the suite's wake patch at seat 0
-compiles targets past the modes' own range and the loop refuses them
-(compression 6.62, sagittal -2.06) - a floor rise is a new patch over the tibial
-keel and carpal manifolds (kneel, half-knee), item 12's landing the other half.
+2 936). The suite's wake patch at seat 0 compiled targets past the modes' own
+range and the loop refused them (compression 6.62, sagittal -2.06): the robot
+rises over its front since, a move of its joints ([floor_rise](floor_rise.md)).
 
 ## The rise's true dependency
 
@@ -44,11 +43,11 @@ unmoved to the digit (0.70 m/s, 408 J/m, 2.52). The loop's realized floor is
 pelvis ~0.51; the robot's legs' geometry allows 0.299 (knee 154.7) only with the
 heels up - the kernel's :metatarsal-equinus-bilateral manifold, named in the
 kernel's texts, not yet among the support buses (plantar, ischial,
-trochanter-lateral, scapular-dorsal, occipital, palmar). The floor rise's chain,
-each measured: supine (quiet, drives let go) -> roll on the trochanter (the
-pendulum act, in range) -> no path below pelvis 0.51 without the equinus
-redistribution or a tibial (kneeling) bus - item 12's deep landing is the same
-dependency from above.
+trochanter-lateral, scapular-dorsal, occipital, palmar). Below that the robot's
+joints are driven by a move, not by its modes: on its knees and hands, then
+back onto its soles to a pelvis of 0.45 m, where its law, its legs' springs told
+back, holds it and stands it up ([floor_rise](floor_rise.md)). The deep landing
+from above still waits on the same dependency.
 
 ## The robot lies down on the spot
 

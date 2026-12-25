@@ -46,8 +46,6 @@ PLAYED: dict[str, Any] = {
     'leg_bed': ('patch-leg-bed', None, {'descent': 'sit_edge', 'contact': 'sit_edge', 'recline': 'bed_rest'}),
     'rise_bed': ('patch-rise-bed', 'lie_bed', {'recline': 'sit_up', 'wake': 'plant', 'preload': 'lean', 'contact': 'thrust',
                                               'drive': 'stand'}),
-    'rise_floor': ('patch-rise-bed', 'lie_bed', {'recline': 'sit_up', 'wake': 'plant', 'preload': 'lean',
-                                                 'contact': 'thrust', 'drive': 'stand'}),
 }
 #: The key a stunt's patch takes the seen furniture's height by, mm; the key it takes the edge the robot sat
 #: on by (`side`): a bed's end lain along straight back, its side rolled -90 deg onto (bed_lean.lisp).

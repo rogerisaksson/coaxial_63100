@@ -343,10 +343,11 @@ def test_continuous_outer_loop_told_and_walk_again(report):
     no_tables = not any(hasattr(se2, k) or hasattr(worker, k) for k in ('INIT_DELAYS', 'BRAKE_DELAYS', 'RISES'))
     by = {e[0]: e for e in sprung.entries()}
     r_horizons = (se2.rise_lead(by['rise_chair'][1]), se2.rise_lead(by['rise_bed'][1]), se2.rise_lead(by['rise_floor'][1]))
-    # The bed's and floor's rises sit the robot up (specialize-sit-up-*: 400 ms), the chair's 450 mm one dips it
-    # (340); each leans onto its feet no quicker than keeps its ZMP within its soles' reach (`seated.preloaded`).
+    # The bed's rise sits the robot up (specialize-sit-up-*: 400 ms), the chair's 450 mm one dips it (340); each leans
+    # onto its feet no quicker than keeps its ZMP within its soles' reach (`seated.preloaded`). The floor's rows are its
+    # law's alone, 40 ms and the stand's 1 400: they wait while its joints' move brings it to its crouch.
     report.check('zero discrete delay tables in se2/worker; a rise leads the robot\'s walk by its own length',
-                 no_tables and r_horizons == (2.697, 2.756, 2.756), r_horizons)
+                 no_tables and r_horizons == (2.697, 2.756, 1.44), r_horizons)
     times = []
     fell = False
     for after in (0.0, 0.5, 1.0, 2.0, 3.0, 4.0):

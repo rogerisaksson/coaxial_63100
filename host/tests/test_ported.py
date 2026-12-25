@@ -256,12 +256,12 @@ def test_the_robots_scoot_in_c_as_in_python(report, c):
 
 def test_the_robots_sensed_moves_in_c(report, c):
     """The robot's sensed moves in C (wbc_sensed.c) as in python, pass by pass (`bed-entry`, `bed-exit`, `chair-mount`,
-    `chair-dismount`), each joint up to 25 deg off its command."""
+    `chair-dismount`, `floor-exit`), each joint up to 25 deg off its command."""
     from machine.moves import sensed as py
     from tools.cores import sensed as ce
     from tools.cores.orders import same
     rng = np.random.default_rng(29)
-    for name in ('bed-entry', 'bed-exit', 'chair-mount', 'chair-dismount'):
+    for name in ('bed-entry', 'bed-exit', 'chair-mount', 'chair-dismount', 'floor-exit'):
         pm, cm = (m.move(name) for m in (py, ce))
         bad, phases = 0, set()
         for _ in range(12):
@@ -273,9 +273,12 @@ def test_the_robots_sensed_moves_in_c(report, c):
                 bears = n > 90 and pm.tables.grips.any()     # a wave's push grips where its soles bear
                 soles = rng.random() if late else 0.7 * rng.random() if bears else rng.random() / 10
                 leant = -110 if name == 'bed-entry' or n % 2500 == 0 else -70      # out of bed it falls back now and then
+                # off the floor it lies on its back, then on its side, then comes up on its knees and over its soles
+                chest = (-40.0 if n > 700 else sown.uniform(rng, -10, 90)) if name == 'floor-exit' else 0.0
                 sensed = (0.0, 1.3e-3, soles, along, half, sown.uniform(rng, leant, 10), rng.random() / 50,
                           sown.uniform(rng, -0.3, 0.3) if late else -0.3, 0.2 * rng.random(), sown.uniform(rng, -0.1, 0.1),
-                          1.1 * rng.random())
+                          1.1 * rng.random(), sown.uniform(rng, 0.02, 0.3), chest, sown.uniform(rng, -30, 30),
+                          90.0 * rng.random())
                 q = a + sown.uniform(rng, -25, 25, len(a))
                 want, got = pm.step(ps, a, q, *sensed), cm.step(cs, b, q, *sensed)
                 bad += not (same(ps, cs) and same(a, b) and got == want)

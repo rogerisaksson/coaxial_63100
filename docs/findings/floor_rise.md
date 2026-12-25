@@ -1,0 +1,74 @@
+# Findings: up off the floor over its front
+
+Told to rise from the floor (`rise_floor`, motion.lisp), or an errand while it
+lies there, the robot turns onto its front, comes up on its knees and hands,
+rocks back onto its soles and is stood up by its law (`floor-exit`,
+`host/lisp/humanoid/suite/floor_exit.lisp`, a move whose phases end by what the
+robot senses, `machine.moves.sensed`). Measured from 30 lies: limp on its back,
+its front, its sides and between, its limbs at random.
+
+## Why over its front
+
+- From its back between hands and heels the robot does not come over its feet:
+  its centre of mass stands 0.28 m behind its heels, its ankles at their stop
+  hold its toes 40 deg up, and the arms, 0.6 m, leave the floor 29 deg before
+  the robot is over them, 1.2 m/s short.
+- Over its front each pose on the way stands by itself: knees and hands, knees
+  drawn in, toes and hands, the squat on flat soles.
+
+## The turn
+
+- The far arm goes over the head before the push. At its side that arm lay under
+  the robot, bore 0.6 of it, and no push turned it over: its chest stayed 61-73
+  deg up of 90. Out of the way, 7 of 8 lies turned at the first try.
+- The near foot presses down, its knee bent. Stretched, the leg slid the robot
+  27 cm along the floor.
+- What the robot begins from does not matter: it draws both knees up first, its
+  near side the one on top. Not over at the end of a push, it tries by the other
+  side; back on its back on the way, it begins anew.
+- On its front with its arms down its sides it folds them back and presses
+  itself up. Swung over its head they pass under it: they rolled it onto its
+  side, and it folded up there.
+- Sat, it folds its arms and lies back, its knees drawn up. With the hips opened
+  at once the robot bridged 0.34 m up and fell on its back.
+
+## Onto its soles
+
+- The hands push the robot back till its capture point comes within 6 cm of its
+  soles' middle. Pushed on, it sat down backward.
+- The ankles hold that point 2 cm ahead of the middle while the knees open; the
+  hips and the spine go along the poses that balance.
+- The robot's law takes over with the pelvis 0.45 m up, flat on the soles: 0
+  steps. Taken on to 0.69 m by its ankles the robot stood on its toes, its heels
+  33 deg up, its centre of pressure at their edge, and stepped back 1-4 times.
+- The rise's text says that the soles alone bear the robot before its law takes
+  over. Told as it lay, its legs' springs were melted, and it sank from 0.69 m
+  at 0.5 m/s. A latch there read one foot 1 cm up as a leg lifted and held the
+  legs' modes where they were.
+- Pushed aside by 5 N all the way, 12 of 12 stand; by 8 N, 3 of 6. Turning the
+  hips against the robot's lean or its capture point aside, and one side waiting
+  for the other, helped nothing measured.
+
+## The wear read into the limbs' weight
+
+- Two lies of 30 fell on their knees whatever the gains: one hip lagged 21 deg,
+  its drive at 134 N m a radian for 1141.
+- The robot's wear had said so. A window as it rolled over read a hip that gives
+  8.5 times its torque an amp, a viscous friction of -45 N m s, and told the
+  drive a ninth of its stiffness from then on.
+- One foot's edge bore 223 N on the other shank then. The rows of a limb that
+  touches another are left out (`campaign.self_hit`), but a box was tested as a
+  rod as thin as its thinnest side: 6 cm for a foot 9 wide. A box is tested
+  whole now (`momentum.robot_capsules`), and no lie raises an alarm.
+
+## Checks
+
+- 30 of 30 lies stand, 7.3-14.6 s after the say, none with a step to catch
+  itself; 28 of 30 before the wear was put right. Off the floor's mattress and
+  from its seat too.
+- Told to sit on a chair as it lies on the floor, the robot rises, looks for the
+  chair, walks there and sits, 35 s after the say; told to walk, it rises and
+  walks.
+- The C as the python, the chair's moves bit for bit as before, 16 000 passes.
+- Left: an arm pinned under the robot snaps through at 921 deg/s as it comes
+  free in 1 lie of 30, at 425-482 in 4.
