@@ -19,7 +19,8 @@ from tools.dev.focus import chosen
 from tools.sim import player
 from arms_kit import test_the_robots_arms_are_carried_as_a_persons_and_a_run_told_to_walk_walks
 from gynoid_kit import Report
-from spin_kit import test_the_robots_head_looks_into_a_turn_on_the_spot_first, test_the_robots_turn_on_the_spot_stays_there
+from spin_kit import (test_a_sole_lands_as_far_out_as_the_other_was_held, test_a_turn_on_the_spot_begun_in_a_sway_stays_there,
+                      test_the_robots_head_looks_into_a_turn_on_the_spot_first, test_the_robots_turn_on_the_spot_stays_there)
 from views_kit import typed
 
 #: The page's frames, s apart, and a held key's repeats as a terminal types them, s apart (test_leap's page tests).
@@ -367,7 +368,8 @@ ROSTER = [test_the_keys_that_move_the_robots_are_one_twist, test_the_pages_keys_
           test_the_keys_drive_the_robot_risen_off_a_thing,
           test_the_robots_arms_are_carried_as_a_persons_and_a_run_told_to_walk_walks,
           test_the_robots_head_looks_into_a_turn_on_the_spot_first,
-          test_the_robots_turn_on_the_spot_stays_there] + [_play(name) for name in player.PLAYS]
+          test_the_robots_turn_on_the_spot_stays_there, test_a_sole_lands_as_far_out_as_the_other_was_held,
+          test_a_turn_on_the_spot_begun_in_a_sway_stays_there] + [_play(name) for name in player.PLAYS]
 
 
 def main(argv=None):

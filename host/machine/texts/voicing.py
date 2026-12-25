@@ -38,7 +38,7 @@ VOICES = (
 #: Rules (slot's value so far, value, the dry's, the mode's unit) -> the slot's value: 'ratio'
 #: the robot's walk's times the value over the dry's, 'inverse' times the dry's over it, 'shift' the robot's
 #: walk's plus the change in its unit, 'drop' a height lowered, mm, as its legs' shortening,
-#: 'width' its width's share moved by the ratio (`stride.meets` floors it), 'db' a gain's
+#: 'width' its width's share moved by the ratio (`landings.meets` floors it), 'db' a gain's
 #: change, 'phase' and 'lag' a phase's, rad, 'milli' mm or ms as m or s.
 RULES = {'ratio': lambda base, v, vd, unit: base * v / vd,
          'inverse': lambda base, v, vd, unit: base * vd / v,
@@ -63,7 +63,7 @@ UNSAID = {('glenohumeral', 'phase-lag-rad'): 0.0}
 TOLD = (('oscillator', 'direction-angle-rad'), ('oscillator', 'yaw-rate-radps'),
         ('tarsal-sagittal', 'stride-length-mm'), ('wrench-cone', 'mu-static'))
 _SOLE, _GATE = "the robot's shoe's sole (mjcf.SOLE_S); the rock stiffened for its transient felled the robot", 'its gate: 0.6 stands'
-_CLOCK, _GUARD = 'its clock has no humanize: 1.1 ms a step', 'stride.guarded holds the robot\'s swing off the standing sole'
+_CLOCK, _GUARD = 'its clock has no humanize: 1.1 ms a step', 'landings.guarded holds the robot\'s swing off the standing sole'
 _ARMS = 'its arms swing in pitch alone'
 #: What has no voice of the robot's own, and what it has instead (findings/sequencer.md); '*' a node's all.
 VOICELESS = {

@@ -84,6 +84,14 @@ start, none of 15 from another 7 ms later, 4 of 80 in all.
 - Told wider, they land 12 to 13 cm apart, none held off: of 80 turns none falls
   and none ends past 0.6 m off, where 8 did; 9 cm off in the mean, where 25. A
   person's feet are 21 to 28 cm apart as they turn (two takes).
+- Begun in a sway of 0.05 m/s it ran aside still, 0.69 m in the mean of 24 and
+  1.35 at most, its inner sole lifted first ([spots](spots.md)) or not. Every
+  other sole landed held off, 10 cm from the other, and the one between landed
+  at its own width again: a push to the same side each step. Told to stay on the
+  spot, a sole lands as far out now as the other was held (0.3 of how far that
+  one stands the other side of the capture point): 0.07 m, 0.08 at most.
+- In every gait that rule stood more shoves, 35 falls of 288 where 58, but there
+  a step widened the next: a sidestep went 0.2 m for 0.37, a crouched walk fell.
 - Left: the robot turns at 31 deg/s whatever the rate told, a person at 110 to
   130. The soles land straight ahead and use half of the hips' turn; the pelvis
   let lag farther behind its way turned 36 to 40 deg/s and ran 0.2 to 1.5 m off.

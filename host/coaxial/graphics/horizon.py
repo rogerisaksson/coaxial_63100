@@ -1,7 +1,7 @@
 """The robot's maneuver horizon, drawn from its law's own reading: an externality each.
 
 Each sole's room - the floor its leg reaches with it flat (`machine.body.reach`), dim, and the room
-the robot's law lets it land in (`stride.meets`: REACH_M about the robot's centre of mass, APART_M its own
+the robot's law lets it land in (`landings.meets`: REACH_M about the robot's centre of mass, APART_M its own
 side of the other sole), bright while it swings -, the robot's capture point; each arm's band, its hand from
 its elbow's stop to straight over its shoulder's range. The reading is `sprung.state`'s 'horizon'; a mode of
 MODES says which are drawn, Z cycles them.

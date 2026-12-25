@@ -158,7 +158,7 @@ def twisted(y_in, vel, y, fr, a, st, out, *, posture, held, prior, state, words,
     fr[modal.HEADING] = heading
     fr[modal.ROT][:] = (sh_n, 0.0, ch_n, ch_n, 0.0, -sh_n, 0.0, 1.0, 0.0)
     # each standing sole's turn of the robot's way since it was planted, naught for one in the air
-    # (`stride.meets`)
+    # (`landings.meets`)
     fr[modal.PLANTED] = a[modal.STANCE] * (fr[modal.PLANTED] + wrap_angle(heading - float(words[W_HEADING])))
     cw = _flipped(st, out, state)
     rhythm.modulated(st, out, held, prior, state, float(words[W_ACTIVE]), vx, vy=vy, wz=wz, vxp=vxp)

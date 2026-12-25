@@ -20,7 +20,8 @@ robot's law ([robotics](robotics.md)). Findings:
 | law/composer | the law's pass composed of the parts at work: a part's activity picks run or rest, no switch |
 | law/upright | `motion.control`'s weighing between the law's parts, in C bit for bit (wbc_upright.c): the robot sat upright on the seat as far as the ischia are told and the pelvis bears, the arms' hold, the neck's, the base's and the hop's weights, whether the pelvis bears |
 | law/poise | the robot's ZMP into the spanned support polygon, the capture point kept in the polygon; which soles stand, with no branch |
-| law/stride | the robot's stride from the drive's phase: when a limb swings, where the sole lands (the capture point), the clearance |
+| law/stride | the robot's stride from the drive's phase: when a limb swings, how far it is, the clearance |
+| law/landings | where each striding sole lands - the capture point, its own side of it, as far out as the other was held -, its swing held off the one that stands |
 | law/rocker | how a sole rolls, no branch: the rock's pitch, a knee's fold before the swing, a standing heel's rise |
 | law/treads | a floor told the robot: where each swing lands on the treads, the height under a place and between two |
 | law/vault | the robot's hip over a standing leg: the arc about the ankle, or held where the heel rises for |

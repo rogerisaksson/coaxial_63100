@@ -19,7 +19,7 @@ The robot's walk (`sprung.WALK`: stand, sway, step, walk; `ortho.py --walk
 | gate | a limb's swing 40 % of the turn, stance 60 (a woman's 60-62): `SWING` 0.4, `PHI_W`; opened by the heel transient, closed by the let-go | `stride.beat`: `on`, `off`, `u`; `leap.standing` |
 | transient | the heel strike: 1.57 of the robot's weight, 0 ms attack, a 24 mm fall, the gate's trigger at 16.2 N (`TOUCH_N`); the sole turned flat at 400 /s^2 (`FLAT_K`), the heel let 0.63 rad up at 6 rad/s at most (`HEEL_RAD`, `HEEL_RAD_S`) | `rocker.heels`, `looks.FORM` |
 | LFO | one sine per voice on the clock: the lateral 0.30 (of the robot's stance half width) and the pelvis list 0.4 at +108 deg to the drive (a 1/2 note at the stride), the drive 0.85, the lift 1.0, the rock 0.6, the turn 0.4, the arms 0.8 in phase | `AMP`, `PHASE`, `GAIN`; `gait_base.lisp` |
-| mid/side | the feet 0.13 legs apart (a woman's 0.02-0.22), never mono-summed: each landing is laid on the limb's own side of the other by `APART_M` 0.1 m, a limiter the width voice cannot pass (roll +0.86's width -0.48 moved nothing); the hips narrow stereo: pelvis roll 4.5 deg under the floor of a woman's 5-15 | `stride.meets`, `modal.WIDTH`, `LIST` |
+| mid/side | the feet 0.13 legs apart (a woman's 0.02-0.22), never mono-summed: each landing is laid on the limb's own side of the other by `APART_M` 0.1 m, a limiter the width voice cannot pass (roll +0.86's width -0.48 moved nothing); the hips narrow stereo: pelvis roll 4.5 deg under the floor of a woman's 5-15 | `landings.meets`, `modal.WIDTH`, `LIST` |
 | sidechain, duck | the heel transient ducks the robot's height 24 mm as the heel lands and the knee loads to 1.57; the release is the height spring's, critically damped (`HEIGHT_KD` 100 /s^2 and 20 /s, 122.8 and 20.9 on the robot's hips by `HIPS_BY`: zeta 0.94-1.0) - no overshoot, no fling to the other side; the weight crosses on the lateral LFO alone | `wbc.HEIGHT_KD`, `impedance.ask` |
 | low-pass, top | a spring and a damper a voice, 12 dB/oct: the trunk's turns and the arms at 100 /s^2 and 20 /s (`TURN_KD`, `POSTURE_KD`, zeta 1.0) behind the note's blend (6 dB/oct, linear); the whole-body step weighs the upper joints 1 against the centre's 1 000 (`W_POSTURE`, `W_COM`): the head nods 6 deg, the elbow 3.85 (a woman's 5-45: over-filtered), the arm 28 | `statics.rest`, `wrench.W_*` |
 | counter-phase | the arms 0.8 in phase with the drive (each arm against the paired leg: the counterweight), the pelvis turn 0.4 in phase | `phase_offset` 0 deg |
@@ -63,7 +63,7 @@ A runway take as a patch, and what the loop does with the take
 | rest | a stand, the oscillator halted | `cpg_override (halt_oscillators)`, `GAIN` 0 |
 | hold | a note waiting on the soles or the floor | `waits.held_rows`, `risen_rows`, `landed_rows` |
 | quantize | a landing drawn to a tread's grid | `treads.footholds` |
-| transpose | a floor's rise read into the robot's height | `treads.floor_mean`, `impedance._landings` |
+| transpose | a floor's rise read into the robot's height | `treads.floor_mean`, `landings.on_floor` |
 | generator out | each voice's reference, rate and acceleration, spring, damper, the phases, the clock's rate | `latent.OUT` |
 | control system | the ask on the robot's body, the whole-body step, the drives | `impedance.ask`, `wrench.step`, `edge` |
 
@@ -75,7 +75,7 @@ A runway take as a patch, and what the loop does with the take
 | a shove felt, the twist blocked | the sway and the drive ducked to the brake's, the stand's targets | `touch.step` |
 | the robot's capture point past the soles | the swing's rate up | `stride.hurried` |
 | the robot's soles' grip, told or felt | the tempo capped, the landings' reach | `situation`, `grip` |
-| the floor told | the swing's clearance and tread, the rise of the robot's height | `impedance._landings` |
+| the floor told | the swing's clearance and tread, the rise of the robot's height | `landings.on_floor` |
 | the robot's need to step | the stride on at any drive | `stride.beat` |
 | a seat bearing the robot; nothing bearing the robot | the notes that raise the robot held; those that lower the robot held | `waits.risen_rows`, `landed_rows` |
 | the robot's rhythm died down | a due note restarts the clock | `waits.woken_rows` |
@@ -107,7 +107,7 @@ a gait saying another is refused:
   1.3-2.0 m/s. A gate past 50 % (both legs swinging) is not a knob: `SWING` is a
   constant, not a note's.
 - Mono-summed feet: the robot's width asked narrower lowers the landings' floor
-  (APART_M) and `stride.guarded` keeps the passing swing off, but the robot
+  (APART_M) and `landings.guarded` keeps the passing swing off, but the robot
   holds 81-95 mm at most (findings/sequencer.md). A ringing Q: `REST_K` and
   `HEIGHT_KD` are constants of the law, not the patch's.
 - Both arms overhead, both heels up: no voice (each is one limb against the

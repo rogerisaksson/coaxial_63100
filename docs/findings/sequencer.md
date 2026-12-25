@@ -161,7 +161,7 @@ The robot's walk so modified, 12 s after the row (scratchpad modifier_play.py):
 
 - The roll alone names the robot's gait a catwalk (`normal.named`: swaying 0.38,
   not wide); the width's amount moves nothing - the robot's stride lays each
-  landing on the foot's own side of the other (`stride.meets`, APART_M), not the
+  landing on the foot's own side of the other (`landings.meets`, APART_M), not the
   width mode's; the catwalk's stride +0.40 at 0.85 Hz falls the robot as the
   jog's step length did. The roll costs the robot's knee at landing 35.5 to 40.8
   deg (off 2.49 to 3.44).
@@ -199,7 +199,7 @@ jerk).
   column (0.70 m/s, 409 J/m, 2.55 off): the sidechain (a row's DUCK: depth,
   attack, release; latched by each touchdown on the height's spring) and the
   track (a width asked narrower lowers the landings' floor APART_M, which the
-  walk's 103 mm sits on; `stride.guarded` holds a swing APART_M off the standing
+  walk's 103 mm sits on; `landings.guarded` holds a swing APART_M off the standing
   sole while the two overlap along the robot's way).
 - The morph locks on the ZMP the robot's law asks, in the double support past
   the crossing (pi - 2 PHI_W, both soles standing 0 to 0.6 rad past the

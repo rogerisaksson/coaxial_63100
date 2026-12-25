@@ -1,0 +1,120 @@
+"""Where each striding sole of the robot's lands, and how its swing passes the sole that stands.
+
+    meet = landings.meets(xi, c, flat, cruise, om, turns, wide)     # where each sole lands (2, 2: along, across)
+    aim = landings.guarded(meet, over, flat, apart, planted)        # its target this pass, held off the other sole
+    cruise, meet, top, land, adj, over, apart = landings.on_floor(y, fr, a, ..)     # on the floor told the robot, the loop's
+
+Arrays in, arrays out and no branch (tests/test_ortho.py); the stride's numbers and its swing are `machine.law.stride`'s.
+"""
+import os
+
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+
+import numpy as np
+
+from machine import blas, libm
+from machine.body import gait
+from machine.law import treads
+from machine.law.modal import AIM, CELL, CLEAR_M, COM, FLOOR, LOWEST, MAP_ALONG, MAP_AT, MAP_N, MAP_RISE, MAP_WAY, MEET, PLANTED, REST_ON, SOLE, W0
+from machine.law.poise import HALF_M, TINY, clip
+from machine.law.stride import (ALONG, APART_M, LAND_SHARE, LAT_LEAD_K, LAT_LED_HI_M, LAT_LED_LO_M, LEADS, LED_MIN_M, LEFT, LIMBS,
+                                REACH_M, SEA_ROLL, SIDE_CRUISE_M_S, SIDE_RAMP_M_S, SIDE_SEA_M_S, SIDE_THRESH_M_S, STRIDE_M, UNTOLD, UNTURNED, on_spot)
+
+#: How far its own side of the capture point a sole lands at least with the robot told to stay on the spot, a share of how far
+#: the other sole stands the other side: that one held off further out by this one's place (APART_M), this one lands as far out.
+#: Else each step pushed the robot on to the same side: turned on the spot from a sway of 0.05 m/s it went 0.7 m aside in 5 s.
+#: On its way the robot's steps widen on it instead, each further out than the last: a crouched walk fell.
+EVENS = gait.table('stride')['evens']
+
+
+def meets(xi, c, flat, cruise, om, turns, wide, *, across=0.0, reach=REACH_M, apart=APART_M, planted=UNTURNED,
+          rest=UNTOLD, on=0.0, spot=1.0):
+    """Where each sole lands (2, 2: along, across): meeting the robot's capture point `xi`, a step's offset
+    short of it along its `cruise` and the sole's own side of it by `wide` (`e^(omega t)` on lost 0.06 m/s a
+    landing; half a step ahead went 0.2 m/s), or, told to stay on the `spot`, as far as the other sole was held off
+    (EVENS). Within `reach` of `c`, and `apart` (or `wide` sidestepping) its own side of the other sole `flat` as
+    planted (`planted` rad the robot's way turned since, so an inside sole in a begun turn never lands under its
+    centre). Told a point `rest` (`on`, framed as `xi`): where the capture
+    point meets it as the other lands."""
+    step_s = np.pi / np.maximum(turns, TINY)
+    grown = libm.exp(om * step_s)
+    led = LEADS * np.maximum((xi[ALONG] - c[ALONG]) - cruise / om, -LED_MIN_M)
+    s_ac = np.sign(across)
+    led_lat = s_ac * clip(s_ac * (xi[LEFT] - c[LEFT]) - LAT_LEAD_K * np.abs(across) / om, -LAT_LED_LO_M, LAT_LED_HI_M)
+    thresh = SIDE_THRESH_M_S - SIDE_SEA_M_S * SEA_ROLL * (1.0 - clip(np.abs(cruise) / SIDE_CRUISE_M_S, 0.0, 1.0))
+    w_side = (1.0 - on) * clip((np.abs(across) - thresh) / SIDE_RAMP_M_S, 0.0, 1.0)
+    off = np.maximum(wide / (grown + 1.0), EVENS * spot * (1.0 - w_side) * (LIMBS[::-1] * (flat[::-1, LEFT] - xi[LEFT])))
+    meet = xi - np.stack([LAND_SHARE * (cruise * step_s / (grown - 1.0)) - led + 0.0 * LIMBS,
+                          -led_lat - LIMBS * off], axis=1)
+    wide_lo, wide_hi, half_reach = (0.5 * wide) / (grown + 1.0), wide / (grown - 1.0), 0.5 * reach
+    told_a = (xi[ALONG] + clip(xi[ALONG] - rest[ALONG], -half_reach, half_reach) / (grown - 1.0)) + 0.0 * LIMBS
+    told_l = c[LEFT] + clip((xi[LEFT] + LIMBS * clip((LIMBS * (xi[LEFT] - rest[LEFT])) / (grown - 1.0) + wide_lo,
+                                                     wide_lo, wide_hi)) - c[LEFT], -reach, reach)
+    told = np.stack([told_a, told_l], axis=1)
+    meet = meet + on * (told - meet)
+    landed = c[ALONG] + clip(meet[:, ALONG] - c[ALONG], -reach, reach)
+    side = flat[::-1, LEFT] + (flat[::-1, ALONG] - landed) * libm.tan(planted[::-1])
+    span = apart + w_side * np.maximum(wide - apart, 0.0)
+    return np.stack([landed, side + LIMBS * np.maximum(LIMBS * (meet[:, LEFT] - side), span / libm.cos(planted[::-1]))], axis=1)
+
+
+def guarded(meet, over, flat, apart, planted=UNTURNED):
+    """Each striding sole's target (2, 2: along, across) - from `flat` to its landing `meet` as far as it
+    clears the floor (`over`) - held APART_M its own side of the other sole while their middles lie within a
+    sole's length along the robot's way, `apart` past it: a track narrower than its soles are wide passes the
+    standing sole, then closes. As it was where far enough off. The other sole's side as `meets` reads it, as
+    it was planted: read on the robot's way turned on, it held a turn's inside sole 0.2 m inside the robot's
+    centre after `meets` had let it land under the robot."""
+    target, other = flat + (meet - flat) * over[:, None], flat[::-1]
+    overlap = clip(1.0 - np.abs(flat[:, ALONG] - other[:, ALONG]) / (2.0 * HALF_M), 0.0, 1.0)
+    floor = apart + (APART_M - apart) * overlap
+    side = other[:, LEFT] + (other[:, ALONG] - target[:, ALONG]) * libm.tan(planted[::-1])
+    held = LIMBS * np.maximum(floor / libm.cos(planted[::-1]) - LIMBS * (target[:, LEFT] - side), 0.0)
+    return np.stack([target[:, ALONG], target[:, LEFT] + held], axis=1)
+
+
+def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, across, reach, stood, u, flying, flown, rest):
+    """Where each sole lands on a floor told the robot (`treads.footholds`, its frame's map): (its
+    cruise no faster than a tread a step, each landing (2, 2) its way's frame, the highest floor
+    between each sole and its landing, m, the landing's floor over the felt one, m, and what each
+    leg's length is read longer by, m: the floor under its sole over the floor's mean a stride
+    behind the robot's centre, so its height climbs as its centre crosses a tread, the leg on it from
+    bent to its stance's; how far each sole's lowest point is over that highest floor, 0 to 1
+    over CLEAR_M: a swing goes on only as it clears it, up first as the mocap's foot). A sole's tread
+    is picked by where it will touch down - its natural landing carried the cruise over the
+    swing's time left (`u`, `flying`): `meets` is exact at touchdown and sits at the stance sole
+    at lift-off - and kept in `a[CELL]` as it swings. Nothing told, the landings as `meets`
+    has them, cleared, and the apart they lie at (none thrown aloft, `flown`: no sole stands to lie apart of), a point `rest`
+    told the robot to come to rest over landed on (`meets`); what felled the robot: findings/stairs.md.
+    The robot's `cruise` is its own while its drive is `asked` and none once that is let go (`latent.ASKED`): a stop's first step, planned on the march's cruise still
+    running down, landed 1 cm ahead of its centre and 23 cm short of its capture point (0.82 m/s), it ran on to 1.24 and the next step braked it
+    at 3.48 of its weight; on `stride.cruises` of none, floored at its going less AHEAD_M_S, the stop's steps kept 2-5 cm of a walk's offset short of its
+    capture point; on the ask alone its march's first steps, placed for a pace it had not reached, fell it at 4.1 s on the 143 N m/rad leaf; on
+    the lesser of the two, rhythm.modulated's re-asking of the drive every pass of a turn moved the landings through it and the turn's stop fell (1040 turns 9/9 -> 8/9, the
+    143 leaf's -> 6/9)."""
+    way, told, start = fr[MAP_WAY], fr[MAP_N], blas.mm(fr[MAP_AT], fr[MAP_WAY])
+    cruise, spot = cruise * (np.abs(asked) > TINY), on_spot(asked)
+    xz = np.stack([rot[ALONG][[0, 2]], rot[LEFT][[0, 2]]])
+    s_now, s_com = blas.mm(y[SOLE].reshape(2, 3)[:, [0, 2]], way) - start, blas.mm(y[COM][[0, 2]], way) - start
+    hold = np.where(stood > 0.5, -1.0, a[CELL])
+    # the told floor over the felt one, anchored under the standing soles: anchored at the telling,
+    # its observer's height drifted 1.2 cm/s on the landing and each swing was driven under the floor
+    under_now = treads.floor_at(fr[MAP_ALONG], fr[MAP_RISE], told, s_now)
+    gap = -blas.mm((stood + TINY) / (stood.sum() + 2.0 * TINY), under_now)
+    step_s = np.pi / np.maximum(turns, TINY)
+    left_s = step_s * (1.0 - u * flying)
+    apart = APART_M * np.minimum(wide / (2.0 * fr[W0]), 1.0) * (1.0 - flown)
+    meet = meets(xi, c, flat, cruise, om, turns, wide, across=across, reach=reach, apart=apart, planted=fr[PLANTED], rest=rest, on=fr[REST_ON], spot=spot)
+    s_meet = blas.mm(blas.mm(meet, xz), way) - start
+    run = treads.runs(fr[MAP_ALONG], fr[MAP_RISE], told, s_meet + cruise * left_s, s_com, reach, hold)
+    cruise = np.minimum(cruise, run.min() * turns / np.pi)
+    meet = meets(xi, c, flat, cruise, om, turns, wide, across=across, reach=reach, apart=apart, planted=fr[PLANTED], rest=rest, on=fr[REST_ON], spot=spot)
+    s_meet = blas.mm(blas.mm(meet, xz), way) - start
+    s_new, top, land, _run, a[CELL] = treads.footholds(
+        fr[MAP_ALONG], fr[MAP_RISE], told, s_meet, s_meet + cruise * left_s, s_now, s_com, reach=reach, hold=hold, gap=gap, step=cruise * step_s)
+    adj = (told > 0) * (under_now - treads.floor_mean(fr[MAP_ALONG], fr[MAP_RISE], told, s_com - STRIDE_M, s_com))
+    meet = meet + blas.mm((s_new - s_meet)[:, None] * way[None, :], xz.T)
+    over = clip((y[LOWEST] - fr[FLOOR] - top) / CLEAR_M, 0.0, 1.0)
+    # each sole's landing and its aim this pass (`guarded`), told in the ask
+    a[MEET], a[AIM] = meet.ravel(), guarded(meet, over, flat, apart, fr[PLANTED]).ravel()
+    return cruise, meet, top, land, adj, over, apart

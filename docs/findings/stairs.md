@@ -1,7 +1,7 @@
 # Findings: stairs
 
 A flight told the robot (`worker.told_floor`, `modal.MAP_*`): each swing onto a
-tread (`treads.footholds`, `impedance._landings`), the robot's height over the
+tread (`treads.footholds`, `landings.on_floor`), the robot's height over the
 incline, the scene `stairs` (0.15 x 0.30 m treads); the bench and the blind
 scenes: [scenarios](scenarios.md).
 

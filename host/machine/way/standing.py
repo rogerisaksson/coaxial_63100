@@ -111,7 +111,7 @@ def placing(g, gym, er, c, heard_fn, say_fn):
 def onto(_g, _gym, er, c, _heard_fn, _say_fn):
     """A pass of the robot's tread onto its dock: the point told it to rest over (`errand.resting`), no further in than it
     stands aside of the dock's band. Told the standoff at once 0.35 m aside of the lodge chair's line, 0.22 m off it, the
-    robot's steps went back before aside (`stride.meets`), a sole swept the chair's front and the stop's step 11 cm past
+    robot's steps went back before aside (`landings.meets`), a sole swept the chair's front and the stop's step 11 cm past
     the rest struck a leg of it in 4 starts of 9."""
     on = er['along'] if er['through'] else poise.HALF_M + er['standoff']
     er['rest'] = _point(er, on if er['through'] else min(max(on, c['mid_par']), on + c['aside']))

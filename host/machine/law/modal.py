@@ -70,7 +70,7 @@ FLOOR_AT = slice(25 + 3 * N, 27 + 3 * N)
 #: And a floor told the robot (`worker.told_floor`), MAP_K breakpoints at most: where it stood when
 #: told and its way then, world x and z; each breakpoint along that way, m, and its height; how
 #: many were told, 0 none. The heights are read over the floor felt under the robot's standing soles
-#: (`impedance._landings`): its observer's height drifts, 1.2 cm/s on a landing.
+#: (`landings.on_floor`): its observer's height drifts, 1.2 cm/s on a landing.
 MAP_K = 16
 MAP_AT, MAP_WAY = slice(27 + 3 * N, 29 + 3 * N), slice(29 + 3 * N, 31 + 3 * N)
 MAP_ALONG, MAP_RISE = slice(31 + 3 * N, 31 + 3 * N + MAP_K), slice(31 + 3 * N + MAP_K, 31 + 3 * N + 2 * MAP_K)
@@ -78,10 +78,10 @@ MAP_N = 31 + 3 * N + 2 * MAP_K
 #: And the robot's elbows as it stood.
 ELBOW0 = slice(MAP_N + 1, MAP_N + 3)
 #: And the robot's way's turn since each sole was planted, rad (`se2.twisted`), naught for one in the air: a
-#: standing sole's side is read on its way as it lay when it was planted (`stride.meets`).
+#: standing sole's side is read on its way as it lay when it was planted (`landings.meets`).
 PLANTED = slice(MAP_N + 3, MAP_N + 5)
 #: And a point told the robot to come to rest over (`worker.told_rest`), x and z in its estimate's frame, and
-#: whether one is told (1) or none (0): its steps land its capture point on it (`stride.meets`).
+#: whether one is told (1) or none (0): its steps land its capture point on it (`landings.meets`).
 REST_AT, REST_ON = slice(MAP_N + 5, MAP_N + 7), MAP_N + 7
 FRAME = MAP_N + 8
 #: The loop's ask, flat: each sole standing (1) or not; the robot's centre of mass's acceleration and
@@ -134,7 +134,7 @@ BEGUN = slice(79, 81)
 #: And each leg's hold's dip, m: its hip under the height its heel rises for (`rocker.heels`' reach, `vault.vaults`
 #: holds it there) - the leg's bend past its asked length, and past the heel's need its hip's fall under the arc.
 DIP = slice(81, 83)
-#: And each sole's landing (`stride.meets`) and its aim this pass (`stride.guarded`), on the robot's way, m.
+#: And each sole's landing (`landings.meets`) and its aim this pass (`landings.guarded`), on the robot's way, m.
 MEET, AIM = slice(83, 87), slice(87, 91)
 #: And how far each sole strides to its aim, against hanging under the robot (`swing.free`), 0 to 1.
 STRODE = slice(91, 93)

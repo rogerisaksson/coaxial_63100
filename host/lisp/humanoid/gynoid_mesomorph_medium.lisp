@@ -94,7 +94,7 @@
 (derive spin_right spin_left
   (phase turn))
 ;; place: the spin's stepping with no yaw told, on the spot - each sole landing where the robot comes to rest
-;; over the point told it (`worker.told_rest`, `stride.meets`): a dock's last steps. Sidestepped there instead,
+;; over the point told it (`worker.told_rest`, `landings.meets`): a dock's last steps. Sidestepped there instead,
 ;; the robot went 0.11-0.20 m a step whatever its speed told and stopped 3-7 cm off its 5 cm band, three times
 (defbehavior place
   (phase tread (use reverse_gait)
