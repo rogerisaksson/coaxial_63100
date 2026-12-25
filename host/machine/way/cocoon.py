@@ -512,6 +512,11 @@ def ahead(boxes, at, way, rooms=None):
     return float((rooms_of if rooms is None else rooms)(c, axes, half, off, at_v, way_v))
 
 
+def room(things, at, way, rooms=None):
+    """`ahead` to the nearest of `things`, their boxes laid once for as long as they are the same."""
+    return ahead(_boxes(things), at, way, rooms)
+
+
 def rooms_of(c, axes, half, off, at, way):
     """Slab-method ray distance for `ahead` on flat box arrays; compiled to C per box capacity (`g['rooms']`)."""
     np = _np()

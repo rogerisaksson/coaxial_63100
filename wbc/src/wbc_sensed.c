@@ -165,17 +165,21 @@ static double phase_of(const wbc_sensed_t *b, int k, const double *senses, doubl
   return ((b->falls[k] >= 0) && fell) ? (double)b->falls[k] : over;
 }
 
-/** The side near: as the move begins its left, then the state's; by TOPMOST the one on top, as the move begins and wherever
-    the robot lies on its side that far. */
+/** The side near: as the move begins its left, then the state's; by TOPMOST the one on top wherever the robot lies on its side
+    that far, else as the move begins the one with less room, the robot rolling over toward the other, or with room on both
+    the one on top. */
 static int side_of(const wbc_sensed_t *b, const double *state, const double *senses)
 {
   const double left = senses[WBC_SENSED_LEFT];
+  const double freer = senses[WBC_SENSED_FREER];
   const int    begun = (state[WBC_SENSED_WAY] != 0.0) ? 1 : 0;
   const int    kept = ((begun != 0) && (state[WBC_SENSED_SIDE] == 1.0)) ? 1 : 0;
-  const int    lies = ((begun == 0) || (fabs(left) >= b->topmost)) ? 1 : 0;
   const int    top = (left < 0.0) ? 1 : 0;
+  const int    roomy = (freer != 0.0) ? ((freer > 0.0) ? 1 : 0) : top;
+  const int    first = (begun != 0) ? kept : roomy;
+  const int    side = (fabs(left) >= b->topmost) ? top : first;
 
-  return ((b->topmost > 0.0) && (lies != 0)) ? top : kept;
+  return (b->topmost > 0.0) ? side : kept;
 }
 
 double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const double *q_deg, double dt,

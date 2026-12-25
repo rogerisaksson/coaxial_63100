@@ -53,8 +53,10 @@ from machine.moves import anatomy
 #: edge (m, `machine.law.waits.over`: what its rise's wait opens on), its hands' share of its weight, its pelvis aside
 #: of the furniture's middle (m, to its left +), how far it has to the furniture's end ahead of its feet (m), how far
 #: its capture point stands ahead of its soles' middle (m, `machine.law.waits.poised`), and how far up its chest and its
-#: left side face and its head is (deg, `machine.law.waits.lies`).
-SENSED = ('soles', 'along', 'half', 'pitch', 'speed', 'over', 'hands', 'aside', 'ahead', 'poise', 'chest', 'left', 'up')
+#: left side face and its head is (deg, `machine.law.waits.lies`), and how much farther the floor is free on its left than
+#: on its right as the move began (m, `machine.way.sides.freer`).
+SENSED = ('soles', 'along', 'half', 'pitch', 'speed', 'over', 'hands', 'aside', 'ahead', 'poise', 'chest', 'left', 'up',
+          'freer')
 Senses = collections.namedtuple('Senses', SENSED, defaults=(0.0,) * len(SENSED))
 #: The parts it moves, SIDED a side each - shoulders, elbows, hips, knees, ankles and their rolls, the
 #: robot's legs' rolls and yaws, its shoulders' rolls -, the near side's then the far side's, then its spine, waist, neck,
@@ -262,11 +264,16 @@ def _phase(tb, k, s, on):
 
 def _begun(n, state, s):
     """(the way along the furniture the robot goes, the side near) of a move of numbers `n` from its `state`, laid as its first
-    pass senses `s` (Senses): its way its place's, its near side the left; by TOPMOST the one on top, as the move begins and
-    wherever the robot lies on its side that far."""
+    pass senses `s` (Senses): its way its place's, its near side the left; by TOPMOST the one on top wherever the robot lies
+    on its side that far, else as the move begins the one with less room, the robot rolling over toward the other, or with
+    room on both the one on top."""
     begun, top = state[WAY] != 0.0, int(s.left < 0.0)
     way, side = (state[WAY], int(state[SIDE])) if begun else (-1.0 if s.along < 0.0 else 1.0, 0)
-    return way, top if n.topmost > 0.0 and (not begun or abs(s.left) >= n.topmost) else side
+    if n.topmost <= 0.0:
+        return way, side
+    if abs(s.left) >= n.topmost:
+        return way, top
+    return way, side if begun else int(s.freer > 0.0) if s.freer != 0.0 else top
 
 
 def step(tb, state, cmd, q_deg, t, dt, *senses):

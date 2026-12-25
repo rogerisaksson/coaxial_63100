@@ -25,8 +25,7 @@ its front, its sides and between, its limbs at random.
   27 cm along the floor.
 - What the robot begins from does not matter: it draws both knees up first, its
   near side the one on top. Not over at the end of a push, it tries by the other
-  side, or on its side again by the one on top; back on its back on the way, it
-  begins anew.
+  side; back on its back on the way, it begins anew.
 - On its front with its arms down its sides it folds them back and presses
   itself up. Swung over its head they pass under it: they rolled it onto its
   side, and it folded up there.
@@ -38,16 +37,24 @@ its front, its sides and between, its limbs at random.
 Scooted off the free floor it lay down on, the robot lies between the lodge's
 stool, a timber and the bed. After a scoot of up to 3 s, each joint knocked at
 random, 85 of 100 rises stood within 14 s, 10 took 15 to 35 s and 5 fell or
-never came up; one runner's bits left a start lying after 22 s in each of 68
-runs. Now 93, 4 and 3.
+never came up; one runner's bits left a start lying after 22 s in each of 77
+runs. Now 94, 3 (22 s at most) and 3, 9.5 s in the mean.
 
 - The near side was chosen as the move began. The trunk's twist, let go, then
   turned the robot onto that side, its arm under it, and it pushed from below.
   The side on top is near whenever the robot lies on its side.
-- The legs stretched once its chest faced 15 deg down. Tucked past that already,
-  the stretch turned it back onto its side, straight as a log, where it began
-  anew for good: 8 tries in 40 s. The near leg and arm come over first now,
-  however it lies, and the legs stretch at 40 deg.
+- The push carries the robot over by the swing it gives. Stopped on its side it
+  has none: its chest came 15 deg past the plumb and no farther, its legs
+  stretched and it lay there as a log, and began anew for good, 8 tries in 40 s.
+  A person turns over from there without a swing, and so does the robot now: the
+  near foot and hand set out on the floor ahead of it, then the knee and the
+  elbow fold and pull it over them. 4 of the 6 longest starts, 15 to 33 s, came
+  up at the first try, 11 to 13 s; done each time, not only where the plain way
+  stops, it cost 2.4 s a rise.
+- On that runner it rolled toward the wall 0.9 m from its head, where it leant 9
+  deg, and its upper arm came down on that. The side with more room is the one
+  it rolls toward now (`machine.way.sides`), and only with room on both the one
+  it leans to.
 - An arm held fast under the robot or by the bed crept after its goal for 14 s
   before the phase was over. A joint blocked at all its drive's torque is as far
   as it goes.

@@ -17,10 +17,13 @@
 ;; over its head (`:tuck`) - at its side that arm lay under it, bore 0.6 of it, and no push turned the robot over -; the
 ;; near foot presses down, its knee bent, and the near arm swings across (`:push`) - stretched instead, the leg slid the
 ;; robot 27 cm along the floor -; on its side its near knee falls in front and its far leg stretches (`:over`), and it
-;; comes to lie flat (`:lay`): both legs stretched before it was over, it lay on its side as a log and began anew for
-;; good. Not over by then, it tries by the other side, or on its side again by the one on top. The knees come in under it
-;; both at once (`:gather`, `:draw`), wide. On its front already, its arms down, it folds them back (`:wing`) and presses
-;; itself up on them (`:press`): swung over its head they pass under it and roll it over.
+;; comes to lie flat (`:lay`). Left on its side, still, it has no swing to go over by: its near foot and hand are set out
+;; on the floor ahead of it (`:reach`), and its knee and elbow, folding, pull it over them (`:pull`) - begun anew from
+;; there instead, it lay on its side as a log for 8 tries. Not over by then, it tries by the other side. The side it rolls
+;; over toward is the one with more room, on its side already the one it lies on: toward a wall 0.9 m from its head its
+;; upper arm came down against that and held it. The knees come in under it both at once (`:gather`, `:draw`), wide. On its
+;; front already, its arms down, it folds them back (`:wing`) and presses itself up on them (`:press`): swung over its head
+;; they pass under it and roll it over.
 ;; On hands and knees with its toes tucked it folds over its heels (`:back`) and its hands push it back, its soles
 ;; rolling from their balls to flat (`:rock`), till its capture point comes within `poised` of their middle: pushed on,
 ;; it sat down backward. There its knees open while its ankles hold its capture point over its soles (`:poise`), its hips
@@ -59,12 +62,21 @@
                      :elbow [10.0 60.0] :shoulder-roll [6.0 40.0])
                :goals (:ankle [0.0 60.0] :hip-yaw [0.0 30.0] :spine [0.0 40.0] :spine-roll [0.0 30.0]
                        :waist [-30.0 60.0] :neck [16.0 50.0] :head [-30.0 60.0]))
-              (:name :over :yields true :ends :stilled :next :lay :swaps true :turns :lay :within 10.0
+              (:name :over :yields true :ends :stilled :next :lay :turns :lay :within 10.0
                :near (:hip [-70.0 120.0] :knee [60.0 100.0] :hip-roll [-10.0 40.0] :shoulder [130.0 90.0]
                       :shoulder-roll [0.0 60.0])
                :far (:hip [0.0 80.0] :knee [10.0 140.0] :shoulder [172.0 90.0])
                :goals (:waist [0.0 60.0] :neck [-6.0 40.0]))
-              (:name :lay :yields true :falls :tuck :on-back undone :ends :stilled :next :gather :within 4.0
+              (:name :reach :yields true :falls :tuck :ends :stilled :next :pull :turns :lay :within 10.0
+               :near (:hip [-85.0 120.0] :knee [30.0 150.0] :hip-roll [-10.0 40.0] :shoulder [70.0 100.0]
+                      :elbow [10.0 200.0] :shoulder-roll [0.0 60.0])
+               :far (:hip [0.0 80.0] :knee [10.0 140.0] :shoulder [172.0 90.0])
+               :goals (:waist [0.0 60.0] :neck [10.0 40.0]))
+              (:name :pull :yields true :falls :tuck :ends :stilled :next :tuck :swaps true :turns :lay :within 10.0
+               :near (:hip [-30.0 120.0] :knee [120.0 170.0] :hip-roll [-10.0 40.0] :shoulder [90.0 100.0]
+                      :elbow [100.0 200.0])
+               :far (:hip [0.0 80.0] :knee [10.0 140.0] :shoulder [172.0 90.0]))
+              (:name :lay :yields true :falls :reach :on-back undone :ends :stilled :next :gather :within 4.0
                :goals (:hip [-6.0 70.0] :knee [14.0 60.0] :hip-roll [6.0 40.0] :shoulder [150.0 60.0]
                        :elbow [10.0 60.0] :shoulder-roll [10.0 40.0] :spine [0.0 40.0] :waist [0.0 60.0]
                        :neck [-14.0 40.0] :head [0.0 60.0]))
@@ -76,7 +88,7 @@
               (:name :press :falls :tuck :on-back askew :ends :reached :next :draw :within 10.0
                :goals (:elbow [10.0 90.0] :shoulder [90.0 100.0] :hip [-70.0 60.0] :knee [80.0 70.0]
                        :ankle [tucked 60.0]))
-              (:name :gather :falls :tuck :on-back askew :ends :reached :next :draw :within 10.0
+              (:name :gather :falls :reach :on-back askew :ends :reached :next :draw :within 10.0
                :goals (:hip [-60.0 80.0] :hip-roll [24.0 90.0] :knee [70.0 100.0] :ankle [-40.0 90.0]
                        :shoulder [150.0 40.0] :elbow [10.0 60.0] :neck [-20.0 40.0]))
               (:name :draw :falls :tuck :on-back askew :ends :reached :next :back :within 10.0

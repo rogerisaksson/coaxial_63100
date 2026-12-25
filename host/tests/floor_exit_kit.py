@@ -175,6 +175,9 @@ def test_a_phase_ends_and_turns_by_how_the_robot_lies(report):
     report.check('its near side is the one on top', [s['left_knee'] > 5.0 for s in sides] == [True, False]
                  and [s['right_knee'] > 5.0 for s in sides] == [False, True],
                  'knees %s' % [(round(s['left_knee'], 1), round(s['right_knee'], 1)) for s in sides])
+    sides = [int(_on(top, 1, left=v, freer=r)[1][sensed.SIDE]) for v, r in ((30.0, -0.4), (30.0, 0.4), (-80.0, -0.4), (-80.0, 0.4))]
+    report.check('it rolls over toward the side with more room, on its side already by the one on top', sides == [0, 1, 1, 1],
+                 'sides %s' % sides)
     begun = _on(top, 1, left=30.0)[1]
     sides = [int(_on(top, 1, begun=begun, left=v)[1][sensed.SIDE]) for v in (30.0, -30.0, -80.0)]
     report.check('its near side turns to the other as that one lies on top', sides == [0, 0, 1], 'sides %s' % sides)
@@ -187,6 +190,35 @@ def test_a_phase_ends_and_turns_by_how_the_robot_lies(report):
                  'ahead %.1f, there %.1f, long behind %.1f' % (fore, held, long))
     report.check('the floor\'s move is one the robot\'s loop plays', joints.MOVES['floor_exit'] == 'tools.cores.sensed'
                  and len(sensed.tables('floor-exit').names) <= c_sensed.P, str(sensed.tables('floor-exit').names))
+
+
+def test_the_robot_knows_its_side_with_more_room(report):
+    """Lying on its back with a cabinet 0.8 m off its left side, then its right: the other side has more room, by its pelvis's
+    own IMU whatever way its head lies; none beside it, or one far off, both have."""
+    import numpy as np
+
+    from machine.senses import edge
+    from machine.way import cocoon, sides
+    was, got = cocoon.standing, []
+    try:
+        for yaw in (0.0, 70.0, 200.0):
+            half = math.radians(0.5 * yaw)
+            turn, back = (math.cos(half), 0.0, math.sin(half), 0.0), (math.cos(0.25 * math.pi), -math.sin(0.25 * math.pi), 0.0, 0.0)
+            w, x, y, z = turn
+            a, b = back[0], back[1]
+            sense = np.zeros(edge.SENSED)
+            sense[edge.QUAT] = (w * a - x * b, w * b + x * a, y * a + z * b, z * a - y * b)
+            left = (math.cos(math.radians(yaw)), -math.sin(math.radians(yaw)))
+            world = type('World', (), {'data': type('Data', (), {'qpos': np.array([0.3, 0.1, -0.2])})})
+            for off in (0.8, -0.8, 6.0):
+                cabinet = ('cabinet', (0.3 + off * left[0], 0.5, -0.2 + off * left[1]), (0.2, 0.5, 0.2), np.eye(3))
+                cocoon.standing = lambda g, cabinet=cabinet: [cabinet]
+                got.append(int(np.sign(round(sides.freer({'sense': sense, 'world': world}), 3))))
+            cocoon.standing = lambda g: []
+            got.append(int(sides.freer({'sense': sense, 'world': world})))
+    finally:
+        cocoon.standing = was
+    report.check('its side with more room, whatever way it lies', got == [-1, 1, 0, 0] * 3, str(got))
 
 
 def test_how_the_robot_lies_and_leans_is_its_pelvis_own(report):

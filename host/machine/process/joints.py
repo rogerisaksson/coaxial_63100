@@ -169,7 +169,7 @@ def scooted(g, twist):
 
 _SENSE_SLOT = {**{n: (0, i) for i, n in enumerate(BODILY)},
                'along': (1, 0), 'half': (1, 1), 'speed': (1, 2), 'aside': (1, 3), 'ahead': (1, 4), 'back': (2, 0), 'turn': (2, 1), 'heading': (3, 0),
-               'over': (4, 0), 'poise': (4, 1), 'chest': (5, 0), 'left': (5, 1), 'up': (5, 2)}
+               'over': (4, 0), 'poise': (4, 1), 'chest': (5, 0), 'left': (5, 1), 'up': (5, 2), 'freer': (6, 0)}
 
 
 def bodily_vals(g):
@@ -191,15 +191,16 @@ def bodily_vals(g):
     return vals
 
 
-def _sense_plan(p):
-    """Pre-decoded sense table for a move so 1 kHz passes avoid per-tick dict allocations."""
+def _sense_plan(g, p):
+    """Pre-decoded sense table for a move so 1 kHz passes avoid per-tick dict allocations, with the room aside of the robot as
+    the move begins (`sides.freer`)."""
     names = p['sensed']
     verb = 'sit_chair' if p.get('name', '').startswith('chair_') else 'lie_bed'
     items = tuple((i, *_SENSE_SLOT[name]) for i, name in enumerate(names))
     mask = 0
     for _i, kind, _sub in items:
         mask |= 1 << kind
-    plan = (names, verb, mask, items)
+    plan = (names, verb, mask, items, (_sides().freer(g) if mask & 64 else 0.0,))
     p['_splan'] = plan
     return plan
 
@@ -207,8 +208,8 @@ def _sense_plan(p):
 def _fill_senses(g, plan, out):
     """Populate `out` with the move's senses (`BODILY`, `furniture.lain`, `asked` twist, pelvis heading, the
     robot's centre of mass over its soles' back edge, its capture point ahead of their middle and how it lies - `waits.over`,
-    `poised`, `lies`)."""
-    _names, verb, mask, items = plan
+    `poised`, `lies` -, the room aside of it as the move began)."""
+    _names, verb, mask, items, room = plan
     bvals = bodily_vals(g) if mask & 1 else ()
     lvals = _furniture().lain(g, verb) if mask & 2 else ()
     if mask & 4:
@@ -226,7 +227,7 @@ def _fill_senses(g, plan, out):
         hvals = ()
     groups = (bvals, lvals, tvals, hvals,
               (_waits().over(g['y'], g['fr']), _waits().poised(g['y'], g['fr'])) if mask & 16 else (),
-              _waits().lies(g['y']) if mask & 32 else ())
+              _waits().lies(g['y']) if mask & 32 else (), room)
     for i, kind, sub in items:
         out[i] = groups[kind][sub]
 
@@ -260,6 +261,12 @@ def _bank():
 def _furniture():
     from machine.way import furniture
     return furniture
+
+
+@functools.cache
+def _sides():
+    from machine.way import sides
+    return sides
 
 
 @functools.cache
@@ -382,7 +389,7 @@ def _move_played(g, world, p):
     dt, q = g['t'] - p['last'], p['pass']
     plan = p.get('_splan')
     if plan is None or plan[0] != p['sensed']:
-        plan = _sense_plan(p)
+        plan = _sense_plan(g, p)
     if q is not None:
         _fill_senses(g, plan, q[3])
         done = q[1](q[0], dt, q[4])
