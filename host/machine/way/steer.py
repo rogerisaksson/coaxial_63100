@@ -180,18 +180,20 @@ def _twist(turn: bool, arc: bool, speed: float, vy: float, wz: float, wz_turn: f
     return speed, vy_c, wz
 
 
-def _turning(g, err_h: float, off_h: float, speed: float, spinning: bool, *, w: float, slack: float, aim_m: float,
-             pushing: bool, clear: bool) -> bool:
-    """Whether the robot turns in place: stood or `spinning`, till its aim is within its list and its turn's stopping
-    lead; walking, where no arc onto its aim is `clear` and its aim and its way are both past its cone (`_turn_lim`),
-    or its aim past a quarter turn."""
-    edge, _latent, modal, se2, route = _mods()
+def turning(err: float, err_h: float, off_h: float, wzp: float, *, speed: float, spinning: bool, w: float, slack: float,
+            aim_m: float, pushing: bool, clear: bool) -> bool:
+    """Whether the robot turns in place, turning at `wzp` rad/s: stood or `spinning`, till its aim, `err` rad off its body, is
+    within its list and its turn's stopping lead; walking, begun where no arc onto its aim is `clear` and its aim and its
+    way (`err_h`, `off_h` rad off the heading it holds) are both past its cone (`_turn_lim`), or its aim past a quarter
+    turn - and only where its body would not end it at once. Begun by the heading held and ended by the body's, the two up
+    to 0.4 rad apart at a walk, it was told a turn and an arc by turns, a pass each, 43 times over 48 errands."""
+    _edge, _latent, modal, se2, route = _mods()
+    lead = min(modal.LIST_RAD, max(0.0, wzp * math.copysign(1.0, err)) * _SPIN_LEAD * se2.STAND_S) * float(speed > 0.0)
+    on = abs(err) > modal.LIST_RAD + lead
     if speed <= 0.0 or spinning:
-        wzp = float(g['sense'][edge.GYRO][1])
-        lead = min(modal.LIST_RAD, max(0.0, wzp * math.copysign(1.0, err_h)) * _SPIN_LEAD * se2.STAND_S) * float(speed > 0.0)
-        return abs(err_h) > modal.LIST_RAD + lead
+        return on
     enter = _turn_lim(w, slack, aim_m, modal, route)
-    return not clear and (_away(err_h, off_h) > enter or (not pushing and abs(err_h) > max(enter, 0.5 * math.pi)))
+    return on and not clear and (_away(err_h, off_h) > enter or (not pushing and abs(err_h) > max(enter, 0.5 * math.pi)))
 
 
 def steer(g, gym, heard_fn, err, wz_dir, speed, off, *, aim_m=1.0, pushing=False, pyaw=None, bend=0.0, vy=0.0, corridor_m=0.0,
@@ -210,7 +212,8 @@ def steer(g, gym, heard_fn, err, wz_dir, speed, off, *, aim_m=1.0, pushing=False
     dyaw = w * se2.wrap_angle(hd - pyaw) if (g.get('has_heading') or g.get('_steer_arc')) else 0.0
     err_h, off_h = se2.wrap_angle(err - dyaw), se2.wrap_angle(off - dyaw)
     slack = max(0.0, float(corridor_m))
-    turn = _turning(g, err_h, off_h, speed, spinning, w=w, slack=slack, aim_m=aim_m, pushing=pushing, clear=clear)
+    turn = turning(se2.wrap_angle(err), err_h, off_h, float(g['sense'][edge.GYRO][1]), speed=speed, spinning=spinning, w=w,
+                   slack=slack, aim_m=aim_m, pushing=pushing, clear=clear)
     err_f = se2.wrap_angle(pyaw + err - hd)
     arc = not turn and speed > 0.0 and (not pushing or abs(err_f) > route.CONE)
     g['_steer_spin'], g['_steer_arc'] = turn, arc

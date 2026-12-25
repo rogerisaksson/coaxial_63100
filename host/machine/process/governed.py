@@ -90,15 +90,26 @@ def _slewed(g, ae, asked, dt, rhythm, se2):
             _slew_spin(wz, 0.0 if fast else az, dwz_wind, 2.0 * dwz_wind, dt))
 
 
-def _gait_for(ae, twist, az, still_wz, se2):
+def gait_for(ae, twist, az, still_wz, se2, *, fresh):
     """The gait the governed `twist` asks, `ae` playing and `az` (rad/s) asked: a turn's kept as it unwinds, and begun before
-    its spin is fast enough to tell."""
+    its spin is fast enough to tell; one `fresh`, begun within the last step, kept with no turn asked too: the turn an aim's
+    pursuit asks crosses the border of its gait with the robot's sway, and let go at each crossing its gait was a turn's and
+    a walk's by turns, under 0.1 s each 62 times over 48 errands. A walk's gait is held against no turn asked: held a step,
+    the robot was off its way, 1.5 s later in bed round its corner and once with its toes on its frame."""
     vx, vy, wz = twist
-    turning = abs(az) > still_wz and ae in gaits.TURN_GAITS
-    if turning and wz * az < 0.0:
+    own = 0.0 if ae not in gaits.TURN_GAITS else -1.0 if ae.endswith('right') else 1.0
+    asks = abs(az) > still_wz
+    if own and asks and wz * az < 0.0:
         return ae
-    wz_box = math.copysign(max(abs(wz), still_wz + 1e-4), az) if turning else wz
+    wz_box = math.copysign(max(abs(wz), still_wz + 1e-4), az if asks else own) if own and (asks or fresh) else wz
     return se2.gait_for_twist(vx, vy, wz_box)
+
+
+def _fresh(g, ae, se2):
+    """Whether the robot's gait `ae` was begun within the last step (`g['_gait_since']`, laid as it changes)."""
+    if g.get('_gait_since', (None, 0.0))[0] != ae:
+        g['_gait_since'] = (ae, g['t'])
+    return 0.0 <= g['t'] - g['_gait_since'][1] < 0.5 / se2.WALK_HZ
 
 
 def _gait_heard(g, gym, target):
@@ -123,14 +134,14 @@ def govern_twist(g, gym, dt):
     if rise_ae is not None:
         g['active_entry'] = g.pop('_post_stunt')
     ae, raw_asked = g.get('active_entry'), g.get('asked', (0.0, 0.0, 0.0))
-    asked = cocoon.governed(g, raw_asked)
+    fresh, asked = _fresh(g, ae, se2), cocoon.governed(g, raw_asked)
     if _left_alone(g, ae, asked, rhythm, se2, touch, raw_asked=raw_asked):
         if rise_ae is not None:
             _rise_kept(g, ae, rise_ae, cocoon)
         return
     g['governed'] = twist = _slewed(g, ae, asked, dt, rhythm, se2)
     g['twist'] = touch.against(g, twist)
-    target = _gait_for(ae, twist, asked[2], rhythm.R['still_rad_s'], se2)
+    target = gait_for(ae, twist, asked[2], rhythm.R['still_rad_s'], se2, fresh=fresh)
     if target is not None and target != ae:
         _gait_heard(g, gym, target)
     if rise_ae is not None and g.get('active_entry') not in se2.STUNT_MODES:

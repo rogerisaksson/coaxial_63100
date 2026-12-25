@@ -251,6 +251,22 @@ def lazy(e, at, pyaw: float, err_w: float, *, aim_m: float, pace: float, bend: f
     return True, v_fit, bend + TURN / v_fit * math.copysign(libm.sin(min(abs(err_w), 0.5 * math.pi)), err_w)
 
 
+def _nearer(e, at, pyaw: float, steer_m, going: float):
+    """What `step_walk` tells its steering of the robot's way's own aim, its base lead ahead, where the robot walks onto it
+    within its cone; None where it would turn in place for that one too, or its way has no curve."""
+    from machine.way import route
+    if not len(e['curve']):
+        return None
+    _k, (ax, az), along, _there, pace, bend = route.ahead(e['curve'], e['k'], at)
+    err_w = se2.wrap_angle(libm.arctan2(ax - at[0], az - at[1]) - pyaw)
+    if abs(err_w) > route.CONE:
+        return None
+    aim_m = math.hypot(ax - at[0], az - at[1])
+    bend *= float(bend * err_w >= 0.0)
+    clear, pace, bend = lazy(e, at, pyaw, err_w, aim_m=aim_m, pace=pace, bend=bend, going=going, steer_m=steer_m)
+    return err_w, aim_m, along, clear, pace, bend
+
+
 def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, *, s_par: float, s_perp: float,
               err_yaw: float, stride_m: float, route, steer_m, turn_way_fn):
     """Populate `ctx` for an active `'walk'` or `'door'` pass inside the fuzzy narrowing corridor."""
@@ -287,6 +303,11 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, *, s_par
     going = max(0.0, vx_w * libm.sin(pyaw) + vz_w * libm.cos(pyaw))
     clear, pace, bend = (lazy(e, at, pyaw, err_w, aim_m=aim_m, pace=pace, bend=bend, going=going, steer_m=steer_m)
                          if phase == 'walk' else (False, pace, bend))
+    # it stops and turns in place for no far aim where it can walk on to a nearer one: a far one past a corner and the near one
+    # straight ahead by turns, it began a turn in place and ended it, a tenth of a second each
+    if phase == 'walk' and not clear and abs(err_w) > route.CONE:
+        err_w, aim_m, along, clear, pace, bend = (_nearer(e, at, pyaw, steer_m, going)
+                                                  or (err_w, aim_m, along, clear, pace, bend))
     ctx.update(
         s_perp_stop=s_perp_stop,
         door_flow=door_flow,

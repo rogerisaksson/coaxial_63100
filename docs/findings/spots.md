@@ -300,3 +300,35 @@ starts up to 1.5 cm and 1.7 deg off, where 1 of 36 spread over the lodge falls.
   its gaits: laid anew its walk's reaches differ by up to 0.185 m and its half
   turn's spread to the left is 0.14 m where 0.10. Not laid here: every dock and
   way is staged by it.
+
+## A gait changed in a hurry
+
+48 errands over the lodge, a third each to the bed, a chair and the door: when
+the robot's gait changed, and who said it.
+
+- 141 gaits lasted under 0.1 s, in 31 of the errands; 14 had five changes in
+  half a second; 29 turns in place were told at 0.4 m/s or faster.
+- The steering began a turn in place by its aim off the heading the robot holds
+  and ended it by its aim off the body, up to 0.4 rad apart at a walk: told a
+  turn and an arc by turns with nothing moved between. Begun only where its end
+  is not met already (`steer.turning`): 141 -> 109 and 29 -> 13.
+- A far aim past a corner and the near one straight ahead were chosen by turns,
+  a turn in place told for the one and ended by the other: it turns for a far
+  aim only where it cannot walk onto its way's own (`corridor.step_walk`).
+- The gait was a walk's or a turn's by one border, 0.05 rad/s, and the turn an
+  aim's pursuit asks crosses it with the sway. A turn's gait lasts a step now,
+  with none asked too (`governed.gait_for`).
+- All three: 61 gaits under 0.1 s, 31 of them a walk's between two turns; 3
+  errands with five changes in half a second; 8 turns in place at 0.4 m/s or
+  faster. As soon at the stage start by start (-0.03 s +- 0.09), none fallen of
+  48, as before.
+- Not kept: a sightline held with less room than it is taken with. The aim
+  hopped 50 times for 107 but stayed on far ones: 59 turns in place in the walk
+  for 41, and each errand 0.8 s (+- 0.4) longer.
+- Not kept: a turn's gait held a stride past the last turn asked. 8 gaits under
+  0.1 s, but it goes 0.6 of a walk's pace: later at the stage in 25 of the 30
+  that differ.
+- Not kept: a walk's gait held against a turn till that is owed 0.05 rad. For
+  every turn one of 48 fell, 15 turns in place at speed; for its first step
+  alone 23 gaits under 0.1 s, but off its way: from the 48 starts beside the
+  bed 1.5 s (+- 0.3) later, once with its toes on the bed's frame.
