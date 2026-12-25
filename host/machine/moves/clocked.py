@@ -28,8 +28,10 @@ CLOCKED = {'scoot_floor': ('compile-scoot-and-lowcrawl-suite-soa', 0, 'scoot_flo
                                                                                       'sit'), 'sit')}
 #: The programs a gym's text binds to its phases ({phase: the loop's word}, laid as it is said: `g['programs']`): the
 #: robot's scoot from its rest, sat on its fists till its twist (its law's own rest
-#: crept on elbows bent 45 deg under its fists, their 25 N m, and laid it down 4.6 s on); its way up off the floor.
-BOUND = {'scoot_floor': {'floor_rest': {'joints': 'scoot'}}, 'rise_floor': {'get_up': {'joints': 'floor_exit'}}}
+#: crept on elbows bent 45 deg under its fists, their 25 N m, and laid it down 4.6 s on); its way up off the floor and
+#: down onto it.
+BOUND = {'scoot_floor': {'floor_rest': {'joints': 'scoot'}}, 'rise_floor': {'get_up': {'joints': 'floor_exit'}},
+         'lie_floor': {'tip': {'joints': 'floor_entry'}}}
 #: A bar's turns of the clock.
 BAR = 4
 #: The robot's told manifold for each of the kernel's patches, by the body that bears.

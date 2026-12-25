@@ -351,7 +351,7 @@ def test_the_keys_drive_the_robot_risen_off_a_thing(report):
     from machine.way import leave
     led, key = {'_errand': {'kind': 'leave'}}, (se2.WALK_SPEED, 0.0, 0.0)
     kept = [leave.holds(led, t) for t in (key, (0.0, 0.0, se2.YAW_RATE), None)] + [leave.holds({}, key)]
-    leave.over(led, {'key': key})
+    leave.over(led, None, {'key': key}, None)
     fit = [cocoon.fits(at(edge - 0.3, 'stand'), (0.0, w), chair) for w in (-1.0, 1.0)]
     report.check("a way told through the robot's leave is kept and its cut key at the end; its turn is to where a walk fits",
                  kept == [True, False, False, False] and led['_errand'] is None and led['_cocoon_cut']

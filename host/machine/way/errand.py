@@ -268,7 +268,7 @@ def resting(g):
     (`worker.told_rest`): its dock's while the robot steps onto it and stands there (`place` once the preceding spin's
     brake has ended, and `done`), else None."""
     er = g.get('_errand')
-    on = er is not None and (er['phase'] in ('done', 'away', 'unhook', 'aside')
+    on = er is not None and (er['phase'] in ('done', 'away', 'abreast', 'unhook', 'aside')
                              or (er['phase'] == 'place' and _parts()[6].doing(g) not in ('turn', 'brake')))
     rest = _rest(er) if er and on else None
     if rest is None:

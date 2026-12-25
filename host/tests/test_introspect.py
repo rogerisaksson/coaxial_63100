@@ -108,7 +108,7 @@ def test_the_robots_analyzers_reduce_as_the_probes_do(report):
     w, tap, every, told, snaps = watch.Watch(), introspect.Tap(), {}, [], 0
     worker.apply(s, {'say': 'lie_floor'})
     world = s['g']['world']
-    for _ in range(int(6.0 / worker.DT)):
+    for _ in range(int(10.0 / worker.DT)):
         worker.stepped(s)
         v = np.degrees(np.abs(world.data.qvel[world.vadr]))
         doing = sprung.doing(s['g'])

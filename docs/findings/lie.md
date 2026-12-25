@@ -51,6 +51,9 @@ from above still waits on the same dependency.
 
 ## The robot lies down on the spot
 
+The robot lets itself down by a move since: [floor_entry](floor_entry.md). What
+follows is the text it did it by before; the limp rest at its end is the same.
+
 `lie_floor` is the robot's gym's own text again (motion.lisp): kneel
 (compression 3.2), tip (pitch -2.0 past what statics can hold, the ZMP's polygon
 let go and the support panned off the soles - at -0.9 the robot balanced a

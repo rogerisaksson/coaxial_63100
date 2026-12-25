@@ -17,13 +17,9 @@ its chair again as it rises off it, a shove's parry. Of 110 said so, none fell
 and 107 did as told; the other three, told the floor from bed, lay down on the
 bed behind them.
 
-So the robot turns its back to free floor before it lies down: a shank ahead for
-its knees, 0.95 m behind it (`cocoon.lies`); none free, it is refused by name.
+Before it lies down on the floor the robot stands still, its soles abreast, and
+turns to where the floor it takes is free
+([floor_entry](floor_entry.md)).
 
-The kneel it lies down through never said how stiff its height is held, so it
-was the stand's 2986 N/m or the rest's 8300 by what was told before. On the
-softer the robot's hips rode up as it tipped, 0.47 to 0.71 m, and it hung bent
-back over its soles. Now it is the rest's (`rest_spring`): from eleven ways of
-coming to a stand it lies down from 9 for 7, and sits on the floor from 8 for 6.
-The rest is the squat's own: its trunk 11 deg forward, its ankles meet their
-stop at 50 deg with its centre of mass 3 cm behind its soles' middle.
+Told to stand as it braked, the robot braked for good: the stand its brake leads
+into was let go with the keys' twist, and is kept now.

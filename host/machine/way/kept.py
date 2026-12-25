@@ -3,7 +3,8 @@
     kept.keeps(g, gym, command)                        # whether the robot keeps the say `command`, its errand begun (`rows`)
     kept.rows(nothing)                                 # that errand's phases (`errand.on_rows`): the robot at rest, or up
     kept.fits(g, er, way)                              # whether facing `way` it can begin what it kept (`leave.aimed`)
-    kept.told(g, gym, er, heard, way)                  # its leave over (`leave.over`), facing `way`: what it kept said
+    kept.beyond(g, er, far, room)                      # how far ahead it goes to where it can (`leave.away`)
+    kept.told(g, gym, er, heard)                       # its leave over (`leave.over`): what it kept said
 
 Told to walk as they sit down, a person sits, gets up and goes; told to sit as they get up off the floor, gets up first.
 Told it where it was, the robot stood from its knees, from the bed's edge, lying: of 66 things said midway onto the floor,
@@ -13,10 +14,15 @@ Heard at once stay what the robot goes on from its rest with: a gait and a hop (
 rise, from a seat another thing to go to; and, as it sits down on a chair, its rise and a gait.
 """
 
-from machine import errors
+from machine import errors, libm
 
 #: Said at once wherever the robot is: a shove's parry, a fall let go.
 REFLEXES = frozenset(('parry_shove', 'controlled_fall'))
+#: How far one sole may stand ahead of the other as the robot lies down on the floor, how near abreast it treads them, m,
+#: and how often at most.
+STAGGER_M, ABREAST_M, TREADS = 0.03, 0.015, 2
+#: How closely the floor ahead of the robot is asked for room to lie down on, and how far it goes to it, m.
+AHEAD_M, GOES_M = 0.3, 1.2
 #: What rests the robot where it is: said there, or on its way there, nothing more is asked.
 RESTS = {'sit_chair': 'seated', 'lie_bed': 'bed_rest', 'lie_floor': 'floor_rest'}
 
@@ -85,16 +91,25 @@ def keeps(g, gym, command):
 
 
 def _still(g):
-    """Whether the robot stands still: its rhythm none, its capture point inside its soles, both bearing alike."""
+    """Whether the robot stands still, its soles abreast: its rhythm none, its capture point inside them, both bearing alike."""
     from machine.law import latent
     from machine.way import dock, errand
-    return float(g['st'][latent.NOW][latent.GAIN]) < 1e-6 and errand.settled_on(g) > 0.0 and dock.even(g)
+    return (float(g['st'][latent.NOW][latent.GAIN]) < 1e-6 and errand.settled_on(g) > 0.0 and dock.even(g)
+            and _staggered(g) < STAGGER_M)
+
+
+def _staggered(g):
+    """m one of the robot's soles stands ahead of the other along its way."""
+    from machine.way import leave
+    (lx, _ly, lz), (rx, _ry, rz) = (foot['sole'] for foot in g['s']['feet'])
+    wx, wz = leave.ahead(g)
+    return abs(float((lx - rx) * wx + (lz - rz) * wz))
 
 
 def _to_the_floor(g, gym, command):
-    """Told to lie down on the floor, the robot stands still first (`_poised`), and with a thing in its way steps clear and
-    turns its back to free floor before (`leave`). Knelt as it came round from a turn, 244 N on one sole and 85 on the
-    other, it fell from 4 of 23 starts."""
+    """Told to lie down on the floor, the robot stands still first, its soles abreast (`rows`), and with a thing in its way
+    steps clear and turns its back to free floor before (`leave`). From a walk's stop, one sole 7 cm ahead of the other, it
+    leant 25 deg aside in its squat."""
     from machine.process import worker_heard
     from machine.way import leave
     room = fits(g, {'said': command}, leave.ahead(g))
@@ -130,30 +145,63 @@ def _poised(c, er):
 
 
 def _down(g, gym, er, c, heard_fn, _say_fn):
-    """Stood still, floor free about it: the robot lies down on it."""
-    g['_errand'] = None
+    """Stood still, floor free about it: the robot lies down on it, held to no heading - to the one it had turned onto, 6 deg
+    off its soles', it was turned on them as it stooped and fell."""
+    g['_errand'], g['target_heading'], g['has_heading'] = None, 0.0, 0.0
     heard_fn(g, gym, dict(er['said'], _errand_cmd=True))
 
 
+def _tread(g, gym, er, c, _heard_fn, say_fn):
+    """The robot treads on the spot, its soles coming abreast."""
+    from machine.way import leave
+    er['trod'] = er.get('trod', 0) + 1
+    leave.trodden(g, gym, er, c, 0.0, say_fn)
+
+
+def _abreast(c, er):
+    """Whether the robot's tread has brought its soles abreast, both on the floor."""
+    from machine.moves import leap
+    return _staggered(c.g) < ABREAST_M and float(min(c.g['loads'])) > leap.TOUCH_N
+
+
 def rows(nothing):
-    """The errand's phases (`errand.on_rows`): let come to rest, or up; stood still before it lies down on the floor."""
-    return {'down': (((_eased, 'down', _begun),), nothing), 'poised': (((_poised, 'poised', _down),), nothing)}
+    """The errand's phases (`errand.on_rows`): let come to rest, or up; stood still, its soles abreast, before it lies down on
+    the floor."""
+    from machine.way import leave
+    apart = lambda c, er: _staggered(c.g) >= STAGGER_M and er.get('trod', 0) < TREADS
+    return {'down': (((_eased, 'down', _begun),), nothing),
+            'poised': (((lambda c, er: _poised(c, er) and apart(c, er), 'abreast', _tread), (_poised, 'poised', _down)), nothing),
+            'abreast': (((_abreast, 'poised', leave.stood),), nothing)}
 
 
-def fits(g, er, way):
-    """Whether facing `way` (x, z, a unit) the robot can begin what it was told meanwhile: to lie down on the floor, with room
-    for it (`cocoon.lies`); nothing, its walk's stop ahead (`cocoon.fits`); any other thing from where it stands."""
+def fits(g, er, way, on=(0.0, 0.0), things=None):
+    """Whether facing `way` (x, z, a unit), `on` (x, z, m) off where it stands, the robot can begin what it was told
+    meanwhile: to lie down on the floor, with room for it among `things` (`cocoon.lies`; `cocoon.standing`'s unless told);
+    nothing, its walk's stop ahead (`cocoon.fits`); any other thing from where it stands."""
     from machine.way import cocoon
     if not er.get('said'):
         return cocoon.fits(g, way)
-    return er['said'].get('say') != 'lie_floor' or cocoon.lies(g, way)
+    return er['said'].get('say') != 'lie_floor' or cocoon.lies(g, way, cocoon.standing(g) if things is None else things, on)
 
 
-def told(g, gym, er, heard_fn, way):
-    """The robot's leave of the thing risen from over, facing `way`: what it kept meanwhile (`keeps`) said from where it
-    stands, to lie down on the floor once it stands still; no floor free there, refused."""
+def beyond(g, er, far, room):
+    """m, `far` or more and within `room`, the robot goes on ahead to where it can begin what it was told meanwhile facing one
+    of its leave's headings (`leave.ROUND`); `far` with none."""
+    from machine.way import cocoon, leave
+    if (er.get('said') or {}).get('say') != 'lie_floor':
+        return far
+    (wx, wz), near, things = leave.ahead(g), max(far, 0.0), cocoon.standing(g)
+    turned = [(libm.cos(off) * wx + libm.sin(off) * wz, libm.cos(off) * wz - libm.sin(off) * wx) for off in leave.ROUND]
+    ways = [near + k * AHEAD_M for k in range(1 + max(0, int((min(room, GOES_M) - near) / AHEAD_M)))]
+    return next((m for m in ways if any(fits(g, er, way, (m * wx, m * wz), things) for way in turned)), far)
+
+
+def told(g, gym, er, heard_fn, way=None):
+    """The robot's leave of the thing risen from over: what it kept meanwhile (`keeps`) said from where it stands, to lie
+    down on the floor once it stands still; facing `way` instead of the heading it chose for that and no floor free there,
+    refused."""
     if er.get('said'):
-        errors.require(fits(g, er, way), 'no floor free about the robot to lie down on')
+        errors.require(way is None or fits(g, er, way), 'no floor free about the robot to lie down on')
         if er['said'].get('say') == 'lie_floor':
             g['_errand'] = dict(er, phase='poised')
         else:

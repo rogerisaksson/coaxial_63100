@@ -26,6 +26,9 @@ heard, told_floor, told_rest = _wh.heard, _wh.told_floor, _wh.told_rest
 
 #: A hop's charge, 0 to 1, when a `hop` is said without one (the page says it with; tools/sim/knobs.py `charge`).
 HOP_CHARGE = 0.0
+#: The robot's wear is read no further off the plumb than this (cosine, 60 deg): its bands were measured upright, and of 42
+#: lies risen from the one not stood up from had four drives read wrong as it rolled over and told a share of their torque.
+LEANS_COS = 0.5
 #: A pass of the robot's world, s; its drives' torque, power and watts averaged over AVERAGE_S; a wear
 #: window's passes.
 DT = 1.0 / sprung.RATE_HZ
@@ -296,6 +299,12 @@ def _wear_row(s, g, non_law):
     return w
 
 
+def _leans(g):
+    """Whether the robot's pelvis leans past LEANS_COS off the plumb, as its IMU has it."""
+    _w, x, _y, z = g['sense'][edge.QUAT].tolist()
+    return 1.0 - 2.0 * (x * x + z * z) < LEANS_COS
+
+
 def _step_upright(s, g, world):
     non_law = bool(g['n'] % g['every'])
     if non_law:
@@ -317,7 +326,9 @@ def _step_upright(s, g, world):
         _step_cocoon(s, g)
         _step_caught(s, g)
     sprung.passed(g, DT)
-    if s['worn'].put(_wear_row(s, g, non_law), world.motor):
+    if _leans(g):
+        s['worn'].emptied()                             # lying, or on its hands and knees, its model does not hold
+    elif s['worn'].put(_wear_row(s, g, non_law), world.motor):
         s['worn'].shut(s['passes'])
 
 

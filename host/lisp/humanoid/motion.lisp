@@ -20,29 +20,22 @@
              (stiffness mode_lateral_shift 4594.9) (damping mode_lateral_shift 525)
              (stiffness mode_sagittal_shift 1584.5) (damping mode_sagittal_shift 375)))
 
-;; lie down where the robot stands: crouch to its modes' floor, then the drives soft and the pitch
-;; let go - gravity lays it, the fall window's own quiet (45 N passive); it rests till a rise
+;; lie down on the floor where the robot stands: its law stoops to the crouch rise_floor's stands up from, and from there a
+;; move of its joints (suite/floor_entry.lisp, bound to tip by `machine.moves.clocked`) takes it down, its text's rows
+;; waiting; all of it may bear it on the way (tip). The robot rests limp till a rise
 (defbehavior lie_floor (extends stance_hold rest_spring)
   (phase kneel
-    (duration 2500ms) (blend_duration 1200ms)
-    (latent_targets (mode_axial_compression 3.2) (mode_pitch_attitude 0.20) (mode_arm_swing 0.0)
-                    (mode_arm_reach -1.4))
-    (impedance (stiffness mode_arm_swing 1200) (damping mode_arm_swing 120)
-               (stiffness mode_arm_reach 1200) (damping mode_arm_reach 120)))
+    (duration 1400ms) (blend_duration 1400ms) (shape hermite_s_curve)
+    (latent_targets (mode_axial_compression 2.96) (mode_pitch_attitude 1.71) (mode_sagittal_shift 0.0) (mode_arm_swing 0.0)
+                    (mode_arm_reach 3.28) (mode_arm_fold -0.68))
+    (impedance (stiffness mode_arm_swing 1328000) (damping mode_arm_swing 2656)
+               (stiffness mode_pitch_attitude 1602) (damping mode_pitch_attitude 320.5)))
   (phase tip
-    (duration 2000ms) (blend_duration 1500ms)
-    (latent_targets (mode_axial_compression 4.0) (mode_pitch_attitude -2.0)
-                    (mode_arm_swing 0.0) (mode_arm_reach -3.9))
-    (impedance (stiffness mode_axial_compression 400) (damping mode_axial_compression 150)
-               (stiffness mode_pitch_attitude 150) (damping mode_pitch_attitude 60)
-               (stiffness mode_arm_swing 1200) (damping mode_arm_swing 120)
-               (stiffness mode_arm_reach 1200) (damping mode_arm_reach 120))
-    (task_constraints (maintain_zmp (polygon 0))
-                      (contact_manifolds (plantar 0.0) (ischial 1.0) (trochanter 0.6) (dorsal 1.0)
-                                         (palmar 0.6))))
+    (duration 20ms) (blend_duration 20ms)
+    (task_constraints (contact_manifolds (plantar 1.0) (ischial 0.01) (trochanter 0.01) (dorsal 0.01) (palmar 0.01))))
   (phase floor_rest (use tip)
-    (duration 60s) (blend_duration 800ms)
-    (latent_targets (mode_axial_compression 0.0) (mode_pitch_attitude -2.4))
+    (duration 60s) (blend_duration 100ms)
+    (latent_targets (mode_axial_compression 0.0) (mode_pitch_attitude -2.4) (mode_arm_reach 0.0) (mode_arm_fold 0.0))
     (impedance (stiffness mode_axial_compression 5) (damping mode_axial_compression 120)
                (stiffness mode_pitch_attitude 5) (damping mode_pitch_attitude 60)
                (stiffness mode_sagittal_shift 5) (damping mode_sagittal_shift 60)

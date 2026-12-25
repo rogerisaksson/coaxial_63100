@@ -70,7 +70,9 @@ def _commit_say(g, gym, command, entry):
     if name == 'hop' and 'charge' not in command and g.get('_jump_until', 0.0) <= g['t']:
         g['_hop_charge'] = worker.HOP_CHARGE
     if 'twist' not in command and name != 'hop' and not (g.get('_twist_active') and name in se2.WASD_GAITS):
+        halt = g.get('_halt_at') if name == 'stand' else None
         _clear_twist(g)
+        g['_halt_at'] = halt                            # braking into its stand it goes on: let go, it braked for good
     if 'heading' not in command and name in gaits.TURN_ALL:
         _clear_heading(g)
     if name != 'hop':

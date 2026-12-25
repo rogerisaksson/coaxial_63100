@@ -256,12 +256,12 @@ def test_the_robots_scoot_in_c_as_in_python(report, c):
 
 def test_the_robots_sensed_moves_in_c(report, c):
     """The robot's sensed moves in C (wbc_sensed.c) as in python, pass by pass (`bed-entry`, `bed-exit`, `chair-mount`,
-    `chair-dismount`, `floor-exit`), each joint up to 25 deg off its command."""
+    `chair-dismount`, `floor-exit`, `floor-entry`), each joint up to 25 deg off its command."""
     from machine.moves import sensed as py
     from tools.cores import sensed as ce
     from tools.cores.orders import same
     rng = np.random.default_rng(29)
-    for name in ('bed-entry', 'bed-exit', 'chair-mount', 'chair-dismount', 'floor-exit'):
+    for name in ('bed-entry', 'bed-exit', 'chair-mount', 'chair-dismount', 'floor-exit', 'floor-entry'):
         pm, cm = (m.move(name) for m in (py, ce))
         bad, phases = 0, set()
         for run in range(12):

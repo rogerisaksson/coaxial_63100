@@ -55,8 +55,9 @@ _SPIN_CARRY_DEG, _HOP_LAND_S, _DITCH_SCAN_M = 45.0, 0.35, 3.5
 #: Creep speed floor, m/s; lateral stride sway threshold, m/s; directional spin tie margin, m.
 CREEP_M_S = 2.0 * (rhythm.R['spin_still_m_s'] + rhythm.R['edge_m_s'])
 _SWAY_M_S, _GAP_TIE_M = se2.STRAFE_SPEED, 1e-3
-#: How far behind where it stood the robot's head ends as it lies down on the floor (`lie_floor`), m: 0.79, its half in.
-LAIN_M = 0.95
+#: The floor the robot takes about where it stood as it lies down on it (`lie_floor`): ahead, where its hands reach, behind,
+#: where its head ends, and to each side, where its arms come down, m.
+LAIN_M = 0.63, 1.24, 0.57
 #: Terminal halt clearance and hysteresis, m; comfort and emergency brake multiples.
 HALT_M, HALT_CUT_M = 3.0 * wayfinder.MARGIN, 5.0 * wayfinder.MARGIN
 GOV_BRAKE_X, EMERG_BRAKE_X, _MU_FLOOR = 0.5, 1.0, 0.25
@@ -119,18 +120,35 @@ def out(g, way, things=None):
     return min(need, _room(g, way, things) - se2.STOP_SPREAD_M)
 
 
+def along(g, way):
+    """The room along `way` (x, z, a unit) from where the robot stands (`_room`), m; without things of its own without end."""
+    things = _seen(g) if physics.ROOM or g.get('eyes') else None
+    return _room(g, way, things) if things else math.inf
+
+
 def fits(g, way, things=None):
     """Whether the robot's walk's stop (`_stop` from `se2.WALK_SPEED`) fits the room along `way` (x, z, a unit) from
     where it stands: a key that way is not refused (`refused`)."""
     return _stop(se2.WALK_SPEED) < _room(g, way, things)
 
 
-def lies(g, way):
-    """Whether the robot, its knees going a shank ahead as it squats and its back down behind it (LAIN_M), comes to lie on the
-    floor facing `way` (x, z, a unit): none of its things that stand up off it (`classes.FLUSH`) in its way."""
+def standing(g):
+    """The robot's things that stand up off the floor (`classes.FLUSH`): its floor's mattress does not."""
     things = _seen(g) if physics.ROOM or g.get('eyes') else None
-    high = [thing for thing in things or () if affordance.top(thing) > classes.FLUSH]
-    return not high or (figure.SHANK < _room(g, way, high) and LAIN_M < _room(g, (-way[0], -way[1]), high))
+    return [thing for thing in things or () if affordance.top(thing) > classes.FLUSH]
+
+
+def lies(g, way, things, on=(0.0, 0.0)):
+    """Whether the floor the robot takes as it lies down facing `way` (x, z, a unit) from `on` (x, z, m) off where it stands
+    (LAIN_M) is free of `things` (`standing`): from its middle and twice to each side of it, a body's width each, no thing at
+    hand nor in its way ahead or behind."""
+    if not things:
+        return True
+    boxes, rooms, q, (ahead_m, behind_m, aside_m), (wx, wz) = _boxes(things), g.get('rooms'), furniture.where(g), LAIN_M, way
+    x, z, aside = float(q[0]) + on[0], float(q[2]) + on[1], aside_m - figure.WIDE_HALF
+    ats = [(x + side * wz, z - side * wx) for side in (0.0, -aside, aside, -0.5 * aside, 0.5 * aside)]
+    return all(_clear(things, at) > wayfinder.MARGIN and ahead(boxes, at, way, rooms) > ahead_m + wayfinder.MARGIN
+               and ahead(boxes, at, (-wx, -wz), rooms) > behind_m + wayfinder.MARGIN for at in ats)
 
 
 def _deeper(o, d, half, off, pad=None):

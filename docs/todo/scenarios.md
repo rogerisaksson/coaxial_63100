@@ -107,13 +107,14 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
     crossing's bridge, C2 85 ms handover and Schmitt comparators on the soles;
     each alone, tried, felled a walk, a turn, a leap or a seat. DOD: each on
     the robot's loop at the text's numbers, every suite as green as the base.
-12. **The lie as a floor primitive** ([lie](../findings/lie.md)): told to, the
-    robot lies down in place and rests limp (`se2.LIMP`), folded back over its
-    heels, and rises however it lies ([floor_rise](../findings/floor_rise.md)).
-    Below a pelvis of 0.51 m the compression pattern binds the ankle at -45
-    deg: the heels-up redistribution (the kernel's
-    :metatarsal-equinus-bilateral manifold) or a tibial kneeling bus. DOD: the
-    lie flat, rolled within LIST.
+12. **The law's own crouch below 0.51 m** ([lie](../findings/lie.md)): upright, the
+    compression pattern binds the ankle at -45 deg there; its trunk 48 deg
+    forward the robot's law holds it at 0.42. Down flat onto the floor and up
+    off it the robot goes by moves of its joints
+    ([floor_entry](../findings/floor_entry.md),
+    [floor_rise](../findings/floor_rise.md)). Left: the heels-up redistribution
+    (the kernel's :metatarsal-equinus-bilateral manifold) or a tibial kneeling
+    bus. DOD: a crouch held at 0.30 m by the law, a load lifted from there.
 13. **The robot's posture a 1-jet a manifold** (asked; the kernel's
     `canonical_posture_bundle.lisp`): `postures.poses` lays the legs as what bears
     the robot holds them (`latent.MANIFOLDED`); a hung leg's knee and ankle are

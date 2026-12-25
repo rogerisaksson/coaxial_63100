@@ -131,8 +131,8 @@ def test_the_robots_grip_bounds_its_rhythm(report):
 
 
 def test_told_to_lie_on_the_floor_the_robot_lies_where_it_stands(report):
-    """Said lie_floor on the flat floor: the robot crouches, tips back soft and lies - pelvis under 0.25 m,
-    doing floor_rest, its drives limp (se2.LIMP, clamps zero over the bus) - quiet (joints under 30
+    """Said lie_floor on the flat floor: the robot crouches, lets itself down (floor_entry_kit) and lies - pelvis under
+    0.25 m, doing floor_rest, its drives limp (se2.LIMP, clamps zero over the bus) - quiet (joints under 30
     deg/s, no contact past 300 N after the settle), no fall reset for 14 s (se2.GROUNDED)."""
     import numpy as np
     from machine.world import physics
@@ -150,7 +150,7 @@ def test_told_to_lie_on_the_floor_the_robot_lies_where_it_stands(report):
     m, f6 = g['world'].model, np.zeros(6)
     while g['t'] < t0 + 14.0 and s.get('epoch', 0) == 0:
         worker.stepped(s)
-        if g['t'] - t0 > 8.0:
+        if g['t'] - t0 > 11.0:
             worst_v = max(worst_v, float(np.abs(d.qvel[6:]).max()))
             for i in range(d.ncon):
                 contact_force(m, d, i, f6)
@@ -353,12 +353,12 @@ def test_an_errand_said_lying_on_the_floor_rises_first(report):
     for verb in ('sit_chair', 'lie_bed'):
         worker.apply(s, {'say': verb})
         ran(3.0)
-        seen.append((g['_errand']['said']['say'], sprung.doing(g), int((g['played'] or {}).get('state', [-1])[0])))
+        seen.append((g['_errand']['said']['say'], sprung.doing(g), (g['played'] or {}).get('at')))
     ran(16.0, lambda: g['_errand'] is None or g['_errand']['kind'] != 'leave')
     er, high = g['_errand'] or {}, float(g['world'].data.qpos[1])
     report.check('lying on the floor a twist scoots the robot, an errand has it rise first and begins once it stands',
                  scoots == 'scoot' and [x[:2] for x in seen] == [('sit_chair', 'get_up'), ('lie_bed', 'get_up')]
-                 and seen[1][2] > seen[0][2] and er.get('kind') == 'lie_bed' and high > 0.86
+                 and seen[1][2] == seen[0][2] is not None and er.get('kind') == 'lie_bed' and high > 0.86
                  and s['refused'] is None and s['fallen_at'] is None and s['epoch'] == 0,
                  (scoots, seen, er.get('kind'), er.get('phase'), round(high, 2), s['refused'], s['fallen_at']))
 

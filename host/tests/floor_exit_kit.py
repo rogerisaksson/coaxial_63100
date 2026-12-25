@@ -8,21 +8,23 @@ import math
 from typing import Any
 
 #: How the robot lies as it is told to rise: rolled about its length off its back (deg), its shoulders', elbows', hips' and
-#: knees' angles (left, right, deg) as it comes to rest limp. On its front, its arms down its sides, it presses itself up;
-#: on its right side its left leg swings over; on its back it rolls. 30 lies at random were risen from, 30 of 30.
-LIES = {'on its front, its arms down': (180.0, (-60.0, -24.0), (100.0, 150.0), (-4.0, -3.0), (11.0, 13.0)),
-        'on its side, its knees bent': (-90.0, (10.0, 20.0), (56.0, 5.0), (-12.0, -40.0), (48.0, 75.0)),
-        'on its back, a leg out': (20.0, (62.0, -30.0), (36.0, 15.0), (-20.0, -14.0), (5.0, 55.0))}
-#: Told to rise it stands on its soles within UP_S (7-10 s from most lies, 15 where an arm lies pinned under it), having
-#: stepped STEPPED times at most to catch itself and gone WENT m at most from where its law took it over.
-UP_S, STEPPED, WENT = 17.0, 1, 0.35
+#: knees' angles (left, right, deg) as it is let go limp. On its front, its arms down its sides, it presses itself up; on
+#: its left side it is on its front by itself; on its back it rolls. 42 lies at random were risen from, 42 of 42.
+LIES = {'on its front, its arms down': (180.0, (-46.0, -32.0), (91.0, 32.0), (-9.0, -8.0), (18.0, 16.0)),
+        'on its side, its knees bent': (90.0, (46.0, 59.0), (38.0, 69.0), (-28.0, -56.0), (71.0, 89.0)),
+        'on its back, a leg out': (12.0, (-27.0, 68.0), (44.0, 40.0), (-12.0, -24.0), (65.0, 45.0))}
+#: Told to rise it stands on its soles within UP_S (7-10 s from most lies, 17 where it tries by its other side), having
+#: stepped STEPPED times at most to catch itself (none from any of the 42) and gone WENT m at most from where its law took
+#: it over (under 0.2).
+UP_S, STEPPED, WENT = 18.0, 1, 0.35
 
 
 def _laid(roll, shoulders, elbows, hips, knees):
-    """The robot's session, the robot limp on the floor as told and at rest."""
+    """The robot's session, the robot limp on the floor as told, its other joints as it stands, and at rest."""
     import mujoco
     import numpy as np
-    from machine.process import worker
+    from machine.body import figure
+    from machine.process import sprung, worker
     from machine.world import physics
     prev, (physics.ROOM, physics.SIGHT) = (physics.ROOM, physics.SIGHT), (0.0, 0.0)
     try:
@@ -32,18 +34,25 @@ def _laid(roll, shoulders, elbows, hips, knees):
     g = s['g']
     w, m, d = g['world'], g['world'].model, g['world'].data
     worker.apply(s, {'say': 'lie_floor'})
-    while g['t'] < 7.5:
+    while g['t'] < 12.0 and sprung.doing(g) != 'floor_rest':
         worker.stepped(s)
     about = lambda axis, deg: np.array([math.cos(math.radians(0.5 * deg)),
                                         *(math.sin(math.radians(0.5 * deg)) * np.asarray(axis, float))])
     lay = np.zeros(4)
     mujoco.mju_mulQuat(lay, about((1, 0, 0), -90.0), about((0, 1, 0), roll))
     d.qpos[:7], d.qvel[:] = (0.0, 0.32, 0.0, *lay), 0.0
+    for joint, deg in figure.stand().items():
+        d.qpos[m.joint(joint).qposadr[0]] = math.radians(deg)
     for joint, pair in (('shoulder', shoulders), ('elbow', elbows), ('hip', hips), ('knee', knees)):
         for side, deg in zip(('left_', 'right_'), pair):
             d.qpos[m.joint(side + joint).qposadr[0]] = math.radians(deg)
     mujoco.mj_forward(m, d)
-    while g['t'] < 10.5:
+    own = m.body_rootid[m.geom_bodyid] == m.body('pelvis').rootid[0]
+    while any(c.dist < 0.0 and own[c.geom].sum() == 1 for c in (d.contact[i] for i in range(d.ncon))) and d.qpos[1] < 1.0:
+        d.qpos[1] += 0.02                                       # none of it in the floor: dropped limp from there
+        mujoco.mj_forward(m, d)
+    t0 = g['t']
+    while g['t'] < t0 + 3.0:
         worker.stepped(s)
     return s, w
 

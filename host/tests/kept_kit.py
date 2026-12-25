@@ -4,7 +4,8 @@
 #: given to end so. Told it on the spot, it fell or stayed as it was in each.
 SAID = (('chair_behind', None, 'sit_chair', 1.0, 'walk', 16.0, 'stands'),
         ('flat', None, 'lie_floor', 1.5, 'stand', 24.0, 'stands'),
-        ('bed_behind', 'lie_bed', None, 0.0, 'stand', 24.0, 'stands'))
+        ('bed_behind', 'lie_bed', None, 0.0, 'stand', 24.0, 'stands'),
+        ('bed_behind', 'lie_bed', 'rise_bed', 8.0, 'lie_floor', 40.0, 'lies'))
 
 
 def _told(scene, before, first, after, then, given):
@@ -25,7 +26,8 @@ def _told(scene, before, first, after, then, given):
 
     def ended():
         doing, high = sprung.doing(g), float(g['world'].data.qpos[1])
-        return g.get('played') is None and g.get('_errand') is None and doing in ('rest', 'stand', 'walk') and high > 0.86
+        return g.get('played') is None and g.get('_errand') is None and (
+            doing == 'floor_rest' and high < 0.3 if then == 'lie_floor' else doing in ('rest', 'stand', 'walk') and high > 0.86)
 
     worker.apply(s, {'scenario': scene})
     ran(0.6)
@@ -46,8 +48,8 @@ def _told(scene, before, first, after, then, given):
 
 
 def test_what_is_said_midway_is_done_once_the_robot_can(report):
-    """Told a walk as it sits down, and a stand as it kneels down to lie and as it lies in bed, the robot ends each move first
-    and then does as told."""
+    """Told a walk as it sits down, a stand as it kneels down to lie and as it lies in bed, and the floor as it gets out of
+    bed, the robot ends each move first and then does as told, its back turned to free floor before it lies down on it."""
     for scene, before, first, after, then, given, ends in SAID:
         took, at, high = _told(scene, before, first, after, then, given)
         report.check('told %s in the %s, the robot %s as told, no fall' % (then, at, ends), took is not None,

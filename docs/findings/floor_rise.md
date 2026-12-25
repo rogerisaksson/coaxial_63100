@@ -75,13 +75,18 @@ its front, its sides and between, its limbs at random.
 - One foot's edge bore 223 N on the other shank then. The rows of a limb that
   touches another are left out (`campaign.self_hit`), but a box was tested as a
   rod as thin as its thinnest side: 6 cm for a foot 9 wide. A box is tested
-  whole now (`momentum.robot_capsules`), and no lie raises an alarm.
+  whole now, filled with capsules side by side (`momentum.robot_capsules`).
+- Still one lie of 42 was not risen from, and Linux's bits lost another: four
+  drives trimmed in each. The wear is read upright alone now, its pelvis no more
+  than 60 deg off the plumb (`worker.LEANS_COS`), as its bands were measured: 42
+  of 42 stand, no drive trimmed and no step taken.
 
 ## Checks
 
 - 30 of 30 lies stand, 7.3-14.6 s after the say, none with a step to catch
   itself; 28 of 30 before the wear was put right. Off the floor's mattress and
-  from its seat too.
+  from its seat too. Of 42 more, drawn anew and dropped limp from just over the
+  floor, 42 stand, 7.1-17.1 s.
 - Told to sit on a chair as it lies on the floor, the robot rises, looks for the
   chair, walks there and sits, 35 s after the say; told to walk, it rises and
   walks.

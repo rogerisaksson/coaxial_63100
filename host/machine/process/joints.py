@@ -93,11 +93,13 @@ STROKES = {'bed_pull': ('plant', 'set')}
 #: `machine.moves.scoot`, in C: `tools.cores.scoot`); `bed_entry`, into a bed over its end to its middle as where the
 #: robot lies tells it, `bed_exit`, out of it onto the edge ahead of its feet as the robot's law sits it,
 #: `chair_mount`, up onto a seat too high for its feet on the robot's arms, `chair_dismount`, down off it onto them,
-#: and `floor_exit`, up off the floor however it lies to a crouch its law stands up from - each the `defmove` of its
+#: `floor_exit`, up off the floor however it lies to a crouch its law stands up from, and `floor_entry`, down onto the
+#: floor from there - each the `defmove` of its
 #: name, a move whose phases end by what the robot senses (`machine.moves.sensed`, in C: `tools.cores.sensed`). A
 #: move's `SENSED` names what a pass gives it beyond the robot's pose (`_fill_senses`).
 MOVES = {'scoot': 'tools.cores.scoot', 'bed_entry': 'tools.cores.sensed', 'bed_exit': 'tools.cores.sensed',
-         'chair_mount': 'tools.cores.sensed', 'chair_dismount': 'tools.cores.sensed', 'floor_exit': 'tools.cores.sensed'}
+         'chair_mount': 'tools.cores.sensed', 'chair_dismount': 'tools.cores.sensed', 'floor_exit': 'tools.cores.sensed',
+         'floor_entry': 'tools.cores.sensed'}
 #: The senses `bodily` tells at once: the robot's soles', fists' and each foot's share of its weight, its pitch.
 BODILY = ('soles', 'hands', 'left_foot', 'right_foot', 'pitch')
 #: The servo table's stiffness and damping a joint, N m/rad and N m s/rad.

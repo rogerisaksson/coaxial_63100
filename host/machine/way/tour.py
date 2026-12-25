@@ -28,8 +28,8 @@ STEPS = [
         (0.0, 'scene', 'flat'), (0.5, 'say', 'sit_chair'), (8.5, 'say', 'rise_chair')]),
     ('Lie on the bed and rise', 15.0, [
         (0.0, 'scene', 'flat'), (0.5, 'say', 'lie_bed'), (9.5, 'say', 'rise_bed')]),
-    ('Lie on the mattress and rise', 14.0, [
-        (0.0, 'scene', 'mattress'), (0.5, 'say', 'lie_floor'), (8.0, 'say', 'rise_floor')]),
+    ('Lie on the mattress and rise', 22.0, [
+        (0.0, 'scene', 'mattress'), (0.5, 'say', 'lie_floor'), (11.0, 'say', 'rise_floor')]),
     ('Out through the door', 10.0, [(0.0, 'scene', 'flat'), (0.5, 'say', 'exit_door')]),
     ('Over the rug', 9.0, [(0.0, 'scene', 'rug'), (0.5, 'twist', WALK), (5.5, 'twist', STOP)]),
     ('Over the sill', 9.0, [(0.0, 'scene', 'sill'), (0.5, 'twist', WALK), (5.5, 'twist', STOP)]),
