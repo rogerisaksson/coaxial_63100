@@ -211,7 +211,7 @@ def test_a_sharded_suite_builds_and_splits_soundly(report):
 
 
 def test_the_last_green_commit_is_the_reference(report):
-    """`ci.whole`: the newest commit green in every workflow's list, the lists newest first; `ci.behind`: how
+    """`ci.whole`: the newest commit green in every workflow's list; `ci.behind`: how
     many commits HEAD is past it, None for one not here; `ci.said`: a line a name - its commit, that distance
     and its subject -, 'none green' where none ended green; `ci.main` on another word: usage, 2."""
     import subprocess
@@ -222,8 +222,8 @@ def test_the_last_green_commit_is_the_reference(report):
                  ci.whole(host, firmware) == ('b', '2', 2) and ci.whole(host, [('z', '0', 0)]) is None
                  and ci.whole(host) == host[0] and ci.whole([], firmware) is None, ci.whole(host, firmware))
     head = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True, cwd=ci.ROOT).stdout.strip()
-    report.check('HEAD is 0 behind itself, its parent 1; a commit not here None',
-                 ci.behind(head) == 0 and ci.behind(head + '~1') == 1 and ci.behind('0' * 40) is None, ci.behind(head))
+    report.check('HEAD is 0 behind itself, its parent 1, a merge more; a commit not here None', ci.behind(head) == 0
+                 and (ci.behind(head + '~1') == 1) == (ci.behind(head + '^2') is None) and ci.behind('0' * 40) is None, head)
     lines = ci.said({'host': (head, '', 1), 'gate': None})
     report.check("a line a name: the commit, how far HEAD is past it, its subject; 'none green' where none",
                  len(lines) == 2 and head[:8] in lines[0] and '0 commits behind HEAD' in lines[0]

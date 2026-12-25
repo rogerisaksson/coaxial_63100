@@ -174,7 +174,7 @@ def _check_numpy(report):
         with open(os.path.join(HOST, path[5:]), encoding='utf-8') as f:
             texts[path] = f.read()
     hot = read(texts)
-    known = {'machine.law.motion.control': True, 'machine.way.cocoon._clear': True, 'machine.world.referee.fallen': True,
+    known = {'machine.law.motion._pose_weights': True, 'machine.way.cocoon._clear': True, 'machine.world.referee.fallen': True,
              'machine.law.latent.step': False, 'machine.senses.grip.felt': False, 'machine.stack.wbc.sense': False}
     report.check("the law's own pass reads as the loop's, its compiled parts as C's",
                  {name: name in hot for name in known} == known and len(hot) > 100, [n for n in known if n in hot])
