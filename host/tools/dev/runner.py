@@ -65,6 +65,8 @@ MAX_SHARDS = 32
 Captured = collections.namedtuple('Captured', 'args returncode stdout stderr')
 #: A crash's or a timeout's tail said, characters: a stuck page's stacks, the last header.
 CRASH_TAIL = 6000
+#: The lines a process says past its tally, told of one that ended red with every check passed.
+AT_EXIT = 12
 
 
 def run_captured(argv, timeout, cwd=None):
@@ -97,6 +99,19 @@ def _tallied(lines):
     return None
 
 
+def _ended(tally, code, failing, lines):
+    """(tally, failing lines) of a suite whose `lines` told its tally: one whose checks all passed and whose process ended
+    red with `code`, at its exit, has that as a failed check, told with what it said past its tally - an access
+    violation's stack. Red with no word of it, a gate's run read "Failed: 0" over 114 suites and named none."""
+    if not code or tally[1]:
+        return tally, failing
+    at = max(i for i, line in enumerate(lines) if TALLY_RE.match(line.strip()))
+    said = [ANSI_RE.sub('', line).strip() for line in lines[at + 1:] if line.strip()]
+    return ((tally[0], 1) + tally[2:],
+            ['every check passed, its process ended with exit code %s' % (code if abs(code) < 256 else hex(code))]
+            + ['at its exit: ' + line for line in said[:AT_EXIT]])
+
+
 def parse(out, code, elapsed, timeout):
     """(tally, code, failing, elapsed, crash-or-None, groups-line-or-None) out of a suite's
     output; `code` None is out of time, its last header and tail said with it."""
@@ -115,6 +130,7 @@ def parse(out, code, elapsed, timeout):
         # import error - in the test its last header names.
         return (None, code, failing, elapsed,
                 '\n'.join(filter(None, [header, (out or '').strip()[-CRASH_TAIL:]])), groups)
+    tally, failing = _ended(tally, code, failing, lines)
     return tally, code, failing, elapsed, None, groups
 
 

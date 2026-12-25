@@ -13,5 +13,6 @@ if [ -n "$seed" ]; then
   again="$(printf '\nAgain: `%s -f seed=%s`; a suite of it alone: `%s -f probe=SUITE -f runner=%s -f python=%s`.' \
     "$gate" "$seed" "$probe" "$runner" "$python")"
 fi
-gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
-  -f body="$(printf 'CI %s failed.%s Log tail:\n\n~~~\n' "$what" "$again"; cat tail.log; printf '\n~~~\n')" || true
+# from a file: a Windows runner's command line holds 32 767 characters, and a red there told nothing at all
+{ printf 'CI %s failed.%s Log tail:\n\n~~~\n' "$what" "$again"; cat tail.log; printf '\n~~~\n'; } > body.md
+gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -F body=@body.md || true

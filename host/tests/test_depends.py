@@ -19,7 +19,7 @@ from depends_measured_kit import test_function_measures
 from depends_misra_kit import test_misra_rows
 from depends_names_kit import test_a_file_outside_the_tree_is_named_whole
 from depends_typed_kit import test_typed_rows
-from depends_warned_kit import test_dependencies_stay_quiet
+from depends_warned_kit import test_a_red_end_says_so, test_dependencies_stay_quiet
 from depends_audit_kit import (test_core_audit_leaks_deadlocks_and_regressor,
                                test_round2_audit_c11_bounds_comm_and_cleanup,
                                test_round3_audit_c11_ipc_caches_and_nan)
@@ -351,7 +351,7 @@ ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_
           test_an_it_the_terminal_shows_stops_the_commit, test_a_string_declared_twice_stops_the_commit,
           test_the_ledger_holds_the_machines_commit,
           test_misra_rows, test_typed_rows, test_hooks_rules, test_function_measures,
-          test_a_file_outside_the_tree_is_named_whole, test_dependencies_stay_quiet)
+          test_a_file_outside_the_tree_is_named_whole, test_a_red_end_says_so, test_dependencies_stay_quiet)
 
 
 def main(argv=None):

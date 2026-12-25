@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from tools import HOST, REPO
-from tools.dev import environment, focus, linux, warned
+from tools.dev import environment, focus, linux, runner, warned
 
 #: A green suite's output with what must not count: a C build's own word, a check's text, its arithmetic, a tally.
 CLEAN = ('  PASS  the build says nothing                 0 warnings\n'
@@ -21,6 +21,9 @@ LOUD = ('C:\\site-packages\\numpy\\core.py:41: DeprecationWarning: `row_stack` i
         'OpenBLAS warning: precompiled NUM_THREADS exceeded, adding auxiliary array for thread metadata.\n'
         '/lib/multiprocessing/resource_tracker.py:279: UserWarning: resource_tracker: There appear to be 12 leaked '
         'semaphore objects to clean up at shutdown\n')
+#: What a job says whose checks all passed and whose process then broke as it ended.
+BROKEN = ('  PASS  the last of its checks\n12 passed, 0 failed\n\nWindows fatal exception: access violation\n'
+          'Current thread 0x1a (most recent call first):\n')
 #: A process that warns from a module of ours, from CadQuery's grammar as pyparsing does, then imports the glue first.
 SAYS = ('import warnings\n'
         'warnings.warn_explicit("gone in 3.0", DeprecationWarning, "ours.py", 3, module="machine.ours")\n'
@@ -78,3 +81,16 @@ def test_dependencies_stay_quiet(report):
     report.check("each of the gate's downloads is let its action's own note",
                  gate.count('actions/download-artifact@') == gate.count('NODE_OPTIONS: --disable-warning=DEP0005'),
                  (gate.count('actions/download-artifact@'), gate.count('NODE_OPTIONS: --disable-warning=DEP0005')))
+
+
+def test_a_red_end_says_so(report):
+    """A suite whose checks all passed and whose process ended red is one failed check of its relay, its exit code told and
+    what it said past its tally; one that ended well, or failed a check, is as it was."""
+    tally, code, failing, _took, crash, _groups = runner.parse(BROKEN, 0xC0000005, 1.0, 300.0)
+    report.check('a process broken at its exit is a failed check, its code told',
+                 tally[:3] == (12, 1, 0) and code == 0xC0000005 and crash is None and '0xc0000005' in failing[0], failing[:1])
+    report.check('what it said as it broke told with it', any('access violation' in line for line in failing[1:]), len(failing))
+    whole = runner.parse(BROKEN, 0, 1.0, 300.0)
+    report.check('one that ended well is green', whole[0][:3] == (12, 0, 0) and whole[1] == 0 and whole[2] == [], whole[0])
+    told = runner.parse('  FAIL  one of them\n11 passed, 1 failed\n', 1, 1.0, 300.0)
+    report.check('one that failed a check says that check alone', told[0][:3] == (11, 1, 0) and told[2] == ['one of them'], told[2])
