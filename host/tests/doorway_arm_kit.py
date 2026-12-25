@@ -117,6 +117,38 @@ def test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on(report):
                  'phases %s, z %.2f, fallen %s' % (seen, z, s['fallen_at']))
 
 
+def test_a_shut_door_is_met_square_on_and_down_its_middle(report):
+    """Out by a shut door: the leaf ahead turns the robot's trunk no way, where posts 0.8 of the chest apart do; and 4 to
+    16 cm off the opening's middle, either way, the robot aims onto the middle line its stopping distance ahead as far as
+    the sill, and straight out past it."""
+    import numpy as np
+    from machine.law import se2, stride
+    from machine.way import corridor, route, steer, wayfinder
+
+    def turned(*boxes):
+        centre, half = (np.array([b[k] for b in boxes], float) for k in (0, 1))
+        return wayfinder.ahead({'centre': centre, 'half': half, 'R': np.repeat(np.eye(3)[None], len(boxes), 0)},
+                               (0.0, 0.0), 0.0, 1.0, 0.0, 0.0)
+    on, across = wayfinder.AHEAD_S, wayfinder.NOMINAL
+    side, fits = 0.4 * across + 0.1, wayfinder.sliced(0.8 * across, across, wayfinder.DEPTH)
+    shut = turned(((0.0, 1.0, on), (0.44, 1.0, 0.02)))
+    narrow = turned(((-side, 1.0, on), (0.1, 1.0, 0.1)), ((side, 1.0, on), (0.1, 1.0, 0.1)))
+    report.check('a shut leaf ahead turns the trunk %.0f deg, posts 0.8 of the chest apart %.0f'
+                 % (math.degrees(shut), math.degrees(narrow)), shut == 0.0 and math.isclose(narrow, fits), math.degrees(fits))
+    z, out, worst = 3.5, 1.2, 0.0
+    e = {'x_dock': 0.0, 'z_dock': z, 'nx': 0.0, 'nz': -1.0, 'tx': -1.0, 'tz': 0.0, 'hdd': 0.0, 'd_stage': out, 'd_most': out,
+         'lat_tol': 0.17, 'through': True, 'way': [(0.0, z + out)], 'curve': (), 'held': (), 'slot': -1}
+    for left in (1.2, 0.8, 0.4, 0.1, 0.0, -0.2):
+        for off in (-0.16, -0.08, -0.04, 0.04, 0.08, 0.16):
+            ctx = {}
+            corridor.step_walk({'est': {'vel': (0.0, 0.0, 0.0)}}, e, ctx, 'door', off, z - left, 0.0, s_par=left, s_perp=-off,
+                               err_yaw=0.0, stride_m=stride.STRIDE_M, route=route, steer_m=steer, turn_way_fn=None)
+            onto = math.atan2(-off, max(se2.STOP_M, left + stride.STRIDE_M)) if left > 0.0 else 0.0
+            worst = max(worst, abs(ctx['err_w'] - onto))
+    report.check('4 to 16 cm off the middle, from 1.2 m before the sill, the aim is on the middle line, past it straight out',
+                 worst < 1e-9, '%.1e rad off' % worst)
+
+
 def test_doorway_arm_yields_and_the_robot_walks_on(report):
     """Walking through the room's doorway (`DOOR_X = (0.3, 1.2)` at `z = 3.5 m`) from the robot's initial lay
     near either jamb so its hand or forearm strikes the door frame, its arm yields backward and the robot is past the

@@ -54,3 +54,31 @@ world (`machine.way.caught`; test_errands).
   m, 3 cm off the post, its shoulder rolled in 10 deg by then: the wayfinder's
   slice for a narrow gap (`wayfinder.gauged`), the leaf the robot is about to
   push open among what it gauges.
+- The twist was the gauge's: the point it reads 0.6 s ahead of the robot lies
+  inside the shut leaf as the robot comes to 0.59 m before the sill, a gap of 0,
+  and the trunk was told 43 deg at the median of 36 exits, the waist 12 to 18
+  round with the leaf still shut. A hand brought forward by the twist passes the
+  sill 36 cm out from the pelvis (95th percentile), untwisted 29, the posts' faces
+  40 from the opening's middle; a twist to the right sent the robot 3.7 cm to the
+  left of the heading.
+- With no twist where the robot's way runs into a thing (`wayfinder.ahead`), an
+  arm is on a post in none of the 36 where 10, the farther hand 3.3 cm further in
+  at the median, the time the same. A gap beside a thing turns the trunk as
+  before: the door locked ajar at 0.8 of the robot's shoulders is passed 3 of 3.
+- With the robot's aim on the middle line 1.04 m ahead up to the sill, straight
+  out past it, where within 8 cm of the line the aim was the run's end 1.2 m on:
+  2.0 cm off at the median where 3.4, under 3 cm in 23 of 36 where 15, nearer in
+  26 of 36 than with the twist alone cured; 17.3 at most where 13.6, from a start
+  that comes to the last leg with speed aside.
+- The robot's way follows the heading told 0.4 s late and over 0.4 s more (72
+  legs, 1.4 cm rms), the last leg 2.5 s: aimed 0.46-0.52 m ahead, as on a curve,
+  14 of 18 went over to the line's other side, 5.2 cm off at the median. The leg
+  begins from a stand 9 cm off at the median and 16 at the 90th percentile, as a
+  stop within 17 cm counts as on the line: begun 1.1 m out or more, 18 of 25 came
+  under 3 cm, nearer 5 of 11.
+- Stood onto the line first, to half a sole as at a chair (`dock.LANDS`), the
+  robot crossed under 3 cm off in 32 of 35, 4.6 at most, 1.2 s later at the
+  median; one of the 36 fell, 4.6 m from the door, the walk told to turn and to
+  brake by turns, and a hair off that start none of 7. Walked on out of the tread
+  with no stand between, the robot drifted up to 20 cm aside, an arm on a post in
+  5 of 18.

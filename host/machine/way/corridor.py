@@ -157,13 +157,11 @@ def _on_leg(e, at, v, stop, dist_stop: float, phase: str, *, s_par: float, s_per
                                      if final_leg else (stop, 0.0, False))
     on_door_track = (door_ready and abs(s_perp_stop) <= e['lat_tol'] + _TRACK_STOP_PAD_M and abs(err_yaw) <= _TRACK_YAW_RAD)
     walk_pace = _leg_pace(gap, s_par, stride_m, door_push or on_door_track, len(way) > 1, brake)
-    door_off = door_push and s_par > -0.5 * stride_m and abs(s_perp) > 0.5 * e['lat_tol']
-    p = min(s_par - se2.STOP_M, -stride_m)
-    aim = (e['x_dock'] + p * e['nx'], e['z_dock'] + p * e['nz']) if door_off else (f_aim if final_leg else stop)
-    in_door = door_push and not door_off
-    way_hd = e['hdd'] if in_door else libm.arctan2(aim[0] - gx, aim[1] - gz)
-    aim = (gx + libm.sin(way_hd), gz + libm.cos(way_hd)) if in_door and s_par <= 0.0 else aim
-    return aim, way_hd, walk_pace, 0.0, gap, closing, dist_stop, False, corridor_m
+    # to a door's sill the robot aims down the opening's middle line, its stopping distance ahead; past the sill straight out
+    p, out = min(s_par - se2.STOP_M, -stride_m), s_perp * float(s_par <= 0.0)
+    aim = ((e['x_dock'] + p * e['nx'] + out * e['tx'], e['z_dock'] + p * e['nz'] + out * e['tz']) if door_push
+           else f_aim if final_leg else stop)
+    return aim, libm.arctan2(aim[0] - gx, aim[1] - gz), walk_pace, 0.0, gap, closing, dist_stop, False, corridor_m
 
 
 def _bowed(g, e, ctx, bend: float, gap: float, *, at, along: float, phase: str, err_yaw: float, final_leg: bool,
