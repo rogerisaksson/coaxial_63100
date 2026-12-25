@@ -168,6 +168,18 @@ def _check_containers_share_their_engine(report):
                  'where an engine of 6 holds 5', held == [7.5, 2.5, 0.0, 1.0], held)
 
 
+def _check_a_suites_own_jobs_ask_for_themselves(report):
+    """`bookings.tally` asked from within a booked job: what that job may still take is not held from its own jobs."""
+    from tools.dev import bookings, focus
+    with tempfile.TemporaryDirectory() as folder:
+        bookings.booked(os.path.join(folder, '%d-1' % os.getpid()), 500.0, os.getpid())
+        seen, own = bookings.tally(folder), bookings.tally(folder, within=True)
+        ended = [code for _job, _out, code, _took in focus.relay(
+            [focus.Job('its own job', [sys.executable, '-c', 'pass'], 0.1, 60.0, 'its own job')], batons=1, ledger=folder)]
+    report.check('a job of 500 GB owes the machine what it does not hold, and its own relay nothing: its job is let in',
+                 seen[1] > 400.0 and seen[2] == 1 and own[1:3] == (0.0, 0) and ended == [0], (seen[1:3], own[1:3], ended))
+
+
 def _check_the_width_is_what_is_busy(report):
     """`tools.dev.load`: the processes counted up to the cores, the threads measured busy past them."""
     from tools.dev import load
@@ -298,6 +310,7 @@ def test_the_ledger_holds_the_machines_commit(report):
     _check_an_ended_process_lives_no_more(report)
     _check_jobs_peak_apart(report)
     _check_containers_share_their_engine(report)
+    _check_a_suites_own_jobs_ask_for_themselves(report)
     _check_the_width_is_what_is_busy(report)
     _check_the_settings_turn(report)
     _check_a_run_is_weighed(report)

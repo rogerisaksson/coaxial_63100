@@ -332,7 +332,7 @@ def _owed(snap, growths, whole, boxes, ledger):
     return whole + (_boxed(snap, boxes, ledger) if boxes else 0.0) + owed_gb(growths, tuned.value(tuned.YOUNG_KEY, tuned.YOUNG_S, ledger))
 
 
-def tally(ledger=LEDGER, weights=None):
+def tally(ledger=LEDGER, weights=None, *, within=False):
     """(what is taken of the width - every relay's live job processes and the cores booked: a container's, an
     emulator's, a job's sent along, each counted once; on a desk, past its cores, the threads measured busy
     (`load.taken`), on a runner past a place a job (`load.shared`) -; the commit every relay's running jobs may still
@@ -341,9 +341,12 @@ def tally(ledger=LEDGER, weights=None):
     its owner's does; the containers' together less what the engine's machine holds, cache it gives them as they ask
     (counted whole, nine held 22.5 GB back while that machine held 17 already); one
     whose relay is gone, dropped. `weights`, where given, takes each job's (process, GB held) by its booking: what
-    this ask read, for the relay that weighs its jobs (`weighed`)."""
+    this ask read, for the relay that weighs its jobs (`weighed`). Asked from `within` a job - a suite's own relay, its
+    process the job's or one it started -, that job is owed nothing and is none of those that run: what it may still take
+    is what is asked for here. Counted, a suite of 1.5 GB kept 1.3 of it from its own first job, on a machine with
+    nothing else on it, for good."""
     snap = census.Snapshot()
-    growths, whole, boxes, young, running, pids, cores, own = [], 0.0, 0.0, 0, 0, [], 0, []
+    growths, whole, boxes, young, running, pids, cores, own, outer = [], 0.0, 0.0, 0, 0, [], 0, [], 0
     for path, boxed, job, age in _live(ledger, time.time()):
         held = _held(snap, boxed, job)
         if weights is not None:
@@ -354,7 +357,9 @@ def tally(ledger=LEDGER, weights=None):
         elif held is None:
             whole += job['gb']
         else:
-            growths.append((max(0.0, job['gb'] - held), age))
+            inside = within and job['pid'] is not None and os.getpid() in snap.tree([job['pid']])
+            outer += inside
+            growths.append((max(0.0, job['gb'] - held) * (not inside), age))
         rooted = [job['pid']] * (job['pid'] is not None)
         if job.get('cores'):
             cores += int(job['cores'])
@@ -366,7 +371,7 @@ def tally(ledger=LEDGER, weights=None):
     if ledger == LEDGER:
         count = (load.shared(count, running + cores, young, _LOAD.busy()) if background.runner() else
                  load.taken(count, young, _LOAD.busy(), background.cores()))
-    return count, _owed(snap, growths, whole, boxes, ledger), running, cores
+    return count, _owed(snap, growths, whole, boxes, ledger), running - outer, cores
 
 
 def nested(ledger=LEDGER):

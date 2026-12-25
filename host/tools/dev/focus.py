@@ -281,7 +281,7 @@ class _Weighed:
     def tallied(self):
         """`tally` of the ledger, this relay's jobs weighed off the same read of the machine."""
         read = {}
-        told = tally(self.ledger, read)
+        told = tally(self.ledger, read, within=True)
         weighed(self.watched, None, weights=read)
         self.read_at = time.monotonic()
         return told

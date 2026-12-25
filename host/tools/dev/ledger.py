@@ -53,7 +53,7 @@ class reserved:
         while True:
             with Locked():
                 width = background.widths()[-1] if self.width is None else self.width
-                used, owed, *_rest = tally(self.ledger)
+                used, owed, *_rest = tally(self.ledger, within=True)
                 free = effective_free_gb() if self.free is None else self.free
                 room = None if free is None else free - owed - (reserve_gb() if self.free is None else RESERVE_GB)
                 if (used + self.cores + queued(self.ledger, ticket, since) <= width
