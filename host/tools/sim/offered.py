@@ -164,9 +164,9 @@ def _risen(s, said):
 
 
 def rose(s, st, said=None):
-    """(whether, what) of the robot's rise from the bed as test_errands judges it after the lie: 0.8 s on, F's
-    first offer the bed's rise, said; within RISE_S its doing stands, and 0.5 s on its soles bear more than
-    RISE_N, it is sure past RISE_SURE and has not fallen."""
+    """(whether it stood, whether F's first offer was the bed's rise, what) of the robot's rise from the bed as test_errands
+    judges it after the lie: 0.8 s on, the rise offered and said; within RISE_S its doing stands, and 0.5 s on its soles
+    bear more than RISE_N, it is sure past RISE_SURE and has not fallen."""
     from machine.process import worker
     from terminal.views import gym
     for _ in range(int(round(REST_S / worker.DT))):
@@ -177,25 +177,26 @@ def rose(s, st, said=None):
     stood = _risen(s, said or (lambda _doing, _t: None))
     g = s['g']
     loads, sure = float(sum(g['loads'])), float(g.get('surety', 1.0))
-    ok = (prompt == '[F1] rise bed' and on.startswith('bed ') and stood is not None and stood <= RISE_S
-          and loads > RISE_N and sure > RISE_SURE and s['fallen_at'] is None)
-    return ok, 'rise prompt=%r stood=%s loads=%.0f N sure=%.2f pelvis y=%.2f' % (
+    ok = (stood is not None and stood <= RISE_S and loads > RISE_N and sure > RISE_SURE and s['fallen_at'] is None)
+    return ok, prompt == '[F1] rise bed' and on.startswith('bed '), 'rise prompt=%r stood=%s loads=%.0f N sure=%.2f pelvis y=%.2f' % (
         prompt, None if stood is None else round(stood, 2), loads, sure, float(g['world'].data.qpos[1]))
 
 
 def judged(label, hd0, walk_s, rise=False, each=None, eyes=None):
-    """{label, heading, walk, met, t, detail, phases [[doing, t]]} of one run on this process's tree; `rise` the
-    bed's rise after its lie too (`rose`), `eyes` the robot's sight (`walked_up`)."""
+    """{label, heading, walk, lay, asked, met, t, detail, phases [[doing, t]]} of one run on this process's tree: whether its
+    errand came to its goal, whether F then offered the rise, whether all asked of it was met; `rise` the bed's rise after
+    its lie too (`rose`), `eyes` the robot's sight (`walked_up`)."""
     from terminal.views import scanner
     case = next(c for c in OFFERED if c[0] == label)
     phases = []
     s, st, shown, prompt, _asked, prop = walked_up(label, hd0, walk_s, case[3], case[4], scanner.VisionScanner(),
                                                    lambda d, t: phases.append([d, round(t, 2)]), each=each, eyes=eyes)
-    met, detail = bool(reached(label, case[4], s, shown, prop)), described(label, s, prompt, prop)
-    if rise and label == 'bed' and met:
-        met, more = rose(s, st, lambda d, t: phases.append([d, round(t, 2)]))
-        detail += '; ' + more
-    return {'label': label, 'heading': hd0, 'walk': walk_s, 'met': met,
+    lay, detail = bool(reached(label, case[4], s, shown, prop)), described(label, s, prompt, prop)
+    met, asked = lay, False
+    if rise and label == 'bed' and lay:
+        stood, asked, more = rose(s, st, lambda d, t: phases.append([d, round(t, 2)]))
+        met, detail = stood and asked, detail + '; ' + more
+    return {'label': label, 'heading': hd0, 'walk': walk_s, 'lay': lay, 'asked': asked, 'met': met,
             't': round(float(s['g']['t']), 2), 'detail': detail, 'phases': phases}
 
 
@@ -266,6 +267,18 @@ def rows(t0, t1):
             nxt[0] - g['t'],
             float(g.get('surety', 1.0))))
     return each
+
+
+def ensemble(label, rise=False, eyes=None, batons=None):
+    """[`judged`'s of the robot's errand to `label` from each start of SPREAD about the test's own], each a process of its
+    own on the relay; one that gave no answer not met, its last words its detail."""
+    from tools.dev import focus
+    jobs, got = _work(argparse.Namespace(labels=[label], against=None, rise=rise, eyes=eyes)), {}
+    for job, text, _code, _seconds in focus.relay(jobs, **({} if batons is None else {'batons': batons})):
+        line = next((ln[8:] for ln in (text or '').splitlines() if ln.startswith('OFFERED ')), None)
+        got[job.name] = json.loads(line) if line else {'lay': False, 'asked': False, 'met': False, 'phases': [],
+                                                       'detail': 'no run: ' + (text or 'out of time')[-200:].replace('\n', ' | ')}
+    return [got.get(job.name, {'lay': False, 'asked': False, 'met': False, 'phases': [], 'detail': 'no run'}) for job in jobs]
 
 
 def _work(args):

@@ -290,11 +290,12 @@ starts up to 1.5 cm and 1.7 deg off, where 1 of 36 spread over the lodge falls.
   Two sit-ups alike to the third second, the hands bearing 0.21 of the robot in
   the one and 0.09 in the other a second on, part there: the one is past
   upright at 7 s and falls over its knees, the other stands. One such rise a
-  platform is what `test_errands` judges: on arm64 the start judged there stood
-  on main and falls here. Set beside main by `offered.py --against` the figures
-  were this tree's twice, the probe having opened its own tree's machine as it
-  loaded; a test holds the five probes that take another tree to that tree's
-  own code.
+  platform was what `test_errands` judged, red by that platform's draw: on
+  arm64 the start judged there stood on main and fell here. Judged of nine
+  since, lain down on from all and stood up from six at the least. Set beside
+  main by `offered.py --against` the figures were this tree's twice, the probe
+  having opened its own tree's machine as it loaded; a test holds the five
+  probes that take another tree to that tree's own code.
 - Left: what `body/footprint_rows.py` holds of the robot's reach is older than
   its gaits: laid anew its walk's reaches differ by up to 0.185 m and its half
   turn's spread to the left is 0.14 m where 0.10. Not laid here: every dock and
