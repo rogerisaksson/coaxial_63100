@@ -219,8 +219,8 @@ def told(seed=SEED):
 
 def main():
     """Each form's orders on this processor, a line each (`told`): python -X utf8 -m tools.cores.orders."""
-    import platform
-    print('numpy %s on %s' % (np.__version__, platform.machine()))
+    from tools.dev import arithmetic
+    print('numpy %s on %s' % (np.__version__, arithmetic.machine()))
     for name, fits in told():
         print('%-22s %s' % (name, ' '.join(fits) or 'none of ORDERS'))
     return 0

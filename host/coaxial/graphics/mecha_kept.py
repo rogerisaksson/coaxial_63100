@@ -8,7 +8,7 @@ import contextlib
 import functools
 import json
 import os
-import platform
+import socket
 import sys
 import threading
 import time
@@ -195,7 +195,7 @@ def _nobodys(marker):
             pid, _at, host = f.read().partition('@')
     except OSError:
         return False
-    here = host == platform.node() and pid.isdigit()
+    here = host == socket.gethostname() and pid.isdigit()
     if here and int(pid) == os.getpid():
         with ACTIVE_LOCK:
             if marker not in ACTIVE_MARKERS:
@@ -208,7 +208,7 @@ def _nobodys(marker):
 def _claimed(marker):
     """Elect one builder across threads and processes; waiters return False once `whole_at()` exists."""
     os.makedirs(head_coax.CACHE_DIR, exist_ok=True)
-    stamp = '%d@%s' % (os.getpid(), platform.node())
+    stamp = '%d@%s' % (os.getpid(), socket.gethostname())
     while True:
         if os.path.isfile(whole_at()):
             return False

@@ -193,7 +193,9 @@ def test_asked_more_than_the_packs_give_the_link_sags_and_comes_back(report):
     from machine.body import dclink, figure
     n = len(figure.JOINTS)
     vadr, still, fast = np.arange(n), np.zeros(n), np.full(n, 13.0)
-    for how, step in (('its python', dclink.step), ('its C', dclink.compiled())):
+    in_c = dclink.compiled()
+    in_c.wait(dclink.laid(), still, still, vadr, 0.001)     # else numpy's till it is built, and the process ends in its build
+    for how, step in (('its python', dclink.step), ('its C', in_c)):
         link, least = dclink.laid(), dclink.REST_V
         for k in range(1060):
             step(link, link['amps'] * link['kt'] * float(k < 60), fast if k < 60 else still, vadr, 0.001)

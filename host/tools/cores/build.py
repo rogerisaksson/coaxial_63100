@@ -4,8 +4,8 @@ import functools
 import glob
 import hashlib
 import os
-import platform
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -425,12 +425,16 @@ def _stamped(marker):
     return pid, host, written
 
 
+#: This host as a marker names it (`claimed`), off its sockets: `platform` asks Windows' WMI for it (layout_wmi_kit).
+HOST = socket.gethostname()
+
+
 def _nobodys(marker, pid, host, written):
     """Whether the process `pid` at `host` that wrote `marker` then builds no longer: this one, none of its threads
     building; another host's, none, or one ended - its writer, not its pid: a killed builder's pid given again to a
     later process held its waiters. One that says nothing yet is its maker's for UNWRITTEN_S."""
     from tools.dev.census import alive_since
-    here = host == platform.node() and pid.isdigit()
+    here = host == HOST and pid.isdigit()
     if here and int(pid) == os.getpid():
         with ACTIVE_LOCK:
             if marker not in ACTIVE_MARKERS:
@@ -447,7 +451,7 @@ def claimed(lib):
     like the last container's, and waited on the marker that one's death left as if its own -,
     so another host's marker, or one naming no process, is nobody's and goes."""
     os.makedirs(OUT, exist_ok=True)
-    marker, stamp = lib + '.building', '%d@%s' % (os.getpid(), platform.node())
+    marker, stamp = lib + '.building', '%d@%s' % (os.getpid(), HOST)
     while True:
         if not _entered(marker):
             if laid(lib):
