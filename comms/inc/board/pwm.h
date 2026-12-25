@@ -77,7 +77,8 @@ const char *Board_PwmSetLease(uint32_t ms);
 void Board_PwmRenew(void);
 
 /** main()'s pass at `now`, HAL ticks: a renewal stamped; a lease past its ms with neither committed rows nor
-    a counted hold playing drops the session (Board_PwmSessionDrop) and leaves it lapsed. */
+    a counted hold playing drops the session (Board_PwmSessionDrop) and leaves it lapsed; none runs of a stage not
+    armed. */
 void Board_PwmLeasePoll(uint32_t now);
 
 /** Clear the break latch. Does NOT re-arm - the caller must ask again. */

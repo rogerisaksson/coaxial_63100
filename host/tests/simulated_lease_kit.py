@@ -1,4 +1,4 @@
-"""The stand-in's lease on its board's own seconds, for test_simulated."""
+"""The stand-in's lease on its board's own seconds, and its stage once off, for test_simulated."""
 import time
 
 from machine.rig.modes import SIMULATED
@@ -28,3 +28,17 @@ def test_the_lease_counts_its_boards_own_seconds(report):
                  kept['pwm_enabled'] and not kept['lapsed'] and not out['pwm_enabled'] and out['lapsed'],
                  '%.1f s of the wall: MOE %s, lapsed %s; as long told: MOE %s, lapsed %s' % (
                      LEASES * LEASE_S, kept['pwm_enabled'], kept['lapsed'], out['pwm_enabled'], out['lapsed']))
+
+
+def test_nothing_is_left_of_a_stage_once_it_is_off(report):
+    """The native board's own checks (`stage_rest_kit`) of the stand-in, on a board told its seconds."""
+    from coaxial import Coaxial63100
+    from coaxial.comm.hostclock import Told
+    from stage_rest_kit import TESTS
+    rig = Coaxial63100(execution_mode=SIMULATED).open()
+    rig.board.host_clock = Told(rig.board.drive.paced)
+    try:
+        for test in TESTS:
+            test(report, rig)
+    finally:
+        rig.close()

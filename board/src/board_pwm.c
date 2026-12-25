@@ -170,7 +170,12 @@ bool Board_PwmEnable(void)
   /* A latched break outranks any request. */
   if (Board_PwmReady() && (((TIM1->SR & TIM_SR_BIF) == 0U) || Board_PwmBreakBypassed()))
   {
-    /* Arm at zero, always. */
+    /* Arm at zero, always. A break clears MOE alone: what the stage it dropped was writing - a dither, an alternate, a
+       counted hold - goes before it is armed again, or the next update puts the old duty on the gates unasked. */
+    if (!Board_PwmIsEnabled())
+    {
+      Board_PwmDisable();
+    }
     const uint32_t masked = Board_IrqHold();
     TIM1->CCR1 = 0U;
     TIM1->CCR2 = 0U;
@@ -230,7 +235,14 @@ void Board_PwmLeasePoll(uint32_t now)
 {
   const uint32_t lease = (board_pwm_s.lease_ms != 0U) ? board_pwm_s.lease_ms : BOARD_PWM_LEASE_MS;
 
-  if (board_pwm_s.renewed)
+  if (!Board_PwmIsEnabled())
+  {
+    /* A lease is an armed stage's: let go or dropped by its break, none runs on to lapse - and to put back the break
+       its host has bypassed since. */
+    board_pwm_s.renewed = false;
+    board_pwm_s.leased = false;
+  }
+  else if (board_pwm_s.renewed)
   {
     board_pwm_s.renewed = false;
     board_pwm_s.leased = true;

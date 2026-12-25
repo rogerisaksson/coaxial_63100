@@ -27,6 +27,7 @@ from coaxial.simulated import sto
 from coaxial.simulated.sto import PILOT_VOLTS
 from native_faults_kit import TESTS as FAULTS
 from native_guards_kit import TESTS as GUARDS
+from stage_rest_kit import TESTS as AT_REST
 from native_page_kit import (test_a_named_port_is_asked_alone, test_a_page_drawing_leaves_the_board_its_time,
                              test_a_port_that_answers_nothing_is_no_board, test_the_board_is_told_green)
 from timed_kit import typical
@@ -453,7 +454,7 @@ def sto_seen(board):
 RIG = (test_it_stands_as_an_emulated_board, test_the_clock_keeps_the_wall,
        test_the_demo_motor_turns_in_real_time, test_the_parts_answer,
        test_the_current_is_the_worlds, test_the_drive_lets_the_rotor_go,
-       test_the_sto_chain_follows_the_pilot, *FAULTS, *GUARDS,
+       test_the_sto_chain_follows_the_pilot, *FAULTS, *GUARDS, *AT_REST,
        test_an_alternate_counts_its_periods, test_a_page_drawing_leaves_the_board_its_time,
        test_the_board_is_told_green, test_a_port_that_answers_nothing_is_no_board, test_a_named_port_is_asked_alone,
        test_the_thermometers_read_the_world)

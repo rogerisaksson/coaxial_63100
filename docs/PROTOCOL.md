@@ -128,7 +128,9 @@ Op 11's lease is 5 s until stated, 1 ms up to the host deadman's 10 s. A motion
 write taken renews it - ops 1, 2, 8, 10; drive ops 1, 2, 4; ctrl ops 3, 5; a
 joint's setpoint banks and TURN block -, and committed rows or a counted hold
 playing keep it; a read or the broker's keepalive never does. Past it the
-session drops as a silent host's does, MOE and the bypass with it. Op 12 is a
+session drops as a silent host's does, MOE and the bypass with it. A lease is an
+armed stage's: switched off or dropped by its break, none runs on to lapse. Armed
+again after a break the stage stands at zero duty, whatever it drove. Op 12 is a
 test build's alone (`CMD_TEST_OPS`, Debug): a Release image refuses it.
 
 An armed stage keeps its guards: op 6 takes its break away from none, the front

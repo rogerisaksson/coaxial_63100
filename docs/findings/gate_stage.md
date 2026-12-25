@@ -12,6 +12,16 @@ board's other findings: [FINDINGS](../FINDINGS.md).
   triple: 607 -> 589 rpm on the drag's 589, 0 A. The model summed omega in
   float, 2.6 ulp a sub-step at the flywheel's drag, 4.2 % more off a coast;
   compensated.
+- Armed again after a break, the stage drove what it drove before it: a
+  fraction of 30, 20 and 10 % (713, 475 and 238 ticks) and an alternate came
+  back with nothing asked, by op 1 and by the host's own arming alike, and a
+  counted hold counted on. The break clears MOE in hardware, and no code took
+  the pattern the update interrupt writes. Arming lets the stage go whole
+  first (`Board_PwmEnable`): zero from each of four ways of driving, on the
+  board's own C (native) and the stand-in (`stage_rest_kit`).
+- A lease ran on past the stage it was for: 5 s after the host switched that off
+  the lease lapsed, put back the break the host had bypassed since, and told a
+  lapse no stage had. An armed stage's alone now (`Board_PwmLeasePoll`).
 - 30 ns dead time truncated to 29.5 ns (7 DTG) tripped the supply's OCP.
   Rounding is up: 8 counts = 33.7 ns.
 - Two gate stages 15 C hotter than the third: gate pins at CubeMX LOW speed;

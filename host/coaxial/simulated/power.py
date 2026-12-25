@@ -262,6 +262,8 @@ class SimulatedGateDrivers(GateControl):
             raise RigError('the board refused to enable the gate drivers - check '
                            'fault, and whether the STO chain has released '
                            '(simulated)')
+        if not self.enabled:
+            self.off()                  # what a break left of the stage it dropped goes: armed at zero, always
         self.enabled = True
         # Armed, a lease begins: the last one's lapse forgotten.
         self._lapsed = False
@@ -270,7 +272,7 @@ class SimulatedGateDrivers(GateControl):
 
     def off(self):
         self.enabled = False
-        self.compares = (0, 0, 0)
+        self.compares, self._hold_until = (0, 0, 0), None
         return True
 
     def _duty(self, ticks, periods):
@@ -356,6 +358,8 @@ class SimulatedGateDrivers(GateControl):
         seconds are the board's own (`clock_of`), counted anew where the board is told them another way since: on the
         wall's, a page told its seconds on a loaded host held a setpoint 4.2 s for 5.2 of the wall's, and its stage
         dropped under its load."""
+        if not self.enabled:
+            self._renewed = None        # a lease is an armed stage's: off, none runs on to lapse
         if self._renewed is None:
             return
         clock, since = self._renewed

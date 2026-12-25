@@ -42,7 +42,8 @@ typedef struct
   /* Periods left of a counted hold, 0 when free-running. */
   volatile uint32_t countdown;
 
-  /** Set by Board_PwmEnable, cleared by Board_PwmDisable and by a break. */
+  /** Set by Board_PwmEnable, cleared by Board_PwmDisable. A break clears MOE alone: whether the stage is armed is
+      Board_PwmIsEnabled's to say. */
   volatile bool armed;
 
   /** TIM1's ARR once it is clocked and counting: CubeMX's init sets both and
@@ -65,8 +66,8 @@ typedef struct
   volatile bool to_direct;
 
   /** The lease (gate op 11), main()'s alone: its stated ms, 0 the default's; the tick motion last renewed
-      it at; a renewal the next pass stamps; whether one runs; whether one ran out, sticky until stated or
-      armed again. */
+      it at; a renewal the next pass stamps; whether one runs, an armed stage's alone; whether one ran out, sticky
+      until stated or armed again. */
   uint32_t lease_ms;
   uint32_t leased_at;
   bool renewed;

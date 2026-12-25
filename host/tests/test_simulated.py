@@ -23,7 +23,7 @@ from simulated_gates_kit import (
     test_closing_leaves_another_session_armed, test_dead_time, test_gate_driver_arming, test_gate_snapshot,
     test_sto_probe, test_the_lease_holds_the_stage_to_motion, test_views, test_virtual_rotor,
 )
-from simulated_lease_kit import test_the_lease_counts_its_boards_own_seconds
+from simulated_lease_kit import test_nothing_is_left_of_a_stage_once_it_is_off, test_the_lease_counts_its_boards_own_seconds
 from simulated_thermal_kit import (
     test_a_ceiling_pulled_in_under_a_node_closes_the_clamp,
     test_thermal_identification,
@@ -385,7 +385,7 @@ def main(argv=None):
                         test_a_ceiling_pulled_in_under_a_node_closes_the_clamp,
                         test_sto_probe, test_the_lease_holds_the_stage_to_motion,
                         test_a_held_main_drops_the_stage, test_a_page_holding_its_duty_keeps_its_stage,
-                        test_the_lease_counts_its_boards_own_seconds,
+                        test_the_lease_counts_its_boards_own_seconds, test_nothing_is_left_of_a_stage_once_it_is_off,
                         test_an_armed_stage_keeps_its_guards),
                        sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
