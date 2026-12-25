@@ -74,23 +74,25 @@ def laid(dice):
 
 def told(x, w, noise):
     """The gyro's reading of the body's rates `w` less what the errors `x` have learnt of it."""
-    return w + x[B] + _rows(w) @ x[S] + noise
+    from machine import blas
+    return w + x[B] + blas.mm(_rows(w), x[S]) + noise
 
 
 def stepped(x, p, r, w, f, drift, turned, dt):
     """The errors `x` and their covariance `p` `dt` s on, in place: the craft at `r` turning at `w` under the specific
     force `f`, the pass's noise on its speed `drift` and on its attitude `turned`."""
     import numpy as np
-    gyro = r @ (x[B] + _rows(w) @ x[S])
-    x[V] += (-_skew(f) @ x[TH]) * dt + drift
+    from machine import blas
+    gyro = blas.mm(r, x[B] + blas.mm(_rows(w), x[S]))
+    x[V] += blas.mm(-_skew(f), x[TH]) * dt + drift
     x[TH] += gyro * dt + turned
     phi = np.zeros((N, N)) + np.eye(N)
     phi[V, TH] = -_skew(f) * dt
     phi[TH, B] = r * dt
-    phi[TH, S] = r @ _rows(w) * dt
+    phi[TH, S] = blas.mm(r, _rows(w)) * dt
     q = np.zeros(N)
     q[V], q[TH] = ACC * ACC * dt, GYRO * GYRO * dt
-    p[:] = phi @ p @ phi.T + np.diag(q)
+    p[:] = blas.mm(blas.mm(phi, p), phi.T) + np.diag(q)
 
 
 @functools.cache
@@ -119,10 +121,11 @@ def carried(nav, turn, w, f, dice, dt):
 def _drawn_in(nav, h, y, sigma):
     """A fix through `h` (3, N) reading `y` (the estimate less the fix) at `sigma`: its correction off the errors."""
     import numpy as np
+    from machine import blas
     p = nav['p']
-    k = p @ h.T @ np.linalg.inv(h @ p @ h.T + sigma * sigma * np.eye(3))
-    nav['x'] -= k @ y
-    p[:] = (np.eye(N) - k @ h) @ p
+    k = blas.mm(blas.mm(p, h.T), blas.inv(blas.mm(blas.mm(h, p), h.T) + sigma * sigma * np.eye(3)))
+    nav['x'] -= blas.mm(k, y)
+    p[:] = blas.mm(np.eye(N) - blas.mm(k, h), p)
 
 
 def fixed(nav, dv, sigma):
@@ -145,18 +148,20 @@ def headed(nav, dice):
     """The magnetometer's heading (the BNO085's rotation vector): the attitude's error about up drawn in, the
     reading's spread on it and its flight's offset (a state of the filter's own: learnt as the craft moves)."""
     import numpy as np
+    from machine import blas
     h = np.zeros((1, N))
     h[0, TH.start + 1], h[0, M.start] = 1.0, -1.0
     p = nav['p']
     y = nav['x'][TH.start + 1] - nav['x'][M.start] - dice.gauss(0.0, MAG[1])
-    k = p @ h.T / float((h @ p @ h.T)[0, 0] + MAG[1] * MAG[1])
+    k = blas.mm(p, h.T) / float(blas.mm(blas.mm(h, p), h.T)[0, 0] + MAG[1] * MAG[1])
     nav['x'] -= (k * y).ravel()
-    p[:] = (np.eye(N) - k @ h) @ p
+    p[:] = blas.mm(np.eye(N) - blas.mm(k, h), p)
 
 
 def learnt(nav):
     """(offset off rad/s, S off - its largest share -, offset's spread, S's spread) as the filter holds them."""
     import numpy as np
+    from machine import blas
     x, p = nav['x'], np.diag(nav['p'])
-    return (float(np.linalg.norm(x[B])), float(np.max(np.abs(x[S]))), float(np.sqrt(np.max(p[B]))),
+    return (float(blas.norm(x[B])), float(np.max(np.abs(x[S]))), float(np.sqrt(np.max(p[B]))),
             float(np.sqrt(np.max(p[S]))))

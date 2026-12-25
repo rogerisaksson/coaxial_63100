@@ -26,15 +26,18 @@ LIMIT_S = {'quad': 120.0, 'helicopter': 115.0, 'ornithopter': 115.0, 'aerobat': 
 PASSES_HZ = 120.0
 
 
-def stepped(sky, core, law, row, pull_max, air=None):
+def stepped(sky, core, law, row, pull_max, air=None, *, eyes=None):
     """A step of the helicopter's or the ornithopter's flight as its page flies it (`terminal.views.helicopter.
     flight.flown`), its boards aside: `row` planned once for STEP_S s, then the law and the sky a pass of TICK_S
-    each on that plan, the air blown between; each pass's (the state its law read, its answer), once flown."""
-    from machine.aircraft import weather
-    along = core.plan(law, row, sky.state(), STEP_S, pull_max)
+    each on that plan, the air blown between; each pass's (the plant state, its answer), once flown, reading
+    `eyes` where given."""
+    from machine.aircraft import senses, weather
+    told0 = senses.told(eyes, sky.state(False)) if eyes else sky.state()
+    along = core.plan(law, row, told0, STEP_S, pull_max)
     for _ in range(round(STEP_S / TICK_S)):
         state = sky.state()
-        ans = core.step(law, row, state, TICK_S, pull_max, None, along)
+        told = senses.told(eyes, state, TICK_S) if eyes else state
+        ans = core.step(law, row, told, TICK_S, pull_max, None, along)
         if air is not None:
             weather.blown(air, TICK_S)
         sky.step(ans.speeds + ans.controls, TICK_S, air)

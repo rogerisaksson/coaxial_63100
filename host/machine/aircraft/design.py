@@ -147,6 +147,9 @@ AERO_CLE_GAIN = 0.12
 AERO_TAILWHEEL_X_SHARE = 0.45
 ROLL_DEFAULT_HZ = 0.7
 
+#: Least advection speed for Dryden frozen-turbulence eddy turnover, m/s (`aircraft.compile_parts._weather`).
+WEATHER_EDDY_V_MIN = 1.0
+
 #: Runtime tables merged into `aircraft.compile.part(...)` for MPC, wing-borne, aerobat, SO(3), and senses.
 #: `turn_adapt`: how readily a rotor's share of its thrust is learnt (`aero_learn.c`), the inverse
 #: square of the least change of a rotor's turn, of its hover's, followed: 100 follows a tenth. 1000

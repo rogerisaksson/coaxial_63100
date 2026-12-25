@@ -47,6 +47,11 @@ def tail_air_share(d_tail, v_tail=0.0, dt=0.0):
     return ease((d_tail - max(0.0, v_tail) * dt - AB_CFG['tail_guard_lo_m']) / AB_CFG['tail_guard_span_m'])
 
 
+def free_air_share(d_tail, v_tail=0.0, dt=0.0):
+    """Smooth `[0, 1]` horizontal ESO clearance share: `0` on the asphalt, `1` clear past `tail_guard_lo_m`."""
+    return ease((d_tail - max(0.0, v_tail) * dt) / AB_CFG['tail_guard_lo_m'])
+
+
 def nose_held(spin):
     """The share of a pass's wind the observer takes, `[0, 1]`: all with the nose held, less the faster the nose
     itself turns - `spin`'s part across it, rad/s - beside the wind observer's own bandwidth. Flared from its
@@ -99,19 +104,28 @@ def rested(core, vel, spin, dt):
     core.wind = [w * max(0.0, 1.0 - WO_PULL * dt) for w in core.wind]
 
 
-def held_back(core, pre, vel, spin, tail_air, held, dt):
-    """`core`'s step from `pre` - its wind, push and turn before it - taken by the share `held` of it the nose
-    allows, and by `tail_air` of what is left near the asphalt, where the tail's grip is no air's."""
+def held_back(core, pre, p_eso, vel, spin, tail_air, *, free_air, held, dt):
+    """`core`'s step from `pre` - the wind, push and turn before the pass - taken by `held` as the nose
+    allows, by `free_air` along the floor once clear of the asphalt, and by `tail_air` up and into the wind."""
     w_pre, p_pre, t_pre = pre
-    for a in (0, 1, 2):
-        core.wind[a] = w_pre[a] + held * (core.wind[a] - w_pre[a])
-        core.push_hat[a] = p_pre[a] + held * (core.push_hat[a] - p_pre[a])
+    wind_h = (w_pre[0] + held * (core.wind[0] - w_pre[0]),
+              w_pre[1] + held * (core.wind[1] - w_pre[1]),
+              w_pre[2] + held * (core.wind[2] - w_pre[2]))
+    peso_h = (p_pre[0] + held * (p_eso[0] - p_pre[0]),
+              p_pre[1] + held * (p_eso[1] - p_pre[1]),
+              p_pre[2] + held * (p_eso[2] - p_pre[2]))
+    push_h = (p_pre[0] + held * (core.push_hat[0] - p_pre[0]),
+              p_pre[1] + held * (core.push_hat[1] - p_pre[1]),
+              p_pre[2] + held * (core.push_hat[2] - p_pre[2]))
     bleed = max(0.0, 1.0 - (1.0 - tail_air) * AB_CFG['tail_push_bleed'] * dt)
+    for a in (0, 2):
+        core.vel_hat[a] = vel[a] + free_air * (core.vel_hat[a] - vel[a])
+        core.push_hat[a] = (p_pre[a] + free_air * (peso_h[a] - p_pre[a])) - tail_air * (peso_h[a] - push_h[a])
+    core.vel_hat[1] = vel[1] + tail_air * (core.vel_hat[1] - vel[1])
+    core.push_hat[1] = p_pre[1] + tail_air * (push_h[1] - p_pre[1])
     for a in (0, 1, 2):
-        core.vel_hat[a] = vel[a] + tail_air * (core.vel_hat[a] - vel[a])
         core.spin_hat[a] = spin[a] + tail_air * (core.spin_hat[a] - spin[a])
-        core.wind[a] = w_pre[a] + tail_air * (core.wind[a] - w_pre[a])
-        core.push_hat[a] = p_pre[a] + tail_air * (core.push_hat[a] - p_pre[a])
+        core.wind[a] = w_pre[a] + tail_air * (wind_h[a] - w_pre[a])
         core.turn_hat[a] = t_pre[a] + tail_air * (core.turn_hat[a] - t_pre[a])
     pos_p = float(core.push_hat[1] > 0.0)
     core.push_hat[1] *= pos_p * bleed + (1.0 - pos_p)
@@ -158,6 +172,7 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
             + core.push_hat[a] - alpha * u[a]
         core.vel_hat[a] += dt * (acc + 2.0 * WO_PULL * off)
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
+    p_eso = tuple(core.push_hat)
     sm = (0.5 * (core.spin_hat[0] + spin[0]), 0.5 * (core.spin_hat[1] + spin[1]), 0.5 * (core.spin_hat[2] + spin[2]))
     own = WING.moments(u, turn, (0.0, 0.0, 0.0, sm[0], sm[1], sm[2]))
     # what the surfaces turn the aerobat by, each axis's share of it as learnt (`kit.learnt`)
@@ -175,8 +190,9 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
                        span=(t0[0], t1[0], t2[0]), wing=WING.jacobian(u, turn), obs_p=_AER_OBS, fin_k=fin_k,
                        fin_gain=_FIN_GAIN, fin_reg=_FIN_REG)
     d_tail, v_tail, _d_wing = tail_kinematics(h, turn, vel, spin)
-    tail_air, held = tail_air_share(min(d_tail, gear_clear(h, turn)), v_tail, dt), nose_held(spin)
-    held_back(core, pre, vel, spin, tail_air, held, dt)
+    clr = min(d_tail, gear_clear(h, turn))
+    held_back(core, pre, p_eso, vel, spin, tail_air_share(clr, v_tail, dt),
+              free_air=free_air_share(clr, v_tail, dt), held=nose_held(spin), dt=dt)
 
 
 def spin_share(row, airborne, wingborne):

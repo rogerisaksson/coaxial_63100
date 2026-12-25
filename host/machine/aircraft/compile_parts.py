@@ -108,7 +108,7 @@ def _aerobat(ar, w, mujoco, *, skim_m, path_pole):
             'lined_rad_s': math.radians(ar['alpha_run_deg']), 'lined_m_s': float(ar['nose_m_s']),
             'authority': round(math.sqrt(0.5), 1),
             'gust_slow_s': float(w['kinds']['gusty'][4]),
-            'gust_rms_s': round(2.0 * float(w['eddy_s']), 1),
+            'gust_rms_s': round(float(w['eddy_m']) / (2.0 * float(w['kinds']['gusty'][0])), 1),
             'gust_floor': round(_d.AEROBAT_GUST_FLOOR_X * float(w['kinds']['constant'][5]), 2),
             'path_pole': path_pole,
             'push_s': round(_d.AEROBAT_PUSH_CYCLES / (_d.AEROBAT_PUSH_RATE_S / step_s), 1), **_d.AERO_LAW}
@@ -165,7 +165,8 @@ def _weather(w, discs):
             'kind_s': float(w['kind_s']), 'ease_s': float(w['ease_s']), 'turn_deg': float(w['turn_deg']),
             'gust_s': tuple(float(x) for x in w['gust_s']),
             'gust_share': tuple(float(x) for x in w['gust_share']), 'gust_deg': float(w['gust_deg']),
-            'eddy_s': float(w['eddy_s']), 'eddy_disc_s': float(w['eddy_disc_s']),
+            'eddy_m': float(w['eddy_m']), 'eddy_disc_m': float(w['eddy_disc_m']),
+            'eddy_v_min': _d.WEATHER_EDDY_V_MIN,
             'eddy_disc': float(w['eddy_disc']), 'eddy_up': float(w['eddy_up']),
             'ref_m': float(w['ref_m']), 'shear': float(w['shear']), 'shear_m': float(w['shear_m']),
             'shear_most': float(w['shear_most']), 'rise_m': float(w['rise_m']), 'discs': discs}

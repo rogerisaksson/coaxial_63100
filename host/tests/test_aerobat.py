@@ -126,23 +126,23 @@ def test_aerobat_routine(report):
 
 def test_aerobat_airfield_laps(report):
     """The aerobat laps its airfield course in gusty wind and lands along the runway."""
-    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, weather
+    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, senses, weather
     dt, tick, foot = 0.02, 0.002, aerobat.SKID_M + aerobat.FOOT_M
     rc, rs = math.cos(airfield.RUNWAY_RAD), math.sin(airfield.RUNWAY_RAD)
     sky, core, law = aerobat.Sky(airfield.solids()), aerobat.Core(), aerokin.fresh()
-    route, air = aerobatics.routine(airfield.CARD), weather.air(7, 'gusty')
+    route, air, eyes = aerobatics.routine(airfield.CARD), weather.air(7, 'gusty'), senses.eyes(7)
     top = aerobat.PULL_MAX
     stages, misses, crossed, touches = [], [], 0, []
     sides: list[bool | None] = [None] * len(airfield.GATES)
     for k in range(int(130.0 / dt)):
-        st = sky.state()
+        st = senses.told(eyes, sky.state(False))
         route['seen'] = dict(aerokin.seen(law, st, dt, aerobat.COURSE_SPHERE, top), spent=False)
         stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
         if not stages or stages[-1] != stage:
             stages.append(stage)
         along = core.plan(law, row, st, dt, aerobat.COURSE_SPHERE)
         for _ in range(10):
-            ans = core.step(law, row, sky.state(), tick, aerobat.COURSE_SPHERE, None, along)
+            ans = core.step(law, row, senses.told(eyes, sky.state(False), tick), tick, aerobat.COURSE_SPHERE, None, along)
             weather.blown(air, tick)
             sky.step(ans.speeds + ans.controls, tick, air)
         st = sky.state()

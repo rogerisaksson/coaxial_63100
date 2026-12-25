@@ -274,7 +274,8 @@ def test_its_air(report):
     size = weather.AIR['turbulent'][5]
     report.check('a turbulent one\'s eddies their size along the floor, %.1f of it up' % weather.EDDY_UP,
                  0.6 * size <= rough[0] <= 1.4 * size
-                 and 0.6 * weather.EDDY_UP * size <= rough[1] <= 1.4 * weather.EDDY_UP * size,
+                 and 0.6 * weather.EDDY_UP * size <= rough[1] <= 1.4 * weather.EDDY_UP * size
+                 and (weather.EDDY_M, weather.EDDY_DISC_M, weather.RISE_M) == (15.0, 2.0, 1.0),
                  '%.2f and %.2f m/s rms of %.1f' % (rough[0], rough[1], size))
     report.check('the same air from the same seed, another from another',
                  minute('gusty') == seen['gusty'] and minute('gusty', 4) != seen['gusty'],

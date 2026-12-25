@@ -49,8 +49,9 @@ def swing_of(kp, kd):
 def lag_of(kp, kd, smooth_pole=0.0):
     """Extra attitude lead over the quad's tilt loop (`course.trailed`), s: the SO(3)
     prefilter's time constant (`1 / smooth_pole`) plus the difference in PD attitude damping
-    over stiffness."""
-    return (1.0 / smooth_pole if smooth_pole > 0.0 else 0.0) + kd / kp - aerokin.TILT_D / aerokin.TILT_K
+    over stiffness, less the quad's fixed-pitch rotor spin lag (`0.25 * quad.SPIN_S`)."""
+    return ((1.0 / smooth_pole if smooth_pole > 0.0 else 0.0)
+            + kd / kp - aerokin.TILT_D / aerokin.TILT_K - 0.25 * quad.SPIN_S)
 
 
 def correction_reserve(mass, cda, rho, inertia=None, rotor_at=(), tilt_k=0.0):

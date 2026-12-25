@@ -115,6 +115,16 @@ tic-toc, roll, full tilt, burn, land).
   pacing `piro` with `paced(through)` remove `smack -> side-toc` (0.973),
   `piro-flip -> catch` (1.032) and `tic-toc -> piro-flip` (0.774), and cut
   `smack -> scoop` 0.932 -> 0.592 and `scoop -> chaos` 0.744 -> 0.516.
+- Continuum, Dryden scales and instruments: all 22 aircraft law modules carry
+  zero threshold branches, and every stage change on the helicopter and the
+  ornithopter keeps control step and angular acceleration within the adjacent
+  stages' own maxima (`test_helicopter` 0 violations). With Dryden's spatial
+  eddy scales (`weather.EDDY_M` = 15.0 m, `weather.EDDY_DISC_M` = 2.0 m,
+  `weather.RISE_M` = 1.0 m) and `senses.eyes` wired into the live pages,
+  `flights.stepped` and `decked.py`, all 20/20 five-air deck flights land
+  with 0 strikes (lowest figure 0.193 / 0.228 m, stop 0.090 / 0.095 m, `catch`
+  off 0.034 / 0.014 m) and both gusty 16-gate courses land cleanly (`max_dc`
+  1.07 / 1.14, `mean_dc` 0.078 / 0.073).
 
 ## Drawn
 

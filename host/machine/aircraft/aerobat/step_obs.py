@@ -70,6 +70,12 @@ def tail_air_share_np(d_tail, v_tail=0.0, dt=0.0):
     return ease_np((d_tail - np.maximum(0.0, v_tail) * dt - AB_CFG['tail_guard_lo_m']) / AB_CFG['tail_guard_span_m'])
 
 
+def free_air_share_np(d_tail, v_tail=0.0, dt=0.0):
+    """Smooth `[0, 1]` horizontal ESO clearance share matching `aerobat.observer.free_air_share`."""
+    import numpy as np
+    return ease_np((d_tail - np.maximum(0.0, v_tail) * dt) / AB_CFG['tail_guard_lo_m'])
+
+
 def tail_cushion_np(d_tail, v_tail, d_wing, vy, r11, airborne, row_height, *, knife):
     """Branchless direct-thrust vertical relief (N) matching `aerobat.observer.tail_cushion`."""
     import numpy as np
@@ -219,6 +225,30 @@ def flare_step_np(inp, turn, vel, at, h, v, wind, *, c, s, yaw, rate, landed):
     return r_fl, w_fl, f_fl, fl_grd
 
 
+def _held_back_np(mem, turn, spin, vel, h, *, step, dt):
+    """Ground-clearance and nose-rate gating matching `aerobat.observer.held_back`."""
+    import numpy as np
+    vel_a, spin_a, wind_a, push_a0, push_a, turn_a = step
+    d_tail, v_tail, _d_wing = tail_kinematics_np(h, turn, vel, spin)
+    clr = np.minimum(d_tail, gear_clear_np(h, turn))
+    tail_air, free_air, held = tail_air_share_np(clr, v_tail, dt), free_air_share_np(clr, v_tail, dt), nose_held_np(spin)
+    w_pre, p_pre, t_pre = mem[P.M_WIND:P.M_WIND + 3], mem[P.M_PUSH:P.M_PUSH + 3], mem[P.M_TURN:P.M_TURN + 3]
+    wind_h = w_pre + held * (wind_a - w_pre)
+    peso_h = p_pre + held * (push_a0 - p_pre)
+    push_h = p_pre + held * (push_a - p_pre)
+    bleed = np.maximum(0.0, 1.0 - (1.0 - tail_air) * AB_CFG['tail_push_bleed'] * dt)
+    vel_g = np.stack([vel[0] + free_air * (vel_a[0] - vel[0]),
+                      vel[1] + tail_air * (vel_a[1] - vel[1]),
+                      vel[2] + free_air * (vel_a[2] - vel[2])])
+    spin_g = spin + tail_air * (spin_a - spin)
+    wind_g = w_pre + tail_air * (wind_h - w_pre)
+    p_g0 = (p_pre[0] + free_air * (peso_h[0] - p_pre[0])) - tail_air * (peso_h[0] - push_h[0])
+    p_g1 = p_pre[1] + tail_air * (push_h[1] - p_pre[1])
+    p_g2 = (p_pre[2] + free_air * (peso_h[2] - p_pre[2])) - tail_air * (peso_h[2] - push_h[2])
+    push_g = np.stack([p_g0, np.where(p_g1 > 0.0, p_g1 * bleed, p_g1), p_g2])
+    return vel_g, push_g, wind_g, spin_g, t_pre + tail_air * (turn_a - t_pre)
+
+
 def observe_np(mem, turn, spin, vel, h, lift_in, sp0, *, pctrl, dt):
     """Branchless aerobat observer matching `aerobat.observer.observe`."""
     import numpy as np
@@ -263,17 +293,8 @@ def observe_np(mem, turn, spin, vel, h, lift_in, sp0, *, pctrl, dt):
         mem[P.M_WIND:P.M_WIND + 3], push_a0, mem[P.M_SPIN:P.M_SPIN + 3], mem[P.M_TURN:P.M_TURN + 3],
         u0, fast0, alpha0, gamma=gamma0, up=up, spin=spin, tau=tau0, inertia=np.array(INERTIA, dtype=float), dt=dt,
         side=0.0, span=span, wing_j=wj0, obs_p=_AERO_OBS_P, fin_k=fin_k, fin_gain=_FIN_GAIN, fin_reg=_FIN_REG)
-    d_tail, v_tail, _d_wing = tail_kinematics_np(h, turn, vel, spin)
-    tail_air, held = tail_air_share_np(np.minimum(d_tail, gear_clear_np(h, turn)), v_tail, dt), nose_held_np(spin)
-    wind_a = mem[P.M_WIND:P.M_WIND + 3] + held * (wind_a - mem[P.M_WIND:P.M_WIND + 3])
-    push_a = mem[P.M_PUSH:P.M_PUSH + 3] + held * (push_a - mem[P.M_PUSH:P.M_PUSH + 3])
-    bleed = np.maximum(0.0, 1.0 - (1.0 - tail_air) * AB_CFG['tail_push_bleed'] * dt)
-    vel_g = vel + tail_air * (vel_a - vel)
-    spin_g = spin + tail_air * (spin_a - spin)
-    wind_g = mem[P.M_WIND:P.M_WIND + 3] + tail_air * (wind_a - mem[P.M_WIND:P.M_WIND + 3])
-    push_g0 = mem[P.M_PUSH:P.M_PUSH + 3] + tail_air * (push_a - mem[P.M_PUSH:P.M_PUSH + 3])
-    push_g = np.stack([push_g0[0], np.where(push_g0[1] > 0.0, push_g0[1] * bleed, push_g0[1]), push_g0[2]])
-    turn_g = mem[P.M_TURN:P.M_TURN + 3] + tail_air * (turn_a - mem[P.M_TURN:P.M_TURN + 3])
+    vel_g, push_g, wind_g, spin_g, turn_g = _held_back_np(
+        mem, turn, spin, vel, h, step=(vel_a, spin_a, wind_a, push_a0, push_a, turn_a), dt=dt)
     return (np.where(obs_on, vel_g, vel), np.where(obs_on, push_g, mem[P.M_PUSH:P.M_PUSH + 3] * dp),
             np.where(obs_on, wind_g, mem[P.M_WIND:P.M_WIND + 3] * dp), np.where(obs_on, spin_g, spin),
             np.where(obs_on, turn_g, mem[P.M_TURN:P.M_TURN + 3] * dt_w),

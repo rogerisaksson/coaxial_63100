@@ -93,6 +93,7 @@ def check_aerobat_torque_roll_and_course(report):
             sky, route, law, fl = aerobat.Sky(airfield.solids()), aerobatics.routine(af.CARD), aerokin.fresh(), af.fresh()
             sky.stand(False)
             fl['air'] = None if kind == 'still' else weather.air(sd, kind=kind)
+            fl['eyes'] = None
             vfin_id, hstab_id = sky.model.geom('vfin').id, sky.model.geom('hstab').id
             clock, ke, rh, pts = 0.0, [], [], []
             rh_dmin, tr_dmin, rh_touches, tr_touches, max_werr = 9.0, 9.0, 0, 0, 0.0
@@ -148,6 +149,7 @@ def check_aerobat_torque_roll_and_course(report):
                 (rh_dmin, rh_touches, tr_dmin, tr_touches, max_werr))
         sky, route, law, fl = aerobat.Sky(airfield.solids()), aerobatics.routine(airfield.CARD), aerokin.fresh(), af.fresh()
         fl['air'] = None
+        fl['eyes'] = None
         clock, lap_t0, laps, prev, vs, gs = 0.0, None, [], 0, [], []
         for _ in range(int(90.0 / 0.02)):
             for clock, fr in af.passed(rotors, sky, route, law, fl, clock, 0.02):

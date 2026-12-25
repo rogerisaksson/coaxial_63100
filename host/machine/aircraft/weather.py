@@ -16,13 +16,21 @@ _W = aircraft_compile.weather()
 
 #: The air's kinds (`world.toml` `[weather]`): mean m/s, veer deg, veer s, gust m/s, every s, eddy m/s rms.
 AIR = _W['air']
+#: Weather tour order, kind dwell s, S-curve ease s, and random kind-turn range deg.
 TOUR, KIND_S, EASE_S, TURN_DEG = tuple(AIR), _W['kind_s'], _W['ease_s'], _W['turn_deg']
+#: Cosine-gust duration range s, amplitude share range, and off-wind angle range deg.
 GUST_S, GUST_SHARE, GUST_DEG = _W['gust_s'], _W['gust_share'], _W['gust_deg']
-EDDY_S, EDDY_DISC_S, EDDY_DISC, EDDY_UP = _W['eddy_s'], _W['eddy_disc_s'], _W['eddy_disc'], _W['eddy_up']
+#: Dryden frozen-turbulence spatial eddy scales m (frame, disc), minimum advection m/s, and disc/up shares.
+EDDY_M, EDDY_DISC_M, EDDY_V_MIN = _W['eddy_m'], _W['eddy_disc_m'], _W['eddy_v_min']
+EDDY_DISC, EDDY_UP = _W['eddy_disc'], _W['eddy_up']
+#: Reference wind height m, power-law shear exponent, floor clamp m, shear ceiling, and eddy rise height m.
 REF_M, SHEAR, SHEAR_M, SHEAR_MOST, RISE_M = _W['ref_m'], _W['shear'], _W['shear_m'], _W['shear_most'], _W['rise_m']
+#: Rotor disc count for independent disc eddies, 2-stage integral scale factor, and white-noise gain.
 DISCS = _W['discs']
+_TWO_STAGE = 2.0
 _SQRT2 = math.sqrt(2.0)
-decay_held: tuple = (None, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+#: Cached per-(dt, speed) 2-stage eddy decay tuple (`test_wear` checks tuple + index 0 == dt).
+decay_held: tuple = (None, None, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
 
 def air(seed=3, kind=None):
@@ -41,16 +49,17 @@ def air(seed=3, kind=None):
             'dice': random.Random(seed), 'wind': (0.0, 0.0, 0.0), 'steady': (0.0, 0.0, 0.0)}
 
 
-def _eddied(air, gauss, dt, rough: float):
-    """The air's eddies `dt` s on, the frame's - given back - and each disc's, `rough` (m/s rms) stirred in by `gauss`: two
-    first-order stages each, their decays kept while the pass is the same."""
+def _eddied(air, gauss, dt, rough: float, speed: float):
+    """The air's eddies `dt` s on at wind `speed` m/s, the frame's - given back - and each disc's, `rough` (m/s rms)
+    stirred in by `gauss`: two first-order stages each over Dryden's spatial scales, decays kept while `(dt, speed)`
+    hold."""
     global decay_held
     dec = decay_held
-    if dec[0] != dt:
-        k0, k1 = math.exp(-dt / EDDY_S), math.exp(-dt / EDDY_DISC_S)
-        dec = (dt, k0, 1.0 - k0, math.sqrt(1.0 - k0 * k0), k1, 1.0 - k1, math.sqrt(1.0 - k1 * k1))
+    if dec[0] != dt or dec[1] != speed:
+        k0, k1 = math.exp(-_TWO_STAGE * speed * dt / EDDY_M), math.exp(-_TWO_STAGE * speed * dt / EDDY_DISC_M)
+        dec = (dt, speed, k0, 1.0 - k0, math.sqrt(1.0 - k0 * k0), k1, 1.0 - k1, math.sqrt(1.0 - k1 * k1))
         decay_held = dec
-    _dt, k0, om0, s0, k1, om1, s1 = dec
+    _dt, _sp, k0, om0, s0, k1, om1, s1 = dec
     eddy, stirs = air['eddy'], air['stirs']
     st0 = stirs[0]
     kick0 = (_SQRT2 * rough) * s0
@@ -77,7 +86,7 @@ def _eddied(air, gauss, dt, rough: float):
 def blown(air, dt):
     """The air `dt` s on, its wind at REF_M: its kind's turn over, TOUR's next and a new way;
     its sizes eased to its kind's and its way round, swung; a gust begun where one is due,
-    risen and fallen; its eddies turned over, each as far as its seconds let it."""
+    risen and fallen; its eddies turned over across Dryden's metres of the wind."""
     dice = air['dice']
     air['for'] += dt
     if not air['kept'] and air['for'] >= KIND_S:
@@ -107,7 +116,7 @@ def blown(air, dt):
         into, of, share, off = air['gust']
         blows = 0.5 * share * gust * (1.0 - math.cos(math.tau * into / of))
         air['gust'] = (into + dt, of, share, off) if into + dt < of else None
-    eddy = _eddied(air, dice.gauss, dt, rough)
+    eddy = _eddied(air, dice.gauss, dt, rough, max(EDDY_V_MIN, mean + blows))
     sw, cw = math.sin(way), math.cos(way)
     sx, sz = mean * sw, mean * cw
     air['blows'], air['steady'] = blows, (sx, 0.0, sz)

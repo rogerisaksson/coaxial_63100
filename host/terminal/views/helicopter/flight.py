@@ -12,7 +12,7 @@ the 16-gate course (`machine.aircraft.course`).
 import functools
 
 from coaxial.model import inverter
-from machine.aircraft import aerobatics, aerokin, course, flightpack, helicopter, pull, sweep, weather
+from machine.aircraft import aerobatics, aerokin, course, flightpack, helicopter, pull, senses, sweep, weather
 from terminal.views.quad import flight as qflight, flying
 from terminal.views.quad.flight import CRASHED, TICK_S, lined, observers, spun, step_bus_and_heat, step_drives, struck
 
@@ -37,7 +37,7 @@ def arm(rig, slot=0, **kw):
 
 def fresh(craft=helicopter):
     """The craft's flights' own before the first: stage, apex, controls, the pack's cells and
-    peaks, the wind (`weather.air`), and the 3D `craft.Core`."""
+    peaks, the wind (`weather.air`), the law's instruments (`senses.eyes`), and the 3D `craft.Core`."""
     cells = flightpack.pack()
     top = craft.K_THRUST * craft.W_TOP ** 2 / craft.MASS_KG
     card = craft.CARD + course.CARD
@@ -46,7 +46,7 @@ def fresh(craft=helicopter):
             'pull': aerokin.HEADROOM * min(craft.PULL_MAX, top), 'row': dict(aerobatics.DOWN),
             'controls': (0.0, 0.0, 0.0, 0.0), 'stood': 0.0, 'cells': cells,
             'peak': {'watts': 0.0, 'low': cells['volts']},
-            'air': weather.air(), 'wreck': None, 'crashes': 0}
+            'air': weather.air(), 'eyes': senses.eyes(), 'wreck': None, 'crashes': 0}
 
 
 def shell(flight, rotors, craft=helicopter):
@@ -93,10 +93,11 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     if flight.get('wreck') is not None:
         flying.wrecked(rotors, sky, route, law, flight, clock, dt, begun=functools.partial(begun, craft=craft))
         return CRASHED
+    told = senses.told(flight.get('eyes'), frame)
     # The laps planned on what the craft's law leaves of `have`, the figures on all it has.
     sphere_fn = getattr(craft, 'course_sphere', None)
     sphere = min(have, sphere_fn(have)) if was_lined and sphere_fn is not None else have
-    route['seen'] = dict(aerokin.seen(law, frame, dt, sphere, flight['top']), spent=spent)
+    route['seen'] = dict(aerokin.seen(law, told, dt, sphere, flight['top']), spent=spent)
     name, row = aerobatics.fly(route, clock, [word for word, holds in (
         ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])
     now_lined = lined(route)
@@ -122,7 +123,8 @@ def begun(law, flight, craft=helicopter):
     else:
         core = craft.Core()
     flight.update(core=core, row=dict(aerobatics.DOWN),
-                  controls=(0.0, 0.0, 0.0, 0.0))
+                  controls=(0.0, 0.0, 0.0, 0.0),
+                  eyes=senses.eyes() if flight.get('eyes') else None)
 
 
 def throttled(rotor, speed):
@@ -140,7 +142,7 @@ def throttled(rotor, speed):
 def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter, least=0.0):
     """Step the two 63100 drives, the 3D controller (`core.step`), and the MuJoCo airframe
     (`sky.step`) across `dt` s in substeps of `TICK_S`."""
-    cells, air = flight['cells'], flight.get('air')
+    cells, air, eyes = flight['cells'], flight.get('air'), flight.get('eyes')
     volts, clamp = cells['volts'], pull.I_WEP
     holds = [0.0 if r['fault'] else min(clamp, (r['budget'] or {}).get('hold_amps', clamp))
              for r in rotors]
@@ -148,7 +150,7 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter, least=0.
     drive_rotors = getattr(craft, 'DRIVE_ROTORS', (turned,) * len(rotors))
     tops = [pull.ceiling(volts, clamp, rm) for rm in drive_rotors]
     count, out = max(1, int(round(dt / TICK_S))), None
-    along = core.plan(law, row, sky.state(False), dt, flight['pull'])
+    along = core.plan(law, row, senses.told(eyes, sky.state(False)), dt, flight['pull'])
     scales = craft.drive_loads(sky.controls, getattr(sky, 'share', 1.0))
     for rotor, rm, sc in zip(rotors, drive_rotors, scales):
         w = rotor['w']
@@ -163,7 +165,8 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter, least=0.
                                               pull.reach(r['w_hat'], volts, hold, rm)) * TICK_S))
                   for r, rm, top, hold in zip(rotors, drive_rotors, tops, holds)]
         sky.turning(rotors[d]['w'] for d in sky._turns)
-        out = core.step(law, row, sky.state(False), TICK_S, flight['pull'], [limits[d] for d in sky._turns], along)
+        out = core.step(law, row, senses.told(eyes, sky.state(False), TICK_S), TICK_S, flight['pull'],
+                        [limits[d] for d in sky._turns], along)
         for rotor, speed in zip(rotors, (max(least, w) for w in out.speeds)):
             throttled(rotor, speed)
             rotor['ask'] = speed

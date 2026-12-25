@@ -8,8 +8,10 @@ in the air: [quad](quad.md).
 - One kind of weather at a time: calm, constant, gusty, changing, turbulent,
   20 s each or one kept (W), eased in on an S over 8 s. A wind of 0.5-4 m/s at
   5 m, sheared along the floor; 1 - cos gusts of 2.4-4 m/s over the wind in
-  4-8 s, eddies of 0.1-1.2 m/s rms of two stages each, the frame's and each
-  disc's - gusts, eddies and the wind's rise none at the floor, whole from 3 m.
+  4-8 s, eddies of 0.1-1.2 m/s rms of two stages each over 15 and 2 m of the
+  wind (`weather.EDDY_M`, `weather.EDDY_DISC_M`), the frame's and each
+  disc's - gusts, eddies and the wind's rise none at the floor, whole from 1 m
+  (`weather.RISE_M`).
   The frame's drag is against the wind; a disc's thrust rises with air rising
   and over the floor, 1 / (1 - (R / 4d)^2), 4/3 within half a radius.
 - The air grown and subsided: what the air changes by at a frame, 0.09-1.5 m/s^2
@@ -24,9 +26,10 @@ in the air: [quad](quad.md).
   the spot within 5-6 cm rms, 8-10 cm at most, in every air, calm too - the tilt
   on gravity through the filter, not the wind; on the truth 0-2 cm, 7 cm in
   gusts. The signal lost 12 s, the star camera holding the attitude: 0.53 m.
-  Dryden's scales - eddies over 15 and 2 m of the wind, risen from 1 m - took
-  the ornithopter's dive reversal from 1.37 to 1.52 of the cyclic a pass
-  ([aircraft](aircraft.md)): not kept.
+  Dryden's scales - eddies over 15 and 2 m of the wind, risen from 1 m, with
+  two-stage integral correlation time L / (2 V) - hold the ornithopter's gusty
+  course cyclic reversal to 1.14 on `senses.eyes` and keep all four crafts
+  whole across 49/49 deck flights (0 strikes).
 - The quad's push learnt and not the wind: a lap in a constant wind passed a
   gate 0.65 m off where 0.37 in still air (the push turns with the frame's own
   speed through a bend); the wind learnt: 0.36-0.44.

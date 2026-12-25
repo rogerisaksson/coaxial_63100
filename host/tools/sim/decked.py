@@ -7,8 +7,8 @@
     row = decked.flown('quad', 'gusty', 3)                   # {'hit', 'landed', 'rows': [a stage's]}
     row = decked.flown('quad', 'gusty', 3, knock=('split-s', 1, 1.0))   # knocked 1 m/s down as that stage begins
 
-A flight is the craft's card once through in an air of `weather.AIR` from a seed, the quad on its instruments
-(`senses.eyes`) from the same seed, the others on their truth as their suites fly them. A stage's row: the height
+A flight is the craft's card once through in an air of `weather.AIR` from a seed, all four crafts on their
+instruments (`senses.eyes`) from the same seed where `eyed`, or on their truth where not. A stage's row: the height
 asked, where and how fast it was entered, the frame's least and most height over it, and the lowest point of the
 whole craft - every shape of the frame as it is turned, not its middle, and the ornithopter's wing tips at the
 bottom of the stroke asked (`swept`): its shapes are its wings at mid stroke - over the floor. Over the flights a stage's
@@ -121,37 +121,55 @@ def _quad(air, seed, eyed, knock=None):
     return rows, flight.sky.hit, False
 
 
-def _law(kind, air):
-    """(the stages' rows, what was struck, landed) of the helicopter's, the ornithopter's or the aerobat's card on
-    its law (`flights`' loops), in `air`: the helicopter's and the ornithopter's on their page's steps
-    (`flights.stepped`), each pass noted, the aerobat's a pass of 1 / PASSES_HZ s."""
-    from machine.aircraft import aerobatics, aerokin, airfield, weather
-    from tools.sim import flights
-    craft, wing = importlib.import_module('machine.aircraft.' + kind), kind == 'aerobat'
-    dt = 1.0 / PASSES_HZ if wing else flights.STEP_S
-    sky, core, law = craft.Sky(airfield.solids() if wing else ()), craft.Core(), aerokin.fresh()
-    if wing:
-        sky.stand(False)
+def _wing_law(craft, air, eyes):
+    """Run the aerobat card at `PASSES_HZ` in `air` on `eyes`."""
+    from machine.aircraft import aerobatics, aerokin, airfield, senses, weather
+    dt = 1.0 / PASSES_HZ
+    sky, core, law = craft.Sky(airfield.solids()), craft.Core(), aerokin.fresh()
+    sky.stand(False)
     route, rows = aerobatics.routine(craft.CARD), []
-    for k in range(int(LIMIT_S[kind] / dt) if wing else round(LIMIT_S[kind] / dt)):
+    for k in range(int(LIMIT_S['aerobat'] / dt)):
         state = sky.state()
-        if wing:
-            route['seen'] = dict(aerokin.seen(law, state, dt, craft.PULL_MAX, craft.PULL_MAX), spent=False)
+        told = senses.told(eyes, sky.state(False), dt) if eyes is not None else state
+        route['seen'] = dict(aerokin.seen(law, told, dt, craft.PULL_MAX, craft.PULL_MAX), spent=False)
         stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
-        if wing:
-            ans = core.step(law, row, state, dt, craft.PULL_MAX)
-            if air is not None:
-                weather.blown(air, dt)
-            sky.step(ans.speeds + ans.controls, dt, air)
-            _noted(rows, stage, row, state, sky)
-            if sky.hit is not None:
-                break
-        else:
-            for _state, ans in flights.stepped(sky, core, law, row, craft.PULL_MAX, air):
-                _noted(rows, stage, row, state, sky, swept(sky, ans.controls) if kind == 'ornithopter' else math.inf)
+        ans = core.step(law, row, told, dt, craft.PULL_MAX)
+        if air is not None:
+            weather.blown(air, dt)
+        sky.step(ans.speeds + ans.controls, dt, air)
+        _noted(rows, stage, row, state, sky)
+        if sky.hit is not None:
+            break
         if [r['name'] for r in rows[-2:]] == ['land', 'idle']:
             return rows, sky.hit, True
     return rows, sky.hit, False
+
+
+def _rotor_law(kind, craft, air, eyes):
+    """Run the helicopter or ornithopter card on `flights.stepped` in `air` on `eyes`."""
+    from machine.aircraft import aerobatics, aerokin
+    from tools.sim import flights
+    dt = flights.STEP_S
+    sky, core, law = craft.Sky(), craft.Core(), aerokin.fresh()
+    route, rows, is_orni = aerobatics.routine(craft.CARD), [], kind == 'ornithopter'
+    for k in range(round(LIMIT_S[kind] / dt)):
+        state = sky.state()
+        stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
+        for _state, ans in flights.stepped(sky, core, law, row, craft.PULL_MAX, air, eyes=eyes):
+            _noted(rows, stage, row, state, sky, swept(sky, ans.controls) if is_orni else math.inf)
+        if [r['name'] for r in rows[-2:]] == ['land', 'idle']:
+            return rows, sky.hit, True
+    return rows, sky.hit, False
+
+
+def _law(kind, air, seed=1, eyed=True):
+    """(the stages' rows, what was struck, landed) of the helicopter's, the ornithopter's or the aerobat's card on
+    its law (`flights`' loops), in `air` on `senses.eyes(seed)` where `eyed`: the helicopter's and the ornithopter's
+    on their page's steps (`flights.stepped`), each pass noted, the aerobat's a pass of 1 / PASSES_HZ s."""
+    from machine.aircraft import senses
+    craft = importlib.import_module('machine.aircraft.' + kind)
+    eyes = senses.eyes(seed) if eyed else None
+    return _wing_law(craft, air, eyes) if kind == 'aerobat' else _rotor_law(kind, craft, air, eyes)
 
 
 def flown(kind, air='calm', seed=1, eyed=True, knock=None):
@@ -159,24 +177,42 @@ def flown(kind, air='calm', seed=1, eyed=True, knock=None):
     the quad's knocked down as `knock`'s stage begins (`_knocked`)."""
     from machine.aircraft import weather
     blows = None if air == 'still' else weather.air(seed, air)
-    rows, hit, landed = _quad(blows, seed, eyed, knock) if kind == 'quad' else _law(kind, blows)
+    rows, hit, landed = _quad(blows, seed, eyed, knock) if kind == 'quad' else _law(kind, blows, seed, eyed)
     return {'kind': kind, 'air': air, 'seed': seed, 'hit': hit, 'landed': landed, 'rows': rows}
 
 
-def flights(jobs, asked=None, text=None):
-    """[`flown`'s] of `jobs`, [(kind, air, seed) or (kind, air, seed, a knock's stage, turn, m/s)], a process each:
-    `text` the variant its kind flies, or its own."""
-    from tools.dev import background
+def _job_flown(job):
+    """Run one `(kind, air, seed[, stage, turn, m_s])` tuple through `flown`."""
+    knock = (str(job[3]), int(job[4]), float(job[5])) if len(job) > 3 else None
+    return flown(str(job[0]), str(job[1]), int(job[2]), knock=knock)
 
-    def one(job):
-        env = dict(os.environ, PYTHONPATH=HOST, **({'COAXIAL_' + job[0].upper(): text} if text else {}))
-        run = subprocess.run([sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', *map(str, job)],
+
+def flights(jobs, asked=None, text=None):
+    """[`flown`'s] of `jobs`, [(kind, air, seed) or (kind, air, seed, a knock's stage, turn, m/s)], across
+    worker processes (`--batch`): `text` the variant its kind flies, or its own."""
+    from tools.dev import background
+    if not jobs:
+        return []
+    n = max(1, background.workers(RUN_GB, asked=asked, most=len(jobs)))
+    batches = [list(jobs[i::n]) for i in range(n) if jobs[i::n]]
+
+    def run_batch(batch):
+        kinds = {'COAXIAL_' + str(j[0]).upper(): text for j in batch} if text else {}
+        env = dict(os.environ, PYTHONPATH=HOST, **kinds)
+        run = subprocess.run([sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--batch', json.dumps(batch)],
                              cwd=HOST, capture_output=True, text=True, env=env)
-        got = [line for line in run.stdout.splitlines() if line.startswith('{')]
-        return json.loads(got[-1]) if got else {'kind': job[0], 'air': job[1], 'seed': job[2], 'hit': 'lost',
-                                                'landed': False, 'rows': [], 'error': run.stderr[-300:]}
-    with ThreadPoolExecutor(background.workers(RUN_GB, asked=asked, most=len(jobs))) as pool:
-        return list(pool.map(one, jobs))
+        got = [json.loads(line) for line in run.stdout.splitlines() if line.startswith('{')]
+        if len(got) == len(batch):
+            return got
+        return got + [{'kind': j[0], 'air': j[1], 'seed': j[2], 'hit': 'lost', 'landed': False,
+                       'rows': [], 'error': run.stderr[-300:]} for j in batch[len(got):]]
+
+    with ThreadPoolExecutor(len(batches)) as pool:
+        parts = list(pool.map(run_batch, batches))
+    out: list[dict] = [{}] * len(jobs)
+    for i, part in enumerate(parts):
+        out[i::n] = part
+    return out
 
 
 def stages(got):
@@ -208,10 +244,14 @@ def main(argv=None):
     parser.add_argument('--jobs', type=int, default=None)
     parser.add_argument('--text', default=None, help="a variant's text (COAXIAL_<KIND>)")
     parser.add_argument('--one', nargs='+', metavar='KIND AIR SEED [STAGE TURN M_S]')
+    parser.add_argument('--batch', default=None)
     args = parser.parse_args(argv)
     if args.one:
-        knock = (args.one[3], int(args.one[4]), float(args.one[5])) if len(args.one) > 3 else None
-        print(json.dumps(flown(args.one[0], args.one[1], int(args.one[2]), knock=knock)))
+        print(json.dumps(_job_flown(args.one)))
+        return 0
+    if args.batch:
+        for job in json.loads(args.batch):
+            print(json.dumps(_job_flown(job)), flush=True)
         return 0
     got = flights([(args.kind, air, seed) for air in weather.AIR for seed in range(1, args.seeds + 1)], args.jobs,
                   args.text)

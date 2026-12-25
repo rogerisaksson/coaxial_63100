@@ -36,6 +36,6 @@ line at the end of [DONE](DONE.md). The items by subject: the table under
 | The somatic dual-domain kernel: seven steps on the robot's loop, five tests in the lodge | [todo/protocol.md](todo/protocol.md) |
 | The 32 base moves: each on the robot's loop, as texts, or a gap with a prerequisite | [todo/moves.md](todo/moves.md) |
 | The bench: what the board has still to show | [todo/bench.md](todo/bench.md) |
-| Flight pages: the crafts' continuum | [todo/flight.md](todo/flight.md) |
+| Flight pages: no open items (retired to DONE.md) | [todo/flight.md](todo/flight.md) |
 | Host: no open items (retired to DONE.md; physical COM4 bench work in bench.md) | [todo/host.md](todo/host.md) |
 | The robot's wayfinder: the dock and the way round things, planned apart | [todo/wayfinder.md](todo/wayfinder.md) |

@@ -145,7 +145,7 @@ PLATFORM_CALLS = {'aircraft': 155, 'body': 160, 'daq/src': 2, 'eyes': 1, 'mppi/s
 #: laws; the static solver, which imports the language's own and numpy alone (test_metacompiler_solver); a part whose
 #: program has numpy's own `@` or linalg traced (`tools.cores.held.laid`: its python's bits, the tracer's tests'); and
 #: the eyes' squint and voxels until the registry's map lands. A package not here has none.
-NUMPY_PRODUCTS = {'aircraft': 35, 'cores': 1, 'eyes': 25, 'solver': 6}
+NUMPY_PRODUCTS = {'aircraft': 12, 'cores': 1, 'eyes': 25, 'solver': 6}
 #: The robot's own pivoted QR, least squares, pseudo-inverse and symmetric eigensystem (wbc_solved.h, its twin
 #: machine.blas_twin's bits) over seeded shapes: pairwise sums and sums from zero alone - one digest on every machine.
 SOLVED_ALIKE = '5f1b71287c9f79fb'

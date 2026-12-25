@@ -67,3 +67,22 @@ the two hundred and sixty-five before these: [DONE_1-50](DONE_1-50.md),
     `test_wrench` 21/21, `test_floor` 23/23, `test_scenarios` 40/40,
     `test_errands` 35/35, `test_structure` 5 034/5 034, `test_layout` 63/63,
     `test_mirrors` 43/43).
+5. Aircraft continuum, Dryden spatial eddies and instrument-aided flights
+    (`machine/library/world.toml`,
+    `machine/aircraft/{design,compile_parts,weather,senses}.py`,
+    `terminal/views/helicopter/flight.py`, `tools/sim/{flights,decked}.py`,
+    `tests/{test_quad,test_helicopter,test_aerobat,aerobat_kit}.py`,
+    `docs/{TODO.md,todo/flight.md}`,
+    `docs/findings/{air,aircraft,aerobat}.md`): retired `todo/flight.md` (*"The
+    crafts' continuum"*). All 22 aircraft law modules hold zero data-threshold
+    branches, and every stage change on the helicopter, the ornithopter and
+    the aerobat keeps control step and angular acceleration within the adjacent
+    stages' own maxima (`land` max step 0.232 < 0.50). Replaced fixed eddy
+    times with Dryden's spatial scales (`weather.EDDY_M` = 15.0 m,
+    `weather.EDDY_DISC_M` = 2.0 m, `weather.RISE_M` = 1.0 m) using the
+    two-stage integral correlation time L / (2 V). Wired `senses.eyes` and
+    `senses.told` across the live pages, `decked.py` and the gusty gate
+    courses: 49/49 deck flights land with zero strikes, all three live pages
+    clear wind runs with zero strikes, and the three crafts clear their gusty
+    courses on instruments (`helicopter` 1.07, `ornithopter` 1.14 cyclic step;
+    `aerobat` 18/18 gates, 0.067 m off centreline, -0.418 m/s touch).

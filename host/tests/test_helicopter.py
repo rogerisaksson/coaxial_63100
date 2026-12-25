@@ -4,7 +4,7 @@ import os
 import sys
 
 from tools.dev.focus import chosen
-from machine.aircraft import aerobat, aerobatics, aerokin, aerolisp, course, grounds, helicopter, ornithopter, pull, quad, weather
+from machine.aircraft import aerobat, aerobatics, aerokin, aerolisp, course, grounds, helicopter, ornithopter, pull, quad, senses, weather
 from views_kit import Report
 from rotary_kit import test_rotary_lqr_step_and_gust, test_rotary_overshoot_and_speed, test_the_cards_keep_their_decks
 from helicopter_boards_kit import test_helicopter_boards_and_view
@@ -144,19 +144,19 @@ def test_helicopter_course_laps(report):
     solids, dt, tick = grounds.solids(), 0.02, 0.002
     for c in (helicopter, ornithopter):
         sky, core, law = c.Sky(solids), c.Core(), aerokin.fresh()
-        route, air = aerobatics.routine(c.COURSE_CARD), weather.air(7, 'gusty')
+        route, air, eyes = aerobatics.routine(c.COURSE_CARD), weather.air(7, 'gusty'), senses.eyes(7)
         w_top = pull.held(pull.I_MAX, c.ROTOR)
         top, whole = c.K_THRUST * w_top * w_top / c.MASS_KG, aerokin.HEADROOM * c.PULL_MAX
         have, stages, max_dc, sum_dc, n_lap, prev_c, end_l = c.COURSE_SPHERE, [], 0.0, 0.0, 0, (0.0, 0.0), None
         for k in range(int(100.0 / dt)):
-            st = sky.state()
+            st = senses.told(eyes, sky.state(False))
             route['seen'] = dict(aerokin.seen(law, st, dt, have, top), spent=False)
             stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
             if not stages or stages[-1] != stage:
                 stages.append(stage)
             along = core.plan(law, row, st, dt, whole)
             for _ in range(10):
-                ans = core.step(law, row, sky.state(), tick, whole, None, along)
+                ans = core.step(law, row, senses.told(eyes, sky.state(False), tick), tick, whole, None, along)
                 weather.blown(air, tick)
                 sky.step(ans.speeds + ans.controls, tick, air)
             if stage == 'lap':

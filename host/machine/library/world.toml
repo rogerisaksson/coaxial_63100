@@ -54,15 +54,15 @@ turn_deg = 120.0
 gust_s = [4.0, 8.0]
 gust_share = [0.6, 1.0]
 gust_deg = 30.0
-eddy_s = 1.5
-eddy_disc_s = 0.3
+eddy_m = 15.0
+eddy_disc_m = 2.0
 eddy_disc = 0.5
 eddy_up = 0.5
 ref_m = 5.0
 shear = 0.2
 shear_m = 0.1
 shear_most = 1.5
-rise_m = 3.0
+rise_m = 1.0
 
 [weather.kinds]
 calm = [0.5, 0.0, 0.0, 0.0, 0.0, 0.1]

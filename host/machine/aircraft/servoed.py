@@ -94,14 +94,16 @@ def surface_slew(rack):
 def turned(mix, asked, travel):
     """What each servo is asked, rad: the controls `asked` through the `mix`, held at the ends of its `travel`."""
     import numpy as np
-    return np.clip(mix @ asked, -1.0, 1.0) * travel
+    from machine import blas
+    return np.clip(blas.mm(mix, asked), -1.0, 1.0) * travel
 
 
 def stood(unmix, held, travel, passed, asked):
     """The controls the servos hold standing at `held`, rad: back through the mix's inverse; those `passed`
     (1, else 0) as asked."""
     import numpy as np
-    return np.where(passed > 0.5, asked, unmix @ (held / travel))
+    from machine import blas
+    return np.where(passed > 0.5, asked, blas.mm(unmix, held / travel))
 
 
 @functools.cache
