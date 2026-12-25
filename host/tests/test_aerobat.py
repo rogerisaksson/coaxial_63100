@@ -8,10 +8,9 @@ from aerobat_kit import test_aerobat_keeps_its_deck
 
 
 def _routine():
-    """The card flown as the page flies it on the airfield, its gates down: {stage: [rows]},
-    the stages in order, the sky."""
+    """The aerobat's card flown on its airfield: `{stage: [rows]}`, stages, sky, step records."""
     from machine.aircraft import aerobat, aerobatics, aerokin, airfield, se3mpc
-    dt, by_stage, stages = 1.0 / 120.0, {}, []
+    dt, by_stage, stages, recs, prev_c, prev_w = 1.0 / 120.0, {}, [], [], None, None
     top = aerobat.PULL_MAX
     rest, foot = se3mpc.points(aerobat)[2], aerobat.SKID_M + aerobat.FOOT_M
     rc, rs = math.cos(airfield.RUNWAY_RAD), math.sin(airfield.RUNWAY_RAD)
@@ -24,6 +23,11 @@ def _routine():
         stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
         ans = core.step(law, row, state, dt, aerobat.PULL_MAX)
         sky.step(ans.speeds + ans.controls, dt)
+        ctrl, spin = ans.controls, tuple(float(x) for x in state['spin'])
+        dc = 0.0 if prev_c is None else max(abs(a - b) for a, b in zip(ctrl, prev_c))
+        aa = 0.0 if prev_w is None else max(abs(a - b) / dt for a, b in zip(spin, prev_w))
+        recs.append((stage, dc, aa))
+        prev_c, prev_w = ctrl, spin
         shown = aerokin.FALL if stage == 'burn' and law['doing'] == aerokin.FALL else stage
         if not stages or stages[-1] != shown:
             stages.append(shown)
@@ -42,7 +46,7 @@ def _routine():
             'belly': float(turn[1][2]), 'ahead': float(vel @ turn[:, 1])})
         if sky.hit is not None:
             break
-    return by_stage, stages, sky
+    return by_stage, stages, sky, recs
 
 
 def _opening_in_wind():
@@ -74,12 +78,10 @@ def _opening_in_wind():
 
 
 def test_aerobat_routine(report):
-    """`aerobat` flies its card on its airfield: off the runway, a teardrop at 60 deg/s, the
-    knife-edge back down it at 20 m/s - its wings within 20 deg of upright, its lower tip a few
-    centimetres over the runway -, a tail-skimming rolling harrier pass back up the runway, its
-    3D figures, its circuit and down on the runway."""
+    """The aerobat's routine on its airfield: takeoff, teardrop, knife-edge, rolling harrier, 3D figures, landing."""
+    from cores_kit import transition_violations
     from machine.aircraft import aerobat, airfield
-    c, stages, sky = _routine()
+    c, stages, sky, recs = _routine()
     hit_w, stage_w, held_w, roll_w, across_w = _opening_in_wind()
     hov, ft, burn, hold, land = (c[k] for k in ('prop-hang', 'full tilt', 'burn', 'hold', 'land'))
     ke = [p for p in c['knife pass'] if abs(p['knife']) > 0.99]
@@ -116,12 +118,14 @@ def test_aerobat_routine(report):
                  and max(p['h'] for p in land[-60:]) < 0.025 and abs(land[-1]['vz']) < 0.02
                  and land[-1]['tilt'] > 55.0 and land[-1]['hdg'] > 0.60 and sky.hit is None,
                  'hit %s, touch %.2f m/s' % (sky.hit, min(p['v'] for p in land if p['h'] < 0.03)))
+    v_dc, v_aa = transition_violations(recs)
+    land_dc = max(r[1] for r in recs if r[0] == 'land')
+    report.check('aerobat stage changes stay within adjacent maxima and land step < 0.5',
+                 not v_dc and not v_aa and land_dc < 0.5, 'dc=%s aa=%s land=%.4f' % (v_dc, v_aa, land_dc))
 
 
 def test_aerobat_airfield_laps(report):
-    """The aerobat laps its airfield's course in gusty wind - through the air gate, under the
-    limbo bar, up through the hoop, round each pylon on its line's side, through the knife gate
-    on its side - and lands on its runway along it."""
+    """The aerobat laps its airfield course in gusty wind and lands along the runway."""
     from machine.aircraft import aerobat, aerobatics, aerokin, airfield, weather
     dt, tick, foot = 0.02, 0.002, aerobat.SKID_M + aerobat.FOOT_M
     rc, rs = math.cos(airfield.RUNWAY_RAD), math.sin(airfield.RUNWAY_RAD)
@@ -177,9 +181,7 @@ def test_aerobat_airfield_laps(report):
 
 
 def test_every_craft_flies_as_built(report):
-    """Each craft's variants (`machine.aircraft.variants`: their own bodies, props and masses on its flights, its law
-    tuned to none of them) fly its card to its landing, a process a text (tools/sim/flights.py); its own text its
-    suite's to fly."""
+    """Each craft's variants (`machine.aircraft.variants`) fly its card to landing."""
     import importlib
     from machine import aircraft
     from tools.sim import flights
@@ -292,8 +294,7 @@ def test_aeroblocks_static_scaling(report):
 
 
 def test_so3_observer_and_inverted_abort(report):
-    """Coupled 2x2 Tikhonov wind observer and `pace`-scaled smooth target match compiled C twins, deconvolve
-    without axis bias, track faster at `pace` 6, and right an inverted `spent` roll or flip."""
+    """Wind observer and smooth target match compiled C twins; inverted spent abort lands cleanly."""
     from machine.aircraft import quad
     from cores_kit import check_so3_observer_and_smooth
     import test_quad

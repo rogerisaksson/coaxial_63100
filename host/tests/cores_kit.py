@@ -246,7 +246,7 @@ def check_so3_observer_and_smooth(report):
     """Compare compiled `so3_step` observer and smooth target against scalar `kit`, check symmetry and pace."""
     import math
     import numpy as np
-    from machine.aircraft import helicopter, so3_step
+    from machine.aircraft import helicopter, so3_step, stunt_step
     from machine.aircraft.helicopter import airframe as heli_af, kit
     from tools.cores import bodied
 
@@ -257,8 +257,8 @@ def check_so3_observer_and_smooth(report):
             st[0:3], st[3:6], st[6:9], st[9:12], u, fast, alpha, gamma=gamma, up=up, spin=spin, tau=tau, inertia=inertia, dt=dt, side=side, span=sp, wing_j=wj, obs_p=obs_p)
 
     def _sm_step(r_prev, w_ff, has_r, want, yaw, rate, pace, dt, out_r, out_w, quick):
-        out_r[:], out_w[:] = so3_step.smooth_target_np(has_r, r_prev, w_ff, 0.0, want, 1.0, yaw, rate=rate, pace=pace, dt=dt,
-                                                       quick=quick)
+        out_r[:], out_w[:] = stunt_step.smooth_target_np(has_r, r_prev, w_ff, 0.0, want, 1.0, yaw, rate=rate, pace=pace, dt=dt,
+                                                         quick=quick)
 
     c_obs = bodied.on_args(_obs_step, 'test_obs_ws', tuple(range(13)))
     c_sm = bodied.on_args(_sm_step, 'test_sm_tgt', tuple(range(11)))
@@ -343,3 +343,53 @@ def check_packed_by_name(report):
            list(m[P.M_PREV_W:P.M_PREV_W + 2]))
     report.check("the aerobat's packer lays each field at its name", got == ([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], 7.0, 8.0,
                                                                               9.0, [10.0, 11.0]), got)
+
+
+def transition_violations(recs):
+    """Return `(dc_viols, aa_viols)` where a stage-change step exceeds adjacent stages' own maxima."""
+    runs = []
+    for rec in recs:
+        if not runs or runs[-1][0] != rec[0]:
+            runs.append((rec[0], [rec]))
+        else:
+            runs[-1][1].append(rec)
+    v_dc, v_aa = [], []
+    for i in range(1, len(runs)):
+        ps, pr = runs[i - 1]
+        cs, cr = runs[i]
+        chg_dc, chg_aa = cr[0][1], cr[0][2]
+        prev_dc, cur_dc = max((x[1] for x in pr[1:]), default=0.0), max((x[1] for x in cr[1:]), default=0.0)
+        prev_aa, cur_aa = max((x[2] for x in pr[1:]), default=0.0), max((x[2] for x in cr[1:]), default=0.0)
+        if chg_dc > max(prev_dc, cur_dc):
+            v_dc.append((ps, cs, round(chg_dc, 4), round(prev_dc, 4), round(cur_dc, 4)))
+        if chg_aa > max(prev_aa, cur_aa):
+            v_aa.append((ps, cs, round(chg_aa, 1), round(prev_aa, 1), round(cur_aa, 1)))
+    return v_dc, v_aa
+
+
+def check_three_laws_have_no_threshold_branch(report):
+    """AST scan over the 22 aircraft law modules asserting zero threshold branches."""
+    import ast
+    import os
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'machine', 'aircraft')
+    mods = (
+        'helicopter/law.py', 'helicopter/observer.py', 'helicopter/kit.py', 'helicopter/step.py',
+        'ornithopter/law.py', 'ornithopter/observer.py', 'ornithopter/step.py',
+        'aerobat/law.py', 'aerobat/pose.py', 'aerobat/alloc.py', 'aerobat/observer.py',
+        'aerobat/step.py', 'aerobat/step_pose.py', 'aerobat/step_obs.py',
+        'so3_step.py', 'stunt_step.py', 'rotor_step.py', 'dive_step.py', 'learnt_step.py',
+        'wing_step.py', 'wingborne.py', 'lining.py',
+    )
+    cmps = (ast.Lt, ast.LtE, ast.Gt, ast.GtE)
+    hits = []
+    for rel in mods:
+        path = os.path.join(root, rel)
+        with open(path, encoding='utf-8') as fh:
+            tree = ast.parse(fh.read(), filename=rel)
+        for node in ast.walk(tree):
+            tests = [node.test] if isinstance(node, (ast.If, ast.IfExp)) else (
+                list(node.ifs) if isinstance(node, ast.comprehension) else [])
+            for test in tests:
+                if any(isinstance(sub, cmps) for sub in ast.walk(test)):
+                    hits.append((rel, getattr(test, 'lineno', 0), ast.unparse(test)))
+    report.check('the three aircraft laws have zero threshold branches across 22 modules', not hits, hits[:6])

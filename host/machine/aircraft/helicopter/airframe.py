@@ -1,7 +1,7 @@
 """The helicopter's airframe: its numbers (`helicopter.lisp`), its MuJoCo XML, its rotors, its drives."""
 import math
 
-from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, solved, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, servoed, solved, text
 from machine.aircraft.aerobatics import HOVER
 
 LISP_PATH = text('helicopter')
@@ -58,8 +58,10 @@ WO_TURN, WO_PULL, WO_WIND = _OBS['turn_bandwidth'], _OBS['pull_bandwidth'], _OBS
 WIND_REG, MIN_AIR_M_S = _OBS['wind_regularization'], _OBS['min_air_speed']
 FLOOR_M, HOVER_M, TOP_M = (
     KINEMATICS['envelope'][k] for k in ('floor_height', 'hover_height', 'top_height'))
-WAKE_FLOOR_M_S, PULL_MAX = (
-    KINEMATICS['vertical']['wake_floor'], K_THRUST * (GOV_RAD_S * STUNT_BOOST) ** 2 / MASS_KG)
+WAKE_FLOOR_M_S, PULL_MAX, YAW_ACC = (
+    KINEMATICS['vertical']['wake_floor'], K_THRUST * (GOV_RAD_S * STUNT_BOOST) ** 2 / MASS_KG,
+    solved.yaw_acc(AERO, DYNAMICS))
+F_SLEW = MASS_KG * PULL_MAX * servoed.col0_slew(aircraft_compile.part('servos')['helicopter'])
 TICTOC_HZ, TICTOC_RAD = (
     KINEMATICS['oscillator'][k] for k in ('tictoc_frequency', 'tictoc_amplitude'))
 FLIP_IN, INVERTED = STUNTS['flip_in'], STUNTS['inverted']

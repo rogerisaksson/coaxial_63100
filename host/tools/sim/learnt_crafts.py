@@ -46,7 +46,7 @@ def _miss(core, row, state):
     """The attitude's miss off the smooth target, deg, where one is read: None in a figure, a flare, near the floor."""
     import numpy as np
     from machine import blas
-    figure = abs(float(row.get('flip', 0.0))) + abs(float(row.get('roll', 0.0))) > 1e-6
+    figure = core.was_stunt or abs(float(row.get('flip', 0.0))) + abs(float(row.get('roll', 0.0))) > 1e-6
     if core.r_prev is None or figure or row['height'] < 0.0 or state['h'] < ABOVE_M:
         return None
     turn = np.array(state['turn'], float).reshape(3, 3)

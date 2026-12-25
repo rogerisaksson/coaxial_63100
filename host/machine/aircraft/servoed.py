@@ -80,6 +80,17 @@ def slews(rack):
     return out, max(rack['frame'])
 
 
+def col0_slew(rack):
+    """Collective/stroke (control 0) full-travel slew rate, 1/s, from `rack`'s servos."""
+    return min(rate / (abs(row[0]) * travel)
+               for rate, travel, row in zip(rack['rate'], rack['travel'], rack['mix']) if row[0])
+
+
+def surface_slew(rack):
+    """Slowest servo full-travel slew rate in `rack`, 1/s."""
+    return min(rate / travel for rate, travel in zip(rack['rate'], rack['travel']))
+
+
 def turned(mix, asked, travel):
     """What each servo is asked, rad: the controls `asked` through the `mix`, held at the ends of its `travel`."""
     import numpy as np

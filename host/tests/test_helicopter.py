@@ -13,19 +13,25 @@ from helicopter_boards_kit import test_helicopter_boards_and_view
 def test_helicopter_stunt_routine(report):
     """`helicopter` and `ornithopter` fly their cards in MuJoCo on their page's steps (`flights.stepped`; the aerobat:
     `test_aerobat`)."""
+    from cores_kit import transition_violations
     from tools.sim import flights
     runs = {}
     for craft in (helicopter, ornithopter):
         sky, core, law = craft.Sky(), craft.Core(), aerokin.fresh()
         route = aerobatics.routine(craft.CARD)
         pull_max = craft.PULL_MAX
-        by_stage, stages = {}, []
+        by_stage, stages, recs, prev_c, prev_w = {}, [], [], None, None
         for step_idx in range(round(115.0 / flights.STEP_S)):
             stage, row = aerobatics.fly(route, step_idx * flights.STEP_S, ('held', 'fit') if law['held'] else ('fit',))
             for state, ans in flights.stepped(sky, core, law, row, pull_max):
                 shown = aerokin.FALL if stage == 'burn' and law['doing'] == aerokin.FALL else stage
                 if not stages or stages[-1] != shown:
                     stages.append(shown)
+                ctrl, spin = ans.controls, tuple(float(x) for x in state['spin'])
+                dc = 0.0 if prev_c is None else max(abs(a - b) for a, b in zip(ctrl, prev_c))
+                aa = 0.0 if prev_w is None else max(abs(a - b) / 0.002 for a, b in zip(spin, prev_w))
+                recs.append((stage, dc, aa))
+                prev_c, prev_w = ctrl, spin
                 tilt = math.degrees(math.acos(max(-1.0, min(1.0, float(state['turn'][1][1])))))
                 by_stage.setdefault(stage, []).append({
                     'h': state['h'], 'v': state['v'], 'tilt': tilt, 'r11': float(state['turn'][1][1]),
@@ -36,9 +42,9 @@ def test_helicopter_stunt_routine(report):
                     'borne': -state['lift'] * sky.ground(ans.controls[0])})
             if stages[-2:] == ['land', 'idle']:
                 break
-        runs[craft] = (sky, by_stage, stages)
+        runs[craft] = (sky, by_stage, stages, transition_violations(recs))
 
-    sky, by_stage, stages = runs[helicopter]
+    sky, by_stage, stages, heli_v = runs[helicopter]
     hover, funnel, spiral = by_stage['hover'], by_stage['funnel'], by_stage['spiral']
     low, up, high = (helicopter.STUNTS[k]['height'] for k in ('hover', 'spiral', 'high'))
     report.check('upright hover holds %.2f m on positive collective' % low,
@@ -71,7 +77,7 @@ def test_helicopter_stunt_routine(report):
                  and abs(hold[-1]['h'] - helicopter.FLOOR_M) < 0.04 and hold[-1]['held']
                  and land[-1]['h'] < 0.02 and land[-1]['hdg'] > 0.99 and sky.hit is None)
 
-    c_sky, c_by, c_st = runs[ornithopter]
+    c_sky, c_by, c_st, orni_v = runs[ornithopter]
     hov, orb, inv, cpg, tum = (c_by[k] for k in ('hover', 'spiral', 'dive', 'wing-rock', 'slash'))
     ft, burn, hold, land = (c_by[k] for k in ('full tilt', 'burn', 'hold', 'land'))
     report.check('aircraft.ornithopter flies its routine and arrests over the floor',
@@ -83,6 +89,9 @@ def test_helicopter_stunt_routine(report):
                  and max(p['h'] for p in burn) > 12.0 and min(p['lift'] for p in burn if p['r11'] > 0.5) < 2.0
                  and c_st.count('fall') == 1 and abs(hold[-1]['h'] - ornithopter.FLOOR_M) < 0.05
                  and land[-1]['h'] < 0.02 and land[-1]['hdg'] > 0.99 and c_sky.hit is None)
+    report.check('helicopter and ornithopter stage changes stay within adjacent control and angular-acceleration maxima',
+                 not heli_v[0] and not heli_v[1] and not orni_v[0] and not orni_v[1],
+                 'heli=%s orni=%s' % (heli_v, orni_v))
 
 
 def test_helicopter_wind_observer_and_inverted_hold(report):

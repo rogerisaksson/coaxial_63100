@@ -88,6 +88,11 @@ def jerk(aero, dynamics):
     return tuple(moved[axis][1] / body[key] for axis, key in (AXES[0], AXES[2], AXES[1]))
 
 
+def yaw_acc(aero, dynamics):
+    """Peak yaw angular acceleration, rad/s^2 (`drive['yaw'][0] / inertia_yy`)."""
+    return drive(aero, dynamics, None, None)['yaw'][0] / dynamics['rigid_body']['inertia_yy']
+
+
 def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None):
     """`{axis: (Loop, needs, ceilings)}` for `pitch`, `roll` and `yaw` on unit inertia."""
     body, gov = dynamics['rigid_body'], dynamics['governor']

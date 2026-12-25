@@ -3,18 +3,18 @@ import math
 
 from machine import libm
 
-from machine.aircraft import aerokin, lining, quad, so3_pack as P
-from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC_M, FOOT_M, GOV_RAD_S, GRAVITY,
+from machine.aircraft import aerobatics, aerokin, lining, quad, so3_pack as P
+from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC_M, F_SLEW, FOOT_M, GOV_RAD_S, GRAVITY,
                                                   IDLE_RAD_S, INERTIA, JERK, K_CYC, K_TAIL, K_THRUST, MASS_KG, RHO,
                                                   ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M, STUNT_BOOST,
-                                                  STUNT_YAW_RAD_S, TAIL_M, TICTOC_HZ,
-                                                  TICTOC_RAD, W_TOP, WO_TURN, WO_WIND, YAW_KD, YAW_KP, CLEAR_LOOK_S,
-                                                  CLEAR_MARGIN_M, DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M,
-                                                  inflow_v0, rotor_drag, rotor_edge, rotor_thrust)
-from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed,
-                                             flip_sense, jerked, learnt, plain, plan_hold, quick, sensed_error,
-                                             smooth_target, travel,
-                                             so3_error, so3_torques, step_hold, stunt_step, turn_heading, hinge, hinged)
+                                                  STUNT_YAW_RAD_S, TAIL_M, TICTOC_HZ, TICTOC_RAD, W_TOP, WO_TURN,
+                                                  WO_WIND, YAW_ACC, YAW_KD, YAW_KP, CLEAR_LOOK_S, CLEAR_MARGIN_M,
+                                                  DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M, inflow_v0,
+                                                  rotor_drag, rotor_edge, rotor_thrust)
+from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, flip_sense, gov_speed,
+                                             hinge, hinged, jerked, learnt, nose_modes, plain, plan_hold, quick,
+                                             sensed_error, slew_val, smooth_target, so3_error, so3_torques,
+                                             step_hold, stunt_step, travel, turn_heading)
 from machine.aircraft.helicopter.observer import observe
 from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
 from machine.aircraft.so3_step import course_bound
@@ -24,8 +24,8 @@ from tools.cores import bodied
 def clear_tan(h, v, inv):
     """Maximum safe tilt tangent keeping both main rotor disc and tail fin above the floor."""
     y_cg = max(0.0, h + min(0.0, v) * CLEAR_LOOK_S) + SKID_M + FOOT_M
-    disc_drop = DISC_TIP_M if inv >= 0.5 else -DISC_TIP_M
-    fin_drop = FIN_INV_M if inv >= 0.5 else FIN_UP_M
+    disc_drop = (2.0 * inv - 1.0) * DISC_TIP_M
+    fin_drop = FIN_UP_M + inv * (FIN_INV_M - FIN_UP_M)
     sin_disc = max(0.0, min(1.0, (y_cg - disc_drop - CLEAR_MARGIN_M) / ROTOR_R))
     sin_fin = max(0.0, min(1.0, (y_cg - fin_drop - CLEAR_MARGIN_M) / FIN_REACH_M))
     sin_c = min(sin_disc, sin_fin)
@@ -49,44 +49,66 @@ class Core:
         self.vel_hat, self.push_hat, self.wind, self.spin_hat, self.turn_hat = ([0.0] * 3 for _ in range(5))
         self.begun, self.flip_ang, self.roll_ang, self.piro_ang, self.tic_phase = False, 0.0, 0.0, 0.0, 0.0
         self.flip_sense, self.hinge, self.gate_rate, self.was_stunt = 0.0, 0.0, 0.0, False
-        self.a_fed = None
+        self.a_fed, self.f_fed = None, None
+        self.osc_off, self.stunt_u, self.head_rate = (0.0,) * 7, 0.0, 0.0
         self.learnt, self.act, self.seen = [0.0] * 15, (0.0, 0.0, 0.0), False
         self.r_prev, self.up_filt, self.w_ff, self.up_pull = None, None, (0.0, 0.0, 0.0), 0.0
         self.Controls = (IDLE_RAD_S, IDLE_RAD_S, 0.0, 0.0, 0.0, 0.0)
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0), (1.0, 0.0), (0.0, 0.0, 0.0))
 
+    def _slew_rate(self, raw_r, row, dt, *, update=True):
+        s_osc, _use_z, _inv = nose_modes(float(row.get('nose', 1.0)))
+        flips, rolls = float(row.get('flip', 0.0)), float(row.get('roll', 0.0))
+        rot_st = float(bool(abs(flips) > 1e-6 or abs(rolls) > 1e-6)) * float(abs(s_osc * TICTOC_RAD) <= 1e-6)
+        th = float(row.get('through', -1.0))
+        in_th = float(th >= 0.0)
+        rst = float(th < self.stunt_u - 0.25)
+        u_src = in_th * (rst * th + (1.0 - rst) * self.stunt_u) - (1.0 - in_th)
+        r_want = rot_st * (raw_r * aerobatics.paced(u_src)) + (1.0 - rot_st) * raw_r
+        stopped = float(row['height'] < 0.0)
+        rate = (1.0 - stopped) * slew_val(self.head_rate, r_want, YAW_ACC * dt)
+        if update:
+            self.head_rate = rate
+        return rate
+
     def _target_attitude(self, row, state, turn, yaw, rate, acc_des, ay_use, *, dt, told):
         flips, rolls, nose_val = float(row.get('flip', 0.0)), float(row.get('roll', 0.0)), float(row.get('nose', 1.0))
-        tictoc = TICTOC_RAD if nose_val <= SO3['nose_tictoc'] else 0.0
-        inv = 1.0 if SO3['nose_tictoc'] < nose_val <= SO3['nose_inv'] else 0.0
+        s_osc, _use_z, inv = nose_modes(nose_val)
+        tictoc = s_osc * TICTOC_RAD
         ax_des, ay_des, az_des = acc_des
         stunt = abs(flips) > 1e-6 or abs(rolls) > 1e-6 or abs(tictoc) > 1e-6
         if stunt:
-            r_des, w_ff, f_des = stunt_step(
+            r_des, w_ff, f_raw = stunt_step(
                 self, flips, rolls, nose_val, tictoc, TICTOC_HZ, turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt,
-                through=float(row.get('through', -1.0)), kappa=float(row.get('kappa', 1.0)))
-            self.r_prev = turn
-            self.w_ff, self.flip_sense = tuple(float(x) for x in state['spin']), 0.0
-            self.a_fed, self.was_stunt = None, True
-            return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
-        self.tic_phase = self.roll_ang = self.piro_ang = 0.0
-        flip_ns, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
-        prev_flip = flip_ns if self.was_stunt else self.flip_ang
-        self.was_stunt, self.flip_ang = False, flip_ns
-        jump = flip_ns - prev_flip
-        self.flip_sense = flip_sense(self.r_prev is not None, False, jump, self.flip_sense)
-        if self.r_prev is not None:
-            # to or from inverted a half turn about the disc's hinge (`kit.hinge`): about the wing at speed it flipped
-            # up through upright
-            self.hinge = hinge(self.r_prev) if abs(jump) > 0.0 else self.hinge
-            self.r_prev = hinged(self.r_prev, self.hinge, jump)
-        a_norm = math.hypot(ax_des, ay_des, az_des) or GRAVITY
-        want_up = (sign * ax_des / a_norm, sign * ay_des / a_norm, sign * az_des / a_norm)
-        has_r, w_prev = self.r_prev is not None and dt > 1e-6, self.w_ff
-        r_des, w_ff = smooth_target(self, want_up, sign, told, rate, float(row.get('pace', 0.0)), dt)
-        sc = 1.0 / dt if has_r else 0.0
-        a_ff = self.a_fed = jerked(self.a_fed, (sc * (w_ff[0] - w_prev[0]), sc * (w_ff[1] - w_prev[1]), sc * (w_ff[2] - w_prev[2])), JERK, dt)
-        return r_des, w_ff, MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1]), stunt, inv, a_ff
+                through=float(row.get('through', -1.0)), kappa=float(row.get('kappa', 1.0)),
+                span=float(row.get('span', 1.0)), ay_use=ay_use, mass_kg=MASS_KG)
+            self.r_prev, self.w_ff, self.flip_sense = r_des, w_ff, 0.0
+            self.up_filt = self.up_filt or (0.0, 1.0, 0.0)
+            self.was_stunt = True
+            a_ff = self.a_fed = jerked(self.a_fed, (0.0, 0.0, 0.0), JERK, dt)
+        else:
+            self.osc_off, self.stunt_u = (0.0,) * 7, 0.0
+            self.tic_phase = self.roll_ang = self.piro_ang = 0.0
+            flip_ns, sign = math.pi * inv, 1.0 - 2.0 * inv
+            prev_flip = flip_ns if self.was_stunt else self.flip_ang
+            self.was_stunt, self.flip_ang = False, flip_ns
+            jump = flip_ns - prev_flip
+            has_r = self.r_prev is not None
+            self.flip_sense = flip_sense(has_r, False, jump, self.flip_sense)
+            if has_r:
+                turn_h = float(abs(jump) > 0.0)
+                self.hinge = turn_h * hinge(self.r_prev) + (1.0 - turn_h) * self.hinge
+                self.r_prev = hinged(self.r_prev, self.hinge, jump)
+            a_norm = math.hypot(ax_des, ay_des, az_des) or GRAVITY
+            want_up = (sign * ax_des / a_norm, sign * ay_des / a_norm, sign * az_des / a_norm)
+            h_axis = (libm.cos(self.hinge), 0.0, libm.sin(self.hinge))
+            r_des, w_ff, a_ff, self.a_fed = smooth_target(
+                self, want_up, sign, told, rate, float(row.get('pace', 0.0)), dt,
+                jerk=JERK, a_was=self.a_fed, axis=h_axis)
+            f_raw = MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1])
+        f_prev = f_raw if self.f_fed is None else self.f_fed
+        f_des = self.f_fed = slew_val(f_prev, f_raw, F_SLEW * dt)
+        return r_des, w_ff, f_des, stunt, inv, a_ff
 
     def plan(self, law, row, state, dt, pull_max):
         c0, s0 = law['heading']
@@ -97,16 +119,15 @@ class Core:
         law['speed'] = (lsp0 * d_c + lsp1 * d_s, -lsp0 * d_s + lsp1 * d_c)
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         beside = math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))
-        law['heading'] = turn_heading((c_al, s_al), course_bound(
-            course_rate((c0, s0), row, self.gate_rate, dt)[0], row, state['vel'], min(row['lean'], beside)), dt)
+        rate_b = course_bound(course_rate((c0, s0), row, self.gate_rate, dt)[0], row, state['vel'],
+                              min(row['lean'], beside))
+        law['heading'] = turn_heading((c_al, s_al), self._slew_rate(rate_b, row, dt, update=False), dt)
         self.up_pull, law['doing'] = aerokin.climb(
             row, state['h'], state['v'], reach - GRAVITY,
             (aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)[0], 0.0), dt)
-        nose_p = float(row.get('nose', 1.0))
-        inv_p = 1.0 if SO3['nose_tictoc'] < nose_p <= SO3['nose_inv'] else 0.0
+        _s_osc, _use_z, inv_p = nose_modes(float(row.get('nose', 1.0)))
         clear = GRAVITY * clear_tan(float(state['h']), float(state['v']), inv_p)
-        along = aerokin.lean(law, row, state['at'], state['vel'], dt,
-                             min(row['lean'], beside, clear))
+        along = aerokin.lean(law, row, state['at'], state['vel'], dt, min(row['lean'], beside, clear))
         law['heading'] = (c0, s0)
         return plan_hold(self, along, dt)
 
@@ -119,37 +140,33 @@ class Core:
         r_al = lining.free_align_rate(law['heading'], row, state['vel'], dt) * (1.0 - float(row.get('facing', 0.0)))
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         raw_r, g_rate = course_rate(law['heading'], row, self.gate_rate, dt)
-        self.gate_rate = 0.0 if row['height'] < 0.0 else g_rate
-        rate = course_bound(raw_r, row, state['vel'],
-                            min(row['lean'], math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))))
-        start = turn_heading(law['heading'], r_al, dt)     # the heading the smooth target turns from (`posed_np`)
+        stopped = float(row['height'] < 0.0)
+        self.gate_rate = (1.0 - stopped) * g_rate
+        rate_b = course_bound(raw_r, row, state['vel'],
+                              min(row['lean'], math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))))
+        rate = self._slew_rate(rate_b, row, dt, update=True)
+        start = turn_heading(law['heading'], r_al, dt)
         law['heading'] = c, s = turn_heading(law['heading'], rate + r_al, dt)
-        yaw = math.atan2(s, c)
-        if row['height'] < 0.0:
-            return None, None, 0.0, False, 0.0, c, s, rate, along, (0.0, 0.0, 0.0)
-        # the tail's push that holds the rotor's drag: what it spends turning the nose lasts too short for a tilt
+        yaw = libm.arctan2(s, c)
         pc, sp = state.get('controls', self.Controls[2:]), state.get('speeds', (0.0, 0.0))
         light_val, stand = float(row.get('light', 0.5)), rotor_drag(
             float(pc[0]), float(pc[1]), float(pc[2]), float(sp[0])) / TAIL_M
         ax_des = along[0] - air_acc[0] - stand * turn[0][0] / MASS_KG
         az_des = along[1] - air_acc[2] - stand * turn[2][0] / MASS_KG
-        moving = 0.0 if (float(row.get('home', 0.0)) > 0.5 and abs(float(row.get('speed', 0.0))) <= 1e-6
-                         and abs(float(row.get('slide', 0.0))) <= 1e-6) else 1.0
+        moving = 1.0 - float(row.get('home', 0.0) > 0.5) * float(abs(float(row.get('speed', 0.0))) <= 1e-6) * float(
+            abs(float(row.get('slide', 0.0))) <= 1e-6)
         ay_des, ay_use = dive_vertical(
             GRAVITY + self.up_pull - air_acc[1], math.hypot(ax_des, az_des),
             light_val, law.get('doing') == aerokin.FALL, GRAVITY,
             speed=math.hypot(float(state['vel'][0]), float(state['vel'][2])), moving=moving)
-        nose_val = float(row.get('nose', 1.0))
-        inv_s = 1.0 if SO3['nose_tictoc'] < nose_val <= SO3['nose_inv'] else 0.0
+        _s_osc, _use_z, inv_s = nose_modes(float(row.get('nose', 1.0)))
         a_h = math.hypot(ax_des, az_des)
-        if ay_des > 0.0 and a_h > 1e-9:
-            h_cap = ay_des * clear_tan(float(state['h']), float(state['v']), inv_s)
-            if a_h > h_cap:
-                sc_c = h_cap / a_h
-                ax_des, az_des = ax_des * sc_c, az_des * sc_c
-        acc_des = (ax_des, ay_des, az_des)
-        r_des, w_ff, f_des, stunt, inv, a_ff = self._target_attitude(
-            row, state, turn, yaw, rate, acc_des, ay_use, dt=dt, told=libm.arctan2(start[1], start[0]))
+        cap_on = float(ay_des > 0.0) * float(a_h > 1e-9)
+        sc_c = cap_on * min(1.0, ay_des * clear_tan(float(state['h']), float(state['v']), inv_s) / max(a_h, 1e-9)) + (1.0 - cap_on)
+        acc_des = (ax_des * sc_c, ay_des, az_des * sc_c)
+        r_des, w_ff, f_des, stunt, inv, a_ff = (
+            (None, None, 0.0, False, 0.0, (0.0, 0.0, 0.0)) if bool(stopped) else
+            self._target_attitude(row, state, turn, yaw, rate, acc_des, ay_use, dt=dt, told=libm.arctan2(start[1], start[0])))
         return r_des, w_ff, f_des, stunt, inv, c, s, rate, along, a_ff
 
     def se3(self, state, turn, spin, u, r_des, w_ff, f_des, *, stunt, inv, rate, along, reach, limits=None,
@@ -165,9 +182,10 @@ class Core:
         w_top = limits[0] if limits else W_TOP
         sp = state.get('speeds', (0.0, 0.0))
         w_gov = gov_speed(GOV_RAD_S, STUNT_BOOST, stunt or falling, inv, rate, STUNT_YAW_RAD_S,
-                           along, f_des=f_des, weight=MASS_KG * GRAVITY, gravity=GRAVITY)
+                          along, f_des=f_des, weight=MASS_KG * GRAVITY, gravity=GRAVITY)
         w_ask = min(w_top, w_gov)
-        w_cur = max(IDLE_RAD_S, float(sp[0]) if sp[0] > 1.0 else w_ask)
+        has_s = float(sp[0] > 1.0)
+        w_cur = max(IDLE_RAD_S, has_s * float(sp[0]) + (1.0 - has_s) * w_ask)
         along_u, vh_u = sum(u[a] * turn[a][1] for a in range(3)), math.hypot(u[0], u[2])
         edge, v0 = rotor_edge(vh_u, w_cur), inflow_v0(w_cur)
         gnd = quad.ground_effect(float(state['h']), turn[1][1], f_des, SKID_M + FOOT_M, DISC_M, ROTOR_R)
@@ -192,9 +210,10 @@ class Core:
     def _stood(self, law, row, limits, head):
         """The answer on the floor: the drive governed or idling as `row` asks, the turns and the filter cleared."""
         self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = self.hinge = 0.0
-        self.gate_rate, self.was_stunt = 0.0, False
-        self.r_prev, self.up_filt, self.w_ff, self.a_fed = None, None, (0.0, 0.0, 0.0), None
-        w_ask = GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
+        self.gate_rate, self.was_stunt, self.osc_off, self.stunt_u, self.head_rate = 0.0, False, (0.0,) * 7, 0.0, 0.0
+        self.r_prev, self.up_filt, self.w_ff, self.a_fed, self.f_fed = None, None, (0.0, 0.0, 0.0), None, None
+        hot = aerobatics.ease((row['height'] - SO3['stop_row_m']) / (aerobatics.PRESSED['height'] - SO3['stop_row_m']))
+        w_ask = IDLE_RAD_S + hot * (GOV_RAD_S - IDLE_RAD_S)
         if limits:
             w_ask = min(limits[0], w_ask)
         self.Controls, law['held'] = (w_ask, w_ask, 0.0, 0.0, 0.0, 0.0), False
@@ -217,10 +236,11 @@ class Core:
         if not stunt:                       # a stunt's turn is fed forward none: nothing to lay the observer's along
             learnt(self, a_ff, dt, WO_TURN, WO_WIND)
         self.Controls = speeds + controls
+        r11_up = (1.0 - 2.0 * inv) * turn[1][1]
         law['held'] = bool(
             not stunt and abs(row['height'] - state['h']) <= aerokin.HELD_M and max(abs(x) for x in vel) <= aerokin.HELD_M_S
             and math.hypot(float(state['at'][0]) - law['spot'][0], float(state['at'][2]) - law['spot'][1]) <= aerokin.HELD_SPOT_M
-            and (-turn[1][1] if inv >= 0.5 else turn[1][1]) >= math.cos(2.0 * aerokin.HELD_RAD))
+            and r11_up >= math.cos(2.0 * aerokin.HELD_RAD))
         law['sequence'] += 1
         self.out = Answer(speeds, controls, forces, (c, s), tuple(self.wind), bound)
         return self.out

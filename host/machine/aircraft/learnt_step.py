@@ -23,6 +23,8 @@ def learnt_np(more, lag, ref, turn_hat, act, live, dt, *, wo_turn, wo_wind, adap
     followed whole, within `margin` of 1; what it takes of the actuators' turn `act` leaves `turn_hat` in the
     same pass. Where not `live` all stands, and an axis's share where its `turn_hat` stands at its `cap`: cut there it
     is not what turns the craft - a knife edge's held roll pinned it and the aileron read 1.9."""
+    from machine.aircraft.aerobatics import CAP_LO, CAP_SPAN
+    from machine.aircraft.so3_step import ease_np
     import numpy as np
     come, stand = np.minimum(1.0, dt * wo_turn), np.minimum(1.0, dt * wo_wind)
     one = lag[0:3] + come * (ref - lag[0:3])
@@ -31,9 +33,10 @@ def learnt_np(more, lag, ref, turn_hat, act, live, dt, *, wo_turn, wo_wind, adap
     along = two - rest
     still = lag[9:12] + stand * (turn_hat - lag[9:12])
     was = 1.0 + more
-    held = np.where(np.abs(turn_hat) < cap, np.clip(
-        was + (dt * (wo_wind * wo_wind / wo_turn) * adapt) * along * ((turn_hat - still) / (1.0 + adapt * along * along)),
-        1.0 / margin, margin), was)
+    gate = 1.0 - ease_np((np.abs(turn_hat) - CAP_LO * cap) / (CAP_SPAN * cap))
+    held = np.clip(
+        was + gate * (dt * (wo_wind * wo_wind / wo_turn) * adapt) * along
+        * ((turn_hat - still) / (1.0 + adapt * along * along)), 1.0 / margin, margin)
     on = live > 0.5
     return (np.where(on, held - 1.0, more), np.where(on, np.concatenate([one, two, rest, still]), lag),
             np.where(on, turn_hat - (held - was) * act, turn_hat))

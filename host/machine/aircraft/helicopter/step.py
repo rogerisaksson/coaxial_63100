@@ -1,25 +1,26 @@
 """Branchless numpy step for the compiled helicopter SO(3) flight law (`tools.cores.bodied`)."""
 from machine import libm
-from machine.aircraft import aerokin, rotor_step, so3_pack as P
-from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC_M, FOOT_M, GOV_RAD_S,
+from machine.aircraft import aerobatics, aerokin, rotor_step, so3_pack as P
+from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC_M, F_SLEW, FOOT_M, GOV_RAD_S,
                                                   GRAVITY, IDLE_RAD_S, INERTIA, INFLOW_FLOOR, INFLOW_J0,
                                                   JERK, K_CYC, K_MAST, K_TAIL, K_THRUST, LISP_PATH, LOAD_BASE, LOAD_CEIL,
                                                   LOAD_COLL, LOAD_CYC, MASS_KG, MIN_AIR_M_S,
                                                   RHO, ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M,
                                                   STUNT_BOOST, STUNT_YAW_RAD_S, TAIL_M,
                                                   TICTOC_HZ, TICTOC_RAD, W_TOP, WAKE_FLOOR_M_S, WIND_REG,
-                                                  WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP, CLEAR_LOOK_S,
+                                                  WO_PULL, WO_TURN, WO_WIND, YAW_ACC, YAW_KD, YAW_KP, CLEAR_LOOK_S,
                                                   CLEAR_MARGIN_M, DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M,
                                                   PITCH_PER_RAD, TIP_R)
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.learnt_step import learnt_np, travel_np
 from machine.aircraft.dive_step import dive_vertical_np
-from machine.aircraft.so3_step import dot3, gov_speed_np, ground_np, norm3, observe_wind_spin_np
+from machine.aircraft.so3_step import dot3, ease_np, gov_speed_np, ground_np, norm3, observe_wind_spin_np
+from machine.aircraft.stunt_step import nose_modes_np
 
 _HELI_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
 #: What the rotor crafts' shared passes read of the helicopter.
 _BUILD = rotor_step.Build(MASS_KG, GRAVITY, K_THRUST, IDLE_RAD_S, ROTOR, INERTIA, (ATT_KP, YAW_KP, ROLL_KP),
-                          (ATT_KD, YAW_KD, ROLL_KD), JERK, TICTOC_HZ)
+                          (ATT_KD, YAW_KD, ROLL_KD), JERK, TICTOC_HZ, YAW_ACC, F_SLEW)
 HELI_TAG = P.tag_of(LISP_PATH)
 
 
@@ -36,8 +37,8 @@ def _edge_np(vh, w_m):
 def _clear_tan_np(h, v, inv):
     import numpy as np
     y_cg = np.maximum(0.0, h + np.minimum(0.0, v) * CLEAR_LOOK_S) + SKID_M + FOOT_M
-    disc_drop = np.where(inv >= 0.5, DISC_TIP_M, -DISC_TIP_M)
-    fin_drop = np.where(inv >= 0.5, FIN_INV_M, FIN_UP_M)
+    disc_drop = (2.0 * inv - 1.0) * DISC_TIP_M
+    fin_drop = FIN_UP_M + inv * (FIN_INV_M - FIN_UP_M)
     sin_disc = np.clip((y_cg - disc_drop - CLEAR_MARGIN_M) / ROTOR_R, 0.0, 1.0)
     sin_fin = np.clip((y_cg - fin_drop - CLEAR_MARGIN_M) / FIN_REACH_M, 0.0, 1.0)
     sin_c = np.minimum(sin_disc, sin_fin)
@@ -130,9 +131,9 @@ def _answer_np(inp, stopped, has_lim, w_ask, w_cur, controls, inflow):
     governed speed or the idle alone."""
     import numpy as np
     (coll, _cyc_p, _cyc_r, tail_p), (along_u, v0_c, edge) = controls, inflow
-    hot = inp[P.I_HEIGHT] > SO3['stop_row_m']
-    ws0 = np.where(has_lim, np.minimum(inp[P.I_LIM], np.where(hot, GOV_RAD_S, IDLE_RAD_S)),
-                   np.where(hot, GOV_RAD_S, IDLE_RAD_S))
+    hot = ease_np((inp[P.I_HEIGHT] - SO3['stop_row_m']) / (aerobatics.PRESSED['height'] - SO3['stop_row_m']))
+    w_s = IDLE_RAD_S + hot * (GOV_RAD_S - IDLE_RAD_S)
+    ws0 = np.where(has_lim, np.minimum(inp[P.I_LIM], w_s), w_s)
     sp_out = np.where(stopped, np.stack([ws0, ws0]), np.stack([w_ask, w_ask]))
     ctrl_out = np.where(stopped, np.zeros(4), np.stack(controls))
     main_f = K_THRUST * w_cur * w_cur * np.clip(coll - along_u / v0_c, -1.0, 1.0) * edge
@@ -154,10 +155,12 @@ def step_arrays(mem, inp, out):
     u = vel - wind
     air_acc = push_hat - ((0.5 * RHO * BODY_CDA / MASS_KG) * norm3(u)) * u
     reach = np.maximum(aerokin.LEAST * GRAVITY, pull_max)
-    beside, rate, (c, s), ahead, sp_rot, (c_t, s_t) = rotor_step.course_np(mem, inp, vel, dt, reach, GRAVITY)
-    up_p, doing_p = rotor_step.rise_np(inp, h, v, dt, reach, _BUILD)
     nose_val = inp[P.I_NOSE]
-    inv = np.where((nose_val > SO3['nose_tictoc']) & (nose_val <= SO3['nose_inv']), 1.0, 0.0)
+    s_osc, _use_z, inv = nose_modes_np(nose_val)
+    tictoc = s_osc * TICTOC_RAD
+    beside, rate, (c, s), ahead, sp_rot, (c_t, s_t) = rotor_step.course_np(
+        mem, inp, vel, dt, reach, _BUILD, swing=tictoc)
+    up_p, doing_p = rotor_step.rise_np(inp, h, v, dt, reach, _BUILD)
     clear_tan = _clear_tan_np(h, v, inv)
     along, kept = rotor_step.along_np(mem, inp, vel, at, dt, ahead=ahead, sp_rot=sp_rot, beside=beside, up_p=up_p,
                                       doing_p=doing_p, clear=GRAVITY * clear_tan)
@@ -165,7 +168,6 @@ def step_arrays(mem, inp, out):
     # the tail's push that holds the rotor's drag: what it spends turning the nose lasts too short for a tilt to follow
     stand = _drag_np(pctrl[0], pctrl[1], pctrl[2], sp0) / TAIL_M
     acc_des, thrust_acc = _asked_np(inp, turn, along, air_acc, stand, kept, clear_tan)
-    tictoc = np.where(nose_val <= SO3['nose_tictoc'], TICTOC_RAD, 0.0)
     posed = rotor_step.posed_np(mem, inp, turn, dt, _BUILD, swing=tictoc, inv=inv, yaw=yaw, rate=rate, acc_des=acc_des,
                                 thrust_acc=thrust_acc, stopped=stopped,
                                 told=libm.arctan2(s_t, c_t))
@@ -181,11 +183,11 @@ def step_arrays(mem, inp, out):
     held_v = rotor_step.held_np(inp, turn, vel, at, h, posed, spot=kept['spot'], inv=inv, stopped=stopped)
     stunt = posed.stunt
     P.write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat,
-                   r_prev=np.where(stopped, posed.r_prev0, np.where(stunt, turn, posed.r_ns)), has_r=np.where(stopped, 0.0, 1.0),
+                   r_prev=np.where(stopped, posed.r_prev0, np.where(stunt, posed.r_des, posed.r_ns)), has_r=np.where(stopped, 0.0, 1.0),
                    up_filt=np.where(stopped | stunt, mem[P.M_UP:P.M_UP + 3], posed.want_up),
-                   w_ff=np.where(stopped, np.zeros(3), np.where(stunt, spin, posed.w_ns)),
+                   w_ff=np.where(stopped, np.zeros(3), np.where(stunt, posed.w_ff, posed.w_ns)),
                    **rotor_step.angles_np(posed, stopped), **kept, sp_out=sp_out, ctrl_out=ctrl_out, frc_out=frc_out,
                    c=c, s=s, held=held_v, seq=np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0),
                    bound=np.where(stopped, 0.0, bound_f))
-    mem[P.M_SENSE], mem[P.M_HINGE] = np.where(stopped, 0.0, sense), np.where(stopped, 0.0, posed.hinge)
-    mem[P.M_RWAS_STUNT] = np.where(stopped, 0.0, np.where(stunt, 1.0, 0.0))
+    mem[P.M_SENSE] = np.where(stopped, 0.0, sense)
+    rotor_step.write_rotor(mem, posed, stopped)

@@ -212,7 +212,7 @@
   (stage catch (stunt high) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage unwind (stunt unwind) (duration LAP_S) (ramp 1.5s))
   (stage level (stunt hover) (duration 2.0s) (ramp 1.5s) (gate held))
-  (stage full_tilt (stunt sky) (duration 1.2s) (ramp 0.0s))
+  (stage full_tilt (stunt sky) (duration 1.2s) (ramp 0.15s))
   (stage burn (stunt parachute) (duration 0.0s) (ramp 0.0s) (gate held))
   (stage hold (stunt parachute) (duration 1.5s) (ramp 0.0s))
   (stage land (stunt pressed) (duration 8.0s) (ramp 0.0s)))

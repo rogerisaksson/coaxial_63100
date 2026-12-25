@@ -7,7 +7,6 @@ from typing import Any
 
 from machine import libm
 from machine.aircraft import aerobatics, aerokin, grounds, lining, pull, quad, so3_pack as P
-from machine.aircraft.helicopter import airframe as _heli_af
 from machine.aircraft.helicopter.kit import SO3
 
 #: Degree-to-radian factor, minimum-jerk polynomial coefficients, and precomputed flight bounds.
@@ -15,7 +14,6 @@ DEG_TO_RAD = math.pi / 180.0
 _EASE_A, _EASE_B, _EASE_C = 10.0, 15.0, 6.0
 _GATE_RAD = grounds.GATES[0][3] * DEG_TO_RAD
 _HELD_COS = libm.cos(2.0 * aerokin.HELD_RAD)
-_IDLE_G = aerokin.idle()
 _SLEW_SPAN = max(1e-6, pull.W_SLEW_RAD_S - quad.IDLE_RAD_S)
 _PI_SIN, _PI_COS = libm.sin(math.pi), libm.cos(math.pi)
 
@@ -197,7 +195,7 @@ def climb_np(height, pace, climb_r, push_r, h, v, room, *, sp0, sp1, dt, kd):
     up = np.where(way > 0.0, 1.0, 0.0)
     left, toward, going = np.abs(over), way * (v - rate), way * v
     stop = np.maximum(0.0, left - np.abs(v) * (np.where(up > 0.5, sp1, sp0) + dt))
-    hard = up * (quad.GRAVITY - _IDLE_G) + (1.0 - up) * room
+    hard = up * (quad.GRAVITY - aerokin.IDLE_G) + (1.0 - up) * room
     soft = np.minimum(gentle, hard)
     need = np.where(toward > 0.0, 1.0, 0.0) * pole * pole * (
         stop - np.sqrt(np.maximum(0.0, stop * stop - (toward / pole) * (toward / pole))))
@@ -212,7 +210,7 @@ def climb_np(height, pace, climb_r, push_r, h, v, room, *, sp0, sp1, dt, kd):
         push + quad.GRAVITY < 0.0, 1.0, 0.0)
     p_val = (1.0 - dive) * p_val + dive * np.minimum(p_val, push)
     far = (1.0 - up) * np.where(left > brake / (pole * pole), 1.0, 0.0)
-    return p_val, far * (1.0 + np.where(quad.GRAVITY + p_val <= _IDLE_G, 1.0, 0.0))
+    return p_val, far * (1.0 + np.where(quad.GRAVITY + p_val <= aerokin.IDLE_G, 1.0, 0.0))
 
 
 def course_bound(rate, row, vel, most):
@@ -222,11 +220,13 @@ def course_bound(rate, row, vel, most):
 
 
 def course_bound_np(rate, home_r, speed_r, slide_r, roll_r, flip_r, *, vel, most):
-    """Branchless `course_bound` on arrays."""
+    """Branchless `course_bound` on arrays with smooth velocity and slide shares."""
     import numpy as np
     vh = libm.hypot(vel[0], vel[2])
-    lined = ((1.0 - home_r) * np.where(np.abs(slide_r) < 1e-6, 1.0, 0.0)
-             * np.where(speed_r > lining.FREE_ALIGN_V_MIN, 1.0, 0.0) * np.where(vh > lining.FREE_ALIGN_V_MIN, 1.0, 0.0)
+    vm = lining.FREE_ALIGN_V_MIN
+    lined = ((1.0 - home_r) * (1.0 - ease_np(np.abs(slide_r) / SO3['course_slide_m_s']))
+             * ease_np((speed_r - aerobatics.BAND_LO * vm) / (aerobatics.BAND_SPAN * vm))
+             * ease_np((vh - aerobatics.BAND_LO * vm) / (aerobatics.BAND_SPAN * vm))
              * np.where(roll_r == 0.0, 1.0, 0.0) * np.where(flip_r == 0.0, 1.0, 0.0))
     course = most / np.maximum(vh, 1e-9)
     return rate + lined * (np.clip(rate, -course, course) - rate)
@@ -236,9 +236,10 @@ def free_align_rate_np(c0, s0, home_r, speed_r, slide_r, turn_deg, roll_r, *, fl
     """Branchless coordinated heading alignment rate matching `lining.free_align_rate`."""
     import numpy as np
     vh = libm.hypot(vel[0], vel[2])
-    share = ((1.0 - home_r) * np.where(np.abs(slide_r) < 1e-6, 1.0, 0.0)
-             * np.where(speed_r > lining.FREE_ALIGN_V_MIN, 1.0, 0.0)
-             * np.where(vh > lining.FREE_ALIGN_V_MIN, 1.0, 0.0)
+    vm = lining.FREE_ALIGN_V_MIN
+    share = ((1.0 - home_r) * (1.0 - ease_np(np.abs(slide_r) / SO3['course_slide_m_s']))
+             * ease_np((speed_r - aerobatics.BAND_LO * vm) / (aerobatics.BAND_SPAN * vm))
+             * ease_np((vh - aerobatics.BAND_LO * vm) / (aerobatics.BAND_SPAN * vm))
              * np.where(np.abs(turn_deg) < 1e-6, 1.0, 0.0)
              * np.where(roll_r == 0.0, 1.0, 0.0) * np.where(flip_r == 0.0, 1.0, 0.0))
     v_err = wrap_pi(libm.arctan2(vel[0], vel[2]) - libm.arctan2(s0, c0))
@@ -317,84 +318,6 @@ def observe_wind_spin_np(wind, push_hat, spin_hat, turn_hat, u, fast, alpha, *, 
     wind_n = np.stack([wind_f[0] + dw0, wind_f[1], wind_f[2] + dw2])
     push_n = push_f - (m[:, 0] * dw0 + m[:, 2] * dw2)
     return wind_n, push_n, spin_n, turn_n
-
-
-def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, *, rate, pace, dt, quick=1.0, gives=1.0):
-    """Rate- and acceleration-bounded SO(3) target filter (`kit.smooth_target`), scaled by `gives`."""
-    import numpy as np
-    r0 = align_axis(np.stack([0.0, sign, 0.0]), want_up, mat_mul(rot_y(yaw), rot_x(flip_ang)))
-    wt = np.stack([0.0, sign * rate, 0.0])
-    r_tr = mat_mul(align_axis(r_prev[:, 1], want_up, r_prev), rot_y(sign * rate * dt))
-    wy = np.maximum(0.0, sign * want_up[1])
-    r_t = mat_mul(r_tr, rot_y((wy * wy) * so3_error(r_tr, r0)[1]))
-    er = so3_error(r_prev, r_t)
-    boost = np.clip(SO3['smooth_pace_scale'] * (pace - SO3['smooth_pace_lo']), 0.0, 1.0)
-    pole = quick * (SO3['smooth_pole_base'] + SO3['smooth_pole_boost'] * boost)
-    kd, a_p = SO3['smooth_kd_x'] * pole, pole * pole
-    a_max = (quick * quick * (SO3['smooth_amax_base'] + SO3['smooth_amax_boost'] * boost)) * np.minimum(1.0, gives)
-    w_max = quick * (SO3['smooth_wmax_base'] + SO3['smooth_wmax_boost'] * boost)
-    d = np.abs(er)
-    near = a_p / (pole * pole)
-    far = np.where(d > near, 1.0, 0.0)
-    allow = np.copysign((1.0 - far) * pole * d + far * np.sqrt(2.0 * a_p * np.maximum(d - 0.5 * near, 0.0)), er)
-    w_ff_s = np.clip(w_ff_in + np.clip(kd * (allow + wt - w_ff_in), -a_max, a_max) * dt, wt - w_max, wt + w_max)
-    r_des_s = mat_mul(r_prev, exp_so3(w_ff_s * dt))
-    cold = (has_r < 0.5) | (dt <= 1e-6)
-    return np.where(cold, r0, r_des_s), np.where(cold, wt, w_ff_s)
-
-
-def paced_np(x):
-    """`aerobatics.paced` on arrays."""
-    import numpy as np
-    xc = np.minimum(1.0, x)
-    p0, p1, p2 = aerobatics.PACED
-    return np.where(x < 0.0, 1.0, xc * xc * (p0 - p1 * xc + p2 * xc * xc))
-
-
-def _osc_ang_np(phi, dir_s, osc_amp):
-    """Quarter-cycle eased oscillator angle (`dir_s` 1 upright, -1 inverted)."""
-    a0 = 0.5 * math.pi * (1.0 - dir_s)
-    return a0 + ease_np(phi / (0.5 * math.pi)) * (0.5 * math.pi - dir_s * osc_amp * libm.cos(phi) - a0)
-
-
-def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_val, *, osc_amp, osc_hz,
-                  turn, yaw, rate, acc_des, dt, through=-1.0, kappa=1.0):
-    """Open-loop stunt trajectory generator matching `kit.stunt_step`."""
-    import numpy as np
-    pace = paced_np(through)
-    df, dr, dp = -math.tau * flips * dt * pace, -math.tau * rolls * dt * pace, rate * dt * pace
-    is_osc = np.abs(osc_amp) > 1e-6
-    dir_s = np.where(tic_phase == 0.0, np.where(turn[1, 1] > 0.0, 1.0, -1.0), np.where(tic_phase > 0.0, 1.0, -1.0))
-    dphi = math.tau * osc_hz * dt
-    tic_osc = (np.abs(tic_phase) + dphi) * dir_s
-    phi = np.abs(tic_osc)
-    ang0, ang1 = _osc_ang_np(phi, dir_s, osc_amp), _osc_ang_np(phi + dphi, dir_s, osc_amp)
-    use_z = nose_val <= SO3['nose_roll_axis']
-    yaw_o = yaw + np.where(use_z & (dir_s < 0.0), math.pi, 0.0)
-    rk0, rk1 = np.where(use_z, rot_z(ang0), rot_x(ang0)), np.where(use_z, rot_z(ang1), rot_x(ang1))
-    r_osc, rn_osc = mat_mul(rot_y(yaw_o), rk0), mat_mul(rot_y(yaw_o + rate * dt), rk1)
-    fl_n, rl_n, pr_n = flip_ang + df, roll_ang + dr, piro_ang + dp
-    b = rot_y(yaw - pr_n)
-    r_rot = mat_mul(mat_mul(b, rot_x(fl_n)), mat_mul(rot_z(rl_n), rot_y(pr_n)))
-    rn_rot = mat_mul(mat_mul(b, rot_x(fl_n + df)), mat_mul(rot_z(rl_n + dr), rot_y(pr_n + dp)))
-    r_des = np.where(is_osc, r_osc, r_rot)
-    r_next = np.where(is_osc, rn_osc, rn_rot)
-    w_ff = so3_error(r_des, r_next) / np.maximum(dt, 1e-6)
-    r11 = turn[1, 1]
-    ay_s = np.where(is_osc, acc_des[1] * r11 / np.maximum(r11 * r11, SO3['stunt_r11_sq_min']),
-                    _heli_af.GRAVITY * 2.0 * r_rot[1, 1] * kappa)
-    b = r_des[:, 1]                                       # leant into the lean it lacks across it
-    on = acc_des[0] * b[0] + acc_des[2] * b[2]
-    k = ay_s / np.maximum(ay_s * ay_s, _heli_af.GRAVITY * _heli_af.GRAVITY)
-    r_des = align_axis(b, unit3(np.stack([b[0] + k * (acc_des[0] - on * b[0]), b[1] - k * on * b[1],
-                                          b[2] + k * (acc_des[2] - on * b[2])])), r_des)
-    # a turning figure's thrust twice what its axis bears of the pull asked: its height and its way kept
-    lean_f = _heli_af.MASS_KG * (ay_s + SO3['stunt_lat_share'] * (acc_des[0] * turn[0, 1] + acc_des[2] * turn[2, 1]))
-    whole_f = _heli_af.MASS_KG * 2.0 * kappa * (acc_des[0] * turn[0, 1] + acc_des[1] * turn[1, 1]
-                                                 + acc_des[2] * turn[2, 1])
-    f_des = np.where(is_osc, lean_f, whole_f)
-    return (r_des, w_ff, f_des, np.where(is_osc, 0.0, fl_n), np.where(is_osc, 0.0, rl_n),
-            np.where(is_osc, 0.0, pr_n), np.where(is_osc, tic_osc, 0.0))
 
 
 def flip_sense_np(has_r, stunt, jump, sense):

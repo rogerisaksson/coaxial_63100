@@ -2,19 +2,21 @@
 import math
 
 from machine import libm
-from machine.aircraft import compile as aircraft_compile
+from machine.aircraft import aerobatics, compile as aircraft_compile
 
-_AK = aircraft_compile.part('aerokin')
+_AK, _SO3 = aircraft_compile.part('aerokin'), aircraft_compile.part('so3')
 
 #: Coordinated turn-out heading alignment constants.
 FREE_ALIGN_KP, FREE_ALIGN_V_MIN = _AK['free_align_kp'], _AK['free_align_v_min']
 
 
 def lined(row, vel):
-    """1 on a straight free cruise (`home = 0`, past FREE_ALIGN_V_MIN, no slide, roll or flip), else 0."""
+    """Smooth share in `[0, 1]` on a straight free cruise (`home = 0`, past FREE_ALIGN_V_MIN)."""
     vh = libm.hypot(float(vel[0]), float(vel[2]))
-    return ((1.0 - row['home']) * float(abs(row.get('slide', 0.0)) < 1e-6)
-            * float(row['speed'] > FREE_ALIGN_V_MIN) * float(vh > FREE_ALIGN_V_MIN)
+    vm = FREE_ALIGN_V_MIN
+    return ((1.0 - row['home']) * (1.0 - aerobatics.ease(abs(row.get('slide', 0.0)) / _SO3['course_slide_m_s']))
+            * aerobatics.ease((row['speed'] - aerobatics.BAND_LO * vm) / (aerobatics.BAND_SPAN * vm))
+            * aerobatics.ease((vh - aerobatics.BAND_LO * vm) / (aerobatics.BAND_SPAN * vm))
             * float(row.get('roll', 0.0) == 0.0) * float(row.get('flip', 0.0) == 0.0))
 
 

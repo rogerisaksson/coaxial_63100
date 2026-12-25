@@ -1,7 +1,7 @@
 """The ornithopter's airframe: its numbers (`ornithopter.lisp`), its wings' strokes, its MuJoCo XML."""
 import math
 
-from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, solved, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, servoed, solved, text
 from machine.aircraft.aerobatics import HOVER
 
 LISP_PATH = text('ornithopter')
@@ -55,7 +55,8 @@ SANDSTORM_DIVE = STUNTS['sandstorm_dive']
 #: A pair's lift pulses BEAT_PULSE of its mean twice a beat, the pairs in antiphase: their
 #: sum steady, a pitching moment at the beat.
 GEAR_RATIO, BEAT_PULSE = _FW['gear_ratio'], _FW['beat_pulse']
-PULL_MAX = (GOV_RAD_S * STUNT_BOOST) ** 2 * K_THRUST / MASS_KG
+PULL_MAX, YAW_ACC = (GOV_RAD_S * STUNT_BOOST) ** 2 * K_THRUST / MASS_KG, solved.yaw_acc(AERO, DYNAMICS)
+F_SLEW = MASS_KG * PULL_MAX * servoed.col0_slew(aircraft_compile.part('servos')['ornithopter'])
 PITCH_PER_RAD = BLADE_PITCH / math.tau
 TIP_R = WING_SPAN * STROKE_RAD / GEAR_RATIO
 

@@ -1,7 +1,7 @@
 """The aerobat's airframe: its numbers (`aerobat.lisp`), its wing, its MuJoCo XML, its drives."""
 import math
 
-from machine.aircraft import aerolisp, airfield, compile as aircraft_compile, opening, pull, quad, solved, text
+from machine.aircraft import aerokin, aerolisp, airfield, compile as aircraft_compile, opening, pull, quad, servoed, solved, text
 from machine.aircraft.aerobat import form
 from machine.aircraft.aerobatics import HOVER
 from machine.aircraft.wingborne import PITCH_REST, Wing
@@ -85,7 +85,12 @@ DRIVES = (('PROP', ROTOR),)
 ROTOR_TURNS, ROTOR_DRAGS = (0, 0), (1.0, 0.0)
 #: The aerobat's course on all it has: on 1.5 g its climb to the hoop had 0.5 and it struck gate 2 in a
 #: gusty air of eight.
-PULL_MAX = COURSE_SPHERE = K_THRUST / MASS_KG * W_TOP ** 2
+PULL_MAX, YAW_ACC = K_THRUST / MASS_KG * W_TOP ** 2, solved.yaw_acc(AERO, DYNAMICS)
+COURSE_SPHERE = PULL_MAX
+_AERO_RACK = aircraft_compile.part('servos')['aerobat']
+SURF_SLEW = servoed.surface_slew(_AERO_RACK)
+THROT_SLEW = 1.0 / max(
+    aerokin.spooled(IDLE_RAD_S, math.sqrt(MASS_KG * GRAVITY / K_THRUST), IDLE_RAD_S, ROTOR)[0], 0.05)
 #: The tail in the propeller's wash (`slipstream`): its surfaces' moments a pascal, as quick at
 #: the hover as on the head governed at GOV_RAD_S, where they were the propwash's alone.
 A_DISC = math.pi * PROP_R ** 2

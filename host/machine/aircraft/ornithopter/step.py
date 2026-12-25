@@ -1,25 +1,26 @@
 """Branchless numpy step for the compiled ornithopter SO(3) flight law (`tools.cores.bodied`)."""
 from machine import libm
-from machine.aircraft import aerokin, rotor_step, so3_pack as P
+from machine.aircraft import aerobatics, aerokin, rotor_step, so3_pack as P
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT_Z, ATT_KD, ATT_KP, BEAT_PULSE,
-                                                   BODY_CDA, CYCLIC_DRAG, FLAP_ROCK_HZ, FLAP_ROCK_RAD, FOOT_M, FORE_Z,
-                                                   GEAR_RATIO, GOV_RAD_S, GRAVITY, IDLE_RAD_S, INDUCED_DRAG, INERTIA,
-                                                   INFLOW_FLOOR, INFLOW_J0, JERK, K_DRAG, K_LIFT, K_PITCH, K_ROLL,
-                                                   K_THRUST, K_YAW, LISP_PATH, MASS_KG, MIN_AIR_M_S, PROFILE_DRAG,
-                                                   RHO, ROLL_KD, ROLL_KP, ROTOR, SHOULDER_Y, SKID_M, STUNT_BOOST,
-                                                   STUNT_YAW_RAD_S, W_TOP, WAKE_FLOOR_M_S, WIND_REG, WING_CHORD,
-                                                   WING_SPAN, WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP,
-                                                   PITCH_PER_RAD, TIP_R)
+                                                   BODY_CDA, CYCLIC_DRAG, F_SLEW, FLAP_ROCK_HZ, FLAP_ROCK_RAD,
+                                                   FOOT_M, FORE_Z, GEAR_RATIO, GOV_RAD_S, GRAVITY, IDLE_RAD_S,
+                                                   INDUCED_DRAG, INERTIA, INFLOW_FLOOR, INFLOW_J0, JERK, K_DRAG,
+                                                   K_LIFT, K_PITCH, K_ROLL, K_THRUST, K_YAW, LISP_PATH, MASS_KG,
+                                                   MIN_AIR_M_S, PROFILE_DRAG, RHO, ROLL_KD, ROLL_KP, ROTOR,
+                                                   SHOULDER_Y, SKID_M, STUNT_BOOST, STUNT_YAW_RAD_S, W_TOP,
+                                                   WAKE_FLOOR_M_S, WIND_REG, WING_CHORD, WING_SPAN, WO_PULL,
+                                                   WO_TURN, WO_WIND, YAW_ACC, YAW_KD, YAW_KP, PITCH_PER_RAD, TIP_R)
 from machine.aircraft.quad import STEP_S
 from machine.aircraft.learnt_step import learnt_np, travel_np
 from machine.aircraft.dive_step import dive_vertical_np
-from machine.aircraft.so3_step import dot3, gov_speed_np, ground_np, norm3, observe_wind_spin_np
+from machine.aircraft.so3_step import dot3, ease_np, gov_speed_np, ground_np, norm3, observe_wind_spin_np
+from machine.aircraft.stunt_step import nose_modes_np
 
 _ORNI_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
 #: What the rotor crafts' shared passes read of the ornithopter.
 _BUILD = rotor_step.Build(MASS_KG, GRAVITY, K_THRUST, IDLE_RAD_S, ROTOR, INERTIA, (ATT_KP, YAW_KP, ROLL_KP),
-                          (ATT_KD, YAW_KD, ROLL_KD), JERK, FLAP_ROCK_HZ)
+                          (ATT_KD, YAW_KD, ROLL_KD), JERK, FLAP_ROCK_HZ, YAW_ACC, F_SLEW)
 ORNI_TAG = P.tag_of(LISP_PATH)
 
 
@@ -143,11 +144,11 @@ def _answer_np(inp, stopped, has_lim, asked, turning, controls, inflow):
     governed speeds or the idle alone."""
     import numpy as np
     (w_f_cur, w_a_cur), (along_u, v0_c, edge), stroke, yaw_t = turning, inflow, controls[0], controls[3]
-    hot = inp[P.I_HEIGHT] > SO3['stop_row_m']
-    ws0 = np.where(has_lim, np.minimum(inp[P.I_LIM], np.where(hot, GOV_RAD_S, IDLE_RAD_S)),
-                   np.where(hot, GOV_RAD_S, IDLE_RAD_S))
-    ws1 = np.where(has_lim, np.minimum(inp[P.I_LIM + 1], np.where(hot, AFT_GOV_RAD_S, IDLE_RAD_S)),
-                   np.where(hot, AFT_GOV_RAD_S, IDLE_RAD_S))
+    hot = ease_np((inp[P.I_HEIGHT] - SO3['stop_row_m']) / (aerobatics.PRESSED['height'] - SO3['stop_row_m']))
+    wf_s = IDLE_RAD_S + hot * (GOV_RAD_S - IDLE_RAD_S)
+    wa_s = IDLE_RAD_S + hot * (AFT_GOV_RAD_S - IDLE_RAD_S)
+    ws0 = np.where(has_lim, np.minimum(inp[P.I_LIM], wf_s), wf_s)
+    ws1 = np.where(has_lim, np.minimum(inp[P.I_LIM + 1], wa_s), wa_s)
     sp_out = np.where(stopped, np.stack([ws0, ws1]), np.stack(asked))
     ctrl_out = np.where(stopped, np.zeros(4), np.stack(controls))
     s_eff = np.clip(stroke - along_u / v0_c, -1.0, 1.0)
@@ -170,7 +171,11 @@ def step_arrays(mem, inp, out):
     spin_eff, along_u, vh_u = _rocked_np(mem, inp, turn, spin, u, h, pctrl)
     air_acc = push_hat - ((0.5 * RHO * _cda_np(pctrl[0]) / MASS_KG) * norm3(u)) * u
     reach = np.maximum(aerokin.LEAST * GRAVITY, pull_max)
-    beside, rate, (c, s), ahead, sp_rot, (c_t, s_t) = rotor_step.course_np(mem, inp, vel, dt, reach, GRAVITY)
+    nose_val = inp[P.I_NOSE]
+    s_osc, _use_z, inv = nose_modes_np(nose_val)
+    rock_amp = s_osc * FLAP_ROCK_RAD
+    beside, rate, (c, s), ahead, sp_rot, (c_t, s_t) = rotor_step.course_np(
+        mem, inp, vel, dt, reach, _BUILD, swing=rock_amp)
     up_p, doing_p = rotor_step.rise_np(inp, h, v, dt, reach, _BUILD)
     along, kept = rotor_step.along_np(mem, inp, vel, at, dt, ahead=ahead, sp_rot=sp_rot, beside=beside, up_p=up_p,
                                       doing_p=doing_p)
@@ -180,9 +185,7 @@ def step_arrays(mem, inp, out):
                             & (np.abs(inp[P.I_SLIDE]) <= 1e-6), 1.0, 0.0)
     ay_des, ay_use = dive_vertical_np(GRAVITY + kept['up_pull'] - air_acc[1], libm.hypot(ax_des, az_des), inp[P.I_LIGHT],
                                       kept['doing'] > 1.5, GRAVITY, speed=libm.hypot(vel[0], vel[2]), moving=moving)
-    acc_des, nose_val = np.stack([ax_des, ay_des, az_des]), inp[P.I_NOSE]
-    rock_amp = np.where(nose_val <= SO3['nose_tictoc'], FLAP_ROCK_RAD, 0.0)
-    inv = np.where((nose_val > SO3['nose_tictoc']) & (nose_val <= SO3['nose_inv']), 1.0, 0.0)
+    acc_des = np.stack([ax_des, ay_des, az_des])
     posed = rotor_step.posed_np(mem, inp, turn, dt, _BUILD, swing=rock_amp, inv=inv, yaw=yaw, rate=rate, acc_des=acc_des,
                                 thrust_acc=(ax_des, ay_use, az_des), stopped=stopped,
                                 told=libm.arctan2(s_t, c_t))
@@ -197,11 +200,11 @@ def step_arrays(mem, inp, out):
     held_v = rotor_step.held_np(inp, turn, vel, at, h, posed, spot=kept['spot'], inv=inv, stopped=stopped)
     stunt = posed.stunt
     P.write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat,
-                   r_prev=np.where(stopped, posed.r_prev0, np.where(stunt, turn, posed.r_ns)), has_r=np.where(stopped, 0.0, 1.0),
+                   r_prev=np.where(stopped, posed.r_prev0, np.where(stunt, posed.r_des, posed.r_ns)), has_r=np.where(stopped, 0.0, 1.0),
                    up_filt=np.where(stopped | stunt, mem[P.M_UP:P.M_UP + 3], posed.want_up),
-                   w_ff=np.where(stopped, np.zeros(3), np.where(stunt, spin, posed.w_ns)),
+                   w_ff=np.where(stopped, np.zeros(3), np.where(stunt, posed.w_ff, posed.w_ns)),
                    **rotor_step.angles_np(posed, stopped), **kept, sp_out=sp_out, ctrl_out=ctrl_out, frc_out=frc_out,
                    c=c, s=s, held=held_v, seq=np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0),
                    bound=np.where(stopped, 0.0, bound_f))
-    mem[P.M_SENSE], mem[P.M_HINGE] = np.where(stopped, 0.0, sense), np.where(stopped, 0.0, posed.hinge)
-    mem[P.M_RWAS_STUNT] = np.where(stopped, 0.0, np.where(stunt, 1.0, 0.0))
+    mem[P.M_SENSE] = np.where(stopped, 0.0, sense)
+    rotor_step.write_rotor(mem, posed, stopped)

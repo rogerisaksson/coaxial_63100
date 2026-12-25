@@ -10,8 +10,9 @@ from machine import libm
 from machine.aircraft import aerokin, so3_pack as P
 from machine.aircraft.helicopter.kit import quick
 from machine.aircraft.so3_step import (climb_np, course_bound_np, course_rate, exp_so3, fed_np, flip_sense_np, free_align_rate_np,
-                                       held_flag_np, lean_np, mat_mul, norm3, sensed_error, smooth_target_np,
-                                       so3_error, so3_torques_np, spooled_np, step_hold_np, stunt_step_np, turn_heading)
+                                       held_flag_np, lean_np, mat_mul, norm3, sensed_error, so3_error,
+                                       so3_torques_np, spooled_np, step_hold_np, turn_heading)
+from machine.aircraft.stunt_step import paced_np, slew_val_np, smooth_target_np, stunt_step_np
 
 
 class Build(NamedTuple):
@@ -29,6 +30,8 @@ class Build(NamedTuple):
     kd: Any
     jerk: Any
     swing_hz: float
+    yaw_acc: float
+    f_slew: float
 
 
 class Posed(NamedTuple):
@@ -47,9 +50,12 @@ class Posed(NamedTuple):
     w_ns: Any
     want_up: Any
     hinge: Any
+    osc_off: Any
+    st_u: Any
+    has_f: Any
 
 
-def course_np(mem, inp, vel, dt, reach, gravity):
+def course_np(mem, inp, vel, dt, reach, build, *, swing):
     """The pass's course: `(beside, rate, the heading now, the plan's heading, the plan's speed turned with it, the
     heading the pass starts from - turned to its way, not yet by its rate)`."""
     import numpy as np
@@ -61,12 +67,19 @@ def course_np(mem, inp, vel, dt, reach, gravity):
     d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
     sp_rot = np.stack([mem[P.M_SPEED] * d_c + mem[P.M_SPEED + 1] * d_s,
                        -mem[P.M_SPEED] * d_s + mem[P.M_SPEED + 1] * d_c])
-    beside = np.sqrt(np.maximum(reach * reach - gravity * gravity, 0.0))
+    beside = np.sqrt(np.maximum(reach * reach - build.gravity * build.gravity, 0.0))
     raw_r, g_rate = course_rate(c0, s0, inp[P.I_HEIGHT], inp[P.I_TURN], inp[P.I_SLIDE], inp[P.I_NOSE],
                                 face=inp[P.I_FACE], facing=inp[P.I_FACING], g_was=mem[P.M_GRATE], dt=dt)
-    mem[P.M_GRATE] = np.where(inp[P.I_HEIGHT] < 0.0, 0.0, g_rate)
-    rate = course_bound_np(raw_r, inp[P.I_HOME], inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_ROLL], inp[P.I_FLIP],
-                           vel=vel, most=np.minimum(inp[P.I_LEAN], beside))
+    stopped = inp[P.I_HEIGHT] < 0.0
+    mem[P.M_GRATE] = np.where(stopped, 0.0, g_rate)
+    rate_b = course_bound_np(raw_r, inp[P.I_HOME], inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_ROLL], inp[P.I_FLIP],
+                             vel=vel, most=np.minimum(inp[P.I_LEAN], beside))
+    rot_st = ((np.abs(inp[P.I_FLIP]) > 1e-6) | (np.abs(inp[P.I_ROLL]) > 1e-6)) & (np.abs(swing) <= 1e-6)
+    u_src = np.where(inp[P.I_THROUGH] >= 0.0, np.where(inp[P.I_THROUGH] < mem[P.M_RST_U] - 0.25,
+                                                       inp[P.I_THROUGH], mem[P.M_RST_U]), -1.0)
+    r_want = np.where(rot_st, rate_b * paced_np(u_src), rate_b)
+    rate = np.where(stopped, 0.0, slew_val_np(mem[P.M_RHRATE], r_want, build.yaw_acc * dt))
+    mem[P.M_RHRATE] = rate
     ahead = turn_heading(c_al, s_al, rate, dt)
     return beside, rate, turn_heading(c0, s0, rate + r_al, dt), ahead, sp_rot, (c_al, s_al)
 
@@ -119,48 +132,64 @@ def hinge_np(r):
 
 def posed_np(mem, inp, turn, dt, build, *, swing, inv, yaw, rate, acc_des, thrust_acc, stopped, told):
     """The attitude asked for `acc_des`, m/s^2 - a stunt's, `swing` rad the half of one that rocks, or the smooth
-    target's - and the thrust for `thrust_acc` (`Posed`). The smooth target is told the heading its pass starts from,
-    `told`: it turns itself by the pass's `rate` - told the heading turned by it too, it ran a pass ahead, 4.5 degrees
-    at a stall-turn's 9.4 rad/s, and every change of the rate made it catch that up, its rate 22 % past the asked."""
+    target's - and the thrust for `thrust_acc` (`Posed`)."""
     import numpy as np
     flips, rolls = inp[P.I_FLIP], inp[P.I_ROLL]
     stunt = (np.abs(flips) > 1e-6) | (np.abs(rolls) > 1e-6) | (np.abs(swing) > 1e-6)
-    r_st, w_st, f_st, *angles = stunt_step_np(
-        mem[P.M_FLIP], mem[P.M_ROLL], mem[P.M_PIRO], mem[P.M_TIC], flips, rolls, inp[P.I_NOSE], osc_amp=swing,
-        osc_hz=build.swing_hz, turn=turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt, through=inp[P.I_THROUGH], kappa=inp[P.I_KAPPA])
-    flip_ns, sign = np.where(inv >= 0.5, math.pi, 0.0), np.where(inv >= 0.5, -1.0, 1.0)
     r_prev0 = mem[P.M_RPREV:P.M_RPREV + 9].reshape(3, 3)
-    jump = np.where(mem[P.M_RWAS_STUNT] > 0.5, 0.0, flip_ns - mem[P.M_FLIP])                  # to or from inverted: a half turn about the hinge (`hinge_np`)
+    r_st, w_st, f_st, fl_a, rl_a, pr_a, tc_a, off_a, u_a = stunt_step_np(
+        mem[P.M_FLIP], mem[P.M_ROLL], mem[P.M_PIRO], mem[P.M_TIC], flips, rolls, inp[P.I_NOSE], osc_amp=swing,
+        osc_hz=build.swing_hz, turn=turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt, through=inp[P.I_THROUGH],
+        kappa=inp[P.I_KAPPA], span=inp[P.I_SPAN], osc_off=mem[P.M_ROFF:P.M_ROFF + 7], st_u=mem[P.M_RST_U],
+        ay_use=thrust_acc[1], mass_kg=build.mass, has_r=mem[P.M_HAS_R], r_prev=r_prev0, w_prev=mem[P.M_WFF:P.M_WFF + 3])
+    flip_ns, sign = math.pi * inv, 1.0 - 2.0 * inv
+    jump = np.where(mem[P.M_RWAS_STUNT] > 0.5, 0.0, flip_ns - mem[P.M_FLIP])
     hinge = np.where((np.abs(jump) > 0.0) & (mem[P.M_HAS_R] > 0.5), hinge_np(r_prev0), mem[P.M_HINGE])
     turned = exp_so3(np.stack([libm.cos(hinge) * jump, 0.0 * jump, libm.sin(hinge) * jump]))
     r_prev_rot = np.where(mem[P.M_HAS_R] > 0.5, mat_mul(r_prev0, turned), r_prev0)
+    sense_in = flip_sense_np(mem[P.M_HAS_R], stunt, jump, mem[P.M_SENSE])
     a_norm = norm3(acc_des)
     want_up = (sign / np.where(a_norm > 0.0, a_norm, build.gravity)) * acc_des
-    r_ns, w_ns = smooth_target_np(mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up,
-                                  sign, told, rate=rate, pace=inp[P.I_PACE], dt=dt, quick=quick(build.kp[0]),
-                                  gives=1.0 + mem[P.M_GIVE:P.M_GIVE + 3])
-    # the target's acceleration fed whole: fed half, the frame ran ahead of it at the law's 2 ms, 2.3 deg past a
-    # turn's exit
-    sc_aff = np.where((mem[P.M_HAS_R] > 0.5) & (dt > 1e-6), 1.0 / np.maximum(dt, 1e-6), 0.0)
-    a_ns = sc_aff * (w_ns - mem[P.M_WFF:P.M_WFF + 3])
+    h_axis = (libm.cos(hinge), 0.0, libm.sin(hinge))
+    r_ns, w_ns, a_ns, a_end, sense_sm = smooth_target_np(
+        mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up, sign, told, rate=rate,
+        pace=inp[P.I_PACE], dt=dt, quick=quick(build.kp[0]), gives=1.0 + mem[P.M_GIVE:P.M_GIVE + 3],
+        jerk=build.jerk, a_was=mem[P.M_AFF:P.M_AFF + 3], has_a=mem[P.M_HAS_AFF], sense=sense_in, axis=h_axis)
     ax, ay, az = thrust_acc
     f_ns = build.mass * (ax * turn[0, 1] + ay * turn[1, 1] + az * turn[2, 1])
-    r_des, w_ff, f_des = np.where(stunt, r_st, r_ns), np.where(stunt, w_st, w_ns), np.where(stunt, f_st, f_ns)
-    a_ff = np.where(stunt, np.zeros(3), fed_np(mem, a_ns, stopped | stunt, build.jerk, dt))   # at the actuators' jerk
-    return Posed(r_des, w_ff, a_ff, f_des, stunt, angles, flip_ns, r_prev0, r_ns, w_ns, want_up, hinge)
+    f_raw = np.where(stunt, f_st, f_ns)
+    f_prev = np.where(mem[P.M_RHAS_F] > 0.5, mem[P.M_RFDES], f_raw)
+    f_des = np.where(stopped, 0.0, slew_val_np(f_prev, f_raw, build.f_slew * dt))
+    r_des, w_ff = np.where(stunt, r_st, r_ns), np.where(stunt, w_st, w_ns)
+    a_st = fed_np(mem, np.zeros(3), stopped, build.jerk, dt)
+    a_ff = np.where(stopped, np.zeros(3), np.where(stunt, a_st, a_ns))
+    mem[P.M_AFF:P.M_AFF + 3] = np.where(stopped, np.zeros(3), np.where(stunt, a_st, a_end))
+    mem[P.M_HAS_AFF] = np.where(stopped, 0.0, 1.0)
+    mem[P.M_SENSE] = np.where(stopped | stunt, 0.0, sense_sm)
+    return Posed(r_des, w_ff, a_ff, f_des, stunt, (fl_a, rl_a, pr_a, tc_a), flip_ns, r_prev0, r_ns, w_ns, want_up,
+                 hinge, np.where(stopped, np.zeros(7), np.where(stunt, off_a, np.zeros(7))),
+                 np.where(stopped | ~stunt, 0.0, u_a), np.where(stopped, 0.0, 1.0))
 
 
 def torques_np(mem, turn, spin, turn_hat, posed, reach, build):
     """The torques that bring the craft to `posed`, its thrust held to `reach`: `(tau, f_des, the flip's sense)`."""
     import numpy as np
     f_des = np.clip(posed.f_des, -build.mass * reach, build.mass * reach)
-    jump = np.where(mem[P.M_RWAS_STUNT] > 0.5, 0.0, posed.flip_ns - mem[P.M_FLIP])
-    sense = flip_sense_np(mem[P.M_HAS_R], posed.stunt, jump, mem[P.M_SENSE])
-    er, sense = sensed_error(so3_error(turn, posed.r_des), sense,
+    er, sense = sensed_error(so3_error(turn, posed.r_des), mem[P.M_SENSE],
                              axis=(libm.cos(posed.hinge), 0.0, libm.sin(posed.hinge)))
     tau = so3_torques_np(turn, posed.r_des, posed.w_ff, spin, turn_hat, np.array(build.inertia, dtype=float),
                          np.array(build.kp), kd=np.array(build.kd), a_ff=posed.a_ff, er=er)
     return tau, f_des, sense
+
+
+def write_rotor(mem, posed, stopped):
+    """Write rotary stunt-bridge, phase, and thrust-slew memory slots."""
+    import numpy as np
+    mem[P.M_SENSE], mem[P.M_HINGE] = np.where(stopped, 0.0, mem[P.M_SENSE]), np.where(stopped, 0.0, posed.hinge)
+    mem[P.M_RWAS_STUNT] = np.where(stopped, 0.0, np.where(posed.stunt, 1.0, 0.0))
+    mem[P.M_ROFF:P.M_ROFF + 7] = posed.osc_off
+    mem[P.M_RST_U] = posed.st_u
+    mem[P.M_RFDES], mem[P.M_RHAS_F] = posed.f_des, posed.has_f
 
 
 def held_np(inp, turn, vel, at, h, posed, *, spot, inv, stopped):

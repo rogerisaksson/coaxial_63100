@@ -6,7 +6,7 @@ compiles whole through `tools.cores.bodied` with bit-for-bit parity.
 import math
 
 from machine import libm
-from machine.aircraft import so3_pack as P
+from machine.aircraft import aerobatics, so3_pack as P
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.so3_step import dot3, ease_np, mat_mul, norm3, rot_x, rot_y, so3_error, toward_np, unit3, wrap_pi
 from machine.aircraft.wingborne import (ALPHA_MAX, ALPHA_RAD, CD_LIFT, CLIMB_RAD, CLIMB_V, FLARE_S,
@@ -213,20 +213,23 @@ def lined_np(runway, rw_c, rw_s, c0, s0, fast, vel, *, at, h, rotate):
 def align_rate_np(c0, s0, vel, on, inp, roll_ang, dt, *, cfg):
     """Branchless wing-borne heading alignment rate matching `wingborne.align_rate`."""
     import numpy as np
-    vh = libm.hypot(vel[0], vel[2])
-    kh = np.maximum(np.abs(inp[P.I_KNIFE]), np.maximum(np.minimum(1.0, np.abs(inp[P.I_ROLL]) * WB['plane_roll_kh_x']),
-                                                       np.minimum(1.0, np.abs(roll_ang))))
-    share = (on * (1.0 - inp[P.I_HOME]) * (1.0 - kh) * np.where(np.abs(inp[P.I_SLIDE]) < 1e-6, 1.0, 0.0)
-             * (1.0 - inp[P.I_RAIL]))
+    vh, vm = libm.hypot(vel[0], vel[2]), cfg['align_vh_min']
+    kh = np.maximum(np.minimum(1.0, np.abs(inp[P.I_KNIFE])),
+                    np.maximum(np.minimum(1.0, np.abs(inp[P.I_ROLL]) * WB['plane_roll_kh_x']),
+                               np.minimum(1.0, np.abs(roll_ang))))
+    share = (on * (1.0 - inp[P.I_HOME]) * (1.0 - kh)
+             * (1.0 - ease_np(np.abs(inp[P.I_SLIDE]) / SO3['course_slide_m_s']))
+             * (1.0 - inp[P.I_RAIL]) * ease_np((vh - aerobatics.BAND_LO * vm) / (aerobatics.BAND_SPAN * vm)))
     v_err = wrap_pi(libm.arctan2(vel[0], vel[2]) - libm.arctan2(s0, c0))
     rate = np.minimum(max(0.0, cfg['align_kp']), cfg['align_dt_cap'] / np.maximum(dt, 1e-6)) * share * v_err
-    return np.where((vh > cfg['align_vh_min']) & (inp[P.I_HEIGHT] >= 0.0) & (share > 0.0), rate, 0.0)
+    return np.where(inp[P.I_HEIGHT] >= 0.0, rate, 0.0)
 
 
 def wing_blend_np(airborne, has_r, r_prev_rot, w_ff_prev, r_sm, w_sm, ok_p, *, r_wing, k_w, roll_ns, w_roll,
-                  rate, dt, cfg):
-    """Branchless hover/wing attitude blend with continuous roll-filter share matching `wingborne.wing_blend`."""
+                  rate, dt, cfg, jerk=None, a_wb_was=None, has_awb=0.0):
+    """Branchless roll-axis jerk-limited hover/wing attitude blend matching `wingborne.wing_blend`."""
     import numpy as np
+    from machine.aircraft.so3_step import jerked_np
     pole, wmax, amax = cfg['wing_roll_pole'], cfg['wing_roll_wmax'], cfg['wing_roll_amax']
     r_raw = np.where(ok_p, toward_np(r_sm, r_wing, k_w), r_sm)
     k_r = ease_np(np.maximum(np.abs(w_roll) / _ROLL_REF, np.minimum(1.0, np.abs(roll_ns))))
@@ -238,8 +241,11 @@ def wing_blend_np(airborne, has_r, r_prev_rot, w_ff_prev, r_sm, w_sm, ok_p, *, r
     near = a_p / (pole * pole)
     far = np.where(d > near, 1.0, 0.0)
     allow = np.copysign((1.0 - far) * pole * d + far * np.sqrt(2.0 * a_p * np.maximum(d - 0.5 * near, 0.0)), er1)
-    a1 = np.clip(kd_s * (allow + wt_f[1] - w_ff_prev[1]), -amax, amax)
-    w1 = np.clip(w_ff_prev[1] + a1 * dt, -wmax, wmax)
+    a1_cmd = np.clip(kd_s * (allow + wt_f[1] - w_ff_prev[1]), -amax, amax)
+    a_cmd = np.stack([0.0, a1_cmd, 0.0])
+    a_fed = a_cmd if jerk is None else jerked_np(
+        np.zeros(3) if a_wb_was is None else a_wb_was, has_awb, a_cmd, jerk, dt)
+    w1 = np.clip(w_ff_prev[1] + a_fed[1] * dt, -wmax, wmax)
     r_out = mat_mul(r_raw, rot_y(k_wf * (w1 * dt - er1)))
     r_prev = np.where(airborne, toward_np(r_sm, r_out, k_w), r_sm)
     w_wf = np.stack([wt_f[0], w1, wt_f[2]])
@@ -248,4 +254,5 @@ def wing_blend_np(airborne, has_r, r_prev_rot, w_ff_prev, r_sm, w_sm, ok_p, *, r
     w_out = (1.0 - k_wf) * w_blend + k_wf * w_wf
     w_mem = (1.0 - k_wf) * w_sm + k_wf * w_wf
     a_wf = np.stack([0.0, k_wf * (w1 - w_ff_prev[1]) / np.maximum(dt, 1e-6), 0.0])
-    return r_out, r_prev, w_out, w_mem, a_wf
+    a_wb_out = np.where(k_wf > 0.0, a_fed, np.zeros(3))
+    return r_out, r_prev, w_out, w_mem, a_wf, a_wb_out, np.where(k_wf > 0.0, 1.0, 0.0)

@@ -26,8 +26,9 @@ def observe(core, state, dt):
     u = (vel[0] - core.wind[0], vel[1] - core.wind[1], vel[2] - core.wind[2])
     fast = math.hypot(*u)
     sp = state.get('speeds', (0.0, 0.0))
-    w_f = float(sp[0]) if sp[0] > 1.0 else core.Controls[0]
-    w_a = float(sp[1]) if sp[1] > 1.0 else core.Controls[1]
+    has_0, has_1 = float(sp[0] > 1.0), float(sp[1] > 1.0)
+    w_f = has_0 * float(sp[0]) + (1.0 - has_0) * core.Controls[0]
+    w_a = has_1 * float(sp[1]) + (1.0 - has_1) * core.Controls[1]
     w_sq = 0.5 * (w_f * w_f + w_a * w_a)
     w_eq = math.sqrt(w_sq)
     stroke, pitch_t, roll_d, yaw_t = state.get('controls', core.Controls[2:])
@@ -44,7 +45,8 @@ def observe(core, state, dt):
             + core.push_hat[a] - alpha * u[a]
         core.vel_hat[a] += dt * (acc + 2.0 * WO_PULL * off)
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
-    gamma = K_THRUST * w_sq * edge * gnd / (MASS_KG * v0) if w_eq > 1.0 and abs(s_raw) < 1.0 else 0.0
+    g_on = float(w_eq > 1.0) * float(abs(s_raw) < 1.0)
+    gamma = g_on * (K_THRUST * w_sq * edge * gnd / (MASS_KG * max(v0, 1e-12)))
     beat = max(1.0, w_eq / GEAR_RATIO)
     w_rock = (0.5 * lift * BEAT_PULSE * (FORE_Z - AFT_Z)
               * libm.sin(2.0 * float(state.get('phase', 0.0)) + beat * STEP_S) / (2.0 * beat * INERTIA[0]))

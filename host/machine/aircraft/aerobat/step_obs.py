@@ -3,7 +3,7 @@ import math
 
 from machine import libm
 from machine.aircraft import se3mpc, so3_pack as P
-from machine.aircraft.aerobatics import ease
+from machine.aircraft.aerobatics import BAND_LO, BAND_SPAN, OPP_RATE, ease
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, BLADE_PITCH, BODY_CDA, CD0, CD_INDUCED,
                                                CL_ALPHA, DIVE_M_S, FLOOR_M, FOOT_M, FORM, GEAR_MAIN_Z, GEAR_TAIL_Z, GRAVITY,
                                                INERTIA,
@@ -73,18 +73,17 @@ def tail_air_share_np(d_tail, v_tail=0.0, dt=0.0):
 def tail_cushion_np(d_tail, v_tail, d_wing, vy, r11, airborne, row_height, *, knife):
     """Branchless direct-thrust vertical relief (N) matching `aerobat.observer.tail_cushion`."""
     import numpy as np
-    d_damp, w_lim = AB_CFG['tail_damp_m'], AB_CFG['wing_guard_m']
-    on = airborne & (row_height >= 0.0) & (r11 > AB_CFG['tail_cush_r11'])
-    t_on = d_tail < d_damp
+    r_min, den = AB_CFG['tail_cush_r11'], AB_CFG['tail_cush_den']
+    d_damp, w_lim, k_lim = AB_CFG['tail_damp_m'], AB_CFG['wing_guard_m'], AB_CFG['wing_guard_knife']
+    on = np.where(airborne & (row_height >= 0.0), 1.0, 0.0) * ease_np((r11 - r_min) / (den - r_min))
     prox = ease_np((d_damp - d_tail) / d_damp)
-    a_t = np.where(t_on, AB_CFG['tail_pen_kp'] * np.maximum(0.0, -d_tail)
-                   + AB_CFG['tail_damp_kd'] * prox * np.maximum(0.0, -v_tail), 0.0)
-    w_on = (np.abs(knife) < AB_CFG['wing_guard_knife']) & (d_wing < w_lim)
+    a_t = AB_CFG['tail_pen_kp'] * np.maximum(0.0, -d_tail) + AB_CFG['tail_damp_kd'] * prox * np.maximum(0.0, -v_tail)
+    w_s = 1.0 - ease_np((np.abs(knife) - BAND_LO * k_lim) / (BAND_SPAN * k_lim))
     w_prox = ease_np((w_lim - d_wing) / w_lim)
-    a_w = np.where(w_on, AB_CFG['wing_guard_kp'] * np.maximum(0.0, w_lim - d_wing)
-                   + AB_CFG['wing_guard_kd'] * w_prox * np.maximum(0.0, -vy), 0.0)
+    a_w = w_s * (AB_CFG['wing_guard_kp'] * np.maximum(0.0, w_lim - d_wing)
+                 + AB_CFG['wing_guard_kd'] * w_prox * np.maximum(0.0, -vy))
     a_skim = np.minimum(AB_CFG['tail_cush_max_g'] * GRAVITY, a_t + a_w)
-    return np.where(on, MASS_KG * a_skim / np.maximum(AB_CFG['tail_cush_den'], r11), 0.0)
+    return on * MASS_KG * a_skim / np.maximum(den, r11)
 
 
 def tail_floor_np(speed_r, slide_r, wing_r):
@@ -115,10 +114,11 @@ def yawed_np(c0, s0, airborne, wingborne, inp, vel, at, *, h):
     align_top = np.minimum(SO3['head_rate_max'], lean_top)
     cmd = np.clip(rate + low * (np.clip(SO3['head_kp'] * err, -align_top, align_top) - rate), -lean_top, lean_top)
     v_err = wrap_pi(libm.arctan2(vel[0], vel[2]) - libm.arctan2(s0, c0))
-    damp = (fast & (vh > AB_CFG['verr_vh_m_s']) & (wingborne > AB_CFG['verr_wb_min'])
-            & ((cmd * v_err) < 0.0) & (np.abs(v_err) > AB_CFG['verr_start_rad']))
-    cmd = np.where(damp, cmd * np.maximum(0.0, 1.0 - (np.abs(v_err) - AB_CFG['verr_start_rad']) / AB_CFG['verr_span_rad']), cmd)
-    return cmd, target
+    v_vh, wb_min = AB_CFG['verr_vh_m_s'], AB_CFG['verr_wb_min']
+    damp = (ease_np((inp[P.I_SPEED] - FAST0) / FAST_SPAN) * ease_np((vh - BAND_LO * v_vh) / (BAND_SPAN * v_vh))
+            * ease_np((wingborne - 0.5 * wb_min) / wb_min) * ease_np(-cmd * v_err / OPP_RATE)
+            * np.clip((np.abs(v_err) - AB_CFG['verr_start_rad']) / AB_CFG['verr_span_rad'], 0.0, 1.0))
+    return cmd * (1.0 - damp), target
 
 
 def cda_np(elev, ail):
@@ -171,10 +171,13 @@ def flies_np(speed_r, w):
 def spin_share_np(inp, airborne, wingborne):
     """Hover torque-roll share in `[0, 1]` when spinning upright in place."""
     import numpy as np
-    active = (airborne & (inp[P.I_HEIGHT] >= 0.0) & (wingborne <= AB_CFG['spin_wing_max'])
-              & (np.abs(inp[P.I_FLIP]) <= 1e-6) & (np.abs(inp[P.I_ROLL]) <= 1e-6)
-              & (libm.hypot(inp[P.I_SPEED], inp[P.I_SLIDE]) <= AB_CFG['spin_speed_max']))
-    return np.where(active, ease_np(np.abs(inp[P.I_TURN] * DEG_TO_RAD) / AB_CFG['spin_rate_ref']), 0.0)
+    w_max, v_max = AB_CFG['spin_wing_max'], AB_CFG['spin_speed_max']
+    v_h = libm.hypot(inp[P.I_SPEED], inp[P.I_SLIDE])
+    on = (np.where(airborne & (inp[P.I_HEIGHT] >= 0.0) & (np.abs(inp[P.I_FLIP]) <= 1e-6)
+                   & (np.abs(inp[P.I_ROLL]) <= 1e-6), 1.0, 0.0)
+          * (1.0 - ease_np((wingborne - BAND_LO * w_max) / (BAND_SPAN * w_max)))
+          * (1.0 - ease_np((v_h - BAND_LO * v_max) / (BAND_SPAN * v_max))))
+    return on * ease_np(np.abs(inp[P.I_TURN] * DEG_TO_RAD) / AB_CFG['spin_rate_ref'])
 
 
 def spin_lift_eff_np(wing, u, turn, w_lift, turn_deg, spin_s):
@@ -254,7 +257,8 @@ def observe_np(mem, turn, spin, vel, h, lift_in, sp0, *, pctrl, dt):
                      gives[1] * by[1] - q_p0 + own0[1] - (INERTIA[0] - INERTIA[2]) * sm[2] * sm[0],
                      gives[2] * by[2] + own0[2] - (INERTIA[1] - INERTIA[0]) * sm[0] * sm[1]])
     wj0 = wing_jacobian_np(WING, u0, turn)
-    fin_k = np.where(along0 > _FIN_ALONG, WING.arm * WING.fin * WING.q * along0 / INERTIA[2], 0.0)
+    fin_k = (WING.arm * WING.fin * WING.q * np.maximum(0.0, along0) / INERTIA[2]) * ease_np(
+        (along0 - 0.5 * _FIN_ALONG) / _FIN_ALONG)
     wind_a, push_a, spin_a, turn_a = observe_wind_spin_np(
         mem[P.M_WIND:P.M_WIND + 3], push_a0, mem[P.M_SPIN:P.M_SPIN + 3], mem[P.M_TURN:P.M_TURN + 3],
         u0, fast0, alpha0, gamma=gamma0, up=up, spin=spin, tau=tau0, inertia=np.array(INERTIA, dtype=float), dt=dt,
@@ -287,7 +291,7 @@ def blend_mppi(core, law, row, state, dt, ans, ov):
         vel = state['vel']
         across = libm.hypot(float(vel[0]) - core.wind[0], float(vel[2]) - core.wind[2])
         back = ease(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - across) / (RUN_EASE * ROTATE_M_S))
-        _pitch, elev, ail, rud = controls = (1.0, (1.0 - back) * elev - back, (1.0 - back) * ail, rud)
+        _pitch, elev, ail, rud = controls = (raw_u[0], (1.0 - back) * elev - back, (1.0 - back) * ail, rud)
     bound = int(ans.speeds[0] >= ov[P.O_WTOP] and ov[P.O_FDES] > ov[P.O_THRUST]) | (
         int(abs(ail) >= SO3['sat_bound']) << 1)
     core.Controls = ans.speeds + controls

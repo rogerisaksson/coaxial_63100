@@ -20,7 +20,9 @@ def observe(core, state, dt):
     u = (vel[0] - core.wind[0], vel[1] - core.wind[1], vel[2] - core.wind[2])
     fast, sp = math.hypot(*u), state.get('speeds', (0.0, 0.0))
     alpha = 0.5 * RHO * BODY_CDA / MASS_KG * fast
-    w_m, w_t = (float(sp[k]) if sp[k] > 1.0 else core.Controls[k] for k in (0, 1))
+    has_m, has_t = float(sp[0] > 1.0), float(sp[1] > 1.0)
+    w_m = has_m * float(sp[0]) + (1.0 - has_m) * core.Controls[0]
+    w_t = has_t * float(sp[1]) + (1.0 - has_t) * core.Controls[1]
     coll, cyc_p, cyc_r, tail_p = state.get('controls', core.Controls[2:])
     up, side = (turn[0][1], turn[1][1], turn[2][1]), (turn[0][0], turn[1][0], turn[2][0])
     along = sum(u[a] * up[a] for a in range(3))
@@ -34,7 +36,8 @@ def observe(core, state, dt):
         acc = (lift * up[a] + tail * side[a]) / MASS_KG - (GRAVITY if a == 1 else 0.0) + core.push_hat[a] - alpha * u[a]
         core.vel_hat[a] += dt * (acc + 2.0 * WO_PULL * off)
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
-    gamma = K_THRUST * w_m * w_m * edge * gnd / (MASS_KG * v0) if w_m > 1.0 and abs(c_raw) < 1.0 else 0.0
+    g_on = float(w_m > 1.0) * float(abs(c_raw) < 1.0)
+    gamma = g_on * (K_THRUST * w_m * w_m * edge * gnd / (MASS_KG * max(v0, 1e-12)))
     q_m = rotor_drag(coll, cyc_p, cyc_r, w_m)
     # what the cyclic and the tail turn the craft by, each axis's share of it as learnt (`kit.learnt`)
     by = (K_CYC * w_m * w_m * cyc_p, TAIL_M * K_TAIL * w_t * w_t * tail_p, K_CYC * w_m * w_m * cyc_r)

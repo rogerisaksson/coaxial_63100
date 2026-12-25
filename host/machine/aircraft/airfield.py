@@ -18,7 +18,7 @@ from typing import Any
 
 from machine import libm
 from machine.aircraft import aerolisp, compile as aircraft_compile, grounds, text
-from machine.aircraft.aerobatics import DOWN, HOVER, PRESSED
+from machine.aircraft.aerobatics import DOWN, HOVER, PRESSED, mix
 
 AB_TRACK = aircraft_compile.part('aerobat')
 _TRACK_WN, _TRACK_ZETA = AB_TRACK['track_wn'], AB_TRACK['track_zeta']
@@ -301,7 +301,9 @@ def approach(route, now):
     fresh: dict[str, Any] = {'began': route['at'], 'k': None, 'v': min(CIRCUIT_M_S, v_g)}
     run = route.get('glide', fresh)
     run = route['glide'] = (run, fresh)[int(run['began'] != route['at'])]
-    k, s, rate = followed(APPROACH, run['k'], seen, False, AB_TRACK['final_track_wn'])
+    s_in = ramp((now - route['at']) / 0.5)
+    wn_f = _TRACK_WN + s_in * (AB_TRACK['final_track_wn'] - _TRACK_WN)
+    k, s, rate = followed(APPROACH, run['k'], seen, False, wn_f)
     pt = at(APPROACH, s, False)
     run['k'], here = k, pt[4]
     h_pred = h + AB_TRACK['flare_lead_s'] * min(0.0, vel[1])
@@ -312,8 +314,9 @@ def approach(route, now):
     decel = AB_TRACK['final_slow_share'] * SLOW_M_S2
     speed = max(FINAL['speed'], min(run['v'], math.sqrt(FINAL['speed'] ** 2 + 2.0 * decel * left)))
     sloped = min(1.0, max(0.0, (HIGH_M - here) / _GLIDE_IN_M)) * min(1.0, max(0.0, (h - FLARE_H) / FLARE_SLOPE_M))
-    return dict(FINAL, turn=math.degrees(rate), height=max(FLARE_H, here), speed=speed, **on(APPROACH, s),
-                climb=-sloped * GLIDE * max(speed, v_g))
+    row = dict(FINAL, turn=math.degrees(rate), height=max(FLARE_H, here), speed=speed, **on(APPROACH, s),
+               climb=-sloped * GLIDE * max(speed, v_g))
+    return mix(route.get('was', row), row, s_in)
 
 
 #: Where along the lap each gate stands, m.

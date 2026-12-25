@@ -151,12 +151,22 @@ def accel(x):
 
 @functools.lru_cache(maxsize=64)
 def kept_up(turns):
-    """A paced figure's thrust a unit of the even turn's (twice gravity by r11): 1 / (2 <r11^2>), its r11
-    the cosine of its `turns` whole turns eased along its way - its height kept over the figure as the
-    even turn's twice-gravity keeps it over its; no turn, the even one's."""
+    """A paced figure's thrust a unit of the even turn's (twice gravity by r11), solved over its
+    `min(1, paced)` entry-and-exit ramp so mean vertical lift matches gravity across `turns` eased
+    whole turns; no turn, the even one's."""
     ups = [libm.cos(math.tau * turns * ease((k + 0.5) / KEPT_POINTS)) for k in range(KEPT_POINTS)]
-    mean = sum(u * u for u in ups) / KEPT_POINTS
-    return (1.0, 1.0 / (2.0 * mean))[int(turns > 0.0)]
+    c2 = [v * v for v in ups]
+    ksh = [min(1.0, paced((k + 0.5) / KEPT_POINTS)) for k in range(KEPT_POINTS)]
+    num = 1.0 - sum((1.0 - s) * c for s, c in zip(ksh, c2)) / KEPT_POINTS
+    den = 2.0 * sum(s * c for s, c in zip(ksh, c2)) / KEPT_POINTS
+    return (1.0, num / max(den, 1e-12))[int(turns > 0.0)]
+
+
+#: Ease ramp bounds (unitless share of a threshold): velocity band `[0.8, 1.2]` and torque-cap fade `[0.8, 1.0]`.
+BAND_LO, BAND_SPAN = 0.8, 0.4
+CAP_LO, CAP_SPAN = 0.8, 0.2
+#: Opposing-turn damping scale, rad^2/s: smooths heading reversal against ground-track error.
+OPP_RATE = 0.05
 
 
 def eased(was, row, into, seconds):

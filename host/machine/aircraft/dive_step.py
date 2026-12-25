@@ -4,7 +4,9 @@ Twin of `kit.dive_vertical`: the floor tilts past level only where the craft cor
 """
 from typing import Any
 
+from machine.aircraft import aerokin
 from machine.aircraft.helicopter.kit import SO3
+from machine.aircraft.so3_step import ease_np
 
 
 def dive_vertical_np(ay_raw, a_horiz, light_val, falling, gravity, *, speed, moving: Any = 1.0):
@@ -15,4 +17,6 @@ def dive_vertical_np(ay_raw, a_horiz, light_val, falling, gravity, *, speed, mov
     ay_floor = (1.0 - blend) * (light_val * gravity) + blend * np.minimum(
         light_val * gravity, SO3['dive_tilt_share'] * a_horiz)
     ay_des = np.maximum(ay_raw, ay_floor)
-    return ay_des, np.where(falling, np.minimum(0.0, ay_des), ay_des)
+    hi = np.maximum(aerokin.IDLE_G + 0.1 * gravity, light_val * gravity)
+    fall_s = ease_np((hi - ay_raw) / (hi - aerokin.IDLE_G))
+    return ay_des, (1.0 - fall_s) * ay_des + fall_s * np.minimum(0.0, ay_des)

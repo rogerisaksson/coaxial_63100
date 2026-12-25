@@ -3,7 +3,7 @@ import math
 
 from machine import libm
 from machine.aircraft import aerokin, airfield
-from machine.aircraft.aerobatics import ease
+from machine.aircraft.aerobatics import BAND_LO, BAND_SPAN, ease
 from machine.aircraft.aerobat import airframe as _aero_af
 from machine.aircraft.aerobat.airframe import (DIVE_M_S, FLOOR_M, GRAVITY, INERTIA, K_PITCH_Q, K_ROLL_Q, K_YAW_Q,
                                                MASS_KG, PROP_R, RHO, ROTATE_M_S, TAIL_PIN_M, WING, WO_PULL, WO_TURN,
@@ -56,18 +56,17 @@ def nose_held(spin):
 
 def tail_cushion(d_tail, v_tail, d_wing, vy, r11, airborne, row_height, *, knife):
     """Direct-thrust vertical relief (N) damping tail-scrape approach and guarding wingtips without pitching nose up."""
-    if not airborne or row_height < 0.0 or r11 <= AB_CFG['tail_cush_r11']:
-        return 0.0
-    d_damp, a_skim = AB_CFG['tail_damp_m'], 0.0
-    if d_tail < d_damp:
-        prox = ease((d_damp - d_tail) / d_damp)
-        a_skim = AB_CFG['tail_pen_kp'] * max(0.0, -d_tail) + AB_CFG['tail_damp_kd'] * prox * max(0.0, -v_tail)
-    w_lim = AB_CFG['wing_guard_m']
-    if abs(knife) < AB_CFG['wing_guard_knife'] and d_wing < w_lim:
-        w_prox = ease((w_lim - d_wing) / w_lim)
-        a_skim += AB_CFG['wing_guard_kp'] * (w_lim - d_wing) + AB_CFG['wing_guard_kd'] * w_prox * max(0.0, -vy)
-    a_skim = min(AB_CFG['tail_cush_max_g'] * GRAVITY, a_skim)
-    return MASS_KG * a_skim / max(AB_CFG['tail_cush_den'], r11)
+    r_min, den = AB_CFG['tail_cush_r11'], AB_CFG['tail_cush_den']
+    d_damp, w_lim, k_lim = AB_CFG['tail_damp_m'], AB_CFG['wing_guard_m'], AB_CFG['wing_guard_knife']
+    on = float(bool(airborne)) * float(row_height >= 0.0) * ease((r11 - r_min) / (den - r_min))
+    prox = ease((d_damp - d_tail) / d_damp)
+    a_t = AB_CFG['tail_pen_kp'] * max(0.0, -d_tail) + AB_CFG['tail_damp_kd'] * prox * max(0.0, -v_tail)
+    w_s = 1.0 - ease((abs(knife) - BAND_LO * k_lim) / (BAND_SPAN * k_lim))
+    w_prox = ease((w_lim - d_wing) / w_lim)
+    a_w = w_s * (AB_CFG['wing_guard_kp'] * max(0.0, w_lim - d_wing)
+                 + AB_CFG['wing_guard_kd'] * w_prox * max(0.0, -vy))
+    a_skim = min(AB_CFG['tail_cush_max_g'] * GRAVITY, a_t + a_w)
+    return on * MASS_KG * a_skim / max(den, r11)
 
 
 def tail_floor(row):
@@ -107,16 +106,15 @@ def held_back(core, pre, vel, spin, tail_air, held, dt):
     for a in (0, 1, 2):
         core.wind[a] = w_pre[a] + held * (core.wind[a] - w_pre[a])
         core.push_hat[a] = p_pre[a] + held * (core.push_hat[a] - p_pre[a])
-    if tail_air < 1.0:
-        bleed = max(0.0, 1.0 - (1.0 - tail_air) * AB_CFG['tail_push_bleed'] * dt)
-        for a in (0, 1, 2):
-            core.vel_hat[a] = vel[a] + tail_air * (core.vel_hat[a] - vel[a])
-            core.spin_hat[a] = spin[a] + tail_air * (core.spin_hat[a] - spin[a])
-            core.wind[a] = w_pre[a] + tail_air * (core.wind[a] - w_pre[a])
-            core.push_hat[a] = p_pre[a] + tail_air * (core.push_hat[a] - p_pre[a])
-            core.turn_hat[a] = t_pre[a] + tail_air * (core.turn_hat[a] - t_pre[a])
-        if core.push_hat[1] > 0.0:
-            core.push_hat[1] *= bleed
+    bleed = max(0.0, 1.0 - (1.0 - tail_air) * AB_CFG['tail_push_bleed'] * dt)
+    for a in (0, 1, 2):
+        core.vel_hat[a] = vel[a] + tail_air * (core.vel_hat[a] - vel[a])
+        core.spin_hat[a] = spin[a] + tail_air * (core.spin_hat[a] - spin[a])
+        core.wind[a] = w_pre[a] + tail_air * (core.wind[a] - w_pre[a])
+        core.push_hat[a] = p_pre[a] + tail_air * (core.push_hat[a] - p_pre[a])
+        core.turn_hat[a] = t_pre[a] + tail_air * (core.turn_hat[a] - t_pre[a])
+    pos_p = float(core.push_hat[1] > 0.0)
+    core.push_hat[1] *= pos_p * bleed + (1.0 - pos_p)
 
 
 def observe(core, state, dt, turn=None, vel=None, spin=None):
@@ -131,7 +129,8 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     w0, w1, w2 = core.wind
     u = (vel[0] - w0, vel[1] - w1, vel[2] - w2)
     fast, sp = math.hypot(*u), state.get('speeds', (0.0, 0.0))
-    w_p = float(sp[0]) if sp[0] > 1.0 else core.Controls[0]
+    has_sp = float(sp[0] > 1.0)
+    w_p = has_sp * float(sp[0]) + (1.0 - has_sp) * core.Controls[0]
     _pitch, elev, ail, rud = state.get('controls', core.Controls[2:])
     alpha = 0.5 * RHO * aero_cda(elev, ail) / MASS_KG * fast
     t0, t1, t2 = turn
@@ -148,8 +147,8 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     flat *= min(1.0, max(0.0, 2.0 * along / max(fast, 1e-6)))
     core.wing_air = min(1.0, flat / ROTATE_M_S) ** 2 * dive
     core.wingborne = min(1.0, min(flat, vh) / ROTATE_M_S) ** 2 * dive
-    gamma = (abs(lift_raw) / (2.0 * MASS_KG * w_p * PROP_R)
-             if w_p > 1.0 and abs(s_along) < SO3['inflow_edge_max_x'] * w_p * PROP_R else 0.0)
+    g_on = float(w_p > 1.0) * float(abs(s_along) < SO3['inflow_edge_max_x'] * w_p * PROP_R)
+    gamma = g_on * (abs(lift_raw) / max(2.0 * MASS_KG * w_p * PROP_R, 1e-9))
     q_p = prop_drag(share, elev, ail, w_p)
     w_lift = WING.lift(u, turn)
     pre = (list(core.wind), list(core.push_hat), list(core.turn_hat))
@@ -170,7 +169,8 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     core.known = ((tau[0] - (1.0 + core.learnt[0]) * by[0]) / INERTIA[0],
                   (tau[1] - (1.0 + core.learnt[1]) * by[1]) / INERTIA[1],
                   (tau[2] - (1.0 + core.learnt[2]) * by[2]) / INERTIA[2])
-    fin_k = (WING.arm * WING.fin * WING.q * along / INERTIA[2]) if along > _FIN_ALONG else 0.0
+    fin_k = (WING.arm * WING.fin * WING.q * max(0.0, along) / INERTIA[2]) * ease(
+        (along - 0.5 * _FIN_ALONG) / _FIN_ALONG)
     observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau=tau, inertia=INERTIA, dt=dt, side=0.0,
                        span=(t0[0], t1[0], t2[0]), wing=WING.jacobian(u, turn), obs_p=_AER_OBS, fin_k=fin_k,
                        fin_gain=_FIN_GAIN, fin_reg=_FIN_REG)
@@ -181,32 +181,29 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
 
 def spin_share(row, airborne, wingborne):
     """Hover torque-roll share in `[0, 1]` when spinning upright in place."""
-    if (not airborne or row['height'] < 0.0 or wingborne > AB_CFG['spin_wing_max']
-            or abs(float(row.get('flip', 0.0))) > 1e-6 or abs(float(row.get('roll', 0.0))) > 1e-6):
-        return 0.0
-    if libm.hypot(float(row.get('speed', 0.0)), float(row.get('slide', 0.0))) > AB_CFG['spin_speed_max']:
-        return 0.0
-    return ease(abs(math.radians(float(row.get('turn', 0.0)))) / AB_CFG['spin_rate_ref'])
+    w_max, v_max = AB_CFG['spin_wing_max'], AB_CFG['spin_speed_max']
+    v_h = libm.hypot(float(row.get('speed', 0.0)), float(row.get('slide', 0.0)))
+    on = (float(bool(airborne)) * float(row['height'] >= 0.0)
+          * float(abs(float(row.get('flip', 0.0))) <= 1e-6) * float(abs(float(row.get('roll', 0.0))) <= 1e-6)
+          * (1.0 - ease((wingborne - BAND_LO * w_max) / (BAND_SPAN * w_max)))
+          * (1.0 - ease((v_h - BAND_LO * v_max) / (BAND_SPAN * v_max))))
+    return on * ease(abs(math.radians(float(row.get('turn', 0.0)))) / AB_CFG['spin_rate_ref'])
 
 
 def spin_lift_eff(u, turn, w_lift, row, spin_s):
     """Center-of-percussion blended airframe lift during hover torque-roll (4-angle roll quadrature)."""
-    if spin_s <= 0.0:
-        return w_lift
     t1 = tuple((C45 * (turn[a][0] - turn[a][2]), turn[a][1], C45 * (turn[a][0] + turn[a][2])) for a in (0, 1, 2))
     t2 = tuple((-turn[a][2], turn[a][1], turn[a][0]) for a in (0, 1, 2))
     t3 = tuple((-C45 * (turn[a][0] + turn[a][2]), turn[a][1], C45 * (turn[a][0] - turn[a][2])) for a in (0, 1, 2))
     w1, w2, w3 = WING.lift(u, t1), WING.lift(u, t2), WING.lift(u, t3)
     w_avg = tuple(0.25 * (((w_lift[a] + w1[a]) + w2[a]) + w3[a]) for a in (0, 1, 2))
-    w2_sq = (2.0 * abs(math.radians(float(row.get('turn', 0.0)))))
+    w2_sq = 2.0 * abs(math.radians(float(row.get('turn', 0.0))))
     blend = spin_s * (1.0 - GRAVITY / (GRAVITY + TAIL_PIN_M * w2_sq * w2_sq))
     return tuple(w_lift[a] + blend * (w_avg[a] - w_lift[a]) for a in (0, 1, 2))
 
 
 def spin_along(along, law, at, vel, limit, spin_s):
     """Soften horizontal LQR acceleration during hover torque-roll to keep the tail fin steady."""
-    if spin_s <= 0.0:
-        return along
     kp_s, kd_s = AB_CFG['spin_kp_share'] * aerokin.LQR_KP, AB_CFG['spin_kd_share'] * aerokin.LQR_KD
     s_ax = kp_s * (law['spot'][0] - at[0]) + kd_s * (law['speed'][0] - vel[0])
     s_az = kp_s * (law['spot'][1] - at[2]) + kd_s * (law['speed'][1] - vel[2])
@@ -218,24 +215,23 @@ def spin_margin(core, row):
     """Gust altitude margin in metres, latched across hover torque-roll."""
     raw = float(row.get('lined', 1.0) >= 0.5 and row.get('speed', 0.0) <= AB_CFG['fast_speed_m_s']) * airfield.GUST_S * max(
         0.0, math.sqrt(core.gust2) - AB_CFG['gust_floor'])
-    if spin_share(row, core.airborne, core.wingborne) > 0.5:
-        val = raw if core._tr_marg is None else core._tr_marg
-        core._tr_marg = val
-        return val
-    core._tr_marg = None
-    return raw
+    hold = bool(spin_share(row, core.airborne, core.wingborne) > 0.5)
+    prev = raw if core._tr_marg is None else core._tr_marg
+    core._tr_marg = (None, prev)[int(hold)]
+    return (raw, prev)[int(hold)]
 
 
 def flare_step(core, law, row, state, turn, vel, at, *, c, s, yaw, rate):
     """Runway-aligned landing flare and ground stop transition."""
     v_fwd = s * vel[0] + c * vel[2]
-    way = 1.0 if c * RW_C + s * RW_S >= 0.0 else -1.0
+    way = math.copysign(1.0, c * RW_C + s * RW_S)
     kp_lat = WB['lined_pos_kp']
     lat_err = way * (RW_C * (vel[0] + kp_lat * at[0]) - RW_S * (vel[2] + kp_lat * at[2]))
     w_ac = way * (RW_C * core.wind[0] - RW_S * core.wind[2])
     r_des, w_ff, f_des = flare(WING, v_fwd - s * core.wind[0] - c * core.wind[2], state['h'], state['v'],
                                yaw, rate, turn[1][1], lat_err=lat_err, w_ac=w_ac, landed=float(core.landed))
-    if (state['h'] <= AB_CFG['ground_h_m'] and abs(v_fwd) <= AB_CFG['ground_v_m_s']
-            and row['height'] <= AB_CFG['ground_row_m']):
-        core.airborne, law['spot'] = False, [at[0], at[2]]
+    grd = bool(float(state['h'] <= AB_CFG['ground_h_m']) * float(abs(v_fwd) <= AB_CFG['ground_v_m_s'])
+               * float(row['height'] <= AB_CFG['ground_row_m']))
+    core.airborne = (core.airborne, False)[int(grd)]
+    law['spot'] = (law['spot'], [at[0], at[2]])[int(grd)]
     return r_des, w_ff, f_des

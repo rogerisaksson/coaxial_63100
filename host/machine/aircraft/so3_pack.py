@@ -21,7 +21,8 @@ M_AFF, M_HAS_AFF = 63, 66
 M_GIVE, M_LAG = 67, 70
 #: ... and the axis, rad in the wing-nose plane, a turn to or from inverted turns about (`rotor_step.hinge_np`).
 M_HINGE, M_GRATE, M_RWAS_STUNT = 82, 83, 84
-MEM_ROTOR = 85
+M_ROFF, M_RST_U, M_RHRATE, M_RFDES, M_RHAS_F = 85, 92, 93, 94, 95
+MEM_ROTOR = 96
 M_WSLOW, M_GUST2, M_PSLOW = 63, 66, 67
 M_LANDED, M_LAST_ROLL, M_AIRBORNE, M_ROTATED = 70, 71, 72, 73
 M_WINGBORNE, M_WING_AIR, M_FLOOR = 74, 75, 76
@@ -30,7 +31,9 @@ M_TR_MARG, M_HAS_TRM = 83, 84
 #: ... and the aerobat's own share, lags, and fed-forward acceleration past its tail.
 M_AGIVE, M_ALAG = 85, 88
 M_AAFF, M_AHAS_AFF, M_AWAS_STUNT = 100, 103, 104
-MEM_AERO = 105
+M_ASM_AFF, M_ASM_HAS, M_AWB_AFF, M_AWB_HAS = 105, 108, 109, 112
+M_AOFF, M_AST_U, M_ARL_U, M_AST_ROLL, M_AHRATE = 113, 120, 121, 122, 123
+MEM_AERO = 124
 
 #: Per-pass input vector `inp` offsets: row fields, state fields, step arguments.
 (I_HEIGHT, I_PACE, I_CLIMB, I_PUSH, I_SPEED, I_SLIDE, I_X, I_Z, I_HOME, I_SURGE,
@@ -39,8 +42,8 @@ I_RMAT, I_SPIN, I_VEL, I_AT = 21, 30, 33, 36
 I_H, I_V, I_LIFT, I_TAIL, I_PHASE = 39, 40, 41, 42, 43
 I_SP, I_PCTRL = 44, 46
 I_DT, I_PULL, I_HAS_LIM, I_LIM, I_HAS_AL, I_ALONG, I_OUT_SP0 = 50, 51, 52, 53, 55, 56, 58
-I_THROUGH, I_KAPPA, I_FACE, I_FACING = 59, 60, 61, 62
-IN_SIZE = 63
+I_THROUGH, I_KAPPA, I_FACE, I_FACING, I_SPAN = 59, 60, 61, 62, 63
+IN_SIZE = 64
 
 #: Per-pass output vector `out` offsets: answer fields (`OUT_BASE`) and aerobat MPPI handoff (`OUT_AERO`).
 O_SPEEDS, O_CTRL, O_FORCES, O_HEAD, O_WIND, O_BOUND = 0, 2, 6, 8, 10, 13
@@ -140,7 +143,7 @@ def _pack_row(row, iv):
     iv[I_SURGE], iv[I_SWAY], iv[I_LEAN] = float(row['surge']), float(row['sway']), float(row['lean'])
     iv[I_TURN], iv[I_RAIL] = float(row.get('turn', 0.0)), float(row.get('rail', 0.0))
     iv[I_FLIP], iv[I_ROLL] = float(row.get('flip', 0.0)), float(row.get('roll', 0.0))
-    iv[I_THROUGH], iv[I_KAPPA] = float(row.get('through', -1.0)), float(row.get('kappa', 1.0))
+    iv[I_THROUGH], iv[I_KAPPA], iv[I_SPAN] = float(row.get('through', -1.0)), float(row.get('kappa', 1.0)), float(row.get('span', 1.0))
     iv[I_FACE], iv[I_FACING] = float(row.get('face', 0.0)), float(row.get('facing', 0.0))
     iv[I_NOSE], iv[I_LIGHT] = float(row.get('nose', 1.0)), float(row.get('light', 0.5))
     iv[I_KNIFE], iv[I_WING], iv[I_LINED] = (
@@ -244,6 +247,15 @@ def pack_rotor(core, mv):
         mv[M_GIVE + k] = value
     mv[M_HINGE], mv[M_GRATE] = core.hinge, core.gate_rate
     mv[M_RWAS_STUNT] = 1.0 if core.was_stunt else 0.0
+    off = core.osc_off
+    mv[M_ROFF], mv[M_ROFF + 1], mv[M_ROFF + 2], mv[M_ROFF + 3] = off[0], off[1], off[2], off[3]
+    mv[M_ROFF + 4], mv[M_ROFF + 5], mv[M_ROFF + 6] = off[4], off[5], off[6]
+    mv[M_RST_U], mv[M_RHRATE] = core.stunt_u, core.head_rate
+    ff = core.f_fed
+    if ff is not None:
+        mv[M_RFDES], mv[M_RHAS_F] = ff, 1.0
+    else:
+        mv[M_RHAS_F] = 0.0
 
 
 def unpack_rotor(core, mv):
@@ -252,6 +264,10 @@ def unpack_rotor(core, mv):
     core.learnt[:] = mv[M_GIVE:M_HINGE].tolist()
     core.hinge, core.gate_rate = mv[M_HINGE], mv[M_GRATE]
     core.was_stunt = mv[M_RWAS_STUNT] > 0.5
+    core.osc_off = (mv[M_ROFF], mv[M_ROFF + 1], mv[M_ROFF + 2], mv[M_ROFF + 3],
+                    mv[M_ROFF + 4], mv[M_ROFF + 5], mv[M_ROFF + 6])
+    core.stunt_u, core.head_rate = mv[M_RST_U], mv[M_RHRATE]
+    core.f_fed = mv[M_RFDES] if mv[M_RHAS_F] > 0.5 else None
 
 
 def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
@@ -288,6 +304,21 @@ def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
     else:
         mv[M_AHAS_AFF] = 0.0
     mv[M_AWAS_STUNT] = 1.0 if core.was_stunt else 0.0
+    a_sm = core.a_sm_fed
+    if a_sm is not None:
+        mv[M_ASM_AFF], mv[M_ASM_AFF + 1], mv[M_ASM_AFF + 2], mv[M_ASM_HAS] = a_sm[0], a_sm[1], a_sm[2], 1.0
+    else:
+        mv[M_ASM_HAS] = 0.0
+    a_wb = core.a_wb_fed
+    if a_wb is not None:
+        mv[M_AWB_AFF], mv[M_AWB_AFF + 1], mv[M_AWB_AFF + 2], mv[M_AWB_HAS] = a_wb[0], a_wb[1], a_wb[2], 1.0
+    else:
+        mv[M_AWB_HAS] = 0.0
+    off = core.osc_off
+    mv[M_AOFF], mv[M_AOFF + 1], mv[M_AOFF + 2], mv[M_AOFF + 3] = off[0], off[1], off[2], off[3]
+    mv[M_AOFF + 4], mv[M_AOFF + 5], mv[M_AOFF + 6] = off[4], off[5], off[6]
+    mv[M_AST_U], mv[M_ARL_U], mv[M_AST_ROLL], mv[M_AHRATE] = (
+        core.stunt_u, core.roll_u, core.stunt_roll, core.head_rate)
 
 
 def unpack_aero(core, law, mv, ov, answer_cls):
@@ -298,6 +329,12 @@ def unpack_aero(core, law, mv, ov, answer_cls):
     core.learnt[:] = mv[M_AGIVE:M_AAFF].tolist()
     core.a_fed = (mv[M_AAFF], mv[M_AAFF + 1], mv[M_AAFF + 2]) if mv[M_AHAS_AFF] > 0.5 else None
     core.was_stunt = mv[M_AWAS_STUNT] > 0.5
+    core.a_sm_fed = (mv[M_ASM_AFF], mv[M_ASM_AFF + 1], mv[M_ASM_AFF + 2]) if mv[M_ASM_HAS] > 0.5 else None
+    core.a_wb_fed = (mv[M_AWB_AFF], mv[M_AWB_AFF + 1], mv[M_AWB_AFF + 2]) if mv[M_AWB_HAS] > 0.5 else None
+    core.osc_off = (mv[M_AOFF], mv[M_AOFF + 1], mv[M_AOFF + 2], mv[M_AOFF + 3],
+                    mv[M_AOFF + 4], mv[M_AOFF + 5], mv[M_AOFF + 6])
+    core.stunt_u, core.roll_u, core.stunt_roll, core.head_rate = (
+        mv[M_AST_U], mv[M_ARL_U], mv[M_AST_ROLL], mv[M_AHRATE])
     core.push_slow = [mv[M_PSLOW], mv[M_PSLOW + 1], mv[M_PSLOW + 2]]
     core.landed, core._last_roll = mv[M_LANDED] > 0.5, mv[M_LAST_ROLL]
     core.airborne, core.rotated = mv[M_AIRBORNE] > 0.5, mv[M_ROTATED]

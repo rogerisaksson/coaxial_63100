@@ -193,7 +193,7 @@
 (defroutine helicopter_3d
   (stage idle (stunt down) (duration 2.0s) (ramp 0.0s) (gate fit))
   (stage spool (stunt pressed) (duration 2.5s) (ramp 2.5s))
-  (stage lift (stunt launch) (duration 1.0s) (ramp 0.0s))
+  (stage lift (stunt launch) (duration 1.0s) (ramp 1.0s))
   (stage hover (stunt hover) (duration 0.4s) (ramp 0.5s) (gate held))
   (stage pirouette (stunt pirouette) (duration 1.5s) (ramp 0.5s))
   (stage poise (stunt hover) (duration 0.3s) (ramp 0.3s))
@@ -230,7 +230,7 @@
   (stage double-roll (stunt snap_double_roll) (duration 0.667s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
   (stage level (stunt hover) (duration 0.6s) (ramp 0.5s) (gate held))
-  (stage full_tilt (stunt sky) (duration 1.4s) (ramp 0.0s))
+  (stage full_tilt (stunt sky) (duration 1.4s) (ramp 0.15s))
   (stage burn (stunt stop) (duration 0.0s) (ramp 0.0s) (gate held))
   (stage hold (stunt stop) (duration 0.3s) (ramp 0.0s))
   (stage descend (stunt over) (duration 1.5s) (ramp 1.5s) (gate held))
