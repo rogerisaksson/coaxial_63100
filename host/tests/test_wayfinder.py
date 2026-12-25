@@ -313,10 +313,11 @@ def test_the_planner_and_errand_rows_do_not_toggle(report):
     from machine.way import furniture
     q, est, soles = furniture.where(g), g['est']['pos'], g['s']['feet']
     mid = [float(q[i]) + sum(float(f['sole'][i]) - float(est[i]) for f in soles) / len(soles) for i in (0, 2)]
-    er.update(phase='place', lat_tol=0.06, rest=(mid[0] + 0.12 * er['tx'], mid[1] + 0.12 * er['tz']))
+    er.update(phase='place', lat_tol=0.06, along=0.0, within=0.0,
+              x_dock=mid[0] + 0.12 * er['tx'], z_dock=mid[1] + 0.12 * er['tz'])
     errand.step_errand(g, s['gym'], worker.heard, lambda *_a: None)
     off_rest = er['phase']
-    er.update(phase='place', rest=(mid[0], mid[1]))
+    er.update(phase='place', x_dock=mid[0], z_dock=mid[1])
     errand.step_errand(g, s['gym'], worker.heard, lambda *_a: None)
     curve, _last = route.rounded(np.ones(route.grid()[1], bool), [(0.0, 0.0), (0.0, 1.5), (1.5, 1.5)])
     speeds = np.asarray(curve)[:, 3]

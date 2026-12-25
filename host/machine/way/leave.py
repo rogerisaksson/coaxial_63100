@@ -2,9 +2,9 @@
 
     er = leave.laid(g)                  # the errand a rise said off a seat or a bed begins: its rise awaited
     leave.up(c, er)                     # whether that rise has ended and the robot stands still
+    leave.further(c, er)                # m on along its heading to where it stands clear of the thing
     leave.away(g, gym, er, c, heard, heard_say)     # the point out of the halo told, the robot treading onto it
     leave.landed(c, er)                 # whether its soles bear about that point (`dock.placed`)
-    leave.stood(g, gym, er, c, heard, heard_say)    # stood there, its turn next
     leave.aimed(g, gym, er, c, heard, heard_say)    # still: the nearest heading its walk's stop fits, turned onto
     leave.barred(c, er)                 # whether that turn would carry the robot into a thing: `halted` then
     leave.faced(g, gym, er, c, heard, heard_say)    # facing it: the errand over, its keys' again
@@ -23,14 +23,18 @@ from machine import libm
 
 
 def rows(nothing, to_face):
-    """The errand's phases (`errand.on_rows`): risen, away onto the point out, still there, round onto its heading."""
-    from machine.law import modal
+    """The errand's phases (`errand.on_rows`): risen, away onto the point out where it does not stand clear already, still
+    there, round onto its heading."""
+    from machine.law import modal, poise
+    from machine.way.phases import RESTED_S, STOOD_S, TROD_S, Body, Phase
     return {
-        'risen': (((up, 'away', away),), nothing),
-        'away': (((landed, 'still', stood),), nothing),
-        'still': (((lambda c, er: c['idle'] and c['still'], 'round', aimed),), nothing),
-        'round': (((lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD, 'round', faced),
-                   (barred, 'round', halted)), to_face)}
+        'risen': Phase(((lambda c, er: up(c, er) and further(c, er) > poise.MARGIN_M, 'away', away), (up, 'still', nothing)),
+                       nothing, Body.KEEPS, RESTED_S, ('risen', halted)),
+        'away': Phase(((landed, 'still', nothing),), nothing, Body.TREADS, TROD_S, ('still', nothing)),
+        'still': Phase(((lambda c, er: c['idle'] and c['still'], 'round', aimed),),
+                       nothing, Body.STANDS, STOOD_S, ('round', halted)),
+        'round': Phase(((lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD, 'round', faced), (barred, 'round', halted)),
+                       to_face, Body.GOES, STOOD_S, ('round', halted))}
 
 
 def laid(g):
@@ -73,11 +77,6 @@ def landed(c, er):
     """Whether both of the robot's soles bear about the point told it, its capture point with them (`dock.placed`)."""
     from machine.way import dock, errand
     return dock.placed(c.g, er, er['rest'], errand.soles_mid(c.g, c['gx'], c['gz']))
-
-
-def stood(g, gym, er, c, heard_fn, heard_say_fn):
-    """Out of the halo: the robot stood there, to turn once still (`aimed`)."""
-    heard_say_fn(g, gym, {e[0]: e for e in gym}['stand'])
 
 
 #: The headings the robot turns onto off the one it stands on, rad, nearest first: by an eighth of a turn.
@@ -123,22 +122,22 @@ def faced(g, gym, er, c, heard_fn, heard_say_fn):
     over(g, gym, er, heard_fn)
 
 
-def away(g, gym, er, c, heard_fn, heard_say_fn):
-    """Risen and still: the point on the robot's heading a stop's spread clear of the thing told it (`cocoon.out`), or on to
-    where it can begin what it was told meanwhile (`kept.beyond`), and the robot treading onto it (`place`), its heading kept;
-    already there, its turn next (`aimed`)."""
-    from machine.law import poise, se2
+def further(c, er):
+    """m on along the robot's heading to where it stands a stop's spread clear of the thing (`cocoon.out`), or on to where it
+    can begin what it was told meanwhile (`kept.beyond`)."""
+    from machine.law import se2
     from machine.way import cocoon, kept
     way = (libm.sin(c['raw_yaw']), libm.cos(c['raw_yaw']))
-    far = kept.beyond(g, er, cocoon.out(g, way), cocoon.along(g, way) - se2.STOP_SPREAD_M)
-    if far > poise.MARGIN_M:
-        trodden(g, gym, er, c, far, heard_say_fn)
-    else:
-        er['phase'] = 'still'
+    return kept.beyond(c.g, er, cocoon.out(c.g, way), cocoon.along(c.g, way) - se2.STOP_SPREAD_M)
 
 
-def trodden(g, gym, er, c, far, heard_say_fn):
-    """The robot told to tread onto the point `far` m on along its heading (`place`), its heading kept."""
+def away(g, _gym, er, c, _heard_fn, _say_fn):
+    """Risen and still: the point clear of the thing (`further`) told the robot, its heading kept."""
+    trodden(g, er, c, further(c, er))
+
+
+def trodden(g, er, c, far):
+    """The point `far` m on along its heading told the robot to tread onto, its heading kept."""
     from machine.law import se2
     from machine.way import errand
     yaw, mid = c['raw_yaw'], errand.soles_mid(g, c['gx'], c['gz'])
@@ -146,4 +145,3 @@ def trodden(g, gym, er, c, far, heard_say_fn):
     er.update(x_dock=c['gx'], z_dock=c['gz'], nx=nx, nz=nz, tx=nz, tz=-nx, hdd=yaw, lat_tol=se2.STOP_SPREAD_M,
               rest=(mid[0] + far * nx, mid[1] + far * nz))
     g['has_heading'], g['target_heading'] = 1.0, yaw
-    heard_say_fn(g, gym, {e[0]: e for e in gym}['place'])

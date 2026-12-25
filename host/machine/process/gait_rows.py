@@ -74,6 +74,10 @@ def start_mode(g, by, entry, at):
     if use_iw:
         sprung.said(g, 'init_walk', iw, ('init_walk',), at=at, reset=True)
         g['st'][latent.THETA0] = ahead(g)
+    elif name in SPIN_GAITS:
+        # its inner sole lifted first, whichever way round: the right's lifted first both ways, a turn to the left past a
+        # quarter threw the robot up to 2.05 m aside and fell it, 2 of 15 (findings/spots.md)
+        g['st'][latent.THETA0] = math.pi * float(name == 'spin_left')
     dt_lead = SE2['sway_lead_s'] if use_sway else (se2.init_lead(g) if use_iw else 0.0)
     sprung.said(g, *entry, at=at + dt_lead, reset=(name in se2.RESET_MODES))
 

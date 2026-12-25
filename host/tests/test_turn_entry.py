@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A full-pace walk told to turn: its way turns as told, and it brakes into a turn it cannot carry."""
+"""A walk told to turn turns as told or brakes into it; an errand turns where a turn clears."""
 import math
 import os
 import sys
@@ -8,6 +8,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from phases_kit import (test_a_phase_out_of_time_ends, test_a_phase_that_stands_ends_a_tread,
+                        test_a_turn_goes_where_it_clears_first, test_an_errand_that_flips_is_given_up,
+                        test_an_unchanged_world_settles_the_errand, test_beside_the_bed_the_robot_treads_out_to_turn,
+                        test_every_phase_states_its_body_and_its_end, test_the_nearest_place_to_turn_is_found_either_way)
 from turn_entry_fusta_kit import (test_humanoid_fusta_playback_wasd_moves_robot,
                                     test_walk_and_spin_transitions_stay_smooth)
 
@@ -67,6 +71,38 @@ def test_a_fast_walk_brakes_into_a_turn(report):
                  s['fallen_at'] is None and turned_at is not None and turned_at <= rhythm.R['spin_fast_m_s']
                  and sure >= gait_rows.SE2['surety_min'] and sprung.doing(g) == 'turn',
                  'fell at %s, doing %s' % (s['fallen_at'], sprung.doing(g)))
+
+
+def test_a_turn_in_place_lifts_its_inner_sole_first(report):
+    """Told to turn on the spot from still, the robot lifts its inner sole first, its left to turn left and its right to turn
+    right, and a half turn ends where it began either way. With the right lifted first both ways, past a quarter turn to
+    the left it went up to 2.05 m astray and fell in 2 of 15 turns."""
+    from machine.law import modal, se2
+    from machine.process import worker
+    from machine.world import physics
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    lifted, astray, fell = [], [], []
+    for way in (1.0, -1.0):
+        s = worker.session()
+        g = s['g']
+        for _ in range(round(0.5 / worker.DT)):
+            worker.stepped(s)
+        at, to, first = tuple(float(v) for v in g['est']['pos']), se2.wrap_angle(float(g['heading']) + math.pi), None
+        worker.apply(s, {'twist': (0.0, 0.0, way * se2.YAW_RATE), '_errand_cmd': True})
+        far = 0.0
+        for _ in range(round(8.0 / worker.DT)):
+            worker.stepped(s)
+            loads, pos = [float(v) for v in g['loads']], g['est']['pos']
+            first = loads.index(0.0) if first is None and min(loads) == 0.0 else first
+            far = max(far, math.hypot(float(pos[0]) - at[0], float(pos[2]) - at[2]))
+            if s['fallen_at'] is not None or abs(se2.wrap_angle(to - float(g['heading']))) < modal.LIST_RAD:
+                break
+        lifted.append(first)
+        astray.append(round(far, 2))
+        fell.append(s['fallen_at'])
+    report.check('to turn left the robot lifts its left sole first, to turn right its right', lifted == [0, 1], str(lifted))
+    report.check('a half turn on the spot stays within 0.25 m either way', max(astray) <= 0.25 and fell == [None, None],
+                 '%s m, fallen %s' % (astray, fell))
 
 
 def test_dynamic_furniture_clearance_and_creep(report):
@@ -334,7 +370,12 @@ ROSTER = [test_a_walk_told_a_slight_turn_turns_its_way_that_fast, test_a_fast_wa
           test_dynamic_furniture_clearance_and_creep, test_walk_start_shifts_weight_right_without_left_stumble,
           test_cocoon_allows_directional_turn_out_and_sway, test_walk_and_spin_transitions_stay_smooth,
           test_humanoid_fusta_playback_wasd_moves_robot, test_an_arc_is_told_at_the_pace_its_turn_rounds,
-          test_an_arc_in_a_spins_place]
+          test_an_arc_in_a_spins_place, test_a_turn_in_place_lifts_its_inner_sole_first,
+          test_every_phase_states_its_body_and_its_end, test_a_phase_out_of_time_ends,
+          test_a_turn_goes_where_it_clears_first, test_the_nearest_place_to_turn_is_found_either_way,
+          test_an_unchanged_world_settles_the_errand, test_an_errand_that_flips_is_given_up,
+          test_a_phase_that_stands_ends_a_tread,
+          test_beside_the_bed_the_robot_treads_out_to_turn]
 
 
 def main(argv=None):

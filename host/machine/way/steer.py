@@ -22,7 +22,9 @@ def tell(g, gym, heard_fn, cmd):
     if tw is not None and tw[0] <= 0.0 and tw[1] == 0.0 and tw[2] == 0.0:
         g['_steer_spin'] = g['_steer_arc'] = False
     governing = bool(g.get('_twist_active')) and g.get('active_entry') in se2.SE2
-    treading = tw == (0.0, 0.0, 0.0) and g.get('active_entry') == 'place' and se2.doing(g) not in ('brake', 'stand')
+    # a tread, gone in or still to come after the brake it was said in: held back there, a stop was never heard, and the
+    # robot trod on its dock 16 s
+    treading = tw == (0.0, 0.0, 0.0) and g.get('active_entry') == 'place'
     if g.get('asked') != tw or treading or (tw is not None and not governing and g.get('governed') != tw and se2.doing(g) != 'brake'):
         heard_fn(g, gym, dict(cmd, _errand_cmd=True))
 

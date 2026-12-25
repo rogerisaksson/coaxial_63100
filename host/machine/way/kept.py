@@ -151,11 +151,11 @@ def _down(g, gym, er, c, heard_fn, _say_fn):
     heard_fn(g, gym, dict(er['said'], _errand_cmd=True))
 
 
-def _tread(g, gym, er, c, _heard_fn, say_fn):
-    """The robot treads on the spot, its soles coming abreast."""
+def _tread(g, _gym, er, c, _heard_fn, _say_fn):
+    """The robot told the spot it stands on to tread on, its soles coming abreast."""
     from machine.way import leave
     er['trod'] = er.get('trod', 0) + 1
-    leave.trodden(g, gym, er, c, 0.0, say_fn)
+    leave.trodden(g, er, c, 0.0)
 
 
 def _abreast(c, er):
@@ -167,11 +167,13 @@ def _abreast(c, er):
 def rows(nothing):
     """The errand's phases (`errand.on_rows`): let come to rest, or up; stood still, its soles abreast, before it lies down on
     the floor."""
-    from machine.way import leave
+    from machine.way import words
+    from machine.way.phases import RESTED_S, STOOD_S, TROD_S, Body, Phase
     apart = lambda c, er: _staggered(c.g) >= STAGGER_M and er.get('trod', 0) < TREADS
-    return {'down': (((_eased, 'down', _begun),), nothing),
-            'poised': (((lambda c, er: _poised(c, er) and apart(c, er), 'abreast', _tread), (_poised, 'poised', _down)), nothing),
-            'abreast': (((_abreast, 'poised', leave.stood),), nothing)}
+    return {'down': Phase(((_eased, 'down', _begun),), nothing, Body.KEEPS, RESTED_S, ('down', words.given_up)),
+            'poised': Phase(((lambda c, er: _poised(c, er) and apart(c, er), 'abreast', _tread), (_poised, 'poised', _down)),
+                            nothing, Body.STANDS, STOOD_S, ('poised', words.given_up)),
+            'abreast': Phase(((_abreast, 'poised', nothing),), nothing, Body.TREADS, TROD_S, ('poised', nothing))}
 
 
 def fits(g, er, way, on=(0.0, 0.0), things=None):
