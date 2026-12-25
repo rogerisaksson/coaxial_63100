@@ -67,7 +67,7 @@ Every one was two values for one thing. The way out was the same each time:
 | Moves | `defmove.checked` as a table is laid; `tests/onward_kit.py` |
 | Errands | `tests/phases_kit.py`: each phase a body, a time and an end |
 | Brake | `tests/braking_kit.py` |
-| Steering, ways | `tests/way_begun_kit.py`: 22 464 turns ended, 288 ways begun by a bed |
+| Steering, ways | `tests/way_begun_kit.py`: 58 752 turns ended, 288 ways begun by a bed; `tests/steady_kit.py` |
 | Falls | `machine.world.referee` |
 | Bootloader | `tests/boot_states_kit.py`: 2 048 states, 24 588 ops |
 | Motion sensor | `tests/native_imu_kit.py`: held at seven points of its restart |
