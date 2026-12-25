@@ -63,8 +63,16 @@ RESET_MODES = ('ballistic_walk', 'jog', 'stand')
 INIT_GAITS = ('walk', 'trip', 'stairs_walk', 'stairs_down', 'ice_walk', 'slope_walk',
               'turn_left', 'turn_right', 'circle_walk')
 RISE_OF = {'seated': 'rise_chair', 'bed_rest': 'rise_bed', 'floor_rest': 'rise_floor'}
+#: The rests, and what the robot does on its way onto each, by the rest; their parts besides (`seated_...`).
+ONTO = {**{rest: rest for rest in RISE_OF}, 'approach': 'seated', 'lower': 'seated', 'sit_edge': 'bed_rest',
+        'recline': 'bed_rest', 'kneel': 'floor_rest', 'tip': 'floor_rest'}
 HOLD_PHASES = ('hold', 'load', 'throw', 'land', 'step_off', 'drop', 'absorb',
                'crouch_load', 'propulsion', 'flight_tuck', 'seat_land')
+
+
+def rest_of(doing):
+    """The rest (`RISE_OF`) the robot is at, or on its way onto, as it is `doing`; None with none."""
+    return next((rest for on, rest in ONTO.items() if doing == on or doing.startswith(on + '_')), None)
 
 
 def init_lead(g):

@@ -14,6 +14,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine import blas
 from machine.texts import kernel
 from machine.body.figure import JOINTS
 from machine.stack.wbc import G
@@ -49,27 +50,34 @@ def _link(seg):
 def robot_capsules(m, whole=False):
     """(the robot's capsules, each (segment, radius, its axis's ends in its frame), the pairs of them MuJoCo
     collides) of the robot's model `m`'s colliding geoms: a sphere a capsule of no length, a box one along its
-    longest side as thick as its thinnest, or, `whole`, round all of it, a guard's none - a guard meets the floor and
-    the room alone (`mjcf.GUARDS`) -; a pair on two bodies not welded, not parent and child, not excluded, their bits
-    meeting."""
+    longest side as thick as its thinnest, or, `whole`, as many beside each other as its breadth takes (`_abreast`), a
+    guard's none - a guard meets the floor and the room alone (`mjcf.GUARDS`) -; a pair on two bodies not welded, not
+    parent and child, not excluded, their bits meeting."""
     from machine.body.figure import SEGMENTS
-    segs, kinds = {s[0] for s in SEGMENTS}, m.geom_type
-    geoms = [g for g in range(m.ngeom) if m.body(m.geom_bodyid[g]).name in segs and kinds[g] in _AXES
-             and '_guard' not in m.geom(g).name]
-    out = []
-    for g in geoms:
-        R, size = rotation(m.geom_quat[g]), m.geom_size[g]
-        r, k, half = _round(size) if whole and kinds[g] == 6 else _AXES[kinds[g]](size)
-        out.append((m.body(m.geom_bodyid[g]).name, float(r), *(tuple(m.geom_pos[g] + s * half * R[:, k]) for s in (-1, 1))))
+    segs = {s[0] for s in SEGMENTS}
+    filled = [(g, capsule) for g in range(m.ngeom) if m.body(m.geom_bodyid[g]).name in segs and m.geom_type[g] in _AXES
+              and '_guard' not in m.geom(g).name for capsule in _filled(m, g, whole)]
     excluded = {int(s) for s in m.exclude_signature}
-    return out, [(i, j) for i, a in enumerate(geoms) for j, b in enumerate(geoms) if i < j and _meet(m, a, b, excluded)]
+    return [capsule for _g, capsule in filled], [
+        (i, j) for i, (a, _a) in enumerate(filled) for j, (b, _b) in enumerate(filled) if i < j and _meet(m, a, b, excluded)]
 
 
-def _round(s):
-    """The capsule (radius, axis, half its axis's length) round a box of half sides `s`: along its longest, none of its edges
-    out of it."""
-    across = sorted(s)
-    return math.hypot(across[0], across[1]), int(np.argmax(s)), across[2]
+def _filled(m, g, whole):
+    """The capsules of the model `m`'s geom `g`, each (segment, radius, its axis's ends in its frame): one, or, `whole`, a
+    box's as many as fill it (`_abreast`)."""
+    R, size, name = rotation(m.geom_quat[g]), m.geom_size[g], m.body(m.geom_bodyid[g]).name
+    r, k, half = _AXES[m.geom_type[g]](size)
+    middles = m.geom_pos[g] + blas.mm(_abreast(size) if whole and m.geom_type[g] == 6 else np.zeros((1, 3)), R.T)
+    return [(name, float(r), *(tuple(at + s * half * R[:, k]) for s in (-1, 1))) for at in middles]
+
+
+def _abreast(s):
+    """The places, off the middle of a box of half sides `s`, of the capsules as thick as its thinnest side that fill it:
+    side by side across its middle side, none further from the next than its radius."""
+    thin, broad = float(min(s)), int(np.argsort(s)[1])
+    off = np.zeros((math.ceil((float(s[broad]) - thin) / thin) + 1, 3))
+    off[:, broad] = np.linspace(-1.0, 1.0, len(off)) * (float(s[broad]) - thin) if len(off) > 1 else 0.0
+    return off
 
 
 def _meet(m, a, b, excluded):

@@ -39,18 +39,28 @@ def laid(g):
     return dict(words.looking(g, 'leave', None), phase='risen', through=True)
 
 
+def ahead(g):
+    """The way the robot faces (x, z), a unit."""
+    from machine.senses import edge
+    yaw = edge.yaw(g['sense'])
+    return libm.sin(yaw), libm.cos(yaw)
+
+
 def holds(g, twist):
     """Whether the robot's leave keeps the key `twist` told through it: an errand of this kind, a way asked."""
     er = g.get('_errand')
     return bool(er and er['kind'] in ('leave', 'caught') and twist is not None and math.hypot(twist[0], twist[1]) > 0.0)
 
 
-def over(g, er):
-    """The errand over: the key kept through it the robot's cut one, told anew as its cocoon lets (`worker`)."""
+def over(g, gym, er, heard_fn, facing):
+    """The errand over, the robot `facing` a way: the key kept through it the robot's cut one, told anew as its cocoon lets
+    (`worker`); what was said meanwhile said (`kept.told`)."""
+    from machine.way import kept
     key = er.get('key')
     g['_errand'] = None
     if key:
         g['_key_twist'], g['_cocoon_cut'], g['target_heading'], g['has_heading'] = key, True, 0.0, 0.0
+    kept.told(g, gym, er, heard_fn, facing)
 
 
 def up(c, er):
@@ -75,21 +85,21 @@ ROUND = tuple(k * 0.25 * math.pi for k in (0, 1, -1, 2, -2, 3, -3, 4))
 
 
 def aimed(g, gym, er, c, heard_fn, heard_say_fn):
-    """Stood out of the halo and still: the nearest heading (`ROUND`) the robot's walk's stop fits the room along
-    (`cocoon.fits`) the errand's, the robot turning onto it (`words.to_face`) the way that clears its things
+    """Stood out of the halo and still: the nearest heading (`ROUND`) the robot's walk's stop fits the room along, or what it
+    was told meanwhile (`kept.fits`), the errand's, the robot turning onto it (`words.to_face`) the way that clears its things
     (`dock.turns`), else the way its keys' spin is let (`cocoon.spun`, watched each pass: `barred`); the heading it
     stands on, or none, its errand over."""
     from machine.law import se2
-    from machine.way import cocoon, dock
+    from machine.way import cocoon, dock, kept
     at, yaw = (c['gx'], c['gz']), c['raw_yaw']
-    fit = [off for off in ROUND if cocoon.fits(g, (libm.sin(yaw + off), libm.cos(yaw + off)))]
+    fit = [off for off in ROUND if kept.fits(g, er, (libm.sin(yaw + off), libm.cos(yaw + off)))]
     ways = [(off, dock.turns(g, at, yaw, yaw + off, math.copysign(1.0, off)) if off else 1.0) for off in fit]
     let = [(off, math.copysign(1.0, off)) for off in fit if not cocoon.spun(g, off)]
     off, way = next((ow for ow in ways if ow[1]), next(iter(let), (0.0, 0.0)))
     er['hdd'], er['turn_dir'] = se2.wrap_angle(yaw + off), way * float(off != 0.0)
     if not off:
         g['has_heading'] = 0.0
-        over(g, er)
+        over(g, gym, er, heard_fn, ahead(g))
 
 
 def barred(c, er):
@@ -103,14 +113,14 @@ def halted(g, gym, er, c, heard_fn, heard_say_fn):
     from machine.way import steer, tour
     steer.tell(g, gym, heard_fn, {'twist': tour.STOP})
     g['has_heading'] = 0.0
-    over(g, er)
+    over(g, gym, er, heard_fn, ahead(g))
 
 
 def faced(g, gym, er, c, heard_fn, heard_say_fn):
     """Facing the heading its walk fits: the robot stopped on it, its errand over."""
     from machine.way import steer, tour
     steer.tell(g, gym, heard_fn, {'heading': er['hdd'], 'twist': tour.STOP})
-    over(g, er)
+    over(g, gym, er, heard_fn, (libm.sin(er['hdd']), libm.cos(er['hdd'])))
 
 
 def away(g, gym, er, c, heard_fn, heard_say_fn):

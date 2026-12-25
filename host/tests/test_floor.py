@@ -326,39 +326,41 @@ def test_tour_bed_rises_from_reached_seat(report):
     report.check('tour bed step rises from the reached bed 3 of 3 without falling or refusal', ok, rows)
 
 
-def test_errand_said_lying_on_floor_refused_by_name(report):
-    """Errands said while lying on the floor (`floor_rest`) are refused by name and never fall; twist scoots."""
+def test_an_errand_said_lying_on_the_floor_rises_first(report):
+    """Lying on the lodge's floor, told a twist the robot scoots; told a chair it rises instead, told a bed as it rises it
+    goes on rising, and once it stands it goes for the bed."""
     from machine.process import sprung, worker
     from machine.way import tour
     from machine.world import physics
     physics.ROOM, physics.SIGHT = 1.0, 0.0
     s = worker.session()
-    worker.apply(s, {'scenario': 'flat'})
-    for _ in range(int(round(0.5 / worker.DT))):
-        worker.stepped(s)
-    worker.apply(s, {'say': 'lie_floor'})
-    for _ in range(int(round(12.0 / worker.DT))):
-        worker.stepped(s)
-        if sprung.doing(s['g']) == 'floor_rest':
-            break
-    for _ in range(int(round(1.0 / worker.DT))):
-        worker.stepped(s)
-    refusals = {}
-    for verb in ('exit_door', 'sit_chair', 'lie_bed'):
-        s['refused'] = None
-        worker.apply(s, {'say': verb})
-        refusals[verb] = (s['refused'], s['g'].get('_errand') is not None, sprung.doing(s['g']))
-        for _ in range(int(round(1.0 / worker.DT))):
+    g = s['g']
+
+    def ran(seconds, until=lambda: False):
+        end = g['t'] + seconds
+        while g['t'] < end and s['fallen_at'] is None and not until():
             worker.stepped(s)
-    s['refused'], s['g']['sat'] = None, 0.0     # its seat's latch let go, as where it lies with its seat off the floor
+
+    worker.apply(s, {'scenario': 'flat'})
+    ran(0.5)
+    worker.apply(s, {'say': 'lie_floor'})
+    ran(12.0, lambda: sprung.doing(g) == 'floor_rest')
+    ran(1.0)
     worker.apply(s, {'twist': tour.WALK})
-    for _ in range(int(round(2.0 / worker.DT))):
-        worker.stepped(s)
-    named = all(isinstance(ref, str) and ref.startswith(v + ': ') and not active and d == 'floor_rest'
-                for v, (ref, active, d) in refusals.items())
-    report.check('errands said lying on the floor are refused by name without falling; twist stays upright',
-                 named and s['refused'] is None and s['fallen_at'] is None and s['epoch'] == 0,
-                 (refusals, s['refused'], s['fallen_at'], s['epoch']))
+    ran(0.5)
+    scoots = (g.get('played') or {}).get('name')
+    seen = []
+    for verb in ('sit_chair', 'lie_bed'):
+        worker.apply(s, {'say': verb})
+        ran(3.0)
+        seen.append((g['_errand']['said']['say'], sprung.doing(g), int((g['played'] or {}).get('state', [-1])[0])))
+    ran(16.0, lambda: g['_errand'] is None or g['_errand']['kind'] != 'leave')
+    er, high = g['_errand'] or {}, float(g['world'].data.qpos[1])
+    report.check('lying on the floor a twist scoots the robot, an errand has it rise first and begins once it stands',
+                 scoots == 'scoot' and [x[:2] for x in seen] == [('sit_chair', 'get_up'), ('lie_bed', 'get_up')]
+                 and seen[1][2] > seen[0][2] and er.get('kind') == 'lie_bed' and high > 0.86
+                 and s['refused'] is None and s['fallen_at'] is None and s['epoch'] == 0,
+                 (scoots, seen, er.get('kind'), er.get('phase'), round(high, 2), s['refused'], s['fallen_at']))
 
 
 ROSTER = [test_the_floor_runs_on_under_the_robots_soles, test_a_grown_prop_bears_where_it_has_grown,
@@ -368,7 +370,7 @@ ROSTER = [test_the_floor_runs_on_under_the_robots_soles, test_a_grown_prop_bears
           test_the_robots_release_lets_it_estimator_go_first_then_its_step_then_its_leg,
           test_tour_chair_rises_from_reached_seat,
           test_tour_bed_rises_from_reached_seat,
-          test_errand_said_lying_on_floor_refused_by_name]
+          test_an_errand_said_lying_on_the_floor_rises_first]
 
 
 def main(argv=None):

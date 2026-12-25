@@ -264,7 +264,7 @@ def test_the_robots_sensed_moves_in_c(report, c):
     for name in ('bed-entry', 'bed-exit', 'chair-mount', 'chair-dismount', 'floor-exit'):
         pm, cm = (m.move(name) for m in (py, ce))
         bad, phases = 0, set()
-        for _ in range(12):
+        for run in range(12):
             q, (half, side, pace) = sown.uniform(rng, -60, 60, len(py.JOINTS)), sown.uniform(rng, np.array([0.8, -1, 0.05]), np.array([1.2, 1, 0.12]))
             ps, cs, a, b = pm.laid(q, 0.0), cm.laid(q, 0.0), q.copy(), q.copy()
             for n in range(1, 40000):
@@ -273,8 +273,9 @@ def test_the_robots_sensed_moves_in_c(report, c):
                 bears = n > 90 and pm.tables.grips.any()     # a wave's push grips where its soles bear
                 soles = rng.random() if late else 0.7 * rng.random() if bears else rng.random() / 10
                 leant = -110 if name == 'bed-entry' or n % 2500 == 0 else -70      # out of bed it falls back now and then
-                # off the floor it lies on its back, then on its side, then comes up on its knees and over its soles
-                chest = (-40.0 if n > 700 else sown.uniform(rng, -10, 90)) if name == 'floor-exit' else 0.0
+                # off the floor it rolls from its back onto its front, at once or by its side, and once falls back on the way
+                rolled = 60.0 - (0.02 * (n - 1500) if run % 2 else 130.0 * (n > 700))
+                chest = max(-70.0, min(60.0, rolled)) + sown.uniform(rng, -8, 8) if n != 6000 else 45.0
                 sensed = (0.0, 1.3e-3, soles, along, half, sown.uniform(rng, leant, 10), rng.random() / 50,
                           sown.uniform(rng, -0.3, 0.3) if late else -0.3, 0.2 * rng.random(), sown.uniform(rng, -0.1, 0.1),
                           1.1 * rng.random(), sown.uniform(rng, 0.02, 0.3), chest, sown.uniform(rng, -30, 30),

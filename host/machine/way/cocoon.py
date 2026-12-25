@@ -14,7 +14,7 @@ from machine import blas, libm
 from machine.body import figure, footprint
 from machine.eyes import classes, registry, voxels
 from machine.law import rhythm, schema, se2
-from machine.way import furniture, route, wayfinder
+from machine.way import affordance, furniture, route, wayfinder
 from machine.world import physics
 
 
@@ -55,6 +55,8 @@ _SPIN_CARRY_DEG, _HOP_LAND_S, _DITCH_SCAN_M = 45.0, 0.35, 3.5
 #: Creep speed floor, m/s; lateral stride sway threshold, m/s; directional spin tie margin, m.
 CREEP_M_S = 2.0 * (rhythm.R['spin_still_m_s'] + rhythm.R['edge_m_s'])
 _SWAY_M_S, _GAP_TIE_M = se2.STRAFE_SPEED, 1e-3
+#: How far behind where it stood the robot's head ends as it lies down on the floor (`lie_floor`), m: 0.79, its half in.
+LAIN_M = 0.95
 #: Terminal halt clearance and hysteresis, m; comfort and emergency brake multiples.
 HALT_M, HALT_CUT_M = 3.0 * wayfinder.MARGIN, 5.0 * wayfinder.MARGIN
 GOV_BRAKE_X, EMERG_BRAKE_X, _MU_FLOOR = 0.5, 1.0, 0.25
@@ -121,6 +123,14 @@ def fits(g, way, things=None):
     """Whether the robot's walk's stop (`_stop` from `se2.WALK_SPEED`) fits the room along `way` (x, z, a unit) from
     where it stands: a key that way is not refused (`refused`)."""
     return _stop(se2.WALK_SPEED) < _room(g, way, things)
+
+
+def lies(g, way):
+    """Whether the robot, its knees going a shank ahead as it squats and its back down behind it (LAIN_M), comes to lie on the
+    floor facing `way` (x, z, a unit): none of its things that stand up off it (`classes.FLUSH`) in its way."""
+    things = _seen(g) if physics.ROOM or g.get('eyes') else None
+    high = [thing for thing in things or () if affordance.top(thing) > classes.FLUSH]
+    return not high or (figure.SHANK < _room(g, way, high) and LAIN_M < _room(g, (-way[0], -way[1]), high))
 
 
 def _deeper(o, d, half, off, pad=None):

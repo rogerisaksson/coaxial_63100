@@ -31,6 +31,18 @@ def _cocoon():
     return cocoon
 
 
+@functools.cache
+def _kept():
+    from machine.way import kept
+    return kept
+
+
+def verb(gym, say):
+    """The name of the gym's entry `say` tells: by its place in the gym, or by its name, an alias its own."""
+    at = isinstance(say, int) or (isinstance(say, str) and say.isdigit())
+    return gym[int(say)][0] if at and 0 <= int(say) < len(gym) else sprung.ALIASES.get(str(say), str(say))
+
+
 def _tuple_twist(raw):
     return (float(raw[0]), float(raw[1]), float(raw[2])) if raw is not None else ZERO_TWIST
 
@@ -71,12 +83,10 @@ def _commit_say(g, gym, command, entry):
 
 
 def _apply_say(g, gym, by, command, errand_step):
-    sc = command['say']
-    sc_str = sprung.ALIASES.get(str(sc), str(sc))
-    if not errand_step and _errand().start_errand(g, gym, sc_str, heard, gaits.heard_say, command.get('at')):
+    name = verb(gym, command['say'])
+    if not errand_step and _errand().start_errand(g, gym, name, heard, gaits.heard_say, command.get('at')):
         return
-    is_idx = (isinstance(sc, int) or (isinstance(sc, str) and sc.isdigit())) and (0 <= int(sc) < len(gym))
-    entry = gym[int(sc)] if is_idx else by.get(sc_str)
+    entry = by.get(name)
     if entry is None:
         return
     if entry[0] == 'hop' and not errand_step and _cocoon().hop_blocked(g):
@@ -220,6 +230,9 @@ def _reset_heard_state(g, command, errand_step):
 def _heard_full(g, gym, command, errand_step):
     latent, _modal, _se2, _stride, _leap, joints, _wbc, valid = _heard_mods()
     _validate_cmd(command, valid)
+    if not errand_step and _kept().keeps(g, gym, command):
+        g['_key_twist'], g['_cocoon_cut'] = ZERO_TWIST, False
+        return
     _reset_heard_state(g, command, errand_step)
     _rhythm_anew(g, command, latent)
     _heard_joints(g, command, errand_step, joints)

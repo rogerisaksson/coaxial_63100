@@ -304,17 +304,17 @@ def _off_one_sole(g, by, h):
 
 
 def _rises(_g, by, h):
-    """Whether the robot rests in a phase it rises from before it goes the gait said."""
-    return (h.doing in se2.RISE_OF and h.name in (sprung.FWD_GAITS + sprung.BACK_GAITS + ('hop',))
-            and se2.RISE_OF[h.doing] in by)
+    """Whether the robot rests where it rises from before it goes the gait said, or is on its way there."""
+    return (h.name in (sprung.FWD_GAITS + sprung.BACK_GAITS + ('hop',))
+            and se2.RISE_OF.get(se2.rest_of(h.doing) or '') in by)
 
 
 def _rise_first(g, by, h):
     """The rise off what the robot rests on, then the gait said (a hop a stand), its twist naught through the rise."""
-    from machine.errors import MachineError
+    from machine.errors import MachineError, checked
     from machine.moves import clocked
     from machine.texts import maneuver
-    rm = se2.RISE_OF[h.doing]
+    rm = se2.RISE_OF[checked(se2.rest_of(h.doing), 'the robot rests on nothing it rises off')]
     if rm in clocked.BOUND:
         g['programs'] = dict(clocked.BOUND[rm])
     try:

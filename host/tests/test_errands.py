@@ -11,6 +11,7 @@ from tools.dev.focus import chosen
 from doorway_arm_kit import (test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on,
                              test_the_arms_come_in_beside_what_the_robot_passes,
                              test_a_pinched_arm_told_from_one_that_slides_by, test_doorway_arm_yields_and_the_robot_walks_on)
+from kept_kit import test_each_doing_has_its_rest, test_what_is_said_midway_is_done_once_the_robot_can
 from tools.sim.offered import OFFERED, STOP, WALK, described, reached, walked_up
 from views_kit import Report, typed
 from machine import sown
@@ -373,6 +374,7 @@ ROSTER = (test_a_stop_settles_and_f_is_heard, test_a_halting_row_waits_for_a_swi
           test_the_low_chair_is_docked_as_it_faces,
           test_from_the_low_chair_the_robot_rounds_the_bed_to_the_door,
           test_multi_pose_bed_settle_and_randomized_scenarios,
+          test_each_doing_has_its_rest, test_what_is_said_midway_is_done_once_the_robot_can,
           test_continuous_outer_loop_told_and_walk_again)
 
 

@@ -24,7 +24,7 @@ WALK_ON, WALK_ON_WIRE = _g.WALK_ON, _g.WALK_ON_WIRE
 init_lead, brake_lead, braked, stand_lead, rise_lead = (
     _g.init_lead, _g.brake_lead, _g.braked, _g.stand_lead, _g.rise_lead)
 said, dropped, doing, limp, closing = _g.said, _g.dropped, _g.doing, _g.limp, _g.closing
-gait_for_twist, heard_twist = _g.gait_for_twist, _g.heard_twist
+gait_for_twist, heard_twist, rest_of = _g.gait_for_twist, _g.heard_twist, _g.rest_of
 
 
 def stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, *, said_fn):

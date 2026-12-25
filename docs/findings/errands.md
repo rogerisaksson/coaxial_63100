@@ -353,8 +353,6 @@ sit seeks its seat now, 21 of 21 at each: [seat](seat.md).
   parameters in `lisp/humanoid/suite/moves.lisp`, achieves 3 of 3 clean chair
   and bed tour steps across -1e-4, 0 and +1e-4 rad initial headings with sole
   load >= 0.85 and zero falls (`test_floor`).
-- Walk errands (`exit_door`, `sit_chair`, `lie_bed`) commanded while the robot
-  rests supine on the floor (`floor_rest`) are now refused by name
-  (`<verb>: ...`) in `machine.way.errand` and `machine.process.gaits` without
-  leaving `floor_rest` or triggering a fall, while velocity twist commands keep
-  floor scooting active (`test_floor`; [floor](floor.md)).
+- Told an errand as it lies on the floor the robot gets up first and begins it
+  from where it stands ([kept](kept.md)); a twist there still scoots
+  it (`test_floor`; [floor](floor.md)).

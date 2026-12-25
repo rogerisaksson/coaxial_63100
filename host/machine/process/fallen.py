@@ -34,7 +34,7 @@ def lain(s):
 
 def relaid(s):
     """The robot at rest where it fell told to rise, every state of its own laid anew there (`sprung.relaid_here`), its errand begun
-    again once it stands (`errand.on_rows`'s 'up'); False, nothing told, where its session does not let it or it has
+    again once it stands (`leave.over`); False, nothing told, where its session does not let it or it has
     fallen RISES times running."""
     from machine.law import latent
     from machine.process import worker_heard
@@ -44,7 +44,7 @@ def relaid(s):
     if not s.get('gets_up') or row > RISES:
         s['fell'] = 0
         return False
-    er = g.get('_errand')
+    er = g.get('_errand') or {}
     q = [float(v) for v in g['world'].data.qpos[3:7]]
     sprung.relaid_here(g, libm.arctan2(2.0 * (q[0] * q[2] + q[1] * q[3]), 1.0 - 2.0 * (q[1] * q[1] + q[2] * q[2])))
     for part in (latent.NOW, latent.FROM, latent.TO):
@@ -53,6 +53,5 @@ def relaid(s):
     s['fell'], s['fallen_at'], s['refused'] = row, None, None
     worker_heard.heard(g, s['gym'], {'say': 'rise_floor'})
     s['rose_at'] = g['t']
-    if er and er['kind'] in dock.docks():
-        g['_errand'] = dict(er, phase='up')
+    g['_errand']['said'] = {'say': er['kind'], 'at': er.get('at')} if er.get('kind') in dock.docks() else er.get('said')
     return True

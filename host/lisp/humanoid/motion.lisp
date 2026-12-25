@@ -12,9 +12,17 @@
 ;; sit_chair, rise_chair, lie_bed and rise_bed: the ortho-DSP suite's maneuvers (machine/texts/maneuver.py)
 
 
+;; The robot's standing rest's springs (its manifest's): said where a move starts from a stand as from a rest. The kneel on
+;; the stand's own, 2986 for 8300, let the robot's hips ride up as it tipped, 0.47 to 0.71 m, and it hung bent back over
+;; its soles where it sits down from a rest
+(deftrait rest_spring
+  (impedance (stiffness mode_axial_compression 8300) (damping mode_axial_compression 1050)
+             (stiffness mode_lateral_shift 4594.9) (damping mode_lateral_shift 525)
+             (stiffness mode_sagittal_shift 1584.5) (damping mode_sagittal_shift 375)))
+
 ;; lie down where the robot stands: crouch to its modes' floor, then the drives soft and the pitch
 ;; let go - gravity lays it, the fall window's own quiet (45 N passive); it rests till a rise
-(defbehavior lie_floor (extends stance_hold)
+(defbehavior lie_floor (extends stance_hold rest_spring)
   (phase kneel
     (duration 2500ms) (blend_duration 1200ms)
     (latent_targets (mode_axial_compression 3.2) (mode_pitch_attitude 0.20) (mode_arm_swing 0.0)
@@ -78,7 +86,7 @@
 ;; the sit's pitch, -1.75); on bent elbows its hands came down under its shoulders and nothing held it as it leant
 ;; back. The robot's arms go back in the squat, before it tips: begun in the tip its fists met the floor 8 cm behind its
 ;; shoulders, which ran on past them, and it went over backward from 25 of 25 starts; 20 cm behind, it sits from 25 of 25
-(defbehavior scoot_floor (extends stance_hold)
+(defbehavior scoot_floor (extends stance_hold rest_spring)
   (phase kneel
     (duration 2500ms) (blend_duration 1200ms)
     (latent_targets (mode_axial_compression 3.2) (mode_pitch_attitude 0.20) (mode_arm_swing 0.0)

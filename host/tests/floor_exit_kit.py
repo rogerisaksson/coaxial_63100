@@ -98,11 +98,11 @@ def test_sat_on_the_floor_it_lets_itself_down_and_rises(report):
     sat = (g.get('played') or {}).get('name') == 'scoot'
     worker.apply(s, {'say': 'sit_chair'})
     waits, did, t0 = [], [], g['t']
-    while g['t'] < t0 + UP_S and s['fallen_at'] is None and (g.get('_errand') or {}).get('phase') in ('down', 'up'):
+    while g['t'] < t0 + UP_S and s['fallen_at'] is None and (g.get('_errand') or {}).get('said'):
         waits, did = waits + [g['_errand']['phase']], did + [sprung.doing(g)]
         worker.stepped(s)
     now = dict(g.get('_errand') or {})
-    report.check('sat, told a chair: it rises first, its errand waiting', sat and list(dict.fromkeys(waits)) == ['down', 'up']
+    report.check('sat, told a chair: it rises first, its errand waiting', sat and list(dict.fromkeys(waits))[:2] == ['down', 'risen']
                  and list(dict.fromkeys(did)) == ['floor_rest', 'wake', 'get_up', 'stand'] and now.get('kind') == 'sit_chair'
                  and s['fallen_at'] is None and float(g['world'].data.qpos[1]) > 0.86,
                  'scooting %s, errand %s over %s; %.1f s on errand %s, pelvis %.2f, fallen %s' % (
