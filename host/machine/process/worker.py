@@ -8,7 +8,7 @@ import queue
 import time
 from contextlib import suppress
 from typing import Any
-from machine.process import apart, gaits, governed, sprung, worker_heard as _wh, worn
+from machine.process import apart, fallen, gaits, governed, sprung, worker_heard as _wh, worn
 from machine.world import physics, referee, steps
 from machine.body.figure import JOINTS
 from machine.senses import edge
@@ -318,18 +318,6 @@ def _step_upright(s, g, world):
         s['worn'].shut(s['passes'])
 
 
-def _step_fallen(s, g, world):
-    # fallen the robot lies with its drives let go, as the bench's STO drops them: driven on
-    # through the fall the rest law fought the ground - 1 658 deg/s, 3 793 N into it
-    # supine, 40 deg/s and 45 N let go - the spasm of every fall and tipped lie.
-    s['worn'].emptied()
-    g['surety'] = 0.0
-    edge.felt(world, g['sense'])
-    edge.off(world)
-    g['t'] += DT
-    world.advance()
-
-
 def _step_wear_due(s, g):
     # a part of the robot's wear's window a pass, or its read apart; its load laid LAND passes on
     # (`worn`): in one pass the window held the robot's world 0.12 s
@@ -345,7 +333,7 @@ def _step_active(s):
     g, world = s['g'], s['g']['world']
     try:
         if s['fallen_at'] is not None:
-            _step_fallen(s, g, world)
+            fallen.lain(s)
         else:
             _step_upright(s, g, world)
         if s['worn'].due_at is not None:
@@ -363,12 +351,18 @@ def _step_active(s):
         hook(s)
 
 
-_STEP_DISPATCH = {'shutdown': _step_shutdown, 'recover': laid, 'active': _step_active}
+def _relaid(s):
+    """The robot at rest where it fell: up by itself (`fallen.relaid`), or a new epoch."""
+    if not fallen.relaid(s):
+        laid(s)
+
+
+_STEP_DISPATCH = {'shutdown': _step_shutdown, 'recover': _relaid, 'active': _step_active}
 
 
 def stepped(s):
-    """A pass of the robot's world, judged: fallen, it lies RECOVER_S, then a new epoch is laid; shut down
-    by a bus (`edge.held`), its drives stay off till a restart."""
+    """A pass of the robot's world, judged: fallen, it lies RECOVER_S, then gets up where it lies (`fallen.relaid`) or a new
+    epoch is laid; shut down by a bus (`edge.held`), its drives stay off till a restart."""
     if s['shutdown'] is not None:
         key = 'shutdown'
     elif s['fallen_at'] is not None and s['g']['t'] - s['fallen_at'] >= sprung.RECOVER_S:
@@ -470,6 +464,7 @@ def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=Fal
         s['g']['planner'], s['g']['vision'], s['peeker'], s['worn'] = booting
         s['worn'].laid(s['wear'])
         s['worn'].paced = realtime
+        s['gets_up'] = True
         readied(s)
         if os.environ.get(TELEMETRY):
             server = _attach_telemetry(s)

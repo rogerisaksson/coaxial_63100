@@ -28,7 +28,7 @@ def _state_mods():
     return np, JOINTS, registry, latent, modal
 
 #: The robot's stage (`staged`): walking past WALK_M_S, or with a sole off the floor within STEP_S; fallen, it
-#: lies RECOVER_S before a new epoch is laid (`worker`).
+#: lies RECOVER_S before it gets up or a new epoch is laid (`worker`, `fallen`).
 WALK_M_S, STEP_S, RECOVER_S = 0.1, 1.0, 3.0
 
 

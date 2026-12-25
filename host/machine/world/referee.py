@@ -29,7 +29,9 @@ def fallen(g, world):
     floor it stands on (`below`), unless its text tells it bears the robot (`observer.parts`): by the
     robot's doing's name it was fallen sat on its hands; a tilt past 45 deg on a bed was a
     fall, thrown back onto it the robot was down at 3.7 s; touched at any height, its hand on the loft
-    by the chair, 0.75 m up, felled 25 of 33 errands."""
+    by the chair, 0.75 m up, felled 25 of 33 errands. What a text has told stays told while it goes on, but once none
+    of the robot's is on its ground its soles alone may be, where they alone are told: up off the floor, all of it had
+    been, and knocked over next it lay there unjudged."""
     m = world.model
     st = g.get('_ref_st')
     if st is None or st[0] is not m:
@@ -39,7 +41,7 @@ def fallen(g, world):
         masks = (np.isin(m.geom_bodyid, list(down)), np.isin(m.geom_bodyid, list(floor.grounds(m))))
         st: list[Any] = [m, masks, address(masks[0]), address(masks[1]), down, observer.parts(m),
                          None, None, None, object(), None, None, None, None,
-                         (m.body('left_foot').id, m.body('right_foot').id)]
+                         (m.body('left_foot').id, m.body('right_foot').id), masks[0].copy()]
         g['_ref_st'] = st
         g['_falls_by'] = (m, masks, (st[2], st[3]))
     raw_told = g['told']
@@ -58,6 +60,8 @@ def fallen(g, world):
         st[8] = entry
         st[10] = world._np.maximum(told, st[10]) if st[9] is entry else told
         st[9] = entry
+        if (st[10] > 0.0)[1:].any() and not told[1:].any() and not steps.paired(world, passing()[2](st[15]), st[3], below(g, world)):
+            st[10] = told
         on = tuple(st[10] > 0.0)
         st[11] = on
         if st[12] != on:

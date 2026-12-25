@@ -49,6 +49,22 @@ its front, its sides and between, its limbs at random.
   hips against the robot's lean or its capture point aside, and one side waiting
   for the other, helped nothing measured.
 
+## Up by itself
+
+- Fallen, the robot lay 3 s and its world was laid anew, the robot standing at
+  the middle of it. The robot gets up where it fell now
+  (`machine.process.fallen`): its drives let go for those 3 s, then every state
+  of its law laid anew as it lies, and its rise said. Knocked over at rest it
+  stands 8.7 s later, 0.6 m from where it fell; over from a walk, an arm under
+  it, 15 s.
+- The errand it fell on goes on once it stands. Three falls running, each
+  within 10 s of the rise before, and its world is laid anew as before. The
+  page's robot does so; a test's session has to ask for it (`gets_up`), and its
+  falls count.
+- Risen, the robot was judged by nothing: all of it had been told to bear it,
+  and knocked over again it lay there no fall. Once none of it is on the ground
+  and its soles alone are told, they alone may be (`machine.world.referee`).
+
 ## The wear read into the limbs' weight
 
 - Two lies of 30 fell on their knees whatever the gains: one hip lagged 21 deg,

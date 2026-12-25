@@ -110,6 +110,34 @@ def test_sat_on_the_floor_it_lets_itself_down_and_rises(report):
                      g['world'].data.qpos[1], s['fallen_at']))
 
 
+def test_fallen_the_robot_gets_up_where_it_lies(report):
+    """Knocked off its feet, its session letting it, the robot lies RECOVER_S and gets up where it fell, its epoch the same;
+    not let, its world is laid anew."""
+    from machine.process import sprung, worker
+    from machine.world import physics
+    prev, (physics.ROOM, physics.SIGHT) = (physics.ROOM, physics.SIGHT), (0.0, 0.0)
+    try:
+        s = worker.session()
+        for lets in (True, False):
+            s['gets_up'], g, was = lets, s['g'], s['epoch']
+            t0, fell, at = g['t'], None, (0.0, 0.0)
+            worker.apply(s, {'push': (0.0, 0.0, -300.0), 'seconds': 0.3})
+            while s['epoch'] == was and g['t'] < t0 + UP_S + 6.0 and not (fell and s['fallen_at'] is None and sprung.doing(g) == 'rest'
+                                                                         and g['t'] > fell + sprung.RECOVER_S + 1.0):
+                worker.stepped(s)
+                if s['fallen_at'] is not None:
+                    fell, at = s['fallen_at'], (float(g['world'].data.qpos[0]), float(g['world'].data.qpos[2]))
+            d = s['g']['world'].data
+            off = math.hypot(float(d.qpos[0]) - at[0], float(d.qpos[2]) - at[1])
+            up = s['fallen_at'] is None and float(d.qpos[1]) > 0.86
+            report.check('fallen, %s' % ('up by itself where it fell' if lets else 'not let, a new epoch'),
+                         fell is not None and up and (s['epoch'] == was and off < 1.5 if lets else s['epoch'] == was + 1),
+                         'fell %s, epoch %d after %d, %.1f s on, %.2f m off, pelvis %.2f, fallen %s' % (
+                             fell and round(fell, 2), s['epoch'], was, s['g']['t'] - t0, off, d.qpos[1], s['fallen_at']))
+    finally:
+        physics.ROOM, physics.SIGHT = prev
+
+
 def test_a_phase_ends_and_turns_by_how_the_robot_lies(report):
     """A phase over as the robot comes onto its side, lies level or its capture point comes back over its soles; gone on from
     to the phase it says as its chest faces down past its own threshold, begun anew as it faces up past another; its near side

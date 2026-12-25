@@ -252,15 +252,20 @@ def reset_for_scenario(g, scen):
 
 def relaid(g, where=(0.0, 0.0), yaw=0.0):
     """The robot stands anew at `where` (x, z, m) facing `yaw` (rad), still, every state of its own laid
-    with it: its estimate and grip, its senses, its frame's heading and rotation, its latent
-    state, its heat, nothing asked."""
-    import numpy as np
+    with it (`relaid_here`)."""
     from machine.body import figure
+    g['world'].reset(figure.stand(), where=(float(where[0]), g['rest_y'], float(where[1])),
+                     turn=figure.rested(libm.cos(0.5 * yaw), libm.sin(0.5 * yaw)))
+    relaid_here(g, yaw)
+
+
+def relaid_here(g, yaw):
+    """Every state of the robot's own laid anew where its body is, `yaw` (rad) its way: its estimate and grip, its
+    senses, its frame's heading and rotation, its latent state, its heat, nothing asked."""
+    import numpy as np
     from machine.law import latent, melt, modal
     world, body, d = g['world'], g['body'], g['world'].data
     sh, ch = libm.sin(yaw), libm.cos(yaw)
-    world.reset(figure.stand(), where=(float(where[0]), g['rest_y'], float(where[1])),
-                turn=figure.rested(libm.cos(0.5 * yaw), libm.sin(0.5 * yaw)))
     g['est'], g['grip'], g['grip_prior'] = estimate.laid(body, d.qpos[0:3]), grip.laid(), grip.laid()
     from machine.eyes import registry
     g['inekf'], g['registry'], g['things'], g['things_at'] = inekf.laid(d.qpos[0:3], d.qpos[3:7]), registry.laid(), (), -math.inf

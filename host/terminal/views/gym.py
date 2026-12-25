@@ -407,7 +407,7 @@ def status(now):
     if now is None:
         return 'STARTING'
     if now['fallen']:
-        return 'DOWN in %.0f s' % max(0.0, now['recover'])
+        return 'UP in %.0f s' % max(0.0, now['recover'])
     if now.get('refused'):
         return 'REFUSED  %s' % now['refused']
     return 'LATENT  %s' % NAMED.get(now['doing'], now['doing'])
