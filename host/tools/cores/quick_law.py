@@ -314,7 +314,7 @@ def post_laid(s, k_avg):
             st = g.get('_ref_st')
             w_steps = world._steps
             if (st is not None and st[0] is model and g['told'] is st[6]
-                    and g.get('active_entry') is st[8] and w_steps is not None):
+                    and g.get('active_entry') is st[8] and not st[9] and w_steps is not None):
                 check_fall = True
                 steps_at, a_at, b_at = w_steps[0], st[2], st[3]
                 below = below_of(g, world)

@@ -17,11 +17,13 @@ void wbc_sensed_laid(double *state)
 #define SPAN    1e-9
 #define CREEP   0.15
 
-/** What of a pass the ends read: whether its goals are reached and its grip lost; how short of the furniture's middle it
-    is, or, going out, of the end ahead of its feet (m). */
+/** What of a pass the ends read: whether its goals are reached, or in a phase that yields as far as each joint goes - one
+    blocked at all its drive's torque is there -, and its grip lost; how short of the furniture's middle it is, or, going
+    out, of the end ahead of its feet (m). */
 typedef struct
 {
   int    reached;
+  int    stopped;
   int    lost;
   double remaining;
 } ended_t;
@@ -32,7 +34,7 @@ static int due_of(const wbc_sensed_t *b, int k, const ended_t *e, const double *
   const double soles = senses[WBC_SENSED_SOLES];
   const double pitch = senses[WBC_SENSED_PITCH];
   const int    over = (int)b->over[k];
-  const int    still = e->reached && (senses[WBC_SENSED_PELVIS_SPEED] <= b->still);
+  const int    still = e->stopped && (senses[WBC_SENSED_PELVIS_SPEED] <= b->still);
   int          kinds[13];
 
   kinds[0] = e->reached;
@@ -142,6 +144,16 @@ static double joint_of(const wbc_sensed_t *b, const pass_t *at, int i, double *c
   return fabs(goal - cmd[j]);
 }
 
+/** How far joint `i` still goes in phase `k`, `to` its way left (deg): none where the phase yields and the joint is blocked,
+    its command `cmd` ahead of its pose `q_deg` (deg) by all its drive's torque. */
+static double free_of(const wbc_sensed_t *b, int k, int i, double to, const double *cmd, const double *q_deg)
+{
+  const int j = (int)b->joint[i];
+  const int blocked = ((b->yields[k] > 0) && (fabs(cmd[j] - q_deg[j]) >= b->reach[i])) ? 1 : 0;
+
+  return (blocked != 0) ? 0.0 : to;
+}
+
 /** The phase after this pass of phase `k`: `on`, or where its senses tell the robot has fallen back onto its back, or lies on
     its front, the one it names for that. */
 static double phase_of(const wbc_sensed_t *b, int k, const double *senses, double on)
@@ -153,14 +165,17 @@ static double phase_of(const wbc_sensed_t *b, int k, const double *senses, doubl
   return ((b->falls[k] >= 0) && fell) ? (double)b->falls[k] : over;
 }
 
-/** The side near: the state's, or, as the move begins, its left or, topmost, the one on top. */
+/** The side near: as the move begins its left, then the state's; by TOPMOST the one on top, as the move begins and wherever
+    the robot lies on its side that far. */
 static int side_of(const wbc_sensed_t *b, const double *state, const double *senses)
 {
-  const int begun = (state[WBC_SENSED_WAY] != 0.0) ? 1 : 0;
-  const int kept = (state[WBC_SENSED_SIDE] == 1.0) ? 1 : 0;
-  const int top = ((b->topmost > 0.0) && (senses[WBC_SENSED_LEFT] < 0.0)) ? 1 : 0;
+  const double left = senses[WBC_SENSED_LEFT];
+  const int    begun = (state[WBC_SENSED_WAY] != 0.0) ? 1 : 0;
+  const int    kept = ((begun != 0) && (state[WBC_SENSED_SIDE] == 1.0)) ? 1 : 0;
+  const int    lies = ((begun == 0) || (fabs(left) >= b->topmost)) ? 1 : 0;
+  const int    top = (left < 0.0) ? 1 : 0;
 
-  return (begun != 0) ? kept : top;
+  return ((b->topmost > 0.0) && (lies != 0)) ? top : kept;
 }
 
 double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const double *q_deg, double dt,
@@ -177,13 +192,18 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const 
   const double holds = (soles >= b->grip_hi) ? 1.0 : 0.0;
   const double gripped = (double)b->grips[k] * ((holds > state[WBC_SENSED_HAD]) ? holds : state[WBC_SENSED_HAD]);
   double       left = 0.0;
-  ended_t      e = {0, 0, 0.0};
+  double       free = 0.0;
+  ended_t      e = {0, 0, 0, 0.0};
 
   for (int i = 0; i < WBC_SENSED_MOVED; i++)
   {
-    left = npmaximum(left, joint_of(b, &at, i, cmd, q_deg, &state[WBC_SENSED_SPEED + i]));
+    const double to = joint_of(b, &at, i, cmd, q_deg, &state[WBC_SENSED_SPEED + i]);
+
+    left = npmaximum(left, to);
+    free = npmaximum(free, free_of(b, k, i, to, cmd, q_deg));
   }
   e.reached = (left <= b->within[k]) ? 1 : 0;
+  e.stopped = (free <= b->within[k]) ? 1 : 0;
   e.lost = ((gripped > 0.0) && (soles < b->grip_lo)) ? 1 : 0;
   e.remaining = (b->outward > 0.0) ? senses[WBC_SENSED_AHEAD] : (way * along);
   const int due = due_of(b, k, &e, senses);

@@ -57,17 +57,20 @@ def _laid(roll, shoulders, elbows, hips, knees):
     return s, w
 
 
-def rose(s, w):
+def rose(s, w, tossed=0.0):
     """{stood: s till it stands still on its soles, steps: the steps it took once its law had it, went: how far it went, m,
-    trims: the drives its wear told a share of their torque} of its rise from where `s` has it lie, None where it does not."""
+    trims: the drives its wear told a share of their torque} of its rise from where `s` has it lie, None where it does not;
+    `tossed` m off the floor as its move begins."""
     from machine.law import modal
     from machine.process import sprung, worker
     g, d, trunk = s['g'], w.data, w.model.body('torso').id
     worker.apply(s, {'say': 'rise_floor'})
-    t0, still, was, off = g['t'], 0, 0.0, None
+    t0, still, was, off, tossed = g['t'], 0, 0.0, None, float(tossed)
     out: dict[str, Any] = dict(stood=None, steps=0, went=0.0, trims=0)
     while out['stood'] is None and g['t'] < t0 + UP_S and s['fallen_at'] is None:
         worker.stepped(s)
+        if g.get('played') is not None:
+            d.qpos[1], tossed = d.qpos[1] + tossed, 0.0
         if g.get('played') is None and sprung.doing(g) in ('stand', 'rest'):
             at, swings = d.qpos[[0, 2]].copy(), float(g['a'][modal.SWINGS].max())
             off = at if off is None else off
@@ -82,9 +85,10 @@ def rose(s, w):
 
 def test_the_robot_rises_off_the_floor_however_it_lies(report):
     """Limp on its front, its side and its back, told to rise it stands within UP_S, its law taking it over flat on its soles;
-    its wear reads nothing into the torques of its limbs lying on each other."""
+    its wear reads nothing into the torques of its limbs lying on each other, and off the floor for a moment as it lies on its
+    back it is not taken for up, nor for fallen as it comes down."""
     for how, (roll, *pose) in LIES.items():
-        o = rose(*_laid(roll, *pose))
+        o = rose(*_laid(roll, *pose), tossed=0.03 * how.startswith('on its back'))
         report.check('off the floor, %s: on its soles in %.0f s' % (how, UP_S),
                      o['stood'] is not None and o['steps'] <= STEPPED and o['went'] <= WENT and o['trims'] == 0,
                      ', '.join('%s %s' % (k, v if v is None else '%.2f' % v) for k, v in o.items()))
@@ -150,7 +154,8 @@ def test_fallen_the_robot_gets_up_where_it_lies(report):
 def test_a_phase_ends_and_turns_by_how_the_robot_lies(report):
     """A phase over as the robot comes onto its side, lies level or its capture point comes back over its soles; gone on from
     to the phase it says as its chest faces down past its own threshold, begun anew as it faces up past another; its near side
-    the one on top as it begins; an ankle's goal where it holds the capture point."""
+    the one on top, as it begins and whenever it lies on its side; a joint that yields and is blocked as far as it goes; an
+    ankle's goal where it holds the capture point."""
     from bed_exit_kit import _on, _table
     from machine.moves import sensed
     from machine.process import joints
@@ -165,11 +170,17 @@ def test_a_phase_ends_and_turns_by_how_the_robot_lies(report):
                    **{'on-front': -20.0, 'on-back': 40.0, 'fallen': -200.0})
     got = [int(_on(turns, 1, chest=c)[1][sensed.PHASE]) for c in (0.0, -30.0, -60.0, 35.0)]
     report.check('on its front it goes on, on its back it begins anew, by its phase\'s own', got == [1, 1, 0, 2], 'phases %s' % got)
-    top = _table({'near': {'knee': (20.0, 100.0)}}, topmost=1.0)
+    top = _table({'near': {'knee': (20.0, 100.0)}}, topmost=45.0)
     sides = [_on(top, 100, left=v)[0] for v in (30.0, -30.0)]
     report.check('its near side is the one on top', [s['left_knee'] > 5.0 for s in sides] == [True, False]
                  and [s['right_knee'] > 5.0 for s in sides] == [False, True],
                  'knees %s' % [(round(s['left_knee'], 1), round(s['right_knee'], 1)) for s in sides])
+    begun = _on(top, 1, left=30.0)[1]
+    sides = [int(_on(top, 1, begun=begun, left=v)[1][sensed.SIDE]) for v in (30.0, -30.0, -80.0)]
+    report.check('its near side turns to the other as that one lies on top', sides == [0, 0, 1], 'sides %s' % sides)
+    blocks = [_table({'goals': {'shoulder': (90.0, 60.0)}, 'yields': y, 'ends': ':stilled'}, still=0.1) for y in (True, False)]
+    got = [int(_on(tb, 3, lag=2.0 * float(sensed.REACH.max()))[1][sensed.PHASE]) for tb in blocks]
+    report.check('stilled, a joint that yields is as far as it goes where it is blocked', got == [2, 1], 'phases %s' % got)
     ankle = _table({'goals': {'ankle': (0.02, 90.0, ':poise')}}, **{'poise-gain': 1000.0, 'ankle-lo': -40.0, 'ankle-hi': 30.0})
     fore, held, long = (_on(ankle, n, poise=p)[0]['left_ankle'] for n, p in ((200, 0.05), (200, 0.02), (4000, -0.1)))
     report.check('its ankles hold its capture point, within their range', fore > 2.0 and abs(held) < 1e-6 and abs(long + 40.0) < 1.0,

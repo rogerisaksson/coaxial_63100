@@ -101,9 +101,9 @@ ENDED = {':reached': REACHED, ':feet': FEET, ':pulled': PULLED, ':lying': LYING,
 #: feet, not to its middle; the pitch past which it has fallen back (deg); its hips' gain on its trunk's pitch (deg/s a
 #: deg) and range (deg); the share of a drive's torque from which a joint that yields is told less of its rate; its
 #: ankles' gain on its capture point (deg/s a m) and range (deg), how near its soles' middle that is back (m); lying on
-#: its front its chest faces up less than this (deg), on its side less than that; whether its near side is the one on top
-#: as it begins; fallen on its back its chest faces up more than this (deg, 0 by its pitch alone); level, its head up less
-#: than this (deg) - one no end of its table reads laid 0.
+#: its front its chest faces up less than this (deg), on its side less than that; how far a side of it faces up for its near
+#: side to be the one on top (deg, 0 its left as it begins); fallen on its back its chest faces up more than this (deg, 0 by
+#: its pitch alone); level, its head up less than this (deg) - one no end of its table reads laid 0.
 NUMBERS = ('plant', 'pull-in', 'still', 'lain', 'near', 'strokes', 'tol', 'catch', 'leant', 'tipped', 'bear', 'grip-lo',
            'grip-hi', 'short', 'home', 'ramp', 'arrive', 'outward', 'fallen', 'trunk-gain', 'hip-lo', 'hip-hi', 'yield-from',
            'poise-gain', 'ankle-lo', 'ankle-hi', 'poised', 'on-front', 'sided', 'topmost', 'on-back', 'flat')
@@ -114,7 +114,8 @@ SHIFTED, SPAN = 12.0, 1e-9
 #: stiffness), and the least of its rate a joint that yields is told there.
 REACH = np.array([math.degrees(SERVO[k][0] / SERVO[k][1]) for k in (drives.kind(JOINTS[j]) for j in JOINT)])
 CREEP = 0.15
-#: What a phase may do besides (FLAGS): count a stroke, change the sides over after it, grip, shift, yield.
+#: What a phase may do besides (FLAGS): count a stroke, change the sides over after it, grip, shift, yield - its joints told
+#: less of their rate as they are held back, and one blocked as far as it goes where the phase ends stilled.
 FLAGS = ('counts', 'swaps', 'grips', 'shifts', 'yields')
 #: A move's tables (`tables`): each phase's name, how it ends, the next, the next while a stroke is due, the one it goes
 #: back to where the robot falls back in it and the one it goes on to where it lies on its front (-1 none); each part's
@@ -240,11 +241,11 @@ def _moved(n, how, goal, rate, x, v, dt):
     return anatomy.driven(how, goal, rate, x, dt=dt), v
 
 
-def _due(tb, k, reached, lost, remaining, s):
-    """Whether phase `k` of `tb` is over by the end it names: its goals `reached`, its grip `lost`, `remaining` m short of
-    where it goes, the robot's senses `s` (Senses)."""
+def _due(tb, k, reached, stopped, lost, remaining, s):
+    """Whether phase `k` of `tb` is over by the end it names: its goals `reached`, or `stopped` as far as each joint goes, its
+    grip `lost`, `remaining` m short of where it goes, the robot's senses `s` (Senses)."""
     n = tb.numbers
-    still = reached and s.speed <= n.still
+    still = stopped and s.speed <= n.still
     return (reached, reached or s.soles >= n.plant, s.half - remaining >= n.pull_in or still, reached and s.pitch <= n.lain,
             still, reached or remaining <= n.short or lost, reached or s.over >= 0.0,
             s.hands >= n.catch or s.pitch <= n.leant, s.pitch <= n.tipped or still, reached or s.soles >= n.bear,
@@ -261,10 +262,11 @@ def _phase(tb, k, s, on):
 
 def _begun(n, state, s):
     """(the way along the furniture the robot goes, the side near) of a move of numbers `n` from its `state`, laid as its first
-    pass senses `s` (Senses): its way its place's, its near side the left or, TOPMOST, the one on top."""
-    if state[WAY] != 0.0:
-        return state[WAY], int(state[SIDE])
-    return -1.0 if s.along < 0.0 else 1.0, int(n.topmost > 0.0 and s.left < 0.0)
+    pass senses `s` (Senses): its way its place's, its near side the left; by TOPMOST the one on top, as the move begins and
+    wherever the robot lies on its side that far."""
+    begun, top = state[WAY] != 0.0, int(s.left < 0.0)
+    way, side = (state[WAY], int(state[SIDE])) if begun else (-1.0 if s.along < 0.0 else 1.0, 0)
+    return way, top if n.topmost > 0.0 and (not begun or abs(s.left) >= n.topmost) else side
 
 
 def step(tb, state, cmd, q_deg, t, dt, *senses):
@@ -276,8 +278,11 @@ def step(tb, state, cmd, q_deg, t, dt, *senses):
     how, goal, rate = _told(tb, k, side, cmd[JOINT], q_deg[JOINT], s)
     cmd[JOINT], state[SPEED:SLOTS] = _moved(n, how, goal, rate, cmd[JOINT], state[SPEED:SLOTS], dt)
     gripped = tb.grips[k] * max(state[HAD], float(s.soles >= n.grip_hi))
-    due = _due(tb, k, float(np.max(np.abs(goal - cmd[JOINT]))) <= tb.within[k], gripped > 0.0 and s.soles < n.grip_lo,
-               remaining, s)
+    # a joint of a phase that yields, blocked at all its drive's torque, is as far as it goes: an arm the robot lay on crept
+    # after its goal for 14 s
+    left, blocked = np.abs(goal - cmd[JOINT]), tb.yields[k] * (np.abs(cmd[JOINT] - q_deg[JOINT]) >= REACH)
+    due = _due(tb, k, float(np.max(left)) <= tb.within[k], float(np.max(left * (1.0 - blocked))) <= tb.within[k],
+               gripped > 0.0 and s.soles < n.grip_lo, remaining, s)
     state[WAY], state[HAD] = way, gripped * (1.0 - float(due))
     counted = tb.counts[k] * float(due)
     state[COUNT] = state[COUNT] + counted

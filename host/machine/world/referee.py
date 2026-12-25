@@ -29,9 +29,10 @@ def fallen(g, world):
     floor it stands on (`below`), unless its text tells it bears the robot (`observer.parts`): by the
     robot's doing's name it was fallen sat on its hands; a tilt past 45 deg on a bed was a
     fall, thrown back onto it the robot was down at 3.7 s; touched at any height, its hand on the loft
-    by the chair, 0.75 m up, felled 25 of 33 errands. What a text has told stays told while it goes on, but once none
-    of the robot's is on its ground its soles alone may be, where they alone are told: up off the floor, all of it had
-    been, and knocked over next it lay there unjudged."""
+    by the chair, 0.75 m up, felled 25 of 33 errands. What a text has told stays told while it goes on, but once the
+    robot is up - no move played, its pelvis over that height, none of it on its ground - its soles alone may be, where
+    they alone are told: up off the floor, all of it had been, and knocked over next it lay there unjudged; lying still, a
+    bounce of a millimetre as its scoot was let go was taken for up, and its back on the floor again for a fall."""
     m = world.model
     st = g.get('_ref_st')
     if st is None or st[0] is not m:
@@ -40,36 +41,33 @@ def fallen(g, world):
         down = {m.body(n).id for n in edge.SKIN if not n.endswith(('_shank', '_foot', '_toes'))}
         masks = (np.isin(m.geom_bodyid, list(down)), np.isin(m.geom_bodyid, list(floor.grounds(m))))
         st: list[Any] = [m, masks, address(masks[0]), address(masks[1]), down, observer.parts(m),
-                         None, None, None, object(), None, None, None, None,
+                         None, None, object(), False, None, None, None, None,
                          (m.body('left_foot').id, m.body('right_foot').id), masks[0].copy()]
         g['_ref_st'] = st
         g['_falls_by'] = (m, masks, (st[2], st[3]))
-    raw_told = g['told']
-    entry = g.get('active_entry')
+    raw_told, entry, line = g['told'], g.get('active_entry'), below(g, world)
     if raw_told is not st[6] or entry is not st[8]:
-        raw_changed = raw_told is not st[6]
-        if raw_changed:
-            st[6] = raw_told
-            raw_bytes = raw_told.tobytes()
-            if raw_bytes != st[13]:
-                st[13] = raw_bytes
-                st[7] = observer.said(raw_told)
-            elif entry is st[8]:
-                return steps.paired(world, st[2], st[3], below(g, world))
-        told = st[7]
-        st[8] = entry
-        st[10] = world._np.maximum(told, st[10]) if st[9] is entry else told
-        st[9] = entry
-        if (st[10] > 0.0)[1:].any() and not told[1:].any() and not steps.paired(world, passing()[2](st[15]), st[3], below(g, world)):
-            st[10] = told
-        on = tuple(st[10] > 0.0)
-        st[11] = on
-        if st[12] != on:
-            unborne = observer.unborne(st[5], on, st[4])
-            st[12] = on
-            st[1][0][:] = world._np.isin(m.geom_bodyid, unborne)
+        st[6], raw_bytes = raw_told, raw_told.tobytes()
+        if raw_bytes != st[13] or entry is not st[8]:
+            st[13], st[7] = raw_bytes, observer.said(raw_told)
+            _borne(world, st, world._np.maximum(st[7], st[10]) if st[8] is entry else st[7])
+            st[8] = entry
+    if (st[9] and g.get('played') is None and float(world.data.qpos[1]) > line
+            and not steps.paired(world, passing()[2](st[15]), st[3], line)):
+        _borne(world, st, st[7])
     # MuJoCo's contacts read off its data in C (`steps.paired`): its contacts' views made a pass were 4 us of 12
-    return steps.paired(world, st[2], st[3], below(g, world))
+    return steps.paired(world, st[2], st[3], line)
+
+
+def _borne(world, st, told):
+    """What of the robot may bear it, `told` (`observer.said`), laid in the referee's state `st`: its parts marked that may
+    not, and whether more may than its soles, told alone now (`fallen`)."""
+    st[10], soles = told, not (st[7][1:] > 0.0).any()
+    st[9] = soles and bool((told[1:] > 0.0).any())
+    on = tuple(told > 0.0)
+    if st[12] != on:
+        st[12] = on
+        st[1][0][:] = world._np.isin(world.model.geom_bodyid, observer.unborne(st[5], on, st[4]))
 
 
 @functools.cache

@@ -74,12 +74,13 @@ def _table(phase, **said):
         {'name': ':go', 'ends': ':reached', 'next': ':done', **phase}, {'name': ':done', 'ends': ':reached', 'next': ':done'})})
 
 
-def _on(tb, passes, lag=0.0, **senses):
-    """(the command, deg, the state) after `passes` of `tb` from its phase :go, every joint `lag` deg behind its command."""
+def _on(tb, passes, lag=0.0, begun=None, **senses):
+    """(the command, deg, the state) after `passes` of `tb` from its phase :go, begun or from the state `begun`, every joint
+    `lag` deg behind its command."""
     import numpy as np
     from machine.body.figure import JOINTS
     from machine.moves import sensed
-    cmd, state = np.zeros(len(JOINTS)), sensed.laid(tb, None, 0.0)
+    cmd, state = np.zeros(len(JOINTS)), sensed.laid(tb, None, 0.0) if begun is None else begun.copy()
     state[sensed.PHASE] = 1.0
     told = {**dict.fromkeys(sensed.SENSED, 0.0), **senses}
     for _ in range(passes):

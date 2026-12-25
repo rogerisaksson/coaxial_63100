@@ -9,14 +9,20 @@ SAID = (('chair_behind', None, 'sit_chair', 1.0, 'walk', 16.0, 'stands'),
 
 
 def _told(scene, before, first, after, then, given):
-    """(s till the robot ended as told, None where it did not; how it stood; its pelvis's height, m) of a row of SAID."""
-    from machine.process import sprung, worker
+    """(s till the robot ended as told, None where it did not; how it stood; its pelvis's height, m) of a row of SAID, in the
+    lodge: its things asked for all the while, not as its world is made alone."""
     from machine.world import physics
     prev, physics.ROOM = physics.ROOM, 1.0
     try:
-        s = worker.session()
+        return _ended(scene, before, first, after, then, given)
     finally:
         physics.ROOM = prev
+
+
+def _ended(scene, before, first, after, then, given):
+    """`_told`'s, the lodge laid."""
+    from machine.process import sprung, worker
+    s = worker.session()
     g = s['g']
 
     def ran(seconds, until=lambda: False):
