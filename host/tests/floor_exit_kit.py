@@ -8,15 +8,17 @@ import math
 from typing import Any
 
 #: How the robot lies as it is told to rise: rolled about its length off its back (deg), its shoulders', elbows', hips' and
-#: knees' angles (left, right, deg) as it is let go limp. On its front, its arms down its sides, it presses itself up; on
-#: its left side it is on its front by itself; on its back it rolls. 42 lies at random were risen from, 42 of 42.
+#: knees' angles (left, right, deg) as it is let go limp. On its front, its arms down its sides, it presses itself up; let go
+#: a little off that it comes to rest leant 34 deg past its side, its lower arm behind it, and folds that arm where it is; on
+#: its left side it is on its front by itself; on its back it rolls. 106 lies at random were risen from, 106 of 106.
 LIES = {'on its front, its arms down': (180.0, (-46.0, -32.0), (91.0, 32.0), (-9.0, -8.0), (18.0, 16.0)),
+        'leant toward its front, an arm behind it': (177.0, (-43.0, -33.0), (92.0, 34.0), (-6.0, -10.0), (18.0, 17.0)),
         'on its side, its knees bent': (90.0, (46.0, 59.0), (38.0, 69.0), (-28.0, -56.0), (71.0, 89.0)),
         'on its back, a leg out': (12.0, (-27.0, 68.0), (44.0, 40.0), (-12.0, -24.0), (65.0, 45.0))}
-#: Told to rise it stands on its soles within UP_S (7-10 s from most lies, 17 where it tries by its other side), having
-#: stepped STEPPED times at most to catch itself (none from any of the 42) and gone WENT m at most from where its law took
+#: Told to rise it stands on its soles within UP_S (7-10 s from most lies, 14 where it tries by its other side), having
+#: stepped STEPPED times at most to catch itself (none from any of the 106) and gone WENT m at most from where its law took
 #: it over (under 0.2).
-UP_S, STEPPED, WENT = 18.0, 1, 0.35
+UP_S, STEPPED, WENT = 14.0, 1, 0.35
 
 
 def _laid(roll, shoulders, elbows, hips, knees):
@@ -84,7 +86,8 @@ def rose(s, w, tossed=0.0):
 
 
 def test_the_robot_rises_off_the_floor_however_it_lies(report):
-    """Limp on its front, its side and its back, told to rise it stands within UP_S, its law taking it over flat on its soles;
+    """Limp on its front, leant toward it, on its side and its back, told to rise it stands within UP_S, its law taking it over
+    flat on its soles;
     its wear reads nothing into the torques of its limbs lying on each other, and off the floor for a moment as it lies on its
     back it is not taken for up, nor for fallen as it comes down."""
     for how, (roll, *pose) in LIES.items():

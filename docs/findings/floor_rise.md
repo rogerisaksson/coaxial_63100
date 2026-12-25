@@ -29,6 +29,23 @@ its front, its sides and between, its limbs at random.
 - On its front with its arms down its sides it folds them back and presses
   itself up. Swung over its head they pass under it: they rolled it onto its
   side, and it folded up there.
+- Let go limp a few degrees off that lie, the robot came to rest leant 34 deg
+  past its side, its lower arm behind it, in 21 lies of 24. That arm, told over
+  the head, passed under the robot as its knees came up, caught between its
+  thigh and the floor, and crept on for 5 s till the robot rolled over the other
+  way: 16.5 s to stand at the median, 20 of 24 over 12, the arm snapping free at
+  over 400 deg/s in 15. Leant 25 deg past its side, that arm behind it, it folds
+  its arms back where they are now, as from flat on its front: 8.9 s, none over
+  9.2, none snapping. Before the robot the arm goes over its head as ever: folded
+  back it lay under it, 13.1 s from its side where 9.3.
+- Pressed up while it still rocked, one arm took the robot's weight and the
+  other pushed it over; on hands 12 deg and knees 12 deg apart it leant 25 deg
+  to the arm that gave. Now the robot lies still first, its hands 30 deg out and
+  its knees 24 apart. Of 48 lies at random 1 takes over 12 s where 8 did, of 60
+  more 4 where 6.
+- Left: 2 of those 60 are never risen from, by either text. Dropped limp, one
+  hip folded 234 deg and one leg turned 173 out: the robot's hips have no stops
+  in its text, and its thighs pass through its trunk.
 - Sat, it folds its arms and lies back, its knees drawn up. With the hips opened
   at once the robot bridged 0.34 m up and fell on its back.
 
@@ -39,7 +56,8 @@ stool, its wall and its bed are near. Told to stand up to 3 s into a scoot, each
 joint knocked at random, 85 of 100 stood within 14 s, 10 took 15 to 35 s and 5
 fell or never came up; one runner's bits left a start lying after 22 s in each
 of 77 runs. Then 94, 3 (22 s at most) and 3; now that a scoot begins by sitting
-up ([floor](floor.md)) 98 within 14 s, 9.2 s in the mean, and 1 not in 40.
+up ([floor](floor.md)) 98 within 14 s, 9.0 s in the mean, 1 in 27 s, and 1
+fallen.
 
 - The near side was chosen as the move began. The trunk's twist, let go, then
   turned the robot onto that side, its arm under it, and it pushed from below.
@@ -121,8 +139,8 @@ up ([floor](floor.md)) 98 within 14 s, 9.2 s in the mean, and 1 not in 40.
 
 - 30 of 30 lies stand, 7.3-14.6 s after the say, none with a step to catch
   itself; 28 of 30 before the wear was put right. Off the floor's mattress and
-  from its seat too. Of 42 more, drawn anew and dropped limp from just over the
-  floor, 42 stand, 7.1-17.1 s.
+  from its seat too. Of 106 more, drawn anew and dropped limp from just over the
+  floor, 106 stand, 7.0-21.7 s, 9.2 at the median.
 - Told to sit on a chair as it lies on the floor, the robot rises, looks for the
   chair, walks there and sits, 35 s after the say; told to walk, it rises and
   walks.

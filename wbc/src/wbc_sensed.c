@@ -155,10 +155,11 @@ static double free_of(const wbc_sensed_t *b, int k, int i, double to, const doub
 }
 
 /** The phase after this pass of phase `k`: `on`, or where its senses tell the robot has fallen back onto its back, or lies on
-    its front, the one it names for that. */
-static double phase_of(const wbc_sensed_t *b, int k, const double *senses, double on)
+    its front, the one it names for that - its lower arm behind it, its shoulder at `arm` deg, where it leans that way. */
+static double phase_of(const wbc_sensed_t *b, int k, const double *senses, double on, double arm)
 {
-  const double over = ((b->turns[k] >= 0) && (senses[WBC_SENSED_CHEST] <= (double)b->front_at[k])) ? (double)b->turns[k] : on;
+  const double front = (arm <= b->behind) ? (double)b->lean_at[k] : (double)b->front_at[k];
+  const double over = ((b->turns[k] >= 0) && (senses[WBC_SENSED_CHEST] <= front)) ? (double)b->turns[k] : on;
   const int    back = (b->on_back > 0.0) && (senses[WBC_SENSED_CHEST] >= (double)b->back_at[k]);
   const int    fell = (senses[WBC_SENSED_PITCH] <= b->fallen) || back;
 
@@ -220,6 +221,6 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, const 
   state[WBC_SENSED_WAS] = state[WBC_SENSED_WAS] + (counted * (e.remaining - state[WBC_SENSED_WAS]));
   state[WBC_SENSED_SIDE] = ((due != 0) && (b->swaps[k] > 0)) ? (1.0 - (double)side) : (double)side;
   const double on = due ? (double)(again ? b->again[k] : b->next[k]) : (double)k;
-  state[WBC_SENSED_PHASE] = phase_of(b, k, senses, on);
+  state[WBC_SENSED_PHASE] = phase_of(b, k, senses, on, q_deg[(int)b->joint[1 - side]]);
   return (double)((state[WBC_SENSED_PHASE] >= (double)b->done) ? 1 : 0);
 }

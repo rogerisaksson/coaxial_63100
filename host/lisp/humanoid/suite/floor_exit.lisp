@@ -22,8 +22,11 @@
 ;; there instead, it lay on its side as a log for 8 tries. Not over by then, it tries by the other side. The side it rolls
 ;; over toward is the one with more room, on its side already the one it lies on: toward a wall 0.9 m from its head its
 ;; upper arm came down against that and held it. The knees come in under it both at once (`:gather`, `:draw`), wide. On its
-;; front already, its arms down, it folds them back (`:wing`) and presses itself up on them (`:press`): swung over its head
-;; they pass under it and roll it over.
+;; front already, or leant toward it with its lower arm behind it (`behind`), it folds its arms back (`:wing`) and, once it
+;; lies still, presses itself up on them (`:press`), its hands and knees wide: swung over its head they pass under it and
+;; roll it over. Leant 34 deg past its side that lower arm, told over its head, caught under its thigh for 5 s (20 rises of
+;; 24 took 12 to 18 s, all under 10 now); before it the arm goes over its head, folded back it lay under the robot. Pressed
+;; up as it still rocked, or on narrow hands, it rolled off them.
 ;; On hands and knees with its toes tucked it folds over its heels (`:back`) and its hands push it back, its soles
 ;; rolling from their balls to flat (`:rock`), till its capture point comes within `poised` of their middle: pushed on,
 ;; it sat down backward. There its knees open while its ankles hold its capture point over its soles (`:poise`), its hips
@@ -35,22 +38,23 @@
   (let [;; still under its speed (m/s); a goal reached within tol deg; a joint's speed up in ramp and in to its goal over
         ;; arrive (s); a joint that yields told less of its rate from this share of its drive's torque
         still 0.03 tol 2.0 ramp 0.22 arrive 0.10 yields 0.3
-        ;; its chest faces up (deg, 90 on its back): less than sided on its side, than turned over toward its front, than
-        ;; prone flat on it; more than undone on its side again, than askew not on hands and knees, than supine on its back;
-        ;; its left side faces up or down more than topmost on its side; its head up less than flat it lies
-        sided 30.0 turned -40.0 prone -60.0 undone -5.0 askew -30.0 supine 40.0 topmost 45.0 flat 25.0
+        ;; its chest faces up (deg, 90 on its back): less than sided on its side, than leant over past that, than turned
+        ;; toward its front, than prone flat on it; more than undone on its side again, than askew not on hands and knees,
+        ;; than supine on its back; its left side faces up or down more than topmost on its side; its head up less than flat
+        ;; it lies; its lower shoulder no farther forward than behind, that arm behind it
+        sided 30.0 leant -25.0 turned -40.0 prone -50.0 undone -5.0 askew -30.0 supine 40.0 topmost 45.0 flat 25.0 behind 10.0
         ;; its capture point back within this of its soles' middle (m); its ankles' gain on it (deg/s a m) and range (deg)
         poised 0.06 poise-gain 1000.0 ankle-lo -48.0 ankle-hi 30.0
         ;; its ankles' stop, its toes tucked; its arms over its head
         tucked -46.0 overhead 168.0]
     (:constants (:still still :tol tol :ramp ramp :arrive arrive :yield-from yields :sided sided :on-front turned
-                 :on-back supine :fallen -200.0 :flat flat :topmost topmost :poised poised
+                 :on-back supine :fallen -200.0 :flat flat :behind behind :topmost topmost :poised poised
                  :poise-gain poise-gain :ankle-lo ankle-lo :ankle-hi ankle-hi)
      :holds true
      :phases [(:name :recline :ends :level :next :tuck :within 6.0
                :goals (:elbow [120.0 60.0] :shoulder [-72.0 30.0] :hip [-104.0 25.0] :knee [128.0 60.0]
                        :spine [4.0 40.0] :neck [35.0 60.0]))
-              (:name :tuck :yields true :ends :stilled :next :push :turns :wing :on-front prone :within 8.0
+              (:name :tuck :yields true :ends :stilled :next :push :turns :wing :on-front prone :leant leant :within 8.0
                :near (:shoulder [-26.0 150.0])
                :far (:shoulder [overhead 220.0])
                :goals (:hip [-54.0 150.0] :knee [146.0 170.0] :ankle [-12.0 90.0] :hip-roll [0.0 60.0]
@@ -82,14 +86,14 @@
                :goals (:hip [-6.0 70.0] :knee [14.0 60.0] :hip-roll [6.0 40.0] :shoulder [150.0 60.0]
                        :elbow [10.0 60.0] :shoulder-roll [10.0 40.0] :spine [0.0 40.0] :waist [0.0 60.0]
                        :neck [-14.0 40.0] :head [0.0 60.0]))
-              (:name :wing :yields true :falls :tuck :on-back askew :ends :reached :next :press :within 8.0
+              (:name :wing :yields true :falls :tuck :on-back undone :ends :stilled :next :press :within 8.0
                :goals (:elbow [150.0 200.0] :shoulder [-60.0 150.0] :shoulder-roll [12.0 60.0] :hip [-6.0 80.0]
                        :knee [14.0 80.0] :hip-roll [12.0 40.0] :hip-yaw [0.0 40.0] :ankle [-40.0 90.0]
                        :ankle-roll [0.0 40.0] :spine [0.0 40.0] :spine-roll [0.0 40.0] :waist [0.0 60.0]
                        :neck [-20.0 40.0] :head [0.0 60.0]))
               (:name :press :falls :tuck :on-back askew :ends :reached :next :draw :within 10.0
-               :goals (:elbow [10.0 90.0] :shoulder [90.0 100.0] :hip [-70.0 60.0] :knee [80.0 70.0]
-                       :ankle [tucked 60.0]))
+               :goals (:elbow [10.0 90.0] :shoulder [90.0 100.0] :shoulder-roll [30.0 60.0] :hip [-70.0 60.0]
+                       :hip-roll [24.0 90.0] :knee [80.0 70.0] :ankle [tucked 60.0]))
               (:name :gather :falls :reach :on-back askew :ends :reached :next :draw :within 10.0
                :goals (:hip [-60.0 80.0] :hip-roll [24.0 90.0] :knee [70.0 100.0] :ankle [-40.0 90.0]
                        :shoulder [150.0 40.0] :elbow [10.0 60.0] :neck [-20.0 40.0]))

@@ -189,10 +189,10 @@ enum
     first-level cache: how near its goals each phase is over (deg) and how short of where it goes a stroke is still due after
     it (m); how far ahead of each joint its command has its drive give all its torque (deg); its numbers, sensed.NUMBERS in
     order, one no end of its table reads 0; each part's goal (deg), its rate (deg/s) and how it goes (WBC_ANATOMY_HELD, _RATE,
-    _LEAST, _TRUNK, _POISE); how far up its chest faces lying on its front and on its back in each phase (deg); the joints it
-    moves (figure.JOINTS), each one's part, its left side near then its right, and the sign its goal takes with each; which a
-    grip holds back and how each turns as the hips shift the pelvis to the robot's right; how each phase
-    ends (0 its goals reached, 1 the robot's feet planted or that, 2 its pelvis pulled in or that and it still, 3 that and
+    _LEAST, _TRUNK, _POISE); how far up its chest faces lying on its front, on its back and, its lower arm behind it, leant
+    toward its front in each phase (deg); the joints it moves (figure.JOINTS), each one's part, its left side near then its
+    right, and the sign its goal takes with each; which a grip holds back and how each turns as the hips shift the pelvis to
+    the robot's right; how each phase ends (0 its goals reached, 1 the robot's feet planted or that, 2 its pelvis pulled in or that and it still, 3 that and
     it lying, 4 that and it still, 5 at the middle or that, 6 over its soles or that, 7 on its hands or leant back, 8
     tipped or that and it still, 9 borne by its soles or that, 10 balanced over them or that, 11 on its side or that, 12
     level or that); each phase's next, its next while a stroke is due, whether it counts a stroke, whether its sides swap
@@ -235,10 +235,12 @@ typedef struct
   double topmost;
   double on_back;
   double flat;
+  double behind;
   float  goal[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
   float  rate[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
   float  front_at[WBC_SENSED_PHASES];
   float  back_at[WBC_SENSED_PHASES];
+  float  lean_at[WBC_SENSED_PHASES];
   int8_t how[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
   int8_t joint[WBC_SENSED_MOVED];
   int8_t part[2][WBC_SENSED_MOVED];

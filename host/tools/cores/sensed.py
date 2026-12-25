@@ -34,7 +34,7 @@ class Tables(ctypes.Structure):
     _fields_ = ([('within', ctypes.c_double * P), ('short_of', ctypes.c_double * P), ('reach', ctypes.c_double * M)]
                 + [(name, ctypes.c_double) for name in py.Numbers._fields]
                 + [(name, (ctypes.c_float * Q) * P) for name in ('goal', 'rate')]
-                + [(name, ctypes.c_float * P) for name in ('front_at', 'back_at')]
+                + [(name, ctypes.c_float * P) for name in ('front_at', 'back_at', 'lean_at')]
                 + [('how', (BYTE * Q) * P), ('joint', BYTE * M), ('part', (BYTE * M) * 2), ('sign', (BYTE * M) * 2),
                    ('gripping', BYTE * M), ('sideways', BYTE * M)]
                 + [(name, BYTE * P) for name in PHASED] + [('done', BYTE), ('spare', BYTE * SPARE)])
@@ -67,8 +67,8 @@ def _pack_tables(name, t):
     tables = Tables(within=padded(t.within, float), short_of=padded(t.short_of, float), reach=cells(py.REACH, float),
                     **t.numbers._asdict(), goal=padded(t.goal, np.float32),
                     rate=padded(t.rates, np.float32), front_at=padded(t.front_at, np.float32),
-                    back_at=padded(t.back_at, np.float32), how=padded(t.how), joint=cells(py.JOINT), part=cells(py.PART),
-                    sign=cells(py.SIGN), gripping=cells(py.GRIPPING), sideways=cells(py.SIDEWAYS), done=t.done,
+                    back_at=padded(t.back_at, np.float32), lean_at=padded(t.lean_at, np.float32), how=padded(t.how),
+                    joint=cells(py.JOINT), part=cells(py.PART), sign=cells(py.SIGN), gripping=cells(py.GRIPPING), sideways=cells(py.SIDEWAYS), done=t.done,
                     **{name: padded(getattr(t, name)) for name in PHASED})
     return typed(), tables
 

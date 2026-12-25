@@ -105,10 +105,11 @@ ENDED = {':reached': REACHED, ':feet': FEET, ':pulled': PULLED, ':lying': LYING,
 #: ankles' gain on its capture point (deg/s a m) and range (deg), how near its soles' middle that is back (m); lying on
 #: its front its chest faces up less than this (deg), on its side less than that; how far a side of it faces up for its near
 #: side to be the one on top (deg, 0 its left as it begins); fallen on its back its chest faces up more than this (deg, 0 by
-#: its pitch alone); level, its head up less than this (deg) - one no end of its table reads laid 0.
+#: its pitch alone); level, its head up less than this (deg); its lower arm behind it, that shoulder no farther forward than
+#: this (deg) - one no end of its table reads laid 0.
 NUMBERS = ('plant', 'pull-in', 'still', 'lain', 'near', 'strokes', 'tol', 'catch', 'leant', 'tipped', 'bear', 'grip-lo',
            'grip-hi', 'short', 'home', 'ramp', 'arrive', 'outward', 'fallen', 'trunk-gain', 'hip-lo', 'hip-hi', 'yield-from',
-           'poise-gain', 'ankle-lo', 'ankle-hi', 'poised', 'on-front', 'sided', 'topmost', 'on-back', 'flat')
+           'poise-gain', 'ankle-lo', 'ankle-hi', 'poised', 'on-front', 'sided', 'topmost', 'on-back', 'flat', 'behind')
 Numbers = collections.namedtuple('Numbers', [n.replace('-', '_') for n in NUMBERS])
 #: The most its hips turn to shift its pelvis, deg; a grip's least span.
 SHIFTED, SPAN = 12.0, 1e-9
@@ -122,11 +123,13 @@ FLAGS = ('counts', 'swaps', 'grips', 'shifts', 'yields')
 #: A move's tables (`tables`): each phase's name, how it ends, the next, the next while a stroke is due, the one it goes
 #: back to where the robot falls back in it and the one it goes on to where it lies on its front (-1 none); each part's
 #: goal, rate and how it goes; the end; its NUMBERS; whether the robot's text's rows wait; how near its goals each phase is
-#: over (deg), how short of where it goes a stroke is still due after it (m), how far up its chest faces on its front and on
-#: its back (deg); FLAGS. The goals and rates are single precision and how they go a byte each: the C's table is 5.5 kB of
-#: the 5.8 the loop leaves a move in a 32 kB first-level cache, 13.8 in double, past it.
+#: over (deg), how short of where it goes a stroke is still due after it (m), how far up its chest faces on its front, on its
+#: back and, its lower arm behind it, leant toward its front (deg; its `:leant`, else as on its front); FLAGS. The goals and
+#: rates are single precision and how they go a byte each: the C's table is 5.6 kB of the 5.8 the loop leaves a move in a 32
+#: kB first-level cache, 13.8 in double, past it.
 Tables = collections.namedtuple('Tables', ('names', 'over', 'next', 'again', 'falls', 'turns', 'goal', 'rates', 'how', 'done',
-                                           'numbers', 'holds', 'within', 'short_of', 'front_at', 'back_at') + FLAGS)
+                                           'numbers', 'holds', 'within', 'short_of', 'front_at', 'back_at', 'lean_at')
+                                + FLAGS)
 #: The state's slots: the phase, the strokes, the robot's side of the furniture's middle (0 till its first
 #: pass), how short of it the robot's last counted stroke left it (m, 0 till one has), the near side (0 its left, 1 its
 #: right), whether its phase has gripped, then each joint's speed (deg/s).
@@ -161,6 +164,7 @@ def _unsaid(tb, said):
     for on, names in ((tb.counts.any() or (tb.again != tb.next).any(), ('near', 'strokes')),
                       (tb.grips.any(), ('grip-lo', 'grip-hi')), (tb.shifts.any(), ('home',)), (tb.yields.any(), ('yield-from',)),
                       ((tb.falls >= 0).any(), ('fallen',)), ((tb.turns >= 0).any(), ('on-front',)),
+                      ((tb.lean_at != tb.front_at).any(), ('behind',)),
                       ((tb.how == TRUNK).any(), ('trunk-gain', 'hip-lo', 'hip-hi', 'arrive')),
                       ((tb.how == POISE).any(), ('poise-gain', 'ankle-lo', 'ankle-hi', 'arrive')),
                       ('ramp' in said, ('arrive',))):
@@ -197,6 +201,7 @@ def built(name, told):
                 again=_named(names, phases, 'again', 'next'), falls=_named(names, phases, 'falls'),
                 turns=_named(names, phases, 'turns'), goal=goal, rates=rates, how=how, done=names.index('done'), numbers=numbers,
                 holds=bool(told.get('holds', True)), within=within, short_of=short_of, front_at=front_at, back_at=back_at,
+                lean_at=np.array([float(p.get('leant', at)) for p, at in zip(phases, front_at)]),
                 **{f: np.array([float(bool(p.get(f, False))) for p in phases]) for f in FLAGS})
     unsaid = _unsaid(tb, said)
     if unsaid:
@@ -254,10 +259,12 @@ def _due(tb, k, reached, stopped, lost, remaining, s):
             reached or s.poise <= n.poised, reached or s.chest <= n.sided, reached or s.up <= n.flat)[tb.over[k]]
 
 
-def _phase(tb, k, s, on):
+def _phase(tb, k, s, on, arm):
     """The phase after this pass of phase `k` of `tb`: `on`, or where the robot's senses `s` (Senses) tell it has fallen back
-    onto its back, or lies on its front, the one it names for that."""
-    on = float(tb.turns[k]) if tb.turns[k] >= 0 and s.chest <= tb.front_at[k] else on
+    onto its back, or lies on its front, the one it names for that - its lower arm behind it (its shoulder at `arm` deg),
+    where it leans that way."""
+    front = tb.lean_at[k] if arm <= tb.numbers.behind else tb.front_at[k]
+    on = float(tb.turns[k]) if tb.turns[k] >= 0 and s.chest <= front else on
     fell = s.pitch <= tb.numbers.fallen or (tb.numbers.on_back > 0.0 and s.chest >= tb.back_at[k])
     return float(tb.falls[k]) if tb.falls[k] >= 0 and fell else on
 
@@ -296,7 +303,7 @@ def step(tb, state, cmd, q_deg, t, dt, *senses):
     again = remaining > tb.short_of[k] and state[COUNT] < n.strokes and (state[WAS] == 0.0 or remaining < state[WAS])
     state[WAS] = state[WAS] + counted * (remaining - state[WAS])
     state[SIDE] = 1.0 - float(side) if due and tb.swaps[k] > 0.0 else float(side)
-    state[PHASE] = _phase(tb, k, s, float((tb.again[k] if again else tb.next[k]) if due else k))
+    state[PHASE] = _phase(tb, k, s, float((tb.again[k] if again else tb.next[k]) if due else k), q_deg[JOINT[1 - side]])
     return float(state[PHASE] >= tb.done)
 
 
