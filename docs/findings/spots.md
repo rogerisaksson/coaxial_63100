@@ -325,7 +325,11 @@ the robot's gait changed, and who said it.
 - The brake a fast walk takes before a turn began and ended at one pace, 0.75
   m/s. From the lodge's (-0.1, 1.4) a robot just set off was braked at 0.76 and
   turned at 0.74: 4 of 5 so braked fell, none of 7 handed over straight. Begun
-  from 1.0 m/s (`gaits.TURN_BRAKE_X`) 4 falls of 24 there are 1.
+  from 1.0 m/s (`gaits.TURN_BRAKE_X`) 4 falls of 24 there are 1. From 60 more
+  starts there 10 fell before, 8 since, each in the turn it took still gaining
+  speed, told 1.0 to 1.1 m/s with a bend 0.7 m ahead: not solved.
+- Not kept: no speed gained in a turn. The peak stayed at 1.4 to 1.5 m/s,
+  a step's own (scenarios.md); 5 of those 60 fell.
 - Not kept: a sightline held with less room than it is taken with. The aim
   hopped 50 times for 107 but stayed on far ones: 59 turns in place in the walk
   for 41, and each errand 0.8 s (+- 0.4) longer.

@@ -7,7 +7,7 @@ import os
 #: What `platform` tells of the system, the host's name and its processor. On Windows each is a query of WMI (Python's
 #: `_wmi`), run on a thread of its own that reads and writes in its asker's stack; the asker waits 100 ms for it and goes
 #: on. Asked by a builds' thread that had ended by then, that stack was gone and the process died as it ended: 0xC0000005
-#: at `_wmi+0x1650`, 82 of 210 runs of test_ballistic bound to a core of an arm64 Windows runner, and its gate red.
+#: at `_wmi+0x1650`, 83 of 240 runs of test_ballistic bound to a core of an arm64 Windows runner, and its gate red.
 ASKS = frozenset(('machine', 'node', 'platform', 'processor', 'release', 'system', 'uname', 'version', 'win32_ver'))
 #: The host's folders whose modules those processes load. The machine is `arithmetic.machine()`, the host `build.HOST`.
 LOADED = ('coaxial', 'machine', 'terminal', 'tools/cores', 'tools/emu', 'tools/render', 'tools/sim')
