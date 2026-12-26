@@ -1,8 +1,8 @@
 """The views' suites, a file a subject (`suites.VIEWS`): suites.py stood 8 characters over its budget."""
 
 from tools.dev.suites_named import (AEROBAT, FUSTA, GROUND, GYNOID, HELICOPTER, RENDER, UNLOADER, VIEWS_AIR, VIEWS_APPS,
-                                    VIEWS_ATLAS, VIEWS_BARED, VIEWS_BUILT, VIEWS_CLOTHES, VIEWS_DEMO, VIEWS_DRAWING,
-                                    VIEWS_FACE, VIEWS_FLOOR, VIEWS_FLYING, VIEWS_FRONT, VIEWS_GAUGES, VIEWS_GNARLY,
+                                    VIEWS_ATLAS, VIEWS_BARED, VIEWS_BUILT, VIEWS_CLOTH, VIEWS_CLOTHES, VIEWS_DEMO,
+                                    VIEWS_DRAWING, VIEWS_FACE, VIEWS_FLOOR, VIEWS_FLYING, VIEWS_FRONT, VIEWS_GAUGES, VIEWS_GNARLY,
                                     VIEWS_GROVE, VIEWS_HUMANOID, VIEWS_INSET, VIEWS_JITTER, VIEWS_KEYS, VIEWS_KITTY,
                                     VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_MOTION, VIEWS_PLANE,
                                     VIEWS_PROMPT, VIEWS_QUAD, VIEWS_QUAD_FLIGHT, VIEWS_RETRO, VIEWS_RIBBED, VIEWS_ROOMS,
@@ -17,7 +17,7 @@ VIEWS = (VIEWS_TERMINAL, VIEWS_FRONT, VIEWS_ROTOR,
          VIEWS_QUAD, VIEWS_QUAD_FLIGHT, VIEWS_FLYING, HELICOPTER,
          AEROBAT,
          VIEWS_HUMANOID, VIEWS_PROMPT, VIEWS_FLOOR, VIEWS_INSET,
-         VIEWS_KEYS, VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_CLOTHES,
+         VIEWS_KEYS, VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_CLOTHES, VIEWS_CLOTH,
          VIEWS_MARKS, VIEWS_MOTION, VIEWS_RETRO, VIEWS_GNARLY,
          VIEWS_BARED, VIEWS_SEAT, VIEWS_TUBE, VIEWS_ATLAS,
          VIEWS_APPS,
@@ -27,7 +27,7 @@ VIEWS = (VIEWS_TERMINAL, VIEWS_FRONT, VIEWS_ROTOR,
 #: The suites whose robot is drawn with the coaxial build's mechanism (`coaxial.graphics.mecha_coax`): CAD a
 #: fresh tree takes minutes to build, past a suite's timeout (test_views_face cut at 300 s on a cold runner) -
 #: built once before them on a relay (`run_tests`) and kept in `.cache`.
-DRAWN = (GROUND, GYNOID, RENDER, VIEWS_BARED, VIEWS_CLOTHES,
+DRAWN = (GROUND, GYNOID, RENDER, VIEWS_BARED, VIEWS_CLOTHES, VIEWS_CLOTH,
          VIEWS_DRAWING, VIEWS_FACE, VIEWS_FRONT, VIEWS_HUMANOID,
          VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_MOTION,
          VIEWS_PROMPT, VIEWS_SEAT)

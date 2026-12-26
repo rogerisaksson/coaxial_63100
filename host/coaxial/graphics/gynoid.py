@@ -89,6 +89,7 @@ class Body:
     """The parts' meshes laid end to end once, normals smoothed; `pose(angles)` turns them."""
     slack: Any = None          # its cloth weighed, and that cloth's swing as a drawing keeps it (`swung`)
     swing: Any = None
+    sewn: Any = None           # the built robot's own tee and jeans (`cloth_worn`)
 
     def __init__(self, dressed=True, see=None, like=None, plates=False, own_head=False, built=False):
         self.built = bool(built and mechatronics.ROBOT != mechatronics.BASE and see != 'actuators')
@@ -97,13 +98,20 @@ class Body:
                                  if self.built else mechanism.parts(see == 'actuators') if see
                                  else _parts(dressed, like, plates, own_head=own_head))
         self.see = see or ('plated' if (plates or self.built) else None)
+        self._dress(dressed and not see)
+        self._lay(like or self.sewn)
+
+    def _dress(self, dressed):
+        """The parts as they are worn: the built robot's in its own tee and jeans where `dressed`, a figure's under what it wears."""
+        if self.built and dressed:
+            from coaxial.graphics import cloth_worn
+            self.sewn, self.parts = cloth_worn.dressed(self.parts, mecha_coax.posed)
         if not self.see:
             rest = self.frames_at({})
             self.parts = under.covered(self.parts, rest)
             self.parts = under.dressed(self.parts, rest, worn) if dressed else self.parts
-        self._lay(like)
 
-    def _lay(self, like):
+    def _lay(self, clad):
         np, n = lazy_np(), 0
         cs, ts, us, ms, spans, faces = [], [], [], [], [], []
         for i, (*_h, (c, t, u, m)) in enumerate(self.parts):
@@ -122,7 +130,7 @@ class Body:
         self.patches = drums.patches(self.parts)
         self.dense, self.dense_spans = sampled(self, np.concatenate(faces))
         self.dense_near = drums.near(self.patches, self.parts, self.drums, self.dense, self.dense_spans)
-        blends, given = (plated.BLENDS, (self.uv[:, 0], self.dense[2][:, 0])) if like else (drape.BLENDS, (None, None))
+        blends, given = (plated.BLENDS, (self.uv[:, 0], self.dense[2][:, 0])) if clad else (drape.BLENDS, (None, None))
         self.bends = drape.table(self.parts, (self.corners, self.normals, self.spans),
                                  (self.dense[0], self.dense[1], self.dense_spans), blends + seat.BEND, given)
         self._rest_pivots = self.pivots({})
@@ -157,19 +165,19 @@ class Body:
             mechanism.posed(self.parts, placed, angles, out)
         return out
 
-    def _floor(self, frames):
+    def floor(self, frames):
         return min((float((self.corners[slice(*self.spans[i])] @ frames[i][0][1]).min() + frames[i][1][1])
                     for i in self.soles if self.spans[i][1] > self.spans[i][0]), default=0.0)
 
     def pivots(self, angles, root=None, _frames=None):
         frames = _frames if _frames is not None else self.frames_at(angles, root)
-        floor = lazy_np().array([0.0, self._floor(frames) if root is None else 0.0, 0.0])
+        floor = lazy_np().array([0.0, self.floor(frames) if root is None else 0.0, 0.0])
         return {joint: spot - floor for (_n, _p, joints, *_r), (_t, spot)
                 in zip(self.parts, frames) for joint, _a, _s in joints}
 
     def pose(self, angles, dense=False, root=None, _frames=None):
         frames = _frames if _frames is not None else self.frames_at(angles, root)
-        floor = 0.0 if root is not None else self._floor(frames)
+        floor = 0.0 if root is not None else self.floor(frames)
         src = (self.dense[0], self.dense[1], self.dense_spans) if dense else (
             self.corners, self.normals, self.spans)
         pos, norm = moved(*src, frames)
@@ -198,7 +206,7 @@ def body(dressed=True, see=None, like=None, plates=False, own_head=False, built=
             got = gynoid_cache.load_body(Body, key)
             if got is None:
                 got = Body(dressed, see, like, plates, own_head=own_head, built=built)
-                if dressed and not see:
+                if dressed and not see and got.sewn is None:
                     swung.held(got, lambda: body(False, None, like, True, own_head=own_head, built=built))
                 gynoid_cache.save_body(got, key)
         else:
@@ -272,6 +280,17 @@ def _called(who, stood, labels, v, size, room, band):
     return callouts(labels, dots_of(pivots), dots_of(rest), width, height, room, band)
 
 
+def _clad(who, stood, clock, travel, bare):
+    """(places, facings) of the robot `who`, `stood` (its angles, its root, its frames), its clothes as they hang at `clock`: its own
+    tee and jeans in their world (`cloth_worn`), a likeness's swung on it (`swung`)."""
+    angles, root, frames = stood
+    laid = who.pose(angles, root=root, _frames=frames)
+    if who.sewn is None:
+        return swung.worn(who, laid, clock, travel, bare)
+    from coaxial.graphics import cloth_worn
+    return cloth_worn.worn(who, laid, stood, clock, travel)
+
+
 def _stamped(overlay, size, v: tuple[Any, Any, Any], travel, *, legend, mark, inset):
     """`overlay` with the `legend` in its last row, the `mark` where it stands and the `inset`'s cells over them."""
     width, height = size
@@ -301,8 +320,8 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
     if see == 'actuators':
         depth, rgb, wired = _wired(who, frames, root, *v)
     else:
-        pos, norm = laid = swung.worn(who, who.pose(angles, root=root, _frames=frames), clock if dressed else None,
-                                      travel, lambda: body(False, None, like, True, own_head=own_head, built=built))
+        pos, norm = laid = _clad(who, (angles, root, frames), clock if dressed else None, travel,
+                                 lambda: body(False, None, like, True, own_head=own_head, built=built))
         depth, rgb = raster_mesh(pos, norm, who.uv, mats, who.index, m, fine, centre=centre,
                                  reach=REACH * DEEP_OF, card=lit, clock=clock)
     overlay, leaders = _called(who, (angles, root, frames), labels, v, (width, height), height - bool(legend),

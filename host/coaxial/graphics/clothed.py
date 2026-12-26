@@ -27,7 +27,7 @@ TUCK_M = 0.012
 _SEGMENTS = frozenset(seg[0] for seg in figure.SEGMENTS)
 
 
-def _frame(part):
+def holds(part):
     """Whether `part` is one another hangs on or is posed by - a segment, a stage, a crank, a
     rod, a rod's end -: kept, drawn or not."""
     return part[0] in _SEGMENTS or part[0] in figure.STAGES or part[1] == '*' or part[0].startswith('end_')
@@ -104,7 +104,7 @@ def _girt(cover, bones, beside):
     return out
 
 
-def _rides(part, segs, turned, up):
+def rides(part, segs, turned, up):
     """The segment of `segs` {segment: the one over it} a part moves with: a crank, a pin, a rod along the one over that
     its joint turns (`turned` {joint: segment}), None for none; another's the one its stages hang on (`up`)."""
     seg = part[0]
@@ -143,14 +143,14 @@ def _under(parts_, cloth, pose_fn=None):
     up, girt, out = {part[0]: part[1] for part in parts_}, _girt(points, _bones(placed), True), []
     for k, part in enumerate(parts_):
         corners, triangles, uv, worn = part[5]
-        seg = _rides(part, segs, turned, up)
+        seg = rides(part, segs, turned, up)
         if not len(triangles) or seg not in girt or part[0] in WORN:
-            out += [part] if len(triangles) or _frame(part) else []
+            out += [part] if len(triangles) or holds(part) else []
             continue
         under, inside = girt[seg](stood(k, part))
         gone = under[triangles].all(axis=1) | (under & (inside < 0.0))[triangles].any(axis=1)
         used, index = np.unique(triangles[~gone], return_inverse=True)
-        if len(used) or _frame(part):
+        if len(used) or holds(part):
             flagged = np.where(under & (worn >= PAINTED), worn | UNDER, worn)
             out.append((*part[:5], (corners[used], index.reshape(-1, 3), uv[used], flagged[used])))
     return out

@@ -98,6 +98,8 @@ CORES = (
     ('host/tools/cores/raster_crt.c',          (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_drape.py',       (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_drape.c',        (STRUCTURE, RENDER, PAINT, *VIEWS)),
+    ('host/tools/cores/raster_cloth.py',       (STRUCTURE, RENDER, PAINT, *VIEWS)),
+    ('host/tools/cores/raster_cloth.c',        (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_retro.py',       (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_retro.c',        (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_retro_scopes.c', (STRUCTURE, RENDER, PAINT, *VIEWS)),

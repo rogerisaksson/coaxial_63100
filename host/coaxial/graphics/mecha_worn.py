@@ -3,15 +3,19 @@ from typing import Any
 
 from coaxial.graphics import clothed, guards, mecha_links, plated, sneaker
 from coaxial.graphics.gynoid_form import Z0
+from coaxial.graphics.lit import paint
 from coaxial.graphics.livery import TUBE
 from coaxial.graphics.panels import OPEN
 
 
-def hands_and_shoes(bare, liked):
-    """Return hand and sneaker part tuples for plated or dressed coaxial views."""
+def hands_and_shoes(bare, liked, dressed=False):
+    """Return hand and sneaker part tuples for plated or dressed coaxial views, the sneakers white under the jeans."""
+    return [] if bare else _hands(liked) + _shoes(paint(sneaker.SNEAKER) if dressed else TUBE)
+
+
+def _hands(liked):
+    """The hands of the figure `liked` as parts, in the tubes' ink, the triangles its form leaves open left out."""
     from coaxial.model.blocks import numpy as np
-    if bare:
-        return []
     out: list[Any] = []
     liked_list: list[Any] = list(liked or ())
     body = {p[1]: p for p in liked_list if p[0].startswith('form_')}
@@ -25,9 +29,16 @@ def hands_and_shoes(bare, liked):
         used, inv = np.unique(t, return_inverse=True)
         out.append((name, parent, joints, offset, 0.0,
                     (c[used], inv.reshape(-1, 3), u[used], np.full(len(used), TUBE, np.uint32))))
+    return out
+
+
+def _shoes(ink):
+    """The two sneakers as parts, their uppers in `ink`."""
+    from coaxial.model.blocks import numpy as np
+    out: list[Any] = []
     for side in ('left', 'right'):
         for seg, (c, t, u, _m) in sneaker.feet(side).items():
-            out.append(('shell_' + seg, seg, (), Z0, 0.0, (c, t, u, np.full(len(c), TUBE, np.uint32))))
+            out.append(('shell_' + seg, seg, (), Z0, 0.0, (c, t, u, np.full(len(c), ink, np.uint32))))
         for sname, par, off, ms in sneaker.soles(side):
             out.append((sname, par, (), off, 0.0, ms))
     return out

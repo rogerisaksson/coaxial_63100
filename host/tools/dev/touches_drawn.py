@@ -1,11 +1,13 @@
 """What a change to the robot as drawn reaches: its body's, its likeness's and its guards' modules."""
 from tools.dev.suites import VIEWS
-from tools.dev.suites_named import (ERRANDS, GYNOID, RENDER, STRUCTURE, VIEWS_BARED, VIEWS_CLOTHES, VIEWS_FLOOR,
-                                    VIEWS_HUMANOID, VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_SEAT)
+from tools.dev.suites_named import (ERRANDS, GYNOID, RENDER, STRUCTURE, VIEWS_BARED, VIEWS_CLOTH, VIEWS_CLOTHES,
+                                    VIEWS_FACE, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_LETTERING, VIEWS_LIKENESS,
+                                    VIEWS_MARKS, VIEWS_SEAT)
 
 _BARE = (VIEWS_BARED, VIEWS_SEAT, VIEWS_MARKS, VIEWS_LIKENESS,
          VIEWS_CLOTHES, VIEWS_LETTERING)
 _DRESSED = (VIEWS_HUMANOID, VIEWS_LIKENESS, VIEWS_CLOTHES)
+_CLOTH = (VIEWS_CLOTH, VIEWS_HUMANOID, VIEWS_FACE)
 
 #: The robot's drawing's rows of the path map (`touches.TOUCHES`), a module each: touches.py stood 6 characters
 #: under its budget.
@@ -30,6 +32,13 @@ DRAWN = (
     ('host/coaxial/graphics/lettering.py',     (STRUCTURE, VIEWS_LETTERING)),
     ('host/coaxial/graphics/plated.py',        (STRUCTURE, *_BARE)),
     ('host/coaxial/graphics/clothed.py',       (STRUCTURE, *_BARE, *_DRESSED)),
+    ('host/coaxial/graphics/cloth_shells.py',  (STRUCTURE, *_CLOTH)),
+    ('host/coaxial/graphics/cloth_cut.py',     (STRUCTURE, *_CLOTH)),
+    ('host/coaxial/graphics/cloth_jeans.py',   (STRUCTURE, *_CLOTH)),
+    ('host/coaxial/graphics/cloth_tee.py',     (STRUCTURE, *_CLOTH)),
+    ('host/coaxial/graphics/cloth_world.py',   (STRUCTURE, *_CLOTH)),
+    ('host/coaxial/graphics/cloth_drawn.py',   (STRUCTURE, *_CLOTH)),
+    ('host/coaxial/graphics/cloth_worn.py',    (STRUCTURE, *_CLOTH)),
     ('host/coaxial/graphics/guards.py',        (STRUCTURE, *_BARE)),
     ('host/coaxial/graphics/livery.py',        (STRUCTURE, *_BARE)),
     ('host/coaxial/graphics/form.py',          (STRUCTURE, VIEWS_MARKS, VIEWS_BARED)),

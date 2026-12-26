@@ -17,13 +17,14 @@ BODY_PKL = 'gynoid_body_%s.pkl'
 #: `Body` instance attributes persisted for bit-exact hydration without re-running OBJ/guard/normal passes.
 BODY_FIELDS = (
     'built', 'see', 'parts', 'corners', 'index', 'uv', 'materials', 'spans', 'normals',
-    'soles', 'drums', 'patches', 'dense', 'dense_spans', 'dense_near', 'bends', '_rest_pivots',
+    'soles', 'drums', 'patches', 'dense', 'dense_spans', 'dense_near', 'bends', '_rest_pivots', 'sewn',
 )
 #: Graphics modules whose source changes invalidate a cached `gynoid.Body` snapshot.
 _STAMP_MODS = (
     'gynoid.py', 'gynoid_cache.py', 'gynoid_form.py', 'likeness.py', 'likeness_fit.py', 'form.py',
     'plated.py', 'clothed.py', 'drape.py', 'seat.py', 'guards.py', 'drums.py', 'panels.py', 'sneaker.py', 'under.py',
-    'mechanism.py', 'mechanism_bones.py', 'wavefront.py', 'garment.py', 'swung.py',
+    'mechanism.py', 'mechanism_bones.py', 'wavefront.py', 'garment.py', 'swung.py', 'cloth_shells.py', 'cloth_cut.py',
+    'cloth_jeans.py', 'cloth_tee.py', 'cloth_world.py', 'cloth_drawn.py', 'cloth_worn.py',
 )
 _TORN = (OSError, EOFError, pickle.UnpicklingError, AttributeError, ImportError, TypeError, ValueError, KeyError)
 

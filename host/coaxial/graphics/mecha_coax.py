@@ -2,7 +2,7 @@
 import functools
 from typing import Any
 
-from coaxial.graphics import clothed, drums, head_coax, mecha_kept, mecha_links
+from coaxial.graphics import drums, head_coax, mecha_kept, mecha_links
 from coaxial.graphics.lit import HARD, PAINTED
 from coaxial.graphics.livery import GEAR, SERVO, TUBE, VOID
 from coaxial.graphics.mecha_worn import Z0, guards_and_seats, hands_and_shoes
@@ -334,10 +334,8 @@ def parts(bare=False, dressed=False, liked: Any = None):
                 ('coax_head_turn', 'head', (), Z0, 0.0, m['head_turn'])]
     else:
         at = {s: np.array(p) for s, (p, _t) in figure.frames({}, Z0, figure.IDENT).items()}
-        out += head_coax.terminal_parts(at['torso'], at['neck'], at['head'], dressed=bool(dressed and liked))
-    out += _side_parts(m, 'left', 1.0) + _side_parts(m, 'right', -1.0) + hands_and_shoes(bare, liked)
+        out += head_coax.terminal_parts(at['torso'], at['neck'], at['head'], dressed=bool(dressed))
+    out += _side_parts(m, 'left', 1.0) + _side_parts(m, 'right', -1.0) + hands_and_shoes(bare, liked, dressed)
     if not bare:
         out += guards_and_seats(out, liked)
-    if dressed and liked and not bare:
-        return clothed.dressed(out, liked, pose_fn=posed)
     return out
