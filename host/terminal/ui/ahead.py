@@ -28,7 +28,6 @@ itself).
 import importlib
 import inspect
 import os
-import queue
 import sys
 import threading
 import time
@@ -87,9 +86,11 @@ def _drawn_by(asks, drawn, render, held, found, *, lay):
     """Each ask drawn by `render` and said, till the page tells it to stop."""
     from terminal.ui import marquee
     while True:
-        ask = asks.get()
+        try:
+            ask = asks.recv()
+        except (EOFError, OSError):
+            return
         if ask is None:
-            drawn.cancel_join_thread()   # told to stop: its page may read no more
             return
         args, kwargs = ask
         kwargs = {k: importlib.import_module(v[1]) if isinstance(v, tuple) and v[:1] == (MODULE,)
@@ -97,7 +98,7 @@ def _drawn_by(asks, drawn, render, held, found, *, lay):
         if kwargs.get('lit') is True:
             kwargs['lit'] = _lit(held, found)
         got = render(*args, **kwargs)
-        drawn.put(('drawn', marquee.laid_fast(got) if lay else got))
+        drawn.send(('drawn', marquee.laid_fast(got) if lay else got))
 
 
 def serve(asks, drawn, module, function, lay=False):
@@ -105,10 +106,6 @@ def serve(asks, drawn, module, function, lay=False):
     module's `warm()` first where it has one, each ask drawn and said - its ANSI lines read into runs
     here where `lay` (`marquee.laid`: the page's own reading of them was a quarter of its work) -; its
     prints kept off the page's terminal, a fault said as its trace."""
-    # The worker's drawings' queue let go as the worker is told to stop, not before: a fault put as the worker
-    # ended went with the queue's feeder unsent, and the robot's page was told its drawing ended, exit 0, "and
-    # said nothing" (the CAD kernel missing).
-    asks.cancel_join_thread()
     _quiet()
     with open(os.devnull, 'w', encoding='utf-8') as sink:
         sys.stdout = sys.stderr = sink
@@ -121,13 +118,21 @@ def serve(asks, drawn, module, function, lay=False):
             render = getattr(drawer, function)
             _warmed(drawer, module, render, held, found)
             with collector.Held():
-                drawn.put(('ready', found.info.get('device', 'GPU') if found is not None else None))
+                drawn.send(('ready', found.info.get('device', 'GPU') if found is not None else None))
                 _drawn_by(asks, drawn, render, held, found, lay=lay)
         except Exception:
-            drawn.put(('error', traceback.format_exc()))
+            try:
+                drawn.send(('error', traceback.format_exc()))
+            except (BrokenPipeError, EOFError, OSError):
+                pass
         finally:
             if held.get('lit') is not None:
                 held['lit'].close()
+            for conn in (asks, drawn):
+                try:
+                    conn.close()
+                except OSError:
+                    pass
 
 
 def _word(said):
@@ -144,23 +149,25 @@ class Ahead:
 
     def __init__(self, module, function, waits=True, laid=False, grace_s=0.0):
         self._lock = threading.RLock()
-        self._asks, self._drawn = CONTEXT.Queue(), CONTEXT.Queue()
+        asks_r, self._asks = CONTEXT.Pipe(duplex=False)
+        self._drawn, drawn_w = CONTEXT.Pipe(duplex=False)
         self._process = None
         try:
-            for each in (self._asks, self._drawn):
-                each.cancel_join_thread()
             proc = CONTEXT.Process(target=serve, daemon=True,
-                                   args=(self._asks, self._drawn, module, function, laid))
+                                   args=(asks_r, drawn_w, module, function, laid))
             proc.start()
             tether.hold(proc)
             self._process = proc
         except BaseException:
-            for each in (self._asks, self._drawn):
+            for each in (asks_r, self._asks, self._drawn, drawn_w):
                 try:
                     each.close()
                 except (OSError, ValueError):
                     pass
             raise
+        else:
+            asks_r.close()
+            drawn_w.close()
         self._up = None
         self._asked = False
         self._laid = bool(laid)
@@ -189,26 +196,41 @@ class Ahead:
         without a word raised at once, its exit code said."""
         while True:
             try:
-                return _word(self._drawn.get(timeout=LOOK_S))
-            except queue.Empty:
-                if not self.alive():
-                    break
+                if self._drawn.poll(LOOK_S):
+                    return _word(self._drawn.recv())
+            except (EOFError, OSError, ValueError):
+                break
+            if not self.alive():
+                break
         try:
-            return _word(self._drawn.get_nowait())
-        except queue.Empty:
-            code = self._process.exitcode if self._process is not None else None
-            raise RuntimeError('the drawing ended, exit %s, and said nothing' % code) from None
+            if self._drawn.poll():
+                return _word(self._drawn.recv())
+        except (EOFError, OSError, ValueError):
+            pass
+        if self._process is not None:
+            self._process.join(timeout=JOIN_S)
+        code = self._process.exitcode if self._process is not None else None
+        raise RuntimeError('the drawing ended, exit %s, and said nothing' % code) from None
 
     def up(self):
         """Whether the worker has said it is up, asked without waiting; its fault raised."""
         with self._lock:
             if self._up is None:
                 try:
-                    said = self._drawn.get_nowait()
-                except queue.Empty:
-                    return False
+                    if not self._drawn.poll():
+                        return False
+                    said = self._drawn.recv()
+                except (EOFError, OSError, ValueError):
+                    return self._take()
                 self._up = (_word(said),)
             return True
+
+    def _ask(self, item):
+        """Send one ask down the worker's pipe, surfacing its exit or fault if the pipe broke."""
+        try:
+            self._asks.send(item)
+        except (BrokenPipeError, EOFError, OSError, ValueError):
+            self._take()
 
     def drawn(self, *args, **kwargs):
         """What the frame before asked to be drawn - this frame's, drawn while it was shown - and
@@ -221,22 +243,20 @@ class Ahead:
         self._calls += 1
         if self.waits:
             if not self._asked:
-                self._asks.put((args, kwargs))
+                self._ask((args, kwargs))
                 self._at = self._calls
             self._shown, self._of = self._take(), self._at
         elif self._asked:
+            wait_s = self.grace_s if (self.grace_s > 0.0 and self._shown is not None) else 0.0
             try:
-                said = self._drawn.get_nowait()
-            except queue.Empty:
-                if self.grace_s > 0.0 and self._shown is not None:
-                    try:
-                        said = self._drawn.get(timeout=self.grace_s)
-                    except queue.Empty:
-                        return self._told()
-                else:
+                ready = self._drawn.poll(wait_s) if wait_s > 0.0 else self._drawn.poll()
+                if not ready:
                     return self._told()
+                said = self._drawn.recv()
+            except (EOFError, OSError, ValueError):
+                return self._take()
             self._shown, self._of = _word(said), self._at
-        self._asks.put((args, kwargs))
+        self._ask((args, kwargs))
         self._asked, self._at = True, self._calls
         return self._told()
 
@@ -253,14 +273,15 @@ class Ahead:
             return
         try:
             try:
-                self._asks.put_nowait(None)
-            except (queue.Full, OSError, ValueError):
+                self._asks.send(None)
+            except (BrokenPipeError, EOFError, OSError, ValueError):
                 pass
             until = time.monotonic() + wait
             while proc.is_alive() and time.monotonic() < until:
                 try:
-                    self._drawn.get_nowait()
-                except (queue.Empty, OSError, ValueError):
+                    if self._drawn.poll():
+                        self._drawn.recv()
+                except (EOFError, OSError, ValueError):
                     pass
                 proc.join(timeout=min(JOIN_S, max(0.0, until - time.monotonic())))
         finally:

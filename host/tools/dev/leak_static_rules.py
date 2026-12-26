@@ -30,8 +30,6 @@ LONG = ('host/machine/', 'host/coaxial/', 'host/terminal/', 'host/tools/cores/')
 _PIPED = ("filled from a process's pipe by `aside.heard`, whose reader must never wait: a bound would stop the "
           "process's writes with it (the pipe's deadlock); one ask in flight bounds it")
 _WINDOW = 'a time window, what is older than its span dropped each pass: a count would cut it at another rate'
-_ASKED = ('one ask in flight, the next asked once the one asked is answered: a bound on a queue both ends wait on '
-          'is a deadlock where it is reached')
 #: Queues unbounded by design, (path, the name each is kept by): why a bound is wrong for it.
 UNBOUNDED = {
     ('host/machine/aircraft/senses.py', 'hist'): _WINDOW + ' (KEEP_S)',
@@ -50,8 +48,6 @@ UNBOUNDED = {
                                            "wire's baud carries; a bound would drop one the host waits on",
     ('host/machine/rig/live.py', '_chunks'): "held by its horizon: `send` refuses a chunk past `horizon` s "
                                              'buffered; a count would drop one queued unplayed',
-    ('host/terminal/ui/ahead.py', '_asks'): _ASKED,
-    ('host/terminal/ui/ahead.py', '_drawn'): _ASKED,
     ('host/terminal/views/quad/page.py', 'trace'): _WINDOW + ' (TRACE_S)',
 }
 #: Hits held apart, {path: {rule: count}}: told and counted, a commit stopped only past its row (`past`).

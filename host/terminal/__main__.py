@@ -19,6 +19,9 @@ def _gone():
     not run. A thread beside the page may stand in one yet - Mesa's LLVM building the GPU context the raster warms on,
     longest for a new user, whose shader cache is empty - and torn down under it ended the terminal by a segfault,
     a leaving in 90 on an ARM Linux."""
+    mp_util = sys.modules.get('multiprocessing.util')
+    if mp_util is not None:
+        mp_util._exit_function()
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.flush()

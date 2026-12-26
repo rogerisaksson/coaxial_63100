@@ -264,6 +264,9 @@ class Apart:
                     each.close()
                 except (OSError, ValueError):
                     pass
+                thr = getattr(each, '_thread', None)
+                if thr is not None and thr.is_alive():
+                    thr.join(timeout=DRAIN_S)
             raise
         self._last = self.mj = None
         LIVE.add(self)
@@ -338,6 +341,9 @@ class Apart:
                     each.close()
                 except (OSError, ValueError):
                     pass
+                thr = getattr(each, '_thread', None)
+                if thr is not None and thr.is_alive():
+                    thr.join(timeout=DRAIN_S)
             if not proc.is_alive():
                 try:
                     proc.close()
