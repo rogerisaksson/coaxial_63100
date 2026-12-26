@@ -232,7 +232,7 @@ jobs:
       - if: always() && needs.workflow.outputs.carry
         uses: actions/upload-artifact@v7
         with:
-          name: carried-${{ matrix.platform }}-${{ matrix.part }}
+          name: carried-${{ matrix.platform }}-part-${{ matrix.part }}
           path: carried.tar
           retention-days: 1
       # The robot's CAD meshes the reference's parts drew, kept beside its C.
@@ -421,7 +421,7 @@ jobs:
       - if: always() && env.CARRY && !matrix.alone
         uses: actions/upload-artifact@v7
         with:
-          name: carried-${{ matrix.platform }}-${{ matrix.part }}
+          name: carried-${{ matrix.platform }}-part-${{ matrix.part }}
           path: carried.tar
           retention-days: 1
       # A row run in a run of its own (`alone`, a scarce platform's) keeps what it built itself, as `carried` keeps
@@ -469,7 +469,7 @@ jobs:
         run: python3 host/tools/dev/given.py drop ${{ needs.mac.outputs.runs }}
 
   # What the run's jobs built of the robot's C, kept for the runs after: a push to main's, or a run asked so. A
-  # platform's jobs' builds in one entry on its own kind of machine (host/tools/dev/carried.py union): each library's
+  # platform's jobs' builds in an entry a kind of processor (host/tools/dev/carried.py union): each library's
   # newest, none a week old. Packed and saved on ubuntu-latest: a cache's write waits on no scarce machine.
   carried:
     if: ${{ always() && needs.workflow.outputs.carry && !inputs.machine }}
@@ -486,7 +486,7 @@ jobs:
         env:
           NODE_OPTIONS: --disable-warning=DEP0005
         with:
-          pattern: carried-${{ matrix.platform }}-*
+          pattern: carried-${{ matrix.platform }}-part-*
           path: ${{ runner.temp }}/carried
       - id: laid
         shell: bash
@@ -498,11 +498,28 @@ jobs:
           [ ${#tars[@]} -gt 0 ] || { echo "::notice::no builds of ${{ matrix.platform }} carried"; exit 0; }
           python3 host/tools/dev/carried.py union build/hosttest "${tars[@]}"
           echo "key=$(cat build/hosttest/carried.key)" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "${tars[@]}" > "$RUNNER_TEMP/tars"
       - if: steps.laid.outputs.key
         uses: actions/cache/save@v6
         with:
           path: build/hosttest
           key: ${{ steps.laid.outputs.key }}-${{ github.run_id }}
+          enableCrossOsArchive: true
+      # The builds of the platform's other processor, where its machines came with two: an entry of their own.
+      - id: other
+        if: steps.laid.outputs.key
+        shell: bash
+        env:
+          KEY: ${{ steps.laid.outputs.key }}
+        run: |
+          rm -rf build/hosttest && mapfile -t tars < "$RUNNER_TEMP/tars"
+          python3 host/tools/dev/carried.py union build/hosttest --but "$KEY" "${tars[@]}"
+          [ ! -f build/hosttest/carried.key ] || echo "key=$(cat build/hosttest/carried.key)" >> "$GITHUB_OUTPUT"
+      - if: steps.other.outputs.key
+        uses: actions/cache/save@v6
+        with:
+          path: build/hosttest
+          key: ${{ steps.other.outputs.key }}-${{ github.run_id }}
           enableCrossOsArchive: true
       - if: matrix.platform == 'x86-64'
         uses: actions/download-artifact@v7

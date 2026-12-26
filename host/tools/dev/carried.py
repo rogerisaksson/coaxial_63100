@@ -2,14 +2,14 @@
 """The robot's C a gate job built, carried to the runs after it by each library's digest.
 
     python tools/dev/carried.py key                 # this machine's cache key's stem: its system, its processor, its compiler
-    python tools/dev/carried.py union OUT TAR ...   # the jobs' builds in one folder: each library's newest, none too old
+    python tools/dev/carried.py union OUT [--but KEY] TAR ...   # the jobs' builds in one folder: each library's newest, none too old
 
 A library's file is named by the digest of its sources, its headers and its flags (`tools.cores.build.library_path`),
 so one laid by an earlier run is the one this run would build, as long as the compiler is the same: the key says
 which (`key`). Cold, each of the gate's machines built its own - 265 s of compiling in an arm64 part of 441 s, 125 of
 them three of the robot's regressors, and its other suites waiting on each. A push to main keeps what its jobs
-built, each machine's kind in one entry (`union`); every run after takes the newest of its kind and builds what its
-tree changed. A library past KEPT_S old is left out, built again by the next run that asks: the cache never holds
+built, each machine's kind in an entry of its own (`union`); every run after takes the newest of its kind and builds
+what its tree changed. A library past KEPT_S old is left out, built again by the next run that asks: the cache never holds
 more than a week of the tree's builds, and every library is built cold once a week at the least.
 """
 import hashlib
@@ -35,6 +35,8 @@ MESH_FILE = re.compile(r'^(mecha_coax|head_coax_bare|face_term|face_head|face_pa
 MESH_SOURCES = re.compile(r'^mecha_coax_.+_sources\.json$')
 #: What a build leaves beside its libraries that is no library: its markers and its half-written ones.
 PASSING = ('.building', '.part')
+#: What a job lays in its build folder beside them: its machine's key (`key`, its target after it; gate.yml).
+KEYED = 'carried.key'
 
 
 def key():
@@ -59,13 +61,26 @@ def unpacked(tars, into):
     return out
 
 
-def union(out, folders, now=None):
-    """`folders`' libraries in `out`: of each library's kind (LIBRARY: its name without its digest) the newest,
-    none KEPT_S older than `now`, nothing half-built; and every other file each folder holds, the newest. The
-    names laid, sorted."""
+def alike(folders, but=None):
+    """Those of `folders` one kind of machine built: of the keys they hold (KEYED), `but` left out, the one most of them
+    do, the first by name of two that as many hold. Laid together, x86-64 Windows' builds and arm64's went into one entry
+    by the key of the later, each library's newest whosever it was, and x86-64 Windows built its own anew every run."""
+    keys = {}
+    for folder in folders:
+        path = os.path.join(folder, KEYED)
+        with open(path if os.path.isfile(path) else os.devnull, encoding='utf-8') as f:
+            keys.setdefault(f.read().strip(), []).append(folder)
+    keys.pop(but, None)
+    return max(sorted(keys.items()), key=lambda kept: len(kept[1]))[1] if keys else []
+
+
+def union(out, folders, now=None, but=None):
+    """`folders`' libraries in `out`, those of one kind of machine (`alike`): of each library's kind (LIBRARY: its name
+    without its digest) the newest, none KEPT_S older than `now`, nothing half-built; and every other file each folder
+    holds, the newest. The names laid, sorted."""
     now = time.time() if now is None else now
     newest = {}
-    for folder in folders:
+    for folder in alike(folders, but):
         for name in os.listdir(folder):
             path = os.path.join(folder, name)
             if not os.path.isfile(path) or name.endswith(PASSING + (WARNINGS,)):
@@ -138,8 +153,9 @@ def main(argv=None):
         return 0
     if words[:1] == ['union'] and len(words) >= 3:
         import tempfile
+        but, tars = (words[3], words[4:]) if words[2] == '--but' else (None, words[2:])
         with tempfile.TemporaryDirectory() as into:
-            laid = union(words[1], unpacked(words[2:], into))
+            laid = union(words[1], unpacked(tars, into), but=but)
         print('carried: %d files in %s' % (len(laid), words[1]))
         return 0
     if words[:1] == ['pack-meshes'] and len(words) == 3:
@@ -152,7 +168,7 @@ def main(argv=None):
             laid = union_meshes(words[1], unpacked(words[2:], into))
         print('carried: %d mesh files in %s' % (len(laid), words[1]))
         return 0
-    print('usage: carried.py key | union OUT TAR ... | pack-meshes SRC TAR | union-meshes OUT TAR ...',
+    print('usage: carried.py key | union OUT [--but KEY] TAR ... | pack-meshes SRC TAR | union-meshes OUT TAR ...',
           file=sys.stderr)
     return 2
 

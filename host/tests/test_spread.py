@@ -4,6 +4,7 @@ in turn - by the run's seed, never by dice -, the parity suites on the robot's C
 machines shared so that the longest ends first; the suites that do not run on a platform yet, each with its reason
 (`tools.dev.spread_left`); and each machine's part of equal work, every suite once (`tools.dev.machine_detector.parts`),
 as gate.yml's workflow job hands them out (`tools.dev.workflow`)."""
+import fnmatch
 import os
 import pathlib
 import re
@@ -207,15 +208,30 @@ def test_a_run_carries_what_it_built(report):
             with tarfile.open(tars[-1], 'w') as tar:
                 tar.add(folder, 'hosttest')
         laid = carried.union(os.path.join(top, 'out'), carried.unpacked(tars, os.path.join(top, 'in')), now)
+        folders = [os.path.join(top, 'kinds', str(k)) for k in range(4)]
+        for k, (folder, kind) in enumerate(zip(folders, ('avx2', 'avx512', 'avx2', 'own'))):
+            os.makedirs(folder)
+            for name, said in (('carried.key', kind), ('wbc_%012x.so' % k, kind)):
+                with open(os.path.join(folder, name), 'w', encoding='utf-8') as f:
+                    f.write(said)
+        kinds = [[os.path.basename(f) for f in carried.alike(folders, but)] for but in (None, 'avx2')]
+        other = carried.union(os.path.join(top, 'other'), folders, now, but='avx2')
     report.check("of each library's kind the newest with what its build warned, none a week old, nothing half-built, "
                  "the rest kept", laid == ['native_1.flags', 'regressor_14b074ea8b67_865d70b9b63c.so', 'wbc_bbbbbbbbbbbb.so',
                                            'wbc_bbbbbbbbbbbb.so.warnings'], laid)
+    report.check("one kind of machine's builds alone make an entry: those of the key most jobs hold, then of the next",
+                 kinds == [['0', '2'], ['1']] and other == ['carried.key', 'wbc_%012x.so' % 1], (kinds, other))
     stem = carried.key().split('-')
     gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
     wired = ('restore-keys: ${{ steps.carried.outputs.key }}-', 'key: ${{ steps.laid.outputs.key }}-${{ github.run_id }}',
              'include: ${{ %s }}' % (spread_given_kit.LAID % 'kinds'), "CARRY: ${{ (github.event_name == 'push' || inputs.carry)")
     kept = ('python3 host/tools/dev/carried.py union build/hosttest carried.tar',
             'key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}')
+    named, taken = 'carried-${{ matrix.platform }}-part-${{ matrix.part }}', 'pattern: carried-${{ matrix.platform }}-part-*'
+    mixed = [(a, b) for a in _spread.PLATFORMS for b in _spread.PLATFORMS if a != b
+             and fnmatch.fnmatch('carried-%s-part-1' % b, 'carried-%s-part-*' % a)]
+    report.check("a platform's builds are taken by a name no other platform's fits", gate.count(named) == 2 and taken in gate
+                 and not mixed, (gate.count(named), mixed))
     report.check("the key's stem: c, the system, the processor, the compiler's digest; gate.yml restores and keeps it, a "
                  "row run in a run of its own by the same union of its own build",
                  len(stem) == 4 and stem[0] == 'c' and len(stem[3]) == 12 and gate.count(wired[0]) == 2
