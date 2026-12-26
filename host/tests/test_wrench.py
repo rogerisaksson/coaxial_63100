@@ -1,6 +1,4 @@
-"""The robot's step without an active set (`machine.stack.wrench`) in the stack's place (`tools/sim/wbc.py
---wrench`): one step standing beside the stack's, a contact bearing it, its stand, a nudge
-held, a hop."""
+"""The robot's active-set-free step (`machine.stack.wrench`) beside the stack's: stand, nudge, hop."""
 import os
 import sys
 
@@ -8,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from reachability_kit import test_equinus_ankle_slews_on_achilles_elastic
 
 #: A step standing: its torques within APART_NM of the stack's, each sole's load within APART_N.
 APART_NM, APART_N = 0.5, 2.0
@@ -360,7 +359,9 @@ def test_the_robots_master_bus_and_buffers(report):
 
 
 ROSTER = (test_a_step_standing_is_the_stacks, test_a_contact_bears, test_a_contact_slides, test_a_patch_splits_as_felt,
-          test_the_robots_lean_hands_it_to_its_soles, test_a_slide_said_rides_the_robots_row, test_the_robots_reach_rolls_it_onto_the_ball, test_the_robot_stands_still, test_nudged_the_robot_holds,
+          test_the_robots_lean_hands_it_to_its_soles, test_a_slide_said_rides_the_robots_row,
+          test_the_robots_reach_rolls_it_onto_the_ball, test_equinus_ankle_slews_on_achilles_elastic,
+          test_the_robot_stands_still, test_nudged_the_robot_holds,
           test_the_robot_hops, test_singular_fall_is_bounded, test_surety_contracts_authority_and_damps_fall,
           test_the_robots_master_bus_and_buffers)
 

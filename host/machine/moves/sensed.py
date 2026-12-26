@@ -91,6 +91,12 @@ def _moved(n, how, goal, rate, x, v, dt):
     return anatomy.driven(how, goal, rate, x, dt=dt), v
 
 
+def _foot_due(n, reached, s):
+    """(`:forefeet`, `:heels`) phase completion predicates for `s` against move numbers `n`."""
+    return (reached or (s.forefeet >= n.fore and s.balls >= n.ball),
+            reached or (s.soles >= n.plant and s.heels >= n.heel))
+
+
 def _due(tb, k, reached, stopped, lost, remaining, s):
     """Whether phase `k` of `tb` is over by the end it names: its goals `reached`, or `stopped` as far as each joint goes, its
     grip `lost`, `remaining` m short of where it goes, the robot's senses `s` (Senses)."""
@@ -99,7 +105,8 @@ def _due(tb, k, reached, stopped, lost, remaining, s):
     return (reached, reached or s.soles >= n.plant, s.half - remaining >= n.pull_in or still, reached and s.pitch <= n.lain,
             still, reached or remaining <= n.short or lost, reached or s.over >= 0.0,
             s.hands >= n.catch or s.pitch <= n.leant, s.pitch <= n.tipped or still, reached or s.soles >= n.bear,
-            reached or s.poise <= n.poised, reached or s.chest <= n.sided, reached or s.up <= n.flat)[tb.over[k]]
+            reached or s.poise <= n.poised, reached or s.chest <= n.sided, reached or s.up <= n.flat,
+            *_foot_due(n, reached, s))[tb.over[k]]
 
 
 def where(s, short, q_deg, side):

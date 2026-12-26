@@ -77,11 +77,13 @@
 
 ;; The robot's way down off that seat onto its feet, as its mount came up onto it - the kernel's
 ;; arm-dip egress (`xform-overheight-arm-dip-egress`), a move whose phases end by what the robot senses as its
-;; mount's. First `:place` lifts the hands clear beside the hips while squaring its legs, `:press` locks the
-;; elbows onto the seat to unload the buttocks, its fists set in (as `chair-mount` does), and `:vault` rows the pelvis forward
-;; on straight arms toward the front edge before `:lean` plants both feet (`:feet` at 0.82). `:draw` then draws
-;; the robot's hips in over its planted feet, its knees folding and its shins leaning, only while its centre of
-;; mass and capture point stand behind its soles' back edge (`:over`, its rise's wait's own measure) - none where
+;; mount's. First `:place` lifts the robot's hands clear beside its hips while squaring its legs, `:press` locks the
+;; robot's elbows onto the seat to unload its buttocks, its fists set in (as `chair-mount` does), and `:vault` rows
+;; the robot's pelvis forward on straight arms with its ankles plantarflexed in the kernel's equinus window (10.0 deg)
+;; until its forefeet catch (`:forefeet`, toes and metatarsal balls bearing while heels stay clear). `:lean`
+;; then brings the robot's trunk forward and lowers its heels onto the floor while the carpal seat boost pans its
+;; fists onto its soles, and `:draw` draws the robot's hips in over its planted feet, its knees folding and its shins
+;; leaning, only while its centre of mass and capture point stand behind its soles' back edge (`:over`, its rise's
 ;; the lean left them over it. The lean's pose alone left the robot 7 cm short of its soles off seats 0.40 and
 ;; 0.425 m up, its rise waiting for ever, and 1 cm over them off 0.45 m; leant further at every height (hips
 ;; -125, shins -24 deg) it rose off 0.40 m and fell forward off 0.45, 8 cm over; its lean itself ended over its
@@ -89,19 +91,20 @@
 ;; With its shoulders' drives on its chest, 1.4 kg more, hips at -114 deg took its centre of mass 5 cm over its soles at
 ;; 0.24 m/s and it fell forward off 0.47 m in 2 starts of 5; at -108 in none.
 (defmove chair-dismount []
-  (let [;; the robot's soles' share planted, as its rise unlatches its seat; a goal reached within tol deg; the robot's legs
-        ;; and its arms' rolls squared
-        locked -5.0 plant 0.82 tol 1e-6 in -3.5
+  (let [;; the robot's forefeet's and metatarsal balls' shares that catch it, its heels still clear; the kernel's
+        ;; equinus plantarflexion slew (0.58 rad in deg); a goal reached within tol deg; the robot's legs and its
+        ;; arms' rolls squared
+        locked -5.0 fore 0.78 ball 0.12 equinus 10.0 tol 1e-6 in -3.5
         square (:hip-roll [0.0 30.0] :hip-yaw [0.0 30.0] :ankle-roll [0.0 30.0] :shoulder-roll [0.0 30.0])]
-    (:constants (:plant plant :tol tol)
+    (:constants (:fore fore :ball ball :tol tol)
      :holds true
      :phases [(:name :place :ends :reached :with [square]
                :goals (:shoulder [-18.0 60.0] :elbow [60.0 120.0] :spine [6.0 60.0]
                        :hip [-90.0 11.0] :knee [90.0 15.0]))
               (:name :press :ends :reached
                :goals (:shoulder [-18.0 30.0] :elbow [locked 80.0] :shoulder-roll [in 30.0]))
-              (:name :vault :ends :feet
-               :goals (:shoulder [-50.0 32.0] :elbow [locked 30.0] :ankle [-5.0 30.0]))
+              (:name :vault :ends :forefeet
+               :goals (:shoulder [-50.0 32.0] :elbow [locked 30.0] :ankle [equinus 30.0]))
               (:name :lean :ends :reached
                :goals (:hip [-108.0 40.0] :ankle [-12.0 40.0] :shoulder [0.0 90.0] :elbow [20.0 90.0]
                        :shoulder-roll [0.0 30.0]))

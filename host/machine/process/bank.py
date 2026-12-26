@@ -108,7 +108,7 @@ def laid(g):
     for name in ENSURED:
         importlib.import_module(name).ensure()
     if g.get('bodily') is None:
-        g['bodily'] = bodied.on_args(joints.bodily, 'bodily', (0, 1, 2, 3, 4, 5))
+        g['bodily'] = bodied.on_args(joints.bodily, 'bodily', (0, 1, 2, 3, 4, 5, 6))
     g['bank'] = {'moves': {}, 'tables': {}, 'handover': None}
     world = g['world']
     for name in joints.MOVES:

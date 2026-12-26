@@ -69,7 +69,7 @@ the two hundred and sixty-five before these: [DONE_1-50](DONE_1-50.md),
     `test_mirrors` 43/43).
 5. Aircraft continuum, Dryden spatial eddies and instrument-aided flights
     (`machine/library/world.toml`,
-    `machine/aircraft/{design,compile_parts,weather,senses}.py`,
+    `machine/aircraft/{design,compile_parts,weather,senses,ins,servoed}.py`,
     `terminal/views/helicopter/flight.py`, `tools/sim/{flights,decked}.py`,
     `tests/{test_quad,test_helicopter,test_aerobat,aerobat_kit}.py`,
     `docs/{TODO.md,todo/flight.md}`,
@@ -86,3 +86,24 @@ the two hundred and sixty-five before these: [DONE_1-50](DONE_1-50.md),
     clear wind runs with zero strikes, and the three crafts clear their gusty
     courses on instruments (`helicopter` 1.07, `ornithopter` 1.14 cyclic step;
     `aerobat` 18/18 gates, 0.067 m off centreline, -0.418 m/s touch).
+6. Step 4 equinus reachability and forefoot-first seat step-down
+    (`machine/law/somatic.py`, `tools/cores/{quick_glue,played}.py`,
+    `machine/process/{joints,bank}.py`, `machine/moves/{phases,sensed}.py`,
+    `wbc/{inc/wbc_move.h,src/wbc_sensed.c}`,
+    `lisp/humanoid/suite/moves.lisp`,
+    `tests/{reachability_kit,test_ported,test_wrench,test_chair_seated}.py`,
+    `docs/{todo/protocol,findings/kernel,findings/seat}.md`): retired
+    `todo/protocol.md` item 3 (*"Step 4, reachability"*). Wired
+    `modulate-kinematic-reachability`'s 0.58 rad talocrural plantarflexion slew
+    and Achilles series-elastic quality factor `Q = 1.65` into
+    `somatic.equinus_ankle` (upright-gated above `seated.POPLITEAL` and off in
+    supine/unborne poses, mirrored on `quick_glue.py`'s fast path). Separated
+    `forefeet` (toes + metatarsal ball), `balls`, and `heels` in
+    `joints.bodily`, `phases.py`, `sensed.py`, `wbc_move.h`, and `wbc_sensed.c` with
+    `:forefeet` and `:heels` phase ends; `chair-dismount` now catches on the
+    forefoot plantarflexed (10.0 deg, `fore >= 0.78`, `ball >= 0.12`,
+    `heels == 0 N`) in `:vault` before `:lean` lowers the robot's heels onto
+    the floor under the carpal boost, standing cleanly off the 0.45 m fixed
+    chair (`t_ball = 0.11-0.12 s < t_heel = 0.78-0.80 s` across wobbles) and
+    the 0.47 m loose 5 kg lodge chair (`t_ball = 0.15 s < t_heel = 1.29 s`,
+    `heel_at_ball = 0.0 N`, `test_errands` rise `< 6.0 s`).

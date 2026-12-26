@@ -16,6 +16,7 @@ wrench homotopy; nothing told, no cap), never under what the robot's balance nee
 lean so hands the robot to its soles as its centre of mass comes over its heels;
 uncapped, the seat bore all of it through the lean and the dock's lean never ended.
 """
+import math
 import os
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
@@ -24,19 +25,39 @@ import numpy as np
 # np.clip's own ufunc, its Python layers left out: the same bits, 3.7 -> 1.3 us a call
 from numpy._core.umath import clip as CLIP  # pyright: ignore[reportAttributeAccessIssue]
 
-from machine import blas
+from machine import blas, libm
 from machine.texts import kernel, ortho
-from machine.law import impedance, latent, modal, stride
+from machine.law import impedance, latent, modal, poise, stride
+from machine.law.se2_gaits import DORSAL
 from machine.moves import seated
 from machine.senses.borne import PROP_ENGAGE
 from machine.senses.observer import TINY
 from machine.stack.rounds import ROOM
+from machine.stack.wbc import CONTACT_K
 from machine.body.figure import ANKLE_H, SHANK, THIGH
 
 _REACH = kernel.node('modulate-kinematic-reachability', 'reachability')['equinus-morph-window']
+_OPEN = kernel.node('xform-intentional-limb-emancipation', 'open-chain')['open-chain-impedance']
 #: The robot's leg's length, hip to sole, m; the reach the equinus morphs over, of it.
 LEG_M = ANKLE_H + THIGH + SHANK
 RHO = tuple(_REACH['rho-bounds'])
+#: The ankle's plantarflexion slew across the equinus reach window, rad (`modulate-kinematic-reachability`).
+SLEW_LO, SLEW_HI = (float(v) for v in _REACH['talocrural-plantarflex-slew-rad'])
+#: The Achilles tendon's series-elastic quality factor in the equinus window (`modulate-kinematic-reachability`).
+ACHILLES_Q = float(_REACH['achilles-series-elastic-q'])
+#: The talocrural pitch joints among the driven joints, and their scalar left/right indices.
+ANKLES = modal.CHAIN[:, 2]
+ANKLE_L, ANKLE_R = int(modal.CHAIN[0, 2]), int(modal.CHAIN[1, 2])
+#: Array offsets for upright equinus ankle modulation (furniture rows, sole tilt/ground, frame rows, linear settle).
+FURN0, FURN1, FURN2 = ortho.FURNITURE.start, ortho.FURNITURE.start + 1, ortho.FURNITURE.start + 2
+TILT0, TRATE0, GROUND0 = modal.TILT.start, modal.TILT_RATE.start, modal.GROUND.start
+ROT_AL, ROT_LF, ROT_UP = (modal.ROT.start + 3 * stride.ALONG, modal.ROT.start + 3 * stride.LEFT,
+                          modal.ROT.start + 3 * stride.UP)
+LIN0, LIN1, LIN2 = 3, 4, 5
+#: Half EDGE_RAD deadband on sensed floor pitch (`rocker.pitched`), rad.
+HALF_EDGE_RAD = 0.5 * float(stride.EDGE_RAD)
+#: The standing sole's pitch natural frequency, rad/s (`stride.FLAT_K`).
+OMEGA_A = math.sqrt(float(stride.FLAT_K))
 #: The robot's sit's ingress and its egress (`bind-funnel-transition-executors`): the Coulomb slide's regime
 #: each way.
 INGRESS, EGRESS = (kernel.transition(a, b, 'coulomb-slide')
@@ -70,6 +91,80 @@ def _asks(tw):
     return bool(tw) and ((tw[0] != 0.0 or tw[1] != 0.0 or tw[2] != 0.0) if len(tw) == 3 else any(float(v) != 0.0 for v in tw))
 
 
+def _leg_slew(hip, sole, furn, not_dorsal):
+    """(equinus window share, plantarflexion slew rad) for one leg from `hip` and `sole` 3-vectors."""
+    dx, dy, dz = float(hip[0]) - float(sole[0]), float(hip[1]) - float(sole[1]), float(hip[2]) - float(sole[2])
+    up = float(dy > seated.POPLITEAL) * not_dorsal
+    if up <= 0.0:
+        return 0.0, 0.0
+    rho = math.sqrt(dx * dx + dy * dy + dz * dz) / LEG_M
+    eq = furn * up * min(max((rho - RHO[0]) / (RHO[1] - RHO[0]), 0.0), 1.0)
+    return eq, SLEW_LO + (SLEW_HI - SLEW_LO) * eq
+
+
+def _settle_leg(settle, y, fr, k, st_k, slew_k):
+    """Add ball-pivot angular and linear acceleration for standing leg `k` into `settle` (`ACHILLES_Q`)."""
+    if st_k <= 0.0:
+        return
+    tilt, tilting, gnd = float(y[TILT0 + k]), float(y[TRATE0 + k]), float(fr[GROUND0 + k])
+    ground = gnd * min(max((abs(gnd) - HALF_EDGE_RAD) / HALF_EDGE_RAD, 0.0), 1.0)
+    flatten = st_k * (stride.FLAT_K * (slew_k - (tilt - ground)) + (CONTACT_K - OMEGA_A / ACHILLES_Q) * tilting)
+    ct, st_sin = float(libm.cos(tilt)), float(libm.sin(tilt))
+    arm = st_k * poise.HALF_M
+    tang, cent = flatten + st_k * CONTACT_K * tilting, tilting * tilting
+    r_al, r_up = arm * (tang * st_sin + cent * ct), arm * (tang * ct - cent * st_sin)
+    settle[k, 0] = float(settle[k, 0]) + flatten * float(fr[ROT_LF])
+    settle[k, 1] = float(settle[k, 1]) + flatten * float(fr[ROT_LF + 1])
+    settle[k, 2] = float(settle[k, 2]) + flatten * float(fr[ROT_LF + 2])
+    settle[k, LIN0] = float(settle[k, LIN0]) + r_al * float(fr[ROT_AL]) + r_up * float(fr[ROT_UP])
+    settle[k, LIN1] = float(settle[k, LIN1]) + r_al * float(fr[ROT_AL + 1]) + r_up * float(fr[ROT_UP + 1])
+    settle[k, LIN2] = float(settle[k, LIN2]) + r_al * float(fr[ROT_AL + 2]) + r_up * float(fr[ROT_UP + 2])
+
+
+def _posture_leg(g, s, ask, posture, leg):
+    """Shift open-chain ankle `ank` in plantarflexion by `slew_k` with `ACHILLES_Q` rate lead."""
+    ank, active_k, eq_k, slew_k = leg
+    if active_k <= 0.0:
+        return
+    add = active_k * slew_k
+    if 'v' in s and 'M' in s and 'body' in g:
+        kp, kd, _ = ask.get('open', (_OPEN['kp'], _OPEN['kd'], None))
+        act_k = int(g['body'].act[ank])
+        kd_q = math.sqrt(float(kp) * float(s['M'][act_k, act_k])) / ACHILLES_Q
+        add = add + active_k * float(eq_k > 0.0) * ((float(kd) - kd_q) / max(float(kp), TINY)) * float(s['v'][act_k])
+    val = float(posture[ank]) + add
+    q_lo, q_hi = g.get('q_lo'), g.get('q_hi')
+    posture[ank] = min(max(val, float(q_lo[ank])), float(q_hi[ank])) if q_lo is not None and q_hi is not None else val
+
+
+def equinus_ankle(g, s, told, ask):
+    """Drive the robot's talocrural plantarflexion slew (`SLEW_LO`..`SLEW_HI`) and Achilles elastic `ACHILLES_Q`
+    over the upright equinus reach window (`RHO`), leaving supine and unborne stances untouched."""
+    furn = float(told[FURN0]) + float(told[FURN1]) + float(told[FURN2])
+    y = g.get('y')
+    if furn <= 0.0 or y is None:
+        return
+    not_dorsal = 1.0 - float(float(told[DORSAL]) > 0.0)
+    if not_dorsal <= 0.0:
+        return
+    hips, feet = s['hips'], s['feet']
+    eq0, slew0 = _leg_slew(hips[0], feet[0]['sole'], furn, not_dorsal)
+    eq1, slew1 = _leg_slew(hips[1], feet[1]['sole'], furn, not_dorsal)
+    if not (eq0 > 0.0 or eq1 > 0.0):
+        return
+    settle, stance = ask.get('settle'), ask.get('stance', (False, False))
+    st0, st1 = float(bool(stance[0])), float(bool(stance[1]))
+    if settle is not None and (st0 > 0.0 or st1 > 0.0):
+        unstriding, fr = 1.0 - float(ask.get('strides', 0.0)), g['fr']
+        _settle_leg(settle, y, fr, 0, unstriding * st0 * float(eq0 > 0.0), slew0)
+        _settle_leg(settle, y, fr, 1, unstriding * st1 * float(eq1 > 0.0), slew1)
+    posture = ask.get('posture')
+    if posture is not None and len(posture) > max(ANKLE_L, ANKLE_R):
+        hang = ask.get('hang', (0.0, 0.0))
+        _posture_leg(g, s, ask, posture, (ANKLE_L, (1.0 - st0) * (1.0 - float(hang[0])), eq0, slew0))
+        _posture_leg(g, s, ask, posture, (ANKLE_R, (1.0 - st1) * (1.0 - float(hang[1])), eq1, slew1))
+
+
 def asked(g, s, out, told, ask):
     """`ask` with the step's `edge` rolled onto the ball as each leg reaches, `slide` the robot's text's along
     the robot's way (world: the slide its contacts may take), `fz_cap`, what bears its told
@@ -93,6 +188,7 @@ def asked(g, s, out, told, ask):
     palmar = float(told[ortho.PALMAR])
     if palmar > 0.0 or float(fists[3]) != 0.0 or float(fists[10]) != 0.0 or float(fists[4]) != 0.0 or float(fists[11]) != 0.0:
         ask['posture'], g['fists'] = g.get('kept', seated.kept)(g['y'], fr, palmar, ask['posture'], s['q'], fists)
+    equinus_ankle(g, s, told, ask)
     # something bearing the robot now off its soles (`borne`'s prop at impedance.PROP_ON), not its
     # support's latch: the way chosen takes a swing to its closed chains only lying on it (`chain.chained`)
     ask['propped'] = float(s.get('prop', (0.0,))[0]) >= impedance.PROP_ON

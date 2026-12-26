@@ -35,7 +35,7 @@ from machine.moves import anatomy
 #: left side face and its head is (deg, `machine.law.waits.lies`), and how much farther the floor is free on its left than
 #: on its right as the move began (m, `machine.way.sides.freer`).
 SENSED = ('soles', 'along', 'half', 'pitch', 'speed', 'over', 'hands', 'aside', 'ahead', 'poise', 'chest', 'left', 'up',
-          'freer')
+          'freer', 'forefeet', 'balls', 'heels')
 Senses = collections.namedtuple('Senses', SENSED, defaults=(0.0,) * len(SENSED))
 #: The parts it moves, SIDED a side each - shoulders, elbows, hips, knees, ankles and their rolls, the
 #: robot's legs' rolls and yaws, its shoulders' rolls -, the near side's then the far side's, then its spine, waist, neck,
@@ -63,15 +63,15 @@ GRIPPING = np.array([float(p in ('knee', 'ankle')) for p in SIDES for _side in r
 #: part goes (`anatomy`'s): held, to its goal at its rate, to its goal at its rate but no straighter than it is, a hip to
 #: where it holds the trunk's pitch at its goal, an ankle to where it holds the capture point its goal (m) ahead of the
 #: soles' middle.
-REACHED, FEET, PULLED, LYING, STILLED, MIDDLE, OVER, HANDS, TIPPED, BEARS, POISED, SIDED_ON, LEVEL = range(13)
+REACHED, FEET, PULLED, LYING, STILLED, MIDDLE, OVER, HANDS, TIPPED, BEARS, POISED, SIDED_ON, LEVEL, FOREFEET, HEELS = range(15)
 READS = ((), ('plant',), ('pull-in', 'still'), ('lain',), ('still',), (), (), ('catch', 'leant'), ('tipped', 'still'),
-         ('bear',), ('poised',), ('sided',), ('flat',))
+         ('bear',), ('poised',), ('sided',), ('flat',), ('fore', 'ball'), ('plant', 'heel'))
 HELD, RATE, LEAST, TRUNK, POISE = anatomy.HELD, anatomy.RATE, anatomy.LEAST, anatomy.TRUNK, anatomy.POISE
 #: How the lisp says a part goes otherwise than to its goal at its rate, and how it says a phase ends.
 GOES = {':least': LEAST, ':trunk': TRUNK, ':poise': POISE}
 ENDED = {':reached': REACHED, ':feet': FEET, ':pulled': PULLED, ':lying': LYING, ':stilled': STILLED,
          ':middle': MIDDLE, ':edge': MIDDLE, ':over': OVER, ':hands': HANDS, ':tipped': TIPPED, ':bears': BEARS,
-         ':poised': POISED, ':sided': SIDED_ON, ':level': LEVEL}
+         ':poised': POISED, ':sided': SIDED_ON, ':level': LEVEL, ':forefeet': FOREFEET, ':heels': HEELS}
 #: A move's numbers as its lisp names them: the robot's feet's share planted; its pelvis pulled in (m); still
 #: under its speed (m/s); lying past its pitch (deg); its strokes at most; a goal reached within this many deg; its hands'
 #: share that catches it, or its pitch leant back past which they need not (deg); tipped past its pitch (deg); its soles'
@@ -85,7 +85,7 @@ ENDED = {':reached': REACHED, ':feet': FEET, ':pulled': PULLED, ':lying': LYING,
 #: laid 0.
 NUMBERS = ('plant', 'pull-in', 'still', 'lain', 'strokes', 'tol', 'catch', 'leant', 'tipped', 'bear', 'grip-lo',
            'grip-hi', 'short', 'home', 'ramp', 'arrive', 'outward', 'trunk-gain', 'hip-lo', 'hip-hi', 'yield-from',
-           'poise-gain', 'ankle-lo', 'ankle-hi', 'poised', 'sided', 'topmost', 'flat')
+           'poise-gain', 'ankle-lo', 'ankle-hi', 'poised', 'sided', 'topmost', 'flat', 'fore', 'ball', 'heel')
 Numbers = collections.namedtuple('Numbers', [n.replace('-', '_') for n in NUMBERS])
 #: What a phase may do besides (FLAGS): count a stroke, change the sides over after it, grip, shift, yield - its joints told
 #: less of their rate as they are held back, and one blocked as far as it goes where the phase ends stilled -, begin at once.

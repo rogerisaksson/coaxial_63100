@@ -105,8 +105,9 @@ MOVES = {'scoot': 'tools.cores.scoot', 'bed_entry': 'tools.cores.sensed', 'bed_e
 #: faces up more than SUPINE deg, its pelvis stands up less than FLAT - sat on its fists 30 and 60, limp on its back 45 to
 #: 85 and under 10.
 LEADS, SUPINE, FLAT = {'floor_sit': 'scoot'}, 30.0, 35.0
-#: The senses `bodily` tells at once: the robot's soles', fists' and each foot's share of its weight, its pitch.
-BODILY = ('soles', 'hands', 'left_foot', 'right_foot', 'pitch')
+#: The senses `bodily` tells at once: the robot's soles', fists', each foot's, forefeet's, metatarsal balls' and heels'
+#: shares of its weight, and its trunk's pitch.
+BODILY = ('soles', 'hands', 'left_foot', 'right_foot', 'pitch', 'forefeet', 'balls', 'heels')
 #: The servo table's stiffness and damping a joint, N m/rad and N m s/rad.
 KP = tuple(float(SERVO[drives.kind(j)][1]) for j in figure.JOINTS)
 #: The robot's fists (hands and fingers) and each foot (foot and toes) in its skin (`edge.SKIN`): by them a move feels
@@ -189,9 +190,10 @@ def bodily_vals(g):
     fn = g.get('bodily')
     if fn is None:
         from tools.cores import bodied
-        fn = g['bodily'] = bodied.on_args(bodily, 'bodily', (0, 1, 2, 3, 4, 5))
+        fn = g['bodily'] = bodied.on_args(bodily, 'bodily', (0, 1, 2, 3, 4, 5, 6))
     modal, fr = _modal(), g['fr']
-    told = fn(g['loads'][0], g['loads'][1], fr[modal.WEIGHT], g['sense'][edge.TOUCH], g['y'], fr[modal.ROT])
+    told = fn(g['loads'][0], g['loads'][1], fr[modal.WEIGHT], g['sense'][edge.TOUCH], g['y'], fr[modal.ROT],
+              g['sense'][edge.CELLS])
     vals = tuple(float(v) for v in told)
     if t_law is not None:
         g['_bodily_at'] = (t_law, vals)
@@ -282,17 +284,20 @@ def _touch():
     return touch
 
 
-def bodily(load0, load1, weight, skin, y, rot):
-    """(the robot's soles', fists' and each foot's share of its weight off its skin, the
-    robot's trunk's pitch along its way, deg) of its law's arrays (its soles' loads, the
-    robot's `weight`, its edge's skin, modal's `y` and its frame's `rot`) - numpy's alone, so compiled
-    (`bodied.on_args`, g['bodily']): told through numpy and byte-keyed memos they took a move's pass 39 us of
-    its 109."""
+def bodily(load0, load1, weight, skin, y, rot, cells):
+    """(the robot's soles', fists', each foot's, forefeet's, metatarsal balls' and heels' shares of its weight, and the
+    robot's trunk's pitch along its way, deg) of its law's arrays (its soles' loads, the robot's `weight`, its edge's
+    skin, modal's `y`, its frame's `rot` and insole `cells`) - numpy's alone, so compiled (`bodied.on_args`,
+    g['bodily']): told through numpy and byte-keyed memos they took a move's pass 39 us of its 109."""
     import numpy as np
     touch = np.linalg.norm(skin.reshape(-1, 3), axis=1)
-    return ((load0 + load1) / weight, np.sum(touch[FISTS]) / weight,
+    soles = load0 + load1
+    heels = cells[0] + cells[2]
+    balls = cells[1] + cells[3]
+    return (soles / weight, np.sum(touch[FISTS]) / weight,
             np.sum(touch[FEET[0]]) / weight, np.sum(touch[FEET[1]]) / weight,
-            _modal().pitched(y, rot.reshape(3, 3))[1] * (180.0 / np.pi))
+            _modal().pitched(y, rot.reshape(3, 3))[1] * (180.0 / np.pi),
+            (soles - heels) / weight, balls / weight, heels / weight)
 
 
 def _begun(g, world, p):

@@ -15,18 +15,15 @@ deg forward where within 7, the soles coming and going 14 times in 8 s.
 With the robot's thighs let rest, the press the hips land with and the cap gone:
 0.29 legs, 1.5 deg, knee 97.7 (94-98), 6 come-and-goes - and the centre of mass
 at the heels' edge the constraint left (0.32 legs at the text's 0.75 rad lean);
-the rise from the deeper seat fell at 31.2 s where the robot stood in 0.94. The
-robot's rise needs the seat's slide forward first (the kernel's Step 4): undone
-till then. Landed so again with the robot's seat one patch of the step and the
-robot's lean panned: hips 0.29 legs back, trunk 1.1 deg, knee 97.8, the soles
-coming and going 8 times (`seats.py --sim chair_behind sit_chair`; the human
-band 0.31-0.47, within 7, 94-98); square and +2e-4 the robot sat and rose
-rolling 21 and 27 deg, at -2e-4 the soles left the floor 3.2 s in, the seat bore
-1.47 of the robot and the robot rolled off at 47 deg by 4.1 s. The kernel's
-ingress seats the robot with the hands (`specialize-with-carpal-seat-boost`: the
-carpal heels on the seat up to 0.20 of the robot, `appendage-admittance` seeking
-the heels down at 0.25 m/s): the deep sit waits for the arms as supports
-(`borne` leaves them out). Undone. The robot's fists onto the seat beside the
+the rise from the deeper seat fell at 31.2 s where the robot stood in 0.94,
+before Step 4's forward slide. Landed again with the seat one patch of the step
+and the lean panned: hips 0.29 legs back, trunk 1.1 deg, knee 97.8, the soles
+coming and going 8 times (`seats.py --sim chair_behind sit_chair`; human band
+0.31-0.47, within 7, 94-98); square and +2e-4 the robot sat and rose rolling 21
+and 27 deg, at -2e-4 the soles left the floor 3.2 s in, the seat bore 1.47 of
+the robot and the robot rolled off at 47 deg by 4.1 s before the arms entered
+`borne` (`specialize-with-carpal-seat-boost`: carpal heels up to 0.20 of the
+robot, `appendage-admittance` seeking down at 0.25 m/s). The robot's fists onto the seat beside the
 hips (an arms worktree: the hands among `borne`'s supports, the seat's
 cross-fade and the lean reaching both arms back by the seat's hands, 27 deg
 upright, the soles' fade letting the arms hang): the shoulders follow to the
@@ -238,6 +235,13 @@ then an ask (`slide_probe`):
   on the arms first (02e87266), where scooted on the 0.45 m chair the robot
   moved none; a seat no higher than the robot's popliteal height is sat and
   risen without the mount and dip (8215097e).
+- Stepping down off over-knee seats (`chair-dismount`), total `soles` let
+  toe-tip load (449-516 N, `ball = 0`, `heel = 0`) end `:vault` early on the
+  0.47 m lodge chair. Splitting `forefeet`, `balls`, and `heels` in
+  `joints.bodily`, `sensed.py`, and `wbc_sensed.c` lets `:vault` catch
+  forefoot-first at 10.0 deg (`fore >= 0.78`, `ball >= 0.12`, `heel = 0`)
+  before `:lean` lowers the robot's
+  heels onto the floor.
 
 ## The robot's seat as two points
 

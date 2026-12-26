@@ -368,3 +368,17 @@ estimate / EKF):
 - The foot's insole alone: the robot's pelvis sank 0.39 m in 13.5 m as the soles
   rolled onto the toes.
 - The robot's eyes' innovation (`visual-innovation-law`) is not in the EKF.
+
+## Equinus reachability on the loop
+
+`machine.law.somatic.equinus_ankle` reads `modulate-kinematic-reachability`'s
+0.58 rad talocrural plantarflexion slew (`SLEW_HI`) and Achilles series-elastic
+quality factor `ACHILLES_Q = 1.65` over `rho` 0.86-0.98 whenever the robot is
+borne upright above `seated.POPLITEAL` (`dorsal` off), rolling standing soles
+onto their balls via `ask['settle']` and plantarflexing non-hanging open-chain
+ankles while leaving standing, walking, and supine bed passes unchanged to the
+bit. In `chair-dismount`, `joints.bodily`, `machine.moves.sensed`, and
+`wbc_sensed.c` read `forefeet` (`soles - heels`), metatarsal `balls`, and
+`heels` apart from `edge.CELLS`: `:vault` holds 10.0 deg
+plantarflexion until `:forefeet` catches (`fore >= 0.78`, `ball >= 0.12`,
+`heels == 0 N`) before `:lean` lowers the robot's heels onto the floor.

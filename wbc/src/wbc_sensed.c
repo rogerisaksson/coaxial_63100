@@ -36,7 +36,7 @@ static int due_of(const wbc_sensed_t *b, int k, const ended_t *e, const double *
   const double pitch = senses[WBC_SENSED_PITCH];
   const int    over = (int)b->over[k];
   const int    still = e->stopped && (senses[WBC_SENSED_PELVIS_SPEED] <= b->still);
-  int          kinds[13];
+  int          kinds[15];
 
   kinds[0] = e->reached;
   kinds[1] = e->reached || (soles >= b->plant);
@@ -51,7 +51,9 @@ static int due_of(const wbc_sensed_t *b, int k, const ended_t *e, const double *
   kinds[10] = e->reached || (senses[WBC_SENSED_POISE] <= b->poised);
   kinds[11] = e->reached || (senses[WBC_SENSED_CHEST] <= b->sided);
   kinds[12] = e->reached || (senses[WBC_SENSED_UP] <= b->flat);
-  return ((over >= 0) && (over < 13)) ? kinds[over] : 0;
+  kinds[13] = e->reached || ((senses[WBC_SENSED_FOREFEET] >= b->fore) && (senses[WBC_SENSED_BALLS] >= b->ball));
+  kinds[14] = e->reached || ((soles >= b->plant) && (senses[WBC_SENSED_HEELS] >= b->heel));
+  return ((over >= 0) && (over < 15)) ? kinds[over] : 0;
 }
 
 /** A joint's command a pass on: its speed carried where the move has a ramp, else at its rate. */

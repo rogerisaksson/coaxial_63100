@@ -182,6 +182,9 @@ enum
   WBC_SENSED_LEFT,
   WBC_SENSED_UP,
   WBC_SENSED_FREER,
+  WBC_SENSED_FOREFEET,
+  WBC_SENSED_BALLS,
+  WBC_SENSED_HEELS,
   WBC_SENSED_SENSES
 };
 
@@ -237,6 +240,9 @@ typedef struct
   double sided;
   double topmost;
   double flat;
+  double fore;
+  double ball;
+  double heel;
   float  goal[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
   float  rate[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
   float  least[WBC_SENSED_PHASES][WBC_SENSED_SPANS];

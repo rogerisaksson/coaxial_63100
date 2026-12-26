@@ -254,14 +254,15 @@ def test_the_robots_scoot_in_c_as_in_python(report, c):
                  not bad and len(phases) == len(py.PHASES), '%d apart' % bad)
 
 
-def _lying(tb, j, side, rng):
+def _lying(tb, j, side, rng, cells):
     """(the robot's senses, its joints, deg) as phase `j` of `tb` asks, side `side` near, drawn: each span's edge as often as
     its inside, the rest as they come."""
     from machine.moves import phases, sensed as py
     senses = np.array([0.7 * rng.random(), sown.uniform(rng, -1.0, 1.0), 1.1, sown.uniform(rng, -110, 20), rng.random() / 50,
                        sown.uniform(rng, -0.3, 0.3), 0.3 * rng.random(), sown.uniform(rng, -0.1, 0.1), 1.1 * rng.random(),
                        sown.uniform(rng, 0.02, 0.3), sown.uniform(rng, -90, 90), sown.uniform(rng, -90, 90),
-                       sown.uniform(rng, -30, 90), sown.uniform(rng, -1, 1)])
+                       sown.uniform(rng, -30, 90), sown.uniform(rng, -1, 1),
+                       cells.random(), 0.4 * cells.random(), 0.4 * cells.random()])
     q = sown.uniform(rng, -60, 60, len(py.JOINTS))
     for place, lo, hi in zip(tb.asks[j].tolist(), tb.least[j].tolist(), tb.most[j].tolist()):
         at = (lo, hi, sown.uniform(rng, lo, hi))[int(3 * rng.random())]
@@ -283,7 +284,7 @@ def test_the_robots_sensed_moves_in_c(report, c):
     from machine.process import joints
     from tools.cores import sensed as ce
     from tools.cores.orders import same
-    rng = np.random.default_rng(29)
+    rng, cells = np.random.default_rng(29), np.random.default_rng(31)
     for name in sorted(n.replace('_', '-') for n, by in joints.MOVES.items() if by == 'tools.cores.sensed'):
         pm, cm = (m.move(name) for m in (py, ce))
         tb, bad, seen = pm.tables, 0, set()
@@ -295,7 +296,7 @@ def test_the_robots_sensed_moves_in_c(report, c):
                 at = max(on - 1, 0) if rng.random() < 0.5 else int(tb.done * rng.random())
                 ps[py.PHASE] = cs[py.PHASE] = float(at)
                 ps[py.COUNT] = cs[py.COUNT] = float(int(4 * rng.random()))
-            senses, lies = _lying(tb, on, int(ps[py.SIDE]), rng)
+            senses, lies = _lying(tb, on, int(ps[py.SIDE]), rng, cells)
             q = lies if over else a + sown.uniform(rng, -25, 25, len(a))
             if over:                        # .. its command there where the phase is over
                 k, s = int(ps[py.PHASE]), phases.Senses(*senses)

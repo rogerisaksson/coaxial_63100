@@ -190,6 +190,7 @@ def _somatic_laid(orig_g, q):
         if (g is orig_g and g['capped'] is orig_capped and g['leaned'] is orig_leaned and g['kept'] is orig_kept
                 and som_run(g, s, out, told, ask, edge_buf, way_view, rot_view, orig_capped, orig_leaned, orig_kept,
                             nc_ptr, s_consts, fists_init, _ZERO_F)):
+            somatic.equinus_ankle(g, s, told, ask)
             return
         somatic.asked(g, s, out, told, ask)
     orig_g['somatic_asked'] = somatic_asked
