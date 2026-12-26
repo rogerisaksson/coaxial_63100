@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """What each machine computes its own way and what every one computes alike, layer by layer.
 
-Each layer under the robot's arithmetic on seeded work alone, not a step of MuJoCo's. IEEE 754's basic operations and square root, and the
+Each layer under the robot's arithmetic on seeded work alone, and MuJoCo's steps of a fixed scene with no law between
+them - one set of bits on every machine. IEEE 754's basic operations and square root, and the
 robot's C on whatever target it is built for (COAXIAL_ISA: its QP, wbc_qp.c, on its own products and solves and its
 own QR) and those products and solves (wbc_fixed.h) - one set of bits on every machine; the platform's libm (math's: UCRT's on Windows, glibc's on Linux, each rounding its last bit its own way), numpy's
 float64 functions over arrays (its own SIMD paths where it dispatches them - X86_V3, ASIMD, SVE -, the platform's
@@ -25,6 +26,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from platform_physics_kit import test_mujoco_alone_steps_alike
 from platform_laid import BLAS, FIXED, IEEE, LAPACKS, LIBM, NUMPY, PLATFORM_CALLS, QP, QR_ALIKE, SOLVED_ALIKE, TURNS
 from machine import sown
 
@@ -340,7 +342,8 @@ def test_a_c_function_is_declared_as_it_takes(report):
 ROSTER = (test_basic_operations_and_square_root_alike, test_a_seeded_draw_is_one_on_every_machine,
           test_a_c_function_is_declared_as_it_takes,
           test_the_platforms_libm, test_numpys_float64_functions,
-          test_openblas_products_and_solves, test_lapacks_factorings, test_mujocos_compiler_turns, test_the_robots_qp_in_c,
+          test_openblas_products_and_solves, test_lapacks_factorings, test_mujocos_compiler_turns,
+          test_mujoco_alone_steps_alike, test_the_robots_qp_in_c,
           test_the_robots_products_and_solves_alike, test_the_robots_sums_and_qr_alike, test_an_x86_is_held_to_the_desks_arithmetic,
           test_a_target_is_held_to_the_machine, test_the_stand_in_reads_no_stepping_clock,
           test_the_platforms_math_is_called_no_more, test_numpys_own_blas_is_called_no_more,

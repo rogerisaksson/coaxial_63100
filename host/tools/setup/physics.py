@@ -9,13 +9,13 @@ pinned sources with nothing contracted, a wheel kept for this Python that pip ta
 
 And every machine runs one arithmetic: MuJoCo's C as it is written, no product fused into the sum after it. The
 project's x86-64 libraries hold no fused multiply-add - 0 of Linux's 1 049 960 instructions, 0 of Windows' 928 755 -;
-its arm64 Linux library holds 13 020 (11 432 on a number, 1 588 on a vector's lanes), and of one laid state, the
-robot's soles 2.6e-17 m over the floor, makes 4 sole contacts where x86-64's makes none: the robot's 5 ms hop left
-the floor on x86-64 and not on arm64. Built of the pinned source with nothing contracted (UNCONTRACTED) the library
-gives x86-64's contacts and x86-64's bits there - alone on 39 of 39 probe lines, under the robot's loop its state,
-its controls and its senses through 1000 passes of a stand and 3000 of that hop. So a machine whose wheel's library
-contracts - counted in the library itself (`fused`), never taken from the machine's name - builds the library so and
-lays it in place of the wheel's file (`uncontracted`) once its system is one of REPLACED, and one that has no wheel
+its arm64 Linux library holds 13 020 (11 432 on a number, 1 588 on a vector's lanes), a Mac's 13 854, and of one laid
+state, the robot's soles 2.6e-17 m over the floor, each makes 4 sole contacts where x86-64's makes none: the robot's
+5 ms hop left the floor on x86-64 and not on arm64. Built of the pinned source with nothing contracted (UNCONTRACTED)
+the library gives x86-64's contacts and x86-64's bits there - alone on 39 of 39 probe lines, under the robot's loop its
+state, its controls and its senses through 1000 passes of a stand and 3000 of that hop. So a machine whose wheel's
+library contracts - counted in the library itself (`fused`), never taken from the machine's name - builds the library
+so and lays it in place of the wheel's file (`uncontracted`), its system one of REPLACED, and one that has no wheel
 builds the wheel round it (`wheeled`); x86-64's wheels stay.
 """
 import glob
@@ -62,14 +62,17 @@ WINDOWS = {'MUJOCO_CMAKE_ARGS': '-DGLFW_BUILD_WAYLAND:BOOL=OFF'}
 UNCONTRACTED, GNU = ('-ffp-contract=off',), ('-fno-builtin-sin', '-fno-builtin-cos')
 #: The compiler the library is built with where it replaces a wheel's, C's and C++'s: gcc, whose library gave
 #: x86-64's bits (gcc 13.3.0, 44 s on an arm64 runner's 4 processors). clang 18's, built as fast, did not load there:
-#: undefined symbol __muloti4, its own runtime not linked.
-COMPILERS = ('gcc', 'g++')
-#: The systems the build replaces a wheel's library on, where the count asks it: none yet. arm64 Linux's, built with
-#: nothing contracted, holds x86-64's digits on 70 of 108 motion checks where the wheel's holds 64, and waits behind the
-#: errands' bed-long row - a knife edge on the reference, 7 of 21 starts - whose digits it moves; macOS's is counted and
-#: left till a Mac has given x86-64's bits by the build. An arm64 Windows has no wheel's library to replace: the wheel
-#: is built round its own (`wheeled`).
-REPLACED: tuple[str, ...] = ()
+#: undefined symbol __muloti4, its own runtime not linked. On macOS Apple's own clang, its runtime the system's
+#: (73 s on a runner's 3 processors); Homebrew's gcc 15 did not build the library there.
+COMPILERS, APPLE = ('gcc', 'g++'), ('clang', 'clang++')
+#: The systems the build replaces a wheel's library on, where the count asks it. An arm64 Windows has no wheel's library
+#: to replace: the wheel is built round its own (`wheeled`).
+REPLACED = ('Linux', 'Darwin')
+#: What CMake is told on macOS: this processor's code alone, a plain library, for the system the wheel's is built for.
+#: And the programs that read a library's name there, write it and sign the file again.
+MACOS = ('-DCMAKE_OSX_ARCHITECTURES=%s' % platform.machine(), '-DMUJOCO_BUILD_MACOS_FRAMEWORKS=OFF',
+         '-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0')
+NAMED, RENAMED, SIGNED = ('otool', '-D'), ('install_name_tool', '-id'), ('codesign', '--force', '--sign', '-')
 #: A python's MuJoCo's own library, as each system's wheel names the file its package loads.
 LOADED = ('libmujoco.so.*', 'libmujoco.*.dylib', 'mujoco.dll')
 #: A fused multiply-add's line in a disassembly, its address then its name: arm64's on a number, on a vector's lanes
@@ -159,7 +162,7 @@ def fused(library):
     """How many fused multiply-adds `library` holds, each a line of its disassembly (FUSED) - an ELF's, a Mach-O's,
     a PE's: on an arm64 Windows by Arm's GNU toolchain's own objdump, beside the compiler that builds the robot's C -;
     None where no objdump is here to read it, or it reads none of the file's instructions."""
-    objdump = shutil.which('objdump') or shutil.which('objdump', path=os.path.dirname(shutil.which(COMPILERS[0]) or ''))
+    objdump = shutil.which('objdump') or shutil.which('objdump', path=os.path.dirname(shutil.which(_compilers()[0]) or ''))
     if objdump is None:
         return None
     count = read = 0
@@ -171,13 +174,23 @@ def fused(library):
     return None if told.returncode or not read else count
 
 
+def _compilers():
+    """The compilers that build the library on this system, C's and C++'s: APPLE on macOS, COMPILERS elsewhere."""
+    return APPLE if sys.platform == 'darwin' else COMPILERS
+
+
+def _system():
+    """What CMake is told for this system beside the rest: MACOS on macOS, nothing elsewhere."""
+    return MACOS if sys.platform == 'darwin' else ()
+
+
 def compiler():
-    """(the C compiler, the C++ one, the first's own line of its version) that build the library here - COMPILERS, or
+    """(the C compiler, the C++ one, the first's own line of its version) that build the library here - `_compilers`, or
     on an arm64 Windows Visual Studio's clang-cl for both (`studio.clang_cl`) -; None where either is not."""
     if WIN_ARM64:
         found = studio.clang_cl()
         return None if found is None else (found[0], found[0], found[1])
-    cc, cxx = (shutil.which(name) for name in COMPILERS)
+    cc, cxx = (shutil.which(name) for name in _compilers())
     if cc is None or cxx is None:
         return None
     said = subprocess.run([cc, '--version'], capture_output=True, text=True, check=False).stdout.splitlines()
@@ -192,7 +205,7 @@ def key():
     built_by = compiler()
     if built_by is None:
         return ''
-    told = (SOURCE_DIGEST, ' '.join(ALONE + UNCONTRACTED + GNU), built_by[2], platform.system(), platform.machine())
+    told = (SOURCE_DIGEST, ' '.join(ALONE + UNCONTRACTED + GNU + _system()), built_by[2], platform.system(), platform.machine())
     if WIN_ARM64:
         told += (' '.join(studio.STUDIO + (studio.BINDINGS,) + tuple(studio.PASSED + word for word in UNCONTRACTED + GNU)),
                  studio.SDIST_DIGEST, sysconfig.get_config_var('EXT_SUFFIX') or '')
@@ -205,7 +218,7 @@ def kept(name):
 
 
 def _made(into):
-    """The library alone built of the release's source with nothing contracted, by COMPILERS: the file `into`, laid
+    """The library alone built of the release's source with nothing contracted, by `_compilers`: the file `into`, laid
     there whole or not at all - a build cut short leaves no file to take for one."""
     cc, cxx, _said = compiler() or (None, None, None)
     os.makedirs(os.path.dirname(into), exist_ok=True)
@@ -213,7 +226,8 @@ def _made(into):
         build = os.path.join(scratch, 'build')
         ninja = ['-G', 'Ninja'] if shutil.which('ninja') else []
         for run in (['-S', _sourced(scratch), '-B', build, *ninja, '-DCMAKE_BUILD_TYPE=Release',
-                     '-DCMAKE_C_COMPILER=%s' % cc, '-DCMAKE_CXX_COMPILER=%s' % cxx, *ALONE, *_told(UNCONTRACTED + GNU)],
+                     '-DCMAKE_C_COMPILER=%s' % cc, '-DCMAKE_CXX_COMPILER=%s' % cxx, *ALONE, *_system(),
+                     *_told(UNCONTRACTED + GNU)],
                     ['--build', build, '--target', 'mujoco', '--parallel', str(os.cpu_count() or 1)]):
             subprocess.run(['cmake', *run], check=True, stdout=subprocess.DEVNULL)
         name = os.path.basename(into)
@@ -323,6 +337,26 @@ def cached():
     return key() if _marked(library)[:1] == [WAS_BUILT] or asked(library)[0] else ''
 
 
+def _named(library):
+    """The name a Mach-O library is loaded by, as the system's own tool reads it of the file - a wheel's plugins ask
+    for MuJoCo's by it, a framework's path, whatever folder holds the file; None on another system."""
+    if sys.platform != 'darwin':
+        return None
+    said = subprocess.run([*NAMED, library], capture_output=True, text=True, check=True).stdout.splitlines()
+    return next((line.strip() for line in said if line.strip() and not line.rstrip().endswith(':')), None)
+
+
+def _laid(built, library):
+    """`built` laid in `library`'s place: a copy beside it - on macOS given the name the wheel's file is loaded by
+    and signed again, its bytes changed by the naming - then that copy under the wheel's file's name, so a program
+    that runs the old file keeps it whole."""
+    laying, name = shutil.copy2(built, os.path.join(os.path.dirname(library), LAYING)), _named(library)
+    if name is not None:
+        for run in ([*RENAMED, name, laying], [*SIGNED, laying]):
+            subprocess.run(run, check=True, capture_output=True)
+    os.replace(laying, library)
+
+
 def uncontracted(say=print):
     """This python's MuJoCo's library replaced by the one built with nothing contracted, where the rule asks it
     (`asked`): built where it is not kept, laid in the wheel's file's place - a new file under its name, so a program
@@ -340,7 +374,7 @@ def uncontracted(say=print):
         return 1
     if compiler() is None or shutil.which('cmake') is None:
         say('MuJoCo: %s - and no %s here to build it with nothing contracted' % (
-            why, 'cmake' if compiler() else ' and '.join(COMPILERS)))
+            why, 'cmake' if compiler() else ' and '.join(_compilers())))
         return 1
     built = kept(os.path.basename(library))
     try:
@@ -352,7 +386,7 @@ def uncontracted(say=print):
             os.remove(built)
             raise OSError('%s fused multiply-adds counted in the library built (%s): not laid, built anew next time'
                           % ('uncounted' if count is None else count, built))
-        os.replace(shutil.copy2(built, os.path.join(os.path.dirname(library), LAYING)), library)
+        _laid(built, library)
         _marked(library, WAS_BUILT, key(), _digest(library), str(count))
     except FAULTS as fault:
         say('MuJoCo: %s - its build failed: %s' % (why, fault))

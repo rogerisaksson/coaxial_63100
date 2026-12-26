@@ -172,9 +172,9 @@ runs:
           (cd "$EDITABLE" && ~/.ci-venv/$BIN/python -c 'from tools.dev import environment; raise SystemExit(environment.blas())')
         fi
     # MuJoCo's library with nothing contracted (host/tools/setup/physics.py): the wheel's is counted in the file
-    # itself, and where it fuses products into sums on a system of physics.REPLACED - none yet: arm64 Linux's
-    # 13 020 stay the wheel's - the library built of the pinned source replaces it in the environment, before that
-    # is kept; every runner's log says which it runs, its file's digest and count. The build is
+    # itself, and where it fuses products into sums on a system of physics.REPLACED - arm64 Linux's 13 020, a Mac's
+    # 13 854 - the library built of the pinned source replaces it in the environment, before that is kept; every
+    # runner's log says which it runs, its file's digest and count. The build is
     # kept by its source's bytes, what its compilers are told, the compiler's version and the machine: an
     # environment made anew - another Python's, other requirements - takes it from there, 44 s where it is not.
     - if: inputs.requirements != '' && inputs.editable != ''

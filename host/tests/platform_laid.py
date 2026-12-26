@@ -14,6 +14,9 @@ QP = '1e0c4cb9fdc0104b'
 #: The robot's own products and solves (wbc_fixed.h) through its extension, its cores' library and a compiled part,
 #: test_platform's `platform_blas_kit` work: one digest on every machine.
 FIXED = '4cd508130bc649a4'
+#: MuJoCo alone: the first steps of a fixed scene (platform_physics_kit.SCENE), one digest on every machine - the
+#: wheel's library where it fuses no product into a sum, the library built with nothing contracted where it does.
+STEPS = '66623d668f17d00b'
 #: The platform's libm, a function at a time, by system and processor.
 LIBM = {
     'Linux-aarch64': {'sin': '05499355fafc2a34', 'cos': '707818489ee348fd', 'tan': 'f8ae32e49e14a496',
