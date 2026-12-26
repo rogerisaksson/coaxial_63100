@@ -300,14 +300,30 @@ def test_render_ipc_and_playback_stutter_guards(report):
                  (ipc_ok, cache_ok, scan_ok, pb_ok, round(min(dts), 4), round(max(dts), 4)))
 
 
+class _Read(list):
+
+    """A page's frames as drawn (`page.frame`'s `timed`), the garbage found read in its own loop: every tenth of FRAMES past
+    the first third. Read from a thread at its 135th frame of 150, a runner whose writer was behind drew 131: read once
+    the page had closed, its 150 objects of closing were a loop's cycles."""
+
+    def __init__(self):
+        super().__init__()
+        self.found = []
+
+    def append(self, row):
+        import gc
+        super().append(row)
+        if len(self) >= FRAMES // 3 and len(self) % (FRAMES // 10) == 0:
+            gc.collect()
+            self.found.append(len(gc.garbage))
+
+
 def test_the_live_loops_leave_no_cycle(report):
     """A live loop holds its collector (`collector.Held`): off inside and as it was after, no pass in the loop - its
     frames leave no cycle to collect. Between a page's warm frames and its last the collector finds no garbage
     (`gc.DEBUG_SAVEALL`): the robot's page, the front page and a grid page's rich layouts (`laid.Laid`), the DAQ's
     takes into one buffer (`stand`); the OS locale asked once, not a frame (a ctypes type a frame)."""
     import gc
-    import threading
-    import time
     from machine.process import collector
     from machine.rig import hud_locale
     from tools.render import page
@@ -319,24 +335,13 @@ def test_the_live_loops_leave_no_cycle(report):
     report.check('the automatic collector off in the loop, as it was after it', off and restored, (off, restored))
     left = {}
     for name, live in (('humanoid', True), ('menu', False), ('session', False), ('desk', False)):
-        timed, marks, done = [], [], threading.Event()
-
-        def watch():
-            for at in (FRAMES // 3, FRAMES - FRAMES // 10):
-                while len(timed) < at and not done.is_set():
-                    time.sleep(0.005)
-                gc.collect()
-                marks.append(len(gc.garbage))
+        read = _Read()
         gc.set_debug(gc.DEBUG_SAVEALL)
-        watcher = threading.Thread(target=watch, daemon=True)
-        watcher.start()
         try:
-            page.frame(name, 150, 44, frames=FRAMES, live=live, timed=timed)
+            page.frame(name, 150, 44, frames=FRAMES, live=live, timed=read)
         finally:
-            done.set()
-            watcher.join()
             gc.set_debug(0)
-        left[name] = (marks[1] - marks[0] if len(marks) == 2 else None, len(timed))
+        left[name] = (read.found[-1] - read.found[0] if len(read.found) > 1 else None, len(read))
         gc.garbage.clear()
     report.check("no garbage from a page's warm frames to its last", all(v[0] == 0 for v in left.values()), left)
     hud_locale.os_locale.cache_clear()
