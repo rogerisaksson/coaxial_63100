@@ -32,7 +32,9 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    the robot's standing soles' pitch (`modal.under`): past a crest or down a
    descent a swing hangs over the floor; on every descent the centre of mass
    runs on past a lone standing sole while the next swing is late; the first
-   step down a flight, nothing told, a drop; the climb's rhythm the
+   step down a flight, nothing told, a drop; a floor 2 cm lower than the
+   last step's fells 11 walks of 26, a leg landing straight
+   ([scenarios](../findings/scenarios.md)); the climb's rhythm the
    impedance's, not the takes' ([stairs](../findings/stairs.md)). DOD:
    stairs of 0.15 x 0.30 m up and down, a slope of 10 deg up, down and
    across; 3 times in 4 each.

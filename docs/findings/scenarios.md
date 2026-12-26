@@ -356,3 +356,20 @@ places along a stride, four headings each:
 Ice that begins 17 cm or more further on fells the robot from 67 of 68 starts,
 from all 68 before: met at a walk's pace, not at a first step's. The suite's ice
 holds by where it begins.
+
+## An edge of the floor not told
+
+The snow fells the robot by its edge, not by its grip. A floor 6 m long, its
+friction 0.6, begun or ended at 13 places 2.5 to 3.1 m ahead of a stand, two
+headings each, walked at 1.17 m/s:
+
+| edge | 0 | 1 cm | 2 cm | 4 cm |
+| --- | --- | --- | --- | --- |
+| up, met of 26 | 26 | 26 | 25 | - |
+| down, met of 26 | - | 24 | 15 | 13 |
+
+A sole that lands 2 cm low lands on a straight leg. The knee has no room left to
+bend into, so the leg vaults: the pelvis goes from 1.7 m/s to a stand within
+0.1 s and 5 cm up, the trunk 25 deg forward. Some walks recover in two steps,
+the others fall 1 to 3 s later. The robot's walk stands 1 to 3 cm under its
+straight legs; a person lands on a knee bent 15 to 20 deg and bends it on.
