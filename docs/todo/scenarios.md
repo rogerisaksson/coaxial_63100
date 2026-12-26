@@ -120,9 +120,14 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
 13. **A sole's yaw as the world gives it** (`fix/sole-yaw-arm`): the whole-body
     step bounds a standing sole's yaw moment by an arm of 0.04 m where the world
     is built with 0.08 (`figure.sole_torsion_m`), and the trunk takes the rest of
-    a walk's turns. At 0.08 the trunk swings -4.2 to +4.2 deg over a straight walk
-    where -10.1 to +8.0, its ends' sum +0.1 at the mean of 41 starts where -2.2.
-    Left: the C step off its twin on two soles by 7.4e-3 rad/s^2 (test_wbc_core
-    asks 5e-3, 7.1e-4 at 0.04); the door's line 4.5 cm off at the median of 36
-    exits, 3.4 at 0.04; the footprint's table laid anew. DOD: those held, every
-    motion's suite green on x86 and arm64.
+    a walk's turns. At 0.08 the trunk and the head swing -3.1 to +3.3 deg over a
+    walk at 1.17 m/s where -6.6 to +6.7, a person's 3 to 4. What had stopped it
+    holds now: the C on its twin (test_wbc_core), the door (test_errands), the
+    chair. Left: the weave of the keys (`w1 wa1 w1 wd1 w1 -3`) stumbles from 6 of
+    16 starts and falls from 3, none at 0.04. A sole pushed across and turned at
+    once slips there: a loaded one turns on the floor over 1 rad/s 2.4 % of the
+    time where 0.1. The world's friction is one ellipse over both (condim 4), the
+    step's a bound on each. And the door's line 4.5 cm off at the median of 36
+    exits, 3.4 at 0.04, not measured again. DOD: the step's yaw bound what a
+    sole's push across leaves of that ellipse; the weave and the door's line as at
+    0.04; every motion's suite green.
