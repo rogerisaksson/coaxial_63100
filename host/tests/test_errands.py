@@ -149,6 +149,7 @@ def test_chair_and_bed_seated_and_rising(report):
     from machine.senses import edge
     from machine.world import physics
     from machine.process import worker
+    from tools.sim.house import on_bed
     physics.ROOM, physics.SIGHT = 0.0, 0.0
 
     def settled(scene, told, hold_s=6.0):
@@ -177,16 +178,19 @@ def test_chair_and_bed_seated_and_rising(report):
                  (prop, soles, st, end, s['fallen_at']))
     for label, scene, hold_s in (('long', 'bed_behind', 15.0), ('short', 'bed_foot_behind', 19.0)):
         s, g, w, prop, soles, fy, qd = settled(scene, {'say': 'lie_bed'}, hold_s)
+        over = label != 'short' or on_bed(g['world'])
         report.check('bed %s: prop %.2f soles %.2f feet %s qd %.0f' % (label, prop, soles, tuple(round(y, 2) for y in fy), qd),
-                     prop >= 0.70 and prop + soles >= 0.90 and min(fy) >= 0.40 and 0.0 < qd <= 180.0 and s['fallen_at'] is None,
-                     (prop, soles, fy, qd, s['fallen_at']))
+                     prop >= 0.70 and prop + soles >= 0.90 and min(fy) >= 0.40 and 0.0 < qd <= 180.0
+                     and over and s['fallen_at'] is None,
+                     (prop, soles, fy, qd, over, s['fallen_at']))
 
 
 def test_viewport_f_errands_chair_bed_and_door(report):
     """Walking toward the chair (`SIGHT = 1.0`), bed, or door offers it first in the viewport
     (`gym.offered`, `gym.ballooned`), and F (`_first`) makes the robot autonomously dock and sit, lie
     down, or exit (`tools.sim.offered`: its walk, its judge, its ensemble). The bed from nine starts about its own: lain
-    down on and its rise offered from every one, stood up from RISEN of them at the least. The rise falls in an eighth of
+    down on lengthwise with pelvis, head and soles over the mattress and zero floor load (`house.on_bed`), its rise
+    offered from every one, stood up from RISEN of them at the least. The rise falls in an eighth of
     its starts (9 of 72, findings/spots.md), and judged by one a platform was red by that platform's draw: of nine, RISEN or
     more stand 98 times of 100, and only 25 of 100 where half its rises fall."""
     from terminal.views import scanner
@@ -286,11 +290,36 @@ def test_from_the_low_chair_the_robot_rounds_the_bed_to_the_door(report):
                  % (seated, sat_x, stood, float(d.qpos[0]), float(d.qpos[2]), g['t'] - t0, nearest, s['fallen_at']))
 
 
+def _bed_lain_and_risen(s, docked_t):
+    """(whether the docked bed errand lay lengthwise over the mattress with 0 floor load, whether `rise_bed` stood,
+    diagnostic text) from `docked_t`."""
+    from machine.law import modal
+    from machine.process import sprung, worker
+    from tools.sim.house import UNPROPPED, on_bed
+    from tools.sim.offered import REST_S, RISE_N, RISE_S, RISE_SURE
+    g = s['g']
+    while (g['t'] < docked_t + 45.0 and s['fallen_at'] is None
+           and not (sprung.doing(g) == 'bed_rest' and g.get('played') is None)):
+        worker.stepped(s)
+    _run(s, REST_S)
+    lain = (sprung.doing(g) == 'bed_rest' and g.get('played') is None
+            and on_bed(g['world']) and s['fallen_at'] is None)
+    worker.apply(s, {'say': 'rise_bed'})
+    _flips, stood = _run(s, RISE_S, until='stand')
+    _run(s, 0.5)
+    loads, prop, sure = float(sum(g['loads'])), float(g['y'][modal.PROP]), float(g.get('surety', 1.0))
+    risen = (stood is not None and g.get('played') is None and loads > RISE_N
+             and prop < UNPROPPED and sure > RISE_SURE and s['fallen_at'] is None)
+    return lain, risen, 'lain=%s stood=%s loads=%.0f prop=%.2f sure=%.2f fall=%s' % (
+        lain, stood, loads, prop, sure, s['fallen_at'])
+
+
 def test_multi_pose_bed_settle_and_randomized_scenarios(report):
     """From arbitrary starting poses and headings (including the recorded `(-0.62, 1.86, -1.50)` pose),
     `lie_bed` walks to the bed's edge, turns to face away, backs onto it with the robot's heels within a
-    sole's half-length of the edge and begins to sit, no fall; seeded randomized scenario
-    perturbations stay upright without falling. Lying from the dock: scenarios.md item 1."""
+    sole's half-length of the edge, reclines lengthwise with pelvis, head and soles over the mattress
+    and zero floor load (`house.on_bed`), and rises to `stand` on `rise_bed`, no fall; seeded randomized
+    scenario perturbations stay upright without falling."""
     import random
     from machine.world import physics
     from machine.senses import edge
@@ -320,6 +349,9 @@ def test_multi_pose_bed_settle_and_randomized_scenarios(report):
                      % (name, x0, z0, yaw0), ok,
                      '%.1fs par=%.2f perp=%.2f yaw=%.2f sh=%.1f sits=%s fall=%s'
                      % (docked_t, s_par, s_perp, yaw_off, sh, sat_t, s['fallen_at']))
+        lain, risen, detail = _bed_lain_and_risen(s, docked_t)
+        report.check('bed errand from %s: lies lengthwise over the mattress (0 floor load) and rises to stand' % name,
+                     lain and risen, detail)
     rng = random.Random(63100)
     rand_ok = True
     rand_details = []

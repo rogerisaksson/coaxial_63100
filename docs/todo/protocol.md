@@ -61,7 +61,7 @@ done: [kernel](../findings/kernel.md).
    through a bank's biquads and fields, a bank taken at the barrier (`tap.due`)
    in a run of the room's schedule (`tools/sim/runtime.py`); the kernel's gaits
    refused on the loop by name till the insert's stages are on the loop
-   (scenarios item 11). DOD: the room's schedule swapped in a run with no step
+   (scenarios item 10). DOD: the room's schedule swapped in a run with no step
    in the torques; the tuner converged on the schedule.
 8. **Test 1, door and sill, the rest**: the door ajar at 0.80 of the robot's
    shoulders passed (`tools/sim/doorway.py`, kernel findings). Left: a 40 mm

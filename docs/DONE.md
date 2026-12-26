@@ -99,11 +99,29 @@ the two hundred and sixty-five before these: [DONE_1-50](DONE_1-50.md),
     `somatic.equinus_ankle` (upright-gated above `seated.POPLITEAL` and off in
     supine/unborne poses, mirrored on `quick_glue.py`'s fast path). Separated
     `forefeet` (toes + metatarsal ball), `balls`, and `heels` in
-    `joints.bodily`, `phases.py`, `sensed.py`, `wbc_move.h`, and `wbc_sensed.c` with
-    `:forefeet` and `:heels` phase ends; `chair-dismount` now catches on the
-    forefoot plantarflexed (10.0 deg, `fore >= 0.78`, `ball >= 0.12`,
+    `joints.bodily`, `phases.py`, `sensed.py`, `wbc_move.h`, and `wbc_sensed.c`
+    with `:forefeet` and `:heels` phase ends; `chair-dismount` now catches on
+    the forefoot plantarflexed (10.0 deg, `fore >= 0.78`, `ball >= 0.12`,
     `heels == 0 N`) in `:vault` before `:lean` lowers the robot's heels onto
     the floor under the carpal boost, standing cleanly off the 0.45 m fixed
     chair (`t_ball = 0.11-0.12 s < t_heel = 0.78-0.80 s` across wobbles) and
     the 0.47 m loose 5 kg lodge chair (`t_ball = 0.15 s < t_heel = 1.29 s`,
     `heel_at_ball = 0.0 N`, `test_errands` rise `< 6.0 s`).
+7. Lengthwise mattress support and rise held across lodge bed errands
+    (`tools/sim/{house,offered}.py`, `tests/test_errands.py`,
+    `docs/{todo/scenarios,findings/errands}.md`): retired
+    `todo/scenarios.md` item 1 (*"The robot's support, whatever bears the
+    weight"*). Exposed world-truth `house.on_bed(world, furn=None)` checking
+    pelvis, head, feet and toes over the active mattress (`bed` or
+    `bed_mattress` via `mj_name2id`) within 30 deg of the mattress's long axis
+    (`LENGTHWISE_TAN = 0.577`) with 0.0 N on the floor, wired it into
+    `offered.reached` and `offered.described`,
+    `test_chair_and_bed_seated_and_rising` (`bed_foot_behind`), and
+    `test_multi_pose_bed_settle_and_randomized_scenarios` (dock, lengthwise
+    lie with 0 N floor load, and `rise_bed` to `stand`). All 9/9
+    `offered.SPREAD` starts and 3/3 multi-pose lodge starts (`lodge`,
+    `csv_rec`, `south_face`, verified across 5 wobbles each, 24/24 runs) lie
+    lengthwise (17.8-33.5 cm lateral and 20.3-25.8 cm longitudinal margin,
+    0.1-14.3 deg off axis, 0.0 N floor load) and rise to `stand` (322-330 N,
+    surety 0.95; `test_errands` 39/39, `test_floor` 23/23, `test_spread` 37/37,
+    `test_layout` 71/71, `test_structure` 5 070/5 070).

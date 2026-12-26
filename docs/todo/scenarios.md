@@ -5,19 +5,7 @@ fall, the goal reached and the jerk (`tools/sim/scenarios.py`; the scenarios
 held in `test_scenarios`: [scenarios](../findings/scenarios.md)). In order:
 each a mechanism with the scenes served as the DOD; none an entry a case.
 
-1. **The robot's support, whatever bears the weight** (`machine.senses.borne`,
-   `wbc_borne.c`): a segment the skin feels pushed up grounds the robot and is a
-   contact of the host's step (`machine.stack.wrench`, `wbc_step.c`); the
-   board's step (`wbc_wrench.c`) knows the soles alone. The chair and the bed
-   are sat on, lain on and risen from (test_errands); the floor mattress and the
-   floor are lain on (test_scenarios, test_floor) and risen from
-   (test_move_handover; [floor_rise](../findings/floor_rise.md)). The lodge's
-   bench lays the robot along the bed from the bed's end 103 of 112 starts
-   (`tools/sim/house.py`); test_errands judges the lie by the bed's share alone.
-   DOD: the bed lain lengthwise from the errand's dock, the pelvis, the head and
-   the soles over the mattress with the floor bearing none, and risen, held in
-   test_errands.
-2. **Weight handed over, never switched**: a sole's share of the robot's
+1. **Weight handed over, never switched**: a sole's share of the robot's
    support continuous in the height's reading, the support region and the
    step's bounds, where a flag now. Where the support flickers the robot's step
    makes the head and arms the lever: a sole let go on the toes, a hurried
@@ -26,7 +14,7 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    reversing and seated (`tools/sim/jerk.py`, [jerk](../findings/jerk.md)).
    DOD: every segment's peak through stand, walk, turn, strafe, back, stop,
    sit, rise, hop no higher than in the steady walk, held by a test.
-3. **A landing on what is there**: a swinging sole that meets something
+2. **A landing on what is there**: a swinging sole that meets something
    raises the swings by the thing's height, one that meets nothing reaches on
    down, a sliding one lowers the friction asked. The floor ahead a plane of
    the robot's standing soles' pitch (`modal.under`): past a crest or down a
@@ -38,7 +26,7 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    impedance's, not the takes' ([stairs](../findings/stairs.md)). DOD:
    stairs of 0.15 x 0.30 m up and down, a slope of 10 deg up, down and
    across; 3 times in 4 each.
-4. **The robot's floor identified, a text over the general law**: what the
+3. **The robot's floor identified, a text over the general law**: what the
    standing soles meet - slip and sink under load - read from the sensors
    against what the law assumes (the step's friction, a rigid floor) and
    estimated as data; outside the assumed envelope a surface's text
@@ -52,24 +40,24 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    soles, in `wbc_imp.c` too). DOD: on skates the robot stands 10 s and goes
    2 m by strides across the blades; jogged onto ice untold the robot glides
    across on both soles, crouched, no spasm (`ice_jog`).
-5. **Reachable landings ahead**: where each limb lands before the robot's
+4. **Reachable landings ahead**: where each limb lands before the robot's
    capture point is past the limb, read from the limb's reach
    (`machine.body.reach`); none, the height lowered and a limb set to meet the
    fall - knees, then hands, the head off the floor
    ([body](../findings/body.md)). DOD: 200 N falls with the head under 1 m/s
    (`tools/sim/falls.py`).
-6. **One jump** (`machine.moves.leap`, `terminal.views.humanoid_keys`):
+5. **One jump** (`machine.moves.leap`, `terminal.views.humanoid_keys`):
    takeoff from the height and distance to land, the throw by `Space`'s hold.
    The chair's two texts reach no hop; off and onto a 0.45 m seat the robot's
    knees work at peak, past the drives' 50 % margin - the seat's height or the
    knees' drives to decide ([demand](../findings/demand.md)). DOD: down from a
    chair, two-footed up onto one (0.45 m), in place; landed standing.
-7. **The drives for the scenarios**: in the turns' play and the weave the
+6. **The drives for the scenarios**: in the turns' play and the weave the
    robot's hips, knees and spine ask past 2/3 of the drives' parts, a held
    drive granted the peak past the clamp (`ask['wep']`, `machine.stack.shrunk`)
    ([demand](../findings/demand.md)). DOD: each scenario's peak, rms, speed and
    heat under 2/3 of the drives' parts (`tools/sim/demand.py`).
-8. **The takes as the robot's moves** (`tools/sim/stunts.py`,
+7. **The takes as the robot's moves** (`tools/sim/stunts.py`,
    `scenarios.STUNTS`): each take a scenario, told as a player would, the
    robot's rows measured as the take's and judged within a sole's length, the
    list, the arm's cone and one natural time, the head no lower than the
@@ -83,33 +71,33 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    never into each other passing; three of the pack's walks
    (`machine.texts.dsp`, `tools/sim/suite.py`) at tempo and stride within 10 %,
    20 s standing.
-9. **The robot's place a glazed mountain lodge** (asked, pictures given;
+8. **The robot's place a glazed mountain lodge** (asked, pictures given;
    `machine.world.room`, [lodge](../findings/lodge.md)): the descent down
-   the wooden stair falls as item 3's stairs do; the loft stair and the
+   the wooden stair falls as item 2's stairs do; the loft stair and the
    stone step walked by no scene; the pictures' snow on the ground, the
    valley's horizon and the gable's glass over the eaves undrawn. DOD:
    lodge_down and a climb of the loft stair held in test_scenarios; the
    ground snowed and the valley drawn beyond the rail.
-10. **An errand from every spot** (`tools/sim/house.py`,
-    `machine.way.route`): said from every spot of the lodge's floor the
-    robot's chair and bed errands fall or spasm - the chair's rise leaves
-    the robot going on past the soles; sat up on the bed swing_out throws the
-    trunk; turning and backing before the table the hands touch the loft; the
-    arms at the stop, the neck seated and reclining; the bed's dock turns on
-    the start's last bits ([spots](../findings/spots.md),
-    [errands](../findings/errands.md)). DOD: the chair's, the bed's and the
-    door's errands from every pose the robot sees each from and said from every
-    spot, the page's prompt included, no fall, no spasm; the viewport's bed
-    errand 11 of 11 starts 1e-4 rad apart, the chair's 5 of 5
-    (`tools/sim/offered.py`).
-11. **The anti-spasm insert's open stages** ([synth](../architecture/synth.md),
+9. **An errand from every spot** (`tools/sim/house.py`,
+   `machine.way.route`): said from every spot of the lodge's floor the
+   robot's chair and bed errands fall or spasm - the chair's rise leaves
+   the robot going on past the soles; sat up on the bed swing_out throws the
+   trunk; turning and backing before the table the hands touch the loft; the
+   arms at the stop, the neck seated and reclining; the bed's dock turns on
+   the start's last bits ([spots](../findings/spots.md),
+   [errands](../findings/errands.md)). DOD: the chair's, the bed's and the
+   door's errands from every pose the robot sees each from and said from every
+   spot, the page's prompt included, no fall, no spasm; the viewport's bed
+   errand 11 of 11 starts 1e-4 rad apart, the chair's 5 of 5
+   (`tools/sim/offered.py`).
+10. **The anti-spasm insert's open stages** ([synth](../architecture/synth.md),
     [insert](../findings/insert.md), [kernel](../findings/kernel.md)): off the
     robot's loop - the insert's velocity gate, damped least squares on a swung
     leg (the heel's cap then a woman's at lift), D low-pass at 42 Hz, the zero
     crossing's bridge, C2 85 ms handover and Schmitt comparators on the soles;
     each alone, tried, felled a walk, a turn, a leap or a seat. DOD: each on
     the robot's loop at the text's numbers, every suite as green as the base.
-12. **The law's own crouch below 0.51 m** ([lie](../findings/lie.md)): upright,
+11. **The law's own crouch below 0.51 m** ([lie](../findings/lie.md)): upright,
     the compression pattern binds the ankle at -45 deg there; its trunk 48 deg
     forward the robot's law holds it at 0.42. Down flat onto the floor and up
     off it the robot goes by moves of its joints
@@ -117,7 +105,7 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
     [floor_rise](../findings/floor_rise.md)). Left: the heels-up redistribution
     (the kernel's :metatarsal-equinus-bilateral manifold) or a tibial kneeling
     bus. DOD: a crouch held at 0.30 m by the law, a load lifted from there.
-13. **A sole's yaw as the world gives it** (`fix/sole-yaw-arm`): the whole-body
+12. **A sole's yaw as the world gives it** (`fix/sole-yaw-arm`): the whole-body
     step bounds a standing sole's yaw moment by an arm of 0.04 m where the world
     is built with 0.08 (`figure.sole_torsion_m`), and the trunk takes the rest of
     a walk's turns. At 0.08 the trunk and the head swing -3.1 to +3.3 deg over a

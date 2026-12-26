@@ -90,7 +90,7 @@ a gait saying another is refused:
 | stage | as written | on the robot's loop |
 | --- | --- | --- |
 | velocity noise gate | 0.0035 rad/s, 4 / 25 ms, smooth-step | open: under the robot's encoders' step, 0.05 rad/s at 1 kHz |
-| D-term low-pass | Butterworth 2nd order, 42 Hz, causal | open ([scenarios](../todo/scenarios.md) 11) |
+| D-term low-pass | Butterworth 2nd order, 42 Hz, causal | open ([scenarios](../todo/scenarios.md) 10) |
 | jerk | each drive's current loop, cubic soft knee | each drive's asked acceleration and the torque's share of what is cut: the slew over the rotor's inertia, 5.75-18.2 M rad/s^3 |
 | torque slew | each drive's current loop | the drive's peak x 2 pi x 2.5 kHz, the loop's sampling bound: 806-2 833 kN m/s |
 | damped least squares | sigma_min 0.045, lambda_max 0.18, raised cosine | open: lambda 0.02 at every sigma (`wrench.DAMP`) |

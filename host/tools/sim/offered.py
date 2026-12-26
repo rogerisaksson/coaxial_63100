@@ -120,29 +120,32 @@ def ended(s):
 
 def reached(label, goal_phase, s, shown, max_prop):
     """Whether the robot's errand met its goal as the test judges it: out the door, or in its phase, borne by
-    its prop, on it, sure and not fallen."""
+    its prop (lengthwise over the mattress with the floor bearing none on the bed), sure and not fallen."""
     from machine.process import sprung
-    from tools.sim.house import PROPPED
+    from tools.sim.house import PROPPED, on_bed
     g = s['g']
     q = g['world'].data.qpos
     if label == 'door':
         dq = float(q[g['world'].model.jnt_qposadr[g['world'].model.joint('door').id]])
         return shown and float(q[2]) > OUT_M and dq > OPEN_RAD and s['fallen_at'] is None
     return (shown and sprung.doing(g) == goal_phase and max_prop > PROPPED and float(q[1]) < LOW_PELVIS_M
-            and float(g.get('surety', 1.0)) > SURE and s['fallen_at'] is None)
+            and float(g.get('surety', 1.0)) > SURE and (label != 'bed' or on_bed(g['world']))
+            and s['fallen_at'] is None)
 
 
 def described(label, s, shown_prompt, max_prop):
     """What the test says of a run: its prompt, where the robot is, what bore it, fallen."""
     from machine.process import sprung
+    from tools.sim.house import on_bed
     g = s['g']
     q = g['world'].data.qpos
     if label == 'door':
         dq = float(q[g['world'].model.jnt_qposadr[g['world'].model.joint('door').id]])
         return 'prompt=%r z=%.2f door=%.2f fallen=%s' % (shown_prompt, float(q[2]), dq, s['fallen_at'])
-    return 'prompt=%r doing=%s pos=(%.2f,%.2f,%.2f) prop=%.2f sure=%.2f fallen=%s' % (
+    extra = ' on_bed=%s' % on_bed(g['world']) if label == 'bed' else ''
+    return 'prompt=%r doing=%s pos=(%.2f,%.2f,%.2f) prop=%.2f sure=%.2f fallen=%s%s' % (
         shown_prompt, sprung.doing(g), float(q[0]), float(q[1]), float(q[2]), max_prop, float(g.get('surety', 1.0)),
-        s['fallen_at'])
+        s['fallen_at'], extra)
 
 
 def _risen(s, said):

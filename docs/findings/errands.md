@@ -346,13 +346,17 @@ sit seeks its seat now, 21 of 21 at each: [seat](seat.md).
 
 ## Tour seat rises and lying-on-floor errand refusal
 
-- `HouseTour` (`machine.way.tour`) previously fired `rise_chair` and `rise_bed`
-  on fixed elapsed seconds while the robot was still walking toward the seat.
-  Gating each seat rise on reached `seated` or `bed_rest` state with prop
-  support and no active playback, paired with balanced bilateral chair dismount
-  parameters in `lisp/humanoid/suite/moves.lisp`, achieves 3 of 3 clean chair
-  and bed tour steps across -1e-4, 0 and +1e-4 rad initial headings with sole
-  load >= 0.85 and zero falls (`test_floor`).
-- Told an errand as it lies on the floor the robot gets up first and begins it
-  from where it stands ([kept](kept.md)); a twist there still scoots
-  it (`test_floor`; [floor](floor.md)).
+- `HouseTour` (`machine.way.tour`) fired `rise_chair` and `rise_bed` on fixed
+  elapsed seconds while walking; gating rises on `seated` / `bed_rest` with
+  prop support and playback done, plus balanced bilateral chair dismount in
+  `lisp/humanoid/suite/moves.lisp`, clears 3/3 chair and bed tour steps across
+  -1e-4, 0 and +1e-4 rad (sole load >= 0.85, 0 falls, `test_floor`).
+- Told an errand on the floor the robot stands first and starts from standing
+  ([kept](kept.md)); a twist still scoots it (`test_floor`; [floor](floor.md)).
+- World-truth `house.on_bed` checks pelvis, head, feet and toes over the active
+  mattress (`bed`/`bed_mattress` via `mj_name2id`) within 30 deg of the long
+  axis (`LENGTHWISE_TAN = 0.577`) and 0.0 N floor load; in `offered.reached`
+  and `test_errands`, 9/9 `offered.SPREAD` and 3/3 multi-pose starts (`lodge`,
+  `csv_rec`, `south_face`, 5 wobbles each, 24/24) lie lengthwise (17.8-33.5 cm
+  lateral, 20.3-25.8 cm longitudinal margin, 0.1-14.3 deg off axis, 0.0 N floor)
+  and rise to `stand` (322-330 N, surety 0.95).

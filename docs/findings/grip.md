@@ -56,7 +56,7 @@ grip.
   2.84-2.94 m on where 3.22 before - the floors 0.2 m, the inscribed square the
   rest: a round cone, the grip's full friction along any one way, is what is
   left; jogged onto the ice untold the robot still falls 0.8 s in (`ice_jog`,
-  docs/todo/scenarios.md item 4). What the robot is told of the floor - by a
+  docs/todo/scenarios.md item 3). What the robot is told of the floor - by a
   player or the robot's eyes, the `grip` command - is the grip's prior.
 - The robot's level walk the same to the digit; the bench 60 of 90 scenes, 80 N
   standing 32 and walking 29 as before the grip. Told the ice's 0.1 the robot

@@ -18,7 +18,7 @@ The terminal's pages and what they draw. The host's other findings:
   45, the chair 1.7 m at 62 - F1 go out, F2 lie down, F3 sit -, at 150 x 44 the
   bed behind the docked eyes and the bed's balloon at the eyes' edge. Numbered
   nearest first, F alone sent the robot from (0.12, 0.28) to the chair 56 deg
-  aside, not the door ahead, and the robot fell at 5.19 s (scenarios item 10):
+  aside, not the door ahead, and the robot fell at 5.19 s (scenarios item 9):
   numbered by the turn to each, F alone keeps what the robot faces. Lying on the
   bed the robot one offer read F where three had read F1-F3, and backing to the
   bed the door at the edge of the robot's sight came and went four times in 1.5

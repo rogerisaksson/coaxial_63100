@@ -58,6 +58,8 @@ PROPPED, UNPROPPED = 0.45, 0.05
 HEADINGS = tuple(0.5 * math.pi * k for k in range(4))
 #: The chair's dock sweep: off along its edge, the robot's root off it, the robot's heading off it.
 DOCK_GRID = ((-0.06, -0.03, 0.0, 0.03, 0.06), (0.14, 0.19), (-0.1, -0.05, 0.0, 0.05, 0.1))
+#: A lie's head-to-pelvis line off the mattress's long axis at most, tan(30 deg).
+LENGTHWISE_TAN = 0.577
 
 
 def walked():
@@ -87,28 +89,45 @@ def _lain(w):
             round(math.degrees(math.atan2(bx * uz - bz * ux, s * (bx * ux + bz * uz))), 1)]
 
 
-def _on(w):
-    """Whether the bed bears all of the robot as the world has it: the robot's pelvis, head and feet over its
-    mattress (the room's `bed` box, its top's footprint) and the lodge's scenery - its floor - bearing none of the
-    robot. Judged by the robot's prop alone, a lie from the long side was held with its pelvis 0.18 m past the edge
-    and its feet on the floor."""
+def _floor_load(world, furn):
+    """Total normal contact load between the robot and scenery outside `furn`, N."""
     import numpy as np
-    from machine import blas
-    m, d = w.world.model, w.world.data
-    bed = m.geom('bed').id
-    turn, half = d.geom_xmat[bed].reshape(3, 3), m.geom_size[bed]
-    ends = [d.qpos[0:3]] + [d.xpos[m.body(n).id] for n in ('head', 'left_foot', 'right_foot')]
-    over = all(abs(float(a)) <= float(h) for p in ends
-               for a, h in zip(blas.mm(turn.T, np.asarray(p, float) - d.geom_xpos[bed])[0::2], half[0::2]))
+    m, d, mj = world.model, world.data, world._mj
+    if furn is None:
+        furn = {i for i in range(m.ngeom) if furnished(m, i) and float(d.geom_xpos[i][1]) > -0.5}
     # the robot's own by its body's root (a rug under the bed on its own body, on the floor, read as the
     # floor bearing the robot)
-    mine, force, floor = m.body_rootid[m.geom_bodyid] == m.body_rootid[w.world.pelvis], np.zeros(6), 0.0
+    mine, force, floor = m.body_rootid[m.geom_bodyid] == m.body_rootid[world.pelvis], np.zeros(6), 0.0
     for k in range(d.ncon):
         a, b = int(d.contact[k].geom1), int(d.contact[k].geom2)
-        if mine[a] != mine[b] and a not in w.furn and b not in w.furn:
-            w.world._mj.mj_contactForce(m, d, k, force)
+        if mine[a] != mine[b] and a not in furn and b not in furn:
+            mj.mj_contactForce(m, d, k, force)
             floor += abs(float(force[0]))
-    return bool(over and floor == 0.0)
+    return floor
+
+
+def on_bed(world, furn=None):
+    """Whether the bed bears all of the robot lengthwise: the robot's pelvis, head and soles over its
+    mattress, the head-to-pelvis line within 30 deg of the mattress's length, and the floor bearing none."""
+    import numpy as np
+    from machine import blas
+    m, d, mj = world.model, world.data, world._mj
+    bed = mj.mj_name2id(m, mj.mjtObj.mjOBJ_GEOM, 'bed')
+    bed = bed if bed >= 0 and float(d.geom_xpos[bed][1]) > -0.5 else m.geom('bed_mattress').id
+    turn, half = d.geom_xmat[bed].reshape(3, 3), m.geom_size[bed]
+    ends = [d.qpos[0:3]] + [d.xpos[m.body(n).id]
+                            for n in ('head', 'left_foot', 'right_foot', 'left_toes', 'right_toes')]
+    pts = [blas.mm(turn.T, np.asarray(p, float) - d.geom_xpos[bed]) for p in ends]
+    over = all(abs(float(p[0])) <= float(half[0]) and abs(float(p[2])) <= float(half[2]) for p in pts)
+    j = 0 if float(half[0]) > float(half[2]) else 2
+    vec = pts[1] - pts[0]
+    along = abs(float(vec[2 - j])) <= LENGTHWISE_TAN * abs(float(vec[j]))
+    return bool(over and along and _floor_load(world, furn) == 0.0)
+
+
+def _on(w):
+    """Whether `w`'s bed bears all of the robot lengthwise with the lodge's floor bearing none (`on_bed`)."""
+    return on_bed(w.world, w.furn)
 
 
 def _goal(w, goal, rise, limit, rise_s, t0, judged=None):
