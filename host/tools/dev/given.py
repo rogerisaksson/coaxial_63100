@@ -5,15 +5,17 @@
     python3 host/tools/dev/given.py follow RUN ...                                       # its `macos` job
     python3 host/tools/dev/given.py drop RUN ...                                         # where the gate is cancelled
 
-GitHub runs short of machines for some platforms (`spread.FALLBACK`: macOS), and a run cannot take a job back: one no
+GitHub runs short of machines for some platforms (`spread.BESIDE`: macOS), and a run cannot take a job back: one no
 machine comes for is dropped a quarter of an hour on and its run called a failure, one withdrawn sooner leaves its run
-cancelled (measured, with `continue-on-error` too). A machine that answers a question alone is given back before the
-work is laid, and the work's own job then waits for another. So the platform's rows are asked for as a run of their
-own: gate.yml with those rows and no other job (its `machine` input). Where machines take them within GRACE_S they
-run the platform's turn there and then, and the gate follows that run to its end, tells its log and its verdict as
-its own job, and removes it; where none does the asked run is withdrawn and removed, and the platform's turn is its
-stand-in's, under the stand-in's own name. GitHub not answering is no machine. Standard library alone.
+cancelled (measured, with `continue-on-error` too). So the platform's rows are asked for as a run of their own as the
+gate begins: gate.yml with those rows and no other job (its `machine` input). Nothing of the gate waits for it, for the
+platform beside it runs the same turn. Of 87 macOS jobs GitHub served, 37 started within 20 s, 74 within ten minutes
+and 83 within a quarter of an hour; given up at 20 s, 3 gates of 38 had a Mac. Once the gate's other machines have ended
+it follows that run to its end where a machine has come, tells its log and its verdict as its own job, and removes it;
+where none has, the asked run is withdrawn and removed, and that said. GitHub not answering is no machine. Standard
+library alone.
 """
+import datetime
 import json
 import os
 import secrets
@@ -23,15 +25,12 @@ import urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import github, spread  # noqa: E402
+from tools.dev import github  # noqa: E402
 from tools.dev.pythons import WORKFLOW  # noqa: E402
 
-#: How long a platform's machines are given to take their jobs, s, from the asking: of 47 macOS jobs GitHub served,
-#: 23 started within 10 s of being laid and the next after 53 - a free machine answers at once, or none is free.
-GRACE_S = 20.0
-#: How often an asked run is looked at while its machines are waited for, and while it runs, s; how long a step is
-#: left unsaid while it runs on, s; how long a run is given to be listed, a second or two after the asking, and to
-#: end, once withdrawn, before it is left as it is, s.
+#: How often an asked run is looked at while it is withdrawn, and while it runs, s; how long a step is left unsaid while
+#: it runs on, s; how long a run is given to be listed, a second or two after the asking, and to end, once withdrawn,
+#: before it is left as it is, s.
 POLL_S, FOLLOW_S, SAID_S, LISTED_S, END_S = 2.0, 15.0, 60.0, 10.0, 60.0
 #: The states of a job a machine has taken; of a run that has ended, and its verdict where all held; of a step under
 #: way; GitHub's answers for a run it does not list - not yet, or no more - and for one that has ended already.
@@ -77,51 +76,23 @@ def removed(repo, token, run, withdraw):
     return ended
 
 
-def asked(repo, token, ref, rows, passed, made):
-    """(the run asked for, 0 where GitHub made none; whether machines took its `rows` within GRACE_S; the s that
-    took; a word where GitHub did not answer): gate.yml asked to run on `ref` with those rows alone and the inputs
-    `passed`, the run added to `made` and said at once (`asked=`), for a gate cancelled while it waits."""
-    at, got, run, why, began = '/repos/%s/actions' % repo, False, 0, '', time.monotonic()
-    try:
-        run = int(github.asked('POST', '%s/workflows/%s/dispatches' % (at, WORKFLOW), token, {
-            'ref': ref, 'inputs': {**passed, 'machine': json.dumps(rows)}})['workflow_run_id'])
-        made.append(run)
-        print('asked=%s' % ' '.join(map(str, made)), flush=True)
-        jobs = '%s/runs/%d/jobs?per_page=%d' % (at, run, github.PER_PAGE)
-        got = _wait(lambda: taken(told('GET', jobs, token, UNLISTED).get('jobs', ())) >= len(rows), GRACE_S)
-    except github.UNANSWERED as fault:
-        why = ' (GitHub did not answer: %s)' % fault
-    return run, got, time.monotonic() - began, why
-
-
 def ask(repo, token, words):
-    """`runs=` the runs whose machines were given, `without=` the scarce platforms none was given of ('none' where
-    each was): lines for GitHub's output file; each platform's answer said beside them."""
+    """`runs=` the runs asked for, gate.yml on `ref` with a scarce platform's rows alone and the inputs passed on, said as
+    each is made - for a gate cancelled while it asks -: a line for GitHub's output file; what GitHub answered said
+    beside them."""
     ref, scarce = words[0], json.loads(words[1])
     passed = {name: value for name, _, value in (word.partition('=') for word in words[2:]) if value}
-    made, given, absent = [], [], []
-    try:
-        for platform, rows in scarce.items():
-            run, got, took, why = asked(repo, token, ref, rows, passed, made)
-            if got:
-                given.append(run)
-                print('::notice::%s: a machine given in %.0f s: its turn runs there, in run %d (https://github.com/%s/'
-                      'actions/runs/%d)' % (platform, took, run, repo, run), file=sys.stderr)
-                continue
-            absent.append(platform)
-            try:
-                if run and not removed(repo, token, run, True):
-                    why += ' (run %d left: it did not end)' % run
-            except github.UNANSWERED as fault:
-                why += ' (run %d left: %s)' % (run, fault)
-            print('::%s::%s: no machine given in %.0f s: its turn runs on %s this run%s'
-                  % ('warning' if why else 'notice', platform, took, spread.FALLBACK[platform], why), file=sys.stderr)
-    except KeyboardInterrupt:
-        for run in made:
-            told('POST', '/repos/%s/actions/runs/%d/cancel' % (repo, run), token, UNLISTED, OVER)
-        raise
-    print('runs=%s' % ' '.join(map(str, given)))
-    print('without=%s' % (' '.join(absent) or 'none'))
+    made: list[int] = []
+    for platform, rows in scarce.items():
+        try:
+            made.append(int(github.asked('POST', '/repos/%s/actions/workflows/%s/dispatches' % (repo, WORKFLOW), token, {
+                'ref': ref, 'inputs': {**passed, 'machine': json.dumps(rows)}})['workflow_run_id']))
+        except github.UNANSWERED as fault:
+            print('::warning::%s: no run of it asked for, GitHub did not answer: %s' % (platform, fault), file=sys.stderr)
+            continue
+        print('runs=%s' % ' '.join(map(str, made)), flush=True)
+        print('::notice::%s: its turn runs in run %d once a machine comes (https://github.com/%s/actions/runs/%d)' % (
+            platform, made[-1], repo, made[-1]), file=sys.stderr)
     return 0
 
 
@@ -166,13 +137,30 @@ def _logged(at, token, job):
     print('::%s::\n::endgroup::' % mark, flush=True)
 
 
+def uncome(its, jobs, now):
+    """What is said of the asked run `its` where no machine has taken any of its `jobs` by `now`: how long it was asked
+    for; '' where one has, or where GitHub did not list them (None)."""
+    if jobs is None or not its or taken(jobs):
+        return ''
+    waited = now - datetime.datetime.fromisoformat(its['created_at'].replace('Z', '+00:00'))
+    return '%s: no machine came in %d min%s: its turn ran on the platform beside it alone' % (
+        its.get('display_title') or 'the asked run', waited / datetime.timedelta(minutes=1),
+        ', GitHub dropped it' * (its.get('status') == ENDED))
+
+
 def followed(repo, token, run):
-    """Whether the asked `run` ended green: looked at each FOLLOW_S till it has ended - the gate's job is its bound -,
-    each of its machines' steps said as it starts; then each machine's log, and the run removed."""
+    """Whether the asked `run` ended green, or none came for it (`uncome`), said, and the run withdrawn: looked at each
+    FOLLOW_S till it has ended - the gate's job is its bound -, each of its machines' steps said as it starts; then each
+    machine's log, and the run removed."""
     at, said = '/repos/%s/actions' % repo, {}
     jobs = '%s/runs/%d/jobs?per_page=%d' % (at, run, github.PER_PAGE)
     print('run %d, https://github.com/%s/actions/runs/%d' % (run, repo, run), flush=True)
     its = seen('%s/runs/%d' % (at, run), token)
+    none = uncome(its, seen(jobs, token).get('jobs'), datetime.datetime.now(datetime.timezone.utc))
+    if none:
+        print('::notice::' + none, flush=True)
+        drop(repo, token, [run])
+        return True
     while its.get('status') != ENDED:
         _stepped(seen(jobs, token).get('jobs', ()), said, time.monotonic())
         time.sleep(FOLLOW_S)

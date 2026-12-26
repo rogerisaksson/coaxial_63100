@@ -23,6 +23,11 @@ SEEDS = range(1087, 1087 + 2 * _spread.TOUR + 1)
 PYTHONS = ['3.12', '3.14']
 
 
+def _where(name):
+    """The platforms suite `name` meets on its tour (`spread.tour`)."""
+    return set().union(*_spread.tour(name))
+
+
 def _units_once(parts, names):
     """Whether `parts` hold each of `names` whole in one or its slices each once, every part in the names' order."""
     units = sum(parts, [])
@@ -74,10 +79,10 @@ def test_every_suite_visits_every_platform(report):
     runs = list(SEEDS)
     tours = [runs[k:k + spread.TOUR] for k in range(len(runs) - spread.TOUR + 1)]
     missed = [(name, tour[0]) for name in spread.OFFLINE for tour in tours
-              if not set(spread.tour(name)) <= set().union(*(visits[seed][name] for seed in tour))]
+              if not _where(name) <= set().union(*(visits[seed][name] for seed in tour))]
     report.check('every suite on every platform it holds on in any %d runs on end' % spread.TOUR, not missed, missed[:5])
     twice = runs[:2 * spread.TOUR]
-    one = [(name, p) for name in spread.OFFLINE for p in set(spread.tour(name))
+    one = [(name, p) for name in spread.OFFLINE for p in _where(name)
            if len({spread.python_of(p, seed, PYTHONS) for seed in twice if p in visits[seed][name]}) < len(PYTHONS)]
     report.check('... and on both Pythons there in twice that', not one, one[:5])
     alone = [(name, seed) for seed in SEEDS for name in spread.OFFLINE if spread.tour(name) and not visits[seed][name]]
@@ -224,7 +229,7 @@ def test_a_run_carries_what_it_built(report):
     stem = carried.key().split('-')
     gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
     wired = ('restore-keys: ${{ steps.carried.outputs.key }}-', 'key: ${{ steps.laid.outputs.key }}-${{ github.run_id }}',
-             'include: ${{ %s }}' % (spread_given_kit.LAID % 'kinds'), "CARRY: ${{ (github.event_name == 'push' || inputs.carry)")
+             'include: ${{ fromJSON(needs.workflow.outputs.kinds) }}', "CARRY: ${{ (github.event_name == 'push' || inputs.carry)")
     kept = ('python3 host/tools/dev/carried.py union build/hosttest carried.tar',
             'key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}')
     named, taken = 'carried-${{ matrix.platform }}-part-${{ matrix.part }}', 'pattern: carried-${{ matrix.platform }}-part-*'
@@ -260,12 +265,12 @@ def test_a_run_carries_what_it_built(report):
 
 
 def test_a_scarce_platform_is_asked_for_first(report):
-    """`tools.dev.given`, `spread`'s absent platforms: a run asks GitHub for a Mac in a run of its own before it lays an
-    arm64 machine, and the Mac that takes it runs macOS's turn there; where none is given, the turn is arm64 Linux's
-    that run under arm64's own name, none of it lost. Nothing waits on a laid job, mops up after one or restarts a
-    run; a job is named by its row alone, and no row names an instruction set."""
+    """`tools.dev.given`, `spread.BESIDE`: a run asks GitHub for a Mac in a run of its own as it begins, and the Mac that
+    takes it, whenever it comes, runs macOS's turn there; arm64 Linux runs the same turn, so none of it is lost where none
+    comes and nothing waits for one. Given up at 20 s, 3 gates of 38 had a Mac. Nothing waits on a laid job, mops up after
+    one or restarts a run; a job is named by its row alone, and no row names an instruction set."""
     from tools.dev import spread
-    spread_given_kit.asked_first_and_laid_without(report, SEEDS[:spread.TOUR])
+    spread_given_kit.asked_first_and_waited_for_by_none(report, SEEDS[:spread.TOUR])
 
 
 class _Skips:

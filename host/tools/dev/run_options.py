@@ -61,9 +61,6 @@ def _pick_options(parser):
                              'those: a machine of the gate run again, on any host' % ', '.join(spread.PLATFORMS))
     parser.add_argument('--seed', type=int, default=0,
                         help="with --on: the gate run's seed - its number -, which says whose turn it is (tools.dev.spread)")
-    parser.add_argument('--without', metavar='PLATFORM', nargs='*', default=[], choices=tuple(spread.FALLBACK),
-                        help='with --on: the platforms GitHub gave no machine of in that run (%s), their turn on their '
-                             "stand-ins: 'none' of them where no word follows" % ', '.join(spread.FALLBACK))
     parser.add_argument('--tune', nargs='*', metavar='NAME=VALUE',
                         help="the relays' settings turned while they run, machine-wide: width (jobs at once), reserve (the "
                              'share of the commit kept free), young (s a job counts whole); reset: each its own; none '

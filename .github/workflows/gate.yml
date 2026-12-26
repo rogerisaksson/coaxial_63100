@@ -4,8 +4,8 @@
 # A matrix an architecture, its jobs named by what the matrix does not say - system, Python, part: `arch-x86-64` holds
 # every suite on x86-64 Linux, the reference, again on the other Python the suites that hold the robot's C to its
 # Python, and x86-64 Windows in its turn; `arch-arm64` each suite a second time on the other Python where its turn
-# is (host/tools/dev/spread.py) - arm64 Linux, and arm64 macOS where GitHub gives a Mac, asked first and run in a
-# run of its own (`mac`, `macos`) -, and what arm64 Windows holds in its own code every run;
+# is (host/tools/dev/spread.py) - arm64 Linux, and arm64 macOS, asked for as the run begins and run in a run of its
+# own once a Mac comes (`mac`, `macos`) -, and what arm64 Windows holds in its own code every run;
 # `arch-stm32h7` the firmware. No job names an instruction set: each machine is asked what its processor runs and
 # builds the robot's C for the widest of it (host/tools/dev/metal.py).
 # The turn follows from the run's seed, its number: the same seed lays the same run, by hand too (`seed`). Asked by
@@ -74,7 +74,6 @@ jobs:
       arm64: ${{ steps.laid.outputs.arm64 }}
       scarce: ${{ steps.laid.outputs.scarce }}
       kinds: ${{ steps.laid.outputs.kinds }}
-      follow: ${{ steps.laid.outputs.follow }}
       seed: ${{ steps.laid.outputs.seed }}
       carry: ${{ steps.laid.outputs.carry }}
     steps:
@@ -84,8 +83,7 @@ jobs:
 
   # Setup tried on new machines each tenth push to main (host/tools/dev/tenth.py): where setup.yml has no run on main
   # among the gate's last ten for a push, one is asked - each system and processor on its own metal; else nothing.
-  # Once the Mac is asked (`mac`), whatever it answered: setup's jobs take none of the account's room before that
-  # question is answered, or the Mac's turn would fall to arm64 on the pushes that try the most machines.
+  # Once the Mac is asked for (`mac`): setup's own Macs stand in GitHub's queue behind the gate's.
   # No push starts setup.yml itself: a run made to skip its jobs would stand under every push. A job of its own, as
   # asking a run takes a right no other job here is to hold.
   tenth:
@@ -109,14 +107,10 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python3 host/tools/dev/run_tidy.py
 
-  # macOS runs on GitHub's Macs, and they run short. A job no machine comes for leaves its run red - GitHub drops it a
-  # quarter of an hour on and calls the run a failure - or, withdrawn sooner, cancelled; and a Mac that answers a
-  # question alone is given back before the work is laid, whose job then waits for another. So macOS's turn is asked
-  # for as a run of its own - this gate with macOS's rows and no other job (`machine`, host/tools/dev/given.py) -
-  # before an arm64 machine is laid: a free Mac takes it within seconds and runs the turn there and then, and `macos`
-  # below tells that run here; with no Mac within the grace the asked run is withdrawn and the turn is arm64 Linux's
-  # this run (`spread.FALLBACK`), under arm64's own name. No job of this run asks a Mac, and x86-64's matrix waits
-  # on none of it.
+  # macOS runs on GitHub's Macs, and they run short: one comes within a quarter of an hour in 95 of 100, and a job none
+  # comes for leaves its run red. So macOS's turn is asked for as a run of its own - this gate with macOS's rows and no
+  # other job (`machine`, host/tools/dev/given.py) - before the rest is laid, and nothing here waits for it: arm64 Linux
+  # runs the same turn (`spread.BESIDE`), and `macos` below tells that run once the others have ended.
   mac:
     name: macos asked
     if: ${{ !inputs.machine }}
@@ -126,7 +120,6 @@ jobs:
       contents: read
       actions: write
     outputs:
-      without: ${{ steps.asked.outputs.without }}
       runs: ${{ steps.asked.outputs.runs }}
     env:
       GITHUB_TOKEN: ${{ github.token }}
@@ -142,8 +135,8 @@ jobs:
           MEASURE: ${{ inputs.measure && 'true' || '' }}
         run: python3 host/tools/dev/given.py ask "$REF" "$ROWS" seed="$SEED" carry="$CARRY" measure="$MEASURE" >> "$GITHUB_OUTPUT"
       # A gate cancelled while it asks takes its asked runs with it.
-      - if: ${{ cancelled() && steps.asked.outputs.asked }}
-        run: python3 host/tools/dev/given.py drop ${{ steps.asked.outputs.asked }}
+      - if: ${{ cancelled() && steps.asked.outputs.runs }}
+        run: python3 host/tools/dev/given.py drop ${{ steps.asked.outputs.runs }}
 
   # The offline gate on x86-64: the suites that need no board, no ollama daemon and no bench - the same set
   # `run_tests.py --offline` has always named - every one, every run, on the reference, x86-64 Linux, in the workflow's
@@ -355,8 +348,8 @@ jobs:
   # SME2 is emulated on a desk alone (run_tests.py --linux --arch arm64 --isa sme2): hours under QEMU.
   arch-arm64:
     name: ${{ matrix.system }} ${{ matrix.python }} ${{ matrix.part }}/${{ matrix.n }}
-    if: ${{ !cancelled() && (inputs.machine || (needs.workflow.result == 'success' && needs.mac.result == 'success')) }}
-    needs: [workflow, mac]
+    if: ${{ !cancelled() && (inputs.machine || needs.workflow.result == 'success') }}
+    needs: workflow
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
@@ -365,7 +358,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ inputs.machine && fromJSON(inputs.machine) || fromJSON(needs.workflow.outputs.arm64)[needs.mac.outputs.without] }}
+        include: ${{ fromJSON(inputs.machine || needs.workflow.outputs.arm64) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -408,7 +401,7 @@ jobs:
           key: meshes-${{ github.run_id }}
           restore-keys: meshes-
           enableCrossOsArchive: true
-      - run: python tools/dev/run_tests.py --offline --on ${{ matrix.platform }} --seed "$SEED" --part ${{ matrix.part }}/${{ matrix.n }} ${{ needs.mac.outputs.without && needs.mac.outputs.without != 'none' && format('--without {0}', needs.mac.outputs.without) || '' }} ${{ inputs.measure && '--measure' || '' }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
+      - run: python tools/dev/run_tests.py --offline --on ${{ matrix.platform }} --seed "$SEED" --part ${{ matrix.part }}/${{ matrix.n }} ${{ inputs.measure && '--measure' || '' }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
         shell: bash
         working-directory: host
         env:
@@ -446,15 +439,14 @@ jobs:
           seed $SEED)" "$SEED" ${{ matrix.runner }} ${{ matrix.python }}
 
   # macOS's turn as the Mac ran it in its own run, told here: each step as it starts, then its log and its verdict;
-  # the asked run removed once told. After arm64's own machines: a place among the run's twenty is free then, and the
-  # Mac has mostly ended. A gate cancelled takes the Mac's run with it.
+  # the asked run removed once told. After every other machine: the Mac has had as long to come, and has mostly ended;
+  # where none came the asked run is withdrawn, and that said. A gate cancelled takes the Mac's run with it.
   macos:
     if: ${{ always() && needs.mac.outputs.runs }}
-    needs: [workflow, mac, arch-arm64]
+    needs: [workflow, mac, arch-x86-64, arch-arm64]
     runs-on: ubuntu-latest
-    # Bounded by the relay's own limit on the Mac turn's planned seconds (tools/dev/workflow.py followed): a run
-    # that goes silent is cut there, not followed to GitHub's six hours.
-    timeout-minutes: ${{ fromJSON(needs.workflow.outputs.follow).macos }}
+    # The Mac's own job, arch-arm64's above, is bounded at 30: one that came last is followed to there.
+    timeout-minutes: 35
     permissions:
       contents: read
       actions: write
@@ -473,12 +465,12 @@ jobs:
   # newest, none a week old. Packed and saved on ubuntu-latest: a cache's write waits on no scarce machine.
   carried:
     if: ${{ always() && needs.workflow.outputs.carry && !inputs.machine }}
-    needs: [workflow, mac, arch-x86-64, arch-arm64]
+    needs: [workflow, arch-x86-64, arch-arm64]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.workflow.outputs.kinds)[needs.mac.outputs.without] }}
+        include: ${{ fromJSON(needs.workflow.outputs.kinds) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7

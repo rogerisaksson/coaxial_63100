@@ -56,8 +56,8 @@ PLATFORMS = {
     WINDOWS: Platform('windows-latest', X86, WINDOWS, 200.0, 4, 1.55, None, machine_detector.TABLES[machine_detector.WIN]),
     WINARM: Platform('windows-11-arm', ARM, WINDOWS, 150.0, 4, 2.4, None, machine_detector.TABLES[machine_detector.WINARM])}
 #: The stops of a tour: a platform as often as its machines can take of the work, an odd number, so that a suite comes
-#: back to a stop on the other Python. macOS has one machine: the Mac a run asks for first is the one it then needs
-#: (tools/dev/given.py), where a second got none a quarter of an hour on. Of 3 processors at the slowest pace seen, it
+#: back to a stop on the other Python. macOS has one machine: a run asks for one Mac (tools/dev/given.py), where a
+#: second got none a quarter of an hour on. Of 3 processors at the slowest pace seen, it
 #: holds a fifteenth of the suites in the reference's time, at most 361 s where that takes 540, by its table as
 #: sixteen of its turns measured it (tests/test_spread.py holds it under the run's others; by the table before, 470 s,
 #: and a ninth took it to 584). x86-64 Windows has one stop too: a machine of 4 threads on 2 cores, the
@@ -68,10 +68,10 @@ PLATFORMS = {
 TURNS = (ARM64,) * 5 + (WINDOWS,) + (ARM64,) * 2 + (MACOS,) + (ARM64,) * 6
 TOUR = len(TURNS)
 #: The platforms GitHub runs short of machines for, each with the nearest whose runners always come - its
-#: architecture's own: a run is asked whether a machine is given now before it lays one (tools/dev/given.py), and
-#: where none is, the platform's turn is its stand-in's that run (`absent`), under the stand-in's own name. macOS
-#: runs on Apple silicon of 3 processors; arm64 Linux stands in.
-FALLBACK = {MACOS: ARM64}
+#: architecture's own -, which runs its turn as well: its machine is asked for as the run begins (tools/dev/given.py)
+#: and comes within a quarter of an hour in 95 of 100, 43 of them within 20 s, and nothing of the run waits for it.
+#: macOS runs on Apple silicon of 3 processors; arm64 Linux beside it.
+BESIDE = {MACOS: ARM64}
 #: The robot's C beside its Python, to the bit: what a change of C breaks on one target alone; and the targets they
 #: are held on every run.
 PARITY = (AERO_CORE, BORNE, COMPILED, MPPI_CORE, NATIVE, QP, QUICK, REGISTRY, SE3_CORE, SE3_GRIP, SYSID, TICK,
@@ -94,56 +94,46 @@ def weights(platform):
     return {**machine_detector.weights(), **machine_detector.table(its.table), machine_detector.BATONS: float(its.batons)}
 
 
-def stop(suite, platform, absent=()):
-    """Where `suite` makes its stop of `platform`: there; its stand-in's (FALLBACK) where the platform is `absent`;
-    and on x86-64 again instead (ALSO) where it does not hold yet (NOT_YET) on the platform or, that absent, on the
-    stand-in."""
+def stop(suite, platform):
+    """Where `suite` runs at its stop of `platform`: there, and on the platform beside it (BESIDE) where its machine may
+    not come; on x86-64 again instead (ALSO) where it does not hold yet (NOT_YET), on the one or on the other."""
     if suite in NOT_YET.get(platform, {}):
-        return ALSO
-    there = FALLBACK[platform] if platform in absent else platform
-    return ALSO if suite in NOT_YET.get(there, {}) else there
+        return (ALSO,)
+    beside = [p for p in (BESIDE.get(platform),) if p]
+    return (platform, *(ALSO if suite in NOT_YET.get(p, {}) else p for p in beside))
 
 
-def tour(suite, absent=()):
+def tour(suite):
     """The stops `suite` makes, a run each: TURNS, each as `stop` lays it - its second run on the other Python all the
     same, and the tour as long: held off arm64, the suite is not on macOS every run."""
-    return tuple(stop(suite, platform, absent) for platform in TURNS)
+    return tuple(stop(suite, platform) for platform in TURNS)
 
 
-def visited(suites, seed, absent=()):
-    """{suite: the platforms beside the reference it runs on at `seed`}: its tour's stop, and where it is one of PARITY
-    each of FIXED it holds on; a platform `absent` is none of them, its stops its stand-in's. At a scarce platform's
-    stop a suite the stand-in does not hold yet runs on ALSO as well, given a machine or not: what x86-64 runs is laid
-    before that is known. The suites are cut in bins by their tours with every platform given, so an absent one
-    moves no suite to another seed: cut by the tours without it, two tours it made alike shared their bins, and a
-    suite's stop on a third platform came at another run."""
+def visited(suites, seed):
+    """{suite: the platforms beside the reference it runs on at `seed`}: its tour's stop; each of EACH it holds on, and
+    each of FIXED where it is one of PARITY. The suites are cut in bins by their tours."""
     out, alike, work = {}, {}, weights(REFERENCE)
     for name in suites:
         alike.setdefault(tour(name), []).append(name)
-        out[name] = {p for p in FIXED if name in PARITY and name not in NOT_YET.get(p, {})}
-        for p in (p for p in EACH if name not in NOT_YET.get(p, {})):
-            out[name] |= {stop(name, p, absent)} | ({ALSO} if name in NOT_YET.get(FALLBACK.get(p, ''), {}) else set())
+        out[name] = {p for p in EACH + FIXED * (name in PARITY) if name not in NOT_YET.get(p, {})}
     for stops, names in alike.items():
         for at, held in enumerate(machine_detector.split(names, len(stops), work) if stops else ()):
-            turn = (at + seed) % len(stops)
             for k in held:
-                out[names[k]] |= ({stop(names[k], TURNS[turn], absent)}
-                                  | ({ALSO} if names[k] in NOT_YET.get(FALLBACK.get(stops[turn], ''), {}) else set()))
+                out[names[k]].update(stops[(at + seed) % len(stops)])
     return out
 
 
-def on(platform, seed, suites=OFFLINE, absent=()):
-    """Those of `suites` that run on `platform` at `seed`, in their order: every one on the reference; with the
-    platforms `absent` none on those, their turn on their stand-ins."""
+def on(platform, seed, suites=OFFLINE):
+    """Those of `suites` that run on `platform` at `seed`, in their order: every one on the reference."""
     if platform == REFERENCE:
         return list(suites)
-    visits = visited(suites, seed, absent)
+    visits = visited(suites, seed)
     return [name for name in suites if platform in visits[name]]
 
 
-def parts(platform, seed, n, suites=OFFLINE, sharded=SHARDED, absent=()):
+def parts(platform, seed, n, suites=OFFLINE, sharded=SHARDED):
     """What runs on `platform` at `seed` in `n` machines' parts of equal work there (`machine_detector.parts`)."""
-    return machine_detector.parts(on(platform, seed, suites, absent), n, weights(platform), sharded)
+    return machine_detector.parts(on(platform, seed, suites), n, weights(platform), sharded)
 
 
 def longest(platform, seed, n, suites=OFFLINE):
@@ -156,19 +146,17 @@ def longest(platform, seed, n, suites=OFFLINE):
     return its.start + max(took) / its.pace
 
 
-def machines(count, seed, suites=OFFLINE, absent=()):
+def machines(count, seed, suites=OFFLINE):
     """{platform: how many of `count` machines it has at `seed`}: its most each that has one - a platform of few
     runners, macOS, takes them at once, its turns sized to end before the rest - and one each other that has suites,
     then each further one to the platform whose longest machine is the run's, till none is left or that platform has
-    its most. A platform `absent` has none: its stand-in has its machines with its turn, the others theirs as ever."""
+    its most."""
     out = {p: min(PLATFORMS[p].most or 1, count) for p in PLATFORMS if on(p, seed, suites)}
     took = {p: longest(p, seed, 1, suites) for p in out}
     while sum(out.values()) < count:
         slowest = max((p for p in out if out[p] < (PLATFORMS[p].most or count)), key=lambda p: took[p])
         out[slowest] += 1
         took[slowest] = longest(slowest, seed, out[slowest], suites)
-    for platform in absent:
-        out[FALLBACK[platform]] = out.get(FALLBACK[platform], 0) + out.pop(platform, 0)
     return out
 
 
@@ -177,11 +165,11 @@ def python_of(platform, seed, pythons):
     return pythons[(seed + (platform != REFERENCE)) % len(pythons)]
 
 
-def said(seed, count, pythons, absent=()):
+def said(seed, count, pythons):
     """The lines that tell a run of `seed` on `count` machines: each one's platform, its Python, its suites."""
     out = []
-    for platform, n in machines(count, seed, absent=absent).items():
-        for k, part in enumerate(parts(platform, seed, n, absent=absent), 1):
+    for platform, n in machines(count, seed).items():
+        for k, part in enumerate(parts(platform, seed, n), 1):
             units = ['%s %d/%d' % unit if unit[2] > 1 else unit[0] for unit in part]
             out.append('seed %d  %s  %s  %d/%d: %s' % (seed, platform, python_of(platform, seed, pythons), k, n,
                                                        ', '.join(units)))

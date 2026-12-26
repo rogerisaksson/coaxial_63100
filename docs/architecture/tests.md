@@ -69,8 +69,9 @@ document.
   one Python, and the parity suites again on the other; `arch-arm64` runs
   each a second time on the other Python where its turn is by the run's
   seed (tools/dev/spread.py: arm64 Linux, the parity suites every run, and
-  arm64 macOS where GitHub gives a Mac - asked for first, run in a run of
-  its own and told by the job `macos`, tools/dev/given.py), the suites not
+  arm64 macOS - a Mac asked for as the gate begins, in a run of its own that
+  nothing waits for, arm64 Linux running the same turn, and told by the job
+  `macos` once the rest has ended, tools/dev/given.py), the suites not
   run on a platform yet each with its reason (tools/dev/spread_left.py). No
   job names an instruction set: each machine builds the robot's C for the
   widest its processor runs (tools/dev/metal.py). Each platform's machines
@@ -96,7 +97,7 @@ document.
   (ubuntu-24.04-arm), \*nix (freebsd 15), Windows (windows-11-arm) -, the
   kind of setup choosing its steps (`tools/dev/fresh_machines.py`). Each
   tenth push to main the gate's `tenth` asks for each system and processor
-  on its own metal, once its Mac is asked; the week's run takes those, the
+  on its own metal, once its Mac is asked for; the week's run takes those, the
   distributions and a Mac with no Homebrew and no Xcode. A green run of
   each, from nothing to the front page:
 

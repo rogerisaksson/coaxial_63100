@@ -79,7 +79,7 @@ def asked_suites(args):
     if prepend:
         suites[:0] = [name for name in STRUCTURES if name not in suites]
     if args.on:
-        suites = spread.on(args.on, args.seed, suites, tuple(args.without))
+        suites = spread.on(args.on, args.seed, suites)
     if args.part:
         suites = _part_of(args, suites)
     if prepend:
@@ -210,7 +210,7 @@ def _hosted(args, suites, pool):
         print('relay: the eyes draw few frames%s - %s' % (' on %s' % args.on if args.on else '', args.frames), flush=True)
     if args.part:
         k, n = args.part
-        told = ' on %s, seed %d%s' % (args.on, args.seed, ''.join(', without %s' % p for p in args.without)) if args.on else ''
+        told = ' on %s, seed %d' % (args.on, args.seed) if args.on else ''
         print('part %d of %d%s: %d suites - %s' % (k, n, told, len(suites), ', '.join(suites)), flush=True)
     if pool is None and set(suites) & set(WARM_DRAWN):
         _drawn()
