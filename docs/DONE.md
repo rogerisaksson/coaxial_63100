@@ -125,3 +125,21 @@ the two hundred and sixty-five before these: [DONE_1-50](DONE_1-50.md),
     0.1-14.3 deg off axis, 0.0 N floor load) and rise to `stand` (322-330 N,
     surety 0.95; `test_errands` 39/39, `test_floor` 23/23, `test_spread` 37/37,
     `test_layout` 71/71, `test_structure` 5 070/5 070).
+8. Doorway exit line held within 3 cm across lodge starts
+    (`machine/way/{dock,corridor}.py`, `tools/sim/doorway.py`,
+    `tests/{doorway_arm_kit,test_errands}.py`,
+    `docs/{todo/wayfinder,findings/doorway}.md`): retired `todo/wayfinder.md`
+    item (*"The line through a door kept"*). Bounded `exit_door` in
+    `dock.LANDS` to `2.0 * poise.MARGIN_M` (3.6 cm, centring `dock.placed`
+    within `poise.MARGIN_M` = 1.8 cm) and gated `corridor._through_door`'s
+    in-stride `flows` on projected sill crossing within `lat_tol`, place and
+    stop within `0.5 * lat_tol`, and heading within `0.5 * modal.LIST_RAD`.
+    Across all 108 lodge starts: 108/108 out, 0 falls, 0 arm post contacts,
+    1.14 cm median (-0.08 cm signed), 100/108 (92.6 %) under 3 cm (baseline
+    106/108, 1 fall, 2 post contacts, 63/106 under 3 cm); across the 36-exit
+    ensemble (`doorway.exits`), 36/36 out, 0 falls, 0 post contacts, 0.89 cm
+    median, 4.69 cm max, and 34/36 (94.4 %) under 3 cm (34, 34 and 35 across
+    -1e-4, 0 and +1e-4 rad), held in `test_errands` (`test_errands` 40/40,
+    `test_wayfinder` 19/19, `test_docks` 22/22, `test_turn_entry` 41/41,
+    `test_platform` 88/88, `test_spread` 40/40, `test_layout` 71/71,
+    `test_structure` 5 070/5 070).

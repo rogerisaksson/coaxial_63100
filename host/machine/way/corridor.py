@@ -22,7 +22,7 @@ tip_half_width = _funnel.tip_half_width
 _TRAIL_U_MIN_M, _TRAIL_DV_MIN_M, _PRE_PIVOT_BEND = 0.15, 0.03, 0.42
 _GLIDE_YAW_RAD, _GLIDE_GAIN, _GLIDE_MIN_M, _GLIDE_MAX_M, _GLIDE_CAP_SHARE = 0.45, 0.8, 0.04, 0.40, 0.5
 _TRACK_HOLD_U_M, _TRACK_STOP_PAD_M, _TRACK_YAW_RAD = 0.10, 0.10, 0.36
-_FLOW_PAR_MIN_M, _FLOW_STAGE_LEAD_M, _FLOW_VPERP_MAX, _FLOW_YAW_RAD = 0.40, 0.25, 0.22, 0.26
+_FLOW_PAR_MIN_M, _FLOW_STAGE_LEAD_M, _FLOW_TOL_SHARE, _FLOW_YAW_SHARE = 0.40, 0.25, 0.5, 0.5
 
 
 def ahead(curve, k: int, at, held=(), er=None, final_leg: bool = False, s_par: float = 0.0, *, s_perp: float = 0.0):
@@ -219,7 +219,7 @@ def _stops(e, way, gap: float, left_m, stop_at, track: bool, *, dist_stop: float
 
 def _through_door(e, at, s_par: float, s_perp: float, s_perp_stop: float, v_perp: float, err_yaw: float):
     """`(held, flows)` of the robot on its last leg to a doorway: whether it keeps its track down the funnel past a stop, and
-    whether it is so well in line at its stage that it walks on in."""
+    whether its place, stop and projected sill crossing are so well in line at its stage that it walks on in."""
     held = e.get('held', ())
     stage_mouth = (e['x_dock'] + e['d_stage'] * e['nx'], e['z_dock'] + e['d_stage'] * e['nz'])
     track = (s_par > e['d_stage'] + _TRACK_HOLD_U_M
@@ -227,11 +227,11 @@ def _through_door(e, at, s_par: float, s_perp: float, s_perp_stop: float, v_perp
              and abs(s_perp_stop) <= e['lat_tol'] + _TRACK_STOP_PAD_M
              and abs(err_yaw) <= _TRACK_YAW_RAD
              and door_clear(held, at, stage_mouth))
+    s_perp_sill = s_perp + v_perp * (max(0.0, s_par) / CORNER_SPEED)
     flows = (_FLOW_PAR_MIN_M <= s_par <= e['d_stage'] + _FLOW_STAGE_LEAD_M
-             and abs(s_perp) <= e['lat_tol']
-             and abs(s_perp_stop) <= e['lat_tol']
-             and abs(v_perp) <= _FLOW_VPERP_MAX
-             and abs(err_yaw) <= _FLOW_YAW_RAD
+             and max(abs(s_perp), abs(s_perp_stop)) <= _FLOW_TOL_SHARE * e['lat_tol']
+             and abs(s_perp_sill) <= e['lat_tol']
+             and abs(err_yaw) <= _FLOW_YAW_SHARE * modal.LIST_RAD
              and door_clear(held, at, stage_mouth))
     return track, flows
 

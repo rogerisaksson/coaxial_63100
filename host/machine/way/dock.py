@@ -37,10 +37,11 @@ from machine.way import wayfinder
 
 #: The robot's arrivals off facing the face, rad: head on, aslant either way, along it either way.
 ARRIVALS = tuple(k * 0.25 * math.pi for k in (0, 1, -1, 2, -2))
-#: How far off its dock's point, along the face, the robot may land on what it lies along, m: its stops' spread. Let
-#: land wherever its hanging hands were within it, the robot stopped 0.29 m aside of the lodge bed's middle, the first
-#: of the end its way met, and lay with an arm on the long side's edge.
-LANDS = {'lie_bed': se2.STOP_SPREAD_M, 'leg_bed': se2.STOP_SPREAD_M}
+#: How far off its dock's point, along the face, the robot may land on what it lies along or walks through, m:
+#: its stops' spread on a bed, twice its ZMP's margin on a doorway (so `placed` holds its soles' middle within
+#: `poise.MARGIN_M` of the doorway's line). Let land wherever its hanging hands were within the doorway (0.17 m),
+#: the last leg began 9 cm off at the median and crossed the sill under 3 cm in only 23 of 36 exits.
+LANDS = {'lie_bed': se2.STOP_SPREAD_M, 'leg_bed': se2.STOP_SPREAD_M, 'exit_door': 2.0 * poise.MARGIN_M}
 
 
 def docks():

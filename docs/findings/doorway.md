@@ -82,3 +82,15 @@ world (`machine.way.caught`; test_errands).
   brake by turns, and a hair off that start none of 7. Walked on out of the tread
   with no stand between, the robot drifted up to 20 cm aside, an arm on a post in
   5 of 18.
+- After `88bb70d8f` cured the walk/turn toggle, bounding `exit_door` in
+  `dock.LANDS` to `2.0 * poise.MARGIN_M` (3.6 cm, centring `dock.placed` within
+  `poise.MARGIN_M` = 1.8 cm) and gating `corridor._through_door`'s in-stride
+  flow on projected sill crossing (`s_perp + v_perp * s_par / CORNER_SPEED`
+  within `lat_tol`, place and stop within `0.5 * lat_tol`, heading within
+  `0.5 * modal.LIST_RAD`) brings the 36 lodge exits (`tools/sim/doorway.py
+  --exits`) to 36 of 36 out, 0 falls, 0 arms on a post, 0.89 cm median, 4.69 cm
+  at most, and 34 of 36 (94.4 %) under 3 cm (34, 34 and 35 across -1e-4, 0 and
+  +1e-4 rad; baseline 34/36 out, 1 fall, 1 post hang, 21/34 under 3 cm). Across
+  all 108 lodge starts: 108 of 108 out, 0 falls, 0 arms on a post, 1.14 cm
+  median (-0.08 cm signed), and 100 of 108 (92.6 %) under 3 cm, held in
+  `test_errands`.

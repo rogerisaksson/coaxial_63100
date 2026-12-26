@@ -73,7 +73,7 @@ def test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on(report):
     line it was caught on and walks on, W pressed again meanwhile kept; told so on its way out of the lodge's door, its
     exit is taken up again and ends outside."""
     from machine.body import figure
-    from machine.process import worker
+    from machine.process import sprung, worker
     from machine.way import caught, furniture
     from machine.world import physics, room
     physics.ROOM = 0.0
@@ -107,7 +107,7 @@ def test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on(report):
     s, seen = worker.session(), []
     worker.apply(s, {'say': 'exit_door'})
     g = s['g']
-    _run(s, EXIT_S, until=lambda g_: (g_.get('_errand') or {}).get('phase') == 'door' and bool(g_.get('_twist_active')))
+    _run(s, EXIT_S, until=lambda g_: (g_.get('_errand') or {}).get('phase') == 'door' and sprung.doing(g_) == 'walk')
     caught.begun(g, s['gym'], 1, worker.heard)
     _run(s, EXIT_S, until=lambda g_: g_.get('_errand') is None, seen=_phases(seen))
     z = float(furniture.where(g)[2])
@@ -248,3 +248,19 @@ def test_the_arms_come_in_beside_what_the_robot_passes(report):
                  abs(walks['left_shoulder_roll'] + 11.7) < 0.1 and abs(walks['right_shoulder_roll'] + 4.2) < 0.1
                  and min(walks[side + j] for side in ('left_', 'right_') for j in ('shoulder', 'elbow')) > 2.0
                  and set(bears) == {'right_shoulder_roll', 'right_shoulder', 'right_elbow'} and not stood, '%s, %s, %s' % (walks, bears, stood))
+
+
+def test_the_line_through_a_door_is_kept(report):
+    """Said `exit_door` across the 36 lodge spots and headings (`tools.sim.doorway.exits`), the robot exits
+    every one without falling, crosses the sill within 3 cm of its planned line in at least 9 of 10 exits,
+    and touches no arm on a post."""
+    from tools.sim import doorway
+    rows = doorway.exits()
+    ok = [r for r in rows if r['ok']]
+    kept = sum(r['sill_m'] < doorway.LINE_M for r in ok)
+    posts = sum(r['post_n'] > 0.0 for r in rows)
+    report.check('36 lodge exits: all out, >= 9 of 10 cross the sill under 3 cm off the planned line, 0 arm post touches',
+                 len(rows) == 36 and len(ok) == 36 and kept * 10 >= 9 * len(rows) and posts == 0,
+                 'out=%d/%d under_3cm=%d/%d posts=%d max_cm=%.2f'
+                 % (len(ok), len(rows), kept, len(rows), posts,
+                    100.0 * max((r['sill_m'] or 0.0) for r in rows)))
