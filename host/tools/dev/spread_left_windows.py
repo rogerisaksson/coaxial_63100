@@ -32,7 +32,7 @@ ON_ARM: dict[str, tuple[str, str]] = {
         s.AFFORD, s.BORNE, s.BUSES, s.CAMERA, s.CHAIN, s.CHAIR_SEATED, s.CLASSES, s.COMPILED, s.DEPENDS, s.DOCKS, s.DSP,
         s.ENGRAMS, s.ERRANDS, s.FLOOR, s.GATE, s.GAZE, s.GYNOID, s.HOTSWAP, s.INTROSPECT, s.KERNEL, s.LEAP,
         s.METACOMPILER_RIG, s.MIRRORS, s.MOVE_HANDOVER, s.FLOOR_MOVES, s.NATIVE_BODY, s.NATIVE_SYSID, s.ORTHO, s.PLATFORM, s.PORTED,
-        s.POSTURES, s.QP, s.QUICK, s.REGISTRY, s.REPLAYS, s.SCENARIOS, s.SHIELD, s.SIGHT, s.SITUATION, s.SYSID,
+        s.POSTURES, s.QP, s.QUICK, s.REGISTRY, s.RELIEF, s.REPLAYS, s.SCENARIOS, s.SHIELD, s.SIGHT, s.SITUATION, s.SYSID,
         s.SYSID_LIVE, s.TICK, s.TUNE, s.TURN_ENTRY, s.VIEWS_FLOOR, s.VIEWS_SEAT, s.WASD, s.WBC_CORE, s.WEAR,
         s.WRENCH), _BLAS),
     s.METACOMPILER_PACK: ("two checks of the link's step in C - 'the link's step in C is its step in python on the study's "

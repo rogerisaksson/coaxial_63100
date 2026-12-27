@@ -105,3 +105,34 @@ of 3 at 3.3 to 3.5 s, its pace risen from 0.55 to 1.8 m/s over two treads.
 - On 995c1aa2 the tank off alone changes the run and not its end: 0 of 3, down
   at 3.2 s; the slew and the jerk unclipped, the same run to the digit. Breaks
   after 4fb5594e8 were not sought: a climb the drives can give comes first.
+
+## The flight as the eyes tell it
+
+The scene `stairs` tells the robot its flight (`worker.told_floor`); the
+climb is to be judged from what the camera sees. Measured at the lodge's loft
+stair, five treads 0.15 m by 0.30 m, the robot posed 0.6 m and 0.3 m before
+the first riser, four looks level and four by the gaze's lower row:
+
+- The map's things (`voxels`, 0.10 m) do not carry a climb: no first or second
+  tread among them in the lane, the others' edges up to 0.1 m off, their
+  classes changing between `stairs`, `stool` and `table` as the robot nears.
+- The looks' own points do: in 2 cm bins along the way, the height 80 % of a
+  bin's points lie under tells all five risers within one bin and the tops
+  within 6 mm.
+- `machine.eyes.relief` keeps them: each 2 cm cell of the floor its last
+  eight heights, a lane's bins their share. Kept as its highest alone, a cell
+  before a riser took the nosing's smear for its top and the upper risers
+  were told 2 to 4 cm near. From 0.6 m: risers at 0.60, 0.90, 1.20, 1.50,
+  1.82 m (built 0.60 to 1.80), rises 0.148 to 0.155.
+- A map kept over an approach holds a tread's level to 1 to 2 cm, not to
+  one: two stands' looks are laid about 1 cm apart in height and 2 cm along
+  (the mosaic's own scatter), and the share of the mix lies over either.
+- Posed 0.3 m before the first riser, the gaze's rows as they are (level and
+  30 degrees down of the eyes' rest) show the lane from 0.53 m on; the gimbal
+  at its end, 35 degrees, from 0.39 m: the riser's foot stays hidden. The
+  neck bowed 10 degrees shows the lane from 0.17 m on and the first riser at
+  0.28 m (built 0.30); 20 degrees from 0.03 m. The gaze turns the eyes alone:
+  a stair's foot that near is seen only as the head bows.
+- The floor the eyes lay reaches the footholds (`modal.MAP_*`) where no scene
+  told one. Not yet a climb: the cocoon holds the robot short of every thing
+  over its ankle, a tread too, and the told flight itself falls (above).

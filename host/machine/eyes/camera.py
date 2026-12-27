@@ -35,9 +35,9 @@ POSES = ('xpos', 'xquat', 'xmat', 'geom_xpos', 'geom_xmat', 'site_xpos', 'site_x
 #: What the robot's scene's laying writes into its model as it runs (`floor.lay`): its geoms'
 #: sizes and places.
 PLACED = ('geom_size', 'geom_pos')
-#: What the robot's map apart says once warm (`main`): no things, no view, no looks, no floor - its own till
+#: What the robot's map apart says once warm (`main`): no things, no view, no looks, no floor, no treads - its own till
 #: its first look's reach it.
-READY = ([], None, 0, None)
+READY = ([], None, 0, None, None)
 
 
 class _Posed:
@@ -76,7 +76,7 @@ def main():
     keep, kept = sight.Keep(), {}
 
     def took(ask):
-        binary, poses, placed, head, gz, held, unfloor = ask
+        binary, poses, placed, head, gz, held, unfloor, lane = ask
         if binary is not None:
             if 'world' in kept:
                 kept['world'].eyes.close()
@@ -87,7 +87,7 @@ def main():
         if unfloor:
             keep.forget()
         keep.took(*kept['world'].shot(poses, placed, head, gz, held))
-        return sight.told(keep), keep.view(), keep.map.looks, keep.fix
+        return sight.told(keep), keep.view(), keep.map.looks, keep.fix, None if lane is None else (lane, keep.relief.seen(lane))
     try:
         aside.serve(took)
     finally:
@@ -109,10 +109,11 @@ class Camera:
             # first look's reach it; a look laid onto its floor (`sight.Keep.took`) its own
             # to take once (`fixed`)
             self.looked_at, self.sent, self.things, self.seen, self.looks, self.fix = None, False, [], None, 0, None
+            self.floor, self.lane = None, None
             self.shot, self.shown, self._ready = None, None, True
             # the robot's model sent by a thread of its own, its write the first down the pipe (`_said`): the robot's map
             # apart booting, its 3 MB written here held the robot's laying till it read them
-            warm = (_binary(world.model), None, None, None, None, None, False)
+            warm = (_binary(world.model), None, None, None, None, None, False, None)
 
             def _send_warm():
                 with suppress(MachineError):
@@ -142,7 +143,8 @@ class Camera:
         robot's map apart's boot, its renderer's laying and its first shot held the robot's first world second
         3 s and more -, `shown` the (time, head, gaze) they were shot at, none before a look's; this one's
         world sent to be shot from its `head` {pos, quat} as its estimate has it at the
-        robot's gaze `gz`, its gimbals as it holds them (`held`, `gaze.held`); whether one was.
+        robot's gaze `gz`, its gimbals as it holds them (`held`, `gaze.held`), its floor's treads to be read along
+        `self.lane` (`relief.asked`; None not); whether one was.
         Not `waited` - the robot's eyes not its own (SIGHT 0: its registry on the world's boxes, its camera
         its page's view alone) -, nothing is waited for: what its map apart has said is taken, and a look
         still in flight leaves this one's world unsent, its looks due as ever (`_drained`)."""
@@ -153,10 +155,10 @@ class Camera:
             return True
         if self.sent:
             self.ready()
-            self.things, self.seen, self.looks, self.fix = self._told()
+            self.things, self.seen, self.looks, self.fix, self.floor = self._told()
         self._said((None, {k: getattr(world.data, k) for k in POSES}, {k: getattr(world.model, k) for k in PLACED},
                     head, tuple(map(float, gz)), None if held is None else {s: tuple(map(float, a)) for s, a in held.items()},
-                    bool(unfloor)))
+                    bool(unfloor), self.lane))
         self.shown, self.shot = self.shot, (now, head, tuple(map(float, gz)))
         self.looked_at, self.sent = now, True
         return True
@@ -177,7 +179,7 @@ class Camera:
             if self._ready:
                 self._ready = False
                 continue
-            self.things, self.seen, self.looks, self.fix = told
+            self.things, self.seen, self.looks, self.fix, self.floor = told
             self.sent = False
 
     def _told(self):
@@ -209,6 +211,12 @@ class Camera:
         None after it is taken."""
         fix, self.fix = self.fix, None
         return fix
+
+    def floored(self):
+        """The last look's treads along the lane it was asked (`relief.Relief.seen`: the lane, its profile), once: None
+        after it is taken."""
+        floor, self.floor = self.floor, None
+        return floor
 
     def view(self):
         return self.seen

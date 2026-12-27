@@ -67,6 +67,18 @@ double vs_noise_median(double *v, int32_t n);
    pixel of disparity is summed as, `grains` room for them, a picture, `room` for two. */
 void vs_plane_kept(const uint8_t *restrict kept, const double *restrict disp, const int32_t *restrict shape,
                    const double *restrict told, int32_t *restrict grains, double *restrict room, uint8_t *restrict out);
+/* A look's points `xyz` (`count` of them, x y z each) seen from `eye` into the relief's rings `heights` (`shape`: its
+   cells along x and z, a ring's heights): each cell's heights this look, a ring's at most, written from `to` on over its
+   oldest, `to` moved on. `told`: the grid's least x and z, a cell's edge, the heights taken between, the squares of the
+   ranges taken between; `taken` a byte a cell, 0 as it comes and as it is left. */
+void vs_relief_add(const double *restrict xyz, int64_t count, const double *restrict eye, const int32_t *restrict shape,
+                   const double *restrict told, float *restrict heights, int64_t *restrict to, uint8_t *restrict taken);
+/* Into `out`, a bin each, the height `told[7]` of the heights kept across a lane lie under, NaN where under `shape[6]`
+   are kept: the bins `shape[4]` from the `shape[3]`th along the lane from (`told[0]`, `told[1]`) along (`told[2]`,
+   `told[3]`), `shape[5]` cells either side; `shape` begins as `vs_relief_add`'s, `told[4]` and `told[5]` the grid's least
+   x and z, `told[6]` a cell's edge. Returns 0, nothing told, where a bin's lane holds more than the room for it. */
+int32_t vs_relief_along(const float *restrict heights, const int32_t *restrict shape, const double *restrict told,
+                        double *restrict out);
 int32_t vs_voxel_met(const uint8_t *restrict on, int32_t nx, int32_t ny, int32_t nz, const int32_t *restrict offs,
                      int32_t n_off, const double *restrict moments, const double *restrict noise, double ox, double oy,
                      double oz, double voxel, double meets, int32_t *restrict pos_of, int32_t *restrict at,

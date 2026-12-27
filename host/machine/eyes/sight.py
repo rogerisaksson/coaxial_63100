@@ -20,8 +20,8 @@ import weakref
 from machine import blas, libm, libm_bound
 from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, EY, numpy_once
 from machine.eyes.voxels import CELL_M, X_M, Z_M
-from machine.eyes import (epipolar, gimbal, grids, ground, instances, noise, opengl, sight_looks as _looks, squint,
-                          surfaces, voxels)
+from machine.eyes import (epipolar, gimbal, grids, ground, instances, noise, opengl, relief, sight_looks as _looks,
+                          squint, surfaces, voxels)
 from machine.eyes.grids import coded, convex, joined_by, rim as _rim
 
 #: A look's points every EVERY'th pixel each way: at 640 x 480 the robot's map's 19 200 points a look as at
@@ -228,6 +228,7 @@ class Keep:
 
     def __init__(self):
         self.map = voxels.Map({k: a for k, (a, _b) in LOOKS.items()})
+        self.relief = relief.Relief()
         self.forget()
 
     def forget(self):
@@ -235,6 +236,7 @@ class Keep:
         np = numpy_once()
         self.map, self.last, self.objects = voxels.Map(self.map.means_of, after=self.map), None, None
         self.ground, self.fix, self.sd = ground.Mosaic(EVERY / focal()), None, 0.0
+        self.relief.forget()
         self.low_n = np.zeros((self.map.nx, self.map.nz), dtype=np.int32)
         self.low_y = np.zeros((self.map.nx, self.map.nz), dtype=np.float64)
 
@@ -253,6 +255,7 @@ class Keep:
         cells = self.map.add(xyz, rgb, eye_at, (self.sd, fvb))
         self.last = Look(seen, rows, cols, cells, xyz, rgb)
         self.ground.add(xyz, grey)
+        self.relief.add(xyz, eye_at)
         off = xyz - eye_at
         d2 = np.sum(off * off, axis=1)
         sub = (xyz[:, 1] < voxels.FLOOR_M) & (d2 >= voxels.NEAR_M * voxels.NEAR_M) & (d2 <= _LOW_REACH_M * _LOW_REACH_M)

@@ -16,7 +16,7 @@ import math
 from machine import libm
 from machine.process import aside
 from machine.senses import inekf
-from machine.eyes import gaze, registry, things
+from machine.eyes import gaze, registry, relief, things
 from machine.law import composer
 from machine.errors import MachineError
 
@@ -60,6 +60,7 @@ def look(g):
         if took:
             gaze.placed(g['world'])
             unfloor, unfloored = g.pop('unfloor', False), g.pop('_unflooring', False)
+            g['keep'].lane = relief.asked(g) if g['eyes'] else None
             g['keep'].look(g['world'], g['t'], inekf.head(g['inekf'], g['body']), gz, held, waited=bool(g['eyes']),
                            unfloor=unfloor)
             if unfloor:
@@ -75,6 +76,7 @@ def look(g):
             fix = g['keep'].fixed()
             if fix is not None:
                 _floored(g, t, fix)
+            relief.laid(g, g['keep'].floored())
     g['vision'].start(g, LOOKS[g['eyes']](g), head, t - g.get('things_at', t), not g['eyes'], t)
     g['things_at'] = t
 

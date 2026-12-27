@@ -267,8 +267,10 @@ def heard(g, gym, command):
 
 def told_floor(g, profile):
     """A floor told the robot into its frame's map (`modal.MAP_*`): (along, rise) m from where the
-    robot stands along its heading, its heights over the floor under the robot; None forgets it."""
+    robot stands along its heading, its heights over the floor under the robot; None forgets it, and the floor is
+    the robot's eyes' to lay again (`relief.laid`)."""
     g['fr'][modal.MAP_N] = 0.0
+    g['floor_told'], g['floor_seen'] = profile is not None, None
     if profile is None:
         return
     import numpy as np
