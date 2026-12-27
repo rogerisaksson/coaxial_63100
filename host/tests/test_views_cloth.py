@@ -23,8 +23,8 @@ SWAY_M, BLADES_M, SMALL_M, SEAT_M = 0.010, 0.36, 0.18, 0.02
 WALKED_M_S, TAKEN_UP_S = 0.7, 0.5
 #: How deep a corner of the cloth may stand in a shell of the limb its row goes round, m, the jeans' and the tee's: against shells
 #: the world took for still a calf stood 36 to 42 mm in its trouser leg and came out through it, from five starts of five. An arm
-#: that hangs presses its sleeve on the chest from under it.
-SUNK_M = {'jeans': 0.005, 'tee': 0.020}
+#: that hangs presses its sleeve on the chest from under it. The jeans stand 2 mm in on x86 and 11 on arm64, the same moves.
+SUNK_M = {'jeans': 0.020, 'tee': 0.020}
 #: A kick: a hip turned so far, deg, in so long, s, from a stand. How far behind its shin the trouser leg may hang through it, m:
 #: dragged against the pelvis it hung 142 to 158 mm behind, against shells taken for still 48.
 KICKED_DEG, KICKED_S, BEHIND_M = 60.0, 0.25, 0.045
