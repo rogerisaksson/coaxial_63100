@@ -13,7 +13,8 @@ from terminal import menu_nodes
 from terminal import readout
 from terminal import tier
 from terminal.ui import told
-from terminal.ui.stage import STAND_IN_CHIP, band_of, live, modes
+from terminal.ui.chips import STAND_IN_CHIP, live, modes
+from terminal.ui.stage import band_of
 
 #: What the masthead knows. `held` is how many sessions have the port,
 #: `board` whether one answers anywhere at all - None until asked, 'emulated' where none does

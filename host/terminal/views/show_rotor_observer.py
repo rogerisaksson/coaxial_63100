@@ -51,7 +51,8 @@ from coaxial.model import thermal as _thermal
 from terminal.loader import answer
 from terminal.ui import beat, bindings, screen as _screen, sto
 from terminal.ui.screen import FEED_HZ, Feed, run_view
-from terminal.ui.stage import boot, frame_of, hud, mode_of as port_mode
+from terminal.ui.chips import mode_of as port_mode
+from terminal.ui.stage import boot, frame_of, hud
 from terminal.views.playback import LAG_S, Playback
 from terminal.views.rotor import motions, setup as _setup
 from terminal.views.rotor.keys import PAD

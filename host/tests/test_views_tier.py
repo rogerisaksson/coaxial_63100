@@ -1,7 +1,7 @@
 """The terminal's tier, SIM, EMU or NAT (`terminal.tier`): kept, stepped by L, lit in its band.
 
 Kept from run to run, stepped by the front page's L, lit in its masthead (`terminal.menu_link.tag_of`)
-and in every page's band (`terminal.ui.stage.chip`).
+and in every page's band (`terminal.ui.chips.chip`).
 """
 import os
 import sys
@@ -80,29 +80,29 @@ def test_the_tier_is_kept_and_stepped(report):
 
 
 def test_the_band_lights_the_tier(report):
-    """A page's band (`terminal.ui.stage.chip`): LIVE and its sessions on a board, NAT lit before it; SIM EMU
+    """A page's band (`terminal.ui.chips.chip`): LIVE and its sessions on a board, NAT lit before it; SIM EMU
     NAT with the page's own lit, none and STAND-IN on the stand-in; a Live passes the rest on."""
     counted = _counted()
     import types
     from coaxial.comm.session import Origin
-    from terminal.ui import stage
+    from terminal.ui import chips as band, stage
     live = stage.Tube(types.SimpleNamespace(console='the console'))
-    real_clients = stage.broker.clients
-    stage.broker.clients = lambda: 2
+    real_clients = band.broker.clients
+    band.broker.clients = lambda: 2
     try:
-        chips = [stage.live(1).plain, stage.live(0).plain,
-                 stage.chip(Origin(True, 'COM4', 115200, 'serial', 'RS485 at COM4', 'RS485',
+        chips = [band.live(1).plain, band.live(0).plain,
+                 band.chip(Origin(True, 'COM4', 115200, 'serial', 'RS485 at COM4', 'RS485',
                                    1)).plain]
 
         def lit(port, kind, real):
             # The band's modes, and the one in its chip's colours.
-            tag = stage.chip(Origin(real, port, 115200, kind, 'x', 'x', 1))
+            tag = band.chip(Origin(real, port, 115200, kind, 'x', 'x', 1))
             return tag.plain, [tag.plain[s.start:s.end].strip() for s in tag.spans
                                if s.style != 'bar.dim']
         modes = [lit('emulator://', 'emulator', True), lit('native://', 'emulator', True),
                  lit('Simulated', 'simulated', False)]
     finally:
-        stage.broker.clients = real_clients
+        band.broker.clients = real_clients
     report.check('the band: LIVE with sessions, NAT before it, Live passes the rest',
                  chips == [' LIVE 1 SESSION ', ' LIVE ', ' SIM  EMU  NAT  LIVE 2 SESSIONS ']
                  and live.console == 'the console', str(chips))

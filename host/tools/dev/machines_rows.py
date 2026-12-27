@@ -41,7 +41,6 @@ WAITING: tuple[str, ...] = (
     'terminal/ui/console.py:Keys',
     'terminal/ui/console_reads.py:Reads',
     'terminal/ui/phosphor.py:_STATE[]',
-    'terminal/ui/stage.py:Tube',
     'terminal/ui/tty_plane.py:Plane',
     'terminal/views/scanner.py:VisionScanner',
     'tools/cores/bodied.py:Compiled',

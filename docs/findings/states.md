@@ -97,8 +97,9 @@ Those that waited, taken one at a time:
 | A view's mouse (`console_mouse.Mouse`) | four fields | the middle button's release let go of the left and the right, their presses still owed a release: the next press read as a chord |
 | A client of the robot's world over the net (`FuStaClient`) | closed, connected, the server it began | the server it began itself and could not reach ran on: the dial stood outside what a failed opening undoes |
 | A drawing ahead of its page (`ahead.Ahead`) | its worker, and whether an ask is out | closed while its worker was slow to end - 0.2 s after it was told to -, it held the worker and said it ran: `test_paint` red under the gate's load, 0 of 64 alone |
+| A tube's frame on its way out (`tube_frames.Frames`) | the frame drawn, the frame waiting, its beat | a frame drawn while one waited for the writer was written ahead of it, or took its place unsaid: its page's two callers never do so, the tube did not hold them to it |
 
-The tuner, the mouse and the drawing ahead are walked; the reassembler, the gate and the job stand in one value each, as do a session's link, a boot's capsule - walked too - and a reservation's notice.
+The tuner, the mouse, the drawing ahead and a tube's frames are walked; the reassembler, the gate and the job stand in one value each, as do a session's link, a boot's capsule - walked too - and a reservation's notice.
 
 ## What they have in common
 
@@ -141,7 +142,7 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- 30 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
+- 29 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
   Each was read once; the ones found wrong are in the tables above.
 - Flags one object sets on another, a module's globals and the C outside
   `board/`, `drive/`, `ctrl/` and `boot/` are not counted.

@@ -131,7 +131,8 @@ TOUCHES = (
     ('host/terminal/ui/asked.py',              (BOARD_IMAGE, STRUCTURE, *VIEWS)),
     ('host/terminal/ui/told.py',               (BOARD_IMAGE, STRUCTURE, *VIEWS)),
     ('host/terminal/ui/tty_out.py',            (STRUCTURE, *VIEWS, SIMULATED, WALKED)),
-    # The frame rate's tuner and the mouse, each walked whole.
+    # The frame rate's tuner, the mouse and a tube's frames, each walked whole.
+    ('host/terminal/ui/tube_frames.py',        (STRUCTURE, *VIEWS, SIMULATED, QUICK, WALKED)),
     ('host/terminal/ui/rate.py',               (STRUCTURE, *VIEWS, SIMULATED, WALKED)),
     ('host/terminal/ui/console_mouse.py',      (STRUCTURE, *VIEWS, SIMULATED, WALKED)),
     ('host/terminal/ui/',                      (STRUCTURE, *VIEWS,

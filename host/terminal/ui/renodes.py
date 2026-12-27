@@ -1,4 +1,4 @@
-"""The Renodes this terminal runs, counted for the band beside the lit EMU chip (`stage.modes`).
+"""The Renodes this terminal runs, counted for the band beside the lit EMU chip (`chips.modes`).
 
     renodes.counted()     # the Renode processes under this terminal now, however deep; None till first counted
     renodes.label()       # 'RENODE 4', a braille spinner for the count while it is not known

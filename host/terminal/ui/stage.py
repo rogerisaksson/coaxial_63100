@@ -36,17 +36,15 @@ from rich.segment import Segment
 from rich.table import Table
 from rich.text import Text
 
-from coaxial.comm import broker
 from terminal.ui import told
-from machine.rig.links import NATIVE_URL
 from machine.process import placed
-from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_cells, tty_out, tty_plane
+from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_cells, tty_out, tty_plane, tube_frames
 from tools.setup.console import UTF8_PAGE
 from terminal.ui.window import Staged
+from terminal.ui.chips import chip
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
 from terminal.ui.laid import Laid, panel_grid
 from terminal.ui.marquee import Marquee, ansi_text
-from terminal.ui.renodes import label
 from terminal.ui.sto import chip as sto_chip
 from terminal.ui.taskbar import bar_of, column, footer, help_panel, rail
 from terminal.ui.theme import THEME
@@ -106,7 +104,7 @@ def curtain(console):
             try:
                 yield tube
             finally:
-                tube.writer.put(tube.pending)
+                tube.settle()           # a frame still waiting for the writer, written
                 tube.writer.close()     # its frames written before the Live's last
         else:
             yield live
@@ -131,13 +129,13 @@ class Tube:
     """A Live whose every frame is shown on the CRT."""
 
     def __init__(self, live):
-        self._live, self.writer, self.pending, self._at = live, tty_out.Writer(live.console), None, None
+        self._live, self.writer = live, tty_out.Writer(live.console)
         self._plane = tty_plane.Plane()
+        self._frames = tube_frames.Frames(self.writer, self._plane.forget)
         self._prev_size = None
         self._held = False
         self._hold_sync = False
         self._hold_diff = False
-        self._ready = None
 
     def hold(self, on=True, *, sync=False, diff=False):
         """Buffer the next `update(..., refresh=True)` payload for sub-millisecond beat emission."""
@@ -145,21 +143,21 @@ class Tube:
         self._hold_sync = bool(sync)
         self._hold_diff = bool(diff)
         if not on:
-            self._ready = None
+            self._frames.dropped()
+
+    def settle(self):
+        """The frame on its way written, the writer waited for: the tube's end."""
+        self._frames.settled()
 
     def emit(self, wait=None, at=None):
         """The held frame to the writer (`tty_out.Writer`), written on its beat `at` - or held till the writer is
         free -; its write waited for `wait` s at the most."""
-        if self._ready is not None:
-            self.pending, self._ready, self._at = self._ready, None, at
-        if self.flushed() and wait:
+        if self._frames.out(at) and wait:
             self.writer.drain(wait)
 
     def flushed(self):
         """Whether no frame waits for the writer: one waiting handed over where it is free, never waited for."""
-        if self.writer.put(self.pending, wait=False, at=self._at):
-            self.pending = None
-        return self.pending is None
+        return self._frames.flushed()
 
     def update(self, renderable, *, refresh=False):
         """`renderable` on the CRT, kept as the Live's; drawn where `refresh`: its rows as the CRT lays them, written
@@ -179,6 +177,7 @@ class Tube:
         if console.legacy_windows:
             self._legacy(console, LAST[0].lines(console, console.options))
             return
+        self._frames.settled()          # the frame before first: this one is its changes against that one
         size = (console.width, console.height)
         payload = self._plane.payload(console, LAST[0], self._hold_diff and self._prev_size == size)
         self._prev_size = size
@@ -186,7 +185,7 @@ class Tube:
         prepared = tty_cells.told(tty_out.prepare_write(console, payload, direct_tty=self._hold_sync), console,
                                   self._plane.laid)
         if self._held:
-            self._ready = prepared
+            self._frames.drawn(prepared)
         else:                   # a frame no beat holds is written as it is drawn, after those before
             self.writer.put(prepared)
             self.writer.drain()
@@ -228,64 +227,6 @@ def boot(label, console=None):
     from terminal.warmup import run_boot
     with run_boot(label, court) as step:
         yield step
-
-
-def live(count):
-    """The green LIVE chip, with the sessions on the port when known."""
-    label = (' LIVE %d SESSION%s ' % (count, '' if count == 1 else 'S')
-             if count else ' LIVE ')
-    return Text(label, style='chip.live')
-
-
-def chip(origin):
-    """The meaning tag: SIM EMU NAT with the page's own lit (`terminal.tier`) - yellow the
-    firmware's C on this host, teal its image on Renode, blue the board itself, green LIVE and its
-    sessions after it -; none lit and STAND-IN on the stand-in; violet VIRTUAL and amber DYNAMIC
-    for machines; grey TREE for the code itself, no board. Never restyled."""
-    if origin.kind == 'emulator':
-        return modes(mode_of(origin.port))
-    if origin.kind == 'virtual':
-        return VIRTUAL_CHIP
-    if origin.kind == 'dynamic':
-        return DYNAMIC_CHIP
-    if origin.kind == 'tree':
-        return TREE_CHIP
-    if origin.real:
-        return Text.assemble(modes('NAT'), live(broker.clients() or 0))
-    return Text.assemble(modes(None), STAND_IN_CHIP)
-
-
-#: The tiers the band names (`terminal.tier.TIERS`), the page's own in its chip's colours: the
-#: firmware's C on this host, its image on Renode, the board itself.
-MODES = (('SIM', 'chip.sim'), ('EMU', 'chip.emu'), ('NAT', 'chip.nat'))
-
-
-def modes(lit, live=True):
-    """SIM EMU NAT, `lit` in its chip's colours and the others the band's dim; None lights none. EMU lit and `live`,
-    the Renodes this terminal runs now beside it (`terminal.ui.renodes`): RENODE 4 on the quad's page, 1 on a board's,
-    a braille spinner till counted; the front page passes `live=False` and draws its planned node rack instead."""
-    out = Text.assemble(*[(' %s ' % name, style if name == lit else 'bar.dim') for name, style in MODES])
-    if lit == 'EMU' and live:
-        out.append(' %s ' % label(), style='chip.emu')
-    return out
-
-
-
-def mode_of(port):
-    """The tier an emulated board's port runs it in: SIM on native://, else EMU."""
-    return 'SIM' if str(port).startswith(NATIVE_URL) else 'EMU'
-
-#: The stand-in's chip (`coaxial.simulated`): no firmware at all, none of the tiers.
-STAND_IN_CHIP = Text(' STAND-IN ', style='chip.stand')
-
-#: Virtual actuators' chip (machine.rig.virtual): no board, nothing simulated.
-VIRTUAL_CHIP = Text(' VIRTUAL ', style='chip.virtual')
-
-#: A body with mass's chip (machine.world.physics): no board, the physics simulated.
-DYNAMIC_CHIP = Text(' DYNAMIC ', style='chip.dynamic')
-
-#: The code's own chip (terminal/views/show_atlas.py): no board, the tree as it stands.
-TREE_CHIP = Text(' TREE ', style='chip.tree')
 
 
 def band_of(name, extra='', tag=None, gauges=None, now=None):
