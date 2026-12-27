@@ -104,6 +104,7 @@ Those that waited, taken one at a time:
 | The stand-in's thermal pair (`SimulatedThermal`) | the wall's clock at its haste, beside a board on its own | read with the chain's: what the pair times ran on the wall beside a board told its seconds. No test parted on it; on the board's clock now, as the chain |
 | Setup's screen (`console.Screen`) | what the terminal was, kept at each taking | taken twice, what the terminal was before was forgotten and it was left unechoed; given back untaken, it closed a screen never opened; stepped aside from untaken, it took the terminal. No caller does so today |
 | The stand-in's grant of emergency power (`SimulatedThermal`, `SimulatedDrive`) | the pair's grant, and none in the drive | the grant was the pair's alone: the stand-in's drive never left its continuous ceiling, where the board's goes out to its hexagon, and four granted turned 721 rad/s for the board's 744. The drive is told, from the stand world's one clock; the quad's space knows the hexagon's share (`pull.HEX`, 1.0491) |
+| A Renode kept ahead (`warm.Spare`) | gone, its process, whether it is up | ended amid its warming at any of three steps, nothing was left running: sound. Warmed twice, a second Renode was started over the first, which ran on unheld; no caller does so today (a thread a spare). A warming begins once, and none where the spare is ended already |
 
 The tuner, the mouse, the drawing ahead, a tube's frames and the net's client are walked; the reassembler, the gate and the job stand in one value each, as do a session's link, a boot's capsule - walked too - and a reservation's notice.
 
@@ -148,7 +149,7 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- 26 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
+- 25 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
   Each was read once; the ones found wrong are in the tables above.
 - The twins' walk does not tell the grant of emergency power: with its states the stand-in's loop, re-used
   between two states, ticks at another phase than the board's, whose memory is laid back, and asks 5 ms later at

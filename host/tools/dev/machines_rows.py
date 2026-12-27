@@ -16,6 +16,7 @@ WALKED: dict[str, str] = {
     'terminal/ui/console_mouse.py:Mouse': 'walked_mouse_kit.py',
     'terminal/ui/rate.py:Rate': 'walked_rate_kit.py',
     'terminal/ui/tty_out.py:Writer': 'walked_writer_kit.py',
+    'tools/emu/warm.py:Spare': 'walked_spare_kit.py',
     'tools/setup/console.py:Screen': 'walked_screen_kit.py',
 }
 #: Those no test walks yet: each read once by eye, December 2026, and mended where it was wrong. One given one value, or
@@ -46,5 +47,4 @@ WAITING: tuple[str, ...] = (
     'tools/cores/bodied.py:Compiled',
     'tools/dev/linux_pool.py:Pool',
     'tools/emu/emulator.py:Emulator',
-    'tools/emu/warm.py:Spare',
 )

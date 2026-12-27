@@ -156,6 +156,8 @@ class Spare:
         """Started, waited on till its monitor answers, the models loaded and their assembly kept. Ended meanwhile
         (`end` - a page left, a terminal closed as it came up) it stops where it is: the Renode it waits on is its
         own name for it, the spare's being taken back by then - read there, a thread died on None."""
+        if not self._begins():
+            return
         try:
             started = spawned(self.port, self.monitor, self.log, ports=(self.console,))
             process = started[0]
@@ -196,6 +198,16 @@ class Spare:
                 with contextlib.suppress(OSError):
                     sock.close()
             self.up.set()
+
+    def _begins(self):
+        """Whether a warming begins here: once, and not of a spare ended already - none is started for the end to end,
+        and `up` is told all the same. Begun again, a second Renode was started over the first, which ran on unheld."""
+        with self._lock:
+            ended = self.gone
+            idle = ended or self.process is not None or self.up.is_set()
+        if ended:
+            self.up.set()
+        return not idle
 
     def ready(self, source):
         """Whether the spare came up whole, lives, and holds the models of `source`: waited on till it is up."""
