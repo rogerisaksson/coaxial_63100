@@ -400,7 +400,7 @@ def passed(g, dt=LOCKSTEP_S):
         beat = g['beat']
         step = _idle_pass(g, dt, world, y, ev, laws, beat) if (g['n'] % ev) else law_pass(g, dt, world, y, ev, laws, beat)
         _kept = beat[4]
-        margin.before_drive(g)
+        fed = margin.before_drive(g)
         try:
             motion.drives(g, dt, step)
         finally:
@@ -415,7 +415,7 @@ def passed(g, dt=LOCKSTEP_S):
         edge.held(world, 1.0 / (float(g['fr'][modal.OMEGA]) * dt))
         g['t'], g['n'] = g['t'] + dt, g['n'] + 1
         world.advance()
-        margin.after_advance(g, dt)
+        margin.after_advance(g, dt, fed)
         return g['s'], g['loads'], g['ask'], g['out']
     finally:
         steps.behind(world)

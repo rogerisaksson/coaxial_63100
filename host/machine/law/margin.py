@@ -182,8 +182,7 @@ def monitor(g, joints=PROBED, amps=None):
     amp_vals = tuple(amplitude(nm) if amps is None else float(amps) for nm in names)
     n = len(names)
     m = {'names': names, 'amps': amps, 'j': j_idx, 'drv': d_idx, 'amp': amp_vals,
-         't0': float(g['t']) + SETTLE_S, 'slot': 0, 'turn': 0, 't_on': 0.0,
-         'given': 0.0, 'active': False, 'clean': True, 'samples': 0,
+         't0': float(g['t']) + SETTLE_S, 'slot': 0, 'turn': 0, 'window': 'empty',
          'u': [0.0, 0.0], 'c': [0.0, 0.0], 'taken': [[None] * len(HZ) for _ in range(n)],
          'got': {}, 'kd': 1.0, 'gamma': 1.0,
          'prev': [[0.0] * BINS for _ in range(n)], 'curr': [[0.0] * BINS for _ in range(n)],
@@ -198,10 +197,11 @@ def monitor(g, joints=PROBED, amps=None):
 
 
 def before_drive(g):
-    """Arm the 1 kHz C probe channel on `g` before `motion.drives` when the live monitor is active."""
+    """Arm the 1 kHz C probe channel on `g` before `motion.drives` when the live monitor is active: (the
+    monitor's time, the torque fed) of this pass for `after_advance`, None where nothing is fed."""
     m, probe = g.get('margin'), g.get('_probe')
     if m is None or probe is None or not m['names']:
-        return
+        return None
     from machine.law import se2
     probe_at, probe_nm = probe
     t_now = float(g['t'])
@@ -209,14 +209,13 @@ def before_drive(g):
               and not g.get('programs') and se2.limp(g) == 0.0)
     if not active:
         probe_at.value, probe_nm.value = -1, 0.0
-        m['active'], m['given'] = False, 0.0
-        return
+        return None
     t_rel = t_now - m['t0']
     slot = int(t_rel // CYCLE_S) % len(m['names'])
     turn = int((t_rel % CYCLE_S) // DWELL_S) % len(HZ)
     d = m['amp'][slot] * libm.sin(math.tau * HZ[turn] * t_rel)
     probe_at.value, probe_nm.value = m['drv'][slot], d
-    m['active'], m['given'], m['t_on'] = True, d, t_rel
+    return t_rel, d
 
 
 def _flush_stride(m):
@@ -260,9 +259,9 @@ def _gait_base(m, g, skip_slot):
 
 def _commit_turn(m, g, prev_slot, prev_turn):
     """Record finished turn phasors and roll back `K_d` and `gamma` once a joint's sweep completes."""
-    if m['clean'] and m['samples'] > 0:
+    if m['window'] == 'filling':
         m['taken'][prev_slot][prev_turn] = (complex(m['u'][0], m['u'][1]), complex(m['c'][0], m['c'][1]))
-    m['u'], m['c'], m['samples'], m['clean'] = [0.0, 0.0], [0.0, 0.0], 0, True
+    m['u'], m['c'], m['window'] = [0.0, 0.0], [0.0, 0.0], 'empty'
     taken = m['taken'][prev_slot]
     if all(x is not None for x in taken):
         m['got'][m['names'][prev_slot]] = read({'taken': taken})
@@ -271,27 +270,28 @@ def _commit_turn(m, g, prev_slot, prev_turn):
         roll_back(g, kd, gamma)
 
 
-def after_advance(g, dt):
-    """Update the live phase-margin monitor on `g` right after `world.advance()`."""
+def after_advance(g, dt, fed):
+    """Update the live phase-margin monitor on `g` right after `world.advance()`, `fed` what `before_drive`
+    gave this pass. A turn's Hann window is empty, filling, or spoilt by a pass nothing was fed in: a spoilt one is
+    not taken."""
     m = g.get('margin')
     if m is None or not m['names']:
         return
-    if not m['active']:
+    if fed is None:
         _gait_base(m, g, -1)
-        if m['samples'] > 0:
-            m['u'], m['c'], m['samples'], m['clean'] = [0.0, 0.0], [0.0, 0.0], 0, False
+        if m['window'] == 'filling':
+            m['u'], m['c'], m['window'] = [0.0, 0.0], [0.0, 0.0], 'spoilt'
         return
-    m['active'] = False
-    t_rel = m['t_on']
+    t_rel, d = fed
     slot = int(t_rel // CYCLE_S) % len(m['names'])
     turn = int((t_rel % CYCLE_S) // DWELL_S) % len(HZ)
     if slot != m['slot'] or turn != m['turn']:
         _commit_turn(m, g, m['slot'], m['turn'])
         m['slot'], m['turn'] = slot, turn
     c0 = _gait_base(m, g, slot)
-    if not m['clean']:
+    if m['window'] == 'spoilt':
         return
-    j_world, j_drv, d = m['j'][slot], m['drv'][slot], m['given']
+    j_world, j_drv = m['j'][slot], m['drv'][slot]
     u = float(g['world'].motor[j_world])
     c = u - d
     c_fb = -float(g['drives'][1]['jeff'][j_drv]) * float(g['eso'][2, j_drv]) + float(g['bus'][2]['given'][j_drv])
@@ -308,4 +308,4 @@ def after_advance(g, dt):
         u_acc[1] += du * si
         c_acc[0] += dc * co
         c_acc[1] += dc * si
-        m['samples'] += 1
+        m['window'] = 'filling'
