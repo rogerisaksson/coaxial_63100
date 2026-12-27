@@ -6,7 +6,7 @@
     image.moved(kept)                  # {static: how many of its bytes differ now}, by the library's own symbols
 
 A C core with no heap is its statics (MISRA C Dir 4.12), so its state is its writable sections: Windows' are read off
-the loaded image's own header, Linux' off the process's map. A page at a time, only those that moved are kept.
+the loaded image's own header, Linux' off the library's program headers. A page at a time, only those that moved are kept.
 """
 import bisect
 import collections
@@ -18,6 +18,7 @@ import struct
 import subprocess
 import sys
 
+from machine.libm_bound import MAPS
 from tools.cores.compiler import find_cc
 
 #: A page, bytes: the grain a state is kept by.
@@ -28,6 +29,10 @@ SECTIONS, WRITTEN = (b'.data', b'.bss', b'.buffers', b'.boot_ha'), 0x80000000
 PE_AT, COUNT_AT, OPTIONAL_AT, FIRST_AT, ROW = 0x3C, 6, 20, 24, 40
 #: Where a PE64 header's optional part says the address its symbols are told by, and how much of a file holds it.
 IMAGE_BASE_AT, HEADED = 24, 4096
+#: An ELF64 file's header says where its program headers begin, their size and count; a header's fields, a segment loaded,
+#: the range sealed read-only once relocated, a segment written to.
+PHDRS_AT, PHDR_SIZE_AT, PHDR = 0x20, 0x36, '<IIQQQQQQ'
+PT_LOAD, PT_RELRO, PF_W = 1, 0x6474E552, 2
 #: A static as nm prints one: its address, its kind (data or bss, its own file's or the library's), its name.
 STATIC = re.compile(r'^([0-9a-f]+) [bBdD] (\S+)$', re.M)
 
@@ -55,19 +60,32 @@ def _windows(lib):
     return base - told, runs
 
 
+def writable(head):
+    """(the address an ELF64 file's first page loads at, [(address, bytes)] of its writable memory), by its header `head`
+    and as its symbols tell addresses: each segment loaded writable, its .bss with it, less the pages the loader seals
+    read-only once it has relocated them."""
+    at, size, count = struct.unpack_from('<Q', head, PHDRS_AT)[0], *struct.unpack_from('<HH', head, PHDR_SIZE_AT)
+    rows = [struct.unpack_from(PHDR, head, at + size * k) for k in range(count)]
+    loads = [(vaddr, memsz, flags) for kind, flags, _offset, vaddr, _paddr, _filesz, memsz, _align in rows if kind == PT_LOAD]
+    sealed = max((vaddr + memsz for kind, _flags, _offset, vaddr, _paddr, _filesz, memsz, _align in rows if kind == PT_RELRO),
+                 default=0) // PAGE * PAGE
+    runs = [(max(vaddr, sealed), vaddr + memsz - max(vaddr, sealed)) for vaddr, memsz, flags in loads
+            if flags & PF_W and vaddr + memsz > max(vaddr, sealed)]
+    return min((vaddr for vaddr, _memsz, _flags in loads), default=0) // PAGE * PAGE, runs
+
+
 def _linux(lib):
-    """(where `lib` lies, [(address, bytes)] of its writable maps, the unnamed one its .bss runs on into with them)."""
-    runs, lies = [], 0
-    with open('/proc/self/maps', encoding='utf-8') as maps:
-        for line in maps:
-            span, rights, _offset, _device, _inode, *path = line.split(None, 5)
-            begins, ends = (int(x, 16) for x in span.split('-'))
-            ours = path and os.path.realpath(path[0].strip()) == os.path.realpath(lib._name)
-            lies = begins if ours and not lies else lies
-            runs_on = not path and runs and sum(runs[-1]) == begins
-            if rights.startswith('rw') and (ours or runs_on):
-                runs.append((begins, ends - begins))
-    return lies, runs
+    """(where `lib` lies against its symbols, [(address, bytes)] of its writable memory), off its file's program headers
+    (`writable`). Read off the process's map instead, the unnamed map after the library's own was taken for its .bss:
+    another's, gone by the time it was put back."""
+    with open(lib._name, 'rb') as f:
+        first, runs = writable(f.read(HEADED))
+    with open(MAPS, encoding='utf-8') as maps:
+        mapped = [int(line.split('-', 1)[0], 16) for line in maps if line.rstrip().endswith(os.path.realpath(lib._name))]
+    if not mapped:
+        return 0, []
+    lies = min(mapped) - first
+    return lies, [(lies + at, n) for at, n in runs]
 
 
 def _statics(path):

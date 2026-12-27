@@ -128,7 +128,25 @@ def test_no_machine_goes_unwalked(report):
     report.check('a name more that waits is told, one moved is not', (grown, moved) == (['c:D'], []), (grown, moved, len(WAITING)))
 
 
-ROSTER = (test_each_law_bites, test_no_machine_goes_unwalked, *BOARD, *WIRE, *TWINS, *LIVE, *RIG, *READER, *WRITER, *STREAM, *ASIDE, *CLIENTS)
+def test_a_librarys_writable_memory_is_read_off_its_header(report):
+    """An ELF64 header made here: the segment loaded writable is kept from the page the loader's seal ends on to its .bss's
+    end, the one loaded to run not at all. Guessed off the process's map, another's memory was put back and the suite fell."""
+    import struct
+
+    import walked_image_kit as image
+    page, seal_ends = image.PAGE, 0x5000
+    runs = (struct.pack(image.PHDR, image.PT_LOAD, 5, 0, 0x1000, 0x1000, 0x3000, 0x3000, page),
+            struct.pack(image.PHDR, image.PT_LOAD, 6, 0x4E00, 0x4E00, 0x4E00, 0x900, 0x2200, page),
+            struct.pack(image.PHDR, image.PT_RELRO, 4, 0x4E00, 0x4E00, 0x4E00, seal_ends - 0x4E00, seal_ends - 0x4E00, 1))
+    head = bytearray(0x40) + b''.join(runs)
+    struct.pack_into('<Q', head, image.PHDRS_AT, 0x40)
+    struct.pack_into('<HH', head, image.PHDR_SIZE_AT, len(runs[0]), len(runs))
+    first, kept = image.writable(bytes(head))
+    report.check('the first page, and the writable memory past the seal to the end of .bss', (first, kept) == (
+        0x1000, [(seal_ends, 0x4E00 + 0x2200 - seal_ends)]), (hex(first), [(hex(a), hex(n)) for a, n in kept]))
+
+
+ROSTER = (test_each_law_bites, test_a_librarys_writable_memory_is_read_off_its_header, test_no_machine_goes_unwalked, *BOARD, *WIRE, *TWINS, *LIVE, *RIG, *READER, *WRITER, *STREAM, *ASIDE, *CLIENTS)
 
 
 def main(argv=None):
