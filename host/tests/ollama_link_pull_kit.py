@@ -56,7 +56,7 @@ def test_fallback(report):
         handed in."""
         def __init__(self, board):
             super().__init__('COM_TEST', 115200, 1)
-            self._board = board
+            self._link = [board, None]
 
     live = toolmod.Toolbox(SimulatedSession(), scope=Scope())
     report.check('a session with no board cached falls through to the probe',

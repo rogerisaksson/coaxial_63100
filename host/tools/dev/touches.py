@@ -42,8 +42,9 @@ TOUCHES = (
     ('host/coaxial/devices/calibration.py',    (DAQ_API, SIMULATED)),
     ('host/coaxial/devices/board.py',          (BROKER, SIMULATED,
                                                 PARITY, MCP)),
+    # A session's link is held open by the model's tools too (test_ollama_link's step 4).
     ('host/coaxial/comm/session.py',           (BROKER, MCP,
-                                                PARITY)),
+                                                PARITY, OLLAMA_LINK)),
     ('host/tools/target/session.py',           (BROKER,)),
     # The pure character renderers: a reading in, text out.
     ('host/coaxial/draw/orientation.py',       (SIMULATED, MCP,
