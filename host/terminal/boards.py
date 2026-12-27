@@ -320,9 +320,13 @@ class EmulatedLimb:
                 self._thread.join(timeout=5.0)
         finally:
             self.rigs = []
-            with ThreadPoolExecutor(max_workers=max(1, len(shared))) as pool:
-                for future in [pool.submit(close, group) for group in shared.values()]:
-                    future.result()
+            try:
+                with ThreadPoolExecutor(max_workers=max(1, len(shared))) as pool:
+                    for future in [pool.submit(close, group) for group in shared.values()]:
+                        future.result()
+            finally:
+                # closed, the limb is disarmed: a disarm asked after told the closed boards' drives off once more
+                self._disarmed = True
         return n, getattr(self, 'urls', (self.url,))
 
     def close(self, told=None):
