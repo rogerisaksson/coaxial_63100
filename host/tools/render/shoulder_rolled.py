@@ -18,7 +18,7 @@ from tools.render import (  # noqa: E402
     knee_mount as km, leaves, shoulder_kinematics as _sk, sized, tees,
 )
 
-KIND, TRAVEL, X_ABD, PEC_AT = _sk.KIND, _sk.TRAVEL, _sk.X_ABD, _sk.PEC_AT
+KIND, TRAVEL, X_ABD, PEC_AT, BACK_M, APART = _sk.KIND, _sk.TRAVEL, _sk.X_ABD, _sk.PEC_AT, _sk.BACK_M, _sk.APART
 CRANK_R, Z_CRANK, HORN_R, Z_HORN, ROD_R, PIN_R = _sk.CRANK_R, _sk.Z_CRANK, _sk.HORN_R, _sk.Z_HORN, _sk.ROD_R, _sk.PIN_R
 AIR_M, CHEEK_T, FORK_T, HUB_R, WIDE_M = _sk.AIR_M, _sk.CHEEK_T, _sk.FORK_T, _sk.HUB_R, _sk.WIDE_M
 CLEVIS_PIN_R, BUSH_M = _sk.CLEVIS_PIN_R, _sk.BUSH_M
@@ -29,8 +29,8 @@ pectoral, carried, laid = _sk.pectoral, _sk.carried, _sk.laid
 
 #: A carbon plate's chamfer, m; the play a bore has round its pin or its bush, and a bush's ends have in its fork, m.
 PLATE_EDGE_M, FIT_M = 0.0008, 0.0002
-#: The room the crank's band is drawn with round its ring, m.
-BAND_FIT_M = 3e-4
+#: The room the crank's band is drawn with round its ring, and a cap with round its motor, m.
+BAND_FIT_M, CAP_FIT_M = 3e-4, 5e-4
 #: The share of the twist's half that bends a cheek across its width, and that bends a fork's plate.
 CHEEK_TWIST, FORK_TWIST = 0.35, 0.4
 #: The horn's section, deep and wide, mm; the pressure a polymer bush bears, MPa.
@@ -97,16 +97,26 @@ def held():
 
 @functools.lru_cache(maxsize=8)
 def _pectoral_drive_cached(robot):
-    """(`hc._drive`, rot_z, cx, cy, can, ring) of the left pectoral stack."""
+    """(`hc._drive`, rot_z, cx, cy, can, ring) of the left pectoral stack - its board apart (APART), the motor and the gearbox
+    in their band under a cap on the motor's back, as the shoulder's pitch drive is drawn (`shoulder_mount.turning`)."""
     import numpy as np
-    from tools.render import hip_clamped as hc
+    from tools.render import covered as cv, hip_clamped as hc
     _ = robot
     pec, st = pectoral(), stack()
     cx, cy = pec['xy']
     can, ring, r_b = st['motor'][0], st['gear'][0], st['board'][0]
-    drv = hc.drive({'board': pec['board'] + (r_b,), 'motor': pec['motor'] + (can,),
-                     'gear': (pec['house'][0], pec['ring'][1], ring)},
-                    pec['band'][2] - can, 0.5 * math.pi, leave=0.5 * math.pi)
+    if APART:
+        (m0, m1), (h0, r1), (g0, g1, rim) = pec['motor'], (pec['house'][0], pec['ring'][1]), pec['guard']
+        split, fit = h0 + em.OUTPUT_SHARE * (r1 - h0), can + CAP_FIT_M
+        drv = {'still': em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, split, em.GEAR),
+               'ring': em.drum(ring, split, r1, em.OUTPUT),
+               'band': cl.turned([(m0 + hc.IN_M, can, pec['band'][2]), (m1 - hc.IN_M, can, pec['band'][2])], 0.5 * math.pi),
+               'leads': [], 'guard': [(t, cv.BLACK) for t, _c in cl.turned([(g0 + cv.WALL_M, fit, rim), (g1, fit, rim)], None)],
+               'lid': em.drum(rim, g0, g0 + cv.WALL_M, cv.BLACK)}
+    else:
+        drv = hc.drive({'board': pec['board'] + (r_b,), 'motor': pec['motor'] + (can,),
+                         'gear': (pec['house'][0], pec['ring'][1], ring)},
+                        pec['band'][2] - can, 0.5 * math.pi, leave=0.5 * math.pi)
     rot_z = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
     return drv, rot_z, cx, cy, can, ring
 
@@ -115,6 +125,11 @@ def _pectoral_drive():
     """(`hc._drive`, rot_z, cx, cy, can, ring) of the left pectoral stack."""
     from machine.body import mechatronics
     return _pectoral_drive_cached(mechatronics.ROBOT)
+
+
+def pectoral_drive() -> dict[str, Any]:
+    """{'still', 'ring', 'band', 'guard', 'lid', 'leads'}: the left pectoral drive's parts drawn along x, as `chest` lays them."""
+    return dict(_pectoral_drive()[0])
 
 
 @functools.lru_cache(maxsize=8)

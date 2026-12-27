@@ -36,11 +36,19 @@ _FOOT: dict = {}
 #: x1.40 (`topo.whole`) at 808 g - 19 and 22 mm thick it carried them x1.80 at 896 g, 11 mm x1.25 at 785 g with 0.4 cm2
 #: hung, 9 mm x1.16; its legs' flare toward the drive is what bears (0.015 -> 0.008: x1.15); with the drive's housing
 #: mounted in its collar x1.79.
-TOP_Y0, TOP_Y1, BOT_Y0, BOT_Y1 = 0.280, 0.293, 0.140, 0.153
+TOP_Y0, TOP_Y1, BOT_Y0, BOT_Y1 = (0.262, 0.275, 0.158, 0.171) if sr.APART else (0.280, 0.293, 0.140, 0.153)
 #: The bore's play round the motor and the saddle's round the spine's tube, m; the legs' inner face, x m.
 BORE_FIT_M, SPINE_FIT_M, LEG_X = 0.0002, 0.0006, 0.008
-#: The bells' outside round the drive, and the collar's and the legs' inner ends, z m.
-BELL_R, COLLAR_Z, BELL_Z = 0.0685, 0.1068, 0.1008
+#: The bells' outside round the drive - round a drive whose board stands apart (`sr.APART`) the collar's alone, no bell: the
+#: bells went round the board's guard. Such a collar is COLLAR_M thick and its legs' roots stand in by the drive (TOP_Y0 to
+#: BOT_Y1), leant LEAN_M toward its middle at the spine: all solid it carries its loads x1.35 at 347 g and hangs 0.3 cm2
+#: over its bed - 2.1 cm2 leant 24 mm, 1.3 leant 36. 52 mm round and 9 thick it carried them x0.56; its roots where a bell's
+#: stood, it hung 6.9 cm2.
+BELL_R, COLLAR_M, LEAN_M = (0.0600, 0.0220, 0.032) if sr.APART else (0.0685, 0.0088, None)
+#: As far back as the drive (`sr.BACK_M`), z m: the collar's and the legs' inner ends; where the bells are at their widest
+#: and the legs' rise is told from; and where the legs are as wide and as deep as at the drive.
+COLLAR_Z, BELL_Z, WIDE_Z, RISE_Z = (z - sr.BACK_M for z in (0.1156 - COLLAR_M, 0.1008, 0.062, 0.0595))
+FULL_Z = 0.095 - sr.BACK_M, 0.090 - sr.BACK_M
 #: The steepest the saddle's bore hangs over the bed, deg off upright; the legs' rise toward the drive for a length up.
 HANG_DEG, LEG_RISE = 38.0, 0.90
 #: A chamfer on a leg's end at the spine and on its end at the bed, m; a corner's round, and the most of an edge it takes.
@@ -102,12 +110,14 @@ def _bells(pec, r_in, block):
     corners rounded; a `block`'s (`_block`) end at the foot's face: behind it turn the trunk's drives' cranks.
     known(form: their profile (r, z) and their spans round the drive, m and deg)"""
     import math
+    if sr.APART:
+        return []
     (cx, cy), z_top = pec['xy'], pec['band'][1]
-    top_rz = list(csg.filleted2d([(BELL_R, 0.062), (0.0580, 0.0235), (0.0566, 0.022), (0.0474, 0.022),
-                                  (0.0460, 0.0235), (0.0565, 0.062)], r=0.0015))[1:-1]
+    top_rz = list(csg.filleted2d([(BELL_R, WIDE_Z), (0.0580, 0.0235), (0.0566, 0.022), (0.0474, 0.022),
+                                  (0.0460, 0.0235), (0.0565, WIDE_Z)], r=0.0015))[1:-1]
     if block is not None:
-        z_c = max(block[0], 0.062)
-        r_c = 0.0565 - (z_c - 0.062) / (BELL_Z - 0.062) * (0.0565 - r_in)
+        z_c = max(block[0], WIDE_Z)
+        r_c = 0.0565 - (z_c - WIDE_Z) / (BELL_Z - WIDE_Z) * (0.0565 - r_in)
         top_rz = [(BELL_R, z_c + 0.0015), (0.0670, z_c), (r_c + 0.0015, z_c), (r_c, z_c + 0.0015)]
     rz = [(r_in, z_top - 0.0016), (r_in + 0.0012, z_top), (0.0673, z_top), (BELL_R, z_top - 0.0016)] + top_rz + [(r_in, BELL_Z)]
     return [(t, em.FRAME) for span, start in ((39.0, 62.0), (90.0, 270.0))
@@ -167,8 +177,8 @@ def _legs(pec, seat, block):
     zs = np.concatenate([[z_aft, z_aft + 0.0020], np.linspace(z_aft + 0.0036, COLLAR_Z, 16),
                          [z_top - 0.00145, z_top]])
     y_mid = 0.218
-    y_top_sp = max(y_mid, TOP_Y0 - LEG_RISE * (0.0595 - sp_z))
-    y_bot_sp = min(y_mid, BOT_Y1 + LEG_RISE * (0.0595 - sp_z))
+    rise = LEG_RISE * (RISE_Z - sp_z) if LEAN_M is None else LEAN_M
+    y_top_sp, y_bot_sp = max(y_mid, TOP_Y0 - rise), min(y_mid, BOT_Y1 + rise)
     aft_top = 0.208
     if block is not None:
         y_top_sp = aft_top = max(y_top_sp, block[1])
@@ -180,10 +190,10 @@ def _legs(pec, seat, block):
     for z in zs:
         ch = END_EDGE_M if abs(z - z_aft) < 1e-6 else (BED_EDGE_M if abs(z - z_top) < 1e-6 else 0.0)
         x0 = x_bore(z) + ch
-        x1 = max(0.048 + 0.015 * eased(z, 0.095), x0 + 0.014) - ch
+        x1 = max(0.048 + 0.015 * eased(z, FULL_Z[0]), x0 + 0.014) - ch
         if z >= sp_z:
-            y0_t = y_top_sp + (TOP_Y0 - y_top_sp) * eased(z, 0.090)
-            y1_b = y_bot_sp + (BOT_Y1 - y_bot_sp) * eased(z, 0.090)
+            y0_t = y_top_sp + (TOP_Y0 - y_top_sp) * eased(z, FULL_Z[1])
+            y1_b = y_bot_sp + (BOT_Y1 - y_bot_sp) * eased(z, FULL_Z[1])
         else:
             s_dn = (sp_z - z) / max(sp_z - z_aft, 1e-6)
             y0_t = y_top_sp + (aft_top - y_top_sp) * s_dn

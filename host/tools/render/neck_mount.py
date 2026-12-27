@@ -153,7 +153,7 @@ def _bay():
     banded round the spine's tube under its foot's flange, or on the pack (`bay_hung`)."""
     from tools.render import bay_hung, boards, covered as cv, hip_clamped as hc
     if (hung := bay_hung.parts()) is not None:
-        return {**hung, **_shoulder_bay()}
+        return {**hung, **_shoulder_bay(), **_chest_bay()}
     lay, st = nl.laid(), nl.stacks()
     _seat, spine_z, tube = lay['seat']
     at, rear, front = bayed()
@@ -176,7 +176,29 @@ def _bay():
     return {'bay': _put(puck + twin, at, BAY), 'bay clamp': band, 'bay guard': _put(drive['guard'], at, BAY),
             'bay lid': _put(drive['lid'], at, BAY),
             'bay leads': _put(drive['leads'] + boards.leads(front[0], front[1], (0.0, 0.0, r_b), front[1], turn, can + wall),
-                              at, BAY), **_shoulder_bay()}
+                              at, BAY), **_shoulder_bay(), **_chest_bay()}
+
+
+def _chest_bay():
+    """The chest's drives' boards where the build stands them apart, flat on the robot's middle (`[boards] shoulder_roll`,
+    face z), the right's behind the left's: each in a cup of its own, its back closed toward the spine, a lid outward."""
+    from machine.body import drives
+    from tools.render import covered as cv
+    left, right = drives.board('left_shoulder_roll'), drives.board('right_shoulder_roll')
+    if left is None or right is None or left[0] != 'torso' or left[4] != 'z':
+        return {}
+    (bx, by, _z), r_b, h = left[1], left[3], 0.5 * drives.tall('left_shoulder_roll')
+    r_in, r_o, discs, cups, lids = r_b + BOARD_FIT_M, r_b + cv.WALL_M + BOARD_FIT_M, [], [], []
+
+    def put(tris, colour=None):
+        return [(t[:, (1, 2, 0)] + (bx, by, 0.0), colour or c) for t, c in tris]
+    for z in (left[1][2], right[1][2]):
+        lo, hi, out = z - h, z + h, (1.0 if z > 0.0 else -1.0)          # ahead of the spine its lid ahead, behind it behind
+        back, lid = ((lo - cv.WALL_M, lo), (hi, hi + cv.WALL_M)) if out > 0.0 else ((hi, hi + cv.WALL_M), (lo - cv.WALL_M, lo))
+        discs += put(em.drum(r_b, lo, hi, em.BOARD))
+        cups += put(cl.turned([(lo, r_in, r_o), (hi, r_in, r_o)], None) + em.drum(r_o, back[0], back[1], cv.BLACK), cv.BLACK)
+        lids += put(em.drum(r_o, lid[0], lid[1], cv.BLACK))
+    return {'chest bay': discs, 'chest bay guard': cups, 'chest bay lid': lids}
 
 
 def _shoulder_bay():

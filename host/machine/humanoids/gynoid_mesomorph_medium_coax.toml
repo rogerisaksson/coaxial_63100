@@ -31,6 +31,11 @@ length_m = 0.126
 knee = false
 ankle = false
 shoulder = { on = "torso", at = [0.066, 0.240, -0.044], face = "x" }
+# The chest's drives' boards off their motors, flat on the robot's middle between the shoulders: the left's ahead of the
+# breastbone, the right's behind the boards' bay. The board, 100 mm across behind its motor, held the drive's stack ahead of
+# the trunk's chest, the bust 146 mm ahead of the spine. With it out the stack stands 40 mm further back (`[mounts]`), its
+# crank's plane and the shoulder's horn with it. Both boards in one cup on the breastbone stood 0.2 mm off the collar.
+shoulder_roll = { on = "torso", at = [0.0, 0.320, 0.0905], face = "z", twin_m = 0.183 }
 
 # The knee's hard stop where the thigh's tube, leant from the hip's axis, meets the calf's cage (its guards clear
 # to 158): past the deepest fold a program asks (150 deg, bed_pull's).
@@ -77,12 +82,16 @@ ankle = { x_m = 0.0325, dy_m = 0.0 }
 ankle_roll = { x_m = -0.0325 }
 elbow = { face = "x" }
 shoulder = { along_m = 0.0275, face = "-x" }
+shoulder_roll = { z_m = 0.06901 }
 
 # Each crank a tight clamp on its drive's output ring (`sized.band`, its screws hid), its lever out past the band
 # and the leaf's eye (56 mm), as long as its ball's arm and parallel to it: the rod a parallelogram, the ratio near
 # 1 the stroke over, no crank outboard of the gearbox - the calf no wider than its drives. Both arms near level with
 # the foot flat (272 deg) onto a 52 mm heel bar (`ball_x` 26 mm), giving roll stiffness, low backlash and torque headroom
 # while the rods clear the band and clamps through the ankle's travel (`tools/render/foot_swung.py`).
+[linkage.planar]
+shoulder_roll = { z_m = 0.098 }
+
 [linkage.rods]
 ankle = { up = 0.2624, ahead = 0.000, crank_m = 0.056, crank_deg = 272.0, ball_m = 0.056, ball_deg = 272.0, crank_x = 0.057, ball_x = 0.026, bend = false }
 ankle_roll = false
@@ -104,6 +113,7 @@ foot = { tubes = [[[0.0, -0.058, -0.045], [0.0, -0.050, 0.03], [0.0, -0.060, 0.1
 [skeleton.held]
 ankle = { struts = [[[0.051, -0.1176, -0.019], [0.051, -0.1176, -0.037]]] }
 ankle_roll = { struts = [[[-0.0239, -0.1176, -0.034], [-0.0239, -0.1176, -0.047], 0.007]] }
+shoulder_roll = { struts = [[[0.0, 0.31, 0.018], [0.0575, 0.2560, 0.0668], 0.0065]] }
 
 # The frame as it is put together: the limbs' bones carbon tubes, never prints; every printed piece
 # (`machine/body/prints/`, weighed by tools/render/weighed.py) of `print`, bonded with `bond` to the tube or the

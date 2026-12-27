@@ -388,7 +388,7 @@ def robots():
 
 _EXCLUSIVE = {
     'mounts': ({'at'}, {'z_m'}, {'x_m', 'dy_m'}, {'along_m'}),
-    'boards': ({'stack_on', 'gap_m'}, {'on', 'at', 'face'}),
+    'boards': ({'stack_on', 'gap_m'}, {'on', 'at', 'face', 'twin_m'}),
 }
 
 

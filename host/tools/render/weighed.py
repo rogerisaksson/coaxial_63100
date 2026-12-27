@@ -50,7 +50,8 @@ UPPER = {
     'pectoral crank': ('torso', 'torso'), 'torso block': ('torso', 'torso'), 'neck band': ('torso', 'torso'),
     'spine foot': ('torso', 'torso'), 'bay puck': ('torso', 'torso'), 'bay clamp': ('torso', 'torso'),
     'bay guard': ('torso', 'torso'), 'bay lid': ('torso', 'torso'), 'shoulder bay guard': ('bay', 'torso'),
-    'shoulder bay lid': ('bay', 'torso'), 'neck cheek': ('torso', 'neck'), 'neck crown': ('torso', 'neck'),
+    'shoulder bay lid': ('bay', 'torso'), 'chest bay guard': ('torso', 'torso'), 'chest bay lid': ('torso', 'torso'),
+    'neck cheek': ('torso', 'neck'), 'neck crown': ('torso', 'neck'),
     'neck shoe': ('torso', 'neck')}
 #: The trunk's links' (`trunk_clamped.PRINTS`) links of the figure: its cranks on the chest's drives.
 TRUNK = {'pelvis': 'pelvis', 'chest': 'torso', 'left crank': 'torso'}

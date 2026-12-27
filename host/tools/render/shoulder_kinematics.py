@@ -5,10 +5,24 @@ from typing import Any
 
 from tools.render import covered as cv, elbow_mount as em, knee_loads as kl, shoulder_laid as sl, sized
 
-#: The abduction's four-bar, m and degrees: its travel, pivot and chest mount; crank, horn, rod and pin; the air, plates,
-#: hub, clevis and bush; the stop, the lap and the reach; the polymer's colour.
-KIND, TRAVEL, X_ABD, PEC_AT = 'shoulder', (-30.0, 95.0), 0.049, (0.0575, 0.218, 0.066)
-CRANK_R, Z_CRANK, HORN_R, Z_HORN, ROD_R, PIN_R = 0.056, 0.140, 0.028, 0.136, 0.004, 0.0055
+#: How far ahead of the spine the stock's chest drives' motors and gearboxes have their middles, m.
+STOCK_M = 0.10901
+
+
+def _set_back():
+    """(how far behind the stock's place a build's chest drives stand - `[mounts] shoulder_roll` z_m -, m; whether their
+    boards stand apart from them - `[boards] shoulder_roll`)."""
+    from machine.body import drives, mechatronics
+    return (round(STOCK_M - float(mechatronics.robot()['mounts']['shoulder_roll']['z_m']), 6),
+            drives.board('left_shoulder_roll') is not None)
+
+
+#: The abduction's four-bar, m and degrees: its travel, pivot and chest mount; crank, horn, rod and pin - as far back as the
+#: drives BACK_M, their plane's own shape the same -; the air, plates, hub, clevis and bush; the stop, the lap and the reach;
+#: the polymer's colour. APART a drive's board stands off its motor and the stack is the motor and the gearbox alone.
+BACK_M, APART = _set_back()
+KIND, TRAVEL, X_ABD, PEC_AT = 'shoulder', (-30.0, 95.0), 0.049, (0.0575, 0.218, 0.066 - BACK_M)
+CRANK_R, Z_CRANK, HORN_R, Z_HORN, ROD_R, PIN_R = 0.056, 0.140 - BACK_M, 0.028, 0.136 - BACK_M, 0.004, 0.0055
 AIR_M, CHEEK_T, FORK_T, HUB_R, WIDE_M, CLEVIS_PIN_R, BUSH_M = 0.0036, 0.0080, 0.0080, 0.0175, 0.034, 0.005, 0.001
 STOP_M, LAP_M, REACH_M, POLYMER = 0.010, 0.010, 0.041, (226, 222, 206)
 #: Where the four-bar is sought: the horn's lead on the middle of its swing, deg, and the pushrod's length, m, each from
@@ -154,20 +168,24 @@ def carried():
 
 @functools.lru_cache(maxsize=8)
 def _pectoral_cached(robot) -> dict[str, Any]:
-    """Axial layout of the pectoral abduction stack in `torso` m along +z at `PEC_AT[:2]`."""
+    """Axial layout of the pectoral abduction stack in `torso` m along +z at `PEC_AT[:2]`: its board on its motor's back,
+    or - APART - a cap there and the motor where it stood ('board' then the cap's own span)."""
     _ = robot
     st = stack()
     cx, cy, z0 = PEC_AT
     b0, b1 = z0, z0 + st['board'][1]
     m0, m1 = b1 + cv.WALL_M + 0.001, b1 + cv.WALL_M + 0.001 + st['motor'][1]
+    if APART:
+        b0 = b1 = m0 - sl.CAP_AIR_M
     h0, h1 = m1, m1 + em.OUTPUT_SHARE * st['gear'][1]
     r0, r1 = h1, m1 + st['gear'][1]
     own = carried()[1]
     band_w = 1e-3 * sized.band(own, 1e3 * st['motor'][0], 1e3 * (h1 - m0 - BAND_IN_M))
     crank_z0, crank_z1 = r0 + CRANK_BACK_M, r1 - CRANK_FORE_M
     crank_w = 1e-3 * sized.band(own, 1e3 * st['gear'][0], 1e3 * (crank_z1 - crank_z0))
-    face = b0 - em.ROTOR_AIR - cv.WALL_M
-    guard = cv.span(face, m0, st['board'][0], st['motor'][0] + max(band_w, GUARD_WALL_M))
+    face = b0 - cv.WALL_M - (0.0 if APART else em.ROTOR_AIR)
+    rim = st['motor'][0] + max(band_w, GUARD_WALL_M)
+    guard = (face, m0 + 0.001, rim) if APART else cv.span(face, m0, st['board'][0], rim)
     return {'xy': (cx, cy), 'board': (b0, b1), 'motor': (m0, m1), 'house': (h0, h1), 'ring': (r0, r1),
             'band': (m0 + BAND_BACK_M, h1 - BAND_FORE_M, st['motor'][0] + max(band_w, BAND_WALL_M)),
             'crank': (crank_z0, crank_z1, st['gear'][0] + max(crank_w, CRANK_WALL_M)), 'guard': guard}

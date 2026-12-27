@@ -73,7 +73,7 @@ CEILING = {
     # how a hose is led is construction: an arch over the lid stands in its bowed chest's and its rods' way; 93:
     # how far its pelvis stands tipped, the hollow of its back - a posture chosen, none the solver derives
     'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 93,
-    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 177,
+    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 192,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
     'machine/humanoids/gynoid_mesomorph_medium_r80.toml': 3,

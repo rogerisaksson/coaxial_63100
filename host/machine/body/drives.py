@@ -114,6 +114,9 @@ def _boards():
 
 #: Split inverter discs out of their stacks: (segment, offset m in its frame, normal axis).
 BOARDS = _boards()
+#: How far behind its left one a kind's right board stands along its face (`twin_m`), m: the two share a place on the
+#: robot's middle, where a mirror would lay one in the other.
+TWINS = {str(k): float(b['twin_m']) for k, b in _BUILD.get('boards', {}).items() if isinstance(b, dict) and 'twin_m' in b}
 
 def flex(joint):
     """rad a N m its gearbox and the structure on to its limb wind up."""
@@ -413,8 +416,11 @@ def board(joint):
         return None
     side = joint[:-len(kind(joint))]
     x, y, z = where[1]
+    at = [-x if side == 'right_' else x, y, z]
+    if side == 'right_' and kind(joint) in TWINS:
+        at['xyz'.index(where[2][-1])] -= (-1.0 if where[2].startswith('-') else 1.0) * TWINS[kind(joint)]
     seg = where[0] if where[0] in ('pelvis', 'torso', 'neck', 'head') else side + where[0]
-    return (seg, (-x if side == 'right_' else x, y, z)) + of(joint)[1].board + (where[2],)
+    return (seg, tuple(at)) + of(joint)[1].board + (where[2],)
 
 
 def tall(joint):

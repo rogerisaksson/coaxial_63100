@@ -47,7 +47,7 @@ box.
 | head | 1 | on its axis, its inverter on the torso | - | 30.0 | 51 | 5 | 1536 |
 | shoulder | 2 | on the shoulder roll, its inverter on the torso | - | 30.0 | 51 | 51 | 1536 |
 | elbow | 2 | on the upper arm | - | 30.0 | 51 | 27 | 1536 |
-| shoulder roll | 2 | on the torso | a four-bar | 17.9 | 31 | 31 | 2567 |
+| shoulder roll | 2 | on the torso, its inverter on the torso | a four-bar | 17.9 | 31 | 31 | 2567 |
 
 ### No drive
 

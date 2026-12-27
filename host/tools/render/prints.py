@@ -97,10 +97,12 @@ _ALL_UPPER_PIECES = (
     ('pectoral crank', Z, 2),
     ('torso block', X, 1), ('neck band', X, 1), ('spine foot', (0.0, -1.0, 0.0), 1), ('bay puck', Z, 1),
     ('bay clamp', Y, 1), ('bay guard', Z, 1), ('bay lid', Z, 1), ('shoulder bay guard', X, 2),
-    ('shoulder bay lid', X, 2), ('neck cheek', X, 1), ('neck crown', Y, 1), ('neck shoe', X, 1))
-#: The shoulders' boards' bay's pieces only where the build bays them.
-UPPER_PIECES = (tuple(row for row in _ALL_UPPER_PIECES if not row[0].startswith('shoulder bay'))
-                if drives.board('left_shoulder') is None else _ALL_UPPER_PIECES)
+    ('shoulder bay lid', X, 2), ('chest bay guard', X, 2), ('chest bay lid', X, 2),
+    ('neck cheek', X, 1), ('neck crown', Y, 1), ('neck shoe', X, 1))
+#: The shoulders' boards' bay's pieces and the chest's only where the build bays them.
+UPPER_PIECES = tuple(row for row in _ALL_UPPER_PIECES if not (
+    row[0].startswith('shoulder bay') and drives.board('left_shoulder') is None
+    or row[0].startswith('chest bay') and drives.board('left_shoulder_roll') is None))
 
 
 def upper():
@@ -112,7 +114,7 @@ def upper():
 def _upper():
     """{part: tris}: the upper body's printed parts as their sketches draw them."""
     import numpy as np
-    from tools.render import boards, clamped as cl, hip_clamped as hc, neck_laid as nl, neck_mount as nm
+    from tools.render import boards, clamped as cl, neck_laid as nl, neck_mount as nm
     from tools.render import shoulder_mount as sm, shoulder_rolled as sr, shoulder_shaped as ss, sized
     (_sp, (_g0, g1, ring), arm_in, arm_out, _can, motor, _brd, (narrow, reach), _split, (back, x1, band), cover,
      (_face, end, outside), over, (first, _rot), swing) = em.laid()
@@ -127,10 +129,8 @@ def _upper():
     lay_r, st_r, pec = sr.laid(), sr.stack(), sr.pectoral()
     s_still, s_turn = sm.still(), sm.turning()
     sock, bridge = sr.clevis_parts(lay_r)
-    can_p, ring_p, r_bp = st_r['motor'][0], st_r['gear'][0], st_r['board'][0]
-    p_drv = hc.drive({'board': pec['board'] + (r_bp,), 'motor': pec['motor'] + (can_p,),
-                       'gear': (pec['house'][0], pec['ring'][1], ring_p)},
-                      pec['band'][2] - can_p, 0.5 * math.pi, leave=0.5 * math.pi)
+    ring_p, r_bp = st_r['gear'][0], st_r['board'][0]
+    p_drv = sr.pectoral_drive()                # as the shoulder draws it: with its board, or - apart - under its cap
     rot_z = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
     cx, cy = pec['xy']
     z0_c, z1_c, out_c = pec['crank']
@@ -161,6 +161,11 @@ def _upper():
                 [(0.0, r_bp + nm.BOARD_FIT_M, r_bp + cv.WALL_M + nm.BOARD_FIT_M),
                  (st_r['board'][1], r_bp + nm.BOARD_FIT_M, r_bp + cv.WALL_M + nm.BOARD_FIT_M)], None)],
             'shoulder bay lid': em.drum(r_bp + cv.WALL_M + nm.BOARD_FIT_M, 0.0, cv.WALL_M, cv.BLACK),
+            'chest bay guard': [(t, cv.BLACK) for t, _c in cl.turned(
+                [(0.0, r_bp + nm.BOARD_FIT_M, r_bp + cv.WALL_M + nm.BOARD_FIT_M),
+                 (st_r['board'][1], r_bp + nm.BOARD_FIT_M, r_bp + cv.WALL_M + nm.BOARD_FIT_M)], None)]
+            + em.drum(r_bp + cv.WALL_M + nm.BOARD_FIT_M, -cv.WALL_M, 0.0, cv.BLACK),
+            'chest bay lid': em.drum(r_bp + cv.WALL_M + nm.BOARD_FIT_M, 0.0, cv.WALL_M, cv.BLACK),
             'neck cheek': n_nod['cheek'], 'neck crown': n_nod['crown'], 'neck shoe': n_nod['shoe']}
 
 
