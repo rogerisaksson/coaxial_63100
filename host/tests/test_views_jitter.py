@@ -26,7 +26,7 @@ def test_atomic_tty_beat_and_diff_encoding(report):
     from rich.text import Text
     from terminal.ui import beat, screen, stage, tty_out
 
-    con = Console(file=io.StringIO(), force_terminal=True, width=40, height=6,
+    con = Console(file=io.StringIO(), force_terminal=True, width=40, height=6, no_color=False,
                   color_system='truecolor', theme=stage.THEME, highlight=False, legacy_windows=False)
     s1 = Style(color=Color.from_rgb(80, 190, 210))
     s2 = Style(color=Color.from_rgb(240, 175, 50))
