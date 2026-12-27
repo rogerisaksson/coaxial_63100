@@ -2,7 +2,7 @@
 
     meet = landings.meets(xi, c, flat, cruise, om, turns, wide)     # where each sole lands (2, 2: along, across)
     aim = landings.guarded(meet, over, flat, apart, planted)        # its target this pass, held off the other sole
-    cruise, meet, top, land, adj, over, apart = landings.on_floor(y, fr, a, ..)     # on the floor told the robot, the loop's
+    cruise, meet, top, land, adj, over, apart, lower = landings.on_floor(y, fr, a, ..)     # on the floor told the robot, the loop's
 
 Arrays in, arrays out and no branch (tests/test_ortho.py); the stride's numbers and its swing are `machine.law.stride`'s.
 """
@@ -84,15 +84,20 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     """Where each sole lands on a floor told the robot (`treads.footholds`, its frame's map): (its
     cruise no faster than a tread a step, each landing (2, 2) its way's frame, the highest floor
     between each sole and its landing, m, the landing's floor over the felt one, m, and what each
-    leg's length is read longer by, m: the floor under its sole over the floor's mean a stride
-    behind the robot's centre, so its height climbs as its centre crosses a tread, the leg on it from
-    bent to its stance's; how far each sole's lowest point is over that highest floor, 0 to 1
+    leg's length is read longer by, m: the floor under its sole over the lower of the floor's means a stride
+    behind and a stride ahead of the robot's centre - up a flight the one behind, so its height climbs as its centre
+    crosses a tread, the leg on it from bent to its stance's; down a flight the one ahead, so the leg that stands
+    above folds as the other swings over the edge, a human's controlled lowering: counted from behind alone the
+    hips stayed 0.83 m over the top floor, the swinging leg went straight 0.14 m over its tread and the robot fell
+    onto it at 0.95 m/s, 3.7 of its weight; how far each sole's lowest point is over that highest floor, 0 to 1
     over CLEAR_M, 1 with no riser up on its way: a swing goes on only as it clears it, up first as the mocap's
     foot, and is asked its sole's pitch only as far - `impedance.ask`). A sole's tread
     is picked by where it will touch down - its natural landing carried the cruise over the
     swing's time left (`u`, `flying`): `meets` is exact at touchdown and sits at the stance sole
     at lift-off - and kept in `a[CELL]` as it swings. Nothing told, the landings as `meets`
-    has them, cleared, and the apart they lie at (none thrown aloft, `flown`: no sole stands to lie apart of), a point `rest`
+    has them, cleared, and the apart they lie at (none thrown aloft, `flown`: no sole stands to lie apart of), and what of
+    that reading is the floor's fall ahead (2,), m, none on a floor that never falls: `impedance.ask` takes it off the
+    length a standing sole's heel rises for, or the level walk's vault asks the hip back up 10.3 m/s^2; a point `rest`
     told the robot to come to rest over landed on (`meets`); what felled the robot: findings/stairs.md.
     The robot's `cruise` is its own while its drive is `asked` and none once that is let go (`latent.ASKED`): a stop's first step, planned on the march's cruise still
     running down, landed 1 cm ahead of its centre and 23 cm short of its capture point (0.82 m/s), it ran on to 1.24 and the next step braked it
@@ -121,11 +126,12 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     s_meet = blas.mm(blas.mm(meet, xz), way) - start
     s_new, top, land, _run, a[CELL] = treads.footholds(
         fr[MAP_ALONG], fr[MAP_RISE], told, s_meet, s_meet + cruise * left_s, s_now, s_com, reach=reach, hold=hold, gap=gap, step=cruise * step_s)
-    adj = (told > 0) * (under_now - treads.floor_mean(fr[MAP_ALONG], fr[MAP_RISE], told, s_com - STRIDE_M, s_com))
+    behind, ahead = (treads.floor_mean(fr[MAP_ALONG], fr[MAP_RISE], told, s_com + back, s_com + back + STRIDE_M) for back in (-STRIDE_M, 0.0))
+    adj = (told > 0) * (under_now - np.minimum(behind, ahead))
     meet = meet + blas.mm((s_new - s_meet)[:, None] * way[None, :], xz.T)
     over = clip((y[LOWEST] - fr[FLOOR] - top) / CLEAR_M, 0.0, 1.0)
     # each sole's landing and its aim this pass (`guarded`), told in the ask
     s_hold, risen = treads.brinks(fr[MAP_ALONG], fr[MAP_RISE], told, s_now, s_new)
     hold = blas.mm((s_hold - s_now)[:, None] * way[None, :], xz.T)
     a[MEET], a[AIM] = meet.ravel(), guarded(meet, over, flat, apart, fr[PLANTED], hold).ravel()
-    return cruise, meet, top, land, adj, 1.0 - risen * (1.0 - over), apart
+    return cruise, meet, top, land, adj, 1.0 - risen * (1.0 - over), apart, clip(adj, 0.0, behind - np.minimum(behind, ahead))

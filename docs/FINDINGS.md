@@ -247,6 +247,7 @@ Six firmware defects, no hardware fault:
 | The robot's way into a bed and out of it: landed on its hands, up it in a wave, out between hands and heels | [findings/wriggle.md](findings/wriggle.md) |
 | The robot's loop's latent, impedance and wrench served live to a debugger or the local model | [findings/introspect.md](findings/introspect.md) |
 | The stairs told the robot: footholds, the height over the incline, the climb | [findings/stairs.md](findings/stairs.md) |
+| The flight down: a human's stair gait, the standing leg's lowering, what the descent waits on | [findings/stairs_down.md](findings/stairs_down.md) |
 | The robot's place: the glazed mountain lodge, the scene, the drawing | [findings/lodge.md](findings/lodge.md) |
 | The mocap takes as the robot's scenarios, each judged against the take | [findings/stunts.md](findings/stunts.md) |
 | A take made a move of the robot's own: the G-code, the puppet, a stage of the robot's text | [findings/puppet.md](findings/puppet.md) |

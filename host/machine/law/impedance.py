@@ -97,8 +97,8 @@ def ask(out, y, fr, a):
     flew = swing.flew(thrown, grounded, v, y[LOWEST] - floors, shod)
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
     along, reach = _gripped(y, (om * om) * (c[:2] - zmp), c[UP] - fr[FLOOR])
-    cruise, _meet, top, land, adj, cleared, _apart = landings.on_floor(y, fr, a, rot, c, flat, xi, cruise=cruise, asked=out[latent.ASKED][DRIVE], om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest)
-    rock, reach_h = rocking.rocked(y, fr, a, rot, (ref, rate, acc), (soles, hips[:, ALONG], floors, long), (off, u, stepping), stance=stance)
+    cruise, _meet, top, land, adj, cleared, _apart, lower = landings.on_floor(y, fr, a, rot, c, flat, xi, cruise=cruise, asked=out[latent.ASKED][DRIVE], om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest)
+    rock, reach_h = rocking.rocked(y, fr, a, rot, (ref, rate, acc), (soles, hips[:, ALONG], floors, long - lower), (off, u, stepping), stance=stance)
     com = _risen(out, y, fr, a, (legs, adj, hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd), (stance, stood, bears, aloft, upright, grounded, propped),
                  v=v, along=along, dvh=dvh, short_h=short_h, flying=flying)
     lift2, clear = _cleared(out, fr, a, (phi, turns, stepping, phi_w), (u, flying, off, swung), (rock[0], rock[1], tilt), (top, land),
