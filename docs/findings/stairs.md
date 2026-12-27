@@ -293,3 +293,17 @@ step (no need of one: its capture point lies between its soles); the lower
 sole, bearing 0 to 26 N with the body over the upper, is drawn back along its
 own tread instead - 0.75, 0.66, 0.60, 0.54 m - and off its rear edge. A
 closing step on a flight is not built.
+
+A need of a step laid on such a stand (the rhythm still, both soles standing,
+the floor told under them not one level) was tried and put back: where the
+beat reads it the stand steps on, and a step up a riser from rest fails as
+often as the stand it replaces (6 of 9 stand for 7). Stopped on the flight and
+asked on again 3 s later, 3 of 9 reach the top and stand - of the seven that
+stood, three. From a stand on the second and third tread the lower sole goes
+two treads up and the body is at 1.0 m/s with its pelvis 0.2 m under its
+soles' treads, then 2.1 m/s, the governed pace 0.60 throughout: the cap holds
+and the start from rest on the treads throws the body forward all the same.
+A climb asked slow with its rhythm lowered to keep a run a step (0.30 to 0.50
+m/s at 0.5 to 0.85 of the rate) falls four of four. What is left of the
+flight - a stand that lasts, a start from it, a slow climb - is one thing:
+a single step up a riser from rest.
