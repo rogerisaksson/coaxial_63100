@@ -17,6 +17,7 @@ MACHINE = (
     ('host/machine/rig/parts.py',                  (CONTROLLER, CTRL_CORE, CYCLIC)),
     ('host/machine/rig/cyclic.py',                 (CYCLIC,)),
     ('host/machine/rig/live.py',                   (CONTROLLER, SIMULATED, MCP, WALKED)),
+    ('host/machine/process/aside.py',              (STRUCTURE, CAMERA, SIGHT, WAYFINDER, WEAR, WALKED)),
     ('host/machine/aircraft/quad.py',          QUADS + (AERO_CORE, QUAD_STREAMS)),
     ('host/machine/aircraft/weather.py',       QUADS + (QUAD_STREAMS, HELICOPTER, AEROBAT)),
     ('host/machine/aircraft/senses.py',        QUADS + (QUAD_STREAMS,)),

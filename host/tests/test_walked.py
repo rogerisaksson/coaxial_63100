@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The machines walked whole: every word told in every state they come to.
 
-The board, its stand-in, a live run, the rig, the records' reader, the page's writer and the broker's drain."""
+The board, its stand-in, a live run, the rig, the records' reader, the page's writer, the broker's drain and a
+process beside the loop."""
 import ast
 import os
 import sys
@@ -11,7 +12,9 @@ from tools import REPO
 from tools.dev import machines, readme
 from tools.dev.focus import chosen
 from tools.dev.machines_rows import WAITING, WALKED
+from walked_aside_kit import TESTS as ASIDE
 from walked_board_kit import TESTS as BOARD
+from walked_clients_kit import TESTS as CLIENTS
 from walked_kit import Machine, twinned, walked
 from walked_live_kit import TESTS as LIVE
 from walked_reader_kit import TESTS as READER
@@ -125,7 +128,7 @@ def test_no_machine_goes_unwalked(report):
     report.check('a name more that waits is told, one moved is not', (grown, moved) == (['c:D'], []), (grown, moved, len(WAITING)))
 
 
-ROSTER = (test_each_law_bites, test_no_machine_goes_unwalked, *BOARD, *WIRE, *TWINS, *LIVE, *RIG, *READER, *WRITER, *STREAM)
+ROSTER = (test_each_law_bites, test_no_machine_goes_unwalked, *BOARD, *WIRE, *TWINS, *LIVE, *RIG, *READER, *WRITER, *STREAM, *ASIDE, *CLIENTS)
 
 
 def main(argv=None):

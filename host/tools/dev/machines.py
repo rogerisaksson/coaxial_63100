@@ -26,7 +26,7 @@ from tools.dev.machines_rows import WAITING, WALKED
 RULE, APART = 'MACHINE', '/tests/'
 #: The page the rows lie on, and the name of those that wait there.
 ROWS, WAITS = 'host/tools/dev/machines_rows.py', 'WAITING'
-#: The numbers that say a state and no quantity; the flags that make a machine; what a dict's name ends on here.
+#: The whole numbers that say a state and no quantity - a 0.0 is a quantity's -; the flags that make a machine; what a dict's name ends on here.
 STATES, FLAGS, DICT = (0, 1, -1), 2, '[]'
 #: The nodes that set, and those that ask by their `test`; an `and` or an `or` asks whole.
 SETS, ASKS = (ast.Assign, ast.AnnAssign, ast.AugAssign), (ast.If, ast.While, ast.IfExp, ast.Assert)
@@ -35,7 +35,7 @@ SETS, ASKS = (ast.Assign, ast.AnnAssign, ast.AugAssign), (ast.If, ast.While, ast
 def _state(node):
     """Whether `node` is a value that says a state: a constant, or a NAME of one."""
     if isinstance(node, ast.Constant):
-        return node.value is None or isinstance(node.value, (bool, str)) or node.value in STATES
+        return node.value is None or isinstance(node.value, (bool, str)) or (type(node.value) is int and node.value in STATES)
     name = node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else ''
     return len(name) > 1 and name.isupper()
 

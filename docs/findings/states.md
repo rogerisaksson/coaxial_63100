@@ -112,7 +112,8 @@ Every one was two values for one thing. The way out was the same each time:
 | Board | `tests/walked_board_kit.py`: 756 states, 21 924 words, and 184 as a joint's servo; `tests/walked_wire_kit.py`: 60 000 ops at random |
 | Stand-in | `tests/walked_twins_kit.py`: refused what the board is, standing as it does, 68 states |
 | Rig | `tests/walked_rig_kit.py`: 11 states, 110 words |
-| Records' reader, page's writer, broker's drain | `tests/walked_reader_kit.py`, `tests/walked_writer_kit.py`, `tests/walked_stream_kit.py`: 9, 5 and 10 states |
+| Records' reader, page's writer, broker's drain | `tests/walked_reader_kit.py`, `tests/walked_writer_kit.py`, `tests/walked_stream_kit.py`: 9, 5 and 10 states; the broker's count of who uses its port, `tests/walked_clients_kit.py` |
+| A process beside the loop | `tests/walked_aside_kit.py`: 4 states; the camera's, the vision's and the wear's stand on it |
 | Any object in two flags or more | `tools/dev/machines.py`: a new one is refused at the commit unless it is walked |
 | Motion sensor | `tests/native_imu_kit.py`: held at seven points of its restart |
 | Live machine | `tests/walked_live_kit.py`: 16 states, 112 words; `tests/controller_machine_kit.py`: silent twice, stopped as it runs |
@@ -125,7 +126,7 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- 46 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
+- 40 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
   Each was read once; the ones found wrong are in the table above.
 - Flags one object sets on another, a module's globals and the C outside
   `board/`, `drive/`, `ctrl/` and `boot/` are not counted.
