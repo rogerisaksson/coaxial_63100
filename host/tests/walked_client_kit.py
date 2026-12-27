@@ -74,6 +74,10 @@ class Client(Replayed):
         self.shut()
         self.client = fusta_client.FuStaClient('%s:%d' % (links.LOOPBACK, _nobody()), server_cls=_Server, use_udp=False)
         self.server = _Server.made[-1]
+        until = time.monotonic() + ENDS_S           # the caller taken: a hang-up before that hung up on nobody
+        while not self.server.callers:
+            assert time.monotonic() < until, 'the server took no caller'
+            time.sleep(LOOK_S)
 
     def shut(self):
         if getattr(self, 'client', None) is not None:
