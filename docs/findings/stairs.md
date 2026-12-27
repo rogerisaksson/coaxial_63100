@@ -84,3 +84,24 @@ scenes: [scenarios](scenarios.md).
   250 N m) the robot stumbles on the third tread at 4.2 s: the swing rises 0.18
   m in place against the riser and lands where the sole left. The robot's centre
   lands 0.09-0.24 m behind each landing sole, the takes' 0.14-0.25.
+
+## What felled the climb since
+
+The scene `stairs` is held by no test. Three wobbles a commit
+(`tools/sim/scenarios.py --one stairs`), searched over the 2454 commits from
+631ac4772, where the flight stood 3 of 3, to 995c1aa2, where the robot falls 0
+of 3 at 3.3 to 3.5 s, its pace risen from 0.55 to 1.8 m/s over two treads.
+
+- The first break is 74a69f6ff, the master bus (917b3f744 and the eight
+  commits before stand 3 of 3). Of that commit's changes one alone fells the
+  climb: with the tank's detector never tripped the flight stands 3 of 3; the
+  slew and the jerk unclipped, the buffers taken out, the heel's cap back at
+  0.6 rad, each alone, 0 of 3. The detector takes a climb's work for a limit
+  cycle.
+- With the tank off the next break is 4fb5594e8, the step's torques within the
+  drives' back-EMF bounds (5e9aaf31f stands 3 of 3, the tank off). Both off,
+  3 of 3 there. The climb that stood asked the knees 18.9 to 23 rad/s where the
+  drive runs 16.8 unloaded: it stood on torque no drive has at that speed.
+- On 995c1aa2 the tank off alone changes the run and not its end: 0 of 3, down
+  at 3.2 s; the slew and the jerk unclipped, the same run to the digit. Breaks
+  after 4fb5594e8 were not sought: a climb the drives can give comes first.

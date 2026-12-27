@@ -23,7 +23,13 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    step down a flight, nothing told, a drop; a floor 2 cm lower than the
    last step's fells 11 walks of 26, a leg landing straight
    ([scenarios](../findings/scenarios.md)); the climb's rhythm the
-   impedance's, not the takes' ([stairs](../findings/stairs.md)). DOD:
+   impedance's, not the takes' ([stairs](../findings/stairs.md)). The flight
+   told stood till the tank's detector took the climb's work for a limit cycle
+   (74a69f6ff) and the step's torques were held to the drives' back-EMF
+   (4fb5594e8): the climb asked the knees more speed than the drives have. On
+   995c1aa2, three wobbles each: sill, rug, hole, asphalt and a slope up and
+   down 3 of 3; snow 1; stairs up and down, the lodge's stair, the slick patch
+   and a slope across 0. DOD:
    stairs of 0.15 x 0.30 m up and down, a slope of 10 deg up, down and
    across; 3 times in 4 each.
 3. **The robot's floor identified, a text over the general law**: what the
@@ -116,6 +122,17 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
     once slips there: a loaded one turns on the floor over 1 rad/s 2.4 % of the
     time where 0.1. The world's friction is one ellipse over both (condim 4), the
     step's a bound on each. And the door's line 4.5 cm off at the median of 36
-    exits, 3.4 at 0.04, not measured again. DOD: the step's yaw bound what a
+    exits, 3.4 at 0.04, not measured again. Sought at 0.08 over 32 starts of the
+    weave (0.04: none stumbles, one's least surety 0.59): the arm alone 14
+    stumble, 1 falls; the yaw's bound what the push leaves of the ellipse 10
+    and 8; a swing's ask given up before the balance's 9 and 3. Found on the
+    way: the step lays a sole's room and yaw on the foot's own axes, and on its
+    toes (35 to 60 deg) plans its pressure past the sole's side in 40 % of the
+    weave's passes, up to 62 mm of 45 (69 % and 100 mm at 0.08). Laid on the
+    floor, bit for bit in C: the plan's pressure inside the sole at every tilt,
+    a straight walk's trunk -6.0 to +5.5 deg for -8.0 to +6.8, the weave's
+    least surety 0.77 for 0.59; and the door's line under 3 cm in 25 of 36
+    exits for 34, the walk's leap and W pressed in a stop red, a slope up and
+    down 1 of 3 for 3. Not kept. DOD: the step's yaw bound what a
     sole's push across leaves of that ellipse; the weave and the door's line as at
     0.04; every motion's suite green.
