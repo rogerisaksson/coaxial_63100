@@ -11,6 +11,8 @@ import time
 
 #: How long a queue's look at a machine is waited for, s: it asks once a second (`bookings.POLL_S`).
 SOON_S = 10.0
+#: How long a process whose pipe was closed is given to end, s.
+ENDED_S = 60.0
 #: A job that writes a mark as it starts and waits; one that holds 300 MB written for three seconds.
 MARKED = "import sys, time; open(sys.argv[1], 'a').write('x'); time.sleep(%.1f)"
 #: A job that writes a mark as it starts, and waits its first run till it is ended - that long at the most -, its
@@ -62,6 +64,19 @@ def _check_a_job_is_booked_at_what_it_held(report):
                  [job.gb for job in waits + right] == [36.4, 0.3], [job.gb for job in waits + right])
 
 
+def _ended_unreaped(pid):
+    """Waited until the process `pid` has ended, its parent yet to reap it, where the system has no `waitid`: a Mac's
+    Python before 3.13, by the kernel's queue. A process ended already is no more there to wait on."""
+    import select
+    queue = select.kqueue()
+    try:
+        queue.control([select.kevent(pid, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT)], 1, ENDED_S)
+    except ProcessLookupError:
+        pass
+    finally:
+        queue.close()
+
+
 def _check_an_ended_process_lives_no_more(report):
     """`census.alive` of a process that ended and whose parent has not reaped it: its number answers still."""
     from tools.dev import census
@@ -69,10 +84,12 @@ def _check_an_ended_process_lives_no_more(report):
         lives = census.alive(child.pid)
         if child.stdin is not None:
             child.stdin.close()
-        if sys.platform != 'win32':
+        if sys.platform == 'win32':
+            child.wait(ENDED_S)
+        elif hasattr(os, 'waitid'):
             os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
         else:
-            child.wait(60.0)
+            _ended_unreaped(child.pid)
         ended = census.alive(child.pid)
     report.check('a process that has ended lives no more, its parent yet to reap it', lives and not ended, (lives, ended))
 
