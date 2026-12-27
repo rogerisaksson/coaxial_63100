@@ -254,6 +254,8 @@ TOUCHES = (
     ('system_terminal.',                       (STRUCTURE, SETUP)),
     ('env.ps1',                                (STRUCTURE, DEPENDS, SETUP)),
     ('env.sh',                                 (STRUCTURE, DEPENDS, SETUP)),
+    # Setup's screen, walked whole.
+    ('host/tools/setup/console.py',            (SETUP, STRUCTURE, DEPENDS, WALKED)),
     ('host/tools/setup/',                      (SETUP, STRUCTURE, DEPENDS)),
     ('host/terminal/loader.py',                (SETUP,)),
     ('host/terminal/pages/',                   (SETUP,)),

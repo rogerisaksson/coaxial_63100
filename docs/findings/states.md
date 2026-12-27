@@ -102,6 +102,7 @@ Those that waited, taken one at a time:
 | The crew that draws a frame in bands (`crew.Crew`) | its pipes, its processes, the bands in flight | a collect cut short left the crew open with nothing in flight: the next frame was handed the strips of the one before, and every frame after came one late |
 | The stand-in's STO chain (`SimulatedSto`) | the wall's clock, beside a stage on the board's own | a board told its seconds recovered from a break only as fast as its host was slow: `clear` after a break left BIF standing on a fast host, and the stand-in parted from the board's C on windows-arm64, 3 gates of 4 |
 | The stand-in's thermal pair (`SimulatedThermal`) | the wall's clock at its haste, beside a board on its own | read with the chain's: what the pair times ran on the wall beside a board told its seconds. No test parted on it; on the board's clock now, as the chain |
+| Setup's screen (`console.Screen`) | what the terminal was, kept at each taking | taken twice, what the terminal was before was forgotten and it was left unechoed; given back untaken, it closed a screen never opened; stepped aside from untaken, it took the terminal. No caller does so today |
 
 The tuner, the mouse, the drawing ahead, a tube's frames and the net's client are walked; the reassembler, the gate and the job stand in one value each, as do a session's link, a boot's capsule - walked too - and a reservation's notice.
 
@@ -146,7 +147,7 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- 27 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
+- 26 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
   Each was read once; the ones found wrong are in the tables above.
 - Flags one object sets on another, a module's globals and the C outside
   `board/`, `drive/`, `ctrl/` and `boot/` are not counted.

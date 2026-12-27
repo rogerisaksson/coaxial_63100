@@ -93,35 +93,49 @@ def _unechoed():
     return None
 
 
+def _echoed(before):
+    """The keyboard as `_unechoed` found it (`before`): where the system keeps its mode, put back."""
+    if before is not None and sys.platform != 'win32':
+        import termios
+        termios.tcsetattr(0, termios.TCSADRAIN, before)
+
+
 class Screen:
     """The terminal taken over: its alternate screen, its keys unechoed and one by one, given back at the end. Not
     `cleared`: what stands there, a picture of setup's own, stands till the first frame is drawn over it."""
 
     def __init__(self, cleared=True):
         self.shown, self.sized, self.kept, self.cleared = [], None, None, cleared
+        #: Whether the terminal is this screen's: taken once, given back once.
+        self.taken = False
 
     def __enter__(self):
+        if self.taken:                  # taken again, the terminal as it was before the first would be forgotten
+            return self
         sys.stdout.reconfigure(encoding='utf-8')            # pyright: ignore[reportAttributeAccessIssue]
-        self.kept = _unechoed()
+        self.kept, self.taken = _unechoed(), True
         self.shown, self.sized = [], None
         self._write(OPENED + (CLEARED if self.cleared else ''))
         self.cleared = True
         return self
 
     def __exit__(self, *exc_info):
+        if not self.taken:
+            return
+        self.taken = False
         self._write(CLOSED)
-        if self.kept is not None and sys.platform != 'win32':
-            import termios
-            termios.tcsetattr(0, termios.TCSADRAIN, self.kept)
+        _echoed(self.kept)
 
     @contextlib.contextmanager
     def aside(self):
         """The terminal as it was for a program that asks on it - an administrator's password -, then taken again."""
+        was = self.taken
         self.__exit__()
         try:
             yield
         finally:
-            self.__enter__()
+            if was:
+                self.__enter__()
 
     @staticmethod
     def _write(text):
