@@ -40,15 +40,13 @@ import time
 import typing
 
 from machine.process import introspect
-from machine.rig.gated import close_writer, named, piped as _piped, read, told, writer_argv, writes as _writes, written
+from machine.rig import gate_spec
+from machine.rig.gated import close_writer, piped as _piped, read, told, writer_argv, writes as _writes, written
 
 _REEXPORT = (written,)
 
 #: Where gates are written, a file an arming (`introspect.RECORDINGS`).
 CAPTURES = introspect.RECORDINGS
-#: The longest a gate's window reaches either side of its trigger, s (`arm` refuses past it): the robot's rings are
-#: laid as deep as its gates' windows (`_laid`), so this bounds what they hold.
-GATE_MAX_WINDOW_S = 600.0
 
 
 def _ring(row, lay, span, s):
@@ -118,40 +116,10 @@ def _described(row, lay, s):
             'period_s': period, **({} if lay is None else {'n': lay['n'], 'fields': lay['fields'], 'names': names})}
 
 
-def _windowed(spec):
-    """A gate's `spec` with each of its fields told, its window's and its streams' seconds numbers; refused by name where one is
-    none, past GATE_MAX_WINDOW_S, or a stream the robot has not (`_named`)."""
-    from machine.errors import MachineError
-    from machine.texts import takes
-    half = float(takes.ENTER_S)
-    spec = typing.cast(typing.Any, dict({'triggers': None, 'tag': None, 'pre_s': half, 'post_s': half, 'count': None,
-                                         'streams': None, 'every_s': None, 'file': None},
-                                        **{k: v for k, v in (spec or {}).items() if v is not None}))
-    try:
-        pre_s, post_s = float(spec['pre_s']), float(spec['post_s'])
-        every_s = None if spec['every_s'] is None else float(spec['every_s'])
-    except (TypeError, ValueError) as exc:
-        raise MachineError('gate window seconds must be numeric') from exc
-    if not (math.isfinite(pre_s) and math.isfinite(post_s)
-            and 0.0 <= pre_s <= GATE_MAX_WINDOW_S and 0.0 <= post_s <= GATE_MAX_WINDOW_S):
-        raise MachineError('gate pre_s and post_s must lie in [0, %g]' % GATE_MAX_WINDOW_S)
-    if every_s is not None and not (math.isfinite(every_s) and every_s > 0.0):
-        raise MachineError('gate every_s must be finite and positive')
-    spec['pre_s'], spec['post_s'], spec['every_s'] = pre_s, post_s, every_s
-    return _named(spec)
-
-
-def _named(spec):
-    """A gate's `spec`, its streams the robot's and its file a name in CAPTURES (`gated.named`); refused by name
-    where either is not."""
-    from machine.errors import MachineError
-    from machine.rig import streams
-    unknown = sorted(set(spec['streams'] or ()) - set(streams.NAMES))
-    if unknown:
-        raise MachineError('no stream %s; the robot\'s streams: %s' % (', '.join(unknown), ', '.join(streams.NAMES)))
-    if spec['file'] is not None and not named(spec['file']):
-        raise MachineError('a gate\'s file is a name in %s, no folder and no device: %r' % (CAPTURES, spec['file']))
-    return spec
+def _armed(g):
+    """Whether the gate `g` waits for a trigger: no window open, and fewer written than its count."""
+    count = g['spec']['count']
+    return g['open'] is None and (count is None or g['n'] < count)
 
 
 class Scope:
@@ -176,13 +144,13 @@ class Scope:
         """A gate of `spec` - {triggers, tag, pre_s, post_s, count, streams, every_s, file}, each optional - armed in
         the robot's session `s`; `told(notice)` hears it armed and each gate written. The gate's key."""
         from machine.rig import streams
-        spec = _windowed(spec)
+        spec = gate_spec.windowed(spec)
         key = next(self.keys)
         os.makedirs(CAPTURES, exist_ok=True)
         path = os.path.join(CAPTURES, (spec['file'] or '%s_%s' % (time.strftime('%Y%m%d_%H%M%S'),
                                                                    re.sub(r'\W+', '_', spec['tag'] or 'gate'))) + '.jsonl')
         names = [n for n in streams.NAMES if spec['streams'] is None or n in spec['streams']]
-        self.gates[key] = {'spec': spec, 'streams': names, 'told': told, 'path': path, 'armed': True, 'open': None, 'n': 0,
+        self.gates[key] = {'spec': spec, 'streams': names, 'told': told, 'path': path, 'open': None, 'n': 0,
                            'from': float(s['g']['t']), 'buckets': {}}
         self._laid(s)
         told({'t': float(s['g']['t']), 'analyzer': 'gate', 'event': 'armed', 'streams': names, **spec, 'file': path})
@@ -293,10 +261,10 @@ class Scope:
                 g['open']['held_off'].append({'name': name, 't': t})
                 g['open']['last'] = {'t': t, 'name': name, 'event': e}
                 g['open']['until'] = max(g['open']['until'], t + sp['post_s']) if sp['every_s'] else g['open']['until']
-            opened = g['open'] is None and g['armed']
-            g['open'] = g['open'] or ({'t': t, 'name': name, 'event': e, 'held_off': [], 'lo': t - sp['pre_s'],
-                                       'until': t + sp['post_s']} if g['armed'] else None)
-            g['armed'] = g['armed'] and g['open'] is None
+            opened = _armed(g)
+            if opened:
+                g['open'] = {'t': t, 'name': name, 'event': e, 'held_off': [], 'lo': t - sp['pre_s'],
+                             'until': t + sp['post_s']}
             if opened and sp['every_s']:
                 self._every(key, t - sp['pre_s'], False)
 
@@ -313,7 +281,7 @@ class Scope:
                 self._gated(s, key, None)
             elif o is not None and sp['every_s'] and t0 - o['lo'] >= sp['pre_s'] + sp['post_s']:
                 self._gated(s, key, 'continued')
-                g['open'], g['armed'] = dict(o, **o.pop('last', {}), held_off=[], lo=math.nextafter(g['from'], math.inf)), False
+                g['open'] = dict(o, **o.pop('last', {}), held_off=[], lo=math.nextafter(g['from'], math.inf))
             elif g['open'] is None and sp['every_s'] and t0 - sp['pre_s'] - g['from'] >= sp['post_s']:
                 self._every(key, t0 - sp['pre_s'], True)
 
@@ -336,7 +304,7 @@ class Scope:
                 'every_s': sp['every_s'], 'pre_s': sp['pre_s'], 'post_s': sp['post_s'], 'epoch': self.epoch,
                 'streams': {n: dict(rings[n]['meta'], expected=None) for n in g['streams']}}
         trailer = {'n': g['n'], 'name': 'every', 'tag': sp['tag'], 'held_off': [], 'cut': None, 'to': window[1],
-                   'armed': g['armed']}
+                   'armed': _armed(g)}
         job, jobs = next(self.keys), self._writer()
         self.pending[job] = (g['told'], {'t': window[1], 'analyzer': 'gate', 'event': 'every', 'tag': sp['tag'],
                                          'window': window, 'file': g['path']})
@@ -352,20 +320,20 @@ class Scope:
         rings = dict(self.rings, events=g['events'])
         taken = {n: _window(rings[n], lo, hi, not sp['every_s']) for n in g['streams']}
         g['n'], g['open'] = g['n'] + 1, None
-        g['armed'] = sp['count'] is None or g['n'] < sp['count']
+        armed = _armed(g)
         most = lambda p: None if p is None else int(math.floor((hi - lo) / p)) + 1
         streams_meta = {n: dict(rings[n]['meta'], expected=most(rings[n]['period'])) for n in g['streams']}
         meta = {'n': g['n'], 'name': o['name'], 'tag': sp['tag'], 't': o['t'], 'event': o['event'], 'window': [lo, hi],
                 'pre_s': sp['pre_s'], 'post_s': sp['post_s'], 'epoch': self.epoch, 'streams': streams_meta}
         trailer = {'n': g['n'], 'name': o['name'], 'tag': sp['tag'], 'held_off': o['held_off'], 'cut': cut,
-                   'to': self.clock['t0'] if cut and self.clock else hi, 'armed': g['armed']}
+                   'to': self.clock['t0'] if cut and self.clock else hi, 'armed': armed}
         g['from'] = trailer['to']
         if sp['every_s']:
             g['buckets'] = {n: [math.floor(g['from'] / sp['every_s'])] for n in g['streams']}
         job, jobs = next(self.keys), self._writer()
         self.pending[job] = (g['told'], {'t': trailer['to'], 'analyzer': 'gate', 'event': 'gated', 'n': meta['n'],
                                          'name': meta['name'], 'tag': meta['tag'], 'at': meta['t'], 'file': g['path'],
-                                         'held_off': trailer['held_off'], 'cut': cut, 'armed': g['armed']})
+                                         'held_off': trailer['held_off'], 'cut': cut, 'armed': armed})
         jobs.put((job, g['path'], meta, taken, trailer))
 
     def _writer(self):

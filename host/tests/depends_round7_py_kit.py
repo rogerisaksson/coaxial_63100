@@ -297,9 +297,9 @@ def _check_told_after_restart(report):
     scope, folder, heard = gate.Scope(), tempfile.mkdtemp(prefix='round7_told_'), []
     ring = {'lay': None, 'period': None, 'd': collections.deque([(0.5, {'x': 1.0})]),
             'meta': {'by': 'round7', 'kind': 'record', 'period_s': None}}
-    scope.gates[0] = {'spec': {'tag': 'round7', 'every_s': 0.1, 'pre_s': 0.0, 'post_s': 0.0}, 'streams': ['events'],
-                      'events': ring, 'told': heard.append, 'path': os.path.join(folder, 'told.jsonl'), 'armed': True,
-                      'n': 0, 'from': 0.0, 'buckets': {}}
+    spec = {'tag': 'round7', 'every_s': 0.1, 'pre_s': 0.0, 'post_s': 0.0, 'count': None}
+    scope.gates[0] = {'spec': spec, 'streams': ['events'], 'events': ring, 'told': heard.append,
+                      'path': os.path.join(folder, 'told.jsonl'), 'open': None, 'n': 0, 'from': 0.0, 'buckets': {}}
     scope._writer()
     dead = scope.writer
     if dead is not None:

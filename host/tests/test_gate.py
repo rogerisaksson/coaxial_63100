@@ -304,11 +304,11 @@ def test_a_gate_file_is_a_name_in_recordings(report):
     the recordings folder: one with a folder, a drive, a leading dot or a device's name (COM4, the board's port) is
     refused before anything is written; the names the robot's pages give are taken."""
     from machine.errors import MachineError
-    from machine.rig import gate
+    from machine.rig import gate_spec
 
     def refused(name):
         try:
-            gate._windowed({'file': name})
+            gate_spec.windowed({'file': name})
         except MachineError:
             return True
         return False
@@ -322,8 +322,32 @@ def test_a_gate_file_is_a_name_in_recordings(report):
                  [name for name in taken if refused(name)])
 
 
+def test_a_gate_count_is_one_window_or_more(report):
+    """A gate's count is a whole number of windows, one or more, or none: a 0 wrote one window all the same, and a word
+    stood until the first window was written, where the robot's loop met it."""
+    from machine.errors import MachineError
+    from machine.rig import gate, gate_spec
+
+    def refused(count):
+        try:
+            gate_spec.windowed({'count': count})
+        except MachineError:
+            return True
+        return False
+
+    wrong = [0, -1, 'x', 2.5, True]
+    report.check('a gate count below one, or no whole number, refused before it is armed',
+                 all(refused(count) for count in wrong), [count for count in wrong if not refused(count)])
+    report.check('one, more, and none taken', not any(refused(count) for count in (1, 2, None)))
+    g = {'spec': {'count': 2}, 'open': None, 'n': 0}
+    armed = [gate._armed(dict(g, **at)) for at in ({}, {'open': {}}, {'n': 1}, {'n': 2}, {'n': 2, 'open': {}})]
+    report.check('a gate waits for a trigger with no window open and fewer written than its count',
+                 armed == [True, False, True, False, False], armed)
+
+
 ROSTER = (test_each_gated_section_is_the_robots_passes_own, test_a_gate_writes_from_a_daemon,
-          test_a_recording_ended_lets_its_writer_go, test_a_gate_file_is_a_name_in_recordings)
+          test_a_recording_ended_lets_its_writer_go, test_a_gate_file_is_a_name_in_recordings,
+          test_a_gate_count_is_one_window_or_more)
 
 
 def main(argv=None):

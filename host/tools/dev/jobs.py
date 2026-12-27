@@ -67,28 +67,31 @@ def _resumed(pid):
 
 class Job:
 
-    """One program's job (the module's words); `own` False runs it as any program, ending nothing it left."""
+    """Some programs' job (the module's words); `own` False runs each as any program, ending nothing it left."""
 
     def __init__(self, own=True):
-        self.own, self.handle, self.group = own, None, None
+        #: What holds the programs started: the system's one job here on Windows, each program's group elsewhere.
+        self.own, self.held = own, []
 
     def __enter__(self):
         return self
 
     def started(self, argv, **kw):
-        """`argv` started as a subprocess.Popen given `kw`, in this job."""
+        """`argv` started as a subprocess.Popen given `kw`, in this job: each one more that it ends."""
         if not self.own:
             return subprocess.Popen(argv, **kw)
         if _KERNEL is None:
             run = subprocess.Popen(argv, start_new_session=True, **kw)
-            self.group = run.pid
+            self.held.append(run.pid)
             return run
-        self.handle = _KERNEL.CreateJobObjectW(None, None)
+        if not self.held:
+            handle = _KERNEL.CreateJobObjectW(None, None)
+            self.held += [handle] if handle else []
         run = subprocess.Popen(argv, creationflags=kw.pop('creationflags', 0) | SUSPENDED, **kw)
         process = _KERNEL.OpenProcess(IN_JOB, 0, run.pid)
         try:
-            if not (self.handle and process and _KERNEL.AssignProcessToJobObject(self.handle, process)):
-                self.close()                       # the system refused: the program runs, held by nothing here
+            if self.held and process:              # the system refuses: the program runs, held by nothing here
+                _KERNEL.AssignProcessToJobObject(self.held[0], process)
         finally:
             if process:
                 _KERNEL.CloseHandle(process)
@@ -96,15 +99,15 @@ class Job:
         return run
 
     def close(self):
-        """What the program began and left running ended; the job let go."""
-        if self.handle:
-            _KERNEL.TerminateJobObject(self.handle, ENDED)
-            _KERNEL.CloseHandle(self.handle)
-            self.handle = None
-        if self.group is not None and sys.platform != 'win32':
-            with contextlib.suppress(OSError):           # the group ended by itself
-                os.killpg(self.group, signal.SIGTERM)
-        self.group = None
+        """What the programs began and left running ended; the job let go."""
+        held, self.held = self.held, []
+        for each in held:
+            if _KERNEL is not None:
+                _KERNEL.TerminateJobObject(each, ENDED)
+                _KERNEL.CloseHandle(each)
+            elif sys.platform != 'win32':
+                with contextlib.suppress(OSError):       # the group ended by itself
+                    os.killpg(each, signal.SIGTERM)
 
     def __exit__(self, *_exc):
         self.close()

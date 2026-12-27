@@ -17,6 +17,8 @@ from walked_board_kit import TESTS as BOARD
 from walked_clients_kit import TESTS as CLIENTS
 from walked_kit import Machine, twinned, walked
 from walked_live_kit import TESTS as LIVE
+from walked_mouse_kit import TESTS as MOUSE
+from walked_rate_kit import TESTS as RATE
 from walked_reader_kit import TESTS as READER
 from walked_rig_kit import TESTS as RIG
 from walked_stream_kit import TESTS as STREAM
@@ -146,7 +148,8 @@ def test_a_librarys_writable_memory_is_read_off_its_header(report):
         0x1000, [(seal_ends, 0x4E00 + 0x2200 - seal_ends)]), (hex(first), [(hex(a), hex(n)) for a, n in kept]))
 
 
-ROSTER = (test_each_law_bites, test_a_librarys_writable_memory_is_read_off_its_header, test_no_machine_goes_unwalked, *BOARD, *WIRE, *TWINS, *LIVE, *RIG, *READER, *WRITER, *STREAM, *ASIDE, *CLIENTS)
+ROSTER = (test_each_law_bites, test_a_librarys_writable_memory_is_read_off_its_header, test_no_machine_goes_unwalked, *BOARD, *WIRE, *TWINS, *LIVE, *RIG, *READER, *WRITER, *STREAM, *ASIDE, *CLIENTS,
+          *RATE, *MOUSE)
 
 
 def main(argv=None):

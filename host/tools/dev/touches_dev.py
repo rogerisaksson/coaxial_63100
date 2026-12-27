@@ -28,6 +28,8 @@ DEV = (
     # The machine's cores, commit and processes: the relay's and the ledger's asks, the batch's widths.
     ('host/tools/dev/census.py',               (CI, CI_LEDGER, WORKFLOW, PLACED, STRUCTURE)),
     ('host/tools/dev/background.py',           (CI, STRUCTURE)),
+    # A program's job: what a build and a setup step began ended with it.
+    ('host/tools/dev/jobs.py',                 (CI, SETUP, STRUCTURE)),
     # The desk's own service: the wheel's app lowered while neither it nor a game is in front.
     ('host/tools/dev/foreground.py',           (DESK, STRUCTURE)),
     ('host/tools/dev/linux',                   (WORKFLOW, CONTAINER_RELAY, STRUCTURE)),

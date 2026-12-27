@@ -64,7 +64,8 @@ class Rate:
     def tuned(self, size, sample_ms):
         """The CRT's level (EFFECTS) after a frame of `sample_ms` at window `size`: a level cheaper where the frame's
         work, eased, is past BUDGET_SHARE of WARN_MS once HOLD_FRAMES have passed; the richer tried after `wait`
-        frames, `wait` doubled - to PROBE_MOST - where that trial runs over, HOLD_FRAMES again where it holds. Each
+        frames where the work is under it - the cheapest level, still over, tried the richer each `wait` -, `wait`
+        doubled - to PROBE_MOST - where that trial runs over, HOLD_FRAMES again where it holds. Each
         window size keeps its own level, wait and trial: a window resized is tuned anew, one met before from where it
         was - a trial forgotten there had its overrun leave `wait` as it stood."""
         if size != self.size:
@@ -75,12 +76,13 @@ class Rate:
         self.cost, self.held = _eased(self.cost, sample_ms), self.held + 1
         if self.held < HOLD_FRAMES:
             return self.level
-        if self.cost > BUDGET_SHARE * WARN_MS and self.level < len(EFFECTS) - 1:
+        over = self.cost > BUDGET_SHARE * WARN_MS
+        if over and self.level < len(EFFECTS) - 1:
             self.wait = (self.wait, min(PROBE_MOST, 2 * self.wait))[self.trying]
             self.level, self.cost, self.held, self.trying = self.level + 1, None, 0, False
         elif self.trying:
             self.wait, self.trying = HOLD_FRAMES, False
-        elif self.level > 0 and self.held >= self.wait:
+        elif not over and self.level > 0 and self.held >= self.wait:
             self.level, self.cost, self.held, self.trying = self.level - 1, None, 0, True
         return self.level
 

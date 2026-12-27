@@ -205,26 +205,30 @@ class Reassembler:
     """Latest-wins chunk reassembler guarding sequence monotonicity across UDP datagrams."""
 
     def __init__(self):
-        self.last_seq = 0
-        self.primed = False
-        self.pending_seq = -1
-        self.pending_cnt = 0
-        self.parts: dict[int, bytes] = {}
+        #: The sequence of the last frame handed out, none yet; the frame gathered, (its sequence, its chunks' count,
+        #: {index: chunk}), none; the chunks dropped.
+        self.last: int | None = None
+        self.pending: tuple[int, int, dict[int, bytes]] | None = None
         self.drops = 0
 
     def push(self, seq: int, idx: int, cnt: int, piece: bytes) -> bytes | None:
-        if self.primed and seq != self.pending_seq and not fusa.ingest_seq_py(self.last_seq, True, seq):
-            self.drops += 1
+        """The chunk `idx` of `cnt` of the frame `seq`: the frame once its last chunk came. A chunk of a frame no newer
+        than the one gathered, or than the last handed out, is dropped: taken, a datagram late by a frame cost that
+        frame and the newer one it took the place of."""
+        held = self.pending
+        if held is None or seq != held[0]:
+            newest = self.last if held is None else held[0]
+            if newest is not None and not fusa.ingest_seq_py(newest, True, seq):
+                self.drops += 1
+                return None
+        if held is None or (seq, cnt) != held[:2]:
+            held = self.pending = (seq, cnt, {})
+        parts = held[2]
+        parts[idx] = piece
+        if len(parts) < cnt:
             return None
-        if seq != self.pending_seq or cnt != self.pending_cnt:
-            self.pending_seq, self.pending_cnt, self.parts = seq, cnt, {}
-        self.parts[idx] = piece
-        if len(self.parts) < cnt:
-            return None
-        self.last_seq, self.primed = seq, True
-        raw = b''.join(self.parts[k] for k in range(cnt))
-        self.pending_seq, self.pending_cnt, self.parts = -1, 0, {}
-        return raw
+        self.last, self.pending = seq, None
+        return b''.join(parts[k] for k in range(cnt))
 
 
 def open_emu(emu_port: str, emu_factory: Any = None, told: Any = None) -> Any:

@@ -72,6 +72,7 @@ MACHINE = (
     ('host/machine/analyzers/',                (STRUCTURE, INTROSPECT)),
     ('host/machine/rig/gate.py',                   (STRUCTURE, GATE)),
     ('host/machine/rig/gated.py',                  (STRUCTURE, GATE)),
+    ('host/machine/rig/gate_spec.py',              (STRUCTURE, GATE)),
     ('host/machine/rig/streams.py',                (STRUCTURE, GATE)),
     ('host/machine/body/bemf.py',                   (STRUCTURE, SHIELD, ORTHO, SCENARIOS)),
     ('host/machine/law/margin.py',                 (STRUCTURE, SHIELD)),

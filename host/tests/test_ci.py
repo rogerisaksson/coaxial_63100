@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from jobs_kit import TESTS as JOBS
 
 #: A gate's log tail as CI's comment on a commit holds it: a suite red on a check, one crashed, the rest green.
 TAIL = ('CI offline (3.14) failed. Log tail:\n\n~~~\n'
@@ -317,7 +318,7 @@ ROSTER = (test_a_log_tail_names_its_red_suites, test_a_tail_tells_the_runner_s_w
           test_a_job_cut_at_its_time_says_where_it_was, test_the_red_suites_lead_those_that_run_first,
           test_a_suite_s_seconds_are_the_host_s, test_the_gate_s_suites_have_their_work,
           test_a_table_laid_keeps_what_was_not_run, test_a_batch_fits_whose_host_it_is,
-          test_past_github_s_rate_limit_a_reader_waits_and_asks_no_more)
+          test_past_github_s_rate_limit_a_reader_waits_and_asks_no_more, *JOBS)
 
 
 def main(argv=None):

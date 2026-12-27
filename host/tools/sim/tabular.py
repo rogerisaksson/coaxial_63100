@@ -5,6 +5,7 @@ When RAPIDS (`cudf`) and `cupy` are installed on the machine's GPU (and `COAXIAL
 `numpy` run the identical columnar operations without row-by-row Python loops.
 """
 import csv
+import functools
 import importlib
 import math
 import os
@@ -16,7 +17,18 @@ from coaxial.model.blocks import numpy as np
 #: A minute's milliseconds.
 MINUTE_MS = 60000.0
 
-_MODS: dict[str, Any] = {}
+
+@functools.cache
+def _module(name):
+    """The module `name` where this machine has one that runs, else None: asked for once. `cupy` runs where its first
+    device answers."""
+    try:
+        module = importlib.import_module(name)
+        if name == 'cupy':
+            module.cuda.Device(0).attributes
+    except Exception:
+        return None
+    return module
 
 
 def _gpu_enabled(gpu=None):
@@ -27,35 +39,12 @@ def _gpu_enabled(gpu=None):
 
 def xp(gpu=None):
     """`cupy` when installed and GPU is enabled, otherwise `numpy`."""
-    if _gpu_enabled(gpu):
-        if 'cp' not in _MODS:
-            try:
-                cp = importlib.import_module('cupy')
-                cp.cuda.Device(0).attributes
-                _MODS['cp'] = cp
-            except Exception:
-                _MODS['cp'] = None
-        if _MODS['cp'] is not None:
-            return _MODS['cp']
-    return np
+    return (_module('cupy') if _gpu_enabled(gpu) else None) or np
 
 
 def df_lib(gpu=None):
     """`cudf` (RAPIDS) when installed and GPU is enabled, otherwise `pandas`."""
-    if _gpu_enabled(gpu):
-        if 'cudf' not in _MODS:
-            try:
-                _MODS['cudf'] = importlib.import_module('cudf')
-            except Exception:
-                _MODS['cudf'] = None
-        if _MODS['cudf'] is not None:
-            return _MODS['cudf']
-    if 'pd' not in _MODS:
-        try:
-            _MODS['pd'] = importlib.import_module('pandas')
-        except Exception:
-            _MODS['pd'] = None
-    return _MODS['pd']
+    return (_module('cudf') if _gpu_enabled(gpu) else None) or _module('pandas')
 
 
 def to_numpy(series_or_array):

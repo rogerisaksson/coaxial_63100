@@ -86,6 +86,18 @@ The bootloader's six, each found by the walk with the ops that lead there:
 | `assign` after the seal | took a seal with no image offered |
 | `erase` within 20 ms of `go` | jumped into the memory it was clearing |
 
+Those that waited, taken one at a time:
+
+| Machine | State kept in | What it did wrong |
+| --- | --- | --- |
+| The wire's chunks put together (`fusta_wire.Reassembler`) | the last sequence, whether any, the pending one and its count | a chunk of an older frame come amid a newer one took its place: the newer frame lost, in 12 of the 24 orders of two frames' chunks |
+| A gate's count (`gate_spec`) | `armed` beside the window and the windows written | a count of 0 wrote one window; a word was taken and met in the robot's loop at the first window. `armed` is now read off the other two |
+| A program's job (`jobs.Job`) | a handle, or a group | a second program started took the first's place: the first ran on past its job |
+| The frame rate's tuner (`rate.Rate`) | level, wait, trial, frames held | at the cheapest level and still over its budget, the richer level was tried each `wait`: 15 slower frames for nothing |
+| A view's mouse (`console_mouse.Mouse`) | four fields | the middle button's release let go of the left and the right, their presses still owed a release: the next press read as a chord |
+
+The tuner and the mouse are walked; the other three stand in one value each.
+
 ## What they have in common
 
 Every one was two values for one thing. The way out was the same each time:
@@ -127,8 +139,8 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- 40 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
-  Each was read once; the ones found wrong are in the table above.
+- 34 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
+  Each was read once; the ones found wrong are in the tables above.
 - Flags one object sets on another, a module's globals and the C outside
   `board/`, `drive/`, `ctrl/` and `boot/` are not counted.
 - The walks run the board's own C on this host. No bench has seen the changes.

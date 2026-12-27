@@ -375,7 +375,28 @@ def test_a_world_gone_or_failed_stands_the_buses_down(report):
                      'disarms %d, STO %s, %r told %r' % (disarms, sto, fault, told))
 
 
-TESTS = (test_a_limb_left_without_frames_turns_its_drives_off, test_a_limb_started_slowly_lapses_no_lease,
+def test_a_late_chunk_costs_no_frame(report):
+    """Two frames of two chunks each, their datagrams in every order and each told twice: the newer is handed out whole in
+    every one, once, and nothing older after it. A chunk of the older frame come amid the newer's took its place before,
+    and both were lost."""
+    import itertools
+
+    from machine.process.fusta_wire import Reassembler
+    chunks = {'a0': (5, 0, 2, b'a'), 'a1': (5, 1, 2, b'A'), 'b0': (6, 0, 2, b'b'), 'b1': (6, 1, 2, b'B')}
+    wrong = []
+    for order in itertools.permutations(chunks):
+        for again in (False, True):
+            wire, out = Reassembler(), []
+            for name in order:
+                out += [wire.push(*chunks[name]) for _ in range(1 + again)]
+            got = [frame for frame in out if frame is not None]
+            if got not in ([b'bB'], [b'aA', b'bB']):
+                wrong.append((' '.join(order), again, got))
+    report.check("two frames' chunks in any order, each once or twice: the newer handed out whole, once, none older after",
+                 not wrong, wrong[:4])
+
+
+TESTS = (test_a_late_chunk_costs_no_frame, test_a_limb_left_without_frames_turns_its_drives_off, test_a_limb_started_slowly_lapses_no_lease,
          test_a_flight_left_without_asks_turns_its_rotors_off, test_a_flight_whose_round_is_lost_turns_its_rotors_off,
          test_a_pass_that_raises_turns_the_drives_off, test_an_off_that_raises_leaves_no_gate_on,
          test_a_terminal_gone_with_its_world_quiet_stands_the_buses_down,

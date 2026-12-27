@@ -6,6 +6,8 @@ a drag and a release; the numbers of the buttons are known(xterm's mouse reports
 
 #: The buttons as a report tells them: pressed, dragged (32 on), the wheel; the bits of the keys held beside.
 LEFT, RIGHT, DRAG, WHEEL_UP, WHEEL_DOWN, MODIFIERS = 0, 2, 32, 64, 65, 28
+#: A report's button bits, and what they say where it names none: every button let go.
+BUTTON, NO_BUTTON = 3, 3
 LEFT_DRAG, RIGHT_DRAG = LEFT + DRAG, RIGHT + DRAG
 #: What a notch of the wheel and a row of a right drag zoom by, of the zoom.
 WHEEL_STEP, DRAG_STEP = 0.12, 0.02
@@ -42,7 +44,7 @@ class Mouse:
                 self._pressed_now(button)
             return self._moved(button, col, row)
         if kind == 'm':
-            self._unreleased &= ~(1 << (button & 3))
+            self._unreleased &= ~(1 << (button & BUTTON))
             self._let_go(button)
         return 0.0
 
@@ -60,7 +62,8 @@ class Mouse:
         self._unreleased = 0
 
     def _let_go(self, button):
-        """A button's release."""
+        """A button's release: the right's, the left's, or every button's where the report names none. The middle's
+        lets go of neither: taken for every button's, it dropped a left button held, its press still owed a release."""
         if button in (RIGHT, RIGHT_DRAG):
             self._dragging = False
         elif button in (LEFT, LEFT_DRAG):
@@ -68,8 +71,8 @@ class Mouse:
             # said F's first offer, and that offer is what the view faces
             self._clicked += [self._pressed] if self._pressed is not None else []
             self._holding, self._pressed = False, None
-        else:
-            self._holding = self._dragging = False
+        elif button & BUTTON == NO_BUTTON:
+            self._holding, self._dragging, self._pressed, self._unreleased = False, False, None, 0
 
     def _moved(self, button, col, row):
         """A press or a drag at (`col`, `row`): what it zooms by, a right drag's where it does not pan."""
