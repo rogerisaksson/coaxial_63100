@@ -79,7 +79,7 @@ the machine ([body](body.md), [emulation](emulation.md),
   the machine (`modes.TIERS`, said at boot; the BUSES box's row, the robot's
   headroom from `apart.paced`'s time stepped against the wall's): on 16 cores
   the robot's 27 boards in-process; native would take 3.0 and fit once the
-  robot's body is wired to native (DONE.md); Renode 113.
+  robot's body is wired to native; Renode 113.
 - The robot's touch filter in C (`wbc_touch.c`, `tools.cores.touch`; the
   filter's memory one array, `touch.laid`, where seven keys of `g` were): bit
   for bit at 4 001 passes of the robot's law over 12 s of the walk, 120 -> 9.5

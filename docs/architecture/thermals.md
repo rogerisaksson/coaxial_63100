@@ -16,11 +16,8 @@ says what the module does not.
 | `board/src/board_thermal.c` | the observer and envelope on the board's hardware: thermal_run.c's slices, the record laid (`board_thermal_cal.c`), the NTC handed to the drive's junction observer, WEP (war emergency power: the derate held at one for up to 2 s, the trip standing) |
 | `drive/src/drive_thermal.c` | the switches' junction each PWM period in `drive_step`: a 3-node Cauer network (die, package, solder) on the NTC, the current the junction's ceiling allows over the next 25 ms, the ceiling 125 C raised to 175 C under WEP, the switching frequency lowered toward a quarter of nominal at low speed under load as the junction heats or WEP asks |
 | `coaxial/model/` | thermal: the node network `thermal.c` runs, on the host; thermal_app: what a board is mounted in, `thermal_app.c` mirrored; rooms: the rooms a simulated or emulated board is laid in, and the tour through them |
-| `coaxial/kalman/thermal_ident` | the online identification the board runs, `thermal_ident.c` mirrored; thermal_anchor beside the identification: the record's scales on the network, the NTC's element followed, the observer's anchor |
 | `coaxial/simulated/thermal/` | the observer without a board: the board's own C beside a truth in a room (`world_heat.c`, `world_stand.c`) |
-| `machine/body/heat` | the heat of a drive's board: four nodes (switch, laminate, stator, winding), the envelope's derate and trip, reported in the drive's reply; what a drive holds for ever (`held`); a craft's board's finned sink and the sink's fan (`step_board_cooling`) |
 | `host/tools/thermal/` | calibrate, identify, validate, trace |
-| `host/tools/cores/thermal.py` | the thermal core through ctypes: the observer, the identification and a ground truth |
 
 - Suites: `test_thermal_core.py`, `test_thermal_app.py`,
   `test_native_heat.py` (the tour's rooms on native://),

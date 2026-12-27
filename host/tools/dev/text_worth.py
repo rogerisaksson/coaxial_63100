@@ -25,11 +25,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools import REPO
 from tools.dev import named, signed
+from tools.dev.state_header import TOLD as TEXT
 
 #: The text told an agent, and the commit where it was the long one, 24 kB; how a task may be asked; the model asked unless told.
-TEXT, LONG, HOW, MODEL = 'CLAUDE.md', '96088b9bb', ('none', 'long', 'now', 'line', 'check'), 'llama3.1:8b'
-#: The local model's address, how much it reads and writes at most, tokens, and how long it is waited for, s.
-OLLAMA, READS, WRITES, WAIT_S = 'http://127.0.0.1:11434/api/', 12288, 500, 600.0
+LONG, HOW, MODEL = '96088b9bb', ('none', 'long', 'now', 'line', 'check'), 'llama3.1:8b'
+#: The local model's address, how much it reads and writes at most, tokens, a short answer's most, and how long it is waited
+#: for, s.
+OLLAMA, READS, WRITES, SHORT, WAIT_S = 'http://127.0.0.1:11434/api/', 12288, 500, 60, 600.0
 #: The tries a breach told back gets, how freely the model words an answer, and a Markdown line's most, columns.
 TRIES, TEMPERATURE, COLUMNS = 3, 0.7, 80
 #: By rule of the history: when its words came into CLAUDE.md, when its check came, None for none, and what it is counted by.
@@ -195,6 +197,14 @@ def _chat(model, messages, seed):
         'seed': seed, 'temperature': TEMPERATURE, 'num_ctx': READS, 'num_predict': WRITES}}
     got = _posted('chat', dict(body, think=False) if _thinks(model) else body)
     return got['message']['content'], int(got.get('prompt_eval_count', 0))
+
+
+def chatted(model, system, said):
+    """(what `model` answers to `said` under `system`, in few words, the tokens it read): as sure as it is, the same each time."""
+    got = _posted('chat', {'model': model, 'stream': False, 'options': {'temperature': 0.0, 'seed': 1, 'num_ctx': READS, 'num_predict': SHORT},
+                           'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': said}],
+                           **({'think': False} if _thinks(model) else {})})
+    return got['message']['content'].strip(), got.get('prompt_eval_count', 0)
 
 
 def answered(model, name, how, texts, seed):

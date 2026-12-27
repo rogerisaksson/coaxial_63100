@@ -4,7 +4,8 @@
     python -X utf8 docs/structure.py               # every folder: its files' count, its purpose
     python -X utf8 docs/structure.py host/machine  # that folder and those under it, each file's synopsis
     python -X utf8 docs/structure.py --files       # the whole tree, every file's synopsis
-    python -X utf8 docs/structure.py --find mocap joints   # the files those words tell of, the best first: which tool
+    python -X utf8 docs/structure.py --find mocap joints   # the files those words tell of, the best first: which tool;
+                                                           # and what was measured of it: the findings' passages
 
 A folder's purpose is its lead file's synopsis: a Python package's __init__.py, else the file named after the
 folder (its component's, for an inc/src/test folder); a folder with none is the heads of its files' synopses,
@@ -16,6 +17,7 @@ import argparse
 import ast
 import functools
 import io
+import math
 import os
 import re
 import subprocess
@@ -30,6 +32,9 @@ ROLES = {'inc': 'headers', 'src': 'sources', 'test': 'tests'}
 WIDTH, HEAD = 200, 64
 #: How much of a file `--find` reads for its opening comment, characters, and the files it tells at most.
 OPENING, MOST = 3000, 12
+#: What was measured: the pages `--find` reads a passage at a time - a bullet, a row, a paragraph -, the passages it tells and
+#: how much of one, characters.
+MEASURED, PASSAGES, PASSAGE = 'docs/findings', 3, 480
 
 
 def tracked():
@@ -164,6 +169,34 @@ def found(folders, words, most=MOST):
     return [(path, said) for *_worth, path, said in sorted(rows)[:most]]
 
 
+def _passages():
+    """[(path:line, its section, text)] of each bullet, table's row and paragraph of the findings."""
+    out = []
+    for name in sorted(os.listdir(os.path.join(REPO, MEASURED))):
+        with open(os.path.join(REPO, MEASURED, name), encoding='utf-8') as f:
+            lines = f.read().split('\n')
+        section, held = '', []
+        for n, line in enumerate([*lines, ''], 1):
+            if held and (not line.strip() or line.startswith(('- ', '|', '#', '```'))):
+                out.append(('%s/%s:%d' % (MEASURED, name, held[0]), section, ' '.join(' '.join(held[1:]).split())))
+                held = []
+            if line.startswith('#'):
+                section = line.lstrip('# ')
+            elif line.strip():
+                held = [*(held or [n]), line]
+    return out
+
+
+def measured(words, most=PASSAGES):
+    """[(path:line, section, text)] of the findings' passages `words` tell of, the best first: a word few passages hold
+    weighs more than one that many do."""
+    stems, rows = {_stem(w) for w in words}, _passages()
+    holds = [{stem for stem in stems if stem in (section + ' ' + text).lower()} for _at, section, text in rows]
+    weight = {stem: math.log(len(rows) / (1 + sum(stem in held for held in holds))) for stem in stems}
+    ranked = sorted(range(len(rows)), key=lambda k: (-sum(weight[stem] for stem in holds[k]), len(rows[k][2])))
+    return [rows[k] for k in ranked[:most] if holds[k]]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('under', nargs='?', help="a folder from the repo's root: it and those under it, each file")
@@ -171,7 +204,8 @@ def main(argv=None):
     parser.add_argument('--find', nargs='+', metavar='WORD', help='the files these words tell of, the best first')
     args = parser.parse_args(argv)
     under = args.under and args.under.replace('\\', '/').strip('/')
-    lines = (['%s - %s' % row for row in found(tracked(), args.find)] if args.find else
+    lines = (['%s - %s' % row for row in found(tracked(), args.find)]
+             + ['%s (%s): %s' % (at, section, text[:PASSAGE]) for at, section, text in measured(args.find)] if args.find else
              show(tracked(), under, files=args.files or bool(under)))
     if not lines:
         print('no source %s' % ('tells of ' + ' '.join(args.find) if args.find else 'folder %s' % under), file=sys.stderr)

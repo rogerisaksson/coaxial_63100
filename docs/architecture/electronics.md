@@ -11,29 +11,21 @@ measured: [HARDWARE](../HARDWARE.md); the layers above:
 `board/src/`, a file a part (a part split in two files shares one header),
 each part's API a header under `comms/inc/board/` (board_sto.c's in
 power.h, board_console.c's in io.h); board_joint.c's in
-`board/inc/board_joint.h`, for the Modbus map.
+`board/inc/board_joint.h`, for the Modbus map. Each file in its own words, as it
+stands: `python -X utf8 docs/structure.py board/src`. A row here says what the
+file does not.
 
 | File | Is |
 | --- | --- |
 | board_adc.c, board_adc_burst.c | the ADC channel table and the reads; zero and span trims, noise, paced bursts |
-| board_sync.c | phase currents sampled mid-period: TIM1 triggers, three ADCs |
 | board_pwm.c, board_pwm_dt.c | TIM1 gate drivers: duty in, gates out, interlocks; the dead time, the skew, the gate-short probe |
-| board_sto.c | what the board can see of the Safe Torque Off chain; the keepalive on PA10, TIM7 pacing DMA1_Stream2 through 1024 edges at 200 kHz while AFE_ON or MOE is up, the main loop re-arming the burst |
-| board_power.c | reference-counted rails |
 | board_io.c | discrete I/O: AFE_ON and PE15, the termination, the console-mode request; the pins and parts `0x6D` answers from |
-| board_console.c | the ASCII console's bytes out on USART3 |
 | board_angle.c | the A1335 on SPI4 |
 | board_imu.c, board_imu_record.c | the BNO08X on SPI2: bytes only, no meaning; what its reports said, kept |
-| board_drive.c | the control law on this hardware, once a PWM period |
-| board_ctrl.c | the board's loop: ctrl_loop's, the angle the A1335's, the guard the IRQ's |
-| board_joint.c | the board as the joint's servo on the holding-register banks: the A1335's angle through the gearbox, the joint law's torque as the drive's q current |
 | board_thermal.c, board_thermal_cal.c | the thermal observer and the envelope on this hardware; the network and the limits out of the record |
 | board_daq.c, board_log.c | one acquisition task; one measurement ring, drained over the wire in bursts |
 | board_cal.c, board_flash.c | the calibration record, portable; the record's sector, bank 2, sector 7 |
-| board_clock.c | identity, clock-tree queries, the cycle-counter timebase |
-| board_boot.c | the image header, the DTCM handover slot, the way back to boot |
 | board_selftest.c | what a self-test can prove of the board |
-| board_mem.c | memcpy and memset a word a turn, from ITCM |
 
 ## The board layer's stand-ins
 

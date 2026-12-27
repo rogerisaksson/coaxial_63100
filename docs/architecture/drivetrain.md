@@ -18,16 +18,12 @@ Each module in its own words, as it stands:
 | `ctrl/` | machine.rig.parts and a feedback in C, rows played; `ctrl_loop.c` that loop on a drive, device 12, ticked in the drive's sample - the part's (`board_ctrl.c`) and a stand-in's; host-tested |
 | `coaxial/model/` | inverter (the power stage's numbers: the library's inverter, the bench's beside the library's), sensorless (what the measurements buy), blocks (the control loops as blocks on one bus, closing around `motor.pmsm`) |
 | `coaxial/control/` | procedures on a rig: motion (stepper, servo, velocity), commission (the twelve steps; the fits in commission_fit, steps 4 to 7 in commission_verify), identify (a drive held as a stepper, swung at tones by the board's own loop, read) |
-| `coaxial/kalman/observer` | the rotor observers, and which motor they watch |
 | `host/tools/sim/` | the drive core on this host: montecarlo (the FOC loop, the jobs sharded on the relay), observer_run (the rotor observer against a motor); demand (the robot's drives against the loop's asks) |
-| `host/tools/cores/drive.py` | the drive core through ctypes: a controller by name, a loop closed around a motor |
 
 ## machine/body, rig, senses
 
 | Module | Is |
 | --- | --- |
-| body/drives | each joint kind's stack - motor, gearbox, inverter - as the robot's build names the parts from the library; each joint's drive sized, where the stack sits (`JOINTS`), the joint's travel, kt, peak, armature, backdrive and shock torque |
-| body/mechatronics | the parts library as TOML (`library/`: motors, gearboxes, inverters, cells, servos, propellers, materials, control, world) and the robot's build of the library (`humanoids/`; `COAXIAL_ROBOT` names another build) |
 | senses/edge | the 5 extremity 10 Mbit/s RS485 Modbus RTU SIL buses (`LIMBS`, `BAUD`), the line's noise and bursts (`noise`, `burst`), the termination (`terminate`), the DC bus's common mode on the line (`couple`), a bus refusing past the robot's horizon (`held`), the drives off (`off`) |
 
 - Suites: `test_drive_core.py`, `test_drive_observer.py`,

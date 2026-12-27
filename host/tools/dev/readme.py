@@ -226,7 +226,7 @@ def unheld(tree, text):
     found += ['git runs .githooks/%s, which the README names nowhere' % path.split('/')[1]
               for path in tree.under('.githooks/') if '`%s`' % path.split('/')[1] not in text]
     found += ['%s is linked nowhere in the README' % path for path in tree.under('docs/', '.md')
-              if path.count('/') == 1 and not path.startswith('docs/DONE_') and path != SOURCE
+              if path.count('/') == 1 and path != SOURCE
               and '(%s)' % path not in text]
     return found
 

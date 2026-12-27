@@ -443,5 +443,4 @@ thermal observer within 0.2 K of the thermistor after 120 s blind at 53.8 V;
 - [docs/FINDINGS.md](docs/FINDINGS.md) - what was measured and settled on the
   board, and by subject in [docs/findings/](docs/findings/): read the findings
   before investigating anything
-- [docs/TODO.md](docs/TODO.md) - open work, and [docs/DONE.md](docs/DONE.md) -
-  closed work
+- [docs/TODO.md](docs/TODO.md) - open work; closed work is git's to tell

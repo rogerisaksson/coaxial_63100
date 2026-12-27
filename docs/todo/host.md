@@ -1,4 +1,3 @@
 # Host
 
-No open items (retired to [DONE](../DONE.md); hardware bench identification on
-COM4 moved to [bench](bench.md)).
+No open items (hardware bench identification on COM4 is in [bench](bench.md)).

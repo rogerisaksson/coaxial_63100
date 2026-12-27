@@ -1,4 +1,5 @@
 """What an agent is told in words: short, true of the tree, and nothing a module says of itself."""
+from agent_hooks_kit import TESTS as HOOKS
 
 #: The words a job is known by and the tool that does it: the tools CLAUDE.md told of one by one, 35 paragraphs of them.
 #: `docs/structure.py --find` has to come to each.
@@ -41,3 +42,24 @@ def test_the_tool_for_a_job_is_found_by_its_words(report):
     folders = structure.tracked()
     lost = [(words, tool) for words, tool in JOBS.items() if tool not in [path for path, _said in structure.found(folders, words.split())]]
     report.check('the tool for each of %d jobs is found by its words' % len(JOBS), not lost, lost)
+
+
+def test_what_was_measured_is_found_by_its_words(report):
+    """The findings are what an agent reads most, 1 300 tokens to 9 000 a page: the passage that answers is among the three the
+    words find (`docs/structure.py --find`), for each measured thing `tools/dev/pages_worth.py` asks a model."""
+    import os
+    import re
+    import sys
+
+    from tools import REPO
+    from tools.dev import pages_worth
+    sys.path.insert(0, os.path.join(REPO, 'docs'))
+    import structure
+    asked = pages_worth.rows(('found',))
+    lost = [question for _kind, question, want, _page, words in asked
+            if not any(re.search(want, text, re.I) for _at, _section, text in structure.measured(words.split()))]
+    report.check('the passage that answers each of %d questions is found by its words' % len(asked), not lost, lost)
+
+
+TESTS = (test_the_agents_text_is_short_and_true, test_the_tool_for_a_job_is_found_by_its_words,
+         test_what_was_measured_is_found_by_its_words, *HOOKS)

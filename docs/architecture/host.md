@@ -15,7 +15,6 @@ Three domains; imports run one way: `coaxial` -> `machine`, `motor`.
 | --- | --- |
 | motor | the PMSM a board drives, `motor/` |
 | board, node | one Coaxial63100 on a bus; as a `machine` node, `coaxial.node` |
-| rig | `Coaxial63100`, the library's front door to one board |
 | host | the computer the library runs on |
 
 ```text

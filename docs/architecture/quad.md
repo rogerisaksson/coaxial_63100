@@ -13,10 +13,8 @@ says what the module does not.
 | Where | Is |
 | --- | --- |
 | `machine/aircraft/quad` | a quad on four coaxial boards in MuJoCo, a 2 kg frame on four direct-drive 63100 rotors under 16x14 propellers, the boards on one 15-cell pack: the frame and on what the rotors turn; the `Sky` the other crafts' skies build on |
-| `machine/aircraft/senses` | what a craft's law reads of the frame: the board's IMU, an RTK receiver on the 10 Mbit RS485 bus, a star camera where the signal is lost; the live aircraft software & bus diagrams (`aircraft_software_layout_svg`, `aircraft_bus_layout_svg`) |
 | `aero/` | a frame flown from a compiled intent (machine.aircraft.aerolisp's payload): the blend, oscillator and observers, the lift inside the constraints (aero.c), where the rotors' axis is asked and the torque there (aero_turn.c), the thrusts shared by an active set (aero_share.c); a choice a mask (aero_bits.h), no branch; host-tested; on the image behind device 14 (cmd_aero.c, `coaxial/devices/aero`) |
 | `host/tools/sim/` | quad_race (the quad's laps through fixed flights, a search over the plan and the line); streams (a text's streams flown on aero/, ideal rotors; a hover asked from upsets) |
-| `host/tools/cores/aero.py` | aero/ through ctypes, the core the firmware builds |
 
 ## Suites
 

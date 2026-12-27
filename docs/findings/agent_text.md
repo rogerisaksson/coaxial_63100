@@ -13,10 +13,15 @@ again.
 | AGENTS.md | names CLAUDE.md | the same |
 | skills, editor rules | none | none |
 | docs/architecture | 13 pages held 195 rows that said a module's own docstring again, 36 kB | the rows are gone, `docs/structure.py FOLDER` reads the docstrings |
+| the same, held to every docstring and comment | 127 rows more, 8 600 tokens, one page of nothing else | gone |
+| docs/DONE, seven lists of closed work | 27 601 tokens, read once in 4 230 calls | gone: git tells what was closed, and how |
+| docs/findings | found by grep alone | `docs/structure.py --find WORDS` tells the three passages that answer best |
 
 `host/tools/dev/agent_text.py` holds the text: 1 500 tokens at most, every file,
-tool and option it names there in the tree, and no architecture row that says a
-docstring again.
+tool and option it names there in the tree, and no architecture row that says
+again, in four words of five and with no number of its own, what its module says
+in its docstrings and comments. Set beside another module than its own, one row
+in fifty comes that far.
 
 ## Where each rule went
 
@@ -71,6 +76,48 @@ the answers judged by the checks themselves. How many broke the rule:
 | no state header | 3 of 3 | 0 | 3 | 1 | 3 |
 | tokens read | 60 | 6 851 | 1 191 | 90 | 416 |
 
+## What the pages are worth
+
+**By what was read.** Three days of sessions, 24 to 26 December, 4 230 tool
+calls: 52 of the 113 pages under docs/ were never named. The share the code says
+already is that of the pages' lines, by the measure above.
+
+| Pages | Tokens | The code says it already | Times read |
+|---|---|---|---|
+| findings | 190 150 | 31 % | 99 |
+| the wire, the boot, how-to | 40 091 | 33 % | 3 |
+| architecture | 35 444 | 45 % | 9 |
+| closed work | 27 601 | 8 % | 1 |
+| open work | 8 633 | 6 % | 21 |
+
+**By asking.** 24 questions the tree answers itself, eight of a kind, each asked
+llama3.1 8b once with nothing, with the page that holds the answer, and with what
+a tool or the code says (`host/tools/dev/pages_worth.py`). Right answers of
+eight, and the tokens read for one:
+
+| Question | nothing | the page | the tool or the code |
+|---|---|---|---|
+| where a thing is | 1 | 7, 2 119 tokens | 6, 476 tokens |
+| the number of an op on the wire | 0 | 8, 8 247 tokens | 3, 458 tokens |
+| what was measured, before | 0 | 7, 3 639 tokens | 0, 448 tokens |
+| what was measured, now | 0 | 7, 3 638 tokens | 6, 900 tokens |
+
+Of the header's five misses four gave the op's right name and not its number,
+one a wrong op.
+
+**By what the words did.** The same sessions, held against CLAUDE.md:
+
+| The words | What was seen |
+|---|---|
+| every message opens with its state | 12 of 14 that ended a turn, 27 of 397 amid one |
+| a suite runs on the relay | 171 suites run straight past it, 85 calls that named it |
+| `structure.py --find` finds a file | 6 times, for 2 586 greps |
+| `python -X utf8` | 98 % of the calls |
+| none: a check's own | 98 refusals, each put right |
+
+The first two are a hook's now (`.claude/settings.json`): the relay is asked
+before a suite runs, the state's line before a turn ends.
+
 ## What earns its place
 
 - **What a check holds needs no words.** With the check no sentence opened on
@@ -83,6 +130,13 @@ the answers judged by the checks themselves. How many broke the rule:
 - **What no check can hold earns its words**: in what order to work, when to
   stop and ask, whose work not to touch, how to tell a cause from a chance.
   That is what CLAUDE.md is now.
+- **What was measured earns its page.** No code says it, no model knows it, and
+  it is what is read: ten times the rest. A passage found costs a quarter of the
+  page.
+- **Where a thing lies, and what was closed, earn none.** A module says the
+  first of itself, git the second.
+- **The wire's page earns its place for one who has no code**: with the code at
+  hand the header says the same in a twentieth, but for the number's own line.
 - **A table is copied as it stands.** The short text said `0 INTENT` in a table
   and `[STATE X: STATE_NAME]` above it; the larger model wrote `[STATE 0
   INTENT]`, 3 times of 3. The table says `[STATE 0: INTENT]` now: none of 6.
@@ -101,6 +155,9 @@ decimal.
 python -X utf8 host/tools/dev/text_worth.py history
 python -X utf8 host/tools/dev/text_worth.py asked --model NAME --out A.jsonl
 python -X utf8 host/tools/dev/text_worth.py told A.jsonl
+python -X utf8 host/tools/dev/pages_worth.py held
+python -X utf8 host/tools/dev/pages_worth.py asked --out B.jsonl
+python -X utf8 host/tools/dev/pages_worth.py told B.jsonl
 python -X utf8 host/tools/dev/agent_text.py
 ```
 

@@ -59,7 +59,7 @@ and traced a pass at a time (`tools/sim/trace.py`, `tools/sim/told.py`).
 | Synth | the robot's loop as a synthesizer feeding the control system: sequencer, notes, oscillator, envelopes, gates, sidechains, modulation - the lingo, a term a thing | [architecture/synth.md](architecture/synth.md) |
 | Robotics | the executive any robot runs on, and the robot round the loop: build, world, senses | [architecture/robotics.md](architecture/robotics.md) |
 | Process | the robot's run: the worker and the page's process, introspection, checkpoints and hot swaps, engrams, identification, the analyzers | [architecture/process.md](architecture/process.md) |
-| Texts | the robot's texts read and played: the DSP suite, the kernel, maneuvers, acts, the lowering | [architecture/texts.md](architecture/texts.md) |
+| Texts | the robot's texts read and played: the DSP suite, the kernel, maneuvers, acts, the lowering | `docs/structure.py host/machine/texts` prints them |
 | Eyes and way | the robot's eyes and the map the robot keeps: stereo, gaze, classes, the registry; the way among the things mapped: costs, routes, docks, errands | [architecture/eyes.md](architecture/eyes.md) |
 | Aerodynamics | what flies on the shared flight stack: intent as text, kinematics in a vacuum, routines, grounds, the crafts' compiler, the course | [architecture/aerodynamics.md](architecture/aerodynamics.md) |
 | Aircraft | the helicopter, the ornithopter and the aerobat: each craft's airframe, sky, law, observer and step, the shared attitude and SO(3) steps | [architecture/aircraft.md](architecture/aircraft.md) |

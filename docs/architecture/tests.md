@@ -163,7 +163,9 @@ tools/dev/          the relay: run_tests, runner (the suites as jobs, the
                     a pull or a rebase), lint (markdownlint + pyright, the
                     agent's post and stop hooks), measure_first (the prompt
                     hook: a movement described, measured), relay_first (the
-                    tool hook: suites through the relay)
+                    tool hook: suites through the relay), state_header (the
+                    stop hook: an answer opens with its state); the last two
+                    laid in `.claude/settings.json`
                     beside: ab (electronics.md), warm_model
 tools/cores/        build: the portable cores' gcc build; each core's ctypes
                     harness in its subject's document
