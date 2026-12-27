@@ -54,7 +54,7 @@ edge - a tread a step, 0.28 m in 0.43 s, 0.64 to 0.68 m/s for 0.6 asked.
 
 ## What is built
 
-Three lines, each a human's habit, none of them moving a floor that never
+Four lines, each a human's habit, none of them moving a floor that never
 falls (the same bits there):
 
 - `landings.on_floor` counts a leg's length from the lower of the floor's
@@ -66,44 +66,70 @@ falls (the same bits there):
   the flight has it.
 - `treads._pick` lays a sole that comes down past a riser down half a sole
   and a margin past its edge: the heel clear of the nosing.
+- The lowering's rate is told beside its place - the centre's speed along the
+  way times the floor's fall over the stride ahead - and the leg's rate and
+  the hold's are counted from it.
 
-Said before the run, and held: the hip asked up no more than 3 m/s^2 from
-the heel's rise to the clock's end (-0.2, -2.7, -2.8, 0.0), the standing hip
-0.785 m or lower there and going down (0.762 m, 0.3 m/s). Read, three wobbles
-alike: the first sole over the edge comes down flat on its tread, 0.12 m
-past the edge, taking 507 N (1.5 of the weight) with the body going down 0.33
-to 0.42 m/s. The trailing knee folds 20 to 65 degrees in its stance and 77
-to 86 in its swing. The next two soles land on the second and third tread,
-each on its own.
+Said before each run, and held. The hold: the hip asked up no more than
+3 m/s^2 from the heel's rise to the swing's end (-0.2, -2.7, -2.8, 0.0), the
+standing hip 0.785 m or lower there (0.762). The rate: the height's spring
+is 7.4 rad/s, critically damped, and follows a ramp 0.27 s behind - at the
+flight's 0.34 m/s, 9 cm, the lag seen; told the rate, the hip is 0.683 m as
+the swing ends (said 0.725 or lower), where the lowering asks it, and the
+first sole over the edge takes load at 4.94 s (said by 4.95; 4.98 to 5.00).
 
-Laid alone, each line showed nothing: the lowering without the hold stopped
-at 5 cm; the heel-clear landing without the lowering was out of reach. Laid
-in the scene's start the lowering sped the walk (0.70 m/s at the lift where
-0.29); on the run-up it does not (0.65 to 0.69 against 0.64 to 0.68).
+Read, three wobbles alike: the first sole over the edge comes down flat on
+its tread taking 340 to 510 N (1.0 to 1.5 of the weight) with the body going
+down 0.2 to 0.4 m/s. The trailing knee folds to 70 degrees in its stance and
+90 in its swing. The next soles land on the second and third tread.
+
+Laid alone, each of the first three showed nothing: the lowering without the
+hold stopped at 5 cm; the heel-clear landing without the lowering was out of
+reach. Laid in the scene's start the lowering sped the walk (0.70 m/s at the
+lift where 0.29); on the run-up it does not (0.65 to 0.69 against 0.64 to 0.68).
 
 ## What the descent waits on
 
-The flight down still falls, 0 of 3, by the fourth tread: the pace.
+The flight down still falls, 0 of 3, by the fourth tread: the step's time.
 
-- The first landing comes 0.08 s past its clock, and by then the centre is
-  0.15 m past the edge where the sole is 0.12: the sole lands under the
-  centre, 0.29 m short of the capture point, and no landing brakes. The body
-  goes 0.93, 1.3 and 1.5 to 1.9 m/s along at the three landings.
-- The step over the edge adds that speed whatever is asked: asked 0.4, 0.5
-  and 0.6 m/s the body is at 0.85 to 0.99 m/s as the first sole takes load.
-- A human's answer is the forefoot: toes down, the leading foot reaches
-  9 cm further (the sole's fore part at the stride's own heel-up pitch) and
-  touches that much sooner, ahead of the centre, and its ankle gives under
-  the load. The robot's swing comes down level, in its clock's last quarter.
-- A human's flight goes 0.5 m/s at 0.6 s a tread. No cap holds the robot's
-  pace on a flight down (`flight.laid` takes risers up alone).
-- Two readings, no line kept. The heel-up pitch held to the landing with the
-  way down eased over the swing's last half: the swing lifts 0.09 s later,
-  lands 0.22 m past the edge and the robot falls sooner (5.9 s for 6.1) -
-  as laid, not the forefoot landing. A human's cadence, the rhythm at 0.72
-  of its own and 0.5 m/s asked: both soles come to rest at the brink, the
-  centre creeps over the edge and the next swing goes two treads down at
-  1.3 to 1.4 m/s. Neither alone is the pace.
+- A linear pendulum 0.75 m high that steps a run of 0.30 m every T s has one
+  steady gait: over the standing sole it goes omega (L/2) / sinh(omega T/2),
+  at the touch cosh of the same times that, its centre half a run behind the
+  sole that lands. At the robot's 0.43 s a step: 0.63 and 0.83 m/s, 0.7 in the
+  mean. At a human's 0.60 s: 0.42 and 0.68, 0.5 in the mean - the literature's
+  pace. A tread a step at the robot's cadence is 0.7 m/s whatever is asked.
+- On that orbit the capture point is 0.18 m ahead of the standing sole at
+  the lift - where the robot's is - and the touch is due 0.20 s later, as it
+  passes the next sole's ball. The level walk's swing takes 0.29 s and lands
+  on the capture point wherever that is. The swing over an edge takes 0.33 s
+  onto a tread that stands where it stands: the capture point is 0.37 m past
+  the edge at the touch, past the sole's toes and the tread's end, and the
+  body goes 0.9, 1.3 and 1.9 m/s at the three landings.
+- A striding sole's speed is damped to the robot's own (`stride.goes`): on a
+  tread it leads its landing 3 cm as it arrives and 7 as it touches.
+
+Readings, no line kept (the lines: `.cache/sole_yaw/`, not in the tree):
+
+- The heel-up pitch held to the landing: the toes drag at the lift (0.09 s
+  later) and are no lower than the flat sole as the swing ends - the sole
+  waited on the hips, not on its pitch.
+- A human's cadence (0.72 of the rhythm): the swing lasts 0.46 s and the
+  centre is 0.21 m ahead of the sole at the touch; asked 0.5 m/s both soles
+  close at the brink and the next goes two treads down. Asked 0.4 or 0.5 at
+  the robot's own cadence: the centre 0.40 m ahead, 1.2 to 1.3 m/s.
+- The toes let over a tread's far edge, as a human's (the band 9.2 cm for
+  2.7, the brink's sole 6 cm further on): the first step is the orbit's - the
+  centre 0.11 to 0.13 m behind its sole at 0.78 to 0.84 m/s - but the sole,
+  led 5.5 cm past its band, has its ball over the edge and turns off the
+  nosing. With the landing damped still where a tread's own end holds it the
+  soles land where laid, 4 to 8 cm further back, and the orbit is lost again.
+- The swing's clock hurried to land before the capture point passes the
+  landing's ball: the clock ends with the sole aloft and the swing lasts
+  0.50 s. The clock is not the swing.
+
+Left: a swing onto a lower tread that is done in the orbit's time - its way
+down begun as its toes pass the edge, the hips already there -, and with it
+the toes' overhang and the still landing; then a flight's pace down.
 
 Sources: Journal of Biomechanics 21 (9), 733-744 (the phases, the joints'
 moments and powers); Gait & Posture 15 (1), 32-44, doi

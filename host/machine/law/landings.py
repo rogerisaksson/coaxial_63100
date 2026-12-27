@@ -2,7 +2,7 @@
 
     meet = landings.meets(xi, c, flat, cruise, om, turns, wide)     # where each sole lands (2, 2: along, across)
     aim = landings.guarded(meet, over, flat, apart, planted)        # its target this pass, held off the other sole
-    cruise, meet, top, land, adj, over, apart, lower = landings.on_floor(y, fr, a, ..)     # on the floor told the robot, the loop's
+    cruise, meet, top, land, adj, over, apart, lowered = landings.on_floor(y, fr, a, ..)     # on the floor told the robot, the loop's
 
 Arrays in, arrays out and no branch (tests/test_ortho.py); the stride's numbers and its swing are `machine.law.stride`'s.
 """
@@ -15,7 +15,7 @@ import numpy as np
 from machine import blas, libm
 from machine.body import gait
 from machine.law import treads
-from machine.law.modal import AIM, CELL, CLEAR_M, COM, FLOOR, LOWEST, MAP_ALONG, MAP_AT, MAP_N, MAP_RISE, MAP_WAY, MEET, PLANTED, REST_ON, SOLE, W0
+from machine.law.modal import AIM, CELL, CLEAR_M, COM, FLOOR, LOWEST, MAP_ALONG, MAP_AT, MAP_N, MAP_RISE, MAP_WAY, MEET, PLANTED, REST_ON, SOLE, VCOM, W0
 from machine.law.poise import HALF_M, TINY, clip
 from machine.law.stride import (ALONG, APART_M, LAND_SHARE, LAT_LEAD_K, LAT_LED_HI_M, LAT_LED_LO_M, LEADS, LED_MIN_M, LEFT, LIMBS,
                                 REACH_M, SEA_ROLL, SIDE_CRUISE_M_S, SIDE_RAMP_M_S, SIDE_SEA_M_S, SIDE_THRESH_M_S, STRIDE_M, UNTOLD, UNTURNED, on_spot)
@@ -96,8 +96,11 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     swing's time left (`u`, `flying`): `meets` is exact at touchdown and sits at the stance sole
     at lift-off - and kept in `a[CELL]` as it swings. Nothing told, the landings as `meets`
     has them, cleared, and the apart they lie at (none thrown aloft, `flown`: no sole stands to lie apart of), and what of
-    that reading is the floor's fall ahead (2,), m, none on a floor that never falls: `impedance.ask` takes it off the
-    length a standing sole's heel rises for, or the level walk's vault asks the hip back up 10.3 m/s^2; a point `rest`
+    that reading is the floor's fall ahead with how fast it grows (2, 2: m, m/s), none on a floor that never falls:
+    `impedance.ask` takes the first off the length a standing sole's heel rises for, or the level walk's vault asks the
+    hip back up 10.3 m/s^2, and counts the leg's rate from the second - the centre's speed along the way times the floor's
+    fall over the stride ahead -, or the height's spring (7.4 rad/s, critically damped) held the hips against the very
+    rate asked, 0.27 s and 9 cm behind the lowering; a point `rest`
     told the robot to come to rest over landed on (`meets`); what felled the robot: findings/stairs.md.
     The robot's `cruise` is its own while its drive is `asked` and none once that is let go (`latent.ASKED`): a stop's first step, planned on the march's cruise still
     running down, landed 1 cm ahead of its centre and 23 cm short of its capture point (0.82 m/s), it ran on to 1.24 and the next step braked it
@@ -134,4 +137,7 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     s_hold, risen = treads.brinks(fr[MAP_ALONG], fr[MAP_RISE], told, s_now, s_new)
     hold = blas.mm((s_hold - s_now)[:, None] * way[None, :], xz.T)
     a[MEET], a[AIM] = meet.ravel(), guarded(meet, over, flat, apart, fr[PLANTED], hold).ravel()
-    return cruise, meet, top, land, adj, 1.0 - risen * (1.0 - over), apart, clip(adj, 0.0, behind - np.minimum(behind, ahead))
+    sunk = behind - np.minimum(behind, ahead)
+    brink = treads.floor_at(fr[MAP_ALONG], fr[MAP_RISE], told, np.array([s_com, s_com + STRIDE_M]))
+    sinking = (adj > 0.0) * (sunk > 0.0) * blas.mm(y[VCOM][[0, 2]], way) * (brink[0] - brink[1]) / STRIDE_M
+    return cruise, meet, top, land, adj, 1.0 - risen * (1.0 - over), apart, np.stack([clip(adj, 0.0, sunk), sinking])

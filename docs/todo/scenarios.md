@@ -40,7 +40,7 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    weight where 3.7; the flight down still falls, 0 of 3, on its pace
    ([the flight down](../findings/stairs_down.md)). Left: the climb by sight 3 in 4, a
    closing step for a stand on a flight, a climb asked under 0.55 m/s, the
-   flight down's forefoot landing and pace, the lodge's stair down, the slope
+   flight down's step in the pendulum's time, the lodge's stair down, the slope
    across. DOD:
    stairs of 0.15 x 0.30 m up and down, a slope of 10 deg up, down and
    across; 3 times in 4 each.

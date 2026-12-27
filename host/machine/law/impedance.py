@@ -97,9 +97,9 @@ def ask(out, y, fr, a):
     flew = swing.flew(thrown, grounded, v, y[LOWEST] - floors, shod)
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
     along, reach = _gripped(y, (om * om) * (c[:2] - zmp), c[UP] - fr[FLOOR])
-    cruise, _meet, top, land, adj, cleared, _apart, lower = landings.on_floor(y, fr, a, rot, c, flat, xi, cruise=cruise, asked=out[latent.ASKED][DRIVE], om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest)
+    cruise, _meet, top, land, adj, cleared, _apart, (lower, sinking) = landings.on_floor(y, fr, a, rot, c, flat, xi, cruise=cruise, asked=out[latent.ASKED][DRIVE], om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest)
     rock, reach_h = rocking.rocked(y, fr, a, rot, (ref, rate, acc), (soles, hips[:, ALONG], floors, long - lower), (off, u, stepping), stance=stance)
-    com = _risen(out, y, fr, a, (legs, adj, hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd), (stance, stood, bears, aloft, upright, grounded, propped),
+    com = _risen(out, y, fr, a, (legs, (adj, sinking), hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd), (stance, stood, bears, aloft, upright, grounded, propped),
                  v=v, along=along, dvh=dvh, short_h=short_h, flying=flying)
     lift2, clear = _cleared(out, fr, a, (phi, turns, stepping, phi_w), (u, flying, off, swung), (rock[0], rock[1], tilt), (top, land),
                             hurry=hurry, propped=propped, aloft=aloft, short_h=short_h)
@@ -165,15 +165,16 @@ def _risen(out, y, fr, a, limbs, modes, held, *, v, along, dvh, short_h, flying)
     """The robot's centre of mass's acceleration asked, m/s^2 (3,), `modes`' axial place and rate told its legs' in place:
     up as its height's spring asks of its standing legs' length: each leg's acceleration along itself, less what its going
     over it gives it, by how far over its ankle its hip is - its centre of mass less than its hips -; its heel asked up
-    as holds its hip at the height it rises for (`vault.vaults`)."""
-    (legs, adj, hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd) = limbs, modes
+    as holds its hip at the height it rises for (`vault.vaults`). A leg's length is read longer by what a told floor
+    has it (`landings.on_floor`), and its rate and the hold's from how fast a flight down lowers it."""
+    (legs, (adj, sinking), hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd) = limbs, modes
     stance, stood, bears, aloft, upright, grounded, propped = held
-    axial, (a[DUCKING], duck) = shortened((legs[0], legs[1] + adj, legs[2]), fr, stance), stride.ducked(out[latent.DUCKED], a[DUCKING], stance, stood, fr[DT])
+    axial, (a[DUCKING], duck) = shortened((legs[0], legs[1] + adj, legs[2] + sinking), fr, stance), stride.ducked(out[latent.DUCKED], a[DUCKING], stance, stood, fr[DT])
     air = propped * aloft
     z += HOT[AXIAL] * (axial[0] - blas.mm(bears, air * np.maximum(y[LOWEST] - floors, 0.0)) / (AXIAL_M * fr[HIPS_BY]) - z[AXIAL])
     zd += HOT[AXIAL] * (axial[1] - (blas.mm(bears, air * shod[:, UP]) + stance.max() * dvh[2]) / (AXIAL_M * fr[HIPS_BY]) - zd[AXIAL])
     pressed = acc[AXIAL] + kp[AXIAL] * (ref[AXIAL] + duck[0] / AXIAL_M - short_h / (AXIAL_M * fr[HIPS_BY]) - z[AXIAL]) + kd[AXIAL] * (rate[AXIAL] + duck[1] / AXIAL_M - zd[AXIAL])
-    risen = vault.vaults(legs, v, shod, along, propped, pressed, AXIAL_M, hips_by=fr[HIPS_BY], low=LOW_LEG * fr[REACH0], high=hips[:, UP] - floors, reach=reach_h, duck=duck, heeled=a[HEELED],
+    risen = vault.vaults(legs, v, shod, along, propped, pressed, AXIAL_M, hips_by=fr[HIPS_BY], low=LOW_LEG * fr[REACH0], high=hips[:, UP] - floors, reach=reach_h, duck=(duck[0], duck[1] - sinking / fr[HIPS_BY]), heeled=a[HEELED],
                          striding=poise.clip(out[latent.HELD], 0.0, 1.0) * flying[::-1], asked=out[latent.ASKED][DRIVE], kp=kp[AXIAL], kd=kd[AXIAL], full=fr[REACH0] / libm.cos(0.5 * fr[KNEE]), dt=fr[DT], hold=out[latent.HELD])
     # borne off the robot's soles alone (propped, its floor sit's legs threw it back at 110-330 N), up as its
     # height asks
