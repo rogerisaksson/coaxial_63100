@@ -25,7 +25,6 @@ WAITING: tuple[str, ...] = (
     'coaxial/graphics/gpu.py:GpuCrew',
     'coaxial/kalman/thermal_ident.py:Identifier',
     'coaxial/simulated/thermal/observer.py:SimulatedThermal',
-    'coaxial_ollama/spinner.py:Prompt',
     'machine/aircraft/helicopter/law.py:Core',
     'machine/aircraft/ornithopter/law.py:Core',
     'machine/eyes/camera.py:Camera',

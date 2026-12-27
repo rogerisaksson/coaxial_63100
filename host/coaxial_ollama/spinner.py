@@ -67,6 +67,10 @@ def vt(out):
         return False
 
 
+#: Where a prompt stands: asked, busy with its line, answered.
+ASKED, BUSY, ANSWERED = 'prompt asked', 'prompt busy', 'prompt answered'
+
+
 class Tracked:
     """A stream that counts the newlines passed through it, otherwise
     behaving exactly like the one it wraps.
@@ -122,7 +126,8 @@ class Prompt:
 
         self.spin = SPIN if real else SPIN_FALLBACK
         self.name = text
-        self.busy_now = False
+        #: Where the prompt stands: asked and on its own row yet, busy with its line a row up, answered there.
+        self.stands = ASKED
 
         self.icon = self.icon_wait if ok else self.icon_error
         self.color = GREEN if ok else RED
@@ -133,7 +138,6 @@ class Prompt:
         # Green a board, yellow a stand-in, and RED every node at once.
         self.tag_color = (RED if tag_ok == 'all'
                           else GREEN if tag_ok else YELLOW)
-        self.rows_up = 0                 # 0 while still on this row, 1 after
         self.frame = 0
         self.done = threading.Event()
         self.thread = None
@@ -144,6 +148,16 @@ class Prompt:
         if self.vt:
             self.thread = threading.Thread(target=self._run, daemon=True)
             self.thread.start()
+
+    @property
+    def busy_now(self):
+        """Whether its icon turns."""
+        return self.stands == BUSY
+
+    @property
+    def rows_up(self):
+        """0 while still on this row, 1 once Enter moved on to a fresh one."""
+        return 0 if self.stands == ASKED else 1
 
     def _tag(self):
         if not self.tag:
@@ -181,11 +195,14 @@ class Prompt:
             self._paint()
 
     def busy(self):
-        """Call once input() has returned: the icon starts turning, yellow."""
+        """Call once input() has returned: the icon starts turning, yellow. Once, and of a prompt not stopped: told
+        again it forgot the rows printed since, and its next paint climbed short of its line; told after `stop` it
+        showed an answered prompt busy, nothing turning it."""
+        if self.stands != ASKED or self.done.is_set():
+            return
         self.out.lines = 0
         self.color = YELLOW
-        self.busy_now = True
-        self.rows_up = 1
+        self.stands = BUSY
         if self.vt:
             self._paint()
 
@@ -196,9 +213,8 @@ class Prompt:
         self.done.set()
         if self.thread is not None:
             self.thread.join(timeout=1.0)
-            self.thread = None
         self.frame = 0
-        self.busy_now = False
+        self.stands = ANSWERED if self.stands == BUSY else self.stands
         self.color = GREEN if ok else RED
         self.icon = self.icon_wait if ok else self.icon_error
         if self.vt:

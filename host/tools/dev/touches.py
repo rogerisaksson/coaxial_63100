@@ -23,6 +23,8 @@ TOUCHES = (
     ('host/coaxial_ollama/debug.py',           OLLAMA + ('live:all',)),
     ('host/coaxial_ollama/replies.py',         OLLAMA + ('live:tools',)),
     ('host/coaxial_ollama/language.py',        OLLAMA + ('live:language',)),
+    # The model's prompt line, walked whole.
+    ('host/coaxial_ollama/spinner.py',         (*OLLAMA, WALKED)),
     ('host/coaxial_ollama/',                   OLLAMA),
     ('host/coaxial_mcp/tools.py',              (MCP, PARITY,
                                                 'live:tools') + OLLAMA),
