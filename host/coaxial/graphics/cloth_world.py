@@ -1,4 +1,4 @@
-"""A garment hung in a MuJoCo world of its own: threads held to their length, laid on the robot.
+"""A garment hung in a MuJoCo world of its own: its threads and its slants held to their length.
 
     garment = cloth_world.Garment(cut, shells, placed)      # a `cloth_cut.Cut`, `cloth_shells.shells`, its cut's frames
     garment.stepped(start, end, shares)                     # its robot moved from `start` to `end`: a step a share of the way
@@ -7,10 +7,12 @@
 One way only: the robot's mechanism moves the cloth, the cloth nothing of the robot's - its own world, stepped where the
 robot is drawn, so not a bit of the robot's loop is another for its clothes. The mechanism's shells are laid where the
 robot has them (mocap bodies), each corner is a sphere RADIUS_M that meets the NEAREST shells it hangs by, and each thread is
-an equality on its length: a weave gives across its cells and not along its threads, so a cell's diagonal is held by nothing.
+an equality on its length. So is, softer, a slant of each cell: a weave gives across its cells, but hardly under its own weight.
+Held by its threads alone a cell lies down as a lattice does, and such cloth has no cut and no fold: half of a tee stood 17 %
+drawn out one way and 22 % pressed together the other, and lay about the robot as a stocking.
 
 What it was chosen of, a tee and jeans at 40 mm on one core of a 2017 desktop: elastic triangles (`elastic2d`) ran 0.5
-times real time, edges held and a triangle's own contact 1.0, a sphere a corner and the threads alone 3.1 at 50 mm. The solver
+times real time, edges held and a triangle's own contact 1.0; a sphere a corner, threads and slants run 3.5 at 50 mm. The solver
 takes PASSES a step from nothing each step, so a hard thread is not a true one: with a time constant of a step a collar's threads
 stood 14 % long, at SHORT of a step 1 %. The step is long, and only the `discrete` integrator holds a constraint that
 short of it.
@@ -24,14 +26,20 @@ from machine import libm_bound
 from machine.body import peripherals
 from tools.cores import raster_cloth
 
-#: The world's step, s, its solver's passes, and the threads' time constant, a share of the step, with their impedance.
+#: The world's step, s, its solver's passes, and the threads' time constant, a share of the step, with their impedance: as it holds,
+#: a spring of 2400 N/m.
 STEP_S, PASSES, SHORT, THREAD_D = 0.008, 20, 0.12, (0.80, 0.84)
-#: A contact's impedance.
+#: A slant's time constant, a share of the step, and its impedance: a spring of 4 to 9 N/m, where a metre of a tee weighs 2 N a metre
+#: wide. As stiff as a thread, cells of 50 mm could not turn round a knee: a leg sat down came through its trousers.
+SLANTED, SLANT_D = 1.0, (0.10, 0.15)
+#: A contact's time constant, a share of the step, and its impedance: 3000 N/m. At a whole step it was 67, and a thread drew a
+#: corner in through a knee.
+MET = 0.15
 HELD = (0.90, 0.95)
-#: A corner's sphere, a share of the way to the corners beside it and m at the least and the most: where the cloth's cells
-#: are wide, a small one lets a bracket through between two. How near a shell stands to a corner that can meet it, m, and
-#: how many of the nearest it is given.
-RADIUS_OF, RADIUS_M, NEAR_M, NEAREST = {'tee': 0.28, 'jeans': 0.24}, (0.006, 0.015), 0.16, 3
+#: A corner's sphere, a share of the way to the corners beside it and m at the least and the most: the cloth lies that far off the
+#: shells all round, so at 14 mm a tee's chest had 20 mm of its 110 left to hang in and a trouser's calf none. How near a shell
+#: stands to a corner that can meet it, m, and how many of the nearest it is given.
+RADIUS_OF, RADIUS_M, NEAR_M, NEAREST = {'tee': 0.28, 'jeans': 0.24}, (0.002, 0.006), 0.16, 3
 #: The cloth's mass, kg/m2: a tee's jersey, denim. How far off what the jeans cover the tee is kept, m: the denim between.
 MASS, UNDER_M = {'tee': 0.18, 'jeans': 0.35}, 0.012
 #: A corner weighs no less than this share of its garment's mean.
@@ -46,11 +54,12 @@ COVERED = ('pelvis', 'left_thigh', 'right_thigh')
 #: The limbs a garment's rows go round, by a segment's name's end. A row meets its own limb and its neighbours yield: at a knee
 #: bent past 120 deg a calf lies against its thigh, and cloth held as hard by both was wrung out from between them; held by
 #: its own alone, a thigh's rows slipped off it at the hip, so the hips hold them too. Either way the leg came out of its
-#: trousers.
+#: trousers. The knee's drum, a shank's first shell, turns with either limb and holds a thigh's rows as hard: it stood out of them.
 LIMBS = ('_shank', '_thigh', '_upper_arm')
-#: The shells that hang beside the trunk, a segment's and from which of its shells on: an elbow hangs 2 mm off a hip, no
-#: room for cloth, so a corner meets it as a point, m round, and gives way - the impedance of that contact - and is not
-#: held between the two: taken as the rest, a tee's side stood 21 % long at the elbow and shook.
+#: The shells that hang beside the trunk, a segment's and from which of its shells on: an elbow hangs 2 mm off a hip, no room for
+#: cloth, so a corner that is not their own meets them as a point, m round, and gives way - the impedance of that contact - and is
+#: not held between the two: taken as the rest, a tee's side stood 21 % long at the elbow and shook, and an arm raised drew its
+#: armhole 18 % long against the chest. The shoulder's drum, an arm's first shell, bears the tee.
 BESIDE, THIN_M, YIELDS = {'left_upper_arm': 1, 'right_upper_arm': 1, 'left_forearm': 0, 'right_forearm': 0}, 0.003, (0.3, 0.6)
 #: A thread runs on through a corner into the one that leaves it straightest, its turn's cosine past this.
 STRAIGHT = -0.8
@@ -135,7 +144,7 @@ def _yields(shell, own):
     seg, number = shell
     if own is None:
         return number >= BESIDE.get(seg, number + 1)
-    return seg != own and not (own.endswith('_thigh') and seg == 'pelvis')
+    return seg != own and not (own.endswith('_thigh') and (seg == 'pelvis' or (seg, number) == (own.replace('_thigh', '_shank'), 0)))
 
 
 def _bodies(cut, shells, placed):
@@ -159,13 +168,14 @@ def _bodies(cut, shells, placed):
 
 
 def _flexes(cut, placed, names):
-    """The garment's threads, and its bends' springs: each a flex of the bodies `names`, a corner held in its segment's frame."""
+    """The garment's threads, its slants, and its bends' springs: each a flex of the bodies `names`, a corner held in its segment's
+    frame."""
     held, (turn, spot) = set(cut.pins.tolist()), placed[cut.on]
     at = (cut.corners - spot) @ turn
     local = _said(value for corner, spot in enumerate(at) for value in (spot if corner in held else (0.0, 0.0, 0.0)))
     spring = '<edge stiffness="%g" damping="%g"/>' % (BEND_N_M, BEND_N_M * BEND_S)
     out = []
-    for name, pairs, inner in (('threads', cut.threads.tolist(), ''), ('bends', sorted(_bends(cut)), spring)):
+    for name, pairs, inner in (('threads', cut.threads.tolist(), ''), ('slants', cut.slants.tolist(), ''), ('bends', sorted(_bends(cut)), spring)):
         free = [corner for pair in pairs if not held.issuperset(pair) for corner in pair]
         out.append('<flex name="%s" dim="1" radius="0.001" body="%s" vertex="%s" element="%s">%s'
                    '<contact contype="0" conaffinity="0" selfcollide="none" internal="false"/></flex>'
@@ -177,10 +187,10 @@ def _pairs(cut, shells, placed):
     """The contacts looked for, a corner's with a shell each (`_met`), and how each holds."""
     out = []
     for corner, seg, k, yields in _met(cut, shells, placed):
-        ball = 't' if k >= BESIDE.get(seg, k + 1) else 'c'
+        ball = 't' if yields and seg in BESIDE else 'c'
         off = UNDER_M if cut.name == 'tee' and seg in COVERED else 0.0
         out.append('<pair geom1="%s_%d" geom2="%s%d" condim="1" solref="%g 1" solimp="%g %g 0.001" margin="%g"/>'
-                   % (seg, k, ball, corner, STEP_S, *(YIELDS if yields else HELD), off))
+                   % (seg, k, ball, corner, STEP_S * (1.0 if yields else MET), *(YIELDS if yields else HELD), off))
     return ''.join(out)
 
 
@@ -191,12 +201,12 @@ def _model(cut, shells, placed):
         '<mujoco><compiler angle="radian"/><size memory="%s"/><option gravity="0 %g 0" timestep="%g" integrator="discrete" '
         'solver="PGS" tolerance="0" iterations="%d" ccd_iterations="%d" ccd_tolerance="%g"><flag island="disable"/></option>'
         '<default><geom contype="0" conaffinity="0" condim="1"/></default><asset>%s</asset><worldbody>%s</worldbody>'
-        '<deformable>%s</deformable><equality><flex flex="threads" solref="%g 1" solimp="%g %g 0.001"/></equality>'
-        '<contact>%s</contact></mujoco>'
+        '<deformable>%s</deformable><equality><flex flex="threads" solref="%g 1" solimp="%g %g 0.001"/>'
+        '<flex flex="slants" solref="%g 1" solimp="%g %g 0.001"/></equality><contact>%s</contact></mujoco>'
         % (MEMORY, -float(peripherals.mujoco()['gravity']), STEP_S, PASSES, *CCD,
            ''.join('<mesh name="%s_%d" vertex="%s"/>' % (seg, k, _said(shell.ravel()))
                    for seg in MEETS[cut.name] for k, shell in enumerate(shells[seg])),
-           bodies, _flexes(cut, placed, names), SHORT * STEP_S, *THREAD_D, _pairs(cut, shells, placed)))
+           bodies, _flexes(cut, placed, names), SHORT * STEP_S, *THREAD_D, SLANTED * STEP_S, *SLANT_D, _pairs(cut, shells, placed)))
 
 
 class Garment:
@@ -213,7 +223,7 @@ class Garment:
         self.home, self._all, (turn, spot) = cut.corners[self.free], np.arange(len(cut.corners), dtype=np.int32), placed[cut.on]
         self.held = (cut.corners[cut.pins] - spot) @ turn
         self._cut_to()
-        # The world's own edges, the threads ahead of the bends: a thread past twice its length is torn.
+        # The world's own edges, the threads ahead of the rest: a thread past twice its length is torn.
         self._most = 2.0 * self.model.flexedge_length0[:self.model.flex_edgenum[0]]
         rows, limb = [row for row, _seg in cut.hoops], np.full(len(cut.corners), -1)
         for row, seg in cut.hoops:
@@ -227,12 +237,13 @@ class Garment:
         mujoco.mj_forward(self.model, self.data)
 
     def _cut_to(self):
-        """The world told how long each thread is on the flat panel, and a bend's spring how far apart its ends lie there: the
-        world was made with the panels laid about the robot."""
+        """The world told how long each thread and each slant is on the flat panel, and a bend's spring how far apart its ends lie there:
+        the world was made with the panels laid about the robot."""
         long = {(min(ends), max(ends)): float(length) for ends, length in zip(self.cut.threads.tolist(), self.cut.lengths)}
         straight = {ends: sum(long[min(end, corner), max(end, corner)] for end in ends)
                     for ends, corner in _bends(self.cut).items()}
-        for flex, of in ((0, long), (1, straight)):
+        slant = {(min(ends), max(ends)): float(length) for ends, length in zip(self.cut.slants.tolist(), self.cut.slanted)}
+        for flex, of in ((0, long), (1, slant), (2, straight)):
             first, count = int(self.model.flex_edgeadr[flex]), int(self.model.flex_edgenum[flex])
             for edge in range(first, first + count):
                 a, b = (int(corner) for corner in self.model.flex_edge[edge])

@@ -18,12 +18,19 @@ void rs_cloth_drawn_back(int n, const int32_t *restrict corner, const int32_t *r
 int  rs_cloth_round(int n, const int32_t *restrict starts, const int32_t *restrict corner, const int32_t *restrict limb,
                     const double *restrict places, const double *restrict quats, const double *restrict at);
 int  rs_cloth_torn(int n, const double *restrict length, const double *restrict most);
-void rs_cloth_faced(int ncorner, const double *restrict at, int ntri, const int32_t *restrict tri, double *restrict faced);
 void rs_cloth_woven(int n, const int32_t *restrict starts, const int32_t *restrict which, const double *restrict share,
-                    const double *restrict at, const double *restrict faced, double fuller, const double *restrict place,
+                    const double *restrict at, double *restrict out);
+void rs_cloth_faced(int n, const int32_t *restrict beside, const double *restrict at, double *restrict faced);
+void rs_cloth_strained(int n, const int32_t *restrict cell, const double *restrict flat, const double *restrict at,
+                       double *restrict strain);
+void rs_cloth_folded(int n, int nway, const double *restrict ways, const double *restrict waves,
+                     const double *restrict strain, const double *restrict press, const double *restrict faced,
+                     double *restrict at);
+void rs_cloth_drawn(int n, const int32_t *restrict which, const double *restrict share, const double *restrict fuller,
+                    const double *restrict at, const double *restrict faced, const double *restrict place,
                     double *restrict pos, double *restrict norm);
-void rs_cloth_under(int n, const int32_t *restrict corner, const int32_t *restrict beneath, double gap,
-                    const double *restrict over, const double *restrict way, double *restrict pos);
+void rs_cloth_under(int n, const int32_t *restrict corner, const int32_t *restrict beneath, const double *restrict gap,
+                    double reach, const double *restrict over, const double *restrict way, double *restrict pos);
 
 /** The three numbers at `v` scaled to one long. */
 static inline void rs_cloth_one(double *restrict v)
@@ -201,78 +208,155 @@ int rs_cloth_torn(int n, const double *restrict length, const double *restrict m
   return (bare > 0) ? n : out;
 }
 
-/** The way each corner of a sheet faces, one long: its triangles' mean by their area. */
-void rs_cloth_faced(int ncorner, const double *restrict at, int ntri, const int32_t *restrict tri, double *restrict faced)
-{
-  const size_t n = (size_t)ncorner * 3u;
-  for (size_t i = 0u; i < n; i++)
-  {
-    faced[i] = 0.0;
-  }
-  for (int t = 0; t < ntri; t++)
-  {
-    const int32_t *own = &tri[(size_t)t * 3u];
-    const double  *a = &at[(size_t)own[0] * 3u];
-    const double  *b = &at[(size_t)own[1] * 3u];
-    const double  *c = &at[(size_t)own[2] * 3u];
-    const double   u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
-    const double   v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
-    const double   way[3] = {(u[1] * v[2]) - (u[2] * v[1]), (u[2] * v[0]) - (u[0] * v[2]), (u[0] * v[1]) - (u[1] * v[0])};
-    for (size_t k = 0u; k < 3u; k++)
-    {
-      double *f = &faced[(size_t)own[k] * 3u];
-      f[0] += way[0];
-      f[1] += way[1];
-      f[2] += way[2];
-    }
-  }
-  for (size_t i = 0u; i < n; i += 3u)
-  {
-    rs_cloth_one(&faced[i]);
-  }
-}
-
-/** The `n` corners drawn, about `place`: each a sum of the sheet's (`starts`, `which`, `share`: a sparse row each), `fuller` out
- * along the way it faces, `norm`. */
+/** Each of `n` rows of three numbers a sum of the rows `at`: a sparse row each (`starts`, `which`, `share`). */
 void rs_cloth_woven(int n, const int32_t *restrict starts, const int32_t *restrict which, const double *restrict share,
-                    const double *restrict at, const double *restrict faced, double fuller, const double *restrict place,
-                    double *restrict pos, double *restrict norm)
+                    const double *restrict at, double *restrict out)
 {
   for (int i = 0; i < n; i++)
   {
     double sum[3] = {0.0, 0.0, 0.0};
-    double way[3] = {0.0, 0.0, 0.0};
     for (int32_t k = starts[i]; k < starts[i + 1]; k++)
     {
       const double *a = &at[(size_t)which[k] * 3u];
-      const double *f = &faced[(size_t)which[k] * 3u];
-      for (size_t j = 0u; j < 3u; j++)
-      {
-        sum[j] += share[k] * a[j];
-        way[j] += share[k] * f[j];
-      }
+      sum[0] += share[k] * a[0];
+      sum[1] += share[k] * a[1];
+      sum[2] += share[k] * a[2];
+    }
+    out[(size_t)i * 3u] = sum[0];
+    out[((size_t)i * 3u) + 1u] = sum[1];
+    out[((size_t)i * 3u) + 2u] = sum[2];
+  }
+}
+
+/** The way a skin faces at each of its `n` corners, one long: across the two ways told by the four `beside` it. */
+void rs_cloth_faced(int n, const int32_t *restrict beside, const double *restrict at, double *restrict faced)
+{
+  for (int i = 0; i < n; i++)
+  {
+    const int32_t *own = &beside[(size_t)i * 4u];
+    const double  *a = &at[(size_t)own[0] * 3u];
+    const double  *b = &at[(size_t)own[1] * 3u];
+    const double  *c = &at[(size_t)own[2] * 3u];
+    const double  *d = &at[(size_t)own[3] * 3u];
+    const double   u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    const double   v[3] = {d[0] - c[0], d[1] - c[1], d[2] - c[2]};
+    double        *f = &faced[(size_t)i * 3u];
+    f[0] = (u[1] * v[2]) - (u[2] * v[1]);
+    f[1] = (u[2] * v[0]) - (u[0] * v[2]);
+    f[2] = (u[0] * v[1]) - (u[1] * v[0]);
+    rs_cloth_one(f);
+  }
+}
+
+/** How each `cell` of a sheet, four corners, is drawn out or pressed together against the flat piece it was cut as: of the square
+ * of a way's length there the parts across, slanting and up. `flat` is the inverse of the flat cell's own two ways. */
+void rs_cloth_strained(int n, const int32_t *restrict cell, const double *restrict flat, const double *restrict at,
+                       double *restrict strain)
+{
+  for (int i = 0; i < n; i++)
+  {
+    const int32_t *own = &cell[(size_t)i * 4u];
+    const double  *g = &flat[(size_t)i * 4u];
+    const double  *a = &at[(size_t)own[0] * 3u];
+    const double  *b = &at[(size_t)own[1] * 3u];
+    const double  *c = &at[(size_t)own[2] * 3u];
+    const double  *d = &at[(size_t)own[3] * 3u];
+    double         across[3];
+    double         up[3];
+    for (size_t k = 0u; k < 3u; k++)
+    {
+      const double row = 0.5 * ((c[k] - a[k]) + (d[k] - b[k]));
+      const double column = 0.5 * ((b[k] - a[k]) + (d[k] - c[k]));
+      across[k] = (row * g[0]) + (column * g[2]);
+      up[k] = (row * g[1]) + (column * g[3]);
+    }
+    double *s = &strain[(size_t)i * 3u];
+    s[0] = ((across[0] * across[0]) + (across[1] * across[1])) + (across[2] * across[2]);
+    s[1] = ((across[0] * up[0]) + (across[1] * up[1])) + (across[2] * up[2]);
+    s[2] = ((up[0] * up[0]) + (up[1] * up[1])) + (up[2] * up[2]);
+  }
+}
+
+/** Cloth pressed together along a way lies in folds across it, as deep as what is over asks for: each corner moved along the way it
+ * faces by its place in the folds of `nway` ways (`waves`, m where all the cloth is over), the most pressed way's the most.
+ * `ways` tells a way's own length's square of `strain`, `press` how much of that goes with no fold to see and the most that one
+ * is made of: what is pressed past that lies over itself. */
+void rs_cloth_folded(int n, int nway, const double *restrict ways, const double *restrict waves,
+                     const double *restrict strain, const double *restrict press, const double *restrict faced,
+                     double *restrict at)
+{
+  for (int i = 0; i < n; i++)
+  {
+    const double *s = &strain[(size_t)i * 3u];
+    const double *w = &waves[(size_t)i * (size_t)nway];
+    double        sum = 0.0;
+    double        all = RS_CLOTH_BARE;
+    for (int k = 0; k < nway; k++)
+    {
+      const double *q = &ways[(size_t)k * 3u];
+      const double  over = (1.0 - press[0]) - (((q[0] * s[0]) + (q[1] * s[1])) + (q[2] * s[2]));
+      const double  pressed = (over > 0.0) ? over : 0.0;
+      const double  weight = pressed * pressed;
+      sum += (weight * sqrt((pressed < press[1]) ? pressed : press[1])) * w[k];
+      all += weight;
+    }
+    const double  by = sum / all;
+    const double *f = &faced[(size_t)i * 3u];
+    double       *a = &at[(size_t)i * 3u];
+    a[0] += by * f[0];
+    a[1] += by * f[1];
+    a[2] += by * f[2];
+  }
+}
+
+/** The `n` corners drawn, about `place`: each a `share` of the four corners of its skin about it (`which`), `fuller` out along the
+ * way it faces there, `norm`. */
+void rs_cloth_drawn(int n, const int32_t *restrict which, const double *restrict share, const double *restrict fuller,
+                    const double *restrict at, const double *restrict faced, const double *restrict place,
+                    double *restrict pos, double *restrict norm)
+{
+  for (int i = 0; i < n; i++)
+  {
+    const int32_t *own = &which[(size_t)i * 4u];
+    const double  *w = &share[(size_t)i * 4u];
+    double         sum[3] = {place[0], place[1], place[2]};
+    double         way[3] = {0.0, 0.0, 0.0};
+    for (size_t k = 0u; k < 4u; k++)
+    {
+      const double *a = &at[(size_t)own[k] * 3u];
+      const double *f = &faced[(size_t)own[k] * 3u];
+      sum[0] += w[k] * a[0];
+      sum[1] += w[k] * a[1];
+      sum[2] += w[k] * a[2];
+      way[0] += w[k] * f[0];
+      way[1] += w[k] * f[1];
+      way[2] += w[k] * f[2];
     }
     rs_cloth_one(way);
     for (size_t j = 0u; j < 3u; j++)
     {
       norm[((size_t)i * 3u) + j] = way[j];
-      pos[((size_t)i * 3u) + j] = (sum[j] + (fuller * way[j])) + place[j];
+      pos[((size_t)i * 3u) + j] = sum[j] + (fuller[i] * way[j]);
     }
   }
 }
 
-/** Of the cloth worn beneath another each `corner` drawn no nearer the other's outside than `gap` within: `beneath` the other's
- * corner it lies under, `over` where that one's corners are and `way` how they face. */
-void rs_cloth_under(int n, const int32_t *restrict corner, const int32_t *restrict beneath, double gap,
-                    const double *restrict over, const double *restrict way, double *restrict pos)
+/** Of the cloth worn beneath another each `corner` drawn no nearer the other's outside than its `gap` within: `beneath` the other's
+ * corner it lies under, `over` where that one's corners are and `way` how they face. Past half the square of `reach` from that
+ * corner it is let go, by all of it free: the other cloth has slid away. */
+void rs_cloth_under(int n, const int32_t *restrict corner, const int32_t *restrict beneath, const double *restrict gap,
+                    double reach, const double *restrict over, const double *restrict way, double *restrict pos)
 {
   for (int i = 0; i < n; i++)
   {
     const double *o = &over[(size_t)beneath[i] * 3u];
     const double *w = &way[(size_t)beneath[i] * 3u];
     double       *p = &pos[(size_t)corner[i] * 3u];
-    const double  past = ((((p[0] - o[0]) * w[0]) + ((p[1] - o[1]) * w[1])) + ((p[2] - o[2]) * w[2])) + gap;
-    const double  in = (past > 0.0) ? past : 0.0;
+    const double  d[3] = {p[0] - o[0], p[1] - o[1], p[2] - o[2]};
+    const double  past = (((d[0] * w[0]) + (d[1] * w[1])) + (d[2] * w[2])) + gap[i];
+    const double  near = 2.0 - (2.0 * ((((d[0] * d[0]) + (d[1] * d[1])) + (d[2] * d[2])) / (reach * reach)));
+    const double  held = (near > 0.0) ? ((near < 1.0) ? near : 1.0) : 0.0;
+    const double  in = (past > 0.0) ? (held * past) : 0.0;
     p[0] -= in * w[0];
     p[1] -= in * w[1];
     p[2] -= in * w[2];

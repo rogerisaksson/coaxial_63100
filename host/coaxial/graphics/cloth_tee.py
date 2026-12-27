@@ -2,84 +2,147 @@
 
     cut = cloth_tee.tee(built, shells)                    # `cloth_shells.Built`, `cloth_shells.shells`: a `cloth_cut.Cut`
 
-As wide as the chest is round and an ease; a front longer than its back over the armpits by what the chest is deeper than the
-back, up its face and in over its edge to the shoulders' seam. A sleeve is as wide at the armhole as its cap lets it be, and its
-two edges are one seam under the arm; the neck is held in a round as long as the neckline is cut.
+As wide as the chest is round and an ease. Cloth that does not give across its cells keeps the shape it is cut to, so a front and a
+back are each as long over the armpits and as wide between the armholes as a tape says that is laid there on the robot
+(`_taped`): cut the same for both and by guess, the shoulders' seam was 60 mm long a side and the front 80 mm narrow. A sleeve
+is as wide at the armhole as its cap lets it be, and its two edges are one seam under the arm; the neck is held in a round as
+long as the neckline is cut.
 """
 import collections
 import math
 
-from coaxial.graphics.cloth_cut import PITCH_M, Sewn, about, girth, numpy, support
+from coaxial.graphics.cloth_cut import PITCH_M, Sewn, about, girth, numpy, support, tape
 from coaxial.graphics.cloth_shells import worn_over
 
 #: The tee, m: its ease round the chest; its hem; the armpit under the shoulder's joint; half its neck's width, and how much
-#: lower than the shoulders' seam the neck is cut ahead and behind; that seam's fall from the neck to its end; how far in the
-#: armhole is hollowed.
-CHEST_EASE_M, TEE_HEM_M, PIT_M = 0.110, -0.055, 0.135
-NECK_M, DROP_M, FALL_M, HOLLOW_ARM_M = 0.095, (0.100, 0.025), 0.035, 0.022
+#: lower than the shoulders' seam the neck is cut ahead and behind; that seam's fall from the neck to its end.
+CHEST_EASE_M, TEE_HEM_M, PIT_M = 0.130, -0.055, 0.110
+NECK_M, DROP_M, FALL_M = 0.095, (0.105, 0.060), 0.055
+#: Half the shoulders' width at their seam's end, m; how high up an armhole it comes furthest in, how far ahead and behind an arm
+#: stands there, m, and the ease of a front and a back between their armholes, half of it.
+TIP_M, HOLLOWED, ARM_M, ACROSS_EASE_M = 0.215, 0.45, 0.050, 0.015
+#: Where over the shoulder the tape is laid that tells how long a front and a back are, m from the middle.
+TAPED_M = 0.110
 #: A sleeve, m: its cap's height, how far it is from the shoulder to its end, how wide it is there and at the armhole; how
 #: far out from its hang the arm was as it was sewn in, deg.
-CAP_M, SLEEVE_M, CUFF_M, SLEEVE_DEG = 0.080, 0.168, 0.370, 60.0
+CAP_M, SLEEVE_M, CUFF_M, SLEEVE_DEG = 0.130, 0.203, 0.355, 60.0
 #: A cap's curve is so much longer than the straight way from its top to its end.
 CAP_CURVED = 1.05
 #: How a sleeve is laid as it is sewn in, m: its radius at its middle and at its end, and how far out its middle stands.
 LAID_M = (0.082, 0.059, 0.010)
-#: How far over the chest's top the shoulders' seam lies, m; how far under it the chest is measured, each so many m; the share of
-#: the armhole's height its hollow is whole at; how far apart the rows over the armpit lie, pitches.
-OVER_M, CHEST_TO_M, CHEST_EACH_M, HOLLOWED, YOKE = 0.018, 0.06, 0.02, 0.4, 1.15
+#: A front and a back are three panels each, sewn down from the ends of the neck: so many columns the outer ones. What a seam is let
+#: in at the waist to either side of it, m: a front's, a back's, one under an arm; how high that is, and how far over and under it
+#: a seam has come out again.
+SIDED, TAKEN_M, SIDE_TAKEN_M, WAIST_M, SHAPED_M = 3, (0.015, 0.022), 0.014, 0.170, (0.165, 0.185)
+#: How far over the chest's top the shoulders' seam lies, m, and so how much longer than its tape a front is cut, a back as long as
+#: its own: more stands on the seat and lies bunched over the small of the back; how far under the top the chest is measured, each
+#: so many m.
+OVER_M, CHEST_TO_M, CHEST_EACH_M = 0.018, 0.06, 0.02
 #: Where the neck's round is laid about the neck's joint, m: over it, how much lower ahead, and behind it.
-COLLAR_UP_M, COLLAR_FALL_M, COLLAR_BACK_M = 0.012, 0.026, 0.012
+COLLAR_UP_M, COLLAR_FALL_M, COLLAR_BACK_M = 0.012, 0.040, 0.012
 
-#: A tee as drafted: a panel's half width, its rows (under the armpit, over it) and columns, the armpit's height and the
-#: shoulders' seam's in the world, and the front and the back on the flat cloth.
-Draft = collections.namedtuple('Draft', 'wide rows columns pit top flats')
+#: A tee as drafted: its rows (under the armpit, over it) and columns, the armpit's height and the shoulders' seam's in the world, and
+#: the front and the back on the flat cloth, each its panels' (`_panels`).
+Draft = collections.namedtuple('Draft', 'rows columns pit top flats')
 
 
-def _tee_flat(wide, rows, columns, high, drop):
+def _tee_flat(wide, between, rows, columns, high, drop):
     """(rows, columns + 1, 2): a tee's panel, its right to its left: straight up its sides to the armpit, `rows` (under, over) it,
-    in along the armhole, and to the shoulders' seam `high` over the armpit at the neck, which falls `drop` lower."""
+    in along the armholes to half the way `between` them, and to the shoulders' seam `high` over the armpit at the neck, which
+    falls `drop` lower."""
     np = numpy()
-    across = np.linspace(-1.0, 1.0, columns + 1)
+    across, x = np.linspace(-1.0, 1.0, columns + 1), _across(columns)
     out = []
     for up in np.linspace(TEE_HEM_M, 0.0, rows[0] + 1):
         out.append(np.stack([wide * across, np.full(columns + 1, up)], 1))
     # The seam's height over each column: level with the neck's, falling to the shoulder's end; the neck's curve within it.
-    tip = wide - HOLLOW_ARM_M
-    x = tip * across
-    top = high - FALL_M * np.clip((np.abs(x) - NECK_M) / (tip - NECK_M), 0.0, 1.0)
-    top = top - drop * np.sqrt(np.clip(1.0 - (x / (NECK_M + 0.001)) ** 2, 0.0, 1.0))
+    top = high - FALL_M * np.clip((np.abs(x) - NECK_M) / (TIP_M - NECK_M), 0.0, 1.0)
+    top = top - drop * np.sqrt(np.clip(1.0 - (x / NECK_M) ** 2, 0.0, 1.0))
     for share in np.linspace(0.0, 1.0, rows[1] + 1)[1:]:
-        hollow = wide - HOLLOW_ARM_M * min(1.0, share / HOLLOWED) ** 0.5
-        out.append(np.stack([hollow * across, share * top], 1))
+        # The columns even at the armpit, come together at the neck.
+        out.append(np.stack([_armhole(wide, between, share) * ((1.0 - share) * across + share * x / TIP_M), share * top], 1))
     return np.array(out)
 
 
-def _drafted(built, chest):
-    """The tee's `Draft` for the robot `built`, its `chest` told by points."""
+def _armhole(wide, between, share):
+    """How far out a panel `wide` a side reaches a `share` of the way up its armhole: in from the armpit in a round to half the way
+    `between` the two, from there to the shoulder's end."""
+    if share < HOLLOWED:
+        return between + (wide - between) * (1.0 - math.sqrt(1.0 - (1.0 - share / HOLLOWED) ** 2))
+    return between + (TIP_M - between) * ((share - HOLLOWED) / (1.0 - HOLLOWED)) ** 2
+
+
+def _panels(flat, pit, taken):
+    """A front or a back, `flat` (rows, columns, 2) with its heights over the armpit's `pit`, as its three panels: [(its first column,
+    its last, its own flat cloth)], each seam between them let in `taken` m to either side at the waist, and the side's
+    SIDE_TAKEN_M: cut in one piece, a back hung straight from its blades to the seat."""
+    np = numpy()
+    up = flat[:, 0, 1] + pit - WAIST_M
+    let_in = np.cos(0.5 * math.pi * np.clip(np.where(up > 0.0, up / SHAPED_M[0], up / SHAPED_M[1]), -1.0, 1.0)) ** 2
+    last, out = flat.shape[1] - 1, []
+    for first, end in ((0, SIDED), (SIDED, last - SIDED), (last - SIDED, last)):
+        own = flat[:, first:end + 1].copy()
+        # So much each edge of the panel is moved in, the cloth between them evenly with them.
+        edges = [(SIDE_TAKEN_M if column in (0, last) else taken) * let_in for column in (first, end)]
+        share = np.linspace(0.0, 1.0, end - first + 1)
+        own[:, :, 0] += edges[0][:, None] * (1.0 - share) - edges[1][:, None] * share
+        out.append((first, end, own))
+    return out
+
+
+def _taped(chest, over, pit, sign):
+    """(half a front's or a back's way across between the armholes, how long it is from the shoulders' ridge to the armpits' height
+    `pit`, half its way round the chest from side to side), each a tape laid on the robot ahead (`sign` 1) or behind (-1): over
+    its `chest`, and `over` its shoulders too, about TAPED_M from the middle."""
+    np = numpy()
+    height = pit + HOLLOWED * (float(chest[:, 1].max()) - pit)
+    round_ = chest[np.abs(chest[:, 1] - height) < CHEST_EACH_M][:, [0, 2]]
+    side, ahead = float(round_[:, 0].max()), sign * ARM_M
+    between, about_ = (tape(round_, (-side, at), (side, at), (0.0, -sign)) for at in (ahead, 0.0))
+    down = over[(np.abs(np.abs(over[:, 0]) - TAPED_M) < CHEST_EACH_M) & (over[:, 1] > pit)][:, [2, 1]]
+    long = tape(down, (0.0, float(down[:, 1].max())), (sign * float((sign * down[:, 0]).max()), pit), (0.0, pit))
+    return 0.5 * between + ACROSS_EASE_M, long + max(0.0, sign) * OVER_M, 0.5 * about_
+
+
+def _drafted(built, chest, over):
+    """The tee's `Draft` for the robot `built`, its `chest` told by points, and what lies `over` it at the shoulders."""
     np = numpy()
     pit, top = float(built.placed['left_upper_arm'][1][1]) - PIT_M, float(chest[:, 1].max()) + OVER_M
-    wide = 0.25 * (max(girth(chest, height) for height in np.arange(pit, top - CHEST_TO_M, CHEST_EACH_M)) + CHEST_EASE_M)
-    # How far the chest stands out ahead and behind.
-    deep = chest[chest[:, 1] > pit][:, 2]
-    ahead, behind = float(deep.max(initial=0.0)), float(-deep.min(initial=0.0))
-    columns = 2 * int(round(wide / PITCH_M))
-    rows = (int(round((pit - TEE_HEM_M) / PITCH_M)), int(round((top - pit + 0.5 * (ahead + behind)) / PITCH_M / YOKE)))
-    # Up the chest's face and in over its edge to the shoulders' seam: that much longer ahead, where the chest is deeper.
-    flats = [_tee_flat(wide, rows, columns, top - pit + out, drop) for out, drop in ((ahead, DROP_M[0]), (behind, DROP_M[1]))]
+    round_ = max(girth(chest, height) for height in np.arange(pit, top - CHEST_TO_M, CHEST_EACH_M))
+    # Up the chest's face and in over its edge to the shoulders' seam: a front and a back as long as a tape laid there, and as wide.
+    # Halved evenly the round left the back 60 mm over, which lay bunched over its small.
+    between, long, about_ = zip(*(_taped(chest, over, pit, sign) for sign in (1.0, -1.0)))
+    wides = [0.5 * round_ * own / sum(about_) + 0.25 * CHEST_EASE_M for own in about_]
+    columns = 2 * int(round(0.5 * sum(wides) / PITCH_M))
+    rows = (int(round((pit - TEE_HEM_M) / PITCH_M)), int(round(0.5 * sum(long) / PITCH_M)))
+    flats = [_tee_flat(wide, half, rows, columns, high, drop) for wide, half, high, drop in zip(wides, between, long, DROP_M)]
     for flat in flats:
         flat[:rows[0] + 1, :, 1] = np.linspace(TEE_HEM_M, pit, rows[0] + 1)[:, None] - pit
-    return Draft(wide, rows, columns, pit, top, flats)
+    return Draft(rows, columns, pit, top, [_panels(flat, pit, taken) for flat, taken in zip(flats, TAKEN_M)])
+
+
+def _whole(panels):
+    """The flat cloth of a front's or a back's `panels` put side by side: (rows, columns, 2)."""
+    np = numpy()
+    out = [panels[0][2]]
+    for _first, _end, own in panels[1:]:
+        moved = own.copy()
+        moved[:, :, 0] += (out[-1][:, -1:] - own[:, :1])[:, :, 0]
+        out.append(moved[:, 1:])
+    return np.concatenate(out, axis=1)
 
 
 def _rounds(sheet, trunk, draft, waist):
     """[the front's rows, the back's] from the hem to the armpit, corners of `sheet` laid about the `trunk`: the two panels' sides are
     one seam each. A row is the torso's over its joint, `waist`, else the pelvis's."""
-    np = numpy()
-    grids, across = [[], []], draft.wide * np.linspace(1.0, -1.0, draft.columns + 1)
-    for up in draft.flats[0][:draft.rows[0] + 1, 0, 1]:
-        height = draft.pit + float(up)
-        numbers = [[sheet.corner((x, height, z)) for x, z in about(support(trunk, height), 4.0 * draft.wide, side * across, way, 1)]
-                   for side, way in ((1.0, 0.5 * math.pi), (-1.0, 1.5 * math.pi))]
+    grids, wholes = [[], []], [_whole(panels)[:draft.rows[0] + 1] for panels in draft.flats]
+    for front, back in zip(*wholes):
+        height = draft.pit + float(front[0, 1])
+        # How far out from the middle of the front and of the back each corner lies.
+        across = [0.5 * (row[0, 0] + row[-1, 0]) - row[:, 0] for row in (front, back)]
+        round_ = 2.0 * float(across[0][0] + across[1][0])
+        numbers = [[sheet.corner((x, height, z)) for x, z in about(support(trunk, height), round_, side * places, way, 1)]
+                   for side, way, places in ((1.0, 0.5 * math.pi, across[0]), (-1.0, 1.5 * math.pi, across[1]))]
         numbers[1][0], numbers[1][-1] = numbers[0][0], numbers[0][-1]
         for grid, row in zip(grids, numbers):
             grid.append(row)
@@ -91,7 +154,7 @@ def _yoke(sheet, grids, draft, neck, collar):
     """The rows of `grids` over the armpit, up over the chest's edge to the shoulders' seam, one for the two panels, and the `neck`."""
     np = numpy()
     start = [np.array([sheet.corners[corner] for corner in grid[-1]]) for grid in grids]
-    ends = _tops(neck, draft.top, draft.wide, draft.columns, draft.flats)
+    ends = _tops(neck, draft.top, draft.columns, [_whole(panels) for panels in draft.flats])
     for row in range(1, draft.rows[1] + 1):
         for panel, sign in ((0, 1.0), (1, -1.0)):
             sewn = grids[0][-1] if panel and row == draft.rows[1] else None
@@ -99,36 +162,41 @@ def _yoke(sheet, grids, draft, neck, collar):
 
 
 def tee(built, shells):
-    """The robot's tee, a `Cut`: a front and a back sewn at the sides and the shoulders, a sleeve in each armhole, the neck held."""
+    """The robot's tee, a `Cut`: a front and a back, three panels each, sewn at the sides and the shoulders, a sleeve in each armhole,
+    the neck held."""
     np = numpy()
-    draft, sheet = _drafted(built, worn_over(built, shells, 'torso')), Sewn()
-    collar, under = _collar(draft.wide, draft.columns), draft.rows[0]
+    chest, over = worn_over(built, shells, 'torso'), worn_over(built, shells, 'torso', 'left_upper_arm', 'right_upper_arm')
+    draft, sheet = _drafted(built, chest, over), Sewn()
+    collar, under = _collar(draft.columns), draft.rows[0]
     grids = _rounds(sheet, worn_over(built, shells, 'torso', 'pelvis'), draft, built.placed['torso'][1][1])
     _yoke(sheet, grids, draft, built.placed['neck'][1], collar)
-    for name, grid, flat, out in zip(('front', 'back'), grids, draft.flats, (1, -1)):
-        sheet.panel(name, grid, flat, lambda _row: 'torso', out)
+    for name, grid, panels, out in zip(('front', 'back'), grids, draft.flats, (1, -1)):
+        for first, end, flat in panels:
+            sheet.panel(name, [row[first:end + 1] for row in grid], flat, lambda _row: 'torso', out)
     for side, column in (('left', -1), ('right', 0)):
         edges = [[row[column] for row in grid[under:]] for grid in grids]
-        lengths = [float(np.linalg.norm(np.diff(flat[under:, column], axis=0), axis=1).sum()) for flat in draft.flats]
+        lengths = [float(np.linalg.norm(np.diff(panels[column][2][under:, column], axis=0), axis=1).sum()) for panels in draft.flats]
         _sleeve(sheet, built, side, edges[0] + edges[1][-2::-1], sum(lengths))
     return sheet.cut_out('tee', [grid[-1][k] for grid in grids for k in collar], 'torso', SLEEVE_DEG)
 
 
-def _across(wide, columns):
-    """Where a tee's columns stand along its top, from its right to its left, m from its middle."""
-    return (wide - HOLLOW_ARM_M) * numpy().linspace(-1.0, 1.0, columns + 1)
+def _across(columns):
+    """Where a tee's columns stand along its top, from its right to its left, m from its middle: the seams between its panels at the
+    neck's ends."""
+    np = numpy()
+    return np.interp(np.arange(columns + 1), (0, SIDED, columns - SIDED, columns), (-TIP_M, -NECK_M, NECK_M, TIP_M))
 
 
-def _collar(wide, columns):
+def _collar(columns):
     """The tee's columns that end at its neck, from its right to its left; the outer two on the shoulders' seams."""
-    return [k for k, x in enumerate(_across(wide, columns)) if abs(x) <= NECK_M + 0.25 * PITCH_M]
+    return list(range(SIDED, columns - SIDED + 1))
 
 
-def _tops(neck, top, wide, columns, flats):
+def _tops(neck, top, columns, flats):
     """[(columns + 1, 3)] of a tee's front and back: where each column ends as it is laid - round the neck, as far round as the
     collar is long, or on the shoulders' seam from there out."""
     np = numpy()
-    x, collar = _across(wide, columns), _collar(wide, columns)
+    x, collar = _across(columns), _collar(columns)
     first, last = collar[0], collar[-1]
     along = [np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(flat[-1, first:last + 1], axis=0), axis=1))]) for flat in flats]
     whole = along[0][-1] + along[1][-1]

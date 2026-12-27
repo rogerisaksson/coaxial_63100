@@ -7,12 +7,17 @@
 
 /* The lit shading's numbers as coaxial.graphics.lit and its card's shader (gpu_lit_wgsl) state them: raster_fsaa_shade.c
  * and raster_win.c draw the same surface. First a material word's flags, over its 24 bits of colour: lit.PAINTED,
- * WOVEN, TWILL, HARD and GLOW. */
+ * WOVEN, TWILL, HARD, GLOW and WORN. */
 #define RL_PAINTED ((uint32_t)1u << 24u)
 #define RL_WOVEN ((uint32_t)1u << 25u)
 #define RL_TWILL ((uint32_t)1u << 27u)
 #define RL_HARD ((uint32_t)1u << 28u)
 #define RL_GLOW ((uint32_t)1u << 29u)
+#define RL_WORN ((uint32_t)1u << 30u)
+/* What a worn cloth's colour goes toward (lit.PALE). */
+#define RL_PALE_RED 0.804
+#define RL_PALE_GREEN 0.855
+#define RL_PALE_BLUE 0.894
 /* The default material's seam grid: its cells along `u` and `v`, and where in a cell the seam begins, off its middle. */
 #define RL_SEAMS_U 22.0
 #define RL_SEAMS_V 30.0
@@ -38,6 +43,16 @@
 #define RL_RIM_RED 0.55
 /* A hard shell's mark in the alpha byte, where a plain surface stands at 255. */
 #define RL_HARD_ALPHA 224u
+
+/** The base colour `b` of a worn cloth: its `tone`'s share of the way to pale, or of the way to black where it is under none. */
+static inline void rl_worn(double tone, double *b)
+{
+  const double pale = (tone > 0.0) ? tone : 0.0;
+  const double left = 1.0 + ((tone < 0.0) ? tone : 0.0);
+  b[0] = (b[0] * left) + (pale * (RL_PALE_RED - b[0]));
+  b[1] = (b[1] * left) + (pale * (RL_PALE_GREEN - b[1]));
+  b[2] = (b[2] * left) + (pale * (RL_PALE_BLUE - b[2]));
+}
 
 void rf_resolve_pixel(size_t pix, int ns, const double *restrict rw, int nverts,
                       const int32_t *restrict idx, const uint32_t *restrict materials,

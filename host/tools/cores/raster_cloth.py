@@ -2,7 +2,7 @@
 
     quats = raster_cloth.quaternions(turns)                  # a limb's turns as MuJoCo takes them
     raster_cloth.framed(start, end, share, places, quats)    # the limbs a share of the way from frame to frame, in place
-    raster_cloth.woven(weave, corners, sheet, fuller, place, pos, norm)
+    skin = raster_cloth.woven(weave, corners)                # a garment's skins, a sum of its corners each corner
 
 Arrays are doubles and 32-bit numbers in C's order, as the clothes' own are laid (`coaxial.graphics.cloth_world`,
 `cloth_worn`); one of another kind is refused by its entry, not misread.
@@ -16,7 +16,7 @@ from tools.cores import raster
 
 #: Each entry's arguments: n a count, i an array of numbers, a one of doubles, d a double; those of COUNTED answer a count.
 ENTRIES = {'quats': 'naa', 'held': 'niaaaa', 'framed': 'naaaadaa', 'drawn_back': 'niiaaaaaa', 'round': 'niiiaaa', 'torn': 'naa',
-           'faced': 'nania', 'woven': 'niiaaadaaa', 'under': 'niidaaa'}
+           'woven': 'niiaaa', 'faced': 'niaa', 'strained': 'niaaa', 'folded': 'nnaaaaaa', 'drawn': 'niaaaaaaa', 'under': 'niiadaaa'}
 COUNTED = ('round', 'torn')
 #: A square under this is no way at all: scaled as it comes, not divided by nothing.
 BARE = 1e-24
@@ -121,27 +121,75 @@ def torn(length, most):
     return len(most) if np.isnan(own).any() else int(np.count_nonzero(own > most))
 
 
-def woven(weave, at, sheet, fuller, place, pos, norm):
-    """The corners drawn, `pos` about `place`, and the way each faces, `norm`: `weave` (row starts, columns, shares) the sums
-    each is of a sheet's corners `at`, `sheet` that one's triangles, `fuller` how far out along its facing it is drawn."""
-    (starts, which, share), faced, lib = weave, np.zeros_like(at), library()
+def woven(weave, at):
+    """(n, 3): sums of the rows `at` (m, 3), a sparse row each: `weave` where each begins in the next and the last ends, the rows
+    it takes and how much of each."""
+    (starts, which, share), lib = weave, library()
+    out = np.empty((len(starts) - 1, 3))
     if lib is not None:
-        lib.rs_cloth_faced(len(at), at, len(sheet), sheet, faced)
-        lib.rs_cloth_woven(len(pos), starts, which, share, at, faced, fuller, place, pos, norm)
+        lib.rs_cloth_woven(len(out), starts, which, share, at, out)
+        return out
+    return np.add.reduceat(share[:, None] * at[which], starts[:-1])
+
+
+def faced(beside, at):
+    """(n, 3): the way a skin faces at each of its corners `at`: across the ways from the first to the second and from the third to
+    the last of those `beside` it (n, 4)."""
+    out, lib = np.empty_like(at), library()
+    if lib is not None:
+        lib.rs_cloth_faced(len(at), beside, at, out)
+        return out
+    a, b, c, d = (at[beside[:, k]] for k in range(4))
+    return _one(np.cross(b - a, d - c))
+
+
+def strained(cells, flats, at):
+    """(n, 3): how each of a sheet's `cells` (n, 4: a corner, the next across, the one over it, the last) is drawn out or pressed
+    together against the flat piece it was cut as: of the square of a way's length there the parts across, slanting and up.
+    `flats` (n, 4) the inverse of the flat cell's own two ways."""
+    out, lib = np.empty((len(cells), 3)), library()
+    if lib is not None:
+        lib.rs_cloth_strained(len(cells), cells, flats, at, out)
+        return out
+    a, b, c, d = (at[cells[:, k]] for k in range(4))
+    ways = np.stack([0.5 * ((c - a) + (d - b)), 0.5 * ((b - a) + (d - c))], 1)
+    ways = np.einsum('nwx,nwf->nfx', ways, flats.reshape(-1, 2, 2))
+    return np.einsum('nfx,nfx->nf', ways[:, [0, 0, 1]], ways[:, [0, 1, 1]])
+
+
+def folded(folds, strain, press, facing, at):
+    """The skin's corners `at` laid in folds, in place, along the way each faces: cloth pressed together along a way lies in folds
+    across it. `folds` (the ways' own lengths' squares told of a strain (k, 3), each corner's place in each way's folds, m
+    where all the cloth is over (n, k)), `press` (2) how much of a square goes with no fold to see and the most one is made of."""
+    (ways, waves), lib = folds, library()
+    if lib is not None:
+        lib.rs_cloth_folded(len(at), len(ways), ways, waves, strain, press, facing, at)
         return
-    a, b, c = (at[sheet[:, k]] for k in range(3))
-    np.add.at(faced, sheet, np.cross(b - a, c - a)[:, None])
-    faced = _one(faced)
-    norm[:] = _one(np.add.reduceat(share[:, None] * faced[which], starts[:-1]))
-    pos[:] = np.add.reduceat(share[:, None] * at[which], starts[:-1]) + fuller * norm + place
+    pressed = np.maximum(0.0, (1.0 - press[0]) - strain @ ways.T)
+    weight = pressed * pressed
+    at += ((weight * np.sqrt(np.minimum(pressed, press[1])) * waves).sum(axis=1) / (BARE + weight.sum(axis=1)))[:, None] * facing
 
 
-def under(held_by, gap, over, way, pos):
-    """The cloth `pos` worn beneath another drawn no nearer that one's outside than `gap` within: `held_by` (its corners, the
-    other's each lies under), `over` where the other's corners are and `way` how they face."""
+def drawn(shares, fuller, skin, place, pos, norm):
+    """The corners drawn, `pos` about `place`, and the way each faces, `norm`: `shares` (which four corners of the `skin` are about
+    each, how much of each), the `skin` (its corners, the way they face), `fuller` how far out along it each is drawn, m."""
+    (which, share), (at, facing), lib = shares, skin, library()
+    if lib is not None:
+        lib.rs_cloth_drawn(len(which), which, share, fuller, at, facing, place, pos, norm)
+        return
+    norm[:] = _one(np.einsum('nk,nkx->nx', share, facing[which]))
+    pos[:] = np.einsum('nk,nkx->nx', share, at[which]) + fuller[:, None] * norm + place
+
+
+def under(held_by, gap, reach, over, way, pos):
+    """The cloth `pos` worn beneath another drawn no nearer that one's outside than `gap` (n) within: `held_by` (its corners, the
+    other's each lies under), `over` where the other's corners are and `way` how they face. Past half the square of `reach` from its
+    corner of the other's it is let go, by all of it free."""
     (corner, beneath), lib = held_by, library()
     if lib is not None:
-        lib.rs_cloth_under(len(corner), corner, beneath, gap, over, way, pos)
+        lib.rs_cloth_under(len(corner), corner, beneath, gap, reach, over, way, pos)
         return
-    past = np.einsum('nk,nk->n', pos[corner] - over[beneath], way[beneath]) + gap
-    pos[corner] -= np.maximum(0.0, past)[:, None] * way[beneath]
+    off = pos[corner] - over[beneath]
+    past = np.einsum('nk,nk->n', off, way[beneath]) + gap
+    held = np.clip(2.0 - 2.0 * np.einsum('nk,nk->n', off, off) / (reach * reach), 0.0, 1.0)
+    pos[corner] -= (held * np.maximum(0.0, past))[:, None] * way[beneath]

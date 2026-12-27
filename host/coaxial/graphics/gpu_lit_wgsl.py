@@ -76,6 +76,9 @@ fn fs(i: VOut) -> FOut {
         base = vec3<f32>(f32((c >> 16u) & 255u), f32((c >> 8u) & 255u), f32(c & 255u)) / 255.0;
         shine = 0.3;
     }
+    if ((i.material & 1073741824u) != 0u) {
+        base = base * (1.0 + min(i.uv.y, 0.0)) + max(i.uv.y, 0.0) * (vec3<f32>(0.804, 0.855, 0.894) - base);
+    }
     if (i.material == 0u) {
         let g = abs(fract(i.uv * vec2<f32>(22.0, 30.0)) - 0.5);
         base = base * (1.0 - 0.5 * smoothstep(0.36, 0.46, max(g.x, g.y)));

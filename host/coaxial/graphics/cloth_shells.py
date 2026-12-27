@@ -16,13 +16,16 @@ from typing import Any
 from coaxial.graphics import clothed
 from machine.body import figure
 
-#: The segments the clothes meet, each one's shells: from and to, m up its own frame. Where a shell ends it pushes a corner out along
-#: the limb, not off it. So the arm's two lie over each other by as much as the arm is thick - with 10 mm a cuff's corner sank in
-#: between them, pushed up the arm by the one and down by the other, and in one run of twelve a raised arm came out of its
-#: sleeve -, and a shin's runs on through the ankle to the sole, 80 mm past its own end: a hem swung in under it.
+#: The segments the clothes meet, each one's shells: from and to, m up its own frame, and how far up into the one over it a shell
+#: stands on. Where a shell ends it pushes a corner out along the limb, not off it. So the arm's two lie over each other by as much
+#: as the arm is thick - with 10 mm a cuff's corner sank in between them, pushed up the arm by the one and down by the other, and
+#: in one run of twelve a raised arm came out of its sleeve -, and a shin's runs on past the ankle and the sole: a hem that slid
+#: down it as the foot pushed off was pushed out through its end, and in under it. An arm and a shank begin with their joint's own
+#: drum, which turns in its place and bears the cloth however the limb is bent; a shin, by a third narrower than the calf's two
+#: drives, one hull with them would hide from a hem.
 SHELLED = {'torso': ((0.030, 0.200), (0.135, 0.370)), 'pelvis': ((0.100, 0.335), (-0.115, 0.130)), 'neck': ((-0.050, 0.110),),
-           '{side}_upper_arm': ((-0.215, 0.050), (-0.435, -0.115)), '{side}_forearm': ((-0.250, -0.070),),
-           '{side}_thigh': ((-0.450, 0.040),), '{side}_shank': ((-0.470, 0.050),)}
+           '{side}_upper_arm': ((-0.060, 0.050), (-0.215, -0.040, 0.030), (-0.435, -0.115)), '{side}_forearm': ((-0.250, -0.070),),
+           '{side}_thigh': ((-0.450, 0.040),), '{side}_shank': ((-0.065, 0.050), (-0.215, -0.040, 0.030), (-0.600, -0.215, -0.115))}
 #: What a shell may leave of the mechanism outside it, m, and the corners it is told by at the most.
 OFF_M, CORNERS = 0.002, 40
 #: A part's edge is told by a point at least each EDGE_M, and a segment by one a cell CELL_M wide, m.
@@ -121,15 +124,19 @@ def worn_over(built, shelled, *segments):
                       for seg in segments for shell in shelled[seg]])
 
 
-def _between(points, low, high):
-    """Those of a segment's `points` from `low` to `high` up its frame, its end's again at `low` where it ends EDGE_M or more short."""
+def _between(points, low, high, into=None):
+    """Those of a segment's `points` from `low` to `high` up its frame, its end's again at `low` where it ends EDGE_M or more short;
+    its top's again at `into` where the shell stands on up in the one over it."""
     from coaxial.model.blocks import numpy as np
     end = float(points[:, 1].min())
     if low < end - EDGE_M:
         points = np.vstack([points, points[points[:, 1] < end + EDGE_M] - (0.0, end - low - CELL_M, 0.0)])
-    return points[(points[:, 1] > low) & (points[:, 1] < high)]
+    points = points[(points[:, 1] > low) & (points[:, 1] < high)]
+    if into is not None:
+        points = np.vstack([points, points[points[:, 1] > high - EDGE_M] + (0.0, into - high, 0.0)])
+    return points
 
 
 def shells(built):
     """{segment: [corners (n, 3) in its own frame]}: SHELLED's hulls of the mechanism `built` (`Built`)."""
-    return {seg: [thinned(_between(built.at[seg], low, high)) for low, high in spans] for seg, spans in sided(SHELLED).items()}
+    return {seg: [thinned(_between(built.at[seg], *span)) for span in spans] for seg, spans in sided(SHELLED).items()}

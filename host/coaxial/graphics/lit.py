@@ -13,9 +13,11 @@ from coaxial.graphics.raster import BRAILLE
 from machine.rig import ansi
 
 #: Corner materials (`gpu.LIT_WGSL`): past PAINTED carries RGB; WOVEN cloth; UNDER offset
-#: LAYER_M back for garments; TWILL carbon weave (GLOSS/GLINT/SHEEN); HARD solid plate (HARD_RIM).
+#: LAYER_M back for garments; TWILL carbon weave (GLOSS/GLINT/SHEEN); HARD solid plate (HARD_RIM). WORN is cloth whose uv's
+#: second tells its tone: a share of the way to PALE, or of the way to black where it is under none.
 MESH, SKIN, PLATE, CORE = 0, 1, 2, 3
-PAINTED, WOVEN, UNDER, TWILL, HARD, GLOW = 1 << 24, 1 << 25, 1 << 26, 1 << 27, 1 << 28, 1 << 29
+PAINTED, WOVEN, UNDER, TWILL, HARD, GLOW, WORN = (1 << bit for bit in range(24, 31))
+PALE = (0.804, 0.855, 0.894)
 LAYER_M, GLOSS, GLINT, SHEEN, HARD_RIM = 0.03, 0.9, 160.0, (0.6, 28.0), 0.3
 #: Prop modes (`braille`): ALONE owns cells; TINT tints by coverage; BLEND mixes under mesh by dot share.
 ALONE, TINT, BLEND = 2, 3, 4
@@ -35,9 +37,10 @@ def paint(rgb, woven=False, twill=False, hard=False):
 
 
 def light(normals, materials, uv):
-    """`gpu.LIT_WGSL`'s light on corners in view space: (n, 4), RGB 0..255 and the screen a dot
-    of it is drawn through - 255 the blue noise, 224 none (a hard shell's), a twill's under 192,
-    either hand by the side its surface faces (`braille`)."""
+    """`gpu.LIT_WGSL`'s light on corners in view space, the numpy twin of `raster_win.c` and
+    `raster_fsaa_shade.c`: (n, 4), RGB 0..255 and the screen a dot of it is drawn through - 255 the
+    blue noise, 224 none (a hard shell's), a twill's under 192, either hand by the side its surface
+    faces (`braille`)."""
     np, key, fill, half, pal, *_ = const()
     n = normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
     n = np.where(n[:, 2:3] < 0.0, -n, n)
@@ -50,6 +53,9 @@ def light(normals, materials, uv):
     base = pal[np.minimum(materials, 3)]
     worn = np.stack([(materials >> 16) & 255, (materials >> 8) & 255, materials & 255], 1)
     base = np.where((materials >= PAINTED)[:, None], worn / 255.0, base)
+    tone = uv[:, 1:2]
+    base = np.where(((materials & WORN) > 0)[:, None],
+                    base * (1.0 + np.minimum(tone, 0.0)) + np.maximum(tone, 0.0) * (np.array(PALE) - base), base)
     g = np.abs(np.mod(uv * HOLES, 1.0) - 0.5).max(axis=1)
     st = np.clip((g - HOLE_AT) * 10.0, 0.0, 1.0)
     base = np.where((materials == MESH)[:, None],

@@ -37,6 +37,7 @@ DRAWN = (
     ('host/coaxial/graphics/cloth_jeans.py',   (STRUCTURE, *_CLOTH)),
     ('host/coaxial/graphics/cloth_tee.py',     (STRUCTURE, *_CLOTH)),
     ('host/coaxial/graphics/cloth_world.py',   (STRUCTURE, *_CLOTH)),
+    ('host/coaxial/graphics/cloth_skin.py',    (STRUCTURE, *_CLOTH)),
     ('host/coaxial/graphics/cloth_drawn.py',   (STRUCTURE, *_CLOTH)),
     ('host/coaxial/graphics/cloth_worn.py',    (STRUCTURE, *_CLOTH)),
     ('host/coaxial/graphics/guards.py',        (STRUCTURE, *_BARE)),

@@ -32,7 +32,8 @@ static inline int rw_clamp_int(double v, int lo, int hi)
   return held;
 }
 
-/* A material's base colour: painted RGB or the palette's, the default's 22 x 30 seams darkened at `uv2`. */
+/* A material's base colour: painted RGB or the palette's, the default's 22 x 30 seams darkened at `uv2`, a worn cloth's as pale as
+ * that tells. */
 static void rw_base(uint32_t mat, const double *restrict uv2, const double *restrict pal12, double *b)
 {
   if (mat >= RL_PAINTED)
@@ -50,6 +51,10 @@ static void rw_base(uint32_t mat, const double *restrict uv2, const double *rest
     b[0] = pal12[pi * 3u];
     b[1] = pal12[(pi * 3u) + 1u];
     b[2] = pal12[(pi * 3u) + 2u];
+  }
+  if ((mat & RL_WORN) != 0u)
+  {
+    rl_worn(uv2[1], b);
   }
   if (mat == 0u)
   {

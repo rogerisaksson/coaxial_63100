@@ -15,31 +15,54 @@ One core of a 2017 desktop (Ryzen 1950X), times real time:
 | --- | --- | --- |
 | Elastic triangles (`elastic2d`), 40 mm | 0.5 | 0.5 |
 | Edges held, a triangle's own contact, 40 mm | 1.9 | |
-| Threads held, a sphere a corner, 50 mm, as built | 4.3 | 4.7 |
+| Threads held, a sphere a corner, 50 mm | 4.3 | 4.7 |
+| The same and a slant a cell, as built | 3.5 | 3.7 |
 
-The two are stepped side by side, so the slower one's pace is the clothes'. A
-page's frame of the robot walking takes 52.2 ms with them and took 52.5 without:
-what they cover is not drawn, and all of a frame of them but MuJoCo's steps is
-one C core's (`tools/cores/raster_cloth.c`).
+The two are stepped side by side, so the slower one's pace is the clothes'. All
+of a frame of them but MuJoCo's steps, 1.2 ms, is one C core's
+(`tools/cores/raster_cloth.c`).
+
+## Cloth that has a cut
+
+Held along its threads alone, cloth has no shape. Each cell lies down as a
+lattice does, so the sheet follows any body smoothly, like a stocking, and no
+cut shows and no fold forms. Told by the square of a way's length in each cell,
+the robot standing, the middle cell of each garment:
+
+| What is held | Tee, shortest and longest way | Jeans |
+| --- | --- | --- |
+| the threads | 0.78 and 1.17 of its cut | 0.92 and 1.08 |
+| the threads and a slant a cell, softer | 0.97 and 1.02 | 0.98 and 1.01 |
+
+The slant was looked for last. Three guesses before it were wrong, each told so
+by a run: threads that pull and do not push (MuJoCo's tendons with a longest
+length) left the cloth as smooth and 10 to 15 % long; bending a hundred times as
+soft changed nothing; and thin corners alone let the cloth hang, not fold.
+
+- As stiff as a thread (2400 N/m) a slant locks cells of 50 mm: they cannot turn
+  round a knee, and a leg sat down came out through its trousers. At 4 to 9 N/m
+  they hang as cut and give where a limb bends.
+- A corner is a sphere, and the cloth lies its radius off the shells all round.
+  At 14 mm a tee's chest had 20 mm of its 110 of ease left, a calf none: the
+  clothes were tight about the drives. The spheres are 2 to 6 mm now.
+- A contact with a time constant of a step holds by 67 N/m, and the threads by
+  2400 drew the corners in through a knee. At 0.15 of a step it holds by 3000.
 
 ## Cut as a tailor cuts
 
-- A garment shaped round the robot - each row a hull of the mechanism and an
-  ease - looked like a stretch: smooth, round, a pipe down each leg. Woven cloth
-  is flat, and what is over hangs in folds. The threads are now as long as on a
-  flat panel, whatever the body under them.
-- The jeans are the classic trouser block: the front's crotch out by a sixteenth
-  of the hips' girth and 5 mm, the back's by half as much again on a seam that
-  leans 20 mm and stands 20 mm higher at the waist, a front of a quarter of the
-  hips and 5 mm, a back of a quarter and 15 mm, a knee line halfway down less 50
-  mm. The hem is as narrow as the calf lets it be: two drives side by side, 505
-  mm round.
-- The tee is a front, a back and two sleeves with an 80 mm cap. A front is 48 mm
-  longer than its back over the armpit, for a chest as deep as this one's.
-- The panels are measured on the shells the cloth lies on. Measured on the
-  parts, a seat's row was laid 20 mm inside the shells.
-- A collar held in a round of another length than its neckline had two threads
-  80 % long; the round is now the neckline's length.
+- Cloth that keeps its cut shows a wrong one. Both garments are measured with a
+  tape laid on the shells: a tee's front between its armholes was cut 372 mm and
+  is 490, its shoulders' seam 60 mm long a side, the seam down the seat 343 mm
+  where the tape says 376.
+- The chest is 55 % of its round ahead of the arms and 45 behind. Halved evenly
+  the back had 60 mm over, which lay bunched over the small of the back.
+- A back cut in one piece hangs straight from the blades to the seat, whatever
+  is let in at its sides. A front and a back are three panels each, their seams
+  let in at the waist: the small of the back falls in 30 mm, and the front falls
+  in under the chest by as much and no more hangs from it as a curtain.
+- The jeans are a jeans' block: the front's crotch out by a twentieth of the
+  hips, the back's by twice that, the inside's seam in at the thigh. A leg is
+  565 mm round at the calf, for two drives side by side, and 405 at the hem.
 
 ## What makes cloth hold
 
@@ -48,7 +71,8 @@ one C core's (`tools/cores/raster_cloth.c`).
   collar's threads stood 14 % long, at an eighth of one 2 %. The order of the
   threads changed nothing, against what was expected.
 - Coarser cloth and more passes beat finer and fewer. A step of 10 ms left 28 %
-  in a stride where 8 ms leaves 6.
+  in a stride where 8 ms leaves 6. Conjugate gradients took 0.2 ms a pass where
+  PGS takes 0.05, and left the cloth no quieter.
 - The bend's springs are explicit: a corner of 0.05 g was thrown 100 mm in a
   step. A corner weighs no less than 0.6 of its garment's mean.
 - A world made with the torso at its origin told the collar's threads 120 mm too
@@ -56,6 +80,20 @@ one C core's (`tools/cores/raster_cloth.c`).
 - A hull a part let a bracket 20 mm wide through between two corners; a hull a
   limb does not. A thigh of two hulls had a 40 mm tube between them: a corner
   past its middle was pushed out on the far side.
+
+## Drawn as it is sewn
+
+- One skin over the whole sheet rounds a seam away, and a leg is a pipe. Each
+  panel has a skin of its own, through the sheet's corners, and two that are
+  sewn together run the one curve along their seam: it stands open nowhere.
+- A cell of 50 mm shows no fold narrower than 100. What it is pressed together
+  is told by its strain, and drawn as folds across the press that give a third
+  of the lost length back. Where they run is the cloth's own, so they come and
+  go with the press and do not wander.
+- Stitches, pockets and cuffs are told in metres on the flat panel and drawn as
+  shares of its skin, so they go with it into its folds.
+- The jeans' lowest row was taken for the one under the knee, so all of a shank
+  was drawn under its trousers and its plates stood out of them, sat down.
 
 ## What kept a leg in its trousers
 
@@ -71,7 +109,12 @@ Told on a recorded lie, the knees to 137 deg on its back:
 
 The rows that go round their limbs are counted each frame; under three quarters
 of them the garment is hung anew. None of three recordings, a walk, a sit and a
-lie, needs it, the lie from 12 starts a nanometre apart.
+lie, needs it.
+
+A joint's drum turns in its place, so it may hold the cloth of both its limbs: a
+knee's holds the thigh's rows too, a shoulder's bears the tee. The rest of an
+arm gives way to the tee's body, which an arm raised pressed against the chest
+from the other side: its threads there stood 16 % long, and stand 9.
 
 ## Where a shell ends
 
@@ -87,7 +130,12 @@ nanometre apart, the robot set off at 0.7 m/s at once:
 | the same, the shoe a shell of its own | 0 | 12, for twice as long |
 | the same, no shoe, the shin's shell run on to the sole | 0 | 0 |
 
-The shoe was expected to hold the hem; it made one more seam. A hanging cloth is
-chaotic, so one run is one sample: over 24 starts the worst frame of a run had
-7 to 27 % long threads, 95 frames of 100 stood within 4 to 7 %. The suite holds
-the second.
+The shoe was expected to hold the hem; it made one more seam. With a hem as
+narrow as the shin lets it be the sole was not far enough: a hem slides 60 mm
+down as the foot pushes off, and its corner went out through the shell's end and
+in, 28 % long. The shin's shell runs 140 mm past the sole, and the walk's
+longest thread is 9 % long.
+
+A hanging cloth is chaotic, so one run is one sample: from three starts the
+tee's threads stood within 6.7 to 7.9 % in 95 frames of 100, the worst frame of
+a run 13. The suite holds the first.

@@ -36,7 +36,7 @@ LEAD = 1.0
 PUSH_M_S = 1.5
 #: What of the mechanism is drawn under the clothes, m: how far in from a sleeve's end an arm and from a trouser leg's a shin - a
 #: hem is drawn up 150 mm sat down -; the waist, from so high in the pelvis's frame to so high in the torso's: a squat bares it.
-SEEN_M = {'_upper_arm': 0.05, '_shank': 0.18, 'pelvis': -0.02, 'torso': 0.14}
+SEEN_M = {'_upper_arm': 0.05, '_shank': 0.13, 'pelvis': 0.08, 'torso': 0.14}
 #: Over how far from its hole a shoulder's turn is shared between a sleeve and the tee's body in a pose not hung, m.
 SHARED_M = 0.08
 
@@ -94,8 +94,8 @@ class Sewn:
         self.drawn = [cloth_drawn.Drawn(cut) for cut in self.cuts]
         self.rest = {seg: built.placed[seg] for garment in cloth_world.MEETS.values() for seg in garment}
         tee, jeans = (drawn.laid(corners) for drawn, corners in zip(self.drawn, self.hung))
-        self.under = cloth_drawn.tucked(self.drawn[1], self.drawn[0], (jeans, tee))
-        raster_cloth.under(self.under, cloth_drawn.GAP_M, *tee, jeans[0])
+        self.under = cloth_drawn.tucked(self.drawn[0], (jeans, tee))
+        raster_cloth.under(self.under[:2], self.under[2], cloth_drawn.SLID_M, *tee, jeans[0])
         self.parts, self.of = [], {}
         for number, (drawn, (places, _facings)) in enumerate(zip(self.drawn, (tee, jeans))):
             self._parted(number, drawn, places, built.placed)
@@ -107,7 +107,7 @@ class Sewn:
             triangles = drawn.triangles[drawn.parts == seg]
             used, index = np.unique(triangles, return_inverse=True)
             turn, spot = placed[seg]
-            uv = np.stack([self._share(seg, places[used], placed), np.ones(len(used))], 1)
+            uv = np.stack([self._share(seg, places[used], placed), drawn.tones[used]], 1)
             name = 'like_' + seg
             self.of[name] = (number, used)
             self.parts.append((name, seg, (0.0, 0.0, 0.0),
@@ -132,17 +132,54 @@ def _shown(sewn):
     far = float('inf')
     out = {'torso': (-far, SEEN_M['torso']), 'pelvis': (SEEN_M['pelvis'], far), 'left_thigh': (far, -far), 'right_thigh': (far, -far)}
     for cut, corners, limb in zip(sewn.cuts, sewn.hung, ('_upper_arm', '_shank')):
-        ends = {seg: row for row, seg in cut.hoops if seg.endswith(limb)}          # the last of a limb's rows is its end
-        for seg, row in ends.items():
+        for seg in (side + limb for side in ('left', 'right')):
             turn, spot = sewn.rest[seg]
-            out[seg] = (-far, float(((corners[row] - spot) @ turn)[:, 1].max()) + SEEN_M[limb])
+            ends = [float(((corners[row] - spot) @ turn)[:, 1].max()) for row, about in cut.hoops if about == seg]
+            out[seg] = (-far, min(ends) + SEEN_M[limb])
     return out
+
+
+def _over(mesh, height, level):
+    """What of a `mesh` (corners, triangles, uv, inks) lies over `level`, its corners' `height` told, and that of what is left: a
+    triangle that crosses it cut there."""
+    np = numpy()
+    corners, triangles, uv, inks = mesh
+    in_ = height[triangles] > level
+    count = in_.sum(axis=1)
+    whole, places, heights, uvs, painted, cut = triangles[count == 3], [corners], [height], [uv], [inks], []
+    for many in (1, 2):
+        own, at = triangles[count == many], in_[count == many]
+        # Turned so that its one corner alone on its side is the first.
+        first = np.argmax(at if many == 1 else ~at, axis=1)
+        a, b, c = (own[np.arange(len(own)), (first + k) % 3] for k in range(3))
+        base = sum(len(each) for each in places)
+        for other in (b, c):
+            share = ((level - height[a]) / (height[other] - height[a]))[:, None]
+            places.append(corners[a] + share * (corners[other] - corners[a]))
+            uvs.append(uv[a] + share * (uv[other] - uv[a]))
+            heights.append(np.full(len(a), level))
+            painted.append(inks[own[:, 0]])
+        ab, ac = base + np.arange(len(a)), base + len(a) + np.arange(len(a))
+        cut += [np.stack([ab, ac, a], 1)] if many == 1 else [np.stack([ab, b, c], 1), np.stack([ab, c, ac], 1)]
+    used, index = np.unique(np.concatenate([whole, *cut]), return_inverse=True)
+    kept = [np.concatenate(each)[used] for each in (places, uvs, painted, heights)]
+    return (kept[0], index.reshape(-1, 3), kept[1], kept[2]), kept[3]
+
+
+def _between(mesh, height, low, high):
+    """What of a `mesh` lies between `low` and `high`, its corners' `height` told."""
+    np = numpy()
+    for sign, level in ((1.0, low), (-1.0, -high)):
+        if level > -math.inf and len(mesh[1]):
+            mesh, height = _over(mesh, sign * height, level)
+            height = sign * height
+    used, index = np.unique(mesh[1], return_inverse=True)
+    return mesh[0][used], index.reshape(-1, 3), mesh[2][used], mesh[3][used]
 
 
 def dressed(parts, pose_fn):
     """(`Sewn`, the parts): the built robot's `parts`, bare, in a tee and jeans cut to it: what they always cover is not drawn,
     a part that holds or poses another kept with nothing of its own."""
-    np = numpy()
     sewn = Sewn(parts, pose_fn)
     over = {seg[0]: seg[1] for seg in figure.SEGMENTS}
     turned = {joint: seg[0] for seg in figure.SEGMENTS for joint, *_rest in seg[2]}
@@ -154,9 +191,7 @@ def dressed(parts, pose_fn):
         if seg in shown and frame is not None:
             turn, spot = placed[seg]
             height = ((corners @ frame[0].T + frame[1] - spot) @ turn)[:, 1]
-            seen = (height > shown[seg][0]) & (height < shown[seg][1])
-            used, index = np.unique(triangles[seen[triangles].any(axis=1)], return_inverse=True)
-            part = (*part[:5], (corners[used], index.reshape(-1, 3), uv[used], inks[used]))
+            part = (*part[:5], _between((corners, triangles, uv, inks), height, *shown[seg]))
         if len(part[5][1]) or clothed.holds(part):
             out.append(part)
     return sewn, out + [(name, seg, (), offset, 0.0, mesh) for name, seg, offset, mesh in sewn.parts]
@@ -174,14 +209,14 @@ class Worn:
             garment.shaped(corners, sewn.rest)
         names = [part[0] for part in body.parts]
         self.index = {seg: names.index(seg) for seg in sewn.rest}
-        self.weaves: list[Any] = []       # a garment's sums in the body's own order of corners, and where among the body's they lie
+        self.drawn: list[Any] = []        # what of its skins each corner of a garment is, in the body's order; where there they lie
         self.spans: list[Any] = []
         order = []
         for number, drawn in enumerate(sewn.drawn):
             own = [(names.index(name), used) for name, (of, used) in sewn.of.items() if of == number]
             assert [k for k, _used in own] == list(range(own[0][0], own[0][0] + len(own))), 'a garment\'s parts lie apart'
             order.append(np.concatenate([used for _k, used in own]))
-            self.weaves.append(cloth_drawn.as_rows(drawn.weave[order[-1]]))
+            self.drawn.append((tuple(each[order[-1]] for each in drawn.shares), drawn.fuller[order[-1]]))
             self.spans.append(slice(body.spans[own[0][0]][0], body.spans[own[-1][0]][1]))
         self.under = _reordered(sewn.under, order[1], order[0])
         self.t: Any = None                # the time of the frame before, its robot's frames, where its pelvis stood and its speed
@@ -252,23 +287,23 @@ class Worn:
         """`laid` (places, facings) of the body's corners, in place: its clothes' as they hang about `pelvis`, the jeans under the
         tee."""
         (places, facings), (tee, jeans) = laid, self.spans
-        for garment, weave, span in zip(self.garments, self.weaves, self.spans):
-            raster_cloth.woven(weave, garment.corners(), garment.cut.triangles, cloth_drawn.FULLER_M, pelvis,
-                               places[span], facings[span])
-        raster_cloth.under(self.under, cloth_drawn.GAP_M, places[tee], facings[tee], places[jeans])
+        for garment, drawn, (shares, fuller), span in zip(self.garments, self.body.sewn.drawn, self.drawn, self.spans):
+            raster_cloth.drawn(shares, fuller, drawn.skins.laid(garment.corners()), pelvis, places[span], facings[span])
+        raster_cloth.under(self.under[:2], self.under[2], cloth_drawn.SLID_M, places[tee], facings[tee], places[jeans])
         return laid
 
 
 def _reordered(under, jeans, tee):
-    """`under` (the jeans' corners, the tee's each lies under), the drawn corners' numbers, as places in the orders `jeans` and
-    `tee` those are laid in: a corner two parts share is held in both."""
+    """`under` (the jeans' corners, the tee's each lies under, how far within it), the drawn corners' numbers, as places in the orders
+    `jeans` and `tee` those are laid in: a corner two parts share is held in both."""
     np = numpy()
     over = np.full(int(jeans.max()) + 1, -1)
-    over[under[0]] = under[1]
+    over[under[0]] = np.arange(len(under[0]))
     first = np.empty(int(tee.max()) + 1, int)
     first[tee] = np.arange(len(tee))
     held = np.flatnonzero(over[jeans] >= 0)
-    return held.astype(np.int32), first[over[jeans[held]]].astype(np.int32)
+    which = over[jeans[held]]
+    return held.astype(np.int32), first[under[1][which]].astype(np.int32), under[2][which]
 
 
 @functools.lru_cache(maxsize=None)

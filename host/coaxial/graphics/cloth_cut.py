@@ -8,7 +8,8 @@
 
     cut.corners, cut.triangles                            # the garment sewn, laid about the robot at rest, the pelvis at the origin
     cut.threads, cut.lengths                              # its warp and its weft, a pair of corners each, and how long each is cut
-    cut.pieces, cut.parts, cut.levels                     # a triangle's panel, what it dresses, its corners' rows and columns there
+    cut.slants, cut.slanted                               # what holds its cells across, and how long each is cut
+    cut.panels                                            # its flat pieces (`Panel`)
     cut.pins, cut.on                                      # the corners held - a collar, a waistband - and the segment they ride
     cut.hoops                                             # [(corners, segment)]: the closed rows, each round a segment's bone
 
@@ -20,10 +21,13 @@ import collections
 import math
 from typing import Any
 
-#: A garment as cut: its name, its corners in the world (n, 3), its triangles, the panel and the part of the robot each is of, the
-#: row and the column its corners stand in there (m, 3, 2), its threads and their lengths, the corners held, the segment they
-#: ride, its rows that go round a segment's bone, and how far out from its hang the arm was, deg.
-Cut = collections.namedtuple('Cut', 'name corners triangles pieces parts levels threads lengths pins on hoops spread')
+#: A garment as cut: its name, its corners in the world (n, 3), its triangles, its `Panel`s, its threads and their lengths, the
+#: slants its cells are held across by and theirs, the corners held, the segment they ride, its rows that go round a segment's
+#: bone, and how far out from its hang the arm was, deg.
+Cut = collections.namedtuple('Cut', 'name corners triangles panels threads lengths slants slanted pins on hoops spread')
+#: A panel of it: which, its corners' numbers (rows, columns), where each lies on the flat cloth, m (rows, columns, 2), the part of
+#: the robot the cells over each row dress, and 1 where its columns run from the right to the left as seen from outside, else -1.
+Panel = collections.namedtuple('Panel', 'piece numbers flat parts out')
 
 #: From one corner of the cloth to the next, m; the ways a round of the mechanism is told in, from its left toward ahead.
 PITCH_M, WAYS = 0.05, 72
@@ -54,6 +58,20 @@ def girth(points, height, middle=0.0):
     return float(support(points, height, middle).mean() * 2.0 * math.pi)
 
 
+def tape(points, start, end, middle):
+    """How long a tape is from `start` to `end`, drawn tight over the outside of `points` (n, 2) - a section of the robot -, on the side
+    of the line between the two that `middle` is not on."""
+    from scipy.spatial import ConvexHull
+    np = numpy()
+    ends = np.array([start, end], float)
+    way = ends[1] - ends[0]
+    side = way[0] * (points[:, 1] - start[1]) - way[1] * (points[:, 0] - start[0])
+    inner = way[0] * (middle[1] - start[1]) - way[1] * (middle[0] - start[0])
+    held = np.vstack([ends, points[side * inner < 0.0]])
+    ring = held[ConvexHull(held).vertices]
+    return float(np.linalg.norm(ring - np.roll(ring, 1, axis=0), axis=1).sum() - np.linalg.norm(way))
+
+
 def about(far, length, places, first, turn):
     """(len(places), 2): where the `places`, m along a round `length` long, stand when it is laid evenly about the mechanism that
     reaches `far` each way: `length` is a hull's girth and 2 pi times how far off it the round stands. Told from the way
@@ -77,16 +95,20 @@ class Sewn:
     def __init__(self):
         self.corners: list[Any] = []
         self.threads: dict[tuple[int, int], list[float]] = {}
+        self.slants: dict[tuple[int, int], list[float]] = {}
         self.triangles: list[Any] = []
-        self.pieces: list[str] = []
-        self.parts: list[str] = []
-        self.levels: list[Any] = []
+        self.panels: list[Any] = []
         self.hoops: list[Any] = []
 
     def corner(self, place):
         """The number of a corner laid at `place`."""
         self.corners.append(place)
         return len(self.corners) - 1
+
+    @staticmethod
+    def _held(lines, ends, way):
+        """The line between two corners' numbers, `ends`, told how long it is on a flat panel: `way` across it."""
+        lines.setdefault((min(ends), max(ends)), []).append(math.hypot(*way))
 
     def panel(self, piece, numbers, flat, part, out=1):
         """The panel `piece`: `numbers` (rows, columns) its corners, `flat` (rows, columns, 2) where each lies on the cloth, m;
@@ -96,28 +118,25 @@ class Sewn:
         for i, j in np.ndindex(rows, columns):
             for a, b in ((i + 1, j), (i, j + 1)):
                 if a < rows and b < columns:
-                    ends = tuple(sorted((numbers[i][j], numbers[a][b])))
-                    self.threads.setdefault(ends, []).append(float(np.linalg.norm(flat[a, b] - flat[i, j])))
+                    self._held(self.threads, (numbers[i][j], numbers[a][b]), flat[a, b] - flat[i, j])
         for i, j in np.ndindex(rows - 1, columns - 1):
-            cell = {'a': (i, j), 'b': (i, j + 1), 'c': (i + 1, j), 'd': (i + 1, j + 1)}
-            for way in ('abc', 'bdc') if out > 0 else ('acb', 'bcd'):
-                at = [cell[corner] for corner in way]
-                triangle = tuple(numbers[r][c] for r, c in at)
-                if len(set(triangle)) == 3:
-                    self.triangles.append(triangle)
-                    self.levels.append(at)
-                    self.pieces.append(piece)
-                    self.parts.append(part(i))
+            a, b, c, d = (i, j), (i, j + 1), (i + 1, j), (i + 1, j + 1)
+            # Held across one way in every other cell, so a left panel's cloth is its right's mirrored.
+            one, other, ways = (a, d, ((a, b, d), (a, d, c))) if (i + j) % 2 else (b, c, ((a, b, c), (b, d, c)))
+            self._held(self.slants, (numbers[one[0]][one[1]], numbers[other[0]][other[1]]), flat[one] - flat[other])
+            self.triangles += [[numbers[row][column] for row, column in way[::out]] for way in ways]
+        self.panels.append(Panel(piece, np.array(numbers), np.array(flat), [part(row) for row in range(rows - 1)], out))
 
     def cut_out(self, name, pins, on, spread=0.0):
         """The `Cut`: a thread two panels share as long as the mean of what each is cut to; a corner a seam made another's left
         out."""
         np = numpy()
-        triangles, threads = np.array(self.triangles), sorted(self.threads)
+        triangles = np.array(self.triangles)
         used = np.unique(triangles)
         number = np.full(len(self.corners), -1, np.int32)
         number[used] = np.arange(len(used))
-        return Cut(name, np.array(self.corners, float)[used], number[triangles], np.array(self.pieces), np.array(self.parts),
-                   np.array(self.levels, float), number[np.array(threads)],
-                   np.array([np.mean(self.threads[ends]) for ends in threads]), number[np.array(sorted(set(pins)))], on,
+        lines = [(np.array(sorted(held)), np.array([np.mean(held[ends]) for ends in sorted(held)])) for held in (self.threads, self.slants)]
+        return Cut(name, np.array(self.corners, float)[used], number[triangles],
+                   [panel._replace(numbers=number[panel.numbers]) for panel in self.panels],
+                   number[lines[0][0]], lines[0][1], number[lines[1][0]], lines[1][1], number[np.array(sorted(set(pins)))], on,
                    [(number[np.array(row)], seg) for row, seg in self.hoops], spread)

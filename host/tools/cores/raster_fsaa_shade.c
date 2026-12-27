@@ -27,7 +27,7 @@ static inline double rf_spec(double lobe, bool twill)
 }
 
 /* Material `mat`'s base colour into `b`: its own RGB where painted (24 bits and up), else the palette's; the
- * default one (0) darkened along a 22 x 30 seam grid at `u`, `v`. */
+ * default one (0) darkened along a 22 x 30 seam grid at `u`, `v`, a worn cloth's as pale as `v` tells. */
 static void rf_base(uint32_t mat, double u, double v, const double *restrict pal12, double *b)
 {
   if (mat >= ((uint32_t)1u << 24u))
@@ -45,6 +45,10 @@ static void rf_base(uint32_t mat, double u, double v, const double *restrict pal
     b[0] = pal12[pi * 3u];
     b[1] = pal12[(pi * 3u) + 1u];
     b[2] = pal12[(pi * 3u) + 2u];
+  }
+  if ((mat & RL_WORN) != 0u)
+  {
+    rl_worn(v, b);
   }
   if (mat == 0u)
   {
