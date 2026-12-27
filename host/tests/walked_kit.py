@@ -106,11 +106,12 @@ class Walk:
         return self.whole and not self.wrong
 
     def said(self):
-        """The walk in a line, its faults after."""
-        first = sorted(self.wrong.items(), key=lambda row: (len(row[1]), row[0]))[:TOLD]
-        return '%d states, %d words told%s%s' % (
+        """The walk in a line, its nearest fault on it - a relay's red summary is a check's first line -, the rest after."""
+        first = ['%s: %s' % (what, ', '.join(did))
+                 for what, did in sorted(self.wrong.items(), key=lambda row: (len(row[1]), row[0]))[:TOLD]]
+        return '%d states, %d words told%s%s%s' % (
             len(self.states), self.told, '' if self.whole else ', NOT WHOLE',
-            ''.join('\n        %s: %s' % (what, ', '.join(did)) for what, did in first))
+            ''.join('; ' + fault for fault in first[:1]), ''.join('\n        ' + fault for fault in first[1:]))
 
 
 def _stands(state):
