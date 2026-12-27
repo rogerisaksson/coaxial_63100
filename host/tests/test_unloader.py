@@ -434,7 +434,9 @@ def test_a_page_whose_terminal_is_gone_ends(report):
     if os.name != 'nt':
         report.skip('a page whose terminal is gone ends', 'the terminal\'s SIGHUP ends the process group here')
         return
-    with subprocess.Popen(['cmd', '/c', sys.executable, '-X', 'utf8', '-c', _STUCK], stdout=subprocess.PIPE, text=True,
+    # /s and quotes round the line: cmd /c strips its first and last quote, an interpreter's path with a space cut
+    asked = 'cmd /s /c "%s"' % subprocess.list2cmdline([sys.executable, '-X', 'utf8', '-c', _STUCK])
+    with subprocess.Popen(asked, stdout=subprocess.PIPE, text=True,
                           env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path))) as shell:
         child = int((shell.stdout or io.StringIO()).readline() or 0)
         page = [p for p in psutil.Process(shell.pid).children() if 'python' in p.name().lower()]
