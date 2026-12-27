@@ -6,6 +6,8 @@
 # crashed, cut or ended - fails its job, the rate in its notice. Asked by hand alone:
 #     gh workflow run probe.yml --ref BRANCH -f probe=test_native.py -f runner=ubuntu-24.04-arm
 name: probe
+# The run a probe asked its Macs for (`machine`) is named for them; any other as GitHub names it.
+run-name: ${{ inputs.machine && format('{0} on {1}, asked for', inputs.probe, inputs.runner) || '' }}
 
 on:
   workflow_dispatch:
@@ -37,6 +39,9 @@ on:
         description: the native transport's slow moments beside a red probe run (COAXIAL_NATIVE_TRACE)
         type: boolean
         default: false
+      machine:
+        description: a probe's own asking, never by hand - its rows on a runner GitHub runs short of, and the run is those alone (host/tools/dev/given.py)
+        default: ''
 
 permissions:
   contents: read
@@ -143,9 +148,48 @@ jobs:
           python -X utf8 tools/dev/probed.py run "$FILE" "$RUNS" "$WARM" "$COLD" --on "$RUNNER_OS $RUNNER_ARCH ($COAXIAL_ISA)"
           --key "$KEY" --built "$BUILT" --meshes "$MESHES" --trace "$COAXIAL_NATIVE_TRACE"
 
+  # GitHub runs short of Macs: a job none comes for is dropped and its run called a failure, nothing of it run. So a
+  # probe's Macs are asked for in a run of their own - this workflow with these inputs and its rows (`machine`), `nix`
+  # below -, asked for anew where none came for the asking, and followed to their end: their logs told here, their
+  # rates as one notice, red where a run on a Mac was, and that run left. How many had no Mac come is a warning, and no
+  # red (host/tools/dev/given.py). One job waits for them all: one a Mac would hold most of what GitHub runs at once.
+  macs:
+    name: '*nix asked'
+    if: ${{ needs.side.outputs.system == 'macos' && !inputs.machine }}
+    needs: side
+    runs-on: ubuntu-latest
+    # Within GitHub's six hours: GitHub runs five Macs at once, and each of the rest is bounded by itself, below.
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: asked
+        env:
+          REF: ${{ github.ref_name }}
+          ROWS: ${{ needs.side.outputs.rows }}
+          PROBE: ${{ inputs.probe }}
+          RUNNER: ${{ inputs.runner }}
+          ISA: ${{ inputs.isa }}
+          JOBS: ${{ inputs.jobs }}
+          RUNS: ${{ inputs.runs }}
+          PYTHON: ${{ inputs.python }}
+          GL: ${{ inputs.gl }}
+          TRACE: ${{ inputs.trace }}
+        run: >-
+          python3 host/tools/dev/given.py whole "$REF" "$ROWS" probe="$PROBE" runner="$RUNNER" isa="$ISA" jobs="$JOBS"
+          runs="$RUNS" python="$PYTHON" gl="$GL" trace="$TRACE"
+      # A probe cancelled while its Macs are waited for or run takes their run with it.
+      - if: ${{ cancelled() && steps.asked.outputs.runs }}
+        run: python3 host/tools/dev/given.py drop ${{ steps.asked.outputs.runs }}
+
   nix:
     name: '*nix'
-    if: ${{ needs.side.outputs.system == 'macos' }}
+    if: ${{ needs.side.outputs.system == 'macos' && inputs.machine }}
     needs: side
     runs-on: ${{ inputs.runner }}
     timeout-minutes: ${{ fromJSON(needs.side.outputs.minutes) }}

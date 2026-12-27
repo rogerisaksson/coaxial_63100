@@ -34,6 +34,7 @@ def test_a_probe_s_runs_are_laid_bounded_told_and_counted(report):
     a compiler's seconds left out, and one red run fails the job (tools/dev/probed.py)."""
     _laid(report)
     _wired(report)
+    _macs_asked_for(report)
     _ran(report)
 
 
@@ -77,17 +78,34 @@ def _wired(report):
     steps = [jobs[job]['steps'] for job in ('linux', 'nix', 'windows')]
     told = '\n'.join(str(step.get('run', '')) for step in steps[0])
     report.check("probe.yml's job a system, its name no expression - GitHub writes its row after it, and a skipped "
-                 "job shows its name's text -, run where the side job says the runner's system is; each the same "
-                 'steps, its time the side job\'s minutes; the runs probed.py\'s; the gate\'s builds taken and none '
-                 'kept; no exit let go', set(named) == {'Linux', '*nix', 'Windows'}
-                 and {re.sub(r"^\$\{\{ needs\.side\.outputs\.system == '(\w+)' \}\}$", r'\1', c) for c in named.values()}
-                 == systems and all(each == steps[0] for each in steps)
+                 "job shows its name's text -, run where the side job says the runner's system is, a Mac's in the run asked "
+                 'for it alone; each the same steps, its time the side job\'s minutes; the runs probed.py\'s; the gate\'s '
+                 'builds taken and none kept; no exit let go', set(named) == {'Linux', '*nix', 'Windows'}
+                 and {re.sub(r"^\$\{\{ needs\.side\.outputs\.system == '(\w+)'( && inputs\.machine)? \}\}$", r'\1', c)
+                      for c in named.values()} == systems and [name for name, c in named.items() if 'machine' in c] == ['*nix']
+                 and all(each == steps[0] for each in steps)
                  and all(jobs[job]['timeout-minutes'] == '${{ fromJSON(needs.side.outputs.minutes) }}' for job in
                          ('linux', 'nix', 'windows'))
                  and 'tools/dev/probed.py laid' in text and 'tools/dev/probed.py run' in told
                  and sum('actions/cache/restore@' in str(step.get('uses')) for step in steps[0]) == 2
                  and 'actions/cache/save@' not in text and '|| true' not in text
                  and 'key="$(python tools/dev/carried.py key)"' in told, named)
+
+
+def _macs_asked_for(report):
+    """probe.yml's job that asks for a probe's Macs in a run of their own, every input passed on, and drops that run."""
+    import yaml
+    told = yaml.safe_load(PROBE.read_text(encoding='utf-8'))
+    asks, inputs = told['jobs']['macs'], set(told[True]['workflow_dispatch']['inputs']) - {'machine'}    # YAML 1.1's `on`
+    asked, dropped = (next(step for step in asks['steps'] if 'given.py ' + act in str(step.get('run'))) for act in ('whole', 'drop'))
+    passed = {name: asked['env'].get(var) for name, var in re.findall(r'(\w+)="\$(\w+)"', asked['run'])}
+    report.check("a probe's Macs are asked for by one job, that alone may, in a run of their own: the side job's rows, every "
+                 'input of the probe passed on; that run dropped where the probe is cancelled, and it asks for none itself',
+                 passed == {name: '${{ inputs.%s }}' % name for name in inputs} and asks['permissions']['actions'] == 'write'
+                 and PROBE.read_text(encoding='utf-8').count('actions: write') == 1 and asks['runs-on'] == 'ubuntu-latest'
+                 and asked['env']['ROWS'] == '${{ needs.side.outputs.rows }}' and '"$REF" "$ROWS"' in asked['run']
+                 and asks['if'] == "${{ needs.side.outputs.system == 'macos' && !inputs.machine }}"
+                 and dropped['if'] == '${{ cancelled() && steps.asked.outputs.runs }}', (sorted(inputs), passed, asks['if']))
 
 
 def _ran(report):
