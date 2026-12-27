@@ -150,6 +150,23 @@ void world_stand_identify(int i)
   }
 }
 
+uint32_t world_stand_wep_left(int i)
+{
+  const world_stand_t *b    = at(i);
+  uint32_t             left = 0U;
+
+  if (b != NULL)
+  {
+    const uint32_t ahead = b->wep_until_ms - b->clock_ms;
+
+    if ((int32_t)ahead > 0)
+    {
+      left = ahead;
+    }
+  }
+  return left;
+}
+
 void world_stand_every(int i, uint32_t every_ms)
 {
   world_stand_t *b = at(i);

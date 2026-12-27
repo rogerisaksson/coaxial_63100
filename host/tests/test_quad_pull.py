@@ -190,9 +190,9 @@ def test_a_rotors_reach_and_watts(report):
 
 
 def test_four_on_their_pack(report):
-    """Four stand-in boards asked past their top on one pack, their thermal derate held off:
-    they come to the top the space has for the charge left in it, the bus where their draw
-    leaves it."""
+    """Four stand-in boards asked past their top on one pack, their thermal derate held off by a grant of war
+    emergency power: they come to the top the space has for the charge left in it with that grant - the drive's
+    vector out to its hexagon -, the bus where their draw leaves it."""
     from machine.aircraft import flightpack, pull
     from terminal.views.quad import flight as view
     rigs = [armed() for _ in range(4)]
@@ -214,7 +214,7 @@ def test_four_on_their_pack(report):
         for rig, _rotor in rigs:
             off(rig)
     speeds, volts, amps, left, each = rows[-1]
-    want = pull.top(left, pull.I_MAX)
+    want = pull.top(left, pull.I_MAX, wep=1.0)
     need = pull.torque(want) / pull.ROTOR.kt
     report.check('the four come to the space\'s top for the charge left, within 0.3 %, under '
                  'their clamp: the link\'s end',

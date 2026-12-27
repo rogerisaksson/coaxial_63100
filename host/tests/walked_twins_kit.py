@@ -8,7 +8,7 @@ from coaxial.simulated.sto import PILOT_VOLTS
 from machine.rig.modes import SIMULATED
 from machine.rig.parts import PI
 import walked_image_kit as imaged
-from walked_board_kit import HOME, LEASE_S, RECOVERS_S, STAGE, STALL_US, STANDS, WHILE_S, BoardC, flags
+from walked_board_kit import GRANT_S, HOME, LEASE_S, RECOVERS_S, STAGE, STALL_US, STANDS, WHILE_S, BoardC, flags
 from walked_kit import Machine, twinned
 
 #: How long a word is let work, s: the loop's first tick and its second.
@@ -180,5 +180,41 @@ def test_a_thermal_told_its_seconds_runs_on_them_alone(report):
                  on_the_wall == 0.0 and abs(on_its_own - due) < MODEL_STEP_S, (on_the_wall, on_its_own, due))
 
 
+def _granted(machine, drive_has_it, sleep):
+    """Whether `machine`'s drive has the grant of emergency power: before any, as GRANT_S is granted, and WHILE_S of the
+    board's own on - past the grant."""
+    said = [drive_has_it()]
+    machine.board.thermal.wep(GRANT_S)
+    said.append(drive_has_it())
+    sleep(WHILE_S)
+    machine.board.thermal.state()
+    return said + [drive_has_it()]
+
+
+def test_a_grant_is_the_drives_too_and_ends_on_the_boards_clock(report):
+    """A grant of war emergency power told the board's thermal is its drive's own ceiling too, and over once its
+    seconds of the board's clock are: on the board's C, and on its stand-in - whose drive never heard of the grant, so
+    that a stand-in granted turned no faster than one that was not."""
+    stand_in = StandIn()
+    try:
+        law = stand_in.board.drive._law
+        told = {'the stand-in': _granted(stand_in, lambda: law.thermal_state()['gamma_wep'] > 0.0,
+                                         stand_in.board.host_clock.sleep)}
+    finally:
+        stand_in.close()
+    try:
+        board = Stage()
+    except imaged.Unmapped:
+        board = None
+    if board is not None:
+        try:
+            told['the board'] = _granted(board, lambda: board.lib.Board_DriveWep() > 0.0, board.board.transport.sleep)
+        finally:
+            board.close()
+    report.check("a grant is the drive's from the word on, and no more once its seconds are past",
+                 all(said == [False, True, False] for said in told.values()), told)
+
+
 TESTS = (test_the_stand_in_stands_as_the_board, test_a_setpoint_written_again_is_sent_once_rows_were_told,
-         test_a_chain_told_its_seconds_recovers_on_them_alone, test_a_thermal_told_its_seconds_runs_on_them_alone)
+         test_a_chain_told_its_seconds_recovers_on_them_alone, test_a_thermal_told_its_seconds_runs_on_them_alone,
+         test_a_grant_is_the_drives_too_and_ends_on_the_boards_clock)

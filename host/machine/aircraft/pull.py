@@ -56,6 +56,9 @@ I_MAX, I_WEP = _PULL['i_max'], _PULL['i_wep']
 #: The share of the link's volts over sqrt 3 the law's vector may use (the record's
 #: drv_v_frac).
 V_FRAC = _PULL['v_frac']
+#: What war emergency power's vector has of that circle's, on its turn's mean: the law lets it out to the space
+#: vector's hexagon (`drive_hex_clamp`, granted), whose radius over its inscribed circle's is (6 / pi) ln sqrt 3.
+HEX = 1.0490974576981793
 
 #: The tables' rows: a link's volts from VOLTS[0] to VOLTS[1], a row every VOLTS[2]; the
 #: pack's charge from none to full in CHARGES rows, its cells' curve's corners among them.
@@ -70,11 +73,11 @@ def torque(w, rotor=ROTOR):
     return rotor.drag * w * abs(w) + rotor.b * w
 
 
-def room(w, volts, rotor=ROTOR):
+def room(w, volts, rotor=ROTOR, wep=0.0):
     """The q current a link's `volts` leave a rotor at `w`, A: the most whose vector - R i and
     w lambda along q, w Lq i across it - is inside V_FRAC of them over sqrt 3; none where its
-    back-EMF is past that."""
-    we, most = rotor.pairs * w, V_FRAC * volts / math.sqrt(3.0)
+    back-EMF is past that. `wep` 1, war emergency power granted: inside the hexagon's mean (HEX) of that."""
+    we, most = rotor.pairs * w, (1.0 + wep * (HEX - 1.0)) * V_FRAC * volts / math.sqrt(3.0)
     a, b = (we * rotor.lq) ** 2 + rotor.r ** 2, rotor.r * we * rotor.lam
     return max(0.0, (math.sqrt(max(0.0, b * b - a * ((we * rotor.lam) ** 2 - most * most))) - b) / a)
 
@@ -99,7 +102,7 @@ def over(rotor=ROTOR):
     return float(round(OVER_X * drivetrain.noload_rad_s(VOLTS[1], rotor.pairs, rotor.lam), -3))
 
 
-def linked(volts, rotors=0, rotor=ROTOR):
+def linked(volts, rotors=0, rotor=ROTOR, wep=0.0):
     """A rotor's steady top on its link, rad/s: the fastest it turns on a current the link's
     volts leave it - `volts` held or, `rotors` drawing alike through the pack's ohms, its open
     ones (`flightpack.sagged`)."""
@@ -108,15 +111,16 @@ def linked(volts, rotors=0, rotor=ROTOR):
         w = 0.5 * (low + high)
         need = torque(w, rotor) / rotor.kt
         bus = flightpack.sagged(volts, rotors * watts(w, need, need, rotor))
-        fits = float(need <= room(w, bus, rotor))
+        fits = float(need <= room(w, bus, rotor, wep))
         low, high = low + fits * (w - low), high - (1.0 - fits) * (high - w)
     return low
 
 
 @functools.lru_cache(maxsize=None)
-def packs(rotor=ROTOR, rotors=ROTORS):
-    """Steady top speeds across pack state of charge for `rotors` identical `rotor` drives."""
-    return tuple(linked(flightpack.open_volts(k / (CHARGES - 1.0)), rotors, rotor) for k in range(CHARGES))
+def packs(rotor=ROTOR, rotors=ROTORS, wep=0.0):
+    """Steady top speeds across pack state of charge for `rotors` identical `rotor` drives; `wep` 1, granted
+    war emergency power (`room`)."""
+    return tuple(linked(flightpack.open_volts(k / (CHARGES - 1.0)), rotors, rotor, wep) for k in range(CHARGES))
 
 
 PACK = packs(ROTOR, ROTORS)
@@ -149,10 +153,11 @@ def ceiling(volts, amps, rotor=ROTOR):
     return min(held(amps, rotor), between(links(rotor), (volts - VOLTS[0]) / VOLTS[2]))
 
 
-def top(left, amps, rotor=ROTOR, rotors=ROTORS):
+def top(left, amps, rotor=ROTOR, rotors=ROTORS, wep=0.0):
     """`rotors` identical `rotor` drives' steady top on a clamp of `amps` each, `left` of the
-    pack's charge in it, rad/s."""
-    return min(held(amps, rotor), between(packs(rotor, rotors), left * (CHARGES - 1.0)))
+    pack's charge in it, rad/s; `wep` 1, with war emergency power granted their drives (`room`): the board's
+    thermal grant is its drive's too, and the four turned 3 % past a top that knew the circle alone."""
+    return min(held(amps, rotor), between(packs(rotor, rotors, wep), left * (CHARGES - 1.0)))
 
 
 #: The four's steady top on a full pack at the flight's clamp, rad/s: the clamp's, or the link's

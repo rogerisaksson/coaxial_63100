@@ -92,6 +92,8 @@ class SimulatedThermal(ThermalControl):
         self.gate: Optional[Callable[[], bool]] = None
         self.duty: Callable[[], tuple] = lambda: (0.0, 0.0, 0.0)
         self.derate_to: Optional[Callable[[float], None]] = None
+        #: The drive told the grant of emergency power, on or off (`wep_to` in board_thermal.c): its own ceiling.
+        self.wep_to: Optional[Callable[[bool], None]] = None
         self.speed_of: Callable[[], float] = lambda: 0.0
         self.clamp_of: Callable[[], float] = lambda: 0.0
         self._app = thermal_app.STILL
@@ -162,6 +164,8 @@ class SimulatedThermal(ThermalControl):
                 self._lib.world_stand_run(self._slot, self._row(seen, live), part, out)
                 if live and self.derate_to is not None:
                     self.derate_to(out[0])
+                if live:
+                    self._granted()
                 if live and out[1] and self.gate is not None:
                     self.gate()
                 if self._tour:
@@ -169,6 +173,12 @@ class SimulatedThermal(ThermalControl):
                 left -= part
                 if left <= 0.0:
                     return
+
+    def _granted(self):
+        """The grant of emergency power as the pair's clock has it, told the drive: kept by the pair alone, the drive
+        stood at its silicon's most for good, or - as here before - never left its continuous ceiling."""
+        if self.wep_to is not None:
+            self.wep_to(self._lib.world_stand_wep_left(self._slot) > 0)
 
     def _view(self, what):
         with self._lock:
@@ -291,9 +301,11 @@ class SimulatedThermal(ThermalControl):
         if not 0.0 <= seconds <= 2.0:
             raise RigError('WEP is 0 .. 2 s, the trip standing')
         with self._lock:
+            self._advance()                 # the pair at now: the grant's seconds count from here, a first look's too
             self._lib.world_stand_wep(self._slot, int(round(seconds * self.haste * 1000.0)))
             if seconds > 0.0 and self.derate_to is not None:
                 self.derate_to(1.0)
+            self._granted()
         return True
 
     def _set_clock(self, haste):

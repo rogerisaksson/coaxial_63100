@@ -101,6 +101,9 @@ void world_stand_every(int i, uint32_t every_ms);
 /** War emergency power: the derate held at one `ms` from now. */
 void world_stand_wep(int i, uint32_t ms);
 
+/** The grant of emergency power still to run, ms of the pair's clock; 0, none. */
+uint32_t world_stand_wep_left(int i);
+
 /** The host's word on the airspeed, m/s, held `hold_ms`; the truth's own air, m/s. */
 void world_stand_airspeed(int i, float told, uint32_t hold_ms, float truth);
 

@@ -148,6 +148,7 @@ class SimulatedBoard:
         self.drive.drop = self._drop_stage
         # And the throttle: the drive's clamp and the compares' duty.
         self.thermal.derate_to = self._derate_drive
+        self.thermal.wep_to = self._grant_drive
         self.thermal.clamp_of = self.drive.clamp
         self.thermal.duty = self._effective_duty
         self.thermal.wired = (
@@ -205,6 +206,12 @@ class SimulatedBoard:
         a board's drive (`test_subsystem_calls_resolve`)."""
         drive = self.drive
         drive.derate_to(factor)
+
+    def _grant_drive(self, on):
+        """The drive told the grant of emergency power. `Board_DriveSetWep`'s twin: the stand-in's own drive's hook,
+        as `_derate_drive`."""
+        drive = self.drive
+        drive.wep_to(on)
 
     def _effective_duty(self):
         """What the compares hold, as a fraction of the period."""

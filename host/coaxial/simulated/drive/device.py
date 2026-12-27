@@ -274,6 +274,11 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
             buf[15], buf[16], buf[17] = squares[0], squares[1], squares[2]
             return buf
 
+    def wep_to(self, on):
+        """Board_DriveSetWep: the grant of emergency power, on or off, for the law's own ceiling."""
+        with self._lock:
+            self._law.set_wep(1.0 if on else 0.0)
+
     def derate_to(self, factor):
         """Board_DriveDerate: the clamp scaled, 0..1 - never raised."""
         derate = max(0.0, min(1.0, factor))

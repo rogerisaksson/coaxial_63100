@@ -123,6 +123,8 @@ def _typed_stand(lib):
     lib.world_stand_identify.argtypes = [i]
     lib.world_stand_every.argtypes = [i, u]
     lib.world_stand_wep.argtypes = [i, u]
+    lib.world_stand_wep_left.argtypes = [i]
+    lib.world_stand_wep_left.restype = u
     lib.world_stand_airspeed.argtypes = [i, f, u, f]
     lib.world_stand_cycle.argtypes = [i, f, f, f]
     lib.world_stand_run.argtypes = [i, fp, f, fp]
