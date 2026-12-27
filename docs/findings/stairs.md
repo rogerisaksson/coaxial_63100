@@ -186,14 +186,27 @@ self, one swing a probe:
   degrees, the ankle stays 3 inside its range, the sole is 0.193 m up and let
   go at 0.61 of its clock. At 0.5 m/s the hips are past the held sole 0.2 s
   later and the ankle stands at its stop again (0.147 m).
-- What is left is the way along. Once clear the swing has 0.17 s of its clock
-  and ends with its middle 2 cm past the riser's face, its heel 10 cm off the
-  tread. On a flight a sole goes two runs a swing and the body one run a
-  step: the pace is the run over the step's time, 0.64 m/s at the walk's
-  rhythm. A slower walk does not fit the treads unless its rhythm slows with
-  it, and the rhythm lowered and the pace tied to it by a probe's hand (0.30
-  m/s at 0.45 to 0.6 of the rate; 0.25 and 0.35 m/s at 0.7) fall alike.
+- That swing lands where the law aims it: its middle a margin (1.8 cm) past
+  the riser, its heel off the tread (`treads._pick`). At 0.25 m/s both soles
+  come onto the first tread so (the sole at the tread's height, 310 to 330 N
+  on it), and the second riser fells the climb: a swing 0.22 s in the air
+  gets to the second tread's height, not over it, and comes down at its
+  brink.
+- With the rhythm lowered by a probe's hand to 0.85 or 0.7 of its rate the
+  second swing goes for the second tread at once, rises to within a
+  centimetre of its release, and comes down with its toes on that tread's
+  nosing and its middle over the first; the pace then runs from the robot
+  (1.3 to 1.7 m/s) and it falls. Lower still (0.45 to 0.6 at 0.30 m/s) falls
+  alike; the walk on the floor lives at 0.5 to 0.8 of its rate.
+- The lift is slow against its clock. The height is asked whole in the first
+  fifth of the swing, 0.08 s; the sole follows on the swing's own spring,
+  some 10 rad/s by the accelerations asked of it: 0.3 s and more for the
+  0.3 m from the floor to the second tread.
+- A clock that waits for the sole (shelved twice) stops the body, and the
+  swinging leg is then stretched to the floor by something that is not the
+  sole's own ask - with the wait's pace laid on the swing's gains, and
+  without. Not found.
 
-The flight wants a gait of its own - a tread a step, the body waiting over
-the standing sole while the other goes two runs - not the walk's with its
-numbers turned. Not built.
+The flight wants a swing of its own - a rise the leg can follow, the time
+for it, and a body that keeps the pace that time gives - not the walk's with
+its numbers turned. Not built.
