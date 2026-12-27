@@ -126,10 +126,35 @@ Readings, no line kept (the lines: `.cache/sole_yaw/`, not in the tree):
 - The swing's clock hurried to land before the capture point passes the
   landing's ball: the clock ends with the sole aloft and the swing lasts
   0.50 s. The clock is not the swing.
+- A human's swing phases with the overhang and the still landing - leg
+  pull-through, then foot placement: over its landing 0.55 through the swing
+  (0.9 on the level), down to it over the last 0.45 (0.25). The first sole
+  takes load 0.06 to 0.07 s sooner, flat, inside its band, the centre 0.06
+  to 0.09 m behind it, in all three wobbles. The second step fails: the
+  trailing sole, left on the tread above with the hips 0.17 to 0.3 m down,
+  drags at its lift (knee 90 degrees, ankle at its stop) or takes 0.41 s.
 
-Left: a swing onto a lower tread that is done in the orbit's time - its way
-down begun as its toes pass the edge, the hips already there -, and with it
-the toes' overhang and the still landing; then a flight's pace down.
+- Traced past that touch: for 0.12 s both soles stand and bear 100 to 190 N
+  of the weight's 330 between them (the leading sole 337 N as it lands, then
+  165, 43, 27). The body is let fall, 0.04 to 0.53 m/s down, and gains
+  0.12 m/s along; the hips sink 0.12 m in the trailing sole's first 0.17 s
+  aloft and that sole sinks with them onto the nosing. The lowering is asked
+  as the flight's slope times the body's own speed: the faster the body, the
+  faster it is let down. A human's leading leg takes more than the weight
+  there - weight acceptance. The trailing sole's drag is the fall's.
+
+Left, in this order, each to be read against its own saying:
+
+- Weight acceptance. The hips are lowered on a line that passes a tread's
+  level as the centre is over its near edge; a sole that lands with the
+  centre 0.09 to 0.12 m past it is asked 4.5 to 6 cm of fold at once. Counted
+  from half a stride behind the centre to half ahead, the hips are 0.075 m
+  higher at the edge - what the forefoot reaches, toes down 36 degrees
+  (0.089 m) - and the heel comes down under load as the centre goes over the
+  sole: the ankle takes the landing, the knee the lowering after it.
+- The toes-down pitch through foot placement only, with the swing's phases,
+  the toes' overhang and the still landing.
+- A flight's pace down.
 
 Sources: Journal of Biomechanics 21 (9), 733-744 (the phases, the joints'
 moments and powers); Gait & Posture 15 (1), 32-44, doi
