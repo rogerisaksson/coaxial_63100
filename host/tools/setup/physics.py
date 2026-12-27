@@ -30,7 +30,7 @@ import sys
 import sysconfig
 import tempfile
 
-from tools.setup import studio
+from tools.setup import replaced, studio
 from tools.setup.fetched import FAULTS, fetched, unpacked
 from tools.setup.studio import WIN_ARM64
 
@@ -69,10 +69,8 @@ COMPILERS, APPLE = ('gcc', 'g++'), ('clang', 'clang++')
 #: to replace: the wheel is built round its own (`wheeled`).
 REPLACED = ('Linux', 'Darwin')
 #: What CMake is told on macOS: this processor's code alone, a plain library, for the system the wheel's is built for.
-#: And the programs that read a library's name there, write it and sign the file again.
 MACOS = ('-DCMAKE_OSX_ARCHITECTURES=%s' % platform.machine(), '-DMUJOCO_BUILD_MACOS_FRAMEWORKS=OFF',
          '-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0')
-NAMED, RENAMED, SIGNED = ('otool', '-D'), ('install_name_tool', '-id'), ('codesign', '--force', '--sign', '-')
 #: A python's MuJoCo's own library, as each system's wheel names the file its package loads.
 LOADED = ('libmujoco.so.*', 'libmujoco.*.dylib', 'mujoco.dll')
 #: A fused multiply-add's line in a disassembly, its address then its name: arm64's on a number, on a vector's lanes
@@ -84,10 +82,8 @@ READ = re.compile(r'^\s*[0-9a-f]+:\s+[a-z]')
 NAME, BY_HAND = "MuJoCo's library", 'python -c "from tools.setup import physics; physics.uncontracted()"   (in host/)'
 #: The file in a library's folder that tells what the rule found of it - WAS_BUILT, the `key` it was built by, the
 #: laid file's digest and its count, or COUNTED, the wheel's file's digest and its count -, and the folder a build is
-#: kept in by its key. A file is trusted by its own bytes' count alone: a key's word of it is no count. And the name the
-#: build is copied under beside the wheel's file, before it takes that file's place.
+#: kept in by its key. A file is trusted by its own bytes' count alone: a key's word of it is no count.
 MARK, FOLDER, WAS_BUILT, COUNTED = 'uncontracted', 'uncontracted-%s', 'built', 'counted'
-LAYING = MARK + '.laying'
 
 
 def here():
@@ -337,26 +333,6 @@ def cached():
     return key() if _marked(library)[:1] == [WAS_BUILT] or asked(library)[0] else ''
 
 
-def _named(library):
-    """The name a Mach-O library is loaded by, as the system's own tool reads it of the file - a wheel's plugins ask
-    for MuJoCo's by it, a framework's path, whatever folder holds the file; None on another system."""
-    if sys.platform != 'darwin':
-        return None
-    said = subprocess.run([*NAMED, library], capture_output=True, text=True, check=True).stdout.splitlines()
-    return next((line.strip() for line in said if line.strip() and not line.rstrip().endswith(':')), None)
-
-
-def _laid(built, library):
-    """`built` laid in `library`'s place: a copy beside it - on macOS given the name the wheel's file is loaded by
-    and signed again, its bytes changed by the naming - then that copy under the wheel's file's name, so a program
-    that runs the old file keeps it whole."""
-    laying, name = shutil.copy2(built, os.path.join(os.path.dirname(library), LAYING)), _named(library)
-    if name is not None:
-        for run in ([*RENAMED, name, laying], [*SIGNED, laying]):
-            subprocess.run(run, check=True, capture_output=True)
-    os.replace(laying, library)
-
-
 def uncontracted(say=print):
     """This python's MuJoCo's library replaced by the one built with nothing contracted, where the rule asks it
     (`asked`): built where it is not kept, laid in the wheel's file's place - a new file under its name, so a program
@@ -386,7 +362,7 @@ def uncontracted(say=print):
             os.remove(built)
             raise OSError('%s fused multiply-adds counted in the library built (%s): not laid, built anew next time'
                           % ('uncounted' if count is None else count, built))
-        _laid(built, library)
+        replaced.laid(built, library)
         _marked(library, WAS_BUILT, key(), _digest(library), str(count))
     except FAULTS as fault:
         say('MuJoCo: %s - its build failed: %s' % (why, fault))

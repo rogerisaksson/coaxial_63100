@@ -47,7 +47,7 @@ runs:
         echo "apt=$apt" >> "$GITHUB_OUTPUT"
         if [ -n "$REQUIREMENTS" ]; then
           python="$(python -c 'import sys; print(sys.version.split()[0], sys.executable)' | digest)"
-          deps="$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml" "$EDITABLE/tools/setup/physics.py" "$EDITABLE/tools/setup/studio.py"} ${CONSTRAINTS:+"$CONSTRAINTS"} .github/withheld.txt | digest)"
+          deps="$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml" "$EDITABLE/tools/setup/physics.py" "$EDITABLE/tools/setup/replaced.py" "$EDITABLE/tools/setup/studio.py"} ${CONSTRAINTS:+"$CONSTRAINTS"} .github/withheld.txt | digest)"
           echo "python=$python" >> "$GITHUB_OUTPUT"
           echo "deps=$deps" >> "$GITHUB_OUTPUT"
         fi
