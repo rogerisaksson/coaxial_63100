@@ -145,6 +145,16 @@ def test_a_python_is_fetched_under_the_shells_own_panel(report):
             server.shutdown()
 
 
+def _given_back(run):
+    """Whether the page gave the terminal back after the last it drew: the cursor shown, and the shell's own screen - by
+    the escape that leaves the page's, or, where the pseudoconsole passed on neither that one nor the one that asked for
+    the page's (Windows 10's own), by every row of the window wiped."""
+    wrote = run.said()
+    after = wrote[wrote.rfind(b' MB'):]
+    screen = b'\x1b[?1049l' in after if b'\x1b[?1049h' in wrote else after.count(b'\x1b[K') >= WINDOW[1]
+    return screen and b'\x1b[?25h' in after
+
+
 def _stopped_midway(report, top, port, digest):
     """Half the archive here, then Q."""
     _Served.go.clear()
@@ -160,8 +170,8 @@ def _stopped_midway(report, top, port, digest):
         run.close()
     report.check('half the bytes here: the bar says half, and how many of how many', half is not None
                  and re.search(r'1\.0 OF 2\.\d MB', shown), shown[-300:])
-    report.check('Q midway: left, the terminal given back, no part of it kept', (code, _kept(top)) == (1, [])
-                 and b'\x1b[?25h' in run.wrote and b'\x1b[?1049l' in run.wrote, (code, _kept(top)))
+    told = (code, _kept(top), _given_back(run))
+    report.check('Q midway: left, no part of it kept, the terminal given back', told == (1, [], True), told)
 
 
 def _wrong_bytes(report, top, port):
