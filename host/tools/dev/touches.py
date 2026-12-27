@@ -52,6 +52,7 @@ TOUCHES = (
     ('host/coaxial/draw/orientation.py',       (SIMULATED, MCP,
                                                 RENDER)),
     ('host/coaxial/graphics/engine.py',        (RENDER, *VIEWS)),
+    ('host/coaxial/graphics/crew.py',          (RENDER, *VIEWS)),
     ('host/coaxial/graphics/wireframe.py',     (RENDER, PAINT, GROUND, *VIEWS)),
     ('host/coaxial/graphics/ground.py',        (GROUND, RENDER, *VIEWS)),
     ('host/coaxial/graphics/paint.py',         (PAINT, RENDER, *VIEWS)),

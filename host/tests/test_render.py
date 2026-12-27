@@ -12,6 +12,7 @@ from render_approach_kit import (
     test_nothing_on_the_board, test_scroll, test_the_alphabet,
     test_the_approach_at_its_edges, test_the_gynoid,
 )
+from render_crew_kit import test_a_collect_cut_short_closes_the_crew
 from render_halftone_kit import (
     test_key_light, test_steady, test_the_crew_paints_one_pose_behind,
     test_the_face_is_a_halftone, test_the_face_is_held_while_the_pose_holds,
@@ -359,6 +360,7 @@ def main():
     test_steady(report)
     test_the_face_is_held_while_the_pose_holds(report)
     test_the_crew_paints_one_pose_behind(report)
+    test_a_collect_cut_short_closes_the_crew(report)
     test_scroll(report)
     test_fan_lines(report)
     test_backdrop_cache(report)

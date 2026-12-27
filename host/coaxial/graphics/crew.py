@@ -152,6 +152,7 @@ class Crew:
     def close(self):
         conns, procs = self.conns, self.procs
         self.conns = self.procs = None
+        self.pending = 0                # closed, nothing is in flight: a frame asked says so, not "collect it first"
         if conns is None or procs is None:
             return
         try:
@@ -215,28 +216,34 @@ class Crew:
         if not self.pending:
             raise RigError('nothing is in flight')
         conns = self._live()
-        procs = self.procs or ()
         count = self.pending
         self.pending = 0
-        strips = []
-        for idx, conn in enumerate(conns[:count]):
-            proc = procs[idx] if idx < len(procs) else None
-            while not conn.poll(0.5):
-                if proc is not None and not proc.is_alive():
-                    exitcode = proc.exitcode
-                    self.close()
-                    raise RigError('crew worker %d exited (%s)' % (idx, exitcode))
-            try:
-                strips.append(conn.recv())
-            except (EOFError, OSError) as exc:
-                self.close()
-                raise RigError('crew worker %d closed its pipe' % idx) from exc
+        try:
+            strips = self._strips(conns[:count])
+        except BaseException:           # cut short, a strip may wait in a pipe yet: the next frame would be handed it
+            self.close()
+            raise
         whole = [[] if isinstance(field, list) else bytearray()
                  for field in strips[0]]
         for strip in strips:
             for field, part in zip(whole, strip):
                 field += part
         return tuple(whole)
+
+    def _strips(self, conns):
+        """Each of `conns`' strip of the frame in flight, waited for; a worker gone raises."""
+        procs = self.procs or ()
+        strips = []
+        for idx, conn in enumerate(conns):
+            proc = procs[idx] if idx < len(procs) else None
+            while not conn.poll(0.5):
+                if proc is not None and not proc.is_alive():
+                    raise RigError('crew worker %d exited (%s)' % (idx, proc.exitcode))
+            try:
+                strips.append(conn.recv())
+            except (EOFError, OSError) as exc:
+                raise RigError('crew worker %d closed its pipe' % idx) from exc
+        return strips
 
     def raster(self, solid, m, cam, beam=None, sun_min=0.0):
         """(depth, top, sun, coverage, reached) at cell resolution for the

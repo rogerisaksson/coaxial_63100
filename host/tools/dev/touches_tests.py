@@ -39,6 +39,7 @@ TESTS = (
     ('host/tests/thermal_losses_kit.py',       (THERMAL_CORE,)),
     ('host/tests/render_outline_kit.py',       (RENDER,)),
     ('host/tests/render_stereo_kit.py',        (RENDER,)),
+    ('host/tests/render_crew_kit.py',          (RENDER,)),
     ('host/tests/render_halftone_kit.py',      (RENDER,)),
     ('host/tests/render_approach_kit.py',      (RENDER,)),
     ('host/tests/simulated_ascii_kit.py',      (SIMULATED,)),
