@@ -15,8 +15,8 @@ import numpy as np
 from tools.cores import raster
 
 #: Each entry's arguments: n a count, i an array of numbers, a one of doubles, d a double; those of COUNTED answer a count.
-ENTRIES = {'quats': 'naa', 'held': 'niaaaa', 'framed': 'naaaadaa', 'drawn_back': 'niiaaaaaa', 'round': 'niiiaaa', 'torn': 'naa',
-           'woven': 'niiaaa', 'faced': 'niaa', 'strained': 'niaaa', 'folded': 'nnaaaaaa', 'drawn': 'niaaaaaaa', 'under': 'niiadaaa'}
+ENTRIES = {'quats': 'naa', 'held': 'niaaaa', 'framed': 'naaaadaa', 'drawn_back': 'niiaaaaaa', 'carried': 'niiaaaaadaaaa',
+           'round': 'niiiaaa', 'torn': 'naa', 'woven': 'niiaaa', 'faced': 'niaa', 'strained': 'niaaa', 'folded': 'nnaaaaaa', 'drawn': 'niaaaaaaaa', 'under': 'niiadaaa'}
 COUNTED = ('round', 'torn')
 #: A square under this is no way at all: scaled as it comes, not divided by nothing.
 BARE = 1e-24
@@ -96,6 +96,22 @@ def drawn_back(kept, frame, at, force):
     force[corner] = (pull * (height - np.einsum('nk,nk->n', at[corner] - places[limb], up)))[:, None] * up
 
 
+def carried(kept, move, at, went, speed, force):
+    """The cloth round a limb goes with it. `kept` (corners, their limbs, the air's drag on each, N a m/s), `move` (the segments'
+    frame, their next, the seconds between), `at` the corners. Each corner's `speed` is changed by what its limb's has changed by there
+    since the frame before (`went`, told anew), and the drag is told against its limb, not the world: that much to its `force`."""
+    (corner, limb, air), (start, end, seconds), lib = kept, move, library()
+    if lib is not None:
+        lib.rs_cloth_carried(len(corner), corner, limb, air, *start, *end, seconds, at, went, speed, force)
+        return
+    (places, quats), (to, turned) = start, end
+    own = np.einsum('nkj,nk->nj', _turns(quats)[limb], at[corner] - places[limb])
+    goes = (np.einsum('njk,nk->nj', _turns(turned)[limb], own) + to[limb] - at[corner]) / seconds
+    speed[corner] += goes - went
+    force[corner] += air[:, None] * goes
+    went[:] = goes
+
+
 def rounds(rows, frame, at):
     """How many of a garment's `rows` (where each begins in the next and the last ends, their corners, the limb of each) go
     round their limb's bone, the segments' `frame` (places, quaternions): the sides that cross to its left, those that come
@@ -172,13 +188,14 @@ def folded(folds, strain, press, facing, at):
 
 def drawn(shares, fuller, skin, place, pos, norm):
     """The corners drawn, `pos` about `place`, and the way each faces, `norm`: `shares` (which four corners of the `skin` are about
-    each, how much of each), the `skin` (its corners, the way they face), `fuller` how far out along it each is drawn, m."""
-    (which, share), (at, facing), lib = shares, skin, library()
+    each, how much of each), the `skin` (its corners, the way they face, the way out of the cloth there), `fuller` how far out along
+    that each is drawn, m."""
+    (which, share), (at, facing, out), lib = shares, skin, library()
     if lib is not None:
-        lib.rs_cloth_drawn(len(which), which, share, fuller, at, facing, place, pos, norm)
+        lib.rs_cloth_drawn(len(which), which, share, fuller, at, facing, out, place, pos, norm)
         return
     norm[:] = _one(np.einsum('nk,nkx->nx', share, facing[which]))
-    pos[:] = np.einsum('nk,nkx->nx', share, at[which]) + fuller[:, None] * norm + place
+    pos[:] = np.einsum('nk,nkx->nx', share, at[which]) + fuller[:, None] * _one(np.einsum('nk,nkx->nx', share, out[which])) + place
 
 
 def under(held_by, gap, reach, over, way, pos):

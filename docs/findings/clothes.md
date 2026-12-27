@@ -90,6 +90,9 @@ soft changed nothing; and thin corners alone let the cloth hang, not fold.
   is told by its strain, and drawn as folds across the press that give a third
   of the lost length back. Where they run is the cloth's own, so they come and
   go with the press and do not wander.
+- Cloth is drawn 3 mm out of its skin. Each panel along its own way, a seam
+  where two meet sharply stood up to 6 mm open and the mechanism showed through
+  it. All that meet at a seam go out one way now, and none stands open.
 - Stitches, pockets and cuffs are told in metres on the flat panel and drawn as
   shares of its skin, so they go with it into its folds.
 - The jeans' lowest row was taken for the one under the knee, so all of a shank
@@ -115,6 +118,29 @@ A joint's drum turns in its place, so it may hold the cloth of both its limbs: a
 knee's holds the thigh's rows too, a shoulder's bears the tee. The rest of an
 arm gives way to the tee's body, which an arm raised pressed against the chest
 from the other side: its threads there stood 16 % long, and stand 9.
+
+## Cloth goes with its limb
+
+The world is told where a shell stands and never how fast it goes. A contact
+brakes the corner that meets it against a wall it takes for still, so the cloth
+a limb pushes hangs 16 mm behind it a m/s. The air's drag was told against the
+pelvis, and a shin swung at 3 m/s was dragged back by three times its trouser's
+weight. A walk, a brake and a stop, from four starts:
+
+| Round a limb, the cloth | Longest thread | Rows round their limb |
+| --- | --- | --- |
+| dragged against the pelvis | 9 to 14 % | 0.85 of them at the least |
+| dragged against its limb | 6 to 10 % | 0.88 |
+| the same, and handed what the limb gains of speed | 5 to 6 % | 0.96 |
+
+- A leg kicked 60 degrees in a quarter of a second hung its trouser 142 to 158
+  mm behind the shin and came out of it. Now it hangs 44 to 52 mm behind.
+- Shells laid two steps further ahead were expected to take the 16 mm away, and
+  drew the threads 28 % long instead: they start and stop as hard as before.
+- Sat down it changes nothing, and a lie is as near its limit as it was.
+- A recording at 100 Hz read at its nearest row, 60 times a second, gives a limb
+  10 ms of its way in one frame and 20 in the next. The jeans were hung anew in
+  five runs of five. Read between its rows they were in none of twelve.
 
 ## Where a shell ends
 

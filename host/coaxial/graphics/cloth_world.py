@@ -1,7 +1,7 @@
 """A garment hung in a MuJoCo world of its own: its threads and its slants held to their length.
 
     garment = cloth_world.Garment(cut, shells, placed)      # a `cloth_cut.Cut`, `cloth_shells.shells`, its cut's frames
-    garment.stepped(start, end, shares)                     # its robot moved from `start` to `end`: a step a share of the way
+    garment.stepped(start, end, seconds, shares)            # its robot moved from `start` to `end`: a step a share of the way
     garment.corners()                                       # (n, 3), about the robot's pelvis
 
 One way only: the robot's mechanism moves the cloth, the cloth nothing of the robot's - its own world, stepped where the
@@ -44,7 +44,9 @@ RADIUS_OF, RADIUS_M, NEAR_M, NEAREST = {'tee': 0.28, 'jeans': 0.24}, (0.002, 0.0
 MASS, UNDER_M = {'tee': 0.18, 'jeans': 0.35}, 0.012
 #: A corner weighs no less than this share of its garment's mean.
 LEAST = 0.6
-#: The bend's spring between the corners either side of one, N/m, and its damping, s; the air's drag, 1/s.
+#: The bend's spring between the corners either side of one, N/m, and its damping, s; the air's drag, 1/s. The air in a trouser leg
+#: goes with the leg, so round a limb it is told against that, and the cloth is handed what the limb gains or loses of its speed, as
+#: the garment is what the pelvis does: dragged against the pelvis and left to its shells to throw, a trouser leg hung 16 mm a m/s behind.
 BEND_N_M, BEND_S, DRAG = 0.4, 0.01, 8.0
 #: The segments each garment meets, and those the jeans lie between a tee and.
 MEETS = {'tee': ('torso', 'pelvis', 'neck', 'left_upper_arm', 'right_upper_arm', 'left_forearm', 'right_forearm',
@@ -231,8 +233,10 @@ class Garment:
         starts, about = np.cumsum([0] + [len(row) for row in rows]), [self.segments.index(seg) for _row, seg in cut.hoops]
         self._rows = tuple(np.asarray(each, np.int32) for each in (starts, np.concatenate(rows), about))
         kept = np.flatnonzero(limb[self.free] >= 0)                       # which of the free corners go round a limb
-        self._kept = (kept.astype(np.int32), limb[self.free][kept].astype(np.int32), SHAPE ** 2 * self.model.dof_M0[::3][kept])
-        self._height: Any = None
+        about, mass = limb[self.free][kept].astype(np.int32), self.model.dof_M0[::3][kept]
+        self._kept, self._air = (kept.astype(np.int32), about, SHAPE ** 2 * mass), DRAG * mass
+        self._height: Any = None                                          # where on its limb each hangs at rest
+        self._went = np.zeros((len(kept), 3))                             # how fast its limb went there the frame before
         self.laid(*self.frames(placed))
         mujoco.mj_forward(self.model, self.data)
 
@@ -266,10 +270,13 @@ class Garment:
         turns, spots = (np.asarray([placed[seg][k] for seg in self.segments], float) for k in (0, 1))
         self._height = ((corners[self.free[kept]] - spots[limb]) * turns[limb, :, 1]).sum(axis=1)
 
-    def stepped(self, start, end, shares):
-        """The robot's segments moved from the frames `start` to `end` (`frames`), a step of the world at each of `shares`."""
+    def stepped(self, start, end, seconds, shares):
+        """The robot's segments moved from the frames `start` to `end` (`frames`) in `seconds`, a step of the world at each of
+        `shares`."""
         if self._height is not None:
-            raster_cloth.drawn_back((*self._kept, self._height), end, self._hanging(), self.data.qfrc_applied)
+            at, force = self._hanging(), self.data.qfrc_applied.reshape(-1, 3)
+            raster_cloth.drawn_back((*self._kept, self._height), end, at, force)
+            raster_cloth.carried((*self._kept[:2], self._air), (start, end, seconds), at, self._went, self.data.qvel.reshape(-1, 3), force)
         for share in shares:
             raster_cloth.framed(start, end, share, self.data.mocap_pos, self.data.mocap_quat)
             self._mj.mj_step(self.model, self.data)
@@ -295,6 +302,7 @@ class Garment:
         (places, turns), pelvis, at = frame, self.segments.index('pelvis'), corners.copy()
         raster_cloth.held(self._all, corners, places[pelvis], turns[pelvis], at)
         self.data.qpos.reshape(-1, 3)[:] = at[self.free] - self.home
+        self._went[:] = 0.0
 
     def round_all(self):
         """How many of the garment's rows go round their segment's bone, a share of them."""

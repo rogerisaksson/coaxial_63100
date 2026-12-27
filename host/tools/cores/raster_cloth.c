@@ -15,6 +15,10 @@ void rs_cloth_framed(int n, const double *restrict at, const double *restrict wa
 void rs_cloth_drawn_back(int n, const int32_t *restrict corner, const int32_t *restrict limb, const double *restrict pull,
                          const double *restrict height, const double *restrict places, const double *restrict quats,
                          const double *restrict at, double *restrict force);
+void rs_cloth_carried(int n, const int32_t *restrict corner, const int32_t *restrict limb, const double *restrict air,
+                      const double *restrict places, const double *restrict quats, const double *restrict to,
+                      const double *restrict turned, double seconds, const double *restrict at, double *restrict went,
+                      double *restrict speed, double *restrict force);
 int  rs_cloth_round(int n, const int32_t *restrict starts, const int32_t *restrict corner, const int32_t *restrict limb,
                     const double *restrict places, const double *restrict quats, const double *restrict at);
 int  rs_cloth_torn(int n, const double *restrict length, const double *restrict most);
@@ -27,8 +31,8 @@ void rs_cloth_folded(int n, int nway, const double *restrict ways, const double 
                      const double *restrict strain, const double *restrict press, const double *restrict faced,
                      double *restrict at);
 void rs_cloth_drawn(int n, const int32_t *restrict which, const double *restrict share, const double *restrict fuller,
-                    const double *restrict at, const double *restrict faced, const double *restrict place,
-                    double *restrict pos, double *restrict norm);
+                    const double *restrict at, const double *restrict faced, const double *restrict out,
+                    const double *restrict place, double *restrict pos, double *restrict norm);
 void rs_cloth_under(int n, const int32_t *restrict corner, const int32_t *restrict beneath, const double *restrict gap,
                     double reach, const double *restrict over, const double *restrict way, double *restrict pos);
 
@@ -155,6 +159,40 @@ void rs_cloth_drawn_back(int n, const int32_t *restrict corner, const int32_t *r
     f[0] = by * r[1];
     f[1] = by * r[4];
     f[2] = by * r[7];
+  }
+}
+
+/** The cloth round a limb goes with it. The limb goes from its frame (`places`, `quats`) to its next (`to`, `turned`) in `seconds`:
+ * each corner's `speed` is changed by what the limb's own has changed by there since the frame before (`went`, told anew), and the
+ * air drags on the corner, `air` N a m/s, as fast as it goes about its limb and not about the world: that much to its `force`. */
+void rs_cloth_carried(int n, const int32_t *restrict corner, const int32_t *restrict limb, const double *restrict air,
+                      const double *restrict places, const double *restrict quats, const double *restrict to,
+                      const double *restrict turned, double seconds, const double *restrict at, double *restrict went,
+                      double *restrict speed, double *restrict force)
+{
+  for (int i = 0; i < n; i++)
+  {
+    const size_t  p = (size_t)limb[i] * 3u;
+    const size_t  q = (size_t)limb[i] * 4u;
+    const size_t  c = (size_t)corner[i] * 3u;
+    const double *a = &at[c];
+    double        r[9];
+    double        s[9];
+    rs_cloth_turn(&quats[q], r);
+    rs_cloth_turn(&turned[q], s);
+    const double off[3] = {a[0] - places[p], a[1] - places[p + 1u], a[2] - places[p + 2u]};
+    const double own[3] = {((r[0] * off[0]) + (r[3] * off[1])) + (r[6] * off[2]),
+                           ((r[1] * off[0]) + (r[4] * off[1])) + (r[7] * off[2]),
+                           ((r[2] * off[0]) + (r[5] * off[1])) + (r[8] * off[2])};
+    for (size_t k = 0u; k < 3u; k++)
+    {
+      const double on = (((s[3u * k] * own[0]) + (s[(3u * k) + 1u] * own[1])) + (s[(3u * k) + 2u] * own[2])) + to[p + k];
+      const double goes = (on - a[k]) / seconds;
+      double      *was = &went[((size_t)i * 3u) + k];
+      speed[c + k] += goes - *was;
+      force[c + k] += air[i] * goes;
+      *was = goes;
+    }
   }
 }
 
@@ -309,33 +347,34 @@ void rs_cloth_folded(int n, int nway, const double *restrict ways, const double 
   }
 }
 
-/** The `n` corners drawn, about `place`: each a `share` of the four corners of its skin about it (`which`), `fuller` out along the
- * way it faces there, `norm`. */
+/** The `n` corners drawn, about `place`: each a `share` of the four corners of its skin about it (`which`), `fuller` along the way
+ * `out` of the cloth there, and the way it faces, `norm`: at a seam its own skin's, where the way out is all of theirs that meet. */
 void rs_cloth_drawn(int n, const int32_t *restrict which, const double *restrict share, const double *restrict fuller,
-                    const double *restrict at, const double *restrict faced, const double *restrict place,
-                    double *restrict pos, double *restrict norm)
+                    const double *restrict at, const double *restrict faced, const double *restrict out,
+                    const double *restrict place, double *restrict pos, double *restrict norm)
 {
   for (int i = 0; i < n; i++)
   {
     const int32_t *own = &which[(size_t)i * 4u];
     const double  *w = &share[(size_t)i * 4u];
     double         sum[3] = {place[0], place[1], place[2]};
+    double         face[3] = {0.0, 0.0, 0.0};
     double         way[3] = {0.0, 0.0, 0.0};
     for (size_t k = 0u; k < 4u; k++)
     {
-      const double *a = &at[(size_t)own[k] * 3u];
-      const double *f = &faced[(size_t)own[k] * 3u];
-      sum[0] += w[k] * a[0];
-      sum[1] += w[k] * a[1];
-      sum[2] += w[k] * a[2];
-      way[0] += w[k] * f[0];
-      way[1] += w[k] * f[1];
-      way[2] += w[k] * f[2];
+      const size_t c = (size_t)own[k] * 3u;
+      for (size_t j = 0u; j < 3u; j++)
+      {
+        sum[j] += w[k] * at[c + j];
+        face[j] += w[k] * faced[c + j];
+        way[j] += w[k] * out[c + j];
+      }
     }
+    rs_cloth_one(face);
     rs_cloth_one(way);
     for (size_t j = 0u; j < 3u; j++)
     {
-      norm[((size_t)i * 3u) + j] = way[j];
+      norm[((size_t)i * 3u) + j] = face[j];
       pos[((size_t)i * 3u) + j] = sum[j] + (fuller[i] * way[j]);
     }
   }

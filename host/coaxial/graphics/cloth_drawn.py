@@ -156,6 +156,13 @@ class Drawn:
         across *= np.sign(((inner - edge) * across).sum(axis=1))[:, None]
         return (edge + inset * across)[(along > cells[0] - 1e-6) & (along < cells[1] + 1e-6)]
 
+    def _row(self, k, up):
+        """The line across the panel `k`, side to side, `up` m over its foot as its cloth runs: the panel beside it has its own end
+        there."""
+        np = numpy()
+        x, y = self.skins.panels[k].flat.transpose(2, 1, 0)
+        return np.stack([[np.interp(foot + up, own, across) for own, across, foot in zip(y, x, y[:, 0])], y[:, 0] + up], 1)
+
     def _tee(self, k, panel):
         """What is sewn on a tee's panel `k`: its hem's two lines, its seams, a rib about the neck."""
         np = numpy()
@@ -217,10 +224,10 @@ class Drawn:
     def _cuff(self, k, seam):
         """A leg's cuff, its lowest cloth turned up: denim's wrong side, its own hem on top, the outside's seam open on it."""
         np = numpy()
-        rows = np.stack([self._rim(k, 'foot', inset) for inset in np.linspace(0.0, TURNED_M, 5)])
+        rows = np.stack([self._row(k, up) for up in np.linspace(0.0, TURNED_M, 5)])
         tones = -2.0 * UNEVEN['jeans'] * np.random.default_rng(k).random(rows.shape[0] * rows.shape[1])
         self._sewn_patch(k, rows, _shaded(WRONG, 0.0), CUFF_M, tones)
-        self._sewn_line(k, self._rim(k, 'foot', TURNED_M - 0.5 * CHAIN_M), CHAIN_M, _shaded(DENIM, *CHAINED), ON_CUFF_M)
+        self._sewn_line(k, self._row(k, TURNED_M - 0.5 * CHAIN_M), CHAIN_M, _shaded(DENIM, *CHAINED), ON_CUFF_M)
         self._sewn_line(k, self._rim(k, 'last', FELLED_M[1], (0.0, TURNED_M / PITCH_M)), SEAM_M, seam, ON_CUFF_M)
 
     def laid(self, corners):

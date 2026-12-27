@@ -21,6 +21,9 @@ PRESSED, DRAWN_OUT = 0.07, 0.07
 SWAY_M, BLADES_M, SMALL_M, SEAT_M = 0.010, 0.36, 0.18, 0.02
 #: The robot's pace as it goes, m/s, and the time it takes it up in, s: thrown at it at once, a hem stood 35 % long.
 WALKED_M_S, TAKEN_UP_S = 0.7, 0.5
+#: A kick: a hip turned so far, deg, in so long, s, from a stand. How far behind its shin the trouser leg may hang through it, m, and
+#: the share of the jeans' rows still round their limbs: dragged against the pelvis it hung 142 to 158 mm behind, 0.7 of them.
+KICKED_DEG, KICKED_S, BEHIND_M, KICKED_ROUND = 60.0, 0.25, 0.08, 0.85
 #: How fast the clothes run, times real time, the two garments side by side. The sheet they are timed beside - 20 by 20 corners,
 #: its edges held, touching nothing -, how fast that runs on one idle core of a Ryzen 1950X, and how many steps are timed, how often.
 PACE, REFERENCE_PACE, STEPS, ROUNDS = 3.0, 6.1, 12, 14
@@ -121,7 +124,7 @@ def test_the_clothes_are_sewn_whole_and_hang_loose(report):
 
 
 def test_the_clothes_are_drawn_as_they_are_sewn(report):
-    """Two panels' skins run the one curve along their seam, in a pose that strains them, so no seam stands open; flat cloth pressed
+    """Two panels are drawn to the one line along their seam, in a pose that strains them, so no seam stands open; flat cloth pressed
     together lies in folds that give some of its length back and no more; and of a shin no more is drawn than a hem bares."""
     import numpy as np
     from coaxial.graphics import cloth_cut, cloth_skin, cloth_worn
@@ -130,7 +133,7 @@ def test_the_clothes_are_drawn_as_they_are_sewn(report):
     worn, places = cloth_worn.Worn(body), collections.defaultdict(list)
     worn.hung(dict(shown.tried())['raise'], None)
     for garment, drawn in zip(worn.garments, body.sewn.drawn):
-        at, _facing = drawn.skins.laid(garment.corners())
+        at, _facing = drawn.laid(garment.corners())                      # its cloth's corners are its skins', in their order
         for panel, skin in zip(garment.cut.panels, drawn.skins.panels):
             own = at[skin.first:skin.first + skin.flat.shape[0] * skin.flat.shape[1]].reshape(*skin.flat.shape[:2], 3)
             for corners, line in ((panel.numbers[0], own[0]), (panel.numbers[-1], own[-1]),
@@ -150,7 +153,7 @@ def test_the_clothes_are_drawn_as_they_are_sewn(report):
     skins = cloth_skin.Skins(cut)
     lengths = []
     for share in (0.0, 1.0 / 12.0):
-        at, _facing = skins.laid(cut.corners - share * np.outer(cut.corners @ way, way))
+        at, _facing, _out = skins.laid(cut.corners - share * np.outer(cut.corners @ way, way))
         slant = at.reshape(*skins.panels[0].flat.shape[:2], 3)[np.arange(8, 33), np.arange(8, 33)]
         lengths.append(float(np.linalg.norm(np.diff(slant, axis=0), axis=1).sum()))
     back = (lengths[1] / lengths[0] - (1.0 - 1.0 / 12.0)) * 12.0
@@ -213,7 +216,7 @@ def test_the_clothes_run_faster_than_three_times_real_time(report):
     ends, _spot = worn.about(body.frames_at(stride, _root()))
     steps = {'sheet': lambda: mujoco.mj_step(model, data, STEPS)}
     for garment, end in zip(worn.garments, ends):
-        steps[garment.cut.name] = lambda garment=garment, end=end: garment.stepped(end, end, (1.0,) * STEPS)
+        steps[garment.cut.name] = lambda garment=garment, end=end: garment.stepped(end, end, STEPS * cloth_world.STEP_S, (1.0,) * STEPS)
     for _round in range(ROUNDS):
         for name, step in steps.items():
             begun = time.perf_counter()
@@ -249,6 +252,30 @@ def test_the_clothes_wait_for_the_robots_time(report):
     report.check('a still drawn again is not hung again', np.array_equal(first[0], again[0]) and not hung)
 
 
+def test_a_trouser_leg_goes_with_the_leg_that_kicks(report):
+    """A leg kicked ahead keeps its trouser about it (`raster_cloth.carried`): the cloth round a limb has the limb's own speed, and its
+    air goes with it."""
+    import numpy as np
+    from coaxial.graphics import cloth_worn
+    from tools.cores import raster_cloth
+    body, root = _body(), _root()
+    worn, behind, least = cloth_worn.Worn(body), [], 1.0
+    jeans = worn.garments[1]
+    shin = jeans.segments.index('left_shank')
+    rows = [row for row, seg in jeans.cut.hoops if seg == 'left_shank']
+    for k in range(int(0.7 * HZ)):
+        share = min(1.0, max(0.0, (k / HZ - 0.2) / KICKED_S))
+        angles = {'left_hip': -KICKED_DEG * share * share * (3.0 - 2.0 * share)}
+        worn.moved(angles, root, body.frames_at(angles, root), k / HZ, (0.0, 0.0))
+        at, ahead = jeans.corners(), raster_cloth._turns(jeans.data.mocap_quat)[shin][:, 2]
+        behind.append(np.mean([((at[row] - jeans.data.mocap_pos[shin]) @ ahead).mean() for row in rows]))
+        least = min(least, jeans.round_all())
+    furthest = behind[0] - min(behind)
+    report.check('a leg kicked %.0f deg in %.2f s keeps its trouser about it' % (KICKED_DEG, KICKED_S),
+                 furthest < BEHIND_M and least > KICKED_ROUND, '%.0f mm behind its shin at the furthest, %.2f of its rows round their limbs'
+                 % (1e3 * furthest, least))
+
+
 def test_the_clothes_c_and_its_numpy_twin_are_one(report):
     """A host with no C compiler draws the same clothes: each entry of `raster_cloth` answers as its numpy twin on the same limbs and
     corners, to 1e-12."""
@@ -267,10 +294,11 @@ def test_the_clothes_c_and_its_numpy_twin_are_one(report):
         ('quaternions', (), turns), ('held', (4,), corner, at, places[0], quats[0], at),
         ('framed', (3, 4), (places, quats), (places[::-1].copy(), quats[::-1].copy()), 0.3, places, quats),
         ('drawn_back', (3,), (corner, limb, share, share), (places, quats), at, at),
+        ('carried', (3, 4, 5), (corner, limb, share), ((places, quats), (places[::-1].copy(), quats[::-1].copy()), 0.02), at, at, at, at),
         ('rounds', (), (starts, corner, limb[:30].copy()), (places, quats), at), ('torn', (), share, share[::-1].copy()),
         ('woven', (), (*of, rng.random(1200)), at), ('faced', (), four, at), ('strained', (), four, rng.normal(size=(300, 4)), at),
         ('folded', (4,), (rng.random((4, 3)), rng.normal(size=(300, 4))), 0.4 * rng.random((300, 3)), np.array((0.03, 0.1)), at[::-1].copy(), at),
-        ('drawn', (4, 5), (four, rng.random((300, 4))), share, (at, at[::-1].copy()), places[0], at, at),
+        ('drawn', (4, 5), (four, rng.random((300, 4))), share, (at, at[::-1].copy(), rng.normal(size=(300, 3))), places[0], at, at),
         ('under', (5,), (corner, corner[::-1].copy()), 0.1 * share, 2.0, at, at / np.linalg.norm(at, axis=1)[:, None], at)]
     for name, inside, *given in calls:
         got = []
@@ -322,7 +350,7 @@ def test_a_worn_cloths_tone_is_one_in_every_raster(report):
 ROSTER = [
     test_the_clothes_c_and_its_numpy_twin_are_one, test_a_worn_cloths_tone_is_one_in_every_raster,
     test_the_clothes_are_sewn_whole_and_hang_loose, test_the_clothes_are_drawn_as_they_are_sewn,
-    test_the_clothes_wait_for_the_robots_time,
+    test_the_clothes_wait_for_the_robots_time, test_a_trouser_leg_goes_with_the_leg_that_kicks,
     test_the_clothes_stay_on_through_the_robots_moves, test_the_clothes_run_faster_than_three_times_real_time,
 ]
 

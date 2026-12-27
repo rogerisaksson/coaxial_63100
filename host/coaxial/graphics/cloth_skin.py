@@ -1,12 +1,13 @@
 """A garment's skins: a panel's each, a crease where two are sewn together, laid in folds.
 
     skins = cloth_skin.Skins(cut)                       # a `cloth_cut.Cut`
-    at, facing = skins.laid(corners)                    # the skins' corners of the sheet's (n, 3), and the way each faces
+    at, facing, out = skins.laid(corners)               # the skins' corners of the sheet's (n, 3), the way each faces, the way out
     which, share, up = skins.on_flat(k, places)          # places on the flat panel `k` told by four of them each
 
 MuJoCo steps a corner each 50 mm, and one skin over the whole sheet drew a trouser's leg as a pipe. So a panel has its own, and
 where two meet the cloth turns as sharply as they do. A skin runs through the sheet's corners (`_curve`); along a seam both
-panels' run the one curve, broken where a third panel comes in or the seam ends (`_breaks`), so none stands open.
+panels' run the one curve, broken where a third panel comes in or the seam ends (`_breaks`). Cloth is drawn a few mm out of its skin,
+and along a seam all that meet there go out one way (`_meeting`): each along its own, a seam stood open as wide as it was sharp.
 
 Cloth of 50 mm shows no fold narrower than 100. What a cell is pressed together along a way is there all the same: woven cloth
 does not shrink, so it lies in folds across that way, as deep as the length that is over asks for (`raster_cloth.folded`).
@@ -76,6 +77,29 @@ def _breaks(line, owners):
     """Where along the `line` of corners its cloth is sewn to another panel than before: `owners` {(corner, corner): the panels}."""
     sewn = [owners[min(ends), max(ends)] for ends in zip(line.tolist(), line[1:].tolist())]
     return [k for k in range(1, len(sewn)) if sewn[k] != sewn[k - 1]]
+
+
+def _meeting(cut, panels):
+    """The sparse rows (`_rows`) that give each corner of the skins `panels` the mean of all that lie where it does: those of the
+    panels sewn there."""
+    np = numpy()
+    there = collections.defaultdict(set)
+    for panel, skin in zip(cut.panels, panels):
+        own = skin.first + np.arange(skin.flat.shape[0] * skin.flat.shape[1]).reshape(skin.flat.shape[:2])
+        for line, along in zip(_rims(panel.numbers), _rims(own)):
+            for k, (a, b) in enumerate(zip(line.tolist(), line[1:].tolist())):
+                cell = along[k * EACH:(k + 1) * EACH + 1].tolist()
+                there[a].add(cell[0])
+                there[b].add(cell[-1])
+                for part, corner in enumerate(cell[1:-1] if a < b else cell[-2:0:-1]):
+                    there[min(a, b), max(a, b), part].add(corner)
+    count = panels[-1].first + panels[-1].flat.shape[0] * panels[-1].flat.shape[1]
+    meet = [[corner] for corner in range(count)]
+    for corners in there.values():
+        for corner in corners:
+            meet[corner] = sorted(corners)
+    many = np.array([len(corners) for corners in meet])
+    return np.cumsum([0, *many]).astype(np.int32), np.concatenate(meet).astype(np.int32), np.repeat(1.0 / many, many)
 
 
 def _shares(panel, up, across, owners):
@@ -172,7 +196,7 @@ class Skins:
             inside.append(self._inside(flat.reshape(-1, 2), rims))
             self.panels.append(Skin(first, flat, up, across))
             first += len(shares)
-        self.weave, self.between = _joined(weave), _joined(between)
+        self.weave, self.between, self.meeting = _joined(weave), _joined(between), _meeting(cut, self.panels)
         self.beside = np.concatenate(beside).astype(np.int32)
         self.cells, self.flats = (np.concatenate(each) for each in zip(*cells))
         self.press = np.array(PRESS[cut.name])
@@ -214,8 +238,10 @@ class Skins:
                 np.stack([(1.0 - t) * (1.0 - s), (1.0 - t) * s, t * (1.0 - s), t * s], 1), row / EACH)
 
     def laid(self, corners):
-        """(places (n, 3), facings (n, 3)) of the skins' corners, the sheet's at `corners`."""
+        """(places, facings, ways out), (n, 3) each, of the skins' corners, the sheet's at `corners`: the way out is all of theirs that
+        lie there."""
         at = raster_cloth.woven(self.weave, corners)
         strain = raster_cloth.woven(self.between, raster_cloth.strained(self.cells, self.flats, corners))
         raster_cloth.folded(self.folds, strain, self.press, raster_cloth.faced(self.beside, at), at)
-        return at, raster_cloth.faced(self.beside, at)
+        facing = raster_cloth.faced(self.beside, at)
+        return at, facing, raster_cloth.woven(self.meeting, facing)
