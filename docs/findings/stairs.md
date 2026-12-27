@@ -150,3 +150,25 @@ the first riser, four looks level and four by the gaze's lower row:
 - The floor the eyes lay reaches the footholds (`modal.MAP_*`) where no scene
   told one. Not yet a climb: the cocoon holds the robot short of every thing
   over its ankle, a tread too, and the told flight itself falls (above).
+
+## What the climb waits on
+
+With the eyes on the robot now comes to the loft stair, sees it, steps onto
+its first tread and falls 2.8 s after it was asked ahead; the told flight
+falls alike. Measured on the told flight, the law as it stands:
+
+- No pace climbs: 0.15, 0.25 and 0.35 m/s asked, 0 of 3 each (0.50, 0.69 and
+  0.90 before). Asked 0.15 m/s the robot went 1.0 m in the 3.8 s it walked,
+  0.57 m by its asking: its pace runs from it on the flight.
+- The rhythm's rate follows neither the asking nor the flight: 6.03 rad/s as
+  the walk begins (a step 0.52 s), 7.2 from 3 s on (0.43 s), the same to the
+  digit at 0.25 and at 1.17 m/s.
+- At 0.25 m/s a swing on the floor is 0.38 to 0.46 s in the air and lifts the
+  foot 4 cm. The first swing onto a tread is 0.73 s in the air, 0.145 m up at
+  its most of the 0.19 asked, and lands 0.10 m up; in that second the body
+  goes 0.39 m, asked 0.25.
+
+A swing onto a 0.15 m tread wants 0.7 s and more where the rhythm gives a
+step 0.43 to 0.52 s, and the body does not wait for it. What sets the lift's
+pace - the drives' bounds, the bus's slew and jerk, the clearance's own gains
+- is not told apart yet.
