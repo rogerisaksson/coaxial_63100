@@ -268,6 +268,8 @@ class Ahead:
         return self._shown
 
     def close(self, wait=1.0):
+        """The worker asked to end and given `wait` s for it, then ended; the drawing holds none after. A worker still
+        ending KILLED_S after it was told to stayed held before, and the drawing closed said its worker ran."""
         proc = self._process
         if proc is None:
             return
@@ -285,9 +287,10 @@ class Ahead:
                     pass
                 proc.join(timeout=min(JOIN_S, max(0.0, until - time.monotonic())))
         finally:
-            if proc.is_alive():
-                proc.terminate()
-                proc.join(timeout=min(KILLED_S, wait))
+            for end in (proc.terminate, proc.kill):       # a worker a loaded machine is slow to end is ended for certain
+                if proc.is_alive():
+                    end()
+                    proc.join(timeout=min(KILLED_S, wait))
             for each in (self._asks, self._drawn):
                 try:
                     each.close()
@@ -298,7 +301,8 @@ class Ahead:
                     proc.close()
                 except ValueError:
                     pass
-                self._process = None
+            # closed, the drawing holds no worker and says none runs: one not yet gone has been told to go, twice
+            self._process = None
 
 
 #: Drawings started before the page that draws with them, by (module, function).

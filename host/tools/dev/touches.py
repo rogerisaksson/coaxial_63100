@@ -61,7 +61,7 @@ TOUCHES = (
     ('host/coaxial/draw/easel.py',             (RENDER, NATIVE, *VIEWS)),
     ('host/terminal/views/show_orientation.py', (RENDER, NATIVE, *VIEWS)),
     ('host/terminal/views/drawn.py',          (RENDER, NATIVE, *VIEWS)),
-    ('host/terminal/ui/ahead.py',              (NATIVE, *VIEWS)),
+    ('host/terminal/ui/ahead.py',              (NATIVE, *VIEWS, PAINT, WALKED)),
     ('host/coaxial/draw/ascii3d.py',           (SIMULATED,)),
     ('host/coaxial/draw/desk.py',              (SIMULATED,)),
     ('host/coaxial/draw/dial',                 (SIMULATED,)),
