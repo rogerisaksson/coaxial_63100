@@ -104,8 +104,8 @@ What a node is stands in one value, its state (`enter`, `BOOT_VERSION` 3), and
 every op may come in every state: `verify` that says no takes a sealed node
 back to erased, one that says yes takes nothing back; a `record` told after the
 seal is owed one more; a `go` stands only while the node stays sealed, its 20 ms
-included. `tests/boot_states_kit.py` tells every op in every state a node comes
-to: 2 048 states, 24 588 ops.
+included. `tests/walked_boot_kit.py` tells every op in every state a node comes
+to, 2 570 states and 30 840 ops, and tells the stand-in's bootloader the same.
 
 The bootloader works inside the receive path, so the master waits
 (`coaxial.devices.boot`: ERASE_S, CHUNK_S, VERIFY_S, SEAL_S, PERSIST_S).

@@ -70,7 +70,7 @@ void ctrl_loop_step(ctrl_loop_t *l, drive_t *d, float angle_deg)
 void ctrl_loop_state(const ctrl_loop_t *l, ctrl_loop_state_t *out)
 {
   out->running = l->running;
-  out->playing = l->r.playing;
+  out->playing = l->running && l->r.playing;
   out->measured = l->measured;
   out->command = l->command;
   out->hz = (l->dt > 0.0f) ? (uint16_t)lrintf(1.0f / l->dt) : 0U;
@@ -175,12 +175,18 @@ const char *ctrl_loop_rows(ctrl_loop_t *l, const uint16_t *ms, const float *setp
   return why;
 }
 
-const char *ctrl_loop_run(ctrl_loop_t *l, bool on)
+const char *ctrl_loop_run(ctrl_loop_t *l, drive_t *d, bool on)
 {
   const char *why = NULL;
 
   if (!on)
   {
+    if (l->running && (l->command == CTRL_LOOP_IQ_REF))
+    {
+      /* The current it asked goes with it, as a blind loop's does: stood, it would run the shaft away with no loop
+         closed on it. A theta's frame stands. */
+      d->sp.iq_ref = 0.0f;
+    }
     l->running = false;
   }
   else if (!l->wired)

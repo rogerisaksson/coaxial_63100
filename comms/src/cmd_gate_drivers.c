@@ -250,7 +250,7 @@ static cmd_status_t h_gate_drivers_sync(rd_t *in, wr_t *out)
     }
     else
     {
-      Board_SyncDisarm();
+      refusal = Board_SyncDisarm();
     }
 
     wr_took(out, refusal);

@@ -11,6 +11,8 @@ from coaxial.errors import CrcError, DeviceStateError, NoReplyError
 #: The stand-in's unique id, twelve bytes as the part's.
 UID = bytes(range(0x10, 0x1C))
 TYPE = 1
+#: Where a node is, boot_core.c's boot_state_t in order: the one value of it (`STATES` their names).
+BLANK, HELD, ASSIGNED, ERASED, VERIFIED, SEALED = range(len(STATES))
 
 
 def _refused(words):
@@ -32,7 +34,7 @@ class SimulatedBoot(BootControl):
 
     def reboot(self):
         """A reset: the state gone, RAM and flash kept."""
-        self._state = 0
+        self._enter(BLANK)
         self.unit = BLANK_UNIT
         self.position = 0
         self.flags = 0
@@ -41,10 +43,17 @@ class SimulatedBoot(BootControl):
         self.held = set()
         self.chunks = 0
         self.first = None                 # the first word, held back
-        self.verified = False
         self.record_bytes = bytearray()
-        self.jumped = False
         self.image = (0, 0)               # what RAM holds verified
+
+    def _enter(self, state):
+        """The one way into a state, as boot_core.c's `enter`: a go given in the one before goes with it."""
+        self._state, self.jumped = state, False
+
+    @property
+    def verified(self):
+        """Whether the image offered is the one held: the state's to say, kept nowhere else."""
+        return self._state >= VERIFIED
 
     # -- what the node holds ---------------------------------------------
 
@@ -82,8 +91,8 @@ class SimulatedBoot(BootControl):
         _refused('this node is in its bootloader already')
 
     def hold(self, session):
-        if self._state == 0:
-            self._state = 1
+        if self._state == BLANK:
+            self._enter(HELD)
         self.session = session
 
     #: The bits of a part's unique id.
@@ -104,13 +113,13 @@ class SimulatedBoot(BootControl):
             _refused('a unit is 1..246 - 0 is broadcast and 247 is every blank node')
         self.unit, self.position = unit, position
         self.flags = 1 if terminate else 0
-        self._state = 2
+        self._enter(ASSIGNED)
 
     def erase(self, type_, image):
         self.offer(type_, len(image), zlib.crc32(image))
 
     def offer(self, type_, size, crc):
-        if type_ != self.type or self._state < 2:
+        if type_ != self.type or self._state < ASSIGNED or not WORD <= size <= RUN_BYTES:
             return
         self.size, self.crc, self.chunks = size, crc, -(-size // CHUNK)
         self.first, self.record_bytes = None, bytearray()
@@ -121,17 +130,18 @@ class SimulatedBoot(BootControl):
             kept = True                                 # copied: nothing streams
         if kept:
             self.held = set(range(self.chunks))
-            self.verified, self._state = True, 4
+            self._enter(VERIFIED)
             return
         self.ram[:self.size] = b'\xff' * self.size
-        self.held, self.verified, self._state = set(), False, 3
+        self.held = set()
+        self._enter(ERASED)
 
     def chunk(self, index, data):
-        if self._state not in (3, 4) or index >= self.chunks or index in self.held:
-            return
-        if not data or len(data) > CHUNK:
+        if self._state not in (ERASED, VERIFIED) or index >= self.chunks or index in self.held:
             return
         at = index * CHUNK
+        if not data or not min(CHUNK, self.size - at) <= len(data) <= CHUNK:
+            return                                  # a short one is dropped, as a long one is
         data = data[:max(0, self.size - at)]
         if not data:
             return
@@ -146,20 +156,22 @@ class SimulatedBoot(BootControl):
         return [i for i in range(self.chunks) if i not in self.held]
 
     def verify(self):
-        if self._state < 3 or len(self.held) != self.chunks:
+        if self._state < ERASED or len(self.held) != self.chunks:
             return False, 0
         crc = self._image_crc()
-        self.verified = crc == self.crc
-        if self.verified:
-            self._state = 4
+        # The state follows the answer where the two disagree: a no takes back a seal too, a yes nothing.
+        if (crc == self.crc) != self.verified:
+            self._enter(VERIFIED if crc == self.crc else ERASED)
         return self.verified, crc
 
     def record(self, offset, data):
-        if self._state < 2:
+        if self._state < ASSIGNED:
             _refused('a record goes to an assigned node - assign first')
         if offset + len(data) > RECORD_MAX:
             _refused('the record is at most 2048 bytes')
         self.record_bytes[offset:offset + len(data)] = data
+        if self._state == SEALED:
+            self._enter(VERIFIED)           # a record told after the seal is owed one more
 
     def seal(self, persist=False):
         if not self.verified:
@@ -178,10 +190,10 @@ class SimulatedBoot(BootControl):
             self.store[:16] = struct.pack('<IIII', SEAL_MAGIC, self.size, self.crc, self.type)
             self.stores += 1
         self.image = (self.size, self.crc)
-        self._state = 5
+        self._enter(SEALED)
 
     def go(self, session):
-        if session == self.session and self._state == 5 and self.valid():
+        if session == self.session and self._state == SEALED and self.valid():
             self.jumped = True
 
     def dump(self, offset):

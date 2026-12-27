@@ -49,7 +49,8 @@ uint32_t Board_PwmPeriod(void);
 /** Dynamically scale TIM1's ARR (and keep CCR1..3 clamped) for variable f_sw. */
 bool Board_PwmSetPeriod(uint16_t arr);
 
-/** Arm the outputs, at zero duty. False if not ready or a break is latched. */
+/** Arm the outputs, at zero duty; armed already the stage keeps what it drives, its lease renewed. False if not ready
+    or a break is latched. */
 bool Board_PwmEnable(void);
 
 /** Drop every gate. The one call that works whatever else is true. */
@@ -109,8 +110,15 @@ const char *Board_PwmSetAlternate(const uint16_t *a, const uint16_t *b, uint32_t
 void Board_PwmDutyRequested(uint32_t *ticks_q16);
 void Board_PwmDitherStep(void);
 
-/** The drive's hold on the compares. */
+/** The compares the drive's, or let go by it: the bridge open and the stage at zero. */
 void Board_PwmDriveOwn(bool on);
+
+/** Whether the compares are the drive's: the stage's own word, kept nowhere else. */
+bool Board_PwmDriveOwns(void);
+
+/** The bridge open, both switches of every leg off, on an armed stage the drive does not hold: nothing switched, no
+    leg held. The next duty closes it. */
+void Board_PwmOpen(void);
 void Board_PwmSetNext(const uint16_t *ticks);
 
 uint16_t Board_PwmGetDuty(uint8_t phase);

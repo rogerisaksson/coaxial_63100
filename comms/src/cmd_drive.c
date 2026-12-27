@@ -86,7 +86,7 @@ static cmd_status_t h_drive_state(wr_t *out)
   wr_u8(out, (uint8_t)((Board_PwmIsEnabled() ? 0x01U : 0U)
                      | (Board_AfeOn() ? 0x02U : 0U)
                      | (d->inj_valid ? 0x04U : 0U)
-                     | (Board_DriveOwnsCompares() ? 0x08U : 0U)
+                     | (Board_PwmDriveOwns() ? 0x08U : 0U)
                      | (Board_SyncArmed() ? 0x10U : 0U)));
   wr_i32(out, micro_of(theta_hat));
   wr_i32(out, milli_of(omega_hat));

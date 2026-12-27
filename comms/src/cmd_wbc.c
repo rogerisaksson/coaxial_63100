@@ -138,47 +138,52 @@ static cmd_status_t h_wbc_tick(rd_t *in, wr_t *out)
   return st;
 }
 
-/** `ticks` ticks of the step without an active set (wbc_wrench.c) for `ask` at the robot's stand's
-    pose: the first's and the last's cycles, the first three drives' torques, each sole's
-    load. */
-static void stepped(wr_t *out, uint8_t ticks, const wbc_frame_t *base, const wbc_ask_t *ask)
+/** The step's state, lent before anything is laid for the step: NULL, the refusal written, while the acquisition
+    runs in it. */
+static wbc_wrench_t *lent(wr_t *out)
 {
   /* misra-deviation(11.3): the acquisition ring lent as the step's state, 8-aligned, sized above */
   wbc_wrench_t *w = (wbc_wrench_t *)Board_DaqLend(sizeof(*w));
-  double        u[WBC_N];
-  uint32_t      first = 0U;
-  uint32_t      last = 0U;
 
   if (w == NULL)
   {
     wr_took(out, "the acquisition runs, and the step's state lives in its ring - stop it first");
   }
-  else
-  {
-    (void)memset(u, 0, sizeof(u));
-    wbc_wrench_init(w);
-    for (uint8_t k = 0U; k < ticks; k++)
-    {
-      const uint32_t t0 = Board_Cycles();
+  return w;
+}
 
-      Board_StoKeepalive();
-      wbc_wrench_step(&s_body, w, base, wbc_stand_q, u, ask, &s_out);
-      last = Board_Cycles() - t0;
-      if (k == 0U)
-      {
-        first = last;
-      }
-    }
-    wr_u32(out, first);
-    wr_u32(out, last);
-    wr_u32(out, Board_SysClkHz());
-    for (int j = 0; j < 3; j++)
+/** `ticks` ticks of the step without an active set (wbc_wrench.c) in `w` for `ask` at the robot's stand's
+    pose: the first's and the last's cycles, the first three drives' torques, each sole's
+    load. */
+static void stepped(wr_t *out, wbc_wrench_t *w, uint8_t ticks, const wbc_frame_t *base, const wbc_ask_t *ask)
+{
+  double   u[WBC_N];
+  uint32_t first = 0U;
+  uint32_t last = 0U;
+
+  (void)memset(u, 0, sizeof(u));
+  wbc_wrench_init(w);
+  for (uint8_t k = 0U; k < ticks; k++)
+  {
+    const uint32_t t0 = Board_Cycles();
+
+    Board_StoKeepalive();
+    wbc_wrench_step(&s_body, w, base, wbc_stand_q, u, ask, &s_out);
+    last = Board_Cycles() - t0;
+    if (k == 0U)
     {
-      wr_i32(out, milli_of(s_out.tau[j]));
+      first = last;
     }
-    wr_i32(out, milli_of(s_out.bears[0]));
-    wr_i32(out, milli_of(s_out.bears[1]));
   }
+  wr_u32(out, first);
+  wr_u32(out, last);
+  wr_u32(out, Board_SysClkHz());
+  for (int j = 0; j < 3; j++)
+  {
+    wr_i32(out, milli_of(s_out.tau[j]));
+  }
+  wr_i32(out, milli_of(s_out.bears[0]));
+  wr_i32(out, milli_of(s_out.bears[1]));
 }
 
 /** op 1 - the step on the robot's stand. */
@@ -198,8 +203,13 @@ static cmd_status_t h_wbc_step(rd_t *in, wr_t *out)
   }
   else
   {
-    stand(&base, &s_ask);
-    stepped(out, ticks, &base, &s_ask);
+    wbc_wrench_t *w = lent(out);
+
+    if (w != NULL)
+    {
+      stand(&base, &s_ask);
+      stepped(out, w, ticks, &base, &s_ask);
+    }
   }
   return st;
 }
@@ -225,15 +235,20 @@ static cmd_status_t h_wbc_swung(rd_t *in, wr_t *out)
   }
   else
   {
-    stand(&base, &s_ask);
-    s_ask.stance[1] = 0;
-    s_ask.swing[1] = 1;
-    wbc_body_point(&s_body, wbc_sole[1], wbc_sole_at, s_ask.swing_at[1]);
-    wbc_quat_of(s_body.t[wbc_sole[1]].r, s_ask.swing_quat[1]);
-    s_ask.fold[1] = 1;
-    s_ask.fold_knee[1] = WBC_SWUNG_KNEE;
-    s_ask.strides = (double)strides / 100.0;
-    stepped(out, ticks, &base, &s_ask);
+    wbc_wrench_t *w = lent(out);
+
+    if (w != NULL)
+    {
+      stand(&base, &s_ask);
+      s_ask.stance[1] = 0;
+      s_ask.swing[1] = 1;
+      wbc_body_point(&s_body, wbc_sole[1], wbc_sole_at, s_ask.swing_at[1]);
+      wbc_quat_of(s_body.t[wbc_sole[1]].r, s_ask.swing_quat[1]);
+      s_ask.fold[1] = 1;
+      s_ask.fold_knee[1] = WBC_SWUNG_KNEE;
+      s_ask.strides = (double)strides / 100.0;
+      stepped(out, w, ticks, &base, &s_ask);
+    }
   }
   return st;
 }

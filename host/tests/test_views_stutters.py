@@ -378,6 +378,13 @@ def test_the_crt_is_tuned_to_its_frame_budget(report):
     frames(rate.HOLD_FRAMES, heavy, big)
     report.check('a window resized: its own level, the size met before from where it was',
                  on_small == 0 and r.level == len(rate.EFFECTS) - 1 and r.sizes[small][0] == 0, (on_small, r.level, r.sizes))
+    while not r.trying:
+        frames(1, heavy, big)
+    waited = r.wait
+    frames(1, heavy, small)
+    frames(rate.HOLD_FRAMES + 1, heavy, big)
+    report.check('a window resized amid a trial that runs over: the trial is still one, and the next waits longer',
+                 not r.trying and r.wait == min(rate.PROBE_MOST, 2 * waited), (waited, r.wait))
     frames(int(2.5 * rate.PROBE_MOST), lambda _level: budget / 2.0, big)
     report.check('the work fallen, every effect back', r.level == 0 and 'crt' not in r.label(), (r.level, r.label()))
 

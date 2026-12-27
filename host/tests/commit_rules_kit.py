@@ -20,6 +20,9 @@ SAMPLES = {
                'import json\ndef f(p):\n    with open(p) as h:\n        return json.load(h)\n'),
     '_sown': ('host/tools/sim/x.py', 'import numpy as np\nrng = np.random.default_rng(1)\nx = rng.uniform(0.0, 1.0)\n',
               'import numpy as np\nfrom machine import sown\nrng = np.random.default_rng(1)\nx = sown.uniform(rng, 0.0, 1.0)\n'),
+    '_walked': ('host/machine/rig/x.py', 'class Door:\n    def shut(self):\n        if not self.locked:\n            self.closed, self.locked = True, None\n'
+                '\n    def lock(self):\n        if self.closed:\n            self.locked, self.closed = True, False\n',
+                "class Door:\n    def lock(self):\n        if self.at == 'shut':\n            self.at = 'locked'\n"),
 }
 #: The rules that read what a commit adds to the tree or to the wire's kept maps, proven on trees of their own
 #: (tests/depends_hooks_kit.py, test_wire_map.py, test_libm.py, platform_stepped_kit.py).

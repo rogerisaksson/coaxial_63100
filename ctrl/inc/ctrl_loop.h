@@ -41,7 +41,7 @@ typedef struct
 typedef struct
 {
   bool     running;
-  bool     playing;
+  bool     playing;     /**< a row under a running loop's ticks */
   uint8_t  measured;
   uint8_t  command;
   uint16_t hz;          /**< the tick rate kept: the PWM rate over a whole divider */
@@ -80,9 +80,9 @@ const char *ctrl_loop_wire(ctrl_loop_t *l, float ts, uint8_t measured, uint8_t c
 /** `n` rows onto the ring, all or none. */
 const char *ctrl_loop_rows(ctrl_loop_t *l, const uint16_t *ms, const float *setpoint, uint8_t n);
 
-/** On: the feedback reset, ticking. Off: stopped; the drive keeps the last command. Call
-    where the tick cannot run. */
-const char *ctrl_loop_run(ctrl_loop_t *l, bool on);
+/** On: the feedback reset, ticking. Off: stopped, a current it asked of `d` gone with it, a theta's frame standing.
+    Call where the tick cannot run. */
+const char *ctrl_loop_run(ctrl_loop_t *l, drive_t *d, bool on);
 
 #ifdef __cplusplus
 }

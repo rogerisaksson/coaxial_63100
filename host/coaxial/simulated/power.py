@@ -63,7 +63,9 @@ class SimulatedGateDrivers(GateControl):
         self.driven: Any = None
         self.armed = False
         self.enabled = False
-        self.compares = (0, 0, 0)
+        #: The host's compares, ticks, and when a counted hold of them runs out, s of the board's own (`clock_of`): laid
+        #: together, by `_lay` alone.
+        self.compares: tuple = (0, 0, 0)
         self._hold_until = None
         #: CCR5, written at the first arming (Board_SyncTrigger reads 0 until then).
         self._at_trigger = 0
@@ -98,7 +100,7 @@ class SimulatedGateDrivers(GateControl):
             self.sto.stalled(*stalled)
         if not self.sto.faultout and not self._bypassed:
             self._fault = True
-            self.enabled = False
+            self._stood_down()
         return self.sto
 
     def moe(self):
@@ -185,6 +187,7 @@ class SimulatedGateDrivers(GateControl):
     def duty_ticks(self):
         """What the compares hold, ticks: the drive's modulator while it owns them, as TIM1's
         CCRs on the board."""
+        self._periods_left()
         drive = self.driven
         if drive is not None and drive._mode != 'off':
             return tuple(int(round(d * self.PERIOD)) for d in drive._duty())
@@ -246,12 +249,28 @@ class SimulatedGateDrivers(GateControl):
         """
         if self._hold_until is None:
             return 0
-        remaining = self._hold_until - time.perf_counter()
+        remaining = self._hold_until - clock_of(self.board).at
         if remaining > 0.0:
             return max(1, int(remaining * self.PWM_HZ))
-        self.compares = (0, 0, 0)
-        self._hold_until = None
+        self._lay((0, 0, 0))
         return 0
+
+    def _lay(self, ticks, periods=0):
+        """The compares at `ticks`, for `periods` (0: until the next write): the one way they change, so that a hold goes
+        with the triple it held - left to run on, it zeroed whatever was written after it."""
+        self.compares = ticks
+        self._hold_until = clock_of(self.board).at + periods / self.PWM_HZ if periods else None
+
+    def _writable(self):
+        """Why no host may write the compares now, raised in the board's words: the stage off, or the drive's."""
+        if not self.moe():
+            raise RigError('the gate drivers are not enabled (simulated)')
+        if self.driven is not None and self.driven._mode != 'off':
+            raise RigError('the drive holds the compares - set drive mode 0 (off) first, and it lets go (simulated)')
+
+    def taken(self):
+        """The compares the drive's: what the host had on them goes, and is not there again once the drive lets go."""
+        self._lay((0, 0, 0))
 
     def on(self):
         # Refuses for the reason the real board refuses: the break is latched
@@ -262,8 +281,6 @@ class SimulatedGateDrivers(GateControl):
             raise RigError('the board refused to enable the gate drivers - check '
                            'fault, and whether the STO chain has released '
                            '(simulated)')
-        if not self.enabled:
-            self.off()                  # what a break left of the stage it dropped goes: armed at zero, always
         self.enabled = True
         # Armed, a lease begins: the last one's lapse forgotten.
         self._lapsed = False
@@ -271,34 +288,34 @@ class SimulatedGateDrivers(GateControl):
         return True
 
     def off(self):
-        self.enabled = False
-        self.compares, self._hold_until = (0, 0, 0), None
+        self.chain()                    # a lease that ran out before is told, off or not
+        self._stood_down()
         return True
+
+    def _stood_down(self):
+        """The stage off, whatever dropped it: MOE, the compares and a hold of them together, as the board's one way off."""
+        self.enabled = False
+        self._lay((0, 0, 0))
 
     def _duty(self, ticks, periods):
         ticks = tuple(int(t) for t in ticks)
-        if not self.enabled:
-            raise RigError('the gate drivers are not enabled (simulated)')
+        self._writable()
         if len(ticks) != 3 or any(t > self.PERIOD - 1 for t in ticks):
             raise RigError('the board refused %r - past ARR (simulated)'
                            % (ticks,))
-        self.compares = ticks
-        # The counted hold, wall-paced like the rest of the stand-in: the
-        # virtual interrupt zeroes the compares when the count runs out, and
-        # state() is where the expiry is noticed - the board's own shape, seen
-        # from the link.
-        self._hold_until = (time.perf_counter() + periods / self.PWM_HZ
-                            if periods else None)
+        # The counted hold, on the board's own time: the virtual interrupt zeroes
+        # the compares when the count runs out, and state() is where the expiry
+        # is noticed - the board's own shape, seen from the link.
+        self._lay(ticks, periods)
         self.renew()
         return True
 
     def _duty_fine(self, fractions):
         if len(fractions) != 3:
             raise ValueError('%d duties, not 3' % len(fractions))
-        if not self.enabled:
-            raise RigError('the gate drivers are not enabled (simulated)')
+        self._writable()
         period = self.PERIOD - 1
-        self.compares = tuple(max(0.0, min(1.0, f)) * period for f in fractions)
+        self._lay(tuple(max(0.0, min(1.0, f)) * period for f in fractions))
         self.renew()
         return True
 
@@ -306,23 +323,24 @@ class SimulatedGateDrivers(GateControl):
         ticks_a, ticks_b = tuple(int(t) for t in ticks_a), tuple(int(t) for t in ticks_b)
         if len(ticks_a) != 3 or len(ticks_b) != 3:
             raise ValueError('two triples of 3 compare values')
-        if not self.enabled:
-            raise RigError('the gate drivers are not enabled (simulated)')
+        self._writable()
         if any(t > self.PERIOD - 1 for t in ticks_a + ticks_b):
             raise RigError('the board refused %r / %r - past ARR (simulated)'
                            % (ticks_a, ticks_b))
         # The stand-in holds A: the real board's state shows whichever triple
         # the last update wrote. Counted as the duty's hold is.
-        self.compares = ticks_a
-        self._hold_until = (time.perf_counter() + periods / self.PWM_HZ
-                            if periods else None)
+        self._lay(ticks_a, periods)
         self.renew()
         return True
 
     def _sync(self, on):
+        if not on and self.driven is not None and self.driven._mode != 'off':
+            raise RigError('the drive runs on these samples, its trip with it - set drive mode 0 (off) first (simulated)')
         self.armed = bool(on)
         if self.armed and not self._at_trigger:
             self._at_trigger = self.TRIGGER
+        if self.driven is not None:
+            self.driven.sampled(self.armed)
         return True
 
     def _trigger(self, ticks):
@@ -340,7 +358,12 @@ class SimulatedGateDrivers(GateControl):
 
     def renew(self):
         """A motion write taken - a duty, the drive's mode, setpoint or theta, the loop's rows or run: the lease
-        counts anew from now, on the board's own time."""
+        counts anew from now, on the board's own time - one that ran out before has dropped its stage."""
+        self._leased()
+        self._counts()
+
+    def _counts(self):
+        """The lease counted from now on the board's own time."""
         clock = clock_of(self.board)
         self._renewed = clock, clock.at
 
@@ -348,8 +371,9 @@ class SimulatedGateDrivers(GateControl):
         if not 0 < int(ms) <= LEASE_MOST_S * 1e3:
             raise RigError('a lease is 1 ms up to the host deadman\'s, %d - none, or a longer one, would leave a '
                            'stage armed past the host that moved the motor (simulated)' % (LEASE_MOST_S * 1e3))
+        self._leased()
         self._lease_s, self._lapsed = int(ms) / 1e3, False
-        self.renew()
+        self._counts()
         return True
 
     def _leased(self):
@@ -364,12 +388,12 @@ class SimulatedGateDrivers(GateControl):
             return
         clock, since = self._renewed
         if clock is not clock_of(self.board):
-            self.renew()
+            self._counts()
             return
         if clock.at - since < self._lease_s:
             return
         if self.playing() or self._periods_left():
-            self.renew()
+            self._counts()
             return
         self._renewed, self._lapsed = None, True
         self.dropped()
@@ -377,7 +401,7 @@ class SimulatedGateDrivers(GateControl):
     def dropped(self):
         """The session dropped as the board drops one (`Board_PwmSessionDrop`): MOE off and the break put back."""
         self._bypassed = False
-        self.off()
+        self._stood_down()
 
     def stall(self, ms):
         """main() held `ms` of the board's own time (gate op 12, a test build's; `clock_of`): the keepalive's burst

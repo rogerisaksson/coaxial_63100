@@ -10,7 +10,7 @@ import ast
 import os
 
 from tools.dev import (
-    arity, doc_names, enrolled, fused, hang_static, hot_numpy, hot_static, leak_static, magic_static,
+    arity, doc_names, enrolled, fused, hang_static, hot_numpy, hot_static, leak_static, machines, magic_static,
     measured, module_names, named, once, schemes, signed, stepped, suite_names, token_budget, wire_map,
 )
 from tools.dev.host_map import brief
@@ -161,9 +161,17 @@ def _wire(items):
                 'MAJOR (docs/PROTOCOL_VERSIONS.md, tools/dev/wire_map.py)')
 
 
+def _walked(items):
+    return told(machines.staged_hits([(p, text) for p, _t, text in items]),
+                'an object that keeps where it stands in flags that can disagree - give it one value for where it stands, or '
+                'tell it every word in every state (tests/walked_kit.py) and name that kit in tools/dev/machines_rows.py '
+                '(docs/findings/states.md, tools/dev/machines.py)')
+
+
 #: The rules on how a text is written and how long it is; they and the rest on the staged texts, in the order told.
 SAID = (_briefs, _english, budget, _named, _persons, _signed)
-TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _sown, _stepped, _arity, _wire)
+TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _sown, _stepped, _arity, _wire,
+         _walked)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (
     (hot_numpy.staged_hits, 'array work the interpreter runs in a loop - write it in its C core, or have it compiled by '

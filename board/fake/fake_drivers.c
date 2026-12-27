@@ -339,10 +339,15 @@ uint8_t Board_DigitalSampledCount(void)
   return (uint8_t)0;
 }
 
-const drive_t * Board_Drive(void)
+drive_t * Board_DriveAsked(void)
 {
   static drive_t none;
   return &none;
+}
+
+const drive_t * Board_Drive(void)
+{
+  return Board_DriveAsked();
 }
 
 void Board_DriveCycles(uint32_t *last, uint32_t *max)
@@ -401,9 +406,19 @@ void Board_DriveMomentsArm(uint32_t periods)
   (void)periods;
 }
 
-bool Board_DriveOwnsCompares(void)
+bool Board_PwmDriveOwns(void)
 {
   return false;
+}
+
+void Board_PwmOpen(void)
+{
+}
+
+const char * Board_PwmSetAll(const uint16_t *ticks)
+{
+  (void)ticks;
+  return NULL;
 }
 
 void Board_DriveParamsFromCal(void)
@@ -883,8 +898,9 @@ bool Board_SyncArmed(void)
   return false;
 }
 
-void Board_SyncDisarm(void)
+const char * Board_SyncDisarm(void)
 {
+  return NULL;
 }
 
 bool Board_SyncSetTrigger(uint16_t ticks)

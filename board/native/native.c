@@ -99,6 +99,12 @@ static bool native_driven(void)
          && (native_afe_state.gate >= WORLD_STO_UVLO);
 }
 
+/** Whether the bridge follows the compares now, for the host: no op tells an armed stage's open bridge. */
+int native_bridge(void)
+{
+  return native_driven() ? 1 : 0;
+}
+
 /* TIM1's break: BKIN (PE15) active at BKP with BKE set sets BIF and holds MOE clear, AOE off;
    BIF clears only once BKIN has let go. */
 static void native_break(void)

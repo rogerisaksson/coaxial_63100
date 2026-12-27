@@ -18,7 +18,7 @@ board's other findings: [FINDINGS](../FINDINGS.md).
   counted hold counted on. The break clears MOE in hardware, and no code took
   the pattern the update interrupt writes. Arming lets the stage go whole
   first (`Board_PwmEnable`): zero from each of four ways of driving, on the
-  board's own C (native) and the stand-in (`stage_rest_kit`).
+  board's own C (`walked_board_kit`) and the stand-in (`walked_twins_kit`).
 - A lease ran on past the stage it was for: 5 s after the host switched that off
   the lease lapsed, put back the break the host had bypassed since, and told a
   lapse no stage had. An armed stage's alone now (`Board_PwmLeasePoll`).

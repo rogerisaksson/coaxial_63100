@@ -97,7 +97,7 @@ except the three before (prefix layouts). 49 parameters: ids in
 | 0 state | - | below |
 | 1 pwm | `u8 on` | `u8 took`; the only thing that sets MOE, always at zero duty |
 | 2 duty | `u16 x3 ticks [, u32 periods]` | `u8 took`; the count since MINOR 8 |
-| 3 sync | `u8 on` | `u8 took`; TIM1 triggers the injected ADC group |
+| 3 sync | `u8 on` | `u8 took`; TIM1 triggers the injected ADC group; off, refused in words while a drive mode runs |
 | 4 trigger | `u16 ccr` | `u16` as read back |
 | 5 clear | - | `u8`; clears the break flag, does not re-arm |
 | 6 bypass | `u8 on` | `u8`; drops BDTR.BKE, refused a stage armed on it |

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The control law, on this host, against a motor that exists only here: modes, the current
-loop, an I/f start, trips, polarity, dead time, moments, the model."""
+"""The control law on this host, against a motor that exists only here.
+
+Modes, the current loop, an I/f start, trips, polarity, dead time, moments, the model."""
 import ctypes
 import math
 import sys
@@ -11,6 +12,7 @@ from tools.cores.drive import (HOLD, OFF, POLARITY, SENSORLESS, TS, TWO_PI, Driv
                                loop_gains, pll_gains, run, wrap_pi)
 
 from drive_kit import suite
+from drive_polarity_kit import TESTS as POLARITY_TESTS
 
 
 def test_math(r, lib):
@@ -178,34 +180,6 @@ def test_off_lets_the_rotor_go(r, lib):
                 amps == 0.0 and abs(w1 - want) <= 0.001 * abs(w0),
                 '%.0f -> %.0f rpm, the drag %.0f; %.2f A'
                 % tuple([w * 60.0 / math.tau / 7.0 for w in (w0, w1, want)] + [amps]))
-    finally:
-        d.close()
-
-
-def test_polarity(r, lib):
-    """Two voltage pulses along theta_hat: the one that adds to the magnet
-    saturates and peaks higher."""
-    d = Drive(lib)
-    m = Motor(locked=True, theta=1.0, ld=25e-6, lq=25e-6, sat=0.3, i_sat=4.0)
-    try:
-        d.params(i_trip=50.0)
-        d.setpoints(pol_volts=6.0, pol_periods=8, pol_gap=40)
-        d.set_theta(1.0)
-        d.mode(POLARITY)
-        run(d, m, (2 * 8 + 2 * 40 + 4) * TS)
-        s = d.state()
-        r.check('polarity ends in OFF on its own', s['mode'] == OFF, s['mode'])
-        r.check('aligned: the positive pulse peaks higher',
-                s['pol_pos'] > 1.05 * s['pol_neg'] > 0.0,
-                (s['pol_pos'], s['pol_neg']))
-        m.id = m.iq = 0.0
-        d.set_theta(1.0 + math.pi)
-        d.mode(POLARITY)
-        run(d, m, (2 * 8 + 2 * 40 + 4) * TS)
-        s = d.state()
-        r.check('pi off: the negative pulse peaks higher',
-                s['pol_neg'] > 1.05 * s['pol_pos'] > 0.0,
-                (s['pol_pos'], s['pol_neg']))
     finally:
         d.close()
 
@@ -498,7 +472,7 @@ def test_wep_pwm_and_overmodulation(r, lib):
 
 
 ROSTER = (test_math, test_mode_refusals, test_current_loop, test_trip_and_stage,
-          test_off_lets_the_rotor_go, test_polarity, test_deadtime, test_moments,
+          test_off_lets_the_rotor_go, *POLARITY_TESTS, test_deadtime, test_moments,
           test_model_agrees, test_montecarlo, test_if_spin, test_the_voltage_limit,
           test_thermal_observer_and_ceiling, test_wep_pwm_and_overmodulation)
 

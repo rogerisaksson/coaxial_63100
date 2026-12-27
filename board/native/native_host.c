@@ -190,8 +190,8 @@ void native_open(void)
   native_n.edge_at = (uint64_t)NATIVE_ARR * NATIVE_TICK_CYCLES;
   (void)Board_PwmSetDeadTime(Board_Cal()->deadtime_ns);
   (void)Board_PwmSetDeadTimeSkew((int8_t)Board_Cal()->deadtime_skew);
-  Board_SyncDisarm();
   Board_DriveInit();
+  (void)Board_SyncDisarm();
 }
 
 /** `us` of the board's time. */

@@ -64,6 +64,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # DAQ: the acquisition engine - the ring, the summing window, the
     # anti-alias ladder, the tone and the live accumulator.
     daq/src/daq.c
+    daq/src/daq_tone.c
 
     # Drive: the control law.
     drive/src/drive.c
@@ -166,6 +167,7 @@ set(COAXIAL_SOURCES
     thermal/src/thermal_app.c
     thermal/src/thermal_run.c
     daq/src/daq.c
+    daq/src/daq_tone.c
     drive/src/drive.c drive/src/drive_set.c drive/src/drive_math.c drive/src/drive_model.c
     drive/src/drive_observer.c drive/src/drive_thermal.c
     filter/src/filter.c ctrl/src/ctrl.c ctrl/src/ctrl_loop.c
@@ -220,6 +222,7 @@ set_source_files_properties(
     thermal/src/thermal_app.c
     thermal/src/thermal_run.c
     daq/src/daq.c
+    daq/src/daq_tone.c
     drive/src/drive.c drive/src/drive_set.c drive/src/drive_math.c drive/src/drive_model.c
     drive/src/drive_observer.c drive/src/drive_thermal.c
     filter/src/filter.c
@@ -245,6 +248,7 @@ set_source_files_properties(
     # stage, and at -O0 it is not a single add.
     filter/src/filter.c
     daq/src/daq.c
+    daq/src/daq_tone.c
     # ctrl.c ticks inside the drive's sample.
     ctrl/src/ctrl.c ctrl/src/ctrl_loop.c
     wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_stack_lay.c wbc/src/wbc_solve.c wbc/src/wbc_solve_level.c

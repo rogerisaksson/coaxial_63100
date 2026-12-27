@@ -235,6 +235,14 @@ static void load_now(thermal_load_t *load)
   load->speed_rpm = speed_now();
 }
 
+/** The emergency power's grant on or off, for the envelope and the drive's own ceiling at once: kept by each, the
+    envelope's ran out and the drive stood on its silicon's most for good. */
+static void wep_to(bool on)
+{
+  board_thermal_s.wep = on;
+  Board_DriveSetWep(on ? 1.0f : 0.0f);
+}
+
 /** A slice of the run on this poll's load and sample, the clamp and the stage acted on - the
     one place this file acts rather than reports. The STO chain's pump fed between the run's
     parts: a slice at -O0 is 140 000 instructions. */
@@ -251,11 +259,11 @@ static void run_slice(const thermal_load_t *load, const thermal_sense_t *seen, u
   in.seen = *seen;
   in.slice_ms = slice;
   in.clock_ms = board_thermal_s.millis;
-  if (board_thermal_s.wep)
-  {
-    const uint32_t wep_left = board_thermal_s.wep_until - HAL_GetTick();
+  const uint32_t wep_left = board_thermal_s.wep_until - HAL_GetTick();
 
-    board_thermal_s.wep = ((int32_t)wep_left > 0);
+  if (board_thermal_s.wep && ((int32_t)wep_left <= 0))
+  {
+    wep_to(false);
   }
   in.wep = board_thermal_s.wep;
   in.switching = Board_PwmIsEnabled();
@@ -463,9 +471,8 @@ bool Board_ThermalWep(uint32_t ms)
 
   if (board_thermal_s.ready && (ms <= THERMAL_WEP_MAX_MS))
   {
-    board_thermal_s.wep = (ms > 0U);
     board_thermal_s.wep_until = HAL_GetTick() + ms;
-    Board_DriveSetWep(board_thermal_s.wep ? 1.0f : 0.0f);
+    wep_to(ms > 0U);
     if (board_thermal_s.wep)
     {
       Board_DriveDerate(1.0f);

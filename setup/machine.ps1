@@ -3,7 +3,7 @@
 # is tools/setup/shells.py's.
 #
 # What host/ looks up or runs that no step of setup installs, and what each comes with - a commit
-# waits (host/tools/dev/depends.py) till setup names every program the tree seeks: objdump with
+# waits (host/tools/dev/depends.py) till setup names every program the tree seeks: objdump and nm with
 # gcc; arm-none-eabi-objdump and arm-none-eabi-size with gnu-tools-for-stm32; powershell, taskkill
 # and tasklist are Windows' own, and curl.exe; nvidia-smi a card's driver's; clang and cc another system's
 # compilers, sought where gcc is not (tools/cores/build.py).

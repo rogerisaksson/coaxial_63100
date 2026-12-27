@@ -15,7 +15,12 @@ boards, what each did wrong, and what holds it now.
 - **By random words**: the robot told a word at random every few seconds, 100
   minutes of it: any fall or fault, any flag left over once it stood still.
 - **By walking them whole**: every word told in every state a machine comes to,
-  where its states can be counted. The bootloader has 2 048.
+  where its states can be counted (`tests/walked_kit.py`). The board's stage,
+  drive, loop and joint have 756, the bootloader 2 570.
+- **By asking at random**: 60 000 ops on the wire, half of them a program's own
+  with a byte or two bent: one the board refuses leaves its memory as it was.
+- **By counting flags**: `tools/dev/machines.py` lists every object of the
+  host's that keeps where it stands in two flags or more.
 - **By proof**: a move's table is refused before it is played, if a phase of it
   may never end or may find none after it (onward.md).
 
@@ -36,11 +41,38 @@ boards, what each did wrong, and what holds it now.
 | The robot settled | a reading kept over a reset | settled before it had stood |
 | The bootloader | a state and a flag, `verified` | six ways, below |
 | A machine run live by whoever writes to it | `status`, and a flag that its failsafe had been played | silent a second time, it held its last setpoints for good, its knees at 30 deg; stopped then, its failsafe was passed by |
+| The same | `status`, and the queue it was sent | started again after a trip it played what the trip had left: a knee went to 35 deg unasked; started as it ran, it was disarmed under its player |
 | The relay of the tests | what a suite is booked for, held from the suite's own jobs too | the errands' suite waited 18 minutes for memory it held itself |
 | A suite of the relay's | its tally, and its process's exit code | every check passed and its process broken as it ended, the run was red and named no suite |
 | A compiled part of the robot's law | the points it was traced on, `why` it stays numpy's | one more point bore the robot, and its legs' leave (`cascade.leave`) ran in numpy for good: 5 of 12 of what the robot does, 72 us a pass for 30 |
 | The board's motor stage | its outputs, which a break clears, and the duty and the lease it was given, which stayed | armed again after a break it drove its old duty unasked; its lease ran on past it |
 | The board's motion sensor | `ready` once its bus was up, its reset still on | held within 0.1 s of its supply it stayed silent for good, and told its last values as the robot's now |
+| The board's drive, stage and loop | six modules' own flags | fourteen ways, below |
+| The board's stand-in | its own copies of what the board holds once | parted from the board in ten ways: a refused mode armed the samples, a duty and a hold outlived a break, a duty was taken past the lease, its bootloader sealed over a record not in its flash |
+| The rig (`Coaxial63100`) | a session, and whether it was made ready | an `open` refused at its supply left the session; the next `open` took the rig for open, its front end off |
+| A part on its own thread | four flags that outlived the thread | stopped amid a long step and begun again, two threads stepped the one part |
+| The page's writer | the frame in flight, and the thread that writes it | an error other than the terminal's ended the thread; the page waited for its frame for good |
+| The CRT's level | a level, and whether it was a trial | resized amid the trial, the page forgot it was one |
+
+The board's fourteen. Walked whole, the board as it was came to 2 740 states, and
+2 226 of them broke a law:
+
+| Told | the board |
+| --- | --- |
+| samples off, the drive running | held its last duty with the bridge on, the law and its trip blind; `mode off` did not help |
+| a mode it refuses | armed the samples all the same, and locked the meter |
+| the stage off and on again, a mode running | stood in the mode with its outputs off, dead |
+| the joint's gate closed, or shorted | drove on: 0.5 A through a gate that said closed |
+| a joint's config anew | drove on at the current the joint before had asked |
+| the loop off | drove on at the loop's last current |
+| samples off, a row playing | told that it plays, and played nothing; the lease never ran out |
+| emergency power, its time run out | ended it in the envelope and left it in the drive |
+| a dead time, amid a counted hold | stopped counting: the hold and the lease never ended |
+| a break, amid a counted hold | kept the count |
+| the stage on, while it is on | went to zero, and drove the old fraction again a period later |
+| a recorder's task it refuses | took half of it: a stride of 10 bytes over 3 fields |
+| a new task, after a ladder of rates | kept the ladder's filter: 8 triggers a record for 4 |
+| the drive's polarity pulse, its length set amid it | began the pulse again |
 
 The bootloader's six, each found by the walk with the ops that lead there:
 
@@ -76,12 +108,25 @@ Every one was two values for one thing. The way out was the same each time:
 | Steering, ways | `tests/way_begun_kit.py`: 58 752 turns ended, 288 ways begun by a bed; `tests/steady_kit.py` |
 | A walk's first step | `tests/steady_kit.py`: as long from seven stands within half a degree |
 | Falls | `machine.world.referee` |
-| Bootloader | `tests/boot_states_kit.py`: 2 048 states, 24 588 ops |
-| Motor stage | `tests/stage_rest_kit.py`: at rest however it went off |
+| Bootloader | `tests/walked_boot_kit.py`: 2 570 states, 30 840 ops; its stand-in 474 |
+| Board | `tests/walked_board_kit.py`: 756 states, 21 924 words, and 184 as a joint's servo; `tests/walked_wire_kit.py`: 60 000 ops at random |
+| Stand-in | `tests/walked_twins_kit.py`: refused what the board is, standing as it does, 68 states |
+| Rig | `tests/walked_rig_kit.py`: 11 states, 110 words |
+| Records' reader, page's writer, broker's drain | `tests/walked_reader_kit.py`, `tests/walked_writer_kit.py`, `tests/walked_stream_kit.py`: 9, 5 and 10 states |
+| Any object in two flags or more | `tools/dev/machines.py`: a new one is refused at the commit unless it is walked |
 | Motion sensor | `tests/native_imu_kit.py`: held at seven points of its restart |
-| Live machine | `tests/controller_machine_kit.py`: silent twice, stopped as it runs |
+| Live machine | `tests/walked_live_kit.py`: 16 states, 112 words; `tests/controller_machine_kit.py`: silent twice, stopped as it runs |
 | Relay | `tests/depends_commit_kit.py`; `tests/depends_warned_kit.py`: a red end told |
 | Compiled parts | `tests/test_borne.py`: none of the law's gives its C up |
 
-Read and found sound: the drive's modes, the thermal identification, the
-recorder's tasks, the torque-off chain, the angle sensor's loop.
+Read and found sound: the thermal identification, the torque-off chain, the
+angle sensor's loop. The drive's modes and the recorder's tasks were read once
+and called sound here; walked, neither was.
+
+## What is not held yet
+
+- 46 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
+  Each was read once; the ones found wrong are in the table above.
+- Flags one object sets on another, a module's globals and the C outside
+  `board/`, `drive/`, `ctrl/` and `boot/` are not counted.
+- The walks run the board's own C on this host. No bench has seen the changes.

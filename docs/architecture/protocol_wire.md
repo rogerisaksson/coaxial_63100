@@ -86,7 +86,7 @@ servo (`board/inc/board_joint.h`), an i32 high word first:
 | 0x0100, 0x0140, 0x0180, 0x01C0, 0x0240 | the banks, written: setpoint urad, stiffness mN m/rad, feed mN m, limit mN m, q current mA; unit u's i32 at the bank + 2 (u - 1), a bank 0x40 registers, each board keeping the board's own slice |
 | 0x0200 .. 0x0212 | the state, read: angle urad and rate mrad/s (i32 each), NTC 0.01 C, envelope spent, derate, status (the gate, bit 2 a setpoint landed); the BNO085's rotation vector (Q14), gyro (Q9 rad/s), accelerometer (Q8 m/s^2) and status |
 | 0x0280 .. 0x0289 | the config, i32 each: damping uN m s/rad, gearbox ratio 1e-6 (0: a parallel pair's board, told the current), torque per q amp uN m/A, zero urad, BNO085 report interval us |
-| 0x0300 | the gate: 0 off, 1 on, 2 the phases shorted |
+| 0x0300 | the gate: 0 off, the drive off and the bridge open; 1 on, the mode it took given back (04 where the drive refuses it); 2 the drive off and the phases shorted |
 | 0x0400 .. 0x0409 | the board's own command block, the banks' five values in order; 23 writes the block and reads the state back in one transaction |
 
 Coil 0 (01 / 05 / 15) is AFE_ON, through the rail's count. Discrete input 0

@@ -96,6 +96,26 @@ API void drv_setpoints_set(drive_t *d, const float *v, int n)
   }
 }
 
+API void drv_setpoints_get(const drive_t *d, float *v, int n)
+{
+  const drive_setpoints_t *s = &d->sp;
+
+  if (n == SETPOINTS)
+  {
+    v[0] = s->id_ref;  v[1] = s->iq_ref;  v[2] = s->theta;
+    v[3] = s->omega_target;  v[4] = s->accel;
+    v[5] = s->vd;  v[6] = s->vq;  v[7] = s->pol_volts;
+    v[8] = (float)s->pol_periods;  v[9] = (float)s->pol_gap;
+  }
+}
+
+API const char *drv_mode_refused(const drive_t *d, int mode, int enabled, int powered)
+{
+  const char *why = drive_mode_refused(d, (drive_mode_t)mode, enabled != 0, powered != 0);
+
+  return (why == NULL) ? "" : why;
+}
+
 API const char *drv_set_mode(drive_t *d, int mode, int enabled, int powered)
 {
   const char *why = drive_set_mode(d, (drive_mode_t)mode, enabled != 0,

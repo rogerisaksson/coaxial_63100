@@ -17,7 +17,11 @@ const drive_t *Board_Drive(void);
 /** The PWM period the drive integrates over, seconds. */
 float Board_DriveTs(void);
 
-/** Enter a mode. */
+/** The drive to one that asks a current of it - the board's loop, the joint -, under Board_IrqHold: one that lets go
+    takes its ask along. */
+drive_t *Board_DriveAsked(void);
+
+/** Enter a mode; refused, nothing changes. Off, the compares are let go at once, the bridge open. */
 const char *Board_DriveSetMode(uint8_t mode);
 
 /** One setpoint by id, in its integer unit - see cmd_drive.c. */
@@ -40,10 +44,6 @@ void Board_DriveCyclesReset(void);
 /** The worst end of a step in TIM1 ticks past the trigger - conversion,
     interrupt entry and step together, against the period's 2 x ARR. */
 uint16_t Board_DriveExitTicks(void);
-
-/** Whether the drive is committing the compares, so the host's own duty
-    writes are refused while it does. */
-bool Board_DriveOwnsCompares(void);
 
 /** Take the parameters out of the calibration record. */
 void Board_DriveParamsFromCal(void);

@@ -59,6 +59,7 @@ SECTIONS
     *ctrl/src/ctrl.c.obj(.text .text.*)
     *ctrl/src/ctrl_loop.c.obj(.text .text.*)
     *daq/src/daq.c.obj(.text .text.*)
+    *daq/src/daq_tone.c.obj(.text .text.*)
     *board/src/board_daq.c.obj(.text .text.*)
     *board/src/board_drive.c.obj(.text .text.*)
     *board/src/board_ctrl.c.obj(.text .text.*)

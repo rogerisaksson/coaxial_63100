@@ -140,10 +140,7 @@ class GateDrivers(Device, GateControl, device=protocol.DEVICE_GATE_DRIVERS):
                          pack(*(('u32', q16(_unit(f) * period)) for f in fractions)))
 
     def _sync(self, on):
-        if on:
-            return self._ack(GateOp.SYNC, ON)
-        self._op(GateOp.SYNC, OFF)
-        return True
+        return self._ack(GateOp.SYNC, ON if on else OFF)
 
     def _trigger(self, ticks):
         return Reader(self._op(GateOp.TRIGGER, pack(('u16', int(ticks))))).u16()

@@ -408,6 +408,7 @@ def test_the_lease_holds_the_stage_to_motion(report):
         board.ctrl.slot('regulator', PI(kp=0.0, ki=0.0, limit=0.5))
         board.ctrl.drop()
         board.ctrl.rows([(leases * lease, 0.0)])
+        gd.configure(sync=True)             # a row is played by the samples' ticks: none, and nothing plays to keep a lease
         board.ctrl.on()
         rowed = _spent(gd, (leases - 0.5) * lease, board.drive.state, every)
         rowed_out = _spent(gd, 2 * lease, board.drive.state, every)

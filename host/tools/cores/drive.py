@@ -70,7 +70,7 @@ class Drive:
         f, vp, fp = ctypes.c_float, ctypes.c_void_p, ctypes.POINTER(ctypes.c_float)
         lib.drv_new.restype, lib.drv_new.argtypes = vp, [f]
         lib.drv_free.argtypes = [vp]
-        lib.drv_set_mode.restype = ctypes.c_char_p
+        lib.drv_set_mode.restype = lib.drv_mode_refused.restype = ctypes.c_char_p
         lib.drv_svm.restype, lib.drv_svm.argtypes = f, [f, f, f, fp]
         lib.drv_hex_clamp.restype, lib.drv_hex_clamp.argtypes = f, [fp, f, f]
         lib.drv_wrap.restype, lib.drv_wrap.argtypes = f, [f]
@@ -138,14 +138,22 @@ class Drive:
         return got
 
     def setpoints(self, **kw):
-        got: dict = dict.fromkeys(SETPOINTS, 0.0)
-        got.update(getattr(self, '_sp', {}))
-        got.update(kw)
-        self._sp = got
+        """The setpoints the law runs on, `kw` written among them: read off the core, whoever wrote them - its loop's
+        ask kept beside a copy of the host's was undone by the host's next write of another."""
         arr = self._sp_buf
-        for idx, k in enumerate(SETPOINTS):
-            arr[idx] = got[k]
-        self.lib.drv_setpoints_set(self.h, arr, len(SETPOINTS))
+        self.lib.drv_setpoints_get(self.h, arr, len(SETPOINTS))
+        got: dict[str, float] = dict(zip(SETPOINTS, map(float, arr)))
+        if kw:
+            got.update(kw)
+            for idx, k in enumerate(SETPOINTS):
+                arr[idx] = got[k]
+            self.lib.drv_setpoints_set(self.h, arr, len(SETPOINTS))
+        return got
+
+    def refused(self, mode, enabled=True, powered=True):
+        """Why `mode` would be refused now, None where it would be taken: nothing changed."""
+        why = self.lib.drv_mode_refused(self.h, mode, int(enabled), int(powered))
+        return why.decode() if why else None
 
     def mode(self, mode, enabled=True, powered=True):
         why = self.lib.drv_set_mode(self.h, mode, int(enabled), int(powered))

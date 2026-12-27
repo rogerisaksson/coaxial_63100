@@ -7,6 +7,7 @@ import sys
 
 from tools.cores.build import build, find_cc
 
+from daq_ladder_kit import TESTS as LADDER
 from test_modbus_core import Report
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -15,6 +16,7 @@ DAQ = os.path.join(REPO, 'daq')
 FILTER = os.path.join(REPO, 'filter')
 SOURCES = [os.path.join(DAQ, 'test', 'harness.c'),
            os.path.join(DAQ, 'src', 'daq.c'),
+           os.path.join(DAQ, 'src', 'daq_tone.c'),
            os.path.join(FILTER, 'src', 'filter.c')]
 INCLUDES = [os.path.join(DAQ, 'inc'), os.path.join(FILTER, 'inc'), os.path.join(REPO, 'comms', 'inc')]
 
@@ -369,44 +371,6 @@ def test_the_chain(report, e):
                  said is None and e.lib.daq_h_filtering() == 0)
 
 
-def test_the_ladder(report, e):
-    """Rungs are built from the bottom; the task climbs when the ring
-    backs up and comes down only after a while at the low mark."""
-    e.fresh(bytes_=16 * 10 + 8, fields=1, accumulate=1, adapt=1, start=False)
-    stride = e.lib.daq_h_stride()
-    capacity = e.lib.daq_h_capacity()
-    e.lib.daq_h_ladder(6, 1, 8, 512, 3)
-    said = [e.lib.daq_h_set_rung(2, 1, e.coeffs([]), 0, 1),
-            e.lib.daq_h_set_rung(4, 1, e.coeffs([]), 0, 1),
-            e.lib.daq_h_set_rung(0, 1, e.coeffs([]), 0, 1),
-            e.lib.daq_h_set_rung(1, 2, e.coeffs([]), 0, 1)]
-    report.check('rung 2 before 1 is refused, rung 4 does not exist, 0 then 1 take',
-                 said[0] is not None and b'bottom' in said[0]
-                 and said[1] is not None and b'four rungs' in said[1]
-                 and said[2] is None and said[3] is None, str(said))
-    assert e.lib.daq_h_start(0) == 1
-    climb = capacity * 6 // 8
-    e.feed_records(climb)
-    report.check('at six eighths of the ring the task takes rung 1: '
-                 'its boxcar is the accumulate now',
-                 e.lib.daq_h_rung() == 1 and e.lib.daq_h_accumulate() == 2
-                 and e.lib.daq_h_rung_changes() == 1,
-                 'rung %d, accumulate %d, capacity %d' % (
-                     e.lib.daq_h_rung(), e.lib.daq_h_accumulate(), capacity))
-    e.take()
-    e.feed_records(2 * 2)          # two records at boxcar 2, ring near empty
-    report.check('one look at an empty ring is not enough to come down',
-                 e.lib.daq_h_rung() == 1)
-    e.take()
-    e.feed_records(2 * 2)
-    report.check('the third record at the low mark brings it down to rung 0',
-                 e.lib.daq_h_rung() == 0 and e.lib.daq_h_accumulate() == 1
-                 and e.lib.daq_h_rung_changes() == 2,
-                 'rung %d after %d changes' % (e.lib.daq_h_rung(), e.lib.daq_h_rung_changes()))
-    report.check('the stride never changed: a rung is a design, not a shape',
-                 e.lib.daq_h_stride() == stride)
-
-
 def test_the_tone(report, e):
     """The generator owes exactly the samples the elapsed cycles bought."""
     e.fresh(fields=2, accumulate=1)
@@ -463,7 +427,7 @@ def test_the_tone(report, e):
 ROSTER = (test_the_ring, test_the_window, test_closed_by_the_clock,
           test_pins_and_sensors, test_a_finite_task, test_losing_power,
           test_the_live_accumulator, test_the_sweep_and_the_gate,
-          test_the_chain, test_the_ladder, test_the_tone)
+          test_the_chain, *LADDER, test_the_tone)
 
 
 def main():

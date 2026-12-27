@@ -74,6 +74,16 @@ void world_drive_rest(int i)
   }
 }
 
+void world_drive_samples(int i, bool on)
+{
+  world_drive_t *b = at(i);
+
+  if (b != NULL)
+  {
+    b->unsampled = !on;
+  }
+}
+
 /** A period with the converters' bridge open: the law told its MOE, the rotor coasting. */
 static bool open_period(drive_t *d, bool moe, drive_out_t *out)
 {
@@ -101,7 +111,7 @@ uint32_t world_drive_run(int i, uint32_t periods, bool moe, bool supplied)
 
     for (uint32_t k = 0U; k < periods; k++)
     {
-      if (ctrl_loop_due(&b->loop))
+      if (!b->unsampled && ctrl_loop_due(&b->loop))
       {
         ctrl_loop_step(&b->loop, d, shaft_deg(b));
       }
@@ -203,7 +213,7 @@ int world_drive_loop_read(int i, double *out)
   {
     ctrl_loop_state(&b->loop, &st);
     out[0] = st.running ? 1.0 : 0.0;
-    out[1] = st.playing ? 1.0 : 0.0;
+    out[1] = (st.playing && !b->unsampled) ? 1.0 : 0.0;
     out[2] = (double)st.measured;
     out[3] = (double)st.command;
     out[4] = (double)st.hz;

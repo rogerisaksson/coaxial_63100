@@ -160,7 +160,8 @@ class SimulatedBoard:
         # The drive is what the phases and the gates follow: a record and the
         # modulation that produced it come from one electrical angle, or they
         # are two inventions that happen to be printed together.
-        self.gate_drivers.driven = self.drive
+        driven = self.gate_drivers.driven = self.drive
+        driven.sampled(False)               # the stand-in's own hook, none of the device's: no samples till armed
         self.daq.drive = self.drive
         # And the analog reads see the same current on the phases, so a tare
         # through them zeroes the records (values.py).
@@ -186,6 +187,7 @@ class SimulatedBoard:
         the loop keep it as the board's main() does."""
         gates = self.gate_drivers
         self.drive.renewed = self.ctrl.renewed = gates.renew
+        self.drive.taken = gates.taken
         gates.playing = self.ctrl.rows_playing
 
     def __repr__(self):

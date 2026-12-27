@@ -221,6 +221,22 @@ void Board_SyncOverrun(void)
   s.overruns++;
 }
 
+/* The injected groups stopped, no channel left on the sampling network. */
+static void latching_off(void)
+{
+  s.armed = false;
+
+  if (Board_PwmReady())
+  {
+    (void)HAL_ADCEx_InjectedStop_IT(&hadc3);
+    (void)HAL_ADCEx_InjectedStop(&hadc1);
+    (void)HAL_ADCEx_InjectedStop(&hadc2);
+    hadc1.Instance->PCSEL = 0U;
+    hadc2.Instance->PCSEL = 0U;
+    hadc3.Instance->PCSEL = 0U;
+  }
+}
+
 /* Scan mode on, once, on an ADC CubeMX generated without it - the two-rank
    injected sequence needs it. */
 static const char *scan_mode_on(ADC_HandleTypeDef *adc, const char *refusal)
@@ -277,7 +293,7 @@ static const char *arm_groups(void)
         || (HAL_ADCEx_InjectedStart(&hadc1) != HAL_OK)
         || (HAL_ADCEx_InjectedStart(&hadc2) != HAL_OK))
     {
-      Board_SyncDisarm();
+      latching_off();
       refused = "an injected group would not start - disarm, check AFE_ON, "
                 "and arm again";
     }
@@ -325,19 +341,20 @@ const char *Board_SyncArm(void)
   return refused;
 }
 
-void Board_SyncDisarm(void)
+const char *Board_SyncDisarm(void)
 {
-  s.armed = false;
+  const char *refused = NULL;
 
-  if (Board_PwmReady())
+  if (Board_Drive()->mode != DRIVE_OFF)
   {
-    (void)HAL_ADCEx_InjectedStop_IT(&hadc3);
-    (void)HAL_ADCEx_InjectedStop(&hadc1);
-    (void)HAL_ADCEx_InjectedStop(&hadc2);
-    hadc1.Instance->PCSEL = 0U;
-    hadc2.Instance->PCSEL = 0U;
-    hadc3.Instance->PCSEL = 0U;
+    refused = "the drive runs on these samples, its trip with it - set drive "
+              "mode 0 (off) first";
   }
+  else
+  {
+    latching_off();
+  }
+  return refused;
 }
 
 void Board_SyncState(board_sync_state_t *out)

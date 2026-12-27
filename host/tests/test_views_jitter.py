@@ -8,6 +8,7 @@ from tools.dev.focus import chosen
 from sleepers_kit import BEAT_MS, LATE_MS, Sleeper
 from views_kit import Report
 import views_jitter_beat_kit
+from views_jitter_writer_kit import TESTS as WRITER
 
 
 def test_atomic_tty_beat_and_diff_encoding(report):
@@ -387,6 +388,7 @@ ROSTER = (
     test_rate_work_measurement_and_course_cache_key,
     test_kept_module_persistence_and_craft_warmth,
     test_beat_emit_no_double_count_hover_handoff_and_body_cache,
+    *WRITER,
 )
 
 

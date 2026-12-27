@@ -16,6 +16,8 @@ API int drv_param_count(void);
 API void drv_params_set(drive_t *d, const float *v, int n);
 API void drv_params_get(const drive_t *d, float *v, int n);
 API void drv_setpoints_set(drive_t *d, const float *v, int n);
+API void drv_setpoints_get(const drive_t *d, float *v, int n);
+API const char *drv_mode_refused(const drive_t *d, int mode, int enabled, int powered);
 API const char *drv_set_mode(drive_t *d, int mode, int enabled, int powered);
 API void drv_set_theta(drive_t *d, float theta);
 API int drv_step(drive_t *d, const float *i3, float vdc, int enabled, float *duty3);

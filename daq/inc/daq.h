@@ -193,7 +193,8 @@ void daq_init(daq_t *d, uint8_t *buf, uint32_t bytes, const daq_guard_t *guard,
 void daq_set_ladder(daq_t *d, const daq_ladder_t *ladder);
 
 /** A task that passed the glue's checks becomes the engine's: the stride,
-    the buffers empty, the ladder at the bottom. */
+    the buffers empty, the last one's ladder forgotten with its chain - a
+    plain filter set before stays. */
 void daq_begin(daq_t *d, const daq_task_t *task);
 
 /** The counters and the window back to nothing, and the task running. */
@@ -207,7 +208,8 @@ void daq_lose_power(daq_t *d);
 
 /* ---- the chain, the ladder and the generator --------------------------- */
 
-/** NULL, or the reason in the board's own words. */
+/** NULL, or the reason in the board's own words. A filter takes the ladder's
+    place, and rung 0 the filter's: the engine has one chain. */
 const char *daq_set_filter(daq_t *d, const filter_biquad_t *sections,
                            uint8_t count, uint16_t decimate);
 const char *daq_set_rung(daq_t *d, uint8_t rung, uint16_t boxcar,

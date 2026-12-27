@@ -37,7 +37,10 @@ bool Board_SyncReady(void);
 
 /** Start latching. False unless ready. Refuses the meter while armed. */
 const char *Board_SyncArm(void);
-void Board_SyncDisarm(void);
+
+/** Stop latching, the converters back to the meter. Refused while the drive runs: its law and its trip are the
+    samples', and without them the stage held its last duties with nothing watching the current. */
+const char *Board_SyncDisarm(void);
 bool Board_SyncArmed(void);
 
 /** The last triple, copied whole so no reader mixes two conversions. */

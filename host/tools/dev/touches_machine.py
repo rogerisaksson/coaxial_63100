@@ -8,7 +8,7 @@ from tools.dev.suites_named import (AEROBAT, AERO_CORE, BALLISTIC, BEDSIDE, BORN
                                     REACH, REGISTRY, RENDER, REPLAYS, SAYS, SCENARIOS, SENSORLESS, SERVO_CORE, SHIELD,
                                     SIGHT, SIMULATED, SITUATION, STICTION, STRUCTURE, SUBSTRATE, SWEEP, SYSID,
                                     SYSID_LIVE, TERMS, THERMAL_CORE, TICK, TUNE, VAULT, VIEWS_BUILT, VIEWS_CLOTHES,
-                                    VIEWS_FLOOR, VIEWS_HUMANOID, WASD, WAYFINDER, WBC, WBC_CORE, WEAR, WRENCH)
+                                    VIEWS_FLOOR, VIEWS_HUMANOID, WALKED, WASD, WAYFINDER, WBC, WBC_CORE, WEAR, WRENCH)
 
 #: machine/'s rows of the path map (`touches.TOUCHES`) in its order: a module's before its folder's.
 MACHINE = (
@@ -16,6 +16,7 @@ MACHINE = (
     ('host/machine/rig/ansi.py',                   (SIMULATED, CONTROLLER)),
     ('host/machine/rig/parts.py',                  (CONTROLLER, CTRL_CORE, CYCLIC)),
     ('host/machine/rig/cyclic.py',                 (CYCLIC,)),
+    ('host/machine/rig/live.py',                   (CONTROLLER, SIMULATED, MCP, WALKED)),
     ('host/machine/aircraft/quad.py',          QUADS + (AERO_CORE, QUAD_STREAMS)),
     ('host/machine/aircraft/weather.py',       QUADS + (QUAD_STREAMS, HELICOPTER, AEROBAT)),
     ('host/machine/aircraft/senses.py',        QUADS + (QUAD_STREAMS,)),

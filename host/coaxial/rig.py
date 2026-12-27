@@ -220,22 +220,28 @@ class Coaxial63100(Task, TaskStream, Acquisition):
 
         loaded = self._link(True if self.execution_mode is SIMULATED
                             else None if self._fallback and self.execution_mode is HARDWARE else False)
+        try:
+            self._stood(loaded)
+        except BaseException:
+            # Open whole or not at all, its port let go - a refusal's, or a host from git's to open (later): a rig
+            # half open was taken for an open one at the next open().
+            self.close()
+            raise
+        return self
+
+    def _stood(self, loaded):
+        """The board just linked made the rig's: its stage, its image asked about but where one was `loaded`, an
+        emulated one's world, its supply."""
         self.gates = GateStage(self.board)
         # The board's way back to its rig.
         self.board.rig = self
         self.simulated = not self.origin.real
         if self.own_image and not self.simulated and not loaded and not self.chained:
-            try:
-                self._own_image()
-            except BaseException:
-                self.close()                # its port let go: a refusal's, or a host from git's to open (later)
-                raise
+            self._own_image()
         if sessionmod.standing(self.origin) == 'emulated':
             self._in_its_world()
-
         if self.power_afe:
             self._take_afe()
-        return self
 
     def _connect(self, simulated, why=None):
         """The session, and the board on it: opening the link is what finds none there - the port named alone,

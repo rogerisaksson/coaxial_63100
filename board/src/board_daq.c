@@ -131,15 +131,15 @@ uint8_t *Board_DaqLend(uint32_t bytes)
   return lent;
 }
 
-/** True when the injected sequence converts every selected field: the three
+/** True when the injected sequence converts every field of `task`: the three
     phases, and the DC link and NTC that ride rank 2. */
-static bool only_injected(const daq_t *d)
+static bool only_injected(const daq_task_t *task)
 {
   bool only = true;
 
-  for (uint8_t f = 0U; (f < d->task.fields) && only; f++)
+  for (uint8_t f = 0U; (f < task->fields) && only; f++)
   {
-    only = Board_AdcInjected(d->task.order[f]);
+    only = Board_AdcInjected(task->order[f]);
   }
   return only;
 }
@@ -182,10 +182,6 @@ static const char *refused_before_fields(const board_daq_config_t *cfg)
     why = "accumulate is at most 32767 - beyond that the record's sum "
           "overflows a signed 32-bit total and stops being a measurement";
   }
-  else if (!Board_AdcSetSampleTime(cfg->sample_time))
-  {
-    why = "sample_time is 0 to 7, shortest window first";
-  }
   else
   {
     /* Every check passed. */
@@ -211,26 +207,26 @@ static uint8_t select_fields(uint16_t mask, uint8_t *order)
   return count;
 }
 
-/** The checks over the fields just selected. NULL when they all pass. */
+/** The checks over the fields `task` selects, on an engine that filters or not. NULL when they all pass. */
 static const char *refused_with_fields(const board_daq_config_t *cfg,
-                                       const daq_t *d)
+                                       const daq_task_t *task, bool filtering)
 {
   const char *why = NULL;
 
-  if (d->task.fields == 0U)
+  if (task->fields == 0U)
   {
     why = "no channels selected - the mask is over the rows of 0x6D kind 0";
   }
   /* TIM1 clock means the injected group, and that group converts the three
      phases and nothing else. */
-  else if ((cfg->clock == BOARD_DAQ_CLOCK_TIM1) && !only_injected(d))
+  else if ((cfg->clock == BOARD_DAQ_CLOCK_TIM1) && !only_injected(task))
   {
     why = "the TIM1 clock carries what the injected sequence converts - "
           "the three phases, and the DC link and the NTC on rank 2. Any "
           "other channel has to come through the meter on the software "
           "clock";
   }
-  else if ((cfg->accumulate == 0U) && d->filtering)
+  else if ((cfg->accumulate == 0U) && filtering)
   {
     why = "a clock-closed record and a filter are alternatives: a "
           "fixed-rate filter needs a fixed decimation, and a window's "
@@ -266,11 +262,13 @@ const char *Board_DaqConfigure(const board_daq_config_t *cfg)
 
     (void)memset(&task, 0, sizeof(task));
     task.fields = select_fields(cfg->channels, task.order);
-    /* The refusals over the fields read them off the engine's task, so the
-       order is set before they run and the rest only once they pass. */
-    d->task.fields = task.fields;
-    (void)memcpy(d->task.order, task.order, sizeof(task.order));
-    refusal = refused_with_fields(cfg, d);
+    /* The engine is told a task whole or not at all: one refused once its fields were in left the old stride over
+       the new fields, and a start tore every record. A ladder's chain is no filter here: a new task forgets it. */
+    refusal = refused_with_fields(cfg, &task, d->filtering && (d->rungs_held == 0U));
+    if (refusal == NULL)
+    {
+      refusal = Board_AdcSetSampleTime(cfg->sample_time) ? NULL : "sample_time is 0 to 7, shortest window first";
+    }
     if (refusal == NULL)
     {
       task.accumulate = cfg->accumulate;

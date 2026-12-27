@@ -62,6 +62,8 @@ void Board_CtrlState(board_ctrl_state_t *out)
   const uint32_t masked = Board_IrqHold();
 
   ctrl_loop_state(&s, out);
+  /* A row plays by the samples that tick it: with none it stands, and its lease runs out. */
+  out->playing = out->playing && Board_SyncArmed();
   Board_IrqRelease(masked);
 }
 
@@ -103,7 +105,7 @@ void Board_CtrlClear(void)
 const char *Board_CtrlRun(bool on)
 {
   const uint32_t masked = Board_IrqHold();
-  const char *why = ctrl_loop_run(&s, on);
+  const char *why = ctrl_loop_run(&s, Board_DriveAsked(), on);
 
   Board_IrqRelease(masked);
   return why;

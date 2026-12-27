@@ -10,7 +10,8 @@
 #include <math.h>
 
 /** The drive glue's state: the law, the record's derate and clamp, the
-    ownership of the compares, the step's cost, and the converters' scaling. */
+    step's cost, and the converters' scaling. Whether the compares are the
+    drive's is the stage's to say (Board_PwmDriveOwns). */
 static struct
 {
   drive_t drive;
@@ -19,7 +20,6 @@ static struct
   float derate;
   /** The clamp the record asked for, before any derating. */
   float i_max_cal;
-  bool owned;                     /**< the drive holds the compares */
   uint32_t cycles_last;           /**< what one step cost, raw CYCCNT */
   uint32_t cycles_max;
   /** Where TIM1 stood when the step ended, in ticks past the trigger: the
@@ -215,7 +215,6 @@ void Board_DriveInit(void)
   drive_init(&s.drive, ts);
   s.drive.cycles = Board_Cycles;
   Board_DriveParamsFromCal();
-  s.owned = false;
   s.cycles_max = 0U;
   s.model_sq_sum[2] = 0.0f;
   s.model_sq_sum[1] = 0.0f;
@@ -234,32 +233,66 @@ float Board_DriveTs(void)
   return s.drive.ts;
 }
 
+drive_t *Board_DriveAsked(void)
+{
+  return &s.drive;
+}
+
+/* The period the board was laid with again, where the law had stretched it. */
+static void period_back(void)
+{
+  const uint16_t arr_nom = (uint16_t)s.arr;
+
+  if ((s.arr >= 64.0f) && (s.arr_active != arr_nom))
+  {
+    if (Board_PwmSetPeriod(arr_nom))
+    {
+      s.arr_active = arr_nom;
+      if (arr_nom > s.trig_lead)
+      {
+        (void)Board_SyncSetTrigger((uint16_t)(arr_nom - s.trig_lead));
+      }
+    }
+  }
+}
+
+/* The stage let go, whoever took it from the law - the law itself, a stage dropped, the host: the period back, and
+   the compares where they are still the drive's. */
+static void let_go(void)
+{
+  period_back();
+  if (Board_PwmDriveOwns())
+  {
+    Board_PwmDriveOwn(false);
+  }
+}
+
 const char *Board_DriveSetMode(uint8_t mode)
 {
-  const char *why = "the drive has not been initialised - the board has not "
-                    "finished starting";
+  const drive_mode_t asked = (drive_mode_t)mode;
+  const char *why = s.ready ? drive_mode_refused(&s.drive, asked, Board_PwmIsEnabled(), Board_AfeOn())
+                            : "the drive has not been initialised - the board has not "
+                              "finished starting";
 
-  if (s.ready)
+  if ((why == NULL) && (asked != DRIVE_OFF))
   {
-    const char *sync = ((mode != (uint8_t)DRIVE_OFF) && !Board_SyncArmed())
-                       ? Board_SyncArm() : NULL;
+    why = Board_SyncArm();     /* no triple, no loop: the sync's own words; armed already is no refusal */
+  }
+  if (why == NULL)
+  {
+    /* The record may have been edited since the last mode change; a drive
+       running yesterday's gains after today's calibration is the stale copy
+       the record's one home for scaling exists to prevent. */
+    Board_DriveParamsFromCal();
 
-    if (sync != NULL)
-    {
-      why = sync;              /* no triple, no loop: the sync's own words */
-    }
-    else
-    {
-      /* The record may have been edited since the last mode change; a drive
-         running yesterday's gains after today's calibration is the stale copy
-         the record's one home for scaling exists to prevent. */
-      Board_DriveParamsFromCal();
+    const uint32_t masked = Board_IrqHold();
 
-      const uint32_t masked = Board_IrqHold();
-      why = drive_set_mode(&s.drive, (drive_mode_t)mode,
-                           Board_PwmIsEnabled(), Board_AfeOn());
-      Board_IrqRelease(masked);
+    why = drive_set_mode(&s.drive, asked, Board_PwmIsEnabled(), Board_AfeOn());
+    if (s.drive.mode == DRIVE_OFF)
+    {
+      let_go();                /* now, not at a sample that may not come */
     }
+    Board_IrqRelease(masked);
   }
   return why;
 }
@@ -506,22 +539,6 @@ uint16_t Board_DriveExitTicks(void)
   return s.exit_ticks_max;
 }
 
-bool Board_DriveOwnsCompares(void)
-{
-  return s.owned;
-}
-
-/* The stage is the drive's from the first triple until it lets go - taken
-   once, not asked for every period. */
-static void own_pwm(void)
-{
-  if (!s.owned)
-  {
-    Board_PwmDriveOwn(true);
-    s.owned = true;
-  }
-}
-
 /* vrintr.f32 on Cortex-M7: one instruction, no branch; lrintf is a library
    call from ITCM. */
 static inline int32_t rounded(float x)
@@ -578,31 +595,15 @@ static void commit_duties(const drive_out_t *out, bool enabled)
 
       ticks[k] = (uint16_t)rounded(duty * arr);
     }
-    own_pwm();
-    Board_PwmSetNext(ticks);
-  }
-  else if (s.owned)
-  {
-    if ((s.arr >= 64.0f) && (s.arr_active != (uint16_t)s.arr))
+    if (!Board_PwmDriveOwns())
     {
-      const uint16_t arr_nom = (uint16_t)s.arr;
-      const uint16_t lead = s.trig_lead;
-
-      if (Board_PwmSetPeriod(arr_nom))
-      {
-        s.arr_active = arr_nom;
-        if (arr_nom > lead)
-        {
-          (void)Board_SyncSetTrigger((uint16_t)(arr_nom - lead));
-        }
-      }
+      Board_PwmDriveOwn(true);
     }
-    Board_PwmDriveOwn(false);
-    s.owned = false;
+    Board_PwmSetNext(ticks);
   }
   else
   {
-    /* The stage down and not the drive's: nothing to let go. */
+    let_go();
   }
 }
 

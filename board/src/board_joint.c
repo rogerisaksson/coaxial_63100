@@ -6,6 +6,8 @@
 #include "board_joint.h"
 #include "board_joint_law.h"
 #include "board.h"
+#include "board_drive.h"
+#include "board_irq.h"
 #include "board_limits.h"
 
 #include <math.h>
@@ -33,6 +35,7 @@
 #define JOINT_BANK_LIMIT    3U
 #define JOINT_BANK_CURRENT  4U
 #define JOINT_EX_VALUE      3U       /* Modbus: illegal data value */
+#define JOINT_EX_DEVICE     4U       /* Modbus: server device failure */
 #define JOINT_UNITS_SPAN    10000.0  /* the state's shares, 1/10000 */
 
 static const uint16_t BANK_BASE[BOARD_JOINT_BANKS] = {
@@ -58,7 +61,9 @@ typedef struct
   double   seen_d;                    /* rad/s */
   double   seen_was;                  /* rad at the last setpoint */
   uint8_t  gate;
+  uint8_t  mode;                      /* the drive's, taken as the gate closed; off, none was */
   bool     fresh;                     /* a setpoint landed since the law last ran */
+  volatile bool asks;                 /* the drive's q current is the joint's, as of the last sample */
   float    iq;                        /* A: the law's last ask, held to the next setpoint */
 } joint_t;
 
@@ -135,6 +140,86 @@ static void bank_word(uint8_t b, uint16_t off, uint16_t value)
   }
 }
 
+/* The joint asks no more: the current it asked goes with it. Stood, a joint whose gate was closed, or told anew what it
+   drives, was driven on at its last. */
+static void ask_no_more(void)
+{
+  const uint32_t masked = Board_IrqHold();
+
+  if (s.asks)
+  {
+    Board_DriveAsked()->sp.iq_ref = 0.0f;
+    s.asks = false;
+  }
+  Board_IrqRelease(masked);
+}
+
+/* The gate opened: the mode it took given back once, where nothing else has set the drive since. True where the drive
+   will have it. */
+static bool opened(void)
+{
+  bool given = true;
+
+  if ((s.mode != (uint8_t)DRIVE_OFF) && (Board_Drive()->mode == DRIVE_OFF))
+  {
+    given = (Board_DriveSetMode(s.mode) == NULL);
+  }
+  if (given)
+  {
+    s.mode = (uint8_t)DRIVE_OFF;
+  }
+  return given;
+}
+
+/* The gate closed to `value`: the drive off, its mode kept to give back; then the bridge open, or its low sides on. */
+static void closed(uint8_t value)
+{
+  static const uint16_t LOW_SIDES[BOARD_PWM_PHASES] = { 0U, 0U, 0U };
+  const uint8_t mode = (uint8_t)Board_Drive()->mode;
+
+  ask_no_more();
+  if (mode != (uint8_t)DRIVE_OFF)
+  {
+    s.mode = mode;
+  }
+  if (Board_DriveSetMode((uint8_t)DRIVE_OFF) != NULL)
+  {
+    /* No drive laid yet: no bridge to open or short. */
+  }
+  else if (value == BOARD_JOINT_GATE_SHORT)
+  {
+    (void)Board_PwmSetAll(LOW_SIDES);        /* a stage that is off has none to short */
+  }
+  else
+  {
+    Board_PwmOpen();
+  }
+}
+
+/* The gate to `value`: 0, or the exception where the drive will not have its mode again. */
+static uint8_t gate_to(uint8_t value)
+{
+  uint8_t ex = 0U;
+
+  if (value == s.gate)
+  {
+    /* Asked twice, asked once. */
+  }
+  else if (value == BOARD_JOINT_GATE_ON)
+  {
+    ex = opened() ? 0U : JOINT_EX_DEVICE;
+  }
+  else
+  {
+    closed(value);
+  }
+  if (ex == 0U)
+  {
+    s.gate = value;
+  }
+  return ex;
+}
+
 uint8_t Board_JointWrite(uint8_t unit, uint16_t addr, uint16_t value)
 {
   const int8_t b = bank_of(addr);
@@ -176,6 +261,7 @@ uint8_t Board_JointWrite(uint8_t unit, uint16_t addr, uint16_t value)
         (void)Board_ImuSetFeature(JOINT_SH2_GYRO, (uint32_t)s.config[JOINT_IMU]);
         (void)Board_ImuSetFeature(JOINT_SH2_ACCEL, (uint32_t)s.config[JOINT_IMU]);
       }
+      ask_no_more();
       s.turns = 0;
       s.updates = 0U;
       s.landed = false;
@@ -188,7 +274,7 @@ uint8_t Board_JointWrite(uint8_t unit, uint16_t addr, uint16_t value)
   }
   else
   {
-    s.gate = (uint8_t)value;
+    ex = gate_to((uint8_t)value);
   }
   return ex;
 }
@@ -342,5 +428,6 @@ bool Board_JointTick(float ts, float *iq_amps)
       }
     }
   }
+  s.asks = driven;
   return driven;
 }

@@ -15,23 +15,34 @@
 #define CCER_OUTPUTS (TIM_CCER_CC1E | TIM_CCER_CC1NE | TIM_CCER_CC2E \
                       | TIM_CCER_CC2NE | TIM_CCER_CC3E | TIM_CCER_CC3NE)
 
-/** The stage's state: the compares as mirrored, the fine duty and its
-    residue, the alternating triples, the dead-time skew, the counted hold,
-    the arm, and the drive's next triple. */
+/** Who writes the compares, one at a time: the stage's one state, entered through board_pwm_enter alone. A break
+    clears MOE and leaves it: whether the stage is armed is Board_PwmIsEnabled's to say. */
+typedef enum
+{
+  STAGE_OFF = 0,     /**< let go: every duty none */
+  STAGE_HELD,        /**< a triple stands: the zero it is armed at, or the host's whole ticks, counted or not */
+  STAGE_DITHERED,    /**< the host's fraction, a sigma-delta a period */
+  STAGE_ALTERNATED,  /**< the host's two triples, one a period */
+  STAGE_DRIVEN       /**< the drive's */
+} board_pwm_stage_t;
+
+/** The stage's state: who writes the compares, the compares as mirrored, the
+    fine duty and its residue, the alternating triples, the dead-time skew,
+    the counted hold, and the drive's next triple. */
 typedef struct
 {
+  volatile board_pwm_stage_t stage;
+
   /** Compare value per phase, mirrored so a read does not race the timer. */
   uint16_t duty[BOARD_PWM_PHASES];
 
   /** What was asked for, in ticks Q16.16, and the fraction not yet spent. */
   uint32_t want_q16[BOARD_PWM_PHASES];
   uint32_t residue[BOARD_PWM_PHASES];
-  volatile bool dither;
 
   /** Two triples the update interrupt swaps between, one per PWM period, and
       which of them the next period gets. */
   uint16_t alt[2][BOARD_PWM_PHASES];
-  volatile bool alternate;
   volatile uint8_t alt_next;
 
   volatile uint8_t skew;          /* DTG counts, one way then the other */
@@ -42,10 +53,6 @@ typedef struct
   /* Periods left of a counted hold, 0 when free-running. */
   volatile uint32_t countdown;
 
-  /** Set by Board_PwmEnable, cleared by Board_PwmDisable. A break clears MOE alone: whether the stage is armed is
-      Board_PwmIsEnabled's to say. */
-  volatile bool armed;
-
   /** TIM1's ARR once it is clocked and counting: CubeMX's init sets both and
       nothing here changes either, so a period's calls read it here. */
   volatile uint32_t arr;
@@ -54,7 +61,6 @@ typedef struct
       TIM1's update at the underflow. */
   uint16_t next[BOARD_PWM_PHASES];
   volatile bool next_pending;
-  volatile bool drive_owns;
 
   /** The bridge open since the drive let go, and whether the drive's first
       triple since has landed - in force from the overflow after it. */
@@ -77,7 +83,12 @@ typedef struct
 
 extern board_pwm_internal_t board_pwm_s;
 
+/** The compares to `stage`, what the one before was writing gone with it - its counted hold, the drive's triple to
+    come, its direct writes. Called under Board_IrqHold. */
+void board_pwm_enter(board_pwm_stage_t stage);
 void board_pwm_leave_direct(void);
-void board_pwm_update_irq(bool wanted);
+/** TIM1's update interrupt on where the stage as it stands has work for it, off where not. Called under Board_IrqHold,
+    after whatever changed the stage. */
+void board_pwm_update_irq(void);
 
 #endif /* BOARD_PWM_INTERNAL_H */

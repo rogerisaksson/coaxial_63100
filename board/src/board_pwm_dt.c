@@ -250,7 +250,7 @@ const char *Board_PwmSetDeadTimeSkew(int8_t counts)
     board_pwm_s.skew_up = (counts >= 0);
     /* The skew wants both updates, so the drive's triples go back to being
        landed; without it they go straight in again. */
-    if (board_pwm_s.drive_owns)
+    if (board_pwm_s.stage == STAGE_DRIVEN)
     {
       if (board_pwm_s.skew != 0U)
       {
@@ -265,8 +265,7 @@ const char *Board_PwmSetDeadTimeSkew(int8_t counts)
         /* Straight in already. */
       }
     }
-    board_pwm_update_irq((board_pwm_s.skew != 0U) || board_pwm_s.dither
-                         || (board_pwm_s.drive_owns && !board_pwm_s.direct));
+    board_pwm_update_irq();
 
     if (board_pwm_s.skew == 0U)
     {

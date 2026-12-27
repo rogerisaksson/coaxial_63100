@@ -337,6 +337,8 @@ typedef struct
 
   /* POLARITY */
   uint32_t pol_step;
+  uint32_t pol_len;                  /**< periods a pulse and a gap, as the setpoints had them at the mode's entry */
+  uint32_t pol_gap;
   float    pol_pos;                  /**< peak |id| on the +pulse, A */
   float    pol_neg;
 
@@ -381,7 +383,11 @@ void drive_set_theta_setpoint(drive_t *d, float theta);
     (w Lq i)^2 + (R i + w lambda)^2 inside (v_frac vdc / sqrt 3)^2. */
 float drive_room(const drive_t *d);
 
-/** Change mode. */
+/** Why the mode would be refused now, NULL where nothing stands against it: nothing is changed by asking. */
+const char *drive_mode_refused(const drive_t *d, drive_mode_t mode, bool stage_enabled,
+                               bool powered);
+
+/** Change mode. Refused, nothing changes. */
 const char *drive_set_mode(drive_t *d, drive_mode_t mode, bool stage_enabled,
                            bool powered);
 

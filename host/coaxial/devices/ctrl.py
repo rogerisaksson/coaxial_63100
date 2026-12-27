@@ -134,7 +134,7 @@ class Ctrl(Device, Controller, device=protocol.DEVICE_CTRL):
         return self._ack(CtrlOp.RUN, pack(('u8', 1)))
 
     def off(self):
-        """Stopped; the drive keeps the last command."""
+        """Stopped: the current the loop asked goes with it, a drive on its own command keeps that."""
         return self._ack(CtrlOp.RUN, pack(('u8', 0)))
 
     def is_on(self):

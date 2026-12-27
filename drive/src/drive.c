@@ -54,8 +54,8 @@ void drive_init(drive_t *d, float ts)
 
 
 
-const char *drive_set_mode(drive_t *d, drive_mode_t mode, bool stage_enabled,
-                           bool powered)
+const char *drive_mode_refused(const drive_t *d, drive_mode_t mode, bool stage_enabled,
+                               bool powered)
 {
   /* The model needs neither a reference nor a stage: it is the currents, and
      the duties go to real gates only if MOE happens to be set. */
@@ -68,8 +68,7 @@ const char *drive_set_mode(drive_t *d, drive_mode_t mode, bool stage_enabled,
   }
   else if (mode == DRIVE_OFF)
   {
-    d->mode = DRIVE_OFF;
-    loop_reset(d);
+    /* Off is refused to no one. */
   }
   else if (!powered && !model)
   {
@@ -89,6 +88,27 @@ const char *drive_set_mode(drive_t *d, drive_mode_t mode, bool stage_enabled,
   }
   else
   {
+    /* Nothing stands against the mode. */
+  }
+  return why;
+}
+
+const char *drive_set_mode(drive_t *d, drive_mode_t mode, bool stage_enabled,
+                           bool powered)
+{
+  const char *why = drive_mode_refused(d, mode, stage_enabled, powered);
+
+  if (why != NULL)
+  {
+    /* Refused, nothing changes. */
+  }
+  else if (mode == DRIVE_OFF)
+  {
+    d->mode = DRIVE_OFF;
+    loop_reset(d);
+  }
+  else
+  {
     loop_reset(d);
     d->fault = DRIVE_FAULT_NONE;
     if ((mode == DRIVE_HOLD) || (mode == DRIVE_VOLT))
@@ -104,6 +124,8 @@ const char *drive_set_mode(drive_t *d, drive_mode_t mode, bool stage_enabled,
     if (mode == DRIVE_POLARITY)
     {
       d->pol_step = 0U;
+      d->pol_len = d->sp.pol_periods;
+      d->pol_gap = d->sp.pol_gap;
       d->pol_pos = 0.0f;
       d->pol_neg = 0.0f;
     }
@@ -472,11 +494,12 @@ static void current_loop(drive_t *d, float id, float iq, float vmax,
   }
 }
 
-/** Two pulses along theta_hat, +V then -V, a gap after each; then OFF. */
+/** Two pulses along theta_hat, +V then -V, a gap after each; then OFF. Their lengths are the mode's from its entry: read
+    off the setpoints as it ran, a pulse told longer in the gap began over. */
 static float polarity(drive_t *d, float id)
 {
-  const uint32_t p = d->sp.pol_periods;
-  const uint32_t g = d->sp.pol_gap;
+  const uint32_t p = d->pol_len;
+  const uint32_t g = d->pol_gap;
   const uint32_t at = d->pol_step;
   float v = 0.0f;
 

@@ -1,18 +1,13 @@
 /** daq.c - The acquisition engine - see daq.h. */
 #include "daq.h"
+#include "daq_sums.h"
 #include "board_units.h"
 
 #include <math.h>
 #include <string.h>
 
-/* The rotating unit vector drifts off length by rounding: every
-   TONE_RENORM_MASK + 1 samples it is put back, unless it has collapsed. */
-#define TONE_RENORM_MASK 1023U
-#define TONE_TINY        1e-6f
 #define DUTY_FULL        255U      /* a pin high for the whole window */
 #define IMU_SENSORS      0x0FU     /* the four sensor bits the IMU serves */
-#define DAQ_SUM_MIN_F    (-2147483648.0f)
-#define DAQ_SUM_MAX_F    2147483520.0f
 
 /* ---- the guard ---------------------------------------------------------- */
 
@@ -163,6 +158,15 @@ static uint8_t sensor_count(uint16_t mask)
 }
 
 /* ---- the ladder --------------------------------------------------------- */
+
+/** No rung held, none climbed: the chain is whoever's sets it next. */
+static void drop_ladder(daq_t *d)
+{
+  d->rungs_held = 0U;
+  d->rung = 0U;
+  d->low_for = 0U;
+  d->rung_changes = 0U;
+}
 
 /** Take rung `n`: its whole design, and the accumulate that goes with it. */
 static void take_rung(daq_t *d, uint8_t n)
@@ -537,11 +541,15 @@ void daq_begin(daq_t *d, const daq_task_t *task)
   (void)memset(d->live, 0, sizeof(d->live));
   (void)memset(d->filter, 0, sizeof(d->filter));
   clear_window(d);
-  /* A new task starts at the bottom: the ladder was designed against a
-     stride, and the stride is what just changed. */
-  d->rung = 0U;
-  d->low_for = 0U;
-  d->rung_changes = 0U;
+  /* A new task forgets the ladder, the rung's chain with it: it was designed
+     against a stride, and the stride is what just changed. The rung alone
+     forgotten, a task summed on a chain two rungs up. */
+  if (d->rungs_held > 0U)
+  {
+    filter_pass_through(&d->chain);
+    d->filtering = false;
+  }
+  drop_ladder(d);
 }
 
 bool daq_start(daq_t *d, uint32_t now)
@@ -622,6 +630,7 @@ const char *daq_set_filter(daq_t *d, const filter_biquad_t *sections,
     }
     /* The task's accumulate is the boxcar. One first stage. */
     d->chain.boxcar = 1U;
+    drop_ladder(d);              /* one chain, a filter's or a ladder's: no stale rung to climb into */
     d->filtering = (count > 0U) || (decimate > 1U);
     (void)memset(d->filter, 0, sizeof(d->filter));
   }
@@ -698,164 +707,6 @@ uint32_t daq_triggers_per_record(const daq_t *d)
   const uint32_t shaped = d->filtering ? (uint32_t)d->chain.decimate : 1U;
 
   return accumulate * decimate * shaped;
-}
-
-const char *daq_set_tone(daq_t *d, const daq_tone_ask_t *ask,
-                         uint32_t cycles_per_second, uint32_t now)
-{
-  daq_tone_t *t = &d->tone;
-  const char *why = NULL;
-
-  if (ask->hz == 0U)
-  {
-    t->on = false;
-  }
-  else if (ask->rate_hz == 0U)
-  {
-    why = "a generator needs a sample rate to be anything at all";
-  }
-  else if (ask->kind > DAQ_TONE_RAMP)
-  {
-    why = "kind is 0 for a sine or 1 for a ramp";
-  }
-  else if ((ask->kind == DAQ_TONE_RAMP) && (ask->amplitude < 2))
-  {
-    why = "a ramp counts up to `amplitude`, so it needs at least 2";
-  }
-  else if ((ask->kind == DAQ_TONE_SINE) && (ask->hz > (ask->rate_hz / 2U)))
-  {
-    why = "a tone at or past half its own sample rate is an alias of "
-          "something else - ask for a higher rate or a lower tone";
-  }
-  else
-  {
-    t->kind = ask->kind;
-    if (ask->kind == DAQ_TONE_RAMP)
-    {
-      t->step = ask->hz;
-      t->mod = ask->amplitude;
-    }
-    else
-    {
-      const float step = TWO_PI_F * (float)ask->hz / (float)ask->rate_hz;
-
-      t->cos_step = cosf(step);
-      t->sin_step = sinf(step);
-      t->x = 1.0f;
-      t->y = 0.0f;
-      t->amp = (float)ask->amplitude;
-    }
-    t->offset = (float)ask->offset;
-    t->cycles = cycles_per_second / ask->rate_hz;
-    t->at = now;
-    t->owed = 0U;
-    t->n = 0U;
-    t->on = true;
-  }
-  return why;
-}
-
-static void tone_renormalise(daq_tone_t *t, float x, float y)
-{
-  const float size = sqrtf((x * x) + (y * y));
-
-  if (size > TONE_TINY)
-  {
-    t->x = x / size;
-    t->y = y / size;
-  }
-}
-
-/** One tone sample: the unit vector turned by one step, renormalised every
-    1024 so the rotation's magnitude cannot creep; or the ramp, integer all
-    the way so a host computes the same value rather than something within a
-    tolerance of it. */
-static int32_t tone_next(daq_tone_t *t)
-{
-  int32_t out = 0;
-
-  if (t->kind == DAQ_TONE_RAMP)
-  {
-    const uint32_t n = t->n;
-    const uint64_t step_val = ((uint64_t)n * (uint64_t)t->step) % (uint64_t)(uint32_t)t->mod;
-    const int64_t  sum = (int64_t)t->offset + (int64_t)step_val;
-
-    t->n++;
-    if (sum >= INT32_MAX)
-    {
-      out = INT32_MAX;
-    }
-    else if (sum <= INT32_MIN)
-    {
-      out = INT32_MIN;
-    }
-    else
-    {
-      out = (int32_t)sum;
-    }
-  }
-  else
-  {
-    const float x = (t->x * t->cos_step) - (t->y * t->sin_step);
-    const float y = (t->x * t->sin_step) + (t->y * t->cos_step);
-
-    t->x = x;
-    t->y = y;
-    t->n++;
-    if ((t->n & TONE_RENORM_MASK) == 0U)
-    {
-      tone_renormalise(t, x, y);
-    }
-    const float val = t->offset + (t->amp * t->y);
-
-    /* Not a number, or past every float: 0. */
-    if (isfinite(val) != 0)
-    {
-      const float clamped = (val < DAQ_SUM_MIN_F)
-                            ? DAQ_SUM_MIN_F
-                            : ((val > DAQ_SUM_MAX_F) ? DAQ_SUM_MAX_F : val);
-
-      out = (int32_t)nearbyintf(clamped);
-    }
-  }
-  return out;
-}
-
-void daq_tone_poll(daq_t *d, uint32_t now, uint32_t burst)
-{
-  daq_tone_t *t = &d->tone;
-
-  if (t->on && d->running && (t->cycles != 0U))
-  {
-    /* Exactly the samples the elapsed time owed, and the remainder is carried
-       rather than dropped: a generator that rounded down every turn would run
-       slow by a fraction of a sample per poll, and a host checking phase would
-       see the drift and call it a lost record. */
-    const uint64_t elapsed = (uint64_t)(uint32_t)(now - t->at) + (uint64_t)t->owed;
-    const uint64_t owed64 = elapsed / (uint64_t)t->cycles;
-    uint32_t owed = (owed64 > (uint64_t)burst) ? burst : (uint32_t)owed64;
-
-    t->owed = (uint32_t)(elapsed % (uint64_t)t->cycles);
-    t->at = now;
-
-    /* A burst is bounded so one long gap cannot hold the caller's loop past
-       what it can afford; what the clamp drops is dropped rather than owed, or
-       the debt would burst again next turn. */
-    if (owed > burst)
-    {
-      owed = burst;
-    }
-    for (uint32_t i = 0U; i < owed; i++)
-    {
-      const int32_t sample = tone_next(t);
-
-      for (uint8_t f = 0U; f < d->task.fields; f++)
-      {
-        d->pending[f] = sample;
-      }
-      daq_feed(d, d->pending, now, 0U);
-    }
-  }
 }
 
 /* ---- the live accumulator ----------------------------------------------- */

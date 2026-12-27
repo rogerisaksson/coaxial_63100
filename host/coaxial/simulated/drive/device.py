@@ -77,9 +77,6 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         self._slot = DRIVES.take(self)
         self._lib = stand.library()
         self._law = stand.law(self._slot, self.TS)
-        self._sp = {'id_ref': 0.0, 'iq_ref': 0.0, 'theta': 0.0,
-                    'omega_target': 0.0, 'accel': 0.0, 'vd': 0.0, 'vq': 0.0,
-                    'pol_volts': 0.0, 'pol_periods': 0, 'pol_gap': 0}
         self._params = {}
         self._source = 'adc'
         #: The wall's clock the law stands at, the part of a period it is owed, and the
@@ -103,8 +100,9 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         self.afe_on: Callable[[], bool] = lambda: True
         self.drop: Optional[Callable[[], Any]] = None
         self.record: Callable[[], Any] = dict
-        #: And the stage's lease (gate op 11), a taken mode, setpoint or theta renewing it.
+        #: The stage's lease (gate op 11), a taken mode, setpoint or theta renewing it; the compares, a mode taking them.
         self.renewed: Callable[[], Any] = lambda: None
+        self.taken: Callable[[], Any] = lambda: None
         #: What the thermal envelope is scaling the clamp by, 1 to 0.
         self._derate = 1.0
         #: The sync's last window: the phases' mean squares, the link's mean amps.
@@ -324,29 +322,40 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         self._advance()
         if self._pace is None:
             self._at = time.perf_counter()
-        # Board_DriveSetMode: the triple armed for any mode but off, the record taken again.
-        if name != 'off' and self.arm_sync is not None:
-            self.arm_sync()
-        self._load()
-        why = self._law.mode(MODES[name], self._stage()[0], self.afe_on())
+        # Board_DriveSetMode: refused, nothing touched; the triple armed for any mode but off, the record taken again.
+        why = self._law.refused(MODES[name], self._stage()[0], self.afe_on())
         if why:
             raise RigError('%s (simulated)' % why)
+        if name != 'off':
+            if self.arm_sync is not None:
+                self.arm_sync()
+            self.taken()
+        self._load()
+        self._law.mode(MODES[name], self._stage()[0], self.afe_on())
         self.renewed()
         return True
 
     @rotor_locked
     def _set_setpoints(self, **values):
         for name in values:
-            if name not in self._sp:
-                raise ValueError('%r is not a setpoint; they are %s' % (name, ', '.join(self._sp)))
+            if name not in self.WRITES:
+                raise ValueError('%r is not a setpoint; they are %s' % (name, ', '.join(self.WRITES)))
         self._advance()                              # the old command's time, first
-        self._sp.update({k: float(v) for k, v in values.items()})
-        self._law.setpoints(**self._sp)
+        self._law.setpoints(**{k: float(v) for k, v in values.items()})
         self.renewed()
         return dict(values)
 
+    @rotor_locked
     def setpoints(self):
-        return dict(self._sp)
+        """Every setpoint as the law holds it, the board's loop's among them."""
+        self._advance()
+        return self._law.setpoints()
+
+    @rotor_locked
+    def sampled(self, on):
+        """The triples latched from now, or no more: the board's loop ticks on them."""
+        self._advance()
+        self._lib.world_drive_samples(self._slot, bool(on))
 
     @rotor_locked
     def set_theta(self, radians):

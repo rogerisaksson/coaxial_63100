@@ -18,7 +18,9 @@ limits, then stops.
 
 `status` alone says where the machine is. A flag beside it said the failsafe had been played, and
 no chunk after it took that back: silent a second time, the machine held its last setpoints for
-good, and stopped then its failsafe was passed by.
+good, and stopped then its failsafe was passed by. What is queued, and a line half fed, are the
+running machine's: they go as it ends, however it ends - left there by a trip, they moved the
+machine as it was started again, nothing sent since. Started as it runs it is refused, and runs on.
 """
 import collections
 import contextlib
@@ -32,6 +34,8 @@ from machine.rig.sequencer import Sequencer
 
 #: The longest `wait` sleeps between its looks at what is left to play, s: no event tells of time passing.
 LOOK_S = 0.05
+#: Where a machine has ended: nothing is taken, nothing is queued.
+ENDED = ('tripped', 'fault', 'stopped')
 #: What ties a line to others: it waits for its block's blank line.
 _TIED = re.compile(r'\b(label|goto|then|else|group)=')
 
@@ -74,9 +78,8 @@ class Live:
 
     def send(self, text):
         """Queue a chunk: None, or why not - in a line, for the writer to act on."""
-        if self.status in ('tripped', 'fault', 'stopped'):
-            return 'refused: the machine is %s%s' % (self.status,
-                                                     ' - ' + self.reason if self.reason else '')
+        if self.status in ENDED:
+            return self._ended()
         with self._lock:
             self._parsing += 1
         try:
@@ -88,6 +91,8 @@ class Live:
                     del self.errors[:-50]
                 return 'refused: ' + self.errors[-1]
             with self._cond:
+                if self.status in ENDED:            # it ended while the chunk was read
+                    return self._ended()
                 if self.buffered() + seq.seconds() > self.horizon:
                     return 'refused: %.2f s buffered, the horizon %.2f s - send when it drains' % (
                         self.buffered(), self.horizon)
@@ -99,6 +104,15 @@ class Live:
         finally:
             with self._lock:
                 self._parsing -= 1
+
+    def _ended(self):
+        return 'refused: the machine is %s%s' % (self.status, ' - ' + self.reason if self.reason else '')
+
+    def _dropped(self):
+        """What was sent and not played, gone: the queue, the chunk playing, a line or a block half fed."""
+        with self._cond:
+            self._chunks.clear()
+            self._until, self._partial, self._block = 0.0, '', []
 
     def feed(self, text):
         """Text as the model writes it: each finished line checked and queued at once, so
@@ -142,7 +156,7 @@ class Live:
                     what = self.events[self._told]
                     self._told += 1
                     break
-                if self.status in ('tripped', 'fault', 'stopped'):
+                if self.status in ENDED:
                     what = self.status + (': ' + self.reason if self.reason else '')
                     break
                 if self.buffered() <= low:
@@ -173,8 +187,12 @@ class Live:
                 self._cond.notify_all()
 
     def start(self):
-        """Arm, then play from the buffer on a thread of its own. An arming that raised is disarmed whole before it is
-        raised again: the actuators armed before the fault were left on with no thread to play their failsafe."""
+        """Arm, then play from the buffer, empty, on a thread of its own; refused as it plays already. An arming that raised
+        is disarmed whole before it is raised again: the actuators armed before the fault were left on with no thread to
+        play their failsafe."""
+        if self._thread is not None and self._thread.is_alive():
+            raise MachineError('the machine is %s already - stop() it first' % self.status)
+        self._dropped()
         try:
             self.machine.arm()
         except BaseException:
@@ -238,8 +256,9 @@ class Live:
             try:
                 self.machine.disarm()
             finally:
-                if self.status in ('running', 'failsafe'):
+                if self.status not in ENDED:
                     self._event('stopped')
+                self._dropped()
 
     def _limits(self, loop):
         """The alarm handler on a holding pass: its levels, its stop."""
@@ -262,9 +281,7 @@ class Live:
     def stop(self):
         """Stop playing: whatever is queued is dropped; the failsafe; disarmed."""
         self._stopping = True
-        with self._cond:
-            self._chunks.clear()
-            self._block, self._partial = [], ''
+        self._dropped()
         if self._thread is not None:
             self._thread.join()
             self._thread = None

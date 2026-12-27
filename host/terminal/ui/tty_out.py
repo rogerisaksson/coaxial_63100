@@ -343,36 +343,41 @@ class Writer:
                 self._cells = None
 
     def _run(self):
-        while True:
+        """The frames written as they are handed over, till `close`: whatever writing one raises is the next `put`'s,
+        and the frame is off this thread's hands. An error other than the terminal's ended the thread with its frame
+        in flight, and the page waited for it for good."""
+        prepared = None
+        while prepared is not _STOP:
             with self._cond:
                 while self._job is None:
                     self._cond.wait()
-                job = self._job
-            prepared, at = job
-            if prepared is _STOP:
+                prepared, at = self._job
+            try:
+                if prepared is not _STOP:
+                    self._written(prepared, at)
+            except Exception as e:  # the thread's edge: raised on the loop's at its next frame
+                self.fault = e
+            finally:
                 with self._cond:
                     self._job = None
                     self._cond.notify_all()
-                return
-            if at is not None:
-                sleep_until(at)
-            began = time.perf_counter()
-            try:
-                with WRITING:
-                    cells = self._cells if self._cells is not None and self._cells.writing(prepared) else None
-                    emit_atomic(self.console, prepared)
-                    _later()
-                    if cells is not None:
-                        cells.written()
-            except OSError as e:
-                self.fault = e
-            ended = time.perf_counter()
-            if at is not None and began - at > self._late:
-                stalls.missed('late', began - at)
-            if self._trace is not None:
-                size = len(prepared[0]) if isinstance(prepared, tuple) else 0   # its data, where it goes (`prepare_write`)
-                self._trace.write('%.6f %.6f %d %.6f\n' % (began, ended, size, -1.0 if at is None else at))
-                self._trace.flush()
-            with self._cond:
-                self.took, self._job = ended - began, None
-                self._cond.notify_all()
+
+    def _written(self, prepared, at):
+        """The frame `prepared` written at `at`, or now; `took` its write's seconds, its line of the trace."""
+        if at is not None:
+            sleep_until(at)
+        began = time.perf_counter()
+        with WRITING:
+            cells = self._cells if self._cells is not None and self._cells.writing(prepared) else None
+            emit_atomic(self.console, prepared)
+            _later()
+            if cells is not None:
+                cells.written()
+        ended = time.perf_counter()
+        self.took = ended - began
+        if at is not None and began - at > self._late:
+            stalls.missed('late', began - at)
+        if self._trace is not None:
+            size = len(prepared[0]) if isinstance(prepared, tuple) else 0   # its data, where it goes (`prepare_write`)
+            self._trace.write('%.6f %.6f %d %.6f\n' % (began, ended, size, -1.0 if at is None else at))
+            self._trace.flush()

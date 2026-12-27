@@ -37,7 +37,9 @@
     word first) - the banks' order, this board's alone. */
 #define BOARD_JOINT_TURN       0x0400U
 #define BOARD_JOINT_TURN_WORDS 10U
-/** The gate's register, written by FC06: off, on, the phases shorted. */
+/** The gate's register, written by FC06. Off: no torque and nothing switched, the bridge open. Shorted: the phases
+    through the low sides. Either takes the drive's mode with it, and on gives the mode back - refused, exception 4,
+    where the drive will not have it. */
 #define BOARD_JOINT_GATE      0x0300U
 #define BOARD_JOINT_GATE_OFF  0U
 #define BOARD_JOINT_GATE_ON   1U

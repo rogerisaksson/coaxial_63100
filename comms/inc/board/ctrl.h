@@ -14,7 +14,7 @@ extern "C" {
 /** The loop as it stands: the core's. */
 typedef ctrl_loop_state_t board_ctrl_state_t;
 
-void Board_CtrlState(board_ctrl_state_t *out);
+void Board_CtrlState(board_ctrl_state_t *out);     /* `playing` only while the drive's samples tick it */
 
 /** A slot, 0 prefilter .. 3 regulator, as a kind and its parameters; stopped only. */
 const char *Board_CtrlSlot(uint8_t slot, uint8_t kind, const float *params, uint8_t n);
@@ -28,7 +28,7 @@ const char *Board_CtrlRows(const uint16_t *ms, const float *setpoint, uint8_t n)
 /** Every queued row dropped; the setpoint held. */
 void Board_CtrlClear(void);
 
-/** On: the feedback reset, ticking. Off: stopped; the drive keeps the last command. */
+/** On: the feedback reset, ticking. Off: stopped, a current it asked gone with it, a theta's frame standing. */
 const char *Board_CtrlRun(bool on);
 
 #ifdef __cplusplus

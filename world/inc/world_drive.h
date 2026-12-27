@@ -45,6 +45,7 @@ typedef struct
   double linked;            /**< and the link's amps, each duty its phase's share */
   uint32_t counted;         /**< over this many periods since the window was taken */
   float speed_ask;          /**< last speed asked in flight */
+  bool unsampled;           /**< no triple is latched: the loop, ticked by them, stands */
 } world_drive_t;
 
 /** Slot `i` fresh at a period of `ts` s: the law at its defaults, the rotor at rest. */
@@ -58,6 +59,9 @@ ctrl_loop_t *world_drive_loop(int i);
 
 /** The rotor back at theta0, at rest, its shaft where it stood (drive_model_init). */
 void world_drive_rest(int i);
+
+/** The board's samples on, as a slot begins, or off: its loop ticks on them alone (board_ctrl.c). */
+void world_drive_samples(int i, bool on);
 
 /** `periods` of the law on its motor - sampled, stepped, advanced on the step before's duties
     (drive_step_virtual). On the converters' source the stage is the board's: MOE as `moe`

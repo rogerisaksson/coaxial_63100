@@ -21,7 +21,7 @@ BOOTS = (
     ('host/coaxial/devices/baselines.py',      (BOARD_IMAGE, BASELINES, BOOT, STRUCTURE)),
     ('host/tools/target/baselines.py',         (BASELINES, STRUCTURE)),
     ('host/coaxial/devices/loads.py',          (BOARD_IMAGE, STRUCTURE)),
-    ('host/coaxial/simulated/boot.py',         (BOOT, STRUCTURE)),
+    ('host/coaxial/simulated/boot.py',         (BOOT, BOOT_CORE, STRUCTURE)),
     ('host/tools/target/flash_nodes.py',       (BOOT, STRUCTURE)),
     ('host/tools/target/current.py',           (BOOT, BOARD_IMAGE, STRUCTURE)),
     # Git's hooks after a pull, a rebase and a checkout run that check.

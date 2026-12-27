@@ -22,7 +22,7 @@ SOURCES = ([os.path.join(REPO, 'world', 'src', name)
               for name in ('thermal.c', 'thermal_power.c', 'thermal_ident.c',
                            'thermal_ident_shadow.c', 'thermal_app.c', 'thermal_run.c')]
            + [os.path.join(REPO, 'ctrl', 'src', name) for name in ('ctrl.c', 'ctrl_loop.c')]
-           + [os.path.join(REPO, 'daq', 'src', 'daq.c'),
+           + [os.path.join(REPO, 'daq', 'src', 'daq.c'), os.path.join(REPO, 'daq', 'src', 'daq_tone.c'),
               os.path.join(REPO, 'filter', 'src', 'filter.c')]
            + drive.SOURCES)
 INCLUDES = [os.path.join(REPO, part)
@@ -140,6 +140,7 @@ def _typed_drives(lib):
     lib.world_drive_law.argtypes = [i]
     lib.world_drive_law.restype = ctypes.c_void_p
     lib.world_drive_rest.argtypes = [i]
+    lib.world_drive_samples.argtypes = [i, ctypes.c_bool]
     lib.world_drive_run.argtypes = [i, u, ctypes.c_bool, ctypes.c_bool]
     lib.world_drive_run.restype = u
     lib.world_drive_pass.argtypes = [i, u, ctypes.c_bool, ctypes.c_bool, f,
@@ -158,7 +159,7 @@ def _typed_drives(lib):
     lib.ctrl_loop_slot.argtypes = [p, u8, u8, fp, u8]
     lib.ctrl_loop_wire.argtypes = [p, f, u8, u8, u16]
     lib.ctrl_loop_rows.argtypes = [p, ctypes.POINTER(u16), fp, u8]
-    lib.ctrl_loop_run.argtypes = [p, ctypes.c_bool]
+    lib.ctrl_loop_run.argtypes = [p, p, ctypes.c_bool]
     for call in (lib.ctrl_loop_slot, lib.ctrl_loop_wire, lib.ctrl_loop_rows, lib.ctrl_loop_run):
         call.restype = ctypes.c_char_p
     lib.ctrl_rows_clear.argtypes = [p]

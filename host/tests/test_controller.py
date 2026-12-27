@@ -4,6 +4,7 @@ import importlib.util
 import math
 import os
 import sys
+import threading
 
 from tools.dev.focus import chosen
 from tempfile import TemporaryDirectory as _d
@@ -356,6 +357,46 @@ def test_a_paced_part_keeps_its_own_rate(report):
     report.check('off() stops its thread and the sink', counted.n == stopped and rotor.stopped)
 
 
+#: How long a thread of this suite is waited for, on any host, s.
+PATIENCE_S = 20.0
+
+
+class Stuck:
+
+    """A part whose step lasts until it is let go: the threads that have stepped it."""
+
+    def __init__(self):
+        self.go, self.by = threading.Event(), set()
+
+    def step(self, dt, **_inputs):
+        self.by.add(threading.get_ident())
+        self.go.wait(PATIENCE_S)
+        return {}
+
+
+def test_a_part_stopped_amid_a_step_has_one_thread(report):
+    """`stop` gives a step that will not end STOP_S; the part's next run is alone on it all the same. The flag that told the
+    thread to end was the next run's to clear, and both then stepped the one part."""
+    part = Stuck()
+    paced = Paced(part, hz=1000)
+    paced.STOP_S = 0.01
+    first = threading.Thread(target=paced.step, args=(0.0,), daemon=True)
+    first.start()
+    while not part.by:
+        time.sleep(0.001)
+    paced.stop()
+    part.go.set()
+    paced.step(0.0)
+    part.by.clear()
+    steps = paced.steps
+    while paced.steps < steps + 50:
+        time.sleep(0.001)
+    paced.stop()
+    first.join(PATIENCE_S)
+    report.check('a part stopped amid a step, and begun again, is stepped by one thread', len(part.by) == 1 and not first.is_alive(),
+                 '%d threads' % len(part.by))
+
+
 class Proportional(Regulator):
     PARAMS = ('kp',)
 
@@ -427,6 +468,7 @@ ROSTER = (test_a_feedback_holds_a_speed, test_every_channel_is_a_float,
           test_a_table_or_a_planner, test_the_sequencer, test_a_program_as_data,
           test_the_alarm_handler, test_the_table_refuses, test_save_and_load,
           test_a_fault_ends_the_loop, test_a_paced_part_keeps_its_own_rate,
+          test_a_part_stopped_amid_a_step_has_one_thread,
           test_the_pictures_and_the_panel, test_velocity_is_a_feedback,
           test_nodes_offer_then_configure, test_fitment_by_measurement,
           test_the_body_runs_a_program, test_a_model_writes_lines,

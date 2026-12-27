@@ -100,7 +100,7 @@ class SimulatedCtrl(Controller):
 
     def _run(self, on):
         """The loop on or off (op 5), the lease renewed once taken."""
-        took = self._loop('ctrl_loop_run', on)
+        took = self._loop('ctrl_loop_run', stand.library().world_drive_law(self.drive._slot), on)
         self.renewed()
         return took
 
@@ -112,7 +112,7 @@ class SimulatedCtrl(Controller):
         drive = self.drive
         with drive._lock:
             row = stand.loop(drive._slot)
-        return bool(row['running']) and (bool(row['playing']) or int(row['rows']) != 0)
+        return bool(row['running']) and drive.sync_armed() and (bool(row['playing']) or int(row['rows']) != 0)
 
     def is_on(self):
         return self.state()['running']

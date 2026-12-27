@@ -4,12 +4,12 @@ from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_IMAG
                                     BROKER, BUSES, CI, CLASSES, CONFORMANCE, CONTROLLER,
                                     CTRL_CORE, DAQ_API, DAQ_CORE, DEPENDS, DRIVE_CORE, DRIVE_OBSERVER, DSP,
                                     EMULATOR, ENGRAMS, ERRANDS, FILTER_CORE, GROUND, GVS, HELICOPTER, HOTSWAP, KERNEL,
-                                    LEAP, LIBM, MCP, MIRRORS, MODBUS_CORE, MPPI_CORE, NATIVE, NATIVE_BODY, NATIVE_HEAT,
+                                    LAYOUT, LEAP, LIBM, MCP, MIRRORS, MODBUS_CORE, MPPI_CORE, NATIVE, NATIVE_BODY, NATIVE_HEAT,
                                     NATIVE_SYSID, OLLAMA_LINK, OLLAMA_RUNNER, ORTHO, PAINT, PARITY, PLACED, PLATFORM,
                                     PORTED, QUAD_STREAMS, QUICK, REGISTRY, RENDER, REPLAYS, SCENARIOS, SE3_CORE,
                                     SE3_GRIP, SENSORLESS, SERVO_CORE, SETUP, SHIELD, SHTP_CORE, SIGHT, SIMULATED,
                                     SPREAD, STICTION, STRUCTURE, TERMS, THERMAL_APP, THERMAL_CORE, TICK, TUNE, VECTORIZED,
-                                    VERIFIED, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_KEYS, WAYFINDER, WBC, WBC_CORE, WIRE, WIRE_MAP,
+                                    VERIFIED, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_KEYS, WALKED, WAYFINDER, WBC, WBC_CORE, WIRE, WIRE_MAP,
                                     WORKFLOW, WORLD_CORE, WRENCH)
 from tools.dev.touches_boots import BOOTS
 from tools.dev.touches_cores import CORES
@@ -30,14 +30,15 @@ TOUCHES = (
     ('host/coaxial_mcp/',                      (MCP, PARITY)),
     # The broker is the port itself: every session goes through it when one is up.
     ('host/coaxial/comm/broker.py',            (BROKER, DAQ_API,
-                                                PARITY)),
+                                                PARITY, WALKED)),
     ('host/coaxial/comm/ports.py',             (BROKER, MCP,
                                                 OLLAMA_LINK)),
-    ('host/coaxial/rig.py',                    (DAQ_API, SIMULATED, BOOT_CLIENT, BOARD_IMAGE,
+    ('host/coaxial/rig.py',                    (DAQ_API, SIMULATED, BOOT_CLIENT, BOARD_IMAGE, WALKED,
                                                 *VIEWS)),
+    ('host/coaxial/acquire/stream.py',         (DAQ_API, SIMULATED, WALKED)),
     ('host/coaxial/acquire/record.py',         (DAQ_API,)),
     ('host/coaxial/acquire/fanout.py',         (DAQ_API, BROKER)),
-    ('host/coaxial/acquire/reader.py',         (DAQ_API,)),
+    ('host/coaxial/acquire/reader.py',         (DAQ_API, WALKED)),
     ('host/coaxial/devices/calibration.py',    (DAQ_API, SIMULATED)),
     ('host/coaxial/devices/board.py',          (BROKER, SIMULATED,
                                                 PARITY, MCP)),
@@ -103,7 +104,7 @@ TOUCHES = (
     ('host/tools/sim/observed.py',             (KERNEL,)),
     ('host/coaxial/node.py',                   (CONTROLLER, MCP)),
     ('host/coaxial/devices/ctrl.py',           (CONTROLLER, STRUCTURE)),
-    ('host/coaxial/simulated/ctrl.py',         (CONTROLLER, STRUCTURE)),
+    ('host/coaxial/simulated/ctrl.py',         (CONTROLLER, STRUCTURE, WALKED)),
     ('host/terminal/views/show_session.py',    VIEWS + OLLAMA),
     ('host/terminal/views/session/',           VIEWS + OLLAMA),
     # A live view is a loop, a screen and a cable around a renderer that is
@@ -128,6 +129,7 @@ TOUCHES = (
     # The image question a view's open asks.
     ('host/terminal/ui/asked.py',              (BOARD_IMAGE, STRUCTURE, *VIEWS)),
     ('host/terminal/ui/told.py',               (BOARD_IMAGE, STRUCTURE, *VIEWS)),
+    ('host/terminal/ui/tty_out.py',            (STRUCTURE, *VIEWS, SIMULATED, WALKED)),
     ('host/terminal/ui/',                      (STRUCTURE, *VIEWS,
                                                 SIMULATED)),
     ('host/terminal/compiling.py',             (STRUCTURE, VIEWS_KEYS, QUICK)),
@@ -169,15 +171,15 @@ TOUCHES = (
     # The decimating filter is hardware-free the same way, and its design lives
     # on the host beside it.
     ('filter/',                                (FILTER_CORE,)),
-    ('ctrl/',                                  (CTRL_CORE,)),
+    ('ctrl/',                                  (CTRL_CORE, WALKED)),
     ('aero/',                                  QUADS + (AERO_CORE, QUAD_STREAMS, WIRE, NATIVE, EMULATOR)),
     ('wbc/',                                   (WBC_CORE, LEAP, EMULATOR, PORTED, BORNE, REGISTRY, CLASSES, VECTORIZED, LIBM,
                                                 PLATFORM)),
-    ('world/',                                 (WORLD_CORE, SERVO_CORE, NATIVE, NATIVE_HEAT, EMULATOR)),
+    ('world/',                                 (WORLD_CORE, SERVO_CORE, NATIVE, NATIVE_HEAT, EMULATOR, WALKED)),
     ('host/coaxial/acquire/bessel.py',         (FILTER_CORE, STRUCTURE)),
     # The control law is hardware-free like the SHTP layer; its suite closes
     # the loop through a motor model.
-    ('drive/',                                 (DRIVE_CORE, DRIVE_OBSERVER, WORLD_CORE)),
+    ('drive/',                                 (DRIVE_CORE, DRIVE_OBSERVER, WORLD_CORE, WALKED)),
     ('host/coaxial/devices/drive.py',          (SENSORLESS, SIMULATED,
                                                 PARITY)),
     ('host/coaxial/model/sensorless.py',       (SENSORLESS,)),
@@ -207,10 +209,10 @@ TOUCHES = (
     # observer's per-poll ADC and SPI reads; a poll that lost a Modbus byte).
     # The wire: its shapes, and the kept maps a change of them is held to (WIRE_MAP).
     ('comms/',                                 (WIRE, NATIVE, EMULATOR, CONFORMANCE, MCP,
-                                                BENCH, WIRE_MAP)),
+                                                BENCH, WIRE_MAP, WALKED)),
     ('board/src/board_mem.c',                  (BOARD_MEM, EMULATOR, CONFORMANCE)),
     ('board/',                                 (WIRE, NATIVE, NATIVE_BODY, NATIVE_HEAT, EMULATOR, CONFORMANCE,
-                                                MCP, PARITY, BENCH)),
+                                                MCP, PARITY, BENCH, WALKED)),
     ('core/',                                  (EMULATOR, CONFORMANCE, BENCH)),
     # Renode's cores, sent along with a job or taken where it starts: the bus suite's limb, the placement's test.
     ('host/tools/emu/probes.py',               (EMULATOR, BUSES, PLACED)),
@@ -223,7 +225,7 @@ TOUCHES = (
     # build covers it; the glue that reads the converter is board_daq.c and the
     # bench's, and the record's bytes cross the wire.
     ('daq/',                                   (DAQ_CORE, CONFORMANCE, PARITY,
-                                                BENCH)),
+                                                BENCH, WALKED)),
     ('host/coaxial/model/thermal.py',          (THERMAL_CORE, SENSORLESS,
                                                 STRUCTURE)),
     ('host/coaxial/model/thermal_app.py',      (THERMAL_APP, SIMULATED)),
@@ -236,6 +238,8 @@ TOUCHES = (
     ('docs/PROTOCOL_VERSIONS.md',              (OLLAMA_RUNNER, WIRE_MAP)),
     ('docs/',                                  (OLLAMA_RUNNER,)),
     ('CLAUDE.md',                              (OLLAMA_RUNNER,)),
+    # The agent's settings: its hooks are proven in the layout's suite.
+    ('.claude/',                               (LAYOUT,)),
     ('README.md',                              (OLLAMA_RUNNER,)),
     # PowerShell around the Python.
     ('terminal/',                              (STRUCTURE,)),
@@ -262,7 +266,7 @@ TOUCHES = (
     ('.vscode/',                               ()),
     # A path takes the first row that prefixes it (scope.pick): the rows that
     # hold others come last.
-    ('host/coaxial/simulated',                 (SIMULATED,
+    ('host/coaxial/simulated',                 (SIMULATED, WALKED,
                                                 PARITY) + OLLAMA),
     ('host/coaxial/control/',                  (CONTROLLER, SENSORLESS, SIMULATED)),
     ('host/coaxial/devices/thermal.py',        (NATIVE_HEAT, SIMULATED,

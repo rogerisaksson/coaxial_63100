@@ -2,7 +2,7 @@
 from tools.dev.suites import OLLAMA
 from tools.dev.suites_named import (ATLAS, CI, CI_LEDGER, CONTAINER_RELAY, DEPENDS, DESK, LAYOUT, METACOMPILER, MIRRORS,
                                     OLLAMA_RUNNER, ORTHO_TEXTS, PLACED, PLATFORM, SETUP, SMART, SPREAD, STRUCTURE,
-                                    VERIFIED, WORKFLOW)
+                                    VERIFIED, WALKED, WORKFLOW)
 
 #: host/tools/dev/'s rows of the path map (`touches.TOUCHES`), before `('host/tools/', OLLAMA)`: a path takes the
 #: first row that prefixes it (scope.pick), so a longer prefix stands above a shorter one of its own.
@@ -17,6 +17,8 @@ DEV = (
     # A commit told of its tree's whole relays: the relay keeps them, the pre-commit reads them (test_verified).
     ('host/tools/dev/verified.py',             (VERIFIED, STRUCTURE)),
     ('host/tools/dev/machine_detector.py',     (CI, WORKFLOW, SPREAD, STRUCTURE)),
+    # The machines that stand in flags, walked or waiting (test_walked), and the commit's rule on them (test_layout).
+    ('host/tools/dev/machines',                (WALKED, LAYOUT, STRUCTURE)),
     # The relay: its jobs' admission and cores (test_ci_ledger), a job sent its emulator's (test_placed).
     ('host/tools/dev/focus.py',                (CI, CI_LEDGER, PLACED, PLATFORM, STRUCTURE)),
     ('host/tools/dev/bookings.py',             (CI, CI_LEDGER, CONTAINER_RELAY, PLACED, STRUCTURE)),

@@ -9,7 +9,7 @@ from boot_node_kit import (ASSIGN, ASSIGNED, BLANK, CHUNK, CHUNK_OP, DUMP, ERASE
                            run, RUN_BASE, RUN_BYTES, SEAL, SEAL_MAGIC, SEALED, sealed, SESSION, session, STATE, STAY,
                            STAY_MAGIC, STORE_BASE, stream, TYPE, UID, UNIT_BLANK, VERIFIED, VERIFY, VERSION, WHO,
                            WORD)
-from boot_states_kit import test_every_op_from_every_state
+from walked_boot_kit import TESTS as WALKED
 
 
 def test_a_blank_node(report, node):
@@ -306,7 +306,7 @@ ROSTER = (test_a_blank_node, test_an_image_streamed, test_the_same_image_offered
           test_seal_before_verify_is_refused, test_the_master_dies,
           test_a_wrong_crc_and_a_wrong_type, test_the_debuggers_way_in, test_faults,
           test_the_store, test_a_warm_reset, test_the_handover, test_persist_fails,
-          test_crc32_is_the_ieee_one, test_every_op_from_every_state)
+          test_crc32_is_the_ieee_one, *WALKED)
 
 
 if __name__ == '__main__':

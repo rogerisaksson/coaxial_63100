@@ -419,6 +419,14 @@ def _part(spec):
     return Paced(part, spec['hz']) if 'hz' in spec else part
 
 
+class _Run:
+
+    """One thread's run of a paced part: whether it is let go, what it laid last, its fault."""
+
+    def __init__(self):
+        self.gone, self.ready, self.out, self.fault = threading.Event(), threading.Event(), {}, None
+
+
 class Paced:
 
     """A part on its own thread at its own rate, answering the loop with its latest outputs.
@@ -428,11 +436,14 @@ class Paced:
     def __init__(self, part, hz, feed=None, clock=time.perf_counter, sleep=time.sleep):
         self.part, self.pause, self.feed = part, 1.0 / float(hz), feed
         self._clock, self._sleep = clock, sleep
-        self._inputs, self._out, self._thread, self._fault = {}, {}, None, None
         self._lock, self._part_lock = threading.Lock(), threading.Lock()
-        self._ready = threading.Event()
-        self._stopping = False
-        self.steps = 0
+        self._inputs, self.steps = {}, 0
+        #: The run at hand with its thread, None while none runs. A flag for each of its ends outlived it: a thread
+        #: `stop` had not waited out went on beside the next, two on one part.
+        self._running: tuple[_Run, threading.Thread] | None = None
+
+    #: How long `stop` waits for a part amid a step, s: one later still steps its last beside nothing.
+    STOP_S = 5.0
 
     INPUTS = property(lambda self: self.part.INPUTS)
     OUTPUTS = property(lambda self: self.part.OUTPUTS)
@@ -448,51 +459,53 @@ class Paced:
     def step(self, dt, **inputs):
         with self._lock:
             self._inputs = inputs
-        if self._thread is None:
-            self._stopping = False
-            self._thread = threading.Thread(target=self._run, daemon=True)
-            self._thread.start()
-        self._ready.wait()
-        if self._fault is not None:
-            raise MachineError('%s faulted on its own thread: %s' % (type(self.part).__name__, self._fault)) \
-                from self._fault
+        if self._running is None:
+            run = _Run()
+            self._running = run, threading.Thread(target=self._run, args=(run,), daemon=True)
+            self._running[1].start()
+        run = self._running[0]
+        run.ready.wait()
+        if run.fault is not None:
+            raise MachineError('%s faulted on its own thread: %s' % (type(self.part).__name__, run.fault)) \
+                from run.fault
         with self._lock:
-            return dict(self._out)
+            return dict(run.out)
 
-    def _run(self):
-        """The part paced; its fault kept and its loop woken to hear it - a part faulting before its first
-        outputs held the loop's step waiting for good, one faulting later left it the last outputs unsaid."""
+    def _run(self, run):
+        """The part paced till `run` is let go; its fault kept and its loop woken to hear it - a part faulting before
+        its first outputs held the loop's step waiting for good, one faulting later left it the last outputs unsaid."""
         last = self._clock()
         try:
-            while not self._stopping:
+            while not run.gone.is_set():
                 now = self._clock()
                 with self._lock:
                     inputs = dict(self._inputs)
                 if self.feed is not None:
                     inputs.update(self.feed())
                 with self._part_lock:
+                    if run.gone.is_set():           # let go as it waited for the part: the next run's now
+                        return
                     out = self.part.step(max(now - last, 1e-6) if self.steps else 0.0, **inputs)
                 last = now
                 with self._lock:
-                    self._out = out
+                    run.out = out
                     self.steps += 1
-                self._ready.set()
+                run.ready.set()
                 self._sleep(self.pause)
         except Exception as e:  # told the loop at its next step
-            self._fault = e
+            run.fault = e
         finally:
-            self._ready.set()
+            run.ready.set()
 
     def reset(self):
         with self._part_lock:
             self.part.reset()
 
     def stop(self):
-        if self._thread is not None:
-            self._stopping = True
-            self._thread.join(timeout=5.0)
-            self._thread, self._fault = None, None
-            self._ready.clear()
+        if self._running is not None:
+            (run, thread), self._running = self._running, None
+            run.gone.set()
+            thread.join(timeout=self.STOP_S)
 
 
 class Polled(Input):

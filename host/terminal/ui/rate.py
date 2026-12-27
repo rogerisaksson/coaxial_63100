@@ -65,12 +65,13 @@ class Rate:
         """The CRT's level (EFFECTS) after a frame of `sample_ms` at window `size`: a level cheaper where the frame's
         work, eased, is past BUDGET_SHARE of WARN_MS once HOLD_FRAMES have passed; the richer tried after `wait`
         frames, `wait` doubled - to PROBE_MOST - where that trial runs over, HOLD_FRAMES again where it holds. Each
-        window size keeps its own level and wait: a window resized is tuned anew, one met before from where it was."""
+        window size keeps its own level, wait and trial: a window resized is tuned anew, one met before from where it
+        was - a trial forgotten there had its overrun leave `wait` as it stood."""
         if size != self.size:
             if self.size is not None:
-                self.sizes[self.size] = (self.level, self.wait)
-            self.size, (self.level, self.wait) = size, self.sizes.get(size, (0, HOLD_FRAMES))
-            self.cost, self.held, self.trying = None, 0, False
+                self.sizes[self.size] = (self.level, self.wait, self.trying)
+            self.size, (self.level, self.wait, self.trying) = size, self.sizes.get(size, (0, HOLD_FRAMES, False))
+            self.cost, self.held = None, 0
         self.cost, self.held = _eased(self.cost, sample_ms), self.held + 1
         if self.held < HOLD_FRAMES:
             return self.level
