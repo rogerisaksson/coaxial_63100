@@ -29,7 +29,10 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    (4fb5594e8): the climb asked the knees more speed than the drives have. On
    995c1aa2, three wobbles each: sill, rug, hole, asphalt and a slope up and
    down 3 of 3; snow 1; stairs up and down, the lodge's stair, the slick patch
-   and a slope across 0. DOD:
+   and a slope across 0. The flight up is climbed again, 3 of 3, within the
+   drives' bounds (held in test_scenarios): a swing not yet clear is held
+   short of the riser on its way and keeps its heel-up pitch till it is
+   clear. Left: the flight down, the lodge's stair, the slope across. DOD:
    stairs of 0.15 x 0.30 m up and down, a slope of 10 deg up, down and
    across; 3 times in 4 each.
 3. **The robot's floor identified, a text over the general law**: what the

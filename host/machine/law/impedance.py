@@ -97,7 +97,7 @@ def ask(out, y, fr, a):
     flew = swing.flew(thrown, grounded, v, y[LOWEST] - floors, shod)
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
     along, reach = _gripped(y, (om * om) * (c[:2] - zmp), c[UP] - fr[FLOOR])
-    cruise, _meet, top, land, adj, _over, _apart = landings.on_floor(y, fr, a, rot, c, flat, xi, cruise=cruise, asked=out[latent.ASKED][DRIVE], om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest)
+    cruise, _meet, top, land, adj, cleared, _apart = landings.on_floor(y, fr, a, rot, c, flat, xi, cruise=cruise, asked=out[latent.ASKED][DRIVE], om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest)
     rock, reach_h = rocking.rocked(y, fr, a, rot, (ref, rate, acc), (soles, hips[:, ALONG], floors, long), (off, u, stepping), stance=stance)
     com = _risen(out, y, fr, a, (legs, adj, hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd), (stance, stood, bears, aloft, upright, grounded, propped),
                  v=v, along=along, dvh=dvh, short_h=short_h, flying=flying)
@@ -109,7 +109,7 @@ def ask(out, y, fr, a):
                                                     limbs * np.maximum(grounded, stride.flown(a[STRODE], off, stood, u, thrown, 1.0 * (v[UP] > 0.0))), flew, (lift2, y[LOWEST] - floors, shod), (kp, kd)), blas.mm((1.0 - grounded) * com, rot)
     a[SOLE_ACC] = ((1.0 - strides) * (blas.mm(free, frame) + blas.mm((1.0 - grounded * BETWEEN) * com, rot)) + strides * (fell + blas.mm(went, rot))).ravel()
     a[SOLE_ACC], a[RESTS] = swing.rested(a[SOLE_ACC], out, (grounded, aloft, strides), (kp, kd), (floors, y, shod, rot))
-    a[TIPPED] = rocking.pitch_asked(y, fr, aloft * stride.eased(u, off), level, rock, (kp[ROCK], kd[ROCK]), bears)
+    a[TIPPED] = rocking.pitch_asked(y, fr, aloft * stride.eased(u, off), level, rocking.held(rock, cleared), (kp[ROCK], kd[ROCK]), bears)
     a[GOING] += fr[DT] / GOING_S * (blas.mm(y[VSOLE].reshape(2, 3), rot[ALONG]).mean() - a[GOING])
     a[STANCE], a[COM_ACC], a[STRIDES], a[BORNE], a[BEGUN], a[DIP], a[STRODE] = stance, blas.mm(com, rot), stepping, propped, stride.begins(begun, was, stood, stance, on, off, phi, phi_w=phi_w, thrown=thrown), reach_h - (hips[:, UP] - floors), strides[:, 0]
     posed(out, y, fr, a, (z, ref, rate, acc, kp, kd), (turn, spun), up, folds=aloft * (1.0 - limbs), still=still)

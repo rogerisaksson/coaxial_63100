@@ -87,7 +87,8 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     leg's length is read longer by, m: the floor under its sole over the floor's mean a stride
     behind the robot's centre, so its height climbs as its centre crosses a tread, the leg on it from
     bent to its stance's; how far each sole's lowest point is over that highest floor, 0 to 1
-    over CLEAR_M: a swing goes on only as it clears it, up first as the mocap's foot). A sole's tread
+    over CLEAR_M, 1 with no riser up on its way: a swing goes on only as it clears it, up first as the mocap's
+    foot, and is asked its sole's pitch only as far - `impedance.ask`). A sole's tread
     is picked by where it will touch down - its natural landing carried the cruise over the
     swing's time left (`u`, `flying`): `meets` is exact at touchdown and sits at the stance sole
     at lift-off - and kept in `a[CELL]` as it swings. Nothing told, the landings as `meets`
@@ -124,6 +125,7 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     meet = meet + blas.mm((s_new - s_meet)[:, None] * way[None, :], xz.T)
     over = clip((y[LOWEST] - fr[FLOOR] - top) / CLEAR_M, 0.0, 1.0)
     # each sole's landing and its aim this pass (`guarded`), told in the ask
-    hold = blas.mm((treads.brinks(fr[MAP_ALONG], fr[MAP_RISE], told, s_now, s_new) - s_now)[:, None] * way[None, :], xz.T)
+    s_hold, risen = treads.brinks(fr[MAP_ALONG], fr[MAP_RISE], told, s_now, s_new)
+    hold = blas.mm((s_hold - s_now)[:, None] * way[None, :], xz.T)
     a[MEET], a[AIM] = meet.ravel(), guarded(meet, over, flat, apart, fr[PLANTED], hold).ravel()
-    return cruise, meet, top, land, adj, over, apart
+    return cruise, meet, top, land, adj, 1.0 - risen * (1.0 - over), apart

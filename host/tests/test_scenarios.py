@@ -19,7 +19,7 @@ from gynoid_kit import Report
 #: 0.39 of it to its soles' 0.61 (stunts.md). Ice and the slick patch held while they were 1 mm
 #: films the robot's soles stood through onto the floor.
 HELD = ('wall', 'tree', 'hole', 'ice', 'ice_told', 'play_strafes', 'play_reverse', 'play_spin', 'play_weave',
-        'play_about', 'play_moves', 'play_walk', 'mattress')
+        'play_about', 'play_moves', 'play_walk', 'mattress', 'stairs')
 WOBBLES = (0.0, 2e-4, -2e-4)
 
 

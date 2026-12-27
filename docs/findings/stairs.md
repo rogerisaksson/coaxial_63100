@@ -202,11 +202,30 @@ self, one swing a probe:
   fifth of the swing, 0.08 s; the sole follows on the swing's own spring,
   some 10 rad/s by the accelerations asked of it: 0.3 s and more for the
   0.3 m from the floor to the second tread.
-- A clock that waits for the sole (shelved twice) stops the body, and the
-  swinging leg is then stretched to the floor by something that is not the
-  sole's own ask - with the wait's pace laid on the swing's gains, and
-  without. Not found.
+- The same stall met the swing at the second riser with its sole under the
+  hips: 0.148 m up, the knee at 84 to 87 degrees, the ankle at its stop. A
+  level sole a rise up under the hips wants the knee near 87 degrees and,
+  the ankle 0.13 m behind the hip joint, more than 50 at the ankle. As the
+  swing leaves its sole is pitched 31 degrees heel-up with the ankle at 7;
+  the law levelled it over the first fifth of its clock (`stride.rising`),
+  and the ankle ran to its stop as it did.
+- So a swing held for a riser is asked the heel-up pitch a sole leaves the
+  floor with till it is clear, then the rock's own (`rocking.held`). Let
+  off its pitch whole it hung 39 to 69 degrees heel-up, reached the second
+  and third tread for the first time and landed on its toes. Asked the
+  heel-up pitch the ankle stays inside its range, the sole is 0.24 m up and
+  let go at 0.71 of its clock, and levels as it goes on.
 
-The flight wants a swing of its own - a rise the leg can follow, the time
-for it, and a body that keeps the pace that time gives - not the walk's with
-its numbers turned. Not built.
+With the two - the hold short of the riser and the heel-up pitch till clear -
+the told flight is climbed within the drives' bounds: the scene `stairs` at
+its own pace 3 of 3, 0.746 m up of the flight's 0.75. The sill, the rug, the
+hole and a slope up and down stand 3 of 3 as before; the flight down, the
+lodge's stair and a slope across fall as before.
+
+Not the cause, each tried and put back: the swing's time (the rhythm lowered
+by a probe's hand, alone or with the pace tied to it, falls alike; the walk
+on the floor lives at 0.5 to 0.8 of its rate); a clock that waits for the
+sole (it stops the body, and the swinging leg is then stretched to the floor
+by something that is not the sole's own ask - not found); the drives, the
+bus's slew and jerk. The swing's own spring up is 20 rad/s, critically
+damped: clear of a first riser 0.19 s after it leaves, as measured.

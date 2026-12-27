@@ -14,7 +14,7 @@ import numpy as np
 from machine import blas
 from machine.law import rocker
 from machine.law.modal import BEND, DT, EDGE, GRIP, GROUND, HEELED, KNEE, LOAD, PREFOLD, ROCK, SETTLE, TILT, TILT_RATE
-from machine.law.stride import LEFT
+from machine.law.stride import HEEL_RAD, LEFT
 from machine.stack.wbc import TURN_KD
 
 
@@ -30,6 +30,16 @@ def rocked(y, fr, a, rot, told, legs, beat, *, stance):
         grip=np.min(y[GRIP]))
     a[SETTLE] = np.concatenate([flatten[:, None] * rot[LEFT], blas.mm(rounds, rot)], axis=1).ravel()
     return (tip, tipping, tipped), reach_h
+
+
+def held(rock, cleared):
+    """The rock's pitch (its place, rate and acceleration) for each sole as far as it is `cleared` of the floor on its way
+    (`landings.on_floor`: 1 with no riser up on it): a swing held for a riser is asked the heel-up pitch a sole leaves
+    the floor with (HEEL_RAD, the stride's) till it is clear, then the rock's own. Levelled by its clock, a sole a rise up
+    under the hips took the ankle to its stop (-50 deg) 0.149 m up, under the tread's clearance; let off its pitch
+    whole it hung 39 to 69 deg heel-up and landed on its toes; held so the told flight is climbed (findings/stairs.md)."""
+    tip, tipping, tipped = rock
+    return tip + (1.0 - cleared) * (HEEL_RAD - tip), tipping * cleared, tipped * cleared
 
 
 def pitch_asked(y, fr, eased, level, rock, spring, bears):

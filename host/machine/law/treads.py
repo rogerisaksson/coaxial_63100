@@ -1,7 +1,7 @@
 """A floor told the robot: where each swing lands on its treads, height under a place and between two.
 
     s_new, top, land, run, cell = treads.footholds(along, rise, told, s_meet, s_fore, s_now, s_com, reach, hold, gap, step)
-    treads.brinks(along, rise, told, s_now, s_new)   # where each swing is held till it clears a riser on its way
+    hold, risen = treads.brinks(along, rise, told, s_now, s_new)   # where a swing is held till it clears a riser on its way
     treads.floor_at(along, rise, told, s)            # a told floor's height under each s
     treads.floor_mean(along, rise, told, s0, s1)     # its mean height from s0 to s1
 
@@ -92,16 +92,16 @@ def footholds(along, rise, told, s_meet, s_fore, s_now, s_com, *, reach, hold, g
 
 
 def brinks(along, rise, told, s_now, s_new):
-    """Where each swing's sole is held till it clears the floor on its way (m along a floor told): its toes
+    """(where each swing's sole is held till it clears the floor on its way, m along a floor told: its toes
     MARGIN_M short of the first riser up between where it is (`s_now`) and its landing (`s_new`); its own place with
-    none - nothing told, a level way, or its toes at the riser already. Held where it was (`landings.guarded`), a sole
+    none - nothing told, a level way, or its toes at the riser already -, whether there is one). Held where it was (`landings.guarded`), a sole
     that trailed the hips rose there by its knee folding back: its ankle stood at its stop with the sole 0.117 m up,
     under a 0.15 m tread's clearance, and it was never let go (findings/stairs.md)."""
     cells = np.arange(len(along) - 1, dtype=float)
     riser = (cells < told - 1.0) & (along[1:] - along[:-1] < TINY) & (rise[1:] - rise[:-1] > TINY)
     ahead = riser[None, :] & (along[None, :-1] > s_now[:, None]) & (along[None, :-1] <= s_new[:, None] + HALF_M + TOE_M)
     first = np.min(np.where(ahead, along[None, :-1], BIG), axis=1)
-    return np.where(first < BIG, clip(first - HALF_M - TOE_M - MARGIN_M, s_now, np.maximum(s_now, s_new)), s_now)
+    return np.where(first < BIG, clip(first - HALF_M - TOE_M - MARGIN_M, s_now, np.maximum(s_now, s_new)), s_now), 1.0 * (first < BIG)
 
 
 def floor_at(along, rise, told, s):
