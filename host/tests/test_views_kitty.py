@@ -47,6 +47,19 @@ show_angle.closing = lambda done, console, drawn: screen.closing(done + [%r], co
 angle.run = lambda args, name: run(args, name) and 1
 runpy.run_module('terminal', run_name='__main__', alter_sys=True)
 ''' % (HOST, LINK, REFUSED)
+#: Windows 11's first build: the builds under it are Windows 10's.
+WINDOWS_11 = 22000
+
+
+def _pseudoconsole():
+    """The conpty.dll the page is read through for xterm.js as VS Code shows it (`xterm_read.read`): VS Code's own where
+    the system's is Windows 10's, None - the system's - elsewhere and where VS Code has none. Windows 10's own passes on
+    neither the escape that asks for the alternate screen nor a palette's colour as one: on build 19045 the front page
+    read through it held 24 faults, through VS Code's none, and VS Code draws through its own there."""
+    if sys.platform != 'win32' or sys.getwindowsversion().build >= WINDOWS_11:
+        return None
+    from tools.dev import conpty_frames
+    return conpty_frames.vscode_conpty()
 
 
 def test_the_protocol_reads_as_a_tty_types(report):
@@ -325,7 +338,7 @@ def test_xterm_js_shows_the_front_page_whole(report):
     filled, the keys' and the mouse's modes given back. Skipped where no xterm.js is."""
     from tools.dev import xterm_read
     seen = xterm_read.read((sys.executable, '-X', 'utf8', '-m', 'terminal', '--simulated'), HOST,
-                           dict(os.environ, PYTHONFAULTHANDLER='1'))
+                           dict(os.environ, PYTHONFAULTHANDLER='1'), conpty=_pseudoconsole())
     if seen is None:
         report.skip('xterm.js shows the front page whole', 'no xterm.js here: VS Code, or node and tools/dev/xterm_js.py run')
         return
@@ -348,7 +361,7 @@ def test_xterm_js_shows_a_failed_page_on_the_shell_s_screen(report):
         with open(program, 'w', encoding='utf-8', newline='\n') as f:
             f.write(FAILING)
         seen = xterm_read.read((sys.executable, '-X', 'utf8', program, 'angle', '--simulated'), HOST,
-                               dict(os.environ, PYTHONFAULTHANDLER='1'))
+                               dict(os.environ, PYTHONFAULTHANDLER='1'), conpty=_pseudoconsole())
     if seen is None:
         report.skip('xterm.js shows a failed page on the shell\'s screen',
                     'no xterm.js here: VS Code, or node and tools/dev/xterm_js.py run')
