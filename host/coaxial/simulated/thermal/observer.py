@@ -12,6 +12,7 @@ import threading
 import time
 from typing import Any, Callable, Optional
 
+from coaxial.comm.hostclock import WALL
 from coaxial.devices.thermal import THROTTLE_AT, ThermalControl, application
 from coaxial.errors import RigError
 from coaxial.model import inverter, rooms, thermal, thermal_app
@@ -106,7 +107,10 @@ class SimulatedThermal(ThermalControl):
         self._switched_s = 0.0
         #: Whose clock: the wall's until `fast_forward` takes it.
         self._driven = False
-        self._at = None
+        #: The clock the pair is brought on by - the board's own where the board is told its seconds, the wall's else; the
+        #: stand-in board wires it -, and that clock with where it stood at the last advance, none yet.
+        self.clock: Callable[[], Any] = lambda: WALL
+        self._at: Optional[tuple] = None
         self._cycle = None
         self.wired: Any = None
         self._row_buf = (ctypes.c_float * len(stand.ROW))()
@@ -176,20 +180,23 @@ class SimulatedThermal(ThermalControl):
         return self._view(stand.STATE)[28] / 1000.0
 
     def _advance(self):
-        """The pair on to now, on the wall's clock at HASTE, unless a caller has the clock."""
+        """The pair on to now at HASTE, by the clock its board talks through (`clock`), unless a caller has the clock.
+        On the wall's beside a board told its seconds, a grant of emergency power ended by how fast the host was, as
+        the STO chain's recovery did (`SimulatedSto.advance`); across a change of clock no time is counted."""
         with self._lock:
             if self._driven:
                 return
-            now = time.perf_counter()
-            was, self._at = self._at, now
-            if was is None:
+            clock = self.clock()
+            now = clock.at
+            was, self._at = self._at, (clock, now)
+            if was is None or was[0] is not clock:
                 return
-            elapsed = min(now - was, self.WALL_ADVANCE_CAP_S)
+            elapsed = min(now - was[1], self.WALL_ADVANCE_CAP_S)
             if elapsed <= 0.0:
                 return
             # The situation switches on the wall clock, when switching is on.
             if self._switching and not self._tour and self._switch_at is not None \
-                    and now >= self._switch_at:
+                    and time.perf_counter() >= self._switch_at:
                 self.situation('random')
             self._run(elapsed * self.haste, None, True)
 

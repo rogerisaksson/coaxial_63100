@@ -3,6 +3,7 @@
 from typing import Any
 
 import weakref
+from coaxial.comm.hostclock import clock_of
 from coaxial.comm.protocol import BROADCAST
 from coaxial.errors import DeviceStateError
 from coaxial.kalman.observer import Observer
@@ -89,6 +90,7 @@ class SimulatedBoard:
         self.angle = SimulatedAngle()
         self.gate_drivers = SimulatedGateDrivers()
         self.thermal = SimulatedThermal()
+        self.thermal.clock = lambda: clock_of(self)
         # The board's own class, not a stand-in for it.
         self.observer = Observer(self)
         self.power = SimulatedPower()

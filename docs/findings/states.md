@@ -101,6 +101,7 @@ Those that waited, taken one at a time:
 | The model's prompt line (`spinner.Prompt`) | busy, a row up, its thread | told busy again it forgot the rows printed since, and painted short of its line; told busy after its answer it showed the answered prompt busy, nothing turning it |
 | The crew that draws a frame in bands (`crew.Crew`) | its pipes, its processes, the bands in flight | a collect cut short left the crew open with nothing in flight: the next frame was handed the strips of the one before, and every frame after came one late |
 | The stand-in's STO chain (`SimulatedSto`) | the wall's clock, beside a stage on the board's own | a board told its seconds recovered from a break only as fast as its host was slow: `clear` after a break left BIF standing on a fast host, and the stand-in parted from the board's C on windows-arm64, 3 gates of 4 |
+| The stand-in's thermal pair (`SimulatedThermal`) | the wall's clock at its haste, beside a board on its own | read with the chain's: what the pair times ran on the wall beside a board told its seconds. No test parted on it; on the board's clock now, as the chain |
 
 The tuner, the mouse, the drawing ahead, a tube's frames and the net's client are walked; the reassembler, the gate and the job stand in one value each, as do a session's link, a boot's capsule - walked too - and a reservation's notice.
 

@@ -15,6 +15,8 @@ from walked_kit import Machine, twinned
 SETTLE_S = 2.5e-3
 #: The wall's time a broken chain is given beside none of the board's, s: several of its recoveries.
 WALL_S = 0.1
+#: How near the thermal pair's model time comes to what it was told, s: a step of its own.
+MODEL_STEP_S = 0.1
 #: What no word of the wire tells: the chain's break, and time past the lease.
 UNTOLD = ('a break', 'a while')
 #: The setpoint both loops ask a current for, their shafts elsewhere, deg.
@@ -156,5 +158,27 @@ def test_a_chain_told_its_seconds_recovers_on_them_alone(report):
                  (broke, on_the_wall, on_its_own) == (True, True, False), (broke, on_the_wall, on_its_own))
 
 
+def test_a_thermal_told_its_seconds_runs_on_them_alone(report):
+    """A stand-in told its seconds: its thermal pair stands still while the wall's time alone passes, and runs the
+    board's own seconds at its haste. On the wall's, what the pair timed - a grant of emergency power - ended by how
+    fast the host was."""
+    stand_in = StandIn()
+    try:
+        thermal = stand_in.board.thermal
+        thermal.state()
+        first = thermal._model_s
+        time.sleep(WALL_S)
+        thermal.state()
+        on_the_wall = thermal._model_s - first
+        stand_in.board.host_clock.sleep(WHILE_S)
+        thermal.state()
+        on_its_own = thermal._model_s - first
+        due = WHILE_S * thermal.haste
+    finally:
+        stand_in.close()
+    report.check("a thermal pair stands still on the wall's time alone, and runs the board's own at its haste",
+                 on_the_wall == 0.0 and abs(on_its_own - due) < MODEL_STEP_S, (on_the_wall, on_its_own, due))
+
+
 TESTS = (test_the_stand_in_stands_as_the_board, test_a_setpoint_written_again_is_sent_once_rows_were_told,
-         test_a_chain_told_its_seconds_recovers_on_them_alone)
+         test_a_chain_told_its_seconds_recovers_on_them_alone, test_a_thermal_told_its_seconds_runs_on_them_alone)
