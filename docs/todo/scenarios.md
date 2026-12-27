@@ -32,7 +32,9 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    and a slope across 0. The flight up is climbed again, 3 of 3, within the
    drives' bounds (held in test_scenarios): a swing not yet clear is held
    short of the riser on its way and keeps its heel-up pitch till it is
-   clear. Left: the flight down, the lodge's stair, the slope across. DOD:
+   clear. By sight, nothing told, the lodge's loft stair is climbed from 3
+   starts of 6. Left: the climb by sight 3 in 4, the flight down, the lodge's
+   stair down, the slope across. DOD:
    stairs of 0.15 x 0.30 m up and down, a slope of 10 deg up, down and
    across; 3 times in 4 each.
 3. **The robot's floor identified, a text over the general law**: what the

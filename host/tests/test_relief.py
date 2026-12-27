@@ -62,6 +62,11 @@ def test_the_robots_treads_from_its_looks_points(report):
     _kept, hidden = told([past[past[:, 2] >= 0.7]] * 2)
     report.check('a riser whose face was never seen is told where its tread is first seen',
                  len(hidden) > 2 and abs(hidden[1][0] - 0.7) <= relief.CELL_M + 1e-9, 'the first riser at %s' % (hidden[1:2],))
+    kept, _all = told([_points(levels, edges, 0.2, 2.3)] * 2)
+    mid = kept.seen((0.0, 1.3, 0.0, 1.0, 0.0, levels[2]))
+    report.check('a lane begun on the flight, its sole\'s level given, starts on the treads seen behind it and tells the risers ahead',
+                 [abs(a + 1.3 - e) <= relief.CELL_M + 1e-9 for (a, _r), e in zip([p for n, p in enumerate(mid[:-1]) if mid[n + 1][0] == p[0]], edges)] == [True] * STEPS,
+                 'risers at %s of the flight' % [round(a + 1.3, 2) for n, (a, _r) in enumerate(mid[:-1]) if mid[n + 1][0] == a])
     report.check('a tread is told one level at both its ends',
                  all(flight[n][1] == flight[n + 1][1] for n in range(0, len(flight), 2)), '%d breakpoints' % len(flight))
     _kept, whole = told([_points(levels, edges, 0.2, 2.3, smear=0.15)] * 2, floor=None)
@@ -100,6 +105,14 @@ def test_the_robots_treads_from_its_looks_points(report):
                  fr[modal.MAP_N] == len(flight) and tuple(fr[modal.MAP_AT]) == lane[:2] and tuple(fr[modal.MAP_WAY]) == lane[2:4]
                  and np.allclose(fr[modal.MAP_RISE][:len(flight)], [r for _a, r in flight]) and again[:4] == lane[:4]
                  and abs(again[4] - 0.6) < 1e-9, 'MAP_N %d, the lane %s, then %s' % (fr[modal.MAP_N], lane, again))
+    aside = relief.asked({**g, 'est': {'pos': np.array([0.27, 0.9, 0.7])}})
+    report.check('drifted beside its lane the robot keeps it, moved aside under it, its start along it as it was',
+                 abs(aside[0] - 0.27) < 1e-9 and aside[1:4] == lane[1:4] and abs(aside[4] - 0.6) < 1e-9, 'the lane %s' % (aside,))
+    steps = [('stairs', (0.3, 0.1, 0.75), (0.05, 0.05, 0.05), None), ('stairs', (0.9, 0.1, 0.75), (0.05, 0.05, 0.05), None),
+             ('stool', (0.0, 0.3, 0.75), (0.1, 0.25, 0.1), None)]
+    own = relief.trodden(g['floor_feet'], steps)
+    report.check('a piece of a tread\'s top within the robot\'s radius of the lane is the floor\'s own, one further off and a stool on the tread are not',
+                 [t[1][0] for t in own] == [0.9, 0.0], 'kept as bars: %s' % [(t[0], t[1][0]) for t in own])
     turned = relief.asked({**g, 'heading': 0.5})
     relief.laid(g, (turned, [], 0.5))
     report.check('turned off its lane the robot asks a new one, and with no riser seen its eyes\' floor is forgotten',

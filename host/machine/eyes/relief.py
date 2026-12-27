@@ -157,15 +157,15 @@ def _level(h, b):
 
 
 def _begun(s, h, floor):
-    """(the bin a profile is walked from, the level it starts on, where it starts, m) of bins `s` and tops `h`: from its
-    first bin on the level `floor`, or with none given from past its first level run; None where nothing lies level."""
-    if floor is not None:
-        return (0, float(floor), float(s[0]) - 0.5 * CELL_M) if len(s) else None
-    for b in range(len(s)):
-        level = _level(h, b)
-        if level is not None:
-            return b + SETTLED, level, float(s[b]) - 0.5 * CELL_M
-    return None
+    """(the bin a profile is walked from, the level it starts on, where it starts, m) of bins `s` and tops `h`: from past
+    its first level run where that is seen behind the lane's start (s under 0) or no `floor` is given, else from its
+    first bin on the level `floor`; None where nothing lies level. A lane laid anew on the flight's fourth tread was
+    given its sole's level a metre back, three treads lower: nothing told, the map forgotten, the robot down."""
+    first = next((b for b in range(len(s)) if _level(h, b) is not None), None)
+    level = None if first is None else _level(h, first)
+    if first is not None and level is not None and (floor is None or s[first] < 0.0):
+        return first + SETTLED, level, float(s[first]) - 0.5 * CELL_M
+    return (0, float(floor), float(s[0]) - 0.5 * CELL_M) if floor is not None and len(s) else None
 
 
 def _stepped(s, h, off, b, level):
@@ -244,8 +244,8 @@ def veiled(s, h, s_now, level):
 
 def asked(g):
     """The lane the robot's next look reads its relief along (`Relief.seen`): the one its map is laid on (`laid`) while
-    the robot keeps to it - within TURNED_RAD of its way and BESIDE_M of its line -, the floor's height at its start
-    as it was laid; else one from where it stands along its heading, on the floor under its lower sole as its things'
+    the robot keeps to its way within TURNED_RAD - moved aside under the robot once that stands BESIDE_M off its line,
+    its start along it and its treads' places as they were -, the floor's height at its start as it was laid; else one from where it stands along its heading, on the floor under its lower sole as its things'
     frame has it (`gaze.floor`): the law's own floor (`modal.FLOOR`) drifted 5 cm treading in place."""
     from machine import libm
     from machine.eyes import gaze
@@ -255,8 +255,9 @@ def asked(g):
     if g.get('floor_seen') is not None:
         (ax, az), (wx, wz) = fr[modal.MAP_AT], fr[modal.MAP_WAY]
         along, beside = (x - ax) * wx + (z - az) * wz, (x - ax) * wz - (z - az) * wx
-        if wx * way[0] + wz * way[1] >= libm.cos(TURNED_RAD) and abs(beside) <= BESIDE_M:
-            return (float(ax), float(az), float(wx), float(wz), float(along), g['floor_seen'])
+        if wx * way[0] + wz * way[1] >= libm.cos(TURNED_RAD):
+            aside = beside * (abs(beside) > BESIDE_M)
+            return (float(ax + aside * wz), float(az - aside * wx), float(wx), float(wz), float(along), g['floor_seen'])
     return (x, z, way[0], way[1], 0.0, gaze.floor(g))
 
 
@@ -290,9 +291,10 @@ _TROD: list[Any] = [None, None, None]
 
 
 def trodden(laid, things):
-    """`things` less the floor's own, where the robot's eyes laid one (`laid`, `g['floor_feet']`): a thing the
-    lane crosses whose top lies no higher than that floor over the thing's own run, a voxel's leave - a tread, what
-    holds it up, a landing. Held short of each as of a wall (every thing over the robot's ankle), the robot trod in
+    """`things` less the floor's own, where the robot's eyes laid one (`laid`, `g['floor_feet']`): a thing within
+    the robot's own radius of the lane (`voxels.RADIUS_M`: a tread runs across its whole width - of those the lane
+    itself crosses alone, pieces of the first tread's top 0.1 to 0.35 m aside barred it there) whose top lies no
+    higher than that floor over the thing's own run, a voxel's leave - a tread, what holds it up, a landing. Held short of each as of a wall (every thing over the robot's ankle), the robot trod in
     place before the loft stair (`cocoon._seen`). Told once a look: the same things and floor, the same list."""
     if laid is None or not things:
         return things
@@ -305,7 +307,7 @@ def trodden(laid, things):
             before = [high for along, _low, high in risers if along <= lo]
             under = (before[-1:] or [risers[0][1]]) + [high for along, _low, high in risers if lo < along <= hi]
             beside = abs((centre[0] - ax) * wz - (centre[2] - az) * wx)
-            return lo <= hi and beside <= reach and centre[1] + half[1] <= max(under) + voxels.CELL_M
+            return lo <= hi and beside <= reach + LANE_M + voxels.RADIUS_M and centre[1] + half[1] <= max(under) + voxels.CELL_M
 
         _TROD[:] = things, laid, [t for t in things if not floors(t[1], t[2])]
     return _TROD[2]

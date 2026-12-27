@@ -229,3 +229,31 @@ sole (it stops the body, and the swinging leg is then stretched to the floor
 by something that is not the sole's own ask - not found); the drives, the
 bus's slew and jerk. The swing's own spring up is 20 rad/s, critically
 damped: clear of a first riser 0.19 s after it leaves, as measured.
+
+## The loft stair by sight
+
+Nothing told: the robot set down 0.3 m before the lodge's loft stair, its
+eyes on. The robot bows its head to the stair's foot, lays the flight from
+what it sees, and asked ahead climbs it: the pelvis 0.70 m up 5.2 s after the asking,
+on the loft at 0.75 m after 6.7 s. Three things stood between the told climb
+and this one, each read off the loop:
+
+- The cocoon barred the first tread. Pieces of the tread's own top, 5 to 10
+  cm across and 0.1 to 0.35 m beside the lane, were no floor's own by "the
+  lane crosses it"; a tread runs across the robot's whole width
+  (`relief.trodden`: within its radius of the lane).
+- The lane was laid anew once the robot stood 0.1 m beside it, 0.13 m left
+  of the stair's middle on the fourth tread, and the new lane told nothing:
+  its start level was the sole's, set a metre back where the relief holds
+  the treads climbed, three rises lower. A lane the robot has drifted beside
+  is now moved aside under it, its start along it and its level kept, and a
+  level run seen where a lane begins takes the place of the level given.
+- Bowed, each riser is told 1 to 3 cm far of where it is built; the climb
+  stood that.
+
+From six starts at 0.5 m/s and one at 0.8 the climb by sight stands 3 of 6:
+0.30 m before the riser at the stair's middle, 0.05 m left of it, 0.25 m
+before it. The climb fails 0.05 m right of the middle (three treads up, then back
+before the riser, the map lost on the flight), 0.35 m before the riser (down
+on the floor before the stair) and at 0.8 m/s (down on the loft). None of
+the three is traced yet; the told flight stands 3 of 3.
