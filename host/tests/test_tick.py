@@ -174,7 +174,7 @@ def test_the_robots_world_steps_in_c_as_in_python(report, _c):
     try:
         clock, worlds = [0.0], [physics.World(), physics.World()]
         for w in worlds:
-            w.reset(figure.stand(), where=(0.0, figure.standing(), 0.0))
+            w.stand_at()
             w.clock = lambda: clock[0]
         a, b = worlds
         b.in_c, base = False, a.target.copy()
@@ -235,7 +235,7 @@ def test_the_robots_skin_reads_its_contacts_in_c_as_their_views(report, _c):
     physics.ROOM, physics.CAMERA, physics.SIGHT = 1.0, 0.0, 0.0
     try:
         clock, w = [0.0], physics.World()
-        w.reset(figure.stand(), where=(0.0, figure.standing(), 0.0))
+        w.stand_at()
         w.clock = lambda: clock[0]
         base, d, lib = w.target.copy(), w.data, cores.library()
         skins = [(edge.laid(w), vars(w)['contacts'])[1] for _ in range(2)]     # two skins' bins on the robot's one world
@@ -284,7 +284,7 @@ def test_the_robots_step_begun_beside_its_law_as_whole(report, _c):
     try:
         clock, worlds = [0.0], [physics.World(), physics.World()]
         for w in worlds:
-            w.reset(figure.stand(), where=(0.0, figure.standing(), 0.0))
+            w.stand_at()
             w.clock = lambda: clock[0]
         a, b = worlds
         base = a.target.copy()

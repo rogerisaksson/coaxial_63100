@@ -29,6 +29,13 @@ STAND_KNEE = float(_F.get('stand_knee', round(math.degrees(math.atan2(ANKLE_H, T
 #: How far the pelvis stands tipped forward, its top ahead, deg (`[figure.stand] pelvis`): the hollow of a back -
 #: the hips and the spine bent back as much, the trunk upright, the feet under the hips; none on the stock.
 STAND_PELVIS = float(_F.get('stand', {}).get('pelvis', 0.0))
+#: How far the trunk stands leaned back from upright, deg (`[figure.stand] back`), the head level and the arms plumb on it.
+STAND_BACK = float(_F.get('stand', {}).get('back', 0.0))
+#: The knee as the robot stands still, deg (`[figure.stand] knee`), STAND_KNEE where none is told: straighter than the knee
+#: its walk, its seats and its floors are laid out for. And the legs' lean ahead about the ankles there, deg (`[figure.stand]
+#: legs`), where it is told and not found (`tipped.legs_lean`).
+STOOD_KNEE = float(_F.get('stand', {}).get('knee', STAND_KNEE))
+STOOD_LEGS = _F.get('stand', {}).get('legs')
 
 #: The robot's weight as a woman, kg, at SCALE as its cube; each segment's share of it de Leva's (`SEGMENTS`).
 MASS_KG = _F['mass_kg'] * SCALE ** 3
@@ -361,9 +368,13 @@ def shares():
     return {name: (kg / total, centre) for name, (kg, centre, _i) in built.items()}
 
 
-def stand():
-    """Every joint at rest, deg: the knees soft, arms down and soft at the elbow, the fingers
-    curled."""
+def stand(hollow=1.0, legs=None):
+    """Every joint at rest, deg: the knees soft, arms down and soft at the elbow, the fingers curled, the back `hollow` of
+    its stance's (STAND_PELVIS, STAND_BACK, STOOD_KNEE, `tipped.legs_lean` or `legs` deg): 0 straight, its knees STAND_KNEE,
+    as the robot walks, sits, squats, lies and crawls."""
+    from machine.body import tipped
+    lean = hollow * (tipped.legs_lean() if legs is None else legs) if hollow else 0.0
+    knee = STAND_KNEE + hollow * (STOOD_KNEE - STAND_KNEE)
     out = {name: 0.0 for name in JOINTS}
     fing_len = abs(next(c[3][1] for c in BODY if c[0] == 'fingers'))
     palm_span = abs(_m(*_SEG['fingers']['at'])[1]) + FIST_R
@@ -376,30 +387,25 @@ def stand():
     out.update({side + '_' + j: float(raw_st.get(j, defaults[j]))
                 for j in ('elbow', 'wrist', 'gripper') for side in ('left', 'right')})
     for side in ('left', 'right'):
-        out.update({side + '_hip': -STAND_KNEE / 2.0 - STAND_PELVIS, side + '_knee': STAND_KNEE,
-                    side + '_ankle': -STAND_KNEE / 2.0})
-    out['spine'] = 0.0 - STAND_PELVIS                      # back as far as the pelvis tips: the trunk upright
+        out.update({side + '_hip': -knee / 2.0 - hollow * STAND_PELVIS + lean, side + '_knee': knee,
+                    side + '_ankle': -knee / 2.0 - lean, side + '_shoulder': 0.0 - hollow * STAND_BACK})    # the arms plumb
+    out['spine'] = 0.0 - hollow * (STAND_PELVIS + STAND_BACK)    # back as far as the pelvis tips, and the trunk's lean
+    out['neck'] += hollow * STAND_BACK
     return out
 
 
-#: The pelvis's turn as the robot stands (`rest`): tipped STAND_PELVIS about x, or none.
-TIPPED = rx(math.radians(STAND_PELVIS)) if STAND_PELVIS else IDENT
-
-
-def rest():
-    """(the pelvis's place, its turn) as the robot stands at `stand`: over the origin at `standing`'s height,
-    tipped forward STAND_PELVIS (TIPPED) - what a stance is laid from."""
-    return (0.0, standing(), 0.0), TIPPED
-
-
-def rested(half_cos, half_sin):
-    """The robot's root's turn as a unit quaternion (w, x, y, z) standing turned about up by the angle whose half's
-    cosine and sine the caller tells - its own math's -, the pelvis tipped as it stands (`rest`)."""
-    if not STAND_PELVIS:
-        return (half_cos, 0.0, half_sin, 0.0)
+def ahead(hollow=1.0):
+    """How far ahead of its ankles the robot's pelvis stands, m: as far as its legs lean, `hollow` of `tipped.legs_lean`."""
     from machine import libm
-    c, s = libm.cos(0.5 * math.radians(STAND_PELVIS)), libm.sin(0.5 * math.radians(STAND_PELVIS))
-    return (half_cos * c, half_cos * s, half_sin * c, -half_sin * s)    # the turn about up after the tip
+    from machine.body import tipped
+    return (THIGH + SHANK) * libm.sin(math.radians(hollow * tipped.legs_lean()))
+
+
+def rest(hollow=1.0):
+    """(the pelvis's place, its turn) as the robot stands at `stand`, its ankles over the origin: at `standing`'s height,
+    `ahead` of them, tipped forward `hollow` of STAND_PELVIS - what a stance is laid from."""
+    tip = hollow * STAND_PELVIS
+    return (0.0, standing(hollow), ahead(hollow)), rx(math.radians(tip)) if tip else IDENT
 
 
 def pelvis_at(knee):
@@ -407,11 +413,14 @@ def pelvis_at(knee):
     return ANKLE_H + math.sqrt(THIGH ** 2 + SHANK ** 2 + 2.0 * THIGH * SHANK * math.cos(knee)) + HIP_DROP
 
 
-def standing():
-    """The robot's pelvis's height at a stand, m: both feet flat under its hips, the knees as `stand`
-    bends them, its hips raised as far as the pelvis's tip (STAND_PELVIS) swings them up."""
+def standing(hollow=1.0):
+    """The robot's pelvis's height at a stand, m: both feet flat, the knees as `stand` bends them, its hips raised as far as the
+    pelvis's tip (`hollow` of STAND_PELVIS) swings them up and let down as far as the legs lean."""
     from machine import libm
-    return pelvis_at(math.radians(STAND_KNEE)) - HIP_DROP * (1.0 - libm.cos(math.radians(STAND_PELVIS)))
+    from machine.body import tipped
+    tip, legs = (libm.cos(math.radians(hollow * deg)) for deg in (STAND_PELVIS, tipped.legs_lean()))
+    knee = math.radians(STAND_KNEE + hollow * (STOOD_KNEE - STAND_KNEE))
+    return pelvis_at(knee) - HIP_DROP * (1.0 - tip) - (THIGH + SHANK) * (1.0 - legs)
 
 
 def mass():
@@ -426,8 +435,9 @@ def fist(degrees, pelvis=(0.0, 0.0, 0.0), turn=IDENT, side='left'):
     return add(at, apply(here, FIST_AT))
 
 
-#: The robot's fist's centre aside from its middle, m, its arm hanging as it stands.
-ASIDE = fist(stand())[0]
+#: The robot's fist's centre aside from its middle, m, its arm hanging as it stands: the same however its legs lean, and their
+#: lean is told of the robot's masses, which are laid on this figure.
+ASIDE = fist(stand(1.0, 0.0))[0]
 
 
 def palm(degrees, pelvis=(0.0, 0.0, 0.0), turn=IDENT, side='left'):

@@ -46,6 +46,12 @@ TOUCH_ON_N, TOUCH_SCALE_N = _SUP['touch_on_n'], _SUP['touch_scale_n']
 GAMMA = np.zeros(DRIVEN)
 GAMMA[UPPER] = (0.35, 0.95, 0.85, 0.95, 0.85)
 
+#: An arm thrown back past HELD_RAD, more than a door's post gives (0.47 to 0.80), comes home round the hips, its shoulder
+#: rolled out ROUND a radian past that, ROUND_RAD at most. Straight home its forearm hooked behind them and pressed there
+#: for good, 5 of 9 pulls at the hand - 18 to 32 N, 0.5 to 1.1 s -, and 1 on a straight back; so, none on either.
+HELD_RAD, ROUND, ROUND_RAD = 0.8, 0.6, 0.4
+_PITCHES, _ROLLS = (np.array([rounds.DRIVEN.index(arm[0] + kind) for arm in ARMS]) for kind in ('', '_roll'))
+
 #: Sparse coupling matrix `PI` (modes, driven): left arm held back (`nu < 0`) shifts `LATERAL`
 #: and `TURN` negative (to the robot's right); right arm held back (`nu < 0`) shifts them positive (left).
 PI = np.zeros((N, DRIVEN))
@@ -68,7 +74,8 @@ def couple(q, qd, ref_q, ref_v, eso_z, out):
 
 def admit(dq, dq_held, snag_out, q, ref_q, ref_v, eso_z, arm_f, free_arm, dt):
     """Update leaky compliant arm posture offset `dq_held` and snag envelope `snag_out` in place,
-    yielding inner-loop `ref_q`/`ref_v`, bleeding `eso_z`, and returning `dq + dq_held`."""
+    yielding inner-loop `ref_q`/`ref_v`, bleeding `eso_z`, and returning `dq + dq_held`, an arm far back rolled
+    out round the hips (HELD_RAD)."""
     nu = q - ref_q
     e2, s2, z0 = nu * nu, SNAG_SIGMA * SNAG_SIGMA, ESO_S * ESO_S
     z2 = libm.sq(np.maximum(eso_z * np.copysign(1.0, nu) - SNAG_ESO_0, 0.0))
@@ -86,7 +93,9 @@ def admit(dq, dq_held, snag_out, q, ref_q, ref_v, eso_z, arm_f, free_arm, dt):
     snag_env = ARM_MASK * free_arm * np.maximum(snag, (1.0 - a_r) * snag_out)
     eso_z /= 1.0 + BLEED * snag_env
     snag_out[:] = snag_env
-    return dq + dq_held
+    out = dq + dq_held
+    out[_ROLLS] += np.minimum(ROUND_RAD, ROUND * np.maximum(-dq_held[_PITCHES] - HELD_RAD, 0.0))
+    return out
 
 
 def clamped(release, free_arm, snag, dq_held):

@@ -157,8 +157,7 @@ def test_the_lodge_from_its_deck(report):
             stood(world, math.tau * k / LOOKS)
             keep.took(*eyes.shot(world, head(world)))
         for side, heading in (('back', math.pi), ('along', -math.pi / 2), ('back', math.pi)):
-            world.reset(figure.stand(), where=(room.STAIR_X, figure.standing(), 5.2),
-                        turn=(math.cos(heading / 2.0), 0.0, math.sin(heading / 2.0), 0.0))
+            world.stand_at(room.STAIR_X, 5.2, heading=heading)
             for _ in range(2):
                 keep.took(*eyes.shot(world, head(world)))
             shown[side] = collections.Counter(h[0] for h in keep.hulls())

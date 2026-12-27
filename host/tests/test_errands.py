@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools.dev.focus import chosen
 from doorway_arm_kit import (test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on,
                              test_a_shut_door_is_met_square_on_and_down_its_middle,
+                             test_an_arm_thrown_back_comes_home_round_the_hips,
                              test_the_arms_come_in_beside_what_the_robot_passes,
                              test_a_pinched_arm_told_from_one_that_slides_by, test_doorway_arm_yields_and_the_robot_walks_on,
                              test_the_line_through_a_door_is_kept)
@@ -327,6 +328,7 @@ def test_multi_pose_bed_settle_and_randomized_scenarios(report):
     from machine.body import figure
     from machine.law import modal, se2
     from machine.process import sprung, worker
+    from machine.way import errand
     physics.ROOM, physics.SIGHT = 1.0, 0.0
     shoulders = [figure.JOINTS.index(side + '_shoulder') for side in ('left', 'right')]
     for name, x0, z0, yaw0 in (('lodge', 0.0, 0.0, 0.0), ('csv_rec', -0.62, 1.86, -1.50), ('south_face', -0.80, 1.50, 3.10)):
@@ -339,7 +341,8 @@ def test_multi_pose_bed_settle_and_randomized_scenarios(report):
         while g['t'] < 40.0 and s['fallen_at'] is None and g.get('_errand'):
             worker.stepped(s)
             er, sh = dict(g['_errand'] or er), max(sh, *(abs(float(g['sense'][edge.QD][k])) for k in shoulders))
-        docked_t, dx, dz = g['t'], float(d.qpos[0]) - er['x_dock'], float(d.qpos[2]) - er['z_dock']
+        mid = errand.soles_mid(g, float(d.qpos[0]), float(d.qpos[2]))        # its soles', a tipped pelvis 13 mm ahead of them
+        docked_t, dx, dz = g['t'], mid[0] - er['x_dock'], mid[1] - er['z_dock']
         s_par, s_perp = dx * er['nx'] + dz * er['nz'], dx * er['tx'] + dz * er['tz']
         yaw_off = se2.wrap_angle(er['hdd'] - se2.wrap_angle(edge.yaw(g['sense'])))
         _flips, sat_t = _run(s, 3.0, until='sit_edge')
@@ -386,7 +389,7 @@ def test_continuous_outer_loop_told_and_walk_again(report):
     # onto its feet no quicker than keeps its ZMP within its soles' reach (`seated.preloaded`). The floor's rows are its
     # law's alone, 40 ms and the stand's 1 400: they wait while its joints' move brings it to its crouch.
     report.check('zero discrete delay tables in se2/worker; a rise leads the robot\'s walk by its own length',
-                 no_tables and r_horizons == (2.697, 2.756, 1.44), r_horizons)
+                 no_tables and r_horizons == (2.697, 2.755, 1.44), r_horizons)
     times = []
     fell = False
     for after in (0.0, 0.5, 1.0, 2.0, 3.0, 4.0):
@@ -405,6 +408,7 @@ def test_continuous_outer_loop_told_and_walk_again(report):
 
 ROSTER = (test_a_stop_settles_and_f_is_heard, test_a_halting_row_waits_for_a_swing_only_while_the_robots_rhythm_turns,
           test_a_chair_a_hair_off_is_sat_on_and_risen_from, test_doorway_arm_yields_and_the_robot_walks_on,
+          test_an_arm_thrown_back_comes_home_round_the_hips,
           test_a_pinched_arm_told_from_one_that_slides_by, test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on,
           test_the_arms_come_in_beside_what_the_robot_passes, test_a_shut_door_is_met_square_on_and_down_its_middle,
           test_the_line_through_a_door_is_kept,

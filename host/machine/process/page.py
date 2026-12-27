@@ -1,12 +1,13 @@
 """The robot's state as its page hears it: stage, modes, horizon, things; its tilt as the world has it.
 
     now = page.state(g, torque, power, watts, ratio, fallen_at)     # `sprung.state`: what the robot's page is said
-    page.tilt(g), page.staged(g, fallen_at)                          # deg off upright; fallen, air, walk, stand
+    page.tilt(g), page.staged(g, fallen_at)                          # deg off its stance; fallen, air, walk, stand
 """
 import functools
 import math
 
 from machine import libm
+from machine.body import tipped
 from machine.eyes import wholes
 from machine.law.se2 import doing
 from machine.moves import leap
@@ -46,10 +47,9 @@ def named(g):
 
 
 def tilt(g):
-    """The robot's pelvis's tilt from upright, deg, as the world has it: the referee's, not the robot's
-    law's."""
-    q = g['world'].data.qpos
-    return math.degrees(libm.arccos(max(-1.0, min(1.0, 1.0 - 2.0 * float(q[4] * q[4] + q[6] * q[6])))))
+    """The robot's pelvis's lean off the way it stands, deg, as the world has it (`tipped.leant`): the referee's, not the
+    robot's law's."""
+    return tipped.leant(g['world'].data.qpos[3:7])
 
 
 def staged(g, fallen_at):

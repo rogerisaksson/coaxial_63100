@@ -176,7 +176,7 @@ def _robot_posed() -> tuple[Any, Any, Any, Any, float]:
     from machine.body import figure
 
     who = gynoid.body(dressed=False, see=None, like=None, plates=True, own_head=False, built=False)
-    pos, nrm = who.pose(figure.stand())
+    pos, nrm = who.pose(figure.stand(), root=figure.rest())
     ctr = 0.5 * (pos.min(axis=0) + pos.max(axis=0))
     pos_c = (pos - ctr).astype(np.float32)
     reach = float(np.linalg.norm(pos_c, axis=1).max())

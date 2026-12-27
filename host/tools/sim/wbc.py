@@ -9,7 +9,7 @@
     ... --core --wrench                          # that step in C (wbc_wrench.c)
 
 A shove is `sprung.SHOVE_S` on the trunk at AT_S; the robot has stood if to the end its pelvis keeps
-within HELD_DEG of upright and nothing but its soles touches the floor. The robot's ask is the capture
+within HELD_DEG of its stance and nothing but its soles touches the floor. The robot's ask is the capture
 point's law (`law`) or a caller's; its steps are its latent loop's (`machine.process.sprung`).
 """
 import argparse
@@ -22,7 +22,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-#: Shoved at AT_S, judged TO_S later; fallen past HELD_DEG of the pelvis's tilt; a polar's
+#: Shoved at AT_S, judged TO_S later; fallen past HELD_DEG of the pelvis's lean; a polar's
 #: spread of shoves SPREAD_S apart.
 AT_S, TO_S, HELD_DEG, SPREAD_S = 1.0, 3.0, 25.0, 0.035
 
@@ -44,6 +44,7 @@ WAYS = tuple(range(0, 360, 45))
 
 #: The drives' PD round the stack's reference and war emergency power, as the loop has them.
 from machine import blas
+from machine.body import tipped
 from machine.body.compile import G_M_S2 as G
 from machine.process.sprung import LEAK_S, SERVO_SHARE, SHOVE_S, STANDING_KP, WEP_HOLD_S, WEP_S
 from machine.law.impedance import LOW_M
@@ -162,9 +163,7 @@ class _Stood:
 
     def note_pass(self, s, now):
         """The pass the world took to `now` s: True where the stand is over."""
-        q = self.world.data.qpos[3:7]
-        self.tilt = max(self.tilt, math.degrees(math.acos(max(-1.0, min(1.0, 1.0 - 2.0 * (q[1] ** 2
-                                                                                        + q[3] ** 2))))))
+        self.tilt = max(self.tilt, tipped.leant(self.world.data.qpos[3:7]))
         self.drift = max(self.drift, float(blas.norm((s['com'] - self.home)[[0, 2]])))
         if self.settled is None and now >= self.seconds - CREEP_S:
             self.settled = s['com'][[0, 2]].copy()
@@ -172,7 +171,7 @@ class _Stood:
         return bool(self.tilt > HELD_DEG or s['com'][1] < 0.5 * self.home[1] or self.down)
 
     def stood_up(self, failed):
-        """Whether the robot stood to the end: no step `failed`, none of it but its soles down, its pelvis upright."""
+        """Whether the robot stood to the end: no step `failed`, none of it but its soles down, its pelvis as it stands."""
         return not failed and not self.down and self.tilt <= HELD_DEG
 
     def creep_mm_s(self, s):
@@ -184,15 +183,11 @@ class _Stood:
 
 def _upright(inner):
     """(the world, the body) with the robot stood on its soles, its drives' own loop `inner`."""
-    from machine.body import figure
+    from machine.law import statics
     from machine.stack import wbc
     from machine.world import physics
     world, body = physics.World(), wbc.Body()
-    pose = figure.stand()
-    world.reset(pose)
-    s = wbc.sense(body, world.data.qpos, world.data.qvel)
-    low = min(float(f['pts'][:, 1].min()) for f in s['feet'])
-    world.reset(pose, where=(0.0, 1.0 - low, 0.0))
+    statics.on_soles(world, body)
     world.gains[:] *= SERVO_SHARE if inner == 'pd' else 0.0
     world.gains[~body.driven] = 0.0
     return world, body

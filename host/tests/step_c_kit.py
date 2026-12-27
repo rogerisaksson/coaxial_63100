@@ -19,12 +19,11 @@ def test_the_step_in_c_is_the_steps(report, c, b, rows):
     standing, one with the other swung and its knee folded (still and striding), neither - the torques, every
     acceleration and the soles' loads; a tick's microseconds here."""
     import numpy as np
-    from machine.body import figure
     from machine.world import physics
     from machine.stack import clipped, wbc
     from tools.cores.wbc import state_of, wrench_step
     world, rng, worst, stride_worst = physics.World(), np.random.default_rng(5), np.zeros(3), np.zeros(3)
-    world.reset(figure.stand())
+    world.stand_at(height=1.0)
     for _ in range(STEPS):
         qvel = np.zeros(len(world.data.qvel))
         qvel[:b.n] = 0.3 * rng.normal(size=b.n)

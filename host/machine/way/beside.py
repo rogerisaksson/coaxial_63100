@@ -22,17 +22,17 @@ INFLUENCE_M = kernel.node('specialize-with-nullspace-limb-retraction', 'limb-ret
 #: An arm's skin's farthest aside of the robot's middle at rest, m: its fist's.
 ASIDE_M = figure.ASIDE + figure.FIST_R
 #: The heights an arm's skin spans over the soles, m: from under its fist to its shoulder.
-BAND_M = tuple(figure.standing() + y for y in (
-    figure.fist(figure.stand())[1] - figure.FIST_R,
-    figure.frames(figure.stand(), (0.0, 0.0, 0.0), figure.IDENT)['left_upper_arm'][0][1]))
+BAND_M = (figure.fist(figure.stand(), *figure.rest())[1] - figure.FIST_R,
+          figure.frames(figure.stand(), *figure.rest())['left_upper_arm'][0][1])
 #: An arm's lane: from BACK_M behind the robot's middle - its elbow's swing - to where its way has it `wayfinder.AHEAD_S`
 #: on, looked across at STATIONS of it, no farther apart than a doorway's post is thick.
 BACK_M, STATIONS = 0.15, 7
 #: An arm whole in, rad: its shoulder's roll, then its shoulder and its elbow forward, clear of the thigh. Aimed at a
 #: post, 12 starts at the right one and 6 at the left: left at rest it was caught in 4 and none, 7 deg in in 3 and none,
 #: 10 in 1 and none, 14 in none - and 10 with its forearm as far forward as a doorway's (`wayfinder.poised`: 0.26 and
-#: 0.34) in 4 of the left's 6.
-IN_RAD, REACH_RAD, ELBOW_RAD = math.radians(14.0), 0.13, 0.17
+#: 0.34) in 4 of the left's 6. As far forward on its trunk whatever its stance: 0.13 off a hollow back's rest, its shoulders
+#: back of a straight one's, a forearm came 29 mm into the hips and pressed there through the door.
+IN_RAD, REACH_RAD, ELBOW_RAD = math.radians(14.0), 0.13 - math.radians(figure.stand()['left_shoulder']), 0.17
 #: Less of the way in than this is none: an arm back at its rest is asked the same bits as one that never left it.
 NONE = 1e-4
 

@@ -51,7 +51,7 @@ def test_the_chain_step_in_c_is_the_steps(report):
     from machine.world import physics
     from tools.cores import step as glue
     world, b = physics.World(), wbc.Body()
-    world.reset(figure.stand())
+    world.stand_at(height=1.0)
     regime, solve = glue.regime(), glue.chain_laid(b)
     rng, worst, lawless, turned, met = np.random.default_rng(7), np.zeros(3), 0.0, 0.0, 0
 
@@ -224,7 +224,7 @@ def test_the_robots_lean_leans_it_on_what_bears_it(report):
     from machine.world import physics
     from tools.cores import step as glue
     world, b = physics.World(), wbc.Body()
-    world.reset(figure.stand())
+    world.stand_at(height=1.0)
     regime, rng, nearer, far = glue.regime(), np.random.default_rng(11), 0, []
     jp, jr = np.zeros((3, b.m.nv)), np.zeros((3, b.m.nv))
     bodies = [b.m.body(name).id for name in ('pelvis', 'pelvis', 'left_shank', 'left_hand', 'right_hand', 'right_shank')]

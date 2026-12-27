@@ -179,14 +179,11 @@ def standing(b):
     """The stand's state in `b` and the ask that keeps it: both soles, no acceleration, the
     turns and the posture as they are."""
     import numpy as np
-    from machine.body import figure
+    from machine.law import statics
     from machine.world import physics
     from machine.stack import wbc
     world = physics.World()
-    world.reset(figure.stand())
-    s = wbc.sense(b, world.data.qpos, world.data.qvel)
-    low = min(float(f['pts'][:, 1].min()) for f in s['feet'])
-    world.reset(figure.stand(), where=(0.0, 1.0 - low, 0.0))
+    statics.on_soles(world, b)
     s = wbc.sense(b, world.data.qpos, world.data.qvel)
     ask = {'stance': (True, True), 'com_acc': np.zeros(3),
            'turns': (s['turns'][0]['quat'], s['turns'][1]['quat']), 'posture': s['q'].copy(),

@@ -36,6 +36,10 @@ LAND_DROP_M, LAND_SHORT_M = LEAP_GAIT['land_drop_m'], LEAP_GAIT['land_short_m']
 #: The sole's middle ahead of its ankle, m.
 MIDDLE = (BALL - HEEL) / 2.0
 
+#: The knee a sole in the air waits for the floor with, rad: its hip LAND_DROP_M under the leg's length over it.
+LAND_KNEE = libm.arccos((libm.sq(reach.THIGH + reach.SHANK - LAND_DROP_M) - libm.sq(reach.THIGH) - libm.sq(reach.SHANK))
+                        / (2.0 * reach.THIGH * reach.SHANK))
+
 
 def standing(meant, loads, over, rising, borne=0.0):
     """Which soles stand, a bool a sole: `meant` the ask's stance, `loads` the soles' N, `over`
@@ -67,8 +71,12 @@ def landing(limb, hip, heading, yaw, com, vcom, off, *, target=(0.0, 0.0), pitch
 
 def step(ask, loads, s, hips, floor=0.0):
     """`ask` as the stack is to be asked it: the soles it means to stand that do not touch asked
-    to their landing; with none standing, no turn. `s` is `wbc.sense`'s, `hips` each limb's hip
-    joint, world, `floor` the floor's height under the robot."""
+    to their landing, each knee to the bend it lands with; with none standing, no turn. `s` is `wbc.sense`'s,
+    `hips` each limb's hip joint, world, `floor` the floor's height under the robot.
+
+    Asked its sole alone, a knee thrown nearly straight ran on into its stop at 7 rad/s: the straighter a leg, the
+    less of its knee's speed its sole tells. The other's, braked, took all the drives gave, and the robot landed 20
+    deg over on one straight leg."""
     meant = ask['stance']
     feet = s['feet']
     over = [float(f['pts'][:, 1].min()) - floor for f in feet]
@@ -77,15 +85,15 @@ def step(ask, loads, s, hips, floor=0.0):
     mid = [sum(float(f['sole'][i]) * bool(m) for f, m in zip(feet, meant)) / max(1, count) for i in (0, 2)]
     w, x, y, z = (float(v) for v in s['turns'][0]['quat'])
     heading = libm.arctan2(2.0 * (x * z + w * y), 1.0 - 2.0 * (x * x + y * y))
-    swing = dict(ask.get('swing', {}))
-    swing.update({k: landing(k, hips[k], heading, libm.arctan2(feet[k]['R'][0][2], feet[k]['R'][2][2]),
-                             s['com'], s['vcom'], (float(feet[k]['sole'][0]) - mid[0],
-                                                   float(feet[k]['sole'][2]) - mid[1]))
-                  for k in filter(lambda k: meant[k] and not stance[k], (0, 1))})
+    swing, fold = dict(ask.get('swing', {})), dict(ask.get('fold', {}))
+    for k in filter(lambda k: meant[k] and not stance[k], (0, 1)):
+        swing[k] = landing(k, hips[k], heading, libm.arctan2(feet[k]['R'][0][2], feet[k]['R'][2][2]), s['com'], s['vcom'],
+                           (float(feet[k]['sole'][0]) - mid[0], float(feet[k]['sole'][2]) - mid[1]))
+        fold[k] = (LAND_KNEE, 0.0, 0.0)
     # with no sole standing there is nothing to turn the robot against: asked, even as they were,
     # the stack spun its legs to hold its trunk still - the knees out at 3 rad/s with no
     # torque in them, on their stops as it landed
-    return dict(ask, stance=stance, swing=swing, turns=ask['turns'][:2 * any(stance)])
+    return dict(ask, stance=stance, swing=swing, fold=fold, turns=ask['turns'][:2 * any(stance)])
 
 
 #: Space hold window for progressive jump/leap charge (`[gait.leap]`).

@@ -167,14 +167,11 @@ def _table(name, width, rows, cells):
 def standing(b):
     """(base, q) of the robot's stand on the floor: the pelvis's frame (R by rows, then p) and the
     hinges' rad, as test_wbc_core's standing state."""
-    from machine.body import figure
+    from machine.law import statics
     from machine.world import physics
     from machine.stack import wbc
     world = physics.World()
-    world.reset(figure.stand(), turn=figure.rested(1.0, 0.0))
-    s = wbc.sense(b, world.data.qpos, world.data.qvel)
-    low = min(float(f['pts'][:, 1].min()) for f in s['feet'])
-    world.reset(figure.stand(), where=(0.0, 1.0 - low, 0.0), turn=figure.rested(1.0, 0.0))
+    statics.on_soles(world, b)
     wbc.sense(b, world.data.qpos, world.data.qvel)
     qpos = b.d.qpos
     w, x, y, z = qpos[3:7]

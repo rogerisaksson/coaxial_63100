@@ -194,10 +194,12 @@ def touched(y):
     return np.linalg.norm(y[TOUCH].reshape(-1, 3), axis=1)
 
 
-def tilt(y):
-    """The robot's pelvis's tilt from upright as its IMU has it, deg."""
+def tilt(y, tip):
+    """The robot's pelvis's lean off the way it stands, tipped `tip` rad ahead, as its IMU has it, deg."""
     q = y[QUAT]
-    return math.degrees(libm.arccos(max(-1.0, min(1.0, 1.0 - 2.0 * float(q[1] * q[1] + q[3] * q[3])))))
+    up = (libm.cos(tip) * (1.0 - 2.0 * float(q[1] * q[1] + q[3] * q[3]))
+          - libm.sin(tip) * (2.0 * float(q[2] * q[3] - q[0] * q[1])))
+    return math.degrees(libm.arccos(max(-1.0, min(1.0, up))))
 
 
 def yaw(y):

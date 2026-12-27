@@ -226,7 +226,7 @@ def calibrated():
     word each of its driven joints moves most on its figure (`figured`, `rig`) from the robot's
     stand bent BASE and its gain; a word two joints move is the stronger's."""
     import numpy as np
-    base = dict(figure.stand(), **BASE)
+    base = dict(figure.stand(0.0), **BASE)
     at = rig(figured(base))[0]
     driven = [j for j, d in _manifest()['drives'].items() if d.get('speed') is not None and j in figure.JOINTS]
     table = {}

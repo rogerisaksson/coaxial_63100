@@ -31,7 +31,7 @@ PRESS_MS = 20
 
 def over_seat(trunk, modes):
     """The arm modes setting the robot's fists a fist's height over the seat (`sought`)."""
-    deg = dict(figure.stand(), spine=math.degrees(trunk))
+    deg = dict(figure.stand(0.0), spine=math.degrees(trunk))
     ahead = figure.frames(deg, (0.0, 0.0, 0.0), figure.IDENT)['left_upper_arm'][0][2] - 0.10
     shoulder, elbow = seated.fisted(seated.ON + 2.0 * figure.FIST_R, ahead, trunk)
     return {'mode_arm_reach': shoulder / modes['mode_arm_reach'][0],
@@ -64,7 +64,7 @@ def _column(p, side, at, modes, body):
     (`parted`). The weight law's push refused by name past the arm drives' peak (PEAKS) as the two fists'."""
     share, trunk = p['weight-law'].args['max-share'], at.get('trunk', 0.0)
     _peaked(2.0 * share, seated.placed(seated.ON, trunk)[3], body)
-    deg = dict(figure.stand(), spine=math.degrees(trunk))
+    deg = dict(figure.stand(0.0), spine=math.degrees(trunk))
     deg['left_shoulder'] = math.degrees(seated.braced(trunk))
     ahead = figure.fist(deg)[2]
     on, over = seated.ON, 2.0 * figure.FIST_R
@@ -135,7 +135,7 @@ def _carpal(p, at, modes, body):
             and seated.reaches(at['seat'])):
         return []
     _borne(share, at, levers, body)
-    deg = dict(figure.stand(), spine=math.degrees(trunk))
+    deg = dict(figure.stand(0.0), spine=math.degrees(trunk))
     ahead = figure.frames(deg, (0.0, 0.0, 0.0), figure.IDENT)['left_upper_arm'][0][2] - 0.10
     on, over = seated.ON, 2.0 * figure.FIST_R
     reach = max(math.dist(figure.fist(dict(deg, left_shoulder=math.degrees(s)))[1:], (on + over, ahead))

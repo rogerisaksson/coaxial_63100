@@ -165,7 +165,7 @@ def clothoid_dkappa():
 def _laid_origin(origin):
     from machine.body import figure
     from machine.body.term_rows import ABSENT, TERMS
-    deg = figure.stand()
+    deg = figure.stand(0.0)
     deg.update({k: 0.0 for k in deg if k.endswith(('_hip', '_knee', '_ankle', '_shoulder', '_elbow'))})
     for name, rad in origin.items():
         if _ORIGIN_MOVES[name] in ABSENT or _ORIGIN_MOVES[name] in HELD:

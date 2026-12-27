@@ -216,7 +216,7 @@ def test_a_gearbox_has_play(report):
 
 def _gearbox_has_play(report, physics, figure, i):
     world = physics.World()
-    world.reset(figure.stand())
+    world.stand_at(height=1.0)
     world.gains[i] = 0.0
     gap, wind, tau = float(world.boxes.gap[i]), float(world.boxes.k[i]), 3.0
     q0, now = float(world.data.qpos[world.qadr[i]]), [0.0]

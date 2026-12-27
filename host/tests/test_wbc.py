@@ -99,6 +99,14 @@ def test_nudged_aside_the_robot_holds(report):
                      out['stood'], 'tilt %.1f deg' % out['tilt'])
 
 
+def _ahead(turn):
+    """The way a pelvis turned `turn` faces, along the floor: it stands tipped, and a point off along its own axis lay 31 mm
+    lower at 0.15 m, past the reach of an arm that hangs."""
+    import numpy as np
+    way = turn[:, 2] * (1.0, 0.0, 1.0)
+    return way / np.linalg.norm(way)
+
+
 def test_a_fist_said_to_a_point_gets_there(report):
     """`ask['hands']` on the robot's stand (`tools.sim.wbc.stand` on `machine.stack.wrench`, the capture point's law
     asked): the robot's right fist asked REACH_M ahead of where the fist rests is within NEAR_M of the point REACH_S
@@ -120,7 +128,7 @@ def test_a_fist_said_to_a_point_gets_there(report):
         def asked(st, s, _loads, now, _bears, body):
             if not laid:
                 laid['mid'] = (s['feet'][0]['sole'][[0, 2]] + s['feet'][1]['sole'][[0, 2]]) / 2.0
-                laid['at'] = (s['hands'][1]['p'] + (ahead or 0.0) * body.d.xmat[body.pelvis].reshape(3, 3)[:, 2]
+                laid['at'] = (s['hands'][1]['p'] + (ahead or 0.0) * _ahead(body.d.xmat[body.pelvis].reshape(3, 3))
                               + float(bool(ahead)) * RISE_M * np.array([0.0, 1.0, 0.0]))
             seen.append((now, np.concatenate([s['com'], s['q']]), float(np.linalg.norm(s['hands'][1]['p'] - laid['at']))))
             hands = {1: (laid['at'], still, still)} if ahead else {}
@@ -180,7 +188,7 @@ def test_a_fist_carried_with_the_walk_keeps_the_point(report):
     def solved(k, fn, v, b, s, ask):
         m, d, mj, n = b.m, b.d, b.mj, b.n
         R, pelvis = d.xmat[b.pelvis].reshape(3, 3).copy(), d.xpos[b.pelvis].copy()
-        laid.setdefault('at', R.T @ (s['hands'][1]['p'] + REACH_M * R[:, 2] + (0.0, RISE_M, 0.0) - pelvis))
+        laid.setdefault('at', R.T @ (s['hands'][1]['p'] + REACH_M * _ahead(R) + (0.0, RISE_M, 0.0) - pelvis))
         point, jp = pelvis + R @ laid['at'], np.zeros((3, m.nv))
         mj.mj_jac(m, d, jp, None, point, b.pelvis)
         off.append((laid['t'], float(np.linalg.norm(s['hands'][1]['p'] - point))))
@@ -213,7 +221,7 @@ def test_sole_friction_is_heading_invariant(report):
     from machine.stack import clipped, wbc, wrench
     from machine.world import physics
     world, b = physics.World(), wbc.Body()
-    world.reset(figure.stand())
+    world.stand_at(height=1.0)
     q0 = world.data.qpos.copy()
     # each solver at the speeds of seed 11, the board's rounds at three seeds' more: they told one heading from another at
     # these and not at that one

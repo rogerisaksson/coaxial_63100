@@ -2,9 +2,9 @@
 ;; Units: m, kg, s, N; a mode's unit m or rad, its mass kg, its stiffness N/m and damping
 ;; N s/m of that mass; a drive's peak N m at its joint, speed deg/s, its travel deg where it stops.
 (defrobot gynoid_mesomorph_medium_coax
-  (body (mass 33.27) (weight 326.4) (com_height 0.9223) (omega 3.261) (leg 0.77) (stance_width 0.19) (knee 6))
-  (mode mode_axial_compression (unit 0.115) (mass 33.27) (stiffness 8318) (damping 1052))
-  (mode mode_lateral_shift (unit 0.095) (mass 33.27) (stiffness 4594) (damping 526))
+  (body (mass 33.27) (weight 326.4) (com_height 0.9219) (omega 3.262) (leg 0.77) (stance_width 0.19) (knee 2))
+  (mode mode_axial_compression (unit 0.115) (mass 33.27) (stiffness 8322) (damping 1052))
+  (mode mode_lateral_shift (unit 0.095) (mass 33.27) (stiffness 4596) (damping 526))
   (mode mode_sagittal_drive (unit 0.3) (mass 6.571) (stiffness 2628) (damping 262.8))
   (mode mode_pitch_attitude (unit 0.49) (mass 16.1) (stiffness 1610) (damping 321.9))
   (mode mode_sagittal_shift (unit 0.086) (mass 33.27) (stiffness 1585) (damping 375))

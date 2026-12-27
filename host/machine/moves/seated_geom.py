@@ -51,7 +51,7 @@ def hips(knee, ankle):
 def posed(knee, ankle, trunk):
     """{joint: deg}: the robot's knees and ankles bent `knee`, `ankle`, its pelvis and trunk `trunk` rad
     forward - its pitch turns both (`posed.posed`) -, its soles flat, the rest of it as it stands."""
-    deg = figure.stand()
+    deg = figure.stand(0.0)
     for side in ('left_', 'right_'):
         deg[side + 'hip'] = math.degrees(ankle - knee - trunk)
         deg[side + 'knee'], deg[side + 'ankle'] = math.degrees(knee), -math.degrees(ankle)

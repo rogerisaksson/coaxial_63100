@@ -2,6 +2,7 @@
 
 Laid once, before the robot's loop runs (modal's FRAME, `ortho`'s parameters).
 
+    height = statics.on_soles(world, body)                          # the robot stood in its stance on the floor
     fr = statics.frame(y, mass, limb, trunk, arm, forearm, knee, dt)  # the robot's statics, once (`sprung`)
     rest = statics.rest(fr)                                         # its rest vector (`latent.state`)
 """
@@ -21,8 +22,18 @@ from machine.law.modal import (ARM, ARM0, ARM_RAD, AXIAL, AXIAL_M, CLEAR_M, COM,
 from machine.law.poise import HALF_M
 from machine.law.stride import ALONG, LEFT, ROCK_RAD, STRIDE_M, UP
 from machine.moves import leap
+from machine.stack import wbc
 from machine.stack.wbc import HEIGHT_KD, POSTURE_KD, TURN_KD
 from machine.texts import ortho
+
+
+def on_soles(world, body):
+    """The robot of `world` set in its stance (`World.stand_at`), its soles' lowest point on the floor as `body` senses
+    it: its pelvis's height there, m."""
+    world.stand_at(height=1.0)
+    height = 1.0 - min(float(f['pts'][:, 1].min()) for f in wbc.sense(body, world.data.qpos, world.data.qvel)['feet'])
+    world.stand_at(height=height)
+    return height
 
 
 def frame(y, mass, limb, trunk, arm, forearm, knee, *, dt):

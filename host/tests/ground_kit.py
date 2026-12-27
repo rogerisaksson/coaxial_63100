@@ -38,7 +38,7 @@ def laid(origin):
     shoulders and elbows as told, both sides, else straight; a movement left at rest (`at_rest`) left out."""
     from machine.body import figure
     from machine.body.term_rows import TERMS
-    deg = figure.stand()
+    deg = figure.stand(0.0)
     deg.update({k: 0.0 for k in deg if k.endswith(('_hip', '_knee', '_ankle', '_shoulder', '_elbow'))})
     for name, rad in origin.items():
         if at_rest(name):
@@ -79,7 +79,7 @@ def skin(deg, turn=None):
 
 
 def dense(deg, step_m, lattice):
-    """(points, radii, parts) of the robot's skin posed `deg`, its soles on the floor: a capsule of
+    """(points, radii, parts) of the robot's skin posed `deg`, its pelvis as it stands, its soles on the floor: a capsule of
     `figure.BODY` a sphere every `step_m` along it, a sole's and toes' box a lattice at 0; the robot's fingers left
     out."""
     import itertools
@@ -87,7 +87,7 @@ def dense(deg, step_m, lattice):
     from machine.body import figure
     segments = {s[0] for s in figure.SEGMENTS if not s[0].endswith('fingers')}
     points, radii, of = [], [], []
-    for name, (at, here) in figure.frames(deg, (0.0, figure.standing(), 0.0), figure.IDENT).items():
+    for name, (at, here) in figure.frames(deg, *figure.rest()).items():
         for r, a, b in [(r, a, b) for p, r, a, b in figure.BODY if name in segments and p == part(name)]:
             for s in np.linspace(0.0, 1.0, int(math.ceil(math.dist(a, b) / step_m)) + 1):
                 points.append(np.add(at, figure.apply(here, tuple(np.add(a, s * np.subtract(b, a))))))

@@ -209,7 +209,7 @@ def test_the_robots_drives_back_emf_bounds(report):
                  and np.allclose(fast[1], 0.0, atol=1e-9) and np.allclose(fast[0], -peak)
                  and math.isclose(bemf.REACH, 1.0 / math.sqrt(3.0), rel_tol=1e-6), '')
     b, world = wbc.Body(), physics.World()
-    world.reset(figure.stand())
+    world.stand_at(height=1.0)
     rng = np.random.default_rng(11)
     qvel = np.zeros(len(world.data.qvel))
     qvel[:b.n] = 0.3 * rng.normal(size=b.n)

@@ -113,8 +113,11 @@ def lift(out):
 
 def intent(told, out):
     """How far the robot's text asks each leg released, 0 to 1 (2,): its soles told nothing (`nothing`), or
-    the leg lifted past its poise's lift (`impedance.LIMBS`, `lift`)."""
-    return np.maximum(nothing(told), window(impedance.LIMBS * lift(out), (0.0, poise.LIFT_EPS)))
+    the leg lifted past its poise's lift (`impedance.LIMBS`, `lift`) while else than its soles is told to bear it. On its
+    other sole alone a lifted leg is a stance's, never released: a sole is too narrow for the gate's margin, so the leg
+    was let go and never free, and hung there unlifted."""
+    return np.maximum(nothing(told), (observer.said(told)[PLANTAR] < 1.0)
+                      * window(impedance.LIMBS * lift(out), (0.0, poise.LIFT_EPS)))
 
 
 def leave(xi, support, vcom, shares, loads, weight):
@@ -247,12 +250,13 @@ def opening(leg_in, state_in, env_in, posture_in, bounds_in, dt):
     up = up + driven * (np.clip(impedance.LIMBS * out[latent.REF][modal.LIFT], 0.0, ortho.REACH) - up)
     rising = np.logical_and(out[latent.RATE][modal.PITCH] > RISE_PITCH_RATE, out[latent.RATE][modal.AXIAL] > 0.0) * 1.0
     lifted = (1.0 - rising) * np.maximum(iota, freed * np.clip(told[DORSAL] / 0.10, 0.0, 1.0))
-    # in bed as the robot's back is told to bear or its text lifts the leg - sat upright on a chair,
-    # let go, it stays where the robot's seat put it: read as in bed there, the robot's hips went to 0.08 m
-    # over its ankles, its left sole off the low chair's floor, and it rose on the
-    # robot's right alone, its left leg up to 0.98 m, and fell
+    # in bed as the robot's back is told to bear or its text lifts the leg while else than its soles bears it - sat
+    # upright on a chair, let go, it stays where the robot's seat put it: read as in bed there, the robot's hips went
+    # to 0.08 m over its ankles, its left sole off the low chair's floor, and it rose on the robot's right alone, its
+    # left leg up to 0.98 m, and fell. Read so on one sole, the other leg was asked level: it kicked out straight ahead
+    # wherever the robot stood well enough over the one for the gate to stay open, and the robot fell
     bed = let * (1.0 - sat) * np.maximum(np.clip(told[DORSAL] / 0.10, 0.0, 1.0),
-                                         window(impedance.LIMBS * lift(out), (0.0, poise.LIFT_EPS)))
+                                         a[modal.BORNE] * window(impedance.LIMBS * lift(out), (0.0, poise.LIFT_EPS)))
     pitch = modal.pitched(y, rot)
     hung = _hung(let, fr, a, y, out, pitch, driven)
     down = DOWN_HI_M * (1.0 - lifted) + DOWN_LO_M * lifted

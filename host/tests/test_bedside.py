@@ -108,6 +108,8 @@ def test_what_meets_a_fixture_behind_the_robot(report):
     from machine.body import figure
     from machine.world import floor
     points, radii, of = dense(figure.stand(), STEP_M, LATTICE)
+    own = ~np.isin(of, ('upper_arm', 'forearm', 'hand'))     # its arms hang beside it, behind a hollow back's waist
+    points, radii, of = points[own], radii[own], of[own]
     heights = np.arange(0.0, 1.0, RISE_M)
     reach = bedside.behind(points, radii, heights, heights + RISE_M)
     first = of[np.argmax(reach, axis=1)]
@@ -269,7 +271,7 @@ def _stroke():
     """m: the robot's pelvis across its planted shoulders (the text's glenohumeral anchors, their joints'
     middle) at its spine's lateral stop."""
     from machine.body import figure, drives
-    at = [figure.frames(dict(figure.stand(), spine_roll=r), (0.0, 0.0, 0.0), figure.IDENT) for r in (
+    at = [figure.frames(dict(figure.stand(0.0), spine_roll=r), (0.0, 0.0, 0.0), figure.IDENT) for r in (
         0.0, drives.TRAVEL['spine_roll'][1])]
     straight, bent = (0.5 * (a['left_upper_arm'][0][0] + a['right_upper_arm'][0][0]) for a in at)
     return abs(bent - straight)
@@ -300,7 +302,7 @@ def test_the_bed_pendulum_on_the_robots_body(report):
                  deep > half and 0.5 * width - margin - half >= 0.0 and strokes <= 2)
     built, held, out = build.segments(), heat.held('left_hip')[0], []
     for knee in (0.0, -kernel.node('xform-sit-on-chair-or-stool', 'limb-hang')['override-origin']['tibiofemoral']):
-        placed = figure.frames(dict(figure.stand(), left_hip=-90.0, left_knee=-math.degrees(knee), left_ankle=0.0),
+        placed = figure.frames(dict(figure.stand(0.0), left_hip=-90.0, left_knee=-math.degrees(knee), left_ankle=0.0),
                                (0.0, 0.0, 0.0), figure.IDENT)
         hip = placed['left_thigh'][0][2]
         out.append(9.81 * sum(built[n][0] * (figure.add(placed[n][0], figure.apply(placed[n][1], built[n][1]))[2] - hip)

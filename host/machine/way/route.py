@@ -94,6 +94,16 @@ def _joined(pieces):
     return rows
 
 
+def _within_turn(rows):
+    """`rows` (`_joined`) with their pace, m/s: the cap, within TURN by the circle through it and those beside. A corner
+    of three bends at its first too, its leg's pace there: 0.55 rad/s."""
+    most = [math.inf]
+    for (ax, az, *_), (bx, bz, *_), (cx, cz, *_) in zip(rows, rows[1:], rows[2:]):
+        span = math.hypot(bx - ax, bz - az) * math.hypot(cx - bx, cz - bz) * math.hypot(cx - ax, cz - az)
+        most.append(TURN * span / max(2.0 * abs((bx - ax) * (cz - bz) - (bz - az) * (cx - bx)), 1e-12))
+    return [[x, z, cap, bend, min(cap, top)] for (x, z, cap, bend), top in zip(rows, [*most, math.inf])]
+
+
 def rounded(cells, pts):
     """`(curve, last)` rounding `pts` `[(x, z)]` into an `(N, 5)` G2 clothoid `[x, z, s, pace, bend]` up to stop `last`."""
     np = sight.numpy_once()
@@ -103,10 +113,10 @@ def rounded(cells, pts):
     tans = [max(libm.tan(0.5 * abs(libm.arctan2(a[0] * b[1] - a[1] * b[0], blas.mm(a, b)))), 1e-12) for a, b in zip(u, u[1:])]
     n = len(p) - 1
     radii, last = _radii(cells, p, ell, u, tans)
-    q = np.asarray(_joined(_pieces(p, u, radii, last)), float)
+    q = np.asarray(_within_turn(_joined(_pieces(p, u, radii, last))), float)
     ds = np.hypot(*np.diff(q[:, :2], axis=0).T)
     s, stop = np.r_[0.0, np.cumsum(ds)], stride.STRIDE_M + voxels.CELL_M * float(last < n)
-    v = q[:, 2].copy()
+    v = q[:, 4].copy()
     v[s >= s[-1] - stop] = np.minimum(v[s >= s[-1] - stop], CORNER_SPEED)
     for k in range(1, len(v)):
         v[k] = min(v[k], math.sqrt(libm.sq(v[k - 1]) + 2.0 * BRAKE * ds[k - 1]))

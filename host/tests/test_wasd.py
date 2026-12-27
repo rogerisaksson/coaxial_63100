@@ -255,7 +255,8 @@ def test_a_sidestep_lifts_its_leading_sole_and_closes_neutral(report):
 
 
 def _reverse_run(scenario, walk_s, gap_s, spd):
-    """Run one forward-to-reverse transition on `scenario`: (neck_deg, neck_dps, neck_dps2, sh_dps, fell)."""
+    """Run one forward-to-reverse transition on `scenario`: (neck_deg off its stance, neck_dps, neck_dps2, sh_dps, fell)."""
+    from machine.body import figure
     from machine.law import se2
     from machine.process import worker
     s = worker.session()
@@ -267,6 +268,7 @@ def _reverse_run(scenario, walk_s, gap_s, spd):
     qadr = int(world.qadr[g['joints'][g['cervical'][0]]])
     vadr = int(world.model.jnt_dofadr[world.model.joint('neck').id])
     sh_v = [int(world.model.jnt_dofadr[world.model.joint(n).id]) for n in ('left_shoulder', 'right_shoulder')]
+    level = figure.stand()['neck']                                 # the head level on the trunk as it stands
     worker.apply(s, {'twist': (spd, 0.0, 0.0)})
     for _ in range(int(walk_s * 1000)):
         worker.stepped(s)
@@ -279,7 +281,7 @@ def _reverse_run(scenario, walk_s, gap_s, spd):
     for _ in range(3000):
         worker.stepped(s)
         cur_v = float(world.data.qvel[vadr])
-        peak[0] = max(peak[0], abs(math.degrees(float(world.data.qpos[qadr]))))
+        peak[0] = max(peak[0], abs(math.degrees(float(world.data.qpos[qadr])) - level))
         peak[1] = max(peak[1], abs(math.degrees(cur_v)))
         peak[2] = max(peak[2], abs(math.degrees((cur_v - prev_v) / 1e-3)))
         peak[3] = max(peak[3], max(abs(math.degrees(float(world.data.qvel[j]))) for j in sh_v))

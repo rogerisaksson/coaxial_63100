@@ -37,6 +37,16 @@ shoulder = { on = "torso", at = [0.066, 0.240, -0.044], face = "x" }
 # crank's plane and the shoulder's horn with it. Both boards in one cup on the breastbone stood 0.2 mm off the collar.
 shoulder_roll = { on = "torso", at = [0.0, 0.320, 0.0905], face = "z", twin_m = 0.183 }
 
+# Standing still the trunk leans 6 degrees back in the waist on a level pelvis, the head level on it and the arms plumb:
+# a hollow lower back, the shoulders back. The knees stand at 2 degrees for the walk's 6 and the legs lean 2.5 ahead about
+# the ankles, the hips 34 mm ahead of them: with the knees soft and the hips over the ankles the robot read as crouched
+# forward. Walking, crouched, sat and lain the back is straight and the knees the walk's own (`machine.law.hollow`): leant,
+# the walk lost its double support.
+[figure.stand]
+back = 6.0
+knee = 2.0
+legs = 2.5
+
 # The knee's hard stop where the thigh's tube, leant from the hip's axis, meets the calf's cage (its guards clear
 # to 158): past the deepest fold a program asks (150 deg, bed_pull's).
 [stops]

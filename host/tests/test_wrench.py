@@ -1,4 +1,5 @@
 """The robot's active-set-free step (`machine.stack.wrench`) beside the stack's: stand, nudge, hop."""
+import math
 import os
 import sys
 
@@ -10,18 +11,18 @@ from reachability_kit import test_equinus_ankle_slews_on_achilles_elastic
 
 #: A step standing: its torques within APART_NM of the stack's, each sole's load within APART_N.
 APART_NM, APART_N = 0.5, 2.0
+#: Half way down: how far off its stance the robot leans as its surety is to let go of its law, deg.
+TOPPLED_DEG = 54.0
 
 
 def _standing():
     """(the robot's model, its sense, the capture point's ask) at the robot's stand's first pass."""
-    from machine.body import figure
+    from machine.law import statics
     from machine.world import physics
     from machine.stack import wbc
     from tools.sim import wbc as sim
     world, body = physics.World(), wbc.Body()
-    world.reset(figure.stand())
-    s = wbc.sense(body, world.data.qpos, world.data.qvel)
-    world.reset(figure.stand(), where=(0.0, 1.0 - min(float(f['pts'][:, 1].min()) for f in s['feet']), 0.0))
+    statics.on_soles(world, body)
     s = wbc.sense(body, world.data.qpos, world.data.qvel)
     mid = (s['feet'][0]['sole'][[0, 2]] + s['feet'][1]['sole'][[0, 2]]) / 2.0
     return body, s, sim.law(s, sim.state(s), mid)
@@ -293,6 +294,8 @@ def test_surety_contracts_authority_and_damps_fall(report):
     2D tuck-and-brace regime outside its upright envelope, absorbs at 0 on collapse so a bounce
     never re-fires torques, and damps its joints passively."""
     import numpy as np
+    from machine import libm
+    from machine.body import figure
     from machine.senses import edge
     from machine.law import modal, motion
     from machine.process import sprung
@@ -309,7 +312,8 @@ def test_surety_contracts_authority_and_damps_fall(report):
     g['y'][modal.LOAD][0] = g['sense'][edge.LOAD][0] = 150.0
     g['y'][modal.VCOM][2] = 0.55
     s_walk = motion.surety(g, 1.0, ct=4.0)
-    g['sense'][edge.QUAT][:] = (0.891, 0.454, 0.0, 0.0)
+    tip = math.radians(TOPPLED_DEG + figure.STAND_PELVIS)                      # so far ahead of the way it stands
+    g['sense'][edge.QUAT][:] = (libm.cos(0.5 * tip), libm.sin(0.5 * tip), 0.0, 0.0)
     s_mid = motion.surety(g, 0.05)
     motion.control(g, 0.001)
     knee_tuck = float(g['ask']['posture'][g['body'].knees[0]])

@@ -137,13 +137,13 @@ def test_the_robots_treads_at_the_loft_stair(report):
     five risers told within two cells of where they are built, each rise within 2 cm of the stair's own."""
     from machine.world import physics, room
     from machine.world.floor import RISE_M, RUN_M, STEPS
-    from machine.body import figure
+    from machine.body import figure, tipped
     from machine.eyes import gaze, relief, sight
     body, world = test_sight._room()
     try:
         eyes, keep, before = sight.Eyes(world), sight.Keep(), 0.6
         world.reset(figure.stand(), where=(room.LOFT_X, figure.standing(), room.LOFT_FROM + before),
-                    turn=figure.rested(math.cos(math.pi / 2.0), math.sin(math.pi / 2.0)))
+                    turn=tipped.rested(math.cos(math.pi / 2.0), math.sin(math.pi / 2.0)))
         for _look in range(4):
             for gz in ((0.0, 0.0, 0.0), (0.0, gaze.HALF[1], 0.0)):
                 gaze.aimed(world, gz)

@@ -50,7 +50,8 @@ def _dressed_statics(segs, pose, y_pelvis):
 
 
 def solve_subtrees():
-    pose, (origin, tipped) = figure.stand(), figure.rest()
+    """Masses, levers, inertias, its back straight: hollow, the height's unit is 18 % low."""
+    pose, (origin, tipped) = figure.stand(0.0), figure.rest(0.0)
     placed, segs = figure.frames(pose, origin, tipped), build.segments()
     kids: dict[Any, list[str]] = {}
     for seg in figure.SEGMENTS:
@@ -176,7 +177,7 @@ def _knee_chord(deg):
 def _modes_gait(st, k_task, limb_k, poise_margin, mu):
     leg_m, h0, w0 = st['leg_m'], st['h0'], st['omega']
     ank = abs(drives.TRAVEL['ankle'][0]) - drives.TRAVEL['ankle_roll'][1]
-    crouch = {**figure.stand(), 'left_hip': -ank, 'right_hip': -ank, 'left_knee': 2.0 * ank,
+    crouch = {**figure.stand(0.0), 'left_hip': -ank, 'right_hip': -ank, 'left_knee': 2.0 * ank,
               'right_knee': 2.0 * ank, 'left_ankle': -ank, 'right_ankle': -ank}
     _, h_crouch = _dressed_statics(build.segments(), crouch, figure.pelvis_at(radians(2.0 * ank)))
     w_sole = figure.SOLE_HALF + figure.PAD_M

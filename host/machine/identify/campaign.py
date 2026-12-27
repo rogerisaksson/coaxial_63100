@@ -38,7 +38,7 @@ STAGES = (('spine_roll', 'spine', 'waist', 'neck', 'head'),) + tuple(
 
 def pose():
     """{joint: deg} the robot takes on the stand: the stand's, POSE's movements on it, every limb's."""
-    degrees = figure.stand()
+    degrees = figure.stand(0.0)
     for part, movement, deg in POSE:
         found = terms.find(part, movement)
         if found is None:

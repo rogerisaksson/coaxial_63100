@@ -24,10 +24,18 @@ S = gait.table('surety')
 _WIDE = np.array([S['wide_along_m'], S['wide_across_m']])
 
 
+def _up(quat, tip):
+    """The world's (x, y, z) of a pelvis's up turned `quat` (w, x, y, z), told off its stance's tip, `tip` rad ahead: told off
+    plumb, a robot thrown back read as surer than one thrown ahead by twice that."""
+    qw, qx, qj, qk = quat
+    return (libm.cos(tip) * np.array([2.0 * (qx * qj - qw * qk), 1.0 - 2.0 * (qx * qx + qk * qk), 2.0 * (qj * qk + qw * qx)])
+            - libm.sin(tip) * np.array([2.0 * (qx * qk + qw * qj), 2.0 * (qj * qk - qw * qx), 1.0 - 2.0 * (qx * qx + qj * qj)]))
+
+
 def field(y_in, y, fr, a, st, out, prev, *, dt, ct, t):
     """(the robot's surety `dt` s on from `prev`, in [0, 1]; (surety along, across, its direction's two,
     its probe)) of the robot's edge's array `y_in`, modal's `y`, `fr` and `a`, its latent `st` and its
-    `out` alone at the robot's time `t` - `ct` its tilt, deg, where given (nan: its IMU's):
+    `out` alone at the robot's time `t` - `ct` its tilt off its stance (`fr`'s PITCH0), deg, where given (nan: its IMU's):
     highest in a wide double stance, lower on a single walking sole, held in quasi-static equilibrium on a
     seat or bed, contracting into its 2D tuck-and-brace regime on an unrecoverable topple and
     absorbing at
@@ -40,7 +48,8 @@ def field(y_in, y, fr, a, st, out, prev, *, dt, ct, t):
     lo, hi = poise.boxes(flat, a[modal.EDGE], y[modal.TILT])
     qw, qx, qj, qk = y_in[edge.QUAT]
     acc, gyro = y_in[edge.ACCEL], y_in[edge.GYRO]
-    up_w = np.array([2.0 * (qx * qj - qw * qk), 1.0 - 2.0 * (qx * qx + qk * qk), 2.0 * (qj * qk + qw * qx)])
+    tip = float(fr[modal.PITCH0][0])
+    up_w = _up(y_in[edge.QUAT], tip)
     r_y = np.array([2.0 * (qx * qj + qw * qk), 1.0 - 2.0 * (qx * qx + qk * qk), 2.0 * (qj * qk - qw * qx)])
     ap_y, w_gyro = float(blas.mm(r_y, acc)), float(blas.norm(gyro))
     wt = max(float(fr[modal.WEIGHT]), 1.0)
@@ -48,11 +57,11 @@ def field(y_in, y, fr, a, st, out, prev, *, dt, ct, t):
     k_ax = max(float(st[latent.TO][latent.K][modal.AXIAL]), float(st[latent.FROM][latent.K][modal.AXIAL]))
     w_jump = min(1.0, max(0.0, (k_ax - s['jump_k_lo_n_m']) / s['jump_k_span_n_m']))
     w, f_soles = np.maximum(np.clip(loads / (s['sole_load_share'] * wt), 0.0, 1.0), w_jump), float(loads.sum()) / wt
-    theta = math.radians(float(np.nan_to_num(ct, nan=edge.tilt(y_in))))
+    theta = math.radians(float(np.nan_to_num(ct, nan=edge.tilt(y_in, tip))))
     # what bears the robot bears it up to lying flat on it: counted from upright, lain on the bed the
     # robot's surety fell to 0.03 and its brace stood in for the robot's law through its rise; past
     # flat, rolled back over it
-    theta_e = max(0.0, theta - max(abs(float(a[modal.WANT][0])), float(a[modal.BORNE]) * (0.5 * math.pi)))
+    theta_e = max(0.0, theta - max(abs(float(a[modal.WANT][0]) - tip), float(a[modal.BORNE]) * (0.5 * math.pi)))
     v_norm = float(blas.norm(v))
     w_ext = (min(1.0, max(0.0, (ap_y / modal.G - f_soles) / s['ext_share']))
              * libm.exp(-libm.sq(w_gyro / s['ext_gyro_rad_s']) - libm.sq(v_norm / s['ext_vel_m_s'])

@@ -34,7 +34,7 @@ NEWTON, NUDGE = 12, 1e-6
 ON = figure.FIST_R + figure.SEAT_Y - figure.SEAT_R
 #: The robot's shoulders' and elbows' indices into its driven joints, its left's first (`kept`).
 IDX = np.array([rounds.DRIVEN.index(s + j) for s in ('left_', 'right_') for j in ('shoulder', 'elbow')])
-_STAND = figure.stand()
+_STAND = figure.stand(0.0)
 _HUNG = dict(_STAND, left_shoulder=0.0, left_elbow=0.0)
 _AT = figure.frames(_HUNG, (0.0, 0.0, 0.0), figure.IDENT)
 #: The robot's arm in its sagittal plane (up, ahead of its pelvis's middle), m: its
@@ -60,7 +60,7 @@ def braced(trunk):
     """The robot's shoulders' flexion, rad (back negative), that sets its fists on the seat it sits on behind
     it, its spine `trunk` rad forward (back negative), its elbows as it stands - halved for till HALVINGS:
     sat, its pelvis's middle SEAT_R - SEAT_Y over the seat's top (`sat`)."""
-    lo, hi, deg = -0.5 * math.pi, 0.0, dict(figure.stand(), spine=math.degrees(trunk))
+    lo, hi, deg = -0.5 * math.pi, 0.0, dict(_STAND, spine=math.degrees(trunk))
     r, (hx, hy, hz) = HAND
     for _ in range(HALVINGS):
         mid = 0.5 * (lo + hi)
@@ -76,7 +76,7 @@ def fisted(up, ahead, trunk):
     pelvis's middle, its spine `trunk` rad forward (`figure.fist`, its right's mirroring the
     robot's left's): NEWTON steps from its arm hanging, its slope read NUDGE apart, the robot's elbow no
     straighter than straight."""
-    deg = dict(figure.stand(), spine=math.degrees(trunk))
+    deg = dict(_STAND, spine=math.degrees(trunk))
     q = (0.0, math.radians(deg['left_elbow']))
 
     def off(q):
@@ -240,7 +240,7 @@ def placed(up, trunk):
     the robot's shoulder, its spine `trunk` rad forward: its flexions, rad (`fisted`); how far aside of
     the robot's middle it stands, m; and the reach along the robot's way from its shoulder and the
     robot's elbow to it, m - what a push up on the robot's fist turns them by."""
-    deg = dict(figure.stand(), spine=math.degrees(trunk))
+    deg = dict(_STAND, spine=math.degrees(trunk))
     shoulder = figure.frames(deg, (0.0, 0.0, 0.0), figure.IDENT)['left_upper_arm'][0]
     flexed = fisted(up, shoulder[2], trunk)
     deg['left_shoulder'], deg['left_elbow'] = (math.degrees(v) for v in flexed)
@@ -261,7 +261,7 @@ def aside():
     """How far aside of the robot's middle its fist bears it on a seat over its shins, m: its arm straight, its shoulder
     rolled in as its mount presses it onto the seat (moves.lisp `chair-mount`)."""
     roll = anatomy.move('chair-mount')['constants']['set-in']
-    return abs(figure.fist(dict(figure.stand(), left_shoulder=0.0, left_elbow=0.0, left_shoulder_roll=roll))[0])
+    return abs(figure.fist(dict(_STAND, left_shoulder=0.0, left_elbow=0.0, left_shoulder_roll=roll))[0])
 
 
 def reaches(top):

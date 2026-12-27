@@ -35,9 +35,7 @@ def _room():
 
 def _stood(world, heading=0.0):
     """The robot's posed standing in the room's middle, headed `heading` rad: nothing walks it."""
-    from machine.body import figure
-    world.reset(figure.stand(), where=(0.0, figure.standing(), 0.0),
-                turn=(math.cos(heading / 2.0), 0.0, math.sin(heading / 2.0), 0.0))
+    world.stand_at(heading=heading)
 
 
 def _angle(R):

@@ -125,10 +125,10 @@ def cut_out(path):
 
 
 def t_posed():
-    """The robot's joints with its arms out: its stand, its upper arms' rest spread to level."""
+    """The robot's joints with its arms out: its stand, its back straight, its upper arms' rest spread to level."""
     from machine.body import figure
     rest = next(abs(seg[4]) for seg in figure.SEGMENTS if seg[0] == 'left_upper_arm')
-    return dict(figure.stand(), arms_out=90.0 - rest)
+    return dict(figure.stand(0.0), arms_out=90.0 - rest)
 
 
 def _lit(rgb, r, c, bits, ink):

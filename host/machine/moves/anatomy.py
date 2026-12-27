@@ -82,7 +82,7 @@ def _on_thighs_rad():
     pel_y = figure.SEAT_R - figure.SEAT_Y
 
     def seat_low(hip_deg):
-        pose = dict(figure.stand(), left_hip=hip_deg, left_knee=90.0, left_hip_yaw=THIGH_HIP_YAW_DEG)
+        pose = dict(figure.stand(0.0), left_hip=hip_deg, left_knee=90.0, left_hip_yaw=THIGH_HIP_YAW_DEG)
         tp, tR = figure.frames(pose, (0.0, pel_y, 0.0), figure.IDENT)['left_thigh']
         tp_v, tR_m = np.asarray(tp, float), np.asarray(tR, float)
         return min(float((tp_v + blas.mm(tR_m, p))[1] - r) for r, a, b in thighs[:1] for p in (a, b))
@@ -91,7 +91,7 @@ def _on_thighs_rad():
     for _ in range(SEARCH_ITERS):
         mid = 0.5 * (h_lo + h_hi)
         h_lo, h_hi = (mid, h_hi) if seat_low(mid) > 0.0 else (h_lo, mid)
-    deg = dict(figure.stand(), left_hip=0.5 * (h_lo + h_hi), left_knee=90.0,
+    deg = dict(figure.stand(0.0), left_hip=0.5 * (h_lo + h_hi), left_knee=90.0,
                left_hip_yaw=THIGH_HIP_YAW_DEG, left_shoulder=THIGH_SHOULDER_DEG, spine=THIGH_SPINE_DEG)
 
     def gap(el_deg):

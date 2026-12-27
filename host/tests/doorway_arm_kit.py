@@ -191,28 +191,50 @@ def test_doorway_arm_yields_and_the_robot_walks_on(report):
                      and phases.count('caught') <= 1 and s['fallen_at'] is None,
                      'z_end=%.2fm phases=%s entry=%s fallen=%s' % (z_end, phases, g.get('active_entry'), s['fallen_at']))
     physics.ROOM = 0.0
-    s_snag = worker.session()
-    worker.apply(s_snag, {'scenario': 'flat'})
-    _run(s_snag, 0.5)
-    g_s = s_snag['g']
-    r_hand = g_s['world'].model.body('right_hand').id
-    r_sh_m = figure.JOINTS.index('right_shoulder')
-    r_el_m = figure.JOINTS.index('right_elbow')
-    q_rest = float(g_s['s']['q'][right_sh])
-    min_snag_q, hold_nm = q_rest, 0.0
-    for k in range(int(round(0.8 / worker.DT))):
-        g_s['world'].data.xfrc_applied[r_hand, :3] = (0.0, 0.0, -25.0)
-        worker.stepped(s_snag)
-        min_snag_q = min(min_snag_q, float(g_s['s']['q'][right_sh]))
-        if k >= int(round(0.4 / worker.DT)):
-            hold_nm = max(hold_nm, abs(float(g_s['world'].motor[r_sh_m])), abs(float(g_s['world'].motor[r_el_m])))
-    g_s['world'].data.xfrc_applied[r_hand, :3] = 0.0
-    _run(s_snag, 2.5)
-    q_end = float(g_s['s']['q'][right_sh])
+    got = _pulled(25.0, 0.8)
     report.check('snagged arm yields softly (<= -0.25 rad, hold <= 8 N m) and recovers cleanly',
-                 min_snag_q <= -0.25 and hold_nm <= 8.0 and abs(q_end - q_rest) <= 0.10 and s_snag['fallen_at'] is None,
-                 'min_q=%.2f hold_nm=%.2f q_rest=%.2f q_end=%.2f fallen=%s'
-                 % (min_snag_q, hold_nm, q_rest, q_end, s_snag['fallen_at']))
+                 got['least'] <= -0.25 and got['hold_nm'] <= 8.0 and abs(got['end'] - got['rest']) <= 0.10
+                 and got['fallen'] is None, got)
+
+
+def _pulled(newtons, seconds):
+    """{} of the robot's right hand pulled back `newtons` for `seconds` as it stands, and let go 2.5 s: its shoulder at rest,
+    at its furthest back and at the end, rad; the most its arm held with past 0.4 s, N m; what its arm ends on; its fall."""
+    from machine.body import figure
+    from machine.process import worker
+    from machine.stack import rounds
+    s = worker.session()
+    worker.apply(s, {'scenario': 'flat'})
+    _run(s, 0.5)
+    g = s['g']
+    m, d, sh = g['world'].model, g['world'].data, rounds.DRIVEN.index('right_shoulder')
+    hand, motors = m.body('right_hand').id, [figure.JOINTS.index('right_' + j) for j in ('shoulder', 'elbow')]
+    rest = least = float(g['s']['q'][sh])
+    hold = 0.0
+    for k in range(int(round(seconds / worker.DT))):
+        d.xfrc_applied[hand, :3] = (0.0, 0.0, -newtons)
+        worker.stepped(s)
+        least = min(least, float(g['s']['q'][sh]))
+        if k >= int(round(0.4 / worker.DT)):
+            hold = max(hold, *(abs(float(g['world'].motor[j])) for j in motors))
+    d.xfrc_applied[hand, :3] = 0.0
+    _run(s, 2.5)
+    pairs = [{m.body(int(m.geom_bodyid[i])).name for i in (c.geom1, c.geom2)} for c in d.contact[:d.ncon]]
+    on = sorted({name for pair in pairs if pair & {'right_forearm', 'right_hand', 'right_fingers'} for name in pair})
+    return {'rest': round(rest, 2), 'least': round(least, 2), 'end': round(float(g['s']['q'][sh]), 2),
+            'hold_nm': round(hold, 2), 'on': on, 'fallen': s['fallen_at']}
+
+
+def test_an_arm_thrown_back_comes_home_round_the_hips(report):
+    """A hand pulled back and let go, two ways: its arm swings out as it comes forward (`support.HELD_RAD`) and ends at its
+    rest, on nothing. Straight home its forearm hooked behind the hips and pressed there for good, on a straight back too."""
+    from machine.world import physics
+    physics.ROOM = 0.0
+    for newtons, seconds in ((32.0, 0.5), (25.0, 1.1)):
+        got = _pulled(newtons, seconds)
+        report.check('a hand pulled back %.0f N for %.1f s comes home round the hips' % (newtons, seconds),
+                     got['least'] <= -1.0 and not got['on'] and abs(got['end'] - got['rest']) <= 0.12
+                     and got['fallen'] is None, got)
 
 
 def test_the_arms_come_in_beside_what_the_robot_passes(report):
@@ -244,8 +266,10 @@ def test_the_arms_come_in_beside_what_the_robot_passes(report):
     g['_free_arm'][rounds.DRIVEN.index('left_shoulder')] = 0.0
     bears, g['twist'] = asked(1000), (0.0, 0.0, 0.0)
     stood = asked(2000)
-    report.check('an arm in as its side is near, 0.05 m off its skin and 0.20; none that bears; both out once stood',
-                 abs(walks['left_shoulder_roll'] + 11.7) < 0.1 and abs(walks['right_shoulder_roll'] + 4.2) < 0.1
+    off = tuple(aside - beside.ASIDE_M for aside in (0.35, 0.5))     # the posts off its arms' skin
+    left, right = (math.degrees(beside.IN_RAD) * (1.0 - m / beside.INFLUENCE_M) for m in off)
+    report.check('an arm in as its side is near, %.2f m off its skin and %.2f; none that bears; both out once stood' % off,
+                 abs(walks['left_shoulder_roll'] + left) < 0.1 and abs(walks['right_shoulder_roll'] + right) < 0.1
                  and min(walks[side + j] for side in ('left_', 'right_') for j in ('shoulder', 'elbow')) > 2.0
                  and set(bears) == {'right_shoulder_roll', 'right_shoulder', 'right_elbow'} and not stood, '%s, %s, %s' % (walks, bears, stood))
 

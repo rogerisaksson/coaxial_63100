@@ -159,7 +159,7 @@ TWIN = '\n'.join((
     'physics.ROOM, physics.CAMERA, physics.SIGHT = 0.0, 0.0, 0.0',
     'clock, worlds = [0.0], [physics.World(), physics.World()]',
     'for w in worlds:',
-    '    w.reset(figure.stand(), where=(0.0, figure.standing(), 0.0), turn=figure.rested(1.0, 0.0))',
+    '    w.stand_at()',
     '    w.clock = lambda: clock[0]',
     'a, b = worlds',
     'b.in_c, base, apart = False, a.target.copy(), 0',

@@ -222,17 +222,23 @@ def _spin_ditch(dg, at, h, sgn, carry_m):
     return dc <= carry_m and dc < do - _GAP_TIE_M
 
 
+def _turned(at, h, sgn):
+    """((x, z, heading), ..): the robot half way through a turn in place toward `sgn` and at its end, carried on the mean."""
+    (fwd, left), sh, ch = footprint.carry(_SPIN_CARRY_DEG, sgn), libm.sin(h), libm.cos(h)
+    (x, z), dx, dz, dh = at, fwd * sh + left * ch, fwd * ch - left * sh, sgn * math.radians(_SPIN_CARRY_DEG)
+    return (x + 0.5 * dx, z + 0.5 * dz, h + 0.5 * dh), (x + dx, z + dz, h + dh)
+
+
 def _spin_gap_blocked(g, at, h, sgn, things):
-    """Whether spinning `sgn` deepens 3D footprint gap into `things` more than spinning `-sgn`."""
+    """Whether spinning `sgn` stands the robot deeper in `things` than now and than spinning `-sgn` does (`_turned`). By the
+    widest of five turns each way one thrown 6 cm aside told: 0.19 m from its bed the turn away was refused, 8 of 12."""
     kept = _spin_things(things) if things else ()
     if not kept:
         return False
-    pose = ((at[0], at[1], h),)
     fl = furniture.floor(g) if isinstance(g.get('s'), dict) and 'feet' in g['s'] else 0.0
-    g_cur = footprint.clear(pose, footprint.swept(_SPIN_CARRY_DEG, sgn), kept, fl)
-    g_opp = footprint.clear(pose, footprint.swept(_SPIN_CARRY_DEG, -sgn), kept, fl)
-    g_st = footprint.clear(pose, footprint.reach('stand'), kept, fl)
-    return g_cur < -wayfinder.MARGIN and g_cur < g_st - _GAP_TIE_M and g_cur < g_opp - _GAP_TIE_M
+    now, cur, opp = (footprint.clear(poses, footprint.reach('stand'), kept, fl)
+                     for poses in (((at[0], at[1], h),), _turned(at, h, sgn), _turned(at, h, -sgn)))
+    return cur < -wayfinder.MARGIN and cur < now - _GAP_TIE_M and cur < opp - _GAP_TIE_M
 
 
 def spun(g, wz, cut=False):

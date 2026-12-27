@@ -17,7 +17,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import libm
-from machine.law import barrier, brace, compiled, composer, latent, modal, poise, postures, release, se2, supervisor
+from machine.law import barrier, brace, compiled, composer, hollow, latent, modal, poise, postures, release, se2, supervisor
 from machine.body import capsules, figure, servos, squatted
 from machine.senses import inekf, observer, touch
 from machine.stack import chain
@@ -30,10 +30,8 @@ from machine.law.upper import arm_admit, step_modal, suppress_arm_over
 
 #: One leg's share of the robot's mass below the knee (`figure.shares`), resting on a seated sole.
 _REST_LEG = sum(figure.shares()[part][0] for part in ('left_shank', 'left_foot', 'left_toes'))
-_TINY = poise.TINY
-#: The robot's axial stiffness in its latent state, where it goes and where it comes from; past HOP_K
-#: (midpoint between resting axial stiffness and knee-lever throw stiffness, N/m) a hop's.
-_AXIAL_K = tuple(block.start + latent.K.start + modal.AXIAL for block in (latent.TO, latent.FROM))
+#: Past HOP_K (midpoint between resting axial stiffness and knee-lever throw stiffness, N/m) the robot's axial
+#: stiffness in its latent state (`latent.stiffest`) is a hop's.
 _L_CR = 0.5 * modal.LEG_M * libm.sin(math.radians(abs(squatted.SQUAT['left_ankle'])))
 HOP_K = round(0.5 * (0.625 * modal.LIMB_KD[0] * figure.mass() + servos.SERVO['knee'][1] / (_L_CR * _L_CR)), -2)
 #: The robot's surety its brace takes it over below (`bw`), WEP surety floor and hop drive ceiling (`[gait.brace]`).
@@ -45,12 +43,6 @@ BRACE_SURETY, WEP_SURETY_MIN, HOP_DRIVE_MAX = (
 #: gave 5 of 20 deg) and head (10 of 14 deg, 2 s late). Fed to all light joints, spins drifted >0.6 m in 12/80 vs 8;
 #: with shoulders too, walk bob fell below human floor (findings/arms.md).
 FED = ('elbow', 'head')
-
-
-def axial_k(st):
-    """The robot's axial stiffness asked in its latent `st`, the stiffer of where it goes and where it
-    comes from, N/m."""
-    return max(float(st[_AXIAL_K[0]]), float(st[_AXIAL_K[1]]))
 
 
 OBS_R1, OBS_R2, OBS_R3 = int(observer.ROWS[1]), int(observer.ROWS[2]), int(observer.ROWS[3])
@@ -138,6 +130,7 @@ def _heard(g, dt):
     # the robot's legs released as told and as what else bears its allows (`emancipation`): weighed, its hands told,
     # unfelt, kept them standing
     told = g['told'] = out[latent.MANIFOLDED].copy()
+    hollow.kept(g, out, told)
     weighed = g['weighed_w'] = g['weighed'](g['observer'], told, float(g['fr'][modal.WEIGHT]), dt)
     out[latent.HELD] *= weighed[0]
     g['melt_step'](g, out, told, weighed, dt)
@@ -192,7 +185,7 @@ def _pose_weights(weighed, sw, out):
     w_sw = np.multiply(weighed, sw, out=out)
     rest_s = min(float(w_sw[0]), float(w_sw[postures.ISCHIAL]) * _REST_LEG / (1.0 - _REST_LEG))
     seat_l, stand_l = float(w_sw[postures.ISCHIAL]) + rest_s, float(w_sw[0]) - rest_s
-    w_sw[postures.ISCHIAL] = seat_l + float(w_sw[ortho.PALMAR]) * seat_l / max(seat_l + stand_l, _TINY)
+    w_sw[postures.ISCHIAL] = seat_l + float(w_sw[ortho.PALMAR]) * seat_l / max(seat_l + stand_l, poise.TINY)
     return w_sw
 
 
@@ -206,7 +199,7 @@ def control(g, dt):
     bw = libm.sq(max(0.0, 1.0 - libm.quart(sr / BRACE_SURETY)))
     sw = 1.0 - bw
     _, _, d_ax, d_lat = g['surety_vec']
-    w_hop = float((axial_k(g['st']) > HOP_K) & (g['st'][latent.TO][latent.AMP][modal.DRIVE] < HOP_DRIVE_MAX))
+    w_hop = float((latent.stiffest(g['st'], modal.AXIAL) > HOP_K) & (g['st'][latent.TO][latent.AMP][modal.DRIVE] < HOP_DRIVE_MAX))
     q_post = g['sured'](imp, g['posture'], arm_admit(g, s, y_in, dq, dt, bw=bw, w_hop=w_hop), g['brace'], sw, bw, d_ax, d_lat)
     # the robot's legs as what bears it holds them, as far as it is sure of it: toppling, the
     # tuck's (`brace`)
@@ -402,7 +395,7 @@ def drives_twin(g, dt):
     st0, st1 = float(g['a'][modal.STANCE][0]), float(g['a'][modal.STANCE][1])
     stood0 = (st0 * (1.0 - st1)) * striding
     stood1 = (st1 * (1.0 - st0)) * striding
-    in_hop = int(axial_k(g['st']) > HOP_K)
+    in_hop = int(latent.stiffest(g['st'], modal.AXIAL) > HOP_K)
     step(ctypes.byref(p), dt, wo_s, wo_s * wo_s * wo_s, drv, stood0, stood1, in_hop, 1)
     # a setpoint within its drive's range (the manifest's): asked compression 4.0 the pattern's
     # ankle ask of -77 deg wound the joint to 215.8 of its -45..42 and felled the robot at 3.0 s.

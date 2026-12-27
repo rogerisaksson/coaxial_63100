@@ -165,7 +165,7 @@ def _stance(origin, pitch, hind_point):
     def told(part, term, rad):
         kind, sign = TERMS[(part, term)][:2]
         return kind, sign * math.degrees(rad)
-    deg = figure.stand()
+    deg = figure.stand(0.0)
     for name, part, term in (('talocrural', 'ankle', 'dorsiflexion'), ('cubital', 'elbow', 'flexion'),
                              ('c1-c2-atlas', 'neck', 'flexion')):
         kind, d = told(part, term, origin.get(name, 0.0))

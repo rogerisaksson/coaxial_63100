@@ -318,7 +318,7 @@ typedef struct
 } wbc_surety_t;
 
 /** The robot's directional surety field `dt` s on from `prev` (machine.law.surety.field,
-    wbc_surety.c): its tilt `ct` deg where given, nan its IMU's; `t` the robot's
+    wbc_surety.c): its tilt `ct` off its stance, deg, where given, nan its IMU's; `t` the robot's
     time; `vec` out: its surety along and across, its direction, its probe. */
 double wbc_imp_surety(const wbc_imp_t *k, const wbc_surety_t *s, double prev, double dt, double ct, double t,
                       double vec[5]);

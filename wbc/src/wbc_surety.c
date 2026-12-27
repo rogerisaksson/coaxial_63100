@@ -8,13 +8,13 @@
 
 #include <math.h>
 
-/** The robot's pelvis's tilt from upright as its IMU has it, deg
+/** The robot's pelvis's lean off the way it stands, tipped by the angle whose cosine and sine are `c`, `s`, as its IMU has it, deg
  * (machine.senses.edge.tilt). */
-static double tilt_deg(const double *q)
+static double tilt_deg(const double *q, double c, double s)
 {
-  const double s = wbc_sq(q[1]) + wbc_sq(q[3]);
+  const double up = (c * (1.0 - (2.0 * (wbc_sq(q[1]) + wbc_sq(q[3]))))) - (s * (2.0 * ((q[2] * q[3]) - (q[0] * q[1]))));
 
-  return wbc_arccos(npmax(-1.0, npmin(1.0, 1.0 - (2.0 * s)))) * RAD_TO_DEG_D;
+  return wbc_arccos(npmax(-1.0, npmin(1.0, up))) * RAD_TO_DEG_D;
 }
 
 typedef struct
@@ -66,14 +66,17 @@ static void surety_weights(const wbc_imp_t *k, const wbc_surety_t *s, double ct,
   const double  wt = npmax(s->fr[k->f_weight], 1.0);
   const double  k_ax = npmax(s->st[s->k_to], s->st[s->k_from]);
   const double  f_soles = npsum(ws->loads, 2) / wt;
-  const double  theta = (isnan(ct) ? tilt_deg(q) : ct) * DEG_TO_RAD_D;
+  const double  tip = s->fr[k->f_pitch0];
+  const double  c_tip = wbc_cos(tip);
+  const double  s_tip = wbc_sin(tip);
+  const double  theta = (isnan(ct) ? tilt_deg(q, c_tip, s_tip) : ct) * DEG_TO_RAD_D;
   const double  v_norm = sqrt(wbc_dot(&k->blas, ws->v, 1, ws->v, 1, 3));
 
-  ws->up_w[0] = 2.0 * ((qx * qj) - (qw * qk));
-  ws->up_w[1] = 1.0 - (2.0 * ((qx * qx) + (qk * qk)));
-  ws->up_w[2] = 2.0 * ((qj * qk) + (qw * qx));
+  ws->up_w[0] = (c_tip * (2.0 * ((qx * qj) - (qw * qk)))) - (s_tip * (2.0 * ((qx * qk) + (qw * qj))));
+  ws->up_w[1] = (c_tip * (1.0 - (2.0 * ((qx * qx) + (qk * qk))))) - (s_tip * (2.0 * ((qj * qk) - (qw * qx))));
+  ws->up_w[2] = (c_tip * (2.0 * ((qj * qk) + (qw * qx)))) - (s_tip * (1.0 - (2.0 * ((qx * qx) + (qj * qj)))));
   ws->w_jump = npmin(1.0, npmax(0.0, (k_ax - s->jump_k_lo_n_m) / s->jump_k_span_n_m));
-  ws->theta_e = npmax(0.0, theta - npmax(fabs(s->a[k->a_want]), borne * HALF_PI_D));
+  ws->theta_e = npmax(0.0, theta - npmax(fabs(s->a[k->a_want] - tip), borne * HALF_PI_D));
   ws->w_ext = npmin(1.0, npmax(0.0, ((ap_y / k->g) - f_soles) / s->ext_share))
               * wbc_exp(((-wbc_sq(w_gyro / s->ext_gyro_rad_s)) - wbc_sq(v_norm / s->ext_vel_m_s))
                         - wbc_quart(ws->theta_e / s->ext_tilt_rad));

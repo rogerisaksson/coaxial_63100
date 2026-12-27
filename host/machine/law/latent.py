@@ -83,6 +83,11 @@ EDGE_S = 1e-9
 SHAPES = np.array([curves.QUINTICS[name] for name in ortho.SHAPES])
 
 
+def stiffest(st, mode):
+    """The stiffness asked of the mode `mode` in a latent `st`, the stiffer of where it goes and where it comes from, N/m."""
+    return max(float(st[TO][K][mode]), float(st[FROM][K][mode]))
+
+
 def state(rest):
     """The robot's state at `rest` (P,), going nowhere, its rhythm's angle 0."""
     st = np.zeros(STATE)

@@ -108,7 +108,7 @@ def _render_robot(pose, width, height, zoom=1.0, colour=True, lit_r=None):
     if got is None or got[0] is not who:
         if len(_ROBOT_MESH) >= 4:
             _ROBOT_MESH.clear()
-        pos, nrm = who.pose(figure.stand())
+        pos, nrm = who.pose(figure.stand(), root=figure.rest())
         ctr = 0.5 * (pos.min(axis=0) + pos.max(axis=0))
         pos_c = (pos - ctr).astype(np.float32)
         reach = float(np.linalg.norm(pos_c, axis=1).max())

@@ -23,7 +23,6 @@ UP_S, STEPPED, WENT = 14.0, 1, 0.35
 
 def _laid(roll, shoulders, elbows, hips, knees):
     """The robot's session, the robot limp on the floor as told, its other joints as it stands, and at rest."""
-    import mujoco
     import numpy as np
     from machine.body import figure
     from machine.process import sprung, worker
@@ -34,25 +33,25 @@ def _laid(roll, shoulders, elbows, hips, knees):
     finally:
         physics.ROOM, physics.SIGHT = prev
     g = s['g']
-    w, m, d = g['world'], g['world'].model, g['world'].data
+    w, m, d, mj = g['world'], g['world'].model, g['world'].data, g['world']._mj
     worker.apply(s, {'say': 'lie_floor'})
     while g['t'] < 12.0 and sprung.doing(g) != 'floor_rest':
         worker.stepped(s)
     about = lambda axis, deg: np.array([math.cos(math.radians(0.5 * deg)),
                                         *(math.sin(math.radians(0.5 * deg)) * np.asarray(axis, float))])
     lay = np.zeros(4)
-    mujoco.mju_mulQuat(lay, about((1, 0, 0), -90.0), about((0, 1, 0), roll))
+    mj.mju_mulQuat(lay, about((1, 0, 0), -90.0), about((0, 1, 0), roll))
     d.qpos[:7], d.qvel[:] = (0.0, 0.32, 0.0, *lay), 0.0
-    for joint, deg in figure.stand().items():
+    for joint, deg in figure.stand(0.0).items():
         d.qpos[m.joint(joint).qposadr[0]] = math.radians(deg)
     for joint, pair in (('shoulder', shoulders), ('elbow', elbows), ('hip', hips), ('knee', knees)):
         for side, deg in zip(('left_', 'right_'), pair):
             d.qpos[m.joint(side + joint).qposadr[0]] = math.radians(deg)
-    mujoco.mj_forward(m, d)
+    mj.mj_forward(m, d)
     own = m.body_rootid[m.geom_bodyid] == m.body('pelvis').rootid[0]
     while any(c.dist < 0.0 and own[c.geom].sum() == 1 for c in (d.contact[i] for i in range(d.ncon))) and d.qpos[1] < 1.0:
         d.qpos[1] += 0.02                                       # none of it in the floor: dropped limp from there
-        mujoco.mj_forward(m, d)
+        mj.mj_forward(m, d)
     t0 = g['t']
     while g['t'] < t0 + 3.0:
         worker.stepped(s)

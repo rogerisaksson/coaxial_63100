@@ -274,6 +274,7 @@ def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
     """G2 clothoids, chest-gap fallback, turn cascade, curve banking, capture-point landing, and cruise glances."""
     import math
     import numpy as np
+    from machine.body import footprint
     from machine.eyes import gaze, grids
     from machine.law import latent, modal, poise, se2
     from machine.process import worker
@@ -302,7 +303,9 @@ def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
                  and len(ff_tw) == 2 and ff_tw[0][2] > 0.2 and ff_tw[1][2] < -0.2,
                  (ks[0], ks[-1], round(max_dk, 3), ff_tw))
     ident = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-    hx, gap_w = 0.04, 0.76
+    walk = footprint.reach('walk')
+    # a chest-high gap 0.13 m over the robot's walk's own width, the walls beside it 8 cm further out: walked through sidled alone
+    hx, gap_w = 0.04, 2.0 * float(max(walk[:, footprint.K // 4].max(), walk[:, 3 * footprint.K // 4].max())) + 0.13
     off = hx + 0.5 * gap_w
     walls = [('wall', (-off - hx - 2.0, 1.0, 0.0), (2.0, 1.0, 0.20), ident, 3, 1.0, 0.0),
              ('wall', (off + hx + 2.0, 1.0, 0.0), (2.0, 1.0, 0.20), ident, 4, 1.0, 0.0)]

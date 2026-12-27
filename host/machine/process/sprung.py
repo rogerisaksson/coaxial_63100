@@ -77,17 +77,13 @@ _noop = errors.noop
 def statics_laid(every=1, inner=None):
     """Return standing rest `(world, body, m, names, limbs, sense, est, s, y, fr, rest, rest_y)`."""
     import numpy as np
-    from machine.body import figure, gait
+    from machine.body import gait
     from machine.body.figure import JOINTS
     from machine.law import latent, modal, statics
     from machine.stack import wbc
     from machine.world import physics
-    world, body, pose, inner = physics.World(), wbc.Body(), figure.stand(), (inner or INNER)
-    tipped = figure.rested(1.0, 0.0)                     # the pelvis as it stands, facing ahead
-    world.reset(pose, turn=tipped)
-    s = wbc.sense(body, world.data.qpos, world.data.qvel)
-    rest_y = 1.0 - min(float(f['pts'][:, 1].min()) for f in s['feet'])
-    world.reset(pose, where=(0.0, rest_y, 0.0), turn=tipped)
+    world, body, inner = physics.World(), wbc.Body(), (inner or INNER)
+    rest_y = statics.on_soles(world, body)
     world.gains[:] *= np.array(SERVO_SHARE) * (inner == 'pd')
     world.gains[~body.driven] = 0.0
     m, names = body.m, [j for j, _d in filter(lambda jd: jd[1], zip(JOINTS, body.driven))]
@@ -182,7 +178,7 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
     `'native'` wires its driven joints to `native://` boards."""
     import numpy as np
     from machine.body import bends, heat
-    from machine.law import latent, melt, modal, motion
+    from machine.law import hollow, latent, melt, modal, motion
     from machine.world import physics
     from machine.eyes import registry
     from machine.stack import wbc
@@ -223,6 +219,7 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
          'eyes': int(physics.SIGHT > 0.0),
          'keep': camera.Camera(world) if (physics.CAMERA or physics.SIGHT) else None,
          'planner': planner.Here(), 'vision': vision.Here()}
+    hollow.laid(g)
     motion.laid(g)
     g['beat'] = _beat().laid(g)
     _monitored(g)
@@ -264,9 +261,7 @@ def reset_for_scenario(g, scen):
 def relaid(g, where=(0.0, 0.0), yaw=0.0):
     """The robot stands anew at `where` (x, z, m) facing `yaw` (rad), still, every state of its own laid
     with it (`relaid_here`)."""
-    from machine.body import figure
-    g['world'].reset(figure.stand(), where=(float(where[0]), g['rest_y'], float(where[1])),
-                     turn=figure.rested(libm.cos(0.5 * yaw), libm.sin(0.5 * yaw)))
+    g['world'].stand_at(float(where[0]), float(where[1]), heading=yaw, height=g['rest_y'])
     relaid_here(g, yaw)
 
 

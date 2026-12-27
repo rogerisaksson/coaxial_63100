@@ -77,7 +77,7 @@ def _airborne():
     from tools.sim.hop import crouched
     world, body = physics.World(), wbc.Body()
     names = [j for j, d in zip(JOINTS, body.driven) if d]
-    world.reset(figure.stand())
+    world.stand_at(height=1.0)
     s = wbc.sense(body, world.data.qpos, world.data.qvel)
     st = {'posture': s['q'].copy()}
     qpos, qvel = world.data.qpos.copy(), np.zeros(len(world.data.qvel))

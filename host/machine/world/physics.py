@@ -15,8 +15,8 @@ import math
 import os
 from typing import Any
 
-from machine import libm_bound
-from machine.body import dclink, gearbox, peripherals
+from machine import libm, libm_bound
+from machine.body import dclink, figure, gearbox, peripherals, tipped
 from machine.world import floor, harness, loose, passing, queries, room, steps, stiction, wiring
 from machine.rig.controller import Batch
 from machine.body.mjcf import LOOSE, mjcf, stops
@@ -256,6 +256,15 @@ class World:
             for bus in self.buses.each:
                 for i in bus.indices:
                     bus.hold(i, math.degrees(self.target[i]))
+
+    def stand_at(self, x=0.0, z=0.0, heading=0.0, height=None):
+        """The robot set in its stance: its joints (`figure.stand`) and its pelvis's tip (`tipped.rested`) as one, its ankles at
+        `x`, `z`, where its props are told from, facing `heading` (rad), its pelvis `figure.ahead` of them and `height` m up,
+        unsaid `figure.standing`'s."""
+        on = figure.ahead()
+        self.reset(figure.stand(), where=(x + on * libm.sin(heading), figure.standing() if height is None else height,
+                                          z + on * libm.cos(heading)),
+                   turn=tipped.rested(libm.cos(0.5 * heading), libm.sin(0.5 * heading)))
 
     def write(self, index, degrees):
         """A setpoint: to its board over the bus, with the pass's others (`advance`)."""
