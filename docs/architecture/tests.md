@@ -95,7 +95,10 @@ document.
   (`tools/dev/linux_fresh.py` the same in containers here). One job a
   machine, named by its family of systems and the machine - Linux
   (ubuntu-24.04-arm), \*nix (freebsd 15), Windows (windows-11-arm) -, the
-  kind of setup choosing its steps (`tools/dev/fresh_machines.py`). Each
+  kind of setup choosing its steps (`tools/dev/fresh_machines.py`). GitHub
+  runs short of Macs, so each is asked for in a run of its own, three times
+  at most, and followed to its end: its red is the run's red, and one that
+  never came is a warning (`tools/dev/given.py whole`). Each
   tenth push to main the gate's `tenth` asks for each system and processor
   on its own metal, once its Mac is asked for; the week's run takes those, the
   distributions and a Mac with no Homebrew and no Xcode. A green run of

@@ -3,7 +3,8 @@
 
     python3 host/tools/dev/given.py ask REF ROWS seed=N carry=true >> "$GITHUB_OUTPUT"   # the gate's `mac` job
     python3 host/tools/dev/given.py follow RUN ...                                       # its `macos` job
-    python3 host/tools/dev/given.py drop RUN ...                                         # where the gate is cancelled
+    python3 host/tools/dev/given.py whole REF ROWS                                       # setup's `macs`: a job a Mac
+    python3 host/tools/dev/given.py drop RUN ...                                         # where the asking run is cancelled
 
 GitHub runs short of machines for some platforms (`spread.BESIDE`: macOS), and a run cannot take a job back: one no
 machine comes for is dropped a quarter of an hour on and its run called a failure, one withdrawn sooner leaves its run
@@ -12,8 +13,12 @@ gate begins: gate.yml with those rows and no other job (its `machine` input). No
 platform beside it runs the same turn. Of 87 macOS jobs GitHub served, 37 started within 20 s, 74 within ten minutes
 and 83 within a quarter of an hour; given up at 20 s, 3 gates of 38 had a Mac. Once the gate's other machines have ended
 it follows that run to its end where a machine has come, tells its log and its verdict as its own job, and removes it;
-where none has, the asked run is withdrawn and removed, and that said. GitHub not answering is no machine. Standard
-library alone.
+where none has, the asked run is withdrawn and removed, and that said. GitHub not answering is no machine.
+
+Setup's new machines have no platform beside them that runs the same: there a Mac is waited for (`whole`), asked for anew
+where GitHub dropped the asking with no machine come, TRIES in all, and followed to its end once one has. A red Mac is the
+job's red and its run is left, its files the evidence; one that never came is a warning, for nothing of it ran and
+nothing of it failed. Standard library alone.
 """
 import datetime
 import json
@@ -32,9 +37,15 @@ from tools.dev.pythons import WORKFLOW  # noqa: E402
 #: it runs on, s; how long a run is given to be listed, a second or two after the asking, and to end, once withdrawn,
 #: before it is left as it is, s.
 POLL_S, FOLLOW_S, SAID_S, LISTED_S, END_S = 2.0, 15.0, 60.0, 10.0, 60.0
+#: How often a machine waited for is asked for in all; how long one asking is left standing, past GitHub's own drop of it
+#: at 15 to 18 min, s; how often the run is looked at meanwhile, s: a token is answered 1000 times an hour, and three
+#: Macs looked at each FOLLOW_S would ask 1440.
+TRIES, COME_S, LOOK_S = 3, 1500.0, 60.0
 #: The states of a job a machine has taken; of a run that has ended, and its verdict where all held; of a step under
 #: way; GitHub's answers for a run it does not list - not yet, or no more - and for one that has ended already.
 TAKEN, ENDED, GREEN, UNDER_WAY, UNLISTED, OVER = ('in_progress', 'completed'), 'completed', 'success', 'in_progress', 404, 409
+#: The first of GitHub's answers that are a fault of its own: one below it refuses what was asked.
+SERVER = 500
 
 
 def taken(jobs):
@@ -76,6 +87,12 @@ def removed(repo, token, run, withdraw):
     return ended
 
 
+def _made(repo, token, workflow, ref, inputs):
+    """The run of `workflow` asked for on `ref` with `inputs`: its number, as GitHub names it in its answer."""
+    return int(github.asked('POST', '/repos/%s/actions/workflows/%s/dispatches' % (repo, workflow), token, {
+        'ref': ref, 'inputs': inputs})['workflow_run_id'])
+
+
 def ask(repo, token, words):
     """`runs=` the runs asked for, gate.yml on `ref` with a scarce platform's rows alone and the inputs passed on, said as
     each is made - for a gate cancelled while it asks -: a line for GitHub's output file; what GitHub answered said
@@ -85,8 +102,7 @@ def ask(repo, token, words):
     made: list[int] = []
     for platform, rows in scarce.items():
         try:
-            made.append(int(github.asked('POST', '/repos/%s/actions/workflows/%s/dispatches' % (repo, WORKFLOW), token, {
-                'ref': ref, 'inputs': {**passed, 'machine': json.dumps(rows)}})['workflow_run_id']))
+            made.append(_made(repo, token, WORKFLOW, ref, {**passed, 'machine': json.dumps(rows)}))
         except github.UNANSWERED as fault:
             print('::warning::%s: no run of it asked for, GitHub did not answer: %s' % (platform, fault), file=sys.stderr)
             continue
@@ -148,10 +164,10 @@ def uncome(its, jobs, now):
         ', GitHub dropped it' * (its.get('status') == ENDED))
 
 
-def followed(repo, token, run):
+def followed(repo, token, run, every_s=None, kept=False):
     """Whether the asked `run` ended green, or none came for it (`uncome`), said, and the run withdrawn: looked at each
-    FOLLOW_S till it has ended - the gate's job is its bound -, each of its machines' steps said as it starts; then each
-    machine's log, and the run removed."""
+    `every_s` (FOLLOW_S, unsaid) till it has ended - the job that follows is its bound -, each of its machines' steps
+    said as it starts; then each machine's log, and the run removed, a red one left where `kept`."""
     at, said = '/repos/%s/actions' % repo, {}
     jobs = '%s/runs/%d/jobs?per_page=%d' % (at, run, github.PER_PAGE)
     print('run %d, https://github.com/%s/actions/runs/%d' % (run, repo, run), flush=True)
@@ -163,18 +179,22 @@ def followed(repo, token, run):
         return True
     while its.get('status') != ENDED:
         _stepped(seen(jobs, token).get('jobs', ()), said, time.monotonic())
-        time.sleep(FOLLOW_S)
+        time.sleep(FOLLOW_S if every_s is None else every_s)
         its = seen('%s/runs/%d' % (at, run), token)
     for job in seen(jobs, token).get('jobs', ()):
         if taken([job]):
             _logged(at, token, job)
+    green = its.get('conclusion') == GREEN
     try:
-        removed(repo, token, run, False)
+        if green or not kept:
+            removed(repo, token, run, False)
     except github.UNANSWERED as fault:
         print('run %d left: %s' % (run, fault), flush=True)
-    if its.get('conclusion') != GREEN:
-        print('::error::run %d ended %s: its log above' % (run, its.get('conclusion')), flush=True)
-    return its.get('conclusion') == GREEN
+    if not green:
+        print('::error::run %d ended %s: its log above%s' % (
+            run, its.get('conclusion'), ', its files with it: https://github.com/%s/actions/runs/%d' % (repo, run) if kept else ''),
+              flush=True)
+    return green
 
 
 def follow(repo, token, words):
@@ -193,8 +213,55 @@ def follow(repo, token, words):
     return 0 if held else 1
 
 
+def _came(repo, token, run):
+    """Whether a machine took a job of the asked `run`, looked at each LOOK_S till one has, GitHub has dropped them all or
+    COME_S have gone; a look GitHub does not answer, or that comes before it lists the run, tells nothing."""
+    at, came = '/repos/%s/actions/runs/%d' % (repo, run), [0]
+
+    def looked(path):
+        try:
+            return seen(path, token)
+        except urllib.error.HTTPError:                  # not listed yet
+            return {}
+
+    def settled():
+        jobs = looked('%s/jobs?per_page=%d' % (at, github.PER_PAGE)).get('jobs') or ()
+        came[0] = taken(jobs)
+        return came[0] or (jobs and all(job.get('status') == ENDED for job in jobs) and looked(at).get('status') == ENDED)
+
+    _wait(settled, COME_S, LOOK_S)
+    return came[0] > 0
+
+
+def whole(repo, token, words):
+    """0 where the rows `words[1]` of a scarce machine ended green on `words[0]`, in a run of their own of the workflow that
+    asks, or no machine ever came for them - a warning: nothing of them ran -; 1 where their run did not (`followed`, the
+    run left). Asked for anew where none came for an asking, TRIES in all; each asked run's number told GitHub's output
+    file as it is made, for a run cancelled while it waits. An asking GitHub refuses is a fault of ours, and raised."""
+    workflow = os.environ.get('GITHUB_WORKFLOW_REF', '').split('@', 1)[0].rsplit('/', 1)[-1] or WORKFLOW
+    name, began = json.loads(words[1])[0]['machine'], time.monotonic()
+    for k in range(TRIES):
+        try:
+            run = _made(repo, token, workflow, words[0], {'machine': words[1]})
+        except github.UNANSWERED as fault:
+            if isinstance(fault, urllib.error.HTTPError) and fault.code < SERVER and github.waited(fault) is None:
+                raise
+            print('%s: not asked for, GitHub did not answer: %s' % (name, fault), flush=True)
+            time.sleep(github.waited(fault) or LOOK_S)
+            continue
+        with open(os.environ.get('GITHUB_OUTPUT', os.devnull), 'a', encoding='utf-8') as f:
+            f.write('runs=%d\n' % run)
+        print('%s: asked for, %d of %d: https://github.com/%s/actions/runs/%d' % (name, k + 1, TRIES, repo, run), flush=True)
+        if _came(repo, token, run):
+            return 0 if followed(repo, token, run, LOOK_S, True) else 1
+        drop(repo, token, [run])
+    print('::warning::%s: no machine came in %d min, asked for %d times: nothing of it ran, nothing of it failed' % (
+        name, (time.monotonic() - began) / 60.0, TRIES), flush=True)
+    return 0
+
+
 def drop(repo, token, words):
-    """Each asked run of `words` withdrawn and removed: its gate was cancelled."""
+    """Each asked run of `words` withdrawn and removed: the run that asked was cancelled, or no machine came for it."""
     for run in map(int, words):
         try:
             print('run %d %s' % (run, 'removed' if removed(repo, token, run, True) else 'left: it did not end'), flush=True)
@@ -204,13 +271,13 @@ def drop(repo, token, words):
 
 
 def main(argv=None):
-    """`ask`, `follow` or `drop` (the module's head), by GitHub's own variables of a job."""
+    """`ask`, `follow`, `whole` or `drop` (the module's head), by GitHub's own variables of a job."""
     words = sys.argv[1:] if argv is None else list(argv)
     repo, token = os.environ.get('GITHUB_REPOSITORY', ''), os.environ.get('GITHUB_TOKEN', '')
-    acts = {'ask': (ask, 2), 'follow': (follow, 1), 'drop': (drop, 1)}
+    acts = {'ask': (ask, 2), 'follow': (follow, 1), 'whole': (whole, 2), 'drop': (drop, 1)}
     if not words or words[0] not in acts or len(words) - 1 < acts[words[0]][1] or not repo or not token:
-        print('usage: given.py ask REF ROWS [NAME=VALUE ...] | follow RUN ... | drop RUN ..., with GITHUB_REPOSITORY '
-              'and GITHUB_TOKEN', file=sys.stderr)
+        print('usage: given.py ask REF ROWS [NAME=VALUE ...] | follow RUN ... | whole REF ROWS | drop RUN ..., with '
+              'GITHUB_REPOSITORY and GITHUB_TOKEN', file=sys.stderr)
         return 2
     return acts[words[0]][0](repo, token, words[1:])
 

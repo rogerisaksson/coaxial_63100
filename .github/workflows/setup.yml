@@ -14,6 +14,8 @@
 #     gh workflow run setup.yml                              # all
 #     gh workflow run setup.yml -f machines='mac debian'     # by a word of their names; few, linux, windows, mac, arm
 name: setup
+# A run another run of this asked for, for one machine (`machine`), is named for it; any other as GitHub names it.
+run-name: ${{ inputs.machine && format('{0} of setup', fromJSON(inputs.machine)[0].machine) || '' }}
 
 on:
   schedule:
@@ -23,9 +25,13 @@ on:
       machines:
         description: "all, few, tenth, linux, windows, mac, arm, or words of their names: 'debian macos-15'"
         default: all
+      machine:
+        description: a run's own asking, never by hand - the row of a machine GitHub runs short of, and the run is that machine alone (host/tools/dev/given.py)
+        default: ''
 
+# A newer run ends an older one asked the same way; a machine asked for in a run of its own ends none, nor is ended.
 concurrency:
-  group: setup-${{ github.ref }}-${{ github.event_name }}
+  group: setup-${{ github.ref }}-${{ inputs.machine && github.run_id || github.event_name }}
   cancel-in-progress: true
 
 permissions:
@@ -38,9 +44,11 @@ env:
 
 jobs:
   machines:
+    if: ${{ !inputs.machine }}
     runs-on: ubuntu-latest
     outputs:
       machines: ${{ steps.laid.outputs.machines }}
+      scarce: ${{ steps.laid.outputs.scarce }}
     steps:
       - uses: actions/checkout@v7
       # bash's pipefail: fresh_machines.py's exit, a word of no machine's among them, is the step's, not tee's.
@@ -50,15 +58,53 @@ jobs:
           WORDS: ${{ inputs.machines || 'all' }}
         run: python3 host/tools/dev/fresh_machines.py "$WORDS" | tee -a "$GITHUB_OUTPUT"
 
+  # GitHub runs short of Macs: a job none comes for is dropped a quarter of an hour on and its run called a failure,
+  # nothing of it run. So each Mac is asked for in a run of its own - this workflow with its row and no other job
+  # (`machine`) -, asked for anew where GitHub dropped the asking, and followed to its end: its log and its verdict are
+  # this job's, a red one's run left with its files. One that never came is a warning here, and no red
+  # (host/tools/dev/given.py). GitHub writes the machine after the job's name, so that a run without a Mac shows no
+  # name as written.
+  macs:
+    name: '*nix'
+    if: ${{ needs.machines.outputs.scarce != '[]' }}
+    needs: machines
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(needs.machines.outputs.scarce) }}
+    # Three askings, each as long as given.py leaves one (COME_S), and the Mac's own job's bound, below.
+    timeout-minutes: 200
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      # The row read first, its exit kept: within the next command's words a failing one would go unseen.
+      - id: asked
+        env:
+          REF: ${{ github.ref_name }}
+          MACHINE: ${{ matrix.machine }}
+        run: |
+          row="$(python3 host/tools/dev/fresh_machines.py --row "$MACHINE")"
+          python3 host/tools/dev/given.py whole "$REF" "$row"
+      # A run cancelled while its Mac is waited for or runs takes the Mac's run with it.
+      - if: ${{ cancelled() && steps.asked.outputs.runs }}
+        run: python3 host/tools/dev/given.py drop ${{ steps.asked.outputs.runs }}
+
   # One job over every machine the run takes, its steps those of the machine's kind (`matrix.kind`), each in the
   # shell its runner's system runs or the one it names: a job a kind would stand skipped in a run that takes none of
-  # its kind, its name shown as written.
+  # its kind, its name shown as written. In a run asked for a scarce machine (`machine`) the row is that machine's.
   setup:
+    if: ${{ !cancelled() && (inputs.machine || needs.machines.result == 'success' && needs.machines.outputs.machines != '[]') }}
     needs: machines
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.machines.outputs.machines) }}
+        include: ${{ fromJSON(inputs.machine || needs.machines.outputs.machines) }}
     name: ${{ matrix.family }} (${{ matrix.machine }})
     runs-on: ${{ matrix.os }}
     # A guest's command is given two hours in the guest (guest.py RUN_S), stopped where it says nothing a quarter of

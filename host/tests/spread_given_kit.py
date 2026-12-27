@@ -2,9 +2,13 @@
 import contextlib
 import datetime
 import io
+import os
 import pathlib
+import re
+import tempfile
 import time
 import types
+import urllib.error
 
 from tools.cores import build
 from tools.dev import github, given, run_tidy, spread, workflow
@@ -120,6 +124,100 @@ def _told_once_the_rest_ended(report, ran):
                  held and 'no machine' not in said and ('POST', 'cancel') not in done, (held, done))
 
 
+#: The job a run asked for skips, as GitHub lists it, a machine's row, and the workflow that asks for it.
+SKIPPED = {'status': 'completed', 'conclusion': 'skipped', 'runner_id': 0, 'steps': [], 'name': 'machines'}
+ROW, ASKER = '[{"machine": "macos-latest bare"}]', 'a/b/.github/workflows/setup.yml@refs/heads/x'
+
+
+class _Scarce:
+    """GitHub as `given.whole` asks it: the run of each asking ends as `ends` says in its turn - 'dropped' with no machine
+    come, 'queued' till it is withdrawn, a verdict on a machine, 'late' the same once it was listed without its machine's
+    job -, or the asking is 'refused' or 'unanswered'. `done`: what was asked of it, but looks."""
+
+    def __init__(self, ends):
+        self.ends, self.asks, self.looks, self.done, self.over = ends, 0, 0, [], set()
+
+    def asked(self, method, path, _token, data=None):
+        if path.endswith('/dispatches'):
+            end, self.asks = self.ends[self.asks], self.asks + 1
+            if end == 'refused':
+                raise urllib.error.HTTPError(path, 422, 'no such input', None, None)    # type: ignore[arg-type]
+            if end == 'unanswered':
+                raise TimeoutError('no answer')
+            self.done.append(('asked', self.asks, path.split('/workflows/', 1)[1].split('/', 1)[0], data))
+            return {'workflow_run_id': self.asks}
+        found = re.search(r'/runs/(\d+)(/jobs)?', path)
+        run, jobs = (int(found[1]), found[2]) if found else (0, None)
+        if method != 'GET':
+            self.done.append((method, run))
+            self.over.add(run)
+            return {}
+        end = self.ends[run - 1]
+        if not jobs:
+            early = run not in self.over and (end == 'queued' or end == 'late' and self.looks < 2)
+            return {'status': 'queued' if early else 'completed', 'conclusion': 'success' if end == 'late' else end,
+                    'created_at': '2026-01-01T00:00:00Z'}
+        self.looks += 1
+        if end == 'late' and self.looks < 2:
+            return {'jobs': [SKIPPED]}
+        came = {'conclusion': end, 'runner_id': 7, 'steps': [{'name': 'Set up job'}], 'id': 9, 'name': '*nix (macos-latest bare)'}
+        none = {'conclusion': 'cancelled', 'runner_id': 0, 'steps': [], 'name': '*nix (macos-latest bare)'}
+        return {'jobs': [SKIPPED, {'status': 'queued' if end == 'queued' else 'completed',
+                                   **(none if end in ('queued', 'dropped') else came)}]}
+
+
+def _whole(ends, come_s=0.0):
+    """(`given.whole`'s exit code, or the fault it raised, what it said, what it asked of GitHub, what it told GitHub's output
+    file) where the askings end as `ends` say, an asking left standing `come_s`."""
+    hub, out, real, was = _Scarce(ends), io.StringIO(), given.github, (given.LOOK_S, given.COME_S)
+    given.github = types.SimpleNamespace(asked=hub.asked, PER_PAGE=real.PER_PAGE, UNANSWERED=real.UNANSWERED,
+                                         waited=lambda _fault: None, text=lambda *_: 'its log')
+    given.LOOK_S, given.COME_S = 0.0, come_s
+    kept = {name: os.environ.get(name) for name in ('GITHUB_OUTPUT', 'GITHUB_WORKFLOW_REF')}
+    with tempfile.TemporaryDirectory() as folder:
+        told = pathlib.Path(folder, 'output')
+        os.environ.update(GITHUB_OUTPUT=str(told), GITHUB_WORKFLOW_REF=ASKER)
+        try:
+            with contextlib.redirect_stdout(out):
+                code = given.whole('a/b', 'token', ['x', ROW])
+        except urllib.error.HTTPError as fault:
+            code = fault
+        finally:
+            given.github, (given.LOOK_S, given.COME_S) = real, was
+            for name, value in kept.items():
+                os.environ.pop(name) if value is None else os.environ.update({name: value})
+        runs = told.read_text(encoding='utf-8') if told.exists() else ''
+    return code, out.getvalue(), hub.done, runs
+
+
+def _waited_for_whole(report):
+    """A machine setup asks for and waits for: come at the third asking, never come, come and red, not asked for."""
+    asks = [('asked', k, 'setup.yml', {'ref': 'x', 'inputs': {'machine': ROW}}) for k in (1, 2, 3)]
+    code, said, done, runs = _whole(['queued', 'dropped', 'success'])
+    report.check('no machine come for an asking, dropped by GitHub or left standing too long: that run withdrawn and removed '
+                 'and the machine asked for anew, of the workflow that asks with its row alone; once one has come its log '
+                 "told, its green the job's own, its run removed; each asked run's number told as it is made",
+                 code == 0 and 'its log' in said and '::warning::' not in said and runs == 'runs=1\nruns=2\nruns=3\n'
+                 and done == [asks[0], ('POST', 1), ('DELETE', 1), asks[1], ('POST', 2), ('DELETE', 2), asks[2], ('DELETE', 3)],
+                 (code, done, runs))
+    code, said, done, _runs = _whole(['dropped'] * given.TRIES)
+    report.check('none ever come: no red, a warning that says so and how often it was asked for, no asked run left',
+                 code == 0 and '::warning::macos-latest bare: no machine came in 0 min, asked for %d times' % given.TRIES in said
+                 and [k for what, k, *_ in done if what == 'DELETE'] == [1, 2, 3], (code, said[-160:], done))
+    code, said, done, _runs = _whole(['failure'])
+    report.check("a machine's red is the job's red, asked for no more, its run left with its files and named",
+                 code == 1 and '::error::run 1 ended failure' in said and 'actions/runs/1' in said.split('::error::', 1)[1]
+                 and done == asks[:1], (code, said[-200:], done))
+    code, said, done, _runs = _whole(['late'], come_s=5.0)
+    report.check("a run listed before its machine's job is: looked at again, not taken for one GitHub dropped",
+                 code == 0 and done == [asks[0], ('DELETE', 1)], (code, done))
+    refused, _said, done, _runs = _whole(['refused'])
+    code, said, again, _runs = _whole(['unanswered', 'success'])
+    report.check('an asking GitHub refuses is a fault of ours and raised; one it does not answer is made again',
+                 isinstance(refused, urllib.error.HTTPError) and not done and code == 0 and 'did not answer' in said
+                 and [k for what, k, *_ in again if what == 'asked'] == [2], (refused, done, code, again))
+
+
 def asked_first_and_waited_for_by_none(report, seeds):
     """`tools.dev.given` on drawn jobs and runs, the plan with a scarce platform over `seeds`, the runs
     `tools.dev.run_tidy` deletes, and the gate's wiring of them."""
@@ -130,6 +228,7 @@ def asked_first_and_waited_for_by_none(report, seeds):
     report.check('a machine has taken a job that runs or has run on one: not while none is listed or it queues, not where '
                  'GitHub dropped it with no step', got == [0, 0, 1, 2, 0], got)
     _told_once_the_rest_ended(report, ran)
+    _waited_for_whole(report)
     _planned(report, seeds)
     _run_beside(report, seeds)
     now = time.time()

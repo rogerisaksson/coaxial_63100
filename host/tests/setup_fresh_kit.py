@@ -1,4 +1,5 @@
 """Setup's own runs of new machines: those a run takes, the tenth push that asks one, setup.yml's jobs."""
+import json
 import os
 import re
 import subprocess
@@ -7,6 +8,34 @@ import sys
 from tools import REPO
 from tools.dev import fresh_machines
 from tools.setup import system
+
+
+def _printed(*words):
+    """What fresh_machines.py says of `words`, a line each."""
+    return subprocess.run([sys.executable, fresh_machines.__file__, *words], capture_output=True, text=True,
+                          check=True).stdout.splitlines()
+
+
+def _macs_apart(report, text):
+    """The machines GitHub runs short of, laid apart from the run's own and asked for by a job of theirs in setup.yml's
+    `text`."""
+    from tools.dev import given
+    laid = dict(line.split('=', 1) for line in _printed('all'))
+    own, macs = [told['machine'] for told in json.loads(laid['machines'])], json.loads(laid['scarce'])
+    report.check('the Macs apart, by their names, and every other machine by its row; one by its whole name is its row alone',
+                 macs == [name for name in fresh_machines.MACHINES if name.startswith('macos')] and sorted(own + macs) == sorted(
+                     fresh_machines.MACHINES) and json.loads(_printed('--row', macs[1])[0]) == [fresh_machines.row(macs[1])], (own, macs))
+    job, rest = text.split('\n  macs:\n', 1)[1].split('\n  setup:\n', 1)
+    minutes = [int(re.search(r'timeout-minutes: .*?(\d+)(?: \}\})?\n', part)[1]) for part in (job, rest)]
+    report.check("each Mac is asked for in a run of its own by a job that alone may, its row that run's one machine, beside "
+                 'this run and the others asked for; followed as long as every asking and the Mac may take; withdrawn '
+                 'where this run is cancelled, and no job of this run stands on a Mac',
+                 'given.py whole "$REF" "$row"' in job and 'fresh_machines.py --row "$MACHINE"' in job
+                 and 'machine: ${{ fromJSON(needs.machines.outputs.scarce) }}' in job and "    name: '*nix'\n" in job
+                 and 'if: ${{ cancelled() && steps.asked.outputs.runs }}\n        run: python3 host/tools/dev/given.py drop' in job
+                 and text.count('actions: write') == job.count('actions: write') == 1 and 'runs-on: macos' not in text
+                 and '${{ inputs.machine && github.run_id || github.event_name }}' in text
+                 and minutes[0] >= given.TRIES * given.COME_S / 60.0 + minutes[1], (minutes, job[:200]))
 
 
 def test_a_run_of_new_machines_takes_those_asked(report):
@@ -54,12 +83,14 @@ def test_a_run_of_new_machines_takes_those_asked(report):
     jobs = re.findall(r'^  ([\w-]+):$', text.split('\njobs:\n', 1)[1], re.M)
     report.check('one job over every machine the run takes, each named by the family of systems it runs and the '
                  "machine, its kind choosing its steps: a job a kind would stand skipped, its name shown as written",
-                 jobs == ['machines', 'setup'] and 'include: ${{ fromJSON(needs.machines.outputs.machines) }}' in text
+                 jobs == ['machines', 'macs', 'setup']
+                 and 'include: ${{ fromJSON(inputs.machine || needs.machines.outputs.machines) }}' in text
                  and '    name: ${{ matrix.family }} (${{ matrix.machine }})\n' in text
                  and all("matrix.kind == '%s'" % kind in text for kind, _told in held.values())
                  and families == {name: (fresh_machines.WINDOWS if name.startswith('windows') else fresh_machines.LINUX
                                          if name.startswith('ubuntu') or held[name][0] == 'distributions'
                                          else fresh_machines.UNIX) for name in held}, (jobs, families))
+    _macs_apart(report, text)
     guests = fresh_machines.matrix('bsd')
     report.check('a guest is a system GitHub has no runner of, on the x86-64 Linux runner: no arm64 one shows a KVM',
                  guests == [{'machine': 'freebsd 15', 'kind': 'guests', 'family': fresh_machines.UNIX,

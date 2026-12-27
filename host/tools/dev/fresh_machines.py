@@ -5,6 +5,7 @@
     python host/tools/dev/fresh_machines.py tenth              # each platform on its own metal: each tenth push to main
     python host/tools/dev/fresh_machines.py all                # every one: each week, and by hand
     python host/tools/dev/fresh_machines.py 'windows debian'   # by a word of their names
+    python host/tools/dev/fresh_machines.py --row 'macos-latest bare'   # one machine's own row, by its whole name
 
 .github/workflows/setup.yml asks this for its matrix, a line as GitHub's outputs take it: one job over every machine the
 run takes, named by the family of systems it runs and the machine - Linux (debian 12), *nix (freebsd 15), Windows
@@ -14,11 +15,17 @@ an OpenSSL Renode does not know, openSUSE's newlib lost a function -, so all of 
 a push to main takes none but each tenth (the gate asks: tools/dev/tenth.py), then each system and processor on its
 own metal, seven jobs beside the gate's; the distributions - other images on x86-64 Linux's metal - and the bare Mac -
 macos-latest's metal again - are the week's, the twelve beside the gate's being most of what GitHub runs at once.
-Standard library alone.
+GitHub runs short of Macs, and a run is called a failure for a job no machine came for: those are named apart,
+each asked for in a run of its own (tools/dev/given.py). Standard library alone.
 """
 import json
+import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools.dev.spread_left import MACOS  # noqa: E402 - GitHub runs short of its runners, by how their names begin
 
 #: The families of systems a job is named by.
 LINUX, UNIX, WINDOWS = 'Linux', '*nix', 'Windows'
@@ -67,15 +74,31 @@ def taken(words):
     return [name for name in MACHINES if name in names]
 
 
+def row(name):
+    """{'machine': `name`, 'kind': its kind, and what its job is told}; a name of no machine's refused."""
+    if name not in MACHINES:
+        raise SystemExit('fresh_machines: no machine is named %r - one of: %s' % (name, ', '.join(MACHINES)))
+    return {'machine': name, 'kind': MACHINES[name][0], **MACHINES[name][1]}
+
+
 def matrix(words):
-    """[{'machine': name, 'kind': its kind, and what its job is told}] of the machines `words` ask for, in their order: the
-    one job's rows, each named by its family and machine. A job a kind would stand skipped in a run that takes none of
-    its kind, and GitHub shows a skipped job's name as written - `${{ matrix.family }}`."""
-    return [{'machine': name, 'kind': MACHINES[name][0], **MACHINES[name][1]} for name in taken(words)]
+    """The rows (`row`) of the machines `words` ask for, in their order: the one job's, each named by its family and
+    machine. A job a kind would stand skipped in a run that takes none of its kind, and GitHub shows a skipped job's name
+    as written - `${{ matrix.family }}`."""
+    return [row(name) for name in taken(words)]
 
 
 def main(argv=None):
-    print('machines=%s' % json.dumps(matrix(' '.join(sys.argv[1:] if argv is None else argv))))
+    """The rows of the machines GitHub has at hand and the names of those it runs short of, a line of GitHub's output
+    file each; or one machine's row alone (--row)."""
+    words = sys.argv[1:] if argv is None else list(argv)
+    if words[:1] == ['--row']:
+        print(json.dumps([row(' '.join(words[1:]))]))
+        return 0
+    rows = matrix(' '.join(words))
+    scarce = [laid for laid in rows if str(laid['os']).startswith(MACOS)]
+    print('machines=%s' % json.dumps([laid for laid in rows if laid not in scarce]))
+    print('scarce=%s' % json.dumps([laid['machine'] for laid in scarce]))
     return 0
 
 
