@@ -79,6 +79,7 @@ class SimulatedGateDrivers(GateControl):
         self._bypassed = False
         #: The chain; the board wires its +5 and pump.
         self.sto = sto.SimulatedSto(DCBUS_V)
+        self.sto.clock = lambda: clock_of(getattr(self, 'board', None))
         #: BIF: the chain is down from power-on, the break enabled.
         self._fault = True
         #: The stage's lease (gate op 11): its seconds, the board's clock and its time as motion last renewed it

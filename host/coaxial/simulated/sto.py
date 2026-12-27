@@ -1,7 +1,7 @@
 """The stand-in's STO chain on the C core (`world/src/world_sto.c`, `tools.cores.stand`)."""
-import time
-from typing import Callable
+from typing import Any, Callable
 
+from coaxial.comm.hostclock import WALL
 from tools.cores.stand import StoCore
 
 #: The master's pilot (sto.asc's PAM8406): amplitude V, Hz.
@@ -16,7 +16,7 @@ SETTLE_S = 0.05
 
 
 class SimulatedSto:
-    """One board's chain (`world_sto.c`): stepped to the wall's time at every look, its inputs
+    """One board's chain (`world_sto.c`): stepped to its clock's time at every look, its inputs
     as they stood since the last."""
 
     def __init__(self, link_volts):
@@ -28,7 +28,18 @@ class SimulatedSto:
         self.pumping: Callable[[], bool] = lambda: True
         self.link_volts = link_volts
         self.cinj, self.clevel, self.faultout, self.vgate = 0.0, 0.0, False, 0.0
-        self._at = time.perf_counter()
+        #: The clock the chain is stepped on: the board's own where the board is told its seconds, the wall's else - the
+        #: board's stage wires it (`SimulatedGateDrivers`) -; that clock and where it stood at the last look.
+        self.clock: Callable[[], Any] = lambda: WALL
+        self._at = (WALL, WALL.at)
+
+    def _looked(self):
+        """The seconds since the last look on the chain's clock; none across a change of clock, whose two readings
+        tell no span."""
+        clock = self.clock()
+        (was, at), now = self._at, clock.at
+        self._at = (clock, now)
+        return now - at if clock is was else 0.0
 
     def set_pilot(self, volts, hz=PILOT_HZ, noise=0.0):
         """The master's pilot from now: amplitude V (0 none), Hz; the far end's noise, V."""
@@ -36,21 +47,23 @@ class SimulatedSto:
         self.pilot = (float(volts), float(hz), float(noise))
 
     def advance(self):
-        """The chain on to now, by time.perf_counter: time.monotonic steps 15.6 ms on Windows before Python 3.13,
-        and a look within a step of the last moved the chain by no time (tools/dev/stepped.py)."""
-        now = time.perf_counter()
-        dt, self._at = now - self._at, now
-        self._step(dt, self.pumping())
+        """The chain on to now by its clock (`clock`): the stage's lease and holds run on the board's own, and on the
+        wall's beside them a board told its seconds recovered from a break only as fast as its host was slow - `clear`
+        20 ms of the board's after a break found BIF standing on a fast one. The wall's is time.perf_counter's
+        (`hostclock`): time.monotonic steps 15.6 ms on Windows before Python 3.13 (tools/dev/stepped.py)."""
+        dt = self._looked()
+        if dt > 0.0:
+            self._step(dt, self.pumping())
 
     def stalled(self, burst_s, held_s):
         """The chain through main() held since the last look: the keepalive's burst pumping `burst_s`, then `held_s`
-        unpumped - each the stall's own span of the board's time -, the wall's since taken by the stall. Read off the
+        unpumped - each the stall's own span of the board's time -, its clock's since taken by the stall. Read off the
         wall, a starved processor's yield inside a 1 ms hold outlasted the burst and dropped MOE. A span of none is
         no step: a regime of no time would still be adopted."""
         for span, pumping in ((burst_s, self.pumping()), (held_s, False)):
             if span > 0.0:
                 self._step(span, pumping)
-        self._at = time.perf_counter()
+        self._looked()
 
     def _step(self, dt, pumping):
         self.cinj, self.clevel, self.faultout, self.vgate = self._core.step(

@@ -1,4 +1,6 @@
 """The board's C and its stand-in told every word in every state: refused and standing alike."""
+import time
+
 from coaxial import Coaxial63100
 from coaxial.comm.hostclock import Told
 from coaxial.simulated import sto
@@ -11,6 +13,8 @@ from walked_kit import Machine, twinned
 
 #: How long a word is let work, s: the loop's first tick and its second.
 SETTLE_S = 2.5e-3
+#: The wall's time a broken chain is given beside none of the board's, s: several of its recoveries.
+WALL_S = 0.1
 #: What no word of the wire tells: the chain's break, and time past the lease.
 UNTOLD = ('a break', 'a while')
 #: The setpoint both loops ask a current for, their shafts elsewhere, deg.
@@ -131,4 +135,26 @@ def test_a_setpoint_written_again_is_sent_once_rows_were_told(report):
     report.check('a setpoint written again after rows, and after a drop, is sent', all(got == (3, 1) for got in sent.values()), sent)
 
 
-TESTS = (test_the_stand_in_stands_as_the_board, test_a_setpoint_written_again_is_sent_once_rows_were_told)
+def test_a_chain_told_its_seconds_recovers_on_them_alone(report):
+    """A stand-in told its seconds, its chain broken: the wall's time recovers nothing - a clear WALL_S of it on leaves BIF
+    standing - and the board's own does. The chain was stepped on the wall's beside a stage on the board's: `clear` after a
+    break found BIF standing or not by how fast the host was, and the twins parted on windows-arm64, 3 gates of 4."""
+    stand_in = StandIn()
+    try:
+        stage = stand_in.board.gate_drivers
+        stage.stall(1e-3 * STALL_US)
+        broke = stage.state()['fault']
+        time.sleep(WALL_S)
+        stage.clear()
+        on_the_wall = stage.state()['fault']
+        stand_in.board.host_clock.sleep(RECOVERS_S)
+        stage.clear()
+        on_its_own = stage.state()['fault']
+    finally:
+        stand_in.close()
+    report.check("a chain broken stands broken while the wall's time alone passes, and recovers on the board's own",
+                 (broke, on_the_wall, on_its_own) == (True, True, False), (broke, on_the_wall, on_its_own))
+
+
+TESTS = (test_the_stand_in_stands_as_the_board, test_a_setpoint_written_again_is_sent_once_rows_were_told,
+         test_a_chain_told_its_seconds_recovers_on_them_alone)
