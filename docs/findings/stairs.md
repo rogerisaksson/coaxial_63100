@@ -307,3 +307,27 @@ A climb asked slow with its rhythm lowered to keep a run a step (0.30 to 0.50
 m/s at 0.5 to 0.85 of the rate) falls four of four. What is left of the
 flight - a stand that lasts, a start from it, a slow climb - is one thing:
 a single step up a riser from rest.
+
+## The flight down
+
+The scene `stairs_down` tells the robot nothing and its eyes are off: it
+walks blind over five drops of 0.15 m and falls 0 of 3. Told the flight (the
+same profile, falling) it falls 0 of 3 as well, at 1.17 m/s asked and at 0.4
+and 0.6.
+
+- The landing is laid rightly, on the tread below, 0.05 to 0.12 m past the
+  edge. The height asked of the swing stays 4 to 7 cm over the upper floor
+  for three quarters of its clock and falls to the landing in the last
+  quarter, 0.1 s for 0.19 m. The sole follows on its own spring (20 rad/s):
+  as its clock ends the sole is 2 cm down, 0.13 m over its tread, and the
+  swing is counted done.
+- By then the sole's middle is 0.08 m past the edge - drawn 3 cm back as the
+  leg reaches down - and its heel lies 6 mm in over the upper tread's nosing.
+  A band that keeps the heel clear of a riser down (half a sole and a margin
+  past the edge) was tried alone and put back: the landing moves 2 to 4 cm
+  and the sole is over its tread all the same.
+- No cap holds a flight down: its pace runs to 1.0 and 1.4 m/s by the third
+  tread, a tread skipped.
+
+The descent's first fault is the climb's mirrored: the way down is asked in
+a tenth of a second at the swing's end where the sole wants two. Not built.
