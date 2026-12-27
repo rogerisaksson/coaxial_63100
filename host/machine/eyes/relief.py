@@ -282,7 +282,8 @@ def laid(g, told):
         fr[modal.MAP_AT], fr[modal.MAP_WAY] = lane[0:2], lane[2:4]
         fr[modal.MAP_ALONG][:len(pts)], fr[modal.MAP_RISE][:len(pts)] = [a for a, _r in pts], [r for _a, r in pts]
         fr[modal.MAP_N] = float(len(pts))
-    g['floor_seen'] = float(lane[5]) if len(pts) else None
+    from machine.way import flight
+    g['floor_seen'], g['flight'] = float(lane[5]) if len(pts) else None, flight.laid(lane[:4], pts)
     g['floor_feet'] = (tuple(lane[:4]), [(a, r, up) for (a, r), (b, up) in zip(pts, pts[1:]) if b == a], (pts[0][0], pts[-1][0])) if len(pts) else None
 
 

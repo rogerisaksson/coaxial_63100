@@ -270,7 +270,7 @@ def told_floor(g, profile):
     robot stands along its heading, its heights over the floor under the robot; None forgets it, and the floor is
     the robot's eyes' to lay again (`relief.laid`)."""
     g['fr'][modal.MAP_N] = 0.0
-    g['floor_told'], g['floor_seen'], g['floor_feet'] = profile is not None, None, None
+    g['floor_told'], g['floor_seen'], g['floor_feet'], g['flight'] = profile is not None, None, None, None
     if profile is None:
         return
     import numpy as np
@@ -278,6 +278,8 @@ def told_floor(g, profile):
     fr[modal.MAP_AT], fr[modal.MAP_WAY] = (g['est']['pos'][0], g['est']['pos'][2]), (libm.sin(hd), libm.cos(hd))
     fr[modal.MAP_ALONG][:len(pts)], fr[modal.MAP_RISE][:len(pts)] = pts[:, 0], pts[:, 1]
     fr[modal.MAP_N] = float(len(pts))
+    from machine.way import flight
+    g['flight'] = flight.laid(tuple(fr[modal.MAP_AT]) + tuple(fr[modal.MAP_WAY]), [(float(a), float(r)) for a, r in profile][:modal.MAP_K])
 
 
 def told_rest(g, at):

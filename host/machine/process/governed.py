@@ -13,8 +13,8 @@ from machine.process import gaits, sprung
 def _gov_mods():
     from machine.law import rhythm, se2
     from machine.senses import touch
-    from machine.way import cocoon
-    return rhythm, se2, touch, cocoon
+    from machine.way import cocoon, flight
+    return rhythm, se2, touch, cocoon, flight
 
 
 def _slew(val, goal, step):
@@ -127,14 +127,14 @@ def govern_twist(g, gym, dt):
     forward and spin gaits (`se2.SE2_GAITS`), switching gait polytopes without zero-crossing chatter."""
     if not g.get('_twist_active') or g.get('_jump_until', 0.0) > g['t']:
         return
-    rhythm, se2, touch, cocoon = _gov_mods()
+    rhythm, se2, touch, cocoon, flight = _gov_mods()
     if gaits.in_stunt_transient(g):
         return
     rise_ae = g['active_entry'] if g.get('_post_stunt') is not None and sprung.doing(g) not in se2.RISE_OF else None
     if rise_ae is not None:
         g['active_entry'] = g.pop('_post_stunt')
     ae, raw_asked = g.get('active_entry'), g.get('asked', (0.0, 0.0, 0.0))
-    fresh, asked = _fresh(g, ae, se2), cocoon.governed(g, raw_asked)
+    fresh, asked = _fresh(g, ae, se2), flight.paced(g, cocoon.governed(g, raw_asked))
     if _left_alone(g, ae, asked, rhythm, se2, touch, raw_asked=raw_asked):
         if rise_ae is not None:
             _rise_kept(g, ae, rise_ae, cocoon)

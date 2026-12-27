@@ -105,6 +105,14 @@ def test_the_robots_treads_from_its_looks_points(report):
                  fr[modal.MAP_N] == len(flight) and tuple(fr[modal.MAP_AT]) == lane[:2] and tuple(fr[modal.MAP_WAY]) == lane[2:4]
                  and np.allclose(fr[modal.MAP_RISE][:len(flight)], [r for _a, r in flight]) and again[:4] == lane[:4]
                  and abs(again[4] - 0.6) < 1e-9, 'MAP_N %d, the lane %s, then %s' % (fr[modal.MAP_N], lane, again))
+    from machine.way import flight
+    on, off = {**g, 'est': {'pos': np.array([0.02, 0.9, 0.9])}}, {**g, 'est': {'pos': np.array([0.02, 0.9, 2.4])}}
+    report.check('laid so the flight tells its pace: no faster than a run a step on it, as asked where less is asked, off it, back and at rest',
+                 g['flight'] is not None and abs(g['flight'][6] - RUN_M) <= relief.CELL_M + 1e-9
+                 and [flight.paced(on, (v, 0.0, 0.0))[0] for v in (1.17, 0.3)] == [g['flight'][6] * flight.STEPS_HZ, 0.3]
+                 and flight.paced(off, (1.17, 0.0, 0.1)) == (1.17, 0.0, 0.1) and flight.paced(on, (-0.3, 0.0, 0.0))[0] == -0.3
+                 and flight.paced(on, (0.0, 0.0, 0.0))[0] == 0.0 and flight.paced({**on, 'flight': None}, (1.17, 0.0, 0.0))[0] == 1.17,
+                 'the flight %s, paced %.2f m/s' % (None if g['flight'] is None else tuple(round(v, 2) for v in g['flight']), flight.paced(on, (1.17, 0.0, 0.0))[0]))
     aside = relief.asked({**g, 'est': {'pos': np.array([0.27, 0.9, 0.7])}})
     report.check('drifted beside its lane the robot keeps it, moved aside under it, its start along it as it was',
                  abs(aside[0] - 0.27) < 1e-9 and aside[1:4] == lane[1:4] and abs(aside[4] - 0.6) < 1e-9, 'the lane %s' % (aside,))
