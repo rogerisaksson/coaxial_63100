@@ -10,7 +10,7 @@ import math
 from typing import Any
 
 from machine import blas, libm
-from machine.eyes import gimbal, registry, sightline
+from machine.eyes import foot, gimbal, registry, sightline
 from machine.senses import inekf
 from machine.eyes.epipolar import F
 from machine.eyes.gimbal import DOWN_DEG, EYES
@@ -50,7 +50,7 @@ def head_pose(g):
     return inekf.head(g['inekf'], g['body']) if g.get('eyes') and 'inekf' in g else g['s']['head']
 
 
-def _floor(g):
+def floor(g):
     """The robot's lower sole's height (m) in its things' frame."""
     off = float(g['inekf']['p'][1]) - float(g['est']['pos'][1]) if g.get('eyes') and 'inekf' in g else 0.0
     return min(float(f['sole'][1]) for f in g['s']['feet']) + off
@@ -64,7 +64,7 @@ def laid(g) -> dict[str, Any]:
         st = g['_gaze'] = {'at': REST, 'to': REST, 'from': REST, 't0': float(g['t']), 'T': 0.0, 'jump': True,
                            'on': False, 't': float(g['t']), 'points': [], 'held': 0, 'after': None, 'fix': None,
                            'way': None, 'lead': 0.0, 'ground': None, 'walking': False, 'anchor': None, 'exploring': True,
-                           'explore': None, 'seen': set(), 'visited': set(),
+                           'explore': None, 'seen': set(), 'visited': set(), 'foot': None, 'footed': 0, 'bow': 0.0, 'feet': [],
                            'here': (float(head['pos'][0]), float(head['pos'][2])), 'heading': heading_of(head)}
     return st
 
@@ -105,7 +105,8 @@ def _told_of(g, st, gz):
 
 def _aim(g, st, told=(None, None), head=None):
     """(across, down, vergence) rad of what the robot looks at now, from its head (`head_pose`), else rest."""
-    point = next((p for p in (st['points'][0] if st['points'] else None, st['ground'], st['fix'], st['anchor'],
+    point = next((p for p in (st['points'][0] if st['points'] else None, st['ground'], st['fix'],
+                              st['foot'][0] if st['foot'] is not None and st['footed'] < HELD else None, st['anchor'],
                               (st['explore'] or {}).get('point')) if p is not None), None)
     return REST if point is None else toward(head_pose(g) if head is None else head, point, told[1] if point is told[0] else None)
 
@@ -120,7 +121,7 @@ def anchored(g):
     b = a + wz * T
     # the robot's heading's sine and cosine walked over T: a turn's arc, or a line
     sn, cs = ((libm.cos(a) - libm.cos(b)) / wz, (libm.sin(b) - libm.sin(a)) / wz) if abs(wz) * T > 1e-9 else (libm.sin(a) * T, libm.cos(a) * T)
-    p = (float(head['pos'][0]) + vx * sn + vy * cs, _floor(g),
+    p = (float(head['pos'][0]) + vx * sn + vy * cs, floor(g),
          float(head['pos'][2]) + vx * cs - vy * sn)
     if reached(head, p):
         return p
@@ -132,7 +133,7 @@ def anchored(g):
     R = _frame(head['quat'])
     mid = np.asarray(head['pos'], float) + blas.mm(R, np.asarray(EYES, float) - np.array([0.5 * BASELINE_M, 0.0, 0.0]))
     ray = blas.mm(R, np.array([libm.sin(a_c) * libm.cos(down), -libm.sin(down), libm.cos(a_c) * libm.cos(down)]))
-    dist = (float(mid[1]) - _floor(g)) / max(-float(ray[1]), 0.25)
+    dist = (float(mid[1]) - floor(g)) / max(-float(ray[1]), 0.25)
     q = tuple(map(float, mid + min(FAR_M, max(NEAR_M + ANCHOR_NEAR_PAD_M, dist)) * ray))
     return q if reached(head, q) else None
 
@@ -148,7 +149,7 @@ def _ahead(g, st):
     # the robot's way's time walked to each of its places, each leg at its ends' pace's mean
     t = np.r_[0.0, np.cumsum(np.diff(s) / np.maximum(0.5 * (v[:-1] + v[1:]), 1e-300))]
     to = float(np.interp(float(np.interp(s[k] + u[k] * (s[k + 1] - s[k]), s, t)) + st['lead'], t, s))
-    p = (float(np.interp(to, s, way[:, 0])), _floor(g), float(np.interp(to, s, way[:, 1])))
+    p = (float(np.interp(to, s, way[:, 0])), floor(g), float(np.interp(to, s, way[:, 1])))
     return None if not reached(head, p) or _shows(head, toward(head, st['fix']), p) else p
 
 
@@ -202,8 +203,10 @@ def moved(g):
     if st['exploring'] and st['explore'] is None and not st['points'] and st['fix'] is None:
         st['explore'] = _next(g, st)
         st['exploring'], st['jump'] = st['explore'] is not None, True
-    t, aim = float(g['t']), _aim(g, st, told, head)
+    t = float(g['t'])
     dt, at = max(t - st['t'], 0.0), st['at']
+    st['jump'] |= foot.footing(g, st, head, dt, ANCHOR_REACH_SHARE * PITCH[1])
+    aim = _aim(g, st, told, head)
     if st['jump']:
         st.update(jump=False, t0=t, T=saccade(math.hypot(aim[0] - at[0], aim[1] - at[1])),
                   **{'from': at[:2], 'to': aim[:2]})
@@ -277,7 +280,7 @@ def _corner(g, st, er, head):
         return None
     cv, hx, hz = er.get('curve'), float(head['pos'][0]), float(head['pos'][2])
     pts_w = (cv[int(er.get('k', 0)):, :2] if (cv is not None and len(cv) > 0) else (er.get('way') or ()))
-    fy, fix_gz = _floor(g), toward(head, st['fix'])
+    fy, fix_gz = floor(g), toward(head, st['fix'])
     for wx, wz in pts_w:
         if NEAR_M <= math.hypot(float(wx) - hx, float(wz) - hz) <= FAR_M and _unseen(vm, float(wx), float(wz)):
             up = (float(wx), fy, float(wz))
@@ -346,6 +349,10 @@ def asked(g, gz):
     """A look taken at gaze `gz` (`settled`): advance waypoint scans, alternate errand target fixation with
     way-lead or mid-cruise spatial glances, refresh free-walk floor anchors, or step unseen sector exploration."""
     st = laid(g)
+    mine, turned = foot.footed(st, HELD)
+    st['jump'] |= turned
+    if mine:
+        return
     if st['points']:
         st['held'] += 1
         if st['held'] >= HELD:

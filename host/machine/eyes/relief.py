@@ -41,6 +41,8 @@ SHARE, SEEN = 0.8, 6
 #: run - a sole's ball and toes, 10 cm: of three, a slope of one in two read as a flight of 4 cm treads; the bins a
 #: riser may smear over; the highest rise told, m - past the robot's climb the profile ends.
 RISER_M, FLAT_M, SETTLED, SMEAR, CLIMB_M = 0.04, 0.015, 5, 3, 0.25
+#: An unseen stretch of the lane this long before what stands over the floor, m, and its foot is veiled (`veiled`).
+VEIL_M = 0.1
 #: A heading this far off the lane's, rad, or the robot this far beside it, m, and the lane is laid anew.
 TURNED_RAD, BESIDE_M = math.radians(5.0), 0.1
 
@@ -85,8 +87,15 @@ class Relief:
         """The profile (`treads`) along a lane the robot's loop asked (`asked`: its start x and z, its way's x and z,
         how far along it the robot stands, the floor's height at its start), read from BACK_M behind the lane's start
         to AHEAD_M past the robot."""
+        return self.told(lane)[0]
+
+    def told(self, lane):
+        """(the profile (`treads`), what stands veiled ahead of the robot (`veiled`)) along a lane the robot's loop asked."""
         ax, az, wx, wz, s_now, floor = lane
-        return treads(*self.along((ax, az), (wx, wz), -BACK_M, s_now + AHEAD_M), floor)
+        s, h = self.along((ax, az), (wx, wz), -BACK_M, s_now + AHEAD_M)
+        profile = treads(s, h, floor)
+        level = _under(profile, s_now, floor)
+        return profile, None if level is None else veiled(s.tolist(), h.tolist(), s_now, level)
 
 
 #: What the C is told of the grid (`vs_relief_add`): its least x and z, a cell's edge, the heights taken between, the
@@ -214,11 +223,30 @@ def treads(s, h, floor=None):
     return [(begun[2], levels[0])] + risers + [(end, levels[-1])]
 
 
+def _under(profile, s_now, floor):
+    """The level a profile (`treads`) tells at `s_now` m along it: its last breakpoint's at or before there, `floor`
+    with none."""
+    return next((rise for along, rise in reversed(profile) if along <= s_now), floor)
+
+
+def veiled(s, h, s_now, level):
+    """Where along the lane (m) the nearest thing ahead of the robot stands whose foot its looks did not show: the first
+    bin seen past `s_now` (bins' middles `s`, their tops `h`, lists), where the lane from the robot to it is unseen over
+    VEIL_M and it stands RISER_M over the robot's `level`; None with none - the floor seen to its feet, or level.
+    A riser 0.3 m before the robot is such: its eyes show the floor from 0.5 m on, the second tread first."""
+    first = next((b for b in range(len(s)) if s[b] > s_now and not math.isnan(h[b])), None)
+    if first is None or s[first] - s_now < VEIL_M or h[first] - level < RISER_M:
+        return None
+    return s[first] - 0.5 * CELL_M
+
+
 def asked(g):
     """The lane the robot's next look reads its relief along (`Relief.seen`): the one its map is laid on (`laid`) while
     the robot keeps to it - within TURNED_RAD of its way and BESIDE_M of its line -, the floor's height at its start
-    as it was laid; else one from where it stands along its heading, on the floor its soles feel (`modal.FLOOR`)."""
+    as it was laid; else one from where it stands along its heading, on the floor under its lower sole as its things'
+    frame has it (`gaze.floor`): the law's own floor (`modal.FLOOR`) drifted 5 cm treading in place."""
     from machine import libm
+    from machine.eyes import gaze
     from machine.law import modal
     fr, x, z, hd = g['fr'], float(g['est']['pos'][0]), float(g['est']['pos'][2]), float(g['heading'])
     way = (libm.sin(hd), libm.cos(hd))
@@ -227,18 +255,23 @@ def asked(g):
         along, beside = (x - ax) * wx + (z - az) * wz, (x - ax) * wz - (z - az) * wx
         if wx * way[0] + wz * way[1] >= libm.cos(TURNED_RAD) and abs(beside) <= BESIDE_M:
             return (float(ax), float(az), float(wx), float(wz), float(along), g['floor_seen'])
-    return (x, z, way[0], way[1], 0.0, float(fr[modal.FLOOR]))
+    return (x, z, way[0], way[1], 0.0, gaze.floor(g))
 
 
 def laid(g, told):
-    """A look's profile `told` (its lane, `treads`' breakpoints; None no look's) into the robot's frame's map
+    """A look's profile `told` (its lane, `treads`' breakpoints, what stands veiled; None no look's) into the robot's frame's map
     (`modal.MAP_*`), the first MAP_K of them: the floor the robot's eyes saw, where no scene told one
     (`worker.told_floor`, `g['floor_told']`); `g['floor_seen']` the floor's height at the lane's start while it is laid.
-    No riser seen, the map the eyes laid is forgotten."""
+    and its risers' feet (`g['floor_feet']`: the lane, each riser's place along it and its lower level). No riser seen,
+    the map the eyes laid is forgotten. What stands veiled ahead is kept for the gaze (`g['floor_veil']`,
+    its foot's x, y, z; `foot.ahead`), told floor or not."""
     from machine.law import modal
-    if told is None or g.get('floor_told'):
+    if told is None:
         return
-    fr, (lane, profile) = g['fr'], told
+    fr, (lane, profile, veil) = g['fr'], told
+    g['floor_veil'] = None if veil is None else (lane[0] + veil * lane[2], lane[5], lane[1] + veil * lane[3])
+    if g.get('floor_told'):
+        return
     pts = profile[:modal.MAP_K]
     if g.get('floor_seen') is not None or len(pts):
         fr[modal.MAP_N] = 0.0
@@ -246,3 +279,4 @@ def laid(g, told):
         fr[modal.MAP_ALONG][:len(pts)], fr[modal.MAP_RISE][:len(pts)] = [a for a, _r in pts], [r for _a, r in pts]
         fr[modal.MAP_N] = float(len(pts))
     g['floor_seen'] = float(lane[5]) if len(pts) else None
+    g['floor_feet'] = (tuple(lane[:4]), [(a, min(r, pts[n + 1][1])) for n, (a, r) in enumerate(pts[:-1]) if pts[n + 1][0] == a]) if len(pts) else None

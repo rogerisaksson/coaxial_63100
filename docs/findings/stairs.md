@@ -133,6 +133,20 @@ the first riser, four looks level and four by the gaze's lower row:
   neck bowed 10 degrees shows the lane from 0.17 m on and the first riser at
   0.28 m (built 0.30); 20 degrees from 0.03 m. The gaze turns the eyes alone:
   a stair's foot that near is seen only as the head bows.
+- So the head bows (`machine.eyes.foot`): the gaze looks at the foot of what
+  rises nearest ahead on the lane - a riser of the floor the eyes laid, or
+  what stands there with its foot unseen - and what lies under the eyes'
+  reach the neck takes, 20 degrees at most (`motion.control` adds the bow to
+  the neck's posture). In the loop, set down 0.27 m before the first riser:
+  nothing laid in 6 s before; with the bow the neck at 19 to 20 degrees and
+  all five risers in the map by 3 s, within 3 cm of where they are built,
+  rises 0.144 to 0.155. Bowed, each riser is told 1 to 3 cm far.
+- The lodge's floor gives the stereo next to no points (4 of a lane's 80
+  under 5 cm): a foot stays unseen however long it is looked at. A veiled
+  foot is therefore looked at once it has had its looks; toward the stool the
+  head bows once and is up again within 2 s, on the open floor never.
+- The lane's level is the lower sole's in the things' frame: the law's own
+  floor (`modal.FLOOR`) drifted 5 cm as the robot trod in place.
 - The floor the eyes lay reaches the footholds (`modal.MAP_*`) where no scene
   told one. Not yet a climb: the cocoon holds the robot short of every thing
   over its ankle, a tread too, and the told flight itself falls (above).

@@ -87,7 +87,7 @@ def main():
         if unfloor:
             keep.forget()
         keep.took(*kept['world'].shot(poses, placed, head, gz, held))
-        return sight.told(keep), keep.view(), keep.map.looks, keep.fix, None if lane is None else (lane, keep.relief.seen(lane))
+        return sight.told(keep), keep.view(), keep.map.looks, keep.fix, None if lane is None else (lane,) + keep.relief.told(lane)
     try:
         aside.serve(took)
     finally:

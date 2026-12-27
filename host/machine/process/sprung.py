@@ -149,7 +149,7 @@ def _limbed(names, body, world, joints):
     rng = np.array([_drive_range(drv.get(j, {})) for j in names])
     name_idx = {n: idx for idx, n in enumerate(names)}
     return {'cervical': [name_idx[j] for j in filter(lambda j: j in name_idx, ('neck', 'head'))],
-            'waist_idx': name_idx.get('waist'), 'head_idx': name_idx.get('head'), '_look_yaw': 0.0,
+            'waist_idx': name_idx.get('waist'), 'head_idx': name_idx.get('head'), '_look_yaw': 0.0, 'bow': 0.0,
             'legs': legs, 'leg_joints': np.concatenate(legs), 'leg_kp': world.gains[np.concatenate(legs), 0].copy(),
             'free_kp': world.gains[:, 0].copy(), 'clamp': world.limit.copy(), 'wep_lim': wep_lim, 'joints': joints,
             'hold': np.zeros(len(body.clamp)), 'rng': rng, 'q_lo': rng[:, 0].copy(), 'q_hi': rng[:, 1].copy()}

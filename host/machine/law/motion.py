@@ -227,7 +227,7 @@ def control(g, dt):
     ask['com_acc'] = barrier.barred(ask['com_acc'], s['com'], s['vcom'], float(g['fr'][modal.OMEGA]), held, rest, g['ringed'],
                                     hull_=g['hull'])
     barrier.ahead(g['ringed'], g['ringed_ahead'])
-    ask['posture'][g['head_idx']] += head_yaw
+    ask['posture'][g['cervical']] += (g['bow'], head_yaw)
     ask['posture'] = beside.drawn(g, s, ask['posture'], poise, dt)
     ask['posture'], g['schema'] = g['shielded'](g, observer.cleared(g, s), s, ask, float(y_in[edge.LINK][0]))
     ask['mu'] = g['_mu']
