@@ -151,7 +151,7 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- 23 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
+- 22 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
   Each was read once; the ones found wrong are in the tables above.
 - The twins' walk does not tell the grant of emergency power: with its states the stand-in's loop, re-used
   between two states, ticks at another phase than the board's, whose memory is laid back, and asks 5 ms later at
