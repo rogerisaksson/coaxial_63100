@@ -15,10 +15,9 @@ void rs_cloth_framed(int n, const double *restrict at, const double *restrict wa
 void rs_cloth_drawn_back(int n, const int32_t *restrict corner, const int32_t *restrict limb, const double *restrict pull,
                          const double *restrict height, const double *restrict places, const double *restrict quats,
                          const double *restrict at, double *restrict force);
-void rs_cloth_carried(int n, const int32_t *restrict corner, const int32_t *restrict limb, const double *restrict air,
-                      const double *restrict places, const double *restrict quats, const double *restrict to,
-                      const double *restrict turned, double seconds, const double *restrict at, double *restrict went,
-                      double *restrict speed, double *restrict force);
+void rs_cloth_borne(int n, const int32_t *restrict segment, const double *restrict home, const double *restrict places,
+                    const double *restrict quats, const double *restrict to, const double *restrict turned,
+                    double *restrict way);
 int  rs_cloth_round(int n, const int32_t *restrict starts, const int32_t *restrict corner, const int32_t *restrict limb,
                     const double *restrict places, const double *restrict quats, const double *restrict at);
 int  rs_cloth_torn(int n, const double *restrict length, const double *restrict most);
@@ -162,36 +161,34 @@ void rs_cloth_drawn_back(int n, const int32_t *restrict corner, const int32_t *r
   }
 }
 
-/** The cloth round a limb goes with it. The limb goes from its frame (`places`, `quats`) to its next (`to`, `turned`) in `seconds`:
- * each corner's `speed` is changed by what the limb's own has changed by there since the frame before (`went`, told anew), and the
- * air drags on the corner, `air` N a m/s, as fast as it goes about its limb and not about the world: that much to its `force`. */
-void rs_cloth_carried(int n, const int32_t *restrict corner, const int32_t *restrict limb, const double *restrict air,
-                      const double *restrict places, const double *restrict quats, const double *restrict to,
-                      const double *restrict turned, double seconds, const double *restrict at, double *restrict went,
-                      double *restrict speed, double *restrict force)
+/** Each of `n` corners, its `way` off its `home`, borne with the `segment` it hangs about from that one's frame (`places`, `quats`)
+ * to its next (`to`, `turned`) as if held to it: its `way` there. */
+void rs_cloth_borne(int n, const int32_t *restrict segment, const double *restrict home, const double *restrict places,
+                    const double *restrict quats, const double *restrict to, const double *restrict turned,
+                    double *restrict way)
 {
+  int32_t told = -1;
+  double  r[9] = {0.0};
+  double  s[9] = {0.0};
   for (int i = 0; i < n; i++)
   {
-    const size_t  p = (size_t)limb[i] * 3u;
-    const size_t  q = (size_t)limb[i] * 4u;
-    const size_t  c = (size_t)corner[i] * 3u;
-    const double *a = &at[c];
-    double        r[9];
-    double        s[9];
-    rs_cloth_turn(&quats[q], r);
-    rs_cloth_turn(&turned[q], s);
-    const double off[3] = {a[0] - places[p], a[1] - places[p + 1u], a[2] - places[p + 2u]};
+    const size_t p = (size_t)segment[i] * 3u;
+    const size_t c = (size_t)i * 3u;
+    if (segment[i] != told)
+    {
+      told = segment[i];
+      rs_cloth_turn(&quats[(size_t)told * 4u], r);
+      rs_cloth_turn(&turned[(size_t)told * 4u], s);
+    }
+    const double off[3] = {(home[c] + way[c]) - places[p], (home[c + 1u] + way[c + 1u]) - places[p + 1u],
+                           (home[c + 2u] + way[c + 2u]) - places[p + 2u]};
     const double own[3] = {((r[0] * off[0]) + (r[3] * off[1])) + (r[6] * off[2]),
                            ((r[1] * off[0]) + (r[4] * off[1])) + (r[7] * off[2]),
                            ((r[2] * off[0]) + (r[5] * off[1])) + (r[8] * off[2])};
     for (size_t k = 0u; k < 3u; k++)
     {
-      const double on = (((s[3u * k] * own[0]) + (s[(3u * k) + 1u] * own[1])) + (s[(3u * k) + 2u] * own[2])) + to[p + k];
-      const double goes = (on - a[k]) / seconds;
-      double      *was = &went[((size_t)i * 3u) + k];
-      speed[c + k] += goes - *was;
-      force[c + k] += air[i] * goes;
-      *was = goes;
+      const double on = ((s[3u * k] * own[0]) + (s[(3u * k) + 1u] * own[1])) + (s[(3u * k) + 2u] * own[2]);
+      way[c + k] = (on + to[p + k]) - home[c + k];
     }
   }
 }
@@ -316,7 +313,8 @@ void rs_cloth_strained(int n, const int32_t *restrict cell, const double *restri
 }
 
 /** Cloth pressed together along a way lies in folds across it, as deep as what is over asks for: each corner moved along the way it
- * faces by its place in the folds of `nway` ways (`waves`, m where all the cloth is over), the most pressed way's the most.
+ * faces by its place in the folds of `nway` ways (`waves`, m where all the cloth is over), the most pressed way's by far the most, so
+ * that all of them together take up what is over and no more.
  * `ways` tells a way's own length's square of `strain`, `press` how much of that goes with no fold to see and the most that one
  * is made of: what is pressed past that lies over itself. */
 void rs_cloth_folded(int n, int nway, const double *restrict ways, const double *restrict waves,
@@ -334,11 +332,13 @@ void rs_cloth_folded(int n, int nway, const double *restrict ways, const double 
       const double *q = &ways[(size_t)k * 3u];
       const double  over = (1.0 - press[0]) - (((q[0] * s[0]) + (q[1] * s[1])) + (q[2] * s[2]));
       const double  pressed = (over > 0.0) ? over : 0.0;
-      const double  weight = pressed * pressed;
+      const double  share = pressed / press[1];
+      const double  square = share * share;
+      const double  weight = (square * square) * square;
       sum += (weight * sqrt((pressed < press[1]) ? pressed : press[1])) * w[k];
-      all += weight;
+      all += weight * weight;
     }
-    const double  by = sum / all;
+    const double  by = sum / sqrt(all);
     const double *f = &faced[(size_t)i * 3u];
     double       *a = &at[(size_t)i * 3u];
     a[0] += by * f[0];

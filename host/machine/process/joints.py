@@ -2,6 +2,7 @@
 
     worker.apply(s, {'joints': 'bed_pull', 'when': 'bed_rest_ischial_bilateral', 'strokes': 5})
     worker.apply(s, {'joints': 'standing_yawn', 'keep': 'legs'})    # the robot's law keeps its legs: it stands through it
+    worker.apply(s, {'joints': 't_pose', 'keep': 'legs trunk'})     # it stands, its arms level out to its sides
 
 A program (PROGRAMS, or `<name>.gcode` in the robot's programs' home, `texts.gcode`) is beats of (name,
 seconds, {joint: degrees}): each beat blends every joint it names from where the beat before left it to its
@@ -64,8 +65,15 @@ KEPT = {'legs': tuple(j for j in figure.JOINTS if any(k in j for k in ('hip', 'k
         'hung': tuple(j for j in figure.JOINTS if j.endswith(('_hip', '_knee', '_ankle', '_ankle_roll', '_foot'))),
         'arms': tuple(j for j in figure.JOINTS if any(k in j for k in ('shoulder', 'elbow', 'wrist', 'gripper'))),
         'trunk': ('spine_roll', 'spine', 'waist', 'neck', 'head')}
+#: A T-pose's arms: each shoulder rolled out T_ROLL_DEG, its pitch, elbow and wrist straight - the elbow 24 mm under the
+#: shoulder and the hand 24 mm over it, the forearm's carrying angle between them -, held T_HELD_S, then hung as it stands.
+T_ROLL_DEG, T_HELD_S = 80.0, 30.0
+_HUNG = {j: figure.stand()['left_' + j] for j in ('shoulder_roll', 'shoulder', 'elbow', 'wrist')}
 #: The robot's programs: beats of (name, s, {joint: deg}).
 PROGRAMS = {
+    't_pose': (('out', 2.0, both(shoulder_roll=T_ROLL_DEG, shoulder=0.0, elbow=0.0, wrist=0.0)),
+               ('held', T_HELD_S, {}),
+               ('hung', 2.0, both(**_HUNG))),
     'bed_side_entry': (
         ('pull', 1.0, both(shoulder=28.0, elbow=0.0, hip=-28.0, knee=45.0, ankle=0.0)),
         ('recline', 1.2, {'spine': 0.0, 'waist': 0.0, 'neck': 0.0, **both(shoulder=0.0, elbow=6.0, hip=-10.0, knee=18.0, ankle=0.0)}),

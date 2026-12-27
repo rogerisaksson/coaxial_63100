@@ -12,6 +12,7 @@ from bed_entry_kit import (test_a_moves_speed_is_carried_its_push_gripped_its_pe
 from bed_exit_kit import (test_a_joint_yields_its_hips_hold_the_trunk_it_falls_back,
                           test_the_robot_rises_out_of_bed_over_its_hands_and_heels)
 from paced_kit import test_a_programs_first_beat_is_paced_by_what_carries_a_joint
+from t_pose_kit import test_the_robot_stands_in_a_t_pose
 from onward_kit import (test_a_table_that_could_leave_the_robot_nowhere_is_refused,
                         test_sat_short_of_the_beds_edge_its_feet_draw_the_robot_on,
                         test_the_robot_goes_on_with_the_phase_that_takes_it_as_it_is, test_what_it_lies_as_reads_each_side)
@@ -144,7 +145,7 @@ def test_bumpless_live_hotswaps_across_modes(report):
 ROSTER = (test_warm_move_bank_and_reset_keep_slots,
           test_latent_multi_row_collision_atomic_in_c_and_python,
           test_bumpless_live_hotswaps_across_modes,
-          test_a_programs_first_beat_is_paced_by_what_carries_a_joint,
+          test_a_programs_first_beat_is_paced_by_what_carries_a_joint, test_the_robot_stands_in_a_t_pose,
           test_the_robot_goes_on_with_the_phase_that_takes_it_as_it_is,
           test_a_table_that_could_leave_the_robot_nowhere_is_refused, test_what_it_lies_as_reads_each_side,
           test_sat_short_of_the_beds_edge_its_feet_draw_the_robot_on,

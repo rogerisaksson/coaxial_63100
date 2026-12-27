@@ -30,8 +30,6 @@ TURNED_DEG_S = 90.0
 LEVEL_DEG = 84.0
 #: The most steps of the world a frame is given: a page that draws slower than this many skips the cloth's time.
 MOST = 24
-#: How far ahead along its way a limb is laid, steps: a contact gives by about what a limb moves in one.
-LEAD = 1.0
 #: The most a push may be, m/s: the pelvis of a robot set down elsewhere has not been thrown there.
 PUSH_M_S = 1.5
 #: What of the mechanism is drawn under the clothes, m: how far in from a sleeve's end an arm and from a trouser leg's a shin - a
@@ -67,9 +65,9 @@ def _hung(garment, cut, placed):
     for k in range(count):
         share = _soft((k + 1.0) / count)
         now = garment.frames(_spread(placed, cut.spread * (1.0 - share)))
-        garment.stepped(was, now, cloth_world.STEP_S, (1.0,))
+        garment.stepped(was, now, cloth_world.STEP_S, 1)
         was = now
-    garment.stepped(was, was, HUNG_S[1], (1.0,) * cloth_world.steps(HUNG_S[1]))
+    garment.stepped(was, was, HUNG_S[1], cloth_world.steps(HUNG_S[1]))
     return garment.corners()
 
 
@@ -232,7 +230,7 @@ class Worn:
         return [garment.frames(placed, spot) for garment in self.garments], spot
 
     def each(self, moves):
-        """Each garment's world stepped as its move of `moves` (from, to, seconds, shares) says, side by side."""
+        """Each garment's world stepped as its move of `moves` (from, to, seconds, steps) says, side by side."""
         with ThreadPoolExecutor(len(self.garments)) as pool:
             for job in [pool.submit(garment.stepped, *move) for garment, move in zip(self.garments, moves)]:
                 job.result()
@@ -246,9 +244,11 @@ class Worn:
         count = cloth_world.steps(max(MOVED_S, furthest / TURNED_DEG_S))
         for k in range(count):
             now, _spot = self.about(self.body.frames_at(_part_way(angles, _soft((k + 1.0) / count)), root))
-            self.each([(end, to, cloth_world.STEP_S, (1.0,)) for end, to in zip(ends, now)])
+            self.each([(end, to, cloth_world.STEP_S, 1) for end, to in zip(ends, now)])
             ends = now
-        self.each([(end, end, STILL_S, (1.0,) * cloth_world.steps(STILL_S)) for end in ends])
+        self.each([(end, end, STILL_S, cloth_world.steps(STILL_S)) for end in ends])
+        for garment in self.garments:
+            garment.settled()
 
     def moved(self, angles, root, frames, t, travel):
         """The garments stepped to the robot's `frames` at the world's time `t`, drawn `travel` (x, z) off where it stands."""
@@ -268,11 +268,8 @@ class Worn:
                 for garment in self.garments:
                     garment.pushed(push)
             count = min(MOST, int((t - self.clock) / cloth_world.STEP_S + 1e-6))
-            first = t - count * cloth_world.STEP_S if count == MOST else self.clock
-            shares = [(first + (k + 1.0 + LEAD) * cloth_world.STEP_S - was) / gone for k in range(count)]
-            if count:
-                self.each([(start, end, gone, shares) for start, end in zip(self.was, now)])
-            self.speed, self.clock = speed, first + count * cloth_world.STEP_S
+            self.each([(start, end, gone, count) for start, end in zip(self.was, now)])
+            self.speed, self.clock = speed, t if count == MOST else self.clock + count * cloth_world.STEP_S
         self.t, self.was, self.place, self.still = t, now, place, None
 
     def hung(self, angles, root):

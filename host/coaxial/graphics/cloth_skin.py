@@ -19,13 +19,14 @@ import math
 from coaxial.graphics.cloth_cut import numpy
 from tools.cores import raster_cloth
 
-#: A cell of a panel is drawn in so many parts each way.
-EACH = 4
+#: A cell of a panel is drawn in so many parts each way: at four a fold lay in steps.
+EACH = 6
 #: From fold to fold, m: a tee's jersey, denim; how much of a way's length's square is pressed together with no fold to see, and the
 #: most a fold is made of: what is pressed past that lies over itself, and the sheet's own corners tell it.
-FOLD_M, PRESS = {'tee': 0.058, 'jeans': 0.066}, {'tee': (0.030, 0.100), 'jeans': (0.040, 0.140)}
-#: The ways cloth is told to be pressed along, deg from across a panel; a fold's second wave, a share of its first, and its phase.
-WAYS_DEG, SHARPER, LATER = (0.0, 45.0, 90.0, 135.0), 0.15, 0.6
+FOLD_M, PRESS = {'tee': 0.066, 'jeans': 0.076}, {'tee': (0.030, 0.100), 'jeans': (0.040, 0.140)}
+#: The ways cloth is told to be pressed along, deg from across a panel: a fold runs across the one it is pressed most, and with half as
+#: many two as good drew a chequer. A fold's second wave, a share of its first, and its phase.
+WAYS_DEG, SHARPER, LATER = tuple(22.5 * k for k in range(8)), 0.15, 0.6
 #: How the folds' lines wander, waves of (how far, rad; its length each way, m; its phase), and how a fold's depth does along it.
 WANDER, DEPTH = ((1.7, 0.31, 0.23, 0.4), (1.1, -0.17, 0.26, 2.1), (0.6, 0.11, -0.13, 4.0)), (0.27, -0.21, 1.3)
 #: A fold's least depth along its line, a share of its most; and how far in from a seam or a hem, which holds the cloth flat, it is

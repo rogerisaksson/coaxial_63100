@@ -16,11 +16,14 @@ One core of a 2017 desktop (Ryzen 1950X), times real time:
 | Elastic triangles (`elastic2d`), 40 mm | 0.5 | 0.5 |
 | Edges held, a triangle's own contact, 40 mm | 1.9 | |
 | Threads held, a sphere a corner, 50 mm | 4.3 | 4.7 |
-| The same and a slant a cell, as built | 3.5 | 3.7 |
+| The same and a slant a cell held too | 3.5 | 3.7 |
+| The same, the slants springs, 120 steps a second for 125, as built | 5.2 | 4.7 |
 
 The two are stepped side by side, so the slower one's pace is the clothes'. All
-of a frame of them but MuJoCo's steps, 1.2 ms, is one C core's
-(`tools/cores/raster_cloth.c`).
+of a frame of them but MuJoCo's steps is one C core's
+(`tools/cores/raster_cloth.c`). At 125 steps a second a page of 60 frames took
+three steps in most frames; at 120 it takes two. At 60 a second the threads
+stood 40 % long.
 
 ## Cloth that has a cut
 
@@ -40,11 +43,13 @@ length) left the cloth as smooth and 10 to 15 % long; bending a hundred times as
 soft changed nothing; and thin corners alone let the cloth hang, not fold.
 
 - As stiff as a thread (2400 N/m) a slant locks cells of 50 mm: they cannot turn
-  round a knee, and a leg sat down came out through its trousers. At 4 to 9 N/m
-  they hang as cut and give where a limb bends.
+  round a knee, and a leg sat down came out through its trousers. As a spring of
+  1.5 to 3 N/m they hang as cut and give where a limb bends. A tee's at 2 N/m
+  drew its sleeves a third longer as an arm was raised.
 - A corner is a sphere, and the cloth lies its radius off the shells all round.
   At 14 mm a tee's chest had 20 mm of its 110 of ease left, a calf none: the
-  clothes were tight about the drives. The spheres are 2 to 6 mm now.
+  clothes were tight about the drives. The spheres are 2 to 4 mm now, and a tee
+  lies 6 mm over what the jeans cover.
 - A contact with a time constant of a step holds by 67 N/m, and the threads by
   2400 drew the corners in through a knee. At 0.15 of a step it holds by 3000.
 
@@ -61,8 +66,30 @@ soft changed nothing; and thin corners alone let the cloth hang, not fold.
   let in at the waist: the small of the back falls in 30 mm, and the front falls
   in under the chest by as much and no more hangs from it as a curtain.
 - The jeans are a jeans' block: the front's crotch out by a twentieth of the
-  hips, the back's by twice that, the inside's seam in at the thigh. A leg is
-  565 mm round at the calf, for two drives side by side, and 405 at the hem.
+  hips, the back's by twice that, the inside's seam in at the thigh.
+- A leg 565 mm round at the calf and 548 at the knee hung as a bell. The calf's
+  two drives are 505 round: a leg is 510 at the thigh, 495, 519 and 360 at the
+  hem, and hangs straight.
+- One width from the arms to the hem, that of the shoulders' drives, is a sack.
+  A tee is taped at the hips, the belt, the waist and under the arms. Too narrow
+  at the hips, where the seat stands out furthest, it was caught on it.
+- What a tee is narrower at its waist its seams take: let in ahead, under the
+  chest's drives, it drew them; its back takes most, and falls in 12 mm at the
+  small of it.
+- An arm raised draws the armpit up over the shoulders' drives and the waist up
+  to the ribs. Told by the longest hundredth of the threads, the arm at 160 deg:
+
+| A tee's ease under the arms, its sleeve's cap | Threads long |
+| --- | --- |
+| 80 mm, 130 high | 26 to 28 %, a sleeve off its arm in some starts |
+| 170 mm, 130 high | 25 to 29 |
+| 170 mm, 105 high, as built | 6 to 7 |
+
+- Cut alike front and back, the hem rode up ahead: the front is 38 mm longer
+  than its tape, the back 8 shorter.
+- A sleeve was laid a fifth wider than it is cut as it was sewn in, and its
+  threads threw it together through the arm: off it in 2 to 4 starts of 8. Laid
+  as wide as it is cut it stayed on in 50 of 50.
 
 ## What makes cloth hold
 
@@ -89,7 +116,9 @@ soft changed nothing; and thin corners alone let the cloth hang, not fold.
 - A cell of 50 mm shows no fold narrower than 100. What it is pressed together
   is told by its strain, and drawn as folds across the press that give a third
   of the lost length back. Where they run is the cloth's own, so they come and
-  go with the press and do not wander.
+  go with the press and do not wander. Told along four ways, two as pressed as
+  each other drew a chequer; along eight, the most pressed by far the most, one
+  fold runs.
 - Cloth is drawn 3 mm out of its skin. Each panel along its own way, a seam
   where two meet sharply stood up to 6 mm open and the mechanism showed through
   it. All that meet at a seam go out one way now, and none stands open.
@@ -119,28 +148,35 @@ knee's holds the thigh's rows too, a shoulder's bears the tee. The rest of an
 arm gives way to the tee's body, which an arm raised pressed against the chest
 from the other side: its threads there stood 16 % long, and stand 9.
 
-## Cloth goes with its limb
+## Cloth is stepped in its limb's frame
 
-The world is told where a shell stands and never how fast it goes. A contact
-brakes the corner that meets it against a wall it takes for still, so the cloth
-a limb pushes hangs 16 mm behind it a m/s. The air's drag was told against the
-pelvis, and a shin swung at 3 m/s was dragged back by three times its trouser's
-weight. A walk, a brake and a stop, from four starts:
+MuJoCo takes a body it is told the place of for still. So a contact brakes the
+corner that meets it against a wall that does not go: the cloth a limb pushes
+sinks into it by 16 mm a m/s, less what the limb is laid ahead. As the leg first
+swung back at 1.5 m/s the calf stood 36 to 42 mm in its trouser leg and came out
+through it, from five starts of five, and the suite left the worst hundredth out
+and did not see it.
 
-| Round a limb, the cloth | Longest thread | Rows round their limb |
+What was tried first, each expected to hold it and none did: the drag told
+against the limb, the cloth handed what the limb gains of speed, the shells laid
+further ahead, more passes for the contact, stiffer contacts, wider spheres. The
+row's own speed cannot be told either: the step tells it anew.
+
+Now each corner is borne a step with the segment it hangs about, and what is
+stepped is how it goes about that. What the limb gains of speed the cloth is
+left behind by, whole: its own inertia, and no share of it made up. The moves of
+the suite from three to five starts shaken by a millimetre:
+
+| | Before | Borne |
 | --- | --- | --- |
-| dragged against the pelvis | 9 to 14 % | 0.85 of them at the least |
-| dragged against its limb | 6 to 10 % | 0.88 |
-| the same, and handed what the limb gains of speed | 5 to 6 % | 0.96 |
+| Deepest the jeans' limbs stand in them | 36 to 42 mm | 0 to 3 mm |
+| Frames of 550 with a row off its limb | 540 | 0 |
+| Longest thread of the jeans | 14 to 26 % | 6 to 7 % |
+| A leg kicked 60 degrees in 0.25 s, its trouser behind | 48 mm | 24 mm |
 
-- A leg kicked 60 degrees in a quarter of a second hung its trouser 142 to 158
-  mm behind the shin and came out of it. Now it hangs 44 to 52 mm behind.
-- Shells laid two steps further ahead were expected to take the 16 mm away, and
-  drew the threads 28 % long instead: they start and stop as hard as before.
-- Sat down it changes nothing, and a lie is as near its limit as it was.
-- A recording at 100 Hz read at its nearest row, 60 times a second, gives a limb
-  10 ms of its way in one frame and 20 in the next. The jeans were hung anew in
-  five runs of five. Read between its rows they were in none of twelve.
+A recording at 100 Hz read at its nearest row, 60 times a second, gives a limb
+10 ms of its way in one frame and 20 in the next. The jeans were hung anew in
+five runs of five. Read between its rows they were in none of twelve.
 
 ## Where a shell ends
 
@@ -162,6 +198,6 @@ down as the foot pushes off, and its corner went out through the shell's end and
 in, 28 % long. The shin's shell runs 140 mm past the sole, and the walk's
 longest thread is 9 % long.
 
-A hanging cloth is chaotic, so one run is one sample: from three starts the
-tee's threads stood within 6.7 to 7.9 % in 95 frames of 100, the worst frame of
-a run 13. The suite holds the first.
+A hanging cloth is chaotic, so one run is one sample: from five starts the
+tee's threads stood within 4.2 to 4.8 % in 95 frames of 100, the worst frame of
+a run 8. The suite holds the first.

@@ -139,6 +139,7 @@
  "test_views_bared.py": 23.5,
  "test_views_built.py": 6327.5,
  "test_views_cloth.py": 35.7,
+ "test_views_cloth_core.py": 2.4,
  "test_views_clothes.py": 2856.2,
  "test_views_demo.py": 272.4,
  "test_views_drawing.py": 37.5,

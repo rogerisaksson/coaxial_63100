@@ -16,23 +16,25 @@ from coaxial.graphics.lit import PALE, WORN as WORN_CLOTH, paint
 from machine import sown
 from tools.cores import raster_cloth
 
-#: How far out along its facing a skin is drawn, and what lies on it - a stitch, a pocket's edge -, a leg's cuff and what lies on
-#: that, m; how far apart a line's points are at the most.
-FULLER_M, SEWN_M, CUFF_M, ON_CUFF_M, STEP_M = 0.003, 0.0050, 0.0075, 0.0095, 0.012
+#: How far out along its facing a skin is drawn, and what lies on it - a stitch, a pocket's edge, a leg's cuff -, what lies on a
+#: cuff, m; how far apart a line's points are at the most.
+FULLER_M, SEWN_M, ON_CUFF_M, STEP_M = 0.003, 0.0050, 0.0065, 0.012
+CUFF_M = SEWN_M
 #: The inks, as the pictures' cloth over what the page's light leaves of one: a tee's jersey, denim, denim's wrong side, a jeans'
 #: thread; and how much one corner's tone is another's, a share.
 JERSEY, DENIM, WRONG, THREAD = (250, 36, 48), (56, 86, 126), (150, 164, 180), (168, 122, 84)
 UNEVEN = {'tee': 0.012, 'jeans': 0.050}
-#: Tones of a cloth's ink, under 0 darker, over it so far toward pale (`lit.WORN`): a seam's line, a stitch in jersey, the rib about a neck;
-#: one within a front or a back; where denim is worn along a seam; and the four corners of a dash and a gap of the stitches a leg's
-#: hem is chained with.
-SEAM, STITCH, RIB, WITHIN, WORN, CHAINED = -0.38, -0.20, -0.10, -0.12, 0.22, (-0.30, -0.30, 0.55, 0.55)
+#: Tones of a cloth's ink, under 0 darker, over it so far toward pale (`lit.WORN`): a seam's line in denim; a stitch in jersey and its
+#: seams'; the rib about a neck; a seam within a front or a back; where denim is worn along a seam; and of a leg's hem, which lies in
+#: ropes where its stitches draw it: three parts dark to one worn pale.
+SEAM, STITCH, RIB, WITHIN, WORN, ROPED = -0.38, -0.20, -0.10, -0.04, 0.22, (-0.34, -0.34, -0.34, 0.30)
 #: A line is so wide, m: a seam's, a stitch, where denim is worn; how far in from its seam a tee's lies.
-SEAM_M, STITCH_M, WORN_M, BESIDE_M = 0.0020, 0.0018, 0.0025, 0.0035
+SEAM_M, STITCH_M, WORN_M, BESIDE_M = 0.0020, 0.0018, 0.0025, 0.0034
 #: A tee's hem is sewn with two needles so far in, m; its rib is so wide.
 NEEDLES_M, RIB_M = (0.020, 0.026), 0.018
-#: A jeans' felled seam has two lines of stitches, so far in, m; a cuff turned up is so high, its own hem's stitches so high.
-FELLED_M, TURNED_M, CHAIN_M = (0.003, 0.009), 0.042, 0.007
+#: A jeans' felled seam has two lines of stitches, so far in, m; a cuff turned up is so high, its own hem on it so high, and a rope of
+#: that so wide.
+FELLED_M, TURNED_M, TURNED_HEM_M, ROPE_M = (0.003, 0.009), 0.042, 0.012, 0.0036
 #: A back pocket on its panel, m: from its inside to its outside, from its top to its sides' feet, how much lower its point is;
 #: the fly's stitches: how far out from the front's seam, how low they turn in and how low they end.
 POCKET, POINT_M, FLY_M = ((-0.018, 0.137), (0.050, -0.105)), 0.026, (0.036, -0.055, -0.088)
@@ -65,12 +67,12 @@ def _quads(rows, columns):
     return np.stack([a, a + 1, a + columns + 1, a, a + columns + 1, a + columns], 1).reshape(-1, 3)
 
 
-def _stepped(line):
-    """The `line` (n, 2) with points no further apart than STEP_M."""
+def _stepped(line, step=STEP_M):
+    """The `line` (n, 2) with points no further apart than `step`, m."""
     np = numpy()
     out = [np.asarray(line[:1], float)]
     for a, b in zip(line, line[1:]):
-        count = max(1, int(math.ceil(np.linalg.norm(b - a) / STEP_M)))
+        count = max(1, int(math.ceil(np.linalg.norm(b - a) / step)))
         out.append(a + (b - a) * (np.arange(1, count + 1) / count)[:, None])
     return np.concatenate(out)
 
@@ -130,10 +132,11 @@ class Drawn:
                             triangles + self._count, np.array(panel.parts)[rows], np.full(len(up), -1.0) if panel.piece == 'sleeve' else up))
         self._count += len(up)
 
-    def _sewn_line(self, k, line, wide, ink, fuller=SEWN_M):
-        """A line sewn on the panel `k`: along `line` (n, 2), m on its flat cloth, `wide` m, of the paint `ink`."""
+    def _sewn_line(self, k, line, wide, ink, fuller=SEWN_M, step=STEP_M):
+        """A line sewn on the panel `k`: along `line` (n, 2), m on its flat cloth, `wide` m, of the paint `ink`, its inks' each `step` m
+        long where it has more than one."""
         np = numpy()
-        line = _stepped(line)
+        line = _stepped(line, step)
         way = np.gradient(line, axis=0)
         aside = 0.5 * wide * np.stack([-way[:, 1], way[:, 0]], 1) / np.maximum(np.linalg.norm(way, axis=1), 1e-9)[:, None]
         places = np.stack([line - aside, line + aside], 1).reshape(-1, 2)
@@ -166,20 +169,20 @@ class Drawn:
     def _tee(self, k, panel):
         """What is sewn on a tee's panel `k`: its hem's two lines, its seams, a rib about the neck."""
         np = numpy()
-        stitch, seam, sleeve = _shaded(JERSEY, STITCH), _shaded(JERSEY, SEAM), panel.piece == 'sleeve'
+        stitch, sleeve = _shaded(JERSEY, STITCH), panel.piece == 'sleeve'
         for inset in NEEDLES_M:
             self._sewn_line(k, self._rim(k, 'top' if sleeve else 'foot', inset), STITCH_M, stitch)
         neck = not sleeve and np.isin(panel.numbers[-1], self._cut.pins).all()
         for side, line in (('first', 0), ('last', -1)):
             # A front's seams to its own other panels are to be felt, not seen.
             within = sum(panel.numbers[0, line] in other.numbers for other in self._cut.panels if other.piece == panel.piece) > 1
-            self._sewn_line(k, self._rim(k, side, BESIDE_M), SEAM_M, _shaded(JERSEY, WITHIN) if within and not sleeve else seam)
+            self._sewn_line(k, self._rim(k, side, BESIDE_M), SEAM_M, _shaded(JERSEY, WITHIN) if within and not sleeve else stitch)
         for side in ['foot'] * sleeve + ['top'] * (not sleeve and not neck):
-            self._sewn_line(k, self._rim(k, side, BESIDE_M), SEAM_M, seam)
+            self._sewn_line(k, self._rim(k, side, BESIDE_M), SEAM_M, stitch)
         if neck:
             rib = [self._rim(k, 'top', inset) for inset in (0.0, 0.5 * RIB_M, RIB_M)]
             self._sewn_patch(k, np.stack(rib), _shaded(JERSEY, RIB))
-            self._sewn_line(k, rib[-1], SEAM_M, seam)
+            self._sewn_line(k, rib[-1], SEAM_M, stitch)
 
     def _jeans(self, k, panel):
         """What is sewn on a jeans' panel `k`: the seams, a pocket behind, the fly ahead, its cuff turned up. The inside's seam is felled
@@ -198,7 +201,7 @@ class Drawn:
             self._pocket(k, thread, seam, worn)
         elif left:
             self._fly(k, thread)
-        self._cuff(k, seam)
+        self._cuff(k, seam, thread)
 
     def _pocket(self, k, thread, seam, worn):
         """A pocket on a back panel: its edge dark on the cloth and worn, two lines of stitches within."""
@@ -221,13 +224,16 @@ class Drawn:
             far = wide * np.concatenate([np.ones(len(down)), np.cos(turn)])
             self._sewn_line(k, np.stack([np.interp(heights, edge[:, 1], edge[:, 0]) + far, heights], 1), STITCH_M, thread)
 
-    def _cuff(self, k, seam):
-        """A leg's cuff, its lowest cloth turned up: denim's wrong side, its own hem on top, the outside's seam open on it."""
+    def _cuff(self, k, seam, thread):
+        """A leg's cuff, its lowest cloth turned up: denim's wrong side, its own hem on top and the thread it is sewn with, the outside's
+        seam open on it."""
         np = numpy()
         rows = np.stack([self._row(k, up) for up in np.linspace(0.0, TURNED_M, 5)])
         tones = -2.0 * UNEVEN['jeans'] * np.random.default_rng(k).random(rows.shape[0] * rows.shape[1])
         self._sewn_patch(k, rows, _shaded(WRONG, 0.0), CUFF_M, tones)
-        self._sewn_line(k, self._row(k, TURNED_M - 0.5 * CHAIN_M), CHAIN_M, _shaded(DENIM, *CHAINED), ON_CUFF_M)
+        ropes = np.repeat(_shaded(DENIM, *ROPED), 2)                      # a line has two corners a point
+        self._sewn_line(k, self._row(k, TURNED_M - 0.5 * TURNED_HEM_M), TURNED_HEM_M, ropes, ON_CUFF_M, ROPE_M)
+        self._sewn_line(k, self._row(k, TURNED_M - TURNED_HEM_M), STITCH_M, thread, ON_CUFF_M)
         self._sewn_line(k, self._rim(k, 'last', FELLED_M[1], (0.0, TURNED_M / PITCH_M)), SEAM_M, seam, ON_CUFF_M)
 
     def laid(self, corners):

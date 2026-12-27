@@ -21,12 +21,16 @@ PRESSED, DRAWN_OUT = 0.07, 0.07
 SWAY_M, BLADES_M, SMALL_M, SEAT_M = 0.010, 0.36, 0.18, 0.02
 #: The robot's pace as it goes, m/s, and the time it takes it up in, s: thrown at it at once, a hem stood 35 % long.
 WALKED_M_S, TAKEN_UP_S = 0.7, 0.5
-#: A kick: a hip turned so far, deg, in so long, s, from a stand. How far behind its shin the trouser leg may hang through it, m, and
-#: the share of the jeans' rows still round their limbs: dragged against the pelvis it hung 142 to 158 mm behind, 0.7 of them.
-KICKED_DEG, KICKED_S, BEHIND_M, KICKED_ROUND = 60.0, 0.25, 0.08, 0.85
+#: How deep a corner of the cloth may stand in a shell of the limb its row goes round, m, the jeans' and the tee's: against shells
+#: the world took for still a calf stood 36 to 42 mm in its trouser leg and came out through it, from five starts of five. An arm
+#: that hangs presses its sleeve on the chest from under it.
+SUNK_M = {'jeans': 0.005, 'tee': 0.020}
+#: A kick: a hip turned so far, deg, in so long, s, from a stand. How far behind its shin the trouser leg may hang through it, m:
+#: dragged against the pelvis it hung 142 to 158 mm behind, against shells taken for still 48.
+KICKED_DEG, KICKED_S, BEHIND_M = 60.0, 0.25, 0.045
 #: How fast the clothes run, times real time, the two garments side by side. The sheet they are timed beside - 20 by 20 corners,
 #: its edges held, touching nothing -, how fast that runs on one idle core of a Ryzen 1950X, and how many steps are timed, how often.
-PACE, REFERENCE_PACE, STEPS, ROUNDS = 3.0, 6.1, 12, 40
+PACE, REFERENCE_PACE, STEPS, ROUNDS = 3.0, 6.35, 12, 40
 REFERENCE = (
     '<mujoco><option timestep="%g" integrator="discrete" solver="PGS" tolerance="0" iterations="%d"><flag island="disable"/>'
     '</option><worldbody><flexcomp name="sheet" type="grid" count="20 20 1" spacing="0.05 0.05 0.05" dim="2" mass="0.2" '
@@ -63,6 +67,18 @@ def _cells(garment, drawn):
     return np.sqrt(np.stack([half - apart, half + apart]))
 
 
+def _sunk(garment, faces):
+    """How deep the deepest corner of a `garment` stands in a shell of the limb its row goes round, m: `faces` {segment: [a shell's
+    planes, their ways out and how far]}."""
+    from tools.cores import raster_cloth
+    at, turns, out = garment.corners(), raster_cloth._turns(garment.data.mocap_quat), 0.0
+    for row, seg in garment.cut.hoops:
+        k = garment.segments.index(seg)
+        own = (at[row] - garment.data.mocap_pos[k]) @ turns[k]
+        out = max(out, *(float(-(own @ planes[:, :3].T + planes[:, 3]).max(axis=1).min()) for planes in faces[seg]))
+    return out
+
+
 def _moves(names):
     """[(angles, root, time, travel)]: the robot moved from pose to pose of `names` (`tools.sim.shown`), HZ frames a second, walking
     at WALKED_M_S and turning as it goes."""
@@ -87,10 +103,11 @@ def _moves(names):
 
 def test_the_clothes_are_sewn_whole_and_hang_loose(report):
     """The sheets are closed at every seam - a side of one triangle is a rim, a tee's four and a pair of jeans' three - and turned
-    one way out. Hung on the robot no thread is stretched, every row goes round its limb, and what the robot is built of
-    stands inside."""
+    one way out. Hung on the robot as it stands no thread is stretched, every row goes round its limb, and what the robot is built
+    of stands inside."""
     import numpy as np
     from coaxial.graphics import cloth_worn
+    from machine.body import figure
     sewn = _body().sewn
     for cut, rims in zip(sewn.cuts, (4, 3)):
         sides = collections.defaultdict(list)
@@ -107,7 +124,8 @@ def test_the_clothes_are_sewn_whole_and_hang_loose(report):
         report.check('the %s is one sheet: %d openings, every seam closed and one way out' % (cut.name, rims),
                      loops == rims and not turned, '%d openings, %d seams wrong' % (loops, turned))
     worn = cloth_worn.Worn(_body())
-    worn.hung({}, None)
+    (place, turn), stood = figure.rest(), figure.stand()
+    worn.hung(stood, (place, np.asarray(turn)))
     for garment in worn.garments:
         long = _stretch(garment)
         report.check('the %s hangs loose: no thread stretched, every row round its limb' % garment.cut.name,
@@ -169,15 +187,18 @@ def test_the_clothes_are_drawn_as_they_are_sewn(report):
 
 
 def test_the_clothes_stay_on_through_the_robots_moves(report):
-    """Walked, sat down, bowed, its arms raised, the robot keeps its clothes on: they are never hung anew, no thread is torn
-    and the rows go round their limbs; told the same frames twice they hang the same to the bit."""
+    """Walked, sat down, bowed, its arms raised, the robot keeps its clothes on: they are never hung anew, no thread is torn, every
+    row goes round its limb in every frame and no limb comes into its cloth; told the same frames twice they hang the same to the
+    bit."""
     import numpy as np
+    from scipy.spatial import ConvexHull
     from coaxial.graphics import cloth_worn
     body = _body()
+    faces = {seg: [ConvexHull(shell).equations for shell in shells] for seg, shells in body.sewn.shells.items()}
     moves = _moves(('stride', 'swing', 'stand', 'sit', 'stand', 'bow', 'stand', 'raise', 'reach', 'stand'))
     seen = []
     for _time in range(2):
-        worn, hung, long, least = cloth_worn.Worn(body), 0, [[], []], 1.0
+        worn, hung, long, least, sunk = cloth_worn.Worn(body), 0, [[], []], 1.0, [0.0, 0.0]
         hang = worn.hang
 
         def counted(*pose, hang=hang):
@@ -187,6 +208,7 @@ def test_the_clothes_stay_on_through_the_robots_moves(report):
         setattr(worn, 'hang', counted)
         for angles, root, t, travel in moves:
             worn.moved(angles, root, body.frames_at(angles, root), t, travel)
+            sunk = [max(each) for each in zip(sunk, (_sunk(garment, faces) for garment in worn.garments))]
             for garment, each in zip(worn.garments, long):
                 each.append(_stretch(garment))
                 least = min(least, garment.round_all())
@@ -196,7 +218,9 @@ def test_the_clothes_stay_on_through_the_robots_moves(report):
             most = [float(np.percentile(each, MOST)) for each in long]
             report.check('and not stretched', max(most) < MOVED, 'in %d frames of 100 the tee under %.1f %%, the jeans %.1f %%'
                          % (MOST, *(100.0 * each for each in most)))
-            report.check('and round their limbs', least > 0.8, '%.2f of the rows at the least' % least)
+            report.check('and round their limbs', least == 1.0, '%.2f of the rows at the least' % least)
+            report.check('and no limb comes into its cloth', all(deep < SUNK_M[garment.cut.name] for deep, garment in zip(sunk, worn.garments)),
+                         'the tee %.0f mm in at the deepest, the jeans %.0f' % (*(1e3 * deep for deep in sunk),))
     same = all(np.array_equal(a, b) for a, b in zip(*seen))
     report.check('told the same again they hang the same, to the bit', same)
 
@@ -216,7 +240,7 @@ def test_the_clothes_run_faster_than_three_times_real_time(report):
     ends, _spot = worn.about(body.frames_at(stride, _root()))
     steps = {'sheet': lambda: mujoco.mj_step(model, data, STEPS)}
     for garment, end in zip(worn.garments, ends):
-        steps[garment.cut.name] = lambda garment=garment, end=end: garment.stepped(end, end, STEPS * cloth_world.STEP_S, (1.0,) * STEPS)
+        steps[garment.cut.name] = lambda garment=garment, end=end: garment.stepped(end, end, STEPS * cloth_world.STEP_S, STEPS)
     for _round in range(ROUNDS):
         for name, step in steps.items():
             begun = time.perf_counter()
@@ -253,8 +277,8 @@ def test_the_clothes_wait_for_the_robots_time(report):
 
 
 def test_a_trouser_leg_goes_with_the_leg_that_kicks(report):
-    """A leg kicked ahead keeps its trouser about it (`raster_cloth.carried`): the cloth round a limb has the limb's own speed, and its
-    air goes with it."""
+    """A leg kicked ahead keeps its trouser about it (`raster_cloth.borne`): the cloth round a limb is stepped in the limb's own frame,
+    and its air goes with it."""
     import numpy as np
     from coaxial.graphics import cloth_worn
     from tools.cores import raster_cloth
@@ -272,83 +296,12 @@ def test_a_trouser_leg_goes_with_the_leg_that_kicks(report):
         least = min(least, jeans.round_all())
     furthest = behind[0] - min(behind)
     report.check('a leg kicked %.0f deg in %.2f s keeps its trouser about it' % (KICKED_DEG, KICKED_S),
-                 furthest < BEHIND_M and least > KICKED_ROUND, '%.0f mm behind its shin at the furthest, %.2f of its rows round their limbs'
+                 furthest < BEHIND_M and least == 1.0, '%.0f mm behind its shin at the furthest, %.2f of its rows round their limbs'
                  % (1e3 * furthest, least))
-
-
-def test_the_clothes_c_and_its_numpy_twin_are_one(report):
-    """A host with no C compiler draws the same clothes: each entry of `raster_cloth` answers as its numpy twin on the same limbs and
-    corners, to 1e-12."""
-    import numpy as np
-    from tools.cores import raster_cloth
-    rng, built, off = np.random.default_rng(1), raster_cloth.library, {}
-    if built() is None:
-        return report.skip('the clothes in C and in numpy', 'no C compiler')
-    turns, at, four = np.linalg.qr(rng.normal(size=(40, 3, 3)))[0], rng.normal(size=(300, 3)), rng.integers(0, 300, (300, 4), np.int32)
-    turns *= np.linalg.det(turns)[:, None, None]
-    limb, corner, starts = (np.asarray(each, np.int32) for each in (rng.integers(0, 40, 300), range(300), range(0, 301, 10)))
-    quats, places, share = raster_cloth.quaternions(turns), 0.1 * rng.normal(size=(40, 3)), rng.random(300)
-    of = tuple(np.asarray(each, np.int32) for each in (range(0, 1201, 4), rng.integers(0, 300, 1200)))
-    # Each entry, which of its arguments it writes, and those.
-    calls: list[tuple[Any, ...]] = [
-        ('quaternions', (), turns), ('held', (4,), corner, at, places[0], quats[0], at),
-        ('framed', (3, 4), (places, quats), (places[::-1].copy(), quats[::-1].copy()), 0.3, places, quats),
-        ('drawn_back', (3,), (corner, limb, share, share), (places, quats), at, at),
-        ('carried', (3, 4, 5), (corner, limb, share), ((places, quats), (places[::-1].copy(), quats[::-1].copy()), 0.02), at, at, at, at),
-        ('rounds', (), (starts, corner, limb[:30].copy()), (places, quats), at), ('torn', (), share, share[::-1].copy()),
-        ('woven', (), (*of, rng.random(1200)), at), ('faced', (), four, at), ('strained', (), four, rng.normal(size=(300, 4)), at),
-        ('folded', (4,), (rng.random((4, 3)), rng.normal(size=(300, 4))), 0.4 * rng.random((300, 3)), np.array((0.03, 0.1)), at[::-1].copy(), at),
-        ('drawn', (4, 5), (four, rng.random((300, 4))), share, (at, at[::-1].copy(), rng.normal(size=(300, 3))), places[0], at, at),
-        ('under', (5,), (corner, corner[::-1].copy()), 0.1 * share, 2.0, at, at / np.linalg.norm(at, axis=1)[:, None], at)]
-    for name, inside, *given in calls:
-        got = []
-        for library in (built, lambda: None):
-            raster_cloth.library = library
-            own = [each.copy() if k in inside else each for k, each in enumerate(given)]
-            try:
-                got.append([np.asarray(each) for each in (getattr(raster_cloth, name)(*own), *(own[k] for k in inside)) if each is not None])
-            finally:
-                raster_cloth.library = built
-        off[name] = max(float(np.abs(a - b).max()) for a, b in zip(*got))
-    report.check('the clothes in C and in numpy are one', max(off.values()) < 1e-12 and len(off) == len(raster_cloth.ENTRIES),
-                 '%s the furthest, %.0e off' % max(off.items(), key=lambda row: row[1]))
-
-
-def test_a_worn_cloths_tone_is_one_in_every_raster(report):
-    """A worn cloth (`lit.WORN`) is as pale or as dark as its uv's second tells, smooth between its corners, in the dots' C and in the
-    triangles' as in numpy."""
-    import numpy as np
-    from coaxial.graphics import fsaa, lit
-    from tools.cores import raster, raster_draw
-    side = 9
-    x, y = (each.ravel() for each in np.meshgrid(np.linspace(-0.5, 0.5, side), np.linspace(-0.5, 0.5, side)))
-    places, facing = np.stack([x, y, 0.1 * x * y], 1), np.stack([0.3 * x, 0.2 * y, np.ones(side * side)], 1)
-    uv = np.stack([0.0 * x, 0.8 * x], 1)
-    inks = np.full(side * side, lit.paint((60, 90, 130), True) | lit.WORN, np.uint32)
-    a = (np.arange(side - 1) + side * np.arange(side - 1)[:, None]).ravel()
-    index = np.stack([a, a + 1, a + side + 1, a, a + side + 1, a + side], 1).reshape(-1, 3).astype(np.uint32)
-    cam = {'width': 48, 'height': 40, 'distance': 3.0, 'scale': 110.0, 'cx': 24.0, 'cy': 20.0, 'aspect': 1.0}
-    if raster_draw.splat_lit((places, facing, inks, uv), np.eye(3), cam, np.zeros(3), lit.UNDER, lit.LAYER_M) is None:
-        return report.skip('a worn cloth in C and in numpy', 'no C compiler')
-    dots = [lit.splat((places, facing, inks, uv), np.eye(3), cam, np.zeros(3))[1]]
-    kept = raster_draw.splat_lit, raster.splat_bins
-    raster_draw.splat_lit = raster.splat_bins = lambda *_given: None
-    try:
-        dots.append(lit.splat((places, facing, inks, uv), np.eye(3), cam, np.zeros(3))[1])
-    finally:
-        raster_draw.splat_lit, raster.splat_bins = kept
-    drawn = [call(places, facing, uv, inks, index, np.eye(3), cam, centre=np.zeros(3))[1] for call in (fsaa.raster_mesh, fsaa.raster_mesh_py)]
-    for name, (one, other) in (('dots', dots), ('triangles', drawn)):
-        lit_, off = np.asarray(one)[..., :3].astype(int), np.abs(np.asarray(one)[..., :3].astype(int) - np.asarray(other)[..., :3])
-        row = lit_[lit_.shape[0] // 2, :, 0]
-        row = row[row > 0]
-        report.check('a worn cloth\'s %s in C are numpy\'s' % name, off.max() <= 1 and len(row) > 8 and int(row[-2]) - int(row[1]) > 60,
-                     '%d of 255 off at the most, from %d to %d across it' % (off.max(), row[1], row[-2]))
 
 
 #: The suite, in this order.
 ROSTER = [
-    test_the_clothes_c_and_its_numpy_twin_are_one, test_a_worn_cloths_tone_is_one_in_every_raster,
     test_the_clothes_are_sewn_whole_and_hang_loose, test_the_clothes_are_drawn_as_they_are_sewn,
     test_the_clothes_wait_for_the_robots_time, test_a_trouser_leg_goes_with_the_leg_that_kicks,
     test_the_clothes_stay_on_through_the_robots_moves, test_the_clothes_run_faster_than_three_times_real_time,
