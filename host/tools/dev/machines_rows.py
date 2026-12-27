@@ -18,7 +18,6 @@ WALKED: dict[str, str] = {
 #: Those no test walks yet: each read once by eye, December 2026, and mended where it was wrong. One given one value, or
 #: walked, leaves; none is added.
 WAITING: tuple[str, ...] = (
-    'coaxial/comm/session.py:Session',
     'coaxial/graphics/cloth_worn.py:Worn',
     'coaxial/graphics/crew.py:Crew',
     'coaxial/graphics/gpu.py:GpuCrew',
@@ -45,9 +44,7 @@ WAITING: tuple[str, ...] = (
     'terminal/ui/stage.py:Tube',
     'terminal/ui/tty_plane.py:Plane',
     'terminal/views/scanner.py:VisionScanner',
-    'terminal/warmup.py:_Capsule',
     'tools/cores/bodied.py:Compiled',
-    'tools/dev/ledger.py:reserved',
     'tools/dev/linux_pool.py:Pool',
     'tools/emu/emulator.py:Emulator',
     'tools/emu/warm.py:Spare',

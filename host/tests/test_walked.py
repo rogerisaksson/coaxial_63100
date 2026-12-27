@@ -14,6 +14,7 @@ from tools.dev.focus import chosen
 from tools.dev.machines_rows import WAITING, WALKED
 from walked_aside_kit import TESTS as ASIDE
 from walked_board_kit import TESTS as BOARD
+from walked_capsule_kit import TESTS as CAPSULE
 from walked_clients_kit import TESTS as CLIENTS
 from walked_kit import Machine, twinned, walked
 from walked_live_kit import TESTS as LIVE
@@ -149,7 +150,7 @@ def test_a_librarys_writable_memory_is_read_off_its_header(report):
 
 
 ROSTER = (test_each_law_bites, test_a_librarys_writable_memory_is_read_off_its_header, test_no_machine_goes_unwalked, *BOARD, *WIRE, *TWINS, *LIVE, *RIG, *READER, *WRITER, *STREAM, *ASIDE, *CLIENTS,
-          *RATE, *MOUSE)
+          *RATE, *MOUSE, *CAPSULE)
 
 
 def main(argv=None):

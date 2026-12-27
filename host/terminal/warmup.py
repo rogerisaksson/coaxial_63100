@@ -38,6 +38,8 @@ BAR_MOST, BAR_THIRD_COLS, BAR_MARGIN, PIPED_COLS = 46, 72, 14, 120
 #: The boot capsule's bar: where its creep stops until a step is told, what it creeps by at each tick, the tick, s, how
 #: far past a told step it may creep and how far in all.
 BOOT_CEILING, BOOT_CREEP, BOOT_TICK_S, BOOT_AHEAD, BOOT_MOST = 0.90, 0.015, 0.04, 0.08, 0.95
+#: Where a boot's capsule stands: painted, closed to all but its last frame, off the screen.
+UP, CLOSED, OFF = 'up', 'closed', 'off'
 #: Minimum visible boot-capsule duration on an interactive terminal so fast links never flicker, s.
 BOOT_MIN_S = 0.35
 #: How long the whole 100% bar stands on an interactive terminal vs a non-TTY smoke run, s.
@@ -202,7 +204,8 @@ class _Capsule:
     def __init__(self, label, court):
         self.court, self.began = court, time.monotonic()
         self.phase = 'BUS TEARDOWN' if _is_teardown(label) else 'BUS INIT'
-        self.share, self.label, self.ceiling, self.closed, self.dismissed = 0.0, label, BOOT_CEILING, False, False
+        #: Where the capsule stands: UP, CLOSED to all but its last frame, OFF the screen.
+        self.share, self.label, self.ceiling, self.stands = 0.0, label, BOOT_CEILING, UP
         self.card = None                     # a question held in the progress's place (`asks`)
         self.lock, self.painting, self.stop = threading.Lock(), threading.Lock(), threading.Event()
         self.live = Live(self._frame(label, 0.0, 0.0, self.began),
@@ -225,7 +228,7 @@ class _Capsule:
         with self.painting:
             now = time.monotonic()
             with self.lock:
-                if self.closed and not allow_closed:
+                if self.stands == OFF or (self.stands == CLOSED and not allow_closed):
                     return
                 sh, txt = self.share, self.label
             self.live.update(self._frame(txt, sh, now - self.began, now), refresh=True)
@@ -240,20 +243,19 @@ class _Capsule:
 
     def dismiss(self):
         """The capsule off the screen, once."""
-        with self.lock:
-            self.closed = True
         with self.painting:
-            if not self.dismissed:
-                self.dismissed = True
+            with self.lock:
+                was, self.stands = self.stands, OFF
+            if was != OFF:
                 self.live.stop()
 
     def finish(self):
         """The bar whole for a moment, then off the screen."""
         with self.lock:
-            was = self.closed
-            self.closed, self.share = True, 1.0
+            was = self.stands
+            self.stands, self.share = (CLOSED if was == UP else was), 1.0
         self.stop.set()
-        if was:
+        if was != UP:
             return
         try:
             if self.walker.is_alive():

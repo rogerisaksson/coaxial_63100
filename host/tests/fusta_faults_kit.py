@@ -9,6 +9,8 @@ import types
 #: The watchdog the faults run under, s: short, so a suite's wait is a fraction of a second; and how long a fault
 #: is given to reach its safe state, in watchdogs: one to trip, one more for a loaded desk's wake.
 _WD_S, _WAIT_WD = 0.3, 2.0
+#: How long a dial that nobody answers is given, s: a refusal comes at once where the system tells of it.
+DIAL_S = 1.0
 #: How often a suite looks at what a fault has done, s, and the boards on the faulted bus.
 _LOOK_S, _N = 0.01, 3
 
@@ -396,7 +398,40 @@ def test_a_late_chunk_costs_no_frame(report):
                  not wrong, wrong[:4])
 
 
-TESTS = (test_a_late_chunk_costs_no_frame, test_a_limb_left_without_frames_turns_its_drives_off, test_a_limb_started_slowly_lapses_no_lease,
+def test_a_client_whose_own_server_is_deaf_closes_it(report):
+    """A client that starts a server of its own and cannot reach it closes that server and says so: the dial stood
+    outside what the opening undoes, and the server ran on with nobody to close it."""
+    import socket
+
+    from machine.process import fusta_client
+    from machine.rig import links
+    with socket.socket() as deaf:                  # closed again: nobody listens there
+        deaf.bind((links.LOOPBACK, 0))
+        port = deaf.getsockname()[1]
+    made = []
+
+    class Server:
+        """A server whose address nobody answers on."""
+
+        def __init__(self, **_spec):
+            self.address, self.closed = (links.LOOPBACK, port), False
+            made.append(self)
+
+        def close(self):
+            self.closed = True
+
+    refused = None
+    try:
+        fusta_client.FuStaClient('%s:%d' % (links.LOOPBACK, port), timeout=DIAL_S, server_cls=Server).close()
+    except OSError as exc:
+        refused = exc
+    report.check('a client that cannot reach the server it began is refused, and the server closed',
+                 refused is not None and [server.closed for server in made] == [True],
+                 (refused, [server.closed for server in made]))
+
+
+TESTS = (test_a_late_chunk_costs_no_frame, test_a_client_whose_own_server_is_deaf_closes_it,
+         test_a_limb_left_without_frames_turns_its_drives_off, test_a_limb_started_slowly_lapses_no_lease,
          test_a_flight_left_without_asks_turns_its_rotors_off, test_a_flight_whose_round_is_lost_turns_its_rotors_off,
          test_a_pass_that_raises_turns_the_drives_off, test_an_off_that_raises_leaves_no_gate_on,
          test_a_terminal_gone_with_its_world_quiet_stands_the_buses_down,

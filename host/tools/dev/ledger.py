@@ -48,7 +48,7 @@ class reserved:
         self.path, self.waited = None, 0.0
 
     def __enter__(self):
-        started, since = time.monotonic(), time.time()
+        started, since, say = time.monotonic(), time.time(), self.say
         ticket = os.path.join(self.ledger, '.wait-%d-%s' % (os.getpid(), self.name))
         while True:
             with Locked():
@@ -64,9 +64,9 @@ class reserved:
                     self.waited = time.monotonic() - started
                     return self
                 waiting(ticket, self.cores, since, self.gb)
-            if self.say is not None:
-                self.say('waiting for %d cores%s (run_tests.py --ledger)' % (self.cores, short(self.gb, room)))
-                self.say = None
+            if say is not None:
+                say('waiting for %d cores%s (run_tests.py --ledger)' % (self.cores, short(self.gb, room)))
+                say = None
             if self.stop.is_set() or (self.wait_s is not None and time.monotonic() - started >= self.wait_s):
                 waiting(ticket, 0)
                 return self

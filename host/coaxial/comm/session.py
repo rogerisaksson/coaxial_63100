@@ -232,22 +232,22 @@ class Session:
         self.port = port
         self.baud = baud
         self.unit = unit
-        self._board = None
-        self._info = None
+        #: The link once open: [its board, what `info` read of it - none yet]. No info outlives its board.
+        self._link: list | None = None
 
     @property
     def board(self):
         """The connected board, opening the link on first use."""
-        if self._board is None:
-            self._board = connect([(self.unit, self.baud, self.port)])[0]
-        return self._board
+        if self._link is None:
+            self._link = [connect([(self.unit, self.baud, self.port)])[0], None]
+        return self._link[0]
 
     @property
     def attached(self):
         """The board when the link is already open, else None - never opens
         anything, unlike `board`.
         """
-        return self._board
+        return None if self._link is None else self._link[0]
 
     @property
     def bus(self):
@@ -261,12 +261,14 @@ class Session:
         run time, and re-reading it on every call is the waste this
         server exists to avoid.
         """
-        if self._info is None or refresh:
-            board = self.board
-            self._info = (board.version_info or board.probe(),
-                          board.system.clock(),
-                          board.analog.channels(refresh=refresh))
-        return self._info
+        board = self.board
+        link = self._link
+        assert link is not None
+        if link[1] is None or refresh:
+            link[1] = (board.version_info or board.probe(),
+                       board.system.clock(),
+                       board.analog.channels(refresh=refresh))
+        return link[1]
 
     def buses(self):
         """[(label, what it serves)] - the segments this host can reach: those a URL's
@@ -307,15 +309,13 @@ class Session:
                 proc.wait(timeout=0.5)
             except Exception:
                 pass
-        if self._board is None:
+        link, self._link = self._link, None
+        if link is None:
             return
         try:
-            disconnect([self._board])
+            disconnect([link[0]])
         except RigError:
             pass
-        finally:
-            self._board = None
-            self._info = None
 
     def reset(self):
         """Drop the connection so the next call reopens it."""

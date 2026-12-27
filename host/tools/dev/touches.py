@@ -136,7 +136,7 @@ TOUCHES = (
     ('host/terminal/ui/',                      (STRUCTURE, *VIEWS,
                                                 SIMULATED)),
     ('host/terminal/compiling.py',             (STRUCTURE, VIEWS_KEYS, QUICK)),
-    ('host/terminal/warmup.py',                (STRUCTURE, *VIEWS)),
+    ('host/terminal/warmup.py',                (STRUCTURE, *VIEWS, WALKED)),
 ) + CORES + (
     ('host/tools/sim/warmed.py',               (STRUCTURE, QUICK, VIEWS_KEYS)),
     ('host/tools/sim/streams.py',              QUADS + (QUAD_STREAMS,)),

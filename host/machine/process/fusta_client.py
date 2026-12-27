@@ -74,10 +74,13 @@ class FuStaClient:
                 raise OSError('FuSta controller at %s:%d did not answer: %s' % (host, port, exc)) from exc
             self._owned = server_cls(host=links.LOOPBACK, port=0, spec=spec,
                                      emu_factory=emu_factory, emu_told=emu_told)
-            self._sock = socket.create_connection(self._owned.address, timeout=timeout)
-            self.local_spawned = True
-            self.emu_info = getattr(self._owned, 'emu_info', None)
         try:
+            owned = self._owned
+            if owned is not None:               # its own server, begun above: one that does not answer is closed again
+                self._sock = socket.create_connection(owned.address, timeout=timeout)
+                self.local_spawned = True
+                self.emu_info = getattr(owned, 'emu_info', None)
+            assert self._sock is not None
             self._sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             self._sock.settimeout(_POLL_S)
             if self._use_udp:
