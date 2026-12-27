@@ -34,10 +34,10 @@ def ahead(g, looked=()):
     x, z = float(g['est']['pos'][0]), float(g['est']['pos'][2])
     feet: list[tuple[float, tuple[float, float, float], bool]] = []
     if laid is not None:
-        (ax, az, wx, wz), risers = laid
+        (ax, az, wx, wz), risers, _ends = laid
         here = (x - ax) * wx + (z - az) * wz
-        feet = [(along - here, (ax + along * wx, low, az + along * wz), False)
-                for along, low in risers if here < along <= here + FOOT_M]
+        feet = [(along - here, (ax + along * wx, min(low, high), az + along * wz), False)
+                for along, low, high in risers if here < along <= here + FOOT_M]
     if veil is not None:
         vx, vy, vz = veil
         off = math.hypot(vx - x, vz - z)

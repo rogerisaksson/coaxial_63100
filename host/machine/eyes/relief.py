@@ -11,12 +11,14 @@ risers are what `worker.told_floor` was told by a scene: here they are what the 
     profile = treads(s, h)                     # [(along, rise)] as `worker.told_floor` takes it; [] no riser seen
     relief.seen(lane)                          # the three at once, of a lane the robot's loop asked (`asked`)
     laid(g, profile)                           # the profile into the robot's frame's map (`modal.MAP_*`)
+    trodden(g['floor_feet'], things)           # the things less the floor's own: a tread is no bar (`cocoon`)
 
 Against the lodge's loft stair (five treads 0.15 m by 0.30 m), the robot standing 0.6 m before it: its things' boxes
 (`voxels`, 0.10 m) missed the first two treads and told the others' edges 0.1 m off; its looks' own points in 2 cm
 bins told all five risers within 2 cm and their tops within 6 mm (findings/stairs.md).
 """
 import math
+from typing import Any
 
 from machine.eyes import voxels
 from machine.eyes.stereo import numpy_once
@@ -262,7 +264,8 @@ def laid(g, told):
     """A look's profile `told` (its lane, `treads`' breakpoints, what stands veiled; None no look's) into the robot's frame's map
     (`modal.MAP_*`), the first MAP_K of them: the floor the robot's eyes saw, where no scene told one
     (`worker.told_floor`, `g['floor_told']`); `g['floor_seen']` the floor's height at the lane's start while it is laid.
-    and its risers' feet (`g['floor_feet']`: the lane, each riser's place along it and its lower level). No riser seen,
+    and its risers (`g['floor_feet']`: the lane, each riser's place along it with the levels before and past it, the
+    profile's ends). No riser seen,
     the map the eyes laid is forgotten. What stands veiled ahead is kept for the gaze (`g['floor_veil']`,
     its foot's x, y, z; `foot.ahead`), told floor or not."""
     from machine.law import modal
@@ -279,4 +282,30 @@ def laid(g, told):
         fr[modal.MAP_ALONG][:len(pts)], fr[modal.MAP_RISE][:len(pts)] = [a for a, _r in pts], [r for _a, r in pts]
         fr[modal.MAP_N] = float(len(pts))
     g['floor_seen'] = float(lane[5]) if len(pts) else None
-    g['floor_feet'] = (tuple(lane[:4]), [(a, min(r, pts[n + 1][1])) for n, (a, r) in enumerate(pts[:-1]) if pts[n + 1][0] == a]) if len(pts) else None
+    g['floor_feet'] = (tuple(lane[:4]), [(a, r, up) for (a, r), (b, up) in zip(pts, pts[1:]) if b == a], (pts[0][0], pts[-1][0])) if len(pts) else None
+
+
+#: The things and the floor the eyes laid that `trodden` last told, and what it told of them.
+_TROD: list[Any] = [None, None, None]
+
+
+def trodden(laid, things):
+    """`things` less the floor's own, where the robot's eyes laid one (`laid`, `g['floor_feet']`): a thing the
+    lane crosses whose top lies no higher than that floor over the thing's own run, a voxel's leave - a tread, what
+    holds it up, a landing. Held short of each as of a wall (every thing over the robot's ankle), the robot trod in
+    place before the loft stair (`cocoon._seen`). Told once a look: the same things and floor, the same list."""
+    if laid is None or not things:
+        return things
+    if _TROD[0] is not things or _TROD[1] is not laid:
+        (ax, az, wx, wz), risers, (start, end) = laid
+
+        def floors(centre, half):
+            s, reach = (centre[0] - ax) * wx + (centre[2] - az) * wz, max(half[0], half[2])
+            lo, hi = max(s - reach, start), min(s + reach, end)
+            before = [high for along, _low, high in risers if along <= lo]
+            under = (before[-1:] or [risers[0][1]]) + [high for along, _low, high in risers if lo < along <= hi]
+            beside = abs((centre[0] - ax) * wz - (centre[2] - az) * wx)
+            return lo <= hi and beside <= reach and centre[1] + half[1] <= max(under) + voxels.CELL_M
+
+        _TROD[:] = things, laid, [t for t in things if not floors(t[1], t[2])]
+    return _TROD[2]

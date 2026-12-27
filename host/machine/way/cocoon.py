@@ -12,7 +12,7 @@ import math
 
 from machine import blas, libm
 from machine.body import figure, footprint
-from machine.eyes import classes, registry, voxels
+from machine.eyes import classes, registry, relief, voxels
 from machine.law import rhythm, schema, se2
 from machine.way import affordance, furniture, route, wayfinder
 from machine.world import physics
@@ -90,7 +90,7 @@ def _seen(g):
     """The robot's things for braking: under its eyes, boxes confirmed by stereo (`0.5 * registry.HIT`) before
     routing."""
     if g.get('eyes') and g.get('vision') is not None:
-        return g['vision'].boxes(g, 0.5 * registry.HIT)
+        return relief.trodden(g.get('floor_feet'), g['vision'].boxes(g, 0.5 * registry.HIT))
     return g.get('things')
 
 

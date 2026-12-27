@@ -172,9 +172,10 @@ def test_the_reliefs_c_is_its_twin(report):
                      '%d of %d bins seen' % (int((~np.isnan(want)).sum()), len(want)))
 
 
-def _stood_at(where, yaw, seconds):
-    """The robot's loop with its eyes on in the lodge, set down at `where` (x, z) headed `yaw` rad and standing `seconds`:
-    (its session's `g` as it ended, [(time, the bow asked, rad)] each pass, whether it fell)."""
+def _stood_at(where, yaw, seconds, asked=0.0, on=1.5):
+    """The robot's loop with its eyes on in the lodge, set down at `where` (x, z) headed `yaw` rad and standing `seconds`,
+    then `asked` m/s ahead for `on` s where one is: (its floor's map as it stood, [(time, the bow asked, rad)] each
+    pass, whether it fell, its neck's angle, how far it then went, m)."""
     from machine.world import physics
     physics.ROOM = physics.SIGHT = 1.0
     from machine.process import set_down, worker
@@ -186,8 +187,12 @@ def _stood_at(where, yaw, seconds):
         while g['t'] < until and s['fallen_at'] is None:
             worker.stepped(s)
             bows.append((float(g['t']), float(g.get('bow', 0.0))))
-        neck = float(g['world'].data.qpos[int(g['world'].model.joint('neck').qposadr[0])])
-        return {k: g[k] for k in ('fr', 'floor_seen')}, bows, s['fallen_at'] is not None, neck
+        data = g['world'].data
+        neck, stood, fr = float(data.qpos[int(g['world'].model.joint('neck').qposadr[0])]), data.qpos[:3].copy(), g['fr'].copy()
+        worker.apply(s, {'twist': (asked, 0.0, 0.0)})
+        while asked and g['t'] < until + on and s['fallen_at'] is None:
+            worker.stepped(s)
+        return fr, bows, s['fallen_at'] is not None, neck, math.hypot(data.qpos[0] - stood[0], data.qpos[2] - stood[2])
     finally:
         worker.close_session(s)
         physics.ROOM = physics.SIGHT = 0.0
@@ -197,13 +202,14 @@ def test_the_robots_head_bows_to_a_stairs_foot(report):
     """The robot's loop at the loft stair (`foot.footing`, `motion.control`): set down 0.3 m before the first riser and
     headed up it, its eyes show the lane from the second tread on; its head bows to the veiled foot, 20 degrees at the
     most, and its floor's map then holds all five risers within 4 cm of where they are built, each rise within 2 cm.
-    Toward the stool, whose foot no look unveils, the head bows once and is up again; on the open floor never."""
+    Asked ahead it goes on to the stair, its treads the floor's own to its cocoon. Toward the stool, whose foot no look
+    unveils, the head bows once and is up again, and the cocoon holds it short as ever; on the open floor never."""
     from machine.eyes import foot
     from machine.law import modal
     from machine.world import room
     from machine.world.floor import RISE_M, RUN_M, STEPS
-    g, bows, fell, neck = _stood_at((room.LOFT_X, room.LOFT_FROM + 0.3), math.pi, 4.0)
-    fr, most = g['fr'], max(b for _t, b in bows)
+    fr, bows, fell, neck, went = _stood_at((room.LOFT_X, room.LOFT_FROM + 0.3), math.pi, 4.0, asked=0.5)
+    most = max(b for _t, b in bows)
     n, along, rise = int(fr[modal.MAP_N]), fr[modal.MAP_ALONG], fr[modal.MAP_RISE]
     told = [(float(fr[modal.MAP_AT][1] + along[k] * fr[modal.MAP_WAY][1]), float(rise[k + 1] - rise[k]))
             for k in range(n - 1) if along[k] == along[k + 1]]
@@ -214,11 +220,16 @@ def test_the_robots_head_bows_to_a_stairs_foot(report):
     report.check('its floor\'s map then holds the stair\'s five risers within 4 cm, each rise within 2 cm',
                  len(told) == STEPS and all(abs(z - b) <= 0.04 and abs(r - RISE_M) <= 0.02 for (z, r), b in zip(told, built)),
                  'risers %s, built at z %s' % ([(round(z, 2), round(r, 3)) for z, r in told], [round(b, 2) for b in built]))
-    _g, bows, fell, _neck = _stood_at((-0.2, -0.5), math.pi / 2.0, 7.0)
+    report.check('asked ahead it goes on to the stair, its treads no bar to it (`relief.trodden`)', went >= 0.1,
+                 '%.2f m in 1.5 s' % went)
+    _fr, bows, fell, _neck, went = _stood_at((-0.2, -0.5), math.pi / 2.0, 7.0, asked=0.5, on=4.0)
+    short = room.STOOL_AT[0] - room.STOOL_R + 0.2 - 0.1
     most, last = max(b for _t, b in bows), bows[-1][1]
-    report.check('toward the stool its head bows once and is up again', most > math.radians(8.0) and last == 0.0 and not fell,
-                 'the bow at most %.1f deg, %.1f at the end' % (math.degrees(most), math.degrees(last)))
-    _g, bows, fell, _neck = _stood_at((0.0, 0.0), 0.0, 3.0)
+    report.check('toward the stool its head bows once and is up again, and asked ahead it is held short of it',
+                 most > math.radians(8.0) and last == 0.0 and not fell and went < short,
+                 'the bow at most %.1f deg, %.1f at the end; %.2f m gone of the %.2f to 0.1 m before the stool' % (
+                     math.degrees(most), math.degrees(last), went, short))
+    _fr, bows, fell, _neck, _went = _stood_at((0.0, 0.0), 0.0, 3.0)
     report.check('on the open floor its head never bows', max(b for _t, b in bows) == 0.0 and not fell,
                  '%d passes' % len(bows))
 
