@@ -349,6 +349,16 @@ def test_the_monitor_on_the_loop_reads_standing_and_walking(report):
                      % (t_deg, ', '.join(got_names), g_walk['margin']['kd'], g_walk['margin']['gamma']),
                      t_deg < 12.0 and {'left_ankle', 'left_knee'} <= set(got_names)
                      and (g_walk['margin']['kd'], g_walk['margin']['gamma']) == (1.0, 1.0), '')
+        while g_walk['t'] < margin.SETTLE_S + 3 * margin.CYCLE_S + 1.0:
+            sprung.passed(g_walk)
+        t_deg = sprung.tilt(g_walk)
+        scale = (g_walk['margin']['kd'], g_walk['margin']['gamma'])
+        read = margin.derated([row for rows in g_walk['margin']['got'].values() for row in rows])
+        report.check('the walk stands a second past the hip\'s sweep, rolled back as its loops read (tilt %.2f deg, '
+                     'scale %.2f/%.2f)' % (t_deg, *scale),
+                     t_deg < 12.0 and 'left_hip' in g_walk['margin']['got'] and scale == read
+                     and abs(g_walk['solves'][0].args[0].posture_kd[1] - scale[0] * POSTURE_KD[1]) < 1e-12
+                     and abs(g_walk['gamma'] - scale[1] * barrier.GAMMA) < 1e-12, '')
     finally:
         physics.BOXED = was_boxed
 

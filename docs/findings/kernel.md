@@ -329,7 +329,8 @@ the torque 3 ms late) read within 0.11 dB and 1.7 deg.
   with 32.2 deg at 22 Hz (the tool +5.3, 31.7), +0.1 with 5.9 at 30 (alike);
   K_d to 0.35 and gamma to 0.50 live. Rigid, no loop past -3 dB, standing or
   walking. Walking, gearboxes in, the hip rolls back to 0.35 where the tool
-  reads 0.58, the spine 0.63 where 0.57.
+  reads 0.58, the spine 0.63 where 0.57. Rolled back, the standing hip reads
+  no better: 26.2, then 24.4 deg at 22 Hz (protocol item 1).
 
 ## The lowering
 
