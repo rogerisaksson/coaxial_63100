@@ -97,6 +97,13 @@ The flight down still falls, 0 of 3, by the fourth tread: the pace.
   the load. The robot's swing comes down level, in its clock's last quarter.
 - A human's flight goes 0.5 m/s at 0.6 s a tread. No cap holds the robot's
   pace on a flight down (`flight.laid` takes risers up alone).
+- Two readings, no line kept. The heel-up pitch held to the landing with the
+  way down eased over the swing's last half: the swing lifts 0.09 s later,
+  lands 0.22 m past the edge and the robot falls sooner (5.9 s for 6.1) -
+  as laid, not the forefoot landing. A human's cadence, the rhythm at 0.72
+  of its own and 0.5 m/s asked: both soles come to rest at the brink, the
+  centre creeps over the edge and the next swing goes two treads down at
+  1.3 to 1.4 m/s. Neither alone is the pace.
 
 Sources: Journal of Biomechanics 21 (9), 733-744 (the phases, the joints'
 moments and powers); Gait & Posture 15 (1), 32-44, doi
