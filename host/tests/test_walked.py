@@ -16,6 +16,7 @@ from walked_ahead_kit import TESTS as AHEAD
 from walked_aside_kit import TESTS as ASIDE
 from walked_board_kit import TESTS as BOARD
 from walked_capsule_kit import TESTS as CAPSULE
+from walked_client_kit import TESTS as CLIENT
 from walked_clients_kit import TESTS as CLIENTS
 from walked_frames_kit import TESTS as FRAMES
 from walked_kit import Machine, twinned, walked
@@ -152,7 +153,7 @@ def test_a_librarys_writable_memory_is_read_off_its_header(report):
 
 
 ROSTER = (test_each_law_bites, test_a_librarys_writable_memory_is_read_off_its_header, test_no_machine_goes_unwalked, *BOARD, *WIRE, *TWINS, *LIVE, *RIG, *READER, *WRITER, *STREAM, *ASIDE, *CLIENTS,
-          *RATE, *MOUSE, *CAPSULE, *AHEAD, *FRAMES)
+          *RATE, *MOUSE, *CAPSULE, *AHEAD, *FRAMES, *CLIENT)
 
 
 def main(argv=None):

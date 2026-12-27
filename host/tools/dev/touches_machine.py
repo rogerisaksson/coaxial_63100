@@ -1,6 +1,6 @@
 """What a change to machine/ reaches: its folders' modules, a prefix each, and their suites."""
 from tools.dev.suites import QUADS
-from tools.dev.suites_named import (AEROBAT, AERO_CORE, BALLISTIC, BEDSIDE, BORNE, BUSES, CAMERA, CHAIR_SEATED,
+from tools.dev.suites_named import (AEROBAT, AERO_CORE, BALLISTIC, BEDSIDE, BORNE, BUSES, CAMERA, CHAIR_SEATED, FUSTA,
                                     COMPILED, CONTROLLER, CRAWL, CTRL_CORE, CYCLIC, DOCKS, DSP, ENGRAMS, ERRANDS,
                                     FLOOR, FOURS, GATE, GAZE, GROUNDWORK, GVS, GYNOID, HELICOPTER, HOTSWAP, INTROSPECT,
                                     KERNEL, LEAP, LIBM, MCP, MIRRORS, MOVE_HANDOVER, FLOOR_MOVES, MPPI_CORE, NATIVE_BODY,
@@ -18,6 +18,8 @@ MACHINE = (
     ('host/machine/rig/cyclic.py',                 (CYCLIC,)),
     ('host/machine/rig/live.py',                   (CONTROLLER, SIMULATED, MCP, WALKED)),
     ('host/machine/process/aside.py',              (STRUCTURE, CAMERA, SIGHT, WAYFINDER, WEAR, WALKED)),
+    # The world over the net: its wire, its client - walked - and its server (test_fusta).
+    ('host/machine/process/fusta',                 (STRUCTURE, FUSTA, WALKED, SIMULATED, MCP, VIEWS_HUMANOID)),
     ('host/machine/aircraft/quad.py',          QUADS + (AERO_CORE, QUAD_STREAMS)),
     ('host/machine/aircraft/weather.py',       QUADS + (QUAD_STREAMS, HELICOPTER, AEROBAT)),
     ('host/machine/aircraft/senses.py',        QUADS + (QUAD_STREAMS,)),
