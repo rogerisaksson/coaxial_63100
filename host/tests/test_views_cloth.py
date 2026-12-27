@@ -26,7 +26,7 @@ WALKED_M_S, TAKEN_UP_S = 0.7, 0.5
 KICKED_DEG, KICKED_S, BEHIND_M, KICKED_ROUND = 60.0, 0.25, 0.08, 0.85
 #: How fast the clothes run, times real time, the two garments side by side. The sheet they are timed beside - 20 by 20 corners,
 #: its edges held, touching nothing -, how fast that runs on one idle core of a Ryzen 1950X, and how many steps are timed, how often.
-PACE, REFERENCE_PACE, STEPS, ROUNDS = 3.0, 6.1, 12, 14
+PACE, REFERENCE_PACE, STEPS, ROUNDS = 3.0, 6.1, 12, 40
 REFERENCE = (
     '<mujoco><option timestep="%g" integrator="discrete" solver="PGS" tolerance="0" iterations="%d"><flag island="disable"/>'
     '</option><worldbody><flexcomp name="sheet" type="grid" count="20 20 1" spacing="0.05 0.05 0.05" dim="2" mass="0.2" '
