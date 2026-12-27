@@ -106,6 +106,7 @@ Those that waited, taken one at a time:
 | The stand-in's grant of emergency power (`SimulatedThermal`, `SimulatedDrive`) | the pair's grant, and none in the drive | the grant was the pair's alone: the stand-in's drive never left its continuous ceiling, where the board's goes out to its hexagon, and four granted turned 721 rad/s for the board's 744. The drive is told, from the stand world's one clock; the quad's space knows the hexagon's share (`pull.HEX`, 1.0491) |
 | A Renode kept ahead (`warm.Spare`) | gone, its process, whether it is up | ended amid its warming at any of three steps, nothing was left running: sound. Warmed twice, a second Renode was started over the first, which ran on unheld; no caller does so today (a thread a spare). A warming begins once, and none where the spare is ended already |
 | The robot's limb on Renode (`boards.EmulatedLimb`) | disarm asked, disarmed, its thread | framed, left silent, disarmed and closed in every order held but one: a disarm asked of a limb closed told its closed boards' drives off once more - a server standing down as its terminal closes. Closed, the limb counts as disarmed |
+| An emulation on Renode (`emulator.Emulator`) | its process, its monitor's socket, its spare | started again while it ran, it failed on its own work and its failing stopped the Renode that ran. A start is refused while its Renode runs. Walked on Renode: one Renode or none, and stopped, no socket, no log and no work left |
 
 The tuner, the mouse, the drawing ahead, a tube's frames and the net's client are walked; the reassembler, the gate and the job stand in one value each, as do a session's link, a boot's capsule - walked too - and a reservation's notice.
 
@@ -150,7 +151,7 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- 24 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
+- 23 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
   Each was read once; the ones found wrong are in the tables above.
 - The twins' walk does not tell the grant of emergency power: with its states the stand-in's loop, re-used
   between two states, ticks at another phase than the board's, whose memory is laid back, and asks 5 ms later at

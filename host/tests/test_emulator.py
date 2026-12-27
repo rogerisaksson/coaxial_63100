@@ -35,6 +35,7 @@ from tools.emu.emulator import (BOOT_ELF, ELF, FAITHFUL_MIPS, QUANTUM, Emulator,
 from emulator_kit import one, run, stock_wbc
 from emulator_faults_kit import FAULTS
 from emulator_blank_kit import test_a_blank_node_takes_the_host_build
+from walked_emulator_kit import TESTS as WALKED
 
 AFE = worlds.AFE
 ANGLE = 'sysbus.spi4.angle'
@@ -395,17 +396,32 @@ def board(report, names=()):
             rig.close()
 
 
+def test_an_emulation_started_again_runs_on(report, emu):
+    """An emulation that runs, started again: refused, its Renode running on and its monitor answering - laid again,
+    it failed on its own work and its failing stopped the Renode that ran."""
+    first = emu.process
+    try:
+        emu.start()
+        refused = None
+    except RuntimeError as why:
+        refused = str(why)
+    runs = first.poll() is None and emu.process is first
+    report.check('an emulation started again is refused, and runs on',
+                 refused is not None and 'runs already' in refused and runs and bool(emu.command('version')), (refused, runs))
+
+
 def conformance(report, _names=()):
     with Emulator(monitor=True, mips=None, mpu=True) as emu:
-        run(report, [(test_the_bench_conformance_holds, emu)])
+        run(report, [(test_the_bench_conformance_holds, emu), (test_an_emulation_started_again_runs_on, emu)])
 
 
 #: A Renode and a process each, the longest first: board 150 s here, blank 133, bus 129,
-#: rate 63, conformance 44.
+#: rate 63, conformance 44, walked 42.
 GROUPS = {'board': board, 'blank': one(test_a_blank_node_takes_the_host_build),
           'bus': one(test_echoes_on_the_bus),
           'rate': one(test_a_bus_off_the_nodes_rate_carries_nothing),
-          'conformance': conformance, 'fallback': one(test_emulated_falls_back_where_none_runs)}
+          'conformance': conformance, 'fallback': one(test_emulated_falls_back_where_none_runs),
+          'walked': one(WALKED[0])}
 
 
 def _limit(width):

@@ -57,7 +57,8 @@ TESTS = (
     ('host/tests/ollama_link_pull_kit.py',     (OLLAMA_LINK,)),
     ('host/tests/ollama_runner_client_kit.py', (OLLAMA_RUNNER,)),
     ('host/tests/ollama_runner_ui_kit.py',     (OLLAMA_RUNNER,)),
-    ('host/tests/walked_kit.py',               (WALKED, BOOT_CORE)),
+    ('host/tests/walked_kit.py',               (WALKED, BOOT_CORE, EMULATOR)),
+    ('host/tests/walked_emulator_kit.py',      (EMULATOR,)),
     ('host/tests/walked_boot_kit.py',          (BOOT_CORE,)),
     ('host/tests/walked_',                     (WALKED,)),
 )

@@ -152,7 +152,10 @@ class Emulator:
         and its parts held in reset: the script ends short of `start`, no instruction run, its virtual time at
         naught till `released`; its machines read off the monitor (`_mon.built`) before this returns. On the
         Renode up ahead of it where it took one that holds its models (`warm.Spare.ready`): the script's rest
-        sent over that one's monitor."""
+        sent over that one's monitor. Refused of an emulation that runs: laid again, it failed on its own work and
+        its failing stopped the Renode that ran."""
+        if self.process is not None and self.process.poll() is None:
+            raise RuntimeError('the emulation on %s runs already: stop it before it is started again' % self.url)
         try:
             if find_renode() is None:
                 raise RuntimeError('no Renode: set RENODE, put renode on PATH, or unpack the '
