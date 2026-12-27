@@ -11,6 +11,7 @@ import ctypes
 import functools
 import os
 import re
+import subprocess
 import sys
 from shutil import which
 
@@ -24,6 +25,19 @@ CROSS = 'COAXIAL_CROSS_CC'
 #: The variables naming the target the robot's cores are built for, one of build.TARGETS, and a build for gcov
 #: (build.GCOV): here, of the standard library alone, for a bare python's relay to read (`tools.dev.counts`).
 ISA_VAR, GCOV_VAR = 'COAXIAL_ISA', 'COAXIAL_GCOV'
+#: The vector width a tuning lays its loops at where the processor holds one twice as wide, bits: GCC's for a Zen 1,
+#: whose 256-bit operations are two halves; the longest the compiler is given to say so, s.
+HALVED_BITS, SAID_S = 128, 60.0
+
+
+def laid_bits(cc, *flags):
+    """The vector width the compiler `cc` lays its loops at under `flags`, bits; None where it does not say. GCC's
+    -mprefer-vector-width as it tells its target: a Zen 1 holds AVX2 and is laid at 128, its native build's loops on
+    xmm, AVX-encoded - told 256, raster.c holds 747 ymm and rs_project runs 7 to 36 % slower there (2 000 to 200 000
+    points, the same bits)."""
+    said = subprocess.run([cc, *flags, '-Q', '--help=target'], capture_output=True, text=True, timeout=SAID_S, check=False)
+    found = re.search(r'-mprefer-vector-width=\s+(\d+)', said.stdout or '')
+    return int(found.group(1)) if found and not said.returncode else None
 
 
 def interpreter():

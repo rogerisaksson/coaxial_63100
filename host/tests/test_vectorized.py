@@ -224,7 +224,7 @@ def test_ux_raster_cores_vectorize_across_targets(report, _c):
 
 def test_workstation_ux_builds_native_simd(report, _c):
     """Workstation UX loads native-ISA raster library emitting machine-appropriate SIMD and FMA3 instructions."""
-    from tools.cores import build, raster, raster_braille, vectorized
+    from tools.cores import build, compiler, raster, raster_braille, vectorized
     from tools.dev import metal
     cc = build.find_cc()
     mach = vectorized.machine()
@@ -257,8 +257,12 @@ def test_workstation_ux_builds_native_simd(report, _c):
         want_512 = (isa_env == 'avx512') or (not isa_env and build.held('avx512'))
         want_256 = (isa_env in ('avx', 'fma3', 'avx2')) or (not isa_env and (build.held('avx2') or build.held('avx')))
         want_fma = (isa_env in ('fma3', 'avx2', 'avx512')) or (not isa_env and build.held('fma3'))
+        halved = not isa_env and compiler.laid_bits(cc, *build.native()) == compiler.HALVED_BITS
         if want_512:
             simd_re, label = r'%zmm\d+', 'AVX-512 (zmm)'
+        elif want_256 and halved:
+            # the host's own build is laid at half its width where its compiler's tuning says so: AVX-encoded, on xmm
+            simd_re, label = r'\tv[a-z0-9]+\t[^\n]*%xmm\d+', 'AVX2+FMA3 at 128 bits (xmm)' if want_fma else 'AVX at 128 bits (xmm)'
         elif want_256:
             simd_re, label = r'%ymm\d+', 'AVX2+FMA3 (ymm)' if want_fma else 'AVX (ymm)'
         else:
