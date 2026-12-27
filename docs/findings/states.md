@@ -53,6 +53,7 @@ boards, what each did wrong, and what holds it now.
 | A part on its own thread | four flags that outlived the thread | stopped amid a long step and begun again, two threads stepped the one part |
 | The page's writer | the frame in flight, and the thread that writes it | an error other than the terminal's ended the thread; the page waited for its frame for good |
 | The CRT's level | a level, and whether it was a trial | resized amid the trial, the page forgot it was one |
+| The loop's setpoint, on the host | the board's ring, and the host's memory of the last one written | rows told or dropped since, the same setpoint written again was sent nowhere: the board stayed on a row's |
 
 The board's fourteen. Walked whole, the board as it was came to 2 740 states, and
 2 226 of them broke a law:

@@ -109,6 +109,7 @@ class Ctrl(Device, Controller, device=protocol.DEVICE_CTRL):
     def rows(self, rows):
         """(seconds, setpoint) rows onto the ring, 40 an op, each op all or none; how many."""
         wire = wire_rows(rows)
+        self._written = None
         for i in range(0, len(wire), ROWS_PER_OP):
             chunk = wire[i:i + ROWS_PER_OP]
             self._ack(CtrlOp.ROWS, pack(('u8', len(chunk)))
@@ -117,9 +118,12 @@ class Ctrl(Device, Controller, device=protocol.DEVICE_CTRL):
 
     def drop(self):
         """The queued rows dropped; the setpoint held."""
+        self._written = None
         return self._ack(CtrlOp.CLEAR)
 
-    #: The setpoint last written: a loop writes every pass, the wire only a change.
+    #: The setpoint the board's ring ends on, where `write` laid it last: a loop writes every pass, the wire only a change.
+    #: None once rows are told or dropped - what the ring ends on is theirs then, and the same setpoint again was sent
+    #: nowhere, the board left on a row's.
     _written = None
 
     def write(self, setpoint):

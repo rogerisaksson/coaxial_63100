@@ -69,6 +69,7 @@ class SimulatedCtrl(Controller):
 
     def rows(self, rows):
         wire = wire_rows(rows)
+        self._written = None
         for at in range(0, len(wire), ROWS_A_CALL):
             chunk = wire[at:at + ROWS_A_CALL]
             self._loop('ctrl_loop_rows', (ctypes.c_uint16 * len(chunk))(*[ms for ms, _ in chunk]),
@@ -78,12 +79,13 @@ class SimulatedCtrl(Controller):
 
     def drop(self):
         drive, lib = self.drive, stand.library()
+        self._written = None
         with drive._lock:
             drive._advance()
             lib.ctrl_rows_clear(lib.world_drive_loop(drive._slot))
         return True
 
-    #: The setpoint last written: a loop writes every pass, the ring only a change.
+    #: The setpoint the ring ends on, where `write` laid it last (`devices.ctrl.Ctrl`): None once rows are told or dropped.
     _written = None
 
     def write(self, setpoint):

@@ -98,4 +98,37 @@ def test_the_stand_in_stands_as_the_board(report):
                         walk.right, walk.said())
 
 
-TESTS = (test_the_stand_in_stands_as_the_board,)
+def _sent(ctrl):
+    """(the rows queued once a setpoint is written, rows told, and the setpoint written again; and once all are dropped and
+    it is written again): each write sent, the loop not run."""
+    ctrl.drop()
+    ctrl.write(ASIDE_DEG)
+    ctrl.rows([(0.0, 2.0 * ASIDE_DEG)])
+    ctrl.write(ASIDE_DEG)
+    after_rows = ctrl.state()['rows']
+    ctrl.drop()
+    ctrl.write(ASIDE_DEG)
+    return after_rows, ctrl.state()['rows']
+
+
+def test_a_setpoint_written_again_is_sent_once_rows_were_told(report):
+    """`write` sends a setpoint only where it changed, by the host's memory of the last: rows told, or dropped, since, the
+    memory said a setpoint the ring no longer ended on, and the same one written again went nowhere."""
+    stand_in = StandIn()
+    try:
+        sent = {'the stand-in': _sent(stand_in.board.ctrl)}
+    finally:
+        stand_in.close()
+    try:
+        board = Stage()
+    except imaged.Unmapped:
+        board = None
+    if board is not None:
+        try:
+            sent['the board'] = _sent(board.board.ctrl)
+        finally:
+            board.close()
+    report.check('a setpoint written again after rows, and after a drop, is sent', all(got == (3, 1) for got in sent.values()), sent)
+
+
+TESTS = (test_the_stand_in_stands_as_the_board, test_a_setpoint_written_again_is_sent_once_rows_were_told)
