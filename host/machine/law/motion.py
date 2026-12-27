@@ -41,10 +41,9 @@ BRACE_SURETY, WEP_SURETY_MIN, HOP_DRIVE_MAX = (
     brace.B['surety_thresh'], brace.B['wep_surety_min'], brace.B['hop_drive_max'])
 
 
-#: The joints whose drive's dry drag is fed along their setpoint's way (`wbc_pass.c`): the elbows', 1.23 N m, three times
-#: what swings a forearm, and the drives' observer settles at half of any push: asked 20 deg of swing they did 5; and the
-#: head's, 10 deg round of a look of 14, 2 s late. Fed to every light joint, the robot's spins drifted past 0.6 m in 12 of
-#: 80 where 8 had; to the shoulders too, its first text's walk bobbed under a woman's least (findings/arms.md).
+#: Joints whose drive dry drag is fed along setpoint rate (`wbc_pass.c`): elbows (1.23 N m, 3x forearm swing; ESO
+#: gave 5 of 20 deg) and head (10 of 14 deg, 2 s late). Fed to all light joints, spins drifted >0.6 m in 12/80 vs 8;
+#: with shoulders too, walk bob fell below human floor (findings/arms.md).
 FED = ('elbow', 'head')
 
 
@@ -225,7 +224,7 @@ def control(g, dt):
     held, rest = g['em_held'](g, s, unfelt)
     g['support'] = held
     ask['com_acc'] = barrier.barred(ask['com_acc'], s['com'], s['vcom'], float(g['fr'][modal.OMEGA]), held, rest, g['ringed'],
-                                    hull_=g['hull'])
+                                    hull_=g['hull'], gamma=g.get('gamma', barrier.GAMMA))
     barrier.ahead(g['ringed'], g['ringed_ahead'])
     ask['posture'][g['cervical']] += (g['bow'], head_yaw)
     ask['posture'] = beside.drawn(g, s, ask['posture'], poise, dt)

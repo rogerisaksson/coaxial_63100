@@ -13,7 +13,7 @@ from machine.eyes import camera, vision
 from machine.senses import edge, estimate, field, grip, inekf, momentum, observer, situation, touch
 from machine.moves import leap
 from machine.texts import ortho
-from machine.law import se2, supervisor
+from machine.law import margin, se2, supervisor
 from machine.law.se2 import WEP_S, dropped, doing, said
 from machine.process import bank, braking, gym as gyms, joints, page
 from machine.process.sensed import sensed
@@ -166,6 +166,16 @@ def _warm_sensed(g, body, world):
     g['sensed'](body, world.data.qpos[:body.m.nq].copy(), world.data.qvel[:body.m.nv].copy(), paced=False)
 
 
+def _monitored(g):
+    """The loop's phase margin probed on `g` where the gearboxes are in (`margin.monitor`): rigid, no loop needs a
+    rollback, and the probe moved the lodge's low-chair errand off its own course - K_d and gamma left whole."""
+    from machine.world import physics
+    if physics.BOXED > 0.0:
+        margin.monitor(g)
+    else:
+        margin.roll_back(g, 1.0, 1.0)
+
+
 def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
          tier='in-process') -> dict[str, Any]:
     """The robot stands on the floor on the loop, at rest: one dict of what a run holds; `tier`
@@ -215,6 +225,7 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
          'planner': planner.Here(), 'vision': vision.Here()}
     motion.laid(g)
     g['beat'] = _beat().laid(g)
+    _monitored(g)
     world.clock = lambda: g['t']
     bank.laid(g)
     from tools.cores import kept as c_kept
@@ -301,6 +312,10 @@ def relaid_here(g, yaw):
     g['axial_off'], g['axial_was'] = 0.0, float(g['out'][latent.REF][modal.AXIAL])
     g['_arm_dq'][:], g['_arm_snag'][:], g['_free_arm'][:], g['_arm_f'][:] = 0.0, 0.0, 0.0, 0.0
     supervisor.reset(g['bus'])
+    if g.get('margin') is not None:
+        margin.monitor(g, g['margin']['names'], g['margin']['amps'])
+    else:
+        margin.roll_back(g, 1.0, 1.0)
     for idx in filter(lambda i: i is not None, (g.get('waist_idx'), g.get('head_idx'))):
         g['posture'][idx] = 0.0
     dropped(g)
@@ -385,11 +400,13 @@ def passed(g, dt=LOCKSTEP_S):
         beat = g['beat']
         step = _idle_pass(g, dt, world, y, ev, laws, beat) if (g['n'] % ev) else law_pass(g, dt, world, y, ev, laws, beat)
         _kept = beat[4]
+        margin.before_drive(g)
         try:
             motion.drives(g, dt, step)
         finally:
             world._ahead = bool(world._ahead or (_kept[-1].value > 0))
             _kept[-1].value = 0
+            g['_probe'][0].value = -1
         if g.get('played') is not None or g.get('programs'):
             joints.played(g, world)
         if g['bank']['handover'] is not None and g.get('played') is None:
@@ -398,6 +415,7 @@ def passed(g, dt=LOCKSTEP_S):
         edge.held(world, 1.0 / (float(g['fr'][modal.OMEGA]) * dt))
         g['t'], g['n'] = g['t'] + dt, g['n'] + 1
         world.advance()
+        margin.after_advance(g, dt)
         return g['s'], g['loads'], g['ask'], g['out']
     finally:
         steps.behind(world)

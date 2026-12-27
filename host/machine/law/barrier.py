@@ -48,16 +48,16 @@ def hull(points):
     return np.array(lower[:-1] + upper[:-1])
 
 
-def ringed(acc, com, vcom, om, ring, rest):
+def ringed(acc, com, vcom, om, ring, rest, gamma=GAMMA):
     """`acc` (world, y up) with its floor part (x, z) held by the robot's capture point's barrier over a
-    hull's `ring` (k, 2), as far as `rest`; in C a ring's length a part (`motion.laid`), its
+    hull's `ring` (k, 2), as far as `rest`, decay `gamma` (/s); in C a ring's length a part (`motion.laid`), its
     np.maximum(0.0, d) Python's max(0.0, d) but at nan."""
     edge = np.roll(ring, -1, axis=0) - ring
     n = np.stack([edge[:, 1], -edge[:, 0]], axis=1) / np.linalg.norm(edge, axis=1)[:, None]
     n *= np.sign(blas.einsum('ij,ij->i', n, ring - ring.mean(axis=0)))[:, None]
     v, xi = vcom[[0, 2]], com[[0, 2]] + vcom[[0, 2]] / om
     h = blas.einsum('ij,ij->i', n, ring) - blas.mm(n, xi) - MARGIN_M
-    bound = om * (GAMMA * np.maximum(h, 0.0) - blas.mm(n, v))
+    bound = om * (gamma * np.maximum(h, 0.0) - blas.mm(n, v))
     a = acc[[0, 2]]
     for _k in range(SWEEPS):
         for ni, bi in zip(n, bound):
@@ -77,7 +77,7 @@ def ahead(law, left, warm_only=False, paced=True):
     from tools.cores import kept
     while left:
         k = left[0]
-        key = ((3,), (3,), (3,), (), (k, 2), ())
+        key = ((3,), (3,), (3,), (), (k, 2), (), ())
         get = getattr(law, 'get', None)
         found = None if get is None else get(key)
         warm = found is not None and kept.ready(found)
@@ -87,9 +87,9 @@ def ahead(law, left, warm_only=False, paced=True):
         z = np.zeros(3)
         ring = 0.1 * np.stack([libm.cos(angle), libm.sin(angle)], axis=1)
         if get is None:
-            law(z, z, z, 3.0, ring, 0.0)
+            law(z, z, z, 3.0, ring, 0.0, GAMMA)
         else:
-            law(z, z, z, 3.0, ring, 0.0, paced=paced and not warm)
+            law(z, z, z, 3.0, ring, 0.0, GAMMA, paced=paced and not warm)
         part = getattr(law, 'part', None)
         if part is None or part.made is not None or part.why is not None:
             left.pop(0)
@@ -97,12 +97,12 @@ def ahead(law, left, warm_only=False, paced=True):
             return
 
 
-def barred(acc, com, vcom, om, corners, rest, law=ringed, *, hull_=hull):
+def barred(acc, com, vcom, om, corners, rest, law=ringed, *, hull_=hull, gamma=GAMMA):
     """`ringed` by `law` (its C, or itself) over the hull of floor `corners` (n, 3) by `hull_` (its C,
-    `tools.cores.borne.hulled`, or `hull`)."""
+    `tools.cores.borne.hulled`, or `hull`), decay `gamma` (/s)."""
     if rest == 0.0:
         out = np.array(acc, float, copy=True)
         out[0] += 0.0
         out[2] += 0.0
         return out
-    return law(acc, com, vcom, om, hull_(np.asarray(corners)[:, [0, 2]]), rest)
+    return law(acc, com, vcom, om, hull_(np.asarray(corners)[:, [0, 2]]), rest, gamma)

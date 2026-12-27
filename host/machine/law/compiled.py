@@ -37,7 +37,7 @@ def laid(g):
     g['sured'] = bodied.on_args(brace.sured, 'sured', tuple(range(8)))     # the robot's ask and posture by its surety
     g['released'] = bodied.on_args(release.released, 'released', (0, 1, 2, 3, 5))     # the joints' clamps' shares
     g['poses'] = bodied.on_args(postures.poses, 'poses', (0, 1, 2, 3, 4, 5, 6, 7, 9, 10))
-    g['ringed'] = bodied.on_shapes(barrier.ringed, 'ringed', (0, 1, 2, 3, 4, 5))
+    g['ringed'] = bodied.on_shapes(barrier.ringed, 'ringed', (0, 1, 2, 3, 4, 5, 6))
     g['ringed_ahead'] = list(barrier.HULLS)
     g['modal_sensed'] = bodied.on_args(modal.sensed, 'modal_sensed', (0, 1, 2))     # the robot's sensing's arrays walked in C
     # the robot's edge's `y` an input of each, not a constant: guarded as one, a world laid anew (its own `y`) traced

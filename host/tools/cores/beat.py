@@ -28,6 +28,7 @@ class Beat(ctypes.Structure):
     _fields_ = [('world', _vp), ('gmo', _vp), ('tick', _vp), ('y', _vp), ('motor', _vp), ('link', _vp), ('imu', _vp),
                 ('span', _vp), ('idx', _vp), ('target', _vp), ('feed', _vp), ('kp', _vp), ('limit', _vp),
                 ('ahead_fn', _vp), ('stage', _vp), ('model', _vp), ('data', _vp), ('ahead', _vp),
+                ('probe_at', _vp), ('probe', _vp),
                 ('quat_at', _i), ('gyro_at', _i), ('accel_at', _i), ('q_at', _i), ('qd_at', _i), ('qm_at', _i),
                 ('tau_at', _i), ('link_at', _i), ('imu_at', _i), ('nimu', _i), ('nj', _i), ('n', _i)]
 
@@ -59,6 +60,8 @@ def laid(g):
     if nj != edge.TAU.stop - edge.TAU.start:
         raise ValueError('its world has %d motors, the robot\'s edge %d torques' % (nj, edge.TAU.stop - edge.TAU.start))
     stg, ahead = c_world.staged(), ctypes.c_int(0)
+    probe_at, probe = ctypes.c_int(-1), ctypes.c_double(0.0)
+    g['_probe'] = (probe_at, probe)
     b = Beat(world=ctypes.addressof(world.passing), gmo=ctypes.addressof(g['observer']['c']), tick=g['tick'][0],
              y=wbc.pointer(y), motor=wbc.pointer(world.motor), link=wbc.pointer(link), imu=wbc.pointer(f['imu']),
              span=wbc.pointer(f['span']), idx=wbc.pointer(idx, np.int32),
@@ -67,11 +70,11 @@ def laid(g):
              stage=None if stg is None else stg[2],
              model=None if stg is None else world.model._address,
              data=None if stg is None else world.data._address,
-             ahead=ctypes.addressof(ahead),
+             ahead=ctypes.addressof(ahead), probe_at=ctypes.addressof(probe_at), probe=ctypes.addressof(probe),
              quat_at=edge.QUAT.start, gyro_at=edge.GYRO.start, accel_at=edge.ACCEL.start, q_at=edge.Q.start,
              qd_at=edge.QD.start, qm_at=edge.QM.start, tau_at=edge.TAU.start, link_at=edge.LINK.start,
              imu_at=inekf.IMU.start, nimu=inekf.IMU.stop - inekf.IMU.start, nj=nj, n=len(idx))
     at = ctypes.addressof(b)
     return (functools.partial(lib.wbh_beat_felt, at), (at, lib.wbh_beat_drive), (at, lib.wbh_beat_passed), b,
             (idx, y, world.motor, link, f['imu'], f['span'], world.passing, g['observer']['c'], g['tick'], *cmd.values(),
-             ahead))
+             probe_at, probe, ahead))

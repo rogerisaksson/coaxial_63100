@@ -205,7 +205,7 @@ def test_warmed_errand_hulls_and_content_stamp(report, c):
 
     class FakeRun:
         def __init__(self):
-            self.s = {'g': {'ringed': bodied.on_shapes(barrier.ringed, 'ringed_w', (0, 1, 2, 3, 4, 5)),
+            self.s = {'g': {'ringed': bodied.on_shapes(barrier.ringed, 'ringed_w', (0, 1, 2, 3, 4, 5, 6)),
                             'ringed_ahead': [4, 11]}}
             self.told, self.ran = [], []
 

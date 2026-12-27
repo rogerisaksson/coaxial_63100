@@ -129,7 +129,7 @@ def hold_hulls(r):
     if ringed is not None:
         pending = []
         for k in barrier.HULLS:
-            part = ringed.get(((3,), (3,), (3,), (), (k, 2), ()))
+            part = ringed.get(((3,), (3,), (3,), (), (k, 2), (), ()))
             if part is None or (part.c is None and part.why is None):
                 pending.append(k)
         if pending:

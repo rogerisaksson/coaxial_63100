@@ -316,6 +316,20 @@ the torque 3 ms late) read within 0.11 dB and 1.7 deg.
   turning walk the low-pass felled alone (scenarios item 10). The cutoff that
   keeps 38 deg at both walking is 46 Hz; standing with the gearboxes in no
   cutoff does.
+- On the loop (`margin.monitor`, laid by `sprung.laid` with the gearboxes
+  in): the probe rides the robot's 1 kHz pass in C (`wbc_beat_drive`,
+  `probe_at`), one board's feed and no frame more; the edge's patch the tool
+  used fed nothing (-6000 dB). Rigid, laid by default, the probe moved the
+  low chair's errand off its course (test_errands) and no loop needs it.
+  Gearboxes in, the probe at 1.5 of the mesh's friction (3.24 N m hip, knee,
+  spine; 4.62 ankle; 1.54 shoulder) clears the play: at 0.5 N m the hip read
+  -8.9 dB on one flank. The law's command and, walking, the stride before's
+  inner torque at the same phase (128 bins) taken out, each tone read over a
+  1 s Hann window of whole cycles: standing, gearboxes in, the hip +5.1 dB
+  with 32.2 deg at 22 Hz (the tool +5.3, 31.7), +0.1 with 5.9 at 30 (alike);
+  K_d to 0.35 and gamma to 0.50 live. Rigid, no loop past -3 dB, standing or
+  walking. Walking, gearboxes in, the hip rolls back to 0.35 where the tool
+  reads 0.58, the spine 0.63 where 0.57.
 
 ## The lowering
 

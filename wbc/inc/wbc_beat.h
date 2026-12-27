@@ -29,6 +29,8 @@ typedef struct
   const void   *model;
   void         *data;
   int          *ahead;
+  const int    *probe_at; /**< optional 1 kHz feed probe: driven index (-1 off) and torque offset (N m) */
+  const double *probe;
   int           quat_at;  /**< y's offsets: the robot's turn, spin, specific force, angles, rates, motors' angles, torques, link */
   int           gyro_at;
   int           accel_at;
