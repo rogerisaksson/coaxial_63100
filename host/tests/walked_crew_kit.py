@@ -2,10 +2,8 @@
 from coaxial.errors import RigError
 from coaxial.graphics.crew import Crew
 from render_crew_kit import CAM, crew_of_two
-from walked_kit import Replayed, walked
+from walked_kit import ANOTHERS, ITS_OWN, NOTHING, Replayed, walked
 
-#: What a collect handed out is told as: nothing, the frame sent last, another one's strips.
-NOTHING, ITS_OWN, ANOTHERS = 'nothing', 'its own', "another's"
 
 
 def _taken(call):

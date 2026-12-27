@@ -19,6 +19,8 @@ import time
 WALK_S = 200.0
 #: The faults a report tells of, each by the shortest words that led there.
 TOLD = 6
+#: What a read handed out is told as, where a kit's answers name their asks: nothing, its own ask's, another's.
+NOTHING, ITS_OWN, ANOTHERS = 'nothing', 'its own', "another's"
 
 
 class Machine:

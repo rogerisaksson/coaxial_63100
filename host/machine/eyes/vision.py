@@ -174,11 +174,33 @@ class Apart:
     def __init__(self):
         self._aside, self.pending, self._looks = aside.Aside('machine.eyes.vision', 'its vision'), False, []
         self._things, self._boxed, self._owed = None, {}, False
+        #: The answers asked for and not read yet: a read cut short leaves its answer in the pipe.
+        self._unread = 0
+
+    def _ask(self, ask):
+        """`ask` sent its process, an answer owed for it."""
+        self._aside.send(ask)
+        self._unread += 1
+
+    def _answer(self):
+        """The answer to the ask sent last: those a read cut short left before it are read past - handed out, each ask
+        after got the answer of the one before. The process ended, none is owed and no look flies."""
+        aside = self.ready()._aside
+        try:
+            while True:
+                got = aside.recv()
+                self._unread -= 1
+                if self._unread <= 0:
+                    return got
+        except MachineError:
+            self._unread, self.pending = 0, False
+            raise
 
     def start(self, g=None, looks=(), head=None, dt=0.0, everywhere=True, at=None):
         """`Here.start` asked of its process - the look in flight before it dropped -; `g` None, its process spawned,
         its ready owed (`ready`)."""
-        self._owed = self._owed or self._aside.process is None
+        if self._aside.process is None:         # a process anew owes its ready, and no answer of the one before
+            self._owed, self._unread = True, 0
         self._aside.start()
         if g is None:
             return
@@ -187,8 +209,8 @@ class Apart:
         assert head is not None, 'a look is asked from the robot\'s head'
         # the robot's head as floats, its arrays laid anew there (`main`): two arrays pickled were most of an
         # ask's 37 us
-        self._aside.send(('look', _laid(g), self._changed(looks), len(looks), (tuple(map(float, head['pos'])),
-                          tuple(map(float, head['quat']))), g['t'] if at is None else at, dt, everywhere))
+        self._ask(('look', _laid(g), self._changed(looks), len(looks), (tuple(map(float, head['pos'])),
+                   tuple(map(float, head['quat']))), g['t'] if at is None else at, dt, everywhere))
         self.pending, self._boxed = True, {}
 
     def _changed(self, looks):
@@ -206,8 +228,8 @@ class Apart:
         """The look in flight's things, waited for: those it last laid where its boxes are theirs to the bit (SAME) -
         seated, every look's -, those with the rows told anew where the rest are (ROWS: a chair or a bed creeping
         under the robot, every look's - built whole, 130-150 us of numpy floats in tuples a look)."""
+        got = self._answer()
         self.pending = False
-        got = self.ready()._aside.recv()
         if isinstance(got, str):
             return self._things
         self._things = things.patched(self._things, got[1], got[2:]) if got[0] == ROWS else things.things(got)
@@ -230,15 +252,15 @@ class Apart:
         own."""
         joined(g)
         if least not in self._boxed:
-            self._aside.send(('boxes', _laid(g), least))
-            self._boxed[least] = things.things(self.ready()._aside.recv())
+            self._ask(('boxes', _laid(g), least))
+            self._boxed[least] = things.things(self._answer())
         return self._boxed[least]
 
     def slots(self, g):
         """Snapshot the remote registry slots dict held by `vision.Apart`."""
         joined(g)
-        self._aside.send(('slots', _laid(g)))
-        return self.ready()._aside.recv()
+        self._ask(('slots', _laid(g)))
+        return self._answer()
 
     def reset_slots(self, g, slots):
         """Replace remote registry slots and clear cached delta-looks on `checkpoint.restore`."""
@@ -248,8 +270,8 @@ class Apart:
         self._boxed.clear()
         if self._aside.process is not None:
             g['registry'] = Kept()
-            self._aside.send(('reset', slots))
-            self.ready()._aside.recv()
+            self._ask(('reset', slots))
+            self._answer()
         else:
             g['registry'] = slots
 
