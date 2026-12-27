@@ -257,3 +257,39 @@ before it. The climb fails 0.05 m right of the middle (three treads up, then bac
 before the riser, the map lost on the flight), 0.35 m before the riser (down
 on the floor before the stair) and at 0.8 m/s (down on the loft). None of
 the three is traced yet; the told flight stands 3 of 3.
+
+## The pace on a flight, and a stop on it
+
+A stop asked on the told flight fell 0 of 3; only one asked at the top stood.
+The brake is not what fails. To the top the climb stopped at 2.4 s goes as
+the one walked whole, step for step, and both run: 0.51 m/s at the first
+riser, 0.86 to 0.94 by the fourth tread, a last swing of 1.1 m onto the
+landing - there the walk lands at 0.79 m/s and stands, the brake at 1.38 and
+falls.
+
+- The soles are laid a tread a step by a cruise held to 0.52 to 0.65 m/s, and
+  each swing keeps the tread it left for; the body was driven at what was
+  asked, 1.17 m/s. Against the law's own capture point the landings fall 0.06,
+  0.16 and 0.25 m short, the fourth under the centre itself, and the body is
+  faster each step.
+- The pace has to fit the treads. Asked 0.6 m/s the climb is even and stands
+  3 of 3, and stopped on the flight 7 of 9 stand (0.78 against 0, 2.4 spreads);
+  0.5 m/s falls, 0.7 stands 1 stop of 3. The rhythm follows neither, so the
+  window is narrow: a run a step is 0.57 m/s as the walk begins and 0.69 once
+  its rate has risen.
+- So the pace is held where it is governed (`way.flight`, beside the cocoon's
+  cap): from 0.6 m before a flight's first riser to 0.3 m past its last, no
+  faster than a run a step at two steps a second. The scene stands 3 of 3,
+  stops on the flight 7 of 9; by sight a climb asked 0.8 m/s, that fell on
+  the loft, stands on it.
+- A pace asked under the flight's is left as asked. Raised to the flight's in
+  the governor the asking was let go on its way and the robot stood where it
+  was; the climb asked under 0.55 m/s still falls.
+
+The two stops of nine that fall stand 3 to 4 s first. The robot comes to
+`stand` with a sole on each of two treads, both whole on them. The stand lays
+the lower sole's landing beside the upper, a riser up, and does not take that
+step (no need of one: its capture point lies between its soles); the lower
+sole, bearing 0 to 26 N with the body over the upper, is drawn back along its
+own tread instead - 0.75, 0.66, 0.60, 0.54 m - and off its rear edge. A
+closing step on a flight is not built.
