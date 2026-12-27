@@ -168,7 +168,32 @@ falls alike. Measured on the told flight, the law as it stands:
   its most of the 0.19 asked, and lands 0.10 m up; in that second the body
   goes 0.39 m, asked 0.25.
 
-A swing onto a 0.15 m tread wants 0.7 s and more where the rhythm gives a
-step 0.43 to 0.52 s, and the body does not wait for it. What sets the lift's
-pace - the drives' bounds, the bus's slew and jerk, the clearance's own gains
-- is not told apart yet.
+That read the wait for the lift. The law replayed in Python beside its compiled
+self, one swing a probe:
+
+- The lift is neither slow nor bound. The foot is 0.145 m up 0.17 s after it
+  leaves, no joint of the leg at a torque bound in any pass, the bus's slew
+  and jerk let off the same run to the digit.
+- The ask is not low: 0.19 to 0.20 m over the law's floor in the first fifth
+  of the swing, the landing a rise over the standing sole.
+- The sole stalls at the ankle's stop. A swing not yet clear of the tread was
+  held where it was (`landings.guarded`), behind the hips; lifted there the
+  knee folds back, and a level sole then takes the ankle to its -50 degrees
+  with the sole 0.117 m up (0.5 m/s) to 0.170 (0.25 m/s) - under the tread's
+  clearance, so the swing was never let go and came down on the nosing.
+- Held instead with its toes a margin short of the first riser up on its way
+  (`treads.brinks`), the same swing at 0.25 m/s clears: the hip flexes to 45
+  degrees, the ankle stays 3 inside its range, the sole is 0.193 m up and let
+  go at 0.61 of its clock. At 0.5 m/s the hips are past the held sole 0.2 s
+  later and the ankle stands at its stop again (0.147 m).
+- What is left is the way along. Once clear the swing has 0.17 s of its clock
+  and ends with its middle 2 cm past the riser's face, its heel 10 cm off the
+  tread. On a flight a sole goes two runs a swing and the body one run a
+  step: the pace is the run over the step's time, 0.64 m/s at the walk's
+  rhythm. A slower walk does not fit the treads unless its rhythm slows with
+  it, and the rhythm lowered and the pace tied to it by a probe's hand (0.30
+  m/s at 0.45 to 0.6 of the rate; 0.25 and 0.35 m/s at 0.7) fall alike.
+
+The flight wants a gait of its own - a tread a step, the body waiting over
+the standing sole while the other goes two runs - not the walk's with its
+numbers turned. Not built.

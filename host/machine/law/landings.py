@@ -30,6 +30,10 @@ EVENS = gait.table('stride')['evens']
 TURNING_RAD = 0.05
 
 
+#: How far on of where it is each sole is held (`guarded`), along and across: nowhere - no riser on its way.
+UNHELD = np.zeros((2, 2))
+
+
 def meets(xi, c, flat, cruise, om, turns, wide, *, across=0.0, reach=REACH_M, apart=APART_M, planted=UNTURNED,
           rest=UNTOLD, on=0.0, spot=1.0):
     """Where each sole lands (2, 2: along, across): meeting the robot's capture point `xi`, a step's offset
@@ -61,14 +65,14 @@ def meets(xi, c, flat, cruise, om, turns, wide, *, across=0.0, reach=REACH_M, ap
     return np.stack([landed, side + LIMBS * np.maximum(LIMBS * (meet[:, LEFT] - side), span / libm.cos(planted[::-1]))], axis=1)
 
 
-def guarded(meet, over, flat, apart, planted=UNTURNED):
-    """Each striding sole's target (2, 2: along, across) - from `flat` to its landing `meet` as far as it
-    clears the floor (`over`) - held APART_M its own side of the other sole while their middles lie within a
+def guarded(meet, over, flat, apart, planted=UNTURNED, hold=UNHELD):
+    """Each striding sole's target (2, 2: along, across) - from `flat`, or as far `hold` on as a riser on its way
+    lets it (`treads.brinks`), to its landing `meet` as far as it clears the floor (`over`) - held APART_M its own side of the other sole while their middles lie within a
     sole's length along the robot's way, `apart` past it: a track narrower than its soles are wide passes the
     standing sole, then closes. As it was where far enough off. The other sole's side as `meets` reads it, as
     it was planted: read on the robot's way turned on, it held a turn's inside sole 0.2 m inside the robot's
     centre after `meets` had let it land under the robot."""
-    target, other = flat + (meet - flat) * over[:, None], flat[::-1]
+    target, other = (flat + hold * (1.0 - over[:, None])) + (meet - flat) * over[:, None], flat[::-1]
     overlap = clip(1.0 - np.abs(flat[:, ALONG] - other[:, ALONG]) / (2.0 * HALF_M), 0.0, 1.0)
     floor = apart + (APART_M - apart) * overlap
     side = other[:, LEFT] + (other[:, ALONG] - target[:, ALONG]) * libm.tan(planted[::-1])
@@ -120,5 +124,6 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     meet = meet + blas.mm((s_new - s_meet)[:, None] * way[None, :], xz.T)
     over = clip((y[LOWEST] - fr[FLOOR] - top) / CLEAR_M, 0.0, 1.0)
     # each sole's landing and its aim this pass (`guarded`), told in the ask
-    a[MEET], a[AIM] = meet.ravel(), guarded(meet, over, flat, apart, fr[PLANTED]).ravel()
+    hold = blas.mm((treads.brinks(fr[MAP_ALONG], fr[MAP_RISE], told, s_now, s_new) - s_now)[:, None] * way[None, :], xz.T)
+    a[MEET], a[AIM] = meet.ravel(), guarded(meet, over, flat, apart, fr[PLANTED], hold).ravel()
     return cruise, meet, top, land, adj, over, apart
