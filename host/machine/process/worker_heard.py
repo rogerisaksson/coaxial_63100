@@ -275,15 +275,18 @@ def heard(g, gym, command):
 
 def told_floor(g, profile):
     """A floor told the robot into its frame's map (`modal.MAP_*`): (along, rise) m from where the
-    robot stands along its heading, its heights over the floor under the robot; None forgets it, and the floor is
+    robot stands along its heading - its ankles, its pelvis less how far its stance's hollow holds that ahead of them
+    (`hollow.ahead`) -, its heights over the floor under the robot; None forgets it, and the floor is
     the robot's eyes' to lay again (`relief.laid`)."""
     g['fr'][modal.MAP_N] = 0.0
     g['floor_told'], g['floor_seen'], g['floor_feet'], g['flight'] = profile is not None, None, None, None
     if profile is None:
         return
     import numpy as np
+    from machine.law import hollow
     fr, pts, hd = g['fr'], np.array(profile, float)[:modal.MAP_K], float(g['heading'])
-    fr[modal.MAP_AT], fr[modal.MAP_WAY] = (g['est']['pos'][0], g['est']['pos'][2]), (libm.sin(hd), libm.cos(hd))
+    way, on = (libm.sin(hd), libm.cos(hd)), hollow.ahead(g)
+    fr[modal.MAP_AT], fr[modal.MAP_WAY] = (g['est']['pos'][0] - on * way[0], g['est']['pos'][2] - on * way[1]), way
     fr[modal.MAP_ALONG][:len(pts)], fr[modal.MAP_RISE][:len(pts)] = pts[:, 0], pts[:, 1]
     fr[modal.MAP_N] = float(len(pts))
     from machine.way import flight

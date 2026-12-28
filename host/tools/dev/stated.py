@@ -58,7 +58,8 @@ CEILING = {
     # hollow, its knee and its legs' lean (`[figure.stand]`): a posture chosen, none the solver derives; 196: a thigh's
     # guard wider at its top, over the hip (`[guards]` thigh): its outline, construction; 191: the chest's drives' boards
     # coaxial on their motors again, the library's 70 mm one (`[drives.inverters]`) - where a board apart stood, and
-    # how far behind it its twin, are stated no more
+    # how far behind it its twin, are stated no more; 189: the stance's knee and its legs' lean are stated no more - the
+    # knee the walk's own, the lean found for the mass over the soles' middle
     # 39: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
     # solid, its hips' roll's pair and its ankles' balls laid for its units: construction, none of it the
     # solver's to derive; 40: how high its hips' yaw units stand, over its folded thighs; 41: the reserve its
@@ -82,7 +83,7 @@ CEILING = {
     # study takes none of the stance of the build under it - a back's lean, a knee and the legs' lean as a straight
     # back's (`[figure.stand]`): the same posture kept, stated where the build under the study now states another
     'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 96,
-    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 191,
+    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 189,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
     'machine/humanoids/gynoid_mesomorph_medium_r80.toml': 3,

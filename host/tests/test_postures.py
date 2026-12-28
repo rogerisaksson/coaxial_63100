@@ -16,6 +16,8 @@ from gynoid_kit import Report
 #: How far ahead of where a straight back has it the stance may stand the robot's mass over its soles, m: standing still
 #: alone - its walk is a straight back's, and stumbled with its mass 13 mm ahead.
 MASS_M = 0.020
+#: ... and where its legs' lean is found, how near its soles' middle its mass is laid, m.
+MIDDLE_M = 0.001
 
 
 def _seated(hips, behind, trunk):
@@ -163,8 +165,9 @@ def _faces(placed, name):
 
 def test_the_robot_stands_with_a_hollow_back(report):
     """`figure.stand` and `figure.rest`, laid as one (`World.stand_at`): each sole level, its ankle as far behind its hip as the legs
-    lean, the pelvis tipped and the trunk leant back, the head level and the arms plumb on it; its mass no more than MASS_M
-    ahead of where a straight back has it; and its pelvis off its stance (`tipped.leant`) none, whatever way it faces."""
+    lean, the pelvis tipped and the trunk leant back, the head level and the arms plumb on it; its mass over its soles'
+    middle, where its law holds it, within MIDDLE_M - or, its legs' lean told, no more than MASS_M ahead of where a straight
+    back has it; and its pelvis off its stance (`tipped.leant`) none, whatever way it faces."""
     from machine import libm
     from machine.body import build, figure, tipped
     segs, ahead = build.segments(), {}
@@ -181,8 +184,11 @@ def test_the_robot_stands_with_a_hollow_back(report):
         figure.STAND_PELVIS, -figure.STAND_BACK, 1e3 * lean),
         all(abs(leans[n] - want[n]) < 0.1 for n in want) and abs(behind - lean) < 1e-3 and abs(low) < 1e-3,
         '%s, the ankle %.1f mm behind its hip, its sole %.2f mm off the floor' % ({n: round(v, 3) for n, v in leans.items()}, 1e3 * behind, 1e3 * low))
-    report.check('its mass no more than %.0f mm ahead of where a straight back has it' % (1e3 * MASS_M), abs(ahead[1.0] - ahead[0.0]) < MASS_M,
-                 '%.1f mm ahead, straight %.1f' % (1e3 * ahead[1.0], 1e3 * ahead[0.0]))
+    middle, found = (figure.BALL - figure.HEEL) / 2.0, bool(figure.STAND_BACK) and figure.STOOD_LEGS is None
+    report.check("its mass over its soles' middle within %.0f mm, its legs' lean found; told, no more than %.0f mm ahead of where a "
+                 'straight back has it' % (1e3 * MIDDLE_M, 1e3 * MASS_M),
+                 abs(ahead[1.0] - middle) < MIDDLE_M if found else abs(ahead[1.0] - ahead[0.0]) < MASS_M,
+                 '%.1f mm ahead of its ankle, its soles\' middle %.1f, straight %.1f' % (1e3 * ahead[1.0], 1e3 * middle, 1e3 * ahead[0.0]))
     off = [tipped.leant(tipped.rested(libm.cos(0.5 * yaw), libm.sin(0.5 * yaw))) for yaw in (0.0, 1.0, -2.5)]
     report.check('stood, its pelvis is off its stance by none whatever way it faces; upright, by its tip',
                  max(off) < 1e-5 and abs(tipped.leant((1.0, 0.0, 0.0, 0.0)) - figure.STAND_PELVIS) < 1e-9, '%s deg' % off)
@@ -218,24 +224,30 @@ def test_the_back_straightens_as_the_robot_sits(report):
     world, body, _m, _driven, limbs, _sense, _est, _s, _y, fr, _rest, _rest_y = sprung.statics_laid()
     names, framed = list(rounds.DRIVEN), fr[hollow.FRAMED].copy()
     stood, straight = (np.radians([figure.stand(whole)[n] for n in names]) for whole in (1.0, 0.0))
-    g = {'joints': [figure.JOINTS.index(n) for n in names], 'posture': stood.copy(), 'fr': fr, 'st': np.zeros(3 * latent.P)}
+    g = {'joints': [figure.JOINTS.index(n) for n in names], 'posture': stood.copy(), 'fr': fr, 'st': np.zeros(3 * latent.P),
+         'y': np.zeros(modal.SENSED)}
     hollow.laid(g)
     flat = framed if g['hollow'] is None else framed + g['hollow'][1]
 
-    def told(axial=0.0, lean=0.0, seat=0.0, paced=0.0):
+    def told(axial=0.0, lean=0.0, seat=0.0, paced=0.0, speed=(0.0, 0.0)):
         out, bears = np.zeros(latent.OUT), np.zeros(len(ortho.MANIFOLDS))
         out[latent.REF][[modal.AXIAL, modal.PITCH]] = axial, lean / modal.PITCH_RAD
         bears[ortho.FURNITURE.start] = seat
         g['st'][latent.NOW][latent.GAIN] = paced
+        g['y'][modal.VCOM], g['_hollow_sped'] = (speed[0], 0.0, speed[1]), 0.0
         hollow.kept(g, out, bears)
         return np.concatenate([g['posture'], fr[hollow.FRAMED]])
-    stands = [float(np.abs(told(**kw) - np.concatenate([stood, framed])).max()) for kw in ({}, {'axial': 0.1}, {'lean': 0.36})]
-    sits = [float(np.abs(told(**kw) - np.concatenate([straight, flat])).max())
-            for kw in ({'axial': 1.57}, {'lean': -1.57}, {'axial': 1.0, 'seat': 0.45}, {'axial': 0.065, 'paced': 1.0},
-                       {'axial': 0.6, 'lean': 0.36})]
-    report.check('stood still its back is hollow whole; walking, crouched to hop, sat, lain back and on an edge it is straight',
+    still = (0.0, 0.0)
+    stands = [float(np.abs(told(speed=speed, **kw) - np.concatenate([stood, framed])).max())
+              for kw, speed in (({}, still), ({'axial': 0.1}, still), ({'lean': 0.36}, still), ({}, (0.06, 0.10)))]
+    sits = [float(np.abs(told(speed=speed, **kw) - np.concatenate([straight, flat])).max())
+            for kw, speed in (({'axial': 1.57}, still), ({'lean': -1.57}, still), ({'axial': 1.0, 'seat': 0.45}, still),
+                              ({'axial': 0.065, 'paced': 1.0}, still), ({'axial': 0.6, 'lean': 0.36}, still),
+                              ({}, (0.0, -0.6)), ({}, (0.3, 0.3)))]
+    report.check('stood still its back is hollow whole; walking, crouched to hop, sat, lain back, on an edge and going over the '
+                 'floor by a pull or a shove it is straight',
                  max(stands + sits) < 1e-15, 'off %s and %s rad' % (stands, sits))
-    # the knees' bend is laid off the frame's knee and added to the posture's: the frame left at the stance's 2 degrees
+    # the knees' bend is laid off the frame's knee and added to the posture's: the frame left at a stance's 2 degrees
     # under a posture gone to 6, a crouch asked 0.60 stood at 0.68 and a walk asked 0.25 strode at 0.34
     plant = _framed_straight(world, body, limbs, float(fr[modal.DT]))
     report.check('and its frame then - its pitch, its knees\' rest, its legs\' reach, its arms\' hang - is the one its world '
@@ -243,9 +255,32 @@ def test_the_back_straightens_as_the_robot_sits(report):
                  float(np.abs(flat - plant).max()) < 1e-6 and (g['hollow'] is None or float(np.abs(flat - framed).max()) > 1e-4),
                  'gone %s, the world\'s %s, stood %s' % (np.round(flat, 6).tolist(), np.round(plant, 6).tolist(),
                                                         np.round(framed, 6).tolist()))
+    # gone by its speed it comes back over a second: back at once it came and went with a stand's sway after a stop
+    dt, back = float(fr[modal.DT]), []
+    for speed in (0.6, 0.0, 0.0):
+        back.append(hollow.sped(back[-1] if back else 0.0, speed, dt))
+    report.check('sped up it is gone at once, and slowed it comes back over %.0f s, not at once' % hollow.BACK_S,
+                 back[0] == 1.0 and 1.0 - 3.0 * dt / hollow.BACK_S < back[2] < back[1] < 1.0, 'gone %s' % np.round(back, 4).tolist())
     way = np.linspace(0.0, 2.0, 2001)
     most = max(float(np.abs(np.diff([hollow.gone(*(x if k == i else 0.0 for i in range(4))) for x in way])).max()) for k in range(4))
+    most = max(most, float(np.abs(np.diff([hollow.sped(0.0, x, 0.001) for x in way])).max()))
     report.check('and it goes smoothly', most < 0.02, 'at most %.4f of it in a thousandth of a unit' % most)
+    # a floor is told from where the robot stands: laid from its pelvis, the stairs' risers lay 49 mm on and its toe met one
+    from machine.process import worker
+    from machine.world import floor
+    at, back = (0.3, 0.9, -1.2), figure.ahead() if g['hollow'] is not None else 0.0
+
+    def anchored(heading, **kw):
+        told(**kw)
+        g['est'], g['heading'] = {'pos': at}, heading
+        worker.told_floor(g, floor.told_stairs())
+        return float(fr[modal.MAP_AT][0]) - at[0], float(fr[modal.MAP_AT][1]) - at[2]
+    got = [anchored(0.0), anchored(0.5 * math.pi), anchored(0.0, axial=1.57)]
+    worker.told_floor(g, None)
+    report.check('a floor told the robot is laid from its ankles: %.0f mm behind its pelvis as it stands hollow, whichever way it '
+                 'heads; under its pelvis, its back straight' % (1e3 * back),
+                 max(abs(a - b) for one, want in zip(got, ((0.0, -back), (-back, 0.0), (0.0, 0.0))) for a, b in zip(one, want)) < 1e-9,
+                 'laid %s m off its pelvis' % [tuple(round(v, 4) for v in one) for one in got])
 
 
 ROSTER = [test_the_seat_holds_the_robots_legs_as_it_sits, test_the_robots_legs_as_what_bears_its_holds_them,

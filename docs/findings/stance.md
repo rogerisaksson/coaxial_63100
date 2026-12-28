@@ -1,10 +1,11 @@
 # Findings: how the robot stands and reads from the side
 
 The coax build stands still with a hollow back: its trunk leant 6 degrees
-back on a level pelvis, its knees told 2 degrees, its hips ahead of its
-ankles, its arms plumb. Walking, crouched, sat and lain the back is
-straight. What the eye reads as form is the guards' on a rise under them,
-and the chest's drives stand 25 mm further back than they did.
+back on a level pelvis, its knees the walk's 6 degrees, its hips 49 mm ahead
+of its ankles, its arms plumb. Walking, crouched, sat, lain and going over
+the floor the back is straight. What the eye reads as form is the guards' on
+a rise under them, and the chest's drives stand 25 mm further back than they
+did.
 
 ## A back leant back costs the walk
 
@@ -37,8 +38,8 @@ pass that has both soles locked (`patch.locked`):
 The law's frame is laid once, of the robot as it is set down
 (`statics.frame`): its pitch, its knees' rest, its legs' reach, its arms'
 hang. With the posture and the pitch gone alone, the knees' bend - laid off
-the frame's knee, the stance's 2 degrees, and added to a posture's knee gone
-to the walk's 6 - folded 4 degrees too deep. The whole frame goes now
+the frame's knee, a stance's 2 degrees then, and added to a posture's knee
+gone to the walk's 6 - folded 4 degrees too deep. The whole frame goes now
 (`hollow.FRAMED`):
 
 | Asked | The pitch alone | The whole frame |
@@ -51,8 +52,14 @@ to the walk's 6 - folded 4 degrees too deep. The whole frame goes now
 - The frame the hollow goes to is the one the world lays of the robot set
   down with a straight back, within 1e-6 (`test_postures`).
 - The manifest's knee is a straight back's too: the texts fold the seats and
-  the beds from it. Told the stance's 2 degrees, a seat's text and the law
+  the beds from it. Told a stance's 2 degrees, a seat's text and the law
   stood 4 apart.
+- The hollow goes with the mass's speed over the floor too, 0.15 to 0.40
+  m/s, however the robot came by it, and comes back over 1 s
+  (`hollow.sped`). A hand pulled back 25 N for 1.1 s set the robot stepping
+  back 1.17 m and going still, leant back at every step; main stood after
+  0.70 m, the stance now after 0.81. Back as fast as it went, from 0.10 m/s
+  on, the hollow came and went with a stand's own sway after a stop.
 - The study, the build on drives as bought, keeps the stance it had: its
   pelvis tipped 6 degrees and nothing of the coax's. Both as one stood its
   spine 12 degrees back.
@@ -65,14 +72,39 @@ and Baltzopoulos 2019, 13 adults on a force plate).
 
 - The robot's law holds the mass over the soles' middle, 31 mm ahead of the
   ankle, whatever lean the stance tells the legs. Set down with legs leant
-  2.5 degrees or 3.55, the robot stands the same half a second later: knee
+  2.5 degrees or 3.55, the robot stood the same half a second later: knee
   5.4, ankle -6.7, pelvis 52 mm ahead of the ankles.
-- The knee stands at 5.4 degrees for 2 told. The height's spring asks the
-  mass up 0.146 m/s^2 for good and nothing gives: 4.8 N of the weight's 323
-  that the stack does not deliver, and no integral. The legs stand 0.72 mm
-  short, which near a straight knee is 3.4 degrees.
+- The knee stood at 5.4 degrees for 2 told, at 5.6 for 4. The height's spring
+  asks the mass up 0.146 m/s^2 for good and nothing gives: 4.8 N of the
+  weight's 323 that the stack does not deliver, and no integral. The legs
+  stand 0.72 mm short, which near a straight knee is 3.4 degrees.
 - That holds on every build and is not put right here: every height in every
-  scenario would move. The knee's drive carries some 2 N m for it.
+  scenario would move. So the stance is told as the robot stands it
+  (`[figure.stand]`): its knees the walk's 6 degrees, and its legs' lean not
+  told but found (`tipped.legs_lean`), the one that lays its mass over its
+  soles' middle: 3.65 degrees, its hips 49 mm ahead of its ankles. Set down
+  so the robot stands where it was set: knee 6.0, ankle -6.8, its pelvis
+  48.7 mm ahead.
+- A straighter standing knee waits on the step's solver: at a knee of 2
+  degrees `wrench.step` and `wbc.step` stand 1.44 N m and 4.9 N apart, and
+  from 4 they agree.
+
+## A floor is told from the ankles
+
+- A floor is told the robot from where it stands (`worker.told_floor`), and
+  was laid from its pelvis's estimate. The hollow holds the pelvis 49 mm
+  ahead of the ankles, so every riser of the stairs lay 49 mm further on
+  than it stood.
+- Read a pass at a time, the mass, its speed and its capture point were
+  main's to 1 mm through the walk's start. The landings were not: the left
+  sole's was laid 15 to 22 mm short, the right's at 0.173 to 0.180 m for
+  main's 0.131, flat before the first riser, and its toe met the riser.
+- The floor is laid from the ankles now (`hollow.ahead`): the stairs are
+  risen from 7 of 7 lays, turned -0.0003 to 0.0003 rad, where main rises
+  from 5. Which lay falls is chance, on main too.
+- No rate of the hollow's going moved the first step: gone by a rhythm's
+  gain of 0.1, 0.2 or 1.0, or lagged 0.5 and 1.0 s, the left sole first
+  landed at 0.034 to 0.036 m for main's 0.051.
 
 ## The arms hang plumb, in the hips
 

@@ -42,14 +42,16 @@ def mass_ahead(pose, turn):
 @functools.cache
 def legs_lean():
     """How far the legs stand leant ahead about the ankles, deg: as told (`figure.STOOD_LEGS`), or the hips so far ahead that a trunk
-    leant `figure.STAND_BACK` back stands the robot's mass over its soles where a straight back has it; none where the trunk is plumb."""
+    leant `figure.STAND_BACK` back stands the robot's mass over its soles' middle, where its law holds it; none where the trunk is
+    plumb. Laid with its mass where a straight back's laid pose has it, 2 mm ahead of the ankles, the robot leant on 15 mm once set
+    down and stood no pose it was told."""
     if figure.STOOD_LEGS is not None:
         return float(figure.STOOD_LEGS)
     if not figure.STAND_BACK:
         return 0.0
     turn = figure.rx(math.radians(STAND_PELVIS)) if STAND_PELVIS else figure.IDENT
-    straight, low, high = mass_ahead(figure.stand(0.0, 0.0), figure.IDENT), 0.0, LEGS_MOST_DEG
+    middle, low, high = (figure.BALL - figure.HEEL) / 2.0, 0.0, LEGS_MOST_DEG
     for _halving in range(HALVINGS):
         mid = 0.5 * (low + high)
-        low, high = (mid, high) if mass_ahead(figure.stand(1.0, mid), turn) < straight else (low, mid)
+        low, high = (mid, high) if mass_ahead(figure.stand(1.0, mid), turn) < middle else (low, mid)
     return low
