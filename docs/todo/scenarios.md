@@ -31,8 +31,10 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    1; stairs down, the lodge's stair and a slope across 0. The sill, the rug
    and asphalt stand 13 of 13 wobbles and are held in test_scenarios again; a
    slope up 12 of 13, down 10. The flight up is climbed again, 3 of 3,
-   within the drives' bounds (held in test_scenarios): a swing not yet
-   clear is held
+   within the drives' bounds (held in test_scenarios; 9 of 13 wobbles, down
+   at 1e-4 and 5e-4 rad either way, where the wall, the tree, the hole, ice
+   told and untold, the mattress and seven of the player's scenes stand 13):
+   a swing not yet clear is held
    short of the riser on its way and keeps its heel-up pitch till it is
    clear. By sight, nothing told, the lodge's loft stair is climbed from 3
    starts of 6. On a flight the robot is driven no faster than a run a step
