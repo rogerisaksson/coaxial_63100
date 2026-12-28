@@ -1,8 +1,8 @@
 """What the coaxial build wears over its links: hands, shoes, its seat's nets and its guards."""
 from typing import Any
 
-from coaxial.graphics import clothed, guards, mecha_links, plated, sneaker
-from coaxial.graphics.gynoid_form import Z0
+from coaxial.graphics import clothed, formed, guards, mecha_links, plated, sneaker
+from coaxial.graphics.gynoid_form import Z0, figure_meshes
 from coaxial.graphics.lit import paint
 from coaxial.graphics.livery import TUBE
 from coaxial.graphics.panels import OPEN
@@ -45,11 +45,16 @@ def _shoes(ink):
 
 
 def guards_and_seats(out, liked):
-    """Return buttock honeycomb seat nets and coaxial-cleared honeycomb limb and torso guards."""
+    """Return buttock honeycomb seat nets and coaxial-cleared honeycomb limb and torso guards: laid on the body beside the
+    figure `liked`, or with none on the figure's own shell (`plated.own`) - a bench with no likeness drew a robot bare
+    of every guard -, and on its bust's and its hips' rise over that (`formed.under`)."""
     placed, frames = clothed.at_rest(out, pose_fn=mecha_links.posed)
     rested = plated.standing(out, frames)
     body = {p[1]: p[-1][0] for p in (liked or ()) if p[0].startswith('form_')
-            and (p[1] == 'torso' or p[1].partition('_')[2] in guards.LIMB)}
+            and (p[1] == 'torso' or p[1].partition('_')[2] in guards.LIMB)} or plated.own(*figure_meshes())
+    from coaxial.model.blocks import numpy as np
+    rise: dict[str, Any] = formed.under()
+    body = {seg: np.vstack([corners, rise[seg]]) if seg in rise else corners for seg, corners in body.items()}
     hard = [c for n, _par, c, _t in rested if n.startswith(('drive_', 'coax_', 'coaxrod_', 'stage_'))]
     surfaces = {seg: plated.beside(corners, placed[seg], hard) for seg, corners in body.items()}
     return plated.seats(placed, rested) + [(name, parent, (), offset, 0.0, mesh)

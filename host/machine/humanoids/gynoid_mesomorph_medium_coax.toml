@@ -63,7 +63,10 @@ knee = [-5.0, 155.0]
 # pictures the robot's look is drawn after wear them.
 [guards]
 thick_m = 0.0035
-thigh = [[0.12, 0.64, 48.0, 44.0, 2.5], [0.68, 0.81, 52.0, 34.0, 2.6]]
+# A thigh's pad stands on the hip's outside from just under the hip's joint, wider at its top than at its foot, on the
+# hip's rise (`coaxial.graphics.formed`): the hip's curve is the pad's. Ahead of the thigh and lower, as the stock's,
+# the jeans hung 36 mm narrower at the hips than the pictures' and 30 mm deeper.
+thigh = [[0.02, 0.58, 12.0, 50.0, 2.5, 0.22], [0.68, 0.81, 52.0, 34.0, 2.6]]
 upper_arm = [[0.14, 0.56, 0.0, 42.0, 2.4, -0.16], [0.72, 0.96, 0.0, 38.0, 2.2]]
 forearm = [[0.24, 0.74, -96.0, 34.0, 2.6, -0.20]]
 shank = [[-0.02, 0.10, 78.0, 34.0, 2.3], [0.14, 0.78, 85.0, 34.0, 2.6, -0.24]]
@@ -76,7 +79,7 @@ shank = [[-0.02, 0.10, 78.0, 34.0, 2.3], [0.14, 0.78, 85.0, 34.0, 2.6, -0.24]]
 # slats' rows empty, as the waist and the small of the back are: bowed and rolled to its travel's end the trunk laid
 # anything ahead under the cups (0.150 m up) onto the hips' yaw drives - the slats 0.05 mm off their leads at 82.5
 # deg, rolled 25 (`tools/render/trunk_worn.cleared`).
-torso = [[0.150, 0.248, 72.0, 15.2, 2.2, -0.24], [0.150, 0.248, 108.0, 15.2, 2.2, -0.24], [0.250, 0.315, 90.0, 7.5, 3.0, 0.12],
+torso = [[0.168, 0.268, 63.0, 20.0, 2.2, -0.24], [0.168, 0.268, 117.0, 20.0, 2.2, -0.24], [0.272, 0.318, 90.0, 7.5, 3.0, 0.12],
          [], [], [0.252, 0.362, -90.0, 25.0, 3.0, -0.15], [0.135, 0.175, -90.0, 14.0, 2.6, -0.25]]
 slim = 0.52
 limb_slim = 0.84

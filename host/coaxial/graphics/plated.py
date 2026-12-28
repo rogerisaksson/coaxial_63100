@@ -125,7 +125,7 @@ def framed(gone=()):
     return out
 
 
-def _own(meshes, extra):
+def own(meshes, extra):
     """{segment: corners}: the robot's own shell where its guards are laid with no body beside
     its figure - its limbs' and its trunk's lofts, its busts on that."""
     from coaxial.model.blocks import numpy as np
@@ -272,9 +272,9 @@ def beside(corners, frame, hard):
 def cleared(parts_, body, meshes, extra):
     """{segment: (corners, the mechanism's by it), its frame}: the surfaces the robot's guards
     are laid on - a body's parts' (`body` {segment: its 'form_' part}) or, with none, its own
-    shell's (`_own`) -, and with each what of the mechanism `parts_` stands by its segment at
+    shell's (`own`) -, and with each what of the mechanism `parts_` stands by its segment at
     rest (CLEARED): a guard clears the drum it lies over, a knee's cup its knee's."""
-    surfaces = {seg: part[-1][0] for seg, part in body.items()} or _own(meshes, extra)
+    surfaces = {seg: part[-1][0] for seg, part in body.items()} or own(meshes, extra)
     placed, frames = at_rest(parts_)
     hard = [part[5][0] @ frame[0].T + frame[1] for part, frame in zip(parts_, frames)
             if frame is not None and len(part[5][0]) and part[0].startswith(CLEARED)]
