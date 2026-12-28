@@ -11,6 +11,8 @@ import types
 _WD_S, _WAIT_WD = 0.3, 2.0
 #: How long a dial that nobody answers is given, s: a refusal comes at once where the system tells of it.
 DIAL_S = 1.0
+#: The share of a lease past which this host held a start's frames back, and the starts made at the most.
+STARVED, TRIES = 0.95, 5
 #: How often a suite looks at what a fault has done, s, and the boards on the faulted bus.
 _LOOK_S, _N = 0.01, 3
 
@@ -106,12 +108,26 @@ def _stages(rigs):
     return [(st['pwm_enabled'], bool(st.get('lapsed'))) for st in (rig.board.gate_drivers.state() for rig in rigs)]
 
 
-def test_a_limb_started_slowly_lapses_no_lease(report):
-    """The robot's limb on stand-in boards whose stage keeps a lease of its FuSa watchdog: three leases without a frame
-    - a page or a world starting slowly - arm none and lapse none; the first frame arms every board, the frames after
-    keep each stage, and their stopping turns every drive off within the watchdog. Armed at the end of the limb's
-    opening and leased there, every stage lapsed before its first write."""
+def _renewed(rigs):
+    """Each of `rigs`' leases watched: the wall's times it was stated (`gates.lease`) or renewed by a write
+    (`drive.write`), a list a board."""
+    seen = []
+    for rig in rigs:
+        stamps: list = []
+        for owner, name in ((rig.gates, 'lease'), (rig.board.drive, 'write')):
+            def timed(*args, _call=getattr(owner, name), _stamps=stamps, **kwargs):
+                _stamps.append(time.perf_counter())
+                return _call(*args, **kwargs)
+            setattr(owner, name, timed)
+        seen.append(stamps)
+    return seen
+
+
+def _started_slowly():
+    """One start of a limb on stand-in boards: (their stages before the first frame, framed, and left; what the limb
+    said; its arms refused; the longest a lease went unrenewed while framed, s)."""
     rigs = _stood(_N)
+    renewed = _renewed(rigs)
     limb = _limb(rigs)
     try:
         time.sleep(3 * _WD_S)
@@ -120,7 +136,8 @@ def test_a_limb_started_slowly_lapses_no_lease(report):
         while time.perf_counter() < until:
             limb.sync({'angles': {'left_knee': 10.0}})
             time.sleep(_WD_S / 3)
-        framed = _stages(rigs)
+        framed, read = _stages(rigs), time.perf_counter()
+        gap = max((b - a for stamps in renewed for a, b in zip(stamps, stamps[1:] + [read])), default=0.0)
         # its words come before its offs: each board's read till all are off, the watchdog's time over
         until, left = time.perf_counter() + _WD_S * _WAIT_WD, _stages(rigs)
         while (limb.shutdown is None or any(moe for moe, _lapsed in left)) and time.perf_counter() < until:
@@ -132,12 +149,30 @@ def test_a_limb_started_slowly_lapses_no_lease(report):
         limb._thread.join(_WD_S * _WAIT_WD)
         for rig in rigs:
             rig.close()
-    said = limb.shutdown or ''
+    return before, framed, left, limb.shutdown or '', limb.arm_refused, gap
+
+
+def test_a_limb_started_slowly_lapses_no_lease(report):
+    """The robot's limb on stand-in boards whose stage keeps a lease of its FuSa watchdog: three leases without a frame
+    - a page or a world starting slowly - arm none and lapse none; the first frame arms every board, the frames after
+    keep each stage, and their stopping turns every drive off within the watchdog. Armed at the end of the limb's
+    opening and leased there, every stage lapsed before its first write. A start whose frames this host itself held
+    back past a lease - its longest unrenewed gap measured, STARVED of the lease or more - shows nothing of the limb
+    and is made again, TRIES at the most: on a starved runner the frames' 0.1 s came 0.8 s apart, and the board
+    dropped its stage as it must."""
+    starts = []
+    for _ in range(TRIES):
+        starts.append(_started_slowly())
+        if starts[-1][-1] < STARVED * _WD_S:
+            break
+    before, framed, left, said, refused, gap = starts[-1]
     report.check('a limb started three leases slowly arms on its first frame, lapses none, and drops at its watchdog',
-                 before == [(False, False)] * _N and framed == [(True, False)] * _N and limb.arm_refused == 0
-                 and all(not moe for moe, _lapsed in left) and 'silent' in said,
-                 'before the first frame %s; framed %s, %d refused; left %s, %r'
-                 % (before, framed, limb.arm_refused, left, said))
+                 gap < STARVED * _WD_S and before == [(False, False)] * _N and framed == [(True, False)] * _N
+                 and refused == 0 and all(not moe for moe, _lapsed in left) and 'silent' in said,
+                 'before the first frame %s; framed %s, %d refused; left %s, %r; the longest a lease went unrenewed '
+                 '%.3f s of %.1f, start %d of %d at the most (the gaps of all: %s)'
+                 % (before, framed, refused, left, said, gap, _WD_S, len(starts), TRIES,
+                    ', '.join('%.3f' % start[-1] for start in starts)))
 
 
 def test_a_flight_left_without_asks_turns_its_rotors_off(report):

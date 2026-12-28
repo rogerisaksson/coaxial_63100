@@ -16,10 +16,12 @@ _DISARM_SLEEP_S = 0.40
 _RIG_IO_S = 0.035
 #: The closed loop's span and its keys' release, s of the world's told time since the loop's first state: the wall's
 #: 0.95 s and 0.35 to 0.45 s of it at the world's pace - a page shows 0.1 s of it a frame at the most
-#: (`playback.STEADY_S`), so a frame falls in the release. How long the span, the rigs' writes and the bus thread's end
-#: are waited for by hand, s - in a relay's job what is left of its limit (`job_limit.bounded`).
+#: (`playback.STEADY_S`), so a frame falls in the release. How long the span and the bus thread's end are waited for
+#: by hand, s - in a relay's job what is left of its limit (`job_limit.bounded`). The rigs' writes are waited for
+#: till they are made or their limb stands down by its own watchdog: 2 s of the test's own ended the wait before a
+#: Mac's four slow boards were written, one run in ten.
 _LOOP_S, _RELEASE_S, _LOOP_WAIT_S = 0.95, (0.35, 0.45), 30.0
-_WRITES_S, _JOIN_S = 2.0, 2.0
+_JOIN_S = 2.0
 
 
 class _PacedWorld:
@@ -227,9 +229,10 @@ def test_emulated_limb_and_mirror_nonblocking_and_serialized(report):
         mirror.fusa._hb_fresh = False
         limb.sync({'angles': {'left_knee': 0.0}})
         mirror.asked([{'emu': r, 'ask': 100.0, 'cut': False} for r in mirror.rigs])
-        waited = bounded(_WRITES_S)
+        waited = bounded(2.0 * fusa_bridge.DEFAULT_NODE_WATCHDOG_S)
         until = time.monotonic() + waited
-        while (tr_limb['writes'] < 4 or tr_mir['writes'] < 4) and time.monotonic() < until:
+        while ((tr_limb['writes'] < 4 or tr_mir['writes'] < 4) and limb.shutdown is None and mirror.shutdown is None
+               and time.monotonic() < until):
             time.sleep(0.01)
         idle_ok = (limb.shutdown is None and mirror.lost == 0
                    and tr_limb['writes'] >= 4 and tr_mir['writes'] >= 4)
