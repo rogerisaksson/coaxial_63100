@@ -308,6 +308,33 @@ m/s at 0.5 to 0.85 of the rate) falls four of four. What is left of the
 flight - a stand that lasts, a start from it, a slow climb - is one thing:
 a single step up a riser from rest.
 
+## The climb's margin
+
+- Walked through, the told flight stands 9 of 13 wobbles, -6e-4 to 6e-4 rad,
+  the suite's three among them; a stop on the flight 9 of 12; by sight 6 of 6.
+- Seven runs read take their soles in one order to the same treads through
+  the sixth landing. Three falls part at the seventh: the left sole comes down
+  on the fourth tread beside the right (1.31 m) where the climb lands it on
+  the top (1.51 m). The fourth fall is no climb's: on the landing the path
+  bears left 0.1 m a step from 7 s and leaves its side, 0.5 m off.
+- The toes scrape up a riser's face in a run that stands and in one that
+  falls. A sole lands with its toes at the riser or a centimetre short of it:
+  the band keeps 1.8 cm, the law's aim lies 0.3 to 2.2 cm past the band's end
+  as the world measures it, and the toes go 1.3 cm on as the foot lifts. The
+  tip slides up the face pushed back 20 to 140 N and held down 15 to 90 N by
+  its friction. Clear 0.08 s later, the swing is 7 cm under the top when its
+  lift turns down; held at the last riser, the sole comes down there, on the
+  fourth tread; from two soles on one tread the next step catches that riser,
+  its push on the face taken for a landing.
+- Four changes tried, each over the 13 wobbles told, 12 stops on the flight and
+  6 starts by sight (main's 9, 9 and 6). The band 3 to 5 cm shorter before a
+  riser: 0 told. The hold 3 to 5 cm further back, or in place: 11 to 13 told,
+  5 to 8 stops, 2 to 4 by sight. The hold drawing a sole back to its line: 11,
+  4, 4. A held sole damped against the floor in place of the robot's speed: 0
+  told - without that push, by `stride.goes`' own count an aim 0.10 m ahead
+  at 0.5 m/s with 0.3 s left, the climb falls at every wobble. Each trades the
+  told flight for the stops and the sight, or breaks the climb.
+
 ## The flight down
 
 How a human goes down, what felled the robot's descent, the three lines built
