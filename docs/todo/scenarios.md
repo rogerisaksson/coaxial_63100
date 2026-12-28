@@ -28,11 +28,11 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    (74a69f6ff) and the step's torques were held to the drives' back-EMF
    (4fb5594e8): the climb asked the knees more speed than the drives have. Three
    wobbles each: sill, rug, hole, asphalt and a slope up and down 3 of 3; snow
-   1; stairs down, the lodge's stair, the slick patch and a slope across 0.
-   The sill, the rug and asphalt stand 13 of 13 wobbles and are held in
-   test_scenarios again; a slope up 12 of 13, down 10. The flight up is
-   climbed again, 3 of 3, within the drives' bounds (held in
-   test_scenarios): a swing not yet clear is held
+   1; stairs down, the lodge's stair and a slope across 0. The sill, the rug
+   and asphalt stand 13 of 13 wobbles and are held in test_scenarios again; a
+   slope up 12 of 13, down 10. The flight up is climbed again, 3 of 3,
+   within the drives' bounds (held in test_scenarios): a swing not yet
+   clear is held
    short of the riser on its way and keeps its heel-up pitch till it is
    clear. By sight, nothing told, the lodge's loft stair is climbed from 3
    starts of 6. On a flight the robot is driven no faster than a run a step
@@ -66,7 +66,11 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    alone; the insoles reading the normal load alone; skates, a sole's room a
    line along the blade; carried faster than a stride can stop the robot on
    grip, a glide on both soles (the need to step read against the sliding
-   soles, in `wbc_imp.c` too). DOD: on skates the robot stands 10 s and goes
+   soles, in `wbc_imp.c` too): a slick floor's reach now holds the pace -
+   the slick patch 13 of 13 where 0, held in test_scenarios; begun at seven
+   places the patch 11 of 21 where 2 and ice 12 where 5 -, and met at the
+   walk's pace both still fell the robot; the law's speed through a slide,
+   read with the slide's own. DOD: on skates the robot stands 10 s and goes
    2 m by strides across the blades; jogged onto ice untold the robot glides
    across on both soles, crouched, no spasm (`ice_jog`).
 4. **Reachable landings ahead**: where each limb lands before the robot's

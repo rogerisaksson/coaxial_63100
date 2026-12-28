@@ -96,7 +96,7 @@ def ask(out, y, fr, a):
     grounded, aloft, upright = np.maximum(stance.max(), propped), 1.0 - stance, stance.max() * (1.0 - propped)
     flew = swing.flew(thrown, grounded, v, y[LOWEST] - floors, shod)
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
-    along, reach = _gripped(y, (om * om) * (c[:2] - zmp), c[UP] - fr[FLOOR])
+    along, reach = _gripped(y, (om * om) * (c[:2] - zmp), c[UP] - fr[FLOOR], np.abs(v[ALONG]) / om, om * np.pi / np.maximum(turns, TINY))
     cruise, _meet, top, land, adj, cleared, _apart, (lower, sinking) = landings.on_floor(y, fr, a, rot, c, flat, xi, cruise=cruise, asked=out[latent.ASKED][DRIVE], om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest)
     rock, reach_h = rocking.rocked(y, fr, a, rot, (ref, rate, acc), (soles, hips[:, ALONG], floors, long - lower), (off, u, stepping), stance=stance)
     com = _risen(out, y, fr, a, (legs, (adj, sinking), hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd), (stance, stood, bears, aloft, upright, grounded, propped),
@@ -215,13 +215,18 @@ def _excess(hips, floors, long, propped):
     return propped * np.maximum((hips[:, UP] - floors).mean() - (ANKLE_H + long), 0.0)
 
 
-def _gripped(y, along, high):
+def _gripped(y, along, high, lead, turn):
     """(the robot's acceleration `along` the floor, how far from the robot a sole may land, m): bounded by the least
     grip either sole feels (`y[GRIP].min()`, `situation.readings`) so a sole that just slid on ice holds the other's
-    push and landing reach inside that friction cone."""
+    push and landing reach inside that friction cone - the reach no shorter than holds the robot's pace: its capture
+    point `lead` m ahead and a step `turn` long (omega T), a sole pressed at its front holds the pace from
+    tanh(turn / 2) of that lead less its half length inside its margin. Cut to the cone alone, a walk of 0.48 m/s that
+    slid once on a slick patch landed each sole under its centre, its capture point 0.14 to 0.28 m ahead, ran to
+    1.35 m/s and fell 1.4 m past the patch, on a floor that held."""
     grip = np.min(y[GRIP])
     along = along * np.minimum(1.0, grip * G / np.maximum(blas.norm(along), TINY))
-    return along, np.minimum(stride.REACH_M, grip * high)
+    holds = lead * (1.0 - 2.0 / (libm.exp(turn) + 1.0)) - (poise.HALF_M - poise.MARGIN_M)
+    return along, np.minimum(stride.REACH_M, np.maximum(grip * high, holds))
 
 
 def _springs(out, mass, sway, om, swung, begun):

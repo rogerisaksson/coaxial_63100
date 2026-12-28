@@ -104,3 +104,50 @@ grip.
   and a slide read over the plateau is taken whole, untimed (`SLIDE_S` 0.006 s
   gone; 0.004 stood the patch too): the patch 3 of 3, ice, ice told, snow,
   asphalt and the kept replays at every wobble, the robot's walk to the digit.
+
+## A reach that holds the pace
+
+- The slick patch stood while the walk went 0.69 m/s and fell from the commit
+  that made the walk 1.16 (fb3fc31da): 0 of 13 wobbles on main. Ten scenes left
+  `test_scenarios` two days on. The sill, the rug, asphalt, the chair and the
+  player's starts, turns, sprint and stutter stand again at 13 of 13 wobbles
+  each and are held again.
+- Traced a pass at a time: the standing sole's push-off slides back at 2.09 s,
+  its forefoot on the patch, and the grip reads 0.04. From that pass
+  `landings.meets` clips each landing within grip x height, 0.045 m, of the
+  centre, the capture point 0.14 to 0.28 m ahead. The soles land under the
+  robot: its pace goes 0.42 -> 0.62 -> 0.96 -> 1.35 m/s, its trunk 16 then 40
+  deg forward, and the robot is down at 4.1 s, 1.4 m past the patch, on a floor
+  of 1.0 still read 0.08 to 0.14.
+- A sole pressed at its front holds the pendulum's pace from tanh(omega T / 2)
+  of the capture point's lead, less the sole's half length inside its margin.
+  The reach is the cone's and no shorter than that (`impedance._gripped`); at
+  the law's own grip the stride's, as before.
+
+| met | main | the whole lead | half the lead | the pace held |
+| --- | --- | --- | --- | --- |
+| the patch, of 13 wobbles | 0 | 0 of 3 | 13 | 13 |
+| ice, of 13 | 13 | 2 of 3 | 13 | 13 |
+| ice told, of 13 | 13 | 3 of 3 | 13 | 13 |
+| the patch begun at 7 places, of 21 | 2 | - | 12 | 11 |
+| ice begun at 7 places, of 21 | 5 | - | 7 | 12 |
+
+- The places: 0 to 0.6 m further on, three wobbles each. The patch begun 0.3,
+  0.5 and 0.6 m on and the ice 0.2, 0.5 and 0.6 m fell the robot at every
+  wobble under every reach tried: met at the walk's pace. Snow and a jog onto
+  ice are as they were (1 and 0 of 3).
+- Ruled out. The capture point's whole lead: the landing sole slides out
+  forward on the patch, 0.2 to 0.7 m/s, and the robot is down backward at 3.0 s.
+  A reach that brakes besides - half the sole's press kept, or as hard a brake
+  as the grip lets: nothing won on the ice (7 and 5 of 21). A holding sole's
+  share taken in 0.03 s and a cone asked half over the belief: the proof comes
+  0.24 s after a sole lands on the floor that holds, and a sole half on the
+  patch reads 0.41, opens the cone and slides back 1.2 m/s.
+- On the ice a holding sole never uses over 0.12 of its load across; past the
+  patch a holding sole uses 0.03 to 0.09 early in a stance - the step asks no
+  more than the cone the law believes - and 0.26 to 0.47 only as the robot
+  falls: the belief bounds the ask and the ask bounds the proof.
+- While a standing sole slides the law's speed reads the world's and the
+  slide's together, 0.80 m/s where the centre goes 0.44, and its centre runs
+  0.05 m ahead of the world's: the estimate holds its speed against a sole
+  taken for still. The reach is counted on that reading.
