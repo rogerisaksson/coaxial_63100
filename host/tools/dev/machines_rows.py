@@ -5,6 +5,7 @@ WALKED: dict[str, str] = {
     'coaxial/acquire/reader.py:BufferedReader': 'walked_reader_kit.py',
     'coaxial/acquire/stream.py:TaskStream': 'walked_rig_kit.py',
     'coaxial/comm/broker.py:_Handler': 'walked_clients_kit.py',
+    'coaxial/graphics/cloth_worn.py:Worn': 'walked_cloth_kit.py',
     'coaxial/graphics/crew.py:Crew': 'walked_crew_kit.py',
     'coaxial/graphics/gpu.py:GpuCrew': 'walked_crew_kit.py',
     'coaxial/comm/broker.py:_Server': 'walked_stream_kit.py',
@@ -36,7 +37,6 @@ WALKED: dict[str, str] = {
 #: Those no test walks yet: each read once by eye, December 2026, and mended where it was wrong. One given one value, or
 #: walked, leaves; none is added.
 WAITING: tuple[str, ...] = (
-    'coaxial/graphics/cloth_worn.py:Worn',
     'machine/aircraft/helicopter/law.py:Core',
     'machine/aircraft/ornithopter/law.py:Core',
     'machine/eyes/gaze.py:st[]',
