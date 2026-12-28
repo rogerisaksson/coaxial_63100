@@ -171,4 +171,8 @@ and called sound here; walked, neither was.
   (`tools/dev/machines_rows.py`): the ones found wrong are in the tables above.
 - Flags one object sets on another, a module's globals and the C outside
   `board/`, `drive/`, `ctrl/` and `boot/` are not counted.
+- Nor are the places the robot's law keeps in its arrays. The stride's are
+  counted against the world (`tools/sim/landed.py`): a landed sole let go with
+  no lift 97 times in 421 landings, a riser's push taken for a landing three
+  times a climb ([the stride's states](stride_states.md)).
 - The walks run the board's own C on this host. No bench has seen the changes.

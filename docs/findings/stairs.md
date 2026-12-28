@@ -310,8 +310,10 @@ a single step up a riser from rest.
 
 ## The climb's margin
 
-- Walked through, the told flight stands 9 of 13 wobbles, -6e-4 to 6e-4 rad,
-  the suite's three among them; a stop on the flight 9 of 12; by sight 6 of 6.
+- Walked through, the told flight stood 9 of 13 wobbles, -6e-4 to 6e-4 rad,
+  a stop on the flight 9 of 12, by sight 6 of 6; with the told floor laid from
+  the ankles 13, 8 and 3. What follows was read on the first; what was tried
+  since is [the stride's states](stride_states.md).
 - Seven runs read take their soles in one order to the same treads through
   the sixth landing. Three falls part at the seventh: the left sole comes down
   on the fourth tread beside the right (1.31 m) where the climb lands it on

@@ -1,12 +1,14 @@
 """Leap on the stack (`machine.moves.leap`). Which soles stand told from one pass - each as it bears,
 an unloaded one beside one that bears or with the robot at rest; a landing under it within the robot's
 leg's reach; the loop in C meeting an airborne sole's ask as the python stack does; a hop stood on both;
-forward leaps from standing and in-stride scaled by hold charge."""
+forward leaps from standing and in-stride scaled by hold charge; a run's changes of stance counted by what bore each
+(`tools/sim/landed.py`)."""
 import math
 import sys
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from landed_kit import test_a_landing_is_counted_by_what_bore_it
 
 #: A sole pressing or not, N; one on the floor, a millimetre over it, in the air, m.
 PRESSED, LIGHT = 300.0, 0.0
@@ -369,7 +371,8 @@ def test_the_pages_run_leap_and_stop(report):
         said == ['hop'] and airs >= 1 and went > 2.0 and s['fallen_at'] is None and sprung.doing(s['g']) in ('stand', 'rest'))
 
 
-ROSTER = [test_the_robots_soles_stand_as_they_bear, test_a_landing_is_under_the_robot_within_reach,
+ROSTER = [test_the_robots_soles_stand_as_they_bear, test_a_landing_is_counted_by_what_bore_it,
+          test_a_landing_is_under_the_robot_within_reach,
           test_the_loop_meets_an_airborne_soles_ask, test_forward_leap_scales_with_charge,
           test_the_robot_jumps_high_on_both_feet_from_standing, test_the_robot_hops_and_stands,
           test_the_robot_hops_on_the_loop, test_the_robot_leaps_in_stride_and_walks_on, test_the_pages_held_space_lands_the_robot,
