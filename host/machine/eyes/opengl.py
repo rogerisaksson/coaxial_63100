@@ -20,6 +20,7 @@ it, a quad 1.5 m across went at some places of the eye and one of 0.75 m and und
 names it, or setup or a job has put it under HOME (tools/setup/opengl_mac.py) - MuJoCo draws by that one
 (`_on_mesa`), llvmpipe as on Linux: every box of that probe drawn, 36 frames of 1280 by 960 in 0.55 s.
 """
+import contextlib
 import ctypes
 import functools
 import glob
@@ -96,7 +97,7 @@ def _on_mesa(named):
     os.makedirs(stood, exist_ok=True)
     os.makedirs(os.path.dirname(framework), exist_ok=True)
     for link, to in ((framework, lib), (name, os.path.basename(named))):
-        if not os.path.lexists(link):
+        with contextlib.suppress(FileExistsError):      # the robot's loop and its camera apart lay them at once
             os.symlink(to, link)
     first, was = OnMesa(1, 1), os.getcwd()
     first.make_current()
