@@ -27,13 +27,14 @@ def few_frames(report, *names):
 
 
 def the_eyes_draw_on_the_opengl_named(report):
-    """With the eyes' renderer made and its context this thread's: where `opengl.SOFTWARE` names Mesa's opengl32.dll
-    or setup has laid one on Windows the renderer is Mesa's on the processor, on a Mac whose CGL makes MuJoCo no
-    accelerated context Apple's software one, and where neither none was laid; the gate's Windows inputs pin Mesa's
-    file under the variable's name, the release and the bytes setup fetches."""
+    """With the eyes' renderer made and its context this thread's: where `opengl.SOFTWARE` names Mesa's library or
+    setup has laid one - opengl32.dll on Windows, libOSMesa on a Mac - the renderer is Mesa's on the processor; on a
+    Mac with none whose CGL makes MuJoCo no accelerated context Apple's software one; and where neither none was
+    laid. The gate's Windows inputs pin Mesa's file under the variable's name, the release and the bytes setup
+    fetches; a Mac's builds are pinned where both setup and a job take them (tools/setup/opengl_mac.py)."""
     named, told = opengl.laid(), b''
     if named:
-        gl = ctypes.WinDLL('opengl32') if os.name == 'nt' else ctypes.CDLL(FRAMEWORK)
+        gl = ctypes.WinDLL('opengl32') if os.name == 'nt' else ctypes.CDLL(FRAMEWORK if named == opengl.APPLE else named)
         gl.glGetString.restype = ctypes.c_char_p
         told = gl.glGetString(RENDERER) or b''
     drawn_by = opengl.APPLE if named == opengl.APPLE else opengl.ON_PROCESSOR

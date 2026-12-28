@@ -67,6 +67,25 @@ runs:
         path: ~/.ci-inputs
         key: ${{ steps.tools.outputs.cache-primary-key }}
 
+    # Mesa for a Mac's eyes (host/tools/setup/opengl_mac.py's builds, each held to its digest): Apple's software
+    # renderer, a runner's only one, leaves quads out of its pictures. Kept under a key of its own, in the folder
+    # the eyes look in with no variable told (host/machine/eyes/opengl.py's HOME).
+    - if: runner.os == 'macOS'
+      id: opengl
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.local/share/coaxial_opengl
+        key: opengl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('host/tools/setup/opengl_mac.py', 'host/tools/setup/fetched.py') }}
+    - if: runner.os == 'macOS'
+      shell: bash
+      working-directory: host
+      run: python3 -m tools.setup.opengl_mac "$HOME/.local/share/coaxial_opengl"
+    - if: runner.os == 'macOS' && steps.opengl.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.local/share/coaxial_opengl
+        key: ${{ steps.opengl.outputs.cache-primary-key }}
+
     # xterm.js: the same bytes on every system and processor, so one kept for all of a system's runners.
     - if: inputs.xterm == 'true'
       id: xterm
