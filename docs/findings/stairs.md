@@ -326,14 +326,17 @@ a single step up a riser from rest.
   lift turns down; held at the last riser, the sole comes down there, on the
   fourth tread; from two soles on one tread the next step catches that riser,
   its push on the face taken for a landing.
-- Four changes tried, each over the 13 wobbles told, 12 stops on the flight and
+- Five changes tried, each over the 13 wobbles told, 12 stops on the flight and
   6 starts by sight (main's 9, 9 and 6). The band 3 to 5 cm shorter before a
   riser: 0 told. The hold 3 to 5 cm further back, or in place: 11 to 13 told,
   5 to 8 stops, 2 to 4 by sight. The hold drawing a sole back to its line: 11,
   4, 4. A held sole damped against the floor in place of the robot's speed: 0
   told - without that push, by `stride.goes`' own count an aim 0.10 m ahead
-  at 0.5 m/s with 0.3 s left, the climb falls at every wobble. Each trades the
-  told flight for the stops and the sight, or breaks the climb.
+  at 0.5 m/s with 0.3 s left, the climb falls at every wobble. A sole's load
+  counted as the floor's push up, where it sums its contacts' normal forces
+  whatever way they point and a riser's push on the toes' tip is load: 8, 1,
+  5. Each trades the told flight for the stops and the sight, or breaks the
+  climb: it is held by how its faults fit each other.
 
 ## The flight down
 
