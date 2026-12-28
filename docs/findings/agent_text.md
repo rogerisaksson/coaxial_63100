@@ -118,6 +118,22 @@ one a wrong op.
 The first two are a hook's now (`.claude/settings.json`): the relay is asked
 before a suite runs, the state's line before a turn ends.
 
+**By what the hooks did.** Every session this machine keeps, six of them, each
+row counted by what held its rule as the row was written
+(`host/tools/dev/sessions_worth.py`):
+
+| The rule | before its words | the words alone | with its hook |
+|---|---|---|---|
+| an answer that ends a turn opens with its state | 0 of 18 | 27 of 74 | 261 of 268, 5 sent back |
+| a suite asked straight, beside the calls that named the relay | | 132, beside 172 | 6, 5 of them refused, beside 230 |
+| `structure.py --find` asked, beside the searches by a pattern | 0, beside 1 227 | 26, beside 2 948 | |
+| `python -X utf8` said | | 3 683 of 3 900 calls | |
+
+The words alone held the state's line a third of the time; the hook holds it.
+No words made the finder a habit: a pattern is searched a hundred times for
+each time the tree is asked by its words, and a tool was twice called missing
+that the tree held.
+
 ## What earns its place
 
 - **What a check holds needs no words.** With the check no sentence opened on
@@ -156,6 +172,7 @@ python -X utf8 host/tools/dev/text_worth.py history
 python -X utf8 host/tools/dev/text_worth.py asked --model NAME --out A.jsonl
 python -X utf8 host/tools/dev/text_worth.py told A.jsonl
 python -X utf8 host/tools/dev/pages_worth.py held
+python -X utf8 host/tools/dev/sessions_worth.py
 python -X utf8 host/tools/dev/pages_worth.py asked --out B.jsonl
 python -X utf8 host/tools/dev/pages_worth.py told B.jsonl
 python -X utf8 host/tools/dev/agent_text.py

@@ -1,5 +1,6 @@
 """What an agent is told in words: short, true of the tree, and nothing a module says of itself."""
 from agent_hooks_kit import TESTS as HOOKS
+from sessions_worth_kit import test_a_sessions_rows_are_counted_by_what_held_the_rule
 
 #: The words a job is known by and the tool that does it: the tools CLAUDE.md told of one by one, 35 paragraphs of them.
 #: `docs/structure.py --find` has to come to each.
@@ -62,4 +63,4 @@ def test_what_was_measured_is_found_by_its_words(report):
 
 
 TESTS = (test_the_agents_text_is_short_and_true, test_the_tool_for_a_job_is_found_by_its_words,
-         test_what_was_measured_is_found_by_its_words, *HOOKS)
+         test_what_was_measured_is_found_by_its_words, *HOOKS, test_a_sessions_rows_are_counted_by_what_held_the_rule)
