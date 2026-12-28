@@ -145,6 +145,15 @@ class Keys(Mouse, Reads):
     def __enter__(self):
         if not self.console:
             return self
+        try:
+            self._come()
+        except BaseException:       # cut halfway in no `with` leaves for the keys: a tty stayed in cbreak
+            self.__exit__()
+            raise
+        return self
+
+    def _come(self):
+        """The terminal put in a view's mode: a tty in cbreak, the kitty protocol pushed, the mouse taken."""
         if sys.platform != 'win32':
             import termios
             import tty
@@ -161,18 +170,23 @@ class Keys(Mouse, Reads):
             Keys.holder = self
             if not self._select:
                 self.grab(True)
-        return self
 
     def __exit__(self, *exc_info):
-        self.grab(False)
-        if self._was_mode is not None:
-            set_console_mode(self._was_mode)
-        if Keys.holder is self:
-            Keys.holder = None
-        if self._kitty_on:
-            self._kitty_on = not _wrote(kitty.FOCUS_OFF + kitty.POP)
-        if self._saved is not None and self._posix is not None:
-            self._posix.tcsetattr(sys.stdin, self._posix.TCSADRAIN, self._saved)
+        """The terminal as it was, each step taken though an interrupt cut one before it: a second Ctrl+C at
+        the mouse's write left a tty in cbreak and the dead view's keys held."""
+        try:
+            try:
+                self.grab(False)
+            finally:
+                if self._was_mode is not None:
+                    set_console_mode(self._was_mode)
+                if Keys.holder is self:
+                    Keys.holder = None
+                if self._kitty_on:
+                    self._kitty_on = not _wrote(kitty.FOCUS_OFF + kitty.POP)
+        finally:
+            if self._saved is not None and self._posix is not None:
+                self._posix.tcsetattr(sys.stdin, self._posix.TCSADRAIN, self._saved)
         return False
 
     def _strip_sequences(self):
