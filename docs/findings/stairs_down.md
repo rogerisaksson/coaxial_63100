@@ -102,9 +102,10 @@ From 0.3 m, the scene's own lay, the robot falls at 3.3 to 3.7 s: the
 lowering begins with the walk's first steps. Asked 0.35 m/s on the 1.5 m
 run-up it goes down the whole flight in two of three wobbles and stands the
 scene in one; 0.33 leaves the first sole short of its band, 0.37 has the
-body over it at 0.79 m/s. By sight, nothing told, 0 of 3 on the 1.5 m
-run-up: the sole after the brink's comes down on the third tread at 1.6 to
-2.1 m/s; what the eyes lay of the treads below is not yet read.
+body over it at 0.79 m/s. Nothing told, 0 of 3 on the 1.5 m run-up too: a
+scenario's robot walks blind, its eyes off. With its eyes on, on the same
+scene, they lay no floor from 1.5 m before the first drop to the brink,
+and the robot walks off the edge.
 
 ## What fells it
 
@@ -249,7 +250,9 @@ another over approaches - and the climb is rebuilt with it:
 - The step down from rest: the centre over the standing sole's toes, the
   body lowered, the sole set down, the weight shifted, the other closed. A
   stand on a flight and a start from it wait on the same step (stairs.md).
-- By sight: what the eyes lay of the treads below a brink, read first.
+- By sight: the eyes lay nothing of a flight down on the plain scene. Why
+  is read first - the gaze, the classes, the relief -, the lodge's stair
+  apart.
 
 Then the flight's pace down, the scene told its flight and held.
 
