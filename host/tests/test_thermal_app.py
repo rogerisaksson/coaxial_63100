@@ -171,9 +171,11 @@ def test_heterogeneous_inverter_and_gearbox_derivations(report, _lib):
     report.check('Heat honours per-drive switch, laminate and housekeeping parameters',
                  abs(h50.capacity[0][0] - 0.25) < 1e-9 and abs(h50.capacity[0][1] - lam50) < 1e-9
                  and abs(float(h50._house_w[0]) - 1.0) < 1e-9)
-    report.check('DC-link housekeeping + switching sum matches driven joints',
-                 abs(dclink.laid()['house_w'] - len(dclink.DRIVEN) * (heat.HOUSEKEEPING_W + heat.SWITCHING_W)) < 1e-9
-                 and drives.zeta('left_knee') == drives.BOX_ZETA and drives.zeta('left_foot') == 0.0)
+    boards = [mechatronics.library()['inverters'][drives.STACKS[drives.kind(j)][2]] for j in dclink.DRIVEN]
+    report.check("DC-link housekeeping + switching sum matches driven joints, each its own board's",
+                 abs(dclink.laid()['house_w'] - sum(b['housekeeping_w'] + heat.dry_loss(dclink.REST_V, b) for b in boards)) < 1e-9
+                 and drives.zeta('left_knee') == drives.BOX_ZETA and drives.zeta('left_foot') == 0.0,
+                 '%.2f W of %d boards' % (dclink.laid()['house_w'], len(boards)))
     from machine.aircraft import flightpack
     from machine.body import compile as body_compile, gearbox, mjcf, peripherals, structural
     raw_inv = mechatronics.toml(os.path.join(mechatronics.LIBRARY, 'inverters.toml'))
