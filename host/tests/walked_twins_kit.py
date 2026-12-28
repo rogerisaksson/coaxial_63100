@@ -19,6 +19,10 @@ WALL_S = 0.1
 MODEL_STEP_S = 0.1
 #: What no word of the wire tells: the chain's break, and time past the lease.
 UNTOLD = ('a break', 'a while')
+#: The grant of emergency power, told the board's thermal and its stand-in's alike.
+GRANT = 'emergency power'
+#: A turn of the shaft, deg.
+TURN_DEG = 360.0
 #: The setpoint both loops ask a current for, their shafts elsewhere, deg.
 ASIDE_DEG = 45.0
 
@@ -27,7 +31,7 @@ class Stage(BoardC):
 
     """The board's C, told only what its stand-in can be told too."""
 
-    WORDS = {**STAGE, **{word: BoardC.WORDS[word] for word in UNTOLD}}
+    WORDS = {**STAGE, **{word: BoardC.WORDS[word] for word in (*UNTOLD, GRANT)}}
     ONCE, AFTER, HOME, REST = tuple(w for w in STAGE if w != 'a long hold'), {}, (), ()
     SAME, STANDS = (), STANDS
 
@@ -36,7 +40,7 @@ class Stage(BoardC):
         self.board.ctrl.write(ASIDE_DEG)
 
     def state(self):
-        return flags(self.board)
+        return {**flags(self.board), 'wep': self.lib.Board_DriveWep() > 0.0}
 
     def settle(self):
         self.board.transport.sleep(SETTLE_S)
@@ -47,7 +51,8 @@ class StandIn(Machine):
     """The stand-in's stage (`SimulatedGateDrivers`), drive (`SimulatedDrive`) and loop, on seconds it is told: at rest again
     by the way home, as `Stage` begins."""
 
-    WORDS = {**STAGE, 'a break': lambda m: m.broken(), 'a while': lambda m: m.board.host_clock.sleep(WHILE_S)}
+    WORDS = {**STAGE, 'a break': lambda m: m.broken(), 'a while': lambda m: m.board.host_clock.sleep(WHILE_S),
+             GRANT: BoardC.WORDS[GRANT]}
 
     def __init__(self):
         self.rig = Coaxial63100(execution_mode=SIMULATED).open()
@@ -63,10 +68,13 @@ class StandIn(Machine):
         b.ctrl.write(ASIDE_DEG)
 
     def state(self):
-        return flags(self.board)
+        return {**flags(self.board), 'wep': self.board.drive._law.thermal_state()['gamma_wep'] > 0.0}
 
     def settle(self):
+        """A word let work, the thermal pair brought on to now: the board's main() polls its own, a stand-in's is
+        brought on where it is read."""
         self.board.host_clock.sleep(SETTLE_S)
+        self.board.thermal.state()
 
     def broken(self):
         """The stand-in's STO chain unpumped as the board's is, by its own twin of gate op 12."""
@@ -74,10 +82,19 @@ class StandIn(Machine):
         self.board.host_clock.sleep(1e-6 * STALL_US + RECOVERS_S)
 
     def load(self, kept):
-        # a stage armed once more and off tells no lapse, its break's latch cleared
+        # a stage armed once more and off tells no lapse, its break's latch cleared; a grant still running, ended
         for word in (*HOME, 'clear', 'gates on', 'gates off', 'clear'):
             self.tell(word)
+        self.board.thermal.wep(0.0)
         self.board.drive.write(id_ref=1.0, iq_ref=0.0)
+        # the setpoint aside of where the shaft stands now: the stand-in's shaft is its model's and turns to a setpoint
+        # over the states before, where the board's stands as it is told - there, its loop asked no current more
+        self.board.ctrl.write((self.board.ctrl.state()['value'] + ASIDE_DEG) % TURN_DEG)
+        for word in ('samples on', 'loop on'):      # and that setpoint played, as the board's first was: no row waits
+            self.tell(word)
+        self.settle()
+        for word in ('loop off', 'samples off'):
+            self.tell(word)
         self.settle()
         for word in kept:
             self.tell(word)
