@@ -56,7 +56,9 @@ CEILING = {
     # behind the left's the right's, the linkage's plane and the collar's strut (`[boards]`, `[mounts]`,
     # `[linkage.planar]`, `[skeleton.held]` shoulder_roll): construction; 195: how the robot stands still - its back's
     # hollow, its knee and its legs' lean (`[figure.stand]`): a posture chosen, none the solver derives; 196: a thigh's
-    # guard wider at its top, over the hip (`[guards]` thigh): its outline, construction
+    # guard wider at its top, over the hip (`[guards]` thigh): its outline, construction; 191: the chest's drives' boards
+    # coaxial on their motors again, the library's 70 mm one (`[drives.inverters]`) - where a board apart stood, and
+    # how far behind it its twin, are stated no more
     # 39: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
     # solid, its hips' roll's pair and its ankles' balls laid for its units: construction, none of it the
     # solver's to derive; 40: how high its hips' yaw units stand, over its folded thighs; 41: the reserve its
@@ -78,7 +80,7 @@ CEILING = {
     # how a hose is led is construction: an arch over the lid stands in its bowed chest's and its rods' way; 93:
     # how far its pelvis stands tipped, the hollow of its back - a posture chosen, none the solver derives
     'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 93,
-    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 196,
+    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 191,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
     'machine/humanoids/gynoid_mesomorph_medium_r80.toml': 3,

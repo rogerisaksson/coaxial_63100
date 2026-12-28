@@ -25,6 +25,8 @@ CLEVIS_PIN_R, BUSH_M = _sk.CLEVIS_PIN_R, _sk.BUSH_M
 STOP_M, LAP_M, REACH_M, POLYMER = _sk.STOP_M, _sk.LAP_M, _sk.REACH_M, _sk.POLYMER
 _torso_frame, to_sketch, to_torso = _sk.torso_frame, _sk.to_sketch, _sk.to_torso
 stack, gap, linkage, crank_at = _sk.stack, _sk.gap, _sk.linkage, _sk.crank_at
+#: Whether the drive wears a cap or a cup no wider than its motor's rim: its board apart, or coaxial and no wider than the motor.
+SLIM = APART or stack()['board'][0] <= stack()['motor'][0]
 pectoral, carried, laid = _sk.pectoral, _sk.carried, _sk.laid
 
 #: A carbon plate's chamfer, m; the play a bore has round its pin or its bush, and a bush's ends have in its fork, m.
@@ -97,18 +99,20 @@ def held():
 
 @functools.lru_cache(maxsize=8)
 def _pectoral_drive_cached(robot):
-    """(`hc._drive`, rot_z, cx, cy, can, ring) of the left pectoral stack - its board apart (APART), the motor and the gearbox
-    in their band under a cap on the motor's back, as the shoulder's pitch drive is drawn (`shoulder_mount.turning`)."""
+    """(`hc._drive`, rot_z, cx, cy, can, ring) of the left pectoral stack - slim (SLIM), the motor and the gearbox in their
+    band under a cup on the motor's back, its board in that cup unless it stands apart, as the shoulder's pitch drive is
+    drawn (`shoulder_mount.turning`)."""
     import numpy as np
     from tools.render import covered as cv, hip_clamped as hc
     _ = robot
     pec, st = pectoral(), stack()
     cx, cy = pec['xy']
     can, ring, r_b = st['motor'][0], st['gear'][0], st['board'][0]
-    if APART:
+    if SLIM:
         (m0, m1), (h0, r1), (g0, g1, rim) = pec['motor'], (pec['house'][0], pec['ring'][1]), pec['guard']
         split, fit = h0 + em.OUTPUT_SHARE * (r1 - h0), can + CAP_FIT_M
-        drv = {'still': em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, split, em.GEAR),
+        board = [] if APART else em.drum(r_b, pec['board'][0], pec['board'][1], em.BOARD)
+        drv = {'still': board + em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, split, em.GEAR),
                'ring': em.drum(ring, split, r1, em.OUTPUT),
                'band': cl.turned([(m0 + hc.IN_M, can, pec['band'][2]), (m1 - hc.IN_M, can, pec['band'][2])], 0.5 * math.pi),
                'leads': [], 'guard': [(t, cv.BLACK) for t, _c in cl.turned([(g0 + cv.WALL_M, fit, rim), (g1, fit, rim)], None)],

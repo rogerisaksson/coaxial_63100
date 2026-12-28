@@ -1,6 +1,6 @@
 # Dimensions (written by host/tools/sim/dimensions.py, not by hand)
 
-The robot's axes by drive type: 23 driven on 3 types, 6 without a drive.
+The robot's axes by drive type: 23 driven on 4 types, 6 without a drive.
 The candidate of record, laid in `machine/body/drives.py` and written by
 `tools/sim/dimensions.py --write`; the rationale: docs/findings/stacks.md.
 
@@ -10,7 +10,8 @@ The candidate of record, laid in `machine/body/drives.py` and written by
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | U8 | 11 | 87 x 27 mm, KV 100 | 64 mm, 1:30 | 100 mm, 100 A | 100 x 64 | 0.73 | 108 | 42 | 960 | 0.177 |
 | MN6007/B45/coaxial_63100 | 4 | 67 x 26 mm, KV 160 | 64 mm, 1:45 | 100 mm, 100 A | 100 x 63 | 0.63 | 77 | 33 | 1024 | 0.142 |
-| MN6007/B/coaxial_63100 | 8 | 67 x 26 mm, KV 160 | 64 mm, 1:30 | 100 mm, 100 A | 100 x 63 | 0.63 | 51 | 22 | 1536 | 0.063 |
+| MN6007/B/coaxial_63100 | 6 | 67 x 26 mm, KV 160 | 64 mm, 1:30 | 100 mm, 100 A | 100 x 63 | 0.63 | 51 | 22 | 1536 | 0.063 |
+| MN6007/B/coaxial_63050 | 2 | 67 x 26 mm, KV 160 | 64 mm, 1:30 | 70 mm, 50 A | 71 x 63 | 0.55 | 51 | 15 | 1536 | 0.063 |
 
 A stack its inverter's disc, its outrunner and its gearbox on one axis; kg
 with the inverter. Peak at the gearbox's output at the inverter's amps;
@@ -43,11 +44,16 @@ box.
 
 | axis | drives | sits | through | ratio | peak N m | clamp N m | deg/s |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| neck | 1 | on its axis, its inverter on the torso | - | 30.0 | 51 | 12 | 1536 |
+| neck | 1 | on its axis, its inverter on the torso | - | 30.0 | 51 | 13 | 1536 |
 | head | 1 | on its axis, its inverter on the torso | - | 30.0 | 51 | 5 | 1536 |
 | shoulder | 2 | on the shoulder roll, its inverter on the torso | - | 30.0 | 51 | 51 | 1536 |
 | elbow | 2 | on the upper arm | - | 30.0 | 51 | 27 | 1536 |
-| shoulder roll | 2 | on the torso, its inverter on the torso | a four-bar | 17.9 | 31 | 31 | 2567 |
+
+### Type MN6007/B/coaxial_63050
+
+| axis | drives | sits | through | ratio | peak N m | clamp N m | deg/s |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| shoulder roll | 2 | on the torso | a four-bar | 17.9 | 31 | 31 | 2567 |
 
 ### No drive
 

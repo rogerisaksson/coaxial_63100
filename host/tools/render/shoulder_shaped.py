@@ -36,15 +36,19 @@ _FOOT: dict = {}
 #: x1.40 (`topo.whole`) at 808 g - 19 and 22 mm thick it carried them x1.80 at 896 g, 11 mm x1.25 at 785 g with 0.4 cm2
 #: hung, 9 mm x1.16; its legs' flare toward the drive is what bears (0.015 -> 0.008: x1.15); with the drive's housing
 #: mounted in its collar x1.79.
-TOP_Y0, TOP_Y1, BOT_Y0, BOT_Y1 = (0.262, 0.275, 0.158, 0.171) if sr.APART else (0.280, 0.293, 0.140, 0.153)
+TOP_Y0, TOP_Y1, BOT_Y0, BOT_Y1 = (0.262, 0.275, 0.158, 0.171) if sr.SLIM else (0.280, 0.293, 0.140, 0.153)
 #: The bore's play round the motor and the saddle's round the spine's tube, m; the legs' inner face, x m.
 BORE_FIT_M, SPINE_FIT_M, LEG_X = 0.0002, 0.0006, 0.008
-#: The bells' outside round the drive - round a drive whose board stands apart (`sr.APART`) the collar's alone, no bell: the
-#: bells went round the board's guard. Such a collar is COLLAR_M thick and its legs' roots stand in by the drive (TOP_Y0 to
-#: BOT_Y1), leant LEAN_M toward its middle at the spine: all solid it carries its loads x1.35 at 347 g and hangs 0.3 cm2
-#: over its bed - 2.1 cm2 leant 24 mm, 1.3 leant 36. 52 mm round and 9 thick it carried them x0.56; its roots where a bell's
-#: stood, it hung 6.9 cm2.
-BELL_R, COLLAR_M, LEAN_M = (0.0600, 0.0220, 0.032) if sr.APART else (0.0685, 0.0088, None)
+#: How far such a collar's legs lean with the drive as far ahead as the stock's, m: they lean less by what it stands back.
+LEANT_M = 0.065
+#: The bells' outside round the drive - round a slim drive (`sr.SLIM`: its board apart, or no wider than its motor) the
+#: collar's alone, no bell: the bells went round the board's guard. Such a collar is COLLAR_M thick and its legs' roots
+#: stand in by the drive (TOP_Y0 to BOT_Y1), leant toward its middle at the spine. Round a drive 25 mm behind the
+#: stock's, its board on its motor's back, the legs lean 40 mm: all solid the mount carries its loads x1.12 at 412 g
+#: and hangs nothing over its bed - leant 47 mm it hung 1.1 cm2, leant 34 it carried x1.10. Round a drive 40 mm back
+#: with no board it carried x1.35 at 347 g leant 32 mm; 52 mm round and 9 thick x0.56; its roots where a bell's stood, it
+#: hung 6.9 cm2.
+BELL_R, COLLAR_M, LEAN_M = (0.0600, 0.0220, LEANT_M - sr.BACK_M) if sr.SLIM else (0.0685, 0.0088, None)
 #: As far back as the drive (`sr.BACK_M`), z m: the collar's and the legs' inner ends; where the bells are at their widest
 #: and the legs' rise is told from; and where the legs are as wide and as deep as at the drive.
 COLLAR_Z, BELL_Z, WIDE_Z, RISE_Z = (z - sr.BACK_M for z in (0.1156 - COLLAR_M, 0.1008, 0.062, 0.0595))
@@ -110,7 +114,7 @@ def _bells(pec, r_in, block):
     corners rounded; a `block`'s (`_block`) end at the foot's face: behind it turn the trunk's drives' cranks.
     known(form: their profile (r, z) and their spans round the drive, m and deg)"""
     import math
-    if sr.APART:
+    if sr.SLIM:
         return []
     (cx, cy), z_top = pec['xy'], pec['band'][1]
     top_rz = list(csg.filleted2d([(BELL_R, WIDE_Z), (0.0580, 0.0235), (0.0566, 0.022), (0.0474, 0.022),

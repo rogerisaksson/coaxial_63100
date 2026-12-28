@@ -7,8 +7,10 @@ face and the air past it: the chest's two cups stood as flat as the drives' gear
 drive's can. Here that surface is drawn the way the body it stands for runs. A side's bust rises in a long slope from
 under the collar to its fullest two thirds down and turns in short under that; between the two sides it only dips. A
 hip's rise is bent round the thigh's outside, fullest just under the hip's joint and run out down the thigh to
-nothing, so the leg's line from the hip to the knee has no step. The guards are the robot's own honeycomb, laid on
-these as on any surface and no nearer its mechanism than before; nothing is added to the robot but foam under them.
+nothing, so the leg's line from the hip to the knee has no step. Over the bust the chest leans back to the neck as a
+breastbone does: the trunk's front there was a crossbar 50 mm behind the shoulders' horns, and a guard laid on it
+fell in between them. The guards are the robot's own honeycomb, laid on these as on any surface and no nearer its
+mechanism than before; nothing is added to the robot but foam under them.
 """
 import math
 
@@ -25,6 +27,11 @@ BUST_ROUND, NECK_M, GORE, GORE_M = (2.3, 2.6), 0.010, 0.30, 0.026
 #: A side's fullest: how far out from the breastbone, m, how proud, m, and how far down the rise, a share; what of that
 #: the rise keeps at the breastbone, and the power its fall to its side is rounded by.
 FULL_X, FULL_M, FULL_DOWN, VALLEY, FALL = 0.057, 0.009, 0.63, 0.42, 1.5
+#: The chest over the bust, the torso's frame, m: how far ahead it stands at its foot, its foot's height, how much it leans
+#: back a metre up, its top's height - under the neck's column - and its half width, inside the shoulders' horns.
+YOKE_Z, YOKE_Y, YOKE_LEAN, YOKE_TOP, YOKE_HALF = 0.116, 0.280, 0.62, 0.340, 0.092
+#: The chest is told a point each YOKE_M.
+YOKE_M = 0.004
 #: A hip's rise, the left thigh's frame: its top's height and its length down the thigh, m, the axis it is bent round
 #: ahead of the frame's, m, how far round that it reaches ahead of straight out and behind it, deg, and how proud, m.
 HIP_TOP, HIP_LONG, HIP_Z, HIP_AHEAD, HIP_BEHIND, HIP_M = 0.042, 0.262, -0.004, 50.0, 60.0, 0.014
@@ -89,6 +96,13 @@ def bust():
     return _grid(_bust_edge, _bust_face) + (0.0, 0.0, BUST_Z)
 
 
+def yoke():
+    """(n, 3): the chest over the bust in the torso's frame, m: a face leant back from YOKE_Z ahead at its foot."""
+    from coaxial.model.blocks import numpy as np
+    x, y = (a.ravel() for a in np.meshgrid(np.arange(-YOKE_HALF, YOKE_HALF + YOKE_M, YOKE_M), np.arange(YOKE_Y, YOKE_TOP + YOKE_M, YOKE_M)))
+    return np.stack([x, y, YOKE_Z - (y - YOKE_Y) * YOKE_LEAN], 1)
+
+
 def hip(side):
     """(n, 3): a hip's rise in its thigh's frame, m (`side` 1 the left's, -1 the right's): from HIP_R of its axis down
     to HIP_KEPT of its length, drawn in to HIP_FOOT_R at its foot."""
@@ -101,5 +115,7 @@ def hip(side):
 
 def under():
     """{segment: corners (n, 3)}: what each segment's surface rises to under its guards. The trunk's is told as its
-    guards read a trunk - before they draw it in to SLIM of its reach (`guards.laid`) -, so the bust stands where told."""
-    return {'torso': bust() / (SLIM, 1.0, SLIM), 'left_thigh': hip(1.0), 'right_thigh': hip(-1.0)}
+    guards read a trunk - before they draw it in to SLIM of its reach (`guards.laid`) -, so the bust and the chest over it
+    stand where told."""
+    from coaxial.model.blocks import numpy as np
+    return {'torso': np.vstack([bust(), yoke()]) / (SLIM, 1.0, SLIM), 'left_thigh': hip(1.0), 'right_thigh': hip(-1.0)}

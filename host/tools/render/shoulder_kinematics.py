@@ -71,8 +71,10 @@ def to_torso(tris, right=False):
 
 
 def stack():
-    """{'board', 'motor', 'gear': (radius, length)} of the pectoral drive, m."""
-    return sl.stack()
+    """{'board', 'motor', 'gear': (radius, length)} of the pectoral drive, m: the shoulder's kind's motor and gearbox, the
+    board its own kind's (`[drives.inverters]`)."""
+    from machine.body import drives
+    return {**sl.stack(), 'board': (float(drives.of('left_shoulder_roll')[1].board[1]), float(drives.tall('left_shoulder_roll')))}
 
 
 def gap():
@@ -175,6 +177,7 @@ def _pectoral_cached(robot) -> dict[str, Any]:
     cx, cy, z0 = PEC_AT
     b0, b1 = z0, z0 + st['board'][1]
     m0, m1 = b1 + cv.WALL_M + 0.001, b1 + cv.WALL_M + 0.001 + st['motor'][1]
+    slim = APART or st['board'][0] <= st['motor'][0]        # a cap, or a cup no wider than the motor's rim
     if APART:
         b0 = b1 = m0 - sl.CAP_AIR_M
     h0, h1 = m1, m1 + em.OUTPUT_SHARE * st['gear'][1]
@@ -185,7 +188,7 @@ def _pectoral_cached(robot) -> dict[str, Any]:
     crank_w = 1e-3 * sized.band(own, 1e3 * st['gear'][0], 1e3 * (crank_z1 - crank_z0))
     face = b0 - cv.WALL_M - (0.0 if APART else em.ROTOR_AIR)
     rim = st['motor'][0] + max(band_w, GUARD_WALL_M)
-    guard = (face, m0 + 0.001, rim) if APART else cv.span(face, m0, st['board'][0], rim)
+    guard = (face, m0 + 0.001, rim) if slim else cv.span(face, m0, st['board'][0], rim)
     return {'xy': (cx, cy), 'board': (b0, b1), 'motor': (m0, m1), 'house': (h0, h1), 'ring': (r0, r1),
             'band': (m0 + BAND_BACK_M, h1 - BAND_FORE_M, st['motor'][0] + max(band_w, BAND_WALL_M)),
             'crank': (crank_z0, crank_z1, st['gear'][0] + max(crank_w, CRANK_WALL_M)), 'guard': guard}

@@ -2,7 +2,7 @@
 # Each printed piece as the build prints it (its `[frame]`): the link it rides, how many the robot takes (2: the right
 # side's the left's mirror), its mass kg, its centre m and its inertia about it (ixx, iyy, izz, ixy, ixz,
 # iyz) kg m^2 in that link's frame, the robot at rest, and whether it sits on carbon - a limb's tube, the
-# foot's plate -, where the build bonds it. 129 pieces, 4.473 kg the robot, 14 of them bonded.
+# foot's plate -, where the build bonds it. 127 pieces, 4.396 kg the robot, 14 of them bonded.
 
 ["block"]
 on = "left_hip_yaw"
@@ -340,22 +340,6 @@ at = [0.0000, 0.2450, -0.0341]
 inertia = [0.00001618, 0.00001625, 0.00003061, 0.00000000, 0.00000000, 0.00000000]
 bonded = false
 
-["upper chest bay guard"]
-on = "torso"
-sides = 1
-kg = 0.0830
-at = [0.0000, 0.3200, -0.0009]
-inertia = [0.00068386, 0.00068386, 0.00015162, 0.00000019, -0.00000001, -0.00000001]
-bonded = false
-
-["upper chest bay lid"]
-on = "torso"
-sides = 1
-kg = 0.0565
-at = [0.0000, 0.3200, -0.0007]
-inertia = [0.00061071, 0.00061068, 0.00007994, 0.00000002, 0.00000000, -0.00000002]
-bonded = false
-
 ["upper clevis socket"]
 on = "torso"
 sides = 2
@@ -471,16 +455,16 @@ bonded = false
 ["upper pectoral cover"]
 on = "torso"
 sides = 2
-kg = 0.0039
-at = [0.0575, 0.2180, 0.0441]
-inertia = [0.00000292, 0.00000292, 0.00000583, 0.00000000, 0.00000000, 0.00000000]
+kg = 0.0182
+at = [0.0575, 0.2180, 0.0500]
+inertia = [0.00001450, 0.00001450, 0.00002747, 0.00000000, 0.00000000, 0.00000000]
 bonded = false
 
 ["upper pectoral crank"]
 on = "torso"
 sides = 2
 kg = 0.0163
-at = [0.0640, 0.2054, 0.0857]
+at = [0.0640, 0.2054, 0.1007]
 inertia = [0.00001575, 0.00001086, 0.00002585, 0.00000348, -0.00000008, 0.00000016]
 bonded = false
 
@@ -488,16 +472,16 @@ bonded = false
 on = "torso"
 sides = 2
 kg = 0.0169
-at = [0.0575, 0.2180, 0.0408]
+at = [0.0575, 0.2180, 0.0378]
 inertia = [0.00000714, 0.00000713, 0.00001425, 0.00000000, 0.00000000, 0.00000000]
 bonded = false
 
 ["upper pectoral mount"]
 on = "torso"
 sides = 2
-kg = 0.1141
-at = [0.0404, 0.2150, 0.0355]
-inertia = [0.00029587, 0.00019287, 0.00025743, 0.00001105, -0.00002920, 0.00000564]
+kg = 0.1307
+at = [0.0392, 0.2152, 0.0426]
+inertia = [0.00037947, 0.00025644, 0.00028745, 0.00001127, -0.00003729, 0.00000713]
 bonded = false
 
 ["upper shoulder bay guard"]

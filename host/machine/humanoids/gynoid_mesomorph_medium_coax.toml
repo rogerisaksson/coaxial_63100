@@ -25,17 +25,19 @@ thick_m = 0.002410
 arch_m = 0.010
 length_m = 0.126
 
+# The chest's drives take the library's 70 mm board, coaxial on the motor's back as every board of the build but the
+# shoulders' and the neck's: no wider than its motor, where the 100 mm one held the drive's stack ahead of the trunk's
+# chest - the bust 146 mm ahead of the spine - and off its motor stood a bare disc on the chest or the back. The joint
+# gives up nothing: its gearbox takes 30.7 N m at the most, 36.8 A of the board's 50.
+[drives.inverters]
+coaxial_63050 = ["shoulder_roll"]
+
 # Every inverter of the leg on its motor's back, coaxial (false: no remote bay); each shoulder pitch drive's
 # inverter off the shoulder in the upper-back bay behind the neck/head twin, leaving only MN6007 + B at the joint.
 [boards]
 knee = false
 ankle = false
 shoulder = { on = "torso", at = [0.066, 0.240, -0.044], face = "x" }
-# The chest's drives' boards off their motors, flat on the robot's middle between the shoulders: the left's ahead of the
-# breastbone, the right's behind the boards' bay. The board, 100 mm across behind its motor, held the drive's stack ahead of
-# the trunk's chest, the bust 146 mm ahead of the spine. With it out the stack stands 40 mm further back (`[mounts]`), its
-# crank's plane and the shoulder's horn with it. Both boards in one cup on the breastbone stood 0.2 mm off the collar.
-shoulder_roll = { on = "torso", at = [0.0, 0.320, 0.0905], face = "z", twin_m = 0.183 }
 
 # Standing still the trunk leans 6 degrees back in the waist on a level pelvis, the head level on it and the arms plumb:
 # a hollow lower back, the shoulders back. The knees stand at 2 degrees for the walk's 6 and the legs lean 2.5 ahead about
@@ -70,7 +72,7 @@ thigh = [[0.02, 0.58, 12.0, 50.0, 2.5, 0.22], [0.68, 0.81, 52.0, 34.0, 2.6]]
 upper_arm = [[0.14, 0.56, 0.0, 42.0, 2.4, -0.16], [0.72, 0.96, 0.0, 38.0, 2.2]]
 forearm = [[0.24, 0.74, -96.0, 34.0, 2.6, -0.20]]
 shank = [[-0.02, 0.10, 78.0, 34.0, 2.3], [0.14, 0.78, 85.0, 34.0, 2.6, -0.24]]
-# The trunk's, slim and drawn after the figure: a small round cup a side and the gore between them, the back's a V
+# The trunk's, slim and drawn after the figure: a cup a side over the bust and a collar's guard across the chest over them, the back's a V
 # from the shoulder blades in to the small of the back and a small plate under it, and on the pelvis a plate down
 # each hip's crease on the bikini's line - [from, to, middle, half width, its superellipse's power, how much wider its
 # top than its middle, its slant, deg]; each clipped on a hoop cut from a carbon sheet round behind it
@@ -79,7 +81,7 @@ shank = [[-0.02, 0.10, 78.0, 34.0, 2.3], [0.14, 0.78, 85.0, 34.0, 2.6, -0.24]]
 # slats' rows empty, as the waist and the small of the back are: bowed and rolled to its travel's end the trunk laid
 # anything ahead under the cups (0.150 m up) onto the hips' yaw drives - the slats 0.05 mm off their leads at 82.5
 # deg, rolled 25 (`tools/render/trunk_worn.cleared`).
-torso = [[0.168, 0.268, 63.0, 20.0, 2.2, -0.24], [0.168, 0.268, 117.0, 20.0, 2.2, -0.24], [0.272, 0.318, 90.0, 7.5, 3.0, 0.12],
+torso = [[0.168, 0.268, 63.0, 20.0, 2.2, -0.24], [0.168, 0.268, 117.0, 20.0, 2.2, -0.24], [0.283, 0.333, 90.0, 36.0, 2.6, 0.15],
          [], [], [0.252, 0.362, -90.0, 25.0, 3.0, -0.15], [0.135, 0.175, -90.0, 14.0, 2.6, -0.25]]
 slim = 0.52
 limb_slim = 0.84
@@ -95,7 +97,7 @@ ankle = { x_m = 0.0325, dy_m = 0.0 }
 ankle_roll = { x_m = -0.0325 }
 elbow = { face = "x" }
 shoulder = { along_m = 0.0275, face = "-x" }
-shoulder_roll = { z_m = 0.06901 }
+shoulder_roll = { z_m = 0.08401 }
 
 # Each crank a tight clamp on its drive's output ring (`sized.band`, its screws hid), its lever out past the band
 # and the leaf's eye (56 mm), as long as its ball's arm and parallel to it: the rod a parallelogram, the ratio near
@@ -103,7 +105,7 @@ shoulder_roll = { z_m = 0.06901 }
 # the foot flat (272 deg) onto a 52 mm heel bar (`ball_x` 26 mm), giving roll stiffness, low backlash and torque headroom
 # while the rods clear the band and clamps through the ankle's travel (`tools/render/foot_swung.py`).
 [linkage.planar]
-shoulder_roll = { z_m = 0.098 }
+shoulder_roll = { z_m = 0.113 }
 
 [linkage.rods]
 ankle = { up = 0.2624, ahead = 0.000, crank_m = 0.056, crank_deg = 272.0, ball_m = 0.056, ball_deg = 272.0, crank_x = 0.057, ball_x = 0.026, bend = false }
@@ -126,7 +128,7 @@ foot = { tubes = [[[0.0, -0.058, -0.045], [0.0, -0.050, 0.03], [0.0, -0.060, 0.1
 [skeleton.held]
 ankle = { struts = [[[0.051, -0.1176, -0.019], [0.051, -0.1176, -0.037]]] }
 ankle_roll = { struts = [[[-0.0239, -0.1176, -0.034], [-0.0239, -0.1176, -0.047], 0.007]] }
-shoulder_roll = { struts = [[[0.0, 0.31, 0.018], [0.0575, 0.2560, 0.0668], 0.0065]] }
+shoulder_roll = { struts = [[[0.0, 0.31, 0.018], [0.0575, 0.2560, 0.0818], 0.0065]] }
 
 # The frame as it is put together: the limbs' bones carbon tubes, never prints; every printed piece
 # (`machine/body/prints/`, weighed by tools/render/weighed.py) of `print`, bonded with `bond` to the tube or the

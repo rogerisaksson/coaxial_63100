@@ -334,7 +334,7 @@ def parts(bare=False, dressed=False, liked: Any = None):
                 ('coax_head_turn', 'head', (), Z0, 0.0, m['head_turn'])]
     else:
         at = {s: np.array(p) for s, (p, _t) in figure.frames({}, Z0, figure.IDENT).items()}
-        out += head_coax.terminal_parts(at['torso'], at['neck'], at['head'], dressed=bool(dressed))
+        out += head_coax.terminal_parts(at['torso'], at['neck'], at['head'], dressed=True)     # no collar: its guards'
     out += _side_parts(m, 'left', 1.0) + _side_parts(m, 'right', -1.0) + hands_and_shoes(bare, liked, dressed)
     if not bare:
         out += guards_and_seats(out, liked)
