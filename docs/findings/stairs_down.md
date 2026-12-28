@@ -217,6 +217,23 @@ The world's own numbers, run-up 1.5 m, asked 0.6 m/s:
   step, lands gently and goes 0.69 to 1.27 m/s over one step: a longer
   stance on a press at the heel. The hips' line led 0.15 to 0.25 m is fast
   at the brink already, 0.8 to 1.0 m/s.
+- The heel's rise holds the pace. After a landing the sole stands on its
+  ball, a brake; late in the stance the press lies at its heel, a push:
+  the press goes back through a stance where a human's goes on. A
+  standing sole's heel asked up 0.10 rad by its lowering (`rocker.heels`)
+  makes the law's box the ball's line and the foot's contact its
+  forefoot through the stance that lowers the body. Begun 0.05 m before
+  the hip comes to the ball the pace grows (0.79, 1.02, 1.49 m/s), 0.10 m
+  before it dies (0.69, 0.57, 0.46): a brake whose strength is when it
+  begins. Begun 0.07 m before and 0.5 m sooner for every m/s over 0.70,
+  three and four treads at 0.65 to 0.81 m/s, the first landings 0.2 to
+  1.0 m/s down. With the soles laid wider by the floor's fall ahead the
+  robot goes down the whole flight from the 1.5 m run-up, 3 of 3, the
+  centre 0.14 m behind each new sole; over eight run-ups 3 of 24. From
+  most approaches the brink's sole is pinned and dragged 0.075 m past its
+  band, its ball over the edge; met there, or the swing hurried, fewer
+  stand. And where the flight is taken the robot goes 0.30 m aside over
+  it at up to 0.4 m/s, one sole laid 0.20 m out: a sway, not a gait.
 
 Read and not laid (the lines: `.cache/sole_yaw/`, not in the tree): the
 toes-down pitch, held through the swing or through foot placement only (the
@@ -247,9 +264,9 @@ another over approaches - and the climb is rebuilt with it:
 - The swing down hung from its hip, as measured, and bearing as the centre
   comes to the edge: the hips down in time, through the stance both soles
   stand in too.
-- The press held where the law lays it while a leg swings: that swing's
-  turn taken by the arms and the trunk in the step's rows, or the leg
-  thrown less hard; and the box not latched to a soft sole's tilt.
+- The heel's rise through the stance that lowers the body, its onset by
+  the pace, as read - and the body held aside in that stance, where
+  today a wider landing catches a centre gone 0.4 m/s aside.
 - On treads a step's time that follows the body both ways: the rhythm's
   own, drive and sway together. A stride turned to a landing alone left its
   sway (`stride.split`).
