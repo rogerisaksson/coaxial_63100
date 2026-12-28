@@ -28,7 +28,10 @@
 ;; trunk is held leant on its hands by its hips (`:trunk`) from the first foot planted till its feet are down:
 ;; upright as its legs went out, its hands bore nothing, it rolled 20 deg to a side and off the bed in 5 of 11 lies.
 ;; Both sides go nearly together, the near one ahead: half a second apart its pelvis turned 26 deg. The hands are set
-;; out to its sides (out): at 10 deg it rolled over in 2 of 11 where its lie was askew. The first strokes yield
+;; out to its sides (out): at 10 deg it rolled over in 2 of 11 where its lie was askew. The angle is the body's: with the
+;; chest's drives 25 mm further back and the trunk 0.3 kg lighter, 20 deg let it roll 80 off the bed in 4 of 9 rises as its
+;; far leg went over the edge, sat on one buttock and one hand; 22 holds the roll under 16 (27 of 27), and from 24 on it
+;; sits level, slides less and ends short of the edge (3 of 9 rose). The first strokes yield
 ;; (`:yields`): a joint is told less of its rate as its drive nears all its torque. What each phase asks (`:from`)
 ;; was laid from how the robot lay as each began in rises that went well, 0.10 m aside of the bed's middle to 0.13
 ;; the other way: told each phase's own next, it rose from no farther than 0.07.
@@ -45,7 +48,7 @@
         trunk-gain 4.0 hip-lo -104.0 hip-hi -20.0
         ;; its trunk leant on its hands (deg); its trunk's bend and turn to the near side, its head's; its hips' stance and
         ;; its hands' out
-        leant -38.0 bend 5.0 twist 8.0 nod 12.0 apart 6.0 out 20.0
+        leant -38.0 bend 5.0 twist 8.0 nod 12.0 apart 6.0 out 22.0
         ;; seated: the low chair's knees and ankles that bring its heels to the frame's face
         seated-knee 108.0 seated-ankle -28.0
         ;; still this far from the edge (m) as it sits, its feet draw it on

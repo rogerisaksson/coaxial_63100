@@ -69,6 +69,14 @@ aside of the end's middle, up to 8 cm further off it, up to 5 deg askew.
   under 0.58 m from it now. The trunk upright as the legs went out, the hands
   bearing nothing: the hips hold it leant 38 deg back on them till the feet are
   down. The hands 10 deg out from its sides, the lie askew: 20.
+- The hands' angle is the body's. With the chest's drives 25 mm further back
+  and the trunk 0.3 kg lighter the joints were told the same to 0.3 deg, and
+  the robot rose from 5 of 9 starts for 9: from `fold` on it sits on its near
+  buttock, its near hand and its far foot, rolling 12 deg/s, and as the far
+  leg went over the edge it rolled 80 deg off the bed where the old body
+  stopped at 23, caught by its near thigh. The hands 21 deg out: 8 of 9 rise.
+  22: 18 of 18, rolled 16 at the most. 23: 9 of 9. 24: 3 of 9 - level on both
+  buttocks the robot slides less and sits up 10 to 25 cm short of the edge. 22.
 - The legs go out nearly together. The near one 0.5 s ahead, the foot still
   planted lifted that side of the pelvis and the arms turned it 26 deg.
 - Over the edge the legs fold straight down. Stretched out over it their weight
