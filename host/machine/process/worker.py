@@ -317,7 +317,8 @@ def _step_upright(s, g, world):
         try:
             er_mod.step_errand(g, s['gym'], heard, gaits.heard_say)
         except MachineError as error:       # what it was to do there is refused, no fall
-            s['refused'], g['_errand'] = str(error), None
+            s['refused'] = str(error)
+            _wh.dropped(g)
         told_rest(g, er_mod.resting(g))
     else:
         g['fr'][modal.REST_ON] = 0.0

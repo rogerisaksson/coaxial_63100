@@ -17,6 +17,7 @@ WALKED: dict[str, str] = {
     'machine/aircraft/helicopter/law.py:Core': 'walked_craft_kit.py',
     'machine/aircraft/ornithopter/law.py:Core': 'walked_craft_kit.py',
     'machine/eyes/camera.py:Camera': 'walked_camera_kit.py',
+    'machine/eyes/gaze.py:st[]': 'walked_gaze_kit.py',
     'machine/eyes/vision.py:Apart': 'walked_vision_kit.py',
     'machine/process/aside.py:Aside': 'walked_aside_kit.py',
     'machine/process/introspect.py:c[]': 'walked_introspect_kit.py',
@@ -44,7 +45,6 @@ WALKED: dict[str, str] = {
 #: Those no test walks yet: each read once by eye, December 2026, and mended where it was wrong. One given one value, or
 #: walked, leaves; none is added.
 WAITING: tuple[str, ...] = (
-    'machine/eyes/gaze.py:st[]',
     'terminal/views/scanner.py:VisionScanner',
     'tools/cores/bodied.py:Compiled',
 )

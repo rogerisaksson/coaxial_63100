@@ -399,6 +399,14 @@ def rest(g):
     _over(g, points=[], fix=None)
 
 
+def dropped(g):
+    """The robot's gaze let go where an errand held it - on its dock, in a scan or past one - as another's word drops
+    that errand: left held, the robot's eyes stayed on the dock and never looked where a key took it."""
+    st = g.get('_gaze')
+    if st is not None and (st['points'] or st['fix'] is not None or st['after'] is not None):
+        rest(g)
+
+
 def aimed(world, gz):
     """The robot's eyes' cameras on its head at its servos' gaze `gz`: its gimbals swung to it (`swung`), its
     cameras placed on them (`placed`)."""

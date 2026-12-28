@@ -218,9 +218,17 @@ def _heard_joints(g, command, errand_step, joints):
         joints.ended(g)
 
 
+def dropped(g):
+    """The robot's errand let go by another than its own words - a key, another thing said, what it was to do there
+    refused -, and its eyes with it (`gaze.dropped`)."""
+    from machine.eyes import gaze
+    gaze.dropped(g)
+    g['_errand'] = None
+
+
 def _reset_heard_state(g, command, errand_step):
     if not errand_step and not _ERRAND_RESET.isdisjoint(command):
-        g['_errand'] = None
+        dropped(g)
         if 'heading' not in command:
             _clear_heading(g)
     if 'scenario' in command:
