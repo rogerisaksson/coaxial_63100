@@ -54,107 +54,93 @@ edge - a tread a step, 0.28 m in 0.43 s, 0.64 to 0.68 m/s for 0.6 asked.
 
 ## What is built
 
-Four lines, each a human's habit, none of them moving a floor that never
-falls (the same bits there):
+Seven lines, each a human's habit, none of them moving a floor that never
+falls (the same bits there; the climb to the digit):
 
 - `landings.on_floor` counts a leg's length from the lower of the floor's
-  means a stride behind and a stride ahead of the robot's centre: up a flight
-  the one behind, as before; down a flight the one ahead, so the standing leg
-  folds as the other swings over the edge.
+  means a stride behind and a stride ahead of the robot's centre: down a
+  flight the one ahead, so the standing leg folds as the other swings over
+  the edge.
 - `impedance.ask` takes that lowering off the leg's length the standing
-  sole's heel rises for (`rocking.rocked`), so the vault holds the hip where
-  the flight has it.
+  sole's heel rises for (`rocking.rocked`): the vault holds the hip where the
+  flight has it.
+- The lowering's rate is told beside its place, and the leg's rate and the
+  hold's counted from it: the height's spring (7.4 rad/s, critically damped)
+  followed the ramp 0.27 s, 9 cm, behind.
 - `treads._pick` lays a sole that comes down past a riser down half a sole
-  and a margin past its edge: the heel clear of the nosing.
-- The lowering's rate is told beside its place - the centre's speed along the
-  way times the floor's fall over the stride ahead - and the leg's rate and
-  the hold's are counted from it.
+  and a margin past its edge, its heel clear of the nosing;
+- and a sole before a riser down with its ball a margin short of that edge,
+  its toes over it: the band 9 cm long for 3, the brink's sole 6 cm nearer.
+- A swing down is over its landing 0.55 through its swing and comes down to
+  it over its last 0.45 (`stride.goes`, `stride.clears`): leg pull-through,
+  then foot placement. The sole takes load 0.06 to 0.07 s sooner.
+- A swing that only goes down goes on at once (`landings.on_floor`). Held
+  till it cleared the tread it stood on - as a swing is before a riser up -
+  a trailing sole stood 4 cm over its tread through its whole swing, its
+  ankle at its stop, while the body went 0.4 m on.
 
-Said before each run, and held. The hold: the hip asked up no more than
-3 m/s^2 from the heel's rise to the swing's end (-0.2, -2.7, -2.8, 0.0), the
-standing hip 0.785 m or lower there (0.762). The rate: the height's spring
-is 7.4 rad/s, critically damped, and follows a ramp 0.27 s behind - at the
-flight's 0.34 m/s, 9 cm, the lag seen; told the rate, the hip is 0.683 m as
-the swing ends (said 0.725 or lower), where the lowering asks it, and the
-first sole over the edge takes load at 4.94 s (said by 4.95; 4.98 to 5.00).
+Each of the first three was said before its run and held (the hip asked up
+no more than 3 m/s^2 through the heel's rise; the hip 0.683 m as the swing
+ends, said 0.725 or lower; the first sole's load at 4.94 s, said by 4.95).
+The last three were found by a search over the habits as knobs, 90 runs,
+and then said and held in the tree: at 0.6 m/s the first three soles past
+the edge rest flat on the first, second and third tread, the centre 0.09 to
+0.18 m behind each, where one sole did before.
 
-Read, three wobbles alike: the first sole over the edge comes down flat on
-its tread taking 340 to 510 N (1.0 to 1.5 of the weight) with the body going
-down 0.2 to 0.4 m/s. The trailing knee folds to 70 degrees in its stance and
-90 in its swing. The next soles land on the second and third tread.
+## How far it stands
 
-Laid alone, each of the first three showed nothing: the lowering without the
-hold stopped at 5 cm; the heel-clear landing without the lowering was out of
-reach. Laid in the scene's start the lowering sped the walk (0.70 m/s at the
-lift where 0.29); on the run-up it does not (0.65 to 0.69 against 0.64 to 0.68).
+Told the flight, on a run-up of 1.5 m:
+
+- Asked 0.35 m/s the robot goes down the whole flight in two of three
+  wobbles - a tread a step, both soles closing on the second tread, 0.41 to
+  0.63 m/s - and walks 1.2 m on over the floor below. One of the three stands
+  the scene whole (stopped, standing, 0.75 m down). One falls after its stop,
+  backing 0.7 m into the last riser; one closes on the second tread at
+  0.19 m/s, creeps, and runs from it two treads at once.
+- The pace is narrow: 0.33 leaves the first sole short of its band, 0.37
+  has the body over its first sole at 0.79 m/s. Asked 0.6 it goes four
+  treads and falls on the fifth step.
+- From rest 0.3 m before the first drop, the scene's own lay, it falls at
+  3.5 to 3.7 s: the lowering begins with the walk's first steps.
 
 ## What the descent waits on
 
-The flight down still falls, 0 of 3, by the fourth tread: the step's time.
+The whole-body step, not the pendulum. Through the stance that lowers the
+body the step plans its press at the sole's inner heel corner (0.042 m
+inside, 0.083 behind) while the law's ZMP lies at the toes and the outer
+edge. The step's residuals there: the centre's acceleration none - met, as on the
+level -, the height's 343 to 462 (1 to 15 on the level), the angular
+momentum's 950 to 5420 (80 to 340). A swing 0.5 to 0.6 m on and 0.15 to 0.30
+down in 0.3 s, and the fold, ask more moment than a sole's corners give; the
+body turns for the rest.
 
-- A linear pendulum 0.75 m high that steps a run of 0.30 m every T s has one
-  steady gait: over the standing sole it goes omega (L/2) / sinh(omega T/2),
-  at the touch cosh of the same times that, its centre half a run behind the
-  sole that lands. At the robot's 0.43 s a step: 0.63 and 0.83 m/s, 0.7 in the
-  mean. At a human's 0.60 s: 0.42 and 0.68, 0.5 in the mean - the literature's
-  pace. A tread a step at the robot's cadence is 0.7 m/s whatever is asked.
-- On that orbit the capture point is 0.18 m ahead of the standing sole at
-  the lift - where the robot's is - and the touch is due 0.20 s later, as it
-  passes the next sole's ball. The level walk's swing takes 0.29 s and lands
-  on the capture point wherever that is. The swing over an edge takes 0.33 s
-  onto a tread that stands where it stands: the capture point is 0.37 m past
-  the edge at the touch, past the sole's toes and the tread's end, and the
-  body goes 0.9, 1.3 and 1.9 m/s at the three landings.
-- A striding sole's speed is damped to the robot's own (`stride.goes`): on a
-  tread it leads its landing 3 cm as it arrives and 7 as it touches.
+- Aside: on the level the floor pushes the standing foot 10 to 21 N inward
+  at the sole's outer part and the centre's sway turns in mid-stance. In the
+  lowering stance the push is 0 to 14 N the wrong way, the foot rolls 1.5
+  degrees onto its inner edge, and the centre goes on aside at 0.07 to
+  0.11 m/s; the first sole down stands 0.09 m from it, and by the fifth step
+  the body goes 0.9 m/s aside. Every fall on the flight at 0.6 m/s is this.
+  The push comes back as the lowering comes later (the window centred:
+  12 to 25 N), and with it the sole comes down short: reach against sway.
+- Along: the body gains 0.2 m/s through each edge step whatever is asked;
+  the capture point grows six times in a step where a level pendulum's
+  grows 4.5.
 
-Readings, no line kept (the lines: `.cache/sole_yaw/`, not in the tree):
+Read and not laid (the lines: `.cache/sole_yaw/`, not in the tree): the
+toes-down pitch, held through the swing or through foot placement only (the
+ankle's 45 degrees of plantarflexion are not enough on a leg reaching
+forward); a landing damped still on its tread (it lands 4 to 8 cm short);
+the swing's clock hurried; the ZMP steered to the landing (the step has it
+at the sole's front already); a human's cadence; the hips' window centred,
+shorter, or steered by the pace; the lowering only as the other sole swings
+down (too abrupt for the height's spring); the soles let nearer each other
+aside (the swing does not get there).
 
-- The heel-up pitch held to the landing: the toes drag at the lift (0.09 s
-  later) and are no lower than the flat sole as the swing ends - the sole
-  waited on the hips, not on its pitch.
-- A human's cadence (0.72 of the rhythm): the swing lasts 0.46 s and the
-  centre is 0.21 m ahead of the sole at the touch; asked 0.5 m/s both soles
-  close at the brink and the next goes two treads down. Asked 0.4 or 0.5 at
-  the robot's own cadence: the centre 0.40 m ahead, 1.2 to 1.3 m/s.
-- The toes let over a tread's far edge, as a human's (the band 9.2 cm for
-  2.7, the brink's sole 6 cm further on): the first step is the orbit's - the
-  centre 0.11 to 0.13 m behind its sole at 0.78 to 0.84 m/s - but the sole,
-  led 5.5 cm past its band, has its ball over the edge and turns off the
-  nosing. With the landing damped still where a tread's own end holds it the
-  soles land where laid, 4 to 8 cm further back, and the orbit is lost again.
-- The swing's clock hurried to land before the capture point passes the
-  landing's ball: the clock ends with the sole aloft and the swing lasts
-  0.50 s. The clock is not the swing.
-- A human's swing phases with the overhang and the still landing - leg
-  pull-through, then foot placement: over its landing 0.55 through the swing
-  (0.9 on the level), down to it over the last 0.45 (0.25). The first sole
-  takes load 0.06 to 0.07 s sooner, flat, inside its band, the centre 0.06
-  to 0.09 m behind it, in all three wobbles. The second step fails: the
-  trailing sole, left on the tread above with the hips 0.17 to 0.3 m down,
-  drags at its lift (knee 90 degrees, ankle at its stop) or takes 0.41 s.
-
-- Traced past that touch: for 0.12 s both soles stand and bear 100 to 190 N
-  of the weight's 330 between them (the leading sole 337 N as it lands, then
-  165, 43, 27). The body is let fall, 0.04 to 0.53 m/s down, and gains
-  0.12 m/s along; the hips sink 0.12 m in the trailing sole's first 0.17 s
-  aloft and that sole sinks with them onto the nosing. The lowering is asked
-  as the flight's slope times the body's own speed: the faster the body, the
-  faster it is let down. A human's leading leg takes more than the weight
-  there - weight acceptance. The trailing sole's drag is the fall's.
-
-Left, in this order, each to be read against its own saying:
-
-- Weight acceptance. The hips are lowered on a line that passes a tread's
-  level as the centre is over its near edge; a sole that lands with the
-  centre 0.09 to 0.12 m past it is asked 4.5 to 6 cm of fold at once. Counted
-  from half a stride behind the centre to half ahead, the hips are 0.075 m
-  higher at the edge - what the forefoot reaches, toes down 36 degrees
-  (0.089 m) - and the heel comes down under load as the centre goes over the
-  sole: the ankle takes the landing, the knee the lowering after it.
-- The toes-down pitch through foot placement only, with the swing's phases,
-  the toes' overhang and the still landing.
-- A flight's pace down.
+Left, in this order: the moment the edge step asks - a slower swing over
+the edge or the arms and trunk taking it, so the standing sole keeps its
+press; the lowering begun later in the stance once that holds; a flight's
+pace down in `way.flight` (asked 0.35 m/s stands, 0.33 and 0.37 do not); a
+start from rest at the brink; the scene told its flight and held.
 
 Sources: Journal of Biomechanics 21 (9), 733-744 (the phases, the joints'
 moments and powers); Gait & Posture 15 (1), 32-44, doi

@@ -45,7 +45,9 @@ def _pick(along, rise, told, s_fore, s_com, reach, hold):
     on = cells < told - 1.0
     # the heel may hang over the tread's edge behind, the toes stay MARGIN_M short of the riser ahead; a tread
     # come down to (`under` a riser down) takes the sole half its length further on, its heel clear of the
-    # nosing as a human's - laid a margin past the edge, the heel lay 6 to 20 mm on the tread above;
+    # nosing as a human's - laid a margin past the edge, the heel lay 6 to 20 mm on the tread above; a tread
+    # before a riser down (`brink`) takes it to its ball a margin short of that edge, its toes over it - the
+    # brink's sole 6 cm nearer the edge, the next landing that much sooner under the centre;
     # the landing the band's point nearest its natural one (at the band's middle instead, a swing
     # bound 4 mm past the flat's end was pulled 21 cm back behind its own sole), drawn on to the
     # band's end as that comes within a step: landed 6-9 cm ahead of the robot's centre where the takes'
@@ -53,7 +55,8 @@ def _pick(along, rise, told, s_fore, s_com, reach, hold):
     flat = on & (np.abs(rise[1:] - rise[:-1]) < TINY) & (b - a > HALF_M + TOE_M + 2.0 * MARGIN_M)
     drop = on & (b - a < TINY) & (rise[:-1] - rise[1:] > TINY)
     under = (drop[None, :] & (cells[:, None] == cells[None, :] + 1.0)).any(axis=1)
-    lo, hi = np.maximum(a + MARGIN_M + HALF_M * under, s_com - reach), np.minimum(b - HALF_M - TOE_M - MARGIN_M, s_com + reach)
+    brink = (drop[None, :] & (cells[:, None] == cells[None, :] - 1.0)).any(axis=1)
+    lo, hi = np.maximum(a + MARGIN_M + HALF_M * under, s_com - reach), np.minimum(b - HALF_M - TOE_M * (1.0 - brink) - MARGIN_M, s_com + reach)
     fits = flat & (lo <= hi)
     cost = np.abs(clip(s_fore[:, None], lo[None, :], hi[None, :]) - s_fore[:, None]) + BIG * (1.0 - fits)
     is_best = cost == cost.min(axis=1, keepdims=True)

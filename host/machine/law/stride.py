@@ -59,6 +59,10 @@ AHEAD_M_S = _G['ahead_m_s']
 #: its swing, comes down over the last FALL_U and is over its landing ARRIVE_U through it.
 REACH_M, APART_M, SOON_S = _G['reach_m'], _G['apart_m'], _G['soon_s']
 RISE_U, FALL_U, ARRIVE_U = _G['rise_u'], _G['fall_u'], _G['arrive_u']
+#: A swing down a step - its landing DROP_M and more under the floor it stands on, less in its share - is over that
+#: landing PLACE_U through its swing and comes down to it over its last PLACED_U: a human's leg pull-through, then
+#: foot placement. Read at 0.45, 0.55 and 0.65: alike, none searched (findings/stairs_down.md).
+PLACE_U, PLACED_U, DROP_M = _G['place_u'], _G['placed_u'], _G['drop_m']
 #: And further on by LEADS of the robot's speed past its cruise, over omega.
 LEADS = _G['leads']
 #: And LAND_SHARE of the step's offset short of the robot's capture point along its going, the linear
@@ -204,7 +208,8 @@ def clears(u, flying, swung, high, tip, tipping, tilt, *, late, land, hurry=1.0)
     """A swinging sole's middle over the floor, m, its rate and acceleration (3, 2): lowest point `high` clear
     on a quintic over RISE_U and FALL_U (zero launch/landing acceleration), adding clearance for heel pitch
     (`tip`, `tipping`) and toe pitch (`tilt`, TOE_M eased over RISE_U), reaching down at REACH_M_S when `late`
-    past the swing, descending over FALL_U to `land`."""
+    past the swing, descending over FALL_U to `land` - what of `land` lies under the floor it left, over PLACED_U:
+    asked 0.19 m down in the swing's last quarter the sole was 0.13 m over its tread as its clock ended."""
     on, by = clip(u / RISE_U, 0.0, 1.0), clip((1.0 - u) / FALL_U, 0.0, 1.0)
     eased = np.array([[on * on * on * (10.0 + on * (6.0 * on - 15.0)),
                        by * by * by * (10.0 + by * (6.0 * by - 15.0))],
@@ -213,15 +218,20 @@ def clears(u, flying, swung, high, tip, tipping, tilt, *, late, land, hurry=1.0)
                       [60.0 * on * (1.0 - on) * (1.0 - 2.0 * on) / (RISE_U * RISE_U),
                        60.0 * by * (1.0 - by) * (1.0 - 2.0 * by) / (FALL_U * FALL_U)]])
     rate, down, toes = swung * hurry, np.maximum(tip, tilt), TOE_M * eased[0, 0]
+    far = clip((1.0 - u) / PLACED_U, 0.0, 1.0)
+    low = np.minimum(land, 0.0)
+    fell = np.array([far * far * far * (10.0 + far * (6.0 * far - 15.0)), -30.0 * far * far * (1.0 - far) * (1.0 - far) / PLACED_U,
+                     60.0 * far * (1.0 - far) * (1.0 - 2.0 * far) / (PLACED_U * PLACED_U)])
+    land = land - low
     return np.array([
-        high * flying * eased[0, 0] * eased[0, 1] - REACH_M_S * late + land * flying * (1.0 - eased[0, 1])
+        high * flying * eased[0, 0] * eased[0, 1] - REACH_M_S * late + land * flying * (1.0 - eased[0, 1]) + low * flying * (1.0 - fell[0])
         + flying * (HALF_M * np.maximum(-libm.sin(tip), 0.0) + (HALF_M + toes) * np.maximum(libm.sin(down), 0.0)),
         high * flying * (eased[1, 0] * eased[0, 1] + eased[0, 0] * eased[1, 1]) * rate - REACH_M_S * (late > 0.0)
-        - land * flying * eased[1, 1] * rate
+        - land * flying * eased[1, 1] * rate - low * flying * fell[1] * rate
         + flying * (-HALF_M * (tip < 0.0) + (HALF_M + toes) * (tip > 0.0)) * libm.cos(tip) * tipping
         + flying * TOE_M * eased[1, 0] * rate * np.maximum(libm.sin(down), 0.0),
         high * flying * (eased[2, 0] * eased[0, 1] + eased[0, 0] * eased[2, 1]) * (swung * swung)
-        - land * flying * eased[2, 1] * (swung * swung) + flying * TOE_M * eased[2, 0] * (swung * swung) * np.maximum(libm.sin(down), 0.0)])
+        - land * flying * eased[2, 1] * (swung * swung) - low * flying * fell[2] * (swung * swung) + flying * TOE_M * eased[2, 0] * (swung * swung) * np.maximum(libm.sin(down), 0.0)])
 
 
 def rising(u):
@@ -273,14 +283,14 @@ def lates(phi, turns, stepping, phi_w):
     return stepping * clip((phi - phi_w) / np.maximum(turns, TINY), 0.0, REACH_S)
 
 
-def goes(meet, flat, shod, v, u, off, turns, *, kp, kd, phi_w):
+def goes(meet, flat, shod, v, u, off, turns, *, kp, kd, phi_w, below=0.0):
     """A striding sole's acceleration along and across (2, 2), to where it lands (`meet`) from where it is
     (`flat`, its speed `shod`, the robot's own `v`): on a spring that stiffens as it nears - 6 over the time
     left squared, damped 4 over it -, no stiffer than the limb's own (`kp`, `kd`, an axis each): it is over
-    its landing ARRIVE_U through its swing. The acceleration comes on over the swing's rise (`eased`): whole
+    its landing ARRIVE_U through its swing - PLACE_U through it as far as it lands a step `below` (0 to 1). The acceleration comes on over the swing's rise (`eased`): whole
     from the first pass - 6 over 0.31 s squared on 0.75 m, 46 m/s^2, a standing sole's weightless ask till it
     was let go - the robot's hip swung the leg at 130-170 N m, its walk 248 passes over its clamp; eased, 0,
     and its march's swing at 1.3 Hz, 0.31 s, landed under its centre and it fell - its march is at 1.1 Hz for
     it."""
-    to_go = np.maximum((ARRIVE_U - u) * 2.0 * phi_w / np.maximum(turns, TINY), SOON_S)[:, None]
+    to_go = np.maximum((ARRIVE_U - (ARRIVE_U - PLACE_U) * below - u) * 2.0 * phi_w / np.maximum(turns, TINY), SOON_S)[:, None]
     return eased(u, off)[:, None] * (np.minimum(6.0 / (to_go * to_go), kp) * (meet - flat) - np.minimum(4.0 / to_go, kd) * (shod[:, :2] - v[:2]))

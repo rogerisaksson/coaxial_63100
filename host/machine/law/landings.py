@@ -90,7 +90,7 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     above folds as the other swings over the edge, a human's controlled lowering: counted from behind alone the
     hips stayed 0.83 m over the top floor, the swinging leg went straight 0.14 m over its tread and the robot fell
     onto it at 0.95 m/s, 3.7 of its weight; how far each sole's lowest point is over that highest floor, 0 to 1
-    over CLEAR_M, 1 with no riser up on its way: a swing goes on only as it clears it, up first as the mocap's
+    over CLEAR_M, 1 with no riser up on its way and whole where its way only goes down: a swing goes on only as it clears it, up first as the mocap's
     foot, and is asked its sole's pitch only as far - `impedance.ask`). A sole's tread
     is picked by where it will touch down - its natural landing carried the cruise over the
     swing's time left (`u`, `flying`): `meets` is exact at touchdown and sits at the stance sole
@@ -133,6 +133,9 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     adj = (told > 0) * (under_now - np.minimum(behind, ahead))
     meet = meet + blas.mm((s_new - s_meet)[:, None] * way[None, :], xz.T)
     over = clip((y[LOWEST] - fr[FLOOR] - top) / CLEAR_M, 0.0, 1.0)
+    # a swing that only goes down goes on at once: held till it cleared the tread it stands on, a trailing sole stood
+    # 4 cm over its tread through its whole swing, its ankle at its stop, while the body went 0.4 m on
+    over = np.maximum(over, 1.0 * (land < under_now + gap - TINY) * (top <= under_now + gap + TINY))
     # each sole's landing and its aim this pass (`guarded`), told in the ask
     s_hold, risen = treads.brinks(fr[MAP_ALONG], fr[MAP_RISE], told, s_now, s_new)
     hold = blas.mm((s_hold - s_now)[:, None] * way[None, :], xz.T)
