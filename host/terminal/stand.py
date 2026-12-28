@@ -199,6 +199,9 @@ _STAND_ACTS = (draw, robot, quad)
 #: The turntable's solids build off the frame loop: the page is up in the
 #: import's 0.3 s and the board arrives when the parse and two decimations
 #: are done; drawn inline, the first frame waited 2.0 s, the parse twice.
+#: What is up - the board ('ready', on its 'crew'), the acts ('acts_ready', on their 'lit') -, the event that ends a
+#: warming ('stop') and the warming at it ('by'), a claim of its own: a close or a page's release takes the stage from
+#: its warming, which then puts nothing up and makes no more.
 STAGE: dict = {'ready': False}
 LOCK = threading.RLock()
 
@@ -210,36 +213,46 @@ ALONE_S = 10.0
 COMPILES_LOOKS, COMPILES_POLL_S, SMOKE_POLL_S = 60, 0.5, 0.05
 
 
-def _stopped():
+def _over(claim):
+    """Whether the warming `claim` is over: the stage taken from it, or its menu left, and the stage then given up."""
     with LOCK:
+        if STAGE.get('by') is not claim:
+            return True
         ev = STAGE.get('stop')
-    return ev is not None and ev.is_set()
+        if ev is None or not ev.is_set():
+            return False
+        STAGE['by'] = None
+        return True
 
 
-def _wait_stop(seconds: float) -> bool:
+def _waited(claim, seconds, unstopped=0.0):
+    """The warming `claim` held `seconds` or till its menu is left, `unstopped` s where no menu can stop it: whether the
+    warming is over then."""
     with LOCK:
         ev = STAGE.get('stop')
-    if ev is None:
-        return False
-    return bool(ev.wait(seconds))
+    if ev is not None:
+        ev.wait(seconds)
+    elif unstopped:
+        time.sleep(unstopped)
+    return _over(claim)
 
 
 def _claimed(stop):
-    """The stand taken to be warmed, `stop` the event that ends the warming: (its generation, whether its board is up);
-    None where all of it is warm or another thread is at it."""
+    """The stand taken to be warmed, `stop` the event that ends the warming: (the claim, whether its board is up); None
+    where all of it is warm or another warming holds the stage, which goes by `stop` from here."""
     with LOCK:
         STAGE['stop'] = stop
-        if (STAGE['ready'] and STAGE.get('acts_ready')) or STAGE.get('warming'):
+        if (STAGE['ready'] and STAGE.get('acts_ready')) or STAGE.get('by') is not None:
             return None
-        STAGE['warming'] = True
-        return STAGE.get('gen', 0), STAGE['ready']
+        claim = STAGE['by'] = object()
+        return claim, STAGE['ready']
 
 
-def _put_up(key, made, gen, flag):
-    """`made` on the stage as `key`, its `flag` up, and the one before it closed; `made` itself closed where the stand
-    was closed since `gen`."""
+def _put_up(key, made, claim, flag):
+    """`made` on the stage as `key`, its `flag` up, and the one before it closed; `made` itself closed where the stage
+    was taken from `claim`."""
     with LOCK:
-        if STAGE.get('gen', 0) != gen:
+        if STAGE.get('by') is not claim:
             stale = made
         else:
             was = STAGE.get(key)
@@ -250,41 +263,36 @@ def _put_up(key, made, gen, flag):
         stale.close()
 
 
-def _board_warmed(gen):
-    """The board drawn once, small, and up with its crew: whether nothing stopped the warming on the way."""
-    if _stopped():
+def _board_warmed(claim):
+    """The board drawn once, small, and up with its crew: whether the warming is not over on the way."""
+    if _over(claim):
         return False
     draw({'pose': (0.0, 0.0, 0.0, 1.0), 'zoom': SWELL_FROM}, 8, 4, crew=None)
-    if _stopped():
+    if _over(claim):
         return False
     # On the card where one answers: 64 ms a frame at 52x18 on the CPU.
     from coaxial.graphics import gpu, shading
-    _put_up('crew', gpu.card_crew(art=shading.face_art()), gen, 'ready')
+    _put_up('crew', gpu.card_crew(art=shading.face_art()), claim, 'ready')
     return True
 
 
-def _compiles_over():
-    """The compiles under way waited for, COMPILES_LOOKS looks at the most: whether nothing stopped the warming."""
+def _compiles_over(claim):
+    """The compiles under way waited for, COMPILES_LOOKS looks at the most: whether the warming is not over by then."""
     from terminal import compiling
     for _ in range(COMPILES_LOOKS):
         if not compiling.STATE:
             break
-        with LOCK:
-            has_ev = STAGE.get('stop') is not None
-        if has_ev:
-            if _wait_stop(COMPILES_POLL_S):
-                return False
-        else:
-            time.sleep(SMOKE_POLL_S)
+        if _waited(claim, COMPILES_POLL_S, SMOKE_POLL_S):
+            return False
     return True
 
 
-def _acts_on(lit):
-    """The robot and the quad drawn once, small, on `lit`: whether nothing stopped the warming, `lit` closed where
-    something did."""
+def _acts_on(lit, claim):
+    """The robot and the quad drawn once, small, on `lit`: whether the warming is not over on the way, `lit` closed
+    where it is."""
     try:
         for act in (robot, quad):
-            if _stopped():
+            if _over(claim):
                 lit.close()
                 return False
             act({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
@@ -294,43 +302,46 @@ def _acts_on(lit):
     return True
 
 
-def _acts_warmed(gen):
+def _acts_warmed(claim):
     """The robot and the quad drawn once and up on the card, where one answers and the robot's meshes are made."""
     from coaxial.graphics import card, gpu, head_coax
     if not head_coax.robot_meshes_current():
         return
     found, lit = card.adapter(), None
     if found is not None:
-        if _stopped():
+        if _over(claim):
             return
         lit = gpu.LitRaster(found=found)
-        if not _acts_on(lit):
+        if not _acts_on(lit, claim):
             return
-    _put_up('lit', lit, gen, 'acts_ready')
+    _put_up('lit', lit, claim, 'acts_ready')
 
 
 def warm(stop=None):
     """The stand's solids built, then robot and quad warmed unless `stop` signals leaving the menu."""
-    claim = _claimed(stop)
-    if claim is None:
+    claimed = _claimed(stop)
+    if claimed is None:
         return
-    gen, board_up = claim
+    claim, board_up = claimed
     try:
-        if (board_up or _board_warmed(gen)) and not _wait_stop(ALONE_S) and _compiles_over():
-            _acts_warmed(gen)
+        if (board_up or _board_warmed(claim)) and not _waited(claim, ALONE_S) and _compiles_over(claim):
+            _acts_warmed(claim)
     except BaseException:
         with LOCK:
-            if STAGE.get('gen', 0) == gen:
+            if STAGE.get('by') is claim:
                 STAGE['ready'] = True
         raise
     finally:
         with LOCK:
-            STAGE['warming'] = False
+            if STAGE.get('by') is claim:
+                STAGE['by'] = None
 
 
 def release_lit():
-    """Release the stand's 16x FSAA `LitRaster` when entering a page while keeping the board `crew` instant."""
+    """Release the stand's 16x FSAA `LitRaster` when entering a page while keeping the board `crew` instant: the stage
+    taken from the warming at it, which puts no raster up while the page runs."""
     with LOCK:
+        STAGE['by'] = None
         STAGE['acts_ready'] = False
         lit = STAGE.pop('lit', None)
     if lit is not None:
@@ -338,9 +349,9 @@ def release_lit():
 
 
 def close():
-    """Release GPU resources cached on the front page stand."""
+    """Release GPU resources cached on the front page stand, the stage taken from the warming at it."""
     with LOCK:
-        STAGE['gen'] = STAGE.get('gen', 0) + 1
+        STAGE['by'] = None
         STAGE['ready'] = False
         STAGE['acts_ready'] = False
         items = [STAGE.pop(key, None) for key in ('crew', 'lit')]

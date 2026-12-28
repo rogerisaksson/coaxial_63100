@@ -240,6 +240,7 @@ Six firmware defects, no hardware fault:
 | How a move goes on: the phase that takes the robot as it is, a table proved before it is played | [findings/onward.md](findings/onward.md) |
 | State kept in more than one place: the robot's, its errands' and its boards' state machines, what each did wrong and what holds it | [findings/states.md](findings/states.md) |
 | The stride's states: where the stance the law asks and the world part, counted; what was tried on the climb | [findings/stride_states.md](findings/stride_states.md) |
+| The terminal's views kept in flags: the rotor's demo, the front page's stand's warming, the robot's page's keys - what each did wrong, the one value each is now, their walks | [findings/view_states.md](findings/view_states.md) |
 | What an agent is told in words, what a check holds instead, and what the words were measured to be worth | [findings/agent_text.md](findings/agent_text.md) |
 | The arms carried as a person's in a walk and a run, the head into a turn, the turn on the spot | [findings/arms.md](findings/arms.md) |
 | Down onto the floor, folded, its head last | [findings/floor_entry.md](findings/floor_entry.md) |

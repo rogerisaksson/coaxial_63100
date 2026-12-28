@@ -23,10 +23,10 @@ boards, what each did wrong, and what holds it now.
   host's that keeps where it stands in two flags or more. A flag read through
   a dict's `get` it does not see: counted so, five more stand in two flags -
   the steering, the keys' twist, a stand's stage, the keys' view and the
-  rotor's view. The steering and the rotor's demo are one value each now,
-  and the keys' view - F's choice, R's recording - is walked and sound, 18
-  states. The keys' twist and a stand's stage wait, and the finder's own
-  reading of `get` with them: a longer list of those that wait is refused.
+  rotor's view. The steering is one value now; the two views and the stand
+  have their own page (view_states.md). The keys' twist waits, and the
+  finder's own reading of `get` with it: a longer list of those that wait
+  is refused.
 - **By proof**: a move's table is refused before it is played, if a phase of it
   may never end or may find none after it (onward.md).
 
@@ -41,7 +41,7 @@ boards, what each did wrong, and what holds it now.
 | A walk's brake before a turn | one pace it began over and ended under | begun at 0.76 m/s it was let go at 0.74, 0.04 s on: the robot fell on its way to bed (spots.md) |
 | The robot's steering | the pelvis ended a turn, the heading told it began one | told an arc and a spin by turns each pass; 0.1 s of it felled the robot by its bed |
 | The same, its turn in place | two flags, a turn's and an arc's, and the turn told as soon as it was wanted | going 1.2 m/s it was told a turn in place, then an arc, an arc the other way and a stand, all in three seconds and its rhythm never still: the robot fell 11 s into an exit. One value now, a turn come to through a stop alone (`steer.stepped`) |
-| The rotor's demo (`rotor/motions`) | a flag its burst set, whether its loop had run, its cycle's stage | the board off amid a burst and on again 20 s later, the burst's 80 A were written at once; through a burst, and with the demo off, the loop kept the current it had held and went on from it. One value now for what drives the shaft (`motions.driven`): a burst the board cuts is over, and the stage and the loop are let go whenever the demo does not drive |
+| The terminal's views: the rotor's demo, the front page's stand | flags read together | a burst's 80 A written 20 s after the board cut it; a raster held while a page ran, a menu never warmed (view_states.md) |
 | The robot's way | begun in a thing's margin, any line counted as free | walked over the bed's corner; 2.56 m through a bed in the test |
 | The robot's tread | on until its point was reached | told to stop, it trod on |
 | The robot's walk as it begins | whether a sole stood ahead of its capture point, a stand's within a hair of it | pushed off at once or 0.12 s late by 0.1 deg of its heading, its first step 7 or 3.5 cm: the same walk crossed a hole in the floor from 34 of 48 stands, from all of them with neither asked (scenarios.md) |
