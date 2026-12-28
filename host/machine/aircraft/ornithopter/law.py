@@ -172,7 +172,7 @@ class Core:
                           along, f_des=f_des, weight=MASS_KG * GRAVITY, gravity=GRAVITY)
         along_u, vh_u = sum(u[a] * turn[a][1] for a in range(3)), math.hypot(u[0], u[2])
         edge_g = flap_edge(vh_u, w_gov)
-        c_need = math.copysign(along_u, f_des) / (INFLOW_J0 * PITCH_PER_RAD)
+        c_need = (2.0 * float(f_des >= 0.0) - 1.0) * along_u / (INFLOW_J0 * PITCH_PER_RAD)    # counted along the thrust
         w_need = 0.5 * (c_need + math.sqrt(c_need * c_need + 4.0 * abs(f_des) / (K_THRUST * edge_g)))
         w_f_ask = min(w_top, max(w_gov, w_need))
         has_0, has_1 = float(sp[0] > 1.0), float(sp[1] > 1.0)

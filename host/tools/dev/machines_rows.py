@@ -14,6 +14,8 @@ WALKED: dict[str, str] = {
     'coaxial/simulated/boot.py:SimulatedBoot': 'walked_boot_kit.py',
     'coaxial/simulated/power.py:SimulatedGateDrivers': 'walked_twins_kit.py',
     'coaxial/simulated/thermal/observer.py:SimulatedThermal': 'walked_thermal_kit.py',
+    'machine/aircraft/helicopter/law.py:Core': 'walked_craft_kit.py',
+    'machine/aircraft/ornithopter/law.py:Core': 'walked_craft_kit.py',
     'machine/eyes/camera.py:Camera': 'walked_camera_kit.py',
     'machine/eyes/vision.py:Apart': 'walked_vision_kit.py',
     'machine/process/aside.py:Aside': 'walked_aside_kit.py',
@@ -42,8 +44,6 @@ WALKED: dict[str, str] = {
 #: Those no test walks yet: each read once by eye, December 2026, and mended where it was wrong. One given one value, or
 #: walked, leaves; none is added.
 WAITING: tuple[str, ...] = (
-    'machine/aircraft/helicopter/law.py:Core',
-    'machine/aircraft/ornithopter/law.py:Core',
     'machine/eyes/gaze.py:st[]',
     'terminal/views/scanner.py:VisionScanner',
     'tools/cores/bodied.py:Compiled',
