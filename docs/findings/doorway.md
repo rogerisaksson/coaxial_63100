@@ -27,6 +27,20 @@ world (`machine.way.caught`; test_errands).
   Backed off by its fist's width alone its toes struck the post on the way
   aside. Told a point something holds it off, it goes on from where it comes no
   nearer: one start in 31 trod against the pane beside the post for good.
+- The tread back was told as the rhythm stopped, while the stand still
+  stepped its feet even. Told so in the open after 2.6 to 3.4 s of walk, a
+  robot whose trunk is 0.3 kg lighter ran 0.30 and 0.53 m off its line from 2
+  starts of 9, its mass going 0.17 m/s aside as the tread began; main none,
+  0.16 m at most. The arm is not it: its skin felt 0 N in all 18. Waiting for
+  no sole to swing put one start right and not the other. The tread waits for
+  soles that bear alike half a stride's period now (`dock.even`, what a turn
+  after a stop waits for): 0.04 to 0.08 m off its line from all nine, the
+  errand over in 6.4 to 8.4 s for 4.5 to 9.9.
+- The tread aside counted as landed within a stop's spread across the
+  heading, 0.13 m, for a step of 0.12: by where in its stride the robot was
+  caught it ended 0.03 to 0.13 m aside, under half the step from 4 starts of
+  9 on main. Held to what a tread lands by along its heading, 1.8 cm, the
+  robot ends 0.085 to 0.167 m aside from all nine, in 7.8 to 9.8 s.
 - Walked at the post with its trunk it stops and waits, as before.
 - With the shoulder's roll ([shoulder](shoulder.md)) each arm comes in beside
   what it passes (`machine.way.beside`, the kernel's limb retraction): the

@@ -59,11 +59,15 @@ def begun(g, gym, side, heard_fn):
 
 
 def rows(nothing):
-    """The errand's phases (`errand.on_rows`): stopped, back till its hand hangs clear of the post, aside, on."""
+    """The errand's phases (`errand.on_rows`): stopped and its soles bearing alike (`dock.even`), back till its hand hangs
+    clear of the post, aside, on. The tread back told as the rhythm stopped, the stand still stepping the feet even, the
+    robot's mass went on aside at 0.17 m/s and the robot ran 0.3 to 0.5 m off its line from 2 starts of 9."""
+    from machine.way import dock
     from machine.way.phases import STOOD_S, TROD_S, Body, Phase
     still = lambda c, er: c['idle'] and c['still']
+    even = lambda c, er: still(c, er) and dock.even(c.g, er)
     return {
-        'caught': Phase(((still, 'unhook', back),), nothing, Body.STANDS, STOOD_S, ('unhook', back)),
+        'caught': Phase(((even, 'unhook', back),), nothing, Body.STANDS, STOOD_S, ('unhook', back)),
         'unhook': Phase(((come, 'aside', aside),), nothing, Body.TREADS, TROD_S, ('aside', aside)),
         'aside': Phase(((come, 'freed', nothing),), nothing, Body.TREADS, TROD_S, ('freed', nothing)),
         'freed': Phase(((still, 'freed', over),), nothing, Body.STANDS, STOOD_S, ('freed', over))}
@@ -81,14 +85,14 @@ def come(c, er):
     return leave.landed(c, er) or t - er['nearer_at'] >= 2.0 * se2.BRAKE_S
 
 
-def _trodden(g, er, c, along, across):
+def _trodden(g, er, c, along, across, spread=None):
     """The point `along` the way the robot went as it was caught and `across` it, left +, told it to tread onto on that
-    heading."""
+    heading, landed within `spread` m of it across (`dock.placed`), unsaid a stop's own."""
     from machine.law import se2
     from machine.way import errand
     nx, nz = libm.sin(er['hdd']), libm.cos(er['hdd'])
     mid = errand.soles_mid(g, c['gx'], c['gz'])
-    er.update(x_dock=c['gx'], z_dock=c['gz'], nx=nx, nz=nz, tx=nz, tz=-nx, lat_tol=se2.STOP_SPREAD_M,
+    er.update(x_dock=c['gx'], z_dock=c['gz'], nx=nx, nz=nz, tx=nz, tz=-nx, lat_tol=se2.STOP_SPREAD_M if spread is None else spread,
               nearest=math.inf, nearer_at=g['t'],
               rest=(mid[0] + along * nx + across * nz, mid[1] + along * nz - across * nx))
     g['has_heading'], g['target_heading'] = 1.0, er['hdd']
@@ -105,10 +109,13 @@ def back(g, _gym, er, c, _heard_fn, _say_fn):
 
 
 def aside(g, _gym, er, c, _heard_fn, _say_fn):
-    """The hand out: onto the line ASIDE_M aside of where it was caught, away from the arm's side."""
+    """The hand out: onto the line ASIDE_M aside of where it was caught, away from the arm's side, landed as near it across
+    as a tread lands along (`poise.MARGIN_M`): within a stop's spread, 0.13 m for a step of 0.12, the robot ended 0.03 to
+    0.13 m aside by where in its stride it was caught, under half the step from 4 starts of 9."""
+    from machine.law import poise
     nx, nz, (x, z) = libm.sin(er['hdd']), libm.cos(er['hdd']), er['caught_at']
     off = (x - c['gx']) * nz - (z - c['gz']) * nx
-    _trodden(g, er, c, 0.0, off - OUT[er['side']] * ASIDE_M)
+    _trodden(g, er, c, 0.0, off - OUT[er['side']] * ASIDE_M, 2.0 * poise.MARGIN_M)
 
 
 def over(g, gym, er, c, heard_fn, heard_say_fn):

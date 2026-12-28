@@ -69,9 +69,9 @@ def test_a_pinched_arm_told_from_one_that_slides_by(report):
 
 
 def test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on(report):
-    """Told its right arm is caught as W is held in the open: the robot stops, backs off, stands ASIDE_M to the left of the
-    line it was caught on and walks on, W pressed again meanwhile kept; told so on its way out of the lodge's door, its
-    exit is taken up again and ends outside."""
+    """Told its right arm is caught as W is held in the open: the robot stops, backs off on the line it was caught on, no
+    further off it than ASIDE_M, stands ASIDE_M to the left of it and walks on, W pressed again meanwhile kept; told so on
+    its way out of the lodge's door, its exit is taken up again and ends outside."""
     from machine.body import figure
     from machine.process import sprung, worker
     from machine.way import caught, furniture
@@ -82,14 +82,15 @@ def test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on(report):
     _run(s, 0.4)
     worker.apply(s, {'heading': 0.0, 'twist': WALK})
     _run(s, 3.0)
-    g, seen, far, least = s['g'], [], [0.0], [math.inf]
+    g, seen, far, least, off = s['g'], [], [0.0], [math.inf], [0.0]
     x0 = float(furniture.where(g)[0])
     caught.begun(g, s['gym'], 1, worker.heard)
     heard = _phases(seen)
 
     def watched(g_):
         heard(g_)
-        z, phase = float(furniture.where(g_)[2]), (g_.get('_errand') or {}).get('phase')
+        at, phase = furniture.where(g_), (g_.get('_errand') or {}).get('phase')
+        z, off[0] = float(at[2]), max(off[0], abs(float(at[0]) - x0) * (phase in ('caught', 'unhook')))
         far[0], least[0] = max(far[0], z * (phase == 'caught')), min(least[0], z if phase == 'aside' else math.inf)
 
     _run(s, 1.0, seen=watched)
@@ -98,11 +99,11 @@ def test_a_caught_arm_backs_out_steps_aside_and_the_robot_goes_on(report):
     aside, stood = float(furniture.where(g)[0]) - x0, float(furniture.where(g)[2])
     _run(s, 3.0)
     on = float(furniture.where(g)[2]) - stood
-    report.check('a caught arm: the robot stops, backs off, steps aside of it and walks on as its key is held',
+    report.check('a caught arm: the robot stops, backs off on its line, steps aside of it and walks on as its key is held',
                  seen == ['caught', 'unhook', 'aside', 'freed', None] and far[0] - least[0] >= 2.0 * figure.FIST_R
-                 and aside >= 0.5 * caught.ASIDE_M and on > 0.5 and s['fallen_at'] is None,
-                 'phases %s, %.2f m back, %.2f m aside, then %.2f m on in 3 s, fallen %s'
-                 % (seen, far[0] - least[0], aside, on, s['fallen_at']))
+                 and off[0] <= caught.ASIDE_M and aside >= 0.5 * caught.ASIDE_M and on > 0.5 and s['fallen_at'] is None,
+                 'phases %s, %.2f m back, %.2f m off its line at most, %.2f m aside, then %.2f m on in 3 s, fallen %s'
+                 % (seen, far[0] - least[0], off[0], aside, on, s['fallen_at']))
     physics.ROOM = 1.0
     s, seen = worker.session(), []
     worker.apply(s, {'say': 'exit_door'})
