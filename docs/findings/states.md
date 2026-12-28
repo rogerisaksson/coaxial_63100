@@ -114,6 +114,7 @@ Those that waited, taken one at a time:
 | The robot's gates' scope (`gate.Scope`) | its gates, the rings laid for their streams, whether its commands are heard through it | a gate armed on some of the streams raised at the first stream left out, the gate half armed: its spec's `streams` never worked. A gate disarmed beside another left its rings laid, filled each pass for no gate |
 | The robot's planner apart (`planner.Planner`) | the ask in flight, the things its process was last told | an answer's read cut let the ask go with its answer owed: the next ask was handed that one, and every ask after the one before's. An ask's send cut had noted its things as told: the next ask said the same things, or these rows of them, of things its process never had, and the process ended on it |
 | A view's keys in a terminal (`console.Keys`) | the tty's line mode kept, the console's mode kept, the mouse held, the kitty protocol pushed, the view whose keys are held | an interrupt at a write to the terminal as the keys left - a second Ctrl+C - skipped the rest of the leaving: a tty stayed in cbreak, a console's mode was not put back, the dead view's keys stayed held. One at a write as the keys came left the same, no `with` leaving for them |
+| A relay's warm containers (`linux_pool.Pool`) | its batons, the free ones, the jobs entered and ended, whether its batons still join | every job of the relay entered and each with its baton, a further baton's turn came in the ledger's queue: the baton joined and stood idle, its cores booked, till a job ended - the batons past the jobs were let go as a job entered or ended, never as one joined |
 
 The tuner, the mouse, the drawing ahead, a tube's frames and the net's client are walked; the reassembler, the gate and the job stand in one value each, as do a session's link, a boot's capsule - walked too - and a reservation's notice.
 
@@ -160,7 +161,7 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- 6 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
+- 5 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
   Each was read once; the ones found wrong are in the tables above.
 - Flags one object sets on another, a module's globals and the C outside
   `board/`, `drive/`, `ctrl/` and `boot/` are not counted.

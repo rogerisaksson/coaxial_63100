@@ -214,7 +214,8 @@ class Pool:
 
     def _join(self, idx, cpus):
         """Baton `idx` while the relay runs: its turn waited for, started, given baton 0's `build/` and handed to the
-        relay's batons; let go where the pool ends first or it fails (said)."""
+        relay's batons; let go where the pool ends first or it fails (said) - and where every job of the relay has
+        its baton already (`_spare`): joined past them, a baton stood idle, its cores booked, till a job ended."""
         booking = self._booked(idx, cpus)
         if booking.path is None:
             return
@@ -237,6 +238,7 @@ class Pool:
                 print('linux: relay baton %d left out: %s' % (idx + 1, str(exc)[-200:]), flush=True)
             return
         self._free.put(slot[0])
+        self._spare()
 
     def _dropped(self, slot):
         """A baton's container removed, its processors' file and its booking let go."""

@@ -34,6 +34,7 @@ WALKED: dict[str, str] = {
     'terminal/ui/rate.py:Rate': 'walked_rate_kit.py',
     'terminal/ui/tty_out.py:Writer': 'walked_writer_kit.py',
     'terminal/ui/tty_plane.py:Plane': 'walked_plane_kit.py',
+    'tools/dev/linux_pool.py:Pool': 'walked_pool_kit.py',
     'tools/emu/emulator.py:Emulator': 'walked_emulator_kit.py',
     'tools/emu/warm.py:Spare': 'walked_spare_kit.py',
     'tools/setup/console.py:Screen': 'walked_screen_kit.py',
@@ -46,5 +47,4 @@ WAITING: tuple[str, ...] = (
     'machine/eyes/gaze.py:st[]',
     'terminal/views/scanner.py:VisionScanner',
     'tools/cores/bodied.py:Compiled',
-    'tools/dev/linux_pool.py:Pool',
 )
