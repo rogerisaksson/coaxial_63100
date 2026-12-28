@@ -13,7 +13,7 @@ def _con(buf, w=WIDTH, h=HEIGHT, themed=False):
     from rich.console import Console
     from terminal.ui import stage
     kw = {'theme': stage.THEME, 'highlight': False} if themed else {}
-    return Console(file=buf, force_terminal=True, width=w, height=h, color_system='truecolor', legacy_windows=False, **kw)
+    return Console(file=buf, force_terminal=True, width=w, height=h, color_system='truecolor', legacy_windows=False, no_color=False, **kw)
 
 
 def _white(row):
