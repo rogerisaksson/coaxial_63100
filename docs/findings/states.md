@@ -112,6 +112,7 @@ Those that waited, taken one at a time:
 | The crew that draws on a card (`gpu.GpuCrew`) | its rasters, the frame drawn and not collected | closed with a frame drawn, it held that frame and said one flew: a closed crew handed a frame out |
 | The robot's camera (`camera.Camera`) | a look in flight, a READY owed | a look's send cut after the look before's answer was taken left a look said in flight that none was: the next look waited on an answer nothing owed, the loop held for good |
 | The robot's gates' scope (`gate.Scope`) | its gates, the rings laid for their streams, whether its commands are heard through it | a gate armed on some of the streams raised at the first stream left out, the gate half armed: its spec's `streams` never worked. A gate disarmed beside another left its rings laid, filled each pass for no gate |
+| The robot's planner apart (`planner.Planner`) | the ask in flight, the things its process was last told | an answer's read cut let the ask go with its answer owed: the next ask was handed that one, and every ask after the one before's. An ask's send cut had noted its things as told: the next ask said the same things, or these rows of them, of things its process never had, and the process ended on it |
 
 The tuner, the mouse, the drawing ahead, a tube's frames and the net's client are walked; the reassembler, the gate and the job stand in one value each, as do a session's link, a boot's capsule - walked too - and a reservation's notice.
 

@@ -144,14 +144,14 @@ class Planner:
         a row every look, its things whole 1.35 ms an ask."""
         self.start()
         if self.asked_at is not None:
+            self._told()                # a read cut leaves it in flight: the next ask's answer is then its own
             self.asked_at = None
-            self._told()
         things, was = ask['things'], self._things
         moved = None if was is None or len(things) != len(was) else [
             k for k, (p, q) in enumerate(zip(things, was)) if p is not q]
-        self._things = things
         self._aside.send(ask if moved is None or len(moved) == len(things) else dict(
             ask, things=(ROWS, moved, [things[k] for k in moved]) if moved else SAME))
+        self._things = things           # its process has them now: a send cut told it of none
         self.asked_at, self._wait = now, LATENCY_S * float(ask['kind'] == 'watch')
 
     def answer(self, now):
@@ -159,15 +159,19 @@ class Planner:
         latency after it or with none in flight."""
         if self.asked_at is None or now - self.asked_at < self._wait - 1e-9:
             return None
-        self.asked_at = None
-        return self._told()
+        return self._landed()
 
     def ready(self):
         """The ask in flight's answer where its process has given it, None else: never waited for."""
         if self.asked_at is None or not self._told_q.queue:
             return None
+        return self._landed()
+
+    def _landed(self):
+        """The ask in flight's answer, and none in flight after: its read cut, the ask flies yet."""
+        told = self._told()
         self.asked_at = None
-        return self._told()
+        return told
 
     def _told(self):
         told = self._told_q.get()
