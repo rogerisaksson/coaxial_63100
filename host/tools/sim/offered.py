@@ -149,8 +149,9 @@ def described(label, s, shown_prompt, max_prop):
 
 
 def _risen(s, said):
-    """The session stepped over the rise's RISE_S and half a second more: when its doing came to stand, s, None where it
-    did not; `said` told each change of what it does, and its fall."""
+    """The session stepped over the rise's RISE_S and half a second more: (when its doing came to stand, s, None where it
+    did not; whether the robot fell in that time, before it stood or after); `said` told each change of what it does, and
+    its fall."""
     from machine.process import sprung, worker
     t0, stood, last, fell = s['g']['t'], None, None, False
     for _ in range(int(round((RISE_S + 0.5) / worker.DT))):
@@ -163,13 +164,14 @@ def _risen(s, said):
             last = doing
             stood = stood if stood is not None or doing != 'stand' else s['g']['t'] - t0
             said(doing, float(s['g']['t']))
-    return stood
+    return stood, fell
 
 
 def rose(s, st, said=None):
     """(whether it stood, whether F's first offer was the bed's rise, what) of the robot's rise from the bed as test_errands
     judges it after the lie: 0.8 s on, the rise offered and said; within RISE_S its doing stands, and 0.5 s on its soles
-    bear more than RISE_N, it is sure past RISE_SURE and has not fallen."""
+    bear more than RISE_N, it is sure past RISE_SURE and has not fallen - then, or at any pass since the rise was said: a
+    robot that stood and fell is laid anew RECOVER_S on, standing and sure, its fall no longer on it."""
     from machine.process import worker
     from terminal.views import gym
     for _ in range(int(round(REST_S / worker.DT))):
@@ -177,12 +179,13 @@ def rose(s, st, said=None):
     st['now'] = worker.told(s)
     prompt, on = gym.prompt(st), (gym.offered(st) or [('',) * 5])[0][4]
     _pressed_f(st)
-    stood = _risen(s, said or (lambda _doing, _t: None))
+    stood, fell = _risen(s, said or (lambda _doing, _t: None))
     g = s['g']
     loads, sure = float(sum(g['loads'])), float(g.get('surety', 1.0))
-    ok = (stood is not None and stood <= RISE_S and loads > RISE_N and sure > RISE_SURE and s['fallen_at'] is None)
-    return ok, prompt == '[F1] rise bed' and on.startswith('bed '), 'rise prompt=%r stood=%s loads=%.0f N sure=%.2f pelvis y=%.2f' % (
-        prompt, None if stood is None else round(stood, 2), loads, sure, float(g['world'].data.qpos[1]))
+    ok = (stood is not None and stood <= RISE_S and not fell and loads > RISE_N and sure > RISE_SURE
+          and s['fallen_at'] is None)
+    return ok, prompt == '[F1] rise bed' and on.startswith('bed '), 'rise prompt=%r stood=%s fell=%s loads=%.0f N sure=%.2f pelvis y=%.2f' % (
+        prompt, None if stood is None else round(stood, 2), fell, loads, sure, float(g['world'].data.qpos[1]))
 
 
 def judged(label, hd0, walk_s, rise=False, each=None, eyes=None):
