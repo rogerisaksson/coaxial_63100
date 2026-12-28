@@ -13,6 +13,7 @@ from tools.dev.focus import chosen
 from gynoid_kit import Report
 from registry_merge_kit import test_a_thing_told_anew_under_another_id_stays_one_slot
 from registry_noise_kit import ROSTER as NOISE
+from registry_way_kit import test_c11_shaped_ditch_and_slope_parity
 from machine import sown
 
 #: The draws' looks and their seed; the kinds they are of; the robot's door errand's seconds.
@@ -93,7 +94,7 @@ def test_the_robots_lodge_looks_in_c_as_in_numpy(report, c):
     """The robot's lodge's looks as it walks out of its door (`told`), the robot's registry's C and a numpy
     twin fed each, and a third fed as its vision apart is (`vision.main`: the rows not the same objects as the
     last look's, kept and restacked alone): every field and class bit for bit after each look; a look's time beside
-    numpy's."""
+    numpy's, the same three steps on both sides - the registry passed, seen and its boxes read (`vision.Here.start`)."""
     from machine.eyes import registry, vision
     from machine.world import room
     from tools.sim import told
@@ -112,6 +113,7 @@ def test_the_robots_lodge_looks_in_c_as_in_numpy(report, c):
         t1 = time.perf_counter()
         registry.passed(twin, head, dt)
         registry.seen(twin, looks, head, t, everywhere=everywhere)
+        registry.boxes(twin)                            # a third of `start`'s time, the same python for either
         t2 = time.perf_counter()
         changed, (slots, kept) = changer._changed(looks), apart_
         kept['looks'] = kept['looks'] if len(kept['looks']) == len(looks) else [None] * len(looks)
@@ -341,53 +343,6 @@ def test_a_slot_taken_on_a_full_map_is_met_as_its_new_thing(report, _c):
     report.check('an evicted slot on a full map is met strictly as its new thing, bit for bit in C and numpy',
                  ok, 'apart=%s alike=%s kinds=%s sal=%s ids=%s'
                  % (apart, alike, got['kinds'][:3], r['salience'][:3].tolist(), r['id'][:3].tolist()))
-
-
-def test_c11_shaped_ditch_and_slope_parity(report, _c):
-    """C11 `wy_shaped` matches `shaped_twin` bit-for-bit, cross-slope camber outweighs longitudinal grade, and
-    stereo ditches block `route.costs` and `cocoon.blocked`."""
-    from machine.eyes import sight
-    from machine.process import worker
-    from machine.way import cocoon, obstacles, route, words
-    from machine.world import physics
-    physics.ROOM, physics.SIGHT = 0.0, 0.0
-    up_r = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-    tilt_r = ((1.0, 0.0, 0.0), (0.0, math.cos(-0.1745), -math.sin(-0.1745)), (0.0, math.sin(-0.1745), math.cos(-0.1745)))
-    at_g, shp = route.grid()
-    mix = [('wall', (-1.0, 1.0, 0.5), (0.12, 1.0, 1.2), up_r, 1, 1.0, 0.0),
-           ('wall', (1.0, 1.0, 0.5), (0.12, 1.0, 1.2), up_r, 2, 1.0, 0.0),
-           ('chair', (0.0, 0.5, 1.2), (0.20, 0.4, 0.20), up_r, 3, 1.0, 0.0, (0.5, -0.3)),
-           ('step', (0.2, 0.05, 0.2), (0.18, 0.05, 0.10), up_r, 4, 1.0, 0.0),
-           ('slope', (0.0, 0.1, 2.0), (0.6, 0.05, 0.6), tilt_r, 5, 1.0, 0.0)]
-    base = obstacles.costed(at_g, mix, 0.0, np.ones(len(at_g))).reshape(shp)
-    dm = np.zeros(shp, dtype=bool)
-    dm[5, 5] = True
-    crd = ((0.1, 0.4, 0.85),)
-    c_sh = obstacles.shaped(base, at_g, mix, 0.0, crd, dm)
-    py_sh = obstacles.shaped_twin(base, at_g, mix, 0.0, crd, dm)
-    report.check('C11 wy_shaped matches numpy shaped_twin bit-for-bit across thalweg, movers, steps, slopes, crowd, and ditches',
-                 np.array_equal(c_sh.view(np.uint64), py_sh.view(np.uint64)) and bool(np.isinf(c_sh[5, 5])),
-                 'max_ulp=%d' % int(np.max(np.abs(c_sh.view(np.int64) - py_sh.view(np.int64)))))
-    c_slp = route.costs([('slope', (0.0, 0.1, 0.0), (1.2, 0.05, 1.2), tilt_r, 9, 1.0, 0.0)], 0.0)
-    cells_s, pad_s = np.isinf(c_slp), route.padded(np.isinf(c_slp))
-    lc_up, _ = route.line_cost(c_slp, cells_s, pad_s, (0.0, -0.5), (0.0, 0.5), True, True)
-    lc_cam, _ = route.line_cost(c_slp, cells_s, pad_s, (-0.5, 0.0), (0.5, 0.0), True, True)
-    s = worker.session()
-    g = s['g']
-    for _ in range(15):
-        worker.stepped(s)
-    kp = sight.Keep()
-    kp.map.looks = 3
-    qx, qz = float(g['inekf']['p'][0]), float(g['inekf']['p'][2])
-    ci_h, cj_h = route.cell(qx, qz + 0.8)
-    kp.low_n[ci_h, cj_h], kp.low_y[ci_h, cj_h] = 10, -1.2
-    g_ditch: dict = dict(g, eyes=1, vision=None, keep=kp, things=[], asked=(1.0, 0.0, 0.0), heading=0.0,
-                         est=dict(g['est'], vel=np.array([0.0, 0.0, 1.1])))
-    dg = words.ditch_grid(g_ditch)
-    c_dt = route.costs([], 0.0, ditch=dg)
-    report.check('cross-slope camber outweighs longitudinal grade and stereo ditches block route.costs and cocoon',
-                 lc_cam > lc_up + 0.02 and dg is not None and bool(np.isinf(c_dt[ci_h, cj_h])) and cocoon.blocked(g_ditch),
-                 (round(lc_up, 4), round(lc_cam, 4), dg is not None))
 
 
 ROSTER = (test_c11_vision_and_way_bit_exact_parity, test_c11_shaped_ditch_and_slope_parity,
