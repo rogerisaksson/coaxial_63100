@@ -111,8 +111,11 @@ Those that waited, taken one at a time:
 | The robot's wear's windows apart (`worn.Apart`) | the window in flight, the answers awaited, its landing | paced, a window shut while the one before still flew - its process a window behind - took that one's answer and let it go: the load its process had laid on its own body was never laid here, and the two parted till the next lay. A lean after a window shut wrote the next pass over that window's last row before it was read. One flight at a time now, and none of its rows written while it flies |
 | The crew that draws on a card (`gpu.GpuCrew`) | its rasters, the frame drawn and not collected | closed with a frame drawn, it held that frame and said one flew: a closed crew handed a frame out |
 | The robot's camera (`camera.Camera`) | a look in flight, a READY owed | a look's send cut after the look before's answer was taken left a look said in flight that none was: the next look waited on an answer nothing owed, the loop held for good |
+| The robot's gates' scope (`gate.Scope`) | its gates, the rings laid for their streams, whether its commands are heard through it | a gate armed on some of the streams raised at the first stream left out, the gate half armed: its spec's `streams` never worked. A gate disarmed beside another left its rings laid, filled each pass for no gate |
 
 The tuner, the mouse, the drawing ahead, a tube's frames and the net's client are walked; the reassembler, the gate and the job stand in one value each, as do a session's link, a boot's capsule - walked too - and a reservation's notice.
+
+Walked and found sound: a tube's cell planes (`tty_plane.Plane`) against a terminal of the kit's own - frames plain and changed, a wide character's row and a link's, new styles till they are let go, a curtain, a resize, another profile -, 490 states; the robot's wear in its loop's own process (`worn.Here`).
 
 ## What they have in common
 
@@ -155,7 +158,7 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- 13 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
+- 11 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
   Each was read once; the ones found wrong are in the tables above.
 - Flags one object sets on another, a module's globals and the C outside
   `board/`, `drive/`, `ctrl/` and `boot/` are not counted.

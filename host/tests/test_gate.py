@@ -345,9 +345,43 @@ def test_a_gate_count_is_one_window_or_more(report):
                  armed == [True, False, True, False, False], armed)
 
 
+def test_a_gate_on_some_streams_holds_those_alone(report):
+    """A gate armed on some of the robot's streams (its spec's `streams`): rings laid for those alone, its window
+    written of them, and disarmed, none left. Armed so, the scope read the ring of the first stream left out and
+    raised, the gate half armed."""
+    from machine.process import worker
+    from machine.rig import gate
+    s, some = worker.session(), ['heard', 'felt']
+    scope, told, laid, left = gate.Scope(), [], None, None
+    try:
+        key = scope.arm(s, {'tag': 'some', 'count': 1, 'pre_s': 0.1, 'post_s': 0.1, 'streams': some}, told.append)
+        laid = sorted(scope.rings)
+        for k in range(400):
+            worker.stepped(s)
+            scope.passed(s)
+            scope.fired(key, [{'t': float(s['g']['t']), 'analyzer': 'test', 'event': 'mark', 'capture': True}] if k == 200 else [])
+            scope.closed(s)
+        until = time.monotonic() + bounded(NOTICES_S)
+        while not any(n['event'] == 'gated' for n in told) and time.monotonic() < until:
+            time.sleep(0.05)
+        scope.disarm(s, key)
+        left = sorted(scope.rings), len(scope.gates)
+    finally:
+        scope.close()
+        worker.close_session(s)
+    gated = [n for n in told if n['event'] == 'gated']
+    written = [sorted(g['meta']['streams']) for n in gated for g in gate.read(n['file'])]
+    report.check('a gate on two streams lays their rings alone, and disarmed leaves none',
+                 laid == sorted(some) and left == ([], 0), (laid, left))
+    report.check('its window is written of those two streams', len(gated) == 1 and gated[0]['records'] > 0
+                 and written == [sorted(some)], ([(n['event'], n.get('records')) for n in told], written))
+    for n in gated:
+        os.remove(n['file'])
+
+
 ROSTER = (test_each_gated_section_is_the_robots_passes_own, test_a_gate_writes_from_a_daemon,
           test_a_recording_ended_lets_its_writer_go, test_a_gate_file_is_a_name_in_recordings,
-          test_a_gate_count_is_one_window_or_more)
+          test_a_gate_count_is_one_window_or_more, test_a_gate_on_some_streams_holds_those_alone)
 
 
 def main(argv=None):

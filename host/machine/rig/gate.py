@@ -152,7 +152,11 @@ class Scope:
         names = [n for n in streams.NAMES if spec['streams'] is None or n in spec['streams']]
         self.gates[key] = {'spec': spec, 'streams': names, 'told': told, 'path': path, 'open': None, 'n': 0,
                            'from': float(s['g']['t']), 'buckets': {}}
-        self._laid(s)
+        try:
+            self._laid(s)
+        except BaseException:                   # no ring laid for it: no gate of it either
+            del self.gates[key]
+            raise
         told({'t': float(s['g']['t']), 'analyzer': 'gate', 'event': 'armed', 'streams': names, **spec, 'file': path})
         return key
 
@@ -168,6 +172,8 @@ class Scope:
         del self.gates[key]
         if not self.gates:
             s['heard'], self.was, self.rings, self.polled, self.last = self.was, None, {}, [], None
+        else:
+            self._laid(s)               # the rings the gates left want: none kept, and filled each pass, for no gate
 
     def dropped(self, s):
         """Every gate dropped, none written - a fault in the robot's telemetry -; its commands heard as
@@ -191,12 +197,12 @@ class Scope:
         from machine.rig import streams
         span = max(g['spec']['pre_s'] + g['spec']['post_s'] for g in self.gates.values()) + streams.law(s)
         wanted = {n for g in self.gates.values() for n in g['streams']}
-        old, self.rings = self.rings, {}
-        for row in streams.STREAMS:
+        old, rings = self.rings, {}
+        for row in (row for row in streams.STREAMS if row.name in wanted):
             keep = row.name in old and old[row.name]['span'] >= span
-            self.rings.update({row.name: old[row.name] if keep else _ring(row, row.laid and row.laid(s), span, s)}
-                              if row.name in wanted else {})
-            self.rings[row.name]['meta'] = _described(row, self.rings[row.name]['lay'], s) if row.name in wanted else None
+            ring = rings[row.name] = old[row.name] if keep else _ring(row, row.laid and row.laid(s), span, s)
+            ring['meta'] = _described(row, ring['lay'], s)
+        self.rings = rings
         for g in self.gates.values():
             g.setdefault('events', dict(_ring(streams.STREAMS[-1], None, span, s),
                                         meta=_described(streams.STREAMS[-1], None, s)))['span'] = span

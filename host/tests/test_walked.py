@@ -27,11 +27,13 @@ from walked_identifier_kit import TESTS as JUDGE
 from walked_live_kit import TESTS as LIVE
 from walked_mouse_kit import TESTS as MOUSE
 from walked_phosphor_kit import TESTS as PHOSPHOR
+from walked_plane_kit import TESTS as PLANE
 from walked_prompt_kit import TESTS as PROMPT
 from walked_rate_kit import TESTS as RATE
 from walked_reader_kit import TESTS as READER
 from walked_rig_kit import TESTS as RIG
 from walked_ring_kit import TESTS as RING
+from walked_scope_kit import TESTS as SCOPE
 from walked_screen_kit import TESTS as SCREEN
 from walked_spare_kit import TESTS as SPARE
 from walked_stream_kit import TESTS as STREAM
@@ -165,7 +167,7 @@ def test_a_librarys_writable_memory_is_read_off_its_header(report):
 
 
 ROSTER = (test_each_law_bites, test_a_librarys_writable_memory_is_read_off_its_header, test_no_machine_goes_unwalked, *BOARD, *WIRE, *TWINS, *LIVE, *RIG, *READER, *WRITER, *STREAM, *ASIDE, *CLIENTS,
-          *RATE, *MOUSE, *CAPSULE, *AHEAD, *FRAMES, *CLIENT, *PROMPT, *SCREEN, *SPARE, *LIMB, *CREW, *VISION, *THERMAL, *RING, *JUDGE, *PHOSPHOR, *WORN, *CAMERA)
+          *RATE, *MOUSE, *CAPSULE, *AHEAD, *FRAMES, *CLIENT, *PROMPT, *SCREEN, *SPARE, *LIMB, *CREW, *VISION, *THERMAL, *RING, *JUDGE, *PHOSPHOR, *WORN, *CAMERA, *SCOPE, *PLANE)
 
 
 def main(argv=None):

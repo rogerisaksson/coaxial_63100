@@ -20,17 +20,15 @@ def test_a_frame_is_written_from_its_cell_planes(report):
     sent whole, in fewer characters and a third of the twin's time at the most."""
     import io
     import random
-    import re
     import time
-    from rich.cells import cell_len
     from rich.color import Color
     from rich.console import Console
     from rich.segment import Segment
     from rich.style import Style
     from machine.rig import ansi
     from terminal.ui import chrome, chrome_row, tty_out, tty_plane
+    from walked_plane_kit import shown
     rng = random.Random(11)
-    told = re.compile(r'\x1b\[(\d+);(\d+)H|\x1b\[H|\x1b\[([0-9;]*)m|\x1b\]8;[^\x1b]*\x1b\\|(\n)|(.)', re.S)
     inks = [None] + [Style(color=Color.from_rgb(16 * k + 7, 250 - 9 * k, 40 + 11 * k), bold=k % 4 == 1,
                            bgcolor=(None, Color.from_rgb(9, 20, k))[k % 3 == 0]) for k in range(14)]
     linked = Style(color=Color.from_rgb(1, 2, 3), link='file:///plane')
@@ -46,26 +44,6 @@ def test_a_frame_is_written_from_its_cell_planes(report):
         for _ in range(rng.randrange(4)):
             made.put[rng.randrange(w)] = (chr(0x2800 + rng.randrange(256)), rng.choice(inks))
         return made
-
-    def shown(payload, screen):
-        """`payload` on `screen` (rows of (char, fg, bg) cells) as a terminal shows it: a wide character over two
-        cells, a link's escapes none."""
-        r = c = 0
-        fg, bg = ansi.PLAIN, None
-        for m in told.finditer(payload):
-            if m.group(1) or m.group(0) == '\x1b[H':
-                r, c = (int(m.group(1)) - 1, int(m.group(2)) - 1) if m.group(1) else (0, 0)
-            elif m.group(3) is not None:
-                codes, j = [int(x) for x in m.group(3).split(';') if x] or [0], 0
-                while j < len(codes):
-                    fg, bg, took_ = ansi.step(codes, j, fg, bg)
-                    j += took_
-            elif m.group(4):
-                r, c = r + 1, 0
-            elif m.group(5):
-                for ch in (m.group(5), '')[:cell_len(m.group(5))]:
-                    screen[r][c], c = (ch, fg, bg), c + 1
-        return screen
 
     def con(w, h):
         return Console(file=io.StringIO(), force_terminal=True, width=w, height=h, color_system='truecolor',
