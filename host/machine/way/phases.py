@@ -63,7 +63,8 @@ def entered(table: dict[str, Phase], g, gym, er: dict[str, Any], heard_fn, heard
     body = table[phase].body
     if body is Body.TREADS:
         # on no twist: out of a turn its spin, its brake and the stand said after it are let go
-        g['_steer_spin'] = g['_steer_arc'] = g['_twist_active'] = False
+        g.pop('_steer', None)
+        g['_twist_active'] = False
         g['_twist_stop_until'], g[braking.KEY] = 0.0, braking.NONE
         g['asked'] = g['governed'] = g['twist'] = STOP
         heard_say_fn(g, gym, next(e for e in gym if e[0] == 'place'))

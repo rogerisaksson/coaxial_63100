@@ -20,7 +20,10 @@ boards, what each did wrong, and what holds it now.
 - **By asking at random**: 60 000 ops on the wire, half of them a program's own
   with a byte or two bent: one the board refuses leaves its memory as it was.
 - **By counting flags**: `tools/dev/machines.py` lists every object of the
-  host's that keeps where it stands in two flags or more.
+  host's that keeps where it stands in two flags or more. A flag read through
+  a dict's `get` it does not see: counted so, five more stand in two flags -
+  the steering, the keys' twist, a stand's stage, the keys' view and the
+  rotor's view. The steering is one value now; the four wait to be read.
 - **By proof**: a move's table is refused before it is played, if a phase of it
   may never end or may find none after it (onward.md).
 
@@ -34,6 +37,7 @@ boards, what each did wrong, and what holds it now.
 | The robot's brake | four fields | laid down anew as it slowed from a run to a walk, it set out on the spot by itself |
 | A walk's brake before a turn | one pace it began over and ended under | begun at 0.76 m/s it was let go at 0.74, 0.04 s on: the robot fell on its way to bed (spots.md) |
 | The robot's steering | the pelvis ended a turn, the heading told it began one | told an arc and a spin by turns each pass; 0.1 s of it felled the robot by its bed |
+| The same, its turn in place | two flags, a turn's and an arc's, and the turn told as soon as it was wanted | going 1.2 m/s it was told a turn in place, then an arc, an arc the other way and a stand, all in three seconds and its rhythm never still: the robot fell 11 s into an exit. One value now, a turn come to through a stop alone (`steer.stepped`) |
 | The robot's way | begun in a thing's margin, any line counted as free | walked over the bed's corner; 2.56 m through a bed in the test |
 | The robot's tread | on until its point was reached | told to stop, it trod on |
 | The robot's walk as it begins | whether a sole stood ahead of its capture point, a stand's within a hair of it | pushed off at once or 0.12 s late by 0.1 deg of its heading, its first step 7 or 3.5 cm: the same walk crossed a hole in the floor from 34 of 48 stands, from all of them with neither asked (scenarios.md) |

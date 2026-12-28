@@ -132,7 +132,7 @@ def test_peek_slot_migration_and_steer_spin_hysteresis(report, _c=None):
     s = worker.session()
     g = s['g']
     spin_tw = []
-    g['asked'], g['has_heading'], g['_steer_spin'], g['_steer_arc'] = None, 0.0, True, False
+    g['asked'], g['has_heading'], g['_steer'] = None, 0.0, steer.TURNS
     g['st'][latent.NOW][latent.GAIN] = 1.0
     py0 = float(edge.yaw(g['sense']))
     g['heading'] = py0
@@ -291,7 +291,7 @@ def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
         worker.stepped(s)
     py0 = float(edge.yaw(g['sense']))
     g['heading'], g['st'][latent.NOW][latent.GAIN] = py0, 1.0
-    g['_steer_spin'], g['_steer_arc'], g['asked'] = False, True, None
+    g['_steer'], g['asked'] = steer.ARCS, None
     ff_tw = []
     steer.steer(g, s['gym'], lambda _g, _gym, cmd: ff_tw.append(cmd['twist']),
                 0.0, 1.0, se2.WALK_SPEED, 0.0, aim_m=1.0, pyaw=py0, bend=0.4)

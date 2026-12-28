@@ -14,7 +14,7 @@ def _said(g, gym, err, passes, **asked):
     was = []
     for _ in range(passes):
         steer.steer(g, gym, lambda *_: None, err, math.copysign(1.0, err), se2.WALK_SPEED, asked.pop('off', err), **asked)
-        was.append(bool(g['_steer_spin']))
+        was.append(g['_steer'] in (steer.STOPS, steer.TURNS))
     return sum(a != b for a, b in zip(was, was[1:]))
 
 
@@ -25,6 +25,7 @@ def test_a_turn_in_place_ends_by_what_it_began_by(report):
     from machine.law import latent
     from machine.process import worker
     from machine.senses import edge
+    from machine.way import steer
     s = worker.session()
     for _ in range(30):
         worker.stepped(s)
@@ -33,13 +34,57 @@ def test_a_turn_in_place_ends_by_what_it_began_by(report):
     g['st'][latent.NOW][latent.GAIN] = 1.0
     errs = [math.copysign(0.05 + 0.13 * k, side) for k in range(24) for side in (1.0, -1.0)]
     for err, held, aim_m, slack, rate in itertools.product(errs, (-0.4, -0.2, 0.0, 0.2, 0.4), (0.3, 0.6, 1.6), (0.0, 0.4), (-0.7, 0.0, 0.7)):
-        g.update(asked=None, has_heading=1.0, _steer_spin=False, _steer_arc=False, heading=py + held, active_entry='walk')
+        g.update(asked=None, has_heading=1.0, _steer=steer.GOES, heading=py + held, active_entry='walk')
         g['sense'][edge.GYRO][1] = rate
         tried += 1
         if _said(g, s['gym'], err, 5, aim_m=aim_m, corridor_m=slack, pyaw=py) > 0:
             flips.append((round(err, 2), held, aim_m, slack, rate))
     report.check('of %d places a robot walks past, none has it told a turn in place and an arc by turns' % tried, not flips,
                  '%d: %s' % (len(flips), flips[:4]))
+
+
+def test_a_turn_in_place_begins_once_the_robot_has_stopped(report):
+    """Wanted as the robot walks, a turn in place is a stop told and the want kept, and the turn is told once the robot is
+    settled and its rhythm still (`steer._begins`), no sooner; wanted as it stands so, at once. Told as it went, the turn
+    was braked into, the steering changed its word before the brake was out, and the robot fell 11 s into an exit."""
+    from machine.law import latent, se2
+    from machine.process import sprung, worker
+    from machine.senses import edge
+    from machine.way import steer
+    from machine.way.tour import WALK
+    from machine.world import physics
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    s = worker.session()
+    g, told = s['g'], []
+    spin, stop = (0.0, 0.0, se2.YAW_RATE), (0.0, 0.0, 0.0)
+
+    def heard(g_, gym, cmd):
+        told.append((cmd['twist'], sprung.doing(g_), float(g_['st'][latent.NOW][latent.GAIN])))
+        worker.heard(g_, gym, cmd)
+
+    def wanted(seconds):
+        del told[:]
+        for _ in range(round(seconds / worker.DT)):
+            worker.stepped(s)
+            steer.steer(g, s['gym'], heard, 2.0, 1.0, se2.WALK_SPEED, 2.0, pyaw=float(edge.yaw(g['sense'])))
+        return list(told)
+    for _ in range(round(0.5 / worker.DT)):
+        worker.stepped(s)
+    stood = wanted(worker.DT)
+    worker.apply(s, {'twist': stop})
+    g['_steer'] = steer.GOES
+    for _ in range(round(1.0 / worker.DT)):
+        worker.stepped(s)
+    worker.apply(s, {'twist': WALK})
+    for _ in range(round(2.0 / worker.DT)):
+        worker.stepped(s)
+    going = wanted(4.0)
+    turned = [(doing, gain) for twist, doing, gain in going if twist == spin]
+    report.check('stood, a turn in place is told at once; walking, a stop is told, and the turn once the robot has stopped, its '
+                 'rhythm still',
+                 [x[0] for x in stood] == [spin] and going[0][:2] == (stop, 'walk') and going[0][2] > 0.5
+                 and bool(turned) and turned[0][1] < 1e-6 and s['fallen_at'] is None,
+                 'stood %s; walking %s then %s, fell %s' % (stood, going[0], turned[:1], s['fallen_at']))
 
 
 def test_a_turns_gait_is_let_go_after_a_step(report):
@@ -186,5 +231,6 @@ def test_a_walk_begins_alike_whatever_hair_it_stands_off(report):
     from machine.world import physics
     physics.ROOM, physics.SIGHT = 0.0, 0.0
     steps = [_first_step(k * 0.003) for k in range(-3, 4)]
+    found = [step for step in steps if step is not None]
     report.check("a walk's first step from seven stands within half a degree, as long within a centimetre",
-                 None not in steps and max(steps) - min(steps) < ALIKE_M, [step and round(step, 3) for step in steps])
+                 len(found) == len(steps) and max(found) - min(found) < ALIKE_M, [step and round(step, 3) for step in steps])

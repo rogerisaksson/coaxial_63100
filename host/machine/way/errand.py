@@ -51,7 +51,7 @@ def start_errand(g, gym, sc, heard_fn, heard_say_fn, at=None):
     if seen is not None and not within(sc, seen, g, at):
         return False
     laid = looking(g, sc, at) if seen is None else lay_errand(g, sc, seen, at)
-    g['_steer_spin'] = g['_steer_arc'] = False
+    g.pop('_steer', None)
     g['st'][latent.THETA] *= float(g['st'][latent.NOW][latent.GAIN] >= 1e-6)
     g['_errand'] = laid
     step_errand(g, gym, heard_fn, heard_say_fn)

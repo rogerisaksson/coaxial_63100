@@ -13,7 +13,8 @@ from phases_kit import (test_a_chair_lost_behind_the_robot_is_sought, test_a_pha
                         test_a_turn_goes_where_it_clears_first, test_an_errand_that_flips_is_given_up,
                         test_an_unchanged_world_settles_the_errand, test_beside_the_bed_the_robot_treads_out_to_turn,
                         test_every_phase_states_its_body_and_its_end, test_the_nearest_place_to_turn_is_found_either_way)
-from steady_kit import (test_a_turn_in_place_ends_by_what_it_began_by, test_a_turns_gait_is_let_go_after_a_step,
+from steady_kit import (test_a_turn_in_place_begins_once_the_robot_has_stopped,
+                        test_a_turn_in_place_ends_by_what_it_began_by, test_a_turns_gait_is_let_go_after_a_step,
                         test_a_turns_gait_lasts_a_step, test_a_walk_a_little_fast_takes_its_turn_straight,
                         test_a_walk_begins_alike_whatever_hair_it_stands_off,
                         test_no_turn_in_place_for_a_far_aim_where_a_near_one_is_ahead)
@@ -300,9 +301,10 @@ def test_cocoon_allows_directional_turn_out_and_sway(report):
         physics.ROOM, physics.SIGHT = prev_room, prev_sight
 
 
-def _steered(err, aim_m, gain, *, arcing=False, corridor_m=0.0, clear=False, vy=0.0):
+def _steered(err, aim_m, gain, *, arcing=False, corridor_m=0.0, clear=False, vy=0.0, held=0.0):
     """The twist `steer` tells the robot, its aim `err` rad off and `aim_m` m away at the walk's pace, its rhythm's
-    gain `gain`, on an arc already where `arcing`, its corridor's slack `corridor_m`, an arc onto its aim `clear`."""
+    gain `gain`, on an arc already where `arcing`, its corridor's slack `corridor_m`, an arc onto its aim `clear`; told
+    each pass `held` s on as it stands, the last twist told."""
     from machine.law import latent, se2
     from machine.process import worker
     from machine.senses import edge
@@ -312,11 +314,13 @@ def _steered(err, aim_m, gain, *, arcing=False, corridor_m=0.0, clear=False, vy=
         worker.stepped(s)
     g, told = s['g'], []
     py = float(edge.yaw(g['sense']))
-    g.update(asked=None, has_heading=0.0, _steer_spin=False, _steer_arc=arcing, heading=py)
+    g.update(asked=None, has_heading=0.0, _steer=steer.ARCS if arcing else steer.GOES, heading=py)
     g['st'][latent.NOW][latent.GAIN] = gain
-    steer.steer(g, s['gym'], lambda _g, _m, c: told.append(c['twist']), err, 1.0, se2.WALK_SPEED, err, aim_m=aim_m, pyaw=py,
-                corridor_m=corridor_m, clear=clear, vy=vy)
-    return told[0]
+    heard = lambda g_, _m, c: (told.append(c['twist']), g_.update(asked=c['twist']))
+    for _ in range(1 + round(held / worker.DT)):
+        steer.steer(g, s['gym'], heard, err, 1.0, se2.WALK_SPEED, err, aim_m=aim_m, pyaw=py, corridor_m=corridor_m, clear=clear, vy=vy)
+        worker.stepped(s)
+    return told[-1]
 
 
 def test_an_arc_is_told_at_the_pace_its_turn_rounds(report):
@@ -366,8 +370,9 @@ def test_an_arc_in_a_spins_place(report):
     glided, turned = _steered(0.0, 1.2, 0.0, vy=0.2), _steered(1.5, 1.2, 0.0, clear=True, vy=0.2)
     report.check("the dock's glide is told with the walk's own twist and none with a turn's",
                  glided == (se2.WALK_SPEED, 0.2, 0.0) and turned == (v_arc, 0.0, se2.YAW_RATE), '%s, %s' % (glided, turned))
-    spun, arced = _steered(1.5, 1.2, 0.0), _steered(1.5, 1.2, 0.0, clear=True)
-    report.check('from a stand the robot is told the arc where one clears, the turn in place where none does',
+    spun, arced = _steered(1.5, 1.2, 0.0, held=0.5 * se2.BRAKE_S + 0.05), _steered(1.5, 1.2, 0.0, clear=True)
+    report.check('from a stand the robot is told the arc where one clears; where none does the turn in place, once it stands '
+                 'settled (a stop till then: `steady_kit`)',
                  spun == (0.0, 0.0, se2.YAW_RATE) and arced == (v_arc, 0.0, se2.YAW_RATE), '%s, %s' % (spun, arced))
 
 
@@ -380,6 +385,7 @@ ROSTER = [test_a_walk_told_a_slight_turn_turns_its_way_that_fast, test_a_fast_wa
           test_a_turn_goes_where_it_clears_first, test_the_nearest_place_to_turn_is_found_either_way,
           test_an_unchanged_world_settles_the_errand, test_an_errand_that_flips_is_given_up,
           test_a_phase_that_stands_ends_a_tread, test_a_turn_in_place_ends_by_what_it_began_by,
+          test_a_turn_in_place_begins_once_the_robot_has_stopped,
           test_a_turns_gait_is_let_go_after_a_step, test_a_turns_gait_lasts_a_step,
           test_a_walk_a_little_fast_takes_its_turn_straight,
           test_no_turn_in_place_for_a_far_aim_where_a_near_one_is_ahead,

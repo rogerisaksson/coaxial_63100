@@ -108,3 +108,32 @@ world (`machine.way.caught`; test_errands).
   all 108 lodge starts: 108 of 108 out, 0 falls, 0 arms on a post, 1.14 cm
   median (-0.08 cm signed), and 100 of 108 (92.6 %) under 3 cm, held in
   `test_errands`.
+- On a trunk 0.3 kg lighter one exit of the 108 fell, 11 s in and 1.5 m from
+  the door. Read by its gait's entries the steering changed its word four
+  times in three seconds: an arc at 7.27 s, a turn in place at 7.77 s going
+  1.2 m/s, an arc again at 9.38 s, an arc the other way at 10.04 s, a stand
+  at 10.50 s. The rhythm never stopped between. On open floor an arc and
+  then a stop stand from 10 places in a stride of 10: the changing is what
+  fells, not the arc.
+- What the steering is at is one value now, moved by one step
+  (`steer.stepped`, walked whole): it goes, goes on an arc, stops to turn, or
+  turns in place. A turn in place is come to through a stop alone, once the
+  robot is settled and its rhythm still, and no arc is told while one is
+  wanted: 108 of 108 out, 98 under 3 cm, the suite's 36 with 34; an exit
+  takes 22.5 s at the median. Told from a stand by its table's row,
+  the rhythm still fading, the robot fell there still. Waited on for soles
+  alike half a stride's period besides, 100 were under 3 cm and each third of
+  the starts held the suite's check (34, 33, 33; main 34, 34, 32) - and each
+  turn after a leg came 1 to 1.5 s later: told to lie in a bed behind it the
+  robot lay at 46.1 s for 40.0, past its check's 45.
+- What costs the line at the leaf, over the 108: a foot meets the leaf before
+  the hand has moved it in 18 exits (12 on the lighter trunk), at 75 to 141
+  N, and 7 of the 8 exits over 3 cm are among them; with none, 1 of 90 is.
+  The door hangs on the robot's right and swings out: the leaf pushes the
+  hand back and to the left, and 7 of the 8 lie to the left. Through a leaf
+  stood open 103 of 108 are under 3 cm, the sill's sd 1.29 cm for 1.84.
+- Two numbers were turned for it and put back. The forearms readied 0.55 and
+  0.50 rad forward took every foot off the leaf and left 90 of 107 under 3
+  cm: the hands push longer. The door's pace 0.45 of a walk's gave 16 feet on
+  the leaf and 91. The opening itself is to be laid anew: stop, push the leaf
+  open, walk through.

@@ -118,7 +118,7 @@ def test_duck_arm_tuck_glide_relax_and_active_gaze(report):
     g['things'] = was_things
     g_vy = errand.glide_vy({'through': False, 'tx': 1.0, 'tz': 0.0}, 0.0, 0.1, 0.18, 0.9 * se2.STOP_M, True, se2, stride_m=stride)
     tw_g = []
-    g['asked'], g['_steer_spin'], g['_steer_arc'], g['st'][latent.NOW][latent.GAIN] = None, False, True, 1.0
+    g['asked'], g['_steer'], g['st'][latent.NOW][latent.GAIN] = None, steer.ARCS, 1.0
     steer.steer(g, s['gym'], lambda _g, _gym, cmd: tw_g.append(cmd['twist']), 0.0, 1.0, 0.8, 0.0, pyaw=0.0, vy=g_vy)
     wy_rel = route.way((0.0, 0.0), (0.0, 2.2), route.costs([('table', (0.0, 0.5, 1.0), (0.35, 0.4, 0.35), up_r, 20, 1.0, 0.0)], 0.0))
     off_grid = any(abs((x - voxels.X_M[0]) / voxels.CELL_M - 0.5 - round((x - voxels.X_M[0]) / voxels.CELL_M - 0.5)) > 1e-3

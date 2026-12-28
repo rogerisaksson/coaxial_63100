@@ -15,12 +15,17 @@ _SWIRL_HORIZON_S, _SWIRL_REF_SPEED, _MOVE_MIN_M_S, _STERN_BIAS, _GLIDE_CAP_SHARE
 _FUZZY_SWAY_CAP_M, _FUZZY_SWAY_GAIN, _FUZZY_CONE_CAP, _FUZZY_CONE_GAIN = 0.14, 0.24, 0.25, 0.35
 
 
+#: What the steering is at, one of four: the robot goes straight on, goes on an arc, stops to turn in place, turns in place.
+GOES, ARCS, STOPS, TURNS = 'goes', 'arcs', 'stops', 'turns'
+
+
 def tell(g, gym, heard_fn, cmd):
-    """`cmd` as the errand's word to the robot, once: the same twist again would restart its gait."""
+    """`cmd` as the errand's word to the robot, once: the same twist again would restart its gait. A stop told lets the
+    steering go (GOES)."""
     se2 = _mods()[3]
     tw = cmd.get('twist')
     if tw is not None and tw[0] <= 0.0 and tw[1] == 0.0 and tw[2] == 0.0:
-        g['_steer_spin'] = g['_steer_arc'] = False
+        g['_steer'] = GOES
     governing = bool(g.get('_twist_active')) and g.get('active_entry') in se2.SE2
     # a tread, gone in or still to come after the brake it was said in: held back there, a stop was never heard, and the
     # robot trod on its dock 16 s
@@ -167,14 +172,14 @@ def _turned_rad_s() -> float:
     return float(rhythm.R['still_rad_s'])
 
 
-def _twist(turn: bool, arc: bool, speed: float, vy: float, wz: float, wz_turn: float, se2):
-    """The twist told: the turn in place at `wz_turn`, or the walk with its glide `vy` held to its share of a strafe, on
-    its `arc` at `wz` or straight on. The glide is the walk's own vernier: none is told with a turn's gait. Set off
-    beside its dock on an arc at its turn's most with the glide (0.12, -0.245, -0.7), the robot was heard a strafe,
-    ran to 1.0 m/s in a second and fell."""
-    if turn:
-        return 0.0, 0.0, wz_turn
-    wz = wz if arc else 0.0
+def _twist(now, speed: float, vy: float, wz: float, wz_turn: float, se2):
+    """The twist told as the steering stands `now`: a stop where it stops to turn; the turn in place at `wz_turn`; else the
+    walk with its glide `vy` held to its share of a strafe, on its arc at `wz` or straight on. The glide is the walk's own
+    vernier: none is told with a turn's gait. Set off beside its dock on an arc at its turn's most with the glide (0.12,
+    -0.245, -0.7), the robot was heard a strafe, ran to 1.0 m/s in a second and fell."""
+    if now in (STOPS, TURNS):
+        return 0.0, 0.0, wz_turn * float(now == TURNS)
+    wz = wz if now == ARCS else 0.0
     vy_c = (0.0 if (speed <= 0.0 or vy == 0.0 or abs(wz) >= _turned_rad_s())
             else max(-_GLIDE_CAP_SHARE * se2.STRAFE_SPEED, min(_GLIDE_CAP_SHARE * se2.STRAFE_SPEED, float(vy))))
     return speed, vy_c, wz
@@ -196,32 +201,61 @@ def turning(err: float, err_h: float, off_h: float, wzp: float, *, speed: float,
     return on and not clear and (_away(err_h, off_h) > enter or (not pushing and abs(err_h) > max(enter, 0.5 * math.pi)))
 
 
+def stepped(was, turn: bool, arc: bool, stopped: bool):
+    """What the steering is at after a pass, `was` before it: `turn`, a turn in place is wanted (`turning`); `arc`, an arc
+    onto its aim where none is; `stopped`, the robot is settled and its rhythm still. A turn in place is come to through
+    a stop alone, and a stop and a turn are left only as the turn is wanted no more (tests/walked_steer_kit.py). Kept in
+    two flags, a turn's and an arc's, with the turn told as soon as it was wanted, the steering told an arc at 7.27 s of
+    an exit, a turn in place at 7.77 s going 1.2 m/s, an arc again at 9.38 s, an arc the other way at 10.04 s and a stand
+    at 10.50 s - the rhythm never still between, and the robot fell. Told from a stand by its table's row, the rhythm
+    still fading, it fell there still. Waited on for soles alike half a stride's period besides (`dock.even`), each turn
+    after a leg came 1 to 1.5 s later: told to lie in a bed behind it the robot lay 6 s later, past its check's time."""
+    if not turn:
+        return ARCS if arc else GOES
+    return TURNS if was == TURNS or stopped else STOPS
+
+
+def at(g):
+    """What the steering is at: turning where the robot's gait is a turn in place already, whoever told it."""
+    return TURNS if g.get('active_entry') in ('spin_left', 'spin_right') else g.get('_steer', GOES)
+
+
+def _stopped(g) -> bool:
+    """Whether the robot is settled and its rhythm still, what an errand's standing phases go on by."""
+    from machine.way import errand
+    latent = _mods()[1]
+    return float(g['st'][latent.NOW][latent.GAIN]) < 1e-6 and errand.settled_on(g) > 0.0
+
+
 def steer(g, gym, heard_fn, err, wz_dir, speed, off, *, aim_m=1.0, pushing=False, pyaw=None, bend=0.0, vy=0.0, corridor_m=0.0,
           clear=False):
     """Turn in place toward `err` rad while misaligned with the aim/way, holding spin-in-place with
     hysteresis until aligned within `modal.LIST_RAD` (plus gyro stopping lead) before walking forward,
     and tracking continuous racing-line arcs with fuzzy lateral corridor slack `corridor_m`. Where an arc onto
     the aim is `clear` of the robot's things (`corridor.lazy`) no turn in place begins: the robot keeps going and
-    curves onto its aim, from a stand too. An arc is told at the pace its turn rounds it (`arc_pace`)."""
+    curves onto its aim, from a stand too. An arc is told at the pace its turn rounds it (`arc_pace`). What it is at is
+    one value (`at`), moved by `stepped`: a turn in place wanted while the robot goes is a stop told first."""
     edge, latent, modal, se2, route = _mods()
     pyaw = float(edge.yaw(g['sense'])) if pyaw is None else float(pyaw)
-    spinning = bool(g.get('_steer_spin')) or g.get('active_entry') in ('spin_left', 'spin_right')
+    was = at(g)
+    spinning = was in (STOPS, TURNS)
     gain = min(1.0, float(g['st'][latent.NOW.start + latent.GAIN]))
     w = gain * float(speed > 0.0 and not spinning)
     hd = float(g['heading'])
-    dyaw = w * se2.wrap_angle(hd - pyaw) if (g.get('has_heading') or g.get('_steer_arc')) else 0.0
+    dyaw = w * se2.wrap_angle(hd - pyaw) if (g.get('has_heading') or was == ARCS) else 0.0
     err_h, off_h = se2.wrap_angle(err - dyaw), se2.wrap_angle(off - dyaw)
     slack = max(0.0, float(corridor_m))
     turn = turning(se2.wrap_angle(err), err_h, off_h, float(g['sense'][edge.GYRO][1]), speed=speed, spinning=spinning, w=w,
                    slack=slack, aim_m=aim_m, pushing=pushing, clear=clear)
     err_f = se2.wrap_angle(pyaw + err - hd)
     arc = not turn and speed > 0.0 and (not pushing or abs(err_f) > route.CONE)
-    g['_steer_spin'], g['_steer_arc'] = turn, arc
+    now = stepped(was, turn, arc, turn and was != TURNS and _stopped(g))
     # all but behind the robot its aim's side is its turn's way held (`wz_dir`), not its bearing's sign from pass to pass
     err_f = math.copysign(abs(err_f), wz_dir) if abs(err_f) > math.pi - modal.LIST_RAD else err_f
-    speed = arc_pace(err_f, aim_m, speed, route.TURN) if arc else speed
+    speed = arc_pace(err_f, aim_m, speed, route.TURN) if now == ARCS else speed
     wz = _pursuit(err_f, speed, bend, slack, aim_m, se2, route)
-    hold = float(not turn) * float(not arc) * float(vy == 0.0)
+    hold = float(now == GOES) * float(vy == 0.0)
     g['has_heading'] = hold * float(speed > 0.0)
     g['target_heading'] = se2.wrap_angle(pyaw + err) * hold + float(g.get('target_heading', 0.0)) * (1.0 - hold)
-    tell(g, gym, heard_fn, {'twist': _twist(turn, arc, speed, vy, wz, se2.YAW_RATE * wz_dir, se2)})
+    tell(g, gym, heard_fn, {'twist': _twist(now, speed, vy, wz, se2.YAW_RATE * wz_dir, se2)})
+    g['_steer'] = now     # after the telling: a stop told lets the steering go (`tell`), its own stop it keeps
