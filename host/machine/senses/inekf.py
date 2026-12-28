@@ -248,19 +248,27 @@ def stood(f, anchors, shares, bear):
         floor[1] += another * (1.0 - floor[1])
 
 
+def weighed(drift, fix, info):
+    """What a look's `fix` onto the robot's floor (`seen`'s, its information `info`) is worth to a robot that may have
+    drifted by `drift` (4, 4) since its floor last held it: (what is left of that drift with it taken, whether the gate
+    takes it (GATE), the step its frame takes for it - none where the gate does not). The one step its estimate takes and
+    its map lays the look by (`sight.Keep.took`)."""
+    told = blas.inv(blas.inv(drift + np.eye(4) * libm.sq(GRAIN * REACH)) + info)
+    held = float(blas.mm(blas.mm(fix, info - blas.mm(blas.mm(info, told), info)), fix) <= GATE)
+    return told, held, held * blas.mm(blas.mm(told, info), fix)
+
+
 def seen(f, fix, info, eye):
     """Whether `f` took a look laid onto the robot's floor (`machine.eyes.ground.Mosaic.fixed`), the text's visual
     innovation: `fix` its turn about UP through `eye`, rad, and its shift along x, y, z, m, `info` its information (4,
     4) - each direction the robot's floor resolves -, weighed against its drift since its floor last
-    held it (`f['drift']`, `stepped`), gated as its contacts are (GATE); taken, its whole frame
+    held it (`f['drift']`, `stepped`), gated as its contacts are (GATE; `weighed`); taken, its whole frame
     turned about `eye` and shifted, its drift what is left of it. The robot's soles carry its place
     between looks, its floor holds it: the robot's contacts tell it how it moved, not where the
     robot is, and its filter's own spread said so to 0.3-2 mm while its head read 0.142 m high in 21 s
     of a bed errand."""
     drift = f['drift']
-    told = blas.inv(blas.inv(drift + np.eye(4) * libm.sq(GRAIN * REACH)) + info)
-    held = float(blas.mm(blas.mm(fix, info - blas.mm(blas.mm(info, told), info)), fix) <= GATE)
-    step = held * blas.mm(blas.mm(told, info), fix)
+    told, held, step = weighed(drift, fix, info)
     c, s = libm.cos(step[0]), libm.sin(step[0])
     turn = np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
     e = np.asarray(eye, float)

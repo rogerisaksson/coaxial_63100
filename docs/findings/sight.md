@@ -63,6 +63,46 @@ standing (25 looks):
   known-free cells, a target unseen had no way and every first word began with
   a look round, 14 s on 23 steps.
 
+## A look's place on the floor, told once
+
+Each look's floor is fitted to the floor the robot has seen: a turn, a shift
+along it and one up (`ground.Mosaic.fixed`). The fit along the floor is 1 to
+2 cm off by itself, 5 cm at worst. The robot's estimate weighs it against how
+far the robot may have gone since its floor last held it (`inekf.seen`); the
+map took it whole. One place was kept two ways.
+
+The gate's Mac told the loft stair 6 cm near for it, in every run. The robot
+stood still 0.3 m before the first riser, its estimate within 0.1 mm of where
+it stood, so the right shift was none. The third look's fit there:
+
+| Machine | Turn, deg | Shift along the lane, cm | First riser told, cm (built 30) |
+| --- | --- | --- | --- |
+| the desk's card | 0.1 | 0.2 | 30 |
+| Linux, x86-64 | -0.3 | 2.1 | 28 |
+| Linux, arm64 | 0.0 | 0.3 | 30 |
+| the Mac | -1.5 | 4.7 | 24 |
+
+What the eyes' process is asked was recorded in the loop, each machine drew
+its own pictures of it, and all four were run again on one machine. The asks
+were the same to the bit, the pictures a grey level or two apart, and each
+machine's pictures gave its own disparity bit for bit. The fit alone parted:
+with its shift off, the Mac's five risers were told where they are built.
+
+A look is now laid by the step the estimate takes for it (`inekf.weighed`,
+`sight.Keep.took`): the turn and the shift along the floor weighed, none where
+the gate refuses the look, the shift up its heights' own. How far the robot
+may have gone is said with each look: 2.4 mm and 0.1 deg standing, 6 to 15 mm
+walking, against the fit's 20 mm.
+
+The shift had hidden a second fault by a few millimetres. The floor just
+before a stair is read 22 to 28 mm high from over it. The lane's reader took a
+bin within 20 mm for its level and a riser from 40 mm on; a run settled
+between the two was no riser, yet its bins were counted as the next riser's
+face, too many for one, and the whole flight was dropped as a slope. Such a
+run is its level's now (`relief._walked`). Without this the desk would have
+told no stair at all. With both, each machine's looks tell all five risers
+where they are built.
+
 ## The picture on the page
 
 In the instruments' frame (`coaxial.graphics.inset`: rounded, the title in

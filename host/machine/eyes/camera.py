@@ -86,7 +86,7 @@ def main():
             return READY
         if unfloor:
             keep.forget()
-        keep.took(*kept['world'].shot(poses, placed, head, gz, held))
+        keep.took(*kept['world'].shot(poses, placed, head, gz, held), drift=head.get('drift'))
         return sight.told(keep), keep.view(), keep.map.looks, keep.fix, None if lane is None else (lane,) + keep.relief.told(lane)
     try:
         aside.serve(took)
@@ -142,9 +142,9 @@ class Camera:
         map takes it, its READY first after the robot's first look, which waits on none: waited on there, the
         robot's map apart's boot, its renderer's laying and its first shot held the robot's first world second
         3 s and more -, `shown` the (time, head, gaze) they were shot at, none before a look's; this one's
-        world sent to be shot from its `head` {pos, quat} as its estimate has it at the
-        robot's gaze `gz`, its gimbals as it holds them (`held`, `gaze.held`), its floor's treads to be read along
-        `self.lane` (`relief.asked`; None not); whether one was.
+        world sent to be shot from its `head` {pos, quat} as its estimate has it - and `drift`, how far the robot may
+        stand off that (`sight.Keep.took`) - at the robot's gaze `gz`, its gimbals as it holds them (`held`,
+        `gaze.held`), its floor's treads to be read along `self.lane` (`relief.asked`; None not); whether one was.
         Not `waited` - the robot's eyes not its own (SIGHT 0: its registry on the world's boxes, its camera
         its page's view alone) -, nothing is waited for: what its map apart has said is taken, and a look
         still in flight leaves this one's world unsent, its looks due as ever (`_drained`)."""

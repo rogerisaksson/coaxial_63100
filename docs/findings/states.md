@@ -42,6 +42,7 @@ boards, what each did wrong, and what holds it now.
 | The robot's steering | the pelvis ended a turn, the heading told it began one | told an arc and a spin by turns each pass; 0.1 s of it felled the robot by its bed |
 | The same, its turn in place | two flags, a turn's and an arc's, and the turn told as soon as it was wanted | going 1.2 m/s it was told a turn in place, then an arc, an arc the other way and a stand, all in three seconds and its rhythm never still: the robot fell 11 s into an exit. One value now, a turn come to through a stop alone (`steer.stepped`) |
 | The terminal's views: the rotor's demo, the front page's stand | flags read together | a burst's 80 A written 20 s after the board cut it; a raster held while a page ran, a menu never warmed (view_states.md) |
+| A look's place on the floor | the map's, by the whole of its fit, and the estimate's, weighed | the loft stair told 6 cm near of a robot that stood still, every run on the gate's Mac (sight.md) |
 | The robot's way | begun in a thing's margin, any line counted as free | walked over the bed's corner; 2.56 m through a bed in the test |
 | The robot's tread | on until its point was reached | told to stop, it trod on |
 | The robot's walk as it begins | whether a sole stood ahead of its capture point, a stand's within a hair of it | pushed off at once or 0.12 s late by 0.1 deg of its heading, its first step 7 or 3.5 cm: the same walk crossed a hole in the floor from 34 of 48 stands, from all of them with neither asked (scenarios.md) |

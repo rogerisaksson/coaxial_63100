@@ -125,8 +125,9 @@ the first riser, four looks level and four by the gaze's lower row:
   were told 2 to 4 cm near. From 0.6 m: risers at 0.60, 0.90, 1.20, 1.50,
   1.82 m (built 0.60 to 1.80), rises 0.148 to 0.155.
 - A map kept over an approach holds a tread's level to 1 to 2 cm, not to
-  one: two stands' looks are laid about 1 cm apart in height and 2 cm along
-  (the mosaic's own scatter), and the share of the mix lies over either.
+  one: two stands' looks are laid about 1 cm apart in height and were 2 cm
+  along (the mosaic's own scatter, weighed since: sight.md), and the share of
+  the mix lies over either.
 - Posed 0.3 m before the first riser, the gaze's rows as they are (level and
   30 degrees down of the eyes' rest) show the lane from 0.53 m on; the gimbal
   at its end, 35 degrees, from 0.39 m: the riser's foot stays hidden. The
@@ -234,8 +235,8 @@ damped: clear of a first riser 0.19 s after it leaves, as measured.
 
 Nothing told: the robot set down 0.3 m before the lodge's loft stair, its
 eyes on. The robot bows its head to the stair's foot, lays the flight from
-what it sees, and asked ahead climbs it: the pelvis 0.70 m up 5.2 s after the asking,
-on the loft at 0.75 m after 6.7 s. Three things stood between the told climb
+what it sees, and asked ahead climbs it: the pelvis 0.70 m up 5.2 s after the
+asking, on the loft at 0.75 m after 6.7 s. Three things stood between the told climb
 and this one, each read off the loop:
 
 - The cocoon barred the first tread. Pieces of the tread's own top, 5 to 10
@@ -257,6 +258,12 @@ before it. The climb fails 0.05 m right of the middle (three treads up, then bac
 before the riser, the map lost on the flight), 0.35 m before the riser (down
 on the floor before the stair) and at 0.8 m/s (down on the loft). None of
 the three is traced yet; the told flight stands 3 of 3.
+
+From 35 starts, 0.22 to 0.34 m before the riser and up to 0.10 m either side
+of the middle, at 0.5 m/s: 15 stand. With each look laid by the estimate's
+step (sight.md) the risers are told 0.24 cm off in the mean and 2.1 at worst,
+where they were 0.70 and 4.0 - and 15 of the same 35 stand as before. What
+fails the climb is the stride, not what the eyes tell.
 
 ## The pace on a flight, and a stop on it
 

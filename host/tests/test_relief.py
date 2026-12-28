@@ -12,6 +12,7 @@ from tools.dev.focus import chosen
 from gynoid_kit import Report
 import test_sight
 from descent_kit import test_a_landing_is_drawn_to_a_treads_own_end_alone, test_a_step_down_is_laid_as_a_humans
+from look_laid_kit import test_a_look_is_laid_where_the_estimate_puts_the_robot
 
 
 def _points(levels, edges, start, end, smear=0.0):
@@ -44,7 +45,7 @@ def test_the_robots_treads_from_its_looks_points(report):
     eye, edges = np.array([0.0, 1.57, 0.0]), [0.6 + k * RUN_M for k in range(STEPS)]
     levels = [k * RISE_M for k in range(STEPS + 1)]
 
-    def told(cases, floor=0.0, lane=(0.0, 0.0, 0.0, 1.0, 0.0)):
+    def told(cases, floor: float | None = 0.0, lane=(0.0, 0.0, 0.0, 1.0, 0.0)):
         kept = relief.Relief()
         for pts in cases:
             kept.add(pts, eye)
@@ -75,9 +76,15 @@ def test_the_robots_treads_from_its_looks_points(report):
     report.check('seen from its floor on, every riser is told within a cell with no floor given',
                  len(first) == STEPS and all(abs(a - e) <= relief.CELL_M + 1e-9 for a, e in zip(first, edges)),
                  'risers at %s' % [round(a, 2) for a in first])
+    _kept, high = told([_points([0.025] + levels[1:], edges, 0.3, 2.3)] * 2)
+    first = [a for n, (a, _r) in enumerate(high[:-1]) if high[n + 1][0] == a]
+    report.check('a floor read 2.5 cm high before the flight is the floor\'s own, no riser\'s face: every riser is told, from the level the robot stands on',
+                 len(first) == STEPS and all(abs(a - e) <= relief.CELL_M + 1e-9 for a, e in zip(first, edges)) and high[0][1] == 0.0,
+                 'risers at %s, from %s' % ([round(a, 2) for a in first], high[:1]))
     for name, lv, ed in (('a level floor', [0.0], []), ('a sill 3.5 cm high and 4 cm long', [0.0, 0.035, 0.0], [1.0, 1.04]),
                          ('a block past the robot\'s climb', [0.0, 0.4], [1.0]),
                          ('a slope of one in ten', [0.01 * k for k in range(14)], [0.9 + 0.1 * k for k in range(13)]),
+                         ('a slope of one in five', [0.004 * k for k in range(60)], [0.9 + 0.02 * k for k in range(59)]),
                          ('a slope of one in two', [0.01 * k for k in range(60)], [0.9 + 0.02 * k for k in range(59)])):
         _kept, got = told([_points(lv, ed, 0.2, 2.3)] * 2)
         report.check('%s tells no riser' % name, got == [], '%d breakpoints' % len(got))
@@ -259,6 +266,7 @@ def test_the_robots_head_bows_to_a_stairs_foot(report):
 
 
 ROSTER = [test_the_robots_treads_from_its_looks_points, test_the_robots_treads_at_the_loft_stair, test_the_reliefs_c_is_its_twin,
+          test_a_look_is_laid_where_the_estimate_puts_the_robot,
           test_the_robots_head_bows_to_a_stairs_foot, test_a_step_down_is_laid_as_a_humans,
           test_a_landing_is_drawn_to_a_treads_own_end_alone]
 

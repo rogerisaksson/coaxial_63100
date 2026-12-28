@@ -168,18 +168,15 @@ def _begun(s, h, floor):
     return (0, float(floor), float(s[0]) - 0.5 * CELL_M) if floor is not None and len(s) else None
 
 
-def _stepped(s, h, off, b, level):
-    """What the level run from bin `b` tells, the bins from `off` on having left `level`: None no riser - it is not
-    settled, or within RISER_M of `level` -; () the profile's end - a rise past CLIMB_M, or one seen smeared over more
-    than SMEAR bins, a slope's -; else (the riser's place, m, its upper run's level): a riser up past the last bin seen
-    under its upper run, its face's, or where that run is first seen with none, one down at the edge its upper run
-    ends on."""
+def _stepped(s, h, off, b, level, own, to):
+    """What a run settled at `to` from bin `b`, RISER_M and more off `level`, tells, the bins from `off` on having left that
+    level's last run, `own`: () the profile's end - a rise past CLIMB_M, or a slope's: seen smeared over more than SMEAR
+    bins, or come to by runs each within RISER_M of the last -; else (the riser's place, m, its upper run's level): a riser up
+    past the last bin seen under its upper run, its face's, or where that run is first seen with none, one down at the edge
+    its upper run ends on."""
     np = numpy_once()
-    to = _level(h, b)
-    if to is None or abs(to - level) < RISER_M:
-        return None
     faced = [n for n in range(off, b) if not np.isnan(h[n])]
-    if abs(to - level) > CLIMB_M or (to > level and len(faced) > SMEAR):
+    if abs(to - level) > CLIMB_M or abs(to - own) < RISER_M or (to > level and len(faced) > SMEAR):
         return ()
     if to < level:
         return (float(s[off]) - 0.5 * CELL_M, to)
@@ -187,24 +184,30 @@ def _stepped(s, h, off, b, level):
 
 
 def _walked(s, h, b, level):
-    """([each riser's place, m], [each level run's level, its bins' mean], the bin the walk ended at) of bins `s` and
-    tops `h` walked from bin `b` on the level `level`: unseen bins and what does not settle passed on the level."""
-    np = numpy_once()
-    edges, levels, count, off = [], [level], SETTLED, None
+    """([each riser's place, m], [each level run's level, the mean of its bins within half a riser of it], the bin the walk
+    ended at) of bins `s` and tops `h` walked from bin `b` on the level `level`: unseen bins and what does not settle passed
+    on the level. A run settled within RISER_M of its level is that level's, read a little off it (`own`), and none of its bins
+    a riser's face: the floor before the loft stair, read 22 to 28 mm high from over it, was one, and the flight a slope's."""
+    edges, levels, count, own, off = [], [level], SETTLED, level, None
     while b < len(s):
-        if not np.isnan(h[b]) and abs(float(h[b]) - levels[-1]) <= 0.5 * RISER_M:
-            levels[-1], count, off, b = levels[-1] + (float(h[b]) - levels[-1]) / (count + 1), count + 1, None, b + 1
+        on, beside = (abs(float(h[b]) - at) <= 0.5 * RISER_M for at in (levels[-1], own))      # unseen, neither
+        if on:
+            levels[-1], count = levels[-1] + (float(h[b]) - levels[-1]) / (count + 1), count + 1
+        if on or beside:
+            off, b = None, b + 1
             continue
-        off = b if off is None else off
-        step = _stepped(s, h, off, b, levels[-1])
-        if step is None:
+        off, to = b if off is None else off, _level(h, b)
+        if to is None:
             b += 1
-            continue
-        if not step:
-            break
-        edges.append(step[0])
-        levels.append(step[1])
-        count, off, b = SETTLED, None, b + SETTLED
+        elif abs(to - levels[-1]) < RISER_M:
+            own, off = to, None
+        else:
+            step = _stepped(s, h, off, b, levels[-1], own, to)
+            if not step:
+                break
+            edges.append(step[0])
+            levels.append(step[1])
+            count, own, off, b = SETTLED, step[1], None, b + SETTLED
     return edges, levels, b
 
 

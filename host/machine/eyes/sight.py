@@ -23,6 +23,7 @@ from machine.eyes.voxels import CELL_M, X_M, Z_M
 from machine.eyes import (epipolar, gimbal, grids, ground, instances, noise, opengl, relief, sight_looks as _looks,
                           squint, surfaces, voxels)
 from machine.eyes.grids import coded, convex, joined_by, rim as _rim
+from machine.senses import inekf
 
 #: A look's points every EVERY'th pixel each way: at 640 x 480 the robot's map's 19 200 points a look as at
 #: 320 x 240 every second - its cost theirs, 45 ms a look against 161 every second -, each point's depth twice
@@ -240,16 +241,20 @@ class Keep:
         self.low_n = np.zeros((self.map.nx, self.map.nz), dtype=np.int32)
         self.low_y = np.zeros((self.map.nx, self.map.nz), dtype=np.float64)
 
-    def took(self, seen, disp, kept):
+    def took(self, seen, disp, kept, drift=None):
         """A look's frame (`Eyes.stereo`, `Eyes.shot`) laid onto the robot's floor (`ground.Mosaic`, `fix` its
         estimate's to take) and into the map with its depth noise as the look tells it (`noise`, `sd` px), its objects
-        boxed (`instances`) where its segmenter is; the Look."""
+        boxed (`instances`) where its segmenter is; the Look. Turned and shifted along the floor by what the robot's `drift`
+        since its floor last held it makes of its fix (`inekf.weighed`) - unsaid, by all of it -, up by its heights: the fix is
+        1 to 5 cm off by itself (`Mosaic`), and taken whole it told a robot that stood still a stair 6 cm near."""
         np = numpy_once()
         xyz, rgb, rows, cols = points(seen, disp, kept)
         grey = rgb.mean(axis=1)
         fix, info, fit = self.ground.fixed(xyz, grey, seen.at)
-        eye_at = seen.at + fix[1:]
-        self.fix, xyz = (fix, info, seen.at.copy(), fit), ground.laid(xyz, seen.at, fix)
+        lay = fix if drift is None else inekf.weighed(drift, fix, info)[2]
+        lay[2] = fix[2]
+        eye_at = seen.at + lay[1:]
+        self.fix, xyz = (fix, info, seen.at.copy(), fit), ground.laid(xyz, seen.at, lay)
         fvb = seen.lay[1] * seen.lay[2]
         self.sd = noise.told(self.map, xyz, eye_at, fvb)
         cells = self.map.add(xyz, rgb, eye_at, (self.sd, fvb))

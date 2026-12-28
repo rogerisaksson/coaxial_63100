@@ -61,8 +61,8 @@ def look(g):
             gaze.placed(g['world'])
             unfloor, unfloored = g.pop('unfloor', False), g.pop('_unflooring', False)
             g['keep'].lane = relief.asked(g) if g['eyes'] else None
-            g['keep'].look(g['world'], g['t'], inekf.head(g['inekf'], g['body']), gz, held, waited=bool(g['eyes']),
-                           unfloor=unfloor)
+            pose = dict(inekf.head(g['inekf'], g['body']), drift=g['inekf']['drift'].copy())
+            g['keep'].look(g['world'], g['t'], pose, gz, held, waited=bool(g['eyes']), unfloor=unfloor)
             if unfloor:
                 g['_unflooring'] = True
             if unfloored:
