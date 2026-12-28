@@ -78,8 +78,10 @@ CEILING = {
     # neck's and head's boards stand - on its pack's front, its spine's tube taken end to end: where a board
     # stands is construction, as the stock's spec states it; 92: its hips' yaw's hose a loop hung behind the drive -
     # how a hose is led is construction: an arch over the lid stands in its bowed chest's and its rods' way; 93:
-    # how far its pelvis stands tipped, the hollow of its back - a posture chosen, none the solver derives
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 93,
+    # how far its pelvis stands tipped, the hollow of its back - a posture chosen, none the solver derives; 96: the
+    # study takes none of the stance of the build under it - a back's lean, a knee and the legs' lean as a straight
+    # back's (`[figure.stand]`): the same posture kept, stated where the build under the study now states another
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 96,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 191,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,

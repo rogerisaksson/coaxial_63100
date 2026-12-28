@@ -197,7 +197,8 @@ def test_the_reliefs_c_is_its_twin(report):
 def _stood_at(where, yaw, seconds, asked=0.0, on=1.5):
     """The robot's loop with its eyes on in the lodge, set down at `where` (x, z) headed `yaw` rad and standing `seconds`,
     then `asked` m/s ahead for `on` s where one is: (its floor's map as it stood, [(time, the bow asked, rad)] each
-    pass, whether it fell, its neck's angle, how far it then went, m)."""
+    pass, whether it fell, its neck's angle off its posture's - the one that holds its head level as it stands, its
+    back hollow or straight -, how far it then went, m)."""
     from machine.world import physics
     physics.ROOM = physics.SIGHT = 1.0
     from machine.process import set_down, worker
@@ -210,7 +211,8 @@ def _stood_at(where, yaw, seconds, asked=0.0, on=1.5):
             worker.stepped(s)
             bows.append((float(g['t']), float(g.get('bow', 0.0))))
         data = g['world'].data
-        neck, stood, fr = float(data.qpos[int(g['world'].model.joint('neck').qposadr[0])]), data.qpos[:3].copy(), g['fr'].copy()
+        neck = float(data.qpos[int(g['world'].model.joint('neck').qposadr[0])]) - float(g['posture'][g['cervical'][0]])
+        stood, fr = data.qpos[:3].copy(), g['fr'].copy()
         worker.apply(s, {'twist': (asked, 0.0, 0.0)})
         while asked and g['t'] < until + on and s['fallen_at'] is None:
             worker.stepped(s)

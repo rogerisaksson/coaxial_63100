@@ -262,7 +262,7 @@ Six firmware defects, no hardware fault:
 | The anti-spasm insert, the robot's master bus: each stage on the bus | [findings/insert.md](findings/insert.md) |
 | Build, buses, falls, drawing, clothes | [findings/body.md](findings/body.md) |
 | The robot as drawn: a figure's likeness, the clothes, the mechanism in livery, the guards, held to pictures | [findings/likeness.md](findings/likeness.md) |
-| The stance: a straight back, what a lean costs the walk, form from the seat and the bust, a T-pose | [findings/stance.md](findings/stance.md) |
+| The stance: a hollow back standing still, what a lean costs the walk, the frame that goes with it, the arms, the chest, the guards, a T-pose | [findings/stance.md](findings/stance.md) |
 | The robot's clothes: cloth in MuJoCo, cut and sewn as a tailor does | [findings/clothes.md](findings/clothes.md) |
 | The robot's pace against real time: MuJoCo's step, the law in C, the page's tiers | [findings/pace.md](findings/pace.md) |
 | Drives: motors, gearboxes, inverters, sizing | [findings/drives.md](findings/drives.md) |

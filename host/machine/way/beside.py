@@ -30,9 +30,10 @@ BACK_M, STATIONS = 0.15, 7
 #: An arm whole in, rad: its shoulder's roll, then its shoulder and its elbow forward, clear of the thigh. Aimed at a
 #: post, 12 starts at the right one and 6 at the left: left at rest it was caught in 4 and none, 7 deg in in 3 and none,
 #: 10 in 1 and none, 14 in none - and 10 with its forearm as far forward as a doorway's (`wayfinder.poised`: 0.26 and
-#: 0.34) in 4 of the left's 6. As far forward on its trunk whatever its stance: 0.13 off a hollow back's rest, its shoulders
-#: back of a straight one's, a forearm came 29 mm into the hips and pressed there through the door.
-IN_RAD, REACH_RAD, ELBOW_RAD = math.radians(14.0), 0.13 - math.radians(figure.stand()['left_shoulder']), 0.17
+#: 0.34) in 4 of the left's 6. The shoulder as far forward on its trunk whatever the posture has it (`_in`): 0.13 off a
+#: hollow back's rest, its shoulders back of a straight one's, a forearm came 29 mm into the hips and pressed there
+#: through the door; and told off the stance's rest for good, the walk - its back straight - reached 6 degrees further.
+IN_RAD, REACH_RAD, ELBOW_RAD = math.radians(14.0), 0.13, 0.17
 #: Less of the way in than this is none: an arm back at its rest is asked the same bits as one that never left it.
 NONE = 1e-4
 
@@ -113,7 +114,7 @@ def _in(posture, share, joints, poise):
     more than the way's poise (reach, elbow, rad) has them by already."""
     roll, shoulder, elbow = joints
     posture[roll] -= IN_RAD * share
-    posture[shoulder] += max(0.0, REACH_RAD * share - poise[0])
+    posture[shoulder] += max(0.0, (REACH_RAD - posture[shoulder]) * share - poise[0])
     posture[elbow] += max(0.0, ELBOW_RAD * share - poise[1])
 
 

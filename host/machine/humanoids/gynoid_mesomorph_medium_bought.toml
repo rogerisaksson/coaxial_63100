@@ -81,9 +81,14 @@ lay = [3, 5, 2]
 
 # A small hollow in its back: the pelvis stands tipped 6 degrees forward, its hips and spine bent back as much -
 # the trunk upright, the feet under the hips, the centre of mass 9 mm ahead (`machine/body/figure.py` rest). A
-# woman's pelvis stands tipped some 12 degrees; this is half of it, toned down as asked.
+# woman's pelvis stands tipped some 12 degrees; this is half of it, toned down as asked. The study takes none of the
+# stance of the build under it - a back leant back on a level pelvis, the knees near straight, the hips ahead -: both as
+# one stood the study's spine 12 degrees back.
 [figure.stand]
 pelvis = 6.0
+back = 0.0
+knee = 6.0
+legs = 0.0
 
 # The trunk's drives' lay on the chest, searched for this build's units with what stands beside them - the
 # abduction drives with their cranks and rods, the shoulders and the neck, the yaw drives with their boards, what

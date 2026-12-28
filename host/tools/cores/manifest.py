@@ -34,14 +34,16 @@ def path(robot=None):
 def laid() -> dict[str, Any]:
     """{robot, body, modes, drives}: its manifest's numbers, its figure laid on its loop."""
     from machine.body import drives, mechatronics
-    from machine.law import latent, modal
+    from machine.law import hollow, latent, modal
     from machine.texts import ortho
     from machine.process import sprung
     from machine.body.figure import JOINTS
     _world, body_wbc, *_mid, fr, rest, _rest_y = sprung.statics_laid()
+    # its knee a straight back's, the one its texts fold its seats and its beds from (`seated_geom.axial`) and its law
+    # bends from wherever the hollow is gone: the stance's 2 degrees told, a seat's texts and its law stood 4 apart
     body = (('mass', body_wbc.mass), ('weight', fr[modal.WEIGHT]), ('com_height', fr[modal.H0]),
             ('omega', fr[modal.OMEGA]), ('leg', modal.LEG_M), ('stance_width', 2.0 * fr[modal.W0]),
-            ('knee', math.degrees(fr[modal.KNEE])))
+            ('knee', math.degrees(hollow.knee(fr))))
     modes = [('mode_' + name, fr[modal.UNIT][i], fr[modal.MASS][i], rest[latent.K][i], rest[latent.D][i])
              for i, name in enumerate(ortho.MODES)]
     build = mechatronics.robot()

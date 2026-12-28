@@ -389,7 +389,7 @@ def test_continuous_outer_loop_told_and_walk_again(report):
     # onto its feet no quicker than keeps its ZMP within its soles' reach (`seated.preloaded`). The floor's rows are its
     # law's alone, 40 ms and the stand's 1 400: they wait while its joints' move brings it to its crouch.
     report.check('zero discrete delay tables in se2/worker; a rise leads the robot\'s walk by its own length',
-                 no_tables and r_horizons == (2.697, 2.755, 1.44), r_horizons)
+                 no_tables and r_horizons == (2.694, 2.752, 1.44), r_horizons)
     times = []
     fell = False
     for after in (0.0, 0.5, 1.0, 2.0, 3.0, 4.0):

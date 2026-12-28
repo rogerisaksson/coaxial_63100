@@ -188,19 +188,39 @@ def test_the_robot_stands_with_a_hollow_back(report):
                  max(off) < 1e-5 and abs(tipped.leant((1.0, 0.0, 0.0, 0.0)) - figure.STAND_PELVIS) < 1e-9, '%s deg' % off)
 
 
+def _framed_straight(world, body, limbs, dt):
+    """The frame the robot's statics lay of `world` set down with a straight back (`figure.stand(0.0)`), its soles on the
+    floor, as `sprung.statics_laid` lays its stance's: the plant's own, at `hollow.FRAMED`."""
+    import numpy as np
+    from machine.body import figure
+    from machine.law import hollow, modal, statics
+    from machine.process import sprung
+    from machine.senses import edge, estimate
+    from machine.stack import wbc
+    world.reset(figure.stand(0.0), where=(0.0, 1.0, 0.0))
+    low = min(float(f['pts'][:, 1].min()) for f in wbc.sense(body, world.data.qpos, world.data.qvel)['feet'])
+    world.reset(figure.stand(0.0), where=(0.0, 1.0 - low, 0.0))
+    s = sprung.sensed(body, estimate.laid(body, world.data.qpos[0:3]), edge.laid(world), limbs)
+    y = modal.sensed(s, (0.0, 0.0), np.zeros(modal.SENSED))
+    return statics.frame(y, body.mass, 0.0, 0.0, 0.0, 0.0, float(np.mean(s['q'][list(body.knees)])), dt=dt)[hollow.FRAMED]
+
+
 def test_the_back_straightens_as_the_robot_sits(report):
-    """`hollow.kept` on the frame's pitch and the posture's joints: whole in a walk's height and a hop's, a straight back's
-    (`figure.stand(0.0)`, what a seat, a bed and a floor are laid out for) on a seat, lain back and borne; and nowhere a jump."""
+    """`hollow.kept` on the frame (`hollow.FRAMED`) and the posture's joints: whole in a walk's height and a hop's, a straight
+    back's (`figure.stand(0.0)`, what a seat, a bed and a floor are laid out for) on a seat, lain back and borne - the frame it
+    goes to the one the robot's world lays set down straight -; and nowhere a jump."""
     import numpy as np
     from machine.body import figure
     from machine.law import hollow, latent, modal
+    from machine.process import sprung
     from machine.stack import rounds
     from machine.texts import ortho
-    names, fr = list(rounds.DRIVEN), np.zeros(modal.FRAME)
+    world, body, _m, _driven, limbs, _sense, _est, _s, _y, fr, _rest, _rest_y = sprung.statics_laid()
+    names, framed = list(rounds.DRIVEN), fr[hollow.FRAMED].copy()
     stood, straight = (np.radians([figure.stand(whole)[n] for n in names]) for whole in (1.0, 0.0))
-    fr[modal.PITCH0] = pitch = np.radians((figure.STAND_PELVIS, -figure.STAND_BACK))
     g = {'joints': [figure.JOINTS.index(n) for n in names], 'posture': stood.copy(), 'fr': fr, 'st': np.zeros(3 * latent.P)}
     hollow.laid(g)
+    flat = framed if g['hollow'] is None else framed + g['hollow'][1]
 
     def told(axial=0.0, lean=0.0, seat=0.0, paced=0.0):
         out, bears = np.zeros(latent.OUT), np.zeros(len(ortho.MANIFOLDS))
@@ -208,13 +228,21 @@ def test_the_back_straightens_as_the_robot_sits(report):
         bears[ortho.FURNITURE.start] = seat
         g['st'][latent.NOW][latent.GAIN] = paced
         hollow.kept(g, out, bears)
-        return np.concatenate([g['posture'], fr[modal.PITCH0]])
-    stands = [float(np.abs(told(**kw) - np.concatenate([stood, pitch])).max()) for kw in ({}, {'axial': 0.1}, {'lean': 0.36})]
-    sits = [float(np.abs(told(**kw) - np.concatenate([straight, (0.0, 0.0)])).max())
+        return np.concatenate([g['posture'], fr[hollow.FRAMED]])
+    stands = [float(np.abs(told(**kw) - np.concatenate([stood, framed])).max()) for kw in ({}, {'axial': 0.1}, {'lean': 0.36})]
+    sits = [float(np.abs(told(**kw) - np.concatenate([straight, flat])).max())
             for kw in ({'axial': 1.57}, {'lean': -1.57}, {'axial': 1.0, 'seat': 0.45}, {'axial': 0.065, 'paced': 1.0},
                        {'axial': 0.6, 'lean': 0.36})]
     report.check('stood still its back is hollow whole; walking, crouched to hop, sat, lain back and on an edge it is straight',
                  max(stands + sits) < 1e-15, 'off %s and %s rad' % (stands, sits))
+    # the knees' bend is laid off the frame's knee and added to the posture's: the frame left at the stance's 2 degrees
+    # under a posture gone to 6, a crouch asked 0.60 stood at 0.68 and a walk asked 0.25 strode at 0.34
+    plant = _framed_straight(world, body, limbs, float(fr[modal.DT]))
+    report.check('and its frame then - its pitch, its knees\' rest, its legs\' reach, its arms\' hang - is the one its world '
+                 'lays set down straight, within 1e-6',
+                 float(np.abs(flat - plant).max()) < 1e-6 and (g['hollow'] is None or float(np.abs(flat - framed).max()) > 1e-4),
+                 'gone %s, the world\'s %s, stood %s' % (np.round(flat, 6).tolist(), np.round(plant, 6).tolist(),
+                                                        np.round(framed, 6).tolist()))
     way = np.linspace(0.0, 2.0, 2001)
     most = max(float(np.abs(np.diff([hollow.gone(*(x if k == i else 0.0 for i in range(4))) for x in way])).max()) for k in range(4))
     report.check('and it goes smoothly', most < 0.02, 'at most %.4f of it in a thousandth of a unit' % most)

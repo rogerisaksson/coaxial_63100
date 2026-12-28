@@ -67,8 +67,10 @@ knee = [-5.0, 155.0]
 thick_m = 0.0035
 # A thigh's pad stands on the hip's outside from just under the hip's joint, wider at its top than at its foot, on the
 # hip's rise (`coaxial.graphics.formed`): the hip's curve is the pad's. Ahead of the thigh and lower, as the stock's,
-# the jeans hung 36 mm narrower at the hips than the pictures' and 30 mm deeper.
-thigh = [[0.02, 0.58, 12.0, 50.0, 2.5, 0.22], [0.68, 0.81, 52.0, 34.0, 2.6]]
+# the jeans hung 36 mm narrower at the hips than the pictures' and 30 mm deeper. The pad's head stands 15 mm under the hip's axis:
+# at 8 the label across the header swung 26 mm with a hip bent 90 degrees, too near the axis to be seen carried. Round
+# the hip the pad ends 10 degrees behind the leg's side: a leg's back wears none.
+thigh = [[0.04, 0.58, 26.0, 36.0, 2.5, 0.22], [0.68, 0.81, 52.0, 34.0, 2.6]]
 upper_arm = [[0.14, 0.56, 0.0, 42.0, 2.4, -0.16], [0.72, 0.96, 0.0, 38.0, 2.2]]
 forearm = [[0.24, 0.74, -96.0, 34.0, 2.6, -0.20]]
 shank = [[-0.02, 0.10, 78.0, 34.0, 2.3], [0.14, 0.78, 85.0, 34.0, 2.6, -0.24]]
