@@ -253,6 +253,22 @@ the robot's latent loop in [orthokinematics](orthokinematics.md).
   sockets bore up, side holes a 45 deg roof; brackets plates printed flat,
   the loads in the layers' plane (PAHT-CF and PET-CF half as strong across
   the layers); seats 0.1 mm under, reamed.
+- The elbow's drive on the forearm's hinge (`tools/render/elbow_carried.py`):
+  the figure carries the forearm 12 deg at the elbow before its hinge, so
+  the hinge lies oblique on the upper arm, as an elbow's does. Drawn square
+  on the upper arm, the mount's rotor turned about another axis than the
+  forearm. The forearm's tube, drawn from the rotor's seat to the wrist,
+  stood 17.9 deg off its socket's axis and 5.9 off its wrist's sleeve, the
+  sketch's own stub beside it; bent 45 deg the tube's top stood 5.2 mm off
+  its seat, bent 90 deg 17.2. The stack, the stator and the rotor lie on
+  the hinge now, the forearm's tube straight in its socket at every bend.
+  The upper arm's seat stays in the upper arm's line on a wedge, 7 to 18 mm
+  thick and 13.7 mm off the stator's middle; its tube is 11 mm shorter.
+  Every other tube stood coaxial already: the upper arm's, the thigh's, the
+  shank's, the trunk's and the neck's column, 0.00 deg and 0.00 mm. An arm
+  hung by its hip crosses it in 1079 triangle pairs a side for 3092. The
+  model's drum for the elbow (`skeleton.cans`) lies square on the upper
+  arm still, 12 deg off the hinge it drives.
 - Members under the drives (`tools/sim/members.py`): each tube,
   plate, rod and strut against the drive's deliverable peak or 1.5x the
   clamp, the less; stress against the material, flex at 0.6 of the load

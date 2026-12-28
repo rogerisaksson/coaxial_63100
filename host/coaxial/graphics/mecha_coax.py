@@ -8,7 +8,7 @@ from coaxial.graphics.livery import GEAR, SERVO, TUBE, VOID
 from coaxial.graphics.mecha_worn import Z0, guards_and_seats, hands_and_shoes
 from coaxial.graphics.shapes import turn_about
 from machine.body import figure
-from machine.body.figure import CARRY_DEG, FOREARM, HIP_DROP, HIP_HALF, SHANK, THIGH, UPPER_ARM
+from machine.body.figure import HIP_DROP, HIP_HALF, SHANK, THIGH, UPPER_ARM
 
 #: The cell a mechanism's corners are joined in, m: a millimetre. Joined in cells of 6.8 the weld tore what the sketches
 #: draw - a honeycomb's struts to shards, a hose's rings ragged, a tube's round and a housing's to patches with the drive's
@@ -73,17 +73,6 @@ def _rod_local(tris, a, b, x_ref=(1.0, 0.0, 0.0)):
     x /= max(float(np.linalg.norm(x)), 1e-9)
     rot = np.column_stack([x, u, np.cross(x, u)])
     return [((t - a_v) @ rot, col) for t, col in tris]
-
-
-def _elbow_frame():
-    """Return `(turn_p, shift_p)` mapping `elbow_mount` coordinates to `left_upper_arm` elbow frame."""
-    from coaxial.model.blocks import numpy as np
-    from machine.body import drives, skeleton
-    names = [p for p, *_ in drives.along('left_elbow')]
-    xs = [(float(c[2][0]), c[5]) for c in skeleton.cans() if c[0] == 'left_elbow']
-    way = 1.0 if xs[names.index('gear')][0] > sum(x for x, _h in xs) / len(xs) else -1.0
-    mid = 0.5 * (min(way * x - h for x, h in xs) + max(way * x + h for x, h in xs))
-    return np.diag([way, 1.0, -1.0]), np.array([mid, 0.0, 0.0])
 
 
 def _all(named, but=(), only=None):
@@ -151,48 +140,22 @@ def _chest_links():
     return {'pectoral_l': _cluster(sr.chest(0.0, False)['pectoral'] + clevis), 'stage_ua_l': _cluster(yoke)}
 
 
-def _forearm_tube(arm_out, at_x, face_s):
-    """The left forearm's tube, from the elbow's rotor at (`at_x`, `face_s`) down to the wrist, and its sleeve there."""
-    import numpy as np
-    from tools.render import elbow_mount as em, mounting as m
-    r_carry = turn_about('z', CARRY_DEG)
-    p_top, p_bot = r_carry.T @ np.array([at_x, face_s, 0.0]), np.array([0.0, -FOREARM + 0.004, 0.0])  # known(form: the wrist's end, m)
-    u_fa = (p_top - p_bot) / np.linalg.norm(p_top - p_bot)
-    x_fa = np.cross(u_fa, (0.0, 0.0, 1.0))
-    x_fa /= np.linalg.norm(x_fa)
-    rot_fa = np.column_stack([x_fa, u_fa, np.cross(x_fa, u_fa)])
-    tube = [(t @ rot_fa.T + p_bot, c) for t, c in m.prism(
-        m.circle(arm_out, 32), 0.0, float(np.linalg.norm(p_top - p_bot)), em.CARBON)]
-    return tube + m.prism(m.circle(arm_out + 0.0022, 32), -FOREARM + 0.002, -FOREARM + 0.014, em.CARBON)  # known(form: the sleeve, m)
-
-
 @functools.cache                # a limb drawn once a process: it is handed on by its name (LIMBS)
 def _arm_links():
-    """The left arm's links: the shoulder's drive and what turns with it, the coaxial elbow's drive, stator and rotor, the
-    forearm."""
-    import numpy as np
-    from tools.render import elbow_mount as em, mounting as m, shoulder_mount as sm, shoulder_rolled as sr
-    sm_turn, (turn_p, shift_p) = sm.turning(), _elbow_frame()
-    _still_parts, _gear, arm_in, arm_out = em.stack()
-    over = em.laid()[12]
-    face_t = over + em.ARM_SADDLE_M + em.ARM_SEAT_M
-    face_s = -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M) - em.ARM_FLANGE_M
-    at_x = float(shift_p[0] * turn_p[0, 0])
-    ua_tube = m.prism(m.circle(arm_in, 32, (at_x, 0.0)), face_t + em.ARM_FLANGE_M - UPPER_ARM,
-                       -sr.laid()['down'] - em.ARM_FLANGE_M, em.CARBON)
-    det_p = int(np.linalg.det(turn_p))
-
-    def placed(tris):
-        return [(((t + shift_p) @ turn_p)[::det_p], c) for t, c in tris]
-    whole, cab, still, turning = em.bodies(flex=0.0, hosed=False)
-    still_at, electric = placed(still), (em.SERVO, em.GEAR, em.BOARD)
+    """The left arm's links: the shoulder's drive and what turns with it and the upper arm's tube down to its seat on the
+    elbow's wedge; the elbow's drive, stator and rotor on the forearm's carried hinge, and the forearm
+    (`tools.render.elbow_carried`)."""
+    from tools.render import elbow_carried as ec, elbow_mount as em, mounting as m, shoulder_mount as sm, shoulder_rolled as sr
+    sm_turn, elbow = sm.turning(), ec.links()
+    ua_tube = m.prism(m.circle(em.stack()[2], em.TUBE_N, ec.line()), ec.decks()[0] - UPPER_ARM,
+                      -sr.laid()['down'] - em.ARM_FLANGE_M, em.CARBON)
     return {
         'drive_shoulder_l': _cluster([(t * (-1.0, 1.0, -1.0), c) for t, c in sm_turn['drive']], force_ink=SERVO),
         'shoulder_l': _cluster([(t * (-1.0, 1.0, -1.0), c) for t, c in _all(sm_turn, ('drive',))] + ua_tube),
-        'drive_elbow_l': _cluster([tc for tc in still_at if tc[1] in electric], force_ink=SERVO),
-        'elbow_stator_l': _cluster([tc for tc in still_at if tc[1] not in electric] + placed(cab)),
-        'elbow_rotor_l': _cluster(placed(whole[len(still):len(whole) - len(turning)] + turning)),
-        'forearm_l': _cluster(_forearm_tube(arm_out, at_x, face_s)),
+        'drive_elbow_l': _cluster(elbow['drive'], force_ink=SERVO),
+        'elbow_stator_l': _cluster(elbow['stator']),
+        'elbow_rotor_l': _cluster(elbow['rotor']),
+        'forearm_l': _cluster(elbow['forearm']),
     }
 
 
@@ -299,10 +262,9 @@ def _side_parts(m, side, sgn):
     ua_seg = next(s for s in figure.SEGMENTS if s[0] == side + '_upper_arm')
     hip_at, el_at, kn_at = (HIP_HALF * sgn, -HIP_DROP, 0.0), (0.0, -UPPER_ARM, 0.0), (0.0, -THIGH, 0.0)
     ua, fa, hy, hr, th, sh = (side + s for s in ('_upper_arm', '_forearm', '_hip_yaw', '_hip_roll', '_thigh', '_shank'))
-    out: list[Any] = [
-        ('stage_' + ua, 'torso', ua_seg[2][:-1], ua_seg[3], ua_seg[4], pick('stage_ua_l')),
-        ('coax_' + side + '_elbow', ua, ((side + '_elbow', 'x', -1),), el_at, 0.0, pick('elbow_rotor_l'))]
+    out: list[Any] = [('stage_' + ua, 'torso', ua_seg[2][:-1], ua_seg[3], ua_seg[4], pick('stage_ua_l'))]
     return out + [(nm % side, par, (), off, 0.0, pick(key)) for nm, par, off, key in (
+        ('coax_%s_elbow', fa, Z0, 'elbow_rotor_l'),      # on the forearm: the hinge is the forearm's, carried
         ('coax_%s_pectoral', 'torso', Z0, 'pectoral_l'), ('drive_%s_shoulder', ua, Z0, 'drive_shoulder_l'),
         ('coax_%s_shoulder', ua, Z0, 'shoulder_l'), ('drive_%s_elbow', ua, el_at, 'drive_elbow_l'),
         ('coax_%s_elbow_stator', ua, el_at, 'elbow_stator_l'), ('coax_%s_forearm', fa, Z0, 'forearm_l'),
