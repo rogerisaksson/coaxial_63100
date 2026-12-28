@@ -263,7 +263,11 @@ static int32_t vs_noise_z(const vs_vox_t *g, const double *xyz, int32_t n_pts, c
 }
 
 /* `v`'s (n of them) `k`th least, `v` ordered round it as Hoare's selection leaves it, its middle's value the pivot:
- * none before it more. */
+ * none before it more. Each scan is held to the range it selects in, `i` to `hi` and `j` to `lo`: what stops a scan
+ * stands in that range already - the pivot's own element, or one a swap laid -, so the bound moves no result. Unbound,
+ * a scan a compiler vectorises is read ahead of where it stops: GCC 16's two loads a pass of the scan downward, built
+ * for AVX2 or AVX-512, lay across a 64-byte line, and the lower one read 32 bytes below `v` - an access violation where
+ * no page stood under it. */
 static double vs_noise_kth(double *v, int32_t n, int32_t k)
 {
   int32_t lo = 0;
@@ -276,11 +280,11 @@ static double vs_noise_kth(double *v, int32_t n, int32_t k)
     int32_t      j = hi;
     while (i <= j)
     {
-      while (v[i] < pivot)
+      while ((i < hi) && (v[i] < pivot))
       {
         i++;
       }
-      while (v[j] > pivot)
+      while ((j > lo) && (v[j] > pivot))
       {
         j--;
       }
