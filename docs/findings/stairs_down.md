@@ -95,8 +95,9 @@ first drop the walk begins:
 
 | run-up, m | 0.3 | 1.0 | 1.25 | 1.5 | 1.75 | 2.0 | 2.5 | 3.0 | of 24 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| as built | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
-| wide and held (below) | 0 | 0 | 0 | 3 | 0 | 1 | 0 | 0 | 4 |
+| the walk limping, as it was | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| wide and held on it (below) | 0 | 0 | 0 | 3 | 0 | 1 | 0 | 0 | 4 |
+| as built, the walk even | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 From 0.3 m, the scene's own lay, the robot falls at 3.3 to 3.7 s: the
 lowering begins with the walk's first steps. Asked 0.35 m/s on the 1.5 m
@@ -134,18 +135,21 @@ Over approaches those 5 of 7 are 4 of 24 against 1 as built: 1.4 sigma,
 none. The two lines are a tuning to one approach and are not laid. What the
 approach changes, each read with one knob:
 
-- A told level floor makes the walk limp. `treads.footholds` draws a
+- A told level floor made the walk limp. `treads.footholds` drew a
   landing toward its band's end within a step of it; on a long tread that
   end is the reach's, 0.35 m ahead of the centre, within a step of every
-  landing over 0.10 m ahead. The long step is drawn 3 to 5 cm on, the short
-  one not: from the fourth step one sole lands 0.32 to 0.39 m ahead of the
-  other and that one 0.14 to 0.25 ahead in turn, and the walk is braked -
-  0.83 m/s at 1.17 asked where the untold walk goes 1.2. The brink is met
-  in whatever phase the run-up gives: the last sole 0.04 to 0.19 m before
-  the edge, the centre at 0.53 to 0.81 m/s. Drawn only toward a tread's own
-  end the told walk is the untold one, 0.30 to 0.34 m a step; the climb
-  then takes its flight and walks off the end of its 6 m landing, and the
-  descent stands 0 of 24, its centre at the brink at 0.70 to 0.75 m/s.
+  landing over 0.10 m ahead. The long step was drawn 3 to 5 cm on, the
+  short one not: from the fourth step one sole landed 0.32 to 0.39 m ahead
+  of the other and that one 0.14 to 0.25 ahead in turn, and the walk was
+  braked - 0.83 m/s at 1.17 asked where the untold walk goes 1.2. The brink
+  was met in whatever phase the run-up gave: the last sole 0.04 to 0.19 m
+  before the edge, the centre at 0.53 to 0.81 m/s. Laid: a landing is
+  drawn only toward a tread's own end, and the told walk is the untold
+  one, 0.30 to 0.34 m a step. The climb takes its flight as before - 9 of
+  9 walked 6 to 8 s, a stop on the flight 9 of 12 with the same runs
+  falling, by sight 6 of 6 - and walked 10 s it ran 9.5 m, off the end of
+  its 6 m landing: its scene walks 8 s. The descent stands 0 of 24 on the
+  even walk, its centre at the brink at 0.70 to 0.75 m/s.
 - A swinging sole is dragged past a landing pinned to a tread's end.
   `stride.goes` damps the sole to the body's speed: right for a landing
   that goes with the capture point, and at one that stands still the spring
@@ -167,8 +171,12 @@ approach changes, each read with one knob:
   come over it. A step's time has the say over the pace on treads; hurried
   alone it trades the run for the stall.
 
-The climb's scene and the descent's one standing approach both stand on
-the pull and the drag: each put right alone takes a green down.
+The climb's scene and the descent's one standing approach both stood on
+the pull and the drag. The pull is put right, the climb's scene laid for
+it; the drag put right alone fells the climb: met on its aim, the first
+sole stands 0.07 m shorter on its tread (the aim is 0.55 of the way to
+the band's end; dragged, the toes stood at the next riser) and the pace
+runs 0.58, 1.06, 1.43 m/s.
 
 ## The first step down, measured
 
@@ -233,9 +241,9 @@ asked 0.6 m/s by hand).
 No knob's work - eleven were read alone and together, none better than
 another over approaches - and the climb is rebuilt with it:
 
-- The told walk even and its landings met - the pull only to a tread's own
-  end, the swing damped to its landing's own speed - with the climb held
-  through both and its scene laid for a walk that is then faster.
+- The landings met - the swing damped to its landing's own speed - with
+  the climb's aims laid first where its soles stand today, as far up a
+  tread as the riser lets them.
 - The swing down hung from its hip, as measured, and bearing as the centre
   comes to the edge: the hips down in time, through the stance both soles
   stand in too.

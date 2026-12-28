@@ -77,8 +77,12 @@ def footholds(along, rise, told, s_meet, s_fore, s_now, s_com, *, reach, hold, g
     """Each swing's landing along a floor told the robot (`along`, `rise`, `told` breakpoints) moved onto
     the flat tread nearest where it will touch down (`s_fore`) that its whole sole fits within the robot's
     reach (`s_com` +- `reach`), the tread chosen as it left kept (`hold`, -1 none), the landing
-    that tread's point nearest its natural one (`s_meet`) drawn to the tread's end by how near
-    that end lies within a `step` (m, the robot's centre's travel a step); the highest floor between each sole
+    that tread's point nearest its natural one (`s_meet`) drawn to the tread's own end by how near
+    that end lies within a `step` (m, the robot's centre's travel a step) - its own: where the robot's reach ends
+    the band, a long tread or a level floor, the landing is its natural one (drawn toward the reach's end, every
+    landing over 0.10 m ahead of the centre went 3 to 5 cm on and a shorter one not: the told walk limped, a sole
+    0.32 to 0.39 m ahead of the other and that one 0.14 to 0.25 in turn, and went 0.83 m/s asked 1.17 where the
+    untold walk goes 1.2); the highest floor between each sole
     (`s_now`) and its landing; the landing's height over the floor felt (`gap` the told floor's
     over it); each tread's run; the tread landed on (-1 none). Nothing told, or no tread in reach,
     the landings as they are and the floor level."""
@@ -86,7 +90,7 @@ def footholds(along, rise, told, s_meet, s_fore, s_now, s_com, *, reach, hold, g
     lo_k = np.where(pick, lo[None, :], 0.0).sum(axis=1)
     hi_k = np.where(pick, hi[None, :], 0.0).sum(axis=1)
     drawn = clip(s_meet, lo_k, hi_k)
-    pull = clip(1.0 - (hi_k - drawn) / np.maximum(step, TINY), 0.0, 1.0)
+    pull = (hi_k < s_com + reach) * clip(1.0 - (hi_k - drawn) / np.maximum(step, TINY), 0.0, 1.0)
     s_new = s_meet + any_ * (drawn + (hi_k - drawn) * pull - s_meet)
     span_lo, span_hi = np.minimum(s_now, s_new) - HALF_M, np.maximum(s_now, s_new) + HALF_M + TOE_M
     over = on[None, :] & (b[None, :] >= span_lo[:, None]) & (a[None, :] <= span_hi[:, None])

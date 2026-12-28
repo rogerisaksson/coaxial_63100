@@ -64,7 +64,8 @@ SCENARIOS: dict[str, Any] = {
     'ice_jog': ('ice', [(1.0, {'twist': KEYS['W']}), (4.0, {'twist': STOP})], 4.0 + STILL_S, 'past', 2.5),
     'snow': ('snow', *_walk(6.0), 'past', 2.0),
     'asphalt': ('asphalt', *_walk(6.0), 'past', 2.0),
-    'stairs': ('stairs', [(0.0, {'floor': fl.told_stairs()})] + _walk(10.0)[0], _walk(10.0)[1], 'rose', 0.70),
+    # walked 8 s: the flight is up by 5 s and its landing is 6 m - at the told walk's own pace 10 s run 9.5 m, off its end
+    'stairs': ('stairs', [(0.0, {'floor': fl.told_stairs()})] + _walk(8.0)[0], _walk(8.0)[1], 'rose', 0.70),
     'stairs_down': ('stairs_down', *_walk(10.0), 'sank', 0.70),
     'lodge_down': ('lodge', *_walk(14.0), 'sank', 0.70),
     'slope': ('slope', *_walk(7.0), 'rose', 0.45),

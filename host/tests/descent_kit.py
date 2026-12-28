@@ -1,4 +1,4 @@
-"""A step down a told floor as the law lays it: the tread's band, the swing's phases."""
+"""A told floor's steps as the law lays them: the band, the swing down, the pull."""
 import numpy as np
 
 
@@ -47,3 +47,23 @@ def test_a_step_down_is_laid_as_a_humans(report):
                  asked[0, 0] < asked[0, 1] - 0.01 and asked[1, 0] < 0.0, '%.3f against %.3f m over the floor it left' % (asked[0, 0], asked[0, 1]))
     ended = stride.clears(np.array([1.0, 1.0]), *args, late=np.zeros(2), land=np.array([-0.15, 0.0]))
     report.check('and ends on its tread, its rate none', abs(ended[0, 0] + 0.15) < 1e-12 and abs(ended[1, 0]) < 1e-12, '%.3f m' % ended[0, 0])
+
+
+def test_a_landing_is_drawn_to_a_treads_own_end_alone(report):
+    """On a long tread, its band ended by the robot's reach, a landing is its natural one; within a step of a tread's own end
+    it is drawn to that end, as before."""
+    from machine.law import modal, treads
+    from machine.law.poise import HALF_M, MARGIN_M
+    along, rise = np.zeros(modal.MAP_K), np.zeros(modal.MAP_K)
+    along[:2], along[2:] = (-2.0, 10.0), 10.0
+    kw = {'reach': 0.35, 'hold': np.array([-1.0, -1.0]), 'gap': 0.0, 'step': 0.25}
+    meet = np.array([0.15, 0.20])
+    level = treads.footholds(along, rise, 2.0, meet, meet, np.array([-0.1, 0.0]), 0.0, **kw)[0]
+    report.check('a level floor told: each landing where its natural one is, none drawn toward the reach\'s end',
+                 np.array_equal(level, meet), 'landings %s for %s' % (np.round(level, 3), meet))
+    along, rise, told = _flight(2)
+    meet = np.array([-0.20, -0.20])
+    drawn = treads.footholds(along, rise, told, meet, meet, np.array([-0.5, -0.4]), -0.30, **kw)[0]
+    end = -HALF_M - MARGIN_M
+    report.check('within a step of the brink\'s own end a landing is drawn to it, no further',
+                 bool(np.all(drawn > meet + 0.02) and np.all(drawn <= end + 1e-12)), 'landings %s, the band ends %.3f' % (np.round(drawn, 3), end))

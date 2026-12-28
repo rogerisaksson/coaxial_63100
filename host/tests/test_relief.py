@@ -11,7 +11,7 @@ import numpy as np
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 import test_sight
-from descent_kit import test_a_step_down_is_laid_as_a_humans
+from descent_kit import test_a_landing_is_drawn_to_a_treads_own_end_alone, test_a_step_down_is_laid_as_a_humans
 
 
 def _points(levels, edges, start, end, smear=0.0):
@@ -257,7 +257,8 @@ def test_the_robots_head_bows_to_a_stairs_foot(report):
 
 
 ROSTER = [test_the_robots_treads_from_its_looks_points, test_the_robots_treads_at_the_loft_stair, test_the_reliefs_c_is_its_twin,
-          test_the_robots_head_bows_to_a_stairs_foot, test_a_step_down_is_laid_as_a_humans]
+          test_the_robots_head_bows_to_a_stairs_foot, test_a_step_down_is_laid_as_a_humans,
+          test_a_landing_is_drawn_to_a_treads_own_end_alone]
 
 
 def main(argv=None):
