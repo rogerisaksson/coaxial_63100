@@ -3,7 +3,7 @@ import sys
 
 from tools.dev.focus import chosen
 from tools.dev.job_limit import bounded
-from sleepers_kit import EVEN_S, LEFT_S, beat_of, slept
+from sleepers_kit import EVEN_S, FINE, FINE_S, LEFT_S, Sleeper, beat_of, slept, unheld
 from views_flying_ends_kit import test_a_drawing_whose_worker_ends_is_told_at_once
 from views_kit import Report
 from machine import sown
@@ -124,9 +124,10 @@ def test_the_frames_leave_on_their_beat(report):
     leave at the instant it drew (`beat.drawn_at`) and the frames leave on an even beat - a
     page playing a flight back shows it as it is seen -, as near as this host wakes a bare sleeper
     on that beat just before and after (`slept`) and the draw's own sleeps as the view runs - each
-    one's lateness laid on its frame's slot, no process added beside it -: a host's load its own, not
-    the view's. Bare sleepers before and after alone read 1.1 and 0.7 ms on a busy desk's relay as a
-    frame left 38.8 ms from its instant, a stall between them."""
+    one's lateness laid on its frame's slot -, a frame's leaving less the time the host held a fine
+    sleeper beside off the processor within it (`unheld`): a host's load its own, not the view's. Bare
+    sleepers before and after alone read 1.1 and 0.7 ms on a busy desk's relay as a frame left 38.8 ms
+    from its instant, a stall between them; one on a frame and on no bare wake, 28.5 against 3.3."""
     import io
     import random
     import time
@@ -154,11 +155,14 @@ def test_the_frames_leave_on_their_beat(report):
         spans.append((began, ended))
         return Text('%.6f' % drawn[-1])
     late, spans = [], []
-    screen.run_view(rich.console.Console(file=Sink(), force_terminal=True, width=80, height=10,
-                                         color_system='truecolor'), False, 0.05, 40, draw)
+    with Sleeper(FINE_S, 0.0, FINE) as fine:
+        screen.run_view(rich.console.Console(file=Sink(), force_terminal=True, width=80, height=10,
+                                             color_system='truecolor'), False, 0.05, 40, draw)
+        held = fine.held()
     after = slept(random.Random(7), 40, 0.05)
     sent = [t for t, n in writes if n > 200][:len(drawn)]
-    worst, apart, even = beat_of(list(zip(sent, drawn)))
+    net = unheld(list(zip(sent, drawn)), held)
+    worst, apart, even = beat_of(net)
     beside = [(0.05 * k + lag, 0.05 * k) for k, lag in enumerate(late)]
     bare = [beat_of(each) for each in (before, beside, after)]
     host_worst, host_even = max(b[0] for b in bare), max(b[2] for b in bare)
@@ -176,13 +180,14 @@ def test_the_frames_leave_on_their_beat(report):
                                        - 2.0 * beats.LEAD_MARGIN_S)) < 1e-9
                and beat_spike.lead() <= beats.LEAD_MAX_S + 1e-9)
     name = 'each frame leaves at the instant it drew, on an even beat, and cold spikes cap Beat.lead'
-    said = ('left %.1f ms from its instant at most, %.1f ms apart, gap to gap %.1f ms at p90; a bare sleeper here %.1f '
-            'and %.1f, before, beside and after' % (1e3 * worst, 1e3 * apart, 1e3 * even, 1e3 * host_worst,
-                                                    1e3 * host_even))
+    said = ('left %.1f ms from its instant at most, %.1f ms apart, gap to gap %.1f ms at p90, less what the host held a '
+            'fine sleeper beside, %d times; a bare sleeper here %.1f and %.1f, before, beside and after'
+            % (1e3 * worst, 1e3 * apart, 1e3 * even, len(held), 1e3 * host_worst, 1e3 * host_even))
     if sent and len(spans) >= len(sent) > 5:     # where the latest frame's time went: its slot, its draw, its write
-        k = max(range(5, len(sent)), key=lambda i: abs(sent[i] - drawn[i]))
-        said += ('; the latest laid %.1f ms ahead of its draw, drawn in %.1f, written %.1f after'
-                 % (1e3 * (drawn[k] - spans[k][0]), 1e3 * (spans[k][1] - spans[k][0]), 1e3 * (sent[k] - spans[k][1])))
+        k = max(range(5, len(sent)), key=lambda i: abs(net[i][0] - drawn[i]))
+        said += ('; the latest laid %.1f ms ahead of its draw, drawn in %.1f, written %.1f after, %.1f of that the '
+                 "host's" % (1e3 * (drawn[k] - spans[k][0]), 1e3 * (spans[k][1] - spans[k][0]),
+                             1e3 * (sent[k] - spans[k][1]), 1e3 * (sent[k] - net[k][0])))
     if len(sent) == len(drawn) and beat_ok and (host_worst >= LEFT_S or host_even >= EVEN_S):
         report.skip(name, 'the host holds a bare sleeper past what the view may add, %.0f and %.0f ms: %s'
                     % (1e3 * LEFT_S, 1e3 * EVEN_S, said))

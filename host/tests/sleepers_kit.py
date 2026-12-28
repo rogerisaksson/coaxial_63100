@@ -55,6 +55,21 @@ def beat_of(left):
     return max(abs(t - at) for t, at in left), statistics.median(gaps), change[int(0.9 * (len(change) - 1))]
 
 
+def unheld(left, held):
+    """[(left, instant)] of frames, each one's leaving less the time the host held a fine sleeper beside off the
+    processor (`held`, `Sleeper.held`) within the frame's own lateness, its instant to its leaving: what stays is the
+    view's own."""
+    import bisect
+    ends, out = [till for _since, till in held], []
+    for t, at in left:
+        off, j = 0.0, bisect.bisect_left(ends, at)
+        while j < len(held) and held[j][0] <= t:
+            off += max(0.0, min(held[j][1], t) - max(held[j][0], at))
+            j += 1
+        out.append((t - off, at))
+    return out
+
+
 #: A bare sleeper on a beat in a process of its own: woken through the writer's own wait (`tty_out.sleep_until`) at each
 #: slot until a line on its stdin, its wakes and their slots said then, perf_counter's s.
 SLEEPER = ('import sys, threading, time\n'
@@ -69,6 +84,31 @@ SLEEPER = ('import sys, threading, time\n'
            '        woke.append((time.perf_counter(), slot))\n'
            '        slot += period\n'
            'print(" ".join("%r %r" % each for each in woke), flush=True)\n')
+#: A bare sleeper on a fine beat in a process of its own, sleeping plainly: each wake more than its beat late said at
+#: a line on its stdin, the wake and its slot, perf_counter's s (one clock to every process of a host) - a stretch
+#: the host held it off the processor (`Sleeper.held`). A frame's leaving is judged less those stretches within its
+#: own lateness (`unheld`): the most of 35 frames against the most of 120 bare wakes at other instants was a lottery,
+#: a stall that fell on a frame and on no bare wake a red - beside bursting loads of its class 15 of 240 rounds on one
+#: processor here and 5 of 480 on a runner's one (windows-11-arm), none of either so. On two processors 25 of 540,
+#: and 3 so: there a stall can hold the view's thread and not that sleeper, or shift the beat's next slot
+#: (`Beat.slot`) and a gap with it. A wait laid 15 ms long in the view reads 15.1 ms and red still. On one processor
+#: the view's own work past the fine beat holds that sleeper too.
+FINE = ('import sys, threading, time\n'
+        'from terminal.ui import tty_out\n'
+        'period, held, told = float(sys.argv[1]), [], threading.Event()\n'
+        'threading.Thread(target=lambda: (sys.stdin.readline(), told.set()), daemon=True).start()\n'
+        'with tty_out.high_res_timer():\n'
+        '    print("ready", flush=True)\n'
+        '    slot = time.perf_counter() + period\n'
+        '    while not told.is_set():\n'
+        '        time.sleep(max(0.0, slot - time.perf_counter()))\n'
+        '        woke = time.perf_counter()\n'
+        '        if woke - slot > period:\n'
+        '            held.append((woke, slot))\n'
+        '        slot = max(slot + period, woke)\n'
+        'print(" ".join("%r %r" % each for each in held), flush=True)\n')
+#: The fine sleeper's beat, s: a quarter of what a view may add (`LEFT_S`), twice the timer's own grain.
+FINE_S = 0.002
 #: How long by hand the bare sleeper may take to say it is ready, and to stop and say its wakes, s - in a relay's job
 #: what is left of its limit (`job_limit.bounded`): a child's start on a loaded host, its stop a line on its stdin.
 READY_S, ENDED_S = 60.0, 10.0
@@ -76,14 +116,14 @@ READY_S, ENDED_S = 60.0, 10.0
 
 class Sleeper:
 
-    """A bare sleeper (`SLEEPER`) on `period`'s beat beside what this process times: begun a `span` before it, ended
-    a `span` after (`spread`) - the host's scheduler just before, during and after, at this process's priority and on
-    its cores (a child's own)."""
+    """A bare sleeper (`SLEEPER`, or `script`'s) on `period`'s beat beside what this process times: begun a `span`
+    before it, ended a `span` after (`spread`) - the host's scheduler just before, during and after, at this process's
+    priority and on its cores (a child's own)."""
 
-    def __init__(self, period, span):
+    def __init__(self, period, span, script=SLEEPER):
         import subprocess
         self.span, self.wakes = span, None
-        self.proc = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', SLEEPER, repr(period)], cwd=HOST,
+        self.proc = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', script, repr(period)], cwd=HOST,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
     def __enter__(self):
@@ -120,6 +160,11 @@ class Sleeper:
             said = [float(t) for t in out.split()]
             self.wakes = list(zip(said[0::2], said[1::2]))
         return self.wakes
+
+    def held(self):
+        """[(since, till)] the host held it off the processor, in time's order, perf_counter's s: a fine sleeper's
+        (`FINE`) late wakes, each from its slot to its wake."""
+        return [(slot, woke) for woke, slot in self._woken()]
 
     def spread(self, gaps):
         """The most its gaps' stdev, ms, over any `gaps` gaps in a row of its run - before, beside and after, a `span`
