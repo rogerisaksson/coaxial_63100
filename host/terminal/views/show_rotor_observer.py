@@ -180,7 +180,7 @@ def _viewed(args, rig, params, step, aspect) -> dict[str, Any]:
             'travel': 0.0,
             'world_drag': getattr(getattr(board.transport, 'serial', None), 'drag', None),
             'winding': _thermal.AMBIENT, 'winding_at': None,
-            'burst_until': 0.0, 'bursting': False, 'stage': None,
+            'burst_until': 0.0, 'driving': motions.UNDRIVEN, 'stage': None,
             'burst_at': clock.now(),
             'load': False, 'load_at': 0.0, 'load_rising': True,
             'load_amps': 0.0, 'load_written': 0.0,

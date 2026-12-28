@@ -127,24 +127,47 @@ def heavy_start(rig, view):
     view['iq'] = BURST_HOLD_A
 
 
+#: What drove the shaft the frame before, one of four: nothing, the board off; the burst; a burst the board went off
+#: amid; the demo's own - its load, its cycle, or the page's current alone.
+UNDRIVEN, BURST, CUT, DEMO = 'undriven', 'burst', 'cut', 'demo'
+
+
+def driven(was, on: bool, bursts: bool):
+    """What drives the shaft this frame, `was` the frame before: the board `on` or off, the burst's time running
+    (`bursts`) or not. A burst the board goes off amid is over (CUT): it is not taken up again, and its end is handed
+    on once, as the board comes on (tests/walked_rotor_kit.py)."""
+    if not on:
+        return CUT if was in (BURST, CUT) else UNDRIVEN
+    return BURST if bursts and was != CUT else DEMO
+
+
 def turn_the_handle(rig, view):
-    """Whichever of the three is driving this frame, and only one of them."""
-    if view['state']['mode'] == 'off':
+    """Whichever of the three is driving this frame, and only one of them: what drove the frame before is one value
+    (`driven`). Kept as a flag the burst set and its end cleared, a burst the board went off amid was still on when the
+    board came on 20 s later: its 80 A were written at once, with nothing else driving to take them off."""
+    was, now = view.get('driving', UNDRIVEN), view['clock'].now()
+    view['driving'] = at = driven(was, view['state']['mode'] != 'off', now < view['burst_until'])
+    if at != DEMO:
+        # another has the shaft, or none: the cycle's stage is entered anew once the demo drives again, its loop afresh.
+        # Left as they were through a burst, the loop went on from the current it held before 80 A had spun the rotor up
+        view['looped'], view['stage_index'] = False, None
+    if at in (UNDRIVEN, CUT):
         forget_written(view)
+        if at == CUT:
+            view['burst_until'], view['iq'] = min(view['burst_until'], now), 0.0
         return
-    now = view['clock'].now()
-    if now < view['burst_until']:
+    if at == BURST:
         heavy_start(rig, view)
-        view['bursting'] = True
         return
-    if view['bursting']:
-        view['bursting'] = False
+    if was in (BURST, CUT):
         lay(rig, view, 0.0)
         _write(rig.board.drive, view, id_ref=0.0, iq_ref=view['iq'])
     if view['load']:
         load_loop(rig, view)
     if view['spin']:
         sweep(rig, view)
+    else:
+        view['looped'] = False
 
 
 def load_loop(rig, view):

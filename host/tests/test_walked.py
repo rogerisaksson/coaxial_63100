@@ -17,6 +17,7 @@ from walked_aside_kit import TESTS as ASIDE
 from walked_board_kit import TESTS as BOARD
 from walked_camera_kit import TESTS as CAMERA
 from walked_capsule_kit import TESTS as CAPSULE
+from walked_choice_kit import TESTS as CHOICE
 from walked_client_kit import TESTS as CLIENT
 from walked_clients_kit import TESTS as CLIENTS
 from walked_cloth_kit import TESTS as CLOTH
@@ -42,6 +43,7 @@ from walked_rate_kit import TESTS as RATE
 from walked_reader_kit import TESTS as READER
 from walked_rig_kit import TESTS as RIG
 from walked_ring_kit import TESTS as RING
+from walked_rotor_kit import TESTS as ROTOR
 from walked_scanner_kit import TESTS as SCANNER
 from walked_scope_kit import TESTS as SCOPE
 from walked_screen_kit import TESTS as SCREEN
@@ -179,7 +181,7 @@ def test_a_librarys_writable_memory_is_read_off_its_header(report):
 
 
 ROSTER = (test_each_law_bites, test_a_librarys_writable_memory_is_read_off_its_header, test_no_machine_goes_unwalked, *BOARD, *WIRE, *TWINS, *LIVE, *RIG, *READER, *WRITER, *STREAM, *ASIDE, *CLIENTS,
-          *RATE, *MOUSE, *CAPSULE, *AHEAD, *FRAMES, *CLIENT, *PROMPT, *SCREEN, *SPARE, *LIMB, *CREW, *VISION, *THERMAL, *RING, *JUDGE, *PHOSPHOR, *WORN, *CAMERA, *SCOPE, *PLANE, *PLANNER, *CLOTH, *SERVER, *TELEMETRY, *HELD, *KEYS, *POOL, *CRAFT, *GAZE, *SCANNER, *PART, *STEER)
+          *RATE, *MOUSE, *CAPSULE, *AHEAD, *FRAMES, *CLIENT, *PROMPT, *SCREEN, *SPARE, *LIMB, *CREW, *VISION, *THERMAL, *RING, *JUDGE, *PHOSPHOR, *WORN, *CAMERA, *SCOPE, *PLANE, *PLANNER, *CLOTH, *SERVER, *TELEMETRY, *HELD, *KEYS, *POOL, *CRAFT, *GAZE, *SCANNER, *PART, *STEER, *CHOICE, *ROTOR)
 
 
 def main(argv=None):
