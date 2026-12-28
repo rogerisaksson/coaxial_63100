@@ -52,7 +52,10 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    landings met with the climb's aims laid for it, the swing hung from its
    hip, the press held, a step's time that follows the body, the last steps
    laid to a brink, the start at the brink, by sight; the lodge's stair
-   down, the slope across. DOD:
+   down; the slope across - told its rise across where a walking swing reads
+   its height (`swing.free`) the robot walks the slope whole, 2.9 m where
+   1.9, and falls at the ramp's far edge: that rise read from the soles, and
+   the edge. DOD:
    stairs of 0.15 x 0.30 m up and down, a slope of 10 deg up, down and
    across; 3 times in 4 each.
 3. **The robot's floor identified, a text over the general law**: what the
