@@ -26,11 +26,13 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    impedance's, not the takes' ([stairs](../findings/stairs.md)). The flight
    told stood till the tank's detector took the climb's work for a limit cycle
    (74a69f6ff) and the step's torques were held to the drives' back-EMF
-   (4fb5594e8): the climb asked the knees more speed than the drives have. On
-   995c1aa2, three wobbles each: sill, rug, hole, asphalt and a slope up and
-   down 3 of 3; snow 1; stairs up and down, the lodge's stair, the slick patch
-   and a slope across 0. The flight up is climbed again, 3 of 3, within the
-   drives' bounds (held in test_scenarios): a swing not yet clear is held
+   (4fb5594e8): the climb asked the knees more speed than the drives have. Three
+   wobbles each: sill, rug, hole, asphalt and a slope up and down 3 of 3; snow
+   1; stairs down, the lodge's stair, the slick patch and a slope across 0.
+   The sill, the rug and asphalt stand 13 of 13 wobbles and are held in
+   test_scenarios again; a slope up 12 of 13, down 10. The flight up is
+   climbed again, 3 of 3, within the drives' bounds (held in
+   test_scenarios): a swing not yet clear is held
    short of the riser on its way and keeps its heel-up pitch till it is
    clear. By sight, nothing told, the lodge's loft stair is climbed from 3
    starts of 6. On a flight the robot is driven no faster than a run a step

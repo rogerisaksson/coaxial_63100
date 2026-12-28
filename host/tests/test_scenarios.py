@@ -12,14 +12,16 @@ from gynoid_kit import Report
 
 #: The scenarios the robot meets laid turned by each of WOBBLES, rad - one met at 0 and not at
 #: 2e-4 is in the margin and out: into a wall and a tree, over a sill, a rug and a 10 cm hole,
-#: snow, asphalt, across ice it is told of; a player's starts and stops, turns, strafes,
-#: reversals, sprint, a spin in place, a weave, a turnabout, a release and press again
-#: mid-stride; down onto a chair and up. Each holds at 13 of 13 wobbles, -6e-4 to 6e-4 rad; the
-#: bed is out: told to lie by its text the robot reclines 27 deg with its soles down, the bed bearing
-#: 0.39 of it to its soles' 0.61 (stunts.md). Ice and the slick patch held while they were 1 mm
-#: films the robot's soles stood through onto the floor.
-HELD = ('wall', 'tree', 'hole', 'ice', 'ice_told', 'play_strafes', 'play_reverse', 'play_spin', 'play_weave',
-        'play_about', 'play_moves', 'play_walk', 'mattress', 'stairs')
+#: onto asphalt, across ice told and untold, up a told flight; a player's starts and stops, turns,
+#: strafes, reversals, sprint, a spin in place, a weave, a turnabout, a long walk, a medley of
+#: moves, a release and press again mid-stride; down onto a chair and up, down onto a mattress.
+#: The sill, the rug, asphalt, the chair and the player's starts, turns, sprint and stutter each
+#: hold at 13 of 13 wobbles, -6e-4 to 6e-4 rad. Out: snow (1 of 3), the slick patch, a slope up
+#: (12 of 13), down (10) and across, a flight down; the bed: told to lie by its text the robot
+#: reclines 27 deg with its soles down, the bed bearing 0.39 of it to its soles' 0.61 (stunts.md).
+HELD = ('wall', 'tree', 'sill', 'rug', 'hole', 'asphalt', 'ice', 'ice_told', 'play_start_stop', 'play_turns',
+        'play_strafes', 'play_reverse', 'play_sprint', 'play_spin', 'play_weave', 'play_about', 'play_moves',
+        'play_walk', 'play_stutter', 'chair', 'mattress', 'stairs')
 WOBBLES = (0.0, 2e-4, -2e-4)
 
 
