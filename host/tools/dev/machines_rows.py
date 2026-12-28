@@ -37,14 +37,12 @@ WALKED: dict[str, str] = {
     'terminal/ui/rate.py:Rate': 'walked_rate_kit.py',
     'terminal/ui/tty_out.py:Writer': 'walked_writer_kit.py',
     'terminal/ui/tty_plane.py:Plane': 'walked_plane_kit.py',
+    'terminal/views/scanner.py:VisionScanner': 'walked_scanner_kit.py',
+    'tools/cores/bodied.py:Compiled': 'walked_part_kit.py',
     'tools/dev/linux_pool.py:Pool': 'walked_pool_kit.py',
     'tools/emu/emulator.py:Emulator': 'walked_emulator_kit.py',
     'tools/emu/warm.py:Spare': 'walked_spare_kit.py',
     'tools/setup/console.py:Screen': 'walked_screen_kit.py',
 }
-#: Those no test walks yet: each read once by eye, December 2026, and mended where it was wrong. One given one value, or
-#: walked, leaves; none is added.
-WAITING: tuple[str, ...] = (
-    'terminal/views/scanner.py:VisionScanner',
-    'tools/cores/bodied.py:Compiled',
-)
+#: Those no test walks yet: none. A name is not added - a new object in two flags is given one value, or walked.
+WAITING: tuple[str, ...] = ()
