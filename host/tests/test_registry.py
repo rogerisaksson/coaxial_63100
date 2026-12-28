@@ -13,6 +13,7 @@ from tools.dev.focus import chosen
 from gynoid_kit import Report
 from registry_merge_kit import test_a_thing_told_anew_under_another_id_stays_one_slot
 from registry_noise_kit import ROSTER as NOISE
+from registry_stacked_kit import test_a_look_stacked_and_its_things_laid_in_c_as_in_python
 from registry_way_kit import test_c11_shaped_ditch_and_slope_parity
 from machine import sown
 
@@ -349,7 +350,8 @@ ROSTER = (test_c11_vision_and_way_bit_exact_parity, test_c11_shaped_ditch_and_sl
           test_the_robots_map_looks_in_c_as_in_numpy,
           test_the_robots_lodge_looks_in_c_as_in_numpy, test_a_looks_rows_patched_as_laid_whole,
           test_a_slot_taken_on_a_full_map_is_met_as_its_new_thing,
-          test_a_thing_told_anew_under_another_id_stays_one_slot) + NOISE
+          test_a_thing_told_anew_under_another_id_stays_one_slot,
+          test_a_look_stacked_and_its_things_laid_in_c_as_in_python) + NOISE
 
 
 def main(argv=None):

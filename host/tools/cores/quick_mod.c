@@ -173,6 +173,12 @@ static void law_methods(PyMethodDef *dst)
      "tty_runs(rows, row_off, r_at, r_end, r_key, segment, key_styles, style_for_key): drawing runs."},
     {"crt_scan", QF(quick_crt_scan), METH_FASTCALL,
      "crt_scan(rows, free, stride, prof, nxt, max_trail, want_halo, width, cache, helps): CRT scan."},
+    {"looks_stacked", QF(quick_looks_stacked), METH_FASTCALL,
+     "looks_stacked(looks, centre, half, turn, ids, clear): a look's things into arrays, their kinds; None where not."},
+    {"things_laid", QF(quick_things_laid), METH_FASTCALL,
+     "things_laid(kinds, centre, half, turn, slots, clears, swells[, vels]): boxes as things; None where not."},
+    {"map_boxed", QF(quick_map_boxed), METH_FASTCALL,
+     "map_boxed(kinds, least, look_s, hyp, on, salience, shown, swell, vel, moving, clear, centre, half, turn): boxes."},
     {NULL, NULL, 0, NULL}
   };
   (void)memcpy(dst, m, sizeof(m));
@@ -182,7 +188,7 @@ PyMODINIT_FUNC PyInit__quick(void);
 
 PyMODINIT_FUNC PyInit__quick(void)
 {
-  static PyMethodDef        methods[38];
+  static PyMethodDef        methods[41];
   static struct PyModuleDef quick = {PyModuleDef_HEAD_INIT, "_quick",
                                      "The robot's compiled parts' glue (tools.cores.quick).", -1,
                                      methods, NULL, NULL, NULL, NULL};

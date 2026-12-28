@@ -369,6 +369,18 @@ def boxes(slots, least=TAKEN):
 
 
 def boxed(slots, least=TAKEN):
+    """`boxed_twin`, its gather in C (quick_looks.c's map_boxed) where the map's fields and its kinds are as laid, the
+    twin's own where not: the same parts to the bit, each slot's floor speed the robot's own hypot's as the twin's."""
+    from machine.eyes import sight
+    from tools.cores import quick
+    r, in_c = slots['rows'], quick.looks()[2]
+    got = None if in_c is None else in_c(
+        slots['kinds'], float(least), sight.LOOK_S, libm.hypot(r['vel'][:, 0], r['vel'][:, 2]), r['on'], r['salience'],
+        r['shown'], r['swell'], r['vel'], r['moving'], r['clear'], r['centre'], r['half'], r['R'])
+    return boxed_twin(slots, least) if got is None else got
+
+
+def boxed_twin(slots, least=TAKEN):
     """`boxes`' parts as arrays and lists - kinds, centres, half sizes, rotations, slots, clears, swells, floor vels -:
     what the robot's vision process sends (`machine.eyes.vision`), laid as things there (`things`)."""
     from machine.eyes import sight

@@ -131,6 +131,10 @@ PyObject     *quick_surety(PyObject *self, PyObject *const *args, Py_ssize_t n);
 PyObject     *quick_em_step(PyObject *self, PyObject *const *args, Py_ssize_t n);
 PyObject     *quick_em_opened(PyObject *self, PyObject *const *args, Py_ssize_t n);
 PyObject     *quick_somatic_asked(PyObject *self, PyObject *const *args, Py_ssize_t n);
+/* A look's things stacked and a map's boxes laid as things (quick_looks.c). */
+PyObject     *quick_looks_stacked(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_things_laid(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_map_boxed(PyObject *self, PyObject *const *args, Py_ssize_t n);
 
 /* `o` as a double: a float's own value, else the interpreter's; *ok cleared on its error, and the interpreter asked
  * nothing once it is - no call is made with an exception pending. */

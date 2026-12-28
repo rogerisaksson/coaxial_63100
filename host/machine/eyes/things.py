@@ -1,11 +1,34 @@
 """The robot's map's boxes as its things: a tuple each, their arrays kept beside them.
 
-    rows = things.things(registry.boxed(slots))     # (kind, centre, half, R, slot, clear, swell, (vx, vz)) each
+    rows = things.things(registry.boxed(slots))     # (kind, centre, half, R, slot, clear, swell, (vx, vz)) each, in C
+    things.things_twin(registry.boxed(slots))       # the same in Python alone, to the bit
     things.patched(rows, moved, told)               # the rows a look moved told anew, the others the same tuples
 """
+import functools
+
+
+@functools.lru_cache(maxsize=None)
+def _in_c():
+    """A map's boxes laid as things in C (`tools.cores.quick.looks`), None where its extension is not built here."""
+    from tools.cores import quick
+    return quick.looks()[1]
 
 
 def things(boxed):
+    """`things_twin` of `registry.boxed`'s parts, its tuples laid in C (quick_looks.c) where the parts are as `boxed`
+    lays them - lists of their count, float64 arrays, a floor velocity a tuple of floats -, the twin's own where not:
+    the same things, each number Python's float of the same bits. Laid by Python, the lodge's 70 boxes were 291 us of a
+    look's 1247 in its process."""
+    in_c = _in_c()
+    rows = in_c(*boxed) if in_c is not None and len(boxed) in (7, 8) else None
+    if rows is None:
+        return things_twin(boxed)
+    laid = Things(rows)
+    laid.arrays = tuple(boxed[1:4])
+    return laid
+
+
+def things_twin(boxed):
     """`registry.boxed`'s parts as the robot's things (`Things`): a tuple each, its arrays kept beside them; with no floor
     velocities in them, none in the things."""
     kinds, centre, half, R, taken, clear, swell, *vel = boxed

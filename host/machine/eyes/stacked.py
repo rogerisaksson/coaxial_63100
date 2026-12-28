@@ -1,6 +1,7 @@
 """A look's things as arrays, restacked where they changed; their classes kept while their values hold.
 
-    names, centre, half, R, ids, clear = stacked.stack(looks)            # a look's boxes, stacked whole
+    names, centre, half, R, ids, clear = stacked.stack(looks)            # a look's boxes, stacked whole, in C
+    stacked.stack_twin(looks)                                            # the same in numpy alone, bit for bit
     boxes, dirty = stacked.restacked(kept, looks, changed)               # kept look to look, its changed rows alone
     names = stacked.classed(slots, kinds, centre, half, R, clear, dirty) # their classes, told anew as values change
 
@@ -9,6 +10,7 @@ sizes, a rotation, its eyes' id and whether the space over it is seen clear -, s
 robot's vision apart's process kept from look to look, only the rows not the same objects as the last look's
 restacked.
 """
+import functools
 import math
 import os
 
@@ -22,7 +24,29 @@ from machine.eyes import classes
 BOX = ((3,), (3,), (3, 3))
 
 
+@functools.lru_cache(maxsize=None)
+def _in_c():
+    """A look's things stacked in C (`tools.cores.quick.looks`), None where its extension is not built here."""
+    from tools.cores import quick
+    return quick.looks()[0]
+
+
 def stack(looks):
+    """`stack_twin` of a look's things, in C where each is a box as the robot's eyes lay one - a tuple of a kind, a
+    centre, half sizes and a turn of three rows, floats all, then its id and its clear where it has them
+    (quick_looks.c) -, the twin's own where one is not: the same arrays to the bit. Stacked by numpy, the lodge's 70
+    things were 325 us of a look's 1247 in its process."""
+    in_c = _in_c()
+    if in_c is not None and type(looks) is list:
+        n = len(looks)
+        arrays = (np.empty((n, 3)), np.empty((n, 3)), np.empty((n, 3, 3)), np.empty(n, np.int64), np.empty(n))
+        names = in_c(looks, *arrays)
+        if names is not None:
+            return (names, *arrays)
+    return stack_twin(looks)
+
+
+def stack_twin(looks):
     """(kinds, centres (n, 3), halves (n, 3), rotations (n, 3, 3), ids (n,) 0 none, clear (n,) 1.0 where the space
     over a thing is seen clear, a box's without a word) of a look's things, those that are boxes: its things
     of four fields stacked at once, sized one by one where they do not stack as boxes."""
