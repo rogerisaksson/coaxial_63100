@@ -153,7 +153,7 @@ def gauge(fraction, width, hot=THROTTLE_AT):
 
 
 #: Maximum frames per second across views; the most a feed reads its board a second, but the
-#: attitude's, whose pose is its picture, at the screen's.
+#: attitude's and the shaft angle's, whose pose is its picture, at the screen's.
 FPS_CAP, FEED_HZ = 30.0, 20.0
 
 from terminal.ui.tty_out import SYNC_BEGIN, SYNC_END

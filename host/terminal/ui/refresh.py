@@ -4,9 +4,9 @@ A terminal shows a frame at its screen's next refresh (xterm.js draws on the bro
 period no whole number of refreshes is shown unevenly however evenly it is written: 30 frames a second on a
 144 Hz screen are 4.8 refreshes each - shown 5, 5, 5, 5 and 4 refreshes, a judder at an even rate. Laid on the
 refresh (`laid`), a frame is the same number of refreshes every time: 5 there, 34.7 ms, the screen's grid kept.
-The refresh is the compositor's own on Windows (DWM's composition timing: its refresh period on the host's
-performance counter, the one time.perf_counter reads), the display's mode where that answers nothing,
-COAXIAL_REFRESH_HZ where told (0: none); elsewhere unknown, and a period is left as asked.
+The refresh is the compositor's own on Windows (DWM's composition timing: the rate it states, else its refresh
+period on the host's performance counter, the one time.perf_counter reads - `stated`), the display's mode where
+that answers nothing, COAXIAL_REFRESH_HZ where told (0: none); elsewhere unknown, and a period is left as asked.
 """
 import functools
 import math
@@ -31,8 +31,18 @@ def interval():
     return _composed() or _moded()
 
 
+def stated(numerator, denominator, ticks, frequency):
+    """The refresh interval DWM states, s: its rate's (`numerator` over `denominator`, Hz), exact, where its period
+    in the counter's `ticks` (of `frequency` a second) is that rate's cut to whole ticks; else the ticks' own; None
+    where it states neither. The ticks alone lose their fraction: 60 Hz is 166 666 of a 10 MHz counter's, 16.6666 ms,
+    a thirtieth of a second 2.000008 of them and laid as 3 refreshes - 20 frames a second where 30 were asked."""
+    if numerator and denominator and frequency and ticks <= frequency * denominator / numerator < ticks + 1:
+        return denominator / numerator
+    return ticks / frequency if ticks and frequency else None
+
+
 def _composed():
-    """DWM's refresh period (DwmGetCompositionTimingInfo), s; None where the compositor says none."""
+    """DWM's refresh interval (DwmGetCompositionTimingInfo, `stated`), s; None where the compositor says none."""
     import ctypes
     u32, u64 = ctypes.c_uint32, ctypes.c_uint64
 
@@ -63,7 +73,8 @@ def _composed():
     except OSError:
         return None
     ctypes.windll.kernel32.QueryPerformanceFrequency(ctypes.byref(frequency))
-    return timing.qpcRefreshPeriod / frequency.value if timing.qpcRefreshPeriod and frequency.value else None
+    return stated(timing.rateRefresh.numerator, timing.rateRefresh.denominator, timing.qpcRefreshPeriod,
+                  frequency.value)
 
 
 def _moded():

@@ -8,6 +8,7 @@ from tools.dev.focus import chosen
 from sleepers_kit import BEAT_MS, LATE_MS, Sleeper
 from views_kit import Report
 import views_jitter_beat_kit
+from views_jitter_instant_kit import TESTS as INSTANT
 from views_jitter_writer_kit import TESTS as WRITER
 
 
@@ -389,6 +390,7 @@ ROSTER = (
     test_kept_module_persistence_and_craft_warmth,
     test_beat_emit_no_double_count_hover_handoff_and_body_cache,
     *WRITER,
+    *INSTANT,
 )
 
 

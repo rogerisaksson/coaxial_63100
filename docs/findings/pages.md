@@ -175,3 +175,38 @@ The terminal's pages and what they draw. The host's other findings:
   small second front page; now the front page, the band the page's name alone.
   Folded, BOARD ATTITUDE drew the open column's 106, chat, render a 24 column;
   now `taskbar.room`, 141.
+
+- Every page on a 60 Hz screen drew 20 frames a second where 30 were asked:
+  DWM tells its refresh period in the counter's whole ticks, 166 666 of 10 MHz,
+  a thirtieth of a second 2.000008 of them and laid as 3 refreshes
+  (`refresh.laid`); the suite told the refresh by `COAXIAL_REFRESH_HZ` and
+  never read DWM's own. The rate DWM states where its period is that rate's cut
+  to whole ticks (`refresh.stated`): 33.3 ms. SHAFT ANGLE drew the newest
+  reading of a feed on a clock of its own: frames 50.0 ms apart against rounds
+  51.0, a frame in 25 to 45 showed the reading before on the stand-in, one in
+  10 on native:// with one in 13 taking two; at 33.3 ms one in three (34.4 %).
+  Read as each frame asks (`Feed.kick`) and drawn between the two readings its
+  frame falls between (`show_angle.Shaft`, `playback.Playback` at
+  `beat.drawn_at`), parent and change run by turns: the needle's step over the
+  shaft's rate and the frames' gap, 1 the even, spread 0.079-0.085 where
+  0.18-0.26 on the stand-in (four runs each), 0.14-0.16 where 0.47-0.48 on
+  native:// (two); steps under a half none where 2.3-4.1 %, and 0.9-1.4 % where
+  10.0-10.5; over one and a half none where 0.5-2.3 % and 7.3-7.8.
+  The playback's clock stood `LAG_S` less a frame behind the newest reading,
+  its lag's error taken before a frame's own advance (`Playback.at`): 19-27 ms
+  at 33.3 where 60, ROTOR OBSERVER's 3-9 at 50, on the newest itself in up to
+  6 % of a run's frames (31 % at 50 on native://). Taken after the advance:
+  59-61 ms and none, five runs each by turns.
+  Left: the die and the field read again every 5 s stop the loop a round over
+  100 ms on native://, the needle held two or three frames, no leap after; on
+  native:// the needle's spread stays 0.14-0.19, the lag not its cause. At 33.3
+  ms a frame comes late where the write of the frame before and its own lead
+  pass the period, the loop waiting for that write (`screen._Frames._held`:
+  every late frame of 7 runs begun over 8 ms past its time, the frame before
+  still in the loop): the machine loaded, 65-75 % of 32 threads busy, ROTOR
+  OBSERVER 15-36 % of its frames, QUAD 19-25, SHAFT ANGLE 0.4-15; at 23-40 %
+  0.4, 0-13; at 50 ms 0-0.9 % did. ROTOR OBSERVER's frame asks the window of
+  the console nine times, 2.2-3.3 ms; held for the frame's drawing, three
+  asks, the frame was 14.5-17.1 ms where 14.8-21.9, no more than the runs
+  differ - the asks are where the loop lets the feed's thread in -, and the
+  hold was put back. The emulated board's pages not measured.

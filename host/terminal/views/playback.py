@@ -62,7 +62,10 @@ class Playback:
         self.wall = wall
         if self.follows:
             ratio = min(1.0, max(RATIO_LEAST, float(self.states[-1].get('ratio', 1.0))))
-            want = ratio + self.catch_up * ((newest - self.lag_s) - self.shown)
+            # the lag's error where this frame's own advance leaves the clock: taken where the frame before left it,
+            # the clock stood its lag less a frame behind the newest - 26 ms for LAG_S at 30 frames a second, 10 at
+            # 20 - and short of it wherever a state came late
+            want = ratio + self.catch_up * ((newest - self.lag_s) - (self.shown + ratio * dt))
         else:
             head = min(1.0, float(self.states[-1].get('headroom', 1.0)))
             if head < 1.0:

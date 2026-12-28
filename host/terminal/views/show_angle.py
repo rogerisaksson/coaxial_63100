@@ -10,11 +10,15 @@ the board. The drawing itself is `coaxial.draw.dial`, which is pure and tested.
 
 Nothing here judges an angle. The view shows the counts the part reported
 and the degrees that follow from them - no value is expected of a shaft angle,
-as none is of a voltage.
+as none is of a voltage. The needle stands where the shaft is as its frame is
+seen: read as each frame asks, and drawn between the two readings the frame
+falls between (`Shaft`); the counts are the later of the two's own.
 """
 import argparse
+import math
 import sys
 import time
+from collections import deque
 from contextlib import suppress
 from typing import Any
 
@@ -29,8 +33,9 @@ from terminal.ui import aspect as _aspect, screen as _screen
 from terminal.ui.demo import stop_motor, sweep_motor
 from terminal.ui.screen import (PORT, FEED_HZ, FPS_CAP, Feed, Freshness, closing, mode_of, open_rig, run_view,
                                 say, steady)
-from terminal.ui import bindings, taskbar, window
+from terminal.ui import beat, bindings, taskbar, window
 from terminal.ui.stage import frame_of, hud, stage
+from terminal.views.playback import Playback
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
 
@@ -73,6 +78,44 @@ STAGE_ROWS = 7
 #: SIDE_EVERY - the price of a die temperature and a field that are live
 #: rather than the ones the page opened with. Neither moves fast.
 SIDE_EVERY = 5.0
+#: The readings kept between two frames at the most.
+SAMPLE_CAP = 64
+
+
+def blend_angle(a, b, k):
+    """The shaft `k` of the way from reading `a` to reading `b`, the short way round; `b`'s own where either
+    holds no angle."""
+    was, now = a.get('degrees'), b.get('degrees')
+    if was is None or now is None:
+        return {}
+    return {'degrees': (was + math.remainder(now - was, 360.0) * k) % 360.0}
+
+
+class Shaft:
+
+    """The shaft where a frame is seen: each reading stamped as the feed takes it (`took`, the middle of its
+    read), the one to draw `at` a frame's instant blended between the two it falls between
+    (`playback.Playback`). Drawn as read, the newest on a feed of its own clock, a frame in three drew the
+    reading before at 30 frames a second, and one in 40 where the two clocks ran 50 and 51 ms."""
+
+    def __init__(self):
+        self.samples, self.playback = deque(maxlen=SAMPLE_CAP), Playback(blend=blend_angle)
+
+    def took(self, state, began, ended):
+        """`state` read between `began` and `ended` (time.perf_counter), on the feed's thread; the state
+        stamped."""
+        stamped = dict(state, t=0.5 * (began + ended))
+        self.samples.append(stamped)
+        return stamped
+
+    def at(self, wall, latest):
+        """The reading to draw for the frame seen at `wall`; `latest` before the first is taken."""
+        taken = []
+        while self.samples:
+            taken.append(self.samples.popleft())
+        if taken:
+            self.playback.push(taken)
+        return self.playback.at(wall) or latest
 
 
 def capability(board):
@@ -231,6 +274,7 @@ class _Dial:
     def __init__(self, rig, part, read, args, board_view):
         self.rig, self.part, self.forced, self.board_view = rig, part, args.scales, board_view
         self.tally, self.trail, self.aspect = Freshness(), dial.trail(), _aspect.aspect_of(args.cell_aspect)
+        self.shaft = Shaft()
         (self.field, self.kelvin), self.read_at, self.scales = read, time.time(), True
         self.feed: Any = None
         say('ok', 'cell', '%.2f tall, %s' % self.aspect)
@@ -252,12 +296,20 @@ class _Dial:
             self.read_at = time.time()
         if self.motor is not None:
             self.motor()
-        return steady(self.rig.board.angle.state)
+        return steady(self._read)
+
+    def _read(self):
+        """The loop's record, stamped for the frames it is drawn in."""
+        began = time.perf_counter()
+        return self.shaft.took(self.rig.board.angle.state(), began, time.perf_counter())
 
     def draw(self):
-        """The newest reading on the face the window leaves room for."""
-        state = self.feed.latest
-        self.tally.take(state['updates'] if state is not None else None)
+        """The shaft as this frame is seen, on the face the window leaves room for; the next reading asked for the
+        frame after (`Feed.kick`): one a frame, the needle being the picture."""
+        latest = self.feed.latest
+        self.feed.kick()
+        self.tally.take(latest['updates'] if latest is not None else None)
+        state = self.shaft.at(beat.drawn_at(), latest)
         size = self.board_view.size if self.board_view.is_terminal else None
         self.scales, width, tall = fit(size.width if size else 0, size.height if size else 0, self.forced)
         return compose(self.rig.origin, self.board_view, self.part, state, self.field, self.kelvin, self.tally.rate,
