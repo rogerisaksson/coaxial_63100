@@ -169,37 +169,83 @@ approach changes, each read with one knob:
 The climb's scene and the descent's one standing approach both stand on
 the pull and the drag: each put right alone takes a green down.
 
+## The first step down, measured
+
+The world's own numbers, run-up 1.5 m, asked 0.6 m/s:
+
+- A fall by the clock. A level landing: the sole 0.4 to 0.7 m/s down as it
+  bears, 310 to 590 N, the centre 0.02 to 0.09 m/s down. The first step
+  down: the sole 1.3 m/s down, 1815 N (5.5 of the weight), the centre
+  0.71 m/s down before it. The hips come down as their line asks, 0.4 to
+  0.5 m/s, but through the single stance alone - 0.28 s; level through the
+  0.12 s both soles stand -: 0.10 m of the 0.15. The swing hovers over the
+  top floor till its hip has passed it, then `stride.clears` lays it down
+  over the swing's last 0.45: 0.20 m in 0.16 s, the ask's own rate 2 m/s.
+  The leg is at its length 0.03 to 0.06 m short of the tread: the swinging
+  knee goes 31 to 2 degrees at 14.8 rad/s, the step's rows burst, the
+  standing sole bears 45 N and the body drops the rest.
+- Hung from its hip, the sole lands as a level one. Asked no lower than its
+  leg reaches from its hip with the knee folded some 30 degrees - the ask's
+  rate there the centre's - and its way down begun as it is over its
+  landing: 0.22 m/s down, 246 N, the centre 0.36 m/s down through the
+  landing; with the hips' line begun 0.10 m ahead, three landings in a row
+  at 0.3 to 0.5 m/s and 320 to 360 N. That is the controlled lowering and
+  the foot placement. The sole then bears late, the centre 0.05 to 0.10 m
+  past the edge, and the pendulum gains v^2 = omega^2 d^2 for every d its
+  centre is past the last place the press can stand: the pace grows 0.1 to
+  0.3 m/s a step, 0 of 24.
+- The press is latched at the heel. As the other leg swings out, the
+  floor's press on the standing sole goes from the ball to the heel in
+  60 ms, the law's ZMP 0.07 m ahead of the middle the while: a leg of some
+  7 kg thrown 0.5 m on in 0.2 s turns the body 40 N m, 0.14 m of press on
+  300 N. The soft sole tilts 0.015 rad, `rocker.heels` counts it half on
+  its heel, the law's box is its heel half, and the law itself asks the
+  pace up 0.8 to 2 m/s^2 through the stance. The box kept whole there, the
+  pace comes down a tread at a time - 0.79, 0.80, 0.61, 0.22 m/s - to a
+  stall on the fourth tread; with the hung sole it runs again. 0 of 24
+  either way.
+- A human's cadence alone runs faster. The gym's `stairs_down`, 0.58 s a
+  step, lands gently and goes 0.69 to 1.27 m/s over one step: a longer
+  stance on a press at the heel. The hips' line led 0.15 to 0.25 m is fast
+  at the brink already, 0.8 to 1.0 m/s.
+
 Read and not laid (the lines: `.cache/sole_yaw/`, not in the tree): the
 toes-down pitch, held through the swing or through foot placement only (the
 ankle's 45 degrees of plantarflexion are not enough on a leg reaching
 forward); the ZMP steered to the landing (the step has it at the sole's
-front already); a human's cadence; the hips' window centred, shorter, or a
-step long; the lowering only as the other sole swings down (too abrupt for
-the height's spring), or no less than the other swing's drop by its share
-(all 7 wobbles past the flight's stalls at 0.35 m/s, 1 scene stood); the
-momentum weighed 3 in the step (half the fault aside gone, the pace runs a
-tread sooner); the soles let nearer each other aside (the step's own guard
-holds a swing a clearance aside of the standing sole, `postures.poses`); a
-tread at a time from a stand, `place` said and a point to rest over told
-(stalls or runs, the wide stance no help: 0 of 6); a flight's pace down in
-`way.flight`, a run a step from 2 m before the first drop (written; the
-table's second row is read under it, its first asked 0.6 m/s by hand).
+front already); the hips' window centred, shorter, or a step long; the
+lowering only as the other sole swings down (too abrupt for the height's
+spring), or no less than the other swing's drop by its share (all 7 wobbles
+past the flight's stalls at 0.35 m/s, 1 scene stood); the momentum weighed
+3 in the step (half the fault aside gone, the pace runs a tread sooner);
+the soles let nearer each other aside (the step's own guard holds a swing a
+clearance aside of the standing sole, `postures.poses`); a tread at a time
+from a stand, `place` said and a point to rest over told (stalls or runs,
+the wide stance no help: 0 of 6); the rhythm's rate following the centre's
+speed (a tread a step at any pace, and the pace creeps 0.1 to 0.2 m/s a
+tread); a flight's pace down in `way.flight`, a run a step from 2 m before
+the first drop (written; the table's second row is read under it, its first
+asked 0.6 m/s by hand).
 
 ## Left
 
-No knob's work, and the climb is rebuilt with it:
+No knob's work - eleven were read alone and together, none better than
+another over approaches - and the climb is rebuilt with it:
 
 - The told walk even and its landings met - the pull only to a tread's own
   end, the swing damped to its landing's own speed - with the climb held
   through both and its scene laid for a walk that is then faster.
+- The swing down hung from its hip, as measured, and bearing as the centre
+  comes to the edge: the hips down in time, through the stance both soles
+  stand in too.
+- The press held where the law lays it while a leg swings: that swing's
+  turn taken by the arms and the trunk in the step's rows, or the leg
+  thrown less hard; and the box not latched to a soft sole's tilt.
 - On treads a step's time that follows the body both ways: the rhythm's
-  own, drive and sway together, quickened and slowed by where the capture
-  point stands to the next tread. A stride turned to a landing alone left
-  its sway (`stride.split`).
+  own, drive and sway together. A stride turned to a landing alone left its
+  sway (`stride.split`).
 - The last steps before a brink laid to it over two or three, as a human's
   are, where the last alone is cut 0.10 m today.
-- The swinging leg's moment taken by the arms and the trunk, in the step's
-  rows and the law's turns together.
 - The step down from rest: the centre over the standing sole's toes, the
   body lowered, the sole set down, the weight shifted, the other closed. A
   stand on a flight and a start from it wait on the same step (stairs.md).
