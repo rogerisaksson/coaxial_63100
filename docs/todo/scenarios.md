@@ -38,11 +38,15 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    flight the leg that stands above lowers the body as a human's does, the
    soles land heel-clear and toes over, a swing down is placed in a human's
    phases and goes on at once: told the flight and asked 0.35 m/s on a
-   run-up the robot goes down it whole in 2 of 3 and stands the scene in 1
-   ([the flight down](../findings/stairs_down.md)). Left: the climb by sight 3 in 4, a
-   closing step for a stand on a flight, a climb asked under 0.55 m/s, the
-   flight down's moment at the edge step, its pace and its start at the brink, the lodge's stair down, the slope
-   across. DOD:
+   run-up the robot goes down it whole in 2 of 3 and stands the scene in 1;
+   at 0.6 m/s over eight run-ups it stands 1 scene of 24 - the told walk
+   limps, a landing pinned to a tread is overshot, a step's time is the
+   clock's ([the flight down](../findings/stairs_down.md)). Left: the climb
+   by sight 3 in 4, a closing step for a stand on a flight, a climb asked
+   under 0.55 m/s; down a flight the told walk even and its landings met
+   with the climb held through both, a step's time that follows the body on
+   treads, the last steps laid to a brink, the swing's moment, the start at
+   the brink; the lodge's stair down, the slope across. DOD:
    stairs of 0.15 x 0.30 m up and down, a slope of 10 deg up, down and
    across; 3 times in 4 each.
 3. **The robot's floor identified, a text over the general law**: what the

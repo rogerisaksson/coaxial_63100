@@ -89,89 +89,123 @@ the edge rest flat on the first, second and third tread, the centre 0.09 to
 
 ## How far it stands
 
-Told the flight, on a run-up of 1.5 m:
+Told the flight and asked 0.6 m/s, a run a step. The scenes stood whole -
+stopped, standing, 0.75 m down - of three wobbles, by how far before the
+first drop the walk begins:
 
-- Asked 0.35 m/s the robot goes down the whole flight in two of three
-  wobbles - a tread a step, both soles closing on the second tread, 0.41 to
-  0.63 m/s - and walks 1.2 m on over the floor below. One of the three stands
-  the scene whole (stopped, standing, 0.75 m down). One falls after its stop,
-  backing 0.7 m into the last riser; one closes on the second tread at
-  0.19 m/s, creeps, and runs from it two treads at once.
-- The pace is narrow: 0.33 leaves the first sole short of its band, 0.37
-  has the body over its first sole at 0.79 m/s. Asked 0.6 it goes four
-  treads and falls on the fifth step.
-- From rest 0.3 m before the first drop, the scene's own lay, it falls at
-  3.5 to 3.7 s: the lowering begins with the walk's first steps.
+| run-up, m | 0.3 | 1.0 | 1.25 | 1.5 | 1.75 | 2.0 | 2.5 | 3.0 | of 24 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| as built | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| wide and held (below) | 0 | 0 | 0 | 3 | 0 | 1 | 0 | 0 | 4 |
 
-## What the descent waits on
+From 0.3 m, the scene's own lay, the robot falls at 3.3 to 3.7 s: the
+lowering begins with the walk's first steps. Asked 0.35 m/s on the 1.5 m
+run-up it goes down the whole flight in two of three wobbles and stands the
+scene in one; 0.33 leaves the first sole short of its band, 0.37 has the
+body over it at 0.79 m/s. By sight, nothing told, 0 of 3 on the 1.5 m
+run-up: the sole after the brink's comes down on the third tread at 1.6 to
+2.1 m/s; what the eyes lay of the treads below is not yet read.
 
-The whole-body step, not the pendulum. Through the stance that lowers the
-body the step plans its press at the sole's inner heel corner (0.042 m
-inside, 0.083 behind) while the law's ZMP lies at the toes and the outer
-edge. The step's residuals there: the centre's acceleration none - met, as on the
-level -, the height's 343 to 462 (1 to 15 on the level), the angular
-momentum's 950 to 5420 (80 to 340). A swing 0.5 to 0.6 m on and 0.15 to 0.30
-down in 0.3 s, and the fold, ask more moment than a sole's corners give; the
-body turns for the rest.
+## What fells it
 
-- Aside: on the level the floor pushes the standing foot 10 to 21 N inward
-  at the sole's outer part and the centre's sway turns in mid-stance. In the
-  lowering stance the push is 0 to 14 N the wrong way, the foot rolls 1.5
-  degrees onto its inner edge, and the centre goes on aside at 0.07 to
-  0.11 m/s; the first sole down stands 0.09 m from it, and by the fifth step
-  the body goes 0.9 m/s aside. Every fall on the flight at 0.6 m/s is this.
-  The push comes back as the lowering comes later (the window centred:
-  12 to 25 N), and with it the sole comes down short: reach against sway.
-- Along: the body gains 0.2 m/s through each edge step whatever is asked;
-  the capture point grows six times in a step where a level pendulum's
-  grows 4.5.
-- The landing aside does not make up for it. Let 0.03 m near the other
-  sole (0.10 as built) the law lays the first sole down under the capture
-  point, 7 cm in from where it stood, and asks it there at 12 to 28 m/s^2
-  across; the sole lands 1.4 cm in. The step's own guard holds it: a
-  swing's place is sprung a clearance aside of the standing sole
-  (`postures.poses`, the calf's width). Built so, no fault.
-- The moment is the swinging leg's own. A swing down falls 0.15 to 0.30 m
-  in some 0.16 s: 23 m/s^2 on a lower leg of some 4 kg, 0.1 m aside of the
-  centre and 0.3 m ahead of it - 9 N m of roll, 28 of pitch, 4 and 11 cm of
-  press on 250 N. The step's rows weigh the centre 1000, the turns and a
-  swing 30, the momentum 0.3: the trunk is held and the sole's press takes
-  the turning. The momentum weighed 3: the press comes back to the sole's
-  middle aside and the floor pushes 8 to 20 N inward, half the fault gone,
-  and the swing's and the knees' rows fall a hundredfold short; the pace
-  runs away a tread sooner.
-- At 0.35 m/s the pace dies instead: every landing a tread on brakes more
-  than a walk whose cruise is 0.33 m/s has - 0.62, 0.44, 0.47, 0.45, 0.35 -
-  and on the fourth tread the body rests 0.10 m behind its standing sole and
-  falls back. The lowering made no less than the other swing's drop by its
-  share brings all 7 wobbles past the flight's stalls (5 before) and stands
-  1 scene (2 before): kept as a patch, not laid.
+Aside first. Through the stance that lowers the body the whole-body step
+plans its press at the standing sole's inner heel corner (0.042 m inside,
+0.083 behind) while the law's ZMP lies at the toes and the outer edge: a
+swing 0.5 m on and 0.15 to 0.30 m down in 0.3 s asks more moment than a
+sole's corners give (the lower leg's fall alone, 23 m/s^2 on 4 kg, is 9 N m
+of roll and 28 of pitch), and the step's rows weigh the centre 1000, a
+swing 30, the momentum 0.3. On the level the floor pushes the standing foot
+10 to 21 N inward and the sway turns in mid-stance; here 0 N, the centre
+goes on aside at 0.07 to 0.11 m/s and the first sole down stands 0.09 m
+from it. Every fall at 0.6 m/s on the 1.5 m run-up was this.
+
+- Laid wider where the floor falls ahead - the soles' width times one and
+  the floor's fall over the stride ahead, whole from half a riser - the
+  sole's inner edge lies where the level walk's press lay: every wobble
+  takes the first three treads alike and 3 of 7 stand. Wider by 0.3, 0.6,
+  0.8 and 1.2: fell.
+- Then the pace creeps, 0.66 to 1.2 m/s over four treads. The hips' line
+  down begun ahead of the centre by what the robot goes faster than a tread
+  a step, over a step's time (0.35 of a stride at most): 0.66, 0.77, 0.67,
+  0.62, and 5 of 7 stand. A gain of 0.7 stands 3 of 4, 1.4 and 2 stand 1.
+
+Over approaches those 5 of 7 are 4 of 24 against 1 as built: 1.4 sigma,
+none. The two lines are a tuning to one approach and are not laid. What the
+approach changes, each read with one knob:
+
+- A told level floor makes the walk limp. `treads.footholds` draws a
+  landing toward its band's end within a step of it; on a long tread that
+  end is the reach's, 0.35 m ahead of the centre, within a step of every
+  landing over 0.10 m ahead. The long step is drawn 3 to 5 cm on, the short
+  one not: from the fourth step one sole lands 0.32 to 0.39 m ahead of the
+  other and that one 0.14 to 0.25 ahead in turn, and the walk is braked -
+  0.83 m/s at 1.17 asked where the untold walk goes 1.2. The brink is met
+  in whatever phase the run-up gives: the last sole 0.04 to 0.19 m before
+  the edge, the centre at 0.53 to 0.81 m/s. Drawn only toward a tread's own
+  end the told walk is the untold one, 0.30 to 0.34 m a step; the climb
+  then takes its flight and walks off the end of its 6 m landing, and the
+  descent stands 0 of 24, its centre at the brink at 0.70 to 0.75 m/s.
+- A swinging sole is dragged past a landing pinned to a tread's end.
+  `stride.goes` damps the sole to the body's speed: right for a landing
+  that goes with the capture point, and at one that stands still the spring
+  rests kd v / kp past it, 0.065 m at 0.65 m/s. The brink's sole lands
+  0.04 m past its band, and the estimate lies 0.01 to 0.03 m behind the
+  world by the way walked: the ball 0.056 m over the edge. Damped to the
+  floor's speed where a tread's own end holds the landing, the soles land
+  within 0.014 m of where they are laid; the climb falls at 3.9 s and the
+  descent stands 0 of 24, the centre overtaking soles that land no further
+  on than their bands.
+- On treads a step's place is the tread's and its time the clock's. The
+  linear pendulum with both fixed grows a fault e^(omega T) = 4.4 times a
+  step; on the level the landing follows the capture point, on a tread the
+  band is 0.09 m long. A swing onto a held landing hurried to land as the
+  capture point comes to the step's own offset past it: the first step down
+  lands at 0.73 m/s where 1.07, no run, and the robot then stalls on a
+  tread and falls back (1 of 24). Slow, the clock still lays the sole 0.22
+  to 0.25 m ahead of a centre that needs omega times that, 0.78 m/s, to
+  come over it. A step's time has the say over the pace on treads; hurried
+  alone it trades the run for the stall.
+
+The climb's scene and the descent's one standing approach both stand on
+the pull and the drag: each put right alone takes a green down.
 
 Read and not laid (the lines: `.cache/sole_yaw/`, not in the tree): the
 toes-down pitch, held through the swing or through foot placement only (the
 ankle's 45 degrees of plantarflexion are not enough on a leg reaching
-forward); a landing damped still on its tread (it lands 4 to 8 cm short);
-the swing's clock hurried; the ZMP steered to the landing (the step has it
-at the sole's front already); a human's cadence; the hips' window centred,
-shorter, or steered by the pace; the lowering only as the other sole swings
-down (too abrupt for the height's spring); the soles let nearer each other
-aside (the swing does not get there).
+forward); the ZMP steered to the landing (the step has it at the sole's
+front already); a human's cadence; the hips' window centred, shorter, or a
+step long; the lowering only as the other sole swings down (too abrupt for
+the height's spring), or no less than the other swing's drop by its share
+(all 7 wobbles past the flight's stalls at 0.35 m/s, 1 scene stood); the
+momentum weighed 3 in the step (half the fault aside gone, the pace runs a
+tread sooner); the soles let nearer each other aside (the step's own guard
+holds a swing a clearance aside of the standing sole, `postures.poses`); a
+tread at a time from a stand, `place` said and a point to rest over told
+(stalls or runs, the wide stance no help: 0 of 6); a flight's pace down in
+`way.flight`, a run a step from 2 m before the first drop (written; the
+table's second row is read under it, its first asked 0.6 m/s by hand).
 
-Left. Two gaits could carry the flight, and neither is a knob's work:
+## Left
 
-- The robot's own rhythm's, a tread a step at 0.6 to 0.7 m/s, whose pace
-  along holds four treads: the swinging leg's moment taken by the arms and
-  the trunk, as a human's, in the step's rows and the law's turns together.
-- A tread at a time from a stand - the step down from rest: the centre
-  brought over the standing sole's toes, the body lowered, the sole set
-  down, the weight shifted, the other sole closed. From rest 0.3 m before
-  the edge, the scene's own lay, the walk's second step is drawn 0.20 m to
-  the brink into a lowering stance and the body tips through it, 0.14 to
-  0.63 m/s; the same step is what a stand on a flight and a start from it
-  wait on (stairs.md).
+No knob's work, and the climb is rebuilt with it:
 
-Then a flight's pace down in `way.flight`, the scene told its flight and
-held.
+- The told walk even and its landings met - the pull only to a tread's own
+  end, the swing damped to its landing's own speed - with the climb held
+  through both and its scene laid for a walk that is then faster.
+- On treads a step's time that follows the body both ways: the rhythm's
+  own, drive and sway together, quickened and slowed by where the capture
+  point stands to the next tread. A stride turned to a landing alone left
+  its sway (`stride.split`).
+- The last steps before a brink laid to it over two or three, as a human's
+  are, where the last alone is cut 0.10 m today.
+- The swinging leg's moment taken by the arms and the trunk, in the step's
+  rows and the law's turns together.
+- The step down from rest: the centre over the standing sole's toes, the
+  body lowered, the sole set down, the weight shifted, the other closed. A
+  stand on a flight and a start from it wait on the same step (stairs.md).
+- By sight: what the eyes lay of the treads below a brink, read first.
+
+Then the flight's pace down, the scene told its flight and held.
 
 Sources: Journal of Biomechanics 21 (9), 733-744 (the phases, the joints'
 moments and powers); Gait & Posture 15 (1), 32-44, doi
