@@ -5,7 +5,13 @@ parameters from one place (`machine.body.gait`) instead of repeating inline cons
 preserves exact stock values at `figure.SCALE == 1.0` and scales with leg length `s_l`, Froude time
 `s_t = sqrt(s_l)`, and mass `s_m = s_l^3` under Alexander & Jayes geometric similarity.
 """
-from math import radians
+from math import radians, sqrt
+import os
+
+from machine.body import figure, mechatronics
+
+#: The takes the robot's moves are laid from, a standing jump's among them (`standing_jump`).
+TAKES_NPZ = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'texts', 'takes.npz')
 
 
 def wrench_loop(st, s_l):
@@ -254,6 +260,24 @@ def impedance_extra():
         'hspin_reg': 0.04,
         'trunk_turn_gain': 1.10,
         'upright_gain_max': 0.05,
+    }
+
+
+def standing_jump():
+    """A standing jump as its take has it (TAKES_NPZ): when it is deepest and when it leaves, s, how deep and how leant it
+    crouches, how straight it leaves and how fast, 1/s - its times at the robot's own scale."""
+    import numpy as np
+    ax_m, pt_m = mechatronics.MODES.index('axial_compression'), mechatronics.MODES.index('pitch_attitude')
+    s_take = sqrt(figure.SCALE)
+    with np.load(TAKES_NPZ) as kept:
+        t, z = kept['standing_jump_t'], kept['standing_jump_z'].astype(float)
+    crouch = int(np.argmax(z[:, ax_m]))
+    off = crouch + int(np.argmax(np.diff(z[crouch:, ax_m]) > 0.0))
+    leaves = float((z[off - 1, ax_m] - z[off, ax_m]) / (t[off] - t[off - 1]))
+    return {
+        'crouch_s': round(float(t[crouch]), 3) * s_take, 'takeoff_s': round(float(t[off]), 3) * s_take,
+        'crouch': round(float(z[crouch, ax_m]), 2), 'lean': round(float(z[crouch, pt_m]), 2),
+        'straight': round(float(z[off, ax_m]), 2), 'leaves_1_s': round(leaves, 1) / s_take,
     }
 
 

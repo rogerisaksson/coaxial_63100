@@ -5,7 +5,6 @@
     gt = compile.gait(overrides)     # {leg_m, mass_kg, modes, rhythm, steer, poise, ...}
 """
 from math import acos, asin, atan2, cos, degrees, dist, hypot, isnan, pi, radians, sqrt, tau
-import os
 from typing import Any
 
 from machine.body import build, carried, compile_laws, compile_ratios as _r, drives, figure, looped, mechatronics
@@ -20,7 +19,6 @@ _ESO_WO = loops.observer(BUS_HZ / (_OBS_FACTOR * _OBS_FACTOR), _OBS_FACTOR, BUS_
 ENC_RAD = max(tau / float(_LIB['inverters'][s[2]]['encoder_counts']) for s in _BUILD['stacks'].values())
 _MU_DRY, _KIN_SHARE = float(_ENV['mu_dry']), float(_ENV['kinetic_share'])
 _STRIBECK = float(_ENV['stribeck_m_s'])
-_TAKES_NPZ = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'texts', 'takes.npz')
 _AX, _AY, _AZ = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
 
 
@@ -150,22 +148,6 @@ def solve_servos(st):
                          gains['ankle_roll']),
         'foot': sv('foot', drives.TOE_K * atan2(figure.BALL, figure.ANKLE_H),
                    (_r.TOE_KP_X * drives.TOE_K, _r.TOE_KD_X * drives.TOE_K)),
-    }
-
-
-def _standing_jump():
-    import numpy as np
-    ax_m, pt_m = mechatronics.MODES.index('axial_compression'), mechatronics.MODES.index('pitch_attitude')
-    s_take = sqrt(figure.SCALE)
-    with np.load(_TAKES_NPZ) as kept:
-        t, z = kept['standing_jump_t'], kept['standing_jump_z'].astype(float)
-    crouch = int(np.argmax(z[:, ax_m]))
-    off = crouch + int(np.argmax(np.diff(z[crouch:, ax_m]) > 0.0))
-    leaves = float((z[off - 1, ax_m] - z[off, ax_m]) / (t[off] - t[off - 1]))
-    return {
-        'crouch_s': round(float(t[crouch]), 3) * s_take, 'takeoff_s': round(float(t[off]), 3) * s_take,
-        'crouch': round(float(z[crouch, ax_m]), 2), 'lean': round(float(z[crouch, pt_m]), 2),
-        'straight': round(float(z[off, ax_m]), 2), 'leaves_1_s': round(leaves, 1) / s_take,
     }
 
 
@@ -320,7 +302,7 @@ def _leap_gait(st, fold_rad):
         'rest_m_s': round(sqrt(_r.REST_DROP_PAD_SHARE * G_M_S2 * figure.PAD_M), 2),
         'land_drop_m': round(leg_m - _knee_chord(degrees(fold_rad)), 3),
         'land_short_m': round(leg_m - _knee_chord(2.0 * figure.STAND_KNEE), 3),
-        **_standing_jump(), **compile_laws.leap_extra(),
+        **compile_laws.standing_jump(), **compile_laws.leap_extra(),
     }
 
 
@@ -379,7 +361,7 @@ def solve_gait(st):
 
 
 def _core() -> dict[str, Any]:
-    srcs = mechatronics.body_sources() + (__file__, compile_laws.__file__, _r.__file__, _TAKES_NPZ)
+    srcs = mechatronics.body_sources() + (__file__, compile_laws.__file__, _r.__file__, compile_laws.TAKES_NPZ)
 
     def build_core():
         st = solve_subtrees()
