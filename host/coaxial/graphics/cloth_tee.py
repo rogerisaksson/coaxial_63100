@@ -19,7 +19,7 @@ from coaxial.graphics.cloth_shells import worn_over
 #: pelvis's middle else the robot is taped, and the tee's ease there: its hips, down from which the tee hangs straight, its belt - it
 #: lies over the jeans at both - and its waist. An arm raised draws the armpit up over the shoulders' drives and the waist up to the
 #: ribs: 90 mm narrower at the one and 30 at the other, a sleeve's end stood twice as long as it was cut.
-TEE_HEM_M, PIT_M, PIT_EASE_M, TAPED = -0.040, 0.110, 0.170, ((0.030, 0.090), (0.105, 0.125), (0.190, 0.155))
+TEE_HEM_M, PIT_M, PIT_EASE_M, TAPED = -0.040, 0.110, 0.200, ((0.030, 0.090), (0.105, 0.125), (0.190, 0.140))
 #: Half the tee's neck's width, m, and how much lower than the shoulders' seam the neck is cut ahead and behind; that seam's fall from
 #: the neck to its end.
 NECK_M, DROP_M, FALL_M = 0.078, (0.100, 0.040), 0.055
@@ -30,8 +30,9 @@ TIP_M, HOLLOWED, ARM_M, ACROSS_EASE_M = 0.215, 0.45, 0.050, 0.015
 TAPED_M = 0.110
 #: A sleeve, m: its cap's height, how far it is from the shoulder to its end, how wide it is there; how far out from its hang the
 #: arm was as it was sewn in, deg. The lower the cap the further an arm is raised in it, and the further out it stands from one that
-#: hangs.
-CAP_M, SLEEVE_M, CUFF_M, SLEEVE_DEG = 0.105, 0.205, 0.335, 60.0
+#: hangs. A sleeve's end lies over the upper arm's guard and short of the elbow's: 335 mm round and 205 long it lay on the elbow's guard,
+#: and an arm raised drew the shoulder's cap through it - the tee 17.6 % stretched in the moves for 5.9.
+CAP_M, SLEEVE_M, CUFF_M, SLEEVE_DEG = 0.105, 0.190, 0.400, 60.0
 #: A cap's curve is so much longer than the straight way from its top to its end.
 CAP_CURVED = 1.05
 #: How a tee is laid as its sleeves are sewn in, m: how far an armhole's edges stand ahead of the arm and behind it, and how far out a
