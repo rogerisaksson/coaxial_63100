@@ -116,7 +116,7 @@ Those that waited, taken one at a time:
 
 The tuner, the mouse, the drawing ahead, a tube's frames and the net's client are walked; the reassembler, the gate and the job stand in one value each, as do a session's link, a boot's capsule - walked too - and a reservation's notice.
 
-Walked and found sound: a tube's cell planes (`tty_plane.Plane`) against a terminal of the kit's own - frames plain and changed, a wide character's row and a link's, new styles till they are let go, a curtain, a resize, another profile -, 490 states; the robot's wear in its loop's own process (`worn.Here`); its garments as worn (`cloth_worn.Worn`) on a garment of the kit's own - hung anew after a still, a gap, time gone back or a tear, stepped on else; the FuSta server's disarm latch (`FuStaServer`) on a FuSa bridge told its seconds, 52 states - a pass that tells STO leaves the body attached told to disarm, once.
+Walked and found sound: a tube's cell planes (`tty_plane.Plane`) against a terminal of the kit's own - frames plain and changed, a wide character's row and a link's, new styles till they are let go, a curtain, a resize, another profile -, 490 states; the robot's wear in its loop's own process (`worn.Here`); its garments as worn (`cloth_worn.Worn`) on a garment of the kit's own - hung anew after a still, a gap, time gone back or a tear, stepped on else; the FuSta server's disarm latch (`FuStaServer`) on a FuSa bridge told its seconds, 52 states - a pass that tells STO leaves the body attached told to disarm, once; a client of the robot's telemetry (`introspect`'s `c`) on a scope and a socket of the kit's own, 27 states - a gate armed only for a client keyed and not ended, no snapshot laid while it takes none of its frames.
 
 ## What they have in common
 
@@ -159,7 +159,7 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- 9 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
+- 8 objects of the host's wait to be walked (`tools/dev/machines_rows.py`).
   Each was read once; the ones found wrong are in the tables above.
 - Flags one object sets on another, a module's globals and the C outside
   `board/`, `drive/`, `ctrl/` and `boot/` are not counted.
