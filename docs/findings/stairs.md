@@ -338,6 +338,20 @@ a single step up a riser from rest.
   5. Each trades the told flight for the stops and the sight, or breaks the
   climb: it is held by how its faults fit each other.
 
+- What the riser's push does, read with and without it. The lift is its ask's
+  either way: a swing from two soles on one tread rises 0.143 m in 0.24 s,
+  heel-up 33 to 35 deg, the two within 5 mm. The way on over a nosing begins
+  with no clearance, and a toe that bears on the nosing's edge is taken for a
+  landing. The push is the climb's brake as well as its guide: without it
+  the pelvis goes 0.22 -> 0.77 m/s while a swing waits 1 to 7 cm up, where
+  main marks a step in place at 0.08 to 0.23 m/s.
+- A swing let on a riser at a time, a held sole damped against the floor, and
+  no landing by a touch while a held sole is over its own tread: 13 told, 8
+  stops, 3 by sight - the told flight whole, the sum main's. A brake of the
+  cruise while a swing waits, none or what the standing sole holds: 13 told,
+  0 to 7 stops, 1 by sight. What is left is the pace of a step up from two
+  soles on one tread.
+
 ## The flight down
 
 How a human goes down, what felled the robot's descent, the three lines built
