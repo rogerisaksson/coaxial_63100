@@ -260,7 +260,17 @@ class Apart(Here):
             self._ask(('rehearse', self.ring.start, self.ring.n))
         return whole
 
+    def emptied(self):
+        """The window begun anew past the rows of the one in flight: none of them is written while it flies, read
+        there late or here at its process's end."""
+        if self.flight is not None:
+            self.ring.start = sum(self.flight) % self.ring.cap
+        super().emptied()
+
     def shut(self, at):
+        if self.flight is not None:
+            # paced, its process a window behind: the one in flight lands as it comes, this one goes unread
+            return self.emptied()
         self._heard(block=False)
         if self.aside is None:
             return super().shut(at)

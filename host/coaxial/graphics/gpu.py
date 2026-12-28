@@ -293,8 +293,9 @@ class GpuCrew:
         return self.rasters is not None
 
     def close(self):
+        """The crew's rasters let go, and the frame drawn and not collected with them: closed, nothing is in flight."""
         with self._lock:
-            self.rasters = None
+            self.rasters, self.pending, self._frame = None, 0, None
             self._finalizer()
 
     def __enter__(self):

@@ -156,6 +156,7 @@ class Camera:
         if self.sent:
             self.ready()
             self.things, self.seen, self.looks, self.fix, self.floor = self._told()
+            self.sent = False               # its answer taken: a send cut after it leaves no look in flight to wait on
         self._said((None, {k: getattr(world.data, k) for k in POSES}, {k: getattr(world.model, k) for k in PLACED},
                     head, tuple(map(float, gz)), None if held is None else {s: tuple(map(float, a)) for s, a in held.items()},
                     bool(unfloor), self.lane))

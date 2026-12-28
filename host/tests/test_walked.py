@@ -15,6 +15,7 @@ from tools.dev.machines_rows import WAITING, WALKED
 from walked_ahead_kit import TESTS as AHEAD
 from walked_aside_kit import TESTS as ASIDE
 from walked_board_kit import TESTS as BOARD
+from walked_camera_kit import TESTS as CAMERA
 from walked_capsule_kit import TESTS as CAPSULE
 from walked_client_kit import TESTS as CLIENT
 from walked_clients_kit import TESTS as CLIENTS
@@ -38,6 +39,7 @@ from walked_thermal_kit import TESTS as THERMAL
 from walked_twins_kit import TESTS as TWINS
 from walked_vision_kit import TESTS as VISION
 from walked_wire_kit import TESTS as WIRE
+from walked_worn_kit import TESTS as WORN
 from walked_writer_kit import TESTS as WRITER
 
 #: The levels of a lamp: bright as it is lit, dimmed once.
@@ -163,7 +165,7 @@ def test_a_librarys_writable_memory_is_read_off_its_header(report):
 
 
 ROSTER = (test_each_law_bites, test_a_librarys_writable_memory_is_read_off_its_header, test_no_machine_goes_unwalked, *BOARD, *WIRE, *TWINS, *LIVE, *RIG, *READER, *WRITER, *STREAM, *ASIDE, *CLIENTS,
-          *RATE, *MOUSE, *CAPSULE, *AHEAD, *FRAMES, *CLIENT, *PROMPT, *SCREEN, *SPARE, *LIMB, *CREW, *VISION, *THERMAL, *RING, *JUDGE, *PHOSPHOR)
+          *RATE, *MOUSE, *CAPSULE, *AHEAD, *FRAMES, *CLIENT, *PROMPT, *SCREEN, *SPARE, *LIMB, *CREW, *VISION, *THERMAL, *RING, *JUDGE, *PHOSPHOR, *WORN, *CAMERA)
 
 
 def main(argv=None):
