@@ -44,18 +44,41 @@ def _shoes(ink):
     return out
 
 
-def guards_and_seats(out, liked):
-    """Return buttock honeycomb seat nets and coaxial-cleared honeycomb limb and torso guards: laid on the body beside the
-    figure `liked`, or with none on the figure's own shell (`plated.own`) - a bench with no likeness drew a robot bare
-    of every guard -, and on its bust's and its hips' rise over that (`formed.under`)."""
-    placed, frames = clothed.at_rest(out, pose_fn=mecha_links.posed)
-    rested = plated.standing(out, frames)
+#: The mechanism's parts a guard clears and its struts stand on, by their names' starts: the drives, the links, the rods,
+#: the shoulders' stages and the neck's.
+_HARD = ('drive_', 'coax_', 'coaxrod_', 'stage_', 'mecha_neck')
+
+
+def _surfaced(liked):
+    """{segment: the corners of the surface its guards are laid on}: the body's beside the figure `liked`, or with none
+    the figure's own shell (`plated.own`) - a bench with no likeness drew a robot bare of every guard -, and its bust's
+    and its hips' rise over that (`formed.under`)."""
+    from coaxial.model.blocks import numpy as np
     body = {p[1]: p[-1][0] for p in (liked or ()) if p[0].startswith('form_')
             and (p[1] == 'torso' or p[1].partition('_')[2] in guards.LIMB)} or plated.own(*figure_meshes())
-    from coaxial.model.blocks import numpy as np
     rise: dict[str, Any] = formed.under()
-    body = {seg: np.vstack([corners, rise[seg]]) if seg in rise else corners for seg, corners in body.items()}
-    hard = [c for n, _par, c, _t in rested if n.startswith(('drive_', 'coax_', 'coaxrod_', 'stage_'))]
-    surfaces = {seg: plated.beside(corners, placed[seg], hard) for seg, corners in body.items()}
-    return plated.seats(placed, rested) + [(name, parent, (), offset, 0.0, mesh)
-                                           for name, parent, offset, mesh in guards.laid(surfaces)]
+    return {seg: np.vstack([corners, rise[seg]]) if seg in rise else corners for seg, corners in body.items()}
+
+
+def _beside(body, placed, rested):
+    """({segment: (its surface's corners, the mechanism's points by it)}, {segment: its guards' struts' stand}): the
+    mechanism of `rested` told by points on its faces (`tools.render.stood.faced`) - by its corners alone a guard cleared
+    a part only where a corner of it stood, however the weld had laid them -, and each strut ended on the first of them
+    it meets on its way to its tube (`stood.stand`). The trunk's as far out as its chest's drives stand and no further
+    aside than its own width, as its sketch counts them (`leg_worn.CHEST_R`): within a limb's reach of its axis the bust's
+    cups never saw the drives they lie over, and cut their fronts."""
+    from tools.render import leg_worn, stood
+    faces = [stood.faced(c, t) for n, _par, c, t in rested if n.startswith(_HARD)]
+    wide = {'torso': (leg_worn.CHEST_R, leg_worn.CHEST_X)}
+    by = {seg: plated.beside(corners, placed[seg], faces, *wide.get(seg, ())) for seg, corners in body.items()}
+    return by, {seg: stood.stand(points) for seg, (_corners, points) in by.items() if len(points)}
+
+
+def guards_and_seats(out, liked):
+    """Return buttock honeycomb seat nets and coaxial-cleared honeycomb limb and torso guards: laid on the surface under
+    them (`_surfaced`), each clear of the mechanism by it and each strut stood on the first part it meets (`_beside`)."""
+    placed, frames = clothed.at_rest(out, pose_fn=mecha_links.posed)
+    rested = plated.standing(out, frames)
+    surfaces, stands = _beside(_surfaced(liked), placed, rested)
+    laid = guards.laid(surfaces, stands=stands)
+    return plated.seats(placed, rested) + [(name, parent, (), offset, 0.0, mesh) for name, parent, offset, mesh in laid]

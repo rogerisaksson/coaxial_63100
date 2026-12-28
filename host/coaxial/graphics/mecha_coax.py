@@ -10,16 +10,19 @@ from coaxial.graphics.shapes import turn_about
 from machine.body import figure
 from machine.body.figure import CARRY_DEG, FOREARM, HIP_DROP, HIP_HALF, SHANK, THIGH, UPPER_ARM
 
-#: The cell a mechanism's corners are joined in, m.
-_GRID_M = 0.0068
+#: The cell a mechanism's corners are joined in, m: a millimetre. Joined in cells of 6.8 the weld tore what the sketches
+#: draw - a honeycomb's struts to shards, a hose's rings ragged, a tube's round and a housing's to patches with the drive's
+#: ink through them -, and in 3 still; in 2 a seam showed here and there. The robot is 860 000 triangles so, for 204 000.
+_GRID_M = 0.001
 _NECK_DROP = frozenset(('neck drive', 'neck ring', 'neck plate', 'cheek', 'shoe', 'neck hose',
                         'floor pipe', 'neck leads', 'crown', 'head drive', 'head ring', 'carrier'))
 _NECK_LIM = frozenset(('block', 'pipes', 'head hose'))
 
 #: A normal's components times this, rounded: one crease's two sides told apart.
 _CREASE = 1.1
-#: ... the cells the small moving links' and the foot's corners are joined in, m; how near the middle the clevis is kept, m.
-_FINE_M, _FOOT_M, _CLEVIS_M = 0.0040, 0.0045, 0.0415
+#: ... the cells the small moving links' and the foot's corners are joined in, m, the mechanism's own; how near the middle
+#: the clevis is kept, m.
+_FINE_M, _FOOT_M, _CLEVIS_M = _GRID_M, _GRID_M, 0.0415
 
 
 def _cluster(tris, grid_m=_GRID_M, force_ink=None):

@@ -259,12 +259,13 @@ def parts(meshes, extra, liked: Any = None, own_head=False):
     return out + [(name, parent, (), offset, 0.0, mesh) for name, parent, offset, mesh in guards.laid(cleared(out, body, meshes, extra))]
 
 
-def beside(corners, frame, hard):
-    """(`corners`, what of `hard` [corners in the world] stands by them): both in the segment's `frame` (turn, spot)."""
+def beside(corners, frame, hard, reach=NEAR_M, aside=math.inf):
+    """(`corners`, what of `hard` [corners in the world] stands by them): both in the segment's `frame` (turn, spot) -
+    within `reach` of its axis and `aside` of its middle, a limb's NEAR_M round."""
     from coaxial.model.blocks import numpy as np
     turn, spot = frame
     low, high = float(corners[:, 1].min()) - DRUM_M, float(corners[:, 1].max()) + DRUM_M
-    by = [at[(at[:, 1] > low) & (at[:, 1] < high) & (np.hypot(at[:, 0], at[:, 2]) < NEAR_M)]
+    by = [at[(at[:, 1] > low) & (at[:, 1] < high) & (np.hypot(at[:, 0], at[:, 2]) < reach) & (np.abs(at[:, 0]) <= aside)]
           for at in ((world - spot) @ turn for world in hard)]
     return corners, np.vstack([np.zeros((0, 3)), *by])
 
