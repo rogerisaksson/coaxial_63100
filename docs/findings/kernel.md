@@ -317,20 +317,19 @@ the torque 3 ms late) read within 0.11 dB and 1.7 deg.
   keeps 38 deg at both walking is 46 Hz; standing with the gearboxes in no
   cutoff does.
 - On the loop (`margin.monitor`, laid by `sprung.laid` with the gearboxes
-  in): the probe rides the robot's 1 kHz pass in C (`wbc_beat_drive`,
-  `probe_at`), one board's feed and no frame more; the edge's patch the tool
-  used fed nothing (-6000 dB). Rigid, laid by default, the probe moved the
-  low chair's errand off its course (test_errands) and no loop needs it.
-  Gearboxes in, the probe at 1.5 of the mesh's friction (3.24 N m hip, knee,
-  spine; 4.62 ankle; 1.54 shoulder) clears the play: at 0.5 N m the hip read
-  -8.9 dB on one flank. The law's command and, walking, the stride before's
-  inner torque at the same phase (128 bins) taken out, each tone read over a
-  1 s Hann window of whole cycles: standing, gearboxes in, the hip +5.1 dB
-  with 32.2 deg at 22 Hz (the tool +5.3, 31.7), +0.1 with 5.9 at 30 (alike);
-  K_d to 0.35 and gamma to 0.50 live. Rigid, no loop past -3 dB, standing or
-  walking. Walking, gearboxes in, the hip rolls back to 0.35 where the tool
-  reads 0.58, the spine 0.63 where 0.57. Rolled back, the standing hip reads
-  no better: 26.2, then 24.4 deg at 22 Hz (protocol item 1).
+  in): the probe rides the 1 kHz C pass (`wbc_beat_drive`, `probe_at`), one
+  board's feed and no frame more; rigid, laid by default, the probe moved the
+  low chair's errand off course (test_errands) and no loop needs it. Taking
+  `c_law` out cancelled `world.motor` (`u`, dead probe -6000 dB) and tore out
+  333 Hz law feedback at 22 Hz (+162 deg flip). Locking in on `u` and `u - d`
+  over two ~0.60 s whole-cycle Hann half-turns with bipolar reversal at the
+  1 kHz stride lag (`LAG_CAP = 1500`) and play-clearing amplitude (3.24 N m
+  hip/knee/spine, 4.62 ankle, 1.54 shoulder) catches a dead probe at 0 dB /
+  0 deg (0.35 / 0.50), matches `tools/sim/margin.py` within 0.2 dB / 0.4 deg
+  standing and across steady walk (`(1.00, 1.00)` on all five, tilt 3.01 deg
+  at 31.5 s), and scales `g['wo']` with `K_d` and `gamma` (`wo = 250` boxed
+  hip: +1.5 dB / -167.1 deg -> 0.35 / 0.50 -> -8.8 dB / +98.9 deg at 22 Hz,
+  -10.8 dB / +64.4 deg at 30 Hz).
 
 ## The lowering
 

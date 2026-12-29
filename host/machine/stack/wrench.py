@@ -120,13 +120,13 @@ def _leg_stance(k, _leg, cols, f, twist, told, laid):
 
 def _leg_swing(k, _leg, cols, f, twist, told, laid):
     """The `k`-th leg swinging to where its sole is asked (`_leg_free`'s `told` and `laid`)."""
-    swing, (T, E, t0, a6, asked) = told[6], laid
+    (swing, kd), (T, E, t0, a6, asked) = told[6], laid
     inv = _inv(f['J6'][:, cols], DAMP * DAMP)
     T[cols] = blas.mm(-inv, f['J6'][:, :6])
     at, speed, acc, quat = swing[k]
-    a6[6 * k:6 * k + 3] = TURN_KD[0] * turn_error(quat, f['quat']) - TURN_KD[1] * twist[:3]
+    a6[6 * k:6 * k + 3] = TURN_KD[0] * turn_error(quat, f['quat']) - (TURN_KD[1] * kd) * twist[:3]
     a6[6 * k + 3:6 * k + 6] = (np.asarray(acc) + SWING_KD[0] * (np.asarray(at) - f['sole'])
-                               + SWING_KD[1] * (np.asarray(speed) - twist[3:]))
+                               + (SWING_KD[1] * kd) * (np.asarray(speed) - twist[3:]))
     asked[k] = 1.0
     t0[cols] = blas.mm(-inv, f['dJv'])
     E[cols, 6 * k:6 * k + 6] = inv
@@ -248,8 +248,9 @@ def _maps(b, s, ask, want):
     T[:6] = _EYE6
     t0[b.held] = -HELD_K * v[b.held]
     E[act[UPPER], _UPPER_IDX] = 1.0
+    kd = float(getattr(b, 'kd_scale', 1.0))
     a6, asked, swing, let_go = np.zeros(NU), np.zeros(2), ask.get('swing', {}), ask.get('let_go', (False, False))
-    told = (M, h, v, s, ask, want, swing, let_go, ask.get('settle', np.zeros((2, 6))))
+    told = (M, h, v, s, ask, want, (swing, kd), let_go, ask.get('settle', np.zeros((2, 6))))
     for k, leg in enumerate(LEGS):
         f, cols = s['feet'][k], act[leg]
         twist = blas.mm(f['J6'], v)
@@ -322,7 +323,7 @@ def _forces(s, stance, nu):
     return sumf, about
 
 
-def _kneed(knees, ask, lay, maps, stance, want, weight):
+def _kneed(knees, ask, lay, maps, stance, want, weight, *, kd=1.0):
     """The row of the standing `knees`, asked `want` at `weight`, laid by `lay`."""
     full, full0 = maps
     left = -float(blas.mm(stance, full0[knees]))
@@ -330,7 +331,7 @@ def _kneed(knees, ask, lay, maps, stance, want, weight):
     # damper (`posed`) -: against still, a push's knees were held at 0.2 of their clamp and the robot's height at
     # its band's floor
     knee_rate = np.asarray(ask.get('knee_rate', (0.0, 0.0)), float)
-    lay(blas.mm(stance, full[knees]), float(blas.mm(stance, want + POSTURE_KD[1] * knee_rate)) + left, weight, left, group=5)
+    lay(blas.mm(stance, full[knees]), float(blas.mm(stance, want + (POSTURE_KD[1] * kd) * knee_rate)) + left, weight, left, group=5)
 
 
 def _parts(mass, nu):
@@ -342,11 +343,11 @@ def _parts(mass, nu):
 
 def _folded(b, s, ask, lay, full, full0):
     """The rows of the knees told to fold, and of the joints near their stops, laid by `lay`."""
-    v, act = s['v'], b.act
+    v, act, skd1 = s['v'], b.act, SWING_KD[1] * float(getattr(b, 'kd_scale', 1.0))
     knees = act[KNEES]
     for k, (knee, rate, acc) in sorted(ask.get('fold', {}).items()):
         j = knees[k]
-        lay(full[j], acc + SWING_KD[0] * (knee - s['q'][KNEES[k]]) + SWING_KD[1] * (rate - v[j]) - full0[j], W_FOLD,
+        lay(full[j], acc + SWING_KD[0] * (knee - s['q'][KNEES[k]]) + skd1 * (rate - v[j]) - full0[j], W_FOLD,
             -full0[j], group=6)
     stops, (width, stiff, damp, reach) = b.buffers
     for i, stop, side in stops:
@@ -355,12 +356,13 @@ def _folded(b, s, ask, lay, full, full0):
             W_STOP * np.clip((depth + reach * max(-side * v[j], 0.0)) / width, 0.0, 1.0), -full0[j], group=7)
 
 
-def _handed(s, ask, lay, full, full0):
+def _handed(s, ask, lay, full, full0, kd=1.0):
     """The rows of the hands pulled to a point, laid by `lay`."""
+    hkd1 = HAND_KD[1] * kd
     for side, (point, speed, acc) in sorted(ask.get('hands', {}).items()):
         f = s['hands'][side]
         left = -f['dJv'] - blas.mm(f['J'], full0)
-        pull = HAND_KD[0] * (np.asarray(point, float) - f['p']) + HAND_KD[1] * (np.asarray(speed, float) - f['v'])
+        pull = HAND_KD[0] * (np.asarray(point, float) - f['p']) + hkd1 * (np.asarray(speed, float) - f['v'])
         lay(blas.mm(f['J'], full), pull + np.asarray(acc, float) + left, W_HAND, left, group=10)
 
 
@@ -402,8 +404,8 @@ def step(b, s, ask, solve=None):
     k3, nu = 3 * len(contacts), NU + 3 * len(contacts)
     each, grounded = np.repeat(stance, 6), max(float(stance.max()), float(k3 > 0))
     turns, a = ask.get('turns', ()), np.asarray(ask['com_acc'], float)
-    turned, kdot = float(len(turns) > 0), ask.get('kdot')
-    spring, damped = POSTURE_KD[0] * (np.asarray(ask['posture']) - s['q']), POSTURE_KD[1] * v[act]
+    turned, kdot, kd = float(len(turns) > 0), ask.get('kdot'), float(getattr(b, 'kd_scale', 1.0))
+    spring, damped = POSTURE_KD[0] * (np.asarray(ask['posture']) - s['q']), (POSTURE_KD[1] * kd) * v[act]
     want = spring - damped
     T, e, t0, a6, asked = _maps(b, s, ask, want)
     e, a6 = np.hstack([e, np.zeros((n, k3))]), np.concatenate([a6, np.zeros(k3)])
@@ -416,20 +418,20 @@ def step(b, s, ask, solve=None):
     lay(sumf[1] / mass, a[1] + G, W_HEIGHT * grounded, G, group=1)
     for t, turn in zip(s['turns'], turns):
         left = -t['dJr'] - blas.mm(t['Jr'], full0)
-        lay(blas.mm(t['Jr'], full), TURN_KD[0] * turn_error(turn, t['quat']) - TURN_KD[1] * t['w'] + left, W_TURN * turned, left, group=2)
+        lay(blas.mm(t['Jr'], full), TURN_KD[0] * turn_error(turn, t['quat']) - (TURN_KD[1] * kd) * t['w'] + left, W_TURN * turned, left, group=2)
     lay((_UPPER_ROWS, np.eye(nu)[12:NU])[bool(k3)], spring[UPPER] * (1.0 - _reaching(ask)) - damped[UPPER],
         _uppers(ask, contacts), group=3)
     edges, mu, strides = ask.get('edge', (0.0, 0.0)), ask.get('mu', (MU, MU)), float(ask.get('strides', 0.0))
     swung = np.concatenate([np.repeat(asked, 6), np.zeros(nu - 12)])
     resting = np.asarray(ask.get('rests', (0.0, 0.0)), float) * (1.0 - np.asarray(ask.get('let_go', (False, False)), float))
     lay(np.diag(swung), a6, W_SWING + (W_STILL - W_SWING) * np.concatenate([np.repeat(resting, 6), np.zeros(nu - 12)]), group=4)
-    _kneed(act[KNEES], ask, lay, (full, full0), stance, want[KNEES], W_KNEE * grounded)
+    _kneed(act[KNEES], ask, lay, (full, full0), stance, want[KNEES], W_KNEE * grounded, kd=kd)
     _folded(b, s, ask, lay, full, full0)
     lay(about, _KDOT_PICK[kdot is None](s, kdot), W_MOMENT * grounded, group=8)
     part = _parts(mass, nu)
     spare = W_PART * np.concatenate([each, np.zeros(NU - 12), np.ones(k3)]) * part + W_AIR * np.concatenate([1.0 - each, np.zeros(nu - 12)])
     lay(np.diag(spare), np.zeros(nu), 1.0, group=9)
-    _handed(s, ask, lay, full, full0)
+    _handed(s, ask, lay, full, full0, kd)
     R0, up = np.vstack(laid.rows), sumf[1] / mass
     H0 = blas.mm(R0.T, R0) + 1e-12 * (_EYE_NU, np.eye(nu))[bool(k3)]
     frames, moment = [f['R'] for f in feet], (MOMENT, np.concatenate([MOMENT, np.zeros(k3)]))[bool(k3)]

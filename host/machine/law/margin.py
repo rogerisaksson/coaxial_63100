@@ -12,12 +12,12 @@ in turn, each DWELL_S; a quadrature lock-in on the one whose turn it is: u and c
 sin of 2 pi f t, each product through a first-order leak of the text's window (`demod-window-ms`),
 taken as its turn ends - the four at once beat 7-8 Hz apart through that leak, 9 % of each in the
 others'. On the live loop (`monitor`, `before_drive`, `after_advance`), the probe rides the 1 kHz C pass
-(`wbc_beat_drive`) at an amplitude clearing gearbox play (`amplitude`), inner drive feedback is separated
-from the outer gait command (`c_law`) and unprobed stride-phase periodic torque (`BINS`), and each turn
-integrates over an exact integer-cycle Hann window (`HANN_S`) after settling (`SETTLE_DWELL_S`). L = -C / U
-the ratio of their phasors. Where |L| is past -3 dB - the loop at or past its crossover - and 180 + arg L
-under the text's margin, K_d and gamma are scaled down by the margin's share of it, no further than their
-floors (`roll_back`).
+(`wbc_beat_drive`) directly on `world.motor` (u) and `u - d` (c) at an amplitude clearing gearbox play and
+walking gait floor, reversing carrier polarity across each turn's midpoint (`HALF_S`) aligned to the latched
+stride lag (`LAG_CAP`) over two whole-cycle Hann windows (`HANN_WINS_S`) so periodic gait harmonics cancel
+constructively without cancelling `u`. Where |L| is past -3 dB - the loop at or past its crossover - and
+180 + arg L under the text's margin, the law's K_d, the drive observer's bandwidth `wo`, and the barrier's
+gamma are rolled back monotonically to no further than their floors (`roll_back`).
 """
 import math
 
@@ -48,14 +48,22 @@ PLAY_SHARE = 1.5
 PROBED = ('left_ankle', 'left_knee', 'left_hip', 'left_shoulder', 'spine')
 #: Duration of one joint's four-frequency sweep, s.
 CYCLE_S = len(HZ) * DWELL_S
-#: Transient settling within each frequency turn before Hann integration, s.
-SETTLE_DWELL_S = 2.0 * WINDOW_S
-#: Integer-cycle Hann integration window within each turn, s.
-HANN_S = 4.0 * WINDOW_S
-#: Stride-phase bins around [0, 2 pi) holding an unprobed stride's inner drive torque.
-BINS = 128
-#: Latent oscillator gain from which stride revolutions are tracked.
+#: Latent oscillator gain from which stride lag subtraction is engaged.
 RHYTHM_ON = 0.5
+#: Motor-to-probe phasor share below which a fed tone failed to reach the drive.
+DEAD_SHARE = 1e-3
+#: Half-turn duration for constructive bipolar carrier reversal, s.
+HALF_S = 0.5 * DWELL_S
+#: Transient settling at the start of each half-turn before Hann integration, s.
+SETTLE_HALF_S = 0.13
+#: Target span of each half-turn's whole-cycle Hann window, s.
+HANN_HALF_S = 0.60
+#: Exact integer-cycle Hann window durations for each `HZ` tone, s.
+HANN_WINS_S = tuple(round(HANN_HALF_S * f) / f for f in HZ)
+#: Ring-buffer capacity holding one prior stride of 1 kHz motor torques, ticks.
+LAG_CAP = 1500
+#: Floor on latent stride frequency when latching a turn's stride lag, Hz.
+MIN_STRIDE_HZ = 0.75
 
 
 def laid():
@@ -90,11 +98,13 @@ def step(probe, u, c, t, dt):
 
 
 def read(probe):
-    """[{hz, gain_db, phase_deg, margin_deg}] of each frequency taken: L = -C / U."""
+    """[{hz, gain_db, phase_deg, margin_deg}] of each frequency taken: L = -C / U; -1 where U lost a fed probe."""
     out = []
     for f, got in zip(HZ, probe['taken']):
         u_ph, c_ph = got if got else (0.0j, 0.0j)
-        L = -c_ph / u_ph if abs(u_ph) > 0.0 else 0.0j
+        d_ph = u_ph - c_ph
+        dead = abs(d_ph) > 0.0 and abs(u_ph) < DEAD_SHARE * abs(d_ph)
+        L = (-1.0 + 0.0j) if dead else (-c_ph / u_ph if abs(u_ph) > 0.0 else 0.0j)
         phase = math.degrees(libm.arctan2(L.imag, L.real))
         out.append({'hz': f, 'gain_db': 20.0 * libm.log(max(abs(L), 1e-300)) / LN10, 'phase_deg': phase,
                     'margin_deg': 180.0 + phase if phase <= 0.0 else phase - 180.0})
@@ -121,7 +131,7 @@ def amplitude(joint, boxed=None):
 
 
 def _kd_base(g):
-    """Capture unscaled scalar damping gains on `g` once so repeated rollbacks scale from baseline."""
+    """Capture unscaled damping gains and drive observer bandwidth on `g` once so rollbacks scale from baseline."""
     base = g.get('_kd_base')
     if base is not None:
         return base
@@ -141,15 +151,16 @@ def _kd_base(g):
     drives_t = g.get('drives')
     drv_p = drives_t[0] if drives_t else None
     drv_kd = float(drv_p.posture_kd) if drv_p is not None and hasattr(drv_p, 'posture_kd') else float(supervisor.POSTURE_KD)
-    base = (tuple(solves), brace_kd, drv_kd)
+    base_wo = float(g['wo']) if 'wo' in g else 0.0
+    base = (tuple(solves), brace_kd, drv_kd, base_wo)
     g['_kd_base'] = base
     return base
 
 
 def roll_back(g, kd, gamma):
-    """Scale the robot's law damping `K_d` by `kd` and capture-point barrier `gamma` by `gamma`."""
+    """Scale the robot's law damping `K_d`, drive observer `wo`, and capture-point barrier `gamma`."""
     from machine.law import barrier
-    base_solves, base_brace, base_drive = _kd_base(g)
+    base_solves, base_brace, base_drive, base_wo = _kd_base(g)
     kd_s, gam_s = float(kd), float(gamma)
     g['kd_scale'], g['gamma_scale'], g['gamma'] = kd_s, gam_s, barrier.GAMMA * gam_s
     for solve, saved in zip(g.get('solves', ()), base_solves):
@@ -166,6 +177,11 @@ def roll_back(g, kd, gamma):
     drives_t = g.get('drives')
     if drives_t and hasattr(drives_t[0], 'posture_kd'):
         drives_t[0].posture_kd = base_drive * kd_s
+    if 'wo' in g:
+        g['wo'] = base_wo * kd_s
+    body = g.get('body')
+    if body is not None:
+        body.kd_scale = kd_s
     m = g.get('margin')
     if m is not None:
         m['kd'], m['gamma'] = kd_s, gam_s
@@ -173,21 +189,24 @@ def roll_back(g, kd, gamma):
 
 
 def monitor(g, joints=PROBED, amps=None):
-    """Attach the live phase-margin monitor on `g` for `joints`, rolling back `K_d` and `gamma` from baseline."""
+    """Attach the live phase-margin monitor on `g` for `joints`, rolling back `K_d`, `wo`, and `gamma` from baseline."""
     from machine.body.figure import JOINTS
+    if g.get('kd_scale', 1.0) != 1.0 or g.get('gamma_scale', 1.0) != 1.0:
+        roll_back(g, 1.0, 1.0)
+    g.pop('_kd_base', None)
     names = tuple(joints)
     drv_list = list(g['joints'])
     j_idx = tuple(JOINTS.index(nm) for nm in names)
     d_idx = tuple(drv_list.index(j) for j in j_idx)
     amp_vals = tuple(amplitude(nm) if amps is None else float(amps) for nm in names)
+    walk_vals = tuple(amplitude(nm, True) if amps is None else float(amps) for nm in names)
     n = len(names)
-    m = {'names': names, 'amps': amps, 'j': j_idx, 'drv': d_idx, 'amp': amp_vals,
-         't0': float(g['t']) + SETTLE_S, 'slot': 0, 'turn': 0, 'window': 'empty',
-         'u': [0.0, 0.0], 'c': [0.0, 0.0], 'taken': [[None] * len(HZ) for _ in range(n)],
-         'got': {}, 'kd': 1.0, 'gamma': 1.0,
-         'prev': [[0.0] * BINS for _ in range(n)], 'curr': [[0.0] * BINS for _ in range(n)],
-         'hprev': [[False] * BINS for _ in range(n)], 'hcurr': [[False] * BINS for _ in range(n)],
-         'theta': None}
+    m = {'names': names, 'amps': amps, 'j': j_idx, 'drv': d_idx, 'amp': amp_vals, 'walk_amp': walk_vals,
+         't0': float(g['t']) + SETTLE_S, 'slot': -1, 'turn': -1, 'window': 'empty',
+         'lag': 0, 'tlag': HALF_S, 'u': [0.0, 0.0], 'c': [0.0, 0.0],
+         'taken': [[None] * len(HZ) for _ in range(n)], 'got': {}, 'kd': 1.0, 'gamma': 1.0,
+         'ubuf': [[0.0] * LAG_CAP for _ in range(n)], 'cbuf': [[0.0] * LAG_CAP for _ in range(n)],
+         'tbuf': [[-1] * LAG_CAP for _ in range(n)], 'head': 0, 'count': 0}
     g['margin'] = m
     roll_back(g, 1.0, 1.0)
     probe = g.get('_probe')
@@ -197,12 +216,12 @@ def monitor(g, joints=PROBED, amps=None):
 
 
 def before_drive(g):
-    """Arm the 1 kHz C probe channel on `g` before `motion.drives` when the live monitor is active: (the
-    monitor's time, the torque fed) of this pass for `after_advance`, None where nothing is fed."""
+    """Arm the 1 kHz C probe channel on `g` before `motion.drives` when the live monitor is active: the pass's
+    turn and bipolar carrier coordinates for `after_advance`, None where nothing is fed."""
     m, probe = g.get('margin'), g.get('_probe')
     if m is None or probe is None or not m['names']:
         return None
-    from machine.law import se2
+    from machine.law import latent, se2
     probe_at, probe_nm = probe
     t_now = float(g['t'])
     active = (t_now >= m['t0'] and g.get('played') is None
@@ -213,99 +232,100 @@ def before_drive(g):
     t_rel = t_now - m['t0']
     slot = int(t_rel // CYCLE_S) % len(m['names'])
     turn = int((t_rel % CYCLE_S) // DWELL_S) % len(HZ)
-    d = m['amp'][slot] * libm.sin(math.tau * HZ[turn] * t_rel)
+    tau_in = (t_rel % CYCLE_S) - turn * DWELL_S
+    first = tau_in < HALF_S
+    sign = 1.0 if first else -1.0
+    phase_t = tau_in if first else tau_in - m['tlag']
+    s_in = tau_in if first else tau_in - HALF_S
+    walking = float(g['st'][latent.NOW][latent.GAIN]) >= RHYTHM_ON
+    amp = (m['walk_amp'] if walking else m['amp'])[slot]
+    d = sign * amp * libm.sin(math.tau * HZ[turn] * phase_t)
     probe_at.value, probe_nm.value = m['drv'][slot], d
-    return t_rel, d
-
-
-def _flush_stride(m):
-    """Commit completed stride's unprobed bins into the previous-stride table."""
-    for pt, ct, hp, hc in zip(m['prev'], m['curr'], m['hprev'], m['hcurr']):
-        for b, (val, has_c, old, has_p) in enumerate(zip(ct, hc, pt, hp)):
-            if has_c:
-                pt[b] = 0.5 * (old + val) if has_p else val
-                hp[b] = True
-            hc[b] = False
-
-
-def _gait_base(m, g, skip_slot):
-    """Update unprobed joints' stride-phase inner torque tables and return the active slot's periodic baseline."""
-    from machine.law import latent
-    st = g['st']
-    if float(st[latent.NOW][latent.GAIN]) < RHYTHM_ON:
-        m['theta'] = None
-        return 0.0
-    theta = float(st[latent.THETA])
-    prev_theta = m['theta']
-    if prev_theta is not None and theta < prev_theta - math.pi:
-        _flush_stride(m)
-    m['theta'] = theta
-    pos = (theta / math.tau) * BINS
-    b0 = int(pos) % BINS
-    b1 = (b0 + 1) % BINS
-    fr = pos - int(pos)
-    kept_j, eso2, bus_g = g['drives'][1]['jeff'], g['eso'][2], g['bus'][2]['given']
-    for idx, j_drv in enumerate(m['drv']):
-        if idx != skip_slot:
-            jj, e2, bg = float(kept_j[j_drv]), float(eso2[j_drv]), float(bus_g[j_drv])
-            m['curr'][idx][b0], m['hcurr'][idx][b0] = -jj * e2 + bg, True
-    if skip_slot < 0:
-        return 0.0
-    hp, pt = m['hprev'][skip_slot], m['prev'][skip_slot]
-    if hp[b0] and hp[b1]:
-        return (1.0 - fr) * pt[b0] + fr * pt[b1]
-    return pt[b0] if hp[b0] else 0.0
+    return slot, turn, tau_in, d, sign, phase_t, s_in
 
 
 def _commit_turn(m, g, prev_slot, prev_turn):
-    """Record finished turn phasors and roll back `K_d` and `gamma` once a joint's sweep completes."""
-    if m['window'] == 'filling':
+    """Record finished turn phasors and monotonically roll back `K_d`, `wo`, and `gamma` once a sweep completes."""
+    if prev_slot >= 0 and prev_turn >= 0 and m['window'] == 'filling':
         m['taken'][prev_slot][prev_turn] = (complex(m['u'][0], m['u'][1]), complex(m['c'][0], m['c'][1]))
+        taken = m['taken'][prev_slot]
+        if all(x is not None for x in taken):
+            got = read({'taken': taken})
+            m['got'][m['names'][prev_slot]] = got
+            m['taken'][prev_slot] = [None] * len(HZ)
+            kd_n, gam_n = derated(got)
+            roll_back(g, min(m['kd'], kd_n), min(m['gamma'], gam_n))
     m['u'], m['c'], m['window'] = [0.0, 0.0], [0.0, 0.0], 'empty'
-    taken = m['taken'][prev_slot]
-    if all(x is not None for x in taken):
-        m['got'][m['names'][prev_slot]] = read({'taken': taken})
-        rows = [row for rows in m['got'].values() for row in rows]
-        kd, gamma = derated(rows)
-        roll_back(g, kd, gamma)
+
+
+def _enter_turn(m, g, slot, turn, tau_in, dt):
+    """Advance `m` onto `(slot, turn)` and latch one gait stride's integer tick lag when walking."""
+    from machine.law import latent
+    _commit_turn(m, g, m['slot'], m['turn'])
+    m['slot'], m['turn'] = slot, turn
+    st = g['st']
+    if float(st[latent.NOW][latent.GAIN]) >= RHYTHM_ON:
+        hz_g = max(float(st[latent.NOW][latent.HZ]), MIN_STRIDE_HZ)
+        lag = min(int(round(1.0 / (hz_g * dt))), LAG_CAP - 1)
+        m['lag'], m['tlag'] = lag, lag * dt
+    else:
+        m['lag'], m['tlag'] = 0, HALF_S
+    if tau_in > SETTLE_HALF_S:
+        m['window'] = 'spoilt'
+
+
+def _differenced(m, slot, turn, u, c):
+    """Subtract one prior stride's torque on `slot` when walking so periodic gait harmonics cancel."""
+    lag = m['lag']
+    if lag <= 0 or m['count'] < lag:
+        return u, c
+    pidx = (m['head'] - lag) % LAG_CAP
+    if m['tbuf'][slot][pidx] == turn:
+        return u - m['ubuf'][slot][pidx], c - m['cbuf'][slot][pidx]
+    base = m['cbuf'][slot][pidx]
+    return u - base, c - base
+
+
+def _record_ring(m, g, active_slot, active_turn, d):
+    """Push this pass's motor and feedback torques for all monitored joints into the 1 kHz stride ring."""
+    head = m['head']
+    w_mot = g['world'].motor
+    for idx, (ub, cb, tb, jw) in enumerate(zip(m['ubuf'], m['cbuf'], m['tbuf'], m['j'])):
+        uj = float(w_mot[jw])
+        on_slot = idx == active_slot
+        ub[head] = uj
+        cb[head] = uj - d if on_slot else uj
+        tb[head] = active_turn if on_slot else -1
+    m['head'] = (head + 1) % LAG_CAP
+    m['count'] += 1
 
 
 def after_advance(g, dt, fed):
     """Update the live phase-margin monitor on `g` right after `world.advance()`, `fed` what `before_drive`
-    gave this pass. A turn's Hann window is empty, filling, or spoilt by a pass nothing was fed in: a spoilt one is
-    not taken."""
+    gave this pass. A turn's Hann windows are empty, filling, or spoilt by a pass nothing was fed in."""
     m = g.get('margin')
     if m is None or not m['names']:
         return
     if fed is None:
-        _gait_base(m, g, -1)
         if m['window'] == 'filling':
             m['u'], m['c'], m['window'] = [0.0, 0.0], [0.0, 0.0], 'spoilt'
+        _record_ring(m, g, -1, -1, 0.0)
         return
-    t_rel, d = fed
-    slot = int(t_rel // CYCLE_S) % len(m['names'])
-    turn = int((t_rel % CYCLE_S) // DWELL_S) % len(HZ)
+    slot, turn, tau_in, d, sign, phase_t, s_in = fed
     if slot != m['slot'] or turn != m['turn']:
-        _commit_turn(m, g, m['slot'], m['turn'])
-        m['slot'], m['turn'] = slot, turn
-    c0 = _gait_base(m, g, slot)
-    if m['window'] == 'spoilt':
-        return
-    j_world, j_drv = m['j'][slot], m['drv'][slot]
-    u = float(g['world'].motor[j_world])
-    c = u - d
-    c_fb = -float(g['drives'][1]['jeff'][j_drv]) * float(g['eso'][2, j_drv]) + float(g['bus'][2]['given'][j_drv])
-    c_law = c - c_fb
-    du, dc = (u - c_law) - c0, (c - c_law) - c0
-    tau_in = t_rel - int(t_rel // DWELL_S) * DWELL_S
-    if tau_in >= SETTLE_DWELL_S:
-        s = min(tau_in - SETTLE_DWELL_S, HANN_S)
-        w_h = (0.5 - 0.5 * libm.cos(math.tau * s / HANN_S)) * (dt / HANN_S)
-        ang = math.tau * HZ[turn] * t_rel
-        co, si = libm.cos(ang) * w_h, -libm.sin(ang) * w_h
-        u_acc, c_acc = m['u'], m['c']
-        u_acc[0] += du * co
-        u_acc[1] += du * si
-        c_acc[0] += dc * co
-        c_acc[1] += dc * si
-        m['window'] = 'filling'
+        _enter_turn(m, g, slot, turn, tau_in, dt)
+    if m['window'] != 'spoilt':
+        u = float(g['world'].motor[m['j'][slot]])
+        du, dc = _differenced(m, slot, turn, u, u - d)
+        wf = HANN_WINS_S[turn]
+        if SETTLE_HALF_S <= s_in < SETTLE_HALF_S + wf:
+            s = s_in - SETTLE_HALF_S
+            w_h = sign * (0.5 - 0.5 * libm.cos(math.tau * s / wf)) * (0.5 * dt / wf)
+            ang = math.tau * HZ[turn] * phase_t
+            co, si = libm.cos(ang) * w_h, -libm.sin(ang) * w_h
+            m['u'][0] += du * co
+            m['u'][1] += du * si
+            m['c'][0] += dc * co
+            m['c'][1] += dc * si
+            m['window'] = 'filling'
+    _record_ring(m, g, slot, turn, d)

@@ -185,6 +185,8 @@ def tasks(b, s, ask, regime):
     level way at the twist told the robot (`regime.twist`) -, and its driven joints' posture acceleration, at
     the regime's own gains."""
     n, v, act = b.n, s['v'], np.asarray(b.act, int)
+    kd = float(getattr(b, 'kd_scale', 1.0))
+    tkd, pkd, skd1, hkd1 = regime.tkd * kd, regime.pkd * kd, SWING_KD[1] * kd, POSTURE_KD[1] * kd
     rows, rhs = [], []
     for j, (t, turn) in enumerate(zip(s['turns'], ask.get('turns', ()))):
         have = ways(t['quat'])
@@ -192,16 +194,16 @@ def tasks(b, s, ask, regime):
         Jr, w, dJr = (np.asarray(t[k], float) for k in ('Jr', 'w', 'dJr'))
         for ax in (np.eye(3) if j else have[1:]):
             rows.append(regime.turn * (ax[0] * Jr[0] + ax[1] * Jr[1] + ax[2] * Jr[2]))
-            rhs.append(regime.turn * (ax[0] * (regime.tkp * float(err[0]) - regime.tkd * float(w[0]) - float(dJr[0]))
-                                      + ax[1] * (regime.tkp * float(err[1]) - regime.tkd * float(w[1]) - float(dJr[1]))
-                                      + ax[2] * (regime.tkp * float(err[2]) - regime.tkd * float(w[2]) - float(dJr[2]))))
+            rhs.append(regime.turn * (ax[0] * (regime.tkp * float(err[0]) - tkd * float(w[0]) - float(dJr[0]))
+                                      + ax[1] * (regime.tkp * float(err[1]) - tkd * float(w[1]) - float(dJr[1]))
+                                      + ax[2] * (regime.tkp * float(err[2]) - tkd * float(w[2]) - float(dJr[2]))))
     for k, (at, speed, acc, quat) in sorted(ask.get('swing', {}).items()):
         f = s['feet'][k]
         twist = blas.mm(f['J6'], v)
         err = turn_error(np.asarray(quat, float), f['quat'])
-        a6 = np.concatenate([regime.tkp * err - regime.tkd * twist[:3],
+        a6 = np.concatenate([regime.tkp * err - tkd * twist[:3],
                              np.asarray(acc, float) + SWING_KD[0] * (np.asarray(at, float) - f['sole'])
-                             + SWING_KD[1] * (np.asarray(speed, float) - twist[3:])])
+                             + skd1 * (np.asarray(speed, float) - twist[3:])])
         for a in range(6):
             rows.append(regime.swing * np.asarray(f['J6'][a], float))
             rhs.append(regime.swing * (float(a6[a]) - float(f['dJv'][a])))
@@ -214,13 +216,13 @@ def tasks(b, s, ask, regime):
         rows.append(regime.twist * row)
         rhs.append(regime.twist * (regime.vkd * (vx - (float(row[0]) * float(v[0]) + float(row[2]) * float(v[2])))))
     ap = np.asarray(ask['posture'], float)
-    want = regime.pkp * (ap - s['q']) - regime.pkd * v[act]
+    want = regime.pkp * (ap - s['q']) - pkd * v[act]
     # hung off a seat: hip pitch at POSTURE_KD, knee/ankle/roll passive (hang_rate)
     rate = float(ask.get('hang_rate', 0.0))
     for k, leg in enumerate(LEGS):
         hk = float(ask.get('hang', (0.0, 0.0))[k])
         jh, ch = leg[2], act[leg[2]]
-        hip = POSTURE_KD[0] * (ap[jh] - s['q'][jh]) - POSTURE_KD[1] * v[ch]
+        hip = POSTURE_KD[0] * (ap[jh] - s['q'][jh]) - hkd1 * v[ch]
         want[jh] = want[jh] + hk * (hip - want[jh])
         j = np.asarray(leg[3:])
         c = act[j]

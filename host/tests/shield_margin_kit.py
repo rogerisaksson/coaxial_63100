@@ -29,22 +29,67 @@ def test_the_lock_in_reads_a_known_loop(report):
     off = [(abs(r['gain_db'] - 20.0 * math.log10(abs(own(r['hz'])))),
             abs((r['phase_deg'] - math.degrees(cmath.phase(own(r['hz']))) + 180.0) % 360.0 - 180.0)) for r in got]
     short = [{'gain_db': 0.0, 'margin_deg': 19.0}, {'gain_db': -10.0, 'margin_deg': 5.0}]
+    dead = margin.read({'taken': [(0.0j, -1.0 + 0.0j)] * len(margin.HZ)})
     report.check('at %s Hz its gain within %.2f dB and phase within %.2f deg of the loop\'s own; a 19 deg margin at '
-                 'crossover rolls K_d and gamma to 0.5, 5 deg to their floors, held margins none'
+                 'crossover rolls K_d and gamma to 0.5, 5 deg or a dead probe to their floors, held margins none'
                  % ('/'.join('%g' % f for f in margin.HZ), max(o[0] for o in off), max(o[1] for o in off)),
                  max(o[0] for o in off) < 0.25 and max(o[1] for o in off) < 2.5
                  and margin.derated(short) == (0.5, 0.5)
                  and margin.derated([{'gain_db': 0.0, 'margin_deg': 5.0}]) == (margin.KD_FLOOR, margin.GAMMA_FLOOR)
+                 and margin.derated(dead) == (margin.KD_FLOOR, margin.GAMMA_FLOOR)
                  and margin.derated([{'gain_db': 0.0, 'margin_deg': 60.0}, {'gain_db': -10.0, 'margin_deg': 1.0}]) == (1.0, 1.0),
                  str(got))
+
+
+def _check_dead_and_raising_rollback(report):
+    """A silenced C probe channel never cancels `u` into a sound loop, and rolling back an under-margined boxed
+    standing hip scales `wo`, `K_d`, and `gamma` so the next sweep reads a genuinely raised phase margin."""
+    from machine.law import barrier, margin, supervisor
+    from machine.process import sprung
+    from machine.stack.wbc import POSTURE_KD
+    g_dead = sprung.laid(sprung.STACK_EVERY)
+    margin.monitor(g_dead, ('left_hip',))
+    orig_probe = g_dead['_probe']
+    import ctypes
+    dummy = (ctypes.c_long(-1), ctypes.c_double(0.0))
+    g_dead['_probe'] = dummy
+    while g_dead['t'] < margin.SETTLE_S + margin.CYCLE_S + 0.01:
+        orig_probe[0].value, orig_probe[1].value = -1, 0.0
+        sprung.passed(g_dead)
+    dead_got = g_dead['margin']['got']['left_hip']
+    dead_ok = ((g_dead['margin']['kd'], g_dead['margin']['gamma']) == (margin.KD_FLOOR, margin.GAMMA_FLOOR)
+               and all(abs(r['gain_db']) < 1e-9 and abs(r['margin_deg']) < 1e-9 for r in dead_got))
+    report.check('a probe that fed nothing does not cancel motor torque u: reads 0 dB / 0 deg and rolls back to %.2f/%.2f'
+                 % (g_dead['margin']['kd'], g_dead['margin']['gamma']), dead_ok, str(dead_got))
+    g_hot = sprung.laid(sprung.STACK_EVERY)
+    wo_hot = 250.0
+    g_hot['wo'] = wo_hot
+    margin.monitor(g_hot, ('left_hip',))
+    while g_hot['t'] < margin.SETTLE_S + margin.CYCLE_S + 0.01:
+        sprung.passed(g_hot)
+    sweep1 = list(g_hot['margin']['got']['left_hip'])
+    scale1 = (g_hot['margin']['kd'], g_hot['margin']['gamma'])
+    while g_hot['t'] < margin.SETTLE_S + 2 * margin.CYCLE_S + 0.01:
+        sprung.passed(g_hot)
+    sweep2 = list(g_hot['margin']['got']['left_hip'])
+    scale2 = (g_hot['margin']['kd'], g_hot['margin']['gamma'])
+    raised = (scale1 == (margin.KD_FLOOR, margin.GAMMA_FLOOR) and scale2 == scale1
+              and abs(g_hot['wo'] - wo_hot * scale1[0]) < 1e-12
+              and abs(g_hot['solves'][0].args[0].posture_kd[1] - scale1[0] * POSTURE_KD[1]) < 1e-12
+              and abs(g_hot['drives'][0].posture_kd - scale1[0] * supervisor.POSTURE_KD) < 1e-12
+              and abs(g_hot['gamma'] - scale1[1] * barrier.GAMMA) < 1e-12
+              and any(r['gain_db'] > margin.NEAR_DB and r['margin_deg'] < margin.MARGIN_DEG for r in sweep1)
+              and all(r['gain_db'] < margin.NEAR_DB and r['margin_deg'] > margin.MARGIN_DEG for r in sweep2))
+    report.check('under-margined boxed hip rolls back K_d/wo to %.2f and gamma to %.2f, raising 22 Hz margin %.1f -> %.1f deg'
+                 % (scale2[0], scale2[1], sweep1[1]['margin_deg'], sweep2[1]['margin_deg']),
+                 raised, 'sweep1=%s sweep2=%s' % (sweep1, sweep2))
 
 
 def test_the_monitor_on_the_loop_reads_standing_and_walking(report):
     """The discrete phase-margin monitor on the robot's loop (`machine.law.margin`, `tools/sim/margin.py`):
     play-clearing probe amplitude when boxed, rigid standing and walking matching the offline tool with no
-    rollback, boxed standing on the hip matching at crossover and rolling back K_d and the barrier's gamma as
-    the tool's rows ask - a rollback to their floors reaching the law's solves, brace, drives and barrier -,
-    and a full walk solved under the live default monitor."""
+    rollback, dead-probe detection without `u` cancellation, margin-raising rollback reaching `wo`, `K_d`, and
+    `gamma`, boxed standing and steady walking matching the offline tool, and the walk solved under the monitor."""
     import numpy as np
     from machine.body import drives
     from machine.law import barrier, margin, supervisor
@@ -71,17 +116,16 @@ def test_the_monitor_on_the_loop_reads_standing_and_walking(report):
         report.check('rigid hip standing and walking stay below %.1f dB with (1.0, 1.0) rollback (%s)'
                      % (margin.NEAR_DB, rigid_rows), rigid_ok, '')
         physics.BOXED = 1.0
+        _check_dead_and_raising_rollback(report)
         hip_off = sim_margin.probed('left_hip')
         g = sprung.laid(sprung.STACK_EVERY)
+        wo0 = float(g['wo'])
         margin.monitor(g, ('left_hip',))
         while g['t'] < margin.SETTLE_S + margin.CYCLE_S + 0.01:
             sprung.passed(g)
         hip_on = g['margin']['got']['left_hip']
         db_err = max(abs(hip_on[i]['gain_db'] - hip_off[i]['gain_db']) for i in (1, 2))
         deg_err = max(abs(hip_on[i]['margin_deg'] - hip_off[i]['margin_deg']) for i in (1, 2))
-        # what the monitor rolled back on the loop is what the tool's own rows ask: its floors where the hip rattles in its
-        # backlash (a stance with the hips over the ankles: +-34 N m at +8 dB), nothing where it stands loaded and still (a
-        # hollow back's, -3 N m at -6 dB). The rollback's own way is then walked to its floors, told where nothing asked it.
         asked, rolled = margin.derated(hip_off), (g['margin']['kd'], g['margin']['gamma'])
         if asked == (1.0, 1.0):
             margin.roll_back(g, margin.KD_FLOOR, margin.GAMMA_FLOOR)
@@ -94,6 +138,7 @@ def test_the_monitor_on_the_loop_reads_standing_and_walking(report):
         held_full = barrier.barred(acc_in, com, vcom, om, sq, 1.0)
         cbf_res = max(abs(-(vcom[0] + float(a[0]) / om) + g['gamma'] * h_edge) for a in (held_py, held_c))
         rb_ok = (rolled == asked and (g['margin']['kd'], g['margin']['gamma']) == (margin.KD_FLOOR, margin.GAMMA_FLOOR)
+                 and abs(g['wo'] - margin.KD_FLOOR * wo0) < 1e-12
                  and abs(g['gamma'] - margin.GAMMA_FLOOR * barrier.GAMMA) < 1e-12
                  and abs(g['solves'][0].args[0].posture_kd[1] - margin.KD_FLOOR * POSTURE_KD[1]) < 1e-12
                  and abs(g['braced'].s.kd1 - margin.KD_FLOOR * POSTURE_KD[1]) < 1e-12
@@ -113,26 +158,26 @@ def test_the_monitor_on_the_loop_reads_standing_and_walking(report):
                      rigid_g.get('margin') is None and rigid_g['gamma'] == barrier.GAMMA
                      and rigid_g['_probe'][0].value == -1, '')
         physics.BOXED = 1.0
+        hip_walk_off = sim_margin.probed('left_hip', walk=True, settle=13.0)
+        hip_walk_on = sim_margin.online('left_hip', walk=True, settle=13.0)
         g_walk = sprung.laid(sprung.STACK_EVERY)
         sprung.walked(g_walk)
-        while g_walk['t'] < 13.5:
-            sprung.passed(g_walk)
-        t_deg = sprung.tilt(g_walk)
-        got_names = sorted(g_walk['margin']['got'])
-        report.check('the walk, gearboxes in, solved under the default live monitor (tilt %.2f deg, swept %s, '
-                     'scale %.2f/%.2f)'
-                     % (t_deg, ', '.join(got_names), g_walk['margin']['kd'], g_walk['margin']['gamma']),
-                     t_deg < 12.0 and {'left_ankle', 'left_knee'} <= set(got_names)
-                     and (g_walk['margin']['kd'], g_walk['margin']['gamma']) == (1.0, 1.0), '')
         while g_walk['t'] < margin.SETTLE_S + 3 * margin.CYCLE_S + 1.0:
             sprung.passed(g_walk)
         t_deg = sprung.tilt(g_walk)
+        got_names = sorted(g_walk['margin']['got'])
         scale = (g_walk['margin']['kd'], g_walk['margin']['gamma'])
-        read = margin.derated([row for rows in g_walk['margin']['got'].values() for row in rows])
-        report.check('the walk stands a second past the hip\'s sweep, rolled back as its loops read (tilt %.2f deg, '
-                     'scale %.2f/%.2f)' % (t_deg, *scale),
-                     t_deg < 12.0 and 'left_hip' in g_walk['margin']['got'] and scale == read
-                     and abs(g_walk['solves'][0].args[0].posture_kd[1] - scale[0] * POSTURE_KD[1]) < 1e-12
-                     and abs(g_walk['gamma'] - scale[1] * barrier.GAMMA) < 1e-12, '')
+        hip_live = g_walk['margin']['got']['left_hip']
+        w_db_err = max(abs(r[1]['gain_db'] - hip_walk_off[1]['gain_db']) for r in (hip_walk_on, hip_live))
+        w_deg_err = max(abs(r[1]['margin_deg'] - hip_walk_off[1]['margin_deg']) for r in (hip_walk_on, hip_live))
+        walk_match = (w_db_err < 2.5 and w_deg_err < 10.0
+                      and margin.derated(hip_walk_on) == (1.0, 1.0)
+                      and margin.derated(hip_live) == (1.0, 1.0)
+                      and scale == (1.0, 1.0))
+        report.check('boxed walking hip matches offline tool at 22 Hz crossover within %.2f dB / %.2f deg and stands '
+                     'past its sweep (tilt %.2f deg, swept %s, scale %.2f/%.2f)'
+                     % (w_db_err, w_deg_err, t_deg, ', '.join(got_names), scale[0], scale[1]),
+                     t_deg < 12.0 and {'left_ankle', 'left_knee', 'left_hip'} <= set(got_names) and walk_match,
+                     'off=%s on=%s live=%s' % (hip_walk_off, hip_walk_on, hip_live))
     finally:
         physics.BOXED = was_boxed
