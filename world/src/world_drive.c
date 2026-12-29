@@ -346,47 +346,44 @@ static DWORD WINAPI drive_worker_loop(LPVOID arg)
   return 0;
 }
 
-static DWORD_PTR nth_core_mask(DWORD_PTR rest, int idx)
+/* A core's processors, beside each other in a mask: two on x86-64, one on Arm. */
+#if defined(__aarch64__) || defined(_M_ARM64)
+#define CORE_WIDE 1U
+#else
+#define CORE_WIDE 2U
+#endif
+#define CORE_MASK (((DWORD_PTR)1U << CORE_WIDE) - 1U)
+
+static int count_cores(DWORD_PTR mask)
 {
-  DWORD_PTR rem = rest;
-  DWORD_PTR found = (DWORD_PTR)0U;
-  int       left = idx;
+  int cores = 0;
 
-  for (int c = 0; c < ((int)sizeof(DWORD_PTR) * 4); c++)
+  for (unsigned int cpu = 0U; cpu < (8U * (unsigned int)sizeof(DWORD_PTR)); cpu += CORE_WIDE)
   {
-    const DWORD_PTR pair = (DWORD_PTR)3U << ((unsigned int)c * 2U);
-    const DWORD_PTR hit = rem & pair;
-
-    if (hit != (DWORD_PTR)0U)
+    if ((mask & (CORE_MASK << cpu)) != (DWORD_PTR)0U)
     {
-      if (left == 0)
-      {
-        found = hit;
-        break;
-      }
-      left--;
-      rem &= ~hit;
+      cores++;
     }
   }
-  return found;
+  return cores;
 }
 
-static DWORD_PTR neighbour_mask(int *narrowed)
+/* This process' processors but the asking thread's core: any of them is a worker's. One core each, picked by its place
+   in the mask, put the workers of every process that shares a mask on the same two cores. */
+static DWORD_PTR neighbour_mask(void)
 {
   DWORD_PTR proc_mask = 0U;
   DWORD_PTR sys_mask = 0U;
   DWORD_PTR rest = 0U;
 
-  *narrowed = 0;
   if (GetProcessAffinityMask(GetCurrentProcess(), &proc_mask, &sys_mask) != 0)
   {
-    *narrowed = (proc_mask != sys_mask);
     const DWORD     cpu = GetCurrentProcessorNumber();
-    const DWORD_PTR pair = (cpu < (DWORD)(8U * sizeof(DWORD_PTR)))
-                               ? ((DWORD_PTR)3U << (cpu & ~(DWORD)1U))
-                               : (DWORD_PTR)0U;
+    const DWORD_PTR own = (cpu < (DWORD)(8U * sizeof(DWORD_PTR)))
+                              ? (CORE_MASK << (cpu - (cpu % CORE_WIDE)))
+                              : (DWORD_PTR)0U;
 
-    rest = proc_mask & ~pair;
+    rest = proc_mask & ~own;
   }
   return rest;
 }
@@ -514,11 +511,9 @@ static void *drive_worker_loop(void *arg)
 static void start_drive_worker(drive_worker_t *w, int idx)
 {
 #ifdef _WIN32
-  int             narrowed = 0;
-  const DWORD_PTR rest = neighbour_mask(&narrowed);
-  const DWORD_PTR target = (rest != 0U) ? nth_core_mask(rest, idx) : (DWORD_PTR)0U;
+  const DWORD_PTR rest = neighbour_mask();
 
-  if (target == (DWORD_PTR)0U)
+  if (count_cores(rest) <= idx)
   {
     w->started = -1;
   }
@@ -552,7 +547,7 @@ static void start_drive_worker(drive_worker_t *w, int idx)
     }
     else
     {
-      (void)SetThreadAffinityMask(thread, (narrowed != 0) ? target : rest);
+      (void)SetThreadAffinityMask(thread, rest);
       (void)CloseHandle(thread);
     }
   }

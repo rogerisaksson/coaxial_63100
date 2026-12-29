@@ -24,6 +24,7 @@ def _env():
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 import placed_sent_kit
+import pools_placed_kit
 
 #: A child of this suite: placed as told, its processors and its loop's said, alive till its stdin ends.
 CHILD = ('import sys; from machine.process import placed; ok = placed.placed(%s); '
@@ -272,6 +273,13 @@ def test_a_job_is_sent_its_emulator_s_cores(report):
     placed_sent_kit.a_job_is_sent_its_emulator_s_cores(report, _env())
 
 
+def test_a_pool_s_workers_take_any_core(report):
+    """The world's stage thread and the drives' workers, begun in a process given less than the machine - as a relay
+    gives every job of its the one mask -: each may run on any core of the process' but the asking thread's. One core
+    each, picked by its place in the mask, held the workers of 25 jobs to the same two cores: 5.8 cores' work of 24."""
+    pools_placed_kit.workers_take_any_core(report, _env())
+
+
 def test_a_relay_whose_console_is_gone_stops(report):
     """`focus.relay` begun in a console whose host is then killed, as with who started the relay: the relay ends as
     stopped, its running jobs killed and none told - the relay ran on before, each job started after ending at once
@@ -305,7 +313,8 @@ ROSTER = (test_the_robots_loop_takes_a_cache_of_its_own_on_hosts_of_other_shapes
           test_each_process_takes_a_core_of_its_own_on_hosts_of_other_shapes, test_a_batch_binds_its_jobs_each_to_a_core,
           test_linux_tells_its_topology_in_sysfs, test_a_container_s_processors_are_its_cpuset,
           test_two_loops_take_each_a_cache_and_another_process_leaves_both,
-          test_a_job_is_sent_its_emulator_s_cores, test_a_relay_whose_console_is_gone_stops)
+          test_a_job_is_sent_its_emulator_s_cores, test_a_pool_s_workers_take_any_core,
+          test_a_relay_whose_console_is_gone_stops)
 
 
 def main(argv=None):

@@ -83,6 +83,14 @@ The board's findings: [FINDINGS](../FINDINGS.md).
   same numbers, before the robot's errands had told their seconds.
 - Offline gate: 544 s at 17 % busy, a job a suite; one relay with shards past
   half the work over the batons: 224 s at 31 %.
+- The relay's last hour crawled: 25 jobs walked the robot on 5.8 cores' work of
+  24, processors 8 to 11 full and the rest at a tenth. The law's stages and the
+  drives' workers were each held to one core, picked by its place in the
+  process' mask, and a relay's jobs share one mask. Let go in the running jobs,
+  44 threads took 22.3 cores, and 12 of 17 suites ended within 3 minutes. On any
+  core but the asking thread's now: 12 walks side by side 3.6 s of walk a second
+  for 1.6. The robot's own loop, in a cache group of its own, lost nothing: a
+  pass 372 us for 412.
 - test_controller's tied rows gave a knee 0.3 s to 20 deg: on the stand-in the
   knee takes 0.26 s (0.175 to 10 deg), and CI's runner had the knee at 17.4 of
   20 and 1.8 of 0 as the row ended, twice in five runs - the row's alarm in the

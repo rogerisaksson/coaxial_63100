@@ -22,26 +22,13 @@
 #define SPIN_JOIN  32768
 
 #ifdef _WIN32
-static DWORD_PTR nth_core_mask(DWORD_PTR rest, int idx)
-{
-  DWORD_PTR rem = rest;
-  DWORD_PTR got = 0U;
-  int       left = idx;
-
-  for (int c = 0; (c < ((int)sizeof(DWORD_PTR) * 4)) && (got == 0U); c++)
-  {
-    const DWORD_PTR pair = (DWORD_PTR)3U << (2U * (unsigned int)c);
-    const DWORD_PTR hit = rem & pair;
-
-    if (hit != (DWORD_PTR)0U)
-    {
-      got = (left == 0) ? hit : (DWORD_PTR)0U;
-      left--;
-      rem &= ~hit;
-    }
-  }
-  return (got != 0U) ? got : rest;
-}
+/* A core's processors, beside each other in a mask: two on x86-64, one on Arm. */
+#if defined(__aarch64__) || defined(_M_ARM64)
+#define CORE_WIDE 1U
+#else
+#define CORE_WIDE 2U
+#endif
+#define CORE_MASK (((DWORD_PTR)1U << CORE_WIDE) - 1U)
 
 static DWORD_PTR neighbour_mask(int *narrowed)
 {
@@ -54,11 +41,11 @@ static DWORD_PTR neighbour_mask(int *narrowed)
   {
     *narrowed = (proc_mask != sys_mask);
     const DWORD     cpu = GetCurrentProcessorNumber();
-    const DWORD_PTR pair = (cpu < (DWORD)(8U * sizeof(DWORD_PTR)))
-                               ? ((DWORD_PTR)3U << (cpu & ~(DWORD)1U))
-                               : (DWORD_PTR)0U;
+    const DWORD_PTR own = (cpu < (DWORD)(8U * sizeof(DWORD_PTR)))
+                              ? (CORE_MASK << (cpu - (cpu % CORE_WIDE)))
+                              : (DWORD_PTR)0U;
 
-    rest = proc_mask & ~pair;
+    rest = proc_mask & ~own;
   }
   return rest;
 }
@@ -218,7 +205,7 @@ static int gated(int *gate)
 }
 
 #ifdef _WIN32
-static void stage_start(stage_sync_t *sy, int need_multi, int core_idx, LPTHREAD_START_ROUTINE worker)
+static void stage_start(stage_sync_t *sy, int need_multi, LPTHREAD_START_ROUTINE worker)
 {
   int             narrowed = 0;
   const DWORD_PTR rest = neighbour_mask(&narrowed);
@@ -257,10 +244,11 @@ static void stage_start(stage_sync_t *sy, int need_multi, int core_idx, LPTHREAD
     }
     else
     {
-      /* Where `placed` narrowed this process to a cache complex, hold the stage to a neighbour core. */
+      /* Off the asking thread's core, on any other of the process': one core, picked by its place in the mask, put the
+         stages of every process that shares a mask on the same two cores. */
       if (rest != 0U)
       {
-        (void)SetThreadAffinityMask(thread, narrowed ? nth_core_mask(rest, core_idx) : rest);
+        (void)SetThreadAffinityMask(thread, rest);
       }
       (void)CloseHandle(thread);
       __atomic_store_n(&sy->started, 1, __ATOMIC_RELEASE);
@@ -268,9 +256,8 @@ static void stage_start(stage_sync_t *sy, int need_multi, int core_idx, LPTHREAD
   }
 }
 #else
-static void stage_start(stage_sync_t *sy, int need_multi, int core_idx, void *(*worker)(void *))
+static void stage_start(stage_sync_t *sy, int need_multi, void *(*worker)(void *))
 {
-  (void)core_idx;
   sy->multi = posix_multi_core();
   if ((need_multi != 0) && (sy->multi == 0))
   {
@@ -439,7 +426,7 @@ static int beside_begun(wbh_stage_t stage, const void *model, void *data)
   (void)stage_joined(&beside.sy, 128);
   if (__atomic_compare_exchange_n(&beside.sy.started, &init_expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
   {
-    stage_start(&beside.sy, 0, 0, besides);
+    stage_start(&beside.sy, 0, besides);
   }
   if (__atomic_load_n(&beside.sy.started, __ATOMIC_ACQUIRE) == 1)
   {
@@ -742,7 +729,7 @@ static int gmo_begun(wbc_gmo_t *o, const double *base, const double *q, const do
   (void)stage_joined(&gmo_beside.sy, 256);
   if (__atomic_compare_exchange_n(&gmo_beside.sy.started, &gmo_expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
   {
-    stage_start(&gmo_beside.sy, 1, 1, gmo_besides);
+    stage_start(&gmo_beside.sy, 1, gmo_besides);
   }
   if (__atomic_load_n(&gmo_beside.sy.started, __ATOMIC_ACQUIRE) == 1)
   {
