@@ -1,5 +1,6 @@
 """What warms a machine side by side: the robot's drawing in pieces, a library a source at a time."""
 import ctypes
+import glob
 import os
 import tempfile
 import threading
@@ -108,6 +109,44 @@ def test_a_kept_library_tells_what_its_build_warned(report):
             os.remove(left)
     report.check('a build that warned, found built, tells the same; one with its warnings gone built anew and told again',
                  bool(built) and again == (lib, built) and anew == (lib, built) and stands, (built, again[1], anew[1]))
+
+
+def test_a_build_leaves_the_others_whole(report):
+    """`build.cached`: a core built for gcov leaves the plain one laid, and the plain one it; another build of the core's name
+    lets the one before go whole, or - a process holding it open, on Windows - leaves it whole, what its build warned beside
+    it. A gate's one check that counts took the plain libm from every process after it, or its warnings alone."""
+    from tools.cores import build, kept_libs
+    from tools.cores.compiler import GCOV_VAR
+    if build.find_cc() is None:
+        print('  SKIP  no host C compiler; setup installs one')
+        return
+    was, name = os.environ.pop(GCOV_VAR, None), 'setup_apart_%d_%d' % (os.getpid(), time.time_ns())
+    with tempfile.TemporaryDirectory() as top:
+        source = os.path.join(top, 'apart.c')
+
+        def built(answer):
+            with open(source, 'w', encoding='ascii') as f:
+                f.write('int apart(void);\nint apart(void) { return %d; }\n' % answer)
+            return build.cached([source], [], name)[0]
+        try:
+            plain = built(1)
+            os.environ[GCOV_VAR] = '1'
+            counted = built(1)
+            del os.environ[GCOV_VAR]
+            both = plain != counted and kept_libs.laid(plain) and kept_libs.laid(counted)
+            held = ctypes.CDLL(built(1))
+            other = built(2)
+            whole = os.path.exists(plain) == os.path.exists(plain + kept_libs.WARNINGS)
+            if os.name == 'nt':
+                ctypes.windll.kernel32.FreeLibrary(ctypes.c_void_p(held._handle))
+        finally:
+            os.environ.pop(GCOV_VAR, None)
+            if was is not None:
+                os.environ[GCOV_VAR] = was
+            for left in glob.glob(os.path.join(build.OUT, name + '*')):      # the check's own: none left for a run to carry
+                os.remove(left)
+    report.check('a core built for gcov and the plain one are both laid', both, (plain, counted))
+    report.check('another build of its name: the one before gone whole, or held and left whole', whole and other != plain, plain)
 
 
 def test_a_drawing_is_kept_by_what_it_read(report):

@@ -27,14 +27,16 @@ from tools.dev import arithmetic  # noqa: E402
 
 #: The oldest a library is carried, s.
 KEPT_S = 7 * 86400.0
-#: A library's file: its name, the digest it is named by where it has one, the process and thread that built it
-#: where it was laid by none - each kind's newest kept (`union`).
-LIBRARY = re.compile(r'^(.+?)(?:_[0-9a-f]{12})?(?:_\d+_\d+)?\.(?:so|dll|dylib)$')
+#: A library's file: its name and the digest it is named by where it has one - each kind's newest kept (`union`). A
+#: process's own (`build.cached`: another's stood held in its place), named by it and its thread, no run after finds: the
+#: newest of its kind, it was kept in the found one's place, and every gate on Windows built its libm anew.
+LIBRARY = re.compile(r'^(.+?)(?:_[0-9a-f]{12})?\.(?:so|dll|dylib)$')
+PROCESS_OWN = re.compile(r'^.+_\d+_\d+\.(?:so|dll|dylib)$')
 #: Portable content-addressed robot CAD mesh caches kept across CI runs (excluding large body `.pkl` files and limbs).
 MESH_FILE = re.compile(r'^(mecha_coax|head_coax_bare|face_term|face_head|face_partition)_[0-9a-f]{16}\.(?:npz|json)$')
 MESH_SOURCES = re.compile(r'^mecha_coax_.+_sources\.json$')
-#: What a build leaves beside its libraries that is no library: its markers and its half-written ones.
-PASSING = ('.building', '.part')
+#: What a build leaves beside its libraries that is no library: its markers, its half-written ones, gcov's notes and counts.
+PASSING = ('.building', '.part', '.gcno', '.gcda')
 #: What a job lays in its build folder beside them: its machine's key (`key`, its target after it; gate.yml).
 KEYED = 'carried.key'
 
@@ -76,14 +78,14 @@ def alike(folders, but=None):
 
 def union(out, folders, now=None, but=None):
     """`folders`' libraries in `out`, those of one kind of machine (`alike`): of each library's kind (LIBRARY: its name
-    without its digest) the newest, none KEPT_S older than `now`, nothing half-built; and every other file each folder
-    holds, the newest. The names laid, sorted."""
+    without its digest) the newest, none KEPT_S older than `now`, nothing half-built nor a process's own; and every other
+    file each folder holds, the newest. The names laid, sorted."""
     now = time.time() if now is None else now
     newest = {}
     for folder in alike(folders, but):
         for name in os.listdir(folder):
             path = os.path.join(folder, name)
-            if not os.path.isfile(path) or name.endswith(PASSING + (WARNINGS,)):
+            if not os.path.isfile(path) or name.endswith(PASSING + (WARNINGS,)) or PROCESS_OWN.match(name):
                 continue
             built = LIBRARY.match(name)
             kind, at = (built.group(1) if built else name), os.path.getmtime(path)

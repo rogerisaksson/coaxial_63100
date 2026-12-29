@@ -5,9 +5,19 @@ import re
 import threading
 from contextlib import suppress
 
+from tools.cores.compiler import GCOV_VAR
+
 #: Beside a library, what its build warned, a line each: a process that finds it built is told the same (`said`),
 #: a carried build's as its own - else a check of a core's warnings held on a cache's hit and compiled nothing.
 WARNINGS = '.warnings'
+#: What a build for gcov is named by after its core.
+COUNTED = '_gcov'
+
+
+def named(name):
+    """The core `name` as its library's file is named here: a build for gcov (GCOV_VAR) apart, for each of the two let go of
+    the other as it was laid (`pruned`) - a gate's one check that counts left every process after it without its libm."""
+    return name + COUNTED * bool(os.environ.get(GCOV_VAR))
 
 
 def laid(lib):
@@ -36,12 +46,13 @@ def told(lib, warnings):
 def pruned(lib, name):
     """`name`'s other builds gone once `lib` is laid: each change of its sources built one and kept it - 11 369 over
     1757 cores, 1.2 GB, one core 1015 times -, and a build its process could not lay (`build.cached`) after it went; one a
-    process holds stays, as Windows removes no open file."""
+    process holds stays, as Windows removes no open file, and what its build warned with it: without, it was built no more
+    (`laid`), and every process after built it anew."""
     from tools.dev.census import alive
     own = re.compile(re.escape(name) + r'_(?:([0-9a-f]{12})|(\d+)(?:_\d+)?)\.(?:dll|so)$')
     for other in glob.glob(os.path.join(os.path.dirname(lib), glob.escape(name) + '_*')):
         built = own.match(os.path.basename(other))
         if other != lib and built and (built.group(1) or not alive(int(built.group(2)))):
-            for gone in (other, other + WARNINGS):
-                with suppress(OSError):
-                    os.remove(gone)
+            with suppress(OSError):
+                os.remove(other)
+                os.remove(other + WARNINGS)

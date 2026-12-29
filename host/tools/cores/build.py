@@ -16,7 +16,7 @@ import tempfile
 
 from tools import REPO
 from tools.cores.compiler import CROSS, GCOV_VAR, ISA_VAR, find_cc
-from tools.cores.kept_libs import laid, pruned, said, told
+from tools.cores.kept_libs import laid, named, pruned, said, told
 from tools.dev import arithmetic
 
 #: The compiler a Windows package holds, and the header and the library MuJoCo's package does.
@@ -294,7 +294,7 @@ def library_path(sources, includes, name, extra=(), heads=None):
         with open(path, 'rb') as f:
             digest.update(f.read())
     digest.update(headers(beside(sources, includes)) if heads is None else heads)
-    return os.path.join(OUT, '%s_%s%s' % (name, digest.hexdigest()[:12],
+    return os.path.join(OUT, '%s_%s%s' % (named(name), digest.hexdigest()[:12],
                                           '.dll' if os.name == 'nt' else '.so'))
 
 
@@ -346,14 +346,14 @@ def cached(sources, includes, name, extra=(), heads=None):
         if cc is None:
             raise RuntimeError('%s is C built on this host, and there is no C compiler here '
                                '(setup.ps1 installs one)' % name)
-        made, warnings = build(cc, sources, includes, '%s_%d_%d' % (name, os.getpid(), threading.get_ident()), extra)
+        made, warnings = build(cc, sources, includes, '%s_%d_%d' % (named(name), os.getpid(), threading.get_ident()), extra)
         WARNED[name] = warnings
         told(lib, warnings)
         try:
             os.replace(made, lib)
         except OSError:
             return made, warnings           # another process's is there, loaded
-        pruned(lib, name)
+        pruned(lib, named(name))
         return lib, warnings
     finally:
         unmarked(marker)

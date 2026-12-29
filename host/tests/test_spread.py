@@ -176,7 +176,9 @@ def test_a_run_carries_what_it_built(report):
         for k, files in enumerate(({'wbc_aaaaaaaaaaaa.so': 3600, 'wbc_aaaaaaaaaaaa.so.warnings': 3600,
                                     'isa_cccccccccccc.so': 9 * 86400, 'native_1.flags': 60},
                                    {'wbc_bbbbbbbbbbbb.so': 60, 'wbc_bbbbbbbbbbbb.so.warnings': 60,
-                                    'regressor_14b074ea8b67_865d70b9b63c.so': 60, 'wbc_dddddddddddd.so.building': 1})):
+                                    'regressor_14b074ea8b67_865d70b9b63c.so': 60, 'wbc_dddddddddddd.so.building': 1,
+                                    'libm_eeeeeeeeeeee.dll': 120, 'libm_10116_5236.dll': 1,
+                                    'libm_10116_5236.dll-libm.gcda': 1})):
             folder = os.path.join(top, 'job%d' % k, 'hosttest')
             os.makedirs(folder)
             for name, age in files.items():
@@ -195,9 +197,10 @@ def test_a_run_carries_what_it_built(report):
                     f.write(said)
         kinds = [[os.path.basename(f) for f in carried.alike(folders, but)] for but in (None, 'avx2')]
         other = carried.union(os.path.join(top, 'other'), folders, now, but='avx2')
-    report.check("of each library's kind the newest with what its build warned, none a week old, nothing half-built, "
-                 "the rest kept", laid == ['native_1.flags', 'regressor_14b074ea8b67_865d70b9b63c.so', 'wbc_bbbbbbbbbbbb.so',
-                                           'wbc_bbbbbbbbbbbb.so.warnings'], laid)
+    report.check("of each library's kind the newest with what its build warned, none a week old, nothing half-built nor a "
+                 "process's own, the rest kept", laid == [
+                     'libm_eeeeeeeeeeee.dll', 'native_1.flags', 'regressor_14b074ea8b67_865d70b9b63c.so',
+                     'wbc_bbbbbbbbbbbb.so', 'wbc_bbbbbbbbbbbb.so.warnings'], laid)
     report.check("one kind of machine's builds alone make an entry: those of the key most jobs hold, then of the next",
                  kinds == [['0', '2'], ['1']] and other == ['carried.key', 'wbc_%012x.so' % 1], (kinds, other))
     stem = carried.key().split('-')
