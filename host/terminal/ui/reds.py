@@ -17,6 +17,15 @@ def red(how, *words):
         FAILED.append(functools.partial(how, *words))
 
 
+def later(how, *words):
+    """A red line for the shell's screen alone, by `how(*words)`: kept where the tube holds the screen (FAILED), whose page
+    says it its own way; said now where none does."""
+    if window.HELD[0]:
+        FAILED.append(functools.partial(how, *words))
+    else:
+        how(*words)
+
+
 def said_again():
     """The red lines kept (FAILED) said again where the cursor stands, each as it was said, and let go."""
     for again in FAILED:

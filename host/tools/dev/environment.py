@@ -117,14 +117,16 @@ def editable():
 
 
 def cores():
-    """Each host core built where it is not, side by side, and each built library's warnings said; then each asked again
-    from the disk in a process of its own: 1 where one is not built, its name said."""
+    """Each host core built where it is not, side by side - this interpreter's own before the rest, whose modules load them
+    as they are imported (`tools.cores.first`) -, and each built library's warnings said; then each asked again from the
+    disk in a process of its own: 1 where one is not built, its name said."""
     env = dict(os.environ, PYTHONUTF8='1')
     code = subprocess.call([sys.executable, '-X', 'utf8', '-c', '''
 import importlib, itertools, sys
 from concurrent.futures import ThreadPoolExecutor
-from tools.cores import build
+from tools.cores import build, first
 wide, alone = (words.split() for words in sys.argv[1:])
+first.laid()
 held = {name: importlib.import_module('tools.cores.' + name) for name in wide + alone}
 done = itertools.count(1)
 def laid(names):

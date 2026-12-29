@@ -83,6 +83,18 @@ The terminal's pages and what they draw. The host's other findings:
   first frame took 2.8 s for 0.55, each after it 62 ms for 27. What is built is
   loaded now, and a core neither built nor to be built says so
   (`tools.cores.found`).
+- A core the compiler refuses ended the terminal: the front page's frame asked
+  for the drawings' core anew each time, its sixteen sources compiled eight
+  times in ten seconds, and raised what the compiler said. The bar before it
+  had said READY. Now the core's numpy twin stands in for it, asked for no
+  more; the bar names what is refused and why, and waits for Enter; the shell's
+  screen is told after (`terminal.cold`, `terminal.warmup`).
+- A terminal opened after a change of C stood with nothing on its screen: the
+  interpreter's own three cores were built one after another, as the modules
+  that load them were imported. They are laid side by side first, and said
+  (`tools.cores.first`), and the rest are a task each on the bar. Every library
+  gone, on a loaded desk: the first word at 4 s for 9 and 10, every core laid
+  at 17 and 23 s for 26 and 27, two pairs.
 - THERMAL OBSERVER said `AFE off` with AFE_ON high: no reading yet, the first
   sample is 30 s after opening. The page says which now.
 - THERMAL OBSERVER and the side columns, a review's 29 findings against the

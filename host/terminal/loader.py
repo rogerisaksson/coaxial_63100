@@ -461,9 +461,8 @@ def _opened(args, state, view, interactive, tubed):
     stopped."""
     tasks = []
     if interactive and tubed:
-        from terminal import warmup
-        tasks = warmup.cold_tasks(args.port, args.simulated, state, include_preload=args.name not in OWN_MODEL,
-                                  target=args.name)
+        from terminal import cold
+        tasks = cold.tasks(args.port, args.simulated, state, include_preload=args.name not in OWN_MODEL, target=args.name)
     if not tasks:
         kept(args, [view[0]] if view is not None else pages(), direct=view is not None)
     preloading = any(k == 'mesh' for k, _l, _f in tasks)

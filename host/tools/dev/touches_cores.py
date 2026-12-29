@@ -2,8 +2,8 @@
 from tools.dev.suites import QUADS, VIEWS
 from tools.dev.suites_named import (AERO_CORE, BOOT_CLIENT, BOOT_CORE, BORNE, CLASSES, COMPILED, CONTAINER_RELAY,
                                     CTRL_CORE, DAQ_CORE, DOCKS, DRIVE_CORE, DRIVE_OBSERVER, ENGRAMS, FILTER_CORE, GAZE,
-                                    HOTSWAP, LEAP, LIBM, MIRRORS, MODBUS_CORE, ORTHO, PAINT, PORTED, QUAD_STREAMS,
-                                    QUICK, REACH, REGISTRY, RELIEF, RENDER, SENSORLESS, SHTP_CORE, SIGHT, STRUCTURE, SYSID,
+                                    HOTSWAP, LEAP, LIBM, MIRRORS, MODBUS_CORE, ORTHO, PAINT, PLATFORM, PORTED, QUAD_STREAMS,
+                                    QUICK, REACH, REGISTRY, RELIEF, RENDER, SENSORLESS, SETUP, SHTP_CORE, SIGHT, STRUCTURE, SYSID,
                                     THERMAL_APP, THERMAL_CORE, TICK, VECTORIZED, WAYFINDER, WBC_CORE, WEAR, WORLD_CORE)
 
 #: tools/cores/'s rows of the path map (`touches.TOUCHES`) in its order: a module's before the folder's own.
@@ -17,6 +17,9 @@ CORES = (
     ('host/tools/cores/wbc.py',                (STRUCTURE, WBC_CORE, LEAP)),
     ('host/tools/cores/wbc_sources.py',        (STRUCTURE, WBC_CORE, LEAP, VECTORIZED, TICK, LIBM)),
     ('host/tools/cores/libm',                  (STRUCTURE, LIBM, VECTORIZED, MIRRORS)),
+    # The one way to a core that has a twin, and this interpreter's own laid before the rest.
+    ('host/tools/cores/found.py',              (STRUCTURE, LIBM, QUICK, PLATFORM, *VIEWS)),
+    ('host/tools/cores/first.py',              (STRUCTURE, LIBM, SETUP)),
     ('host/tools/cores/arrays.py',             (STRUCTURE, WBC_CORE, LEAP)),
     ('host/tools/cores/motion.py',             (STRUCTURE, WBC_CORE, PORTED)),
     ('host/tools/cores/step.py',               (STRUCTURE, WBC_CORE, PORTED, QUICK)),

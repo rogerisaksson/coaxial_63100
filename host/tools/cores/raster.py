@@ -98,7 +98,7 @@ def at(a):
 
 def current() -> bool:
     """Whether `raster.c` is already loaded or compiled on disk for this host."""
-    return library.cache_info().currsize > 0 or build.is_built(SOURCES, [], 'raster', FLAGS)
+    return found.here(library, SOURCES, [], 'raster', FLAGS)
 
 
 def ensure():

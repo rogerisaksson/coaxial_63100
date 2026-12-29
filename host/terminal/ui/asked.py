@@ -28,6 +28,8 @@ from terminal.ui.stage import stage
 ASK_S, ASK_MOST_S = 0.02, 600.0
 #: What the capsule says while each answer's work runs: the ST-Link's port takes 22 s (docs/BOOT.md).
 LOADING = {owning.YES: 'LOADING THIS BUILD', owning.LATER: 'LAYING THE HOST FROM GIT'}
+#: What Enter is typed as.
+ENTER = ('\r', '\n')
 #: The keys at the box's foot, as setup's box and the front page's say them.
 FOOT = (('UP DOWN', 'NAVIGATE'), ('ENTER', 'SELECT'), ('U', 'UPDATE'), ('L', 'LATER'), ('Q', 'QUIT'))
 #: Whether the last question's answer was no: the loader's, read once (`left`).
@@ -43,7 +45,7 @@ def answer_of(typed, answers, picked=0, leave=None):
         word = key.lower()
         if word in ('up', 'down'):
             picked = (picked + (1 if word == 'down' else -1)) % len(answers)
-        elif word in ('\r', '\n'):
+        elif word in ENTER:
             return answers[picked][0], picked
         elif word in keyed:
             return keyed[word], picked
@@ -104,7 +106,7 @@ def entered(keys, clock=time.monotonic, sleep=time.sleep):
     until = clock() + ASK_MOST_S
     while clock() < until:
         leave, _zoom = keys.poll()
-        if leave or any(key in ('\r', '\n') for key in keys.taken()):
+        if leave or any(key in ENTER for key in keys.taken()):
             return True
         sleep(ASK_S)
     return False

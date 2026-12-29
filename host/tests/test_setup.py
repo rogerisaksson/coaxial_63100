@@ -43,7 +43,8 @@ from setup_tasks_kit import (test_every_task_has_one_who_runs_it, test_one_sourc
 from setup_warm_kit import (test_a_drawing_is_kept_by_what_it_read, test_a_drawing_s_pieces_side_by_side,
                             test_a_kept_library_tells_what_its_build_warned, test_a_build_leaves_the_others_whole,
                             test_a_library_is_named_by_what_it_is_built_of,
-                            test_a_library_is_compiled_a_source_at_a_time)
+                            test_a_library_is_compiled_a_source_at_a_time,
+                            test_an_object_held_as_it_is_let_go_fails_no_build)
 from test_modbus_core import Report
 from tools import HOST, REPO
 from tools.dev import depends, pythons, shell
@@ -254,6 +255,7 @@ ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_r
           test_the_desk_books_a_guest_and_runs_it_as_a_runner_does,
           test_a_drawing_s_pieces_side_by_side, test_a_library_is_compiled_a_source_at_a_time,
           test_a_drawing_is_kept_by_what_it_read, test_a_kept_library_tells_what_its_build_warned, test_a_build_leaves_the_others_whole,
+          test_an_object_held_as_it_is_let_go_fails_no_build,
           test_a_library_is_named_by_what_it_is_built_of)
 
 

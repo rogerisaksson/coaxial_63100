@@ -30,7 +30,7 @@ PRESETS, BUILT = ('Debug', 'Release'), re.compile(r'^BUILD\s+(\S+)\s+(.*)$', re.
 #: The firmware's build and the emulator, in host/; the image the emulator runs.
 BUILDS, EMULATES = os.path.join('tools', 'target', 'build_and_flash.py'), os.path.join('tools', 'emu', 'emulator.py')
 IMAGE = os.path.join(REPO, 'build', PRESETS[0], 'coaxial_63100.elf')
-#: The robot's meshes as the terminal lays them before its first page (host/terminal/warmup.py), each of their parts
+#: The robot's meshes as the terminal lays them before its first page (host/terminal/cold.py), each of their parts
 #: counted as it is begun.
 MESHES = (
     'from coaxial.graphics import head_coax as head; '

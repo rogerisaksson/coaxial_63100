@@ -427,8 +427,8 @@ def _beside(args, preload, warmup_tasks, moved, hosted):
     menu_link.BROKER['preload'] = state
     alone = preload is None and not args.frames
     if warmup_tasks is None and alone:
-        from terminal import warmup
-        warmup_tasks = warmup.cold_tasks(args.port, args.simulated, state)
+        from terminal import cold
+        warmup_tasks = cold.tasks(args.port, args.simulated, state)
     reads = alone and not any(k == 'mesh' for k, _l, _f in (warmup_tasks or ()))
     return warmup_tasks, menu_watch.Watch(args, state, reads, moved=moved, hosted=hosted)
 

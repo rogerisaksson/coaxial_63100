@@ -222,7 +222,9 @@ def _apart(cc, lib, sources, cflags, linked):
     """The warnings of `lib` built a source at a time under `cflags`, as many at once as `compile_workers` lets, and its
     objects put together under `linked`; every source compiled before the first refusal is raised."""
     cc_env = _cc_env()
-    with tempfile.TemporaryDirectory(prefix=os.path.splitext(os.path.basename(lib))[0] + '_', dir=OUT) as tmp:
+    # what a scanner holds of the objects as they are let go is left: Windows removes no open file, and the library is laid
+    with tempfile.TemporaryDirectory(prefix=os.path.splitext(os.path.basename(lib))[0] + '_', dir=OUT,
+                                     ignore_cleanup_errors=True) as tmp:
         objs = [os.path.join(tmp, '%d.o' % i) for i in range(len(sources))]
         with ThreadPoolExecutor(max_workers=compile_workers(len(sources))) as pool:
             compiled = list(pool.map(lambda src, obj: _ran(cc, ['-c', '-o', obj, src] + cflags, cc_env), sources, objs))

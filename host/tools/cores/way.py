@@ -23,7 +23,7 @@ _way_tls = threading.local()
 
 def current() -> bool:
     """Whether `way.c` is already loaded or compiled on disk for this host."""
-    return library.cache_info().currsize > 0 or build.is_built(WAY_SOURCES, WAY_INCLUDES, 'way', WAY_FLAGS)
+    return found.here(library, WAY_SOURCES, WAY_INCLUDES, 'way', WAY_FLAGS)
 
 
 def ensure():

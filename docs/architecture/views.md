@@ -10,8 +10,9 @@ terminal/           python -m terminal: the loader (pages/ read, listed on the
                     front page (menu: the chooser, L the tier, F the mouse to
                     the turntable; menu_hover, menu_link, readout; stand: the
                     turntable - the board, the robot standing, the quad
-                    hovering, torn one into the next); warmup (the progress
-                    before the front page while the cores compile); compiling
+                    hovering, torn one into the next); cold (what a start
+                    finds behind its sources, a task a core) and warmup (their
+                    progress before the front page); compiling
                     (the machines' control systems compiled behind the front
                     page, an entry greyed till the entry's machine is done);
                     tier (the boards the pages run on, kept from run to run:

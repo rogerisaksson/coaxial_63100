@@ -1,9 +1,9 @@
 """Centered Braille progress screen shown before the menu while 3D and host C11 cores compile."""
 from contextlib import contextmanager
+import dataclasses
 import math
-import os
-import subprocess
 import sys
+import textwrap
 import threading
 import time
 
@@ -15,26 +15,23 @@ from rich.live import Live
 from rich.text import Text
 
 from coaxial.draw.cross_section import BRAILLE, BRAILLE_BITS, DOTS_X, LED_PITCH
+from terminal import cold
 from terminal.compiling import SPIN, SPIN_HZ
 from terminal.ui.chrome import Chrome, Crt
 from terminal.ui.console import Keys
-from machine.process import tether
 from terminal.ui.laid import Laid
 from terminal.ui.screen import FPS_CAP, paced
 from terminal.ui.stage import band_of, curtain, stage
 from terminal.ui.taskbar import footer
 
-#: Asymptotic creep parameters, reap timeout, and dot rows lit in the upper and lower Braille bar rows.
-CREEP_TAU_S, CREEP_CAP, PROC_REAP_S = 1.8, 0.92, 2.0
+#: Asymptotic creep parameters, and dot rows lit in the upper and lower Braille bar rows.
+CREEP_TAU_S, CREEP_CAP = 1.8, 0.92
 WARMUP_ROWS = ((1, 2, 3), (0, 1, 2))
-_PROCS: list = []
 #: The boot capsules on the screen, the innermost last: a question is drawn in it (`asking`).
 _UP: list = []
-_PROCS_GEN: list = [0]
-_PROCS_LOCK = threading.Lock()
-#: The bar's most cells; on a page this wide it takes a third, on a narrower one all but a margin; the page's width
-#: where none is told.
-BAR_MOST, BAR_THIRD_COLS, BAR_MARGIN, PIPED_COLS = 46, 72, 14, 120
+#: The bar's most cells; on a page this wide it takes a third, on a narrower one all but a margin; the page's columns and
+#: rows where none are told.
+BAR_MOST, BAR_THIRD_COLS, BAR_MARGIN, PIPED_COLS, PIPED_ROWS = 46, 72, 14, 120, 36
 #: The boot capsule's bar: where its creep stops until a step is told, what it creeps by at each tick, the tick, s, how
 #: far past a told step it may creep and how far in all.
 BOOT_CEILING, BOOT_CREEP, BOOT_TICK_S, BOOT_AHEAD, BOOT_MOST = 0.90, 0.015, 0.04, 0.08, 0.95
@@ -44,89 +41,11 @@ UP, CLOSED, OFF = 'up', 'closed', 'off'
 BOOT_MIN_S = 0.35
 #: How long the whole 100% bar stands on an interactive terminal vs a non-TTY smoke run, s.
 BOOT_HOLD_S, WHOLE_S = 0.14, 0.06
-#: What a task just begun shows, the robot's meshes' and the raster core's; the most one not done shows, and all of them.
-MESHES_BEGUN, RASTER_BEGUN, TASK_MOST, TASKS_MOST = 0.05, 0.15, 0.95, 0.99
-
-
-def close_proc(proc):
-    """Terminate process tree if running, close stdout pipe, and reap `proc` within `PROC_REAP_S`."""
-    if proc.poll() is None:
-        from tools.dev import focus
-        focus.kill_tree(proc.pid)
-        try:
-            proc.kill()
-        except OSError:
-            pass
-    if proc.stdout is not None:
-        try:
-            proc.stdout.close()
-        except OSError:
-            pass
-    try:
-        proc.wait(timeout=PROC_REAP_S)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-
-
-def _warm_group(group):
-    """Return a warmup runner compiling every cold C11 core in `group` sequentially within its slot."""
-    def _run(step):
-        cold = [(mod, lbl) for mod, lbl in group if not mod.current()]
-        for k, (mod, lbl) in enumerate(cold):
-            step((k + 0.1) / max(1, len(cold)), lbl)
-            mod.ensure()
-    return _run
-
-
-def _warm_robot_meshes(step):
-    """Build cold coaxial robot head/face/mecha `.npz` caches in a child process so the UI stays 30 FPS."""
-    from tools import REPO
-    host = os.path.join(REPO, 'host')
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in (host, os.environ.get('PYTHONPATH')) if p))
-    code = ('from coaxial.graphics import head_coax; '
-            'head_coax.warm_robot_meshes(lambda s, d: print(f"{s:.2f}|{d}", flush=True))')
-    step(MESHES_BEGUN, 'MECHA & FACE PARTITION')
-    with _PROCS_LOCK:
-        gen = _PROCS_GEN[0]
-    proc = subprocess.Popen(
-        [sys.executable, '-X', 'utf8', '-c', code], cwd=host, env=env,
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace')
-    tether.hold(proc)
-    with _PROCS_LOCK:
-        if _PROCS_GEN[0] != gen:
-            aborted = True
-        else:
-            aborted = False
-            _PROCS.append(proc)
-    if aborted:
-        close_proc(proc)
-        return
-    try:
-        for raw in proc.stdout or ():
-            share_s, sep, detail = raw.strip().partition('|')
-            if sep:
-                try:
-                    step(float(share_s), detail)
-                except ValueError:
-                    pass
-        try:
-            proc.wait(timeout=PROC_REAP_S)
-        except subprocess.TimeoutExpired:
-            pass
-    finally:
-        close_proc(proc)
-        with _PROCS_LOCK:
-            if proc in _PROCS:
-                _PROCS.remove(proc)
-
-
-def _stop_procs():
-    """Terminate any running warmup child processes when the user exits the warmup curtain early."""
-    with _PROCS_LOCK:
-        _PROCS_GEN[0] += 1
-        procs = list(_PROCS)
-    for proc in procs:
-        close_proc(proc)
+#: The most of all the tasks together that shows before the last is done.
+TASKS_MOST = 0.99
+#: The rows a refused task's words take at the most, those it takes with its label and the air above it, and the page's
+#: that are not theirs.
+WORDS_ROWS, REFUSED_ROWS, OTHER_ROWS = 3, 5, 16
 
 
 def _lit_bits(x0, filled, whole, rows):
@@ -323,9 +242,21 @@ def asking(card, label='FIRMWARE', court=None):
         capsule.asks(None)
 
 
-def compose(port: str, share: float, label: str, detail: str, elapsed: float, size=None) -> Laid:
-    """Full-screen layout centering the Braille progress panel inside the CRT Chrome HUD."""
-    width = size.width if size else PIPED_COLS
+def _refused_rows(refused, cells, height):
+    """Each of `refused` ((label, why) ...) by its label and, under it, the words that say why: as many as a page `height`
+    rows high has room for, the rest counted."""
+    from tools.cores import found
+    rows, shown = [], max(1, (height - OTHER_ROWS) // REFUSED_ROWS)
+    for label, why in refused[:shown]:
+        rows += [Text(''), Text(('NOT BUILT: %s' % label)[:cells], style='tint.red', no_wrap=True),
+                 *[Text(row, style='label') for row in textwrap.wrap(found.told(why), cells)[:WORDS_ROWS]]]
+    return rows + [Text(''), Text('AND %d MORE' % (len(refused) - shown), style='tint.red')] * (len(refused) > shown)
+
+
+def compose(port: str, share: float, label: str, detail: str, elapsed: float, size=None, refused=()) -> Laid:
+    """Full-screen layout centering the Braille progress panel inside the CRT Chrome HUD; what is `refused` ((label, why)
+    ...) under it, and, the `share` whole, the key that goes on without."""
+    width, height = (size.width, size.height) if size else (PIPED_COLS, PIPED_ROWS)
     bar_cells = min(BAR_MOST, max(24, width // 3))
     pct = remaining_text(share)
     spin = SPIN[int(max(0.0, elapsed) * SPIN_HZ) % len(SPIN)]
@@ -337,13 +268,13 @@ def compose(port: str, share: float, label: str, detail: str, elapsed: float, si
     det_room = max(8, bar_cells - len(clk) - 1)
     foot = Text.assemble((detail[:det_room].ljust(det_room), 'label'), ' ', (clk, 'label'))
     foot.no_wrap = True
-    body = Group(head, Text(''), braille_bar(share, bar_cells), Text(''), foot)
+    body = Group(head, Text(''), braille_bar(share, bar_cells), Text(''), foot, *_refused_rows(refused, bar_cells, height))
     card = Panel(body, title=Text(' COMPILING 3D & HOST CORES ', style='name'),
                  title_align='left', box=box.HEAVY, border_style='frame.hud',
                  padding=(1, 2), width=bar_cells + 6)
     centred = Chrome(Align(card, align='center', vertical='middle'),
                      'COAXIAL 63100', lock=True, tags=True)
-    bar = footer((('Q', 'EXIT'),))
+    bar = footer((*((('ENTER', 'GO ON WITHOUT'),) if refused and share >= 1.0 else ()), ('Q', 'EXIT')))
     whole = Laid()
     whole.split_column(
         Laid(band_of('COAXIAL 63100', 'PORT: %s' % port, Text('WARMING CORES', style='bar.dim')),
@@ -354,160 +285,97 @@ def compose(port: str, share: float, label: str, detail: str, elapsed: float, si
     return whole
 
 
-_CRAFT_PAGES = frozenset(('quad', 'helicopter', 'ornithopter', 'aerobat'))
+@dataclasses.dataclass
+class Slot:
+
+    """A task as the curtain tells it: what it is called, the share of it done, what it is at, whether it has ended, and why
+    its product is not here - '' where it is."""
+
+    label: str
+    share: float = 0.0
+    detail: str = 'COMPILING'
+    ended: bool = False
+    refused: str = ''
 
 
-def _board_tasks(port, simulated, target):
-    """The tasks of a page that reads a board: its firmware's images, the native board's core."""
-    from tools.target import current
-    tasks = []
-    if not current.is_current():
-        tasks.append(('images', 'STM32 FIRMWARE IMAGES',
-                      lambda step: (step(0.1, 'NINJA DEBUG & RELEASE'), current.ensure(quiet=True))))
-    from tools.cores import raster
-    if not raster.current():
-        tasks.append(_raster_task(raster))
-    if not simulated and (target is None or str(port).startswith('native:')):
-        from tools.cores import build, native
-        if build.find_cc() is not None and not native.current():
-            tasks.append(('board', 'STM32H753 BOARD & WORLD C11',
-                          lambda step: (step(0.1, 'FIRMWARE & WORLD SIL'), native.ensure())))
-    return tasks
-
-
-def _raster_task(raster):
-    """The drawings' core's."""
-    return ('raster', '3D ENGINE & BRAILLE C11',
-            lambda step: (step(RASTER_BEGUN, 'MESH, TRIANGLES & BRAILLE'), raster.ensure()))
-
-
-def _sim_tasks():
-    """The stand-ins' and the flights' cores'."""
-    from tools.cores import aero, libm_quick, mppi, quick, stand
-    cores = ((stand, 'STAND-IN & THERMAL C11'),
-             (aero, 'FLIGHT AERO C11'),
-             (mppi, 'MPPI TRAJECTORY C11'),
-             (quick, 'FAST KERNEL GLUE C11'),
-             (libm_quick, 'DETERMINISTIC LIBM C11'))
-    if all(mod.current() for mod, _lbl in cores):
-        return []
-    return [('sim_cores', 'FLIGHT, STAND-IN & GLUE C11', _warm_group(cores))]
-
-
-def _robot_tasks():
-    """The robot's cores' and the meshes' of its head and its mechanism."""
-    from coaxial.graphics import head_coax
-    from tools.cores import identify, prefetch, vision, way, wbc
-    cores, tasks = ((wbc, 'HUMANOID WBC C11'),
-                    (prefetch, 'L1/L2/L3 CACHE LOADER C11'),
-                    (identify, 'SYSID & KINEMATICS C11'),
-                    (vision, 'STEREO SGM & VOXELS C11'),
-                    (way, 'WAYFINDER & GAPS C11')), []
-    if any(not mod.current() for mod, _lbl in cores):
-        tasks.append(('cores', 'WBC, VISION & WAY C11', _warm_group(cores)))
-    if not head_coax.robot_meshes_current():
-        tasks.append(('robot_meshes', 'ROBOT 3D HEAD & MECHA MESHES', _warm_robot_meshes))
-    return tasks
-
-
-def _mesh_tasks(state):
-    """The board's mesh's decimates', read into the front page's `state`."""
-    from coaxial.draw import orientation
-    from coaxial.graphics import preload as pickled
-    from terminal import loader
-    if pickled.whole(pickled.load(orientation.MODEL)):
-        return []
-
-    def warm_mesh(step):
-        seen = [0]
-
-        def on_step(line: str):
-            seen[0] += 1
-            step(min(TASK_MOST, seen[0] / 10.0), line.upper())
-
-        loader.preload(state, interactive=False, on_step=on_step)
-    return [('mesh', '3D MODEL DECIMATES & SHADOWS', warm_mesh)]
-
-
-def cold_tasks(port: str, simulated: bool, state: dict, include_preload: bool = True,
-               target=None) -> list:
-    """Return `[(key, label, runner)]` for cold 3D/board/host C11 cores, robot meshes, and STL decimates."""
-    from tools.cores import raster
-
-    robot, craft = target == 'humanoid', target in _CRAFT_PAGES
-    tasks = []
-    if not craft and not robot:
-        tasks += _board_tasks(port, simulated, target)
-    elif not raster.current():
-        tasks.append(_raster_task(raster))
-    if not robot:
-        tasks += _sim_tasks()
-    if not craft:
-        tasks += _robot_tasks()
-    if include_preload and not craft and not robot:
-        tasks += _mesh_tasks(state)
-    return tasks
-
-
-def _worked(slots, lock, idx, fn):
-    """One task run, its share and what it is at told in `slots`[idx] [share, done, label, detail]."""
-    def step(sub_share: float, detail: str = ''):
+def _worked(slot, lock, runner):
+    """One task run, the share done and what it is at told in its `slot`, and at its end why its product is not here."""
+    def step(share: float, detail: str = ''):
         with lock:
-            slots[idx][0] = max(slots[idx][0], min(TASK_MOST, float(sub_share)))
-            if detail:
-                slots[idx][3] = detail
+            slot.share = max(slot.share, min(cold.TASK_MOST, float(share)))
+            slot.detail = detail or slot.detail
 
-    try:
-        fn(step)
-    finally:
-        with lock:
-            slots[idx][0] = 1.0
-            slots[idx][1] = True
+    why = cold.refused(runner, step)
+    with lock:
+        slot.share, slot.ended, slot.refused = 1.0, True, why
 
 
-def _progress(snap, creep, shown) -> tuple[float, str, str, bool]:
-    """(the share to show, never under `shown`, the label and the detail of the first task not done, whether all are) of
-    `snap` (the tasks' slots), one not begun taken as far as `creep`."""
-    done_n = sum(1 for s in snap if s[1])
-    if done_n == len(snap):
-        return 1.0, snap[-1][2], 'STEP %d OF %d  %s' % (len(snap), len(snap), 'READY'), True
-    share = sum(1.0 if s[1] else max(s[0], creep) for s in snap) / len(snap)
-    active = next(s for s in snap if not s[1])
-    return (max(shown, min(TASKS_MOST, share)), active[2],
-            'STEP %d OF %d  %s' % (min(len(snap), done_n + 1), len(snap), active[3]), False)
+class _Under:
+
+    """The tasks under the curtain, each worked in a thread of its own: what they have come to together at each frame."""
+
+    def __init__(self, tasks):
+        self.lock, self.slots = threading.Lock(), [Slot(label) for _key, label, _fn in tasks]
+        self.began, self.shown = time.monotonic(), 0.0
+        #: Whether all have ended, what is refused of them ((label, why) ...) and when a curtain that names it falls unread.
+        self.ended, self.refused, self.until = False, [], math.inf
+        for slot, (key, _label, fn) in zip(self.slots, tasks):
+            threading.Thread(target=_worked, args=(slot, self.lock, fn), name='warmup-%s' % key, daemon=True).start()
+
+    def told(self, elapsed):
+        """(the share done, never under the last told, the label and the detail of the first task not ended) at `elapsed` s,
+        one not begun taken as far as the creep; how all have ended, where they have."""
+        with self.lock:
+            snap = [dataclasses.replace(slot) for slot in self.slots]
+        under, self.refused = [s for s in snap if not s.ended], [(s.label, s.refused) for s in snap if s.refused]
+        self.ended, creep = not under, CREEP_CAP * (1.0 - math.exp(-elapsed / CREEP_TAU_S))
+        if self.ended:
+            last = '%d NOT BUILT' % len(self.refused) if self.refused else 'READY'
+            return 1.0, snap[-1].label, 'STEP %d OF %d  %s' % (len(snap), len(snap), last)
+        share = sum(1.0 if s.ended else max(s.share, creep) for s in snap) / len(snap)
+        self.shown = max(self.shown, min(TASKS_MOST, share))
+        return self.shown, under[0].label, 'STEP %d OF %d  %s' % (len(snap) - len(under) + 1, len(snap), under[0].detail)
+
+    def answer(self, leave, typed, now):
+        """What the keys `typed` by `now` answer: False, out of the terminal; True, on without what is refused, or the curtain
+        fallen unread (`asked.ASK_MOST_S`); None, neither."""
+        from terminal.ui import asked
+        if leave == 'quit' or any(key in ('q', 'Q') for key in typed):
+            return False
+        self.until = min(self.until, now + asked.ASK_MOST_S) if self.ended else self.until
+        return True if now >= self.until or (self.ended and any(key in asked.ENTER for key in typed)) else None
+
+    def let_go(self):
+        """The processes still at a task ended, and what is refused kept for the shell's screen (`reds.later`), where the
+        curtain's words are gone with the tube."""
+        from terminal.ui import reds
+        from tools.cores import found
+        cold.stop()
+        for label, why in self.refused:
+            reds.later(print, '  %s not built - %s' % (label, found.told(why)))
 
 
 def run_in_curtain(live, keys, page, port: str, tasks: list) -> bool:
-    """Run `tasks` concurrently inside an active `curtain(page)`, returning `False` on quit."""
+    """Run `tasks` side by side inside an active `curtain(page)`, returning `False` on quit. One whose product is not here
+    after is named on the capsule, which then stands till Enter is typed, and said again on the shell's screen."""
     if not tasks:
         return True
     from tools.cores import raster
-    lock = threading.Lock()
-    slots = [[0.0, False, label, 'COMPILING'] for _key, label, _fn in tasks]
-    began = time.monotonic()
     with raster.deferred():
-        for idx, (_key, _label, fn) in enumerate(tasks):
-            threading.Thread(target=_worked, args=(slots, lock, idx, fn), name='warmup-%d' % idx,
-                             daemon=True).start()
-        shown, all_done = 0.0, False
+        under, answer = _Under(tasks), None
         try:
-            while True:
+            while answer is None:
                 now = time.monotonic()
-                elapsed = now - began
-                with lock:
-                    snap = [list(s) for s in slots]
-                shown, label, detail, all_done = _progress(
-                    snap, CREEP_CAP * (1.0 - math.exp(-elapsed / CREEP_TAU_S)), shown)
-                live.update(compose(port, shown, label, detail, elapsed, page.size), refresh=True)
-                if all_done:
+                share, label, detail = under.told(now - under.began)
+                live.update(compose(port, share, label, detail, now - under.began, page.size, under.refused), refresh=True)
+                if under.ended and not under.refused:
                     time.sleep(WHOLE_S)
                     return True
                 leave, _moved, typed = paced(keys, max(0.0, (1.0 / FPS_CAP) - (time.monotonic() - now)))
-                if leave == 'quit' or any(k in ('q', 'Q') for k in typed):
-                    return False
+                answer = under.answer(leave, typed, now)
         finally:
-            if not all_done:
-                _stop_procs()
+            under.let_go()
+    return answer
 
 
 def ensure(port: str, tasks: list) -> bool:
@@ -516,8 +384,11 @@ def ensure(port: str, tasks: list) -> bool:
         return True
     page = stage()
     if not page.is_terminal:
-        for _key, _label, fn in tasks:
-            fn(lambda *_a: None)
+        from tools.cores import found
+        for _key, label, fn in tasks:
+            why = cold.refused(fn, lambda *_told: None)
+            if why:
+                print('%s not built - %s' % (label, found.told(why)), file=sys.stderr)
         return True
     with curtain(page) as live, Keys(True, quits=frozenset(), menus=frozenset()) as keys:
         return run_in_curtain(live, keys, page, port, tasks)

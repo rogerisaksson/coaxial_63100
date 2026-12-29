@@ -31,7 +31,7 @@ _vision_tls = threading.local()
 
 def current() -> bool:
     """Whether `vision.c` is already loaded or compiled on disk for this host."""
-    return library.cache_info().currsize > 0 or build.is_built(VISION_SOURCES, [], 'vision', VISION_FLAGS)
+    return found.here(library, VISION_SOURCES, [], 'vision', VISION_FLAGS)
 
 
 def ensure():

@@ -1,7 +1,9 @@
 """What warms a machine side by side: the robot's drawing in pieces, a library a source at a time."""
 import ctypes
+import contextlib
 import glob
 import os
+import shutil
 import tempfile
 import threading
 import time
@@ -85,6 +87,40 @@ def test_a_library_is_compiled_a_source_at_a_time(report):
     report.check("a compiler waits on the process's gate, a slot a processor, and runs once one is let go",
                  stood and let and slots == build.compile_workers(os.cpu_count() or 1), (stood, let, slots))
 
+
+
+def test_an_object_held_as_it_is_let_go_fails_no_build(report):
+    """`build.build` while another holds one of its objects open - a scanner, an indexer - as the library is laid: the
+    library stands. Windows removes no open file, and the folder's cleaning raised it as the build's own fault."""
+    from tools.cores import build
+    cc = build.find_cc()
+    if cc is None:
+        print('  SKIP  no host C compiler; setup installs one')
+        return
+    held, ran = [], build._ran      # pyright: ignore[reportPrivateUsage]
+
+    def holding(compiler, args, env):
+        """A compiler's run, the first object the linker is told held open from then on."""
+        if '-c' not in args and not held:
+            held.append(opened.enter_context(open(next(a for a in args if a.endswith('.o')), 'rb')).name)
+        return ran(compiler, args, env)
+    with tempfile.TemporaryDirectory() as top, contextlib.ExitStack() as opened:
+        sources = [os.path.join(top, name) for name in ('held_one.c', 'held_two.c')]
+        for k, path in enumerate(sources):
+            with open(path, 'w', encoding='ascii') as f:
+                f.write('int held_%d(void);\nint held_%d(void) { return %d; }\n' % (k, k, k))
+        name = 'setup_held_%d' % os.getpid()
+        build._ran = holding      # pyright: ignore[reportPrivateUsage]
+        try:
+            stands = os.path.exists(build.build(cc, sources, [], name)[0])
+        except OSError as fault:
+            stands = str(fault)
+        finally:
+            build._ran = ran      # pyright: ignore[reportPrivateUsage]
+            opened.close()
+            for left in glob.glob(os.path.join(build.OUT, name + '*')):
+                shutil.rmtree(left) if os.path.isdir(left) else os.remove(left)
+    report.check('a library whose object is held as it is let go is laid', bool(held) and stands is True, (len(held), stands))
 
 
 def test_a_kept_library_tells_what_its_build_warned(report):

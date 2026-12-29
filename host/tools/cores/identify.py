@@ -25,7 +25,7 @@ _CACHE_LOCK = threading.Lock()
 
 def current() -> bool:
     """Whether `identify.c` is already loaded or compiled on disk for this host."""
-    return _lib.cache_info().currsize > 0 or build.is_built(SOURCES, INCLUDES, 'identify', FLAGS)
+    return found.here(_lib, SOURCES, INCLUDES, 'identify', FLAGS)
 
 
 def ensure():

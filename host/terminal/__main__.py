@@ -1,7 +1,8 @@
 """`python -m terminal`: the loader, guarded so a crew's spawned worker importing it runs nothing.
 
-A page named on the command line has its drawing's process (its AHEAD) started first, before the
-loader's own imports take their 0.27 s: opened by name, it finds its drawing that much nearer up.
+This interpreter's own cores are laid first (`tools.cores.first`), said where a compiler is at them: whatever is
+imported after loads them. A page named on the command line has its drawing's process (its AHEAD) started next, before
+the loader's own imports take their 0.27 s: opened by name, it finds its drawing that much nearer up.
 A module installed here that fails to import is named, with why, and setup's page asks to update
 (tools/setup/page.py `failed`): no traceback ends the terminal there.
 """
@@ -42,6 +43,11 @@ def _answered(main):
     return int(code or 0)
 
 
+def _compiling(names):
+    """What the shell is told while a compiler is at the first cores: the tube is not up yet."""
+    print('compiling %s: their C is newer than their builds' % names, file=sys.stderr, flush=True)
+
+
 def _drawing_first(argv):
     """The named page's drawing started now, where the name is a module of pages/ with an AHEAD;
     a smoke run's never."""
@@ -59,6 +65,8 @@ def _drawing_first(argv):
 if __name__ == '__main__':
     atexit.register(_gone)                  # before any other is, so after them all
     try:
+        from tools.cores import first
+        first.laid(_compiling)
         if sys.stdin.isatty() and '--frames' not in sys.argv:
             from machine.process import placed, tether
             placed.interactive()

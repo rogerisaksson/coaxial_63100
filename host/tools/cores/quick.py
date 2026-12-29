@@ -16,17 +16,13 @@ touched here but a bool result's `!= 0.0`, an array's layout read: the bits the 
 """
 import ctypes
 import functools
-import importlib.machinery
-import importlib.util
 import os
-import sys
 import sysconfig
 import threading
 
 import numpy as np
 
-from machine.carried import carrying
-from tools.cores import build
+from tools.cores import build, found
 from tools.cores.arrays import address
 from tools.cores.compiler import OWN_TAG, interpreter
 
@@ -56,9 +52,7 @@ _BUILT: list = []
 
 def current() -> bool:
     """Whether the `quick` C extension is already loaded or compiled on disk for this host."""
-    if _BUILT:
-        return True
-    return build.is_built(list(SOURCES), [sysconfig.get_paths()['include'], np.get_include()], NAMED, flags())
+    return (bool(_BUILT) and _BUILT[0] is not None) or build.is_built(list(SOURCES), _includes(), NAMED, flags())
 
 
 def ensure():
@@ -83,23 +77,19 @@ def flags():
     return ('-O2', '-DNDEBUG', '-ffp-contract=off', '-DQUICK_NUMPY=%s' % np.__version__, *interpreter())
 
 
+def _includes():
+    """The interpreter's headers and numpy's."""
+    return [sysconfig.get_paths()['include'], np.get_include()]
+
+
 def _loaded():
-    """The extension built (`flags`) and loaded, or None."""
-    try:
-        path = build.cached(list(SOURCES), [sysconfig.get_paths()['include'], np.get_include()], NAMED, flags())[0]
-        loader = importlib.machinery.ExtensionFileLoader('_quick', path)
-        spec = importlib.util.spec_from_loader('_quick', loader)
-        if spec is None:
-            raise ImportError('no spec for the built extension')
-        made = importlib.util.module_from_spec(spec)
-        loader.exec_module(made)
+    """The extension built (`flags`) and loaded, or None (`found`)."""
+    made = found.extension('_quick', list(SOURCES), _includes(), NAMED, flags())
+    if made is not None:
         made.laid(np.ndarray, np.dtype(np.float64))
         made.laid_pointer(_pointer, np.float64, np.int32, np.bool_)
         made.missing(MISS, SLOW)
-        return made
-    except (RuntimeError, OSError, ImportError, AttributeError) as e:
-        print('quick stays python: %s' % str(e)[:300], file=sys.stderr)
-        return None
+    return made
 
 
 #: The descriptors a struct's pointer lays arrays of (`pointer`).
@@ -158,6 +148,7 @@ def walker(b, todo, slow):
     scalar, a float64 array of its shape in C's order its address - or handed to `b.leaf` and the walk
     on after it; a path not there False; any other error `slow`'s, Python's own walk, to raise. None where
     the extension is not built."""
+    from machine.carried import carrying     # its package loads `machine.libm`, whose core this one is laid beside (`first`)
     q = module()
     if q is None:
         return None

@@ -34,13 +34,13 @@ def _polls(call):
 
 
 def test_core_audit_leaks_deadlocks_and_regressor(report):
-    """Regression coverage for `kept` cache leaks, `orders` 0-size reshape, `build.claimed` self-deadlock, and `warmup` pipes."""
+    """Regression coverage for `kept` cache leaks, `orders` 0-size reshape, `build.claimed` self-deadlock, and `cold` pipes."""
     import gc
     import platform
     import subprocess
     import warnings
     import numpy as np
-    from terminal import compiling, warmup
+    from terminal import cold, compiling
     from tools.cores import bodied, build, kept, orders
 
     # 1. kept.same handles NumPy scalars (`np.generic`) and kept.taken rebinds equal-content array guards.
@@ -93,18 +93,18 @@ def test_core_audit_leaks_deadlocks_and_regressor(report):
     report.check('build.claimed clears stale same-PID marker without self-deadlock',
                  got_claim and in_active and polls <= 1, (got_claim, in_active, '%d polls' % polls))
 
-    # 4. warmup.close_proc and early _stop_procs close stdout pipe without ResourceWarning; compiling.stop is safe.
+    # 4. cold.close_proc closes its process's pipe without ResourceWarning; compiling.stop is safe.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always', ResourceWarning)
         proc = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', 'print("0.5|TEST")'],
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        warmup.close_proc(proc)
+        cold.close_proc(proc)
         closed_pipe = proc.stdout is None or proc.stdout.closed
         del proc
         gc.collect()
     res_warns = [w for w in caught if issubclass(w.category, ResourceWarning)]
     compiling.stop()
-    report.check('warmup.close_proc closes subprocess pipes cleanly with 0 ResourceWarnings',
+    report.check('cold.close_proc closes subprocess pipes cleanly with 0 ResourceWarnings',
                  closed_pipe and not res_warns, (closed_pipe, len(res_warns)))
 
 

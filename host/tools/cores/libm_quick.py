@@ -15,16 +15,13 @@ for its instruction sets, nothing contracted, as the robot's cores are (`build.n
 callers keep the numpy twin.
 """
 import functools
-import importlib.machinery
-import importlib.util
 import os
-import sys
 import sysconfig
 
 import numpy as np
 
 from tools import REPO
-from tools.cores import build
+from tools.cores import build, found
 from tools.cores.compiler import OWN_TAG, interpreter
 
 #: The extension's sources: its calls beside this, the arrays' runs the robot's cores' own.
@@ -37,13 +34,16 @@ ONE = ('sin', 'cos', 'tan', 'exp', 'expm1', 'log', 'arctan', 'arcsin', 'arccos',
 PAIR, TWO = ('sincos',), ('arctan2', 'hypot', 'power')
 
 
+def _laid():
+    """(its sources, its includes, its build's name, its flags), as `found` takes them: the host's instruction sets, nothing
+    contracted (`build.native`), numpy's version in the flags - a build its headers'."""
+    return (list(SOURCES), [sysconfig.get_paths()['include'], np.get_include(), os.path.join(REPO, 'wbc', 'inc')], NAMED,
+            ('-O2', *build.native(), '-DLIBM_QUICK_NUMPY=%s' % np.__version__, *interpreter()))
+
+
 def current() -> bool:
     """Whether the `libm_quick` C extension is already loaded or compiled on disk for this host."""
-    if module.cache_info().currsize > 0:
-        return True
-    extra = ('-O2', *build.native(), '-DLIBM_QUICK_NUMPY=%s' % np.__version__, *interpreter())
-    includes = [sysconfig.get_paths()['include'], np.get_include(), os.path.join(REPO, 'wbc', 'inc')]
-    return build.is_built(list(SOURCES), includes, NAMED, extra)
+    return found.here(module, *_laid())
 
 
 def ensure():
@@ -53,19 +53,5 @@ def ensure():
 
 @functools.lru_cache(maxsize=None)
 def module():
-    """The extension, built (numpy's version in its flags: a build its headers') and loaded once a process; None
-    where it cannot be built here."""
-    try:
-        extra = ('-O2', *build.native(), '-DLIBM_QUICK_NUMPY=%s' % np.__version__, *interpreter())
-        includes = [sysconfig.get_paths()['include'], np.get_include(), os.path.join(REPO, 'wbc', 'inc')]
-        path = build.cached(list(SOURCES), includes, NAMED, extra)[0]
-        loader = importlib.machinery.ExtensionFileLoader('_libm_quick', path)
-        spec = importlib.util.spec_from_loader('_libm_quick', loader)
-        if spec is None:
-            raise ImportError('no spec for the built extension')
-        made = importlib.util.module_from_spec(spec)
-        loader.exec_module(made)
-        return made
-    except (RuntimeError, OSError, ImportError, AttributeError) as e:
-        print('libm stays on the numpy twin: %s' % str(e)[:300], file=sys.stderr)
-        return None
+    """The extension, built and loaded once a process; None where it cannot be built here (`found`)."""
+    return found.extension('_libm_quick', *_laid())
