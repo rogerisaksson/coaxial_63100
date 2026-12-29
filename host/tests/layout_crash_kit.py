@@ -1,19 +1,23 @@
 """What the relay tells of a suite that crashed or was cut (test_layout)."""
 import sys
 
-#: A suite that stands in its one test; the limits it is run under, s, each longer than the one it had not begun by.
+#: What is left of a job till it is to say its words, s, as each of three waits begins: room, then past it twice; what
+#: each asks for by hand, s; how much later than told a loaded host may begin the first.
+LEFT_S, ASKED_S, SLOW_S = (60.0, -2.0, -8.0), 600.0, 10.0
+#: A suite that stands in its one test, for longer than any limit here; the limits it is run under, s, each longer than
+#: the one it had not begun by.
+STANDS_S, LIMITS = 600.0, (9.0, 20.0, 60.0)
 STANDS = '''import time
 from tools.dev.focus import chosen
 
 
 def test_it_stands():
-    time.sleep(600.0)
+    time.sleep(%r)
 
 
 for test in chosen((test_it_stands,), ()):
     test()
-'''
-LIMITS = (9.0, 20.0, 60.0)
+''' % STANDS_S
 
 
 def test_a_crash_names_its_test(r):
@@ -37,11 +41,11 @@ def test_waits_in_a_row_end_before_the_cut(r):
     import psutil
     from tools.dev import job_limit
     aged, waits = time.time() - psutil.Process().create_time(), []
-    for left_s in (60.0, -2.0, -8.0):
+    for left_s in LEFT_S:
         with mock.patch.dict(os.environ, {job_limit.LIMIT: str(aged + job_limit.SAY_S + left_s)}):
-            waits.append(job_limit.bounded(600.0))
+            waits.append(job_limit.bounded(ASKED_S))
     r.check('a job\'s first wait ends before the relay\'s cut, those after it at once',
-            50.0 < waits[0] <= 60.0 and waits[1:] == [0.0, 0.0], waits)
+            LEFT_S[0] - SLOW_S < waits[0] <= LEFT_S[0] and not any(waits[1:]), waits)
 
 
 def test_a_cut_suite_says_where_it_stood(r):

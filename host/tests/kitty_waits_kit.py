@@ -15,7 +15,9 @@ from tools.dev.typed_at import Typed
 STANDS = '\nhere the program stands\n'
 #: A hold whose keys open LATE_S after they are asked for, Enter typed as its prompt shows; how long a hold may take to
 #: hear it, s by hand - in a relay's job what is left of its limit (`job_limit.bounded`).
-PROMPT, HEARD_S = 'ready? ', 30.0
+PROMPT, LATE_S, HEARD_S = 'ready? ', 0.5, 30.0
+#: How long a program that stands does, s: longer than anything here waits for it.
+STANDS_S = 3600.0
 LATE = '''import sys, time
 sys.path.insert(0, %r)
 from terminal.ui import asked
@@ -24,25 +26,25 @@ opened = asked.Keys.__enter__
 
 def late(keys):
     """The keys opened as a loaded host opens them."""
-    time.sleep(0.5)
+    time.sleep(%r)
     return opened(keys)
 
 
 asked.Keys.__enter__ = late
 asked.hold(%r)
-''' % (HOST, PROMPT)
+''' % (HOST, LATE_S, PROMPT)
 #: A program that says a line and stands, the line it stands at in a function of its own.
 STUCK = '''import time
 
 
 def it_waits():
-    """Longer than anything here waits for it."""
+    """The line the program stands at."""
     print('it stands', flush=True)
-    time.sleep(3600.0)
+    time.sleep(%r)
 
 
 it_waits()
-'''
+''' % STANDS_S
 
 
 @contextlib.contextmanager

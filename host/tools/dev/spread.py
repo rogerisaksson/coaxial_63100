@@ -49,24 +49,21 @@ LINUX = 'linux'
 REFERENCE = 'x86-64'
 X86, ARM = REFERENCE, ARM64
 PLATFORMS = {
-    REFERENCE: Platform('ubuntu-latest', X86, LINUX, 30.0, 2, 2.49, None, machine_detector.TABLES[machine_detector.X86]),
-    ARM64: Platform('ubuntu-24.04-arm', ARM, LINUX, 30.0, 4, 2.34, None, machine_detector.TABLES[machine_detector.ARM]),
-    MACOS: Platform('macos-latest', ARM, MACOS, 60.0, 3, 2.4, 1, machine_detector.TABLES[machine_detector.MAC],
-                    "its OpenGL is Apple's software renderer alone: the robot's eyes draw a frame of the room in 1.8 s "
+    REFERENCE: Platform('ubuntu-latest', X86, LINUX, start=30.0, batons=2, pace=2.49, most=None, table=machine_detector.TABLES[machine_detector.X86]),
+    ARM64: Platform('ubuntu-24.04-arm', ARM, LINUX, start=30.0, batons=4, pace=2.34, most=None, table=machine_detector.TABLES[machine_detector.ARM]),
+    MACOS: Platform('macos-latest', ARM, MACOS, start=60.0, batons=3, pace=2.4, most=1, table=machine_detector.TABLES[machine_detector.MAC],
+                    frames="its OpenGL is Apple's software renderer alone: the robot's eyes draw a frame of the room in 1.8 s "
                     "there, in 0.7 s on Mesa's on x86-64 Linux"),
-    AGAIN: Platform('ubuntu-latest', X86, LINUX, 30.0, 4, 2.0, None, machine_detector.TABLES[machine_detector.X86]),
-    WINDOWS: Platform('windows-latest', X86, WINDOWS, 130.0, 4, 1.06, None, machine_detector.TABLES[machine_detector.WIN]),
-    WINARM: Platform('windows-11-arm', ARM, WINDOWS, 130.0, 4, 1.79, None, machine_detector.TABLES[machine_detector.WINARM])}
+    AGAIN: Platform('ubuntu-latest', X86, LINUX, start=30.0, batons=4, pace=2.0, most=None, table=machine_detector.TABLES[machine_detector.X86]),
+    WINDOWS: Platform('windows-latest', X86, WINDOWS, start=130.0, batons=4, pace=1.06, most=None, table=machine_detector.TABLES[machine_detector.WIN]),
+    WINARM: Platform('windows-11-arm', ARM, WINDOWS, start=130.0, batons=4, pace=1.79, most=None, table=machine_detector.TABLES[machine_detector.WINARM])}
 #: The stops of a tour: a platform as often as its machines can take of the work, an odd number, so that a suite comes
 #: back to a stop on the other Python. macOS has one machine: a run asks for one Mac (tools/dev/given.py), where a
 #: second got none a quarter of an hour on. Of 3 processors at the slowest pace seen, it
-#: holds a fifteenth of the suites in the reference's time, at most 361 s where that takes 540, by its table as
-#: sixteen of its turns measured it (tests/test_spread.py holds it under the run's others; by the table before, 470 s,
-#: and a ninth took it to 584). x86-64 Windows has one stop too: a machine of 4 threads on 2 cores, the
-#: slowest that comes often an EPYC 7763 at 1.55 kernels a second a baton, 200 s before its first suite (192 at the
-#: median: its compiler, Mesa and its environment unpacked) - a reference machine's work in the time left. One or
-#: two machines end its fifteenth by 588 s. On thirteen stops it took the reference's ninth machine and its eighth;
-#: on eleven as well.
+#: holds a fifteenth of the suites, by its table at most 523 s where the run's longest machine takes 1004 at the least
+#: (tests/spread_machines_kit.py holds it under the run's others). x86-64 Windows has one stop too: a machine of 4
+#: threads on 2 cores, its compiler, Mesa and its environment unpacked before its first suite. One or two machines end
+#: its fifteenth by 991 s. On thirteen stops it took the reference's ninth machine and its eighth; on eleven as well.
 TURNS = (ARM64,) * 5 + (WINDOWS,) + (ARM64,) * 2 + (MACOS,) + (ARM64,) * 6
 TOUR = len(TURNS)
 #: The platforms GitHub runs short of machines for, each with the nearest whose runners always come - its

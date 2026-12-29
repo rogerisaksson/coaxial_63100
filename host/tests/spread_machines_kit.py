@@ -3,6 +3,12 @@ from tools.dev import spread as _spread
 
 #: The seeds the checks lay: past twice a tour, from a run's number like any other.
 SEEDS = range(1087, 1087 + 2 * _spread.TOUR + 1)
+#: The host's machines of a gate: the twenty GitHub runs at once less the firmware's two.
+MACHINES = 18
+#: A suite's work, kernels, as the tables are told it by who measured it: the desk, the reference's runner, two others'.
+DESK, OWN, LESS, MORE = 5134.0, 12.0, 1.0, 2.4
+#: A suite of no shards, and how long it is told to take on one of the reference's batons, s.
+LONG, LONG_S = 'test_baselines.py', 3600.0
 
 
 def test_the_machines_end_together(report):
@@ -10,15 +16,15 @@ def test_the_machines_end_together(report):
     macOS's queue is short: it takes its two at once -; none of the others' moved makes the run's longest shorter; none
     given where it shortens its platform's nothing; and macOS's end before the others', the run's length never its."""
     from tools.dev import spread
-    rows = {seed: spread.machines(18, seed) for seed in SEEDS}
+    rows = {seed: spread.machines(MACHINES, seed) for seed in SEEDS}
     report.check('eighteen machines at every seed, no platform past its most', all(
-        sum(n.values()) == 18 and all(1 <= k <= (spread.PLATFORMS[p].most or 18) for p, k in n.items())
+        sum(n.values()) == MACHINES and all(1 <= k <= (spread.PLATFORMS[p].most or MACHINES) for p, k in n.items())
         for n in rows.values()), rows)
     worse = []
     for seed, n in rows.items():
         took = {p: spread.longest(p, seed, k) for p, k in n.items()}
         worst = max(took, key=lambda p: took[p])
-        if n[worst] < (spread.PLATFORMS[worst].most or 18):
+        if n[worst] < (spread.PLATFORMS[worst].most or MACHINES):
             worse += [(seed, worst, p) for p, k in n.items() if p != worst and k > 1 and not spread.PLATFORMS[p].most
                       and spread.longest(p, seed, k - 1) < took[worst]]
     report.check("no machine of a platform of many would end the run sooner on the longest's", not worse, worse)
@@ -40,18 +46,18 @@ def test_a_runner_is_laid_by_runners(report):
     shorten something."""
     from unittest import mock
     from tools.dev import machine_detector, spread
-    laid = {machine_detector.PATH: {'test_a.py': 5134.0, 'test_b.py': 10.0, 'test_c.py': 7.0},
-            machine_detector.RUNNER_PATH: {'test_b.py': 12.0, 'test_b.py::one': 12.0},
-            machine_detector.TABLES[machine_detector.ARM]: {'test_a.py': 1.0, 'batons': 4.0},
-            machine_detector.TABLES[machine_detector.WIN]: {'test_a.py': 2.4, 'test_b.py': 90.0}}
+    laid = {machine_detector.PATH: {'by_others.py': DESK, 'by_its_own.py': DESK, 'by_the_desk.py': DESK},
+            machine_detector.RUNNER_PATH: {'by_its_own.py': OWN, 'by_its_own.py::one': OWN},
+            machine_detector.TABLES[machine_detector.ARM]: {'by_others.py': LESS, machine_detector.BATONS: LESS},
+            machine_detector.TABLES[machine_detector.WIN]: {'by_others.py': MORE, 'by_its_own.py': MORE}}
     with mock.patch.object(machine_detector, 'table', lambda path=machine_detector.PATH: laid.get(path, {})):
         got = machine_detector.weights()
     report.check("a suite's work the reference's runner's, else the most another runner took, else the desk's",
-                 got == {'test_a.py': 2.4, 'test_b.py': 12.0, 'test_c.py': 7.0, 'test_b.py::one': 12.0}, got)
+                 got == {'by_others.py': MORE, 'by_its_own.py': OWN, 'by_its_own.py::one': OWN, 'by_the_desk.py': DESK}, got)
     laid_by, first, seed = spread.weights, spread.REFERENCE, SEEDS[0]
-    hour = dict(laid_by(first), **{'test_baselines.py': 9000.0})
+    hour = dict(laid_by(first), **{LONG: LONG_S * spread.PLATFORMS[first].pace})
     with mock.patch.object(spread, 'weights', lambda p: hour if p == first else laid_by(p)):
-        n = spread.machines(18, seed)
+        n = spread.machines(MACHINES, seed)
         spare = [k for k in range(2, n[first] + 1) if spread.longest(first, seed, k) >= spread.longest(first, seed, k - 1)]
     report.check('one suite of no shards, an hour long: no machine more on its platform than shortens it',
-                 not spare and sum(n.values()) == 18, (n, spare))
+                 not spare and sum(n.values()) == MACHINES, (n, spare))
