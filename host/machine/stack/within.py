@@ -11,8 +11,9 @@ import numpy as np
 
 from machine import blas, libm
 from machine.stack import qp
-from machine.stack.rounds import CONE, COS16, GROW_N, NU, ROOM, YAW_M, floor_frame, taken
-from machine.stack.wbc import LOOP, MU, G
+from machine.stack.rounds import CHEST_COL, CONE, COS16, GROW_N, NU, ROOM, YAW_M, floor_frame, taken, taken_com
+from machine.stack.shrunk import paired
+from machine.stack.wbc import LOOP, MU, TURN_KD, G, turn_error
 
 #: Striding, a standing sole's wrench kept in the projection's metric, of its share of the robot's weight:
 #: its soles pushed against each other change its motion by nothing; unkept the faces were met
@@ -154,3 +155,110 @@ def within(H0, g0, held, bears, lo, hi, geo, *, stride):
     if strides > 0.0 and len(act):
         u = u + strides * (taken(solved(Hr, gr, ones), kinetic, up, frames, stance, edges, (lo, hi), grounded=grounded, mu=mu) - u)
     return u, first
+
+
+_EYE3 = np.eye(3)
+
+
+def project_eq(H, g, sc, ac, free=None):
+    """Solve `H u = g` subject to `sc @ u = ac` (`sc` 3 by nu, full row rank)."""
+    ones = np.ones(len(g)) if free is None else free
+    sol = solved(H, np.column_stack([g, sc.T]), ones)
+    u_t, W = sol[:, 0], sol[:, 1:]
+    lam = blas.solve(blas.mm(sc, W) + 1e-15 * _EYE3, blas.mm(sc, u_t) - ac)
+    return u_t - blas.mm(W, lam)
+
+
+def _within_com_qp(Hk, dc_g, sc, rows, rhs, u1):
+    """(`u`, `bound_hit`) minimising `1/2 du'Hk du - dc_g'du` within `rows @ (u1 + du) <= rhs` and `sc @ du = 0`."""
+    Q, _r_qr = qp.householder(sc.T)
+    Z = Q[:, 3:]
+    Hz = blas.mm(blas.mm(Z.T, Hk), Z)
+    gz = blas.mm(Z.T, -dc_g)
+    A = np.array(rows).reshape(-1, len(dc_g))
+    Az = blas.mm(A, Z)
+    bz = np.maximum(np.array(rhs, float) - blas.mm(A, u1), 0.0)
+    try:
+        z, act, _m = qp.solve(Hz, gz, Az, bz)
+    except np.linalg.LinAlgError:
+        z, act = None, ()
+    if z is None:
+        Hz_r = Hz + np.diag(np.ones(Hz.shape[0]) * RIDGE * float(np.diag(Hz).max()))
+        z, act, _m = qp.solve(Hz_r, gz, Az, bz)
+    return (u1.copy() if z is None else (u1 + blas.mm(Z, z))), (z is None or bool(len(act)))
+
+
+def within_com(H0, dc_g, u1, sc, ac, *, held, bears, geo, stride):
+    """`within` centred at `u1` for increment RHS `dc_g`, holding 3D CoM acceleration `sc @ u = ac`."""
+    nu, k3, _moment, part, _up, _lift, _mass, _grounded, stance, frames, edges, mu, cap, slips, give, net = geo
+    strides, kinetic = stride
+    caps = np.broadcast_to(cap, (len(bears),))
+    pressed = (caps > 0.0).astype(float)
+    Hr = H0 + sum(blas.mm(p * S.T, S) for p, (S, _r) in zip(pressed, held)) if held else H0
+    u0_free = u1 + solved(Hr, dc_g, np.ones(nu))
+    if strides >= 1.0 and k3 == 0:
+        return taken_com(u0_free, u1, kinetic, sc, ac, geo_s=(frames, stance, edges, mu, k3))
+    slid = np.array([float(sl[0] > 0.0) for sl in slips])
+    keep = (W_KEEP * G) * np.concatenate([np.zeros(NU), np.outer(slid, [0.0, 1.0, 0.0]).ravel()]) * part
+    Hk = Hr + np.diag(keep * keep)
+    if net is not None:
+        w2 = part[:12] * part[:12]
+        least = blas.mm(net.T / w2[:, None], blas.solve(blas.mm(net / w2[None, :], net.T), net))
+        inner = (W_KEEP * G) * (part[:12][:, None] * (np.eye(12) - least))
+        Hk[:12, :12] = Hk[:12, :12] + blas.mm(inner.T, inner)
+    rows, rhs = bounds(nu, frames, stance, edges, mu, caps, pressed, bears=bears, slips=slips, give=give)
+    u, hit = _within_com_qp(Hk, dc_g, sc, rows, rhs, u1)
+    if strides > 0.0 and hit:
+        ut = taken_com(u0_free, u1, kinetic, sc, ac, geo_s=(frames, stance, edges, mu, k3))
+        u = u + strides * (ut - u)
+    return u
+
+
+def stage1_turn1(turn0, turn1):
+    """`turn1` rotated about world up to `turn0`'s yaw (`q_yaw(turn0) * q_tilt(turn1)`), branch-free."""
+    w0, y0 = float(turn0[0]), float(turn0[2])
+    w1, x1, y1, z1 = float(turn1[0]), float(turn1[1]), float(turn1[2]), float(turn1[3])
+    r01 = float(np.sqrt((w0 * w0 + y0 * y0) * (w1 * w1 + y1 * y1)))
+    ok = r01 > 1e-12
+    den = r01 + float(not ok)
+    dot = w0 * w1 + y0 * y1
+    sd = (0.0, (y0 * w1 - w0 * y1) / den)[ok]
+    sgn = (1.0, -1.0)[dot < 0.0]
+    cd = ((1.0, sgn)[ok], dot / den)[ok and (sd != 0.0)]
+    return np.array([cd * w1 - sd * y1, cd * x1 + sd * z1, cd * y1 + sd * w1, cd * z1 - sd * x1])
+
+
+def trunk_step(s, turns, maps, *, stage1, out1, run):
+    """Upright trunk yaw solved in the primary 3D centre-of-mass force null space (`sumf @ u = sumf @ u1`)."""
+    (H1, _g1, u1, u1_s, s0, sumf, mass, held_sr, felt, geo, stride) = stage1
+    (tau1, ptau1, carried1, qdd1, qdd1_raw), (solve_c, torques, b, kd, (w_t, share), null_map) = out1, run
+    if len(turns) <= 1 or w_t <= 0.0 or share <= 0.0:
+        return (u1_s, carried1, qdd1), tau1, ptau1
+    full, _full0 = maps
+    t1, turn1 = s['turns'][1], turns[1]
+    R_t1 = w_t * blas.mm(t1['Jr'], full)
+    err_full = turn_error(turn1, t1['quat'])
+    err_ref = turn_error(stage1_turn1(t1['quat'], turn1), t1['quat'])
+    w_y = np.array([0.0, float(t1['w'][1]), 0.0])
+    dc = (w_t * share) * (TURN_KD[0] * (err_full - err_ref) - (TURN_KD[1] * kd) * w_y)
+    dc_g = blas.mm(R_t1.T, dc)
+    kg = W_KEEP * G
+    part = geo[3]
+    anchor = (kg * kg) * (part * part)
+    H2 = H1 + np.diag(anchor)
+    sc = sumf / mass
+    u2 = solve_c(H2, dc_g, u1, sc, blas.mm(sc, u1), held=held_sr, bears=felt, geo=geo, stride=stride)
+    full2 = null_map()
+    du = u2 - u1
+    ry = R_t1[1]
+    ry2 = (w_t * blas.mm(t1['Jr'], full2))[1]
+    cc = CHEST_COL
+    res_y = dc[1] - float(blas.mm(ry2, du))
+    h_cc = (H2[cc, cc] - (ry[cc] * ry[cc])) + (ry2[cc] * ry2[cc])
+    du[cc] = du[cc] + ((ry2[cc] * res_y) / h_cc)
+    u2 = u1 + du
+    u_f = u1_s + du
+    dqdd = blas.mm(full2, du)
+    tau_raw, _q_raw = torques(u2, 1.0, qdd1_raw + dqdd)
+    car, qd = torques(u_f, s0, qdd1 + dqdd)
+    return (u_f, car, qd), tau_raw, paired(tau_raw, b.pairs, b.kt)

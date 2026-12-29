@@ -22,17 +22,19 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import blas, libm
+from machine.texts import kernel
 from machine.stack.pressed import W_STILL, patches
 from machine.stack.rounds import DRIVEN, KNEES, LEGS, MOMENT, NU, ROOM, UPPER
-from machine.stack.shrunk import box, overloaded, paired, paired_limit, paired_shrunk
-from machine.stack.within import W_KEEP, within
+from machine.stack.shrunk import SHRINK_PICK, box, overloaded, paired, paired_limit
+from machine.stack.within import W_KEEP, stage1_turn1, trunk_step, within, within_com
 from machine.stack.wbc import (CONTACT_K, HAND_KD, HEIGHT_BAND, HELD_K, LOOP, MOMENTUM_K, MU, POSTURE_KD, SWING_KD,
                                TURN_KD, G, turn_error)
 
 
 #: A leg's solve's damping (`[gait.loop]`): at 1e-3 a swung leg straight at the knee was asked 17 000 rad/s^2, at 0.05
-#: the robot left the floor 8 mm where 20.
+#: the robot left the floor 8 mm where 20; a standing leg's floor the kernel's (`solve-dynamically-consistent-nullspace`).
 DAMP = LOOP['damp']
+STANCE_DAMP = float(kernel.node('solve-dynamically-consistent-nullspace', 'nullspace')['svd-damping-floor'])
 #: The rows' weights (`[gait.loop]`). The robot's centre of mass along the floor, m/s^2, all but exact - sat
 #: (`ask['sat']`) as the robot's turns', its balance its trunk's and hips' (`xform-balance-biped-to-seated`):
 #: the turns and a swinging sole, rad/s^2 and m/s^2; the robot's standing knees' posture, rad/s^2; the posture,
@@ -97,7 +99,7 @@ def _leg_free(k, leg, cols, f, twist, told, laid):
     """The `k`-th leg swinging free, or hung where it is let go: its joints `cols` asked as the posture has them. `told`
     (the robot's M, h, v and sensing, the ask, its posture's, its swings, its legs let go, its soles' settling), `laid`
     `_maps`' parts, written."""
-    (M, h, v, s, ask, want, _swing, let_go, _settle), (_T, E, t0, a6, asked) = told, laid
+    (M, h, v, s, ask, want, _swing, let_go, _settle, _damp2), (_T, E, t0, a6, asked) = told, laid
     hung = float(bool(let_go[k]))
     kp, kd, freed = ask.get('open', (0.0, 0.0, np.zeros(2)))
     opened = freed[k] * (kp * (np.asarray(ask['posture'])[leg] - s['q'][leg]) - kd * v[cols]) / np.diag(M)[cols]
@@ -112,8 +114,9 @@ def _leg_free(k, leg, cols, f, twist, told, laid):
 
 def _leg_stance(k, _leg, cols, f, twist, told, laid):
     """The `k`-th leg standing: its sole still, or going as it settles (`_leg_free`'s `told` and `laid`)."""
-    settle, (T, _E, t0, _a6, _asked) = told[-1], laid
-    inv = _inv(f['J6'][:, cols], DAMP * DAMP)
+    settle, damp2 = told[-2], told[-1]
+    T, _E, t0, _a6, _asked = laid
+    inv = _inv(f['J6'][:, cols], damp2)
     T[cols] = blas.mm(-inv, f['J6'][:, :6])
     t0[cols] = blas.mm(inv, settle[k] - f['dJv'] - CONTACT_K * twist)
 
@@ -201,45 +204,7 @@ def _cop_of(ml, fy):
 _COP_PICK = (_wrench_cop_none, _cop_of)
 
 
-def _base_scale_one(*_args):
-    return 1.0
-
-
-def _base_scale_shrunk(tau, tau0, ptau, ptau0, sc, limit, plim):
-    zeros = np.zeros(len(limit))
-    return paired_shrunk(tau + (sc - 1.0) * (tau - tau0), zeros,
-                         ptau + (sc - 1.0) * (ptau - ptau0), zeros, limit, plim)
-
-
-_BASE_SCALE = (_base_scale_one, _base_scale_shrunk)
-
-
-def _keep_step(whole, tau, qdd, _asked, _limits):
-    return 1.0, whole, tau, qdd
-
-
-def _shrink_step(whole, tau, _qdd, asked, limits):
-    """The ask's answer `whole`, its torques `tau` past what the drives carry, drawn toward nothing asked and then
-    toward 0: (its share, the unknowns, the torques, the accelerations). `asked` the rows as `step` laid them, `limits`
-    each drive's, each pair's, and what the pairs are asked."""
-    (b, solve, H0, R0, rhs0, still, felt, geo, stride, torques), (limit, plim, ptau) = asked, limits
-    stood, _first = solve(H0, blas.mm(R0.T, np.concatenate(rhs0)), [(S, r0) for S, _r, r0 in still], felt,
-                          -HEIGHT_BAND, HEIGHT_BAND, geo, stride=stride)
-    tau0 = torques(stood)[0]
-    ptau0 = paired(tau0, b.pairs, b.kt)
-    sc = paired_shrunk(tau, tau0, ptau, ptau0, limit, plim)
-    u_s = whole + (sc - 1.0) * (whole - stood)
-    base_over = bool((np.abs(tau0) > limit).any() or (np.abs(ptau0) > plim).any())
-    s0 = _BASE_SCALE[base_over](tau, tau0, ptau, ptau0, sc, limit, plim)
-    u_f = (u_s, s0 * u_s)[bool(s0 < 1.0)]
-    car, qd = torques(u_f, s0)
-    return s0 * sc, u_f, car, qd
-
-
-_SHRINK_PICK = (_keep_step, _shrink_step)
-
-
-def _maps(b, s, ask, want):
+def _maps(b, s, ask, want, damp2=DAMP * DAMP):
     """(T, E, t0, a6, asked): qdd = T base + E u + t0; each swinging sole's asked acceleration and
     whether asked. A standing sole is still, or goes as `ask['settle']` has it (its turn and its
     middle's acceleration, world)."""
@@ -250,7 +215,7 @@ def _maps(b, s, ask, want):
     E[act[UPPER], _UPPER_IDX] = 1.0
     kd = float(getattr(b, 'kd_scale', 1.0))
     a6, asked, swing, let_go = np.zeros(NU), np.zeros(2), ask.get('swing', {}), ask.get('let_go', (False, False))
-    told = (M, h, v, s, ask, want, (swing, kd), let_go, ask.get('settle', np.zeros((2, 6))))
+    told = (M, h, v, s, ask, want, (swing, kd), let_go, ask.get('settle', np.zeros((2, 6))), damp2)
     for k, leg in enumerate(LEGS):
         f, cols = s['feet'][k], act[leg]
         twist = blas.mm(f['J6'], v)
@@ -366,11 +331,11 @@ def _handed(s, ask, lay, full, full0, kd=1.0):
         lay(blas.mm(f['J'], full), pull + np.asarray(acc, float) + left, W_HAND, left, group=10)
 
 
-def _torques(b, s, stance, maps, u, alpha=1.0):
+def _torques(b, s, stance, maps, u, alpha=1.0, qdd=None):
     """(the drives' torques, every acceleration) at the unknowns `u`, the accelerations `maps` (full, full0) `alpha` of
     what nothing asked leaves."""
     (full, full0), M, h, act = maps, s['M'], s['h'], b.act
-    qdd = blas.mm(full, u) + (alpha * full0, full0)[bool(alpha == 1.0)]
+    qdd = (qdd, blas.mm(full, u) + (alpha * full0, full0)[bool(alpha == 1.0)])[qdd is None]
     tau = (blas.mm(M, qdd) + (alpha * h, h)[bool(alpha == 1.0)])[act]
     for i, c in enumerate(s.get('contacts', ())):
         tau = tau - blas.mm(c['J'][:, act].T, u[NU + 3 * i:NU + 3 * i + 3])
@@ -388,6 +353,38 @@ def _borne(feet, stance, ask, u):
         f, wk = feet[k], stance[k] * u[6 * k:6 * k + 6]
         cop.append(_COP_PICK[bool(wk[4] > 1e-6)](blas.mm(f['R'].T, wk[:3]), wk[4]))
     return bears, cop
+
+
+def _null_full(b, s, ask, want, stance, nu, k3):
+    """Linear map `full_2` (`n x nu`) with `STANCE_DAMP` on standing legs for Stage 2's CoM-null increment."""
+    T2, e2, t0_2, _a6, _asked = _maps(b, s, ask, want, STANCE_DAMP * STANCE_DAMP)
+    return _based(b, s, (T2, np.hstack([e2, np.zeros((b.n, k3))]), t0_2), stance, nu)[0]
+
+
+def _step_finish(b, s, ask, solve, maps, state):
+    """Solve primary CWC balance, shrink overloads, run CoM-null trunk turn, and package step outputs."""
+    (full, full0), (H0, R0, laid, sumf, mass, stance, feet, felt, still, geo, stride, turns, turned, sat, grounded, kd, want) = maps, state
+    held_sr = [(S, r) for S, r, _r0 in still]
+    torques = functools.partial(_torques, b, s, stance, (full, full0))
+    null_map = functools.partial(_null_full, b, s, ask, want, stance, geo[0], geo[1])
+    g1 = blas.mm(R0.T, np.concatenate(laid.rhs))
+    a1 = float(ask['com_acc'][1])
+    u1, first = solve(H0, g1, held_sr, felt, a1 - HEIGHT_BAND, a1 + HEIGHT_BAND, geo, stride=stride)
+    limit, lo, hi = box(b, ask)
+    tau1, qdd1 = torques(u1)
+    plim, ptau1 = paired_limit(limit, b.pairs, b.kt), paired(tau1, b.pairs, b.kt)
+    needs_shrink = bool((np.abs(tau1) > limit).any() or (np.abs(ptau1) > plim).any())
+    scale, s0, u1_s, carried, qdd = SHRINK_PICK[needs_shrink](
+        u1, tau1, qdd1, (b, solve, H0, R0, laid.rhs0, still, felt, geo, stride, torques), (limit, plim, ptau1))
+    (u, carried, qdd), tau, ptau = trunk_step(
+        s, turns, (full, full0), stage1=(H0, g1, u1, u1_s, s0, sumf, mass, held_sr, felt, geo, stride),
+        out1=(tau1, ptau1, carried, qdd, qdd1),
+        run=(getattr(solve, 'com', within_com), torques, b, kd, (W_TURN * turned, (1.0 - sat) * grounded), null_map))
+    bears, cop = _borne(feet, stance, ask, u)
+    over, b.load = overloaded(tau, ptau, b.clamp, b.pairs, b.kt)
+    return {'tau': np.clip(carried, lo, hi), 'qacc': qdd, 'bears': bears, 'cop': cop, 'over': over,
+            'slack': [], 'held': (), 'borne': u[NU:].reshape(-1, 3), 'scale': scale,
+            'soles_free': first[:12].reshape(2, 6), 'soles': u[:12].reshape(2, 6), 'rows_free': _residual(R0, laid.rhs, first, laid.grouped)}
 
 
 def step(b, s, ask, solve=None):
@@ -413,12 +410,18 @@ def step(b, s, ask, solve=None):
     laid = _Rows()
     lay = laid.lay
     sumf, about = _forces(s, stance, nu)
+    sat = float(ask.get('sat', 0.0))
+    split = (1.0 - sat) * grounded
     still, caps, slips = patches(contacts, nu, full, full0, v, ask, W_PIN * float(stance.max()) / (mass * G))
-    lay(sumf[[0, 2]] / mass, a[[0, 2]], (W_COM + (W_TURN - W_COM) * float(ask.get('sat', 0.0))) * grounded, group=0)
+    lay(sumf[[0, 2]] / mass, a[[0, 2]], (W_COM + (W_TURN - W_COM) * sat) * grounded, group=0)
     lay(sumf[1] / mass, a[1] + G, W_HEIGHT * grounded, G, group=1)
-    for t, turn in zip(s['turns'], turns):
+    for idx, (t, turn) in enumerate(zip(s['turns'], turns)):
         left = -t['dJr'] - blas.mm(t['Jr'], full0)
-        lay(blas.mm(t['Jr'], full), TURN_KD[0] * turn_error(turn, t['quat']) - (TURN_KD[1] * kd) * t['w'] + left, W_TURN * turned, left, group=2)
+        t_ref = (stage1_turn1(t['quat'], turn), turn)[idx == 0]
+        sp = (split, 0.0)[idx == 0]
+        err = (1.0 - sp) * turn_error(turn, t['quat']) + sp * turn_error(t_ref, t['quat'])
+        w_d = np.array([float(t['w'][0]), (1.0 - sp) * float(t['w'][1]), float(t['w'][2])])
+        lay(blas.mm(t['Jr'], full), TURN_KD[0] * err - (TURN_KD[1] * kd) * w_d + left, W_TURN * turned, left, group=2)
     lay((_UPPER_ROWS, np.eye(nu)[12:NU])[bool(k3)], spring[UPPER] * (1.0 - _reaching(ask)) - damped[UPPER],
         _uppers(ask, contacts), group=3)
     edges, mu, strides = ask.get('edge', (0.0, 0.0)), ask.get('mu', (MU, MU)), float(ask.get('strides', 0.0))
@@ -440,20 +443,6 @@ def step(b, s, ask, solve=None):
     net = _NET_PICK[float(stance.min()) > 0.0](about, sumf)
     geo, stride = (nu, k3, moment, part, up, sumf[1], mass, grounded, stance, frames, edges, mu, caps, slips, 1.0, net), (strides, kinetic)
     felt = [c['f'][1] for c in contacts]
-    torques = functools.partial(_torques, b, s, stance, (full, full0))
-    # the ask's answer, and nothing's: every acceleration 0, the robot's weight borne, by the same rows
-    whole, first = solve(H0, blas.mm(R0.T, np.concatenate(laid.rhs)), [(S, r) for S, r, _r0 in still], felt,
-                         a[1] - HEIGHT_BAND, a[1] + HEIGHT_BAND, geo, stride=stride)
-    limit, lo, hi = box(b, ask)
-    tau, qdd = torques(whole)
-    plim, ptau = paired_limit(limit, b.pairs, b.kt), paired(tau, b.pairs, b.kt)
-    needs_shrink = bool((np.abs(tau) > limit).any() or (np.abs(ptau) > plim).any())
-    scale, u, carried, qdd = _SHRINK_PICK[needs_shrink](
-        whole, tau, qdd, (b, solve, H0, R0, laid.rhs0, still, felt, geo, stride, torques), (limit, plim, ptau))
-    bears, cop = _borne(feet, stance, ask, u)
-    # the drives asked past their clamps and their loads: the ask's, before it was shrunk
-    over, b.load = overloaded(tau, ptau, b.clamp, b.pairs, b.kt)
-    return {'tau': np.clip(carried, lo, hi), 'qacc': qdd, 'bears': bears, 'cop': cop, 'over': over,
-            'slack': [], 'held': (), 'borne': u[NU:].reshape(-1, 3), 'scale': scale,
-            'soles_free': first[:12].reshape(2, 6), 'soles': u[:12].reshape(2, 6), 'rows_free': _residual(R0, laid.rhs, first, laid.grouped)}
+    return _step_finish(b, s, ask, solve, (full, full0),
+                        (H0, R0, laid, sumf, mass, stance, feet, felt, still, geo, stride, turns, turned, sat, grounded, kd, want))
 

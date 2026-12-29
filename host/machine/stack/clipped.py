@@ -14,10 +14,10 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import blas, libm
-from machine.stack.rounds import GROW_N, NU, ROOM, ROUNDS, YAW_M, taken
+from machine.stack.rounds import GROW_N, NU, ROOM, ROUNDS, YAW_M, clip_moments, cone_alpha, scale_forces, taken, taken_com
 from machine.stack.wbc import MU, G
 from machine.stack import wrench
-from machine.stack.within import solved
+from machine.stack.within import project_eq, solved
 from machine.stack.wrench import W_PIN
 
 #: Rounds more, at most, for an answer past the robot's height's band after them.
@@ -156,6 +156,56 @@ def solve(H0, g0, held, bears, lo, hi, geo, *, stride):
         return at + strides * (taken(solved(Hr, gr, np.ones(nu)), kinetic, up, frames, stance, edges, (lo, hi),
                                       grounded=grounded, mu=mu) - at), first
     return at, first
+
+
+def _round_com(H0, dc_g, u1, sc, ac, *, state):
+    """One clipping round centred at `u1` for `dc_g`, holding `sc @ u = ac`."""
+    (held, bears, geo), (pinned, at, pressed) = state
+    nu, k3, moment, part, _up, _lift, _mass, _grounded, stance, frames, edges, mu, cap, slips, give, _net = geo
+    Hr, _ = _pressed(H0, dc_g, held, pressed)
+    gr = blas.mm(Hr, u1) + dc_g
+    hard, soft = pinned * moment, libm.sq(W_PIN * pinned * (1.0 - moment) * part)
+    s_t, rhs_s = _coned(nu, k3, pinned, at, soft)
+    H, free = Hr + np.diag(soft) + s_t, 1.0 - hard
+    K = H * np.outer(free, free) + np.diag(hard)
+    u = project_eq(K, free * (gr + rhs_s - blas.mm(H, hard * at)) + hard * at, sc, ac, free=free)
+    nxt = scale_forces(u1, u, stance, k3, cone_alpha(u1, u, stance, mu))
+    nxt = clip_moments(nxt, frames, stance, edges, mu)
+    moved = (np.abs(nxt - u) > 1e-9).astype(float)
+    moved[LEVEL_X] = moved[LEVEL_Z] = np.maximum(moved[LEVEL_X], moved[LEVEL_Z])
+    if k3:
+        nxt_c, kept = pushed(nxt, bears, cap, slips, give)
+        nxt = nxt_c if kept.any() else nxt
+        pressed = pressed * (u[NU + 1:NU + k3:3] >= 0.0)
+        pinned = np.maximum(pinned, np.maximum(moved, kept))
+    else:
+        pinned = np.maximum(pinned, moved)
+    return pinned, nxt, pressed
+
+
+def solve_com(H0, dc_g, u1, sc, ac, *, held, bears, geo, stride):
+    """`solve` centred at `u1` for increment RHS `dc_g`, holding 3D CoM acceleration `sc @ u = ac`."""
+    nu, k3, _moment, _part, _up, _lift, _mass, _grounded, stance, frames, edges, mu, cap, _slips, _give, _net = geo
+    strides, kinetic = stride
+    pressed = (np.broadcast_to(cap, (len(bears),)) > 0.0).astype(float)
+    if strides >= 1.0 and k3 == 0:
+        Hr0, _ = _pressed(H0, dc_g, held, pressed)
+        return taken_com(u1 + solved(Hr0, dc_g, np.ones(nu)), u1, kinetic, sc, ac, geo_s=(frames, stance, edges, mu, k3))
+    pinned, at = np.zeros(nu), u1.copy()
+    for _ in range(ROUNDS):
+        pinned, at, pressed = _round_com(H0, dc_g, u1, sc, ac, state=((held, bears, geo), (pinned, at, pressed)))
+        if not pinned.any():
+            break
+    if k3 and float(np.abs(blas.mm(sc, at) - ac).max()) > 1e-9:
+        at = u1.copy()
+    if strides > 0.0 and pinned.any():
+        Hr, _ = _pressed(H0, dc_g, held, pressed)
+        ut = taken_com(u1 + solved(Hr, dc_g, np.ones(nu)), u1, kinetic, sc, ac, geo_s=(frames, stance, edges, mu, k3))
+        at = at + strides * (ut - at)
+    return at
+
+
+solve.com = solve_com  # type: ignore[attr-defined]
 
 
 def step(b, s, ask):

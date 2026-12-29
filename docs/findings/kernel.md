@@ -57,12 +57,14 @@ split the sole's sum badly (walking 61.4 N rms where 20.8).
 - On this host, a law pass's C: the robot's pose, M, bias and two Jacobians 6.2
   us, the whole-body step 20.0, the observer 31.6 (43.4 with the call) - 58 us
   of the text's 350. The observer in numpy: 599 us, vectorized 385.
-- The robot's trunk turn asked 0.3 rad about up, the chest at 30 rad/s^2:
-  standing, the soles move 7.6e-5, the centre of mass 3e-5 m/s^2, the ankles'
-  torques 1.5 N m; walking, double support, the soles 1.3e-3, the centre of mass
-  0.12-0.15 of the 1.7 m/s^2 asked (the soles' bounds bind and the rows trade at
-  W_COM against W_TURN), the ankles 3.4-4.6 N m. The sole forces change 19 N
-  standing: the yaw's couple on the floor.
+- The robot's trunk turn asked 0.3 rad about up, the chest at 23.9-30.1 rad/s^2:
+  the trunk's tilt kept on the primary balance pass (`within.stage1_turn1`) and
+  the yaw residual solved in the 3D centre-of-mass force null space
+  (`within.within_com`, wbc_shrunk.c) with standing-leg null-space damping at
+  the text's 1e-4, the soles and centre of mass move under 5.5e-7 walking and
+  7.6e-10 standing of the chest's acceleration (0.13 and 0.18 walking before,
+  where sole bounds traded against `wrench.W_COM`); standing, the 19 N floor yaw
+  couple is kept.
 
 ## Weights by force
 

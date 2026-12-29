@@ -8,6 +8,7 @@
 #define NU     WBC_U
 #define UPPER  (WBC_DRIVEN - 12)
 #define EDGE_M (wbc_loop[WBC_LOOP_EDGE_M])
+#define YAW_M  (wbc_loop[WBC_LOOP_YAW_M])
 #define DAMP   (wbc_loop[WBC_LOOP_DAMP])
 
 enum
@@ -223,19 +224,20 @@ static void passive_of(const wbc_body_t *b, wbc_wrench_t *w)
 }
 
 /** Solve damped Jacobian inverse `inv` for leg `k` and populate pelvis coupling `w->t`. */
-static int leg_inv(wbc_wrench_t *w, int k, const int dof[6], double inv[6][6])
+static int leg_inv(wbc_wrench_t *w, int k, int is_stance, double stance_damp, const int dof[6], double inv[6][6])
 {
-  double gram[6][6];
-  double col[6];
-  double x[6];
-  int    ok;
+  const double damp = (is_stance != 0) ? stance_damp : DAMP;
+  double       gram[6][6];
+  double       col[6];
+  double       x[6];
+  int          ok;
 
-  /* the leg's damped inverse: (J^T J + DAMP^2)^-1 J^T, J its six columns */
+  /* the leg's damped inverse: (J^T J + damp^2)^-1 J^T, J its six columns */
   for (int i = 0; i < 6; i++)
   {
     for (int j = 0; j < 6; j++)
     {
-      gram[i][j] = (i == j) ? (DAMP * DAMP) : 0.0;
+      gram[i][j] = (i == j) ? (damp * damp) : 0.0;
       for (int r = 0; r < 6; r++)
       {
         gram[i][j] += w->jsole[k][r][dof[i]] * w->jsole[k][r][dof[j]];
@@ -323,7 +325,7 @@ static void leg_stance_swing(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask
 
 /** Populate kinematics, Jacobian inverse, and map columns for leg `k`. */
 static void leg_map(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_N], const wbc_ask_t *ask,
-                    const double want[WBC_DRIVEN], double a6[12], double asked[2], int k)
+                    const double want[WBC_DRIVEN], double stance_damp, double a6[12], double asked[2], int k)
 {
   double drift[6];
   double twist[6];
@@ -357,7 +359,7 @@ static void leg_map(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_N], const
       w->t0[dof[i]] = want[w->leg[k][i]];
     }
   }
-  else if (leg_inv(w, k, dof, inv) != 0)
+  else if (leg_inv(w, k, ask->stance[k], stance_damp, dof, inv) != 0)
   {
     leg_stance_swing(b, w, ask, twist, drift, inv, dof, a6, asked, k);
   }
@@ -367,10 +369,9 @@ static void leg_map(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_N], const
   }
 }
 
-/** Every acceleration of the pelvis's six and the unknowns, udot = T base + E x + t0; each
-    swinging sole's asked acceleration into a6, whether asked into asked. */
-void wbc_wrench_maps(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_N], const wbc_ask_t *ask,
-                     const double want[WBC_DRIVEN], double a6[12], double asked[2])
+/** Every acceleration of the pelvis's six and the unknowns with explicit `stance_damp`. */
+void wbc_wrench_maps_damped(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_N], const wbc_ask_t *ask,
+                            const double want[WBC_DRIVEN], double stance_damp, double a6[12], double asked[2])
 {
   (void)memset(w->t, 0, sizeof(w->t));
   (void)memset(w->e, 0, sizeof(w->e));
@@ -389,7 +390,139 @@ void wbc_wrench_maps(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_N], cons
   }
   for (int k = 0; k < 2; k++)
   {
-    leg_map(b, w, u, ask, want, a6, asked, k);
+    leg_map(b, w, u, ask, want, stance_damp, a6, asked, k);
   }
   passive_of(b, w);
+}
+
+/** Every acceleration of the pelvis's six and the unknowns, udot = T base + E x + t0; each
+    swinging sole's asked acceleration into a6, whether asked into asked. */
+void wbc_wrench_maps(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_N], const wbc_ask_t *ask,
+                     const double want[WBC_DRIVEN], double a6[12], double asked[2])
+{
+  wbc_wrench_maps_damped(b, w, u, ask, want, DAMP, a6, asked);
+}
+
+static double clip_val(double x, double lo, double hi)
+{
+  return (x < lo) ? lo : ((x > hi) ? hi : x);
+}
+
+/** Largest ray step `<= alpha` keeping `f1 + a * df` pressing and inside `muk`'s round cone. */
+static double cone_sole_alpha(const double f1[3], const double df[3], double muk, double alpha)
+{
+  double out = alpha;
+  double fe[3];
+  double fy_e;
+  double mf_e;
+
+  if (((f1[1] + (out * df[1])) < 0.0) && (df[1] < -1e-15))
+  {
+    const double a0 = (-f1[1]) / df[1];
+    const double c0 = (a0 > 0.0) ? a0 : 0.0;
+
+    out = (c0 < out) ? c0 : out;
+  }
+  fe[0] = f1[0] + (out * df[0]);
+  fe[1] = f1[1] + (out * df[1]);
+  fe[2] = f1[2] + (out * df[2]);
+  fy_e = (fe[1] > 0.0) ? fe[1] : 0.0;
+  mf_e = muk * fy_e;
+  if (((fe[0] * fe[0]) + (fe[2] * fe[2])) > ((mf_e * mf_e) + 1e-12))
+  {
+    const double df1m = muk * df[1];
+    const double f11m = muk * f1[1];
+    const double qa = ((df[0] * df[0]) + (df[2] * df[2])) - (df1m * df1m);
+    const double qb = 2.0 * (((f1[0] * df[0]) + (f1[2] * df[2])) - (((muk * muk) * f1[1]) * df[1]));
+    const double qc_raw = ((f1[0] * f1[0]) + (f1[2] * f1[2])) - (f11m * f11m);
+    const double qc = (qc_raw > 0.0) ? qc_raw : 0.0;
+
+    if (fabs(qa) <= 1e-15)
+    {
+      out = (qb > 1e-15) ? clip_val(qc / qb, 0.0, out) : out;
+    }
+    else
+    {
+      const double disc = (qb * qb) + ((4.0 * qa) * qc);
+      const double root = sqrt((disc > 0.0) ? disc : 0.0);
+      const double r = (qa > 0.0) ? (((-qb) + root) / (2.0 * qa)) : (((-qb) - root) / (2.0 * qa));
+
+      out = clip_val(r, 0.0, out);
+    }
+  }
+  return clip_val(out, 0.0, 1.0);
+}
+
+double wbc_cone_alpha(const wbc_ask_t *ask, const double stance[2], const double u1[NU], const double u2[NU])
+{
+  double alpha = 1.0;
+
+  for (int k = 0; k < 2; k++)
+  {
+    const double df[3] = {u2[(6 * k) + 3] - u1[(6 * k) + 3], u2[(6 * k) + 4] - u1[(6 * k) + 4],
+                          u2[(6 * k) + 5] - u1[(6 * k) + 5]};
+
+    alpha = (stance[k] > 0.0) ? cone_sole_alpha(&u1[(6 * k) + 3], df, ask->mu[k], alpha) : alpha;
+  }
+  return alpha;
+}
+
+/** Clip one standing sole's moment into its room at its push, forces untouched. */
+static void cone_sole_moment(const double r[9], const double room[2], double e, double mu, double on, double uk[6])
+{
+  if (on > 0.0)
+  {
+    const double fy = (uk[4] > 0.0) ? uk[4] : 0.0;
+    const double c0 = room[1] * fy;
+    const double c1 = (mu * YAW_M) * fy;
+    const double c2 = room[0] * fy;
+    const double lo0 = (-c0) * (1.0 - (2.0 * ((e < 0.0) ? (-e) : 0.0)));
+    const double hi0 = c0 * (1.0 - (2.0 * ((e > 0.0) ? e : 0.0)));
+    double       ml[3];
+    double       mc[3];
+
+    for (int i = 0; i < 3; i++)
+    {
+      ml[i] = ((r[i] * uk[0]) + (r[3 + i] * uk[1])) + (r[6 + i] * uk[2]);
+    }
+    mc[0] = clip_val(ml[0], lo0, hi0);
+    mc[1] = clip_val(ml[1], -c1, c1);
+    mc[2] = clip_val(ml[2], -c2, c2);
+    if ((fabs(mc[0] - ml[0]) > 1e-12) || (fabs(mc[1] - ml[1]) > 1e-12) || (fabs(mc[2] - ml[2]) > 1e-12))
+    {
+      for (int i = 0; i < 3; i++)
+      {
+        uk[i] = ((r[3 * i] * mc[0]) + (r[(3 * i) + 1] * mc[1])) + (r[(3 * i) + 2] * mc[2]);
+      }
+    }
+  }
+}
+
+void wbc_cone_moments(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask, const double stance[2],
+                      double at[NU])
+{
+  cone_sole_moment(b->t[wbc_sole[0]].r, w->room, ask->edge[0], ask->mu[0], stance[0], &at[0]);
+  cone_sole_moment(b->t[wbc_sole[1]].r, w->room, ask->edge[1], ask->mu[1], stance[1], &at[6]);
+}
+
+void wbc_stage1_turn(const double turn0[4], const double turn1[4], double out[4])
+{
+  const double w0 = turn0[0];
+  const double y0 = turn0[2];
+  const double w1 = turn1[0];
+  const double x1 = turn1[1];
+  const double y1 = turn1[2];
+  const double z1 = turn1[3];
+  const double r01 = sqrt(((w0 * w0) + (y0 * y0)) * ((w1 * w1) + (y1 * y1)));
+  const int    ok = (r01 > 1e-12) ? 1 : 0;
+  const double den = r01 + ((ok != 0) ? 0.0 : 1.0);
+  const double dot = (w0 * w1) + (y0 * y1);
+  const double sd = (ok != 0) ? (((y0 * w1) - (w0 * y1)) / den) : 0.0;
+  const double sgn = (dot < 0.0) ? -1.0 : 1.0;
+  const double cd = ((ok != 0) && (sd != 0.0)) ? (dot / den) : ((ok != 0) ? sgn : 1.0);
+
+  out[0] = (cd * w1) - (sd * y1);
+  out[1] = (cd * x1) + (sd * z1);
+  out[2] = (cd * y1) + (sd * w1);
+  out[3] = (cd * z1) - (sd * x1);
 }

@@ -53,6 +53,12 @@ MIRRORS = (
     ('machine.stack.wbc', 'MU', 'wbc/inc/wbc.h', 'WBC_MU', 1.0),
     ('machine.stack.rounds', 'ROUNDS', 'wbc/inc/wbc.h', 'WBC_ROUNDS', 1.0),
     ('machine.stack.clipped', 'PAST', 'wbc/inc/wbc.h', 'WBC_PAST', 1.0),
+    ('machine.stack.wrench', 'STANCE_DAMP', 'wbc/inc/wbc.h', 'WBC_STANCE_DAMP', 1.0),
+    ('machine.stack.wrench', 'STANCE_DAMP', 'wbc/inc/wbc_step.h', 'WBC_STEP_STANCE_DAMP', 1.0),
+    ('machine.stack.rounds', 'CHEST_COL', 'wbc/inc/wbc.h', 'WBC_CHEST_COL', 1.0),
+    ('machine.stack.rounds', 'CHEST_COL', 'wbc/inc/wbc_step.h', 'WBC_STEP_CHEST_COL', 1.0),
+    ('machine.stack.rounds', 'COM_GIVE', 'wbc/inc/wbc.h', 'WBC_COM_GIVE', 1.0),
+    ('machine.stack.rounds', 'COM_GIVE', 'wbc/inc/wbc_step.h', 'WBC_STEP_COM_GIVE', 1.0),
     *(('machine.texts.ortho', k, 'wbc/inc/wbc_ortho.h', 'ORTHO_' + ('MODES' if k == 'N' else k), 1.0)
       for k in ('N', 'P', 'Z', 'K', 'D', 'AMP', 'PHASE', 'GAIN', 'HZ', 'ZMP', 'YAW', 'SLIDE', 'REST', 'REST_MS')),
     *(('coaxial.devices.boot', k, 'boot/inc/boot.h', m, 1.0) for k, m in (

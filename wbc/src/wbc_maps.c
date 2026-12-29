@@ -44,6 +44,28 @@ void wbc_step_turn_error(const wbc_blas_t *l, const double want[4], const double
   }
 }
 
+void wbc_step_stage1_turn(const double turn0[4], const double turn1[4], double out[4])
+{
+  const double w0 = turn0[0];
+  const double y0 = turn0[2];
+  const double w1 = turn1[0];
+  const double x1 = turn1[1];
+  const double y1 = turn1[2];
+  const double z1 = turn1[3];
+  const double r01 = sqrt(((w0 * w0) + (y0 * y0)) * ((w1 * w1) + (y1 * y1)));
+  const int    ok = (r01 > 1e-12) ? 1 : 0;
+  const double den = r01 + ((ok != 0) ? 0.0 : 1.0);
+  const double dot = (w0 * w1) + (y0 * y1);
+  const double sd = (ok != 0) ? (((y0 * w1) - (w0 * y1)) / den) : 0.0;
+  const double sgn = (dot < 0.0) ? -1.0 : 1.0;
+  const double cd = ((ok != 0) && (sd != 0.0)) ? (dot / den) : ((ok != 0) ? sgn : 1.0);
+
+  out[0] = (cd * w1) - (sd * y1);
+  out[1] = (cd * x1) + (sd * z1);
+  out[2] = (cd * y1) + (sd * w1);
+  out[3] = (cd * z1) - (sd * x1);
+}
+
 /** machine.stack.wrench._inv: A's damped inverse, `damp2` its lambda^2, A (6, 6) F-ordered as numpy lays a[:, idx]. */
 static int inv6(const wbc_step_t *p, const double At[36], double damp2, double out[36], double *work)
 {
@@ -213,8 +235,8 @@ static void leg_stance(const wbc_step_t *p, const double *twist, const double *i
 }
 
 /** Populate map blocks for leg `k` in stance, swing, or open-chain mode. */
-static int leg_map(const wbc_step_t *p, const double *want, double *T, double *E, double *t0, double *a6,
-                   double asked[2], int nu, double *rest, int k)
+static int leg_map(const wbc_step_t *p, double stance_damp2, const double *want, double *T, double *E, double *t0,
+                   double *a6, double asked[2], int nu, double *rest, int k)
 {
   const wbc_blas_t *l = &p->blas;
   const int         n = p->n;
@@ -238,6 +260,8 @@ static int leg_map(const wbc_step_t *p, const double *want, double *T, double *E
   }
   else
   {
+    const double damp2 = (p->stance[k] != 0) ? stance_damp2 : p->damp2;
+
     for (int i = 0; i < 6; i++)
     {
       for (int j = 0; j < 6; j++)
@@ -245,7 +269,7 @@ static int leg_map(const wbc_step_t *p, const double *want, double *T, double *E
         A[(6 * j) + i] = J6[(i * n) + cols[j]];
       }
     }
-    failed = inv6(p, A, p->damp2, inv, rest);
+    failed = inv6(p, A, damp2, inv, rest);
     if (failed == 0)
     {
       for (int i = 0; i < 36; i++)
@@ -322,9 +346,9 @@ static int coupled_passive(const wbc_step_t *p, const maps_work_t *wk, const int
   return failed;
 }
 
-/** machine.stack.wrench._maps: qdd = T base + E u + t0 (E n by nu); each swinging sole's asked a6 and whether asked. */
-int wbc_step_maps(const wbc_step_t *p, const double *want, double *T, double *E, double *t0, double *a6,
-                double asked[2], int nu, double *work)
+/** machine.stack.wrench._maps with explicit standing-leg `stance_damp2`. */
+int wbc_step_maps_damped(const wbc_step_t *p, double stance_damp2, const double *want, double *T, double *E,
+                         double *t0, double *a6, double asked[2], int nu, double *work)
 {
   int               pas[WBC_STEP_N];
   int               actv[WBC_STEP_N];
@@ -335,11 +359,18 @@ int wbc_step_maps(const wbc_step_t *p, const double *want, double *T, double *E,
 
   for (int k = 0; (k < 2) && (failed == 0); k++)
   {
-    failed = leg_map(p, want, T, E, t0, a6, asked, nu, wk.rest, k);
+    failed = leg_map(p, stance_damp2, want, T, E, t0, a6, asked, nu, wk.rest, k);
   }
   if (failed == 0)
   {
     failed = coupled_passive(p, &wk, pas, actv, np_, na, nu, T, E, t0);
   }
   return failed;
+}
+
+/** machine.stack.wrench._maps: qdd = T base + E u + t0 (E n by nu); each swinging sole's asked a6 and whether asked. */
+int wbc_step_maps(const wbc_step_t *p, const double *want, double *T, double *E, double *t0, double *a6,
+                  double asked[2], int nu, double *work)
+{
+  return wbc_step_maps_damped(p, p->damp2, want, T, E, t0, a6, asked, nu, work);
 }

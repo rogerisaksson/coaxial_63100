@@ -132,8 +132,8 @@ static int spared(const wbc_step_t *p, int nu, const double stance[2], double *p
 }
 
 /** Floating-base dynamics inverse: Gm, MT, and inverse Ai. */
-static int step_base_inv(const wbc_step_t *p, const wbc_step_ws_t *ws, const double stance[2], const double *want,
-                         double *asked, double Ai[36])
+static int step_base_inv(const wbc_step_t *p, double stance_damp2, const wbc_step_ws_t *ws,
+                         const double stance[2], const double *want, double *asked, double Ai[36])
 {
   const wbc_blas_t *l = &p->blas;
   const int         n = p->n;
@@ -142,7 +142,8 @@ static int step_base_inv(const wbc_step_t *p, const wbc_step_ws_t *ws, const dou
   const int         nu = nu0 + (3 * nc);
   const int         six = 6 * nu;
   double            MT[36];
-  int               bad = (nc > WBC_STEP_C) ? 1 : wbc_step_maps(p, want, ws->T, ws->E, ws->t0, ws->a6, asked, nu, ws->rest);
+  int               bad = (nc > WBC_STEP_C) ? 1 : wbc_step_maps_damped(p, stance_damp2, want, ws->T, ws->E, ws->t0,
+                                                                       ws->a6, asked, nu, ws->rest);
 
   if (bad == 0)
   {
@@ -241,16 +242,30 @@ static int lay_com_turns(const wbc_step_t *p, const wbc_step_ws_t *ws, double gr
   mark[2] = at;
   for (int t = 0; t < p->nturns; t++)
   {
-    double left[3];
-    double te[3];
+    const double sp = (t != 0) ? ((1.0 - p->sat) * grounded) : 0.0;
+    double       left[3];
+    double       te[3];
+    double       te_ref[3];
+    double       tref[4];
 
     wbc_matmul(l, VIEW(p->Jr[t], n, 1), VIEW(ws->full0, 1, 0), left, 1, 0, 3, n, 1);
     wbc_matmul(l, VIEW(p->Jr[t], n, 1), VIEW(ws->full, nu, 1), ws->row, nu, 1, 3, n, nu);
     wbc_step_turn_error(l, p->turn[t], p->tquat[t], te);
+    if (t != 0)
+    {
+      wbc_step_stage1_turn(p->tquat[t], p->turn[t], tref);
+      wbc_step_turn_error(l, tref, p->tquat[t], te_ref);
+      for (int i = 0; i < 3; i++)
+      {
+        te[i] = ((1.0 - sp) * te[i]) + (sp * te_ref[i]);
+      }
+    }
     for (int i = 0; i < 3; i++)
     {
+      const double wd = (i == 1) ? ((1.0 - sp) * p->tw[t][i]) : p->tw[t][i];
+
       left[i] = (-p->dJr[t][i]) - left[i];
-      c[i] = ((p->turn_kd[0] * te[i]) - (p->turn_kd[1] * p->tw[t][i])) + left[i];
+      c[i] = ((p->turn_kd[0] * te[i]) - (p->turn_kd[1] * wd)) + left[i];
     }
     at = lay(ws->R0, ws->rhs, ws->rhs0, at, nu, VIEW(ws->row, nu, 1), 3, c, p->w_turn * turned, left);
   }
@@ -391,6 +406,19 @@ static int lay_tail_hessian(const wbc_step_t *p, const wbc_step_ws_t *ws, const 
   return cur;
 }
 
+int wbc_step_null_full(const wbc_step_t *p, const wbc_step_ws_t *ws, const double stance[2], const double *want)
+{
+  double Ai[36];
+  double asked[2];
+  int    bad = step_base_inv(p, WBC_STEP_STANCE_DAMP * WBC_STEP_STANCE_DAMP, ws, stance, want, asked, Ai);
+
+  if (bad == 0)
+  {
+    step_full_dyn(p, ws, Ai);
+  }
+  return bad;
+}
+
 int wbc_step_rows(const wbc_step_t *p, const wbc_step_ws_t *ws, const double stance[2], double grounded,
                   const double *want, double *asked, double *felt, double *slips, double *caps, double *borne,
                   int mark[WBC_STEP_GROUPS + 1])
@@ -398,7 +426,7 @@ int wbc_step_rows(const wbc_step_t *p, const wbc_step_ws_t *ws, const double sta
   const int nu = p->nu0 + (3 * p->nc);
   double    Ai[36];
   double    along[WBC_STEP_C];
-  int       bad = step_base_inv(p, ws, stance, want, asked, Ai);
+  int       bad = step_base_inv(p, p->damp2, ws, stance, want, asked, Ai);
   int       at;
 
   if (bad == 0)

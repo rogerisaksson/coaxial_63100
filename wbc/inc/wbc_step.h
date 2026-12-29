@@ -27,6 +27,11 @@
     copied each call; what it answers. */
 /** The robot's rows' groups, in the order they are laid (machine.stack.wrench.GROUPS). */
 #define WBC_STEP_GROUPS 11
+/** Standing-leg SVD damping floor (`solve-dynamically-consistent-nullspace`), axial chest yaw column,
+    and striding CoM-null face give (`machine.stack.wrench`, `machine.stack.rounds`). */
+#define WBC_STEP_STANCE_DAMP 1e-4
+#define WBC_STEP_CHEST_COL (12 + 2)
+#define WBC_STEP_COM_GIVE 1e-3
 
 typedef struct
 {
@@ -291,6 +296,9 @@ int wbc_step_rows(const wbc_step_t *p, const wbc_step_ws_t *ws, const double sta
                   const double *want, double *asked, double *felt, double *slips, double *caps, double *borne,
                   int mark[WBC_STEP_GROUPS + 1]);
 
+/** Populate `ws->full` with `WBC_STEP_STANCE_DAMP` on standing legs for Stage 2's CoM-null increment (wbc_step_rows.c). */
+int wbc_step_null_full(const wbc_step_t *p, const wbc_step_ws_t *ws, const double stance[2], const double *want);
+
 /** The step on `p`'s laid, sensed and asked: 0, or 1 where numpy would raise LinAlgError. */
 int wbc_step(wbc_step_t *p);
 
@@ -367,10 +375,15 @@ void wbc_step_paired_limit(int nd, int npairs, const int pairs[][2], const doubl
 /** machine.stack.wbc.turn_error: the world-frame rotation vector taking `have` to `want`, rad (wbc_maps.c). */
 void wbc_step_turn_error(const wbc_blas_t *l, const double want[4], const double have[4], double out[3]);
 
+/** machine.stack.within.stage1_turn1: `turn1` with its world-up yaw replaced by `turn0`'s (`wbc_maps.c`). */
+void wbc_step_stage1_turn(const double turn0[4], const double turn1[4], double out[4]);
+
 /** machine.stack.wrench._maps (wbc_maps.c): qdd = T base + E u + t0, each swinging sole's asked a6 and whether asked; 0
     or 1 where numpy would raise. */
 int wbc_step_maps(const wbc_step_t *p, const double *want, double *T, double *E, double *t0, double *a6,
                   double asked[2], int nu, double *work);
+int wbc_step_maps_damped(const wbc_step_t *p, double stance_damp2, const double *want, double *T, double *E,
+                         double *t0, double *a6, double asked[2], int nu, double *work);
 
 /** machine.stack.within.within: the unknowns `at` (nu) for the rows' normal matrix H0 and right-hand side g0, the
     contacts' held rows (S (4, nu) and r (4) each, nc of them) pressing on what they bear, within each standing
@@ -422,8 +435,21 @@ void wbc_patch_caps(const wbc_step_t *p, int nc, const double *felt, const doubl
 int wbc_within(wbc_step_t *p, wbc_geo_t *geo, const double *H0, const double *g0, const double *S,
                const double *r, const double *bears, double lo, double hi, double *at, double *first, double *work);
 
+/** `wbc_within` holding 3D centre-of-mass acceleration `sc @ u = ac` (`machine.stack.within.within_com`). */
+int wbc_within_com(wbc_step_t *p, wbc_geo_t *geo, const double *H0, const double *g0, const double *u1,
+                   const double *sc, const double ac[3], const double *S, const double *r, const double *bears,
+                   double *at, double *work);
+
+/** `machine.stack.rounds.faced` on standing soles' wrenches (`wbc_rounds_taken.c`). */
+void wbc_rounds_faced(const wbc_step_t *p, const wbc_geo_t *g, const double *u, double *out, double past[12],
+                      double share[12], double dirs[2][2]);
+
 /** Striding inertia-metric projection onto cone and height faces (wbc_rounds_taken.c); 0 or 1 raised. */
 int wbc_rounds_taken(const wbc_step_t *p, wbc_geo_t *g, const double *restrict u0, double lo, double hi,
                      double *restrict at, double *work);
+
+/** Striding inertia-metric projection holding 3D centre-of-mass acceleration `sc @ u = ac` (wbc_rounds_taken.c). */
+int wbc_rounds_taken_com(const wbc_step_t *p, wbc_geo_t *g, const double *restrict u0, const double *restrict u1,
+                         const double *restrict sc, const double ac[3], double *restrict at, double *work);
 
 #endif

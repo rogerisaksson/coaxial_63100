@@ -349,7 +349,8 @@ class Core:
                 'bears': [float(out.bears[0]), float(out.bears[1])],
                 'over': np.ctypeslib.as_array(out.over).astype(bool),
                 'load': np.ctypeslib.as_array(out.load).copy(),
-                'scale': float(out.alpha[0])}
+                'scale': float(out.alpha[0]),
+                's0': float(out.alpha[1])}
 
     def wrench_seconds(self, base, q, u, ask, reps=2000):
         """Seconds a tick of it on this host."""
@@ -420,7 +421,8 @@ def wrench_step(b, s, ask, core=None):
     udot = out['udot']
     qacc = udot.copy()
     w0, w1, w2, v0, v1, v2 = u[:6].tolist()
-    qacc[:3] = blas.mm(R, udot[3:6] + np.array([w1 * v2 - w2 * v1, w2 * v0 - w0 * v2, w0 * v1 - w1 * v0]))
+    s0 = out['s0']
+    qacc[:3] = blas.mm(R, udot[3:6] + s0 * np.array([w1 * v2 - w2 * v1, w2 * v0 - w0 * v2, w0 * v1 - w1 * v0]))
     qacc[3:6] = udot[:3]
     cop = []
     for k in (0, 1):

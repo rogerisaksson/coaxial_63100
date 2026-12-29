@@ -67,3 +67,43 @@ def shrunk(tau, tau0, lo, hi):
     s = np.where(d == 0.0, 1.0 * ((tau >= lo) & (tau <= hi)), np.minimum(1.0, leaves))
     s = np.where(s >= np.maximum(0.0, np.where(d == 0.0, 0.0, enters)), s, 0.0)
     return float(np.clip(s.min(), 0.0, 1.0))
+
+
+def _base_scale_one(*_args):
+    return 1.0
+
+
+def _base_scale_shrunk(tau, tau0, ptau, ptau0, sc, limit, plim):
+    zeros = np.zeros(len(limit))
+    return paired_shrunk(tau + (sc - 1.0) * (tau - tau0), zeros,
+                         ptau + (sc - 1.0) * (ptau - ptau0), zeros, limit, plim)
+
+
+_BASE_SCALE = (_base_scale_one, _base_scale_shrunk)
+
+
+def keep_step(whole, tau, qdd, _asked, _limits):
+    """Unshrunk primary tuple `(scale, s0, u, tau, qdd)` when every drive stays within its limit."""
+    return 1.0, 1.0, whole, tau, qdd
+
+
+def shrink_step(whole, tau, _qdd, asked, limits):
+    """The ask's answer `whole`, its torques `tau` past what the drives carry, drawn toward nothing asked and then
+    toward 0: (its share, the baseline share, the unknowns, the torques, the accelerations)."""
+    from machine import blas
+    from machine.stack.wbc import HEIGHT_BAND
+    (b, solve, H0, R0, rhs0, still, felt, geo, stride, torques), (limit, plim, ptau) = asked, limits
+    stood, _first = solve(H0, blas.mm(R0.T, np.concatenate(rhs0)), [(S, r0) for S, _r, r0 in still], felt,
+                          -HEIGHT_BAND, HEIGHT_BAND, geo, stride=stride)
+    tau0 = torques(stood)[0]
+    ptau0 = paired(tau0, b.pairs, b.kt)
+    sc = paired_shrunk(tau, tau0, ptau, ptau0, limit, plim)
+    u_s = whole + (sc - 1.0) * (whole - stood)
+    base_over = bool((np.abs(tau0) > limit).any() or (np.abs(ptau0) > plim).any())
+    s0 = _BASE_SCALE[base_over](tau, tau0, ptau, ptau0, sc, limit, plim)
+    u_f = (u_s, s0 * u_s)[bool(s0 < 1.0)]
+    car, qd = torques(u_f, s0)
+    return s0 * sc, s0, u_f, car, qd
+
+
+SHRINK_PICK = (keep_step, shrink_step)

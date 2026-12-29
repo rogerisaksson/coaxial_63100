@@ -95,9 +95,9 @@ void wbc_cone_bounded(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_
 /** x with each standing sole's wrench in its round friction cone, as `bounded`, into at;
     the faces it is past into past, each one's share of the sole's push into to, and each sole's
     radial friction unit direction into dirs (machine.stack.rounds.faced). */
-static void faced(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask,
-                  const double stance[2], const double x[NU], double at[NU], double past[12],
-                  double to[12], double dirs[2][2])
+static inline void faced(const wbc_body_t *restrict b, const wbc_wrench_t *restrict w, const wbc_ask_t *restrict ask,
+                         const double *restrict stance, const double *restrict x, double *restrict at,
+                         double *restrict past, double *restrict to, double dirs[2][2])
 { /* measured(FN_AOS): a link's frame is one value (R, p): as a structure of arrays its centre's loop took 48.6 ns for 26.4, its points' 62.6 for 66.1 (30 links, gcc -O3) */
   (void)memcpy(at, x, sizeof(double[NU]));
   for (int k = 0; k < 2; k++)
@@ -518,8 +518,9 @@ static void taken_cone_sole(const wbc_ask_t *ask, const double dirs[2][2], int k
 }
 
 /** Update cone directions, shares, and active face flags after `faced`. */
-static void taken_advance(const wbc_ask_t *ask, const double stance[2], const double dirs[2][2], cone_taken_t *s,
-                          double past[12], double to[12])
+static inline void taken_advance(const wbc_ask_t *restrict ask, const double *restrict stance,
+                                 const double dirs[2][2], cone_taken_t *restrict s, double *restrict past,
+                                 double *restrict to)
 {
   const double mass = wbc_total_mass;
   const double g = -wbc_gravity[1];
@@ -632,6 +633,199 @@ int wbc_cone_taken(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, c
   if (ok != 0)
   {
     taken(b, w, ask, stance, lo, hi, u0, at);
+  }
+  return ok;
+}
+
+/** Precompute CoM-null sole metric columns `w->gi[0..11]` and `u0_g` (`wbc_cone_taken_com`). */
+static int taken_com_gi(wbc_wrench_t *w, const double stance[2], const double u0[NU], const double u1[NU],
+                        double u0_g[NU])
+{
+  const double sc0 = stance[0] / wbc_total_mass;
+  const double sc1 = stance[1] / wbc_total_mass;
+  double       s_sc[3][3];
+  double       rhs0[3];
+  double       lam[3];
+  double       du0[NU];
+  int          ok;
+
+  for (int c = 0; c < 12; c++)
+  {
+    (void)memset(w->eq_row, 0, sizeof(w->eq_row));
+    w->eq_row[c] = 1.0;
+    wbc_chol_solve(NU, NU, &w->k[0][0], w->eq_row, w->gi[c]);
+  }
+  for (int a = 0; a < 3; a++)
+  {
+    for (int n = 0; n < NU; n++)
+    {
+      w->wc[a][n] = (sc0 * w->gi[3 + a][n]) + (sc1 * w->gi[9 + a][n]);
+    }
+  }
+  for (int n = 0; n < NU; n++)
+  {
+    du0[n] = u0[n] - u1[n];
+  }
+  for (int a = 0; a < 3; a++)
+  {
+    for (int b = 0; b < 3; b++)
+    {
+      s_sc[a][b] = (sc0 * w->wc[b][3 + a]) + (sc1 * w->wc[b][9 + a]);
+    }
+    rhs0[a] = (sc0 * du0[3 + a]) + (sc1 * du0[9 + a]);
+  }
+  ok = wbc_cholesky(3, 3, &s_sc[0][0]);
+  if (ok != 0)
+  {
+    wbc_chol_solve(3, 3, &s_sc[0][0], rhs0, lam);
+    for (int n = 0; n < NU; n++)
+    {
+      const double wlam = ((w->wc[0][n] * lam[0]) + (w->wc[1][n] * lam[1])) + (w->wc[2][n] * lam[2]);
+
+      u0_g[n] = u1[n] + (du0[n] - wlam);
+    }
+    for (int c = 0; c < 12; c++)
+    {
+      const double rc[3] = {w->wc[0][c], w->wc[1][c], w->wc[2][c]};
+
+      wbc_chol_solve(3, 3, &s_sc[0][0], rc, lam);
+      for (int n = 0; n < NU; n++)
+      {
+        w->gi[c][n] -= ((w->wc[0][n] * lam[0]) + (w->wc[1][n] * lam[1])) + (w->wc[2][n] * lam[2]);
+      }
+    }
+  }
+  return ok;
+}
+
+/** Gather active sole faces into `w->s` in CoM-null inverse metric `w->gi` (`wbc_cone_taken_com`). */
+static void taken_com_rows(const wbc_body_t *b, wbc_wrench_t *w, const double stance[2], const double u0_g[NU],
+                           cone_taken_t *s)
+{
+  s->n_on = 0;
+  for (int j = 0; j < 12; j++)
+  {
+    if (s->met[j] != 0.0)
+    {
+      double *cf = w->cf[j];
+      double *z = w->z[s->n_on];
+
+      taken_face_cf(b, w, stance, s, j);
+      (void)memset(z, 0, sizeof(w->z[0]));
+      s->rhs[s->n_on] = 0.0;
+      for (int c = 0; c < 12; c++)
+      {
+        const double f = cf[c];
+
+        if (f != 0.0)
+        {
+          added(f, w->gi[c], z, 0, NU);
+        }
+        s->rhs[s->n_on] += f * u0_g[c];
+      }
+      s->on[s->n_on] = j;
+      s->n_on++;
+    }
+  }
+  for (int a = 0; a < s->n_on; a++)
+  {
+    for (int c = 0; c <= a; c++)
+    {
+      double v = (a == c) ? WBC_COM_GIVE : 0.0;
+
+      for (int n = 0; n < 12; n++)
+      {
+        v += w->cf[s->on[a]][n] * w->z[c][n];
+      }
+      w->s[a][c] = v;
+    }
+  }
+}
+
+/** Run striding face projection rounds holding 3D CoM acceleration `ac`. */
+static int taken_com_run(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, const double stance[2],
+                         const double ac[3], const double u0[NU], const double u1[NU], double at[NU])
+{
+  cone_taken_t s;
+  double       u0_g[NU];
+  double       past[12];
+  double       to[12];
+  double       dirs[2][2];
+  int          ok;
+
+  (void)ac;
+  (void)memset(&s, 0, sizeof(s));
+  ok = taken_com_gi(w, stance, u0, u1, u0_g);
+  for (int round = 0; (round < WBC_ROUNDS) && (ok != 0); round++)
+  {
+    taken_com_rows(b, w, stance, u0_g, &s);
+    ok = taken_solve_step(w, u0_g, &s);
+    if (ok != 0)
+    {
+      faced(b, w, ask, stance, s.x, at, past, to, dirs);
+      taken_advance(ask, stance, dirs, &s, past, to);
+    }
+  }
+  if (ok != 0)
+  {
+    taken_com_rows(b, w, stance, u0_g, &s);
+    ok = taken_solve_step(w, u0_g, &s);
+  }
+  if (ok != 0)
+  {
+    const double alpha = wbc_cone_alpha(ask, stance, u1, s.x);
+
+    (void)memcpy(at, s.x, sizeof(s.x));
+    if (alpha < 1.0)
+    {
+      for (int k = 0; k < 2; k++)
+      {
+        const int on = (stance[k] > 0.0) ? 1 : 0;
+
+        for (int i = 0; i < 3; i++)
+        {
+          const int idx = (6 * k) + 3 + i;
+
+          at[idx] = (on != 0) ? (u1[idx] + (alpha * (at[idx] - u1[idx]))) : at[idx];
+        }
+      }
+    }
+    wbc_cone_moments(b, w, ask, stance, at);
+  }
+  return ok;
+}
+
+int wbc_cone_taken_com(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, const double stance[2],
+                       const double ac[3], const double mbt[6][6], const double own[NU],
+                       const double u0[NU], const double u1[NU], double at[NU])
+{
+  int ok = 1;
+
+  if (w->kin_ready == 0)
+  {
+    kinetic(b, w, mbt, own);
+    if (wbc_cholesky(NU, NU, &w->k[0][0]) == 0)
+    {
+      w->kin_ready = -1;
+      ok = 0;
+    }
+    else
+    {
+      (void)memcpy(w->kin_fac, w->k, sizeof(w->kin_fac));
+      w->kin_ready = 1;
+    }
+  }
+  else if (w->kin_ready < 0)
+  {
+    ok = 0;
+  }
+  else
+  {
+    (void)memcpy(w->k, w->kin_fac, sizeof(w->k));
+  }
+  if (ok != 0)
+  {
+    ok = taken_com_run(b, w, ask, stance, ac, u0, u1, at);
   }
   return ok;
 }

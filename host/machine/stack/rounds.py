@@ -25,6 +25,10 @@ LEGS = [[DRIVEN.index(side + k) for k in ('hip_yaw', 'hip_roll', 'hip', 'knee', 
 KNEES = [leg[3] for leg in LEGS]
 UPPER = [i for i in range(len(DRIVEN)) if i not in LEGS[0] + LEGS[1]]
 NU = 12 + len(UPPER)
+#: The chest's axial yaw joint among the step's unknowns (`DRIVEN`'s `'waist'`).
+CHEST_COL = 12 + UPPER.index(DRIVEN.index('waist'))
+#: Active sole-face give in the 3D centre-of-mass force null space (`taken_com`).
+COM_GIVE = 1e-3
 #: Which of the unknowns are a sole's moment's parts.
 MOMENT = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0] * 2 + [0.0] * len(UPPER))
 
@@ -155,3 +159,103 @@ def taken(u0, metric, up, frames, stance, edge, band, *, grounded, mu):
         share[:12] += out * (to - share[:12])
         met[:12] = np.maximum(met[:12], out)
     return at
+
+
+def _sole_alpha(f1, df, muk, alpha):
+    """Largest ray step `<= alpha` keeping `f1 + a * df` pressing and inside `muk`'s round cone."""
+    out = alpha
+    if float(f1[1]) + out * float(df[1]) < 0.0 and float(df[1]) < -1e-15:
+        out = min(out, max(0.0, -float(f1[1]) / float(df[1])))
+    fe = f1 + out * df
+    fy_e = max(float(fe[1]), 0.0)
+    if float(fe[0]) * float(fe[0]) + float(fe[2]) * float(fe[2]) > (muk * fy_e) * (muk * fy_e) + 1e-12:
+        dx0, dz0, dy0 = float(df[0]), float(df[2]), muk * float(df[1])
+        fx0, fz0, fy0 = float(f1[0]), float(f1[2]), muk * float(f1[1])
+        qa = dx0 * dx0 + dz0 * dz0 - dy0 * dy0
+        qb = 2.0 * (fx0 * dx0 + fz0 * dz0 - (muk * muk) * float(f1[1]) * float(df[1]))
+        qc = max(0.0, fx0 * fx0 + fz0 * fz0 - fy0 * fy0)
+        if abs(qa) <= 1e-15:
+            out = min(out, max(0.0, qc / qb)) if qb > 1e-15 else out
+        else:
+            root = float(np.sqrt(max(0.0, qb * qb + 4.0 * qa * qc)))
+            r = (-qb + root) / (2.0 * qa) if qa > 0.0 else (-qb - root) / (2.0 * qa)
+            out = min(out, max(0.0, r))
+    return max(0.0, min(1.0, out))
+
+
+def cone_alpha(u1, u2, stance, mu):
+    """Largest step in `[0, 1]` from `u1` toward `u2` keeping each standing sole's force in its cone."""
+    alpha = 1.0
+    for k in range(2):
+        if stance[k] > 0.0:
+            f1 = u1[6 * k + 3:6 * k + 6]
+            alpha = _sole_alpha(f1, u2[6 * k + 3:6 * k + 6] - f1, float(mu[k]), alpha)
+    return alpha
+
+
+def scale_forces(u1, u, stance, k3, alpha):
+    """`u` with standing soles' and contacts' forces drawn back to `alpha` from `u1` (`sumf` invariant)."""
+    out = u.copy()
+    if alpha < 1.0:
+        for k in range(2):
+            if stance[k] > 0.0:
+                s = slice(6 * k + 3, 6 * k + 6)
+                out[s] = u1[s] + alpha * (out[s] - u1[s])
+        if k3:
+            out[NU:NU + k3] = u1[NU:NU + k3] + alpha * (out[NU:NU + k3] - u1[NU:NU + k3])
+    return out
+
+
+def clip_moments(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
+    """`u` with each standing sole's moment clipped into its room at its push, forces untouched."""
+    out = u.copy()
+    for k, R in enumerate(frames):
+        if stance[k] > 0.0:
+            uk = out[6 * k:6 * k + 6]
+            fy, ek, muk = max(float(uk[4]), 0.0), float(edge[k]), float(mu[k])
+            c0, c1, c2 = ROOM[1] * fy, muk * YAW_M * fy, ROOM[0] * fy
+            lo0 = -c0 * (1.0 - 2.0 * max(-ek, 0.0))
+            hi0 = c0 * (1.0 - 2.0 * max(ek, 0.0))
+            ml = blas.mm(R.T, uk[:3])
+            mc = np.array([min(max(float(ml[0]), lo0), hi0),
+                           min(max(float(ml[1]), -c1), c1),
+                           min(max(float(ml[2]), -c2), c2)])
+            if (np.abs(mc - ml) > 1e-12).any():
+                out[6 * k:6 * k + 3] = blas.mm(R, mc)
+    return out
+
+
+def taken_com(u0, u1, metric, sc, ac, *, geo_s):
+    """Striding face projection in the `metric`-orthogonal null space of `sc @ u = ac` (`u1` feasible)."""
+    frames, stance, edge, mu, k3 = geo_s
+    Gi = blas.inv(metric)
+    w_sc = blas.mm(Gi, sc.T)
+    s_sc = blas.mm(sc, w_sc)
+    gi_eq = Gi - blas.mm(w_sc, blas.solve(s_sc, w_sc.T))
+    du0 = u0 - u1
+    u0_g = u1 + (du0 - blas.mm(w_sc, blas.solve(s_sc, blas.mm(sc, du0))))
+    F, N = np.zeros((12, u0.size)), np.zeros((12, u0.size))
+    for k, R in enumerate(frames):
+        F[6 * k:6 * k + 3, 6 * k:6 * k + 3] = R.T
+        F[6 * k + 4, 6 * k + 4] = 1.0
+        N[6 * k:6 * k + 6, 6 * k + 4] = 1.0
+    met, share = np.zeros(12), np.zeros(12)
+    u = u0_g
+    for _ in range(ROUNDS):
+        cf = met[:, None] * (F - share[:, None] * N)
+        sys_a = blas.mm(blas.mm(cf, gi_eq), cf.T) + np.diag(1.0 - met + COM_GIVE * met)
+        u = u0_g - blas.mm(blas.mm(gi_eq, cf.T), blas.solve(sys_a, blas.mm(cf, u0_g)))
+        _at, out, to, dirs = faced(u, frames, stance, edge, mu)
+        both = (stance[0] > 0.0) and (stance[1] > 0.0) and (float(ac[1]) > G / 3.0)
+        other_new = any(out[j] > met[j] for j in (0, 1, 2, 4, 6, 7, 8, 10))
+        for k in range(2):
+            at6 = slice(6 * k, 6 * k + 6)
+            _coned(F[at6, at6], out[at6], to[at6], met[at6], (float(dirs[k, 0]), float(dirs[k, 1])), u[at6],
+                   (both, other_new, float(mu[k])))
+        share = share + out * (to - share)
+        met = np.maximum(met, out)
+    cf = met[:, None] * (F - share[:, None] * N)
+    sys_a = blas.mm(blas.mm(cf, gi_eq), cf.T) + np.diag(1.0 - met + COM_GIVE * met)
+    u = u0_g - blas.mm(blas.mm(gi_eq, cf.T), blas.solve(sys_a, blas.mm(cf, u0_g)))
+    u = scale_forces(u1, u, stance, k3, cone_alpha(u1, u, stance, mu))
+    return clip_moments(u, frames, stance, edge, mu)

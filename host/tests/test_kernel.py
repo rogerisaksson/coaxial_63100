@@ -3,7 +3,9 @@ import sys
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report, near
-from seeks_kit import test_a_descent_is_laid_for_its_tops_telling, test_the_field_seeks_at_its_contacts_speed
+from seeks_kit import (test_a_descent_is_laid_for_its_tops_telling,
+                       test_the_field_seeks_at_its_contacts_speed,
+                       test_the_robots_chest_yaw_leaks_nothing_walking)
 
 
 def _engage():
@@ -376,6 +378,7 @@ def test_the_robots_observer_scoped_as_whole(report):
 
 
 ROSTER = (test_the_invariant_ekf_drifts_less, test_the_field_seeks_a_seat_not_found, test_the_robots_link_under_its_ceiling, test_the_barrier_holds_the_robots_capture_point, test_a_pulled_chair_weighs_nothing, test_the_robots_patches_observed_walking, test_the_robots_patches_observed_seated, test_the_robots_chest_yaw_leaks_nothing_standing,
+          test_the_robots_chest_yaw_leaks_nothing_walking,
           test_what_bears_the_robots_weighs_as_felt, test_the_kernel_reads_whole, test_the_robots_observer_scoped_as_whole,
           test_the_field_seeks_at_its_contacts_speed, test_a_descent_is_laid_for_its_tops_telling)
 

@@ -231,6 +231,11 @@ void wbc_stack_step(wbc_body_t *b, wbc_stack_t *s, const wbc_frame_t *base,
 #define WBC_PAST 2
 /** The robot's law's own friction, a sole's, before it has felt a floor (machine.stack.wbc.MU). */
 #define WBC_MU 0.6
+/** Standing-leg SVD damping floor (`solve-dynamically-consistent-nullspace`), axial chest yaw column,
+    and striding CoM-null face give (`machine.stack.wrench`, `machine.stack.rounds`). */
+#define WBC_STANCE_DAMP 1e-4
+#define WBC_CHEST_COL (12 + 2)
+#define WBC_COM_GIVE 1e-3
 #define WBC_PASSIVE (WBC_N - 6 - WBC_DRIVEN - WBC_HELD)
 
 /** The wrench step's memory, laid once. */
@@ -272,6 +277,24 @@ typedef struct
   double cf[13][12];              /**< the faces met, over the soles' unknowns; the 13th the robot's height's band */
   double z[13][WBC_U];            /**< the metric's inverse on each */
   double s[13][13];
+  double r_t1[3][WBC_U];          /**< Stage 2 trunk turn rows and scratch in the DAQ ring (0 stack bytes) */
+  double c_t1[3];
+  double dc_t1[3];
+  double ry_u1;
+  double h_cc_base;
+  double ud1[WBC_N];
+  double ud0[WBC_N];
+  double d_ud[WBC_N];
+  double wc[3][WBC_U];
+  double eq_row[WBC_U];
+  double g2[WBC_U];
+  double u2[WBC_U];
+  double du[WBC_U];
+  double whole[WBC_U];
+  double stood[WBC_U];
+  double com_pin[WBC_U];
+  double com_u0[WBC_U];
+  double com_way[WBC_U];
 } wbc_wrench_t;
 
 void wbc_wrench_init(wbc_wrench_t *w);
@@ -279,6 +302,8 @@ void wbc_wrench_init(wbc_wrench_t *w);
 /** Populate Jacobian maps `t`, `e`, `t0`, reach bounds, and swinging sole asks `a6`, `asked`. */
 void wbc_wrench_maps(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_N], const wbc_ask_t *ask,
                      const double want[WBC_DRIVEN], double a6[12], double asked[2]);
+void wbc_wrench_maps_damped(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_N], const wbc_ask_t *ask,
+                            const double want[WBC_DRIVEN], double stance_damp, double a6[12], double asked[2]);
 
 /** One tick: as wbc_stack_step; of `out` the torques, the accelerations, the soles' wrenches
     and loads, the drives past their clamps and each one's load. */
@@ -301,6 +326,22 @@ int wbc_cone_taken(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, c
                    double lo, double hi, const double mbt[6][6], const double own[WBC_U],
                    const double u0[WBC_U], double at[WBC_U]);
 
+/** Largest convex ray step in `[0, 1]` from `u1` toward `u2` keeping standing soles' forces inside round cones. */
+double wbc_cone_alpha(const wbc_ask_t *ask, const double stance[2], const double u1[WBC_U],
+                      const double u2[WBC_U]);
+
+/** Clip each standing sole's moment into its room at its push, leaving forces untouched. */
+void wbc_cone_moments(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask,
+                      const double stance[2], double at[WBC_U]);
+
+/** `turn1` with its world-up yaw replaced by `turn0`'s (`machine.stack.within.stage1_turn1`). */
+void wbc_stage1_turn(const double turn0[4], const double turn1[4], double out[4]);
+
+/** Striding face projection holding 3D centre-of-mass acceleration `ac` (`machine.stack.rounds.taken_com`). */
+int wbc_cone_taken_com(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, const double stance[2],
+                       const double ac[3], const double mbt[6][6], const double own[WBC_U],
+                       const double u0[WBC_U], const double u1[WBC_U], double at[WBC_U]);
+
 /** What the step hands out (wbc_shrunk.c): every acceleration at the unknowns x - the pelvis's
     six by p, then udot = t base + e x + t0 -; the drives' torques at x and the udot they give;
     how far from tau0, the torques with nothing asked, toward tau, the ask's, every drive stays
@@ -313,8 +354,18 @@ void wbc_wrench_torques(const wbc_body_t *b, const wbc_wrench_t *w, const double
                         const double x[WBC_U], const double udot[WBC_N], double tau[WBC_DRIVEN]);
 double wbc_shrunk(const double tau[WBC_DRIVEN], const double tau0[WBC_DRIVEN], const double lo[WBC_DRIVEN],
                   const double hi[WBC_DRIVEN]);
+int wbc_wrench_pinned(wbc_wrench_t *w, const double g[WBC_U], const double part[WBC_U],
+                      const double pinned[WBC_U], const double at[WBC_U], double x[WBC_U]);
+int wbc_wrench_eq(wbc_wrench_t *w, const double stance[2], const double ac[3], double x[WBC_U]);
 void wbc_wrench_out(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask,
                     const double stance[2], const double whole[WBC_U], const double stood[WBC_U],
                     wbc_out_t *out);
+void wbc_wrench_out_com(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask,
+                        const double stance[2], const double whole[WBC_U], const double stood[WBC_U],
+                        wbc_out_t *out);
+int wbc_wrench_trunk(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask,
+                     const double stance[2], double wt1, const double part[WBC_U],
+                     const double own[WBC_U], const double mbt[6][6], const double whole[WBC_U]);
+void wbc_wrench_trunk_polish(wbc_wrench_t *w, const double row2[WBC_U], double wt1);
 
 #endif

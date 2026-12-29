@@ -364,13 +364,33 @@ static int step_base_inv(wbc_wrench_t *restrict w, double a[6][6], const double 
   return ok;
 }
 
-/** Lay COM acceleration and pelvis/trunk orientation rows into `w->h`, `w->g`, `w->gn`. */
-static void step_turns(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const double *restrict u,
-                       const wbc_ask_t *restrict ask, const double *restrict stance, double grounded)
+int wbc_wrench_pinned(wbc_wrench_t *w, const double g[NU], const double part[NU],
+                      const double pinned[NU], const double at[NU], double x[NU])
+{
+  return solve_pinned(w, g, part, pinned, at, x);
+}
+
+/** Lay trunk Stage 1 tilt row and save full yaw residual for Stage 2 (`wbc_wrench_trunk`). */
+static void lay_trunk_axis(wbc_wrench_t *w, const double row[NU], double err_full, double err_ref,
+                           double damp_y, double base_rhs, double none_rhs, double wt1, int axis)
+{
+  const double kp = wbc_loop[WBC_LOOP_TURN_KP];
+  const double s1_base = (axis == 1) ? none_rhs : base_rhs;
+
+  lay(w, row, (kp * err_ref) + s1_base, none_rhs, wt1);
+  (void)memcpy(w->r_t1[axis], row, (size_t)NU * sizeof(double));
+  w->c_t1[axis] = (kp * err_full) + base_rhs;
+  w->dc_t1[axis] = (kp * (err_full - err_ref)) - damp_y;
+}
+
+/** Lay COM acceleration and orientation rows into `w`; return trunk turn weight and rows in `w`. */
+static double step_turns(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const double *restrict u,
+                         const wbc_ask_t *restrict ask, const double *restrict stance, double grounded)
 { /* measured(FN_AOS): a link's frame is one value (R, p): as a structure of arrays its centre's loop took 48.6 ns for 26.4, its points' 62.6 for 66.1 (30 links, gcc -O3) */
   const double origin[3] = {0.0, 0.0, 0.0};
   const double mass = wbc_total_mass;
   double       row[NU];
+  double       wt1 = 0.0;
 
   /* the rows, onto the normal equations: the ask's right-hand side, and nothing's */
   (void)memset(w->h, 0, sizeof(w->h));
@@ -392,7 +412,9 @@ static void step_turns(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const d
                          || (ask->turn[t][3] != 0.0)) ? 1.0 : 0.0;
     double       drift[6];
     double       have[4];
+    double       tref[4];
     double       err[3];
+    double       err_ref[3];
 
     if ((grounded == 0.0) || (asks == 0.0))
     {
@@ -402,19 +424,37 @@ static void step_turns(wbc_body_t *restrict b, wbc_wrench_t *restrict w, const d
     wbc_body_drift(b, link, origin, drift);
     wbc_quat_of(b->t[link].r, have);
     wbc_turn_error(ask->turn[t], have, err);
+    if (t != 0)
+    {
+      wbc_stage1_turn(have, ask->turn[1], tref);
+      wbc_turn_error(tref, have, err_ref);
+    }
     for (int i = 0; i < 3; i++)
     {
       const double rest = over(w, w->jac[i], row);
+      const double none_rhs = (-drift[i]) - rest;
       double       spin = 0.0;
+      double       damp;
+      double       base_rhs;
 
       for (int n = 0; n < WBC_N; n++)
       {
         spin += w->jac[i][n] * u[n];
       }
-      lay(w, row, (((wbc_loop[WBC_LOOP_TURN_KP] * err[i]) - (wbc_loop[WBC_LOOP_TURN_KD] * spin))
-                   - drift[i]) - rest, (-drift[i]) - rest, (W_TURN * grounded) * asks);
+      damp = wbc_loop[WBC_LOOP_TURN_KD] * spin;
+      base_rhs = ((-damp) - drift[i]) - rest;
+      if (t == 0)
+      {
+        lay(w, row, (wbc_loop[WBC_LOOP_TURN_KP] * err[i]) + base_rhs, none_rhs, (W_TURN * grounded) * asks);
+      }
+      else
+      {
+        wt1 = (W_TURN * grounded) * asks;
+        lay_trunk_axis(w, row, err[i], err_ref[i], (i == 1) ? damp : 0.0, base_rhs, none_rhs, wt1, i);
+      }
     }
   }
+  return wt1;
 }
 
 /** Lay upper posture, swinging sole, stance knee posture, and swinging knee fold rows. */
@@ -532,6 +572,26 @@ static void step_stops(const wbc_body_t *restrict b, wbc_wrench_t *restrict w, c
   }
 }
 
+/** Map Stage 2 CoM-null increment with `WBC_STANCE_DAMP` on standing legs into `w->u2` and `w->d_ud`. */
+static int step_polish_trunk(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_N], const wbc_ask_t *ask,
+                             const double stance[2], const double want[WBC_DRIVEN], double wt1,
+                             double a6[12], double asked[2], double a[6][6], double mbt[6][6], double d[6])
+{
+  const double origin[3] = {0.0, 0.0, 0.0};
+  int          ok = 0;
+
+  wbc_wrench_maps_damped(b, w, u, ask, want, WBC_STANCE_DAMP, a6, asked);
+  step_base_mats(b, w, stance, a, mbt, d);
+  if (step_base_inv(w, a, d) != 0)
+  {
+    wbc_body_jacobian(b, wbc_trunk, origin, w->jac);
+    (void)over(w, w->jac[1], w->eq_row);
+    wbc_wrench_trunk_polish(w, w->eq_row, wt1);
+    ok = 1;
+  }
+  return ok;
+}
+
 void wbc_wrench_step(wbc_body_t *b, wbc_wrench_t *w, const wbc_frame_t *base,
                      const double q[WBC_N - 6], const double u[WBC_N], const wbc_ask_t *ask,
                      wbc_out_t *out)
@@ -550,8 +610,6 @@ void wbc_wrench_step(wbc_body_t *b, wbc_wrench_t *w, const wbc_frame_t *base,
   double       d[6];
   double       mbt[6][6];
   double       own[NU];
-  double       whole[NU];
-  double       stood[NU];
 
   (void)memset(out, 0, sizeof(*out));
   wbc_body_pose(b, base, q);
@@ -569,19 +627,26 @@ void wbc_wrench_step(wbc_body_t *b, wbc_wrench_t *w, const wbc_frame_t *base,
   step_base_mats(b, w, stance, a, mbt, d);
   if (step_base_inv(w, a, d) != 0)
   {
-    step_turns(b, w, u, ask, stance, grounded);
+    const double wt1 = step_turns(b, w, u, ask, stance, grounded);
+
     step_knees(b, w, u, ask, stance, grounded, want, a6, asked);
     step_stops(b, w, u, ask, com, stance, grounded, part, own, asked);
     (void)memcpy(w->h_fac, w->h, sizeof(w->h_fac));
     if (wbc_cholesky(NU, NU, &w->h_fac[0][0]) != 0)
     {
       w->kin_ready = 0;
-      /* the ask's answer, and nothing's: every acceleration 0, the robot's weight borne, by the same
-       * rows */
-      if ((solved(b, w, ask, stance, grounded, lo, hi, w->g, part, own, mbt, whole) != 0)
-          && (solved(b, w, ask, stance, grounded, -hband, hband, w->gn, part, own, mbt, stood) != 0))
+      if ((solved(b, w, ask, stance, grounded, lo, hi, w->g, part, own, mbt, w->whole) != 0)
+          && (solved(b, w, ask, stance, grounded, -hband, hband, w->gn, part, own, mbt, w->stood) != 0))
       {
-        wbc_wrench_out(b, w, ask, stance, whole, stood, out);
+        if ((wbc_wrench_trunk(b, w, ask, stance, wt1, part, own, mbt, w->whole) != 0)
+            && (step_polish_trunk(b, w, u, ask, stance, want, wt1, a6, asked, a, mbt, d) != 0))
+        {
+          wbc_wrench_out_com(b, w, ask, stance, w->whole, w->stood, out);
+        }
+        else
+        {
+          wbc_wrench_out(b, w, ask, stance, w->whole, w->stood, out);
+        }
       }
     }
   }

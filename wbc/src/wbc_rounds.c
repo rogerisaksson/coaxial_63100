@@ -499,3 +499,192 @@ int wbc_within(wbc_step_t *p, wbc_geo_t *g, const double *restrict H0, const dou
   }
   return bad;
 }
+
+/** Populate `Hk` (`ws->sumH`) with sliding and two-sole inner keep terms. */
+static int within_com_keep(const wbc_step_t *p, const wbc_geo_t *g, const within_ws_t *ws)
+{
+  const int nu = g->nu;
+  double   *kk = ws->ht;
+  double   *Hk = ws->sumH;
+  int       bad = 0;
+
+  for (int j = 0; j < nu; j++)
+  {
+    const int    c = (j - (nu - g->k3)) / 3;
+    const int    axis = (j - (nu - g->k3)) - (3 * c);
+    const double each = (j < (nu - g->k3)) ? 0.0 : (((axis == 1) ? 1.0 : 0.0) * ((g->slips[3 * c] > 0.0) ? 1.0 : 0.0));
+    const double kp = ((p->w_keep * p->g) * each) * g->part[j];
+
+    kk[j] = kp * kp;
+  }
+  for (int i = 0; i < nu; i++)
+  {
+    for (int j = 0; j < nu; j++)
+    {
+      Hk[(i * nu) + j] = ws->Hr[(i * nu) + j] + ((i == j) ? kk[i] : 0.0);
+    }
+  }
+  if (g->inner != 0)
+  {
+    bad = within_inner(p, g, Hk, ws->rest);
+  }
+  return bad;
+}
+
+/** Reduced null-space QP minimising `1/2 du'Hk du - dc_g'du` under `A (u1 + du) <= b` and `sc @ du = 0`. */
+static int within_com_qp(wbc_step_t *p, const wbc_geo_t *g, const double *sc, const double *u1,
+                         const within_ws_t *ws, int m, double *at, int *hit)
+{
+  const int nu = g->nu;
+  const int nz = nu - 3;
+  const int nqw = (4 * nu) + 3;
+  double   *Q = ws->rest;
+  double   *R_qr = &Q[nu * nu];
+  double   *ZH = &R_qr[3 * nu];
+  double   *Hz = &ZH[nz * nu];
+  double   *Hz_r = &Hz[nz * nz];
+  double   *hup = &Hz_r[nz * nz];
+  double   *gz = &hup[nu];
+  double   *Az = &gz[nz];
+  double   *aup = &Az[m * nz];
+  double   *bz = &aup[m];
+  double   *z = &bz[m];
+  double   *zz = &z[nz];
+  double   *qwork = &zz[nu];
+  int       act[WBC_QP_M];
+  int       nact = 0;
+  int       bad = wbc_qr(&p->blas, VIEW(sc, 1, nu), nu, 3, Q, R_qr, qwork, nqw);
+
+  if (bad == 0)
+  {
+    int got;
+
+    wbc_matmul(&p->blas, VIEW(&Q[3], 1, nu), VIEW(ws->sumH, nu, 1), ZH, nu, 1, nz, nu, nu);
+    wbc_matmul(&p->blas, VIEW(ZH, nu, 1), VIEW(&Q[3], nu, 1), Hz, nz, 1, nz, nu, nz);
+    for (int j = 0; j < nu; j++)
+    {
+      hup[j] = -ws->gr[j];
+    }
+    wbc_matmul(&p->blas, VIEW(&Q[3], 1, nu), VIEW(hup, 1, 0), gz, 1, 0, nz, nu, 1);
+    wbc_matmul(&p->blas, VIEW(ws->A, nu, 1), VIEW(&Q[3], nu, 1), Az, nz, 1, m, nu, nz);
+    wbc_matmul(&p->blas, VIEW(ws->A, nu, 1), VIEW(u1, 1, 0), aup, 1, 0, m, nu, 1);
+    for (int i = 0; i < m; i++)
+    {
+      bz[i] = npmax(ws->b[i] - aup[i], 0.0);
+    }
+    got = wbc_qp_solve(&p->blas, Hz, gz, Az, bz, nz, m, NULL, 0, 0, z, act, &nact, ws->mult, qwork);
+    if (got != 0)
+    {
+      double most = Hz[0];
+
+      (void)memcpy(Hz_r, Hz, (size_t)nz * (size_t)nz * sizeof(double));
+      for (int i = 1; i < nz; i++)
+      {
+        most = npmax(most, Hz_r[(i * nz) + i]);
+      }
+      for (int i = 0; i < nz; i++)
+      {
+        Hz_r[(i * nz) + i] = Hz_r[(i * nz) + i] + ((1.0 * p->ridge) * most);
+      }
+      got = wbc_qp_solve(&p->blas, Hz_r, gz, Az, bz, nz, m, NULL, 0, 0, z, act, &nact, ws->mult, qwork);
+    }
+    if (got == 2)
+    {
+      bad = 1;
+    }
+    else if (got != 0)
+    {
+      (void)memcpy(at, u1, (size_t)nu * sizeof(double));
+      *hit = 1;
+    }
+    else
+    {
+      wbc_matmul(&p->blas, VIEW(&Q[3], nu, 1), VIEW(z, 1, 0), zz, 1, 0, nu, nz, 1);
+      for (int j = 0; j < nu; j++)
+      {
+        at[j] = u1[j] + zz[j];
+      }
+      *hit = (nact > 0) ? 1 : 0;
+    }
+  }
+  return bad;
+}
+
+/** Solve reduced CoM-null QP and blend with `wbc_rounds_taken_com` when striding. */
+static int within_com_bounded(wbc_step_t *p, wbc_geo_t *g, const double *sc, const double ac[3],
+                              const double *u0_eq, const double *u1, const double *bears,
+                              const double *pressed, const within_ws_t *ws, double *at)
+{
+  const int nu = g->nu;
+  int       hit = 0;
+  int       m;
+  int       bad = within_com_keep(p, g, ws);
+
+  if (bad == 0)
+  {
+    m = bounds(p, g, bears, pressed, ws->A, ws->b);
+    bad = within_com_qp(p, g, sc, u1, ws, m, at, &hit);
+  }
+  if ((bad == 0) && (g->strides > 0.0) && (hit != 0))
+  {
+    double *tk = ws->rest;
+    double *more = &tk[nu];
+
+    bad = wbc_rounds_taken_com(p, g, u0_eq, u1, sc, ac, tk, more);
+    if (bad == 0)
+    {
+      for (int j = 0; j < nu; j++)
+      {
+        at[j] = at[j] + (g->strides * (tk[j] - at[j]));
+      }
+    }
+  }
+  return bad;
+}
+
+int wbc_within_com(wbc_step_t *p, wbc_geo_t *g, const double *restrict H0, const double *restrict g0,
+                   const double *restrict u1, const double *restrict sc, const double ac[3],
+                   const double *restrict S, const double *restrict r, const double *restrict bears,
+                   double *restrict at, double *work)
+{
+  const int   nu = g->nu;
+  const int   nc = g->k3 / 3;
+  double      pressed[WBC_STEP_C] = {0};
+  double      u0_free[WBC_STEP_U];
+  within_ws_t ws;
+  int         bad;
+
+  carve_within(nu, u0_free, work, &ws);
+  for (int i = 0; i < nc; i++)
+  {
+    pressed[i] = (g->caps[i] > 0.0) ? 1.0 : 0.0;
+  }
+  within_patches(p, g, H0, g0, S, r, pressed, &ws);
+  (void)memcpy(ws.gr, g0, (size_t)nu * sizeof(double));
+  for (int j = 0; j < nu; j++)
+  {
+    ws.ones[j] = 1.0;
+  }
+  (void)memcpy(ws.K, ws.Hr, (size_t)nu * (size_t)nu * sizeof(double));
+  bad = solved(p, ws.K, nu, VIEW(ws.gr, 1, 0), 1, ws.ones, u0_free, ws.rest);
+  if (bad == 0)
+  {
+    for (int j = 0; j < nu; j++)
+    {
+      u0_free[j] = u1[j] + u0_free[j];
+    }
+  }
+  if ((bad == 0) && (g->strides >= 1.0) && (g->k3 == 0))
+  {
+    bad = wbc_rounds_taken_com(p, g, u0_free, u1, sc, ac, at, ws.rest);
+  }
+  else if (bad == 0)
+  {
+    bad = within_com_bounded(p, g, sc, ac, u0_free, u1, bears, pressed, &ws, at);
+  }
+  else
+  {
+    /* unbounded solve failed */
+  }
+  return bad;
+}

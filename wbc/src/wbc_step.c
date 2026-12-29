@@ -22,7 +22,7 @@ static double clipped(double x, double lo, double hi)
   return (m != m) ? m : ((m < hi) ? m : hi);
 }
 
-/** The drives' torques and every acceleration at the unknowns `u` (step's torques). */
+/** The drives' torques and every acceleration at the unknowns `u`; when `full == NULL`, `qdd` is given. */
 static void torques(const wbc_step_t *p, const double *restrict full, const double *restrict full0,
                     const double stance[2], const double *restrict u, double alpha, int nu, double *restrict tau,
                     double *restrict qdd, double *restrict work)
@@ -37,10 +37,13 @@ static void torques(const wbc_step_t *p, const double *restrict full, const doub
   const double     *uc = &u[p->nu0];
   double            x6[6];
 
-  wbc_matmul(l, VIEW(full, nu, 1), VIEW(u, 1, 0), q, 1, 0, n, nu, 1);
-  for (int i = 0; i < n; i++)
+  if (full != NULL)
   {
-    qdd[i] = q[i] + ((alpha == 1.0) ? full0[i] : (alpha * full0[i]));
+    wbc_matmul(l, VIEW(full, nu, 1), VIEW(u, 1, 0), q, 1, 0, n, nu, 1);
+    for (int i = 0; i < n; i++)
+    {
+      qdd[i] = q[i] + ((alpha == 1.0) ? full0[i] : (alpha * full0[i]));
+    }
   }
   wbc_matmul(l, VIEW(p->M, n, 1), VIEW(qdd, 1, 0), Mq, 1, 0, n, n, 1);
   for (int i = 0; i < nd; i++)
@@ -261,11 +264,12 @@ static void step_residuals(wbc_step_t *p, const wbc_step_ws_t *ws, const int mar
 /** Shrink overloaded torques toward stood solution and zero. */
 static int step_shrink(wbc_step_t *p, const wbc_step_ws_t *ws, wbc_geo_t *geo, const double stance[2],
                        const double *felt, int at, const double *nlimit, const double *plim, const double *nplim,
-                       const double *ptau, double *scale_out)
+                       const double *ptau, double *scale_out, double *s0_out)
 {
   const int nd = p->nd;
   const int nu = p->nu0 + (3 * p->nc);
   double    zeros[WBC_STEP_D] = {0};
+  double    g_stood[WBC_STEP_U];
   double    ptau0[WBC_STEP_D];
   double    pcarried[WBC_STEP_D];
   double    s0 = 1.0;
@@ -273,8 +277,8 @@ static int step_shrink(wbc_step_t *p, const wbc_step_ws_t *ws, wbc_geo_t *geo, c
   int       over0 = 0;
   int       bad;
 
-  wbc_matmul(&p->blas, VIEW(ws->R0, 1, nu), VIEW(ws->rhs0, 1, 0), ws->g0, 1, 0, nu, at, 1);
-  bad = wbc_within(p, geo, ws->H0, ws->g0, ws->S, ws->r0, felt, -p->height_band, p->height_band, ws->stood, NULL, ws->rest);
+  wbc_matmul(&p->blas, VIEW(ws->R0, 1, nu), VIEW(ws->rhs0, 1, 0), g_stood, 1, 0, nu, at, 1);
+  bad = wbc_within(p, geo, ws->H0, g_stood, ws->S, ws->r0, felt, -p->height_band, p->height_band, ws->stood, NULL, ws->rest);
   if (bad == 0)
   {
     double s_j;
@@ -313,6 +317,122 @@ static int step_shrink(wbc_step_t *p, const wbc_step_ws_t *ws, wbc_geo_t *geo, c
     torques(p, ws->full, ws->full0, stance, ws->u, s0, nu, ws->carried, ws->qdd, ws->rest);
   }
   *scale_out = scale;
+  *s0_out = s0;
+  return bad;
+}
+
+/** Polish chest axial yaw on `u2` using `WBC_STEP_STANCE_DAMP` map and commit Stage 2 torques and accelerations. */
+static int step_trunk_apply(wbc_step_t *p, const wbc_step_ws_t *ws, const double stance[2], const double *want,
+                            const double *rt1, const double *H2, double dc_y, double w_t, double s0,
+                            const double *qdd1_raw, double *u2, double *ptau, double *more)
+{
+  const int    n = p->n;
+  const int    nd = p->nd;
+  const int    nu = p->nu0 + (3 * p->nc);
+  const int    cc = WBC_STEP_CHEST_COL;
+  const double ry_cc = rt1[nu + cc];
+  const double h_base = H2[(cc * nu) + cc] - (ry_cc * ry_cc);
+  double       du[WBC_STEP_U];
+  double       u2_loc[WBC_STEP_U];
+  double       rt2[3 * WBC_STEP_U];
+  double       dqdd[WBC_STEP_N];
+  double       qdd_raw[WBC_STEP_N];
+  int          bad;
+
+  for (int j = 0; j < nu; j++)
+  {
+    u2_loc[j] = u2[j];
+    du[j] = u2_loc[j] - ws->whole[j];
+  }
+  bad = wbc_step_null_full(p, ws, stance, want);
+  if (bad == 0)
+  {
+    double ry2_du;
+    double ry2_cc;
+
+    wbc_matmul(&p->blas, VIEW(p->Jr[1], n, 1), VIEW(ws->full, nu, 1), rt2, nu, 1, 3, n, nu);
+    for (int j = 0; j < (3 * nu); j++)
+    {
+      rt2[j] = w_t * rt2[j];
+    }
+    ry2_du = wbc_dot(&p->blas, &rt2[nu], 1, du, 1, nu);
+    ry2_cc = rt2[nu + cc];
+    du[cc] = du[cc] + ((ry2_cc * (dc_y - ry2_du)) / (h_base + (ry2_cc * ry2_cc)));
+    for (int j = 0; j < nu; j++)
+    {
+      u2_loc[j] = ws->whole[j] + du[j];
+      ws->u[j] = ws->u[j] + du[j];
+    }
+    wbc_matmul(&p->blas, VIEW(ws->full, nu, 1), VIEW(du, 1, 0), dqdd, 1, 0, n, nu, 1);
+    for (int i = 0; i < n; i++)
+    {
+      qdd_raw[i] = qdd1_raw[i] + dqdd[i];
+      ws->qdd[i] = ws->qdd[i] + dqdd[i];
+    }
+    torques(p, NULL, NULL, stance, u2_loc, 1.0, nu, ws->tau, qdd_raw, more);
+    wbc_step_paired(nd, p->npairs, p->pairs, p->kt, ws->tau, ptau);
+    torques(p, NULL, NULL, stance, ws->u, s0, nu, ws->carried, ws->qdd, more);
+  }
+  return bad;
+}
+
+/** Upright trunk yaw solved in the primary 3D CoM force null space (`machine.stack.within.trunk_step`). */
+static int step_trunk_null(wbc_step_t *p, const wbc_step_ws_t *ws, wbc_geo_t *geo, const double stance[2],
+                           const double *want, double grounded, const double *felt, double s0,
+                           const double *qdd1_raw, double *ptau)
+{
+  const int    n = p->n;
+  const int    nu = p->nu0 + (3 * p->nc);
+  const double turned = (p->nturns > 0) ? 1.0 : 0.0;
+  const double w_t = p->w_turn * turned;
+  const double share = (1.0 - p->sat) * grounded;
+  const double kg = p->w_keep * p->g;
+  int          bad = 0;
+
+  if ((p->nturns > 1) && (w_t > 0.0) && (share > 0.0))
+  {
+    double *rt1 = ws->rest;
+    double *H2 = &rt1[3 * nu];
+    double *dc_g = &H2[nu * nu];
+    double *sc = &dc_g[nu];
+    double *u2 = &sc[3 * nu];
+    double *more = &u2[nu];
+    double  tref[4];
+    double  te[3];
+    double  te_ref[3];
+    double  dc[3];
+    double  ac[3];
+
+    wbc_matmul(&p->blas, VIEW(p->Jr[1], n, 1), VIEW(ws->full, nu, 1), rt1, nu, 1, 3, n, nu);
+    wbc_step_turn_error(&p->blas, p->turn[1], p->tquat[1], te);
+    wbc_step_stage1_turn(p->tquat[1], p->turn[1], tref);
+    wbc_step_turn_error(&p->blas, tref, p->tquat[1], te_ref);
+    for (int j = 0; j < (3 * nu); j++)
+    {
+      rt1[j] = w_t * rt1[j];
+      sc[j] = ws->sumf[j] / p->mass;
+    }
+    for (int i = 0; i < 3; i++)
+    {
+      const double wy = (i == 1) ? p->tw[1][1] : 0.0;
+
+      dc[i] = (w_t * share) * ((p->turn_kd[0] * (te[i] - te_ref[i])) - (p->turn_kd[1] * wy));
+    }
+    (void)memcpy(H2, ws->H0, (size_t)nu * (size_t)nu * sizeof(double));
+    wbc_matmul(&p->blas, VIEW(rt1, 1, nu), VIEW(dc, 1, 0), dc_g, 1, 0, nu, 3, 1);
+    for (int j = 0; j < nu; j++)
+    {
+      const double anchor = (kg * kg) * (ws->part[j] * ws->part[j]);
+
+      H2[(j * nu) + j] = H2[(j * nu) + j] + anchor;
+    }
+    wbc_matmul(&p->blas, VIEW(sc, nu, 1), VIEW(ws->whole, 1, 0), ac, 1, 0, 3, nu, 1);
+    bad = wbc_within_com(p, geo, H2, dc_g, ws->whole, sc, ac, ws->S, ws->r, felt, u2, more);
+    if (bad == 0)
+    {
+      bad = step_trunk_apply(p, ws, stance, want, rt1, H2, dc[1], w_t, s0, qdd1_raw, u2, ptau, ws->rest);
+    }
+  }
   return bad;
 }
 
@@ -370,9 +490,9 @@ static void step_write_out(wbc_step_t *p, const wbc_step_ws_t *ws, const double 
   }
 }
 
-/** Check joint limits, shrink if overloaded, and commit step outputs. */
+/** Check joint limits, shrink if overloaded, solve CoM-null trunk turn, and commit step outputs. */
 static int step_finish(wbc_step_t *p, const wbc_step_ws_t *ws, wbc_geo_t *geo, const double stance[2],
-                       const double *felt, int at)
+                       const double *want, double grounded, const double *felt, int at)
 {
   const int nd = p->nd;
   const int nu = p->nu0 + (3 * p->nc);
@@ -382,7 +502,9 @@ static int step_finish(wbc_step_t *p, const wbc_step_ws_t *ws, wbc_geo_t *geo, c
   double    plim[WBC_STEP_D];
   double    nplim[WBC_STEP_D];
   double    ptau[WBC_STEP_D];
+  double    qdd1_raw[WBC_STEP_N];
   double    scale = 1.0;
+  double    s0 = 1.0;
   int       any_over = 0;
   int       bad = 0;
 
@@ -395,6 +517,7 @@ static int step_finish(wbc_step_t *p, const wbc_step_ws_t *ws, wbc_geo_t *geo, c
   }
   wbc_step_paired_limit(nd, p->npairs, p->pairs, p->kt, ws->limit, plim);
   torques(p, ws->full, ws->full0, stance, ws->whole, 1.0, nu, ws->tau, ws->qdd, ws->rest);
+  (void)memcpy(qdd1_raw, ws->qdd, (size_t)p->n * sizeof(double));
   wbc_step_paired(nd, p->npairs, p->pairs, p->kt, ws->tau, ptau);
   for (int i = 0; i < nd; i++)
   {
@@ -403,12 +526,16 @@ static int step_finish(wbc_step_t *p, const wbc_step_ws_t *ws, wbc_geo_t *geo, c
   }
   if (any_over != 0)
   {
-    bad = step_shrink(p, ws, geo, stance, felt, at, nlimit, plim, nplim, ptau, &scale);
+    bad = step_shrink(p, ws, geo, stance, felt, at, nlimit, plim, nplim, ptau, &scale, &s0);
   }
   else
   {
     (void)memcpy(ws->u, ws->whole, (size_t)nu * sizeof(double));
     (void)memcpy(ws->carried, ws->tau, (size_t)nd * sizeof(double));
+  }
+  if (bad == 0)
+  {
+    bad = step_trunk_null(p, ws, geo, stance, want, grounded, felt, s0, qdd1_raw, ptau);
   }
   if (bad == 0)
   {
@@ -458,7 +585,7 @@ static int stepped(wbc_step_t *p)
   if (bad == 0)
   {
     step_residuals(p, &ws, mark);
-    bad = step_finish(p, &ws, &geo, stance, felt, mark[WBC_STEP_GROUPS]);
+    bad = step_finish(p, &ws, &geo, stance, want, grounded, felt, mark[WBC_STEP_GROUPS]);
   }
   return bad;
 }
