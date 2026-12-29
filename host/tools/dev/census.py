@@ -1,8 +1,8 @@
 """The machine's census: its cores and threads, its free commit, who lives, a tree's processes.
 
     census.physical_cores(), census.threads()     # the machine's - a container's, its own
-    census.free_commit_gb()                       # the commit charge still free (Windows)
-    census.ram_gb(), census.commit_gb()           # the RAM, the commit charge's limit
+    census.free_commit_gb()                       # the commit charge free before the page file (Windows)
+    census.ram_gb(), census.commit_gb()           # the RAM, the commit charge a run may count on
     census.console()                              # whether this process's console answers (Windows)
     census.alive(pid)                             # whether the process lives
     taken = census.Snapshot()                     # every process and its parent, read once
@@ -83,10 +83,16 @@ def _status():
     return status if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
 
 
+def _cushion(status):
+    """The page file's bytes in the commit charge's limit: a cushion, no room to spend. Counted free, the relay filled it and
+    the machine paged on its SSD; a runner's disk is thrown away with it, and there it counts."""
+    return 0 if os.environ.get('GITHUB_ACTIONS') else max(0, status.commit - status.phys)
+
+
 def free_commit_gb():
-    """The commit charge still free, GB; None off Windows."""
+    """The commit charge still free before the page file, GB, 0 once in it; None off Windows."""
     status = _status()
-    return None if status is None else status.commit_free / GIB
+    return None if status is None else max(0, status.commit_free - _cushion(status)) / GIB
 
 
 def free_ram_gb():
@@ -110,9 +116,9 @@ def ram_gb():
 
 
 def commit_gb():
-    """The commit charge's limit - the RAM and the page file together -, GB; None off Windows."""
+    """The commit charge a run may count on, GB: the limit less the page file (`_cushion`); None off Windows."""
     status = _status()
-    return None if status is None else status.commit / GIB
+    return None if status is None else (status.commit - _cushion(status)) / GIB
 
 
 def console():

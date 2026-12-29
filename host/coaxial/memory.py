@@ -21,13 +21,14 @@ class _Status(ctypes.Structure):
 
 def physical():
     """(total, free) bytes, or (None, None) where the platform does not say. Free on Windows is no more than the commit charge has
-    left: a model whole on the card commits its size again (8.7 GB of gemma4:e4b), and a bench of 64 GB with no page file
+    left before the page file, a cushion and no room to spend: a model whole on the card commits its size again (8.7 GB of gemma4:e4b), and a bench of 64 GB with no page file
     hung with RAM to spare."""
     if sys.platform == 'win32':
         status = _Status()
         status.dwLength = ctypes.sizeof(_Status)
         if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-            return int(status.ullTotalPhys), min(int(status.ullAvailPhys), int(status.ullAvailPageFile))
+            cushion = max(0, int(status.ullTotalPageFile) - int(status.ullTotalPhys))      # the page file's
+            return int(status.ullTotalPhys), min(int(status.ullAvailPhys), max(0, int(status.ullAvailPageFile) - cushion))
         return None, None
     found = {}
     try:

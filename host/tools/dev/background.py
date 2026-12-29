@@ -22,8 +22,8 @@ measures it (`widths`, `machine_detector.host`).
 A heavy batch - a pool drawing CAD pieces, a voxel FE - is held to memory as well: `guarded` watches its own
 private bytes and the machine's free memory and ends the process, told, before it passes `most_gb` or leaves less
 than FLOOR_GB free, so a run that swells cannot take the desk down with it. Free is the less of the commit charge
-left (`census.free_commit_gb`) and the RAM available: the commit counts the page file too - 54 GB of it free
-while 37 GB of RAM was, a pool sized by it paged the desk -; and a pool takes SHARE of it at the most (`roomy`).
+left (`census.free_commit_gb`) and the RAM available: the page file is in neither - counted, 54 GB of commit
+was free where 37 GB of RAM was, and a pool sized by it paged the desk -; and a pool takes SHARE of it at the most (`roomy`).
 """
 import ctypes
 import os

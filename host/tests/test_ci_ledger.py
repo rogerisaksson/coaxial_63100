@@ -188,6 +188,30 @@ def test_a_generated_file_another_job_lays_is_kept(report):
                  left == ['a.c'] and said == 'int a;' and told, (left, said, told))
 
 
+def test_the_page_file_is_no_room_to_spend(report):
+    """`census` counts the commit charge before the page file: 64 GB of RAM and 16 of page file with 20 left hold 4, and none once in
+    the page file; a gate's runner, its disk thrown away, counts it all."""
+    from tools.dev import census
+    gib = int(census.GIB)
+    was, gate = census._status, os.environ.pop('GITHUB_ACTIONS', None)
+    said = {}
+    try:
+        for left in (20, 10):
+            census._status = lambda left=left: census._Status(phys=64 * gib, commit=80 * gib, commit_free=left * gib)
+            said[left] = census.free_commit_gb()
+        limit = census.commit_gb()
+        os.environ['GITHUB_ACTIONS'] = 'true'
+        runner = census.free_commit_gb(), census.commit_gb()
+    finally:
+        census._status = was
+        os.environ.pop('GITHUB_ACTIONS', None)
+        if gate is not None:
+            os.environ['GITHUB_ACTIONS'] = gate
+    report.check('the page file is a cushion: 20 GB left with 16 of it is 4, 10 left is none, the limit the RAM',
+                 (said, limit) == ({20: 4.0, 10: 0.0}, 64.0), (said, limit))
+    report.check('a gate\'s runner counts it', runner == (10.0, 80.0), runner)
+
+
 def test_ram_floor_and_aside_parent_watch(report):
     """Physical RAM bounds `bookings.effective_free_gb()` and `background.workers()`, and an aside child exits when the parent dies.
     The child tells its pid once its watch on its parent runs: its start is no part of the wait for its end, each wait
@@ -243,7 +267,7 @@ def test_ram_floor_and_aside_parent_watch(report):
 ROSTER = (test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_booking_goes_though_another_reads_it,
           test_a_suite_asks_the_relay_for_its_emulator,
           test_an_ask_of_the_ledger_reads_the_machine_once, test_a_wide_request_keeps_its_turn,
-          test_ram_floor_and_aside_parent_watch)
+          test_ram_floor_and_aside_parent_watch, test_the_page_file_is_no_room_to_spend)
 
 
 def main(argv=None):
