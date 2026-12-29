@@ -51,8 +51,8 @@ static sd_strip_t sd_strip(const sd_engine_t *e, const double *laid, uint32_t s)
 static void sd_pointed(sd_engine_t *e, const double *laid, uint32_t b, uint32_t lane)
 {
   const double          first = (TWO_PI * (double)b) / fmax(laid[SD_L_BLADES], 1.0);
-  const float           cb = (float)cos(first);
-  const float           sb = (float)sin(first);
+  const float           cb = (float)lm_cos_near(first);
+  const float           sb = (float)lm_sin_near(first);
   const float           ac = (float)laid[SD_L_ARM];
   const float           as = (float)laid[SD_L_ARM + 1U];
   const float *restrict hc = e->rows[SD_R_COS];

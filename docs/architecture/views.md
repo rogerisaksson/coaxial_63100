@@ -114,7 +114,8 @@ tools/render/       the renderer held to the exporter (demo, oracle,
   what the page shows when and what a state sounds like, the ways to the ear, a
   stretch in rows, the blades' strips, the noise and the tones, the ear; its
   float sines in `sound_libm.h`. Findings: [sound](../findings/sound.md); the
-  bench: `tools/sim/soundbench.py`.
+  bench: `tools/sim/soundbench.py`; the crafts on a stand, one digest on every
+  machine: `tools/sim/soundstand.py`.
 - `run_view` (`terminal/ui/screen.py`): at most 30 frames a second
   (`FPS_CAP`), a frame's period laid on whole refreshes of the screen.
 - The repository's `render/`: `models/` (the board's STL and the cube's) and

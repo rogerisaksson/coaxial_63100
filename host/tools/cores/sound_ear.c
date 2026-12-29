@@ -4,6 +4,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "sound_libm.h"
+
 #define ONE_PI 3.141592653589793
 #define TWO_PI 6.283185307179586
 /* An ear's middle in its ways, samples back: more than a head's lag either way. */
@@ -28,7 +30,7 @@ void sd_eared(sd_engine_t *e)
   static const double hz[SD_POLES] = {20.598997, 20.598997, 107.65265, 737.86223, 12194.217, 12194.217};
   sd_ear_t           *ear = &e->ear;
   const double        rate = e->air[SD_A_RATE];
-  const float         turn = (float)tan((ONE_PI * SD_LEAST_HZ) / rate);
+  const float         turn = (float)lm_tan_near((ONE_PI * SD_LEAST_HZ) / rate);
   ear->turn = turn;
   ear->corner = (float)((2.0 * e->air[SD_A_C]) / (e->air[SD_A_HEAD] * rate));
   for (uint32_t k = 0U; k < SD_HEARD; k++)
@@ -38,7 +40,7 @@ void sd_eared(sd_engine_t *e)
   }
   for (uint32_t k = 0U; k < SD_WEIGHS; k++)
   {
-    const double g = tan((ONE_PI * hz[k / SD_EARS]) / rate);
+    const double g = lm_tan_near((ONE_PI * hz[k / SD_EARS]) / rate);
     ear->share[k] = (float)(g / (1.0 + g));
     ear->over[k] = ((k / SD_EARS) < SD_UNDER_POLES) ? 1.0f : 0.0f;
   }

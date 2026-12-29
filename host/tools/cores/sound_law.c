@@ -4,6 +4,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "sound_libm.h"
+
 #define TWO_PI 6.283185307179586
 
 /** Where a rotor's air stands: its wash now, the one its thrust holds in the end, m/s along that thrust. */
@@ -35,11 +37,11 @@ static double sd_washed(double wash, double held, double k, double seconds)
   const double h = fmax(fabs(held), SD_NO_WASH);
   const double way = copysign(1.0, held);
   const double v = way * wash;
-  const double against = atan(fmax(0.0, -v) / h);
+  const double against = wbc_arctan(fmax(0.0, -v) / h);
   const double turning = (k * h) * seconds;
-  const double near = tanh(fmax(0.0, turning - against));
+  const double near = wbc_tanh(fmax(0.0, turning - against));
   const double from = fmax(0.0, v);
-  const double back = h * tan(fmin(0.0, turning - against));
+  const double back = h * lm_tan_near(fmin(0.0, turning - against));
   return way * ((v < 0.0) && (turning < against) ? back : ((h * (from + (h * near))) / (h + (from * near))));
 }
 
@@ -81,7 +83,7 @@ static void sd_hisses(const double *laws, const double *of, const sd_stand_t *st
   const double part = sd_within((stand->surged - of[SD_W_STALLS]) / laws[SD_G_STALL_SPAN], 0.0, 1.0);
   const double stalled = (part * part) * (3.0 - (2.0 * part));
   const double lift = sd_within((of[SD_W_LIFT] * fabs(stand->more * thrust)) / (tip * tip), laws[SD_G_LEAST], laws[SD_G_MOST]);
-  out[SD_H_HISS] = ((of[SD_W_HISS] * ((tip * tip) * tip)) * sqrt(lift)) * exp(laws[SD_G_STALL] * stalled);
+  out[SD_H_HISS] = ((of[SD_W_HISS] * ((tip * tip) * tip)) * sqrt(lift)) * wbc_exp(laws[SD_G_STALL] * stalled);
   out[SD_H_HUMP] = (of[SD_W_HUMP] * stand->meets) * (1.0 - ((1.0 - laws[SD_G_STALL_HUMP]) * stalled));
 }
 
@@ -90,7 +92,7 @@ static void sd_hisses(const double *laws, const double *of, const sd_stand_t *st
 static void sd_passes(const double *laws, const double *of, const sd_stand_t *stand, const sd_wash_t *wash, double omega, double along, double *out)
 {
   const double change = (wash->held - wash->now) / fmax(fmax(fabs(wash->held), fabs(wash->now)), laws[SD_G_WASH_LEAST]);
-  const double torn = fmin(1.0, hypot(change, sd_sunk(wash->now, along)));
+  const double torn = fmin(1.0, wbc_hypot(change, sd_sunk(wash->now, along)));
   const double each = TWO_PI / (of[SD_W_BLADES] * fmax(fabs(omega), laws[SD_G_SLOW]));
   const double miss = (laws[SD_G_CORE] * of[SD_W_CHORD]) + (fabs(wash->now + along) * each);
   const double pull = of[SD_W_PULL] / sqrt(fmax(stand->surged, laws[SD_G_PULLED]));
@@ -103,8 +105,8 @@ static void sd_passes(const double *laws, const double *of, const sd_stand_t *st
 static void sd_sounded(const double *laws, const double *of, const double *hub, double on, double *tones)
 {
   const double w = fabs(hub[SD_D_OMEGA] * of[SD_W_TURNS]);
-  const double loud = (of[SD_W_MOTOR] * w) * hypot(1.0, of[SD_W_DRIVEN] * hub[SD_D_AMPS]);
-  const double gear = of[SD_W_GEAR] * pow(fabs(hub[SD_D_WATT]) / 1e3, laws[SD_G_GEAR]);
+  const double loud = (of[SD_W_MOTOR] * w) * wbc_hypot(1.0, of[SD_W_DRIVEN] * hub[SD_D_AMPS]);
+  const double gear = of[SD_W_GEAR] * wbc_power(fabs(hub[SD_D_WATT]) / 1e3, laws[SD_G_GEAR]);
   for (uint32_t k = 0U; k < SD_MOTOR; k++)
   {
     const double hz = ((laws[SD_G_TIMES + k] * of[SD_W_PAIRS]) * w) / (TWO_PI * laws[SD_G_RATE]);
@@ -135,7 +137,7 @@ void sd_voiced(sd_score_t *s, const double *raw, double *row)
     const sd_wash_t  wash = sd_blown(s, of, hub[SD_D_THRUST], gone, &s->wash[h]);
     const sd_stand_t stand = sd_stood(laws, of, omega, hub[SD_D_THRUST], &wash);
     const double     churned = fabs(wash.now) * (laws[SD_G_OWN] + (laws[SD_G_SUNK] * sd_sunk(wash.now, along)));
-    const double     rough = hypot(raw[SD_D_ROUGH], churned);
+    const double     rough = wbc_hypot(raw[SD_D_ROUGH], churned);
     out[SD_H_OMEGA] = omega;
     out[SD_H_THRUST] = stand.more * hub[SD_D_THRUST];
     out[SD_H_TORQUE] = stand.more * hub[SD_D_TORQUE];
@@ -150,8 +152,8 @@ void sd_voiced(sd_score_t *s, const double *raw, double *row)
   for (uint32_t k = 0U; k < SD_BODY; k++)
   {
     const double *of = s->shed[k];
-    row[SD_FRAME + (2U * k)] = of[0] * pow(wind, of[1]);
-    row[SD_FRAME + (2U * k) + 1U] = of[2] * pow(fmax(wind, SD_CALM), of[3]);
+    row[SD_FRAME + (2U * k)] = of[0] * wbc_power(wind, of[1]);
+    row[SD_FRAME + (2U * k) + 1U] = of[2] * wbc_power(fmax(wind, SD_CALM), of[3]);
   }
   s->washed = raw[0];
 }

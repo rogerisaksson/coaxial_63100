@@ -4,6 +4,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "sound_libm.h"
+
 /* What an ear is used to before it has heard any: 65 dB's mean square, Pa2; 0 dB's. */
 #define SD_USED   1.26e-3
 #define SD_SILENT 4e-10
@@ -162,7 +164,7 @@ double sd_block(sd_engine_t *e, double t0, double t1, const double *ears, double
     e->ear.gain = 0.0;
     e->ear.fade = 0.0;
   }
-  return 10.0 * log10(fmax(heard, SD_SILENT) / SD_SILENT);
+  return (10.0 / SD_LN_10) * wbc_log(fmax(heard, SD_SILENT) / SD_SILENT);
 }
 
 /** The last block's pressure at the head's middle, Pa: the straight way's samples, then the floor's. */

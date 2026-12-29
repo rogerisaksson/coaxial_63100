@@ -2,8 +2,8 @@
 
 What is heard of the crafts (`coaxial.audio`, the engine
 `tools.cores.sound`), held to what was measured on benches. The scenes run
-anywhere, no sound card asked for: `python -X utf8 host/tools/sim/soundbench.py`
-(`--wav FILE`: to listen to). Held by `test_sound.py`.
+anywhere, no sound card asked for: `python -X utf8 host/tools/sim/soundbench.py`;
+to listen to, `soundstand.py --flac FOLDER`. Held by `test_sound.py`.
 
 ## How a craft is heard
 
@@ -140,6 +140,23 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   Lehmann and Sane, Science 284, 1954), and what is heard of a wing is how its
   force changes (elifesciences.org/articles/63107): a third of the mean lift
   there, over in a tenth of a beat, takes the beat from 42 to 57 dB(A).
+
+## The same on every machine
+
+- A flight is its own each time. On the stand (`tools/sim/soundstand.py`) each
+  craft goes by one plan in still air - run up, held, pulled up, flown past, let
+  down - and is played as a page has it played; with the bench's scenes 76 s,
+  made in 7. Each is the same to the bit on every machine: its digest, its FLAC
+  file's own, stands in `sound_rows.py`, no sound in the repository.
+- The engine asks no machine's own mathematics but square roots: the robot's
+  own functions (`wbc_libm.h`) stand for the rest. Built for AVX, FMA3, AVX2 and
+  a desk's own sets it gives one digest.
+- What is told once is told to nine digits. The speed of sound a share of 1e-13
+  more moves no sample, 1e-12 a few, 1e-6 all of them 50 dB under the sound: the
+  blades' own float sums, differenced twice over 1/24000 s. Two machines part in
+  the last bit, 1e-16; rounded, in none.
+- A craft or a law changed on purpose moves its digest. `mirrors.py --write`
+  lays it anew, and its row tells how much louder each octave became.
 
 ## In step with its picture on a loaded host
 

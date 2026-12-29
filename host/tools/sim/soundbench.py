@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
 """A craft's parts heard alone on a bench: motor, propeller, blades and a wing in the wind.
 
-    python -X utf8 tools/sim/soundbench.py                      # every scene, its levels told: brake, propeller, wind, pull, beat, measured
-    python -X utf8 tools/sim/soundbench.py brake wind --wav A.wav   # ... these, and what they sound like, into a file
+    python -X utf8 tools/sim/soundbench.py               # every scene, its levels told: brake, propeller, wind, pull, beat, measured
+    python -X utf8 tools/sim/soundbench.py brake wind    # ... these
 
     rig = Rig(hubs)                                             # an engine whose craft stands still (`tools.cores.sound`)
     pressure = rig.recorded(told, seconds)                         # Pa at the microphone, `told(t)` its `Told` then
     level_db(pressure), line_db(pressure, hz), tone(pressure, hz)
 
-No card is asked for and nothing is played: what is heard is reckoned, and written where a file is named. The scenes are the
-suite's too (tests/test_sound.py), held there to what was measured on benches like them.
+No card is asked for and nothing is played: what is heard is reckoned. The scenes are the suite's too (tests/test_sound.py), held there
+to what was measured on benches like them; what they sound like, the same on every computer, is `tools/sim/soundstand.py`'s to write.
 """
 import argparse
 import math
 import os
 import sys
-import wave
 from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -70,8 +69,6 @@ CALM_COMB, ROAR_RISE_DB, CHOPPED = (0.0, 0.0, 0.0, -10.0, -6.0, -10.0, -15.0, -1
 #: The ornithopter flying past: its motors' speed, rad/s, what they take, A, how fast it goes, m/s, and how long, s; where it is heard,
 #: m off and deg over it; what of it is read, Hz.
 BEAT_RAD_S, BEAT_AMPS, BEAT_M_S, BEAT_S, BEAT_M, BEAT_DEG, BEAT_HZ = 700.0, 25.0, 12.0, 2.4, 8.0, 10.0, (300.0, 8000.0)
-#: A file's silence between two scenes, s, how long each is faded in and out, s, and its samples' span.
-GAP_S, FADED_S, SPAN = 0.3, 0.02, 32000.0
 
 
 class Told(NamedTuple):
@@ -94,8 +91,8 @@ class Rig:
             raise RuntimeError('no C compiler here: no engine')
         up, about = math.radians(deg), math.radians(round_deg)
         self.engine, self.told, self.now, self.stereo, self.levels = engine, 0, 0.0, [], []
-        self.ear = [m * math.cos(up) * math.cos(about), HUNG_M + m * math.sin(up), m * math.cos(up) * math.sin(about),
-                    0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+        self.ear = sound.alike([m * math.cos(up) * math.cos(about), HUNG_M + m * math.sin(up), m * math.cos(up) * math.sin(about),
+                                0.0, 0.0, 1.0, 0.0, 0.0, 0.0])
 
     def recorded(self, told, seconds):
         """The pressure, Pa, `seconds` s on: the straight way's, the rig as `told` by its own time."""
@@ -106,7 +103,7 @@ class Rig:
                 now = told(t)
                 if isinstance(now, Told):
                     now = sound.state(t, (0.0, HUNG_M, 0.0), (0.0,) * 3, STILL, now.through, now.loads, now.noises)
-                self.engine.said(now)
+                self.engine.said(sound.alike(now))
                 self.told += 1
             then = self.now + sound.BLOCK / sound.RATE
             self.levels.append(self.engine.block(self.now, then, self.ear, self.ear))
@@ -404,36 +401,15 @@ SCENES = {'brake': scene_brake, 'propeller': scene_propeller, 'wind': scene_wind
           'measured': scene_measured}
 
 
-def written(path, rigs):
-    """What the `rigs` heard, as an ear used to it has it, one after another into the WAV `path`."""
-    gap, ramp, out = np.zeros(2 * round(GAP_S * sound.RATE)), np.repeat(np.linspace(0.0, 1.0, round(FADED_S * sound.RATE)), 2), []
-    for rig in rigs:
-        x = np.concatenate(rig.stereo)
-        x[:len(ramp)] *= ramp
-        x[-len(ramp):] *= ramp[::-1]
-        out += [x, gap]
-    x = np.concatenate(out)
-    with wave.open(path, 'wb') as f:
-        f.setnchannels(2)
-        f.setsampwidth(2)
-        f.setframerate(round(sound.RATE))
-        f.writeframes((x * SPAN).astype('<i2').tobytes())
-    print('%s: %.0f s' % (path, len(x) / (2.0 * sound.RATE)))
-
-
 def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     p.add_argument('scene', nargs='*', help='which scenes of %s; every one where none is named' % ', '.join(SCENES))
-    p.add_argument('--wav', help='what they sound like, into this file')
     args = p.parse_args(argv)
     if not set(args.scene) <= set(SCENES):
         p.error('no scene %s: %s' % (', '.join(sorted(set(args.scene) - set(SCENES))), ', '.join(SCENES)))
-    rigs = []
     for name in args.scene or SCENES:
         print('%s: %s' % (name, (SCENES[name].__doc__ or '').strip()))
-        rigs += SCENES[name]()
-    if args.wav:
-        written(args.wav, rigs)
+        SCENES[name]()
     return 0
 
 

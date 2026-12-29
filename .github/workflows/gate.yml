@@ -247,6 +247,15 @@ jobs:
           path: meshes.tar
           if-no-files-found: ignore
           retention-days: 1
+      # A sound of the crafts' stand that parted from the one every machine has, as a file: to be listened to, and held to
+      # another machine's (host/tools/sim/soundstand.py --beside; tests/sound_stand_kit.py).
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sound-${{ matrix.platform }}-${{ matrix.python }}-part-${{ matrix.part }}
+          path: build/sound/*.flac
+          if-no-files-found: ignore
+          retention-days: 7
       - if: failure()
         shell: bash
         env:
@@ -446,6 +455,15 @@ jobs:
         with:
           path: build/hosttest
           key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
+      # A sound of the crafts' stand that parted from the one every machine has, as a file: to be listened to, and held to
+      # another machine's (host/tools/sim/soundstand.py --beside; tests/sound_stand_kit.py).
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sound-${{ matrix.platform }}-${{ matrix.python }}-part-${{ matrix.part }}
+          path: build/sound/*.flac
+          if-no-files-found: ignore
+          retention-days: 7
       - if: failure()
         shell: bash
         env:

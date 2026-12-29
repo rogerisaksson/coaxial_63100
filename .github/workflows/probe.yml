@@ -147,6 +147,14 @@ jobs:
         run: >-
           python -X utf8 tools/dev/probed.py run "$FILE" "$RUNS" "$WARM" "$COLD" --on "$RUNNER_OS $RUNNER_ARCH ($COAXIAL_ISA)"
           --key "$KEY" --built "$BUILT" --meshes "$MESHES" --trace "$COAXIAL_NATIVE_TRACE"
+      # A sound of the crafts' stand that parted from the one every machine has, as the gate keeps it (gate.yml).
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sound-${{ runner.os }}-${{ runner.arch }}-${{ strategy.job-index }}
+          path: build/sound/*.flac
+          if-no-files-found: ignore
+          retention-days: 7
 
   # GitHub runs short of Macs: a job none comes for is dropped and its run called a failure, nothing of it run. So a
   # probe's Macs are asked for in a run of their own - this workflow with these inputs and its rows (`machine`), `nix`

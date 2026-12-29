@@ -16,13 +16,15 @@ import math
 import os
 from typing import NamedTuple
 
+from tools import REPO
 from tools.cores import build, found
 
 SOURCES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), name) for name in (
     'sound.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_ear.c',
     'sound_law.c', 'sound_shown.c', 'sound_score.c')]
-#: sound.h and sound_score.h lie beside their sources: their bytes in the library's digest (`build.beside`).
-INCLUDES: list[str] = []
+#: The robot's own elementary functions (wbc_libm.h); sound.h and sound_score.h lie beside their sources, in the library's digest
+#: (`build.beside`).
+SOUND_INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math', '-fvect-cost-model=dynamic') + build.native()
 #: sound.h's: a block's samples and the samples a second it is heard at; the most hubs, tones and noises; a blade's strips; a
 #: state's, a hub's and a laid hub's doubles; an ear's: its place, its right hand's way, its speed.
@@ -151,7 +153,7 @@ def state(t, at, vel, turn, through, loads, noises):
 
 def current() -> bool:
     """Whether the engine is already loaded or compiled on disk for this host."""
-    return found.here(library, SOURCES, INCLUDES, 'sound', FLAGS)
+    return found.here(library, SOURCES, SOUND_INCLUDES, 'sound', FLAGS)
 
 
 def ensure():
@@ -162,7 +164,7 @@ def ensure():
 @functools.lru_cache(maxsize=1)
 def library():
     """The engine loaded, built where it is not yet; None where neither can be (`found`): the crafts fly silent."""
-    path = found.library(SOURCES, INCLUDES, 'sound', FLAGS, 'is left out, the crafts fly silent')
+    path = found.library(SOURCES, SOUND_INCLUDES, 'sound', FLAGS, 'is left out, the crafts fly silent')
     if path is None:
         return None
     lib = ctypes.CDLL(path)
@@ -194,8 +196,13 @@ def _aligned(size):
     return raw, math.ceil(ctypes.addressof(raw) / LINE) * LINE
 
 
+def alike(values):
+    """`values` to nine digits, more than a sample holds: the same on every machine, whose mathematics' last bits part."""
+    return [float('%.9g' % v) for v in values]
+
+
 def _doubles(values):
-    return (ctypes.c_double * len(values))(*values)
+    return (ctypes.c_double * len(values))(*alike(values))
 
 
 class Engine:

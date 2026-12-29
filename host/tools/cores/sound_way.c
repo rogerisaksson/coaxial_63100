@@ -5,6 +5,8 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "sound_libm.h"
+
 #define TWO_PI 6.283185307179586
 /* A way is sought from where the last one told goes on to, this often: the craft at a tenth of the sound's speed at the most, a step
    takes nine tenths of what is left, and there is a ten millionth of a second; from nothing as often as it takes. */
@@ -223,9 +225,9 @@ static void sd_headed(const sd_engine_t *e, const double *n, const double *right
   for (uint32_t k = 0U; k < 2U; k++)
   {
     const double side = fmin(fmax((k == 0U) ? -toward : toward, -1.0), 1.0);
-    const double angle = acos(side);
+    const double angle = wbc_arccos(side);
     out[SD_F_LAG + k] = round * ((side > 0.0) ? -side : (angle - (0.25 * TWO_PI)));
-    out[SD_F_SHADE + k] = SD_SHADE_MIDDLE + (SD_SHADE_SWING * cos(SD_SHADE_TURN * angle));
+    out[SD_F_SHADE + k] = SD_SHADE_MIDDLE + (SD_SHADE_SWING * lm_cos_near(SD_SHADE_TURN * angle));
   }
 }
 

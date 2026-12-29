@@ -3,8 +3,9 @@
 
 `tools.cores.sound`'s engine on `tools/sim/soundbench.py`'s rigs: a motor alone on a silent brake, its propeller at still
 speeds and thrown, a rotor over an arm, a wing and rods in a wind; NASA's small rotors (NTRS 20160009054, 20180001470) and
-Gutin's propeller; the doppler, the floor, the ways' joints. The noise's colour and a wing's beat: sound_noise_kit. The page's
-side - what is played when, and a host with no card -: sound_played_kit. What it all was held against: docs/findings/sound.md."""
+Gutin's propeller; the doppler, the floor, the ways' joints. The noise's colour and a wing's beat: sound_noise_kit. The same to
+the bit on every machine: sound_stand_kit. The page's side - what is played when, and a host with no card -: sound_played_kit. What it all
+was held against: docs/findings/sound.md."""
 import math
 import os
 import sys
@@ -19,6 +20,7 @@ from sound_noise_kit import (test_blades_a_wing_and_rods_in_the_wind, test_each_
 from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_host_with_no_card_flies_silent,
                               test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent,
                               test_a_torn_row_is_not_read, test_this_systems_card_takes_silence)
+from sound_stand_kit import test_a_file_holds_a_sound_whole, test_every_machine_makes_the_same_sound
 from structure_kit import HOST, Report
 from coaxial.audio import acoustics, score, voiced
 from machine.solver import aero
@@ -282,7 +284,7 @@ TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_br
          test_the_wings_beat_is_heard, test_a_pitch_pulled_up_snaps,
          test_a_wash_comes_late, test_the_doppler_and_the_floor,
          test_an_ear_weighs_what_it_hears, test_a_crafts_state_is_told_as_it_loads, test_every_craft_is_heard_without_a_crack,
-         test_a_flight_is_played_as_it_is_shown,
+         test_every_machine_makes_the_same_sound, test_a_file_holds_a_sound_whole, test_a_flight_is_played_as_it_is_shown,
          test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent, test_a_torn_row_is_not_read, test_this_systems_card_takes_silence,
          test_a_host_with_no_card_flies_silent]
 

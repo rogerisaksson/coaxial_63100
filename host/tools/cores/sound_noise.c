@@ -4,6 +4,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "sound_libm.h"
+
 #define TWO_PI 6.283185307179586
 /* White noise of one's rms: a uniform word's over the half of its span. */
 #define SD_WHITE 8.0654896e-10f
@@ -40,13 +42,13 @@ typedef struct
 
 static double sd_shared(double hz, double rate)
 {
-  const double turn = tan(0.5 * TWO_PI * fmin(hz / rate, SD_POLE_MOST));
+  const double turn = lm_tan_near((0.5 * TWO_PI) * fmin(hz / rate, SD_POLE_MOST));
   return turn / (1.0 + turn);
 }
 
 static sd_filter_t sd_filter(const double *colour, double hump, double rate)
 {
-  const double turn = tan((0.5 * TWO_PI * hump) / rate);
+  const double turn = lm_tan_near(((0.5 * TWO_PI) * hump) / rate);
   sd_filter_t  f;
   f.over = sd_shared(colour[SD_C_OVER] * hump, rate);
   f.under = sd_shared(colour[SD_C_UNDER] * hump, rate);
@@ -152,7 +154,7 @@ static void sd_lane(sd_engine_t *e, uint32_t k, const double *of, uint32_t hump,
   }
   for (uint32_t h = 0U; h < SD_HUMPS; h++)
   {
-    const sd_filter_t f = sd_filter(of, SD_HUMP_LEAST * exp2((double)h / SD_AN_OCTAVE), e->air[SD_A_RATE]);
+    const sd_filter_t f = sd_filter(of, SD_HUMP_LEAST * wbc_exp(SD_LN_2 * ((double)h / SD_AN_OCTAVE)), e->air[SD_A_RATE]);
     e->whole[h][k] = sd_whole(&f);
   }
 }
@@ -200,7 +202,7 @@ static void sd_filtered(sd_engine_t *e)
   {
     const double      hump = fmin(fmax(state[e->hump[k]], SD_HUMP_LEAST), SD_HUMP_MOST * rate);
     const double      own[SD_COLOUR] = {e->colour[0][k], e->colour[1][k], e->colour[2][k], e->colour[3][k]};
-    const double      at = SD_AN_OCTAVE * log2(hump / SD_HUMP_LEAST);
+    const double      at = (SD_AN_OCTAVE / SD_LN_2) * wbc_log(hump / SD_HUMP_LEAST);
     const uint32_t    h = (uint32_t)fmin(at, (double)SD_HUMPS - 2.0);
     const sd_filter_t f = sd_filter(own, hump, rate);
     const float       slow = sd_pole(fmax(state[e->slow[k]], 1.0), rate);

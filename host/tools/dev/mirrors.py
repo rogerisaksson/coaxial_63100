@@ -22,7 +22,7 @@ from tools.cores import ROBOT_VAR
 
 #: The tools whose files a spec's or a law's change moves, run with --write: seconds to a few minutes each.
 WRITES = ('cores.defaults', 'cores.footprint', 'cores.libm', 'cores.manifest', 'cores.model', 'cores.reach', 'cores.terms',
-          'cores.vectorized', 'dev.suite_names', 'sim.bom', 'sim.dimensions')
+          'cores.vectorized', 'dev.suite_names', 'sim.bom', 'sim.dimensions', 'sim.soundstand')
 #: The tools whose files take a run of their own: the suites' coverage, a relay's work, the packages' index, the compilers'
 #: findings, the prints' stresses, the quad's lines.
 APART = ('dev.ci', 'dev.cover', 'dev.misra', 'dev.misra_builds', 'dev.pinned', 'dev.stacked', 'dev.typed', 'dev.wire_map',

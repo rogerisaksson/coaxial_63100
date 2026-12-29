@@ -1,8 +1,15 @@
-/** sound_libm.h - the sound's own elementary functions: sines a compiler lays in float lanes, as near as an ear hears. */
+/** sound_libm.h - the sound's own elementary functions: sines a compiler lays in float lanes, as near as an ear hears. What is
+    reckoned once a state or once an engine is the robot's (wbc_libm.h): the same bits on every machine, so that a craft sounds
+    the same on each, to the bit. */
 #ifndef SOUND_LIBM_H
 #define SOUND_LIBM_H
 
 #include <math.h>
+
+#include "wbc_libm_arc.h"
+
+#define SD_LN_2  0.693147180559945309417
+#define SD_LN_10 2.302585092994045684018
 
 #define SD_TURN_RAD 6.28318530717958647692f
 
