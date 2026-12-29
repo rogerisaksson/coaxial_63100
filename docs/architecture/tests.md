@@ -54,9 +54,9 @@ document.
   cheapest per check first); suites join by seconds per check. `--smart`
   runs what a change reaches, the whole lot every tenth commit (`--dry-run`
   says the pick and why): `touches.TOUCHES` maps a changed path to the
-  path's suites; a pick of `CHEAP` suites alone settles without the model,
-  else the local model picks (`tools/dev/pick_tests.py`); `test_smart.py`
-  holds the map and the tiers.
+  path's suites, and every one of them runs; a pick of `CHEAP` suites alone
+  settles without the model, else the local model may add to it
+  (`tools/dev/pick_tests.py`); `test_smart.py` holds the map and the tiers.
 - CI: one workflow, `gate.yml`, on every push to main and every pull
   request, twenty machines laid out by the first job, `workflow`
   (tools/dev/workflow.py), a matrix an architecture and a job of it named
@@ -145,7 +145,7 @@ tools/dev/          the relay: run_tests, runner (the suites as jobs, the
                     relay_queue (the next job that fits), suites,
                     suites_named, suites_failed and touches (the families,
                     the tiers, the path map), scope and pick_tests (what a
-                    change reaches; the model's pick), machine_detector (the
+                    change reaches; what the model adds), machine_detector (the
                     host measured; `--keep` lays tests/work.json), background
                     (a batch below the pages), census (the machine's cores,
                     free commit and processes, read once an ask), ledger and

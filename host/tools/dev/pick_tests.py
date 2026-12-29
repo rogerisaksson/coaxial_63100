@@ -3,10 +3,10 @@
 
 The model reads the diff and names three things: the suites, the subjects
 inside the big one, and which live section - if any - has to run. The path
-map in run_tests.py is the fallback, not the primary: it is coarse by
-construction, pulling four suites for any line in one file.
+map (scope.pick) is the floor: the model adds suites and live sections to
+it and takes none away, for SUITES holds a tenth of what there is.
 
-Every way the model can fail lands on the same answer, run everything:
+Every way the model can fail lands on the same answer, the map's:
 
   * ollama not reachable, or the tag not pulled
   * a reply that is not the JSON it was asked for

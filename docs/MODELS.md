@@ -185,9 +185,11 @@ tokens (`BOARD_WORDS`, `_BOARD_VERBS`).
   index / a document's outline / section (clip 4000, 1200 terse) / find (12
   hits, 6 terse, each with the chapter) over README, CLAUDE, ARCHITECTURE,
   PROTOCOL, HARDWARE, FINDINGS and MODELS.
-- `run_tests.py --smart` asks `pick_tests.py` for the model's pick
-  (`--model`, auto by default), held inside the tier; the path map settles
-  cheap changes without the model.
+- `run_tests.py --smart` asks `pick_tests.py` what the model adds to the
+  path map's suites (`--model`, auto by default), held inside the tier; the
+  map settles cheap changes without the model. In place of the map's, the
+  model's pick ran 36 suites for a change of the robot's law and none of the
+  46 the change reaches: its catalogue holds 19, none of them the robot's.
 
 ## What the models did
 

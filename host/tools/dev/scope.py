@@ -1,4 +1,4 @@
-"""Which suites a change reaches: the files it touched, the tier, the model's pick."""
+"""Which suites a change reaches: the files it touched, the tier, what the model adds."""
 import subprocess
 
 from coaxial_ollama import client as clientmod
@@ -75,7 +75,9 @@ def within_tier(args, live_sections):
 
 
 def _ask_model(args, live_sections):
-    """The model's own pick, held inside whatever tier is in force."""
+    """The path map's plan with what the model adds to it, held inside whatever tier is in force. The model takes nothing off the map:
+    its catalogue (`pick_tests.SUITES`) holds 19 suites, and its pick in place of the map's ran none of the 46 a change of the robot's law
+    reaches. Only the subjects inside the ollama suites are its to narrow (`--tags`)."""
     # The picker loads the model too.
     if args.model == 'auto':
         # The host's own pick, resolved once - a hardcoded default tag asked
@@ -90,18 +92,18 @@ def _ask_model(args, live_sections):
 
     if plan is None:
         print('   the model picked nothing: %s' % reason)
-        print('   falling back to the path map above')
+        print('   the path map above stands alone')
         return None, live_sections
 
-    # The arithmetic and the structure are not the model's to drop.
-    args.file = list(ARITHMETIC + STRUCTURES) + [f for f in plan.suites
-                                                 if f not in (LIVE_MODEL,) + ARITHMETIC + STRUCTURES]
+    # The arithmetic and the structure run beside any plan; the live suite goes by its sections.
+    mapped, picked = ([f for f in named if f != LIVE_MODEL] for named in (args.file, plan.suites))
+    args.file = list(dict.fromkeys([*ARITHMETIC, *STRUCTURES, *mapped, *picked]))
     tags = ','.join(plan.tags) or None
-    live_sections = '' if plan.live == 'none' else plan.live
+    live_sections = _live({s for s in live_sections.split(',') + [plan.live] if s not in ('', 'none')})
     args.live = bool(live_sections)
 
-    print('   the model picked: %s%s'
-          % (', '.join(args.file) or 'nothing',
+    print('   the model adds: %s%s'
+          % (', '.join(f for f in args.file if f not in mapped) or 'nothing',
              '  live:' + live_sections if live_sections else ''))
     print('   %s' % (plan.why or 'no reason given'))
 
@@ -242,8 +244,8 @@ def _live(picked):
 
 
 def _narrowed(args, tags, live_sections, known):
-    """(the subjects, the live sections) the model narrows the plan to: it decides the list, not the path map, unless
-    the map knew every path (`known`)."""
+    """(the subjects, the live sections) of the plan: the model adds to the path map's list and narrows the subjects, unless the map
+    knew every path and the answer is cheap (`known`)."""
     if not known:
         return _ask_model(args, live_sections)
     print('   the map knew every path and the answer is seconds - '
@@ -253,8 +255,8 @@ def _narrowed(args, tags, live_sections, known):
 
 def _smart(args, tags, live_sections):
     """The smart plan: the changed files against the path map, the full
-    sweep every FULL_EVERY commits, the tier's cut, and the model's pick
-    of subjects where the map does not settle it.
+    sweep every FULL_EVERY commits, the tier's cut, and what the model
+    adds where the map does not settle it.
     """
     count = _commits()
     paths = changed_files()

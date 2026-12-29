@@ -167,6 +167,44 @@ def test_smart_selection(report):
                      ', '.join(sorted(set(suites) ^ expect)) or 'unchanged')
 
 
+def _smart(path, plan, *, coverage=None):
+    """(the suites the path map names for `path`, the suites and the live sections --smart runs of a model that answers `plan`)."""
+    import contextlib
+    import io
+    from types import SimpleNamespace
+    from tools.dev import pick_tests, scope
+    kept = scope.changed_files, scope._commits, scope._client_for, pick_tests.pick
+    args = SimpleNamespace(model='none', coverage=coverage, file=[], live=False, dry_run=False)
+    try:
+        scope.changed_files, scope._commits, scope._client_for = lambda against='HEAD': [path], lambda: 7, lambda tag: None
+        pick_tests.pick = lambda tag: (plan, plan.why)
+        with contextlib.redirect_stdout(io.StringIO()):
+            _tags, live = scope._smart(args, None, 'all')
+    finally:
+        scope.changed_files, scope._commits, scope._client_for, pick_tests.pick = kept
+    return scope.pick([path])[0], set(args.file), live
+
+
+def test_the_model_takes_nothing_off_the_map(report):
+    """--smart runs every suite the path map names, whatever the model answers, and what the model adds. The model's catalogue holds 19 suites,
+    none of the robot's: a change of the robot's law ran 36 suites of the model's pick and none of the 46 the map names, and the tally looked whole."""
+    from tools.dev import pick_tests
+    from tools.dev import suites as table
+    one = pick_tests.Plan([table.SMART], [], 'none', 'one it knows')
+    for path in ('host/machine/law/stride.py', 'wbc/src/wbc_step.c', 'board/src/board_cal.c', 'host/coaxial/devices/board.py'):
+        named, ran, _live = _smart(path, one)
+        missing = named - ran - {table.LIVE_MODEL}
+        report.check('%s: all %d suites the map names run, and the one the model adds' % (path.rsplit('/', 1)[-1], len(named)),
+                     named and not missing and table.SMART in ran, 'missing ' + (', '.join(sorted(missing)) or 'none'))
+    _named, _ran, live = _smart('host/coaxial_ollama/replies.py', one)
+    report.check('a live section the map names is kept where the model names none', live == 'tools', live or 'none')
+    _named, _ran, live = _smart('host/coaxial_ollama/replies.py', pick_tests.Plan([table.SMART], [], 'language', 'another'))
+    report.check('and one the model names is added to it', live == 'language,tools', live or 'none')
+    allowed = set(table.plan_for(25)[0]) | set(table.ARITHMETIC) | set(table.STRUCTURES) | set(table.OLLAMA)
+    _named, ran, _live = _smart('board/src/board_cal.c', one, coverage=25)
+    report.check('a tier still cuts what the budget does not buy', ran and ran <= allowed, ', '.join(sorted(ran - allowed)) or 'nothing past it')
+
+
 def test_a_suite_added_runs_the_tiers(report):
     """`tools.dev.enrolled`: a commit that adds a suite or stages the suites' tables is one the tiers are run for,
     a commit of anything else is not; a red check of the tiers' suite is told as a hit."""
@@ -179,7 +217,7 @@ def test_a_suite_added_runs_the_tiers(report):
                  asked == [True, True, False, False], asked)
 
 
-ROSTER = (test_smart_selection, test_a_suite_added_runs_the_tiers, test_a_probe_told_another_tree_judges_that_tree)
+ROSTER = (test_smart_selection, test_the_model_takes_nothing_off_the_map, test_a_suite_added_runs_the_tiers, test_a_probe_told_another_tree_judges_that_tree)
 
 
 def main(argv=None):
