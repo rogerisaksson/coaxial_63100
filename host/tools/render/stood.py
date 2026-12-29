@@ -1,8 +1,8 @@
-"""A strut's stand among the parts it passes: the first it meets; a mesh's faces told by points.
+"""A strut's stand among the parts it passes: the first it meets.
 
-    points = stood.faced(corners, triangles)      # a mesh's corners and points over its faces, FACE_M apart
-    stand = stood.stand(points)                   # stand(foot, on): where a strut from `foot` toward `on` first meets them
-    laid, astray = stood.astray()                 # the built robot's guards, and what each crosses off its own limb
+    stand = stood.stand(points)                   # stand(foot, on): where a strut from `foot` toward `on` first meets
+                                                  # `points`, its parts' faces told by them (`shapes.faced`)
+    worn = stood.worn()                           # the built robot's guards: what each crosses, how far its back's stands off
 
 A guard's strut runs from its guard's back toward its segment's tube (`coaxial.graphics.guards.laid`). With no stand a
 strut ran on to its tube through every drive and cage between: on the built robot 12 025 triangle pairs of its guards
@@ -16,22 +16,9 @@ from scipy.spatial import KDTree
 
 from machine.body.guards import STRUT_R
 
-#: A mesh's faces are told by points FACE_M apart; a strut's way is walked STAND_M at a time, a step half of that.
-FACE_M, STAND_M = 0.004, 0.002
-
-
-def faced(corners, triangles):
-    """A mesh's `corners` (n, 3) and points over the faces of its `triangles` (m, 3) no further than FACE_M apart: each
-    triangle's own lattice, as many a side as its longest holds of that."""
-    tri = corners[triangles]
-    count = np.ceil(np.linalg.norm(tri - np.roll(tri, 1, axis=1), axis=2).max(axis=1) / FACE_M).astype(int)
-    out = [corners]
-    for n in np.unique(count[count > 1]):
-        i, j = (k.ravel() for k in np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing='ij'))
-        u, v = (k[i + j <= n][None, :, None] / n for k in (i, j))
-        a, b, c = (tri[count == n][:, None, k] for k in range(3))
-        out.append((a + u * (b - a) + v * (c - a)).reshape(-1, 3))
-    return np.vstack(out)
+#: A strut's way is walked STAND_M at a time, a step half of that; a back's guard is what the trunk wears behind over
+#: BLADES_M up its frame, m.
+STAND_M, BLADES_M = 0.002, 0.2
 
 
 def stand(points):
@@ -49,28 +36,37 @@ def stand(points):
     return met
 
 
-def astray():
-    """(how many guards the built robot wears, {a guard: {a part of the mechanism off its own limb (`guards.clears`): how many
-    triangle pairs of the two cross}}) of the robot standing. A forearm's guard laid clear of all that hung by the arm, the
-    hip's drives with it, lay round the outside of them, and 491 pairs a side crossed."""
+def _crossed(parts, hard):
+    """{a guard of `parts` {name: triangles}: {a part of the mechanism, named from `hard` on: how many triangle pairs cross}}."""
+    from tools.render import clips
+    out = {}
+    for name in (n for n in parts if n.startswith('guard_')):
+        low, high = parts[name].min(axis=(0, 1)), parts[name].max(axis=(0, 1))
+        for other in (n for n in parts if n.startswith(hard)):
+            near = parts[other][((parts[other].max(axis=1) >= low) & (parts[other].min(axis=1) <= high)).all(axis=1)]
+            pairs = clips.crossed([(t, None) for t in parts[name]], [(t, None) for t in near]) if len(near) else 0
+            if pairs:
+                out.setdefault(name, {})[other] = int(pairs)
+    return out
+
+
+def worn():
+    """{'laid': how many guards the built robot wears, 'crossed': {a guard: {a part of the mechanism: the triangle pairs of the
+    two that cross}}, 'behind': how far behind the mechanism it covers its back's guard stands, m}, the robot standing. A
+    forearm's guard laid clear of the hip's drives the arm hangs by lay round the outside of them, 491 pairs a side; a cup's rim
+    cut the corner of its chest's drive; a back's guard laid on the bust's reach stood 49 mm behind."""
     from coaxial.graphics import gynoid
     from coaxial.graphics.mecha_worn import HARD
     from machine.body import figure
-    from machine.body.guards import clears
-    from tools.render import clips
     who = gynoid.Body(dressed=False, plates=True, own_head=True, built=True)
     at, turn = figure.rest()
     placed, triangles = np.asarray(who.pose(figure.stand(), root=(at, np.asarray(turn, float)))[0], float), np.asarray(who.index)
     owner = np.searchsorted(np.asarray(who.spans)[:, 1], triangles[:, 0], side='right')
-    parts = {part[0]: (part[1], placed[triangles[owner == k]]) for k, part in enumerate(who.parts)}
-    worn, found = {name: at for name, at in parts.items() if name.startswith('guard_')}, {}
-    for name, (seg, guard) in worn.items():
-        low, high = guard.min(axis=(0, 1)), guard.max(axis=(0, 1))
-        for other, (rides, part) in parts.items():
-            if not other.startswith(HARD) or rides in clears(seg):
-                continue
-            near = part[((part.max(axis=1) >= low) & (part.min(axis=1) <= high)).all(axis=1)]
-            pairs = clips.crossed([(t, None) for t in guard], [(t, None) for t in near]) if len(near) else 0
-            if pairs:
-                found.setdefault(name, {})[other] = int(pairs)
-    return len(worn), found
+    parts = {part[0]: placed[triangles[owner == k]] for k, part in enumerate(who.parts)}
+    spot, frame = (np.asarray(v, float) for v in figure.frames(figure.stand(), at, turn)['torso'])
+    trunk, mechanism = ((tris.reshape(-1, 3) - spot) @ frame for tris in (
+        parts['guard_torso'], np.vstack([tris for name, tris in parts.items() if name.startswith(HARD)])))
+    back = trunk[(trunk[:, 2] < 0.0) & (trunk[:, 1] > BLADES_M)]
+    under = ((mechanism >= back.min(axis=0)) & (mechanism <= back.max(axis=0)))[:, :2].all(axis=1)
+    return {'laid': sum(name.startswith('guard_') for name in parts), 'crossed': _crossed(parts, HARD),
+            'behind': float(mechanism[under, 2].min() - back[:, 2].min())}

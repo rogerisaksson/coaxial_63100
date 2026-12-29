@@ -119,7 +119,7 @@ and Baltzopoulos 2019, 13 adults on a force plate).
   guard was laid round the outside of them, 87 mm behind a tube 16 mm round,
   its cells drawn long. A guard clears its own limb's mechanism alone now
   (`machine.body.guards.clears`): 22 mm behind, and nine guards cross nothing
-  off their limbs (`stood.astray`). Turned out by 14 degrees instead, it tore
+  off their limbs (`stood.worn`). Turned out by 14 degrees instead, it tore
   to four cells.
 - The outlet's share stands. The hip drive's cover is as wide as its motor's
   clamp, so the 70 mm board in it gains 1 mm, and the pipe meets the rim again
@@ -128,10 +128,13 @@ and Baltzopoulos 2019, 13 adults on a force plate).
   cross, by 2.7 mm: a hand pulled back and let go then ended 0.11 rad
   short of its rest, behind the hips, and the chair's sit and rise rang a
   wear alarm on an elbow. Swung ahead the arm crosses more, 1691 pairs at
-  4 degrees, and clears at 20. Hung 3 degrees out it clears by 2.6 mm,
-  and the chair's errand sat from 7 of 8 starts; 6 out, from 4 of 9.
+  4 degrees, and clears at 20. Hung 3 degrees out as it stands it clears by
+  2.6 mm at every swing, and the robot sat down on the chair from 67 of 72
+  starts, plumb from 72: three fell braking out of a turn on the way. The bed
+  (36 of 36), the 108 exits and the loft's stair were as plumb.
 - So the arms hang plumb, as every errand was laid for, and the crossing
-  stands: a hip narrower under the elbow would end it.
+  stands: a hip narrower under the elbow would end it, or the elbow's drive
+  15 mm further out along its own axis.
 - An arm drawn in beside a post reaches as far forward on the trunk whatever
   the posture holds the shoulder at (`beside._in`). Told off the stance's
   rest for good, the walk reached 6 degrees further through every door.
@@ -161,15 +164,18 @@ The tee's depth, mm, at three shares of the height down from the crown:
 | The pictures | 251 | 232 | 237 |
 | The stock's chest | 265 | 258 | 259 |
 | Drives back, boards apart, no guard above | 256 | 243 | 227 |
-| As built: boards on their motors, a guard above | 282 | 256 | 232 |
+| Boards on their motors, a guard above | 280 | 278 | 264 |
+| As built: each guard one even plate | 267 | 266 | 255 |
 
 - The tee lies on the hull of what the trunk carries. The guard above costs
   nothing of it: taken out, the measure reads the same to the millimetre,
   for the shoulders' stages stand as far ahead as the guard's face, 0.126 m.
-- What is over at 0.25 is behind, not ahead: the back's guard stands 128 mm
-  behind the ankles' line there, 48 behind the arms' stages, over the bay of
-  the shoulders' and the neck's boards and the neck's foot; the bust's cup 156
-  ahead. The pictures' 251 asks the bay 30 mm further in.
+- What was over at 0.25 was behind, and air: the back's guard stood 140 mm
+  behind the trunk's axis where the boards under it end at 79. No board had
+  to move: laid by what it covers the guard stands at 103, the bare trunk
+  230 mm deep for 274.
+- What is left is the tee's own fall: from the shoulder blades to the seat,
+  23 mm off the trunk behind and 10 ahead at 0.25.
 
 ## The guards
 
@@ -188,11 +194,20 @@ The tee's depth, mm, at three shares of the height down from the crown:
 - A guard clears the mechanism by its faces, not its corners, and the
   trunk's as far out as its chest's drives stand. Within a limb's reach of
   the axis the bust's cups never saw the drives under them: 448 pairs a side
-  crossed, 75 now.
-- The back's guard followed the mechanism row by row, 78 mm behind the trunk's
-  axis at the boards' bay, 35 over that and 75 at the neck's foot: a crumpled
-  plate. A guard clipped on a hoop spans what it covers, straight from the one
-  to the other (`guard_slab.Slab`). The world's box there was flat already.
+  crossed. Counted 98 mm aside of the middle they still cut the drives' outer
+  corners, at 108: 47 a side. Counted to 112, none of the nine guards crosses
+  anything (`stood.worn`).
+- A guard's surface was read from its shell's corners, in rows of 15 mm and
+  sectors of 15 degrees, a sector with none taking its neighbours' round the
+  row. In rows where the shell has no corner behind, the back took the bust's
+  reach ahead, 147 mm for its own 43. The shell is told over its faces now
+  (`shapes.faced`), as the mechanism was.
+- Read finer, the table laid the cups in lumps over the rods' ends; its hull
+  fell in at the rim where the mechanism ends. A guard is a thin plate laid
+  over what it covers now (`thin_plate`): of all sheets nowhere under it the
+  one that bends the least, solved exactly. Each rests on a few points and runs
+  evenly between. A part beside its rim it passes by: over the shoulders'
+  horns the chest's guard had bent up into wings.
 - The tee's sleeves are 400 mm round and 190 long, over the arm's guards:
   the cloth stretched 17.6 % in the moves before, 5.9 after.
 

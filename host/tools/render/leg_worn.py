@@ -31,8 +31,9 @@ from tools.render import mounting as m  # noqa: E402
 #: regular fit, not a slim one - and its push eased over EASE rows and bearings about; what it covers sampled STEP_M
 #: apart, a strut stood that off a part.
 ROW_M, BEARINGS, FINE_M, GAP_M, EASE, STEP_M = 0.005, 72, 0.004, 0.008, 8, 0.002
-#: How far out from its frame's y a torso's parts count for its guards, and how far to either side, m.
-CHEST_R, CHEST_X = 0.195, 0.098
+#: How far out from its frame's y a torso's parts count for its guards, and how far to either side, m: past the corners
+#: of the chest's drives, 108 mm aside - to 98 a cup's rim cut them - and short of the arms.
+CHEST_R, CHEST_X = 0.195, 0.112
 #: The jeans' legs as the page's likeness cuts them (`plated.BLENDS`).
 JEANS = ('like_left_thigh', 'like_left_shank')
 #: The leg's cables (`knee_hose`), and the parts each runs into - its channel's - never through, and what runs in
@@ -109,20 +110,15 @@ def _standing(tree):
 
 def _about(at, corners, moving, torso):
     """What a guard on a figure's `corners` clears, its segment's frame: the points `at` and what moves by them (`moving`,
-    None where nothing does) that stand by the body, each told in the half-cells about its own too - a guard's face, read
-    between its cells' middles, keeps its air off a part as thin as a hose wherever between them it stands without
-    smearing inboard clips across ahead."""
+    None where nothing does) that stand by the body."""
     import numpy as np
-    from coaxial.graphics import guards as gd, plated
+    from coaxial.graphics import plated
     from machine.body.guards import NEAR_M
-    turns = [np.array([[math.cos(a), 0.0, -math.sin(a)], [0.0, 1.0, 0.0], [math.sin(a), 0.0, math.cos(a)]])
-             for a in (-math.pi / gd.SECTORS, 0.0, math.pi / gd.SECTORS)]
     near = np.vstack([at, moving]) if moving is not None else at
     low, high = float(corners[:, 1].min()) - plated.DRUM_M, float(corners[:, 1].max()) + plated.DRUM_M
     reach = CHEST_R if torso else NEAR_M
-    by = near[(near[:, 1] > low) & (near[:, 1] < high) & (np.hypot(near[:, 0], near[:, 2]) < reach)
-              & ((np.abs(near[:, 0]) <= CHEST_X) if torso else True)]
-    return np.vstack([by @ t.T + (0.0, dy, 0.0) for t in turns for dy in (-0.5 * gd.ROW_M, 0.0, 0.5 * gd.ROW_M)])
+    return near[(near[:, 1] > low) & (near[:, 1] < high) & (np.hypot(near[:, 0], near[:, 2]) < reach)
+                & ((np.abs(near[:, 0]) <= CHEST_X) if torso else True)]
 
 
 def worn(parts, lifts, tubes, swept=None):
@@ -134,7 +130,8 @@ def worn(parts, lifts, tubes, swept=None):
     from scipy.spatial import KDTree
     from coaxial.graphics import form, likeness
     from coaxial.graphics import guards as gd
-    body = {part[1]: part[-1][0] for part in form.worn(likeness.FOUND) if part[0].startswith('form_')}
+    from coaxial.graphics.shapes import faced
+    body = {part[1]: faced(*part[-1][:2]) for part in form.worn(likeness.FOUND) if part[0].startswith('form_')}
     if not body:
         return {seg: [] for seg in lifts}
     pts = km.points([t for v in parts.values() for t in v], STEP_M)

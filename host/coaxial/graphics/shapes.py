@@ -5,6 +5,7 @@ frames, surfaces sampled into dots.
 
     corners, triangles, uv, materials = loft(rings, material)    # in its part's frame, y up
     reach = excess(points, ringed(mesh))                         # past a loft, by its rings
+    points = faced(corners, triangles)                           # a mesh told by points over its faces
     positions, normals = moved(corners, normals, spans, frames)  # each part by (turn, spot)
     m = view(yaw, pitch)                                          # the engine's 3x3
 """
@@ -176,6 +177,25 @@ def excess(points, through):
     cu, cv, ru, rv = (np.interp(q[:, axis], ys, [r[i] for r in rows]) for i in range(1, 5))
     out[inside] = (np.hypot((q[:, u] - cu) / ru, (q[:, v] - cv) / rv) - 1.0) * np.minimum(ru, rv)
     return out
+
+
+#: A mesh's faces are told by points this far apart (`faced`), m.
+FACE_M = 0.004
+
+
+def faced(corners, triangles):
+    """A mesh's `corners` (n, 3) and points over the faces of its `triangles` (m, 3) no further than FACE_M apart: each
+    triangle's own lattice, as many a side as its longest holds of that."""
+    from coaxial.model.blocks import numpy as np
+    tri = np.asarray(corners, float)[triangles]
+    count = np.ceil(np.linalg.norm(tri - np.roll(tri, 1, axis=1), axis=2).max(axis=1) / FACE_M).astype(int)
+    out = [np.asarray(corners, float)]
+    for n in np.unique(count[count > 1]):
+        i, j = (k.ravel() for k in np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing='ij'))
+        u, v = (k[i + j <= n][None, :, None] / n for k in (i, j))
+        a, b, c = (tri[count == n][:, None, k] for k in range(3))
+        out.append((a + u * (b - a) + v * (c - a)).reshape(-1, 3))
+    return np.vstack(out)
 
 
 def strut(a, b, radius, material):

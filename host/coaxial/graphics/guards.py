@@ -24,14 +24,6 @@ from coaxial.graphics.shapes import joined, strut
 from machine.body.guards import (AIR_M, CAP_M, CLIP_M, HOOP_M, LAYOUT, POWER, SKIN_M, SLIM, STRUT_R, STRUTS,
                                  THICK_M, held, hoops, shape, tubes)
 
-#: A surface is told about its axis in rows ROW_M along it and SECTORS round it: a body's
-#: corners stand 12-14 mm apart. Where the mechanism stands by it - a drum, a tube - the
-#: surface is no nearer than AIR_M past that and a guard's foam (the robot's build's,
-#: `machine.body.guards`): told of the body's corners and the mechanism's as one, a place the
-#: body had no corner in was a tube's, and a guard sank to its limb's axis there. The surface
-#: falls off a drum in a skirt, SKIRT times a place no lower than its four neighbours' mean:
-#: over a step a pad's backing cut through its cells.
-ROW_M, SECTORS, SKIRT = 0.015, 24, 3
 #: A pad's cells PITCH_M from middle to middle, a hexagon FILL of that across its flats, and
 #: between its face's cells and those under it a backing no dot of which is drawn
 #: (`livery.VOID`): seen through its grooves to the tube behind, a pad's dots were all lit and
@@ -69,45 +61,8 @@ LIMB = {limb: tuple((name, float(at[0]), float(at[1]), float(at[2]), float(at[3]
 TRUNK = tuple((name, float(at[0]), float(at[1]), float(at[2]), float(at[3]), kind, shape(at)) for (name, kind), at in zip(
     (('left_cup', 'cap'), ('right_cup', 'cap'), ('sternum', 'cap'), ('belly', 'slat'), ('belly', 'slat'),
      ('back', 'cap'), ('spine', 'plate')), LAYOUT['torso']) if at)
-#: How far short of the last row a place between two is held, just over one, so one follows it; the cosine from which a
-#: strut lies straight back, and how far aside it is then taken, m.
-ROW_SHORT, BACK, ASIDE_M = 1.001, 0.999, 0.002
-
-
-def _reach(corners, x, hard, behind=0.0, air=AIR_M, skirt=SKIRT):
-    """`at(y, about)`: how far a shell's `corners` (its part's frame, its axis its y) stand from
-    that axis at the heights `y` and the ways round `about`, rad from its side `x` (1 its
-    left's +x, -1 its right's) toward ahead: its furthest in each row and sector, a cell with
-    none its neighbours' round its row, a row with none its neighbours'; no nearer than the
-    mechanism's corners `hard` there and `air`, a guard's foam and what stands `behind` it (a
-    hoop) past them; skirted (`skirt`)."""
-    from coaxial.model.blocks import numpy as np
-    low = min(float(corners[:, 1].min()), float(hard[:, 1].min(initial=np.inf)))
-    ys = np.arange(low, max(float(corners[:, 1].max()), float(hard[:, 1].max(initial=-np.inf))) + ROW_M, ROW_M)
-
-    def told(points):
-        table = np.zeros((len(ys), SECTORS))
-        turn = np.arctan2(points[:, 2], x * points[:, 0]) / (2.0 * math.pi) * SECTORS
-        np.maximum.at(table, (np.rint((points[:, 1] - ys[0]) / ROW_M).astype(int), np.floor(turn).astype(int) % SECTORS),
-                      np.hypot(points[:, 0], points[:, 2]))
-        return table
-    table, k = told(corners), np.arange(SECTORS)
-    rows = np.flatnonzero(table.any(axis=1))
-    for r in rows:
-        table[r] = np.interp(k, k[table[r] > 0.0], table[r, table[r] > 0.0], period=SECTORS)
-    table = np.stack([np.interp(np.arange(len(ys)), rows, table[rows, c]) for c in k], 1)
-    by = told(hard)
-    table = np.maximum(table, np.where(by > 0.0, by + air + THICK_M - SKIN_M + behind, 0.0))
-    for _ in range(skirt):
-        tall = np.pad(table, ((1, 1), (0, 0)), 'edge')
-        table = np.maximum(table, (np.roll(table, 1, 1) + np.roll(table, -1, 1) + tall[:-2] + tall[2:]) / 4.0)
-
-    def at(yy, about):
-        v, u = np.clip((yy - ys[0]) / ROW_M, 0.0, len(ys) - ROW_SHORT), (about / (2.0 * math.pi) * SECTORS - 0.5) % SECTORS
-        i, j = v.astype(int), u.astype(int)
-        low, high = (table[row, j] + (u - j) * (table[row, (j + 1) % SECTORS] - table[row, j]) for row in (i, i + 1))
-        return low + (v - i) * (high - low)
-    return at
+#: The cosine from which a strut lies straight back, and how far aside it is then taken, m.
+BACK, ASIDE_M = 0.999, 0.002
 
 
 def _honeycomb(slab, im, ih, iw):
@@ -133,8 +88,8 @@ def _honeycomb(slab, im, ih, iw):
     return slab.latticed(cy[keep], ca[keep], ry, ra)
 
 
-def _guard(at, x, top, foot, mid, half, kind, *, form=(POWER, 0.0, 0.0), clip=None):
-    """(mesh, [a strut's foot on it]): a guard on the surface `at` (`_reach`'s) from the height
+def _guard(under, x, top, foot, mid, half, kind, *, form=(POWER, 0.0, 0.0), clip=None):
+    """(mesh, [a strut's foot on it], its slab): a guard over what is `under` it (`Slab`) from the height
     `top` down to `foot`, `half` deg either side of `mid` about the axis - a slab, its outline
     `form`'s (`machine.body.guards.shape`: a box its corners round, tapered and slanted where
     told): its wall, and on its face and under it a 'slat''s plate or its rim - HEADER_M at its
@@ -142,7 +97,7 @@ def _guard(at, x, top, foot, mid, half, kind, *, form=(POWER, 0.0, 0.0), clip=No
     and, on its face and under it, its cells, a hexagon each; its feet on its slanted middle, or
     at the height `clip` where a hoop holds it."""
     from coaxial.model.blocks import numpy as np
-    slab, low = Slab(at, x, (top, foot), mid, half, form, spans=clip is not None), SKIN_M - THICK_M
+    slab, low = Slab(under, x, (top, foot), mid, half, form), SKIN_M - THICK_M
     am, ah, ym, yh, radius = slab.am, slab.ah, slab.ym, slab.yh, slab.radius
     band = min(BAND_M, BAND * 2.0 * min(yh, ah * radius))
     edge = slab.bent(ym, yh, ah, slab.u, slab.v)
@@ -168,7 +123,7 @@ def _guard(at, x, top, foot, mid, half, kind, *, form=(POWER, 0.0, 0.0), clip=No
     corners = np.vstack(cs)
     fa = am + STRUTS * ah * np.array([-1.0, 1.0])
     return ((corners, np.vstack(ts), np.zeros((len(corners), 2)), np.concatenate(ms)),
-            slab.skinned(ym + slab.slant * (fa - am) if clip is None else np.full(2, clip), fa, low))
+            slab.skinned(ym + slab.slant * (fa - am) if clip is None else np.full(2, clip), fa, low), slab)
 
 
 def _strutted(feet, tubes, stand=None):
@@ -206,14 +161,14 @@ def _bar(path, outs, material):
     return corners, np.array(tris), np.zeros((len(corners), 2)), np.full(len(corners), material)
 
 
-def _hooped(at, x, hoop, stand=None):
-    """[mesh]: a hoop (`machine.body.guards.hoops`) on the surface `at` - its x times `x` -: flat at its height round
-    from and to, its middle CLIP_M and half its width behind its guards' backs, and a leg in from each end in its own
+def _hooped(slabs, x, hoop, stand=None):
+    """[mesh]: a hoop (`machine.body.guards.hoops`) behind the guards' `slabs` it holds - its x times `x` -: flat at its height
+    round from and to, its middle CLIP_M and half its width behind their backs, and a leg in from each end in its own
     plane toward the axis - by `stand`, to where it first meets what stands in its way: the hoop and its legs one
     sheet's cut."""
     from coaxial.model.blocks import numpy as np
     y, about = hoop[0], np.radians(np.linspace(hoop[1], hoop[2], 33))
-    r = at(np.full(len(about), y), about) + SKIN_M - THICK_M - CLIP_M - HOOP_M[0] / 2.0
+    r = np.max([slab.reached(np.full(len(about), y), about) for slab in slabs], axis=0) + SKIN_M - THICK_M - CLIP_M - HOOP_M[0] / 2.0
     outs = np.stack([x * np.cos(about), np.zeros(len(about)), np.sin(about)], 1)
     out = [_bar(outs * r[:, None] + (0.0, y, 0.0), outs, TUBE)]
     for end, o in ((outs[0] * r[0] + (0.0, y, 0.0), outs[0]), (outs[-1] * r[-1] + (0.0, y, 0.0), outs[-1])):
@@ -264,16 +219,24 @@ def _rows(seg, corners):
 
 
 def _made(seg, corners, hard):
-    """(its side, its hoops' part, its surface, [(a guard's slab and feet, its clip)]) of a segment, None where it wears none."""
+    """(its side, its hoops' part, [((a guard's mesh, its feet, its slab), its clip)]) of a segment, None where it wears none."""
     told = _rows(seg, corners)
     if told is None:
         return None
     (part, body, rows), x = told, -1.0 if seg.startswith('right_') else 1.0
-    sk = 2 if seg == 'torso' and SLIM < 1.0 else SKIRT
-    plain = _reach(body, x, hard, air=AIR_M, skirt=sk)  # and, where a hoop stands behind a guard, room for it
-    lifted = _reach(body, x, hard, HOOP_M[0] + CLIP_M, air=AIR_M, skirt=sk) if hoops(part) else plain
-    return x, part, lifted, [(_guard(plain if clip is None else lifted, x, top, foot, mid, half, kind, form=form, clip=clip), clip)
-                             for top, foot, mid, half, kind, form in rows for clip in (held(part, top, foot, mid),)]
+    air = AIR_M + THICK_M - SKIN_M                          # and, where a hoop stands behind a guard, room for it
+    return x, part, [(_guard((body, hard, air if clip is None else air + HOOP_M[0] + CLIP_M), x, top, foot, mid, half, kind,
+                             form=form, clip=clip), clip)
+                     for top, foot, mid, half, kind, form in rows for clip in (held(part, top, foot, mid),)]
+
+
+def _held(made, tube, stand):
+    """[mesh]: what holds a segment's guards `made` (`_made`): each one's struts to the segment's `tube`, or its clips and the
+    hoops they are on."""
+    x, part, guards = made
+    out = [s for (_mesh, feet, _slab), clip in guards for s in (_strutted(feet, tube, stand) if clip is None else _clipped(feet))]
+    return out + [m for hoop in hoops(part)
+                  for m in _hooped([slab for (_mesh, _feet, slab), clip in guards if clip == hoop[0]], x, hoop, stand)]
 
 
 def laid(surfaces, runs=None, stands=None):
@@ -286,9 +249,8 @@ def laid(surfaces, runs=None, stands=None):
     or, where its build tells its segment's hoops, its two clips on the hoop behind it, each hoop
     a bar round behind its guards with a leg in from each end (`_hooped`)."""
     made, out = [(seg, _made(seg, *surface)) for seg, surface in surfaces.items()], []
-    for seg, (x, part, lifted, guards) in [(seg, got) for seg, got in made if got is not None]:
-        tube, stand = (runs or {}).get(seg) or tubes(seg), (stands or {}).get(seg)
-        kept = [s for (_mesh, feet), clip in guards for s in (_strutted(feet, tube, stand) if clip is None else _clipped(feet))]
-        kept += [m for hoop in hoops(part) for m in _hooped(lifted, x, hoop, stand)]
-        out.append(('guard_' + seg, seg, (0.0, 0.0, 0.0), joined([mesh for (mesh, _feet), _clip in guards] + kept)))
+    for seg, got in made:
+        if got is not None:
+            held_ = _held(got, (runs or {}).get(seg) or tubes(seg), (stands or {}).get(seg))
+            out.append(('guard_' + seg, seg, (0.0, 0.0, 0.0), joined([mesh for (mesh, _feet, _slab), _clip in got[2]] + held_)))
     return out

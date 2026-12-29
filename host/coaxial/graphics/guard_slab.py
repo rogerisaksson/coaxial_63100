@@ -1,19 +1,22 @@
-"""A guard's slab on the surface under it: its outline, its cells; on a hoop, one even plate.
+"""A guard's slab, one even plate over what lies under it: its outline, its cells.
 
-    slab = Slab(at, x, (top, foot), mid, half, form)    # on the surface `at(y, about)` (`guards._reach`)
+    slab = Slab((shell, hard, room), x, (top, foot), mid, half, form)    # over the points `shell`, `room` off `hard`
     points = slab.skinned(yy, about, off)               # the points `off` over it
     corners, triangles = slab.latticed(cy, ca, tall, wide)      # its honeycomb's bars
 """
 import math
 
+from coaxial.graphics import thin_plate
 from machine.body.guards import SKIN_M
 
 #: A guard's outline is a superellipse of AROUND corners - a box of the power POWER unless its
 #: row tells its own, its taper and its tilt (`machine.body.guards.shape`) -, and what fills it
 #: is laid in RINGS rings on the surface: a fan from its middle cut over a thigh's hollows and
-#: hid its cells. A hexagon is FILL of its cell's pitch across its flats; a plate that spans what
-#: it covers is told at SPANS heights.
-AROUND, RINGS, FILL, SPANS = 32, 6, 0.685, 24
+#: hid its cells. A hexagon is FILL of its cell's pitch across its flats.
+AROUND, RINGS, FILL = 32, 6, 0.685
+#: What lies under a guard is sought anew over its plate as it lies so far, PASSES times at the most: a plate further out reaches
+#: further aside. An outline is nowhere narrower than SHARP of its half width.
+PASSES, SHARP = 8, 0.25
 _FAN = ((0, 1, 2), (0, 2, 3), (0, 3, 5), (3, 4, 5))
 
 
@@ -32,35 +35,59 @@ def ways(np):
 
 class Slab:
 
-    """A guard's slab on the surface `at` (`guards._reach`'s), from a height down to another (`ends`), `half` deg either side of
-    `mid` about the axis: a box its corners round, tapered and slanted as `form` (power, taper, tilt) has it; one that
-    `spans`, an even plate over it (`reached`)."""
+    """A guard's slab, one even plate over what lies under it (`thin_plate`): from a height down to another (`ends`), `half` deg
+    either side of `mid` about the axis, a box its corners round, tapered and slanted as `form` (power, taper, tilt) has it.
+    `under` is what it covers: the points of the shell it lies on, the mechanism's, and the room it leaves those, m."""
 
-    def __init__(self, at, x, ends, mid, half, form, spans=False):
+    def __init__(self, under, x, ends, mid, half, form):
         from coaxial.model.blocks import numpy as np
-        self.np, self.at, self.x, self.spans = np, at, x, spans
+        self.np, self.x = np, x
         self.am, self.ah = math.radians(mid), math.radians(half)
         self.ym, self.yh = (ends[0] + ends[1]) / 2.0, (ends[0] - ends[1]) / 2.0
-        self.radius = float(self.reached(np.array([self.ym]), np.array([self.am]))[0]) + SKIN_M
         self.power, self.taper, tilt = form
-        self.slant = math.tan(math.radians(tilt)) * self.radius               # its middle line's rise a radian round, m
         t = np.arange(AROUND) * (2.0 * math.pi / AROUND)
         self.u, self.v = (np.sign(f(t)) * np.abs(f(t)) ** (2.0 / self.power) for f in (np.cos, np.sin))     # its corners round
+        self.wide, self.tall, self.slant = self.ah * (1.0 + abs(self.taper)), self.yh, 0.0
+        self.slant = math.tan(math.radians(tilt)) * float(self._cylindric(under[0])[:, 2].max())    # its middle line's rise a radian round
+        self.tall = self.yh + abs(self.slant) * self.wide
+        shell, hard, room = self._cylindric(under[0]), self._cylindric(under[1]), under[2]
+        away, aside, met = hard + (0.0, 0.0, room), hard[:, 2] * np.sin(hard[:, 1]), np.zeros(len(hard), bool)
+        for _ in range(PASSES):
+            y, way, reach = np.vstack([shell[self._within(shell[:, 0], shell[:, 1])], away[met]]).T
+            self.lain = thin_plate.over((y - self.ym) / self.tall, way / self.wide, reach, (self.tall, self.wide * float(reach.max())))
+            more = ~met & self._within(hard[:, 0], hard[:, 1]) & self._within(hard[:, 0], self._bearing(aside))
+            if not more.any():
+                break
+            met |= more
+        self.radius = float(self.reached(np.array([self.ym]), np.array([self.am]))[0]) + SKIN_M
+
+    def _cylindric(self, points):
+        """(height, way round from its middle, rad, how far from the axis) of those of `points` its box may lie over."""
+        np = self.np
+        points = points[np.abs(points[:, 1] - self.ym) <= self.tall]
+        way = (np.arctan2(points[:, 2], self.x * points[:, 0]) - self.am + math.pi) % (2.0 * math.pi) - math.pi
+        rows = np.stack([points[:, 1], way, np.hypot(points[:, 0], points[:, 2])], 1)
+        return rows[np.abs(way) <= self.wide]
+
+    def _within(self, y, way):
+        """Which of the heights `y` and ways round `way` from its middle lie in its outline (`bent`)."""
+        np = self.np
+        v = (y - self.ym - self.slant * way) / self.yh
+        u = way / (self.ah * np.maximum(1.0 + self.taper * v, SHARP))
+        return np.abs(u) ** self.power + np.abs(v) ** self.power <= 1.0
+
+    def _bearing(self, aside):
+        """How far round from its middle the plate as it lies now stands `aside` of its middle's normal, m: a part beside its rim
+        is passed by, not over - a guard between two horns that stand ahead of it bent up over both."""
+        np = self.np
+        way = np.linspace(-self.wide, self.wide, thin_plate.CELLS)
+        out = self.reached(np.full(len(way), self.ym), self.am + way) * np.sin(way)
+        return np.interp(aside, np.maximum.accumulate(out), way, left=-math.pi, right=math.pi)
 
     def reached(self, yy, about):
-        """How far from the axis the slab's surface is at the heights `yy` and the angles `about`. A guard clipped on a hoop
-        `spans`: each way round, the least that is nowhere under the surface at SPANS heights from its foot to its top and
-        bends one way alone. Laid row by row over the mechanism a back's guard bulged at the boards' bay, sank 40 mm and
-        rose again at the neck's foot."""
-        if not self.spans:
-            return self.at(yy, about)
-        np, k = self.np, self.np.arange(SPANS)[:, None]
-        first, last = np.triu_indices(SPANS, 1)
-        told = np.stack([self.at(np.full(len(about), self.ym + self.yh * (2.0 * i / (SPANS - 1) - 1.0)), about) for i in range(SPANS)])
-        t = np.clip(0.5 * ((yy - self.ym) / self.yh + 1.0), 0.0, 1.0) * (SPANS - 1)
-        a, b = k[first], k[last]
-        line = told[first] + (told[last] - told[first]) * (t - a) / (b - a)          # each chord, where it passes over t
-        return np.where((a <= t) & (t <= b), line, 0.0).max(axis=0)
+        """How far from the axis its surface is at the heights `yy` and the angles `about`, m."""
+        way = (about - self.am + math.pi) % (2.0 * math.pi) - math.pi
+        return thin_plate.at(self.lain, (yy - self.ym) / self.tall, way / self.wide)
 
     def bent(self, my, hy, ha, uu, vv):
         """(heights, angles) of the outline's (`uu`, `vv`) about (`my`, am), `hy` and `ha` its half sizes."""

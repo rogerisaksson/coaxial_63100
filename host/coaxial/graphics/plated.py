@@ -23,7 +23,7 @@ from coaxial.graphics.lit import PAINTED, paint
 from coaxial.graphics.livery import BOARD, BOLT, FRAME, GEAR, PAD, SERVO, STEEL, TUBE
 from coaxial.graphics.panels import OPEN, SHELL
 from coaxial.graphics.mechanism_bones import CARBON, tube
-from coaxial.graphics.shapes import UPRIGHT, finer, loft
+from coaxial.graphics.shapes import UPRIGHT, faced, finer, loft
 from machine.body import figure, mechatronics
 from machine.body.guards import LIMB_SLIM, NEAR_M, clears
 
@@ -126,12 +126,15 @@ def framed(gone=()):
 
 
 def own(meshes, extra):
-    """{segment: corners}: the robot's own shell where its guards are laid with no body beside
-    its figure - its limbs' and its trunk's lofts, its busts on that."""
+    """{segment: points}: the robot's own shell where its guards are laid with no body beside
+    its figure - its limbs' and its trunk's lofts, its busts on that, each told over its faces
+    (`shapes.faced`): by its corners alone a height with none behind took the bust's reach
+    ahead for its back's (`guards._reach`), and a back's guard stood 49 mm behind what it covers."""
     from coaxial.model.blocks import numpy as np
-    out = {seg: (mesh[0] * (LIMB_SLIM, 1.0, LIMB_SLIM) if seg != 'torso' and LIMB_SLIM < 1.0 else mesh[0])
+    slim = {True: (1.0, 1.0, 1.0), False: (LIMB_SLIM, 1.0, LIMB_SLIM)}
+    out = {seg: faced(*mesh[:2]) * slim[seg == 'torso']
            for seg, mesh in meshes.items() if seg == 'torso' or seg.partition('_')[2] in guards.LIMB}
-    busts = [rest[1][0] + np.asarray(rest[0], float) for name, _parent, *rest in extra
+    busts = [faced(*rest[1][:2]) + np.asarray(rest[0], float) for name, _parent, *rest in extra
              if len(rest) == 2 and name.endswith('_bust') and not name.startswith('cloth_')]
     out['torso'] = np.vstack([out['torso'], *busts])
     return out
@@ -275,7 +278,7 @@ def cleared(parts_, body, meshes, extra):
     are laid on - a body's parts' (`body` {segment: its 'form_' part}) or, with none, its own
     shell's (`own`) -, and with each what of its own limb's mechanism (`clears`) in `parts_` stands by its segment at
     rest (CLEARED): a guard clears the drum it lies over, a knee's cup its knee's."""
-    surfaces = {seg: part[-1][0] for seg, part in body.items()} or own(meshes, extra)
+    surfaces = {seg: faced(*part[-1][:2]) for seg, part in body.items()} or own(meshes, extra)
     placed, frames = at_rest(parts_)
     hard = [(part[1], part[5][0] @ frame[0].T + frame[1]) for part, frame in zip(parts_, frames)
             if frame is not None and len(part[5][0]) and part[0].startswith(CLEARED)]

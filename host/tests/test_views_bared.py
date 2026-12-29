@@ -3,6 +3,7 @@ import math
 import os
 import sys
 
+from plate_kit import test_a_guard_is_one_even_plate
 from tools.dev.focus import chosen
 from views_kit import Report
 
@@ -299,23 +300,9 @@ def test_the_robot_bare_is_held_to_the_pictures(report):
         report.skip('the pictures beside the tree measure what is told of them', 'no pictures on this host')
 
 
-def test_a_guard_on_a_hoop_is_one_even_plate(report):
-    """A guard clipped on a hoop spans what it covers (`guard_slab.Slab.reached`): over a surface that sinks 40 mm between its
-    ends the plate runs straight, and over one that rises between them the plate is that surface; nowhere under either."""
-    import numpy as np
-    from coaxial.graphics.guard_slab import Slab
-    y, about = np.linspace(0.0, 1.0, 97), np.linspace(-0.4, 0.4, 97)
-    sinks, rises = (lambda at, way, by=by: 0.08 + by * np.sin(np.pi * at) + 0.01 * np.cos(way) for by in (-0.04, 0.02))
-    over_dip, over_rise = (Slab(surface, 1.0, (1.0, 0.0), 0.0, 20.0, (6.0, 0.0, 0.0), spans=True).reached(y, about) for surface in (sinks, rises))
-    straight, off = over_dip - (0.08 + 0.01 * np.cos(about)), over_rise - rises(y, about)
-    report.check('the plate runs straight over a dip and follows a rise, a millimetre under neither',
-                 float(np.abs(straight).max()) < 1e-9 and float(np.abs(off).max()) < 1e-3 and float((over_dip - sinks(y, about)).min()) > -1e-9,
-                 'off straight %.2f mm, off the rise %.2f mm' % (1e3 * float(np.abs(straight).max()), 1e3 * float(np.abs(off).max())))
-
-
 ROSTER = (test_the_mechanism_in_its_livery_bolted, test_guards_of_honeycomb_stood_off_the_tubes,
           test_a_motor_turned_after_its_makers_model, test_arms_out_and_light_on_hard_shells,
-          test_a_guard_on_a_hoop_is_one_even_plate, test_the_robot_bare_is_held_to_the_pictures)
+          test_a_guard_is_one_even_plate, test_the_robot_bare_is_held_to_the_pictures)
 
 
 def main(argv=None):

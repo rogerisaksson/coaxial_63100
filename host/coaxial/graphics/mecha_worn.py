@@ -6,6 +6,7 @@ from coaxial.graphics.gynoid_form import Z0, figure_meshes
 from coaxial.graphics.lit import paint
 from coaxial.graphics.livery import TUBE
 from coaxial.graphics.panels import OPEN
+from coaxial.graphics.shapes import faced
 from machine.body.guards import clears
 
 
@@ -51,25 +52,25 @@ HARD = ('drive_', 'coax_', 'coaxrod_', 'stage_', 'mecha_neck')
 
 
 def _surfaced(liked):
-    """{segment: the corners of the surface its guards are laid on}: the body's beside the figure `liked`, or with none
-    the figure's own shell (`plated.own`) - a bench with no likeness drew a robot bare of every guard -, and its bust's
-    and its hips' rise over that (`formed.under`)."""
+    """{segment: the surface its guards are laid on, told by points over its faces}: the body's beside the figure
+    `liked`, or with none the figure's own shell (`plated.own`) - a bench with no likeness drew a robot bare of every
+    guard -, and its bust's and its hips' rise over that (`formed.under`)."""
     from coaxial.model.blocks import numpy as np
-    body = {p[1]: p[-1][0] for p in (liked or ()) if p[0].startswith('form_')
+    body = {p[1]: faced(*p[-1][:2]) for p in (liked or ()) if p[0].startswith('form_')
             and (p[1] == 'torso' or p[1].partition('_')[2] in guards.LIMB)} or plated.own(*figure_meshes())
     rise: dict[str, Any] = formed.under()
-    return {seg: np.vstack([corners, rise[seg]]) if seg in rise else corners for seg, corners in body.items()}
+    return {seg: np.vstack([points, rise[seg]]) if seg in rise else points for seg, points in body.items()}
 
 
 def _beside(body, placed, rested):
     """({segment: (its surface's corners, the mechanism's points by it)}, {segment: its guards' struts' stand}): the
-    mechanism of `rested` told by points on its faces (`tools.render.stood.faced`) - by its corners alone a guard cleared
+    mechanism of `rested` told by points on its faces (`shapes.faced`) - by its corners alone a guard cleared
     a part only where a corner of it stood, however the weld had laid them -, and each strut ended on the first of them
     it meets on its way to its tube (`stood.stand`), of its own limb's alone (`machine.body.guards.clears`). The trunk's as far out as its chest's drives stand and no further
     aside than its own width, as its sketch counts them (`leg_worn.CHEST_R`): within a limb's reach of its axis the bust's
     cups never saw the drives they lie over, and cut their fronts."""
     from tools.render import leg_worn, stood
-    faces = [(par, stood.faced(c, t)) for n, par, c, t in rested if n.startswith(HARD)]
+    faces = [(par, faced(c, t)) for n, par, c, t in rested if n.startswith(HARD)]
     wide = {'torso': (leg_worn.CHEST_R, leg_worn.CHEST_X)}
     by = {seg: plated.beside(corners, placed[seg], [at for par, at in faces if par in clears(seg)], *wide.get(seg, ()))
           for seg, corners in body.items()}
