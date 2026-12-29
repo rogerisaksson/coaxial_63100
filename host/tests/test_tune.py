@@ -11,6 +11,9 @@ import sys
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 
+#: The longest a table waits for a walk to have both soles locked, s: a stride's 0.9, twice of what one is found to wait.
+WAITED_S = 1.0
+
 
 def _got():
     from machine.texts import dsp
@@ -312,23 +315,26 @@ def test_the_robots_walk_measured_at_runtime(report):
 
 
 def test_a_table_is_laid_at_the_robots_barrier_and_blends_c2(report):
-    """The robot's walk linked, a table of its lean published walking: laid at a pass with both soles
-    locked and its last blend done; its lean's target leaves and meets its new value
-    minimum-jerk, its rate with no step - a linear blend's step the control."""
+    """The robot's walk linked, a table of its lean published walking: laid within a stride, at a pass with both
+    soles locked and its last blend done; its lean's target leaves and meets its new value
+    minimum-jerk, its rate with no step - a linear blend's step the control. The walk's ZMP is held on the edge ahead,
+    a millimetre or three past it as it is read: with no gate there a table waited as long as the robot walked."""
     import numpy as np
     from machine.law import gait, latent, modal
     from machine.texts import ortho, patch
     from machine.process import tap, worker
     slot, link = ortho.Z + modal.PITCH, tap.made(30.0)
     s, _times = _walked(6.0, link)
-    g, said, flags = s['g'], [], []
+    g, said, flags, waited = s['g'], [], [], []
     for k, (delta, shaped) in enumerate(((0.1, True), (-0.1, False))):
         table = tap.table({slot: float(g['st'][latent.NOW][slot]) + delta}, gait.BLEND_S, gait.ROW_ID)
         table[3, 0] = table[3, 0] if shaped else 0
         link.published(table)
-        while link.word('laid') == k:
+        asked = g['t']
+        while link.word('laid') == k and g['t'] < asked + WAITED_S:
             worker.stepped(s)
             said.append((g['t'], float(g['st'][latent.NOW][slot])))
+        waited.append(g['t'] - asked)
         flags.append((g['t'], patch.locked(g['y'], g['fr'], g['a']),
                       g['t'] >= float(g['st'][latent.T0] + g['st'][latent.BLEND])))
         while g['t'] < flags[-1][0] + gait.BLEND_S + 0.5:
@@ -337,6 +343,7 @@ def test_a_table_is_laid_at_the_robots_barrier_and_blends_c2(report):
     for found in s['links']:
         found.closed()
     link.closed()
+    report.check('each laid within %.1f s of its asking' % WAITED_S, max(waited) < WAITED_S, waited)
     t, v = np.array(said).T
     steps = []
     for at, _locked, _done in flags:

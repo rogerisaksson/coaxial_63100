@@ -74,6 +74,12 @@ four places).
 - A table laid 0.04 s past the robot's lateral crossing (0.25 rad), both soles
   locked, the last blend done; minimum-jerk the target's rate leaving 0.0042 of
   the mean and arriving 0.0003, linear 1.0002 both ways.
+- A table asked of a walk at 1.2 m/s waited 0.9 to 1.4 s, and one told first to
+  lean back was not laid in 8 s, from any of 8 starts. While both soles stood
+  the ZMP lay 0.8 to 3.1 mm past the edge ahead, where the law holds it, and the
+  barrier let it past by nothing. With the law's own 5 mm (`poise.GATE_M`) every
+  such pass is one to begin on, 9 % of a walk's for 0.6, and either lean is laid
+  within 0.45 s.
 - The robot's walk tuned while walking (`tools/sim/runtime.py`, the robot's loop
   a process apart, a window 6 s from 2 s past a table's laying, 9-10 s on the
   wall): |r| 5.66 (pivot 2.29, cone 0.40, peak 0.41, tank 5.14) to 5.06 in one

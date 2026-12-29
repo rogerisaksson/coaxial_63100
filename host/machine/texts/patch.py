@@ -143,10 +143,13 @@ def window(st):
 def locked(y, fr, a):
     """Whether a transition may begin now: both soles stand and the ZMP the robot's law asks (the robot's
     centre of mass less its asked acceleration over omega squared) lies in their boxes (`poise.boxes`: a sole
-    less poise.MARGIN_M round it). The robot's capture point runs ahead of them walking, never in them."""
+    less poise.MARGIN_M round it), poise.GATE_M past an edge at most, as `poise.stands` lets a sole go. A walk's ZMP is
+    held on the edge ahead, and read a pass on lies 1 to 3 mm past it: with no gate a table waited a walk out. The
+    robot's capture point runs ahead of them walking, never in them."""
     from machine.law import poise
     rot = fr[modal.ROT].reshape(3, 3)
     c = blas.mm(rot, y[modal.COM])
     zmp = c[:2] - blas.mm(rot, a[modal.COM_ACC])[:2] / libm.sq(float(fr[modal.OMEGA]))
     lo, hi = poise.boxes(blas.mm(y[modal.SOLE].reshape(2, 3), rot.T)[:, :2], a[modal.EDGE], y[modal.TILT])
-    return bool(a[modal.STANCE].min() > 0.5 and (zmp >= lo.min(axis=0)).all() and (zmp <= hi.max(axis=0)).all())
+    low, high = lo.min(axis=0) - poise.GATE_M, hi.max(axis=0) + poise.GATE_M
+    return bool(a[modal.STANCE].min() > 0.5 and (zmp >= low).all() and (zmp <= high).all())
