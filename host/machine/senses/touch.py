@@ -200,6 +200,6 @@ def _against(felt, heading, tw):
     w = min(1.0, rem / T['felt_ramp_s'])
     nx, nz, sh, ch = ox / max(rem, 1e-9), oz / max(rem, 1e-9), libm.sin(heading), libm.cos(heading)
     cx, cy = sh * nx + ch * nz, ch * nx - sh * nz
-    kx = 1.0 - w * (1.0 - min(1.0, max(0.0, (math.copysign(cx, tw[0]) + ALONG_COS) / (1.0 - ALONG_COS))))
-    ky = 1.0 - w * (1.0 - min(1.0, max(0.0, (math.copysign(cy, tw[1]) + ALONG_COS) / (1.0 - ALONG_COS))))
+    kx = 1.0 - w * (1.0 - min(1.0, max(0.0, (math.copysign(1.0, tw[0]) * cx + ALONG_COS) / (1.0 - ALONG_COS))))
+    ky = 1.0 - w * (1.0 - min(1.0, max(0.0, (math.copysign(1.0, tw[1]) * cy + ALONG_COS) / (1.0 - ALONG_COS))))
     return (kx * tw[0], ky * tw[1], tw[2])

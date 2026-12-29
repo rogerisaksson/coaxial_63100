@@ -29,8 +29,8 @@ static void against(double ox, double oz, double heading, double along_cos, doub
   const double ch = at.c;
   const double cx = (sh * nx) + (ch * nz);
   const double cy = (ch * nx) - (sh * nz);
-  const double kx = 1.0 - (w * (1.0 - npmin(1.0, npmax(0.0, (copysign(cx, tw[0]) + along_cos) / (1.0 - along_cos)))));
-  const double ky = 1.0 - (w * (1.0 - npmin(1.0, npmax(0.0, (copysign(cy, tw[1]) + along_cos) / (1.0 - along_cos)))));
+  const double kx = 1.0 - (w * (1.0 - npmin(1.0, npmax(0.0, ((copysign(1.0, tw[0]) * cx) + along_cos) / (1.0 - along_cos)))));
+  const double ky = 1.0 - (w * (1.0 - npmin(1.0, npmax(0.0, ((copysign(1.0, tw[1]) * cy) + along_cos) / (1.0 - along_cos)))));
 
   got[0] = kx * tw[0];
   got[1] = ky * tw[1];

@@ -41,6 +41,12 @@ the stunts as their entries said. 6 of 19 met.
   robot's going stops the robot - a brake, a step, a stand -, one along the
   going the robot walks out; the robot goes on as told 1.5 s after the touch is
   gone, and going toward what was felt is cut for 3 s.
+- That cut had lost its sign as the filter was written without branches
+  (`touch._against`, `wbc_touch.c`). Walked into a wall, the robot felt it dead
+  ahead, went on ahead, and was refused its way back; left was always free,
+  right always cut. The python and the C were held to each other alone, and
+  agreed. The push's own sign counts now, held at eight headings and on the
+  loop (`felt_kit.py`).
 - 80 N for 0.12 s, eight ways, four moments a quarter stride apart: standing
   30 -> 32 of 32 held, walking at 0.69 m/s 19 -> 24 of 32 (aside 1 -> 5 of 8).
   Braked on every touch, a shove from behind fell the robot as the brake's stand

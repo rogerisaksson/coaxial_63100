@@ -5,6 +5,7 @@ registry's slots by its looks, in and out of its eyes' frustum."""
 import sys
 
 from tools.dev.focus import chosen
+from felt_kit import test_what_was_felt_cuts_the_way_into_it_alone
 from gynoid_kit import Report
 from machine import sown
 from way_begun_kit import (test_a_turn_ended_is_not_begun_again, test_a_way_begun_beside_a_bed_goes_round_it,
@@ -245,7 +246,8 @@ def test_the_robots_gaps_as_numpys_einsums(report):
                  '%(apart)d apart' % tally)
 
 
-ROSTER = (test_the_wayfinder_gauges_the_robots_way, test_the_robots_map_keeps_what_its_looks_told, test_the_robots_wayfinder_apart,
+ROSTER = (test_the_wayfinder_gauges_the_robots_way, test_what_was_felt_cuts_the_way_into_it_alone,
+          test_the_robots_map_keeps_what_its_looks_told, test_the_robots_wayfinder_apart,
           test_the_robots_gaps_as_numpys_einsums, test_the_planner_and_errand_rows_do_not_toggle,
           test_a_way_begun_beside_a_bed_goes_round_it, test_a_turn_ended_is_not_begun_again)
 
