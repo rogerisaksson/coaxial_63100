@@ -115,6 +115,20 @@ def brinks(along, rise, told, s_now, s_new):
     return np.where(first < BIG, clip(first - HALF_M - TOE_M - MARGIN_M, s_now, np.maximum(s_now, s_new)), s_now), 1.0 * (first < BIG)
 
 
+def risers(along, rise, told):
+    """Which of a told floor's breakpoints are risers up."""
+    cells = np.arange(len(along) - 1, dtype=float)
+    return (cells < told - 1.0) & (along[1:] - along[:-1] < TINY) & (rise[1:] - rise[:-1] > TINY)
+
+
+def highest(along, rise, told, lo, hi):
+    """The highest tread told that lies from `lo` to `hi`, m along the floor told, the last run on past its end; 0 with nothing told."""
+    cells = np.arange(len(along) - 1, dtype=float)
+    ends = np.where(cells == told - 2.0, BIG, along[1:])
+    on = (cells < told - 1.0) & (ends > lo) & (along[:-1] < hi) & (ends - along[:-1] > TINY)
+    return (told > 0.0) * np.maximum(np.max(np.where(on, rise[:-1], -BIG)), -BIG * (1.0 - 1.0 * on.any()))
+
+
 def floor_at(along, rise, told, s):
     """A told floor's height under each `s` (m along it): the tread's it lies on, its ends' past them,
     0 with nothing told."""

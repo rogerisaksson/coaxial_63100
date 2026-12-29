@@ -25,9 +25,9 @@ import numpy as np
 from machine import blas, libm
 from machine.body import gait
 from machine.senses import borne
-from machine.law import landings, latent, poise, rocker, rocking, stride, swing, vault
+from machine.law import landings, latent, placing, poise, rocker, rocking, stride, swing, vault
 from machine.law.posed import posed
-from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BORNE, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, FOOTPRINT, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MASS, NEED, OUTSIDE, PITCH, PITCH_RAD, PROP, RAISE, REACH0, REST_AT, REST_ON, RESTS, ROCK, ROT, SAGITTAL, SOLE, SOLE_ACC, SPLIT, STANCE, STRIDES, SWINGS, TILT, TIPPED, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
+from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BORNE, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, FOOTPRINT, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MASS, NEED, OUTSIDE, PITCH, PITCH_RAD, PLACED, PROP, RAISE, REACH0, REST_AT, REST_ON, RESTS, ROCK, ROT, SAGITTAL, SOLE, SOLE_ACC, SPLIT, STANCE, STRIDES, SWINGS, TILT, TIPPED, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
 from machine.law.poise import HALF_M, TINY
 from machine.law.stride import ALONG, LEFT, LIMBS, UP
 from machine.law.swing import BETWEEN, FREE_BY, HOT3
@@ -70,6 +70,7 @@ def ask(out, y, fr, a):
     ref, rate, acc = _told(out)
     up = LIMBS * ref[LIFT]
     still, beyond = _needed(out, y, a, xi, flat, sway, up, floors=floors, stood=stood, propped=propped, prop=prop)
+    ref, rate, acc, placed = placing.led((ref, rate, acc), z, still * stood.min() * (1.0 - propped), (y, fr, a, rot, c, v, om))
     phi_w, lat0 = stride.swings(sway[DRIVE], turns, a[GOING]), ref[LATERAL] - sway[LATERAL] * libm.sin(psi[LATERAL])
     stepping, way, sweep, phi, on, off, u, flying, swung = stride.beat(
         sway[DRIVE], psi[DRIVE], sway[LATERAL], psi[LATERAL], turns,
@@ -85,26 +86,24 @@ def ask(out, y, fr, a):
     zdd = acc + kp * (ref - z) + kd * (rate - zd)
     hands, both = _placed(fr, zdd)
     swaying = (np.abs(ref[LATERAL] - lat_dc - z[LATERAL]) < ON[0]) & (np.abs(rate[LATERAL] - zd[LATERAL]) < ON[1])
-    hips = blas.mm(y[HIP].reshape(2, 3), rot.T)
-    long = fr[REACH0] - AXIAL_M * fr[HIPS_BY] * np.maximum(ref[AXIAL], 0.0)
-    short_h = _excess(hips, floors, long, propped)
+    hips, long, short_h = _legs(y, fr, rot, ref, floors, propped)
     up = up + thrown * short_h / CLEAR_M
     stance, zmp = poise.stands(poise.ignited(c[:2] + both[:2] / (om * om), xi, flat, om, (sweep, phi, phi_w, turns, stepping), stood, was, need=a[NEED], own=stride.ignites(sway[DRIVE], out[latent.ASKED][DRIVE], lat0, 1.0 * (out[latent.HELD] > 1.0)), spot=stride.on_spot(out[latent.ASKED][DRIVE])), xi, low, high, om, out[latent.HELD], up, swaying=swaying,
                                beat=(sweep, off, flying, 1.0 * (tilt - rocker.pitched(fr[GROUND]) >= stride.HEEL_RAD)),
-                               bears=(y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), stood=stood, prop=prop, driven=driven)
+                               bears=(y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), stood=stood, prop=prop, driven=driven, placed=a[PLACED])
     stance = stance * (1.0 - a[LET_GO])
     grounded, aloft, upright = np.maximum(stance.max(), propped), 1.0 - stance, stance.max() * (1.0 - propped)
     flew = swing.flew(thrown, grounded, v, y[LOWEST] - floors, shod)
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
     along, reach = _gripped(y, (om * om) * (c[:2] - zmp), c[UP] - fr[FLOOR], np.abs(v[ALONG]) / om, om * np.pi / np.maximum(turns, TINY))
-    cruise, _meet, top, land, adj, cleared, _apart, (lower, sinking) = landings.on_floor(y, fr, a, rot, c, flat, xi, cruise=cruise, asked=out[latent.ASKED][DRIVE], om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest)
-    rock, reach_h = rocking.rocked(y, fr, a, rot, (ref, rate, acc), (soles, hips[:, ALONG], floors, long - lower), (off, u, stepping), stance=stance)
+    cruise, _meet, top, land, adj, cleared, _apart, (lower, sinking) = landings.on_floor(y, fr, a, rot, c, flat, xi, cruise=cruise, asked=out[latent.ASKED][DRIVE], om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest, strides=1.0 - placed)
+    rock, reach_h = rocking.rocked(y, fr, a, rot, (ref, rate, acc), (soles, hips[:, ALONG], floors, long - lower), (off, u, np.maximum(stepping, placed)), stance=stance)
     com = _risen(out, y, fr, a, (legs, (adj, sinking), hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd), (stance, stood, bears, aloft, upright, grounded, propped),
                  v=v, along=along, dvh=dvh, short_h=short_h, flying=flying)
     lift2, clear = _cleared(out, fr, a, (phi, turns, stepping, phi_w), (u, flying, off, swung), (rock[0], rock[1], tilt), (top, land),
                             hurry=hurry, propped=propped, aloft=aloft, short_h=short_h)
     free, frame = swing.free(y, fr, (rot, v, om, shod, floors, rise), (ref, rate, acc, kp, kd, hands), clear, stance, cruise,
-                             grounded=grounded, propped=propped)
+                             grounded=grounded, propped=propped, leads=1.0 - placed)
     (free, went, strides, level), fell = swing.hung(free, (stride.goes(a[AIM].reshape(2, 2), flat, shod, v, u, off, turns * np.sqrt(hurry) / (1.0 - begun), kp=kp[FREE_BY][:2], kd=kd[FREE_BY][:2], phi_w=phi_w, below=poise.clip(-land / stride.DROP_M, 0.0, 1.0)), a[AIM].reshape(2, 2), flat, v, stride.eased(u, off)),
                                                     limbs * np.maximum(grounded, stride.flown(a[STRODE], off, stood, u, thrown, 1.0 * (v[UP] > 0.0))), flew, (lift2, y[LOWEST] - floors, shod), (kp, kd)), blas.mm((1.0 - grounded) * com, rot)
     a[SOLE_ACC] = ((1.0 - strides) * (blas.mm(free, frame) + blas.mm((1.0 - grounded * BETWEEN) * com, rot)) + strides * (fell + blas.mm(went, rot))).ravel()
@@ -112,7 +111,7 @@ def ask(out, y, fr, a):
     a[TIPPED] = rocking.pitch_asked(y, fr, aloft * stride.eased(u, off), level, rocking.held(rock, cleared), (kp[ROCK], kd[ROCK]), bears)
     a[GOING] += fr[DT] / GOING_S * (blas.mm(y[VSOLE].reshape(2, 3), rot[ALONG]).mean() - a[GOING])
     a[STANCE], a[COM_ACC], a[STRIDES], a[BORNE], a[BEGUN], a[DIP], a[STRODE] = stance, blas.mm(com, rot), stepping, propped, stride.begins(begun, was, stood, stance, on, off, phi, phi_w=phi_w, thrown=thrown), reach_h - (hips[:, UP] - floors), strides[:, 0]
-    posed(out, y, fr, a, (z, ref, rate, acc, kp, kd), (turn, spun), up, folds=aloft * (1.0 - limbs), still=still)
+    posed(out, y, fr, a, (z, ref, rate, acc, kp, kd), (turn, spun), up, folds=aloft * (1.0 - limbs) * (1.0 - placed), still=still)
     return a
 
 
@@ -209,10 +208,12 @@ def _placed(fr, zdd):
     return hands, blas.einsum('nia,n->ia', hands, zdd).mean(axis=0)
 
 
-def _excess(hips, floors, long, propped):
-    """How much higher, m, a prop bears the robot than its legs, `long`, are asked: it lifts its soles once the polygon is
-    let go and eases its height's spring (`_risen`'s `pressed`) - down the soles bore 0.61 of the robot on the bed."""
-    return propped * np.maximum((hips[:, UP] - floors).mean() - (ANKLE_H + long), 0.0)
+def _legs(y, fr, rot, ref, floors, propped):
+    """(each hip in the robot's way's frame, how long each leg is asked, how much higher, m, a prop bears the robot than its legs are asked so: it lifts
+    its soles once the polygon is let go and eases its height's spring (`_risen`'s `pressed`) - down the soles bore 0.61 of the robot on the bed)."""
+    hips = blas.mm(y[HIP].reshape(2, 3), rot.T)
+    long = fr[REACH0] - AXIAL_M * fr[HIPS_BY] * np.maximum(ref[AXIAL], 0.0)
+    return hips, long, propped * np.maximum((hips[:, UP] - floors).mean() - (ANKLE_H + long), 0.0)
 
 
 def _gripped(y, along, high, lead, turn):

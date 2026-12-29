@@ -263,6 +263,18 @@ def impedance_extra():
     }
 
 
+def placing_gait():
+    """A step placed from rest (`machine.law.placing`): its reaches, m, and its targets' speeds, m/s, and quickness, m/s^2, as the loft stair was
+    climbed 8 of 8 by sight with. The probe before the law, at about these speeds and its centre not bound as the pendulum is, fell 3 of 3 at its
+    first closing step."""
+    return {'step_m': 0.42, 'short_m': 0.30, 'from_m': 0.60, 'even_m': 0.05, 'clears_m': 0.03, 'near_m': 0.03, 'press_m': 0.001,
+            'home_m': 0.01, 'holds': 0.5, 'leads_m': 0.03, 'keeps': 0.35, 'centre_m_s': 0.4,
+            'rise_m_s': 0.375, 'rise_m_s2': 2.0, 'rests_m_s2': 1.5, 'sole_m_s': 0.6, 'sole_m_s2': 3.0, 'stays_m_s2': 2.0,
+            'aside_m_s': 0.2, 'aside_m_s2': 1.0, 'lift_m_s': 0.7, 'lift_m_s2': 5.0, 'settles_m_s2': 1.35, 'touch_m_s': 0.05,
+            'closes_1_s': 20.0, 'grazes_n': 2.0, 'level_rad_s': 3.0, 'level_rad_s2': 20.0, 'straight': 0.985, 'folded': 0.94, 'left_rad': 0.44,
+            'ankle_rad': 0.70}
+
+
 def standing_jump():
     """A standing jump as its take has it (TAKES_NPZ): when it is deepest and when it leaves, s, how deep and how leant it
     crouches, how straight it leaves and how fast, 1/s - its times at the robot's own scale."""

@@ -332,6 +332,7 @@ def solve_gait(st):
         'leg_m': leg_m, 'mass_kg': mass_kg, 'leg_kg': st['leg'][0],
         'modes': modes_g, 'rhythm': rhythm_g,
         'steer': _steer_gait(leg_m, v0, w_l, w0, w_task, w_law),
+        'placing': compile_laws.placing_gait(),
         'poise': {'margin_m': poise_margin, 'capture_s': round(2.0 / (_r.CAPTURE_DEN * w0 * s_t), 2) * s_t,
                   'lift_eps': 0.02, 'gate_m': figure.PAD_M, 'early': 0.3},
         # The robot's upper body posture admittance leads on velocity by tau_s (support.couple: err + tau (qd -

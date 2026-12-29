@@ -13,8 +13,9 @@ MuJoCo's last step's: its contacts' pushes along their normals, from below where
     landings      a sole's stance asked, 0 to 1 - by what bore it that pass: a floor (TOUCH_N and more from below), a
                   face (no floor, TOUCH_N and more from the side: a push taken for a landing), or neither (the law's
                   landing by its height alone)
-    off level     of them, those whose floor - the world's under the sole's middle (`arrows.surface_at`) - lies
-                  CLEAR_M and more off the level of the place the law aimed the sole at the pass before (`modal.MEET`)
+    off level     of them, those whose floor - the world's under the sole's middle (`walkable.surface_at`) - lies
+                  CLEAR_M and more off the level of the place the law aimed the sole at the pass before (`modal.MEET`,
+                  a placed step's `modal.LANDS`)
     let and back  a sole let go that stands again within FLICKER_S where it stood (NEAR_M): no step
     touch and go  a sole landed that is let go again within FLICKER_S
     pushed aloft  a sole not standing that a face pushes TOUCH_N and more through PUSHED_S and more: toes on a riser
@@ -69,7 +70,7 @@ class Read:
 
     def __call__(self, s):
         import numpy as np
-        from coaxial.graphics import arrows
+        from coaxial.graphics import walkable
         from machine.law import modal
         g = s['g']
         world, now = g['world'], float(g['t'])
@@ -79,12 +80,15 @@ class Read:
         if self.feet is None:
             m = world.model
             self.feet = [[m.body(side + part).id for part in ('_foot', '_toes')] for side in ('left', 'right')]
-            self.props = world.props()
-        y, a, rot = g['y'], g['a'], g['fr'][modal.ROT].reshape(3, 3)
+            self.props = walkable.compile_surfaces(world.props())
+        y, a, fr = g['y'], g['a'], g['fr']
+        rot = fr[modal.ROT].reshape(3, 3)
         soles, meet = y[modal.SOLE].reshape(2, 3), a[modal.MEET].reshape(2, 2)
         aims = meet[:, :1] * rot[0] + meet[:, 1:] * rot[1]
-        level = [arrows.surface_at(float(p[0]), float(p[2]), self.props)[0] for p in soles]
-        aimed = [arrows.surface_at(float(p[0]), float(p[2]), self.props)[0] for p in aims]
+        if a[modal.PLACING] > 0.0:                          # a step placed aims its sole along the floor told
+            aims[int(a[modal.CARRIED]), [0, 2]] = fr[modal.MAP_AT] + fr[modal.MAP_WAY] * a[modal.LANDS]
+        level = [walkable.surface_at(float(p[0]), float(p[2]), self.props)[0] for p in soles]
+        aimed = [walkable.surface_at(float(p[0]), float(p[2]), self.props)[0] for p in aims]
         self.rows.append((now, np.array(a[modal.STANCE]) > STANDS, pushes(world, self.feet), np.array(level),
                           np.array(aimed), soles[:, [0, 2]].copy()))
 

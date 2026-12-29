@@ -83,7 +83,9 @@ PLANTED = slice(MAP_N + 3, MAP_N + 5)
 #: And a point told the robot to come to rest over (`worker.told_rest`), x and z in its estimate's frame, and
 #: whether one is told (1) or none (0): its steps land its capture point on it (`landings.meets`).
 REST_AT, REST_ON = slice(MAP_N + 5, MAP_N + 7), MAP_N + 7
-FRAME = MAP_N + 8
+#: And whether the robot is told to climb the flight before it a step at a time (`machine.law.placing`), 0 or 1.
+CLIMBS = MAP_N + 8
+FRAME = MAP_N + 9
 #: The loop's ask, flat: each sole standing (1) or not; the robot's centre of mass's acceleration and
 #: each sole's, world; the pelvis's and the trunk's pitch wanted, rad; each knee's fold over its
 #: posture and its rate; whether a turn is asked; the robot's knees' bend with its height; its
@@ -138,7 +140,11 @@ DIP = slice(81, 83)
 MEET, AIM = slice(83, 87), slice(87, 91)
 #: And how far each sole strides to its aim, against hanging under the robot (`swing.free`), 0 to 1.
 STRODE = slice(91, 93)
-ASK = 93
+#: And, kept, a step placed (`machine.law.placing`): what it says of each sole - 1 it stands, -1 it is in the air, 0 no step is placed and the
+#: pass's load and height say (`poise.stands`) -; where it stands; the sole that goes, 1 the right; its centre's targets and
+#: its sole's, the floor told's own, and their rates; where that sole lands, m along it.
+PLACED, PLACING, CARRIED, LEDS, PACES, LANDS = slice(93, 95), 95, 96, slice(97, 104), slice(104, 111), 111
+ASK = 112
 
 #: The robot's modes' numbers, its build's (`[gait.modes]`, `machine.body.gait`).
 _G = gait.table('modes')

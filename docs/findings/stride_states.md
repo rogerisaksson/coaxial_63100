@@ -71,6 +71,8 @@ own count was 9, 9 and 6:
 
 ## What is left
 
-The flight told is walked 13 of 13 on main now; a stop on it stands 8 of 12
-and the climb by sight 3 of 6. Both want a step up from rest - from a stand, or
-from two soles on one tread -, which the rhythm's walk has not.
+The flight told is walked 13 of 13 on main now. What the stops on it and the
+climb by sight wanted, a step up from rest, is no stride's: the law places it,
+one value for where it stands ([a step placed from rest](step_up.md)). The
+stride's own flags are as they were: a landed sole let go with no lift, and a
+riser's push taken for a landing.

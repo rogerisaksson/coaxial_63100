@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The robot's floor and what the robot does on it. The plane under its soles, its grip as the robot feels it, the
-situations that cap the robot's rhythm."""
+situations that cap the robot's rhythm, a flight climbed a step at a time."""
 import math
 import os
 import sys
@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from placing_kit import TESTS as PLACING
 from slick_kit import test_a_slick_floors_reach_holds_the_pace
 from machine import sown
 
@@ -365,7 +366,7 @@ def test_an_errand_said_lying_on_the_floor_rises_first(report):
 
 
 ROSTER = [test_the_floor_runs_on_under_the_robots_soles, test_a_grown_prop_bears_where_it_has_grown,
-          test_the_robots_grip_bounds_its_rhythm, test_a_slick_floors_reach_holds_the_pace,
+          test_the_robots_grip_bounds_its_rhythm, test_a_slick_floors_reach_holds_the_pace, *PLACING,
           test_told_to_lie_on_the_floor_the_robot_lies_where_it_stands,
           test_told_to_scoot_on_the_floor_the_robot_sits_on_its_fists_and_its_keys_scoot_it,
           test_the_robots_legs_are_released_only_where_the_rest_of_what_bears_its_holds_it,

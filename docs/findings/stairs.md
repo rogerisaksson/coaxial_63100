@@ -263,7 +263,8 @@ From 35 starts, 0.22 to 0.34 m before the riser and up to 0.10 m either side
 of the middle, at 0.5 m/s: 15 stand. With each look laid by the estimate's
 step (sight.md) the risers are told 0.24 cm off in the mean and 2.1 at worst,
 where they were 0.70 and 4.0 - and 15 of the same 35 stand as before. What
-fails the climb is the stride, not what the eyes tell.
+fails the climb is the stride, not what the eyes tell: by [steps
+placed](step_up.md) 26 of the 35 stand.
 
 ## The pace on a flight, and a stop on it
 
@@ -320,7 +321,8 @@ a single step up a riser from rest.
 - Walked through, the told flight stood 9 of 13 wobbles, -6e-4 to 6e-4 rad,
   a stop on the flight 9 of 12, by sight 6 of 6; with the told floor laid from
   the ankles 13, 8 and 3. What follows was read on the first; what was tried
-  since is [the stride's states](stride_states.md).
+  since is [the stride's states](stride_states.md) and [a step
+  placed](step_up.md).
 - Seven runs read take their soles in one order to the same treads through
   the sixth landing. Three falls part at the seventh: the left sole comes down
   on the fourth tread beside the right (1.31 m) where the climb lands it on

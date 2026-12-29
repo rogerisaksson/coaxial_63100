@@ -27,7 +27,7 @@ FREE_BY = np.array([DRIVE, WIDTH, LIFT])
 BETWEEN, HOT3 = np.array([0.0, 0.0, 1.0]), np.eye(3)
 
 
-def free(y, fr, at, said, clear, stance, cruise, *, grounded, propped):
+def free(y, fr, at, said, clear, stance, cruise, *, grounded, propped, leads=1.0):
     """A sole that does not stand, on the limbs' own impedance: (its acceleration (2, 3) in
     the frame its place is read in, that frame). Up against the soles that do, from the floor
     they touch: what is asked of it - `clear` over it, its rate and its acceleration (3, 2) -
@@ -67,7 +67,7 @@ def free(y, fr, at, said, clear, stance, cruise, *, grounded, propped):
     off3[1, :, UP] -= aloft * (blas.mm(bears, shod[:, UP]) - rise * (shod[:, ALONG] - blas.mm(bears, shod[:, ALONG])))
     floor = np.stack([clear[0] - (y[LOWEST] - floors), clear[1] - shod[:, UP], clear[2]])
     off3[:, :, UP] += np.maximum(grounded - stood, propped * (1.0 - stance)) * (floor - off3[:, :, UP])
-    lead = grounded * HOT3[ALONG] * (v[ALONG] - cruise) / om
+    lead = leads * grounded * HOT3[ALONG] * (v[ALONG] - cruise) / om
     return off3[2] + kp[FREE_BY] * (off3[0] + lead) + kd[FREE_BY] * off3[1], frame
 
 

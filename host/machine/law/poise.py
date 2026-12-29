@@ -37,6 +37,8 @@ EXTENT = np.array([HALF_M - MARGIN_M, SOLE_HALF - MARGIN_M])
 LIFT_EPS, GATE_M = _G['lift_eps'], _G['gate_m']
 #: A sole EARLY of its sweep ahead of the robot that bears is down, wherever its swing is.
 EARLY = _G['early']
+#: No step placed.
+UNPLACED = np.zeros(2)
 #: Along the robot's way, of along and across.
 ON = np.array([1.0, 0.0])
 
@@ -87,13 +89,18 @@ def ignited(zmp, xi, flat, om, beat, stood, was, *, need, own, spot=0.0):
     return zmp + blas.mm(held, placed - zmp)
 
 
+def _said(placed, read):
+    """Which soles stand: as a step placed says (`modal.PLACED`), else as `read`."""
+    return np.where(np.abs(placed) > 0.5, placed > 0.0, read)
+
+
 def _standing(meant, loads, over, rising, borne):
     """Vectorised `leap.standing` over array operands so `poise.stands` traces statically."""
     rests = (loads.max() >= leap.TOUCH_N) | (borne >= leap.TOUCH_N) | (np.abs(rising) <= leap.REST_M_S)
     return meant & ((loads >= leap.TOUCH_N) | ((over <= leap.TOUCH_M) & rests))
 
 
-def stands(zmp, xi, low, high, om, held, up, *, swaying, beat, bears, stood, prop, driven=0.0):
+def stands(zmp, xi, low, high, om, held, up, *, swaying, beat, bears, stood, prop, driven=0.0, placed=UNPLACED):
     """(which soles stand, the robot's ZMP): `zmp` as its springs ask it, `xi` the robot's capture
     point, `low` and `high` its soles' boxes, `held` the polygon said (0 none, 1 the robot's
     support's, 2 the dynamic footprint); `up` how far each sole is asked up, `swaying` whether it sways
@@ -125,11 +132,11 @@ def stands(zmp, xi, low, high, om, held, up, *, swaying, beat, bears, stood, pro
     out_up = BIG * (up > LIFT_EPS)[:, None]
     lo_b, hi_b = spanned(low + out_up, high - out_up, prop)
     within = ((zmp >= lo_b - GATE_M) & (zmp <= hi_b + GATE_M)).all(axis=1)
-    landed = _standing(off < 0.5, loads, level, rising, borne)
+    landed = _said(placed, _standing(off < 0.5, loads, level, rising, borne))
     early = (sweep > EARLY) & ((loads >= leap.TOUCH_N) | (stood > 0.5))
     gone = (np.maximum(flying, off * toes) > 0.5) & (landed[::-1] | (over > leap.TOUCH_M)) & ~early
     lifting = ((up > LIFT_EPS) & ((within[::-1] & swaying) | (over > leap.TOUCH_M)) & (loads <= loads[::-1])) | gone
-    stance = 1.0 * _standing(~lifting, loads, level, rising, borne)
+    stance = 1.0 * _said(placed, _standing(~lifting, loads, level, rising, borne))
     # and into the soles that are to stand - the robot's capture point kept in them too while both
     # do, the footprint said: let go there, a drive asked under a sway its soles refused
     # leant it past its toes standing. A sole whose stride has it off is out of it once

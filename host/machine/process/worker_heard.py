@@ -32,6 +32,12 @@ def _cocoon():
 
 
 @functools.cache
+def _flight():
+    from machine.way import flight
+    return flight
+
+
+@functools.cache
 def _kept():
     from machine.way import kept
     return kept
@@ -140,6 +146,7 @@ def _apply_twist(g, gym, command, errand_step):
     if user_tw and raw is not None:
         tw = _cocoon().refused(g, raw)
         g['_cocoon_cut'] = tw != g['_key_twist']
+        tw = _flight().asked(g, _tuple_twist(tw))
     else:
         tw = raw
     gaits.twist_with_rise(g, gym, tw, 'say' in command)

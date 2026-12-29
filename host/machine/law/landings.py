@@ -80,7 +80,7 @@ def guarded(meet, over, flat, apart, planted=UNTURNED, hold=UNHELD):
     return np.stack([target[:, ALONG], target[:, LEFT] + held], axis=1)
 
 
-def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, across, reach, stood, u, flying, flown, rest):
+def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, across, reach, stood, u, flying, flown, rest, strides=1.0):
     """Where each sole lands on a floor told the robot (`treads.footholds`, its frame's map): (its
     cruise no faster than a tread a step, each landing (2, 2) its way's frame, the highest floor
     between each sole and its landing, m, the landing's floor over the felt one, m, and what each
@@ -130,7 +130,7 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     s_new, top, land, _run, a[CELL] = treads.footholds(
         fr[MAP_ALONG], fr[MAP_RISE], told, s_meet, s_meet + cruise * left_s, s_now, s_com, reach=reach, hold=hold, gap=gap, step=cruise * step_s)
     behind, ahead = (treads.floor_mean(fr[MAP_ALONG], fr[MAP_RISE], told, s_com + back, s_com + back + STRIDE_M) for back in (-STRIDE_M, 0.0))
-    adj = (told > 0) * (under_now - np.minimum(behind, ahead))
+    adj = strides * (told > 0) * (under_now - np.minimum(behind, ahead))
     meet = meet + blas.mm((s_new - s_meet)[:, None] * way[None, :], xz.T)
     over = clip((y[LOWEST] - fr[FLOOR] - top) / CLEAR_M, 0.0, 1.0)
     # a swing that only goes down goes on at once: held till it cleared the tread it stands on, a trailing sole stood

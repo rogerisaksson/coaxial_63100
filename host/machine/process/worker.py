@@ -12,7 +12,7 @@ from machine.process import apart, fallen, gaits, governed, sprung, worker_heard
 from machine.world import physics, referee, steps
 from machine.body.figure import JOINTS
 from machine.senses import edge
-from machine.way import peek, planner
+from machine.way import flight, peek, planner
 from machine.law import latent, modal, se2
 from machine.eyes import vision
 from machine.identify import wear
@@ -322,6 +322,7 @@ def _step_upright(s, g, world):
         told_rest(g, er_mod.resting(g))
     else:
         g['fr'][modal.REST_ON] = 0.0
+    flight.climbed(g, s['gym'], gaits.twist_with_rise)
     governed.govern_twist(g, s['gym'], DT)
     if not non_law:
         _step_cocoon(s, g)
