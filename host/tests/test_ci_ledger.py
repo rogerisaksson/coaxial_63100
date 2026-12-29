@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -264,7 +265,26 @@ def test_ram_floor_and_aside_parent_watch(report):
                  % (eff, bookings.reserve_gb() + 1.0, cap, cap_expected, gone, wait_s))
 
 
-ROSTER = (test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_booking_goes_though_another_reads_it,
+def test_a_volume_never_takes_the_desk(report):
+    """A grid of more voxels than MOST_VOXELS is refused before any memory is asked for it - a box told in mm asked a thousand million
+    times its own and took the desk down -, and on Windows a process that lays one is refused what is over its cap by the system."""
+    from machine.errors import MachineError
+    from tools.render import roomed
+    code = ('from tools.dev import background; import numpy as np; held = background.capped(1.0); held = background.capped(50.0) and held\n'
+            'try:\n    print(held, np.ones(2 ** 28).nbytes)\nexcept MemoryError:\n    print(held, "refused")')
+    try:
+        said = 'laid: %s' % (roomed.Grid((0.0, 0.0, 0.0), (300.0, 200.0, 300.0), 0.004).shape,)
+    except MachineError as refused:
+        said = str(refused)
+    report.check('a box told in mm is refused, its voxels told', said.startswith('refused: a grid of 75000 x 50000 x 75000'), said)
+    if sys.platform != 'win32':
+        report.skip('a process held to 1 GB is refused 2', "Windows' jobs alone")
+        return
+    out = subprocess.run([sys.executable, '-X', 'utf8', '-c', code], capture_output=True, text=True, check=False)
+    report.check('a process held to 1 GB is refused 2, the first cap its own', out.stdout.split() == ['True', 'refused'], out.stdout + out.stderr[-300:])
+
+
+ROSTER = (test_a_volume_never_takes_the_desk, test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_booking_goes_though_another_reads_it,
           test_a_suite_asks_the_relay_for_its_emulator,
           test_an_ask_of_the_ledger_reads_the_machine_once, test_a_wide_request_keeps_its_turn,
           test_ram_floor_and_aside_parent_watch, test_the_page_file_is_no_room_to_spend)

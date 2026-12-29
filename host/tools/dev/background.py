@@ -15,6 +15,7 @@ measures it (`widths`, `machine_detector.host`).
     background.cores()                       # the physical cores the batch is left
     background.widths()                      # the jobs at once it may run: (51,) here, (2, 4) on a runner
     background.guarded(most_gb=8.0)          # this process ends itself before it takes the machine's memory
+    background.capped(12.0)                  # the system refuses it more, where nobody has said how much yet
     background.roomy(each_gb=2.0)            # how many workers of that size SHARE of the free memory holds
     with background.Counted(argv) as run:    # a program the system counts with all it begins
         run.wait(); run.most_gb()            # the most they held together, as the system counted it
@@ -300,6 +301,12 @@ def _capped(most_gb):
                 and kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess()))
     _CAPS.append(job)                                    # the job lives while its handle does
     return held
+
+
+def capped(most_gb):
+    """This process held to `most_gb` of committed memory by the system (`_capped`), once: the first who asks says how much, a tool's own
+    `guarded` before what it calls. Whether it is held."""
+    return bool(_CAPS) or _capped(most_gb)
 
 
 def guarded(most_gb=None):

@@ -96,6 +96,11 @@ The board's findings: [FINDINGS](../FINDINGS.md).
   same numbers, before the robot's errands had told their seconds.
 - Offline gate: 544 s at 17 % busy, a job a suite; one relay with shards past
   half the work over the batons: 224 s at 31 %.
+- A volume could take the desk: a print's voxels were laid at its box over the
+  voxel, however many, and 50 of the tools that lay one had no guard. A box told
+  in mm asks 10^9 times its own. The grid is refused over 200 million voxels
+  now, before any memory is asked (`roomed.Grid`), and its process is held to 12
+  GB by the system. The desk has no page file: 64 GB of commit is all there is.
 - The relay's last hour crawled: 25 jobs walked the robot on 5.8 cores' work of
   24, processors 8 to 11 full and the rest at a tenth. The law's stages and the
   drives' workers were each held to one core, picked by its place in the

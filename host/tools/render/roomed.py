@@ -21,7 +21,12 @@ import threading
 from typing import Any
 
 from coaxial.graphics.head_coax import WRITTEN_NPZ
+from machine.errors import MachineError
+from tools.dev import background
 
+#: The most voxels a grid may have, and the most memory a process that lays one may hold, GB: a grid's middles alone (`Grid.centres`) are
+#: 24 bytes a voxel, 4.8 GB of these. A size told in mm for m asks a thousand million times the voxels, and took the desk down.
+MOST_VOXELS, MOST_GB = 200_000_000, 12.0
 #: A kept thing's file, its name and its key.
 KEPT = '%s-%s.npz'
 
@@ -34,6 +39,10 @@ class Grid:
         import numpy as np
         self.lo, self.h = np.asarray(lo, float), float(h)
         self.shape = tuple(int(math.ceil(v)) for v in (np.asarray(hi, float) - self.lo) / self.h)
+        if math.prod(self.shape) > MOST_VOXELS:
+            raise MachineError('refused: a grid of %d x %d x %d voxels, %.0f million at the most: is its box in m, its voxel %g m?'
+                               % (*self.shape, MOST_VOXELS / 1e6, self.h))
+        background.capped(MOST_GB)
         self.marked = np.zeros(self.shape, bool)
 
     def centres(self):
