@@ -1,15 +1,16 @@
 """The helicopter's and the ornithopter's sweep past the spectator: a line flown as a lap is.
 
-    card = sweep.opened(helicopter.CARD, *helicopter.SWEEP) + helicopter.COURSE_CARD    # its page's
+    card = sweep.opened(helicopter.CARD, helicopter.SWEEP) + helicopter.COURSE_CARD    # its page's
 
-Out from home down the runway's line (`airfield.placed`) and back past the spectator beside its
-middle, fast and low, over home and round to it again (`course.flown`); a craft's figures laid on its
-legs in the order flown (`leg_at`), out and back.
+Off its pad (`runway.PAD_AT`) and out down the runway's line, back past the spectator beside its middle, fast and low,
+and round to where the craft's show goes on (`course.flown`); a craft's figures laid on its legs in the order flown
+(`leg_at`), out and back. The show comes down on that pad.
 """
 import functools
 import math
+from typing import Any, NamedTuple
 
-from machine.aircraft import aerobatics, airfield, course
+from machine.aircraft import aerobatics, course, runway
 
 #: The line ACROSS_M off the runway's, on its far side from the spectator: out to OUT_M at HIGH_M, round TURN_M toward
 #: the spectator and back past them at LOW_M over home to BACK_M, round and home again, on SHARE of its craft's pull. The
@@ -18,10 +19,26 @@ from machine.aircraft import aerobatics, airfield, course
 #: reversed 4.7 times a second over its sweep where 6.6, the quad's 1.9 where 3.6. Low over the deck: at 12 m/s the
 #: helicopter's tilted rotor 0.54 m under its middle, its tips 0.3 m over the runway at LOW_M.
 ACROSS_M, OUT_M, BACK_M, TURN_M, HIGH_M, LOW_M, SHARE = 2.0, -30.0, 14.0, 3.5, 1.2, 0.85, 0.425
-#: The line begins and ends over home, HOME_M up, and comes onto its first leg and off its last over JOIN_M: ended beside
-#: it, 2.2 m aside and 2 m over its hover, each craft crept home for 1.5 to 2.4 s.
+#: The line begins over the pad and ends over home, or on the runway's line where the craft's next is begun, HOME_M up, and
+#: comes onto its first leg and off its last over JOIN_M: ended beside it, 2.2 m aside and 2 m over its hover, each craft
+#: crept home for 1.5 to 2.4 s.
 HOME_M, JOIN_M = 1.0, 10.0
-DEFAULT_SMOOTH, LEAD_EXTRAP, RIB_STEPS = 4.8, 0.55, 24
+DEFAULT_SMOOTH, LEAD_EXTRAP, RIB_STEPS, CLOSING = 4.8, 0.55, 24, 20
+
+
+class Swept(NamedTuple):
+
+    """A craft's sweep: flown by `by` (`course.Flier`), no faster than `most_m_s`, `trips` times past the spectator with its
+    `figures` on its legs (`figured`), out at `high`, m; `then` the rows its show goes on with where the sweep ends, `end` m
+    along the runway's line."""
+
+    by: Any
+    most_m_s: float
+    trips: int
+    figures: tuple
+    high: float
+    then: tuple = ()
+    end: float = 0.0
 
 
 def _blurred(at, wt, hw: int):
@@ -61,17 +78,19 @@ def smoothed(out, smooth=DEFAULT_SMOOTH):
 
 
 @functools.lru_cache(maxsize=None)
-def track(trips=1, high=HIGH_M):
-    """The sweep's line, laid as the course's (`course.laid`): no gates; from over home out at `high` and back at LOW_M past
-    the spectator, `trips` times, and home again."""
-    c, r, low = ACROSS_M, TURN_M, LOW_M
+def track(trips=1, high=HIGH_M, end=0.0):
+    """The sweep's line, laid as the course's (`course.laid`): no gates; from over the pad out at `high` and back at LOW_M past
+    the spectator, `trips` times, and to `end` m along the runway's line, where it is left ('ends', in its samples); from
+    there back to the pad it is no more than closed."""
+    c, r, low, (pad, beside) = ACROSS_M, TURN_M, LOW_M, runway.PAD_AT
 
-    def straight(a0, a1, across, up, home=0.0):
+    def straight(a0, a1, across, up, join=(math.inf, 0.0)):
+        """From `a0` to `a1` along at `across`, `up` high: come onto it from, or off it to, `join` (along, across), HOME_M up."""
         n, out = max(1, round(abs(a1 - a0) / course.DS)), []
         for k in range(n):
             a = a0 + (a1 - a0) * k / n
-            on = home * (1.0 - aerobatics.ease(min(1.0, abs(a) / JOIN_M)))       # how much of it is home's yet
-            out.append((a, across * (1.0 - on), up + (HOME_M - up) * on))
+            on = 1.0 - aerobatics.ease(min(1.0, abs(a - join[0]) / JOIN_M))
+            out.append((a, across + (join[1] - across) * on, up + (HOME_M - up) * on))
         return out
 
     def bend(along, way, h0, h1):
@@ -79,18 +98,21 @@ def track(trips=1, high=HIGH_M):
                 for t in (k * math.pi / float(RIB_STEPS) for k in range(RIB_STEPS))]
     trip = (bend(OUT_M, -1.0, high, low) + straight(OUT_M, BACK_M, c - 2.0 * r, low)
             + bend(BACK_M, 1.0, low, high))
-    points = straight(0.0, OUT_M, c, high, 1.0) + trip
+    points = straight(pad, OUT_M, c, high, (pad, beside)) + trip
     for _ in range(trips - 1):
         points += straight(BACK_M, OUT_M, c, high) + trip
-    points += straight(BACK_M, 0.0, c, high, 1.0)
-    return smoothed(course.laid([(x, h, z) for a, across, h in points for x, z in [airfield.placed(a, across)]], []))
+    points += straight(BACK_M, end, c, high, (end, 0.0))
+    ended = len(points)
+    points += [(end + (pad - end) * k / CLOSING, beside * k / CLOSING, HOME_M) for k in range(CLOSING)]
+    out: dict[str, Any] = smoothed(course.laid([(x, h, z) for a, across, h in points for x, z in [runway.placed(a, across)]], [ended]))
+    return dict(out, ends=out['gates'][0] / out['step'])
 
 
 def leg_at(leg):
     """Where the sweep's leg `leg` begins along its line, m, the legs in the order flown: out at the even ones - the
     first from home, each after it from BACK_M -, back low past the spectator at the odd; its figures laid by it, on
     a leg and never in a turn whatever its TURN_M (`figured`)."""
-    out, back, half = -OUT_M, BACK_M - OUT_M, math.pi * TURN_M
+    out, back, half = runway.PAD_AT[0] - OUT_M, BACK_M - OUT_M, math.pi * TURN_M
     trip, low = divmod(leg, 2)
     start = float(trip > 0) * (out + 2.0 * half + back + (trip - 1) * 2.0 * (half + back))
     return start + low * ((out if trip == 0 else back) + half)
@@ -99,7 +121,7 @@ def leg_at(leg):
 def faced(turned):
     """A figure's fields for a leg back flown with the craft's nose `turned` rad off the way it flies there, the
     runway's (`face`, told whole): pi tail first, -pi/2 toward the spectator."""
-    return (('face', airfield.RUNWAY_RAD + turned), ('facing', 1.0))
+    return (('face', runway.RUNWAY_RAD + turned), ('facing', 1.0))
 
 
 def figured(route, now, out, along, figures):
@@ -114,22 +136,29 @@ def figured(route, now, out, along, figures):
     return out
 
 
-def row(route, now, by, most_m_s, trips, figures, high):
-    """The sweep's row for now (`aerobatics.fly`'s giver): its line flown once by `by` (`course.flown`) no faster
-    than `most_m_s`, `swept` at its end; a craft's `figures` flown along it (`figured`)."""
-    line = track(trips, high)
-    out = course.flown(route, line, 1, 'swept', by, most_m_s)
-    return figured(route, now, out, route['lap']['k'] * line['step'], figures)
+def line(swept):
+    """The line of a craft's sweep (`track`)."""
+    return track(swept.trips, swept.high, swept.end)
+
+
+def row(route, now, swept):
+    """The sweep's row for now (`aerobatics.fly`'s giver): its line flown once (`course.flown`), `swept` its word at its
+    end; the craft's figures flown along it (`figured`)."""
+    laid = line(swept)
+    out = course.flown(route, laid, 1, 'swept', swept.by, swept.most_m_s)
+    return figured(route, now, out, route['lap']['k'] * laid['step'], swept.figures)
 
 
 @functools.lru_cache(maxsize=None)
-def _rowed(by, most_m_s, trips, figures, high):
+def _rowed(by, most_m_s, trips, figures, high, end):
     """`row` as asked: one giver for one sweep, so cards of one sweep are equal."""
-    return functools.partial(row, by=by, most_m_s=most_m_s, trips=trips, figures=figures, high=high)
+    return functools.partial(row, swept=Swept(by, most_m_s, trips, figures, high, end=end))
 
 
-def opened(card, by, most_m_s, trips, figures, high=HIGH_M):
-    """`card` swept past the spectator (`row`) after its lift, flown by `by` (`course.Flier`) no faster than `most_m_s`:
-    `trips` and `figures` a craft's own passes and what it flies on them, its legs out at `high`."""
+def opened(card, swept):
+    """`card` from its pad and back onto it (`aerobatics.ON_PAD`), swept past the spectator (`row`) after its lift as
+    `swept` (`Swept`) has it, and what comes after that before its own figures."""
     lift = [figure[0] for figure in card].index('lift') + 1
-    return card[:lift] + (('sweep', _rowed(by, most_m_s, trips, figures, high), 0.0, 0.0, 'swept'),) + card[lift:]
+    card = tuple(aerobatics.placed(row, runway.PAD) if row[0] in aerobatics.ON_PAD else row for row in card)
+    by, most_m_s, trips, figures, high, then, end = swept
+    return (*card[:lift], ('sweep', _rowed(by, most_m_s, trips, figures, high, end), 0.0, 0.0, 'swept'), *then, *card[lift:])

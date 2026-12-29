@@ -23,10 +23,10 @@ KIND = qflight.KIND
 #: The rotors from rest again, as the quad's page puts them: the flight apart asks each craft's module for them.
 reset = qflight.reset
 
-#: The page's flights: the 3D helicopter routine first, then the 16-gate race course.
-CARD = sweep.opened(helicopter.CARD, *helicopter.SWEEP) + helicopter.COURSE_CARD
-#: What of its pack each takes (`quad.flight.NEEDS`): by flight 0.25 and 0.20, and a tenth over.
-NEEDS = (0.28, 0.22)
+#: The page's flights: the 3D helicopter routine first, its blades down the runway after its sweep, then the 16-gate course.
+CARD = sweep.opened(helicopter.CARD, helicopter.SWEEP) + helicopter.COURSE_CARD
+#: What of its pack each takes (`quad.flight.NEEDS`): by flight 0.29 and 0.20, and a tenth over.
+NEEDS = (0.32, 0.22)
 
 
 def arm(rig, slot=0, **kw):
@@ -91,8 +91,7 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     now_lined = lined(route)
     if now_lined != was_lined:
         sky.stand(now_lined)
-        sky.reset()
-        begun(law, flight, craft)
+        flying.stood(sky, route, law, flight, functools.partial(begun, craft=craft))
         qflight.rested(rotors)
     flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
     waits = route['plan']['waits'][route['row']]

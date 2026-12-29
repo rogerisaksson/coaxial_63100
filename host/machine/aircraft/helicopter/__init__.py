@@ -5,8 +5,8 @@
     sky.step(out.speeds + out.controls, dt, air)
 
 One 63100 drive, `MAIN`: the main rotor on the mast, the tail rotor on its belt. The helicopter's numbers and its XML (`airframe`),
-its flight in MuJoCo (`sky`), its law (`law`) and its observer (`observer`); `kit` the SO(3)
-law's pieces it shares with the ornithopter and the aerobat.
+its flight in MuJoCo (`sky`), its law (`law`) and its observer (`observer`), its runs along the runway with its blades on it
+(`scraped`); `kit` the SO(3) law's pieces it shares with the ornithopter and the aerobat.
 """
 import math
 
@@ -23,6 +23,7 @@ from machine.aircraft.helicopter.airframe import (BLADE_PITCH, BODY_CDA, CARD, C
                                                   row_from_payload)
 from machine.aircraft.helicopter.kit import SO3 as _SO3, quick as _quick
 from machine.aircraft.helicopter.law import Core
+from machine.aircraft.helicopter.scraped import FROM_M as _FROM_M, RUNS as _RUNS
 from machine.aircraft.helicopter.sky import Sky
 
 #: What its lines are flown by (`course.Flier`); its course's acceleration sphere, its card on its own crossings and the
@@ -30,13 +31,11 @@ from machine.aircraft.helicopter.sky import Sky
 FLIER, COURSE_SPHERE, COURSE_CARD, course_sphere = _course.craft_setup(
     _af, _course.HELI_WAYS, _quick(_af.ATT_KP) * (_SO3['smooth_pole_base'] + _SO3['smooth_pole_boost']), _course.HELI_WAYS_G)
 
-#: The helicopter's sweep along the runway (`sweep.opened`: no faster than its dive's ceiling, its trips, its
-#: figures - the leg in the order flown, m into it, seconds, the row's fields -, the height of its legs out): two
-#: trips, a figure on every leg - out at 3 m a double flip, then a double roll and a leg inverted; back low past the
-#: spectator tail first, then sideways, its nose to them (`sweep.faced`) -, the turns' thrust the whole pull's
-#: (`kit`'s stunt thrust). Pirouetted at 600 deg/s, the low legs' rates reversed 21-23 times a second; told a
-#: heading, 4-8.
-SWEEP = (FLIER._replace(share=_sweep.SHARE), FLIER.pitch, 1, ((0, 3.0, 2.0 / 3.0, (('flip', -3.0),)), (1, 2.0, 1.3, _sweep.faced(math.pi))), 3.0)
+#: The helicopter's sweep along the runway (`sweep.Swept`), no faster than its dive's ceiling: out at 3 m a double flip, back
+#: low past the spectator tail first (`sweep.faced`) - pirouetted at 600 deg/s there, the leg's rates reversed 21-23 times a
+#: second; told a heading, 4-8 -, and left where its runs along the runway begin (`scraped`).
+SWEEP = _sweep.Swept(FLIER._replace(share=_sweep.SHARE), FLIER.pitch, 1, (
+    (0, 3.0, 2.0 / 3.0, (('flip', -3.0),)), (1, 2.0, 1.3, _sweep.faced(math.pi))), 3.0, _RUNS, _FROM_M)
 
 __all__ = [
     'BLADE_PITCH', 'BODY_CDA', 'CARD', 'COLL_DEG', 'COOLING', 'CYC_DEG', 'DISC_M',

@@ -4,8 +4,9 @@ And left where that is too little. The routine flown once round, a row a pass, f
 import functools
 import math
 
-#: A spent pack's stand on the floor before it is fit again, s, in the flights flown here.
-FLOOR_S = 2.0
+#: A spent pack's stand on the floor before it is fit again, s, in the flights flown here; a line's turn told faster than
+#: this, rad/s, is a flip's or a roll's.
+FLOOR_S, FAST_RAD_S = 2.0, 20.0
 
 
 @functools.lru_cache(maxsize=None)
@@ -16,7 +17,8 @@ def flown(share=1.0, spent_at=None, weak_at=0.0):
     from machine.aircraft import aerobatics, aerokin, airfield, planned, quad
     from tools.sim import streams
     card, plan = aerobatics.CARD, planned.kept('figures')
-    flight, route, law = streams.Flight(), aerobatics.routine(card), aerokin.fresh()
+    flight = streams.Flight()
+    route, law = streams.begun(flight, card)
     t, rows, flat, stood = 0.0, [], False, 0.0
     s, c = math.sin(airfield.RUNWAY_RAD), math.cos(airfield.RUNWAY_RAD)
     while t < 120.0:
@@ -34,15 +36,35 @@ def flown(share=1.0, spent_at=None, weak_at=0.0):
         state = flight.sky.state()
         x, y, z = float(state['at'][0]), state['h'], float(state['at'][2])
         k = int(route['run']['t'] / planned.STEP_S) if 'told' in row else None
+        told = row['told']['turn'] if 'told' in row else (0.0, 0.0, 0.0)
+        fast = math.sqrt(planned.dot(told, told))
         rows.append({'t': t, 'name': name, 'h': y, 'v': state['v'], 'x': x, 'z': z, 'along': x * s + z * c, 'across': x * c - z * s,
                      'fast': math.sqrt(sum(float(v) ** 2 for v in state['vel'])),
                      'pull': [float(a) for a in state['acc']], 'up': [float(state['turn'][r][1]) for r in range(3)],
                      'tilt': math.degrees(math.acos(max(-1.0, min(1.0, float(state['turn'][1][1]))))),
                      'thrust': sum(quad.K_THRUST * w * w for w in flight.w), 'least': min(flight.w),
                      'off': None if k is None else min(math.dist((x, y, z), p) for p in plan['at'][max(0, k - 30):k + 30]),
-                     'pace': route['run']['pace'] if 'told' in row else None, 'flat': flat, 'hit': flight.sky.hit})
+                     'pace': route['run']['pace'] if 'told' in row else None, 'flat': flat, 'hit': flight.sky.hit,
+                     'round': planned.dot(law['about'], told) / fast if fast >= FAST_RAD_S else None})
         t += 0.01
     return tuple(rows)
+
+
+def off_pad(row):
+    """How far `row`'s quad is off its flight's pad, over the floor, m."""
+    from machine.aircraft import runway
+    return math.dist((row['x'], row['z']), runway.PAD)
+
+
+def off_stand(row):
+    """How far `row`'s quad is off where its line begins and ends, over the floor, m."""
+    from machine.aircraft import planned
+    return math.dist((row['x'], row['z']), planned.begins('figures'))
+
+
+def began():
+    """When the flight's line begins, s: off the pad and onto the runway before it, as long as that took."""
+    return next(r['t'] for r in flown() if r['off'] is not None)
 
 
 def spans(rows):
@@ -56,21 +78,34 @@ def spans(rows):
 
 
 def test_too_weak_for_its_line_it_comes_home(report):
-    """The rotors on a third of their pull, less than any pace of the figures' line takes: from the pad, falling in the
-    split-S, 30 m out in the sprint. The line is left at once, the quad flown home to its stand over the pad, and landed."""
-    from machine.aircraft import aerobatics, planned
+    """The rotors on a third of their pull, less than any pace of the figures' line takes: from its first figure, falling in
+    the split-S, 30 m out in the sprint. The line is left at once, the quad flown home to its stand over the pad, and landed."""
+    from machine.aircraft import planned
     ends = dict(planned.kept('figures')['stages'])
-    before = sum(row[2] for row in aerobatics.CARD[:2])
-    for name, at in (('punch', 0.0), ('split-s', before + ends['roll'] + 0.8), ('sprint', before + ends['hairpin'] + 1.2)):
+    for name, at in (('punch', 0.0), ('split-s', began() + ends['roll'] + 0.8), ('sprint', began() + ends['hairpin'] + 1.2)):
         rows = flown(share=0.3, weak_at=at)
         flight, last = spans(rows), rows[-1]
         way = [r for r in rows if r['t'] >= at and r['name'] in ('descend', 'land')]
         report.check('too weak in the %s: home from there, held over the pad, down on it' % name,
                      [n for n, _rows in flight][-3:] == [name, 'descend', 'land'] and not any(r['hit'] for r in rows)
-                     and abs(last['h']) <= 0.005 and math.hypot(last['x'], last['z']) <= 0.10,
+                     and abs(last['h']) <= 0.005 and off_pad(last) <= 0.10,
                      '%.1f m off its pad and falling at %.1f m/s at the most, down %.3f m off it after %.1f s' % (
-                         max(math.hypot(r['x'], r['z']) for r in way), -min(r['v'] for r in way),
-                         math.hypot(last['x'], last['z']), last['t'] - at))
+                         max(map(off_pad, way)), -min(r['v'] for r in way),
+                         off_pad(last), last['t'] - at))
+
+
+def test_a_told_turn_goes_its_own_way_round(report):
+    """The way round the core is sent in every turn told past FAST_RAD_S - the flip's, the roll's, the cube's, the flick's,
+    the double flip's -: the line's own. By where the axis would stop, braked from all of its spin, the double flip was
+    sent 77 degrees back in its middle, for as long as chance had it: 0.44 m off its line at the most, or 0.83."""
+    from machine.aircraft import planned
+    plan, turned = planned.kept('figures'), {}
+    for row in flown():
+        if row['round'] is not None:
+            turned[row['name']] = min(row['round'], turned.get(row['name'], 1.0))
+    report.check('sent round the way its line turns in every figure told past %.0f rad/s, never back' % FAST_RAD_S,
+                 {'flip', 'roll', 'cube', 'flick', 'tumble'} <= set(turned) <= set(dict(plan['stages'])) and min(turned.values()) > 0.0,
+                 {name: '%.0f deg off it' % math.degrees(math.acos(max(-1.0, min(1.0, least)))) for name, least in turned.items()})
 
 
 def test_its_lines_hold_their_bounds(report):

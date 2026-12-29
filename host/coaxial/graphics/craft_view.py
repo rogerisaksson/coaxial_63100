@@ -5,6 +5,7 @@ from coaxial.graphics import (avionics, avionics_retro, engine, foc_panel, gpu_m
                               inset as gfx_inset, onboard, rc_tx, reticle, retro_meters, scenery, shapes)
 from coaxial.graphics.fsaa import raster_mesh
 from coaxial.graphics.lit import braille, project
+from coaxial.graphics.lit_cells import brought_up, exposed
 from machine.aircraft import gimbal, grounds
 from tools.cores import raster_retro as c_retro
 
@@ -205,12 +206,12 @@ def _graded(depth, rgb, peak_c):
 
 def _scenery(m, fine, centre, gate, line_, field, flir_on):
     """The props of what stands about the craft, dimmed to the thermal camera's blue under its grade, else in inks
-    quantised to sixteen a channel."""
+    `exposed` and quantised to sixteen a channel."""
     from coaxial.model.blocks import numpy as np
     stood = scenery.props(m, fine, centre, gate, line_, *(() if field is None else (field,)))
     if flir_on:
         return [(d, np.clip(c * FLIR_DIM + FLIR_LIFT, 0.0, 255.0)) for d, c in stood]
-    return [(d, (c.astype(int) & 0xF0).astype(float)) for d, c in stood]
+    return [(d, exposed(c, 4)) for d, c in stood]
 
 
 def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_reach, centre,
@@ -241,7 +242,7 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_
         _graded(depth, rgb, peak_c)
     if not world:
         return braille(depth, rgb, np.zeros(depth.shape), width, height, colour, inset,
-                       props=own)
+                       props=own, world=False)
     floor = np.rint(scenery.ground(m, fine, centre) * 12.0) * (1.0 / 12.0)
     stood = _scenery(m, fine, centre, gate, line_, course_mod, flir_on)
     wb = gpu_motion.world_blur_for(lit)
@@ -255,4 +256,4 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_
         pose, m, fine, centre, width, height, reach, gate=gate, field=course_mod,
         wind=wind, clock=clock, inset=inset)
     return braille(depth, rgb, floor, width, height, colour, merged_inset,
-                   props=ret_back + blur_props + stood + ret_front + own)
+                   props=ret_back + brought_up(blur_props) + stood + ret_front + own)

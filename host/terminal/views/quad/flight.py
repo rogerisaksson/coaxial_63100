@@ -291,8 +291,7 @@ def step(rotors, sky, route, law, flight, clock, dt):
     now_lined = lined(route)
     if now_lined != was_lined:
         sky.stand(now_lined)
-        sky.reset()
-        begun(law, flight)
+        flying.stood(sky, route, law, flight, begun)
         rested(rotors)
     flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
     waits = route['plan']['waits'][route['row']]

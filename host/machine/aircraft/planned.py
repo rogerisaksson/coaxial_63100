@@ -142,6 +142,12 @@ def kept(name):
                 slowest=row.get('slowest', LEAST_PACE))
 
 
+def begins(name):
+    """Where the kept line `name` begins, (x, z), m."""
+    x, _y, z = line_rows.LINES[name]['at'][0]
+    return 1e-6 * x, 1e-6 * z
+
+
 def on(rows, s):
     """`rows` read `s` steps along, between two; an end's at it and past it."""
     s = max(0.0, min(len(rows) - 1.0, s))

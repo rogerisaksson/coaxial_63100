@@ -53,6 +53,49 @@ the whole runway, a figure on a spot is flown abreast of the spectator.
 - A figure begun as the last ends takes its heading with it: the dash bent 16 m
   across till a box turn put the nose on the runway first.
 
+## From one pad
+
+The quad, the helicopter and the ornithopter go off one pad and come down on it:
+5 m aside of the runway's line, before the spectator (`runway.PAD`).
+
+| | Quad | Helicopter | Ornithopter |
+| --- | --- | --- | --- |
+| the show, s | 29.5 -> 35.5 | 62 -> 77-81 | 50-56 |
+| of a pack, on stand-in boards | 0.31 | 0.25 -> 0.29 | 0.53 -> 0.55 |
+| whole, of the airs flown | 60 | 15 | 15 |
+| off the pad's middle at the most, m | 0.03 | 0.07 | - |
+
+- The quad hops onto the runway, touches down where its line begins, and hops
+  back over the pad after it: 3.5 s and 2.1 s. Three lines laid from the pad
+  itself went past 1.3 m off in 2 to 4 of sixty rough airs, two flights into the
+  floor; the line it had, the hop before it, in 1 of 120, none.
+- A row was `held` once the frame stood on the spot its law had moved, not on the
+  row's own: a stand asked 5 m off was held after a pass, and the landing begun
+  there leant 47 degrees. Asked at the row's own place as far as it goes home.
+
+## Scraped down the runway
+
+What scrapes does so on purpose, with sparks where it touches
+(`coaxial/graphics/sparks.py`). A blade's tip gives 3.8 cm, 3.5 degrees of its
+flap, before it is a strike (`contacts.blade_sag`).
+
+| | Into the runway, at the most | Flown |
+| --- | --- | --- |
+| helicopter: tic-toc side on down the runway, 5.6-7.2 s | 2.4 cm | 25 airs of 25 whole |
+| helicopter: thrown 76-81 degrees to each side, 1 to 5 tips down | 2.0 cm | 25 of 25 |
+| aerobat: rolling harrier, 0.44 m at 6.3 m/s, its tail down three times a turn | 0.5 cm | still air, winds of 4 m/s, gusts |
+
+- How far a disc leans is by its rim, not by its hub's height as if it stood
+  upright: by the hub the throw struck. Eased into and climbed out of, 25 of 25;
+  begun and ended at full lean 14 of 24 struck with the fin.
+- The tail rotor stood at its stop for 21 % of the piro-flips and 14 % of the
+  scoops on 16 degrees of pitch; on 22 for 0.8 and 1.1 %, the helicopter turned
+  twice as hard, 311 rad/s^2 for 153, for 3 W more of the hover's 105.
+- The harrier's tail touched 0.3 % of the pass at 0.515 m and 7.6 m/s, and never
+  in a gust. The roll rocks the nose 5.2 to 5.7 degrees a turn at 0.44 m and 6.3
+  m/s; at 0.42 m 6.0 to 6.3. The climb to the prop-hang's height, begun 4 m before
+  its flare, put half a degree on that: 6.4.
+
 ## Into the floor
 
 - The ornithopter's wing-rock in turbulent air: rocked to 80 degrees at 0.75 m

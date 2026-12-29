@@ -83,29 +83,33 @@ def row_from_payload(payload, base=None):
 _MJ = aircraft_compile.part('mujoco')
 _ROTOR_HALF_M, _HELI_MJ = _MJ['rotor_half_m'], _MJ['helicopter']
 #: Floor-clearance tilt geometry (m, s): tail fin aft reach, upright/inverted fin drops, disc tip drop,
-#: safety margin above the floor, and downward-velocity lookahead for low-altitude tilt capping.
+#: safety margin above the floor - a row that skims has none and asks the blades' tips SKIM_M into it -, and
+#: downward-velocity lookahead for low-altitude tilt capping. A tip gives GRAZE_M before it breaks.
 FIN_REACH_M = TAIL_M + _HELI_MJ['fin_size'][2] * ROTOR_R
 FIN_UP_M = (_HELI_MJ['fin_size'][1] - _HELI_MJ['fin_y']) * ROTOR_R
 FIN_INV_M = (_HELI_MJ['fin_size'][1] + _HELI_MJ['fin_y']) * ROTOR_R
 DISC_TIP_M = DISC_M + _ROTOR_HALF_M
-CLEAR_MARGIN_M = 0.025
+#: The disc's rim from the helicopter's middle, m, and the cosine and sine of how far over the disc's plane it lies.
+RIM_M = math.hypot(ROTOR_R, DISC_TIP_M)
+RIM_C, RIM_S = ROTOR_R / RIM_M, DISC_TIP_M / RIM_M
+CLEAR_MARGIN_M, SKIM_M, GRAZE_M = 0.025, _MJ['blade_skim_m'], _MJ['blade_graze_m']
 CLEAR_LOOK_S = 0.15
 
 
 def mjcf(things=()):
     """The helicopter and `things` (`grounds.solids`) as MuJoCo XML: its canopy, boom and fin
-    laid in rotor radii."""
+    laid in rotor radii; its disc as soft on the floor as its blades' tips give, and without grip: they pass at 150 m/s."""
     r, g = ROTOR_R, _HELI_MJ
     cx, cy, cz = g['canopy_size']
     fx, fy, fz = g['fin_size']
     by = g['boom_y'] * r
     m = ('<geom name="canopy" type="box" pos="0 0 %g" size="%g %g %g" contype="1" '
          'conaffinity="1"/><geom name="disc" type="cylinder" pos="0 %g 0" size="%g %g" '
-         'euler="90 0 0" contype="1" conaffinity="1"/><geom name="boom" type="capsule" '
+         'euler="90 0 0" contype="1" conaffinity="1" priority="1" condim="1" solref="%g 1"/><geom name="boom" type="capsule" '
          'fromto="0 %g %g 0 %g %g" size="%g" contype="1" conaffinity="1"/>'
          '<geom name="fin" type="box" pos="0 %g %g" size="%g %g %g" contype="1" '
          'conaffinity="1"/>' % (g['canopy_z'] * r, cx * r, cy * r, cz * r, DISC_M, r,
-                                _ROTOR_HALF_M, by, g['boom_z0'] * r, by, -TAIL_M,
+                                _ROTOR_HALF_M, _MJ['blade_solref_s'], by, g['boom_z0'] * r, by, -TAIL_M,
                                 g['boom_r'] * r, g['fin_y'] * r, -TAIL_M, fx * r, fy * r, fz * r)
          + quad.skids(SKID_X, SKID_M, STRUT_Z, FOOT_M))
     return quad.mjcf(things, m, (0.0, SKID_M + FOOT_M, 0.0), MASS_KG, INERTIA)

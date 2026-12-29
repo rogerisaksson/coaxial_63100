@@ -294,10 +294,10 @@ def test_the_routine_is_flown_from_its_rows(report):
         rows = streams.routine(flight, aerobatics.CARD)
         names, off, where = [row['name'] for row in rows], streams.off_its_line(rows, plan), 'gusts' if seed else 'still air'
         rms = math.sqrt(sum(m * m for m in off) / len(off))
-        report.check('every figure of the card in %s, in its order, to the floor in under 32 s: nothing struck, %.2f m rms off '
+        report.check('every figure of the card in %s, in its order, to its pad in under 37 s: nothing struck, %.2f m rms off '
                      "the quad's line and %.2f at the most" % (where, near, far),
                      names == [figure[0] for figure in aerobatics.CARD] and flight.sky.state()['hit'] is None
-                     and rows[-1]['passes'][-1][0] < 32.0 and rms <= near and max(off) <= far,
+                     and rows[-1]['passes'][-1][0] < 37.0 and rms <= near and max(off) <= far,
                      '%d of %d figures in %.1f s%s, %.3f m rms, %.2f m' % (
                          len(names), len(aerobatics.CARD), rows[-1]['passes'][-1][0],
                          ', struck %s' % flight.sky.state()['hit'] if flight.sky.state()['hit'] else '', rms, max(off)))

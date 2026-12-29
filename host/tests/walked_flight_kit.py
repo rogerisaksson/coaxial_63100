@@ -212,7 +212,7 @@ class Sky:
     def stand(self, on):
         self.gates = bool(on)
 
-    def reset(self):
+    def reset(self, _at=(0.0, 0.0)):
         self.hit = None
 
     def step(self, *_speeds, **_driven):

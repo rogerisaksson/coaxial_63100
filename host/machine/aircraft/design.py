@@ -129,6 +129,9 @@ MPC_BRYSON_HALF = 0.5
 CONTACT_SOLREF_STEPS = 5.0
 SKID_PEN_SHARE = 0.05
 TAIL_PEN_SHARE = 0.08
+#: A 3D head's blade on the runway: its tip gives as far as its dampers let it flap, degrees, before it breaks - a strike -,
+#: and a row that skims (`skim`) asks the tips so deep, m, the middle of what a figure's height wanders by.
+HELI_GRAZE_DEG, HELI_SKIM_M = 3.5, 0.010
 GRIP_PEN_SHARE = 0.02
 WING_TAIL_UP = 0.4
 WING_RUN_G = 1.2
@@ -205,7 +208,9 @@ AERO_LAW = {
     'landed_prop_g': 0.06, 'landed_brake_g': 0.22, 'landed_brake_v': 2.0,
     'ground_h_m': 0.025, 'ground_v_m_s': 0.03, 'ground_row_m': -0.012,
     'reset_h_m': 0.03, 'reset_v_m_s': 0.05, 'stop_row_m': -0.1,
-    'knife_rotate_share': 0.8, 'harrier_rotate_share': 0.9,
+    # a row is the wing's by the square of its speed over a share of the rotate speed: a knife's of the air it meets, a roll's
+    # of the speed it is asked - at the knife's share a harrier slower than 6.3 m/s did not roll
+    'knife_rotate_share': 0.8, 'roll_rotate_share': 0.65, 'harrier_rotate_share': 0.9,
     'fin_wind_gain': 25.0, 'fin_wind_along': 2.0, 'fin_wind_reg_share': 0.25,
     'align_kp': 40.0, 'align_dt_cap': 0.9, 'align_vh_min': 3.0,
     'wing_roll_pole': 11.0, 'wing_roll_wmax': 9.0, 'wing_roll_amax': 65.0,

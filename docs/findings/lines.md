@@ -1,7 +1,7 @@
 # Findings: the quad's flights as one line
 
 Both the quad's flights - 21 figures before the spectator, two laps of the
-course - are a line each from the pad to a stand over it, solved for the least
+course - are a line each from the floor to a stand over it, solved for the least
 time the rotors fly it in, kept (`aircraft/line_rows.py`) and flown by the
 line's own clock (`aircraft/planned.py`, `raced.py`). `tools/sim/quad_lines.py`
 lays them, holds them to their bounds and flies them. Before: a figure at a time
@@ -60,6 +60,36 @@ found by a flight that ended badly:
   the whole, a climb to 20 m was drawn on 3 g and put the split-S 1.5 m off.
 - The first full tilt of the line was none: 2.9 g, 12 m up. At 20 m the climb
   costs 0.1 s more.
+
+## Sent back in the middle of a turn
+
+One line, still air, two flights begun 2 cm apart: 0.44 m off it at the most, and
+0.83. After eighteen figures they were alike to 1 mm and 0.03 m/s; the double
+flip parted them by 0.74 m and 2.4 m/s.
+
+- The law asks the axis no further on than a sixth of a turn, and chose the way
+  round by where the axis would stop, braked from its spin (`aerokin._nearer`).
+  A turn told by a line is not to stop there: at 28 rad/s the stop is past the
+  way asked, 45 to 60 degrees on, so "back" was the shorter. The core was sent
+  52 to 77 degrees back in the middle of the flip, 0.08 s in the one flight and
+  0.22 s in the other; so in the flip, the roll and the cube.
+- Now the stop is reckoned on the spin past the line's own turn:
+
+| | By all of the spin | By what is past the line's |
+| --- | --- | --- |
+| off at the double flip's end, still air: two starts, ten ways of the nose, m | 0.48-0.81 | 0.41-0.47 |
+| sent back in those flights, passes of 20 ms | 124 | 0 |
+| sixty rough airs: off at the most; past 1.3 m; the middle one | 3.30 m; 3; 0.66 m | 1.30 m; 0; 0.66 m |
+| sixty more | - | 3.62 m; 1; 0.63 m |
+| the course, eighteen airs: s, a tip's nearest to a frame | 18.53, 0.336 m | 18.51, 0.334 m |
+
+- The same function took the spin to the world by the turn's transpose. Mended
+  alone the turn was still sent back, in 186 passes; mended with the other the
+  flights are as they were without it, 1 past 1.3 m of 120 either way.
+- What a rough air puts the double flip off by is something else, not sought yet.
+- Taken for its cause before: the start's phase against the law's passes, the
+  pull its end is laid on, the way the frame's nose points. Each fitted a few
+  flights and none of the next sixty.
 
 ## Read wrong
 

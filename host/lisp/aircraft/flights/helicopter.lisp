@@ -154,6 +154,15 @@
 (defstunt side_toc
   (base high) (nose -3.0) (height 1.0m))
 
+; Along the runway, the blades' tips on it (`skim`; `machine.aircraft.scraped`): that tic-toc walked down it - its rim's
+; lowest 0.535 m under its height, 5 mm of deviation in every air -, and a weave back up it, leant as far as its low tip
+; lets it.
+(defstunt runway_toc
+  (base side_toc) (height 0.52m) (speed 6.0m_s) (lean 30.0m_s2) (lined 0.0) (skim 1.0))
+
+(defstunt weave
+  (base hover) (height 0.36m) (lean 45.0m_s2) (lined 0.0) (skim 1.0))
+
 (defstunt scoop
   (base high) (flip -2.0) (turn PIRO_TURN_DEG_S) (height 1.0m))
 

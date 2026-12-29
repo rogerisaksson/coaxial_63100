@@ -13,7 +13,7 @@ import math
 from typing import Any
 
 from machine import libm
-from machine.aircraft import planned, quad
+from machine.aircraft import planned, quad, runway
 
 #: A figure a row of setpoints: height, m over the floor, and the pace the quad may go there at, m/s,
 #: come to and stopped from in a second; climb and push, that height's own rate and pull, m/s
@@ -51,10 +51,29 @@ OVER = _ST['over']
 #: then, so a row that waits for it is all in by its seconds: left in its ramp, a stand 1.2 m under a line's end was none;
 #: `fit`: a pack with more than its reserve in it, the boards' envelopes with their room. A
 #: row may be what gives one - `row(route, now)` - where its setpoints are not a figure's but
-#: a line's (`aircraft.course`); what it holds itself it leaves in the route's `holds`. The text's
-#: rows, a line it names a row a figure of it.
-CARD = tuple(row for given in quad.MANIFEST['routines']['quadcopter']
-             for row in ((given,), planned.stages(given[0]) if given[1] is None else ())[int(given[1] is None)])
+#: a line's (`aircraft.course`); what it holds itself it leaves in the route's `holds`.
+
+
+def placed(row, at):
+    """The card's `row` flown at `at`, (x, z), m."""
+    name, figure, *rest = row
+    return (name, dict(figure, x=at[0], z=at[1]), *rest)
+
+
+#: The rows of a show flown over its pad (`runway.PAD`): from its start to its lift, and from its last hover down.
+ON_PAD = ('idle', 'spool', 'lift', 'level', 'full tilt', 'burn', 'hold', 'descend', 'land')
+
+
+def _carded(rows):
+    """The text's `rows` as a card: the line it names a row a figure of it, its own rows on the show's pad (ON_PAD), and
+    what takes it from there onto its line where that begins."""
+    cut = [figure is None for _name, figure, *_rest in rows].index(True)
+    line, begins = rows[cut][0], planned.begins(rows[cut][0])
+    own = [placed(row, (begins, runway.PAD)[int(row[0] in ON_PAD)]) for row in rows[:cut] + rows[cut + 1:]]
+    return (*own[:cut], *planned.stages(line), *own[cut:])
+
+
+CARD = _carded(quad.MANIFEST['routines']['quadcopter'])
 #: `spent` among what holds takes the routine to its flight's row of this name, the next before
 #: one that waits to be fit - but from one that waits to be fit, on the floor already, and from
 #: one that gives its own row: a line ends itself (`aircraft.course`: where the quad is on it, things

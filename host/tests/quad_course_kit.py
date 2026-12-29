@@ -23,13 +23,10 @@ def circled(points):
     return mx + (ru * vv - rv * uv) / det, mz + (rv * uu - ru * uv) / det
 
 
-def midway(card, stages, name):
-    """Seconds into `card` at the middle of its line's figure `name`: the seconds of the rows before the line, and of the
-    line's own `stages` [(a figure's name, when it ends)]."""
-    names = [figure for figure, _end in stages]
-    k = names.index(name)
-    before = sum(row[2] for row in card[:[row[0] for row in card].index(names[0])])
-    return before + 0.5 * ((stages[k - 1][1] if k else 0.0) + stages[k][1])
+def midway(stages, name):
+    """Seconds into a line at the middle of its figure `name`, of its `stages` [(a figure's name, when it ends)]."""
+    k = [figure for figure, _end in stages].index(name)
+    return 0.5 * ((stages[k - 1][1] if k else 0.0) + stages[k][1])
 
 
 def test_its_world_is_drawn(report):

@@ -228,9 +228,10 @@ def spin_along(along, law, at, vel, limit, spin_s):
 
 
 def spin_margin(core, row):
-    """Gust altitude margin in metres, latched across hover torque-roll."""
+    """Gust altitude margin in metres, latched across hover torque-roll; none for a row that skims (`skim`): its tail is
+    asked onto the runway."""
     raw = float(row.get('lined', 1.0) >= 0.5 and row.get('speed', 0.0) <= AB_CFG['fast_speed_m_s']) * airfield.GUST_S * max(
-        0.0, math.sqrt(core.gust2) - AB_CFG['gust_floor'])
+        0.0, math.sqrt(core.gust2) - AB_CFG['gust_floor']) * (1.0 - float(row.get('skim', 0.0)))
     hold = bool(spin_share(row, core.airborne, core.wingborne) > 0.5)
     prev = raw if core._tr_marg is None else core._tr_marg
     core._tr_marg = (None, prev)[int(hold)]

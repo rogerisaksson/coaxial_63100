@@ -22,7 +22,7 @@ class Sky(hsky.Sky):
 
     def __init__(self, things=()):
         self.rudder_force, self.wing = 0.0, WING
-        hsky.init_sky(self, mjcf(things), SKID_M + FOOT_M, ('hstab', 'vfin'))
+        hsky.init_sky(self, mjcf(things), SKID_M + FOOT_M, {'hstab': math.inf, 'vfin': math.inf})
         self._wing_step = bodied.on_body(wing_substep, 'wing_substep', tuple(range(1, 9)))
         self._rest_pose()
 
@@ -33,9 +33,9 @@ class Sky(hsky.Sky):
         self.data.qpos[3:7] = (cy * cx, cy * sx, sy * cx, -sy * sx)
         self._mj.mj_forward(self.model, self.data)
 
-    def reset(self):
+    def reset(self, at=(0.0, 0.0)):
         """The aerobat on its wheels at the spot, still, nothing struck."""
-        super().reset()
+        super().reset(at)
         self._rest_pose()
 
     def turning(self, speeds):

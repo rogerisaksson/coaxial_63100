@@ -312,7 +312,7 @@ def flown(route, line_, laps, word, by, most_m_s=math.inf):
     # where the frame is on the line, from where it was on
     s = nearest(line_, at, lap['k'], lap['k'] + int(REACH_M / step))
     lap['of'] = min(lap['of'], (lap['of'], int(s) // n + 1)[int(bool(seen.get('spent')))])
-    end = float(lap['of'] * n)
+    end = float((lap['of'] - 1) * n) + line_.get('ends', float(n))      # a line's own end, or where it begins
     s = min(end, s)
     k = lap['k'] = int(s)
     here, way = _on(line_['at'], s), _on(line_['way'], s)

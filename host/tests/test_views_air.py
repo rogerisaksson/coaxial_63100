@@ -72,7 +72,45 @@ def test_the_c_lays_the_marks_as_its_twin_does(report):
                  '%d of %d unlike %s' % (len(unlike), frames, unlike[:2]))
 
 
-ROSTER = (test_the_air_marks_tell_speed_from_wind, test_the_c_lays_the_marks_as_its_twin_does)
+def test_a_scrape_throws_sparks(report):
+    """Sparks off a place a craft rubs: none without one; the same drawn twice; thrown on the way the part went, over the
+    floor; out before the plant forgets the place, and as many places drawn as it keeps."""
+    from coaxial.graphics import engine, shapes, sparks
+    from coaxial.model.blocks import numpy as np
+    from machine.aircraft import quad
+    m, cam, centre = shapes.view(30.0, 18.0), engine.fine(engine.camera(60, 24, 1.0, distance=3.0)), (0.0, 0.2, 0.0)
+    fresh, gone = ((0.03, 0.0, 0.0, 9.0, 0.0),), ((quad.SPARKS_S, 0.0, 0.0, 9.0, 0.0),)
+    drawn = [sparks.props(fresh, m, cam, centre) for _ in range(2)]
+    (ends, inks, air), (_e, _i, out) = (sparks.flying(np.array(told + (sparks.OUT,) * (sparks.MOST - 1))) for told in (fresh, gone))
+    heads = ends[1::2][air[1::2] > 0.5]
+    report.check('no scrape, no spark; a fresh one a few, alike each time, ahead of it and over the floor; none when it is told '
+                 'no more',
+                 sparks.props((), m, cam, centre) == sparks.props(None, m, cam, centre) == [] and bool(drawn[0])
+                 and all((p == q).all() for a, b in zip(*drawn) for p, q in zip(a[:2], b[:2])) and len(heads) == sparks.EACH
+                 and float(heads[:, 0].min()) > 0.0 and float(heads[:, 1].min()) >= 0.0 and not out.any()
+                 and sparks.MOST == int(quad.SPARKS_S / quad.RUB_S) and set(map(tuple, inks.tolist())) <= set(sparks.INKS),
+                 '%d sparks, %d dots' % (len(heads), int(drawn[0][0][0].sum())))
+
+
+def test_the_world_is_brought_up_and_no_menu(report):
+    """The 3D world's inks brought up, the darkest the most, black and white as they are; a menu's picture drawn as lit."""
+    from coaxial.graphics import lit
+    from coaxial.graphics.lit_cells import exposed
+    from coaxial.model.blocks import numpy as np
+    was = np.arange(256)
+    now = exposed(was)
+    share = now[1:] / was[1:]
+    depth, rgb = np.zeros((16, 16)), np.zeros((16, 16, 3), np.uint8)
+    depth[4:12, 4:12], rgb[4:12, 4:12] = 1.0, 60
+    world, menu = (''.join(lit.braille(depth, rgb, np.zeros((16, 16)), 8, 4, world=w)) for w in (True, False))
+    tones = [max(int(t) for t in text.replace('m', ';').split(';') if t.isdigit() and int(t) not in (38, 48, 2)) for text in (world, menu)]
+    report.check('black and white as lit, between them brighter, the darker the more; the world past the menu',
+                 now[0] == 0.0 and now[255] == 255.0 and bool((np.diff(share) <= 1e-12).all()) and bool((share >= 1.0).all())
+                 and tones[0] > tones[1], '%.0f of 40, %.0f of 130; %s' % (now[40], now[130], tones))
+
+
+ROSTER = (test_the_air_marks_tell_speed_from_wind, test_the_c_lays_the_marks_as_its_twin_does, test_a_scrape_throws_sparks,
+          test_the_world_is_brought_up_and_no_menu)
 
 
 def main(argv=None):

@@ -20,9 +20,9 @@ ROTORS = tuple(name for name, _model in ornithopter.DRIVES)
 KIND = 'wing drive'
 
 #: The page's flights: the Dune ornithopter routine first, then the 16-gate race course.
-CARD = sweep.opened(ornithopter.CARD, *ornithopter.SWEEP) + ornithopter.COURSE_CARD
-#: What of its pack each takes (`quad.flight.NEEDS`): by flight 0.53 and 0.43, and a tenth over.
-NEEDS = (0.58, 0.47)
+CARD = sweep.opened(ornithopter.CARD, ornithopter.SWEEP) + ornithopter.COURSE_CARD
+#: What of its pack each takes (`quad.flight.NEEDS`): by flight 0.55 and 0.43, and a tenth over.
+NEEDS = (0.60, 0.47)
 
 
 def arm(rig, **kw):

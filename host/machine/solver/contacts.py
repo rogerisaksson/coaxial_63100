@@ -3,6 +3,7 @@
     kf, cf = contacts.penalty(mass, gravity, sag_m, zeta, dt, points)
     touch_m = contacts.touch(mass, gravity, kf, points)
     t_s = contacts.solref_period(sag_m, gravity, floor_s)
+    sag_m = contacts.blade_sag(weight_n, inertia, speed, radius_m)
     mu_t, mu_r = contacts.rolling_arms(foot_r_m, mu, rolling)
     weights = contacts.bryson_mpc(sag_m, spot_m, exc_rad, skim_m)
 
@@ -15,6 +16,8 @@ import math
 
 #: Hertzian rolling-contact torsional friction divisor and rolling-resistance arm divisor.
 ROLLING_TORSION_DIV, ROLLING_ARM_DIV = 2.25, 150.0
+#: Newton's steps to a cube root from 1: a third off it each while far, so down to 1e-11 of it before the last few close in.
+ROOTED = 64
 
 
 def penalty(mass, gravity, sag_m, zeta, dt=0.0, points=1):
@@ -34,6 +37,17 @@ def touch(mass, gravity, stiffness, points=1.0):
 def solref_period(sag_m, gravity, floor_s=0.0):
     """MuJoCo `solref` oscillation period `2 pi sqrt(sag_m / g)`, s, bounded below by `floor_s`."""
     return max(float(floor_s), round(math.tau * math.sqrt(float(sag_m) / float(gravity)), 2))
+
+
+def blade_sag(weight_n, inertia, speed, radius_m):
+    """How deep, m, the tips of a rotor's two blades go into a floor that bears `weight_n` on them, the disc on edge: a tip
+    pushed up `d` is pulled back by what its blade is flung out with, `inertia * speed^2 / (2 radius^2)` N a metre - the
+    rotor's, kg m^2 at rad/s, a blade its half -, over the share of a turn it is down for, sqrt(2 d / radius) / pi each."""
+    k = inertia * speed * speed / (2.0 * radius_m * radius_m)
+    borne, root = weight_n / (4.0 / (3.0 * math.pi) * math.sqrt(2.0 / radius_m) * k), 1.0
+    for _ in range(ROOTED):                 # sqrt(d), whose cube is what is borne: Newton's, no power of the platform's
+        root -= (root * root * root - borne) / (3.0 * root * root)
+    return root * root
 
 
 def rolling_arms(foot_r_m, mu, rolling=False):

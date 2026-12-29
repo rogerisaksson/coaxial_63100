@@ -12,8 +12,9 @@ def warm_tracks(flown, flight, craft):
     if raced.line in givers:
         raced.whole(raced.LAPS)
         planned.kept('figures')
-    if any(row[0] == 'sweep' for row in flown.CARD):
-        sweep.track()
+    for giver in givers:
+        if 'swept' in getattr(giver, 'keywords', {}):
+            sweep.line(giver.keywords['swept'])
     field = getattr(flown, 'FIELD', None)
     if field is not None:
         field.track()

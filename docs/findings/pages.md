@@ -144,6 +144,11 @@ The terminal's pages and what they draw. The host's other findings:
   beside the glTF and FBX models they were judged against. The robot's jeans
   (70, 98, 150), 0.062-0.068 m a thigh where 0.072-0.088, 0.052 m a hem where
   0.074; the shoulders' rings 0.118 m at 0.344 m where 0.14.
+- The 3D world and what stands in it, a little dark beside the menus, are
+  brought up by one curve, a channel's share of white to the power 0.8
+  (`lit_cells.EXPOSURE`): 40 of 255 is drawn 57, white as it was. The drawn cells
+  are 17-20 % lighter, their darkest quarter 27-30 %, their brightest hundredth
+  5 %; the menus' pictures, the HUD, the marks and the sparks as they were.
 - The helicopter after the T-REX 700 beside the repo: the canopy a 0.57 m
   teardrop over the frames, red over black; a loft's fourth number drops a ring,
   and the lime canopy had sat under the frames, unseen from the side. The

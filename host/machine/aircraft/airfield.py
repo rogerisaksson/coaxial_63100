@@ -19,6 +19,7 @@ from typing import Any
 from machine import libm
 from machine.aircraft import aerolisp, compile as aircraft_compile, grounds, text
 from machine.aircraft.aerobatics import DOWN, HOVER, PRESSED, mix
+from machine.aircraft.runway import PAD, PAD_M, RUNWAY_ALONG, RUNWAY_RAD, placed
 
 AB_TRACK = aircraft_compile.part('aerobat')
 _TRACK_WN, _TRACK_ZETA = AB_TRACK['track_wn'], AB_TRACK['track_zeta']
@@ -30,11 +31,6 @@ with open(text('aerobat'), encoding='utf-8') as _f:
 STUNTS = _MANIFEST['stunts']
 _AS, RB = _MANIFEST['aerodynamics']['aero_surfaces'], _MANIFEST['dynamics']['rigid_body']
 
-RUNWAY_RAD = math.radians(50.0)
-#: The runway's strip, m along its line from its end: where a landing stops. To 16 m, the aerobat's
-#: take-off's length, a landing in the gusty kind's 1 m/s tail wind on the floor rolled past it in
-#: 10 of 13: a 9-13 m float and 32 m on its wheels from 12.2 m/s.
-RUNWAY_ALONG = (-20.5, 30.0)
 #: The aerobat's lap asked at SPEED_M_S, faster than it holds: full throttle round it, as an air race
 #: is flown. On the 60 V pack its 17x8 tops at 786 rad/s, 25 m/s of pitch: asked 22 m/s it lapped at
 #: 19.6-20.5 m/s on average, its prop at its top, clean in 25 of 25 airs. At 20 m/s on a pack sagged
@@ -72,12 +68,6 @@ LEGS = (_FRONT_M, (180.0, TURN_M), _LEAD_IN_M) + WEAVE + (_BACK_M, (180.0, TURN_
 LAP_PACE_M_S, LAP_LEAN_M_S2 = 9.5, 60.0
 NEAR_LOOKAHEAD, HARRIER_RAMP_M, FLARE_SLOPE_M = 40, 18.0, 0.15
 ROLL_RAMP_M, ROLL_MIN, _GLIDE_IN_M = 4.0, 0.02, 0.40
-
-
-def placed(along, across):
-    """World (x, z) of a point `along` the runway from its end and `across` it, m."""
-    s, c = math.sin(RUNWAY_RAD), math.cos(RUNWAY_RAD)
-    return along * s + across * c, along * c - across * s
 
 
 def laid(start=START, legs=LEGS):
@@ -159,7 +149,8 @@ TREES = tuple(placed(a, c) + (h, 1.4) for a, c, h in (
     + [(165.0, c, 8.0) for c in (-45.0, -15.0, 15.0, 45.0, 75.0)] + [(a, 100.0, 6.5) for a in (-60.0, 0.0, 60.0)]))
 HOUSES = (placed(-12.0, -22.0) + (12.0, 10.0, 4.0, 5.5),)
 CARS = tuple(placed(a, c) + (math.degrees(RUNWAY_RAD),) for a, c in ((-3.0, -19.0), (0.5, -19.5)))
-MASTS, HALLS, PADS = (), (), ()
+MASTS, HALLS = (), ()
+PADS = (PAD + (PAD_M, math.degrees(RUNWAY_RAD)),)
 
 #: The cruise's lean the wing's, m/s^2: 12 at 14 m/s is 10.5 deg; the hover's 8 left 0.7 in a turn. A row on
 #: one of the field's laid lines (`followed`) is on its rail, its heading the follower's alone

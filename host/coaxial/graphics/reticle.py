@@ -7,7 +7,7 @@ compass, course flight-path marker) that yield cleanly to any docked gimbal inse
 """
 import math
 
-from coaxial.graphics import avionics, avionics_retro
+from coaxial.graphics import avionics, avionics_retro, sparks
 from coaxial.graphics.bezel import crowded
 from coaxial.graphics.callouts import lines as draw_lines
 from coaxial.graphics.ground_marks import (drop_line, ground_effect, horizon_band, pack_rgb, put_tag,
@@ -235,6 +235,6 @@ def overlays(pose, m, cam, centre, width, height, reach, *, gate=None, field=Non
     taken |= set(t_over)
     a_over = avionics.hud_overlays(pose, width, height, gate=gate, clock=clock, taken=taken)
     h_props = flight_hud(pose, m, cam, centre, gate=gate)
-    front_props = d_props + g_props + h_props
+    front_props = d_props + g_props + h_props + sparks.props(pose.get('scrapes'), m, cam, centre)
     merged = {**a_over, **t_over, **p_over, **c_over, **d_over, **g_over, **(inset or {})}
     return back_props, front_props, (merged or None)

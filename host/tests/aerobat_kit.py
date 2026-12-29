@@ -4,6 +4,8 @@ import math
 #: The constant winds' seeds a wind's clause is flown in: held where most of them hold it, none struck - one
 #: flight of a low figure is one sample of a knife edge.
 WINDS = (1, 2, 3)
+#: The states of its rolling harrier, 0.02 s each, its tail is on the runway in at the least: at 0.515 m and 7.6 m/s, 5.
+SCRAPED = 15
 #: The card's figures flown off the floor, the seeds an air is flown from, and the least a point of the frame
 #: keeps off the floor in them, m: its scraping figures - the passes, the hangs, the landing - are the floor's own.
 AIRBORNE = ('rifle-roll', 'wall', 'lomcevak', 'hang', 'pop-up', 'pop-top', 'top', 'box-turn', 'inverted-harrier',
@@ -197,8 +199,9 @@ def check_aerobat_torque_roll_and_course(report):
                              st[8][0], st[8][1], st[8][2], st[8][3], st[8][4],
                              cw[8][0], cw[8][1], cw[8][2], cw[8][3], cw[8][4]))
             report.check('rolling harrier and torque-roll skim and scrape the asphalt with disturbances rejected cleanly',
-                         st[9][0] <= 0.005 and st[9][1] > 0 and st[9][2] <= 0.005 and st[9][3] > 0
-                         and most(lambda w: w[9][0] <= 0.025 and w[9][2] <= 0.005 and w[9][3] > 0) and st[9][4] < 0.25,
+                         st[9][0] <= 0.005 and st[9][1] >= SCRAPED and st[9][2] <= 0.005 and st[9][3] > 0
+                         and most(lambda w: w[9][0] <= 0.005 and w[9][1] >= SCRAPED and w[9][2] <= 0.005 and w[9][3] > 0)
+                         and st[9][4] < 0.25,
                          'still rh(d=%.4f, n=%d) tr(d=%.4f, n=%d, werr=%.2f); wind rh(d=%.4f, n=%d) tr(d=%.4f, n=%d)' % (
                              st[9][0], st[9][1], st[9][2], st[9][3], st[9][4],
                              cw[9][0], cw[9][1], cw[9][2], cw[9][3]))

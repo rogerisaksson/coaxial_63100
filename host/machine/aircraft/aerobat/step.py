@@ -30,8 +30,7 @@ from machine.aircraft.wingborne import RUN_EASE, WHEELS_M, WB
 _GUST_SLOW_S, _GUST_RMS_S, _GUST_FLOOR, _GUST_S = (
     AB_CFG['gust_slow_s'], AB_CFG['gust_rms_s'], AB_CFG['gust_floor'], airfield.GUST_S)
 _TOUCH_M, _PUSH_S, _AUTHORITY = AB_CFG['touch_m'], AB_CFG['push_s'], AB_CFG['authority']
-_KNIFE_V = AB_CFG['knife_rotate_share'] * ROTATE_M_S
-_KNIFE_V2 = _KNIFE_V * _KNIFE_V
+_KNIFE_V2, _ROLL_V2 = (libm.sq(AB_CFG[k] * ROTATE_M_S) for k in ('knife_rotate_share', 'roll_rotate_share'))
 AERO_TAG = P.tag_of(LISP_PATH)
 
 
@@ -178,8 +177,8 @@ def _felt_np(mem, inp, turn, spin, vel, h, dt):
     ps = mem[P.M_PSLOW:P.M_PSLOW + 3] + a_push * (push_hat - mem[P.M_PSLOW:P.M_PSLOW + 3])
     u = vel - wind
     k_roll = np.minimum(1.0, np.abs(inp[P.I_ROLL]) * WB['plane_roll_kh_x'])
-    k_f = flies_np(inp[P.I_SPEED], np.maximum(wingborne, np.maximum(np.abs(inp[P.I_KNIFE]) * dot3(u, u),
-                                                                    k_roll * inp[P.I_SPEED] * inp[P.I_SPEED]) / _KNIFE_V2))
+    k_f = flies_np(inp[P.I_SPEED], np.maximum(wingborne, np.maximum(np.abs(inp[P.I_KNIFE]) * dot3(u, u) / _KNIFE_V2,
+                                                                    k_roll * inp[P.I_SPEED] * inp[P.I_SPEED] / _ROLL_V2)))
     wingborne, wing_air = inp[P.I_WING] * (wingborne + k_f * (1.0 - wingborne)), inp[P.I_WING] * (wing_air + k_f * (1.0 - wing_air))
     return Felt(observed, wing_air, wingborne, (d_tail, v_tail, d_wing), ws, gust2, gust_val, ps, u, act, known, seen)
 

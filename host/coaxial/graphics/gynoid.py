@@ -13,6 +13,7 @@ from coaxial.graphics.callouts import callouts, packed
 from coaxial.graphics.fsaa import raster_mesh
 from coaxial.graphics.gynoid_form import DENIM, EYES, HAIR, HUNG, TEE, Z0, figure_meshes, lazy_np
 from coaxial.graphics.lit import PLATE, SKIN, braille, grid, paint, project
+from coaxial.graphics.lit_cells import brought_up
 from coaxial.graphics.panels import SHELL
 from coaxial.graphics.props import lines as prop_lines
 from coaxial.graphics.raster import DOTS_X, DOTS_Y
@@ -330,9 +331,9 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
     fl = grid(*v, travel)
     mb = gpu_motion.mesh_blur_props(lit, width, height, depth, fl) if (clock is not None and see != 'actuators') else []
     return braille(depth, rgb, fl, width, height, colour, overlay, leaders=leaders,
-                   props=mb + prop_lines(props or (), *v, travel, dents, rounds)
+                   props=brought_up(mb + prop_lines(props or (), *v, travel, dents, rounds))
                    + _arrows.layers(arrows, *v, travel, props=props) + wired
-                   + hoses.layers(who, frames, hosed, travel, *v, depth=depth)
+                   + brought_up(hoses.layers(who, frames, hosed, travel, *v, depth=depth))
                    + marks.layers(who, laid or (lambda: who.pose(angles, root=root, _frames=frames)), *v, depth)
                    + _outlined(horizon, v, travel))
 

@@ -152,15 +152,17 @@ def _hall(x, z, wide, deep, wall, ridge):
         (end, (end[0], wall, z + side * deep / 2)) for end in ends for side in (-1.0, 1.0)]
 
 
-def _pad(x, z, side):
-    """A landing pad's edges at (x, z), a centimetre up: its square, its ring and its H, known(form: shares of its side)."""
-    half, ring = side / 2.0, [(x + 0.4 * side * math.cos(k * math.tau / 16), 0.01,
-                               z + 0.4 * side * math.sin(k * math.tau / 16)) for k in range(16)]
-    return _loop([(x - half, 0.01, z - half), (x + half, 0.01, z - half),
-                  (x + half, 0.01, z + half), (x - half, 0.01, z + half)]) + _loop(ring) + [
-        ((x - 0.15 * side, 0.01, z - 0.2 * side), (x - 0.15 * side, 0.01, z + 0.2 * side)),
-        ((x + 0.15 * side, 0.01, z - 0.2 * side), (x + 0.15 * side, 0.01, z + 0.2 * side)),
-        ((x - 0.15 * side, 0.01, z), (x + 0.15 * side, 0.01, z))]
+def _pad(x, z, side, heading):
+    """A landing pad's edges at (x, z), a centimetre up: its square, its ring and its H, square to its `heading`, degrees;
+    known(form: shares of its side)."""
+    c, s = math.cos(math.radians(heading)), math.sin(math.radians(heading))
+
+    def at(a, b):
+        """The point `a` of its side across and `b` along its heading."""
+        return x + side * (a * c + b * s), 0.01, z + side * (b * c - a * s)
+    return (_loop([at(-0.5, -0.5), at(0.5, -0.5), at(0.5, 0.5), at(-0.5, 0.5)])
+            + _loop([at(0.4 * math.cos(k * math.tau / 16), 0.4 * math.sin(k * math.tau / 16)) for k in range(16)])
+            + [(at(-0.15, -0.2), at(-0.15, 0.2)), (at(0.15, -0.2), at(0.15, 0.2)), (at(-0.15, 0.0), at(0.15, 0.0))])
 
 
 @functools.lru_cache(maxsize=16)
@@ -320,9 +322,15 @@ def props(m, cam, centre, gate=None, line_=False, field=grounds):
     from coaxial.model.blocks import numpy as np
     ends, inks = edges(gate, line_, field)
     ys, xs, which, share = drawn(ends, m, cam, centre)
+    return [marked(ys, xs, np.asarray(list(INKS.values()), float)[inks[which]] * share[:, None], cam)]
+
+
+def marked(ys, xs, inks, cam):
+    """(dots, a cell's ink) of the dots at (`ys`, `xs`) in the camera `cam`, each of its own of `inks`, a cell of its last
+    one's: a prop (`lit.braille`)."""
+    from coaxial.model.blocks import numpy as np
     dots = np.zeros((cam['height'], cam['width']), bool)
     dots[ys, xs] = True
     ink = np.zeros((cam['height'] // DOTS_Y, cam['width'] // DOTS_X, 3))
-    ink[ys // DOTS_Y, xs // DOTS_X] = (
-        np.asarray(list(INKS.values()), float)[inks[which]] * share[:, None])
-    return [(dots, ink)]
+    ink[ys // DOTS_Y, xs // DOTS_X] = inks
+    return dots, ink

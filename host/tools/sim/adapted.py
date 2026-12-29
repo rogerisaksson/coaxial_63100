@@ -87,7 +87,8 @@ def flown(shares, adapt, gyro=0.0, seed=0, limit=70.0, card=aerobatics.CARD):
     learning at `adapt`, at most `limit` s: {'miss', 'most': deg, 'bound': the share of passes, 'seconds',
     'stages', 'hit', 'share': the core's four}."""
     dice = np.random.default_rng(seed)
-    flight, route, law = streams.Flight(), aerobatics.routine(card), aerokin.fresh()
+    flight = streams.Flight()
+    route, law = streams.begun(flight, card)
     flight.core = aero.Core(aero.frame(adapt))
     roots, weakest = [math.sqrt(share) for share in shares], min(1.0, *shares)
     clock, names, rows = 0.0, [], []

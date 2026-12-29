@@ -202,7 +202,8 @@ def spin_lift_eff_np(wing, u, turn, w_lift, turn_deg, spin_s):
 def spin_margin_np(mem, inp, gust_val, gust_s, spin_s, stopped):
     """Gust altitude margin and hover torque-roll latch matching `aerobat.observer.spin_margin`."""
     import numpy as np
-    raw = np.where((inp[P.I_LINED] >= 0.5) & (inp[P.I_SPEED] <= AB_CFG['fast_speed_m_s']), 1.0, 0.0) * gust_s * gust_val
+    raw = (np.where((inp[P.I_LINED] >= 0.5) & (inp[P.I_SPEED] <= AB_CFG['fast_speed_m_s']), 1.0, 0.0) * gust_s * gust_val
+           * (1.0 - inp[P.I_SKIM]))
     non_neg = inp[P.I_HEIGHT] >= 0.0
     hold = non_neg & (spin_s > 0.5)
     tr_val = np.where(mem[P.M_HAS_TRM] > 0.5, mem[P.M_TR_MARG], raw)

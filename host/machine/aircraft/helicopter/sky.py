@@ -2,14 +2,14 @@
 import math
 
 from machine.aircraft import compile as aircraft_compile, pull, quad, servoed
-from machine.aircraft.helicopter.airframe import (BODY_CDA, DISC_M, DRIVE_ROTORS, FOOT_M, K_CYC, K_TAIL, RHO,
-                                                  ROTOR_DRAGS, ROTOR_R, ROTOR_TURNS, SKID_M, TAIL_M, rotor_drag,
-                                                  rotor_thrust, drive_loads, mjcf)
+from machine.aircraft.helicopter.airframe import (BODY_CDA, DISC_M, DRIVE_ROTORS, FOOT_M, GRAZE_M, K_CYC, K_TAIL,
+                                                  MAIN_GEAR, RHO, ROTOR_DRAGS, ROTOR_R, ROTOR_TURNS, SKID_M, TAIL_M,
+                                                  rotor_drag, rotor_thrust, drive_loads, mjcf)
 from machine.aircraft.quad import STEP_S
 from machine.aircraft.weather import wind_at
 
 
-def init_sky(sky, xml, rest, touch=()):
+def init_sky(sky, xml, rest, touch=None):
     quad.Sky.__init__(sky, xml=xml, rest=rest, touch=touch)
     sky.speeds, sky.controls = (0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
     sky.rack = servoed.Rack(aircraft_compile.part('servos')[sky._kind])
@@ -31,10 +31,10 @@ class Sky(quad.Sky):
 
     def __init__(self, things=()):
         setattr(self, self._force_key, 0.0)
-        init_sky(self, mjcf(things), SKID_M + FOOT_M)
+        init_sky(self, mjcf(things), SKID_M + FOOT_M, {'disc': GRAZE_M})
 
-    def reset(self):
-        super().reset()
+    def reset(self, at=(0.0, 0.0)):
+        super().reset(at)
         setattr(self, self._force_key, 0.0)
         self.speeds, self.controls = (0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
         self.rack.reset()
@@ -50,6 +50,15 @@ class Sky(quad.Sky):
         """The drives' speeds as their boards read them now, the state's from here: a law told the last
         step's flew a pass on thrust 20 ms old - a rotor spooling 2 700 rad/s^2 read as 1.5 m/s of wind."""
         self.speeds = tuple(float(w) for w in speeds)
+
+    def _rubbed(self, place):
+        """A blade's tip on the floor at `place` (`quad.Sky._rubbed`), going there at the head's own speed besides."""
+        x, z, u, w = super()._rubbed(place)
+        xm, qp, turn = self._xm, self._qp, self.speeds[0] / MAIN_GEAR
+        rx = place[0] - qp[0] - DISC_M * xm[1]
+        ry = place[1] - qp[1] - DISC_M * xm[4]
+        rz = place[2] - qp[2] - DISC_M * xm[7]
+        return x, z, u + turn * (xm[4] * rz - xm[7] * ry), w + turn * (xm[1] * ry - xm[4] * rx)
 
     def _unpack_and_wind(self, command, dt, air, driven=False):
         """Unpack 6-element `command` into `controls` and rotor `speeds` (each drive stepped through its

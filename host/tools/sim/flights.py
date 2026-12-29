@@ -50,10 +50,10 @@ def _tilt(state):
 
 def _quad():
     """(stages, seconds, landed, tilt) of the quad's card (`test_quad.flown`)."""
-    from machine.aircraft import aerobatics, aerokin
+    from machine.aircraft import aerobatics
     from tools.sim import streams
-    card = aerobatics.CARD
-    flight, route, law = streams.Flight(), aerobatics.routine(card), aerokin.fresh()
+    card, flight = aerobatics.CARD, streams.Flight()
+    route, law = streams.begun(flight, card)
     t, stages, tilt, landed = 0.0, [], 0.0, False
     while t < LIMIT_S['quad']:
         name, row = streams.asked(flight, route, law, t, 0.01)

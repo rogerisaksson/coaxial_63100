@@ -9,7 +9,7 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   STUNT_BOOST, STUNT_YAW_RAD_S, TAIL_M,
                                                   TICTOC_HZ, TICTOC_RAD, W_TOP, WAKE_FLOOR_M_S, WIND_REG,
                                                   WO_PULL, WO_TURN, WO_WIND, YAW_ACC, YAW_KD, YAW_KP, CLEAR_LOOK_S,
-                                                  CLEAR_MARGIN_M, DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M,
+                                                  CLEAR_MARGIN_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M, RIM_C, RIM_M, RIM_S, SKIM_M,
                                                   PITCH_PER_RAD, TIP_R)
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.learnt_step import learnt_np, travel_np
@@ -34,13 +34,17 @@ def _edge_np(vh, w_m):
     return 1.0 + (1.0 - INFLOW_FLOOR) * np.minimum(INFLOW_FLOOR, vh / np.maximum(np.abs(w_m) * TIP_R, WAKE_FLOOR_M_S))
 
 
-def _clear_tan_np(h, v, inv):
+def _clear_tan_np(h, v, inv, skim, fore):
+    """`law.clear_tan`."""
     import numpy as np
     y_cg = np.maximum(0.0, h + np.minimum(0.0, v) * CLEAR_LOOK_S) + SKID_M + FOOT_M
-    disc_drop = (2.0 * inv - 1.0) * DISC_TIP_M
     fin_drop = FIN_UP_M + inv * (FIN_INV_M - FIN_UP_M)
-    sin_disc = np.clip((y_cg - disc_drop - CLEAR_MARGIN_M) / ROTOR_R, 0.0, 1.0)
-    sin_fin = np.clip((y_cg - fin_drop - CLEAR_MARGIN_M) / FIN_REACH_M, 0.0, 1.0)
+    margin, reach = CLEAR_MARGIN_M - skim * (CLEAR_MARGIN_M + SKIM_M), FIN_REACH_M * (1.0 - skim * (1.0 - fore))
+    over = y_cg - margin
+    q = np.clip(over / RIM_M, 0.0, 1.0)
+    free = np.where(over >= ROTOR_R + inv * (RIM_M - ROTOR_R), 1.0, 0.0)
+    sin_disc = np.maximum(free, np.minimum(1.0, q * RIM_C + (1.0 - 2.0 * inv) * np.sqrt(1.0 - q * q) * RIM_S))
+    sin_fin = np.clip((y_cg - fin_drop - CLEAR_MARGIN_M) / np.maximum(reach, 1e-6), 0.0, 1.0)
     sin_c = np.minimum(sin_disc, sin_fin)
     return sin_c / np.sqrt(np.maximum(1.0 - sin_c * sin_c, 1e-12))
 
@@ -88,9 +92,9 @@ def _observe_np(mem, turn, spin, vel, h, tail_in, sp0, *, sp1, pctrl, dt):
             np.where(obs_on, turn_a, mem[P.M_TURN:P.M_TURN + 3] * dt_w)), (by / np.array(INERTIA, dtype=float), obs_on)
 
 
-def _asked_np(inp, turn, along, air_acc, stand, kept, clear_tan):
-    """The acceleration asked, the tail's standing push `stand` and the air's taken out, its tilt held to `clear_tan`:
-    it, and what of it the thrust makes - none up in a fall."""
+def _asked_np(inp, turn, along, air_acc, stand, kept, inv):
+    """The acceleration asked, the tail's standing push `stand` and the air's taken out, its tilt held to what clears the
+    floor, `inv` of the way over: it, and what of it the thrust makes - none up in a fall."""
     import numpy as np
     ax_des = along[0] - air_acc[0] - stand * turn[0, 0] / MASS_KG
     az_des = along[1] - air_acc[2] - stand * turn[2, 0] / MASS_KG
@@ -100,7 +104,8 @@ def _asked_np(inp, turn, along, air_acc, stand, kept, clear_tan):
         GRAVITY + kept['up_pull'] - air_acc[1], libm.hypot(ax_des, az_des), inp[P.I_LIGHT], kept['doing'] > 1.5, GRAVITY,
         speed=libm.hypot(inp[P.I_VEL], inp[P.I_VEL + 2]), moving=moving)
     a_h = libm.hypot(ax_des, az_des)
-    h_cap = ay_des * clear_tan
+    fore = np.abs(ax_des * turn[0, 2] + az_des * turn[2, 2]) / np.maximum(a_h * libm.hypot(turn[0, 2], turn[2, 2]), 1e-9)
+    h_cap = ay_des * _clear_tan_np(inp[P.I_H], inp[P.I_V], inv, inp[P.I_SKIM], np.minimum(1.0, fore))
     sc_c = np.where((ay_des > 0.0) & (a_h > 1e-9), np.minimum(1.0, h_cap / np.maximum(a_h, 1e-9)), 1.0)
     ax_des, az_des = ax_des * sc_c, az_des * sc_c
     return np.stack([ax_des, ay_des, az_des]), (ax_des, ay_use, az_des)
@@ -161,13 +166,13 @@ def step_arrays(mem, inp, out):
     beside, rate, (c, s), ahead, sp_rot, (c_t, s_t) = rotor_step.course_np(
         mem, inp, vel, dt, reach, _BUILD, swing=tictoc)
     up_p, doing_p = rotor_step.rise_np(inp, h, v, dt, reach, _BUILD)
-    clear_tan = _clear_tan_np(h, v, inv)
+    clear_tan = _clear_tan_np(h, v, inv, inp[P.I_SKIM], 1.0 - inp[P.I_SKIM])
     along, kept = rotor_step.along_np(mem, inp, vel, at, dt, ahead=ahead, sp_rot=sp_rot, beside=beside, up_p=up_p,
                                       doing_p=doing_p, clear=GRAVITY * clear_tan)
     yaw, stopped = libm.arctan2(s, c), inp[P.I_HEIGHT] < 0.0
     # the tail's push that holds the rotor's drag: what it spends turning the nose lasts too short for a tilt to follow
     stand = _drag_np(pctrl[0], pctrl[1], pctrl[2], sp0) / TAIL_M
-    acc_des, thrust_acc = _asked_np(inp, turn, along, air_acc, stand, kept, clear_tan)
+    acc_des, thrust_acc = _asked_np(inp, turn, along, air_acc, stand, kept, inv)
     posed = rotor_step.posed_np(mem, inp, turn, dt, _BUILD, swing=tictoc, inv=inv, yaw=yaw, rate=rate, acc_des=acc_des,
                                 thrust_acc=thrust_acc, stopped=stopped,
                                 told=libm.arctan2(s_t, c_t))

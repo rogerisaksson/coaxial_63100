@@ -104,11 +104,11 @@ def _knocked(sky, rows, name, knock):
 
 def _quad(air, seed, eyed, knock=None):
     """(the stages' rows, what was struck, landed) of the quad's card on its core (`streams.Flight`)."""
-    from machine.aircraft import aerobatics, aerokin, senses
+    from machine.aircraft import aerobatics, senses
     from tools.sim import streams
     card = aerobatics.CARD
     flight = streams.Flight(air=air, eyes=senses.eyes(seed) if eyed else None)
-    route, law, rows, t = aerobatics.routine(card), aerokin.fresh(), [], 0.0
+    (route, law), rows, t = streams.begun(flight, card), [], 0.0
     while t < LIMIT_S['quad']:
         name, row = streams.asked(flight, route, law, t, 0.01)
         if rows and rows[-1]['name'] == card[-1][0] and name == card[0][0]:

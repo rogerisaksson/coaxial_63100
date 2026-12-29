@@ -8,6 +8,7 @@ quad.json) on skids: gravity, the air on it (`machine.aircraft.weather`) and the
 pack of 15 cells (`machine.aircraft.flightpack`). The quad's flying is `machine.aircraft.aerobatics`'
 rows made payloads (`machine.aircraft.aerokin`) for its core (aero/); the rotors are the caller's.
 """
+import collections
 import importlib
 import math
 import os
@@ -203,12 +204,16 @@ def substep(sky, u):
     sky._mj.mj_step(sky.model, sky.data)
 
 
+#: A part that rubs the floor is told a place of it every RUB_S, s, and each place so long after, SPARKS_S: its sparks' life.
+RUB_S, SPARKS_S = 0.01, 0.4
+
+
 class Sky:
 
     """The frame in MuJoCo on the floor among `things` (`mjcf`), stepped on its rotors'
-    speeds."""
+    speeds; `touch` {a part that may rub the floor: how deep, m, before that is a strike}."""
 
-    def __init__(self, things=(), xml=None, rest=None, touch=()):
+    def __init__(self, things=(), xml=None, rest=None, touch=None):
         os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
         self.mj = self._mj = libm_bound.mujoco()     # public as `wbc.Body.mj`; the tracer sets both
         self._np = importlib.import_module('numpy')
@@ -221,7 +226,9 @@ class Sky:
         #: What the frame struck first since it was put on its spot - a thing's name, the
         #: 'floor' with more of it than its skids - or None.
         self.hit = None
-        self._named(touch)
+        #: Where a part of the frame has rubbed the floor (`_rubbed`), the latest last.
+        self.scrapes = collections.deque(maxlen=int(SPARKS_S / RUB_S))
+        self._named(touch or {})
         self.gated = True
         for g in self._field:
             self.model.geom_contype[g] = self.model.geom_conaffinity[g] = 0
@@ -231,19 +238,23 @@ class Sky:
         self._mj.mj_forward(self.model, self.data)
 
     def _named(self, touch):
-        """The world's shapes by their names: the frame's own, its skids (and those of `touch`) on the floor, the gates, the
+        """The world's shapes by their names: the frame's own, those that may touch the floor (`_footed`), the gates, the
         course's and the airfield's."""
         names = [self.model.geom(g).name for g in range(self.model.ngeom)]
         self._names = [name.split('.')[0].rpartition(':')[2] for name in names]
         self._mine = {g for g in range(self.model.ngeom)
                       if self.model.geom_bodyid[g] == self.frame}
-        floor = names.index('floor')
-        self._feet = {(min(g, floor), max(g, floor))
-                      for g, name in enumerate(names)
-                      if name.startswith('skid') or name in touch}
+        self._footed(names, touch)
         self._gates = [g for g, name in enumerate(names) if name.startswith('gate')]
         self._course = [g for g, name in enumerate(names) if name.startswith('course:')]
         self._field = [g for g, name in enumerate(names) if name.startswith('field:')]
+
+    def _footed(self, names, touch):
+        """How deep the frame's skids and its parts of `touch` may go into the floor, a pair of shapes each, and which of
+        `names`' shapes rub it."""
+        floor, deep = names.index('floor'), dict({name: math.inf for name in names if name.startswith('skid')}, **touch)
+        self._feet = {(min(g, floor), max(g, floor)): deep[name] for g, name in enumerate(names) if name in deep}
+        self._rubs = {g for g, name in enumerate(names) if name in touch}
 
     def _viewed(self):
         """Views of the frame's own rows of MuJoCo's arrays, and the state they lay (`state`) with no copy."""
@@ -260,14 +271,17 @@ class Sky:
         self._xm = memoryview(self._xmat)
         self._state_view = {
             'h': 0.0, 'v': 0.0, 'a': 0.0, 'turn': self._turn, 'spin': self._spin,
-            'at': self._at, 'vel': self._vel, 'acc': self._acc, 'lift': 0.0, 'hit': None,
+            'at': self._at, 'vel': self._vel, 'acc': self._acc, 'lift': 0.0, 'hit': None, 'scrapes': (),
             '_xm': self._xm, '_qv': self._qv, '_qp': self._qp, '_turn_ref': self._turn,
         }
 
-    def reset(self):
-        """The frame back on its skids at its spot, still, nothing struck."""
+    def reset(self, at=(0.0, 0.0)):
+        """The frame back on its skids on its spot, `at` (x, z), m, of where it is built, still, nothing struck."""
         self._mj.mj_resetData(self.model, self.data)
+        self.data.qpos[0] += at[0]
+        self.data.qpos[2] += at[1]
         self.lift, self.hit = 0.0, None
+        self.scrapes.clear()
         self._mj.mj_forward(self.model, self.data)
 
     def stand(self, gates):
@@ -282,34 +296,49 @@ class Sky:
                 self.model.geom_contype[g] = self.model.geom_conaffinity[g] = int(not gates)
 
     def _struck(self, data):
-        """What the frame of `data` touches with more than a skid on the floor: its name, or
-        None."""
+        """What the frame of `data` touches with more than a part that may (`_feet`), or deeper than that may go: its name,
+        or None; where one that may rubs the floor, kept (`_rubbed`)."""
         con = data.contact
-        feet, mine, names = self._feet, self._mine, self._names
-        for d_val, (a, b) in zip(con.dist.tolist(), con.geom.tolist()):
-            if d_val <= 0.0:
-                pair = (a, b) if a < b else (b, a)
-                if pair not in feet and (a in mine or b in mine):
+        feet, mine, names, rubs = self._feet, self._mine, self._names, self._rubs
+        for d_val, (a, b), place in zip(con.dist.tolist(), con.geom.tolist(), con.pos.tolist()):
+            if d_val <= 0.0 and (a in mine or b in mine):
+                if -d_val > feet.get((a, b) if a < b else (b, a), -1.0):
                     return names[b if a in mine else a]
+                if (a in rubs or b in rubs) and data.time - (self.scrapes[-1][0] if self.scrapes else -RUB_S) >= RUB_S:
+                    self.scrapes.append((data.time, *self._rubbed(place)))
         return None
+
+    def _rubbed(self, place):
+        """(x, z, u, w) of a part that rubs the floor at `place`: where, m, and the speed it goes there at, m/s."""
+        xm, qp, qv = self._xm, self._qp, self._qv
+        rx, ry, rz = place[0] - qp[0], place[1] - qp[1], place[2] - qp[2]
+        wx = xm[0] * qv[3] + xm[1] * qv[4] + xm[2] * qv[5]
+        wy = xm[3] * qv[3] + xm[4] * qv[4] + xm[5] * qv[5]
+        wz = xm[6] * qv[3] + xm[7] * qv[4] + xm[8] * qv[5]
+        return place[0], place[2], qv[0] + wy * rz - wz * ry, qv[2] + wx * ry - wy * rx
+
+    def _sparked(self):
+        """((s ago, x, z, u, w), ...) of the floor rubbed in the last SPARKS_S."""
+        now = self.data.time
+        return tuple((now - t, *rest) for t, *rest in self.scrapes if now - t < SPARKS_S) if self.scrapes else ()
 
     def state(self, copy=True):
         """{'h', 'v', 'a'}: the frame's height over its rest on the skids, m, its climb, m/s,
         and acceleration, m/s^2, up; 'turn' its 3x3 in the world, 'spin' its rates about its
         own axes, rad/s, 'at' its middle, m, 'vel' and 'acc' its speed and what that changes
         by in the world; 'lift' what its rotors' speeds give in still air, N; 'hit' what it
-        struck first, or None."""
+        struck first, or None; 'scrapes' where it has rubbed the floor (`_sparked`)."""
         qp, qv, qa = self._qp, self._qv, self._qa
         if not copy:
             sv = self._state_view
             sv['h'], sv['v'], sv['a'] = qp[1] - self.rest, qv[1], qa[1]
-            sv['lift'], sv['hit'] = self.lift, self.hit
+            sv['lift'], sv['hit'], sv['scrapes'] = self.lift, self.hit, self._sparked()
             return sv
         return {'h': qp[1] - self.rest, 'v': qv[1],
                 'a': qa[1], 'turn': self._turn.copy(),
                 'spin': self._spin.copy(), 'at': self._at.copy(),
                 'vel': self._vel.copy(), 'acc': self._acc.copy(), 'lift': self.lift,
-                'hit': self.hit}
+                'hit': self.hit, 'scrapes': self._sparked()}
 
     def _substep(self, fx_b, fy_b, wx, wy, wz, dk, ab0, *, ab1, ab2,
                  px=0.0, py=0.0, pz=0.0, tx=0.0, ty=0.0, tz=0.0):

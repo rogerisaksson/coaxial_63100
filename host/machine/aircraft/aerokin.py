@@ -103,15 +103,23 @@ def idle():
 IDLE_G = idle()
 
 
-def fresh() -> dict[str, Any]:
-    """The law's own before its first pass: its spot, world (x, z), m, and the speed that went
-    at last, m/s; its heading as (cos, sin) about up from z toward x; the collective asked
+def fresh(at=(0.0, 0.0)) -> dict[str, Any]:
+    """The law's own before its first pass: its spot, world (x, z), m, `at` where the frame stands, and the speed
+    that went at last, m/s; its heading as (cos, sin) about up from z toward x; the collective asked
     last, m/s^2; the axis its rotors' axis turned about last, world; the payloads made;
     whether it is held, what it is doing; the force axis and its turn rate in the world; the
     rate its heading turns at, rad/s."""
-    return {'spot': [0.0, 0.0], 'speed': (0.0, 0.0), 'heading': (1.0, 0.0), 'lift': idle(),
+    return {'spot': list(at), 'speed': (0.0, 0.0), 'heading': (1.0, 0.0), 'lift': idle(),
             'about': [1.0, 0.0, 0.0], 'force': [0.0, 1.0, 0.0], 'rate': [0.0, 0.0, 0.0],
             'sequence': 0, 'held': False, 'doing': None, 'turn': 0.0}
+
+
+def stood(sky, row):
+    """The law's own (`fresh`) as a flight begins on the figure's `row`, `sky`'s craft put on the spot that row is flown on:
+    its pad."""
+    at = row['x'], row['z']
+    sky.reset(at)
+    return fresh(at)
 
 
 def allowed(over, brake, kd=KD):
@@ -247,11 +255,13 @@ def _room(row, frame, axis, pull, pitch):
     return reach, min(row['lean'], beside, clear)
 
 
-def _nearer(law, turn, spin, axis, want):
+def _nearer(law, turn, spin, axis, want, told=(0.0, 0.0, 0.0)):
     """(`want` no further from where the rotors' `axis` points than AHEAD, how near the axis is to it whole): asked round
     the axis it turns about - the last pass's, where that is next to none: opposite, any way round is as short, and a way
-    chosen anew a pass is no way."""
-    spin_w = [turn[0][k] * float(spin[0]) + turn[1][k] * float(spin[1]) + turn[2][k] * float(spin[2])
+    chosen anew a pass is no way. Which way round, by where the axis would stop, braked from what the frame's `spin` is past
+    the turn it is `told`, rad/s, world: a line's turn is not to stop there. By all of it, at 28 rad/s the axis stopped past
+    the way asked, and was sent 77 degrees back in the middle of a double flip."""
+    spin_w = [turn[k][0] * float(spin[0]) + turn[k][1] * float(spin[1]) + turn[k][2] * float(spin[2]) - told[k]
               for k in range(3)]
     s_ax = turns.dot(axis, spin_w)
     spin_p = [spin_w[k] - s_ax * axis[k] for k in range(3)]
@@ -346,7 +356,7 @@ def _told(law, row, frame, turn, _now):
     way, size, besides = planned.asked(told, frame, axis)
     law['force'], law['rate'], law['doing'] = list(way), list(told['turn']), None
     law['spot'], law['speed'] = [told['at'][0], told['at'][2]], (told['vel'][0], told['vel'][2])
-    want, _dot = _nearer(law, turn, frame.get('spin', (0.0, 0.0, 0.0)), axis, way)
+    want, _dot = _nearer(law, turn, frame.get('spin', (0.0, 0.0, 0.0)), axis, way, told['turn'])
     return want, size, _tilt_rates(turn, told['turn'], told['more']), WHOLE, besides
 
 
@@ -375,11 +385,12 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, *, spool=(0
     targets[PITCH], targets[ROLL] = turns.tilts(turn, want, head)
     targets[YAW_RATE] = _nose_asked(row, turn, spin, law['heading'], rate + turned / YAW_D)
     targets[PITCH_RATE], targets[ROLL_RATE] = tilt
+    # its place the row's own as far as that goes home: asked at the spot moved there, a stand 5 m off was held in a pass
+    place = [s + row['home'] * (p - s) for s, p in zip(law['spot'], (row['x'], row['z']))]
     law['held'] = bool(
         float(abs(row['height'] - frame['h']) <= HELD_M)
         * float(max(abs(float(x)) for x in vel) <= HELD_M_S)
-        * float(math.hypot(float(frame['at'][0]) - law['spot'][0],
-                           float(frame['at'][2]) - law['spot'][1]) <= HELD_SPOT_M)
+        * float(math.hypot(float(frame['at'][0]) - place[0], float(frame['at'][2]) - place[1]) <= HELD_SPOT_M)
         * float(turn[1][1] >= math.cos(HELD_RAD)))
     law['sequence'] += 1
     return CompiledAeroPayload(

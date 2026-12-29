@@ -70,8 +70,9 @@ coaxial/graphics/   the renderers, wireframe the pipeline and the map of the
                     (horizon, arrows, props); the crafts (quadcopter,
                     helicopter, ornithopter, aerobat; scenery: the quad's
                     course; onboard: the quad's camera); the HUD overlays
-                    (avionics, reticle, rc_tx, retro_meters; foc_panel and
-                    quat_panel: the phosphor scopes); callouts and balloons
+                    (avionics, reticle, sparks: where a craft scrapes; rc_tx,
+                    retro_meters; foc_panel and quat_panel: the phosphor
+                    scopes); callouts and balloons
                     (framed rows, leaders); inset (a picture in the
                     viewport's corner: the robot's eyes' view, a camera's)
 coaxial/draw/       2D drawings: braille, smooth (the 16x quantizer), dial,

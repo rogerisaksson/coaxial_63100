@@ -1,4 +1,6 @@
 """The drawing of lit dots without C: the arrays they share, their screens and the fold into cells."""
+import functools
+
 from coaxial.graphics.callouts import LEADER_INK
 from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y, NOISE
 
@@ -26,6 +28,29 @@ def const():
 
 #: The floor's ink at full brightness: the house's teal.
 FLOOR_INK = (40, 130, 140)
+
+#: How the 3D world and what stands in it are brought up from what they are lit to: a channel's share of white to this power,
+#: the darkest the most - 40 of 255 is drawn 57, 130 as 149, white as it was. Not the menus, the HUD, the marks or the sparks.
+EXPOSURE = 0.8
+
+
+@functools.cache
+def _levels(bits):
+    """A channel's 256 levels as the 3D world's are drawn (EXPOSURE); under eight `bits`, of each its upper ones alone."""
+    np = const()[0]
+    levels, step = 255.0 * (np.arange(256) / 255.0) ** EXPOSURE, 2.0 ** (8 - bits)
+    return (levels, np.floor(levels / step) * step)[int(bits < 8)]
+
+
+def exposed(ink, bits=8):
+    """`ink`, 0 to 255 a channel, as the 3D world's is drawn (EXPOSURE), quantised to `bits` a channel."""
+    np = const()[0]
+    return _levels(bits)[np.asarray(ink, np.uint8)]
+
+
+def brought_up(props):
+    """`props` [(dots, ink, ...)] of the world's own, their inks `exposed`."""
+    return [(dots, exposed(ink), *how) for dots, ink, *how in props]
 
 
 def noise64():

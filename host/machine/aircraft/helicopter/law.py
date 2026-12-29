@@ -9,7 +9,7 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M, STUNT_BOOST,
                                                   STUNT_YAW_RAD_S, TAIL_M, TICTOC_HZ, TICTOC_RAD, W_TOP, WO_TURN,
                                                   WO_WIND, YAW_ACC, YAW_KD, YAW_KP, CLEAR_LOOK_S, CLEAR_MARGIN_M,
-                                                  DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M, inflow_v0,
+                                                  FIN_INV_M, FIN_REACH_M, FIN_UP_M, RIM_C, RIM_M, RIM_S, SKIM_M, inflow_v0,
                                                   rotor_drag, rotor_edge, rotor_thrust)
 from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, flip_sense, gov_speed,
                                              hinge, hinged, jerked, learnt, nose_modes, plain, plan_hold, quick,
@@ -21,13 +21,18 @@ from machine.aircraft.so3_step import course_bound
 from tools.cores import bodied
 
 
-def clear_tan(h, v, inv):
-    """Maximum safe tilt tangent keeping both main rotor disc and tail fin above the floor."""
+def clear_tan(h, v, inv, skim=0.0, fore=1.0):
+    """Maximum safe tilt tangent keeping both main rotor disc and tail fin above the floor - the disc's rim SKIM_M in it as
+    far as the row skims (`skim`), and then the fin by how much of the tilt lies `fore` and aft, which is what lowers it."""
     y_cg = max(0.0, h + min(0.0, v) * CLEAR_LOOK_S) + SKID_M + FOOT_M
-    disc_drop = (2.0 * inv - 1.0) * DISC_TIP_M
     fin_drop = FIN_UP_M + inv * (FIN_INV_M - FIN_UP_M)
-    sin_disc = max(0.0, min(1.0, (y_cg - disc_drop - CLEAR_MARGIN_M) / ROTOR_R))
-    sin_fin = max(0.0, min(1.0, (y_cg - fin_drop - CLEAR_MARGIN_M) / FIN_REACH_M))
+    margin, reach = CLEAR_MARGIN_M - skim * (CLEAR_MARGIN_M + SKIM_M), FIN_REACH_M * (1.0 - skim * (1.0 - fore))
+    # the rim's lowest where the disc is leant: the hub over the middle upright, under it inverted
+    over = y_cg - margin
+    q = max(0.0, min(1.0, over / RIM_M))
+    free = float(over >= ROTOR_R + inv * (RIM_M - ROTOR_R))
+    sin_disc = max(free, min(1.0, q * RIM_C + (1.0 - 2.0 * inv) * math.sqrt(1.0 - q * q) * RIM_S))
+    sin_fin = max(0.0, min(1.0, (y_cg - fin_drop - CLEAR_MARGIN_M) / max(reach, 1e-6)))
     sin_c = min(sin_disc, sin_fin)
     return sin_c / math.sqrt(max(1.0 - sin_c * sin_c, 1e-12))
 
@@ -126,7 +131,8 @@ class Core:
             row, state['h'], state['v'], reach - GRAVITY,
             (aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)[0], 0.0), dt)
         _s_osc, _use_z, inv_p = nose_modes(float(row.get('nose', 1.0)))
-        clear = GRAVITY * clear_tan(float(state['h']), float(state['v']), inv_p)
+        skim = float(row.get('skim', 0.0))
+        clear = GRAVITY * clear_tan(float(state['h']), float(state['v']), inv_p, skim, 1.0 - skim)
         along = aerokin.lean(law, row, state['at'], state['vel'], dt, min(row['lean'], beside, clear))
         law['heading'] = (c0, s0)
         return plan_hold(self, along, dt)
@@ -162,7 +168,9 @@ class Core:
         _s_osc, _use_z, inv_s = nose_modes(float(row.get('nose', 1.0)))
         a_h = math.hypot(ax_des, az_des)
         cap_on = float(ay_des > 0.0) * float(a_h > 1e-9)
-        sc_c = cap_on * min(1.0, ay_des * clear_tan(float(state['h']), float(state['v']), inv_s) / max(a_h, 1e-9)) + (1.0 - cap_on)
+        fore = abs(ax_des * turn[0][2] + az_des * turn[2][2]) / max(a_h * libm.hypot(turn[0][2], turn[2][2]), 1e-9)
+        cap = clear_tan(float(state['h']), float(state['v']), inv_s, float(row.get('skim', 0.0)), min(1.0, fore))
+        sc_c = cap_on * min(1.0, ay_des * cap / max(a_h, 1e-9)) + (1.0 - cap_on)
         acc_des = (ax_des * sc_c, ay_des, az_des * sc_c)
         r_des, w_ff, f_des, stunt, inv, a_ff = (
             (None, None, 0.0, False, 0.0, (0.0, 0.0, 0.0)) if bool(stopped) else

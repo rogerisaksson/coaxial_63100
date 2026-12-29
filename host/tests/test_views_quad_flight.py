@@ -19,7 +19,7 @@ def flown(seconds, until, things=(), dt=0.05):
     rows, clock = [], 0.0
     try:
         sky, route = quad.Sky(things), aerobatics.routine(view.CARD)
-        law, flight = aerokin.fresh(), view.fresh()
+        law, flight = aerokin.stood(sky, view.CARD[0][1]), view.fresh()
         while clock < seconds and not until(flight):
             for clock, frame in view.passed(rotors, sky, route, law, flight, clock, dt):
                 rows.append((flight['stage'], clock, flight['share'],
@@ -155,10 +155,10 @@ def test_struck_it_is_begun_again(report):
     """A slab over the pad in the way of the quad's first figure: struck, the flight is CRASHED and says
     what it struck, its rotors stopped and the wreck on the floor; CRASH_S on the frame is on
     its spot again and the flight at its card's first row - and struck again."""
-    from machine.aircraft import quad
+    from machine.aircraft import quad, runway
     from terminal.views.quad import flight as view
     up = view.CARD[2][0]
-    slab = [('box', 'house', (0.0, 0.4, 0.0), (0.6, 0.05, 0.6), 0.0)]
+    slab = [('box', 'house', (runway.PAD[0], 0.4, runway.PAD[1]), (0.6, 0.05, 0.6), 0.0)]
     words = []
 
     def twice(flight):
@@ -257,7 +257,7 @@ def test_its_figures_cut_no_rotor_alone(report):
     rows, clock, plan = [], 0.0, planned.kept('figures')
     try:
         sky, route = quad.Sky(()), aerobatics.routine(view.CARD)
-        law, flight = aerokin.fresh(), view.fresh()
+        law, flight = aerokin.stood(sky, view.CARD[0][1]), view.fresh()
         while clock < 40.0 and flight['stage'] != 'land':
             for clock, frame in view.passed(rotors, sky, route, law, flight, clock, 0.05):
                 if flight['stage'] in dict(plan['stages']):

@@ -14,7 +14,7 @@ from typing import Any
 from coaxial.graphics import air_marks, inset, scenery
 from coaxial.graphics.engine import fine
 from coaxial.graphics.lit import project
-from coaxial.graphics.lit_cells import FLOOR_INK
+from coaxial.graphics.lit_cells import FLOOR_INK, exposed
 from coaxial.graphics.raster import DOTS_X, DOTS_Y, NOISE
 from machine.aircraft import grounds
 from tools.cores import raster_retro as c_retro
@@ -96,7 +96,7 @@ def sight(eye, aim):
 def scene_cached(gate, has_line, ways, field):
     from coaxial.model.blocks import numpy as np
     (floor, pitch), (ends, inks) = scenery.grid(), scenery.edges_cached(gate, has_line, ways, field)
-    palette = np.asarray(list(scenery.INKS.values()) + [FLOOR_INK], float)
+    palette = exposed(list(scenery.INKS.values()) + [FLOOR_INK])
     all_inks = np.concatenate([np.full(len(pitch), len(palette) - 1), inks])
     return np.vstack([floor, ends]), pitch, all_inks, palette
 
@@ -352,7 +352,7 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None,
         all_ends, pitch, inks, palette = scene_cached(gate, bool(line_), ways, field)
     else:
         (floor, pitch), (ends, raw_inks) = scenery.grid(), scenery.edges(gate, line_, field)
-        palette = np.asarray(list(scenery.INKS.values()) + [FLOOR_INK], float)
+        palette = exposed(list(scenery.INKS.values()) + [FLOOR_INK])
         all_ends = np.vstack([floor, ends])
         inks = np.concatenate([np.full(len(pitch), len(palette) - 1), raw_inks])
     reach = np.concatenate([np.sqrt(cam['scale'] * max(0.0, float(eye[1])) * pitch / APART),

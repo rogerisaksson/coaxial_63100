@@ -8,7 +8,7 @@ takes the dots down to ANSI cells.
 
 The meshes come from `shapes`.
 """
-from coaxial.graphics.lit_cells import CACHED, braille_cells_py, const, noise64
+from coaxial.graphics.lit_cells import CACHED, braille_cells_py, const, exposed, noise64
 from coaxial.graphics.raster import BRAILLE
 from machine.rig import ansi
 
@@ -255,10 +255,11 @@ def _lettered(cells, width, height, overlay, packed_ov):
 
 
 def braille(depth, rgb, floor, width, height, colour=True, overlay=None, *, leaders=None,
-            props=()):
+            props=(), world=True):
     """Dot rasters down to ANSI braille cells: screened body dots (`_screened`, `_towed`),
     silhouettes and depth steps, floor, `leaders`, `props` [(dots, ink[, over|ALONE|TINT])], and
-    `overlay` {(row, col): (codepoint, key)} (`callouts`)."""
+    `overlay` {(row, col): (codepoint, key)} (`callouts`); body and floor `exposed` as the 3D world's
+    are, but where the picture is a menu's (`world` False)."""
     from tools.cores import raster as c_raster, raster_braille as c_braille
     np, _k, _f, _h, _p, _bits, floor_ink, leader_ink = const()
     l_ink = leader_ink if leaders is not None else CACHED.setdefault('z', np.zeros(3))
@@ -272,8 +273,7 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, *, lead
     rows, single = _lettered(cells, width, height, overlay, packed_ov)
     if not colour:
         return rows
-    if not ink.flags.c_contiguous or ink.dtype != np.float64:
-        ink = np.ascontiguousarray(ink, np.float64)
+    ink = np.ascontiguousarray(exposed(ink) if world else ink, np.float64)
     for dots, prop_ink, *on_top in props:
         m = int(on_top[0]) if on_top else 0
         if not c_braille.braille_prop(dots, prop_ink, m, cells, hits, ink, width, height=height):

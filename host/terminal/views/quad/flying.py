@@ -85,6 +85,13 @@ def step_sink(rotor, amps, volts, dt, through, cooling, switching=True):
         rotor['cooling'], amps, volts, dt, board_airflow(rotor, through), cooling, switching=switching)
 
 
+def stood(sky, route, law, flight, begun):
+    """The craft on the spot the `route`'s row stands on - the runway's pad for a show, the course's under its first gate -,
+    still, its law and its flight `begun` (law, flight) there."""
+    begun(law, flight)
+    law.update(aerokin.stood(sky, route['card'][route['row']][1]))
+
+
 def wrecked(rotors, sky, route, law, flight, clock, dt, *, begun):
     """The wreck `dt` s older where it lies, its rotors let go (`flight.fallen`); CRASH_S on, the craft on its spot, its
     rotors at rest and its flight `begun` (law, flight) again at the card's last row that waits to be fit, its first where
@@ -95,8 +102,7 @@ def wrecked(rotors, sky, route, law, flight, clock, dt, *, begun):
         return
     pads = [k for k, waits in enumerate(route['plan']['waits'][:route['row'] + 1]) if 'fit' in waits]
     aerobatics.begun(route, max(pads, default=0), clock)
-    sky.reset()
-    begun(law, flight)
+    stood(sky, route, law, flight, begun)
     qflight.reset(rotors)
     flight.update(wreck=None, apex=0.0)
 
@@ -163,6 +169,7 @@ class Flight:
             self.route, self.law, self.flight = aerobatics.routine(flown.CARD), aerokin.fresh(), flown.fresh()
             warm_tracks(flown, self.flight, craft)
             warm_core(self.flight['core'], self.sky, self.law, self.flight, models)
+            stood(self.sky, self.route, self.law, self.flight, flown.begun)
             told(CORE_WARMED, 'CORE WARMED')
             self.rotors, failed = arming.armed(flown, opened, models, bool(buses), lambda k, n: told(
                 ARMED_FROM + ARMED_SHARE * k / n, '%d OF %d BOARDS ARMED' % (k, n)))
@@ -188,9 +195,8 @@ class Flight:
         if command.get('wind'):
             weather.kept(flight['air'])
         if command.get('reset'):
-            self.sky.reset()
             aerobatics.begun(self.route, 0, self.t)
-            self.flown.begun(self.law, flight)
+            stood(self.sky, self.route, self.law, flight, self.flown.begun)
             self.flown.reset(self.rotors)
             flight['cells'].update(flightpack.pack())
             flight.update(stage=self.flown.CARD[0][0], lap=None, apex=0.0, share=1.0, over=0.0, stood=0.0, wreck=None)

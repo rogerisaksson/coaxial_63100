@@ -219,6 +219,11 @@ def top(flight):
     return len(quad.ROTOR_AT) * quad.K_THRUST * flight.top ** 2 / quad.MASS_KG
 
 
+def begun(flight, card):
+    """(the route, the law's own) of `card` as it begins, the flight's frame put on the spot its first row stands on."""
+    return aerobatics.routine(card), aerokin.stood(flight.sky, card[0][1])
+
+
 def asked(flight, route, law, clock, dt=PASS_S, words=('fit',), share=1.0):
     """A card's row for `clock`, (its figure's name, the row): what the row's giver may know
     laid in the route (`aerokin.seen`, `spent` among `words` its word), the card moved on
@@ -252,7 +257,7 @@ def routine(flight, card, seconds=150.0, share=1.0):
     rotors' pull - till the card comes round, a thing is struck or `seconds` are up. A row a
     figure as it came: {'name', 'passes': [(clock, the frame, the lap it is on or None, its line's
     clock or None)]}."""
-    route, law, rows, clock, left = aerobatics.routine(card), aerokin.fresh(), [], 0.0, False
+    route, law, rows, clock, left = *begun(flight, card), [], 0.0, False
     while clock < seconds:
         name, row = asked(flight, route, law, clock, PASS_S, ('fit',), share)
         if flight.sky.hit or (left and route['row'] == 0):

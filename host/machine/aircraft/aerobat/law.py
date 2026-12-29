@@ -262,8 +262,8 @@ class Core:
         # On its side the wing's share is the air's it meets; rolling on, the speed it is asked: the air's, that a
         # crosswind on the rolling side swings 6.2-6.7 m/s a turn, swung a 6 m/s harrier's hang 49-60 deg.
         k_roll, speed = min(1.0, abs(row.get('roll', 0.0)) * WB['plane_roll_kh_x']), float(row.get('speed', 0.0))
-        k = flies(row, max(self.wingborne, max(abs(knife) * sum(x * x for x in u), k_roll * speed * speed)
-                           / (_AB['knife_rotate_share'] * ROTATE_M_S) ** 2))
+        k = flies(row, max(self.wingborne, abs(knife) * sum(x * x for x in u) / libm.sq(_AB['knife_rotate_share'] * ROTATE_M_S),
+                           k_roll * speed * speed / libm.sq(_AB['roll_rotate_share'] * ROTATE_M_S)))
         self.wingborne, self.wing_air = (row.get('wing', 1.0) * (x + k * (1.0 - x))
                                          for x in (self.wingborne, self.wing_air))
         return u

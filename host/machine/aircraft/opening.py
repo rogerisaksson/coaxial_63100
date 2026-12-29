@@ -58,11 +58,16 @@ OPENING = tuple(p + (HIGH_M - (HIGH_M - KNIFE_M) * d, k) for p, d, k in zip(_OPE
 
 #: The rolling harrier's line, off the prop where the knife pass was stopped, down the whole runway to its near end:
 #: down to HARRIER_H and the roll begun over its first HARRIER_IN_M, the roll over ROLL_RAMP_M before its flare. Begun
-#: 40 m along, its nose still swung 14 degrees abreast of the spectator.
-HARRIER_FROM_M, HARRIER_IN_M, FLARE_IN_M = 62.0, 12.0, 3.0
+#: 40 m along, its nose still swung 14 degrees abreast of the spectator. Flown at HARRIER_OUT_M_S to the runway's strip, and
+#: slowed over HARRIER_SLOW_M there: past its end no one sees it. Climbed to the prop-hang's height over its flare: its
+#: tail hangs 5 to 10 cm lower on the prop, and was put so deep in the runway; begun 4 m earlier, as the roll is left, the
+#: climb raised its nose half a degree over the strip's end, 6.4 degrees from its lowest in a wind where its roll rocks it 5.7.
+HARRIER_FROM_M, HARRIER_IN_M, FLARE_IN_M, HARRIER_OUT_M_S, HARRIER_SLOW_M = 62.0, 12.0, 3.0, 7.6, 6.0
+_HARRIER_N = int(HARRIER_FROM_M - RUNWAY_ALONG[0]) + 2
 HARRIER = tuple((HARRIER_FROM_M - k, 0.0, math.pi, 0.0,
-                 HIGH_M - (HIGH_M - HARRIER_H) * ramp(k / HARRIER_IN_M), 0.0)
-                for k in range(int(HARRIER_FROM_M - RUNWAY_ALONG[0]) + 2))
+                 HIGH_M - (HIGH_M - HARRIER_H) * ramp(k / HARRIER_IN_M)
+                 + (STUNTS['hover']['height'] - HARRIER_H) * ramp((k - _HARRIER_N + 1 + FLARE_IN_M) / FLARE_IN_M), 0.0)
+                for k in range(_HARRIER_N))
 #: The runway's line, out along it (1) and back (-1), past both its ends; how fast along it a run is held to it, from none
 #: to whole.
 RUN_LINED_M_S = (2.0, 5.0)
@@ -105,16 +110,18 @@ def opening(route, _now):
 
 def rolling_harrier(route, _now):
     """The routine's rolling harrier (`aerobatics.fly`'s giver): HARRIER's line down the whole runway in a slow high-alpha
-    roll (`rolling_harrier`), flared onto its near end; `passed` there."""
+    roll (`rolling_harrier`), its tail striking the runway as it comes round, no higher in gusts; flared onto its near end,
+    `passed` there."""
     s, rate = _followed(route, 'harrier', HARRIER, wn=AB_TRACK['roll_track_wn'])
     end = len(HARRIER) - 1
     route['holds'] = (route.get('holds', ()), ('passed',))[int(s >= end - 1)]
     rolls = ramp((s - 0.5 * HARRIER_IN_M) / ROLL_RAMP_M) * (1.0 - ramp((s - (end - FLARE_IN_M - ROLL_RAMP_M)) / ROLL_RAMP_M))
-    lift = GUST_S * route.get('seen', {}).get('gust', 0.0)
+    slow = ramp((s - (HARRIER_FROM_M - RUNWAY_ALONG[1]) + HARRIER_SLOW_M) / HARRIER_SLOW_M)
+    asked = HARRIER_OUT_M_S + (HARRIER_M_S - HARRIER_OUT_M_S) * slow
     return dict(CRUISE, turn=math.degrees(rate), **on(HARRIER, s),
-                height=at(HARRIER, s + LEAD_S[0] * HARRIER_M_S, False)[4] + lift, knife=0.0, roll=HARRIER_ROLL * rolls,
-                speed=min(HARRIER_M_S, math.sqrt(2.0 * FLARE_M_S2 * max(0.0, end - s))),
-                light=0.1, lined=0.0, lean=G15_M_S2)
+                height=at(HARRIER, s + LEAD_S[0] * asked, False)[4], knife=0.0, roll=HARRIER_ROLL * rolls,
+                speed=min(asked, math.sqrt(2.0 * FLARE_M_S2 * max(0.0, end - s))),
+                light=0.1, lined=0.0, lean=G15_M_S2, skim=ROLLING_HARRIER['skim'])
 
 
 def run(route, now, *, asked, way, until, over):

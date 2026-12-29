@@ -195,7 +195,7 @@ def _render_humanoid(width: int, height: int, yaw_deg: float) -> tuple[Text, ...
     m = shapes.view(yaw_deg, 8.0)
     fine = engine.fine(engine.camera(width, height, reach * ROBOT_MARGIN, distance=3.0, zoom=0.88))
     depth, rgba = lit.splat((pos_c, nrm, mat, uv), m, fine, np.zeros(3, dtype=np.float32))
-    raw = lit.braille(depth, rgba, np.zeros_like(depth), width, height, colour=True)
+    raw = lit.braille(depth, rgba, np.zeros_like(depth), width, height, colour=True, world=False)
     return _normalize_ansi(list(raw), width, height)
 
 

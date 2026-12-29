@@ -21,9 +21,9 @@ class Sky(hsky.Sky):
         self.yaw_force, self.phase = 0.0, 0.0
         hsky.init_sky(self, mjcf(things), SKID_M + FOOT_M)
 
-    def reset(self):
-        """Return the ornithopter to its claws at the origin, still, nothing struck."""
-        super().reset()
+    def reset(self, at=(0.0, 0.0)):
+        """Return the ornithopter to its claws on its spot, still, nothing struck."""
+        super().reset(at)
         self.phase = 0.0
 
     def state(self, copy=True):

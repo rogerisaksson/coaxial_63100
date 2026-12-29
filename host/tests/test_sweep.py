@@ -5,6 +5,8 @@ import math
 import random
 import sys
 
+from scraped_kit import (test_a_blades_tip_gives_so_far, test_the_helicopter_scrapes_its_blades_down_the_runway,
+                         test_the_tail_holds_its_pirouettes)
 from tools.dev.focus import chosen
 from views_kit import Report
 
@@ -13,8 +15,9 @@ def _swept(name, rows, report):
     """`rows` (stage, along, across, m up, m/s, struck) checked: past the runway's middle - the
     spectator beside it - fast and low on the sweep's line, home for its figures."""
     from machine.aircraft import sweep
-    low = sweep.ACROSS_M - 2.0 * sweep.TURN_M
-    past = [r for r in rows if r[0] == 'sweep' and abs(r[1] + 2.0) < 1.0 and abs(r[2] - low) < 1.0]
+    low, swept = sweep.ACROSS_M - 2.0 * sweep.TURN_M, [r for r in rows if r[0] == 'sweep']
+    out = min(range(len(swept)), key=lambda k: swept[k][1])                 # off the pad, beside that line, it is slow yet
+    past = [r for r in swept[out:] if abs(r[1] + 2.0) < 1.0 and abs(r[2] - low) < 1.0]
     home = [r for r in rows if r[0] == 'hover']
     report.check('%s sweeps past the runway\'s middle fast and low on its line, then home' % name,
                  bool(past) and min(r[4] for r in past) > 8.0 and max(r[3] for r in past) < 2.0
@@ -38,9 +41,9 @@ def test_the_helicopter_and_the_ornithopter_sweep(report):
     from machine.aircraft import aerobatics, aerokin, grounds, helicopter, ornithopter, pull, sweep
     dt, tick = 0.02, 0.002
     for craft in (helicopter, ornithopter):
-        sky, core, law = craft.Sky(grounds.solids()), craft.Core(), aerokin.fresh()
+        sky, core, card = craft.Sky(grounds.solids()), craft.Core(), sweep.opened(craft.CARD, craft.SWEEP)
         sky.stand(False)
-        route, rows = aerobatics.routine(sweep.opened(craft.CARD, *craft.SWEEP)), []
+        route, law, rows = aerobatics.routine(card), aerokin.stood(sky, card[0][1]), []
         top, have = craft.K_THRUST * pull.held(pull.I_MAX) ** 2 / craft.MASS_KG, craft.COURSE_SPHERE
         whole = aerokin.HEADROOM * craft.PULL_MAX
         for k in range(int(60.0 / dt)):
@@ -231,7 +234,8 @@ ROSTER = (test_the_helicopter_and_the_ornithopter_sweep,
           test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor,
           test_a_figure_flies_on_the_thrust_its_row_keeps, test_a_rows_mode_is_taken_at_once,
           test_a_nose_stop_tilts_nothing, test_a_row_comes_round_to_its_heading,
-          test_helicopter_home_stays_upright)
+          test_helicopter_home_stays_upright, test_the_helicopter_scrapes_its_blades_down_the_runway,
+          test_a_blades_tip_gives_so_far, test_the_tail_holds_its_pirouettes)
 
 
 def main(argv=None):

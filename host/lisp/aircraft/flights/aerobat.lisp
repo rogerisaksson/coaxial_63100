@@ -106,8 +106,10 @@
 (defstunt high
   (base high) (height 3.6m))
 
+; Hung on its propeller, its tail's fin brushing the runway in every air (`skim`): lifted for gusts it was 0.5 m over it.
+; Asked lower it leant on the fin and rocked: 2.4 degrees for 1.3 in still air.
 (defstunt torque_roll
-  (base hover) (turn 220.0deg_s))
+  (base hover) (turn 220.0deg_s) (skim 1.0))
 
 (defstunt knife_circle
   (base orbit) (height 0.9m) (slide 3.0m_s) (turn FUNNEL_TURN_DEG_S))
@@ -122,9 +124,12 @@
   (base hover) (height 0.46m) (pace 5.0m_s) (speed 20.0m_s)
   (knife -1.0) (lean 147.15m_s2) (home 0.0) (lined 0.0))
 
+; Slow enough to stand on its tail, 53 degrees nose up, and so low that what of the tail hangs lowest as the aerobat rolls
+; strikes the runway: the fin on its back, a stabiliser's tip on either side. At 7.6 m/s and 0.515 m it touched 0.3 % of the
+; pass, and never in a gust. Lower its nose rocks more than 6 degrees: 6.3 at 0.42 m, 8.3 at 5.8 m/s there.
 (defstunt rolling_harrier
-  (base hover) (height 0.515m) (pace 5.0m_s) (speed 7.6m_s)
-  (roll 0.72) (lean 147.15m_s2) (home 0.0) (lined 0.0))
+  (base hover) (height 0.44m) (pace 5.0m_s) (speed 6.3m_s)
+  (roll 0.72) (lean 147.15m_s2) (home 0.0) (lined 0.0) (skim 1.0))
 
 (defstunt unwind
   (base unwind) (height 0.9m) (pace 2.5m_s) (slide -3.0m_s))
@@ -154,7 +159,7 @@
 ; the floor in 4 flights of 80 in gusts, at 1.6 m in 1 of 160: a gust sinks it 1.6 m, at 2.2 m none -, rolled upright and
 ; snapped to the wall abreast of the spectator. Snapped off its side, the wall turned 5 times a second.
 (defstunt inverted_harrier
-  (base rolling_harrier) (height 2.2m) (roll 0.0) (knife -2.0))
+  (base rolling_harrier) (height 2.2m) (speed 7.6m_s) (roll 0.0) (knife -2.0) (skim 0.0))
 
 (defstunt roll_out
   (base inverted_harrier) (knife 0.0))

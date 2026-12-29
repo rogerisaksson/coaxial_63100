@@ -80,8 +80,7 @@ def build_aircraft(crafts=None):
     ctrl_blk = compile_control.blocks(crafts, inv, ar, hover, aero_blk, body_blk, step_s=step_s, amb=amb, pull_cfg=pull_cfg,
                                       ctl=ctl, env=env, lib=lib)
     return {'blocks': {**aero_blk, **body_blk, **ctrl_blk}, **compile_parts.parts(
-        crafts, env, ar, aero_blk, ctrl_blk['quad_attitude_impedance'][1], step_s=step_s, inv=inv, mat=mat, lib=lib, ctl=ctl,
-        g=g, pull_cfg=pull_cfg)}
+        crafts, env, ar, aero_blk, ctrl_blk, step_s=step_s, inv=inv, mat=mat, lib=lib, ctl=ctl, g=g, pull_cfg=pull_cfg)}
 
 
 def compile_spec(spec: str | os.PathLike[str] | dict):

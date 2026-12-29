@@ -1,6 +1,6 @@
 """The crafts' runtime parts as the compiler lays them: pack, laws, floor, instruments, weather.
 
-    laid = compile_parts.parts(crafts, env, ar, aero_blk, quad_imp, step_s=s, inv=i, mat=m, lib=l, ctl=k, g=g, pull_cfg=p)
+    laid = compile_parts.parts(crafts, env, ar, aero_blk, ctrl_blk, step_s=s, inv=i, mat=m, lib=l, ctl=k, g=g, pull_cfg=p)
 
 What `machine.aircraft.compile.part(name)` answers of, {name: dict}: the flight pack, the quad's handoff and the plane's
 law on wheels and wing-borne, the planner's floor and the same floor as MuJoCo's contacts, the gimbal, the instruments'
@@ -8,6 +8,7 @@ noise, the servos and the weather.
 """
 import math
 
+from machine import libm
 from machine.aircraft import design as _d, polars, servoed, solved
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero, contacts
@@ -115,10 +116,13 @@ def _aerobat(ar, w, mujoco, *, skim_m, path_pole, hold):
             'push_s': round(_d.AEROBAT_PUSH_CYCLES / (_d.AEROBAT_PUSH_RATE_S / step_s), 1), **_d.AERO_LAW}
 
 
-def _mujoco(crafts, aero_blk, floor_solref, *, mu_dry, step_s, mat, lib, g):
-    """The simulator's world: its step, the skids', the tail's and the wheels' contacts, each as hard as it may sink under its
-    craft's weight, the discs' thickness and the hulls of the crafts drawn by hand."""
+def _mujoco(crafts, aero_blk, floor_solref, *, mu_dry, step_s, mat, lib, g, heli_rad_s):
+    """The simulator's world: its step, the skids', the tail's, the wheels' and the helicopter's blades' contacts, each as
+    hard as it may sink under its craft's weight, the discs' thickness and the hulls of the crafts drawn by hand; the main
+    rotor's drive governed at `heli_rad_s`."""
     ae, foot_r = crafts['aerobat'], float(crafts['shared']['foot_r_m'])
+    mr = aero_blk['swashplate_550_3d'][1]
+    sag_m = contacts.blade_sag(float(crafts['shared']['mass_kg']) * g, mr['rotor_inertia'], heli_rad_s, mr['radius'])
     roll_mu = float(ae['roll_mu'])
     skid_arms = contacts.rolling_arms(foot_r, mu_dry, rolling=False)
     wheel_arms = contacts.rolling_arms(foot_r, roll_mu, rolling=True)
@@ -130,6 +134,8 @@ def _mujoco(crafts, aero_blk, floor_solref, *, mu_dry, step_s, mat, lib, g):
             'tail_mu': round(0.5 * mu_dry, 2),
             'wheel_solref_s': contacts.solref_period(foot_r * foot_r, g, floor_solref), 'wheel_mu': roll_mu,
             'wheel_torsion_m': wheel_arms[0], 'wheel_roll_m': wheel_arms[1],
+            'blade_solref_s': contacts.solref_period(sag_m, g, floor_solref),
+            'blade_graze_m': round(mr['radius'] * libm.sin(math.radians(_d.HELI_GRAZE_DEG)), 3), 'blade_skim_m': _d.HELI_SKIM_M,
             'prop_half_m': solver_aero.disc_half_height(a_pd),
             'rotor_half_m': aero_blk['quad_x_16x14'][1]['disc_half_height'],
             'helicopter': dict(_d.HELI_MJCF),
@@ -173,14 +179,16 @@ def _weather(w, discs):
             'shear_most': float(w['shear_most']), 'rise_m': float(w['rise_m']), 'discs': discs}
 
 
-def parts(crafts, env, ar, aero_blk, quad_imp, *, step_s, inv, mat, lib, ctl, g, pull_cfg):
-    """Every runtime part, {name: dict}: the arena `ar`, the polars' blocks `aero_blk` and the quad's impedance `quad_imp`
+def parts(crafts, env, ar, aero_blk, ctrl_blk, *, step_s, inv, mat, lib, ctl, g, pull_cfg):
+    """Every runtime part, {name: dict}: the arena `ar`, the polars' blocks `aero_blk` and the crafts' control's `ctrl_blk`
     already laid, the pull's table `pull_cfg` as it is."""
+    quad_imp = ctrl_blk['quad_attitude_impedance'][1]
     sh, qc, ae = crafts['shared'], crafts['quadcopter'], crafts['aerobat']
     ins, w, mu_dry = env['instruments'], env['weather'], float(env['mu_dry'])
     skim_m, floor_solref = float(ae['tail_contact_m']), round(_d.CONTACT_SOLREF_STEPS * step_s, 4)
     mpc = _mpc(ae, ar, ins['gnss'][0], ctl=ctl, g=g, skim_m=skim_m)
-    mujoco = _mujoco(crafts, aero_blk, floor_solref, mu_dry=mu_dry, step_s=step_s, mat=mat, lib=lib, g=g)
+    mujoco = _mujoco(crafts, aero_blk, floor_solref, mu_dry=mu_dry, step_s=step_s, mat=mat, lib=lib, g=g,
+                     heli_rad_s=ctrl_blk['heli_3d_governor'][1]['main_speed'])
     return {
         'defaults': (float(qc['mass_kg']) * g, float(ar['orbit_m_s'])),
         'pack': _pack(env['flight_pack']),
