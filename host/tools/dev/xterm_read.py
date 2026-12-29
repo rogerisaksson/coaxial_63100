@@ -12,10 +12,7 @@ its prompt); every byte it writes goes to xterm.js (headless, VS Code's own wher
 answers is typed back at it. The screen is asked for when the page stands open (OPENED): as it opened, its window
 dragged smaller, larger and back, another page opened from it and the first one back - each with the page's process
 stopped where a frame was written whole, that frame's own cells (`terminal.ui.tty_cells`) held against the screen -;
-and when the page has left on LEAVE. `judged` holds each against what a whole terminal shows - the alternate screen
-taken and given back, every cell the frame's (none stale, none erased in a ground the frame does not mean), every
-glyph the cells the page counts for it, Braille drawn, the window filled, the keys' and the mouse's modes given back,
-the shell's screen and its scrollback as the page found them - and tells the frames a second xterm.js got.
+and when the page has left on LEAVE; what they hold against the page is `xterm_judged.judged`'s.
 """
 import argparse
 import contextlib
@@ -34,34 +31,25 @@ from tools.dev import xterm_js  # noqa: E402
 from tools.dev.fresh import LEAVE_S, OPEN, OPEN_S, SIZE  # noqa: E402
 from tools.dev.job_limit import bounded  # noqa: E402
 from tools.dev.typed_at import Typed  # noqa: E402
+from tools.dev.xterm_judged import DRAGGED, HELD, OPENED, PROMPT, TYPED, WINDOWS, judged  # noqa: E402
 
-#: The window dragged to, cells, smaller than SIZE and then larger; the frames waited for at each look, and how long
-#: they may take by hand, s - in a relay's job no longer than what is left of its limit (`job_limit.bounded`).
-RESIZED, GROWN, FRAMES, FRAMES_S = (120, 36), (160, 50), 60, 120
+#: The frames waited for at each look, and how long they may take by hand, s - in a relay's job no longer than what is
+#: left of its limit (`job_limit.bounded`).
+FRAMES, FRAMES_S = 60, 120
 #: How often the page's bytes are handed to xterm.js, s; the key that leaves a page.
 FEED_S, LEAVE = 0.002, 'q'
 #: A frame's synchronized update (DEC 2026), as the page's writer begins and ends each.
 SYNC_BEGIN, SYNC_END = b'\x1b[?2026h', b'\x1b[?2026l'
 #: What VS Code's terminal tells a program of itself; a POSIX terminal's name beside.
 VSCODE, NAMED = {'TERM_PROGRAM': 'vscode', 'COLORTERM': 'truecolor'}, {'TERM': 'xterm-256color'}
-WINDOWS = os.name == 'nt'
-#: The glyph xterm.js puts for bytes that are no character; Braille's first and last.
-NO_CHARACTER, BRAILLE = '\ufffd', ('\u2801', '\u28ff')
-#: The looks while the page stands open: opened, its window dragged smaller, larger and back as it opened - left at
-#: the size the shell's screen was found at: a pseudoconsole repaints that screen as its own window stands, and after
-#: one dragged larger it stood 6 lines off where xterm.js's did, the page writing nothing on it -, switched to another
-#: page and back.
-OPENED = ('open', 'resized', 'grown', 'restored', 'switched', 'back')
-#: The windows of the looks dragged to.
-DRAGGED = (('resized', RESIZED), ('grown', GROWN), ('restored', SIZE))
-#: The shell's lines the page opens over - more than the window holds -, its prompt, the command typed at it, and the
-#: key that then starts the page, read unechoed.
+#: The shell's lines the page opens over - more than the window holds -, and the key that starts the page once the
+#: command is typed at its prompt (PROMPT, TYPED), read unechoed.
 FOUND = ''.join('found %02d: a line the shell left on its screen\n' % k for k in range(1, 61))
-PROMPT, TYPED, GO = '$ ', 'python -m terminal', '\r'
+GO = '\r'
 #: The words a page's failure holds the terminal at till Enter is typed (`loader.held`): GO typed then.
-#: The lines told of a screen left otherwise than it was found.
-UNLIKE = 8
 HOLD = 'Enter for the front page'
+#: The characters told of a page a wait stood at, how long xterm.js is given to show them, s.
+STOOD, STOOD_S = 600, 5.0
 #: The shell, as a program: its lines and prompt; the command read as a shell reads a line, echoed; then the page's own
 #: words run, on the go read unechoed - till then nothing more is written, and the screen it found is looked at.
 SHELL = '''import os, subprocess, sys
@@ -90,6 +78,20 @@ SWITCH = (('a', 'SHAFT ANGLE'), ('\x1b' if WINDOWS else '\x1b[27u', 'COAXIAL 631
 QUIET_S, TRIES, LOOK_S, SETTLE_S = 0.4, 20, 0.25, 3.0
 #: Windows' right to stop a process's threads and let them go on (PROCESS_SUSPEND_RESUME).
 SUSPEND_RESUME = 0x0800
+
+
+class Stood(Exception):
+    """A wait on the page that came to nothing: what was waited for, and how long."""
+
+
+def _waited(what, wait, most):
+    """What `wait` brought in the seconds it is given - what is left of the relay's limit (`job_limit.bounded`), `most`
+    by hand -; `Stood` where nothing: the looks after it would be at a page that is not there."""
+    seconds = bounded(most)
+    came = wait(seconds)
+    if came is None or came is False:
+        raise Stood('%s: not in the %.0f s waited' % (what, seconds))
+    return came
 
 
 class Fed:
@@ -220,8 +222,8 @@ def _banded(run, term, words, seconds):
     """Whether the screen's first row came to hold `words`, a page's band, in `seconds`; a page's failure held for
     Enter (HOLD) answered once on the way."""
     end, answered = time.monotonic() + seconds, False
-    while time.monotonic() < end:
-        lines = term.seen()['lines']
+    while (left := end - time.monotonic()) > 0.0:
+        lines = term.seen(max(left, STOOD_S))['lines']
         if words in lines[0]:
             return True
         if not answered and any(HOLD in line for line in lines):
@@ -233,48 +235,56 @@ def _banded(run, term, words, seconds):
 
 def _shelled(run, term, fed, seen):
     """`seen` told the screen the shell leaves the page (`found`): its lines, the command typed and read; the page's go."""
-    seen['shelled'] = bool(run.until((PROMPT.strip(),), bounded(OPEN_S)))
+    _waited('the shell\'s prompt', lambda s: run.until((PROMPT.strip(),), s), OPEN_S)
     fed.quiet(QUIET_S)
     began = len(run.wrote)
     run.type(TYPED + '\r')
-    run.until((TYPED,), bounded(OPEN_S), began)
+    _waited('the command typed, echoed', lambda s: run.until((TYPED,), s, began), OPEN_S)
     fed.quiet(QUIET_S)
     seen['found'] = term.seen()
     run.type(GO)
 
 
+def _framed(term, fed, seen, look, cells):
+    """`seen` told the `look`: FRAMES more frames waited for, then the screen and its frame held (`_held`)."""
+    _waited('%d frames of the look %s' % (FRAMES, look), lambda s: fed.frames(FRAMES, s), FRAMES_S)
+    seen.setdefault('fps', rate(fed.ends[-FRAMES:]))
+    seen[look], seen[look + ' held'] = _held(term, fed, cells)
+
+
 def _looked(run, term, fed, seen, mark, cells, switch):
-    """`seen` filled: the screen the page found, whether it opened - a page named first that failed answered at its
-    hold (HOLD) -, each of OPENED with its frame held, the pages switched to, the frames a second at the first, its exit
-    code, the screen it left - each wait what is left of the relay's limit at most (`job_limit.bounded`)."""
+    """`seen` filled: the screen the page found, each of OPENED with its frame held once the page opened - one named
+    first that failed answered at its hold (HOLD) - and once it was switched to, the frames a second at the first, its
+    exit code, the screen it left; `Stood` at the first wait that comes to nothing (`_waited`)."""
     _shelled(run, term, fed, seen)
-    if run.until((mark, HOLD), bounded(OPEN_S)) == HOLD:
+    if _waited('the page, open or held', lambda s: run.until((mark, HOLD), s), OPEN_S) == HOLD:
         run.type(GO)
-    seen['waited'] = bounded(OPEN_S)
-    seen['opened'] = bool(run.until((mark,), seen['waited']))
-    seen['look_s'] = bounded(FRAMES_S)
-    seen['framed'] = fed.frames(FRAMES, seen['look_s'])
-    seen['fps'] = rate(fed.ends[-FRAMES:])
-    seen['open'], seen['open held'] = _held(term, fed, cells)
+        _waited('the page open, its hold answered', lambda s: run.until((mark,), s), OPEN_S)
+    _framed(term, fed, seen, OPENED[0], cells)
     for look, size in DRAGGED:
         term.resize(size)
         run.drag(size)
-        seen['look_s'] = bounded(FRAMES_S)
-        seen['framed'] = fed.frames(FRAMES, seen['look_s']) and seen['framed']
-        seen[look], seen[look + ' held'] = _held(term, fed, cells)
-    seen['switched to'] = []
+        _framed(term, fed, seen, look, cells)
     for look, (key, band) in zip(OPENED[-2:], switch):
         run.type(key)
-        seen['switched to'].append((band, _banded(run, term, band, bounded(OPEN_S))))
-        seen['look_s'] = bounded(FRAMES_S)
-        seen['framed'] = fed.frames(FRAMES, seen['look_s']) and seen['framed']
-        seen[look], seen[look + ' held'] = _held(term, fed, cells)
+        _waited('%s switched to' % band, lambda s, band=band: _banded(run, term, band, s), OPEN_S)
+        _framed(term, fed, seen, look, cells)
     run.type(LEAVE)
-    seen['exit'] = run.ended(bounded(LEAVE_S))
+    seen['exit'] = _waited('the page\'s exit', run.ended, LEAVE_S)
     fed.close()
     seen['left'] = term.seen()
     said = run.said()
     seen['begun'], seen['ended'] = said.count(SYNC_BEGIN), said.count(SYNC_END)
+
+
+def _standing(run, term, fed):
+    """The last of what the page shows as a wait on it ends: xterm.js' screen, the words written where it tells none."""
+    fed.passed()
+    try:
+        lines = term.seen(STOOD_S)['lines']
+    except RuntimeError:
+        lines = run.shown(max(0, len(run.wrote) - STOOD)).split('\n')
+    return ' / '.join(line.strip() for line in lines if line.strip())[-STOOD:]
 
 
 def switched(words):
@@ -287,10 +297,10 @@ def switched(words):
 
 def read(words, root, env=None, conpty=None, mark=OPEN):
     """What xterm.js saw of the program `words` run from `root` on a terminal of SIZE, opened from SHELL's screen:
-    {'runtime', 'shelled', 'found', 'opened', 'framed', 'fps', 'switched to', 'exit', 'begun', 'ended', 'left', each of
-    OPENED: its screen (`xterm_js.Xterm.seen`), and each with ' held': its frame's cells held against it
-    (`xterm_js.Xterm.held`)}; None where no xterm.js is here (`xterm_js.runtime`). `mark`: the word that tells the page
-    open; `conpty`: `typed_at.Typed`'s."""
+    {'runtime', 'found', 'fps', 'exit', 'begun', 'ended', 'left', each of OPENED: its screen (`xterm_js.Xterm.seen`), and
+    each with ' held': its frame's cells held against it (`xterm_js.Xterm.held`)}, till a wait on it came to nothing:
+    what it waited for and what the page showed then 'stood'; None where no xterm.js is here (`xterm_js.runtime`).
+    `mark`: the word that tells the page open; `conpty`: `typed_at.Typed`'s."""
     runtime = xterm_js.runtime()
     if runtime is None:
         return None
@@ -305,118 +315,13 @@ def read(words, root, env=None, conpty=None, mark=OPEN):
         fed = Fed(run, term)
         try:
             _looked(run, term, fed, seen, mark, cells, switched(words))
+        except Stood as stood:
+            seen['stood'] = '%s; on the screen: %s' % (stood, _standing(run, term, fed))
         finally:
             fed.close()
             run.close()
             term.close()
     return seen
-
-
-def _drawn(look, screen):
-    """What the screen `screen` of the look `look` holds against the page while it is shown."""
-    from rich.cells import cell_len
-    text = ''.join(screen['lines'])
-    faults = [] if screen['buffer'] == 'alternate' else ['%s: on the %s screen, not the alternate' % (look, screen['buffer'])]
-    faults += ['%s: the cursor shown' % look] if screen['modes']['showCursor'] else []
-    faults += ['%s: bytes that are no character drawn' % look] if NO_CHARACTER in text else []
-    faults += [] if any(BRAILLE[0] <= glyph <= BRAILLE[1] for glyph in text) else ['%s: no Braille drawn' % look]
-    wide = sorted('%s U+%04X: %d cells, %d counted' % (glyph, ord(glyph[0]), cells, cell_len(glyph))
-                  for glyph, cells in screen['widths'].items() if cells != cell_len(glyph))
-    return faults + ['%s: %d glyphs wider or narrower than counted: %s' % (look, len(wide), '; '.join(wide[:4]))] * bool(wide)
-
-
-#: What each count of a frame held against the screen tells (`xterm_js.Xterm.held`).
-HELD = (('stale', 'cells shown that the frame does not draw'),
-        ('erased', 'blank cells in a ground the frame does not mean'),
-        ('looks', 'glyphs in a look the frame does not mean'))
-
-
-def _whole(look, held):
-    """What the frame held against the screen of `look` (`xterm_js.Xterm.held`) holds against the page."""
-    if held is None:
-        return ['%s: no frame written whole to hold the screen to' % look]
-    faults = [] if held['size'] == held['window'] else [
-        '%s: a frame of %d by %d in a window of %d by %d' % (look, *held['size'], *held['window'])]
-    for kind, words in HELD:
-        count, told = held[kind]
-        faults += ['%s: %d %s (column,row shown for meant): %s' % (look, count, words, '; '.join(told))] * bool(count)
-    return faults
-
-
-def _found_again(found, left, said=()):
-    """What the normal screen after the page left holds against the one the page found, `said` under its lines - the
-    red lines the pages said on the tube's screen, a closing's and a page's own (`reds.said_again`) -: its lines - in
-    the window and its scrollback - and the cursor's place among them."""
-    was, now = found['normal'], left['normal']
-    lines, cursor = was['lines'] + list(said), [was['cursor'][0], was['cursor'][1] + len(said)]
-    faults = []
-    if now['lines'] != lines:
-        first = next((k for k, (a, b) in enumerate(zip(now['lines'], lines)) if a != b),
-                     min(len(now['lines']), len(lines)))
-        shown = '\n'.join(now['lines'][first:first + UNLIKE]) or '(none)'
-        meant = lines[first] if first < len(lines) else '(none)'
-        faults.append('left: the normal screen not the one the page found: %d lines for %d, the first unlike at %d: '
-                      '%r for %r' % (len(now['lines']), len(lines), first, shown, meant[:60]))
-    return faults + ([] if now['cursor'] == cursor else ['left: the cursor at %s for %s' % (now['cursor'], cursor)])
-
-
-def _given_back(screen):
-    """What the screen after the page left holds against it: a mode of the terminal's not given back."""
-    modes, kitty = screen['modes'], screen['kitty']
-    faults = [] if screen['buffer'] == 'normal' else ['left: on the %s screen still' % screen['buffer']]
-    faults += [] if modes['showCursor'] else ['left: the cursor hidden still']
-    faults += [] if modes['mouseTrackingMode'] == 'none' else ['left: the mouse reported still (%s)' % modes['mouseTrackingMode']]
-    faults += ['left: pastes bracketed still'] if modes['bracketedPasteMode'] else []
-    faults += ['left: a synchronized update open'] if modes['synchronizedOutputMode'] else []
-    if not WINDOWS:                     # a pseudoconsole asks for the focus itself, and keeps it asked
-        faults += ['left: the focus reported still'] if modes['sendFocusMode'] else []
-        faults += [] if not (kitty['flags'] or kitty['mainStack']) else ['left: the kitty protocol pushed still (%s)' % kitty]
-    return faults
-
-
-def _ran(seen):
-    """What the run `seen` holds against the page: its exit, its frames and their updates, the shell's screen it
-    found looked at before it opened."""
-    faults = [] if seen['exit'] == 0 else ['the page left with %s' % seen['exit']]
-    look_s = seen.get('look_s', FRAMES_S)
-    faults += [] if seen['framed'] else ['fewer than %d frames in %.0f s at a look' % (FRAMES, look_s)]
-    faults += [] if seen['begun'] == seen['ended'] else ['%d synchronized updates begun, %d ended' % (seen['begun'], seen['ended'])]
-    found = seen['found']
-    return faults + ([] if found['buffer'] == 'normal' and found['normal']['lines'][-1:] == [PROMPT + TYPED] else [
-        "found: the shell's screen not seen before the page opened (%s)" % found['buffer']])
-
-
-def _shown(seen):
-    """What the looks while the page stood open (OPENED) hold against it: each drawn whole and held to its frame, each
-    window dragged to filled, each page switched to shown."""
-    faults = []
-    for look in (look for look in OPENED if look in seen):
-        faults += _drawn(look, seen[look]) + _whole(look, seen[look + ' held'])
-    for look, size in DRAGGED:
-        faults += [] if seen[look]['lines'][-1].strip() else ['%s: the last row of %d by %d empty' % (look, *size)]
-        faults += [] if seen[look]['edge'] else ['%s: no row reaches the last column of %d by %d' % (look, *size)]
-    return faults + ['switched: %s never shown' % band for band, shown in seen['switched to'] if not shown]
-
-
-def _keyed(seen):
-    """What the open page's keys hold against it off Windows - whose keys come as its console's records, the
-    protocol never asked: the kitty protocol pushed, the focus reported."""
-    if WINDOWS:
-        return []
-    from terminal.ui import kitty
-    told = seen['open']['kitty']['flags']
-    faults = [] if told == kitty.FLAGS else ['open: the kitty protocol at %d, %d pushed' % (told, kitty.FLAGS)]
-    return faults + ([] if seen['open']['modes']['sendFocusMode'] else ['open: the focus not reported'])
-
-
-def judged(seen, said=()):
-    """What `seen` (`read`) holds against the page: [] where xterm.js shows it whole, the shell's screen given back as
-    found with `said` under its lines (`_found_again`)."""
-    if not seen['opened']:
-        return ['the page never opened in the %.0f s waited: ' % seen.get('waited', OPEN_S)
-                + ' / '.join(line for line in seen.get('found', {}).get('lines', ()) if line.strip())[-400:]]
-    return (_ran(seen) + _shown(seen) + _keyed(seen) + _given_back(seen['left'])
-            + _found_again(seen['found'], seen['left'], said))
 
 
 def main(argv=None):
@@ -435,12 +340,12 @@ def main(argv=None):
     if seen is None:
         print('xterm_read: no xterm.js here - VS Code installed, or node on PATH and tools/dev/xterm_js.py run')
         return 2
-    if args.screen:
+    if args.screen and 'open' in seen:
         with open(args.screen, 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(seen['open']['lines']) + '\n')
     faults = judged(seen)
     print('xterm_read: %s; %s' % (seen['runtime'], ('the pseudoconsole %s' % conpty) if conpty else 'the system\'s terminal'))
-    print('xterm_read: %.1f frames a second, %d synchronized updates' % (seen['fps'], seen['ended']))
+    print('xterm_read: %.1f frames a second, %d synchronized updates' % (seen.get('fps', 0.0), seen.get('ended', 0)))
     for fault in faults:
         print('  ' + fault)
     print('xterm_read: ' + ('red: %d faults' % len(faults) if faults else 'xterm.js shows the page whole'))

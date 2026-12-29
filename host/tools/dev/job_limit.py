@@ -34,6 +34,12 @@ def limited(name: str, seconds: float) -> float:
     return max(timeout(name), LIMIT_X * seconds)
 
 
+def _till(limit: str) -> float:
+    """s till the relay cuts this job, `limit` s from its start."""
+    import psutil
+    return float(limit) - (time.time() - psutil.Process().create_time())
+
+
 def left(seconds: float | Callable[[], float]) -> float | None:
     """`seconds` (a callable's, asked then); in a relay's job (LIMIT) what is left SAY_S before the relay's limit,
     at the host's measured pace (`runner.limit`), None where it sets none."""
@@ -42,17 +48,16 @@ def left(seconds: float | Callable[[], float]) -> float | None:
         return seconds() if callable(seconds) else seconds
     if not limit:
         return None
-    import psutil
-    gone = float(limit) - (time.time() - psutil.Process().create_time())
+    gone = _till(limit)
     return gone - SAY_S if gone > SAY_S else gone
 
 
 def bounded(seconds: float) -> float:
-    """s a wait inside a job may take: what is left of the relay's limit (`left`), `seconds` by hand and where the relay
-    sets none - a wait that ends before the relay's cut says what it waited for, where a cut job says only where it
-    stood."""
-    gone = left(seconds)
-    return seconds if gone is None else max(0.0, gone)
+    """s a wait inside a job may take: what is left till SAY_S before the relay's limit, `seconds` by hand and where the
+    relay sets none - a wait that ends before the relay's cut says what it waited for, where a cut job says only where
+    it stood. Those last seconds are no wait's: a second wait took them (`left`), the first's words cut with the job."""
+    limit = os.environ.get(LIMIT)
+    return max(0.0, _till(limit) - SAY_S) if limit else seconds
 
 
 def told(timeout: float | None) -> str:

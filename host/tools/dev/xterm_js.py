@@ -147,23 +147,28 @@ class Xterm:
         """The terminal's window made `size`."""
         self._step({'size': list(size)})
 
-    def seen(self):
-        """The screen once all written before is parsed: {'buffer', 'modes', 'kitty', 'size', 'lines', 'edge', 'widths',
-        'normal'} - the normal screen's lines kept and the cursor's place among them, shown or not; none in what is
-        left to wait (`bounded`) raised, saying so."""
-        self._step({'seen': 1})
-        bound = bounded(SEEN_S)
+    def _told(self, what, seconds=None):
+        """xterm.js' answer `what`, waited for `seconds`, what is left to wait (`bounded`) where none are given; none in
+        them raised, saying so."""
+        bound = bounded(SEEN_S) if seconds is None else seconds
         try:
-            return self._seen.get(timeout=bound)['seen']
+            return self._seen.get(timeout=bound)[what]
         except queue.Empty:
             raise RuntimeError('xterm.js told no screen in the %.0f s waited' % bound) from None
+
+    def seen(self, seconds=None):
+        """The screen once all written before is parsed: {'buffer', 'modes', 'kitty', 'size', 'lines', 'edge', 'widths',
+        'normal'} - the normal screen's lines kept and the cursor's place among them, shown or not; `seconds`:
+        `_told`'s."""
+        self._step({'seen': 1})
+        return self._told('seen', seconds)
 
     def held(self, cells, size):
         """A frame's own cells (`terminal.ui.tty_cells.model`'s bytes, its `size`) held against the screen once all
         written before is parsed: {'size', 'window', 'stale', 'erased', 'looks'}, each of the last three (how many cells,
         the first three told)."""
         self._step({'cells': base64.b64encode(cells).decode('ascii'), 'size': list(size)})
-        return self._seen.get(timeout=SEEN_S)['held']
+        return self._told('held')
 
     def close(self):
         """xterm.js ended: at its input's end by itself, killed where it does not."""

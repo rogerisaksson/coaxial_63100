@@ -14,6 +14,7 @@ from tools.dev.focus import chosen
 from tools.dev.fresh import OPEN
 from tools.dev.job_limit import bounded
 from tools.dev.typed_at import Typed
+from kitty_waits_kit import test_a_hold_hears_enter_typed_at_its_first_word, test_a_page_that_never_shows_is_told_by_its_screen
 from views_kit import Report
 
 
@@ -333,17 +334,17 @@ def test_a_frames_cells_are_kept_as_it_is_written(report):
 
 
 def test_xterm_js_shows_the_front_page_whole(report):
-    """The front page on a terminal of its own, read by the xterm.js VS Code draws with (`xterm_read.judged`): the
+    """The front page on a terminal of its own, read by the xterm.js VS Code draws with (`xterm_judged.judged`): the
     alternate screen taken and given back, each glyph the cells counted for it, Braille drawn, a dragged window
     filled, the keys' and the mouse's modes given back. Skipped where no xterm.js is."""
-    from tools.dev import xterm_read
+    from tools.dev import xterm_judged, xterm_read
     seen = xterm_read.read((sys.executable, '-X', 'utf8', '-m', 'terminal', '--simulated'), HOST,
                            dict(os.environ, PYTHONFAULTHANDLER='1'), conpty=_pseudoconsole())
     if seen is None:
         report.skip('xterm.js shows the front page whole', 'no xterm.js here: VS Code, or node and tools/dev/xterm_js.py run')
         return
-    faults = xterm_read.judged(seen)
-    report.check('xterm.js shows the front page whole: %s, %.1f frames a second' % (seen['runtime'], seen['fps']),
+    faults = xterm_judged.judged(seen)
+    report.check('xterm.js shows the front page whole: %s, %.1f frames a second' % (seen['runtime'], seen.get('fps', 0.0)),
                  not faults, faults[:6])
 
 
@@ -352,10 +353,10 @@ def test_xterm_js_shows_a_failed_page_on_the_shell_s_screen(report):
     at each hold: the page's red lines - no link at its first open, its closing's failure at the second, the loader's
     line for each answer of 1 -, said on the alternate screen the tube holds and drawn over there by the front page,
     stand on the shell's screen after Q, under the lines the terminal found, in order, as they were said - the shell's
-    screen and its scrollback otherwise as found (`xterm_read.judged`). Skipped where no xterm.js is."""
+    screen and its scrollback otherwise as found (`xterm_judged.judged`). Skipped where no xterm.js is."""
     import tempfile
     from terminal.ui import screen
-    from tools.dev import xterm_read
+    from tools.dev import xterm_judged, xterm_read
     with tempfile.TemporaryDirectory(prefix='failing_', ignore_cleanup_errors=True) as kept:
         program = os.path.join(kept, 'failing.py')
         with open(program, 'w', encoding='utf-8', newline='\n') as f:
@@ -371,7 +372,7 @@ def test_xterm_js_shows_a_failed_page_on_the_shell_s_screen(report):
         print(ANSWERED)
         screen.say('fail', *REFUSED)
         print(ANSWERED)
-    faults = xterm_read.judged(seen, said=out.getvalue().splitlines())
+    faults = xterm_judged.judged(seen, said=out.getvalue().splitlines())
     report.check('xterm.js shows a failed page\'s red lines on the shell\'s screen after Q: %s' % seen['runtime'],
                  not faults, faults[:6])
 
@@ -384,6 +385,8 @@ ROSTER = (
     test_a_frames_cells_are_kept_as_it_is_written,
     test_xterm_js_shows_the_front_page_whole,
     test_xterm_js_shows_a_failed_page_on_the_shell_s_screen,
+    test_a_page_that_never_shows_is_told_by_its_screen,
+    test_a_hold_hears_enter_typed_at_its_first_word,
     test_the_protocol_reads_as_a_tty_types,
     test_held_keys_are_the_ones_pressed,
     test_a_tty_is_told_the_protocol_and_given_it_back,

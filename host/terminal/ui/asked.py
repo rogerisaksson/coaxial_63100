@@ -112,11 +112,12 @@ def entered(keys, clock=time.monotonic, sleep=time.sleep):
 
 def hold(prompt):
     """`prompt` shown under what the screen holds until Enter is typed (`entered`); at once where no terminal
-    is there to type on."""
-    sys.stdout.write(prompt)
-    sys.stdout.flush()
-    if sys.stdin.isatty():
-        with Keys(True) as keys:
+    is there to type on. The keys are read from before it is shown: a tty put in a view's mode lets go of what was
+    typed till then (`tty.setcbreak`), an Enter typed at the prompt's first word with it."""
+    with Keys(sys.stdin.isatty()) as keys:
+        sys.stdout.write(prompt)
+        sys.stdout.flush()
+        if keys.console:
             entered(keys)
     sys.stdout.write('\n')
 
