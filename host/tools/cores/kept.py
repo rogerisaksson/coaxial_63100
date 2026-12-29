@@ -4,6 +4,7 @@
     kept.store(part, prog, info, specs, lib, cfn)   # a part held: its program and its build, here and on disk
     got = kept.taken(part, args, Bound)             # (program, info, specs, its Bound on `args`), None where none fits
     kept.current(); kept.marked()                   # whether the robot's parts were compiled whole under this stamp
+    kept.told({'DIP_M': 0.0})                       # a run's own numbers in the law's modules: its parts apart from the sources'
 
 Each laying of the robot's world made its law's parts anew, and each traced and held its program again: 33
 traces and 31 holds, 0.23 s of the first second of every errand after the first, and of each process's first. A
@@ -22,6 +23,7 @@ import hashlib
 import importlib
 import os
 import pickle
+import shutil
 import struct
 import sys
 import threading
@@ -34,6 +36,8 @@ from tools.cores import build
 
 #: Where held programs are kept between processes: a file a kind, beside the libraries they are built in.
 KEPT = os.path.join(build.OUT, 'kept')
+#: The folder of KEPT this run's parts are in: KEPT itself, or its own numbers' (`told`), so many of those kept at the most.
+_OWN, OWN_KEPT = [''], 8
 #: Persistent `(size, mtime_ns) -> sha1` cache for `stamp()`: a file's kept once its stat vouched (`stamped.settled`).
 _DIGESTS_FILE = os.path.join(KEPT, 'digests.pkl')
 #: The first of the frames' kernels and their binding, as all `raster_`'s after them: no law is generated of these.
@@ -214,6 +218,25 @@ def _stamped(at, out, dirty):
             out.update(('%s %d %s\n' % ((e.path[len(REPO):],) + _digested(e, dirty))).encode())
 
 
+def told(numbers):
+    """This run's own `numbers` ({name: value}, {} none) in the law's modules, said before its law is traced: its parts are kept
+    in a folder theirs, and taken from there alone. The stamp is the sources', and a number set as a run began was no part of
+    it: eight specs of a sweep all walked on the one law kept, alike to the last digit, and a law traced under such a number
+    was taken for the sources' own."""
+    _OWN[0] = os.path.join('own', hashlib.sha1(repr(sorted(numbers.items())).encode()).hexdigest()[:12]) if numbers else ''
+    if numbers:
+        os.makedirs(os.path.join(KEPT, _OWN[0]), exist_ok=True)
+        with os.scandir(os.path.join(KEPT, 'own')) as listed:
+            old = sorted((e for e in listed if e.is_dir()), key=lambda e: e.stat().st_mtime, reverse=True)[OWN_KEPT:]
+        for e in old:
+            shutil.rmtree(e.path, ignore_errors=True)
+
+
+def folder():
+    """The folder this run's parts are kept in and taken from."""
+    return os.path.join(KEPT, _OWN[0])
+
+
 def _file(part):
     """The kept file of `part`'s kind and build, None for a nested function's or a lambda's."""
     from machine.body import mechatronics
@@ -222,14 +245,14 @@ def _file(part):
         return None
     kind = '%s.%s|%s|%s|%s|%s' % (fn.__module__, fn.__qualname__, part.name, tuple(part.inputs), part.body is not None,
                                   mechatronics.ROBOT)
-    return os.path.join(KEPT, hashlib.sha1(kind.encode()).hexdigest()[:20] + '.pkl')
+    return os.path.join(folder(), hashlib.sha1(kind.encode()).hexdigest()[:20] + '.pkl')
 
 
 def _compiled(machine=None):
     """The file that tells the stamp `machine`'s parts were last compiled whole under (`tools.sim.warmed`): a craft by
     its kind, the robot (None) by its active build."""
     from machine.body import mechatronics
-    return os.path.join(KEPT, '%s.compiled' % (machine or mechatronics.ROBOT))
+    return os.path.join(folder(), '%s.compiled' % (machine or mechatronics.ROBOT))
 
 
 def current(machine=None):
@@ -248,7 +271,7 @@ def marked(machine=None):
     flush()
     path = _compiled(machine)
     whole = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
-    os.makedirs(KEPT, exist_ok=True)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
         with open(whole, 'w', encoding='ascii') as f:
             f.write(stamp())
@@ -277,7 +300,7 @@ def shape_file(at):
         return None
     kind = '%s.%s|%s|%s|%s|%s|shapes' % (fn.__module__, fn.__qualname__, name, tuple(inputs), body is not None,
                                          mechatronics.ROBOT)
-    return os.path.join(KEPT, hashlib.sha1(kind.encode()).hexdigest()[:20] + '.pkl')
+    return os.path.join(folder(), hashlib.sha1(kind.encode()).hexdigest()[:20] + '.pkl')
 
 
 def shapes(at):
@@ -304,7 +327,7 @@ def keep_shape(at, key):
     known.append(key)
     whole = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
     try:
-        os.makedirs(KEPT, exist_ok=True)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(whole, 'wb') as f:
             pickle.dump({'stamp': stamp(), 'keys': known}, f, protocol=pickle.HIGHEST_PROTOCOL)
         os.replace(whole, path)
@@ -355,7 +378,7 @@ def persist(path, name, prog, info, specs, source, matmuls):
     programs.append((prog, info, specs, src, matmuls))
     whole = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
     try:
-        os.makedirs(KEPT, exist_ok=True)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(whole, 'wb') as f:
             Pickler(f, protocol=pickle.HIGHEST_PROTOCOL).dump({'stamp': stamp(), 'programs': programs})
         os.replace(whole, path)

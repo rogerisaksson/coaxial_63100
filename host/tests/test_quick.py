@@ -16,6 +16,7 @@ from tools.dev.focus import chosen
 from gynoid_kit import Report
 from quick_warmed_kit import (test_the_compiles_strip_keeps_time, test_the_robots_compile_leaves_its_pages_core,
                               test_the_robots_compile_says_each_build_as_it_lands, test_warm_only_and_cache_fallbacks)
+from told_kit import test_a_runs_own_number_has_a_law_of_its_own
 
 #: The robot's walk's passes; its lie into a bed and its rise off it, s.
 PASSES, LIE_S, RISE_S = 3000, 12.0, 8.0
@@ -304,7 +305,8 @@ ROSTER = (test_a_part_called_whole_in_c_as_by_its_glue, test_the_robots_step_ask
           test_a_runner_lets_its_part_go, test_a_world_laid_anew_lets_those_before_go,
           test_the_robots_compile_says_each_build_as_it_lands, test_the_robots_compile_leaves_its_pages_core,
           test_the_compiles_strip_keeps_time, test_warm_only_and_cache_fallbacks,
-          test_warmed_errand_hulls_and_content_stamp, test_the_terminals_compile_keeps_the_order_asked)
+          test_warmed_errand_hulls_and_content_stamp, test_the_terminals_compile_keeps_the_order_asked,
+          test_a_runs_own_number_has_a_law_of_its_own)
 
 
 def main(argv=None):

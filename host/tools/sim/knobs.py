@@ -146,6 +146,8 @@ def _apply_gait_map(gmap: dict[str, Any]) -> None:
                 setattr(tgt, attr, float(v))
 
 
+#: The knobs that are the texts': every other sets a number of the law's modules, and its law is its own (`kept.told`).
+TEXTS = ('ax', 'rock', 'drive', 'mhz', 'mdrive', 'mturn', 'max', 'k', 'c', 'behaviors')
 #: The gait's own maps a 'map.key' names; any other 'name.clause' is a behavior's.
 MAPS = ('rhythm', 'steer', 'stride', 'rocker', 'vault', 'poise')
 #: The stride's constants by their knobs, (knob, name, unit's scale): rocker and vault import them by name, so each module's
@@ -232,6 +234,7 @@ def _numbered(spec):
 def arranged(spec: Any = None):
     """The texts and the stride's numbers as `spec` (and `COAXIAL_PARAMS`) have them (`tune.given`), or None."""
     from machine.texts import tune
+    from tools.cores import kept
     cfg: dict[str, Any] = merged(parse_spec(spec), parse_spec(os.environ.get(PARAMS_ENV)))
     if not cfg:
         return None
@@ -242,4 +245,5 @@ def arranged(spec: Any = None):
     _mapped(cfg, texts, edits)
     _edited(cfg, edits, gait_at, texts[gait_at], postures_at, texts[postures_at])
     _numbered(cfg)
+    kept.told({k: v for k, v in cfg.items() if k not in TEXTS and ('.' not in k or k.split('.', 1)[0] in MAPS)})
     return tune.given(edits) if edits else None
