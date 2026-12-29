@@ -208,6 +208,8 @@ bare (shafts, mast, swashplate, cranks, spars, every blade and surface).
 
 ## A 700 class helicopter on this inverter
 
+The one drawn since: [the 700 class helicopter](heli700.md).
+
 Tried apart from the tree, by such a machine's manual: rotors of 1.558 and
 0.284 m, 5.2 kg all told, the head at 2 035 rpm, a 4530 motor of 525 KV
 (12N10P, 12 mohm across two leads, its inductance taken off its flux) at 10.1

@@ -23,19 +23,19 @@ def _rings(layer, h, fine, blur):
     return rings
 
 
-def _runs(solid, h, fine, blur):
+def runs(solid, h, fine=4, blur=0.6):
     """[(z0, z1, rings [(k, 2) (deep, across) mm, the solid on their left])]: each run of like layers up the bed with
     its outlines, a smoothed field's at half."""
     import numpy as np
-    layers, runs, k = solid.transpose(1, 0, 2), [], 0
+    layers, out, k = solid.transpose(1, 0, 2), [], 0
     while k < len(layers):
         j = k + 1
         while j < len(layers) and np.array_equal(layers[j], layers[k]):
             j += 1
         if layers[k].any():
-            runs.append((k * h, j * h, _rings(layers[k], h, fine, blur)))
+            out.append((k * h, j * h, _rings(layers[k], h, fine, blur)))
         k = j
-    return runs
+    return out
 
 
 def _inside(point, ring):
@@ -78,5 +78,5 @@ def outlined(solid, h, fine=4, blur=0.6):
     """(n, 3, 3) mm in the bed's frame: a `solid` [across, up, deep] of `h`-mm voxels drawn as the prisms it
     stacks, smooth and watertight: a CAD solid (`_cad`)."""
     import numpy as np
-    runs = _runs(solid, h, fine, blur)
-    return _cad(runs) if runs else np.zeros((0, 3, 3))
+    found = runs(solid, h, fine, blur)
+    return _cad(found) if found else np.zeros((0, 3, 3))

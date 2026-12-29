@@ -10,9 +10,9 @@ from tools.render import knee_topo as kt, roomed, topo_solve
 def digest_of(c, *, penalty, move, rounds, void, sharp, eps, levels, read_off_mm):
     """A case's content as a name: its arrays, loads, voxel size, share, and method constants."""
     import numpy as np
-    h = hashlib.sha256(repr((c['h'], c['share'], penalty, move, rounds, void, sharp, eps, levels, kt.REACH,
+    h = hashlib.sha256(repr((c['h'], c['share'], penalty, move, rounds, void, sharp, eps, levels, c['reach'],
                              'either way', 'kept whole', 'kept solid, propped', 'kept columns whole', read_off_mm,
-                             c.get('extruded', False))).encode())
+                             c.get('extruded', False), *(('thin',) if c['thin'] else ()))).encode())
     for part in (c['room'], c['kept'], c['held']):
         h.update(np.packbits(part).tobytes() + repr(part.shape).encode())
     if 'mounted' in c:
@@ -49,7 +49,7 @@ def margin_of(c, mesh, basis, fixed, loads, solid, kept, *, cells, own_fn, void,
     own, stiff = own_fn(c, cells)
     free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(h)
     young = np.where(own, np.where(solid, e0, e0 * void), stiff)
-    moved = topo_solve.moved(basis, k0, young, loads, free, [None] * len(loads))
+    moved = topo_solve.moved(basis, k0, young, loads, free, [None] * len(loads), thin=c['thin'])
     worst = kt.stresses(basis, mesh, k0, young, loads, fixed, h, e0=e0,
                         moved=moved + [-u for u in moved])[solid & read_fn(c, cells, kept)]
     return float(min(allow / worst[:, 0].max(), kt.ACROSS_SHARE * allow / max(worst[:, 3].max(), 1e-9)))

@@ -1,7 +1,7 @@
 """What a change to the robot as drawn reaches: its body's, its likeness's and its guards' modules."""
 from tools.dev.suites import VIEWS
-from tools.dev.suites_named import (BOARD_SINK, CRAFT_PARTS, DUCTED, ERRANDS, FLEXED, GYNOID, RENDER, STRUCTURE, VIEWS_BACK, VIEWS_BARED,
-                                    VIEWS_BUILT, VIEWS_CLIPPED, VIEWS_CLOTH, VIEWS_CLOTHES, VIEWS_CLOTH_CORE, VIEWS_FACE, VIEWS_FLOOR,
+from tools.dev.suites_named import (BOARD_SINK, CRAFT_PARTS, DUCTED, ERRANDS, FLEXED, GYNOID, HELI700, RENDER, STRUCTURE, VIEWS_BACK,
+                                    VIEWS_BARED, VIEWS_BUILT, VIEWS_CLIPPED, VIEWS_CLOTH, VIEWS_CLOTHES, VIEWS_CLOTH_CORE, VIEWS_FACE, VIEWS_FLOOR,
                                     VIEWS_HUMANOID, VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_SEAT)
 
 _BARE = (VIEWS_BARED, VIEWS_SEAT, VIEWS_MARKS, VIEWS_LIKENESS,
@@ -55,6 +55,7 @@ DRAWN = (
     ('host/coaxial/graphics/head_coax.py',     (STRUCTURE, *_BARE, VIEWS_BACK, VIEWS_FACE)),
     ('host/coaxial/graphics/livery.py',        (STRUCTURE, *_BARE)),
     ('host/coaxial/graphics/form.py',          (STRUCTURE, VIEWS_MARKS, VIEWS_BARED)),
+    ('host/tools/render/heli_',                (STRUCTURE, HELI700)),
     ('host/tools/sim/alike.py',                (STRUCTURE, VIEWS_BARED)),
     ('host/tools/sim/shown.py',                (STRUCTURE, VIEWS_CLOTHES)),
     ('host/tools/sim/sewn.py',                 (STRUCTURE, VIEWS_LIKENESS, VIEWS_CLOTHES, VIEWS_MARKS)),

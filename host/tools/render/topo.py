@@ -35,12 +35,13 @@ READ_OFF_MM = 3.0
 PLACES = tuple(itertools.product((0.0, 0.5), repeat=3))
 
 
-def case(name, room, kept, held, loads, h, share, *, extruded=False, mounted=None):
+def case(name, room, kept, held, loads, h, share, *, extruded=False, mounted=None, thin=False, reach=None):
     """A piece to shape: its `room`, the voxels `kept` whatever the loads and those `held` still - bool arrays
     [across, up, deep] off the bed, `h` mm a voxel -, its `loads`, a case each: [(a patch of voxels, force N (3,),
     moment N mm (3,), the point mm the force acts at and the moment is about)], summed -, the `share` of what is
     its to shape that it may keep, and, `extruded`, the shape a prism up its bed: each column of voxels one
-    density, a slab with its pockets through (`outlined`). Of the room only what hangs together with what holds it
+    density, a slab with its pockets through (`outlined`); `thin`, a plate a voxel through (`topo_solve.moved`); `reach` voxels a
+    density is spread over, `knee_topo.REACH` where none is told: the wider, the broader its least rib. Of the room only what hangs together with what holds it
     is the piece's: a part cut off carries nothing. `mounted` [across, up, deep] MPa is what is mounted in the
     piece and moves with it (`housed`): its modulus where it lies, nought elsewhere - it carries with the piece,
     as the piece put together does, and is never the piece's to shape, to weigh or to read; of it, too, only what
@@ -50,8 +51,8 @@ def case(name, room, kept, held, loads, h, share, *, extruded=False, mounted=Non
     labelled: Any = ndimage.label(room)
     parts = np.asarray(labelled[0], dtype=np.int64)
     room = np.isin(parts, np.unique(parts[held & room & (parts > 0)]))
-    out = {'name': name, 'room': room, 'kept': kept & room, 'held': held & room, 'loads': loads, 'h': float(h),
-           'share': float(share), 'extruded': bool(extruded)}
+    out: dict[str, Any] = {'name': name, 'room': room, 'kept': kept & room, 'held': held & room, 'loads': loads, 'h': float(h),
+           'share': float(share), 'extruded': bool(extruded), 'thin': bool(thin), 'reach': float(reach or kt.REACH)}
     if mounted is not None:
         stiff = np.where(room, 0.0, np.asarray(mounted, float))
         joined: Any = ndimage.label(room | (stiff > 0.0))
@@ -292,7 +293,7 @@ def optimise(c, log=None):
         column = np.unique(cells[:, 0] * shape[2] + cells[:, 2], return_inverse=True)[1]
         mine = (c['kept'][tuple(cells.T)] & own).astype(float)   # prints whole - nothing kept over a pocket's roof
         kept = kept | ((np.bincount(column, weights=mine)[column] > 0.0) & own)
-    weights, sums = kt.neighbours(cells, kt.REACH)
+    weights, sums = kt.neighbours(cells, c['reach'])
     k0, ed = kt.unit(c['h']), basis.element_dofs
     physical, back = _grown(c, cells, own, kept)
     x, starts, phys = np.where(kept, 1.0, c['share']), [None] * len(loads), None
@@ -301,7 +302,7 @@ def optimise(c, log=None):
         phys, keep = physical(soft)
         young = np.where(own, e0 * (VOID + (1.0 - VOID) * phys ** PENALTY), stiff)
         sens, compliance = np.zeros(len(x)), 0.0
-        for u in topo_solve.moved(basis, k0, young, loads, free, starts):
+        for u in topo_solve.moved(basis, k0, young, loads, free, starts, thin=c['thin']):
             ce = np.einsum('ie,ij,je->e', u[ed], k0, u[ed])
             compliance += float((young * ce).sum())
             sens -= PENALTY * e0 * (1.0 - VOID) * phys ** (PENALTY - 1.0) * ce
@@ -341,7 +342,7 @@ def ready(c):
     return os.path.isfile(_path(c))
 
 
-def _read(c, cells, kept):
+def read_in(c, cells, kept):
     """Which of a case's meshed voxels its stress is read on."""
     from tools.render import topo_shape
     return topo_shape.read_mask(c, cells, kept, own_voxels, READ_OFF_MM)
@@ -351,7 +352,7 @@ def _margin(c, mesh, basis, fixed, loads, solid, kept, *, cells):
     """How many times over a case's `solid` carries its loads within printed polymer allowables."""
     from tools.render import topo_shape
     return topo_shape.margin_of(c, mesh, basis, fixed, loads, solid, kept, cells=cells,
-                                own_fn=own_voxels, void=VOID, read_fn=_read)
+                                own_fn=own_voxels, void=VOID, read_fn=read_in)
 
 
 def whole(c):

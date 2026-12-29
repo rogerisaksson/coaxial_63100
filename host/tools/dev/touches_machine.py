@@ -2,7 +2,7 @@
 from tools.dev.suites import QUADS
 from tools.dev.suites_named import (AEROBAT, AERO_CORE, BALLISTIC, BEDSIDE, BORNE, BUSES, CAMERA, CHAIR_SEATED, FUSTA,
                                     COMPILED, CONTROLLER, CRAWL, CTRL_CORE, CYCLIC, DEPENDS, DOCKS, DSP, ENGRAMS, ERRANDS,
-                                    FINGER, FLEXED, FLOOR, FOURS, GATE, GAZE, GROUNDWORK, GVS, GYNOID, HANDS, HELICOPTER, HOTSWAP, INTROSPECT,
+                                    FINGER, FLEXED, FLOOR, FOURS, GATE, GAZE, GROUNDWORK, GVS, GYNOID, HELI700, HANDS, HELICOPTER, HOTSWAP, INTROSPECT,
                                     KERNEL, LEAP, LIBM, MCP, MIRRORS, MOVE_HANDOVER, FLOOR_MOVES, MPPI_CORE, NATIVE_BODY,
                                     NATIVE_SYSID, ORTHO, ORTHO_TEXTS, PLACED, PLATFORM, PORTED, POSTURES, QUAD_STREAMS,
                                     REACH, REGISTRY, RELIEF, RENDER, REPLAYS, SAYS, SCENARIOS, SENSORLESS, SERVO_CORE, SHIELD,
@@ -38,6 +38,7 @@ MACHINE = (
     ('host/machine/aircraft/grounds.py',       QUADS + (RENDER, QUAD_STREAMS, AEROBAT)),
     ('host/machine/aircraft/airfield.py',      (AEROBAT, HELICOPTER, RENDER, STRUCTURE)),
     ('host/machine/aircraft/helicopter/',      (HELICOPTER, AEROBAT, SWEEP, STRUCTURE)),
+    ('host/machine/aircraft/heli700/',         (HELI700, STRUCTURE)),
     ('host/machine/aircraft/ornithopter/',     (HELICOPTER, SWEEP, STRUCTURE)),
     ('host/machine/aircraft/aerobat/',         (HELICOPTER, AEROBAT, MPPI_CORE, STRUCTURE)),
     ('host/machine/aircraft/wingborne.py',     (HELICOPTER, AEROBAT, MPPI_CORE, STRUCTURE)),

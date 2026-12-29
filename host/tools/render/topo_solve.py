@@ -3,7 +3,9 @@
     from tools.render import topo_solve
     us = topo_solve.moved(basis, k0, young, loads, free, starts, also)   # [displacements], a load case each
 
-The processor lays the stiffness matrix and solves it by Jacobi-preconditioned conjugate gradients (scipy). With
+The processor lays the stiffness matrix and solves it by Jacobi-preconditioned conjugate gradients (scipy) - or, `thin`, a plate a
+voxel thick, by one sparse factor for all its loads: a plate bends thousands of times softer than it stretches, and the
+steps go with the root of that; a side plate of 3 700 voxels took 26 s in steps, 0.4 by its factor, 4e-6 apart. With
 FE_GPU set to 1 and a card that answers (`host/requirements-gpu.txt`), the same iteration runs on the card with no
 matrix laid - each voxel's 24 x 24 stiffness gathered, applied and scattered - in a few arrays the size of the mesh.
 
@@ -22,13 +24,12 @@ STEPS_MOST = 8000
 UNREACHED = 'refused: the finite elements reached no answer in %d steps: a part of the piece that nothing holds?'
 
 
-def moved(basis, k0, young, loads, free, starts, also=None):
-    """[displacements] of the load cases by conjugate gradients, each from `starts`' (left there for the next);
-    `also` [(a voxel's stiffness, each voxel's modulus)] more materials laid in with the first."""
+def moved(basis, k0, young, loads, free, starts, also=None, *, thin=False):
+    """[displacements] of the load cases by conjugate gradients, each from `starts`' (left there for the next), or by one factor
+    where the piece is `thin`; `also` [(a voxel's stiffness, each voxel's modulus)] more materials laid in with the first."""
     background.capped()
     import numpy as np
     from scipy.sparse import coo_matrix, diags
-    from scipy.sparse.linalg import cg
     card = _card()
     if card is not None:                                 # on the card, no matrix laid (`FE_GPU`, `_on_card`)
         return _on_card(card, basis, k0, young, loads, free, starts, also=also)
@@ -43,13 +44,7 @@ def moved(basis, k0, young, loads, free, starts, also=None):
     del rows, cols, each
     held = stiff.diagonal()
     _solvable(np.count_nonzero(~(held > 0.0)), [f[free] for f in loads])
-    pre = diags(1.0 / held)                              # Jacobi's: the diagonal's inverse
-
-    def solve(f, x0):
-        x, left = cg(stiff, f, x0=x0, rtol=1e-4, maxiter=STEPS_MOST, M=pre)
-        if left:
-            raise MachineError(UNREACHED % STEPS_MOST)
-        return x
+    solve = _factored(stiff) if thin else _stepped(stiff, diags(1.0 / held))
     out = []
     for k, f in enumerate(loads):
         starts[k] = solve(f[free], starts[k])
@@ -57,6 +52,25 @@ def moved(basis, k0, young, loads, free, starts, also=None):
         u[free] = starts[k]
         out.append(u)
     return out
+
+
+def _stepped(stiff, pre):
+    """(a load, where to begin) -> its answer on `stiff` by conjugate gradients, `pre` Jacobi's: the diagonal's inverse."""
+    from scipy.sparse.linalg import cg
+
+    def solve(f, x0):
+        x, left = cg(stiff, f, x0=x0, rtol=1e-4, maxiter=STEPS_MOST, M=pre)
+        if left:
+            raise MachineError(UNREACHED % STEPS_MOST)
+        return x
+    return solve
+
+
+def _factored(stiff):
+    """(a load, what is not read) -> its answer on `stiff` by its one factor: symmetric and positive, its pivots its diagonal's."""
+    from scipy.sparse.linalg import splu
+    factor = splu(stiff.tocsc(), permc_spec='MMD_AT_PLUS_A', diag_pivot_thresh=0.0, options={'SymmetricMode': True})
+    return lambda f, _x0: factor.solve(f)
 
 
 def _solvable(loose, loads):
