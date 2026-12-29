@@ -1,10 +1,8 @@
-/** sound_noise.c - a craft's noise lanes and its tones: white noise coloured a lane, heard as late as its way is long; sines on a hub's turn. */
+/** sound_noise.c - a craft's noise lanes: white noise coloured a lane, heard as late as its way is long. */
 #include "sound.h"
 
 #include <math.h>
 #include <string.h>
-
-#include "sound_libm.h"
 
 #define TWO_PI 6.283185307179586
 /* White noise of one's rms: a uniform word's over the half of its span. */
@@ -19,8 +17,6 @@
    the slowest pole's. */
 #define SD_KEEPS   4U
 #define SD_DOUBLED 20U
-/* What a gear's teeth are loaded by at the least as their load turns over, a share of what swings it. */
-#define SD_BACKLASH 0.1f
 /* The least a lane's square is told as: a hub not there has none. */
 #define SD_NONE 1e-30
 
@@ -145,24 +141,46 @@ static float sd_whole(const sd_filter_t *f)
   return (float)(1.0 / sqrt(fmax(square, SD_NONE)));
 }
 
-/** The lanes' colours laid - a blade's its hub's, the airframe's noises' as `body` has them, SD_COLOUR each -, and how loud each is by
-    its hump. */
+/** Lane `k` coloured `of` and told by the state's places from `told` on, and how loud it is by its hump. */
+static void sd_lane(sd_engine_t *e, uint32_t k, const double *of, uint32_t hump, uint32_t gusts)
+{
+  e->hump[k] = hump;
+  e->slow[k] = gusts;
+  for (uint32_t c = 0U; c < SD_COLOUR; c++)
+  {
+    e->colour[c][k] = of[c];
+  }
+  for (uint32_t h = 0U; h < SD_HUMPS; h++)
+  {
+    const sd_filter_t f = sd_filter(of, SD_HUMP_LEAST * exp2((double)h / SD_AN_OCTAVE), e->air[SD_A_RATE]);
+    e->whole[h][k] = sd_whole(&f);
+  }
+}
+
+/** The lanes laid, one a blade there is and then the airframe's: a blade's colour its hub's, the airframe's noises' as `body` has them,
+    SD_COLOUR each. */
 void sd_coloured(sd_engine_t *e, const double *body)
 {
-  for (uint32_t k = 0U; k < SD_LANES; k++)
+  uint32_t k = 0U;
+  for (uint32_t h = 0U; h < e->hubs; h++)
   {
-    const uint32_t hub = k / SD_BLADES;
-    const double  *of = (hub < SD_HUBS) ? &e->laid[hub][SD_L_COLOUR] : &body[(k - (SD_HUBS * SD_BLADES)) * SD_COLOUR];
-    for (uint32_t c = 0U; c < SD_COLOUR; c++)
+    const uint32_t of = SD_HUB + (h * SD_OF_HUB);
+    e->lane[h] = k;
+    for (uint32_t b = 0U; b < (uint32_t)e->laid[h][SD_L_BLADES]; b++)
     {
-      e->colour[c][k] = of[c];
-    }
-    for (uint32_t h = 0U; h < SD_HUMPS; h++)
-    {
-      const sd_filter_t f = sd_filter(of, SD_HUMP_LEAST * exp2((double)h / SD_AN_OCTAVE), e->air[SD_A_RATE]);
-      e->whole[h][k] = sd_whole(&f);
+      sd_lane(e, k, &e->laid[h][SD_L_COLOUR], of + SD_H_HUMP, of + SD_H_GUSTS);
+      k++;
     }
   }
+  e->body = k;
+  for (uint32_t b = 0U; b < SD_BODY; b++)
+  {
+    const uint32_t of = SD_FRAME + (2U * b) + 1U;
+    sd_lane(e, k, &body[b * SD_COLOUR], of, of);
+    k++;
+  }
+  e->lanes = k;
+  e->laid_row = SD_KEPT;
 }
 
 /** ... and through a gust's two alike. */
@@ -173,124 +191,128 @@ static float sd_slow_whole(double slow)
   return (float)(sqrt(((left * left) * left) / (1.0 + (a * a))) / (slow * slow));
 }
 
-/** Every lane a stretch on by the craft's state now heard: into the ring its blade's hiss or the airframe's shedding, white
-    noise in its source's colour about its hump; beside it the blade's gusts, two slow poles. Each brought to an rms of one as it
-    goes in: scaled as it came out, a new state's hump stepped a blade's load and cracked. */
-void sd_hissed(sd_engine_t *e)
+/** The lanes' filters laid by the state the craft is heard in. */
+static void sd_filtered(sd_engine_t *e)
 {
   const double  rate = e->air[SD_A_RATE];
   const double *state = e->states[e->heard_row];
-  float        over[SD_LANES];
-  float        under[SD_LANES];
-  float        turn[SD_LANES];
-  float        part[SD_LANES];
-  float        peak[SD_LANES];
-  float        whole[SD_LANES];
-  float        slow[SD_LANES];
-  float        full[SD_LANES];
-  for (uint32_t k = 0U; k < SD_LANES; k++)
+  for (uint32_t k = 0U; k < e->lanes; k++)
   {
-    const uint32_t hub = k / SD_BLADES;
-    const uint32_t body = k - (SD_HUBS * SD_BLADES);
-    const double  *of = (hub < SD_HUBS) ? &state[SD_HUB + (hub * SD_OF_HUB)] : &state[SD_FRAME + (2U * body)];
-    const double   hump = fmin(fmax((hub < SD_HUBS) ? of[SD_H_HUMP] : of[1], SD_HUMP_LEAST), SD_HUMP_MOST * rate);
-    const double   own[SD_COLOUR] = {e->colour[0][k], e->colour[1][k], e->colour[2][k], e->colour[3][k]};
-    const double   at = SD_AN_OCTAVE * log2(hump / SD_HUMP_LEAST);
-    const uint32_t h = (uint32_t)fmin(at, (double)SD_HUMPS - 2.0);
+    const double      hump = fmin(fmax(state[e->hump[k]], SD_HUMP_LEAST), SD_HUMP_MOST * rate);
+    const double      own[SD_COLOUR] = {e->colour[0][k], e->colour[1][k], e->colour[2][k], e->colour[3][k]};
+    const double      at = SD_AN_OCTAVE * log2(hump / SD_HUMP_LEAST);
+    const uint32_t    h = (uint32_t)fmin(at, (double)SD_HUMPS - 2.0);
     const sd_filter_t f = sd_filter(own, hump, rate);
-    over[k] = (float)f.over;
-    under[k] = (float)f.under;
-    turn[k] = (float)f.turn;
-    part[k] = (float)f.part;
-    peak[k] = (float)f.peak;
-    whole[k] = e->whole[h][k] + ((e->whole[h + 1U][k] - e->whole[h][k]) * (float)(at - (double)h));
-    slow[k] = sd_pole((hub < SD_HUBS) ? fmax(of[SD_H_GUSTS], 1.0) : 1.0, rate);
-    full[k] = sd_slow_whole((double)slow[k]);
+    const float       slow = sd_pole(fmax(state[e->slow[k]], 1.0), rate);
+    e->coef[SD_F_OVER][k] = (float)f.over;
+    e->coef[SD_F_UNDER][k] = (float)f.under;
+    e->coef[SD_F_TURN][k] = (float)f.turn;
+    e->coef[SD_F_PART][k] = (float)f.part;
+    e->coef[SD_F_PEAK][k] = (float)f.peak;
+    e->coef[SD_F_WHOLE][k] = e->whole[h][k] + ((e->whole[h + 1U][k] - e->whole[h][k]) * (float)(at - (double)h));
+    e->coef[SD_F_SLOW][k] = slow;
+    e->coef[SD_F_FULL][k] = sd_slow_whole((double)slow);
   }
+  e->laid_row = e->heard_row;
+}
+
+/** A stretch of every lane: white noise in its source's colour about its hump, beside it the blade's gusts, two slow poles. Each brought to
+    an rms of one as it goes in: scaled as it came out, a new state's hump stepped a blade's load and cracked. */
+static void sd_shaped(sd_engine_t *e, size_t lanes)
+{
+  const float *restrict over = e->coef[SD_F_OVER];
+  const float *restrict under = e->coef[SD_F_UNDER];
+  const float *restrict turn = e->coef[SD_F_TURN];
+  const float *restrict part = e->coef[SD_F_PART];
+  const float *restrict peak = e->coef[SD_F_PEAK];
+  const float *restrict whole = e->coef[SD_F_WHOLE];
+  const float *restrict slow = e->coef[SD_F_SLOW];
+  const float *restrict full = e->coef[SD_F_FULL];
+  float *restrict       low = e->held[0];
+  float *restrict       lower = e->held[1];
+  float *restrict       band1 = e->held[2];
+  float *restrict       band2 = e->held[3];
+  float *restrict       gust1 = e->held[4];
+  float *restrict       gust2 = e->held[5];
+  uint32_t *restrict    dice = e->dice;
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {
-    float *restrict ring = e->ring[(e->at + (uint32_t)i) % SD_RING];
+    float *restrict noise = e->noise[i];
     float *restrict gust = e->gusts[i];
-    for (size_t k = 0U; k < SD_LANES; k++)
+    for (size_t k = 0U; k < lanes; k++)
     {
-      uint32_t x = e->dice[k];
+      uint32_t x = dice[k];
       x ^= x << 13U;
       x ^= x >> 17U;
       x ^= x << 5U;
-      e->dice[k] = x;
+      dice[k] = x;
       const float w = (float)(int32_t)x * SD_WHITE;
-      const float up = over[k] * ((whole[k] * w) - e->low[k]);
-      const float low = e->low[k] + up;
-      const float down = under[k] * (low - e->lower[k]);
-      const float lower = e->lower[k] + down;
-      const float y = low - lower;
-      e->low[k] = low + up;
-      e->lower[k] = lower + down;
-      const float band = (e->band1[k] + (turn[k] * (y - e->band2[k]))) * part[k];
-      const float held = e->band2[k] + (turn[k] * band);
-      e->band1[k] = (2.0f * band) - e->band1[k];
-      e->band2[k] = (2.0f * held) - e->band2[k];
-      ring[k] = y + (peak[k] * band);
-      e->gust1[k] += slow[k] * ((full[k] * w) - e->gust1[k]);
-      e->gust2[k] += slow[k] * (e->gust1[k] - e->gust2[k]);
-      gust[k] = e->gust2[k];
+      const float up = over[k] * ((whole[k] * w) - low[k]);
+      const float above = low[k] + up;
+      const float down = under[k] * (above - lower[k]);
+      const float below = lower[k] + down;
+      const float y = above - below;
+      const float band = (band1[k] + (turn[k] * (y - band2[k]))) * part[k];
+      const float held = band2[k] + (turn[k] * band);
+      low[k] = above + up;
+      lower[k] = below + down;
+      band1[k] = (2.0f * band) - band1[k];
+      band2[k] = (2.0f * held) - band2[k];
+      noise[k] = y + (peak[k] * band);
+      gust1[k] += slow[k] * ((full[k] * w) - gust1[k]);
+      gust2[k] += slow[k] * (gust1[k] - gust2[k]);
+      gust[k] = gust2[k];
     }
   }
 }
 
-/** Lane `lane` of this stretch heard `lag` samples late, by `env`, into `out`. */
-void sd_lagged(const sd_engine_t *e, uint32_t lane, const float *restrict lag, const float *restrict env, float *restrict out)
+/** Every lane a stretch on by the craft's state now heard, its blade's hiss or the airframe's shedding, into its ring. */
+void sd_hissed(sd_engine_t *e)
 {
-  for (size_t i = 0U; i < SD_STRETCH; i++)
+  if (e->laid_row != e->heard_row)
   {
-    const float    whole = floorf(lag[i]);
-    const float    part = lag[i] - whole;
-    const uint32_t at = (e->at + (uint32_t)i) - (uint32_t)whole;
-    const float    a = e->ring[at % SD_RING][lane];
-    const float    b = e->ring[(at - 1U) % SD_RING][lane];
-    out[i] += env[i] * (a + ((b - a) * part));
+    sd_filtered(e);
   }
-}
-
-/** What of hub `hub`'s tones is heard at each sample: its motor's by how fast it goes in the beat then; its gear's by the root of the
-    load on its teeth - the mean, and what swings the wings' mass, over and back twice a beat -, and by how its wheel runs out. */
-void sd_swung(sd_engine_t *e, uint32_t hub)
-{
-  const float           slows = (float)e->laid[hub][SD_L_SLOWS];
-  const float           heaves = 2.0f * (float)e->laid[hub][SD_L_HEAVES];
-  const float           slack = SD_BACKLASH * heaves;
-  const float           runout = (float)e->laid[hub][SD_L_RUNOUT];
-  const float *restrict c = e->rows[SD_R_COS];
-  const float *restrict s = e->rows[SD_R_SIN];
-  float *restrict       motor = e->swung[0];
-  float *restrict       gear = e->swung[1];
-  for (size_t i = 0U; i < SD_STRETCH; i++)
+  sd_shaped(e, ((size_t)e->lanes + 3U) & ~(size_t)3U);
+  for (uint32_t k = 0U; k < e->lanes; k++)
   {
-    const float load = 1.0f - (heaves * (s[i] * c[i]));
-    motor[i] = 1.0f - (slows * ((2.0f * (c[i] * c[i])) - 1.0f));
-    gear[i] = sqrtf(sqrtf((load * load) + (slack * slack))) * (1.0f + (runout * c[i]));
-  }
-}
-
-/** A hub's tones on its turn past its `whole` ones, each its order's: its Pa at 1 m over how far it is, by what is heard of it then
-    (`sd_swung`). A motor geared 10.1 to 1 has no order that is whole: what its tone has gone in the whole turns is told with it. */
-void sd_toned(const sd_engine_t *e, const double *orders, double whole, float *restrict out)
-{
-  const float *restrict turn = e->rows[SD_T_TURN];
-  const float *restrict far = e->rows[SD_T_FAR];
-  for (uint32_t m = 0U; m < SD_TONES; m++)
-  {
-    const float  order = (float)orders[m];
-    const double gone = orders[m] * whole;
-    const float  past = (float)(gone - floor(gone));
-    const float *restrict loud = e->rows[SD_T_TONES + m];
-    const float *restrict swung = e->swung[(m < SD_MOTOR) ? 0U : 1U];
-    if (order > 0.0f)
+    float *restrict ring = e->ring[k];
+    for (size_t i = 0U; i < SD_STRETCH; i++)
     {
-      for (size_t i = 0U; i < SD_STRETCH; i++)
-      {
-        out[i] += ((loud[i] * swung[i]) * sd_sin_turn((order * turn[i]) + past)) / far[i];
-      }
+      ring[(e->at + (uint32_t)i) % SD_RING] = e->noise[i][k];
     }
+  }
+}
+
+/** Where in the rings a noise heard at each sample left, off how far its source is then (`e->far`), and how far between two there. */
+void sd_behind(sd_engine_t *e)
+{
+  const double          each = e->air[SD_A_RATE] / e->air[SD_A_C];
+  const float           metre = (float)each;
+  const int32_t         at = (int32_t)(e->at % SD_RING) + (int32_t)SD_RING;
+  const float *restrict far = e->far;
+  int32_t *restrict     back = e->back;
+  float *restrict       part = e->part;
+  for (size_t i = 0U; i < SD_STRETCH; i++)
+  {
+    const float   lag = far[i] * metre;
+    const int32_t whole = (int32_t)lag;
+    part[i] = lag - (float)whole;
+    back[i] = (at + (int32_t)i) - whole;
+  }
+}
+
+/** Lane `lane` of this stretch heard from there (`sd_behind`), by `env`, into `out`. */
+void sd_lagged(const sd_engine_t *e, uint32_t lane, const float *restrict env, float *restrict out)
+{
+  const float *restrict   ring = e->ring[lane];
+  const int32_t *restrict back = e->back;
+  const float *restrict   part = e->part;
+  for (size_t i = 0U; i < SD_STRETCH; i++)
+  {
+    const uint32_t at = (uint32_t)back[i];
+    const float    a = ring[at % SD_RING];
+    const float    b = ring[(at - 1U) % SD_RING];
+    out[i] += env[i] * (a + ((b - a) * part[i]));
   }
 }

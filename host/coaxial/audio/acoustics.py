@@ -75,8 +75,8 @@ STROUHAL_ROD, TOGETHER = 0.2, 5.0
 #: 19770011166, equation 1); its hump at WING_HUMP of the speed over its boundary layer at the trailing edge, a flat plate's
 #: turbulent one: PLATE of the chord by its Reynolds number to the power PLATE_BY.
 WING_DB, WING_M_S, WING_HUMP, PLATE, PLATE_BY = 108.3, 100.0, 0.1, 0.37, -0.2
-#: The air's kinematic viscosity, m2/s.
-NU = 1.56e-5
+#: The air's kinematic viscosity, m2/s; the least wind and wash a noise's Hz are told of, m/s.
+NU, CALM = 1.56e-5, 0.1
 #: What a rotor meets of its own wash as it stands, a share, and more where it sinks into it, most at the wash's own speed.
 OWN_WASH, SUNK_WASH = 0.04, 0.25
 #: The most of a blade's load the air's unrest is told as, the lift coefficient and the speed, m/s, told of at the least.
@@ -168,7 +168,7 @@ def shed_pa(across_m, long_m, lift, m_s, rho, c):
 
 def shed_hz(across_m, m_s):
     """... and how often it sheds them."""
-    return STROUHAL_ROD * abs(m_s) / across_m
+    return STROUHAL_ROD * max(abs(m_s), CALM) / across_m
 
 
 def wing_pa(area_m2, m_s):
@@ -178,7 +178,7 @@ def wing_pa(area_m2, m_s):
 
 def wing_hz(chord_m, m_s):
     """... where that is loudest: by the turbulent layer its chord grows."""
-    u = max(abs(m_s), 0.1)
+    u = max(abs(m_s), CALM)
     return WING_HUMP * u / (PLATE * chord_m * (u * chord_m / NU) ** PLATE_BY)
 
 
@@ -213,7 +213,7 @@ def washed(wash, held, radius_m, seconds):
 
 def sunk(wash, along_m_s):
     """How far a rotor sinks into its own `wash`, a share: whole as it comes down at that one's speed, none as it stands or climbs."""
-    return max(0.0, 1.0 - abs(-along_m_s * math.copysign(1.0, wash) / max(abs(wash), 0.1) - 1.0))
+    return max(0.0, 1.0 - abs(-along_m_s * math.copysign(1.0, wash) / max(abs(wash), CALM) - 1.0))
 
 
 def churned_m_s(wash, along_m_s):

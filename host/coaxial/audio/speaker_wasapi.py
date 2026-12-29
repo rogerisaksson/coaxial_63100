@@ -53,13 +53,22 @@ def _guid(text):
     return (ctypes.c_ubyte * 16)(*uuid.UUID(text).bytes_le)
 
 
-def _call(thing, place, types, *args):
-    """The call at `place` of the COM object `thing`'s table, refused as OSError."""
+def _bound(thing, place, types):
+    """The call at `place` of the COM object `thing`'s table, refused as OSError; what is called every turn is found once."""
     table = ctypes.cast(ctypes.cast(thing, ctypes.POINTER(_P))[0], ctypes.POINTER(_P))
-    told = ctypes.WINFUNCTYPE(ctypes.c_long, _P, *types)(table[place])(thing, *args)
-    if told < 0:
-        raise OSError('the sound card: 0x%08x' % (told & 0xffffffff))
-    return told
+    call = ctypes.WINFUNCTYPE(ctypes.c_long, _P, *types)(table[place])
+
+    def called(*args):
+        told = call(thing, *args)
+        if told < 0:
+            raise OSError('the sound card: 0x%08x' % (told & 0xffffffff))
+        return told
+    return called
+
+
+def _call(thing, place, types, *args):
+    """... called once."""
+    return _bound(thing, place, types)(*args)
 
 
 def _gone(thing):
@@ -119,12 +128,14 @@ class Card:
         _call(self._client, LATENCY, (_P,), ctypes.byref(mixed))
         self._mixed_s = mixed.value / SECOND
         _call(self._client, SERVICE, (_P, _P), _guid(I_RENDER), ctypes.byref(self._render))
+        self._padding = _bound(self._client, PADDING, (_P,))
+        self._taken, self._given = _bound(self._render, GET_BUFFER, (_U, _P)), _bound(self._render, RELEASE_BUFFER, (_U, _U))
         _call(self._client, START, ())
 
     def _waiting(self):
         """The frames put and not yet played."""
         held = _U()
-        _call(self._client, PADDING, (_P,), ctypes.byref(held))
+        self._padding(ctypes.byref(held))
         return held.value
 
     def kept(self, wait_s):
@@ -139,9 +150,9 @@ class Card:
     def put(self, floats, frames):
         """`frames` of the stereo `floats` handed to the card."""
         at = _P()
-        _call(self._render, GET_BUFFER, (_U, _P), frames, ctypes.byref(at))
+        self._taken(frames, ctypes.byref(at))
         ctypes.memmove(at, floats, 8 * frames)
-        _call(self._render, RELEASE_BUFFER, (_U, _U), frames, 0)
+        self._given(frames, 0)
 
     def close(self):
         """The stream stopped and let go."""

@@ -6,9 +6,10 @@
 #include <string.h>
 
 #define TWO_PI 6.283185307179586
-/* A way is sought by where the sound left the last time told, this often: the craft at a tenth of the sound's speed at
-   the most, a step takes nine tenths of what is left. */
-#define SD_STEPS 5U
+/* A way is sought from where the last one told goes on to, this often: the craft at a tenth of the sound's speed at the most, a step
+   takes nine tenths of what is left, and there is a ten millionth of a second; from nothing as often as it takes. */
+#define SD_STEPS 2U
+#define SD_AFRESH 7U
 /* A hub is told turning at the least this fast, rad/s; its edgewise air this share of its speed there at the most. */
 #define SD_SLOWEST 5.0
 #define SD_EDGE    0.35
@@ -132,13 +133,13 @@ static void sd_posed(const sd_engine_t *e, double t, sd_pose_t *p)
   p->s += past / p->step;
 }
 
-/** The way from a place `spot` of the craft to `ear`, heard at `t`: `lag` s of it from the last one told, the pose it
-    left at in `p`, the unit way in the world in `n`; its length, m. */
-static double sd_left(const sd_engine_t *e, double t, const double *ear, const double *spot, double *lag, sd_pose_t *p,
-                      double *n)
+/** The way from a place `spot` of the craft to `ear`, heard at `t`: `lag` s of it, near where it stands, the pose it left at in `p`, the
+    unit way in the world in `n`; its length, m. */
+static double sd_left(const sd_engine_t *e, double t, const double *ear, const double *spot, double *lag, sd_pose_t *p, double *n)
 {
-  double far = 0.0;
-  for (uint32_t step = 0U; step < SD_STEPS; step++)
+  const uint32_t steps = (e->begun == 0U) ? SD_AFRESH : SD_STEPS;
+  double         far = 0.0;
+  for (uint32_t step = 0U; step < steps; step++)
   {
     double d2 = 0.0;
     sd_posed(e, t - *lag, p);
@@ -202,7 +203,7 @@ static void sd_hub_told(const sd_engine_t *e, uint32_t h, const sd_pose_t *p, co
   out[SD_T_TURN] = turned + (b[of + SD_H_OMEGA] * ((p->s - s) * p->step));
   out[SD_T_RATE] = goes * heard;
   out[SD_T_OMEGA] = omega;
-  out[SD_T_EVENED] = 1.0 / (1.0 + ((0.5 * edge2) / (around * around)));
+  out[SD_T_EVENED] = (laid[SD_L_BEAT] > 0.0) ? 1.0 : (1.0 / (1.0 + ((0.5 * edge2) / (around * around))));
   out[SD_T_GUST] = sd_mixed(&a[of], &b[of], SD_H_GUST, s);
   out[SD_T_HISS] = sd_mixed(&a[of], &b[of], SD_H_HISS, s);
   out[SD_T_GAP2] = sd_mixed(&a[of], &b[of], SD_H_GAP, s) * sd_mixed(&a[of], &b[of], SD_H_GAP, s);
@@ -228,9 +229,9 @@ static void sd_headed(const sd_engine_t *e, const double *n, const double *right
   }
 }
 
-/** The craft told at time `t` along both ways to an ear at `ear` (its place, its right hand's way, its speed), as end `end`
-    of a block: each hub's and its airframe's. The floor's way is the straight one to the ear's image under it. */
-void sd_ways(sd_engine_t *e, uint32_t end, double t, const double *ear)
+/** The craft told at time `t`, `on` s after the last, along both ways to an ear at `ear` (its place, its right hand's way, its speed), as
+    end `end` of a block: each hub's and its airframe's. The floor's way is the straight one to the ear's image under it. */
+void sd_ways(sd_engine_t *e, uint32_t end, double t, double on, const double *ear)
 {
   static const double middle[3] = {0.0, 0.0, 0.0};
   for (uint32_t w = 0U; w < SD_WAYS; w++)
@@ -243,11 +244,14 @@ void sd_ways(sd_engine_t *e, uint32_t end, double t, const double *ear)
     for (uint32_t h = 0U; h <= e->hubs; h++)
     {
       const bool    frame = h == e->hubs;
-      double       *lag = &e->lags[w][frame ? SD_HUBS : h];
+      const uint32_t of = frame ? SD_HUBS : h;
+      double        *lag = &e->lags[w][of];
       const double *spot = frame ? middle : &e->laid[h][SD_L_AT];
+      *lag = fmax(0.0, *lag + ((1.0 - e->heard[w][of]) * on));
       const double  far = sd_left(e, t, at, spot, lag, &pose, n);
       const double  toward = sd_dot(pose.vel, n) / e->air[SD_A_C];
       const double  heard = (1.0 - (sd_dot(goes, n) / e->air[SD_A_C])) / (1.0 - toward);
+      e->heard[w][of] = heard;
       if (frame)
       {
         const double *a = &e->states[pose.row][SD_FRAME];

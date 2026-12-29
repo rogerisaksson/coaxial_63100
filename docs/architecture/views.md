@@ -111,9 +111,10 @@ tools/render/       the renderer held to the exporter (demo, oracle,
   `quick_tty_runs.c` the CRT's trail, the cell planes and a drawing's runs in
   the interpreter's C API.
 - The sound's C11 kernel: `tools/cores/sound*.c`, a block of 10 ms at 48 kHz -
-  the ways to the ear, the blades' strips, the noise and the tones, the ear;
-  its float sines in `sound_libm.h`. Findings: [sound](../findings/sound.md);
-  the bench: `tools/sim/soundbench.py`.
+  what the page shows when and what a state sounds like, the ways to the ear, a
+  stretch in rows, the blades' strips, the noise and the tones, the ear; its
+  float sines in `sound_libm.h`. Findings: [sound](../findings/sound.md); the
+  bench: `tools/sim/soundbench.py`.
 - `run_view` (`terminal/ui/screen.py`): at most 30 frames a second
   (`FPS_CAP`), a frame's period laid on whole refreshes of the screen.
 - The repository's `render/`: `models/` (the board's STL and the cube's) and

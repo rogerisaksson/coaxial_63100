@@ -100,8 +100,10 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   49 in the second; the blade tone's harmonics, the first three alike and 10 dB
   under at the sixth as the helicopter flies on, stand level to the twentieth.
 - The helicopter hung still and pulled up, down, up in 40 ms (`soundbench.py
-  pull`): 9 dB in 60 ms, chopped 31 %, harmonics 8 to 18 dB under the first to
-  the twelfth; in a flown pull 0, -4, -4, -11, -7, 2, 12, 8, 9, 7.
+  pull`): 9 dB in 60 ms, chopped 32 %, harmonics 8 to 16 dB under the first to
+  the twelfth; in a flown pull 0, -4, -4, -11, -7, 2, 12, 8, 9, 7. Flown on
+  evenly at 8 m/s, as the filmed one is while it is calm: 0, -5, -8, -8, -13,
+  -12, -16, -18 for its 0, 0, 0, -10, -6, -10, -15, -16.
 - A rotor's wash is a mass of air and comes late (NACA TN 3044), 13 to 30 ms on
   this head. Till then the blades stand at their whole pitch: they stall, up to
   10 dB louder and an octave and a half lower, and they meet the vortex of the
@@ -110,11 +112,14 @@ hump, one under it and a resonance about it, laid on its source's third octaves:
   chopped 1 to 11 %.
 - The roar stood 8 dB too dark at the full-scale helicopters' Strouhal number,
   and swept like a flanger over a floor as hard at 4 kHz as at 100 Hz.
-- The tail rotor's tone stands some 10 dB further over the rest than on the
-  films: the tips of the craft's go at up to 180 m/s. The same laws on a machine
-  of the films' size, 1.58 m on a tail at 145 m/s, have the tail where the films
-  do and the pulled comb at 0, 4, 7, 7, 5, 4, 0, -3 where the second film's is 0,
-  6, 7, 0, 1, 4, 7, 6 ([aircraft](aircraft.md)).
+- The tail rotor whined through the whole flight, 5 dB under all that was heard
+  where the films' are 19 to 23 under: it was told its pitch's most torque at any
+  pitch, 0.62 N m for a thrust of 2.3 N. By its pitch, with a figure of merit of
+  0.75 beside the head's 0.78, it is 10 under. What is left is the craft's own:
+  the tail's tips go at up to 180 m/s. The same laws on a machine of the films'
+  size, 1.58 m on a tail at 145 m/s, have it 15 under and the pulled comb at 0,
+  4, 7, 7, 5, 4, 0, -3 where the second film's is 0, 6, 7, 0, 1, 4, 7, 6
+  ([aircraft](aircraft.md)).
 
 ## Wings and rods in a wind
 
@@ -164,8 +169,16 @@ one after that seen in 45.
 
 ## What it costs, and what is not known
 
-- A block of 10 ms takes 0.26 to 0.63 ms of one core, a craft; 2.3 MB. The page
-  itself lays 0.1 ms a frame. The process stands 1 to 3 s after the page, 5
+- A block of 10 ms takes 0.08 to 0.19 ms of one core, a craft, its states told
+  with it; 0.42 to 0.85 before. What it took was waiting, not reckoning: a
+  sample's sums hung on one another in one long loop. Now a stretch lies in
+  rows, a short loop a step; what goes smoothly is reckoned at every other sample
+  and laid between by six taps; what a state sounds like, and what is played
+  when, is C's too. Of the same noise the blades differ 32 dB or more under what
+  they were, the tones 54, the noises 56.
+- The process whole takes 2 to 3 % of a core by its cycles, waking a hundred
+  times a second; 0.5 of it was the card's calls, looked up anew each time. The
+  page itself lays 0.1 ms a frame. The sound stands 1 to 3 s after the page, 5
   where the engine is built first; 0.1 GB. The loop leaves nothing for the
   collector, which stands still meanwhile.
 - No card reckons any of this: asked (`IsOffloadCapable`), none of this desk's

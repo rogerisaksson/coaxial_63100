@@ -1,0 +1,302 @@
+/** sound_score.c - what of a flight is played when: the craft after its picture, what turns on it by the card's clock, a block at a time. */
+#include "sound_score.h"
+
+#include <math.h>
+#include <string.h>
+
+/* The flight's time played: what it is off by made up in this long, s, its rate eased by this share a block, within these bounds. */
+#define SD_CAUGHT_S   0.12
+#define SD_RATE_EASED 0.2
+#define SD_RATE_MOST  2.0
+/* The craft and the ear led: what each is off its place by made up in this long, s, no faster than this over its own speed, m/s; its speed,
+   and a hand's way, eased by this share a block; an ear that leaps so far is another view, m. */
+#define SD_LED_S      0.15
+#define SD_HASTE_M_S  15.0
+#define SD_EASED      0.2
+#define SD_LEAP_M     5.0
+/* A block heard this far off when it was due, s: the card ran dry between; how much of a block's is taken for the clocks' drift. */
+#define SD_BROKE_S 0.03
+#define SD_DRIFT   0.01
+/* How many more blocks back the craft is told of as it begins than its sound takes; states no further apart than this are one flight's, s. */
+#define SD_BACK   4U
+#define SD_GONE_S 0.6
+
+size_t sd_score_bytes(void)
+{
+  return sizeof(sd_score_t);
+}
+
+/** A score begun, silent till the page shows something of a flight it has the states of: the `laws`' numbers, each hub's `law`, how its
+    airframe `shed`s. */
+void sd_score_begin(sd_score_t *s, sd_engine_t *engine, const double *laws, const double *law, const double *shed)
+{
+  (void)memset(s, 0, sizeof(*s));
+  s->engine = engine;
+  (void)memcpy(s->laws, laws, sizeof(s->laws));
+  (void)memcpy(s->law, law, (size_t)engine->hubs * sizeof(s->law[0]));
+  (void)memcpy(s->shed, shed, sizeof(s->shed));
+  s->washed = -HUGE_VAL;
+  s->shown.scene = -1.0;
+  s->shown.pace = 1.0;
+  s->shown.behind = SD_BEHIND_S;
+  s->told[SD_TELLS_SCENE] = -1.0;
+  s->rate = 1.0;
+  s->right[0] = 1.0;
+  for (uint32_t k = 0U; k < SD_SCENES; k++)
+  {
+    s->scene[k] = -HUGE_VAL;
+  }
+}
+
+static double sd_block_s(const sd_score_t *s)
+{
+  return (double)SD_BLOCK / s->engine->air[SD_A_RATE];
+}
+
+/** Where the flight of `scene` is kept, SD_SCENES where there is none. */
+static uint32_t sd_flight(const sd_score_t *s, double scene)
+{
+  uint32_t of = SD_SCENES;
+  for (uint32_t k = 0U; k < SD_SCENES; k++)
+  {
+    of = (s->scene[k] == scene) ? k : of;
+  }
+  return of;
+}
+
+/** Where the flight begun longest ago is, one never begun before all. */
+static uint32_t sd_oldest(const sd_score_t *s)
+{
+  uint32_t of = 0U;
+  for (uint32_t k = 1U; k < SD_SCENES; k++)
+  {
+    of = (s->begun[k] < s->begun[of]) ? k : of;
+  }
+  return of;
+}
+
+/** The place of flight `of`'s state `back` of the last one's, 1 the last itself. */
+static uint32_t sd_back(const sd_score_t *s, uint32_t of, uint32_t back)
+{
+  return (s->said[of] - back) % SD_STATES;
+}
+
+/** A state of `scene` kept with that one's as its craft sounds then: another flight's, or one come back to, is flown anew, in the place of
+    the oldest. */
+void sd_score_state(sd_score_t *s, double scene, const double *raw)
+{
+  uint32_t     of = sd_flight(s, scene);
+  const double gone = (of < SD_SCENES) ? (raw[0] - s->rows[of][sd_back(s, of, 1U)][0]) : 0.0;
+  if ((gone <= 0.0) || (gone >= SD_GONE_S))
+  {
+    of = (of < SD_SCENES) ? of : sd_oldest(s);
+    s->scenes++;
+    s->begun[of] = s->scenes;
+    s->scene[of] = scene;
+    s->said[of] = 0U;
+  }
+  sd_voiced(s, raw, s->rows[of][s->said[of] % SD_STATES]);
+  s->said[of]++;
+}
+
+void sd_score_frame(sd_score_t *s, const double *frame)
+{
+  sd_showed(&s->shown, frame);
+}
+
+/** The state of flight `of` at its time `t` into `row`: between two of its own, before the first as that, past the last straight on. */
+static void sd_flown(const sd_score_t *s, uint32_t of, double t, double *row)
+{
+  const uint32_t most = (s->said[of] < SD_STATES) ? s->said[of] : SD_STATES;
+  const double  *last = s->rows[of][sd_back(s, of, 1U)];
+  const double   on = t - last[0];
+  if (on >= 0.0)
+  {
+    (void)memcpy(row, last, SD_STATE * sizeof(double));
+    row[0] = t;
+    for (uint32_t k = 0U; k < 3U; k++)
+    {
+      row[SD_AT + k] += last[SD_VEL + k] * on;
+    }
+  }
+  else
+  {
+    uint32_t back = 2U;
+    while ((back < most) && (s->rows[of][sd_back(s, of, back)][0] > t))
+    {
+      back++;
+    }
+    const double *a = s->rows[of][sd_back(s, of, back)];
+    const double *b = s->rows[of][sd_back(s, of, back - 1U)];
+    const double  part = fmax(0.0, (t - a[0]) / (b[0] - a[0]));
+    for (uint32_t k = 0U; k < SD_STATE; k++)
+    {
+      row[k] = a[k] + ((b[k] - a[k]) * part);
+    }
+  }
+}
+
+/** A block of `seconds` on toward `place`, which goes at `speed`. */
+static void sd_led(sd_led_t *led, const double *place, const double *speed, double seconds)
+{
+  double off[3];
+  double far2 = 0.0;
+  for (uint32_t k = 0U; k < 3U; k++)
+  {
+    off[k] = (place[k] - led->place[k]) / SD_LED_S;
+    far2 += off[k] * off[k];
+  }
+  const double most = fmax(1.0, sqrt(far2) / SD_HASTE_M_S);
+  for (uint32_t k = 0U; k < 3U; k++)
+  {
+    const double goes = led->speed[k] + (((speed[k] + (off[k] / most)) - led->speed[k]) * SD_EASED);
+    led->place[k] += (0.5 * (led->speed[k] + goes)) * seconds;
+    led->speed[k] = goes;
+  }
+}
+
+/** The engine told the craft at `at`: the state `row`, where the craft is led to. */
+static void sd_told(sd_score_t *s, double *row, double at)
+{
+  row[0] = at;
+  (void)memcpy(&row[SD_AT], s->craft.place, sizeof(s->craft.place));
+  (void)memcpy(&row[SD_VEL], s->craft.speed, sizeof(s->craft.speed));
+  sd_said(s->engine, row);
+}
+
+/** The craft put where the state `row` has it, its speed by the page's `rate`. */
+static void sd_put(sd_led_t *led, const double *row, double rate)
+{
+  for (uint32_t k = 0U; k < 3U; k++)
+  {
+    led->place[k] = row[SD_AT + k];
+    led->speed[k] = row[SD_VEL + k] * rate;
+  }
+}
+
+/** What is seen in `view` taken up from nothing at `wall`: the craft told as far back as its sound comes from. */
+static void sd_taken_up(sd_score_t *s, const sd_view_t *view, uint32_t of, double wall)
+{
+  const double block = sd_block_s(s);
+  const double on = block / (double)SD_STRETCHES;
+  double       row[SD_STATE];
+  double       far2 = 0.0;
+  s->told[SD_TELLS_SCENE] = view->scene;
+  s->told[SD_TELLS_T] = view->t;
+  s->rate = view->rate;
+  s->base = wall;
+  s->now = 0.0;
+  (void)memcpy(s->ear.place, view->place, sizeof(s->ear.place));
+  (void)memcpy(s->ear.speed, view->speed, sizeof(s->ear.speed));
+  (void)memcpy(s->right, view->right, sizeof(s->right));
+  sd_cut(s->engine);
+  sd_flown(s, of, view->t, row);
+  for (uint32_t k = 0U; k < 3U; k++)
+  {
+    far2 += (row[SD_AT + k] - view->place[k]) * (row[SD_AT + k] - view->place[k]);
+  }
+  for (uint32_t back = (uint32_t)ceil((sqrt(far2) / s->engine->air[SD_A_C]) / block) + SD_BACK; back > 0U; back--)
+  {
+    sd_flown(s, of, view->t - ((s->rate * (double)back) * block), row);
+    sd_put(&s->craft, row, s->rate);
+    sd_told(s, row, on - (((double)back - 1.0) * block));
+  }
+}
+
+/** The flight's time, the craft and the ear a block on, after what is seen in `view`; on as they were where that is NULL. */
+static void sd_goes_on(sd_score_t *s, const sd_view_t *view, uint32_t of)
+{
+  const double  block = sd_block_s(s);
+  const double *place = (view != NULL) ? view->place : s->ear.place;
+  const double *speed = (view != NULL) ? view->speed : s->ear.speed;
+  const double *right = (view != NULL) ? view->right : s->right;
+  const double  want = (view != NULL) ? (view->rate + (((view->t - s->told[SD_TELLS_T]) - (view->rate * block)) / SD_CAUGHT_S)) : s->rate;
+  const double  was[3] = {s->ear.place[0], s->ear.place[1], s->ear.place[2]};
+  const double  went[3] = {s->ear.speed[0], s->ear.speed[1], s->ear.speed[2]};
+  double        row[SD_STATE];
+  double        goes[3];
+  double        whole = 0.0;
+  s->rate += (fmin(SD_RATE_MOST, fmax(0.0, want)) - s->rate) * SD_RATE_EASED;
+  s->told[SD_TELLS_T] += s->rate * block;
+  sd_flown(s, of, s->told[SD_TELLS_T], row);
+  for (uint32_t k = 0U; k < 3U; k++)
+  {
+    goes[k] = row[SD_VEL + k] * s->rate;
+  }
+  sd_led(&s->craft, &row[SD_AT], goes, block);
+  sd_told(s, row, (s->now + block) + (block / (double)SD_STRETCHES));
+  sd_led(&s->ear, (view != NULL) ? place : was, (view != NULL) ? speed : went, block);
+  for (uint32_t k = 0U; k < 3U; k++)
+  {
+    s->right[k] += (right[k] - s->right[k]) * SD_EASED;
+    whole += s->right[k] * s->right[k];
+  }
+  whole = (whole > 0.0) ? sqrt(whole) : 1.0;
+  for (uint32_t k = 0U; k < 3U; k++)
+  {
+    s->right[k] /= whole;
+  }
+}
+
+/** An ear as the engine takes it: its place, its right hand's way, its speed. */
+static void sd_ear_told(const sd_score_t *s, double *ear)
+{
+  (void)memcpy(&ear[0], s->ear.place, sizeof(s->ear.place));
+  (void)memcpy(&ear[3], s->right, sizeof(s->right));
+  (void)memcpy(&ear[6], s->ear.speed, sizeof(s->ear.speed));
+}
+
+/** What is heard as it is gone on with, or faded: how loud, dB. */
+static double sd_played(sd_score_t *s, const sd_view_t *view, bool goes_on, float *out)
+{
+  const double   block = sd_block_s(s);
+  const uint32_t of = sd_flight(s, s->told[SD_TELLS_SCENE]);
+  double         ears[18];
+  sd_ear_told(s, &ears[0]);
+  sd_goes_on(s, goes_on ? view : NULL, of);
+  sd_ear_told(s, &ears[9]);
+  const double loud = sd_block(s->engine, s->now, s->now + block, ears, goes_on ? 1.0 : 0.0, out);
+  s->now += block;
+  s->told[SD_TELLS_STAGE] = goes_on ? SD_HEARS : SD_SILENT;
+  return loud;
+}
+
+/** The next block into `out`, heard from `wall` on, `ahead` s from now, where it is `on`: how loud, dB(A), under none where nothing is. */
+double sd_score_block(sd_score_t *s, double wall, double on, double ahead, float *out)
+{
+  const double block = sd_block_s(s);
+  sd_view_t    view;
+  bool         seen = (on != 0.0) && sd_seen(&s->shown, (wall + block) - s->shown.behind, wall - ahead, &view);
+  double       astray = (wall - s->base) - s->now;
+  double       loud = -1.0;
+  if (seen)
+  {
+    const uint32_t of = sd_flight(s, view.scene);
+    seen = (of < SD_SCENES) && (s->said[of] >= SD_FEWEST);
+  }
+  if ((s->told[SD_TELLS_STAGE] == SD_HEARS) && (fabs(astray) > SD_BROKE_S))
+  {
+    s->told[SD_TELLS_STAGE] = SD_SILENT; /* the card ran dry: what was played is broken off already */
+  }
+  if ((s->told[SD_TELLS_STAGE] == SD_SILENT) && seen)
+  {
+    sd_taken_up(s, &view, sd_flight(s, view.scene), wall);
+    s->told[SD_TELLS_STAGE] = SD_HEARS;
+    astray = 0.0;
+  }
+  if (s->told[SD_TELLS_STAGE] == SD_HEARS)
+  {
+    double leap2 = 0.0;
+    for (uint32_t k = 0U; seen && (k < 3U); k++)
+    {
+      leap2 += (view.place[k] - s->ear.place[k]) * (view.place[k] - s->ear.place[k]);
+    }
+    s->base += astray * SD_DRIFT;
+    loud = sd_played(s, &view, seen && (view.scene == s->told[SD_TELLS_SCENE]) && (leap2 < (SD_LEAP_M * SD_LEAP_M)), out);
+  }
+  else
+  {
+    (void)memset(out, 0, 2U * SD_BLOCK * sizeof(float));
+  }
+  return loud;
+}

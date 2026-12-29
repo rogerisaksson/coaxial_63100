@@ -59,8 +59,9 @@ UNDER_DEG, OFF_ROD_DEG, TONES_S, SINCE_S = -45.0, 90.0, 0.8, 0.1
 #: The helicopter hung still, its motor's speed, rad/s, its tail's pitch, a share, and what its collective is pulled between, from
 #: when and how long, s: a hover's, whole up, whole down, back; where it is heard, m off and deg over its disc.
 HELI_RAD_S, TAIL, HOVERS, PULLS, PULL_S, HELI_M, HELI_DEG = 640.0, 0.3, 0.16, ((1.0, 1.0), (1.25, -1.0), (1.5, 1.0), (1.75, 0.16)), 0.04, 10.0, -25.0
-#: What its motor takes, A; how long it is heard, s, when it stands and when it is pulled about.
-HELI_AMPS, PULLED_S, CALM_S, SNAP_S = 40.0, 2.4, (0.3, 0.95), (0.95, 1.9)
+#: What its motor takes, A; how long it is heard, s, when it stands and when it is pulled about; how fast it goes as it flies on, m/s; the
+#: seeds its noise is read over: by one alone a harmonic scatters 1 dB.
+HELI_AMPS, PULLED_S, CALM_S, SNAP_S, FLIES_M_S, SEEDS = 40.0, 2.4, (0.3, 0.95), (0.95, 1.9), 8.0, (1, 2, 3)
 #: How it is read: the roar's Hz, a look's time and what a rise is taken over, s; the comb's harmonics.
 ROAR_HZ, LOOK_S, RISE_S, HARMONICS = (800.0, 5000.0), 0.02, 0.06, 12
 #: A filmed 3D helicopter (youtu.be/QSiwyoQldfo): its blade tone's harmonics from the first over that one as it flies on, dB, in the
@@ -168,7 +169,7 @@ def motor():
     """(the crafts' motor, the hub its tones are locked to: no blade on it)."""
     of = voiced.Motor(aircraft_compile.MOTOR)
     none = (0.0,) * sound.STRIPS
-    return of, sound.Hub(0, (0.0,) * 3, AXES, quad.DISC_R, (0.1,) * sound.STRIPS, none, none, none, orders=of.orders)
+    return of, sound.Hub(0, (0.0,) * 3, AXES, quad.DISC_R, (0.1,) * sound.STRIPS, none, none, none, orders=(of.order,))
 
 
 def amps_of(w, nm):
@@ -191,7 +192,7 @@ def propelled(over_arm=False):
     across it, its hiss `loud`, a share)."""
     of, bare = motor()
     blade, part = voiced.propeller(2.0 * quad.DISC_R, quad.PITCH_M)
-    under = (voiced.QUAD_ARM_HALF_M, quad.DISC_M - voiced.QUAD_ARM_UP_M, float(over_arm))
+    arm = (voiced.QUAD_ARM_HALF_M, quad.DISC_M - voiced.QUAD_ARM_UP_M, float(over_arm))
     r, thrust, torque, volumes = blade
     hub = bare._replace(blades=2, radii=r, thrust=thrust, torque=torque, volumes=volumes, colour=acoustics.PROPELLER_COLOUR)
     calm, wash = voiced.Seen(0.0, (0.0,) * 4, 0.0, 0.0, (), 0.0), voiced.Wash()
@@ -200,7 +201,7 @@ def propelled(over_arm=False):
         def told(t):
             w = speed(t)
             nm = quad.K_DRAG * w * w
-            load = voiced.load(part, w, quad.K_THRUST * w * w, nm, of.tones(w, amps_of(w, nm)), calm._replace(t=t), wash=wash, under=under)
+            load = voiced.load(part, w, quad.K_THRUST * w * w, nm, of.tones(w, amps_of(w, nm)), calm._replace(t=t), wash=wash, beneath=arm)
             return Told([load._replace(hiss=loud * load.hiss)], [], (across(t), 0.0, 0.0))
         return told
     return hub, by
@@ -220,12 +221,13 @@ def blown(wind, wing=None, rods=()):
     return lambda t: Told([sound.Load(0.0, 0.0, 0.0)], voiced.shed(rods, wing, wind(t)))
 
 
-def headed(collective):
-    """(the helicopter's hubs, its `told` hung still: whole as it flies, its `collective` by time)."""
+def headed(collective, m_s=0.0):
+    """(the helicopter's hubs, its `told` hung in air that goes past at `m_s`: whole as it flies, its `collective` by time)."""
     voice, still = voiced.voice('helicopter'), (0.0,) * 3
 
     def told(t):
-        return voice.row([t, 0.0, 0.0, HUNG_M, 0.0, *still, *STILL, *still, collective(t), 0.0, 0.0, TAIL, 0.0, HELI_RAD_S, HELI_AMPS, *still, *still])
+        return voice.row([t, 0.0, 0.0, HUNG_M, 0.0, *still, *STILL, 0.0, 0.0, m_s, collective(t), 0.0, 0.0, TAIL, 0.0, HELI_RAD_S, HELI_AMPS,
+                          *still, *still])
     return voice.hubs, told
 
 
@@ -253,10 +255,11 @@ def pulled(t):
     return now
 
 
-def pitched():
-    """(its pressure as it stands, as it is pulled about, its blades' Hz) of the helicopter whose collective is `pulled`, its `Rig`."""
-    hubs, told = headed(pulled)
-    rig = Rig(hubs, HELI_M, HELI_DEG)
+def pitched(m_s=0.0, seed=1):
+    """(its pressure as it is held, as it is pulled about, its blades' Hz) of the helicopter whose collective is `pulled` in air that goes
+    past at `m_s`, its noise by `seed`, its `Rig`."""
+    hubs, told = headed(pulled, m_s)
+    rig = Rig(hubs, HELI_M, HELI_DEG, seed=seed)
     x = rig.recorded(told, PULLED_S)
     calm, snap = (x[round(a * sound.RATE):round(b * sound.RATE)] for a, b in (CALM_S, SNAP_S))
     return calm, snap, 2.0 * HELI_RAD_S / voiced.head_gear() / math.tau, rig
@@ -266,6 +269,12 @@ def comb(x, hz):
     """The pressure `x`'s harmonics of `hz`, dB over the first."""
     of = [line_db(x, k * hz, 4.0)[0] for k in range(1, HARMONICS + 1)]
     return [db - of[0] for db in of]
+
+
+def flown_comb():
+    """The comb of the helicopter as it flies on, dB, over its noise's SEEDS."""
+    of = [comb(calm, hz) for calm, _snap, hz, _rig in (pitched(FLIES_M_S, seed) for seed in SEEDS)]
+    return [sum(row) / len(row) for row in zip(*of)]
 
 
 def roar(x):
@@ -361,6 +370,7 @@ def scene_pull():
     """The helicopter hung still, its pitch held, then pulled up, down, up and back: its comb, its roar, beside a filmed one's."""
     calm, snap, hz, rig = pitched()
     print('  its comb, dB over the first    %s' % ' '.join('%4.0f' % db for db in comb(calm, hz)))
+    print('  ... as it flies on at %2.0f m/s   %s' % (FLIES_M_S, ' '.join('%4.0f' % db for db in flown_comb())))
     print('  ... the filmed one\'s calm      %s' % ' '.join('%4.0f' % db for db in CALM_COMB))
     rise, chopped = snapped(snap, hz)
     print('  its comb as it is pulled       %s' % ' '.join('%4.0f' % db for db in comb(snap, hz)))

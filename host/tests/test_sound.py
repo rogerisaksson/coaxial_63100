@@ -20,7 +20,7 @@ from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_hos
                               test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent,
                               test_a_torn_row_is_not_read, test_this_systems_card_takes_silence)
 from structure_kit import HOST, Report
-from coaxial.audio import acoustics, voiced
+from coaxial.audio import acoustics, score, voiced
 from machine.solver import aero
 from tools.cores import sound
 from tools.sim import soundbench as bench
@@ -125,14 +125,14 @@ def test_nasas_rotor_free_and_over_a_rod(r):
 
 def test_a_pitch_pulled_up_snaps(r):
     """The helicopter hung still, its collective pulled up and down in 40 ms: its roar comes up as a filmed 3D helicopter's does, and
-    is chopped at its blades' rate; as it stands its comb falls as that one's and nothing snaps."""
-    calm, snap, hz, _rig = bench.pitched()
-    rise, chopped = bench.snapped(snap, hz)
+    is chopped at its blades' rate; as it stands nothing snaps, and as it flies on its comb falls as that one's."""
+    hung = [bench.pitched(seed=seed)[:3] for seed in bench.SEEDS]
+    rise, chopped = np.mean([bench.snapped(snap, hz) for _calm, snap, hz in hung], 0)
     r.check('its roar comes up in 60 ms, and is chopped', bench.ROAR_RISE_DB[0] <= rise <= bench.ROAR_RISE_DB[1] + 3.0
             and bench.CHOPPED[0] <= chopped <= bench.CHOPPED[1], '%.1f dB, %.2f' % (rise, chopped))
-    still, held = bench.snapped(calm, hz)
+    still, held = np.mean([bench.snapped(calm, hz) for calm, _snap, hz in hung], 0)
     r.check('... not as it stands', still < 5.0 and held < 0.25, '%.1f dB, %.2f' % (still, held))
-    fall = [here - there for here, there in zip(bench.comb(calm, hz), bench.CALM_COMB)]
+    fall = [here - there for here, there in zip(bench.flown_comb(), bench.CALM_COMB)]
     r.check('its comb falls as a filmed one', max(abs(v) for v in fall[3:]) < 8.0 and max(abs(v) for v in fall) < 11.0, ' '.join('%+.0f' % v for v in fall))
 
 
@@ -225,6 +225,35 @@ def test_an_ear_weighs_what_it_hears(r):
     r.check('... and a beat of 16 Hz is not heard', _loud(16.0) < 5.0, '%.1f dB(A)' % _loud(16.0))
 
 
+def _flown(kind, voice, t, fast=9.0):
+    """The state at `t` of a craft flown round the ear at `fast` m/s, its drives and its controls swung."""
+    base = {'quad': 420.0, 'helicopter': 700.0, 'ornithopter': 650.0, 'aerobat': 400.0}[kind]
+    a, turn = 0.9 * t, 0.6 * math.sin(2.1 * t)
+    c, s = math.cos(turn), math.sin(turn)
+    vel = (fast * math.cos(a), 0.0, -fast * math.sin(a))
+    drives = [v for k in range(4) for v in ((base * (1.0 + 0.1 * math.sin(3.0 * t + k)), 20.0) if k < voice.drives else (0.0, 0.0))]
+    return [t, 0.0, 10.0 * math.sin(a), 5.0, 10.0 * math.cos(a), *vel, c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0, *vel,
+            0.5 + 0.3 * math.sin(2.0 * t), 0.1, 0.1, 0.3, 0.1, *drives]
+
+
+def test_a_crafts_state_is_told_as_it_loads(r):
+    """What a state sounds like is the same by the C's laws and by their twin here, state after state; and standing in still air the
+    helicopter's rotors take the power their thrust does, by a figure of merit a rotor can have: a tail told its most torque at any
+    pitch hums over its whole craft."""
+    for kind in voiced.KINDS:
+        voice, told, off = voiced.voice(kind), voiced.voice(kind), 0.0
+        laws = score.Score(voiced.engine(told.hubs), told)
+        for n in range(200):
+            raw = _flown(kind, voice, 0.02 * n)
+            row, said = np.array(voice.row(raw)), np.array(laws.voiced(told.told(raw)))
+            off = max(off, float(np.max(np.abs(said - row) / np.maximum(1e-6, np.abs(row)))))
+        r.check("the %s's state is the C's as its twin's" % kind, off < 1e-7, '%.1e' % off)
+    heli = voiced.voice('helicopter')
+    merits = [math.sqrt(abs(thrust) ** 3 / (2.0 * voiced.RHO * made.part.disc_m2)) / abs(torque * w)
+              for (w, thrust, torque, *_), made in zip(heli.works(heli.seen(_flown('helicopter', heli, 0.0, fast=0.0))[0]), heli.made)]
+    r.check("the helicopter's rotors turn on what their thrust takes", all(0.4 < m < 1.0 for m in merits), ' '.join('%.2f' % m for m in merits))
+
+
 def test_every_craft_is_heard_without_a_crack(r):
     """Each craft flown round the ear, its drives and its controls swung: finite, within one, as loud as a few kilos in the air
     are ten metres off, dB(A), and no joint of its blocks or its states sharper than what lies between them."""
@@ -232,19 +261,10 @@ def test_every_craft_is_heard_without_a_crack(r):
         voice = voiced.voice(kind)
         engine = voiced.engine(voice.hubs)
         assert engine is not None
-        base = {'quad': 420.0, 'helicopter': 700.0, 'ornithopter': 650.0, 'aerobat': 400.0}[kind]
-
-        def raw(t, voice=voice, base=base):
-            a, turn = 0.9 * t, 0.6 * math.sin(2.1 * t)
-            c, s = math.cos(turn), math.sin(turn)
-            vel = (9.0 * math.cos(a), 0.0, -9.0 * math.sin(a))
-            drives = [v for k in range(4) for v in ((base * (1.0 + 0.1 * math.sin(3.0 * t + k)), 20.0) if k < voice.drives else (0.0, 0.0))]
-            return [t, 0.0, 10.0 * math.sin(a), 5.0, 10.0 * math.cos(a), *vel, c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0, *vel,
-                    0.5 + 0.3 * math.sin(2.0 * t), 0.1, 0.1, 0.3, 0.1, *drives]
         ear, blocks, pressures, loud, n = [0.0, 1.7, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0], [], [], [], 0
         for k in range(200):
             while n * 0.02 < 0.2 + k * 0.01 + 0.12:
-                engine.said(voice.row(raw(n * 0.02)))
+                engine.said(voice.row(_flown(kind, voice, n * 0.02)))
                 n += 1
             loud.append(engine.block(0.2 + k * 0.01, 0.21 + k * 0.01, ear, ear))
             blocks.append(np.array(engine.out))
@@ -261,7 +281,8 @@ TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_br
          test_nasas_rotor_free_and_over_a_rod, test_blades_a_wing_and_rods_in_the_wind, test_each_noise_has_its_sources_colour,
          test_the_wings_beat_is_heard, test_a_pitch_pulled_up_snaps,
          test_a_wash_comes_late, test_the_doppler_and_the_floor,
-         test_an_ear_weighs_what_it_hears, test_every_craft_is_heard_without_a_crack, test_a_flight_is_played_as_it_is_shown,
+         test_an_ear_weighs_what_it_hears, test_a_crafts_state_is_told_as_it_loads, test_every_craft_is_heard_without_a_crack,
+         test_a_flight_is_played_as_it_is_shown,
          test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent, test_a_torn_row_is_not_read, test_this_systems_card_takes_silence,
          test_a_host_with_no_card_flies_silent]
 

@@ -2,14 +2,8 @@
 #include "sound.h"
 
 #include <math.h>
-#include <stdbool.h>
 #include <string.h>
 
-#include "sound_libm.h"
-
-/* A source's pressure a metre off by its strength: one over four pi of it. */
-#define INV_FOUR_PI 0.07957747154594767
-#define TWO_PI 6.283185307179586
 /* What an ear is used to before it has heard any: 65 dB's mean square, Pa2; 0 dB's. */
 #define SD_USED   1.26e-3
 #define SD_SILENT 4e-10
@@ -34,7 +28,11 @@ void sd_begin(sd_engine_t *e, uint32_t hubs, const double *laid, const double *b
   {
     e->into[i] = (float)(i + 1U) / (float)SD_STRETCH;
   }
-  e->level = SD_USED;
+  for (size_t j = 0U; j < SD_HALF; j++)
+  {
+    e->half[j] = (float)(j + 1U) / (float)SD_HALF;
+  }
+  e->ear.level = SD_USED;
   sd_coloured(e, body);
   sd_eared(e);
   sd_cut(e);
@@ -50,69 +48,41 @@ void sd_cut(sd_engine_t *e)
     for (uint32_t h = 0U; h <= SD_HUBS; h++)
     {
       e->lags[w][h] = 0.0;
+      e->heard[w][h] = 1.0;
     }
   }
-}
-
-/** Farassat's formulation 1 on the ear's own clock of `rate` samples a second, a sample late: the loads' sum's change over the
-    sound's speed, the near sum itself, the volumes' second change; the sums' last kept - a flight's `first` stretch as if it
-    had stood at its first sample before: from none to a load in a sample was a crack of 130 dB. */
-static void sd_radiated(sd_engine_t *e, uint32_t way, double rate, bool first)
-{
-  const float *load = e->sums.load;
-  const float *near = e->sums.near;
-  const float *volume = e->sums.volume;
-  const float  kl = (float)(((INV_FOUR_PI / e->air[SD_A_C]) * 0.5) * rate);
-  const float  kn = (float)INV_FOUR_PI;
-  const float  kv = (float)((INV_FOUR_PI * rate) * rate);
-  float       *out = &e->heard[way][e->from];
-  float        l2 = first ? load[0] : e->load[way][0];
-  float        l1 = first ? load[0] : e->load[way][1];
-  float        n1 = first ? near[0] : e->near[way];
-  float        v2 = first ? volume[0] : e->volume[way][0];
-  float        v1 = first ? volume[0] : e->volume[way][1];
-  for (size_t i = 0U; i < SD_STRETCH; i++)
-  {
-    out[i] += ((kl * (load[i] - l2)) + (kn * n1)) + (kv * ((volume[i] - v1) - (v1 - v2)));
-    l2 = l1;
-    l1 = load[i];
-    n1 = near[i];
-    v2 = v1;
-    v1 = volume[i];
-  }
-  e->load[way][0] = l2;
-  e->load[way][1] = l1;
-  e->near[way] = n1;
-  e->volume[way][0] = v2;
-  e->volume[way][1] = v1;
-}
-
-/** The airframe's place `k` (SD_FRAMED's) through a stretch from end `a` along way `way`, a sample a place. */
-static void sd_framed(const sd_engine_t *e, uint32_t a, uint32_t way, uint32_t k, float *restrict out)
-{
-  const double ends[4] = {e->frame[a - 1U][way][k], e->frame[a][way][k], e->frame[a + 1U][way][k], e->frame[a + 2U][way][k]};
-  sd_smooth(e->into, ends, out);
 }
 
 /** The airframe's noises a stretch from end `a`, heard along way `way`. */
 static void sd_shed(sd_engine_t *e, uint32_t a, uint32_t way)
 {
-  const double a_metre = e->air[SD_A_RATE] / e->air[SD_A_C];
-  const float  late = (float)a_metre;
-  sd_framed(e, a, way, SD_F_FAR, e->far);
-  for (size_t i = 0U; i < SD_STRETCH; i++)
-  {
-    e->lag[i] = e->far[i] * late;
-  }
+  const double *at[4] = {e->frame[a - 1U][way], e->frame[a][way], e->frame[a + 1U][way], e->frame[a + 2U][way]};
+  const double  ways[4] = {at[0][SD_F_FAR], at[1][SD_F_FAR], at[2][SD_F_FAR], at[3][SD_F_FAR]};
+  sd_smooth(e->into, ways, e->far, SD_STRETCH);
+  sd_behind(e);
   for (uint32_t k = 0U; k < SD_BODY; k++)
   {
-    sd_framed(e, a, way, SD_F_NOISE + k, e->env);
-    for (size_t i = 0U; i < SD_STRETCH; i++)
+    const float first = (float)at[1][SD_F_NOISE + k];
+    const float on = (float)(at[2][SD_F_NOISE + k] - at[1][SD_F_NOISE + k]);
+    if ((first + on) > 0.0f)
     {
-      e->env[i] /= e->far[i];
+      for (size_t i = 0U; i < SD_STRETCH; i++)
+      {
+        e->env[i] = (first + (on * e->into[i])) / e->far[i];
+      }
+      sd_lagged(e, e->body + k, e->env, &e->pressed[way][e->from]);
     }
-    sd_lagged(e, (SD_HUBS * SD_BLADES) + k, e->lag, e->env, &e->heard[way][e->from]);
   }
+}
+
+/** What is heard along way `way` this stretch, emptied. */
+static void sd_emptied(sd_engine_t *e, uint32_t way)
+{
+  sd_sums_t *sums = &e->sums[way];
+  (void)memset(&sums->load[SD_SLOPE], 0, SD_HALF * sizeof(float));
+  (void)memset(&sums->near[SD_SLOPE], 0, SD_HALF * sizeof(float));
+  (void)memset(&sums->volume[SD_SLOPE], 0, SD_HALF * sizeof(float));
+  (void)memset(&e->pressed[way][e->from], 0, SD_STRETCH * sizeof(float));
 }
 
 /** A stretch of `seconds` heard along both ways from end `a`, a flight's `first` or not. */
@@ -120,14 +90,13 @@ static void sd_stretch(sd_engine_t *e, uint32_t a, double seconds, bool first)
 {
   for (uint32_t w = 0U; w < SD_WAYS; w++)
   {
-    (void)memset(&e->sums, 0, sizeof(e->sums));
-    (void)memset(&e->heard[w][e->from], 0, SD_STRETCH * sizeof(float));
+    sd_emptied(e, w);
     for (uint32_t h = 0U; h < e->hubs; h++)
     {
       const double whole = sd_rowed(e, a, w, h, seconds);
+      sd_behind(e);
       sd_blades(e, h, w);
-      sd_swung(e, h);
-      sd_toned(e, &e->laid[h][SD_L_ORDERS], whole, &e->heard[w][e->from]);
+      sd_toned(e, a, w, h, whole);
     }
     sd_shed(e, a, w);
     sd_radiated(e, w, (double)SD_STRETCH / seconds, first);
@@ -150,7 +119,7 @@ static void sd_ended(sd_engine_t *e, double t0, double t1, const double *ears)
     {
       ear[k] = ears[k] + ((ears[9U + k] - ears[k]) * into);
     }
-    sd_ways(e, end, t0 + ((t1 - t0) * into), ear);
+    sd_ways(e, end, t0 + ((t1 - t0) * into), (end == 0U) ? 0.0 : ((t1 - t0) / (double)SD_STRETCHES), ear);
   }
 }
 
@@ -169,8 +138,8 @@ double sd_block(sd_engine_t *e, double t0, double t1, const double *ears, double
       const bool   first = (e->begun == 0U) && (a == 0U);
       const double part = (double)(a + 1U) / (double)SD_STRETCHES;
       const double least = e->air[SD_A_LEAST] * e->air[SD_A_LEAST];
-      const double faded = first ? 0.0 : (e->fade + ((fade - e->fade) * part)); /* running before it is heard */
-      const double next = (faded * e->air[SD_A_LEVEL]) / sqrt(sqrt(fmax(e->level, least)));
+      const double faded = first ? 0.0 : (e->ear.fade + ((fade - e->ear.fade) * part)); /* running before it is heard */
+      const double next = (faded * e->air[SD_A_LEVEL]) / sqrt(sqrt(fmax(e->ear.level, least)));
       e->from = SD_STRETCH * a;
       sd_hissed(e);
       sd_stretch(e, a + 1U, seconds, first);
@@ -179,19 +148,19 @@ double sd_block(sd_engine_t *e, double t0, double t1, const double *ears, double
       {
         sd_settled(e);
       }
-      const double square = sd_headphones(e, a + 1U, e->gain, next, &out[2U * SD_STRETCH * a]);
+      const double square = sd_headphones(e, a + 1U, e->ear.gain, next, &out[2U * SD_STRETCH * a]);
       heard += square / (double)SD_STRETCHES;
-      e->level += ((square > e->level) ? e->air[SD_A_RISE] : e->air[SD_A_FALL]) * (square - e->level);
-      e->gain = next;
+      e->ear.level += ((square > e->ear.level) ? e->air[SD_A_RISE] : e->air[SD_A_FALL]) * (square - e->ear.level);
+      e->ear.gain = next;
     }
     e->begun = 1U;
-    e->fade = fade;
+    e->ear.fade = fade;
   }
   else
   {
     (void)memset(out, 0, 2U * SD_BLOCK * sizeof(float));
-    e->gain = 0.0;
-    e->fade = 0.0;
+    e->ear.gain = 0.0;
+    e->ear.fade = 0.0;
   }
   return 10.0 * log10(fmax(heard, SD_SILENT) / SD_SILENT);
 }
@@ -199,5 +168,5 @@ double sd_block(sd_engine_t *e, double t0, double t1, const double *ears, double
 /** The last block's pressure at the head's middle, Pa: the straight way's samples, then the floor's. */
 void sd_pressed(const sd_engine_t *e, float *out)
 {
-  (void)memcpy(out, e->heard, sizeof(e->heard));
+  (void)memcpy(out, e->pressed, sizeof(e->pressed));
 }
