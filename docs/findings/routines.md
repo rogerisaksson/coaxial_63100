@@ -70,7 +70,9 @@ The quad, the helicopter and the ornithopter go off one pad and come down on it:
   runway, where its line began, and back after it, 5.6 s of hops.
 - A row was `held` once the frame stood on the spot its law had moved, not on the
   row's own: a stand asked 5 m off was held after a pass, and the landing begun
-  there leant 47 degrees. Asked at the row's own place as far as it goes home.
+  there leant 47 degrees. Asked at the row's own place as far as it goes home, in
+  all four crafts' laws: the helicopter had held a stand 4.99 m off, the
+  ornithopter 5.00; each is within 0.09 m of it now, 2.2 s on.
 
 ## Scraped down the runway
 

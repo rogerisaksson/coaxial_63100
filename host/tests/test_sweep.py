@@ -206,6 +206,28 @@ def test_a_row_comes_round_to_its_heading(report):
                  'helicopter %.1f and %.1f deg, the aerobat asked %.2f and %.2f rad/s' % (told, kept, *asked))
 
 
+def test_a_stand_is_held_where_its_row_asks_it(report):
+    """The helicopter and the ornithopter told a stand 5 m beside the one they hold, on their pages' steps: held there, and
+    not before. Judged at the law's own spot, which is moved to it at once, it was held 4.99 m off, in the pass it was told."""
+    from machine.aircraft import aerobatics, aerokin, helicopter, ornithopter
+    from tools.sim import flights
+    got = {}
+    for craft in (helicopter, ornithopter):
+        sky, core, law, first = craft.Sky(), craft.Core(), aerokin.fresh(), dict(aerobatics.HOVER, height=2.0)
+        for k in range(round(12.0 / flights.STEP_S)):
+            row = dict(first, x=5.0) if k * flights.STEP_S >= 4.0 else first
+            for _pass in flights.stepped(sky, core, law, row, craft.PULL_MAX):
+                pass
+            if row['x'] and law['held']:
+                break
+        at = sky.state()['at']
+        got[craft.__name__.rpartition('.')[2]] = (math.hypot(float(at[0]) - 5.0, float(at[2])), k * flights.STEP_S - 4.0)
+    report.check('a stand 5 m aside is held within 0.35 m of it and in under 4 s, not on the way there',
+                 max(off for off, _s in got.values()) <= 0.35 and 1.0 < min(s for _off, s in got.values())
+                 and max(s for _off, s in got.values()) < 4.0,
+                 {name: '%.2f m off it after %.1f s' % row for name, row in got.items()})
+
+
 def test_helicopter_home_stays_upright(report):
     """The helicopter entering a stationary home catch from cruise stays upright under 90 deg, on its page's steps
     (`flights.stepped`)."""
@@ -233,7 +255,7 @@ def test_helicopter_home_stays_upright(report):
 ROSTER = (test_the_helicopter_and_the_ornithopter_sweep,
           test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor,
           test_a_figure_flies_on_the_thrust_its_row_keeps, test_a_rows_mode_is_taken_at_once,
-          test_a_nose_stop_tilts_nothing, test_a_row_comes_round_to_its_heading,
+          test_a_nose_stop_tilts_nothing, test_a_row_comes_round_to_its_heading, test_a_stand_is_held_where_its_row_asks_it,
           test_helicopter_home_stays_upright, test_the_helicopter_scrapes_its_blades_down_the_runway,
           test_a_blades_tip_gives_so_far, test_the_tail_holds_its_pirouettes)
 

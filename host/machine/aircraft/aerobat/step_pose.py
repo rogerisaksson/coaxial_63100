@@ -7,7 +7,7 @@ from machine.aircraft import so3_pack as P
 from machine.aircraft.aerobat.airframe import (AB_CFG, GRAVITY, JERK, MASS_KG, ROLL_KD, ROLL_KP, ROTATE_M_S,
                                                RUNWAY_M, SETTLE_KD, WATERFALL_HZ, WATERFALL_RAD, WING, YAW_ACC)
 from machine.aircraft.aerobat.step_obs import FAST0, FAST_SPAN, path_pole_np
-from machine.aircraft.so3_step import dot3, ease_np, mat_mul, norm3, rot_x
+from machine.aircraft.so3_step import asked_at_np, dot3, ease_np, held_flag_np, mat_mul, norm3, rot_x
 from machine.aircraft.stunt_step import nose_modes_np, paced_np, slew_val_np, smooth_target_np, stunt_step_np
 from machine.aircraft.wing_step import plane_np, run_np, whole_np, wing_blend_np
 from machine.aircraft.wingborne import AIRBORNE_M, STALL_RAD
@@ -186,3 +186,11 @@ def attitude_np(mem, inp, turn, spin, vel, at, h, *, yaw, rate, acc_des, ay_use,
         a_sm=np.where(stunt | in_run, np.zeros(3), a_sm), has_asm=np.where(stunt | in_run, 0.0, 1.0),
         a_wb=np.where(stunt | in_run, np.zeros(3), a_wb_w), has_awb=np.where(stunt | in_run, 0.0, has_awb_w),
         sense=np.where(stunt, sense_st, np.where(in_run, 0.0, sense_sm)))
+
+
+def held_np(inp, turn, vel, at, h, height, *, stunt, spot, inv, stopped):
+    """Whether the aerobat holds the place its row asks at `height`, 1 or 0: none stopped, none asked onto the ground."""
+    import numpy as np
+    place = asked_at_np(spot, inp[P.I_X], inp[P.I_Z], inp[P.I_HOME])
+    return np.where(stopped | (height < 0.0), 0.0, np.where(
+        held_flag_np(stunt, height, h, vel, at, place, turn[1, 1], inv=inv), 1.0, 0.0))

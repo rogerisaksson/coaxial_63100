@@ -390,13 +390,18 @@ def step_hold_np(has_al, al_cur, al_to, up_cur, up_to, wg_cur, wg_to, *, plan_dt
             np.where(on, up_n, up_pull_in), np.where(on, wg_n, wg_cur), np.where(on, dt_n, plan_dt))
 
 
-def held_flag_np(stunt, height, h, vel, at, spot, r11, *, inv):
-    """Hover hold predicate matching the crafts' `law['held']` check."""
+def asked_at_np(spot, x, z, home):
+    """Branchless twin of `aerokin.asked_at`."""
+    return spot[0] + home * (x - spot[0]), spot[1] + home * (z - spot[1])
+
+
+def held_flag_np(stunt, height, h, vel, at, place, r11, *, inv):
+    """Hover hold predicate matching the crafts' `law['held']` check, at the `place` its row asks (`asked_at_np`)."""
     import numpy as np
     max_v = np.maximum(np.maximum(np.abs(vel[0]), np.abs(vel[1])), np.abs(vel[2]))
     sign_ok = np.where(inv >= 0.5, -r11, r11) >= _HELD_COS
     return ((~stunt) & (np.abs(height - h) <= aerokin.HELD_M) & (max_v <= aerokin.HELD_M_S)
-            & (libm.hypot(at[0] - spot[0], at[2] - spot[1]) <= aerokin.HELD_SPOT_M) & sign_ok)
+            & (libm.hypot(at[0] - place[0], at[2] - place[1]) <= aerokin.HELD_SPOT_M) & sign_ok)
 
 
 def ground_np(h, r11, ask, rest, middle, radius):

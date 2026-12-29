@@ -9,7 +9,7 @@ from typing import Any, NamedTuple
 from machine import libm
 from machine.aircraft import aerokin, so3_pack as P
 from machine.aircraft.helicopter.kit import quick
-from machine.aircraft.so3_step import (climb_np, course_bound_np, course_rate, exp_so3, fed_np, flip_sense_np, free_align_rate_np,
+from machine.aircraft.so3_step import (asked_at_np, climb_np, course_bound_np, course_rate, exp_so3, fed_np, flip_sense_np, free_align_rate_np,
                                        held_flag_np, lean_np, mat_mul, norm3, sensed_error, so3_error,
                                        so3_torques_np, spooled_np, step_hold_np, turn_heading)
 from machine.aircraft.stunt_step import paced_np, slew_val_np, smooth_target_np, stunt_step_np
@@ -195,8 +195,9 @@ def write_rotor(mem, posed, stopped):
 def held_np(inp, turn, vel, at, h, posed, *, spot, inv, stopped):
     """Whether the craft holds the place its row asks, 1 or 0: none stopped."""
     import numpy as np
+    place = asked_at_np(spot, inp[P.I_X], inp[P.I_Z], inp[P.I_HOME])
     return np.where(stopped, 0.0, np.where(
-        held_flag_np(posed.stunt, inp[P.I_HEIGHT], h, vel, at, spot, turn[1, 1], inv=inv), 1.0, 0.0))
+        held_flag_np(posed.stunt, inp[P.I_HEIGHT], h, vel, at, place, turn[1, 1], inv=inv), 1.0, 0.0))
 
 
 def angles_np(posed, stopped):

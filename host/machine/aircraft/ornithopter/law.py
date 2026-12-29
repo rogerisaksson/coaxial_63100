@@ -252,12 +252,11 @@ class Core:
         if not stunt:                       # a stunt's turn is fed forward none: nothing to lay the observer's along
             learnt(self, a_ff, dt, WO_TURN, WO_WIND)
         self.Controls = speeds + controls
-        sign_ok = ((1.0 - 2.0 * inv) * turn[1][1]) >= math.cos(2.0 * aerokin.HELD_RAD)
+        sign_ok, place = ((1.0 - 2.0 * inv) * turn[1][1]) >= math.cos(2.0 * aerokin.HELD_RAD), aerokin.asked_at(law, row)
         law['held'] = bool(
             not stunt and abs(row['height'] - state['h']) <= aerokin.HELD_M
             and max(abs(x) for x in vel) <= aerokin.HELD_M_S
-            and math.hypot(float(state['at'][0]) - law['spot'][0],
-                           float(state['at'][2]) - law['spot'][1]) <= aerokin.HELD_SPOT_M
+            and math.hypot(float(state['at'][0]) - place[0], float(state['at'][2]) - place[1]) <= aerokin.HELD_SPOT_M
             and sign_ok)
         law['sequence'] += 1
         self.out = Answer(speeds, controls, forces, (c, s), tuple(self.wind), bound)

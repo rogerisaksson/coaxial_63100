@@ -315,11 +315,11 @@ class Core:
             limits=limits, a_ff=a_ff)
         self._learn(stunt, row, a_ff, dt)
         self.Controls = speeds + controls
-        sign_ok = (1.0 - 2.0 * float(inv >= 0.5)) * turn[1][1] >= libm.cos(2.0 * aerokin.HELD_RAD)
+        sign_ok, place = (1.0 - 2.0 * float(inv >= 0.5)) * turn[1][1] >= libm.cos(2.0 * aerokin.HELD_RAD), aerokin.asked_at(law, row)
         law['held'] = bool(
             not stunt and rh >= 0.0 and abs(rh - state['h']) <= aerokin.HELD_M
             and max(abs(x) for x in vel) <= aerokin.HELD_M_S
-            and math.hypot(at[0] - law['spot'][0], at[2] - law['spot'][1]) <= aerokin.HELD_SPOT_M and sign_ok)
+            and math.hypot(at[0] - place[0], at[2] - place[1]) <= aerokin.HELD_SPOT_M and sign_ok)
         law['sequence'] += 1
         self.out = Answer(speeds, controls, forces, (c, s), tuple(self.wind), bound)
         return self.out

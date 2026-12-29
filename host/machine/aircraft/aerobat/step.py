@@ -17,10 +17,10 @@ from machine.aircraft.aerobat.step_obs import (cda_np, flare_step_np, flies_np,
                                                slipstream_np, spin_lift_eff_np, spin_margin_np, spin_share_np,
                                                gear_clear_np, nose_held_np, tail_air_share_np, tail_cushion_np, tail_floor_np, tail_kinematics_np,
                                                yawed_np)
-from machine.aircraft.aerobat.step_pose import attitude_np, slew_yaw_np, wing_rates_np
+from machine.aircraft.aerobat.step_pose import attitude_np, held_np, slew_yaw_np, wing_rates_np
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.learnt_step import learnt_np, travel_np
-from machine.aircraft.so3_step import (climb_np, dot3, ease_np, fed_np, held_flag_np, lean_np, norm3,
+from machine.aircraft.so3_step import (climb_np, dot3, ease_np, fed_np, lean_np, norm3,
                                        sensed_error, so3_error, so3_torques_np, spooled_np,
                                        step_hold_np, turn_heading)
 from machine.aircraft.stunt_step import slew_val_np
@@ -327,7 +327,7 @@ def step_arrays(mem, inp, out):
         mem, inp, vel, h, stopped, landed, alloc=alloc, yawed=(target_yaw, c, s), dt=dt)
     spot_out = np.where(stopped, np.stack([at[0], at[2]]), np.where(in_flare, np.where(fl_grd, np.stack([at[0], at[2]]), spot0), posed.spot))
     air_out = np.where(stopped, False, np.where(in_flare, np.where(fl_grd, False, airborne0), posed.airborne))
-    held_v = np.where(stopped | (rh < 0.0), 0.0, np.where(held_flag_np(stunt, rh, h, vel, at, spot_out, turn[1, 1], inv=inv), 1.0, 0.0))
+    held_v = held_np(inp, turn, vel, at, h, rh, stunt=stunt, spot=spot_out, inv=inv, stopped=stopped)
     P.write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat, **_kept_np(mem, posed, stopped, in_flare), **kept,
                    sp_out=sp_out, ctrl_out=ctrl_out, frc_out=frc_out, spot=spot_out, c=c_out, s=s_out, held=held_v,
                    seq=np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0), bound=np.where(stopped, 0.0, bound_f))

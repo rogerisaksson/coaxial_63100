@@ -219,6 +219,12 @@ def lean(law, row, at, vel, dt, most, loop: Any = None):
     return out[0] * scale, out[1] * scale
 
 
+def asked_at(law, row):
+    """Where `row` asks its craft to be, [x, z], m: the row's own place as far as that goes home, the law's spot else. A
+    stand is held there: judged at the spot, moved to it at once, one 5 m off was held in the pass it was asked in."""
+    return [s + row['home'] * (p - s) for s, p in zip(law['spot'], (row['x'], row['z']))]
+
+
 def seen(law, frame, dt, pull, top):
     """What a row's giver may know of the flight before the pass of `dt` s (`planned.row`, `course.flown`):
     where the frame is and goes, the law's spot and heading, the pull it is given and what all
@@ -385,8 +391,7 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, *, spool=(0
     targets[PITCH], targets[ROLL] = turns.tilts(turn, want, head)
     targets[YAW_RATE] = _nose_asked(row, turn, spin, law['heading'], rate + turned / YAW_D)
     targets[PITCH_RATE], targets[ROLL_RATE] = tilt
-    # its place the row's own as far as that goes home: asked at the spot moved there, a stand 5 m off was held in a pass
-    place = [s + row['home'] * (p - s) for s, p in zip(law['spot'], (row['x'], row['z']))]
+    place = asked_at(law, row)
     law['held'] = bool(
         float(abs(row['height'] - frame['h']) <= HELD_M)
         * float(max(abs(float(x)) for x in vel) <= HELD_M_S)
