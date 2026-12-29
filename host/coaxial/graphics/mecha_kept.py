@@ -23,6 +23,8 @@ SOURCES_JSON = 'mecha_coax_%s_sources.json'
 LOCK_NAME = 'mecha_coax_%s.building'
 #: Polling intervals (s) for same-process threads, sibling processes, and stale-marker grace window.
 THREAD_POLL_S, PROCESS_POLL_S, UNWRITTEN_S = 0.05, 0.2, 2.0
+#: How long a marker a sibling is reading is tried to be removed, and how often, s.
+RELEASED_S, READ_POLL_S = 2.0, 0.01
 #: The array a limb's links carry the files their drawing read in.
 _SOURCES = '_sources'
 #: Guards `ACTIVE_MARKERS`: markers held by threads of this process.
@@ -137,9 +139,17 @@ def laid(name, draw):
 
 
 def _unmarked(marker):
-    """Remove `marker` when no sibling holds the file open."""
+    """Remove `marker`, tried again for RELEASED_S while a sibling has it open: Windows removes no open file, and a sibling
+    reads whose it is (`_nobodys`) in a moment. Tried once, the mark stood on after its builder had gone."""
+    until = time.monotonic() + RELEASED_S
     with contextlib.suppress(OSError):
-        os.remove(marker)
+        while True:
+            try:
+                return os.remove(marker)
+            except PermissionError:
+                if time.monotonic() >= until:
+                    return None
+                time.sleep(READ_POLL_S)
 
 
 def _entered(marker):

@@ -181,3 +181,18 @@ def test_a_drawing_is_kept_by_what_it_read(report):
                  all(p.returncode == 0 for p in procs) and lines.count('1:arm,trunk') == 1
                  and lines.count('0:arm,trunk') == 7 and not left,
                  (lines, [o[1][-120:] for o in outs if o[1]], left))
+    with tempfile.TemporaryDirectory() as cache_dir:
+        mark, held = os.path.join(cache_dir, 'x.building'), threading.Event()
+        with open(mark, 'w', encoding='utf-8') as f:
+            f.write('1@x')
+
+        def reads():
+            with open(mark, encoding='utf-8'):
+                held.set()
+                time.sleep(0.05)
+        sibling = threading.Thread(target=reads)
+        sibling.start()
+        held.wait(5.0)
+        mecha_kept._unmarked(mark)
+        sibling.join()
+        report.check("a builder's mark a sibling is reading is gone once read", not os.path.exists(mark), os.listdir(cache_dir))
