@@ -99,12 +99,13 @@ unsure about. JSON only:
 Diff (clipped - the file list above is complete, this is not):
 %s"""
 
+#: No list longer than what there is to name: llama3.1:8b wrote "tools" till the answer was cut, and half a JSON is none.
 SCHEMA = {
     'type': 'object',
     'properties': {
-        'suites': {'type': 'array',
+        'suites': {'type': 'array', 'maxItems': len(SUITES),
                    'items': {'type': 'string', 'enum': sorted(SUITES)}},
-        'tags': {'type': 'array',
+        'tags': {'type': 'array', 'maxItems': len(TAGS),
                  'items': {'type': 'string', 'enum': sorted(TAGS)}},
         'live': {'type': 'string', 'enum': sorted(LIVE_SECTIONS)},
         'why': {'type': 'string'},

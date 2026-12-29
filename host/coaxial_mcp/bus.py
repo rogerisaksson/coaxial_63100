@@ -33,10 +33,12 @@ def _sweep(session, first, last, bus=None):
     return found
 
 
-def devices(session, op='list', unit=None, name=None, bus=None,
+def devices(session, op=None, unit=None, name=None, bus=None,
             first=1, last=16, **_):
-    """The other units on this bus, and which one the tools talk to."""
+    """The other units on this bus, and which one the tools talk to. A node named and no op is that node picked: the list
+    came back instead, and the session stayed where it was."""
     here = (session.bus, session.unit)
+    op = op or ('list' if unit is None and not name else 'use')
     if op == 'buses':
         counts = [(label, serves,
                    len(_sweep(session, first, last, label)))

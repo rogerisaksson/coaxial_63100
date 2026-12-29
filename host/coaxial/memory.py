@@ -1,4 +1,4 @@
-"""Physical memory, total and free, off the OS: one call for the preload and the model picker."""
+"""The machine's memory, total and free to take, off the OS: for the preload and the model picker."""
 import ctypes
 import sys
 
@@ -20,12 +20,14 @@ class _Status(ctypes.Structure):
 
 
 def physical():
-    """(total, free) bytes, or (None, None) where the platform does not say."""
+    """(total, free) bytes, or (None, None) where the platform does not say. Free on Windows is no more than the commit charge has
+    left: a model whole on the card commits its size again (8.7 GB of gemma4:e4b), and a bench of 64 GB with no page file
+    hung with RAM to spare."""
     if sys.platform == 'win32':
         status = _Status()
         status.dwLength = ctypes.sizeof(_Status)
         if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-            return int(status.ullTotalPhys), int(status.ullAvailPhys)
+            return int(status.ullTotalPhys), min(int(status.ullAvailPhys), int(status.ullAvailPageFile))
         return None, None
     found = {}
     try:

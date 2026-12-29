@@ -236,6 +236,26 @@ def check_debug_replies(report, box, chat):
         report.check('an answer is never turned into a board command',
                      not calls and rest == prose, prose[:40])
 
+    # gemma4:e4b's own, verbatim: the right tool and the right arguments, written.
+    tools = {'devices': ('op', 'unit', 'name', 'bus'), 'self_test': (), 'build_firmware': ('action',), 'afe_power': ('action',),
+             'board_info': ('kind',), 'run_python': ('code',), 'link': ('op',), 'link_diagnose': ()}
+    for spelled, name, args in (
+            ('devices op=buses', 'devices', {'op': 'buses'}),
+            ('devices bus="RL" name="right knee" op="use"', 'devices', {'bus': 'RL', 'name': 'right knee', 'op': 'use'}),
+            ("devices op=use name='left ankle'", 'devices', {'op': 'use', 'name': 'left ankle'}),
+            ('devices()', 'devices', {}), ('self_test{}', 'self_test', {}), ('link_diagnose', 'link_diagnose', {}),
+            ('afe_power{action: "on"}', 'afe_power', {'action': 'on'}),
+            ('build_firmware{action:<|"|>flash<|"|>}', 'build_firmware', {'action': 'flash'}),
+            ('board_info(kind="all")', 'board_info', {'kind': 'all'}),
+            ('run_python{code:<|"|>import math\nprint(math.sqrt(2), "x")<|"|>}<tool_call|>', 'run_python',
+             {'code': 'import math\nprint(math.sqrt(2), "x")'})):
+        calls, rest = replies.salvage_calls(spelled, tools)
+        report.check('a call spelled out is made: %s' % spelled[:40].splitlines()[0],
+                     rest == '' and [c['function'] for c in calls] == [{'name': name, 'arguments': args}], calls)
+    for prose in ('Turn it on with afe_power action=on.', 'devices are listed on the bus', 'link', 'devices color=red', 'devices op=buses and then more',
+                  'self_test{} och sedan devices', 'afe_power{action:'):
+        report.check('and one with a word beside it, or none of its own, is not', replies.salvage_calls(prose, tools) == ([], prose), prose)
+
     report.check('a stray closing tag is not an answer on its own',
                  replies.salvage_calls('done.</tool_call>') == ([], 'done.'))
 

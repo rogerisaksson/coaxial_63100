@@ -116,7 +116,7 @@ def test_corrections_are_reported(report):
                      'unknown channel' in str(exc), str(exc)[:46])
 
     report.check('and the prompt says the same thing one layer up',
-                 'a typo or a wrong fact' in words.SYSTEM
+                 'A typo or a wrong fact: say it' in words.SYSTEM
                  and 'answer what was meant' in words.SYSTEM,
                  [l for l in words.SYSTEM.splitlines()
                   if 'typo' in l][:1])

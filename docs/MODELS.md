@@ -11,7 +11,7 @@ model).
 ### Picker
 
 `python -m coaxial_ollama.capability`: VRAM minus reserve, free RAM,
-cores -> tag. `choose(prefer='speed')` takes the largest tag that fits VRAM
+cores -> tag. `choose(prefer='speed')` takes the tag most right on the live suite of those that fit VRAM
 whole (a hybrid split measured ~5x slower); `--prefer capability` takes the
 next size up, spilling layers onto the CPU. With nothing whole, the largest
 tag up to the VRAM left plus 8 GB (the CPU ceiling) runs split between card
@@ -20,12 +20,36 @@ the bench.
 
 | Tag | GB | Note |
 | --- | --- | --- |
-| llama3.1:8b | 4.9 | invents tool arguments |
-| qwen2.5:7b | 4.7 | |
-| gemma4:12b | 7.8 | default here |
-| qwen2.5:14b | 9.7 | 12 GB card |
-| qwen2.5:32b | 20.0 | |
+| gemma4:e4b | 4.6 | 224 of the live suite's 224, 69 s; what `auto` takes |
+| gemma4:12b | 7.8 | 224, 296 s; the chat's default |
+| llama3.1:8b | 4.9 | 218, 204 s; for little RAM; invents tool arguments |
+| qwen2.5:32b | 20.0 | not judged |
 | llama3.3:70b | 42.0 | needs 64 GB RAM |
+
+The seconds are a GTX 1080 Ti's, `test_live_model.py` whole on the stand-in
+board. By size alone llama3.1:8b came before gemma4:e4b on an 11 GB card. A
+model whole on the card commits its size again in RAM (8.7 GB of gemma4:e4b):
+the picker counts the commit charge left, not the RAM alone - a bench of 64 GB
+and no page file hung. A size asked is that size (`client.pulled_as`).
+
+### Rules for a small model
+
+gemma4:e4b picked the right tool and wrote the call into its answer - `devices
+op=buses`, `self_test{}` - on 29 of 40 questions that need a call of its own.
+What brought it to the bus, of 40, half of them never tuned on:
+
+| Step | Right |
+| --- | --- |
+| SYSTEM of 16 lines | 11 |
+| the host makes a call spelled out (`replies.spelled_call`) | 33, 28 of them spelled |
+| SYSTEM of 7 lines | 33, 2 spelled |
+| `devices` told as the robot's joints | 38; 35 cut to a description's 140 characters |
+
+One rule more, wherever it stood, gave nothing (5 to 8 of 20, 7 without);
+thinking on gave as much as the short SYSTEM at three times the time. One joint
+as an example was picked for another. A line about the bus among the intent's
+kinds took the Swedish for 'readings' for the map: 215 of the live suite, put back.
+Left: the Swedish for 'ankle' came back as the foot.
 
 ### Reserve and pull
 

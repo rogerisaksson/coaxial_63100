@@ -21,7 +21,7 @@ import sys
 import time
 
 from coaxial_ollama import daemon
-from coaxial_ollama.client import MODEL
+from coaxial_ollama.client import MODEL, pulled_as
 from typing import Any
 from machine.rig import links
 
@@ -124,9 +124,8 @@ def named(tags):
 
 
 def resolved(model, names):
-    """`model` as the daemon names it - the same tag, else the first of its stem -, None where it has none."""
-    stem = model.split(':')[0]
-    return next((n for n in names if n == model), None) or next((n for n in names if n.split(':')[0] == stem), None)
+    """`model` as the daemon names it (`client.pulled_as`), None where it has none."""
+    return pulled_as(model, names)
 
 
 def pulled(model):

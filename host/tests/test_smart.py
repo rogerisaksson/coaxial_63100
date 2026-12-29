@@ -196,6 +196,9 @@ def test_the_model_takes_nothing_off_the_map(report):
         missing = named - ran - {table.LIVE_MODEL}
         report.check('%s: all %d suites the map names run, and the one the model adds' % (path.rsplit('/', 1)[-1], len(named)),
                      named and not missing and table.SMART in ran, 'missing ' + (', '.join(sorted(missing)) or 'none'))
+    lists = pick_tests.SCHEMA['properties']
+    report.check('and is asked for no list longer than what there is to name: one that looped was cut, half a JSON',
+                 (lists['suites']['maxItems'], lists['tags']['maxItems']) == (len(pick_tests.SUITES), len(table.TAGS)))
     _named, _ran, live = _smart('host/coaxial_ollama/replies.py', one)
     report.check('a live section the map names is kept where the model names none', live == 'tools', live or 'none')
     _named, _ran, live = _smart('host/coaxial_ollama/replies.py', pick_tests.Plan([table.SMART], [], 'language', 'another'))

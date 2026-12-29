@@ -321,7 +321,7 @@ def test_docs(report):
     report.check('and never to restate a result already printed above',
                  'restate' in words.SYSTEM)
     report.check('afe_power is never framed as refusable',
-                 'afe_power' in words.SYSTEM and 'order to do it' in words.SYSTEM)
+                 'turn the AFE on or off, do it: afe_power' in words.SYSTEM)
 
     # The line that taught the error.
     report.check('SYSTEM does not tell the model a list is a reading',

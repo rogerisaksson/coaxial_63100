@@ -74,6 +74,14 @@ def is_local(host):
     return (parsed.hostname or '') in links.LOCAL
 
 
+def pulled_as(model, names):
+    """The name of `names` that is `model`: itself, or for one asked without its size the first of its stem. A size asked is that
+    size: gemma4:e4b was answered by gemma4:12b, twice the memory."""
+    if model in names:
+        return model
+    return next((n for n in names if n.split(':')[0] == model), None) if ':' not in model else None
+
+
 def is_cloud(model):
     """Ollama's own marker for a tag it runs on their hardware, not yours."""
     return model.split(':')[-1] == 'cloud'
@@ -199,12 +207,9 @@ class Ollama(Model):
             # A cloud tag is in `ollama list` like any other, and stem matching
             # would resolve a bare 'minimax-m3' straight onto it.
             available = [name for name in available if not is_cloud(name)]
-        if self.model in available:
-            return self.model
-        stem = self.model.split(':')[0]
-        for name in available:
-            if name.split(':')[0] == stem:
-                return name
+        name = pulled_as(self.model, available)
+        if name:
+            return name
         raise OllamaError('model %r is not pulled. Have: %s. Try: ollama pull %s'
                           % (self.model, ', '.join(available) or '(none)',
                              self.model))

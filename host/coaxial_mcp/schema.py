@@ -2,6 +2,10 @@
 from typing import Any
 
 
+# The nodes said as what they are: told only 'nodes', gemma4:e4b asked what a left shoulder was; told one joint as an
+# example, it picked that one for another.
+_NODES = ("The bus's nodes, the robot's joints. op=use name: left/right shoulder, elbow, wrist, "
+          'gripper, hip, knee, ankle, foot; waist, neck, head.')
 _PIN = {'type': 'string', 'description': 'Pin as PORT+NUMBER, e.g. B2 or E15'}
 
 _PORT = {'type': 'string', 'description': 'Port letter A-K'}
@@ -112,8 +116,8 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         'name': 'devices',
-        'description': "Nodes on every bus, and what each says it is. op=buses lists the segments; op=use name='right knee' picks one.",
-        'description_terse': "Nodes on every bus. op=buses for segments; op=use + name='right knee' picks one.",
+        'description': _NODES,
+        'description_terse': _NODES,
         'inputSchema': {
             'type': 'object',
             'properties': {

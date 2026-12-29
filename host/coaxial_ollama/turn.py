@@ -350,7 +350,8 @@ class ChatTurn:
 
         # A tool call written as prose is still a tool call.
         if not calls:
-            salvaged, turn.answer = replies.salvage_calls(turn.answer)
+            salvaged, turn.answer = replies.salvage_calls(turn.answer, {
+                f['name']: (f.get('parameters') or {}).get('properties') or () for f in (s['function'] for s in self.schemas or ())})
             calls = salvaged or calls
             message = (dict(message, content='', tool_calls=calls)
                        if salvaged else message)

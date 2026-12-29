@@ -75,6 +75,7 @@ def _served(report):
 def laid(report, tag='', prefer='speed'):
     """The model on this machine's daemon: chosen, its daemon tuned and answering, pulled where it is not here."""
     from coaxial_ollama import daemon
+    from coaxial_ollama.client import pulled_as
     tag = chosen(report, tag, prefer)
     if daemon.ollama() is None:
         report.row(said.MISSING, 'model', tag)
@@ -82,10 +83,9 @@ def laid(report, tag='', prefer='speed'):
         return
     _tuned(report)
     held = _served(report)
-    stem = tag.split(':')[0]            # by its stem, as coaxial_ollama/client.py's have() does
-    have = [name for name in held or () if name.split(':')[0] == stem]
+    have = pulled_as(tag, held or ())
     if have:
-        report.row(said.OK, 'model', ', '.join(have))
+        report.row(said.OK, 'model', have)
         return
     report.row(said.MISSING, 'model', tag)
     code = 1 if report.check or held is None else subprocess.call([daemon.ollama() or 'ollama', 'pull', tag], cwd=HOST)

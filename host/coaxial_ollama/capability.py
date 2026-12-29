@@ -17,19 +17,19 @@ try:
 except ImportError:            # not Windows
     winreg = None
 
-# Approximate resident size at Q4_K_M, in GB, and the layer count.
+# Approximate resident size at Q4_K_M, in GB, the layer count, and `right`: the
+# checks of the live suite's 224 the tag passed on the stand-in board (docs/MODELS.md),
+# 0 for one never judged here.
 CATALOGUE: list[dict[str, Any]] = [
-    {'tag': 'llama3.1:8b',  'gb': 4.9,  'layers': 32, 'ram_gb': 8,
-     'note': 'small and quick; Measured inventing tool arguments - see FINDINGS'},
-    {'tag': 'qwen2.5:7b',   'gb': 4.7,  'layers': 28, 'ram_gb': 8,
-     'note': 'the small one to try when llama3.1 disappoints'},
-    {'tag': 'gemma4:12b',   'gb': 7.8,  'layers': 48, 'ram_gb': 16,
+    {'tag': 'llama3.1:8b',  'gb': 4.9,  'layers': 32, 'ram_gb': 8, 'right': 218,
+     'note': 'for a host with little memory; Measured inventing tool arguments - see FINDINGS'},
+    {'tag': 'gemma4:e4b',   'gb': 4.6,  'layers': 42, 'ram_gb': 12, 'right': 224,
+     'note': 'as right as gemma4:12b in a quarter of its time, under few rules (words.SYSTEM)'},
+    {'tag': 'gemma4:12b',   'gb': 7.8,  'layers': 48, 'ram_gb': 16, 'right': 224,
      'note': 'the default: careful with tools, and it checks the AFE first'},
-    {'tag': 'qwen2.5:14b',  'gb': 9.7,  'layers': 48, 'ram_gb': 16,
-     'note': 'the balanced one on a 12 GB card'},
-    {'tag': 'qwen2.5:32b',  'gb': 20.0, 'layers': 64, 'ram_gb': 32,
+    {'tag': 'qwen2.5:32b',  'gb': 20.0, 'layers': 64, 'ram_gb': 32, 'right': 0,
      'note': 'strong on code and logic; a workstation model'},
-    {'tag': 'llama3.3:70b', 'gb': 42.0, 'layers': 80, 'ram_gb': 64,
+    {'tag': 'llama3.3:70b', 'gb': 42.0, 'layers': 80, 'ram_gb': 64, 'right': 0,
      'note': 'only with 64 GB of system RAM behind it'},
 ]
 
@@ -362,9 +362,10 @@ def choose(host, prefer='speed', reserve_gb=None, catalogue=None):
 
 
 def _fitting(fits, catalogue, host, vram, reserve_gb, budget, prefer):
-    """The largest model that fits the card whole - or, asked for
-    capability, the next size up that RAM can hold, hanging half out."""
-    best = max(fits, key=lambda e: e['gb'])
+    """The model measured most right of those that fit the card whole, the smaller of two alike - or, asked for
+    capability, the next size up that RAM can hold, hanging half out. By size alone 0.3 GB more took llama3.1:8b
+    before gemma4:e4b, fewer right and slower."""
+    best = max(fits, key=lambda e: (e['right'], -e['gb']))
     why = ('%.0f GB card with %.1f GB already on it, %.1f GB held back for '
            'the desktop, so %.1f GB to spend: %s fits whole and runs '
            'entirely on the GPU'
@@ -372,14 +373,17 @@ def _fitting(fits, catalogue, host, vram, reserve_gb, budget, prefer):
     choice = Choice(best['tag'], {}, why, entry=best)
     if prefer != 'capability':
         return choice
+    # One judged less right is no step up, whatever its size.
     bigger = [e for e in catalogue
-              if e['gb'] > best['gb'] and e['ram_gb'] <= host.ram_gb]
+              if e['gb'] > best['gb'] and e['ram_gb'] <= host.ram_gb and not 0 < e['right'] < best['right']]
     if not bigger:
         choice.warnings.append(
             'nothing larger fits this host either way; speed and '
             'capability pick the same tag here')
         return choice
     step = min(bigger, key=lambda e: e['gb'])
+    if step in fits:
+        return Choice(step['tag'], {}, '%s, the next size up from %s, fits whole too' % (step['tag'], best['tag']), entry=step)
     return _hybrid(step, budget, host, vram, reserve_gb, [
         '%s would fit whole and run about five times faster per token; '
         'this is the capability choice, not the quick one' % best['tag']])
@@ -456,7 +460,7 @@ def main(argv=None):
         description='What this host can run, and which local model to run.')
     parser.add_argument('--prefer', choices=('speed', 'capability'),
                         default='speed',
-                        help='speed: the largest model that fits the card '
+                        help='speed: the model most right that fits the card '
                              'whole. capability: allow a bigger one to spill '
                              'onto the CPU, measured ~5x slower per token.')
     parser.add_argument('--reserve-gb', type=float, default=None,

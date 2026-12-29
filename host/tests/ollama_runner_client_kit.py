@@ -47,6 +47,13 @@ def test_local_only(report):
                  picked.require_model() == 'gemma4:12b')
 
     allowed = Ollama('minimax-m3', remote_ok=True)
+    small = Ollama('gemma4:e4b')
+    small.models = lambda: ['gemma4:12b']
+    try:
+        got = small.require_model()
+    except OllamaError as exc:
+        got = str(exc)
+    report.check('a size asked is never answered by another of its family', 'not pulled' in got, got)
     allowed.models = lambda: ['gemma4:12b', 'minimax-m3:cloud']
     report.check('with --allow-remote the cloud tag is a candidate again',
                  allowed.require_model() == 'minimax-m3:cloud')

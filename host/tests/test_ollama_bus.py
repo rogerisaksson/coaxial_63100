@@ -58,7 +58,7 @@ def test_bus(report):
                  'right knee' in mcp.HANDLERS['board_info'](session,
                                                             kind='identity'))
 
-    mcp.HANDLERS['devices'](session, op='use', name='left gripper')
+    mcp.HANDLERS['devices'](session, name='left gripper')          # a name and no op picks it: the list came back
     report.check('a node can be picked by name across every segment',
                  (session.bus, session.unit) == ('LA', 4),
                  '%s %d' % (session.bus, session.unit))

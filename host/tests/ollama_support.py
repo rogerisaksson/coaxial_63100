@@ -218,9 +218,12 @@ def _capability_tags(report, cap, host):
 
     # A workstation card: the biggest tag that fits whole, never a split one.
     big = cap.choose(host(32, 64, 16))
-    report.check('16 GB card takes the largest model that fits whole',
-                 big.tag == 'qwen2.5:14b' and 'num_gpu' not in big.options,
+    report.check('16 GB card takes the model most right of those that fit whole',
+                 big.tag == 'gemma4:e4b' and 'num_gpu' not in big.options,
                  big.tag)
+    bench = cap.choose(host(16, 64, 11, used=2.5))
+    report.check('and an 11 GB card, the desktop on it, the small one before a larger that is less right',
+                 bench.tag == 'gemma4:e4b' and 'num_gpu' not in bench.options, bench.tag)
 
     # A decent laptop: 8 GB card, 2 GB reserve, 6 GB to spend.
     laptop = cap.choose(host(8, 32, 8))
@@ -243,9 +246,12 @@ def _capability_tags(report, cap, host):
 
     # Capability mode is allowed to spill onto the CPU, and must warn that it
     # costs - otherwise it is a slow default nobody chose.
-    step = cap.choose(host(32, 64, 16), prefer='capability')
-    report.check('capability mode reaches for the bigger model',
-                 step.tag == 'qwen2.5:32b' and step.options['num_gpu'] > 0,
+    whole = cap.choose(host(32, 64, 16), prefer='capability')
+    report.check('capability mode reaches for the bigger model, whole where it fits',
+                 whole.tag == 'gemma4:12b' and not whole.options and not whole.warnings, whole.tag)
+    step = cap.choose(host(16, 64, 11, used=2.5), prefer='capability')
+    report.check('and split where it does not',
+                 step.tag == 'gemma4:12b' and step.options['num_gpu'] > 0,
                  '%s num_gpu=%s' % (step.tag, step.options.get('num_gpu')))
     report.check('and says what it costs',
                  any('slower' in w for w in step.warnings))

@@ -136,8 +136,51 @@ def json_objects(text):
     return found
 
 
-def salvage_calls(text):
-    """The tool calls a model wrote as text, and what is left of the text."""
+# A call spelled out, the whole answer: gemma4's own shape less its opening
+# token - self_test{}, build_firmware{action:<|"|>flash<|"|>} -, a command line
+# - devices op=use name='left ankle' - or a function's - board_info(kind="all").
+QUOTE = re.compile(r'<\|"\|>(.*?)<\|"\|>', re.S)
+SPELLED = re.compile(r'(?:<\|tool_call>)?\s*(?:call:)?\s*(\w+)\s*(.*?)\s*(?:<tool_call\|>)?', re.S)
+GIVEN = re.compile(r'[\s,;]*(\w+)\s*[:=]\s*("(?:[^"\\]|\\.)*"|\'[^\']*\'|[^\s,;"\'{}()]+)')
+
+
+def _given(text):
+    """An argument's value as it was spelled: JSON's where it is some, else the word."""
+    if text[0] == "'":
+        return text[1:-1]
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text.strip('"')
+
+
+def spelled_call(text, tools):
+    """The call that `text` spells, whole, of `tools` {name: its arguments' names}; None where a word stands beside it, the tool or
+    an argument is unknown, or a bare word is all there is ('link'). gemma4:e4b chose the tool and its arguments right and
+    wrote them, 29 questions of 40."""
+    said = SPELLED.fullmatch(QUOTE.sub(lambda m: json.dumps(m.group(1)), text.strip().strip('`').strip()))
+    if not said or said.group(1) not in tools:
+        return None
+    name, body = said.groups()
+    if body[:1] + body[-1:] in ('{}', '()'):
+        body = body[1:-1].rstrip()
+    elif not body and '_' not in name:
+        return None
+    args, at = {}, 0
+    while at < len(body):
+        one = GIVEN.match(body, at)
+        if not one or one.group(1) not in tools[name]:
+            return None
+        args[one.group(1)], at = _given(one.group(2)), one.end()
+    return {'function': {'name': name, 'arguments': args}}
+
+
+def salvage_calls(text, tools=()):
+    """The tool calls a model wrote as text, and what is left of the text; one spelled out is read against `tools`
+    {name: its arguments' names}."""
+    spelled = spelled_call(text, dict(tools))
+    if spelled:
+        return [spelled], ''
     stripped = TOOL_TAG.sub(' ', text)
     if '"name"' not in stripped:
         # No call in it, but a bare `</tool_call>` is not an answer either:
