@@ -15,6 +15,7 @@ import time
 from rich.text import Text
 
 from coaxial import Coaxial63100
+from coaxial.comm.hostclock import clock_of
 from coaxial.comm.session import standing
 from coaxial.draw import cross_section, gauges
 from coaxial.draw.thermalmap import CELL_ASPECT, render
@@ -218,17 +219,17 @@ class _Watched:
         self.every_s = hold_s(1.0 / FEED_HZ)
 
     def held(self, load):
-        """The switched `load` held from now: asked again each `every_s` (`sample`) - asked once, the stage's lease
-        dropped it 5 s into the run (`gates.LEASE_S`)."""
-        self.load, self.asked_at = load, time.perf_counter()
+        """The switched `load` held from now: asked again each `every_s` of the board's own time, as the stage's lease
+        counts (`clock_of`, `sample`) - asked once, it dropped the load 5 s into the run (`gates.LEASE_S`)."""
+        self.load, self.asked_at = load, clock_of(self.rig).at
 
     def sample(self):
         """The board asked. A quiet link keeps the last good picture (FINDINGS): a blank
         board each time made the view unreadable - and says why it stands. On the
         feed's thread: the link need not hold a frame."""
         try:
-            if self.load is not None and time.perf_counter() - self.asked_at >= self.every_s:
-                self.asked_at = time.perf_counter()
+            if self.load is not None and clock_of(self.rig).at - self.asked_at >= self.every_s:
+                self.asked_at = clock_of(self.rig).at
                 self.rig.write(analog=self.load)
             if self.motor is not None:
                 self.motor()

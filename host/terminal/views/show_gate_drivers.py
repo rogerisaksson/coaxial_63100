@@ -35,6 +35,7 @@ from typing import Any
 
 from rich.text import Text
 
+from coaxial.comm.hostclock import clock_of
 from coaxial.comm.session import standing
 from coaxial.devices import scaling
 from coaxial.devices.gates import hold_s
@@ -237,14 +238,14 @@ def _duty(rig, view, by):
         rig.write(analog={'Phase U': view['duty'],
                           'Phase V': view['duty'],
                           'Phase W': view['duty']})
-        view['asked_at'] = time.perf_counter()
+        view['asked_at'] = clock_of(rig).at
     return None
 
 
 def _held(rig, view, got, every_s=HOLD_S):
-    """The armed stage's duty asked again each `every_s`, on the feed's thread: asked once, the stage's lease
-    dropped it 5 s on (`gates.LEASE_S`)."""
-    if got.get('pwm_enabled') and time.perf_counter() - view.get('asked_at', 0.0) >= every_s:
+    """The armed stage's duty asked again each `every_s` of the board's own time, as its lease counts (`clock_of`), on the
+    feed's thread: asked once, the lease dropped it 5 s on (`gates.LEASE_S`)."""
+    if got.get('pwm_enabled') and clock_of(rig).at - view.get('asked_at', 0.0) >= every_s:
         _duty(rig, view, 0.0)
 
 
@@ -259,7 +260,7 @@ def _arm(rig, view):
         rig.gates.off(keep_bypass=True)
         return 'disarmed'
     rig.gates.on(ignore_interlock=view['override'])
-    view['asked_at'] = time.perf_counter()
+    view['asked_at'] = clock_of(rig).at
     return 'armed at zero duty - all three low sides on'
 
 

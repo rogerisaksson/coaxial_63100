@@ -468,24 +468,27 @@ def test_a_held_main_drops_the_stage(report):
 def test_a_page_holding_its_duty_keeps_its_stage(report):
     """The gate drivers page's stage armed at zero duty on a stated lease, its duty asked again as `gates.hold_s`
     bounds it for the stand-in's answer in place (`show_gate_drivers._held`): four leases on, armed and not lapsed -
-    asked once, it dropped at the first; asked no more, it lapses."""
+    asked once, it dropped at the first; asked no more, it lapses. Page and lease go by the board's own seconds, told
+    it (`Told`), no wall waited: a runner that held the process past the lease's rest dropped the stage, armed in 9 of
+    35 looks."""
     from coaxial import Coaxial63100
+    from coaxial.comm.hostclock import Told
     from coaxial.devices import gates
     from terminal.views import show_gate_drivers as page
-    lease_s, look_s = 0.3, 0.02
+    lease_s, look_s, leases = 0.3, 0.02, 4
     rig = Coaxial63100(execution_mode=SIMULATED, power_afe=True).open()
     gd = rig.board.gate_drivers
     try:
+        clock = rig.board.host_clock = Told(rig.board.drive.paced)
         rig.gates.on(bypass_sto=True, ignore_interlock=True)
         rig.gates.lease(lease_s)
-        view, armed = {'duty': 0.0, 'asked_at': time.perf_counter()}, []
-        until = time.perf_counter() + 4 * lease_s
-        while time.perf_counter() < until:
+        view, armed, until = {'duty': 0.0, 'asked_at': clock.at}, [], clock.at + leases * lease_s
+        while clock.at < until:
             got = gd.state()
             page._held(rig, view, got, every_s=gates.hold_s(look_s, lease_s=lease_s, budget_s=0.0))
             armed.append(got['pwm_enabled'] and not got['lapsed'])
-            time.sleep(look_s)
-        time.sleep(2 * lease_s)
+            clock.sleep(look_s)
+        clock.sleep(2 * lease_s)
         left = gd.state()
     finally:
         rig.close()
