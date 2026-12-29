@@ -96,6 +96,19 @@ barrier's support to reach back to them.
 - The wait has no end of its own still. A fist beside the seat ended it so once
   (`acts_hands.sought`), one swung against the seat's front another time.
 
+## A step begun as the seat lets go
+
+- One start of 13 sat on in the low chair for good. In the lean the seat bore
+  the robot under its threshold for two passes, 6 ms, its capture point 1 cm
+  behind its soles, and a step was asked. Then the seat bore again.
+- The step went on without its need. At a swing's end the sole reaches down as
+  far as the robot strides, and that was not at all: it hung 3 mm over the
+  floor, swung again every second, and the thrust waited for the capture point
+  to come over the one sole that stood.
+- How late a swing is goes by the swing now, not by what began it
+  (`stride.lates`). The sole is down 30 ms past its end, and the robot stands
+  from 13 starts of 13. The other scenes, 133 starts, all held.
+
 ## Risen before it treads off
 
 - The rise off the bed was held to be over with its rows: the pelvis was 0.73 m

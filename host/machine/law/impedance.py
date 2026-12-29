@@ -100,7 +100,7 @@ def ask(out, y, fr, a):
     rock, reach_h = rocking.rocked(y, fr, a, rot, (ref, rate, acc), (soles, hips[:, ALONG], floors, long - lower), (off, u, np.maximum(stepping, placed)), stance=stance, dip=stride.dips(rolled))
     com = _risen(out, y, fr, a, (legs, (adj, sinking), hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd), (stance, stood, bears, aloft, upright, grounded, propped),
                  v=v, along=along, dvh=dvh, short_h=short_h, flying=flying)
-    lift2, clear = _cleared(out, fr, a, (phi, turns, stepping, phi_w), (u, flying, off, swung), (rock[0], rock[1], tilt), (top, land),
+    lift2, clear = _cleared(out, fr, a, (phi, turns, limbs, phi_w), (u, flying, off, swung), (rock[0], rock[1], tilt), (top, land),
                             hurry=hurry, propped=propped, aloft=aloft, short_h=short_h)
     free, frame = swing.free(y, fr, (rot, v, om, shod, floors, rise), (ref, rate, acc, kp, kd, hands), clear, stance, cruise,
                              grounded=grounded, propped=propped, leads=1.0 - placed)
@@ -194,8 +194,8 @@ def _cleared(out, fr, a, rhythm, beat, pitch, floor, *, hurry, propped, aloft, s
     """(how high each swing lifts, m, what it clears by): what a sole met (`machine.senses.touch`) the robot's swings clear,
     for a turn of its rhythm; borne off its soles, a sole off the floor is no swing: it hovers CLEAR_M over the floor
     under it - clearing what it met, sat with one sole lifted as the seat struck, that sole rose 16 cm and the robot fell."""
-    (phi, turns, stepping, phi_w), (u, flying, off, swung), (tip, tipping, tilt), (top, land) = rhythm, beat, pitch, floor
-    late = stride.lates(phi, turns, stepping, phi_w)
+    (phi, turns, limbs, phi_w), (u, flying, off, swung), (tip, tipping, tilt), (top, land) = rhythm, beat, pitch, floor
+    late = stride.lates(phi, turns, limbs, phi_w)
     a[RAISE] -= fr[DT] * turns / (2.0 * np.pi) * a[RAISE]
     lift2 = np.maximum(CLEAR_M * (1.0 + np.abs(out[latent.SWAY][LIFT])) + a[RAISE], top + 2.0 * CLEAR_M) * (1.0 - propped) + CLEAR_M * propped
     return lift2, aloft * (stride.clears(u, np.maximum(flying, off), swung, lift2, tip, tipping, tilt, late=late, land=land, hurry=hurry)

@@ -1,4 +1,4 @@
-"""How soon the trailing sole steps as a leap out of the walk comes down, read off each sole's place."""
+"""A leap's trailing sole as the first lands, and a swing past its time, by each sole's place."""
 import math
 
 import numpy as np
@@ -29,4 +29,42 @@ def test_the_trailing_sole_steps_as_the_other_lands(report):
                  'flew %s, the other swung %.3f s on, fell %s' % (bool(flies.any()), late, fell))
 
 
-TESTS = (test_the_trailing_sole_steps_as_the_other_lands,)
+def test_a_swing_past_its_time_comes_down_its_need_gone(report):
+    """A sole 5 mm over the floor, its swing's time out for 95 ms and for 240, the other bearing the robot, is asked down alike whether the robot
+    still needs the step or not: by the need alone 2 m/s^2 for 36 and 62. Risen from the low chair the robot needed one for two passes,
+    its seat let go; the sole hung so, swung again each second, and the robot sat on, one start of 13."""
+    from machine.law import impedance, latent, modal, soled, stride
+    from machine.process import worker
+    s = worker.session()
+    for _ in range(300):
+        worker.stepped(s)
+    g = s['g']
+    out, y, fr, a = (np.array(g[part], float) for part in ('out', 'y', 'fr', 'a'))
+    asks = g['impedance']
+    soles, centre = y[modal.SOLE].reshape(2, 3), y[modal.COM]
+    end, up = float(stride.swings(0.0, out[latent.TURNS], a[modal.GOING])), {}
+    for needed in (True, False):
+        for past in (0.6, 1.5):
+            told, sensed, own = out.copy(), y.copy(), a.copy()
+            told[latent.PSI][modal.DRIVE] = math.atan2(-math.sin(end + past), -math.cos(end + past))
+            own[modal.SPLIT], own[modal.NEED], own[modal.SWINGS], own[modal.STANCE] = 0.0, float(needed), (1.0, 0.0), (0.0, 1.0)
+            own[modal.SOLED] = soled.SWINGS, soled.STANDS
+            sensed[modal.LOAD], sensed[modal.VCOM] = (0.0, y[modal.LOAD].sum()), 0.0
+            sensed[modal.LOWEST][0] += 0.005
+            sensed[modal.SOLE][1] += 0.005
+            if not needed:                                      # its centre over the sole that stands
+                sensed[modal.COM][[0, 2]] += (soles[1] - centre)[[0, 2]]
+            twin = own.copy()
+            asks(told, sensed, fr.copy(), own)
+            impedance.ask(told, sensed, fr.copy(), twin)
+            same = np.array_equal(own, twin)
+            up[needed, past] = float(own[modal.SOLE_ACC].reshape(2, 3)[0, 1]), float(own[modal.NEED]) > 0.0, same
+    worker.close_session(s)
+    down = {past: (up[True, past][0], up[False, past][0]) for past in (0.6, 1.5)}
+    report.check('a swing past its time is asked down as hard, the need of it there or gone',
+                 all(needs == needed and same for (needed, _past), (_acc, needs, same) in up.items())
+                 and all(abs(with_ - without) < 1e-9 and without < -20.0 for with_, without in down.values()),
+                 ', '.join('%.0f ms: %.1f and %.1f m/s^2' % (1e3 * past / float(out[latent.TURNS]), *pair) for past, pair in down.items()))
+
+
+TESTS = (test_the_trailing_sole_steps_as_the_other_lands, test_a_swing_past_its_time_comes_down_its_need_gone)

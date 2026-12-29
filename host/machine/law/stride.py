@@ -305,9 +305,10 @@ def begins(begun, was, stood, stance, on, off, phi, *, phi_w, thrown):
     return on * (begun + starts * (np.minimum(0.5 * (phi / phi_w + 1.0), 0.0) - begun))
 
 
-def lates(phi, turns, stepping, phi_w):
-    """How long past its swing each limb is, s, REACH_S at most."""
-    return stepping * clip((phi - phi_w) / np.maximum(turns, TINY), 0.0, REACH_S)
+def lates(phi, turns, limbs, phi_w):
+    """How long past its swing each limb is, s, REACH_S at most, as far as the robot strides or the swing is on (`limbs`): by the robot's
+    stride alone, a sole whose step was asked for two passes hung 3 mm over the floor at its end and swung again each turn, for good."""
+    return limbs * clip((phi - phi_w) / np.maximum(turns, TINY), 0.0, REACH_S)
 
 
 def goes(meet, flat, shod, v, u, off, turns, *, kp, kd, phi_w, below=0.0):
