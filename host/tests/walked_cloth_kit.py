@@ -42,10 +42,10 @@ class _Garment:
 
 class _Body:
 
-    """A body of one segment, its pelvis, where the pose asked puts it; its garment hangs at rest by one corner."""
+    """A body of one segment, its pelvis, where the pose asked puts it; its garment hangs at rest by one corner, off nothing."""
 
     def __init__(self):
-        self.sewn = type('Sewn', (), {'hung': [np.zeros((1, 3))]})()
+        self.sewn = type('Sewn', (), {'hung': [np.zeros((1, 3))], 'clear': []})()
 
     def frames_at(self, _angles, _root):
         return [(np.eye(3), np.zeros(3))]

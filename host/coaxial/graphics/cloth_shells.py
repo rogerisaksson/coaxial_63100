@@ -26,8 +26,13 @@ from machine.body import figure
 SHELLED = {'torso': ((0.030, 0.200), (0.135, 0.370)), 'pelvis': ((0.100, 0.335), (-0.115, 0.130)), 'neck': ((-0.050, 0.110),),
            '{side}_upper_arm': ((-0.060, 0.050), (-0.215, -0.040, 0.030), (-0.435, -0.115)), '{side}_forearm': ((-0.250, -0.070),),
            '{side}_thigh': ((-0.450, 0.040),), '{side}_shank': ((-0.065, 0.050), (-0.215, -0.040, 0.030), (-0.600, -0.215, -0.115))}
-#: What a shell may leave of the mechanism outside it, m, and the corners it is told by at the most.
+#: What a shell may leave of the mechanism outside it, m, and the corners it is told by at the most: those the cloth's world steps against, and
+#: those its skin is kept off. By 40 corners the hips' drives, the seat's rims and the shoulders' stages stand 5 to 7 mm out of theirs.
 OFF_M, CORNERS = 0.002, 40
+FINE = 0.001, 100
+#: What moves with no segment, between two of them, and has a shell and a frame of its own: the spine's cranks and rods. Taken for the pelvis's
+#: they were out of its shell by 33 mm in a bow, and out through the tee.
+LINKS = 'coaxcrank_spine', 'coaxcrank_spine_roll', 'coaxrod_spine', 'coaxrod_spine_roll'
 #: A part's edge is told by a point at least each EDGE_M, and a segment by one a cell CELL_M wide, m.
 EDGE_M, CELL_M = 0.015, 0.006
 #: A cell's number takes so many bits each way, three to a 64-bit whole: 6 km of cells.
@@ -65,8 +70,8 @@ def _sparse(points):
 
 class Built:
 
-    """The mechanism at rest: `placed[name]` a segment's or a stage's (turn, spot) in the world, the pelvis at its origin,
-    and `at[segment]` the points of what moves with it, in its own frame."""
+    """The mechanism at rest: `placed[name]` a segment's, a stage's or a link's (LINKS) (turn, spot) in the world, the pelvis at its origin,
+    and `at[name]` the points of what moves with a segment, or of a link, in its own frame."""
 
     def __init__(self, parts, pose_fn):
         from coaxial.model.blocks import numpy as np
@@ -77,17 +82,18 @@ class Built:
         for part, frame in zip(parts, frames):
             if frame is None or not len(part[5][1]):
                 continue
-            seg = clothed.rides(part, over, turned, up)
+            seg, points = clothed.rides(part, over, turned, up), _sparse(_along(np.asarray(part[5][0], float), part[5][1]))
             if seg is not None:
                 turn, spot = self.placed[seg]
-                points = _sparse(_along(np.asarray(part[5][0], float), part[5][1]))
                 got.setdefault(seg, []).append((points @ frame[0].T + frame[1] - spot) @ turn)
+            if part[0] in LINKS:
+                self.placed[part[0]], got[part[0]] = frame, [points]
         self.at: dict[str, Any] = {seg: _sparse(np.vstack(each)) for seg, each in got.items()}
 
 
-def thinned(points):
-    """The fewest of `points` whose hull leaves none of them more than OFF_M outside: from the ones that reach furthest
-    along the axes, the one furthest out of the hull so far added each time, CORNERS at the most."""
+def thinned(points, off=OFF_M, corners=CORNERS):
+    """The fewest of `points` whose hull leaves none of them more than `off` outside, m: from the ones that reach furthest
+    along the axes, the one furthest out of the hull so far added each time, `corners` at the most."""
     from scipy.spatial import ConvexHull
     from coaxial.model.blocks import numpy as np
     points = points[ConvexHull(points).vertices]
@@ -137,6 +143,11 @@ def _between(points, low, high, into=None):
     return points
 
 
-def shells(built):
-    """{segment: [corners (n, 3) in its own frame]}: SHELLED's hulls of the mechanism `built` (`Built`)."""
-    return {seg: [thinned(_between(built.at[seg], *span)) for span in spans] for seg, spans in sided(SHELLED).items()}
+def shells(built, *told):
+    """{segment: [corners (n, 3) in its own frame]}: SHELLED's hulls of the mechanism `built` (`Built`), told as `thinned` is `told`."""
+    return {seg: [thinned(_between(built.at[seg], *span), *told) for span in spans] for seg, spans in sided(SHELLED).items()}
+
+
+def fine(built):
+    """What a skin is kept off: `shells` told FINE, and those of the LINKS the mechanism `built` has."""
+    return {**shells(built, *FINE), **{link: [thinned(built.at[link], *FINE)] for link in LINKS if link in built.at}}

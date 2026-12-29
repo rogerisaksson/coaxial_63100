@@ -136,24 +136,36 @@ what the clothes cover is not drawn.
 - The cloth's world holds its corners off the mechanism, and they are 50 mm
   apart. Between them the skin cut across a round, and every other half of a
   fold lay further in: 2 to 12 % of a garment, up to 18 mm.
-- The skin is kept 3 mm off the same shells itself now (`cloth_tucked.Clear`),
-  each corner out through the face it lies nearest, two rounds, what it is moved
-  shared as under the tee.
+- The skin is kept 3 mm off the mechanism itself now (`cloth_tucked.Clear`), two
+  rounds, what a corner is moved shared as under the tee.
 
 | Seen from twelve ways, outside the clothes, cm2 a view | before | now |
 | --- | --- | --- |
-| stood | 26 | 2 |
-| in a stride | 42 | 7 |
-| sat | 53 | 5 |
-| bowed | 72 | 16 |
+| stood | 26 | 1 |
+| in a stride | 42 | 5 |
+| sat | 53 | 1 |
+| bowed | 72 | 14 |
 
-- What is left is seen in at the neck, the sleeves and the hems. In the armholes
-  an arm and the chest leave no room, and up to 87 of the tee's 12 272 corners
-  lie in the one or the other.
+- What is left is seen in at the neck, the sleeves and the hems.
+- Pushed out through its nearest face, a corner either side of an edge went its
+  own way: over a shoulder's drum the cells were 24 mm for 8, and the cloth
+  between them cut the edge off. Lifted the way the cloth faces they stay
+  whole.
+- Asked of its three nearest shells a sleeve's corner was asked of the arm's
+  alone, and lay in the trunk's: 238 of them with the arms up. Each is asked of
+  every shell within 10 cm.
+- Where an arm lies on the chest there is no room, for the hulls lie up to 60 mm
+  in each other. The cloth lies midway there, and none of it is seen.
+- The spine's cranks and rods go with neither pelvis nor trunk. Taken for the
+  pelvis's they were 33 mm out of its shell in a bow, and a rod's end stood out
+  through the back. They have shells and frames of their own.
+- A shell the cloth's world steps against has 40 corners, and by those the hips'
+  drives, the seat's rims and the shoulders' stages stand 5 to 7 mm out. The
+  skin is kept off hulls told to 1 mm.
 - The jeans were held 30 mm inside the tee at the waist, for a tee drawn up. So
   5 % of them went back into the hips. Held by the corner nearest now, 5 mm is
   enough all over, and none stands out in the walk.
-- A garment costs 1.8 ms a frame. The shells' faces are turned once, not each
+- Both garments cost 5 ms a frame. The shells' faces are turned once, not each
   corner into each shell, and a corner still clear of the face it was clear of
   before is done with.
 
@@ -168,7 +180,7 @@ arms raised:
 | --- | --- |
 | nothing | 189 of 1 000, up to 61 mm |
 | the tee's corner nearest it at rest | 27, up to 62 mm: the cloth had slid 33 to 48 |
-| the one nearest it now, three times over, the push shared | 0.2, none in the walk |
+| the one nearest it now, four times over, the push shared | 0.2 to 0.7 in twelve runs, none in the walk |
 
 - Held inside the outer layer of a fold, a flap of the waist lay bare under it.
   Asked again, a corner finds the next layer: on a meander that hangs over
@@ -181,6 +193,16 @@ arms raised:
   the tee's corner is alone, the lap of a robot that sat was drawn in under it.
 - The hold costs 4 ms a frame, its search most of that. A row of cells read as
   one run was a third faster than cell by cell.
+- How many stand out is chance of the cloth's moves: stirred by 0.001 degrees a
+  joint, 52 to 446 of 310 000 in nineteen runs, and the gate went red on arm64
+  by it. Shared once more before the last word, they come out at the hem; the
+  last round shares nothing, and twelve runs give 57 to 204.
+- Drawn, whole patches of those counted lay in the folds of the belly as the
+  robot bows, out of one layer of the tee and under the next. A corner is out
+  where none of the tee lies beyond it. The old hold is still told by that, 98
+  of 100 of its own.
+- Asked only of the tee's corners that face its own way, for a hem folded in,
+  no fewer stood out and the search took twice as long: not kept.
 
 ## What kept a leg in its trousers
 

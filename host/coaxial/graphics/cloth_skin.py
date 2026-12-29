@@ -240,11 +240,11 @@ class Skins:
 
     def laid(self, corners, off=None):
         """(places, facings, ways out), (n, 3) each, of the skins' corners, the sheet's at `corners`: the way out is all of theirs that
-        lie there. `off`, told their places, moves them off what they hang on first."""
+        lie there. `off`, told their places and those ways, moves them off what they hang on first."""
         at = raster_cloth.woven(self.weave, corners)
         strain = raster_cloth.woven(self.between, raster_cloth.strained(self.cells, self.flats, corners))
         raster_cloth.folded(self.folds, strain, self.press, raster_cloth.faced(self.beside, at), at)
-        return self.faced(at if off is None else off(at))
+        return self.faced(at) if off is None else self.faced(off(at, self.faced(at)[2]))
 
     def faced(self, at):
         """`laid`'s of the skins' corners where they are, `at`."""

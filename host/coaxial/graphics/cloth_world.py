@@ -267,8 +267,7 @@ class Garment:
 
     def frames(self, placed, middle=0.0):
         """`frames` of its segments of `placed`, about `middle`."""
-        places, turns = frames(self.cut.name, placed)
-        return places - middle, turns
+        return frames(self.segments, placed, middle)
 
     def laid(self, places, turns):
         """The mechanism's shells laid at `places` and `turns`."""
@@ -340,11 +339,11 @@ class Garment:
         return torn < TORN * len(self._most) and self.round_all() >= ROUND
 
 
-def frames(garment, placed):
-    """(places (n, 3), quaternions (n, 4)) of the segments a garment meets by its name (MEETS), of `placed` {segment: (turn, spot)}."""
+def frames(segments, placed, middle=0.0):
+    """(places (n, 3), quaternions (n, 4)) of `segments`, of `placed` {segment: (turn, spot)}, about `middle`."""
     np = numpy()
-    turns, spots = (np.asarray([placed[seg][k] for seg in MEETS[garment]], float) for k in (0, 1))
-    return spots, raster_cloth.quaternions(turns)
+    turns, spots = (np.asarray([placed[seg][k] for seg in segments], float) for k in (0, 1))
+    return spots - middle, raster_cloth.quaternions(turns)
 
 
 def steps(seconds):

@@ -13,6 +13,9 @@
 /* The bytes of a dot's ink: its colours, and after them the screen it is drawn through. */
 #define RU_INK 4u
 #define RU_SCREEN 3u
+/* A face so little along a corner's way is none it comes out through; and further than any is, m. */
+#define RU_NONE 1e-6
+#define RU_AWAY 1e30
 /* Nearer than any dot is, by one over the way there. */
 #define RU_NEARER 1e30F
 
@@ -26,9 +29,12 @@ void rs_under_held(int n, int first, const int32_t *restrict corner, const doubl
 void rs_under_spread(int n, const int32_t *restrict beside, const double *restrict off, double *restrict out);
 void rs_under_turned(int n, const int32_t *restrict whose, const double *restrict faces, const double *restrict places,
                      const double *restrict quats, double *restrict out);
-void rs_under_cleared(int n, int first, const int32_t *restrict corner, const int32_t *restrict shell,
+void rs_under_cleared(int n, int first, double lift, const int32_t *restrict corner, const int32_t *restrict shell,
                       const double *restrict clear, const int32_t *restrict starts, const double *restrict faces,
-                      const double *restrict pos, int32_t *restrict face, double *restrict off);
+                      const double *restrict pos, const double *restrict way, int32_t *restrict face, double *restrict off);
+void rs_under_midway(int n, const int32_t *restrict corner, const int32_t *restrict shell, const double *restrict clear,
+                     const int32_t *restrict starts, const double *restrict faces, const double *restrict at,
+                     const double *restrict gone, const int32_t *restrict face, double *restrict rest);
 void rs_under_seen(int n, int worn, double share, const float *restrict depths, const uint8_t *restrict inks,
                    float *restrict depth, uint8_t *restrict ink);
 
@@ -282,17 +288,43 @@ static inline int ru_furthest(int n, const double *restrict faces, const double 
   return found;
 }
 
-/** Each `corner` of the cloth at `pos`, moved `off` from there so far, moved on till it stands `clear` of a `shell` it hangs on, out through the
- * face it lies nearest: `n` pairs of the two, in turn. A shell is convex, its `faces` from its `starts` on: the way each faces and how far in
- * it lies. `face` is the one a corner stood furthest out of before: clear of that one still, it stands clear of them all. After the `first`
- * round one that has not moved is not asked again. */
-void rs_under_cleared(int n, int first, const int32_t *restrict corner, const int32_t *restrict shell,
+/** The same, and how many times `way` the place goes till it stands `clear` of the first of the `faces` it comes out through, told `by`. */
+static inline int ru_through(int n, const double *restrict faces, const double *restrict at, const double *restrict way,
+                             double clear, double *restrict by)
+{
+  int    found = 0;
+  double most = ru_off(faces, at);
+  double first = RU_AWAY;
+
+  for (int k = 0; k < n; k++)
+  {
+    const double *w = &faces[(size_t)k * 4u];
+    const double  off = ru_off(w, at);
+    const double  along = ru_dot(w, way);
+    const double  far = (along > RU_NONE) ? ((clear - off) / along) : RU_AWAY;
+
+    found = (off > most) ? k : found;
+    most = (off > most) ? off : most;
+    first = (far < first) ? far : first;
+  }
+  *by = first;
+  return found;
+}
+
+/** Each `corner` of the cloth at `pos`, moved `off` from there so far, moved on till it stands `clear` of a `shell` it hangs on: `n` pairs of the
+ * two, in turn. A shell is convex, its `faces` from its `starts` on: the way each faces and how far in it lies. A corner goes out along the
+ * way the cloth faces there (`way`), as cloth is lifted: each through the face it lay nearest, those either side of an edge parted and the
+ * cloth between them cut it off. Where that is `lift` times as far as the nearest face, it goes by that one. `face` is the one a corner stood
+ * furthest out of before: clear of that one still, it stands clear of them all. After the `first` round one that has not moved is not
+ * asked again. */
+void rs_under_cleared(int n, int first, double lift, const int32_t *restrict corner, const int32_t *restrict shell,
                       const double *restrict clear, const int32_t *restrict starts, const double *restrict faces,
-                      const double *restrict pos, int32_t *restrict face, double *restrict off)
+                      const double *restrict pos, const double *restrict way, int32_t *restrict face, double *restrict off)
 {
   for (int i = 0; i < n; i++)
   {
     const double *p = &pos[(size_t)corner[i] * 3u];
+    const double *u = &way[(size_t)corner[i] * 3u];
     double       *d = &off[(size_t)corner[i] * 3u];
     const double *own = &faces[(size_t)starts[shell[i]] * 4u];
     const double  at[3] = {p[0] + d[0], p[1] + d[1], p[2] + d[2]};
@@ -300,12 +332,43 @@ void rs_under_cleared(int n, int first, const int32_t *restrict corner, const in
 
     if (asked && (ru_off(&own[(size_t)face[i] * 4u], at) < clear[i]))
     {
-      const int     found = ru_furthest(starts[shell[i] + 1] - starts[shell[i]], own, at);
+      double        by = 0.0;
+      const int     found = ru_through(starts[shell[i] + 1] - starts[shell[i]], own, at, u, clear[i], &by);
       const double *w = &own[(size_t)found * 4u];
       const double  in = clear[i] - ru_off(w, at);
-      const double  by = (in > 0.0) ? in : 0.0;
 
       face[i] = found;
+      if (in > 0.0)
+      {
+        const bool lifted = by < (lift * in);
+
+        d[0] += lifted ? (by * u[0]) : (in * w[0]);
+        d[1] += lifted ? (by * u[1]) : (in * w[1]);
+        d[2] += lifted ? (by * u[2]) : (in * w[2]);
+      }
+    }
+  }
+}
+
+/** What `rest` each `corner` of the cloth that has `gone` from where it hung goes still, now that it lies `at`: half the way out of each `shell`
+ * it does not stand `clear` of, through the nearest of its `faces`. What two shells leave no room for lies midway so. */
+void rs_under_midway(int n, const int32_t *restrict corner, const int32_t *restrict shell, const double *restrict clear,
+                     const int32_t *restrict starts, const double *restrict faces, const double *restrict at,
+                     const double *restrict gone, const int32_t *restrict face, double *restrict rest)
+{
+  for (int i = 0; i < n; i++)
+  {
+    const double *p = &at[(size_t)corner[i] * 3u];
+    const double *g = &gone[(size_t)corner[i] * 3u];
+    double       *d = &rest[(size_t)corner[i] * 3u];
+    const double *own = &faces[(size_t)starts[shell[i]] * 4u];
+
+    if ((ru_dot(g, g) > 0.0) && (ru_off(&own[(size_t)face[i] * 4u], p) < clear[i]))
+    {
+      const double *w = &own[(size_t)ru_furthest(starts[shell[i] + 1] - starts[shell[i]], own, p) * 4u];
+      const double  in = clear[i] - ru_off(w, p);
+      const double  by = (in > 0.0) ? (0.5 * in) : 0.0;
+
       d[0] += by * w[0];
       d[1] += by * w[1];
       d[2] += by * w[2];

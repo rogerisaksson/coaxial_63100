@@ -90,12 +90,13 @@ class Sewn:
         self.hung = [_hung(cloth_world.Garment(cut, self.shells, at), cut, built.placed)
                      for cut, at in zip(self.cuts, self.cut_at)]
         self.drawn = [cloth_drawn.Drawn(cut) for cut in self.cuts]
-        self.rest = {seg: built.placed[seg] for garment in cloth_world.MEETS.values() for seg in garment}
+        fine = cloth_shells.fine(built)
+        self.rest = {seg: built.placed[seg] for garment in (*cloth_world.MEETS.values(), fine) for seg in garment}
         skins = [drawn.skins for drawn in self.drawn]
-        self.clear = [cloth_tucked.Clear(cut, skin, skin.laid(corners)[0], self.shells, self.rest)
+        self.clear = [cloth_tucked.Clear(cut, skin, skin.laid(corners)[0], fine, self.rest)
                       for cut, skin, corners in zip(self.cuts, skins, self.hung)]
-        tee, jeans = (skin.laid(corners, clear.off(*cloth_world.frames(cut.name, self.rest)))
-                      for cut, skin, corners, clear in zip(self.cuts, skins, self.hung, self.clear))
+        tee, jeans = (skin.laid(corners, clear.off(*cloth_world.frames(clear.segments, self.rest)))
+                      for skin, corners, clear in zip(skins, self.hung, self.clear))
         self.tucked = cloth_tucked.Tucked(self.cuts, skins, (tee, jeans))
         self.parts, self.of = [], {}
         for number, (drawn, skin) in enumerate(zip(self.drawn, (tee, self.tucked.under(tee, jeans)))):
@@ -223,6 +224,7 @@ class Worn:
         self.triangles = [body.index[(body.index[:, 0] >= span.start) & (body.index[:, 0] < span.stop)] - span.start for span in self.spans]
         self.t: Any = None                # the time of the frame before, its robot's frames, where its pelvis stood and its speed
         self.was: Any = None
+        self.stands: Any = None           # where what each garment's skin is kept off stands, about the pelvis, its links with it
         self.place: Any = 0.0
         self.speed: Any = 0.0
         self.clock: float = 0.0           # how far the garments' worlds have come
@@ -231,6 +233,7 @@ class Worn:
     def about(self, frames):
         """([a garment's frames], the pelvis's place) of the body's `frames`, about its pelvis."""
         placed, spot = {seg: frames[k] for seg, k in self.index.items()}, frames[self.index['pelvis']][1]
+        self.stands = [cloth_world.frames(clear.segments, placed, spot) for clear in self.body.sewn.clear]
         return [garment.frames(placed, spot) for garment in self.garments], spot
 
     def each(self, moves):
@@ -288,8 +291,8 @@ class Worn:
         """`laid` (places, facings) of the body's corners, in place: its clothes' as they hang about `pelvis`, the jeans under the
         tee."""
         (places, facings), sewn = laid, self.body.sewn
-        tee, jeans = (drawn.skins.laid(garment.corners(), clear.off(garment.data.mocap_pos, garment.data.mocap_quat))
-                      for garment, drawn, clear in zip(self.garments, sewn.drawn, sewn.clear))
+        tee, jeans = (drawn.skins.laid(garment.corners(), clear.off(*stands))
+                      for garment, drawn, clear, stands in zip(self.garments, sewn.drawn, sewn.clear, self.stands))
         for skin, (shares, fuller), span in zip((tee, sewn.tucked.under(tee, jeans)), self.drawn, self.spans):
             raster_cloth.drawn(shares, fuller, skin, pelvis, places[span], facings[span])
         return laid

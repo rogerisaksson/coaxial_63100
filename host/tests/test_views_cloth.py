@@ -31,7 +31,7 @@ KICKED_DEG, KICKED_S, BEHIND_M = 60.0, 0.25, 0.045
 #: How much of the ankles' rods may stand out through the trousers over their hems as the robot strides, a share: 0.036 as the cloth lay
 #: on the shin itself.
 OUT = 0.015
-#: How much of the jeans under the tee may stand out through it, a share: 0.0002 as built.
+#: How much of the jeans under the tee may stand out through it, a share: 0.0002 as built, to 0.0007 in twelve runs stirred by 0.001 deg.
 THROUGH = 0.001
 #: How much of a garment as it is drawn may lie in the mechanism's shells, a share: 0.007 of the tee as built, in its armholes with the arms
 #: raised, 0.0006 of the jeans.
@@ -197,14 +197,17 @@ def test_the_clothes_are_drawn_as_they_are_sewn(report):
 def test_the_clothes_stay_on_through_the_robots_moves(report):
     """Walked, sat down, bowed, its arms raised, the robot keeps its clothes on: they are never hung anew, no thread is torn, every
     row goes round its limb in every frame, no limb comes into its cloth and the jeans stay under the tee (`tee_kit.through`: held
-    where they lay at rest, 27 in a thousand stood out through it, up to 62 mm), nor does the mechanism through either as they are drawn
-    (`tee_kit.within`: 2 to 12 % of a garment lay in it); told the same frames twice they hang the same to the bit."""
+    where they lay at rest, 26 in a thousand stood out through it, up to 68 mm), nor does the mechanism through either as they are drawn,
+    the spine's rods, which go with neither pelvis nor trunk, among it (`tee_kit.within`: 2 to 12 % of a garment lay in it); told the same
+    frames twice they hang the same to the bit."""
     import numpy as np
     from scipy.spatial import ConvexHull
-    from coaxial.graphics import cloth_worn
+    from coaxial.graphics import cloth_shells, cloth_worn
     from tee_kit import through, within
     body = _body()
     faces = {seg: [ConvexHull(shell).equations for shell in shells] for seg, shells in body.sewn.shells.items()}
+    names = [part[0] for part in body.parts]
+    faces.update((link, [ConvexHull(body.parts[names.index(link)][5][0]).equations]) for link in cloth_shells.LINKS)
     moves = _moves(('stride', 'swing', 'stand', 'sit', 'stand', 'bow', 'stand', 'raise', 'reach', 'stand'))
     seen = []
     for _time in range(2):
