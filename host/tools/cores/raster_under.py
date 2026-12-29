@@ -3,6 +3,7 @@
     sorted_ = raster_under.cells(over)                                 # the outer cloth's corners (m, 3) by where they lie
     raster_under.held(held, let_go, sorted_, (over, way), pos, (near, off))    # the inner's inside the nearest of them, in place
     off = raster_under.spread(beside, off)                             # what each is moved shared with those woven beside it
+    depth, ink = raster_under.seen(share, robot, garments)             # a robot's dots seen through what it wears
 
 Told again and again, a corner that lies outside one layer of a fold and inside the next comes inside both. The numpy twins draw where no
 C compiler is.
@@ -14,7 +15,7 @@ import numpy as np
 from tools.cores import raster, raster_cloth
 
 #: Each entry's arguments, as `raster_cloth.ENTRIES` has them.
-ENTRIES = {'sorted': 'naaiia', 'held': 'nniaaaiiaaaaia', 'spread': 'niaa'}
+ENTRIES = {'sorted': 'naaiia', 'held': 'nniaaaiiaaaaia', 'spread': 'niaa', 'seen': 'nndfbfb'}
 #: The cells each way of the box the outer cloth's corners are sorted into (raster_under.c's RU_SIDE).
 SIDE = 32
 
@@ -70,3 +71,25 @@ def spread(beside, off):
     out = np.empty_like(off)
     lib.rs_under_spread(len(off), beside, off, out)
     return out
+
+
+def seen(share, robot, garments):
+    """(depth, ink) of a `robot`'s dots, (depth, ink) as it is drawn undressed, seen through its `garments`, each as it is drawn alone: one covers
+    `share` of what lies behind it, the farthest first; what stands out through it stays whole. A depth is one over the way there, 0 where
+    nothing is; an ink's last byte the screen its dot is drawn through, the robot's own where it is behind."""
+    depth, ink, lib = np.array(robot[0], np.float32), np.array(robot[1], np.uint8), library()
+    depths, inks = np.stack([each[0] for each in garments]).astype(np.float32), np.stack([each[1] for each in garments]).astype(np.uint8)
+    if lib is not None:
+        lib.rs_under_seen(depth.size, len(garments), share, depths, inks, depth, ink)
+        return depth, ink
+    there, colour = depth > 0.0, np.where((depth > 0.0)[..., None], ink, 0).astype(float)
+    screen = ink[..., 3].copy()
+    for _laid in garments:
+        nearer = np.where(depths > depth, depths, np.inf)
+        which = nearer.argmin(axis=0)[None]
+        over = np.isfinite(np.take_along_axis(nearer, which, 0)[0])
+        own = np.take_along_axis(inks, which[..., None], 0)[0]
+        colour[over, :3] += share * (own[over, :3] - colour[over, :3])
+        screen = np.where(over & ~there, own[..., 3], screen)
+        depth = np.where(over, np.take_along_axis(depths, which, 0)[0], depth)
+    return depth, np.concatenate([(colour[..., :3] + 0.5).astype(np.uint8), screen[..., None]], -1)

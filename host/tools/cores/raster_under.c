@@ -1,4 +1,4 @@
-/** raster_under.c - a cloth worn under another drawn inside its every layer (`raster_under.py`). */
+/** raster_under.c - a cloth worn under another drawn inside its every layer; a robot seen through its clothes (`raster_under.py`). */
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -9,6 +9,11 @@
 #define RU_CELLS (RU_SIDE * RU_SIDE * RU_SIDE)
 /* The corners woven beside one. */
 #define RU_BESIDE 4.0
+/* The bytes of a dot's ink: its colours, and after them the screen it is drawn through. */
+#define RU_INK 4u
+#define RU_SCREEN 3u
+/* Nearer than any dot is, by one over the way there. */
+#define RU_NEARER 1e30F
 
 /* The library's entries, as tools.cores.raster_under calls them. */
 void rs_under_sorted(int m, const double *restrict over, double *restrict box, int32_t *restrict starts,
@@ -18,6 +23,8 @@ void rs_under_held(int n, int first, const int32_t *restrict corner, const doubl
                    const int32_t *restrict order, const double *restrict laid, const double *restrict over,
                    const double *restrict way, const double *restrict pos, int32_t *restrict near, double *restrict off);
 void rs_under_spread(int n, const int32_t *restrict beside, const double *restrict off, double *restrict out);
+void rs_under_seen(int n, int worn, double share, const float *restrict depths, const uint8_t *restrict inks,
+                   float *restrict depth, uint8_t *restrict ink);
 
 /** What `a` and `b` make of each other, three numbers each. */
 static inline double ru_dot(const double *restrict a, const double *restrict b)
@@ -222,6 +229,57 @@ void rs_under_spread(int n, const int32_t *restrict beside, const double *restri
                            + (off[((size_t)own[2] * 3u) + axis] + off[((size_t)own[3] * 3u) + axis]);
 
       out[((size_t)i * 3u) + axis] = 0.5 * (off[((size_t)i * 3u) + axis] + (round / RU_BESIDE));
+    }
+  }
+}
+
+/** Which of the `worn` garments lies farthest of those nearer than `last` at the dot `i` of `n`, by `depths`, one over the way there, a garment's
+ * after another's; -1 where none does. */
+static inline int ru_next(int n, int worn, int i, const float *restrict depths, float last)
+{
+  int   which = -1;
+  float next = RU_NEARER;
+
+  for (int k = 0; k < worn; k++)
+  {
+    const float told = depths[((size_t)k * (size_t)n) + (size_t)i];
+    const float at = (told > last) ? told : RU_NEARER;
+
+    which = (at < next) ? k : which;
+    next = (at < next) ? at : next;
+  }
+  return which;
+}
+
+/** `n` dots of a robot, its `depth` and its `ink`, seen through what is `worn` over it, each garment's `depths` and `inks` as it is drawn alone: it
+ * covers `share` of what lies behind it, the farthest first; what stands out through it stays whole. The robot keeps the screen its own dots
+ * are drawn through, cloth has its own where nothing lies behind it. */
+void rs_under_seen(int n, int worn, double share, const float *restrict depths, const uint8_t *restrict inks,
+                   float *restrict depth, uint8_t *restrict ink)
+{
+  for (int i = 0; i < n; i++)
+  {
+    uint8_t   *own = &ink[(size_t)i * RU_INK];
+    const bool there = depth[i] > 0.0F;
+    double     seen[RU_SCREEN] = {there ? (double)own[0] : 0.0, there ? (double)own[1] : 0.0, there ? (double)own[2] : 0.0};
+    int        which = ru_next(n, worn, i, depths, depth[i]);
+
+    for (int laid = 0; (laid < worn) && (which >= 0); laid++)
+    {
+      const size_t   at = ((size_t)which * (size_t)n) + (size_t)i;
+      const uint8_t *over = &inks[at * RU_INK];
+
+      for (size_t shade = 0u; shade < RU_SCREEN; shade++)
+      {
+        seen[shade] += share * ((double)over[shade] - seen[shade]);
+      }
+      own[RU_SCREEN] = there ? own[RU_SCREEN] : over[RU_SCREEN];
+      depth[i] = depths[at];
+      which = ru_next(n, worn, i, depths, depth[i]);
+    }
+    for (size_t shade = 0u; shade < RU_SCREEN; shade++)
+    {
+      own[shade] = (uint8_t)(seen[shade] + 0.5);
     }
   }
 }

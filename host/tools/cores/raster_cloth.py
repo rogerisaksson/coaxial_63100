@@ -14,7 +14,8 @@ import numpy as np
 
 from tools.cores import raster
 
-#: Each entry's arguments: n a count, i an array of numbers, a one of doubles, d a double; those of COUNTED answer a count.
+#: Each entry's arguments: n a count, i an array of numbers, a one of doubles, f one of floats, b one of bytes, d a double; those of COUNTED
+#: answer a count.
 ENTRIES = {'quats': 'naa', 'held': 'niaaaa', 'framed': 'naaaadaa', 'drawn_back': 'niiaaaaaa', 'borne': 'niaaaaaa',
            'round': 'niiiaaa', 'torn': 'naa', 'woven': 'niiaaa', 'faced': 'niaa', 'strained': 'niaaa', 'folded': 'nnaaaaaa', 'drawn': 'niaaaaaaaa'}
 COUNTED = ('round', 'torn')
@@ -33,7 +34,7 @@ def told(lib, named, entries):
     if lib is None:
         return None
     kinds = {'n': ctypes.c_int, 'd': ctypes.c_double, 'i': np.ctypeslib.ndpointer(np.int32, flags='C_CONTIGUOUS'),
-             'a': np.ctypeslib.ndpointer(np.float64, flags='C_CONTIGUOUS')}
+             **{kind: np.ctypeslib.ndpointer(of, flags='C_CONTIGUOUS') for kind, of in (('a', np.float64), ('f', np.float32), ('b', np.uint8))}}
     for name, arguments in entries.items():
         entry = getattr(lib, named + name)
         entry.argtypes = [kinds[kind] for kind in arguments]

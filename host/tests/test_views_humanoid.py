@@ -71,12 +71,12 @@ def test_the_humanoid_pages_keys(report):
                 'shown': 'torque', 'skin': 'dressed', **viewpoint.HOME}
     typed(pad, ('\x08', '4'), st)
     report.check('Backspace lands the robot\'s anew, 4 says the fourth entry', sent == [{'restart': True}, {'say': 3}])
-    typed(pad, 'ltuuUo', st)
+    typed(pad, 'ltuuuUo', st)
     s_pwr = st['shown']
     typed(pad, 't', st)
     s_tmp = st['shown']
     typed(pad, 't', st)
-    report.check('L the next callouts, T cycles power -> temp -> torque, U U Shift+U its shell, O the orbit',
+    report.check('L the next callouts, T cycles power -> temp -> torque, U U U Shift+U its shell, O the orbit',
                  st['called'] == 'all' and (s_pwr, s_tmp, st['shown']) == ('power', 'temp', 'torque')
                  and st['skin'] == 'shell' and st['orbit'] is True)
     letters = ''.join(sorted(k for k in pad['keys'] if len(k) == 1 and k.isalpha() and k.islower()))

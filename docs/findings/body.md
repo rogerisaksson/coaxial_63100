@@ -357,5 +357,9 @@ the robot's latent loop in [orthokinematics](orthokinematics.md).
     without one where 57.5 stood - 45 000 fewer dots under the clothes.
 - A figure's likeness on the robot's skeleton, the clothes, the mechanism in
   livery and a rider's guards: [likeness](likeness.md).
-- U undresses the robot a layer a press (dressed, shell, mechanism, stick
-  figure), Shift+U one back on; M's cycle before.
+- U undresses the robot a layer a press (dressed, see-through, shell, mechanism,
+  stick figure), Shift+U one back on; M's cycle before.
+- Seen through its clothes (`raster_under.seen`) the robot is drawn undressed and
+  each garment alone over it, 38 % of what lies behind it covered. What
+  stands out through the cloth is drawn whole, so a plate that pokes out, or the
+  jeans through the tee, is seen at once.

@@ -286,7 +286,7 @@ def _draw_viewport(state, now, width, height, terminal):
         props=now.get('props'), dents=now.get('dents'),
         rounds=now.get('rounds'), mark=marked(state, now, time.monotonic()),
         legend=legend(state['shown'], width) if state['called'] != 'none' else None,
-        dressed=state['skin'] == 'dressed', like=likeness.FOUND, see=_seen(state), inset=inset,
+        dressed=state['skin'] in ('dressed', 'sheer'), sheer=state['skin'] == 'sheer', like=likeness.FOUND, see=_seen(state), inset=inset,
         arrows=(_arrows.arrow_state(now), state.get('pad')),
         hosed=None if state['skin'] == 'dressed' else now['t'], own_head=True, built=True, clock=now['t'],
         horizon=horizon.segments(now, now.get('props') or (), state.get('horizon') or 'off') or None)

@@ -1,4 +1,4 @@
-"""The robot's clothes' C: each entry as its numpy twin, a worn cloth's tone one in every raster."""
+"""The robot's clothes' C as its numpy twin, their tone in every raster, the robot seen through them."""
 import math
 import sys
 from typing import Any
@@ -90,6 +90,28 @@ def test_a_cloth_lies_inside_every_layer_of_the_one_over_it(report):
                  % (*seen, cloth_tucked.ROUNDS))
 
 
+def test_the_robot_is_seen_through_its_clothes(report):
+    """Where a garment lies over the robot (`raster_under.seen`) the robot is seen through it, by the screen its own dots have; what stands
+    out through it, a nearer depth, stays whole; cloth with nothing behind it is faint, through its own. Of two the farther is covered by
+    the nearer, whichever is told first; in C as in numpy."""
+    import numpy as np
+    from tools.cores import raster_under
+    grey, red, blue, share, built = (100, 100, 100, 7), (200, 0, 0, 255), (0, 0, 200, 255), 0.25, raster_under.library
+    # Four dots: the robot under both garments, before them, nowhere, and alone.
+    bare = np.array([[0.30, 0.50, 0.00, 0.30]]), np.array([[grey] * 4], np.uint8)
+    tee, jeans = ((np.array([depths]), np.array([[ink] * 4], np.uint8)) for depths, ink in (((0.40, 0.40, 0.40, 0.0), red), ((0.35, 0.35, 0.0, 0.0), blue)))
+    # Under its jeans 75, 75, 125, and that under its tee.
+    want = [[106, 56, 94, 7], list(grey), [50, 0, 0, 255], list(grey)]
+    for name, library in (('C', built), ('numpy', lambda: None)):
+        raster_under.library = library
+        try:
+            told = [raster_under.seen(share, bare, worn) for worn in ([tee, jeans], [jeans, tee])]
+        finally:
+            raster_under.library = built
+        report.check('the robot is seen through its tee and its jeans, what stands out of them whole, in ' + name,
+                     all(ink[0].tolist() == want and np.allclose(depth, [[0.40, 0.50, 0.40, 0.30]]) for depth, ink in told), str(told[0][1][0].tolist()))
+
+
 def test_a_worn_cloths_tone_is_one_in_every_raster(report):
     """A worn cloth (`lit.WORN`) is as pale or as dark as its uv's second tells, smooth between its corners, in the dots' C and in the
     triangles' as in numpy."""
@@ -124,7 +146,7 @@ def test_a_worn_cloths_tone_is_one_in_every_raster(report):
 
 #: The suite, in this order.
 ROSTER = [test_the_clothes_c_and_its_numpy_twin_are_one, test_a_cloth_lies_inside_every_layer_of_the_one_over_it,
-          test_a_worn_cloths_tone_is_one_in_every_raster]
+          test_a_worn_cloths_tone_is_one_in_every_raster, test_the_robot_is_seen_through_its_clothes]
 
 
 def main(argv=None):

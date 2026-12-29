@@ -215,6 +215,8 @@ class Worn:
             order.append(np.concatenate([used for _k, used in own]))
             self.drawn.append((tuple(each[order[-1]] for each in drawn.shares), drawn.fuller[order[-1]]))
             self.spans.append(slice(body.spans[own[0][0]][0], body.spans[own[-1][0]][1]))
+        # Each garment's triangles, its corners numbered from its own first (`apart`).
+        self.triangles = [body.index[(body.index[:, 0] >= span.start) & (body.index[:, 0] < span.stop)] - span.start for span in self.spans]
         self.t: Any = None                # the time of the frame before, its robot's frames, where its pelvis stood and its speed
         self.was: Any = None
         self.place: Any = 0.0
@@ -286,6 +288,10 @@ class Worn:
         for skin, (shares, fuller), span in zip((tee, sewn.tucked.under(tee, jeans)), self.drawn, self.spans):
             raster_cloth.drawn(shares, fuller, skin, pelvis, places[span], facings[span])
         return laid
+
+    def apart(self, laid):
+        """Each garment of the body's corners `laid` as a mesh of its own: (places, facings, uv, materials, triangles)."""
+        return [(*(each[span] for each in (*laid, self.body.uv, self.body.materials)), triangles) for span, triangles in zip(self.spans, self.triangles)]
 
 
 @functools.lru_cache(maxsize=None)

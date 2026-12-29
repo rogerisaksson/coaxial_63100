@@ -44,10 +44,11 @@ HEADER = (['t', 'stage', 'yaw', 'speed', 'phase', 'left_load', 'right_load',
           + ['set_' + j for j in JOINTS] + ['watts', 'epoch', 'ratio', 'headroom', 'crc', 'link', 'keys', 'commands'])
 
 #: What L and T step through: the joints called out (`show_humanoid.CALLED`), what each callout shows;
-#: and what U undresses the robot through, a layer a press: dressed, its carbon skeleton bare with
-#: its guards on it ('shell': `coaxial.graphics.plated`), its mechanism as built
+#: and what U undresses the robot through, a layer a press: dressed, seen through its clothes ('sheer'), its carbon
+#: skeleton bare with its guards on it ('shell': `coaxial.graphics.plated`), its mechanism as built
 #: (`coaxial.graphics.mechanism`), the stick figure of its kinematics.
-CALLING, SHOWN, SKINS = ('strong', 'all', 'none'), ('torque', 'power', 'temp'), ('dressed', 'shell', 'mechanism', 'actuators')
+CALLING, SHOWN = ('strong', 'all', 'none'), ('torque', 'power', 'temp')
+SKINS = ('dressed', 'sheer', 'shell', 'mechanism', 'actuators')
 _CYCLES = {'l': ('called', CALLING), 't': ('shown', SHOWN)}
 #: The view's steps: an arrow's turn, deg, round the robot; a key's zoom.
 _LOOKS = {'left': -viewpoint.TURN_DEG, 'right': viewpoint.TURN_DEG}
@@ -386,7 +387,7 @@ _ROWS = (
      {k: lambda state, key, _now: viewpoint.zoomed(state, _ZOOMS[key]) for k in _ZOOMS}),
     ('VIEW', 'V / O', 'behind the robot / orbit', (), {**_cased('v', _did(lambda state: state.update(viewpoint.HOME))),
                                                  **_cased('o', _did(lambda state: state.update(orbit=not state['orbit'])))}),
-    ('VIEW', 'U', 'undress a layer: dressed, skeleton and guards, mechanism, stick figure; SHIFT+U one back on', (),
+    ('VIEW', 'U', 'undress a layer: dressed, see-through, skeleton and guards, mechanism, stick figure; SHIFT+U one back on', (),
      _cased('u', _undressed)),
     ('VIEW', 'L / T', 'callouts / torque, power, temp', (), {**_cased('l', _cycled), **_cased('t', _cycled)}),
     ('LAB', '[ / ] , < / ENTER', 'scene before / after / again', (('[ ]', 'SCENE'),),

@@ -22,6 +22,8 @@ from machine.body import figure, mechatronics
 
 #: The camera's distance, what it looks at and the half height it holds, m.
 DISTANCE, CENTRE, REACH = 3.2, (0.0, 0.84, 0.0), 0.92
+#: How much of what lies behind it a garment covers where the robot is seen through its clothes.
+SHEER = 0.38
 #: How far about its middle the robot is taken to reach, REACHes: the raster's range of depth.
 DEEP_OF = 1.4
 
@@ -292,6 +294,18 @@ def _clad(who, stood, clock, travel, bare):
     return cloth_worn.worn(who, laid, stood, clock, travel)
 
 
+def _through(who, stood, laid, heat, bare, draw):
+    """(depth, colour, (the robot undressed, its frames, its depth)) of `who`, `stood` (its angles, its root) and `laid`, seen through its tee and
+    jeans: `bare` drawn whole and each garment alone over it (`raster_under.seen`)."""
+    from coaxial.graphics import cloth_worn
+    from tools.cores import raster_under
+    angles, root = stood
+    frames = bare.frames_at(angles, root)
+    under = draw((*bare.pose(angles, root=root, _frames=frames), bare.uv, _heated(bare, heat), bare.index))
+    depth, colour = raster_under.seen(SHEER, under, [draw(mesh) for mesh in cloth_worn.on(who).apart(laid)])
+    return depth, colour, (bare, frames, under[0])
+
+
 def _stamped(overlay, size, v: tuple[Any, Any, Any], travel, *, legend, mark, inset):
     """`overlay` with the `legend` in its last row, the `mark` where it stands and the `inset`'s cells over them."""
     width, height = size
@@ -312,28 +326,37 @@ def _outlined(horizon, v: tuple[Any, Any, Any], travel):
 def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *, travel=(0.0, 0.0),
            lit=None, root=None, labels=None, heat=None, props=None, legend=None, dressed=True, dents=None,
            mark=None, around=False, see=None, pan=(0.0, 0.0), inset=None, arrows=None, horizon=None, rounds=None,
-           like=None, hosed=None, own_head=False, built=False, clock=None):
-    """Render the robot at `angles` into `width` x `height` braille lines."""
+           like=None, hosed=None, own_head=False, built=False, clock=None, sheer=False):
+    """Render the robot at `angles` into `width` x `height` braille lines; `sheer`, seen through its own tee and jeans."""
     who = body(dressed, see, like if not see else None, not dressed and not see, own_head=own_head, built=built)
+    sheer = sheer and who.sewn is not None
     m, fine, centre = v = looked(width, height, yaw, pitch, zoom, pan)
     mats = _heated(who, heat)
     frames, wired, laid = who.frames_at(angles, root), [], None
+    hosing, within, inner = who, frames, None         # whose hoses are drawn, where its parts are, the depth that hides them: the frame's own
     if see == 'actuators':
         depth, rgb, wired = _wired(who, frames, root, *v)
     else:
-        pos, norm = laid = _clad(who, (angles, root, frames), clock if dressed else None, travel,
-                                 lambda: body(False, None, like, True, own_head=own_head, built=built))
-        depth, rgb = raster_mesh(pos, norm, who.uv, mats, who.index, m, fine, centre=centre,
-                                 reach=REACH * DEEP_OF, card=lit, clock=clock)
+        def bare():
+            return body(False, None, like, True, own_head=own_head, built=built)
+
+        def draw(mesh, t=None):
+            places, facings, uv, inks, triangles = mesh
+            return raster_mesh(places, facings, uv, inks, triangles, m, fine, centre=centre, reach=REACH * DEEP_OF, card=lit, clock=t)
+        laid = _clad(who, (angles, root, frames), clock if dressed else None, travel, bare)
+        if sheer:
+            depth, rgb, (hosing, within, inner) = _through(who, (angles, root), laid, heat, bare(), draw)
+        else:
+            depth, rgb = draw((*laid, who.uv, mats, who.index), t=clock)
     overlay, leaders = _called(who, (angles, root, frames), labels, v, (width, height), height - bool(legend),
                                _band(depth, width) if around else None) if labels else (None, None)
     overlay = _stamped(overlay, (width, height), v, travel, legend=legend, mark=mark, inset=inset)
     fl = grid(*v, travel)
-    mb = gpu_motion.mesh_blur_props(lit, width, height, depth, fl) if (clock is not None and see != 'actuators') else []
+    mb = gpu_motion.mesh_blur_props(lit, width, height, depth, fl) if (clock is not None and see != 'actuators' and not sheer) else []
     return braille(depth, rgb, fl, width, height, colour, overlay, leaders=leaders,
                    props=brought_up(mb + prop_lines(props or (), *v, travel, dents, rounds))
                    + _arrows.layers(arrows, *v, travel, props=props) + wired
-                   + brought_up(hoses.layers(who, frames, hosed, travel, *v, depth=depth))
+                   + brought_up(hoses.layers(hosing, within, hosed, travel, *v, depth=depth if inner is None else inner))
                    + marks.layers(who, laid or (lambda: who.pose(angles, root=root, _frames=frames)), *v, depth)
                    + _outlined(horizon, v, travel))
 
