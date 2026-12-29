@@ -30,8 +30,10 @@ from tools.dev.suites_named import (AERO_CORE, BORNE, COMPILED, MPPI_CORE, NATIV
 
 #: A platform: GitHub's runner; its processor's architecture, the gate's matrix it runs in, and its system, what a
 #: job of that matrix is called by with its Python and its part; s its machine takes before its first suite; its batons and the kernels a second
-#: each does (`machine_detector.host`), of the processors GitHub gives there the slowest that comes often - of a run's
-#: machines one is that; the most machines it may have in a run; its table of the suites' work; and where its OpenGL
+#: each did of the work its part was laid at, over the part's whole time - the batons that wait for its last suite in it -,
+#: the slow quarter's of the 163 machines of seven green gates: a run's longest is one of those. By what a baton does at
+#: work (`machine_detector.host`) arm64 was laid at 3.65 and did 2.34, and its machines ran twice the reference's time.
+#: Then the most machines it may have in a run; its table of the suites' work; and where its OpenGL
 #: draws the robot's eyes' frames in software alone and slowly, why (`FRAMES`), else None. No platform names an
 #: instruction set: each machine builds the robot's C for the widest its processor runs (tools/dev/metal.py).
 Platform = collections.namedtuple('Platform', 'runner arch system start batons pace most table frames', defaults=(None,))
@@ -47,14 +49,14 @@ LINUX = 'linux'
 REFERENCE = 'x86-64'
 X86, ARM = REFERENCE, ARM64
 PLATFORMS = {
-    REFERENCE: Platform('ubuntu-latest', X86, LINUX, 30.0, 2, 3.35, None, machine_detector.TABLES[machine_detector.X86]),
-    ARM64: Platform('ubuntu-24.04-arm', ARM, LINUX, 30.0, 4, 3.65, None, machine_detector.TABLES[machine_detector.ARM]),
+    REFERENCE: Platform('ubuntu-latest', X86, LINUX, 30.0, 2, 2.49, None, machine_detector.TABLES[machine_detector.X86]),
+    ARM64: Platform('ubuntu-24.04-arm', ARM, LINUX, 30.0, 4, 2.34, None, machine_detector.TABLES[machine_detector.ARM]),
     MACOS: Platform('macos-latest', ARM, MACOS, 60.0, 3, 2.4, 1, machine_detector.TABLES[machine_detector.MAC],
                     "its OpenGL is Apple's software renderer alone: the robot's eyes draw a frame of the room in 1.8 s "
                     "there, in 0.7 s on Mesa's on x86-64 Linux"),
-    AGAIN: Platform('ubuntu-latest', X86, LINUX, 30.0, 4, 1.9, None, machine_detector.TABLES[machine_detector.X86]),
-    WINDOWS: Platform('windows-latest', X86, WINDOWS, 200.0, 4, 1.55, None, machine_detector.TABLES[machine_detector.WIN]),
-    WINARM: Platform('windows-11-arm', ARM, WINDOWS, 150.0, 4, 2.4, None, machine_detector.TABLES[machine_detector.WINARM])}
+    AGAIN: Platform('ubuntu-latest', X86, LINUX, 30.0, 4, 2.0, None, machine_detector.TABLES[machine_detector.X86]),
+    WINDOWS: Platform('windows-latest', X86, WINDOWS, 130.0, 4, 1.06, None, machine_detector.TABLES[machine_detector.WIN]),
+    WINARM: Platform('windows-11-arm', ARM, WINDOWS, 130.0, 4, 1.79, None, machine_detector.TABLES[machine_detector.WINARM])}
 #: The stops of a tour: a platform as often as its machines can take of the work, an odd number, so that a suite comes
 #: back to a stop on the other Python. macOS has one machine: a run asks for one Mac (tools/dev/given.py), where a
 #: second got none a quarter of an hour on. Of 3 processors at the slowest pace seen, it
@@ -149,14 +151,15 @@ def longest(platform, seed, n, suites=OFFLINE):
 def machines(count, seed, suites=OFFLINE):
     """{platform: how many of `count` machines it has at `seed`}: its most each that has one - a platform of few
     runners, macOS, takes them at once, its turns sized to end before the rest - and one each other that has suites,
-    then each further one to the platform whose longest machine is the run's, till none is left or that platform has
-    its most."""
+    then each further one to the platform whose longest machine is the run's of those it shortens, till none is left: a
+    platform whose longest is one suite that goes on as no shards took every machine left, and none of them helped."""
     out = {p: min(PLATFORMS[p].most or 1, count) for p in PLATFORMS if on(p, seed, suites)}
-    took = {p: longest(p, seed, 1, suites) for p in out}
-    while sum(out.values()) < count:
-        slowest = max((p for p in out if out[p] < (PLATFORMS[p].most or count)), key=lambda p: took[p])
+    took = {p: longest(p, seed, out[p], suites) for p in out}
+    more = {p: longest(p, seed, out[p] + 1, suites) for p in out if not PLATFORMS[p].most}
+    while sum(out.values()) < count and more:
+        slowest = max([p for p in more if more[p] < took[p]] or more, key=lambda p: took[p])
         out[slowest] += 1
-        took[slowest] = longest(slowest, seed, out[slowest], suites)
+        took[slowest], more[slowest] = more[slowest], longest(slowest, seed, out[slowest] + 1, suites)
     return out
 
 

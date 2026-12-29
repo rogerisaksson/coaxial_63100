@@ -182,9 +182,14 @@ def table(path=PATH):
 
 
 def weights():
-    """{suite: its work, kernels} the gate's parts are split by: the runner's (RUNNER_PATH), the table's where it
-    has none; and the runner's rows 'suite::test' of a sharded suite's tests (`tested`)."""
-    return {**table(), **table(RUNNER_PATH)}
+    """{suite: its work, kernels} the gate's parts are split by: the runner's (RUNNER_PATH); where it has none the most
+    another runner took (TABLES), the desk's own (PATH) where none did; and the runner's rows 'suite::test' of a sharded
+    suite's tests (`tested`). By the desk's row, 5134 with its Renode, test_baselines was laid as 26 minutes of a runner's
+    that has none and skips it in a second: a machine to itself in each gate, and ten more given beside it in vain."""
+    others: dict = {}
+    for path in TABLES.values():
+        others.update({name: max(kernels, others.get(name, 0.0)) for name, kernels in table(path).items() if name.endswith('.py')})
+    return {**table(), **others, **table(RUNNER_PATH)}
 
 
 def tested(suite, work=None):

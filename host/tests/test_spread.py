@@ -17,9 +17,8 @@ from tools.dev import spread as _spread
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 import spread_given_kit
+from spread_machines_kit import SEEDS, test_a_runner_is_laid_by_runners, test_the_machines_end_together
 
-#: The seeds the checks lay: past twice a tour, from a run's number like any other.
-SEEDS = range(1087, 1087 + 2 * _spread.TOUR + 1)
 PYTHONS = ['3.12', '3.14']
 
 
@@ -96,31 +95,6 @@ def test_every_suite_visits_every_platform(report):
     report.check('the same seed the same places, a tour later the same again',
                  all(visits[seed] == spread.visited(spread.OFFLINE, seed) for seed in SEEDS)
                  and all(visits[seed] == visits[seed + spread.TOUR] for seed in runs[:-spread.TOUR]))
-
-
-def test_the_machines_end_together(report):
-    """`spread.machines`, `spread.longest`: as many machines as told, one a platform at least, none past its most -
-    macOS's queue is short: it takes its two at once -; none of the others' moved makes the run's longest shorter; and macOS's end before the others',
-    the run's length never its."""
-    from tools.dev import spread
-    rows = {seed: spread.machines(18, seed) for seed in SEEDS}
-    report.check('eighteen machines at every seed, no platform past its most', all(
-        sum(n.values()) == 18 and all(1 <= k <= (spread.PLATFORMS[p].most or 18) for p, k in n.items())
-        for n in rows.values()), rows)
-    worse = []
-    for seed, n in rows.items():
-        took = {p: spread.longest(p, seed, k) for p, k in n.items()}
-        worst = max(took, key=lambda p: took[p])
-        if n[worst] < (spread.PLATFORMS[worst].most or 18):
-            worse += [(seed, worst, p) for p, k in n.items() if p != worst and k > 1 and not spread.PLATFORMS[p].most
-                      and spread.longest(p, seed, k - 1) < took[worst]]
-    report.check("no machine of a platform of many would end the run sooner on the longest's", not worse, worse)
-    late = {seed: (round(spread.longest(spread.MACOS, seed, n[spread.MACOS])),
-                   round(max(spread.longest(p, seed, k) for p, k in n.items() if p != spread.MACOS)))
-            for seed, n in rows.items() if spread.MACOS in n}
-    report.check("macOS's machines end before the run's others: never the run's length", all(mac <= rest for mac, rest in late.values()), late)
-    few = spread.machines(1, SEEDS[0])
-    report.check('fewer machines than platforms: one each', set(few.values()) == {1} and spread.REFERENCE in few, few)
 
 
 def test_a_suite_left_off_a_platform_has_its_reason(report):
@@ -307,7 +281,7 @@ def test_a_slow_software_opengl_alone_draws_few_frames(report):
 
 
 ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_every_suite_visits_every_platform, test_the_machines_end_together,
-          test_a_suite_left_off_a_platform_has_its_reason, test_a_machine_runs_what_the_gate_lays,
+          test_a_runner_is_laid_by_runners, test_a_suite_left_off_a_platform_has_its_reason, test_a_machine_runs_what_the_gate_lays,
           test_a_scarce_platform_is_asked_for_first, test_a_slow_software_opengl_alone_draws_few_frames)
 
 
