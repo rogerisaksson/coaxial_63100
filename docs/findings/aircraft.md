@@ -197,6 +197,22 @@ bare (shafts, mast, swashplate, cranks, spars, every blade and surface).
   Goblin's canopy a loft over the front frame, lime above the floor, the blades
   lime past 0.8 of their reach.
 
+## A 700 class helicopter on this inverter
+
+Tried apart from the tree, by such a machine's manual: rotors of 1.558 and
+0.284 m, 5.2 kg all told, the head at 2 035 rpm, a 4530 motor of 525 KV
+(12N10P, 12 mohm across two leads, its inductance taken off its flux) at 10.1
+to 1, the card the small helicopter's own.
+
+- 65 A at half pitch, WEP's 90 A at six tenths, 144 A asked at the whole of
+  the pitch; such a machine is flown on 160 to 200 A. The pull at WEP is 6 g.
+- 130 s of the card: over 60 A 7.9 % of the time, 1.6 s at the longest, at 90 A
+  1.7 %, 2.7 kW off the pack at the most, the head from 1 816 down to 1 677 rpm
+  there. Four flights of four fell in the figures after the sweep: the card
+  asks what the drive has not.
+- On the crafts' 63100 at 3.2 to 1: over 60 A 20 % of the time, 86 A at the
+  most, four flights of four fell in the sweep.
+
 ## Rotor inertia, blade-pitch inflow, and overshoot control
 
 - Reflected rotor inertia and pitch-aware inflow (`machine.aircraft.pull`,

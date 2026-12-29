@@ -8,6 +8,7 @@
     j = aero.blade_inertia(diameter_m, rho_kg_m3, wall_m)            # hollow shell prop inertia, kg m^2
     ct, cp = aero.propeller_bemt(diameter_m, pitch_m)                # fixed-pitch propeller polars
     ct, cp = aero.rotor_bemt(diameter_m, pitch_rad, gear_ratio)      # collective rotor polars at shaft
+    along, chord = aero.propeller_stations(diameter_m, pitch_m)      # the blade's elements those are sums of; a rotor's
     ct, cp, cl = aero.flapping_polar(span_m, chord_m, ...)           # 4-wing flapping and glide polars
     kp, kr, ky = aero.control_moments(...)                           # slipstream and vector moments
 
@@ -99,10 +100,10 @@ def blade_inertia(diameter_m, rho_kg_m3, wall_m, blades=2, chord_m=None, aspect=
     return SHELL_INERTIA_SHARE * m_shell * r * r
 
 
-def _bemt_strip(blades, sigma, cl_a, cd0, theta_fn, elliptic):
-    """Prandtl tip-loss hover blade-element momentum integral returning `(C_T, C_P)` in `n, D` units."""
-    dx = (1.0 - HUB_SHARE) / STATIONS
-    ct_s = cq_s = 0.0
+def _stations(blades, sigma, cl_a, cd0, theta_fn, elliptic):
+    """A hovering blade's elements under Prandtl's tip loss, root to tip, STATIONS of them: each its share of the radius, its
+    share of the span, its chord over the mean, its terms of the thrust's and the torque's sums."""
+    out, dx = [], (1.0 - HUB_SHARE) / STATIONS
     for i in range(STATIONS):
         x = HUB_SHARE + (i + 0.5) * dx
         sig_x = sigma * (4.0 / math.pi) * math.sqrt(max(0.0, 1.0 - x * x)) if elliptic else sigma
@@ -115,31 +116,48 @@ def _bemt_strip(blades, sigma, cl_a, cd0, theta_fn, elliptic):
         alpha = max(0.0, th - lam / x)
         cl = cl_a * math.sin(alpha) * math.cos(alpha)
         x2 = x * x
-        ct_s += 0.5 * sig_x * cl * x2 * dx
-        cq_s += 0.5 * sig_x * (cl * lam * x + cd0 * x2 * x) * dx
+        out.append((x, dx, sig_x / sigma, 0.5 * sig_x * cl * x2 * dx, 0.5 * sig_x * (cl * lam * x + cd0 * x2 * x) * dx))
+    return out
+
+
+def _bemt_strip(stations):
+    """The hover blade-element momentum integral over `stations` returning `(C_T, C_P)` in `n, D` units."""
+    ct_s = cq_s = 0.0
+    for _x, _dx, _wide, thrust, torque in stations:
+        ct_s += thrust
+        cq_s += torque
     pi2 = math.pi * math.pi
     return ct_s * pi2 * math.pi / 4.0, cq_s * pi2 * pi2 / 4.0
 
 
-def propeller_bemt(diameter_m, pitch_m, blades=2, cd0=SECTION_CD0):
-    """Fixed-pitch propeller `(C_T, C_P)` from `diameter_m` and Betz constant-helix `pitch_m`."""
+def propeller_stations(diameter_m, pitch_m, blades=2, cd0=SECTION_CD0, chord_m=None):
+    """(a fixed-pitch propeller's blade's elements (`_stations`) under its Betz constant-helix pitch, its mean chord, m)."""
     d, p = float(diameter_m), float(pitch_m)
     r = 0.5 * d
-    chord = r / (LARRABEE_AR * math.sqrt(p / d))
+    chord = float(chord_m) if chord_m is not None else r / (LARRABEE_AR * math.sqrt(p / d))
     sigma = float(blades) * chord / (math.pi * r)
-    ct, cp = _bemt_strip(float(blades), sigma, math.tau, float(cd0),
-                         lambda x: math.atan(p / (math.pi * d * x)), True)
+    return _stations(float(blades), sigma, math.tau, float(cd0), lambda x: math.atan(p / (math.pi * d * x)), True), chord
+
+
+def rotor_stations(diameter_m, pitch_rad, chord_m, blades=2, cd0=SECTION_CD0):
+    """A collective-pitch symmetric rotor's blade's elements (`_stations`)."""
+    d, th, chord = float(diameter_m), float(pitch_rad), float(chord_m)
+    sigma = float(blades) * chord / (math.pi * (0.5 * d))
+    return _stations(float(blades), sigma, lift_slope(d, chord), float(cd0), lambda _x: th, False)
+
+
+def propeller_bemt(diameter_m, pitch_m, blades=2, cd0=SECTION_CD0):
+    """Fixed-pitch propeller `(C_T, C_P)` from `diameter_m` and Betz constant-helix `pitch_m`."""
+    ct, cp = _bemt_strip(propeller_stations(diameter_m, pitch_m, blades, cd0)[0])
     return round(ct, 6), round(cp, 6)
 
 
 def rotor_bemt(diameter_m, pitch_rad, gear_ratio=1.0, step_up=False, blades=2, chord_m=None,
                aspect=ROTOR_DEFAULT_AR, *, cd0=SECTION_CD0):
     """Collective-pitch symmetric rotor `(C_T, C_P)` referred to the motor shaft across `gear_ratio`."""
-    d, th, g = float(diameter_m), float(pitch_rad), float(gear_ratio)
-    r = 0.5 * d
-    chord = float(chord_m) if chord_m is not None else r / float(aspect)
-    sigma = float(blades) * chord / (math.pi * r)
-    ct_h, cp_h = _bemt_strip(float(blades), sigma, lift_slope(d, chord), float(cd0), lambda _x: th, False)
+    g = float(gear_ratio)
+    chord = float(chord_m) if chord_m is not None else 0.5 * float(diameter_m) / float(aspect)
+    ct_h, cp_h = _bemt_strip(rotor_stations(diameter_m, pitch_rad, chord, blades, cd0))
     g2 = g * g
     if step_up:
         return round(ct_h * g2, 6), round(cp_h * g2 * g, 6)

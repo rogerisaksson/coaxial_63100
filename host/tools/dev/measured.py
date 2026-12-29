@@ -45,7 +45,7 @@ from tools.dev.module_names import module
 #: NASA NPR 7150.2D SWE-220's complexity, HIS's nesting level and JSF AV rule 110's parameters, each the most.
 PATHS, DEPTH, PARAMS = 15, 4, 7
 #: The C that runs in a pass or a sample, array work alone: the cores and the filters, not the wire's and the board's.
-KERNELS = re.compile(r'^(wbc|se3|aero|mppi|ctrl|drive|filter|thermal)/src/|^host/tools/cores/(raster|vision|way|identify|mppi)\w*\.c$')
+KERNELS = re.compile(r'^(wbc|se3|aero|mppi|ctrl|drive|filter|thermal)/src/|^host/tools/cores/(raster|sound|vision|way|identify|mppi)\w*\.c$')
 #: What opens a level in a C function, what a loop is, and what branches inside one.
 CONTROL = re.compile(r'\b(?:if|else|for|while|do|switch)\b')
 LOOPS, BRANCHES = re.compile(r'\b(?:for|while|do)\b'), re.compile(r'\b(?:if|switch|goto|continue|break|return)\b|&&|\|\|')

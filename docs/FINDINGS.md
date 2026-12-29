@@ -277,6 +277,7 @@ Six firmware defects, no hardware fault:
 | The quad's flights as one line: what the rotors have, what a shortest line is worth in the air, less pull than it was laid for | [findings/lines.md](findings/lines.md) |
 | The crafts' shows: past their place, rocking, near the spectator, into the floor | [findings/routines.md](findings/routines.md) |
 | The air every craft flies: kinds, gusts, eddies | [findings/air.md](findings/air.md) |
+| What is heard of the crafts: motors, propellers, wings, held to benches' measurements | [findings/sound.md](findings/sound.md) |
 | The helicopter, the ornithopter, the aerobat: one core, governed, geared | [findings/aircraft.md](findings/aircraft.md) |
 | The aerobat: the wing, the propeller, the routine, the field | [findings/aerobat.md](findings/aerobat.md) |
 | The envelope in flight: a climb, a hover, what a board may carry | [findings/envelope.md](findings/envelope.md) |

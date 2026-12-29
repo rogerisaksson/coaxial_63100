@@ -76,6 +76,16 @@ coaxial/graphics/   the renderers, wireframe the pipeline and the map of the
                     scopes); callouts and balloons
                     (framed rows, leaders); inset (a picture in the
                     viewport's corner: the robot's eyes' view, a camera's)
+coaxial/audio/      what is heard of a craft on the craft's page (N: off, on):
+                    heard (a process of its own, told the flight's states and
+                    the frames as they are seen; Depth: how much waits in the
+                    card), score (what is played when: the craft after its
+                    picture, what turns on it by the card's clock), voiced
+                    (each craft's hubs, tones and noise off its airframe),
+                    acoustics (the laws), speaker
+                    (the system's standard output through WASAPI, ALSA or
+                    AudioToolbox; no card or COAXIAL_SOUND=0: silent, and
+                    nothing missing)
 coaxial/draw/       2D drawings: braille, smooth (the 16x quantizer), dial,
                     gauges (every page's levels), desk (the meter bridge),
                     cross_section, thermalmap, orientation and easel (the
@@ -100,6 +110,10 @@ tools/render/       the renderer held to the exporter (demo, oracle,
   the retro effects, a tube's cell planes; `quick_crt.c`, `quick_tty.c` and
   `quick_tty_runs.c` the CRT's trail, the cell planes and a drawing's runs in
   the interpreter's C API.
+- The sound's C11 kernel: `tools/cores/sound*.c`, a block of 10 ms at 48 kHz -
+  the ways to the ear, the blades' strips, the noise and the tones, the ear;
+  its float sines in `sound_libm.h`. Findings: [sound](../findings/sound.md);
+  the bench: `tools/sim/soundbench.py`.
 - `run_view` (`terminal/ui/screen.py`): at most 30 frames a second
   (`FPS_CAP`), a frame's period laid on whole refreshes of the screen.
 - The repository's `render/`: `models/` (the board's STL and the cube's) and
@@ -107,8 +121,9 @@ tools/render/       the renderer held to the exporter (demo, oracle,
   `terminal/`: a launcher a view - `adc.ps1`, `angle.ps1`,
   `gate_drivers.ps1`, `imu.ps1`, `rotor_observer.ps1`,
   `thermal_observer.ps1`; `system_terminal.ps1` and `.sh` the terminal.
-- Suites: `test_render.py` the 3D engine stage by stage; the pages' in
-  `VIEWS` (`tools/dev/suites_views.py`).
+- Suites: `test_render.py` the 3D engine stage by stage; `test_sound.py` the
+  crafts' sound against benches' measurements, and what a page has played when
+  on a card made up; the pages' in `VIEWS` (`tools/dev/suites_views.py`).
 - Setup from the launcher: `system_terminal.ps1` (`.cmd` where PowerShell
   runs no script yet) and `system_terminal.sh` take in `env.ps1` or
   `env.sh`, whose `tools/dev/shell.py` says `COAXIAL_LAID` where all the

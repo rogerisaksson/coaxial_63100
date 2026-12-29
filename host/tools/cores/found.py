@@ -19,6 +19,8 @@ from tools.cores import build
 
 #: Why each core that this process stands without is not here, by the name it is built under.
 WHY: dict[str, str] = {}
+#: What is said of a core that is not here, where its loader has no other word for it.
+TWIN = 'stays on its twin in Python, slower'
 #: A file's folder before its name, line and column, as a compiler names what it refuses.
 FOLDER = re.compile(r'^.*[\\/](?=[^\\/]+:\d+:)')
 
@@ -29,19 +31,19 @@ def told(why):
     return FOLDER.sub('', next((line for line in lines if 'error' in line), lines[0] if lines else ''))
 
 
-def without(name, why):
-    """None: `name` is not here, `why` kept (WHY) and said on stderr."""
+def without(name, why, instead=TWIN):
+    """None: `name` is not here, `why` kept (WHY) and said on stderr, with what comes `instead` of it."""
     WHY[name] = why
-    print('%s stays on its twin in Python, slower: %s' % (name, told(why)), file=sys.stderr)
+    print('%s %s: %s' % (name, instead, told(why)), file=sys.stderr)
 
 
-def library(sources, includes, name, extra=()):
+def library(sources, includes, name, extra=(), instead=TWIN):
     """The path of `build.cached`'s library, built now where it is not yet; None where no compiler is here to build it, or
-    the one here refuses it."""
+    the one here refuses it, and what comes `instead` of it said."""
     try:
         return build.cached(sources, includes, name, extra)[0]
     except RuntimeError as refused:
-        return without(name, str(refused))
+        return without(name, str(refused), instead)
 
 
 def extension(module, sources, includes, name, extra=()):

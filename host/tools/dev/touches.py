@@ -8,7 +8,7 @@ from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_IMAG
                                     NATIVE_SYSID, OLLAMA_LINK, OLLAMA_RUNNER, ORTHO, PAINT, PARITY, PLACED, PLATFORM,
                                     PORTED, QUAD_STREAMS, QUICK, REGISTRY, RENDER, REPLAYS, SCENARIOS, SE3_CORE,
                                     SE3_GRIP, SENSORLESS, SERVO_CORE, SETUP, SHIELD, SHTP_CORE, SIGHT, SIMULATED,
-                                    SPREAD, STICTION, STRUCTURE, TERMS, THERMAL_APP, THERMAL_CORE, TICK, TUNE, VECTORIZED,
+                                    SOUND, SPREAD, STICTION, STRUCTURE, TERMS, THERMAL_APP, THERMAL_CORE, TICK, TUNE, VECTORIZED,
                                     VERIFIED, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_KEYS, WALKED, WAYFINDER, WBC, WBC_CORE, WIRE, WIRE_MAP,
                                     WORKFLOW, WORLD_CORE, WRENCH)
 from tools.dev.touches_boots import BOOTS
@@ -68,6 +68,8 @@ TOUCHES = (
     ('host/coaxial/draw/desk.py',              (SIMULATED,)),
     ('host/coaxial/draw/dial',                 (SIMULATED,)),
     ('host/coaxial/graphics/mesh.py',          (SIMULATED,)),
+    ('host/coaxial/audio/',                    (STRUCTURE, SOUND)),
+    ('host/tools/sim/soundbench.py',           (STRUCTURE, SOUND)),
 ) + MACHINE + DRAWN + (
     ('host/coaxial/graphics/quadcopter.py',    QUADS + (RENDER,)),
     ('host/coaxial/graphics/helicopter.py',    (HELICOPTER, RENDER, STRUCTURE)),

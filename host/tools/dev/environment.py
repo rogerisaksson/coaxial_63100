@@ -29,8 +29,8 @@ from tools.setup import physics  # noqa: E402
 from tools.setup.ran import KEPT  # noqa: E402
 
 #: The host cores built once, before a page opens on them - the front page's warm-up builds the same.
-CORES = ('raster', 'quick', 'aero', 'mppi', 'stand', 'libm_quick', 'blas_quick', 'wbc', 'prefetch', 'identify', 'vision',
-         'way', 'native')
+CORES = ('raster', 'quick', 'aero', 'mppi', 'sound', 'stand', 'libm_quick', 'blas_quick', 'wbc', 'prefetch', 'identify',
+         'vision', 'way', 'native')
 #: Those of CORES built a source at a time, as many compilers at once as there are processors: one after another, and
 #: beside them the rest, each a compiler's one run - quick, stand and way 4 to 6 s each, 39 s of them all in a row.
 WIDE = ('native', 'wbc', 'raster')

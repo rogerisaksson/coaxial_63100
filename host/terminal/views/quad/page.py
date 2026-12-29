@@ -12,13 +12,14 @@ import math
 import sys
 from typing import Any
 
-from coaxial.graphics import foc_panel, onboard, quadcopter, rc_tx
+from coaxial.audio import heard
+from coaxial.graphics import craft_view, foc_panel, onboard, quadcopter, rc_tx
 from machine.aircraft import airfield, compile as aircraft_compile, grounds, pull, quad
 from machine.body.heat import AMBIENT_C
 from terminal.loader import answer
 from terminal.ui import ahead as _ahead, chrome, recorder, renodes, worlds as _worlds
 from terminal.ui.ahead import GRACE_S as _AHEAD_GRACE_S
-from terminal.ui.beat import drawn_next
+from terminal.ui.beat import drawn_at, drawn_next
 from terminal.ui.console_mouse import WHEEL_STEP
 from terminal.ui.marquee import Marquee
 from terminal.ui.screen import FPS_CAP, closing, run_view, say
@@ -269,19 +270,20 @@ class CraftPage:
     keys hold. `draws` the craft's own (compose, thrusts, look), `linked` (the flight apart, the drawing, the states
     first said, its origin), `home` (the reach framed, m, and the side stood on, deg) before its course."""
 
-    def __init__(self, console, craft, flown_mod, draws, linked, home):
+    def __init__(self, console, craft, flown_mod, draws, linked, home, *, loud=False):
         self.console, self.flown = console, flown_mod
         self.compose, self.thrusts, self.look = draws
         self.apart, self.drawing, said, self.origin = linked
         self.near_m, self.base_yaw = home
         self.name = craft.__name__.rpartition('.')[2]
         self.labels, self.w_top = getattr(flown_mod, 'ROTORS', ROTORS), _craft_w_top(self.name, craft)
+        self.sound = heard.begun(self.name, loud)
         self.playback, self.trace = Playback.steady(blended.blend), collections.deque()
         self.asked, self.first = collections.deque(maxlen=ASKED_STATES), said[-1]
         self.camera: dict[str, Any] = {'reach': self.near_m, 'yaw': self.base_yaw, 'pitch': SIDE_PITCH, 't': None, 'zoom': 1.0}
         self.held: dict[str, Any] = {'epoch': None, 'shown': None, 'arrows': True, 'line': True, 'carried': True,
                      'foc': True, 'radar': True, 'vu': True, 'hex_bus': True, 'flir': False,
-                     'horizon': True, 'tx': True, 'see': 0, 'zoomed': self.zoomed,
+                     'horizon': True, 'tx': True, 'sound': True, 'see': 0, 'zoomed': self.zoomed,
                      'record': lambda: recorded(self.held, self.name, self.labels), 'send': self.apart.send}
         self.took(said)
 
@@ -306,6 +308,7 @@ class CraftPage:
         while trace and trace[-1][0] - trace[0][0] > traces.TRACE_S:
             trace.popleft()
         self.playback.push(states)
+        self.sound.took(states)
 
     def _next(self):
         """(the state to draw now, the s since the last drawn): the camera home on a new epoch, cut with no time passed
@@ -326,10 +329,12 @@ class CraftPage:
         return now, dt
 
     def _asked(self, now, dt, width, height):
-        """The state `now`'s drawing asked of its process: the newest one done, None before the first."""
+        """The state `now`'s drawing asked of its process, and from where it is seen kept: the newest one done, None before the
+        first."""
         held, camera = self.held, self.camera
         frame, rotors, flight, chased = now['frame'], now['rotors'], now['flight'], now['lined']
         reach, centre = self.look(camera, {'heading': now['heading']}, flight['row'], frame, chased, dt)
+        self.asked.append((now, camera['yaw'], heard.view_of(reach, centre, camera['yaw'], camera['pitch'], craft_view.SIGHT)))
         return self.drawing.drawn(
             frame, [(r['angle'], r['w'], (r['budget'] or {}).get('winding_c'), r['board_c'],
                      (r.get('cooling') or {}).get('sink_c'))
@@ -364,12 +369,10 @@ class CraftPage:
         now, dt = self._next()
         width, height = size_of(self.console)
         lines = self._asked(now, dt, width, height)
-        self.asked.append((now, self.camera['yaw']))
-        if lines is None:
-            art, (shown, yaw) = _blank_art(width, height), (now, self.camera['yaw'])
-        else:
-            art = Marquee.of(lines, centred=True)
-            shown, yaw = self.asked[max(0, len(self.asked) - 1 - self.drawing.behind)]
+        art = _blank_art(width, height) if lines is None else Marquee.of(lines, centred=True)
+        shown, yaw, view = self.asked[max(0, len(self.asked) - 1 - (0 if lines is None else self.drawing.behind))]
+        self.sound.switched(self.held['sound'])
+        self.sound.shows(shown, view, drawn_at())
         self._cut(shown)
         chrome.phosphor.track_flight(
             self.held, shown['flight'], rotors=shown['rotors'],
@@ -380,6 +383,7 @@ class CraftPage:
     def close(self, emu, renode_n, note=None):
         """The flight and its drawing ended, the Renodes' stop told, a recording R left running written first; what each
         came to told, `note` in place of the boards'."""
+        self.sound.close()
         try:
             written = recorder.ended(self.held)
         except OSError as exc:
@@ -415,7 +419,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, *, 
     apart, drawing, said, origin, emu = _boot_craft(craft, gfx, flown_mod, labels, args, banner)
     renode_n = int((said[0].get('renodes') if said else None) or (len(labels) if emu else 0))
     page = CraftPage(board_view, craft, flown_mod, (compose_fn, thrusts_fn, look_fn), (apart, drawing, said, origin),
-                     (near_m, base_yaw))
+                     (near_m, base_yaw), loud=board_view.is_terminal and not args.frames)
     leaving = None
     try:
         with recorder.kept(lambda: recorder.ended(page.held)):

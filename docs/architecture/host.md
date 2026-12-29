@@ -53,6 +53,7 @@ coaxial/kalman/     estimators: thermal_ident and thermal_anchor
 coaxial/simulated/  the stand-in, acquire/, drive/ and thermal/ beside the
                     stand-in's devices: electronics.md
 coaxial/graphics/   the renderers: views.md
+coaxial/audio/      what is heard of a craft: views.md
 coaxial/draw/       the 2D drawings: views.md
 coaxial_mcp/        MCP server over stdio: the board's tools (tools, schema;
                     bus: the interfaces, the nodes, the link's health), the

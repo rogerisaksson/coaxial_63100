@@ -102,8 +102,10 @@ def environment():
     """A job's environment: the relay's own, `ROOT` on `PYTHONPATH`, OpenBLAS on one thread and an x86-64's
     arithmetic held to the desk's (`tools.dev.arithmetic`) where not told, every warning shown (`warned.SHOWN`), its output unbuffered and each of its processes saying its threads' stacks on a fatal signal
     - a job cut at its time says where it was: test_sight's 300 s on GitHub's runner said nothing, its
-    prints held in a pipe's buffer."""
-    env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONPATH=str(ROOT), PYTHONUNBUFFERED='1', PYTHONFAULTHANDLER='1')
+    prints held in a pipe's buffer. No page a suite flies makes a sound of it (`coaxial.audio.speaker`): a relay runs on the
+    desk its user listens at."""
+    env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONPATH=str(ROOT), PYTHONUNBUFFERED='1', PYTHONFAULTHANDLER='1',
+               COAXIAL_SOUND='0')
     if env.get('TERM', '').lower() in ('dumb', 'unknown'):
         env['TERM'] = 'xterm-256color'
     env.setdefault('OPENBLAS_NUM_THREADS', '1')

@@ -21,7 +21,8 @@ from machine.process import tether
 #: The cores by what asks for them, each as the curtain names it: a drawing, a board's stand-in and a flight, the robot.
 DRAWN = {'raster': '3D ENGINE & BRAILLE C11'}
 FLOWN = {'stand': 'STAND-IN & THERMAL C11', 'aero': 'FLIGHT AERO C11', 'mppi': 'MPPI TRAJECTORY C11',
-         'quick': 'FAST KERNEL GLUE C11', 'libm_quick': 'DETERMINISTIC LIBM C11', 'blas_quick': 'FIXED-ORDER PRODUCTS C11'}
+         'sound': 'CRAFT SOUND C11', 'quick': 'FAST KERNEL GLUE C11', 'libm_quick': 'DETERMINISTIC LIBM C11',
+         'blas_quick': 'FIXED-ORDER PRODUCTS C11'}
 WALKED = {'wbc': 'HUMANOID WBC C11', 'prefetch': 'L1/L2/L3 CACHE LOADER C11', 'identify': 'SYSID & KINEMATICS C11',
           'vision': 'STEREO SGM & VOXELS C11', 'way': 'WAYFINDER & GAPS C11'}
 #: What a task shows as it begins, a core's and the robot's meshes', and the most one not done shows; the lines a mesh's
