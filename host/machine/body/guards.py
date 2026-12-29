@@ -17,6 +17,7 @@ and its tilt); two solid steel struts STRUT_R round hold each guard, STRUTS of i
 its middle, from its foam to the segment's nearest tube - or, where the build tells hoops (`HOOPS`), carbon
 bars cut flat round behind the segment's guards, each guard clipped on, a leg in from each end.
 """
+import functools
 import math
 
 from machine import libm
@@ -146,9 +147,21 @@ def _mechanism():
                   for seg in skeleton.HUNG for a, b, r in skeleton.runs(seg, s)]
 
 
+@functools.cache
+def clears(seg):
+    """The frames whose mechanism `seg`'s guards clear: its own, what it hangs on and all that hangs on it, each with its
+    joints' stages (`SEGMENTS`). A limb that hangs beside it at rest moves by itself and is none of them: a forearm's guard
+    was laid round the outside of the hip's drives the arm hangs by, 87 mm behind a tube 16 mm round, and stood in them."""
+    below = {seg}
+    for name, parent, *_ in SEGMENTS:
+        below |= {name} if parent in below else set()
+    kept = below | {parent for name, parent, *_ in SEGMENTS if name == seg}
+    return frozenset(kept | {joint for name, _p, joints, *_ in SEGMENTS if name in kept for joint, _a, _s in joints[:-1]})
+
+
 def _by(seg, low, high):
-    """[(a, b, radius, capped)]: the mechanism in `seg`'s frame at rest within NEAR_M of its axis between
-    the heights `low` and `high`."""
+    """[(a, b, radius, capped)]: the mechanism `seg`'s guards clear (`clears`) in its frame at rest, within NEAR_M of its
+    axis between the heights `low` and `high`."""
     rest = _rest()
     turn, at = rest[seg]
 
@@ -158,7 +171,7 @@ def _by(seg, low, high):
         return tuple(sum(turn[i][k] * (world[i] - at[i]) for i in range(3)) for k in range(3))
     out = []
     for rides, a, b, r, capped in _mechanism():
-        if rides not in rest:
+        if rides not in rest or rides not in clears(seg):
             continue
         a, b = here(rides, a), here(rides, b)
         mid = tuple((p + q) / 2.0 for p, q in zip(a, b))

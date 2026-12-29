@@ -109,10 +109,21 @@ and Baltzopoulos 2019, 13 adults on a force plate).
 ## The arms hang plumb, in the hips
 
 - Hung plumb under shoulders leant back, an elbow's mount and a forearm's
-  guard stand in the hip's drives: 1079 triangle pairs of an arm and a hip
-  cross a side (`clips.crossed`) - the elbow's rotor in the hip's pelvis
-  part 588, the forearm's guard in the hip's yaw part 491. Drawn, not
-  borne: the model's arm and hip do not meet.
+  guard stood in the hip's drives: 1079 triangle pairs of an arm and a hip
+  crossed a side (`clips.crossed`) - the elbow's outlet, a black pipe 34 mm
+  long, 6.9 mm deep in the rim of the hip drive's board 588, the forearm's
+  guard in the hip's yaw part 491. Drawn, not borne: the model's arm and hip
+  do not meet.
+- The guard's share was the guard's own fault. A guard is laid clear of the
+  mechanism by its limb, and at rest the hip's drives hang by the forearm: the
+  guard was laid round the outside of them, 87 mm behind a tube 16 mm round,
+  its cells drawn long. A guard clears its own limb's mechanism alone now
+  (`machine.body.guards.clears`): 22 mm behind, and nine guards cross nothing
+  off their limbs (`stood.astray`). Turned out by 14 degrees instead, it tore
+  to four cells.
+- The outlet's share stands. The hip drive's cover is as wide as its motor's
+  clamp, so the 70 mm board in it gains 1 mm, and the pipe meets the rim again
+  as the arm swings ahead however it is turned.
 - No hang of the arm clears it for nothing. Swung back 8 degrees none
   cross, by 2.7 mm: a hand pulled back and let go then ended 0.11 rad
   short of its rest, behind the hips, and the chair's sit and rise rang a

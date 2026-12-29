@@ -195,7 +195,16 @@ def test_the_build_wears_symbolic_parts_clothes_and_neck_skin(report):
     report.check('neck skin, shoes, seat nets, sleeves and dress hold', bool(g.get('ok')), g.get('failed') or g)
 
 
+def test_a_guard_lies_by_its_own_limb(report):
+    """The built robot standing, each of its guards against the mechanism off its own limb (`tools.render.stood.astray`): none
+    crosses it. The arms hang by the hips; a forearm's guard was laid clear of their drives too, round the outside of them."""
+    got: Any = _told('from tools.render import stood as s; laid, astray = s.astray(); print(json.dumps({"laid": laid, "astray": astray}))')
+    report.check('no guard crosses the mechanism of another limb as the robot stands', (got.get('laid') or 0) >= 9 and got.get('astray') == {},
+                 got.get('failed') or got)
+
+
 ROSTER = (test_the_shoulder_holds_turns_and_keeps_its_coil,
+          test_a_guard_lies_by_its_own_limb,
           test_the_neck_holds_clears_and_keeps_its_hose,
           test_a_mount_is_sized_for_what_it_bore_not_for_a_peak,
           test_the_trunk_reaches_its_travel_and_prints_standing,

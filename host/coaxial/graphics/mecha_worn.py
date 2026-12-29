@@ -6,6 +6,7 @@ from coaxial.graphics.gynoid_form import Z0, figure_meshes
 from coaxial.graphics.lit import paint
 from coaxial.graphics.livery import TUBE
 from coaxial.graphics.panels import OPEN
+from machine.body.guards import clears
 
 
 def hands_and_shoes(bare, liked, dressed=False):
@@ -46,7 +47,7 @@ def _shoes(ink):
 
 #: The mechanism's parts a guard clears and its struts stand on, by their names' starts: the drives, the links, the rods,
 #: the shoulders' stages and the neck's.
-_HARD = ('drive_', 'coax_', 'coaxrod_', 'stage_', 'mecha_neck')
+HARD = ('drive_', 'coax_', 'coaxrod_', 'stage_', 'mecha_neck')
 
 
 def _surfaced(liked):
@@ -64,13 +65,14 @@ def _beside(body, placed, rested):
     """({segment: (its surface's corners, the mechanism's points by it)}, {segment: its guards' struts' stand}): the
     mechanism of `rested` told by points on its faces (`tools.render.stood.faced`) - by its corners alone a guard cleared
     a part only where a corner of it stood, however the weld had laid them -, and each strut ended on the first of them
-    it meets on its way to its tube (`stood.stand`). The trunk's as far out as its chest's drives stand and no further
+    it meets on its way to its tube (`stood.stand`), of its own limb's alone (`machine.body.guards.clears`). The trunk's as far out as its chest's drives stand and no further
     aside than its own width, as its sketch counts them (`leg_worn.CHEST_R`): within a limb's reach of its axis the bust's
     cups never saw the drives they lie over, and cut their fronts."""
     from tools.render import leg_worn, stood
-    faces = [stood.faced(c, t) for n, _par, c, t in rested if n.startswith(_HARD)]
+    faces = [(par, stood.faced(c, t)) for n, par, c, t in rested if n.startswith(HARD)]
     wide = {'torso': (leg_worn.CHEST_R, leg_worn.CHEST_X)}
-    by = {seg: plated.beside(corners, placed[seg], faces, *wide.get(seg, ())) for seg, corners in body.items()}
+    by = {seg: plated.beside(corners, placed[seg], [at for par, at in faces if par in clears(seg)], *wide.get(seg, ()))
+          for seg, corners in body.items()}
     return by, {seg: stood.stand(points) for seg, (_corners, points) in by.items() if len(points)}
 
 

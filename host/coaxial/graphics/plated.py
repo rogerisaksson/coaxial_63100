@@ -25,7 +25,7 @@ from coaxial.graphics.panels import OPEN, SHELL
 from coaxial.graphics.mechanism_bones import CARBON, tube
 from coaxial.graphics.shapes import UPRIGHT, finer, loft
 from machine.body import figure, mechatronics
-from machine.body.guards import LIMB_SLIM, NEAR_M
+from machine.body.guards import LIMB_SLIM, NEAR_M, clears
 
 #: A likeness's part, the segment its corners bend into, the local y where the bend begins and
 #: ends (`drape.BLENDS`' columns): the trunk's and the limbs' joints. A shoulder's by the share
@@ -273,11 +273,11 @@ def beside(corners, frame, hard, reach=NEAR_M, aside=math.inf):
 def cleared(parts_, body, meshes, extra):
     """{segment: (corners, the mechanism's by it), its frame}: the surfaces the robot's guards
     are laid on - a body's parts' (`body` {segment: its 'form_' part}) or, with none, its own
-    shell's (`own`) -, and with each what of the mechanism `parts_` stands by its segment at
+    shell's (`own`) -, and with each what of its own limb's mechanism (`clears`) in `parts_` stands by its segment at
     rest (CLEARED): a guard clears the drum it lies over, a knee's cup its knee's."""
     surfaces = {seg: part[-1][0] for seg, part in body.items()} or own(meshes, extra)
     placed, frames = at_rest(parts_)
-    hard = [part[5][0] @ frame[0].T + frame[1] for part, frame in zip(parts_, frames)
+    hard = [(part[1], part[5][0] @ frame[0].T + frame[1]) for part, frame in zip(parts_, frames)
             if frame is not None and len(part[5][0]) and part[0].startswith(CLEARED)]
-    return {seg: beside(corners, placed[seg], hard) for seg, corners in surfaces.items()}
+    return {seg: beside(corners, placed[seg], [at for par, at in hard if par in clears(seg)]) for seg, corners in surfaces.items()}
 
