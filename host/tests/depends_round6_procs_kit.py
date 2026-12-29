@@ -257,16 +257,13 @@ def _flooded(report, introspect, server, hook, s):
         server.commands.put_nowait((filler, None))
     asker.start()
     asker.join(3 * introspect.CLIENT_POLL_S)
-    waited, taken = asker.is_alive(), []
-    for _ in range(4 * (bound or 1)):
-        if not asker.is_alive() and server.commands.empty():
-            break
-        try:
-            taken.append(server.commands.get(timeout=bounded(HANG_S)))
-        except queue.Empty:
-            break
-    late['end'] = True
+    waited = asker.is_alive()
+    # room for one, and its asker waited for, not the queue: a look between its command laid and its thread's end saw one
+    # alive and nothing there, and waited on that empty queue for all that was left of the job
+    taken = [server.commands.get_nowait()] if bound else []
     asker.join(bounded(HANG_S))
+    late['end'] = True
+    taken += [server.commands.get_nowait() for _ in range(server.commands.qsize())]
     own = sum(1 for who, _what in taken if who is late)
     report.check("a command asked while the loop's queue is full waits for room, and is not lost",
                  waited and not asker.is_alive() and own == 1,
