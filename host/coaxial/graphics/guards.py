@@ -17,6 +17,7 @@ its hips, its seat and the small of its back none - open all the way.
 """
 import math
 
+from coaxial.graphics.guard_slab import FILL, Slab, banded, ways
 from coaxial.graphics.livery import BOLT, FOAM, FRAME, STEEL, TUBE, VOID
 from coaxial.graphics.panels import LIMBS
 from coaxial.graphics.shapes import joined, strut
@@ -36,12 +37,9 @@ ROW_M, SECTORS, SKIRT = 0.015, 24, 3
 #: (`livery.VOID`): seen through its grooves to the tube behind, a pad's dots were all lit and
 #: it was a grey slab. A pad's honeycomb is fitted to its window - whole cells across it and
 #: down it, a cell's flats its column's sides -: on a lattice of its own pitch, its cells a
-#: twelfth of a turn off it, a pad kept half its window's cells and wore a black margin. A
-#: guard's outline is a superellipse of AROUND corners - a box of the power POWER unless its
-#: row tells its own, its taper and its tilt (`machine.body.guards.shape`) -, and what fills it
-#: is laid in RINGS rings on the surface: a fan from its middle cut over a thigh's hollows and
-#: hid its cells.
-PITCH_M, FILL, PROUD_M, AROUND, RINGS = 0.0165, 0.685, 0.003, 32, 6
+#: twelfth of a turn off it, a pad kept half its window's cells and wore a black margin.
+#: A guard's outline and what fills it: `guard_slab`.
+PITCH_M, PROUD_M = 0.0165, 0.003
 #: A guard is a slab: its face SKIN_M over the surface, THICK_M of foam under it, on two struts
 #: STRUT_R round STRUTS of its half width either side of its middle (the build's). The rim is
 #: BAND_M wide - as wide as the slab is thick: a slim build's guards wear a slim rim - and no
@@ -71,7 +69,6 @@ LIMB = {limb: tuple((name, float(at[0]), float(at[1]), float(at[2]), float(at[3]
 TRUNK = tuple((name, float(at[0]), float(at[1]), float(at[2]), float(at[3]), kind, shape(at)) for (name, kind), at in zip(
     (('left_cup', 'cap'), ('right_cup', 'cap'), ('sternum', 'cap'), ('belly', 'slat'), ('belly', 'slat'),
      ('back', 'cap'), ('spine', 'plate')), LAYOUT['torso']) if at)
-_FAN = ((0, 1, 2), (0, 2, 3), (0, 3, 5), (3, 4, 5))
 #: How far short of the last row a place between two is held, just over one, so one follows it; the cosine from which a
 #: strut lies straight back, and how far aside it is then taken, m.
 ROW_SHORT, BACK, ASIDE_M = 1.001, 0.999, 0.002
@@ -113,85 +110,6 @@ def _reach(corners, x, hard, behind=0.0, air=AIR_M, skirt=SKIRT):
     return at
 
 
-def _banded():
-    """The triangles between two outlines of AROUND corners, the first's before the second's."""
-    from coaxial.model.blocks import numpy as np
-    k = np.arange(AROUND)
-    return np.vstack([np.stack([k, k + AROUND, (k + 1) % AROUND], 1),
-                      np.stack([(k + 1) % AROUND, k + AROUND, (k + 1) % AROUND + AROUND], 1)])
-
-
-class _Slab:
-
-    """A guard's slab on the surface `at` (`_reach`'s), from the height `top` down to `foot`, `half` deg either side of
-    `mid` about the axis: a box its corners round, tapered and slanted as `form` (power, taper, tilt) has it."""
-
-    def __init__(self, at, x, top, foot, mid, half, form):
-        from coaxial.model.blocks import numpy as np
-        self.np, self.at, self.x = np, at, x
-        self.am, self.ah, self.ym, self.yh = math.radians(mid), math.radians(half), (top + foot) / 2.0, (top - foot) / 2.0
-        self.radius = float(at(np.array([self.ym]), np.array([self.am]))[0]) + SKIN_M
-        self.power, self.taper, tilt = form
-        self.slant = math.tan(math.radians(tilt)) * self.radius               # its middle line's rise a radian round, m
-        t = np.arange(AROUND) * (2.0 * math.pi / AROUND)
-        self.u, self.v = (np.sign(f(t)) * np.abs(f(t)) ** (2.0 / self.power) for f in (np.cos, np.sin))     # its corners round
-
-    def bent(self, my, hy, ha, uu, vv):
-        """(heights, angles) of the outline's (`uu`, `vv`) about (`my`, am), `hy` and `ha` its half sizes."""
-        wide = ha * (1.0 + self.taper * vv)
-        return my + hy * vv + self.slant * wide * uu, self.am + wide * uu
-
-    def skinned(self, yy, about, off=SKIN_M):
-        """The points `off` over the surface at the heights `yy` and the angles `about`."""
-        np, r = self.np, self.at(yy, about) + off
-        return np.stack([self.x * r * np.cos(about), yy, r * np.sin(about)], 1)
-
-    def hexed(self, cy, ca, tall, wide, off=SKIN_M):
-        """Each hexagon's corners about (`cy`, `ca`), one up: `tall` to it, `wide` to a corner aside, m."""
-        np, turn = self.np, _ways(self.np)
-        return self.skinned((cy[:, None] + tall * np.cos(turn)).ravel(), (ca[:, None] + wide / self.radius * np.sin(turn)).ravel(), off)
-
-    def hexes(self, cy, ca, tall, wide, off):
-        """Hexagons (`hexed`), filled."""
-        np = self.np
-        return self.hexed(cy, ca, tall, wide, off), (
-            6 * np.arange(len(cy))[:, None, None] + np.array(_FAN)[None]).reshape(-1, 3)
-
-    def ringed(self, my, hy, ha, off, inner):
-        """A band between two outlines of the box about (`my`, am): `hy`, `ha` and `inner`'s."""
-        iy, jy, ja = inner
-        return self.np.vstack([self.skinned(*self.bent(my, hy, ha, self.u, self.v), off),
-                               self.skinned(*self.bent(iy, jy, ja, self.u, self.v), off)]), _banded()
-
-    def filled(self, my, hy, ha, off):
-        """The box about (`my`, am) filled, in RINGS rings on the surface."""
-        np, k = self.np, self.np.arange(AROUND)
-        s = np.arange(RINGS, 0, -1)[:, None] / RINGS
-        heights, angles = self.bent(my, hy * s, ha * s, self.u, self.v)
-        corners = np.vstack([self.skinned(heights.ravel(), angles.ravel(), off),
-                             self.skinned(np.array([my]), np.array([self.am]), off)])
-        rows = [_banded() + i * AROUND for i in range(RINGS - 1)]
-        return corners, np.vstack(rows + [np.stack([np.full(AROUND, RINGS * AROUND), k + (RINGS - 1) * AROUND,
-                                                    (k + 1) % AROUND + (RINGS - 1) * AROUND], 1)])
-
-    def latticed(self, cy, ca, tall, wide):
-        """The open honeycomb's bars about cells (`cy`, `ca`) on the guard's face: each a hexagonal ring from its opening
-        (`tall`, `wide`) out to where its neighbours' meet, black, nothing behind - the seat's net. A net, no depth: a
-        dark wall or a back ring seen aside took the rim light's blue (`lit.light`), a ninth and then a twenty-fifth
-        of the robot in blue."""
-        np = self.np
-        rings = [self.hexed(cy, ca, s * tall, s * wide).reshape(len(cy), 6, 3) for s in (1.0 / FILL, 1.0)]
-        corners = np.stack(rings, 1).reshape(-1, 3)          # a cell's ring out, then in: 6 each
-        k, j, c = np.arange(6), (np.arange(6) + 1) % 6, 12 * np.arange(len(cy))[:, None, None]
-        tris = [np.stack([k, j, 6 + j], 1), np.stack([k, 6 + j, 6 + k], 1)]
-        return corners, (c + np.vstack(tris)[None]).reshape(-1, 3)
-
-
-def _ways(np):
-    """The six ways from a hexagon's middle to its corners, rad."""
-    return np.arange(6) * (math.pi / 3.0)
-
-
 def _honeycomb(slab, im, ih, iw):
     """The open honeycomb in the window about (`im`, am), `ih` and `iw` half its height and its angle: its bars black and
     nothing behind them (the seat's net, the user's pick), fitted to the rim's window - `across` whole cells in its middle
@@ -208,7 +126,7 @@ def _honeycomb(slab, im, ih, iw):
     cy = np.concatenate([np.full(n, im + (i - (down - 1) / 2.0) * rise * pv) for i, n in enumerate(counts)])
     ca = np.concatenate([am + (np.arange(n) - (n - 1) / 2.0) * pa / radius for n in counts])
     cy = cy + slab.slant * (ca - am)
-    turn, ry, ra = _ways(np), pv * FILL / math.sqrt(3.0), pa * FILL / math.sqrt(3.0)
+    turn, ry, ra = ways(np), pv * FILL / math.sqrt(3.0), pa * FILL / math.sqrt(3.0)
     hy, ha = cy[:, None] + ry * np.cos(turn), ca[:, None] + ra / radius * np.sin(turn)
     vv = (hy - im - slab.slant * (ha - am)) / ih
     keep = (np.abs(vv) ** slab.power + np.abs((ha - am) / (iw * (1.0 + slab.taper * vv))) ** slab.power < 1.0).all(axis=1)
@@ -224,11 +142,11 @@ def _guard(at, x, top, foot, mid, half, kind, *, form=(POWER, 0.0, 0.0), clip=No
     and, on its face and under it, its cells, a hexagon each; its feet on its slanted middle, or
     at the height `clip` where a hoop holds it."""
     from coaxial.model.blocks import numpy as np
-    slab, low = _Slab(at, x, top, foot, mid, half, form), SKIN_M - THICK_M
+    slab, low = Slab(at, x, (top, foot), mid, half, form, spans=clip is not None), SKIN_M - THICK_M
     am, ah, ym, yh, radius = slab.am, slab.ah, slab.ym, slab.yh, slab.radius
     band = min(BAND_M, BAND * 2.0 * min(yh, ah * radius))
     edge = slab.bent(ym, yh, ah, slab.u, slab.v)
-    out = [(np.vstack([slab.skinned(*edge), slab.skinned(*edge, low)]), _banded(), FRAME)]
+    out = [(np.vstack([slab.skinned(*edge), slab.skinned(*edge, low)]), banded(), FRAME)]
     if kind == 'plate':
         out += [(*slab.filled(ym, yh, ah, off), ink) for off, ink in ((SKIN_M, FRAME), (low, FOAM))]
         ra = am + (ah - yh / radius) * np.array([-1.0, 1.0])

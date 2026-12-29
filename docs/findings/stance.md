@@ -166,8 +166,10 @@ The tee's depth, mm, at three shares of the height down from the crown:
 - The tee lies on the hull of what the trunk carries. The guard above costs
   nothing of it: taken out, the measure reads the same to the millimetre,
   for the shoulders' stages stand as far ahead as the guard's face, 0.126 m.
-- What costs the 26 mm at 0.25 since the boards went back on their motors is
-  not found: the foremost of the trunk there stands where it did.
+- What is over at 0.25 is behind, not ahead: the back's guard stands 128 mm
+  behind the ankles' line there, 48 behind the arms' stages, over the bay of
+  the shoulders' and the neck's boards and the neck's foot; the bust's cup 156
+  ahead. The pictures' 251 asks the bay 30 mm further in.
 
 ## The guards
 
@@ -187,6 +189,10 @@ The tee's depth, mm, at three shares of the height down from the crown:
   trunk's as far out as its chest's drives stand. Within a limb's reach of
   the axis the bust's cups never saw the drives under them: 448 pairs a side
   crossed, 75 now.
+- The back's guard followed the mechanism row by row, 78 mm behind the trunk's
+  axis at the boards' bay, 35 over that and 75 at the neck's foot: a crumpled
+  plate. A guard clipped on a hoop spans what it covers, straight from the one
+  to the other (`guard_slab.Slab`). The world's box there was flat already.
 - The tee's sleeves are 400 mm round and 190 long, over the arm's guards:
   the cloth stretched 17.6 % in the moves before, 5.9 after.
 
