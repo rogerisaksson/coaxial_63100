@@ -27,7 +27,7 @@ if __package__ in (None, ''):
 
 from terminal.ui import tty_cells  # noqa: E402
 from tools import HOST  # noqa: E402
-from tools.dev import xterm_js  # noqa: E402
+from tools.dev import stood, xterm_js  # noqa: E402
 from tools.dev.fresh import LEAVE_S, OPEN, OPEN_S, SIZE  # noqa: E402
 from tools.dev.job_limit import bounded  # noqa: E402
 from tools.dev.typed_at import Typed  # noqa: E402
@@ -48,8 +48,8 @@ FOUND = ''.join('found %02d: a line the shell left on its screen\n' % k for k in
 GO = '\r'
 #: The words a page's failure holds the terminal at till Enter is typed (`loader.held`): GO typed then.
 HOLD = 'Enter for the front page'
-#: The characters told of a page a wait stood at, how long xterm.js is given to show them, s.
-STOOD, STOOD_S = 600, 5.0
+#: How long xterm.js is given to show a page a wait stood at, s.
+STOOD_S = 2.0
 #: The shell, as a program: its lines and prompt; the command read as a shell reads a line, echoed; then the page's own
 #: words run, on the go read unechoed - till then nothing more is written, and the screen it found is looked at.
 SHELL = '''import os, subprocess, sys
@@ -277,16 +277,14 @@ def _looked(run, term, fed, seen, mark, cells, switch):
 
 
 def _standing(run, term, fed):
-    """How the program stands as a wait on it ends: its exit code where it has ended, the last of what xterm.js shows - of
-    the words written where that tells no screen."""
+    """How the program stands as a wait on it ends (`stood.told`), its screen xterm.js' - the last words written where that
+    tells none."""
     fed.passed()
-    code = run.ended(0)
     try:
         lines = term.seen(STOOD_S)['lines']
     except RuntimeError:
-        lines = run.shown(max(0, len(run.wrote) - STOOD)).split('\n')
-    return '%son the screen: %s' % ('' if code is None else 'the program ended with %s; ' % code,
-                                    ' / '.join(line.strip() for line in lines if line.strip())[-STOOD:])
+        lines = run.shown(max(0, len(run.wrote) - stood.SCREEN)).split('\n')
+    return stood.told(run, lines)
 
 
 def switched(words):
@@ -310,15 +308,16 @@ def read(words, root, env=None, conpty=None, mark=OPEN):
         shell, cells = os.path.join(kept, SHELL_AT), os.path.join(kept, CELLS_AT)
         with open(shell, 'w', encoding='utf-8', newline='\n') as f:
             f.write(SHELL)
-        env = dict(os.environ if env is None else env, **VSCODE, **({} if WINDOWS else NAMED), **{tty_cells.TRACE: cells})
+        env = dict(os.environ if env is None else env, PYTHONFAULTHANDLER='1', **VSCODE, **({} if WINDOWS else NAMED),
+                   **{tty_cells.TRACE: cells})
         seen: dict = {'runtime': runtime.what}
         term = xterm_js.Xterm(SIZE, lambda reply: run.type(reply), runtime)
         run = Typed((sys.executable, '-X', 'utf8', shell, *words), root, SIZE, env, conpty=conpty)
         fed = Fed(run, term)
         try:
             _looked(run, term, fed, seen, mark, cells, switched(words))
-        except Stood as stood:
-            seen['stood'] = '%s; %s' % (stood, _standing(run, term, fed))
+        except Stood as vain:
+            seen['stood'] = '%s; %s' % (vain, _standing(run, term, fed))
         finally:
             fed.close()
             run.close()

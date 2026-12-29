@@ -84,6 +84,11 @@ class Typed:
         else:
             _sized(self._fd, *size)
 
+    @property
+    def pid(self):
+        """The program's process; 0 off Windows once it has ended."""
+        return self._pid if self._console is None else self._console.started.dwProcessId
+
     def said(self, since=0):
         """The bytes written from the byte `since` on, as they came."""
         with self._held:

@@ -14,7 +14,8 @@ from tools.dev.focus import chosen
 from tools.dev.fresh import OPEN
 from tools.dev.job_limit import bounded
 from tools.dev.typed_at import Typed
-from kitty_waits_kit import test_a_hold_hears_enter_typed_at_its_first_word, test_a_page_that_never_shows_is_told_by_its_screen
+from kitty_waits_kit import (test_a_hold_hears_enter_typed_at_its_first_word, test_a_page_that_never_shows_is_told_by_its_screen,
+                             test_a_program_that_stands_says_where)
 from views_kit import Report
 
 
@@ -386,6 +387,7 @@ ROSTER = (
     test_xterm_js_shows_the_front_page_whole,
     test_xterm_js_shows_a_failed_page_on_the_shell_s_screen,
     test_a_page_that_never_shows_is_told_by_its_screen,
+    test_a_program_that_stands_says_where,
     test_a_hold_hears_enter_typed_at_its_first_word,
     test_the_protocol_reads_as_a_tty_types,
     test_held_keys_are_the_ones_pressed,
