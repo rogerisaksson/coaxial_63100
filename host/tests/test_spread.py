@@ -210,6 +210,10 @@ def test_a_run_carries_what_it_built(report):
              'include: ${{ fromJSON(needs.workflow.outputs.kinds) }}', "CARRY: ${{ (github.event_name == 'push' || inputs.carry)")
     kept = ('python3 host/tools/dev/carried.py union build/hosttest carried.tar',
             'key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}')
+    laid_first, suites = 'run: python tools/dev/environment.py cores', 'run: python tools/dev/run_tests.py --offline --on'
+    before = [job.rfind('path: build/hosttest') < job.rfind(laid_first) for job in gate.split(suites)[:-1]]
+    report.check('gate.yml lays the cores side by side in each job with suites, what was carried taken and no suite begun',
+                 before == [True, True] and gate.count(laid_first) == len(before), (before, gate.count(laid_first)))
     named, taken = 'carried-${{ matrix.platform }}-part-${{ matrix.part }}', 'pattern: carried-${{ matrix.platform }}-part-*'
     mixed = [(a, b) for a in _spread.PLATFORMS for b in _spread.PLATFORMS if a != b
              and fnmatch.fnmatch('carried-%s-part-1' % b, 'carried-%s-part-*' % a)]

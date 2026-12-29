@@ -206,6 +206,15 @@ jobs:
           key: meshes-${{ github.run_id }}
           restore-keys: meshes-
           enableCrossOsArchive: true
+      # The cores this tree changed, and this Python's own where another's turn built them, laid side by side before a suite
+      # asks for one (host/tools/dev/environment.py, setup's own builder), in the suites' own environment, which a build is
+      # named by: met one at a time amid the suites, they came as late as 643 s into a job while the others waited.
+      - run: python tools/dev/environment.py cores
+        shell: bash
+        working-directory: host
+        env:
+          NPY_DISABLE_CPU_FEATURES: ${{ runner.os == 'Linux' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}
+          COAXIAL_ISA: ${{ steps.held.outputs.isa }}
       # numpy's AVX2 paths on every runner, as on the desk and the EPYC 7763: on AVX-512 (Xeon 8370C/8573C,
       # EPYC 9V45/9V74) numpy sent tan, asin, acos, atan2, exp and log to SVML, a last bit apart from the libm
       # the robot's C calls, and its wrench magnified it past the robot's twins' bounds (5.33e-05 N m of
@@ -401,6 +410,13 @@ jobs:
           key: meshes-${{ github.run_id }}
           restore-keys: meshes-
           enableCrossOsArchive: true
+      # The cores first, as on x86-64 above.
+      - run: python tools/dev/environment.py cores
+        shell: bash
+        working-directory: host
+        env:
+          NPY_DISABLE_CPU_FEATURES: ${{ runner.os == 'Linux' && runner.arch == 'X64' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}
+          COAXIAL_ISA: ${{ steps.held.outputs.isa }}
       - run: python tools/dev/run_tests.py --offline --on ${{ matrix.platform }} --seed "$SEED" --part ${{ matrix.part }}/${{ matrix.n }} ${{ inputs.measure && '--measure' || '' }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
         shell: bash
         working-directory: host
