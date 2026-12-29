@@ -41,8 +41,10 @@ class Slots:
         self._lock = freed_on_fork(threading.RLock())
 
     def _release(self, slot):
-        with self._lock:
-            self.free.append(slot)
+        """A slot back as its owner is collected, on whatever thread and with whatever held there: no lock is waited on, for one
+        whose holder waits on this thread is never let go. An append is whole by itself. Under the lock, a drive an earlier test had
+        left in a cycle stood test_depends still for the 300 s of its job."""
+        self.free.append(slot)
 
     def take(self, owner):
         """A free slot, `owner`'s for its life - after a collection, where cycles hold the

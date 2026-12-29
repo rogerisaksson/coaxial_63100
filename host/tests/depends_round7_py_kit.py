@@ -15,6 +15,8 @@ from tools.dev.job_limit import bounded
 #: hand - in a relay's job what is left of its limit (`job_limit.bounded`): each a fraction of a second where the code
 #: is sound and the host idle, a cold interpreter's start more on a loaded one, and forever where one hangs.
 WAIT_S = 5.0
+#: The most one wait takes of a relay's job, s: one that stands takes no more, and the checks after it have their time.
+MOST_S = 40.0
 #: How long a forked child tries a lock its parent's thread held, s: free at once where the child frees it.
 HELD_S = 0.2
 #: The longest a gate writer is waited for, to tell its first gate or let go, s by hand (`job_limit.bounded`):
@@ -58,6 +60,11 @@ builtins._ = _Late()
 '''
 
 
+def _within(seconds):
+    """`job_limit.bounded`, MOST_S of it at the most: all that was left of the job went to one hung check, and five after it were told red."""
+    return min(MOST_S, bounded(seconds))
+
+
 def _forked(work):
     """Whether `work()` is true in a forked child inside WAIT_S, the child killed past it; False with no fork."""
     import signal
@@ -73,7 +80,7 @@ def _forked(work):
             code = 0 if work() else 1
         finally:
             os._exit(code)
-    until = time.monotonic() + bounded(WAIT_S)
+    until = time.monotonic() + _within(WAIT_S)
     while time.monotonic() < until:
         done, status = os.waitpid(pid, os.WNOHANG)
         if done:
@@ -104,15 +111,44 @@ def _check_forked_drives(report):
     def _hold():
         with drive._lock, device.DRIVES._lock, stand.DRIVES_LOCK:
             taken.set()
-            let.wait(bounded(WAIT_S))
+            let.wait(_within(WAIT_S))
 
     holder = threading.Thread(target=_hold, daemon=True)
     holder.start()
-    taken.wait(bounded(WAIT_S))
+    taken.wait(_within(WAIT_S))
     child = _forked(lambda: all([lock.acquire(timeout=HELD_S) for lock in locks]) and bool(drive.state()))
     let.set()
-    holder.join(bounded(WAIT_S))
+    holder.join(_within(WAIT_S))
     report.check(name, child and not holder.is_alive(), 'child %s' % child)
+
+
+def _check_collected_beside_the_lock(report):
+    """A drive let go in a cycle is collected on one thread while another holds the slots' lock (`slots.Slots._release`), its slot
+    back at once: waited for there, a holder that waits on the collecting thread was never let go, and the suite stood its 300 s."""
+    import gc
+    name = "a drive is collected while another thread holds its slots' lock"
+    from tools.cores import build as c_build
+    if c_build.find_cc() is None:
+        report.skip(name, 'no C compiler: no stand-in drive')
+        return
+    from coaxial.simulated.drive import device
+    was = gc.isenabled()
+    gc.disable()                                    # collected below and nowhere before
+    try:
+        drive = device.SimulatedDrive()
+        slot, drive.itself = drive._slot, drive
+        del drive
+        collecting = threading.Thread(target=gc.collect, daemon=True)
+        with device.DRIVES._lock:
+            collecting.start()
+            collecting.join(_within(WAIT_S))
+            ended = not collecting.is_alive()
+            back = slot in device.DRIVES.free
+        collecting.join(_within(WAIT_S))
+    finally:
+        if was:
+            gc.enable()
+    report.check(name, ended and back, 'ended %s, slot %d back %s' % (ended, slot, back))
 
 
 class _Held:
@@ -123,7 +159,7 @@ class _Held:
         self.value, self.let = value, let
 
     def __reduce__(self):
-        self.let.wait(bounded(WAIT_S))
+        self.let.wait(_within(WAIT_S))
         return float, (self.value,)
 
 
@@ -138,7 +174,7 @@ def _check_drop_lets_writer_go(report):
     jobs, writer = scope._writer(), scope.writer
     scope.pending[0] = (heard.append, {'t': -1.0})
     jobs.put((0, os.path.join(folder, 'first.jsonl'), meta, {'x': ([0.0], [0.0])}, {'n': 1, 'name': 'round7'}))
-    up = _until(lambda: heard, bounded(CLOSE_S))
+    up = _until(lambda: heard, _within(CLOSE_S))
     times = [float(t) for t in range(RECORDS)]
     scope.pending[1] = (heard.append, {'t': 0.0})
     jobs.put((1, path, meta, {'x': (times, times[:-1] + [_Held(times[-1], let)])}, {'n': 1, 'name': 'round7'}))
@@ -149,7 +185,7 @@ def _check_drop_lets_writer_go(report):
         let.set()
     closing = getattr(scope, '_closing', None)
     if closing is not None:
-        closing.join(bounded(CLOSE_S))
+        closing.join(_within(CLOSE_S))
     ended = (closing is None or not closing.is_alive()) and writer is not None and writer.poll() is not None
     gates = gate.read(path) if ended and os.path.exists(path) else []
     whole = len(gates) == 1 and gates[0]['trailer'] is not None and heard[1:] == [{'t': 0.0, 'records': RECORDS}]
@@ -164,7 +200,7 @@ def _check_refused_builder(report):
     raised out of `building`, its job left undone and a builder counted that never ran."""
     import tools
     host = os.path.dirname(os.path.dirname(os.path.abspath(tools.__file__)))
-    wait_s = bounded(WAIT_S)
+    wait_s = _within(WAIT_S)
     try:
         run = subprocess.run([sys.executable, '-X', 'utf8', '-c', _LATE], cwd=host, capture_output=True, text=True,
                              timeout=wait_s, env=dict(os.environ, PYTHONPATH=host))
@@ -272,18 +308,18 @@ def _check_forked_observers(report):
         with observer._lock, daq._lock, c_build.ACTIVE_LOCK:
             markers[theirs] = threading.get_ident()
             taken.set()
-            let.wait(bounded(WAIT_S))
+            let.wait(_within(WAIT_S))
             markers.pop(theirs, None)
 
     holder = threading.Thread(target=_hold, daemon=True)
     holder.start()
-    taken.wait(bounded(WAIT_S))
+    taken.wait(_within(WAIT_S))
     with own:
         child = _forked(lambda: all([lock.acquire(timeout=HELD_S) for lock in
                                      (observer._lock, daq._lock, c_build.ACTIVE_LOCK)])
                         and own._is_owned() and mine in markers and theirs not in markers)
     let.set()
-    holder.join(bounded(WAIT_S))
+    holder.join(_within(WAIT_S))
     with c_build.ACTIVE_LOCK:
         markers.pop(mine, None)
     report.check(name, child and not holder.is_alive(), 'child %s' % child)
@@ -304,9 +340,9 @@ def _check_told_after_restart(report):
     dead = scope.writer
     if dead is not None:
         dead.kill()
-        dead.wait(bounded(WAIT_S))
+        dead.wait(_within(WAIT_S))
     scope._every(0, 1.0, True)
-    wait_s = bounded(CLOSE_S)
+    wait_s = _within(CLOSE_S)
     told = _until(lambda: heard, wait_s)
     scope.close()
     shutil.rmtree(folder, ignore_errors=True)
@@ -323,15 +359,15 @@ def _check_dead_client_reaped(report):
     import socket
     from machine.process import introspect
     server = introspect.attach({'each': [], 'g': {'t': 0.0}}, 0)       # its hook never run: a loop that takes none
-    sock = socket.create_connection(('127.0.0.1', server.server_address[1]), timeout=bounded(WAIT_S))
+    sock = socket.create_connection(('127.0.0.1', server.server_address[1]), timeout=_within(WAIT_S))
     full = ended = gone = False
     try:
         sock.sendall(b''.join(b'{"x": %d}\n' % k for k in range(introspect.ASKED + 4)))
-        full = _until(server.commands.full, bounded(WAIT_S))
+        full = _until(server.commands.full, _within(WAIT_S))
         sock.shutdown(socket.SHUT_WR)                                    # its end, as a client's that died
         with contextlib.suppress(OSError):
             ended = sock.recv(1) == b''                                  # the server's end let go: an end of file
-        gone = _until(lambda: not server.clients, bounded(WAIT_S))
+        gone = _until(lambda: not server.clients, _within(WAIT_S))
     finally:
         sock.close()
         server.shutdown()
@@ -343,6 +379,7 @@ def _check_dead_client_reaped(report):
 def test_round7_py(report):
     """Verify locks freed in a forked child, a drop beside the loop, a refused build's end and a board's words read."""
     _check_forked_drives(report)
+    _check_collected_beside_the_lock(report)
     _check_drop_lets_writer_go(report)
     _check_refused_builder(report)
     _check_bring_up_reads_writes(report)
