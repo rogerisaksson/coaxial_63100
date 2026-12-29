@@ -7,6 +7,7 @@ import re
 import sys
 
 from tools.dev.focus import chosen
+from layout_crash_kit import test_a_crash_names_its_test
 from agent_text_kit import TESTS as AGENT
 from commit_rules_kit import test_a_commits_message_says_no_maker, test_each_rule_of_the_commit_refuses_its_breach
 from structure_kit import HERE, REPO, Report
@@ -360,14 +361,6 @@ def test_every_suite_runs(r):
     stray = sorted(n for n in (os.path.basename(p) for p in glob.glob(os.path.join(HERE, 'test_*.py')))
                    if n not in ALL_SUITES)
     r.check('every suite in tests/ is one a run names', not stray, ', '.join(stray))
-
-
-def test_a_crash_names_its_test(r):
-    """A suite's crash is told with the test it was in, its traceback's top past the tail kept."""
-    from tools.dev.runner import parse
-    crash = parse('-- the tour --\n  PASS  x\n\n-- the mount --\n' + 'y' * 2000, 1, 1.0, 300)[4] or ''
-    r.check('a crash opens on its test\'s header', crash.splitlines()[0] == '-- the mount --',
-            crash[:40])
 
 
 def test_a_suite_cut_short_keeps_its_seconds(r):

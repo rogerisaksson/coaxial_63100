@@ -65,6 +65,8 @@ MAX_SHARDS = 32
 Captured = collections.namedtuple('Captured', 'args returncode stdout stderr')
 #: A crash's or a timeout's tail said, characters: a stuck page's stacks, the last header.
 CRASH_TAIL = 6000
+#: The tests told of what a cut suite's time went to, the longest first.
+SPENT = 6
 #: The lines a process says past its tally, told of one that ended red with every check passed.
 AT_EXIT = 12
 
@@ -112,13 +114,21 @@ def _ended(tally, code, failing, lines):
             + ['at its exit: ' + line for line in said[:AT_EXIT]])
 
 
+def _spent(out):
+    """Where a cut or a crashed suite's time went, a line: the tests that had ended before, the longest SPENT of them; '' for none.
+    The tail kept is the last test's alone, and two hangs of test_depends could not be told from a slow machine by it."""
+    took = sorted(((float(m.group(1)), m.group(2)) for m in TOOK_RE.finditer(out or '')), reverse=True)
+    return 'before it: %.0f s in %d tests, the longest %s' % (
+        sum(s for s, _name in took), len(took), ', '.join('%s %.1f s' % (name, s) for s, name in took[:SPENT])) if took else ''
+
+
 def parse(out, code, elapsed, timeout):
     """(tally, code, failing, elapsed, crash-or-None, groups-line-or-None) out of a suite's
     output; `code` None is out of time, its last header and tail said with it."""
     lines = (out or '').splitlines()
     header = next((l.strip() for l in reversed(lines) if HEADER_RE.match(l.strip())), None)
     if code is None:
-        return None, None, [], elapsed, '\n'.join(filter(None, ['TIMEOUT after %ss' % timeout, header,
+        return None, None, [], elapsed, '\n'.join(filter(None, ['TIMEOUT after %ss' % timeout, _spent(out), header,
                                                                ANSI_RE.sub('', out or '').strip()[-CRASH_TAIL:]])), None
     tally = _tallied(lines)
     marks = (MARK_RE.search(ANSI_RE.sub('', line)) for line in lines)
@@ -129,7 +139,7 @@ def parse(out, code, elapsed, timeout):
         # The suite crashed before printing its own tally - a traceback, an
         # import error - in the test its last header names.
         return (None, code, failing, elapsed,
-                '\n'.join(filter(None, [header, (out or '').strip()[-CRASH_TAIL:]])), groups)
+                '\n'.join(filter(None, [_spent(out), header, (out or '').strip()[-CRASH_TAIL:]])), groups)
     tally, failing = _ended(tally, code, failing, lines)
     return tally, code, failing, elapsed, None, groups
 
