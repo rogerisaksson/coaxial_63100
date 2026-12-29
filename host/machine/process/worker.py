@@ -263,8 +263,7 @@ def _retry_cocoon_cut(s, g, kt):
     if (not _wh.twist_norm_gt(kt, TINY_TWIST)
             or (still and (tw_c == kt or tw_c != asked))
             or (pivoting and opened)):
-        g['_cocoon_cut'] = (tw_c != kt) and _wh.twist_norm_gt(kt, TINY_TWIST)
-        gaits.twist_with_rise(g, s['gym'], tw_c)
+        _wh.key_told(g, s['gym'], tw_c)
 
 
 def _step_cocoon(s, g):
@@ -274,7 +273,7 @@ def _step_cocoon(s, g):
     if _cocoon().blocked(g):
         g['_cocoon_cut'] = (g.get('_errand') is None) and _wh.twist_norm_gt(kt, TINY_TWIST)
         gaits.twist_with_rise(g, s['gym'], _cocoon().refused(g, g['asked']))
-    elif g.get('_cocoon_cut') and g.get('_errand') is None:
+    elif g.get('_cocoon_cut') and g.get('_errand') is None and g.get('climb') is None:
         _retry_cocoon_cut(s, g, kt)
 
 
@@ -322,7 +321,7 @@ def _step_upright(s, g, world):
         told_rest(g, er_mod.resting(g))
     else:
         g['fr'][modal.REST_ON] = 0.0
-    flight.climbed(g, s['gym'], gaits.twist_with_rise)
+    flight.climbed(g, s['gym'], _wh.gait_told)
     governed.govern_twist(g, s['gym'], DT)
     if not non_law:
         _step_cocoon(s, g)

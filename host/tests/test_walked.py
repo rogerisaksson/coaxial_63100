@@ -152,9 +152,10 @@ def test_no_machine_goes_unwalked(report):
           '        if self.shut:\n            self.locked = True\n\n    def close(self):\n        if not self.locked:\n            self.shut = True\n'
     kept = "def lock(door):\n    if door['shut']:\n        door['locked'] = True\n\n\ndef close(door):\n    door['shut'] = True\n" \
            "    if door['locked']:\n        door['shut'] = door['locked'] = False\n"
-    told = [hit['detail'] for text in (two, kept) for hit in machines.staged_hits([(path, text)])]
-    report.check('two flags on an object, or in a dict, are told', told == [
-        'Door stands in locked, shut', 'door[] stands in locked, shut'], told)
+    asked = kept.replace("if door['shut']:", "if door.get('shut'):").replace("if door['locked']:", "if door.get('locked', False):")
+    told = [hit['detail'] for text in (two, kept, asked) for hit in machines.staged_hits([(path, text)])]
+    report.check('two flags on an object, or in a dict, read by name or through get, are told', asked != kept and told == [
+        'Door stands in locked, shut', 'door[] stands in locked, shut', 'door[] stands in locked, shut'], told)
     one = two.replace('self.shut, self.locked = False, False', "self.at = 'open'").replace('self.shut = True', "self.at = 'shut'").replace(
         'self.locked = True', "self.at = 'locked'").replace('self.shut', "self.at == 'shut'").replace('not self.locked', "self.at == 'open'")
     report.check('the same door in one value is not', ast.parse(one) and not machines.staged_hits([(path, one)]), one)

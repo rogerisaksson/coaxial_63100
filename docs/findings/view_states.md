@@ -1,9 +1,10 @@
-# Findings: the terminal's views kept in flags
+# Findings: the terminal's views and keys kept in flags
 
-Three of the terminal's things kept where they stood in flags read through a
-dict's `get`, which the count of flags did not see (states.md,
-`tools/dev/machines.py`). Each was then told every word in every state
-(`tests/walked_kit.py`): two did wrong and are one value now, one is sound.
+Three of the terminal's things, and the robot's loop where it hears the keys,
+kept where they stood in flags read through a dict's `get`. The count of flags
+did not see those; it does now (states.md, `tools/dev/machines.py`). Each was
+told every word in every state (`tests/walked_kit.py`): three did wrong, one is
+sound.
 
 ## What was found
 
@@ -12,6 +13,7 @@ dict's `get`, which the count of flags did not see (states.md,
 | The rotor's demo (`rotor/motions`) | a flag its burst set, whether its loop had run, its cycle's stage | the board off amid a burst and on again 20 s later, the burst's 80 A were written at once; through a burst, and with the demo off, the loop kept the current it had held and went on from it |
 | The front page's stand (`terminal/stand`) | whether a warming was at it, a count of its closes, and the flags of what was up | a page picked while the warming drew the quad had the 16x raster put up after its release, and held while the page ran; a stand closed under its warming kept the next menu's warming out, and that menu was never warmed |
 | The robot's page's keys (`humanoid_keys`) | F's choice open, R's recording on | nothing: sound in 18 states |
+| The keys as the robot hears them (`worker_heard`) | the key held, whether it waits, whether a twist is active, the twist asked, governed and its own | a key pressed while the robot still felt what it had walked into was held by nobody: nothing went by it and nothing told it again |
 
 ## The rotor's demo
 
@@ -54,6 +56,32 @@ many frames - 205 and 1 640. Nothing made on the card is lost or closed twice,
 a closed stand has nothing up, no raster is up while a page runs, and a menu
 that is up is warmed. On the flags as they were the same walk told the three
 faults in 50 states.
+
+## The keys as the robot hears them
+
+The page sends the keys' twist as it changes, once. The robot's cocoon may
+refuse it, and what the robot has just felt may (`touch.against`). A twist the
+cocoon refused waited, and was told again as the robot stood; one the touch
+refused did not. One function tells a key now (`worker_heard.key_told`): it
+waits wherever the robot took nothing of it.
+
+Walked (`walked_decoder_kit.py`) on the robot's own loop in the lodge, each
+state kept and laid back by the loop's checkpoint (26 ms and 16 ms, the same
+bits three times of three): four keys held and let go, a stand, a walk and a hop
+said, a chair told, a scene laid, time - 61 states, 671 words. A key held is
+gone by or waits, an errand's robot holds none, and a scene laid leaves nothing
+of what was told. From each of 37 states met first the keys let go led back to
+a robot standing with no flag left. A bump has a walk of its own, 9 states,
+which tells the old rule's fault.
+
+On a flight the steps placed from rest keep the twist till they are over
+(`way.flight`), a second place that held the key: a stand said amid a climb let
+the key go and left the steps' own, and the robot climbed 0.45 m on and walked
+off at the top. One function lets go of both (`worker_heard._key_gone`): the
+step under way is closed and the robot stands. The flight has its walk too.
+
+The bump's walk told nothing at first: the touch cut the wrong way
+(scenarios.md).
 
 ## The robot's page's keys
 

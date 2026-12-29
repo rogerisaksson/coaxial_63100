@@ -135,6 +135,34 @@ def _apply_twist_transient(g, gym, raw):
         g['_twist_active'] = twist_norm_gt(tw_c, ACTIVE_TWIST_EPS)
 
 
+def _key_gone(g):
+    """The twist of the robot's keys let go by another word: none held, none waiting, none kept by the steps placed on a flight
+    (`flight.climbed`: a stand said amid them left W with them, told the gait at their end)."""
+    g['_key_twist'], g['_cocoon_cut'], g['climb'] = ZERO_TWIST, False, None
+
+
+def gait_told(g, gym, tw):
+    """The robot's gait told `tw` of the twist its keys hold. The key waits (`_cocoon_cut`) where that is not its own, or
+    where the robot took nothing of it - it felt something there, for 3 s after it is gone (`touch.against`) -, and is told
+    again as the robot stands (`worker._retry_cocoon_cut`). Only one its cocoon refused was: W let go at a bump and held
+    again within the 3 s moved nothing for as long as it was held."""
+    key = g['_key_twist']
+    g['_cocoon_cut'] = tw != key
+    gaits.twist_with_rise(g, gym, tw)
+    g['_cocoon_cut'] |= twist_norm_gt(key, TINY_TWIST) and not g.get('_twist_active')
+
+
+def key_told(g, gym, tw):
+    """The robot told `tw`, what its cocoon lets of the twist its keys hold (`cocoon.refused`): held by the steps it places
+    on a flight till they are over (`flight.asked`, `flight.climbed`), else its gait's (`gait_told`)."""
+    left = _flight().asked(g, tw)
+    if g['climb'] is None:
+        gait_told(g, gym, tw)
+        return
+    g['_cocoon_cut'] = tw != g['_key_twist']
+    gaits.twist_with_rise(g, gym, left)
+
+
 def _apply_twist(g, gym, command, errand_step):
     raw = command['twist']
     user_tw = (not errand_step) and ('say' not in command)
@@ -143,13 +171,10 @@ def _apply_twist(g, gym, command, errand_step):
     if user_tw and gaits.in_stunt_transient(g):
         _apply_twist_transient(g, gym, raw)
         return
-    if user_tw and raw is not None:
-        tw = _cocoon().refused(g, raw)
-        g['_cocoon_cut'] = tw != g['_key_twist']
-        tw = _flight().asked(g, _tuple_twist(tw))
+    if user_tw:
+        key_told(g, gym, _cocoon().refused(g, g['_key_twist']))
     else:
-        tw = raw
-    gaits.twist_with_rise(g, gym, tw, 'say' in command)
+        gaits.twist_with_rise(g, gym, raw, 'say' in command)
 
 
 def _apply_gym_cmds(g, gym, command, errand_step):
@@ -241,14 +266,14 @@ def _reset_heard_state(g, command, errand_step):
     if 'scenario' in command:
         sprung.reset_for_scenario(g, command['scenario'])
     if errand_step or not _KEY_CLEAR.isdisjoint(command) or ('say' in command and command['say'] != 'hop'):
-        g['_key_twist'], g['_cocoon_cut'] = ZERO_TWIST, False
+        _key_gone(g)
 
 
 def _heard_full(g, gym, command, errand_step):
     latent, _modal, _se2, _stride, _leap, joints, _wbc, valid = _heard_mods()
     _validate_cmd(command, valid)
     if not errand_step and _kept().keeps(g, gym, command):
-        g['_key_twist'], g['_cocoon_cut'] = ZERO_TWIST, False
+        _key_gone(g)
         return
     _reset_heard_state(g, command, errand_step)
     _rhythm_anew(g, command, latent)
@@ -273,7 +298,7 @@ def heard(g, gym, command):
         return
     if errand_step and len(command) == 2 and 'twist' in command:
         joints = _heard_mods()[5]
-        g['_key_twist'], g['_cocoon_cut'] = ZERO_TWIST, False
+        _key_gone(g)
         if not joints.scooted(g, command['twist']):
             gaits.twist_with_rise(g, gym, command['twist'], False)
         return

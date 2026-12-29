@@ -47,6 +47,10 @@ the stunts as their entries said. 6 of 19 met.
   right always cut. The python and the C were held to each other alone, and
   agreed. The push's own sign counts now, held at eight headings and on the
   loop (`felt_kit.py`).
+- W let go at a bump and held again within the 3 s moved nothing for as long as
+  it was held: the page tells a twist as it changes, the touch refused it then,
+  and nobody told it again. A key the robot took nothing of waits now, as one
+  its cocoon refused does (`worker_heard.key_told`; view_states.md).
 - 80 N for 0.12 s, eight ways, four moments a quarter stride apart: standing
   30 -> 32 of 32 held, walking at 0.69 m/s 19 -> 24 of 32 (aside 1 -> 5 of 8).
   Braked on every touch, a shove from behind fell the robot as the brake's stand

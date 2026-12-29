@@ -288,8 +288,8 @@ def heard_twist(g, gym, tw, has_say, heard_say_fn):
     if active and not has_say and _striding(g, cur_d, ae, target):
         _steered(g, asked, way, ae, was_tw)
         return
-    hold_tw = not has_say and errand is None and _waits(g, cur_d, target)
-    g['governed'], g['twist'] = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)) if hold_tw else (asked, way)
+    held = target is None or (not has_say and errand is None and _waits(g, cur_d, target))
+    g['governed'], g['twist'] = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)) if held else (asked, way)
     if target is None:
         return
     g['_twist_active'], g['_twist_stop_until'] = active, g['t'] + _SE2_G['twist_hold_s']

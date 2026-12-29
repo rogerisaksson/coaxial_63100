@@ -6,7 +6,8 @@
 
 A state machine nobody wrote down is a few flags read together: each is set on its own, so they can disagree, and then the
 object is in a state nobody thought of (docs/findings/states.md). A flag here is an attribute a method other than the maker
-sets to a state - True, None, 0, a word, a NAME - and a condition reads, or a dict's key set and read so in one module. One
+sets to a state - True, None, 0, a word, a NAME - and a condition reads, or a dict's key set and read so in one module, by
+its name or through `get`. One
 value says as much with no state too many; an object that needs two is walked: every word told in every state it comes to
 (tests/walked_kit.py). `machines_rows.py` says which test walks which, and which wait: a list that only grows shorter.
 What it does not see: flags one object sets on another, a module's globals, C's statics.
@@ -47,11 +48,19 @@ def _own(node):
 
 
 def _kept(node):
-    """(a dict's name, its key) that `node` is, or None."""
-    if not (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str)):
+    """(a dict's name, its key) that `node` is - the key by its name, or asked through `get` - or None. Read through `get`
+    alone a flag went unseen: the errand's steering stood in two such, and told a robot a turn, an arc and a stand in three
+    seconds."""
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'get' and node.args:
+        held, key = node.func.value, node.args[0]
+    elif isinstance(node, ast.Subscript):
+        held, key = node.value, node.slice
+    else:
         return None
-    name = node.value.id if isinstance(node.value, ast.Name) else _own(node.value)
-    return name and (name + DICT, node.slice.value)
+    if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
+        return None
+    name = held.id if isinstance(held, ast.Name) else _own(held)
+    return name and (name + DICT, key.value)
 
 
 def _set(node):

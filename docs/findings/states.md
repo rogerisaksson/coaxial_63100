@@ -21,12 +21,9 @@ boards, what each did wrong, and what holds it now.
   with a byte or two bent: one the board refuses leaves its memory as it was.
 - **By counting flags**: `tools/dev/machines.py` lists every object of the
   host's that keeps where it stands in two flags or more. A flag read through
-  a dict's `get` it does not see: counted so, five more stand in two flags -
-  the steering, the keys' twist, a stand's stage, the keys' view and the
-  rotor's view. The steering is one value now; the two views and the stand
-  have their own page (view_states.md). The keys' twist waits, and the
-  finder's own reading of `get` with it: a longer list of those that wait
-  is refused.
+  a dict's `get` it did not see: counted so, five more stood in two flags.
+  The steering is one value now; the two views, the stand and the keys' twist
+  have their own page (view_states.md). None waits unwalked.
 - **By proof**: a move's table is refused before it is played, if a phase of it
   may never end or may find none after it (onward.md).
 
