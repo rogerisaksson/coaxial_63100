@@ -95,6 +95,10 @@ The terminal's pages and what they draw. The host's other findings:
   (`tools.cores.first`), and the rest are a task each on the bar. Every library
   gone, on a loaded desk: the first word at 4 s for 9 and 10, every core laid
   at 17 and 23 s for 26 and 27, two pairs.
+- A page opened by its name after a pull compiled its machine's control system
+  with the keys read by nobody: Q did nothing for the robot's 27 s, 100 where
+  its C had changed. The compile is a task on the bar before the page now, as
+  the cores are: Q leaves in 1.1 s, the compile ended with it.
 - THERMAL OBSERVER said `AFE off` with AFE_ON high: no reading yet, the first
   sample is 30 s after opening. The page says which now.
 - THERMAL OBSERVER and the side columns, a review's 29 findings against the

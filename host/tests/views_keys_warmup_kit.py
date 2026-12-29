@@ -11,7 +11,9 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
     import threading
     from coaxial.graphics import head_coax
     from terminal import cold, compiling, stand as term_stand
+    from terminal.pages import humanoid, quad
     from tools.dev import environment
+    from tools.sim import warmed
 
     ours = {name: cold._core(name) for name in environment.CORES}      # pyright: ignore[reportPrivateUsage]
     has_api = all(callable(getattr(m, 'current', None)) and callable(getattr(m, 'ensure', None)) for m in ours.values())
@@ -19,14 +21,17 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
                  sorted((*cold.DRAWN, *cold.FLOWN, *cold.WALKED, 'native')) == sorted(environment.CORES),
                  (cold.DRAWN, cold.FLOWN, cold.WALKED, environment.CORES))
     kept = head_coax.robot_meshes_current, cold._drawable, {name: m.current for name, m in ours.items()}      # pyright: ignore[reportPrivateUsage]
+    behind = warmed.behind
     try:
         head_coax.robot_meshes_current, cold._drawable = (lambda: False), (lambda: True)      # pyright: ignore[reportPrivateUsage]
+        warmed.behind = lambda machines=warmed.MACHINES: list(machines)
         for m in ours.values():
             m.current = lambda: False
-        keys, quad_keys, robot_keys = ([k for k, _lbl, _fn in cold.tasks('native://', True, {}, include_preload=False, target=page)]
-                                       for page in (None, 'quad', 'humanoid'))
+        keys, quad_keys, robot_keys = ([k for k, _lbl, _fn in cold.tasks('native://', True, {}, include_preload=False, page=page)]
+                                       for page in (None, quad, humanoid))
     finally:
         head_coax.robot_meshes_current, cold._drawable = kept[:2]      # pyright: ignore[reportPrivateUsage]
+        warmed.behind = behind
         for name, m in ours.items():
             m.current = kept[2][name]
 
@@ -53,7 +58,8 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
     flown, walked = {'raster', *cold.FLOWN}, {'raster', *cold.WALKED, 'robot_meshes'}
     report.check('a task a core, by what the page asked for is drawn and flown or walked with; the front page has them all, and '
                  'queued crafts are never locked behind humanoid compile',
-                 has_api and set(quad_keys) == flown and set(robot_keys) == walked and set(keys) - {'images'} == flown | walked
+                 has_api and set(quad_keys) == flown | {'law'} and set(robot_keys) == walked | {'law'}
+                 and set(keys) - {'images'} == flown | walked
                  and len(keys) == len(set(keys)) and quad_pick == loader.FIRST + quad_at,
                  f'has_api={has_api} keys={keys} quad_keys={quad_keys} robot_keys={robot_keys} quad_pick={quad_pick}')
 
@@ -118,3 +124,46 @@ def test_a_refused_core_is_named_till_it_is_read(report):
                  (answer, built, reads, frames[-1][-1500:]))
     report.check("and said again on the shell's screen", '3D ENGINE & BRAILLE C11 not built - raster.c:474:2: error' in said, said)
     report.check('Q leaves from there', drawn('q')[0] is False)
+
+
+#: How long a task's process would run by itself, s, and the most the curtain's leaving gives it.
+RUNS_S, ENDED_S = 60, 10.0
+
+
+def test_q_ends_what_a_task_runs(report):
+    """`cold.stop`, as the curtain is left: a task's process ended under it, its reader let go; one begun as the curtain was
+    left ended too. A page opened by its name compiled its machine with the keys read by nobody."""
+    import subprocess
+    import sys
+    import threading
+    import time
+    from terminal import cold
+
+    def begun():
+        """A process that says a line and stands."""
+        return subprocess.Popen([sys.executable, '-c', 'import time; print("0.50|STANDING", flush=True); time.sleep(%d)' % RUNS_S],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+    def late():
+        """The same, the curtain left as it begins."""
+        proc = begun()
+        cold.stop()
+        return proc
+    told, codes = threading.Event(), []
+
+    def task(start):
+        """A task that reads its process till it ends."""
+        with cold._ours(start) as proc:      # pyright: ignore[reportPrivateUsage]
+            for _line in proc.stdout or ():
+                told.set()
+        codes.append(proc.returncode)
+    began = time.monotonic()
+    reader = threading.Thread(target=cold.refused, args=(lambda _step: task(begun), None), daemon=True)
+    reader.start()
+    heard = told.wait(RUNS_S)
+    cold.stop()
+    reader.join(ENDED_S)
+    cold.refused(lambda _step: task(late), None)
+    took = time.monotonic() - began
+    report.check("the curtain left, a task's process is ended and its reader let go, one begun meanwhile too",
+                 heard and not reader.is_alive() and took < RUNS_S / 2 and not cold._PROCS, (heard, reader.is_alive(), took, codes))      # pyright: ignore[reportPrivateUsage]

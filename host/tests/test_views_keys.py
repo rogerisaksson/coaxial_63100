@@ -3,7 +3,7 @@ import sys
 
 from tools.dev.focus import chosen
 from views_keys_warmup_kit import (test_a_refused_core_is_named_till_it_is_read,
-                                   test_cold_warmup_covers_sim_cores_and_robot_meshes)
+                                   test_cold_warmup_covers_sim_cores_and_robot_meshes, test_q_ends_what_a_task_runs)
 from views_kit import Report, ansi_plain, front_cut, looked_round, typed
 
 
@@ -376,7 +376,7 @@ ROSTER = (test_a_page_its_keys_the_terminals_after, test_esc_the_front_page, tes
           test_the_robots_modes_before_its_rows, test_folded_into_the_page, test_the_drawing_takes_the_columns_room,
           test_a_paste_is_never_typed, test_a_chord_rearms_the_terminal, test_pre_menu_braille_warmup_bar,
           test_interactive_ux_priority_guards_batch_and_ci, test_cold_warmup_covers_sim_cores_and_robot_meshes,
-          test_a_refused_core_is_named_till_it_is_read,
+          test_a_refused_core_is_named_till_it_is_read, test_q_ends_what_a_task_runs,
           test_the_help_leaves_the_list_whole)
 
 
