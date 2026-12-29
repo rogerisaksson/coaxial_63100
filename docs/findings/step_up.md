@@ -16,15 +16,17 @@ all floor told on its way, over its landing, bearing. Nothing goes by a clock.
 
 | | the walk | placed |
 |---|---|---|
-| the loft stair by sight, asked ahead from a stand, 35 starts | 15 | 26 |
+| the loft stair by sight, asked ahead from a stand, 35 starts | 15 | 30 |
 | the flight told, from a stand, 9 places before it | | 9 |
 | a stop on the flight told, 12 | 8 stand | 12 stand |
 
 - The 35 starts lie 0.22 to 0.34 m before the riser and up to 0.10 m either
-  side of the middle. The 24 up to 0.31 m before and 0.07 m to the right all
-  come up. The nine that do not lie 0.10 m to the right or at 0.34 m. Five of
-  them read: to the right the right hand lies on the stair's timber, 39 to 75 N
-  for 2 to 6 s; at 0.34 m the pelvis meets the window pane behind, 165 to 171 N.
+  side of the middle. The 28 up to 0.31 m before all come up; at 0.34 m 2 of 7,
+  the pelvis on the window pane behind, 165 to 171 N in the two read.
+- With the arms hung out 26 came up: they were drawn in beside what the robot
+  passes by the gait's twist, none while steps are placed (`way.beside`). From
+  0.10 m to the right the right hand lay on the stair's timber, 39 to 75 N for 2
+  to 6 s, and none of the four came up.
 - The climb takes 15 to 18 s for five treads, the walk 5. The centre crosses
   from sole to sole each tread and cannot be hurried from over a sole: the
   pendulum gives it 0.2 m/s^2 there.
@@ -66,6 +68,5 @@ between its soles closes its step by itself.
 ## What is left
 
 A flight down is not placed. The pace: a sole goes to every other tread as a
-human's, but the centre still comes to rest over each. The arms: a hand on the
-timber pushes the robot aside, and no step makes room for it. An errand's own
-twists go to the walk.
+human's, but the centre still comes to rest over each. A start pressed from
+behind. An errand's own twists go to the walk.

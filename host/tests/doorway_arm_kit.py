@@ -242,7 +242,7 @@ def test_the_arms_come_in_beside_what_the_robot_passes(report):
     """`beside.sides`: the nearest thing aside of the robot's middle along each arm's lane, a bench under its hands and a
     wall across its way no side's, the two swapped as it turns round. `beside.drawn`: walking ahead each arm in as its
     own side is near, its elbow and shoulder forward; back out and the posture as it was once the robot stops, or that
-    arm bears."""
+    arm bears. In as much while its steps are placed, the gait told no twist: hung out there, a hand lay on the stair's timber."""
     import numpy as np
     from machine.stack import rounds
     from machine.way import beside
@@ -267,12 +267,17 @@ def test_the_arms_come_in_beside_what_the_robot_passes(report):
     g['_free_arm'][rounds.DRIVEN.index('left_shoulder')] = 0.0
     bears, g['twist'] = asked(1000), (0.0, 0.0, 0.0)
     stood = asked(2000)
+    g['_free_arm'][:], g['climb'] = 1.0, ((0.5, 0.0, 0.0), 0)
+    climbs, g['climb'] = asked(1000), None
+    over = asked(2000)
     off = tuple(aside - beside.ASIDE_M for aside in (0.35, 0.5))     # the posts off its arms' skin
     left, right = (math.degrees(beside.IN_RAD) * (1.0 - m / beside.INFLUENCE_M) for m in off)
     report.check('an arm in as its side is near, %.2f m off its skin and %.2f; none that bears; both out once stood' % off,
                  abs(walks['left_shoulder_roll'] + left) < 0.1 and abs(walks['right_shoulder_roll'] + right) < 0.1
                  and min(walks[side + j] for side in ('left_', 'right_') for j in ('shoulder', 'elbow')) > 2.0
                  and set(bears) == {'right_shoulder_roll', 'right_shoulder', 'right_elbow'} and not stood, '%s, %s, %s' % (walks, bears, stood))
+    report.check('both in as much while steps are placed, and out once they are over',
+                 climbs.keys() == walks.keys() and all(abs(climbs[j] - walks[j]) < 0.1 for j in walks) and not over, '%s, %s' % (climbs, over))
 
 
 def test_the_line_through_a_door_is_kept(report):

@@ -104,9 +104,16 @@ def laid(g):
     g['_beside'], g['_beside_at'] = [0.0, 0.0], (np.zeros(2), np.zeros(2))
 
 
+def _pace(g):
+    """How fast the robot goes ahead, m/s: as its twist has it, or, its steps placed (`way.flight.asked`), as the twist they were told. By the
+    gait's own, none on placed steps, the arms hung out beside the loft stair and the right hand lay on its timber, 39 to 75 N for 2 to 6 s."""
+    steps = g.get('climb')
+    return float((steps[0] if steps is not None else g.get('twist') or (0.0,))[0])
+
+
 def _walks(g, _s, _posture, _poise, _dt):
-    """Whether the robot walks ahead, or an arm is still on its way back out."""
-    return float((g.get('twist') or (0.0,))[0]) > 0.0 or any(g.get('_beside', ()))
+    """Whether the robot goes ahead, or an arm is still on its way back out."""
+    return _pace(g) > 0.0 or any(g.get('_beside', ()))
 
 
 def _in(posture, share, joints, poise):
@@ -130,7 +137,7 @@ def drawn(g, s, posture, poise, dt):
     IN_RAD, its shoulder and its elbow forward by REACH_RAD and ELBOW_RAD, less what the way's poise has them forward
     by already (`poise`: reach, elbow, rad)."""
     _schema, wayfinder = _parts()
-    st, vx = g['_beside'], float((g.get('twist') or (0.0,))[0])
+    st, vx = g['_beside'], _pace(g)
     near = _near(g, s, vx) if vx > 0.0 else (0.0, 0.0)
     (left, right), free, k = _joints(), g['_free_arm'], min(1.0, dt / wayfinder.DOOR_TAU_S)
     st[0] = _followed(st[0], near[0] * float(free[left[1]]), k)

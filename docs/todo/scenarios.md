@@ -36,9 +36,9 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
    a swing not yet clear is held
    short of the riser on its way and keeps its heel-up pitch till it is
    clear. By sight, nothing told, the lodge's loft stair is climbed from a
-   stand by placed steps, 26 starts of 35 where the walk came up from 15
-   ([a step placed](../findings/step_up.md)); left there are the pace, 15 to 18 s
-   for five treads, and a hand that meets the timber beside. On a flight the
+   stand by placed steps, 30 starts of 35 where the walk came up from 15
+   ([a step placed](../findings/step_up.md)); left there is the pace, 15 to 18 s
+   for five treads. On a flight the
    robot is driven no faster than a run a step (`way.flight`): a stop on the
    flight stands 12 of 12, its step closed by a placed one. Down a
    flight the leg that stands above lowers the body as a human's does, the

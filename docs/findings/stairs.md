@@ -264,7 +264,7 @@ of the middle, at 0.5 m/s: 15 stand. With each look laid by the estimate's
 step (sight.md) the risers are told 0.24 cm off in the mean and 2.1 at worst,
 where they were 0.70 and 4.0 - and 15 of the same 35 stand as before. What
 fails the climb is the stride, not what the eyes tell: by [steps
-placed](step_up.md) 26 of the 35 stand.
+placed](step_up.md) 30 of the 35 stand.
 
 ## The pace on a flight, and a stop on it
 
