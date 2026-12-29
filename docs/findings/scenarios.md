@@ -51,6 +51,13 @@ the stunts as their entries said. 6 of 19 met.
   it was held: the page tells a twist as it changes, the touch refused it then,
   and nobody told it again. A key the robot took nothing of waits now, as one
   its cocoon refused does (`worker_heard.key_told`; view_states.md).
+- A stop told a slow walk is taken at its next landing: 0.16 to 0.30 m on from
+  0.15 to 0.6 m/s, however slow. The cocoon reckoned it from the speed of the
+  instant, which swings by half within a step, with the text's horizon, 0.18 s,
+  for its lag: 0.04 to 0.15 m at the slowest. Before a stool the robot ended 9
+  to 14 cm from the rim, from 16 starts 5 mm apart. With a step's time for the
+  lag, 0.44 s, it ends 15 to 29 cm off (`stops_kit.py`), and still creeps up to
+  a bed.
 - 80 N for 0.12 s, eight ways, four moments a quarter stride apart: standing
   30 -> 32 of 32 held, walking at 0.69 m/s 19 -> 24 of 32 (aside 1 -> 5 of 8).
   Braked on every touch, a shove from behind fell the robot as the brake's stand

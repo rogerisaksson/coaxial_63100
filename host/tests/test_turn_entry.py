@@ -13,6 +13,7 @@ from phases_kit import (test_a_chair_lost_behind_the_robot_is_sought, test_a_pha
                         test_a_turn_goes_where_it_clears_first, test_an_errand_that_flips_is_given_up,
                         test_an_unchanged_world_settles_the_errand, test_beside_the_bed_the_robot_treads_out_to_turn,
                         test_every_phase_states_its_body_and_its_end, test_the_nearest_place_to_turn_is_found_either_way)
+from stops_kit import test_a_slow_walk_stops_short_of_a_stool
 from steady_kit import (test_a_turn_in_place_begins_once_the_robot_has_stopped,
                         test_a_turn_in_place_ends_by_what_it_began_by, test_a_turns_gait_is_let_go_after_a_step,
                         test_a_turns_gait_lasts_a_step, test_a_walk_a_little_fast_takes_its_turn_straight,
@@ -377,7 +378,8 @@ def test_an_arc_in_a_spins_place(report):
 
 
 ROSTER = [test_a_walk_told_a_slight_turn_turns_its_way_that_fast, test_a_fast_walk_brakes_into_a_turn,
-          test_dynamic_furniture_clearance_and_creep, test_walk_start_shifts_weight_right_without_left_stumble,
+          test_dynamic_furniture_clearance_and_creep, test_a_slow_walk_stops_short_of_a_stool,
+          test_walk_start_shifts_weight_right_without_left_stumble,
           test_cocoon_allows_directional_turn_out_and_sway, test_walk_and_spin_transitions_stay_smooth,
           test_humanoid_fusta_playback_wasd_moves_robot, test_an_arc_is_told_at_the_pace_its_turn_rounds,
           test_a_walk_begins_alike_whatever_hair_it_stands_off, test_an_arc_in_a_spins_place, test_a_turn_in_place_lifts_its_inner_sole_first,

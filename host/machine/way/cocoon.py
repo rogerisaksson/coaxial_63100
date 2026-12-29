@@ -61,6 +61,8 @@ LAIN_M = 0.63, 1.24, 0.57
 #: Terminal halt clearance and hysteresis, m; comfort and emergency brake multiples.
 HALT_M, HALT_CUT_M = 3.0 * wayfinder.MARGIN, 5.0 * wayfinder.MARGIN
 GOV_BRAKE_X, EMERG_BRAKE_X, _MU_FLOOR = 0.5, 1.0, 0.25
+#: A stop told is taken at the next landing: a step's time, s.
+_LAG_S = 0.5 / se2.WALK_HZ
 #: Cached static obstacle list for `footprint.gaps` spin checks (`[source, filtered]`).
 _SPIN_THINGS: list = [None, None]
 
@@ -375,7 +377,7 @@ def speed_cap(room_m, mu=1.0):
     if room_m <= HALT_M:
         return 0.0
     a = GOV_BRAKE_X * route.BRAKE * max(_MU_FLOOR, float(mu))
-    at = a * schema.HORIZON
+    at = a * _LAG_S
     v_p = math.sqrt(at * at + 2.0 * a * (room_m - HALT_M)) - at
     return max(CREEP_M_S, v_p)
 
@@ -385,7 +387,7 @@ def _vel_stop(v_along, mu=1.0, cut=False):
     halt = HALT_CUT_M if cut else HALT_M
     v = max(0.0, float(v_along))
     a_e = EMERG_BRAKE_X * route.BRAKE * max(_MU_FLOOR, float(mu))
-    return halt + v * schema.HORIZON + (v * v) / (2.0 * a_e)
+    return halt + v * _LAG_S + (v * v) / (2.0 * a_e)
 
 
 def governed(g, tw):
