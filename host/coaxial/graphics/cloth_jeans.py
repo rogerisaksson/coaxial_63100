@@ -20,7 +20,7 @@ WAIST_M, HIPS_M, CROTCH_M, THIGH_M, KNEE_M, CALF_M, HEM_M = 0.110, 0.020, -0.135
 #: Their ease, m, round the waistband, the hips and the calf.
 BAND_EASE_M, HIPS_EASE_M, CALF_EASE_M = 0.045, 0.025, 0.014
 #: How wide a leg is round at its other lines, m: no wider at the calf than over it, or it hangs as a bell, and in from there.
-ROUND_M = {THIGH_M: 0.510, KNEE_M: 0.495, HEM_M: 0.360}
+ROUND_M = {THIGH_M: 0.510, KNEE_M: 0.495, HEM_M: 0.395}
 #: The block, of the hips' girth and m: the crease from the rise's foot; the front crotch out from there, the back's twice as far;
 #: a front and a back at the hips.
 CREASE, FORK, FRONT, BACK = (1.0 / 12.0, 0.010), (1.0 / 20.0, -0.005), (0.25, -0.005), (0.25, 0.010)

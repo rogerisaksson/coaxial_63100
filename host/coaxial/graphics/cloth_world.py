@@ -47,6 +47,9 @@ HELD = (0.90, 0.95)
 RADIUS_OF, RADIUS_M, NEAR_M, NEAREST = {'tee': 0.28, 'jeans': 0.24}, (0.002, 0.004), 0.16, 3
 #: The cloth's mass, kg/m2: a tee's jersey, denim. How far off what the jeans cover the tee is kept, m: the denim between.
 MASS, UNDER_M = {'tee': 0.18, 'jeans': 0.35}, 0.006
+#: How far off a shin - a shank's last shell, under its calf - its trouser is kept, m: told at corners 50 mm apart, cloth drawn tight
+#: cuts 5 mm into a shin's round between them, and the rods that drive an ankle stand up to 7 mm out of the shell.
+SHIN, SHIN_M = 2, 0.006
 #: A corner weighs no less than this share of its garment's mean.
 LEAST = 0.6
 #: The bend's spring between the corners either side of one, N/m, and its damping, s; the air's drag, 1/s, against the segment a corner
@@ -195,7 +198,7 @@ def _pairs(cut, shells, placed):
     out = []
     for corner, seg, k, yields in _met(cut, shells, placed):
         ball = 't' if yields and seg in BESIDE else 'c'
-        off = UNDER_M if cut.name == 'tee' and seg in COVERED else 0.0
+        off = UNDER_M if cut.name == 'tee' and seg in COVERED else SHIN_M if seg.endswith('_shank') and k == SHIN else 0.0
         out.append('<pair geom1="%s_%d" geom2="%s%d" condim="1" solref="%g 1" solimp="%g %g 0.001" margin="%g"/>'
                    % (seg, k, ball, corner, STEP_S * (1.0 if yields else MET), *(YIELDS if yields else HELD), off))
     return ''.join(out)

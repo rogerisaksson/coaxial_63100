@@ -28,6 +28,9 @@ SUNK_M = {'jeans': 0.020, 'tee': 0.020}
 #: A kick: a hip turned so far, deg, in so long, s, from a stand. How far behind its shin the trouser leg may hang through it, m:
 #: dragged against the pelvis it hung 142 to 158 mm behind, against shells taken for still 48.
 KICKED_DEG, KICKED_S, BEHIND_M = 60.0, 0.25, 0.045
+#: How much of the ankles' rods may stand out through the trousers over their hems as the robot strides, a share: 0.036 as the cloth lay
+#: on the shin itself.
+OUT = 0.015
 #: How fast the clothes run, times real time, the two garments side by side. The sheet they are timed beside - 20 by 20 corners,
 #: its edges held, touching nothing -, how fast that runs on one idle core of a Ryzen 1950X, and how many steps are timed, how often.
 PACE, REFERENCE_PACE, STEPS, ROUNDS = 3.0, 6.35, 12, 40
@@ -300,10 +303,30 @@ def test_a_trouser_leg_goes_with_the_leg_that_kicks(report):
                  % (1e3 * furthest, least))
 
 
+def test_a_trouser_leg_hides_the_rods_of_its_ankle(report):
+    """Striding, the robot's trousers lie outside the rods that drive its ankles (`shins_kit.through`): told at corners 50 mm apart, cloth
+    drawn tight over a heel that rose cut in between them, and a rod stood 18 mm out over the hem (`cloth_world.SHIN_M`)."""
+    import numpy as np
+    from coaxial.graphics import cloth_worn
+    from shins_kit import through
+    body = _body()
+    worn, out, read = cloth_worn.Worn(body), 0, 0
+    for n, (angles, root, t, travel) in enumerate(_moves(('stride', 'swing', 'stride', 'swing', 'stride'))):
+        frames = body.frames_at(angles, root)
+        worn.moved(angles, root, frames, t, travel)
+        if n > 20 and n % 5 == 0:
+            laid = worn.laid(tuple(np.array(each) for each in body.pose(angles, root=root)), frames[worn.index['pelvis']][1])
+            seen = through(body, laid[0], frames, worn.spans[1])
+            out, read = out + seen[0], read + seen[1]
+    report.check('of the rods of its ankles no more than %.1f %% stands out through its trousers over their hems' % (100.0 * OUT),
+                 read > 1000 and out < OUT * read, '%d of %d corners' % (out, read))
+
+
 #: The suite, in this order.
 ROSTER = [
     test_the_clothes_are_sewn_whole_and_hang_loose, test_the_clothes_are_drawn_as_they_are_sewn,
     test_the_clothes_wait_for_the_robots_time, test_a_trouser_leg_goes_with_the_leg_that_kicks,
+    test_a_trouser_leg_hides_the_rods_of_its_ankle,
     test_the_clothes_stay_on_through_the_robots_moves, test_the_clothes_run_faster_than_three_times_real_time,
 ]
 

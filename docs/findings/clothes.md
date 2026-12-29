@@ -201,3 +201,17 @@ longest thread is 9 % long.
 A hanging cloth is chaotic, so one run is one sample: from five starts the
 tee's threads stood within 4.2 to 4.8 % in 95 frames of 100, the worst frame of
 a run 8. The suite holds the first.
+
+## What stood out over a hem
+
+As the robot walked, a grey patch came and went over a trouser's hem: the rods
+that drive the ankle, 18 mm out at the worst. The shin's shells miss them by 7
+mm at the most, wherever the ankle is. The rest is the cloth's own: told at
+corners 50 mm apart, it cuts through a shin's round between two of them.
+
+- A shell a rod, in the rod's own frame, helped little: a rod is thinner than a
+  cell, and went through between the corners.
+- The trouser is kept 6 mm off the shin (`cloth_world.SHIN_M`), as the tee is
+  off the jeans, and its hem is 395 mm round for 360: narrower, its threads
+  stood 5 % long there at rest. Over one step from four sides the mechanism is
+  seen through on 612 pixels for 4790. Kept 12 mm off, the hem kicks up behind.
