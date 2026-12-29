@@ -6,7 +6,7 @@ course begins.
 import math
 from typing import Any
 
-from terminal.views.quad import flight as qflight
+from tools.cores.stand import ANGLE_WRAP
 
 
 def snap_cut(camera, now, chased, near_m, base_yaw, chase_pitch, side_pitch):
@@ -43,7 +43,7 @@ def _blend_rotor(a, b, k, span):
     """A rotor `k` of the way from `a` to `b`, `span` s on: its speed and its current between them, its angle on at its
     speed."""
     w_a, w_b = a['w'], b['w']
-    upd = {'w': w_a + (w_b - w_a) * k, 'angle': (a['angle'] + 0.5 * (w_a + w_b) * span) % qflight.ANGLE_WRAP}
+    upd = {'w': w_a + (w_b - w_a) * k, 'angle': (a['angle'] + 0.5 * (w_a + w_b) * span) % ANGLE_WRAP}
     if _both(a, b, 'amps'):
         upd['amps'] = a['amps'] + (b['amps'] - a['amps']) * k
     return dict(b, **upd)

@@ -24,9 +24,9 @@ from tools.cores import ROBOT_VAR
 WRITES = ('cores.defaults', 'cores.footprint', 'cores.libm', 'cores.manifest', 'cores.model', 'cores.reach', 'cores.terms',
           'cores.vectorized', 'dev.suite_names', 'sim.bom', 'sim.dimensions')
 #: The tools whose files take a run of their own: the suites' coverage, a relay's work, the packages' index, the compilers'
-#: findings, the prints' stresses.
+#: findings, the prints' stresses, the quad's lines.
 APART = ('dev.ci', 'dev.cover', 'dev.misra', 'dev.misra_builds', 'dev.pinned', 'dev.stacked', 'dev.typed', 'dev.wire_map',
-         'render.hosed', 'render.pelvis_held', 'render.weighed', 'sim.legload')
+         'render.hosed', 'render.pelvis_held', 'render.weighed', 'sim.legload', 'sim.quad_lines')
 #: Where a tool tells the one file it writes; one that writes more tells them by `outputs()`.
 TOLD = ('PATH', 'PAGE', 'HEADER', 'SOURCE', 'C_PATH', 'PY_PATH', 'LOCK', 'PREDEFINED', 'DRIVE_HEADER', 'MPPI_HEADER', 'SUITES')
 

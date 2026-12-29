@@ -1,20 +1,5 @@
-"""Derived quad headroom scale-invariance and turbulent gate checks for `test_quad_course`."""
-import math
-
-from machine.aircraft import course, course_line, grounds
-
-
-def check_quad_headroom(report, race):
-    """Quad `PULL` matches `course_line.quad_pull_share()` and stays invariant under frame scaling."""
-    derived = course_line.quad_pull_share()
-    try:
-        scaled = [race.sized(s) or course_line.quad_pull_share() for s in (0.75, 1.5)]
-    finally:
-        race.sized(1.0)
-    report.check('quad PULL derived from headroom reserve and scale-invariant',
-                 abs(course.PULL - derived) < 1e-12 and 0.40 < course.PULL < 0.55
-                 and all(abs(x - derived) < 1e-9 for x in scaled),
-                 'PULL=%.4f, scaled=%s' % (course.PULL, [round(x, 4) for x in scaled]))
+"""Turbulent gate checks and the drawn world for `test_quad_course`; what a flight is measured by."""
+from machine.aircraft import course, grounds
 
 
 def check_turbulent_gates(report, lapped, passes, worst):
@@ -38,22 +23,52 @@ def circled(points):
     return mx + (ru * vv - rv * uv) / det, mz + (rv * uu - ru * uv) / det
 
 
-def leant(orbit, radius, gravity):
-    """The bank, degrees, an `orbit` row's slide asks round `radius`, m."""
-    return math.degrees(math.atan(orbit['slide'] ** 2 / radius / gravity))
+def midway(card, stages, name):
+    """Seconds into `card` at the middle of its line's figure `name`: the seconds of the rows before the line, and of the
+    line's own `stages` [(a figure's name, when it ends)]."""
+    names = [figure for figure, _end in stages]
+    k = names.index(name)
+    before = sum(row[2] for row in card[:[row[0] for row in card].index(names[0])])
+    return before + 0.5 * ((stages[k - 1][1] if k else 0.0) + stages[k][1])
 
 
-def midway(card, name):
-    """Seconds into `card` at the middle of its figure `name`, by the figures' own seconds before it."""
-    names = [figure[0] for figure in card]
-    return sum(figure[2] for figure in card[:names.index(name)]) + 0.5 * card[names.index(name)][2]
+def test_its_world_is_drawn(report):
+    """coaxial.graphics.scenery from behind the grid, the slalom's first gate ahead: the gates
+    stood only where one is named, that one in its own ink; an eye flown through the first two
+    gates past the trees draws no line across the view; far off nothing; the ground a grid."""
+    from coaxial.graphics import engine, quadcopter, scenery, shapes
+    from coaxial.model.blocks import numpy as np
+    m, reach_m = shapes.view(180.0, 18.0), 4.0
+    cam = engine.fine(engine.camera(100, 36, reach_m, distance=quadcopter.SIGHT * reach_m))
 
-
-def as_asked(turning, bank, speed):
-    """Whether the quad's pirouette turned at `turning`, rad/s, and its orbit banked `bank`, degrees, at `speed`, m/s, as
-    their rows ask: the turn within -15 % and +25 %, the bank within 10 degrees, the speed within -17 % and +20 %."""
-    from machine.aircraft import aerobatics, quad
-    turn, slide = math.radians(aerobatics.PIROUETTE['turn']), abs(aerobatics.ORBIT['slide'])
-    asked = leant(aerobatics.ORBIT, aerobatics.ORBIT_M, quad.GRAVITY)
-    return (0.85 * turn < turning < 1.25 * turn and abs(bank - asked) < 10.0
-            and 0.83 * slide < speed < 1.2 * slide)
+    def lit(dots, ink, name):
+        """The cells of `ink`'s hue among those with dots."""
+        want = np.asarray(scenery.INKS[name], float)
+        cells = dots.reshape(36, 4, 100, 2).any(axis=(1, 3))
+        size = np.linalg.norm(ink, axis=2)
+        like = (ink @ want) / np.maximum(1e-9, size * np.linalg.norm(want))
+        return int((cells & (size > 0.0) & (like > 0.9995)).sum())
+    (bare, bare_ink), = scenery.props(m, cam, (0.0, 2.0, 5.0))
+    (stood, ink), = scenery.props(m, cam, (0.0, 2.0, 5.0), 1)
+    report.check('the gates stood only where one is named, the one flown to next in its ink',
+                 stood.sum() > bare.sum() + 200 and lit(stood, ink, 'next') >= 20
+                 and lit(bare, bare_ink, 'next') == 0 and lit(bare, bare_ink, 'gate') == 0
+                 and lit(stood, ink, 'gate') >= 20 and lit(bare, bare_ink, 'tree') >= 20,
+                 '%d dots for %d bare; %d cells of the next gate\'s ink, %d of the others\', %d '
+                 'of the trees\'' % (stood.sum(), bare.sum(), lit(stood, ink, 'next'),
+                                    lit(stood, ink, 'gate'), lit(bare, bare_ink, 'tree')))
+    most = 0.0
+    for z in np.arange(-4.0, 16.0, 0.5):
+        (dots, _ink), = scenery.props(m, cam, (0.18 * float(z), 1.7 + 0.03 * float(z), float(z)), 1)
+        most = max(most, float(dots.mean()))
+    (far, _ink), = scenery.props(m, cam, (0.0, 2.0, 400.0), 1)
+    report.check('an eye flown through the gates\' frames and past the trees draws under a '
+                 'tenth of the view; 400 m off, nothing',
+                 0.0 < most <= 0.1 and far.sum() == 0,
+                 '%.1f %% of the dots at the most, %d far off' % (100.0 * most, far.sum()))
+    floor = scenery.ground(m, cam, (0.0, 2.0, 5.0))
+    report.check('the ground its grid, dimmer the further off',
+                 floor.shape == (cam['height'], cam['width']) and 0.0 < floor.max() <= 1.0
+                 and 200 <= (floor > 0.0).sum() and floor[floor > 0.0].min() >= 0.2,
+                 '%d dots, %.2f-%.2f bright' % ((floor > 0.0).sum(), floor[floor > 0.0].min(),
+                                               floor.max()))

@@ -13,8 +13,8 @@ import functools
 
 from coaxial.model import inverter
 from machine.aircraft import aerobatics, aerokin, course, flightpack, helicopter, pull, senses, sweep, weather
-from terminal.views.quad import flight as qflight, flying
-from terminal.views.quad.flight import CRASHED, TICK_S, lined, observers, spun, step_bus_and_heat, step_drives, struck
+from terminal.views.quad import drives, flight as qflight, flying
+from terminal.views.quad.flight import CRASHED, TICK_S, lined, observers, step_bus_and_heat, step_drives, struck
 
 #: The helicopter's 63100 drives by name, as its airframe states them (`helicopter.DRIVES`).
 ROTORS = tuple(name for name, _model in helicopter.DRIVES)
@@ -25,6 +25,8 @@ reset = qflight.reset
 
 #: The page's flights: the 3D helicopter routine first, then the 16-gate race course.
 CARD = sweep.opened(helicopter.CARD, *helicopter.SWEEP) + helicopter.COURSE_CARD
+#: What of its pack each takes (`quad.flight.NEEDS`): by flight 0.25 and 0.20, and a tenth over.
+NEEDS = (0.28, 0.22)
 
 
 def arm(rig, slot=0, **kw):
@@ -35,7 +37,7 @@ def arm(rig, slot=0, **kw):
     return qflight.arm(rig, rotor_m=rotor_m, **kw)
 
 
-def fresh(craft=helicopter):
+def fresh(craft=helicopter, needs=NEEDS):
     """The craft's flights' own before the first: stage, apex, controls, the pack's cells and
     peaks, the wind (`weather.air`), the law's instruments (`senses.eyes`), and the 3D `craft.Core`."""
     cells = flightpack.pack()
@@ -44,20 +46,19 @@ def fresh(craft=helicopter):
     return {'stage': card[0][0], 'apex': 0.0, 'share': 1.0, 'over': 0.0, 'lap': None,
             'owed': 0.0, 'read': 0.0, 'core': craft.Core(), 'top': top,
             'pull': aerokin.HEADROOM * min(craft.PULL_MAX, top), 'row': dict(aerobatics.DOWN),
-            'controls': (0.0, 0.0, 0.0, 0.0), 'stood': 0.0, 'cells': cells,
+            'controls': (0.0, 0.0, 0.0, 0.0), 'stood': 0.0, 'cells': cells, 'needs': needs,
             'peak': {'watts': 0.0, 'low': cells['volts']},
             'air': weather.air(), 'eyes': senses.eyes(), 'wreck': None, 'crashes': 0}
 
 
-def shell(flight, rotors, craft=helicopter):
+def shell(flight, rotors, craft=helicopter, need=0.0):
     """`(have, spent, fit)` as the two boards' thermal envelopes and pack charge leave the
-    craft now."""
-    left = flight['cells']['left']
+    craft now, for a flight that takes `need` of the pack (`quad.flight.fitness`)."""
     hold = min([pull.I_WEP] + [(r['budget'] or {}).get('hold_amps', pull.I_WEP) for r in rotors])
-    w_top = pull.top(left, min(pull.I_MAX, hold), getattr(craft, 'ROTOR', pull.ROTOR), len(rotors))
+    w_top = pull.top(flight['cells']['left'], min(pull.I_MAX, hold), getattr(craft, 'ROTOR', pull.ROTOR), len(rotors))
     have = aerokin.HEADROOM * min(craft.PULL_MAX, craft.K_THRUST * w_top * w_top / craft.MASS_KG)
-    flat = left <= flightpack.RESERVE
-    return have, flat or have < aerokin.LEAST * craft.GRAVITY, not flat and hold >= pull.I_MAX
+    flat, fit = qflight.fitness(flight, hold, need)
+    return have, flat or have < aerokin.LEAST * craft.GRAVITY, fit
 
 
 def passed(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
@@ -67,24 +68,12 @@ def passed(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
                           step_fn=lambda r, s, rt, l, f, cl, d: step(r, s, rt, l, f, cl, d, craft=craft))
 
 
-def _driven(rotors, sky, law, flight, name, dt, *, craft):
-    """The card's row `name` flown `dt` s on: parked with every rotor stopped, started where one is cut, or the craft's
-    law's passes (`flown`)."""
-    if name == 'idle' and all(r['cut'] and r['w'] <= 0.0 for r in rotors):
-        flying.parked(rotors, sky, flight, dt, craft)
-    elif name == 'spool' and any(r['cut'] for r in rotors):
-        flying.start_step(rotors, sky, flight, dt, craft)
-    else:
-        # started, a rotor idles its spool out: the law's row asks none there, and cut it to be started again
-        flown(rotors, sky, flight['core'], law, flight['row'], flight, dt, craft=craft,
-              least=craft.IDLE_RAD_S * float(name == 'spool'))
-
-
 def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     """One `dt` s step of the flight: advance the card's figure, run the 3D controller and the
     two 63100 drives (`flown`), or handle crash and recovery."""
     frame = sky.state(False)
-    have, spent, fit = shell(flight, rotors, craft)
+    need = qflight.coming(flight, route)
+    have, spent, fit = shell(flight, rotors, craft, need)
     was_lined = lined(route)
     sky.stand(was_lined)
     if flight.get('wreck') is None and frame['hit']:
@@ -98,18 +87,19 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     sphere_fn = getattr(craft, 'course_sphere', None)
     sphere = min(have, sphere_fn(have)) if was_lined and sphere_fn is not None else have
     route['seen'] = dict(aerokin.seen(law, told, dt, sphere, flight['top']), spent=spent)
-    name, row = aerobatics.fly(route, clock, [word for word, holds in (
-        ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])
+    name, row = aerobatics.fly(route, clock, qflight.words(law, spent, fit), all(r['run'] == drives.DRIVEN for r in rotors))
     now_lined = lined(route)
     if now_lined != was_lined:
         sky.stand(now_lined)
         sky.reset()
         begun(law, flight, craft)
-        flying.park(rotors)
+        qflight.rested(rotors)
     flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
-    _driven(rotors, sky, law, flight, name, dt, craft=craft)
-    if 'fit' in route['card'][route['row']][4].split() and not fit:
-        return 'swap' if flight['cells']['left'] <= flightpack.RESERVE else 'cool'
+    waits = route['plan']['waits'][route['row']]
+    if not qflight.readied(rotors, sky, flight, waits, dt, craft):
+        flown(rotors, sky, flight['core'], law, row, flight, dt, craft=craft)
+    if 'fit' in waits and not fit:
+        return qflight.waiting(flight, need)
     return aerokin.FALL if name == 'burn' and law['doing'] == aerokin.FALL else name
 
 
@@ -127,21 +117,9 @@ def begun(law, flight, craft=helicopter):
                   eyes=senses.eyes() if flight.get('eyes') else None)
 
 
-def throttled(rotor, speed):
-    """A rotor the craft's law asks `speed`, rad/s: cut where asked none - its loop off, its bridge off
-    (`_step_drives`), run down on its propeller's drag -, spun from rest (`spun`) where a cut one
-    is asked to turn."""
-    if speed <= 0.0 and not rotor['cut']:
-        rotor['rig'].board.ctrl.off()
-        rotor['rig'].board.drive.write(iq_ref=0.0)
-        rotor['cut'] = True
-    elif speed > 0.0 and rotor['cut']:
-        spun(rotor)
-
-
-def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter, least=0.0):
+def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
     """Step the two 63100 drives, the 3D controller (`core.step`), and the MuJoCo airframe
-    (`sky.step`) across `dt` s in substeps of `TICK_S`."""
+    (`sky.step`) across `dt` s in substeps of `TICK_S`, no rotor asked slower than its idle."""
     cells, air, eyes = flight['cells'], flight.get('air'), flight.get('eyes')
     volts, clamp = cells['volts'], pull.I_WEP
     holds = [0.0 if r['fault'] else min(clamp, (r['budget'] or {}).get('hold_amps', clamp))
@@ -167,9 +145,8 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter, least=0.
         sky.turning(rotors[d]['w'] for d in sky._turns)
         out = core.step(law, row, senses.told(eyes, sky.state(False), TICK_S), TICK_S, flight['pull'],
                         [limits[d] for d in sky._turns], along)
-        for rotor, speed in zip(rotors, (max(least, w) for w in out.speeds)):
-            throttled(rotor, speed)
-            rotor['ask'] = speed
+        for rotor, speed in zip(rotors, out.speeds):
+            rotor['ask'] = max(craft.IDLE_RAD_S, speed)
         if air is not None:
             weather.blown(air, TICK_S)
         sky.step(tuple(rotors[d]['w'] for d in sky._turns) + tuple(out.controls), TICK_S, air, driven=True)

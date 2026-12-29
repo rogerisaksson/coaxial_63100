@@ -7,7 +7,7 @@ from typing import Any, NamedTuple
 
 from machine import libm
 from machine.aircraft import aerokin, airfield, so3_pack as P
-from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, GRAVITY, IDLE_RAD_S, INERTIA, JERK,
+from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, GRAVITY, HOLD, IDLE_RAD_S, INERTIA, JERK,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW_Q, LISP_PATH, MASS_KG, RHO,
                                                ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M, SURF_SLEW,
                                                THROT_SLEW, W_TOP, WING, YAW_KD, YAW_KP,
@@ -83,11 +83,12 @@ def _plan_np(mem, inp, vel, at, h, v, wind, *, margin_v, spin_s, wingborne, airb
     ax_az, spot_l, speed_p = lean_np(
         mem[P.M_SPOT:P.M_SPOT + 2], sp_adj, cp, sp_h,
         inp[P.I_SPEED] + wx * sp_h + wz * cp, inp[P.I_SLIDE],
-        inp[P.I_X], z_r=inp[P.I_Z], home_r=inp[P.I_HOME], surge_r=inp[P.I_SURGE], sway_r=inp[P.I_SWAY], rail_r=inp[P.I_RAIL], at=at, vel=vel, dt=dt, most=most, free_share=1.0 - on, hold_share=hold_sh)
+        inp[P.I_X], z_r=inp[P.I_Z], home_r=inp[P.I_HOME], surge_r=inp[P.I_SURGE], sway_r=inp[P.I_SWAY], rail_r=inp[P.I_RAIL], at=at, vel=vel, dt=dt, most=most, free_share=1.0 - on, hold_share=hold_sh,
+        loop=HOLD)
     ahead = np.clip(ax_az[0] * sp_h + ax_az[1] * cp, -np.minimum(most, beside), np.minimum(most, beside))
     side = np.clip(ax_az[0] * cp - ax_az[1] * sp_h, -np.minimum(most, across), np.minimum(most, across))
     al_p = np.stack([ahead * sp_h + side * cp, ahead * cp - side * sp_h])
-    kp_s, kd_s = AB_CFG['spin_kp_share'] * aerokin.LQR_KP, AB_CFG['spin_kd_share'] * aerokin.LQR_KD
+    kp_s, kd_s = AB_CFG['spin_kp_share'] * HOLD[0], AB_CFG['spin_kd_share'] * HOLD[1]
     s_ax = kp_s * (spot_l[0] - at[0]) + kd_s * (speed_p[0] - vel[0])
     s_az = kp_s * (spot_l[1] - at[2]) + kd_s * (speed_p[1] - vel[2])
     s_sc = np.minimum(1.0, np.minimum(most, beside) / np.maximum(libm.hypot(s_ax, s_az), 1e-9))

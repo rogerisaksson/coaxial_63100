@@ -50,6 +50,8 @@ CAUGHT_RAD_S, CAUGHT_S = 3.0, 0.05
 #: A card's pass, s: a row a pass, the flight's own passes inside it. The cards by name, each
 #: with what stands about it.
 PASS_S = 0.02
+#: A frame's place on its line is looked for this long either side of the line's clock, s.
+NEAR_S = 0.3
 CARDS = {'routine': (lambda: aerobatics.CARD, lambda: ()),
          'course': (lambda: course.CARD, grounds.solids)}
 
@@ -248,7 +250,8 @@ def routine(flight, card, seconds=150.0, share=1.0):
     """A card flown once through from its rows, nothing above them: a pass of PASS_S the
     card's row for now (`asked`), that row flown (`flew`) - planned on `share` of the
     rotors' pull - till the card comes round, a thing is struck or `seconds` are up. A row a
-    figure as it came: {'name', 'passes': [(clock, the frame, the lap it is on or None)]}."""
+    figure as it came: {'name', 'passes': [(clock, the frame, the lap it is on or None, its line's
+    clock or None)]}."""
     route, law, rows, clock, left = aerobatics.routine(card), aerokin.fresh(), [], 0.0, False
     while clock < seconds:
         name, row = asked(flight, route, law, clock, PASS_S, ('fit',), share)
@@ -259,16 +262,29 @@ def routine(flight, card, seconds=150.0, share=1.0):
         clock += PASS_S
         if not rows or rows[-1]['name'] != name:
             rows.append({'name': name, 'passes': []})
-        rows[-1]['passes'].append((clock, flight.sky.state(),
-                                   (route.get('lap') or {}).get('laps') if name == 'lap' else None))
+        rows[-1]['passes'].append((clock, flight.sky.state(), (route.get('lap') or {}).get('laps') if name == 'lap' else None,
+                                   route['run']['t'] if 'told' in row else None))
     return rows
+
+
+def off_its_line(rows, plan):
+    """How far the frame was off the line it was told, m, a pass each of a card's rows (`routine`) told one: from the nearest
+    place of `plan` (`planned.laid`) NEAR_S either side of its clock."""
+    from machine.aircraft import planned
+    out, span = [], int(NEAR_S / planned.STEP_S)
+    for row in rows:
+        for _clock, frame, _lap, told in row['passes']:
+            if told is not None:
+                at, k = (float(frame['at'][0]), frame['h'], float(frame['at'][2])), int(told / planned.STEP_S)
+                out.append(min(math.dist(at, p) for p in plan['at'][max(0, k - span):k + span]))
+    return out
 
 
 def laps(rows):
     """Each lap's seconds, of a card's rows (`routine`)."""
     marks = {}
     for row in rows:
-        for clock, _frame, lap in row['passes']:
+        for clock, _frame, lap, _told in row['passes']:
             if lap is not None:
                 marks.setdefault(lap, []).append(clock)
     return [marks[lap][-1] - marks[lap][0] for lap in sorted(marks)]
@@ -308,14 +324,14 @@ def _show(row):
 
 def _figure(row):
     passes = row['passes']
-    ends, heights = passes[-1][1], [s['h'] for _t, s, _l in passes]
-    offs = [tilt(s['turn'])[2] for _t, s, _l in passes]
+    ends, heights = passes[-1][1], [s['h'] for _t, s, *_l in passes]
+    offs = [tilt(s['turn'])[2] for _t, s, *_l in passes]
     print('%-10s %5.1f..%5.1f s  h %6.2f..%6.2f ends %6.2f m at %6.2f %6.2f  off to %5.1f ends '
           '%5.1f deg  a rate to %4.1f rad/s  %4.1f m/s at the most%s' % (
               row['name'], passes[0][0], passes[-1][0], min(heights), max(heights), ends['h'],
               float(ends['at'][0]), float(ends['at'][2]), max(offs), offs[-1],
-              max(abs(float(x)) for _t, s, _l in passes for x in s['spin']),
-              max(math.hypot(float(s['vel'][0]), float(s['vel'][2])) for _t, s, _l in passes),
+              max(abs(float(x)) for _t, s, *_l in passes for x in s['spin']),
+              max(math.hypot(float(s['vel'][0]), float(s['vel'][2])) for _t, s, *_l in passes),
               '  STRUCK %s' % ends['hit'] if ends['hit'] else ''))
 
 

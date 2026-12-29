@@ -159,9 +159,11 @@ def impedance(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=
     }
 
 
-def horizontal_lqr(kp_tilt, targets):
-    """CARE-solved outer horizontal LQR gains cascaded beneath tilt stiffness `kp_tilt`."""
-    w_pos = math.sqrt(kp_tilt) / (design.HORIZ_LQR_CASCADE_X * float(targets['cascade_factor']))
+def horizontal_lqr(kp_tilt, targets, hold):
+    """CARE-solved outer horizontal LQR gains cascaded beneath tilt stiffness `kp_tilt`: `hold` how far under it, of the
+    cascade's factor, and the weight of the speed (`design.HORIZ_LQR`)."""
+    cascade, speed = hold
+    w_pos = math.sqrt(kp_tilt) / (cascade * float(targets['cascade_factor']))
     w2 = w_pos * w_pos
-    kp, kd = loops.lqr(w2 * w2, design.HORIZ_LQR_VEL_W * w2)
+    kp, kd = loops.lqr(w2 * w2, speed * w2)
     return {'lqr_kp': round(kp, 2), 'lqr_kd': round(kd, 2), 'lqr_home_k': round(design.HORIZ_LQR_HOME_X * w_pos, 2)}

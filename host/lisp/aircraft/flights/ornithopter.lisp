@@ -152,36 +152,38 @@
 (defstunt dive_piro
   (base high) (nose -1.0) (turn 360.0deg_s))
 
+; Rocked to 80 degrees in rough air the ornithopter falls 0.6 m in half a second: at high's 0.75 m into the floor, three
+; airs of three.
 (defstunt wing_rock
-  (base high) (nose -2.0))
+  (base high) (height 1.3m) (nose -2.0))
 
 (defstunt dune_slash
   (base high) (flip -1.0) (turn 360.0deg_s))
 
 (defroutine ornithopter_dune
   (stage idle (stunt down) (duration 0.4s) (ramp 0.0s) (gate fit))
-  (stage spool (stunt pressed) (duration 0.5s) (ramp 0.5s))
+  (stage spool (stunt pressed) (duration 0.5s) (ramp 0.5s) (gate turning))
   (stage lift (stunt launch) (duration 1.0s) (ramp 1.0s))
   (stage hover (stunt hover) (duration 0.4s) (ramp 0.0s) (gate held))
   (stage pirouette (stunt pirouette) (duration 1.5s) (ramp 0.3s))
   (stage poise (stunt hover) (duration 0.3s) (ramp 0.3s))
   (stage ridge (stunt ridge_soar) (duration LAP_S) (ramp 1.0s))
   (stage spiral (stunt thermal_spiral) (duration LAP_S) (ramp 1.0s))
-  (stage home (stunt catch_high) (duration 0.6s) (ramp 0.5s) (gate held))
+  (stage home (stunt home) (duration 0.6s) (ramp 0.5s) (gate held))
   (stage fold (stunt fold_snap) (duration 0.5s) (ramp 0.0s))
   (stage dive (stunt sandstorm_dive) (duration 1.2s) (ramp 0.0s))
   (stage piro-dive (stunt dive_piro) (duration 1.5s) (ramp 0.0s))
   (stage wing-rock (stunt wing_rock) (duration 2.0s) (ramp 0.0s))
   (stage slash (stunt dune_slash) (duration 1.0s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage roll (stunt roll) (duration 0.5s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage double-flip (stunt double_flip) (duration 1.0s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage double-roll (stunt double_roll) (duration 1.0s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage level (stunt hover) (duration 0.6s) (ramp 0.5s) (gate held))
-  (stage full_tilt (stunt sky) (duration 1.4s) (ramp 0.15s))
+  (stage full_tilt (stunt sky) (duration 0.55s) (ramp 0.1s))
   (stage burn (stunt stop) (duration 0.0s) (ramp 0.0s) (gate held))
   (stage hold (stunt stop) (duration 0.3s) (ramp 0.0s))
   (stage descend (stunt over) (duration 1.5s) (ramp 1.5s) (gate held))

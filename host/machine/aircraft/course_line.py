@@ -4,24 +4,12 @@ import math
 from machine import libm
 from machine.aircraft import aerokin, pull, quad, weather
 
-#: Tuned gate crossings `(turn_deg, tension_scale, across_m, up_m)` for the quad race line:
-#: laid by flight on its derived headroom sphere (`quad_pull_share`, 4.63 g) across 0.75x,
-#: 1.0x and 1.5x frames, 0 strikes across 49 winds and 20 board runs.
-WAYS = ((3.8, 0.988, 0.12, 0.04), (-20.5, 1.163, 0.21, -0.02), (-8.8, 1.036, -0.12, -0.06),
-        (1.6, 1.042, 0.10, 0.01), (-10.3, 0.722, -0.01, -0.08), (-6.4, 0.709, -0.15, 0.16),
-        (2.9, 1.348, -0.01, -0.17), (2.0, 0.741, -0.28, 0.18), (3.1, 0.767, -0.08, 0.17),
-        (-2.9, 0.780, -0.01, -0.02), (-6.3, 0.735, -0.08, 0.04), (-13.6, 0.936, -0.25, -0.04),
-        (-4.3, 1.209, -0.16, 0.13), (1.3, 0.818, -0.55, -0.03), (12.3, 1.091, 0.06, 0.03),
-        (3.1, 1.041, 0.04, 0.10))
-#: The sphere WAYS were laid on, g: past it the crossings fly lines they were never laid for - a
-#: quad of more pull struck gate 1 and the house at 5.4 g, missed a gate in eight flights at 4.9 g.
-WAYS_G = 4.63
 #: The spheres the helicopter's and the ornithopter's crossings hold on, g (`craft_sphere`'s most), by flight
 #: (`craft_laps.py`). The helicopter's: 8 g whole in 24 airs of 24, gusty and turbulent, two laps in 20.5 s;
 #: 9 g struck gate 14 in two turbulent airs of twelve, 10 g in every one. The ornithopter's, its drives
 #: governed to the empty pack's link: 9 g whole in 24 of 24, two laps in 21.3 s where 3.05 g lapped 38.
 HELI_WAYS_G, ORNI_WAYS_G = 8.0, 9.0
-#: The helicopter's own crossings, rows as WAYS' - its line no other craft's moves:
+#: The helicopter's gate crossings `(turn_deg, tension_scale, across_m, up_m)` - its line no other craft's moves:
 #: laid by flight on a 2.70 g sphere with its own inflow, drag, attitude swing and prefilter lead.
 HELI_WAYS = ((3.8, 0.988, -0.08, 0.00), (-20.5, 1.163, 0.21, 0.01), (-8.8, 1.036, -0.55, -0.03),
              (1.6, 1.042, 0.53, 0.02), (-10.3, 0.722, -0.55, 0.02), (-6.4, 0.709, 0.00, 0.06),
@@ -29,7 +17,7 @@ HELI_WAYS = ((3.8, 0.988, -0.08, 0.00), (-20.5, 1.163, 0.21, 0.01), (-8.8, 1.036
              (-2.9, 0.780, 0.01, 0.00), (-6.3, 0.735, -0.01, 0.02), (-13.6, 0.936, -0.18, -0.07),
              (-4.3, 1.209, 0.38, 0.03), (1.3, 0.818, -0.55, 0.04), (12.3, 1.091, 0.19, -0.09),
              (3.1, 1.041, 0.02, 0.18))
-#: The ornithopter's own crossings, rows as WAYS' - its line no other craft's moves:
+#: The ornithopter's own crossings, rows as HELI_WAYS' - its line no other craft's moves:
 #: laid by flight on its derived headroom sphere (`craft_sphere`, 3.05 g) with its own inflow,
 #: wing drag, attitude swing and prefilter lead, 0.01 m rms.
 ORNI_WAYS = ((3.8, 0.988, -0.05, -0.05), (-20.5, 1.163, 0.23, 0.02), (-8.8, 1.036, -0.49, -0.04),
@@ -47,48 +35,20 @@ def swing_of(kp, kd):
 
 
 def lag_of(kp, kd, smooth_pole=0.0):
-    """Extra attitude lead over the quad's tilt loop (`course.trailed`), s: the SO(3)
-    prefilter's time constant (`1 / smooth_pole`) plus the difference in PD attitude damping
-    over stiffness, less the quad's fixed-pitch rotor spin lag (`0.25 * quad.SPIN_S`)."""
-    return ((1.0 / smooth_pole if smooth_pole > 0.0 else 0.0)
-            + kd / kp - aerokin.TILT_D / aerokin.TILT_K - 0.25 * quad.SPIN_S)
+    """What a craft's attitude trails its ask by, s: its loop's damping over its stiffness and the SO(3) prefilter's time
+    constant (`1 / smooth_pole`)."""
+    return kd / kp + (1.0 / smooth_pole if smooth_pole > 0.0 else 0.0)
 
 
-def correction_reserve(mass, cda, rho, inertia=None, rotor_at=(), tilt_k=0.0):
-    """Thrust acceleration reserve, m/s^2, held back from a course's plan for the law's
-    corrections: peak weather drag across `weather.AIR`, outer horizontal and vertical tracking
-    inside `aerokin.HELD_*`, and for shared-actuator multirotors (`rotor_at`) the differential
-    thrust needed to hold attitude torque at the `aerokin.AHEAD` tilt clamp."""
+def correction_reserve(mass, cda, rho):
+    """Thrust acceleration reserve, m/s^2, held back from a craft's plan for its law's corrections: peak weather drag
+    across `weather.AIR`, outer horizontal and vertical tracking inside `aerokin.HELD_*`."""
     v_gust = max(m + gs + 2.0 * r for m, _v, _vs, gs, _e, r in weather.AIR.values())
     a_wind = 0.5 * rho * cda / mass * v_gust * v_gust
     a_h = aerokin.SPOT_KP * aerokin.HELD_SPOT_M + aerokin.SPOT_KD * aerokin.HELD_M_S
     pole = 0.5 * aerokin.KD
     a_v = pole * pole * aerokin.HELD_M + aerokin.KD * aerokin.HELD_M_S
-    a_att = 0.0
-    if rotor_at and inertia is not None and tilt_k > 0.0:
-        arm_x = sum(abs(x) for x, _z in rotor_at) / len(rotor_at)
-        arm_z = sum(abs(z) for _x, z in rotor_at) / len(rotor_at)
-        a_att = (inertia[0] / arm_z + inertia[2] / arm_x) * tilt_k * libm.arccos(aerokin.AHEAD[0]) / mass
-    return a_wind + libm.hypot(a_h, a_v) + a_att
-
-
-def quad_full():
-    """The quad's flight-clamp headroom, m/s^2: `aerokin.HEADROOM` of its four's top's thrust a kg."""
-    return aerokin.HEADROOM * pull.thrust(pull.TOP / quad.scales()[0]) / quad.MASS_KG
-
-
-#: The share of the built frame's headroom WAYS_G is: every frame's plan no larger a share.
-WAYS_SHARE = WAYS_G * quad.GRAVITY / quad_full()
-
-
-def quad_pull_share():
-    """Share of the quad's flight-clamp headroom (`quad_full`) left for the course's plan after
-    its attitude-torque and outer-loop correction reserve (`correction_reserve`), no more than
-    the share its line was laid on (`WAYS_SHARE`): the rest kept in reserve."""
-    full = quad_full()
-    reserve = correction_reserve(quad.MASS_KG, quad.BODY_CDA, quad.RHO,
-                                 quad.INERTIA, quad.ROTOR_AT, aerokin.TILT_K)
-    return max(0.0, min((full - reserve) / full, WAYS_SHARE))
+    return a_wind + libm.hypot(a_h, a_v)
 
 
 def craft_sphere(craft, floor_g, have=None, laid_g=math.inf):

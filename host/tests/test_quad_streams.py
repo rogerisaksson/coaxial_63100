@@ -11,9 +11,7 @@ import struct
 import sys
 
 from tools.dev.focus import chosen
-from machine.aircraft import aerobatics, aerolisp, course, grounds, intents, pull, quad, senses, weather
-import quad_course_kit as kit
-import quad_freestyle_kit as freestyle
+from machine.aircraft import aerobatics, aerolisp, airfield, course, grounds, intents, pull, quad, senses, weather
 from quad_freestyle_kit import test_a_pass_above_the_core_has_no_clause
 from gynoid_kit import Report
 
@@ -275,7 +273,7 @@ def _figures(rows):
     from tools.sim import streams
     out = {}
     for row in rows:
-        frames = [s for _t, s, _l in row['passes']]
+        frames = [s for _t, s, *_l in row['passes']]
         out.setdefault(row['name'], []).append((
             [s['h'] for s in frames], [streams.tilt(s['turn'])[2] for s in frames],
             [max(abs(float(x)) for x in s['spin']) for s in frames],
@@ -284,38 +282,33 @@ def _figures(rows):
 
 
 def test_the_routine_is_flown_from_its_rows(report):
-    """`aerobatics.CARD` on ideal rotors, a pass a row's payload and nothing above it: every
-    figure to its landing, nothing struck - the quad held over its spot, turned on it, slid round its
-    orbit and climbed it; over its back about its nose and about its wing, each caught level
-    where it was tossed from; full tilt, and the burn stopped over the floor."""
-    from tools.sim import streams
-    flight = streams.Flight()
-    rows = streams.routine(flight, aerobatics.CARD)
-    names, got = [row['name'] for row in rows], _figures(rows)
-    report.check('every figure of the card, in its order, to the floor: nothing struck',
-                 names == [figure[0] for figure in aerobatics.CARD]
-                 and flight.sky.state()['hit'] is None and rows[-1]['passes'][-1][0] < 62.0,
-                 '%d of %d figures in %.1f s%s' % (
-                     len(names), len(aerobatics.CARD), rows[-1]['passes'][-1][0],
-                     ', struck %s' % flight.sky.state()['hit'] if flight.sky.state()['hit'] else ''))
-    hover, turned, orbit, screw = (got[name][0] for name in (
-        'hover', 'pirouette', 'orbit', 'corkscrew'))
-    banked = orbit[1][len(orbit[1]) // 2:]    # on its circle: its first half climbs to it
-    report.check('the quad held at %.1f m, turned on its spot, slid round its orbit banked, climbed it'
-                 % aerobatics.HOVER_M,
-                 abs(hover[4]['h'] - aerobatics.HOVER_M) < 0.02 and max(turned[3]) < 0.1
-                 and kit.as_asked(max(turned[2]), max(banked), max(orbit[3]))
-                 and abs(screw[4]['h'] - aerobatics.TOP_M) < 0.05,
-                 '%.3f m; %.1f rad/s on %.2f m/s; %.0f deg at %.1f m/s; %.2f m' % (
-                     hover[4]['h'], max(turned[2]), max(turned[3]), max(banked),
-                     max(orbit[3]), screw[4]['h']))
-    freestyle.check_routine_catches(report, got, aerobatics.HIGH['height'], quad.STUNTS['deck']['height'])
-    tilt, burn = got['full tilt'][0], got['burn'][0]
-    report.check('full tilt, and its burn stopped over the floor, level',
-                 max(tilt[0]) > aerobatics.TOP_M and min(burn[0]) > 0.5 * quad.FLOOR_M
-                 and abs(burn[4]['h'] - quad.FLOOR_M) < 0.05 and burn[1][-1] < 1.0,
-                 '%.1f m up; %.2f m at the lowest, %.2f at its end, %.1f deg off' % (
-                     max(tilt[0]), min(burn[0]), burn[4]['h'], burn[1][-1]))
+    """`aerobatics.CARD` on ideal rotors, a pass a row's payload and nothing above it: every figure to its landing, nothing
+    struck - on its line (`planned.kept`), over its back in each figure that turns it over, stopped at the line's stand;
+    and as near its line on its instruments in gusts."""
+    from machine.aircraft import planned
+    from tools.sim import quad_figures, streams
+    plan = planned.kept('figures')
+    for seed, near, far in ((None, 0.15, 0.65), (11, 0.20, 1.25)):
+        flight = streams.Flight(None if seed is None else weather.air(seed, 'gusty'), things=grounds.solids(airfield),
+                                eyes=None if seed is None else senses.eyes(seed))
+        rows = streams.routine(flight, aerobatics.CARD)
+        names, off, where = [row['name'] for row in rows], streams.off_its_line(rows, plan), 'gusts' if seed else 'still air'
+        rms = math.sqrt(sum(m * m for m in off) / len(off))
+        report.check('every figure of the card in %s, in its order, to the floor in under 32 s: nothing struck, %.2f m rms off '
+                     "the quad's line and %.2f at the most" % (where, near, far),
+                     names == [figure[0] for figure in aerobatics.CARD] and flight.sky.state()['hit'] is None
+                     and rows[-1]['passes'][-1][0] < 32.0 and rms <= near and max(off) <= far,
+                     '%d of %d figures in %.1f s%s, %.3f m rms, %.2f m' % (
+                         len(names), len(aerobatics.CARD), rows[-1]['passes'][-1][0],
+                         ', struck %s' % flight.sky.state()['hit'] if flight.sky.state()['hit'] else '', rms, max(off)))
+        got = _figures(rows)
+        over = {f.name: max(got[f.name][0][1]) for f in quad_figures.FIGURES if isinstance(f, quad_figures.Turned)}
+        tilt, burn, stand, leant = got['full tilt'][0], got['burn'][0], plan['at'][-1][1], max(got['land'][0][1][50:])
+        report.check("over the quad's back in each figure that turns it over, full tilt, its burn stopped at the stand, level a second on",
+                     min(over.values()) > 160.0 and max(tilt[0]) > 18.0 and min(burn[0]) > stand - 0.10
+                     and abs(burn[4]['h'] - stand) < 0.05 and leant < 6.0,
+                     '%s; %.1f m up; %.2f m at the lowest, %.2f at its end, then %.1f deg off at the most' % (
+                         {name: round(deg) for name, deg in over.items()}, max(tilt[0] + burn[0]), min(burn[0]), burn[4]['h'], leant))
 
 
 def test_the_course_is_flown_from_its_rows(report):
@@ -330,12 +323,12 @@ def test_the_course_is_flown_from_its_rows(report):
         laps, hit = streams.laps(rows), flight.sky.state()['hit']
         flown = [(float(s['at'][0]), s['h'], float(s['at'][2]),
                   math.sqrt(sum(float(c) ** 2 for c in s['vel'])))
-                 for row in rows if row['name'] == 'lap' for _t, s, _l in row['passes']]
+                 for row in rows if row['name'] == 'lap' for _t, s, *_l in row['passes']]
         miss, passes = quad_race.missed(flown) if flown else (math.inf, 0)
         report.check('%s: the quad\'s laps flown and landed, nothing struck' % (
             'still air' if seed is None else 'the tour\'s air'),
                      hit is None and rows[-1]['name'] == course.CARD[-1][0]
-                     and len(laps) == course.LAPS and max(laps) < 16.5,
+                     and len(laps) == course.LAPS and max(laps) < 10.0,
                      'laps %s s%s' % (' '.join('%.1f' % lap for lap in laps),
                                       ', struck %s' % hit if hit else ''))
         report.check('%s: every gate passed, no tip within 0.25 m of a frame' % (

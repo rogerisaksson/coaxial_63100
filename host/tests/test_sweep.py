@@ -1,6 +1,6 @@
-"""The rotorcraft's sweep past the spectator (`machine.aircraft.sweep`). The quad on its core and ideal
-rotors, the helicopter and the ornithopter in MuJoCo, each through its sweep and home; their
-routines on the airfield (`grounds.world`); a figure's thrust as its row keeps it."""
+"""The helicopter's and the ornithopter's sweep past the spectator (`machine.aircraft.sweep`).
+
+The crafts' routines on the airfield (`grounds.world`); a figure's thrust as its row keeps it."""
 import math
 import random
 import sys
@@ -33,25 +33,8 @@ def _row(stage, state, hit):
             math.hypot(float(state['vel'][0]), float(state['vel'][2])), hit)
 
 
-def test_the_quad_sweeps(report):
-    """The quad's routine opened by the sweep, on its core and ideal rotors among what stands."""
-    from machine.aircraft import aerobatics, aerokin, grounds, sweep
-    from tools.sim import streams
-    dice, flight = random.Random(1), streams.Flight(None, things=grounds.solids())
-    sky, route, law = flight.sky, aerobatics.routine(sweep.opened(aerobatics.CARD, *aerobatics.SWEEP)), aerokin.fresh()
-    sky.stand(False)
-    t, rows = 0.0, []
-    while t < 60.0 and (not rows or rows[-1][0] != 'pirouette'):
-        dt = dice.choice((0.01, 0.014, 0.02, 0.03))
-        name, row = streams.asked(flight, route, law, t, dt, ('fit',), 1.0)
-        streams.flew(flight, route, law, row, dt, 1.0)
-        rows.append(_row(name, sky.state(), sky.state()['hit']))
-        t += dt
-    _swept('the quad', rows, report)
-
-
 def test_the_helicopter_and_the_ornithopter_sweep(report):
-    """Their routines opened by the quad's sweep, on their course's sphere, in MuJoCo."""
+    """Their routines opened by the sweep, on their course's sphere, in MuJoCo."""
     from machine.aircraft import aerobatics, aerokin, grounds, helicopter, ornithopter, pull, sweep
     dt, tick = 0.02, 0.002
     for craft in (helicopter, ornithopter):
@@ -220,32 +203,6 @@ def test_a_row_comes_round_to_its_heading(report):
                  'helicopter %.1f and %.1f deg, the aerobat asked %.2f and %.2f rad/s' % (told, kept, *asked))
 
 
-def test_a_quad_figure_flies_to_its_reference(report):
-    """The quad's figure flown to its reference (`figured`): a half roll then a flip back to back go on from the roll's
-    reference, a hover between starts anew; a flip asks the roll a frame lies off its reference back; a row asking its
-    way flips across it whatever the frame's yaw, one not about the frame's wing; no floor's pull upside down."""
-    from machine.aircraft import aerobatics, figured
-    law, level, dt, still = {}, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], 0.01, (0.0, 0.0, 0.0)
-    told = {'loop': (228.8, 26.2), 'least': 2.0}
-    figured.asked(law, dict(aerobatics.HOVER, roll=2.5, through=0.5), level, still, dt, **told)
-    kept = law['figure']
-    figured.asked(law, dict(aerobatics.HOVER, flip=-2.5, through=0.0), level, still, dt, **told)
-    chained = (law['figure'] is not None and abs(law['figure'][0][0] - kept[0][0]) < 1e-12
-               and abs(kept[0][0] - 1.0) > 1e-3)
-    figured.asked(law, dict(aerobatics.HOVER), level, still, dt, **told)
-    reset = law['figure'] is None
-    rolled = figured._spun(level, (0.0, 0.0, 1.0), 0.2)
-    nose = figured.asked({'figure': level}, dict(aerobatics.HOVER, flip=-2.5, through=0.0), rolled, still, dt, **told)[1]
-    yawed, fast = figured._spun(level, (0.0, 1.0, 0.0), 0.5 * math.pi), (0.0, 0.0, 10.0)
-    way, own = (figured.asked({}, dict(aerobatics.HOVER, flip=-1.0, through=0.5, way=w), yawed, fast, dt, **told)
-                for w in (1.0, 0.0))
-    over = figured.floor((0.0, 0.0, 0.0), (30.0, 0.0), (26.2, 26.2), 100.0, -1.0)
-    report.check("a quad's figures chain, drain the other axis, flip across a way asked and about the wing else",
-                 chained and reset and nose > 1.0 and abs(way[0]) < 1e-9 and abs(way[1]) > 1.0
-                 and abs(own[1]) < 1e-9 and abs(own[0]) > 1.0 and over == 0.0,
-                 'chained %s, reset %s, nose asked %.2f rad/s, way (%.2f, %.2f), own (%.2f, %.2f), floor inverted %.1f' % (
-                     chained, reset, nose, way[0], way[1], own[0], own[1], over))
-
 def test_helicopter_home_stays_upright(report):
     """The helicopter entering a stationary home catch from cruise stays upright under 90 deg, on its page's steps
     (`flights.stepped`)."""
@@ -270,11 +227,11 @@ def test_helicopter_home_stays_upright(report):
                  peak_tilt < 90.0, 'peak %.1f deg' % peak_tilt)
 
 
-ROSTER = (test_the_quad_sweeps, test_the_helicopter_and_the_ornithopter_sweep,
+ROSTER = (test_the_helicopter_and_the_ornithopter_sweep,
           test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor,
           test_a_figure_flies_on_the_thrust_its_row_keeps, test_a_rows_mode_is_taken_at_once,
           test_a_nose_stop_tilts_nothing, test_a_row_comes_round_to_its_heading,
-          test_a_quad_figure_flies_to_its_reference, test_helicopter_home_stays_upright)
+          test_helicopter_home_stays_upright)
 
 
 def main(argv=None):

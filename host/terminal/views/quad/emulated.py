@@ -13,7 +13,7 @@ from machine.aircraft import flightpack
 from machine.errors import each
 from machine.process import fusa_bridge
 from machine.rig.modes import SIMULATED
-from terminal.views.quad import flight as qflight
+from terminal.views.quad import drives, flight as qflight
 
 #: The most a flight's close waits on its mirror's write in flight, s: as the robot's limb's
 #: (`terminal.boards.EmulatedLimb`), a round trip on Renode (~0.1 s) many times over.
@@ -63,7 +63,7 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None
         """The flight's command (`go`) heard: this board's rotor started to its idle, its stand-in's next."""
         if go is not None:
             go()
-        started(drive, clock_of(rig).sleep, qflight.START_A, quad.IDLE_RAD_S * pairs, qflight.START_S)
+        started(drive, clock_of(rig).sleep, drives.START_A, quad.IDLE_RAD_S * pairs, drives.START_S)
         board.ctrl.rows([(0.0, quad.IDLE_RAD_S)])
         board.ctrl.on()
     sim = Coaxial63100(execution_mode=SIMULATED).open()
@@ -105,8 +105,8 @@ class Mirrored:
         self._thread.start()
 
     def asked(self, rotors):
-        """The emulated rotors' asks and cuts, the thread's next round."""
-        self._asks = tuple((r['ask'], r['cut']) for r in rotors if r.get('emu') is not None)
+        """The emulated rotors' asks, and which of them are driven, the thread's next round."""
+        self._asks = tuple((r['ask'], r['run'] != drives.DRIVEN) for r in rotors if r.get('emu') is not None)
         self.fusa.heartbeat()
         self._asked.set()
 

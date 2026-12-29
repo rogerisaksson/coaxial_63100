@@ -212,7 +212,8 @@ TOUCHES = (
     ('host/tools/sim/telemetry.py',            (STRUCTURE, TUNE)),
     ('host/tools/sim/runtime.py',              (STRUCTURE, TUNE)),
     ('host/tools/sim/gate.py',                 (STRUCTURE, TUNE)),
-    ('host/tools/sim/quad_race.py',            QUADS + (QUAD_STREAMS,)),
+    ('host/tools/sim/quad_',                   QUADS + (QUAD_STREAMS,)),
+    ('host/tools/sim/leasttime',               QUADS),
     # BENCH: firmware in the main loop is what slows the board (the thermal
     # observer's per-poll ADC and SPI reads; a poll that lost a Modbus byte).
     # The wire: its shapes, and the kept maps a change of them is held to (WIRE_MAP).

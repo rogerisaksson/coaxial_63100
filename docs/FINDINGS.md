@@ -273,6 +273,8 @@ Six firmware defects, no hardware fault:
 | One stack for every drive: demand, candidates, stacks as built | [findings/stacks.md](findings/stacks.md) |
 | The drive and the observers: stand-in, emulator, native://, rotor pages | [findings/drive.md](findings/drive.md) |
 | QUAD: frame, law, routine, course, tuner | [findings/quad.md](findings/quad.md) |
+| The quad's flights as one line: what the rotors have, what a shortest line is worth in the air, less pull than it was laid for | [findings/lines.md](findings/lines.md) |
+| The crafts' shows: past their place, rocking, near the spectator, into the floor | [findings/routines.md](findings/routines.md) |
 | The air every craft flies: kinds, gusts, eddies | [findings/air.md](findings/air.md) |
 | The helicopter, the ornithopter, the aerobat: one core, governed, geared | [findings/aircraft.md](findings/aircraft.md) |
 | The aerobat: the wing, the propeller, the routine, the field | [findings/aerobat.md](findings/aerobat.md) |

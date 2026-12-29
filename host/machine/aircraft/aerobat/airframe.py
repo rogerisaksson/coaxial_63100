@@ -1,4 +1,5 @@
 """The aerobat's airframe: its numbers (`aerobat.lisp`), its wing, its MuJoCo XML, its drives."""
+import functools
 import math
 
 from machine.aircraft import aerokin, aerolisp, airfield, compile as aircraft_compile, opening, pull, quad, servoed, solved, text
@@ -12,29 +13,35 @@ with open(LISP_PATH, encoding='utf-8') as _f:
 
 AERO, DYNAMICS, KINEMATICS = MANIFEST['aerodynamics'], MANIFEST['dynamics'], MANIFEST['kinematics']
 STREAMS, STUNTS = MANIFEST['streams'], MANIFEST['stunts']
-#: The card: the routine's, its opening off the runway, its full-runway torque-roll, its circuit
-#: and its final laid lines (`opening.opening`, `torque_roll`, `airfield.circuit`, `approach`).
-_ROUTINE, COOLING = MANIFEST['routines']['aerobat_3d'], DYNAMICS['cooling']
-_LIFT, _LAND = ([stage[0] for stage in _ROUTINE].index(name) for name in ('lift', 'land'))
-_PROP_HANG_ROW = dict(STUNTS['hover'], x=opening.PROP_HANG_AT[0], z=opening.PROP_HANG_AT[1], wing=0.0)
-_POISE_ROW = dict(STUNTS['hover'], x=opening.POISE_AT[0], z=opening.POISE_AT[1], wing=0.0)
-#: The XA line's dash and the tumble line's knife-edge back, told the runway's way (`face`, its share `facing` whole).
-_TOLD = {'dash': dict(STUNTS['dash'], face=airfield.RUNWAY_RAD, facing=1.0),
-         'knife-back': dict(STUNTS['knife_back'], face=airfield.RUNWAY_RAD + math.pi, facing=1.0),
-         'inverted-harrier': dict(STUNTS['inverted_harrier'], face=airfield.RUNWAY_RAD + math.pi, facing=1.0),
-         'dash-back': dict(STUNTS['dash_back'], face=airfield.RUNWAY_RAD + math.pi, facing=1.0),
-         'wall-back': dict(STUNTS['wall_back'], face=airfield.RUNWAY_RAD + math.pi, facing=1.0)}
-_MID = tuple(
-    ('prop-hang', _PROP_HANG_ROW, s[2], s[3], s[4]) if s[0] == 'prop-hang'
-    else (s[0], _TOLD[s[0]], s[2], s[3], s[4]) if s[0] in _TOLD
-    else ('torque-roll', opening.torque_roll, 0.0, 0.0, 'rolled') if s[0] == 'torque-roll'
-    else ('poise', _POISE_ROW, s[2], s[3], s[4]) if s[0] == 'poise'
-    else s for s in _ROUTINE[_LIFT + 1:_LAND])
-CARD = (_ROUTINE[:_LIFT + 1] + (('knife pass', opening.opening, 0.0, 0.0, 'knifed'),
-                                ('rolling harrier', opening.rolling_harrier, 0.0, 0.0, 'passed'))
-        + _MID + (('circuit', airfield.circuit, 0.0, 0.0, 'circled'),
-                  ('final', airfield.approach, 0.0, 0.0, 'flared'))
-        + _ROUTINE[_LAND:])
+_BACK, COOLING = airfield.RUNWAY_RAD + math.pi, DYNAMICS['cooling']
+#: The routine's lines, by the names its text gives them: what gives their rows and the word each ends on. The dash and
+#: the inverted harrier are runs told by where the aerobat is (`opening.run`): the dash back from the runway's far end,
+#: its rifle roll begun DASH_TO_M along so its two turns pass the spectator, and out again from where it was stopped to
+#: OUT_TO_M, where the tumble line begins abreast of them.
+DASH_TO_M, OUT_TO_M = 11.0, -7.0
+_LINES = {'knife pass': (opening.opening, 'knifed'), 'rolling harrier': (opening.rolling_harrier, 'passed'),
+          'torque-roll': (opening.torque_roll, 'rolled'),
+          'dash': (functools.partial(opening.run, asked=STUNTS['dash'], way=-1, until=DASH_TO_M, over=0.45), 'there'),
+          'inverted-harrier': (functools.partial(opening.run, asked=STUNTS['inverted_harrier'], way=1, until=OUT_TO_M, over=0.0),
+                               'there'),
+          'circuit': (airfield.circuit, 'circled'), 'final': (airfield.approach, 'flared')}
+#: The hovers at the runway's ends, their place told, and the figures told the runway's way (`face`, its share `facing`
+#: whole): out from its near end, or back.
+_PLACED = {'prop-hang': dict(x=opening.PROP_HANG_AT[0], z=opening.PROP_HANG_AT[1], wing=0.0),
+           'poise': dict(x=opening.POISE_AT[0], z=opening.POISE_AT[1], wing=0.0),
+           'wall': dict(face=airfield.RUNWAY_RAD, facing=1.0), 'roll-out': dict(face=airfield.RUNWAY_RAD, facing=1.0),
+           'rifle-roll': dict(face=_BACK, facing=1.0), 'wall-back': dict(face=_BACK, facing=1.0)}
+
+
+def _stage(name, row, seconds, over, waits):
+    """A stage of the routine's text as the card flies it: a line's giver, a figure's row where or whichever way it is flown."""
+    if row is None:
+        return name, _LINES[name][0], 0.0, 0.0, _LINES[name][1]
+    return name, dict(row, **_PLACED[name]) if name in _PLACED else row, seconds, over, waits
+
+
+#: The card: the routine's, its lines among its figures.
+CARD = tuple(_stage(*given) for given in MANIFEST['routines']['aerobat_3d'])
 _AS, _AF, _DL = AERO['aero_surfaces'], AERO['airframe'], AERO['drive_load']
 _RB, _GOV, _IMP, _OBS = (
     DYNAMICS['rigid_body'], DYNAMICS['governor'], DYNAMICS['impedance'], DYNAMICS['observers'])
@@ -75,6 +82,8 @@ WATERFALL_HZ, WATERFALL_RAD = (KINEMATICS['oscillator'][k] for k in (
     'tictoc_frequency', 'tictoc_amplitude'))
 AB_CFG = aircraft_compile.part('aerobat')
 DIVE_M_S = AB_CFG['dive_m_s']
+#: The aerobat's hold of its place on its prop (`aerokin.lean`'s `loop`): on its place, on its speed, how fast it comes home.
+HOLD = (AB_CFG['lqr_kp'], AB_CFG['lqr_kd'], AB_CFG['lqr_home_k'])
 #: The aerobat's board turns its 17x8 propeller on the 63100's can; the propeller's top on the flight's
 #: clamp and a full pack's volts, as the page's drive has it.
 ROTOR, W_TOP = pull.drive(_AS['prop_inertia'], K_DRAG, aircraft_compile.motor_of('aerobat'))

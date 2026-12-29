@@ -188,7 +188,7 @@ def test_lisp_manifests_and_validation(report):
             shared.append(aerolisp.compile_manifest(fh.read()))
     report.check('shared Lisp files compile and puzzle into helicopter, quadcopter, ornithopter, and aerobat',
                  shared[0]['aerodynamics']['name'] == 'shared' and shared[1]['dynamics']['name'] == 'shared'
-                 and shared[2]['kinematics']['name'] == 'shared' and len(shared[2]['stunts']) == 15
+                 and shared[2]['kinematics']['name'] == 'shared' and len(shared[2]['stunts']) == 17
                  and all(m['includes'] == shared_files + (own + '.lisp',)
                          for m, own in zip((hm, qm, om, am), ('helicopter', 'quadcopter', 'ornithopter', 'aerobat')))
                  and (hm['vehicle'], qm['vehicle'], om['vehicle'], am['vehicle']) == (
@@ -196,14 +196,15 @@ def test_lisp_manifests_and_validation(report):
                  and [s.sequence_id for s in hm['streams']] == [301, 302, 303, 304, 305, 306]
                  and [s.sequence_id for s in om['streams']] == [401, 402, 403, 404, 405, 406]
                  and [s.sequence_id for s in am['streams']] == [501, 502, 503, 504, 505, 506]
-                 and len(helicopter.CARD) == 44 and len(ornithopter.CARD) == 27 and len(aerobat.CARD) == 36)
+                 and len(helicopter.CARD) == 44 and len(ornithopter.CARD) == 27 and len(aerobat.CARD) == 39)
 
-    q_card = qm['routines']['quadcopter']
+    told = [row for row in qm['routines']['quadcopter'] if row[1] is not None]        # its line's figures between them
+    flown = [row for row in aerobatics.CARD if isinstance(row[1], dict)]
     try:
         quad.sized(0.75)
         aerobatics.sized()
         aerokin.sized()
-        scaled_h = aerobatics.CARD[2][1]['height']
+        scaled_h = next(row for row in aerobatics.CARD if row[0] == 'descend')[1]['height']
     finally:
         quad.sized(1.0)
         aerobatics.sized()
@@ -211,8 +212,9 @@ def test_lisp_manifests_and_validation(report):
     report.check('quadcopter.lisp drives quad, aerobatics, and aerokin and resizes under quad.sized',
                  qm is helicopter.QUAD_MANIFEST and qm['aerodynamics']['name'] == 'quadcopter'
                  and [s.sequence_id for s in qm['streams']] == [101, 102, 103, 104]
-                 and all(aerobatics.CARD[k][1] is q_card[k][1] for k in range(len(q_card)))
-                 and abs(scaled_h - 0.3 * 0.75) < 1e-9 and abs(aerobatics.HOVER['height'] - 0.3) < 1e-9)
+                 and [row[0] for row in told] == ['idle', 'spool', 'descend', 'land'] == [row[0] for row in flown]
+                 and all(a[1] is b[1] for a, b in zip(flown, told))
+                 and abs(scaled_h - quad.STUNTS['stand']['height'] * 0.75) < 1e-9 and abs(aerobatics.HOVER['height'] - 0.3) < 1e-9)
 
     sf, nf = heat.cooling_state(25.0, quad.COOLING), dict(quad.COOLING, fan_temp_on=500.0, fan_temp_full=600.0)
     sn = heat.cooling_state(25.0, nf)

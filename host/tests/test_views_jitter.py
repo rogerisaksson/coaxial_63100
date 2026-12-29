@@ -212,11 +212,12 @@ def test_course_start_warmth_and_vectorized_arcs(report):
 
 def test_rate_work_measurement_and_course_cache_key(report):
     """`Rate.tick(..., work_s, at)` measures true CPU+emit work rather than `sleep_until` beat hold
-    so steady 30 FPS frames never flash yellow (`rate.warn`), and `_warm_tracks` populates the exact
-    `course.track()` default-arg cache key with bit-exact `course.braked` speeds."""
-    from machine.aircraft import course, course_line as _cl, quad
+    so steady 30 FPS frames never flash yellow (`rate.warn`), and `warm_tracks` lays what a craft's first laps read: the
+    quad's lines, the helicopter's own line and its speeds, bit-exact, in the sphere its flight's pull gives it."""
+    from machine.aircraft import course, course_line as _cl, helicopter, planned, quad, raced
     from terminal.ui import rate
-    from terminal.views.quad import flight as qflight, flying
+    from terminal.views.helicopter import flight as hflight
+    from terminal.views.quad import flight as qflight, warming
 
     rt = rate.Rate()
     for k in range(12):
@@ -230,24 +231,30 @@ def test_rate_work_measurement_and_course_cache_key(report):
         rt.tick(at - 0.033, work_s=0.031, at=at)
     warn_ok = rt.ms is not None and rt.ms >= rate.WARN_MS and rt.style_name() == 'rate.warn'
 
-    course.track.cache_clear()
-    course.braked.cache_clear()
-    fl = qflight.fresh()
-    flying.warm_tracks(qflight, fl)
-    before_hits = course.track.cache_info().hits
-    tr = course.track()
-    key_hit = course.track.cache_info().hits > before_hits
-    loc, alw, _gn = course.braked(tr['laid'], 35.0, course.BRAKE, course.swing())
-    drag_k = 0.5 * quad.RHO * quad.BODY_CDA / quad.MASS_KG
+    laid = (course.track, course.braked, raced.whole, planned.kept)
+    for part in laid:
+        part.cache_clear()
+    warming.warm_tracks(qflight, qflight.fresh(), quad)
+    heli = hflight.fresh(helicopter)
+    warming.warm_tracks(hflight, heli, helicopter)
+    before, by = [part.cache_info().misses for part in laid], helicopter.FLIER
+    raced.whole(raced.LAPS), planned.kept('figures')
+    tr, sphere = course.track(course.HELI_WAYS), helicopter.course_sphere(heli['pull'])
+    route = {'at': 0.0, 'seen': {'dt': 0.02, 'full': sphere, 'pull': sphere}}
+    for _ in range(5):
+        course.flown(route, tr, course.LAPS, 'lapped', by)
+    key_hit = [part.cache_info().misses for part in laid] == before
+    asked = course.quantized(sphere)
+    loc, alw, _gn = course.braked(tr['laid'], asked, course.BRAKE, by.swing_s, by.drag)
     spot_ok = all(
-        abs(loc[k] - min(_cl.fastest(tr['curve'][k], tr['way'][k][1], 35.0),
-                         (2.0 * 35.0 / course.swing() / max(tr['swings'][k], 1e-300)) ** (2.0 / 3.0)
+        abs(loc[k] - min(_cl.fastest(tr['curve'][k], tr['way'][k][1], asked),
+                         (2.0 * asked / by.swing_s / max(tr['swings'][k], 1e-300)) ** (2.0 / 3.0)
                          if tr['swings'][k] > 0.0 else float('inf'))) < 1e-9
-        and alw[k] <= loc[k] + 1e-9 and drag_k > 0.0
+        and alw[k] <= loc[k] + 1e-9
         for k in (0, len(loc) // 3, (2 * len(loc)) // 3)
     )
 
-    report.check('Rate ignores beat-hold sleep (no false yellow), and _warm_tracks hits course.track() exact key',
+    report.check('Rate ignores beat-hold sleep (no false yellow), and warm_tracks lays every table the first laps read',
                  steady_ok and warn_ok and key_hit and spot_ok,
                  (steady_ok, warn_ok, key_hit, spot_ok, round(rt.ms or 0.0, 2)))
 

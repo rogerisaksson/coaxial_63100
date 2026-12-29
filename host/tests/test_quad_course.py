@@ -1,4 +1,4 @@
-"""The quad's course on ideal rotors: its gates, what stands, drawn, its envelopes."""
+"""The quad's course on ideal rotors: its line, its gates, what stands, drawn, its envelopes."""
 import functools
 import math
 import random
@@ -6,7 +6,8 @@ import statistics
 import sys
 
 from tools.dev.focus import chosen
-from machine.aircraft import aerobatics, aerokin, course, grounds, quad, weather
+from quad_course_kit import test_its_world_is_drawn
+from machine.aircraft import aerobatics, aerokin, course, grounds, quad, raced, weather
 from views_kit import Report
 
 #: What the frame keeps clear between a propeller's tip and a gate's frame or a thing standing, m.
@@ -49,7 +50,7 @@ def lapped(share=1.0, spent_at=None, air: bool | tuple = False):
 
 def passes(rows):
     """{gate: [(across, up, m/s)]}: each gate's plane flown through on the laps, m off its
-    middle - from outside its frame to beyond it, no stand left or come to."""
+    middle in that plane - from outside its frame to beyond it, no stand left or come to."""
     laps = [r for r in rows if r['name'] == 'lap']
     out = {}
     for g, (gx, gy, gz, heading, size) in enumerate(grounds.GATES):
@@ -61,7 +62,8 @@ def passes(rows):
             after = (b['x'] - gx) * nx + (b['z'] - gz) * nz
             if far and before < 0.0 <= after and math.hypot(b['x'] - gx, b['z'] - gz) < 6.0 and any(
                     (r['x'] - gx) * nx + (r['z'] - gz) * nz > size / 2.0 for r in laps[k + 1:k + 200]):
-                out[g].append(((b['x'] - gx) * nz - (b['z'] - gz) * nx, b['y'] - gy, b['v']))
+                x, y, z = (a[k] + before / (before - after) * (b[k] - a[k]) for k in ('x', 'y', 'z'))
+                out[g].append(((x - gx) * nz - (z - gz) * nx, y - gy, b['v']))
     return out
 
 
@@ -99,9 +101,9 @@ def test_its_gates_are_flown(report):
                  '; '.join('%s %.2f m' % pair for pair in near[:3]))
     laps = [r for r in rows if r['name'] == 'lap']
     times = [lap_seconds(rows, lap) for lap in range(course.LAPS)]
-    report.check('a lap of %.0f m in 10-18 s, 17 m/s in it; a dive pushed - the frame turned '
+    report.check('a lap of %.0f m in 8-10 s, 22 m/s in it; a dive pushed - the frame turned '
                  'over, sped down past gravity' % course.track()['length'],
-                 all(10.0 <= s <= 18.0 for s in times) and max(r['v'] for r in laps) >= 17.0
+                 all(8.0 <= s <= 10.0 for s in times) and max(r['v'] for r in laps) >= 22.0
                  and max(r['tilt'] for r in laps) > 90.0
                  and min(r['ay'] for r in laps) < -quad.GRAVITY,
                  '%s s, %.1f m/s, %.0f degrees and %+.1f m/s^2 at the most' % (
@@ -114,6 +116,12 @@ def test_its_gates_are_flown(report):
                  and math.hypot(last['x'], last['z']) <= 0.3,
                  '%s; ends %.3f m up, %.2f m off' % (' '.join(names), last['y'],
                                                     math.hypot(last['x'], last['z'])))
+    plan = raced.whole(raced.LAPS)
+    late, (x, y, z) = laps[-1]['t'] - laps[0]['t'] - plan['seconds'], plan['at'][-1]
+    report.check('its laps and its stand one line, the stand come to at its end, not past it and back: within 0.25 s of '
+                 "the line's own %.1f, 0.2 m of its place" % plan['seconds'],
+                 abs(late) <= 0.25 and math.dist((laps[-1]['x'], laps[-1]['y'], laps[-1]['z']), (x, y, z)) <= 0.2,
+                 '%+.2f s, %.2f m off' % (late, math.dist((laps[-1]['x'], laps[-1]['y'], laps[-1]['z']), (x, y, z))))
 
 
 def test_it_flies_on_its_envelopes(report):
@@ -149,28 +157,32 @@ def test_its_plan_is_computed_beforehand(report):
     """course.braked, what the bends ahead allow, a table a sphere: a sample's the least of
     its bend's and the next's braked for; a bend past AHEAD_M asks nothing; a lap's passes
     read one table."""
-    from tools.sim import quad_race as race
-    line_, sphere = course.track(), course.PULL * 10.0 * quad.GRAVITY
-    local, allowed, gains = course.braked(line_['laid'], sphere, course.BRAKE, course.swing())
+    from machine.aircraft import helicopter
+    by = helicopter.FLIER
+    asked, sphere = (course.BRAKE, by.swing_s, by.drag), course.quantized(by.share * helicopter.COURSE_SPHERE)
+
+    def line_():
+        """The helicopter's line, as it is laid."""
+        return course.track(course.HELI_WAYS)['laid']
+    local, allowed, gains = course.braked(line_(), sphere, *asked)
     n = len(allowed)
     chain = max(abs(allowed[k] - min(local[k], allowed[(k + 1) % n] + gains[(k + 1) % n]))
                 for k in range(n))
     was = course.AHEAD_M
     try:
-        race.put({'course.AHEAD_M': 2.0 * was})
-        further = course.braked(course.track()['laid'], sphere, course.BRAKE, course.swing())[1]
+        course.AHEAD_M = 2.0 * was
+        course.braked.cache_clear()
+        further = course.braked(line_(), sphere, *asked)[1]
     finally:
-        race.put({'course.AHEAD_M': was})
+        course.AHEAD_M = was
     report.check('each sample the least of its bend\'s and the next\'s braked for; looked '
                  'twice as far ahead the same table',
                  chain == 0.0 and further == allowed and min(gains) > 0.0
                  and 2.0 < math.sqrt(min(allowed)) < math.sqrt(max(allowed)) < 60.0,
                  '%.1f to %.1f m/s' % (math.sqrt(min(allowed)), math.sqrt(max(allowed))))
-    from quad_course_kit import check_quad_headroom
-    check_quad_headroom(report, race)
     course.braked.cache_clear()
-    route = {'at': 0.0, 'seen': {'dt': 0.02, 'full': 10.0 * quad.GRAVITY}}
-    speeds = [course.line(route, 0.02 * k)['speed'] for k in range(50)]
+    route = {'at': 0.0, 'seen': {'dt': 0.02, 'full': sphere, 'pull': sphere}}
+    speeds = [course.flown(route, course.track(course.HELI_WAYS), course.LAPS, 'lapped', by)['speed'] for _ in range(50)]
     laid = course.braked.cache_info()
     report.check('fifty passes of the lap read one table, laid once',
                  (laid.misses, laid.hits) == (1, 49) and speeds[-1] > speeds[0],
@@ -248,23 +260,18 @@ def test_what_stands_is_solid(report):
 
 
 def test_its_tuner_scores(report):
-    """tools.sim.quad_race: a candidate's constants set where they live and its line laid
-    again; a flight's cost its laps' seconds, a gate passed past its margin and a thing near
-    counted, one struck the dearest."""
+    """tools.sim.quad_race: a candidate's constants set where they live; a flight's cost its laps' seconds, a gate passed
+    past its margin and a thing near counted, one struck the dearest."""
+    from machine.aircraft import planned
     from tools.sim import quad_race as race
-    was = (course.PULL, course.WAYS, course.track()['length'])
+    was = (planned.LINE_KP, aerokin.KD)
     try:
-        race.put({'course.PULL': 0.5, 'turn3': 10.0, 'tense3': 1.2, 'across3': 0.3, 'up3': -0.2})
-        put = (course.PULL, course.WAYS[3], race.now('turn3'), race.now('course.PULL'),
-               race.now('across3'), course.track()['length'])
+        race.put({'planned.LINE_KP': 24.0, 'aerokin.KD': 11.0})
+        put = (planned.LINE_KP, aerokin.KD, race.now('planned.LINE_KP'), race.now('aerokin.KD'))
     finally:
-        course.PULL, course.WAYS = was[:2]
-        course.track.cache_clear()
-    report.check('a constant set where it lives, gate 3 crossed turned, tensed and off its '
-                 'middle, the line laid again',
-                 put[:5] == (0.5, (10.0, 1.2, 0.3, -0.2), 10.0, 0.5, 0.3)
-                 and abs(put[5] - was[2]) > 0.01 and course.track()['length'] == was[2],
-                 '%s; the line %.2f m where %.2f' % (put[:2], put[5], was[2]))
+        planned.LINE_KP, aerokin.KD = was
+    report.check('a constant set where it lives, and read there', put == (24.0, 11.0, 24.0, 11.0) and was != put[:2],
+                 '%s where %s' % (put[:2], was))
     flown = {'laps': [20.0, 19.0], 'miss': -0.1, 'room': 0.5, 'struck': None}
     costs = [race.cost_of(dict(flown, **more)) for more in (
         {}, {'miss': 0.1}, {'room': race.ROOM_M - 0.1}, {'struck': 'tree'}, {'laps': [20.0]})]
@@ -342,48 +349,6 @@ def test_its_tilt_is_its_discs_own(report):
     report.check('the frame\'s nose turned back where the row holds it on its heading, left where free',
                  abs(straight[2]) < 1e-6 and abs(turned[2]) > 0.5 and abs(free[2]) < 1e-6,
                  '%.2f N apart held, %.2f free' % (turned[2], free[2]))
-
-
-def test_its_world_is_drawn(report):
-    """coaxial.graphics.scenery from behind the grid, the slalom's first gate ahead: the gates
-    stood only where one is named, that one in its own ink; an eye flown through the first two
-    gates past the trees draws no line across the view; far off nothing; the ground a grid."""
-    from coaxial.graphics import engine, quadcopter, scenery, shapes
-    from coaxial.model.blocks import numpy as np
-    m, reach_m = shapes.view(180.0, 18.0), 4.0
-    cam = engine.fine(engine.camera(100, 36, reach_m, distance=quadcopter.SIGHT * reach_m))
-
-    def lit(dots, ink, name):
-        """The cells of `ink`'s hue among those with dots."""
-        want = np.asarray(scenery.INKS[name], float)
-        cells = dots.reshape(36, 4, 100, 2).any(axis=(1, 3))
-        size = np.linalg.norm(ink, axis=2)
-        like = (ink @ want) / np.maximum(1e-9, size * np.linalg.norm(want))
-        return int((cells & (size > 0.0) & (like > 0.9995)).sum())
-    (bare, bare_ink), = scenery.props(m, cam, (0.0, 2.0, 5.0))
-    (stood, ink), = scenery.props(m, cam, (0.0, 2.0, 5.0), 1)
-    report.check('the gates stood only where one is named, the one flown to next in its ink',
-                 stood.sum() > bare.sum() + 200 and lit(stood, ink, 'next') >= 20
-                 and lit(bare, bare_ink, 'next') == 0 and lit(bare, bare_ink, 'gate') == 0
-                 and lit(stood, ink, 'gate') >= 20 and lit(bare, bare_ink, 'tree') >= 20,
-                 '%d dots for %d bare; %d cells of the next gate\'s ink, %d of the others\', %d '
-                 'of the trees\'' % (stood.sum(), bare.sum(), lit(stood, ink, 'next'),
-                                    lit(stood, ink, 'gate'), lit(bare, bare_ink, 'tree')))
-    most = 0.0
-    for z in np.arange(-4.0, 16.0, 0.5):
-        (dots, _ink), = scenery.props(m, cam, (0.18 * float(z), 1.7 + 0.03 * float(z), float(z)), 1)
-        most = max(most, float(dots.mean()))
-    (far, _ink), = scenery.props(m, cam, (0.0, 2.0, 400.0), 1)
-    report.check('an eye flown through the gates\' frames and past the trees draws under a '
-                 'tenth of the view; 400 m off, nothing',
-                 0.0 < most <= 0.1 and far.sum() == 0,
-                 '%.1f %% of the dots at the most, %d far off' % (100.0 * most, far.sum()))
-    floor = scenery.ground(m, cam, (0.0, 2.0, 5.0))
-    report.check('the ground its grid, dimmer the further off',
-                 floor.shape == (cam['height'], cam['width']) and 0.0 < floor.max() <= 1.0
-                 and 200 <= (floor > 0.0).sum() and floor[floor > 0.0].min() >= 0.2,
-                 '%d dots, %.2f-%.2f bright' % ((floor > 0.0).sum(), floor[floor > 0.0].min(),
-                                               floor.max()))
 
 
 ROSTER = (test_its_gates_are_flown, test_it_flies_on_its_envelopes,

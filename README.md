@@ -248,7 +248,7 @@ with Coaxial63100(port='native://', execution_mode=EMULATED) as rig:
 | `imu` | BOARD ATTITUDE | the board turned by the IMU, drawn from the STL |
 | `motor` | MOTOR CONTROLLER | the gate drivers, or the rotor observer - the second question |
 | `ornithopter` | ORNITHOPTER | two coaxial boards flying a 4-wing Dune ornithopter through stunts and gates |
-| `quad` | QUAD | four coaxial boards lifting a frame, full tilt into the sky and a stop 10 cm up |
+| `quad` | QUAD | four coaxial boards lifting a frame, full tilt into the sky and a stop over the pad |
 | `session` | SESSION | one dash over one port - analog, thermals, bridges, DIO, the IMU, the shaft angle |
 | `thermal` | THERMAL OBSERVER | where the heat sits, drawn on the board |
 

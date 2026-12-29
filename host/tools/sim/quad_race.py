@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Monte Carlo over the quad's laps: each candidate through the same flights, a process a core.
 
-A candidate is a few constants of its lap - `machine.aircraft.course`'s, `machine.aircraft.aerokin`'s, the
-core's (`aero`: `tools.cores.aero`'s), the page's `flight`'s, each by `module.NAME` - and of
-its line through the gates: `turnN`, `tenseN`, `acrossN` and `upN`, gate N's row of `course.WAYS`. The
-Monte Carlo's trials, the same for every candidate, each the course's card flown once through among
-what stands, solid:
+A candidate is a few constants of its flight - `machine.aircraft.planned`'s, `machine.aircraft.aerokin`'s, the
+core's (`aero`: `tools.cores.aero`'s), the page's `flight`'s, each by `module.NAME`; its line is laid before it is
+flown (`quad_lines.py`). The Monte Carlo's trials, the same for every candidate, each the course's card
+flown once through among what stands, solid:
 
 - ideal: rotors lagging to their speed, on all of their pull, a page's passes;
 - boards: four stand-in boards (the page's flight, no page), their envelopes binding;
@@ -15,13 +14,13 @@ SIZES on a course as much larger (`quad.sized`); the boards, laid in each of ROO
 a pack with each of PACKS of its charge. A trial's cost is its laps' seconds, by its frame's
 clock; MISS_K a metre a propeller's tip passes nearer a gate's frame than MISS_M, ROOM_K a
 metre the frame has less than ROOM_M about it, both of the frame as built; struck, STRUCK_S and as
-much again for the share of its gates it never passed, no laps counted. A candidate's is its trials' mean: a line found on its planned seconds alone was
-flown 0.9 m off its gates. Told beside it, not counted: the rotors' thrust of
-their top, the flight's jerk, m/s^3 rms, and how often a lap its pull along its way turned.
+much again for the share of its gates it never passed, no laps counted. A candidate's is its trials' mean.
+Told beside it, not counted: the rotors' thrust of their top, the flight's jerk, m/s^3 rms, and how often a
+lap its pull along its way turned.
 
     python tools/sim/quad_race.py                                    # as built
-    python tools/sim/quad_race.py --suite boards --grid course.PULL=0.6,0.7,0.8
-    python tools/sim/quad_race.py --search course.PULL=0.5:0.9 turn11=-25:25 --verify 6 7 8
+    python tools/sim/quad_race.py --suite boards --grid planned.LINE_KP=15,20,25
+    python tools/sim/quad_race.py --search planned.LINE_KP=10:30 --verify 6 7 8
 
 A search overfits what it flew: `--verify` flies its find beside its start in the air of seeds
 it never searched in, every trial, and says which holds.
@@ -32,14 +31,13 @@ import json
 import math
 import os
 import random
-import re
 import sys
 import time
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from machine.aircraft import aerobatics, aerokin, course, flightpack, grounds, pull, quad, weather
+from machine.aircraft import aerobatics, aerokin, course, flightpack, grounds, planned, pull, quad, raced, weather
 from tools import REPO
 from tools.cores import aero
 from tools.dev import background
@@ -86,12 +84,8 @@ FLOW_S, FLOW_M_S2 = 0.1, 1.0
 #: own (`--batons`: fewer leave the page's terminal a core).
 RUN_GB, RUN_S, batons = 0.5, 240.0, None
 
-#: A crossing's tuned names, in its row's order (`course.WAYS`).
-WAY_ROW = ('turn', 'tense', 'across', 'up')
-WAY = r'(%s)(\d+)' % '|'.join(WAY_ROW)
-
 #: Where a constant lives, by its name's module.
-MODULES = {'course': course, 'aerokin': aerokin, 'aero': aero, 'quad': quad}
+MODULES = {'planned': planned, 'aerokin': aerokin, 'aero': aero, 'quad': quad}
 
 LOG = os.path.join(REPO, 'build', 'quad_race.jsonl')
 
@@ -106,17 +100,9 @@ def owner(name):
 
 
 def put(values):
-    """{name: value} set where each lives - `module.NAME`, or `turnN`, `tenseN`, `acrossN`,
-    `upN` in gate N's row of `course.WAYS` - and the line laid again."""
-    ways = [list(way) for way in course.WAYS]
+    """{name: value} set where each lives (`module.NAME`)."""
     for name, value in values.items():
-        way = re.fullmatch(WAY, name)
-        if way:
-            ways[int(way.group(2))][WAY_ROW.index(way.group(1))] = float(value)
-        else:
-            setattr(*owner(name), float(value))
-    course.WAYS = tuple(tuple(way) for way in ways)
-    course.track.cache_clear()
+        setattr(*owner(name), float(value))
 
 
 def sized(size):
@@ -125,20 +111,19 @@ def sized(size):
     aerokin.sized()
     aerobatics.sized()
     grounds.sized()
+    planned.sized()
+    raced.sized()
     course.sized()
 
 
 def now(name):
     """A constant's value where it lives."""
-    way = re.fullmatch(WAY, name)
-    if way:
-        return course.WAYS[int(way.group(2))][WAY_ROW.index(way.group(1))]
     return float(getattr(*owner(name)))
 
 
 def missed(rows):
     """(the most a propeller's tip passed nearer a gate's frame than MISS_M, m - none past it,
-    less than nothing; the passes) of the laps' rows (x, y, z, m/s), MISS_M of the frame as
+    less than nothing -, in the gate's plane; the passes) of the laps' rows (x, y, z, m/s), MISS_M of the frame as
     built: unscaled, a frame of 0.75 its size was held 0.47 of its own from a gate's frame. A
     gate on the floor has no frame under it (`grounds.gate`).
     """
@@ -152,18 +137,19 @@ def missed(rows):
             after = (b[0] - gx) * nx + (b[2] - gz) * nz
             if (before < 0.0 <= after and math.hypot(b[0] - gx, b[2] - gz) < 6.0 * size_
                     and b[3] > size_ / clock):
-                worst = max(worst, abs((b[0] - gx) * nz - (b[2] - gz) * nx) - leaves,
-                            max(b[1] - gy, under * (gy - b[1])) - leaves)
+                # where the frame goes through: read a pass of 50 ms on, 0.8 m past it, 0.44 m clear was 0.05
+                x, y, z = (p + before / (before - after) * (q - p) for p, q in zip(a[:3], b[:3]))
+                worst = max(worst, abs((x - gx) * nz - (z - gz) * nx) - leaves, max(y - gy, under * (gy - y)) - leaves)
                 count += 1
     return worst, count
 
 
 def room(rows):
-    """The least room about the frame's reach, m: its middle to each thing standing
-    (`grounds.clearances`) and to the floor: a frame banked 84 degrees in the slalom's last
-    bend fell from 1.9 m into it."""
-    least = min(r[1] + quad.SKID_M + quad.FOOT_M for r in rows)
-    return min(least, grounds.clearances([r[:3] for r in rows])[0][1]) - quad.reach()
+    """The least room about the frame's reach, m: its middle to each thing standing (`grounds.clearances`) and to the
+    floor, from where it is first its reach over the pad it rose from."""
+    heights = [r[1] + quad.SKID_M + quad.FOOT_M for r in rows]
+    aloft = next((k for k, h in enumerate(heights) if h >= quad.reach()), 0)
+    return min(min(heights[aloft:]), grounds.clearances([r[:3] for r in rows])[0][1]) - quad.reach()
 
 
 def _smoothed(rows):
@@ -299,8 +285,8 @@ def cost_of(result):
     a lap short, STRUCK_S and as much again for the share of its gates it never passed: at
     STRUCK_S whatever it passed, a search's every candidate struck alike and it had no way
     out."""
-    if not result or result['struck'] or len(result['laps']) < course.LAPS:
-        gates = course.LAPS * len(grounds.GATES) - 1
+    if not result or result['struck'] or len(result['laps']) < raced.LAPS:
+        gates = raced.LAPS * len(grounds.GATES) - 1
         passed = (result or {}).get('passes', gates if result else 0)
         return STRUCK_S * (2.0 - min(1.0, passed / gates))
     return (sum(result['laps']) + MISS_K * max(0.0, result['miss'])
@@ -310,7 +296,7 @@ def cost_of(result):
 def score(results):
     """(cost, the share of the flights flown whole, the gates' worst miss, m) of a candidate's
     trials."""
-    whole = [r for r in results if r and not r['struck'] and len(r['laps']) >= course.LAPS]
+    whole = [r for r in results if r and not r['struck'] and len(r['laps']) >= raced.LAPS]
     return (sum(cost_of(r) for r in results) / len(results), len(whole) / len(results),
             max((r['miss'] for r in whole), default=math.nan))
 

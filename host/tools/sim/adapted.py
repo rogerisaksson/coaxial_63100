@@ -20,15 +20,26 @@ import numpy as np
 
 from machine.aircraft import aerobatics, aerokin, quad, senses
 from tools.cores import aero
-from tools.sim import streams
+from tools.sim import quad_figures, streams
 
 #: The plant's rotors by case: each one's share of the thrust its speed gives as laid.
 CASES = {'as laid': (1.0,) * 4, 'all 0.75': (0.75,) * 4, 'all 0.6': (0.6,) * 4,
          'all 1.3': (1.3,) * 4, 'one 0.6': (0.6, 1.0, 1.0, 1.0), 'pair 0.7': (0.7, 0.7, 1.0, 1.0),
          'cross 0.7 1.2': (0.7, 1.2, 1.2, 0.7)}
-#: A pass of the law above the core, s; commit per worker, GB; the stages no tilt is judged in.
+#: A pass of the law above the core, s; commit per worker, GB; the stages no tilt is judged in: the floor's, and those the
+#: axis goes over in, where it trails what it is asked whatever the rotors give.
 PASS_S, SIM_GB = 0.01, 0.5
-GROUND = ('idle', 'spool', 'land')
+#: A card of leans alone: thrown SWUNG_M either way and out every SWUNG_S on as much as SWUNG_M_S2 along the floor. What
+#: a rotor's share is worth to the tilt shows there - on a rotor at 0.6 the frame 5.9 deg off its axis and into the floor
+#: with none learnt, 5.2 and whole learnt -; in the show's figures the axis trails what it is asked by as much either way.
+SWUNG_M, SWUNG_S, SWUNG_M_S2, SWUNG = 8.0, 0.9, 40.0, 26
+THROWN = (('idle', aerobatics.DOWN, 0.5, 0.0, 'fit'), ('spool', aerobatics.PRESSED, 1.0, 1.0, 'turning'),
+          ('high', quad.STUNTS['high'], 2.0, 1.0, ''), *(
+              ('thrown', dict(quad.STUNTS['high'], x=(SWUNG_M, -SWUNG_M)[k % 2], z=(0.0, 0.75 * SWUNG_M)[k // 2 % 2], lean=SWUNG_M_S2),
+               SWUNG_S, 0.05, '') for k in range(SWUNG)),
+          ('back', quad.STUNTS['high'], 2.5, 1.0, ''), ('descend', aerobatics.OVER, 1.5, 1.5, ''),
+          ('land', aerobatics.PRESSED, 2.0, 2.0, ''))
+UNJUDGED = ('idle', 'spool', 'land', *(f.name for f in quad_figures.FIGURES if isinstance(f, quad_figures.Turned)))
 
 
 def _passed(flight, payload, roots, gyro, dice):
@@ -54,11 +65,11 @@ def _passed(flight, payload, roots, gyro, dice):
     return rows
 
 
-def _asked(flight, route, law, row):
-    """The payload `row` is of the frame as it flies (`streams.flew`'s)."""
+def _asked(flight, route, law, row, share):
+    """The payload `row` is of the frame as it flies (`streams.flew`'s), planned on `share` of the rotors' pull."""
     return aero.payload(aerokin.step(
         law, row, senses.told(flight.eyes, flight.sky.state(False)), PASS_S,
-        aerokin.HEADROOM * streams.top(flight), tuple(flight.core.out.head), route['seen']['pitch']))
+        share * aerokin.HEADROOM * streams.top(flight), tuple(flight.core.out.head), route['seen']['pitch']))
 
 
 def _read(flight, rows, clock, stages):
@@ -70,21 +81,22 @@ def _read(flight, rows, clock, stages):
             'share': [float(x) for x in flight.core.held()]}
 
 
-def flown(shares, adapt, gyro=0.0, seed=0, limit=70.0):
-    """`aerobatics.CARD` flown on rotors giving `shares` of their thrust, the core's learning at
-    `adapt`, at most `limit` s: {'miss', 'most': deg, 'bound': the share of passes, 'seconds',
+def flown(shares, adapt, gyro=0.0, seed=0, limit=70.0, card=aerobatics.CARD):
+    """`card` flown on rotors giving `shares` of their thrust, planned on what the weakest of them leaves
+    all four - on the whole of it, a rotor at 0.6, the line's 6.5 g ended on the floor learnt or not -, the core's
+    learning at `adapt`, at most `limit` s: {'miss', 'most': deg, 'bound': the share of passes, 'seconds',
     'stages', 'hit', 'share': the core's four}."""
-    dice, card = np.random.default_rng(seed), aerobatics.CARD
+    dice = np.random.default_rng(seed)
     flight, route, law = streams.Flight(), aerobatics.routine(card), aerokin.fresh()
     flight.core = aero.Core(aero.frame(adapt))
-    roots = [math.sqrt(share) for share in shares]
+    roots, weakest = [math.sqrt(share) for share in shares], min(1.0, *shares)
     clock, names, rows = 0.0, [], []
     while clock < limit:
-        name, row = streams.asked(flight, route, law, clock, PASS_S)
+        name, row = streams.asked(flight, route, law, clock, PASS_S, share=weakest)
         if flight.sky.hit or (names and names[-1] == card[-1][0] and name == card[0][0]):
             break
-        passed = _passed(flight, _asked(flight, route, law, row), roots, gyro, dice)
-        if row['flip'] == 0.0 and row['roll'] == 0.0 and name not in GROUND:
+        passed = _passed(flight, _asked(flight, route, law, row, weakest), roots, gyro, dice)
+        if name not in UNJUDGED:
             rows += passed
         if not names or names[-1] != name:
             names.append(name)

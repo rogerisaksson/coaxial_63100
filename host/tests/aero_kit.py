@@ -268,7 +268,7 @@ def _learnt(job):
     return learnt_crafts.flown(job[0], learnt_crafts.CASES[job[1]])
 
 
-def check_crafts_learnt(report):
+def test_the_crafts_learn_their_shares(report):
     """The helicopter as built and on a tail giving 0.7 of its torque, the ornithopter on a stroke plane's tilt and
     difference giving 0.7 (`learnt_step`): each lands, its shares read within TAIL_TOLD, the weak tail's attitude
     within TAIL_MISS_DEG."""
@@ -283,3 +283,69 @@ def check_crafts_learnt(report):
                  all(row['landed'] for row, _shares in want) and off < TAIL_TOLD and tail['miss'] < TAIL_MISS_DEG,
                  'shares %s, the weak tail\'s miss %.2f deg' % (
                      ' / '.join(' '.join('%.2f' % x for x in row['share']) for row, _s in want), tail['miss']))
+
+
+#: A payload's bit `aero.h`'s AERO_WHOLE, and a wind whose push on the frame is over its weight, m/s.
+WHOLE, GALE = 1 << 2, (16.0, 0.0, 0.0)
+
+
+def _asked(bits, value, wind=None, seconds=0.002):
+    """(the frame's speeds along the floor, m/s, a pass each, the core's last answer) of a hover with the constraints'
+    `bits` set and `value` in the first one's place."""
+    frame, payload, out, speeds = Vacuum(dt=0.002, wind=wind), hover(), None, []
+    payload.constraints |= bits
+    payload.constraint[0] = value
+    for _ in range(round(seconds / frame.dt)):
+        out = frame.step(payload)
+        speeds.append(math.hypot(frame.vel[0], frame.vel[2]))
+    return speeds, out
+
+
+def test_a_lines_force_is_taken_whole(report):
+    """`aero.h`'s AERO_WHOLE: in a wind that pushes more than the frame's weight the force asked is kept, the air taken out of
+    it whole - the frame no faster once the wind is learnt -, where a hover's lean lets it go on; and what is asked besides
+    is lift along the axis as it points, no torque with it - none of it where the value is a height to hold."""
+    from machine.aircraft import quad
+    kept, let = (speeds[-1] - speeds[len(speeds) // 3] for speeds in (
+        _asked(bits, math.nan, GALE, 3.0)[0] for bits in (WHOLE, 0)))
+    report.check('in a wind of %.0f m/s, over 2 s once the wind is learnt: asked whole the frame gains under 0.05 m/s; a '
+                 'hover over 0.5' % GALE[0], abs(kept) < 0.05 and let > 0.5, '%+.3f m/s, %+.2f' % (kept, let))
+    none, more, both, held = (list(_asked(bits, value)[1].asked) for bits, value in (
+        (WHOLE, 0.0), (WHOLE, 2.0), (WHOLE | 1, 2.0), (1, 2.0)))
+    report.check('2 m/s^2 besides: that lift more, no torque; a height held is read as the height',
+                 abs(more[0] - none[0] - 2.0 * quad.MASS_KG) < 1e-3
+                 and max(abs(a - b) for a, b in zip(more[1:], none[1:])) < 1e-6 and both == held,
+                 '%.3f N for %.3f; %.3f and %.3f held' % (more[0], none[0], both[0], held[0]))
+
+
+def _adapted(job):
+    """A card's flight on weak rotors in a process of its own (`tools.sim.adapted.flown`): the show's, or the leans' alone."""
+    from machine.aircraft import aerobatics
+    from tools.sim import adapted
+    shares, learnt, thrown = job
+    return adapted.flown(shares, learnt, limit=70.0, card=adapted.THROWN if thrown else aerobatics.CARD)
+
+
+def test_a_weak_rotor_is_learnt(report):
+    """The full card flown on a rotor giving 0.6 of the thrust its speed gives as laid, at the pace that leaves its line, the
+    core told nothing: nothing struck, and `aero_learn.c` comes to hold that rotor's share of the others' within a tenth
+    of it; thrown from lean to lean it does too, and the tilt misses its asked axis less than with no learning; on rotors
+    as laid the shares stay where they are."""
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    from tools.cores import aero
+    weak, laid = (0.6, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 1.0)
+    aero.ensure()
+    with ProcessPoolExecutor(4, mp_context=multiprocessing.get_context('spawn')) as pool:
+        show, still, off, on = pool.map(_adapted, [
+            (weak, aero.ADAPT, False), (laid, aero.ADAPT, False), (weak, 0.0, True), (weak, aero.ADAPT, True)])
+    for flown, row in (('in the show', show), ('thrown from lean to lean', on)):
+        found = row['share'][0] / (sum(row['share'][1:]) / 3.0)
+        report.check("a rotor giving 0.6 of its thrust, %s: its share of the others' learnt within a tenth, nothing struck"
+                     % flown, aero.ADAPT > 0.0 and abs(found - 0.6) < 0.1 and not row['hit'],
+                     '%.2f, the four %s, %d stages in %.1f s' % (found, ' '.join('%.2f' % x for x in row['share']),
+                                                                 row['stages'], row['seconds']))
+    report.check('the tilt misses its asked axis less for it', on['miss'] < off['miss'],
+                 '%.2f deg rms of %.2f with none learnt' % (on['miss'], off['miss']))
+    report.check('rotors as laid keep their shares', max(abs(x - 1.0) for x in still['share']) < 0.05,
+                 ' '.join('%.2f' % x for x in still['share']))

@@ -211,6 +211,7 @@ def _new_limb(rigs):
 def test_emulated_limb_and_mirror_nonblocking_and_serialized(report):
     """`EmulatedLimb` and `Mirrored` survive idle boot gaps, return fast from `disarm()`, and serialize bus I/O."""
     from machine.process import fusa_bridge
+    from terminal.views.quad import drives
     from terminal.views.quad.emulated import Mirrored
 
     tr_limb = {'lock': threading.Lock(), 'active': 0, 'peak': 0, 'writes': 0, 'offs': 0, 'gates': 0, 'leased': [], 'on': [],
@@ -228,7 +229,7 @@ def test_emulated_limb_and_mirror_nonblocking_and_serialized(report):
         mirror.fusa._step_t -= 6.0
         mirror.fusa._hb_fresh = False
         limb.sync({'angles': {'left_knee': 0.0}})
-        mirror.asked([{'emu': r, 'ask': 100.0, 'cut': False} for r in mirror.rigs])
+        mirror.asked([{'emu': r, 'ask': 100.0, 'run': drives.DRIVEN} for r in mirror.rigs])
         waited = bounded(2.0 * fusa_bridge.DEFAULT_NODE_WATCHDOG_S)
         until = time.monotonic() + waited
         while ((tr_limb['writes'] < 4 or tr_mir['writes'] < 4) and limb.shutdown is None and mirror.shutdown is None

@@ -325,7 +325,7 @@ S_GATES = (S_GATE, S_LIMBO, S_HOOP) + S_PYLONS + (S_SLOT,)
 #: The course's flight: off the runway into its laps and round its circuit back onto it.
 CARD = (
     ('idle', DOWN, 2.0, 0.0, 'fit'),
-    ('spool', PRESSED, 2.5, 2.5, ''),
+    ('spool', PRESSED, 2.5, 2.5, 'turning'),
     ('lap', line, 0.0, 0.0, 'lapped'),
     ('circuit', circuit, 0.0, 0.0, 'circled'),
     ('final', approach, 0.0, 0.0, 'flared'),

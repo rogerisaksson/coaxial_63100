@@ -140,7 +140,7 @@ def test_a_rotors_reach_and_watts(report):
     space says, on a full link and where a spent one leaves less than the clamp; steady under
     its loop its stage and the law's own v . i take its shaft's and its copper's watts."""
     from machine.aircraft import pull
-    from terminal.views.quad import flight as view
+    from terminal.views.quad import drives, flight as view
     rig, rotor = armed()
     gains, taken = [], []
     try:
@@ -171,7 +171,7 @@ def test_a_rotors_reach_and_watts(report):
             for _ in range(250):
                 w = turned(rig, rotor, 0.01)
             rotor['w'] = w
-            watts, law = view.stated(rotor), drive.state()
+            watts, law = drives.stated(rotor), drive.state()
             taken.append((w, watts, pull.torque(w) * w + 1.5 * pull.ROTOR.r * rotor['amps'] ** 2,
                           1.5 * (law['vd'] * law['id'] + law['vq'] * law['iq'])))
     finally:
@@ -194,7 +194,7 @@ def test_four_on_their_pack(report):
     emergency power: they come to the top the space has for the charge left in it with that grant - the drive's
     vector out to its hexagon -, the bus where their draw leaves it."""
     from machine.aircraft import flightpack, pull
-    from terminal.views.quad import flight as view
+    from terminal.views.quad import drives, flight as view
     rigs = [armed() for _ in range(4)]
     cells, rows = flightpack.pack(), []
     try:
@@ -206,7 +206,7 @@ def test_four_on_their_pack(report):
             for rig, rotor in rigs:
                 rig.board.drive.model.configure(vdc=cells['volts'])
                 rotor['w'] = turned(rig, rotor, 0.01)
-                watts += view.stated(rotor)
+                watts += drives.stated(rotor)
             flightpack.drawn(cells, watts, 0.01)
             rows.append(([rotor['w'] for _rig, rotor in rigs], cells['volts'], cells['amps'],
                          cells['left'], [rotor['amps'] for _rig, rotor in rigs]))

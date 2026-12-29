@@ -102,7 +102,7 @@ def test_an_ask_is_rows_a_tick_of_its_loop(report):
     from coaxial import Coaxial63100
     from machine.aircraft import pull, quad
     from machine.rig.modes import SIMULATED
-    from terminal.views.quad import flight as view
+    from terminal.views.quad import drives, flight as view
     apart = {}
     for rows in (True, False):
         rig = Coaxial63100(execution_mode=SIMULATED).open()
@@ -115,7 +115,7 @@ def test_an_ask_is_rows_a_tick_of_its_loop(report):
                 ask = 450.0 - 300.0 * max(0.0, k * view.TICK_S - 1.2)
                 view.asked(rotor, ask) if rows else loop.write(ask)
                 for _ in range(view.ROWS):
-                    view.turned(rotor, 1.0 / view.LOOP_HZ)
+                    drives.turned(rotor, 1.0 / view.LOOP_HZ)
                     asks.append(loop.state()['out'])
             apart[rows] = max(abs(b - a) for a, b in zip(asks[-100:], asks[-99:]))
         finally:
@@ -130,32 +130,34 @@ def test_an_ask_is_rows_a_tick_of_its_loop(report):
 
 def test_a_late_pass_is_its_steps(report):
     """Every pass the page's longest (flight.passed): taken in steps of STEP_S, the rest owed,
-    its corkscrew is flown on most of the rotors' pull and `home` held in its seconds. Stepped
-    whole, the frame rang on its rotors: 30 A, 22 % of their pull, `home` never held."""
+    its figures are flown on most of the rotors' pull, in their line's own seconds, to the landing. Stepped
+    whole, the frame rang on its rotors: 30 A, 22 % of their pull."""
+    from machine.aircraft import planned
     from terminal.views.quad import flight as view
     count, owed = view.steps(0.05)
     report.check('a pass of 50 ms is two steps of 20 and 10 ms owed, one of 19 none',
                  count == 2 and abs(owed - 0.01) < 1e-12 and view.steps(0.019)[0] == 0,
                  '%d and %.3f s owed, %d' % (count, owed, view.steps(0.019)[0]))
-    # The page's card sweeps past the spectator first, 14 s.
-    rows, flight = flown(48.0, lambda flight: flight['stage'] == 'roll')
-    hard = [r for r in rows if r[0] in ('corkscrew', 'home')]
-    report.check('passes of 50 ms: the corkscrew on three fifths of the rotors\' pull and more, '
-                 'home held in its seconds, nothing struck',
-                 flight['stage'] == 'roll' and rows[-1][1] <= 43.0 and not flight['crashes']
+    plan = planned.kept('figures')
+    rows, flight = flown(48.0, lambda flight: flight['stage'] == 'land')
+    hard = [r for r in rows if r[0] in dict(plan['stages'])]
+    lasted = hard[-1][1] - hard[0][1] if hard else math.nan
+    report.check('passes of 50 ms: the figures on three fifths of the rotors\' pull and more, in their line\'s %.1f s and a '
+                 'half more, nothing struck' % plan['seconds'],
+                 flight['stage'] == 'land' and lasted <= plan['seconds'] + 0.5 and not flight['crashes']
                  and min(r[2] for r in hard) >= 0.6,
-                 '%s at %.1f s; %.0f %% of their pull at the least, %.1f A at the most' % (
-                     flight['stage'], rows[-1][1],
-                     100.0 * min((r[2] for r in hard), default=math.nan),
+                 '%s after %.1f s; %.0f %% of their pull at the least, %.1f A at the most' % (
+                     flight['stage'], lasted, 100.0 * min((r[2] for r in hard), default=math.nan),
                      max((r[3] for r in hard), default=math.nan)))
 
 
 def test_struck_it_is_begun_again(report):
-    """A slab over the spot under the quad's hover, in the lift's way: struck, the flight is CRASHED and says
+    """A slab over the pad in the way of the quad's first figure: struck, the flight is CRASHED and says
     what it struck, its rotors stopped and the wreck on the floor; CRASH_S on the frame is on
     its spot again and the flight at its card's first row - and struck again."""
     from machine.aircraft import quad
     from terminal.views.quad import flight as view
+    up = view.CARD[2][0]
     slab = [('box', 'house', (0.0, 0.4, 0.0), (0.6, 0.05, 0.6), 0.0)]
     words = []
 
@@ -168,9 +170,9 @@ def test_struck_it_is_begun_again(report):
     first = stages.index(view.CRASHED) if view.CRASHED in stages else len(stages)
     again = next((k for k in range(first, len(rows)) if rows[k][0] != view.CRASHED), len(rows))
     wreck = rows[first:max(first + 1, again - 1)]
-    report.check('the lift struck the slab under it: crashed into a house, %.0f s a wreck, the quad\'s '
+    report.check('the slab struck on the way up: crashed into a house, %.0f s a wreck, the quad\'s '
                  'rotors stopped' % view.CRASH_S,
-                 first < len(rows) and rows[first - 1][0] == 'lift' and 0.0 < rows[first][4] < quad.HOVER_M
+                 first < len(rows) and rows[first - 1][0] == up and 0.0 < rows[first][4] < quad.HOVER_M
                  and set(words) == {'into a house'} and again < len(rows)
                  and abs(rows[again][1] - rows[first][1] - view.CRASH_S) <= 0.1
                  and wreck[-1][3] < 1.0,
@@ -182,7 +184,7 @@ def test_struck_it_is_begun_again(report):
                  'struck a second time',
                  again < len(rows) and abs(rows[again][4]) <= 0.02
                  and rows[again][0] in (view.CARD[0][0], 'cool', 'swap')
-                 and 'lift' in stages[again:] and flight['crashes'] == 2,
+                 and up in stages[again:] and flight['crashes'] == 2,
                  '%s at %.3f m; %d crashes' % (
                      rows[again][0], rows[again][4], flight['crashes'])
                  if again < len(rows) else 'never put back')
@@ -242,47 +244,39 @@ def test_a_board_holds_its_clamp(report):
                      0.5 * amps * amps))
 
 
-def test_full_tilt_cuts_no_rotor_alone(report):
-    """The page's card to its first full tilt and through it, four boards: none past its
-    throttle's point or tripped, the four on the same current - each its own board's hold, and
-    what leans the frame into the wind up there -, the frame on its axis."""
+def test_its_figures_cut_no_rotor_alone(report):
+    """The page's figures to their stand on four boards: none past its throttle's point or
+    tripped, and the quad as near its line as on ideal rotors - one rotor throttled by itself in a full tilt put
+    the frame over to 83 degrees."""
     from coaxial import Coaxial63100
     from coaxial.devices.thermal import THROTTLE_AT
-    from machine.aircraft import aerobatics, aerokin, pull, quad
+    from machine.aircraft import aerobatics, aerokin, planned, pull, quad
     from machine.rig.modes import SIMULATED
     from terminal.views.quad import flight as view
     rotors = [view.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in range(4)]
-    rows, clock = [], 0.0
+    rows, clock, plan = [], 0.0, planned.kept('figures')
     try:
         sky, route = quad.Sky(()), aerobatics.routine(view.CARD)
         law, flight = aerokin.fresh(), view.fresh()
-        while clock < 80.0 and flight['stage'] != 'fall':
+        while clock < 40.0 and flight['stage'] != 'land':
             for clock, frame in view.passed(rotors, sky, route, law, flight, clock, 0.05):
-                if flight['stage'] == 'full tilt':
-                    rows.append((clock, [r['amps'] for r in rotors],
-                                 [dict(r['budget'] or {}) for r in rotors],
-                                 math.degrees(math.acos(max(-1.0, min(
-                                     1.0, float(frame['turn'][1][1]))))), frame['h']))
+                if flight['stage'] in dict(plan['stages']):
+                    at, k = (float(frame['at'][0]), frame['h'], float(frame['at'][2])), int(route['run']['t'] / planned.STEP_S)
+                    rows.append((clock, max(r['amps'] for r in rotors), [dict(r['budget'] or {}) for r in rotors],
+                                 min(math.dist(at, p) for p in plan['at'][max(0, k - 30):k + 30])))
     finally:
         for rotor in rotors:
             rotor['rig'].board.drive.off()
             rotor['rig'].gates.off()
             rotor['rig'].close()
-    cut = [(t, k) for t, _a, budgets, _tilt, _h in rows for k, b in enumerate(budgets)
+    cut = [(t, k) for t, _a, budgets, _off in rows for k, b in enumerate(budgets)
            if b.get('tripped') or (b.get('worst') or 0.0) > THROTTLE_AT + 1.0 / 255.0]
-    # The card's full tilt 0.45 s, a row 0.02 s: the four 4.5 A apart at its first, 1.8 at most from 0.08 s.
-    report.check('a full tilt flown, no board of the four past its throttle\'s point or '
-                 'tripped in it', len(rows) > 15 and not cut,
+    report.check('the figures flown, no board of the four past its throttle\'s point or tripped in them',
+                 flight['stage'] == 'land' and len(rows) * view.STEP_S >= plan['seconds'] - 0.1 and not cut,
                  '%d steps, %s' % (len(rows), cut[:3] or 'none past it'))
-    began = rows[0][0] + 0.1
-    apart = max(max(a) - min(a) for t, a, _b, _tilt, _h in rows if t >= began)
-    most = max(max(a) for _t, a, _b, _tilt, _h in rows)
-    report.check('the four on the same current, 0.15 of their clamp apart at the most',
-                 apart < 0.15 * pull.I_MAX and most > 0.6 * pull.I_MAX,
-                 '%.1f A apart at the most, %.1f A the most' % (apart, most))
-    tilt = max(tilt for _t, _a, _b, tilt, _h in rows)
-    report.check('the frame on its axis up it', tilt < 20.0,
-                 '%.1f deg at the most, %.1f m up at its end' % (tilt, rows[-1][4]))
+    most, off = max(a for _t, a, _b, _off in rows), max(off for _t, _a, _b, off in rows)
+    report.check('on 0.6 of their clamp and more at the most, the quad within 0.8 m of its line all the way',
+                 most > 0.6 * pull.I_MAX and off <= 0.8, '%.1f A the most, %.2f m off at the most' % (most, off))
 
 
 def test_its_rows_are_inside_the_shell(report):
@@ -415,7 +409,7 @@ def test_the_cockpit_reads_the_drives_power_and_the_speeds(report):
 
 ROSTER = (test_the_boards_air_is_the_rotors, test_a_rotor_turns_by_its_pass,
           test_an_ask_is_rows_a_tick_of_its_loop,
-          test_a_board_holds_its_clamp, test_full_tilt_cuts_no_rotor_alone,
+          test_a_board_holds_its_clamp, test_its_figures_cut_no_rotor_alone,
           test_a_late_pass_is_its_steps, test_struck_it_is_begun_again,
           test_its_rows_are_inside_the_shell, test_wep_past_the_soa,
           test_the_cockpit_reads_the_drives_power_and_the_speeds)

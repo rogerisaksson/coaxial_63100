@@ -241,9 +241,9 @@ def _batch(rotors, ids, slots):
     """What a pass over `rotors` is told and answered in, laid once for them, their `ids` and `slots`: the C's call, its
     rows (`Drives`) and those the pass reads and writes, the drives' locks in the slots' order."""
     n = len(rotors)
-    moe, speeds, out, tripped = (_U8 * n)(), (_F * n)(), (ctypes.c_double * (5 * n))(), (_U * n)()
-    drives = Drives((_I * n)(*slots), moe, (_U8 * n)(*([1] * n)), speeds, out, tripped)
-    return (ids, slots, library().world_drives_pass, ctypes.byref(drives), moe, speeds, out, tripped,
+    speeds, out, tripped, on = (_F * n)(), (ctypes.c_double * (5 * n))(), (_U * n)(), (_U8 * n)(*([1] * n))
+    drives = Drives((_I * n)(*slots), on, on, speeds, out, tripped)
+    return (ids, slots, library().world_drives_pass, ctypes.byref(drives), speeds, out, tripped,
             tuple(r['rig'].board.drive._lock for r in sorted(rotors, key=lambda r: r['slot'])))
 
 
@@ -255,9 +255,8 @@ def drives_pass(rotors, periods, tick_s, faults):
     batch, ids, slots_py = rotors[0].get('_batch'), tuple(map(id, rotors)), tuple([r['slot'] for r in rotors])
     if batch is None or batch[0] != ids or batch[1] != slots_py:
         batch = rotors[0]['_batch'] = _batch(rotors, ids, slots_py)
-    _ids, _slots, fn, drives, moe, speeds, out, tripped, locks = batch
+    _ids, _slots, fn, drives, speeds, out, tripped, locks = batch
     for k, r in enumerate(rotors):
-        moe[k] = 0 if r['cut'] else 1
         speeds[k] = r['ask']
     held = 0
     try:

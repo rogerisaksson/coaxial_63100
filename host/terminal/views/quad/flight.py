@@ -11,6 +11,7 @@ card's row made a payload (machine.aircraft.aerokin) and the core's passes on it
 after the thrust it is given.
 """
 import ctypes
+import functools
 import math
 
 from coaxial.control.commission import Commissioning
@@ -19,9 +20,10 @@ from coaxial.model.thermal import MOTOR
 from coaxial.simulated.sto import PILOT_VOLTS
 from machine.body import heat as mheat
 from machine.aircraft import (aerobatics, aerokin, compile as aircraft_compile, course, flightpack, pull, quad,
-                              senses, sweep, weather)
+                              senses, weather)
 from machine.rig.controller import Feedback
 from machine.rig.parts import Gain, Slew, SpeedPI
+from terminal.views.quad import drives
 from tools.cores import aero, stand
 
 _LIB = stand.library()
@@ -32,7 +34,11 @@ KIND = 'rotor'
 
 #: The page's flights, one after the other and again: the routine first - the boards warm and
 #: their observers out of UNCERTAIN before the course asks its lean of them.
-CARD = sweep.opened(aerobatics.CARD, *aerobatics.SWEEP) + course.CARD
+CARD = aerobatics.CARD + course.CARD
+
+#: What of its pack each of the card's flights takes, the routine's and the course's: by flight on stand-in boards 0.31 and
+#: 0.33, and a tenth over. Begun on less than that over its reserve, a flight ended on 0.06 of its pack.
+NEEDS = (0.34, 0.37)
 
 #: Each rotor's machine and its trip for a flight, A, the board's rating (`machine.aircraft.pull`).
 PROFILE, I_TRIP = aircraft_compile.MOTOR, 100.0
@@ -47,9 +53,6 @@ SPOOL_RAD_S2 = pull.slew(pull.I_WEP)
 LEAST_RAD_S = quad.IDLE_RAD_S
 #: The motor's flux linkage, Wb, where none is told.
 LAMBDA_WB = 0.002
-
-#: A rotor is started on this current, A, its vector turned up to the idle over this long, s.
-START_A, START_S = 15.0, 0.4
 
 #: The observers' states out of UNCERTAIN, the margin off its floor.
 GO = ('CONVERGING', 'STABLE')
@@ -87,7 +90,7 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
     reads its chain up (`GateStage.on`), the 63100's model under the propeller's inertia, a flight's
     clamp, its record's gains commissioning's arithmetic on that motor - on the record's placeholders
     the board's law trips at the first torque -, its own loop on the rotor's speed laid - a slew, the
-    pole pairs, the speed's PI -, the rotor at its idle (`spun`) once `go` returns: the flight's
+    pole pairs, the speed's PI -, the rotor at its idle (`drives.started`) once `go` returns: the flight's
     command, every board of a side-by-side arming armed (`armed.armed`). An emulated board's bus
     piloted by `stood` - every board's STO armed, then the bus's pilot once -, else its own; motor
     profile `profile` (defaulting to the shared `PROFILE`).
@@ -122,24 +125,18 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
                              prefilter=Slew(pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
     board.ctrl.wire('omega_hat', 'iq_ref', LOOP_HZ)
     rotor = {'rig': rig, 'rotor': rotor_m, 'pairs': pairs, 'w': 0.0, 'w_hat': 0.0, 'iq': 0.0,
-             'amps': 0.0, 'angle': 0.0, 'ask': 0.0, 'cut': False, 'fault': None,
+             'amps': 0.0, 'angle': 0.0, 'ask': 0.0, 'run': drives.REST, 'fault': None,
              'budget': {}, 'ident': {}, 'board_c': None,
              'cooling': mheat.cooling_state(cooling=quad.COOLING),
              'slot': drive._slot, 'buf': (ctypes.c_double * 5)()}
     if go is not None:
         go()
-    spun(rotor)
+    drives.started(rotor, quad.IDLE_RAD_S)
     if warm_s:
         from terminal.views.quad import flying
         board.thermal.fast_forward(warm_s, live=True)
         flying.step_sink(rotor, 0.0, flightpack.open_volts(1.0), warm_s, 0.0, quad.COOLING)
     return rotor
-
-
-def spun(rotor):
-    """Start `rotor` from rest to idle and close its speed loop (`flying.spun`)."""
-    from terminal.views.quad import flying
-    flying.spun(rotor)
 
 
 def asked(rotor, speed):
@@ -164,25 +161,42 @@ def fresh():
     return {'stage': CARD[0][0], 'apex': 0.0, 'share': 1.0, 'over': 0.0, 'lap': None,
             'owed': 0.0, 'read': 0.0, 'core': aero.Core(), 'top': top,
             'pull': aerokin.HEADROOM * top, 'row': dict(aerobatics.DOWN),
-            'stood': 0.0, 'cells': cells, 'peak': {'watts': 0.0, 'low': cells['volts']},
+            'stood': 0.0, 'cells': cells, 'needs': NEEDS, 'peak': {'watts': 0.0, 'low': cells['volts']},
             'air': weather.air(), 'eyes': senses.eyes(), 'wreck': None, 'crashes': 0}
 
 
-def shell(flight, rotors):
+def fitness(flight, hold, need=0.0):
+    """(whether the flight's pack is at its reserve; whether the craft is fit for a flight that takes `need` of it: that
+    over the reserve, and every board holding the flight's clamp, `hold` the least of them)."""
+    left = flight['cells']['left']
+    return left <= flightpack.RESERVE, left > flightpack.RESERVE + need and hold >= pull.I_MAX
+
+
+def coming(flight, route):
+    """What of its pack the flight the card is on, or waits to begin, takes (`needs`)."""
+    flights = sum('fit' in waits for waits in route['plan']['waits'][:route['row'] + 1])
+    return flight['needs'][max(1, min(flights, len(flight['needs']))) - 1]
+
+
+def waiting(flight, need):
+    """What a craft not fit for a flight that takes `need` waits for: its pack changed, or its boards cool."""
+    return 'swap' if flight['cells']['left'] <= flightpack.RESERVE + need else 'cool'
+
+
+def shell(flight, rotors, need=0.0):
     """(the pull a row has, m/s^2 a kg; whether the flight is spent; whether it is fit) as
     the action space has it now: the rotors' top on the clamp the board with the least in it
     holds (`thermal.budget`'s `hold_amps`) - the flight's at the most - and on the pack's
     charge, HEADROOM of it; spent with its pack at its reserve or that pull under what the
-    frame is sped up on at the least, fit with a pack over its reserve and every board
-    holding the flight's clamp. Each board holds its own clamp to what it may carry, and no
+    frame is sped up on at the least, fit (`fitness`) for a flight that takes `need`. Each board holds its own clamp to
+    what it may carry, and no
     node of it comes to its throttle: asked by a rule on the envelopes' room, read ten times
     a second, full tilt had the four at 57 A for 0.1 s, then each throttled on its own - 33,
     8, 32 and 18 A - and the frame went over to 83 degrees."""
-    left = flight['cells']['left']
     hold = min([pull.I_WEP] + [(r['budget'] or {}).get('hold_amps', pull.I_WEP) for r in rotors])
-    have = aerokin.HEADROOM * pull.thrust(pull.top(left, min(pull.I_MAX, hold))) / quad.MASS_KG
-    flat = left <= flightpack.RESERVE
-    return have, flat or have < aerokin.LEAST * quad.GRAVITY, not flat and hold >= pull.I_MAX
+    have = aerokin.HEADROOM * pull.thrust(pull.top(flight['cells']['left'], min(pull.I_MAX, hold))) / quad.MASS_KG
+    flat, fit = fitness(flight, hold, need)
+    return have, flat or have < aerokin.LEAST * quad.GRAVITY, fit
 
 
 def struck(flight):
@@ -221,23 +235,32 @@ def passed(rotors, sky, route, law, flight, clock, dt, *, step_fn=None):
         yield clock, frame
 
 
-def _driven(rotors, sky, law, flight, name, told, have, *, pitch, dt):
-    """The card's row `name` flown `dt` s on the pull `have`: parked, spooled up, or the core's passes."""
-    from terminal.views.quad import flying
-    if name == 'idle':
-        flying.parked(rotors, sky, flight, dt)
-        return
-    if name == 'spool' and any(r['cut'] for r in rotors):
-        flying.start_step(rotors, sky, flight, dt)
-        return
-    for r in rotors:
-        if r['cut']:
-            spun(r)
-    core = flight['core']
-    spool = tuple(max(s) for s in zip(*[aerokin.spooled(
-        r['w'], quad.speed_for(have * quad.MASS_KG / 4.0), LEAST_RAD_S) for r in rotors]))
-    flown(rotors, sky, core, aero.payload(aerokin.step(
-        law, flight['row'], told, dt, have, tuple(core.out.head), pitch, spool=spool)), flight, dt)
+def readied(rotors, sky, flight, waits, dt, craft=quad):
+    """Whether the rotors were not flown this pass of `dt` s, for the row's `waits`: on the pad - waiting to be fit - each is
+    let run down and rests (`drives.rested`); off it, one not driven yet is started, the others kept turning (`drives.spooled`):
+    the card leaves its spool once all are driven, and none is started in the air."""
+    if 'fit' in waits:
+        ran(rotors, sky, flight, dt, craft.COOLING, drives.rested)
+    elif any(r['run'] != drives.DRIVEN for r in rotors):
+        ran(rotors, sky, flight, dt, craft.COOLING, functools.partial(drives.spooled, idle=craft.IDLE_RAD_S))
+    else:
+        return False
+    return True
+
+
+def ran(rotors, sky, flight, dt, cooling, each):
+    """The rotors `dt` s on, `each` (rotor, volts, s) theirs, the core none of it: the pack's bus, the boards' heat and the
+    air with them."""
+    for rotor in rotors:
+        each(rotor, flight['cells']['volts'], dt)
+    step_bus_and_heat(rotors, sky, flight, dt, cooling)
+    if flight.get('air') is not None:
+        weather.blown(flight['air'], dt)
+
+
+def words(law, spent, fit):
+    """What the card is told holds: the craft held, its flight spent, the craft fit to fly."""
+    return [word for word, holds in (('held', law['held']), ('spent', spent), ('fit', fit)) if holds]
 
 
 def step(rotors, sky, route, law, flight, clock, dt):
@@ -245,13 +268,14 @@ def step(rotors, sky, route, law, flight, clock, dt):
     payload of the frame as it flies (`aerokin.step`) on the pull the action space has for
     it (`shell`), and flown (`flown`): the core's passes on it, each rotor's loop after the
     thrust it is given within what its board holds, the frame in MuJoCo in the flight's air
-    among what stands - the course's gates for its flights alone. The burn's row falls
-    first; where the card waits to be fit a spent pack is changed and the boards cool.
+    among what stands - the course's gates for its flights alone. Where the card waits to be
+    fit a spent pack is changed and the boards cool.
     Struck (`quad.Sky.hit`), the quad is CRASHED: its rotors stopped (`fallen`), and CRASH_S on the
     frame on its spot and its flight begun again."""
     from terminal.views.quad import flying
     frame = sky.state(False)
-    have, spent, fit = shell(flight, rotors)
+    need = coming(flight, route)
+    have, spent, fit = shell(flight, rotors, need)
     was_lined = lined(route)
     sky.stand(was_lined)
     if flight.get('wreck') is None and frame['hit']:
@@ -263,19 +287,24 @@ def step(rotors, sky, route, law, flight, clock, dt):
     told = senses.told(flight.get('eyes'), frame)
     route['seen'] = dict(aerokin.seen(law, told, dt, flight['pull'], flight['top']),
                          spent=spent)
-    name, row = aerobatics.fly(route, clock, [word for word, holds in (
-        ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])
+    name, row = aerobatics.fly(route, clock, words(law, spent, fit), all(r['run'] == drives.DRIVEN for r in rotors))
     now_lined = lined(route)
     if now_lined != was_lined:
         sky.stand(now_lined)
         sky.reset()
         begun(law, flight)
-        flying.park(rotors)
+        rested(rotors)
     flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
-    _driven(rotors, sky, law, flight, name, told, have, pitch=route['seen']['pitch'], dt=dt)
-    if 'fit' in route['card'][route['row']][4].split() and not fit:
-        return 'swap' if flight['cells']['left'] <= flightpack.RESERVE else 'cool'
-    return aerokin.FALL if name == 'burn' and law['doing'] == aerokin.FALL else name
+    waits = route['plan']['waits'][route['row']]
+    if not readied(rotors, sky, flight, waits, dt):
+        core = flight['core']
+        spool = tuple(max(s) for s in zip(*[aerokin.spooled(
+            r['w'], quad.speed_for(have * quad.MASS_KG / 4.0), LEAST_RAD_S) for r in rotors]))
+        flown(rotors, sky, core, aero.payload(aerokin.step(
+            law, row, told, dt, have, tuple(core.out.head), route['seen']['pitch'], spool=spool)), flight, dt)
+    if 'fit' in waits and not fit:
+        return waiting(flight, need)
+    return name
 
 
 def begun(law, flight):
@@ -292,66 +321,19 @@ def begun(law, flight):
                   eyes=senses.eyes() if flight.get('eyes') else None)
 
 
-def fallen(rotors, sky, flight, dt, cut=True):
-    """A wreck `dt` s on: its rotors `cut` - run down on their propellers' drag: asked to a
-    stand through its loop, a sensorless rotor hunted about it at 17 A -, the pack's bus, the
-    boards' heat and their airspeed, the frame where it falls."""
-    cells, air, watts = flight['cells'], flight.get('air'), 0.0
-    for rotor in rotors:
-        drive = rotor['rig'].board.drive
-        turned(rotor, dt)
-        watts += stated(rotor)
-        if cut and not rotor['cut']:
-            rotor['rig'].board.ctrl.off()
-            drive.write(iq_ref=0.0)
-            rotor.update(ask=0.0, cut=True)
-        rm = rotor.get('rotor', pull.ROTOR)
-        drive.model.configure(b=rm.b, vdc=cells['volts'],
-                              load=rm.drag * rotor['w'] * abs(rotor['w']))
-    flightpack.drawn(cells, watts, dt)
-    told, through = weather.airspeeds(sky.state(False), air)
-    from terminal.views.quad import flying
-    for rotor in rotors:
-        heat = rotor['rig'].board.thermal
-        heat.airspeed(told, truth=through)
-        heat.fast_forward(dt * heat.haste, live=True)
-        flying.step_sink(rotor, rotor.get('amps') or 0.0, cells['volts'], dt * heat.haste,
-                         through, quad.COOLING, switching=not rotor.get('cut'))
-    if air is not None:
-        weather.blown(air, dt)
+def fallen(rotors, sky, flight, dt):
+    """A wreck `dt` s on: its rotors let go (`drives.fallen`), the pack's bus and the boards' heat with them, the frame where
+    it falls in the flight's air."""
+    ran(rotors, sky, flight, dt, quad.COOLING, drives.fallen)
+    speeds = [r['w'] for r in rotors]
     if hasattr(sky, '_rotors'):
-        sky.step([r['w'] for r in rotors], dt, air, driven=True)
+        sky.step(speeds, dt, flight.get('air'), driven=True)
     else:
-        sky.step([r['w'] for r in rotors], dt, air)
-
-
-ANGLE_WRAP = stand.ANGLE_WRAP
-
-
-def turned(rotor, dt):
-    """A rotor `dt` s on by the flight's clock - not the wall's: the pass's seconds, however
-    late -: its speed as it turns and as its board estimates it, one read of its model."""
-    drive = rotor['rig'].board.drive
-    drive.paced(dt)
-    motor = drive.model.read()
-    rotor['w'] = motor['omega'] / rotor['pairs']
-    rotor['w_hat'] = (motor.get('omega_hat') or 0.0) / rotor['pairs']
-    rotor['angle'] = (rotor['angle'] + rotor['w'] * dt) % ANGLE_WRAP
-
-
-def stated(rotor):
-    """What a rotor's board says of itself, a step's: its fault, its currents; the watts its
-    stage takes (`pull.watts`)."""
-    now = rotor['rig'].board.drive.state()
-    rotor['fault'] = now.get('fault')
-    rotor['iq'] = now.get('iq') or 0.0
-    rotor['amps'] = math.hypot(now.get('id') or 0.0, rotor['iq'])
-    return pull.watts(rotor['w'], rotor['iq'], rotor['amps'], rotor.get('rotor', pull.ROTOR))
+        sky.step(speeds, dt, flight.get('air'))
 
 
 def step_drives(rotors, periods):
-    """Advance each stand-in drive by `periods` 50 kHz ticks in C (`world_drives_pass`), a cut
-    one's bridge off."""
+    """Advance each stand-in drive by `periods` 50 kHz ticks in C (`world_drives_pass`)."""
     stand.drives_pass(rotors, periods, TICK_S, FAULTS)
 
 
@@ -368,7 +350,8 @@ def step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):
         heat = rotor['rig'].board.thermal
         heat.airspeed(told, truth=through)
         heat.fast_forward(dt * heat.haste, live=True)
-        flying.step_sink(rotor, rotor.get('amps') or 0.0, volts, dt * heat.haste, through, cooling)
+        flying.step_sink(rotor, rotor.get('amps') or 0.0, volts, dt * heat.haste, through, cooling,
+                         switching=rotor['run'] not in (drives.REST, drives.FREE))
 
 
 def flown(rotors, sky, core, payload, flight, dt):
@@ -414,17 +397,17 @@ def flown(rotors, sky, core, payload, flight, dt):
 
 def kept(flight, stood, stage, off, frame, dt):
     """The flight's own after a pass at `stage`, seen `frame`: a spent pack changed where it
-    has `stood` SWAP_S to be - those seconds back -, a flight's peaks and its seconds over
-    its clamp from where it is `off` that floor, its apex."""
+    has `stood` SWAP_S to be - those seconds back -, a flight's peaks, its seconds over
+    its clamp and its apex from where it is `off` that floor."""
     cells, peak = flight['cells'], flight['peak']
     stood = stood + dt if stage == 'swap' else 0.0
     if stood >= SWAP_S:
         cells.update(flightpack.pack())
     if off:
         peak.update(watts=0.0, low=cells['volts'])
-        flight['over'] = 0.0
+        flight.update(over=0.0, apex=0.0)
     peak.update(watts=max(peak['watts'], cells['watts']), low=min(peak['low'], cells['volts']))
-    flight['apex'] = frame['h'] if stage == 'full tilt' else max(flight['apex'], frame['h'])
+    flight['apex'] = max(flight['apex'], frame['h'])
     return stood
 
 
@@ -446,14 +429,18 @@ def ways(card):
     return next((getattr(f[1], 'ways', None) or True for f in card if 'lapped' in f[4].split()), True)
 
 
-def reset(rotors):
-    """Every rotor from rest again (`spun`): the frame back on the floor, at their idle."""
+def rested(rotors):
+    """The craft put on its pad, its rotors at rest (`drives.put`)."""
     for rotor in rotors:
-        rotor['rig'].board.drive.model.reset()
-        rotor['rig'].board.drive.set_theta(0.0)
+        drives.put(rotor)
+
+
+def reset(rotors):
+    """... and their boards' strips cool: the flights begun again."""
+    rested(rotors)
+    for rotor in rotors:
         if 'cooling' in rotor:
             rotor['cooling'] = mheat.cooling_state(cooling=quad.COOLING)
-        spun(rotor)
 
 
 def warmth(rig):

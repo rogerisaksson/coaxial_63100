@@ -68,18 +68,6 @@ def _copy(val):
     return val.copy() if hasattr(val, 'copy') else val
 
 
-def park(rotors):
-    """Shut every rotor completely off (0 rpm, 0 A, stationary blades) without disturbing thermal state."""
-    for r in rotors:
-        board = r['rig'].board
-        board.ctrl.off()
-        board.ctrl.drop()
-        board.drive.off()
-        board.drive.model.reset()
-        board.drive.set_theta(0.0)
-        r.update(w=0.0, w_hat=0.0, iq=0.0, amps=0.0, ask=0.0, cut=True, spin_t=None)
-
-
 def board_airflow(rotor, through):
     """Effective airflow across the 17 g board heatsink strip (m/s): flight airspeed plus rotor wash."""
     from coaxial.model import thermal_app
@@ -97,119 +85,20 @@ def step_sink(rotor, amps, volts, dt, through, cooling, switching=True):
         rotor['cooling'], amps, volts, dt, board_airflow(rotor, through), cooling, switching=switching)
 
 
-def parked(rotors, sky, flight, dt, craft=None):
-    """Hold the craft dead-off and stationary on the pad while advancing pack, weather, and thermal observers."""
-    if craft is None:
-        from machine.aircraft import quad as craft
-    if any(not r['cut'] for r in rotors):
-        park(rotors)
-    cells, air = flight['cells'], flight.get('air')
-    flightpack.drawn(cells, 0.0, dt)
-    told, through = weather.airspeeds(sky.state(False), air)
-    for r in rotors:
-        heat = r['rig'].board.thermal
-        heat.airspeed(told, truth=through)
-        heat.fast_forward(dt * heat.haste, live=True)
-        step_sink(r, 0.0, cells['volts'], dt * heat.haste, through, craft.COOLING, switching=False)
-    if air is not None:
-        weather.blown(air, dt)
-
-
-def start_s(rotor):
-    """Open-loop stepper ramp duration scaled by rotor inertia so pull-out torque margin matches the quad."""
-    rm = rotor.get('rotor', pull.ROTOR)
-    return qflight.START_S * max(1.0, rm.j / pull.ROTOR.j)
-
-
-def spun(rotor):
-    """A rotor from rest to its idle, its board's loop on it there: started as a stepper is -
-    its vector turned up to the idle -, the law's estimate on the back-EMF by the time the
-    loop has it."""
-    from coaxial.control.motion import started
-    from machine.aircraft import quad
-    board, idle = rotor['rig'].board, quad.IDLE_RAD_S * rotor['pairs']
-    drive, loop = board.drive, board.ctrl
-    loop.off()
-    loop.drop()
-    started(drive, lambda seconds: (drive.paced(seconds), drive.state()), qflight.START_A, idle,
-            start_s(rotor))
-    loop.rows([(0.0, quad.IDLE_RAD_S)])
-    loop.on()
-    rotor.update(ask=quad.IDLE_RAD_S, cut=False)
-
-
-def start_step(rotors, sky, flight, dt, craft=None):
-    """Advance sensorless open-loop align+ramp from 0 rpm in real-time `dt` increments without blocking."""
-    from coaxial.control.motion import SETTLE_S
-    if craft is None:
-        from machine.aircraft import quad as craft
-    idle_w = float(craft.IDLE_RAD_S)
-    cells, air, watts = flight['cells'], flight.get('air'), 0.0
-    for r in rotors:
-        board = r['rig'].board
-        drive, loop = board.drive, board.ctrl
-        rm = r.get('rotor', pull.ROTOR)
-        amps = pull.caught(r['w'], rm, qflight.START_A, drive.params()['drv_w_hi'])
-        if not r['cut'] or (r.get('spin_t') is None and amps > pull.I_MAX):
-            qflight.turned(r, dt)
-            watts += qflight.stated(r)
-            drive.model.configure(b=rm.b, vdc=cells['volts'], load=rm.drag * r['w'] * abs(r['w']))
-            continue
-        idle, ramp_s = idle_w * r['pairs'], start_s(r)
-        st = r.get('spin_t')
-        if st is None:
-            loop.off()
-            loop.drop()
-            drive.model.configure(b=rm.b, load=0.0, vdc=cells['volts'])
-            drive.write(id_ref=amps, iq_ref=0.0, theta=drive.state()['theta_hat'],
-                        omega_target=idle, accel=idle / (0.75 * ramp_s))
-            drive.hold()
-            st = 0.0
-        nxt = st + dt
-        if st < ramp_s <= nxt:
-            drive.paced(ramp_s - st)
-            drive.write(id_ref=0.0)
-            drive.on('sensorless')
-            if nxt - ramp_s > 1e-9:
-                drive.paced(nxt - ramp_s)
-            motor = drive.model.read()
-            r['w'], r['w_hat'] = motor['omega'] / r['pairs'], (motor.get('omega_hat') or 0.0) / r['pairs']
-            r['angle'] = (r['angle'] + r['w'] * dt) % qflight.ANGLE_WRAP
-        else:
-            qflight.turned(r, dt)
-        watts += qflight.stated(r)
-        load = rm.drag * r['w'] * abs(r['w']) if nxt >= ramp_s else 0.0
-        drive.model.configure(b=rm.b, vdc=cells['volts'], load=load)
-        r['spin_t'] = nxt
-        if nxt >= ramp_s + SETTLE_S - 1e-9:
-            loop.rows([(0.0, idle_w)])
-            loop.on()
-            r.update(ask=idle_w, cut=False, spin_t=None)
-    flightpack.drawn(cells, watts, dt)
-    told, through = weather.airspeeds(sky.state(False), air)
-    for r in rotors:
-        heat = r['rig'].board.thermal
-        heat.airspeed(told, truth=through)
-        heat.fast_forward(dt * heat.haste, live=True)
-        step_sink(r, r.get('amps') or 0.0, cells['volts'], dt * heat.haste, through, craft.COOLING)
-    if air is not None:
-        weather.blown(air, dt)
-
-
 def wrecked(rotors, sky, route, law, flight, clock, dt, *, begun):
-    """The wreck `dt` s older where it lies, its rotors stopped (`flight.fallen`); CRASH_S on, the craft on its spot and
-    its flight `begun` (law, flight) again at the card's last row that waits to be fit, its first where none does."""
+    """The wreck `dt` s older where it lies, its rotors let go (`flight.fallen`); CRASH_S on, the craft on its spot, its
+    rotors at rest and its flight `begun` (law, flight) again at the card's last row that waits to be fit, its first where
+    none does."""
     flight['wreck']['for'] += dt
-    again = flight['wreck']['for'] >= qflight.CRASH_S
-    if again:
-        row = max((k for k in range(route['row'] + 1) if 'fit' in route['card'][k][4].split()), default=0)
-        route.update(row=row, at=clock, was=dict(route['card'][row][1]), holds=())
-        route.pop('lap', None)
-        sky.reset()
-        begun(law, flight)
-        qflight.reset(rotors)
-        flight['wreck'] = None
-    qflight.fallen(rotors, sky, flight, dt, not again)
+    if flight['wreck']['for'] < qflight.CRASH_S:
+        qflight.fallen(rotors, sky, flight, dt)
+        return
+    pads = [k for k, waits in enumerate(route['plan']['waits'][:route['row'] + 1]) if 'fit' in waits]
+    aerobatics.begun(route, max(pads, default=0), clock)
+    sky.reset()
+    begun(law, flight)
+    qflight.reset(rotors)
+    flight.update(wreck=None, apex=0.0)
 
 
 def _buses(port, count, sim_placed):
@@ -272,7 +161,7 @@ class Flight:
             self.sky = craft.Sky(grounds.world(getattr(flown, 'FIELD', None)))
             told(SKY_LAID, 'SKY IN MUJOCO')
             self.route, self.law, self.flight = aerobatics.routine(flown.CARD), aerokin.fresh(), flown.fresh()
-            warm_tracks(flown, self.flight)
+            warm_tracks(flown, self.flight, craft)
             warm_core(self.flight['core'], self.sky, self.law, self.flight, models)
             told(CORE_WARMED, 'CORE WARMED')
             self.rotors, failed = arming.armed(flown, opened, models, bool(buses), lambda k, n: told(
@@ -300,12 +189,11 @@ class Flight:
             weather.kept(flight['air'])
         if command.get('reset'):
             self.sky.reset()
-            self.route.pop('lap', None)
-            self.route.update(aerobatics.routine(self.flown.CARD), at=self.t)
+            aerobatics.begun(self.route, 0, self.t)
             self.flown.begun(self.law, flight)
             self.flown.reset(self.rotors)
             flight['cells'].update(flightpack.pack())
-            flight.update(apex=0.0, share=1.0, over=0.0, gone=0.0, stood=0.0, wreck=None)
+            flight.update(stage=self.flown.CARD[0][0], lap=None, apex=0.0, share=1.0, over=0.0, stood=0.0, wreck=None)
             self.frame, self.epoch = self.sky.state(), self.epoch + 1
 
     def step(self):

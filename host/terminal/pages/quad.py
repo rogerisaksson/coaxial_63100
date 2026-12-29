@@ -1,4 +1,4 @@
-"""QUAD: four coaxial boards lifting a frame, full tilt into the sky and a stop 10 cm up."""
+"""QUAD: four coaxial boards lifting a frame, full tilt into the sky and a stop over the pad."""
 from terminal.loader import call, common
 
 HEADLINE, KEY, WHAT = 'QUAD ACRO FLYING', 'D', 'four rotors, full tilt and back'

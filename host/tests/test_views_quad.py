@@ -87,21 +87,21 @@ def test_its_wind_is_pointed(report):
 #: page starved past it has not landed in LANDED_S (page_kit).
 BEHIND = 0.2
 
-#: The page's pack for its test, A h: a first flight whole, spent early in the second - on the
-#: flight's own seconds (clock=1) the routine takes 0.152 on the 16x14s; 0.19 was spent in its descend.
-TEST_PACK_AH = 0.21
+#: The page's pack for its test, A h: a first flight whole, what it leaves enough for a second to begin on
+#: (`flight.NEEDS`), that one spent in the air - on the flight's own seconds (clock=1) the routine takes 0.30 on the 16x14s.
+TEST_PACK_AH = 0.69
 
 
 def test_the_page_flies_four_boards(report):
     """The page on its four stand-in boards and a small pack, into its third flight: the quad
-    drawn in the viewport; flown from its first hover, no observer STABLE yet, inside the
-    boards' envelopes - none tripped, full tilt into their throttle; full tilt past 20 m, the
-    fall burned to a stop over the floor and held at 10 cm; the bus drooping under it; the pack
-    spent in the second flight, the way down, a charged one on the floor and its routine again
-    - the observers kept through it all."""
-    from machine.aircraft import aerobatics, flightpack, quad
+    drawn in the viewport; flown from its first figure, no observer STABLE yet, inside the
+    boards' envelopes - none tripped, its hardest pulls into their throttle at most; full tilt past 18 m, the
+    fall burned to its stand over the pad; the bus drooping under its loops; the pack
+    spent in the second flight, its line flown to its end, the way down, a charged one on the floor and its
+    routine again - the observers kept through it all."""
+    from machine.aircraft import aerobatics, flightpack, planned, quad
     from terminal.views.quad import flight as flown
-    first = aerobatics.CARD[[name for name, *_row in aerobatics.CARD].index('hover') + 1][0]
+    first, stand = aerobatics.CARD[2][0], planned.kept('figures')['at'][-1][1]
     # The routine alone, flight after flight, into the one after the pack's change.
     rows, frames, rate = paged(aerobatics.CARD, lambda flew, now: now == first and 'swap' in flew,
                                TEST_PACK_AH)
@@ -116,10 +116,10 @@ def test_the_page_flies_four_boards(report):
     report.check('the quad drawn in the viewport, every frame',
                  min(f['cells'] for f in frames) >= 50, '%d braille cells at the least'
                  % min(f['cells'] for f in frames))
-    early = [r for r in rows if r['name'] == first][:1]
-    hard = [r for r in rows if r['name'] in ('full tilt', 'burn')]
-    report.check('the quad flown from its first hover, no observer STABLE yet; no board tripped and '
-                 'nothing struck, full tilt and the burn into the boards\' throttle at most',
+    early, figures = [r for r in rows if r['name'] == first][:1], [part for part, _end in planned.kept('figures')['stages']]
+    hard = [r for r in rows if r['name'] in figures]
+    report.check('the quad flown from its first figure, no observer STABLE yet; no board tripped and '
+                 'nothing struck, its figures into the boards\' throttle at most',
                  bool(early) and 'STABLE' not in early[0]['states']
                  and not any(r['tripped'] or r['name'] == 'crashed' for r in rows)
                  and bool(hard) and max(r['soa'] for r in hard) <= 1.0,
@@ -134,28 +134,20 @@ def test_the_page_flies_four_boards(report):
                  max(known) == 4 and all(b >= a for a, b in zip(known, known[1:])),
                  '%d known at the end, fewer after more %d times' % (
                      known[-1], sum(b < a for a, b in zip(known, known[1:]))))
-    tilt = [r for r in rows if r['name'] == 'full tilt']
-    held = [r['y'] for r in rows if r['name'] == 'hold']
-    low = min((r['y'] for r in rows if r['name'] in ('burn', 'hold')), default=math.nan)
-    report.check('full tilt past 15 m',
-                 bool(tilt) and max(r['y'] for r in rows) >= 15.0,
-                 '%.1f A at most, %.1f m' % (max((r['amps'] for r in tilt), default=0.0),
-                                            max(r['y'] for r in rows)))
-    report.check('the fall burned to a stop over the floor, held at 10 cm',
-                 low >= 0.05 and bool(held) and abs(held[-1] - quad.FLOOR_M) <= 0.05,
-                 'lowest %.3f m, held at last %.3f m' % (low, held[-1] if held else math.nan))
-    sag = min((r['volts'] for r in tilt), default=math.nan)
-    # The bus's start: the first two seconds' middle, the rotors' spool to their idle in it. Full tilt's
-    # kilowatt a step's: 0.15 s of its two, a frame's read 814 W on CI.
+    burn = [r for r in rows if r['name'] == 'burn']
+    report.check('full tilt past 18 m, the fall burned to its stand %.1f m over the pad, never 10 cm under it' % stand,
+                 max(r['y'] for r in rows) >= 18.0 and bool(burn) and min(r['y'] for r in burn) >= stand - 0.10
+                 and abs(burn[-1]['y'] - stand) <= 0.05,
+                 '%.1f m; lowest %.3f m, at last %.3f m' % (
+                     max(r['y'] for r in rows), min((r['y'] for r in burn), default=math.nan), burn[-1]['y'] if burn else math.nan))
+    # The bus's start: the first two seconds' middle, the rotors' spool to their idle in it.
     early = sorted(r['volts'] for r in rows if r['t'] - rows[0]['t'] <= 2.0)
     full = early[len(early) // 2]
-    report.check('the bus droops a volt and more under full tilt\'s kilowatt, 63 V at its start',
+    sag = max((flightpack.open_volts(r['left']) - r['volts'] for r in hard), default=math.nan)
+    report.check('the bus droops a volt and more under its figures\' kilowatts, 63 V at its start',
                  -1.5 < full - flightpack.open_volts(1.0) < 0.2
-                 and bool(tilt) and max(r['watts'] for r in tilt) >= 1000.0
-                 and sag <= flightpack.open_volts(tilt[0]['left']) - 1.0,
-                 '%.1f V at its start; %.1f V under %.0f W, %.1f open' % (
-                     full, sag, max((r['watts'] for r in tilt), default=math.nan),
-                     flightpack.open_volts(tilt[0]['left']) if tilt else math.nan))
+                 and bool(hard) and max(r['watts'] for r in hard) >= 2000.0 and sag >= 1.0,
+                 '%.1f V at its start; %.1f V down under %.0f W' % (full, sag, max((r['watts'] for r in hard), default=math.nan)))
     names = [name for name, _rows in spans(rows)]
     swap = names.index('swap') if 'swap' in names else len(names)
     spent = next((r for r in rows if r['left'] <= flightpack.RESERVE), None)

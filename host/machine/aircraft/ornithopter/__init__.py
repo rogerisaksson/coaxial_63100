@@ -27,14 +27,15 @@ from machine.aircraft.ornithopter.airframe import (AFT_Z, BLADE_PITCH, BODY_CDA,
 from machine.aircraft.ornithopter.law import Core
 from machine.aircraft.ornithopter.sky import Sky
 
-#: Derived course acceleration sphere, axial inflow ceiling, dedicated card, and dynamic sphere.
-COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
+#: What its lines are flown by (`course.Flier`); its course's acceleration sphere, its card on its own crossings and the
+#: sphere on what it has.
+FLIER, COURSE_SPHERE, COURSE_CARD, course_sphere = _course.craft_setup(
     _af, _course.ORNI_WAYS, _quick(_af.ATT_KP) * (_SO3['smooth_pole_base'] + _SO3['smooth_pole_boost']), _course.ORNI_WAYS_G)
 
 #: The ornithopter's sweep along the runway (`sweep.opened`, as the helicopter's `SWEEP`): two trips at its dive's
 #: ceiling, a figure on every leg - out a double flip, a double roll and a leg inverted, back low tail first, then
 #: sideways (`sweep.faced`); nothing struck.
-SWEEP = (COURSE_PITCH, 2, ((0, 3.0, 1.0, (('flip', -2.0),)), (1, 2.0, 1.3, _sweep.faced(math.pi)),
+SWEEP = (FLIER._replace(share=_sweep.SHARE), FLIER.pitch, 2, ((0, 3.0, 1.0, (('flip', -2.0),)), (1, 2.0, 1.3, _sweep.faced(math.pi)),
                           (2, 4.0, 1.0, (('roll', 2.0),)), (2, 20.0, 1.0, (('nose', -1.0),)),
                           (3, 2.0, 1.3, _sweep.faced(-0.5 * math.pi))), 3.0)
 
@@ -45,5 +46,5 @@ __all__ = [
     'RHO', 'ROTOR', 'ROTOR_INERTIA', 'SANDSTORM_DIVE', 'SHOULDER_X', 'SHOULDER_Y', 'SKID_M',
     'SKID_X', 'STREAMS', 'STRUT_Z', 'STUNTS', 'W_TOP', 'WING_CHORD', 'WING_SPAN',
     'flap_thrust', 'drive_loads', 'row_from_payload', 'wing_kinematics', 'Core', 'Sky',
-    'COURSE_SPHERE', 'COURSE_PITCH', 'COURSE_CARD', 'course_sphere', 'SWEEP',
+    'COURSE_SPHERE', 'FLIER', 'COURSE_CARD', 'course_sphere', 'SWEEP',
 ]

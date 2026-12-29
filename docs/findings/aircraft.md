@@ -2,7 +2,9 @@
 
 The helicopter, the ornithopter and the aerobat on two boards each, one core
 under three names (`machine.aircraft.helicopter`, `machine.aircraft.ornithopter`,
-`machine.aircraft.aerobat`, `machine.aircraft.wingborne`); the quad's own: [quad](quad.md).
+`machine.aircraft.aerobat`, `machine.aircraft.wingborne`); the quad's own:
+[quad](quad.md); their shows, and the hold they are caught on:
+[routines](routines.md).
 
 ## Helicopter and ornithopter
 
@@ -242,4 +244,5 @@ bare (shafts, mast, swashplate, cranks, spars, every blade and surface).
   (`0.020 -> 0.010 m` quad, `0.023 -> 0.014 m` heli, `0.022 -> 0.015 m` orni),
   and gusty `sweep` tracks straight on rails (`< 1 deg` ripple on quad,
   `cyc = 0.00` on helicopter; `test_rotary_lqr_step_and_gust`,
-  `test_metacompiler_solver` 32/32, `test_compiled` 3/3 bit-exact).
+  `test_metacompiler_solver` 32/32, `test_compiled` 3/3 bit-exact). The rotorcraft's
+  hold since: critically damped at 1.5 of the cascade ([routines](routines.md)).

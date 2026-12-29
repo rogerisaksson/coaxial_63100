@@ -243,13 +243,15 @@ static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aer
 /** The lift inside its task constraints: a height held is come to at `rise` from either
     side, a height risen from the payload's coming is a ceiling; neither while the rotors'
     axis lies flat or under. Then as much of it as the axis points where it is asked: none
-    while it points away; and what the rotors lose to the air along their axis, whatever
-    they are asked. */
+    while it points away; what a line's miss asks besides, along the axis wherever it points;
+    and what the rotors lose to the air along their axis, whatever they are asked. */
 static void pull(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
 {
   const uint32_t can = lt(UPRIGHT, in->r[4]);
   const uint32_t holds = can & set((p->constraints >> AERO_MAINTAIN) & 1U)
                          & known(p->constraint[AERO_MAINTAIN]);
+  const uint32_t besides = set((p->constraints >> AERO_WHOLE) & 1U)
+                           & ~set((p->constraints >> AERO_MAINTAIN) & 1U);
   const uint32_t caps = can & set((p->constraints >> AERO_ASCENT) & 1U)
                         & known(p->constraint[AERO_ASCENT]);
   const float    rise = s->p.rise;
@@ -266,6 +268,7 @@ static void pull(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_o
   (void)out;
   s->lift = most(s->lift, pick(holds, 0.0f, held));
   s->lift = (s->aim * least(s->lift, least(pick(holds, FREE, held), pick(caps, FREE, capped))))
+            + (one(besides) * s->p.mass * clean(p->constraint[AERO_BESIDES]))
             + (s->now[AERO_WEIGHT][AERO_THRUST] * s->p.mass * s->lost * through);
 }
 

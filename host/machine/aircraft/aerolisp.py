@@ -337,16 +337,22 @@ def _define_stunt(form, out, c):
 
 
 def _define_routine(form, out, c):
-    """A `(defroutine name (stage ..) ..)` as its card's rows."""
+    """A `(defroutine name (stage ..) ..)` as its card's rows; a `(line name)` among them a row of none: its craft's
+    line of that name stands there, flown to its end (`planned.stages`, `aerobat.airframe`)."""
     if len(form) < 3 or not isinstance(form[1], str):
         raise SyntaxError('defroutine requires a name and at least one subform')
-    stunts = out['stunts']
-    items = [_compile_stage(sub, stunts, c) for sub in form[2:]]
-    flown = [styles.styled(stunts[i['stunt']], out['knobs'].get(i['stunt'], ()), i['style'], i['duration'])
-             if 'style' in i else (stunts[i['stunt']], i['duration']) for i in items]
-    out['routines'][form[1]] = tuple(
-        (i['name'].replace('_', ' '), row, seconds, i.get('ramp', 0.0), i['gate'])
-        for i, (row, seconds) in zip(items, flown))
+    out['routines'][form[1]] = tuple(_routine_row(sub, out, c) for sub in form[2:])
+
+
+def _routine_row(sub, out, c):
+    """A routine's subform as its card's row: (its name, its setpoints, its seconds, those eased in, what it waits for)."""
+    if isinstance(sub, list) and len(sub) == 2 and sub[0] == 'line' and isinstance(sub[1], str):
+        return sub[1].replace('_', ' '), None, 0.0, 0.0, 'past'
+    stage = _compile_stage(sub, out['stunts'], c)
+    row, seconds = out['stunts'][stage['stunt']], stage['duration']
+    if 'style' in stage:
+        row, seconds = styles.styled(row, out['knobs'].get(stage['stunt'], ()), stage['style'], seconds)
+    return stage['name'].replace('_', ' '), row, seconds, stage.get('ramp', 0.0), stage['gate']
 
 
 #: The manifest's forms that define a thing under its name.

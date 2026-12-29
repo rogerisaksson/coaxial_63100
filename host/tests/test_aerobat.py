@@ -57,7 +57,8 @@ def _opening_in_wind():
     rc, rs = math.cos(airfield.RUNWAY_RAD), math.sin(airfield.RUNWAY_RAD)
     sky, core, law = aerobat.Sky(airfield.solids()), aerobat.Core(), aerokin.fresh()
     sky.stand(False)
-    route, air = aerobatics.routine(aerobat.CARD[:6]), weather.air(3)
+    opened = [row[0] for row in aerobat.CARD].index('prop-hang') + 1
+    route, air = aerobatics.routine(aerobat.CARD[:opened]), weather.air(3)
     max_roll, max_across, stage = 0.0, 0.0, 'idle'
     for k in range(int(55.0 / dt)):
         st = sky.state()
@@ -87,7 +88,8 @@ def test_aerobat_routine(report):
     ke = [p for p in c['knife pass'] if abs(p['knife']) > 0.99]
     tr = c['torque-roll']
     rh = [p for p in c['rolling harrier'] if p['roll_ang'] > 0.0]
-    turns = [p for p in c['knife pass'] + c['rolling harrier'] if abs(p['knife']) < 0.1 and p['roll_ang'] == 0.0]
+    # the opening's turns are the knife pass's: the rolling harrier's line is straight, begun off a box turn
+    turns = [p for p in c['knife pass'] if abs(p['knife']) < 0.1 and p['roll_ang'] == 0.0]
     gl, gd = [p['along'] for p in c['lift'] if p['h'] < 0.03], [p['along'] for p in land if p['h'] < 0.03]
     lo_a, hi_a = airfield.RUNWAY_ALONG
     report.check('aerobat rolls its runway, flies a knife-edge and low rolling harrier back and forth, and its 3D figures',
@@ -300,7 +302,7 @@ def test_so3_observer_and_inverted_abort(report):
     import test_quad
     check_so3_observer_and_smooth(report)
     full, inv = test_quad.flown(), []
-    for kind, min_tilt in (('roll', 170.0), ('flip', 170.0), ('orbit', 20.0), ('unwind', 20.0)):
+    for kind, min_tilt in (('tumble', 170.0), ('flip', 170.0), ('orbit', 20.0), ('unwind', 20.0)):
         most = max((r for r in full if r['name'] == kind), key=lambda r: r['tilt'])
         cut = test_quad.flown(spent_at=most['t'])
         idx = next((i for i, r in enumerate(cut) if r['flat']), len(cut))
@@ -310,7 +312,7 @@ def test_so3_observer_and_inverted_abort(report):
                     all(r['hit'] is None for r in cut),
                     min(r['h'] for r in way if r['name'] == 'descend') >= quad.FLOOR_M - 0.02,
                     abs(way[-1]['h']) <= 0.005 and abs(way[-1]['v']) <= 0.05))
-    report.check('spent upside-down in roll/flip or low-banked in orbit/unwind, the quad lands with no strike',
+    report.check('spent upside-down in its flips or low-banked in orbit/unwind, the quad lands with no strike',
                  all(all(row) for row in inv), str(inv))
 
 

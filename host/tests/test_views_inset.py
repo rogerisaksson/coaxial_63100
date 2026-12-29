@@ -175,21 +175,20 @@ def test_figures_are_watched_from_beside_the_field(report):
     import numpy as np
     from coaxial.graphics import (aerobat as aero_gfx, engine, helicopter as heli_gfx,
                                   ornithopter as orni_gfx, quadcopter, scenery, shapes)
-    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, course, helicopter, ornithopter, sweep
+    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, course, helicopter, ornithopter, quad, sweep
     from terminal.views import show_aerobat, show_helicopter, show_ornithopter, show_quad
     from terminal.views.aerobat import flight as aero_flown
     from terminal.views.helicopter import flight as heli_flown
     from terminal.views.ornithopter import flight as orni_flown
     from terminal.views.quad import flight as quad_flown
-    report.check('all four aircraft run their own warm-ups before their course, the three on rotors '
-                 'swept past the spectator first, each rotary craft on its own dedicated line',
+    report.check('all four aircraft run their own warm-ups before their course, two swept past the spectator first, '
+                 'each rotary craft on its own dedicated line',
                  all(page.CARD == sweep.opened(c.CARD, *c.SWEEP) + lap for page, c, lap in (
-                     (quad_flown, aerobatics, course.CARD), (heli_flown, helicopter, helicopter.COURSE_CARD),
-                     (orni_flown, ornithopter, ornithopter.COURSE_CARD)))
-                 and aero_flown.CARD == aerobat.CARD + airfield.CARD)
+                     (heli_flown, helicopter, helicopter.COURSE_CARD), (orni_flown, ornithopter, ornithopter.COURSE_CARD)))
+                 and quad_flown.CARD == aerobatics.CARD + course.CARD and aero_flown.CARD == aerobat.CARD + airfield.CARD)
     chased = {name: [quad_flown.lined({'card': card, 'row': k}) for k in range(len(card))] == [
         k >= n for k in range(len(card))] for name, card, n in (
-        ('quad', quad_flown.CARD, len(aerobatics.CARD) + 1), ('helicopter', heli_flown.CARD, len(helicopter.CARD) + 1),
+        ('quad', quad_flown.CARD, len(aerobatics.CARD)), ('helicopter', heli_flown.CARD, len(helicopter.CARD) + 1),
         ('ornithopter', orni_flown.CARD, len(ornithopter.CARD) + 1), ('aerobat', aero_flown.CARD, len(aerobat.CARD)))}
     report.check('each page chases its course alone, the aerobat its laps and not its opening',
                  all(chased.values()), '%s' % chased)
@@ -215,7 +214,7 @@ def test_figures_are_watched_from_beside_the_field(report):
         for at in ((0.0, 0.0, 0.0), (0.0, 1.5, 0.0), (40.0, 3.0, -30.0), (0.0, 30.0, 0.0)):
             camera = {'reach': 1.0, 'yaw': 0.0, 'pitch': 0.0, 'zoom': 1.0}
             for _ in range(200):
-                reach, centre = mod.look(camera, law, aerobatics.HIGH, dict(base, at=at), False, 0.02)
+                reach, centre = mod.look(camera, law, quad.STUNTS['high'], dict(base, at=at), False, 0.02)
             yaw, up = math.radians(camera['yaw']), -math.radians(camera['pitch'])
             axis = np.array([-math.cos(up) * math.sin(yaw), math.sin(up), -math.cos(up) * math.cos(yaw)])
             stood = np.asarray(centre) - axis * gfx.SIGHT * reach
@@ -229,12 +228,12 @@ def test_figures_are_watched_from_beside_the_field(report):
             seen.append(bool(np.allclose(stood, eye, atol=1e-6) and off < half
                              and share >= 0.99 * show_quad.FILL_MIN and (not low or len(rows) > 0)))
         camera = {'reach': 1.0, 'yaw': 0.0, 'pitch': 0.0, 'zoom': 1.0}
-        mod.look(camera, law, aerobatics.HIGH, dict(base, at=(0.0, 5.0, 0.0)), False, 0.02)
+        mod.look(camera, law, quad.STUNTS['high'], dict(base, at=(0.0, 5.0, 0.0)), False, 0.02)
         before = camera['yaw']
-        mod.look(camera, law, aerobatics.HIGH, dict(base, at=(10.0, 5.0, 0.0)), False, 0.02)
+        mod.look(camera, law, quad.STUNTS['high'], dict(base, at=(10.0, 5.0, 0.0)), False, 0.02)
         jumped = abs(camera['yaw'] - before)
         for _ in range(150):
-            mod.look(camera, law, aerobatics.HIGH, dict(base, at=(10.0, 5.0, 0.0)), False, 0.02)
+            mod.look(camera, law, quad.STUNTS['high'], dict(base, at=(10.0, 5.0, 0.0)), False, 0.02)
         settled = abs(camera['yaw'] - before)
         chase = {'reach': 1.0, 'yaw': 0.0, 'pitch': 0.0, 'zoom': 1.0, 'lens': 2.0}
         for _ in range(100):

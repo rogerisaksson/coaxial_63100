@@ -4,7 +4,8 @@ The quad on four coaxial boards: the frame in MuJoCo, the C core the quad
 flies on, the action space, the flights as text, the race. The shared flight
 stack: [aerodynamics](aerodynamics.md); the helicopter, the ornithopter and
 the aerobat: [aircraft](aircraft.md); drawn: [views](views.md). Findings:
-[quad](../findings/quad.md), [streams](../findings/streams.md).
+[quad](../findings/quad.md), [lines](../findings/lines.md),
+[streams](../findings/streams.md).
 
 Each module in its own words, as it stands:
 `python -X utf8 docs/structure.py FOLDER` (`host/machine/aircraft`). A row here
@@ -14,7 +15,8 @@ says what the module does not.
 | --- | --- |
 | `machine/aircraft/quad` | a quad on four coaxial boards in MuJoCo, a 2 kg frame on four direct-drive 63100 rotors under 16x14 propellers, the boards on one 15-cell pack: the frame and on what the rotors turn; the `Sky` the other crafts' skies build on |
 | `aero/` | a frame flown from a compiled intent (machine.aircraft.aerolisp's payload): the blend, oscillator and observers, the lift inside the constraints (aero.c), where the rotors' axis is asked and the torque there (aero_turn.c), the thrusts shared by an active set (aero_share.c); a choice a mask (aero_bits.h), no branch; host-tested; on the image behind device 14 (cmd_aero.c, `coaxial/devices/aero`) |
-| `host/tools/sim/` | quad_race (the quad's laps through fixed flights, a search over the plan and the line); streams (a text's streams flown on aero/, ideal rotors; a hover asked from upsets) |
+| `machine/aircraft/planned`, `raced` | a whole flight laid ahead as one line by its own time, and the row that flies the quad on it; the quad's course flight of its kept lap and its two ways at the ends |
+| `host/tools/sim/` | leasttime (the least-time line a craft's pull flies), quad_figures (the quad's figures as a table of places), quad_lines (both lines laid, kept, held to their bounds and flown); quad_race (the quad's laps through fixed flights, a search over the law's constants); streams (a text's streams flown on aero/, ideal rotors; a hover asked from upsets) |
 
 ## Suites
 
@@ -29,8 +31,9 @@ says what the module does not.
   the board's law on the stand-in: a rotor's top, reach and stage's watts,
   the four on the pack.
 - `test_quad.py` the quad's routine and payloads on aero/;
-  `test_quad_course.py` the course on ideal rotors; `test_sweep.py` the
-  three rotorcraft's sweep; `test_views_quad.py` and
+  `test_quad_course.py` the course on ideal rotors, its line held to its
+  bounds; `test_sweep.py` the helicopter's and the ornithopter's sweep;
+  `test_views_quad.py` and
   `test_views_quad_flight.py` the QUAD page on four stand-in boards;
   `test_views_flying.py` the crafts' flight in a process apart and the
   playback, never run ahead; `test_views_inset.py` the quad's camera on the

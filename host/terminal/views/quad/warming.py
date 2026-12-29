@@ -4,25 +4,24 @@ from machine.aircraft import aerobatics, aerokin, pull, weather
 from terminal.views.quad import flight as qflight
 
 
-def warm_tracks(flown, flight=None):
-    """Pre-build cached `sweep`, `course`/`airfield` splines, and speed profiles during boot."""
-    from machine.aircraft import course, sweep
-    card = getattr(flown, 'CARD', ())
-    if any(row[0] == 'sweep' for row in card):
+def warm_tracks(flown, flight, craft):
+    """Lay the lines of `craft`'s flights (`flown`) before its first pass: the quad's own plans, a sweep's, an airfield's, a
+    lap's and its speeds in the sphere the craft's pull of `flight` gives it."""
+    from machine.aircraft import course, planned, raced, sweep
+    givers = [row[1] for row in flown.CARD]
+    if raced.line in givers:
+        raced.whole(raced.LAPS)
+        planned.kept('figures')
+    if any(row[0] == 'sweep' for row in flown.CARD):
         sweep.track()
-    fld = getattr(flown, 'FIELD', None)
-    if fld is not None and hasattr(fld, 'track'):
-        fld.track()
-    for row in card:
-        if 'lapped' in str(row[4]).split():
-            ways = getattr(row[1], 'ways', None)
-            if fld is None and (ways is None or isinstance(ways, tuple)):
-                tr = course.track() if ways is None else course.track(ways)
-                if flight is not None:
-                    q_sp = course.SPHERE_QUANT_M_S2
-                    sphere = round(float(flight['pull']) / q_sp) * q_sp
-                    course.braked(tr['laid'], sphere, course.BRAKE, course.swing())
-            break
+    field = getattr(flown, 'FIELD', None)
+    if field is not None:
+        field.track()
+    for giver in givers:
+        by = getattr(giver, 'by', None)
+        if by is not None:
+            sphere = course.quantized(min(flight['pull'], craft.course_sphere(flight['pull'])))
+            course.braked(course.track(giver.ways)['laid'], sphere, course.BRAKE, by.swing_s, by.drag)
 
 
 def _wait_kept(*objs):

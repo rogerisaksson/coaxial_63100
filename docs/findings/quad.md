@@ -2,8 +2,9 @@
 
 The quad on four boards: frame and air (`machine.aircraft.quad`), routine and
 course, the page's flight, the tuner. Flown since from the quad's cards' rows on
-a core in C ([streams](streams.md)): "the law" here is the earlier one. The
-board's findings: [FINDINGS](../FINDINGS.md).
+a core in C ([streams](streams.md)), and since as one line each, laid whole
+([lines](lines.md)): "the law", the routine and the lap's plan here are the
+earlier ones. The board's findings: [FINDINGS](../FINDINGS.md).
 
 ## Hover and landing
 
@@ -32,9 +33,6 @@ throttling, SOA 0.50 at most in the figures.
   The unwind at the hover's 1.5 m/s: at 2.5 from 4 m, braked into the hover at
   0.94 g on the unwind's own stage, where from 8 on the hover's. Full tilt's
   four boards 56 A each, 1.8 A apart from 0.08 s in.
-- On the page the quad's routine opens with the sweep
-  (`machine.aircraft.sweep`): out down the runway and back past the spectator at
-  11.9 m/s, 1.5 m up and 9 m in front, 13.9 s, home within 0.3 m.
 - The routines flown on the airfield, as the aerobat's: the runway, hangar, cars
   and tree lines standing for them, the course's grounds and gates for the
   course alone (`grounds.world`, `quad.Sky.stand`), each drawn while standing.

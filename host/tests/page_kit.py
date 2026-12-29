@@ -1,4 +1,5 @@
 """The QUAD page headless: its flight set up in its process, its steps read as the page takes them."""
+import bisect
 import math
 import time
 
@@ -24,7 +25,7 @@ def paged(card, done, pack_ah=None):
     from terminal.views import show_quad as view
     from terminal.views.quad import flight as flown, flying
     from tools.render import page
-    steps, frames, flew = [], [], set()
+    steps, clocks, frames, flew = [], [], [], set()
     was = view.compose, flying.Flying, ahead.take
 
     class Done(Exception):
@@ -40,6 +41,7 @@ def paged(card, done, pack_ah=None):
                 frame, flight, rotors = state['frame'], state['flight'], state['rotors']
                 lap, cells = flight['lap'] or {}, flight['cells']
                 flew.add(flight['stage'])
+                clocks.append(state['t'])
                 steps.append({'name': flight['stage'], 't': time.monotonic(), 'dt': flown.STEP_S,
                               'x': float(frame['at'][0]), 'y': frame['h'], 'z': float(frame['at'][2]),
                               'v': math.hypot(*(float(c) for c in frame['vel'])),
@@ -52,10 +54,12 @@ def paged(card, done, pack_ah=None):
             return out
 
     class Drawing(ahead.Ahead):
-        """The page's drawing, a frame recorded as it is asked: its stage, the gate lit."""
+        """The page's drawing, a frame recorded as it is asked: the gate lit, and the stage of the step it shows - the page's
+        flight is steps ahead of what it draws."""
 
         def drawn(self, *args, **kw):
-            frames.append({'t': time.monotonic(), 'name': steps[-1]['name'] if steps else '',
+            shown = bisect.bisect_right(clocks, kw['clock'] + 1e-9) - 1
+            frames.append({'t': time.monotonic(), 'name': steps[shown]['name'] if shown >= 0 else '',
                            'gate': kw.get('gate'), 'cells': 0})
             return super().drawn(*args, **kw)
 

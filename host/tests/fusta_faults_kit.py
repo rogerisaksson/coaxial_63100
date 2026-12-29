@@ -178,6 +178,7 @@ def test_a_limb_started_slowly_lapses_no_lease(report):
 def test_a_flight_left_without_asks_turns_its_rotors_off(report):
     """A flight's emulated rotors asked once, then left: within the FuSa watchdog's time every board's loop, drive
     and gates are off, and the mirror says why - a stalled flight kept the rotors on their last speed for ever."""
+    from terminal.views.quad import drives
     from terminal.views.quad.emulated import Mirrored
 
     log = _log()
@@ -185,7 +186,7 @@ def test_a_flight_left_without_asks_turns_its_rotors_off(report):
     try:
         time.sleep(_WD_S * _WAIT_WD)
         waited_ok = log['offs'] == 0 and mirror.shutdown is None
-        mirror.asked([{'emu': rig, 'ask': 300.0, 'cut': False} for rig in mirror.rigs])
+        mirror.asked([{'emu': rig, 'ask': 300.0, 'run': drives.DRIVEN} for rig in mirror.rigs])
         took = _awaited(log, 'gates', _N)
     finally:
         mirror.close()
@@ -201,12 +202,13 @@ def test_a_flight_left_without_asks_turns_its_rotors_off(report):
 def test_a_flight_whose_round_is_lost_turns_its_rotors_off(report):
     """A flight's emulated boards on a cut line: a whole round's writes lost turns every board's loop, drive and gates
     off, and the mirror says how many - the thread ended and left every rotor armed on its last speed."""
+    from terminal.views.quad import drives
     from terminal.views.quad.emulated import Mirrored
 
     log = _log()
     mirror = Mirrored([_rig(log, cut=True) for _ in range(_N)], watchdog_s=_WD_S)
     try:
-        mirror.asked([{'emu': rig, 'ask': 300.0, 'cut': False} for rig in mirror.rigs])
+        mirror.asked([{'emu': rig, 'ask': 300.0, 'run': drives.DRIVEN} for rig in mirror.rigs])
         took = _awaited(log, 'gates', _N)
     finally:
         mirror.close()
@@ -222,6 +224,7 @@ def test_a_pass_that_raises_turns_the_drives_off(report):
     """A limb's frame and a flight's ask its pass cannot read - a frame with no angles, an ask that is no number -:
     the thread's edge turns every drive and its gates off and says what raised, where the thread died on it and left
     the boards armed on their last angle or speed."""
+    from terminal.views.quad import drives
     from terminal.views.quad.emulated import Mirrored
 
     log_limb, log_mirror = _log(), _log()
@@ -229,7 +232,7 @@ def test_a_pass_that_raises_turns_the_drives_off(report):
     mirror = Mirrored([_rig(log_mirror) for _ in range(_N)], watchdog_s=_WD_S)
     try:
         limb.sync({'estop': False})
-        mirror.asked([{'emu': rig, 'ask': 'fast', 'cut': False} for rig in mirror.rigs])
+        mirror.asked([{'emu': rig, 'ask': 'fast', 'run': drives.DRIVEN} for rig in mirror.rigs])
         took = (_awaited(log_limb, 'gates', _N), _awaited(log_mirror, 'gates', _N))
     finally:
         limb._stop.set()
@@ -246,6 +249,7 @@ def test_a_pass_that_raises_turns_the_drives_off(report):
 def test_an_off_that_raises_leaves_no_gate_on(report):
     """The first board's drive raising a fault not the link's from its off: every board's drive, loop and gates off
     still, the limb's and the mirror's - one raise skipped every off after it, the other boards' gates left on."""
+    from terminal.views.quad import drives
     from terminal.views.quad.emulated import Mirrored
 
     log_limb, log_mirror = _log(), _log()
@@ -253,7 +257,7 @@ def test_an_off_that_raises_leaves_no_gate_on(report):
     mirror = Mirrored([_rig(log_mirror, broken=k == 0) for k in range(_N)], watchdog_s=_WD_S)
     try:
         limb.sync({'angles': {'left_knee': 10.0}})
-        mirror.asked([{'emu': rig, 'ask': 300.0, 'cut': False} for rig in mirror.rigs])
+        mirror.asked([{'emu': rig, 'ask': 300.0, 'run': drives.DRIVEN} for rig in mirror.rigs])
         took = (_awaited(log_limb, 'gates', _N), _awaited(log_mirror, 'gates', _N))
     finally:
         limb._stop.set()

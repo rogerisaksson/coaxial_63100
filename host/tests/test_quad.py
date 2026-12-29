@@ -1,203 +1,137 @@
 """The quad's flight: its routine on ideal rotors, its pack, its air.
 
-The routine: machine.aircraft.aerobatics' rows, machine.aircraft.aerokin's payloads on aero/."""
-import functools
+The routine: machine.aircraft.aerobatics' card, its line's rows (machine.aircraft.planned), machine.aircraft.aerokin's
+payloads on aero/."""
 import math
 import sys
 
 from tools.dev.focus import chosen
 import quad_course_kit as kit
-import quad_freestyle_kit as freestyle
-from quad_freestyle_kit import test_a_line_ends_itself, test_its_figures_keep_the_deck
+from quad_freestyle_kit import test_a_line_ends_itself, test_its_figures_keep_the_floor
+from quad_lines_kit import (FLOOR_S, flown, spans, test_a_line_goes_at_the_pace_its_pull_leaves, test_its_lines_hold_their_bounds,
+                            test_too_weak_for_its_line_it_comes_home)
 from views_kit import Report
 
-
-#: The flight's rows without its figures: the floor, the hover, full tilt, the burn, the way down.
-BASE = ('idle', 'spool', 'lift', 'hover', 'full tilt', 'burn', 'hold', 'descend', 'land')
-
-#: A spent pack's stand on the floor before it is fit again, s, in the flights flown here.
-FLOOR_S = 2.0
+#: How far off its line the quad is flown in still air, m rms and at the most, and how near its line's own a figure's
+#: seconds are.
+OFF_RMS_M, OFF_M, OFF_S = 0.12, 0.45, 0.10
 
 
-@functools.lru_cache(maxsize=None)
-def flown(share=1.0, base=False, spent_at=None):
-    """The routine once round, a row a pass of 10 ms (`streams.asked`, `streams.flew`):
-    machine.aircraft.quad's frame in MuJoCo on the core and its ideal rotors, on `share` of their pull
-    - only its BASE rows, `base`; its pack spent from `spent_at` s until it has stood FLOOR_S
-    on the floor, and the flight ended as it lifts again."""
-    from machine.aircraft import aerobatics, aerokin, quad
-    from tools.sim import streams
-    card = tuple(row for row in aerobatics.CARD if row[0] in BASE) if base else aerobatics.CARD
-    flight, route, law = streams.Flight(), aerobatics.routine(card), aerokin.fresh()
-    t, rows, flat, stood, heading = 0.0, [], False, 0.0, 0.0
-    while t < 120.0:
-        flat = flat or (spent_at is not None and t >= spent_at and stood < FLOOR_S)
-        name, row = streams.asked(flight, route, law, t, 0.01, ('spent' if flat else 'fit',),
-                                  share)
-        if flat and name == card[0][0]:
-            stood += 0.01
-            flat = stood < FLOOR_S
-        if rows and name == card[2][0] and stood >= FLOOR_S:
-            break
-        if rows and rows[-1]['name'] == card[-1][0] and name == card[0][0] and spent_at is None:
-            break
-        streams.flew(flight, route, law, row, 0.01, share)
-        state = flight.sky.state()
-        heading += row['turn'] * 0.01
-        rows.append({'t': t, 'name': name, 'h': state['h'], 'v': state['v'], 'a': state['a'],
-                     'x': float(state['at'][0]), 'z': float(state['at'][2]),
-                     'tilt': math.degrees(math.acos(max(-1.0, min(1.0, float(state['turn'][1][1]))))),
-                     'heading': heading,
-                     'thrust': sum(quad.K_THRUST * w * w for w in flight.w), 'least': min(flight.w),
-                     'spin': tuple(abs(float(s)) for s in state['spin']), 'flat': flat, 'hit': flight.sky.hit})
-        t += 0.01
-    return tuple(rows)
-
-
-def spans(rows):
-    """[(name, its rows)] as the routine flew them, in order."""
-    out = []
-    for row in rows:
-        if not out or out[-1][0] != row['name']:
-            out.append((row['name'], []))
-        out[-1][1].append(row)
-    return out
-
-
-def test_the_flight_stops_at_its_mark(report):
-    """The lift from rest onto its hover, full tilt past 30 m, the burn and the hold never under
-    their mark, the hold on it a second in, level, the landing still on the floor - and the
-    same fall stopped on a third of the rotors' pull, the boards' envelopes all but spent."""
-    from machine.aircraft import quad
-    seen = {}
-    for name, rows in spans(flown()):
-        seen.setdefault(name, rows)
-    lift, hover = seen.get('lift') or [{'h': math.nan}], seen.get('hover') or [{'h': math.nan}]
-    report.check('the lift ends within 5 cm of its hover and the hover never 5 cm over it',
-                 abs(lift[-1]['h'] - quad.HOVER_M) <= 0.05
-                 and max(r['h'] for r in hover) <= quad.HOVER_M + 0.05,
-                 'the lift ends at %.2f m, the hover peaks at %.2f' % (
-                     lift[-1]['h'], max(r['h'] for r in hover)))
-    burn, hold = seen.get('burn') or [], (seen.get('hold') or []) + (seen.get('descend') or [])
-    settled = [r['h'] for r in hold[100:]]
-    low = min((r['h'] for r in burn + hold), default=math.nan)
-    tilt = max((r['tilt'] for r in hover + hold), default=math.nan)
-    apex = max(r['h'] for r in flown())
-    report.check('full tilt past 15 m; the burn and the hold never 2 cm under their mark, the '
-                 'hold within 2 cm of %.0f cm from a second in, level' % (100 * quad.FLOOR_M),
-                 apex >= 15.0 and low >= quad.FLOOR_M - 0.02 and bool(settled) and tilt < 1.0
-                 and all(abs(h - quad.FLOOR_M) <= 0.02 for h in settled),
-                 'apex %.1f m, lowest %.3f m, settled %.3f-%.3f m, %.2f degrees at most' % (
-                     apex, low, min(settled or [math.nan]), max(settled or [math.nan]), tilt))
-    down = (seen.get('land') or [{'h': math.nan, 'v': math.nan}])[-1]
-    report.check('the landing ends on the floor, still',
-                 abs(down['h']) <= 0.005 and abs(down['v']) <= 0.05,
-                 '%.3f m at %+.2f m/s' % (down['h'], down['v']))
-    # The envelopes' share: what the quad is sped up on and a stop is planned on, not what a stop
-    # may take.
-    weak = flown(share=0.3, base=True)
-    stop = [r for r in weak if r['name'] in ('burn', 'hold', 'descend')]
-    report.check('on a third of their pull: a lower apex, the burn still never 2 cm under its '
-                 'mark and held on it',
-                 5.0 <= max(r['h'] for r in weak) < apex - 10.0 and bool(stop)
-                 and min(r['h'] for r in stop) >= quad.FLOOR_M - 0.02
-                 and abs(stop[-1]['h'] - quad.FLOOR_M) <= 0.02,
-                 'apex %.1f m, lowest %.3f m, held at %.3f m' % (
-                     max(r['h'] for r in weak), min((r['h'] for r in stop), default=math.nan),
-                     stop[-1]['h'] if stop else math.nan))
+def test_the_flight_is_its_line(report):
+    """The figures one line from the pad to a stand over it: every one in its order and its own seconds, none waited for,
+    the quad off the line by less than a hand; full tilt and the fall burned to the stand, never under it; down on the
+    floor where it rose, still. And the same on little over half of the rotors' pull, slower through the same places."""
+    from machine.aircraft import aerobatics, planned
+    flight, plan = spans(flown()), planned.kept('figures')
+    names, laid, began = [name for name, _rows in flight], {}, 0.0
+    for name, end in plan['stages']:
+        laid[name], began = end - began, end
+    late = {name: 0.01 * len(rows) - laid[name] for name, rows in flight if name in laid}
+    report.check("every figure of the card in its order, each in its line's own seconds within %.1f: nothing waited for"
+                 % OFF_S, names == [row[0] for row in aerobatics.CARD]
+                 and max(abs(s) for name, s in late.items() if name != plan['stages'][-1][0]) <= OFF_S,
+                 '%d figures in %.1f s, %s' % (len(laid), plan['seconds'], {k: round(v, 2) for k, v in late.items() if abs(v) > 0.05}))
+    off = [r['off'] for r in flown() if r['off'] is not None]
+    rms = math.sqrt(sum(m * m for m in off) / len(off))
+    report.check('the quad off its line %.2f m rms and %.2f at the most, nothing struck' % (OFF_RMS_M, OFF_M),
+                 rms <= OFF_RMS_M and max(off) <= OFF_M and not any(r['hit'] for r in flown()),
+                 '%.3f m rms, %.2f m at the most' % (rms, max(off)))
+    seen, stand = dict(flight), plan['at'][-1][1]
+    burn, last = seen['burn'], seen['burn'][-1]
+    leant = max(r['tilt'] for r in seen['land'][50:])
+    report.check('full tilt past 18 m and the fall burned to the stand, %.1f m up over the pad: never 8 cm under it, still '
+                 'there, level within 2 degrees from half a second on' % stand,
+                 max(r['h'] for r in seen['full tilt'] + burn) >= 18.0 and min(r['h'] for r in burn) >= stand - 0.08
+                 and abs(last['h'] - stand) <= 0.05 and math.hypot(last['x'], last['z']) <= 0.10 and last['fast'] <= 0.25
+                 and leant <= 2.0,
+                 'to %.1f m, lowest %.3f, ends %.3f m up, %.3f m off, %.2f m/s; then %.2f degrees at the most' % (
+                     max(r['h'] for r in seen['full tilt'] + burn), min(r['h'] for r in burn), last['h'],
+                     math.hypot(last['x'], last['z']), last['fast'], leant))
+    down = seen['land'][-1]
+    report.check('the landing ends on the floor where it rose, still',
+                 abs(down['h']) <= 0.005 and abs(down['v']) <= 0.05 and math.hypot(down['x'], down['z']) <= 0.10,
+                 '%.3f m at %+.2f m/s, %.3f m off' % (down['h'], down['v'], math.hypot(down['x'], down['z'])))
+    weak = flown(share=0.55)
+    slow = [r['off'] for r in weak if r['off'] is not None]
+    pace = [r['pace'] for r in weak if r['pace'] is not None]
+    report.check("on 0.55 of their pull: every figure's place at under 0.8 of the pace, as near the line, and landed",
+                 [name for name, _rows in spans(weak)] == names and plan['slowest'] <= min(pace) and max(pace) <= 0.8
+                 and max(slow) <= OFF_M and not any(r['hit'] for r in weak) and abs(weak[-1]['h']) <= 0.005,
+                 'pace %.2f, %.2f m off at the most, %.1f s' % (max(pace), max(slow), weak[-1]['t']))
 
 
 def test_its_figures_are_flown(report):
-    """The routine's figures as its card names them: the pirouette a turn on the quad's spot, the orbit
-    a banked lap about the point ahead of it, the corkscrew that lap climbed, the roll and the
-    flip each once over and caught where they were tossed from, the way back down - gently, and
-    clear of the pole."""
+    """What each figure is, by its name: the flip, the roll, the cube, the flick and the double flip over the quad's back; the
+    orbits round their circle at speed, banked; the corkscrew climbed; the loops upright, pulled to their middle at the
+    top; all of it before the spectator, clear of the pole."""
     from coaxial.graphics import scenery
-    from machine.aircraft import aerobatics, quad
-    flight = spans(flown())
-    seen = {}
-    for name, rows in flight:
-        seen.setdefault(name, rows)
-    spin = seen.get('pirouette', []) + seen.get('poise', [])
-    turned = spin[-1]['heading'] - spin[0]['heading'] if spin else math.nan
-    off = max((math.hypot(r['x'], r['z']) for r in spin), default=math.nan)
-    lifted = max((abs(r['h'] - quad.HOVER_M) for r in spin), default=math.nan)
-    report.check('the pirouette a whole turn on the quad\'s spot, within 5 cm and 3 cm of its height',
-                 abs(turned - 360.0) <= 3.0 and off <= 0.05 and lifted <= 0.03,
-                 '%.1f degrees, %.3f m off, %.3f m off the quad\'s height' % (turned, off, lifted))
-    orbit, screw = seen.get('orbit') or [], seen.get('corkscrew') or []
-    late = orbit[len(orbit) // 2:]
-    # About its circle's own middle, where its speed puts it.
-    middle = kit.circled([(r['x'], r['z']) for r in late + screw])
-    out = [math.hypot(r['x'] - middle[0], r['z'] - middle[1]) for r in late + screw]
-    bank = [r['tilt'] for r in late]
-    lap = orbit[-1]['heading'] - orbit[0]['heading'] if orbit else math.nan
-    leant = kit.leant(aerobatics.ORBIT, aerobatics.ORBIT_M, quad.GRAVITY)
-    report.check('the orbit a lap round its %.1f m circle within 0.5 m, banked %.0f degrees within 10'
-                 % (aerobatics.ORBIT_M, leant),
-                 bool(out) and max(abs(d - aerobatics.ORBIT_M) for d in out) <= 0.5
-                 and leant - 10.0 <= min(bank) and max(bank) <= leant + 10.0 and abs(abs(lap) - 310.0) <= 60.0,
-                 '%.2f-%.2f m out, banked %.1f-%.1f degrees, %.0f degrees round' % (
-                     min(out or [math.nan]), max(out or [math.nan]), min(bank or [math.nan]),
-                     max(bank or [math.nan]), lap))
-    report.check('the corkscrew climbs that lap to %.1f m' % aerobatics.TOP_M,
-                 bool(screw) and abs(screw[-1]['h'] - aerobatics.TOP_M) <= 0.1
-                 and abs(screw[-1]['heading'] - screw[0]['heading']) >= 300.0,
-                 'ends at %.2f m, %.0f degrees round' % (
-                     screw[-1]['h'] if screw else math.nan,
-                     screw[-1]['heading'] - screw[0]['heading'] if screw else math.nan))
-    # A turn over and its catch: the rows named for it and the catch after them.
-    high = aerobatics.HIGH['height']
-    for name, axis, about in (('roll', 2, 'the quad\'s nose'), ('flip', 0, 'the quad\'s wing')):
-        at = next((i for i, (n, _rows) in enumerate(flight) if n == name), None)
-        over = flight[at][1] + flight[at + 1][1] if at is not None else []
-        caught = over[-1] if over else {'h': math.nan, 'tilt': math.nan, 'v': math.nan}
-        fast = max(over, key=lambda r: max(r['spin']), default={'spin': (0.0, 0.0, 0.0)})['spin']
-        report.check('the %s once over about %s, never under where it was tossed from, caught '
-                     'there level' % (name, about),
-                     bool(over) and max(r['tilt'] for r in over) >= 170.0
-                     and fast[axis] == max(fast) > 0.0
-                     and min(r['h'] for r in over) >= high - 0.1
-                     and abs(caught['h'] - high) <= 0.1 and caught['tilt'] <= 5.0
-                     and abs(caught['v']) <= 0.2,
-                     '%.0f degrees over, lowest %.2f m, caught at %.2f m %+.2f m/s, %.1f degrees'
-                     % (max((r['tilt'] for r in over), default=math.nan),
-                        min((r['h'] for r in over), default=math.nan), caught['h'], caught['v'],
-                        caught['tilt']))
-    freestyle.check_freestyle_figures(report, flight, high, quad.STUNTS['deck']['height'])
-    level = (seen.get('level') or [{'h': math.nan, 'x': math.nan, 'z': math.nan}])[-1]
-    report.check('unwound, the quad is level over its spot at its hover again',
-                 abs(level['h'] - quad.HOVER_M) <= 0.05
-                 and math.hypot(level['x'], level['z']) <= 0.2,
-                 '%.2f m up, %.2f m off' % (level['h'], math.hypot(level['x'], level['z'])))
-    # Gently: outside aerobatic figures, full tilt, and the burn, the pull stays within 0.7 g of hover.
-    gentle = ('idle', 'spool', 'hover', 'pirouette', 'poise', 'level', 'hold', 'descend', 'land')
-    pull = max(abs(r['a']) / quad.GRAVITY for r in flown() if r['name'] in gentle)
-    still = [r['thrust'] for r in spin]
-    px, pz = scenery.POLE_AT
-    pole = min(math.hypot(r['x'] - px, r['z'] - pz) for r in flown())
-    report.check('gently: 0.7 g at most outside the quad\'s figures, full tilt and the burn, the '
-                 'pirouette on its hover\'s thrust within 1 N; the pole 1.5 m off at the least',
-                 pull <= 0.7 and bool(still) and max(still) - min(still) <= 1.0 and pole >= 1.5,
-                 '%.2f g, the pirouette %.1f-%.1f N, the pole %.2f m off' % (
-                     pull, min(still or [math.nan]), max(still or [math.nan]), pole))
+    from machine.aircraft import planned, quad
+    from terminal.views import show_quad
+    from tools.sim import quad_figures
+    seen, plan = dict(spans(flown())), planned.kept('figures')
+
+    def turned(ups):
+        """How far an axis `ups` turned, whole turns."""
+        return sum(math.acos(max(-1.0, min(1.0, planned.dot(p, q)))) for p, q in zip(ups, ups[1:])) / math.tau
+
+    def its(name):
+        """The rotors' axis of the line's own figure `name`, a row of its plan each."""
+        ends = [0.0] + [end for _part, end in plan['stages']]
+        k = [part for part, _end in plan['stages']].index(name)
+        pulls = [(x, y + quad.GRAVITY, z) for x, y, z in plan['pull'][round(ends[k] / planned.STEP_S):round(ends[k + 1] / planned.STEP_S) + 1]]
+        return [planned.scaled(f, 1.0 / math.sqrt(planned.dot(f, f))) for f in pulls]
+    asked = {f.name: turned(its(f.name)) for f in quad_figures.FIGURES if isinstance(f, quad_figures.Turned)}
+    over = {name: (max(r['tilt'] for r in seen[name]), turned([r['up'] for r in seen[name]])) for name in asked}
+    report.check("each figure over the quad's back, turned as its line is within 0.12 of a turn, 0.2 of two",
+                 all(tilt >= 160.0 and abs(n - asked[name]) <= (0.12, 0.2)[int(asked[name] > 1.5)] for name, (tilt, n) in over.items()),
+                 {name: '%.0f deg over, %.2f of %.2f turns' % (tilt, n, asked[name]) for name, (tilt, n) in over.items()})
+    circles = {}
+    for f in (f for f in quad_figures.FIGURES if isinstance(f, quad_figures.Circled)):
+        about = [(r['along'] - f.middle[0], r['across'] - f.middle[1], r) for r in seen[f.name]]
+        on = [row for row in about if abs(math.hypot(*row[:2]) - f.radius) <= 0.75]
+        ways = [math.atan2(a, c) for a, c, _r in on]
+        circles[f.name] = (abs(sum(math.remainder(q - p, math.tau) for p, q in zip(ways, ways[1:]))) / math.tau,
+                           min(r['fast'] for _a, _c, r in on), min(r['tilt'] for _a, _c, r in on))
+    report.check('the orbit and its corkscrew a turn and a half round one middle, the orbit the other way a whole one: within '
+                 '0.75 m of their circle, at 11 m/s and more, banked 70 degrees and more',
+                 circles['orbit'][0] + circles['corkscrew'][0] >= 1.5 and circles['unwind'][0] >= 0.95
+                 and all(fast >= 11.0 and bank >= 70.0 for _round, fast, bank in circles.values()),
+                 {name: '%.2f round, %.1f m/s, %.0f deg' % row for name, row in circles.items()})
+    screw, loops = seen['corkscrew'], seen['power loops']
+    tops = [r for r in loops if r['h'] >= max(q['h'] for q in loops) - 0.3]
+    report.check('the corkscrew climbed 1.5 m and more; the loops 4 m high, inverted at their tops',
+                 max(r['h'] for r in screw) - screw[0]['h'] >= 1.5 and max(r['h'] for r in loops) - min(r['h'] for r in loops) >= 4.0
+                 and max(r['tilt'] for r in tops) >= 150.0,
+                 'climbed %.1f m; loops %.1f m high, %.0f degrees over' % (
+                     max(r['h'] for r in screw) - screw[0]['h'], max(r['h'] for r in loops) - min(r['h'] for r in loops),
+                     max(r['tilt'] for r in tops)))
+    line = [r for r in flown() if r['off'] is not None]
+    far = sorted(math.dist((r['along'], r['h'], r['across']), (show_quad.SPOT_ALONG, show_quad.SPOT_Y, show_quad.SPOT_ACROSS)) for r in line)
+    pole = min(math.hypot(r['x'] - scenery.POLE_AT[0], r['z'] - scenery.POLE_AT[1]) for r in line)
+    hard = sorted(math.sqrt(p[0] ** 2 + (p[1] + quad.GRAVITY) ** 2 + p[2] ** 2) / quad.GRAVITY for p in (r['pull'] for r in line))
+    report.check('before the spectator: half of it within 15 m, none past 30, none nearer than 5; the pole 1.5 m off at the '
+                 'least; half of it flown on 3 g and more, 6 at the most of it',
+                 far[len(far) // 2] <= 15.0 and far[-1] <= 30.0 and far[0] >= 5.0 and pole >= 1.5
+                 and hard[len(hard) // 2] >= 3.0 and hard[int(0.99 * len(hard))] >= 5.5,
+                 'half within %.1f m, %.1f to %.1f; the pole %.2f m off; %.1f g at the median, %.1f at the most' % (
+                     far[len(far) // 2], far[0], far[-1], pole, hard[len(hard) // 2], hard[int(0.99 * len(hard))]))
 
 
 def test_spent_it_comes_down(report):
-    """The quad's pack spent in the corkscrew, metres up and going round: the routine leaves for its
-    way down, at its pace and never under the stop's mark, lands still and waits on the floor
-    until it is fit; fit, it lifts again."""
-    from machine.aircraft import aerobatics, quad
-    flight = flown(spent_at=kit.midway(aerobatics.CARD, 'corkscrew'))
+    """The quad's pack spent in the corkscrew, metres up and going round: the line is flown to its stand - what stands
+    about it is under every other way down -, then the way down, the landing, still, and the wait on the floor until it is
+    fit; fit, it rises again."""
+    from machine.aircraft import aerobatics, planned, quad
+    flight = flown(spent_at=kit.midway(aerobatics.CARD, planned.kept('figures')['stages'], 'corkscrew'))
     names = [name for name, _rows in spans(flight)]
     at = next((i for i, r in enumerate(flight) if r['flat']), len(flight))
     down = [r for r in flight[at:] if r['name'] in ('descend', 'land')]
     floor = [r for r in flight[at:] if r['name'] == aerobatics.CARD[0][0]]
-    report.check('spent at %.1f m in the %s: the way down, the landing, the floor, the lift' % (
+    report.check('spent at %.1f m in the %s: its line to the stand, the way down, the landing, the floor, the lift' % (
         flight[at]['h'] if at < len(flight) else math.nan,
         flight[at - 1]['name'] if 0 < at < len(flight) else '?'),
-        names[names.index('descend') - 1] == 'corkscrew'
-        and names[names.index('descend'):] == ['descend', 'land', aerobatics.CARD[0][0], 'spool'],
+        flight[at - 1]['name'] == 'corkscrew'
+        and names[names.index('burn'):] == ['burn', 'descend', 'land', aerobatics.CARD[0][0], 'spool'],
         ' '.join(names[-6:]))
     report.check('down at its pace, never 2 cm under the mark, on the floor still',
                  bool(down) and min(r['v'] for r in down) >= -1.25 * aerobatics.OVER['pace']
@@ -307,15 +241,15 @@ def test_its_air(report):
 def test_it_holds_in_wind(report):
     """A hover's row at 5 m in the air, the wind told to nothing: in a constant wind the quad is held
     on its spot, the wind the core's observer holds the wind on it - with no observer of its
-    speed, ten times as far off and never held; in gusts within half a metre."""
-    from machine.aircraft import aerobatics, aerokin, weather
+    speed, ten times as far off: what the wind pulls over the hold's stiffness; in gusts within half a metre."""
+    from machine.aircraft import aerobatics, aerokin, planned, weather
     from tools.cores import aero
     from tools.sim import streams
 
     def hover(kind, observed=True):
         """(the furthest off the quad's spot, m, the share of the passes held, how far the wind the
-        core holds was off the wind on the frame, m/s rms) over 20 s of the air, 12 s into
-        it."""
+        core holds was off the wind on the frame, m/s rms, how far off the most of the wind's pull holds
+        it, m) over 20 s of the air, 12 s into it."""
         kept, aero.WO_PULL = aero.WO_PULL, aero.WO_PULL if observed else 0.0
         try:
             flight = streams.Flight()
@@ -334,23 +268,25 @@ def test_it_holds_in_wind(report):
                 wind, held = weather.wind_at(air['wind'], s['h'], air['steady']), flight.core.out.wind
                 rows.append((math.hypot(float(s['at'][0]) - law['spot'][0],
                                         float(s['at'][2]) - law['spot'][1]), law['held'],
-                             math.hypot(held[0] - wind[0], held[2] - wind[2])))
+                             math.hypot(held[0] - wind[0], held[2] - wind[2]),
+                             math.hypot(*planned.dragged(wind)[::2]) / aerokin.LQR_KP))
         return (max(r[0] for r in rows), sum(r[1] for r in rows) / len(rows),
-                math.sqrt(sum(r[2] ** 2 for r in rows) / len(rows)))
+                math.sqrt(sum(r[2] ** 2 for r in rows) / len(rows)), max(r[3] for r in rows))
     steady, blind, gusty = hover('constant'), hover('constant', False), hover('gusty')
-    report.check('a wind of 4 m/s: the quad on its spot within 0.2 m and held nine passes of ten, the '
-                 'wind held within 0.3 m/s of it; unobserved, ten times as far off and never held',
-                 steady[0] <= 0.2 and steady[1] >= 0.9 and steady[2] <= 0.3
-                 and blind[0] >= 10.0 * steady[0] and blind[1] <= 0.1,
-                 '%.2f m off, held %.0f %%, its wind %.2f m/s off; unobserved %.2f m off, held '
-                 '%.0f %%' % (steady[0], 100.0 * steady[1], steady[2], blind[0], 100.0 * blind[1]))
+    report.check("a wind of 4 m/s: the quad on its spot within 1 cm and held nine passes of ten, the wind held within 0.3 m/s "
+                 "of it; unobserved, ten times as far off: as far as the wind's pull holds it",
+                 steady[0] <= 0.01 and steady[1] >= 0.9 and steady[2] <= 0.3
+                 and blind[0] >= 10.0 * steady[0] and 0.9 * blind[3] <= blind[0] <= 1.1 * blind[3],
+                 '%.4f m off, held %.0f %%, its wind %.2f m/s off; unobserved %.3f m off for %.3f' % (
+                     steady[0], 100.0 * steady[1], steady[2], blind[0], blind[3]))
     report.check('in gusts to 7 m/s the quad within half a metre of its spot',
                  gusty[0] <= 0.5, '%.2f m off at the most, held %.0f %% of it' % (
                      gusty[0], 100.0 * gusty[1]))
 
 
-ROSTER = (test_the_flight_stops_at_its_mark, test_its_figures_are_flown, test_spent_it_comes_down,
-          test_a_line_ends_itself, test_its_figures_keep_the_deck, test_its_pack, test_its_air, test_it_holds_in_wind)
+ROSTER = (test_the_flight_is_its_line, test_too_weak_for_its_line_it_comes_home, test_its_figures_are_flown, test_spent_it_comes_down,
+          test_a_line_ends_itself, test_a_line_goes_at_the_pace_its_pull_leaves, test_its_lines_hold_their_bounds,
+          test_its_figures_keep_the_floor, test_its_pack, test_its_air, test_it_holds_in_wind)
 
 
 def main(argv=None):

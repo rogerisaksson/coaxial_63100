@@ -47,7 +47,7 @@ def _pack(fp):
 
 
 def _aerokin(ar, inv, quad_imp, ctl):
-    """The quad's handoff from a figure in a vacuum to its attitude's stiffness and damping `quad_imp`."""
+    """The quad's handoff from a row in a vacuum to its attitude's stiffness and damping `quad_imp`."""
     kp_q, yaw_d_q = quad_imp['stiffness']['attitude_pitch'], quad_imp['damping']['attitude_yaw']
     force_a = float(round(_d.AEROKIN_FORCE_A_SHARE * kp_q, -2))
     force_k = float(round(math.sqrt(0.5 * force_a)))
@@ -57,7 +57,8 @@ def _aerokin(ar, inv, quad_imp, ctl):
             'headroom': round(2.0 * mechatronics.v_frac(inv) - 1.0, 2), 'max_tilt_rad': math.pi / 3.0, 'keep': _d.AEROKIN_KEEP,
             'force_w': float(round(_d.AEROKIN_FORCE_W_X * force_k)), 'force_a': force_a, 'force_k': force_k,
             # the share of the force vector's turn rate the frame is fed while the vector is pushed down in a descent
-            'force_share': _d.FORCE_SHARE, **solved.horizontal_lqr(kp_q, ctl), **_d.QUAD_CORE}
+            'force_share': _d.FORCE_SHARE, **solved.horizontal_lqr(kp_q, ctl, _d.HORIZ_LQR),
+            **_d.QUAD_CORE}
 
 
 def _mpc(ae, ar, gnss_hz, *, ctl, g, skim_m):
@@ -96,9 +97,9 @@ def _wingborne(ae, ar, g, *, mu_dry, grip_s, sag_m):
             'touch_m_s': round(float(ar['descent_m_s']) / _d.WING_TOUCH_DIV, 2), **_d.WING_LAW}
 
 
-def _aerobat(ar, w, mujoco, *, skim_m, path_pole):
+def _aerobat(ar, w, mujoco, *, skim_m, path_pole, hold):
     """The aerobat's approach and landing: its dive, when it is lined up and how much gust it counts on in the weather `w`,
-    its wheels and its tail on the floor `mujoco` states."""
+    its wheels and its tail on the floor `mujoco` states, its place's `hold` on its prop."""
     orb_v, step_s = float(ar['orbit_m_s']), mujoco['timestep']
     return {'dive_m_s': float(ar['climb_m_s']), 'roll_mu': mujoco['wheel_mu'],
             'tail_mu': mujoco['tail_mu'],
@@ -110,7 +111,7 @@ def _aerobat(ar, w, mujoco, *, skim_m, path_pole):
             'gust_slow_s': float(w['kinds']['gusty'][4]),
             'gust_rms_s': round(float(w['eddy_m']) / (2.0 * float(w['kinds']['gusty'][0])), 1),
             'gust_floor': round(_d.AEROBAT_GUST_FLOOR_X * float(w['kinds']['constant'][5]), 2),
-            'path_pole': path_pole,
+            'path_pole': path_pole, **hold,
             'push_s': round(_d.AEROBAT_PUSH_CYCLES / (_d.AEROBAT_PUSH_RATE_S / step_s), 1), **_d.AERO_LAW}
 
 
@@ -187,7 +188,8 @@ def parts(crafts, env, ar, aero_blk, quad_imp, *, step_s, inv, mat, lib, ctl, g,
         'aerokin': _aerokin(ar, inv, quad_imp, ctl),
         'wingborne': _wingborne(ae, ar, g, mu_dry=mu_dry, sag_m=mpc['sag_m'],
                                 grip_s=contacts.solref_period(_d.GRIP_PEN_SHARE * skim_m, g, floor_solref)),
-        'aerobat': _aerobat(ar, w, mujoco, skim_m=skim_m, path_pole=float(sh.get('inflow_floor', solver_aero.WAKE_INFLOW_FLOOR))),
+        'aerobat': _aerobat(ar, w, mujoco, skim_m=skim_m, path_pole=float(sh.get('inflow_floor', solver_aero.WAKE_INFLOW_FLOOR)),
+                            hold=solved.horizontal_lqr(quad_imp['stiffness']['attitude_pitch'], ctl, _d.AEROBAT_LQR)),
         'so3': dict(_d.SO3_LAW),
         'mpc': mpc,
         'mujoco': mujoco,

@@ -2,10 +2,10 @@
 import math
 
 from machine import libm
-from machine.aircraft import aerokin, airfield
+from machine.aircraft import airfield
 from machine.aircraft.aerobatics import BAND_LO, BAND_SPAN, ease
 from machine.aircraft.aerobat import airframe as _aero_af
-from machine.aircraft.aerobat.airframe import (DIVE_M_S, FLOOR_M, GRAVITY, INERTIA, K_PITCH_Q, K_ROLL_Q, K_YAW_Q,
+from machine.aircraft.aerobat.airframe import (DIVE_M_S, FLOOR_M, GRAVITY, HOLD, INERTIA, K_PITCH_Q, K_ROLL_Q, K_YAW_Q,
                                                MASS_KG, PROP_R, RHO, ROTATE_M_S, TAIL_PIN_M, WING, WO_PULL, WO_TURN,
                                                AB_CFG, aero_cda, aero_inflow, prop_drag, slipstream)
 from machine.aircraft.aerobat.step_obs import (C45, FIN_C, FIN_H, FOOT_M, REST_H_M, RW_C, RW_S, STAB_C, STAB_H, WHEELS,
@@ -220,7 +220,7 @@ def spin_lift_eff(u, turn, w_lift, row, spin_s):
 
 def spin_along(along, law, at, vel, limit, spin_s):
     """Soften horizontal LQR acceleration during hover torque-roll to keep the tail fin steady."""
-    kp_s, kd_s = AB_CFG['spin_kp_share'] * aerokin.LQR_KP, AB_CFG['spin_kd_share'] * aerokin.LQR_KD
+    kp_s, kd_s = AB_CFG['spin_kp_share'] * HOLD[0], AB_CFG['spin_kd_share'] * HOLD[1]
     s_ax = kp_s * (law['spot'][0] - at[0]) + kd_s * (law['speed'][0] - vel[0])
     s_az = kp_s * (law['spot'][1] - at[2]) + kd_s * (law['speed'][1] - vel[2])
     s_sc = min(1.0, limit / max(libm.hypot(s_ax, s_az), 1e-9))

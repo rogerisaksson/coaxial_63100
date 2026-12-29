@@ -248,9 +248,10 @@ def free_align_rate_np(c0, s0, home_r, speed_r, slide_r, turn_deg, roll_r, *, fl
 
 
 def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, *, z_r, home_r, surge_r, sway_r, rail_r, at, vel, dt, most,
-            free_share: Any = 1.0, hold_share: Any = 1.0):
+            free_share: Any = 1.0, hold_share: Any = 1.0, loop=None):
     """Branchless horizontal guidance matching `aerokin.lean`: `(along[2], spot[2], speed[2])`."""
     import numpy as np
+    hold_kp, hold_kd, home_k = (aerokin.LQR_KP, aerokin.LQR_KD, aerokin.LQR_HOME_K) if loop is None else loop
     way0, way1 = speed_r * s + slide_r * c, speed_r * c - slide_r * s
     path = np.minimum(1.0, libm.hypot(way0, way1) / max(aerokin.HOME_M_S, 1e-6))
     hold = home_r * (1.0 - path) * hold_share
@@ -259,9 +260,9 @@ def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, *, z_r, home_r, surge_r,
     off0, off1 = off0 - on * way0, off1 - on * way1
     dist = libm.hypot(off0, off1)
     brake = aerokin.HOME_BRAKE_SHARE * np.maximum(most, 0.0)
-    near = brake / (aerokin.LQR_HOME_K * aerokin.LQR_HOME_K)
+    near = brake / (home_k * home_k)
     far = np.where(dist > near, 1.0, 0.0)
-    v_br = (1.0 - far) * aerokin.LQR_HOME_K * dist + far * np.sqrt(
+    v_br = (1.0 - far) * home_k * dist + far * np.sqrt(
         np.maximum(0.0, 2.0 * brake * np.maximum(dist - 0.5 * near, 0.0)))
     v_home = hold * v_br + (1.0 - hold) * np.minimum(aerokin.HOME_K * dist, aerokin.HOME_M_S)
     home = -home_r * v_home / np.maximum(dist, 1e-9)
@@ -278,8 +279,8 @@ def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, *, z_r, home_r, surge_r,
     bleed = free * np.minimum(1.0, aerokin.FREE_AW_K * (verr + 0.5 * vmag) * dt)
     spot_n = np.stack([st0 + bleed * (at[0] - st0), st1 + bleed * (at[2] - st1)])
     dt_s = np.where(np.abs(dt) > 1e-12, dt, 1e-12)
-    kp = aerokin.SPOT_KP + hold * (aerokin.LQR_KP - aerokin.SPOT_KP)
-    kd = (aerokin.SPOT_KD + hold * (aerokin.LQR_KD - aerokin.SPOT_KD)) * (1.0 + free * aerokin.FREE_KD_BOOST)
+    kp = aerokin.SPOT_KP + hold * (hold_kp - aerokin.SPOT_KP)
+    kd = (aerokin.SPOT_KD + hold * (hold_kd - aerokin.SPOT_KD)) * (1.0 + free * aerokin.FREE_KD_BOOST)
     o0 = (sp0 - prev_sp[0]) / dt_s + own0 + kd * (sp0 - vel[0]) + kp * (spot_n[0] - at[0])
     o1 = (sp1 - prev_sp[1]) / dt_s + own1 + kd * (sp1 - vel[2]) + kp * (spot_n[1] - at[2])
     scale = np.minimum(1.0, most / np.maximum(libm.hypot(o0, o1), 1e-9))

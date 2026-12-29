@@ -208,8 +208,8 @@ void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_ou
   float        pushed;
   float        size;
   float        lean;
+  const uint32_t whole = set((p->constraints >> AERO_WHOLE) & 1U) & ~lt(both, 1.0f);
 
-  (void)p;
   (void)out;
   refer_want(s, in->r, tx, tz, half, want);
   refer_stood(s, in->r, want, dt, wp, wr);
@@ -225,10 +225,13 @@ void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_ou
   lean = both * wc * least(1.0f, s->p.lean * along / most(size, TINY));
   for (int j = 0; j < (int)AERO_AXES; j++)
   {
-    f[j] = (along * s->stood[j]) + (lean * across[j]);
+    /* asked whole, the force less the air's push, the axis where that points */
+    const float full = (wc * s->ask[AERO_THRUST] * s->stood[j]) - s->air[j];
+
+    f[j] = pick(whole, (along * s->stood[j]) + (lean * across[j]), full);
     /* the axis leant as for a lift of the frame's weight at the least: with next to none
        asked a lean answers nothing, and the axis stood a tangent's angle off on any push */
-    n[j] = (most(along, s->p.gravity) * want[j]) + (lean * across[j]);
+    n[j] = pick(whole, (most(along, s->p.gravity) * want[j]) + (lean * across[j]), full);
   }
   s->lift = s->p.mass * wc * sqrtf((f[0] * f[0]) + (f[1] * f[1]) + (f[2] * f[2]));
   norm = most(sqrtf((n[0] * n[0]) + (n[1] * n[1]) + (n[2] * n[2])), TINY);

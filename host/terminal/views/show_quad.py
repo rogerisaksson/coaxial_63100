@@ -5,11 +5,12 @@ drive sensorless on the 63100 outrunner's model under a 16x14 propeller, its spe
 on the drive's own estimate; the four on one pack, 63 V full, its bus drooping under what they
 take; the frame in MuJoCo on the rotors' thrust and drag, gravity and the air
 (terminal.views.quad.flight). The quad flies flight after flight: first its routine
-(machine.aircraft.aerobatics' rows, machine.aircraft.aerokin's payloads on aero/) - a pirouette, an orbit and a corkscrew up, a roll
-and a flip over a toss, full tilt into the sky, the fall burned to a stop 10 cm over the floor -
-its boards and their thermal observers warmed on it; then the course (machine.aircraft.course): two laps
-through sixteen gates - two slaloms, a climb, a dive, a hall's windows, an alley - raw, as fast
-as its plan's sphere takes it, a dive pushed down inverted. What stands is solid: struck, the
+(machine.aircraft.aerobatics' rows, machine.aircraft.aerokin's payloads on aero/) - 21 figures as one line, laid whole
+for the least time its rotors fly it in (machine.aircraft.planned): flips, a roll, a split-S, orbits, two loops, a sprint,
+full tilt into the sky, the fall burned to a stand half a metre over the pad -
+its boards and their thermal observers warmed on it; then the course (machine.aircraft.raced): two laps
+through sixteen gates - two slaloms, a climb, a dive, a hall's windows, an alley -, a line of its own
+from the pad to the pad, a dive pushed down inverted. What stands is solid: struck, the
 flight is over, the wreck lies where it falls and the flight is begun again. The quad's rows have the
 pull the action space has for them (machine.aircraft.pull): the rotors' on what each board holds of
 its clamp - WEP's at the most - and on the pack's charge; spent, it comes down for a charged

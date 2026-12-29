@@ -3,6 +3,7 @@
     rate, change = turns.slewed(law, asked, free, lined, course, reach, dt)
     about = turns.nose_rate(rate + change / damping, frame_turn, spin, level, least)
     law['heading'] = turns.headed(law['heading'], rate, dt)        # that rate turned on
+    back, right = turns.tilts(frame_turn, want, head)              # an axis asked, as the core takes it
     force, rate, change = turns.forced(law, want, dt, (w, a, k))   # the force's own direction, slewed
 
 A heading turned faster than the yaw turns the frame leaves the nose behind, and the nose then runs past where
@@ -88,3 +89,16 @@ def nose_rate(ask, turn, spin, level, least):
     wing, axis, nose = turn[1][0], turn[1][1], turn[1][2]
     return (level * (ask * (1.0 - nose * nose) - float(spin[0]) * wing) / max(axis, least)
             + (1.0 - level) * ask * axis)
+
+
+def tilts(turn, want, head):
+    """The axis `want` in the level frame of the heading the core holds, `head` - none held yet, both none, the frame's
+    nose along the floor -: its tilt back and to the right, the two angles of one turn."""
+    held = float(head[0] * head[0] + head[1] * head[1] > 0.0)
+    ahead = max(math.hypot(turn[2][2], turn[0][2]), 1e-9)
+    head = tuple(held * h + (1.0 - held) * own / ahead
+                 for h, own in zip(head, (turn[2][2], turn[0][2])))
+    there = (want[0] * head[0] - want[2] * head[1], want[1], want[0] * head[1] + want[2] * head[0])
+    flat = math.hypot(there[0], there[2])
+    arc = math.atan2(flat, there[1]) / max(flat, 1e-9)
+    return -there[2] * arc, there[0] * arc

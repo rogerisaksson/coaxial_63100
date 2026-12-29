@@ -19,7 +19,8 @@ import sys
 
 from tools.dev import arithmetic
 from tools.dev.focus import chosen
-from aero_kit import Vacuum, hover
+from aero_kit import (Vacuum, hover, test_a_lines_force_is_taken_whole, test_a_weak_rotor_is_learnt,
+                      test_the_crafts_learn_their_shares)
 from gynoid_kit import Report
 from machine import sown
 
@@ -364,56 +365,23 @@ def test_a_miss_past_the_reach_is_closed_as_fast_as_it_stops(report):
 
 
 def test_a_flip_asks_the_nose_no_heading(report):
-    """The quad's law on a frame a flip has turned over: its nose lies back along the floor by the flip itself,
-    and the heading asks its yaw nothing for that."""
-    from machine.aircraft import aerobatics, aerokin
+    """The quad's law on a frame a figure of its line has turned over: its nose lies back along the floor by the figure
+    itself, and the heading asks its yaw nothing for that; hovered on its back, its nose is asked round."""
+    from machine.aircraft import aerobatics, aerokin, planned
     over = {'turn': [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]], 'spin': (0.0, 0.0, 0.0),
             'vel': (0.0, 0.0, 0.0), 'at': (0.0, 2.0, 0.0), 'h': 2.0, 'v': 0.0}
-    asks = [aerokin.step(aerokin.fresh(), dict(aerobatics.HOVER, flip=flip), over, 0.01, 30.0).latent_targets[
-        aerokin.YAW_RATE] for flip in (1.0, 0.0)]
-    report.check("a frame turned over in a flip is asked no turn about its rotors' axis; with no flip, its nose round",
+    still = (0.0, 0.0, 0.0)
+    told = dict(planned.FLOWN, x=0.0, z=0.0, turn=0.0, told={'at': (0.0, 2.0, 0.0), 'vel': still, 'acc': still, 'turn': still, 'more': still})
+    asks = [aerokin.step(aerokin.fresh(), row, over, 0.01, 30.0).latent_targets[aerokin.YAW_RATE]
+            for row in (told, dict(aerobatics.HOVER))]
+    report.check("a frame turned over in a figure is asked no turn about its rotors' axis; hovered so, its nose round",
                  asks[0] == 0.0 and abs(asks[1]) > 0.5 * aerokin.NOSE_K, 'asked %.2f and %.2f rad/s' % tuple(asks))
-
-
-def _adapted(job):
-    """A card's flight on weak rotors in a process of its own (`tools.sim.adapted.flown`)."""
-    from tools.sim import adapted
-    return adapted.flown(*job, limit=70.0)
-
-
-def test_a_weak_rotor_is_learnt(report):
-    """The full card flown on a rotor giving 0.6 of the thrust its speed gives as laid, the
-    core told nothing: `aero_learn.c` comes to hold that rotor's share of the others' within a
-    tenth of it and the tilt misses its asked axis less than with no learning; on rotors as
-    laid the shares stay where they are."""
-    import multiprocessing
-    from concurrent.futures import ProcessPoolExecutor
-    from tools.cores import aero
-    weak, laid = (0.6, 1.0, 1.0, 1.0), (1.0, 1.0, 1.0, 1.0)
-    aero.ensure()
-    with ProcessPoolExecutor(3, mp_context=multiprocessing.get_context('spawn')) as pool:
-        off, on, still = pool.map(_adapted, [(weak, 0.0), (weak, aero.ADAPT), (laid, aero.ADAPT)])
-    found = on['share'][0] / (sum(on['share'][1:]) / 3.0)
-    report.check('a rotor giving 0.6 of its thrust: its share of the others\' learnt within a tenth',
-                 aero.ADAPT > 0.0 and abs(found - 0.6) < 0.1 and not on['hit'],
-                 '%.2f, the four %s' % (found, ' '.join('%.2f' % x for x in on['share'])))
-    report.check('the tilt misses its asked axis less for it', on['miss'] < off['miss'],
-                 '%.2f deg rms of %.2f with none learnt' % (on['miss'], off['miss']))
-    report.check('rotors as laid keep their shares',
-                 max(abs(x - 1.0) for x in still['share']) < 0.05,
-                 ' '.join('%.2f' % x for x in still['share']))
-
-
-def test_the_crafts_learn_their_shares(report):
-    """The helicopter's and the ornithopter's laws learn what their actuators give (`aero_kit.check_crafts_learnt`)."""
-    from aero_kit import check_crafts_learnt
-    check_crafts_learnt(report)
 
 
 ROSTER = (test_a_pass_has_no_branch, test_the_share_is_the_best_of_every_set,
           test_the_payloads_impedance_in_a_vacuum, test_a_dropped_mode_is_masked,
           test_a_payload_is_blended_in_and_swung, test_the_observers_take_what_pushes,
-          test_a_wind_is_told_from_a_push, test_a_height_is_held_and_capped,
+          test_a_wind_is_told_from_a_push, test_a_height_is_held_and_capped, test_a_lines_force_is_taken_whole,
           test_a_miss_past_the_reach_is_closed_as_fast_as_it_stops, test_a_flip_asks_the_nose_no_heading,
           test_a_weak_rotor_is_learnt, test_the_crafts_learn_their_shares)
 

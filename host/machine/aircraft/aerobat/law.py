@@ -4,7 +4,7 @@ import math
 from machine import libm
 from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import BAND_LO, BAND_SPAN, OPP_RATE, ease, paced
-from machine.aircraft.aerobat.airframe import (FLOOR_M, GRAVITY, IDLE_RAD_S, K_THRUST, MASS_KG, RHO, ROLL_KD, ROLL_KP,
+from machine.aircraft.aerobat.airframe import (FLOOR_M, GRAVITY, HOLD, IDLE_RAD_S, K_THRUST, MASS_KG, RHO, ROLL_KD, ROLL_KP,
                                                ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD, SETTLE_KD, SURF_SLEW, THROT_SLEW,
                                                WATERFALL_RAD, WING, WO_TURN, WO_WIND, YAW_ACC, AB_CFG as _AB, aero_cda)
 from machine.aircraft.aerobat.alloc import se3_allocate
@@ -175,7 +175,7 @@ class Core:
         law['speed'] = (law['speed'][0] + d_wa * s, law['speed'][1] + d_wa * c)
         aired = dict(row, speed=row['speed'] + wx * s + wz * c)
         most = min(row['lean'], max(beside, across))
-        ax, az = aerokin.lean(law, aired, state['at'], state['vel'], dt, most, 1.0 - on)
+        ax, az = aerokin.lean(law, aired, state['at'], state['vel'], dt, most, (*HOLD, 1.0 - on))
         ahead, side = ax * s + az * c, ax * c - az * s
         ahead = max(-min(most, beside), min(min(most, beside), ahead))
         side = max(-min(most, across), min(min(most, across), side))

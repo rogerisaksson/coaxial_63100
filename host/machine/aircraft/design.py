@@ -117,8 +117,11 @@ AEROKIN_FORCE_W_X = 0.8
 AEROKIN_PACE_S = 1.0
 AEROKIN_KEEP = 0.2
 ATT_LQR_VEL_W = 0.32
-HORIZ_LQR_CASCADE_X = 1.85
-HORIZ_LQR_VEL_W = 3.0
+#: How a craft holds its place: how far under the tilt's loop, of the cascade's factor, and what its speed weighs beside its
+#: place - at 2 the two poles are together, at 3 one creeps home at 0.6 of them. The rotorcraft's, their axis turned in a
+#: tenth of a second, and the aerobat's on its prop, its nose slower. As firm against speed as at 1.85 and 3, a quad 1 m off
+#: is home in 2.1 s where in over 3; at 0.8 and 3, 2.3 times as firm, a helicopter's lean swung 43 times in its holds for 25.
+HORIZ_LQR, AEROBAT_LQR = (1.5, 1.5), (1.85, 3.0)
 HORIZ_LQR_HOME_X = 1.25
 MPC_POINTS = 2
 MPC_TOUCH_G = 2.5
@@ -160,6 +163,9 @@ QUAD_CORE = {
     'home_brake_share': 0.50, 'hold_pace_max': 50.0,
     'free_aw_k': 15.0, 'free_kd_boost': 0.5, 'free_aff_scale': 0.5,
     'free_align_kp': 40.0, 'free_align_v_min': 2.0,
+    # a line's row (`planned.asked`): the miss answered by the axis's way at 4.5 rad/s, a quarter of the tilt's own loop
+    # under it, and how fast the axis turns where half of an answer is left
+    'line_kp': 20.0, 'line_kd': 8.0, 'line_hold': 18.0,
 }
 MPC_LAW = {
     'inflow_gain': AERO_INFLOW_GAIN, 'cle_gain': AERO_CLE_GAIN,

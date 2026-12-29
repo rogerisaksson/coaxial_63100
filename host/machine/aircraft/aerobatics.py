@@ -1,18 +1,19 @@
-"""The quad's aerobatics: a figure a row of setpoints (`aerokin`'s), a routine a card of them.
+"""The quad's flight before its spectator: a row of setpoints a stage, a routine a card of them.
 
     route = aerobatics.routine(card)                 # a card's table, at its first row
     name, row = aerobatics.fly(route, now, holds)    # the card's row for now, eased in
     payload = aerokin.step(law, row, frame, dt, pull)    # that row flown: aero/'s payload
 
-Spent - the quad's pack, its boards' envelopes - the routine comes down from wherever it is and waits
-on the floor until it is fit.
+The quad's figures are a line its card names (`planned.stages`), a row a figure, each its line's own; the other
+crafts' a row of setpoints each. Spent - the pack, the boards' envelopes - the routine comes down from
+wherever it is, off a line once that is flown, and waits on the floor until it is fit.
 """
 import functools
 import math
 from typing import Any
 
 from machine import libm
-from machine.aircraft import quad
+from machine.aircraft import planned, quad
 
 #: A figure a row of setpoints: height, m over the floor, and the pace the quad may go there at, m/s,
 #: come to and stopped from in a second; climb and push, that height's own rate and pull, m/s
@@ -26,12 +27,10 @@ from machine.aircraft import quad
 #: against, under none pointed down - half in a figure: leant against all of it while asked to
 #: fall, the thrust cut for the fall took the pull along the floor with it, over a crest at 0.3
 #: of its weight a bend had 0.6 of its pull and the frame ran 1.2 m wide.
-_ST, _KIN, HOVER_M = quad.STUNTS, quad.KINEMATICS, quad.HOVER_M
+_ST, _KIN = quad.STUNTS, quad.KINEMATICS
 HOVER = _ST['hover']
 #: Full tilt: a height out of reach, at any pace.
 SKY = _ST['sky']
-#: The lift off the floor: the hover come to at any pace, on all the rotors have.
-LAUNCH = _ST['launch']
 #: The stop over the floor, from wherever the quad is: let fall, burned, held. The quad falls free,
 #: half its weight on the rotors - 13 m/s, blown 10-13 m off in a gusty wind -, and its burn
 #: begins the rotors' spool before the stop on all they have: at the mark in four winds of
@@ -39,23 +38,8 @@ LAUNCH = _ST['launch']
 #: their idle.
 STOP = _ST['stop']
 DOWN = _ST['down']
-#: A turn of the quad on its spot, as the discs' drag turns it.
-PIROUETTE = _ST['pirouette']
-#: An orbit: slid round the point ORBIT_M ahead of the quad's nose, its nose on it, as far as its
-#: slide over its turn. Mixed with a hover it keeps its circle - both its slide and its turn
-#: are as much of theirs - and eased in and out alike it is as many laps as its seconds.
-ORBIT = _ST['orbit']
-ORBIT_M = abs(ORBIT['slide']) / math.radians(abs(ORBIT['turn']))
-#: The orbit climbed: a corkscrew to TOP_M; and its way back, down again.
+#: The height a flight's way down is entered from at the most without its setpoints begun anew.
 TOP_M = _KIN['envelope']['top_height']
-CORKSCREW = _ST['corkscrew']
-UNWIND = _ST['unwind']
-#: The quad over its spot at the top. A toss: the sky's row at a pace; at that pace the quad turns
-#: over, about its nose or about its wing, and is caught where it was tossed from.
-HIGH = _ST['high']
-TOSS = _ST['toss']
-ROLL = _ST['roll']
-FLIP = _ST['flip']
 #: Pressed on the floor, the quad's height asked this far under it, m: the skids down, the rotors
 #: bearing all but a twentieth of it - where a landing ends and a lift begins.
 PRESSED = _ST['pressed']
@@ -63,19 +47,14 @@ PRESSED = _ST['pressed']
 OVER = _ST['over']
 
 #: The routine: (name, row, seconds on it at least, seconds eased into it, what it waits for
-#: before it leaves). `held`: the frame at its height and its spot, still, its turns whole;
+#: before it leaves). `held`: the frame at its height and its spot, still, its turns whole - where its row is eased to by
+#: then, so a row that waits for it is all in by its seconds: left in its ramp, a stand 1.2 m under a line's end was none;
 #: `fit`: a pack with more than its reserve in it, the boards' envelopes with their room. A
 #: row may be what gives one - `row(route, now)` - where its setpoints are not a figure's but
-#: a line's (`aircraft.course`); what it holds itself it leaves in the route's `holds`.
-CARD = quad.MANIFEST['routines']['quadcopter']
-#: The quad's sweep along the runway (`sweep.opened`, as the helicopter's `SWEEP`): two trips out at 2 m and back
-#: at 0.5 m, its props' tips 0.15 m over the runway at its 70 degrees, no faster than the line's bends and the quad's
-#: sphere let it - 18.8 m/s past the spectator -, a front flip about the way (`way`) on every leg: out 14 m in, back
-#: past the spectator and up into the turn, 344-349 degrees in half a second at 18 m/s, climbing from where it began.
-#: A back flip lost 1.5 m, a roll ended 83-111 degrees off; pirouetted back low, the quad slid 2 m off its line
-#: into the house beside it.
-_FRONT_FLIP = (('flip', -2.0), ('way', 1.0))
-SWEEP = (math.inf, 1, ((0, 14.0, 0.5, _FRONT_FLIP), (1, 32.0, 0.5, _FRONT_FLIP)), 2.0, 0.5)
+#: a line's (`aircraft.course`); what it holds itself it leaves in the route's `holds`. The text's
+#: rows, a line it names a row a figure of it.
+CARD = tuple(row for given in quad.MANIFEST['routines']['quadcopter']
+             for row in ((given,), planned.stages(given[0]) if given[1] is None else ())[int(given[1] is None)])
 #: `spent` among what holds takes the routine to its flight's row of this name, the next before
 #: one that waits to be fit - but from one that waits to be fit, on the floor already, and from
 #: one that gives its own row: a line ends itself (`aircraft.course`: where the quad is on it, things
@@ -88,7 +67,7 @@ SPENT_TO = 'descend'
 KEYS = {'height': (1, 0), 'pace': (1, -1), 'climb': (1, -1), 'push': (1, -2), 'speed': (1, -1),
         'slide': (1, -1), 'surge': (1, -2), 'sway': (1, -2), 'turn': (0, -1), 'x': (1, 0),
         'z': (1, 0), 'lean': (1, -2), 'roll': (0, -1), 'flip': (0, -1)}
-_UNITS = {'ORBIT_M': (1, 0), 'TOP_M': (1, 0), 'HOVER_M': (1, 0)}
+_UNITS = {'TOP_M': (1, 0)}
 _BUILT, _ROWS, _CARD = {}, [], []
 #: Minimum-jerk quintic s(x) = x^3 (10 - 15 x + 6 x^2) and first/second derivative scales 30, 60.
 _EASE_C3, _EASE_C4, _EASE_C5 = 10.0, 15.0, 6.0
@@ -102,14 +81,14 @@ KEPT_POINTS = 256
 def mix(a, b, k):
     """The row `k` of the way from `a` to `b`; a `nose` naming a mode at either end (below 0: inverted, tic-toc,
     side-on) is `b`'s at once - eased from a side-on tic-toc's -2 into a hover's 1, it passed the inverted code."""
-    there = {name: a[name] + (b[name] - a[name]) * k for name in a}
+    there = {name: a[name] + (b[name] - a[name]) * k for name in a.keys() & b.keys()}
     there['nose'] = (there.get('nose', 1.0), b.get('nose', 1.0))[int(min(a.get('nose', 1.0), b.get('nose', 1.0)) < 0.0)]
     return there
 
 
 def resized(card, rows):
     """`card`'s seconds and the setpoints of `rows` - [(a row, as built)] - for the frame as
-    it is sized: the card."""
+    it is sized: the card. A line's row goes by its own plan."""
     size, clock = quad.scales()
     for row, built in rows:
         row.update({key: built[key] * size ** metres * clock ** seconds
@@ -119,11 +98,12 @@ def resized(card, rows):
 
 
 def sized():
-    """The routine for the frame as `quad.sized` has it: every row's setpoints and its card's
-    seconds."""
+    """The routine for the frame as `quad.sized` has it: every row's setpoints, this module's and the
+    card's own, and its card's seconds."""
     if not _ROWS:
-        _ROWS.extend((row, dict(row)) for row in globals().values()
-                     if isinstance(row, dict) and 'height' in row and row is not KEYS)
+        named = [row for row in globals().values() if isinstance(row, dict) and 'height' in row and row is not KEYS]
+        rows = {id(row): row for row in named + [row for _name, row, *_rest in CARD if isinstance(row, dict)]}
+        _ROWS.extend((row, dict(row)) for row in rows.values())
         _CARD.append(CARD)
     quad.rescaled(globals(), _UNITS, _BUILT)
     globals()['CARD'] = resized(_CARD[0], _ROWS)     # set for the frame as `rescaled` sets the rest
@@ -180,9 +160,12 @@ def eased(was, row, into, seconds):
 
 
 def _way_down(card, row):
-    """The SPENT_TO's row of the flight `row` is in and ahead of it, or None: a flight is the
-    rows up to the next that waits to be fit. Sought to the card's end, a pack spent on the
-    first flight's way down went on to the second's, and its flight was never flown."""
+    """The row a flight spent at `row` goes to: the pad it is still on, where its rotors are being started - sent down from
+    there it was in its descent, on the floor, a rotor not driven -; off it the SPENT_TO's of the flight `row` is in and
+    ahead of it, or None: a flight is the rows up to the next that waits to be fit. Sought to the card's end, a pack spent
+    on the first flight's way down went on to the second's, and its flight was never flown."""
+    if 'turning' in card[row][4].split():
+        return max((k for k in range(row) if 'fit' in card[k][4].split()), default=None)
     for k in range(row + 1, len(card)):
         if 'fit' in card[k][4].split():
             return None
@@ -195,7 +178,7 @@ def laid(card):
     """A card as its table, a column a thing a pass asks of a row: its name; what gives its
     setpoints for now - a figure eased in from the row left, a line's own giver -; its
     seconds; what it waits for; the row a spent flight goes to from it, or none (-1): from a
-    figure that does not wait to be fit."""
+    figure that does not wait to be fit; and the one a flight too weak for its row goes to, from a line's too."""
     figures = [isinstance(row, dict) for _name, row, *_rest in card]
     ways = [_way_down(card, k) for k in range(len(card))]
     words_per = [frozenset(waits.split()) for *_rest, waits in card]
@@ -214,28 +197,38 @@ def laid(card):
             'waits': words_per,
             'lined': tuple(lapped(r) for r in range(len(card))),
             'down': [(-1, way)[int(figure and way is not None and 'fit' not in w)]
-                     for way, figure, w in zip(ways, figures, words_per)]}
+                     for way, figure, w in zip(ways, figures, words_per)],
+            'out': [(-1, way)[int(way is not None and 'fit' not in w)] for way, w in zip(ways, words_per)]}
 
 
-def routine(card=CARD) -> dict[str, Any]:
-    """A routine at its first row: the row it is on, when that began, the row it left and the
-    row flown last; its card and that card's table (`laid`)."""
-    return {'row': 0, 'at': 0.0, 'was': dict(card[0][1]), 'flown': dict(card[0][1]),
-            'card': card, 'plan': laid(card)}
+def begun(route, row, now) -> dict[str, Any]:
+    """`route` at its card's `row` from `now`, nothing else of what it held kept - a lap, a line's clock, what a row waited
+    for -: its card and that card's table (`laid`), the row left and the row flown last."""
+    card, plan, there = route['card'], route['plan'], route['card'][row][1]
+    route.clear()
+    route.update(row=row, at=now, was=dict(there), flown=dict(there), card=card, plan=plan)
+    return route
 
 
-def fly(route, now, holds=('held', 'fit')) -> tuple[str, dict[str, Any]]:
+def routine(card) -> dict[str, Any]:
+    """A routine at its first row (`begun`)."""
+    return begun({'card': card, 'plan': laid(card)}, 0, 0.0)
+
+
+def fly(route, now, holds=('held', 'fit'), turning=True) -> tuple[str, dict[str, Any]]:
     """(the figure's name, its row for `now`): `route` moved on where its row's seconds are up
     and all it waits for is among `holds` or what its row held last pass - or to its flight's
-    SPENT_TO's row, `spent` among `holds` -, then its row's setpoints for now, a figure's
-    eased in from the row flown last over its own seconds. A move is a number of 0 or 1: no
-    clause a kind of row."""
+    SPENT_TO's row, `spent` among `holds`, or `weak` among what a line's row held: the rotors
+    have not the pull for it -, then its row's setpoints for now, a figure's
+    eased in from the row flown last over its own seconds. `turning` whether the rotors are all driven, as ideal
+    ones are: a spool is left once they are. A move is a number of 0 or 1: no clause a kind of row."""
     plan, row = route['plan'], route['row']
-    down = int('spent' in holds) * int(plan['down'][row] >= 0)
+    down = max(int('spent' in holds) * int(plan['down'][row] >= 0),
+               int('weak' in route.get('holds', ())) * int(plan['out'][row] >= 0))
     on = (1 - down) * int(now - route['at'] >= plan['seconds'][row]) * int(
-        plan['waits'][row] <= set(holds) | set(route.get('holds', ())))
+        plan['waits'][row] <= {*holds, *route.get('holds', ()), ('', 'turning')[int(turning)]})
     moved = down + on
-    row = down * plan['down'][row] + on * ((row + 1) % len(plan['name'])) + (1 - moved) * row
+    row = down * plan['out'][row] + on * ((row + 1) % len(plan['name'])) + (1 - moved) * row
     flown = route['flown']
     abort = down * (int(flown.get('roll', 0.0) != 0.0) | int(flown.get('flip', 0.0) != 0.0)
                     | int(flown.get('height', 0.0) > TOP_M))

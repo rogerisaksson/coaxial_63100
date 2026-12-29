@@ -21,6 +21,8 @@ KIND = 'drive'
 
 #: The page's flights: the 3D aerobat routine, then two laps of the aerobat's airfield's course.
 CARD, FIELD = aerobat.CARD + airfield.CARD, airfield
+#: What of its pack each takes (`quad.flight.NEEDS`): by flight 0.33 and 0.25, and a tenth over.
+NEEDS = (0.37, 0.28)
 
 
 def arm(rig, **kw):
@@ -33,7 +35,7 @@ def arm(rig, **kw):
 
 def fresh():
     """The aerobat flights' own before the first."""
-    return hflight.fresh(aerobat)
+    return hflight.fresh(aerobat, NEEDS)
 
 
 def passed(rotors, sky, route, law, flight, clock, dt):

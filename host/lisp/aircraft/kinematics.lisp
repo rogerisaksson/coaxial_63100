@@ -60,6 +60,11 @@
 (defstunt over
   (base hover) (height 0.1m) (pace 2.0m_s))
 
+; Over its pad where a line ends, and the way home from off one it is too weak for: flown at over's height, leant 33
+; degrees at 9 m/s, a disc's rim was put in the floor; leant no more than a hover's 8 m/s^2, 23 m/s ran 33 m on.
+(defstunt stand
+  (base over) (height 0.5m) (lean 20.0m_s2))
+
 (defstunt orbit
   (base hover) (height 0.45m) (slide 3.0m_s) (turn FUNNEL_TURN_DEG_S) (home 0.0))
 
@@ -70,6 +75,12 @@
 ; 8 m/s^2 a 3D helicopter swung 55 degrees back to its spot after its piro-flip.
 (defstunt catch
   (base high) (lean 3.57m_s2))
+
+; The way home out of a circle at 9 m/s, 5 m of it left: 9 m/s^2 to stop in it. Leant 8 at the most and a catch's 3.6 once
+; the row was all in, a helicopter ran 0.96 m past its place and an ornithopter 0.90; at a catch's 0.75 m its disc's rim
+; let the helicopter lean no 30 degrees.
+(defstunt home
+  (base high) (height 1.5m) (lean 14.0m_s2))
 
 (defstunt roll
   (base high) (roll 1.25))

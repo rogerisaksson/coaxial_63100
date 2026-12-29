@@ -35,6 +35,13 @@
 #define AERO_MAINTAIN 0U
 #define AERO_ASCENT   1U
 #define AERO_TASKS    2U
+/** A bit past them, its value in the first's place where no height is held: the collective along
+    its axis is the whole force asked, the air taken out of it whole, wherever that leaves the
+    axis - a line's row, its force planned -; and `constraint[AERO_BESIDES]`, m/s^2, is asked
+    besides along the axis as it points: the collective's alone to give, at once. Without the bit
+    the air leans the axis off its ask by `lean` at the most: a hover's. */
+#define AERO_WHOLE    2U
+#define AERO_BESIDES  AERO_MAINTAIN
 
 #define AERO_ROTORS 4U
 #define AERO_AXES   3U

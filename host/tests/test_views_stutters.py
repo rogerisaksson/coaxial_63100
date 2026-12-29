@@ -79,8 +79,8 @@ def test_post_course_stutter_guards(report):
     course.braked.cache_clear()
     route = {'at': 0.0, 'seen': {'dt': 0.02, 'full': 40.0, 'pull': 22.0}}
     for k in range(100):
-        route['seen']['pull'] = 22.0 - k * 0.002
-        course.line(route, 0.02 * k)
+        route['seen']['pull'] = 22.0 - k * 0.001            # 3 m/s^2 a minute: a pack's sag moves no craft's sphere at all
+        course.flown(route, course.track(course.HELI_WAYS), course.LAPS, 'lapped', helicopter.FLIER)
     ci = course.braked.cache_info()
 
     qfl, qlaw = qflight.fresh(), aerokin.fresh()
@@ -178,11 +178,11 @@ def test_craft_course_startup_after_stunts(report):
     from terminal.views.aerobat import flight as aflown
     from terminal.views.helicopter import flight as hflown
     from terminal.views.ornithopter import flight as oflown
-    from terminal.views.quad import flight as qflown, flying
+    from terminal.views.quad import drives, flight as qflown, flying
 
-    s_quad = flying.start_s({'rotor': pull.ROTOR})
-    s_main = flying.start_s({'rotor': helicopter.DRIVE_ROTORS[0]})       # its tail on the belt, one drive
-    scale_ok = abs(s_quad - qflown.START_S) < 1e-9 and s_main > 3.5 * s_quad and len(helicopter.DRIVES) == 1
+    s_quad = drives.start_s({'rotor': pull.ROTOR})
+    s_main = drives.start_s({'rotor': helicopter.DRIVE_ROTORS[0]})       # its tail on the belt, one drive
+    scale_ok = abs(s_quad - drives.START_S) < 1e-9 and s_main > 3.5 * s_quad and len(helicopter.DRIVES) == 1
 
     outcomes = {}
     for name, craft, mod in (('helicopter', helicopter, hflown),
@@ -196,15 +196,15 @@ def test_craft_course_startup_after_stunts(report):
             fl.sky.stand(True)
             fl.sky.reset()
             mod.begun(fl.law, fl.flight)
-            flying.park(fl.rotors)
+            qflown.rested(fl.rotors)
             fl.flight['cells']['left'] = 0.85
             tail_restarted = False
             tail_done = False
             max_h, max_gate, saw_lap = 0.0, 0, False
             for _ in range(500):
                 fl.step()
-                if fl.flight['stage'] == 'spool' and fl.rotors[0]['cut'] and len(fl.rotors) > 1:
-                    if not fl.rotors[1]['cut']:
+                if fl.flight['stage'] == 'spool' and fl.rotors[0]['run'] != drives.DRIVEN and len(fl.rotors) > 1:
+                    if fl.rotors[1]['run'] == drives.DRIVEN:
                         tail_done = True
                     elif tail_done:
                         tail_restarted = True
