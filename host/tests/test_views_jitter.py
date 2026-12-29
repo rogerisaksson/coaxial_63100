@@ -5,7 +5,7 @@ and zero-spike obstacle-course entry across all four aircraft."""
 import sys
 
 from tools.dev.focus import chosen
-from sleepers_kit import BEAT_MS, LATE_MS, Sleeper
+from sleepers_kit import BEAT_MS, FINE, FINE_S, LATE_MS, Sleeper, unheld
 from views_kit import Report
 import views_jitter_beat_kit
 from views_jitter_instant_kit import TESTS as INSTANT
@@ -14,7 +14,9 @@ from views_jitter_writer_kit import TESTS as WRITER
 
 def test_atomic_tty_beat_and_diff_encoding(report):
     """`tty_out.encode_rows` strips redundant SGR resets, row-diffs static rows cleanly, and `run_view`
-    delivers each `_Tube` frame in a single atomic write pinned tightly to `beat.drawn_at()`."""
+    delivers each `_Tube` frame in a single atomic write pinned tightly to `beat.drawn_at()`: its leaving less what the
+    host held a fine sleeper beside off the processor within its own lateness (`unheld`) - one stall on a frame and on no
+    wake of the sleeper on its beat was a red, 1.9 % of the rounds judged on an arm64 Windows runner."""
     import io
     import math
     import re
@@ -65,11 +67,12 @@ def test_atomic_tty_beat_and_diff_encoding(report):
         return Text('beat %.5f' % slots[-1])
 
     period = 1.0 / 30.0
-    with Sleeper(period, 20 * period) as sleeper:
+    with Sleeper(period, 20 * period) as sleeper, Sleeper(FINE_S, 0.0, FINE) as fine:
         screen.run_view(con2, False, period, 20, _draw, scroll_keys=False)
-        errs_ms = [abs(writes[i][0] - slots[i]) * 1e3 for i in range(5, min(len(writes), len(slots)))]
+        left = [t for t, _at in unheld([(t, at) for (t, _n), at in zip(writes, slots)], fine.held())]
+        errs_ms = [abs(left[i] - slots[i]) * 1e3 for i in range(5, len(left))]
         host_ms, host_late_ms = sleeper.spread(max(2, len(writes) - 6)), sleeper.late(max(1, len(errs_ms)))
-    dts_ms = [(writes[i][0] - writes[i - 1][0]) * 1e3 for i in range(6, len(writes))]
+    dts_ms = [(left[i] - left[i - 1]) * 1e3 for i in range(6, len(left))]
     spread_ms, bound_ms = statistics.stdev(dts_ms), (BEAT_MS ** 2 + host_ms ** 2) ** 0.5
     late_ms = statistics.median(errs_ms) if errs_ms else math.inf
     name = 'atomic ANSI encoder skips redundant resets, row-diffs static lines, and pins frame beat'

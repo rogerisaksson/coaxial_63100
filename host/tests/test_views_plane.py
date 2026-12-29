@@ -6,12 +6,15 @@ import sys
 
 from tools.dev.focus import chosen
 from tools.dev.job_limit import bounded
+from sleepers_kit import FINE, FINE_S, Sleeper, held_within
 from views_kit import Report
 
 #: A terminal that stops reading (`test_a_terminal_that_stops_reading_holds_no_frame_loop`): how long after its hold
 #: began the keys write and the hold ends, s, the hold no sooner than the keys' write returned; how long by hand the
 #: held write waits for its gate, s - in a relay's job what is left of its limit (`job_limit.bounded`).
 KEYS_AT_S, HOLD_S, GATE_S = 0.25, 0.5, 5.0
+#: The beats in the hold that show a loop the terminal does not hold: one it holds beats once in it at the most.
+BEATS_LEAST = 2
 
 
 def test_a_frame_is_written_from_its_cell_planes(report):
@@ -89,7 +92,9 @@ def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
     goes out after it. The hold and the keys' write are timed from the hold's start: timed from the test's, a view
     slow to its second frame - a loaded runner's - had the keys write before the hold and the hold cut short; the
     hold ends once the keys' write returned, never before. The beat is the loop's own, its beats told by its tick:
-    counted as fewer than 25 frames of 30, a loop beating slower than 83 ms could not show it."""
+    counted as fewer than 25 frames of 30, a loop beating slower than 83 ms could not show it. The hold is counted less
+    what the host held a fine sleeper beside off the processor in it (`held_within`): a runner's froze both a third of a
+    second in a hold of a half, three times in a week a red of the host's."""
     import io
     import statistics
     import threading
@@ -134,19 +139,25 @@ def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
     def draw():
         drawn.append(time.perf_counter())
         return Text('frame %d' % len(drawn))
-    screen.run_view(con, False, 1.0 / 30.0, 30, draw, scroll_keys=False, tick=lambda: beats.append(time.perf_counter()))
+    with Sleeper(FINE_S, 0.0, FINE) as fine:
+        screen.run_view(con, False, 1.0 / 30.0, 30, draw, scroll_keys=False, tick=lambda: beats.append(time.perf_counter()))
+        frozen = fine.held()
     frames = [(t, s) for t, s in writes if s.startswith(tty_out.CURSOR_HOME) and len(s) > 100]
     began, opened = said['held'], frames[1][0]
     held = [t for t in drawn[2:] if t < opened - 1.0 / 30.0]
     numbers = [int(s.split('frame ')[1].split()[0]) for _t, s in frames]
     # Half the beats the hold's length holds at the loop's beat outside it at the least: a loop the terminal held beats
     # once in it at most, and the loop's idle waits run over by a few (57 ms in it, 46.9 outside, on arm64 Windows).
-    kept = [t for t in beats if began < t < opened]
+    kept, host = [t for t in beats if began < t < opened], held_within(frozen, began, opened)
     beat = statistics.median(b - a for a, b in zip(beats, beats[1:]) if not began < b < opened)
-    report.check('none drawn while the terminal took none but the one waiting for it, the beats kept: fewer frames '
-                 'than beats', len(held) <= 1 and len(kept) >= 0.5 * (opened - began) / beat,
-                 '%d drawn while held, %d of %d frames drawn, %d beats in the %.0f ms hold at the loop\'s %.1f ms'
-                 % (len(held), len(drawn), len(beats), len(kept), 1e3 * (opened - began), 1e3 * beat))
+    name = 'none drawn while the terminal took none but the one waiting for it, the beats kept: fewer frames than beats'
+    seen = ('%d drawn while held, %d of %d frames drawn, %d beats in the %.0f ms hold at the loop\'s %.1f ms, the host holding '
+            '%.0f of it' % (len(held), len(drawn), len(beats), len(kept), 1e3 * (opened - began), 1e3 * beat, 1e3 * host))
+    least = 0.5 * (opened - began - host) / beat
+    if least < BEATS_LEAST > len(kept):
+        report.skip(name, 'the host left too little of the hold to show a beat in: ' + seen)
+    else:
+        report.check(name, len(held) <= 1 and len(kept) >= max(BEATS_LEAST, least), seen)
     report.check('each frame written whole and in order',
                  all(s.count('\n') == 19 for _t, s in frames) and numbers == sorted(set(numbers)), numbers)
     report.check("the keys' write waited for no frame, held till it was written",

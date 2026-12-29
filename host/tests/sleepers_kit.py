@@ -55,19 +55,21 @@ def beat_of(left):
     return max(abs(t - at) for t, at in left), statistics.median(gaps), change[int(0.9 * (len(change) - 1))]
 
 
+def held_within(held, since, till):
+    """s of `since` to `till` the host held a fine sleeper beside off the processor (`held`, `Sleeper.held`)."""
+    import bisect
+    s, j = 0.0, bisect.bisect_left(held, since, key=lambda each: each[1])
+    while j < len(held) and held[j][0] <= till:
+        s += max(0.0, min(held[j][1], till) - max(held[j][0], since))
+        j += 1
+    return s
+
+
 def unheld(left, held):
     """[(left, instant)] of frames, each one's leaving less the time the host held a fine sleeper beside off the
-    processor (`held`, `Sleeper.held`) within the frame's own lateness, its instant to its leaving: what stays is the
-    view's own."""
-    import bisect
-    ends, out = [till for _since, till in held], []
-    for t, at in left:
-        off, j = 0.0, bisect.bisect_left(ends, at)
-        while j < len(held) and held[j][0] <= t:
-            off += max(0.0, min(held[j][1], t) - max(held[j][0], at))
-            j += 1
-        out.append((t - off, at))
-    return out
+    processor (`held_within`) within the frame's own lateness, its instant to its leaving: what stays is the view's
+    own."""
+    return [(t - held_within(held, at, t), at) for t, at in left]
 
 
 #: A bare sleeper on a beat in a process of its own: woken through the writer's own wait (`tty_out.sleep_until`) at each
