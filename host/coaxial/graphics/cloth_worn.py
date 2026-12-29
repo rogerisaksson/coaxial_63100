@@ -79,7 +79,7 @@ def _soft(share):
 class Sewn:
 
     """The robot's garments as they are made, plain arrays: `cuts`, `shells`, `cut_at` each one's frames as cut, `hung` its
-    corners at rest, `drawn` how it is drawn, `tucked` the jeans held under the tee, `parts` the garments as the
+    corners at rest, `drawn` how it is drawn, `clear` what it is kept off, `tucked` the jeans held under the tee, `parts` the garments as the
     body's parts ('like_' and a segment), `of` {part: (garment, its corners' numbers among the drawn)}."""
 
     def __init__(self, parts, pose_fn):
@@ -91,8 +91,12 @@ class Sewn:
                      for cut, at in zip(self.cuts, self.cut_at)]
         self.drawn = [cloth_drawn.Drawn(cut) for cut in self.cuts]
         self.rest = {seg: built.placed[seg] for garment in cloth_world.MEETS.values() for seg in garment}
-        tee, jeans = (drawn.skins.laid(corners) for drawn, corners in zip(self.drawn, self.hung))
-        self.tucked = cloth_tucked.Tucked(self.cuts, [drawn.skins for drawn in self.drawn], (tee, jeans))
+        skins = [drawn.skins for drawn in self.drawn]
+        self.clear = [cloth_tucked.Clear(cut, skin, skin.laid(corners)[0], self.shells, self.rest)
+                      for cut, skin, corners in zip(self.cuts, skins, self.hung)]
+        tee, jeans = (skin.laid(corners, clear.off(*cloth_world.frames(cut.name, self.rest)))
+                      for cut, skin, corners, clear in zip(self.cuts, skins, self.hung, self.clear))
+        self.tucked = cloth_tucked.Tucked(self.cuts, skins, (tee, jeans))
         self.parts, self.of = [], {}
         for number, (drawn, skin) in enumerate(zip(self.drawn, (tee, self.tucked.under(tee, jeans)))):
             self._parted(number, drawn, drawn.laid(skin)[0], built.placed)
@@ -284,7 +288,8 @@ class Worn:
         """`laid` (places, facings) of the body's corners, in place: its clothes' as they hang about `pelvis`, the jeans under the
         tee."""
         (places, facings), sewn = laid, self.body.sewn
-        tee, jeans = (drawn.skins.laid(garment.corners()) for garment, drawn in zip(self.garments, sewn.drawn))
+        tee, jeans = (drawn.skins.laid(garment.corners(), clear.off(garment.data.mocap_pos, garment.data.mocap_quat))
+                      for garment, drawn, clear in zip(self.garments, sewn.drawn, sewn.clear))
         for skin, (shares, fuller), span in zip((tee, sewn.tucked.under(tee, jeans)), self.drawn, self.spans):
             raster_cloth.drawn(shares, fuller, skin, pelvis, places[span], facings[span])
         return laid

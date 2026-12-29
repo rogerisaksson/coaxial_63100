@@ -193,12 +193,16 @@ def _flexes(cut, placed, names):
     return ''.join(out)
 
 
+def kept(garment, seg, shell):
+    """How far off the shell number `shell` of the segment `seg` a garment by its name is kept besides, m: off what the jeans cover, a shin."""
+    return UNDER_M if garment == 'tee' and seg in COVERED else SHIN_M if seg.endswith('_shank') and shell == SHIN else 0.0
+
+
 def _pairs(cut, shells, placed):
     """The contacts looked for, a corner's with a shell each (`_met`), and how each holds."""
     out = []
     for corner, seg, k, yields in _met(cut, shells, placed):
-        ball = 't' if yields and seg in BESIDE else 'c'
-        off = UNDER_M if cut.name == 'tee' and seg in COVERED else SHIN_M if seg.endswith('_shank') and k == SHIN else 0.0
+        ball, off = 't' if yields and seg in BESIDE else 'c', kept(cut.name, seg, k)
         out.append('<pair geom1="%s_%d" geom2="%s%d" condim="1" solref="%g 1" solimp="%g %g 0.001" margin="%g"/>'
                    % (seg, k, ball, corner, STEP_S * (1.0 if yields else MET), *(YIELDS if yields else HELD), off))
     return ''.join(out)
@@ -262,10 +266,9 @@ class Garment:
                 self.model.flexedge_length0[edge] = of[min(a, b), max(a, b)]
 
     def frames(self, placed, middle=0.0):
-        """(places (n, 3), quaternions (n, 4)) of its segments of `placed` {segment: (turn, spot)}, about `middle`."""
-        np = numpy()
-        turns, spots = (np.asarray([placed[seg][k] for seg in self.segments], float) for k in (0, 1))
-        return spots - middle, raster_cloth.quaternions(turns)
+        """`frames` of its segments of `placed`, about `middle`."""
+        places, turns = frames(self.cut.name, placed)
+        return places - middle, turns
 
     def laid(self, places, turns):
         """The mechanism's shells laid at `places` and `turns`."""
@@ -335,6 +338,13 @@ class Garment:
         limbs."""
         torn = raster_cloth.torn(self.data.flexedge_length, self._most)
         return torn < TORN * len(self._most) and self.round_all() >= ROUND
+
+
+def frames(garment, placed):
+    """(places (n, 3), quaternions (n, 4)) of the segments a garment meets by its name (MEETS), of `placed` {segment: (turn, spot)}."""
+    np = numpy()
+    turns, spots = (np.asarray([placed[seg][k] for seg in MEETS[garment]], float) for k in (0, 1))
+    return spots, raster_cloth.quaternions(turns)
 
 
 def steps(seconds):

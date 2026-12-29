@@ -1,4 +1,5 @@
-/** raster_under.c - a cloth worn under another drawn inside its every layer; a robot seen through its clothes (`raster_under.py`). */
+/** raster_under.c - a cloth drawn outside the shells it hangs on and inside every layer of the one over it; a robot seen through its
+ * clothes (`raster_under.py`). */
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -23,6 +24,11 @@ void rs_under_held(int n, int first, const int32_t *restrict corner, const doubl
                    const int32_t *restrict order, const double *restrict laid, const double *restrict over,
                    const double *restrict way, const double *restrict pos, int32_t *restrict near, double *restrict off);
 void rs_under_spread(int n, const int32_t *restrict beside, const double *restrict off, double *restrict out);
+void rs_under_turned(int n, const int32_t *restrict whose, const double *restrict faces, const double *restrict places,
+                     const double *restrict quats, double *restrict out);
+void rs_under_cleared(int n, int first, const int32_t *restrict corner, const int32_t *restrict shell,
+                      const double *restrict clear, const int32_t *restrict starts, const double *restrict faces,
+                      const double *restrict pos, int32_t *restrict face, double *restrict off);
 void rs_under_seen(int n, int worn, double share, const float *restrict depths, const uint8_t *restrict inks,
                    float *restrict depth, uint8_t *restrict ink);
 
@@ -229,6 +235,80 @@ void rs_under_spread(int n, const int32_t *restrict beside, const double *restri
                            + (off[((size_t)own[2] * 3u) + axis] + off[((size_t)own[3] * 3u) + axis]);
 
       out[((size_t)i * 3u) + axis] = 0.5 * (off[((size_t)i * 3u) + axis] + (round / RU_BESIDE));
+    }
+  }
+}
+
+/** The `n` `faces` of some shells, each the way it looks and how far in it lies in the frame of the segment `whose` it is, as they stand with
+ * the segments at `places`, turned `quats`, w ahead. */
+void rs_under_turned(int n, const int32_t *restrict whose, const double *restrict faces, const double *restrict places,
+                     const double *restrict quats, double *restrict out)
+{
+  for (int i = 0; i < n; i++)
+  {
+    const double *q = &quats[(size_t)whose[i] * 4u];
+    const double *w = &faces[(size_t)i * 4u];
+    double       *o = &out[(size_t)i * 4u];
+    /* Twice what the turn's axis makes across the way, once and once more. */
+    const double once[3] = {2.0 * ((q[2] * w[2]) - (q[3] * w[1])), 2.0 * ((q[3] * w[0]) - (q[1] * w[2])),
+                            2.0 * ((q[1] * w[1]) - (q[2] * w[0]))};
+
+    o[0] = (w[0] + (q[0] * once[0])) + ((q[2] * once[2]) - (q[3] * once[1]));
+    o[1] = (w[1] + (q[0] * once[1])) + ((q[3] * once[0]) - (q[1] * once[2]));
+    o[2] = (w[2] + (q[0] * once[2])) + ((q[1] * once[1]) - (q[2] * once[0]));
+    o[3] = w[3] - ru_dot(o, &places[(size_t)whose[i] * 3u]);
+  }
+}
+
+/** How far the place `at` stands off the plane of a shell's `face`: the way it faces, and how far in it lies. */
+static inline double ru_off(const double *restrict face, const double *restrict at)
+{
+  return ru_dot(face, at) + face[3];
+}
+
+/** Which of a shell's `faces`, `n` of them, the place `at` lies furthest out of: it stands off the shell by that one. */
+static inline int ru_furthest(int n, const double *restrict faces, const double *restrict at)
+{
+  int    found = 0;
+  double most = ru_off(faces, at);
+
+  for (int k = 1; k < n; k++)
+  {
+    const double off = ru_off(&faces[(size_t)k * 4u], at);
+
+    found = (off > most) ? k : found;
+    most = (off > most) ? off : most;
+  }
+  return found;
+}
+
+/** Each `corner` of the cloth at `pos`, moved `off` from there so far, moved on till it stands `clear` of a `shell` it hangs on, out through the
+ * face it lies nearest: `n` pairs of the two, in turn. A shell is convex, its `faces` from its `starts` on: the way each faces and how far in
+ * it lies. `face` is the one a corner stood furthest out of before: clear of that one still, it stands clear of them all. After the `first`
+ * round one that has not moved is not asked again. */
+void rs_under_cleared(int n, int first, const int32_t *restrict corner, const int32_t *restrict shell,
+                      const double *restrict clear, const int32_t *restrict starts, const double *restrict faces,
+                      const double *restrict pos, int32_t *restrict face, double *restrict off)
+{
+  for (int i = 0; i < n; i++)
+  {
+    const double *p = &pos[(size_t)corner[i] * 3u];
+    double       *d = &off[(size_t)corner[i] * 3u];
+    const double *own = &faces[(size_t)starts[shell[i]] * 4u];
+    const double  at[3] = {p[0] + d[0], p[1] + d[1], p[2] + d[2]};
+    const bool    asked = (first != 0) || (ru_dot(d, d) > 0.0);
+
+    if (asked && (ru_off(&own[(size_t)face[i] * 4u], at) < clear[i]))
+    {
+      const int     found = ru_furthest(starts[shell[i] + 1] - starts[shell[i]], own, at);
+      const double *w = &own[(size_t)found * 4u];
+      const double  in = clear[i] - ru_off(w, at);
+      const double  by = (in > 0.0) ? in : 0.0;
+
+      face[i] = found;
+      d[0] += by * w[0];
+      d[1] += by * w[1];
+      d[2] += by * w[2];
     }
   }
 }

@@ -1,7 +1,8 @@
-"""A cloth worn under another drawn inside its every layer, in C11 (`raster_under.c`) or numpy.
+"""A cloth drawn off its shells and under the one over it, in C11 (`raster_under.c`) or numpy.
 
     sorted_ = raster_under.cells(over)                                 # the outer cloth's corners (m, 3) by where they lie
     raster_under.held(held, let_go, sorted_, (over, way), pos, (near, off))    # the inner's inside the nearest of them, in place
+    pos = raster_under.outside(pairs, shells, frames, pos, weave, face)    # a cloth's outside the shells it hangs on, laid there
     off = raster_under.spread(beside, off)                             # what each is moved shared with those woven beside it
     depth, ink = raster_under.seen(share, robot, garments)             # a robot's dots seen through what it wears
 
@@ -15,7 +16,7 @@ import numpy as np
 from tools.cores import raster, raster_cloth
 
 #: Each entry's arguments, as `raster_cloth.ENTRIES` has them.
-ENTRIES = {'sorted': 'naaiia', 'held': 'nniaaaiiaaaaia', 'spread': 'niaa', 'seen': 'nndfbfb'}
+ENTRIES = {'sorted': 'naaiia', 'held': 'nniaaaiiaaaaia', 'spread': 'niaa', 'turned': 'niaaaa', 'cleared': 'nniiaiaaia', 'seen': 'nndfbfb'}
 #: The cells each way of the box the outer cloth's corners are sorted into (raster_under.c's RU_SIDE).
 SIDE = 32
 
@@ -71,6 +72,53 @@ def spread(beside, off):
     out = np.empty_like(off)
     lib.rs_under_spread(len(off), beside, off, out)
     return out
+
+
+def turned(faces, whose, places, quats):
+    """(n, 4): the `faces` of some shells, the way each looks and how far in it lies in the frame of the segment `whose` (n) it is, as they stand
+    with the segments at `places` (k, 3), turned `quats` (k, 4), w ahead."""
+    out, lib = np.empty_like(faces), library()
+    if lib is not None:
+        lib.rs_under_turned(len(faces), whose, faces, places, quats, out)
+        return out
+    way, axis = faces[:, :3], quats[whose, 1:]
+    once = 2.0 * np.cross(axis, way)
+    out[:, :3] = way + quats[whose, :1] * once + np.cross(axis, once)
+    out[:, 3] = faces[:, 3] - np.einsum('nk,nk->n', out[:, :3], places[whose])
+    return out
+
+
+def outside(pairs, shells, frames, pos, weave, face):
+    """The cloth's corners `pos` moved so that each stands clear of the shells it hangs on (`cleared`): `shells` (where each one's faces begin,
+    whose they are, those), its segments' `frames` (places, quaternions). `weave`: the corners beside each and the rows that give those
+    that lie in one place their mean (`cloth_skin.Skins`), how many rounds, how often what each is moved is shared from one to the next."""
+    (starts, whose, faces), (beside, meeting, rounds, shared), off = shells, weave, np.zeros_like(pos)
+    stand = starts, turned(faces, whose, *frames)
+    for k in range(rounds):
+        for _time in range(shared if k else 0):
+            off = raster_cloth.woven(meeting, spread(beside, off))
+        cleared(pairs, stand, pos, (face, off))
+    return pos + off
+
+
+def cleared(pairs, shells, pos, moved):
+    """What the cloth at `pos` is `moved`, in place, so that each corner stands clear of the shells it hangs on, a pair of the two after another
+    (`pairs`: their corners, their shells, how far off each, m), out through the face it lies nearest. `shells`: where each one's faces
+    begin among them all, and those: the way each faces and how far in it lies. `moved`: the face each pair's corner stood furthest out of
+    before, and how far each of the cloth's corners goes (n, 3)."""
+    (corner, shell, clear), (starts, faces), (face, off), lib = pairs, shells, moved, library()
+    if lib is not None:
+        lib.rs_under_cleared(len(corner), int(not off.any()), corner, shell, clear, starts, faces, pos, face, off)
+        return
+    # A corner has a shell in each run of pairs once: those of a run are moved at one time.
+    runs = np.flatnonzero(np.diff(corner) <= 0) + 1
+    for first, last in zip([0, *runs], [*runs, len(corner)]):
+        for one in np.unique(shell[first:last]):
+            own = first + np.flatnonzero(shell[first:last] == one)
+            flat = faces[starts[one]:starts[one + 1]]
+            far = (pos[corner[own]] + off[corner[own]]) @ flat[:, :3].T + flat[:, 3]
+            found = far.argmax(axis=1)
+            off[corner[own]] += np.maximum(clear[own] - far[np.arange(len(own)), found], 0.0)[:, None] * flat[found, :3]
 
 
 def seen(share, robot, garments):

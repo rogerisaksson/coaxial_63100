@@ -90,6 +90,42 @@ def test_a_cloth_lies_inside_every_layer_of_the_one_over_it(report):
                  % (*seen, cloth_tucked.ROUNDS))
 
 
+def test_a_cloth_stands_clear_of_the_shells_it_hangs_on(report):
+    """A cloth strewn in and about two convex shells that stand apart, each turned its own way (`raster_under.outside`), two rounds, what it is
+    moved shared between them: in C as its numpy twin to 1e-12, and every corner then as far off either as it is asked."""
+    import numpy as np
+    from scipy.spatial import ConvexHull
+    from machine import sown
+    from tools.cores import raster_cloth, raster_under
+    rng, built = np.random.default_rng(5), raster_under.library
+    if built() is None:
+        return report.skip('a cloth off its shells, in C and in numpy', 'no C compiler')
+    way = rng.normal(size=(2, 40, 3))
+    faces = [ConvexHull(0.1 * each / np.linalg.norm(each, axis=1)[:, None]).equations for each in way]
+    turns = np.linalg.qr(rng.normal(size=(2, 3, 3)))[0]
+    frames = np.array(((0.0, 0.0, 0.0), (0.3, 0.0, 0.0))), raster_cloth.quaternions(turns * np.linalg.det(turns)[:, None, None])
+    places, beside = sown.uniform(rng, -0.12, 0.12, (1500, 3)) * (2.25, 1.0, 1.0) + (0.15, 0.0, 0.0), rng.integers(0, 1500, (1500, 4), np.int32)
+    every, clear = np.arange(1500, dtype=np.int32), sown.uniform(rng, 0.002, 0.010, 3000)
+    pairs = np.concatenate([every, every]), np.repeat(np.arange(2, dtype=np.int32), 1500), clear
+    whose = np.repeat(np.arange(2, dtype=np.int32), [len(each) for each in faces])
+    shells = np.cumsum([0, *(len(each) for each in faces)]).astype(np.int32), whose, np.concatenate(faces)
+    alone = np.arange(1501, dtype=np.int32), every, np.ones(1500)               # no two of its corners in one place
+    moved = []
+    for library in (built, lambda: None):
+        raster_under.library = library
+        try:
+            moved.append(raster_under.outside(pairs, shells, frames, places, (beside, alone, 2, 1), np.zeros(3000, np.int32)))
+        finally:
+            raster_under.library = built
+    apart = float(np.abs(moved[0] - moved[1]).max())
+    report.check('a cloth is laid off its shells in C as in numpy', apart < 1e-12, '%.0e m apart at the most' % apart)
+    stand = [((at @ each[:, :3].T + each[:, 3]).max(axis=1)) for at in (places, moved[0])
+             for each in np.split(raster_under.turned(shells[2], whose, *frames), shells[0][1:2])]
+    before, off = np.concatenate(stand[:2]), np.concatenate(stand[2:])
+    report.check('and as far off them as it is asked', (before < clear).sum() > 200 and (off > clear - 1e-12).all(),
+                 '%d corners nearer, then %d' % ((before < clear).sum(), (off < clear - 1e-12).sum()))
+
+
 def test_the_robot_is_seen_through_its_clothes(report):
     """Where a garment lies over the robot (`raster_under.seen`) the robot is seen through it, by the screen its own dots have; what stands
     out through it, a nearer depth, stays whole; cloth with nothing behind it is faint, through its own. Of two the farther is covered by
@@ -145,7 +181,7 @@ def test_a_worn_cloths_tone_is_one_in_every_raster(report):
 
 
 #: The suite, in this order.
-ROSTER = [test_the_clothes_c_and_its_numpy_twin_are_one, test_a_cloth_lies_inside_every_layer_of_the_one_over_it,
+ROSTER = [test_the_clothes_c_and_its_numpy_twin_are_one, test_a_cloth_lies_inside_every_layer_of_the_one_over_it, test_a_cloth_stands_clear_of_the_shells_it_hangs_on,
           test_a_worn_cloths_tone_is_one_in_every_raster, test_the_robot_is_seen_through_its_clothes]
 
 

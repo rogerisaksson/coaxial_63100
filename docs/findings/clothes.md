@@ -127,6 +127,36 @@ soft changed nothing; and thin corners alone let the cloth hang, not fold.
 - The jeans' lowest row was taken for the one under the knee, so all of a shank
   was drawn under its trousers and its plates stood out of them, sat down.
 
+## The clothes over the mechanism
+
+Seen through its clothes (U) the robot had plates outside them: the seat's rims,
+the knees, the calves' drives and the shoulders. Dressed that was hidden, for
+what the clothes cover is not drawn.
+
+- The cloth's world holds its corners off the mechanism, and they are 50 mm
+  apart. Between them the skin cut across a round, and every other half of a
+  fold lay further in: 2 to 12 % of a garment, up to 18 mm.
+- The skin is kept 3 mm off the same shells itself now (`cloth_tucked.Clear`),
+  each corner out through the face it lies nearest, two rounds, what it is moved
+  shared as under the tee.
+
+| Seen from twelve ways, outside the clothes, cm2 a view | before | now |
+| --- | --- | --- |
+| stood | 26 | 2 |
+| in a stride | 42 | 7 |
+| sat | 53 | 5 |
+| bowed | 72 | 16 |
+
+- What is left is seen in at the neck, the sleeves and the hems. In the armholes
+  an arm and the chest leave no room, and up to 87 of the tee's 12 272 corners
+  lie in the one or the other.
+- The jeans were held 30 mm inside the tee at the waist, for a tee drawn up. So
+  5 % of them went back into the hips. Held by the corner nearest now, 5 mm is
+  enough all over, and none stands out in the walk.
+- A garment costs 1.8 ms a frame. The shells' faces are turned once, not each
+  corner into each shell, and a corner still clear of the face it was clear of
+  before is done with.
+
 ## The jeans under the tee
 
 Each garment is stepped in a world of its own and neither feels the other. What
