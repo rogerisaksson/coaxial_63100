@@ -127,6 +127,31 @@ soft changed nothing; and thin corners alone let the cloth hang, not fold.
 - The jeans' lowest row was taken for the one under the knee, so all of a shank
   was drawn under its trousers and its plates stood out of them, sat down.
 
+## The jeans under the tee
+
+Each garment is stepped in a world of its own and neither feels the other. What
+of the jeans lies under the tee is held inside it as they are drawn
+(`cloth_tucked`). Of the corners under it, through a walk, a sit, a bow and the
+arms raised:
+
+| A corner is held inside | Out through the tee |
+| --- | --- |
+| nothing | 189 of 1 000, up to 61 mm |
+| the tee's corner nearest it at rest | 27, up to 62 mm: the cloth had slid 33 to 48 |
+| the one nearest it now, three times over, the push shared | 0.2, none in the walk |
+
+- Held inside the outer layer of a fold, a flap of the waist lay bare under it.
+  Asked again, a corner finds the next layer: on a meander that hangs over
+  itself 519 of 1 000 were out, 84 after one round, 1 after two, 0 after three.
+- Pushed in one by one the corners stood in teeth along the hem, and pockets and
+  stitches came off the cloth. What each is pushed is shared with those woven
+  beside it and over the seams, and it is the skin that is pushed, not what is
+  drawn on it: the lap goes down to the hem in a slope.
+- A corner past the hem along the cloth is let go within 25 mm. By how far off
+  the tee's corner is alone, the lap of a robot that sat was drawn in under it.
+- The hold costs 4 ms a frame, its search most of that. A row of cells read as
+  one run was a third faster than cell by cell.
+
 ## What kept a leg in its trousers
 
 Told on a recorded lie, the knees to 137 deg on its back:

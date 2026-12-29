@@ -14,7 +14,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from coaxial.graphics import cloth_drawn, cloth_jeans, cloth_shells, cloth_tee, cloth_world, clothed
+from coaxial.graphics import cloth_drawn, cloth_jeans, cloth_shells, cloth_tee, cloth_tucked, cloth_world, clothed
 from coaxial.graphics.cloth_cut import numpy
 from coaxial.graphics.hoses import GAP_S
 from coaxial.graphics.shapes import turn_about
@@ -79,7 +79,7 @@ def _soft(share):
 class Sewn:
 
     """The robot's garments as they are made, plain arrays: `cuts`, `shells`, `cut_at` each one's frames as cut, `hung` its
-    corners at rest, `drawn` how it is drawn, `under` the jeans' corners held under the tee, `parts` the garments as the
+    corners at rest, `drawn` how it is drawn, `tucked` the jeans held under the tee, `parts` the garments as the
     body's parts ('like_' and a segment), `of` {part: (garment, its corners' numbers among the drawn)}."""
 
     def __init__(self, parts, pose_fn):
@@ -91,12 +91,11 @@ class Sewn:
                      for cut, at in zip(self.cuts, self.cut_at)]
         self.drawn = [cloth_drawn.Drawn(cut) for cut in self.cuts]
         self.rest = {seg: built.placed[seg] for garment in cloth_world.MEETS.values() for seg in garment}
-        tee, jeans = (drawn.laid(corners) for drawn, corners in zip(self.drawn, self.hung))
-        self.under = cloth_drawn.tucked(self.drawn[0], (jeans, tee))
-        raster_cloth.under(self.under[:2], self.under[2], cloth_drawn.SLID_M, *tee, jeans[0])
+        tee, jeans = (drawn.skins.laid(corners) for drawn, corners in zip(self.drawn, self.hung))
+        self.tucked = cloth_tucked.Tucked(self.cuts, [drawn.skins for drawn in self.drawn], (tee, jeans))
         self.parts, self.of = [], {}
-        for number, (drawn, (places, _facings)) in enumerate(zip(self.drawn, (tee, jeans))):
-            self._parted(number, drawn, places, built.placed)
+        for number, (drawn, skin) in enumerate(zip(self.drawn, (tee, self.tucked.under(tee, jeans)))):
+            self._parted(number, drawn, drawn.laid(skin)[0], built.placed)
 
     def _parted(self, number, drawn, places, placed):
         """The garment `number` cut into the body's parts, a segment's each, its corners `places` in that segment's frame."""
@@ -216,7 +215,6 @@ class Worn:
             order.append(np.concatenate([used for _k, used in own]))
             self.drawn.append((tuple(each[order[-1]] for each in drawn.shares), drawn.fuller[order[-1]]))
             self.spans.append(slice(body.spans[own[0][0]][0], body.spans[own[-1][0]][1]))
-        self.under = _reordered(sewn.under, order[1], order[0])
         self.t: Any = None                # the time of the frame before, its robot's frames, where its pelvis stood and its speed
         self.was: Any = None
         self.place: Any = 0.0
@@ -283,24 +281,11 @@ class Worn:
     def laid(self, laid, pelvis):
         """`laid` (places, facings) of the body's corners, in place: its clothes' as they hang about `pelvis`, the jeans under the
         tee."""
-        (places, facings), (tee, jeans) = laid, self.spans
-        for garment, drawn, (shares, fuller), span in zip(self.garments, self.body.sewn.drawn, self.drawn, self.spans):
-            raster_cloth.drawn(shares, fuller, drawn.skins.laid(garment.corners()), pelvis, places[span], facings[span])
-        raster_cloth.under(self.under[:2], self.under[2], cloth_drawn.SLID_M, places[tee], facings[tee], places[jeans])
+        (places, facings), sewn = laid, self.body.sewn
+        tee, jeans = (drawn.skins.laid(garment.corners()) for garment, drawn in zip(self.garments, sewn.drawn))
+        for skin, (shares, fuller), span in zip((tee, sewn.tucked.under(tee, jeans)), self.drawn, self.spans):
+            raster_cloth.drawn(shares, fuller, skin, pelvis, places[span], facings[span])
         return laid
-
-
-def _reordered(under, jeans, tee):
-    """`under` (the jeans' corners, the tee's each lies under, how far within it), the drawn corners' numbers, as places in the orders
-    `jeans` and `tee` those are laid in: a corner two parts share is held in both."""
-    np = numpy()
-    over = np.full(int(jeans.max()) + 1, -1)
-    over[under[0]] = np.arange(len(under[0]))
-    first = np.empty(int(tee.max()) + 1, int)
-    first[tee] = np.arange(len(tee))
-    held = np.flatnonzero(over[jeans] >= 0)
-    which = over[jeans[held]]
-    return held.astype(np.int32), first[under[1][which]].astype(np.int32), under[2][which]
 
 
 @functools.lru_cache(maxsize=None)

@@ -32,8 +32,6 @@ void rs_cloth_folded(int n, int nway, const double *restrict ways, const double 
 void rs_cloth_drawn(int n, const int32_t *restrict which, const double *restrict share, const double *restrict fuller,
                     const double *restrict at, const double *restrict faced, const double *restrict out,
                     const double *restrict place, double *restrict pos, double *restrict norm);
-void rs_cloth_under(int n, const int32_t *restrict corner, const int32_t *restrict beneath, const double *restrict gap,
-                    double reach, const double *restrict over, const double *restrict way, double *restrict pos);
 
 /** The three numbers at `v` scaled to one long. */
 static inline void rs_cloth_one(double *restrict v)
@@ -377,27 +375,5 @@ void rs_cloth_drawn(int n, const int32_t *restrict which, const double *restrict
       norm[((size_t)i * 3u) + j] = face[j];
       pos[((size_t)i * 3u) + j] = sum[j] + (fuller[i] * way[j]);
     }
-  }
-}
-
-/** Of the cloth worn beneath another each `corner` drawn no nearer the other's outside than its `gap` within: `beneath` the other's
- * corner it lies under, `over` where that one's corners are and `way` how they face. Past half the square of `reach` from that
- * corner it is let go, by all of it free: the other cloth has slid away. */
-void rs_cloth_under(int n, const int32_t *restrict corner, const int32_t *restrict beneath, const double *restrict gap,
-                    double reach, const double *restrict over, const double *restrict way, double *restrict pos)
-{
-  for (int i = 0; i < n; i++)
-  {
-    const double *o = &over[(size_t)beneath[i] * 3u];
-    const double *w = &way[(size_t)beneath[i] * 3u];
-    double       *p = &pos[(size_t)corner[i] * 3u];
-    const double  d[3] = {p[0] - o[0], p[1] - o[1], p[2] - o[2]};
-    const double  past = (((d[0] * w[0]) + (d[1] * w[1])) + (d[2] * w[2])) + gap[i];
-    const double  near = 2.0 - (2.0 * ((((d[0] * d[0]) + (d[1] * d[1])) + (d[2] * d[2])) / (reach * reach)));
-    const double  held = (near > 0.0) ? ((near < 1.0) ? near : 1.0) : 0.0;
-    const double  in = (past > 0.0) ? (held * past) : 0.0;
-    p[0] -= in * w[0];
-    p[1] -= in * w[1];
-    p[2] -= in * w[2];
   }
 }

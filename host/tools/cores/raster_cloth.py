@@ -16,7 +16,7 @@ from tools.cores import raster
 
 #: Each entry's arguments: n a count, i an array of numbers, a one of doubles, d a double; those of COUNTED answer a count.
 ENTRIES = {'quats': 'naa', 'held': 'niaaaa', 'framed': 'naaaadaa', 'drawn_back': 'niiaaaaaa', 'borne': 'niaaaaaa',
-           'round': 'niiiaaa', 'torn': 'naa', 'woven': 'niiaaa', 'faced': 'niaa', 'strained': 'niaaa', 'folded': 'nnaaaaaa', 'drawn': 'niaaaaaaaa', 'under': 'niiadaaa'}
+           'round': 'niiiaaa', 'torn': 'naa', 'woven': 'niiaaa', 'faced': 'niaa', 'strained': 'niaaa', 'folded': 'nnaaaaaa', 'drawn': 'niaaaaaaaa'}
 COUNTED = ('round', 'torn')
 #: A square under this is no way at all: scaled as it comes, not divided by nothing.
 BARE = 1e-24
@@ -25,13 +25,17 @@ BARE = 1e-24
 @functools.lru_cache(maxsize=1)
 def library():
     """The raster's library with the clothes' entries told their arguments, None where no C compiler built it."""
-    lib = raster.library()
+    return told(raster.library(), 'rs_cloth_', ENTRIES)
+
+
+def told(lib, named, entries):
+    """The raster's library `lib` with its `entries` told their arguments, each entry's name `named` and its own; None where there is none."""
     if lib is None:
         return None
     kinds = {'n': ctypes.c_int, 'd': ctypes.c_double, 'i': np.ctypeslib.ndpointer(np.int32, flags='C_CONTIGUOUS'),
              'a': np.ctypeslib.ndpointer(np.float64, flags='C_CONTIGUOUS')}
-    for name, arguments in ENTRIES.items():
-        entry = getattr(lib, 'rs_cloth_' + name)
+    for name, arguments in entries.items():
+        entry = getattr(lib, named + name)
         entry.argtypes = [kinds[kind] for kind in arguments]
         entry.restype = ctypes.c_int if name in COUNTED else None
     return lib
@@ -192,17 +196,3 @@ def drawn(shares, fuller, skin, place, pos, norm):
         return
     norm[:] = _one(np.einsum('nk,nkx->nx', share, facing[which]))
     pos[:] = np.einsum('nk,nkx->nx', share, at[which]) + fuller[:, None] * _one(np.einsum('nk,nkx->nx', share, out[which])) + place
-
-
-def under(held_by, gap, reach, over, way, pos):
-    """The cloth `pos` worn beneath another drawn no nearer that one's outside than `gap` (n) within: `held_by` (its corners, the
-    other's each lies under), `over` where the other's corners are and `way` how they face. Past half the square of `reach` from its
-    corner of the other's it is let go, by all of it free."""
-    (corner, beneath), lib = held_by, library()
-    if lib is not None:
-        lib.rs_cloth_under(len(corner), corner, beneath, gap, reach, over, way, pos)
-        return
-    off = pos[corner] - over[beneath]
-    past = np.einsum('nk,nk->n', off, way[beneath]) + gap
-    held = np.clip(2.0 - 2.0 * np.einsum('nk,nk->n', off, off) / (reach * reach), 0.0, 1.0)
-    pos[corner] -= (held * np.maximum(0.0, past))[:, None] * way[beneath]

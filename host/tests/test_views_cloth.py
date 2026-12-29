@@ -31,6 +31,8 @@ KICKED_DEG, KICKED_S, BEHIND_M = 60.0, 0.25, 0.045
 #: How much of the ankles' rods may stand out through the trousers over their hems as the robot strides, a share: 0.036 as the cloth lay
 #: on the shin itself.
 OUT = 0.015
+#: How much of the jeans under the tee may stand out through it, a share: 0.0002 as built.
+THROUGH = 0.001
 #: How fast the clothes run, times real time, the two garments side by side. The sheet they are timed beside - 20 by 20 corners,
 #: its edges held, touching nothing -, how fast that runs on one idle core of a Ryzen 1950X, and how many steps are timed, how often.
 PACE, REFERENCE_PACE, STEPS, ROUNDS = 3.0, 6.35, 12, 40
@@ -154,7 +156,7 @@ def test_the_clothes_are_drawn_as_they_are_sewn(report):
     worn, places = cloth_worn.Worn(body), collections.defaultdict(list)
     worn.hung(dict(shown.tried())['raise'], None)
     for garment, drawn in zip(worn.garments, body.sewn.drawn):
-        at, _facing = drawn.laid(garment.corners())                      # its cloth's corners are its skins', in their order
+        at, _facing = drawn.laid(drawn.skins.laid(garment.corners()))    # its cloth's corners are its skins', in their order
         for panel, skin in zip(garment.cut.panels, drawn.skins.panels):
             own = at[skin.first:skin.first + skin.flat.shape[0] * skin.flat.shape[1]].reshape(*skin.flat.shape[:2], 3)
             for corners, line in ((panel.numbers[0], own[0]), (panel.numbers[-1], own[-1]),
@@ -191,17 +193,18 @@ def test_the_clothes_are_drawn_as_they_are_sewn(report):
 
 def test_the_clothes_stay_on_through_the_robots_moves(report):
     """Walked, sat down, bowed, its arms raised, the robot keeps its clothes on: they are never hung anew, no thread is torn, every
-    row goes round its limb in every frame and no limb comes into its cloth; told the same frames twice they hang the same to the
-    bit."""
+    row goes round its limb in every frame, no limb comes into its cloth and the jeans stay under the tee (`tee_kit.through`: held
+    where they lay at rest, 27 in a thousand stood out through it, up to 62 mm); told the same frames twice they hang the same to the bit."""
     import numpy as np
     from scipy.spatial import ConvexHull
     from coaxial.graphics import cloth_worn
+    from tee_kit import through
     body = _body()
     faces = {seg: [ConvexHull(shell).equations for shell in shells] for seg, shells in body.sewn.shells.items()}
     moves = _moves(('stride', 'swing', 'stand', 'sit', 'stand', 'bow', 'stand', 'raise', 'reach', 'stand'))
     seen = []
     for _time in range(2):
-        worn, hung, long, least, sunk = cloth_worn.Worn(body), 0, [[], []], 1.0, [0.0, 0.0]
+        worn, hung, long, least, sunk, out = cloth_worn.Worn(body), 0, [[], []], 1.0, [0.0, 0.0], []
         hang = worn.hang
 
         def counted(*pose, hang=hang):
@@ -209,8 +212,12 @@ def test_the_clothes_stay_on_through_the_robots_moves(report):
             hung += 1
             hang(*pose)
         setattr(worn, 'hang', counted)
-        for angles, root, t, travel in moves:
-            worn.moved(angles, root, body.frames_at(angles, root), t, travel)
+        for n, (angles, root, t, travel) in enumerate(moves):
+            frames = body.frames_at(angles, root)
+            worn.moved(angles, root, frames, t, travel)
+            if _time == 0 and n % 6 == 0:
+                places = tuple(np.array(each) for each in body.pose(angles, root=root))
+                out.append(through(worn, worn.laid(places, frames[worn.index['pelvis']][1])))
             sunk = [max(each) for each in zip(sunk, (_sunk(garment, faces) for garment in worn.garments))]
             for garment, each in zip(worn.garments, long):
                 each.append(_stretch(garment))
@@ -224,6 +231,9 @@ def test_the_clothes_stay_on_through_the_robots_moves(report):
             report.check('and round their limbs', least == 1.0, '%.2f of the rows at the least' % least)
             report.check('and no limb comes into its cloth', all(deep < SUNK_M[garment.cut.name] for deep, garment in zip(sunk, worn.garments)),
                          'the tee %.0f mm in at the deepest, the jeans %.0f' % (*(1e3 * deep for deep in sunk),))
+            stood, read = sum(each[0] for each in out), sum(each[2] for each in out)
+            report.check('and the jeans stay under the tee', read > 100000 and stood < THROUGH * read, '%d of %d corners stand out through it, the furthest %.0f mm'
+                         % (stood, read, 1e3 * max(each[1] for each in out)))
     same = all(np.array_equal(a, b) for a, b in zip(*seen))
     report.check('told the same again they hang the same, to the bit', same)
 

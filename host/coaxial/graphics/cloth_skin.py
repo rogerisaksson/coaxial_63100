@@ -244,5 +244,9 @@ class Skins:
         at = raster_cloth.woven(self.weave, corners)
         strain = raster_cloth.woven(self.between, raster_cloth.strained(self.cells, self.flats, corners))
         raster_cloth.folded(self.folds, strain, self.press, raster_cloth.faced(self.beside, at), at)
+        return self.faced(at)
+
+    def faced(self, at):
+        """`laid`'s of the skins' corners where they are, `at`."""
         facing = raster_cloth.faced(self.beside, at)
         return at, facing, raster_cloth.woven(self.meeting, facing)

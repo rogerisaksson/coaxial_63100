@@ -1,0 +1,227 @@
+/** raster_under.c - a cloth worn under another drawn inside its every layer (`raster_under.py`). */
+#include <math.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* The cells each way of the box the outer cloth's corners are sorted into, and all of them. */
+#define RU_SIDE 32
+#define RU_CELLS (RU_SIDE * RU_SIDE * RU_SIDE)
+/* The corners woven beside one. */
+#define RU_BESIDE 4.0
+
+/* The library's entries, as tools.cores.raster_under calls them. */
+void rs_under_sorted(int m, const double *restrict over, double *restrict box, int32_t *restrict starts,
+                     int32_t *restrict order, double *restrict laid);
+void rs_under_held(int n, int first, const int32_t *restrict corner, const double *restrict gap,
+                   const double *restrict let_go, const double *restrict box, const int32_t *restrict starts,
+                   const int32_t *restrict order, const double *restrict laid, const double *restrict over,
+                   const double *restrict way, const double *restrict pos, int32_t *restrict near, double *restrict off);
+void rs_under_spread(int n, const int32_t *restrict beside, const double *restrict off, double *restrict out);
+
+/** What `a` and `b` make of each other, three numbers each. */
+static inline double ru_dot(const double *restrict a, const double *restrict b)
+{
+  return ((a[0] * b[0]) + (a[1] * b[1])) + (a[2] * b[2]);
+}
+
+/** Which of the box's cells along `axis` the place `at` lies in, the nearest where it lies outside; no number in the first. */
+static inline int ru_cell(const double *restrict box, int axis, double at)
+{
+  const double cell = (at - box[axis]) * box[3];
+
+  return (cell > 0.0) ? ((cell < (double)(RU_SIDE - 1)) ? (int)cell : (RU_SIDE - 1)) : 0;
+}
+
+/** The number of the box's cell that the place `at` lies in. */
+static inline int ru_which(const double *restrict box, const double *restrict at)
+{
+  return (((ru_cell(box, 2, at[2]) * RU_SIDE) + ru_cell(box, 1, at[1])) * RU_SIDE) + ru_cell(box, 0, at[0]);
+}
+
+/** The `m` corners `over` sorted into the cells of the box round them: `box` its low corner and the cells a metre, `starts` (RU_CELLS + 1)
+ * where each cell's begin in `order` (m), their numbers, and in `laid`, their places. */
+void rs_under_sorted(int m, const double *restrict over, double *restrict box, int32_t *restrict starts,
+                     int32_t *restrict order, double *restrict laid)
+{
+  double wide = 1e-6;
+
+  for (int axis = 0; axis < 3; axis++)
+  {
+    double low = over[axis];
+    double high = over[axis];
+
+    for (int i = 1; i < m; i++)
+    {
+      const double at = over[((size_t)i * 3u) + (size_t)axis];
+
+      low = (at < low) ? at : low;
+      high = (at > high) ? at : high;
+    }
+    box[axis] = low;
+    wide = ((high - low) > wide) ? (high - low) : wide;
+  }
+  box[3] = (double)RU_SIDE / wide;
+  for (int cell = 0; cell <= RU_CELLS; cell++)
+  {
+    starts[cell] = 0;
+  }
+  for (int i = 0; i < m; i++)
+  {
+    starts[ru_which(box, &over[(size_t)i * 3u]) + 1]++;
+  }
+  for (int cell = 0; cell < RU_CELLS; cell++)
+  {
+    starts[cell + 1] += starts[cell];
+  }
+  /* Each cell's own from its end down: its start is then where they begin, and the next cell's where they end. */
+  for (int i = m - 1; i >= 0; i--)
+  {
+    const double *o = &over[(size_t)i * 3u];
+    const int     cell = ru_which(box, o) + 1;
+
+    starts[cell]--;
+    order[starts[cell]] = i;
+    for (size_t axis = 0u; axis < 3u; axis++)
+    {
+      laid[((size_t)starts[cell] * 3u) + axis] = o[axis];
+    }
+  }
+  for (int cell = 0; cell < RU_CELLS; cell++)
+  {
+    starts[cell] = starts[cell + 1];
+  }
+  starts[RU_CELLS] = m;
+}
+
+/** Which of the `n` corners at `row` lies nearest the place `at`, no further than the root of `least`, which is told how far that is by its
+ * square; -1 where none does. */
+static inline int ru_among(int n, const double *restrict row, const double *restrict at, double *restrict least)
+{
+  int    found = -1;
+  double nearest = *least;
+
+  for (int k = 0; k < n; k++)
+  {
+    const double *o = &row[(size_t)k * 3u];
+    const double  d[3] = {at[0] - o[0], at[1] - o[1], at[2] - o[2]};
+    const double  far = ru_dot(d, d);
+    const bool    nearer = far < nearest;
+
+    nearest = nearer ? far : nearest;
+    found = nearer ? k : found;
+  }
+  *least = nearest;
+  return found;
+}
+
+/** How far the place `at` lies from the box's cells numbered `cell` along `axis`, by its square; nothing where it lies in them. */
+static inline double ru_aside(const double *restrict box, int axis, int cell, double at)
+{
+  const double low = box[axis] + ((double)cell / box[3]);
+  const double high = low + (1.0 / box[3]);
+  const double off = (at < low) ? (low - at) : ((at > high) ? (at - high) : 0.0);
+
+  return off * off;
+}
+
+/** The number of the corner nearest the place `at`, nearer than the root of `least`; `begin`, which lies that far off, where none is. Looked
+ * for in the cells the ball about `at` touches, a row of them at a time: their corners lie one after the other in `laid`. */
+static int32_t ru_nearest(const double *restrict box, const int32_t *restrict starts, const int32_t *restrict order,
+                          const double *restrict laid, const double *restrict at, double least, int32_t begin)
+{
+  const double far = sqrt(least);
+  const int    low[3] = {ru_cell(box, 0, at[0] - far), ru_cell(box, 1, at[1] - far), ru_cell(box, 2, at[2] - far)};
+  const int    high[3] = {ru_cell(box, 0, at[0] + far), ru_cell(box, 1, at[1] + far), ru_cell(box, 2, at[2] + far)};
+  int32_t      found = begin;
+  double       nearest = least;
+
+  for (int z = low[2]; z <= high[2]; z++)
+  {
+    const double up = ru_aside(box, 2, z, at[2]);
+
+    for (int y = low[1]; (up < nearest) && (y <= high[1]); y++)
+    {
+      if ((up + ru_aside(box, 1, y, at[1])) < nearest)
+      {
+        const int     row = ((z * RU_SIDE) + y) * RU_SIDE;
+        const int32_t from = starts[row + low[0]];
+        const int     k = ru_among(starts[row + high[0] + 1] - from, &laid[(size_t)from * 3u], at, &nearest);
+
+        found = (k >= 0) ? order[from + k] : found;
+      }
+    }
+  }
+  return found;
+}
+
+/** How much is held of what lies off by the root of `square`, 1 to 0: past half the square of `most` it is let go, by all of it free. */
+static inline double ru_kept(double square, double most)
+{
+  const double near = 2.0 - (2.0 * (square / (most * most)));
+
+  return (near > 0.0) ? ((near < 1.0) ? near : 1.0) : 0.0;
+}
+
+/** Each `corner` of the cloth at `pos`, moved `off` from there so far, moved on till it lies its `gap` within the corner of `over` nearest
+ * it, along the way that one faces (`way`). Let go (`let_go`) as it lies so far past that corner along the cloth, beyond its hem, and as it
+ * lay so far out of it before it was moved. After the `first` round one that has not moved lies as it lay, and is not asked again. The
+ * nearest is looked for from the one it was `near` before or that of the corner asked last, which lies beside it, whichever is nearer. */
+void rs_under_held(int n, int first, const int32_t *restrict corner, const double *restrict gap,
+                   const double *restrict let_go, const double *restrict box, const int32_t *restrict starts,
+                   const int32_t *restrict order, const double *restrict laid, const double *restrict over,
+                   const double *restrict way, const double *restrict pos, int32_t *restrict near, double *restrict off)
+{
+  int32_t last = (n > 0) ? near[0] : 0;
+
+  for (int i = 0; i < n; i++)
+  {
+    const double *p = &pos[(size_t)corner[i] * 3u];
+    double       *d = &off[(size_t)corner[i] * 3u];
+
+    if ((first != 0) || (ru_dot(d, d) > 0.0))
+    {
+      const double at[3] = {p[0] + d[0], p[1] + d[1], p[2] + d[2]};
+      double       least = let_go[1] * let_go[1];
+      int32_t      found = -1;
+
+      found = (ru_among(1, &over[(size_t)last * 3u], at, &least) >= 0) ? last : found;
+      found = (ru_among(1, &over[(size_t)near[i] * 3u], at, &least) >= 0) ? near[i] : found;
+      found = ru_nearest(box, starts, order, laid, at, least, found);
+      if (found >= 0)
+      {
+        const double *o = &over[(size_t)found * 3u];
+        const double *w = &way[(size_t)found * 3u];
+        const double  from[3] = {at[0] - o[0], at[1] - o[1], at[2] - o[2]};
+        const double  before[3] = {p[0] - o[0], p[1] - o[1], p[2] - o[2]};
+        const double  out = ru_dot(from, w);
+        const double  lay = ru_dot(before, w);
+        const double  held = ru_kept(ru_dot(from, from) - (out * out), let_go[0]) * ((lay > 0.0) ? ru_kept(lay * lay, let_go[1]) : 1.0);
+        const double  in = ((out + gap[i]) > 0.0) ? (held * (out + gap[i])) : 0.0;
+
+        d[0] -= in * w[0];
+        d[1] -= in * w[1];
+        d[2] -= in * w[2];
+        last = found;
+        near[i] = found;
+      }
+    }
+  }
+}
+
+/** What each of `n` corners is moved, `off`, shared with the four woven `beside` it: half its own, half the mean of theirs. */
+void rs_under_spread(int n, const int32_t *restrict beside, const double *restrict off, double *restrict out)
+{
+  for (int i = 0; i < n; i++)
+  {
+    const int32_t *own = &beside[(size_t)i * 4u];
+
+    for (size_t axis = 0u; axis < 3u; axis++)
+    {
+      const double round = (off[((size_t)own[0] * 3u) + axis] + off[((size_t)own[1] * 3u) + axis])
+                           + (off[((size_t)own[2] * 3u) + axis] + off[((size_t)own[3] * 3u) + axis]);
+
+      out[((size_t)i * 3u) + axis] = 0.5 * (off[((size_t)i * 3u) + axis] + (round / RU_BESIDE));
+    }
+  }
+}

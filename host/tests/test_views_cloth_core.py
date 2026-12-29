@@ -1,4 +1,5 @@
 """The robot's clothes' C: each entry as its numpy twin, a worn cloth's tone one in every raster."""
+import math
 import sys
 from typing import Any
 
@@ -28,8 +29,7 @@ def test_the_clothes_c_and_its_numpy_twin_are_one(report):
         ('rounds', (), (starts, corner, limb[:30].copy()), (places, quats), at), ('torn', (), share, share[::-1].copy()),
         ('woven', (), (*of, rng.random(1200)), at), ('faced', (), four, at), ('strained', (), four, rng.normal(size=(300, 4)), at),
         ('folded', (4,), (rng.random((4, 3)), rng.normal(size=(300, 4))), 0.4 * rng.random((300, 3)), np.array((0.03, 0.1)), at[::-1].copy(), at),
-        ('drawn', (4, 5), (four, rng.random((300, 4))), share, (at, at[::-1].copy(), rng.normal(size=(300, 3))), places[0], at, at),
-        ('under', (5,), (corner, corner[::-1].copy()), 0.1 * share, 2.0, at, at / np.linalg.norm(at, axis=1)[:, None], at)]
+        ('drawn', (4, 5), (four, rng.random((300, 4))), share, (at, at[::-1].copy(), rng.normal(size=(300, 3))), places[0], at, at)]
     for name, inside, *given in calls:
         got = []
         for library in (built, lambda: None):
@@ -42,6 +42,52 @@ def test_the_clothes_c_and_its_numpy_twin_are_one(report):
         off[name] = max(float(np.abs(a - b).max()) for a, b in zip(*got))
     report.check('the clothes in C and in numpy are one', max(off.values()) < 1e-12 and len(off) == len(raster_cloth.ENTRIES),
                  '%s the furthest, %.0e off' % max(off.items(), key=lambda row: row[1]))
+
+
+def test_a_cloth_lies_inside_every_layer_of_the_one_over_it(report):
+    """A cloth strewn about another that hangs in folds, each over the next as a meander turns 100 degrees (`raster_under`): three rounds,
+    what it is moved shared between them, are in C as in numpy to 1e-12; asked as often as the robot's jeans are, no corner under it stands
+    out of the one nearest it, where asked once some that lie inside a fold's outer layer stand out under it."""
+    import numpy as np
+    from scipy.spatial import KDTree
+    from coaxial.graphics import cloth_tucked
+    from machine import sown
+    from tools.cores import raster_under
+    rng, built = np.random.default_rng(2), raster_under.library
+    if built() is None:
+        return report.skip('a cloth inside the one over it, in C and in numpy', 'no C compiler')
+    along, up = np.arange(0.0, 0.8, 0.004), np.linspace(0.0, 0.6, 76)
+    turn = math.radians(100.0) * np.sin(2.0 * math.pi * along / 0.1)
+    line = np.cumsum(np.stack([np.cos(turn), 0.0 * turn, np.sin(turn)], 1), axis=0) * 0.004
+    over = (line[None] + up[:, None, None] * np.array((0.0, 1.0, 0.0))).reshape(-1, 3)
+    way = np.tile(np.stack([-np.sin(turn), 0.0 * turn, np.cos(turn)], 1), (len(up), 1))
+    tree, places = KDTree(over), over[rng.integers(0, len(over), 2000)] + sown.uniform(rng, -0.04, 0.04, (2000, 3))
+    corner, beside, gap = np.arange(0, 2000, 2, np.int32), rng.integers(0, 2000, (2000, 4), np.int32), np.full(1000, 0.002)
+
+    def asked(rounds, shared=False):
+        near, off, cells = np.zeros(1000, np.int32), np.zeros_like(places), raster_under.cells(over)
+        for k in range(rounds):
+            off = raster_under.spread(beside, off) if k and shared else off
+            raster_under.held((corner, gap), (0.025, 0.15), cells, (over, way), places, (near, off))
+        return off
+
+    def out(off):
+        own = (places + off)[corner]
+        near = np.asarray(tree.query(own)[1])
+        ways = own - over[near]
+        far = np.einsum('nk,nk->n', ways, way[near])
+        return int(((far > 1e-9) & (np.einsum('nk,nk->n', ways, ways) - far * far < 0.012 ** 2)).sum())     # none past its edge
+    ours = asked(3, True)
+    raster_under.library = lambda: None
+    try:
+        twins = asked(3, True)
+    finally:
+        raster_under.library = built
+    apart = float(np.abs(ours - twins).max())
+    report.check('a cloth is laid inside the one over it in C as in numpy', apart < 1e-12, '%.0e m apart at the most' % apart)
+    seen = [out(np.zeros_like(places)), out(asked(1)), out(asked(cloth_tucked.ROUNDS))]
+    report.check('and inside every layer of it', seen[0] > 300 and seen[2] == 0 < seen[1], '%d of 1000 corners out, %d asked once, %d asked %d times'
+                 % (*seen, cloth_tucked.ROUNDS))
 
 
 def test_a_worn_cloths_tone_is_one_in_every_raster(report):
@@ -77,7 +123,8 @@ def test_a_worn_cloths_tone_is_one_in_every_raster(report):
 
 
 #: The suite, in this order.
-ROSTER = [test_the_clothes_c_and_its_numpy_twin_are_one, test_a_worn_cloths_tone_is_one_in_every_raster]
+ROSTER = [test_the_clothes_c_and_its_numpy_twin_are_one, test_a_cloth_lies_inside_every_layer_of_the_one_over_it,
+          test_a_worn_cloths_tone_is_one_in_every_raster]
 
 
 def main(argv=None):

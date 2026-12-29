@@ -1,7 +1,7 @@
 """A garment as it is drawn: its skins in their inks, and the stitches, pockets and cuffs on them.
 
     drawn = cloth_drawn.Drawn(cut)                      # a `cloth_cut.Cut`
-    places, facings = drawn.laid(corners)               # of the sheet's corners (n, 3) as the cloth's world has them
+    places, facings = drawn.laid(skin)                  # of its skins (`cloth_skin.Skins.laid`), as the cloth's world has them
     drawn.triangles, drawn.inks, drawn.parts            # of the drawn corners; which part of the robot each triangle dresses
 
 What is sewn on is told as a tailor tells it, in metres on the flat panel: a line so far in from a seam, a pocket's corners. Each
@@ -44,10 +44,6 @@ FADED = (('front', 0.000, -0.330, 0.052, 0.190, 0.46), ('front', 0.010, -0.100, 
 #: The lines worn across the front of the hips: how high each starts at the inside, m, how much it rises a metre out, how wide it
 #: is, m, by how much of its tone, how far out from the crotch it is worn most, m, and how much of that way it is whole for.
 WHISKERS, RISES, WHISKER_M, WHISKER, HIP_M, WHOLE = (-0.045, -0.072, -0.100, -0.128, -0.158), 0.16, 0.0075, 0.14, 0.11, 0.3
-#: What of the jeans is drawn under the tee, m: a corner so near it at rest, down to so far under its hem; how far within it, at the
-#: hem and, over so many cells up from there, at the waist, which a tee drawn up lies askew on; and how far a tee's corner may go
-#: before what lay under it is let go.
-UNDER_REACH_M, HEM_M, GAPS_M, GAPS_OVER, SLID_M = 0.07, 0.012, (0.005, 0.030), 2.0, 0.085
 
 
 def _shaded(ink, *tones):
@@ -97,7 +93,7 @@ class Drawn:
 
     """How a cut garment is drawn: its `skins` (`cloth_skin.Skins`), the `shares` of their corners each drawn corner is (which four,
     how much of each), `fuller` how far out along its facing it is, m, the `triangles`, the corners' `inks` and `tones`, `parts` the segment
-    of the robot each triangle dresses, `low` how many cells up its panel a corner lies, -1 on a sleeve."""
+    of the robot each triangle dresses."""
 
     def __init__(self, cut):
         np = numpy()
@@ -116,8 +112,7 @@ class Drawn:
                 self._tee(k, panel)
             else:
                 self._jeans(k, panel)
-        (which, share, self.fuller, self.inks, self.tones, self.triangles, self.parts,
-         self.low) = (np.concatenate(each) for each in zip(*self._lists))
+        which, share, self.fuller, self.inks, self.tones, self.triangles, self.parts = (np.concatenate(each) for each in zip(*self._lists))
         self.shares = which, share
         del self._lists, self._cut
 
@@ -129,7 +124,7 @@ class Drawn:
         rows = np.clip(up[triangles].mean(axis=1).astype(int), 0, len(panel.parts) - 1)
         inks = np.resize(inks, len(up)) | np.uint32(0 if tones is None else WORN_CLOTH)
         self._lists.append((which, share, np.full(len(up), fuller), inks, np.zeros(len(up)) if tones is None else tones,
-                            triangles + self._count, np.array(panel.parts)[rows], np.full(len(up), -1.0) if panel.piece == 'sleeve' else up))
+                            triangles + self._count, np.array(panel.parts)[rows]))
         self._count += len(up)
 
     def _sewn_line(self, k, line, wide, ink, fuller=SEWN_M, step=STEP_M):
@@ -236,24 +231,9 @@ class Drawn:
         self._sewn_line(k, self._row(k, TURNED_M - TURNED_HEM_M), STITCH_M, thread, ON_CUFF_M)
         self._sewn_line(k, self._rim(k, 'last', FELLED_M[1], (0.0, TURNED_M / PITCH_M)), SEAM_M, seam, ON_CUFF_M)
 
-    def laid(self, corners):
-        """(places, facings) of the drawn corners, the sheet's at `corners`."""
+    def laid(self, skin):
+        """(places, facings) of the drawn corners, the garment's `skin` as `Skins.laid` has it."""
         np = numpy()
         places, facings = (np.empty((len(self.fuller), 3)) for _each in range(2))
-        raster_cloth.drawn(self.shares, self.fuller, self.skins.laid(corners), np.zeros(3), places, facings)
+        raster_cloth.drawn(self.shares, self.fuller, skin, np.zeros(3), places, facings)
         return places, facings
-
-
-def tucked(tee, rest):
-    """What the jeans' corners that lie under the `tee` (`Drawn`) are held under: `rest` [(places, facings)] of the jeans and it worn at
-    rest -> (the jeans' corners, the tee's corner each lies under, how far within it). A corner is held where the nearest of the tee's front and
-    back is no further off than UNDER_REACH_M, down to HEM_M under its hem."""
-    from scipy.spatial import KDTree
-    np = numpy()
-    (at, _facing), (over, _out) = rest
-    body = np.flatnonzero(tee.low >= 0.0)
-    far, near = (np.asarray(each) for each in KDTree(over[body]).query(at))
-    near = body[near]
-    under = np.flatnonzero((far < UNDER_REACH_M) & (at[:, 1] > over[near, 1] - HEM_M))
-    gaps = np.interp(tee.low[near[under]], (0.0, GAPS_OVER), GAPS_M)
-    return under.astype(np.int32), near[under].astype(np.int32), gaps
