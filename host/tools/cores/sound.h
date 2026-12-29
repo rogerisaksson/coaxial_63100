@@ -22,6 +22,15 @@
 #define SD_TONES  6U
 #define SD_BODY   4U
 #define SD_LANES  16U
+/* A lane's colour, its numbers: its pole over its hump and its pole under it, each of that one's Hz, one over the Q of its
+   resonance about it, how much of that is in it. */
+#define SD_COLOUR 4U
+#define SD_C_OVER  0U
+#define SD_C_UNDER 1U
+#define SD_C_DAMP  2U
+#define SD_C_PEAK  3U
+/* The humps, a fifth of an octave apart from the least on, a lane's own loudness is laid at. */
+#define SD_HUMPS 48U
 /* The states kept, a noise lane's ring - 0.68 s of it, 236 m - and an ear's, samples: powers of two. */
 #define SD_KEPT 256U
 #define SD_RING 32768U
@@ -52,7 +61,10 @@
 
 /* A hub as it is laid: its blades, its beat's rad (none: it turns), its place in the craft and its three axes there, the way of what
    its blades pass (cos, sin), the radius its edgewise air is told at, its turn as it begins, rad; its strips' radii, thrust's
-   shares, torque's and volumes; its tones' orders of its own turn. */
+   shares, torque's and volumes; its tones' orders of its own turn; its hiss's colour; of a beat, how much slower than its mean
+   it goes through a stroke's middle, a share, its gear's load as the wings' mass is swung, over the mean, and the share of the
+   lift that comes as they turn over and how long that lasts, of a stroke's speed; how much its gear's tones grow and fade a
+   turn. */
 #define SD_L_BLADES 0U
 #define SD_L_BEAT   1U
 #define SD_L_AT     2U
@@ -65,7 +77,15 @@
 #define SD_L_TORQUE 26U
 #define SD_L_VOLUME 30U
 #define SD_L_ORDERS 34U
-#define SD_LAID     40U
+#define SD_L_COLOUR 40U
+#define SD_L_SLOWS  44U
+#define SD_L_HEAVES 45U
+#define SD_L_FLIPS  46U
+#define SD_L_FLIP   47U
+#define SD_L_RUNOUT 48U
+#define SD_LAID     49U
+/* ... of which tones the first so many are the motor's, the rest its gear's. */
+#define SD_MOTOR 4U
 
 /* The air and the head: the speed of sound, m/s, the air's density, kg/m3, the samples a second, the floor's share given
    back and its pole's Hz, what the air takes (the pole's Hz at 1 m), the head's radius, m, the level's own numbers. */
@@ -170,8 +190,12 @@ typedef struct
   uint32_t begun; /* whether the ends carried over are this flight's */
   uint32_t at;    /* the noise ring's head */
   uint32_t dice[SD_LANES];
+  double colour[SD_COLOUR][SD_LANES];
+  float whole[SD_HUMPS][SD_LANES]; /* one over a lane's rms of white noise of one's, by its hump */
   float low[SD_LANES];
   float lower[SD_LANES];
+  float band1[SD_LANES];
+  float band2[SD_LANES];
   float gust1[SD_LANES];
   float gust2[SD_LANES];
   float into[SD_STRETCH]; /* how far into a stretch each sample is */
@@ -183,6 +207,7 @@ typedef struct
   float blade_c[SD_STRETCH];
   float blade_s[SD_STRETCH];
   float env[SD_STRETCH];
+  float swung[2][SD_STRETCH]; /* what of a hub's motor's tones and of its gear's is heard at each sample, a share */
   float lag[SD_STRETCH];
   float far[SD_STRETCH];
   float heard[SD_WAYS][SD_BLOCK]; /* the pressure at the head's middle, Pa, before the air's and the floor's loss */
@@ -211,7 +236,7 @@ double sd_headphones(sd_engine_t *e, uint32_t a, double gain, double next, float
 
 /* sound.c */
 size_t sd_bytes(void);
-void   sd_begin(sd_engine_t *e, uint32_t hubs, const double *laid, const double *air, uint32_t seed);
+void   sd_begin(sd_engine_t *e, uint32_t hubs, const double *laid, const double *body, const double *air, uint32_t seed);
 void   sd_cut(sd_engine_t *e);
 double sd_block(sd_engine_t *e, double t0, double t1, const double *ears, double fade, float *out);
 void   sd_pressed(const sd_engine_t *e, float *out);
@@ -223,7 +248,9 @@ void   sd_smooth(const float *restrict into, const double *ends, float *restrict
 double sd_rowed(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double seconds);
 void   sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way);
 /* sound_noise.c */
+void sd_coloured(sd_engine_t *e, const double *body);
 void sd_hissed(sd_engine_t *e);
+void sd_swung(sd_engine_t *e, uint32_t hub);
 void sd_lagged(const sd_engine_t *e, uint32_t lane, const float *restrict lag, const float *restrict env, float *restrict out);
 void sd_toned(const sd_engine_t *e, const double *orders, double whole, float *restrict out);
 

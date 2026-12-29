@@ -2,7 +2,7 @@
 
     voice = voiced.voice('quad')                      # its hubs as the engine is begun on them (`tools.cores.sound`)
     row = voice.row(raw)                              # a state's, of what its flight tells of it (`told`'s places)
-    air = voiced.air()                                # the air it is heard through, the world's own
+    engine = voiced.engine(voice.hubs)                # what it is heard by, through the world's own air
 
 Each craft's rotors, wings, motors and gears as its airframe has them: their loads the airframe's own laws', their sound
 `acoustics`'. A motor's slots are its board's profile's (`coaxial/profiles`); a gear's teeth follow from what the specs state (`wheel_teeth`).
@@ -36,6 +36,8 @@ QUAD_ARM_HALF_M, QUAD_ARM_UP_M = 0.0173, 0.011
 #: The helicopter's canopy as drawn (`coaxial.graphics.helicopter`), m: half its width and how far under the disc its top is, ahead of
 #: the mast; its boom's height, m; the pitches its blades' strips are laid at, rad: a hover's.
 CANOPY_HALF_M, CANOPY_GAP_M, BOOM_UP_M, HEAD_RAD, TAIL_RAD = 0.06, 0.12, 0.04, math.radians(7.0), math.radians(8.0)
+#: The tail rotor's boom as drawn, m: half its width, how far beside the blades its middle is.
+TAIL_BOOM_HALF_M, TAIL_GAP_M = 0.011, 0.053
 #: The aerobat's cowl behind its propeller, m: half its width, its gap; half the disc's wash past it goes free.
 COWL_HALF_M, COWL_GAP_M, COWL_SHARE = 0.045, 0.09, 0.5
 #: States further apart than this are another flight's, s: a rotor's wash as its thrust holds it. The least wash a change is told of, m/s.
@@ -49,14 +51,18 @@ WING_PLAN = ((0.0, 0.45), (0.08, 0.6), (0.3, 0.9), (0.5, 1.0), (0.7, 0.95), (0.8
 WING_THICK, WING_BEAT, WING_MEAN, WING_CUTS = 0.04, math.radians(31.0), 0.8, 64
 #: A beating wing's torque's peak over its mean: its drag goes by its speed squared, that by a cosine.
 BEAT_PEAK = 2.4
-#: A gear's module, m, and its wheel's mass, kg, a cut plastic one's; the fewest teeth a pinion meshes with uncut under, and a wheel's
-#: shaft's radius with its room to the motor's can, m.
-MODULE_M, WHEEL_KG, LEAST_PINION, SHAFT_M = 1e-3, 0.05, 12, 0.008
+#: A gear's module, m; the fewest teeth a pinion meshes with uncut under, and a wheel's shaft's radius with its room to the motor's
+#: can, m.
+MODULE_M, LEAST_PINION, SHAFT_M = 1e-3, 12, 0.008
 #: Each craft's rods in the wind: how wide across it, m, how long in all, m, and their lift's swing, a coefficient.
 RODS = {'quad': ((0.0346, 1.68, 0.3), (0.012, 0.5, 0.3), (0.10, 0.25, 0.3)),            # arms, legs, hub
         'helicopter': ((0.02, 0.85, 0.3), (0.012, 0.6, 0.3), (0.16, 0.35, 0.3)),        # boom, skids, canopy
         'ornithopter': ((0.11, 0.5, 0.2), (0.01, 0.8, 0.3), (0.03, 0.4, 0.2)),          # pod, legs, abdomen
         'aerobat': ((0.012, 0.5, 0.3), (0.075, 0.15, 0.3), (0.02, 0.6, 0.1))}           # legs, wheels, tail
+
+
+#: An airframe's noises' colours: its rods', then its wing's.
+BODY = (acoustics.ROD_COLOUR,) * (sound.NOISES - 1) + (acoustics.WING_COLOUR,)
 
 
 class Seen(NamedTuple):
@@ -144,8 +150,9 @@ class Voice(NamedTuple):
 
 
 def shed(rods, wing, m_s):
-    """The noises, (Pa rms at 1 m, Hz) each, of `rods` and a `wing` (or None) in a wind of `m_s`."""
+    """The noises, (Pa rms at 1 m, Hz) each, of `rods` and a `wing` (or None) in a wind of `m_s`, as BODY colours them."""
     out = [(acoustics.shed_pa(wide, long_, lift, m_s, RHO, C), acoustics.shed_hz(wide, m_s)) for wide, long_, lift in rods]
+    out += [(0.0, 0.0)] * (len(BODY) - 1 - len(out))
     return out + ([(acoustics.wing_pa(wing[0], m_s), acoustics.wing_hz(wing[1], m_s))] if wing else [])
 
 
@@ -209,13 +216,6 @@ def wheel_teeth(ratio):
     return round(ratio * max(LEAST_PINION, math.ceil((can_m + 2.0 * SHAFT_M) / (MODULE_M * (1.0 + ratio)))))
 
 
-def _mesh(teeth, torque, w):
-    """A gear's two tones, Pa at 1 m: its wheel of `teeth` at `w` rad/s carrying `torque`."""
-    wheel_m = 0.5 * MODULE_M * teeth
-    loud = acoustics.mesh_pa(torque / wheel_m, wheel_m, WHEEL_KG, teeth * w, RHO, C)
-    return loud, acoustics.MESH_SECOND * loud
-
-
 def _quad():
     """The quad's: four propellers on their motors, each over its arm."""
     from machine.aircraft import quad
@@ -225,7 +225,7 @@ def _quad():
     for k, ((x, z), spin) in enumerate(zip(quad.ROTOR_AT, quad.SPIN)):
         out = math.hypot(x, z)                        # the arm runs from its hub to the middle
         hubs.append(sound.Hub(2, (x, quad.DISC_M, z), (ACROSS, (0.0, 0.0, spin), UP), quad.DISC_R, *blade, orders=motor.orders,
-                              passed=(-x / out, -z * spin / out), first=float(k)))
+                              passed=(-x / out, -z * spin / out), first=float(k), colour=acoustics.PROPELLER_COLOUR))
 
     def loads(seen):
         return [load(part, w, quad.K_THRUST * w * w * quad.inflow(seen.along, w), quad.K_DRAG * w * w, motor.tones(w, amps), seen,
@@ -248,17 +248,19 @@ def _helicopter():
     small, tail = rotor(heli.TAIL_R, float(parts[_CRAFTS['helicopter']['tail_rotor']]['chord_m']), TAIL_RAD)
     washes = Wash(), Wash()
     hubs = (sound.Hub(2, (0.0, heli.DISC_M, 0.0), (ACROSS, AHEAD, UP), heli.ROTOR_R, *blade, orders=(*motor.orders, teeth, 2 * teeth),
-                      passed=(0.0, 1.0)),
-            sound.Hub(2, (0.0, BOOM_UP_M, -heli.TAIL_M), (UP, AHEAD, ACROSS), heli.TAIL_R, *small))
+                      passed=(0.0, 1.0), colour=acoustics.ROTOR_COLOUR, runout=acoustics.RUNOUT),
+            sound.Hub(2, (0.0, BOOM_UP_M, -heli.TAIL_M), (UP, AHEAD, ACROSS), heli.TAIL_R, *small, passed=(0.0, 1.0),
+                      colour=acoustics.ROTOR_COLOUR))
 
     def loads(seen):
         (w, amps), (coll, pitch, roll, tail_pitch) = seen.drives[0], seen.controls
         turned, spun = w / gear, w * heli.TAIL_GEAR
         torque = heli.rotor_drag(coll, pitch, roll, w)
-        tones = motor.tones(w, amps) + _mesh(teeth, torque, turned)
+        tones = motor.tones(w, amps) + acoustics.gear_pa(torque * turned)
         return [load(head, turned, heli.rotor_thrust(coll, seen.along, seen.level, w), torque, tones, seen, wash=washes[0],
                      under=(CANOPY_HALF_M, CANOPY_GAP_M, 1.0)),
-                load(tail, spun, heli.K_TAIL * w * w * tail_pitch, heli.TAIL_DRAG * w * w / heli.TAIL_GEAR, (), seen, wash=washes[1])]
+                load(tail, spun, heli.K_TAIL * w * w * tail_pitch, heli.TAIL_DRAG * w * w / heli.TAIL_GEAR, (), seen, wash=washes[1],
+                     under=(TAIL_BOOM_HALF_M, TAIL_GAP_M, 1.0))]
     return Voice(hubs, 1, loads, RODS['helicopter'])
 
 
@@ -281,8 +283,12 @@ def _ornithopter():
     orni = importlib.import_module('machine.aircraft.ornithopter.airframe')
     gear, teeth, span, chord = orni.GEAR_RATIO, wheel_teeth(orni.GEAR_RATIO), orni.WING_SPAN, orni.WING_CHORD
     motor, (blade, pair) = Motor(aircraft_compile.MOTOR, gear), wings(span, chord)
-    hubs = tuple(sound.Hub(2, (0.0, orni.SHOULDER_Y, z), (ACROSS, UP, AHEAD), span, *blade,
-                           orders=(*motor.orders, teeth, 2 * teeth), beat=WING_BEAT, first=turn)
+    # what turns has one energy between the wings and the motor: their mass on its shaft's, the mean's twice at a stroke's middle
+    slows = 0.5 * orni.ROTOR_INERTIA / orni.ROTOR.j
+    heaves = 2.0 * slows * (orni.ROTOR.j - orni.ROTOR_INERTIA) / (gear * orni.K_DRAG)
+    hubs = tuple(sound.Hub(2, (0.0, orni.SHOULDER_Y, z), (ACROSS, UP, AHEAD), span, *blade, orders=(*motor.orders, teeth, 2 * teeth),
+                           beat=WING_BEAT, first=turn, colour=acoustics.WING_COLOUR, slows=slows, heaves=heaves,
+                           flips=acoustics.FLIPS, flip=acoustics.FLIP, runout=acoustics.RUNOUT)
                  for z, turn in ((orni.FORE_Z, 0.0), (orni.AFT_Z, math.pi)))            # the pairs in antiphase
 
     def loads(seen):
@@ -294,7 +300,7 @@ def _ornithopter():
         out = []
         for w, amps in seen.drives:
             share, crank = (w * w / square if square > 0.0 else 0.5), w / gear
-            tones = motor.tones(w, amps) + _mesh(teeth, share * drag, crank)
+            tones = motor.tones(w, amps) + acoustics.gear_pa(share * drag * crank)
             out.append(load(pair, crank, share * lift, BEAT_PEAK * share * drag, tones, seen))
         return out
     return Voice(hubs, 2, loads, RODS['ornithopter'], (4.0 * span * chord, chord))
@@ -306,7 +312,8 @@ def _aerobat():
     motor = Motor(aircraft_compile.motor_of('aerobat'))
     blade, part = propeller(2.0 * plane.PROP_R, plane.BLADE_PITCH)
     wash, under = Wash(), (COWL_HALF_M, COWL_GAP_M, COWL_SHARE)
-    hub = sound.Hub(2, (0.0, plane.PROP_Z, 0.0), (ACROSS, AHEAD, UP), plane.PROP_R, *blade, orders=motor.orders)
+    hub = sound.Hub(2, (0.0, plane.PROP_Z, 0.0), (ACROSS, AHEAD, UP), plane.PROP_R, *blade, orders=motor.orders,
+                    colour=acoustics.PROPELLER_COLOUR)
 
     def loads(seen):
         (w, amps), (throttle, elev, ail, _rudder) = seen.drives[0], seen.controls
@@ -328,4 +335,9 @@ def voice(kind):
 def air():
     """The world's air as the engine is begun in it."""
     return sound.Air(C, RHO, far=acoustics.air_pole_hz(CELSIUS, HUMIDITY))
+
+
+def engine(hubs, within=None, seed=1):
+    """The engine `hubs` are heard by `within` an air, the world's where none is told; None where this host makes none."""
+    return sound.engine(hubs, within or air(), BODY, seed)
 

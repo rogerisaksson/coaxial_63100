@@ -260,7 +260,7 @@ void sd_ways(sd_engine_t *e, uint32_t end, double t, const double *ear)
           out[SD_F_NOISE + k] = sd_mixed(a, b, 2U * k, fmin(pose.s, 1.0));
         }
         sd_headed(e, come, &ear[3], out);
-        e->heard_row = pose.row;
+        e->heard_row = (w == 0U) ? pose.row : e->heard_row; /* the noise's colour is the straight way's then */
       }
       else
       {

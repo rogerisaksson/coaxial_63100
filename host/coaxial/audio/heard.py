@@ -135,7 +135,7 @@ def _scored(kind):
     """The craft `kind`'s `Score`, None where no compiler makes its engine."""
     from coaxial.audio import voiced
     voice = voiced.voice(kind)
-    engine = sound.engine(voice.hubs, voiced.air())
+    engine = voiced.engine(voice.hubs)
     return Score(engine, voice) if engine is not None else None
 
 

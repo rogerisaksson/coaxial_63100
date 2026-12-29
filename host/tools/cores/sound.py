@@ -1,6 +1,6 @@
 """A craft heard in C (sound.c): begun on its hubs, told its states, asked a block at a time.
 
-    engine = sound.engine([hub, ..], sound.Air(c, rho, ..))     # None where this host has no compiler: a craft flown silent
+    engine = sound.engine([hub, ..], sound.Air(c, rho, ..), [colour, ..])     # None where this host has no compiler: flown silent
     engine.said(sound.state(t, at, vel, turn, through, loads, noises))
     db = engine.block(t0, t1, ear0, ear1, fade)                 # BLOCK stereo samples in `engine.out`, and how loud
     engine.cut()                                                # another flight, or the same begun again
@@ -23,7 +23,9 @@ FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math', '-
 #: state's, a hub's and a laid hub's doubles; an ear's: its place, its right hand's way, its speed.
 BLOCK, RATE = 480, 48000.0
 HUBS, BLADES, STRIPS, TONES, NOISES, WAYS = 4, 3, 4, 6, 4, 2
-STATE, OF_HUB, LAID, EAR = 87, 15, 40, 9
+STATE, OF_HUB, LAID, EAR, MOTOR = 87, 15, 49, 9, 4
+#: A noise's colour where none is told: its pole over its hump and its pole under it, of that one's Hz; no resonance.
+PLAIN = (1.3, 0.5, 1.0, 0.0)
 #: The engine's memory's alignment, bytes: a cache line, and the widest register's.
 LINE = 64
 #: Where on its radius a blade's speed is told and its hiss heard from, a share: seven tenths out, as a rotor's laws have it.
@@ -46,8 +48,11 @@ class Hub(NamedTuple):
 
     """What turns or beats at a place of a craft: its `blades`, `at` in the craft's axes, m, its `axes` there (two in its
     plane, the way it turns, and its thrust's), its radius, m; its blade's strips' `radii`, m, shares of `thrust` and `torque`
-    and `volumes`, m3; its tones' `orders` of its own turn; its wing's `beat`, rad (none: it turns); the way in its plane of what
-    its blades `passed` once a turn (cos, sin); its turn as it begins, rad."""
+    and `volumes`, m3; its tones' `orders` of its own turn - the first MOTOR its motor's, the rest its gear's -; its wing's `beat`,
+    rad (none: it turns); the way in its plane of what its blades `passed` once a turn (cos, sin); its turn as it begins, rad; its
+    hiss's `colour` (sound.h, SD_COLOUR); how much slower than its mean a beat `slows` through a stroke's middle, a share, and its
+    gear's load as that `heaves` the wings' mass, over the mean; the share of a beat's lift that `flips` as the wings turn over at
+    the stroke's ends, and until what share of a stroke's speed that lasts; how much its gear's tones grow and fade a turn."""
 
     blades: int
     at: tuple
@@ -61,6 +66,12 @@ class Hub(NamedTuple):
     beat: float = 0.0
     passed: tuple = (1.0, 0.0)
     first: float = 0.0
+    colour: tuple = PLAIN
+    slows: float = 0.0
+    heaves: float = 0.0
+    flips: float = 0.0
+    flip: float = 1.0
+    runout: float = 0.0
 
 
 class Load(NamedTuple):
@@ -107,6 +118,7 @@ def laid(hub):
     for part in (hub.radii, hub.thrust, hub.torque, hub.volumes):
         out += list(part)
     out += list(hub.orders) + [0.0] * (TONES - len(hub.orders))
+    out += [*hub.colour, hub.slows, hub.heaves, hub.flips, hub.flip, hub.runout]
     if len(out) != LAID:
         raise ValueError('a hub of %d strips and %d tones: sound.h lays %d and %d' % (len(hub.radii), len(hub.orders), STRIPS, TONES))
     return out
@@ -146,7 +158,7 @@ def library():
     lib = ctypes.CDLL(path)
     vp, f64, u32 = ctypes.c_void_p, ctypes.c_double, ctypes.c_uint32
     lib.sd_bytes.argtypes, lib.sd_bytes.restype = [], ctypes.c_size_t
-    lib.sd_begin.argtypes, lib.sd_begin.restype = [vp, u32, vp, vp, u32], None
+    lib.sd_begin.argtypes, lib.sd_begin.restype = [vp, u32, vp, vp, vp, u32], None
     lib.sd_cut.argtypes, lib.sd_cut.restype = [vp], None
     lib.sd_said.argtypes, lib.sd_said.restype = [vp, vp], None
     lib.sd_block.argtypes, lib.sd_block.restype = [vp, f64, f64, vp, f64, vp], f64
@@ -154,24 +166,25 @@ def library():
     return lib
 
 
-def engine(hubs, air, seed=1):
-    """An `Engine` of `hubs` in `air`, or None where this host has none."""
+def engine(hubs, air, body=(PLAIN,) * NOISES, seed=1):
+    """An `Engine` of `hubs` in `air`, its airframe's noises coloured `body`, or None where this host has none."""
     lib = library()
-    return None if lib is None else Engine(lib, hubs, air, seed)
+    return None if lib is None else Engine(lib, hubs, air, body, seed)
 
 
 class Engine:
 
     """A craft heard: its states `said`, `block` after block of it in `out`; `cut` between two flights."""
 
-    def __init__(self, lib, hubs, air, seed=1):
-        if not 0 < len(hubs) <= HUBS:
-            raise ValueError('%d hubs: the engine holds 1 to %d' % (len(hubs), HUBS))
+    def __init__(self, lib, hubs, air, body, seed=1):
+        if not 0 < len(hubs) <= HUBS or len(body) != NOISES:
+            raise ValueError('%d hubs and %d noises: the engine holds 1 to %d, and %d' % (len(hubs), len(body), HUBS, NOISES))
         self._lib, self.air = lib, air
         self._raw = (ctypes.c_uint8 * (lib.sd_bytes() + LINE))()
         self._at = math.ceil(ctypes.addressof(self._raw) / LINE) * LINE
-        flat = [v for hub in hubs for v in laid(hub)]
-        lib.sd_begin(self._at, len(hubs), (ctypes.c_double * len(flat))(*flat), (ctypes.c_double * len(air))(*air), seed)
+        flat, shed = [v for hub in hubs for v in laid(hub)], [v for colour in body for v in colour]
+        lib.sd_begin(self._at, len(hubs), (ctypes.c_double * len(flat))(*flat), (ctypes.c_double * len(shed))(*shed),
+                     (ctypes.c_double * len(air))(*air), seed)
         self._state, self._ears = (ctypes.c_double * STATE)(), (ctypes.c_double * (2 * EAR))()
         #: The last block, left and right a sample, within one either way.
         self.out = (ctypes.c_float * (2 * BLOCK))()

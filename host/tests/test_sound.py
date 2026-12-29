@@ -3,8 +3,8 @@
 
 `tools.cores.sound`'s engine on `tools/sim/soundbench.py`'s rigs: a motor alone on a silent brake, its propeller at still
 speeds and thrown, a rotor over an arm, a wing and rods in a wind; NASA's small rotors (NTRS 20160009054, 20180001470) and
-Gutin's propeller; the doppler, the floor, the ways' joints. The page's side - what is played when, and a host with no card -:
-sound_played_kit. What it all was held against: docs/findings/sound.md."""
+Gutin's propeller; the doppler, the floor, the ways' joints. The noise's colour and a wing's beat: sound_noise_kit. The page's
+side - what is played when, and a host with no card -: sound_played_kit. What it all was held against: docs/findings/sound.md."""
 import math
 import os
 import sys
@@ -14,6 +14,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
 
 from tools.dev.focus import chosen
+from sound_noise_kit import (test_blades_a_wing_and_rods_in_the_wind, test_each_noise_has_its_sources_colour,
+                             test_the_wings_beat_is_heard)
 from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_host_with_no_card_flies_silent,
                               test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent,
                               test_a_torn_row_is_not_read, test_this_systems_card_takes_silence)
@@ -43,6 +45,8 @@ def test_the_air_and_the_blades_are_the_tables(r):
     r.check("a blade's strips carry what its elements do", all(abs(v - 1.0) < 1e-12 for v in here), here)
     slots, teeth = bench.motor()[0].slots, [voiced.wheel_teeth(ratio) for ratio in (3.0, 6.0)]
     r.check("a motor's slots and a gear's teeth follow from the specs", slots == 12 and teeth == [60, 72], (slots, teeth))
+    told = [acoustics.level(math.hypot(*acoustics.gear_pa(watt)) / math.sqrt(2.0)) + acoustics.ROUND_DB for watt in (1000.0, 100.0)]
+    r.check("a gear's sound's power is VDI 2159's by what it carries", abs(told[0] - 77.1) < 0.01 and abs(told[1] - 64.8) < 0.01, told)
     with open(os.path.join(HOST, 'tools', 'cores', 'sound.h'), encoding='utf-8') as f:
         said = dict(line.split()[1:3] for line in f if line.startswith('#define SD_') and len(line.split()) > 2)
     mine = {'BLOCK': sound.BLOCK, 'HUBS': sound.HUBS, 'BLADES': sound.BLADES, 'STRIPS': sound.STRIPS, 'TONES': sound.TONES,
@@ -119,28 +123,6 @@ def test_nasas_rotor_free_and_over_a_rod(r):
             'free %.1f/%.1f, ' % (over[None], bench.FREE_DB) + ' '.join('%.1f R: %.1f/%.1f' % (g, over[g], m) for g, m in bench.ROD_GAP.items()))
 
 
-def test_blades_a_wing_and_rods_in_the_wind(r):
-    """On its axis a propeller in still air has no blade tone, and across a wind one by the wind's square: its blades' load goes
-    by their speed through the air squared. A clean wing's noise grows by the fifth power of the wind and a rod's by the
-    sixth, loudest where the rod sheds; nothing is heard in none."""
-    hub, by = bench.propelled()
-    x = bench.Rig([hub], deg=bench.ON_AXIS_DEG).recorded(by(lambda _t: bench.ACROSS_RAD_S, bench.steps((0.0, *bench.WINDS[:3]))), bench.STEP_S * 4)
-    blade = [acoustics.level(bench.tone(bench.step_of(x, k), bench.ACROSS_RAD_S / math.pi)) for k in range(4)]
-    r.check("across a wind a blade tone on its axis, by the wind's square", blade[0] < blade[1] - 20.0
-            and all(abs(b - a - 12.04) < 1.0 for a, b in zip(blade[1:], blade[2:])), ' '.join('%.1f' % v for v in blade))
-    x = bench.Rig([bench.motor()[1]]).recorded(bench.blown(bench.steps(bench.WINDS), bench.WING), bench.STEP_S * 4)
-    wing = [bench.level_db(bench.step_of(x, k)) for k in range(4)]
-    y = bench.Rig([bench.motor()[1]]).recorded(bench.blown(bench.steps(bench.WINDS), None, bench.BARS[:1]), bench.STEP_S * 4)
-    rod = [bench.level_db(bench.step_of(y, k)) for k in range(4)]
-    r.check("a wing's by the fifth power, a rod's by the sixth", abs(wing[2] - wing[1] - 15.05) < 1.5 and abs(rod[2] - rod[1] - 18.06) < 1.5,
-            'twice the wind: %+.1f and %+.1f dB' % (wing[2] - wing[1], rod[2] - rod[1]))
-    hz, thirds = bench.thirds(bench.step_of(y, 2))
-    loudest, sheds = hz[int(np.argmax(thirds))], acoustics.shed_hz(bench.BARS[0][0], 20.0)
-    r.check("... a rod's loudest third is its shedding's", abs(math.log2(loudest / sheds)) < 0.5, '%.0f Hz, sheds at %.0f' % (loudest, sheds))
-    z = bench.Rig([bench.motor()[1]]).recorded(bench.blown(lambda _t: 0.0, bench.WING, bench.BARS), 0.4)
-    r.check('no wind, no sound', float(np.abs(z).max()) < 1e-6, float(np.abs(z).max()))
-
-
 def test_a_pitch_pulled_up_snaps(r):
     """The helicopter hung still, its collective pulled up and down in 40 ms: its roar comes up as a filmed 3D helicopter's does, and
     is chopped at its blades' rate; as it stands its comb falls as that one's and nothing snaps."""
@@ -175,7 +157,7 @@ def _passed(vel, ear, ear_vel=(0.0,) * 3, at=(0.0, 60.0, 0.0), since=0.8, second
     """A bare tone of 1 040.6 Hz carried from `at` at `vel`, heard by an `ear` that goes at `ear_vel`: the straight way's pressure
     from `since` its start on, as its first sound has come."""
     _of, hub = bench.motor()
-    engine = sound.engine([hub._replace(orders=(14,))], voiced.air())
+    engine = voiced.engine([hub._replace(orders=(14,))])
     assert engine is not None
     out, n = [], 0
     for k in range(round(100 * seconds)):
@@ -207,7 +189,7 @@ def test_the_doppler_and_the_floor(r):
         off.append(np.polyfit(np.arange(len(turns)) / sound.RATE, turns, 1)[0] / (math.tau * f0 * ratio) * 1e6)
     r.check('coming, going, met and kept company', max(abs(v) for v in off) < 1.0, ' '.join('%+.1f' % v for v in off) + ' ppm')
     r.check('... and pure', max(rough) < -60.0, ' '.join('%.0f' % v for v in rough) + ' dB')
-    engine = sound.engine([bench.motor()[1]._replace(blades=2)], voiced.air())
+    engine = voiced.engine([bench.motor()[1]._replace(blades=2)])
     assert engine is not None
     ear, out = [0.0, 1.7, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0], []
     for n in range(20):
@@ -248,7 +230,7 @@ def test_every_craft_is_heard_without_a_crack(r):
     are ten metres off, dB(A), and no joint of its blocks or its states sharper than what lies between them."""
     for kind in voiced.KINDS:
         voice = voiced.voice(kind)
-        engine = sound.engine(voice.hubs, voiced.air())
+        engine = voiced.engine(voice.hubs)
         assert engine is not None
         base = {'quad': 420.0, 'helicopter': 700.0, 'ornithopter': 650.0, 'aerobat': 400.0}[kind]
 
@@ -276,7 +258,8 @@ def test_every_craft_is_heard_without_a_crack(r):
 
 
 TESTS = [test_the_air_and_the_blades_are_the_tables, test_a_motor_on_a_silent_brake, test_a_propeller_on_the_bench,
-         test_nasas_rotor_free_and_over_a_rod, test_blades_a_wing_and_rods_in_the_wind, test_a_pitch_pulled_up_snaps,
+         test_nasas_rotor_free_and_over_a_rod, test_blades_a_wing_and_rods_in_the_wind, test_each_noise_has_its_sources_colour,
+         test_the_wings_beat_is_heard, test_a_pitch_pulled_up_snaps,
          test_a_wash_comes_late, test_the_doppler_and_the_floor,
          test_an_ear_weighs_what_it_hears, test_every_craft_is_heard_without_a_crack, test_a_flight_is_played_as_it_is_shown,
          test_a_loaded_computer_is_heard_in_step, test_a_page_that_stands_still_falls_silent, test_a_torn_row_is_not_read, test_this_systems_card_takes_silence,

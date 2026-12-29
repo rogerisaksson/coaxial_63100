@@ -3,7 +3,7 @@
     r, thrust, torque, volume = acoustics.strips(*blade)                               # a blade in few enough parts to hear live
     pa = acoustics.broadband_pa(blade_m2, tip_m_s, thrust_n, rho, c)                   # a rotor's hiss at 1 m, Pa rms
     pa = acoustics.force_wave_pa(slots, pole_pairs, can_m2, rad_s, drive)              # a motor's whine at 1 m, Pa peak
-    pa = acoustics.mesh_pa(force_n, wheel_m, wheel_kg, rad_s, rho, c)                  # a gear's
+    pa, second = acoustics.gear_pa(watt)                                               # a gear's, by what it carries
     pa = acoustics.shed_pa(across_m, long_m, lift, m_s, rho, c)                        # a rod's in the wind
     pa = acoustics.wing_pa(area_m2, m_s)                                               # a wing's
     db = acoustics.air_db_m(hz, celsius, humidity)                                     # what the air takes a metre
@@ -28,10 +28,21 @@ PEGG_DB, LIFT, SPECTRUM_DB, SMALL_DB = 130.0, 0.4, 1.4, -6.0
 LIFT_LEAST, LIFT_MOST = 0.05, 1.2
 #: A blade's mean lift coefficient by its thrust over rho A V^2: 3 V^2's mean over a blade, and the half in the pressure.
 MEAN_LIFT = 6.0
-#: The hump's Strouhal number on what a blade shows across its path at seven tenths out: small propellers', off the same NASA one, its
-#: hump 6 kHz at 43 m/s; a small head's half of that - two filmed 3D helicopters have their roar at 1 to 4 kHz, where the full-scale
-#: helicopters' 0.28 (Schlegel, King and Mull, USAAVLABS TR 66-4) lays it at 2 and it stood 8 dB too dark -; a beating wing's edge's.
-STROUHAL_PROPELLER, STROUHAL_ROTOR, STROUHAL_WING = 1.0, 0.55, 0.28
+#: The hump's Strouhal number on what a blade shows across its path at seven tenths out: small propellers' on their craft, a measured
+#: quadcopter's hump 6.3 kHz at 68 m/s between its tones (zenodo 17457069) - one alone has it over an octave higher -; a small head's -
+#: two filmed 3D helicopters have their roar at 1 to 4 kHz, where the full-scale helicopters' 0.28 (Schlegel, King and Mull, USAAVLABS
+#: TR 66-4) lays it at 2 and it stood 8 dB too dark -; a beating wing's edge's.
+STROUHAL_PROPELLER, STROUHAL_ROTOR, STROUHAL_WING = 0.42, 0.55, 0.28
+#: A noise's colour as the engine lays it (`tools.cores.sound`): its pole over its hump and its pole under it, of that one's Hz, one
+#: over its resonance's Q and how much of that is in it; each fitted to its source's third octaves, the worst 1.1 dB off to 14 kHz.
+#: A rotor's Pegg's own curve (NASA TM-80200, figure 9); a wing's trailing edge's Fink's (`wing_pa`), at last 6 dB less an octave over
+#: the hump and 12 under it; a rod's a strut's as aircraft noise is told by (S^3 / (1.06 + S^2)^3), 9 dB an octave either way. A
+#: propeller's the measured quadcopter's, 2.4 dB off at the worst: 15 dB down at a sixth of its hump, 4 at three times that.
+ROTOR_COLOUR, WING_COLOUR, ROD_COLOUR = (1.514, 0.053, 0.247, 0.545), (0.552, 0.552, 5.901, 2.655), (0.093, 0.986, 2.269, 34.54)
+PROPELLER_COLOUR = (2.155, 0.178, 0.676, 0.583)
+#: A beating wing's lift as it turns over at a stroke's ends - its rotation and its own wake met again (Dickinson, Lehmann and Sane,
+#: Science 284, 1954) -, a share of the mean, and until what share of a stroke's speed that lasts: assumed.
+FLIPS, FLIP = 0.33, 0.45
 #: Where a blade begins to stall, a mean lift coefficient: a head's, its section even on both sides, and a propeller's, cambered; how
 #: much more has it stalled whole: its noise is up so many dB, its hump at this share of its Hz, as an aerofoil's parted flow beside
 #: its attached (NASA RP-1218, chords of 0.15 and 0.3 m at 14 degrees).
@@ -52,9 +63,12 @@ ARMATURE = 8.0
 #: cogging's twelfth. The sixth, a square-wave controller's loudest (0.18 there), is the motor's own here: under the board's
 #: law the dead time leaves 0.05 to 0.24 % of the current there (docs/findings/sound.md, the silent brake).
 MOTOR_ORDERS = ((2, 1.0), (4, 0.06), (6, 0.05), (12, 0.12))
-#: A spur pair's tooth's load that shakes its wheel as teeth come and go, a share, and its second harmonic's of its first:
-#: assumed, a cut plastic wheel's.
-MESH_SHARE, MESH_SECOND = 0.02, 0.4
+#: A gear's noise by what it carries: its sound's power, dB(A) of a picowatt, at a kilowatt, and how many dB ten times that is (the
+#: 80 % line of VDI 2159, many a gear unit measured). Assumed: its second harmonic's of its first, and how much both grow and fade a
+#: turn as a cut plastic wheel runs out.
+GEAR_DB, GEAR_TENFOLD_DB, MESH_SECOND, RUNOUT = 77.1, 12.3, 0.4, 0.3
+#: What of a sound's power is the pressure's square a metre off all round, dB.
+ROUND_DB = 10.0 * math.log10(4.0 * math.pi)
 #: A rod's shedding: its Strouhal number, and how many of its widths swing together.
 STROUHAL_ROD, TOGETHER = 0.2, 5.0
 #: A clean wing's noise under it: dB at 1 m of a square metre at WING_M_S, by the fifth power of the speed (Fink's: NTRS
@@ -138,12 +152,11 @@ def force_wave_pa(slots, pole_pairs, can_m2, rad_s, drive):
             * math.hypot(1.0, ARMATURE * drive))
 
 
-def mesh_pa(force_n, wheel_m, wheel_kg, rad_s, rho, c):
-    """A gear pair's mesh at 1 m, Pa peak: MESH_SHARE of the tooth's load `force_n` shaking the wheel of `wheel_m` radius, free,
-    its two faces heard as a plate's, whole over its own size of a wave."""
-    w = max(abs(rad_s), 1.0)
-    out = min(1.0, (w * wheel_m / c) ** 2)
-    return rho * c * MESH_SHARE * abs(force_n) / (wheel_kg * w) * math.sqrt(0.5 * wheel_m * wheel_m * out)
+def gear_pa(watt):
+    """A gear's teeth at 1 m, Pa peak, by the `watt` they carry: (its mesh's tone, that one's second harmonic)."""
+    rms = pa(GEAR_DB - ROUND_DB) * (abs(watt) / 1e3) ** (GEAR_TENFOLD_DB / TENFOLD_DB)
+    first = rms * math.sqrt(2.0 / (1.0 + MESH_SECOND * MESH_SECOND))
+    return first, MESH_SECOND * first
 
 
 def shed_pa(across_m, long_m, lift, m_s, rho, c):

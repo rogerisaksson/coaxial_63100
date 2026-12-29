@@ -43,11 +43,11 @@ def _raw(t, scene):
 
 class Desk:
 
-    """A computer made up: `takes(k)` s the k-th frame's work, `naps(k)` s the sound's process sleeps past its k-th turn, `flies(wall)`
+    """A computer made up: `takes(k, wall)` s the k-th frame's work, begun at `wall`, `naps(k)` s the sound's process sleeps past its k-th turn, `flies(wall)`
     the (flight's time, scene) it could have reached by then, `on(wall)` whether its sound is asked for, `behind(k)` how many
     frames ago the picture the k-th shows was asked for."""
 
-    def __init__(self, seconds, takes=lambda _k: DRAWN_S, naps=lambda _k: 0.0, flies=lambda wall: (wall, 0), on=lambda _wall: True, *,
+    def __init__(self, seconds, takes=lambda _k, _wall: DRAWN_S, naps=lambda _k: 0.0, flies=lambda wall: (wall, 0), on=lambda _wall: True, *,
                  behind=lambda _k: 1):
         self.seconds, self.takes, self.naps, self.flies, self.on, self.behind = seconds, takes, naps, flies, on, behind
         self.words, self.least = [0.0] * heard.WORDS, 1440
@@ -56,15 +56,15 @@ class Desk:
         self.playback, self.shown, self.told, self.scene = Playback.steady(lambda _a, _b, _k: {}), [], -STATE_S, 0
         self.beat, self.drawing, self.frame, self.asked = Beat(FRAME_S), 0.0, 0, collections.deque(maxlen=ASKED)
         voice = voiced.voice(KIND)
-        engine = sound.engine(voice.hubs, voiced.air())
+        engine = voiced.engine(voice.hubs)
         assert engine is not None
         self.score = score.Score(engine, voice)
 
     def _drawn(self):
         """A frame: what the flight has said since the last, the state asked drawn for the next one; the picture done, of one asked
         `behind` it, told and written at this one's beat, or when its work is done."""
-        slot = self.beat.slot(self.drawing)
-        after, wrote = self.beat.after(slot), max(slot, self.drawing + self.takes(self.frame))
+        slot, work = self.beat.slot(self.drawing), self.takes(self.frame, self.drawing)
+        after, wrote = self.beat.after(slot), max(slot, self.drawing + work)
         (reached, scene), last = self.flies(self.drawing), self.asked[-1][0] if self.asked else 0.0
         if scene != self.scene:
             self.scene, self.told, last = scene, -STATE_S, 0.0
@@ -80,7 +80,7 @@ class Desk:
         self.frames.write(int(self.words[heard.N_FRAMES]), [slot, t, float(scene), 0.0, UP_M, 0.0, 1.0, 0.0, 0.0])
         self.shown.append((wrote, t, scene))
         self.frame += 1
-        self.beat.took(self.takes(self.frame - 1))
+        self.beat.took(work)
         self.beat.wrote(wrote)
         self.drawing = wrote + self.beat.wait(wrote)
 
@@ -157,7 +157,7 @@ def _loaded(seed):
     takes = np.clip(rng.lognormal(math.log(0.09), 0.5, 400), DRAWN_S, 0.25)
     naps = np.where(rng.random(4000) < 1.0 / 12.0, sown.uniform(rng, 0.02, 0.11, 4000), sown.uniform(rng, 0.0, 0.003, 4000))
     late = 1 + (rng.random(400) < 0.2)
-    return {'takes': lambda k: float(takes[k % 400]), 'naps': lambda k: float(naps[k % 4000]), 'behind': lambda k: int(late[k % 400])}
+    return {'takes': lambda k, _wall: float(takes[k % 400]), 'naps': lambda k: float(naps[k % 4000]), 'behind': lambda k: int(late[k % 400])}
 
 
 def test_a_flight_is_played_as_it_is_shown(r):
@@ -197,10 +197,21 @@ def test_a_loaded_computer_is_heard_in_step(r):
     r.check('... and hardly a gap', max(dry) <= 2 and sorted(gone)[-2] < 0.005 and max(gone) < 0.05 and max(waits) <= heard.MOST_S, (dry, gone, waits))
 
 
+def _stuck(since, seconds):
+    """A frame's work that takes `seconds` once, the first drawn past `since`: how many a page has shown by then its screen says."""
+    stuck = []
+
+    def takes(k, wall):
+        if not stuck and wall >= since:
+            stuck.append(k)
+        return seconds if stuck == [k] else DRAWN_S
+    return takes
+
+
 def test_a_page_that_stands_still_falls_silent(r):
     """A frame that takes a second and a half, as behind another window; or the frames going on and the flight's time not: silent
     while it stands, once, and heard again as it goes on."""
-    for what, desk in (('no frame', Desk(5.0, takes=lambda k: 1.5 if k == 60 else DRAWN_S)),
+    for what, desk in (('no frame', Desk(5.0, takes=_stuck(2.0, 1.5))),
                        ('its flight behind', Desk(5.0, flies=lambda wall: (min(wall, 2.0) - LEAD_S + max(0.0, wall - 3.5), 0)))):
         desk.played()
         at, on, loud = np.array([row[0] for row in desk.rows]), np.array([row[1] for row in desk.rows]), desk.loud()

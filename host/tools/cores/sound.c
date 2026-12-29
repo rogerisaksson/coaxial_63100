@@ -19,8 +19,8 @@ size_t sd_bytes(void)
   return sizeof(sd_engine_t);
 }
 
-/** An engine begun, silent: its craft's `hubs` as `laid`, the `air`, its noise by `seed`. */
-void sd_begin(sd_engine_t *e, uint32_t hubs, const double *laid, const double *air, uint32_t seed)
+/** An engine begun, silent: its craft's `hubs` as `laid`, its airframe's noises' colours `body`, the `air`, its noise by `seed`. */
+void sd_begin(sd_engine_t *e, uint32_t hubs, const double *laid, const double *body, const double *air, uint32_t seed)
 {
   (void)memset(e, 0, sizeof(*e));
   e->hubs = hubs;
@@ -35,6 +35,7 @@ void sd_begin(sd_engine_t *e, uint32_t hubs, const double *laid, const double *a
     e->into[i] = (float)(i + 1U) / (float)SD_STRETCH;
   }
   e->level = SD_USED;
+  sd_coloured(e, body);
   sd_eared(e);
   sd_cut(e);
 }
@@ -125,6 +126,7 @@ static void sd_stretch(sd_engine_t *e, uint32_t a, double seconds, bool first)
     {
       const double whole = sd_rowed(e, a, w, h, seconds);
       sd_blades(e, h, w);
+      sd_swung(e, h);
       sd_toned(e, &e->laid[h][SD_L_ORDERS], whole, &e->heard[w][e->from]);
     }
     sd_shed(e, a, w);

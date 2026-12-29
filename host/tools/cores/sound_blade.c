@@ -32,6 +32,17 @@ void sd_smooth(const float *restrict into, const double *ends, float *restrict o
   sd_curved(into, ends[1], ends[2], 0.5 * (ends[2] - ends[0]), 0.5 * (ends[3] - ends[1]), out);
 }
 
+/** A beat's turns `turn` as its wings' mass has them: slower by `slows` of its mean through a stroke's middle, where the mass goes
+    fastest, and faster at the stroke's ends, their energy and the motor's one and the same twice a beat. */
+static void sd_heaved(float slows, float *restrict turn)
+{
+  const float by = -slows / (2.0f * SD_TURN_RAD);
+  for (size_t i = 0U; i < SD_STRETCH; i++)
+  {
+    turn[i] += by * sd_sin_turn(2.0f * turn[i]);
+  }
+}
+
 /** Hub `hub`'s stretch of `seconds` along way `way` from end `a`, a sample a place: its turn and its distance on the curves
     their rates give - the doppler -, the rest through the ends before and after. The whole turns the turn is told past. */
 double sd_rowed(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double seconds)
@@ -49,6 +60,10 @@ double sd_rowed(sd_engine_t *e, uint32_t a, uint32_t way, uint32_t hub, double s
   {
     const double ends[4] = {e->told[a - 1U][way][hub][k], from[k], to[k], e->told[a + 2U][way][hub][k]};
     sd_smooth(e->into, ends, e->rows[k]);
+  }
+  if (e->laid[hub][SD_L_SLOWS] > 0.0)
+  {
+    sd_heaved((float)e->laid[hub][SD_L_SLOWS], turn);
   }
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {
@@ -125,12 +140,33 @@ static void sd_turned(const sd_strip_t *k, const float (*w)[SD_STRETCH], float i
   }
 }
 
-/** One strip `k` of a beating wing, `side` 1 on the right and -1 on the left, its crank's cosine and sine `c0`, `s0`: its
-    plane the hub's two first axes, the wing's angle in it `beat` rad times the crank's sine; its lift up the second axis
-    and its drag along its own way, both by the square of how fast it goes. */
-static void sd_beaten(const sd_strip_t *k, const float (*w)[SD_STRETCH], float inv_c, float beat, float side, const float *restrict gust,
-                      sd_sums_t *sums, sd_seen_t *seen)
+/** How a wing's lift lies over its beat: by the square of how fast it goes, a share of the mean, and as it turns over at the
+    stroke's ends, over in `narrow` (one over the square of the share of its speed that lasts to). */
+typedef struct
 {
+  float strokes;
+  float flips;
+  float narrow;
+} sd_lift_t;
+
+static sd_lift_t sd_lift(const double *laid)
+{
+  const double narrow = 1.0 / (laid[SD_L_FLIP] * laid[SD_L_FLIP]);
+  const double whole = (2.0 * (1.0 + narrow)) * (sqrt(1.0 + narrow) / (2.0 + narrow)); /* one over the pulse's own mean */
+  sd_lift_t    lift;
+  lift.strokes = (float)(2.0 * (1.0 - laid[SD_L_FLIPS]));
+  lift.flips = (float)(laid[SD_L_FLIPS] * whole);
+  lift.narrow = (float)narrow;
+  return lift;
+}
+
+/** One strip `k` of a beating wing, `side` 1 on the right and -1 on the left, its crank's cosine and sine `c0`, `s0`: its
+    plane the hub's two first axes, the wing's angle in it `beat` rad times the crank's sine; its `lift` up the second axis
+    and its drag along its own way by the square of how fast it goes. */
+static void sd_beaten(const sd_strip_t *k, const float (*w)[SD_STRETCH], float inv_c, float beat, float side, const sd_lift_t *lift,
+                      const float *restrict gust, sd_sums_t *sums, sd_seen_t *seen)
+{
+  const sd_lift_t      up = *lift;
   const sd_strip_t     p = *k;
   const float *restrict c0 = w[SD_R_COS];
   const float *restrict s0 = w[SD_R_SIN];
@@ -165,7 +201,8 @@ static void sd_beaten(const sd_strip_t *k, const float (*w)[SD_STRETCH], float i
     const float speed = ((omega[i] * p.r) * beat) * c1;
     const float reached = inv / (1.0f - ((((speed * inv_c) * going) * ratio) + toward[i]));
     const float drawn = ((torque[i] * p.torque) * (c1 * fabsf(c1))) * going;
-    const float lifted = ((rise[i] * p.thrust) * (2.0f * (c1 * c1))) * n2[i];
+    const float turned = 1.0f / (1.0f + (up.narrow * (c1 * c1)));
+    const float lifted = ((rise[i] * p.thrust) * ((up.strokes * (c1 * c1)) + (up.flips * (turned * turned)))) * n2[i];
     const float felt = ((ratio * (1.0f + gust[i])) * (drawn - lifted)) * reached;
     load[i] += felt;
     near[i] += felt * inv;
@@ -215,6 +252,7 @@ void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way)
   const uint32_t blades = (uint32_t)laid[SD_L_BLADES];
   const float    inv_c = (float)(1.0 / e->air[SD_A_C]);
   const double   lag = e->air[SD_A_RATE] / e->air[SD_A_C];
+  const sd_lift_t lift = sd_lift(laid);
   for (size_t i = 0U; i < SD_STRETCH; i++)
   {
     e->lag[i] = e->rows[SD_T_FAR][i] * (float)lag;
@@ -238,7 +276,7 @@ void sd_blades(sd_engine_t *e, uint32_t hub, uint32_t way)
       const sd_strip_t strip = sd_strip(e, laid, at);
       if (laid[SD_L_BEAT] > 0.0)
       {
-        sd_beaten(&strip, e->rows, inv_c, (float)laid[SD_L_BEAT], (b == 0U) ? 1.0f : -1.0f, e->env, &e->sums, &e->seen);
+        sd_beaten(&strip, e->rows, inv_c, (float)laid[SD_L_BEAT], (b == 0U) ? 1.0f : -1.0f, &lift, e->env, &e->sums, &e->seen);
       }
       else
       {

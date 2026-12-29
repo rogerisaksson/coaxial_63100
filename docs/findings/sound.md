@@ -33,6 +33,40 @@ anywhere, no sound card asked for: `python -X utf8 host/tools/sim/soundbench.py`
   laid on one measured motor of that kind (NTRS 20160009054, figure 7b); the
   growth with the load is that motor's 10 dB under a propeller.
 
+## The noise's colour
+
+No noise of a craft's is white. Each lane is white noise through a pole over its
+hump, one under it and a resonance about it, laid on its source's third octaves:
+
+| by times the hump | 1/8 | 1/4 | 1/2 | 1 | 2 | 4 | 8 | the worst off |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| a rotor (NASA TM-80200, figure 9), dB | -12 | -8 | -4 | 0 | -4 | -5 | -9 | 1.1 |
+| a wing's edge (NTRS 19770011166), dB | -19 | -9 | -2 | 0 | -2 | -6 | -11 | 0.9 |
+| a strut, a rod here, dB | -18 | -10 | -3 | 0 | -3 | -10 | -18 | 0.9 |
+
+- One pole a side, as it was, stood 2.5, 7 and 14 dB over them at eight times the
+  hump, and 6 dB under a rotor's an eighth of it: a hiss, heard as white.
+- A propeller alone in an anechoic room is near white, 40 to 45 dB from 1 to
+  16 kHz (NTRS 20160009054, figure 10). On its craft it is not: between its
+  tones a measured quadcopter (zenodo.org/records/17457069) has its hump at
+  6.3 kHz at 68 m/s, 15 dB down at 1 kHz and 4 at 13. By the one alone the
+  hump was laid at 15 kHz there; the quad's own fell from 9.9 to 4.1.
+- What a noise is coloured by is the state its straight way left at. Taken off
+  the floor's, 200 m up on the bench, it was a second old.
+
+## Gears
+
+- A gear is as loud as what it carries: 77.1 dB(A) of power at a kilowatt and
+  12.3 for ten times that (the 80 % line of VDI 2159). A share of the tooth's
+  load that shakes the wheel, 2 % assumed, had 47 dB at 1 m for 58 at 140 W, and
+  the same 69 at 1.8 kW.
+- What whines on a filmed 3D helicopter is the tail. Followed through both films
+  by the turns of the head, the tones stand at 29.4, 39.2 and 49.0 a turn in the
+  first, the tail's blades' third to fifth at 4.9 to 1, 5.1, 3.6 and 2.1 dB over
+  the roar beside them; at 28.5, 38.1 and 47.6 in the second, 4.75 to 1, with
+  one of its own at 68, 2.6 dB. A 700 class machine here has the third at 3.0,
+  the fourth at 1.8, the motor's 101 at 3.3 and the gear's 121 at 1.5.
+
 ## A propeller
 
 - A small rotor in an anechoic room (NTRS 20160009054, figure 14a), 5 400 rpm
@@ -47,9 +81,9 @@ anywhere, no sound card asked for: `python -X utf8 host/tools/sim/soundbench.py`
   each, over a rod they stand. The same rotor over a rod 0.1, 0.2 and 0.3 of
   its radius under it (NTRS 20180001470, figure 8a): 57.7, 49.8 and 48.2 dB
   measured, 57.3, 50.0 and 47.5 here, 46.2 and 44.7 with none.
-- The hiss is Pegg's law for helicopters (NASA TM-80200) less 6 dB: laid on one
-  11 by 4.7 inch propeller, whose third octaves from 2 to 16 kHz it then has
-  within 2.5 dB.
+- The hiss is as loud as Pegg's law for helicopters (NASA TM-80200) less 6 dB,
+  what one 11 by 4.7 inch propeller alone gave. The measured quadcopter's
+  between its tones is 0 to 9 dB over it, 5 in the mean of five microphones.
 - A whole quadcopter at full throttle in an anechoic room
   (zenodo.org/records/17457069), its rear pair heard at 2 m: the blade tone
   within 5 dB, the whole 2 to 11 dB under, most in the rotors' plane, where
@@ -66,7 +100,7 @@ anywhere, no sound card asked for: `python -X utf8 host/tools/sim/soundbench.py`
   49 in the second; the blade tone's harmonics, the first three alike and 10 dB
   under at the sixth as the helicopter flies on, stand level to the twentieth.
 - The helicopter hung still and pulled up, down, up in 40 ms (`soundbench.py
-  pull`): 10 dB in 60 ms, chopped 31 %, harmonics 7 to 17 dB under the first to
+  pull`): 9 dB in 60 ms, chopped 31 %, harmonics 8 to 18 dB under the first to
   the twelfth; in a flown pull 0, -4, -4, -11, -7, 2, 12, 8, 9, 7.
 - A rotor's wash is a mass of air and comes late (NACA TN 3044), 13 to 30 ms on
   this head. Till then the blades stand at their whole pitch: they stall, up to
@@ -85,9 +119,22 @@ anywhere, no sound card asked for: `python -X utf8 host/tools/sim/soundbench.py`
 ## Wings and rods in a wind
 
 - A clean wing by Fink's law (NTRS 19770011166), the fifth power of the wind:
-  31.8, 47.9, 62.6 and 71.6 dB at 5, 10, 20 and 30 m/s for 0.35 m2 at 2 m. A rod
+  32.8, 46.8, 62.8 and 71.7 dB at 5, 10, 20 and 30 m/s for 0.35 m2 at 2 m. A rod
   sheds by Curle's dipole, the sixth power, about a fifth of the wind over the
   rod's width.
+
+## A wing that beats
+
+- The ornithopter's wings were drowned: its beat 42 dB(A) and its wings' hiss 38
+  under motors of 58, the whole as even as a hum. What turns there has one
+  energy: the wings' mass, 0.113 g m2 on the motor's shaft beside the motor's own
+  0.120, slows the motor 24 % through a stroke's middle and gives it back at the
+  ends, and turns the gear's load over, 2.3 times its mean either way. Told so,
+  the whole swings 26 % at 37 Hz, twice a beat, where none of it did.
+- A wing's lift peaks as the wing turns over at a stroke's ends (Dickinson,
+  Lehmann and Sane, Science 284, 1954), and what is heard of a wing is how its
+  force changes (elifesciences.org/articles/63107): a third of the mean lift
+  there, over in a tenth of a beat, takes the beat from 42 to 57 dB(A).
 
 ## In step with its picture on a loaded host
 
@@ -127,7 +174,8 @@ one after that seen in 45.
 - A tone's order need not be whole. Geared 10.1 to 1, a motor of 14 poles has
   its tone at 141.4 a turn of the head, and lost the 0.4 each time that came
   round: what this scattered stood 7 dB under the tone, and stands 85 under now.
-- Assumed, none measured here: a gear's share of the tooth's load that shakes the
-  wheel (2 %), a rod's lift, how much a rotor's own wash unrests it.
+- Assumed, none measured here: a rod's lift, how much a rotor's own wash unrests
+  it, the share of a beating wing's lift as it turns over and how long that
+  lasts, a gear's second harmonic and how far its wheel runs out.
 - Heard on Windows' WASAPI alone: ALSA and AudioToolbox are written to their
   headers and run on no card yet.
