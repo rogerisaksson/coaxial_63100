@@ -1,6 +1,7 @@
 """A thin plate laid over an obstacle: bent the least, drawn in lightly, nowhere under what it covers.
 
     lain = thin_plate.over(v, u, reach, half)     # over points `reach` m out at the shares (v, u) of its `half` sizes, m
+    lain = thin_plate.through(v, u, reach)        # through them, where they are a plane's or a round's
     out = thin_plate.at(lain, v, u)               # how far out it lies there, m
 
 The plate is a sheet of cubic splines, SPLINES down it and as many across. Of all sheets nowhere under the points it is the one
@@ -37,6 +38,12 @@ def _furthest(v, u, reach):
     return order[np.unique(row * 2 * CELLS + column, return_index=True)[1]]
 
 
+def spread():
+    """(v, u): places evenly over a sheet, shares of its half sizes down it and across."""
+    from coaxial.model.blocks import numpy as np
+    return tuple(grid.ravel() for grid in np.meshgrid(*[np.linspace(-1.0, 1.0, 2 * SPLINES)] * 2))
+
+
 def _stiff(half):
     """(m, SPLINES^2): what a sheet of the `half` sizes costs - its bending down, across and twisted, and PULL its distance
     out - as rows whose squares are summed."""
@@ -45,7 +52,7 @@ def _stiff(half):
     first, second = np.diff(one, axis=0), np.diff(one, 2, axis=0)
     bent = np.vstack([np.kron(second, one) / down ** 2, np.kron(one, second) / across ** 2,
                       math.sqrt(2.0) * np.kron(first, first) / (down * across)]) * math.sqrt(down * across)
-    v, u = (grid.ravel() for grid in np.meshgrid(*[np.linspace(-1.0, 1.0, 2 * SPLINES)] * 2))
+    v, u = spread()
     return np.vstack([bent, _terms(v, u) * (PULL / math.sqrt(4.0 * half[0] * half[1] * len(v)))])
 
 
@@ -64,6 +71,12 @@ def over(v, u, reach, half):
     return solve_triangular(whole, -far * left[:-1] / left[-1])
 
 
+def through(v, u, reach):
+    """The sheet nearest the points that stand `reach` m out at the shares (`v`, `u`): its splines' weights by least squares."""
+    from coaxial.model.blocks import numpy as np
+    return np.linalg.lstsq(_terms(v, u), reach, rcond=None)[0]
+
+
 def at(lain, v, u):
-    """How far out the sheet `lain` (`over`) lies at the shares (`v`, `u`) of its half sizes, m."""
+    """How far out the sheet `lain` (`over`, `through`) lies at the shares (`v`, `u`) of its half sizes, m."""
     return _terms(v, u) @ lain

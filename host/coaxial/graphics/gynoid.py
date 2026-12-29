@@ -7,8 +7,8 @@ import math
 from typing import Any
 
 from coaxial.graphics import (arrows as _arrows, clothed, drape, drums, engine, form, gpu_motion, gynoid_layers,
-                              head_coax, hoses, likeness, marks, mecha_coax, mechanism, panels, plated, seat,
-                              swung, under)
+                              head_coax, hoses, likeness, marks, mecha_coax, mechanism, panels, plated, swung,
+                              under)
 from coaxial.graphics.callouts import callouts, packed
 from coaxial.graphics.fsaa import raster_mesh
 from coaxial.graphics.gynoid_form import DENIM, EYES, HAIR, HUNG, TEE, Z0, figure_meshes, lazy_np
@@ -135,7 +135,7 @@ class Body:
         self.dense_near = drums.near(self.patches, self.parts, self.drums, self.dense, self.dense_spans)
         blends, given = (plated.BLENDS, (self.uv[:, 0], self.dense[2][:, 0])) if clad else (drape.BLENDS, (None, None))
         self.bends = drape.table(self.parts, (self.corners, self.normals, self.spans),
-                                 (self.dense[0], self.dense[1], self.dense_spans), blends + seat.BEND, given)
+                                 (self.dense[0], self.dense[1], self.dense_spans), blends + head_coax.BENDS, given)
         self._rest_pivots = self.pivots({})
 
     def frames_at(self, angles, root=None):

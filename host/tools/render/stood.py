@@ -2,7 +2,7 @@
 
     stand = stood.stand(points)                   # stand(foot, on): where a strut from `foot` toward `on` first meets
                                                   # `points`, its parts' faces told by them (`shapes.faced`)
-    worn = stood.worn()                           # the built robot's guards: what each crosses, how far its back's stands off
+    worn = stood.worn()                           # the built robot's guards: what each crosses, how far its name's plate stands off
 
 A guard's strut runs from its guard's back toward its segment's tube (`coaxial.graphics.guards.laid`). With no stand a
 strut ran on to its tube through every drive and cage between: on the built robot 12 025 triangle pairs of its guards
@@ -16,7 +16,7 @@ from scipy.spatial import KDTree
 
 from machine.body.guards import STRUT_R
 
-#: A strut's way is walked STAND_M at a time, a step half of that; a back's guard is what the trunk wears behind over
+#: A strut's way is walked STAND_M at a time, a step half of that; the name's plate is what the trunk wears behind over
 #: BLADES_M up its frame, m.
 STAND_M, BLADES_M = 0.002, 0.2
 
@@ -52,7 +52,7 @@ def _crossed(parts, hard):
 
 def worn():
     """{'laid': how many guards the built robot wears, 'crossed': {a guard: {a part of the mechanism: the triangle pairs of the
-    two that cross}}, 'behind': how far behind the mechanism it covers its back's guard stands, m}, the robot standing. A
+    two that cross}}, 'behind': how far behind the mechanism it covers its name's plate stands, m}, the robot standing. A
     forearm's guard laid clear of the hip's drives the arm hangs by lay round the outside of them, 491 pairs a side; a cup's rim
     cut the corner of its chest's drive; a back's guard laid on the bust's reach stood 49 mm behind."""
     from coaxial.graphics import gynoid

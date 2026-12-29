@@ -40,14 +40,8 @@ class Slab:
     `under` is what it covers: the points of the shell it lies on, the mechanism's, and the room it leaves those, m."""
 
     def __init__(self, under, x, ends, mid, half, form):
-        from coaxial.model.blocks import numpy as np
-        self.np, self.x = np, x
-        self.am, self.ah = math.radians(mid), math.radians(half)
-        self.ym, self.yh = (ends[0] + ends[1]) / 2.0, (ends[0] - ends[1]) / 2.0
-        self.power, self.taper, tilt = form
-        t = np.arange(AROUND) * (2.0 * math.pi / AROUND)
-        self.u, self.v = (np.sign(f(t)) * np.abs(f(t)) ** (2.0 / self.power) for f in (np.cos, np.sin))     # its corners round
-        self.wide, self.tall, self.slant = self.ah * (1.0 + abs(self.taper)), self.yh, 0.0
+        np = self._outlined(x, ends, mid, half, form)
+        tilt = form[2]
         self.slant = math.tan(math.radians(tilt)) * float(self._cylindric(under[0])[:, 2].max())    # its middle line's rise a radian round
         self.tall = self.yh + abs(self.slant) * self.wide
         shell, hard, room = self._cylindric(under[0]), self._cylindric(under[1]), under[2]
@@ -60,6 +54,18 @@ class Slab:
                 break
             met |= more
         self.radius = float(self.reached(np.array([self.ym]), np.array([self.am]))[0]) + SKIN_M
+
+    def _outlined(self, x, ends, mid, half, form):
+        """The slab's outline, level and over nothing yet; numpy."""
+        from coaxial.model.blocks import numpy as np
+        self.np, self.x = np, x
+        self.am, self.ah = math.radians(mid), math.radians(half)
+        self.ym, self.yh = (ends[0] + ends[1]) / 2.0, (ends[0] - ends[1]) / 2.0
+        self.power, self.taper = form[:2]
+        t = np.arange(AROUND) * (2.0 * math.pi / AROUND)
+        self.u, self.v = (np.sign(f(t)) * np.abs(f(t)) ** (2.0 / self.power) for f in (np.cos, np.sin))     # its corners round
+        self.wide, self.tall, self.slant = self.ah * (1.0 + abs(self.taper)), self.yh, 0.0
+        return np
 
     def _cylindric(self, points):
         """(height, way round from its middle, rad, how far from the axis) of those of `points` its box may lie over."""
@@ -138,3 +144,26 @@ class Slab:
         k, j, c = np.arange(6), (np.arange(6) + 1) % 6, 12 * np.arange(len(cy))[:, None, None]
         tris = [np.stack([k, j, 6 + j], 1), np.stack([k, 6 + j, 6 + k], 1)]
         return corners, (c + np.vstack(tris)[None]).reshape(-1, 3)
+
+
+class Flat(Slab):
+
+    """A slab that lies flat over what is under it, square to its middle's way out: a name's plate, printed lying."""
+
+    def __init__(self, under, x, ends, mid, half, form):
+        np = self._outlined(x, ends, mid, half, form)
+        y, way, reach = np.vstack([self._cylindric(under[0]), self._cylindric(under[1]) + (0.0, 0.0, under[2])]).T
+        on, (v, u) = self._within(y, way), thin_plate.spread()
+        far = float((reach[on] * np.cos(way[on])).max())
+        self.lain, self.radius = thin_plate.through(v, u, far / np.cos(u * self.wide)), far + SKIN_M
+
+
+class Arc(Slab):
+
+    """A slab over nothing, bent evenly `around` its axis, m: a plate that stands by itself, `tall` and `wide`, behind the axis; `form` its
+    outline's power and taper."""
+
+    def __init__(self, tall, wide, around, form):
+        self._outlined(1.0, (tall / 2.0, -tall / 2.0), -90.0, math.degrees(wide / 2.0 / around), form)
+        v, u = thin_plate.spread()
+        self.lain, self.radius = thin_plate.through(v, u, 0.0 * u + around), around

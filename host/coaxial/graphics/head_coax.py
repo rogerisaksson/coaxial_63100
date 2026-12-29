@@ -20,6 +20,12 @@ WRITTEN_NPZ = '%s.%d.%d.npz'
 LISTS = 'mecha_coax_*_sources.json'
 
 
+#: The neck's armour flexes as the head's own drawing of it does (`face_built.neck_armor_local`): its four vertebrae and the throat's
+#: ribbed hoses, round the head's leads' hose, take the nod up from the neck's foot on and the head's turn over it. Rigid on the neck its
+#: lowest vertebra swung out 37 mm behind the trunk in a deep nod. (`drape.BLENDS`' columns.)
+BENDS = (('mecha_neck', 'torso', 0.025, -0.036), ('mecha_neck', 'head', 0.025, 0.052))
+
+
 def _sig():
     """Return content digest over the head CAD generator modules and this adapter."""
     render_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),

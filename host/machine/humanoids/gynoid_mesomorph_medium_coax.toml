@@ -74,22 +74,58 @@ thigh = [[0.04, 0.58, 26.0, 36.0, 2.5, 0.22], [0.68, 0.81, 52.0, 34.0, 2.6]]
 upper_arm = [[0.14, 0.56, 0.0, 42.0, 2.4, -0.16], [0.72, 0.96, 0.0, 38.0, 2.2]]
 forearm = [[0.24, 0.74, -96.0, 34.0, 2.6, -0.20]]
 shank = [[-0.02, 0.10, 78.0, 34.0, 2.3], [0.14, 0.78, 85.0, 34.0, 2.6, -0.24]]
-# The trunk's, slim and drawn after the figure: a cup a side over the bust and a collar's guard across the chest over them, the back's a V
-# from the shoulder blades in to the small of the back and a small plate under it, and on the pelvis a plate down
-# each hip's crease on the bikini's line - [from, to, middle, half width, its superellipse's power, how much wider its
-# top than its middle, its slant, deg]; each clipped on a hoop cut from a carbon sheet round behind it
-# (`[guards.hoops]`: [height - m up the trunk, a share down a limb -, from, to, deg]) in place of the stock's struts,
-# the trunk's drawn in to `slim` and the limbs' to `limb_slim` of the figure's reach. The belly is left open, its two
-# slats' rows empty, as the waist and the small of the back are: bowed and rolled to its travel's end the trunk laid
+# The trunk's, slim and drawn after the figure: a cup a side over the bust and a collar's guard across the chest over them,
+# and on the pelvis a plate down each hip's crease on the bikini's line - [from, to, middle, half width, its superellipse's power, how
+# much wider its top than its middle, its slant, deg] -; the trunk's drawn in to `slim` and the limbs' to `limb_slim` of the figure's reach.
+# The belly is left open, its two slats' rows empty, as the waist is: bowed and rolled to its travel's end the trunk laid
 # anything ahead under the cups (0.150 m up) onto the hips' yaw drives - the slats 0.05 mm off their leads at 82.5
-# deg, rolled 25 (`tools/render/trunk_worn.cleared`).
+# deg, rolled 25 (`tools/render/trunk_worn.cleared`). Its back's one stiff guard, a V 98 mm behind where the neck reaches 75, stood out at
+# the nape as a collar: its row is empty too, and what is left behind is the name's plate, between the two runs of the plates under it here.
 torso = [[0.168, 0.268, 63.0, 20.0, 2.2, -0.24], [0.168, 0.268, 117.0, 20.0, 2.2, -0.24], [0.283, 0.333, 90.0, 36.0, 2.6, 0.15],
-         [], [], [0.252, 0.362, -90.0, 25.0, 3.0, -0.15], [0.135, 0.175, -90.0, 14.0, 2.6, -0.25]]
+         [], [], [], [0.226, 0.254, -90.0, 23.0, 4.0]]
 slim = 0.52
 limb_slim = 0.84
 
-[guards.hoops]
-torso = [[0.355, -104.0, -76.0]]
+# Down the back from the nape to the pelvis's end: plates that lap as a lobster's tail, printed, each riveted at its head on a strap of soft
+# rubber (`machine.body.lapped`), so thick and bent so round. A run of them: how tall they are, how wide from its lowest plate to its
+# highest, told evenly, and its strap's two holds, the lower first - the segment that holds it, up and behind in that one's frame, which way
+# it goes there, deg in from straight up -, how many plates on from the one hold to the other, and how round it curves between: its ways
+# at them, times as long as they are apart. The waist's run is narrow between the cranks; the name's plate stands between the two.
+[guards.lapped]
+thick_m = 0.0018
+round_m = 0.160
+power = 4.0
+kg_m2 = 1.55
+name_off_m = 0.010
+
+# A shoulder blade a side, broad at its head and narrow at its foot, beside the plates, close on the covers of the chest's drives: how round it
+# is bent and how much wider its head is than its middle; its place on the trunk, aside, up and behind, m, and how far over that its head
+# stands; how far its foot leans toward the plates, deg, its inner edge upright, and in on the trunk; and the arm's lift it waits for, deg,
+# and what share of the rest it turns out by. 8 mm over those covers and its foot 26 over the plates it read as a hunch.
+[guards.lapped.blades]
+tall_m = 0.100
+wide_m = 0.047
+round_m = 0.400
+taper = 0.50
+at = [0.072, 0.320, -0.1050]
+over_m = 0.027
+leans_deg = 12.0
+foot_in_deg = 3.3
+follows = [30.0, 0.3333]
+
+[guards.lapped.runs.back]
+tall_m = 0.056
+wide_m = [0.084, 0.090, 0.062, 0.062, 0.066]
+holds = [["pelvis", 0.146, -0.130, 16.0], ["torso", 0.222, -0.0965, 0.0]]
+plates = 10
+curved = [1.3, 1.3]
+
+[guards.lapped.runs.nape]
+tall_m = 0.044
+wide_m = [0.070, 0.058]
+holds = [["torso", 0.301, -0.0945, 0.0], ["torso", 0.339, -0.075, 25.0]]
+plates = 2
+curved = [1.0, 1.0]
 
 # The elbow turned: its gearbox out, its motor's back with its inverter and its hose's fittings in toward the body.
 # The shoulder's pitch drive on its gimbal's arbor: the gearbox's ring on the foot in toward the trunk, the motor

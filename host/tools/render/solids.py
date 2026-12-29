@@ -32,6 +32,7 @@ STANDING, NOISE_CM2 = tuple(p[0] for p in prints.PIECES), 0.5
 FLAT = 0.95
 TRUNK = tuple(p[0] for p in prints.trunk())
 UPPER = tuple(p[0] for p in prints.upper())
+BACK = tuple(p[0] for p in prints.back())
 
 
 def cells(tris):

@@ -55,13 +55,12 @@ def _met(off, near):
 class Clear:
 
     """What of the mechanism a garment's skin is kept off, of its `cut` and `skins`, those at `at` at rest: `shells` {segment, or link: their
-    corners in its frame} (`cloth_shells.fine`), its (turn, spot) `placed` there. `segments` are those it is kept off, in their order."""
+    corners in its frame} (`cloth_shells.FINE`), its (turn, spot) `placed` there. `segments` are those it is kept off, in their order."""
 
     def __init__(self, cut, skins, at, shells, placed):
         from scipy.spatial import ConvexHull
         np = numpy()
-        links = [link for link in cloth_shells.LINKS if link in shells] if cut.name == 'tee' else []
-        self.skins, self.segments = skins, (*cloth_world.MEETS[cut.name], *links)
+        self.skins, self.segments = skins, cloth_world.MEETS[cut.name]
         each = [(seg, k) for seg in self.segments for k in range(len(shells[seg]))]
         faces = [ConvexHull(shells[seg][k]).equations for seg, k in each]
         whose = np.repeat([self.segments.index(seg) for seg, _k in each], [len(of) for of in faces]).astype(np.int32)
@@ -69,7 +68,7 @@ class Clear:
         off = np.stack([((at - placed[seg][1]) @ placed[seg][0] @ of[:, :3].T + of[:, 3]).max(axis=1) for (seg, _k), of in zip(each, faces)], 1)
         # What hangs beside the trunk is met by a sleeve's cloth alone: there is no room for the tee's side between the two.
         off[np.ix_(~_sleeves(cut, skins), [k >= cloth_world.BESIDE.get(seg, k + 1) for seg, k in each])] = np.inf
-        corner, shell = _met(off, np.array([LINKED_M if seg in links else NEAR_M for seg, _k in each]))
+        corner, shell = _met(off, np.array([LINKED_M if seg in cloth_shells.LINKS else NEAR_M for seg, _k in each]))
         clear = np.array([CLEAR_M + cloth_world.kept(cut.name, *of) for of in each])
         self.pairs, self.face = (corner, shell, clear[shell]), np.zeros(len(corner), np.int32)
 

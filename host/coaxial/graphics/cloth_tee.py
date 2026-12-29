@@ -2,7 +2,7 @@
 
     cut = cloth_tee.tee(built, shells)                    # `cloth_shells.Built`, `cloth_shells.shells`: a `cloth_cut.Cut`
 
-As wide as the robot is round under the arms, at its waist, its belt and its hips, an ease at each (`TAPED`). Cloth that does not give
+As wide as the robot is round under the arms and at its hips, an ease at each, and near straight between (`LET_IN`). Cloth that does not give
 across its cells keeps the shape it is cut to, so a front and a back are each as long over the armpits and as wide between the
 armholes as a tape says that is laid there on the robot (`_taped`): cut the same for both and by guess, the shoulders' seam was
 60 mm long a side and the front 80 mm narrow, and as wide all the way down as round the shoulders' drives it hung as a sack. A sleeve
@@ -13,13 +13,15 @@ import collections
 import math
 
 from coaxial.graphics.cloth_cut import PITCH_M, Sewn, about, girth, numpy, support, tape
-from coaxial.graphics.cloth_shells import worn_over
+from coaxial.graphics.cloth_shells import LINKS, worn_over
 
 #: The tee, m: its hem over the pelvis's middle; the armpit under the shoulder's joint, and its ease round the robot there; where over the
-#: pelvis's middle else the robot is taped, and the tee's ease there: its hips, down from which the tee hangs straight, its belt - it
-#: lies over the jeans at both - and its waist. An arm raised draws the armpit up over the shoulders' drives and the waist up to the
-#: ribs: 90 mm narrower at the one and 30 at the other, a sleeve's end stood twice as long as it was cut.
-TEE_HEM_M, PIT_M, PIT_EASE_M, TAPED = -0.040, 0.110, 0.200, ((0.030, 0.090), (0.105, 0.125), (0.190, 0.140))
+#: pelvis's middle else the robot is taped, its hips, down from which the tee hangs straight over the jeans, and its ease there. An arm raised
+#: draws the armpit up over the shoulders' drives: 90 mm narrower, a sleeve's end stood twice as long as it was cut.
+TEE_HEM_M, PIT_M, PIT_EASE_M, HIPS_M, HIPS_EASE_M = -0.040, 0.110, 0.200, 0.030, 0.090
+#: How much narrower than its hips it is cut higher up, at its belt and its waist, m over the pelvis's middle: a tee is cut near straight and
+#: hangs from the blades. Told off a tape round the robot's waist, a tee was 250 mm narrower there, and lay on the robot as if stuck to it.
+LET_IN = (0.105, 0.030), (0.190, 0.070)
 #: Half the tee's neck's width, m, and how much lower than the shoulders' seam the neck is cut ahead and behind; that seam's fall from
 #: the neck to its end.
 NECK_M, DROP_M, FALL_M = 0.078, (0.100, 0.040), 0.055
@@ -115,9 +117,8 @@ def _drafted(built, trunk, chest, over):
     from scipy.interpolate import PchipInterpolator
     np = numpy()
     pit, top = float(built.placed['left_upper_arm'][1][1]) - PIT_M, float(chest[:, 1].max()) + OVER_M
-    heights, eases = zip(*TAPED, (pit, PIT_EASE_M))
-    taped = [girth(trunk, height) + ease for height, ease in zip(heights, eases)]
-    rounds = PchipInterpolator([TEE_HEM_M, *heights], [taped[0], *taped])
+    hips, heights, less = girth(trunk, HIPS_M) + HIPS_EASE_M, *zip(*LET_IN)
+    rounds = PchipInterpolator([TEE_HEM_M, HIPS_M, *heights, pit], [hips, hips, *(hips - narrower for narrower in less), girth(trunk, pit) + PIT_EASE_M])
     # Up the chest's face and in over its edge to the shoulders' seam: a front and a back as long as a tape laid there, and as wide.
     # Halved evenly the round left the back 60 mm over, which lay bunched over its small.
     between, long, about_ = zip(*(_taped(chest, over, pit, sign) for sign in (1.0, -1.0)))
@@ -177,7 +178,7 @@ def tee(built, shells):
     the neck held."""
     np = numpy()
     chest, over = worn_over(built, shells, 'torso'), worn_over(built, shells, 'torso', 'left_upper_arm', 'right_upper_arm')
-    trunk = worn_over(built, shells, 'torso', 'pelvis')
+    trunk = worn_over(built, shells, 'torso', 'pelvis', *LINKS)
     draft, sheet = _drafted(built, trunk, chest, over), Sewn()
     collar, under = _collar(draft.columns), draft.rows[0]
     grids = _rounds(sheet, trunk, draft, built.placed['torso'][1][1])

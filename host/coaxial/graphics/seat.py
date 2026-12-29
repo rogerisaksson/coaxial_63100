@@ -22,7 +22,6 @@ CELL, FILL, CLEFT = 0.0115, 0.66, 0.022
 RIM_W, RIM_T = 0.0132, 0.0034
 RIVET_R, RIVET_H = 0.0026, 0.0008
 STACK = ('drive_', 'inv_', 'gear_', 'bolts_')
-BEND: tuple = ()
 AROUND, SWUNG, SPACING = 96, 21, AIR_M
 _SCULPT_CACHE: dict = {}
 #: What stands near enough to a place to be measured from it, m: its height and its turn within the first of the joint's

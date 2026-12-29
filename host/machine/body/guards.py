@@ -14,14 +14,15 @@ meets within NEAR_M. A guard is laid in flat pieces round the axis, none more th
 arc it spans, each tilted to the surface's taper down it, KG_M2 a square metre of its face - as much of
 it as its outline's superellipse takes of the box (`shape`: boxy, unless its row tells its power, its taper
 and its tilt); two solid steel struts STRUT_R round hold each guard, STRUTS of its half width either side of
-its middle, from its foam to the segment's nearest tube - or, where the build tells hoops (`HOOPS`), carbon
-bars cut flat round behind the segment's guards, each guard clipped on, a leg in from each end.
+its middle, from its foam to the segment's nearest tube. What laps down the back (`lapped`) weighs with them.
 """
 import functools
 import math
 
+import numpy as np
+
 from machine import libm
-from machine.body import drives, mechatronics, skeleton
+from machine.body import drives, lapped, mechatronics, skeleton
 from machine.body.figure import FOREARM, IDENT, SEGMENTS, SHANK, THIGH, UPPER_ARM, skin_of
 
 _SPEC = mechatronics.robot()['guards']
@@ -36,20 +37,14 @@ LAYOUT = {part: tuple(tuple(float(v) for v in row) for row in rows)
 #: a boxy plate, 2 an ellipse -, how much wider its top is than its middle and its foot narrower, a share, and how
 #: far its middle line slants up round its axis, deg - a plate along a crease.
 POWER = 6.0
-#: The hoops a part's guards are held on in place of struts (`[guards] hoops`, where a build tells them): {part:
-#: ((its height - up the trunk, m, down a limb, a share of its length as its rows -, from, to, deg round its axis
-#: as its guards'), ...)}; a hoop's width out from the axis and its thickness - a bar cut from a stock carbon sheet,
-#: flat in its own height -, and how far a guard's back stands off it, its clips' reach, m.
-HOOPS = {part: tuple(tuple(float(v) for v in hoop) for hoop in rows) for part, rows in _SPEC.get('hoops', {}).items()}
-HOOP_M, CLIP_M = (0.008, 0.004), 0.002
 #: How far toward its axis a trunk's or limb's guards follow its body's surface (`[guards] slim`, `limb_slim`).
 SLIM = float(_SPEC.get('slim', 1.0))
 LIMB_SLIM = float(_SPEC.get('limb_slim', 1.0))
 #: A guard's face SKIN_M over what it lies on, its foam AIR_M clear of the mechanism the axis meets within
 #: NEAR_M, a strut STRUTS of the guard's half width from its middle, a header cap CAP_M tall (`lettering`).
 SKIN_M, AIR_M, NEAR_M, STRUTS, CAP_M = 0.002, 0.006, 0.11, 0.45, 0.016
-#: Steel and the carbon laminate, kg/m^3 (`materials.toml`): a strut's, a hoop's.
-STEEL_KG_M3, CF_KG_M3 = (float(mechatronics.materials()[k]) for k in ('steel_kg_m3', 'cf_kg_m3'))
+#: Steel, kg/m^3 (`materials.toml`): a strut's.
+STEEL_KG_M3 = float(mechatronics.materials()['steel_kg_m3'])
 #: A limb's length, m: what its guards' shares are of.
 LONG = {'upper_arm': UPPER_ARM, 'forearm': FOREARM, 'thigh': THIGH, 'shank': SHANK}
 #: A piece is told at ROWS heights from its head to its foot and COLUMNS ways round.
@@ -67,19 +62,6 @@ def shape(row):
 def _area(power):
     """A superellipse's share of its box at `power`: its quarter's, summed over a hundred strips (`machine.libm`)."""
     return sum(libm.power(1.0 - libm.power((k + 0.5) / 100.0, power), 1.0 / power) for k in range(100)) / 100.0
-
-
-def hoops(part):
-    """[(its height in its segment's frame, m, from, to, deg)]: the hoops `part`'s guards are held on - a limb's
-    heights down it from its shares (`HOOPS`)."""
-    long = LONG.get(part)
-    return [((-h * long) if long else h, a0, a1) for h, a0, a1 in HOOPS.get(part, ())]
-
-
-def held(part, top, foot, mid):
-    """The height of the hoop a guard of `part` from `top` down to `foot`, m, its middle `mid` deg round, is clipped
-    on - its part's that passes behind it -, else None: its struts."""
-    return next((h for h, a0, a1 in hoops(part) if foot < h < top and min(a0, a1) <= mid <= max(a0, a1)), None)
 
 
 def _dot(a, b):
@@ -181,16 +163,15 @@ def _by(seg, low, high):
     return out
 
 
-def _reach(y, way, skin, hard, slim=1.0, behind=0.0):
+def _reach(y, way, skin, hard, slim=1.0):
     """How far from the axis a guard's surface lies at the height `y` the `way` out: `slim` of the capsules
-    `skin`'s furthest, or AIR_M, a foam and what stands `behind` it (a hoop) past the mechanism `hard` the way meets
-    within NEAR_M; -1 where neither."""
+    `skin`'s furthest, or AIR_M and a foam past the mechanism `hard` the way meets within NEAR_M; -1 where neither."""
     o = (0.0, y, 0.0)
     shell = max([_capsule(o, way, a, b, r) for a, b, r in skin] + [-1.0])
     out = slim * shell if shell >= 0.0 else -1.0
     for a, b, r, capped in hard:
         t = _barrel(o, way, a, b, r, True) if capped else _capsule(o, way, a, b, r)
-        out = max(out, t + AIR_M + THICK_M - SKIN_M + behind) if 0.0 <= t <= NEAR_M else out
+        out = max(out, t + AIR_M + THICK_M - SKIN_M) if 0.0 <= t <= NEAR_M else out
     return out
 
 
@@ -238,14 +219,14 @@ def _slab(s, a0, a1, rows, reach, top, foot):
     return centre, around, along, out_, half, KG_M2 * 4.0 * half[0] * half[1]
 
 
-def _guard(s, top, foot, am, ah, skin, hard, *, slim=1.0, behind=0.0):
+def _guard(s, top, foot, am, ah, skin, hard, *, slim=1.0):
     """([(centre, around, along, half sizes, kg)], [a strut's foot]): a guard from the height `top` down to
     `foot`, `ah` rad either side of `am`, in flat pieces round its axis; its x times `s`."""
     def way(a):
         return s * math.cos(a), 0.0, math.sin(a)
 
     def reach(y, a):
-        return _reach(y, way(a), skin, hard, slim, behind)
+        return _reach(y, way(a), skin, hard, slim)
     ym = (top + foot) / 2.0
     widest = max(reach(y, a) for y in (top, ym, foot) for a in (am - ah, am, am + ah))
     if widest < 0.0:
@@ -263,33 +244,6 @@ def _guard(s, top, foot, am, ah, skin, hard, *, slim=1.0, behind=0.0):
         t = (_dot(inner, normal) - ym * normal[1]) / _dot(d, normal)
         feet.append((t * d[0], ym + t * d[1], t * d[2]))
     return out, feet
-
-
-def _hoop(s, hoop, skin, hard, slim=1.0, behind=0.0):
-    """[(kg, centre, 3x3 inertia about it)]: a hoop (`HOOPS`) flat at its height round from and to, its middle
-    CLIP_M behind its guards' backs, a chord of carbon between each two of its points, and a leg in from each end in
-    its own plane to the axis - the hoop and its legs one sheet's cut."""
-    y, a0, a1 = hoop[0], math.radians(hoop[1]), math.radians(hoop[2])
-
-    def at(a):
-        sine, cosine = libm.sincos(a)
-        way = (s * cosine, 0.0, sine)
-        r = max(_reach(y, way, skin, hard, slim, behind), 0.0) + SKIN_M - THICK_M - CLIP_M - HOOP_M[0] / 2.0
-        return tuple(r * v + (y if k == 1 else 0.0) for k, v in enumerate(way))
-    path = [at(a0 + (a1 - a0) * k / 16.0) for k in range(17)]                  # known(form: a hoop in 16 chords)
-    legs = [(end, (0.0, y, 0.0)) for end in (path[0], path[-1])]
-    out = []
-    for p, q in list(zip(path, path[1:])) + legs:
-        long = math.dist(p, q)
-        if long < 1e-6:
-            continue
-        along = tuple((b - a) / long for a, b in zip(p, q))
-        lift = tuple((1.0 if k == 1 else 0.0) - along[1] * along[k] for k in range(3))
-        up = tuple(v / max(math.sqrt(_dot(lift, lift)), 1e-12) for v in lift)
-        out_ = (along[1] * up[2] - along[2] * up[1], along[2] * up[0] - along[0] * up[2], along[0] * up[1] - along[1] * up[0])
-        out.append(_box(CF_KG_M3 * long * HOOP_M[0] * HOOP_M[1], tuple((a + b) / 2.0 for a, b in zip(p, q)),
-                        (along, out_, up), (long / 2.0, HOOP_M[0] / 2.0, HOOP_M[1] / 2.0)))
-    return out
 
 
 def tubes(seg):
@@ -317,27 +271,49 @@ def _sided(seg):
     return (limb if limb in LONG else seg), (-1.0 if side == 'right' else 1.0)
 
 
-def _lay(seg):
-    """(slabs, pieces) of `seg`: `slabs`' and `pieces`'."""
+def _guarded(seg):
+    """(slabs, pieces) of `seg`'s guards on struts, none where it wears none."""
     part, s = _sided(seg)
     if part not in LAYOUT:
         return [], []
     rows = _told(part)
     skin = [(a, b, r) for r, a, b in skin_of(seg)]
     hard = _by(seg, min(foot for _t, foot, *_ in rows), max(top for top, *_ in rows))
-    slim, lift = (SLIM if seg == 'torso' else LIMB_SLIM), (HOOP_M[0] + CLIP_M if hoops(part) else 0.0)
     slabs, pieces = [], []
     for top, foot, mid, half, form in rows:
-        clip = held(part, top, foot, mid)
-        laid, feet = _guard(s, top, foot, math.radians(mid), math.radians(half), skin, hard,
-                            slim=slim, behind=0.0 if clip is None else lift)
+        laid, feet = _guard(s, top, foot, math.radians(mid), math.radians(half), skin, hard, slim=SLIM if seg == 'torso' else LIMB_SLIM)
         share = _area(form[0]) / _area(POWER)                  # its outline's share of the box laid
         slabs += [(centre, around, along, size) for centre, around, along, _n, size, _kg in laid]
         pieces += [_box(kg * share, centre, (around, along, normal), size)
                    for centre, around, along, normal, size, kg in laid]
-        pieces += [] if clip is not None else [_strut(f, tubes(seg)) for f in feet]
-    pieces += [p for hoop in hoops(part) for p in _hoop(s, hoop, skin, hard, slim, lift)]
+        pieces += [_strut(f, tubes(seg)) for f in feet]
     return slabs, pieces
+
+
+@functools.cache
+def lying():
+    """{segment: [(kg, centre, its axes - across, up, behind -, half sizes, whether it stands still there)]}: what laps down the back
+    (`lapped`) as the robot stands upright, each a box in the frame of the segment it weighs with."""
+    out, rest = {}, _rest()
+    if not lapped.ROWS:
+        return out
+    stood = np.array([[(*row, o) for row, o in zip(*rest[seg])] for seg in lapped.BORNE])
+    for row, frame in zip(lapped.ROWS, lapped.hung(stood).transpose(0, 2, 1).tolist()):
+        (turn, at), half = rest[row.seg], (row.wide / 2.0, row.tall / 2.0, lapped.LAPPED['thick_m'] / 2.0)
+        across, up, ahead, head = (tuple(sum(turn[i][k] * v[i] for i in range(3)) for k in range(3))
+                                   for v in (*frame[:3], _sub(frame[3], at)))
+        centre = tuple(h - half[1] * u - half[2] * a for h, u, a in zip(head, up, ahead))
+        kg = lapped.LAPPED['kg_m2'] * row.wide * row.tall * _area(lapped.LAPPED['power'])
+        out.setdefault(row.seg, []).append((kg, centre, (across, up, tuple(-v for v in ahead)), half, row.still))
+    return out
+
+
+def _lay(seg):
+    """(slabs, pieces) of `seg`: `slabs`' and `pieces`'."""
+    slabs, pieces = _guarded(seg)
+    down = lying().get(seg, ())
+    return (slabs + [(centre, *axes[:2], half) for _kg, centre, axes, half, still in down if still],
+            pieces + [_box(kg, centre, axes, half) for kg, centre, axes, half, _still in down])
 
 
 def _laid(seg):
@@ -348,10 +324,11 @@ def _laid(seg):
 
 def slabs(seg):
     """[(centre, around, along, half sizes)]: `seg`'s guards as flat boxes, its frame - each's middle, its
-    two axes in its face (round the segment's axis, and down it) and its half sizes along those and through."""
+    two axes in its face (round the segment's axis, and down it) and its half sizes along those and through -, of what laps
+    down its back that which stands still on it."""
     return _laid(seg)[0]
 
 
 def pieces(seg):
-    """[(kg, centre, 3x3 inertia about it)]: `seg`'s guards' boxes and struts, its frame."""
+    """[(kg, centre, 3x3 inertia about it)]: `seg`'s guards' boxes and struts and its share of what laps down its back, its frame."""
     return _laid(seg)[1]

@@ -204,6 +204,46 @@ arms raised:
 - Asked only of the tee's corners that face its own way, for a hem folded in,
   no fewer stood out and the search took twice as long: not kept.
 
+## A tee hangs by its own weight
+
+The tee was cut by a tape round the robot at four heights, with an ease at each.
+Taped so at a waist of 689 mm it was 820 mm round there and 1 075 at the hips: a
+bodice, and it lay on the robot at the waist as if it stuck to it. A tee is cut
+near straight. The hips are taped, and the waist is 70 mm less, whatever the
+robot's is (`cloth_tee.LET_IN`): the tee hangs from the shoulder blades now.
+
+- The cloth is a heavy jersey, 220 g/m2 for 180, its slants twice as stiff and its
+  bends two and a half times. Stiffer and heavier still, 260 g/m2, its threads
+  stood 20 % long: the world's passes did not carry its weight. A bend of 4 N/m
+  blew it up as it was hung.
+- Each corner is braked by the air against the segment it hangs about, as the air
+  in a trouser leg goes with the leg. A tee braked as hard went with the trunk as
+  if in syrup: 3 1/s for 8.
+- Friction would hold a cloth where it lies. In the garment's world it held the
+  tee to the hips as the trunk bowed, and its threads were drawn to twice their
+  length: not kept.
+- A tee that blew up took 12 GB of the bench's memory: the sampling of a drawn
+  body split its triangles, metres long, without a bound. Both refuse now, the
+  hanging and the sampling (`cloth_worn`, `shapes.DENSE_MOST`).
+
+## The tee over the back's plates
+
+- The tee met the pelvis as one hull with the spine's cranks and rods in it, where
+  they stand at rest. In a bow that block stood up behind, no eye saw it, and the
+  tee hung from its corner as a tent over the seat. Each crank, rod, plate and
+  blade is a shell of its own now, in its own frame (`cloth_shells.LINKS`).
+- A corner met the three shells it hung nearest at rest. A bow draws the back on
+  from plate to plate, and it sank through the next. Each meets every link within
+  160 mm besides the three: with the plates among the three a corner stood 33 mm
+  in the trunk.
+- Straight blocks that lap push a corner at their edges up or aside. The tee was
+  threaded in behind the plates as it was hung, and hung 60 mm short. A link's
+  shell is 22 mm wider all round 40 mm further in, so every side of it faces out,
+  and the cloth lies on a crank's eye as a tent: 30 mm across, an eye had come up
+  between two corners.
+- `thinned` was told how fine a shell the skin is kept off, 1 mm and 100 corners,
+  and took 2 and 40 all the same. What it is told holds now.
+
 ## What kept a leg in its trousers
 
 Told on a recorded lie, the knees to 137 deg on its back:

@@ -36,7 +36,7 @@ def within(worn, laid, frames, faces):
     out = []
     for garment, span in zip(worn.garments, worn.spans):
         inside = np.zeros(len(laid[0][span]), bool)
-        for seg in (*cloth_world.MEETS[garment.cut.name], *cloth_shells.LINKS):
+        for seg in {*cloth_world.MEETS[garment.cut.name], *cloth_shells.LINKS}:
             turn, spot = frames[worn.index[seg]]
             own = (laid[0][span] - spot) @ turn
             for shell in faces[seg] if seg not in cloth_world.BESIDE else ():

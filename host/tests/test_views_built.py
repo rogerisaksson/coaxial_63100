@@ -189,6 +189,11 @@ def test_every_upper_print_stands_and_fits_a_plate(report):
     _check_prints(report, 'upper-body', 's.UPPER', 'p.upper()')
 
 
+def test_every_print_down_the_back_stands_and_fits_a_plate(report):
+    """The plates and the blades down the back (`solids.BACK`), each on its foot, stand <=45 deg and fit plates."""
+    _check_prints(report, 'back', 's.BACK', 'p.back()')
+
+
 def test_the_build_wears_symbolic_parts_clothes_and_neck_skin(report):
     """Robot 2.0 keeps Robot 1.0 shoes, seat nets, sleeves and C1 neck skin."""
     g: Any = _told('from tools.render import robot_worn as w; print(json.dumps(w.checked()))')
@@ -197,11 +202,11 @@ def test_the_build_wears_symbolic_parts_clothes_and_neck_skin(report):
 
 def test_a_guard_lies_on_what_it_covers(report):
     """The built robot standing, each of its guards against its mechanism (`tools.render.stood.worn`): none crosses it, its own
-    limb's or another's; and the back's lies on the boards' bay, a hoop and its clip between."""
+    limb's or another's; and the name's plate lies behind the boards' bay, level with the plates either side of it."""
     got: Any = _told('from tools.render import stood as s; print(json.dumps(s.worn()))')
     report.check('no guard crosses the mechanism as the robot stands', (got.get('laid') or 0) >= 9 and got.get('crossed') == {},
                  got.get('failed') or got)
-    report.check("the back's guard stands within 35 mm behind what it covers", 0.0 < (got.get('behind') or 0.0) < 0.035,
+    report.check("the name's plate stands within 35 mm behind what it covers", 0.0 < (got.get('behind') or 0.0) < 0.035,
                  got.get('failed') or got.get('behind'))
 
 
@@ -212,6 +217,7 @@ ROSTER = (test_the_shoulder_holds_turns_and_keeps_its_coil,
           test_the_trunk_reaches_its_travel_and_prints_standing,
           test_every_limb_print_stands_and_fits_a_plate,
           test_every_upper_print_stands_and_fits_a_plate,
+          test_every_print_down_the_back_stands_and_fits_a_plate,
           test_the_build_wears_symbolic_parts_clothes_and_neck_skin)
 
 

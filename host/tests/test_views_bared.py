@@ -113,12 +113,7 @@ def test_guards_of_honeycomb_stood_off_the_tubes(report):
     for seg in worn:
         corners, triangles, _uv, ink = body.parts[names.index('guard_' + seg)][5]
         side, _, limb = seg.partition('_')
-        part = limb if limb in guards.LIMB else seg
-        rows_g = ([(-a * panels.LIMBS[limb][0], -b * panels.LIMBS[limb][0], m) for _n, a, b, m, *_ in guards.LIMB[limb]]
-                  if limb in guards.LIMB else [(hi, lo, m) for _n, lo, hi, m, *_ in guards.TRUNK])
-        req = ({livery.FRAME, livery.VOID, livery.BOLT}
-               | ({livery.STEEL} if any(guards.held(part, top, foot, mid) is None for top, foot, mid in rows_g) else set())
-               | ({livery.TUBE} if guards.hoops(part) else set()))
+        req = {livery.FRAME, livery.VOID, livery.BOLT, livery.STEEL}
         x, hardware = -1.0 if side == 'right' else 1.0, np.isin(ink, (livery.STEEL, livery.TUBE))
         island = _islands(triangles, len(corners))
         roots, counts = np.unique(island, return_counts=True)

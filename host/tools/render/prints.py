@@ -1,6 +1,6 @@
 """A leg's printed pieces, each turned onto its bed face and laid out on the printer's plates.
 
-    COAXIAL_ROBOT=gynoid_mesomorph_medium_coax python -X utf8 tools/render/prints.py [OUT.png]
+    COAXIAL_ROBOT=gynoid_mesomorph_medium_coax python -X utf8 tools/render/prints.py [OUT.png] [--group back] [--stl FOLDER]
 
 PIECES names each printed piece of one leg - its hip, its knee, its shank and foot -: the sketch's parts it is made
 of, the way it grows off its bed in that sketch's frame (None: the way its section is roundest about, its wider
@@ -10,7 +10,9 @@ footprints - the least rectangle round each, AIR_M apart, the deepest first - on
 square and TALL_M high, its front left corner CORNER_M kept free); `fitted` tells what the suite holds: every piece
 within a plate and under its height. `cut` lists the leg's carbon tubes, cut to length, not printed. The other
 leg's are these mirrored. A piece is what the sketches draw of it - a drawing; `solids` fills it. The trunk's
-printed parts are pieces too (`trunk`: `trunk_clamped.PRINTS`, a first draft's), each 'trunk ' and its part's name.
+printed parts are pieces too (`trunk`: `trunk_clamped.PRINTS`, a first draft's), each 'trunk ' and its part's name, and
+so are the plates and the blades down the back (`back`), each standing on its foot. `--stl` writes the pieces as they
+lie on their beds, a file each, for a slicer.
 """
 import argparse
 import functools
@@ -24,7 +26,7 @@ if __package__ in (None, ''):
 
 from machine.body import drives, mechatronics  # noqa: E402
 from tools.render import chain  # noqa: E402
-from tools.render import covered as cv  # noqa: E402
+from tools.render import covered as cv, csg  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import mounting as m, primitives  # noqa: E402
@@ -169,6 +171,25 @@ def _upper():
             'neck cheek': n_nod['cheek'], 'neck crown': n_nod['crown'], 'neck shoe': n_nod['shoe']}
 
 
+def back():
+    """The plates down the robot's back and its shoulder blades (`machine.body.lapped`), rows as PIECES', each grown from its foot up:
+    those alike one print, as many times."""
+    from machine.body import lapped
+    alike = {}
+    for row in lapped.ROWS:
+        alike.setdefault((row.wide, row.tall, row.round, row.taper), []).append(row.name)
+    return tuple(('back ' + names[0], 'back', (names[0],), Y, len(names)) for names in alike.values())
+
+
+@functools.lru_cache(maxsize=None)
+def _back():
+    """{part: tris}: those plates and blades as they are drawn, their skin and rim in the frame's ink, their honeycomb in the guards'."""
+    from coaxial.graphics import back_plates
+    from coaxial.graphics.livery import FRAME
+    return {name: [(corners[tri], PRINTED[int(inks[tri[0]] != FRAME)]) for tri in triangles]
+            for name, *_rest, (corners, triangles, _uv, inks) in back_plates.parts()}
+
+
 @functools.lru_cache(maxsize=None)
 def drawn_parts():
     """{sketch: {part: tris}}: the leg's sketches' parts - the knee's two sides, the shank's (each lever and each
@@ -238,10 +259,10 @@ def cut():
 def piece(name):
     """(tris, the way it grows off its bed): a piece as its sketch draws it, that sketch's frame, its printed inks."""
     import numpy as np
-    rows = trunk() if name.startswith('trunk ') else (upper() if name.startswith('upper ') else PIECES)
+    rows = {'trunk': trunk, 'upper': upper, 'back': back}.get(name.split(' ')[0], lambda: PIECES)()
     _name, sketch, parts, way, _count = next(p for p in rows if p[0] == name)
     inks = INKS.get(name, PRINTED)
-    drawn = _trunk() if sketch == 'trunk' else (_upper() if sketch == 'upper' else drawn_parts()[sketch])
+    drawn = {'trunk': _trunk, 'upper': _upper, 'back': _back}.get(sketch, lambda: drawn_parts()[sketch])()
     tris = [(tri, c) for part in parts for tri, c in drawn[part] if tuple(c) in inks]
     points = np.unique(np.concatenate([tri for tri, _c in tris]), axis=0)          # each corner once (`_tube`)
     return tris, np.asarray(way, float) if way else _way(points, _tube(name)[1] if name in ON_TUBE else None)
@@ -328,10 +349,11 @@ def main(argv=None):
     from PIL import Image, ImageDraw
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('out', nargs='?')
-    parser.add_argument('--group', choices=('leg', 'trunk', 'upper', 'all'), default='leg')
+    parser.add_argument('--group', choices=('leg', 'trunk', 'upper', 'back', 'all'), default='leg')
+    parser.add_argument('--stl', metavar='FOLDER', help='write the pieces there, an STL file each')
     args = parser.parse_args(argv)
-    groups: dict[str, Any] = {'leg': PIECES, 'trunk': trunk(), 'upper': upper(),
-              'all': tuple((n, s, p, w, 2 * c) for n, s, p, w, c in PIECES) + trunk() + upper()}
+    groups: dict[str, Any] = {'leg': PIECES, 'trunk': trunk(), 'upper': upper(), 'back': back(),
+              'all': tuple((n, s, p, w, 2 * c) for n, s, p, w, c in PIECES) + trunk() + upper() + back()}
     chosen_rows = groups[args.group]
     got = plates(chosen_rows)
     for k, plate in enumerate(got):
@@ -342,6 +364,10 @@ def main(argv=None):
     if args.group == 'leg':
         for name, wide, long in cut():
             print('cut, not printed: %-12s %.0f mm round, %.0f mm long' % (name, 1e3 * wide, 1e3 * long))
+    if args.stl:
+        os.makedirs(args.stl, exist_ok=True)
+        for name, *_row in chosen_rows:                                                    # a slicer's height is z
+            csg.stl([(tri[:, (2, 0, 1)], c) for tri, c in laid(name)[0]], os.path.join(args.stl, name.replace(' ', '_') + '.stl'))
     if args.out:
         px, wide = 760, min(4 if len(got) > 6 else 3, len(got))
         sheet = Image.new('RGB', (px * wide, (px + 30) * -(-len(got) // wide)), m.PAPER)
@@ -351,7 +377,7 @@ def main(argv=None):
                           centre=(0.5 * PLATE_M, 0.02, 0.5 * PLATE_M))
             at = (px * (k % wide), (px + 30) * (k // wide))
             sheet.paste(view, (at[0], at[1] + 30))
-            label = ', '.join(n.removeprefix('upper ').removeprefix('trunk ') for n, *_at in plate)
+            label = ', '.join(n.removeprefix('upper ').removeprefix('trunk ').removeprefix('back coaxplate_') for n, *_at in plate)
             pen.text((at[0] + 12, at[1] + 8), 'plate %d (%d pcs): %s' % (k + 1, len(plate), label[:78]),
                      fill=(220, 220, 220))
         sheet.save(args.out)

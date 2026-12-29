@@ -12,7 +12,7 @@ import collections
 import math
 
 from coaxial.graphics.cloth_cut import PITCH_M, Sewn, about, girth, numpy, support, tape
-from coaxial.graphics.cloth_shells import worn_over
+from coaxial.graphics.cloth_shells import LINKS, worn_over
 
 #: The jeans' lines, m over the pelvis's middle: the waistband's, the hips', the crotch's, the thigh's, the knee's, the calf's, the
 #: hem's.
@@ -101,7 +101,7 @@ def _raised(pelvis, drafted):
 def jeans(built, shells):
     """The robot's jeans, a `Cut`: a front and a back a leg off the block, the waistband held on the hips."""
     np = numpy()
-    trunk = worn_over(built, shells, 'pelvis', 'left_thigh', 'right_thigh')
+    trunk = worn_over(built, shells, 'pelvis', 'left_thigh', 'right_thigh', *LINKS)
     leg = worn_over(built, shells, 'left_thigh', 'left_shank')
     hip, knee = (float(built.placed['left_' + seg][1][k]) for seg, k in (('thigh', 0), ('shank', 1)))
     drafted = block(girth(trunk, HIPS_M) + HIPS_EASE_M, girth(trunk, WAIST_M) + BAND_EASE_M, girth(leg, CALF_M, hip) + CALF_EASE_M)

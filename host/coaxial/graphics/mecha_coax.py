@@ -2,7 +2,7 @@
 import functools
 from typing import Any
 
-from coaxial.graphics import drums, head_coax, mecha_kept, mecha_links
+from coaxial.graphics import back_plates, drums, head_coax, mecha_kept, mecha_links
 from coaxial.graphics.lit import HARD, PAINTED
 from coaxial.graphics.livery import GEAR, SERVO, TUBE, VOID
 from coaxial.graphics.mecha_worn import Z0, guards_and_seats, hands_and_shoes
@@ -231,8 +231,10 @@ def meshes():
     return mecha_kept.whole(LIMBS)
 
 
-#: The cranks' and the rods' frames as the robot moves (`mecha_links`): each linkage closed on its pins.
-posed = mecha_links.posed
+def posed(parts_, placed, frames):
+    """Every crank's, rod's (`mecha_links`) and back plate's (`back_plates`) frame filled into `frames`."""
+    mecha_links.posed(parts_, placed, frames)
+    back_plates.posed(parts_, placed, frames)
 
 
 def _trunk_parts(m, bare, empty):
@@ -302,5 +304,5 @@ def parts(bare=False, dressed=False, liked: Any = None):
         out += head_coax.terminal_parts(at['torso'], at['neck'], at['head'], dressed=True)     # no collar: its guards'
     out += _side_parts(m, 'left', 1.0) + _side_parts(m, 'right', -1.0) + hands_and_shoes(bare, liked, dressed)
     if not bare:
-        out += guards_and_seats(out, liked)
+        out += guards_and_seats(out, liked) + back_plates.parts()
     return out

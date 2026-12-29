@@ -2,7 +2,7 @@
 
     built = cloth_shells.Built(parts, pose_fn)        # the parts a body is laid of, posed at rest
     built.at['torso']                                 # what moves with the torso, in the torso's own frame, m
-    shells = cloth_shells.shells(built)               # {segment: [corners (n, 3) in its frame]}
+    shells = cloth_shells.shells(built)               # {segment, or link: [corners (n, 3) in its frame]}
 
 Cloth spans a hollow and lies on what stands out round it, so a segment is told by a few hulls (SHELLED) and not
 by its parts: with a hull a part, a bracket 20 mm wide stood through between two corners of the cloth and the tee ran
@@ -13,8 +13,8 @@ out, these leave OFF_M.
 import math
 from typing import Any
 
-from coaxial.graphics import clothed
-from machine.body import figure
+from coaxial.graphics import clothed, mecha_links
+from machine.body import figure, lapped
 
 #: The segments the clothes meet, each one's shells: from and to, m up its own frame, and how far up into the one over it a shell
 #: stands on. Where a shell ends it pushes a corner out along the limb, not off it. So the arm's two lie over each other by as much
@@ -30,9 +30,16 @@ SHELLED = {'torso': ((0.030, 0.200), (0.135, 0.370)), 'pelvis': ((0.100, 0.335),
 #: those its skin is kept off. By 40 corners the hips' drives, the seat's rims and the shoulders' stages stand 5 to 7 mm out of theirs.
 OFF_M, CORNERS = 0.002, 40
 FINE = 0.001, 100
-#: What moves with no segment, between two of them, and has a shell and a frame of its own: the spine's cranks and rods. Taken for the pelvis's
-#: they were out of its shell by 33 mm in a bow, and out through the tee.
-LINKS = 'coaxcrank_spine', 'coaxcrank_spine_roll', 'coaxrod_spine', 'coaxrod_spine_roll'
+#: What moves with no segment, between two of them, and has a shell and a frame of its own: the spine's cranks and rods, and the plates down the
+#: back. Taken for the pelvis's, the cranks and rods stood in its shell as they stand at rest: bowed, a block no eye saw held the tee out over
+#: the seat as a tent, and the rods themselves were 33 mm out of it, and out through the tee.
+PLATES = tuple(row.name for row in lapped.ROWS)
+LINKS = ('coaxcrank_spine', 'coaxcrank_spine_roll', 'coaxrod_spine', 'coaxrod_spine_roll', *PLATES)
+#: How far in under a link its shell reaches, m, and how much further out aside it stands there all round: every side of it faces out. A plate is
+#: 2 mm through, and cloth that came past its middle was pushed out on its far side; straight blocks that lap pushed a corner at their edges up
+#: or aside, and hung on the robot the tee was threaded in behind the plates, 60 mm of it held up; a crank's eye, 30 mm across, came up between
+#: two corners of the cloth, which now lies on it as a tent.
+DEEP_M, WIDE_M = 0.040, 0.022
 #: A part's edge is told by a point at least each EDGE_M, and a segment by one a cell CELL_M wide, m.
 EDGE_M, CELL_M = 0.015, 0.006
 #: A cell's number takes so many bits each way, three to a 64-bit whole: 6 km of cells.
@@ -83,11 +90,11 @@ class Built:
             if frame is None or not len(part[5][1]):
                 continue
             seg, points = clothed.rides(part, over, turned, up), _sparse(_along(np.asarray(part[5][0], float), part[5][1]))
-            if seg is not None:
+            if part[0] in LINKS:
+                self.placed[part[0]], got[part[0]] = frame, [points, *_footed(points, _inward(part[0]))]
+            elif seg is not None:
                 turn, spot = self.placed[seg]
                 got.setdefault(seg, []).append((points @ frame[0].T + frame[1] - spot) @ turn)
-            if part[0] in LINKS:
-                self.placed[part[0]], got[part[0]] = frame, [points]
         self.at: dict[str, Any] = {seg: _sparse(np.vstack(each)) for seg, each in got.items()}
 
 
@@ -98,7 +105,7 @@ def thinned(points, off=OFF_M, corners=CORNERS):
     from coaxial.model.blocks import numpy as np
     points = points[ConvexHull(points).vertices]
     held = sorted({int(k) for axis in range(3) for k in (points[:, axis].argmin(), points[:, axis].argmax())})
-    while len(held) < min(CORNERS, len(points)):
+    while len(held) < min(corners, len(points)):
         middle = points[held].mean(axis=0)
         flat = np.linalg.matrix_rank(points[held] - middle, tol=OFF_M) < 3
         if flat:
@@ -107,7 +114,7 @@ def thinned(points, off=OFF_M, corners=CORNERS):
         else:
             faces = ConvexHull(points[held]).equations
             out = (points @ faces[:, :3].T + faces[:, 3]).max(axis=1)
-        if not flat and out.max() < OFF_M:
+        if not flat and out.max() < off:
             break
         held.append(int(out.argmax()))
     return points[held]
@@ -130,6 +137,22 @@ def worn_over(built, shelled, *segments):
                       for seg in segments for shell in shelled[seg]])
 
 
+def _inward(link):
+    """The way into the mechanism from a `link`, in its own frame: a crank's toward its axle from its pin at rest, another's its z."""
+    from coaxial.model.blocks import numpy as np
+    kind, _, key = link.partition('_')
+    arm = mecha_links.linked()[key][2] if kind == 'coaxcrank' else np.array([0.0, 0.0, -1.0])
+    return -arm / np.linalg.norm(arm)
+
+
+def _footed(points, inward):
+    """[points]: a link's `points` again DEEP_M `inward` and WIDE_M aside, to each of the four sides."""
+    from coaxial.model.blocks import numpy as np
+    aside = np.array([1.0, 0.0, 0.0])
+    along = np.cross(inward, aside)
+    return [points + DEEP_M * inward + WIDE_M * (x * aside + y * along) for x in (-1.0, 1.0) for y in (-1.0, 1.0)]
+
+
 def _between(points, low, high, into=None):
     """Those of a segment's `points` from `low` to `high` up its frame, its end's again at `low` where it ends EDGE_M or more short;
     its top's again at `into` where the shell stands on up in the one over it."""
@@ -144,10 +167,7 @@ def _between(points, low, high, into=None):
 
 
 def shells(built, *told):
-    """{segment: [corners (n, 3) in its own frame]}: SHELLED's hulls of the mechanism `built` (`Built`), told as `thinned` is `told`."""
-    return {seg: [thinned(_between(built.at[seg], *span), *told) for span in spans] for seg, spans in sided(SHELLED).items()}
-
-
-def fine(built):
-    """What a skin is kept off: `shells` told FINE, and those of the LINKS the mechanism `built` has."""
-    return {**shells(built, *FINE), **{link: [thinned(built.at[link], *FINE)] for link in LINKS if link in built.at}}
+    """{segment, or link: [corners (n, 3) in its own frame]}: SHELLED's hulls of the mechanism `built` (`Built`) and one of each of LINKS,
+    told as `thinned` is `told`."""
+    return {**{seg: [thinned(_between(built.at[seg], *span), *told) for span in spans] for seg, spans in sided(SHELLED).items()},
+            **{link: [thinned(built.at[link], *told)] for link in LINKS}}

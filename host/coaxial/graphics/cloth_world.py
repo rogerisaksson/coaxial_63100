@@ -26,7 +26,7 @@ import math
 from typing import Any
 
 from coaxial.graphics.cloth_cut import numpy
-from coaxial.graphics.cloth_shells import surface
+from coaxial.graphics.cloth_shells import LINKS, PLATES, surface
 from machine import libm_bound
 from machine.body import peripherals
 from tools.cores import raster_cloth
@@ -35,8 +35,9 @@ from tools.cores import raster_cloth
 #: a spring of 2200 N/m. A step is half a frame of a page at 60 a second: at a whole one the threads stood 40 % long.
 STEP_S, PASSES, SHORT, THREAD_D = 1.0 / 120.0, 20, 0.12, (0.80, 0.84)
 #: A slant's spring, N/m, where a metre of a tee weighs 2 N a metre wide, and its damping, s. As stiff as a thread, cells of 50 mm could
-#: not turn round a knee: a leg sat down came through its trousers. Held as the threads are, softer, it cost a third of a step.
-SLANT_N_M, SLANT_S = {'tee': 1.5, 'jeans': 3.0}, 0.005
+#: not turn round a knee: a leg sat down came through its trousers. Held as the threads are, softer, it cost a third of a step. At half this
+#: the tee fell as silk does; at twice, its threads stood 20 % long.
+SLANT_N_M, SLANT_S = {'tee': 3.0, 'jeans': 3.0}, 0.005
 #: A contact's time constant, a share of the step, and its impedance: 3000 N/m. At a whole step it was 67, and a thread drew a
 #: corner in through a knee.
 MET = 0.15
@@ -45,21 +46,22 @@ HELD = (0.90, 0.95)
 #: shells all round, so at 14 mm a tee's chest had 20 mm of its 110 left to hang in and a trouser's calf none. How near a shell
 #: stands to a corner that can meet it, m, and how many of the nearest it is given.
 RADIUS_OF, RADIUS_M, NEAR_M, NEAREST = {'tee': 0.28, 'jeans': 0.24}, (0.002, 0.004), 0.16, 3
-#: The cloth's mass, kg/m2: a tee's jersey, denim. How far off what the jeans cover the tee is kept, m: the denim between.
-MASS, UNDER_M = {'tee': 0.18, 'jeans': 0.35}, 0.006
+#: The cloth's mass, kg/m2: a tee's heavy jersey, denim. How far off what the jeans cover the tee is kept, m: the denim between.
+MASS, UNDER_M = {'tee': 0.22, 'jeans': 0.35}, 0.006
 #: How far off a shin - a shank's last shell, under its calf - its trouser is kept, m: told at corners 50 mm apart, cloth drawn tight
 #: cuts 5 mm into a shin's round between them, and the rods that drive an ankle stand up to 7 mm out of the shell.
 SHIN, SHIN_M = 2, 0.006
 #: A corner weighs no less than this share of its garment's mean.
 LEAST = 0.6
-#: The bend's spring between the corners either side of one, N/m, and its damping, s; the air's drag, 1/s, against the segment a corner
-#: hangs about: the air in a trouser leg goes with the leg.
-BEND_N_M, BEND_S, DRAG = 0.4, 0.01, 8.0
-#: The segments each garment meets, and those the jeans lie between a tee and.
+#: The bend's spring between the corners either side of one, N/m, a garment's each, and its damping, s; the air's drag, 1/s, against the
+#: segment a corner hangs about: the air in a trouser leg goes with the leg. The springs are told as a step begins: at 4 N/m a tee blew up.
+#: Braked as hard as the jeans a tee followed the trunk as if it stuck to it.
+BEND_N_M, BEND_S, DRAG = {'tee': 1.0, 'jeans': 0.4}, 0.01, {'tee': 3.0, 'jeans': 8.0}
+#: The segments and links each garment meets, and those the jeans lie between a tee and: the two lowest plates go down in the waistband.
 MEETS = {'tee': ('torso', 'pelvis', 'neck', 'left_upper_arm', 'right_upper_arm', 'left_forearm', 'right_forearm',
-                 'left_thigh', 'right_thigh'),
-         'jeans': ('pelvis', 'left_thigh', 'right_thigh', 'left_shank', 'right_shank')}
-COVERED = ('pelvis', 'left_thigh', 'right_thigh')
+                 'left_thigh', 'right_thigh', *LINKS),
+         'jeans': ('pelvis', 'left_thigh', 'right_thigh', 'left_shank', 'right_shank', *LINKS)}
+COVERED = ('pelvis', 'left_thigh', 'right_thigh', *PLATES[:2])
 #: The limbs a garment's rows go round, by a segment's name's end. A row meets its own limb and its neighbours yield: at a knee
 #: bent past 120 deg a calf lies against its thigh, and cloth held as hard by both was wrung out from between them; held by
 #: its own alone, a thigh's rows slipped off it at the hip, so the hips hold them too. Either way the leg came out of its
@@ -131,21 +133,27 @@ def _off(points, shell, frame):
     return KDTree(surface(shell) @ turn.T + spot).query(points)[0]
 
 
+def _nearest(off, each, limb):
+    """The numbers of those of the shells `each` that a corner `off` them so far meets: the NEAREST segments' within NEAR_M, and every link's
+    there besides - in a bow the back slides on from plate to plate, and a tee that met the three it hung by sank through the next; counted
+    among the three, the plates left it 33 mm in the trunk. One of a row round a `limb` meets that limb whatever stands nearer: with no
+    contact there it went through."""
+    by = [k for k in off.argsort() if off[k] < NEAR_M]
+    links = [k for k in by if each[k][0] in LINKS]
+    near = [k for k in by if k not in links][:NEAREST] + links
+    return near + [k for k, (seg, _shell) in enumerate(each) if seg == limb and k not in near]
+
+
 def _met(cut, shells, placed):
-    """[(corner, segment, shell, whether it yields)]: the NEAREST shells within NEAR_M of each corner not held, as the garment is
-    cut. Of a corner round a limb (`Cut.hoops`, LIMBS) all but that limb's yield, and so do those BESIDE the trunk."""
+    """[(corner, segment, shell, whether it yields)]: what each corner not held meets as the garment is cut (`_nearest`). Of a corner round
+    a limb (`Cut.hoops`, LIMBS) all but that limb's yield, and so do those BESIDE the trunk."""
     np = numpy()
     each = [(seg, k) for seg in MEETS[cut.name] for k in range(len(shells[seg]))]
     off = np.stack([_off(cut.corners, shells[seg][k], placed[seg]) for seg, k in each], 1)
     own = {int(corner): seg for corners, seg in cut.hoops if seg.endswith(LIMBS) for corner in corners}
-    held, out = set(cut.pins.tolist()), []
-    for corner, order in enumerate(np.argsort(off, axis=1)):
-        near = [k for k in order[:NEAREST] if off[corner, k] < NEAR_M]
-        # A row round a limb meets that limb whatever stands nearer: with no contact there it went through.
-        near += [k for k, (seg, _shell) in enumerate(each) if seg == own.get(corner) and k not in near]
-        if corner not in held:
-            out += [(corner, *each[k], _yields(each[k], own.get(corner))) for k in near]
-    return out
+    held = set(cut.pins.tolist())
+    return [(corner, *each[k], _yields(each[k], own.get(corner))) for corner, row in enumerate(off) if corner not in held
+            for k in _nearest(row, each, own.get(corner))]
 
 
 def _yields(shell, own):
@@ -171,7 +179,7 @@ def _bodies(cut, shells, placed):
     for corner in sorted(set(range(len(cut.corners))) - held):
         out.append('<body name="c%d" pos="%s"><inertial pos="0 0 0" mass="%g" diaginertia="1e-8 1e-8 1e-8"/>%s'
                    '<geom name="c%d" type="sphere" size="%g"/><geom name="t%d" type="sphere" size="%g"/></body>'
-                   % (corner, _said(cut.corners[corner]), weight[corner], slide.format(_FLOATS % (DRAG * weight[corner])),
+                   % (corner, _said(cut.corners[corner]), weight[corner], slide.format(_FLOATS % (DRAG[cut.name] * weight[corner])),
                       corner, wide[corner], corner, THIN_M))
     return ''.join(out), [cut.on if corner in held else 'c%d' % corner for corner in range(len(cut.corners))]
 
@@ -182,9 +190,9 @@ def _flexes(cut, placed, names):
     held, (turn, spot) = set(cut.pins.tolist()), placed[cut.on]
     at = (cut.corners - spot) @ turn
     local = _said(value for corner, spot in enumerate(at) for value in (spot if corner in held else (0.0, 0.0, 0.0)))
-    slant, out = SLANT_N_M[cut.name], []
+    slant, bend, out = SLANT_N_M[cut.name], BEND_N_M[cut.name], []
     for name, pairs, spring in (('threads', cut.threads.tolist(), None), ('slants', cut.slants.tolist(), (slant, slant * SLANT_S)),
-                                ('bends', sorted(_bends(cut)), (BEND_N_M, BEND_N_M * BEND_S))):
+                                ('bends', sorted(_bends(cut)), (bend, bend * BEND_S))):
         free = [corner for pair in pairs if not held.issuperset(pair) for corner in pair]
         out.append('<flex name="%s" dim="1" radius="0.001" body="%s" vertex="%s" element="%s">%s'
                    '<contact contype="0" conaffinity="0" selfcollide="none" internal="false"/></flex>'

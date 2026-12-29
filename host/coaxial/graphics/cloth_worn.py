@@ -93,7 +93,7 @@ class Sewn:
         self.hung = [_hung(cloth_world.Garment(cut, self.shells, at), cut, built.placed)
                      for cut, at in zip(self.cuts, self.cut_at)]
         self.drawn = [cloth_drawn.Drawn(cut) for cut in self.cuts]
-        fine = cloth_shells.fine(built)
+        fine = cloth_shells.shells(built, *cloth_shells.FINE)
         self.rest = {seg: built.placed[seg] for garment in (*cloth_world.MEETS.values(), fine) for seg in garment}
         skins = [drawn.skins for drawn in self.drawn]
         self.clear = [cloth_tucked.Clear(cut, skin, skin.laid(corners)[0], fine, self.rest)
