@@ -5,6 +5,7 @@ import math
 import os
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -246,7 +247,6 @@ def test_mujoco_pose_reload_disk_checkpoint_and_parallel_iterate(report):
 
 def test_live_worker_apply_and_tcp_telemetry_hotswap(report):
     """`worker.apply` and `introspect.attach` TCP handle live checkpoint save/reload and core hot-swap."""
-    import threading
     from machine.process import hotswap, introspect, worker
     from machine.world import physics
 
@@ -375,9 +375,10 @@ def test_tiered_l1_l2_l3_cache_prefetch_loader(report):
         pf_stat = status.get('prefetch') or {}
         hotswap.unload_all(g, s=s)
         restored_sloped = (not had_sloped) or sloped_addr in set(loader.addrs.tolist())
-        cdll_calls, orig_cdll = [], ctypes.CDLL
+        # the refresh's own loads alone: a law's part is loaded on a thread of its own as its build lands (`held.building`)
+        cdll_calls, orig_cdll, mine = [], ctypes.CDLL, threading.get_ident()
         try:
-            ctypes.CDLL = lambda *a, **kw: (cdll_calls.append(a[0]), orig_cdll(*a, **kw))[1]
+            ctypes.CDLL = lambda *a, **kw: (threading.get_ident() == mine and cdll_calls.append(a[0]), orig_cdll(*a, **kw))[1]
             for _ in range(3):
                 prefetch.refresh(g)
         finally:
