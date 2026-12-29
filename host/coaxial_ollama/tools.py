@@ -3,12 +3,12 @@ report.
 """
 import json
 import os
-import re
 import subprocess
 import sys
 import time
 from typing import Any
 
+from . import joints
 from .sandbox import clip_ends
 from coaxial.comm import ports
 from coaxial.errors import LINK_FAULTS, RigError
@@ -221,31 +221,8 @@ class Toolbox:
         # "afe".
         self.afe_mentioned = True
         # The operator's own words this turn, for the one check that needs them
-        # - see _wrong_side().
+        # - see joints.wrong_side.
         self.asked = ''
-
-    # Which side a word names, in the two languages this loop is spoken in.
-    SIDES = {'left': 'left', 'v\u00e4nster': 'left', 'vanster': 'left',
-             'right': 'right', 'h\u00f6ger': 'right', 'hoger': 'right'}
-
-    def _sides(self, text):
-        """The sides the words of `text` name."""
-        return {self.SIDES[w] for w in re.findall(r'[^\W\d_]+', str(text or '').lower()) if w in self.SIDES}
-
-    def _wrong_side(self, args):
-        """A node on the other side of the machine from the one asked for."""
-        wanted = self._sides(self.asked)
-        if len(wanted) != 1:
-            return None
-
-        target, bus = args.get('name') or args.get('bus'), str(args.get('bus') or '').upper()[:1]
-        got = self._sides(target) or {'L': {'left'}, 'R': {'right'}}.get(bus, set())
-        if got and got != wanted:
-            return ('ERR you asked for the %s side and this selects the %s '
-                    'one (%r). Nothing moved; say it again or give the bus '
-                    'and node.'
-                    % (wanted.pop(), got.pop(), target))
-        return None
 
     def schemas(self):
         """This run's tool list, at this run's detail level."""
@@ -261,10 +238,10 @@ class Toolbox:
         """Never raises for anything the model did. `typed`: the operator's own line (a slash command), a person's
         step."""
         args = dict(args or {})
+        args = joints.picked(self.asked, args) if name == 'devices' else args
         self.log.append((name, args))
 
-        wrong = (self._wrong_side(args)
-                 if name == 'devices' and args.get('op') == 'use' else None)
+        wrong = joints.wrong_side(self.asked, args) if name == 'devices' else None
         if wrong:
             return wrong
 

@@ -122,8 +122,34 @@ def test_bus(report):
                      got_ok == ok, repr(got_ok))
 
 
+def test_the_operators_word_picks_the_node(report):
+    """The joint the operator names is the node picked, whatever the model calls it (`joints.named`, `joints.picked`): the left
+    foot was picked for `v\u00e4nster fotled`. A node on the other side is refused, picked by op=use or by its name alone."""
+    from coaxial_ollama import joints, tools as toolmod
+    from coaxial.simulated import SimulatedSession
+    for text, joint in (('prata med v\u00e4nster fotled', 'left ankle'), ('byt till v\u00e4nster fot', 'left foot'), ('v\u00e4lj h\u00f6ger kn\u00e4t', 'right knee'),
+                        ('talk to the left elbow', 'left elbow'), ('g\u00e5 till huvudet', 'head'), ('prata med kn\u00e4t', None),
+                        ('h\u00f6ger kn\u00e4 och v\u00e4nster h\u00f6ft', None), ('ta ett foto till v\u00e4nster', None), ('lista noderna', None)):
+        report.check('%r names %s' % (text, joint), joints.named(text) == joint, joints.named(text))
+    for asked, args, bus, unit in (('prata med v\u00e4nster fotled', {'op': 'use', 'name': 'left foot'}, 'LL', 3),
+                                   ('talk to the left elbow', {'op': 'use', 'bus': 'LE'}, 'LA', 2),
+                                   ('byt till v\u00e4nster axel', {'name': 'v\u00e4nster axel'}, 'LA', 1)):
+        session = SimulatedSession()
+        box = toolmod.Toolbox(session)
+        box.asked = asked
+        box.call('devices', args)
+        report.check('%r with %s picks %s %d' % (asked, args, bus, unit), (session.bus, session.unit) == (bus, unit), (session.bus, session.unit))
+    session = SimulatedSession()
+    box, was = toolmod.Toolbox(session), (session.bus, session.unit)
+    box.asked = 'the left arm, please'
+    for args in ({'op': 'use', 'name': 'right elbow'}, {'name': 'right elbow'}):
+        said = str(box.call('devices', args))
+        report.check('the other side is refused, %s' % args, said.startswith('ERR you asked for the left side') and (session.bus, session.unit) == was, said[:60])
+
+
 ROSTER = (
     (test_bus, ('bus', 'tools')),
+    (test_the_operators_word_picks_the_node, ('bus', 'tools')),
 )
 
 
