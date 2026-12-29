@@ -37,24 +37,26 @@ PLUGS = ((-12.5, -2.8, 8.9, 5.1, 6.1), (0.0, 21.4, 8.9, 4.6, 9.3), (37.0, 18.9, 
 
 
 def _off(box, post, clear):
-    """`box` (x0, x1, z0, z1) cut back to keep `clear` off a terminal's middle `post`, on the side where it loses least."""
-    room = clear + 0.5 * TERMINAL[0]
-    x0, x1, z0, z1 = box
-    cuts = {(x0, x1, max(z0, post[1] + room), z1): post[1] + room - z0, (x0, x1, z0, min(z1, post[1] - room)): z1 - post[1] + room,
-            (max(x0, post[0] + room), x1, z0, z1): post[0] + room - x0, (x0, min(x1, post[0] - room), z0, z1): x1 - post[0] + room}
+    """`box` (x0, x1, z0, z1) cut back to keep `clear` off what stands at `post` (x, z, across, along), on the side where it loses least."""
+    (x, z, across, along), (x0, x1, z0, z1) = post, box
+    wide, deep = clear + 0.5 * across, clear + 0.5 * along
+    cuts = {(x0, x1, max(z0, z + deep), z1): z + deep - z0, (x0, x1, z0, min(z1, z - deep)): z1 - z + deep,
+            (max(x0, x + wide), x1, z0, z1): x + wide - x0, (x0, min(x1, x - wide), z0, z1): x1 - x + wide}
     return box if min(cuts.values()) <= 0.0 else min(cuts, key=lambda cut: cuts[cut])
 
 
 def blocks(clear):
-    """What the heatsink stands on, (x, z, across, along, the part's height): a block a half bridge, on its two switches side by side,
-    and one on each shunt beside the terminals, cut back `clear` off them."""
+    """What the heatsink stands on, (x, z, across, along, the part's height): a block a half bridge, on its two switches side by side, one
+    on each of the hot swap's two and one on each shunt, cut back `clear` off the terminals and the coils beside them."""
     pairs = [(a, b) for a, b in zip(SWITCHES[::2], SWITCHES[1::2]) if a[1] < 0.0]
     out = [(0.5 * (a[0] + b[0]), a[1], abs(b[0] - a[0]) + PACKAGE[0], *PACKAGE[1:]) for a, b in pairs]
-    for x, z in SHUNTS:
-        box = (x - 0.5 * SHUNT[0], x + 0.5 * SHUNT[0], z - 0.5 * SHUNT[1], z + 0.5 * SHUNT[1])
-        for post in PHASES:
-            box = _off(box, post, clear)
-        out.append((0.5 * (box[0] + box[1]), 0.5 * (box[2] + box[3]), box[1] - box[0], box[3] - box[2], SHUNT[2]))
+    beside = [(x, z, TERMINAL[0], TERMINAL[0]) for x, z in PHASES] + [coil[:4] for coil in COILS]
+    for spots, (across, along, high) in (([at for at in SWITCHES if at[1] >= 0.0], PACKAGE), (SHUNTS, SHUNT)):
+        for x, z in spots:
+            box = (x - 0.5 * across, x + 0.5 * across, z - 0.5 * along, z + 0.5 * along)
+            for post in beside:
+                box = _off(box, post, clear)
+            out.append((0.5 * (box[0] + box[1]), 0.5 * (box[2] + box[3]), box[1] - box[0], box[3] - box[2], high))
     return out
 
 

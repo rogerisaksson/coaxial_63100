@@ -194,7 +194,7 @@ def test_a_board_holds_its_clamp(report):
     """A board asked its rotor's top from a hover: it carries what its envelope leaves
     (`hold_amps`) and no more, its legs come to their throttle's point and none past it, the
     three of them alike - their mean squares counted, not sampled -; it says its clamp is
-    held, and trips nothing."""
+    held, and trips nothing. A bare board: its heatsink on, it holds that top."""
     from coaxial import Coaxial63100
     from coaxial.devices.thermal import THROTTLE_AT
     from machine.aircraft import pull, quad
@@ -204,6 +204,7 @@ def test_a_board_holds_its_clamp(report):
     try:
         rotor = view.arm(rig, clock=10, warm_s=0.0)
         drive, loop, heat = rig.board.drive, rig.board.ctrl, rig.board.thermal
+        heat.configure(application='airstream')
         rows, t = [], 0.0
         while t < 13.5:
             loop.write(211.0 if t < 12.0 else pull.held(pull.I_MAX))

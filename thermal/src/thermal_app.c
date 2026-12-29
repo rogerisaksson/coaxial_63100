@@ -8,10 +8,11 @@
    the application. Per application, thermal_app_t's order: still air,
    a rotor's wash, a sealed finned housing, a fan's finned sink, a liquid's plate, PAO,
    transformer oil, a joint's holder - an aluminium one under its legs, a third of its back,
-   on its motor or gearbox, all in still air -, and a 23 g finned aluminium plate over the
-   power stage (tools/render/board_sink.py: 8.26 cm^3, 119 cm^2 of skin to the air, cut out
-   round the screw terminals, glued on a block a half bridge and a shunt) in a rotor's wash
-   and flight airstream. */
+   on its motor or gearbox, all in still air -, and a craft's airstream, a rotor's wash and
+   its flight. The last two carry the board's own heatsink, a 25 g finned aluminium plate over
+   the power stage (tools/render/board_sink.py: 8.78 cm^3, 127 cm^2 of skin to the air, cut out
+   round the screw terminals, glued on a block a half bridge, a shunt and a hot swap's switch):
+   its rows are those of any board that has it, but for its air's. */
 
 static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
 {
@@ -26,9 +27,20 @@ static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
   static const float APP_LAMINATE_FORCED[THERMAL_APPS] = { 0.3f, 1.9f, 0.0f, 0.3f, 0.3f,
                                                            0.2f, 0.2f, 0.3f, 1.9f };
   /** A leg's switches into the laminate under them, K/W, 0 the still air's 12: pressed on
-      the body through a pad, the vias straight under them. */
+      the body through a pad, the vias straight under them. Under the finned plate, whose
+      metal is lumped in the patches, its block's 9 off their tops beside that: a joint's 4,
+      a craft's 12. */
   static const float APP_LEG_INTO[THERMAL_APPS] = { 0.0f, 0.0f, 4.0f, 3.0f, 2.0f, 0.0f, 0.0f,
-                                                    4.0f, 0.0f };
+                                                    2.8f, 5.1f };
+  /** The hot swap's two switches into the laminate under them, K/W, 0 the still air's 12, and
+      that laminate into the W leg's, 0 the still air's 62: under the finned plate its two
+      blocks' 11 off their tops, laid over both edges - 5.8 beside the 12, 5.3 on into the
+      metal. All the link's current goes through them: a leg cooled and they not, they were
+      what a board at its top came to its throttle on. */
+  static const float APP_HOTSWAP_INTO[THERMAL_APPS] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                        5.8f, 5.8f };
+  static const float APP_RIGHT_INTO[THERMAL_APPS] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                      5.3f, 5.3f };
   /** Each leg's patch onto the body, K/W, 0 open: a gap pad under the leg. */
   static const float APP_LEG_MOUNT[THERMAL_APPS] = { 0.0f, 0.0f, 2.0f, 1.5f, 1.0f, 0.0f, 0.0f,
                                                      2.0f, 0.0f };
@@ -62,6 +74,11 @@ static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
     cfg->r_edge[THERMAL_EDGE_MOUNT_FIRST + leg] = APP_LEG_MOUNT[app];
     cfg->r_edge[THERMAL_EDGE_MOUNT_FIRST + 3 + leg] = APP_RIM_MOUNT[app];
   }
+  if (APP_HOTSWAP_INTO[app] > 0.0f)
+  {
+    cfg->r_edge[THERMAL_EDGE_HOTSWAP] = APP_HOTSWAP_INTO[app];
+    cfg->r_edge[THERMAL_EDGE_W_TO_RIGHT] = APP_RIGHT_INTO[app];
+  }
   return leg_share;
 }
 
@@ -81,17 +98,19 @@ static void app_stage_body(thermal_cfg_t *cfg, thermal_app_t app, float leg_shar
   /** The bell's air path over the still air's: in oil as the body's. */
   static const float APP_BELL_AIR[THERMAL_APPS] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.1f, 0.12f,
                                                     1.0f, 1.0f };
-  /** The power stage's finned plate (board_sink.py), told at a hover's wash, which is its air: 4.5 of
-      the wash's 6.35 m/s go between its fins, 2.3 K/W off 119 cm^2, 1.1 up its blocks (inverters.toml:
-      the switches' 3.0 beside the shunts' 1.8), beside the three leg patches' own 23.7 K/W, 7.2 in that
-      wash -> 0.32x; +21 J/K of aluminium split across patch_u/v/w; its base and its fins 28 mm from leg
-      to leg, 1.9 K/W, a leg's blocks at either end: U-V and V-W bridged at 8.6 K/W, not FR4's 39. */
+  /** The power stage's finned plate (board_sink.py). A craft's is told at a hover's wash, which is its
+      air: 4.5 of the wash's 6.35 m/s go between its fins, 2.15 K/W off 127 cm^2, 1.1 up its blocks
+      (inverters.toml: the switches' 3.0 beside the shunts' 1.8), beside the three leg patches' own
+      23.7 K/W, 7.2 in that wash -> 0.31x; a joint's stands in still air, 14.5 K/W off its outline and
+      the blocks' 1.1 beside that 23.7 -> 0.40x. +22 J/K of aluminium split across patch_u/v/w; its base
+      and its fins 28 mm from leg to leg, 1.9 K/W, a leg's blocks at either end: U-V and V-W bridged at
+      8.6 K/W, not FR4's 39. */
   static const float APP_LEG_PATCH_AIR[THERMAL_APPS] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
-                                                         1.0f, 1.0f, 1.0f, 0.32f };
+                                                         1.0f, 1.0f, 0.40f, 0.31f };
   static const float APP_LEG_PATCH_CAP[THERMAL_APPS] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                                         0.0f, 0.0f, 0.0f, 21.0f };
+                                                         0.0f, 0.0f, 22.0f, 22.0f };
   static const float APP_LEG_BRIDGE[THERMAL_APPS] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                                      0.0f, 0.0f, 0.0f, 8.6f };
+                                                      0.0f, 0.0f, 8.6f, 8.6f };
 
   for (int leg = 0; leg < 3; leg++)
   {

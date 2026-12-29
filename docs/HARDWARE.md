@@ -186,17 +186,21 @@ layouts), taken up with later fields at defaults.
   `hold_amps` that keeps `THERMAL_HOLD_S = 0.5 s` to throttle, applies WEP
   override (op `14`) and airspeed (op `16`), and configures mounting boundaries
   (`thermal_application`: `still`, `airstream`, `enclosure`, `fan_sink`,
-  `cold_plate`, `immersion_pao`, `immersion_oil`, `joint`, `air_sink`). In
-  `THERMAL_APP_AIR_SINK`, the 23 g finned aluminium plate over the power stage
-  (`tools/render/board_sink.py`: from the middle hole to the rim, `7.9 mm` tall,
-  `8.26 cm^3`, `119 cm^2` of skin, cut out `3 mm` round every screw terminal,
-  `0.5 mm` clear of the capacitors on a small aluminium block a half bridge and
-  one a shunt, glued with an epoxy that conducts heat and no current) adds
-  `21 J/K`, bridges `patch_u/v/w` at `8.6 K/W`, and cuts their air resistance
-  to `0.32x` in rotor wash and flight airspeed. In
+  `cold_plate`, `immersion_pao`, `immersion_oil`, `joint`, `air_sink`). The
+  board's own heatsink is on it in every craft (`THERMAL_APP_AIR_SINK`) and on
+  the robot's joints (`THERMAL_APP_JOINT`): a 25 g finned aluminium plate over
+  the power stage (`tools/render/board_sink.py`: from the middle hole to the
+  rim, `7.9 mm` tall, `8.78 cm^3`, `127 cm^2` of skin, cut out `3 mm` round
+  every screw terminal, `0.5 mm` clear of the capacitors on a small aluminium
+  block a half bridge, one a shunt and one on each of the hot swap's two
+  switches, glued with an epoxy that conducts heat and no current). A leg's
+  switches go into it at `9 K/W` off their tops, the hot swap's pair at `11`; it
+  adds `22 J/K`, bridges `patch_u/v/w` at `8.6 K/W`, and cuts their air
+  resistance to `0.31x` in rotor wash and flight airspeed and `0.40x` in a
+  joint's still air. In
   `THERMAL_APP_JOINT` and `machine/body/heat.py`, the inverter disc mounts
   coaxially on the aluminium stator housing (`~250 J/K` body sink, `2.0 K/W` leg
-  gap pads, `20 K/W` rim standoffs, `4.0 K/W` leg vias, forced gains per
+  gap pads, `20 K/W` rim standoffs, `4.0 K/W` leg vias beside the plate's blocks, forced gains per
   `sqrt(krpm)` `0.3` on the laminate and `0.5` on the body), while local
   clothing insulation (`thermals.CLOTH_AIR`, the build's `[cloth]`: denim on
   the legs, a cotton tee on the trunk and arms, ventilated by limb speed)

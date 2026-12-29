@@ -109,6 +109,17 @@ def test_each_application_sheds_as_its_reasons_say(report, lib):
                  'rest pat %.1f vs %.1f C; hover drv %.1f vs %.1f C; 18 m/s pat %.1f C' % (
                      t['air_sink']['patch_v'], t['airstream']['patch_v'],
                      sink_hover['driver_v'], hover[1]['driver_v'], sink_fast['patch_v']))
+    bare = thermal_app.applied(thermal.CFG, 'airstream')
+    pairs = [(thermal.steady(dict(LOAD, hotswap=4.0), cfg, ambient=25.0, speed_rpm=HOVER_RPM)) for cfg in (bare, thermal_app.applied(thermal.CFG, 'air_sink'))]
+    swap = [at['hotswap'] - at['patch_right'] for at in pairs]
+    report.check('the plate\'s blocks take the hot swap\'s heat too: 4 W in its two switches half as far over its patch',
+                 swap[1] < 0.5 * swap[0], '%.0f C over it against %.0f' % (swap[1], swap[0]))
+    rows = [[getattr(thermal_app, row)[thermal_app.APPLICATIONS.index(app)] for app in ('joint', 'air_sink')] for row in (
+        'LEG_PATCH_CAP', 'LEG_BRIDGE', 'HOTSWAP_INTO', 'RIGHT_INTO')]
+    report.check('a robot\'s joint and a craft carry the one plate: its metal, its bridges, its blocks alike', all(a == b > 0.0 for a, b in rows), str(rows))
+    over = [at['driver_v'] - at['patch_v'] for at in (hover[1], sink_hover)]
+    report.check('under the finned plate a leg\'s switches are half as far over their patch: its block draws on their tops too',
+                 over[1] < 0.5 * over[0], '%.1f C over it against %.1f' % (over[1], over[0]))
 
 
 def test_the_stand_in_is_mounted(report, lib):

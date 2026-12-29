@@ -6,8 +6,9 @@
 One plate from the board's middle hole to its rim, clear of the parts under it: each height those parts stand to is tried, the
 plate cut CLEAR_M round what stands taller - a screw terminal, its live lug and the driver put to it; a plug; a capacitor's
 end -, and the one with the most skin to the air up to the drive's back kept. Nothing of it touches a capacitor: it stands on
-small aluminium blocks (`board_parts.blocks`), one a half bridge and one a shunt, as far off the terminals, glued under and over
-with an epoxy that conducts heat and no current, and neither dries out as a grease does nor creeps as a pad.
+small aluminium blocks (`board_parts.blocks`), one a half bridge, one a shunt and one on each of the hot swap's two switches, that the
+whole link's current goes through and a tongue of the plate goes out over; as far off the terminals, glued under and over with an
+epoxy that conducts heat and no current, and neither dries out as a grease does nor creeps as a pad.
 """
 import math
 
@@ -22,6 +23,8 @@ CLEAR_M = 0.003
 #: over it, GLUE_M; m.
 BASE_M, AIR_M, FIN_M, FIN_PITCH, RIM_M, HOLE_M, GLUE_M = 0.0015, 0.0005, 0.001, 0.003, 0.002, 0.001, 0.0001
 ALUMINIUM = (168, 172, 178)
+#: How much broader than its block the tongue over a switch past the plate's straight edge is, a side, m.
+TONGUE_M = 0.002
 #: The heatsink's cell, m: its fins' thickness and their pitch whole cells.
 CELL_M = 0.001
 #: How far apart the parts under it are sampled, m, 0.7 of a cell: none is missed.
@@ -73,6 +76,15 @@ def _heights(points, shape, reach):
     return tall
 
 
+def _tongued(u, v, edge, blocked):
+    """Which cells (`u`, `v`) lie on a tongue: from the plate's straight `edge` out over each block of `blocked` that lies past it."""
+    out = 0.0 * u > 1.0
+    for x, z, across, along, _high in blocked:
+        far = -z - 0.5 * along - TONGUE_M
+        out |= (u > far) & (u <= edge) & (abs(v + x) < 0.5 * across + TONGUE_M) & (far + 2.0 * TONGUE_M < edge)
+    return out
+
+
 def cut(slot, model, phases, parts):
     """(its kept cells, their middles (along, across) from the board's own, its base's height over the bare side, its bearing,
     (m³ with its blocks, m² of its face, m² of skin to the air)): the plate on the board `model` (`boards._model`) toward its three phase terminals' corners `phases`, over the points of its `parts`, APART_M from one to
@@ -85,10 +97,13 @@ def cut(slot, model, phases, parts):
     hole = float(np.hypot(*c[shaded[lam][1].reshape(-1)][:, 1:].T).min()) + HOLE_M
     rim = 0.5 * float(np.ptp(c[:, 1])) - RIM_M
     half, p = int(round(rim / CELL_M)), parts[parts[:, 0] > top + 1e-4]
-    u, v = np.meshgrid(hole + (np.arange(int((rim - hole) / CELL_M)) + 0.5) * CELL_M,
+    blocked = 1e-3 * np.array(board_parts.blocks(1e3 * CLEAR_M))
+    back = hole + TONGUE_M + float((blocked[:, 1] + 0.5 * blocked[:, 3]).max())      # as far as the furthest tongue goes, whole fins' pitches
+    first = hole - FIN_PITCH * math.ceil(max(0.0, back) / FIN_PITCH - 1e-9)
+    u, v = np.meshgrid(first + (np.arange(int((rim - first) / CELL_M)) + 0.5) * CELL_M,
                        (np.arange(-half, half) + 0.5) * CELL_M, indexing='ij')
-    on = np.hypot(np.abs(u) + 0.5 * CELL_M, np.abs(v) + 0.5 * CELL_M) <= rim
-    tall = np.round(_heights(np.stack([(p[:, 1] * cos + p[:, 2] * sin - hole) / CELL_M,
+    on = (np.hypot(np.abs(u) + 0.5 * CELL_M, np.abs(v) + 0.5 * CELL_M) <= rim) & ((u > hole) | _tongued(u, v, hole, blocked))
+    tall = np.round(_heights(np.stack([(p[:, 1] * cos + p[:, 2] * sin - first) / CELL_M,
                                        (p[:, 2] * cos - p[:, 1] * sin) / CELL_M + half, p[:, 0] - top], 1), u.shape, reach), 4)
     lies, beside, best = tall[reach:-reach, reach:-reach], _tallest(tall, reach), None
     for under in np.unique(lies[on]) + AIR_M:            # each height it may be clear of, to 0.1 mm
@@ -98,7 +113,7 @@ def cut(slot, model, phases, parts):
             best = (skin, kept, float(under), bulk)
     assert best is not None, 'a height tried'
     skin, kept, under, bulk = best
-    bulk += sum(1e-6 * across * along * (under - 1e-3 * high - 2.0 * GLUE_M) for _x, _z, across, along, high in board_parts.blocks(1e3 * CLEAR_M))
+    bulk += sum(across * along * (under - high - 2.0 * GLUE_M) for _x, _z, across, along, high in blocked)
     return kept, (u, v), top + under, float(phi), (bulk, float(kept.sum()) * CELL_M ** 2, skin)
 
 

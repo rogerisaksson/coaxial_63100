@@ -61,12 +61,16 @@ def sink():
     import cadquery as cq
     base, fin, pitch, clear = (MM * v for v in (board_sink.BASE_M, board_sink.FIN_M, board_sink.FIN_PITCH, board_sink.CLEAR_M))
     rim, near = parts.RADIUS - MM * board_sink.RIM_M, parts.BORE + MM * board_sink.HOLE_M
-    foot, high = _base(), parts.LAMINATE + parts.HIGHEST - _base()
-    fins = [_one(_up(foot).center(0.0, near + k * pitch + 0.5 * fin).rect(2.0 * rim, fin).extrude(high)) for k in range(math.ceil((rim - near) / pitch))]
+    foot, high, over = _base(), parts.LAMINATE + parts.HIGHEST - _base(), MM * board_sink.TONGUE_M
+    fins = [_one(_up(foot).center(0.0, near + k * pitch + 0.5 * fin).rect(2.0 * rim, fin).extrude(high)) for k in range(
+        -math.ceil((near + rim) / pitch), math.ceil((rim - near) / pitch))]
+    past = [(x, -z - 0.5 * b - over, a + 2.0 * over) for x, z, a, b, _high in parts.blocks(clear) if -z - 0.5 * b < near - over]
+    tongues = [_one(_up(foot).center(x, 0.5 * (low + near)).rect(wide, near - low).extrude(high)) for x, low, wide in past]
     room = [_one(_up().center(x, -z).rect(a + 2.0 * clear, b + 2.0 * clear).extrude(foot + 2.0 * high).edges('|Y').fillet(1.0))
             for x, z, a, b, _high in parts.standing()]
-    plate = _one(_up(foot).center(0.0, 0.5 * (near + rim)).rect(2.0 * rim, rim - near).extrude(base))
-    pieces: list[Any] = plate.fuse(*fins).intersect(_one(_up().circle(rim).extrude(foot + 2.0 * high))).cut(*room).Solids()
+    plan = _one(_up(foot).center(0.0, 0.5 * (near + rim)).rect(2.0 * rim, rim - near).extrude(high)).fuse(*tongues)
+    pieces: list[Any] = _one(_up(foot).rect(2.0 * rim, 2.0 * rim).extrude(base)).fuse(*fins).intersect(plan).intersect(
+        _one(_up().circle(rim).extrude(foot + 2.0 * high))).cut(*room).Solids()
     return cq.Workplane(obj=max(pieces, key=lambda piece: piece.Volume()))
 
 

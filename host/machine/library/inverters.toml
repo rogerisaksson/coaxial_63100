@@ -31,21 +31,22 @@ ceiling_c = [125.0, 105.0, 120.0, 120.0]
 
 # Finned clear-anodised aluminium plate over the whole power stage (`tools/render/board_sink.py`): from
 # the board's middle hole to its rim, cut out 3 mm round each screw terminal, 1.5 mm base 0.5 mm clear of
-# the capacitors, 1 mm fins at 3 mm pitch, 7.9 mm tall, stood on a small aluminium block a half bridge
-# and one a shunt: 8.26 cm^3 -> 23.2 g at 2810 kg/m^3, 119 cm^2 of skin to the air. Into it: a switch's top
-# and two 0.1 mm lines of 1.5 W/m K epoxy under and over its block, six side by side; the shunts' blocks
-# are cut back 3 mm off the terminals, 130 of 188 mm^2 left. To the air 1.35 K/W at 14 m/s between its
-# fins (61 W/m^2 K, a plate-fin channel's), 15.5 K/W in still air, where 2 mm gaps are shut to it and
-# its outline's 47 cm^2 sheds alone.
+# the capacitors, 1 mm fins at 3 mm pitch, 7.9 mm tall, stood on a small aluminium block a half bridge,
+# one a shunt and, a tongue of it going out over them, one on each of the hot swap's two switches: 8.78 cm^3
+# -> 24.7 g at 2810 kg/m^3, 127 cm^2 of skin to the air. Into it: a switch's top and two 0.1 mm lines of
+# 1.5 W/m K epoxy under and over its block, six side by side, the hot swap's two 11 K/W beside them; the
+# shunts' blocks are cut back 3 mm off the terminals, 130 of 188 mm^2 left. To the air 1.27 K/W at 14 m/s
+# between its fins (61 W/m^2 K, a plate-fin channel's), 14.5 K/W in still air, where 2 mm gaps are shut to
+# it and its outline's 50 cm^2 sheds alone.
 [coaxial_63100.heatsink]
-sink_mass_kg = 0.023
+sink_mass_kg = 0.0247
 spreader_j_k = 0.0
 switch_pkg_j_k = 4.5
 shunt_pkg_j_k = 3.6
 r_switches_to_sink = 3.0
 r_shunts_to_sink = 1.8
-r_sink_to_air_natural = 15.5
-r_sink_to_air_forced = 1.35
+r_sink_to_air_natural = 14.5
+r_sink_to_air_forced = 1.27
 fan_max_airflow = 14.0
 fan_max_rpm = 8000.0
 ram_air_share = 0.70
