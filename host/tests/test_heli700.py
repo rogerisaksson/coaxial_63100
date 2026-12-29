@@ -47,6 +47,8 @@ def test_the_drive_stands_in_one_line(r):
                                                                             for sun, planet in teeth.stages), teeth)
     down, tail = heli_drive.turned()
     r.check("the form's ratio is its teeth's", abs(down - form.MAIN_GEAR) < 5e-3, (round(down, 4), round(tail, 3)))
+    asked = 1e3 * form.BELT.pitch * form.BELT.teeth
+    r.check('the tail stands where a belt sold by the metre of its teeth is tight', abs(heli_drive.belt_long() - asked) < 0.5, (heli_drive.belt_long(), asked))
 
 
 def test_the_canopy_prints_with_no_support(r):

@@ -54,8 +54,9 @@ TAIL_ROD = form.Point(x=-10.0, y=-55.0, z=-108.5)
 
 
 #: The boom's damper: its clamp's middle's z, how far under the boom's axis its wire lies, half the clamp's length; a slug's length and radius; how far
-#: either way its middle is and the wire's radius: 6 g on 35 mm of 1 mm spring steel swing at 52 Hz, as the frame does with the tail. The clamp's wall; mm.
-DAMPER, SLUG, DAMPER_WIRE, CLASP = (-845.0, 29.0, 4.0), (12.0, 4.5), (39.0, 0.5), 2.0
+#: either way its middle is and the wire's radius: 6 g on 35 mm of a strand of seven 0.6 mm steel wires swing at 52 Hz as those slide on one another, as
+#: the frame does with the tail. The clamp's wall; mm.
+DAMPER, SLUG, DAMPER_WIRE, CLASP = (-890.0, 29.0, 4.0), (12.0, 4.5), (39.0, 0.9), 2.0
 
 
 def starred(solid, bearing):

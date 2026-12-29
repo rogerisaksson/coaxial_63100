@@ -9,6 +9,7 @@ the head. The boom is a straight carbon tube; the tail's belt comes off a pulley
 Two sides stand on their own legs, the board and the motor hung in the arch between those, the canopy over the upper half alone, one line
 from the nose over the mast into the boom. Three servos stand as a star about the mast, two of them in the sides' windows.
 """
+import math
 from typing import NamedTuple
 
 
@@ -91,6 +92,16 @@ class Boom(NamedTuple):
     wall: float
     y: float
     slope: float
+
+
+class Belt(NamedTuple):
+
+    """A toothed belt, as it is bought: its pitch, its teeth, its breadth; how many teeth its two pulleys have, the mast's and the tail's."""
+
+    pitch: float
+    teeth: int
+    wide: float
+    pulleys: tuple
 
 
 class Rollers(NamedTuple):
@@ -195,26 +206,30 @@ class Arch(NamedTuple):
     slope: float
 
 
-#: The rotors' radii, the disc's height; how many turns the drive makes one of the head's, and how many the tail rotor.
-ROTOR, TAIL_ROTOR, DISC, MAIN_GEAR, TAIL_BELT = 0.779, 0.142, 0.315, 10.13, 4.89
+#: The rotors' radii, the disc's height; how many turns the drive makes one of the head's.
+ROTOR, TAIL_ROTOR, DISC, MAIN_GEAR = 0.779, 0.142, 0.315, 10.13
 MAIN_BLADE, TAIL_BLADE = Blade(length=0.690, chord=0.061, thick=0.12), Blade(length=0.105, chord=0.028, thick=0.12)
 #: On the mast's axis: the inverter's board, as high as its library says with its parts and its heatsink, its thin laminate in that and the finned
 #: strip under its power stage; the motor's can, the gear, the tail's pulley, the mast, its upper bearing's block.
 BOARD, LAMINATE = Round(r=0.050, foot=0.030, top=0.045), Round(r=0.050, foot=0.0419, top=0.0435)
 SINK = Block(across=0.034, along=0.0125, foot=0.030, top=0.0379)
 MOTOR, GEAR = Round(r=0.02785, foot=0.048, top=0.1085), Round(r=0.032, foot=0.1085, top=0.1425)
-PULLEY, MAST = Round(r=0.028, foot=0.1455, top=0.1565), Round(r=0.006, foot=0.1385, top=0.327)
+MAST = Round(r=0.006, foot=0.1385, top=0.327)
 BEARING = Block(across=0.033, along=0.023, foot=0.2055, top=0.2215)
 GEARS = Gears(ring=57, stages=((21, 18), (33, 12)), planets=3)
 SWASH = Swash(r=0.034, y=0.253, half=0.006, ball=0.042, star=(0.0265, 0.014))
 SERVO, SERVOS = Servo(up=0.040, wide=0.020, deep=0.038), Star(back=0.0145, foot=0.163, horn=0.0570, bearings=(0.0, 120.0, 240.0))
-#: The boom, its two clamps' z from and to, half their height.
-BOOM = Boom(root=-0.060, end=-0.8974, r=0.020, wall=0.001, y=0.151, slope=0.0262)
+#: The tail's belt, a size the class's own is sold in (HTD, 3 mm), and the pulley on the mast, as round as its teeth make it; how many turns the tail
+#: rotor makes one of the head's.
+BELT = Belt(pitch=0.003, teeth=687, wide=0.006, pulleys=(59, 12))
+PULLEY, TAIL_BELT = Round(r=BELT.pitch * BELT.pulleys[0] / math.tau, foot=0.1465, top=0.1555), BELT.pulleys[0] / BELT.pulleys[1]
+#: The boom, its two clamps' z from and to, half their height; its end stands where the belt's length has the tail.
+BOOM = Boom(root=-0.060, end=-0.9426, r=0.020, wall=0.001, y=0.151, slope=0.0262)
 CLAMPS, CLAMP_HALF, ROLLERS = ((-0.076, -0.061), (-0.105, -0.090)), 0.029, Rollers(out=0.0215, back=0.051, r=0.0055)
 #: The tail rotor's hub; the case its shaft turns in; the fin's outline (z, y) on the case's other side, its inside's x and its thickness.
-TAIL, CASE = Point(x=-0.056, y=0.1737, z=-0.930), Point(x=0.024, y=0.025, z=0.032)
-FIN = ((-0.905, 0.186), (-0.928, 0.230), (-0.950, 0.236), (-0.943, 0.188), (-0.958, 0.120), (-0.994, 0.031), (-1.012, 0.010),
-       (-0.992, 0.010), (-0.944, 0.086), (-0.905, 0.158))
+TAIL, CASE = Point(x=-0.056, y=0.1750, z=-0.9752), Point(x=0.024, y=0.025, z=0.032)
+FIN = ((-0.950, 0.186), (-0.973, 0.230), (-0.995, 0.236), (-0.988, 0.188), (-1.003, 0.120), (-1.039, 0.031), (-1.057, 0.010),
+       (-1.037, 0.010), (-0.989, 0.086), (-0.950, 0.158))
 FIN_X, FIN_THICK = 0.0245, 0.005
 SIDE = Side(
     inside=0.033, outside=0.043,
@@ -230,21 +245,21 @@ SCREWS = {'gear': ((-0.026, 0.116), (0.026, 0.116), (-0.026, 0.135), (0.026, 0.1
           'skid': ((-0.083, 0.030), (-0.083, 0.043), (0.110, 0.030), (0.110, 0.043)),
           'servo': ((-0.020, 0.154), (-0.020, 0.211), (0.040, 0.160), (0.022, 0.160))}
 #: The two packs lie side by side on their tray, whose floor lies on the sides' rails and runs on aft between the sides.
-PACK, TRAY = Pack(half=0.023, up=0.048, long=0.155, aft=0.064), Tray(foot=0.074, thick=0.0030, aft=0.036)
+PACK, TRAY = Pack(half=0.023, up=0.048, long=0.155, aft=0.074), Tray(foot=0.074, thick=0.0030, aft=0.036)
 SKIDS = Skids(out=0.093, r=0.005, aft=-0.155, ahead=0.145, nose=(0.020, 0.176))
 BOWS = Bows(at=(0.110, -0.083), top=(0.0435, 0.037))
 #: The canopy, nose to back; how square its sections are - two an ellipse -; its shell.
 CANOPY = tuple(Section(*row) for row in (
     (0.3550, 0.0814, 0.0826, 0.0006), (0.3500, 0.0775, 0.0870, 0.0045), (0.3390, 0.0710, 0.0960, 0.0120), (0.3165, 0.0645, 0.1095, 0.0222),
-    (0.2860, 0.0595, 0.1265, 0.0342), (0.2510, 0.0565, 0.1445, 0.0470), (0.2100, 0.0545, 0.1630, 0.0580), (0.1670, 0.0550, 0.1800, 0.0620),
-    (0.1200, 0.0560, 0.1975, 0.0640), (0.0750, 0.0585, 0.2125, 0.0646), (0.0300, 0.0625, 0.2235, 0.0640), (-0.0150, 0.0695, 0.2285, 0.0626),
+    (0.2860, 0.0595, 0.1265, 0.0362), (0.2510, 0.0560, 0.1445, 0.0505), (0.2100, 0.0540, 0.1630, 0.0612), (0.1670, 0.0545, 0.1800, 0.0640),
+    (0.1200, 0.0558, 0.1975, 0.0648), (0.0750, 0.0585, 0.2125, 0.0646), (0.0300, 0.0625, 0.2235, 0.0640), (-0.0150, 0.0695, 0.2285, 0.0626),
     (-0.0600, 0.0800, 0.2250, 0.0580), (-0.1050, 0.0925, 0.2130, 0.0510), (-0.1500, 0.1100, 0.1970, 0.0402), (-0.1950, 0.1245, 0.1830, 0.0290),
     (-0.2350, 0.1323, 0.1788, 0.0235)))
 SQUARE, SHELL = 2.4, 0.0012
 #: The canopy stands neither under its belly's line (z, y) nor about the mast over the collar; printed nose up, the arch's edge hangs over
 #: no more than its slope.
 BELLY = ((0.284, 0.092), (0.224, 0.069), (0.150, 0.084), (0.060, 0.103), (-0.030, 0.119), (-0.110, 0.134), (-0.190, 0.148), (-0.240, 0.154))
-COLLAR, ARCH = Collar(r=0.063, foot=0.1960), Arch(point=0.276, slope=0.70)
+COLLAR, ARCH = Collar(r=0.063, foot=0.1960), Arch(point=0.276, slope=0.62)
 #: Where the canopy is cut in three prints, z: ahead the nose's and the middle's feet are one plane, over the mast the tail's ends.
 CUT_AHEAD, CUT_MAST = 0.150, 0.0
 #: The canopy's glass's raked back edge and its ahead one, a line each: (z, at y; how far it leans ahead for each metre up); its orange line, nose to

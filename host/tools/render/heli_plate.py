@@ -53,8 +53,8 @@ class Hung(NamedTuple):
 
 
 #: The whole, its packs, its boom, the belt in that, the tail's end; the head's inertia in pitch, kg m2: as `heli_solids` weighs them.
-WHOLE_KG, PACKS, HEAD_KG_M2 = 5.00, Hung(kg=1.48, off=0.142), 0.2389
-BOOM, BELT, TAIL = Hung(kg=0.159, off=0.48), Hung(kg=0.024, off=0.46), Hung(kg=0.146, off=0.93)
+WHOLE_KG, PACKS, HEAD_KG_M2 = 5.03, Hung(kg=1.48, off=0.142), 0.2389
+BOOM, BELT, TAIL = Hung(kg=0.168, off=0.50), Hung(kg=0.020, off=0.49), Hung(kg=0.160, off=0.97)
 
 
 def _screws():
