@@ -107,7 +107,10 @@ def sought(p, then, at, modes, body):
     """A seek onto an auxiliary manifold: the kernel's carpal seat boost (its `splice-auxiliary-manifold` on
     the robot's carpal heels) on a seat over its shins (`seated.POPLITEAL`), reached by its arm sweep's seek
     (`drive-appendage-admittance`): its fists lifted a fist's height over it under its shoulders, sought onto it
-    (`seated.ON`, pressed by `seated.kept`) at the kernel's seek (SEEK_M_S), told the weight law's share
+    (`seated.ON`, pressed by `seated.kept`) and a fist's radius on down at the kernel's seek (SEEK_M_S), on the arms'
+    own soft springs till the seat bears them - its soles a centimetre nearer, the robot sat a centimetre higher and
+    the fists ended over the seat reckoned, 2 of 36 errands for good -, and back to it as they bear: left asked into the
+    seat they pushed the robot's hips 2.7 deg off its legs; told the weight law's share
     as they come down - what bore the robot the rest as it was split -, held where they bear once each does
     (`ortho.PALMED`). On the lodge's 0.47 m chair both bore, 9.7 cm onto it, 1 mm off the robot's model: swung
     back from its descent's counterweight one met the seat's front face 3 cm under its top, and told nothing
@@ -140,7 +143,7 @@ def _carpal(p, at, modes, body):
     on, over = seated.ON, 2.0 * figure.FIST_R
     reach = max(math.dist(figure.fist(dict(deg, left_shoulder=math.degrees(s)))[1:], (on + over, ahead))
                 for s in (at.get('swung', 0.0), -at.get('swung', 0.0)))
-    lift, down = 1e3 * reach / SEEK_M_S, 1e3 * over / SEEK_M_S
+    lift, onto, past = (1e3 * way / SEEK_M_S for way in (reach, over, over + figure.FIST_R))
 
     def arms(up):
         shoulder, elbow = seated.fisted(up, ahead, trunk)
@@ -151,5 +154,5 @@ def _carpal(p, at, modes, body):
     rest = {m: sprung(m, 1.0, 1.0, modes) for m in ARMS}
     held = {m: sprung(m, wrench.W_STILL / wrench.W_POSTURE, 1.0, modes) for m in ARMS}
     return [Phase('contact', 'carpal-reach', lift, lift, arms(on + over), rest, None, None),
-            Phase('contact', 'carpal-seek', down, down, arms(on), rest, None, None, weighs=pan),
-            Phase('contact', p['patch-id'], PRESS_MS, PRESS_MS, {}, held, None, ('palmar',), weighs=pan)]
+            Phase('contact', 'carpal-seek', onto, past, arms(on - figure.FIST_R), rest, None, None, weighs=pan),
+            Phase('contact', p['patch-id'], PRESS_MS, PRESS_MS, arms(on), held, None, ('palmar',), weighs=pan)]

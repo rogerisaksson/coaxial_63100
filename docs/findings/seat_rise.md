@@ -81,3 +81,17 @@ bent 41 deg forward at 0.25 legs. The field's seek back sought again
 the robot's hands reaching the seat in the descent: the robot fell back off the
 seat, a drop of 0.83 legs, the trunk -124 deg - the hands bore too late for the
 barrier's support to reach back to them.
+
+## The fists sought onto the seat
+
+- The seek went down to where the seat was reckoned from the hips. The soles a
+  centimetre nearer the chair, the legs hold the hips a centimetre up, and the
+  fists ended over the seat. The wait for them took 0.33 to 0.68 s, the longer
+  the nearer, and from 2 of 36 starts never ended.
+- The fists go on down a fist's radius now, on the arms' own soft springs, and
+  the next phase begins as the seat bears them: 0.26 to 0.38 s, and an end from
+  every start. Their target goes back to the seat then. Left in the seat it held
+  the hips 2.7 degrees off what the legs are asked, and pressed the whole way
+  down first 1.0, for 0.8 before.
+- The wait has no end of its own still. A fist beside the seat ended it so once
+  (`acts_hands.sought`), one swung against the seat's front another time.
