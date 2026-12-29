@@ -19,6 +19,7 @@ its laminate's path through the housing. `air` scales the laminate's and the win
 the air (1 as built; a blocked one runs hot), `rds` the switches' on-resistance (1 as built; a
 gate drive sagging runs the FETs in their SOA). Heat runs HASTE times the clock.
 """
+import math
 
 from machine.body import drives, mechatronics, peripherals, thermals
 from motor.constants import TAU
@@ -317,12 +318,13 @@ def fan_airflow(temp_c, cooling=None):
 
 
 def sink_r_to_air(temp_c, airspeed_m_s=0.0, cooling=None):
-    """Effective thermal resistance (K/W) from the aluminium cooling fins to ambient air."""
+    """Effective thermal resistance (K/W) from the aluminium cooling fins to ambient air: a fin's film as the root of the
+    air's speed along it."""
     c = cooling or DEFAULT_COOLING
     g_nat = 1.0 / max(1e-6, float(c['r_sink_to_air_natural']))
     g_for = 1.0 / max(1e-6, float(c['r_sink_to_air_forced']))
     max_flow = max(1e-6, float(c['fan_max_airflow']))
-    share = min(1.0, (fan_airflow(temp_c, c) + _RAM_AIR_SHARE * max(0.0, float(airspeed_m_s))) / max_flow)
+    share = math.sqrt(min(1.0, (fan_airflow(temp_c, c) + _RAM_AIR_SHARE * max(0.0, float(airspeed_m_s))) / max_flow))
     return 1.0 / (g_nat + share * (g_for - g_nat))
 
 

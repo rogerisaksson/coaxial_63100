@@ -69,7 +69,7 @@ def _copy(val):
 
 
 def board_airflow(rotor, through):
-    """Effective airflow across the 17 g board heatsink strip (m/s): flight airspeed plus rotor wash."""
+    """Effective airflow across the board's heatsink (m/s): flight airspeed plus rotor wash."""
     from coaxial.model import thermal_app
     rpm = abs(float(rotor.get('w') or 0.0)) * 60.0 / math.tau
     wash = thermal_app.WASH_M_S_PER_KRPM[thermal_app.APPLICATIONS.index(qflight.APPLICATION)] * rpm / 1000.0
@@ -77,7 +77,7 @@ def board_airflow(rotor, through):
 
 
 def step_sink(rotor, amps, volts, dt, through, cooling, switching=True):
-    """Step a rotor board's 17 g finned aluminium heatsink strip in combined flight airspeed and wash."""
+    """Step a rotor board's finned aluminium heatsink in combined flight airspeed and wash."""
     if 'cooling' not in rotor:
         return
     from machine.body import heat as mheat

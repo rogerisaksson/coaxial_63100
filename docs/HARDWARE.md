@@ -187,10 +187,13 @@ layouts), taken up with later fields at defaults.
   override (op `14`) and airspeed (op `16`), and configures mounting boundaries
   (`thermal_application`: `still`, `airstream`, `enclosure`, `fan_sink`,
   `cold_plate`, `immersion_pao`, `immersion_oil`, `joint`, `air_sink`). In
-  `THERMAL_APP_AIR_SINK`, the 17 g finned aluminium strip across the power stage
-  (`tools/render/boards.py`: `70 x 25 x 7.9 mm`, `6.16 cm^3`, `154 cm^2` wetted
-  fins) adds `17 J/K`, bridges `patch_u/v/w` at `5.0 K/W`, and cuts their air
-  resistance to `0.22x` in rotor wash and flight airspeed. In
+  `THERMAL_APP_AIR_SINK`, the 23 g finned aluminium plate over the power stage
+  (`tools/render/board_sink.py`: from the middle hole to the rim, `7.9 mm` tall,
+  `8.26 cm^3`, `119 cm^2` of skin, cut out `3 mm` round every screw terminal,
+  `0.5 mm` clear of the capacitors on a small aluminium block a half bridge and
+  one a shunt, glued with an epoxy that conducts heat and no current) adds
+  `21 J/K`, bridges `patch_u/v/w` at `8.6 K/W`, and cuts their air resistance
+  to `0.32x` in rotor wash and flight airspeed. In
   `THERMAL_APP_JOINT` and `machine/body/heat.py`, the inverter disc mounts
   coaxially on the aluminium stator housing (`~250 J/K` body sink, `2.0 K/W` leg
   gap pads, `20 K/W` rim standoffs, `4.0 K/W` leg vias, forced gains per

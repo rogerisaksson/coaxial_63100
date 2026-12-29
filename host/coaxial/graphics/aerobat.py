@@ -16,7 +16,7 @@ from coaxial.graphics.helicopter import force_arrows
 from coaxial.graphics.lit import CORE, PLATE, paint
 from coaxial.graphics.quadcopter import (BLADES_RAD_S, BOARD_H, BOARD_R, CARBON, CELLS,
                                          MASK, MOTOR_R, SHAFT_R, SINK_H, Mesh, mesh_at,
-                                         heatsink_strip, pose_meshes, prop_blade, render_craft,
+                                         heatsink, pose_meshes, prop_blade, render_craft,
                                          swept_rings)
 from machine.aircraft import aerobat as aero_phys, airfield
 from machine.aircraft.aerobat import form
@@ -304,7 +304,7 @@ def _stack():
     for k in (0, 1):
         for h, mesh, name in ((MOTOR_L, lambda: shapes.drum(MOTOR_R, MOTOR_L, 'y', PLATE), 'can'),
                               (BOARD_H, lambda: shapes.drum(BOARD_R, BOARD_H, 'y', paint(MASK)), 'board'),
-                              (SINK_H, lambda: heatsink_strip(BOARD_R, SINK_H, 'y', paint(CARBON)), 'sink')):
+                              (SINK_H, lambda: heatsink(BOARD_R, SINK_H, 'y', paint(CARBON)), 'sink')):
             out.append((name + str(k), mesh_at(mesh(), None, (0.0, top - h / 2.0, 0.0))))
             top -= h
     return out, top

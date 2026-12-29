@@ -80,7 +80,7 @@ CRASHED, CRASH_S = 'crashed', 4.0
 STRUCK = {'tree': 'into a tree', 'house': 'into a house', 'car': 'into a car',
           'mast': 'into the mast', 'floor': 'on the floor'}
 
-#: What a board is mounted in: its 17 g finned aluminium strip (`tools/render/boards.py`)
+#: What a board is mounted in: its finned aluminium heatsink (`tools/render/board_sink.py`)
 #: in its rotor's wash and flight airstream (`thermal_app.c`).
 APPLICATION = 'air_sink'
 

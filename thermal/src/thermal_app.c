@@ -8,9 +8,10 @@
    the application. Per application, thermal_app_t's order: still air,
    a rotor's wash, a sealed finned housing, a fan's finned sink, a liquid's plate, PAO,
    transformer oil, a joint's holder - an aluminium one under its legs, a third of its back,
-   on its motor or gearbox, all in still air -, and a 17 g finned aluminium strip across the
-   power stage (tools/render/boards.py: 70 x 25 x 7.9 mm, 6.16 cm^3, 154 cm^2 air-wetted fins,
-   0.5 mm gap pad) in a rotor's wash and flight airstream. */
+   on its motor or gearbox, all in still air -, and a 23 g finned aluminium plate over the
+   power stage (tools/render/board_sink.py: 8.26 cm^3, 119 cm^2 of skin to the air, cut out
+   round the screw terminals, glued on a block a half bridge and a shunt) in a rotor's wash
+   and flight airstream. */
 
 static float app_laminate(thermal_cfg_t *cfg, thermal_app_t app)
 {
@@ -80,15 +81,17 @@ static void app_stage_body(thermal_cfg_t *cfg, thermal_app_t app, float leg_shar
   /** The bell's air path over the still air's: in oil as the body's. */
   static const float APP_BELL_AIR[THERMAL_APPS] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.1f, 0.12f,
                                                     1.0f, 1.0f };
-  /** Power-stage 17 g finned aluminium strip (boards.py: 154 cm^2 wetted fins, 6.0 K/W still air
-      in parallel with the three leg patches' 23.7 K/W -> 0.22x; +17 J/K aluminium capacity split
-      across patch_u/v/w; 1.5 mm base bar bridging U-V and V-W at 5.0 K/W instead of FR4's 39). */
+  /** The power stage's finned plate (board_sink.py), told at a hover's wash, which is its air: 4.5 of
+      the wash's 6.35 m/s go between its fins, 2.3 K/W off 119 cm^2, 1.1 up its blocks (inverters.toml:
+      the switches' 3.0 beside the shunts' 1.8), beside the three leg patches' own 23.7 K/W, 7.2 in that
+      wash -> 0.32x; +21 J/K of aluminium split across patch_u/v/w; its base and its fins 28 mm from leg
+      to leg, 1.9 K/W, a leg's blocks at either end: U-V and V-W bridged at 8.6 K/W, not FR4's 39. */
   static const float APP_LEG_PATCH_AIR[THERMAL_APPS] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
-                                                         1.0f, 1.0f, 1.0f, 0.22f };
+                                                         1.0f, 1.0f, 1.0f, 0.32f };
   static const float APP_LEG_PATCH_CAP[THERMAL_APPS] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                                         0.0f, 0.0f, 0.0f, 17.0f };
+                                                         0.0f, 0.0f, 0.0f, 21.0f };
   static const float APP_LEG_BRIDGE[THERMAL_APPS] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                                      0.0f, 0.0f, 0.0f, 5.0f };
+                                                      0.0f, 0.0f, 0.0f, 8.6f };
 
   for (int leg = 0; leg < 3; leg++)
   {

@@ -31,6 +31,12 @@ SIGHT, REACH = craft_view.SIGHT, 0.8
 #: stator (68 mm) and the finned heatsink under it, a shaft, a leg, a hub, m.
 MOTOR_R, MOTOR_L, BOARD_R, BOARD_H = 0.021, 0.027, 0.034, 0.005
 SINK_R, SINK_H, SHAFT_R = 0.032, 0.006, 0.004
+#: The heatsink, shares of its board's radius: its plate's pieces (from, to ahead, from, to across) - over the
+#: power stage, a tongue between the outer phases' terminals, a lobe past each -, its base's share of its
+#: height, its fins' middles ahead and half a fin's thickness.
+SINK_PLATE = ((0.12, 0.35, -0.88, 0.88), (0.35, 0.58, -0.76, 0.76), (0.58, 0.69, -0.11, 0.11),
+              (0.58, 0.73, -0.62, -0.47), (0.58, 0.73, 0.47, 0.62))
+SINK_BASE, SINK_FINS, SINK_FIN = 0.20, (0.17, 0.29, 0.41, 0.53, 0.65), 0.017
 LEG_R, HUB_R = 0.006, 0.014
 
 #: A Hunter long-range quad, measured off a model, cm: its motors' reach from the middle; its
@@ -88,27 +94,22 @@ def _box(name, nose, tail, half, bottom, top, material):
                              (K * half, 0.5 * (top - bottom), 0.5 * K * (nose - tail)), material))
 
 
-def heatsink_strip(board_r=BOARD_R, height=SINK_H, axis='y', material=None):
-    """Finned aluminium heatsink strip across the power stage (`tools/render/boards.py`: 70x25 mm on 100 mm disc).
-
-    known(form: its length, its width, its base and its fins, shares of the board and its height)."""
-    mat = material if material is not None else paint(DARK)
-    hl, hw, hh = 0.70 * board_r, 0.25 * board_r, 0.5 * height
-    base_h, fin_n = 0.20 * height, 5
-    fin_hw = 0.34 * hw / fin_n
-    blocks = [shapes.box((0.0, hh - 0.5 * base_h, 0.24 * board_r), (hl, 0.5 * base_h, hw), mat)]
-    fin_h = height - base_h
-    fin_y = -hh + 0.5 * fin_h
-    for i in range(fin_n):
-        z = 0.24 * board_r - hw + fin_hw + (2.0 * (hw - fin_hw) * i / max(1, fin_n - 1))
-        blocks.append(shapes.box((0.0, fin_y, z), (hl, 0.5 * fin_h, fin_hw), mat))
+def heatsink(board_r=BOARD_R, height=SINK_H, axis='y', material=None):
+    """The board's finned heatsink over its power stage, cut out round its phases' terminals (`tools/render/board_sink.py`)."""
+    mat, base, half = material if material is not None else paint(DARK), SINK_BASE * height, 0.5 * height
+    blocks = []
+    for z0, z1, x0, x1 in SINK_PLATE:
+        fins = [(z - SINK_FIN, z + SINK_FIN, -half, half - base) for z in SINK_FINS if z0 < z < z1]
+        for a, b, low, high in [(z0, z1, half - base, half), *fins]:
+            blocks.append(shapes.box((0.5 * board_r * (x0 + x1), 0.5 * (low + high), 0.5 * board_r * (a + b)),
+                                     (0.5 * board_r * (x1 - x0), 0.5 * (high - low), 0.5 * board_r * (b - a)), mat))
     return shapes.lain(shapes.joined(blocks), axis)
 
 
 def drive(x, y, z, length=MOTOR_L, sink=None):
-    """A drive's stack up y from `y` at (x, z): the 17 g finned heatsink strip, the 63100 board,
+    """A drive's stack up y from `y` at (x, z): the finned heatsink, the 63100 board,
     the motor `length` long, as [(name, mesh)] to suffix; `sink` its material."""
-    stack = ((SINK_H, lambda: heatsink_strip(BOARD_R, SINK_H, 'y', sink), 'sink'),
+    stack = ((SINK_H, lambda: heatsink(BOARD_R, SINK_H, 'y', sink), 'sink'),
              (BOARD_H, lambda: shapes.drum(BOARD_R, BOARD_H, 'y', paint(MASK)), 'board'),
              (length, lambda: shapes.drum(MOTOR_R, length, 'y', PLATE), 'can'))
     out, top = [], y

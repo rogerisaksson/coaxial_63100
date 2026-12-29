@@ -9,9 +9,8 @@
 The board's model is the electronics' own (`electronic_simulations/3d_models/Coaxial 63100.glb`, Draco-packed),
 unpacked once to an OBJ under boards/ beside the tree (BESIDE folders up, as `bells` finds the motors'; else the folder
 COAXIAL_BOARDS names) - each group its parts' colour (`rgb_r_g_b`), merged near a millimetre a cell -, in its finishes
-as built (FINISHES). On its tall side its heatsink: a finned strip across its power stage, between its middle's hole
-and its three phase terminals, trimmed inside the rim and round what stands taller than the parts it lies on
-(`_sink`). The board is laid with its face across x, its middle on the drive's axis and its bare side - the side its
+as built (FINISHES). On its tall side its heatsink: a finned plate over its power stage, from its middle's hole to its
+rim, cut out round its screw terminals and whatever else stands taller than the parts it lies on (`_sink`). The board is laid with its face across x, its middle on the drive's axis and its bare side - the side its
 parts stand least tall on - toward `back`, the motor's back it stands on, turned about the axis as its sketch puts its
 heatsink or its bus's terminals (`bus`: the DC bus's press-fit pair at its rim, its RS-485's connector beside
 them); what holds it keeps LEAD_M round its rim for its leads.
@@ -86,7 +85,7 @@ def _model():
 
 
 def band(slot):
-    """The bearing about the board's axis its heatsink's band lies at (`_sink`), rad from +y toward +z in its own
+    """The bearing about the board's axis its heatsink lies at (`_sink`), rad from +y toward +z in its own
     frame; 0 with no model."""
     return _sink(slot)[1]
 
@@ -143,7 +142,7 @@ def bus():
 
 @functools.lru_cache(maxsize=None)
 def _sink(slot):
-    """([(tri, colour)], its strip's bearing, rad): the heatsink in the board's own frame (`_model`), its fins up to
+    """([(tri, colour)], its bearing, rad): the heatsink in the board's own frame (`_model`), its fins up to
     `slot` m over the bare side (`board_sink.laid`); ([], 0) with no model."""
     model = _model()
     if model is None:

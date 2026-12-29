@@ -10,8 +10,8 @@ from coaxial.model.thermal import EDGE_MOUNT_FIRST, PATCHES
 
 #: thermal_app_t, in order: still air (a bench), a rotor's wash (a drone's), a sealed finned
 #: aluminium housing, a fan's finned sink, a liquid's cold plate, PAO, transformer oil, a
-#: joint's holder on its motor or gearbox, and a 17 g finned aluminium strip on the power stage
-#: in rotor wash and flight airstream (`tools/render/boards.py`).
+#: joint's holder on its motor or gearbox, and a 23 g finned aluminium plate over the power stage
+#: in rotor wash and flight airstream (`tools/render/board_sink.py`).
 APPLICATIONS = ('still', 'airstream', 'enclosure', 'fan_sink', 'cold_plate', 'immersion_pao',
                 'immersion_oil', 'joint', 'air_sink')
 STILL = APPLICATIONS[0]
@@ -31,11 +31,11 @@ BODY_FORCED = (0.5, 1.5, 0.0, 0.0, 0.0, 0.2, 0.2, 0.5, 1.5)
 BELL_AIR = (1.0, 1.0, 1.0, 1.0, 1.0, 0.1, 0.12, 1.0, 1.0)
 #: A rotor's wash over its speed, m/s per krpm, where the wash is the air; 0 where it is not.
 WASH_M_S_PER_KRPM = (0.0, 4.32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.32)
-#: Power-stage 17 g finned aluminium strip (`boards.py`): air path multiplier, added J/K on
-#: patch_u/v/w, and aluminium base-bar K/W bridging edges 10..11 (U-V and V-W).
-LEG_PATCH_AIR = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.22)
-LEG_PATCH_CAP = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 17.0)
-LEG_BRIDGE = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0)
+#: The power stage's finned plate (`board_sink.py`) at a hover's wash: air path multiplier, added J/K on
+#: patch_u/v/w, and its base's, fins' and blocks' K/W bridging edges 10..11 (U-V and V-W).
+LEG_PATCH_AIR = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.32)
+LEG_PATCH_CAP = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 21.0)
+LEG_BRIDGE = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 8.6)
 EDGE_LEG_BRIDGE_FIRST = 10
 
 #: The host's word on the airspeed holds this long, wall s (THERMAL_AIRSPEED_HOLD_MS), and

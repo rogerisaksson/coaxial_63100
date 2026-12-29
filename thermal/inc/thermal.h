@@ -315,7 +315,7 @@ typedef enum
   THERMAL_APP_IMMERSION_PAO,  /**< immersed in PAO */
   THERMAL_APP_IMMERSION_OIL,  /**< immersed in transformer oil */
   THERMAL_APP_JOINT,          /**< its legs on a holder on its motor or gearbox: a joint's */
-  THERMAL_APP_AIR_SINK,       /**< 17 g finned aluminium strip on power stage in rotor wash */
+  THERMAL_APP_AIR_SINK,       /**< a finned aluminium plate on power stage in rotor wash */
   THERMAL_APPS
 } thermal_app_t;
 

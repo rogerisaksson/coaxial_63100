@@ -221,7 +221,7 @@ Ops:
 | 12 set margin | `i32 floor_ppm` | `u8 took`; into the record, saved by cal op 5; 1 .. 1 000 000 (MINOR 16) |
 | 13 set clock | `u32 haste` | `u8 took`; thermal s a wall s, 1 on a bench; 1 .. 1000 (MINOR 22) |
 | 14 wep | `u32 ms` | `u8 took`; the clamp's thermal derate held at one that long, the trip standing; 0 ends the hold, 2000 at most (MINOR 25) |
-| 15 application | `u8 app` | `u8 took`; what the board is mounted in, into the record: 0 still air, 1 airstream, 2 enclosure, 3 fan sink, 4 cold plate, 5 PAO, 6 transformer oil, 7 a joint's holder (MINOR 30), 8 a 17 g finned aluminium strip in airstream - the network laid as in `thermal_app.c`, the identification started over (MINOR 26) |
+| 15 application | `u8 app` | `u8 took`; what the board is mounted in, into the record: 0 still air, 1 airstream, 2 enclosure, 3 fan sink, 4 cold plate, 5 PAO, 6 transformer oil, 7 a joint's holder (MINOR 30), 8 a finned aluminium plate in airstream - the network laid as in `thermal_app.c`, the identification started over (MINOR 26) |
 | 16 airspeed | `u32 mm_s` | `u8 took`; the frame's across the board, held 1 s: in the airstream the forced terms see the airspeed beside the rotor's wash; 100 000 at most (MINOR 26) |
 
 Op 0: `u8 ntc_measured, i32 ntc_centi, u8 count`, per node `i32 centi`,
