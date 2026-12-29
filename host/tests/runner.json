@@ -549,6 +549,7 @@
  "test_views_thermal.py": 30.7,
  "test_views_tier.py": 20.4,
  "test_views_tube.py": 9.1,
+ "test_walked.py": 381.0,
  "test_wasd.py": 2713.3,
  "test_wasd.py::a_sidestep_lifts_its_leading_sole_and_closes_neutral": 112.7,
  "test_wasd.py::the_keys_drive_the_robot_risen_off_a_thing": 0.6,
