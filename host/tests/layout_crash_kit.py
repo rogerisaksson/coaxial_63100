@@ -1,4 +1,19 @@
 """What the relay tells of a suite that crashed or was cut (test_layout)."""
+import sys
+
+#: A suite that stands in its one test; the limits it is run under, s, each longer than the one it had not begun by.
+STANDS = '''import time
+from tools.dev.focus import chosen
+
+
+def test_it_stands():
+    time.sleep(600.0)
+
+
+for test in chosen((test_it_stands,), ()):
+    test()
+'''
+LIMITS = (9.0, 20.0, 60.0)
 
 
 def test_a_crash_names_its_test(r):
@@ -27,3 +42,16 @@ def test_waits_in_a_row_end_before_the_cut(r):
             waits.append(job_limit.bounded(600.0))
     r.check('a job\'s first wait ends before the relay\'s cut, those after it at once',
             50.0 < waits[0] <= 60.0 and waits[1:] == [0.0, 0.0], waits)
+
+
+def test_a_cut_suite_says_where_it_stood(r):
+    """A suite cut at its limit says the line each thread stood at: asked for them as it is cut (`focus.last_words`), on
+    Windows - a kill there, with no word - by itself before the cut (`job_limit.stacks_told`)."""
+    from tools.dev import focus
+    out = code = ''
+    for limit in LIMITS:
+        job = focus.Job('stands', [sys.executable, '-X', 'utf8', '-c', STANDS], timeout=limit)
+        out, code, _took = focus.run(job, focus.environment())
+        if 'test_it_stands' in out:
+            break
+    r.check('a suite cut at its limit says the line it stood at', code is None and 'line 6 in test_it_stands' in out, out[-300:])

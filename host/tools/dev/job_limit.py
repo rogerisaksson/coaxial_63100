@@ -9,8 +9,9 @@ from typing import Callable
 
 from tools.dev.suites_named import LIVE_GYNOID, LIVE_MODEL
 
-#: A job out of time: its Python processes' stacks said this long before its tree is killed, s.
-SAY_S = 10.0
+#: A job out of time: its Python processes' stacks said this long before its tree is killed, s; on Windows, where no job is
+#: asked for them, a suite's own said this long before (`stacks_told`): past what its bounded waits have to say (`bounded`).
+SAY_S, STACKS_S = 10.0, 5.0
 #: s a suite runs at most: the live models' - a model's turns, the robot's loop's errands -, the rest's.
 LIVE_MOST_S, MOST_S = 1200, 300
 #: A job's limit over the seconds its suite is expected to take (`limited`): a renderer or a C compiler runs slower
@@ -19,8 +20,8 @@ LIVE_MOST_S, MOST_S = 1200, 300
 LIMIT_X = 1.5
 
 
-#: A relay's job's limit, s, in its environment; '' none (--measure).
-LIMIT = 'COAXIAL_JOB_S'
+#: A relay's job's limit, s, in its environment; '' none (--measure). Whether the suite laid a watchdog of its own.
+LIMIT, _OWN = 'COAXIAL_JOB_S', [False]
 
 
 def timeout(name: str) -> int:
@@ -69,4 +70,14 @@ def watchdog(seconds: float | Callable[[], float]):
     """Every thread's stack printed and the process gone `left(seconds)` on: a hung suite says where, and its
     emulators go with it (tools.emu.emulator's job object)."""
     if (after := left(seconds)) is not None and after > 0.0:
+        _OWN[0] = True
         faulthandler.dump_traceback_later(after, exit=True)
+
+
+def stacks_told():
+    """Every thread's stack printed STACKS_S before the relay's cut, the process left to it, where that cut is a kill with
+    no word of where the job stood: Windows' - off it the relay asks as it cuts (`focus.last_words`) -; not over a suite's
+    own `watchdog`. Laid anew before each test: a page's loop run in one lets go of the only timer there is."""
+    limit = os.environ.get(LIMIT)
+    if os.name == 'nt' and limit and not _OWN[0] and (after := _till(limit) - STACKS_S) > 0.0:
+        faulthandler.dump_traceback_later(after)

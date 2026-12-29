@@ -7,7 +7,8 @@ import re
 import sys
 
 from tools.dev.focus import chosen
-from layout_crash_kit import test_a_crash_names_its_test, test_waits_in_a_row_end_before_the_cut
+from layout_crash_kit import (test_a_crash_names_its_test, test_a_cut_suite_says_where_it_stood,
+                              test_waits_in_a_row_end_before_the_cut)
 from agent_text_kit import TESTS as AGENT
 from commit_rules_kit import test_a_commits_message_says_no_maker, test_each_rule_of_the_commit_refuses_its_breach
 from structure_kit import HERE, REPO, Report
@@ -443,7 +444,8 @@ ROSTER = (test_target_briefs, test_emulation_is_transparent, test_nothing_is_wea
           test_counts_are_measured, test_notebooks_are_papers, test_notebooks_are_their_sources,
           test_a_paper_is_run_again_where_its_code_changed, test_the_readme_is_its_sources,
           test_no_dates_in_the_tree, test_prose_names_its_machines,
-          test_every_suite_runs, test_a_crash_names_its_test, test_waits_in_a_row_end_before_the_cut, test_a_suite_cut_short_keeps_its_seconds,
+          test_every_suite_runs, test_a_crash_names_its_test, test_waits_in_a_row_end_before_the_cut, test_a_cut_suite_says_where_it_stood,
+          test_a_suite_cut_short_keeps_its_seconds,
           test_docs_name_only_the_tree, *AGENT, test_each_rule_of_the_commit_refuses_its_breach, test_a_commits_message_says_no_maker,
           test_the_robots_structs_carry_no_padding)
 
