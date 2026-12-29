@@ -20,7 +20,7 @@ from machine.rig.links import EMULATOR_URL, NATIVE_URL
 TIERS = ('SIM', 'EMU', 'NAT')
 #: The URL a software tier's pages open; NAT's port is the board's own.
 URLS = {'SIM': NATIVE_URL, 'EMU': EMULATOR_URL}
-#: Where the tier is kept: beside the terminal's stall log (`terminal.ui.screen.STALL_LOG`).
+#: Where the tier is kept: beside the terminal's stall log (`terminal.ui.frame_watch.STALL_LOG`).
 KEPT = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~/.cache'), 'coaxial_63100',
                     'tier.json')
 

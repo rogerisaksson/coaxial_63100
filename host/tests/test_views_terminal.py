@@ -3,7 +3,9 @@ import atexit
 import sys
 
 from tools.dev.focus import chosen
-from tools.dev.job_limit import bounded, watchdog
+from tools.dev.job_limit import watchdog
+from frame_watch_kit import (test_a_frame_at_work_past_its_time_is_said_and_its_page_goes_on, test_a_frame_done_in_time_is_not_said,
+                             test_a_stalled_frame_leaves_its_stack)
 from views_terminal_stand_kit import test_the_stand_shows_its_acts
 from views_kit import Report
 
@@ -11,10 +13,6 @@ from views_kit import Report
 #: two, each a page shown again on UI beats; the stretch the host left alone held to them as stated, as a step's
 #: typical call is its batches' least (`timed_kit`). One stretch of the wall's read a loaded host's late wakes.
 DRAWN_HZ, DRAWS = 2.5, 6
-#: A stalled draw (`test_a_stalled_frame_leaves_its_stack`): how long it stands, s, three of the 0.2 s STALL_S held to
-#: there; how long by hand it stands on till its stack is in the stall log, s - in a relay's job what is left of its
-#: limit (`job_limit.bounded`): the watchdog's thread a loaded host's to wake.
-STOOD_S, NAMED_S = 0.6, 5.0
 
 
 def test_the_screen_keeps_its_own_rate(report):
@@ -47,44 +45,6 @@ def test_the_screen_keeps_its_own_rate(report):
     report.check('between two draws the frame is shown again at UI_HZ',
                  len(drawn) == DRAWS and max(again, default=0) >= screen.UI_HZ / DRAWN_HZ - 2,
                  '%d draws, each but the last shown %s times till the next' % (len(drawn), again))
-
-
-def test_a_stalled_frame_leaves_its_stack(report):
-    """A page in a console whose frame stands past STALL_S appends every thread's stack to its
-    stall log, the stalled call named: HUMANOID froze as the mouse moved on the bench, not here."""
-    import io
-    import os
-    import tempfile
-    import time
-    from rich.console import Console
-    from terminal.ui import screen
-    was, drawn = (screen.STALL_S, screen.STALL_LOG), []
-    with tempfile.TemporaryDirectory() as tmp:
-        log = os.path.join(tmp, 'stalls.txt')
-
-        def logged():
-            try:
-                with open(log, encoding='utf-8') as f:
-                    return f.read()
-            except OSError:
-                return ''
-
-        def stalled_draw():
-            drawn.append(len(drawn))
-            if len(drawn) == 2:     # stood past STALL_S, and on till its stack is in the log where the host is late
-                time.sleep(STOOD_S)
-                until = time.monotonic() + bounded(NAMED_S)
-                while 'stalled_draw' not in logged() and time.monotonic() < until:
-                    time.sleep(0.01)
-            return 'frame %d' % len(drawn)
-        screen.STALL_S, screen.STALL_LOG = 0.2, log
-        try:
-            screen.run_view(Console(file=io.StringIO()), True, 0.05, 3, stalled_draw, scroll_keys=False)
-        finally:
-            screen.STALL_S, screen.STALL_LOG = was
-        with open(log, encoding='utf-8') as f:
-            text = f.read()
-    report.check('a frame past STALL_S leaves the stack of its stalled draw', 'stalled_draw' in text, text[-300:])
 
 
 def test_the_chrome_at_its_edges(report):
@@ -497,7 +457,8 @@ def test_the_attitude_draws_here_till_its_process_is_up(report):
 
 
 ROSTER = (test_the_stand_shows_its_acts, test_the_page_tool_holds_one_frame, test_the_screen_keeps_its_own_rate,
-          test_a_stalled_frame_leaves_its_stack, test_the_thermal_page_arms_with_the_break_in,
+          test_a_stalled_frame_leaves_its_stack, test_a_frame_at_work_past_its_time_is_said_and_its_page_goes_on,
+          test_a_frame_done_in_time_is_not_said, test_the_thermal_page_arms_with_the_break_in,
           test_the_chrome_at_its_edges,
           test_each_page_draws_on_a_terminal, test_the_console_it_draws_on,
           test_the_crt_draws_on_the_terminal, test_the_terminal_is_asked_how_tall_a_cell_is,

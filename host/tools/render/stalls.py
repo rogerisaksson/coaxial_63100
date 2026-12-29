@@ -5,7 +5,7 @@
     python tools/render/stalls.py --all              # every page and suite that wrote one
     python tools/render/stalls.py --since YYYY-MM-DD --frames 6
 
-A page in a console dumps every thread's stack once a frame passes `screen.STALL_S` (`screen.STALL_LOG`); each
+A page in a console has every thread's stack said once a frame passes STALL_S (`terminal.ui.frame_watch`); each
 run that opens a console writes its header first, its time and command line. A stall is read as the header
 before it and the stack of the thread in `run_view` - the page's own -, its innermost `--frames` frames named
 (folder/file:line:function); stalls alike in those are counted together.
@@ -71,15 +71,15 @@ def told(stalls, everyone=False, since='', frames=4, listed=12):
 
 
 def main(argv=None):
-    from terminal.ui import screen
+    from terminal.ui import frame_watch
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('--all', action='store_true', help='every run that wrote one, not the terminal sessions alone')
     p.add_argument('--since', default='', help='from this day on, YYYY-MM-DD')
     p.add_argument('--frames', type=int, default=4, help="the page thread's innermost frames a stall is named by")
-    p.add_argument('--log', default=screen.STALL_LOG)
+    p.add_argument('--log', default=frame_watch.STALL_LOG)
     args = p.parse_args(argv)
     if not os.path.exists(args.log):
-        print('no stall log at %s: no frame has passed %.1f s' % (args.log, screen.STALL_S))
+        print('no stall log at %s: no frame has passed %.1f s' % (args.log, frame_watch.STALL_S))
         return 0
     with open(args.log, encoding='utf-8', errors='replace') as f:
         stalls = read(f.read())

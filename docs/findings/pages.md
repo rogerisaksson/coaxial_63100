@@ -68,6 +68,15 @@ The terminal's pages and what they draw. The host's other findings:
   suspect stands: a page started before `bus_block.FIELDS` changed (play and
   flex then; delta, delta_d and ahead) reads a block of
   another layout - a page is restarted after a pull.
+- A page whose frame worked past 3 s could end the terminal, nothing said: its
+  watch was faulthandler's timer, that reads every thread's stack from a thread
+  of C's while they run on, and a call's frame or code let go of was read as it
+  went. SHAFT ANGLE ended by an access violation in 3 of 3 with the watch
+  falling in a frame's drawing, lived in 6 of 6 with it in the wait for the
+  beat; a page whose calls go 400 deep ended in 7 of 8, within ten frames. Said
+  by a thread of Python's, the interpreter's lock held
+  (`terminal.ui.frame_watch`), it is drawn to its end in 8 of 8, each frame
+  said, and no module of the robot's takes that timer (`layout_unheld_kit`).
 - THERMAL OBSERVER said `AFE off` with AFE_ON high: no reading yet, the first
   sample is 30 s after opening. The page says which now.
 - THERMAL OBSERVER and the side columns, a review's 29 findings against the

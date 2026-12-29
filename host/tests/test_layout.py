@@ -13,6 +13,7 @@ from agent_text_kit import TESTS as AGENT
 from commit_rules_kit import test_a_commits_message_says_no_maker, test_each_rule_of_the_commit_refuses_its_breach
 from structure_kit import HERE, REPO, Report
 import layout_dated_kit
+from layout_unheld_kit import test_no_module_has_its_threads_read_unheld
 import layout_weak_kit
 from layout_wmi_kit import test_no_module_asks_windows_wmi
 
@@ -440,7 +441,7 @@ def test_the_robots_structs_carry_no_padding(r):
 
 
 ROSTER = (test_target_briefs, test_emulation_is_transparent, test_nothing_is_weak, test_null_has_its_header,
-          test_no_module_asks_windows_wmi,
+          test_no_module_asks_windows_wmi, test_no_module_has_its_threads_read_unheld,
           test_counts_are_measured, test_notebooks_are_papers, test_notebooks_are_their_sources,
           test_a_paper_is_run_again_where_its_code_changed, test_the_readme_is_its_sources,
           test_no_dates_in_the_tree, test_prose_names_its_machines,

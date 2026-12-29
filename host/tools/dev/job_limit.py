@@ -77,7 +77,8 @@ def watchdog(seconds: float | Callable[[], float]):
 def stacks_told():
     """Every thread's stack printed STACKS_S before the relay's cut, the process left to it, where that cut is a kill with
     no word of where the job stood: Windows' - off it the relay asks as it cuts (`focus.last_words`) -; not over a suite's
-    own `watchdog`. Laid anew before each test: a page's loop run in one lets go of the only timer there is."""
+    own `watchdog`. The timer reads threads that run, no lock held, and may end the process it reads (`layout_unheld_kit`):
+    one about to be cut has that to lose alone, and one that stands in C with the interpreter's lock is said by it too."""
     limit = os.environ.get(LIMIT)
     if os.name == 'nt' and limit and not _OWN[0] and (after := _till(limit) - STACKS_S) > 0.0:
         faulthandler.dump_traceback_later(after)

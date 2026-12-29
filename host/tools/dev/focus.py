@@ -163,8 +163,8 @@ def chosen(tests, argv):
     """`picked`'s tests, each as its suite runs it, its seconds said after it (TOOK_RE): what the
     gate's runner measures a test's work by (`ci.measured`), its slices cut by (`picked`); where it stands said
     before the relay's cut of it (`job_limit.stacks_told`)."""
+    stacks_told()
     for test in picked(tests, argv):
-        stacks_told()
         started = time.perf_counter()
         yield test
         print('took %.1f s: %s' % (time.perf_counter() - started, test.__name__[5:]), flush=True)

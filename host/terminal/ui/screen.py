@@ -2,7 +2,6 @@
 
 Shared: the structure suite fails a definition that lives in two files.
 """
-import faulthandler
 import os
 import re
 import sys
@@ -20,7 +19,7 @@ from coaxial.errors import DeviceStateError, NoReplyError, RigError
 from machine.process import collector
 from machine.rig.modes import HARDWARE, SIMULATED
 from machine.rig import ansi
-from terminal.ui import bindings, reds, refresh, sto, tty_out, window
+from terminal.ui import bindings, frame_watch, reds, refresh, sto, tty_out, window
 from terminal.ui.beat import UI_HZ, Beat, aim, drawn_next, settled
 from terminal.ui.console import SELECT_KEYS, Keys, ignore
 from terminal.ui.rate import rate_of
@@ -157,12 +156,6 @@ def gauge(fraction, width, hot=THROTTLE_AT):
 FPS_CAP, FEED_HZ = 30.0, 20.0
 
 from terminal.ui.tty_out import SYNC_BEGIN, SYNC_END
-
-#: A frame of a page in a console past STALL_S dumps every thread's stack, appended to STALL_LOG:
-#: HUMANOID froze as the mouse moved on the bench, and not here in 300 frames under 6 070 sweeps.
-STALL_S = 3.0
-STALL_LOG = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~/.cache'), 'coaxial_63100',
-                         'stalls.txt')
 
 #: Default rig URI when none is passed on the command line.
 PORT = NATIVE_URL
@@ -363,7 +356,7 @@ class _Frames:
         self.count += 1
         started, idle_until, work_s = time.monotonic(), None, None
         if self.stalls is not None:
-            faulthandler.dump_traceback_later(STALL_S, file=self.stalls)
+            self.stalls.armed()
         began = time.perf_counter()
         at = aim(self.beat, began)
         if self.can_hold and self.flushed is not None and not self.flushed():
@@ -376,7 +369,7 @@ class _Frames:
         else:
             worked, work_s = self._bare(draw, began, at)
         if self.stalls is not None:
-            faulthandler.cancel_dump_traceback_later()
+            self.stalls.let_go()
         wrote_at = max(at, worked)
         self.beat.wrote(wrote_at)        # a frame not drawn gives its slot up all the same: the beat goes on
         settled()
@@ -449,7 +442,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None, *, tick=N
     leaves - 'menu', 'quit' or a page's code - returned; the arrows no row binds page the column,
     the rest and the wheel to `on_input` (keys, wheel)."""
     period = refresh.laid(max(period, 1.0 / FPS_CAP))
-    beat, stalls = Beat(period), _stall_log() if console else None
+    beat, stalls = Beat(period), frame_watch.begun() if console else None
     try:
         with collector.Held(), tty_out.high_res_timer(), curtain(board_view) as page, Keys(
                 console, mouse=mouse, select=select, pan=on_pan is not None,
@@ -473,26 +466,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None, *, tick=N
     finally:
         settled()
         if stalls is not None:
-            faulthandler.cancel_dump_traceback_later()
             stalls.close()
-
-
-def _stall_log():
-    """STALL_LOG open to append, a line naming the page's start; None where it cannot be."""
-    out = None
-    try:
-        os.makedirs(os.path.dirname(STALL_LOG), exist_ok=True)
-        out = open(STALL_LOG, 'a', encoding='utf-8')
-        out.write('%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), ' '.join(sys.argv)))
-        out.flush()
-        return out
-    except OSError:
-        if out is not None:
-            try:
-                out.close()
-            except OSError:
-                pass
-        return None
 
 
 class Freshness:
