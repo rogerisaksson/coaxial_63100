@@ -77,6 +77,12 @@ The terminal's pages and what they draw. The host's other findings:
   by a thread of Python's, the interpreter's lock held
   (`terminal.ui.frame_watch`), it is drawn to its end in 8 of 8, each frame
   said, and no module of the robot's takes that timer (`layout_unheld_kit`).
+- A terminal that found no C compiler drew every page in numpy, slow and with
+  no word of it, the libraries built beside it: raster, identify, vision, way
+  and prefetch each asked for the compiler before the library. SHAFT ANGLE's
+  first frame took 2.8 s for 0.55, each after it 62 ms for 27. What is built is
+  loaded now, and a core neither built nor to be built says so
+  (`tools.cores.found`).
 - THERMAL OBSERVER said `AFE off` with AFE_ON high: no reading yet, the first
   sample is 30 s after opening. The page says which now.
 - THERMAL OBSERVER and the side columns, a review's 29 findings against the

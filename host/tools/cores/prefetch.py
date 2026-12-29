@@ -14,7 +14,7 @@ import time
 
 import numpy as np
 
-from tools.cores import build
+from tools.cores import build, found
 
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'prefetch.c')
 FLAGS = ('-O3',) + build.native()
@@ -38,10 +38,8 @@ def current() -> bool:
 
 
 def ensure():
-    """Compile and load `prefetch.c` if a host C compiler is available."""
-    if build.find_cc() is None:
-        return None
-    return lib()
+    """`prefetch.c` loaded, built where it is not yet; None where neither can be (`found`)."""
+    return None if found.library([SOURCE], [], 'prefetch', FLAGS) is None else lib()
 
 
 @functools.lru_cache(maxsize=1)

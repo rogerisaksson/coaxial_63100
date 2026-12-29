@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
 
 from tools.dev.focus import chosen
+from cores_found_kit import test_a_built_core_is_loaded_with_no_compiler
 from gynoid_kit import Report
 from libm_laid import ANNEX, EXACT
 from machine import sown
@@ -317,7 +318,7 @@ def test_the_tables_are_their_tools(report):
 ROSTER = (test_the_tables_are_their_tools, test_c_arrays_scalars_and_twin_agree_to_the_bit, test_the_draws_digest_is_pinned,
           test_errors_under_one_unit_in_the_last_place, test_special_values_as_annex_f, test_odd_and_even_to_the_bit,
           test_powers_a_double_holds_are_exact, test_every_length_through_tails_and_chunks, test_the_codes_calls_are_the_twins_bits,
-          test_traced_arrays_take_it_in_c, test_values_stay_in_their_ranges)
+          test_traced_arrays_take_it_in_c, test_values_stay_in_their_ranges, test_a_built_core_is_loaded_with_no_compiler)
 
 
 def main(argv=None):

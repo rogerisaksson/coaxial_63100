@@ -6,7 +6,7 @@ import threading
 
 import numpy as np
 
-from tools.cores import build
+from tools.cores import build, found
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
 VISION_C = os.path.join(_DIR, 'vision.c')
@@ -41,10 +41,10 @@ def ensure():
 
 @functools.lru_cache(maxsize=1)
 def library():
-    """Compile and load `vision.c`, or return `None` when no host C compiler is available."""
-    if build.find_cc() is None:
+    """`vision.c` loaded, built where it is not yet; None where neither can be (`found`)."""
+    path = found.library(VISION_SOURCES, [], 'vision', VISION_FLAGS)
+    if path is None:
         return None
-    path, _warn = build.cached(VISION_SOURCES, [], 'vision', VISION_FLAGS)
     lib = ctypes.CDLL(path)
     i32, i64, f32, f64, vp = (ctypes.c_int32, ctypes.c_int64, ctypes.c_float,
                               ctypes.c_double, ctypes.c_void_p)

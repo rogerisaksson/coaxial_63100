@@ -116,9 +116,10 @@ def _evaded(M, J, act, free, short):
 def _solve():
     """The shield's QP: the stack's dual active set in C (`tools.cores.qp`, wbc_qp.c: `qp.solve` bit for bit on an
     exact host - numpy's 207 us a solve with the robot sat, its shield short on every pass), `qp.solve` itself where
-    no host compiler builds it."""
+    it is neither built nor can be: no compiler here."""
+    from tools.cores import wbc
     from tools.cores.build import find_cc
-    if find_cc() is None:
+    if find_cc() is None and not wbc.current():
         return qp.solve
     from tools.cores import qp as c_qp
     return c_qp.solve

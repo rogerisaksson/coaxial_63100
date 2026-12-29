@@ -8,7 +8,7 @@ import threading
 import numpy as np
 
 from tools import REPO
-from tools.cores import build
+from tools.cores import build, found
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 WAY_C = os.path.join(_HERE, 'way.c')
@@ -33,10 +33,10 @@ def ensure():
 
 @functools.lru_cache(maxsize=1)
 def library():
-    """Compile and load `way.c` with `wbc_libm.c`, or return `None` without a C compiler."""
-    if build.find_cc() is None:
+    """`way.c` loaded with `wbc_libm.c`, built where it is not yet; None where neither can be (`found`)."""
+    path = found.library(WAY_SOURCES, WAY_INCLUDES, 'way', WAY_FLAGS)
+    if path is None:
         return None
-    path, _warn = build.cached(WAY_SOURCES, WAY_INCLUDES, 'way', WAY_FLAGS)
     lib = ctypes.CDLL(path)
     i32, f64, vp = ctypes.c_int32, ctypes.c_double, ctypes.c_void_p
     lib.wy_apart.argtypes = [i32, vp, i32, vp, vp, vp, vp]

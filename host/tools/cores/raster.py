@@ -7,7 +7,7 @@ import threading
 
 import numpy as np
 
-from tools.cores import build, raster_drape
+from tools.cores import build, found, raster_drape
 
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster.c')
 CELLS_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_cells.c')
@@ -108,10 +108,10 @@ def ensure():
 
 @functools.lru_cache(maxsize=1)
 def library():
-    """Compile and load `raster.c`, or return `None` when no host C compiler is available."""
-    if build.find_cc() is None:
+    """`raster.c` loaded, built where it is not yet; None where neither can be (`found`)."""
+    path = found.library(SOURCES, [], 'raster', FLAGS)
+    if path is None:
         return None
-    path, _warn = build.cached(SOURCES, [], 'raster', FLAGS)
     lib = ctypes.CDLL(path)
     i32, u32, f64, vp = ctypes.c_int, ctypes.c_uint32, ctypes.c_double, ctypes.c_void_p
     lib.rs_moved.argtypes = [i32, vp, vp, i32, vp, vp, vp, vp, vp]

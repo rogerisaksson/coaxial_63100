@@ -8,7 +8,7 @@ import threading
 import numpy as np
 
 from tools import REPO
-from tools.cores import build
+from tools.cores import build, found
 
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'identify.c')
 HEM = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'identify_hem.c')
@@ -35,10 +35,10 @@ def ensure():
 
 @functools.lru_cache(maxsize=1)
 def _lib():
-    """Compile and load `identify.c` with `wbc_libm.c`, or return `None` if no C compiler exists."""
-    if build.find_cc() is None:
+    """`identify.c` loaded with `wbc_libm.c`, built where it is not yet; None where neither can be (`found`)."""
+    path = found.library(SOURCES, INCLUDES, 'identify', FLAGS)
+    if path is None:
         return None
-    path, _warn = build.cached(SOURCES, INCLUDES, 'identify', FLAGS)
     lib = ctypes.CDLL(path)
     i32, f64, vp = ctypes.c_int, ctypes.c_double, ctypes.c_void_p
     lib.id_lowpass.argtypes = [vp, i32, i32, f64]
