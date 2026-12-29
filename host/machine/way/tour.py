@@ -279,7 +279,8 @@ class HouseTour:
                      and (self.t + dt >= t_end - 1e-4))
         active = pre_need or post_need
         matched = (doing in af_targets, doing == target)[pre_need]
-        ready = (playing is None) and matched
+        # a rise is over with its leave: told by the stand alone, the tour went on as the robot's tread off its bed began
+        ready = (playing is None) and matched and not d_now.get('leaving')
         cap = (_T['rise_wait_cap_s'], _T['seat_wait_cap_s'])[pre_need]
         dwell_next = (0.0, self._dwell + dt)[active and ready]
         hold_next = (0.0, self._hold + dt)[active]

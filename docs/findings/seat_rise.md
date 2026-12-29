@@ -95,3 +95,13 @@ barrier's support to reach back to them.
   down first 1.0, for 0.8 before.
 - The wait has no end of its own still. A fist beside the seat ended it so once
   (`acts_hands.sought`), one swung against the seat's front another time.
+
+## Risen before it treads off
+
+- The rise off the bed was held to be over with its rows: the pelvis was 0.73 m
+  up of 0.89, still going, and a tread begun there struck the bed's side with a
+  foot. Of 38 starts one fell on the walk as it was, 5 on the straighter one.
+- The leave waits for the knees now, within 20 degrees of how they stand
+  (`leave.up`). None of the same first 12 starts falls.
+- The house tour went on once the robot had stood for 1.5 s, and that is when
+  the tread began. The tour hears of a leave under way now (`leaving`).

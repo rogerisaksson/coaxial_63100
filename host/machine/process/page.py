@@ -104,7 +104,7 @@ def state(g, torque, power, watts, ratio, fallen_at, says=(), *, refused=None, h
             'eyes': bool(g.get('eyes')), 'seen': g['keep'].view() if g['keep'] is not None else None,
             'things': g['things'], **dict(zip(('named', 'groups', 'buildings'), named(g))),
             'doing': doing(g), 'entry': g.get('active_entry'),
-            'playing': (g.get('played') or {}).get('name'),
+            'playing': (g.get('played') or {}).get('name'), 'leaving': (g.get('_errand') or {}).get('kind') == 'leave',
             'recover': None if fallen_at is None else RECOVER_S - (g['t'] - fallen_at),
             'ratio': min(ratio, DISPLAY_RATIO_CAP), 'headroom': min(headroom, DISPLAY_RATIO_CAP), 'says': tuple(says), 'refused': refused,
             'buses': buses,

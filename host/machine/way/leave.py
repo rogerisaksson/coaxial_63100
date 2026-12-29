@@ -22,6 +22,10 @@ import math
 from machine import libm
 
 
+#: How much more bent than it stands a knee may be as the robot has risen, rad.
+BENT_RAD = 0.35
+
+
 def rows(nothing, to_face):
     """The errand's phases (`errand.on_rows`): risen, away onto the point out where it does not stand clear already, still
     there, round onto its heading."""
@@ -68,9 +72,13 @@ def over(g, gym, er, heard_fn, facing=None):
 
 
 def up(c, er):
-    """Whether the robot's rise has ended (`risen.in_stunt_transient`) and it stands still on its soles."""
+    """Whether the robot's rise has ended (`risen.in_stunt_transient`) and it stands still on its soles, its knees as they stand but for
+    BENT_RAD: its rows done, it was up 0.73 m of 0.89, and a tread begun there had a foot in the bed's side (test_floor)."""
+    from machine.law import modal
     from machine.process import risen, sprung
-    return not risen.in_stunt_transient(c.g) and sprung.doing(c.g) in ('stand', 'rest') and c['idle']
+    knees = modal.CHAIN[:, 1]
+    return (not risen.in_stunt_transient(c.g) and sprung.doing(c.g) in ('stand', 'rest') and c['idle']
+            and all(float(c.g['s']['q'][k]) - float(c.g['posture'][k]) < BENT_RAD for k in knees))
 
 
 def landed(c, er):
