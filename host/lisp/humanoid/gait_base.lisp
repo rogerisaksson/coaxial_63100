@@ -103,11 +103,10 @@
   (task_constraints (maintain_zmp (polygon dynamic_footprint))))
 
 ;; walk on: 1.16 m/s, a woman's normal pace at the robot's leg (1.26 m/s at 0.85 m). The robot's
-;; soles rock heel to toe, its pelvis lists and turns, its arms swing. The robot's pace from the
-;; robot's rhythm, 2.3 steps a second: a step past 0.6 m lands its knee bent 40-48 deg (the
-;; robot's drive 0.95 at 1 Hz) and spends it. The robot's legs 0.03 shorter than standing (0.065
-;; landed its knee at 26 deg, this 23 and 11 after, its hip held through the handover on its
-;; trailing heel: `stride.vaults`); its drive 0.85 for 1.2 m/s there. The robot's shoulders swing 24 deg and its
+;; soles rock heel to toe, its pelvis lists and turns, its arms swing. The robot's beat 2.3 steps a second
+;; (`se2_gaits.STRIDE_HZ`), its drive the one that asks the speed it goes at: its knee lands at 15 deg and stands at
+;; 7, for 22 and 11 with 0.85, its soles set down as on a point (findings/stride.md). The hip is held through the
+;; handover on the trailing heel (`vault.vaults`). The robot's shoulders swing 24 deg and its
 ;; elbows 15 about 25, a person's 23 and 18 about 27
 (stream_inject
   (sequence_id 204)
@@ -116,7 +115,7 @@
                   (mode_arm_fold 0.6))
   (cpg_config
     (frequency 1.15Hz)
-    (amplitude mode_sagittal_drive 0.85)
+    (amplitude mode_sagittal_drive 0.90)
     (amplitude mode_foot_rock 0.6)
     (amplitude mode_pelvis_list 0.43)
     (amplitude mode_pelvis_turn 0.22)

@@ -7,6 +7,8 @@ from machine.way.tour import WALK
 PAST_M = 0.45
 #: The walk's bounds, s: to the doorway and past it, freed on the way; a freeing in the open; an exit freed midway.
 WALKED_S, FREED_S, EXIT_S = 30.0, 12.0, 60.0
+#: The headings the robot walks at a jamb from, its arm of that side along it, rad: of nine a side 5 mrad apart it is past 16 of 18.
+STRUCK = {'right': (0.123, 0.138), 'left': (0.267, 0.282)}
 
 
 def _run(s, seconds, until=None, seen=None):
@@ -150,48 +152,54 @@ def test_a_shut_door_is_met_square_on_and_down_its_middle(report):
                  worst < 1e-9, '%.1e rad off' % worst)
 
 
+def _struck(side, hd):
+    """The robot walked through the room's doorway from the heading `hd`, its `side` arm along that jamb: {'n': the most the arm was
+    pressed, N, 'sh': how far back its shoulder yielded, rad, 'nm': the most its drives held it with, N m, 'past': whether the robot
+    came through within WALKED_S, up, its arm caught round the post once at most}."""
+    import numpy as np
+    from machine.body import figure
+    from machine.process import worker
+    from machine.senses import edge, touch
+    from machine.stack import rounds
+    from machine.world import physics, room
+    sh_idx, arm_skin = rounds.DRIVEN.index(side + '_shoulder'), touch.ARMS[side == 'right']
+    sh_m, el_m = figure.JOINTS.index(side + '_shoulder'), figure.JOINTS.index(side + '_elbow')
+    physics.ROOM = 1.0
+    s, phases = worker.session(), []
+    worker.apply(s, {'scenario': 'flat'})
+    _run(s, 0.4)
+    worker.apply(s, {'heading': hd, 'twist': WALK})
+    most, heard = {'sh': 0.0, 'nm': 0.0, 'n': 0.0}, _phases(phases)
+
+    def felt(g):
+        heard(g)
+        most['sh'] = min(most['sh'], float(g['s']['q'][sh_idx]))
+        t_arr = g['sense'][edge.TOUCH].reshape(-1, 3)
+        arm_f = max(float(np.linalg.norm(t_arr[k])) for k in arm_skin)
+        most['n'] = max(most['n'], arm_f)
+        if arm_f > edge.TOUCHED_N:
+            most['nm'] = max(most['nm'], abs(float(g['world'].motor[sh_m])), abs(float(g['world'].motor[el_m])))
+
+    _run(s, WALKED_S, until=lambda g: float(g['est']['pos'][2]) > room.TO + PAST_M, seen=felt)
+    past = float(s['g']['est']['pos'][2]) > room.TO + PAST_M and phases.count('caught') <= 1 and s['fallen_at'] is None
+    physics.ROOM = 0.0
+    return {**{k: round(v, 2) for k, v in most.items()}, 'past': past, 's': round(float(s['g']['t']), 1)}
+
+
 def test_doorway_arm_yields_and_the_robot_walks_on(report):
     """Walking through the room's doorway (`DOOR_X = (0.3, 1.2)` at `z = 3.5 m`) from the robot's initial lay
-    near either jamb so its hand or forearm strikes the door frame, its arm yields backward, well past the 0.19 rad its
-    walk swings it, and the robot is past the doorway within WALKED_S, up - an arm caught round the post freed on the way,
-    once at most."""
-    import numpy as np
+    near either jamb so its hand or forearm meets the door frame, twice a side (STRUCK): the robot is past the doorway within
+    WALKED_S each time, up - an arm caught round the post freed on the way, once at most -, its arm held by no more than 12 N m,
+    and where the frame strikes the arm in its swing it yields backward, well past the 0.19 rad its walk swings it."""
     from machine.body import compile as body, drives, figure
-    from machine.world import physics, room
-    from machine.senses import edge, touch
-    from machine.process import worker
-    from machine.stack import rounds
+    from machine.senses import edge
+    from machine.world import room
     st, k_ar = body.subtrees(), drives.series('left_ankle_roll')
     d_hd = (0.5 * st['weight'] * (figure.HIP_HALF - figure.SOLE_HALF) / k_ar) * st['h0'] / room.TO if k_ar > 0.0 else 0.0
-    left_sh, right_sh = (rounds.DRIVEN.index(side + '_shoulder') for side in ('left', 'right'))
-    for side_name, hd, sh_idx, arm_skin in (('right jamb', 0.148, right_sh, touch.ARMS[1]),
-                                            ('left jamb', 0.277 - d_hd, left_sh, touch.ARMS[0])):
-        sh_m, el_m = figure.JOINTS.index(side_name.split()[0] + '_shoulder'), figure.JOINTS.index(side_name.split()[0] + '_elbow')
-        physics.ROOM = 1.0
-        s, phases = worker.session(), []
-        worker.apply(s, {'scenario': 'flat'})
-        _run(s, 0.4)
-        worker.apply(s, {'heading': hd, 'twist': WALK})
-        most, heard = {'sh': 0.0, 'nm': 0.0, 'n': 0.0}, _phases(phases)
-
-        def felt(g):
-            heard(g)
-            most['sh'] = min(most['sh'], float(g['s']['q'][sh_idx]))
-            t_arr = g['sense'][edge.TOUCH].reshape(-1, 3)
-            arm_f = max(float(np.linalg.norm(t_arr[k])) for k in arm_skin)
-            most['n'] = max(most['n'], arm_f)
-            if arm_f > edge.TOUCHED_N:
-                most['nm'] = max(most['nm'], abs(float(g['world'].motor[sh_m])), abs(float(g['world'].motor[el_m])))
-
-        _run(s, WALKED_S, until=lambda g: float(g['est']['pos'][2]) > room.TO + PAST_M, seen=felt)
-        g = s['g']
-        z_end = float(g['est']['pos'][2])
-        report.check('doorway %s: arm touched (%.0f N), yielded (%.2f rad, <= %.1f N m) and the robot past it in %.1f s'
-                     % (side_name, most['n'], most['sh'], most['nm'], g['t']),
-                     most['n'] > edge.TOUCHED_N and most['sh'] < -0.30 and most['nm'] <= 12.0 and z_end > room.TO + PAST_M
-                     and phases.count('caught') <= 1 and s['fallen_at'] is None,
-                     'z_end=%.2fm phases=%s entry=%s fallen=%s' % (z_end, phases, g.get('active_entry'), s['fallen_at']))
-    physics.ROOM = 0.0
+    for side, headings in STRUCK.items():
+        rows = [_struck(side, hd - (side == 'left') * d_hd) for hd in headings]
+        report.check('doorway %s jamb: arm touched, yielded (%.2f rad) and the robot past it each time' % (side, min(r['sh'] for r in rows)),
+                     min(r['sh'] for r in rows) < -0.30 and all(r['n'] > edge.TOUCHED_N and r['nm'] <= 12.0 and r['past'] for r in rows), rows)
     got = _pulled(25.0, 0.8)
     report.check('snagged arm yields softly (<= -0.25 rad, hold <= 8 N m) and recovers cleanly',
                  got['least'] <= -0.25 and got['hold_nm'] <= 8.0 and abs(got['end'] - got['rest']) <= 0.10

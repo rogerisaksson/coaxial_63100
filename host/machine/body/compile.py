@@ -266,7 +266,7 @@ def _stride_gait(leg_m, v0, w_l, limb_k, walk_v, walk_hz, f_sw, *, fold_rad, mu,
         'apart_m': round(2.0 * (figure.SOLE_HALF + figure.PAD_M), 3), 'evens': 0.3,
         'soon_s': 2.0 / w_eso, 'rise_u': 0.2, 'fall_u': 0.25, 'arrive_u': 0.9, 'comes_u': 0.25,
         'place_u': 0.55, 'placed_u': 0.45, 'drop_m': 0.15,
-        'leads': 0.5, 'land_share': 1.0,
+        'leads': 0.5, 'land_share': _r.LAND_SHARE, 'rolled': _r.ROLLED,
         'reach_m_s': round(((modes_g['axial_m'] - figure.PAD_M) / reach_s) / s_t, 2) * s_t,
         'reach_s': reach_s,
         'flat_1_s2': limb_k,
@@ -290,7 +290,8 @@ def _twist_gait(v0, w_l, w0, walk_v, run_v, walk_hz, s_t):
         'back_stop_m': round((figure.HEEL - figure.PAD_M) / s_l, 2) * s_l,
         'side_stop_m': round((figure.HIP_HALF + figure.SOLE_HALF) / s_l, 2) * s_l,
         'stop_spread_m': round(walk_v / (_r.STOP_SPREAD_DIV * walk_hz * s_l), 2) * s_l,
-        'walk_hz': walk_hz, 'stand_s': round(round(0.5 * pi / (w0 * s_t), 1) * s_t, 3),
+        'walk_hz': walk_hz, 'stride_hz': _r.STRIDE_HZ / s_t, 'stride_drive': _r.STRIDE_DRIVE,
+        'stand_s': round(round(0.5 * pi / (w0 * s_t), 1) * s_t, 3),
     }
 
 

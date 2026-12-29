@@ -68,16 +68,17 @@ COMES_U = _G['comes_u']
 PLACE_U, PLACED_U, DROP_M = _G['place_u'], _G['placed_u'], _G['drop_m']
 #: And further on by LEADS of the robot's speed past its cruise, over omega.
 LEADS = _G['leads']
-#: And LAND_SHARE of the step's offset short of the robot's capture point along its going, the linear
-#: inverted pendulum's step at its cruise: 1 the walk whose centre of mass passes over the sole it
-#: lands.
-LAND_SHARE = _G['land_share']
+#: And a step's offset short of the robot's capture point along its going, the linear inverted pendulum's step at its
+#: cruise (`lands`): all of it where a sole bears on one place, LAND_SHARE of it where it rolls from its heel to its ball
+#: as a walk's does, its rock's amplitude ROLLED.
+LAND_SHARE, ROLLED = _G['land_share'], _G['rolled']
 #: A sole not down past its swing reaches on down at REACH_M_S, for REACH_S at most.
 REACH_M_S, REACH_S = _G['reach_m_s'], _G['reach_s']
 #: A standing sole is turned about the edge it stands on, 1/s^2: flat, or over its ball as the stride has it.
 FLAT_K = _G['flat_1_s2']
 #: A standing sole's heel rises no further than HEEL_RAD, no faster than HEEL_RAD_S, as the robot's hip goes
-#: ahead of it: its hip let DIP_M down from where it stood over a sole first. The sole is on its edge in full
+#: ahead of it: its hip let DIP_M down from where it stood over a sole first, a sole that rolls none of it (`rolls`).
+#: The sole is on its edge in full
 #: from EDGE_RAD of pitch.
 HEEL_RAD, HEEL_RAD_S, DIP_M, EDGE_RAD = np.radians(_G['heel_deg']), _G['heel_rad_s'], _G['dip_m'], _G['edge_rad']
 #: A standing sole the stride has off folds its knee as its load leaves it, FOLD_RAD with none on it - its leg
@@ -183,6 +184,29 @@ def hurried(aside, om, u, rate, kp, vault=BIG):
     due = np.minimum(libm.log(np.maximum(REACH_M / np.maximum(aside, TINY), 1.0)) / om, vault)
     return np.maximum(1.0, (1.0 - u) / (np.maximum(rate, TINY) * np.maximum(due, np.sqrt(6.0 / kp))))
 
+
+
+def rolls(rock):
+    """How far a gait's soles roll from heel to ball, 0 to 1, by their `rock`'s amplitude: whole from ROLLED on, a walk's."""
+    return np.minimum(np.abs(rock) / ROLLED, 1.0)
+
+
+def lands(rolled):
+    """What of a step's offset short of the robot's capture point a sole lands (`landings.meets`), as far as its gait's soles have
+    `rolled` (`rolls`): all of it set down flat, LAND_SHARE where they roll. The pressure under a sole that rolls goes from
+    h behind its middle to h ahead over the step's T, and the pendulum's capture point is then not S / (e^(om T) - 1) past that
+    middle but (S - 2h) / (e^(om T) - 1) - h + 2h / (om T): 0.84 of it for a sole's length, further on by 2 cm. Landed as if on
+    a point the walk stood on its edge: at 5 % more drive a leg reached its length before its sole was down, one step in two,
+    and the trunk was thrown 25 deg; landed so, not at 10 % (findings/stride.md). On ice the soles are set down flat and land as
+    they did: set down further on they slid."""
+    return 1.0 - (1.0 - LAND_SHARE) * rolled
+
+
+def dips(rolled):
+    """How far the hip is let down before a heel rises, m, as far as the gait's soles have `rolled`: DIP_M flat, none where they
+    roll - let down there the knee landed 3 deg more bent. Held up in every gait, the robot fell as it trod round beside its bed,
+    2 of 12 risings."""
+    return DIP_M * (1.0 - rolled)
 
 
 def cruises(way, drive, turns, going, phi_w):

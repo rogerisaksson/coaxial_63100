@@ -14,7 +14,7 @@ The robot's walk (`sprung.WALK`: stand, sway, step, walk; `ortho.py --walk
 
 | stage | setting | the robot's loop's |
 | --- | --- | --- |
-| master clock | 138 BPM a step (1.15 Hz a stride, gait_base.lisp's walk; `se2.WALK_HZ` 1.14 the walk-on's), free-running, no PLL: the clock turns at `HZ`, the body follows; re-locked only by a half-turn flip when the robot's sway leads the other way (`se2.twisted`, `THETA` + pi) and by a due note waking a dead rhythm (`waits.woken_rows`) | `latent.THETA`, `HZ`, `TURNS` |
+| master clock | 138 BPM a step (1.15 Hz a stride, gait_base.lisp's walk and the walk-on's, `se2_gaits.STRIDE_HZ`), free-running, no PLL: the clock turns at `HZ`, the body follows; re-locked only by a half-turn flip when the robot's sway leads the other way (`se2.twisted`, `THETA` + pi) and by a due note waking a dead rhythm (`waits.woken_rows`) | `latent.THETA`, `HZ`, `TURNS` |
 | grid, groove | hard-quantized: a landing on the beat's share (`u`), the second limb exactly half a turn behind (`LIMBS`), groove 0, humanize 0 - the one deviation the capture point's sidechain hurrying a swing | `stride.beat`, `stride.hurried` |
 | gate | a limb's swing 40 % of the turn, stance 60 (a woman's 60-62): `SWING` 0.4, `PHI_W`; opened by the heel transient, closed by the let-go | `stride.beat`: `on`, `off`, `u`; `leap.standing` |
 | transient | the heel strike: 1.57 of the robot's weight, 0 ms attack, a 24 mm fall, the gate's trigger at 16.2 N (`TOUCH_N`); the sole turned flat at 400 /s^2 (`FLAT_K`), the heel let 0.63 rad up at 6 rad/s at most (`HEEL_RAD`, `HEEL_RAD_S`) | `rocker.heels`, `looks.FORM` |

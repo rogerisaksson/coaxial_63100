@@ -3,7 +3,7 @@
     tip, tipping, tipped = rocker.rocks(rock, rate, acc)    # each sole's pitch as the robot's rock has it
     damped = rocker.settles(kp, kd)                         # a swinging sole's pitch's damping, its landing's
     fold, short = rocker.folds(off, loads, bent)            # a knee's fold before its swing, rad and m
-    rocked, flatten, pin, round, reach = rocker.heels(sole, hips, floor, long, short, off, tip, stance=stance, stepping=stepping, was=was, dt=dt, ground=ground, grip=grip)
+    rocked, flatten, pin, round, reach = rocker.heels(sole, hips, floor, long, short, off, tip, stance=stance, stepping=stepping, was=was, dt=dt, ground=ground, dip=dip, grip=grip)
     level = rocker.pitched(ground)                          # the floor's pitch as the robot's soles take it
 
 Arrays in, arrays out and no branch (tests/test_ortho.py); `machine.law.impedance` renders with it, the
@@ -18,7 +18,7 @@ import numpy as np
 from machine import libm
 from machine.body.figure import ANKLE_H, BALL, SHANK, THIGH
 from machine.law.poise import BIG, HALF_M, TINY, clip
-from machine.law.stride import ALONG, DIP_M, EDGE_RAD, FLAT_K, FOLD_RAD, HEEL_RAD, HEEL_RAD_S, HEEL_UP, LIMBS, ROCK_RAD, UP
+from machine.law.stride import ALONG, EDGE_RAD, FLAT_K, FOLD_RAD, HEEL_RAD, HEEL_RAD_S, HEEL_UP, LIMBS, ROCK_RAD, UP
 from machine.stack.wbc import CONTACT_K
 
 
@@ -48,15 +48,15 @@ def folds(off, loads, bent):
     return fold, (THIGH + SHANK) * (libm.cos(0.5 * bent) - libm.cos(0.5 * (bent + fold)))
 
 
-def heels(sole, hips, floor, long, short, off, tip, *, stance, stepping, was, dt, ground, grip=1.0):
+def heels(sole, hips, floor, long, short, off, tip, *, stance, stepping, was, dt, ground, dip, grip=1.0):
     """A standing sole's turn about the edge it stands on, striding: (the heel's rise asked,
     rad; its turn's acceleration, rad/s^2; how far it stands on an edge, 1 its ball and -1 its
     heel; its middle's acceleration round that edge, the robot's way's frame (2, 3); the hip's height over
     the floor its leg reaches with its heel so, m - `vault.vaults` holds the robot's hip there). Flat; or, its
     stride `off` it, over its ball as far as the robot's rock has its heel up (`tip`); or as far as
     its leg's length asks, the robot's hip ahead of its ball - the heel's rise that lets the leg,
-    `long` m less what its knee's fold shortens it (`short`), reach the robot's hip DIP_M under
-    where it stood over a sole (held there the robot's straight leg reaches 0.26 m ahead at most, the robot's
+    `long` m less what its knee's fold shortens it (`short`), reach the robot's hip `dip` m under
+    where it stood over a sole (`stride.dips`; held there the robot's straight leg reaches 0.26 m ahead at most, the robot's
     step 0.5 m whatever its drive; held where the other leg lands straight instead, a long step's
     compass, its hip came down 1 cm early in each stance and its landing knee bent 28 deg for
     23, its march at 1.3 Hz fell). Flat till it left, a sole 25 cm behind the robot had the robot's
@@ -69,7 +69,7 @@ def heels(sole, hips, floor, long, short, off, tip, *, stance, stepping, was, dt
     inward = np.stack([libm.cos(tilt), 0.0 * tilt, -libm.sin(tilt)], axis=1)
     ball = (place + HALF_M * inward)[:, [ALONG, UP]]
     hip = hips - ball[:, 0]
-    high = floor + ANKLE_H + long - DIP_M - ball[:, 1]
+    high = floor + ANKLE_H + long - dip - ball[:, 1]
     lever = libm.hypot(hip * BALL - high * ANKLE_H, hip * ANKLE_H + high * BALL)
     heel_max = HEEL_RAD * (0.0625 + (1.0 - 0.0625) * clip((grip - 0.25) / 0.25, 0.0, 1.0))
     need = clip(libm.arctan2(-(hip * ANKLE_H + high * BALL), hip * BALL - high * ANKLE_H) + libm.arccos(clip(

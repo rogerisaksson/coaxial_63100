@@ -229,6 +229,7 @@ Six firmware defects, no hardware fault:
 | The whole-body stack: the solver, standing, shoves, the loop in C | [findings/wbc.md](findings/wbc.md) |
 | Leap on the stack: which soles stand from one pass, a hop stood | [findings/leap.md](findings/leap.md) |
 | Orthokinematics, the one way the robot moves: text, a latent loop, the stride, the walk | [findings/orthokinematics.md](findings/orthokinematics.md) |
+| The walk's step: what bends the landing knee, the edge the walk stood on, where a sole that rolls lands, the beat | [findings/stride.md](findings/stride.md) |
 | The whole body's step without an active set: 21 unknowns, four solves | [findings/wrench.md](findings/wrench.md) |
 | What the robot's law senses: edge, estimate, insoles | [findings/sensing.md](findings/sensing.md) |
 | The robot's body identified | [findings/identification.md](findings/identification.md) |

@@ -17,7 +17,7 @@ from machine.body import gait
 from machine.law import treads
 from machine.law.modal import AIM, CELL, CLEAR_M, COM, FLOOR, LOWEST, MAP_ALONG, MAP_AT, MAP_N, MAP_RISE, MAP_WAY, MEET, PLANTED, REST_ON, SOLE, VCOM, W0
 from machine.law.poise import HALF_M, TINY, clip
-from machine.law.stride import (ALONG, APART_M, LAND_SHARE, LAT_LEAD_K, LAT_LED_HI_M, LAT_LED_LO_M, LEADS, LED_MIN_M, LEFT, LIMBS,
+from machine.law.stride import (ALONG, APART_M, LAT_LEAD_K, LAT_LED_HI_M, LAT_LED_LO_M, LEADS, LED_MIN_M, LEFT, LIMBS,
                                 REACH_M, SEA_ROLL, SIDE_CRUISE_M_S, SIDE_RAMP_M_S, SIDE_SEA_M_S, SIDE_THRESH_M_S, STRIDE_M, UNTOLD, UNTURNED, on_spot)
 
 #: How far its own side of the capture point a sole lands at least as the robot turns on the spot, a share of how far
@@ -35,9 +35,9 @@ UNHELD = np.zeros((2, 2))
 
 
 def meets(xi, c, flat, cruise, om, turns, wide, *, across=0.0, reach=REACH_M, apart=APART_M, planted=UNTURNED,
-          rest=UNTOLD, on=0.0, spot=1.0):
+          rest=UNTOLD, on=0.0, spot=1.0, share=1.0):
     """Where each sole lands (2, 2: along, across): meeting the robot's capture point `xi`, a step's offset
-    short of it along its `cruise` and the sole's own side of it by `wide` (`e^(omega t)` on lost 0.06 m/s a
+    (its `share`, `stride.lands`) short of it along its `cruise` and the sole's own side of it by `wide` (`e^(omega t)` on lost 0.06 m/s a
     landing; half a step ahead went 0.2 m/s), or, turning on the `spot`, as far as the other sole was held off
     (EVENS). Within `reach` of `c`, and `apart` (or `wide` sidestepping) its own side of the other sole `flat` as
     planted (`planted` rad the robot's way turned since, so an inside sole in a begun turn never lands under its
@@ -51,7 +51,7 @@ def meets(xi, c, flat, cruise, om, turns, wide, *, across=0.0, reach=REACH_M, ap
     thresh = SIDE_THRESH_M_S - SIDE_SEA_M_S * SEA_ROLL * (1.0 - clip(np.abs(cruise) / SIDE_CRUISE_M_S, 0.0, 1.0))
     w_side = (1.0 - on) * clip((np.abs(across) - thresh) / SIDE_RAMP_M_S, 0.0, 1.0)
     off = np.maximum(wide / (grown + 1.0), EVENS * spot * (1.0 - w_side) * (LIMBS[::-1] * (flat[::-1, LEFT] - xi[LEFT])))
-    meet = xi - np.stack([LAND_SHARE * (cruise * step_s / (grown - 1.0)) - led + 0.0 * LIMBS,
+    meet = xi - np.stack([share * (cruise * step_s / (grown - 1.0)) - led + 0.0 * LIMBS,
                           -led_lat - LIMBS * off], axis=1)
     wide_lo, wide_hi, half_reach = (0.5 * wide) / (grown + 1.0), wide / (grown - 1.0), 0.5 * reach
     told_a = (xi[ALONG] + clip(xi[ALONG] - rest[ALONG], -half_reach, half_reach) / (grown - 1.0)) + 0.0 * LIMBS
@@ -80,7 +80,7 @@ def guarded(meet, over, flat, apart, planted=UNTURNED, hold=UNHELD):
     return np.stack([target[:, ALONG], target[:, LEFT] + held], axis=1)
 
 
-def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, across, reach, stood, u, flying, flown, rest, strides=1.0):
+def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, across, reach, stood, u, flying, flown, rest, strides=1.0, share=1.0):
     """Where each sole lands on a floor told the robot (`treads.footholds`, its frame's map): (its
     cruise no faster than a tread a step, each landing (2, 2) its way's frame, the highest floor
     between each sole and its landing, m, the landing's floor over the felt one, m, and what each
@@ -121,11 +121,11 @@ def on_floor(y, fr, a, rot, c, flat, xi, *, cruise, asked, om, turns, wide, acro
     step_s = np.pi / np.maximum(turns, TINY)
     left_s = step_s * (1.0 - u * flying)
     apart = APART_M * np.minimum(wide / (2.0 * fr[W0]), 1.0) * (1.0 - flown)
-    meet = meets(xi, c, flat, cruise, om, turns, wide, across=across, reach=reach, apart=apart, planted=fr[PLANTED], rest=rest, on=fr[REST_ON], spot=spot)
+    meet = meets(xi, c, flat, cruise, om, turns, wide, across=across, reach=reach, apart=apart, planted=fr[PLANTED], rest=rest, on=fr[REST_ON], spot=spot, share=share)
     s_meet = blas.mm(blas.mm(meet, xz), way) - start
     run = treads.runs(fr[MAP_ALONG], fr[MAP_RISE], told, s_meet + cruise * left_s, s_com, reach, hold)
     cruise = np.minimum(cruise, run.min() * turns / np.pi)
-    meet = meets(xi, c, flat, cruise, om, turns, wide, across=across, reach=reach, apart=apart, planted=fr[PLANTED], rest=rest, on=fr[REST_ON], spot=spot)
+    meet = meets(xi, c, flat, cruise, om, turns, wide, across=across, reach=reach, apart=apart, planted=fr[PLANTED], rest=rest, on=fr[REST_ON], spot=spot, share=share)
     s_meet = blas.mm(blas.mm(meet, xz), way) - start
     s_new, top, land, _run, a[CELL] = treads.footholds(
         fr[MAP_ALONG], fr[MAP_RISE], told, s_meet, s_meet + cruise * left_s, s_now, s_com, reach=reach, hold=hold, gap=gap, step=cruise * step_s)

@@ -1,6 +1,6 @@
 """The robot's soles' rock (`rocker`) rendered into the loop's ask: the pitch it asks of each.
 
-    rock, reach = rocking.rocked(y, fr, a, rot, told, legs, beat, stance=stance)    # into the ask `a`
+    rock, reach = rocking.rocked(y, fr, a, rot, told, legs, beat, stance=stance, dip=dip)    # into the ask `a`
     a[TIPPED] = rocking.pitch_asked(y, fr, eased, level, rock, spring, bears)
 
 Arrays in, arrays out and no branch; `machine.law.impedance` renders with it.
@@ -18,7 +18,7 @@ from machine.law.stride import HEEL_RAD, LEFT
 from machine.stack.wbc import TURN_KD
 
 
-def rocked(y, fr, a, rot, told, legs, beat, *, stance):
+def rocked(y, fr, a, rot, told, legs, beat, *, stance, dip):
     """((each sole's rock, its rate, its acceleration), how high its heel lets its hip stand): its knee's fold before the
     ground, its heel up, its edge, and its settling written into `a`."""
     (ref, rate, acc), (soles, hips, floors, long), (off, u, stepping) = told, legs, beat
@@ -26,7 +26,7 @@ def rocked(y, fr, a, rot, told, legs, beat, *, stance):
     a[PREFOLD], short = rocker.folds(off * (1.0 - u), y[LOAD], fr[KNEE] + a[BEND])
     a[HEELED], flatten, a[EDGE], rounds, reach_h = rocker.heels(
         (blas.mm(soles, rot.T), y[TILT], y[TILT_RATE]), hips, floors, long, short, off,
-        tip, stance=stance, stepping=stepping, was=a[HEELED], dt=fr[DT], ground=fr[GROUND],
+        tip, stance=stance, stepping=stepping, was=a[HEELED], dt=fr[DT], ground=fr[GROUND], dip=dip,
         grip=np.min(y[GRIP]))
     a[SETTLE] = np.concatenate([flatten[:, None] * rot[LEFT], blas.mm(rounds, rot)], axis=1).ravel() + placing.closes(y, a)
     return (tip, tipping, tipped), reach_h

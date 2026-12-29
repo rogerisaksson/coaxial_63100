@@ -16,7 +16,7 @@ LANDS, EASES, NODS_DEG = 1.25, 0.75, 6.0
 #: line; the pelvis rolled up over the standing hip; the toes not back as they lift; its head
 #: still, its feet quiet, no stagger. The landing knee stands 1-3 deg on a take of a woman's
 #: (`mocap.py`): its bound comes down as the landing does (docs/TODO.md).
-FORM = (('knee behind plumb', None, 10.0), ('knee at landing', None, 30.0),
+FORM = (('knee behind plumb', None, 10.0), ('knee at landing', None, 25.0),
         ('leg behind plumb', 12.0, None), ('hip over stance', 3.0, None),
         ('toes back at lift', None, 2.0), ('head bob', None, 30.0),
         ('head fore-aft', None, 45.0), ('head aside', None, 35.0), ('strike', None, 450.0),

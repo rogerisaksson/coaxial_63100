@@ -19,6 +19,8 @@ STOP_M, BACK_STOP_M, SIDE_STOP_M, STOP_SPREAD_M = (
 #: The robot's walk's rhythm, Hz, its brake's and stand's blends, s, and the speed under which a brake has halted
 #: it, m/s.
 WALK_HZ, STAND_S, HALT_M_S = _G['walk_hz'], _G['stand_s'], _DRV['halt_m_s']
+#: The beat and the drive the robot's walk goes on at, its own row's (gait_base.lisp's 204; `stride_kit` holds the two to one).
+STRIDE_HZ, STRIDE_DRIVE = _G['stride_hz'], _G['stride_drive']
 BRAKE_S = 1.0 / WALK_HZ
 
 WASD_GAITS = ('walk', 'walk_back', 'jog', 'strafe_left', 'strafe_right',
@@ -317,9 +319,9 @@ WALK_ON = (
         ' '.join('(stiffness mode_%s %g) (damping mode_%s %g)' % (m, k, m, d) for m, k, d in (
             ('axial_compression', K_WALK, D_WALK), ('lateral_shift', K_WALK, 0.5 * D_WALK),
             ('sagittal_shift', 0, round(0.4 * D_WALK, -1)), ('foot_rock', K_ROCK, D_ROCK))),
-        WALK_HZ,
+        STRIDE_HZ,
         ' '.join('(amplitude mode_%s %g)' % kv for kv in (
-            ('lateral_shift', 0.28), ('sagittal_drive', 0.85), ('limb_lift', 1.05), ('foot_rock', 0.6),
+            ('lateral_shift', 0.28), ('sagittal_drive', STRIDE_DRIVE), ('limb_lift', 1.05), ('foot_rock', 0.6),
             ('pelvis_list', 0.43), ('pelvis_turn', 0.22), ('arm_swing', 0.65), ('stance_width', 0))),
         ' '.join('(phase_offset mode_%s mode_sagittal_drive %ddeg)' % kv for kv in (
             ('lateral_shift', 108), ('pelvis_list', 108), ('pelvis_turn', 0),

@@ -147,7 +147,7 @@ def test_rig_invariant_anatomical_frames_and_capture_gates(report):
 def test_data_oriented_ballistic_wire_and_module_addressing(report):
     """Data-oriented addressing in `tools.sim.ballistic` across flat `<4I62f` wire rows,
     behaviour phases, and branchless module constants."""
-    from machine.law import impedance, stride
+    from machine.law import impedance, se2_gaits, stride
     from machine.texts import ortho
     from machine.process import sprung
     from tools.sim import ballistic
@@ -159,7 +159,7 @@ def test_data_oriented_ballistic_wire_and_module_addressing(report):
     sym_val = ballistic.now(plan, 'walk.amp.2')
     raw_val = ballistic.now(plan, 'wire[3,0,%d]' % col_drive)
     report.check('flat wire[e,r,c] and symbolic walk.amp.2 address the exact same float cell',
-                 abs(sym_val - raw_val) < 1e-6 and abs(sym_val - 0.85) < 1e-6,
+                 abs(sym_val - raw_val) < 1e-6 and abs(sym_val - se2_gaits.STRIDE_DRIVE) < 1e-6,
                  'sym = %.3f, raw = %.3f' % (sym_val, raw_val))
 
     snap = ballistic.snapshot()

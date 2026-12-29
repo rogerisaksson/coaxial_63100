@@ -19,7 +19,7 @@ from tools.sim.ail import FRAME_S, REPEAT_S
 from tools.sim.knobs import expand_variants, merged
 
 #: An ensemble's starts: the walk's drive and its axial target, a run each pair (`handover --ensemble`).
-ENSEMBLE = ((0.84, 0.85, 0.86), (0.028, 0.03, 0.032))
+ENSEMBLE = ((0.89, 0.90, 0.91), (0.028, 0.03, 0.032))
 #: A sole has landed at this share of the robot's weight; the plan has let one go at this.
 LANDED, LET_GO = 0.2, 0.02
 #: The driven play is met where the robot backs this far, m, and stands at its two stops under this, m/s.

@@ -53,6 +53,12 @@ MOMENTUM_1_S_SHARE = 0.3
 NECK_DRIFT_SHARE = 0.035
 ARM_BRAKE_X = 6.0
 REACH_LEG_SHARE = 0.45
+#: The walk's own beat, Hz at the robot's scale, and its drive (`se2_gaits.WALK_ON`, and the walk's row in gait_base.lisp): the
+#: drive that asks the speed it is to go at. A calmer beat falls out of a leap and over a hole (findings/stride.md).
+STRIDE_HZ, STRIDE_DRIVE = 1.15, 0.90
+#: What of a step's offset short of the capture point a sole lands that rolls from its heel to its ball, and the rock's
+#: amplitude from which it rolls so (`stride.lands`).
+LAND_SHARE, ROLLED = 0.75, 0.6
 BLEED_WL_X = 10.0
 
 #: Non-weight-bearing arm snag clamp share, quadratic lag knee, ESO threshold above gearbox drag, and recovery.
