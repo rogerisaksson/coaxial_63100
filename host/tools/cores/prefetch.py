@@ -220,7 +220,12 @@ def _tick_l1(g, add_span):
 
 
 def _collect_l1(g, add_span):
-    """Collect 1 kHz inner-loop structs, active move/engram tables, and vectors into L1."""
+    """Collect 1 kHz inner-loop structs, active move/engram tables, and vectors into L1: the move played first, for its table
+    is the largest there. Last, it had 5 568 bytes to lay in 5 440 to 5 952 left of 24 576, by where the session's arrays lay,
+    and went to L2 8 times of 20."""
+    played = g.get('played')
+    if isinstance(played, dict):
+        _move_spans(add_span, 1, played)
     _tick_l1(g, add_span)
     obs = (g.get('observer') or {}).get('c')
     if isinstance(obs, ctypes.Structure):
@@ -235,9 +240,6 @@ def _collect_l1(g, add_span):
     if isinstance(bus, tuple) and len(bus) >= 2:
         add_span(1, 1, *_struct_span(bus[1]))
     _arrays(add_span, 1, 1, g, ('sense', 'ref_q', 'ref_v', 'eso', 'hold', 'st', 'out', 'a', 'y', 'fr'))
-    played = g.get('played')
-    if isinstance(played, dict):
-        _move_spans(add_span, 1, played)
 
 
 def _solver_spans(solves, active, add_span, code_syms):

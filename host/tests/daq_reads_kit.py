@@ -60,6 +60,45 @@ def test_read_stops_at_its_timeout(report):
                                                           '%d records' % len(got), took, wall))
 
 
+class Late(Told):
+
+    """Told seconds, `late` of them passed between two looks of the consumer's at the clock: kept from its processor there, the
+    reader's thread going on."""
+    late, looks = 0.0, 0
+
+    def perf(self):
+        if self.late and threading.current_thread() is threading.main_thread():
+            self.looks += 1
+            if self.looks == 2:
+                self.sleep(self.late)
+        return Told.perf(self)
+
+    now = perf
+
+
+def test_a_read_woken_late_hands_over_what_came(report):
+    """A read whose time ran out while its thread stood still gives the records that came, not none: 3 329 waited as it gave 0, and the
+    filter core's check read 40 of 40 missing on a gate's runner."""
+    with opened() as device:
+        daq = device.daq
+        if not device.simulated:
+            report.skip('a read woken late', 'the stand-in\'s clock is told, a board\'s is not')
+            return
+        told = device.board.host_clock = Late(device.board.drive.paced)
+        daq.configure('NTC', chain=bessel.design(20000.0, 200.0))
+        device.board.daq.tone(hz=20, rate_hz=20000, amplitude=10000, offset=32768)
+        daq.start()
+        until = time.perf_counter() + bounded(5.0)
+        while daq.buffered['host'] < 2 and time.perf_counter() < until:
+            time.sleep(0.002)
+        told.late = 10.0
+        got = daq.read(40, timeout=5.0)
+        told.late = 0.0
+        waited = daq.buffered['host']
+        daq.stop()
+        report.check('a read woken past its time hands over what came', len(got) == 40, '%d records, %d blocks left' % (len(got), waited))
+
+
 def test_collect_is_one_run(report):
     with opened() as device:
         daq = device.daq

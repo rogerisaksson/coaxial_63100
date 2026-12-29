@@ -221,7 +221,9 @@ class TaskStream:
         return self._done_seen >= self.DONE_LOOKS
 
     def read_buffer(self, count, timeout=None):
-        """`count` blocks off the host buffer, one at a time, until `timeout`."""
+        """`count` blocks off the host buffer, one at a time, until `timeout`: the blocks that have come as it is seen to be out
+        are handed over, for a consumer woken late finds them there. Ended on the clock before the queue was looked in, a read
+        kept 50 ms from its processor gave none of the 3 329 records waiting for it."""
         if self._reader is None:
             raise RigError('nothing is buffering yet - start() puts the '
                            'reader on the link, and read_buffer() takes '
@@ -230,11 +232,15 @@ class TaskStream:
         self._done_seen = 0
         clock = clock_of(self)
         until = None if timeout is None else clock.perf() + timeout
-        while (count < 0 or seen < count) and (until is None or clock.perf() < until):
+        left = -1                                       # the blocks still to hand over once the time is out
+        while (count < 0 or seen < count) and left:
             self._reader.raise_if_failed()
+            if left < 0 and until is not None and clock.perf() >= until:
+                left = len(self._reader)
+                continue
             block = self._reader.take()
             if block:
-                seen += 1
+                seen, left = seen + 1, max(-1, left - 1)
                 yield block
                 continue
             if not self._reader.running:

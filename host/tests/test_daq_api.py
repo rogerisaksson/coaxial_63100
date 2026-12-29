@@ -11,7 +11,7 @@ from coaxial.errors import RigError
 from machine.rig.modes import SIMULATED
 from tools.dev.job_limit import bounded
 from daq_kit import opened
-from daq_reads_kit import (test_a_finite_run_ends_on_its_records, test_collect_is_one_run,
+from daq_reads_kit import (test_a_finite_run_ends_on_its_records, test_a_read_woken_late_hands_over_what_came, test_collect_is_one_run,
                             test_configure_takes_a_designed_chain, test_read_of_a_finite_run, test_read_of_a_running_task,
                             test_read_stops_at_its_timeout, test_sweep_rate_on_every_acquisition)
 from gynoid_kit import Report
@@ -455,7 +455,7 @@ def test_sensor_fields_ride_the_record(report):
 
 
 ROSTER = (test_catalogue, test_pick, test_configure_takes_names_or_a_list,
-          test_read_stops_at_its_timeout, test_collect_is_one_run,
+          test_read_stops_at_its_timeout, test_a_read_woken_late_hands_over_what_came, test_collect_is_one_run,
           test_sweep_rate_on_every_acquisition, test_configure_takes_a_designed_chain,
           test_read_of_a_finite_run, test_a_finite_run_ends_on_its_records, test_read_of_a_running_task,
           test_capture_is_a_single_shot,

@@ -346,6 +346,15 @@ def test_tiered_l1_l2_l3_cache_prefetch_loader(report):
                      tb_addr not in l1_before and tb_addr in l1_active and tb_addr not in l1_released,
                      'before=%s active=%s released=%s' % (tb_addr in l1_before, tb_addr in l1_active, tb_addr in l1_released))
 
+        # In an L1 that the session alone all but fills, as 32 kB is by where its arrays lie, the table is laid first all the same.
+        loader.info = info._replace(l1d=int((loader.tier_bytes[0] + 1024) / prefetch.BUDGET_SHARE))
+        bank.activate(g, {'joints': 'chair_mount'})
+        tight = set(loader.addrs[loader.cuts[3]:loader.cuts[5]].tolist())
+        bank.release(g)
+        loader.info = info
+        prefetch.refresh(g)
+        report.check('a move\'s table is in L1 where the session leaves it no room', tb_addr in tight, '%d lines' % len(tight))
+
         # Hot-swapping a C11 core and Lisp engram updates prefetch status and pins the new shared library.
         c_spec = {
             'type': 'core', 'kind': 'c', 'name': 'pf_sloped_core', 'hook': 'sloped',
