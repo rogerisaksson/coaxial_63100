@@ -87,10 +87,9 @@ class Stood(Exception):
 def _waited(what, wait, most):
     """What `wait` brought in the seconds it is given - what is left of the relay's limit (`job_limit.bounded`), `most`
     by hand -; `Stood` where nothing: the looks after it would be at a page that is not there."""
-    seconds = bounded(most)
-    came = wait(seconds)
+    began, came = time.monotonic(), wait(bounded(most))
     if came is None or came is False:
-        raise Stood('%s: not in the %.0f s waited' % (what, seconds))
+        raise Stood('%s: not in the %.0f s waited' % (what, time.monotonic() - began))
     return came
 
 
@@ -219,10 +218,10 @@ def _stopped_look(term, fed, cells, pid):
 
 
 def _banded(run, term, words, seconds):
-    """Whether the screen's first row came to hold `words`, a page's band, in `seconds`; a page's failure held for
-    Enter (HOLD) answered once on the way."""
+    """Whether the screen's first row came to hold `words`, a page's band, in `seconds`, before the program ended; a
+    page's failure held for Enter (HOLD) answered once on the way."""
     end, answered = time.monotonic() + seconds, False
-    while (left := end - time.monotonic()) > 0.0:
+    while (left := end - time.monotonic()) > 0.0 and run.ended(0) is None:
         lines = term.seen(max(left, STOOD_S))['lines']
         if words in lines[0]:
             return True
@@ -278,13 +277,16 @@ def _looked(run, term, fed, seen, mark, cells, switch):
 
 
 def _standing(run, term, fed):
-    """The last of what the page shows as a wait on it ends: xterm.js' screen, the words written where it tells none."""
+    """How the program stands as a wait on it ends: its exit code where it has ended, the last of what xterm.js shows - of
+    the words written where that tells no screen."""
     fed.passed()
+    code = run.ended(0)
     try:
         lines = term.seen(STOOD_S)['lines']
     except RuntimeError:
         lines = run.shown(max(0, len(run.wrote) - STOOD)).split('\n')
-    return ' / '.join(line.strip() for line in lines if line.strip())[-STOOD:]
+    return '%son the screen: %s' % ('' if code is None else 'the program ended with %s; ' % code,
+                                    ' / '.join(line.strip() for line in lines if line.strip())[-STOOD:])
 
 
 def switched(words):
@@ -316,7 +318,7 @@ def read(words, root, env=None, conpty=None, mark=OPEN):
         try:
             _looked(run, term, fed, seen, mark, cells, switched(words))
         except Stood as stood:
-            seen['stood'] = '%s; on the screen: %s' % (stood, _standing(run, term, fed))
+            seen['stood'] = '%s; %s' % (stood, _standing(run, term, fed))
         finally:
             fed.close()
             run.close()

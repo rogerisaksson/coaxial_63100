@@ -33,16 +33,19 @@ asked.hold(%r)
 
 
 class Standing(Typed):
-    """A terminal whose program echoes what is typed and says STANDS on the key that starts the page."""
+    """A terminal whose program echoes what is typed and says STANDS on the key that starts the page, ended then with
+    `code` where the words it is run by name one."""
 
-    def __init__(self, *_words, **_given):
-        self.wrote, self._held, self._kept = bytearray(b'$ '), threading.Lock(), None
+    def __init__(self, words, *_given, **_named):
+        self.wrote, self._held, self._kept, self.code = bytearray(b'$ '), threading.Lock(), None, None
+        self.ends = int(words[-1]) if words[-1].isdigit() else None
 
     def type(self, text):
         self._heard((STANDS if text == xterm_read.GO else text).encode('ascii'))
+        self.code = self.ends if text == xterm_read.GO else self.code
 
     def _code(self):
-        return None
+        return self.code
 
     def close(self):
         """No program to kill."""
@@ -65,15 +68,17 @@ class Screen:
 
 
 def test_a_page_that_never_shows_is_told_by_its_screen(report):
-    """A program that says a line and stands, no page: `xterm_read.read` ends at the first wait that comes to nothing and
-    tells what it waited for and what stood on the screen - it went on through the looks, each wait taking what was left
-    of the relay's limit, and the job was cut with nothing said."""
+    """A program that says a line and stands, no page, and one that ends then: `xterm_read.read` ends at the first wait
+    that comes to nothing and tells what it waited for, the code of one that ended and what stood on the screen - it went
+    on through the looks, each wait taking what was left of the relay's limit, and the job was cut with nothing said."""
     runtime = xterm_js.Runtime('', (), {}, 'none')
     with (mock.patch.object(xterm_read, 'Typed', Standing), mock.patch.object(xterm_read, 'bounded', lambda _most: 0.0),
           mock.patch.object(xterm_js, 'Xterm', Screen), mock.patch.object(xterm_js, 'runtime', lambda: runtime)):
-        faults = xterm_judged.judged(xterm_read.read(('no', 'page'), HOST, {}))
-    report.check('a page that never shows is told by what was waited for and its screen', faults == [
-        'the page, open or held: not in the 0 s waited; on the screen: $ python -m terminal / here the program stands'], faults)
+        faults = [xterm_judged.judged(xterm_read.read(words, HOST, {})) for words in (('no', 'page'), ('no', 'page', '3'))]
+    stood = 'on the screen: $ python -m terminal / here the program stands'
+    report.check('a page that never shows is told by what was waited for, its end and its screen', faults == [
+        ['the page, open or held: not in the 0 s waited; ' + stood],
+        ['the page, open or held: not in the 0 s waited; the program ended with 3; ' + stood]], faults)
 
 
 def test_a_hold_hears_enter_typed_at_its_first_word(report):
