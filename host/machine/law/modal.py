@@ -144,7 +144,9 @@ STRODE = slice(91, 93)
 #: pass's load and height say (`poise.stands`) -; where it stands; the sole that goes, 1 the right; its centre's targets and
 #: its sole's, the floor told's own, and their rates; where that sole lands, m along it.
 PLACED, PLACING, CARRIED, LEDS, PACES, LANDS = slice(93, 95), 95, 96, slice(97, 104), slice(104, 111), 111
-ASK = 112
+#: And, kept, where each sole is in its step (`machine.law.soled`).
+SOLED = slice(112, 114)
+ASK = 114
 
 #: The robot's modes' numbers, its build's (`[gait.modes]`, `machine.body.gait`).
 _G = gait.table('modes')

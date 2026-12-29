@@ -82,9 +82,9 @@ def _lands(g, in_fwd):
     """The seconds to the swinging sole's landing (`stride.beat`) where the robot leaps in its stride `in_fwd`, else 0."""
     from machine.law import latent, modal, stride
     out, a = g['out'], g['a']
-    _st, _way, _sw, _phi, on, _off, u, _fl, swung = stride.beat(
+    _st, _way, _sw, _phi, _at, on, _off, u, _fl, swung = stride.beat(
         out[latent.SWAY][modal.DRIVE], out[latent.PSI][modal.DRIVE], out[latent.SWAY][modal.LATERAL],
-        out[latent.PSI][modal.LATERAL], float(out[latent.TURNS]), a[modal.SWINGS], a[modal.NEED], lead=a[modal.LEAD],
+        out[latent.PSI][modal.LATERAL], float(out[latent.TURNS]), a[modal.SWINGS], a[modal.NEED], at=a[modal.SOLED], lead=a[modal.LEAD],
         split=a[modal.SPLIT], begun=a[modal.BEGUN], stood=a[modal.STANCE], phi_w=stride.swings(out[latent.SWAY][modal.DRIVE], float(out[latent.TURNS]), a[modal.GOING]))
     return (float((on * (1.0 - u) * (1.0 - a[modal.BEGUN])).max()) / float(swung)
             if in_fwd and float(swung) > 0.5 else 0.0)

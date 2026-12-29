@@ -25,9 +25,9 @@ import numpy as np
 from machine import blas, libm
 from machine.body import gait
 from machine.senses import borne
-from machine.law import landings, latent, placing, poise, rocker, rocking, stride, swing, vault
+from machine.law import landings, latent, placing, poise, rocker, rocking, soled, stride, swing, vault
 from machine.law.posed import posed
-from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BORNE, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, FOOTPRINT, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MASS, NEED, OUTSIDE, PITCH, PITCH_RAD, PLACED, PROP, RAISE, REACH0, REST_AT, REST_ON, RESTS, ROCK, ROT, SAGITTAL, SOLE, SOLE_ACC, SPLIT, STANCE, STRIDES, SWINGS, TILT, TIPPED, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
+from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BORNE, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, FOOTPRINT, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MASS, NEED, OUTSIDE, PITCH, PITCH_RAD, PLACED, PROP, RAISE, REACH0, REST_AT, REST_ON, RESTS, ROCK, ROT, SAGITTAL, SOLE, SOLE_ACC, SOLED, SPLIT, STANCE, STRIDES, SWINGS, TILT, TIPPED, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
 from machine.law.poise import HALF_M, TINY
 from machine.law.stride import ALONG, LEFT, LIMBS, UP
 from machine.law.swing import BETWEEN, FREE_BY, HOT3
@@ -72,9 +72,9 @@ def ask(out, y, fr, a):
     still, beyond = _needed(out, y, a, xi, flat, sway, up, floors=floors, stood=stood, propped=propped, prop=prop)
     ref, rate, acc, placed = placing.led((ref, rate, acc), z, still * stood.min() * (1.0 - propped), (y, fr, a, rot, c, v, om))
     phi_w, lat0 = stride.swings(sway[DRIVE], turns, a[GOING]), ref[LATERAL] - sway[LATERAL] * libm.sin(psi[LATERAL])
-    stepping, way, sweep, phi, on, off, u, flying, swung = stride.beat(
+    stepping, way, sweep, phi, at, on, off, u, flying, swung = stride.beat(
         sway[DRIVE], psi[DRIVE], sway[LATERAL], psi[LATERAL], turns,
-        a[SWINGS], a[NEED], lead=a[LEAD], split=a[SPLIT], begun=begun, stood=stood, phi_w=phi_w, thrown=thrown, lat=lat0)
+        a[SWINGS], a[NEED], at=a[SOLED], lead=a[LEAD], split=a[SPLIT], begun=begun, stood=stood, phi_w=phi_w, thrown=thrown, lat=lat0)
     a[SWINGS], a[SPLIT] = off, stride.split(a[SPLIT], out[latent.HELD], turns, fr[DT], stride.first(a[NEED], still, out[latent.RATE], a[SWINGS], stood, sway[DRIVE], out[latent.ASKED][DRIVE], lat=lat0, beyond=beyond, loads=y[LOAD], phi=phi, phi_w=phi_w))
     driven, swung, kp, kd = _springs(out, fr[MASS], sway, om, swung, begun)
     hurry = _hurries(out, fr, a, (xi, c, flat), (on, u, flying, swung), beyond=beyond, still=still, stood=stood, om=om, kp=kp)
@@ -88,11 +88,10 @@ def ask(out, y, fr, a):
     swaying = (np.abs(ref[LATERAL] - lat_dc - z[LATERAL]) < ON[0]) & (np.abs(rate[LATERAL] - zd[LATERAL]) < ON[1])
     hips, long, short_h = _legs(y, fr, rot, ref, floors, propped)
     up = up + thrown * short_h / CLEAR_M
-    stance, zmp = poise.stands(poise.ignited(c[:2] + both[:2] / (om * om), xi, flat, om, (sweep, phi, phi_w, turns, stepping), stood, was, need=a[NEED], own=stride.ignites(sway[DRIVE], out[latent.ASKED][DRIVE], lat0, 1.0 * (out[latent.HELD] > 1.0)), spot=stride.on_spot(out[latent.ASKED][DRIVE])), xi, low, high, om, out[latent.HELD], up, swaying=swaying,
+    at, zmp = poise.stands(poise.ignited(c[:2] + both[:2] / (om * om), xi, flat, om, (sweep, phi, phi_w, turns, stepping), stood, was, need=a[NEED], own=stride.ignites(sway[DRIVE], out[latent.ASKED][DRIVE], lat0, 1.0 * (out[latent.HELD] > 1.0)), spot=stride.on_spot(out[latent.ASKED][DRIVE])), xi, low, high, om, out[latent.HELD], up, swaying=swaying,
                                beat=(sweep, off, flying, 1.0 * (tilt - rocker.pitched(fr[GROUND]) >= stride.HEEL_RAD)),
-                               bears=(y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), stood=stood, prop=prop, driven=driven, placed=a[PLACED])
-    stance = stance * (1.0 - a[LET_GO])
-    grounded, aloft, upright = np.maximum(stance.max(), propped), 1.0 - stance, stance.max() * (1.0 - propped)
+                               bears=(y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), at=at, prop=prop, driven=driven, placed=a[PLACED])
+    at, stance, grounded, aloft, upright = _held(at, a[LET_GO], propped)
     flew = swing.flew(thrown, grounded, v, y[LOWEST] - floors, shod)
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
     along, reach = _gripped(y, (om * om) * (c[:2] - zmp), c[UP] - fr[FLOOR], np.abs(v[ALONG]) / om, om * np.pi / np.maximum(turns, TINY))
@@ -110,7 +109,7 @@ def ask(out, y, fr, a):
     a[SOLE_ACC], a[RESTS] = swing.rested(a[SOLE_ACC], out, (grounded, aloft, strides), (kp, kd), (floors, y, shod, rot))
     a[TIPPED] = rocking.pitch_asked(y, fr, aloft * stride.eased(u, off), level, rocking.held(rock, cleared), (kp[ROCK], kd[ROCK]), bears)
     a[GOING] += fr[DT] / GOING_S * (blas.mm(y[VSOLE].reshape(2, 3), rot[ALONG]).mean() - a[GOING])
-    a[STANCE], a[COM_ACC], a[STRIDES], a[BORNE], a[BEGUN], a[DIP], a[STRODE] = stance, blas.mm(com, rot), stepping, propped, stride.begins(begun, was, stood, stance, on, off, phi, phi_w=phi_w, thrown=thrown), reach_h - (hips[:, UP] - floors), strides[:, 0]
+    a[SOLED], a[STANCE], a[COM_ACC], a[STRIDES], a[BORNE], a[BEGUN], a[DIP], a[STRODE] = at, stance, blas.mm(com, rot), stepping, propped, stride.begins(begun, was, stood, stance, on, off, phi, phi_w=phi_w, thrown=thrown), reach_h - (hips[:, UP] - floors), strides[:, 0]
     posed(out, y, fr, a, (z, ref, rate, acc, kp, kd), (turn, spun), up, folds=aloft * (1.0 - limbs) * (1.0 - placed), still=still)
     return a
 
@@ -126,6 +125,15 @@ def _needed(out, y, a, xi, flat, sway, up, *, floors, stood, propped, prop):
     past = blas.norm(xi - poise.clip(xi, *poise.spanned((lo + lifted).min(axis=0), (hi - lifted).max(axis=0), prop)))
     a[NEED] = (1.0 - propped) * stood.max() * poise.clip(past / poise.MARGIN_M, 0.0, 1.0) * poise.clip(np.minimum(out[latent.HELD], out[latent.HELD_TO]), 0.0, 1.0)
     return still, beyond
+
+
+def _held(at, let_go, propped):
+    """(where each sole is in its step, a leg let go whole raised; the stance, less by degrees as a leg is let go; whether anything bears the robot;
+    how far each sole is aloft; whether its soles alone bear it)."""
+    at = np.where(let_go >= 1.0, soled.RAISED, at)
+    stance = soled.bears(at) * (1.0 - let_go)
+    grounded = np.maximum(stance.max(), propped)
+    return at, stance, grounded, 1.0 - stance, stance.max() * (1.0 - propped)
 
 
 def _hurries(out, fr, a, where, beat, *, beyond, still, stood, om, kp):

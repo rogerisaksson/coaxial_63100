@@ -9,6 +9,7 @@ import sys
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from landed_kit import test_a_landing_is_counted_by_what_bore_it
+from soled_kit import TESTS as SOLED
 
 #: A sole pressing or not, N; one on the floor, a millimetre over it, in the air, m.
 PRESSED, LIGHT = 300.0, 0.0
@@ -371,7 +372,7 @@ def test_the_pages_run_leap_and_stop(report):
         said == ['hop'] and airs >= 1 and went > 2.0 and s['fallen_at'] is None and sprung.doing(s['g']) in ('stand', 'rest'))
 
 
-ROSTER = [test_the_robots_soles_stand_as_they_bear, test_a_landing_is_counted_by_what_bore_it,
+ROSTER = [test_the_robots_soles_stand_as_they_bear, test_a_landing_is_counted_by_what_bore_it, *SOLED,
           test_a_landing_is_under_the_robot_within_reach,
           test_the_loop_meets_an_airborne_soles_ask, test_forward_leap_scales_with_charge,
           test_the_robot_jumps_high_on_both_feet_from_standing, test_the_robot_hops_and_stands,

@@ -213,7 +213,7 @@ def _held_anew(g, p):
         g['fr'][modal.ROT] = np.array([sh, 0.0, ch, ch, 0.0, -sh, 0.0, 1.0, 0.0])
     if 'a' in g and 'legs' not in p.get('keep', ''):
         a = g['a']
-        a[modal.SWINGS], a[modal.BEGUN], a[modal.LEAD] = 0.0, 0.0, 0.0
+        a[modal.SOLED], a[modal.SWINGS], a[modal.BEGUN], a[modal.LEAD] = 0.0, 0.0, 0.0, 0.0
         a[modal.NEED], a[modal.STRODE], a[modal.STRIDES] = 0.0, 0.0, 0.0
 
 

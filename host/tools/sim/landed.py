@@ -20,8 +20,8 @@ MuJoCo's last step's: its contacts' pushes along their normals, from below where
     touch and go  a sole landed that is let go again within FLICKER_S
     pushed aloft  a sole not standing that a face pushes TOUCH_N and more through PUSHED_S and more: toes on a riser
 
-The stride keeps where a sole stands in the law's arrays, a flag a function, and no test walks them
-(docs/findings/states.md): what is counted here is where those flags and the world part.
+Where a sole is in its step is one value of the law's (`machine.law.soled`), walked whole on its own words; what is counted
+here is where it and the world part (docs/findings/stride_states.md).
 """
 import argparse
 import json

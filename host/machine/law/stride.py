@@ -1,7 +1,7 @@
 """The robot's stride on its latent loop: when a limb swings, where its sole lands, how a sole rolls.
 
     phi_w = stride.swings(drive, turns, going)              # rad: how far round the robot's rhythm a limb swings
-    stepping, way, sweep, phi, on, off, u, flying, swung = stride.beat(drive, psi, sway, lateral, turns, was, need, lead, split, begun, stood, phi_w, thrown)
+    stepping, way, sweep, phi, at, on, off, u, flying, swung = stride.beat(drive, psi, sway, lateral, turns, was, need, at, lead, split, begun, stood, phi_w, thrown)
     start = stride.first(need, still, rate, was, stood, drive, asked, lat=lat, ...)    # rad: a step begun at once
     split = stride.split(split, support, turns, dt, start)   # rad: each limb's own shift
     hurry = stride.hurried(aside, om, u, swung, kp, vault)           # (2,), 1 unhurried
@@ -27,6 +27,7 @@ import numpy as np
 from machine import blas, libm
 from machine.body import drives as _drives, gait
 from machine.body.figure import TOE_M
+from machine.law import soled
 from machine.law.poise import BIG, EARLY, HALF_M, TINY, clip
 
 SEA_ROLL = float(_drives.track('left_ankle_roll') > 0.0)
@@ -59,6 +60,8 @@ AHEAD_M_S = _G['ahead_m_s']
 #: its swing, comes down over the last FALL_U and is over its landing ARRIVE_U through it.
 REACH_M, APART_M, SOON_S = _G['reach_m'], _G['apart_m'], _G['soon_s']
 RISE_U, FALL_U, ARRIVE_U = _G['rise_u'], _G['fall_u'], _G['arrive_u']
+#: A sole landed in the last COMES_U of its swing has come down: the other may begin to leave (`beat`).
+COMES_U = _G['comes_u']
 #: A swing down a step - its landing DROP_M and more under the floor it stands on, less in its share - is over that
 #: landing PLACE_U through its swing and comes down to it over its last PLACED_U: a human's leg pull-through, then
 #: foot placement. Read at 0.45, 0.55 and 0.65: alike, none searched (findings/stairs_down.md).
@@ -102,16 +105,15 @@ def swings(drive, turns, going):
     return np.pi * (SWING + (SWING_FAST - SWING) * clip((pace - PACE_M_S) / (PACE_FAST_M_S - PACE_M_S), 0.0, 1.0))
 
 
-def beat(drive, psi, sway, lateral, turns, was, need, *, lead, split, begun, stood, phi_w, thrown=0.0, lat=0.0):
+def beat(drive, psi, sway, lateral, turns, was, need, *, at, lead, split, begun, stood, phi_w, thrown=0.0, lat=0.0):
     """The robot's stride of its drive and its sway: (whether it strides, 0 to 1, as far as its drive or
     `need` has it; its way, 1 or -1; each limb's place in its sweep, 1 its furthest on its way; its turn of
-    it, 0 under the robot's going on; whether its rhythm has it off, from where the other's swing ended - or
-    from where the other came down (`stood`, standing in the last FALL_U of a swing `was` while this limb
-    stands at u 0) - to PHI_W past that place unless `stood` and unbegun (`was <= 0.5`, `need <= TINY`) past
-    EARLY of its sweep, where `poise.stands` holds it down; and on from a swing begun till it stands, the
-    other standing, its share held at 1 past its window and before it unless `thrown` (`begins`); whether its
-    stride has it off; its swing's share done from `begun`, `lead` ahead (`hurried`); whether it swings; its
-    rhythm's rate of that share, 1/s)."""
+    it, 0 under the robot's going on; where each sole is in its step as its rhythm moves it from `at`
+    (`soled.turned`), whether its step is on and how far it is on it (`was` the pass before); its swing's share done from
+    `begun`, `lead` ahead (`hurried`), held at 1 past its turn to swing, and before it unless `thrown` (`begins`); whether
+    it swings; its rhythm's rate of that share, 1/s). A limb's turn is from where the other's swing ends to its own's end, `phi_w`
+    past the robot's going on. One that stands may begin it till EARLY of its sweep, later on a `need` alone, and before it, at u 0,
+    as the other has just come down (COMES_U)."""
     stepping = np.maximum(clip(np.abs(drive) / STIRS, 0.0, 1.0), need)
     way = 1.0 - 2.0 * (libm.sin(lateral - psi) * np.copysign(1.0, sway) < -BACK)
     side = -LIMBS * np.copysign(1.0, drive) * way
@@ -119,16 +121,17 @@ def beat(drive, psi, sway, lateral, turns, was, need, *, lead, split, begun, sto
     c = libm.cos(psi) * libm.cos(split) - libm.sin(psi) * libm.sin(split)
     sweep, phi = side * s, libm.arctan2(side * s, side * c)
     u = clip((0.5 * (phi / phi_w + 1.0) - begun) / (1.0 - begun) + lead, 0.0, 1.0)
-    window = (phi > phi_w - np.pi) * (phi < phi_w) * (1.0 - (stood > 0.5) * (was <= 0.5) * (need <= TINY) * (sweep > EARLY))
+    turn = (phi > phi_w - np.pi) & (phi < phi_w)
     side_hold = (SEA_ROLL * (np.abs(drive) < SIDE_HOLD_DRIVE_X * STIRS) * (np.abs(lat) > SIDE_HOLD_LAT_X * STIRS)
                  * stood * stood[::-1] * was * (phi > phi_w - np.pi - 0.5 * phi_w) * (phi <= phi_w - np.pi))
-    came = np.maximum((stood * was * (u > 1.0 - FALL_U) * (u < 1.0))[::-1], side_hold) * (u <= 0.0)
-    waits = was * (1.0 - stood) * stood[::-1]
-    on = np.maximum(np.maximum(window * np.maximum(stood[::-1], 1.0 - stood), came), waits)
-    u = np.maximum(u, waits * (1.0 - window) * (1.0 - (thrown > 0.0) * (0.5 * (phi / phi_w + 1.0) >= begun)))
+    came = np.maximum((soled.bears(at) * was * (u > 1.0 - COMES_U) * (u < 1.0))[::-1], side_hold) * (u <= 0.0)
     quiet = (np.abs(drive) <= TINY) * (np.abs(sway) <= TINY)
-    off = np.maximum(stepping * (1.0 - quiet * (need <= 0.5)), was * (1.0 - quiet * (was <= 0.5))) * on * (1.0 - (lead > 0.0) * (u >= 1.0))
-    return stepping, way, sweep, phi, on, off, u, off * (u > 0.0), 0.5 * turns / phi_w
+    strode = np.maximum(stepping * (1.0 - quiet * (need <= 0.5)), was * (1.0 - quiet * (was <= 0.5)))
+    waits = was * (1.0 - soled.bears(at)) * soled.bears(at)[::-1]
+    at, off, on = soled.turned(at, was, strode, turn=turn, fresh=turn & ((sweep <= EARLY) | (need > TINY)), came=came, spent=(lead > 0.0) & (u >= 1.0),
+                               ahead=sweep > EARLY)
+    u = np.maximum(u, waits * (1.0 - turn) * (1.0 - (thrown > 0.0) * (0.5 * (phi / phi_w + 1.0) >= begun)))
+    return stepping, way, sweep, phi, at, on, off, u, off * (u > 0.0), 0.5 * turns / phi_w
 
 
 def split(split, support, turns, dt, start=0.0):
@@ -267,7 +270,7 @@ def flown(strode, off, stood, u, thrown, up):
 
 
 def begins(begun, was, stood, stance, on, off, phi, *, phi_w, thrown):
-    """Where each swing's share counts from (2,), kept while its rhythm has it `on`: its rhythm's share as it
+    """Where each swing's share counts from (2,), kept while its step is `on`: its rhythm's share as it
     leaves the floor (`stood`, not in `stance`), or - `thrown`, the robot's support not whole: a leap and its
     landing - as it begins aloft before its window (`was` no swing: the other came down, `beat`), a leap's
     trailing sole's swing counted from where the other landed. A swing begun before its window is not past it
