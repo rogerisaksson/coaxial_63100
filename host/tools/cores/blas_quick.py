@@ -24,12 +24,14 @@ import numpy as np
 
 from tools import REPO
 from tools.cores import build
-from tools.cores.compiler import interpreter
+from tools.cores.compiler import OWN_TAG, interpreter
 
 #: The extension's sources: its calls beside this, the kernels the robot's cores' own.
 SOURCES = (os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blas_quick.c'),
            os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blas_solved.c'),
            os.path.join(REPO, 'wbc', 'src', 'wbc_fixed.c'), os.path.join(REPO, 'wbc', 'src', 'wbc_solved.c'))
+#: What its build is named by, this Python's own.
+NAMED = 'blas_quick' + OWN_TAG
 #: The functions it has, `machine.blas`'s names: the products and solves, and the least squares and eigensystems.
 NAMES = ('mm', 'solve', 'inv', 'cholesky', 'norm', 'einsum')
 SOLVED = ('qrp', 'null', 'lstsq', 'pinv', 'eigh')
@@ -56,7 +58,7 @@ def current() -> bool:
     if module.cache_info().currsize > 0:
         return True
     extra, includes = _laid()
-    return build.is_built(list(SOURCES), includes, 'blas_quick', extra)
+    return build.is_built(list(SOURCES), includes, NAMED, extra)
 
 
 @functools.lru_cache(maxsize=None)
@@ -64,7 +66,7 @@ def module():
     """The extension, built and loaded once a process; None where it cannot be built here."""
     try:
         extra, includes = _laid()
-        path = build.cached(list(SOURCES), includes, 'blas_quick', extra)[0]
+        path = build.cached(list(SOURCES), includes, NAMED, extra)[0]
         loader = importlib.machinery.ExtensionFileLoader('_blas_quick', path)
         spec = importlib.util.spec_from_loader('_blas_quick', loader)
         if spec is None:

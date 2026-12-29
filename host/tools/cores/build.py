@@ -16,7 +16,7 @@ import tempfile
 
 from tools import REPO
 from tools.cores.compiler import CROSS, GCOV_VAR, ISA_VAR, find_cc
-from tools.cores.kept_libs import laid, named, pruned, said, told
+from tools.cores.kept_libs import laid, named, placeless, pruned, said, told
 from tools.dev import arithmetic
 
 #: The compiler a Windows package holds, and the header and the library MuJoCo's package does.
@@ -282,11 +282,9 @@ def beside(sources, includes):
 
 
 def library_path(sources, includes, name, extra=(), heads=None):
-    """Output shared-library path in `OUT` keyed by flags, host ISA, sources, and headers. A flag's path is keyed
-    as the file system tells paths apart (`os.path.normcase`): one tree reached as c:\\ and as C:\\ - a child run
-    from VS Code's working folder beside its parent's - is one library, never one built for each."""
-    digest = hashlib.sha1(' '.join(os.path.normcase(flag) if os.path.isabs(flag) else flag
-                                   for flag in FLAGS + list(extra)).encode())
+    """Output shared-library path in `OUT` keyed by flags, host ISA, sources, and headers: one library for a tree reached
+    by two paths, or by two interpreters (`placeless`), never one built for each."""
+    digest = hashlib.sha1(placeless(FLAGS + list(extra)).encode())
     digest.update(str(bool(os.environ.get(GCOV_VAR))).encode())
     digest.update(' '.join(UNALIGNED).encode())
     digest.update((host() if any(flag.endswith('=native') for flag in extra) else '').encode())

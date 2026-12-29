@@ -25,11 +25,13 @@ import numpy as np
 
 from tools import REPO
 from tools.cores import build
-from tools.cores.compiler import interpreter
+from tools.cores.compiler import OWN_TAG, interpreter
 
 #: The extension's sources: its calls beside this, the arrays' runs the robot's cores' own.
 SOURCES = (os.path.join(os.path.dirname(os.path.abspath(__file__)), 'libm_quick.c'),
            os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c'))
+#: What its build is named by, this Python's own.
+NAMED = 'libm_quick' + OWN_TAG
 #: The functions it has: of one argument, sin and cos together, of two.
 ONE = ('sin', 'cos', 'tan', 'exp', 'expm1', 'log', 'arctan', 'arcsin', 'arccos', 'tanh')
 PAIR, TWO = ('sincos',), ('arctan2', 'hypot', 'power')
@@ -41,7 +43,7 @@ def current() -> bool:
         return True
     extra = ('-O2', *build.native(), '-DLIBM_QUICK_NUMPY=%s' % np.__version__, *interpreter())
     includes = [sysconfig.get_paths()['include'], np.get_include(), os.path.join(REPO, 'wbc', 'inc')]
-    return build.is_built(list(SOURCES), includes, 'libm_quick', extra)
+    return build.is_built(list(SOURCES), includes, NAMED, extra)
 
 
 def ensure():
@@ -56,7 +58,7 @@ def module():
     try:
         extra = ('-O2', *build.native(), '-DLIBM_QUICK_NUMPY=%s' % np.__version__, *interpreter())
         includes = [sysconfig.get_paths()['include'], np.get_include(), os.path.join(REPO, 'wbc', 'inc')]
-        path = build.cached(list(SOURCES), includes, 'libm_quick', extra)[0]
+        path = build.cached(list(SOURCES), includes, NAMED, extra)[0]
         loader = importlib.machinery.ExtensionFileLoader('_libm_quick', path)
         spec = importlib.util.spec_from_loader('_libm_quick', loader)
         if spec is None:

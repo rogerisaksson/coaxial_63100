@@ -28,7 +28,7 @@ import numpy as np
 from machine.carried import carrying
 from tools.cores import build
 from tools.cores.arrays import address
-from tools.cores.compiler import interpreter
+from tools.cores.compiler import OWN_TAG, interpreter
 
 #: The extension's sources, beside this: its walk and calls, its runner, the robot's step's call
 #: (`tools.cores.step`).
@@ -38,6 +38,8 @@ SOURCES = tuple(os.path.join(os.path.dirname(SOURCE), name)
                              'quick_step_ask.c', 'quick_part.c', 'quick_law.c', 'quick_held.c', 'quick_loop.c',
                              'quick_substep.c', 'quick_glue.c', 'quick_em.c', 'quick_tty.c', 'quick_tty_runs.c',
                              'quick_crt.c', 'quick_looks.c'))
+#: What its build is named by, this Python's own.
+NAMED = 'quick' + OWN_TAG
 #: What a runner gives back where a call's arguments are not as traced, and where Python's walk must say why.
 MISS, SLOW = object(), object()
 #: A check's kind and a result's leaf and node (quick_run.c's enums).
@@ -56,7 +58,7 @@ def current() -> bool:
     """Whether the `quick` C extension is already loaded or compiled on disk for this host."""
     if _BUILT:
         return True
-    return build.is_built(list(SOURCES), [sysconfig.get_paths()['include'], np.get_include()], 'quick', flags())
+    return build.is_built(list(SOURCES), [sysconfig.get_paths()['include'], np.get_include()], NAMED, flags())
 
 
 def ensure():
@@ -84,7 +86,7 @@ def flags():
 def _loaded():
     """The extension built (`flags`) and loaded, or None."""
     try:
-        path = build.cached(list(SOURCES), [sysconfig.get_paths()['include'], np.get_include()], 'quick', flags())[0]
+        path = build.cached(list(SOURCES), [sysconfig.get_paths()['include'], np.get_include()], NAMED, flags())[0]
         loader = importlib.machinery.ExtensionFileLoader('_quick', path)
         spec = importlib.util.spec_from_loader('_quick', loader)
         if spec is None:

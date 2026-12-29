@@ -149,6 +149,25 @@ def test_a_build_leaves_the_others_whole(report):
     report.check('another build of its name: the one before gone whole, or held and left whole', whole and other != plain, plain)
 
 
+def test_a_library_is_named_by_what_it_is_built_of(report):
+    """`kept_libs.placeless`: a library asked for by two interpreters is one, MuJoCo's headers under either's folder; another
+    version of them is another, as an interpreter's own library to link is, and what an extension of one is named by. The
+    gate's Pythons take turns: by the folder's full path each machine built 93 of its libraries anew at every other turn."""
+    from tools.cores import blas_quick, compiler, kept_libs, libm_quick, quick
+    root = 'C:\\' if os.name == 'nt' else '/opt/'
+
+    def of(python, version, *own):
+        under = os.path.join(root, 'python3.%d' % python, 'site-packages', 'mujoco', 'include', 'mujoco')
+        return kept_libs.placeless(['-O2', '-isystem', under, '-DMUJOCO_HEADER=%s' % version, *own])
+    linked = [of(python, '3.14.0', os.path.join(root, 'py', 'python3%d.dll' % python)) for python in (12, 14)]
+    report.check("one library for two interpreters' folders of one version of a package", of(12, '3.14.0') == of(14, '3.14.0'),
+                 (of(12, '3.14.0'), of(14, '3.14.0')))
+    report.check("another of the package's versions or an interpreter's own library is another", len(
+        {of(12, '3.14.0'), of(12, '3.15.0'), *linked}) == 4, linked)
+    report.check("an interpreter's own extensions bear its name", all(
+        each.NAMED.endswith(compiler.OWN_TAG) for each in (quick, libm_quick, blas_quick)), compiler.OWN_TAG)
+
+
 def test_a_drawing_is_kept_by_what_it_read(report):
     """`tools.render.sourced`: a process heard from its start lists the files of the tree it opened, none of their
     compiled copies nor what a digest of its own read; a list's digest tells what its files hold now - a file changed

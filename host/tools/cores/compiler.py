@@ -30,6 +30,11 @@ ISA_VAR, GCOV_VAR = 'COAXIAL_ISA', 'COAXIAL_GCOV'
 HALVED_BITS, SAID_S = 128, 60.0
 
 
+#: What an extension of this interpreter bears after its core's name (`quick`, `libm_quick`, `blas_quick`): it loads in no
+#: other Python, and under one name each of two let the other's go as it was laid, in a tree as in what a gate carries on.
+OWN_TAG = '_cp%d%d' % sys.version_info[:2]
+
+
 def laid_bits(cc, *flags):
     """The vector width the compiler `cc` lays its loops at under `flags`, bits; None where it does not say. GCC's
     -mprefer-vector-width as it tells its target: a Zen 1 holds AVX2 and is laid at 128, its native build's loops on

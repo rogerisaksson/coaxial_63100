@@ -20,6 +20,14 @@ def named(name):
     return name + COUNTED * bool(os.environ.get(GCOV_VAR))
 
 
+def placeless(flags):
+    """`flags` as a library's digest reads them: a path among them by its last name alone, as the file system tells names
+    apart. Where an interpreter keeps a package is no part of what is built - MuJoCo's headers lie under python3.12 as under
+    python3.14, one version's the same, and the gate's other Python built 93 libraries anew on each of its machines -; an
+    interpreter's own library bears its version in its name."""
+    return ' '.join(os.path.normcase(os.path.basename(flag)) if os.path.isabs(flag) else flag for flag in flags)
+
+
 def laid(lib):
     """Whether `lib` is built here: the library and what its build warned (WARNINGS) - one with none told is built
     anew, its warnings unknown."""
