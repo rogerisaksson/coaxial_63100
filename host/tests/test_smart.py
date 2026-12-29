@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Which suites a change reaches (`tools.dev.scope`). The path map's rows, what settles without the model, the
-tiers a budget buys and what the quarter and the three quarters hold."""
+"""Which suites a change reaches (`tools.dev.scope`). The path map's rows, the suites that read a file themselves, what settles
+without the model, the tiers a budget buys and what the quarter and the three quarters hold."""
 import sys
 
 from tools.dev.focus import chosen
@@ -36,8 +36,8 @@ def test_smart_selection(report):
             (['host/tests/test_parity.py'], {'test_parity.py'}, set(),
              'editing a suite is a reason to run it'),
             (['host/coaxial_ollama/debug.py'],
-             set(table.OLLAMA), {'all'},
-             'the prompt and the tool sets are both in there'),
+             {*table.OLLAMA, table.STRUCTURE}, {'all'},
+             'the prompt and the tool sets are both in there, and the structure reads its table'),
     ):
         suites, live, _ = scope.pick(paths)
         report.check('%s -> %s' % (paths[0].rsplit('/', 1)[-1],
@@ -205,6 +205,27 @@ def test_the_model_takes_nothing_off_the_map(report):
     report.check('a tier still cuts what the budget does not buy', ran and ran <= allowed, ', '.join(sorted(ran - allowed)) or 'nothing past it')
 
 
+def test_a_file_runs_the_suites_that_read_it(report):
+    """--smart runs the suites that read a changed file themselves (`tools.dev.readers`), told by their imports and by no table: by hand, 123 of the
+    226 files beside the suites went to no suite, and a module to 45 % of the suites that import it. What every suite runs on is held by its row."""
+    import os
+    from tools.dev import readers, scope
+    from tools.dev import suites as table
+    from tools.dev.schemes import TESTS
+    here = os.path.dirname(os.path.abspath(__file__))
+    kits = [TESTS + name for name in sorted(os.listdir(here)) if name.endswith('.py') and not name.startswith('test_')]
+    silent = [path for path in kits if not scope.pick([path])[0]]
+    report.check('each of the %d files beside the suites runs the suites that stand on it' % len(kits), kits and not silent, ', '.join(silent) or 'none silent')
+    for path, suite in (('host/machine/eyes/classes.py', 'test_classes.py'), ('host/machine/law/soled.py', table.WALKED),
+                        ('host/machine/law/stride.py', table.WASD), ('host/tools/dev/mirrors.py', table.MIRRORS),
+                        ('host/tests/walked_decoder_kit.py', table.WASD)):
+        named, _live, why = scope.pick([path])
+        report.check('%s runs %s' % (path.rsplit('/', 1)[-1], suite), suite in named, why[-1][:200])
+    most = max(sorted(readers.HARNESS), key=lambda path: len(scope.pick([path])[0]))
+    report.check('what every suite runs on runs its own suites, not the lot', len(scope.pick([most])[0]) < len(table.ALL_SUITES) / 4,
+                 '%s: %d of %d' % (most.rsplit('/', 1)[-1], len(scope.pick([most])[0]), len(table.ALL_SUITES)))
+
+
 def test_a_suite_added_runs_the_tiers(report):
     """`tools.dev.enrolled`: a commit that adds a suite or stages the suites' tables is one the tiers are run for,
     a commit of anything else is not; a red check of the tiers' suite is told as a hit."""
@@ -217,7 +238,7 @@ def test_a_suite_added_runs_the_tiers(report):
                  asked == [True, True, False, False], asked)
 
 
-ROSTER = (test_smart_selection, test_the_model_takes_nothing_off_the_map, test_a_suite_added_runs_the_tiers, test_a_probe_told_another_tree_judges_that_tree)
+ROSTER = (test_smart_selection, test_a_file_runs_the_suites_that_read_it, test_the_model_takes_nothing_off_the_map, test_a_suite_added_runs_the_tiers, test_a_probe_told_another_tree_judges_that_tree)
 
 
 def main(argv=None):

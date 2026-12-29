@@ -7,7 +7,7 @@ from tools.dev.suites_named import (AEROBAT, AERO_CORE, BALLISTIC, BEDSIDE, BORN
                                     NATIVE_SYSID, ORTHO, ORTHO_TEXTS, PLACED, PLATFORM, PORTED, POSTURES, QUAD_STREAMS,
                                     REACH, REGISTRY, RELIEF, RENDER, REPLAYS, SAYS, SCENARIOS, SENSORLESS, SERVO_CORE, SHIELD,
                                     SIGHT, SIMULATED, SITUATION, STICTION, STRUCTURE, SUBSTRATE, SWEEP, SYSID,
-                                    SYSID_LIVE, TERMS, THERMAL_CORE, TICK, TUNE, VAULT, VIEWS_BUILT, VIEWS_CLOTHES,
+                                    SYSID_LIVE, TERMS, THERMAL_CORE, TICK, TUNE, TURN_ENTRY, VAULT, VIEWS_BUILT, VIEWS_CLOTHES,
                                     VIEWS_FLOOR, VIEWS_HUMANOID, WALKED, WASD, WAYFINDER, WBC, WBC_CORE, WEAR, WRENCH)
 
 #: machine/'s rows of the path map (`touches.TOUCHES`) in its order: a module's before its folder's.
@@ -107,7 +107,7 @@ MACHINE = (
                                                     VIEWS_FLOOR, VIEWS_CLOTHES,
                                                     VIEWS_BUILT)),
     ('host/machine/',                          (CONTROLLER, GYNOID, SIGHT, RELIEF, CAMERA, REACH, TERMS, WBC, WBC_CORE, COMPILED, PORTED, BORNE, TICK, STICTION,
-                                                LEAP, WRENCH, SYSID, SYSID_LIVE, WEAR, ORTHO, POSTURES, FOURS, GROUNDWORK, SUBSTRATE, CRAWL, BEDSIDE, VAULT, BALLISTIC, FLOOR, SITUATION, BUSES, ERRANDS, CHAIR_SEATED, MOVE_HANDOVER, FLOOR_MOVES, ENGRAMS, HOTSWAP, CYCLIC, REPLAYS, SCENARIOS,
+                                                LEAP, WASD, TURN_ENTRY, WRENCH, SYSID, SYSID_LIVE, WEAR, ORTHO, POSTURES, FOURS, GROUNDWORK, SUBSTRATE, CRAWL, BEDSIDE, VAULT, BALLISTIC, FLOOR, SITUATION, BUSES, ERRANDS, CHAIR_SEATED, MOVE_HANDOVER, FLOOR_MOVES, ENGRAMS, HOTSWAP, CYCLIC, REPLAYS, SCENARIOS,
                                                 TUNE, KERNEL, SIMULATED, MCP,
                                                 VIEWS_HUMANOID, VIEWS_FLOOR)),
 )

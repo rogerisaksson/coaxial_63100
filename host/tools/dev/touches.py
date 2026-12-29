@@ -16,7 +16,6 @@ from tools.dev.touches_cores import CORES
 from tools.dev.touches_dev import DEV
 from tools.dev.touches_drawn import DRAWN
 from tools.dev.touches_machine import MACHINE
-from tools.dev.touches_tests import TESTS
 
 # What a change to each part of the tree can plausibly have broken.
 TOUCHES = (
@@ -167,8 +166,9 @@ TOUCHES = (
     ('host/tools/cores/',                      (WIRE, NATIVE, NATIVE_BODY, NATIVE_HEAT)),
     ('host/tools/dev/counts.py',               (OLLAMA_RUNNER,)),
     ('host/tests/takes/',                      (ORTHO, SCENARIOS)),
-) + TESTS + (
-    ('host/tests/',                            ()),          # decided by name below
+    # The bench's suite, run in a process of its own by the emulator's and the fake board's.
+    ('host/tests/conformance_',                (CONFORMANCE, EMULATOR, WIRE)),
+    ('host/tests/',                            ()),          # a suite itself, a file beside them by who reads it (`readers`)
     # Firmware and protocol: the byte-level master is the point of it - but the
     # portable core is also compiled and run on this host, which is the only
     # check on it that does not need a cable.

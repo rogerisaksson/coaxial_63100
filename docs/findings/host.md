@@ -24,6 +24,19 @@ The board's findings: [FINDINGS](../FINDINGS.md).
   the platform's line ends: the papers are written LF. `cycle` read
   `dtype.names` off an untyped `cyclic.run`: 17 type faults unseen, a notebook
   linted only when changed.
+- `run_tests.py --smart` left out what a change reaches, three ways, and the
+  tally looked whole each time. The local model's pick took the path map's
+  place: a change of the robot's law ran 36 suites, 7 391 checks green, and
+  none of the 46 its path names, while that law felled the robot before a
+  chair and on the keys. A table by hand sent the files beside the suites:
+  123 of 226 ran nothing, `walked_decoder_kit.py` a suite that does not read
+  it. And a module's row missed 55 % of the suites that import the module,
+  its own among them: `eyes/classes.py` ran no `test_classes.py`. The map is
+  the floor now, and who reads a file is read off the atlas
+  (`tools/dev/readers.py`): a module's change runs 14.8 % of all work in the
+  mean, 13.0 before. `test_wasd.py` and `test_turn_entry.py`, which walk the
+  robot, stand in `host/machine/`'s row: the keys were red under both laws
+  that were taken back.
 - README.md is laid out of docs/README.src.md and the tree (tools/dev/readme.py)
   and staged by the pre-commit: the lists - pages, packages, machine types,
   cores, papers, suites, setup's stages - are read off the code, and a path, an

@@ -3,7 +3,8 @@ import subprocess
 
 from coaxial_ollama import client as clientmod
 from coaxial_ollama.capability import choose, probe
-from tools.dev import pick_tests
+from tools.dev import pick_tests, readers
+from tools.dev.schemes import TESTS
 from tools.dev.suites import ARITHMETIC, CHEAP, DEFAULT_SUITES, FULL_EVERY, OLLAMA, ROOT, STRUCTURES, plan_for
 from tools.dev.suites_named import CONFORMANCE, LIVE_MODEL
 from tools.dev.touches import TOUCHES
@@ -139,7 +140,8 @@ def changed_files(against='HEAD'):
 
 
 def pick(paths):
-    """(suites, live_sections, why) for these changed paths."""
+    """(suites, live_sections, why) for these changed paths: what the path map's row names and the suites that read the file themselves
+    (`readers.of`). A path no row knows runs everything."""
     suites, live, why = set(), set(), []
     for path in paths:
         rule = next((wanted for prefix, wanted in TOUCHES
@@ -152,18 +154,18 @@ def pick(paths):
 
 
 def _touched(path, wanted, suites, live, why):
-    """One changed path against its rule."""
+    """One changed path against its rule and those that read it."""
     name = path.rsplit('/', 1)[-1]
-    own = not wanted and path.startswith('host/tests/')
-    if own and name.startswith('test_'):
+    if path.startswith(TESTS) and name.startswith('test_'):
         suites.add(name)
         why.append('%s -> itself' % path)
-    if own:
         return
+    read = readers.of(path)
     live.update(item.split(':', 1)[1] for item in wanted
                 if item.startswith('live:'))
     suites.update(item for item in wanted if not item.startswith('live:'))
-    why.append('%s -> %s' % (path, ', '.join(wanted) or 'nothing reads it'))
+    suites.update(read)
+    why.append('%s -> %s' % (path, ', '.join([*wanted, *sorted(read - set(wanted))]) or 'nothing reads it'))
 
 
 def plan(args):
