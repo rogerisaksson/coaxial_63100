@@ -4,6 +4,7 @@
     python tools/sim/quad_lines.py                       # what of its bounds each kept line breaks
     python tools/sim/quad_lines.py --write figures       # one laid anew (figures, course), and kept
     python tools/sim/quad_lines.py --write figures --onward "knife turn"     # its figures from that one on alone
+    python tools/sim/quad_lines.py --write figures --home    # the kept one's beginning and end moved to where its table has them
     python tools/sim/quad_lines.py --fly gusty 5         # both flown on ideal rotors and instruments in that air
 
 `leasttime` solves them, `machine/aircraft/line_rows.py` keeps their places, `machine.aircraft.planned` and
@@ -22,7 +23,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from machine.aircraft import airfield, grounds
+from machine.aircraft import aerobatics, airfield, grounds
 from tools.sim import leasttime as lt, leasttime_bounds as bd, quad_figures, quad_lap, quad_tries
 from tools.sim.quad_tries import limits
 
@@ -32,6 +33,14 @@ PACE_STEP = 0.01
 #: on their first nodes (`quad_figures.SPAN_S`): closed to 22 ms in twelve ways they came out at 23.6 to 27.4 s, came to the
 #: double flip at 19 m/s, and were flown 0.98 m off their line where 0.59.
 ONWARD_SEEDS, ONWARD_SHAKES = 8, 24
+#: The figures' kept line moved to where their table begins and ends it (`homed`): the figures its own beginning goes to and
+#: its own end is from; so many seeds of each, shaken so often; the share of what the line may break of its bounds that the
+#: end is given; how much of the end's way the move is made over.
+HOMED, HOME_SEEDS, HOME_SHAKES, END_BREAKS, MOVED = ('loop', 'full tilt'), 12, 12, 0.022, 0.75
+#: The end, the climb out of the double flip and the fall braked at the pad, is laid on this pull, g, of the 6.5 the rest has:
+#: what is left is there to put a miss right on. On all of it the fall was braked at 5.7 g from 24 m/s, the rotors at their
+#: idle just before: 3 rough flights of 120 struck the floor, on 4.5 to 5.5 g 1 of 540. Half a g less is 0.06 s longer.
+END_G = 5.25
 #: A line is flown in every air from so many seeds before it is kept.
 JUDGED = 4
 #: A kept place's unit, m; a bound told broken from this on, its own unit.
@@ -64,7 +73,7 @@ def slowest(row):
 
     def most(pace):
         """The fastest turn of the axis at `pace`, squared."""
-        return max(sum(w * w for w in planned.turning(plan, k, pace)[0]) for k in range(len(plan['at'])))
+        return max(sum(w * w for w in planned.turning(plan, k, pace)) for k in range(len(plan['at'])))
     own, pace = most(1.0), 1.0
     while pace - PACE_STEP >= planned.LEAST_PACE and most(pace - PACE_STEP) <= own:
         pace -= PACE_STEP
@@ -92,6 +101,96 @@ def onward(name):
         rest = _kept([None, *names[cut:]], line, points)
         rows.append(_paced({'pieces': (*before, *rest['pieces'][1:]), 'at': (*row['at'][:node], *rest['at'][quad_lap.JOINED:])}))
     return _soonest('figures', [{'figures': row} for row in rows])
+
+
+def _breaks(line, points):
+    """What the line through `points` breaks of its bounds, weighed and squared, a node each."""
+    out = np.zeros(line.n)
+    for miss, nodes, *_said in line.bound_rows(line.pin_ends(points))[0]:
+        np.add.at(out, np.clip(nodes if nodes.ndim == 1 else nodes.min(1), 0, line.n - 1), miss * miss)
+    return out
+
+
+def _part(whole, at, a, told, pieces, bounds):
+    """The part of the kept line `whole` through `at` from its node `a` on, `pieces` long, as a line of its own on `bounds`:
+    its first `told`[0] spans and its last `told`[1] as they are kept, joined there to the rest as that goes on."""
+    b = a + sum(p.spans for p in pieces)
+    first, last = a + told[0], b - told[1]
+    ends = (bd.Way(at[a:first + 1], at[a - 1]) if told[0] else whole.ends[0],
+            bd.Way(at[last:b + 1][::-1], at[b + 1]) if told[1] else whole.ends[1])
+    return lt.Line(bounds, pieces, [w._replace(near=w.near - a) for w in whole.windows if first - 2 < w.near < last + 2 * (not told[1])],
+                   ends, whole.low[a:b + 1], whole.solids, whole.tip.T[a:b + 1])
+
+
+def _joined(whole, k, spans):
+    """So many `spans` of the kept line's piece `k`, told."""
+    piece = whole.pieces[k]
+    return bd.Piece(spans, spans * piece.seconds / piece.spans, piece.figure, told=True)
+
+
+def _ending(whole, at, last):
+    """(the seconds, the places, what they break) of the kept line's figures from its `last` on, moved to its end: from a few
+    nodes of the free piece before the figure it leaves, that figure told whole; the shortest of the tries on END_G."""
+    j, before = quad_lap.JOINED, whole.pieces[last - 1].spans
+    n = int(whole.first[last])
+    a, k = n - before - j, np.arange(whole.n - n)
+    guess = at[a:].copy()
+    guess[n - a:] += (whole.ends[1].at - at[-1]) * np.array([[aerobatics.ease(x / (MOVED * len(k)))] for x in k])
+    bounds = limits()
+    line = _part(whole, at, a, (n - a, 0), [_joined(whole, last - 2, j), _joined(whole, last - 1, before), *whole.pieces[last:]],
+                 bounds._replace(most=END_G * bounds.gravity))
+    stays = float(_breaks(line, guess)[:n - a - 1].sum())
+    line.kept = stays + END_BREAKS * whole.kept
+    line, points, _which = min(quad_tries.holding([(line, guess, 0.0)], (HOME_SHAKES, 0), lt.HOPE, (), quad_tries.SEEDS),
+                               key=lambda got: got[0].line_seconds())
+    return [p.seconds for p in line.pieces[2:]], points[n - a:], float(_breaks(line, points).sum()) - stays
+
+
+def homed():
+    """The figures' kept line begun and ended where their table has it now (`quad_figures`), the rest of it as it was: its own
+    punch, and its own climb and burn, moved there smoothly and each laid again from there on what the rest leaves of what a
+    line may break. Laid anew from the table's guess, whole or a part, the line came out 1.9 s longer, or its parts together
+    broke 1.4 times what a line may. Of HOME_SEEDS beginnings the one flown nearest its line is kept (`_nearest`)."""
+    from machine.aircraft import line_rows
+    names = [f.name for f in quad_figures.FIGURES]
+    whole, _points = _kept_figures()
+    at, j = UNIT_M * np.array(line_rows.LINES['figures']['at'], float), quad_lap.JOINED
+    begins, last = (names.index(name) for name in HOMED)
+    n, m, punch, here = int(whole.first[begins]), int(whole.first[last]), int(whole.first[1]), whole.ends
+    whole.ends = bd.State(at[0]), bd.State(at[-1])
+    left = float(_breaks(whole, at)[n:m].sum())
+    whole.ends = here
+    seconds, places, broke = _ending(whole, at, last)
+    guess = at[:n + j + 1].copy()
+    guess[:punch + 1] += (here[0].at - at[0]) * np.array([[1.0 - aerobatics.ease(x / punch)] for x in range(punch + 1)])
+    line = _part(whole, at, 0, (0, j), [*whole.pieces[:begins], _joined(whole, begins, j)], limits())
+    line.kept = whole.kept - left - broke
+    rows, pieces = [], whole.pieces
+    for begun, points, _which in quad_tries.holding([(line, guess, 0.0)], (HOME_SHAKES, 0), lt.HOPE, (), HOME_SEEDS):
+        whole.pieces = [p._replace(seconds=t) for p, t in zip(pieces, [
+            *(p.seconds for p in begun.pieces[:begins]), *(p.seconds for p in pieces[begins:last]), *seconds])]
+        through = np.vstack([points[:n], at[n:m], places])
+        if whole.bounds_hold(through):
+            rows.append(_paced(_kept(names, whole, through)))
+    return _nearest(rows)
+
+
+def _off(row):
+    """How far the quad is off the figures' line `row` at the most, m, the mean of every air from JUDGED seeds; without end
+    where it struck once."""
+    from machine.aircraft import line_rows, planned, weather
+    line_rows.LINES['figures'] = row
+    planned.kept.cache_clear()
+    got = [_flown('figures', kind, seed) for kind in weather.AIR for seed in range(1, JUDGED + 1)]
+    return math.inf if any(hit for hit, *_rest in got) else sum(most for _hit, _rms, most, _seconds in got) / len(got)
+
+
+def _nearest(rows):
+    """{'figures': the one of `rows` the quad is flown nearest by (`_off`)}."""
+    off = quad_tries.side_by_side(_off, rows) if rows else [math.inf]
+    if not min(off) < math.inf:
+        raise SystemExit('none of %d is flown whole' % len(rows))
+    return {'figures': rows[off.index(min(off))]}
 
 
 def _judged(job):
@@ -134,14 +233,14 @@ def _course():
     return _soonest('course', [whole((got['off'], got['lap']['join']), out) for out in outs])
 
 
-def laid(name, begin=None):
+def laid(name, begin=None, home=False):
     """{a line's name: what is kept of it} of `name`, 'figures' or 'course', laid anew - the figures from the one named `begin`
-    on alone (`onward`) -: the figures from the line that is kept and from their table's own guess, the shorter of the two -
+    on alone (`onward`), or their beginning and their end alone, moved `home` (`homed`) -: the figures from the line that is kept and from their table's own guess, the shorter of the two -
     a line's bounds changed, the kept one mended is 22.7 s where the guess's is 25.6."""
     if name == 'course':
         return _course()
-    if begin:
-        return onward(begin)
+    if begin or home:
+        return onward(begin) if begin else homed()
     done = [quad_tries.laid((line, points, 0, (0, 0), lt.HOPE, ()))
             for line, points in (_kept_figures(), quad_figures.laid_out(limits()))]
     line, points = min((got for got in done if got[1] is not None), key=lambda got: got[0].line_seconds())
@@ -212,6 +311,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--write', nargs='*', choices=('figures', 'course'), metavar='LINE')
     parser.add_argument('--onward', metavar='FIGURE')
+    parser.add_argument('--home', action='store_true')
     parser.add_argument('--fly', nargs=2, metavar=('AIR', 'SEED'))
     args = parser.parse_args(argv)
     if args.fly:
@@ -220,7 +320,7 @@ def main(argv=None):
                 which, 'STRUCK %s' % hit if hit else 'whole', rms, most, seconds))
         return 0
     for name in () if args.write is None else args.write or ('figures', 'course'):
-        write(laid(name, args.onward))
+        write(laid(name, args.onward, args.home))
     if args.write is None:
         for name, (seconds, holds, broken) in held().items():
             print('%-8s %6.2f s  %s  %s' % (name, seconds, 'holds' if holds else 'BROKEN', broken))

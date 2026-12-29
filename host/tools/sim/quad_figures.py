@@ -1,8 +1,9 @@
 """The quad's figures before the spectator as they are laid: places crossed, the axis turned over.
 
-    line, guess = quad_figures.laid_out(limits, stand)       # their `leasttime.Line` from the pad, a guess of it
+    line, guess = quad_figures.laid_out(limits, stand)       # their `leasttime.Line` off the pad and back, a guess of it
 
-In the runway's frame: along it from where its end is home, across it - the spectator 2 m back and 10 m aside -, up, m.
+In the runway's frame: along it from home, across it - the spectator 2 m back and 10 m aside, the pad between them
+(`runway.PAD_AT`) -, up, m.
 A figure is a free piece through places, windows it crosses, a circle or upright loops, or the rotors' axis turned over in
 its own seconds; the least time joins them (`leasttime`), so a figure's numbers here are where it is, not how fast.
 """
@@ -11,7 +12,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from machine.aircraft import airfield, grounds, quad
+from machine.aircraft import airfield, grounds, quad, runway
 from tools.sim import leasttime as lt, leasttime_bounds as bd
 
 
@@ -83,15 +84,15 @@ WIDE, LOW, ROUND, UPRIGHT, HIGH = (1.5, 1.0, 1.0), (0.7, 0.4, 0.6), (0.5, 0.4, 0
 CIRCLE_WINDOWS, LOOP_WINDOWS, EIGHTH_DEG = 6, 4, 45.0
 _FLIP, _ROLL = ('wing', 1.0), ('nose', 1.0)
 _OUT, _BACK, _FAR = (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
-#: The circles' middle, clear of the pole, and their radius.
-_MIDDLE, _RADIUS = (2.5, 2.5), 4.0
+#: The circles' middle, clear of the pole, and their radius; the pad the line goes off and comes down over.
+_MIDDLE, _RADIUS, _PAD = (2.5, 2.5), 4.0, runway.PAD_AT
 
 #: The figures as they are flown: out past the spectator and round a loop at the runway's far half, back over a roll and
 #: through a split-S; an orbit and its corkscrew, a cube tossed off its top; two loops abreast of the spectator, a flick
 #: rewound; the orbit the other way, a sprint low down the whole runway, a turn on edge, a double flip; straight up on all
 #: the quad is given, and the fall burned over the pad.
 FIGURES = (
-    Flown('punch', 1.0, ((0.4, 1.0, 0.3, 0.9), (1.0, 8.0, 1.0, 2.2))),
+    Flown('punch', 1.2, ((0.4, 1.5, -2.5, 0.9), (1.0, 8.0, 1.0, 2.2))),
     Turned('flip', WHOLE_S, (14.0, 1.5, 3.0), (_FLIP,), lean=0.3),
     Flown('loop', 1.9, ((0.35, 23.0, 2.0, 4.5), (0.5, 24.0, 2.0, 7.5), (0.75, 17.0, 1.0, 5.0), (1.0, 9.0, -0.8, 1.8)),
           ((0.5, (23.0, 2.0, 7.5), _BACK, (2.0, 1.0, 1.0)), (0.97, (9.0, -0.8, 1.8), _BACK, LOW))),
@@ -115,9 +116,9 @@ FIGURES = (
           ((0.25, (1.0, 2.5, 1.4), _OUT, LOW), (0.95, (24.0, 2.0, 3.5), _FAR, WIDE))),
     Flown('knife turn', 0.9, ((0.5, 21.0, 4.0, 4.0), (1.0, 13.0, 2.5, 3.5)), ((0.97, (13.0, 2.5, 3.5), (-1.0, 0.0, 0.1), WIDE),)),
     Turned('tumble', DOUBLE_S, (3.0, 1.5, 4.0), (('wing', 2.0),), back=True),
-    Flown('full tilt', 1.2, ((0.25, -1.2, 1.5, 5.0), (0.6, -0.5, 0.6, 13.0), (1.0, 0.0, 0.0, 20.0)),
-          ((0.97, (0.0, 0.0, 20.0), (0.0, -0.3, 1.0), HIGH),)),
-    Flown('burn', 1.8, ((0.5, 0.0, 0.0, 11.0), (1.0, 0.0, 0.0, 0.5))),
+    Flown('full tilt', 1.2, ((0.25, 0.0, 0.5, 5.0), (0.6, 0.0, -3.0, 13.0), (1.0, *_PAD, 20.0)),
+          ((0.97, (*_PAD, 20.0), (0.0, -0.3, 1.0), HIGH),)),
+    Flown('burn', 1.8, ((0.5, *_PAD, 11.0), (1.0, *_PAD, 0.5))),
 )
 
 
@@ -202,9 +203,9 @@ def _piece(figure):
 
 
 def laid_out(limits, figures=FIGURES):
-    """(the `leasttime.Line` of `figures` from the pad to a stand where the last ends, a guess of it), on `limits`."""
+    """(the `leasttime.Line` of `figures` from the pad to a stand over it, a guess of it), on `limits`."""
     flown = [_circle(f) if isinstance(f, Circled) else _loop(f) if isinstance(f, Looped) else f for f in figures]
-    pieces, windows, places, seconds = [_piece(f) for f in flown], [], [(0.0, 0.0, PAD_UP_M)], [0.0]
+    pieces, windows, places, seconds = [_piece(f) for f in flown], [], [(*_PAD, PAD_UP_M)], [0.0]
     first, began = 0, 0.0
     for figure, piece in zip(flown, pieces):
         through = figure.places if isinstance(figure, Flown) else ((1.0, *figure.end),)

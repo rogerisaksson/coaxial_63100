@@ -8,21 +8,20 @@ import sys
 from tools.dev.focus import chosen
 import quad_course_kit as kit
 from quad_freestyle_kit import test_a_line_ends_itself, test_its_figures_keep_the_floor
-from quad_lines_kit import (FLOOR_S, began, flown, off_pad, off_stand, spans, test_a_line_goes_at_the_pace_its_pull_leaves,
-                            test_a_told_turn_goes_its_own_way_round, test_its_lines_hold_their_bounds,
+from quad_lines_kit import (FLOOR_S, OFF_M, OFF_RMS_M, began, flown, off_pad, spans, test_a_line_goes_at_the_pace_its_pull_leaves,
+                            test_a_stand_is_held_where_it_is_asked, test_a_told_turn_goes_its_own_way_round,
+                            test_its_line_is_flown_alike_on_any_pass, test_its_lines_hold_their_bounds,
                             test_too_weak_for_its_line_it_comes_home)
 from views_kit import Report
 
-#: How far off its line the quad is flown in still air, m rms and at the most, and how near its line's own a figure's
-#: seconds are.
-OFF_RMS_M, OFF_M, OFF_S = 0.12, 0.45, 0.10
+#: How near its line's own a figure's seconds are.
+OFF_S = 0.10
 
 
 def test_the_flight_is_its_line(report):
-    """The figures one line from the runway to a stand over it: every one in its order and its own seconds, none waited for,
-    the quad off the line by less than a hand; full tilt and the fall burned to the stand, never under it; off its pad onto
-    the line and back, down on the pad where it rose, still. And the same on little over half of the rotors' pull, slower
-    through the same places."""
+    """The figures one line straight off the pad to a stand over it: every one in its order and its own seconds, none waited
+    for, the quad off the line by less than a hand; full tilt and the fall burned to the stand, never under it; down on the
+    pad where it rose, still. And the same on little over half of the rotors' pull, slower through the same places."""
     from machine.aircraft import aerobatics, planned
     flight, plan = spans(flown()), planned.kept('figures')
     names, laid, began = [name for name, _rows in flight], {}, 0.0
@@ -41,25 +40,20 @@ def test_the_flight_is_its_line(report):
     seen, stand = dict(flight), plan['at'][-1][1]
     burn, last = seen['burn'], seen['burn'][-1]
     leant = max(r['tilt'] for r in seen['land'][50:])
-    report.check('full tilt past 18 m and the fall burned to the stand, %.1f m up over the runway: never 8 cm under it, still '
+    report.check('full tilt past 18 m and the fall burned to the stand, %.1f m up over the pad: never 8 cm under it, still '
                  'there, level within 2 degrees from half a second on' % stand,
                  max(r['h'] for r in seen['full tilt'] + burn) >= 18.0 and min(r['h'] for r in burn) >= stand - 0.08
-                 and abs(last['h'] - stand) <= 0.05 and off_stand(last) <= 0.10 and last['fast'] <= 0.25
+                 and abs(last['h'] - stand) <= 0.05 and off_pad(last) <= 0.10 and last['fast'] <= 0.25
                  and leant <= 2.0,
                  'to %.1f m, lowest %.3f, ends %.3f m up, %.3f m off, %.2f m/s; then %.2f degrees at the most' % (
                      max(r['h'] for r in seen['full tilt'] + burn), min(r['h'] for r in burn), last['h'],
-                     off_stand(last), last['fast'], leant))
-    down, rose, set_down, over = seen['land'][-1], off_pad(flown()[0]), seen['touch'][-1], seen['descend'][-1]
-    report.check('the landing ends on the pad where it rose, still',
-                 abs(down['h']) <= 0.005 and abs(down['v']) <= 0.05 and off_pad(down) <= 0.10 and rose <= 0.01,
-                 '%.3f m at %+.2f m/s, %.3f m off' % (down['h'], down['v'], off_pad(down)))
-    hops = [0.01 * len(seen['hop'] + seen['touch']), 0.01 * len(seen['descend'])]
-    report.check("5 m off its pad onto the runway in under 4 s, down there within 5 cm of its line's begin and still before it is "
-                 'begun; and held over the pad after it, not on the way there',
-                 off_pad(set_down) >= 4.9 and hops[0] <= 4.0 and off_stand(set_down) <= 0.05 and abs(set_down['h']) <= 0.01
-                 and set_down['fast'] <= 0.15 and off_pad(over) <= 0.15 and over['fast'] <= 0.35 and hops[1] <= 3.0,
-                 '%.2f s, %.3f m off it at %.2f m/s; back in %.2f s, %.2f m off the pad at %.2f m/s' % (
-                     hops[0], off_stand(set_down), set_down['fast'], hops[1], off_pad(over), over['fast']))
+                     off_pad(last), last['fast'], leant))
+    down, rose, first = seen['land'][-1], off_pad(flown()[0]), next(r for r in flown() if r['off'] is not None)
+    report.check('straight into its line off the pad, its rotors spooled; the landing ends there where it rose, still',
+                 abs(down['h']) <= 0.005 and abs(down['v']) <= 0.05 and off_pad(down) <= 0.10 and rose <= 0.01
+                 and off_pad(first) <= 0.05 and first['h'] <= 0.05 and first['t'] <= 4.0,
+                 'begun %.3f m off it, %.3f m up after %.1f s; %.3f m at %+.2f m/s, %.3f m off' % (
+                     off_pad(first), first['h'], first['t'], down['h'], down['v'], off_pad(down)))
     weak = flown(share=0.55)
     slow = [r['off'] for r in weak if r['off'] is not None]
     pace = [r['pace'] for r in weak if r['pace'] is not None]
@@ -295,7 +289,7 @@ def test_it_holds_in_wind(report):
 
 ROSTER = (test_the_flight_is_its_line, test_too_weak_for_its_line_it_comes_home, test_its_figures_are_flown, test_spent_it_comes_down,
           test_a_line_ends_itself, test_a_line_goes_at_the_pace_its_pull_leaves, test_its_lines_hold_their_bounds,
-          test_a_told_turn_goes_its_own_way_round,
+          test_a_told_turn_goes_its_own_way_round, test_a_stand_is_held_where_it_is_asked, test_its_line_is_flown_alike_on_any_pass,
           test_its_figures_keep_the_floor, test_its_pack, test_its_air, test_it_holds_in_wind)
 
 

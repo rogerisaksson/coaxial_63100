@@ -23,6 +23,8 @@ ACROSS_M, OUT_M, BACK_M, TURN_M, HIGH_M, LOW_M, SHARE = 2.0, -30.0, 14.0, 3.5, 1
 #: comes onto its first leg and off its last over JOIN_M: ended beside it, 2.2 m aside and 2 m over its hover, each craft
 #: crept home for 1.5 to 2.4 s.
 HOME_M, JOIN_M = 1.0, 10.0
+#: The stages of a show flown over its pad (`runway.PAD`): from its start to its lift, and from its last hover down.
+ON_PAD = ('idle', 'spool', 'lift', 'level', 'full tilt', 'burn', 'hold', 'descend', 'land')
 DEFAULT_SMOOTH, LEAD_EXTRAP, RIB_STEPS, CLOSING = 4.8, 0.55, 24, 20
 
 
@@ -156,9 +158,9 @@ def _rowed(by, most_m_s, trips, figures, high, end):
 
 
 def opened(card, swept):
-    """`card` from its pad and back onto it (`aerobatics.ON_PAD`), swept past the spectator (`row`) after its lift as
+    """`card` from its pad and back onto it (ON_PAD), swept past the spectator (`row`) after its lift as
     `swept` (`Swept`) has it, and what comes after that before its own figures."""
     lift = [figure[0] for figure in card].index('lift') + 1
-    card = tuple(aerobatics.placed(row, runway.PAD) if row[0] in aerobatics.ON_PAD else row for row in card)
+    card = tuple(aerobatics.placed(row, runway.PAD) if row[0] in ON_PAD else row for row in card)
     by, most_m_s, trips, figures, high, then, end = swept
     return (*card[:lift], ('sweep', _rowed(by, most_m_s, trips, figures, high, end), 0.0, 0.0, 'swept'), *then, *card[lift:])

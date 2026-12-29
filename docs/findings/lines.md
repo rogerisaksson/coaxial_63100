@@ -86,10 +86,64 @@ flip parted them by 0.74 m and 2.4 m/s.
 - The same function took the spin to the world by the turn's transpose. Mended
   alone the turn was still sent back, in 186 passes; mended with the other the
   flights are as they were without it, 1 past 1.3 m of 120 either way.
-- What a rough air puts the double flip off by is something else, not sought yet.
+- What a rough air put the double flip off by was something else: below.
 - Taken for its cause before: the start's phase against the law's passes, the
   pull its end is laid on, the way the frame's nose points. Each fitted a few
   flights and none of the next sixty.
+
+## Told past the pass it is for
+
+The quad came out of the double flip 0.41 to 0.47 m off its line in still air,
+its axis ahead of the line's; the middle one of sixty rough flights was 0.65 m
+off at the most. The instruments alone gave what still air gave, the air alone
+all the rest.
+
+- The core comes to a row's values over the pass the row is for. The line was read
+  for it 30 ms and half a pass ahead, so 20 ms past the end of a 20 ms pass: at 28
+  rad/s the axis was sent 32 degrees on before its time, every pass.
+- Now each value is read where it is due: the pull at the pass's end, the axis's
+  turn half way, that turn's change what it changes by from the pass's end over
+  the rotors' lag, 30 ms.
+- At first the change was read at one instant, 15 ms past the pass's end. At the
+  flick's end the line's turn wavers, its change +-600 rad/s^2 from one hundredth
+  of a second to the next: a pass of 10 ms met the spike and went 0.48 m off,
+  where one of 11 went 0.26. The suite's own pass is 10 ms; flown on 20 alone the
+  fault was not seen.
+
+| | 30 ms and half a pass | The change at an instant | Over the rotors' lag |
+| --- | --- | --- | --- |
+| still air, m rms on passes of 10, 20, 30 ms | 0.101, 0.092, 0.100 | 0.081, 0.063, 0.088 | 0.053, 0.054, 0.071 |
+| still air, the most off on eight passes of 8 to 30 ms, m | - | 0.18-0.48 | 0.13-0.19 |
+| sixty rough airs, off at the most, m: the middle one, nine in ten, the worst | 0.65, 0.95, 3.62 | 0.35, 0.59, 1.20 | 0.26, 0.44, 0.73 |
+| the course, eighteen airs: s, a tip's nearest to a frame, m | 18.51, 0.334 | 18.36, 0.325 | 18.35, 0.319 |
+
+- Taken for its cause before, each measured and none: the rotors short of torque in
+  the flip, the pull's size read further on than its way, the air on the frame
+  told in the turn (worse in every air), the turn's rate read a whole pass on
+  (into the floor).
+
+## Straight off the pad
+
+The pad lies beside the runway, 5 m from where the figures' line began, so the
+quad hopped there and back: a line from the pad itself was flown worse on the old
+reading, and is not on the new one.
+
+- Only the line's two ends are laid anew: its punch, and its climb and burn after
+  the double flip (`quad_lines.homed`). Laid whole from the table's guess it came
+  out 1.9 s longer.
+- The end is laid on 5.25 g of the 6.5 the rest has, which leaves the rotors
+  something to put a miss right on:
+
+| The end's pull | The line, s | Struck, rough flights |
+| --- | --- | --- |
+| all of it, 6.5 g | 23.18 | 3 of 120 |
+| 5.25 g, the one kept | 22.98 | 0 of 120 |
+| 5.0 g, the shortest of 12 shakes of its beginning; of 32 | 23.02; 22.96 | 0 of 120; 1 of 120 |
+| 4.5, 5.0, 5.5 g, another beginning | 23.06, 23.00, 22.94 | 0 of 60 each |
+
+- The table is of flights with the turn's change read at an instant. Read over
+  the rotors' lag, the kept line in 120 airs it was not chosen in: 0.25 m off at
+  the most in the middle one, 0.41 in nine of ten, 0.79 in the worst, none struck.
 
 ## Read wrong
 

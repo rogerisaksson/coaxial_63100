@@ -60,17 +60,12 @@ def placed(row, at):
     return (name, dict(figure, x=at[0], z=at[1]), *rest)
 
 
-#: The rows of a show flown over its pad (`runway.PAD`): from its start to its lift, and from its last hover down.
-ON_PAD = ('idle', 'spool', 'lift', 'level', 'full tilt', 'burn', 'hold', 'descend', 'land')
-
-
 def _carded(rows):
-    """The text's `rows` as a card: the line it names a row a figure of it, its own rows on the show's pad (ON_PAD), and
-    what takes it from there onto its line where that begins."""
+    """The text's `rows` as a card: its own on the show's pad (`runway.PAD`), where the line it names begins and ends, and of
+    that line a row a figure."""
     cut = [figure is None for _name, figure, *_rest in rows].index(True)
-    line, begins = rows[cut][0], planned.begins(rows[cut][0])
-    own = [placed(row, (begins, runway.PAD)[int(row[0] in ON_PAD)]) for row in rows[:cut] + rows[cut + 1:]]
-    return (*own[:cut], *planned.stages(line), *own[cut:])
+    own = [placed(row, runway.PAD) for row in rows[:cut] + rows[cut + 1:]]
+    return (*own[:cut], *planned.stages(rows[cut][0]), *own[cut:])
 
 
 CARD = _carded(quad.MANIFEST['routines']['quadcopter'])

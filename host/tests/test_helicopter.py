@@ -212,7 +212,7 @@ def test_lisp_manifests_and_validation(report):
     report.check('quadcopter.lisp drives quad, aerobatics, and aerokin and resizes under quad.sized',
                  qm is helicopter.QUAD_MANIFEST and qm['aerodynamics']['name'] == 'quadcopter'
                  and [s.sequence_id for s in qm['streams']] == [101, 102, 103, 104]
-                 and [row[0] for row in told] == ['idle', 'spool', 'hop', 'touch', 'descend', 'land'] == [row[0] for row in flown]
+                 and [row[0] for row in told] == ['idle', 'spool', 'descend', 'land'] == [row[0] for row in flown]
                  and all(a[1] == dict(b[1], x=a[1]['x'], z=a[1]['z']) for a, b in zip(flown, told))
                  and abs(scaled_h - quad.STUNTS['stand']['height'] * 0.75) < 1e-9 and abs(aerobatics.HOVER['height'] - 0.3) < 1e-9)
 

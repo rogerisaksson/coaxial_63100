@@ -25,11 +25,13 @@ FLOWN = dict(quad.STUNTS['hover'], pace=100.0, nose=0.0)
 
 #: A plan's table, a row every STEP_S.
 STEP_S = 0.01
-#: The pull, and the change of the axis's turn, are read this much ahead: the rotors' lag and HELD of the pass they are held
-#: over - at 0.04 s whatever the pass, passes of 10 ms went 0.88 m off the line where 20 ms went 0.37. The clock goes to where the
-#: frame is on the line over CLOCK_S - put right at once, its jitter turned a flip's axis 60 degrees off -, at a stand by
-#: itself: a place says when the frame is there as far as the line moves, past PLACED_M_S.
-LEAD_S, HELD, CLOCK_S, PLACED_M_S = 0.03, 0.5, 0.12, 2.0
+#: The core comes to what it is told over the pass it is told it for, so the pull is read at the pass's end and the axis's
+#: turn half way; that turn's change is what it changes by from the pass's end on over the rotors' lag, LAG_S. All read 40
+#: ms ahead, 20 past the pass's end, the axis came out of the double flip 50 degrees ahead of its line; the change read at
+#: one instant, a pass of 10 ms met the flick's end on a spike of it and went 0.48 m off where one of 11 went 0.26. The clock
+#: goes to where the frame is on the line over CLOCK_S - put right at once, its jitter turned a flip's axis 60 degrees off -,
+#: at a stand by itself: a place says when the frame is there as far as the line moves, past PLACED_M_S.
+LAG_S, CLOCK_S, PLACED_M_S = 0.03, 0.12, 2.0
 #: The pull is the frame's own pace's, its speed over the line's inside BENT, as far as the line goes faster than
 #: BENT_M_S: at a loop's top the pull is what turns it back, whatever its speed.
 BENT, BENT_M_S = (0.6, 1.3), 5.0
@@ -45,7 +47,7 @@ AIM_K, TURN_RAD_S = 5.0, math.tau
 _CORE = aircraft_compile.part('aerokin')
 LINE_KP, LINE_KD, LINE_HOLD, KD = _CORE['line_kp'], _CORE['line_kd'], _CORE['line_hold'], quad.KINEMATICS['vertical']['settle_kd']
 
-_UNITS = {'STEP_S': (0, 1), 'LEAD_S': (0, 1), 'CLOCK_S': (0, 1), 'PLACED_M_S': (1, -1), 'BENT_M_S': (1, -1),
+_UNITS = {'STEP_S': (0, 1), 'LAG_S': (0, 1), 'CLOCK_S': (0, 1), 'PLACED_M_S': (1, -1), 'BENT_M_S': (1, -1),
           'EASED': (0, -1), 'AIM_K': (0, -1), 'TURN_RAD_S': (0, -1),
           'LINE_KP': (0, -2), 'LINE_KD': (0, -1), 'LINE_HOLD': (0, -1), 'KD': (0, -1)}
 _BUILT = {}
@@ -107,22 +109,22 @@ def dragged(vel):
 
 def laid(at, t):
     """The line through the places `at`, m from where the frame stands, at the times `t` as its table, a row every
-    STEP_S: {'at', 'vel': the place and its speed, 'pull', 'by', 'bow': the pull it takes besides gravity's, m/s^2, its
-    rate and what that changes by, 'seconds': the line's}; its ends at rest, and its seconds whole steps: read between its
+    STEP_S: {'at', 'vel': the place and its speed, 'pull', 'by': the pull it takes besides gravity's, m/s^2, and its rate,
+    'seconds': the line's}; its ends at rest, and its seconds whole steps: read between its
     last two rows at its end, the frame was told 0.1 m/s down where it stands, and stood 3.5 cm off for 8 s."""
     where, pulls = splined(t, at), []
     for k, q in enumerate(t):
         _at, vel, acc = where(min(k, len(t) - 2), q)
         pulls.append(tuple(a + d for a, d in zip(acc, dragged(vel))))
     force, k = splined(t, pulls), 0
-    out = {name: [] for name in ('at', 'vel', 'pull', 'by', 'bow')}
+    out = {name: [] for name in ('at', 'vel', 'pull', 'by')}
     for j in range(int(math.ceil(t[-1] / STEP_S)) + 1):
         q = min(j * STEP_S, t[-1])
         while k < len(t) - 2 and t[k + 1] < q:
             k += 1
-        for name, value in zip(out, (*where(k, q)[:2], *force(k, q))):
+        for name, value in zip(out, (*where(k, q)[:2], *force(k, q)[:2])):
             out[name].append(value)
-    for name in ('vel', 'pull', 'by', 'bow'):
+    for name in ('vel', 'pull', 'by'):
         out[name][-1] = (0.0, 0.0, 0.0)
     return dict(out, seconds=(len(out['at']) - 1) * STEP_S)
 
@@ -140,12 +142,6 @@ def kept(name):
         ends.append((part, t[spans]))
     return dict(laid([tuple(1e-6 * size * c for c in at) for at in row['at']], t), stages=ends,
                 slowest=row.get('slowest', LEAST_PACE))
-
-
-def begins(name):
-    """Where the kept line `name` begins, (x, z), m."""
-    x, _y, z = line_rows.LINES[name]['at'][0]
-    return 1e-6 * x, 1e-6 * z
 
 
 def on(rows, s):
@@ -191,35 +187,32 @@ def clocked(plan, t, pace, seen):
 
 
 def turning(plan, s, pace):
-    """(the turn of the rotors' axis, rad/s, what that changes by, rad/s^2), world, `s` steps into the line at `pace`: of
-    its pull f = pace^2 F + g, whose way turns at f x f' / f.f."""
+    """The turn of the rotors' axis, rad/s, world, `s` steps into the line at `pace`: of its pull f = pace^2 F + g, whose way
+    turns at f x f' / f.f."""
     p2 = pace * pace
     fx, fy, fz = scaled(on(plan['pull'], s), p2)
     f = (fx, fy + quad.GRAVITY, fz)
-    by, size = scaled(on(plan['by'], s), p2 * pace), max(dot(f, f), 1e-9)
-    turn, more = cross(f, by), cross(f, scaled(on(plan['bow'], s), p2 * p2))
-    swell = 2.0 * dot(f, by) / size
-    return scaled(turn, 1.0 / size), ((more[0] - swell * turn[0]) / size, (more[1] - swell * turn[1]) / size,
-                                      (more[2] - swell * turn[2]) / size)
+    return scaled(cross(f, scaled(on(plan['by'], s), p2 * pace)), 1.0 / max(dot(f, f), 1e-9))
 
 
 def row(plan, run, seen):
     """The row of `plan` for a pass of `seen` (`aerokin.seen`), `run`'s clock 't' a pass on at its 'pace': the hover's, and
-    `told` the frame's middle, its speed, the pull it takes past gravity's and the air's as far ahead as it lags (LEAD_S),
-    by the frame's own pace, the axis's turn half a pass on and that turn's change as far ahead (`aerokin.step`)."""
+    `told` the frame's middle, its speed, the pull it takes past gravity's and the air's a pass on, by the frame's own pace,
+    the axis's turn half a pass on and what that changes by from the pass's end over LAG_S (`aerokin.step`)."""
     dt = seen['dt']
     pace = run['pace'] = run['pace'] + max(-EASED * dt, min(EASED * dt, paced(seen) - run['pace']))
     t = run['t'] = clocked(plan, run['t'], pace, seen)
-    s, soon = t / STEP_S, (t + pace * (LEAD_S + HELD * dt)) / STEP_S
+    s, on_ = t / STEP_S, (t + pace * dt) / STEP_S
     here, vel = on(plan['at'], s), on(plan['vel'], s)
     square, still = dot(vel, vel), BENT_M_S * BENT_M_S
     own = max(BENT[0] * pace, min(BENT[1] * pace, (dot(seen['vel'], vel) + pace * still) / (square + still)))
-    pull, air = on(plan['pull'], soon), dragged(on(plan['vel'], soon))
+    pull, air = on(plan['pull'], on_), dragged(on(plan['vel'], on_))
     aim = (AIM_K * min(1.0, math.hypot(vel[0], vel[2]) / PLACED_M_S)
            * math.remainder(libm.arctan2(vel[0], vel[2]) - seen['heading'], math.tau))
+    turn, soon, late = (turning(plan, at, own) for at in (s + 0.5 * own * dt / STEP_S, on_, on_ + pace * LAG_S / STEP_S))
     told = {'at': (here[0], here[1] + quad.SKID_M + quad.FOOT_M, here[2]), 'vel': scaled(vel, pace),
             'acc': scaled((pull[0] - air[0], pull[1] - air[1], pull[2] - air[2]), own * own),
-            'turn': turning(plan, s + 0.5 * own * dt / STEP_S, own)[0], 'more': turning(plan, soon, own)[1]}
+            'turn': turn, 'more': ((late[0] - soon[0]) / LAG_S, (late[1] - soon[1]) / LAG_S, (late[2] - soon[2]) / LAG_S)}
     return dict(FLOWN, height=here[1], climb=pace * vel[1], x=here[0], z=here[2],
                 turn=math.degrees(max(-TURN_RAD_S, min(TURN_RAD_S, aim))), told=told)
 

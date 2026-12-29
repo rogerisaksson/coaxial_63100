@@ -5,13 +5,15 @@ import functools
 import math
 
 #: A spent pack's stand on the floor before it is fit again, s, in the flights flown here; a line's turn told faster than
-#: this, rad/s, is a flip's or a roll's.
-FLOOR_S, FAST_RAD_S = 2.0, 20.0
+#: this, rad/s, is a flip's or a roll's; one stand beside another, m.
+FLOOR_S, FAST_RAD_S, ASIDE_M = 2.0, 20.0, 5.0
+#: How far off its line the quad is flown in still air, m rms and at the most, on the suite's passes of 10 ms and on these, s.
+OFF_RMS_M, OFF_M, PASSES_S = 0.09, 0.30, (0.008, 0.0125, 0.02, 0.03)
 
 
 @functools.lru_cache(maxsize=None)
-def flown(share=1.0, spent_at=None, weak_at=0.0):
-    """The routine once round, a row a pass of 10 ms (`streams.asked`, `streams.flew`):
+def flown(share=1.0, spent_at=None, weak_at=0.0, dt=0.01):
+    """The routine once round, a row a pass of `dt` s (`streams.asked`, `streams.flew`):
     machine.aircraft.quad's frame in MuJoCo on the core and its ideal rotors, on `share` of their pull from `weak_at` s on;
     its pack spent from `spent_at` s until it has stood FLOOR_S on the floor, and the flight ended as it lifts again."""
     from machine.aircraft import aerobatics, aerokin, airfield, planned, quad
@@ -24,15 +26,15 @@ def flown(share=1.0, spent_at=None, weak_at=0.0):
     while t < 120.0:
         flat = flat or (spent_at is not None and t >= spent_at and stood < FLOOR_S)
         pull = (1.0, share)[int(t >= weak_at)]
-        name, row = streams.asked(flight, route, law, t, 0.01, ('spent' if flat else 'fit',), pull)
+        name, row = streams.asked(flight, route, law, t, dt, ('spent' if flat else 'fit',), pull)
         if flat and name == card[0][0]:
-            stood += 0.01
+            stood += dt
             flat = stood < FLOOR_S
         if rows and name == card[2][0] and stood >= FLOOR_S:
             break
         if rows and rows[-1]['name'] == card[-1][0] and name == card[0][0] and spent_at is None:
             break
-        streams.flew(flight, route, law, row, 0.01, pull)
+        streams.flew(flight, route, law, row, dt, pull)
         state = flight.sky.state()
         x, y, z = float(state['at'][0]), state['h'], float(state['at'][2])
         k = int(route['run']['t'] / planned.STEP_S) if 'told' in row else None
@@ -46,7 +48,7 @@ def flown(share=1.0, spent_at=None, weak_at=0.0):
                      'off': None if k is None else min(math.dist((x, y, z), p) for p in plan['at'][max(0, k - 30):k + 30]),
                      'pace': route['run']['pace'] if 'told' in row else None, 'flat': flat, 'hit': flight.sky.hit,
                      'round': planned.dot(law['about'], told) / fast if fast >= FAST_RAD_S else None})
-        t += 0.01
+        t += dt
     return tuple(rows)
 
 
@@ -56,14 +58,8 @@ def off_pad(row):
     return math.dist((row['x'], row['z']), runway.PAD)
 
 
-def off_stand(row):
-    """How far `row`'s quad is off where its line begins and ends, over the floor, m."""
-    from machine.aircraft import planned
-    return math.dist((row['x'], row['z']), planned.begins('figures'))
-
-
 def began():
-    """When the flight's line begins, s: off the pad and onto the runway before it, as long as that took."""
+    """When the flight's line begins, s: its rotors spooled on the pad."""
     return next(r['t'] for r in flown() if r['off'] is not None)
 
 
@@ -94,6 +90,17 @@ def test_too_weak_for_its_line_it_comes_home(report):
                          off_pad(last), last['t'] - at))
 
 
+def test_its_line_is_flown_alike_on_any_pass(report):
+    """The routine on passes of PASSES_S: as near its line on each. The change of the axis's turn read at one instant a pass,
+    passes of 9 to 12.5 ms went 0.26 to 0.48 m off it as they met the flick's end."""
+    off = {dt: [r['off'] for r in flown(dt=dt) if r['off'] is not None] for dt in PASSES_S}
+    rms = {dt: math.sqrt(sum(m * m for m in row) / len(row)) for dt, row in off.items()}
+    report.check('on passes of 8 to 30 ms off its line %.2f m rms and %.2f at the most, nothing struck' % (OFF_RMS_M, OFF_M),
+                 max(rms.values()) <= OFF_RMS_M and max(map(max, off.values())) <= OFF_M
+                 and not any(r['hit'] for dt in PASSES_S for r in flown(dt=dt)),
+                 {'%g ms' % (1e3 * dt): '%.3f m rms, %.2f' % (rms[dt], max(off[dt])) for dt in PASSES_S})
+
+
 def test_a_told_turn_goes_its_own_way_round(report):
     """The way round the core is sent in every turn told past FAST_RAD_S - the flip's, the roll's, the cube's, the flick's,
     the double flip's -: the line's own. By where the axis would stop, braked from all of its spin, the double flip was
@@ -106,6 +113,29 @@ def test_a_told_turn_goes_its_own_way_round(report):
     report.check('sent round the way its line turns in every figure told past %.0f rad/s, never back' % FAST_RAD_S,
                  {'flip', 'roll', 'cube', 'flick', 'tumble'} <= set(turned) <= set(dict(plan['stages'])) and min(turned.values()) > 0.0,
                  {name: '%.0f deg off it' % math.degrees(math.acos(max(-1.0, min(1.0, least)))) for name, least in turned.items()})
+
+
+def test_a_stand_is_held_where_it_is_asked(report):
+    """Two stands over the floor, the second ASIDE_M beside the first, each left as soon as it is held: the quad there and
+    still. Judged where the law's own spot had come to on its way there, the second was held in the pass it was asked in."""
+    from machine.aircraft import aerobatics, quad, runway
+    from tools.sim import streams
+    x, z = runway.PAD
+    stands = [(name, dict(quad.STUNTS['hover'], x=at, z=z), 0.0, 0.0, 'held') for name, at in (('first', x), ('second', x + ASIDE_M))]
+    flight, t, left = streams.Flight(), 0.0, {}
+    route, law = streams.begun(flight, (*aerobatics.CARD[:2], *stands, aerobatics.CARD[-1]))
+    while t < 20.0:
+        name, row = streams.asked(flight, route, law, t, 0.02)
+        if name == aerobatics.CARD[-1][0]:
+            break
+        streams.flew(flight, route, law, row, 0.02)
+        state, t = flight.sky.state(), t + 0.02
+        left[name] = (math.dist((float(state['at'][0]), float(state['at'][2])), (row['x'], row['z'])),
+                      math.sqrt(sum(float(v) ** 2 for v in state['vel'])), t)
+    report.check('a stand %g m beside the one before it is left once the quad is there and still, not on the way' % ASIDE_M,
+                 {'first', 'second'} <= set(left) and t < 12.0 and max(left[name][0] for name in ('first', 'second')) <= 0.35
+                 and max(left[name][1] for name in ('first', 'second')) <= 0.5,
+                 {name: '%.2f m off it at %.2f m/s after %.1f s' % left[name] for name in ('first', 'second') if name in left})
 
 
 def test_its_lines_hold_their_bounds(report):
@@ -132,7 +162,7 @@ def _circled(seconds, radius, n):
 
 def test_a_line_goes_at_the_pace_its_pull_leaves(report):
     """A line's table (`planned.laid`) against its own differences - its speed its places', its axis's turn its pull's -; at
-    a slower pace the axis's turn and that turn's change those of the pull f = pace^2 F + g; its pace whole on the pull
+    a slower pace the axis's turn that of the pull f = pace^2 F + g; its pace whole on the pull
     it was laid for and less on less; its clock put to where the frame is, never back, never past its end."""
     from machine.aircraft import planned, quad
     plan, step = planned.laid(*_circled(4.0, 6.0, 80)), planned.STEP_S
@@ -143,20 +173,16 @@ def test_a_line_goes_at_the_pace_its_pull_leaves(report):
         f[1] += quad.GRAVITY
         size = math.sqrt(sum(x * x for x in f))
         return [x / size for x in f]
-    slow, turned, bent = 0.0, 0.0, 0.0
+    slow, turned = 0.0, 0.0
     for k in range(40, 361, 8):
         a, b = plan['at'][k - 1], plan['at'][k + 1]
         slow = max(slow, max(abs((q - p) / (2.0 * step) - v) for p, q, v in zip(a, b, plan['vel'][k])))
         for pace in (1.0, 0.6):
             before, here, after = (way(k + d, pace) for d in (-1, 0, 1))
-            by, more = planned.turning(plan, k, pace)
             rate = [pace * (q - p) / (2.0 * step) for p, q in zip(before, after)]
-            swing = [pace * pace * (q - 2.0 * m + p) / (step * step) for p, m, q in zip(before, here, after)]
-            turned = max(turned, max(abs(x - y) for x, y in zip(planned.cross(here, rate), by)))
-            bent = max(bent, max(abs(x - y) for x, y in zip(planned.cross(here, swing), more)))
-    report.check("a line's speed its places' differences, its axis's turn and that turn's change its pull's, at its own pace and "
-                 'at 0.6 of it', slow < 0.01 and turned < 0.01 and bent < 0.25,
-                 '%.1e m/s, %.1e rad/s, %.1e rad/s^2 off' % (slow, turned, bent))
+            turned = max(turned, max(abs(x - y) for x, y in zip(planned.cross(here, rate), planned.turning(plan, k, pace))))
+    report.check("a line's speed its places' differences, its axis's turn its pull's, at its own pace and at 0.6 of it",
+                 slow < 0.01 and turned < 0.01, '%.1e m/s, %.1e rad/s off' % (slow, turned))
     whole = planned.line_rows.PULL_G[1] * quad.GRAVITY
     paces = [planned.paced({'pull': share * whole}) for share in (1.3, 1.0, 0.7, 0.4, 0.05)]
     report.check('whole on the pull a line was laid for and more, slower on less, never stood still',

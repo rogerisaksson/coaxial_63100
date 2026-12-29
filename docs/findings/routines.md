@@ -60,15 +60,14 @@ The quad, the helicopter and the ornithopter go off one pad and come down on it:
 
 | | Quad | Helicopter | Ornithopter |
 | --- | --- | --- | --- |
-| the show, s | 29.5 -> 35.5 | 62 -> 77-81 | 50-56 |
+| the show, s | 29.5 -> 29.8 | 62 -> 77-81 | 50-56 |
 | of a pack, on stand-in boards | 0.31 | 0.25 -> 0.29 | 0.53 -> 0.55 |
-| whole, of the airs flown | 60 | 15 | 15 |
+| whole, of the airs flown | 120 | 15 | 15 |
 | off the pad's middle at the most, m | 0.03 | 0.07 | - |
 
-- The quad hops onto the runway, touches down where its line begins, and hops
-  back over the pad after it: 3.5 s and 2.1 s. Three lines laid from the pad
-  itself went past 1.3 m off in 2 to 4 of sixty rough airs, two flights into the
-  floor; the line it had, the hop before it, in 1 of 120, none.
+- The quad goes straight into its line off the pad and burns its last fall over
+  it: how that line is laid and flown, [lines](lines.md). First it hopped onto the
+  runway, where its line began, and back after it, 5.6 s of hops.
 - A row was `held` once the frame stood on the spot its law had moved, not on the
   row's own: a stand asked 5 m off was held after a pass, and the landing begun
   there leant 47 degrees. Asked at the row's own place as far as it goes home.

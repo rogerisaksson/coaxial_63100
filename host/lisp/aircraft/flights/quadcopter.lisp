@@ -62,18 +62,15 @@
   (task_constraints
     (maintain_altitude 8.0m)))
 
-; The quad's flight before the spectator: off its pad, a hop onto the runway before them and its figures from there; then
-; back over the pad and down. The figures are one line from the runway to a stand over it, solved whole and
+; The quad's flight before the spectator: straight off its pad, out over the runway before them, and down on the pad. The
+; figures are one line from the pad to a stand over it, solved whole and
 ; kept (`tools/sim/quad_lines.py`, `aircraft/line_rows.py`) - a flip on the way out, a loop, a roll, a split-S, an orbit
 ; and its corkscrew, a cube, two loops, a flick rewound, the orbit the other way, a sprint, a double flip, full tilt
 ; and the fall burned to the stand -: nothing is waited for between two. Flown a figure at a time from a hover over its
-; spot, each caught there and held, 17 s of its 67 went creeping home, and the burn's stop 5 to 8 s settling. Laid from
-; the pad itself, 5 m aside, lines as short were flown worse: 2 to 4 flights of 60 past 1.3 m off them, this one's 1 of 120.
+; spot, each caught there and held, 17 s of its 67 went creeping home, and the burn's stop 5 to 8 s settling.
 (defroutine quadcopter
   (stage idle (stunt down) (duration 3.2s) (ramp 0.0s) (gate fit))
   (stage spool (stunt pressed) (duration 0.60s) (ramp 0.60s) (gate turning))
-  (stage hop (stunt stand) (duration 0.0s) (ramp 0.0s) (gate held))
-  (stage touch (stunt pressed) (duration 0.40s) (ramp 0.40s) (gate held))
   (line figures)
   (stage descend (stunt stand) (duration 0.0s) (ramp 0.0s) (gate held))
   (stage land (stunt pressed) (duration 2.6s) (ramp 2.6s)))

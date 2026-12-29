@@ -6,8 +6,8 @@ import math
 #: The seeds an air is flown from, and a knock down as a figure begins, m/s: an impulse of the frame's mass by it, where
 #: the line is lowest at speed and as the axis begins to go over.
 FLOOR_SEEDS, KNOCK_M_S, KNOCKS = (1, 2, 3), 1.0, ('sprint', 'roll')
-#: The rows that rise off the pad and the runway or come down onto them, the floor under them.
-GROUNDED = ('idle', 'spool', 'hop', 'touch', 'punch', 'burn', 'descend', 'land')
+#: The rows that rise off the pad or come down onto it, the floor under them.
+GROUNDED = ('idle', 'spool', 'punch', 'burn', 'descend', 'land')
 
 
 def test_its_figures_keep_the_floor(report):
