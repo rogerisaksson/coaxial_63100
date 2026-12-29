@@ -113,7 +113,7 @@ def test_a_program_that_stands_says_where(report):
     it: a page's stop in the gate left its screen alone to read."""
     with on_a_terminal(STUCK) as run:
         stands = run.until(('it stands',), bounded(HEARD_S))
-        said, code = stood.told(run, ['its screen']), run.ended(0)
+        said, code = stood.told(run, ['its screen']), run.ended(bounded(HEARD_S))
     report.check('a program that stands says the line it stands at, and ends', stands is not None and code is not None
                  and said.startswith('on the screen: its screen; at ') and ':7 it_waits' in said, (said, code))
 
