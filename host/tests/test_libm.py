@@ -27,7 +27,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from cores_found_kit import (test_a_built_core_is_loaded_with_no_compiler, test_a_refused_core_is_asked_once,
-                             test_the_interpreters_cores_are_laid_side_by_side)
+                             test_the_interpreters_cores_are_laid_side_by_side, test_the_shell_s_line_is_taken_off)
 from gynoid_kit import Report
 from libm_laid import ANNEX, EXACT
 from machine import sown
@@ -320,7 +320,8 @@ ROSTER = (test_the_tables_are_their_tools, test_c_arrays_scalars_and_twin_agree_
           test_errors_under_one_unit_in_the_last_place, test_special_values_as_annex_f, test_odd_and_even_to_the_bit,
           test_powers_a_double_holds_are_exact, test_every_length_through_tails_and_chunks, test_the_codes_calls_are_the_twins_bits,
           test_traced_arrays_take_it_in_c, test_values_stay_in_their_ranges, test_a_built_core_is_loaded_with_no_compiler,
-          test_a_refused_core_is_asked_once, test_the_interpreters_cores_are_laid_side_by_side)
+          test_a_refused_core_is_asked_once, test_the_interpreters_cores_are_laid_side_by_side,
+          test_the_shell_s_line_is_taken_off)
 
 
 def main(argv=None):

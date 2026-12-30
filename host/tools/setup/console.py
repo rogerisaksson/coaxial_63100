@@ -23,8 +23,8 @@ NAMED = {'\x1b[A': 'up', '\x1b[B': 'down', '\x1b[5~': 'page up', '\x1b[6~': 'pag
 _KEY = re.compile('|'.join(re.escape(k) for k in sorted(NAMED, key=len, reverse=True)) + '|.', re.S)
 #: Windows' own second words for its arrows and pages, after a first of 0 or 0xE0.
 EXTENDED = {'H': 'up', 'P': 'down', 'I': 'page up', 'Q': 'page down'}
-#: Windows' console: its output handle, the mode bit that takes escapes, its UTF-8; a keyboard asked this often, s.
-OUTPUT_HANDLE, TAKES_ESCAPES, UTF8_PAGE, ASKED_S = -11, 4, 65001, 0.02
+#: Windows' console: its output's and its errors' handles, the mode bit that takes escapes, its UTF-8; a keyboard asked this often, s.
+OUTPUT_HANDLE, ERROR_HANDLE, TAKES_ESCAPES, UTF8_PAGE, ASKED_S = -11, -12, 4, 65001, 0.02
 #: A size where none is told.
 SIZE = (80, 24)
 
@@ -76,6 +76,17 @@ def size():
     return tuple(shutil.get_terminal_size(SIZE))
 
 
+def takes_escapes(output=OUTPUT_HANDLE):
+    """Whether the terminal at Windows' handle `output` takes escapes, asked to; another system's does."""
+    if sys.platform != 'win32':
+        return True
+    import ctypes
+    kernel = ctypes.windll.kernel32
+    handle, mode = kernel.GetStdHandle(output), ctypes.c_uint32()
+    return bool(kernel.GetConsoleMode(handle, ctypes.byref(mode))
+                and kernel.SetConsoleMode(handle, mode.value | TAKES_ESCAPES))
+
+
 def _unechoed():
     """The keyboard's keys told one by one, unechoed, and the screen taking escapes and UTF-8: how it was before."""
     if sys.platform != 'win32':
@@ -85,11 +96,8 @@ def _unechoed():
         tty.setcbreak(0)
         return before
     import ctypes
-    kernel = ctypes.windll.kernel32
-    handle, mode = kernel.GetStdHandle(OUTPUT_HANDLE), ctypes.c_uint32()
-    if kernel.GetConsoleMode(handle, ctypes.byref(mode)):
-        kernel.SetConsoleMode(handle, mode.value | TAKES_ESCAPES)
-    kernel.SetConsoleOutputCP(UTF8_PAGE)
+    takes_escapes()
+    ctypes.windll.kernel32.SetConsoleOutputCP(UTF8_PAGE)
     return None
 
 

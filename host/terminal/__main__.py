@@ -7,6 +7,7 @@ A module installed here that fails to import is named, with why, and setup's pag
 (tools/setup/page.py `failed`): no traceback ends the terminal there.
 """
 import atexit
+import contextlib
 import importlib
 import os
 import sys
@@ -43,9 +44,24 @@ def _answered(main):
     return int(code or 0)
 
 
-def _compiling(names):
-    """What the shell is told while a compiler is at the first cores: the tube is not up yet."""
-    print('compiling %s: their C is newer than their builds' % names, file=sys.stderr, flush=True)
+@contextlib.contextmanager
+def _told():
+    """What tells the shell that a compiler is at the first cores: the tube is not up yet. On a terminal its line is erased once
+    they are laid: a page leaves the screen it found."""
+    from tools.setup import console
+    shown = []
+
+    def compiling(names):
+        """The line; on a terminal no wider than it is: one that ran over would be two to erase."""
+        line = 'compiling %s: their C is newer than their builds' % names
+        on = sys.stderr.isatty() and console.takes_escapes(console.ERROR_HANDLE)
+        print(line[:console.size()[0] - 1] if on else line, end='' if on else '\n', file=sys.stderr, flush=True)
+        shown.append(on)
+    try:
+        yield compiling
+    finally:
+        if any(shown):
+            print('\r' + console.ERASED, end='', file=sys.stderr, flush=True)
 
 
 def _drawing_first(argv):
@@ -67,7 +83,8 @@ def _begun():
     atexit.register(_gone)                  # before any other is, so after them all
     try:
         from tools.cores import first
-        first.laid(_compiling)
+        with _told() as compiling:
+            first.laid(compiling)
         if sys.stdin.isatty() and '--frames' not in sys.argv:
             from machine.process import placed, tether
             placed.interactive()

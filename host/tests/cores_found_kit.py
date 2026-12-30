@@ -126,3 +126,41 @@ def test_the_interpreters_cores_are_laid_side_by_side(report):
         entry = f.read().split('def _begun():')[1]
     at = [entry.find(words) for words in ('first.laid(', 'from machine.process', '_drawing_first(', 'from .loader import main')]
     report.check('the terminal lays them before it imports what loads them', at[0] >= 0 and at == sorted(at), at)
+
+
+def _row(text):
+    """(what `text` leaves on a terminal's row, a space written a cell of it, the column its cursor stands at)."""
+    from tools.setup import console
+    cells, at = [], 0
+    for c in text.replace(console.ERASED, '\n'):       # no other line's end is in a row
+        if c == '\r':
+            at = 0
+        elif c == '\n':
+            del cells[at:]
+        else:
+            cells[at:at + 1], at = [c], at + 1
+    return ''.join(cells), at
+
+
+def test_the_shell_s_line_is_taken_off(report):
+    """`terminal.__main__`: a terminal is told in one line, no wider than it is, that a compiler is at the first cores, and once
+    they are laid it stands as it was found - the line stayed on the shell's screen under the page, on a machine that had
+    built none; a file or a pipe keeps it."""
+    import io
+    from unittest import mock
+    from terminal import __main__ as entry
+    from tools.setup import console
+    seen, wide = {}, 40
+    for on in (True, False):
+        said = io.StringIO()
+        with mock.patch.object(said, 'isatty', lambda on=on: on), mock.patch.object(sys, 'stderr', said), \
+                mock.patch.object(console, 'takes_escapes', lambda _output: True), \
+                mock.patch.dict(os.environ, COLUMNS=str(wide)), entry._told() as compiling:       # pyright: ignore[reportPrivateUsage]
+            compiling('blas_quick, libm_quick')
+            told = said.getvalue()
+        seen[on] = told, said.getvalue()
+    (told, left), (kept, whole) = seen[True], seen[False]
+    report.check('a terminal is told in a line no wider than it is, and left as it was found', told.startswith('compiling blas_quick')
+                 and len(told) < wide and '\n' not in left and _row(left) == ('', 0), (told, left))
+    report.check('a pipe keeps the line whole', kept == whole and kept.startswith('compiling blas_quick, libm_quick: ')
+                 and kept.endswith('\n'), kept)
