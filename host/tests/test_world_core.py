@@ -364,12 +364,13 @@ def test_a_library_outlives_only_its_process(report, _lib):
 
 def test_a_header_beside_its_source_builds_anew(report, _lib):
     """The builder's digest (tools.cores.build.cached): a header beside a source, in no include folder, is read by
-    its build - aero_bits.h by the robot's native board's -, so changed it is another library."""
+    its build - aero_bits.h by the robot's native board's -, so changed it is another library, the one before left while
+    it is in use. In a folder of the check's own: no library of the tree's, none a run counts."""
     import tempfile
-    from contextlib import suppress
+    from setup_warm_kit import own_folder
     from tools.cores.build import cached
     libs = []
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory() as folder, own_folder(folder):
         source, header = (os.path.join(folder, 'beside_probe' + end) for end in ('.c', '.h'))
         with open(source, 'w', encoding='utf-8') as f:
             f.write('#include "beside_probe.h"\nint beside_probe(void)\n{\n  return PROBE;\n}\n')
@@ -377,12 +378,9 @@ def test_a_header_beside_its_source_builds_anew(report, _lib):
             with open(header, 'w', encoding='utf-8') as f:
                 f.write('#define PROBE %d\n' % value)
             libs.append(cached([source], [], 'beside_probe')[0])
-    kept = [os.path.exists(lib) for lib in libs]
-    for lib in libs:
-        with suppress(OSError):
-            os.remove(lib)
-    report.check('its header changed, another library is built and the first goes',
-                 libs[0] != libs[1] and kept == [False, True], [os.path.basename(lib) for lib in libs] + kept)
+        kept = [os.path.exists(lib) for lib in libs]
+    report.check('its header changed, another library is built beside the first',
+                 libs[0] != libs[1] and kept == [True, True], [os.path.basename(lib) for lib in libs] + kept)
 
 
 def test_mujoco_s_version_is_a_flag(report, _lib):

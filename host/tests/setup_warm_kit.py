@@ -10,7 +10,7 @@ import time
 
 
 @contextlib.contextmanager
-def _own_folder(top):
+def own_folder(top):
     """The builds of a check of the builder in `top`, its own: no library of the tree's, none a run counts as compiled."""
     from tools.cores import build
     was, build.OUT = build.OUT, top
@@ -142,7 +142,7 @@ def test_a_kept_library_tells_what_its_build_warned(report):
     if build.find_cc() is None:
         print('  SKIP  no host C compiler; setup installs one')
         return
-    with tempfile.TemporaryDirectory() as top, _own_folder(top):
+    with tempfile.TemporaryDirectory() as top, own_folder(top):
         source = os.path.join(top, 'warned.c')
         with open(source, 'w', encoding='ascii') as f:
             f.write('int warned(void) { int unused; return 0; }\n')
@@ -169,7 +169,7 @@ def test_a_build_leaves_the_others_whole(report):
         print('  SKIP  no host C compiler; setup installs one')
         return
     was, name = os.environ.pop(GCOV_VAR, None), 'setup_apart_%d_%d' % (os.getpid(), time.time_ns())
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as top, _own_folder(top):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as top, own_folder(top):
         source = os.path.join(top, 'apart.c')
 
         def built(answer):
