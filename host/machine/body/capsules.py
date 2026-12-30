@@ -28,6 +28,18 @@ from machine.texts import kernel
 from machine.body.figure import ANKLE_H, BALL, BODY, HEEL, SOLE_HALF
 
 _LAID = kernel.read()['anatomical-capsule-schema']
+_MEM = _LAID['memory-layout']
+#: The text's 18 body capsules, 4 carried payload slots, 22 total capsules, and 64-byte alignment.
+NUM_BODY = int(_MEM['num-body-capsules'])
+NUM_PAYLOAD = int(_MEM['num-payload-slots'])
+TOTAL_CAPS = NUM_BODY + NUM_PAYLOAD
+ALIGNMENT_B = int(_MEM['align-bytes'])
+#: Extra safety margin (m) added around a carried payload capsule (`splice-carried-payload-envelope`).
+PAYLOAD_BUFFER = float(kernel.node('splice-carried-payload-envelope', 'payload-capsule')['extra-margin-m'])
+#: Foliated SDF slab vertical windows (m) above the floor (`configure-foliated-sdf-bands`).
+SLABS = tuple(
+    (1e-3 * float(s.args['z-window-mm'][0]), 1e-3 * float(s.args['z-window-mm'][1]))
+    for s in kernel.node('configure-foliated-sdf-bands', 'sdf-bands')['slabs'])
 #: The text's capsules, its order.
 NAMES = tuple(_LAID['capsules'])
 #: A side's suffix in the text's names, its prefix in the robot's segments'.
@@ -83,6 +95,56 @@ _BOUND = [(prefix + SKIN[base][0], _mirrored(SKIN[base][1], prefix)) for base, p
 SEGMENT = tuple(seg for seg, _c in _BOUND)
 P0, P1 = (np.array([c[k] for _s, c in _BOUND], float) for k in (0, 1))
 R0, R1 = (np.array([c[k] for _s, c in _BOUND], float) for k in (2, 3))
+#: Static `wbc_body_t` link index of each robot segment carrying a schema capsule.
+LINK_BY_SEG = {
+    'pelvis': 0, 'torso': 3, 'head': 5,
+    'left_upper_arm': 9, 'left_forearm': 10, 'left_hand': 11, 'left_fingers': 12,
+    'right_upper_arm': 14, 'right_forearm': 15, 'right_hand': 16, 'right_fingers': 17,
+    'left_thigh': 20, 'left_shank': 21, 'left_foot': 25,
+    'right_thigh': 29, 'right_shank': 30, 'right_foot': 34,
+}
+#: Static `wbc_body_t` link indices for the 18 body capsules' p0 and p1 endpoints (matches `wbc_schema.c`).
+CAP_LINKS = tuple(LINK_BY_SEG[seg] for seg in SEGMENT)
+CAP_LINKS1 = tuple(12 if i == 14 else (17 if i == 15 else lk) for i, lk in enumerate(CAP_LINKS))
+#: Crural capsule indices exported for foothold sensitivity (foot, shank, thigh, knee).
+CRURAL = (0, 1, 2, 3, 4, 5, 16, 17)
+
+
+def _hand_tip():
+    """(p1, r1) of the fingers' distal capsule end in the `fingers` frame (`figure.BODY`)."""
+    f_cap = next(cap for cap in BODY if cap[0] == 'fingers')
+    return tuple(float(v) for v in f_cap[3]), float(f_cap[1])
+
+
+def _room_geometry():
+    """(ROOM_P0, ROOM_P1, ROOM_R0, ROOM_R1): the 18 body capsules for room clearance, hands spanning wrist to gripper."""
+    p0, p1, r0, r1 = P0.copy(), P1.copy(), R0.copy(), R1.copy()
+    tip, r_tip = _hand_tip()
+    for name in ('hand-carpal-l', 'hand-carpal-r'):
+        idx = NAMES.index(name)
+        sign = -1.0 if name.endswith('-r') else 1.0
+        p1[idx] = (sign * tip[0], tip[1], tip[2])
+        r1[idx] = r_tip
+    return p0, p1, r0, r1
+
+
+#: Room-envelope local capsule endpoints and radii (m), `hand-carpal` p1 posed on `left/right_gripper` (`CAP_LINKS1`).
+ROOM_P0, ROOM_P1, ROOM_R0, ROOM_R1 = _room_geometry()
+
+
+def splice_payload(attach, p0, p1, r0, r1=None, *, source_slot=-1, buffer_m=PAYLOAD_BUFFER):
+    """Build a carried-payload capsule descriptor for `g['payloads']` inflated by `buffer_m` (default 28 mm)."""
+    link = int(attach) if isinstance(attach, (int, np.integer)) else LINK_BY_SEG[str(attach)]
+    rad0 = float(r0) + float(buffer_m)
+    rad1 = (float(r0) if r1 is None else float(r1)) + float(buffer_m)
+    return {
+        'link': link,
+        'p0': tuple(float(v) for v in p0),
+        'p1': tuple(float(v) for v in p1),
+        'r0': rad0,
+        'r1': rad1,
+        'source_slot': int(source_slot),
+    }
 #: The text's self-collision pairs, as capsule indices.
 PAIRS = np.array([[NAMES.index(str(n).lstrip(':')) for n in pair] for pair in _LAID['self-collision-pairs']])
 #: Every pair, by its index (`felt`).

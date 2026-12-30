@@ -216,6 +216,7 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
          '_arm_dq': np.zeros(len(q0)), '_arm_snag': np.zeros(len(q0)), '_free_arm': np.zeros(len(q0)),
          '_arm_f': np.zeros(len(q0)),
          'things': (), 'things_at': -math.inf,
+         'payloads': (), '_schema_com': (0.0, 0.0, 0.0),
          'eyes': int(physics.SIGHT > 0.0),
          'keep': camera.Camera(world) if (physics.CAMERA or physics.SIGHT) else None,
          'planner': planner.Here(), 'vision': vision.Here()}
@@ -307,6 +308,7 @@ def relaid_here(g, yaw):
     g['knee_was'] = np.zeros(2)
     g['axial_off'], g['axial_was'] = 0.0, float(g['out'][latent.REF][modal.AXIAL])
     g['_arm_dq'][:], g['_arm_snag'][:], g['_free_arm'][:], g['_arm_f'][:] = 0.0, 0.0, 0.0, 0.0
+    g['payloads'], g['_schema_com'] = (), (0.0, 0.0, 0.0)
     supervisor.reset(g['bus'])
     if g.get('margin') is not None:
         margin.monitor(g, g['margin']['names'], g['margin']['amps'])

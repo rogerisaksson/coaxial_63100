@@ -1,21 +1,17 @@
-"""The robot's shield (proprioceptive_body_schema.lisp): capsule ECBF on each other; the room's boxes.
+"""The robot's body schema shield (proprioceptive_body_schema.lisp): self-collision and room boxes.
 
-    posture, held = schema.shielded(body, near, s, ask, volts)    # the robot's posture holding each near pair's ECBF
-    boxes = schema.room(props)                                    # the room's boxes, laid once a refresh
+    posture, held = schema.shielded(body, near, s, ask, volts)    # self-collision capsule ECBF
+    boxes = schema.room(props)                                    # room boxes laid once a refresh
+    step = schema.room_laid(body)                                 # C room shield + ankle-null QP
 
-The robot's posture's ask (its law's lowest row, `wbc.POSTURE_KD`: the null space of the robot's
-balance and its steps) is held to h'' + k_d h' + k_p h >= 0 on each pair of its capsules
-(`machine.body.capsules`) within the text's influence (`specialize-with-nullspace-limb-retraction`), h its
-clearance less its floor and its braking distance v^2 / (2 a) within the cocoon's horizon - v its closing
-speed, a the most the robot's drives' braking bounds (`machine.body.bemf`) can open it by through the robot's
-mass matrix -, on the pair's evading joints, least in its mass's metric, each within its drive's peak;
-what they cannot is the shield's spill.
-
-The room: each prop a box (`world.props()` through the robot's map, `machine.eyes.registry`), its wayfinder's
-gauge's (`machine.way.wayfinder`). The robot's arms' ECBF against them through their elbows alone (the text's
-limb synergy it has) spared no strike at a doorway's jamb and halved its shoulder's yield after
-it: not held, its arms come in at the shoulder beside what they pass (`machine.way.beside`); the text's holds the robot's trunk by its balance bus and its legs by the
-robot's footholds.
+The robot's posture ask (`wbc.POSTURE_KD`) holds h'' + k_d h' + k_p h >= 0 on each self-collision
+capsule pair (`machine.body.capsules`) within the text's influence (`specialize-with-nullspace-limb-retraction`),
+h its clearance less its floor and braking distance v^2 / (2 a) within the cocoon's horizon. Against the
+room's boxes (`machine.law.room`, `wbc_schema.c`, `wbc_schema_qp.c`), the 18 body capsules and 4
+spliced payload slots foliate across the 3 SDF slabs, gate affordance contact permeability over the 160 mm
+approach window and tactile surprise yield at 9.5 N, and allocate upper-body limb retraction in the Khatib
+dynamically-consistent contact and ankle-torque null space (0 N m to the ankles) with trunk and shoulder
+saturation spilling to the centroidal balance bus.
 """
 import functools
 import os
@@ -44,27 +40,38 @@ SPILL_KG = 1e6
 HORIZON = kernel.node('xform-universal-spatial-awareness', 'braking-cocoon')['lookahead-s']
 #: The bands' refresh, s: the robot's things read so often.
 REFRESH_S = 1.0 / kernel.node('configure-foliated-sdf-bands', 'sdf-bands')['refresh-rate-hz']
+#: Box kind codes for room permeability gating matching `wbc_schema.h`.
+KIND_PLAIN, KIND_DOOR = 0, 1
 
 
-def room(props):
-    """{centre (C, 3), half (C, 3), R (C, 3, 3)} of the room's boxes `props` (`world.props()`'s: kind,
-    centre, half sizes, rotation), laid once per list: the robot's things change at REFRESH_S, its law passes
-    oftener; its registry's things (`things.Things`) laid off the arrays they keep. Laid to a doubling's
-    capacity C - the least power of two that holds them, the last of them told again for the rest: a gap among
-    them is a least and an any (`wayfinder.gap`), the same with a box told twice, and the robot's gauge's C is one a
-    capacity where it was one a count - the robot's eyes' things told 25 counts in a door errand, each traced and
-    held anew, 15 ms."""
-    if _LAID.get('of') is props:
-        return _LAID['out']
+def _room_arrays(props):
+    """Extract unpadded `(centre, half, R, slots, kinds, count)` arrays from `props`."""
     if getattr(props, 'arrays', None) is not None:
         centre, half, r = props.arrays[:3]
+        boxes = props
     else:
         boxes = [p for p in props if len(p) >= 4 and len(p[1]) == 3 and np.size(p[2]) == 3 and np.size(p[3]) == 9]
         centre, half, r = (np.array([p[k] for p in boxes], float).reshape(shape)
                            for k, shape in ((1, (-1, 3)), (2, (-1, 3)), (3, (-1, 3, 3))))
-    more = (1 << max(len(centre) - 1, 0).bit_length()) * bool(len(centre)) - len(centre)
-    centre, half, r = (np.concatenate([a, np.repeat(a[-1:], more, axis=0)]) for a in (centre, half, r))
-    _LAID.update(of=props, out={'centre': centre, 'half': half, 'R': r})
+    count = len(centre)
+    slots = np.array([int(p[4]) if len(p) > 4 else -1 for p in boxes[:count]], dtype=np.int32)
+    kinds = np.array([KIND_DOOR if p[0] == 'door' else KIND_PLAIN for p in boxes[:count]], dtype=np.uint8)
+    return centre, half, r, slots, kinds, count
+
+
+def room(props):
+    """{centre (C, 3), half (C, 3), R (C, 3, 3), count, slots (C,), kinds (C,)} of the room's boxes `props`,
+    laid once per list to a doubling capacity C so `wayfinder.gap` and `beside.sides` keep fixed shapes while
+    `wbc_schema.c` reads the unpadded `count`, registry `slots`, and door `kinds`."""
+    if _LAID.get('of') is props:
+        return _LAID['out']
+    centre, half, r, slots, kinds, count = _room_arrays(props)
+    more = (1 << max(count - 1, 0).bit_length()) * bool(count) - count
+    if more:
+        centre, half, r, slots, kinds = (
+            np.concatenate([a, np.repeat(a[-1:], more, axis=0)]) for a in (centre, half, r, slots, kinds))
+    _LAID.update(of=props, out={'centre': centre, 'half': half, 'R': r,
+                                'count': count, 'slots': slots, 'kinds': kinds})
     return _LAID['out']
 
 

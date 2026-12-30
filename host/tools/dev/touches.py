@@ -190,7 +190,7 @@ TOUCHES = (
     ('ctrl/',                                  (CTRL_CORE, WALKED)),
     ('aero/',                                  QUADS + (AERO_CORE, QUAD_STREAMS, WIRE, NATIVE, EMULATOR)),
     ('wbc/',                                   (WBC_CORE, LEAP, EMULATOR, PORTED, BORNE, REGISTRY, CLASSES, VECTORIZED, LIBM,
-                                                PLATFORM)),
+                                                PLATFORM, SHIELD)),
     ('world/',                                 (WORLD_CORE, SERVO_CORE, NATIVE, NATIVE_HEAT, EMULATOR, WALKED)),
     ('host/coaxial/acquire/bessel.py',         (FILTER_CORE, STRUCTURE)),
     # The control law is hardware-free like the SHTP layer; its suite closes

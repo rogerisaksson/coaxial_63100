@@ -25,7 +25,7 @@ from machine.process.checkpoint_world import (
 #: Static or explicitly-handled keys on `g`; compiled C/NumPy hooks join via `tools.cores.motion.HOOKS`.
 _BASE_STATIC_G = frozenset({
     'world', 'body', 'beat', 'planner', 'vision', 'keep', 'gym', 'bodily',
-    'schema_at', 'schema_body', '_skin_ids', '_tips', '_cv_sh', '_acv_sh', '_derate', 'grip_at',
+    'schema_at', 'schema_body', 'schema_room', '_skin_ids', '_tips', '_cv_sh', '_acv_sh', '_derate', 'grip_at',
     'joints', 'legs', 'leg_joints', 'limbs', 'cervical', 'waist_idx', 'head_idx', 'situations',
     'rng', 'q_lo', 'q_hi', 'clamp', 'wep_lim', 'free_kp', 'rate_hz', 'every', 'texts', 'suite',
     'bend', 'arms', 'reaches', 'folds', 'distal', 'distal_side', '_stand_entry', '_brake_wire',

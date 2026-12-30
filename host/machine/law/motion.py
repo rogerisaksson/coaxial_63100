@@ -189,6 +189,23 @@ def _pose_weights(weighed, sw, out):
     return w_sw
 
 
+def _solve_pass(g, s, ask, M, sr, pelvic):
+    """Build solve inputs, solve the whole-body law, and apply the room body-schema shield."""
+    body = g['body']
+    lo, hi = g['_bounds']
+    ask['outside'] = gated(g, s, ask)
+    ask['lean'] = chain.rise()[0] * ask['outside']
+    chained = g['chained'] = chain.chained(ask)
+    told = (g.get('palmar', 0.0) > 0.0) & (float(ask.get('reclined', 0.0)) <= 0.5)
+    legs = body.legs[:int(pelvic & told) * len(body.legs)]
+    g['solve_in'] = (dict(s, M=M, contacts=chain.bearing(s, g['loads'], ask['stance'], chained, g['emancipation']['iota'],
+                                                          legs)),
+                     dict(ask, wep=bool((g['left'] > 0.0) & (sr > WEP_SURETY_MIN)), derate=g['_derate'], lo=lo, hi=hi))
+    got = g['got'] = g['solves'][chained](body, *g['solve_in'])
+    g['schema_room'](g, s, g['solve_in'][0], g['solve_in'][1], got, float(g['sense'][edge.LINK][0]))
+    return got
+
+
 def control(g, dt):
     """A pass of the robot's latent loop on what it senses: `g['got']` solved, `g['leg_kp']` its legs'
     stiffness by their stance."""
@@ -201,46 +218,30 @@ def control(g, dt):
     _, _, d_ax, d_lat = g['surety_vec']
     w_hop = float((latent.stiffest(g['st'], modal.AXIAL) > HOP_K) & (g['st'][latent.TO][latent.AMP][modal.DRIVE] < HOP_DRIVE_MAX))
     q_post = g['sured'](imp, g['posture'], arm_admit(g, s, y_in, dq, dt, bw=bw, w_hop=w_hop), g['brace'], sw, bw, d_ax, d_lat)
-    # the robot's legs as what bears it holds them, as far as it is sure of it: toppling, the
-    # tuck's (`brace`)
     posed = g['poses'](imp, y, g['fr'], q_post, g['bend'], g['arms'], g['reaches'], g['folds'], body.knees,
                        _pose_weights(weighed, sw, g['_w_sw']), g.get('_twist_clear', 0.0) * sw)
     ask = g['ask'] = g['given'](g, imp, y, posed)
     lg = g['a'][modal.LET_GO]
     ask['let_cap'], ask['sat'] = g['let_cap'], max(g['sat'], float(g['a'][modal.BORNE]) * max(float(lg[0]), float(lg[1])))
     _somatic(g, s, out, told, ask, dt)
-    # control's weighing between its parts at once (`upright.weighs`, its C `g['upright']`): what it reads, none of
-    # them writes before it is read below
     seat, hold, w_neck, w_base, w_hop_base, w_hop_base2, pelvic = g['upright'](g, s, told, ask, sw, w_hop)
     ask['sat'] = max(ask['sat'], seat)
     g['observer']['slide'][:] = ask['slide']
     held, rest = g['em_held'](g, s, unfelt)
     g['support'] = held
+    ask['com_acc'][0] += g['_schema_com'][0]
+    ask['com_acc'][2] += g['_schema_com'][2]
     ask['com_acc'] = barrier.barred(ask['com_acc'], s['com'], s['vcom'], float(g['fr'][modal.OMEGA]), held, rest, g['ringed'],
                                     hull_=g['hull'], gamma=g.get('gamma', barrier.GAMMA))
     barrier.ahead(g['ringed'], g['ringed_ahead'])
     ask['posture'][g['cervical']] += (g['bow'], head_yaw)
     ask['posture'] = beside.drawn(g, s, ask['posture'], poise, dt)
     ask['posture'], g['schema'] = g['shielded'](g, observer.cleared(g, s), s, ask, float(y_in[edge.LINK][0]))
-    ask['mu'] = g['_mu']
-    ask['hold'] = hold
+    ask['mu'], ask['hold'] = g['_mu'], hold
     w_up = g['_w_up']
     w_up[0], w_up[1], w_up[2], w_up[3] = w_neck, w_base, w_hop_base, w_hop_base2
     M = g['braced'].scaled(s['M'], w_up)
-    lo, hi = g['_bounds']
-    # the robot's rise's gate keeps closed chains only as they leave it, never taking it into them
-    ask['outside'] = gated(g, s, ask)
-    ask['lean'] = chain.rise()[0] * ask['outside']
-    chained = g['chained'] = chain.chained(ask)
-    # thighs join the cone only while seated upright with hands bearing (soles, ischia, palms)
-    told = (g.get('palmar', 0.0) > 0.0) & (float(ask.get('reclined', 0.0)) <= 0.5)
-    legs = body.legs[:int(pelvic & told) * len(body.legs)]
-    # the step's inputs kept for the robot's introspection (`borne.named`, chain_trace's replay), its answer
-    # `got`
-    g['solve_in'] = (dict(s, M=M, contacts=chain.bearing(s, g['loads'], ask['stance'], chained, g['emancipation']['iota'],
-                                                          legs)),
-                     dict(ask, wep=bool((g['left'] > 0.0) & (sr > WEP_SURETY_MIN)), derate=g['_derate'], lo=lo, hi=hi))
-    got = g['got'] = g['solves'][chained](body, *g['solve_in'])
+    got = _solve_pass(g, s, ask, M, sr, pelvic)
     g['seat_sum'](g, s, got)
     st_f = g['_stance_f']
     st_f[0], st_f[1] = ask['stance']
@@ -249,7 +250,7 @@ def control(g, dt):
                                                w_hop=w_hop, w_up=w_up, stance=st_f)
     _told(g)
     _released(g, ask)
-    vision.joined(g)  # any look in flight not already joined by `wayfinder.gauged` joins after the solve
+    vision.joined(g)
 
 
 def _told(g):
@@ -293,6 +294,8 @@ def _cored(g):
     g['upright'] = c_upright.uprighted(g, g['borne'])     # `upright.weighs`, control's weighing, in C
     g['_skin_ids'] = np.array([body.m.body(n).id for n in edge.SKIN])
     g['schema_at'], g['schema_body'] = capsules.ids(body.m), capsules.Own(body)
+    from machine.law import room as law_room
+    g['schema_room'] = law_room.room_laid(body)
     g['_tips'] = np.array(touch.TIPS)
     g['touched_step'] = c_touch.laid(k, g['sense'], body.d.xmat, body.d.xpos, g['_skin_ids'], g['_tips'], g['y'],
                                      fr=g['fr'], a=g['a'], st=g['st'], out=g['out'], rest=g['rest'], state=g['touched'])

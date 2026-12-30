@@ -68,6 +68,7 @@ MACHINE = (
     ('host/machine/body/rc_servo.py',               (STRUCTURE, SERVO_CORE)),
     ('host/machine/body/capsules.py',               (STRUCTURE, SHIELD, WAYFINDER, ORTHO, SCENARIOS, ERRANDS)),
     ('host/machine/law/schema.py',                 (STRUCTURE, SHIELD, WAYFINDER, ORTHO, SCENARIOS, ERRANDS)),
+    ('host/machine/law/room.py',                   (STRUCTURE, SHIELD, WAYFINDER, FLOOR, ORTHO, SCENARIOS, ERRANDS)),
     ('host/machine/way/wayfinder.py',              (STRUCTURE, WAYFINDER, ORTHO, SCENARIOS, ERRANDS)),
     ('host/machine/eyes/registry.py',               (STRUCTURE, WAYFINDER, SCENARIOS, ERRANDS, REGISTRY)),
     ('host/machine/eyes/stacked.py',                (STRUCTURE, WAYFINDER, SCENARIOS, ERRANDS, REGISTRY)),

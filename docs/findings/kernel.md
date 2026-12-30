@@ -187,33 +187,10 @@ each pair's floor raised by the braking distance through `machine.body.bemf`.
 
 ## The room on the robot's shield
 
-The robot's things (the map's boxes, read at the text's 120 Hz) against the
-arms' capsules through the elbows alone (the text's limb synergy the robot has),
-each box's patches by the text's affordance kernels, open by the approach window
-where scheduled or felt: tried and undone. At the doorway's jambs (test_errands'
-measure, deterministic) the robot's arm struck at 95.5 N with the shield and
-94.0 without on the left, 240 and 208 on the right; the shoulder yielded -0.31
-rad with the shield where -0.53 without on the left (the test's -0.40), -0.75
-where -0.56 on the right: the elbow spared no strike and halved a yield. The
-room's boxes stay the robot's gauge's (`machine.way.wayfinder`); the text's
-shield holds the trunk by the balance bus and the legs by the footholds, neither
-the robot's yet.
-
-- The robot's legs held off the room through the hips (the self-collision
-  barriers' DOFs): walking into the wall at +0.2 mm the knee was held 466 passes
-  31 mm into the wall and the robot fell at 7.13 s where the base meets the
-  wall. The arms alone, the robot meets the wall.
-- A synergy's trunk joint moved for an arm (the yaw of the robot's waist): the
-  Sit To Stand take's replay (falling on the base at 7.12 s) fell at 9.23; the
-  robot's own side's, 6.19; the arms alone, 5.83 - the forearms held 6 mm off
-  the chair's back behind the robot 19 passes.
-- The shield's cost a law pass on the lodge: 2.2 ms with bounding spheres (a 3 m
-  wall's reaches every capsule: 73 pairs) and 40 golden steps on none; 0.54 ms
-  with the box's distance to the capsule's middle (0 pairs walking the lodge),
-  21 steps (a thousandth of the skin), the boxes laid once a refresh, the
-  kernels as a matrix. test_errands ran past the 300 s wall on the first.
-- A capsule's axis against a box by golden section: 24 random pairs within
-  2.1e-5 m of a 20 001-point walk, the bracket's share of the segment.
+See [room_shield.md](room_shield.md) for the early elbow-only study and the
+22-capsule C schema (`wbc_schema.c`, `wbc_schema_geom.c`, `wbc_schema_qp.c`)
+with 3 SDF slabs, 4 payload slots, affordance permeability, Khatib ankle-null
+QP, and balance-bus spillover.
 
 ## The robot's map
 
