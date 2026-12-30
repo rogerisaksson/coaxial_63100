@@ -67,15 +67,20 @@ def asked(method: str, path: str, token: str, body: Any = None) -> Any:
     return json.loads(said) if said else {}
 
 
-def text(path: str, token: str) -> str:
-    """The text GitHub keeps at `path`, a job's log: its answer sends the reader to a store that takes no token, so
-    the place is read off that answer and fetched without one."""
+def data(path: str, token: str) -> bytes:
+    """What GitHub keeps at `path`, a job's log or a run's artifact: its answer sends the reader to a store that takes no
+    token, so the place is read off that answer and fetched without one."""
     try:
         with urllib.request.build_opener(_Stay).open(_request('GET', path, token), timeout=HTTP_TIMEOUT_S) as answer:
-            return answer.read().decode('utf-8-sig', 'replace')
+            return answer.read()
     except urllib.error.HTTPError as fault:
         place = fault.headers.get('Location', '') if fault.code in ELSEWHERE else ''
         if not place.startswith(SECURE):
             raise
     with urllib.request.urlopen(place, timeout=HTTP_TIMEOUT_S) as answer:
-        return answer.read().decode('utf-8-sig', 'replace')         # the store's text opens on a byte-order mark
+        return answer.read()
+
+
+def text(path: str, token: str) -> str:
+    """The text GitHub keeps at `path` (`data`): the store's opens on a byte-order mark."""
+    return data(path, token).decode('utf-8-sig', 'replace')

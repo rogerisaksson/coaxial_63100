@@ -54,6 +54,7 @@ concurrency:
 
 permissions:
   contents: write        # the failure steps post the log tail as a commit comment
+  actions: read          # what another run of this commit built (host/tools/dev/handed.py)
 
 jobs:
   # The workflow laid out: the machines - the inputs' where asked by hand, else these defaults, the one place they are
@@ -200,6 +201,12 @@ jobs:
           key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
           restore-keys: ${{ steps.carried.outputs.key }}-
           enableCrossOsArchive: true      # kept on Linux (`carried`), taken on Windows too
+      # And what the run that gated this very commit on its branch built: that branch's cache is not main's to read.
+      - run: python tools/dev/handed.py "${{ steps.carried.outputs.key }}" "$GITHUB_SHA" ../build/hosttest
+        shell: bash
+        working-directory: host
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/cache/restore@v6
         with:
           path: .cache/compiled
@@ -413,6 +420,12 @@ jobs:
           key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
           restore-keys: ${{ steps.carried.outputs.key }}-
           enableCrossOsArchive: true      # kept on Linux (`carried`), taken on Windows too
+      # And what the run that gated this very commit on its branch built: that branch's cache is not main's to read.
+      - run: python tools/dev/handed.py "${{ steps.carried.outputs.key }}" "$GITHUB_SHA" ../build/hosttest
+        shell: bash
+        working-directory: host
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/cache/restore@v6
         with:
           path: .cache/compiled
@@ -455,6 +468,12 @@ jobs:
         with:
           path: build/hosttest
           key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
+      - if: always() && env.CARRY && matrix.alone
+        uses: actions/upload-artifact@v7
+        with:
+          name: set-${{ steps.carried.outputs.key }}
+          path: build/hosttest
+          retention-days: 3
       # A sound of the crafts' stand that parted from the one every machine has, as a file: to be listened to, and held to
       # another machine's (host/tools/sim/soundstand.py --beside; tests/sound_stand_kit.py).
       - if: failure()
@@ -531,6 +550,12 @@ jobs:
           path: build/hosttest
           key: ${{ steps.laid.outputs.key }}-${{ github.run_id }}
           enableCrossOsArchive: true
+      - if: steps.laid.outputs.key
+        uses: actions/upload-artifact@v7
+        with:
+          name: set-${{ steps.laid.outputs.key }}
+          path: build/hosttest
+          retention-days: 3
       # The builds of the platform's other processor, where its machines came with two: an entry of their own.
       - id: other
         if: steps.laid.outputs.key
@@ -547,6 +572,12 @@ jobs:
           path: build/hosttest
           key: ${{ steps.other.outputs.key }}-${{ github.run_id }}
           enableCrossOsArchive: true
+      - if: steps.other.outputs.key
+        uses: actions/upload-artifact@v7
+        with:
+          name: set-${{ steps.other.outputs.key }}
+          path: build/hosttest
+          retention-days: 3
       - if: matrix.platform == 'x86-64'
         uses: actions/download-artifact@v7
         # the action's own archive reader calls node's deprecated Buffer(): its code (DEP0005), not this tree's
