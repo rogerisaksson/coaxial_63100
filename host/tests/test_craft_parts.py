@@ -1,0 +1,194 @@
+"""The crafts' shared CAD parts: hulls of facets, scoops in pockets, parts in one another, prints."""
+import itertools
+import math
+import sys
+
+from tools.dev.focus import chosen
+from views_kit import Report
+
+#: A section's right side's corners, mm, over its back's edge, its shoulder, its chine and its belly's edge; how long a hull of them is; how round its edges are.
+SECTION, LONG, SOFT = ((20.0, 40.0), (45.0, 15.0), (45.0, -10.0), (25.0, -30.0)), 200.0, 5.0
+#: A plain hull that scoops stand on: half as broad, half as high, half as long, its wall.
+WIDE, HIGH, HALF, WALL = 70.0, 50.0, 200.0, 2.0
+#: A scoop's rows, its hole, its lip's gap and its mouth's rake (`tools.render.scooped`); a print's bed and its printer's height.
+ROWS, HOLE, GAP, BITE = ((60.0, 23.0, 28.0, 7.0), (6.6, 21.0, 26.5, 7.0), (-32.0, -2.0, 14.0, 4.0)), (20.0, -10.0, 43.0), (3.2, 12.0), 20.0
+BED, TALL = 250.0, 250.0
+#: Two parts that share less are only told to touch, mm3.
+TOUCH = 1.0
+
+
+def _area(points):
+    """The area inside a section's right side's corners and their mirror's."""
+    ring = [*points, *((-x, y) for x, y in reversed(points))]
+    return 0.5 * abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])))
+
+
+def _cut_off(points, r):
+    """What a round of `r` takes off a section's corners, mm2."""
+    ring, lost = [*points, *((-x, y) for x, y in reversed(points))], 0.0
+    for k, (x, y) in enumerate(ring):
+        (a, b), (c, d) = ring[k - 1], ring[(k + 1) % len(ring)]
+        half = 0.5 * math.acos(((a - x) * (c - x) + (b - y) * (d - y)) / math.hypot(a - x, b - y) / math.hypot(c - x, d - y))
+        lost += r * r * (1.0 / math.tan(half) - (0.5 * math.pi - half))
+    return lost
+
+
+def test_a_hull_is_laid_of_planes_its_edges_round_where_asked(report):
+    """Two rings of the same corners: a prism as large as its section says, a plane between every two edges; its edges round, as much less as their rounds take."""
+    from tools.render import faceted
+    rings = [faceted.ring(SECTION, z) for z in (0.0, LONG)]
+    sharp, soft = faceted.faced(rings).val(), faceted.faced(rings, (SOFT,) * (2 * len(SECTION))).val()
+    asked = _area(SECTION) * LONG
+    report.check('a hull between two rings is as large as its section says', abs(sharp.Volume() / asked - 1.0) < 1e-9, '%.1f of %.1f mm3' % (sharp.Volume(), asked))
+    kinds = [face.geomType() for face in sharp.Faces()]
+    report.check('a plane between every two edges, and one at either end', kinds == ['PLANE'] * (2 * len(SECTION) + 2), kinds)
+    less = asked - _cut_off(SECTION, SOFT) * LONG
+    report.check('its edges round take what a round takes', soft.isValid() and abs(soft.Volume() / less - 1.0) < 1e-6, '%.1f of %.1f mm3' % (soft.Volume(), less))
+
+
+def _hull(within):
+    """A plain hull `within` mm inside its skin."""
+    import cadquery as cq
+    return cq.Workplane('XY').box(2.0 * (WIDE - within), 2.0 * (HIGH - within), 2.0 * (HALF - within))
+
+
+def _shared(a, b):
+    """What two solids share, mm3."""
+    return sum(v.Volume() for v in a.intersect(b).solids().vals())
+
+
+def test_a_scoop_goes_one_way_into_its_pocket_and_prints_with_no_support(report):
+    """A scoop on a plain hull: flush in the skin with no more than the glue's room round it, so that it goes in at one place and not askew; stood on its mouth
+    it hangs over nowhere."""
+    import cadquery as cq
+    from tools.render import cad, overhung, scooped
+    skin = scooped.Skin(_hull, lambda _z: HIGH, lambda _z: -HIGH, WALL)
+    made = scooped.scoop(skin, ROWS, [HOLE], gap=GAP, bite=BITE)
+    under, cuts = scooped.pocket(skin, ROWS, [HOLE], gap=GAP)
+    wall = _hull(0.0).cut(_hull(WALL)).union(under)
+    for cut in cuts:
+        wall = wall.cut(cut)
+    report.check('the scoop is one solid, clear of the skin', len(made.solids().vals()) == 1 and _shared(made, wall) < 1e-3, '%d, %.4f mm3' % (len(made.solids().vals()), _shared(made, wall)))
+    off = 3.0 * scooped.GLUE
+    moved = {way: _shared(made.translate(by), wall) for way, by in {'aside': (off, 0, 0), 'ahead': (0, 0, off), 'back': (0, 0, -off), 'down': (0, -off, 0)}.items()}
+    moved['askew'] = _shared(made.rotate((0, 0, 0), (0, 1, 0), 2.0), wall)
+    report.check('and goes in at one place alone: %.2f mm off or 2 degrees askew it stands in the skin' % off, min(moved.values()) > TOUCH, str({k: round(v, 1) for k, v in moved.items()}))
+    over = cq.Workplane('XY').box(2.0 * WIDE, 0.2, 2.0 * HALF).translate((0.0, HIGH + 0.1, 0.0)).cut(cq.Workplane('XY').box(60.0, 4.0, 2.0 * HALF).translate((0.0, HIGH, 0.0)))
+    foot = _shared(made, over)
+    report.check("its foot is flush: nothing of it stands over the skin beside the scoop's own sides", foot < 1e-6, '%.4f mm3' % foot)
+    said = overhung.told(1e3 * cad.told(made), tuple(-v for v in scooped.bitten(BITE)), BED, TALL)
+    report.check('stood on its mouth it asks for no support', said == [], str(said))
+
+
+def _parts():
+    """{a part: its bodies}: a box, one an eighth of a millimetre into it, one that touches it, one whole inside it."""
+    import cadquery as cq
+    from tools.render import cad, crossings
+
+    def body(size, at):
+        solid = cq.Workplane('XY').box(*size).translate(at)
+        return [crossings.Body(1e3 * cad.told(solid), solid.val)]
+    return {'box': body((20, 20, 20), (0, 0, 0)), 'into': body((10, 10, 10), (14.875, 0, 0)), 'beside': body((10, 10, 10), (0, 15, 0)), 'inside': body((4, 4, 4), (0, 0, 0))}
+
+
+def test_parts_in_one_another_are_told_and_how_much(report):
+    """Two boxes an eighth of a millimetre into one another, one whole inside another: told with what they share; two that touch, and a pair that is meant to: not.
+    Two processes tell the same."""
+    from tools.render import crossings
+    told = {(hit.one, hit.other): hit.mm3 for hit in crossings.found(_parts())}
+    asked = {('box', 'into'): 12.5, ('box', 'inside'): 64.0}
+    report.check('what stands in what, and by how much', set(told) == set(asked) and all(abs(told[pair] / mm3 - 1.0) < 1e-6 for pair, mm3 in asked.items()), str(told))
+    left = crossings.found(_parts(), meant={('box', 'inside'): 'a bearing in its seat'})
+    report.check('a pair that is meant to is left', [(hit.one, hit.other) for hit in left] == [('box', 'into')], str(left))
+    report.check('two processes tell the same', crossings.found(_parts, jobs=2) == crossings.found(_parts()))
+
+
+def test_a_print_is_told_to_hang_where_it_does(report):
+    """A cone that leans 44 degrees off upright and a bore's roof: none; one that leans 48, a shelf 9 mm out: told, as broad as they are; one too tall for its printer."""
+    import cadquery as cq
+    from tools.render import cad, overhung
+    up = (0.0, 0.0, 1.0)
+
+    def cone(deg):
+        """A cone that opens `deg` off upright as it goes up."""
+        return cq.Workplane(obj=cq.Solid.makeCone(5.0, 5.0 + 20.0 * math.tan(math.radians(deg)), 20.0))
+
+    def said(solid, tall=TALL):
+        """What is wrong with it as a print."""
+        return overhung.told(1e3 * cad.told(solid), up, BED, tall)
+    shelf = cq.Workplane('XY').box(20, 20, 40).union(cq.Workplane('XY').box(38, 20, 4).translate((0, 0, 18)))
+    bored = cq.Workplane('XY').box(30, 30, 30).cut(cq.Workplane('XZ').circle(3.0).extrude(40.0, both=True))
+    fine = {'44 degrees': said(cone(44.0)), 'a 6 mm bore': said(bored)}
+    report.check('what leans 44 degrees, and a bore 6 mm across, ask for no support', not any(fine.values()), str(fine))
+    broad = overhung.broadest(overhung.stood(1e3 * cad.told(shelf), up))
+    report.check('a shelf 9 mm out hangs 9 mm', abs(broad - 9.0) < 0.05 and len(said(shelf)) == 1, '%.2f mm' % broad)
+    report.check('what leans 48 degrees hangs', len(said(cone(48.0))) == 1, str(said(cone(48.0))))
+    low = said(cq.Workplane('XY').box(10, 10, 60), 50.0)
+    report.check('a tall one is told on a low printer', low == ['60 mm tall, the printer 50'], str(low))
+
+
+def _joints(rolled, panned, tilted):
+    """{a stage of the eyes: how it stands}, out in, each on the last, rad."""
+    from coaxial.graphics import eyes_moved
+    from machine.aircraft import gimbal
+    return dict(zip(eyes_moved.LOOKS, gimbal.stages(rolled, panned, tilted)))
+
+
+def _stood(pieces, at):
+    """The eyes' `pieces` with their stages stood as `at` (`_joints`) has them, as `crossings` tries them."""
+    import cadquery as cq
+    from coaxial.graphics import eyes_moved
+    from tools.render import cad, crossings
+    out = {}
+    for name, solid in pieces.items():
+        shape, turn = solid.val(), at.get(eyes_moved.LOOKING.get(name))
+        if turn is not None:
+            shape = shape.moved(cq.Location(cq.Plane(origin=(0, 0, 0), xDir=tuple(row[0] for row in turn), normal=tuple(row[2] for row in turn))))
+        out[name] = [crossings.Body(1e3 * cad.told(cq.Workplane(obj=shape)), lambda shape=shape: shape)]
+    return out
+
+
+def test_the_eyes_turn_in_the_mouth_and_touch_nothing(report):
+    """The ball of the two cameras at rest and at every end of its three motors: no stage of it in another; its ball's shell asks for no support."""
+    from coaxial.graphics import eyes_moved
+    from tools.render import cad, crossings, gimbal_eyes, overhung
+    pieces = {name: solid for name, (_group, _ink, solid) in gimbal_eyes.laid(0.0, 0.0).items()}
+    (low, high), worst, stage = zip(*(map(math.radians, pair) for pair in gimbal_eyes.ENDS)), {}, eyes_moved.LOOKING.get
+    low, high = (low[0], low[1], -high[2]), (high[0], high[1], -low[2])                    # the tilt's motor lowers the sight as it turns on
+    for ways in [(0.0, 0.0, 0.0), *itertools.product(*zip(low, high))]:
+        for hit in crossings.found(_stood(pieces, _joints(*ways))):
+            if stage(hit.one) != stage(hit.other):
+                worst[hit.one, hit.other] = max(worst.get((hit.one, hit.other), 0.0), hit.mm3)
+    report.check('at rest and at its ends no stage of the eyes stands in another', not worst, str({k: round(v, 1) for k, v in worst.items()}))
+    said = overhung.told(1e3 * cad.told(pieces['ball']), (0.0, 0.0, 1.0), BED, TALL)
+    report.check("the ball's shell asks for no support", said == [], str(said))
+
+
+def test_what_is_kept_is_known_by_all_it_is_laid_by(report):
+    """The code a drawing is known by: its own module's, those it imports, no other's; the tables' too; not what is only said of it."""
+    from tools.render import laid_by
+    got = set(laid_by.texts('tools.render.scooped'))
+    asked = {'tools/render/scooped.py', 'tools/render/faceted.py', 'tools/render/sketched.py', *laid_by.TABLES}
+    report.check('a drawing is known by its own code, those it draws with and the tables', got == asked, sorted(got))
+    text = '"""A box."""\nWIDE = 3.0                       # mm\n\n\ndef box():\n    """Drawn."""\n    return WIDE\n'
+    told = laid_by.coded(text)
+    report.check('a word told better leaves it known as it was, a number does not', laid_by.coded(text.replace('Drawn', 'Stood').replace('# mm', '# millimetres')) == told
+                 and laid_by.coded(text.replace('3.0', '3.5')) != told, told)
+
+
+ROSTER = (test_a_hull_is_laid_of_planes_its_edges_round_where_asked, test_a_scoop_goes_one_way_into_its_pocket_and_prints_with_no_support, test_parts_in_one_another_are_told_and_how_much,
+          test_a_print_is_told_to_hang_where_it_does, test_the_eyes_turn_in_the_mouth_and_touch_nothing, test_what_is_kept_is_known_by_all_it_is_laid_by)
+
+
+def main(argv=None):
+    """Every test, or those the command line's words name, or its --shard k/n (tools.dev.focus)."""
+    report = Report()
+    for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
+        print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
+        test(report)
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, getattr(report, 'skipped', 0)))
+    return 1 if report.failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

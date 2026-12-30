@@ -1,4 +1,5 @@
 """Shared 3D Braille craft rendering and swept-rotor ring helpers across all four aircraft."""
+import functools
 import math
 
 from coaxial.graphics import (avionics, avionics_retro, engine, foc_panel, gpu_motion,
@@ -18,6 +19,8 @@ RIM_INK = (120, 132, 150)
 _WORKER_CUT = [None]
 #: The dots round a swept disc's rim.
 RING_N = 96
+#: How much of what lies behind it a craft's hull covers where it is seen through.
+SHEER = 0.30
 #: The pack's voltage, V, where none is told.
 PACK_V = 58.0
 #: The film's holes beside the gimbal's picture: how fast they run, Hz, hovering and for each m/s more.
@@ -67,9 +70,9 @@ def _cut_to(cut):
         rc_tx.reset_tx()
 
 
-def _gimbal(pose, aim, gate, line_, field, clock, *, over, width, height):
-    """The nose camera's picture, docked."""
-    eye, vel = gimbal.lens(pose['at'], pose['turn']), pose.get('vel')
+def _gimbal(pose, aim, gate, line_, field, clock, *, over, width, height, mount):
+    """The nose camera's picture, docked; its lens at `mount` in the frame, m."""
+    eye, vel = gimbal.lens(pose['at'], pose['turn'], mount), pose.get('vel')
     dist = None if gate is None else math.dist(eye, field.GATES[gate % len(field.GATES)][:3])
     spd = math.hypot(float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else 0.0
     rf_s = onboard.rf_level(pose, over=over)
@@ -100,8 +103,8 @@ def _meters(out, pose, watts, rated_w, top_w, *, width, height, clock):
                                                above=min(r for r, _c in gs), taken=out))
 
 
-def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, clock):
-    """Expand compact `_craft_inset` worker descriptor off the UI thread, or pass regular dicts through."""
+def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, clock, mount=gimbal.MOUNT):
+    """Expand compact `_craft_inset` worker descriptor off the UI thread, or pass regular dicts through; the craft's camera at `mount`."""
     if not isinstance(spec, dict) or '_craft_inset' not in spec:
         return spec, False, avionics_retro.ROOM_C
     (aim, c_on, f_on, r_on, h_on, rotors, labels, i_max, i_wep, rec_cells, cut, vu_on, hex_on, flir_on, volts, peak_c,
@@ -110,7 +113,7 @@ def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, 
     fld, out = field or grounds, {}
     over = max((abs(r['amps']) for r in rotors), default=0.0) > i_max
     if c_on:
-        out.update(_gimbal(pose, aim, gate, line_, fld, clock, over=over, width=width, height=height))
+        out.update(_gimbal(pose, aim, gate, line_, fld, clock, over=over, width=width, height=height, mount=mount))
     if f_on:
         out.update(foc_panel.docked(rotors, labels, width, height, i_max=i_max, clock=clock, taken=out, i_wep=i_wep))
     if r_on:
@@ -222,28 +225,46 @@ def _warmest(peak_c, rotors):
     return max((float(v) for r in rotors for v in r[2:5] if v is not None), default=avionics_retro.ROOM_C)
 
 
+def _meshed(posed_fn, see, clear, raster, clocked):
+    """(depth, colour) of a craft as the layer `see` shows it: `posed_fn` its mesh a layer, `raster` that drawn, blurred by the clock it is told. 'sheer': its airframe and its pack,
+    and the craft whole laid over them by SHEER; and over whatever is whole the layer of it that is `clear`."""
+    from tools.cores import raster_under
+    posed = posed_fn('shell' if see == 'sheer' else see)
+    blurred = posed[5] if len(posed) > 5 else None
+
+    def drawn(mesh, clock=None):
+        """(depth, colour) of a posed mesh."""
+        return raster(mesh, clock, blurred)
+    got = raster_under.seen(SHEER, drawn(posed_fn('pack')), [drawn(posed)]) if see == 'sheer' else drawn(posed, clocked)
+    if clear is None or see not in ('shell', 'sheer'):
+        return got
+    return raster_under.seen(clear[1], got, [drawn(posed_fn(clear[0]))])
+
+
 def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_reach, centre,
                  colour, lit, world, gate, thrusts, line_, inset, see, lens,
-                 posed_fn, discs_fn, arrows_fn, course_mod=None, wind=None, clock=0.0):
-    """Shared 3D braille craft renderer across quad, helicopter, ornithopter and aerobat."""
+                 posed_fn, discs_fn, arrows_fn, course_mod=None, wind=None, clock=0.0, clear=None, mount=gimbal.MOUNT):
+    """Shared 3D braille craft renderer across quad, helicopter, ornithopter and aerobat; `clear`, (the layer of it that is
+    transparent, what share of what lies behind it covers), laid over the rest; `mount`, where its camera is in its frame, m."""
     from coaxial.model.blocks import numpy as np
     m = shapes.view(yaw, pitch)
     fine = engine.fine(engine.camera(width, height, reach, distance=sight * reach, zoom=lens))
     at = np.asarray(pose['at'], float)
     centre = at if centre is None else np.asarray(centre, float)
-    # a craft's mesh, and where its posing tells one the indices its motion blur draws: its own frame, a part
-    # moving past what a frame samples drawn sharp as a rotor past BLADES_RAD_S is drawn as its ring
-    posed = posed_fn(pose, rotors, False, see)
-    (positions, normals, uv, materials, index), blurred = posed[:5], (posed[5] if len(posed) > 5 else None)
     craft_vel, (m_prev, c_prev, world_shutter) = (
         gpu_motion.step_motion(pose, fine, m, centre, yaw, clock, gate)
         if world else (None, (m, centre, 0.0)))
-    depth, rgb = raster_mesh(positions, normals, uv, materials, index, m, fine,
-                             centre=tuple(centre), reach=float(np.linalg.norm(at - centre)) + base_reach, card=lit,
-                             clock=clock if world else None, blurred=blurred)
+    far = float(np.linalg.norm(at - centre)) + base_reach
+
+    def raster(mesh, clocked, blurred):
+        """(depth, colour) of a posed mesh; where its posing tells one the indices its motion blur draws: its own frame, a part
+        moving past what a frame samples drawn sharp as a rotor past BLADES_RAD_S is drawn as its ring."""
+        positions, normals, uv, materials, index = mesh[:5]
+        return raster_mesh(positions, normals, uv, materials, index, m, fine, centre=tuple(centre), reach=far, card=lit, clock=clocked, blurred=blurred)
+    depth, rgb = _meshed(functools.partial(posed_fn, pose, rotors, False), see, clear, raster, clock if world else None)
     own = ([] if see == 'bare' else discs_fn(pose, rotors, m, fine, centre)) + (
         arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
-    inset, flir_on, peak_c = resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_=line_, field=course_mod, clock=clock)
+    inset, flir_on, peak_c = resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_=line_, field=course_mod, clock=clock, mount=mount)
     if flir_on:
         _graded(depth, rgb, _warmest(peak_c, rotors))
     if not world:

@@ -4,6 +4,7 @@
     solid = cad.sector(r0, r1, b0, b1, y0, y1, at=(x, z))   # an annular sector stood up that axis, mm and deg
     solid = cad.extruded(loops, y0, y1)                     # closed outlines (x, z) stood from y0 to y1, mm
     tris = cad.told(solid)                                  # (n, 3, 3) m: its faces, the drawing's frame
+    corners, normals, tris = cad.shaded(solid, 0.4, 0.3)    # ... with each corner's normal off its own surface
     tris = cad.drawn(name, make, *key)                      # `make()`'s solid told once, kept in .cache/solids
     cad.stepped(solids, path)                               # the solids as one STEP file
     solid = cad.sewn(tris)                                  # a closed mesh (n, 3, 3) mm sewn to a solid of flat faces
@@ -110,6 +111,42 @@ def told(solid):
         return np.zeros((0, 3, 3))
     tris = np.round(1e-3 * np.concatenate(out), DIGITS) + 0.0   # the kernel's last bits and signed noughts let go
     return tris[np.lexsort(tris.reshape(len(tris), 9).T[::-1])]
+
+
+def shaded(solid, fine=FINE, angle=ANGLE):
+    """((n, 3) corners, m, (n, 3) normals, (k, 3) triangles' numbers) of the faces of `solid`, mm, within `fine` mm and `angle`
+    rad of them: each corner's normal its own surface's there, not its triangles' mean - a lofted skin shaded as the surface
+    it is, an edge between two faces sharp."""
+    import cadquery as cq
+    import numpy as np
+    from cadquery.occ_impl import shapes
+    occ: Any = shapes
+    prop, point = kernel('BRepGProp'), kernel('gp')
+    vals = solid.vals() if hasattr(solid, 'vals') else [solid]
+    shape = vals[0] if len(vals) == 1 else cq.Compound.makeCompound(vals)
+    occ.BRepMesh_IncrementalMesh(shape.wrapped, fine, False, angle, False)
+    corners, normals, index, base = [], [], [], 0
+    for face in shape.Faces():
+        loc = occ.TopLoc_Location()
+        poly = occ.BRep_Tool.Triangulation_s(face.wrapped, loc)
+        if poly is None:
+            continue
+        move, surface = loc.Transformation(), prop.BRepGProp_Face(face.wrapped)
+        flip = face.wrapped.Orientation() == occ.TopAbs_Orientation.TopAbs_REVERSED
+        for i in range(1, poly.NbNodes() + 1):
+            at, uv, way = poly.Node(i).Transformed(move), poly.UVNode(i), point.gp_Vec()
+            surface.Normal(uv.X(), uv.Y(), point.gp_Pnt(), way)
+            corners.append((at.X(), at.Y(), at.Z()))
+            normals.append((way.X(), way.Y(), way.Z()))
+        for i in range(1, poly.NbTriangles() + 1):
+            t = poly.Triangle(i)
+            index.append((t.Value(1), t.Value(3), t.Value(2)) if flip else (t.Value(1), t.Value(2), t.Value(3)))
+        index[-poly.NbTriangles():] = [tuple(base + k - 1 for k in row) for row in index[-poly.NbTriangles():]]
+        base += poly.NbNodes()
+    ways = np.array(normals, float).reshape(-1, 3)
+    size = np.linalg.norm(ways, axis=1, keepdims=True)
+    return (np.round(1e-3 * np.array(corners, float).reshape(-1, 3), DIGITS), ways / np.where(size > 0.0, size, 1.0),
+            np.array(index, int).reshape(-1, 3))
 
 
 def drawn(name, make, *key):

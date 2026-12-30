@@ -151,6 +151,14 @@ def _gimbal(gm, ar):
             'most': math.radians(float(ar['gimbal_most_deg'])), 'lean_m_s': float(ar['orbit_m_s'])}
 
 
+def _seats(crafts, mounts):
+    """{a craft: how its own camera is seated where it is not the crafts' shared one: where, m (`mounts`), how far under its way it looks, rad, what share of
+    its frame's lean ahead it takes, how far its motors go}."""
+    return {name: {'mount': mounts[name], 'tilt': math.radians(float(gm['tilt_deg'])), 'bow': float(gm['bow_share']),
+                   'ends': tuple(tuple(math.radians(float(x)) for x in pair) for pair in gm['ends_deg'])}
+            for name, gm in ((name, craft.get('gimbal') or {}) for name, craft in crafts.items()) if 'ends_deg' in gm}
+
+
 def _instruments(ins, g):
     """The instruments' noise and their losses as the spec states them, its degrees in rad and its micro-g in m/s^2."""
     return {'att_rad': math.radians(float(ins['att_deg'])),
@@ -201,7 +209,7 @@ def parts(crafts, env, ar, aero_blk, ctrl_blk, *, step_s, inv, mat, lib, ctl, g,
         'so3': dict(_d.SO3_LAW),
         'mpc': mpc,
         'mujoco': mujoco,
-        'gimbal': _gimbal(sh['gimbal'], ar),
+        'gimbal': dict(_gimbal(sh['gimbal'], ar), seats=_seats(crafts, {})),
         'instruments': _instruments(ins, g),
         'servos': servoed.racks(crafts, lib['servos']),
         'weather': _weather(w, int(qc['rotors'])),

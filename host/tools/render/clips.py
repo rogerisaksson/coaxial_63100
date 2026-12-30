@@ -2,6 +2,7 @@
 
     clips.crossed(a, b)       # how many triangle pairs of `a` and `b` [(tri, colour)] cross: an edge of one through
                               # the other's face - cloth through a guard, a strut through a cage
+    clips.cut(clips.boxed(p), clips.boxed(q))   # ... of two (n, 3, 3), each boxed once for all it is tried against
     clips.finer(tris, edge)   # `tris` split until no edge is longer than `edge`, m
 
 The pairs are found a grid cell at a time: each triangle's box marks its cells, and only triangles of the two sharing
@@ -96,14 +97,21 @@ def _pierced(p, q, v0, v1, v2):
     return ok & (u > PART) & (v > PART) & (u + v < 1.0 - PART) & (t > PART) & (t < 1.0 - PART)
 
 
+def boxed(tris):
+    """(`tris` (n, 3, 3), every corner a number, each one's low corner and its high one, all of them's low and high)."""
+    lo, hi = _numbers(tris).min(axis=1), tris.max(axis=1)
+    return tris, lo, hi, lo.min(axis=0), hi.max(axis=0)
+
+
 def crossed(a, b):
     """How many triangle pairs of `a` and `b` ([(tri, colour)]) cross: an edge of either through the other's face."""
-    if not a or not b:
-        return 0
-    ta, tb = (_numbers(np.array([t for t, _c in tris], float)) for tris in (a, b))
-    ta_lo, ta_hi = ta.min(axis=1), ta.max(axis=1)
-    tb_lo, tb_hi = tb.min(axis=1), tb.max(axis=1)
-    lo, hi = np.maximum(ta_lo.min(axis=0), tb_lo.min(axis=0)), np.minimum(ta_hi.max(axis=0), tb_hi.max(axis=0))
+    return cut(*(boxed(np.array([t for t, _c in tris], float)) for tris in (a, b))) if a and b else 0
+
+
+def cut(a, b):
+    """How many triangle pairs of `a` and `b` (`boxed`) cross."""
+    (ta, ta_lo, ta_hi, a_lo, a_hi), (tb, tb_lo, tb_hi, b_lo, b_hi) = a, b
+    lo, hi = np.maximum(a_lo, b_lo), np.minimum(a_hi, b_hi)
     if (lo > hi).any():
         return 0
     ma = (ta_hi >= lo).all(axis=1) & (ta_lo <= hi).all(axis=1)

@@ -291,16 +291,17 @@ def test_r_records_its_flight(report):
 
 
 def test_s_undresses_the_crafts(report):
-    """S steps the layers round; each craft's frame thins to its shafts, its pack shows between,
-    the motors and their 63100 boards stay till bare, and every layer draws."""
+    """S steps the layers round; each craft's hull is seen through, its frame thins to its shafts, its pack shows
+    between, the motors and their 63100 boards stay till bare, and every layer draws."""
     from coaxial.graphics import aerobat, helicopter, ornithopter, quadcopter
     from coaxial.graphics.lit import paint
     from terminal.views.quad import keys
     held = {'see': 0}
     typed(keys.PAD, 's', held)
     once = held['see']
-    typed(keys.PAD, 'Sss', held)
-    report.check('S steps the layer, four steps round', (once, held['see']) == (1, 0), (once, held['see']))
+    many = len(quadcopter.LAYERS)
+    typed(keys.PAD, 'S' + 's' * (many - 2), held)
+    report.check('S steps the layer, %d steps round' % many, (once, held['see']) == (1, 0), (once, held['see']))
     crafts = ((quadcopter, quadcopter.mesh, 4, 'shaft0'), (helicopter, helicopter.heli_mesh, 2, 'mast'),
               (ornithopter, ornithopter.orni_mesh, 2, 'crank0'), (aerobat, aerobat.aero_mesh, 2, 'shaft0'))
     pose = {'at': (0.0, 1.5, 0.0), 'turn': ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
@@ -313,11 +314,11 @@ def test_s_undresses_the_crafts(report):
         drives = all({'can0', 'board0', 'sink0'} <= parts[see] for see in ('shell', 'frame', 'pack'))
         bare = moving in parts['bare'] and 'can0' not in parts['bare'] and len(parts['bare']) < len(parts['frame'])
         rotors = [(0.3 * k, 420.0, 45.0, 40.0, 35.0) for k in range(n)]
-        drawn = all(len(gfx.render(pose, rotors, 60, 24, world=False, lit=None, see=see)) == 24
-                    for see in quadcopter.LAYERS)
-        report.check('%s: the pack shows, the drives stay till bare, bare keeps %s, every layer draws'
-                     % (gfx.__name__.rpartition('.')[2], moving), cells and drives and bare and drawn,
-                     (cells, drives, bare, drawn, sorted(parts['bare'])))
+        shown = {see: gfx.render(pose, rotors, 60, 24, world=False, lit=None, see=see) for see in quadcopter.LAYERS}
+        drawn, through = all(len(rows) == 24 for rows in shown.values()), shown['sheer'] != shown['shell']
+        report.check('%s: the pack shows, the drives stay till bare, bare keeps %s, every layer draws, its hull seen through not as it is whole'
+                     % (gfx.__name__.rpartition('.')[2], moving), cells and drives and bare and drawn and through,
+                     (cells, drives, bare, drawn, through, sorted(parts['bare'])))
 
 
 def test_avionics_tapes_radar_scope_and_wind_wake(report):

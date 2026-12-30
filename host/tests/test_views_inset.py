@@ -171,6 +171,32 @@ def test_its_camera_rides_a_gimbal(report):
                  f'slow={dots(b_slow)} pan={dots(b_pan)} fast={dots(b_fast)} ref={dots(b_ref)}')
 
 
+def test_a_crafts_own_seat_stops_where_its_motors_do(report):
+    """A camera seated a craft's own way (`gimbal.Seat`): so far over the way it goes, less a share of what the frame leans ahead; its motors stand for that sight as
+    far as they go, and past that the frame carries it along; its lens where it sits. The crafts with none of their own have the shared one."""
+    from machine.aircraft import gimbal
+    seat = gimbal.Seat((0.0, -0.01, 0.4), math.radians(-4.0), 0.2, tuple(tuple(map(math.radians, pair)) for pair in ((-40, 40), (-40, 40), (-35, 50))))
+
+    def ahead(deg, seconds=3.0):
+        """(a frame leant `deg` ahead, its sight once it has settled at 11 m/s level, deg over the horizon)."""
+        s, c = math.sin(math.radians(deg)), math.cos(math.radians(deg))
+        turn, aim = ((1.0, 0.0, 0.0), (0.0, c, -s), (0.0, s, c)), gimbal.REST
+        for _step in range(int(seconds / 0.01)):
+            aim = gimbal.step(aim, turn, (0.0, 0.0, 11.0), 0.01, seat)
+        return turn, aim
+    looks = {deg: ahead(deg) for deg in (0.0, 3.0, 10.0)}
+    over = {deg: math.degrees(aim[1]) for deg, (_turn, aim) in looks.items()}
+    report.check('its sight stands 4 deg over the way, a fifth of the lean ahead taken off', all(abs(q - (4.0 - 0.2 * deg)) < 0.01 for deg, q in over.items()), str({k: round(v, 2) for k, v in over.items()}))
+    stands = {deg: [round(math.degrees(q), 2) for q in gimbal.motors(turn, aim)] for deg, (turn, aim) in looks.items()}
+    report.check('its tilt motor makes up for the frame, the other two stand still',
+                 all(abs(q[2] + over[deg] + deg) < 0.02 and abs(q[0]) < 0.02 and abs(q[1]) < 0.02 for deg, q in stands.items()), str(stands))
+    turn, aim = ahead(60.0)
+    report.check('past its end the frame carries the sight along', abs(math.degrees(aim[1]) + 10.0) < 0.05 and abs(math.degrees(gimbal.motors(turn, aim)[2]) + 50.0) < 0.05, '%.2f deg' % math.degrees(aim[1]))
+    report.check('a sight its motors reach is left as it is', gimbal.held(looks[3.0][0], looks[3.0][1], seat.ends) == looks[3.0][1])
+    eye = gimbal.lens((1.0, 2.0, 3.0), ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), seat.mount)
+    report.check('its lens is where it sits; a craft with no seat of its own has the shared one', all(abs(a - b) < 1e-12 for a, b in zip(eye, (1.0, 1.99, 3.4))) and gimbal.seated('quad') is gimbal.SHARED, str(eye))
+
+
 def test_balloons_stand_on_what_the_robot_sees(report):
     """Balloons on the robot's drawing (`coaxial.graphics.balloons`): a point's cell (`gynoid.cells`) the
     one `render` marks it in; each balloon framed over its thing, its key in the key's ink, its tip
@@ -254,7 +280,7 @@ def test_the_atlas_leaves_are_panels(report):
                  '%s -> %s' % (keyed[near], keyed[turned[0][1]]))
 
 
-ROSTER = (test_the_robots_eyes_picture_is_framed, test_its_camera_rides_a_gimbal,
+ROSTER = (test_the_robots_eyes_picture_is_framed, test_its_camera_rides_a_gimbal, test_a_crafts_own_seat_stops_where_its_motors_do,
           test_figures_are_watched_from_beside_the_field, test_balloons_stand_on_what_the_robot_sees,
           test_the_atlas_leaves_are_panels)
 
