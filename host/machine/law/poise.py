@@ -40,6 +40,8 @@ LIFT_EPS, GATE_M = _G['lift_eps'], _G['gate_m']
 EARLY = _G['early']
 #: No step placed.
 UNPLACED = np.zeros(2)
+#: Each sole has all of its load.
+TOOK = np.ones(2)
 #: Along the robot's way, of along and across.
 ON = np.array([1.0, 0.0])
 
@@ -101,14 +103,14 @@ def _here(loads, over, rising, borne):
     return (loads >= leap.TOUCH_N) | ((over <= leap.TOUCH_M) & rests)
 
 
-def stands(zmp, xi, low, high, om, held, up, *, swaying, beat, bears, at, prop, driven=0.0, placed=UNPLACED):
+def stands(zmp, xi, low, high, om, held, up, *, swaying, beat, bears, at, prop, driven=0.0, placed=UNPLACED, taken=TOOK):
     """(where each sole is in its step, the robot's ZMP): `zmp` as its springs ask it, `xi` the robot's capture
     point, `low` and `high` its soles' boxes, `held` the polygon said (0 none, 1 the robot's
     support's, 2 the dynamic footprint); `up` how far each sole is asked up, `swaying` whether it sways
     as asked; `beat` its stride's (sweep, off, flying, toes), `bears` (loads N, heights over the floor
     as it runs on under them and over the floor felt m, the robot's speed up, what bears it off them
     N), `at` where its rhythm has each sole (`soled.turned`); `prop` what bears it off them (`spanned`), the
-    robot's support with them; `driven` how far its drive sways."""
+    robot's support with them; `driven` how far its drive sways; `taken` how far each sole has taken its load over (`softly.taken`)."""
     sweep, off, flying, toes = beat
     loads, over, felt, rising, borne = bears
     kept, foot = clip(held, 0.0, 1.0), clip(held - 1.0, 0.0, 1.0)
@@ -144,8 +146,13 @@ def stands(zmp, xi, low, high, om, held, up, *, swaying, beat, bears, at, prop, 
     # leant it past its toes standing. A sole whose stride has it off is out of it once
     # the other has landed: the robot's weight is off it before it leaves - left in it, it bore 283
     # N of the robot's 305 as it was let go, the other's knee gave 20 deg and the robot sank 26 mm
-    left = stance * (1.0 - off * landed[::-1])
+    # - told to tread softly, not in one pass: the box of the one that leaves goes over into the other's as that takes its load, and the other's comes out of it
+    over = taken * taken * (3.0 - 2.0 * taken)
+    whole = 1.0 * (over[::-1] >= 1.0)
+    left = stance * (1.0 - off * landed[::-1] * whole)
     left = left + (1.0 - left.max()) * stance
     out_of = BIG * (1.0 - left)[:, None]
+    to = (stance * stance[::-1] * np.maximum(1.0 - over, off * landed[::-1] * over[::-1] * (1.0 - whole)))[:, None]
+    low, high = low + to * (low[::-1] - low), high + to * (high[::-1] - high)
     return at, zmp + kept * (into(zmp, xi, *spanned((low + out_of).min(axis=0), (high - out_of).max(axis=0), prop),
                                   om, foot * left.min()) - zmp)

@@ -161,3 +161,22 @@ or before a flight of steps. Not told, its walk is as it was, to the bit.
   eight errands never came to their chair or door. The sole lands the whole offset of a
   sole that does not roll, and 24 mm further back: 0.12, 0.26, 0.46 and 0.69 m/s
   for 0.13, 0.25, 0.45 and 0.69 asked.
+
+On its toes first the robot still thumped, 47 to 51 dB(A) of the boards for the walk's
+50. The loudest was not the landing but the leg about to leave, 124 ms before it did.
+
+- As the other sole came near, its heel was sent up with the rock, 9 to 35 deg at 4
+  rad/s, on a knee held at 10 deg. That threw the centre up at 0.24 m/s between two
+  steps, where the law asked it down: 41 mm up and down a step, 11 in a step's own arc.
+  And the weight went from sole to sole in 8 to 15 ms, the box of the one that left
+  taken out in one pass.
+- Straight ahead that calf eases now: its heel comes up as its leg's length asks alone,
+  at 1.6 rad/s, the hip sinks 10 mm between two steps, and the weight goes over evenly
+  till the other sole swings, in 30 to 80 ms. 41 to 44 dB(A) at 0.25 to 0.6 m/s, a sole's
+  hiss 2 to 8 dB less, 0.03 to 0.06 m/s slower than asked. The sole lands no further back.
+- Everywhere it felled the robot: 3 errands of 12, its sway growing from 0.3 to 0.9 m as
+  it stepped aside to its chair or its door. So it eases as far as the robot is asked
+  straight ahead (`indoors.straight`). From 30 starts in the lodge 27 errands came to
+  their goal, one fell and two stopped short; without it 28, none and two.
+- Tried and not kept: a longer double support, the landing told further on by the
+  pendulum for it, a hip let down before the heel rises, a lower height: 48 to 54 dB(A).

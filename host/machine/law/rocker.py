@@ -3,7 +3,7 @@
     tip, tipping, tipped = rocker.rocks(rock, rate, acc, tread)    # each sole's pitch as the robot's rock has it
     damped = rocker.settles(kp, kd)                         # a swinging sole's pitch's damping, its landing's
     fold, short = rocker.folds(off, loads, bent)            # a knee's fold before its swing, rad and m
-    rocked, flatten, pin, round, reach = rocker.heels(sole, hips, floor, long, short, off, tip, stance=stance, stepping=stepping, was=was, dt=dt, ground=ground, dip=dip, grip=grip)
+    rocked, flatten, pin, round, reach = rocker.heels(sole, hips, floor, long, short, off, tip, stance=stance, stepping=stepping, was=was, dt=dt, ground=ground, dip=dip, grip=grip, calf=calf)
     level = rocker.pitched(ground)                          # the floor's pitch as the robot's soles take it
 
 Arrays in, arrays out and no branch (tests/test_ortho.py); `machine.law.impedance` renders with it, the
@@ -18,7 +18,8 @@ import numpy as np
 from machine import libm
 from machine.body.figure import ANKLE_H, BALL, SHANK, THIGH
 from machine.law.poise import BIG, HALF_M, TINY, clip
-from machine.law.stride import ALONG, EDGE_RAD, FLAT_K, FOLD_RAD, HEEL_RAD, HEEL_RAD_S, HEEL_UP, LIMBS, ROCK_RAD, TREAD_TOES, UP
+from machine.law.softly import TREAD_HEEL, TREAD_TOES
+from machine.law.stride import ALONG, EDGE_RAD, FLAT_K, FOLD_RAD, HEEL_RAD, HEEL_RAD_S, HEEL_UP, LIMBS, ROCK_RAD, UP
 from machine.stack.wbc import CONTACT_K
 
 
@@ -50,7 +51,7 @@ def folds(off, loads, bent):
     return fold, (THIGH + SHANK) * (libm.cos(0.5 * bent) - libm.cos(0.5 * (bent + fold)))
 
 
-def heels(sole, hips, floor, long, short, off, tip, *, stance, stepping, was, dt, ground, dip, grip=1.0):
+def heels(sole, hips, floor, long, short, off, tip, *, stance, stepping, was, dt, ground, dip, grip=1.0, calf=0.0):
     """A standing sole's turn about the edge it stands on, striding: (the heel's rise asked,
     rad; its turn's acceleration, rad/s^2; how far it stands on an edge, 1 its ball and -1 its
     heel; its middle's acceleration round that edge, the robot's way's frame (2, 3); the hip's height over
@@ -65,7 +66,8 @@ def heels(sole, hips, floor, long, short, off, tip, *, stance, stepping, was, dt
     hips 4 cm down as the other landed, on a knee at 36 deg. `sole` each sole's (place in the robot's way's
     frame (2, 3), pitch, its rate); `hips` each hip's place along; `was` the rise asked the pass before, `dt`
     s ago. A sole's pitch is read against the floor's under it (`ground`, each's): flat on a 10 deg ramp, read as
-    on its heel, a sole's box was its heel's line and the robot fell 1.9 m up it."""
+    on its heel, a sole's box was its heel's line and the robot fell 1.9 m up it. As far as the `calf` behind eases, a share, a heel comes up as
+    its leg's length asks alone, and slower: sent up with the rock as the other sole came down, 26 deg at 4 rad/s, it threw the robot up at 0.24 m/s between its steps."""
     place, tilt, tilting = sole
     spoke = np.stack([libm.sin(tilt), 0.0 * tilt, libm.cos(tilt)], axis=1)
     inward = np.stack([libm.cos(tilt), 0.0 * tilt, -libm.sin(tilt)], axis=1)
@@ -78,9 +80,9 @@ def heels(sole, hips, floor, long, short, off, tip, *, stance, stepping, was, dt
         (libm.sq(long - short) - hip * hip - high * high - BALL * BALL - ANKLE_H * ANKLE_H) / (2.0 * lever),
         -1.0, 1.0)),
         0.0, heel_max) * clip(hip / BALL, 0.0, 1.0)
-    rocked, lean = np.maximum(off * np.maximum(tip, 0.0), need), tilt - pitched(ground)
+    rocked, lean = np.maximum(off * (1.0 - calf) * np.maximum(tip, 0.0), need), tilt - pitched(ground)
     flatten = stepping * stance * (FLAT_K * (rocked - lean)
-                                   + CONTACT_K * clip((rocked - was) / dt, -HEEL_RAD_S, HEEL_RAD_S))
+                                   + CONTACT_K * clip((rocked - was) / dt, -HEEL_RAD_S, HEEL_RAD_S * (1.0 - calf * TREAD_HEEL)))
     edge = np.sign(lean + BIG * rocked)
     # the hip's height over the floor the leg reaches with its heel up as its length needs: the asked height while
     # the heel can give it, the rocker's past HEEL_RAD - held to the asked height, a woman's heel capped, the hold

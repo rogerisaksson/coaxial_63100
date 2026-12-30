@@ -13,7 +13,7 @@ import numpy as np
 
 from machine import blas
 from machine.law import placing, rocker
-from machine.law.modal import BEND, DT, EDGE, GRIP, GROUND, HEELED, KNEE, LOAD, PREFOLD, ROCK, SETTLE, TILT, TILT_RATE, TREAD
+from machine.law.modal import BEND, CALF, DT, EDGE, GRIP, GROUND, HEELED, KNEE, LOAD, PREFOLD, ROCK, SETTLE, TILT, TILT_RATE, TREAD
 from machine.law.stride import HEEL_RAD, LEFT
 from machine.stack.wbc import TURN_KD
 
@@ -27,7 +27,7 @@ def rocked(y, fr, a, rot, told, legs, beat, *, stance, dip):
     a[HEELED], flatten, a[EDGE], rounds, reach_h = rocker.heels(
         (blas.mm(soles, rot.T), y[TILT], y[TILT_RATE]), hips, floors, long, short, off,
         tip, stance=stance, stepping=stepping, was=a[HEELED], dt=fr[DT], ground=fr[GROUND], dip=dip,
-        grip=np.min(y[GRIP]))
+        grip=np.min(y[GRIP]), calf=fr[CALF])
     a[SETTLE] = np.concatenate([flatten[:, None] * rot[LEFT], blas.mm(rounds, rot)], axis=1).ravel() + placing.closes(y, a)
     return (tip, tipping, tipped), reach_h
 

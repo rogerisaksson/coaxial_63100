@@ -87,7 +87,9 @@ REST_AT, REST_ON = slice(MAP_N + 5, MAP_N + 7), MAP_N + 7
 CLIMBS = MAP_N + 8
 #: And how softly it is told to tread (`worker.treads`), a share: none, on its heels as outdoors; all, its toes first, as in a house.
 TREAD = MAP_N + 9
-FRAME = MAP_N + 10
+#: And of that, how far the calf behind eases as a sole comes down ahead (`indoors.trodden`), a share: straight ahead alone.
+CALF = MAP_N + 10
+FRAME = MAP_N + 11
 #: The loop's ask, flat: each sole standing (1) or not; the robot's centre of mass's acceleration and
 #: each sole's, world; the pelvis's and the trunk's pitch wanted, rad; each knee's fold over its
 #: posture and its rate; whether a turn is asked; the robot's knees' bend with its height; its
@@ -148,7 +150,9 @@ STRODE = slice(91, 93)
 PLACED, PLACING, CARRIED, LEDS, PACES, LANDS = slice(93, 95), 95, 96, slice(97, 104), slice(104, 111), 111
 #: And, kept, where each sole is in its step (`machine.law.soled`).
 SOLED = slice(112, 114)
-ASK = 114
+#: And, kept, how far each sole has taken over the load the other gives it (`softly.taken`), 0 as it comes down.
+TAKEN = slice(114, 116)
+ASK = 116
 
 #: The robot's modes' numbers, its build's (`[gait.modes]`, `machine.body.gait`).
 _G = gait.table('modes')

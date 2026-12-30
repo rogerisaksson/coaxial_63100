@@ -29,6 +29,7 @@ from machine.body import drives as _drives, gait
 from machine.body.figure import TOE_M
 from machine.law import soled
 from machine.law.poise import BIG, EARLY, HALF_M, TINY, clip
+from machine.law.softly import TREAD_FALL_U
 
 SEA_ROLL = float(_drives.track('left_ankle_roll') > 0.0)
 
@@ -87,10 +88,6 @@ FOLD_RAD = _G['fold_rad']
 #: A swinging sole's pitch is the rock's: its heel HEEL_UP further up behind the robot, its toes as much less
 #: up ahead.
 HEEL_UP = _G['heel_up']
-#: Told to tread softly, a sole's toes are down ahead: so much of the rock's pitch less than its toes are up else; it comes down over so much more of its swing;
-#: and it lands so much further back, m: on its toes first it bears ahead of its middle at once, and the robot, braked by that, went 0.1 m/s slower whatever it
-#: was asked: asked 0.2 it trod on the spot.
-TREAD_TOES, TREAD_FALL_U, TREAD_BACK_M = _G['tread_toes'], _G['tread_fall_u'], _G['tread_back_m']
 #: Sidestep pre-hold, first-step gate and lateral foot-placement lead parameters (`[gait.stride]`).
 SIDE_HOLD_DRIVE_X, SIDE_HOLD_LAT_X = _G['side_hold_drive_x'], _G['side_hold_lat_x']
 FIRST_DRIVE_X, FIRST_ASKED_X, FIRST_LAT_X, FIRST_TURN_X = (

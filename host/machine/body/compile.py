@@ -276,7 +276,8 @@ def _stride_gait(leg_m, v0, w_l, limb_k, walk_v, walk_hz, f_sw, *, fold_rad, mu,
         'heel_deg': round(degrees(atan2(figure.ANKLE_H, figure.BALL - figure.TOE_RY)), 1),
         'heel_rad_s': round(sqrt(3.0) * w_l * s_t, 0) / s_t,
         'dip_m': figure.PAD_M + figure.CONTACTS[1][3][1], 'edge_rad': 0.03,
-        'fold_rad': fold_rad, 'heel_up': 0.5, 'tread_toes': 0.7, 'tread_fall_u': 0.15, 'tread_back_m': 0.024 * s_l,
+        'fold_rad': fold_rad, 'heel_up': 0.5, 'tread_toes': 0.7, 'tread_fall_u': 0.15, 'tread_back_m': 0.024 * s_l, 'tread_heel': 0.6, 'tread_sink_m': 0.010 * s_l,
+        'gives_s': 0.2 * s_t,
     }
 
 
