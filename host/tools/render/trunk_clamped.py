@@ -35,7 +35,7 @@ from tools.render import hip_laid as hl  # noqa: E402
 from tools.render import knee_clamped as kc  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 from tools.render import neck_laid as nl  # noqa: E402
-from tools.render import sized as ks  # noqa: E402
+from tools.render import sized as ks, sockets  # noqa: E402
 from tools.render import trunk_bused as tb  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
 from tools.render import trunk_rods as tr  # noqa: E402
@@ -84,6 +84,7 @@ WEB_Z, WEB_IN = (0.0, 0.018), 0.0025
 #: The printed parts, each a print: (its link, the way it grows off its bed in the joint's frame).
 PRINTS = {'web': ('pelvis', (0.0, 0.0, 1.0)), 'yoke': ('pelvis', (0.0, -1.0, 0.0)),
           'clamp': ('chest', (-1.0, 0.0, 0.0)), 'collar': ('chest', (1.0, 0.0, 0.0)), 'seat': ('chest', (0.0, -1.0, 0.0)),
+          'tube shim': ('chest', (0.0, 1.0, 0.0)), 'tube foot': ('chest', (0.0, 1.0, 0.0)),
           'lever': ('left crank', (1.0, 0.0, 0.0))}
 #: How many of a print a robot has where it is not one, nor one a side drawn on the left.
 COUNTS: dict = {}
@@ -122,8 +123,8 @@ def seat_top():
 
 
 def seat():
-    """How far over the build's torso's anchor the spine's tube's low end stands on the seat, m."""
-    return tl.raised() + _seat_y() + nl.SEAT_M
+    """How far over the build's torso's anchor the spine's tube's low end stands, on its foot's flange on the seat, m."""
+    return tl.raised() + _seat_y() + nl.SEAT_M + em.FLANGE_M
 
 
 def _pair():
@@ -245,9 +246,10 @@ def _chest():
     half, low, _high, ahead = cp.tongue()
     down = cl.cupped(at, outside + 0.001, top, (spine_z + half_z - TONGUE_IN_M, ahead), below=False)
     out['seat'] += hf.slab([(max(float(y), low - tl.raised()), z) for y, z in down], -half, half, em.FRAME, rounded=False)
-    out['tube foot'] = (m.prism(oval, top, top + nl.SEAT_M, em.PLATE, axis=1)
-                        + m.prism(oval, top + nl.SEAT_M, top + nl.SEAT_M + em.FLANGE_M, em.FRAME, axis=1))
-    out['tube'] = m.prism(m.circle(tube, em.TUBE_N, (0.0, spine_z)), top + nl.SEAT_M, top + STUB_M, em.CARBON, axis=1)
+    out['tube shim'] = m.prism(oval, top, top + nl.SEAT_M, em.PLATE, axis=1)
+    dress, limb = em.limb_seat(top + nl.SEAT_M, 1.0, tube, -sockets.bored(tube, em.BORE_R), 'torx', False, kl.loads('spine'))
+    out['tube foot'] = [(tri + (0.0, 0.0, spine_z), c) for tri, c in dress + limb]
+    out['tube'] = m.prism(m.circle(tube, em.TUBE_N, (0.0, spine_z)), top + nl.SEAT_M + em.FLANGE_M, top + STUB_M, em.CARBON, axis=1)
     return out
 
 

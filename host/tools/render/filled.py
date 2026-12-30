@@ -150,13 +150,13 @@ def told(rows):
 
 def main(argv=None):
     from machine.body import mechatronics
-    from tools.render import prints
+    from tools.render import prints, upper_printed
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('names', nargs='*', help="prints (`prints`'), every one by default")
     parser.add_argument('--write', action='store_true', help="keep them as the build's own")
     args = parser.parse_args(argv)
     rows = dict(stated())
-    for name in args.names or [p[0] for p in prints.PIECES + prints.trunk() + prints.upper()]:
+    for name in args.names or [p[0] for p in prints.PIECES + prints.trunk() + upper_printed.rows()]:
         try:
             rests, got = read(name)
         except Exception as fault:                       # told and passed: one print's fault reads no other

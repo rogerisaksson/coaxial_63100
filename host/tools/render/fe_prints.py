@@ -358,13 +358,13 @@ def main(argv=None):
     import subprocess
     from machine.process import tether
     from tools.dev import background, focus, ledger
-    from tools.render import prints
+    from tools.render import prints, upper_printed
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('names', nargs='*', help="pieces (`prints`'), every one by default")
     parser.add_argument('--here', action='store_true', help="read them in this process (a worker's share)")
     parser.add_argument('--net', action='store_true', help="read each one's net sections too (`fe_net`)")
     args = parser.parse_args(argv)
-    names = args.names or [p[0] for p in prints.PIECES + prints.trunk() + prints.upper()]
+    names = args.names or [p[0] for p in prints.PIECES + prints.trunk() + upper_printed.rows()]
     if args.here:
         _sketched(names, args.net)
         return 0

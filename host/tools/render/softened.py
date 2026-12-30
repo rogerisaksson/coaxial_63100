@@ -28,6 +28,10 @@ SAME_M, DIGITS = 2e-7, 7
 #: How near two solids' faces are one where they are fused, mm; from how many faces a solid is a honeycomb: its cells are rounded where
 #: they are drawn (`honeycombs`), and it is laid beside the rest, not fused - a thousand faces brought the kernel down.
 FUSE_MM, COMB = 1e-3, 900
+#: The least room of a solid that is part of a print, mm3: what a boolean leaves less than that is a crumb of its own rounding.
+CRUMB_MM3 = 0.5
+#: How near two corners of a mesh are one, mm; how much of a solid its rounds may take or give at the most, and the merging of its faces, a share.
+MET_MM, WORN, MERGED = 2e-3, 0.02, 1e-3
 #: A round's steps from one side to the other; how far past the corner's two faces what makes it reaches, mm - another where the
 #: kernel's boolean stumbles on the first -; how far apart it is laid along a curved edge, mm; how far off a face a point is asked
 #: whether it is in the piece, mm.
@@ -165,8 +169,46 @@ def whole(name) -> Any:
     made = [m if m.isValid() else m.fix() for m in made + [_bodied(1e3 * body) for body in _parted(loose)]]
     combs = [m for m in made if len(m.Faces()) >= COMB]
     rest = [m for m in made if len(m.Faces()) < COMB]
-    one = rest[0].fuse(*rest[1:], tol=FUSE_MM).clean() if len(rest) > 1 else (rest or [None])[0]
-    return one, combs
+    if len(rest) < 2:
+        return (rest or [None])[0], combs
+    fused = rest[0].fuse(*rest[1:], tol=FUSE_MM)
+    merged = fused.clean()                               # its faces that are one made one, where that loses none of it
+    return _uncrumbed(merged if _still(merged, fused, MERGED) else fused), combs
+
+
+def meshed(shape):
+    """(its volume mm3, whether it closes) of `shape`'s mesh, what a printer's program makes of the solid. The kernel's own word is no
+    measure: of a cone whose one face ends a hair before it began it told a third less, its mesh whole, and it calls valid a solid whose
+    mesh is not."""
+    import numpy as np
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import KDTree
+    from tools.render import cad
+    tris = 1e3 * cad.told(shape)
+    if not len(tris):
+        return 0.0, False
+    own, back = np.unique(tris.reshape(-1, 3), axis=0, return_inverse=True)
+    near = KDTree(own).query_pairs(MET_MM, output_type='ndarray')          # one corner told twice a hair apart is one
+    joined = coo_matrix((np.ones(len(near)), (near[:, 0], near[:, 1])), shape=(len(own),) * 2)
+    k = connected_components(joined, directed=False)[1][back].reshape(-1, 3)
+    k = k[(k[:, 0] != k[:, 1]) & (k[:, 1] != k[:, 2]) & (k[:, 2] != k[:, 0])].astype(np.int64)
+    a, b = k.ravel(), np.roll(k, -1, axis=1).ravel()                         # each side of each triangle, and it back along
+    closed = np.array_equal(np.sort(a * len(own) + b), np.sort(b * len(own) + a))
+    return float(np.einsum('ij,ij->i', tris[:, 0], np.cross(tris[:, 1], tris[:, 2])).sum()) / 6.0, bool(closed)
+
+
+def _still(shape, was, share):
+    """Whether `shape` is `was` within `share` of its volume, by their meshes, valid and closed."""
+    room, closed = meshed(shape)
+    return bool(shape.isValid() and closed and abs(room / meshed(was)[0] - 1.0) < share)
+
+
+def _uncrumbed(shape):
+    """`shape` without the solids of it that are less than CRUMB_MM3."""
+    import cadquery as cq
+    whole_ = [s for s in shape.Solids() if s.Volume() >= CRUMB_MM3]
+    return whole_[0] if len(whole_) == 1 else cq.Compound.makeCompound(whole_)
 
 
 def _faces_at(shape):
@@ -356,7 +398,7 @@ def soft(name) -> Any:
     for how, some in (('fuse', laid), ('cut', cut)):
         shape, out = _done(shape, some, how)
         left += out
-    return _together([shape, *combs]), left
+    return _together([_uncrumbed(shape), *combs]), left
 
 
 def _together(shapes):
@@ -381,7 +423,7 @@ def _done(shape, corners_, how):
     first = [next(filter(None, (make() for make in makes)), None) for makes in corners_]
     tools = [t for t in first if t is not None]
     at_once = _tried(shape, tools, how) if tools else shape
-    if at_once is not None:
+    if at_once is not None and (not tools or _still(at_once, shape, WORN)):
         return at_once, len(first) - len(tools)
     left = 0
     for makes in corners_:
@@ -391,18 +433,22 @@ def _done(shape, corners_, how):
 
 
 def _first(shape, makes, how):
-    """`shape` with the first of the tools `makes` make that the kernel takes; None where it takes none."""
+    """`shape` with the first of the tools `makes` make that the kernel takes and that leaves it whole; None where it takes none."""
     tools = filter(None, (make() for make in makes))
-    return next(filter(None, (_tried(shape, [tool], how) for tool in tools)), None)
+    tried = filter(None, (_tried(shape, [tool], how) for tool in tools))
+    return next((got for got in tried if _still(got, shape, WORN)), None)
 
 
 def written(name, folder):
     """(the files, how many corners are left sharp): the print `name` as it goes to the printer - its corners rounded, on its bed, up z,
-    mm - as a STEP file, the solid, and an STL file, that within `cad.FINE` of it, in `folder`."""
+    mm - as a STEP file, the solid, and an STL file, that within `cad.FINE` of it, in `folder`; a broken one is refused (`meshed`)."""
     import cadquery as cq
     import numpy as np
+    from machine.errors import MachineError
     from tools.render import cad
     shape, left = soft(name)
+    if not (shape.isValid() and meshed(shape)[1]):
+        raise MachineError('the %s came out of the kernel a broken solid: not written' % name)
     laid = _placed(shape, _upright(name), np.zeros(3))
     box = laid.BoundingBox()
     laid = laid.moved(cq.Location(cq.Vector(-box.xmin, -box.ymin, -box.zmin)))

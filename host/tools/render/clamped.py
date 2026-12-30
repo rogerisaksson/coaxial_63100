@@ -56,11 +56,11 @@ def turned(stations, slit, colour=em.FRAME, k=ROUND_N, gap=None):
     x, a cone between two that don't - its straight ends chamfered EDGE_M at 45 degrees without steepening an
     adjacent cone, and only its slit at `slit` (y = r cos) showing; whole round, a ring, with `slit` None; open
     `gap` rad about `slit` where told - a window, no slit."""
-    from tools.render import primitives                  # the profile revolved, a CAD solid
+    from tools.render import rings                       # the profile revolved, a CAD solid
     laid_out = (_ended(stations[0], stations[1], 1.0) + list(stations[1:-1])
                 + _ended(stations[-1], stations[-2], -1.0)[::-1])
     gap = (0.0 if slit is None else em.SLIT_M / min(r for _x, r, _o in stations)) if gap is None else gap
-    solid = primitives.turned(laid_out, (slit or 0.0) + 0.5 * gap, 2.0 * math.pi - gap)
+    solid = rings.turned(laid_out, (slit or 0.0) + 0.5 * gap, 2.0 * math.pi - gap)
     return [(t, colour) for t in solid]
 
 

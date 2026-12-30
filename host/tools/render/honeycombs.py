@@ -11,7 +11,7 @@ import inspect
 import math
 from typing import Any
 
-from tools.render import primitives
+from tools.render import primitives, rings
 
 #: The least height left between the roofs for a row of cells, m: a solid band under it; how far a cut reaches past what it cuts, m.
 ROW_M, PAST_M = 0.002, 0.001
@@ -38,7 +38,7 @@ def caged(inner, outer, x0, x1, cell, side, strut, *, edge, gap=None):
     roof = 0.5 * a * slope
     lo, hi = edge + roof, tall - edge - roof
     if hi <= lo + ROW_M:
-        return primitives.band(inner, outer, min(x0, x1), max(x0, x1), gap)
+        return rings.band(inner, outer, min(x0, x1), max(x0, x1), gap)
     rows = max(1, int(round((hi - lo - side) / (side + roof))))
     height = (hi - lo - rows * roof) / (rows + 1)
     keep = (0.0, 2.0 * math.pi) if gap is None else (gap[1], 2.0 * math.pi - (gap[1] - gap[0]))
@@ -104,7 +104,7 @@ def _turned_solid(profile, start, span):
     import cadquery as cq
     outline = [(x, o) for x, _i, o in profile] + [(x, i) for x, i, _o in profile[::-1]]
     outline = [q for k, q in enumerate(outline) if q != outline[k - 1]]   # a doubled corner is an edge of nought
-    return (cq.Workplane(primitives.x_plane(0.0, start)).polyline([(1e3 * x, 1e3 * r) for x, r in outline]).close()
+    return (cq.Workplane(rings.x_plane(0.0, start)).polyline([(1e3 * x, 1e3 * r) for x, r in outline]).close()
             .revolve(min(math.degrees(span), 360.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)).val())
 
 

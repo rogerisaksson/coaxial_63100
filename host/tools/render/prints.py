@@ -24,12 +24,11 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from machine.body import drives, mechatronics  # noqa: E402
+from machine.body import mechatronics  # noqa: E402
 from tools.render import chain  # noqa: E402
 from tools.render import covered as cv  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
-from tools.render import knee_loads as kl  # noqa: E402
-from tools.render import mounting as m, primitives, softened  # noqa: E402
+from tools.render import mounting as m, primitives, softened, upper_printed  # noqa: E402
 
 #: The printer's plate: 256 mm square, 250 mm tall with filament cutter active, front-left cutter
 #: exclusion corner (across, deep), and clearance between pieces and off the plate's edges, m.
@@ -65,7 +64,8 @@ _ALL_PIECES = (
 PIECES = (tuple(row for row in _ALL_PIECES if row[0] != 'yaw band')
           if mechatronics.robot().get('frame', {}).get('shell') == 'tube' else _ALL_PIECES)
 #: The pieces told by other inks than PRINTED: the seats' own, and the clamps' without their seats.
-INKS = {'thigh shim': (em.PLATE,), 'shank shim': (em.PLATE,), 'fork shim': (em.PLATE,),
+INKS = {**{name: (em.PLATE,) for name in ('thigh shim', 'shank shim', 'fork shim', 'trunk tube shim', 'upper elbow shim', 'upper forearm shim',
+                                         'upper arm shim', 'upper spine shim')},
         'upper bay puck': (em.FRAME,)}
 #: The tubes' feet and heads, each grown up its tube: (the sketch, the part its tube is drawn in).
 ON_TUBE = {'thigh knuckle': ('thigh', 'thigh tube'), 'thigh foot': ('thigh', 'thigh tube'),
@@ -86,86 +86,6 @@ def _trunk():
     """{part: tris}: the trunk's printed parts as its sketch draws them."""
     from tools.render import trunk_clamped as tc
     return {name: tc.links()[link][name] for name, (link, _way) in tc.printed()[0].items()}
-
-
-#: (name, way, count) of each printed PAHT-CF piece of the arms, shoulders, neck and torso bay (`upper`) - the
-#: shoulders' boards' bay's where the build bays them (`drives.board`), none where they ride their own motors.
-_ALL_UPPER_PIECES = (
-    ('elbow stator band', IN, 2), ('elbow stator saddle', (0.0, -1.0, 0.0), 2), ('elbow rotor clamp', IN, 2),
-    ('elbow cover', X, 2), ('elbow lid', X, 2), ('elbow foot', Y, 2), ('forearm head', (0.0, -1.0, 0.0), 2),
-    ('crossbar foot', X, 2), ('shoulder block', IN, 2), ('shoulder housing', X, 2), ('arm saddle', X, 2),
-    ('shoulder guard', X, 2), ('shoulder lid', X, 2), ('clevis socket', Y, 2), ('gimbal bridge', X, 2),
-    ('chest plate', (0.0, 0.0, -1.0), 1), ('pectoral cover', Z, 2), ('pectoral crank', Z, 2),
-    ('torso block', X, 1), ('neck band', X, 1), ('spine foot', (0.0, -1.0, 0.0), 1), ('bay puck', Z, 1),
-    ('bay clamp', Y, 1), ('bay guard', Z, 1), ('bay lid', Z, 1), ('shoulder bay guard', X, 2),
-    ('shoulder bay lid', X, 2), ('chest bay guard', X, 2), ('chest bay lid', X, 2),
-    ('neck cheek', X, 1), ('neck crown', Y, 1), ('neck shoe', X, 1))
-#: The shoulders' boards' bay's pieces and the chest's only where the build bays them.
-UPPER_PIECES = tuple(row for row in _ALL_UPPER_PIECES if not (
-    row[0].startswith('shoulder bay') and drives.board('left_shoulder') is None
-    or row[0].startswith('chest bay') and drives.board('left_shoulder_roll') is None))
-
-
-def upper():
-    """The arms', shoulders' and neck's printed pieces, rows as PIECES'."""
-    return tuple(('upper ' + name, 'upper', (name,), way, count) for name, way, count in UPPER_PIECES)
-
-
-@functools.lru_cache(maxsize=None)
-def _upper():
-    """{part: tris}: the upper body's printed parts as their sketches draw them."""
-    import numpy as np
-    from tools.render import boards, clamped as cl, neck_laid as nl, neck_mount as nm
-    from tools.render import chest_plate as cp, elbow_hosed as eh, shoulder_mount as sm, shoulder_rolled as sr, sized
-    (_sp, (_g0, g1, ring), arm_in, arm_out, _can, motor, _brd, (narrow, reach), _split, (back, x1, band), cover,
-     (_face, end, outside), over, (first, _rot), swing) = em.laid()
-    fit, top, low = eh.fitted(), over + em.ARM_SADDLE_M, over + em.ROTOR_AIR
-    turn = cv.turned(fit[4])
-    stator_b, stator_s = em.stator(motor, back, x1, band, end, outside, over, top=top, rotor=_rot, narrow=narrow, reach=reach, swing=swing)
-    wall_r, waist_r = 1e-3 * sized.band(swing, 1e3 * ring, 1e3 * (g1 - first)), 1e-3 * sized.neck(1e3 * (reach + g1), 'elbow')
-    rotor_c = em.clamp_band(ring, ring + wall_r, first, g1, em.SLIT)
-    for a, b, r_in in [(first, g1, ring + wall_r - 0.001), (-reach, first, low)]:
-        rotor_c += em.rounded(cl.filleted(cl.necked((0.0, 0.0), r_in, -(low + em.ROTOR_M), (-narrow, narrow), waist_r)),
-                               a, b, em.FRAME, axis=0, r=em.SOFT_M)
-    lay_r, st_r, pec = sr.laid(), sr.stack(), sr.pectoral()
-    s_still, s_turn = sm.still(), sm.turning()
-    sock, bridge = sr.clevis_parts(lay_r)
-    ring_p, r_bp = st_r['gear'][0], st_r['board'][0]
-    p_drv = sr.pectoral_drive()
-    rot_z = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
-    cx, cy = pec['xy']
-    z0_c, z1_c, out_c = pec['crank']
-    th, c_pin, _h_pin, _u_rod = sr.crank_at(0.0)
-    c_band = [((t @ rot_z) + (cx, cy, 0.0), col)
-              for t, col in cl.turned([(z0_c, ring_p + sr.BAND_FIT_M, out_c), (z1_c, ring_p + sr.BAND_FIT_M, out_c)], th + 0.5 * math.pi)]
-    c_arm = sr.crank_arm(cx, cy, c_pin, th, z0_c, z1_c, out_c)
-    lay_n, n_still, n_nod = nl.laid(), nm.still(), nm.nodding()
-    return {'elbow stator band': stator_b, 'elbow stator saddle': stator_s, 'elbow rotor clamp': rotor_c,
-            'elbow cover': cv.cover(*cover, outlet=fit[4], window=boards.window(turn)),
-            'elbow lid': cv.lid(cover[0], cover[2], cover[3], fit[3], fit[4]),
-            'elbow foot': em.limb_seat(top + em.ARM_SEAT_M, 1.0, arm_in, 0.0, 'torx', False, kl.loads('elbow'),
-                                   flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)[1],
-            'forearm head': em.limb_seat(-(low + em.ROTOR_M + em.ARM_SEAT_M), -1.0, arm_out, 0.0, 'torx', False,
-                                     kl.loads('elbow'), flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)[1],
-            'crossbar foot': s_still['crossbar foot'], 'shoulder block': s_still['block'],
-            'shoulder housing': s_turn['housing'], 'arm saddle': s_turn['arm saddle'],
-            'shoulder guard': s_turn['guard'], 'shoulder lid': s_turn['lid'],
-            'clevis socket': sock, 'gimbal bridge': bridge, 'chest plate': cp.plate(),
-            'pectoral cover': [((t @ rot_z), col) for t, col in p_drv['guard']],
-            'pectoral crank': c_band + c_arm,
-            'torso block': nm.crossbar_block(lay_n), 'neck band': nm.neck_clamp(lay_n),
-            'spine foot': n_still['spine'], 'bay puck': n_still['bay'], 'bay clamp': n_still['bay clamp'],
-            'bay guard': n_still['bay guard'], 'bay lid': n_still['bay lid'],
-            'shoulder bay guard': [(t, cv.BLACK) for t, _c in cl.turned(
-                [(0.0, r_bp + nm.BOARD_FIT_M, r_bp + cv.WALL_M + nm.BOARD_FIT_M),
-                 (st_r['board'][1], r_bp + nm.BOARD_FIT_M, r_bp + cv.WALL_M + nm.BOARD_FIT_M)], None)],
-            'shoulder bay lid': em.drum(r_bp + cv.WALL_M + nm.BOARD_FIT_M, 0.0, cv.WALL_M, cv.BLACK),
-            'chest bay guard': [(t, cv.BLACK) for t, _c in cl.turned(
-                [(0.0, r_bp + nm.BOARD_FIT_M, r_bp + cv.WALL_M + nm.BOARD_FIT_M),
-                 (st_r['board'][1], r_bp + nm.BOARD_FIT_M, r_bp + cv.WALL_M + nm.BOARD_FIT_M)], None)]
-            + em.drum(r_bp + cv.WALL_M + nm.BOARD_FIT_M, -cv.WALL_M, 0.0, cv.BLACK),
-            'chest bay lid': em.drum(r_bp + cv.WALL_M + nm.BOARD_FIT_M, 0.0, cv.WALL_M, cv.BLACK),
-            'neck cheek': n_nod['cheek'], 'neck crown': n_nod['crown'], 'neck shoe': n_nod['shoe']}
 
 
 def back():
@@ -256,10 +176,10 @@ def cut():
 def piece(name):
     """(tris, the way it grows off its bed): a piece as its sketch draws it, that sketch's frame, its printed inks."""
     import numpy as np
-    rows = {'trunk': trunk, 'upper': upper, 'back': back}.get(name.split(' ')[0], lambda: PIECES)()
+    rows = {'trunk': trunk, 'upper': upper_printed.rows, 'back': back}.get(name.split(' ')[0], lambda: PIECES)()
     _name, sketch, parts, way, _count = next(p for p in rows if p[0] == name)
     inks = INKS.get(name, PRINTED)
-    drawn = {'trunk': _trunk, 'upper': _upper, 'back': _back}.get(sketch, lambda: drawn_parts()[sketch])()
+    drawn = {'trunk': _trunk, 'upper': upper_printed.drawn, 'back': _back}.get(sketch, lambda: drawn_parts()[sketch])()
     tris = [(tri, c) for part in parts for tri, c in drawn[part] if tuple(c) in inks]
     points = np.unique(np.concatenate([tri for tri, _c in tris]), axis=0)          # each corner once (`_tube`)
     return tris, np.asarray(way, float) if way else _way(points, _tube(name)[1] if name in ON_TUBE else None)
@@ -349,8 +269,8 @@ def main(argv=None):
     parser.add_argument('--group', choices=('leg', 'trunk', 'upper', 'back', 'all'), default='leg')
     parser.add_argument('--stl', metavar='FOLDER', help='write the pieces there as they print: corners rounded, a STEP and an STL file each')
     args = parser.parse_args(argv)
-    groups: dict[str, Any] = {'leg': PIECES, 'trunk': trunk(), 'upper': upper(), 'back': back(),
-              'all': tuple((n, s, p, w, 2 * c) for n, s, p, w, c in PIECES) + trunk() + upper() + back()}
+    groups: dict[str, Any] = {'leg': PIECES, 'trunk': trunk(), 'upper': upper_printed.rows(), 'back': back(),
+              'all': tuple((n, s, p, w, 2 * c) for n, s, p, w, c in PIECES) + trunk() + upper_printed.rows() + back()}
     chosen_rows = groups[args.group]
     got = plates(chosen_rows)
     for k, plate in enumerate(got):

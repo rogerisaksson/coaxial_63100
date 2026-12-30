@@ -6,7 +6,7 @@
     page = weighed.text()                            # what the file holds, laid anew
     rows = weighed.laid()                            # {piece: {'on', 'sides', 'kg', 'at', 'inertia', 'bonded'}}
 
-A printed piece (`prints.PIECES`, `prints.trunk`, `prints.upper`) is a drawing in its sketch's frame. `stood` lays it
+A printed piece (`prints.PIECES`, `prints.trunk`, `upper_printed.rows`) is a drawing in its sketch's frame. `stood` lays it
 where the whole stands it (`robot_built.whole`: the leg's and the hip's in the thigh's frame at the knee, the arm's in
 the upper arm's at the elbow, the neck's and the pectoral's in the torso's, the trunk's at its joint in the pelvis's)
 and turns it into the frame of the link it rides (`figure.SEGMENTS`; a stage's frame its segment's, the robot at
@@ -36,18 +36,19 @@ LEG = {'pelvis': 'pelvis', 'yaw': 'left_hip_yaw', 'roll': 'left_hip_roll', 'thig
        'still': 'left_thigh', 'turning': 'left_shank', 'shank': 'left_shank', 'rods': 'left_shank'}
 #: The foot's halves: the piece `prints` lays a half of, the part both are drawn as, the link they ride.
 FOOT = ('foot half', 'foot', 'left_foot')
-#: The upper body's pieces (`prints.UPPER_PIECES`): (the frame its sketch draws it in, the link it rides).
+#: The upper body's pieces (`upper_printed.PIECES`): (the frame its sketch draws it in, the link it rides).
 UPPER = {
     'elbow stator band': ('elbow', 'left_upper_arm'), 'elbow stator saddle': ('elbow', 'left_upper_arm'),
     'elbow cover': ('elbow', 'left_upper_arm'), 'elbow lid': ('elbow', 'left_upper_arm'),
-    'elbow foot': ('elbow', 'left_upper_arm'), 'elbow rotor clamp': ('elbow', 'left_forearm'),
+    'elbow foot': ('elbow', 'left_upper_arm'), 'elbow shim': ('elbow', 'left_upper_arm'), 'elbow rotor clamp': ('elbow', 'left_forearm'),
+    'forearm shim': ('elbow', 'left_forearm'), 'arm head': ('shoulder', 'left_upper_arm'), 'arm shim': ('shoulder', 'left_upper_arm'),
     'forearm head': ('elbow', 'left_forearm'), 'crossbar foot': ('shoulder', 'left_shoulder_roll'),
     'shoulder block': ('shoulder', 'torso'), 'clevis socket': ('shoulder', 'torso'),
     'gimbal bridge': ('shoulder', 'left_shoulder_roll'), 'shoulder housing': ('shoulder', 'left_upper_arm'),
     'arm saddle': ('shoulder', 'left_upper_arm'), 'shoulder guard': ('shoulder', 'left_upper_arm'),
     'shoulder lid': ('shoulder', 'left_upper_arm'), 'chest plate': ('torso', 'torso'), 'pectoral cover': ('pectoral', 'torso'),
     'pectoral crank': ('torso', 'torso'), 'torso block': ('torso', 'torso'), 'neck band': ('torso', 'torso'),
-    'spine foot': ('torso', 'torso'), 'bay puck': ('torso', 'torso'), 'bay clamp': ('torso', 'torso'),
+    'spine foot': ('torso', 'torso'), 'spine shim': ('torso', 'torso'), 'bay puck': ('torso', 'torso'), 'bay clamp': ('torso', 'torso'),
     'bay guard': ('torso', 'torso'), 'bay lid': ('torso', 'torso'), 'shoulder bay guard': ('bay', 'torso'),
     'shoulder bay lid': ('bay', 'torso'), 'chest bay guard': ('bay', 'torso'), 'chest bay lid': ('bay', 'torso'),
     'neck cheek': ('torso', 'neck'), 'neck crown': ('torso', 'neck'),
@@ -136,10 +137,10 @@ def _upper(at):
     """`stood`'s rows of the upper body's pieces, each laid as its sketch's frame stands (UPPER): the elbow's on the page
     (`arm_worn.arm`), the shoulder's turned about the arm's line, the bay's both sides' cups as the neck's sketch lays
     them, the torso's, the pectoral's drive's at its axis."""
-    from tools.render import arm_worn as aw, neck_mount as nm, prints, shoulder_rolled as sr
+    from tools.render import arm_worn as aw, neck_mount as nm, prints, shoulder_rolled as sr, upper_printed
     turn, shift, _bend = aw.placing()
     shoulder, (cx, cy), out = aw.laid(False, ())[1], sr.pectoral()['xy'], []
-    for name, _way, count in prints.UPPER_PIECES:
+    for name, _way, count in upper_printed.PIECES:
         tris, (frame, rides) = prints.piece('upper ' + name)[0], UPPER[name]
         if frame == 'elbow':
             laid_ = _put([((t + shift) @ turn, c) for t, c in tris], at, 'left_upper_arm', 'left_forearm')

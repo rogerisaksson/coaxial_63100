@@ -47,6 +47,8 @@ HEAD_AIR = 0.001
 #: the arm's own compact flange, spigot, saddle and seat keeping the upper-arm tube long; an M4's head; m.
 SADDLE_M, SEAT_M, ROTOR_M, ROTOR_AIR = 0.010, 0.006, 0.014, 0.002
 ARM_FLANGE_M, ARM_SPIGOT_SHARE, ARM_SADDLE_M, ARM_SEAT_M = 0.007, 0.85, 0.0065, 0.003
+#: How deep the shim under a tube's flange is let into its saddle, m.
+SHIM_IN_M = 0.002
 #: The gearbox's still housing's length as a share of it, its turning output ring the rest.
 OUTPUT_SHARE = 0.25
 #: The clamps' slit, m, and where round the slits sit (the side the rotor's saddle never sweeps), rad.
@@ -277,7 +279,7 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     stator_b, stator_s = stator(motor, back, x1, band, end, outside, over, top=top, rotor=rotor, narrow=narrow, reach=reach, swing=swing)
     holder = stator_b + stator_s
     elbow = kl.loads('elbow')
-    holder += rounded(oval(flanged(arm_in, elbow)[2]), top - 0.002, face_t, PLATE, r=SOFT_M)
+    holder += rounded(oval(flanged(arm_in, elbow)[2]), top - SHIM_IN_M, face_t, PLATE, r=SOFT_M)
     stack += (cv.cover(*cover, outlet=fitted[4], window=boards.window(turn))
               + cv.lid(cover[0], cover[2], cover[3], fitted[3], fitted[4]) + fitted[1] if fitted else cv.cover(*cover))
     dress, limb = limb_seat(face_t, 1.0, arm_in, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
@@ -288,7 +290,7 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     output = drum(ring, split, g1, OUTPUT)                                    # the output ring, turning
     tail = -reach                                        # the rotor's saddle from its seat's back to its clamp
     turning = clamp(ring, first, g1, -bottom, (tail, g1), [(tail, first, low)])   # under the stack, clear of it
-    turning += rounded(oval(flanged(arm_out, elbow)[2]), -(bottom - 0.002), face_s, PLATE, r=SOFT_M)
+    turning += rounded(oval(flanged(arm_out, elbow)[2]), -(bottom - SHIM_IN_M), face_s, PLATE, r=SOFT_M)
     turning += eh.outlet()[0] + _mark((g1, -(low + ROTOR_M / 2.0), 0.0), (1.0, 0.0, 0.0))
     dress, limb = limb_seat(face_s, -1.0, arm_out, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
     turning += dress + limb

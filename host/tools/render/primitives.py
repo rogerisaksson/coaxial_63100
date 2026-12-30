@@ -2,8 +2,6 @@
 
     tris = primitives.prism(outline, a, b, axis)        # (n, 3, 3) m: the 2-d outline (k, 2) stood from a to b
     tris = primitives.rounded(outline, a, b, axis, r)   # ... the edges of its two faces rounded r
-    tris = primitives.band(inner, outer, x0, x1, gap)   # a band round x between radii, open over gap (rad, rad)
-    tris = primitives.turned(profile, start, span)      # a ring turned to [(x, bore, outside)] round x, over span rad
     tris = primitives.lofted(rings, holes)              # rings (k, 3) of corners joined by ruled faces, holes through
     tris = primitives.shaped(outer, holes, a, b, axis, chamfer_lo, chamfer_hi, slope)   # as `csg.extrude` shapes it
     tris = primitives.revolved(profile_rz, angle, start, axis, at, chamfer)   # an (r, z) outline turned round an axis
@@ -14,8 +12,8 @@
 The drawing was laid of meshes that stood in for solids - a polygon's faces fanned from its middle, a circle a
 polygon, a ring's stations paired corner by corner. Here each is the solid a CAD program builds (CadQuery,
 `cad`), in millimetres and told in metres: an outline extruded - one that is a regular polygon of CIRCLE corners
-or more a true circle's -, a band an annular sector, a turned ring its profile revolved, a run of rings lofted
-by ruled faces, holes cut through, edges rounded and chamfered by the kernel. A primitive is built once a build (`roomed.kept`, by the digest of what it was asked) and its triangles
+or more a true circle's -, a run of rings lofted by ruled faces, holes cut through, edges rounded and chamfered by the
+kernel; a ring turned round an axis is `rings`'. A primitive is built once a build (`roomed.kept`, by the digest of what it was asked) and its triangles
 read after - the latest SEEN kept at hand -; one the kernel refuses raises, naming it and the kernel's fault: no
 mesh ever stands in for a solid.
 """
@@ -34,11 +32,12 @@ _SOURCE: list = []
 #: Once `remember` is asked, one table in it: {digest: (its triangles, what makes its solid)} of every primitive told since.
 _MADE: list[dict[str, Any]] = []
 #: The modules of the drawing's primitives: who asked for a refused one is the first caller outside them.
-OWN = ('primitives.py', 'honeycombs.py', 'topo_outline.py')
+OWN = ('primitives.py', 'rings.py', 'honeycombs.py', 'topo_outline.py')
 #: An edge's round where none is asked, m, the most of a prism's length it takes, and the most the two ends' chamfers do.
 SOFT_M, ROUND_SHARE, ENDS_SHARE = 0.002, 0.45, 0.7
-#: A corner a print's nozzle turns at in a layer is rounded so, m, or MOUTH_SHARE of the wall it stands on where that is less.
-TURN_M, MOUTH_SHARE = 0.001, 0.4
+#: The most a worn edge may take of a solid (`worn`): this share of the round's square, along it - a chamfer takes half of it -; how near two
+#: volumes are one, a share.
+WORN, NEAR = 0.6, 1e-4
 #: The cosine from which a way counts as along an axis: another is crossed with it. Kept under a quotient that may have
 #: nothing below it: far under any number met in a drawing.
 ALONG, TINY = 0.9, 1e-30
@@ -64,8 +63,7 @@ def kept(name, make, *key):
     import os
     from tools.render import cad, roomed
     if not _SOURCE:                                      # what builds and tells them: a change builds them anew
-        _SOURCE.extend(inspect.getsource(f) for f in (cad.told, _lay, _round, _circle, _arcs, _outline_wire, _face, prism_solid, x_plane, wire,
-                                                    _soft_mouth))
+        _SOURCE.extend(inspect.getsource(f) for f in (cad.told, _lay, _round, _circle, _arcs, _outline_wire, _face, prism_solid, wire, worn))
         _SOURCE.extend((cad.FINE, cad.ANGLE, cad.DIGITS, CIRCLE, ARC, ARC_STEP, ARC_FLAT_M, TINY))
     digest = roomed.digest(name, *_SOURCE, inspect.getsource(make), *key)
     if digest in _SEEN:
@@ -239,6 +237,22 @@ def prism(outline, a, b, axis=1):
     return tris + shift
 
 
+def worn(body, r, *tries):
+    """`body` with the first of `tries` [('fillet' or 'chamfer', edges)] done `r` mm that comes out sound, else as it was: one the kernel makes,
+    calls valid, and that lacks no more of `body` than WORN of r squared along those edges. A round that ran past a thin wedge's other
+    face, or round the end of a cone, came out called valid and a third short."""
+    room = body.Volume()
+    for how, edges in tries:
+        got: Any = None
+        try:
+            got = body.chamfer(r, None, edges) if how == 'chamfer' else body.fillet(r, edges)
+        except Exception:                                # a corner too tight for it: the next
+            continue
+        if got.isValid() and -NEAR * room <= room - got.Volume() <= WORN * r * r * sum(e.Length() for e in edges) + NEAR * room:
+            return got
+    return body
+
+
 def rounded(outline, a, b, axis=1, r=SOFT_M):
     """(n, 3, 3) m: the prism of `outline` from `a` to `b` along `axis`, the edges of its two faces rounded `r` -
     no more than ROUND_SHARE of its length -."""
@@ -255,85 +269,9 @@ def rounded(outline, a, b, axis=1, r=SOFT_M):
             box = edge.BoundingBox()
             if (box.xlen, box.ylen, box.zlen)[axis] < 1e-6:
                 rims.append(edge)
-        try:
-            return body.fillet(1e3 * r, rims)
-        except Exception:                                # a corner too tight to round: chamfered, else left square
-            try:
-                return body.chamfer(1e3 * r, None, rims)
-            except Exception:
-                return body
+        return worn(body, 1e3 * r, ('fillet', rims), ('chamfer', rims))   # a corner too tight to round: chamfered, else left square
     tris = kept('rounded', make, flat.tobytes(), tall, axis, r)
     return tris + shift
-
-
-def x_plane(x0, start):
-    """A CadQuery plane through the x axis at `x0` m, mm: its u along +x, its v out at bearing `start` rad from +y
-    toward +z."""
-    import cadquery as cq
-    return cq.Plane(origin=(1e3 * x0, 0.0, 0.0), xDir=(1.0, 0.0, 0.0),
-                    normal=(0.0, -math.sin(start), math.cos(start)))
-
-
-def band(inner, outer, x0, x1, gap=None):
-    """(n, 3, 3) m: a band round the x axis between radii from `x0` to `x1`, open over `gap` (rad, rad) from +y
-    toward +z where a window is."""
-    start, span = (0.0, 2.0 * math.pi) if gap is None else (gap[1], 2.0 * math.pi - (gap[1] - gap[0]))
-    lo, hi = min(x0, x1), max(x0, x1)
-    return turned([(lo, inner, outer), (hi, inner, outer)], start, span)
-
-
-def turned(profile, start=0.0, span=2.0 * math.pi):
-    """(n, 3, 3) m: a ring turned round the x axis to `profile` [(x, bore, outside)] m - its outline from the first
-    station's outside to the last's and back by the bores -, from bearing `start` rad (from +y toward +z) through
-    `span`."""
-    import numpy as np
-    x0 = round(min(float(row[0]) for row in profile), 9) if len(profile) else 0.0
-    rows = [(round(float(x) - x0, 9), round(float(i), 9), round(float(o), 9)) for x, i, o in profile]
-    outline = [(x, o) for x, _i, o in rows] + [(x, i) for x, i, _o in rows[::-1]]
-    outline = [q for k, q in enumerate(outline) if q != outline[k - 1]]   # a step on one side doubles a corner on the other
-
-    soft = _mouth(rows, span)
-
-    def make():
-        import cadquery as cq
-        work = cq.Workplane(x_plane(0.0, start)).polyline([(1e3 * x, 1e3 * r) for x, r in outline]).close()
-        ring = work.revolve(min(math.degrees(span), 360.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)).val()
-        return _soft_mouth(ring, start, span, soft)
-    if span <= 1e-9 or not rows:
-        return np.zeros((0, 3, 3))
-    tris = kept('turned', make, repr(rows), round(start, 9), round(span, 9), soft)
-    return tris + np.array((x0, 0.0, 0.0))
-
-
-def _mouth(rows, span):
-    """How round, m, the corners at an open ring's two ends are (`turned`'s `rows` and `span`): TURN_M, no more than MOUTH_SHARE of
-    its thinnest wall or of its length round; none where it is whole."""
-    if span >= 2.0 * math.pi - 1e-6 or span <= 1e-9 or not rows:
-        return 0.0
-    wall, bore = min(o - i for _x, i, o in rows), min(i for _x, i, _o in rows)
-    soft = min(TURN_M, MOUTH_SHARE * wall, MOUTH_SHARE * 0.5 * span * max(bore, TINY))
-    return round(soft, 9) if soft > 1e-4 else 0.0
-
-
-def _soft_mouth(ring, start, span, soft):
-    """The solid `ring` (mm) with the edges along its axis at its two ends - from bearing `start` rad and `span` on - rounded `soft` m;
-    where the kernel cannot round them all, those along the axis alone, else as it was."""
-    if soft <= 0.0:
-        return ring
-    ends, long, level = (start % (2.0 * math.pi), (start + span) % (2.0 * math.pi)), [], []
-    for edge in ring.Edges():
-        p, q = edge.startPoint(), edge.endPoint()
-        turn = math.atan2(p.z + q.z, p.y + q.y)
-        at_end = min(abs(math.remainder(turn - e, 2.0 * math.pi)) for e in ends) < 1e-6
-        if edge.geomType() == 'LINE' and abs(p.x - q.x) > 1e-6 and at_end:
-            long.append(edge)
-            level += [edge] if abs(math.hypot(p.y, p.z) - math.hypot(q.y, q.z)) < 1e-6 else []
-    for edges in (long, level):
-        try:
-            return ring.fillet(1e3 * soft, edges)
-        except Exception:                                # a chain of edges the kernel cannot round: fewer of them
-            continue
-    return ring
 
 
 def wire(points):
@@ -417,10 +355,7 @@ def revolved(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0, 0.0), 
                                      cq.Vector(0.0, 0.0, 1.0))
         if chamfer > 1e-9 and not whole:
             ends = [f for f in body.Faces() if f.geomType() == 'PLANE' and abs(f.normalAt().z) < 1e-6]
-            try:
-                body = body.chamfer(1e3 * chamfer, None, [e for f in ends for e in f.Edges()])
-            except Exception:                            # too tight to chamfer: left square
-                pass
+            body = worn(body, 1e3 * chamfer, ('chamfer', [e for f in ends for e in f.Edges()]))
         return body
     tris = kept('revolved', make, repr(rz), round(start, 9), round(angle, 9), round(chamfer, 9), rounded)
     from tools.render import csg_flat                         # the turn about z laid as `csg_flat.lay2d` lays `axis`: a turn
