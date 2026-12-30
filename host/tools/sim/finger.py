@@ -15,13 +15,17 @@ on. One force goes along the teeth of the whole chain, the hub's torque over its
 a spring (SERIES): the drive's rotor, 0.063 kg m2 at the knuckle, was stiff on the chain else, and a bar that rattled in the
 robot's walk struck the teeth with 17 times the grip's torque. A weak spring a joint opens the finger.
 
-The wheels and their pins are steel; the phalanges and the palm with its thumb are printed, PAHT-CF, each on its side, so that
-what bends it goes along its layers. A phalanx is a channel: a wall either side of the wheels, a floor to what is held. At the
-middle joint two phalanges' walls lap, half a wall each; the last wheel is one piece with its journals and a tang into the tip.
+The wheels and their pins are steel; the phalanges and the palm are printed, PAHT-CF, with no support and no overhang: a phalanx
+a tray - one wall beside the wheels, the floor to what is held - and a lid, the other wall, each flat on the bed; the palm and
+its thumb, a fin, one profile on its side, so that what bends the thumb goes along its layers. At the middle joint two
+phalanges' walls lap, half a wall each; the last wheel is one piece with its journals and a tang into the tip.
 
-Four hands are laid here on one palm (`model`): `mitten`, the robot's as it stands, one capsule on one joint, let turn;
-`stiff`, the new fingers with their curl fixed and no gear; `geared`; and `thumbed`, a post on the palm's heel besides. From one
-to the next is the shape, the chain and the thumb alone. How they hold: tools/sim/grips.py.
+What meets the held wears a pad of soft urethane, printed with a little infill so that it sinks in, a handlebar grip's pattern
+on its face: for its friction, of which a full bottle wants 0.4. Each pad's contact is its own spring (`padded`).
+
+Four hands are laid here on one palm (`model`), all padded: `mitten`, the robot's as it stands, one capsule on one joint, let
+turn; `stiff`, the new fingers with their curl fixed and no gear; `geared`; and `thumbed`, the fin besides. From one to the next
+is the shape, the chain and the thumb alone. How they hold: tools/sim/grips.py.
 """
 import math
 import os
@@ -41,8 +45,9 @@ PIN_M, LAP_PIN_M, COVER_M = 2.5e-3, 4e-3, 0.5e-3
 #: (Shigley's table).
 PRESSURE_DEG, LEWIS = 20.0, 0.261
 #: The fingers, side by side; their half depth, m; the last phalanx from its joint to its tip, m (Buchholz' share of a hand of
-#: 0.16 m, as the robot's is); the phalanges' weights, kg.
-FINGERS, HALF_M, TIP_M, PHALANX_KG = 4, 7.5e-3, 15.5e-3, (0.012, 0.007, 0.004)
+#: 0.16 m, as the robot's is); the phalanges' weights, wheels, pins and print, kg; the inertia laid on a joint, kg m2: a pad on
+#: so light a tip rings faster than the step else.
+FINGERS, HALF_M, TIP_M, PHALANX_KG, JOINT_KG_M2 = 4, 7.5e-3, 15.5e-3, (0.017, 0.015, 0.004), 1e-4
 #: How far each joint turns, deg - the knuckle past the square: stopped at 95 it stood on its stop, the bar off the palm -; the
 #: springs that open them, N m/rad: the middle's the stiffest, so that the tip curls after the knuckle has pressed.
 TURNS, OPENS = (110.0, 105.0, 75.0), (0.02, 0.12, 0.06)
@@ -52,17 +57,25 @@ SERIES, SERIES_D = 8.6, 0.07
 CURL = (40.0, 25.0)
 #: The palm: from the wrist to the knuckles and its half thickness, m. One joint alone turns till it meets it, deg.
 PALM_M, PALM_HALF_M, ALONE_DEG = 0.086, 0.012, 150.0
-#: The thumb, a post that no drive turns: how far from the wrist it stands on the palm, how high and how thick by half, m, and
-#: how far it leans to the fingers, deg - of six the place and the lean a mug and a bottle were hardest to pull out by -; how
-#: soon its print stills as it bends, s: its damping over its stiffness.
-THUMB_AT_M, THUMB_M, THUMB_HALF_M, THUMB_LEAN_DEG, STILLED_S = 0.016, 0.065, 0.010, 10.0, 0.001
-#: What a N m of grip lays on the parts at the most, over what is held (`grips.BARS`): N on a finger's two outer phalanges as it
-#: is gripped, and N m at the thumb's root as it is carried through the robot's walk.
-OUTER_N, THUMB_NM = 11.0, 0.5
+#: The thumb, a fin that no drive turns: how far from the wrist it stands on the palm, how high, how wide along what is held and
+#: how thick, m, and how far it leans to the fingers, deg.
+THUMB_AT_M, THUMB_M, THUMB_WIDE_M, THUMB_THICK_M, THUMB_LEAN_DEG = 0.016, 0.065, 0.028, 0.014, 10.0
+#: The pads' thickness, m, on the fingers and the palm and on the thumb, and their infill. Their urethane's modulus solid, Pa: a
+#: 60A's by a 70A's 1.7 MPa at 20 % (its maker's sheet) and the two's stresses at 100 %, 1.5 and 3.6. An infill leaves its share
+#: to FILL_POWER of it: a printed 82A reads 86 Shore A solid and 44 at a tenth, 14.3 and 2.0 MPa by Gent's rule. At a fifth
+#: 0.88 MPa, 24 Shore A: a handlebar grip's.
+PAD_M, THUMB_PAD_M, FILL, SOLID_PA, FILL_POWER = 3e-3, 4e-3, 0.2, 3.5e6, 0.857
+#: A pad's stiffness along its face over that into it: rubber's in shear over its own. The pads' contacts' impedance, MuJoCo's:
+#: from 0.5 to 0.9 every hold reads the same.
+ACROSS, GIVING = 1.0 / 3.0, 0.7
+#: What a N m of grip lays on the parts, N: on one phalanx, on the thumb and on the palm as a mug is held; and at the most over
+#: what is held (`grips.BARS`): on a finger's two outer phalanges, N, and at the thumb's root in the robot's walk, N m.
+PRESSES, OUTER_N, THUMB_NM = {'finger': 4.7, 'thumb': 20.0, 'palm': 18.0}, 11.0, 1.7
 #: The grip's torque, all fingers', N m, and the fastest a hand closes, rad/s.
 GRIP_NM, PACE = 6.0, 6.0
-#: The skin's friction at rest (the robot's hands' in `machine.body.mjcf`); the contacts' time constant, s, and impedance.
-SKIN, CONTACT_S, IMPEDANCE = 1.0, 0.002, '0.98 0.999 0.0005'
+#: The pads' friction: a soft urethane film's at rest on dry steel is 0.8 to 1.5, a printed one's sliding 0.5. The joints' stops'
+#: time constant, s, and impedance.
+SKIN, STOP_S, STOPPED = 0.7, 0.002, '0.98 0.999 0.0005'
 #: A step, s: at a quarter of it every hold reads the same.
 STEP_S = 0.0005
 HANDS, CHAINED = ('mitten', 'stiff', 'geared', 'thumbed'), ('geared', 'thumbed')
@@ -111,12 +124,12 @@ def wall():
     return float(mechatronics.materials()['print_wall_m'])
 
 
-def _channel():
-    """The section modulus of a phalanx, m3: two walls as deep as the finger and a floor between them, on one side."""
-    deep, thick = 2.0 * HALF_M, wall()
-    walls, floor, off = 2.0 * thick * deep, FACE_M * thick, HALF_M - 0.5 * thick
-    middle = floor * off / (walls + floor)                                              # known(the parts' middle by their areas)
-    inertia = walls * (deep ** 2 / 12.0 + middle ** 2) + floor * (thick ** 2 / 12.0 + (off - middle) ** 2)      # known(Steiner)
+def _tray():
+    """The section modulus of a phalanx's tray, m3: a wall as deep as the finger and the floor its first wheels leave; no lid."""
+    deep, thick = 2.0 * HALF_M, HALF_M - tips(max(IDLERS[0])) - COVER_M
+    side, floor, off = wall() * deep, FACE_M * thick, HALF_M - 0.5 * thick
+    middle = floor * off / (side + floor)                                               # known(the parts' middle by their areas)
+    inertia = side * (deep ** 2 / 12.0 + middle ** 2) + floor * (thick ** 2 / 12.0 + (off - middle) ** 2)       # known(Steiner)
     return inertia / (HALF_M + middle)
 
 
@@ -138,8 +151,8 @@ def stressed(torque):
             'pin': (2.0 * force * FACE_M / 8.0 / _round(PIN_M), hip_laid.YIELD_MPA),      # known(a beam's moment under an even load)
             'wall': (force / (PIN_M * wall()), printed),
             'lap': (lapped / (LAP_PIN_M * wall()), printed),
-            'phalanx': (torque / FINGERS / _channel(), printed),
-            'thumb': (THUMB_NM * torque / _round(2.0 * THUMB_HALF_M), printed)}
+            'phalanx': (torque / FINGERS / _tray(), printed),
+            'thumb': (THUMB_NM * torque / (THUMB_WIDE_M * THUMB_THICK_M ** 2 / 6.0), printed)}      # known(a rectangle's modulus)
     return {member: (1e-6 * got, may) for member, (got, may) in rows.items()}
 
 
@@ -158,13 +171,14 @@ def rotor():
 
 
 def _joint(name, turn, opens, more=''):
-    """A joint about the hand's width, its spring opening it, its stop as hard as its contacts."""
-    return ('<joint name="%s" type="hinge" axis="-1 0 0" range="0 %g" limited="true" stiffness="%g" damping="0.002" armature="1e-5"%s/>'
-            % (name, turn, opens, more))
+    """A joint about the hand's width, its spring opening it."""
+    return ('<joint name="%s" type="hinge" axis="-1 0 0" range="0 %g" limited="true" stiffness="%g" damping="0.002" armature="%g"%s/>'
+            % (name, turn, opens, JOINT_KG_M2, more))
 
 
-def _phalanx(length, half, kg):
-    return '<geom type="capsule" fromto="0 0 0 0 %g 0" size="%g" mass="%g"/>' % (-length, half, kg)
+def _phalanx(name, length, kg):
+    """A phalanx's inner side, its pad on it: as round as the finger is deep, the pad's thickness nearer what is held."""
+    return '<geom name="%s" type="capsule" fromto="0 0 %g 0 %g %g" size="%g" mass="%g"/>' % (name, PAD_M, -length, PAD_M, HALF_M, kg)
 
 
 def _finger(k, geared):
@@ -176,7 +190,7 @@ def _finger(k, geared):
     curls = ['', ''] if geared else [' euler="%g 0 0"' % -deg for deg in CURL]
     bodies = zip((-PALM_M, -first, -second), (first, second, tip - HALF_M), joints, ['', *curls], PHALANX_KG)
     text = ''.join('<body name="f%d_%d" pos="%g %g %g"%s>%s%s' % (
-        i + 1, k, 0.0 if i else x, y, 0.0 if i else knuckle(), curl, joint, _phalanx(length, HALF_M, kg))
+        i + 1, k, 0.0 if i else x, y, 0.0 if i else knuckle(), curl, joint, _phalanx('f%d_%d' % (i + 1, k), length, kg))
         for i, (y, length, joint, curl, kg) in enumerate(bodies))
     return text + '</body>' * len(PHALANX_KG)
 
@@ -185,24 +199,54 @@ def _mitten():
     """The robot's fingers as they stand (`figure.BODY`): one capsule on the knuckle."""
     from machine.body import figure
     half, near, far = next(row[1:] for row in figure.BODY if row[0] == 'fingers')
-    return '<body name="f1_0" pos="0 %g %g">%s<geom type="capsule" fromto="0 %g 0 0 %g 0" size="%g" mass="%g"/></body>' % (
+    return '<body name="f1_0" pos="0 %g %g">%s<geom name="f1_0" type="capsule" fromto="0 %g 0 0 %g 0" size="%g" mass="%g"/></body>' % (
         -PALM_M, knuckle(), _joint('q1_0', ALONE_DEG, OPENS[0]), near[1], far[1], half, sum(PHALANX_KG))
 
 
-def _thumb(across):
-    """The post on the palm's heel, bent at its root as its print bends (`structural.PAHT_CF`) where a bar `across` m touches it."""
-    from machine.body import structural
-    lean, touched = math.radians(THUMB_LEAN_DEG), min(THUMB_M, 0.5 * across)
-    stiff = 3.0 * 1e9 * structural.PAHT_CF[0] * _round(2.0 * THUMB_HALF_M) * THUMB_HALF_M / touched     # known(a cantilever's)
-    return ('<body name="thumb" pos="0 %g %g"><joint name="thumb" type="hinge" axis="-1 0 0" stiffness="%g" damping="%g"/>'
-            '<geom type="capsule" fromto="0 0 0 0 %g %g" size="%g"/></body>' % (
-                -THUMB_AT_M, PALM_HALF_M, stiff, STILLED_S * stiff, -THUMB_M * math.sin(lean), THUMB_M * math.cos(lean), THUMB_HALF_M))
+def _thumb():
+    """The fin on the palm's heel, the palm's own: its pad on the fingers' side."""
+    aslant, up, thick = math.sin(math.radians(THUMB_LEAN_DEG)), math.cos(math.radians(THUMB_LEAN_DEG)), THUMB_THICK_M + THUMB_PAD_M
+    return '<geom name="thumb" type="box" pos="0 %g %g" size="%g %g %g" euler="%g 0 0"/>' % (
+        -THUMB_AT_M - 0.5 * (THUMB_M * aslant + THUMB_PAD_M * up), PALM_HALF_M + 0.5 * (THUMB_M * up - THUMB_PAD_M * aslant),
+        0.5 * THUMB_WIDE_M, 0.5 * thick, 0.5 * THUMB_M, THUMB_LEAN_DEG)
 
 
 def clear(across, high):
-    """How far up the palm, m, the middle of a bar `across` m lies clear of the thumb, `high` m over the palm's face."""
+    """How far up the palm, m, the middle of a bar `across` m lies clear of the thumb's pad, `high` m over the palm's print."""
     lean = math.radians(THUMB_LEAN_DEG)
-    return -THUMB_AT_M - (0.5 * across + THUMB_HALF_M + high * math.sin(lean)) / math.cos(lean)
+    return -THUMB_AT_M - (0.5 * (across + THUMB_THICK_M) + THUMB_PAD_M + high * math.sin(lean)) / math.cos(lean)
+
+
+def sunk(force, across, wide, pad):
+    """How deep, m, a bar `across` m presses a pad `pad` m thick and `wide` m along it with `force`, N: a bed of springs."""
+    bed = SOLID_PA * FILL ** FILL_POWER / pad
+    return (force / (bed * wide * 4.0 / 3.0 * math.sqrt(across))) ** (2.0 / 3.0)             # known(a round bar's in Winkler's bed)
+
+
+def _give(part, across, torque):
+    """The stiffness of the pad on `part` where a bar `across` m meets it, N/m a contact as the hand grips with `torque`; a flat face
+    meets the bar in two, the thumb's with its print's bending behind it."""
+    from machine.body import structural
+    wide, pad, contacts = {'thumb': (THUMB_WIDE_M, THUMB_PAD_M, 2), 'palm': (2.0 * HALF_M * FINGERS, PAD_M, 2)}.get(part, (2.0 * HALF_M, PAD_M, 1))
+    force = PRESSES.get(part, PRESSES['finger']) * torque
+    soft = sunk(force, across, wide, pad) / (1.5 * force)                                    # known(the tangent of a power of 3 / 2)
+    post = (0.5 * across + PAD_M) ** 3 / (0.25 * 1e9 * structural.PAHT_CF[0] * THUMB_WIDE_M * THUMB_THICK_M ** 3)     # known(a cantilever's)
+    return 1.0 / (soft + post * (part == 'thumb')) / contacts
+
+
+def padded(m, across, torque):
+    """`m` with each pad of its hand a spring of its own on the bar `across` m it holds: as stiff as the pad into it, and ACROSS of
+    that along its face, where `machine.world.stiction` lays a contact's spring by its damper B as (B / 2)^2."""
+    own = m.body('held').id
+    for g in range(m.ngeom):
+        part = m.geom(g).name
+        if not part or part == 'held':
+            continue
+        light = m.body_invweight0[own][0] + m.body_invweight0[int(m.geom_bodyid[g])][0]
+        spring = (1.0 - GIVING) * light * _give(part, across, torque)
+        m.geom_solref[g] = -spring, -2.0 * math.sqrt(ACROSS * spring / m.opt.impratio)
+        m.geom_solimp[g][:2], m.geom_priority[g] = GIVING, 1
+    return m
 
 
 def _driven(hand, k, count, torque, spring):
@@ -227,21 +271,20 @@ def model(hand, held, torque=GRIP_NM, friction=SKIN, spring=True):
     from machine import libm_bound
     count = 1 if hand == 'mitten' else FINGERS
     thumbed, (up, high) = hand == 'thumbed', held.at
-    up = min(up, clear(held.across, high - PALM_HALF_M)) if thumbed else up
+    up = min(up, clear(held.across, high + PAD_M - PALM_HALF_M)) if thumbed else up
     fingers = _mitten() if hand == 'mitten' else ''.join(_finger(k, hand in CHAINED) for k in range(count))
     rotors, tendons, motors = zip(*(_driven(hand, k, count, torque, spring) for k in range(count)))
     own = [body for body in ('palm', *('f%d_%d' % (i, k) for k in range(count) for i in (1, 2, 3) if count > 1 or i == 1))]
-    apart = ''.join('<exclude body1="%s" body2="%s"/>' % (a, b) for n, a in enumerate(own) for b in own[n + 1:]
-                    if a != 'palm' or b.startswith('f1_'))
-    return libm_bound.mujoco().MjModel.from_xml_string(
+    apart = ''.join('<exclude body1="%s" body2="%s"/>' % (a, b) for n, a in enumerate(own) for b in own[n + 1:])
+    return padded(libm_bound.mujoco().MjModel.from_xml_string(
         '<mujoco><compiler angle="degree"/><option timestep="%g" gravity="0 0 0" integrator="implicitfast" cone="elliptic" impratio="10"/>'
-        '<default><joint solreflimit="%g 1" solimplimit="%s"/><geom friction="%g 0.005 0.0001" condim="4" solref="%g 1" solimp="%s"/></default>'
-        '<worldbody><body name="palm"><geom type="box" size="%g %g %g" pos="0 %g 0"/><geom type="cylinder" size="%g %g" pos="0 %g %g" euler="0 90 0"/>'
-        '%s</body><body name="held" pos="0 %g %g"><freejoint name="held"/><geom name="held" type="cylinder" size="%g %g" euler="0 90 0" mass="%g"/>'
+        '<default><joint solreflimit="%g 1" solimplimit="%s"/><geom friction="%g 0.005 0.0001" condim="4"/></default>'
+        '<worldbody><body name="palm"><geom name="palm" type="box" size="%g %g %g" pos="0 %g %g"/>'
+        '%s</body><body name="held" pos="0 %g %g"><freejoint name="held"/><geom name="held" type="capsule" size="%g %g" euler="0 90 0" mass="%g"/>'
         '</body>%s</worldbody><tendon>%s</tendon><actuator>%s</actuator><contact>%s</contact></mujoco>' % (
-            STEP_S, CONTACT_S, IMPEDANCE, friction, CONTACT_S, IMPEDANCE, FINGERS * HALF_M, 0.5 * PALM_M, PALM_HALF_M, -0.5 * PALM_M,
-            tips(HUB) + COVER_M, FINGERS * HALF_M, -PALM_M, knuckle(), fingers, up, high, 0.5 * held.across, BAR_HALF_M, held.kg,
-            ''.join(rotors) + _thumb(held.across) * thumbed, ''.join(tendons), ''.join(motors), apart))
+            STEP_S, STOP_S, STOPPED, friction, FINGERS * HALF_M, 0.5 * PALM_M, PALM_HALF_M + 0.5 * PAD_M, -0.5 * PALM_M, 0.5 * PAD_M,
+            _thumb() * thumbed + fingers, up, high + PAD_M, 0.5 * held.across, BAR_HALF_M, held.kg,
+            ''.join(rotors), ''.join(tendons), ''.join(motors), apart)), held.across, torque)
 
 
 def main():

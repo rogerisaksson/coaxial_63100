@@ -2,16 +2,17 @@
 """How a hand holds a bar: pulled every way, and carried through the robot's own walk.
 
     python tools/sim/grips.py                                # the four hands (`finger.HANDS`) on five bars
-    python tools/sim/grips.py --friction 0.7 --torque 4      # on something smoother, more gently
+    python tools/sim/grips.py --friction 0.5 --torque 4      # on something smoother, more gently
     python tools/sim/grips.py --no-spring                    # the drive stiff on its chain
 
 The bars: a mug's ear, a door's lever, a rail, a mug and a bottle (BARS). Each is laid before the palm, clear of the thumb, at
 places apart by what a hand misses (MISSED_M), on what bears it as a door or a table does (ARM_N_M), and let go once the hand
 has closed. A hold is read twice. Pulled, its force growing, in nine ways out of the hand and along the bar (WAYS): what it
-bore as it had moved MOVED_M, and the least of the ways is the hold's strength. Carried, 2 kg of it, a full mug or bottle, by
-what the robot's left hand feels in the robot's own world as it walks (`shaken`: up to 7 g at a foot's landing): how far it
-slipped, the most its chain bore over the grip's own torque, and the most the thumb's root bore. One place is one sample: the
-places' median and worst are told. The contacts stick and slide as the robot's world's do (`machine.world.stiction`).
+bore before it had moved MOVED_M - the pads and the drive's spring give some of that -, and the least of the ways is the hold's
+strength. Carried, 2 kg of it, a full mug or bottle, by what the robot's left hand feels in the robot's own world as it walks
+(`shaken`: up to 7 g at a foot's landing): how far it slipped, the most its chain bore over the grip's own torque, and the most
+the thumb's root bore. One place is one sample: the places' median and worst are told. The contacts stick and slide as the
+robot's world's do (`machine.world.stiction`).
 """
 import argparse
 import math
@@ -34,7 +35,7 @@ RISES_S, CLOSED_S, FREED_S = 0.25, 0.9, (0.55, 0.70)
 #: What bears the bar till then, N/m and N s/m; what the air and the hand's skin take of it after, N s/m and N m s/rad.
 ARM_N_M, ARM_D, DRAG, SPIN_DRAG = 800.0, 40.0, 6.0, 0.004
 #: A pull grows so fast, N/s, to so much at the most, N; a hold has moved at this, m, and is lost at that.
-PULL_N_S, MOST_N, MOVED_M, LOST_M = 900.0, 600.0, 0.002, 0.05
+PULL_N_S, MOST_N, MOVED_M, LOST_M = 900.0, 600.0, 0.010, 0.05
 #: The ways pulled: seven from the wrist's way over straight out of the palm to the fingers', two along the bar. Into the palm a
 #: bar is only set down.
 WAYS = tuple((0.0, math.cos(k * math.pi / 6), math.sin(k * math.pi / 6)) for k in range(7)) + ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0))
@@ -61,7 +62,6 @@ class Grip:
         self.each = torque / self.m.nu
         joint = self.m.joint('held')
         self.v, self.q, self.force = int(joint.dofadr[0]), int(joint.qposadr[0]), np.zeros(6)
-        self.thumb = [i for i in range(self.m.njnt) if self.m.joint(i).name == 'thumb']
 
     def held_at(self):
         """Where the bar's middle is, m."""
@@ -96,21 +96,28 @@ class Grip:
                 mine[...] = theirs
         return other
 
-    def pressed_by(self):
-        """{what bears the bar - the palm, the first, the middle or the last phalanges, the thumb -: N square on it}."""
-        out, force, own = {}, self.force, self.m.geom('held').id
+    def touches(self):
+        """(what bears the bar - the palm, the first, the middle or the last phalanges, the thumb -, N square on it, how high over
+        the palm's print, m) a contact."""
+        rows, own = [], self.m.geom('held').id
         for c in range(self.d.ncon):
             pair = [int(g) for g in self.d.contact.geom[c]]
             if own not in pair:
                 continue
-            self.mj.mj_contactForce(self.m, self.d, c, force)
-            part = self.m.body(int(self.m.geom_bodyid[sum(pair) - own])).name.split('_')[0]
-            out[part] = out.get(part, 0.0) + float(force[0])
+            self.mj.mj_contactForce(self.m, self.d, c, self.force)
+            rows.append((self.m.geom(sum(pair) - own).name.split('_')[0], float(self.force[0]), float(self.d.contact.pos[c][2]) - finger.PALM_HALF_M))
+        return rows
+
+    def pressed_by(self):
+        """{what bears the bar (`touches`): N square on it}."""
+        out = {}
+        for part, force, _high in self.touches():
+            out[part] = out.get(part, 0.0) + force
         return out
 
-    def bent(self):
-        """The moment at the thumb's root, N m, by how far it is bent; 0 on a hand without."""
-        return float(abs(self.m.jnt_stiffness[self.thumb] * self.d.qpos[self.m.jnt_qposadr[self.thumb]]).sum())
+    def leant_on(self):
+        """The moment at the thumb's root, N m, of what bears on it; 0 on a hand without."""
+        return sum(force * high for part, force, high in self.touches() if part == 'thumb')
 
     def pulled(self, way):
         """The force along `way`, N, the hold bore as the bar had moved MOVED_M; MOST_N where it never did."""
@@ -142,18 +149,18 @@ class Grip:
         for i in range(round(LAID_S / finger.STEP_S)):
             hold.m.opt.gravity[:] = weight[0] * min(1.0, i * finger.STEP_S / LAID_S)
             hold.step_on(drag=0.0)
-        x0, slipped, most, bent, speed = hold.held_at(), 0.0, 0.0, 0.0, hold.d.ten_velocity.copy()
+        x0, slipped, most, leant, speed = hold.held_at(), 0.0, 0.0, 0.0, hold.d.ten_velocity.copy()
         ticks = np.arange(0.0, times[-1], finger.STEP_S)
         for g in np.stack([np.interp(ticks, times, weight[:, k]) for k in range(3)], axis=1):
             hold.m.opt.gravity[:] = g
             hold.step_on(drag=0.0)
             slipped = max(slipped, math.dist(hold.held_at(), x0))
             pull, speed = hold.on_the_chain(speed)
-            most, bent = max(most, pull / self.each), max(bent, hold.bent())
+            most, leant = max(most, pull / self.each), max(leant, hold.leant_on())
             if slipped >= LOST_M:
                 break
         hold.m.opt.gravity[:] = 0.0
-        return min(slipped, LOST_M), most, bent
+        return min(slipped, LOST_M), most, leant
 
 
 def laid(name, missed=(0.0, 0.0)):
