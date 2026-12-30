@@ -25,7 +25,7 @@ measures it (`widths`, `machine_detector.host`).
 
 A heavy batch - a pool drawing CAD pieces, a voxel FE - is held to memory as well: `guarded` watches its own
 private bytes and the machine's free memory and ends the process, told, before it passes `most_gb` or leaves less
-than FLOOR_GB free, so a run that swells cannot take the desk down with it. Free is the less of the commit charge
+than `floor_gb` free, so a run that swells cannot take the desk down with it. Free is the less of the commit charge
 left (`census.free_commit_gb`) and the RAM available: the page file is in neither - counted, 54 GB of commit
 was free where 37 GB of RAM was, and a pool sized by it paged the desk -; and a pool takes SHARE of it at the most (`roomy`).
 """
@@ -50,9 +50,9 @@ BELOW_NORMAL, NICE = 0x4000, 10
 PAGE_CORES, DESK_CORES = 4, 2
 #: What a CI service sets true in the environment of its jobs.
 RUNNER = 'CI'
-#: The free memory a guarded batch always leaves the machine, GB, and how often its guard looks, s.
+#: The free memory a guarded batch always leaves a desk, GB (`floor_gb`), and how often its guard looks, s.
 FLOOR_GB, LOOK_S = 6.0, 0.2
-#: The share of the memory free over FLOOR_GB a pool takes as it starts: the rest the desk's and its other sessions'.
+#: The share of the memory free over `floor_gb` a pool takes as it starts: the rest the desk's and its other sessions'.
 SHARE = 0.5
 #: A job's limit of its priority (JOB_OBJECT_LIMIT_PRIORITY_CLASS) and its basic limits' information class.
 LIMIT_PRIORITY, BASIC_LIMITS = 0x20, 2
@@ -285,9 +285,15 @@ def free_gb():
 _free_gb = free_gb
 
 
+def floor_gb():
+    """The free memory a batch leaves this machine, GB: FLOOR_GB on a desk, for its user; none on a runner (`runner`), nobody's - GitHub's Mac
+    has 7 GB in all, 2.8 of them free, and 6 kept there ended every guarded worker as it began."""
+    return 0.0 if runner() else FLOOR_GB
+
+
 def roomy(each_gb):
-    """How many workers of `each_gb` SHARE of the machine's free memory over FLOOR_GB holds, one at the least."""
-    return max(1, int(SHARE * (free_gb() - FLOOR_GB) / each_gb))
+    """How many workers of `each_gb` SHARE of the machine's free memory over `floor_gb` holds, one at the least."""
+    return max(1, int(SHARE * (free_gb() - floor_gb()) / each_gb))
 
 
 def workers(each_gb, asked=None, most=None):
@@ -342,9 +348,9 @@ def capped(most_gb=FIELD_GB):
 
 def held(most_gb):
     """This process and all it starts from now on held together to `most_gb` of committed memory by the system (`_capped`), or to what the
-    machine has free over FLOOR_GB where that is less; once, as `capped`. The first thing a tool asks that lays a mesh, fills a grid or steps a
+    machine has free over `floor_gb` where that is less; once, as `capped`. The first thing a tool asks that lays a mesh, fills a grid or steps a
     field - heat, air, stress -: one that outgrew its bound took a desk's memory in seconds, faster than a watch hears of it. Whether it is held."""
-    return any(both for _job, both in _CAPS) or _capped(min(most_gb, max(1.0, free_gb() - FLOOR_GB)), together=True)
+    return any(both for _job, both in _CAPS) or _capped(min(most_gb, max(1.0, free_gb() - floor_gb())), together=True)
 
 
 def _begun(each_gb, begin, told):
@@ -366,12 +372,12 @@ def pooled(workers, each_gb=EACH_GB, begin=None, told=()):
 
 def guarded(most_gb=None):
     """Hold this process to `most_gb` by the system (`_capped`), and watch it from a thread of its own: past
-    `most_gb` of its own private bytes, or the machine left under FLOOR_GB free, it is ended - told on stderr, exit
+    `most_gb` of its own private bytes, or the machine left under `floor_gb` free, it is ended - told on stderr, exit
     code 3 - before the desk runs out of memory."""
     import threading
     import time
     import psutil
-    me = psutil.Process()
+    me, floor = psutil.Process(), floor_gb()
     if most_gb is not None and not _capped(most_gb) and sys.platform == 'win32':
         sys.stderr.write('background.guarded: the system would not hold this process to %.1f GB\n' % most_gb)
 
@@ -380,9 +386,9 @@ def guarded(most_gb=None):
             info = me.memory_info()
             held = getattr(info, 'private', info.rss) / census.GIB
             free = _free_gb()
-            if (most_gb is not None and held > most_gb) or free < FLOOR_GB:
+            if (most_gb is not None and held > most_gb) or free < floor:
                 sys.stderr.write('background.guarded: %.1f GB held, %.1f GB free (most %s, floor %.1f) - ended\n'
-                                 % (held, free, most_gb, FLOOR_GB))
+                                 % (held, free, most_gb, floor))
                 sys.stderr.flush()
                 os._exit(3)
             time.sleep(LOOK_S)

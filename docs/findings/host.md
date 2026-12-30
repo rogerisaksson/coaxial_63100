@@ -89,6 +89,11 @@ The board's findings: [FINDINGS](../FINDINGS.md).
   96.6 kernels a second at 64 wide and 81.9 at 32 wide. A benchmark's processes
   run above normal priority on a desk only, and `pace.py` run on one errand
   raises the robot's own as the relay's benchmark does.
+- The 6 GB a guard keeps free are a desk's, for a mesh or an FE that runs away
+  numerically; it kept them on runners too. GitHub's Mac has 7 GB, 2.8 were
+  free, and test_craft_parts' two workers were ended before their first task
+  the first time a seed laid the suite on the Mac. A runner keeps none now
+  (`background.floor_gb`): its guard ends a process past its own bound alone.
 - GitHub's run of 011bfef4, 2 at once, 3.38 kernels a second a baton on the
   Python 3.12 job and 3.27 on the 3.14 job: no suite cut. The table told
   test_wasd at 576.1 and 595.5 s, taken in 611.1 and 587.7 s; test_mirrors at

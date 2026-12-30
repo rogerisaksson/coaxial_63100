@@ -265,6 +265,23 @@ def test_ram_floor_and_aside_parent_watch(report):
                  % (eff, bookings.reserve_gb() + 1.0, cap, cap_expected, gone, wait_s))
 
 
+def test_a_runner_keeps_no_desk_s_floor(report):
+    """A guarded process where 2.8 GB are free, as on GitHub's Mac of 7: ended on a desk, which keeps 6 for its user; on a runner it lives, and
+    is ended there past its own bound alone."""
+    from tools.dev import background
+    code = ('import sys, time\nfrom tools.dev import background\nbackground._free_gb = lambda: 2.8\nbackground._capped = lambda *_a, **_k: True\n'
+            'background.guarded(float(sys.argv[1]))\ntime.sleep(5.0 * background.LOOK_S)\nprint("lives")')
+
+    def ended(ci, most_gb):
+        """How such a process ends: its exit code and what it said."""
+        out = subprocess.run([sys.executable, '-X', 'utf8', '-c', code, str(most_gb)], env={**os.environ, background.RUNNER: ci},
+                             capture_output=True, text=True, check=False)
+        return out.returncode, out.stdout.strip()
+    told = {'desk': ended('', 3.0), 'runner': ended('true', 3.0), 'runner past its own': ended('true', 0.001)}
+    report.check('2.8 GB free: a desk ends a guarded process, a runner lets it live but past its own bound',
+                 told == {'desk': (3, ''), 'runner': (0, 'lives'), 'runner past its own': (3, '')}, str(told))
+
+
 def _swollen(gb):
     """What a program that lays `gb` of ones comes to: 'laid', or 'refused' where the system would not give it."""
     import numpy as np
@@ -305,7 +322,8 @@ def test_a_volume_never_takes_the_desk(report):
     report.check("a pool's worker held to 1 GB lays a quarter and is refused 2", said == ['laid %d' % 2 ** 28, 'refused'], said)
 
 
-ROSTER = (test_a_volume_never_takes_the_desk, test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_booking_goes_though_another_reads_it,
+ROSTER = (test_a_volume_never_takes_the_desk, test_a_runner_keeps_no_desk_s_floor,
+          test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_booking_goes_though_another_reads_it,
           test_a_suite_asks_the_relay_for_its_emulator,
           test_an_ask_of_the_ledger_reads_the_machine_once, test_a_wide_request_keeps_its_turn,
           test_ram_floor_and_aside_parent_watch, test_the_page_file_is_no_room_to_spend)
