@@ -14,15 +14,16 @@ LET_GO_S = 30.0
 
 
 def _writers(me):
-    """The gate writers process `me` runs (`gate_writer.Writer.begun`)."""
+    """The gate writers process `me` runs (`gate_writer.Writer.begun`): on Windows a venv's python is one that starts another by the same line
+    and ends it with itself, and the two are one writer."""
     import psutil
-    out = []
+    out = {}
     for child in me.children(recursive=True):
         try:
-            out += [child] if 'machine.rig.gate' in ' '.join(child.cmdline()) else []
+            out.update({child.pid: (child, child.ppid())} if 'machine.rig.gate' in ' '.join(child.cmdline()) else {})
         except psutil.Error:
             pass
-    return out
+    return [child for child, parent in out.values() if parent not in out]
 
 
 def test_a_recording_ended_lets_its_writer_go(report):
