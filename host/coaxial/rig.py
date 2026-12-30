@@ -312,12 +312,6 @@ class Coaxial63100(Task, TaskStream, Acquisition):
             transport = shared if shared is not None else Transport(port, self.baud)
         except ConnectError:
             return None
-            transport = shared
-        else:
-            try:
-                transport = Transport(port, self.baud)
-            except ConnectError:
-                return None
         app_baud = bootmod.to_bootloader(transport)
         try:
             return self._from_bootloader(transport, app_baud, port)

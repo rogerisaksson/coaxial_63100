@@ -369,6 +369,40 @@ def test_a_bootloader_is_no_absent_board(report, node):
                  fell is not None and (not fell.real or fell.kind == 'emulator'), fell)
 
 
+def test_a_waiting_nodes_port_is_opened_once(report, _node):
+    """A node that waits in its bootloader, opened by the rig: its port opened once and let go, for a second open of a
+    serial port is refused; on a bus this process has open, that bus's own transport, and left open."""
+    from unittest import mock
+    from coaxial import Coaxial63100, rig as front
+    from coaxial.errors import ConnectError
+    ports, took = [], []
+
+    class Port(Silent):
+        def __init__(self, _device, baud):
+            if any(port.held for port in ports):
+                raise ConnectError('in use')
+            self.baud, self.held = baud, True
+            ports.append(self)
+
+        def close(self):
+            self.held = False
+
+        def set_baud(self, baud):
+            self.baud = baud
+
+    with mock.patch.multiple(front, Transport=Port), mock.patch.object(front.bootmod, 'to_bootloader', lambda port: port.baud), \
+            mock.patch.object(Coaxial63100, '_from_bootloader', lambda _rig, port, _baud, _at: took.append(port) or True):
+        ran = Coaxial63100(port='COM9', unit=3)._load_blank()
+        alone = ran is True and took == ports and len(ports) == 1 and not ports[0].held
+        bus = Port('fleet://', 115200)
+        bus.serial = types.SimpleNamespace(console=False, units=(3,))
+        with mock.patch.multiple(front, url_transport=lambda _port, _baud: bus):
+            ran = Coaxial63100(port='fleet://', unit=3)._load_blank()
+    report.check('a waiting node loaded over one transport: its port\'s own, opened once and let go', alone, (ran, len(ports)))
+    report.check('and over the bus this process has open: that one, left open', ran is True and took[-1] is bus and bus.held
+                 and len(ports) == 2, (ran, len(ports)))
+
+
 def test_a_blank_node_sends_no_exception(report, node):
     """A blank node's exception is never sent - every blank node on a segment answers at 247 and hears
     another's answer as a request -, one with a unit of its own answers as any server; and the bootloader
@@ -424,7 +458,8 @@ def test_the_terminals_flag(report, node):
 
 ROSTER = (test_the_hosts_client, test_the_host_loads_its_image, test_a_stopped_load_is_put_back,
           test_the_front_door_owns_the_image, test_a_node_left_blank_is_run_again,
-          test_a_bootloader_is_no_absent_board, test_a_blank_node_sends_no_exception, test_the_terminals_flag)
+          test_a_bootloader_is_no_absent_board, test_a_waiting_nodes_port_is_opened_once,
+          test_a_blank_node_sends_no_exception, test_the_terminals_flag)
 
 
 if __name__ == '__main__':

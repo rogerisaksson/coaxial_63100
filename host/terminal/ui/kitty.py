@@ -57,7 +57,6 @@ def _typed_key(m, events, interrupt, out):
     interrupt = interrupt or typed == '\x03'
     out.append('' if typed == '\x03' else typed)
     return interrupt
-    return interrupt
 
 
 def decoded(text):
