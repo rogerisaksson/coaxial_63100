@@ -25,6 +25,8 @@ from tools.render import shoulder_kinematics as sk  # noqa: E402
 #: The plate's thickness and its air behind to the rods' pins; its round about a drive, that its arm to the clevis's pin takes on there, and
 #: that about the pin; the round in its corners, m.
 PLATE_M, BACK_AIR_M, ROUND_M, ARM_M, EAR_M, CORNER_M = 0.010, 0.0015, 0.0525, 0.040, 0.0145, 0.010
+#: How far in from the plate's round the foot behind a drive stands, m: on that very round the two cut slivers of no width out of each other.
+HEEL_IN_M = 0.0003
 #: A band: its play on the motor, its ring's round behind the plate - clear of the rod -, how far in from the motor's end that begins; how far
 #: either side of its slit its foot stands on behind the plate, as wide as the plate's round, deg; the film between two faces, m.
 PLAY_M, RING_M, SHORT_M, FOOT_DEG, FILM_M = 0.0002, 0.0414, 0.0005, 35.0, 0.0001
@@ -91,7 +93,7 @@ def plate():
         return tuple(round(1e3 * v, 6) for v in sizes)
     pins = [(*mm(s * px, py), *mm(bore())) for s in (1.0, -1.0)] + [(*mm(x, y), *mm(FOOT_R)) for x, y in _feet()]
     drives = [mm(s * ax, ay) for s in (1.0, -1.0)]
-    low, high, behind, round_, ring, hole, soft = mm(z0, z1, back, ROUND_M, RING_M, motor, CORNER_M)
+    low, high, behind, round_, ring, hole, soft, heel = mm(z0, z1, back, ROUND_M, RING_M, motor, CORNER_M, ROUND_M - HEEL_IN_M)
     slit, pinch = mm(em.SLIT_M)[0], mm(PINCH_DOWN_M, PINCH_R, PINCH_HEAD_R, PINCH_IN_M)
     # one screw in the plate's own thickness, one in the foot behind it, each as far from the skin its hole's 45 degree roof comes to as from the other
     roof = 0.5 * (math.sqrt(2.0) - 1.0) * PINCH_HEAD_R
@@ -119,7 +121,7 @@ def plate():
         for x, y in drives:
             foot = cq.Workplane('XY', origin=(x, y, behind)).polyline([(0.0, 0.0), (-wedge, -2.0 * round_), (wedge, -2.0 * round_)]).close().extrude(low - behind + 1.0)
             out = out.union(rod(x, y, behind, ring, low - behind + 1.0, (0, 0, 1))).union(
-                foot.intersect(rod(x, y, behind, round_, low - behind + 1.0, (0, 0, 1))))
+                foot.intersect(rod(x, y, behind, heel, low - behind + 1.0, (0, 0, 1))))
         for x, y in drives:
             out = out.cut(rod(x, y, behind - 1.0, hole, high - behind + 2.0, (0, 0, 1)))
             out = out.cut(cq.Workplane('XY', origin=(x, y - round_, behind - 1.0)).rect(slit, 2.0 * round_).extrude(high - behind + 2.0))
@@ -131,7 +133,7 @@ def plate():
         for x, y, r in pins:
             out = out.cut(rod(x, y, low - 1.0, r, high - low + 2.0, (0, 0, 1)))
         return out
-    return [(t, em.FRAME) for t in primitives.kept('chest plate', make, repr((told, pins, drives, low, high, behind, round_, ring, hole, soft,
+    return [(t, em.FRAME) for t in primitives.kept('chest plate', make, repr((told, pins, drives, low, high, behind, round_, ring, hole, soft, heel,
                                                                               slit, pinch, levels, FOOT_DEG)))]
 
 

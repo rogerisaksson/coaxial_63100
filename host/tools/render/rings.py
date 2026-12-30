@@ -15,6 +15,8 @@ from tools.render import primitives
 
 #: A corner a print's nozzle turns at in a layer is rounded so, m, or MOUTH_SHARE of the wall it stands on where that is less.
 TURN_M, MOUTH_SHARE = 0.001, 0.4
+#: How near the line between its neighbours a profile's corner stands to be none, m.
+FLAT_M = 5e-9
 
 
 def x_plane(x0, start):
@@ -41,17 +43,30 @@ def turned(profile, start=0.0, span=2.0 * math.pi):
     x0 = round(min(float(row[0]) for row in profile), 9) if len(profile) else 0.0
     rows = [(round(float(x) - x0, 9), round(float(i), 9), round(float(o), 9)) for x, i, o in profile]
     outline = [(x, o) for x, _i, o in rows] + [(x, i) for x, i, _o in rows[::-1]]
-    outline = [q for k, q in enumerate(outline) if q != outline[k - 1]]   # a step on one side doubles a corner on the other
-
+    outline = _plain([q for k, q in enumerate(outline) if q != outline[k - 1]])    # a step on one side doubles a corner on the other
     soft = _mouth(rows, span)
 
     def make():
         return _soft_mouth(_ring(outline, start, span), start, span, soft)
     if span <= 1e-9 or not rows:
         return np.zeros((0, 3, 3))
-    tris = primitives.kept('turned', make, *(inspect.getsource(f) for f in (x_plane, _ring, _soft_mouth)), repr(rows),
+    tris = primitives.kept('turned', make, *(inspect.getsource(f) for f in (x_plane, _ring, _soft_mouth)), repr(outline),
                            round(start, 9), round(span, 9), soft)
     return tris + np.array((x0, 0.0, 0.0))
+
+
+def _plain(outline):
+    """`outline` [(x, r)] m less each corner that stands on the line between its neighbours: a cone told in two runs is two faces of one
+    surface to the kernel, and where it joined two halves of such a ring it left the corners 0.6 to 3.7 mm of slack - the trunk's collar's
+    slit was shut in one point."""
+    kept = list(outline)
+    for corner in outline:
+        k = kept.index(corner)
+        (x0, r0), (x1, r1) = kept[k - 1], kept[(k + 1) % len(kept)]
+        long = math.hypot(x1 - x0, r1 - r0)
+        if len(kept) > 3 and long > FLAT_M and abs((x1 - x0) * (corner[1] - r0) - (r1 - r0) * (corner[0] - x0)) < FLAT_M * long:
+            kept.pop(k)
+    return kept
 
 
 def _ring(outline, start, span):

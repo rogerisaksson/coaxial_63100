@@ -11,11 +11,11 @@ import inspect
 import math
 from typing import Any
 
-from tools.render import primitives, rings
+from tools.render import outlines, primitives, rings
 
 #: The least height left between the roofs for a row of cells, m: a solid band under it; how far a cut reaches past what it cuts, m.
 ROW_M, PAST_M = 0.002, 0.001
-#: How many corners a net's disc, a pad and an open round are drawn with: a true circle's (`primitives.CIRCLE`).
+#: How many corners a net's disc, a pad and an open round are drawn with: a true circle's (`outlines.CIRCLE`).
 ROUND_N = 96
 #: How round a net's cells' corners are, m, and in how many steps; how far a cage's cells flare at the wall's two faces, a share of
 #: the strut between them: a strut is oval in its layer, no corner for the nozzle to turn at.
@@ -111,7 +111,7 @@ def _turned_solid(profile, start, span):
 def cq_loft(rings):
     """The CadQuery solid through `rings` [(k, 3) corners, m] by ruled faces, mm."""
     import cadquery as cq
-    return cq.Solid.makeLoft([primitives.wire(r) for r in rings], True)
+    return cq.Solid.makeLoft([outlines.wire(r) for r in rings], True)
 
 
 def _cut_cell(sides, whole, shut):
@@ -119,10 +119,10 @@ def _cut_cell(sides, whole, shut):
     axis, it is open in - or meets one of the `shut` discs [((y, z), radius)], each corner of it rounded (CUT_ROUNDS); none
     where too little is left to print round (CUT_LEAST)."""
     from tools.render import csg_flat
-    face: Any = primitives.flat_face(sides, 0.0, 0)
-    left: Any = face.intersect(primitives.flat_face(csg_flat.circle2d(whole, ROUND_N), 0.0, 0))
+    face: Any = outlines.face(sides, 0.0, 0)
+    left: Any = face.intersect(outlines.face(csg_flat.circle2d(whole, ROUND_N), 0.0, 0))
     for at, r in shut:
-        left = left.cut(primitives.flat_face(csg_flat.circle2d(r, ROUND_N, tuple(at)), 0.0, 0))
+        left = left.cut(outlines.face(csg_flat.circle2d(r, ROUND_N, tuple(at)), 0.0, 0))
     out = []
     for part in left.Faces():
         for share in CUT_ROUNDS if part.Area() >= CUT_LEAST else ():
@@ -154,7 +154,7 @@ def _cells(within, cell, strut, *, open_in, shut):
             if off > within + corner or off - reach > open_in:
                 continue
             near = [(at, r) for at, r in shut if float(np.hypot(*(mid - np.asarray(at, float)))) < r + reach]
-            out += ([primitives.flat_face(soft + mid, 0.0, 0)] if off + reach <= open_in and not near
+            out += ([outlines.face(soft + mid, 0.0, 0)] if off + reach <= open_in and not near
                     else _cut_cell(sides + mid, open_in, near))
     return out
 

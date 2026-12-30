@@ -28,16 +28,16 @@ JOINTS = {'pelvis': {'yaw': 'hip_yaw'}, 'yaw': {'yaw': 'hip_yaw', 'roll': 'hip_r
 
 
 def scene(name):
-    """(the piece's tris (n, 3, 3) m, the way it grows off its bed (3,), {part: tris} of all else drawn round it,
-    {a drive part: the joint whose loads it brings}): a leg's piece in its sketch's frame (`prints`), a piece above
+    """(the faces (n, 3, 3) m of the piece's one solid (`bodied.faces`), the way it grows off its bed (3,), {part: tris} of all else drawn
+    round it, {a drive part: the joint whose loads it brings}): a leg's piece in its sketch's frame (`prints`), a piece above
     the legs amid its region's sketch (`_scene_above`)."""
     import numpy as np
-    from tools.render import prints
+    from tools.render import bodied, prints
     row = next((p for p in prints.PIECES if p[0] == name), None)
     if row is None:
         return _scene_above(name)
     _name, sketch, parts, _way, _count = row
-    tris, way = prints.piece(name)
+    solid, way = bodied.faces(name), prints.piece(name)[1]
     drawn = prints.drawn_parts()[sketch]
     inks = prints.INKS.get(name, prints.PRINTED)
     others = {part: np.array([t for t, c in got if part not in parts or tuple(c) not in inks])
@@ -45,7 +45,7 @@ def scene(name):
     others = {k: v for k, v in others.items() if len(v)}
     words = JOINTS.get(sketch, {})
     joints = {p: words[p.split()[0]] for p in others if p.split()[-1] in DRIVE and p.split()[0] in words}
-    return np.array([t for t, _c in tris]), way, others, joints
+    return solid, way, others, joints
 
 
 #: {region: (its pieces above the legs, {a drive part: the joint whose loads it brings})}: each read amid its own
@@ -122,18 +122,17 @@ def region_of(name):
     return next((r for r, (pieces, _j) in REGIONS.items() if short in pieces), None)
 
 
-def _sketch_turned(region, tc, short, np, name, tris, way):
-    """A sketch turned from its own frame to where its region stands, by its corners."""
-    if region == 'trunk':
-        posed = next(np.array([t for t, _c in v]) for key, v in tc.posed().items() if key[1] == short)
-    else:
-        from tools.render import weighed
-        posed = next(t for n, _on, _sides, t in weighed.stood() if n == name)
+def _stood(region, short, name, tris):
+    """(R, t): the turn and the shift that lay the drawing `tris` (n, 3, 3) of the print `name` where its region stands it, by its corners."""
+    import numpy as np
+    from tools.render import prints, trunk_clamped as tc, weighed
+    inks = prints.INKS.get(name, prints.PRINTED)
+    posed = (next(np.array([t for t, c in v if tuple(c) in inks]) for key, v in tc.posed().items() if key[1] == short) if region == 'trunk'
+             else next(t for n, _on, _sides, t in weighed.stood() if n == name))
     a, b = tris.reshape(-1, 3), posed.reshape(-1, 3)
     u, _s, vt = np.linalg.svd((a - a.mean(axis=0)).T @ (b - b.mean(axis=0)))
     turn = vt.T @ np.diag((1.0, 1.0, float(np.sign(np.linalg.det(vt.T @ u.T))))) @ u.T
-    tris, way = posed, turn @ np.asarray(way, float)
-    return tris, way
+    return turn, b.mean(axis=0) - turn @ a.mean(axis=0)
 
 
 def _scene_above(name):
@@ -142,14 +141,15 @@ def _scene_above(name):
     import numpy as np
     from scipy.spatial import KDTree
     from machine.errors import MachineError
-    from tools.render import prints, trunk_clamped as tc
+    from tools.render import bodied, prints
     short, region = name.split(' ', 1)[-1], region_of(name)
     if region is None:
         raise MachineError('%s has no region read yet (`REGIONS`)' % name)
     drawn, way = prints.piece(name)
-    tris = np.array([t for t, _c in drawn])
+    tris, solid = np.array([t for t, _c in drawn]), bodied.faces(name)
     if region in ('trunk',) + STOOD:                     # its sketch's frame to the region's (the turn its corners make)
-        tris, way = _sketch_turned(region, tc, short, np, name, tris, way)
+        turn, shift = _stood(region, short, name, tris)
+        tris, solid, way = tris @ turn.T + shift, solid @ turn.T + shift, turn @ np.asarray(way, float)
     own = KDTree(tris.reshape(-1, 3))
     others = {}
     for part, got in _region(region).items():
@@ -158,4 +158,4 @@ def _scene_above(name):
         if len(rest):
             others[part] = rest
     joints = {p: j for p, j in REGIONS[region][1].items() if p in others}
-    return tris, np.asarray(way, float), others, joints
+    return solid, np.asarray(way, float), others, joints

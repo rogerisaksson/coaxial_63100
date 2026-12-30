@@ -95,11 +95,10 @@ def back():
 
 @functools.lru_cache(maxsize=None)
 def _back():
-    """{part: tris}: those plates and blades as they are drawn, their skin and rim in the frame's ink, their honeycomb in the guards'."""
-    from coaxial.graphics import back_plates
-    from coaxial.graphics.livery import FRAME
-    return {name: [(corners[tri], PRINTED[int(inks[tri[0]] != FRAME)]) for tri in triangles]
-            for name, *_rest, (corners, triangles, _uv, inks) in back_plates.parts()}
+    """{part: tris}: those plates and blades, each the one solid it is printed as (`back_solids`)."""
+    from machine.body import lapped
+    from tools.render import back_solids
+    return {row.name: [(tri, PRINTED[0]) for tri in back_solids.plate(row.tall, row.wide, row.round, row.taper)] for row in lapped.ROWS}
 
 
 @functools.lru_cache(maxsize=None)
@@ -107,8 +106,7 @@ def drawn_parts():
     """{sketch: {part: tris}}: the leg's sketches' parts - the knee's two sides, the shank's (each lever and each
     drive's cover apart, the foot's one half), each rod's three prints in the rod's own frame, the hip's four
     links."""
-    import numpy as np
-    from tools.render import hip_clamped as hc
+    from tools.render import foot, hip_clamped as hc
     from tools.render import knee_clamped as kc
     from tools.render import leaves
     from tools.render import leg_clamped as lc
@@ -122,7 +120,7 @@ def drawn_parts():
         at, axes, _span = leaves.frame(kind)
         for word, part in zip(('leaf ', 'stem ', 'head '), leaves.laid(kind, 0.0, 0.0, faces)):
             rods[word + kind] = [((tri - at) @ axes.T, c) for tri, c in part]
-    shank['foot half'] = [(np.maximum(tri, (0.0, -np.inf, -np.inf)), c) for tri, c in shank['foot']]
+    shank['foot half'] = foot.printed(0.0)
     return dict(hc.links(), still=still, turning=turning, shank=shank, rods=rods)
 
 

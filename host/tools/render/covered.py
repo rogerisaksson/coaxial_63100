@@ -35,6 +35,8 @@ from tools.render import mounting as m
 #: over the band round the motor, the fit it keeps round that band, the solid ring round its face, the pads' radius
 #: round a pipe's root (its collar and a strut), m; its black polymer.
 WALL_M, ON_M, FIT_M, RING_M, PAD_M = 1e-3 * kl.WALL, 0.004, 0.0002, 0.004, 0.009
+#: How far within the guard's outside its outlet's pad ends, m.
+PAD_IN_M = 0.0003
 BLACK = (30, 31, 35)
 #: The bearing a board on no chain is turned to lay its heatsink at under its guard, rad (+y toward +z): behind the
 #: axis; how much of a guard's face - its first layers on the bed - takes the accent, m.
@@ -59,8 +61,9 @@ def span(face, seat, board_r, band_r):
 
 
 def edge(board_r, band_r):
-    """How far off the axis a pad's middle sits hard by the guard's edge, m: the pad within the guard's outside."""
-    return max(room(board_r), band_r + FIT_M) + WALL_M - PAD_M
+    """How far off the axis a pad's middle sits hard by the guard's edge, m: the pad PAD_IN_M within the guard's outside - on it the two
+    rounds touched along one line, and the solid of the two was broken there."""
+    return max(room(board_r), band_r + FIT_M) + WALL_M - PAD_IN_M - PAD_M
 
 
 def across(far, travel, board_r, band_r, entry=None):

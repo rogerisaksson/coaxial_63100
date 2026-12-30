@@ -59,20 +59,20 @@ def main(argv=None):
     lay = kc.laid()
     px, views = TILE_PX, []
     parts, cables, _s, turning = kc.bodies(ahead=lead)
-    centre, half = kc.framed(parts)
+    centre, half = m.framed(parts)
     views.append(('together', m.draw(parts + cables, px=px, half=half, centre=centre)))
     views.append(('from behind', m.draw(parts + cables, yaw=-50.0, pitch=18.0, px=px, half=half, centre=centre)))
     near = [t for k in ('cage', 'pitch drive', 'roll drive', 'collar', 'collar screws', 'pitch band')
             for t in turning[k]]
-    centre, half = kc.framed(near, pad=1.2)
+    centre, half = m.framed(near, pad=1.2)
     views.append(('the cage round the inverters, its phase slots', m.draw(near, yaw=15.0, pitch=10.0, px=px, half=half,
                                                                            centre=centre)))
     parts, cables, _s, _t = kc.bodies(flex=limit, ahead=lead)
-    centre, half = kc.framed(parts)
+    centre, half = m.framed(parts)
     views.append(('bent to its stop %.0f deg (travel %.0f)' % (limit, drives.TRAVEL['knee'][1]),
                   m.draw(parts + cables, yaw=-70.0, pitch=18.0, px=px, half=half, centre=centre)))
     parts, _c, _s, _t = kc.bodies(True, ahead=lead)
-    centre, half = kc.framed(parts)
+    centre, half = m.framed(parts)
     views.append(('apart: the pitch drive in through the cage, the roll drive in on its collar, screwed on',
                   m.draw(parts, yaw=60.0, pitch=22.0, px=px, half=half, centre=centre)))
     for piece, name in enumerate(('stator clamp as printed, front face on the bed',
@@ -80,7 +80,7 @@ def main(argv=None):
                                   'collar as printed, its flange down', "the board's guard as printed, its face down",
                                   "the guard's lid as printed, flat")):
         parts = printed(piece, lead)
-        centre, half = kc.framed(parts)
+        centre, half = m.framed(parts)
         views.append((name, m.draw(parts, yaw=30.0, pitch=32.0, px=px, half=half, centre=centre)))
     sheet = Image.new('RGB', (px * 4, 3 * (px + 30) + 30), m.PAPER)
     pen = ImageDraw.Draw(sheet)

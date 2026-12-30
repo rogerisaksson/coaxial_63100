@@ -391,11 +391,11 @@ def main(argv=None):
     lead = stated()
     px, views = 900, []
     parts = bodies(lead)
-    centre, half = kc.framed(parts)
+    centre, half = m.framed(parts)
     for name, yaw, pitch in (('from ahead', 35.0, 15.0), ('from the side', 90.0, 8.0), ('from behind', -145.0, 15.0)):
         views.append((name, m.draw(parts, yaw=yaw, pitch=pitch, px=px, half=half, centre=centre)))
     parts = bodies(lead, flex=90.0)
-    centre, half = kc.framed(parts)
+    centre, half = m.framed(parts)
     views.append(('the knee bent 90 deg', m.draw(parts, yaw=70.0, pitch=15.0, px=px, half=half, centre=centre)))
     sheet = Image.new('RGB', (2 * px, 2 * (px + 30) + 30), m.PAPER)
     pen = ImageDraw.Draw(sheet)

@@ -162,7 +162,7 @@ def _drawn(path):
     from machine.body import drives
     px, views, still = 700, [], [t for v in _stays().values() for t in v]
     (p0, p1), roll = drives.TRAVEL['ankle'], drives.TRAVEL['ankle_roll'][1]
-    centre, half = kc.framed([t for v in posed(0.0, 0.0).values() for t in v])
+    centre, half = m.framed([t for v in posed(0.0, 0.0).values() for t in v])
     for name, pitch, r in (('toes up %.0f deg' % -p0, p0, 0.0), ('at rest', 0.0, 0.0),
                            ('toes down %.0f deg' % p1, p1, 0.0), ('toes down, rolled %.0f deg' % roll, p1, roll)):
         parts = still + [t for v in posed(pitch, r).values() for t in v]

@@ -28,6 +28,8 @@ from machine.errors import MachineError
 #: How far a told face's triangles stand off its surface at the most, mm, and how far they turn from it, rad; the
 #: decimals of a metre a told corner keeps - a nanometre: what lies past it differs from one process to the next.
 FINE, ANGLE, DIGITS = 0.05, 0.2, 9
+#: How many rounds the long sides of triangles of no width are turned in at the most (`turned_over`).
+TURNS = 8
 #: How near two triangles' edges lie to be sewn as one, mm; a triangle of less than its square in area is left out.
 SEW_MM = 1e-4
 
@@ -102,6 +104,51 @@ def sound(solid, most_mm, what='a solid'):
     return solid
 
 
+def _triangles(face, loc):
+    """The kernel's triangles of a meshed solid's `face`, `loc` filled with where it stands; None of one that is no wider than a line. Any other
+    it tells none of was passed over in silence once, and left its solid open there: an outline that crosses itself, whose prism's two ends
+    were missing. Refused, by where it is."""
+    from cadquery.occ_impl import shapes
+    occ: Any = shapes
+    poly = occ.BRep_Tool.Triangulation_s(face.wrapped, loc)
+    box = face.BoundingBox() if poly is None else None
+    if box and sorted((box.xlen, box.ylen, box.zlen))[1] > FINE:
+        raise MachineError('the kernel tells no triangles of a face within (%.2f, %.2f, %.2f) to (%.2f, %.2f, %.2f) mm: does its outline cross itself?'
+                           % (box.xmin, box.ymin, box.zmin, box.xmax, box.ymax, box.zmax))
+    return poly
+
+
+def turned_over(tris):
+    """(n, 3, 3): closed `tris` with the long side of each one of no width (`mesh_checked.FLAT`) turned: where three corners stand on one line the kernel
+    lays a triangle of them, a thousandth of a millimetre high; it and its neighbour past its long side, parted the other way, have width.
+    Closed before, closed after; a round at a time, for a neighbour may be such a one too."""
+    import numpy as np
+    from tools.render.mesh_checked import FLAT
+    if not len(tris):
+        return tris
+    own, back = np.unique(tris.reshape(-1, 3), axis=0, return_inverse=True)
+    corner = back.reshape(-1, 3).copy()
+    for _round in range(TURNS):
+        at = own[corner]
+        sides = np.linalg.norm(np.roll(at, -1, axis=1) - at, axis=2)              # from each corner to the next
+        wide = np.linalg.norm(np.cross(at[:, 1] - at[:, 0], at[:, 2] - at[:, 0]), axis=1)
+        flat = np.flatnonzero(wide < FLAT * sides.max(axis=1) ** 2)
+        if not len(flat):
+            break
+        past = {(a, b): (n, k) for n, tri in enumerate(corner.tolist()) for k, (a, b) in enumerate(zip(tri, tri[1:] + tri[:1]))}
+        done: set = set()
+        for n in flat:
+            k = int(np.argmax(sides[n]))
+            i, j, middle = (int(corner[n][(k + step) % 3]) for step in range(3))
+            other, side = past.get((j, i), (n, 0))
+            if n in done or other in done or other == n:
+                continue
+            far = int(corner[other][(side + 2) % 3])
+            corner[n], corner[other] = (i, far, middle), (far, j, middle)
+            done |= {n, other}
+    return own[corner]
+
+
 def told(solid):
     """(n, 3, 3) m: the faces of `solid` (a CadQuery Workplane or Shape, mm) as triangles, each face's own
     outward, within FINE mm and ANGLE rad of it, sorted by their corners."""
@@ -115,7 +162,7 @@ def told(solid):
     out = []
     for face in shape.Faces():
         loc = occ.TopLoc_Location()
-        poly = occ.BRep_Tool.Triangulation_s(face.wrapped, loc)
+        poly = _triangles(face, loc)
         if poly is None:
             continue
         move = loc.Transformation()
@@ -129,6 +176,7 @@ def told(solid):
     if not out:
         return np.zeros((0, 3, 3))
     tris = np.round(1e-3 * np.concatenate(out), DIGITS) + 0.0   # the kernel's last bits and signed noughts let go
+    tris = turned_over(tris[(tris != np.roll(tris, 1, axis=1)).any(axis=2).all(axis=1)])     # two corners in one place: none, its neighbours share the side
     return tris[np.lexsort(tris.reshape(len(tris), 9).T[::-1])]
 
 
@@ -145,7 +193,7 @@ def shaded(solid, fine=FINE, angle=ANGLE):
     corners, normals, index, base = [], [], [], 0
     for face in shape.Faces():
         loc = occ.TopLoc_Location()
-        poly = occ.BRep_Tool.Triangulation_s(face.wrapped, loc)
+        poly = _triangles(face, loc)
         if poly is None:
             continue
         move, surface = loc.Transformation(), prop.BRepGProp_Face(face.wrapped)

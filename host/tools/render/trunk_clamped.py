@@ -145,15 +145,9 @@ def _mirrored(tris):
 
 
 def _hulled(points, colour):
-    """The convex solid round `points` (k, 3), its faces wound outward."""
-    import numpy as np
-    from scipy.spatial import ConvexHull
-    pts = np.asarray(points, float)
-    middle, out = pts.mean(axis=0), []
-    for face in ConvexHull(pts).simplices:
-        tri = pts[face]
-        out.append((tri if np.cross(tri[1] - tri[0], tri[2] - tri[0]) @ (tri[0] - middle) > 0.0 else tri[::-1], colour))
-    return out
+    """[(tri, colour)]: the convex solid round `points` (k, 3), a CAD solid (`primitives.hulled`)."""
+    from tools.render import primitives
+    return [(t, colour) for t in primitives.hulled(points)]
 
 
 def _stood():

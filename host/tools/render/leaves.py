@@ -36,6 +36,8 @@ ROOT_M, AIR_M, ROUND_M, PAD_M = 0.005, 0.0017, 0.003, 0.001
 #: under it: its width in from the fork's outer face - beside the band round the drive's motor, never behind it -,
 #: its depth back from the rod's line, how far down it runs so before it comes in over the cartridge, m.
 CHEEK_M, GAP_X, PLAY_M, FORK_R, BUSH_R, FORK_M = 0.003, 0.004, 0.0005, 0.009, 0.005, 0.018
+#: How far the fork's cheeks go down into the neck, m: square to the pin where the neck leans, one of them ended a millimetre over it, loose.
+SUNK_M = 0.005
 NECK_W, HEAD_T, STRAIGHT_M = 0.017, 0.016, 0.066
 #: The inks: the pins' and the balls' steel, the pads' soft polymer.
 STEEL, PAD = (200, 204, 212), foot.TPU
@@ -210,7 +212,8 @@ def _head(slab, pin, out, side_x, span, *, lug, wide):
     width = [0.5 * NECK_W + (wide - 0.5 * NECK_W) * 0.5 * (1.0 - math.cos(math.pi * come(u))) for u in path]
     up = slab([(u, middle(u) + h) for u, h in zip(path, width)]
               + [(u, middle(u) - h) for u, h in zip(path, width)][::-1])
-    feet = [(pin[1] - FORK_M, pin[2]), (pin[1] - FORK_M, pin[2] - HEAD_T), (pin[1] + 0.4 * FORK_R, pin[2] - HEAD_T)]
+    root = pin[1] - FORK_M - SUNK_M
+    feet = [(root, pin[2]), (root, pin[2] - HEAD_T), (pin[1] + 0.4 * FORK_R, pin[2] - HEAD_T)]
     cheek = cl.filleted(hull(ring(pin[1:], FORK_R) + feet))
     for face_x, way in ((inner, -out), (outer, out)):
         x0, x1 = sorted((face_x + way * PLAY_M, face_x + way * (PLAY_M + CHEEK_M)))

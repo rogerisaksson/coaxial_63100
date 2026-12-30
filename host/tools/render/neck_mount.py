@@ -60,39 +60,31 @@ def _put(tris, at, turn=None):
 
 
 def crossbar_block(lay):
-    """The crossbar's printed block, cupped for the neck's band and necked to the spine's seat, grown along +x: known(form: the
-    cup's ramp up and the clamp's ears' pad's (y, z), m)."""
-    import numpy as np
+    """The crossbar's printed block, cupped for the neck's band and necked to the spine's seat, grown along +x: a slit ring round the bar;
+    the neck's band's room bored out of it, and on past the band closing at 45 degrees; the ring cut down to what the neck's output ring
+    passes over; and the seat's saddle. The clamp's ears stand on the ring itself."""
     (yc, zc, bar), (seat_y, spine_z, tube), (ny, nz) = lay['bar'], lay['seat'], lay['neck']
-    bored, h1, (b0, b1, out_n) = bar + 1e-3 * kl.BOND, lay['house'][1], lay['band']
-    angs = np.linspace(-0.5 * math.pi + 0.5 * em.SLIT_M / bored, 1.5 * math.pi - 0.5 * em.SLIT_M / bored, 96)
+    (b0, b1, out_n), side, bored = lay['band'], lay['side'], bar + 1e-3 * kl.BOND
+    cup, past, slim = out_n + CUP_M, b1 + CUP_PAST_M, lay['house'][1] - max(lay['bore'] - lay['under'], 0.0)
 
-    def ring_x(x):
-        r_o = lay['bore'] if x <= h1 - max(lay['bore'] - lay['under'], 0.0) else lay['under']
-        cup = (out_n + CUP_M) if b0 - CUP_PAST_M <= x <= b1 + CUP_PAST_M else (
-            max(0.0, out_n + CUP_M - (x - b1 - CUP_PAST_M)) if x > b1 + CUP_PAST_M else 0.0)
-        rim = []
-        for a in angs:
-            dy, dz = math.cos(a), math.sin(a)
-            py, pz = yc + r_o * dy, zc + r_o * dz
-            if cup > 0.0 and math.hypot(py - ny, pz - nz) < cup:
-                oy, oz = yc - ny, zc - nz
-                bq, cq = 2.0 * (oy * dy + oz * dz), oy * oy + oz * oz - cup * cup
-                t_r = min((-bq - math.sqrt(max(bq * bq - 4.0 * cq, 0.0))) * 0.5, r_o)
-                py, pz = yc + t_r * dy, zc + t_r * dz
-            rim.append((py, pz))
-        bore = [(yc + bored * math.cos(a), zc + bored * math.sin(a)) for a in angs[::-1]]
-        return np.c_[np.full(2 * len(angs), x), np.array(rim + bore)]
-    rings = [ring_x(x) for x in sorted({-lay['side'], b0 - 0.0006, b0 - CUP_PAST_M, b1 + CUP_PAST_M, b1 + 0.007, lay['side']})]
-    out = [(t, em.FRAME) for t in primitives.lofted(rings)]   # ruled through its rings: a CAD solid
+    def make():
+        import cadquery as cq
+        mm, ahead = 1e3, cq.Vector(1.0, 0.0, 0.0)
+        drum = lambda r, x0, x1, y, z: cq.Solid.makeCylinder(mm * r, mm * (x1 - x0), cq.Vector(mm * x0, mm * y, mm * z), ahead)
+        ring = drum(lay['bore'], -side, side, yc, zc)
+        if lay['under'] < lay['bore']:
+            ring = drum(lay['bore'], -side, slim, yc, zc).fuse(drum(lay['under'], -side, side, yc, zc))
+        away = [drum(bored, -2.0 * side, 2.0 * side, yc, zc), drum(cup, b0 - CUP_PAST_M, past, ny, nz),
+                cq.Solid.makeCone(mm * cup, 0.0, mm * cup, cq.Vector(mm * past, mm * ny, mm * nz), ahead)]
+        slit = cq.Solid.makeBox(4.0 * mm * side, mm * em.SLIT_M, mm * lay['bore'], cq.Vector(-2.0 * mm * side, mm * (yc - 0.5 * em.SLIT_M), mm * (zc - lay['bore'])))
+        return ring.cut(*away, slit)
+    out = [(t, em.FRAME) for t in primitives.kept('crossbar ring', make, repr((yc, zc, bored, lay['bore'], lay['under'], side)),
+                                                  repr((ny, nz, cup, b0, past, slim)), em.SLIT_M)]
     half_x, half_z = em.flanged(tube, kl.loads('spine'))[2]
-    waist = 1e-3 * sized.neck(2e3 * half_x, 'spine')
-    pad_y = yc + PAD_Y
-    out += em.rounded(cl.filleted(cl.necked((yc, zc), lay['bore'] - 0.001, pad_y, (-0.026, 0.024), 0.050)),
-                       -lay['side'], b1 + CUP_PAST_M, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
+    waist = 1e-3 * sized.neck(1e3 * (half_x + half_x), 'spine')
     out += em.rounded(cl.filleted(cl.necked((yc, zc), lay['bore'] - 0.001, seat_y,
                                              (spine_z - half_z, spine_z + half_z), waist)),
-                       -lay['side'], half_x, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
+                       -side, half_x, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
     return out
 
 

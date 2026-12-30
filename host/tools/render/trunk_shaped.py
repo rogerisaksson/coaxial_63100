@@ -41,15 +41,15 @@ STL = 'trunk_%s.stl'
 
 
 def _room(name, h, place=topo.PLACES[0]):
-    """(room [across, up, deep], turn, corner, (x, y, z)): a print's drawing filled to `h`-mm voxels on its bed -
+    """(room [across, up, deep], turn, corner, (x, y, z)): a print's one solid (`bodied.faces`) filled to `h`-mm voxels on its bed -
     the frame's rows across, up the way it grows and deep, its low corner there, mm - and its voxels' middles in
     the joint's frame, mm."""
     if name == 'yoke' and tm.stated():                   # a frame: all its plates, printed flat on their faces
         plates = [(tri, c) for part, tris in tc.links()['pelvis'].items() if part.startswith('frame ')
                   for tri, c in tris if tuple(c) == em.FRAME]
         return topo.filled(plates, (1.0, 0.0, 0.0), h, FINE, place)
-    link, way = tc.printed()[0][name]
-    return topo.filled([(tri, c) for tri, c in tc.links()[link][name] if tuple(c) == em.FRAME], way, h, FINE, place)
+    from tools.render import bodied
+    return topo.filled([(t, None) for t in bodied.faces('trunk ' + name)], tc.printed()[0][name][1], h, FINE, place)
 
 
 def loader(turn, corner):
@@ -112,9 +112,9 @@ def _lever(name, h, share, place=topo.PLACES[0]):
 
 def cases(place=topo.PLACES[0]):
     """{name: its case for `topo`}: the room, what must stay, what holds it and its loads - in its bed's frame, its grid
-    laid at `place` (`topo.PLACES`)."""
+    laid at `place` (`topo.PLACES`), and where that stands in the drawing (`stands`: its turn, its low corner mm)."""
     made = {'yoke': _yoke, 'lever': _lever}
-    return {name: made[name](name, h, share, place) for name, (h, share) in SHAPED.items()}
+    return {name: dict(made[name](name, h, share, place), stands=_room(name, h, place)[1:3]) for name, (h, share) in SHAPED.items()}
 
 
 def shaped(name, log=None) -> dict[str, Any]:

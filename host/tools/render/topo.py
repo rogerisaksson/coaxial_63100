@@ -83,14 +83,12 @@ def own_voxels(c, cells):
 
 
 def filled(drawing, way, h, fine=3, place=PLACES[0]):
-    """(room [across, up, deep], turn, corner, (x, y, z)): a print's `drawing` [(tri, colour)] filled to `h`-mm
-    voxels on its bed - grown along `way`, its frame's rows across, up and deep (`turn`), its low corner there, mm:
-    the least of its corners, `place` voxels lower (`PLACES`) -, and the voxels' middles in the drawing's frame, mm: the cells `fine` to a voxel's
-    side that its faces cross marked (`roomed.crossed`: a face's, however it is cut), the room round them flooded
-    from outside, what the flood never reached the solid, a voxel solid where half its cells are."""
+    """(room [across, up, deep], turn, corner, (x, y, z)): a print's `drawing` [(tri, colour)] - closed faces, each turned outward - filled to
+    `h`-mm voxels on its bed - grown along `way`, its frame's rows across, up and deep (`turn`), its low corner there, mm:
+    the least of its corners, `place` voxels lower (`PLACES`) -, and the voxels' middles in the drawing's frame, mm: a voxel solid where half
+    the cells `fine` to its side stand inside (`insided.within`)."""
     import numpy as np
-    from scipy import ndimage
-    from tools.render import roomed
+    from tools.render import insided, roomed
     up = np.asarray(way, float)
     across = np.cross(up, (1.0, 0.0, 0.0) if abs(up[0]) < primitives.ALONG else (0.0, 1.0, 0.0))
     turn = np.array((across / np.linalg.norm(across), up, np.cross(across / np.linalg.norm(across), up)))
@@ -98,13 +96,9 @@ def filled(drawing, way, h, fine=3, place=PLACES[0]):
     tris = 1e3 * np.array([tri for tri, _c in drawing], float) @ turn.T
     corner = tris.reshape(-1, 3).min(axis=0) - h * np.asarray(place, float)
     roomed.cells(corner, tris.reshape(-1, 3).max(axis=0), cell)
-    top = np.floor((tris.reshape(-1, 3).max(axis=0) - corner) / cell).astype(int) + fine
-    faces = roomed.crossed(tris - corner + fine * cell, cell, tuple(fine * (-(-(top + 1 + fine) // fine))))
-    labelled: Any = ndimage.label(~faces)
-    flood = np.asarray(labelled[0])
-    solid = flood != flood[0, 0, 0]
-    n = np.array(solid.shape) // fine
-    room = solid.reshape(n[0], fine, n[1], fine, n[2], fine).mean(axis=(1, 3, 5))[1:-1, 1:-1, 1:-1] >= 0.5
+    n = np.ceil((tris.reshape(-1, 3).max(axis=0) - corner) / h).astype(int)
+    solid = insided.within(tris - corner, cell, tuple(fine * n))
+    room = solid.reshape(n[0], fine, n[1], fine, n[2], fine).mean(axis=(1, 3, 5)) >= 0.5
     middles = (corner + (np.indices(room.shape).transpose(1, 2, 3, 0) + 0.5) * h) @ turn
     return room, turn, corner, (middles[..., 0], middles[..., 1], middles[..., 2])
 

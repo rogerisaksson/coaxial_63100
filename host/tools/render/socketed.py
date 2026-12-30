@@ -22,7 +22,7 @@ from typing import Any
 
 from tools.render import elbow_mount as em
 from tools.render import knee_loads as kl
-from tools.render import primitives
+from tools.render import outlines, primitives
 
 #: How deep a tube stands in its socket, a share of its width; the print left under its end, m.
 DEEP, FLOOR_M = 1.1, 0.003
@@ -37,8 +37,9 @@ PAST = 1.1
 #: the layers at which a round's skin stands so, rad.
 STEEP = 1.06
 ROOFED = math.atan(STEEP)
-#: How many sides an eighth of a round is drawn with: a true arc's in the solid (`primitives`); how many a standing socket's flare.
-ARC_N, FLARE_N = 8, 64
+#: How many sides an eighth of a round is drawn with: a true arc's in the solid (`primitives`); how many a standing socket's flare, and how
+#: far its top stands proud of the socket, m: flush with it, the flare's sides ran into its round in slivers of no width.
+ARC_N, FLARE_N, FLARE_M = 8, 64, 1e-4
 
 
 def bore_r(r):
@@ -127,7 +128,7 @@ def lying(r, wall, long, way, *, grow, bed, roof, foot=None, on=()):
     def make():
         import cadquery as cq
         up = cq.Vector(0.0, 1e3 * way * tall, 0.0)
-        body: Any = cq.Solid.extrudeLinear(primitives.flat_face(outer, 0.0, 1), up)
+        body: Any = cq.Solid.extrudeLinear(outlines.face(outer, 0.0, 1), up)
         if foot is not None and foot < tall:
             x0, y0, far = -1e3 * grow * bed, 1e3 * way * foot, 1e3 * reach
             side = [(x0 - grow * STEEP * far, y0 - way * far), (x0 + grow * STEEP * far, y0 + way * far), (x0 - grow * STEEP * far, y0 + way * far)]
@@ -136,8 +137,8 @@ def lying(r, wall, long, way, *, grow, bed, roof, foot=None, on=()):
         mouth = 1e3 * way * tall
         body = primitives.worn(body, 1e3 * EDGE_M, ('chamfer', _at(body, mouth)))
         if len(on):
-            body = body.fuse(cq.Solid.makeLoft([primitives.wire(ring) for ring in on], True))
-        hole = cq.Solid.extrudeLinear(primitives.flat_face(inner, 0.0, 1), up * PAST)
+            body = body.fuse(cq.Solid.makeLoft([outlines.wire(ring) for ring in on], True))
+        hole = cq.Solid.extrudeLinear(outlines.face(inner, 0.0, 1), up * PAST)
         body = body.cut(hole)
         rim = [e for e in _at(body, mouth) if max(abs(e.Center().x), abs(e.Center().z)) < 1e3 * bore_r(r) * math.sqrt(2.0)
                and _within(e, 1e3 * bore_r(r) * math.sqrt(2.0) + 1e-3)]
@@ -182,7 +183,7 @@ def standing(r, wall, long, way, *, base):
     ahead = ways @ normal.T
     far = np.where(ahead > 1e-12, np.sum(normal * ring, axis=1) / np.where(ahead > 1e-12, ahead, 1.0), np.inf).min(axis=1)
     rise = round(STEEP * float(max(far.max() - outer, 0.0)), 6)
-    low, high = np.round(ways * far[:, None], 9), np.round(ways * outer, 9)
+    low, high = np.round(ways * far[:, None], 9), np.round(ways * (outer / math.cos(math.pi / FLARE_N) + FLARE_M), 9)
 
     def make():
         import cadquery as cq

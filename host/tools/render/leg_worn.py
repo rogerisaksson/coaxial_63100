@@ -326,7 +326,7 @@ def sheet(path, title, rows, px=km.TILE_PX):
     pen = ImageDraw.Draw(out)
     pen.text((12, 8), title, fill=m.INK)
     for j, row in enumerate(rows):
-        centre, half = kc.framed([t for _n, tris, _y, _p in row for t in tris])
+        centre, half = m.framed([t for _n, tris, _y, _p in row for t in tris])
         for i, (name, tris, yaw, pitch) in enumerate(row):
             out.paste(m.draw(tris, yaw=yaw, pitch=pitch, px=px, half=half, centre=centre), (px * i, 60 + (px + 30) * j))
             pen.text((px * i + 12, 40 + (px + 30) * j), name, fill=m.FAINT)

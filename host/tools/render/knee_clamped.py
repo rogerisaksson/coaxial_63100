@@ -51,6 +51,8 @@ FOOT_M, STUB_M, FLARE_M, PROUD_M = 0.012, 0.060, 0.020, 0.002
 STATOR_M = 0.0085
 #: The collar's flange's thickness, m, and the screws holding it to the cage's top.
 COLLAR_M, SCREWS = 0.006, 6
+#: How far the seat's cradle holds the cage's round on under the pitch drive's band, m: no two faces of the print in one plane there.
+OVER_M = 0.0005
 #: An insert's radius as a share of its screw's head's height.
 INSERT = 0.8
 #: How far the exploded view pulls each part along the way it goes on, m.
@@ -61,6 +63,8 @@ SPLIT_M, IN_M, SKIN_M = em.SPLIT_M, 0.002, m.SKIN_M
 #: The outlet's collar past its pipe's radius, m; the round a web leaves its circles by, m, and how many times as deep it is as the neck a hand
 #: check asks (`sized.neck`): as deep alone it bore the knee's swing x1.04 by the elements, all solid.
 RIM_PAST_M, WEB_SOFT_M, WEB_X = tees.COLLAR_PAST, 0.018, 1.2
+#: The web's edges' chamfer, m: as wide as the bands' it met theirs along one line, and the solid of the three was broken there.
+WEB_EDGE_M = 0.0008
 #: The printed pieces: (still's, turning's, turning's, still's) parts each takes in.
 PIECES = (('stator band', 'saddle'), ('output band', 'web', 'pitch band', 'cage', 'shank seat'),
           ('collar',), ('board cover',), ('board lid',))
@@ -290,10 +294,9 @@ def _seated(lay, low):
     band, straight down as wide as the socket - and that socket, its own foot on the print's bed."""
     shank, (cy, cz), (c0, c1, _r_c, o_c), ahead, bone = stack()[4], lay['pitch'][1], lay['cage'], shank_line(), lay['bone']
     (wall, bed, roof), long_ = socketed_in('shank'), so.deep(shank)
-    half, foot = so.bore_r(shank) + wall, []
-    zs, (first, last) = (ahead - half, ahead + half), (bone - roof, lay['bed'][1])
-    for round_, x0, x1 in ((o_c - 0.001, c0, c1), (lay['pitch_band'][-1][2] - 0.001, c1, last), (o_c + AIR_M, first, c0)):
-        foot += em.rounded(cl.cupped((cy, cz), round_, low, zs), x0, x1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
+    half, last = so.bore_r(shank) + wall, lay['bed'][1]
+    runs = [(o_c + AIR_M, bone - roof, c0), (o_c - 0.001, c0, c1 + OVER_M), (lay['pitch_band'][-1][2] - 0.001, c1 + OVER_M, last)]
+    foot = cl.cradled((cy, cz), runs, low, (ahead - half, ahead + half))
     return foot + _moved(so.lying(shank, wall, long_, -1.0, grow=-1.0, bed=bed, roof=roof, foot=so.footed(shank, wall, long_, bed)), bone, low, ahead)
 
 
@@ -315,7 +318,7 @@ def _turning(low, socket):
     for x0, x1, outside in ((first, c1, o_c), (c1, bed, lay['pitch_band'][-1][2])):
         if x1 > x0:
             outline = cl.bridged((0.0, 0.0), lay['output'][-1][2] - 0.001, (py, pz), outside - 0.001, depth, WEB_SOFT_M)
-            web += em.rounded(outline, x0, x1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
+            web += em.rounded(outline, x0, x1, em.FRAME, axis=0, r=WEB_EDGE_M, steps=1)
     out.update({'web': web, 'shank seat': _seated(lay, low), 'shank tube': m.prism(
         m.circle(shank, em.TUBE_N, (lay['bone'], shank_line())), low - so.deep(shank) - STUB_M, low, em.CARBON)})
     return out
@@ -347,11 +350,3 @@ def bodies(apart=False, flex=0.0, socket='torx', ahead=0.0):
     cables += km.turn(km.wire([(bone, low, ahead_s), (bone, low - run, ahead_s)], 0.002, em.CABLE), flex)
     parts = [t for v in still.values() for t in v] + km.turn([t for v in turning.values() for t in v], flex)
     return parts, cables, still, turning
-
-
-def framed(parts, pad=1.08):
-    """(centre, half) taking in every part, m."""
-    import numpy as np
-    pts = np.concatenate([tri for tri, _c in parts])
-    lo, hi = pts.min(axis=0), pts.max(axis=0)
-    return tuple(0.5 * (lo + hi)), 0.5 * pad * float((hi - lo).max())

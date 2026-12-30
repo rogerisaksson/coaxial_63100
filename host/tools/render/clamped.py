@@ -142,6 +142,23 @@ def cupped(centre, r, y, zs, below=True):
     return np.array([(y, zs[0]), (y, zs[1])] + arc)
 
 
+def cradled(centre, runs, low, zs, colour=em.FRAME):
+    """[(tri, colour)]: a block from the level `low` (y) straight up over z in `zs` to what it holds from under, as far as that one's middle
+    `centre` (y, z) at the most: a drum a run of `runs` [(r, x0, x1)] along x, cut out of the one block, the edges of the block's ends chamfered EDGE_M."""
+    from tools.render import primitives
+    first, last = min(x0 for _r, x0, _x1 in runs), max(x1 for _r, _x0, x1 in runs)
+
+    def make():
+        import cadquery as cq
+        mm, ahead = 1e3, cq.Vector(1.0, 0.0, 0.0)
+        box = cq.Solid.makeBox(mm * (last - first), mm * (centre[0] - low), mm * (zs[1] - zs[0]), cq.Vector(mm * first, mm * low, mm * zs[0]))
+        ends = [e for e in box.Edges() if abs(e.startPoint().x - e.endPoint().x) < primitives.NEAR and e.Center().y < mm * centre[0] - primitives.NEAR]
+        drums = [cq.Solid.makeCylinder(mm * r, mm * (x1 - x0), cq.Vector(mm * x0, mm * centre[0], mm * centre[1]), ahead) for r, x0, x1 in runs]
+        return primitives.worn(box, mm * EDGE_M, ('chamfer', ends)).cut(*drums)
+    told = repr([tuple(round(float(v), 9) for v in row) for row in (*runs, centre, zs, (low,))])
+    return [(t, colour) for t in primitives.kept('cradled', make, told)]
+
+
 def necked(centre, r, y, zs, depth):
     """The outline in (y, z) of a block from its seat's edge - the level `y` over z in `zs` - tapering to a neck
     `depth` across where it meets a circle round `centre` (y, z) of radius `r`, aimed at the circle's middle, and

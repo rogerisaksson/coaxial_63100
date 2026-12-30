@@ -55,13 +55,12 @@ TILE_PX = 640
 
 @functools.lru_cache(maxsize=None)
 def _room(name, h, place=topo.PLACES[0]):
-    """(room [across, up, deep], turn, corner, (x, y, z) mm in the hip's frame, (y, z) mm upright): a print's
-    drawing filled to `h`-mm voxels on its bed, and its voxels' middles - upright as well: a thigh's print with the
+    """(room [across, up, deep], turn, corner, (x, y, z) mm in the hip's frame, (y, z) mm upright): a print's one
+    solid (`bodied.faces`) filled to `h`-mm voxels on its bed, and its voxels' middles - upright as well: a thigh's print with the
     thigh's lean turned back about the hub, the rest as they stand."""
     from tools.render import knee_clamped as kc
-    from tools.render import prints
-    tris, way = prints.piece(name)
-    room, turn, corner, (x, y, z) = topo.filled(tris, way, h, place=place)
+    from tools.render import bodied, prints
+    room, turn, corner, (x, y, z) = topo.filled([(t, None) for t in bodied.faces(name)], prints.piece(name)[1], h, place=place)
     lean = kc.tilt(kl.stated()) if name.startswith('thigh ') else 0.0
     c, s = math.cos(lean), math.sin(lean)
     return room, turn, corner, (x, y, z), (c * y - s * z, s * y + c * z)
@@ -223,9 +222,9 @@ def _stator(name, h, share, place=topo.PLACES[0]):
 @functools.lru_cache(maxsize=None)
 def cases(place=topo.PLACES[0]):
     """{name: its case for `topo`}: the room, what must stay, what holds it and its loads - in its bed's frame, its grid
-    laid at `place` (`topo.PLACES`)."""
+    laid at `place` (`topo.PLACES`), and where that stands in the drawing (`stands`: its turn, its low corner mm)."""
     made = {'thigh arm': _arm, 'thigh knuckle': _knuckle, 'yoke': _yoke, 'block': _block, 'stator clamp': _stator}
-    return {name: made[name](name, h, share, place) for name, (h, share) in SHAPED.items()}
+    return {name: dict(made[name](name, h, share, place), stands=_room(name, h, place)[1:3]) for name, (h, share) in SHAPED.items()}
 
 
 def drawn(name):

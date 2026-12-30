@@ -20,6 +20,8 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from machine.errors import MachineError  # noqa: E402
+
 #: How round a corner is made, mm, the most first; how far a layer's outline turns at one, rad; how steep an edge stands to be one, and
 #: how high it goes, mm: less is over in ten layers.
 ROUNDS, TURN, STEEP, RISE_MM = (1.5, 1.0, 0.6, 0.35), math.radians(30.0), 0.2, 2.0
@@ -30,8 +32,8 @@ SAME_M, DIGITS = 2e-7, 7
 FUSE_MM, COMB = 1e-3, 900
 #: The least room of a solid that is part of a print, mm3: what a boolean leaves less than that is a crumb of its own rounding.
 CRUMB_MM3 = 0.5
-#: How near two corners of a mesh are one, mm; how much of a solid its rounds may take or give at the most, and the merging of its faces, a share.
-MET_MM, WORN, MERGED = 2e-3, 0.02, 1e-3
+#: How much of a solid its rounds may take or give at the most, and the merging of its faces, a share.
+WORN, MERGED = 0.02, 1e-3
 #: A round's steps from one side to the other; how far past the corner's two faces what makes it reaches, mm - another where the
 #: kernel's boolean stumbles on the first -; how far apart it is laid along a curved edge, mm; how far off a face a point is asked
 #: whether it is in the piece, mm.
@@ -102,74 +104,18 @@ def _placed(solid, turn, shift):
     return shape.moved(cq.Location(move))
 
 
-def _parted(tris):
-    """[(k, 3, 3)]: the closed bodies `tris` (n, 3, 3) m is made of, in the order they are drawn: a body ends where every side of its
-    triangles has met the one that goes back along it. What never closes is one body."""
-    import numpy as np
-    if not len(tris):
-        return []
-    corner = np.unique(np.round(tris.reshape(-1, 3), 8), axis=0, return_inverse=True)[1].reshape(-1, 3)
-    out, first, open_ = [], 0, set()
-    for k, (a, b, c) in enumerate(corner.tolist()):
-        for side in ((a, b), (b, c), (c, a)):
-            if side[::-1] in open_:
-                open_.discard(side[::-1])
-            elif side[0] != side[1]:
-                open_.add(side)
-        if not open_:
-            out.append(tris[first:k + 1])
-            first = k + 1
-    return out + ([tris[first:]] if first < len(tris) else [])
-
-
-def _convex(body):
-    """The CadQuery solid round the closed convex `body` (n, 3, 3) mm, one flat face a side of it; None where it is not convex."""
-    import cadquery as cq
-    import numpy as np
-    from scipy.spatial import ConvexHull
-    pts = np.unique(np.round(body.reshape(-1, 3), 5), axis=0)
-    hull = ConvexHull(pts)
-    room = abs(float(np.einsum('ij,ij->i', body[:, 0], np.cross(body[:, 1], body[:, 2])).sum())) / 6.0
-    if abs(hull.volume - room) > 1e-4 * hull.volume:
-        return None
-    sides: dict[Any, set] = {}
-    for corners_, plane in zip(hull.simplices, hull.equations):
-        near = next((k for k in sides if np.abs(np.subtract(k, plane)).max() < 1e-5), tuple(plane))
-        sides.setdefault(near, set()).update(corners_.tolist())
-    faces = []
-    for plane, own in sides.items():
-        n, on = np.array(plane[:3]), pts[sorted(own)]
-        u = np.cross(n, np.eye(3)[int(np.argmin(np.abs(n)))])
-        u /= np.linalg.norm(u)
-        flat = (on - on.mean(axis=0)) @ np.c_[u, np.cross(n, u)]
-        ring = on[np.argsort(np.arctan2(flat[:, 1], flat[:, 0]))]
-        faces.append(cq.Face.makeFromWires(cq.Wire.makePolygon([cq.Vector(*q) for q in ring], close=True)))
-    return cq.Solid.makeSolid(cq.Shell.makeShell(faces))
-
-
-def _bodied(body):
-    """The CadQuery shape of a closed `body` (n, 3, 3) mm drawn of flat faces: its hull where it is convex, else sewn (`cad.sewn`)."""
-    from tools.render import cad
-    try:
-        made = _convex(body)
-    except ValueError:                                   # a round one: its sides lie in no plane
-        made = None
-    return made or cad.sewn(body)
-
-
 @functools.lru_cache(maxsize=None)
 def whole(name) -> Any:
-    """(the print `name` (`prints.piece`) as one CadQuery shape, mm, in its drawing's frame: every solid it is drawn of fused, a body
-    drawn of flat faces alone sewn first (`cad.sewn`), its wells, channels and holes cut from it (`bored`); its honeycombs (COMB), as
-    they are drawn)."""
+    """(the print `name` (`prints.piece`) as one CadQuery shape, mm, in its drawing's frame: every solid it is drawn of fused, its wells,
+    channels and holes cut from it (`bored`); its honeycombs (COMB), as they are drawn). A triangle no solid was told of is refused: facets
+    sewn together were taken for a solid here once, and what was drawn before `primitives.remember` was asked lay in loose bodies."""
     import numpy as np
     from tools.render import bored, primitives, prints
     primitives.remember()
-    tris = np.array([tri for tri, _c in prints.piece(name)[0]], float)
-    made, loose = solids(tris)
-    made = [m if m.isValid() else m.fix() for m in made + [_bodied(1e3 * body) for body in _parted(loose)]]
-    combs = [m for m in made if len(m.Faces()) >= COMB]
-    rest = [m for m in made if len(m.Faces()) < COMB]
+    made, loose = solids(np.array([tri for tri, _c in prints.piece(name)[0]], float))
+    if len(loose):
+        raise MachineError('refused: %d triangles of the %s have no CAD solid behind them' % (len(loose), name))
+    combs, rest = ([m for m in made if (len(m.Faces()) >= COMB) is comb] for comb in (True, False))
     if not rest:
         return None, combs
     one, cuts = _fused(rest) if len(rest) > 1 else rest[0], bored.tools(name)
@@ -188,19 +134,12 @@ def meshed(shape):
     measure: of a cone whose one face ends a hair before it began it told a third less, its mesh whole, and it calls valid a solid whose
     mesh is not."""
     import numpy as np
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
-    from scipy.spatial import KDTree
-    from tools.render import cad
-    tris = 1e3 * cad.told(shape)
+    from tools.render import bodied, cad
+    tris = bodied.welded(1e3 * cad.told(shape))
     if not len(tris):
         return 0.0, False
     own, back = np.unique(tris.reshape(-1, 3), axis=0, return_inverse=True)
-    near = KDTree(own).query_pairs(MET_MM, output_type='ndarray')          # one corner told twice a hair apart is one
-    joined = coo_matrix((np.ones(len(near)), (near[:, 0], near[:, 1])), shape=(len(own),) * 2)
-    k = connected_components(joined, directed=False)[1][back].reshape(-1, 3)
-    k = k[(k[:, 0] != k[:, 1]) & (k[:, 1] != k[:, 2]) & (k[:, 2] != k[:, 0])].astype(np.int64)
-    a, b = k.ravel(), np.roll(k, -1, axis=1).ravel()                         # each side of each triangle, and it back along
+    a, b = back.astype(np.int64), np.roll(back.reshape(-1, 3), -1, axis=1).ravel().astype(np.int64)     # each side of each triangle, and it back along
     closed = np.array_equal(np.sort(a * len(own) + b), np.sort(b * len(own) + a))
     return float(np.einsum('ij,ij->i', tris[:, 0], np.cross(tris[:, 1], tris[:, 2])).sum()) / 6.0, bool(closed)
 
@@ -451,7 +390,6 @@ def written(name, folder):
     mm - as a STEP file, the solid, and an STL file, that within `cad.FINE` of it, in `folder`; a broken one is refused (`meshed`)."""
     import cadquery as cq
     import numpy as np
-    from machine.errors import MachineError
     from tools.render import cad
     shape, left = soft(name)
     if not (shape.isValid() and meshed(shape)[1]):

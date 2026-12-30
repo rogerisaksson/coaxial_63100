@@ -198,8 +198,8 @@ def case(name, cells=CELLS) -> dict[str, Any]:
     out['kind'] = 'drive' if drives else 'hand' if cases else 'held all over'
     if not cases:
         return out
-    out['case'] = [topo.case('%s %d' % (name, k), room, held | patch, held, loads, 1e3 * h, 1.0,   # read off them:
-                             mounted=mounted if mounted.any() else None)                      # `topo.READ_OFF_MM`
+    out['case'] = [dict(topo.case('%s %d' % (name, k), room, held | patch, held, loads, 1e3 * h, 1.0,   # read off them: `topo.READ_OFF_MM`
+                                  mounted=mounted if mounted.any() else None), stands=(turn, 1e3 * corners[0]))
                    for k, (held, patch, loads, mounted) in enumerate(cases)]
     out['held'], out['loaded'] = int(cases[0][0].sum()), int(cases[0][1].sum())
     return out

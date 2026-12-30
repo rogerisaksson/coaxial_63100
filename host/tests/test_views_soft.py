@@ -29,13 +29,13 @@ def test_an_arc_drawn_as_chords_is_an_arc(report):
     """`primitives`: a rectangle's four rounded corners, and a round whose chords are laid even along it and not round it, are true
     arcs in the solid; a square's four corners, that lie on one circle too, stay corners."""
     told: Any = _told(
-        'import math, numpy as np; from tools.render import clamped as cl, primitives as p\n'
+        'import math, numpy as np; from tools.render import clamped as cl, outlines as p\n'
         'square = np.array([(0.0, 0.0), (0.04, 0.0), (0.04, 0.03), (0.0, 0.03)])\n'
         'soft = np.round(cl.filleted(square, 0.005), 9); z = np.linspace(-0.03, 0.03, 31)\n'
         'cup = np.round(np.r_[np.c_[z, np.sqrt(0.05 ** 2 - z * z)], [(0.03, -0.01), (-0.03, -0.01)]], 9)\n'
-        'kinds = lambda o: sorted(e.geomType() for e in p.flat_face(o, 0.0, 0).Edges())\n'
+        'kinds = lambda o: sorted(e.geomType() for e in p.face(o, 0.0, 0).Edges())\n'
         'print(json.dumps({"soft": kinds(soft), "cup": kinds(cup), "square": kinds(square), '
-        '"area": p.flat_face(soft, 0.0, 0).Area(), "want": 1200.0 - (4.0 - math.pi) * 25.0}))')
+        '"area": p.face(soft, 0.0, 0).Area(), "want": 1200.0 - (4.0 - math.pi) * 25.0}))')
     report.check('a rounded rectangle is four sides and four arcs, a cup one arc and three sides, a square four sides',
                  told.get('soft') == ['CIRCLE'] * 4 + ['LINE'] * 4 and told.get('cup') == ['CIRCLE'] + ['LINE'] * 3
                  and told.get('square') == ['LINE'] * 4, told)
@@ -87,31 +87,81 @@ def test_a_honeycomb_has_no_sharp_cell(report):
 
 
 def test_a_print_is_filled_as_its_loads_ask(report):
-    """`filled`: a core's stiffness and strength grow with its fill to the solid's own; a block of 20 mm within five lines of a face is lines
-    alone to 2.1 mm; the lightest filling whose lines and core both hold is taken, and all solid where none does; a print weighs by
-    its own row."""
+    """`filled`: a block of 20 mm within five lines of a face is lines alone to 2.1 mm; the fewest lines that hold are taken, and all solid
+    where none do; what another machine read is laid as if read here; a print weighs by its own row."""
     told: Any = _told(
         'import numpy as np; from tools.render import filled as f, weighed as w\n'
-        'at = [0.15, 0.25, 0.4, 0.6, 1.0]; room = np.ones((20, 20, 20), bool); lined = f.lined(room, 1.0, 5)\n'
-        'got = {(3, 0.15): (1.4, 0.4, 30.0), (8, 0.4): (1.5, 1.2, 60.0), (12, 0.4): (1.6, 1.3, 70.0), f.SOLID: (1.8, None, 90.0)}\n'
-        'weak = {k: (0.5, 0.4, v[2]) if k != f.SOLID else (0.9, None, v[2]) for k, v in got.items()}\n'
+        'room = np.ones((20, 20, 20), bool); lined = f.lined(room, 1.0, 5)\n'
+        'got = {3: (0.4, 30.0), 8: (1.2, 60.0), 12: (1.6, 70.0), f.SOLID: (1.8, 90.0)}\n'
+        'weak = {k: (0.5, v[1]) if k != f.SOLID else (0.9, v[1]) for k, v in got.items()}\n'
         'from tools.render import primitives as p; block = p.prism(np.array([(0.0, 0.0), (0.03, 0.0), (0.03, 0.03), (0.0, 0.03)]), 0.0, 0.03, 0)\n'
-        'print(json.dumps({"stiff": [f.stiffness(v) for v in at], "strong": [f.strength(v) for v in at], '
-        '"line": [float(lined[10, 10, k]) for k in range(4)], "took": f.chosen(got), "none": f.chosen(weak), '
-        '"kg": [w.weighed(block, walls)[0] for walls in ((0.00126, 0.15), (0.00336, 0.4), (0.0, 1.0))]}))')
-    grows = lambda v: bool(v) and all(a < b for a, b in zip(v, v[1:])) and v[-1] == 1.0
-    report.check("a core's stiffness and strength grow with its fill, the solid's at 1", grows(told.get('stiff')) and grows(told.get('strong')), told)
+        'print(json.dumps({"line": [float(lined[10, 10, k]) for k in range(4)], "took": f.chosen(got), "none": f.chosen(weak), '
+        '"kg": [w.weighed(block, walls)[0] for walls in ((0.00126, 0.15), (0.00336, 0.15), (0.0, 1.0))]}))')
     report.check('five lines are 2.1 mm: two voxels of a millimetre whole, a tenth of the third, none past it',
                  [round(v, 1) for v in told.get('line') or []] == [1.0, 1.0, 0.1, 0.0], told.get('line'))
-    report.check('the lightest filling that holds is taken, all solid where none does',
-                 [told.get('took', {}).get(k) for k in ('lines', 'fill')] == [8, 0.4]
+    report.check('the fewest lines that hold are taken, all solid where none do',
+                 [told.get('took', {}).get(k) for k in ('lines', 'fill')] == [8, 0.15]
                  and [told.get('none', {}).get(k) for k in ('lines', 'fill', 'margin')] == [0, 1.0, 0.9], (told.get('took'), told.get('none')))
     kg = told.get('kg') or [1.0, 1.0, 1.0]
     report.check('a block weighs more by each: %.1f, %.1f and %.1f g' % tuple(1e3 * v for v in kg), kg[0] < kg[1] < kg[2], told.get('kg') or told)
 
 
+def test_a_broken_drawing_is_refused_where_it_arises(report):
+    """An outline that crosses itself, a solid with a face gone and a print with a triangle no solid was told of are each refused in words; a
+    profile with a corner on a straight line is turned to the solid it is without it; an oval told by points is one curve, a wedge with
+    long sides none. Passed on, each of the first three was read by the elements as a crust or as loose bodies."""
+    told: Any = _told(
+        'import numpy as np; from tools.render import cad, elbow_mount as em, mesh_checked, outlines as o, primitives as p, rings, softened as so\n'
+        'from machine.errors import MachineError\n'
+        'def said(ask):\n'
+        '    try:\n'
+        '        return len(ask())\n'
+        '    except MachineError as refused:\n'
+        '        return str(refused)\n'
+        'square = np.array([(0.0, 0.0), (0.04, 0.0), (0.04, 0.03), (0.0, 0.03)])\n'
+        'whole = p.prism(square, 0.0, 0.02)\n'
+        'gap = 0.07; band = [(0.0, 0.0371, 0.0406), (0.0015, 0.0356, 0.0421), (0.0092, 0.0356, 0.0421), (0.0226, 0.0356, 0.0555), (0.0241, 0.0371, 0.057)]\n'
+        'oval = np.asarray(em.oval((0.028, 0.03))); wedge = np.array([(0.0, -0.02), (0.06, -0.01), (0.06, 0.01), (0.0, 0.02)])\n'
+        'from tools.render import prints; real = prints.piece; way = real("cradle")[1]\n'
+        'p.remember(); prints.piece = lambda name: ([(t, None) for t in np.concatenate([whole, whole[:1] + 0.1])], way)\n'
+        'so.whole.cache_clear(); loose = said(lambda: so.whole("cradle")); prints.piece = real\n'
+        'print(json.dumps({"crossed": said(lambda: p.prism(square[[0, 2, 1, 3]], 0.0, 0.02)), "open": said(lambda: mesh_checked.surface(whole[1:])), '
+        '"loose": loose, "band": said(lambda: rings.turned(band, 0.5 * gap, 6.283 - gap)), "curved": [bool(o._curved(oval)), bool(o._curved(wedge))]}))')
+    crossed, open_, loose = (str(told.get(k)) for k in ('crossed', 'open', 'loose'))
+    report.check('an outline that crosses itself is refused, by where', 'crosses itself' in crossed, crossed)
+    report.check('a solid with a face gone is refused', 'refused: ' in open_, open_)
+    report.check('a print with a triangle no solid was told of is refused', 'no CAD solid behind' in loose, loose)
+    report.check('a slit cone with a corner on its straight side is one sound solid', isinstance(told.get('band'), int) and told['band'] > 100, told.get('band'))
+    report.check('an oval is a curve, a wedge is not', told.get('curved') == [True, False], told.get('curved') or told)
+
+
+def test_a_solid_is_filled_by_what_stands_inside(report):
+    """`insided.within`: a ball's cells take its room within a hundredth, where marked and flooded they took an eighth more; two boxes laid in each
+    other hold what both do once; one with its lid gone is refused. A print's one solid (`bodied.faces`) is as large as the kernel says, and its
+    voxels, as the elements take them, within three hundredths."""
+    told: Any = _told(
+        'import numpy as np; from machine.errors import MachineError; from tools.render import bodied, filled as f, insided, primitives as p, softened as so\n'
+        'room = lambda t: float(np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum()) / 6.0\n'
+        'ball = 1e3 * p.ball((0.011, 0.011, 0.011), 0.009); box = 1e3 * p.prism(np.array([(0.003, 0.003), (0.023, 0.003), (0.023, 0.009), (0.003, 0.009)]), 0.003, 0.013)\n'
+        'both = np.concatenate([box, box + (5.0, 2.0, 1.0)]); lid = box[~(np.abs(box[:, :, 2] - box[:, :, 2].max()) < 1e-6).all(axis=1)]\n'
+        'try:\n'
+        '    gone = int(insided.within(lid, 1.0, (40, 40, 40)).sum())\n'
+        'except MachineError as refused:\n'
+        '    gone = str(refused)\n'
+        'case = f.cases("cradle")[1][0]\n'
+        'print(json.dumps({"ball": [float(insided.within(ball, 0.5, (44, 44, 44)).sum()) / 8.0, room(ball)], "both": int(insided.within(both, 1.0, (40, 40, 40)).sum()), '
+        '"gone": gone, "print": [1e9 * room(bodied.faces("cradle")), so.whole("cradle")[0].Volume(), float(case["room"].sum()) * case["h"] ** 3]}))')
+    held, want = told.get('ball') or (0.0, 1.0)
+    report.check("a ball's cells take its room within a hundredth", abs(held / want - 1.0) < 0.01, told.get('ball') or told)
+    report.check('two boxes in each other are counted once where both are', told.get('both') == 2 * 20 * 10 * 6 - 15 * 8 * 5, told.get('both'))
+    report.check('a box with its lid gone is refused', str(told.get('gone')).startswith('refused: '), told.get('gone'))
+    faces, kernel, voxels = told.get('print') or (1.0, 2.0, 3.0)
+    report.check("a print's faces and its voxels take the room its solid does", abs(faces / kernel - 1.0) < 0.01 and abs(voxels / kernel - 1.0) < 0.03,
+                 told.get('print'))
+
+
 ROSTER = (test_an_arc_drawn_as_chords_is_an_arc, test_a_print_is_one_solid_and_turns_softly, test_a_honeycomb_has_no_sharp_cell,
-          test_a_print_is_filled_as_its_loads_ask)
+          test_a_print_is_filled_as_its_loads_ask, test_a_broken_drawing_is_refused_where_it_arises, test_a_solid_is_filled_by_what_stands_inside)
 
 
 def main(argv=None):

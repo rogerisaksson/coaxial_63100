@@ -35,6 +35,8 @@ KEEL_MOST, KEEL_STEP = 0.05, 0.0005
 #: A pillar's foot's depth in the keel; the ball's sole's end in from the toes' tip; a sole's edge in from the plate's
 #: and its top's lap over the plate's under face, m.
 SUNK_M, TIP_IN_M, EDGE_IN_M, LAP_M = 0.002, 0.004, 0.0015, 0.0005
+#: How many places along the foot its keel and its plate are drawn at.
+KEEL_N = 48
 
 
 def sole_run():
@@ -145,20 +147,18 @@ def roof(zs):
 
 
 @functools.lru_cache(maxsize=None)
-def parts():
-    """{'foot', 'plate', 'soles': tris}: the printed foot, the plate and the soles, the knee's frame with the leg
-    straight, the ankle SHANK under the knee."""
+def printed(x0=-KEEL_X):
+    """[(tri, colour)]: the printed foot from `x0` across to its outer side - all of it, or from its middle on the half each print is: its keel
+    and the block the ankle's cross stands in, the knee's frame with the leg straight, the ankle SHANK under the knee."""
     import numpy as np
     from machine.body import drives, skeleton
-    from machine.body.figure import ANKLE_H, BALL, HEEL, SHANK, SOLE_HALF, TOE_M
+    from machine.body.figure import BALL, HEEL, SHANK, TOE_M
     y_a, tip = -SHANK, BALL + TOE_M
     _stage, pin_r, half = skeleton.CROSS
     roll = math.radians(max(abs(t) for t in drives.TRAVEL['ankle_roll']))
     bridge = y_a - (KEEL_X * math.sin(roll) + pin_r * math.cos(roll) + AIR_M)   # under the cross however it rolls
-    run = sole_run()
-    z_keel = np.linspace(-HEEL, tip, 48)
-    floor = plate(z_keel)
-    ridge = floor + depth(z_keel)
+    z_keel = np.linspace(-HEEL, tip, KEEL_N)
+    floor, ridge = plate(z_keel), roof(z_keel)
     keel = [(floor[i], z) for i, z in enumerate(z_keel)] + [(ridge[i], z) for i, z in enumerate(z_keel)][::-1]
     sunk = float(np.interp(half, z_keel, ridge)) - SUNK_M, float(np.interp(-half, z_keel, ridge)) - SUNK_M
     inner = half - PILLAR_M                              # the pillars under the cheeks, the hole between them open
@@ -166,7 +166,18 @@ def parts():
              (bridge, CHEEK_M - half), (y_a + BOSS_M, CHEEK_M - half), (y_a + BOSS_M, -half),
              (sunk[1], -half), (sunk[1], -inner), (bridge - BRIDGE_M, -inner),
              (bridge - BRIDGE_M, inner), (sunk[0], inner)]
-    out = {'foot': slab(keel, -KEEL_X, KEEL_X, em.FRAME) + slab(block, -KEEL_X, KEEL_X, em.FRAME)}
+    return slab(keel, x0, KEEL_X, em.FRAME) + slab(block, x0, KEEL_X, em.FRAME)
+
+
+@functools.lru_cache(maxsize=None)
+def parts():
+    """{'foot', 'plate', 'soles': tris}: the printed foot (`printed`), the plate and the soles, the knee's frame with the leg
+    straight, the ankle SHANK under the knee."""
+    import numpy as np
+    from machine.body.figure import ANKLE_H, BALL, HEEL, SHANK, SOLE_HALF, TOE_M
+    y_a, tip, run = -SHANK, BALL + TOE_M, sole_run()
+    z_keel = np.linspace(-HEEL, tip, KEEL_N)
+    floor, out = plate(z_keel), {'foot': printed()}
     width = sole(z_keel, -HEEL, tip, BALL, SOLE_HALF)
     out['plate'] = _loft(z_keel, width, floor - PLATE_T, floor, em.CARBON)
     soles, ground = [], y_a - ANKLE_H

@@ -57,6 +57,18 @@ def circle2d(r, fn=ROUND_N, at=(0.0, 0.0)):
     return np.c_[at[0] + r * np.cos(t), at[1] + r * np.sin(t)]
 
 
+def crossing(pts):
+    """(i, j): the first two sides of the closed outline `pts` (k, 2), from corner i and from corner j on, that cross each other; None
+    where none do. A face of such an outline is none: the kernel stands a solid on it and tells no triangles of its ends."""
+    import numpy as np
+    p = np.asarray(pts, float)
+    q = np.roll(p, -1, axis=0)
+    i, j = np.triu_indices(len(p), 2)
+    aside = lambda a, b, c: (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+    met = np.flatnonzero((aside(p[i], q[i], p[j]) * aside(p[i], q[i], q[j]) < 0.0) & (aside(p[j], q[j], p[i]) * aside(p[j], q[j], q[i]) < 0.0))
+    return (int(i[met[0]]), int(j[met[0]])) if len(met) else None
+
+
 def teardrop2d(r, up=1.0, fn=ROUND_N, at=(0.0, 0.0)):
     """CCW 2D teardrop: circle `r` with a circumscribed 45-deg roof apex along `up` (+1 or -1 on coord 1):
     known(form: three quarters of a circle, its ends where the roof is tangent)."""

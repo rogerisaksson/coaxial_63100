@@ -246,6 +246,14 @@ def draw(tris, yaw=35.0, pitch=28.0, px=TILE_PX, half=0.16, centre=(0.0, 0.10, 0
     return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8).reshape(px, px, 3))
 
 
+def framed(parts, pad=1.08):
+    """(centre, half) taking in every part, m."""
+    import numpy as np
+    pts = np.concatenate([tri for tri, _c in parts])
+    lo, hi = pts.min(axis=0), pts.max(axis=0)
+    return tuple(0.5 * (lo + hi)), 0.5 * pad * float((hi - lo).max())
+
+
 def main(argv=None):
     """A sheet a look, apart and together: known(form: the sheet's tiles and lines, px, its views, deg and m, and its
     inks)."""

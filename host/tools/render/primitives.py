@@ -11,19 +11,19 @@
 
 The drawing was laid of meshes that stood in for solids - a polygon's faces fanned from its middle, a circle a
 polygon, a ring's stations paired corner by corner. Here each is the solid a CAD program builds (CadQuery,
-`cad`), in millimetres and told in metres: an outline extruded - one that is a regular polygon of CIRCLE corners
-or more a true circle's -, a run of rings lofted by ruled faces, holes cut through, edges rounded and chamfered by the
+`cad`), in millimetres and told in metres: an outline extruded - rounds true ones
+(`outlines`) -, a run of rings lofted by ruled faces, holes cut through, edges rounded and chamfered by the
 kernel; a ring turned round an axis is `rings`'. A primitive is built once a build (`roomed.kept`, by the digest of what it was asked) and its triangles
-read after - the latest SEEN kept at hand -; one the kernel refuses raises, naming it and the kernel's fault: no
-mesh ever stands in for a solid.
+read after - the latest SEEN kept at hand -; one the kernel refuses raises, naming it and the kernel's fault, and so does one whose
+triangles close no body (`mesh_checked.surface`): no mesh ever stands in for a solid.
 """
+import functools
 import math
 from collections import OrderedDict
 from typing import Any
 
-#: The least corners a regular polygon has to be taken for the circle it stands in for; and a run of an outline's to be taken for an
-#: arc, each turning by less than ARC_STEP, rad, and lying within ARC_FLAT_M of it.
-CIRCLE, ARC, ARC_STEP, ARC_FLAT_M = 12, 4, 0.55, 2e-8
+from tools.render import outlines
+
 #: How many told primitives a process keeps at hand; the environment's word naming a file a survey writes each
 #: refusal to (`kept`).
 SEEN, SURVEY = 512, 'COAXIAL_CAD_SURVEY'
@@ -38,6 +38,8 @@ SOFT_M, ROUND_SHARE, ENDS_SHARE = 0.002, 0.45, 0.7
 #: The most a worn edge may take of a solid (`worn`): this share of the round's square, along it - a chamfer takes half of it -; how near two
 #: volumes are one, a share.
 WORN, NEAR = 0.6, 1e-4
+#: How far a solid's room may stand from its told faces', a share: those lie within `cad.FINE` of it, a thin round's a hundredth.
+ROOM = 0.015
 #: The cosine from which a way counts as along an axis: another is crossed with it. Kept under a quotient that may have
 #: nothing below it: far under any number met in a drawing.
 ALONG, TINY = 0.9, 1e-30
@@ -55,16 +57,16 @@ def remembered():
 
 
 def kept(name, make, *key):
-    """(n, 3, 3) m: `make()`'s solid told (`cad.told`), kept a build by the digest of `name` and `key`; where the
-    kernel refuses it a MachineError names the primitive, who asked for it and the kernel's fault - or, a survey
+    """(n, 3, 3) m: `make()`'s solid told (`cad.told`), its faces closing one body (`mesh_checked.surface`), kept a build by the digest of
+    `name` and `key`; where the kernel or the check refuses it a MachineError names the primitive, who asked for it and the fault - or, a survey
     asked (SURVEY names a file), that is written there and nothing laid in its place, to list every refusal of a
     whole drawing at once: never a mesh in a solid's stead."""
     import inspect
     import os
     from tools.render import cad, roomed
     if not _SOURCE:                                      # what builds and tells them: a change builds them anew
-        _SOURCE.extend(inspect.getsource(f) for f in (cad.told, _lay, _round, _circle, _arcs, _outline_wire, _face, prism_solid, wire, worn))
-        _SOURCE.extend((cad.FINE, cad.ANGLE, cad.DIGITS, CIRCLE, ARC, ARC_STEP, ARC_FLAT_M, TINY))
+        _SOURCE.extend(inspect.getsource(f) for f in (cad.told, prism_solid, worn))
+        _SOURCE.extend((cad.FINE, cad.ANGLE, cad.DIGITS, inspect.getsource(outlines)))
     digest = roomed.digest(name, *_SOURCE, inspect.getsource(make), *key)
     if digest in _SEEN:
         _SEEN.move_to_end(digest)
@@ -74,7 +76,7 @@ def kept(name, make, *key):
     import traceback
     from machine.errors import MachineError
     try:
-        got = roomed.kept(name, digest, lambda: {'tris': cad.told(make())},
+        got = roomed.kept(name, digest, lambda: {'tris': _shut(name, make())},
                           folder=os.path.join('solids', 'primitives'))['tris']
     except Exception as fault:                           # a solid or an error: never a mesh in its stead
         asker = next(('%s:%d %s' % (os.path.basename(f.filename), f.lineno, f.name)
@@ -93,108 +95,24 @@ def kept(name, make, *key):
     return got
 
 
+def _shut(name, solid):
+    """(n, 3, 3) m: `solid`'s faces (`cad.told`), once they close one body (`mesh_checked.surface`) as large as the kernel says the solid is,
+    within ROOM of it: where a round's corners do not meet, the two part."""
+    import numpy as np
+    from machine.errors import MachineError
+    from tools.render import cad, mesh_checked
+    tris = mesh_checked.surface(cad.told(solid), 'a ' + name)
+    vals = solid.vals() if hasattr(solid, 'vals') else [solid]
+    room, told = sum(v.Volume() for v in vals), 1e9 * float(np.einsum('ij,ij->i', tris[:, 0], np.cross(tris[:, 1], tris[:, 2])).sum()) / 6.0
+    if abs(room - told) > ROOM * told:
+        raise MachineError('refused: a %s of %.1f mm3 to the kernel, %.1f by its faces: its corners do not meet' % (name, room, told))
+    return tris
+
+
 def _made(digest, tris, make):
     """What `tris` were told of kept, where that is asked (`remember`)."""
     for table in _MADE:
         table[digest] = (tris, make)
-
-
-def _lay(flat, h, axis):
-    """(k, 3): 2-d points `flat` laid in the plane at `h` across `axis`, as the drawing lays an outline."""
-    import numpy as np
-    cols = [flat[:, 0], flat[:, 1]]
-    cols.insert(axis, np.full(len(flat), h))
-    return np.c_[cols[0], cols[1], cols[2]]
-
-
-def _round(outline):
-    """((u, v), r) of an outline that is a regular polygon of CIRCLE corners or more, else None."""
-    import numpy as np
-    k = len(outline)
-    if k < CIRCLE:
-        return None
-    middle = outline.mean(axis=0)
-    reach = np.hypot(*(outline - middle).T)
-    turns = np.diff(np.unwrap(np.arctan2(*(outline - middle).T[::-1])))
-    if np.ptp(reach) > 1e-6 * reach.mean() or np.ptp(np.abs(turns)) > 1e-6:
-        return None
-    return (float(middle[0]), float(middle[1])), float(reach.mean())
-
-
-def _circle(a, b, c):
-    """((u, v), r) of the circle through three corners, m; None where they stand in a line."""
-    import numpy as np
-    p, q = b - a, c - a
-    cross = 2.0 * float(p[0] * q[1] - p[1] * q[0])
-    if abs(cross) < 1e-14:
-        return None
-    pp, qq = float(p @ p), float(q @ q)
-    off = np.array(((q[1] * pp - p[1] * qq) / cross, (p[0] * qq - q[0] * pp) / cross))
-    return a + off, float(np.hypot(*off))
-
-
-def _arcs(flat):
-    """[(from, to)]: the runs of a closed outline's corners `flat` (k, 2) m, ARC of them or more in turn, that lie on one circle: an
-    arc drawn as its chords, each turning less than ARC_STEP. Each goes from corner `from` on to `to`, past the outline's end
-    where it does; two that meet share that corner."""
-    import numpy as np
-    k = len(flat)
-    if k < ARC:
-        return []
-    u, v = flat - np.roll(flat, 1, axis=0), np.roll(flat, -1, axis=0) - flat
-    turn = np.arctan2(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0], (u * v).sum(axis=1))
-    bends = (np.abs(turn) > 1e-5) & (np.abs(turn) < ARC_STEP)
-    start = next((i for i in range(k) if not bends[i]), 0)
-    at = lambda n: (start + n) % k
-
-    def one(a, b):                                       # do corners a to b, those between them bending one way, lie on one circle
-        ring = _circle(flat[at(a)], flat[at((a + b) // 2)], flat[at(b)])
-        run = [at(n) for n in range(a, b + 1)]
-        same = bends[run[1:-1]].all() and (np.sign(turn[run[1:-1]]) == np.sign(turn[run[1]])).all()
-        return ring is not None and same and np.abs(np.hypot(*(flat[run] - ring[0]).T) - ring[1]).max() < ARC_FLAT_M
-    out, a = [], 0
-    while a < k - 1:
-        b = a + 2
-        while b <= k and one(a, b):
-            b += 1
-        b -= 1
-        if b - a >= ARC - 1:
-            out.append((at(a), at(a) + b - a))
-            a = b
-        else:
-            a += 1
-    return out
-
-
-def _outline_wire(flat, lay):
-    """The closed CadQuery wire of the outline `flat` (k, 2) m, each corner laid by `lay` in mm: a true arc for each run of chords
-    of one (`_arcs`), a line for each side else."""
-    import cadquery as cq
-    k, arcs = len(flat), _arcs(flat)
-    pts = [cq.Vector(*p) for p in lay(flat)]
-    held = {(a % k + j) % k for a, b in arcs for j in range(b - a)}      # the sides, by the corner each begins at, an arc stands for
-    edges = [cq.Edge.makeLine(pts[i], pts[(i + 1) % k]) for i in range(k) if i not in held]
-    edges += [cq.Edge.makeThreePointArc(pts[a % k], pts[(a + (b - a) // 2) % k], pts[b % k]) for a, b in arcs]
-    return cq.Wire.assembleEdges(edges)
-
-
-def _face(outline, h, axis):
-    """A CadQuery face of `outline` (k, 2) m laid at `h` m across `axis`, in mm: a circle's where it is one, an arc's where a run of
-    its corners is one's."""
-    import cadquery as cq
-    import numpy as np
-    flat = np.asarray(outline, float)
-    circle = _round(flat)
-    if circle is not None:
-        (u, v), r = circle
-        centre = _lay(np.array([[u, v]]), h, axis)[0]
-        normal = [0.0, 0.0, 0.0]
-        normal[axis] = 1.0
-        return cq.Face.makeFromWires(cq.Wire.makeCircle(1e3 * r, cq.Vector(*(1e3 * centre)), cq.Vector(*normal)))
-    keep = np.r_[True, np.hypot(*np.diff(flat, axis=0).T) > 1e-9]
-    flat = flat[keep]
-    flat = flat[:-1] if np.allclose(flat[0], flat[-1]) else flat
-    return cq.Face.makeFromWires(_outline_wire(flat, lambda q: 1e3 * _lay(q, h, axis)))
 
 
 def prism_solid(outline, a, b, axis):
@@ -203,12 +121,7 @@ def prism_solid(outline, a, b, axis):
     lo, hi = min(a, b), max(a, b)
     way = [0.0, 0.0, 0.0]
     way[axis] = 1e3 * (hi - lo)
-    return cq.Solid.extrudeLinear(_face(outline, lo, axis), cq.Vector(*way))
-
-
-def flat_face(outline, h, axis):
-    """The CadQuery face of the 2-d `outline` (k, 2) m laid at `h` m across `axis`, mm: a true circle's where it is one."""
-    return _face(outline, h, axis)
+    return cq.Solid.extrudeLinear(outlines.face(outline, lo, axis), cq.Vector(*way))
 
 
 def stood(face, a, tall):
@@ -224,7 +137,7 @@ def _home(outline, a, b, axis):
     flat = np.asarray(outline, float)
     mid = np.round(flat.mean(axis=0), 9)
     lo, hi = min(a, b), max(a, b)
-    return np.round(flat - mid, 9), round(hi - lo, 9), _lay(mid[None], lo, axis)[0]
+    return np.round(flat - mid, 9), round(hi - lo, 9), outlines.lay(mid[None], lo, axis)[0]
 
 
 def prism(outline, a, b, axis=1):
@@ -274,29 +187,6 @@ def rounded(outline, a, b, axis=1, r=SOFT_M):
     return tris + shift
 
 
-def wire(points):
-    """A closed CadQuery wire through the corners `points` (k, 3) m, in mm: a circle's where they are a regular
-    polygon of CIRCLE corners or more in a plane."""
-    import cadquery as cq
-    import numpy as np
-    pts = np.asarray(points, float)
-    keep = np.r_[True, np.linalg.norm(np.diff(pts, axis=0), axis=1) > 1e-9]
-    pts = pts[keep]
-    if np.allclose(pts[0], pts[-1]):
-        pts = pts[:-1]
-    if len(pts) < CIRCLE:
-        return cq.Wire.makePolygon([cq.Vector(*(1e3 * p)) for p in pts], close=True)
-    middle = pts.mean(axis=0)
-    reach = np.linalg.norm(pts - middle, axis=1)
-    normal = np.cross(pts[0] - middle, pts[len(pts) // 4] - middle)
-    flat = abs(float(np.max(np.abs((pts - middle) @ normal)))) <= 1e-9 * max(float(np.linalg.norm(normal)), TINY) + 1e-12
-    sides = np.linalg.norm(np.diff(np.r_[pts, pts[:1]], axis=0), axis=1)
-    if flat and np.ptp(reach) <= 1e-6 * reach.mean() and np.ptp(sides) <= 1e-6 * sides.mean():
-        return cq.Wire.makeCircle(1e3 * float(reach.mean()), cq.Vector(*(1e3 * middle)),
-                                  cq.Vector(*(normal / np.linalg.norm(normal))))
-    return cq.Wire.makePolygon([cq.Vector(*(1e3 * p)) for p in pts], close=True)
-
-
 def lofted(rings, holes=()):
     """(n, 3, 3) m: the solid through `rings` [(k, 3) corners, m] in turn, each joined to the next by ruled faces,
     less each hole's run of rings likewise."""
@@ -306,9 +196,9 @@ def lofted(rings, holes=()):
                                                                   for hole in holes]
 
     def make():
-        body = cq.Solid.makeLoft([wire(r) for r in runs[0]], True)
+        body = cq.Solid.makeLoft([outlines.wire(r) for r in runs[0]], True)
         for hole in runs[1:]:
-            body = body.cut(cq.Solid.makeLoft([wire(r) for r in hole], True))
+            body = body.cut(cq.Solid.makeLoft([outlines.wire(r) for r in hole], True))
         return body
     return kept('lofted', make, b''.join(r.tobytes() for run in runs for r in run))
 
@@ -384,10 +274,42 @@ def raised(corners, way, deep):
 
     def make():
         import cadquery as cq
-        face = cq.Face.makeFromWires(wire(home))
+        face = cq.Face.makeFromWires(outlines.wire(home))
         return cq.Solid.extrudeLinear(face, cq.Vector(*(1e3 * step)))
     tris = kept('raised', make, home.tobytes(), step.tobytes())
     return tris + mid
+
+
+def hulled(points):
+    """(n, 3, 3) m: the convex solid round `points` (k, 3), a flat face a side."""
+    import numpy as np
+    pts = np.round(np.asarray(points, float), 9)
+    mid = np.round(pts.mean(axis=0), 9)
+    home = np.round(pts - mid, 9)
+
+    def make():
+        import cadquery as cq
+        from scipy.spatial import ConvexHull
+        hull = ConvexHull(1e3 * home)
+        sides: dict[Any, set] = {}
+        for corners, plane in zip(hull.simplices, hull.equations):
+            near = next((k for k in sides if np.abs(np.subtract(k, plane)).max() < 1e-5), tuple(plane))
+            sides.setdefault(near, set()).update(corners.tolist())
+        faces = []
+        for plane, own in sides.items():
+            n, on = np.array(plane[:3]), 1e3 * home[sorted(own)]
+            u = np.cross(n, np.eye(3)[int(np.argmin(np.abs(n)))])
+            u /= np.linalg.norm(u)
+            flat = (on - on.mean(axis=0)) @ np.c_[u, np.cross(n, u)]
+            faces.append(cq.Face.makeFromWires(cq.Wire.makePolygon([cq.Vector(*q) for q in on[np.argsort(np.arctan2(flat[:, 1], flat[:, 0]))]], close=True)))
+        return cq.Solid.makeSolid(cq.Shell.makeShell(faces))
+    return kept('hulled', make, home.tobytes()) + mid
+
+
+def _drum(r, length):
+    """The CadQuery solid of a rod `r` round and `length` long, m, up z from the origin, mm."""
+    import cadquery as cq
+    return cq.Solid.makeCylinder(1e3 * r, 1e3 * length, cq.Vector(0.0, 0.0, 0.0), cq.Vector(0.0, 0.0, 1.0))
 
 
 def rod(a, b, r):
@@ -400,11 +322,13 @@ def rod(a, b, r):
         return np.zeros((0, 3, 3))
 
     def make():
-        import cadquery as cq
-        return cq.Solid.makeCylinder(1e3 * r, 1e3, cq.Vector(0.0, 0.0, 0.0), cq.Vector(0.0, 0.0, 1.0))
-    unit = kept('rod', make, round(r, 9))
+        return _drum(r, 1.0)
+    unit = kept('rod', make, round(r, 9)) * (1.0, 1.0, length)
+    if _MADE:                                            # the rod itself, not the unit it is stretched from: found again by its own triangles
+        from tools.render import roomed
+        _made(roomed.digest('rod', round(r, 9), round(length, 9)), unit, functools.partial(_drum, r, length))
     d = (b - a) / length
     e = np.cross(d, [0.0, 0.0, 1.0] if abs(d[2]) < ALONG else [1.0, 0.0, 0.0])
     e /= np.linalg.norm(e)
     turn = np.c_[e, np.cross(d, e), d]                   # x, y, z onto e, f, the rod's own way: a turn, not a mirror
-    return (unit * (1.0, 1.0, length)) @ turn.T + a
+    return unit @ turn.T + a

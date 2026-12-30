@@ -122,7 +122,7 @@ def main(argv=None):
     parser.add_argument('out')
     args = parser.parse_args(argv)
     parts, px, views = apart(), 2200, []
-    centre, half = kc.framed(parts)
+    centre, half = m.framed(parts)
     for yaw in (40.0, -140.0):                             # from ahead and outside, from behind: each cut to the leg
         view = m.draw(parts, yaw=yaw, pitch=12.0, px=px, half=half, centre=centre)
         box = ImageChops.difference(view, Image.new('RGB', view.size, view.getpixel((0, 0)))).getbbox()

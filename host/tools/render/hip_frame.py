@@ -124,12 +124,8 @@ def screwed(spots, face, way, axis, kind='torx', plate=None):
         steel = m.prism(np.array([p[0] - v, p[-1] - v, p[-1] + v, p[0] + v]), a, b, STEEL, axis)
         steel += [t for at in (p[0], p[-1]) for t in m.prism(m.circle(half, 16, at), a, b, STEEL, axis)]
     else:
-        edge = cl.filleted(plate, ROOT_M)
-        t1, t2 = edge - np.roll(edge, 1, axis=0), np.roll(edge, -1, axis=0) - edge
-        n = (np.c_[t1[:, 1], -t1[:, 0]] / np.linalg.norm(t1, axis=1, keepdims=True)
-             + np.c_[t2[:, 1], -t2[:, 0]] / np.linalg.norm(t2, axis=1, keepdims=True))
-        turn = np.sign(np.sum(edge[:, 0] * np.roll(edge[:, 1], -1) - np.roll(edge[:, 0], -1) * edge[:, 1]))
-        steel = slab(edge - INSIDE_M * turn * n / np.linalg.norm(n, axis=1, keepdims=True), a, b, STEEL, axis, False)
+        from tools.render import csg_flat
+        steel = slab(csg_flat.inset2d(cl.filleted(plate, ROOT_M), INSIDE_M), a, b, STEEL, axis, False)
     return steel + sunk(spots, face + way * SKIN_M, way, axis, (1e-3 * r, 1e-3 * tall), kind)
 
 

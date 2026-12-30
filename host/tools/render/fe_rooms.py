@@ -7,8 +7,6 @@
 What `fe_prints` reads a piece on: its faces filled to voxels, its layers up; the parts that stand against its skin; and the drives'
 housings its bands grip, mounted in it.
 """
-from typing import Any
-
 from tools.render import primitives
 
 #: The least voxel, mm; how near another part's face a voxel's middle bears on it, in voxels.
@@ -64,20 +62,18 @@ def housings(others, parts, middles, room, h, knee_frame):
 
 def filled(tris, turn, cells):
     """(a voxel's side m, the box's (low, high) corner, the room [across, up, deep], its voxels' middles, which of it are
-    its skin) of a piece's `tris` on its bed (`turn`), `cells` voxels to its box at the most: a voxel the piece's where half its cells are,
-    FINE to its side (`topo.filled`'s way) - each one its faces touch taken whole made a print 1.1 to 1.4 times as thick as it is drawn."""
+    its skin) of a piece's closed faces `tris` on its bed (`turn`), `cells` voxels to its box at the most: a voxel the piece's where half
+    its cells are, FINE to its side, inside those faces (`insided.within`)."""
     import numpy as np
-    from scipy import ndimage
-    from tools.render import roomed
+    from tools.render import insided, roomed
     pts = tris.reshape(-1, 3) @ turn.T
     lo, hi = pts.min(axis=0), pts.max(axis=0)
     h = max(LEAST_MM * 1e-3, (float(np.prod(hi - lo)) / cells) ** (1.0 / 3.0))
     lo, hi = lo - 2.0 * h, hi + 2.0 * h
     grid = roomed.Grid(lo, hi, h)
-    labelled: Any = ndimage.label(~roomed.crossed(tris @ turn.T - lo, h / FINE, tuple(FINE * n for n in grid.shape)))
-    flood = np.asarray(labelled[0])
     n = grid.shape
-    room = (flood != flood[0, 0, 0]).reshape(n[0], FINE, n[1], FINE, n[2], FINE).mean(axis=(1, 3, 5)) >= 0.5
+    solid = insided.within(tris @ turn.T - lo, h / FINE, tuple(FINE * k for k in n))
+    room = solid.reshape(n[0], FINE, n[1], FINE, n[2], FINE).mean(axis=(1, 3, 5)) >= 0.5
     skin = room & ~np.all([np.roll(room, s, axis=a) for a in range(3) for s in (-1, 1)], axis=0)
     return h, (lo, hi), room, np.stack(grid.centres(), axis=-1), skin
 

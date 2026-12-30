@@ -1,0 +1,59 @@
+# Every print's walls read through the finite elements, a share a machine (host/tools/render/filled.py --part): what a desk
+# reads in two hours of its own, laid there afterwards by `filled.py --told FILE --write`. Each print is read on its one
+# CAD solid, its mesh checked before anything is solved (host/tools/render/mesh_checked.py). Asked by hand:
+#     gh workflow run prints.yml --ref BRANCH -f prints='yoke block' -f robot=gynoid_mesomorph_medium_coax
+# or, on a branch main does not have this file from, by a push to probe/prints/NAME: every print of the coaxial build.
+name: prints
+
+on:
+  push:
+    branches: ['probe/prints/**']
+  workflow_dispatch:
+    inputs:
+      prints:
+        description: the prints read, spaces between, _ within a name; every one where empty
+        default: ''
+      robot:
+        description: the build they are of
+        default: gynoid_mesomorph_medium_coax
+
+permissions:
+  contents: read
+
+jobs:
+  # A share a machine, each its own row: a print's lines are JSON on the log, one a print.
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - uses: ./.github/actions/inputs
+        with:
+          apt: libegl1 libgl1-mesa-dri
+          requirements: host/requirements.txt
+          constraints: host/constraints.txt
+          editable: host
+      # The CAD meshes as the gate's pushes to main kept them: taken, never kept from here.
+      - uses: actions/cache/restore@v6
+        with:
+          path: .cache/compiled
+          key: meshes-${{ github.run_id }}
+          restore-keys: meshes-
+          enableCrossOsArchive: true
+      - shell: bash
+        working-directory: host
+        env:
+          COAXIAL_ROBOT: ${{ inputs.robot || 'gynoid_mesomorph_medium_coax' }}
+          PRINTS: ${{ inputs.prints }}
+          PART: ${{ matrix.part }}/16
+        run: |
+          read -ra names <<< "$PRINTS"
+          python -X utf8 tools/render/filled.py --part "$PART" "${names[@]//_/ }"
