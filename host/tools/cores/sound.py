@@ -23,7 +23,7 @@ SOURCES = [os.path.join(os.path.dirname(os.path.abspath(__file__)), name) for na
     'sound.c', 'sound_way.c', 'sound_rows.c', 'sound_blade.c', 'sound_noise.c', 'sound_tone.c', 'sound_ear.c',
     'sound_law.c', 'sound_shown.c', 'sound_score.c')]
 #: The robot's own elementary functions (wbc_libm.h); sound.h and sound_score.h lie beside their sources, in the library's digest
-#: (`build.beside`).
+#: (`ccode.included`).
 SOUND_INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math', '-fvect-cost-model=dynamic') + build.native()
 #: sound.h's: a block's samples and the samples a second it is heard at; the most hubs, tones and noises; a blade's strips; a

@@ -102,12 +102,21 @@ def said(lib):
         return []
 
 
+def lay(made, path):
+    """The file `made` laid as `path`, its bytes on the disk before the name is: a machine that stops dead keeps a file's name and
+    its length and loses what was not written yet. After one, C sources and what builds had warned stood full of zeros, taken
+    for laid at every start."""
+    with suppress(OSError), open(made, 'rb+') as f:
+        os.fsync(f.fileno())
+    os.replace(made, path)
+
+
 def told(lib, warnings):
     """`warnings` kept beside `lib` before it is laid, whole or not at all: whoever finds it built reads them."""
     tmp = '%s%s.%d.%d' % (lib, WARNINGS, os.getpid(), threading.get_ident())
     with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
         f.write(''.join(line + '\n' for line in warnings))
-    os.replace(tmp, lib + WARNINGS)
+    lay(tmp, lib + WARNINGS)
 
 
 def pruned(lib, name):

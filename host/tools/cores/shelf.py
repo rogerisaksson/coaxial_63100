@@ -41,7 +41,7 @@ def _laid(path, at):
     """`path` copied to `at` whole or not at all."""
     part = '%s.%d.%d' % (at, os.getpid(), threading.get_ident())
     shutil.copyfile(path, part)
-    os.replace(part, at)
+    kept_libs.lay(part, at)
 
 
 def taken(lib):

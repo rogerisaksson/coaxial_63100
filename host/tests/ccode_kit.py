@@ -91,3 +91,42 @@ def test_a_library_is_told_by_what_it_reads(report):
     report.check('a header it does not read builds nothing, one read through another does', unread == first and deep != first,
                  (first, unread, deep))
     report.check('one named by a macro: any header of the folders does', blindly != told, (told, blindly))
+
+
+def test_a_dead_stop_leaves_no_empty_build(report):
+    """`kept_libs.lay`: what is laid is on the disk before it has its name, for a machine that stops dead keeps a name and a
+    length and loses what was not written yet; and a traced program's C (`held.built`) that such a stop left full of zeros is
+    written anew: taken for laid, it built a library of nothing, that failed to load at every start."""
+    from unittest import mock
+    from setup_warm_kit import own_folder
+    from tools.cores import build, held
+    if build.find_cc() is None:
+        print('  SKIP  no host C compiler; setup installs one')
+        return
+    text, flushed, early = 'void laid_whole(void);\nvoid laid_whole(void)\n{\n}\n', [], []
+
+    def synced(fd, real=os.fsync):
+        """The disk's own flush, the file it was asked for kept."""
+        flushed.append(os.fstat(fd).st_ino)
+        real(fd)
+
+    def moved(made, at, real=os.replace):
+        """The move, noted where the file was not flushed first."""
+        early.extend([os.path.basename(at)] * (os.stat(made).st_ino not in flushed))
+        real(made, at)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as top, own_folder(top):
+        _texts, (path,), sources, name, extra = held._made_of(text, 'laid_whole', False)       # pyright: ignore[reportPrivateUsage]
+        os.makedirs(os.path.dirname(path))
+        with open(path, 'wb') as f:
+            f.write(bytes(len(text)))
+        build.cached(sources, held.INCLUDES, name, extra)      # the start after the stop: a library of nothing, without a word
+        found = held.cached_path(text, 'laid_whole', False)
+        with mock.patch('os.fsync', synced), mock.patch('os.replace', moved):
+            lib = held.built(text, 'laid_whole', False)
+        with open(path, encoding='utf-8', newline='') as f:
+            stands = f.read()
+        told = os.path.exists(lib)
+    report.check('a source of zeros is written anew and its library built of it, the one built of the zeros not taken',
+                 stands == text and told and found is None, (stands[:40], found))
+    report.check('a source, a library and what its build warned are on the disk before they are named', not early
+                 and len(flushed) >= 3, (early, len(flushed)))

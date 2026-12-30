@@ -15,7 +15,7 @@ import tempfile
 from tools import REPO
 from tools.cores import ccode, shelf
 from tools.cores.compiler import CROSS, GCOV_VAR, ISA_VAR, find_cc
-from tools.cores.kept_libs import OUT, laid, named, noted, placeless, pruned, said, told, used
+from tools.cores.kept_libs import OUT, laid, lay, named, noted, placeless, pruned, said, told, used
 from tools.dev import arithmetic
 
 # The warnings the firmware build puts on the portable cores; a call with no declaration in scope an error, as in
@@ -312,7 +312,7 @@ def cached(sources, includes, name, extra=()):
         WARNED[name] = warnings
         told(lib, warnings)
         try:
-            os.replace(made, lib)
+            lay(made, lib)
         except OSError:
             return made, warnings           # another process's is there, loaded
         pruned(lib, named(name))

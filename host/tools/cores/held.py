@@ -90,10 +90,22 @@ def _made_of(source, name, matmul):
             GENERATED + ((FAR_ONLY,) if far else ()))
 
 
+def _reads(path, text):
+    """Whether the file at `path` stands and holds `text`: one a machine's dead stop left full of zeros does not (`kept_libs.lay`)."""
+    try:
+        with open(path, 'rb') as f:
+            return f.read() == text.encode()
+    except OSError:
+        return False
+
+
 def cached_path(source, name, matmul):
     """Existing built library path for `(source, name, matmul)` if already on disk, else `None`: keyed as `built`'s
-    builds key it (`build.library_path`), a flag's path as the file system tells paths apart."""
-    _texts, _paths, sources, lib_name, extra = _made_of(source, name, matmul)
+    builds key it (`build.library_path`), a flag's path as the file system tells paths apart. None where a source does not read
+    as its text: the library of one full of zeros holds no function, and failed to load at every start."""
+    texts, paths, sources, lib_name, extra = _made_of(source, name, matmul)
+    if not all(_reads(path, text) for text, path in zip(texts, paths)):
+        return None
     try:
         lib = build.library_path(sources, INCLUDES, lib_name, extra)
     except OSError:     # a source not yet written
@@ -140,7 +152,7 @@ def _laid(tmp, path):
     """`tmp` put at `path`, a name its bytes give: where another process laid the same first and a compiler reads it,
     Windows refuses the move and what is there is kept - raised, it left a law's part in numpy and its suite red."""
     try:
-        os.replace(tmp, path)
+        kept_libs.lay(tmp, path)
     except PermissionError:
         if not os.path.exists(path):
             raise
@@ -154,7 +166,7 @@ def built(source, name, matmul):
     texts, paths, sources, lib_name, extra = _made_of(source, name, matmul)
     os.makedirs(os.path.dirname(paths[0]), exist_ok=True)
     for text, path in zip(texts, paths):
-        if os.path.exists(path):
+        if _reads(path, text):
             continue
         tmp = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
         try:
