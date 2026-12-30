@@ -219,9 +219,9 @@ def _render_frame(kind: str, width: int, height: int, yaw_deg: float) -> tuple[T
                                 yaw=yaw_deg, pitch=30.0, reach=0.68, world=False, colour=True)
         return _normalize_ansi(list(raw), width, height)
     if kind == 'helicopter':
-        from coaxial.graphics import helicopter
-        raw = helicopter.render(pose0, [(0.0, ROTOR_RADPS, MOTOR_C, DRIVE_C)] * 2, width, height,
-                                yaw=yaw_deg, pitch=20.0, reach=1.04, world=False, colour=True)
+        from coaxial.graphics import heli700
+        raw = heli700.render(pose0, [(0.0, ROTOR_RADPS, MOTOR_C, DRIVE_C)], width, height,
+                             yaw=yaw_deg, pitch=20.0, reach=1.28, world=False, colour=True)
         return _normalize_ansi(list(raw), width, height)
     if kind == 'ornithopter':
         from coaxial.graphics import ornithopter

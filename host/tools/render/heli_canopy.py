@@ -1,28 +1,25 @@
-"""The 700 class helicopter's canopy: one skin from nose to boom, cut open and painted along lines.
+"""The 700 class helicopter's canopy: one skin from its nose's ball to its boom, parted along lines.
 
     faces, inks = skin()                    # (n, 3, 3) m, the outside's, and each one's ink
     split(faces, value)                     # faces cut where `value` is nought: (the pieces, whether each is over it)
     room(at), off(at), covered(at)          # how far points are within the skin, how far from it, which of them it goes past
-    pieces()                                # its three prints' skins and which way each stands; `hangs` and `edges` tell how they lean
+    ahead(at)                               # how far ahead of the plane it parts on they are
+    pieces()                                # its two prints' skins and which way each stands; `hangs` and `edges` tell how they lean
 
-The form's sections (`form.CANOPY`) are laid through by a cubic that keeps to them (`_through`), each a superellipse; the skin is a
-grid of them, cut where the belly's line, the collar about the mast and the paint's lines cross it - an edge a line, whatever the
-grid. CAD weighs the shell by the skin's area; the page draws the same faces.
+The form's sections (`form.CANOPY`) have eight straight sides, and it goes straight from each to the next: every side of it between two of them is flat,
+so that what one sees through it is cut of flat panes (`heli_glass`). The skin is a grid of them, cut where the belly's line, the collar about the mast, and the ball's
+mouth cross it - an edge a line, whatever the grid.
 """
 import functools
 import math
 
-from machine.aircraft.heli700 import form
+from machine.aircraft.heli_form import form
 
-#: The grid: sections along, corners round.
-ALONG, ROUND = 72, 56
-#: The paint: white, petrol from the belly swept up aft, orange between, the glass over the nose.
-WHITE, PETROL, ORANGE, GLASS = (232, 236, 238), (14, 84, 104), (240, 116, 28), (22, 30, 40)
-#: The orange line: half its width, m; the glass's edge off it, and how much further off for each metre ahead of GLASS_FROM.
-LINE, EDGE, GLASS_FROM, WIDENS = 0.0028, 0.0085, 0.100, 0.08
-#: How the sections lie closer at the nose, the share of their way that goes by its square; how much shorter an inner skin's nose is, its own offsets:
-#: its end is a roof within the nose's print, no broader than one bridges.
-NOSEWARD, SHORTER = 0.35, 4.0
+#: The grid: how many steps to each stretch along between two sections, and to each of a section's eight sides.
+ALONG, ROUND = 9, 6
+SIDES = 8
+#: The inks: the hood's and the frame's grey ASA, the mouth's ring's orange PETG, the panes' amber polyetherimide, as they are sold.
+HULL, ORANGE, CLEAR = (138, 148, 158), (255, 145, 26), (232, 158, 44)
 #: How many times finer a grid `off` looks for the skin on.
 FINER = 4
 #: What an edge that only goes along its face is, a share of the face; how far over the bed an edge is off it, m; the least face told, m2.
@@ -30,16 +27,10 @@ ALONGSIDE, OFF_BED, LEAST = 0.02, 1e-4, 1e-12
 
 
 def _through(at, table):
-    """The rows of `table` (its first column falling) at `at`, by a cubic through them whose slopes are their neighbours'."""
+    """The rows of `table` (its first column falling) at `at`, straight from one to the next."""
     import numpy as np
     rows = np.array(table, float)[::-1]
-    x, y = rows[:, 0], rows[:, 1:]
-    slope = np.gradient(y, x, axis=0)
-    k = np.clip(np.searchsorted(x, at) - 1, 0, len(x) - 2)
-    h = (x[k + 1] - x[k])[:, None]
-    t = ((at - x[k]) / h[:, 0])[:, None]
-    return (y[k] * (2.0 * t ** 3 - 3.0 * t ** 2 + 1.0) + h * slope[k] * (t ** 3 - 2.0 * t ** 2 + t)
-            + y[k + 1] * (3.0 * t ** 2 - 2.0 * t ** 3) + h * slope[k + 1] * (t ** 3 - t ** 2))
+    return np.stack([np.interp(at, rows[:, 0], rows[:, k]) for k in range(1, rows.shape[1])], 1)
 
 
 def split(faces, value):
@@ -63,24 +54,35 @@ def split(faces, value):
     return np.concatenate(out), np.concatenate(side)
 
 
+def corners(z, within=0.0):
+    """(n, SIDES, 2) m: the corners (x, y) of the canopy's section at each of `z`, m, every side `within` m in from its skin's; from its right side's top round by its
+    top."""
+    import numpy as np
+    low, high, half, cut, under = _through(np.clip(np.ravel(np.asarray(z, float)), form.CANOPY[-1].z, form.CANOPY[0].z), form.CANOPY).T
+    slant = within * (2.0 - math.sqrt(2.0))                       # a cut corner's own side in by as much: its cut that much less
+    low, high, half, cut, under = low + within, high - within, half - within, cut - slant, under - slant
+    right = [(half, high - cut), (half - cut, high)], [(half - under, low), (half, low + under)]
+    ring = [*right[0], *((-x, y) for x, y in right[0][::-1]), *((-x, y) for x, y in right[1][::-1]), *right[1]]
+    return np.stack([np.stack(p, 1) for p in ring], 1)
+
+
 def section(z, within=0.0, around=ROUND):
-    """(..., around, 3) m: the canopy's section at each of `z`, m, `within` m inside its skin."""
+    """(..., SIDES * around, 3) m: the canopy's section at each of `z`, m, `within` m inside its skin, `around` steps to a side."""
     import numpy as np
     z = np.asarray(z, float)
-    low, high, half = _through(np.clip(z.ravel(), form.CANOPY[-1].z, form.CANOPY[0].z), form.CANOPY).T
-    a = np.arange(around) * (math.tau / around)
-    c, s = (np.sign(v) * np.abs(v) ** (2.0 / form.SQUARE) for v in (np.cos(a), np.sin(a)))
-    out = np.stack([(half - within)[:, None] * c, 0.5 * (low + high)[:, None] + (0.5 * (high - low) - within)[:, None] * s,
-                    np.broadcast_to(z.reshape(-1, 1), (z.size, around))], 2)
-    return out.reshape(*z.shape, around, 3)
+    p = corners(z, within)
+    share = (np.arange(around) / around)[None, None, :, None]
+    ring = (p[:, :, None] + share * (np.roll(p, -1, axis=1) - p)[:, :, None]).reshape(z.size, SIDES * around, 2)
+    out = np.concatenate([ring, np.broadcast_to(z.reshape(-1, 1, 1), (z.size, SIDES * around, 1))], 2)
+    return out.reshape(*z.shape, SIDES * around, 3)
 
 
 def sections(along=ALONG, around=ROUND, within=0.0):
-    """(along, around, 3) m: the canopy's sections nose to back, closer at the nose, where it turns; `within` m inside its skin."""
+    """(n, SIDES * around, 3) m: the canopy's sections nose to back, `along` steps to a stretch; `within` m inside its skin."""
     import numpy as np
-    back, nose = form.CANOPY[-1].z, form.CANOPY[0].z - SHORTER * within
-    u = np.linspace(0.0, 1.0, along)
-    return section(nose - (nose - back) * (NOSEWARD * u ** 2 + (1.0 - NOSEWARD) * u), within, around)
+    ends = [row.z for row in form.CANOPY]
+    z = np.concatenate([np.linspace(a, b, along, endpoint=False) for a, b in zip(ends, ends[1:])] + [ends[-1:]])
+    return section(z, within, around)
 
 
 def _grid(along, around):
@@ -98,12 +100,13 @@ def _grid(along, around):
 
 
 def room(at):
-    """How far each of the points `at` (n, 3) m is within the skin, m, as its section has it: under nought it is out."""
+    """How far each of the points `at` (n, 3) m is within the skin, m, as its section has it, off the nearest of its sides: under nought it is out."""
     import numpy as np
-    low, high, half = _through(np.clip(at[:, 2], form.CANOPY[-1].z, form.CANOPY[0].z), form.CANOPY).T
-    x, y = at[:, 0], at[:, 1] - 0.5 * (low + high)
-    r = (np.abs(x / half) ** form.SQUARE + np.abs(y / (0.5 * (high - low))) ** form.SQUARE) ** (1.0 / form.SQUARE)
-    return np.hypot(x, y) * (1.0 / np.maximum(r, 1e-9) - 1.0)
+    p = corners(at[:, 2])
+    way = np.roll(p, -1, axis=1) - p
+    size = np.maximum(np.hypot(way[..., 0], way[..., 1]), LEAST)
+    off = at[:, None, :2] - p
+    return ((way[..., 0] * off[..., 1] - way[..., 1] * off[..., 0]) / size).min(axis=1)
 
 
 @functools.lru_cache(maxsize=1)
@@ -120,25 +123,34 @@ def off(at):
 
 
 def covered(at):
-    """Which of the points `at` the canopy goes past: between its ends, over its belly's line, out of its collar."""
-    return (at[:, 2] < form.CANOPY[0].z) & (at[:, 2] > form.CANOPY[-1].z) & (_belly(at) > 0.0) & (_collar(at) > 0.0)
+    """Which of the points `at` the canopy goes past: from its mouth to its other end, over its belly's line, out of its collar."""
+    return (_mouth(at) > 0.0) & (at[:, 2] > form.CANOPY[-1].z) & (_belly(at) > 0.0) & (_collar(at) > 0.0)
+
+
+def ahead(at):
+    """How far ahead of where the canopy parts the points `at` are, m."""
+    return at[:, 2] - form.PART
+
+
+def _mouth(at):
+    """Behind the plane of the canopy's face."""
+    return (form.FACE.z + form.RAKED * (form.FACE.y - at[:, 1]) - at[:, 2]) / math.hypot(1.0, form.RAKED)
 
 
 def _belly(at):
-    """Over the belly's line, or out of the arch its opening closes in ahead."""
+    """Over the belly's line, or out of the arch its opening closes in ahead: out and up the skin by no more than its slope, so its edge hangs over no more
+    where the skin turns up."""
     import numpy as np
-    line, (point, slope) = np.array(form.BELLY)[::-1], form.ARCH
-    return np.maximum(at[:, 1] - np.interp(at[:, 2], line[:, 0], line[:, 1]), np.abs(at[:, 0]) - slope * (point - at[:, 2]))
+    line, (point, foot, slope) = np.array(form.BELLY)[::-1], form.ARCH
+    return np.maximum(at[:, 1] - np.interp(at[:, 2], line[:, 0], line[:, 1]), np.abs(at[:, 0]) + at[:, 1] - foot - slope * (point - at[:, 2]))
 
 
 def pieces():
-    """[(a piece's name, its faces (n, 3, 3) m, which way it is printed: up)]: the nose stood on its cut, the middle on the same plane head
-    down, the tail on its end - so the opening about the mast is a notch in the top of two prints, no arch in one."""
+    """[(a piece's name, its faces (n, 3, 3) m, which way it is printed: up)]: the bubble stood on the rim it parts at, that the opening about the mast is
+    an arch in, closed to a point; the hood on its other end, its opening a notch in its top."""
     import numpy as np
-    faces, nose = split(skin()[0], lambda at: at[:, 2] - form.CUT_AHEAD)
-    rest, middle = split(faces[~nose], lambda at: at[:, 2] - form.CUT_MAST)
-    return [('nose', faces[nose], np.array((0.0, 0.0, 1.0))), ('middle', rest[middle], np.array((0.0, 0.0, -1.0))),
-            ('tail', rest[~middle], np.array((0.0, 0.0, 1.0)))]
+    faces, nose = split(skin()[0], ahead)
+    return [('bubble', faces[nose], np.array((0.0, 0.0, 1.0))), ('hood', faces[~nose], np.array((0.0, 0.0, 1.0)))]
 
 
 def hangs(faces, up):
@@ -168,40 +180,29 @@ def edges(faces, up):
     return lean[begins], middle[begins]
 
 
+def collar():
+    """The opening about the mast ahead of where the canopy parts: [(z, half its breadth)] m, there and at its point's blunt end."""
+    _r, _foot, rim, slope, blunt = form.COLLAR
+    return (form.PART, rim), (form.PART + rim / slope - blunt, slope * blunt)
+
+
 def _collar(at):
-    """Out of the opening about the mast."""
+    """Out of the opening about the mast: round, as broad as it all is up to where the canopy parts, two lines ahead of there to its point."""
     import numpy as np
-    r, y = form.COLLAR
-    return np.maximum(np.hypot(at[:, 0], at[:, 2]) - r, y - at[:, 1])
-
-
-def stripe(z):
-    """The height of the orange line at `z`, m: low along the nose, up over the boom's root."""
-    import numpy as np
-    return _through(np.clip(z, form.STRIPE[-1][0], form.STRIPE[0][0]), form.STRIPE)[:, 0]
-
-
-def _glass(at):
-    """Within the glass: between a raked back edge, the line's and the nose's."""
-    import numpy as np
-    y, z = at[:, 1], at[:, 2]
-    back, ahead = (z - z0 - leans * (y - y0) for z0, y0, leans in (form.GLASS_BACK, form.GLASS_AHEAD))
-    return np.minimum.reduce([back, y - stripe(z) - EDGE - WIDENS * np.maximum(z - GLASS_FROM, 0.0), -ahead])
+    (near, wide), (far, end) = collar()
+    x, z = np.abs(at[:, 0]), at[:, 2]
+    slope = (wide - end) / (far - near)
+    ahead = np.maximum.reduce([(x - end - slope * (far - z)) / math.hypot(1.0, slope), near - z, z - far])
+    return np.maximum(np.minimum.reduce([np.hypot(x, z) - form.COLLAR.r, ahead, np.maximum(-z, z - near)]), form.COLLAR.foot - at[:, 1])
 
 
 def skin(along=ALONG, around=ROUND):
     """((n, 3, 3) m: the canopy's outside's faces, (n, 3) their inks) on a grid of `along` sections, `around` corners each."""
     import numpy as np
     faces = _grid(along, around)
-    for value in (_belly, _collar):
+    for value in (_belly, _collar, _mouth):
         faces, over = split(faces, value)
         faces = faces[over]
-    faces, white = split(faces, lambda at: at[:, 1] - stripe(at[:, 2]) - LINE)
-    inks = np.where(white[:, None], np.array(WHITE), np.array(ORANGE))
-    top, rest = faces[white], faces[~white]
-    rest, line = split(rest, lambda at: at[:, 1] - stripe(at[:, 2]) + LINE)
-    top, glass = split(top, _glass)
-    faces = np.concatenate([top, rest])
-    inks = np.concatenate([np.where(glass[:, None], np.array(GLASS), np.array(WHITE)), np.where(line[:, None], np.array(ORANGE), np.array(PETROL))])
+    inks = np.broadcast_to(np.array(HULL), (len(faces), 3))
     told = np.linalg.norm(np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0]), axis=1) > LEAST
     return faces[told], inks[told]

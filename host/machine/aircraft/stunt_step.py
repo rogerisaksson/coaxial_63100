@@ -25,10 +25,10 @@ def paced_np(x):
     return np.where(x < 0.0, 1.0, xc * xc * (p0 - p1 * xc + p2 * xc * xc))
 
 
-def _osc_ang_np(phi, dir_s, osc_amp):
-    """Quarter-cycle eased oscillator angle (`dir_s` 1 upright, -1 inverted)."""
+def _osc_ang_np(phi, dir_s, osc_amp, osc_in):
+    """The oscillator's angle, eased into over `osc_in` quarters of its beat (`dir_s` 1 upright, -1 inverted)."""
     a0 = 0.5 * math.pi * (1.0 - dir_s)
-    return a0 + ease_np(phi / (0.5 * math.pi)) * (0.5 * math.pi - dir_s * osc_amp * libm.cos(phi) - a0)
+    return a0 + ease_np(phi / (osc_in * 0.5 * math.pi)) * (0.5 * math.pi - dir_s * osc_amp * libm.cos(phi) - a0)
 
 
 def _tilt_axis_np(rm, ax, ay_s, az, fl_s=1.0):
@@ -41,25 +41,31 @@ def _tilt_axis_np(rm, ax, ay_s, az, fl_s=1.0):
     return align_axis(b, to, rm)
 
 
-def _osc_stunt_np(tic_phase, nose_val, osc_amp, osc_hz, *, turn, yaw, rate, dt):
-    """Oscillator stunt branch `(r_osc, rn_osc, fl_o, rl_o, tic_o, off_o)`."""
+def _osc_stunt_np(tic_phase, piro_ang, nose_val, osc_amp, osc_hz, osc_in, own, *, turn, yaw, rate, dt):
+    """Oscillator stunt branch `(r_osc, rn_osc, fl_o, rl_o, pr_o, tic_o, off_o)`: it turns with its heading about the world's upright; of a craft that
+    pirouettes on its `own` mast (1) one begun upright rocks in one plane and does that besides, `piro_ang` so far: turned with its heading, its disc on
+    edge, its tail had to swing its nose to and fro at the rocking's beat."""
     import numpy as np
     dir_s = np.where(tic_phase == 0.0, np.copysign(1.0, turn[1, 1]), np.copysign(1.0, tic_phase))
+    up = 0.5 * (1.0 + dir_s) * own
+    on = up * rate * dt
+    pr0 = np.where(tic_phase == 0.0, 0.0, up * piro_ang) + on
     dphi = math.tau * osc_hz * dt
     tic_osc = (np.abs(tic_phase) + dphi) * dir_s
     phi = np.abs(tic_osc)
-    ang0, ang1 = _osc_ang_np(phi, dir_s, osc_amp), _osc_ang_np(phi + dphi, dir_s, osc_amp)
+    ang0, ang1 = _osc_ang_np(phi, dir_s, osc_amp, osc_in), _osc_ang_np(phi + dphi, dir_s, osc_amp, osc_in)
     _s_osc, use_z, _inv = nose_modes_np(nose_val)
     yaw_o = yaw + math.pi * use_z * (0.5 * (1.0 - dir_s))
     rk0 = np.where(use_z > 0.5, rot_z(ang0), rot_x(ang0))
     rk1 = np.where(use_z > 0.5, rot_z(ang1), rot_x(ang1))
-    r_osc, rn_osc = mat_mul(rot_y(yaw_o), rk0), mat_mul(rot_y(yaw_o + rate * dt), rk1)
+    r_osc = mat_mul(mat_mul(rot_y(yaw_o - pr0), rk0), rot_y(pr0))
+    rn_osc = mat_mul(mat_mul(rot_y(yaw_o + rate * dt - pr0 - on), rk1), rot_y(pr0 + on))
     base = 0.5 * math.pi * (1.0 - dir_s)
     fl_o, rl_o = base * use_z + ang0 * (1.0 - use_z), (ang0 - base) * use_z
     w_osc = (ang1 - ang0) / np.maximum(dt, 1e-6)
     z = 0.0 * w_osc
     off_o = np.stack([ang0 * (1.0 - use_z), rl_o, w_osc * (1.0 - use_z), w_osc * use_z, z, z, z])
-    return r_osc, rn_osc, fl_o, rl_o, tic_osc, off_o
+    return r_osc, rn_osc, fl_o, rl_o, pr0, tic_osc, off_o
 
 
 def _hermite_delta_np(u, off, w0, sp_s):
@@ -98,15 +104,15 @@ def _rot_stunt_np(flip_ang, roll_ang, piro_ang, flips, rolls, *, yaw, rate, dt, 
 
 def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_val, *, osc_amp, osc_hz,
                   turn, yaw, rate, acc_des, dt, through=-1.0, kappa=1.0, span=1.0, osc_off=None,
-                  st_u=0.0, ay_use=None, mass_kg=None, has_r=0.0, r_prev=None, w_prev=None):
+                  st_u=0.0, ay_use=None, mass_kg=None, has_r=0.0, r_prev=None, w_prev=None, osc_in=1.0, own=0.0):
     """Hermite-bridged, substep-paced stunt trajectory matching `kit.stunt_step`."""
     import numpy as np
     off_in = np.zeros(7) if osc_off is None else osc_off
     wp_in = np.zeros(3) if w_prev is None else w_prev
     m_kg = _heli_af.MASS_KG if mass_kg is None else mass_kg
     is_osc = np.abs(osc_amp) > 1e-6
-    r_osc, rn_osc, fl_o, rl_o, tic_o, off_o = _osc_stunt_np(
-        tic_phase, nose_val, osc_amp, osc_hz, turn=turn, yaw=yaw, rate=rate, dt=dt)
+    r_osc, rn_osc, fl_o, rl_o, pr_o, tic_o, off_o = _osc_stunt_np(
+        tic_phase, piro_ang, nose_val, osc_amp, osc_hz, osc_in, own, turn=turn, yaw=yaw, rate=rate, dt=dt)
     r_rot, rn_rot, fl_r, rl_r, pr_r, (u1, in_th, fresh), k_sh_r = _rot_stunt_np(
         flip_ang, roll_ang, piro_ang, flips, rolls, yaw=yaw, rate=rate, dt=dt, through=through, span=span,
         osc_off=off_in, st_u=st_u)
@@ -133,7 +139,7 @@ def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_va
     off_rot = np.concatenate([off_in[0:4], dw_use])
     off_out = np.where(is_osc, off_o, np.where(use_br, off_rot, np.zeros(7)))
     return (r_des, w_ff, np.where(is_osc, f_osc, f_rot), np.where(is_osc, fl_o, fl_r), np.where(is_osc, rl_o, rl_r),
-            np.where(is_osc, 0.0, pr_r), np.where(is_osc, tic_o, 0.0), off_out, np.where(use_br, u1, 0.0))
+            np.where(is_osc, pr_o, pr_r), np.where(is_osc, tic_o, 0.0), off_out, np.where(use_br, u1, 0.0))
 
 
 def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, *, rate, pace, dt,

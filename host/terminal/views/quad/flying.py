@@ -69,9 +69,10 @@ def _copy(val):
 
 
 def board_airflow(rotor, through):
-    """Effective airflow across the board's heatsink (m/s): flight airspeed plus rotor wash."""
+    """Effective airflow across the 17 g board heatsink strip (m/s): flight airspeed plus rotor wash - its own motor's speed's where that turns the
+    propeller over it, none a geared one's, whose disc's is told with the airspeed (`Sky.wash`)."""
     from coaxial.model import thermal_app
-    rpm = abs(float(rotor.get('w') or 0.0)) * 60.0 / math.tau
+    rpm = abs(float(rotor.get('w') or 0.0)) * rotor.get('washes', 1.0) * 60.0 / math.tau
     wash = thermal_app.WASH_M_S_PER_KRPM[thermal_app.APPLICATIONS.index(qflight.APPLICATION)] * rpm / 1000.0
     return math.hypot(max(0.0, float(through)), wash)
 
@@ -199,7 +200,7 @@ class Flight:
             aerobatics.begun(self.route, 0, self.t)
             stood(self.sky, self.route, self.law, flight, self.flown.begun)
             self.flown.reset(self.rotors)
-            flight['cells'].update(flightpack.pack())
+            flight['cells'].update(flightpack.pack(flight['cells']['of']))
             flight.update(stage=self.flown.CARD[0][0], lap=None, apex=0.0, share=1.0, over=0.0, stood=0.0, wreck=None)
             self.frame, self.epoch = self.sky.state(), self.epoch + 1
 

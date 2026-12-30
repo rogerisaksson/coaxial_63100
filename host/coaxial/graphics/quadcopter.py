@@ -55,7 +55,7 @@ CHORD = ((0.06, 0.10), (0.25, 0.11), (0.4, 0.15), (0.65, 0.15), (0.8, 0.12), (0.
 #: The form's unit at the rotors' reach, m a cm; the arms' plate's middle, m up.
 K, ARM_Y = math.hypot(*quad.ROTOR_AT[0]) / REACH_CM, 0.011
 
-#: What a page draws of a craft, S stepping on: the craft whole, what its hull hides seen through it (`craft_view.SHEER`), its
+#: What a page draws of a craft, U stepping on: the craft whole, what its hull hides seen through it (`craft_view.SHEER`), its
 #: airframe, its pack in it, and bare - the shafts, blades, surfaces and cranks that move.
 LAYERS = ('shell', 'sheer', 'frame', 'pack', 'bare')
 

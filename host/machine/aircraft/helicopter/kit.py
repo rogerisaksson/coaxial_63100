@@ -210,9 +210,9 @@ def observe_wind_spin(core, u, fast, alpha, gamma, up, spin, *, tau, inertia, dt
         core.push_hat[b] -= m[b][0] * dw0 + m[b][2] * dw2
 
 
-def _osc_ang(phi, dir_s, osc_amp):
+def _osc_ang(phi, dir_s, osc_amp, osc_in=1.0):
     ang0 = 0.5 * math.pi * (1.0 - dir_s)
-    return ang0 + aerobatics.ease(phi / (0.5 * math.pi)) * (0.5 * math.pi - dir_s * osc_amp * libm.cos(phi) - ang0)
+    return ang0 + aerobatics.ease(phi / (osc_in * 0.5 * math.pi)) * (0.5 * math.pi - dir_s * osc_amp * libm.cos(phi) - ang0)
 
 
 def _tilt_axis(rm, ax, ay_s, az, fl_s=1.0):
@@ -229,7 +229,7 @@ def _hermite_delta(u, off, w0, sp_s):
     return (1.0 - aerobatics.ease(u)) * off + w0 * sp_s * u * om * om
 
 
-def _osc_stunt(tic_phase, nose_val, osc_amp, osc_hz, *, turn, yaw, rate, dt):
+def _osc_stunt(tic_phase, piro_ang, nose_val, osc_amp, osc_hz, osc_in, own, *, turn, yaw, rate, dt):
     cold = float(tic_phase == 0.0)
     dir_s = cold * math.copysign(1.0, turn[1][1]) + (1.0 - cold) * math.copysign(1.0, tic_phase)
     dphi = math.tau * osc_hz * dt
@@ -237,13 +237,17 @@ def _osc_stunt(tic_phase, nose_val, osc_amp, osc_hz, *, turn, yaw, rate, dt):
     phi = abs(tic_osc)
     _s_osc, use_z, _inv = nose_modes(nose_val)
     yaw_o = yaw + math.pi * use_z * (0.5 * (1.0 - dir_s))
-    ang0, ang1 = _osc_ang(phi, dir_s, osc_amp), _osc_ang(phi + dphi, dir_s, osc_amp)
+    ang0, ang1 = _osc_ang(phi, dir_s, osc_amp, osc_in), _osc_ang(phi + dphi, dir_s, osc_amp, osc_in)
+    up = 0.5 * (1.0 + dir_s) * own
+    on = up * rate * dt
+    pr0 = (1.0 - cold) * (up * piro_ang) + on
     rk0, rk1 = _mix_mat(rot_x(ang0), _rot_z(ang0), use_z), _mix_mat(rot_x(ang1), _rot_z(ang1), use_z)
-    r_osc, rn_osc = mat_mul(rot_y(yaw_o), rk0), mat_mul(rot_y(yaw_o + rate * dt), rk1)
+    r_osc = mat_mul(mat_mul(rot_y(yaw_o - pr0), rk0), rot_y(pr0))
+    rn_osc = mat_mul(mat_mul(rot_y(yaw_o + rate * dt - pr0 - on), rk1), rot_y(pr0 + on))
     base = 0.5 * math.pi * (1.0 - dir_s)
     fl_o, rl_o = base * use_z + ang0 * (1.0 - use_z), (ang0 - base) * use_z
     w_osc = (ang1 - ang0) / max(dt, 1e-6)
-    return r_osc, rn_osc, fl_o, rl_o, tic_osc, (ang0 * (1.0 - use_z), rl_o, w_osc * (1.0 - use_z), w_osc * use_z, 0.0, 0.0, 0.0)
+    return r_osc, rn_osc, fl_o, rl_o, pr0, tic_osc, (ang0 * (1.0 - use_z), rl_o, w_osc * (1.0 - use_z), w_osc * use_z, 0.0, 0.0, 0.0)
 
 
 def _rot_stunt(flip_ang, roll_ang, piro_ang, flips, rolls, *, yaw, rate, dt, through, span, osc_off, st_u):
@@ -272,11 +276,11 @@ def _rot_stunt(flip_ang, roll_ang, piro_ang, flips, rolls, *, yaw, rate, dt, thr
 
 
 def stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, *, yaw, rate, acc_des, dt, through=-1.0,
-               kappa=1.0, span=1.0, ay_use=None, mass_kg=MASS_KG, roll_attr='roll_ang'):
+               kappa=1.0, span=1.0, ay_use=None, mass_kg=MASS_KG, roll_attr='roll_ang', osc_in=1.0, own=0.0):
     is_osc = float(abs(osc_amp) > 1e-6)
     off_in, st_u = getattr(core, 'osc_off', (0.0,) * 7), getattr(core, 'stunt_u', 0.0)
-    r_osc, rn_osc, fl_o, rl_o, tic_o, off_o = _osc_stunt(
-        core.tic_phase, nose_val, osc_amp, osc_hz, turn=turn, yaw=yaw, rate=rate, dt=dt)
+    r_osc, rn_osc, fl_o, rl_o, pr_o, tic_o, off_o = _osc_stunt(
+        core.tic_phase, core.piro_ang, nose_val, osc_amp, osc_hz, osc_in, own, turn=turn, yaw=yaw, rate=rate, dt=dt)
     r_rot, rn_rot, fl_r, rl_r, pr_r, (u1, in_th, fresh), k_sh_r = _rot_stunt(
         core.flip_ang, getattr(core, roll_attr, 0.0), core.piro_ang, flips, rolls, yaw=yaw, rate=rate, dt=dt,
         through=through, span=span, osc_off=off_in, st_u=st_u)
@@ -303,7 +307,7 @@ def stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, *, yaw, rate
     w_ff = (w_nom[0] + k_dw * dw[0], w_nom[1] + k_dw * dw[1], w_nom[2] + k_dw * dw[2])
     core.flip_ang = is_osc * fl_o + (1.0 - is_osc) * fl_r
     setattr(core, roll_attr, is_osc * rl_o + (1.0 - is_osc) * rl_r)
-    core.piro_ang, core.tic_phase = (1.0 - is_osc) * pr_r, is_osc * tic_o
+    core.piro_ang, core.tic_phase = is_osc * pr_o + (1.0 - is_osc) * pr_r, is_osc * tic_o
     off_r = (off_in[:4] + dw) if use_br else (0.0,) * 7
     core.osc_off = (off_r, off_o)[int(is_osc)]
     core.stunt_u = u1 if use_br else 0.0

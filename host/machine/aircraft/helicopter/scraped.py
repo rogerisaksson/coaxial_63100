@@ -29,19 +29,19 @@ UP_M, OUT_M = 1.1, 2.5
 _TOWARD, _BACK, _UP = airfield.RUNWAY_RAD - 0.5 * math.pi, -1.0, 1.0
 
 
-def _there(route, there):
+def there(route, there):
     """What the row holds: `there` once the run is at its end."""
     route['holds'] = (route.get('holds', ()), ('there',))[int(there)]
 
 
-def _along(route):
+def told_along(route):
     """(along, across) the runway, m, of the helicopter as its row's giver is told it (`aerokin.seen`)."""
     s, c = libm.sin(airfield.RUNWAY_RAD), libm.cos(airfield.RUNWAY_RAD)
     x, _y, z = route['seen']['at']
     return x * s + z * c, x * c - z * s
 
 
-def _going(route, way, across):
+def going(route, way, across):
     """{speed, slide}, m/s, of the helicopter's heading that goes `way` along the runway and `across` it."""
     off = airfield.RUNWAY_RAD - route['seen']['heading']
     s, c = libm.sin(off), libm.cos(off)
@@ -52,24 +52,24 @@ def toc(route, now):
     """The tic-toc's row (`aerobatics.fly`'s giver): rocked over its nose, that to the spectator, walked down the runway;
     `there` past TO_M, its beat whole."""
     row, beats = STUNTS['runway_toc'], (now - route['at']) * TICTOC_HZ
-    along, _across = _along(route)
+    along, _across = told_along(route)
     whole = abs(beats - round(beats)) <= 0.5 * route['seen']['dt'] * TICTOC_HZ
-    _there(route, along <= TO_M and whole)
+    there(route, along <= TO_M and whole)
     x, z = airfield.placed(along, 0.0)
     return dict(row, x=x, z=z, height=row['height'] + OVER_M * (1.0 - ease((now - route['at']) / DOWN_S)), face=_TOWARD, facing=1.0,
-                **_going(route, _BACK * row['speed'], 0.0))
+                **going(route, _BACK * row['speed'], 0.0))
 
 
 def weave(route, now):
     """The weave's row (`aerobatics.fly`'s giver): from side to side of the runway's line up it, its nose along it, a tip
     down on each side; `there` past HOME_M."""
-    t, (along, across), row = now - route['at'], _along(route), STUNTS['weave']
-    _there(route, along >= HOME_M)
+    t, (along, across), row = now - route['at'], told_along(route), STUNTS['weave']
+    there(route, along >= HOME_M)
     on, out, beat = ease(t / SPED_S), ease((along - HOME_M + OUT_M) / OUT_M), BEAT_RAD_S * t
     wide, came = WIDE_M * on * (1.0 - out), _BACK * STUNTS['runway_toc']['speed']
     side = wide * libm.sin(beat)
     x, z = airfield.placed(along, side)
-    return dict(row, x=x, z=z, height=row['height'] + UP_M * out, skim=1.0 - out, face=airfield.RUNWAY_RAD, facing=1.0, **_going(
+    return dict(row, x=x, z=z, height=row['height'] + UP_M * out, skim=1.0 - out, face=airfield.RUNWAY_RAD, facing=1.0, **going(
         route, came + (_UP * ALONG_M_S - came) * on, wide * BEAT_RAD_S * libm.cos(beat) + on * ACROSS_K * (side - across)))
 
 

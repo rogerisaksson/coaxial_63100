@@ -7,7 +7,7 @@ import struct
 from typing import Any
 
 from machine.aircraft import compile as aircraft_compile, styles
-from machine.aircraft.aeroblocks import (AERO_BLOCKS, ALL_BLOCK_KINDS, DYN_BLOCKS, GATES, KIN_BLOCKS,
+from machine.aircraft.aeroblocks import (AERO_BLOCKS, ALL_BLOCK_KINDS, DYN_BLOCKS, GATES, KIN_BLOCKS, RADIUS,
                                          STUNT_FIELDS, compile_section, copy_base, dyn_impedance, kv_block,
                                          solve_vehicle_impedance)
 from machine.body import mechatronics
@@ -20,6 +20,8 @@ K_MODES = 6
 TASKS = {'maintain_altitude': 0, 'limit_vertical_ascent': 1}
 UNITS = {'': 1.0, 'deg': math.pi / 180.0, 'rad': 1.0, 'rad_s': 1.0, 'deg_s': 1.0, 'Hz': 1.0,
          'm': 1.0, 's': 1.0, 'ms': 1e-3, 'm_s': 1.0, 'm_s2': 1.0, 'kg': 1.0}
+#: The unit of a length told in the craft's own rotor's radii.
+IN_RADII = 'R'
 _VALUE = re.compile(r'^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)([A-Za-z_]\w*)?$')
 _TOKEN = re.compile(r'[()]|[^\s()]+')
 _PACK_FMT = 'I I 6f 6f 6f I f 6f I 2f'
@@ -59,6 +61,8 @@ class AeroLispCompiler:
         self.latent_dim = K_MODES
         self.symbols = {'MAX_SYS_K': aircraft_compile.MAX_SYS_K, **(symbols or {})}
         self.state = None
+        #: What the helicopter in hand turns itself over by (`solved.tumbled`), named by its aerodynamics and its dynamics (`aeroblocks`).
+        self.main_rotor, self.tumbled = None, None
 
     def _val(self, v):
         if not isinstance(v, (str, int, float)):
@@ -69,9 +73,10 @@ class AeroLispCompiler:
         if t in self.symbols:
             return float(self.symbols[t])
         m = _VALUE.match(t)
-        if not m or (m.group(2) or '') not in UNITS:
+        units = {**UNITS, IN_RADII: self.symbols[RADIUS]} if RADIUS in self.symbols else UNITS
+        if not m or (m.group(2) or '') not in units:
             raise SyntaxError(f'{t!r} is no value')
-        return float(m.group(1)) * UNITS[m.group(2) or '']
+        return float(m.group(1)) * units[m.group(2) or '']
 
     def _mode(self, name):
         if name not in LATENT_SYMBOL_MAP:

@@ -22,8 +22,6 @@ from machine.body import figure, mechatronics
 
 #: The camera's distance, what it looks at and the half height it holds, m.
 DISTANCE, CENTRE, REACH = 3.2, (0.0, 0.84, 0.0), 0.92
-#: How much of what lies behind it a garment covers where the robot is seen through its clothes.
-SHEER = 0.38
 #: How far about its middle the robot is taken to reach, REACHes: the raster's range of depth.
 DEEP_OF = 1.4
 
@@ -321,7 +319,7 @@ def _through(who, stood, laid, heat, bare, draw):
     angles, root = stood
     frames = bare.frames_at(angles, root)
     under = draw((*bare.pose(angles, root=root, _frames=frames), bare.uv, _heated(bare, heat), bare.index))
-    depth, colour = raster_under.seen(SHEER, under, [draw(mesh) for mesh in cloth_worn.on(who).apart(laid)])
+    depth, colour = raster_under.seen(raster_under.SHEER, under, [draw(mesh) for mesh in cloth_worn.on(who).apart(laid)])
     return depth, colour, (bare, frames, under[0])
 
 

@@ -1,5 +1,5 @@
 """A rotor craft's law walked beside its scalar twin: a pass of each kind, at each flight state."""
-from machine.aircraft import aerobatics, aerokin, helicopter, ornithopter, weather
+from machine.aircraft import aerobatics, aerokin, heli700, helicopter, ornithopter, weather
 from tools.cores import trace
 from tools.cores.orders import same
 from walked_kit import Replayed, walked
@@ -118,12 +118,12 @@ class Flown(Replayed):
 
 
 def test_a_rotor_crafts_law_beside_its_scalar_twin(report):
-    """The helicopter's and the ornithopter's routine flown 40 s by the compiled law, the scalar law beside it at each
+    """The helicopters' and the ornithopter's routine flown 40 s by the compiled law, the scalar law beside it at each
     pass - through every stunt, a fall and its burn -; then the two told a pass of each kind of row the routine
     asks, at each of the flight's states - standing, hovering, sinking, at speed, falling, in its burn - and a reset,
     in every order of the flags the law stands in: the compiled step answers as the scalar one, C and numpy bit for bit, and the two
     stand in the same flags."""
-    for craft in (helicopter, ornithopter):
+    for craft in (helicopter, heli700, ornithopter):
         name = craft.__name__.rpartition('.')[2]
         worst, astray, rows, states = flown(craft)
         report.check("the %s's routine flown whole, its compiled law answers as its scalar twin at every pass" % name,

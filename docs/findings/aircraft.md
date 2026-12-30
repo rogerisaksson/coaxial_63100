@@ -194,7 +194,7 @@ the helicopter's frame faces (the frames 64 mm apart, the board too wide).
 | ornithopter, a pair | 304 | 42 x 40 | behind the can in the thorax |
 | aerobat, each | 292 | 42 x 40 | behind the can in the cowl |
 
-Layers (S on a page): shell, frame (the quad's two plates, the heli's
+Layers (U on a page): shell, frame (the quad's two plates, the heli's
 frames and tray, the orni's spine, the aerobat's longerons, firewall, spar
 and ribs), pack (a 6S brick, 140 x 45 x 40 mm, or the heli's tray lit),
 bare (shafts, mast, swashplate, cranks, spars, every blade and surface).

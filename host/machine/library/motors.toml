@@ -165,6 +165,19 @@ flux_vs = 0.00562
 pole_pairs = 7
 viscous_nms = 8.0e-4
 
+# A 700 class helicopter's motor: the 4530 stator's class, 12 slots on 10 poles, wound 525 KV, 0.565 kg, 12 mohm across two leads on its
+# maker's sheet; its flux its KV's as the 63100's is (14 x 0.00207 x 190 / 525 over 5 pole pairs, 2.1 mWb). No sheet states its inductance: 8 uH a
+# phase is the 63100's by the flux squared. On the 63 V pack it turns 30 000 rpm unloaded.
+[outrunner_4530_5p]
+can_m = 0.0557
+height_m = 0.0605
+kg = 0.565
+ohm = 0.006
+lq_h = 8.0e-6
+flux_vs = 0.002098
+pole_pairs = 5
+viscous_nms = 4.0e-5
+
 # A disc outrunner of the 80 mm class, 36 slots on 42 poles, 0.45 kg. The makers' sheets have the motor wound 100 KV:
 # 0.07 ohm a phase, 40 A for three minutes. Wound 130 KV here, ten thirteenths the turns: 0.041 ohm, 52 A at the
 # same copper loss, the motor's flux its KV's as the 63100's is (14 x 0.00207 x 190 / 130 over 21 pole pairs,

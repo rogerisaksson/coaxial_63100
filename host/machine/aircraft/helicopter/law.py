@@ -8,8 +8,7 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   IDLE_RAD_S, INERTIA, JERK, K_CYC, K_TAIL, K_THRUST, MASS_KG, RHO,
                                                   ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M, STUNT_BOOST,
                                                   STUNT_YAW_RAD_S, TAIL_M, TICTOC_HZ, TICTOC_RAD, W_TOP, WO_TURN,
-                                                  WO_WIND, YAW_ACC, YAW_KD, YAW_KP, CLEAR_LOOK_S, CLEAR_MARGIN_M,
-                                                  FIN_INV_M, FIN_REACH_M, FIN_UP_M, RIM_C, RIM_M, RIM_S, SKIM_M, inflow_v0,
+                                                  WO_WIND, YAW_ACC, YAW_KD, YAW_KP, CLEAR, inflow_v0,
                                                   rotor_drag, rotor_edge, rotor_thrust)
 from machine.aircraft.helicopter.flown import flown_step
 from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, jerked, learnt,
@@ -20,21 +19,7 @@ from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
 from machine.aircraft.so3_step import course_bound
 from tools.cores import bodied
 
-
-def clear_tan(h, v, inv, skim=0.0, fore=1.0):
-    """Maximum safe tilt tangent keeping both main rotor disc and tail fin above the floor - the disc's rim SKIM_M in it as
-    far as the row skims (`skim`), and then the fin by how much of the tilt lies `fore` and aft, which is what lowers it."""
-    y_cg = max(0.0, h + min(0.0, v) * CLEAR_LOOK_S) + SKID_M + FOOT_M
-    fin_drop = FIN_UP_M + inv * (FIN_INV_M - FIN_UP_M)
-    margin, reach = CLEAR_MARGIN_M - skim * (CLEAR_MARGIN_M + SKIM_M), FIN_REACH_M * (1.0 - skim * (1.0 - fore))
-    # the rim's lowest where the disc is leant: the hub over the middle upright, under it inverted
-    over = y_cg - margin
-    q = max(0.0, min(1.0, over / RIM_M))
-    free = float(over >= ROTOR_R + inv * (RIM_M - ROTOR_R))
-    sin_disc = max(free, min(1.0, q * RIM_C + (1.0 - 2.0 * inv) * math.sqrt(1.0 - q * q) * RIM_S))
-    sin_fin = max(0.0, min(1.0, (y_cg - fin_drop - CLEAR_MARGIN_M) / max(reach, 1e-6)))
-    sin_c = min(sin_disc, sin_fin)
-    return sin_c / math.sqrt(max(1.0 - sin_c * sin_c, 1e-12))
+clear_tan = CLEAR.tan
 
 
 class Core:

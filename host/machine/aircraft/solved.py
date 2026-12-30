@@ -14,7 +14,7 @@ stiffness meeting its card's turn and course cascade needs (`loops.design`) on 3
 import math
 
 from machine.aircraft import design, polars
-from machine.solver import drivetrain, loops
+from machine.solver import aero as solver_aero, drivetrain, loops, tumbles
 
 #: A loop's dead time in its law's steps: one of transport and half a one of hold.
 DEAD_STEPS = 1.5
@@ -44,6 +44,21 @@ def servo_hold(aero):
     """Half the longest frame of a craft's servos, s: the mean a command waits on them (0 on rotors)."""
     return 0.5 * max((b['servo_frame'] for b in aero.values() if isinstance(b, dict) and 'servo_frame' in b),
                      default=0.0)
+
+
+def tumbled(main_rotor, body, main_speed):
+    """What a helicopter turns itself over by (`solver.tumbles.On`): its `main_rotor`'s and its `body`'s blocks, its motor at `main_speed`, rad/s."""
+    resists = solver_aero.hub_held(*(main_rotor[key] for key in ('k_cyclic', 'cyclic_limit', 'flap_over', 'lock_eighth', 'main_gear')))
+    return tumbles.On(main_rotor['k_cyclic'] * main_speed * main_speed, math.hypot(*resists) * main_speed,
+                      tuple(body[key] for key in ('inertia_xx', 'inertia_yy', 'inertia_zz')))
+
+
+def disc_comes(aero, dynamics):
+    """How long a hingeless main rotor's disc is on its way to where its cyclic puts it, a first-order lag, s (`solver.aero.disc_held`): none on a craft without."""
+    mr = aero.get('main_rotor', {})
+    if 'flap_over' not in mr:
+        return 0.0
+    return mr['main_gear'] / (solver_aero.disc_held(mr['flap_over'], mr['lock_eighth'])[0] * dynamics['governor']['main_speed'])
 
 
 def drive(aero, dynamics, pull_cfg, ref_radius):
@@ -105,11 +120,13 @@ def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None
 
     motion = math.tau * kinematics['oscillator']['tictoc_frequency']
     along = math.sqrt(kinematics['horizontal']['spot_kp'])
-    tilt_needs = {'motion': loops.stiffness(1.0, mf * motion),
-                  'cascade': loops.stiffness(1.0, cf * along)}
     left = loops.margin(zeta) - delay_rad
     dead_stiff = loops.stiffness(1.0, loops.natural(dead_s, zeta, left))
-    tilt_ceilings = {'dead time': dead_stiff}
+    comes_s = disc_comes(aero, dynamics)
+    # a hingeless head's disc comes round after its cyclic, no loop round it stiffer than that lets it be: its law lays a figure's turn ahead
+    # of the loop, by what the head resists that turn by (`solver.aero.hub_held`), and asks the loop for the rest alone
+    tilt_needs = {**({} if comes_s > 0.0 else {'motion': loops.stiffness(1.0, mf * motion)}), 'cascade': loops.stiffness(1.0, cf * along)}
+    tilt_ceilings = {'dead time': loops.stiffness(1.0, loops.natural(dead_s, zeta, left, (comes_s,))) if comes_s > 0.0 else dead_stiff}
     drv = drive(aero, dynamics, pull_cfg, ref_radius)
     for loop, key in TILT_AXES:
         moment, rate = drv[loop]

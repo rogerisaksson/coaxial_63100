@@ -1,15 +1,15 @@
-"""The crafts: the quad, the helicopter, the ornithopter and the aerobat, their air and courses."""
+"""The crafts: the quad, two helicopters, the ornithopter and the aerobat, their air and courses."""
 import glob
 import os
 
 from machine.errors import MachineError
 
-#: The crafts' texts (lisp/aircraft), each kind's own by its kind: COAXIAL_QUAD, COAXIAL_HELICOPTER,
-#: COAXIAL_ORNITHOPTER or COAXIAL_AEROBAT in the environment names another a process flies as that kind - a
+#: The crafts' texts (lisp/aircraft), each kind's own by its kind - the 550 class helicopter, and the 700 class one of our own,
+#: that its page flies -: COAXIAL_QUAD, COAXIAL_HELICOPTER, COAXIAL_HELI700, COAXIAL_ORNITHOPTER or COAXIAL_AEROBAT in the environment names another a process flies as that kind - a
 #: variant, `<own>_<variant>.lisp`: its own vehicle (its blocks: frame, rotors, governor, masses) on its kind's
 #: flights (lisp/aircraft/flights/<own>.lisp).
 LISP = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'lisp', 'aircraft')
-CRAFTS = {'quad': 'quadcopter', 'helicopter': 'helicopter', 'ornithopter': 'ornithopter', 'aerobat': 'aerobat'}
+CRAFTS = {'quad': 'quadcopter', 'helicopter': 'helicopter', 'heli700': 'heli700', 'ornithopter': 'ornithopter', 'aerobat': 'aerobat'}
 
 
 def variants(kind):

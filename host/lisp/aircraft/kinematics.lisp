@@ -23,6 +23,11 @@
 (defblock envelope flat_out_lean
   (hover_lean 30.0m_s2) (sky_lean 30.0m_s2))
 
+; The 700 class helicopter's: 12 m/s round 3.5 m, 4.2 g across and a lap in 1.8 s. On its way its disc draws less torque for a pull than
+; standing: what holds 3.9 g there holds 5.2 here.
+(defblock horizontal smack_orbit
+  (orbit_radius 3.5m) (orbit_speed 12.0m_s) (lap_duration 1.8326s))
+
 ; The tic-toc at 2.5 Hz: 1200 deg/s through its middle, its height held within 0.05 m; 3 Hz took 51 A.
 (defblock oscillator heli_3d_tictoc
   (tictoc_frequency 2.5Hz))

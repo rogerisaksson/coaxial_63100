@@ -34,8 +34,10 @@ SPECS = ('machine/library/*.toml', 'machine/humanoids/*.toml', 'machine/aircraft
 #: no value the solver could derive.
 CEILING = {
     # 72: aerobat wing_chord_m and tail_arm_m derived from Extra 300 geometry (`aerobat_form`); 77: the
-    # receiver's servo bus and each craft's servos as bought (`servoed`)
-    'machine/aircraft/crafts.toml': 77,
+    # receiver's servo bus and each craft's servos as bought (`servoed`); 113: a helicopter of our own beside it, of the 700 class - a
+    # blade as bought (its mass, its root, how often it flaps a turn), its motor, its head's speed, how far its horns turn, its own
+    # pack of cells and leads, its ball's tilt, bow and ends: parts bought and construction, none the solver derives
+    'machine/aircraft/crafts.toml': 113,
     # 990: board_link_f moved from [pack] onto the inverter board's `[input]` stage in `inverters.toml`; 1013: the
     # shoulder's roll as built - its joint, axis and anchor on the gimbal, its drive on the chest, its four-bar, its
     # pitch drive on the gimbal, its cloth: construction, none of it the solver's to derive; 1022: its chest's mount, a
@@ -124,16 +126,19 @@ CEILING = {
     # unit's flange - what a drive's drums are laid from; 94: the hard elastomer under a joint's shims - its
     # modulus, the strain it bears, its thickness -, the faces' air gone with it; 95: the load the faces are
     # shimmed to bear at rest; 98: what a joint's fit weighs by - aluminium's density, the bush's, the elastomer's;
-    # 118: a guard's filament, a hard urethane's seven figures off its maker's sheet
-    'machine/library/materials.toml': 118,
+    # 118: a guard's filament, a hard urethane's seven figures off its maker's sheet; 129: a canopy's panes', a
+    # polyetherimide's five, its marks', a PETG's
+    # seven, and its hull's, an ASA's six
+    'machine/library/materials.toml': 136,
     # 82: the three bought units' motors (G8115, G8108, G4310), six figures each off their maker's table, and
-    # the two's rotor's share of their mass, which their maker's stated inertia gives
-    'machine/library/motors.toml': 98,
-    'machine/library/propellers.toml': 18,
-    # 55: five bought model servos (HBL880, BLS272SV, BLS276SV, BLS177SV, BLS173SV), eleven figures each off
+    # the two's rotor's share of their mass, which their maker's stated inertia gives; 106: a 700 class helicopter's, eight
+    'machine/library/motors.toml': 106,
+    # 24: the 700 class helicopter's main blades and its tail's as bought, three figures each
+    'machine/library/propellers.toml': 24,
+    # 77: seven bought model servos (HBL880, RAZOR_C1, RAZOR_T1, BLS272SV, BLS276SV, BLS177SV, BLS173SV), eleven figures each off
     # their makers' sheets - two bus voltages, a 60-degree time and a stall torque at each, neutral, frame, dead
     # band, mass and travel
-    'machine/library/servos.toml': 55,
+    'machine/library/servos.toml': 77,
     # 85: physical atmosphere, indoor floor tribology, 15S LiPo cells, navigation sensors and boundary-layer wind
     'machine/library/world.toml': 93,
 }

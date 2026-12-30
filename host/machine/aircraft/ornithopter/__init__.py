@@ -23,7 +23,7 @@ from machine.aircraft.ornithopter.airframe import (AFT_Z, BLADE_PITCH, BODY_CDA,
                                                    MANIFEST, MASS_KG, PULL_MAX, RHO, ROTOR, ROTOR_INERTIA,
                                                    SANDSTORM_DIVE, SHOULDER_X, SHOULDER_Y, SKID_M, SKID_X, STREAMS,
                                                    STRUT_Z, STUNTS, W_TOP, WING_CHORD, WING_SPAN, flap_thrust,
-                                                   drive_loads, row_from_payload, wing_kinematics)
+                                                   drive_loads, lifted, row_from_payload, wing_kinematics)
 from machine.aircraft.ornithopter.law import Core
 from machine.aircraft.ornithopter.sky import Sky
 
@@ -45,6 +45,6 @@ __all__ = [
     'K_DRAG', 'K_PITCH', 'K_ROLL', 'K_THRUST', 'K_YAW', 'MANIFEST', 'MASS_KG', 'PULL_MAX',
     'RHO', 'ROTOR', 'ROTOR_INERTIA', 'SANDSTORM_DIVE', 'SHOULDER_X', 'SHOULDER_Y', 'SKID_M',
     'SKID_X', 'STREAMS', 'STRUT_Z', 'STUNTS', 'W_TOP', 'WING_CHORD', 'WING_SPAN',
-    'flap_thrust', 'drive_loads', 'row_from_payload', 'wing_kinematics', 'Core', 'Sky',
+    'flap_thrust', 'drive_loads', 'lifted', 'row_from_payload', 'wing_kinematics', 'Core', 'Sky',
     'COURSE_SPHERE', 'FLIER', 'COURSE_CARD', 'course_sphere', 'SWEEP',
 ]

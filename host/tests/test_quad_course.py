@@ -155,11 +155,11 @@ def test_it_flies_on_its_envelopes(report):
 
 def test_its_plan_is_computed_beforehand(report):
     """course.braked, what the bends ahead allow, a table a sphere: a sample's the least of
-    its bend's and the next's braked for; a bend past AHEAD_M asks nothing; a lap's passes
-    read one table."""
-    from machine.aircraft import helicopter
+    its bend's and the next's braked for, all the way round, and none so fast that its weight
+    pulls the craft along past what the bend leaves of its pull; a lap's passes read one table."""
+    from machine.aircraft import helicopter, quad
     by = helicopter.FLIER
-    asked, sphere = (course.BRAKE, by.swing_s, by.drag), course.quantized(by.share * helicopter.COURSE_SPHERE)
+    asked, sphere = (by.brake, by.swing_s, by.drag), course.quantized(by.share * helicopter.COURSE_SPHERE)
 
     def line_():
         """The helicopter's line, as it is laid."""
@@ -168,18 +168,18 @@ def test_its_plan_is_computed_beforehand(report):
     n = len(allowed)
     chain = max(abs(allowed[k] - min(local[k], allowed[(k + 1) % n] + gains[(k + 1) % n]))
                 for k in range(n))
-    was = course.AHEAD_M
-    try:
-        course.AHEAD_M = 2.0 * was
-        course.braked.cache_clear()
-        further = course.braked(line_(), sphere, *asked)[1]
-    finally:
-        course.AHEAD_M = was
-    report.check('each sample the least of its bend\'s and the next\'s braked for; looked '
-                 'twice as far ahead the same table',
-                 chain == 0.0 and further == allowed and min(gains) > 0.0
+    report.check('each sample the least of its bend\'s and the next\'s braked for, round the '
+                 'whole lap',
+                 chain == 0.0 and min(gains) >= 0.0
                  and 2.0 < math.sqrt(min(allowed)) < math.sqrt(max(allowed)) < 60.0,
                  '%.1f to %.1f m/s' % (math.sqrt(min(allowed)), math.sqrt(max(allowed))))
+    laid, g, left = course.track(course.HELI_WAYS), quad.GRAVITY, []
+    for square, way, curve in zip(allowed, laid['way'], laid['curve']):
+        along = sum(c * w for c, w in zip(curve, way))
+        across = [square * (c - along * w) + g * (float(i == 1) - way[1] * w) for i, (c, w) in enumerate(zip(curve, way))]
+        left.append(math.sqrt(max(0.0, sphere * sphere - sum(a * a for a in across))) + g * way[1] + by.drag * square)
+    report.check('... and in none does its weight pull it along past what the bend leaves of its pull',
+                 min(left) > -1e-6, '%.2f m/s^2 left at the least' % min(left))
     course.braked.cache_clear()
     route = {'at': 0.0, 'seen': {'dt': 0.02, 'full': sphere, 'pull': sphere}}
     speeds = [course.flown(route, course.track(course.HELI_WAYS), course.LAPS, 'lapped', by)['speed'] for _ in range(50)]

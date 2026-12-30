@@ -21,7 +21,7 @@ sys.path.insert(0, HOST)
 from terminal.views.quad.flight import STEP_S, TICK_S
 
 #: The most a card may take, s, by kind.
-LIMIT_S = {'quad': 120.0, 'helicopter': 115.0, 'ornithopter': 115.0, 'aerobat': 160.0}
+LIMIT_S = {'quad': 120.0, 'helicopter': 115.0, 'heli700': 115.0, 'ornithopter': 115.0, 'aerobat': 160.0}
 #: The passes a second the aerobat's card is stepped at, as its suites'.
 PASSES_HZ = 120.0
 

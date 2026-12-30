@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 import numpy as np
 
-from coaxial.audio import acoustics, voiced
+from coaxial.audio import acoustics, loads, voiced
 from machine.aircraft import compile as aircraft_compile, pull, quad
 from machine.solver import aero
 from tools.cores import sound
@@ -33,7 +33,7 @@ STATE_S, AHEAD_S = 0.02, 0.14
 #: What a scene begins with is left out of its levels, s.
 SETTLED_S = 0.3
 STILL = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
-AXES = (voiced.ACROSS, voiced.AHEAD, voiced.UP)
+AXES = (loads.ACROSS, loads.AHEAD, loads.UP)
 #: The brake's torque as the speeds are stepped, N m; the speeds, rad/s, and the loads at BRAKE_RAD_S, N m; each step's s.
 BRAKE_NM, SPEEDS, BRAKE_RAD_S, LOADS, STEP_S = 0.3, (100.0, 250.0, 467.0, 650.0), 467.0, (0.0, 0.6, 1.2, 2.4, 3.4), 1.2
 #: A 700 class head's gear, no whole ratio, and its speed, rad/s: its motor's tones close on themselves in no turn of it.
@@ -164,7 +164,7 @@ def step_of(x, k, each_s=STEP_S):
 
 def motor():
     """(the crafts' motor, the hub its tones are locked to: no blade on it)."""
-    of = voiced.Motor(aircraft_compile.MOTOR)
+    of = loads.Motor(aircraft_compile.MOTOR)
     none = (0.0,) * sound.STRIPS
     return of, sound.Hub(0, (0.0,) * 3, AXES, quad.DISC_R, (0.1,) * sound.STRIPS, none, none, none, orders=(of.order,))
 
@@ -192,13 +192,13 @@ def propelled(over_arm=False):
     arm = (voiced.QUAD_ARM_HALF_M, quad.DISC_M - voiced.QUAD_ARM_UP_M, float(over_arm))
     r, thrust, torque, volumes = blade
     hub = bare._replace(blades=2, radii=r, thrust=thrust, torque=torque, volumes=volumes, colour=acoustics.PROPELLER_COLOUR)
-    calm, wash = voiced.Seen(0.0, (0.0,) * 4, 0.0, 0.0, (), 0.0), voiced.Wash()
+    calm, wash = loads.Seen(0.0, (0.0,) * 4, 0.0, 0.0, (), 0.0), loads.Wash()
 
     def by(speed, across=lambda _t: 0.0, loud=1.0):
         def told(t):
             w = speed(t)
             nm = quad.K_DRAG * w * w
-            load = voiced.load(part, w, quad.K_THRUST * w * w, nm, of.tones(w, amps_of(w, nm)), calm._replace(t=t), wash=wash, beneath=arm)
+            load = loads.load(part, w, quad.K_THRUST * w * w, nm, of.tones(w, amps_of(w, nm)), calm._replace(t=t), wash=wash, beneath=arm)
             return Told([load._replace(hiss=loud * load.hiss)], [], (across(t), 0.0, 0.0))
         return told
     return hub, by
@@ -215,7 +215,7 @@ def thrown(seconds):
 
 def blown(wind, wing=None, rods=()):
     """A `wing` and `rods` held still in a `wind`, m/s by time; the bare hub beside them stands."""
-    return lambda t: Told([sound.Load(0.0, 0.0, 0.0)], voiced.shed(rods, wing, wind(t)))
+    return lambda t: Told([sound.Load(0.0, 0.0, 0.0)], loads.shed(rods, wing, wind(t)))
 
 
 def headed(collective, m_s=0.0):
@@ -300,7 +300,7 @@ def nasas(clear=None):
     stations, chord = aero.propeller_stations(2.0 * r, ROTOR_PITCH, chord_m=ROTOR_CHORD * r)
     blade_m2, disc_m2 = 2.0 * chord * r, math.pi * r * r
     gap = 1.0 if clear is None else clear * r + ROD_HALF_M
-    pull = 0.0 if clear is None else acoustics.arm_pull(ROD_HALF_M, gap, acoustics.mean_lift(ROTOR_N, blade_m2, w * r, voiced.RHO), blade_m2, disc_m2)
+    pull = 0.0 if clear is None else acoustics.arm_pull(ROD_HALF_M, gap, acoustics.mean_lift(ROTOR_N, blade_m2, w * r, loads.RHO), blade_m2, disc_m2)
     hub = sound.Hub(2, (0.0,) * 3, AXES, r, *acoustics.strips(stations, r, chord, thick=ROTOR_THICK))
     return hub, lambda _t: Told([sound.Load(w, ROTOR_N, ROTOR_NM, gap=gap, pull=pull)])
 

@@ -264,11 +264,21 @@ def digest(*parts):
     return sha.hexdigest()[:16]
 
 
+def _where(name, key, folder):
+    """The file `name` is kept in for its `key`."""
+    from machine.body import mechatronics
+    return os.path.join(os.path.dirname(mechatronics.CACHE), folder, KEPT % (name.replace(' ', '_'), key))
+
+
+def has(name, key, folder='rooms'):
+    """Whether `name` is kept for its `key` (`kept`)."""
+    return os.path.isfile(_where(name, key, folder))
+
+
 def kept(name, key, make, folder='rooms'):
     """{array name: array}: `make()`'s, kept as .cache/`folder`/`name`-`key`.npz and read from there after."""
     import numpy as np
-    from machine.body import mechatronics
-    path = os.path.join(os.path.dirname(mechatronics.CACHE), folder, KEPT % (name.replace(' ', '_'), key))
+    path = _where(name, key, folder)
     if os.path.isfile(path):
         # Denied, the name stands but another process lays it this moment: made anew, not waited on.
         with contextlib.suppress(PermissionError), np.load(path) as got:

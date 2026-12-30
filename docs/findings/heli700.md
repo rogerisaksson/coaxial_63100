@@ -1,92 +1,162 @@
 # Findings: the 700 class helicopter
 
-A helicopter of our own in the 700 class, every part a CAD solid laid from one
-page of numbers (`machine.aircraft.heli700.form`): the drive
-(`tools/render/heli_drive.py`), the rotors (`heli_rotor.py`), the frame
-(`heli_frame.py`), the canopy (`heli_canopy.py`). `heli_solids.py` weighs it,
-tries it for room and tells it to a STEP file, `heli_prints.py` to a printer.
-Held by `test_heli700.py`.
+A helicopter of our own in the 700 class beside the 550 class one, every part a
+CAD solid laid from one page of numbers (`machine.aircraft.heli_form.form`), no
+part a stand-in. `heli_solids.py` builds, weighs and tells it to a STEP file,
+`heli_prints.py` stands its prints, `heli_checked.py` looks it over, held by
+`test_heli700.py`. The terminal's HELICOPTER flies it
+(`machine/aircraft/heli700/`), held by `test_heli700_flown.py`; the 550 flies as
+it did, by `terminal/views/show_helicopter.py`.
 
 ## What it is
 
 | | |
 | --- | --- |
-| rotors | 1.558 m and 0.284 m, blades 690 and 105 mm |
+| rotors | 1.578 m and 0.304 m, blades 700 and 115 mm, 2 200 and 13 200 rpm |
 | drive | a 4530 class motor on the 63100 board, 10.13 : 1 in one ring of 57 teeth, 21 + 18 and 33 + 12 |
-| tail | a belt inside the boom off a pulley on the mast: HTD, 3 mm pitch, 6 mm broad, 687 teeth, on 59 and 12, 4.92 : 1; the tail's shaft 975 mm behind the mast |
-| weight | 5.02 kg with two 6S packs of 5 Ah, balanced 4 mm behind its mast |
-| inertia, kg m2 | 0.298 pitch, 0.355 yaw, 0.122 roll |
+| tail | a belt inside the boom off a pulley on the mast: HTD, 3 mm pitch, 687 teeth, on 66 and 11, 6 : 1 |
+| pack | two 6S of 5 Ah in series, 50 V, side by side on a deck |
+| weight | 6.40 kg, balanced 3 mm behind its mast |
+| inertia, kg m2 | 0.332 pitch, 0.379 yaw, 0.125 roll |
 
-- The board, the motor, the gear, the pulley, the mast, the swashplate and the
-  head stand on one axis, 30 mm from the ground to the board's heatsink, 315 to
-  the disc. The board is as high as its library says, 15 mm, and mostly air: a
-  laminate of 1.6, its parts, a finned strip. Drawn as a solid disc with the
-  strip under it once more, it held the whole craft 18 mm higher.
-- The belt is the size the class's own is sold in, 2 061 mm: its length says where
-  the tail stands (`heli_drive.belt_long`). The pulley is broader than the boom
-  (28 mm against 20): two rollers lead the belt's strands into it, 2 mm off
-  its wall.
-- The links that turn the blades stand on balls on the swashplate's turning star,
-  30 mm out toward each blade's arm, and lean 13 degrees. Led to the ring's
-  middle they leaned 27 and ended in the air over the ring.
+The board, the motor, the gear, the pulley, the mast, the swashplate and the
+head stand on one axis. The belt's length says where the tail stands
+(`heli_drive.belt_long`).
+
+## A head goes its own way
+
+A blade is a gyroscope. A head without hinges follows its frame only by its
+blades' stiffness, and resists the frame's turning (`solver.aero.disc_held`,
+within 2 % of the blades' own equation of motion stepped): a whole cyclic of
+159 N m turns the frame 838 deg/s and no faster, however light it is.
+
+- The law lays that resistance ahead of its loop (`law.steered`). The loop is no
+  stiffer than a disc that comes round in 17 ms lets it be, 164 1/s2 where a 550's is 901.
+- The figures turn as fast as eight tenths of the cyclic turns them
+  (`solver.tumbles`): half a turn over in 0.517 s, the tic-toc at 1.96 Hz.
+- The learner of what its actuators give must be told all they are asked for
+  (`airframe.asked_turn`). Told the frame's turn alone, it learnt 1.75 of a
+  cyclic that gave 1, and the rolls trailed by 50 degrees.
+- A pirouette through a flip goes at one rate. Paced as the flip is, it peaked at
+  1 125 deg/s and bent the mast by half as much again.
+
+## A faster head for its tail
+
+At 1 930 rpm a pirouetting figure asked 98 % of its tail. Slower figures were
+no way out. The head turned at 2 200 with the same motor, by its second stage:
+
+| head | tail | a whole cyclic turns it | hover |
+| --- | --- | --- | --- |
+| 1 930 rpm | 71 N | 734 deg/s | 419 W |
+| 2 200 rpm | 92 N | 838 deg/s | 550 W |
+
+No figure asks more than 81 % of the tail now, in any air. The blades are sold
+for 2 600 and 15 000 rpm.
+
+- The disc leans off its mast by the cyclic, and the tips reach the boom at 9.0
+  degrees. The law holds them 15 mm off (`airframe.held_back`) and the mast's
+  bending under 100 N m; the plant tells a strike on the boom.
+
+## What its board gives
+
+The board is bounded by its amps, so the motor turns as fast as the pack's volts
+allow. Straight up on war emergency power, the real pack, the heat in the loop:
+
+| | held for long | climb | after 4 s |
+| --- | --- | --- | --- |
+| the drive's own observer told no heatsink | 54 A | 16.9 m/s | 60 m |
+| told its board's | 64 to 90 A | 20.5 m/s | 71 m |
+
+- The laps showed it: planned on the 90 A the board said, the drive stood at 55,
+  the head sank to 1 900 rpm and two laps of six struck
+  (`docs/HARDWARE.md`, the drive's own junctions). Six of six are whole now, 22.6 to 23.2 s.
+
+## What its rotor takes on its way
+
+A disc that moves in its own plane meets more air to push, and draws less torque
+for the same pull (Glauert's momentum theory, `airframe.drawn`). Left out, the
+lap was planned on what the rotor holds standing, 28 s for two laps.
+
+- The plan's pull (`airframe.bends`) counts what the head gives as it slows 6 %
+  over a bend, and how fast it turns now. Told the governed speed always, a head
+  that had sunk in the climb was asked too much in the dive after it, and went
+  1.2 m off its line, into the house.
+- A falling bend is planned no faster than the pull left along its way holds the
+  craft (`course.braked`): with nothing left its weight sped it up through it.
+
+## Tips on the ground
+
+A tip gives 48 mm before it breaks. The show has them in the ground three times:
+down the runway in a tic-toc and back up it in a weave, 4 to 27 mm, and round
+the pad on its back, before it climbs 12 m in a second still on its back.
+
+- The ring's lean carries it round, so the height that lets a tip touch leaves
+  the lean nothing to steer by: told as deep as on the runway it swung out to
+  2.7 m. Told twice as deep and stood lower, a tip is on the pad 50 to 80 % of
+  the way, 34 mm deep at the most.
 
 ## The sides
 
-Two prints 10 mm thick, 243 x 198 mm, 157 g each, shaped by eight loads
-(`heli_plate.py`, the robot's optimiser): 6 g up the mast, 430 rad/s2 of
-pitch, the tail's 60 N, 10 g on one leg ahead and behind, the packs at 20 g
-ahead and down, a stalled servo. The outline as it is laid, solved anew,
-carries each of them more than the 2 times asked (`heli_plate.py --laid`).
+Two prints 10 mm thick, 196 g each, shaped by eight loads (`heli_plate.py`, the
+robot's optimiser): 8 g up the mast and its bending, a hard pitch, the tail's
+101 N, a landing on one leg, the packs at 20 g, a stalled servo. The outline as
+it is laid, solved anew, carries each 2.0 times or more (`--laid`).
 
 - The legs' edges are kept, 10 mm broad: left free, the optimiser drew each leg
-  as one thin strut. The rear leg's edge is kept on up to the boom's clamps:
-  kept to the front one's height it ended as a stump that carried nothing.
-- A side is one voxel through: its stiffness is badly conditioned, and conjugate
-  gradients took 26 s a load case where one sparse factor takes 0.4
-  (`topo_solve.moved(thin=True)`), 4e-6 apart.
+  as one thin strut.
+- A side is one voxel through: conjugate gradients took 26 s a load case where
+  one sparse factor takes 0.4 (`topo_solve.moved(thin=True)`), 4e-6 apart.
 
 ## How it swings
 
-By finite elements, the sides as thin shells, the boom, the mast and the bows
-as beams, the drive, the packs and the tail as masses, held by nothing:
+By finite elements, the sides as thin shells, the boom, the mast and the bows as
+beams, the rest as masses, held by nothing: 45, 48 and 61 to 70 Hz. The two
+blades beat twice a turn, 73 Hz, over all three.
 
-- The frame swings at 50 Hz up and down, 55 across, 87 fore and aft. The two
-  blades beat twice a turn: 68 Hz at 2 035 rpm, between those.
-- A boom reckoned alone, its root held stiff, misled: 67 Hz for the 40 x 38 mm tube, on the
-  beat, 94 for 50 x 48. With the sides that hold it the broader tube
-  swings at 62 and 63, nearer the beat: the tail shakes 32 g where the narrower
-  one's shakes 10 (10 N across the head, 5 N m over it, 1 950 to 2 200 rpm, the print
-  as stiff as told and three quarters of that).
-- Sides of 10 mm in place of 8, and the tray's floor run on aft to a third screw
-  either side, moved the swings across and fore and aft apart: 10 g for 26.
-- The head droops under load, and the beat with it: at 1 650 rpm it meets the
-  swing across, and the tail shakes 67 g. A power line's damper (Stockbridge's)
-  under the boom's end, two 6 g slugs on a strand of seven 0.6 mm steel wires
-  swinging at 52 Hz, takes that to 25 g and the board's from 20 to 8.
-- What damps in it is the strands sliding on one another: no number for it is
-  measured here. Reckoned with 2, 4 and 8 % the tail is left 28, 25 and 24 g;
-  tuned 8 Hz off, 44 to 53.
+- A boom reckoned alone, its root held stiff, misled: 67 Hz for the 40 x 38 mm
+  tube, 94 for 50 x 48. With the sides that hold it the broader one swings at 62,
+  nearer the beat, and shakes the tail three times as much.
+- A power line's damper hangs under the boom's end, two M8 nuts on arms of urethane, laid to
+  the swing the beat comes nearest, 68 Hz.
 
-## Room
+## The canopy
 
-- The swashplate at its whole travel, 4.8 mm up and down and 6.7 degrees over
-  any way: 15 mm over the frame and 4.5 mm off the canopy at the least, its
-  servos' rods with it.
-- No two parts stand in one another; the belt lies on its pulley and its
-  rollers.
+A head with a flat face, flat panes and a raked mouth for the eyes, a hood
+behind the mast on quarter turn fasteners, one of them upright so that it cannot
+shake loose into the rotor. The bubble snaps on two sprung buttons.
 
-## Prints
+- Flat between its sections, eight sides each: every pane is a flat print of clear
+  polyetherimide in an L shaped rebate, and the kernel builds the shell in 10 s
+  where a lofted one took minutes.
+- One filament a print. The hull is grey ASA, the frame and the face black carbon
+  filled nylon, the ring round the mouth orange PETG glued in; a wing's mark is
+  its first layer.
+- Hollowed by several near parallel cuts the shell came out inside out: one cut.
 
-Sixteen prints, none with a support, on the 256 mm printer: the sides and the
-fin lie, the tray lies on its floor, the clamps, the bows and the guide stand
-on their profile, the canopy in three. What leans more than 45 degrees over
-the bed is a bore's roof or the nose's, 6 mm broad (`heli_prints.overhung`).
+## The leads
 
-- The canopy is cut 150 mm ahead of the mast and over it: the nose (66 g) and the
-  middle (59 g) stand on that first cut, the tail (54 g) on its end. The skin
-  leans 42 degrees at the most, the nose's; the opening's edges 44. The opening
-  below closes ahead in an arch: with a square end its roof hung over 124 mm.
-- Each joint has a flange either side, 5 mm broad, drawn in over 7.5 mm: drawn in
-  over 5 it leaned 45 degrees and the wall's own lean on top.
-- The case at the boom's end stands on a spigot in it, its roof a funnel: the
-  spigot alone, in a box open ahead, touched no wall of that.
+Twenty leads, each from one terminal to another (`heli_wired.LEADS`).
+`heli_leads.py --write` lays them by what they need (`banded.py`): a field of
+distances round all parts, 0.8 mm fine, each lead an elastic band pushed out of
+them and off the others, all at once.
+
+- What it asked first was not a better line: the servos' plugs stood in another
+  order than their leads came down in, and the supply's pair had no hole through
+  a bridge.
+- Every size in it that comes of a division is held to a most before any memory is
+  asked: a place that is no number, a step of nought, a line told in um.
+
+## The eyes
+
+The crafts' own ball on its three motors in the nose, its mount turned 12
+degrees up, as much as it leans ahead at 11 m/s. On the motors alone the sight
+stood at an end 23 % of a lap. The picture taken off the middle of a wide lens
+too, 60 degrees off the mount's ahead at the most, it keeps its way.
+
+## Prints and room
+
+- No print asks for a support: what leans more than 45 degrees over the bed is
+  7 mm broad or less (`heli_prints.overhung`), and each fits the 256 mm printer.
+- `heli_checked.py` asks the kernel wherever two parts' faces cross. Tried without
+  the shells, as it was first, it passed a hood with no holes for its wings'
+  screws and one stud's head under a plate.

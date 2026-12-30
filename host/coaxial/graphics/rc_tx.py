@@ -59,6 +59,7 @@ _CRAFT_META = {
     'aerobat': ('AERO', 'THR', 'T', False),
     'quad': ('QUAD', 'THR', 'T', False),
     'helicopter': ('HELI', 'COL', 'C', True),
+    'heli700': ('HELI', 'COL', 'C', True),
     'ornithopter': ('ORNI', 'STR', 'S', True),
 }
 

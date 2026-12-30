@@ -25,6 +25,9 @@ M_GIVE, M_LAG = 67, 70
 M_HINGE, M_GRATE, M_RWAS_STUNT = 82, 83, 84
 M_ROFF, M_RST_U, M_RHRATE, M_RFDES, M_RHAS_F = 85, 92, 93, 94, 95
 MEM_ROTOR = 96
+#: ... and the helicopter's own past those: the moment its head has on the mast as reckoned, its motor's speed a pass ago.
+M_MAST, M_W_WAS = 96, 98
+MEM_HEAD = 99
 M_WSLOW, M_GUST2, M_PSLOW = 63, 66, 67
 M_LANDED, M_LAST_ROLL, M_AIRBORNE, M_ROTATED = 70, 71, 72, 73
 M_WINGBORNE, M_WING_AIR, M_FLOOR = 74, 75, 76
@@ -269,6 +272,16 @@ def unpack_rotor(core, mv):
                     mv[M_ROFF + 4], mv[M_ROFF + 5], mv[M_ROFF + 6])
     core.stunt_u, core.head_rate = mv[M_RST_U], mv[M_RHRATE]
     core.f_fed = mv[M_RFDES] if mv[M_RHAS_F] > 0.5 else None
+
+
+def pack_head(core, mv):
+    """Pack what the helicopter's law reckons its head by into `mv`: the moment on its mast, its motor's speed a pass ago."""
+    mv[M_MAST], mv[M_MAST + 1], mv[M_W_WAS] = core.mast[0], core.mast[1], core.w_was
+
+
+def unpack_head(core, mv):
+    """Unpack them from `mv`."""
+    core.mast, core.w_was = (mv[M_MAST], mv[M_MAST + 1]), mv[M_W_WAS]
 
 
 def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):

@@ -51,6 +51,10 @@ class Sky(quad.Sky):
         step's flew a pass on thrust 20 ms old - a rotor spooling 2 700 rad/s^2 read as 1.5 m/s of wind."""
         self.speeds = tuple(float(w) for w in speeds)
 
+    def loads(self) -> tuple[float, ...]:
+        """What its drives' rotors carry now of their own drag, on the controls its servos stand at."""
+        return self._loads(self.controls, getattr(self, 'share', 1.0))
+
     def _rubbed(self, place):
         """A blade's tip on the floor at `place` (`quad.Sky._rubbed`), going there at the head's own speed besides."""
         x, z, u, w = super()._rubbed(place)

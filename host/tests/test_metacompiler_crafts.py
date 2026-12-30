@@ -21,7 +21,7 @@ from structure_kit import HOST, Report, sources
 #: The crafts' spec's compilers, where a key it states is read: its polars, its blocks and its resolver.
 CRAFT_SOLVERS = ('machine/aircraft/polars.py', 'machine/aircraft/compile.py',
                  'machine/body/mechatronics.py', 'machine/aircraft/airframes.py', 'machine/aircraft/servoed.py',
-                 'machine/aircraft/compile_control.py', 'machine/aircraft/compile_parts.py')
+                 'machine/aircraft/compile_control.py', 'machine/aircraft/compile_parts.py', 'machine/aircraft/compile_heli700.py')
 
 
 def _scalars(block) -> dict[str, float]:
@@ -64,8 +64,8 @@ def test_a_craft_states_its_own_alone(r):
         base = resolved[cfg['extends']] if 'extends' in cfg else shared
         own = {key: value for key, value in cfg.items() if key != 'extends'}
         again += [(name, key) for key, value in own.items() if name != 'shared' and base.get(key) == value]
-        apart += [(name, key) for key in {*base, *own}
-                  if name != 'shared' and resolved[name].get(key) != own.get(key, base.get(key))]
+        laid = mechatronics.merged_table(base, own)               # a table of its own laid on the shared one, row by row
+        apart += [(name, key) for key in {*base, *own} if name != 'shared' and resolved[name].get(key) != laid[key]]
     r.check('no craft states again what it has of the shared or of its craft', not again, again)
     r.check("a craft resolved is the shared with its own laid on it, a variant its craft's",
             not apart and not any('extends' in cfg for cfg in resolved.values()), apart)
@@ -163,7 +163,7 @@ def test_a_quads_hover_is_solved_once(r):
     from machine.body import mechatronics
     from machine.solver import loops
     text = ''
-    for name in (path for path in CRAFT_SOLVERS if 'aircraft/compile' in path):
+    for name in (path for path in CRAFT_SOLVERS if 'aircraft/compile' in path and 'heli700' not in path):    # that lays its own rotors
         with open(os.path.join(HOST, *name.split('/')), encoding='utf-8') as f:
             text += f.read()
     r.check("the compiler duplicates neither the quad's thrust polar nor the rotor's ring",

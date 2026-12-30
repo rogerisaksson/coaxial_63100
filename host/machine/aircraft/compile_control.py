@@ -9,7 +9,7 @@ blocks (`solved.impedance`) and the observers' bandwidths off the quad's.
 import math
 from typing import Any
 
-from machine.aircraft import design as _d, polars, solved
+from machine.aircraft import compile_heli700 as _big, design as _d, polars, solved
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero, drivetrain, loops
 from motor.constants import AIR_GAMMA, AIR_GAS_CONSTANT, KELVIN_AT_ZERO_C
@@ -20,6 +20,7 @@ IMPEDANCES = {
     'quad_attitude_impedance': ('quad_x_body', 'quad', ('standard_airframe', 'quad_x_16x14')),
     'heli_3d_impedance': ('heli_pod_boom_body', 'heli', ('standard_airframe', 'swashplate_550_3d', 'tail_110_antitorque',
                                                          'swashplate_tail_load')),
+    'heli700_impedance': (_big.BODY, _big.CRAFT, ('standard_airframe', _big.HEAD, _big.TAIL, _big.LOAD)),
     'ornithopter_impedance': ('ornithopter_carapace_body', 'orni', ('standard_airframe', 'dune_4wing_flapper',
                                                                     'ornithopter_wing_load')),
     'aerobat_3d_impedance': ('aerobat_monoplane_body', 'aero', ('monoplane_airframe', 'unlimited_3d_monoplane',
@@ -130,12 +131,16 @@ def blocks(crafts, inv, ar, hover, aero_blk, body_blk, *, step_s, amb, pull_cfg,
     governors = _governors(crafts, inv, ar, hover, step_s=step_s, amb=amb, ctl=ctl, lib=lib, link=link)
     arena = _arena(crafts['aerobat'], inv, ar, hover[1])
     swings = _oscillators(crafts, ar, float(aero_blk['dune_4wing_flapper'][1]['k_lift']))
+    big = crafts[_big.CRAFT]
+    governors[_big.CRAFT] = _big.governor(big, governors['heli'], inv, fp, lib, amb=amb, v_frac=pull_cfg['v_frac'])
+    swings[_big.CRAFT] = _big.beat(big, ar, aero_blk, body_blk, governors[_big.CRAFT])
     impedances = _impedances(aero_blk, body_blk, governors, arena, swings, ctl=ctl, pull_cfg=pull_cfg)
     tilt_k = impedances['quad_attitude_impedance'][1]['stiffness']['attitude_pitch']
     return {
         'base_governor': ('governor', governors['base']),
         'quad_direct_governor': ('governor', governors['quad']),
         'heli_3d_governor': ('governor', governors['heli']),
+        'heli700_governor': ('governor', governors[_big.CRAFT]),
         'ornithopter_governor': ('governor', governors['orni']),
         'aerobat_3d_governor': ('governor', governors['aero']),
         **impedances,
@@ -147,6 +152,7 @@ def blocks(crafts, inv, ar, hover, aero_blk, body_blk, *, step_s, amb, pull_cfg,
         'orbit_circle': ('horizontal', arena['horizontal']),
         'base_tictoc_oscillator': ('oscillator', swings['quad']),
         'heli_tictoc_oscillator': ('oscillator', swings['heli']),
+        'heli700_oscillator': ('oscillator', swings[_big.CRAFT]),
         'ornithopter_flap_oscillator': ('oscillator', swings['orni']),
         'aerobat_harrier_oscillator': ('oscillator', swings['aero']),
         'hold_tolerances': ('hold', arena['hold']),

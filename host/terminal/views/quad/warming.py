@@ -22,7 +22,7 @@ def warm_tracks(flown, flight, craft):
         by = getattr(giver, 'by', None)
         if by is not None:
             sphere = course.quantized(min(flight['pull'], craft.course_sphere(flight['pull'])))
-            course.braked(course.track(giver.ways)['laid'], sphere, course.BRAKE, by.swing_s, by.drag)
+            course.braked(course.track(giver.ways)['laid'], sphere, by.brake, by.swing_s, by.drag)
 
 
 def _wait_kept(*objs):

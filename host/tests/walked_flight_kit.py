@@ -169,7 +169,7 @@ class Rotor(Machine):
 
     def __init__(self):
         self.r, self.jumped = rotor(), False
-        self.sky = types.SimpleNamespace(state=lambda *_drawn: {'vel': (0.0, 0.0, 0.0), 'turn': LEVEL}, step=lambda *_a, **_k: None)
+        self.sky = types.SimpleNamespace(state=lambda *_drawn: {'vel': (0.0, 0.0, 0.0), 'turn': LEVEL}, step=lambda *_a, **_k: None, wash=lambda: 0.0)
         self.flight = {'cells': flightpack.pack(), 'air': None, 'over': 0.0}
 
     def state(self):
@@ -210,6 +210,9 @@ class Sky:
     def state(self, _drawn=True):
         return {'hit': self.hit, 'at': (0.0, 0.0, 0.0), 'vel': (0.0, 0.0, 0.0), 'turn': LEVEL, 'spin': (0.0, 0.0, 0.0),
                 'acc': (0.0, 0.0, 0.0), 'h': 0.0, 'v': 0.0}
+
+    def wash(self):
+        return 0.0
 
     def stand(self, on):
         self.gates = bool(on)
@@ -393,8 +396,10 @@ def test_a_held_row_is_all_in(report):
     """Every craft's card: a row that waits to be `held` is eased in by its seconds. Held while it is eased is held where the
     easing is, not where the row goes: a stand 1.2 m under a line's end was passed in a step."""
     from terminal.views.aerobat import flight as aflight
+    from terminal.views.heli700 import flight as h7flight
     from terminal.views.ornithopter import flight as oflight
-    rows = [(name, *row) for name, page in (('quad', qflight), ('helicopter', hflight), ('ornithopter', oflight), ('aerobat', aflight))
+    rows = [(name, *row) for name, page in (('quad', qflight), ('helicopter', hflight), ('heli700', h7flight), ('ornithopter', oflight),
+                                            ('aerobat', aflight))
             for row in page.CARD]
     held = [(name, stage, seconds, over) for name, stage, _give, seconds, over, waits in rows if 'held' in waits.split()]
     late = [row for row in held if row[3] > row[2]]

@@ -30,3 +30,13 @@ blades = 2
 extends = "rotor_550"
 diameter_m = 0.220
 chord_m = 0.022
+
+[rotor_700]
+diameter_m = 1.578
+chord_m = 0.0585
+blades = 2
+
+[tail_115]
+extends = "rotor_700"
+diameter_m = 0.304
+chord_m = 0.030

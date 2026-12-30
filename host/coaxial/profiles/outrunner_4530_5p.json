@@ -1,0 +1,36 @@
+{
+  "name": "outrunner 4530 525 KV",
+  "note": "A 700 class helicopter's motor, 525 KV: 0.012 ohm across two leads on its maker's sheet, 0.006 a phase; its flux its KV's (14 x 0.00207 x 190 / 525 over 5 pole pairs); its q-axis inductance the 63100's by the flux squared, d-axis 0.8 of that. `tools/bench/commission.py` and `observer.autodetect` write a real motor over the record; a profile is how one is kept and put back.",
+  "slots": 12,
+  "drive": {
+    "motor_r": 0.006,
+    "motor_ld": 6.4e-06,
+    "motor_lq": 8e-06,
+    "motor_lambda": 0.002098,
+    "motor_pole_pairs": 5,
+    "drv_i_max": 5.0,
+    "drv_i_trip": 20.0,
+    "drv_v_frac": 0.95,
+    "drv_sign": 1,
+    "drv_w_lo": 500.0,
+    "drv_w_hi": 1000.0
+  },
+  "model": {
+    "r": 0.006,
+    "ld": 6.4e-06,
+    "lq": 8e-06,
+    "lambda": 0.002098,
+    "pole_pairs": 5,
+    "sat": 0.3,
+    "i_sat": 5.0,
+    "j": 5e-05,
+    "b": 4e-05,
+    "load": 0.0,
+    "v_dt": 0.0,
+    "i_knee": 0.3,
+    "vdc": 24.0,
+    "noise": 0.0,
+    "theta0": 0.0,
+    "sub": 4.0
+  }
+}

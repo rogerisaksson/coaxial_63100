@@ -19,7 +19,7 @@ from machine.aircraft.helicopter.airframe import (BLADE_PITCH, BODY_CDA, CARD, C
                                                   MANIFEST, MASS_KG, PULL_MAX, QUAD_MANIFEST, RHO, ROTOR,
                                                   ROTOR_INERTIA, ROTOR_R, SKID_M, SKID_X, STREAMS, STRUT_Z,
                                                   ROTOR_DRAGS, ROTOR_TURNS, STUNTS, TAIL_DEG, TAIL_INERTIA, TAIL_M,
-                                                  TAIL_R, W_TOP, rotor_thrust, drive_loads, mjcf,
+                                                  TAIL_R, W_TOP, lifted, rotor_thrust, drive_loads, mjcf,
                                                   row_from_payload)
 from machine.aircraft.helicopter.kit import SO3 as _SO3, quick as _quick
 from machine.aircraft.helicopter.law import Core
@@ -44,6 +44,6 @@ __all__ = [
     'LISP_PATH', 'MAIN_GEAR', 'MANIFEST', 'MASS_KG', 'PULL_MAX', 'QUAD_MANIFEST', 'RHO',
     'ROTOR', 'ROTOR_INERTIA', 'ROTOR_R', 'SKID_M', 'SKID_X', 'STREAMS', 'STRUT_Z',
     'ROTOR_DRAGS', 'ROTOR_TURNS', 'STUNTS', 'TAIL_DEG', 'TAIL_INERTIA', 'TAIL_M', 'TAIL_R',
-    'W_TOP', 'rotor_thrust', 'drive_loads', 'mjcf', 'row_from_payload', 'Core', 'Sky',
+    'W_TOP', 'lifted', 'rotor_thrust', 'drive_loads', 'mjcf', 'row_from_payload', 'Core', 'Sky',
     'COURSE_SPHERE', 'FLIER', 'COURSE_CARD', 'course_sphere', 'SWEEP',
 ]

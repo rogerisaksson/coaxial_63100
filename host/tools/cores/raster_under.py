@@ -18,6 +18,8 @@ from tools.cores import raster, raster_cloth
 #: Each entry's arguments, as `raster_cloth.ENTRIES` has them.
 ENTRIES = {'sorted': 'naaiia', 'held': 'nniaaaiiaaaaia', 'spread': 'niaa', 'turned': 'niaaaa', 'cleared': 'nndiiaiaaaia',
            'midway': 'niiaiaaaia', 'seen': 'nndfbfb'}
+#: How much of what lies behind it a garment or a craft's hull covers where what it hides is seen through it (`seen`).
+SHEER = 0.38
 #: The cells each way of the box the outer cloth's corners are sorted into; a face so little along a corner's way is none it comes out through
 #: (raster_under.c's RU_SIDE, RU_NONE).
 SIDE, NONE = 32, 1e-6

@@ -48,6 +48,7 @@ PAGES = {
     'desk': 'terminal.views.show_desk',
     'firmware': 'terminal.ui.asked',
     'gate_drivers': 'terminal.views.show_gate_drivers',
+    'heli700': 'terminal.views.show_heli700',
     'helicopter': 'terminal.views.show_helicopter',
     'humanoid': 'terminal.views.show_humanoid',
     'orientation': 'terminal.views.show_orientation',

@@ -6,26 +6,32 @@ import math
 AIRS, TOUCHES, SWUNG_M, STOPPED = (('still', 1), ('gusty', 4), ('constant', 2)), 2, 0.6, 0.05
 
 
-def _flown(card, air, seed, until):
+def flown(craft, card, air, seed, until, top, *, more=lambda _sky, _core, _ans: (), most_s=60.0):
     """[(stage, along, across the runway, m, its lowest point, m, whether a tip is on the runway, the tail's pitch)] a pass of
-    the helicopter's `card` from the spot its first row stands on to its stage `until`, and what it struck."""
-    from machine.aircraft import aerobatics, aerokin, airfield, helicopter, senses, weather
+    the `craft`'s `card` from the spot its first row stands on to its stage `until`, its drive's pull `top`, m/s^2, and what it struck; a
+    pass's row goes on with what `more` tells of the sky, the law and its answer; `most_s` of it at the most."""
+    from machine.aircraft import aerobatics, aerokin, airfield, senses, weather
     from tools.sim import decked, flights
     blows, eyes = None if air == 'still' else weather.air(seed, air), senses.eyes(seed)
-    sky, core, route, rows = helicopter.Sky(), helicopter.Core(), aerobatics.routine(card), []
+    sky, core, route, rows = craft.Sky(), craft.Core(), aerobatics.routine(card), []
     law, dt = aerokin.stood(sky, card[0][1]), flights.STEP_S
-    top = helicopter.K_THRUST * helicopter.W_TOP ** 2 / helicopter.MASS_KG
-    have = aerokin.HEADROOM * min(helicopter.PULL_MAX, top)
+    have = aerokin.HEADROOM * min(craft.PULL_MAX, top)
     s, c = math.sin(airfield.RUNWAY_RAD), math.cos(airfield.RUNWAY_RAD)
-    for k in range(int(60.0 / dt)):
+    for k in range(int(most_s / dt)):
         route['seen'] = dict(aerokin.seen(law, senses.told(eyes, sky.state(False)), dt, have, top), spent=False)
         stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
         if stage == until or sky.hit:
             break
         for state, ans in flights.stepped(sky, core, law, row, have, blows, eyes=eyes):
             x, z, low = float(state['at'][0]), float(state['at'][2]), decked.lowest(sky)
-            rows.append((stage, x * s + z * c, x * c - z * s, low, low <= 0.0, ans.controls[3]))
+            rows.append((stage, x * s + z * c, x * c - z * s, low, low <= 0.0, ans.controls[3], *more(sky, core, ans)))
     return rows, sky.hit
+
+
+def _flown(card, air, seed, until):
+    """`flown` of the 550 class helicopter."""
+    from machine.aircraft import helicopter
+    return flown(helicopter, card, air, seed, until, helicopter.K_THRUST * helicopter.W_TOP ** 2 / helicopter.MASS_KG)
 
 
 def test_the_helicopter_scrapes_its_blades_down_the_runway(report):

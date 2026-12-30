@@ -23,7 +23,7 @@ from tools.dev import background
 
 #: A flight's longest, s; the law's pass and the sky's step, s.
 LONGEST_S, PASS_S, STEP_S = 100.0, 0.02, 0.002
-WAYS = {'helicopter': 'HELI_WAYS', 'ornithopter': 'ORNI_WAYS'}
+WAYS = {'helicopter': 'HELI_WAYS', 'heli700': 'HELI_WAYS', 'ornithopter': 'ORNI_WAYS'}
 
 
 def crossed(was, at, k, struck=False):
@@ -49,8 +49,7 @@ def flown(job):
     sphere, card = course.craft_sphere(frame, None, laid_g), course.craft_card(ways, by)
     sky, core, law = craft.Sky(grounds.solids()), craft.Core(), aerokin.fresh()
     route, air = aerobatics.routine(card), weather.air(seed, kind)
-    w_top = pull.held(pull.I_MAX, craft.ROTOR)
-    top, whole = craft.K_THRUST * w_top * w_top / craft.MASS_KG, aerokin.HEADROOM * craft.PULL_MAX
+    top, whole = craft.lifted(pull.held(pull.I_MAX, craft.ROTOR)), aerokin.HEADROOM * craft.PULL_MAX
     lap_s, gate, misses, was, stage = 0.0, 0, {}, None, ''
     for k in range(int(LONGEST_S / PASS_S)):
         st = sky.state()

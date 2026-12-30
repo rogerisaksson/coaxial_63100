@@ -153,15 +153,71 @@ def propeller_bemt(diameter_m, pitch_m, blades=2, cd0=SECTION_CD0):
 
 
 def rotor_bemt(diameter_m, pitch_rad, gear_ratio=1.0, step_up=False, blades=2, chord_m=None,
-               aspect=ROTOR_DEFAULT_AR, *, cd0=SECTION_CD0):
-    """Collective-pitch symmetric rotor `(C_T, C_P)` referred to the motor shaft across `gear_ratio`."""
+               aspect=ROTOR_DEFAULT_AR, *, cd0=SECTION_CD0, power=1.0):
+    """Collective-pitch symmetric rotor `(C_T, C_P)` referred to the motor shaft across `gear_ratio`; `power` what of its blade
+    elements' power a craft's polar is taken with."""
     g = float(gear_ratio)
     chord = float(chord_m) if chord_m is not None else 0.5 * float(diameter_m) / float(aspect)
     ct_h, cp_h = _bemt_strip(rotor_stations(diameter_m, pitch_rad, chord, blades, cd0))
     g2 = g * g
     if step_up:
         return round(ct_h * g2, 6), round(cp_h * g2 * g, 6)
-    return round(ct_h / g2, 7), round(0.5 * cp_h / (g2 * g), 8)
+    return round(ct_h / g2, 7), round(power * cp_h / (g2 * g), 8)
+
+
+def bar_inertia(kg, root_m, tip_m):
+    """A blade's inertia about its mast, kg m^2: a bar of `kg` alike from `root_m` out to `tip_m`."""
+    root, tip = float(root_m), float(tip_m)
+    return float(kg) * (tip * tip + tip * root + root * root) / 3.0
+
+
+def lock_eighth(blade_j, *, rho, diameter_m, chord_m):
+    """An eighth of a blade's Lock number, `blade_j` its inertia, kg m^2: how hard the air holds its flapping, a unit of its inertia's."""
+    square = 0.25 * float(diameter_m) * float(diameter_m)
+    return float(rho) * lift_slope(float(diameter_m), float(chord_m)) * float(chord_m) * (square * square) / (8.0 * float(blade_j))
+
+
+def leant(over, eighth):
+    """The share of a cyclic pitch a hingeless head's disc leans off its mast by, held still: its blades' flap stiffness over one a turn `over`, an eighth of
+    their Lock number `eighth` - known(form: a hovering blade's first flap harmonic)."""
+    return float(eighth) / math.hypot(float(over), float(eighth))
+
+
+def flapped(flap_per_rev, blade_j, **blade):
+    """How a hingeless head's blades, `blade_j` kg m^2 each and `blade` their rest, take a cyclic pitch, flapping at `flap_per_rev` of the head's turns
+    as its dampers have them: (the share of it they flap after (`leant`), the share of it they still meet the air at)."""
+    over, eighth = float(flap_per_rev) * float(flap_per_rev) - 1.0, lock_eighth(blade_j, **blade)
+    return leant(over, eighth), over / math.hypot(over, eighth)
+
+
+def disc_held(over, eighth):
+    """How a hingeless head's disc goes with the frame it stands on, its blades' flap stiffness over one a turn `over`, an eighth of their Lock number
+    `eighth`: (how fast it comes to where it stands and turns round on its way there, a radian of the head's turn; what of its hub's stiffness it
+    resists the frame's turning by, against it and across it, a share of the head's speed the frame turns at) - known(form: the blades' first flap
+    harmonic over a turning hub, the slower of its two modes)."""
+    against, across = eighth * (2.0 + over), 2.0 * over - eighth * eighth
+    free, held = 4.0 + eighth * eighth, over * over + eighth * eighth
+    return against / free, across / free, against / held, across / held
+
+
+def hub_moment(cyclic_rad, flap_per_rev, blade_j, blades, **blade):
+    """A hingeless head's moment on its mast at `cyclic_rad` of blade pitch, N m a (rad/s)^2 of its own speed: its blades flap after that (`flapped`,
+    `blade` its rest) and carry half each their centrifugal stiffness over one a turn to the mast."""
+    over = float(flap_per_rev) * float(flap_per_rev) - 1.0
+    return 0.5 * float(blades) * float(blade_j) * over * float(cyclic_rad) * flapped(flap_per_rev, blade_j, **blade)[0]
+
+
+def hub_held(k_cyclic, cyclic_rad, over, eighth, gear):
+    """What a head whose whole cyclic, `cyclic_rad`, turns its mast by `k_cyclic`, N m a (rad/s)^2 of its motor, `gear` turns a turn of its own, resists the
+    frame's turning by (`disc_held`): (against it, across it), N m a rad/s a rad/s of the motor."""
+    hub = float(k_cyclic) * float(gear) * math.hypot(over, eighth) / (eighth * float(cyclic_rad))
+    return tuple(hub * share for share in disc_held(over, eighth)[2:])
+
+
+def coned(radius_m, over):
+    """How a hingeless head's pull bends its blades up beside how the frame's turning leans them, N m of its mast's moment an N of the pull: its blades' lift three
+    quarters out, held by their centrifugal pull and their stiffness, `over` one a turn - known(form: a blade's mean flap)."""
+    return 0.375 * float(radius_m) * float(over) / (1.0 + float(over))
 
 
 def flapping_polar(span_m, chord_m, stroke_rad, pitch_rad, sweep_rad, gear_ratio):

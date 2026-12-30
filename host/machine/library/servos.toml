@@ -19,6 +19,30 @@ dead_band_deg = 0.08
 mass_kg = 0.0732
 travel_deg = 60.0
 
+[RAZOR_C1]
+# Theta brushless, a 550-800 helicopter's cyclic, 40 x 20 x 38 mm. A dealer's listing (HeliDirect) at its 5 A setting: 0.067 s / 44 kgf cm at
+# 7.4 V, 0.056 s / 48 kgf cm at 8.4 V; 1520 us, taken as the class's 333 Hz; dead band not told, a 1520 us servo's 0.0008 ms; 73 g.
+volts = [7.4, 8.4]
+seconds_60deg = [0.067, 0.056]
+stall_nm = [4.3149, 4.7072]
+neutral_us = 1520
+frame_hz = 333
+dead_band_deg = 0.08
+mass_kg = 0.073
+travel_deg = 60.0
+
+[RAZOR_T1]
+# Theta brushless, a helicopter's tail, of the cyclic one's size. Dealers' listings at its 5 A setting: 0.044 s / 27 kgf cm at 7.4 V, 0.039 s /
+# 30 kgf cm at 8.4 V; 760 us, 50 to 1000 Hz; dead band not told, a 760 us servo's 0.0004 ms; its mass not told, the cyclic one's.
+volts = [7.4, 8.4]
+seconds_60deg = [0.044, 0.039]
+stall_nm = [2.6478, 2.9420]
+neutral_us = 760
+frame_hz = 1000
+dead_band_deg = 0.08
+mass_kg = 0.073
+travel_deg = 60.0
+
 [BLS272SV]
 # Heli cyclic. futabausa.com BLS272SV spec sheet: 0.09 s / 11.2 kgf cm at 6.6 V, 0.08 s at 7.4 V;
 # 7.4 V torque 166 oz in (AMain's listing). Frame: Spirit System's servo list, Futaba's 1520 us

@@ -33,7 +33,7 @@ MIB, GIB, STATM = 2**20, 2**30, '/proc/self/statm'
 HOVER_AHEAD = {
     'imu': ('coaxial.draw.easel', 'render', False),
     'quad': ('coaxial.graphics.quadcopter', 'render', True),
-    'helicopter': ('coaxial.graphics.helicopter', 'render', True),
+    'helicopter': ('coaxial.graphics.heli700', 'render', True),
     'ornithopter': ('coaxial.graphics.ornithopter', 'render', True),
     'aerobat': ('coaxial.graphics.aerobat', 'render', True),
     'humanoid': ('coaxial.graphics.gynoid', 'render', True),

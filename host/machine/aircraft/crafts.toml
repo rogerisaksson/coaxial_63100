@@ -36,6 +36,7 @@ hub_m = [0.06, 0.03, 0.06]
 extends = "quadcopter"
 propeller = "APC_15x13E"
 
+# The 550 class helicopter, the first (`terminal/views/show_helicopter.py`); the terminal's HELICOPTER is the 700 class one (`[heli700]`).
 [helicopter]
 main_rotor = "rotor_550"
 tail_rotor = "tail_110"
@@ -62,6 +63,72 @@ skid_h_m = 0.15
 skid_span_m = 0.17
 strut_aft_m = -0.10
 strut_fore_m = 0.16
+
+[heli700]
+# The 700 class machine of our own (`heli_form.form`), its mass as its solids weigh it (`tools/render/heli_solids.py`), its places from
+# where it balances: the disc over that, the skids under.
+main_rotor = "rotor_700"
+tail_rotor = "tail_115"
+motor = "outrunner_4530_5p"
+mass_kg = 6.40
+# The three swashplate servos (CCPM at 120 degrees) and the tail pitch servo, as the class is flown hardest, on a bus of 8.4 V: 28 degrees of
+# a blade's pitch, turned at 2 200 rpm, want 2.7 N m of a cyclic servo at the most, and it has 4.7; the tail's two blades 1.1 at their whole
+# pitch, turning themselves flat, and it has 2.9 - one of 1.0 stood still there. The onboard computer drives the tail's at 1 kHz.
+servo_volts = 8.4
+swash_servo = "RAZOR_C1"
+tail_servo = "RAZOR_T1"
+# How far either turns for the whole of its controls, as its horn and the linkage have it (`tools/render/heli_rotor.py`, `heli_tail.py`): 12 mm of
+# the swashplate's balls on a 20 mm horn, 2.0 mm of the tail's rod on 7.
+swash_travel_deg = 36.5
+tail_travel_deg = 16.2
+# A blade as it is bought, its root at the head's bolt; how often it flaps a turn, a carbon blade on a head as good as stiff: that carries the cyclic
+# to the mast.
+blade_kg = 0.182
+blade_root_m = 0.089
+flap_per_rev = 1.14
+disc_height_m = 0.166
+# Pitched as a 3D machine is flown hardest: 8 g for a moment. The inverter's war emergency power holds 4.9: more is pulled out of the head's own
+# turning, 2.8 kJ, for a quarter of a second at a time.
+collective_deg = 12.0
+# The cyclic is what turns it over: its blades go their own way, as a gyroscope does, and the frame turns no faster than a whole cyclic makes good
+# of that, 840 deg/s. Flapped, a blade meets the air at half of it.
+cyclic_deg = 16.0
+# The head governed at 0.525 of the sound's speed at its tips, 2 200 rpm, its blades sold for 2 600: at 1 930 its tail had 71 N where it has 92, a
+# whole cyclic turned it 734 deg/s. The two blades beat at 73 Hz, over the frame's three lowest swings, 45, 48 and 61 to 70. The pack half spent
+# turns it 4 % faster at the most: that is all its boost.
+tip_mach = 0.525
+# One ring of 57 teeth, two stages: 21 and 18, 33 and 12 (`heli_form.form.GEARS`). The board is bounded by its amps, so the motor is turned as
+# fast as the pack's volts allow, whatever the head's speed: at 11.6, the head at 1 930 rpm, it climbed 17.1 m/s at the most and 62 m in 4 s; so, 16.9 and 60.
+main_gear = 10.130
+tail_boom_m = 0.966
+# The tail's blade at 23.5 degrees meets the air at 15 at three quarters of its radius, where it stalls.
+tail_pitch_deg = 23.5
+# The tail's belt, 66 teeth on 11: the tail rotor's turns a main rotor turn, 13 200 rpm, its blades sold for 15 000. The longest its class flies: on
+# 105 mm at 1 930 rpm it held the mast at the whole collective, and had nothing over to turn the nose by. No figure of its card asks more than three
+# quarters of it, in any air.
+tail_belt = 6.0
+skid_h_m = 0.134
+skid_span_m = 0.093
+strut_aft_m = -0.152
+strut_fore_m = 0.148
+
+[heli700.gimbal]
+# Two cameras in a ball in its nose, its mount turned 12 deg up (`heli_form.form.BALL`), as much as it leans ahead at 40 km/h: there they look
+# level in the middle of their turns. They look along the way it goes, a little under it, and take a fifth of what it leans ahead, so that a
+# spurt is felt. How far the sight goes from the frame's own ahead, deg: roll, pan, tilt. The ball's motors go 40 either way of the mount; past
+# that the picture, 84 wide, is taken from the edge of what the lenses see, 160, and turned upright in the camera's own unit. On the motors alone
+# they stood at an end for 23 % of a lap, 62 off the way one frame in twenty; so, 25.
+tilt_deg = 3.0
+bow_share = 0.2
+ends_deg = [[-180.0, 180.0], [-60.0, 60.0], [-48.0, 72.0]]
+
+# Two 6S packs of 5 Ah in series, as the class is flown hardest (`heli_form.form.PACK`): a cell of that size has 1.2 mohm, the leads,
+# the plug and the pair in the hose 2.6.
+[heli700.flight_pack]
+series = 12
+cell_ah = 5.0
+cell_ohm = 0.0012
+lead_ohm = 0.0026
 
 [ornithopter]
 # The ornithopter's four wing controls' servos: a wing's pitch as a rotor blade's, the fastest a gram.

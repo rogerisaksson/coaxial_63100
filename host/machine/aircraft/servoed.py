@@ -39,29 +39,34 @@ def _unmix(mix):
     return [[sum(mix[k][c] * aug[k][n + j] for k in range(n)) for j in range(n)] for c in range(len(mix[0]))]
 
 
-def _rack(servos, names, volts, mix, axes=('pitch', 'roll', 'yaw')):
+def _rack(servos, names, volts, mix, axes=('pitch', 'roll', 'yaw'), turned_deg=()):
     """A rack of servos `names` on a `volts` bus under `mix` (a row a servo, its share of travel a
     unit of each control), the mix's inverse, as plain lists, and the law's axis each of the controls after
-    the first turns the craft about."""
+    the first turns the craft about; a servo turns its own travel for the whole of its controls, or what its linkage
+    asks of it, `turned_deg`."""
     rows = [rc_servo.at(servos[name], volts) for name in names]
     return {'names': list(names), 'rate': [r[0] for r in rows], 'stall': [r[1] for r in rows],
             'band': [r[2] for r in rows], 'frame': [r[3] for r in rows],
-            'travel': [math.radians(float(servos[name]['travel_deg'])) for name in names],
+            'travel': [math.radians(float(deg)) for deg in turned_deg or (servos[name]['travel_deg'] for name in names)],
             'mix': [list(map(float, row)) for row in mix],
             'unmix': _unmix([list(map(float, row)) for row in mix]), 'axes': list(axes)}
 
 
-def racks(crafts, servos):
-    """{craft: its rack} off the crafts' spec and the servos as bought: the helicopter's CCPM at 120
-    degrees, its collective and cyclic sharing the swashplate servos' travel as their pitches stand,
-    a tail pitch servo beside; the aerobat's three surfaces, its throttle none; the ornithopter's four."""
-    volts = float(crafts['shared']['servo_volts'])
-    he, ae, orn = crafts['helicopter'], crafts['aerobat'], crafts['ornithopter']
+def _swashed(servos, he, turned_deg=()):
+    """A helicopter's rack: CCPM at 120 degrees, its collective and cyclic sharing the swashplate servos' travel as their pitches stand, a tail pitch
+    servo beside."""
     coll, cyc = float(he['collective_deg']), float(he['cyclic_deg'])
     kc, kp = coll / (coll + cyc), cyc / (coll + cyc)
     ccpm = [[kc, kp * libm.cos(a), kp * libm.sin(a), 0.0] for a in (0.0, 2.0 * math.pi / 3.0, 4.0 * math.pi / 3.0)]
-    return {'helicopter': _rack(servos, [he['swash_servo']] * 3 + [he['tail_servo']], volts,
-                                ccpm + [[0.0, 0.0, 0.0, 1.0]]),
+    return _rack(servos, [he['swash_servo']] * 3 + [he['tail_servo']], float(he['servo_volts']), ccpm + [[0.0, 0.0, 0.0, 1.0]], turned_deg=turned_deg)
+
+
+def racks(crafts, servos):
+    """{craft: its rack} off the crafts' spec and the servos as bought: the helicopters' swashplates and tails (`_swashed`), the 700 class one's
+    servos turned as its own horns and linkage ask; the aerobat's three surfaces, its throttle none; the ornithopter's four."""
+    volts, big = float(crafts['shared']['servo_volts']), crafts['heli700']
+    ae, orn = crafts['aerobat'], crafts['ornithopter']
+    return {'helicopter': _swashed(servos, crafts['helicopter']), 'heli700': _swashed(servos, big, [big['swash_travel_deg']] * 3 + [big['tail_travel_deg']]),
             'aerobat': _rack(servos, [ae['surface_servo']] * 3, volts,
                              [[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]],
                              ('pitch', 'yaw', 'roll')),          # its elevator, ailerons about its nose, rudder

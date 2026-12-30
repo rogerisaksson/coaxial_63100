@@ -6,11 +6,10 @@ import math
 from typing import Any
 
 from machine import libm
-from machine.aircraft import aerobatics, aerokin, grounds, lining, pull, quad, so3_pack as P
-from machine.aircraft.helicopter.kit import SO3
+from machine.aircraft import aerobatics, aerokin, compile as aircraft_compile, grounds, lining, pull, quad, so3_pack as P
 
-#: Degree-to-radian factor, minimum-jerk polynomial coefficients, and precomputed flight bounds.
-DEG_TO_RAD = math.pi / 180.0
+#: The laws' own table (`helicopter.kit.SO3`), degree-to-radian factor, minimum-jerk polynomial coefficients, and precomputed flight bounds.
+SO3, DEG_TO_RAD = aircraft_compile.part('so3'), math.pi / 180.0
 _EASE_A, _EASE_B, _EASE_C = 10.0, 15.0, 6.0
 _GATE_RAD = grounds.GATES[0][3] * DEG_TO_RAD
 _HELD_COS = libm.cos(2.0 * aerokin.HELD_RAD)

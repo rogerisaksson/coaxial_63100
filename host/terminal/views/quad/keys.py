@@ -25,20 +25,24 @@ def _toggled(name):
     return bindings.did(lambda held: held.update({name: not held[name]}))
 
 
+def _undressed(held, key, _now):
+    """A layer of the craft off, or its last back on by the key in upper case (`quadcopter.LAYERS`)."""
+    held.update(see=(held['see'] + (1 if key.islower() else -1)) % len(quadcopter.LAYERS))
+
+
 _did, _cased = bindings.did, bindings.cased
 ROWS = (
     ('VIEW', '+ -', 'nearer, farther - the wheel too', (('+ -', 'ZOOM'),),
      dict.fromkeys('+=-_', lambda held, key, _now: held['zoomed'](ZOOM_STEP if key in '+=' else 1.0 / ZOOM_STEP))),
     ('FLIGHT', 'W', 'the wind blowing, or still', (('W', 'WIND'),), _cased('w', _did(lambda held: held['send'](wind=True)))),
     ('VIEW', 'T', "the rotors' thrust drawn, or not", (('T', 'THRUST'),), _cased('t', _toggled('arrows'))),
-    ('VIEW', 'S', 'the next of what is drawn: %s' % ', '.join(quadcopter.LAYERS), (('S', 'LAYER'),),
-     _cased('s', _did(lambda held: held.update(see=(held['see'] + 1) % len(quadcopter.LAYERS))))),
+    ('VIEW', 'U', 'undress a layer: whole, see-through, airframe, pack, bare; SHIFT+U one back on', (('U', 'UNDRESS'),), _cased('u', _undressed)),
     ('VIEW', 'L', "the course's line drawn, or not", (('L', 'LINE'),), _cased('l', _toggled('line'))),
     ('VIEW', 'C', "the carried camera's picture, or none", (('C', 'CAMERA'),), _cased('c', _toggled('carried'))),
     ('VIEW', 'F', 'Tektronix FOC vector scope, or none', (('F', 'FOC'),), _cased('f', _toggled('foc'))),
     ('VIEW', 'M', 'tactical gate radar, or none', (('M', 'RADAR'),), _cased('m', _toggled('radar'))),
-    ('VIEW', 'U', "the drives' power on a VU needle, the ground speed and the climb, or none", (('U', 'VU'),),
-     _cased('u', _toggled('vu'))),
+    ('VIEW', 'V', "the drives' power on a VU needle, the ground speed and the climb, or none", (('V', 'VU'),),
+     _cased('v', _toggled('vu'))),
     ('VIEW', 'X', 'MU/TH/UR raw hex telemetry bus strip, or none', (('X', 'HEX'),), _cased('x', _toggled('hex_bus'))),
     ('VIEW', 'I', 'FLIR thermal camera overdrive, or normal', (('I', 'FLIR'),), _cased('i', _toggled('flir'))),
     ('VIEW', 'H', 'artificial horizon pitch ladder, or none', (('H', 'HORIZON'),), _cased('h', _toggled('horizon'))),

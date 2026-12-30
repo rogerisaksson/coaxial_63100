@@ -22,10 +22,13 @@ from sound_played_kit import (test_a_flight_is_played_as_it_is_shown, test_a_hos
                               test_a_torn_row_is_not_read, test_this_systems_card_takes_silence)
 from sound_stand_kit import test_a_file_holds_a_sound_whole, test_every_machine_makes_the_same_sound
 from structure_kit import HOST, Report
-from coaxial.audio import acoustics, score, voiced
+from coaxial.audio import acoustics, loads, score, voiced
 from machine.solver import aero
 from tools.cores import sound
 from tools.sim import soundbench as bench
+
+#: How loud a craft ten metres off may be, dB(A), where that is over a small one's.
+LOUDEST = {'heli700': 90.0}
 
 
 def _still(load):
@@ -94,10 +97,10 @@ def test_a_propeller_on_the_bench(r):
         x = bench.Rig([one], 60.0, deg).recorded(_still(sound.Load(w, thrust, torque)), 1.0)[4800:]
         off = math.radians(90.0 - deg)
         for m in (1, 2, 3):
-            z = 2 * m * w * at_m / voiced.C * math.sin(off)
+            z = 2 * m * w * at_m / loads.C * math.sin(off)
             bessel = np.mean(np.cos(2 * m * (t := (np.arange(4096) + 0.5) * math.pi / 4096) - z * np.sin(t)))
-            gutin = abs(m * w / (math.sqrt(2.0) * math.pi * voiced.C * 60.0) * (
-                thrust * math.cos(off) - torque * voiced.C / (w * at_m * at_m)) * bessel)
+            gutin = abs(m * w / (math.sqrt(2.0) * math.pi * loads.C * 60.0) * (
+                thrust * math.cos(off) - torque * loads.C / (w * at_m * at_m)) * bessel)
             if acoustics.level(gutin) > 5.0:
                 worst = max(worst, abs(acoustics.level(gutin) - acoustics.level(bench.tone(x, m * w / math.pi))))
     r.check("a steady strip's tones are Gutin's", worst < 0.1, '%.3f dB off at the most' % worst)
@@ -141,7 +144,7 @@ def test_a_pitch_pulled_up_snaps(r):
 def test_a_wash_comes_late(r):
     """A rotor's wash after its pitch is pulled: none of it at once, its thrust's own in the end; walked in a thousand steps or in one
     the same, from none, from more and from the other way."""
-    held, off = acoustics.wash_m_s(300.0, math.pi * 0.625 ** 2, voiced.RHO), []
+    held, off = acoustics.wash_m_s(300.0, math.pi * 0.625 ** 2, loads.RHO), []
     for was, holds in ((0.0, held), (2.0 * held, held), (-held, held), (held, -0.5 * held), (held, 0.0)):
         for seconds in (0.004, 0.02, 0.1):
             now = was
@@ -178,7 +181,7 @@ def test_the_doppler_and_the_floor(r):
     """A tone carried toward the ear, away from it, met by an ear on its way and kept company, each to a part in a million, and pure:
     nothing 400 Hz off it, as often as the engine's stretches come; the floor's echo's first dip where the two ways differ by
     half a wave."""
-    f0, c, v = 14.0 * 467.0 / math.tau, voiced.C, 20.0
+    f0, c, v = 14.0 * 467.0 / math.tau, loads.C, 20.0
     cases = (((v, 0.0, 0.0), (200.0, 60.0, 0.0), (0.0,) * 3, 1.0 / (1.0 - v / c)), ((-v, 0.0, 0.0), (200.0, 60.0, 0.0), (0.0,) * 3, 1.0 / (1.0 + v / c)),
              ((0.0,) * 3, (200.0, 60.0, 0.0), (-v, 0.0, 0.0), 1.0 + v / c), ((v, 0.0, 0.0), (-6.0, 60.0, 0.0), (v, 0.0, 0.0), 1.0))
     off, rough = [], []
@@ -229,7 +232,7 @@ def test_an_ear_weighs_what_it_hears(r):
 
 def _flown(kind, voice, t, fast=9.0):
     """The state at `t` of a craft flown round the ear at `fast` m/s, its drives and its controls swung."""
-    base = {'quad': 420.0, 'helicopter': 700.0, 'ornithopter': 650.0, 'aerobat': 400.0}[kind]
+    base = {'quad': 420.0, 'helicopter': 700.0, 'heli700': 2330.0, 'ornithopter': 650.0, 'aerobat': 400.0}[kind]
     a, turn = 0.9 * t, 0.6 * math.sin(2.1 * t)
     c, s = math.cos(turn), math.sin(turn)
     vel = (fast * math.cos(a), 0.0, -fast * math.sin(a))
@@ -251,14 +254,15 @@ def test_a_crafts_state_is_told_as_it_loads(r):
             off = max(off, float(np.max(np.abs(said - row) / np.maximum(1e-6, np.abs(row)))))
         r.check("the %s's state is the C's as its twin's" % kind, off < 1e-7, '%.1e' % off)
     heli = voiced.voice('helicopter')
-    merits = [math.sqrt(abs(thrust) ** 3 / (2.0 * voiced.RHO * made.part.disc_m2)) / abs(torque * w)
+    merits = [math.sqrt(abs(thrust) ** 3 / (2.0 * loads.RHO * made.part.disc_m2)) / abs(torque * w)
               for (w, thrust, torque, *_), made in zip(heli.works(heli.seen(_flown('helicopter', heli, 0.0, fast=0.0))[0]), heli.made)]
     r.check("the helicopter's rotors turn on what their thrust takes", all(0.4 < m < 1.0 for m in merits), ' '.join('%.2f' % m for m in merits))
 
 
 def test_every_craft_is_heard_without_a_crack(r):
     """Each craft flown round the ear, its drives and its controls swung: finite, within one, as loud as a few kilos in the air
-    are ten metres off, dB(A), and no joint of its blocks or its states sharper than what lies between them."""
+    are ten metres off, dB(A) - the 700 class helicopter's tips go at 183 m/s, and noise by their speed's sixth power -, and no joint of
+    its blocks or its states sharper than what lies between them."""
     for kind in voiced.KINDS:
         voice = voiced.voice(kind)
         engine = voiced.engine(voice.hubs)
@@ -274,7 +278,7 @@ def test_every_craft_is_heard_without_a_crack(r):
         x, p = np.concatenate(blocks), np.concatenate(pressures)[4800:]
         sharp = np.abs(np.diff(p, 2))
         joint = np.isin(np.arange(len(sharp)) % 120, (117, 118, 119, 0))
-        r.check('the %s is heard' % kind, bool(np.isfinite(x).all()) and np.abs(x).max() < 1.0 and 40.0 < float(np.median(loud)) < 80.0
+        r.check('the %s is heard' % kind, bool(np.isfinite(x).all()) and np.abs(x).max() < 1.0 and 40.0 < float(np.median(loud)) < LOUDEST.get(kind, 80.0)
                 and np.percentile(sharp[joint], 99.5) < 1.5 * np.percentile(sharp[~joint], 99.5) and sharp.max() < 25.0 * np.percentile(sharp, 90.0),
                 '%.0f dB(A), joints %.2g, between %.2g, most %.2g' % (np.median(loud), np.percentile(sharp[joint], 99.5), np.percentile(sharp[~joint], 99.5), sharp.max()))
 

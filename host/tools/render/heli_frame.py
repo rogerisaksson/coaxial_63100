@@ -6,13 +6,13 @@
 A side is the outline its loads shaped (`heli_plate`), stood as thick as it is printed, less the servo's window, the groove its horn and rod go
 in and its screws; the left one is the right one's mirror.
 """
-from machine.aircraft.heli700 import form
-from tools.render import heli_shapes as hs
 
-#: What a maker says his part weighs, kg: a 6S pack of 5 Ah, the receiver.
-PACK_KG, RECEIVER_KG = 0.740, 0.035
-#: The shelf the servo ahead stands on: its thickness, how far within the servo's back and front it ends, mm.
-SHELF, SHELF_IN = 6.0, 2.0
+from machine.aircraft.heli_form import form
+from tools.render import cad_shapes as hs, fasteners, heli_screws
+
+#: What a maker says his part weighs, kg: a 6S pack of 5.1 Ah, 80 C; the straps.
+PACK_KG, STRAPS_KG = 0.760, 0.012
+
 #: Half a bow's breadth along, mm.
 BROAD = 12.0
 #: Half a bow, from a side's leg down to its skid and back under, [(out, up)] mm: the pad's about where the bow leaves the side, the foot's
@@ -24,40 +24,46 @@ FOOT = ((-9.0, 3.2), (8.0, 2.4), (8.0, 0.8), (-8.0, 0.8))
 HEADS = 9.0
 #: A skid's tube's wall, mm; where its nose bends, shares of its way ahead and up.
 SKID_WALL, NOSE_BEND = 1.0, (0.62, 0.35)
-#: The tray's floor: how far it goes past the packs, beside and ahead of them, mm; how its ahead corners are cut off, across and along, within the canopy;
-#: where it narrows to go on aft between the sides.
-BESIDE, PAST, CORNER, NARROWS = 0.5, 2.0, (14.0, 28.0), 55.5
-#: The tray's two webs under it, inside the sides, that take the rail's screws: their thickness and depth, their play there, the boss's half breadth at a
-#: screw, mm.
-WEB, WEB_DEEP, PLAY, BOSS = 3.5, 13.0, 0.1, 4.5
-#: The tray's pockets, a row either side of its middle: how far out their middles, half their breadth, from and to off the packs' aft end, mm.
-POCKET_OUT, POCKET_HALF, POCKETS = 14.5, 12.0, ((8.0, 48.0), (62.0, 102.0), (116.0, 140.0))
-#: The packs: half the gap between them, their corners' round, mm.
-GAP, ROUND = 0.5, 4.0
-#: The receiver under the tray between its webs: half its breadth, from and to under that, along, mm.
-RECEIVER = (20.0, (-17.0, -1.0), (138.0, 176.0))
+#: The deck: how far ahead of the packs it goes and out past their bays; its two walls, inside the sides, that the rails' screws go in: their thickness, their foot, their
+#: play there, from and to along; the boss's half breadth at a screw and how far in it goes, mm.
+PAST, EAVE, WALL, WALL_FOOT, PLAY, WALLED, BOSS, BOSS_IN = 5.0, 3.0, 3.5, 57.0, 0.1, (57.0, 166.5), 4.5, 6.6
+#: The deck's pockets under each pack: from and to off its after end, half their breadth; the walls' windows: from and to along, up; the tie between the walls' feet: from and to along.
+POCKETS, POCKET_HALF, WINDOWS, TIED = ((8.0, 34.0), (48.0, 88.0), (112.0, 138.0)), 9.0, (((76.0, 84.0, 122.0), 78.0, 102.0),), (92.0, 142.0)
+#: What the eyes' mount is screwed on at the walls' front ends: how far in, how deep along, each one's height and half its own, mm.
+MOUNTED, MOUNT_DEEP, MOUNT_AT, MOUNT_HALF = 9.6, 9.0, (66.0, 98.0), 5.0
+#: How far out the tail's servo's seat is screwed under a boom's clamp, mm; how round a bow's corners are, those that go in and those that go out, and the one the
+#: side's leg stands in.
+SEAT_X, BOWED, LEG_ROUND = 4.0, (5.0, 1.2), 1.5
+#: How far a side's screws go in past it, and what a kind of them holds outside it besides, the bows' pads, mm; which kinds go in brass inserts, the prints'.
+INTO, UNDER_HEAD, INSERTED = 7.0, {'skid': 8.0}, ('upper', 'boom', 'rail', 'servo')
+#: A pack's after end, where its cells are soldered to its leads: how long, how far within its sides; the straps round the packs: their thickness, from and to
+#: along, mm.
+SOLDERED, SOLDERED_IN, STRAP, STRAPS = 8.0, 3.0, 0.8, ((75.0, 92.5), (168.0, 186.0))
+#: A bay: a pack's play in it either way, its lips' thickness and height; a pack's corners' round; a strap's room in the floor's slots, mm.
+BAY_PLAY, LIP, LIP_HIGH, ROUND, STRAP_ROOM = 0.4, 2.0, 9.0, 4.0, 0.3
+#: How high the bays' stop ahead is, mm: a bevel up to it all the way, that a pack's own round lower edge lies on.
+STOP = 4.5
+#: How far the web behind a rear servo's horn runs on into the side round it, mm.
+WEBBED = 3.0
 
 
 def _side():
     """The right side: the outline its loads shaped and the pockets through it, its window, its groove, its screws' holes."""
-    from tools.render import heli_plate
+    from tools.render import heli_board, heli_plate
     inside, outside = hs.mm(form.SIDE.inside), hs.mm(form.SIDE.outside)
     aft, ahead, foot, floor = hs.mm(form.GROOVE)
-    out = hs.slab(heli_plate.outline(), inside, outside)
-    out = out.cut(hs.slab([[hs.mm(p) for p in form.SIDE.window]], inside - hs.THROUGH, outside + hs.THROUGH))
+    out = hs.slab(heli_plate.outline(), inside, outside).union(
+        hs.slab([[hs.mm(p) for p in form.SIDE.outline]], inside, floor).intersect(hs.block((0.0, hs.ALL), (foot - WEBBED, hs.ALL), (aft - WEBBED, ahead + WEBBED))))
+    pad = hs.slab([[hs.mm(p) for p in form.PAD.outline]], outside - hs.THROUGH, outside + hs.mm(form.PAD.thick))
+    out = out.union(pad.intersect(hs.slab(heli_plate.outline(), inside, outside + hs.mm(form.PAD.thick))))
+    out = out.cut(hs.slab([[hs.mm(p) for p in form.SIDE.window]], inside - hs.THROUGH, hs.ALL))
     out = out.cut(hs.block((floor, outside + hs.THROUGH), (foot, hs.ALL), (aft, ahead)))
-    return hs.screwed(out, inside - hs.THROUGH, outside + hs.THROUGH, form.SCREWS, hs.PASSED)
+    return heli_board.seated(heli_screws.screwed(out, inside - hs.THROUGH, outside + hs.mm(form.PAD.thick) + hs.THROUGH, form.SCREWS, fasteners.PASSED[3]))
 
 
 def _mirrored(solid):
     return solid.mirror('YZ')
 
-
-def _shelf():
-    """The shelf between the sides the servo ahead stands on."""
-    side, foot, back = hs.mm(form.SIDE.inside), hs.mm(form.SERVOS.foot), hs.mm(form.SERVOS.back)
-    out = hs.block((-side, side), (foot - SHELF, foot), (back + SHELF_IN, back + hs.mm(form.SERVO.deep) - SHELF_IN))
-    return hs.screwed(out, -side - hs.THROUGH, side + hs.THROUGH, ('servo',))
 
 
 def boom_axis(z):
@@ -71,13 +77,45 @@ def boom_bar(inside):
 
 
 def _boom():
-    return boom_bar(0.0).cut(boom_bar(hs.mm(form.BOOM.wall)))
+    """The tube, bored for the housing's pin."""
+    from tools.render import heli_housing
+    return boom_bar(0.0).cut(boom_bar(hs.mm(form.BOOM.wall))).cut(heli_housing.laid(heli_housing.pin()))
+
+
+def _drawn(z):
+    """What draws the boom's root in between the sides: a clamp, its ears up."""
+    half, middle = 0.5 * hs.mm(z[1] - z[0]), 0.5 * hs.mm(z[0] + z[1])
+    return fasteners.Clamp((0.0, hs.mm(form.BOOM.y), middle), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), hs.mm(form.CLAMP_HALF), (-half, half), (0.0,))
 
 
 def _clamp(z):
-    """A clamp of the boom's root between the sides."""
-    side, y, half = hs.mm(form.SIDE.inside), hs.mm(form.BOOM.y), hs.mm(form.CLAMP_HALF)
-    return hs.screwed(hs.block((-side, side), (y - half, y + half), hs.mm(z)).cut(boom_bar(0.0)), -side - hs.THROUGH, side + hs.THROUGH, ('boom',))
+    """A clamp of the boom's root between the sides: slit over the tube, two ears up from the slit drawn together by a screw in a brass insert."""
+    side, y, half, clamp = hs.mm(form.SIDE.inside), hs.mm(form.BOOM.y), hs.mm(form.CLAMP_HALF), _drawn(z)
+    aft, ahead = hs.mm(z)
+    out = hs.prism([(-side, y - half), (side, y - half), (side, y + half), (-side, y + half)], 'z', aft, ahead, 0.0, hs.OUTER)
+    out = fasteners.parted(out.union(fasteners.ears(clamp, half)).cut(boom_bar(0.0)), clamp, hs.mm(form.BOOM.r))
+    out = out.cut(fasteners.seat((SEAT_X, y - half, clamp.at[2]), (0.0, 1.0, 0.0), 3))             # what holds the tail's servo's seat
+    from tools.render import heli_hoods
+    return heli_screws.seated(heli_hoods.posted(out, clamp.at[2]), side, ('boom',))
+
+
+def _screws():
+    """The sides' screws, their heads outside."""
+    from tools.render import heli_held, heli_hoods
+    side, out = hs.mm(form.SIDE.inside), []
+    for kind, at in form.SCREWS.items():
+        for z, y in at:
+            under = hs.mm(form.SIDE.outside) + UNDER_HEAD.get(kind, 0.0) + heli_hoods.FOOT * float(kind in heli_hoods.FOOT_SCREWS and z > 0.0)
+            for way in (1.0, -1.0):
+                head = under + heli_held.FOOT * float((way, kind, hs.MM * z, hs.MM * y) == heli_held.CLIPPED)
+                out.append(fasteners.capped((way * head, hs.MM * y, hs.MM * z), (-way, 0.0, 0.0), 3, head - side + INTO))
+                out += [fasteners.insert((way * side, hs.MM * y, hs.MM * z), (-way, 0.0, 0.0), 3)] * int(kind in INSERTED)
+    return hs.joined(out)
+
+
+def _drawing():
+    """The two clamps' screws and their inserts."""
+    return hs.joined(solid for z in form.CLAMPS for solid in fasteners.drawing(_drawn(z)))
 
 
 def _skid(side):
@@ -90,49 +128,105 @@ def _skid(side):
 
 def _bow(z):
     """A bow from one skid up under the sides to the other: a flat bar bent, a pad for its screws on each side."""
-    import cadquery as cq
     (out, r), (x, y), z = hs.mm(form.SKIDS[:2]), hs.mm(form.BOWS.top), hs.mm(z)
     half = ([(x + a, y + b) for a, b in PAD] + [(x + SHOULDER[0] * (out - x), y + SHOULDER[1])] + [(out + a, b * r) for a, b in FOOT]
             + [(x + ARMPIT[0] * (out - x), y + ARMPIT[1])] + [(a, y + b) for a, b in UNDER]
             + [(x - PAD_IN, y + UNDER[1][1]), (x - PAD_IN, y + PAD[0][1])])
-    bars = [cq.Workplane('XY', origin=(0.0, 0.0, z - BROAD)).polyline([(side * a, b) for a, b in half]).close().extrude(2.0 * BROAD)
+    bars = [hs.prism([(side * a, b) for a, b in half], 'z', z - BROAD, z + BROAD, *BOWED, hs.EDGE)
             .cut(hs.bar((side * out, r, z - 2.0 * BROAD), (side * out, r, z + 2.0 * BROAD), r)) for side in (-1.0, 1.0)]
-    return hs.screwed(hs.joined(bars), -x - HEADS, x + HEADS, ('skid',), hs.PASSED)
+    leg, foot = hs.mm(form.SIDE.outside), hs.mm(min(y for _z, y in form.SIDE.outline))
+    for side in (-1.0, 1.0):                                                     # the leg's own room, its corner's round
+        bars = [bar.cut(hs.block((side * hs.mm(form.SIDE.inside), side * leg), (foot, hs.ALL), (z - 2.0 * BROAD, z + 2.0 * BROAD)))
+                .cut(hs.bar((side * leg, foot, z - 2.0 * BROAD), (side * leg, foot, z + 2.0 * BROAD), LEG_ROUND)) for bar in bars]
+    out, under = heli_screws.screwed(hs.joined(bars), -x - HEADS, x + HEADS, ('skid',), fasteners.PASSED[3]), hs.mm(form.SIDE.outside) + UNDER_HEAD['skid']
+    for along, up in form.SCREWS['skid']:                                        # a flat for each screw's head in the pad's slope
+        for way in (1.0, -1.0):
+            out = out.cut(hs.bar((way * under, hs.MM * up, hs.MM * along), (way * (under + HEADS), hs.MM * up, hs.MM * along), fasteners.CAP[3][0] + hs.AIR))
+    return out
+
+
+def packed():
+    """How far out the packs' bays go, mm."""
+    return 2.0 * hs.mm(form.PACK.half) + 1.5 * LIP + BAY_PLAY + BAY_PLAY
+
+
+def beside():
+    """How far out the walls go, mm."""
+    return hs.mm(form.SIDE.inside) - PLAY
+
+
+def decked():
+    """How far out the deck goes, mm."""
+    return packed() + EAVE
 
 
 def _tray():
-    """The packs' tray: a floor on the sides' rails, its ahead corners off, narrower aft where it runs on between the sides; under it two webs inside
-    those, a boss at each of the rail's screws. The floor's top lies on the printer's bed."""
-    import cadquery as cq
-    (half, _up, long_, packed), (foot, thick, aft), inside = hs.mm(form.PACK), hs.mm(form.TRAY), hs.mm(form.SIDE.inside) - PLAY
-    wide, end, (across, along) = 2.0 * half + GAP + BESIDE, packed + long_ + PAST, CORNER
-    right = [(inside, aft), (inside, NARROWS), (wide, NARROWS), (wide, end - along), (wide - across, end)]
-    plan = [cq.Vector(x, foot, z) for x, z in right + [(-x, z) for x, z in right[::-1]]]
-    out = cq.Workplane('XY').add(cq.Solid.extrudeLinear(cq.Face.makeFromWires(cq.Wire.makePolygon(plan, close=True)), cq.Vector(0.0, thick, 0.0)))
+    """The deck: its floor, a lip either side of each pack and a stop ahead, two walls down inside the rails with a boss at each of their screws, the seats of the eyes' mount
+    at their ends."""
+    from tools.render import heli_held
+    (half, _up, long_, near_), (foot, thick, aft), wide = hs.mm(form.PACK), hs.mm(form.TRAY), beside()
+    end, over, top = near_ + long_ + PAST, decked(), foot + thick
+    line = [(-over, foot), (-wide, foot), (-wide, WALL_FOOT), (WALL - wide, WALL_FOOT), (WALL - wide, foot), (wide - WALL, foot), (wide - WALL, WALL_FOOT), (wide, WALL_FOOT), (wide, foot), (over, foot),
+            (over, top), (-over, top)]
+    out = hs.prism(line, 'z', *WALLED, hs.INNER, 0.0).union(hs.block((-over, over), (foot, top), (aft, end)))
+    for x in (packed() - LIP, -0.5 * LIP, -packed()):
+        out = out.union(hs.block((x, x + LIP), (top - hs.THROUGH, top + LIP_HIGH), (near_ + SOLDERED, end)))
+    stop = hs.prism([(end, top - hs.THROUGH), (end, top + STOP), (end - LIP, top + STOP), (end - LIP - STOP, top), (end - LIP - STOP, top - hs.THROUGH)], 'x', -packed(), packed())
+    out = out.union(stop).union(hs.block((-wide, wide), (WALL_FOOT, WALL_FOOT + thick), TIED))
     for side in (-1.0, 1.0):
-        out = out.union(hs.block((side * (inside - WEB), side * inside), (foot - WEB_DEEP, foot), (aft, end - along)))
         for z, y in form.SCREWS['rail']:
-            out = out.union(hs.block((side * (inside - 2.0 * WEB), side * inside), (hs.MM * y - BOSS, foot), (hs.MM * z - BOSS, hs.MM * z + BOSS)))
+            out = out if hs.MM * z < WALLED[0] else out.union(hs.block((side * (wide - BOSS_IN), side * wide), (WALL_FOOT, hs.MM * y + BOSS), (hs.MM * z - BOSS, hs.MM * z + BOSS)))
+        for up in MOUNT_AT:
+            foot_ = [(side * (wide - MOUNTED), WALLED[1]), (side * wide, WALLED[1]), (side * wide, WALLED[1] - MOUNT_DEEP - MOUNTED), (side * (wide - MOUNTED), WALLED[1] - MOUNT_DEEP)]
+            out = out.union(hs.prism(foot_, 'y', up - MOUNT_HALF, up + MOUNT_HALF))               # grown out of the wall no faster than it goes ahead
+            out = out.cut(fasteners.seat((side * mount_out(), up, WALLED[1]), (0.0, 0.0, -1.0), 3))
+        for (a, b, c), low, high in WINDOWS:
+            out = out.cut(hs.prism([(a, high), (b, low), (c, low), (c, high)], 'x', side * (wide - 0.5 * WALL - 2.0), side * (wide + hs.THROUGH), 0.0, 3.0))
         for near, far in POCKETS:
-            out = out.cut(hs.block((side * (POCKET_OUT - POCKET_HALF), side * (POCKET_OUT + POCKET_HALF)), (foot - hs.THROUGH, foot + thick + hs.THROUGH),
-                                   (packed + near, packed + far)))
-    return hs.screwed(out, -inside - hs.THROUGH, inside + hs.THROUGH, ('rail',))
+            middle = side * (0.5 * LIP + BAY_PLAY + half)
+            pocket = [(middle + way * POCKET_HALF, near_ + at) for way, at in ((-1.0, near), (1.0, near), (1.0, far), (-1.0, far))]
+            out = out.cut(hs.prism(pocket, 'y', foot - hs.THROUGH, top + hs.THROUGH, 0.0, hs.INNER))
+    out = heli_held.walled(heli_held.floored(out.cut(_strapped(STRAP_ROOM))))
+    return heli_screws.seated(out, hs.mm(form.SIDE.inside), ('rail',))
+
+
+def mount_out():
+    """How far out the eyes' mount's screws stand, mm."""
+    return beside() - 0.5 * MOUNTED
+
+
+def pack_at(side):
+    """Where a pack's middle is, out."""
+    return side * (0.5 * LIP + BAY_PLAY + hs.mm(form.PACK.half))
 
 
 def _pack(side):
-    (half, up, long_, aft), (foot, thick, _aft) = hs.mm(form.PACK), hs.mm(form.TRAY)
-    return hs.block((side * GAP, side * (GAP + 2.0 * half)), (foot + thick, foot + thick + up), (aft, aft + long_)).edges('|Z').fillet(ROUND)
+    """A pack in its bay: its cells under their shrink, the board they are soldered to at its after end, narrower."""
+    half, up, long_, aft = hs.mm(form.PACK)
+    low, middle = hs.mm(form.TRAY.foot + form.TRAY.thick), pack_at(side)
+    cells = hs.block((middle - half, middle + half), (low, low + up), (aft + SOLDERED, aft + long_)).edges('|Z').fillet(ROUND).faces('>Z').edges().fillet(ROUND - 1.0)
+    return cells.union(hs.block((middle + SOLDERED_IN - half, middle + half - SOLDERED_IN), (low + SOLDERED_IN, low + up - SOLDERED_IN), (aft, aft + SOLDERED + hs.THROUGH)))
 
 
-def _receiver():
-    half, under, along = RECEIVER
-    return hs.block((-half, half), [hs.mm(form.TRAY.foot) + v for v in under], along)
+def _strapped(more=0.0):
+    """The two straps round the packs and through the deck, `more` mm broader every way."""
+    (_half, up, _long, _aft), (foot, thick, _tray_aft) = hs.mm(form.PACK), hs.mm(form.TRAY)
+    wide, top, out = packed(), foot + thick + up, []
+    for near, far in STRAPS:
+        ring = hs.block((-wide - STRAP - more, wide + STRAP + more), (foot - STRAP - more, top + STRAP), (near - more, far + more))
+        out.append(ring.cut(hs.block((-wide + more, wide - more), (foot, top), (near - hs.ALL, far + hs.ALL))))
+    return hs.joined(out)
+
+
+def _straps():
+    return _strapped()
 
 
 PARTS = {
-    'side R': (_side, hs.CARBON, 'paht_cf'), 'side L': (lambda: _mirrored(_side()), hs.CARBON, 'paht_cf'), 'shelf': (_shelf, hs.PRINT, 'paht_cf'),
+    'side R': (_side, hs.CARBON, 'paht_cf'), 'side L': (lambda: _mirrored(_side()), hs.CARBON, 'paht_cf'), 'side screws': (_screws, hs.STEEL, 'steel'),
     'boom': (_boom, hs.CARBON, 'cf'), **{'boom clamp %d' % k: (lambda z=z: _clamp(z), hs.PRINT, 'paht_cf') for k, z in enumerate(form.CLAMPS)},
-    'tray': (_tray, hs.PRINT, 'paht_cf'), 'receiver': (_receiver, hs.PRINT, RECEIVER_KG),
-    'pack R': (lambda: _pack(1.0), hs.CELLS, PACK_KG), 'pack L': (lambda: _pack(-1.0), hs.CELLS, PACK_KG),
+    'clamp screws': (_drawing, hs.STEEL, 'steel'),
+    'tray': (_tray, hs.PRINT, 'paht_cf'),
+    'pack R': (lambda: _pack(1.0), hs.CELLS, PACK_KG), 'pack L': (lambda: _pack(-1.0), hs.CELLS, PACK_KG), 'straps': (_straps, hs.WEAVE, STRAPS_KG),
     'skid R': (lambda: _skid(1.0), hs.CARBON, 'cf'), 'skid L': (lambda: _skid(-1.0), hs.CARBON, 'cf'),
     **{'bow %d' % k: (lambda z=z: _bow(z), hs.PRINT, 'paht_cf') for k, z in enumerate(form.BOWS.at)}}

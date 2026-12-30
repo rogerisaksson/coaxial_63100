@@ -108,13 +108,13 @@ def check_aircraft_substeps(report):
     """`quad.substep` and `wingborne.wing_substep` compiled on each aircraft's `Sky` beside numpy's
     on a twin `Sky`, over 40 substeps: `qpos`, `qvel`, `qacc` and `xfrc_applied` bit for bit."""
     import numpy as np
-    from machine.aircraft import aerobat, helicopter, ornithopter, quad, wingborne
+    from machine.aircraft import aerobat, heli700, helicopter, ornithopter, quad, wingborne
     from tools.cores import motion as c_motion, trace, trace_mj
     from tools.cores.orders import same
     rng = np.random.default_rng(19)
     for label, cls, fn, attr, n_in in (
             ('quad', quad.Sky, quad.substep, '_step', 15),
-            ('helicopter', helicopter.Sky, quad.substep, '_step', 15),
+            ('helicopter', helicopter.Sky, quad.substep, '_step', 15), ('heli700', heli700.Sky, quad.substep, '_step', 15),
             ('ornithopter', ornithopter.Sky, quad.substep, '_step', 15),
             ('aerobat', aerobat.Sky, wingborne.wing_substep, '_wing_step', 8)):
         sky = cls()
@@ -190,13 +190,14 @@ def check_craft_laws(report):
     numpy `step_arrays` and within `1e-11` of scalar `Core.step_py` over multi-stage flight passes."""
     import time
     import numpy as np
-    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, helicopter, ornithopter, weather
+    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, heli700, helicopter, ornithopter, weather
     from tools.cores import motion as c_motion, trace
     from tools.cores.orders import same
 
     dt = 1.0 / 120.0
     cases = (
         ('helicopter', helicopter, lambda: helicopter.Sky(), helicopter.CARD, helicopter.PULL_MAX, None),
+        ('heli700', heli700, lambda: heli700.Sky(), heli700.CARD, heli700.PULL_MAX, None),
         ('ornithopter', ornithopter, lambda: ornithopter.Sky(), ornithopter.CARD, ornithopter.PULL_MAX, None),
         ('aerobat', aerobat, lambda: aerobat.Sky(airfield.solids()), aerobat.CARD, aerobat.PULL_MAX, False),
     )

@@ -57,9 +57,8 @@ def craft_sphere(craft, floor_g, have=None, laid_g=math.inf):
     envelope) less its law's wind and outer-loop correction reserve, at least `floor_g` g, at
     the most the sphere its crossings were laid on, `laid_g` g."""
     if have is None:
-        w_top = getattr(craft, 'W_TOP', pull.TOP)
-        top = craft.K_THRUST * w_top * w_top / craft.MASS_KG
-        have = aerokin.HEADROOM * min(craft.PULL_MAX, top)
+        clamp = getattr(craft, 'CLAMP_A', pull.I_MAX)
+        have = aerokin.HEADROOM * min(craft.PULL_MAX, craft.lifted(pull.ceiling(pull.FULL_VOLTS, clamp, craft.ROTOR)))
     cda = craft.wing_cda() if hasattr(craft, 'wing_cda') else craft.BODY_CDA
     reserve = correction_reserve(craft.MASS_KG, cda, craft.RHO)
     return max(floor_g * craft.GRAVITY, min(have - reserve, laid_g * craft.GRAVITY))

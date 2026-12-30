@@ -39,6 +39,15 @@ paht_cf = [92.0, 47.0, 3860.0, 2180.0, 125.0, 61.0, 0.15]
 # power 1.5 till the core is packed, about its fill and a half short of all its depth (Gibson and Ashby's
 # open-cell laws) - an estimate till a coupon is crushed.
 tpu_68d = [22.4, 11.2, 1190.0, 600.0, 124.3, 9.6, 1260.0]
+# A canopy's panes: a polyetherimide (PEI 1010) as it comes, a see-through amber. As sheets of printed bars state it, tensile strength along the
+# layers and across them, Young's modulus on edge and upright, MPa; its density, kg/m3. Printed at 355 to 390 C on a bed of 120 to 160 in a heated chamber.
+pei_1010 = [80.0, 34.0, 2865.0, 2840.0, 1270.0]
+# What a mark of colour is printed in, a copolyester (PETG): as a translucent grade's sheet states it, tensile strength along the layers and
+# across them, its bending modulus x-y and z, MPa; impact strength x-y and z, kJ/m2; its density, kg/m3, another maker's by ISO 1183.
+petg = [33.0, 29.0, 1610.0, 1520.0, 37.4, 7.2, 1270.0]
+# A canopy's hull, an ASA, that stands the sun and lets radio through: as its maker's sheet and store state it, tensile strength along the
+# layers and across them, Young's modulus x-y and z, MPa; impact strength x-y, kJ/m2, none told across the layers; its density, kg/m3.
+asa = [37.0, 31.0, 2450.0, 2120.0, 41.0, 1050.0]
 
 # A carbon-to-print bond: a sleeve over both faces of the carbon - a tube's spigot inside and its collar outside,
 # both from the socket's base (a flat plate bonds by its keel's footprint alone: a printed pan under the plate would

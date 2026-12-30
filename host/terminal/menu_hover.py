@@ -34,10 +34,11 @@ def craft_flight(name, args):
     from terminal.views.quad import craft_hud, flying
     from tools.sim import warmed
     try:
-        flight = getattr(loader.by_name(name)[0], 'FLIGHT', None)
+        page = loader.by_name(name)[0]
+        flight, machine = getattr(page, 'FLIGHT', None), getattr(page, 'COMPILED', name)
     except KeyError:
-        flight = None
-    if flight is None or not warmed.current(name):
+        flight, machine = None, name
+    if flight is None or not warmed.current(machine):
         return
     craft, flown = flight
     count = len(getattr(importlib.import_module(flown), 'ROTORS', None) or craft_hud.ROTORS)

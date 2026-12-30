@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 #: The plants by case: each axis's share, x, y and z - the cyclic's two and the tail's, the strokes', the surfaces'.
 CASES = {'as built': (1.0, 1.0, 1.0), 'x z 0.7': (0.7, 1.0, 0.7), 'x z 1.3': (1.3, 1.0, 1.3), 'y 0.7': (1.0, 0.7, 1.0),
          'z 1.4': (1.0, 1.0, 1.4), 'all 0.7': (0.7, 0.7, 0.7), 'all 1.3': (1.3, 1.3, 1.3), 'x 0.6': (0.6, 1.0, 1.0)}
-KINDS = ('helicopter', 'ornithopter', 'aerobat')
+KINDS = ('helicopter', 'heli700', 'ornithopter', 'aerobat')
 #: The aerobat's passes a second, as its suites fly it (the helicopter and the ornithopter fly their page's steps,
 #: `flights.stepped`); the longest card, s; the height a miss is read above, m.
 PASSES_HZ, LIMIT_S, ABOVE_M = 120.0, 160.0, 0.5

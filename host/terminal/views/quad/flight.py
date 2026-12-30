@@ -346,7 +346,7 @@ def step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):
     watts = sum(pull.watts(r['w'], r['iq'], r['amps'], r.get('rotor', pull.ROTOR)) for r in rotors)
     flightpack.drawn(cells, watts, dt)
     flight['over'] += dt * float(max(rotor['amps'] for rotor in rotors) > pull.I_MAX)
-    told, through = weather.airspeeds(sky.state(False), air)
+    told, through = (math.hypot(speed, sky.wash()) for speed in weather.airspeeds(sky.state(False), air))
     from terminal.views.quad import flying
     for rotor in rotors:
         heat = rotor['rig'].board.thermal
@@ -404,7 +404,7 @@ def kept(flight, stood, stage, off, frame, dt):
     cells, peak = flight['cells'], flight['peak']
     stood = stood + dt if stage == 'swap' else 0.0
     if stood >= SWAP_S:
-        cells.update(flightpack.pack())
+        cells.update(flightpack.pack(cells['of']))
     if off:
         peak.update(watts=0.0, low=cells['volts'])
         flight.update(over=0.0, apex=0.0)

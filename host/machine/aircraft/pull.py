@@ -102,25 +102,25 @@ def over(rotor=ROTOR):
     return float(round(OVER_X * drivetrain.noload_rad_s(VOLTS[1], rotor.pairs, rotor.lam), -3))
 
 
-def linked(volts, rotors=0, rotor=ROTOR, wep=0.0):
+def linked(volts, rotors=0, rotor=ROTOR, wep=0.0, pack=None):
     """A rotor's steady top on its link, rad/s: the fastest it turns on a current the link's
-    volts leave it - `volts` held or, `rotors` drawing alike through the pack's ohms, its open
+    volts leave it - `volts` held or, `rotors` drawing alike through the pack's ohms - their craft's own `pack`'s -, its open
     ones (`flightpack.sagged`)."""
     low, high = 0.0, over(rotor)
     for _ in range(HALVINGS):
         w = 0.5 * (low + high)
         need = torque(w, rotor) / rotor.kt
-        bus = flightpack.sagged(volts, rotors * watts(w, need, need, rotor))
+        bus = flightpack.sagged(volts, rotors * watts(w, need, need, rotor), pack)
         fits = float(need <= room(w, bus, rotor, wep))
         low, high = low + fits * (w - low), high - (1.0 - fits) * (high - w)
     return low
 
 
 @functools.lru_cache(maxsize=None)
-def packs(rotor=ROTOR, rotors=ROTORS, wep=0.0):
-    """Steady top speeds across pack state of charge for `rotors` identical `rotor` drives; `wep` 1, granted
+def packs(rotor=ROTOR, rotors=ROTORS, wep=0.0, pack=None):
+    """Steady top speeds across pack state of charge for `rotors` identical `rotor` drives on their craft's own `pack`; `wep` 1, granted
     war emergency power (`room`)."""
-    return tuple(linked(flightpack.open_volts(k / (CHARGES - 1.0)), rotors, rotor, wep) for k in range(CHARGES))
+    return tuple(linked(flightpack.open_volts(k / (CHARGES - 1.0), pack), rotors, rotor, wep, pack) for k in range(CHARGES))
 
 
 PACK = packs(ROTOR, ROTORS)
@@ -148,16 +148,26 @@ def drive(inertia, drag, motor=aircraft_compile.MOTOR):
     return r, ceiling(FULL_VOLTS, I_MAX, r)
 
 
+def laden(rotor, load):
+    """`rotor` at `load` of its whole drag, as its blades' pitch lays it."""
+    return rotor._replace(drag=rotor.drag * load)
+
+
+def lifted(k_thrust, mass_kg, w_top):
+    """The pull, m/s^2, a craft of `mass_kg` holds on drives that turn their whole load at `w_top`: a rotor of one pitch, at that speed."""
+    return k_thrust * w_top * w_top / mass_kg
+
+
 def ceiling(volts, amps, rotor=ROTOR):
     """A rotor's steady top on a clamp of `amps`, its link held at `volts`, rad/s."""
     return min(held(amps, rotor), between(links(rotor), (volts - VOLTS[0]) / VOLTS[2]))
 
 
-def top(left, amps, rotor=ROTOR, rotors=ROTORS, wep=0.0):
+def top(left, amps, rotor=ROTOR, rotors=ROTORS, wep=0.0, pack=None):
     """`rotors` identical `rotor` drives' steady top on a clamp of `amps` each, `left` of the
     pack's charge in it, rad/s; `wep` 1, with war emergency power granted their drives (`room`): the board's
     thermal grant is its drive's too, and the four turned 3 % past a top that knew the circle alone."""
-    return min(held(amps, rotor), between(packs(rotor, rotors, wep), left * (CHARGES - 1.0)))
+    return min(held(amps, rotor), between(packs(rotor, rotors, wep, pack), left * (CHARGES - 1.0)))
 
 
 #: The four's steady top on a full pack at the flight's clamp, rad/s: the clamp's, or the link's

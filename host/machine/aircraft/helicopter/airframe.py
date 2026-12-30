@@ -1,7 +1,8 @@
 """The helicopter's airframe: its numbers (`helicopter.lisp`), its MuJoCo XML, its rotors, its drives."""
+import functools
 import math
 
-from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, servoed, solved, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, disc, pull, quad, servoed, solved, text
 from machine.aircraft.aerobatics import HOVER
 
 LISP_PATH = text('helicopter')
@@ -44,6 +45,8 @@ LOAD_BASE, LOAD_COLL, LOAD_CYC, LOAD_CEIL = (
     _DL['main_base'], _DL['main_collective'], _DL['main_cyclic'], _DL['main_ceiling'])
 #: The 63100's can turning the geared main rotor and, by its belt, the tail rotor: both reflected to its shaft.
 ROTOR, W_TOP = pull.drive(_MR['rotor_inertia'] + _TR['rotor_inertia'], K_DRAG)
+#: The pull, m/s^2, its drive holds that turns its whole load at a speed.
+lifted = functools.partial(pull.lifted, K_THRUST, MASS_KG)
 #: The helicopter's one drive, a 63100, by name: the main rotor on the mast, the tail on its belt.
 DRIVES = (('MAIN', ROTOR),)
 DRIVE_ROTORS = tuple(model for _name, model in DRIVES)
@@ -82,18 +85,9 @@ def row_from_payload(payload, base=None):
 
 _MJ = aircraft_compile.part('mujoco')
 _ROTOR_HALF_M, _HELI_MJ = _MJ['rotor_half_m'], _MJ['helicopter']
-#: Floor-clearance tilt geometry (m, s): tail fin aft reach, upright/inverted fin drops, disc tip drop,
-#: safety margin above the floor - a row that skims has none and asks the blades' tips SKIM_M into it -, and
-#: downward-velocity lookahead for low-altitude tilt capping. A tip gives GRAZE_M before it breaks.
-FIN_REACH_M = TAIL_M + _HELI_MJ['fin_size'][2] * ROTOR_R
-FIN_UP_M = (_HELI_MJ['fin_size'][1] - _HELI_MJ['fin_y']) * ROTOR_R
-FIN_INV_M = (_HELI_MJ['fin_size'][1] + _HELI_MJ['fin_y']) * ROTOR_R
-DISC_TIP_M = DISC_M + _ROTOR_HALF_M
-#: The disc's rim from the helicopter's middle, m, and the cosine and sine of how far over the disc's plane it lies.
-RIM_M = math.hypot(ROTOR_R, DISC_TIP_M)
-RIM_C, RIM_S = ROTOR_R / RIM_M, DISC_TIP_M / RIM_M
-CLEAR_MARGIN_M, SKIM_M, GRAZE_M = 0.025, _MJ['blade_skim_m'], _MJ['blade_graze_m']
-CLEAR_LOOK_S = 0.15
+#: How far the helicopter may lean over the floor (`disc.Clear`); a blade's tip gives GRAZE_M before it breaks.
+GRAZE_M, CLEAR = _MJ['blade_graze_m'], disc.cleared(_HELI_MJ, radius=ROTOR_R, up_m=DISC_M, tail_m=TAIL_M, half_m=_ROTOR_HALF_M,
+                                                    stands_m=SKID_M + FOOT_M, skim_m=_MJ['blade_skim_m'])
 
 
 def mjcf(things=()):
@@ -122,17 +116,6 @@ def rotor_drag(coll, cyc_p, cyc_r, w):
         coll * coll + LOAD_CYC * (cyc_p * cyc_p + cyc_r * cyc_r))) * K_MAST * w * w
 
 
-def inflow_v0(w_m):
-    """Zero-thrust axial climb speed at full collective (`coll = 1`), m/s."""
-    return INFLOW_J0 * max(1.0, PITCH_PER_RAD * abs(w_m))
-
-
-def rotor_edge(v_horiz, w_m):
-    """Translational edgewise lift factor at horizontal airspeed `v_horiz`."""
-    return 1.0 + (1.0 - INFLOW_FLOOR) * min(INFLOW_FLOOR, v_horiz / max(abs(w_m) * TIP_R, WAKE_FLOOR_M_S))
-
-
-def rotor_thrust(coll, along, v_horiz, w_m):
-    """Main-rotor axial thrust, N, for collective `coll`, axial airspeed `along` and edgewise `v_horiz`."""
-    c_eff = max(-1.0, min(1.0, coll - along / inflow_v0(w_m)))
-    return K_THRUST * w_m * w_m * c_eff * rotor_edge(v_horiz, w_m)
+#: The disc by those numbers: its climb of no thrust, its edgewise lift, its thrust.
+DISC = disc.Disc(INFLOW_J0, PITCH_PER_RAD, INFLOW_FLOOR, TIP_R, WAKE_FLOOR_M_S, K_THRUST)
+inflow_v0, rotor_edge, rotor_thrust = DISC.v0, DISC.edge, DISC.thrust

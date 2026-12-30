@@ -9,7 +9,7 @@ noise, the servos and the weather.
 import math
 
 from machine import libm
-from machine.aircraft import design as _d, polars, servoed, solved
+from machine.aircraft import compile_heli700 as _big, design as _d, polars, servoed, solved
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero, contacts
 
@@ -116,10 +116,10 @@ def _aerobat(ar, w, mujoco, *, skim_m, path_pole, hold):
             'push_s': round(_d.AEROBAT_PUSH_CYCLES / (_d.AEROBAT_PUSH_RATE_S / step_s), 1), **_d.AERO_LAW}
 
 
-def _mujoco(crafts, aero_blk, floor_solref, *, mu_dry, step_s, mat, lib, g, heli_rad_s):
+def _mujoco(crafts, aero_blk, floor_solref, *, mu_dry, step_s, mat, lib, g, heli_rad_s, big_rad_s):
     """The simulator's world: its step, the skids', the tail's, the wheels' and the helicopter's blades' contacts, each as
     hard as it may sink under its craft's weight, the discs' thickness and the hulls of the crafts drawn by hand; the main
-    rotor's drive governed at `heli_rad_s`."""
+    rotor's drive governed at `heli_rad_s`, the 700 class helicopter's at `big_rad_s`, its hull its form's."""
     ae, foot_r = crafts['aerobat'], float(crafts['shared']['foot_r_m'])
     mr = aero_blk['swashplate_550_3d'][1]
     sag_m = contacts.blade_sag(float(crafts['shared']['mass_kg']) * g, mr['rotor_inertia'], heli_rad_s, mr['radius'])
@@ -127,6 +127,7 @@ def _mujoco(crafts, aero_blk, floor_solref, *, mu_dry, step_s, mat, lib, g, heli
     skid_arms = contacts.rolling_arms(foot_r, mu_dry, rolling=False)
     wheel_arms = contacts.rolling_arms(foot_r, roll_mu, rolling=True)
     a_pd = polars.rotor_spec(ae, lib, 'propeller', 'prop_diameter_m', 'prop_pitch_m')['diameter_m']
+    big = _big.world(crafts[_big.CRAFT], aero_blk[_big.HEAD][1], g, foot_r, big_rad_s)
     return {'timestep': step_s, 'gravity': g,
             'skid_solref_s': contacts.solref_period(_d.SKID_PEN_SHARE * foot_r, g, floor_solref), 'skid_mu': mu_dry,
             'skid_torsion_m': skid_arms[0], 'skid_roll_m': skid_arms[1],
@@ -139,6 +140,7 @@ def _mujoco(crafts, aero_blk, floor_solref, *, mu_dry, step_s, mat, lib, g, heli
             'prop_half_m': solver_aero.disc_half_height(a_pd),
             'rotor_half_m': aero_blk['quad_x_16x14'][1]['disc_half_height'],
             'helicopter': dict(_d.HELI_MJCF),
+            _big.CRAFT: {**big, 'blade_solref_s': contacts.solref_period(big['sag_m'], g, floor_solref)},
             'ornithopter': _orni_mjcf(crafts['ornithopter'], mat)}
 
 
@@ -196,10 +198,11 @@ def parts(crafts, env, ar, aero_blk, ctrl_blk, *, step_s, inv, mat, lib, ctl, g,
     skim_m, floor_solref = float(ae['tail_contact_m']), round(_d.CONTACT_SOLREF_STEPS * step_s, 4)
     mpc = _mpc(ae, ar, ins['gnss'][0], ctl=ctl, g=g, skim_m=skim_m)
     mujoco = _mujoco(crafts, aero_blk, floor_solref, mu_dry=mu_dry, step_s=step_s, mat=mat, lib=lib, g=g,
-                     heli_rad_s=ctrl_blk['heli_3d_governor'][1]['main_speed'])
+                     heli_rad_s=ctrl_blk['heli_3d_governor'][1]['main_speed'], big_rad_s=ctrl_blk['heli700_governor'][1]['main_speed'])
     return {
         'defaults': (float(qc['mass_kg']) * g, float(ar['orbit_m_s'])),
-        'pack': _pack(env['flight_pack']),
+        'pack': dict(_pack(env['flight_pack']), own={name: {k: got[k] for k in ('cells', 'ah', 'ohm')} for name, got in (
+            (name, _pack({**env['flight_pack'], **craft['flight_pack']})) for name, craft in crafts.items() if 'flight_pack' in craft)}),
         'pull': pull_cfg,
         'aerokin': _aerokin(ar, inv, quad_imp, ctl),
         'wingborne': _wingborne(ae, ar, g, mu_dry=mu_dry, sag_m=mpc['sag_m'],
@@ -209,7 +212,7 @@ def parts(crafts, env, ar, aero_blk, ctrl_blk, *, step_s, inv, mat, lib, ctl, g,
         'so3': dict(_d.SO3_LAW),
         'mpc': mpc,
         'mujoco': mujoco,
-        'gimbal': dict(_gimbal(sh['gimbal'], ar), seats=_seats(crafts, {})),
+        'gimbal': dict(_gimbal(sh['gimbal'], ar), seats=_seats(crafts, {_big.CRAFT: _big.eyes_at(crafts[_big.CRAFT], float(sh['foot_r_m']))})),
         'instruments': _instruments(ins, g),
         'servos': servoed.racks(crafts, lib['servos']),
         'weather': _weather(w, int(qc['rotors'])),

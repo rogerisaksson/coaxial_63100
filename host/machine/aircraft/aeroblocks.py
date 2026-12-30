@@ -3,6 +3,7 @@ import math
 
 from machine.aircraft import aeroscale, compile as aircraft_compile, design, solved
 from machine.body import mechatronics
+from machine.solver import tumbles
 
 
 def _sp(s):
@@ -12,7 +13,7 @@ def _sp(s):
 AERO_BLOCKS = {
     'main_rotor': _sp('disc_height radius main_gear collective_limit cyclic_limit k_thrust k_cyclic k_drag '
                       'rotor_inertia profile_drag_share induced_drag_share cyclic_drag_share inflow_j0 '
-                      'blade_pitch inflow_floor pitch_slew roll_slew servo_frame'),
+                      'blade_pitch inflow_floor pitch_slew roll_slew servo_frame flap_over lock_eighth'),
     'tail_rotor': _sp('boom_arm radius tail_gear pitch_limit k_thrust k_drag rotor_inertia yaw_slew servo_frame'),
     'rotors': _sp('rotors arm_length disc_height disc_radius disc_half_height k_thrust k_drag '
                   'inflow_j0 blade_pitch prop_inertia'),
@@ -30,6 +31,10 @@ AERO_BLOCKS = {
     'drive_load': _sp('main_base main_collective main_cyclic main_ceiling tail_base '
                       'tail_pitch tail_ceiling'),
 }
+#: What a block of these kinds may lack: how a rotor's blades flap, told of a hingeless head alone; how many rotors a craft has.
+AERO_REQUIRED = {'main_rotor': AERO_BLOCKS['main_rotor'][:-2], 'rotors': AERO_BLOCKS['rotors'][1:]}
+#: The symbol a craft's rotor's radius, m, is named by: what a length told in its radii is multiplied with (`aerolisp.IN_RADII`).
+RADIUS = 'ROTOR_RADIUS'
 DYN_BLOCKS = {
     'rigid_body': _sp('mass gravity inertia_xx inertia_yy inertia_zz skid_height foot_radius '
                       'skid_span strut_aft strut_fore hub_x hub_y hub_z'),
@@ -89,7 +94,8 @@ def kv_block(rows, allowed, c, req=None, base=None, blocks=None, kind=None):
         else:
             raise SyntaxError(f'no field {k!r}')
     aeroscale.derived(kind, out, inherited, explicit)
-    miss = [k for k in (allowed if req is None else req) if k not in out]
+    needed = AERO_REQUIRED[kind] if kind in AERO_REQUIRED else allowed
+    miss = [k for k in (needed if req is None else req) if k not in out]
     if miss:
         raise SyntaxError('missing fields: ' + ', '.join(miss))
     return out
@@ -175,6 +181,9 @@ def _aerodynamics(out, c):
            else ('main_rotor', 'tail_rotor', 'airframe', 'drive_load'))
     if any(b not in out for b in req):
         raise SyntaxError('missing aerodynamics blocks')
+    if 'radius' in out.get(kind, {}):
+        c.symbols[RADIUS] = out[kind]['radius']
+    c.main_rotor = out.get('main_rotor')
     if kind:
         tau = _ROTOR_MAX_NM if kind == 'rotors' else out['drive_load']['main_ceiling']
         w2 = tau / max(out[kind]['k_drag'], 1e-9)
@@ -188,24 +197,35 @@ def _dynamics(out, c):
         raise SyntaxError('missing dynamics blocks')
     w = out['rigid_body']['mass'] * out['rigid_body']['gravity']
     c.symbols.update(HOVER_THRUST=w, INVERTED_THRUST=-w)
+    hingeless = c.main_rotor is not None and 'flap_over' in c.main_rotor
+    c.tumbled = solved.tumbled(c.main_rotor, out['rigid_body'], out['governor']['main_speed']) if hingeless else None
 
 
 def _kinematics(out, c):
-    """The kinematics' blocks whole, and the craft's lap and its turn's rate named."""
+    """The kinematics' blocks whole, and the craft's lap and its turn's rate named; a hingeless helicopter's figures too (`_tumbles`)."""
     if any(b not in out for b in KIN_BLOCKS):
         raise SyntaxError('missing kinematics blocks')
     h = out['horizontal']
     turn = math.degrees(h['orbit_speed'] / h['orbit_radius'])
     c.symbols.update(LAP_S=h['lap_duration'], ORBIT_SPEED=h['orbit_speed'],
                      FUNNEL_TURN_DEG_S=-turn, UNWIND_TURN_DEG_S=turn, PIRO_TURN_DEG_S=design.HELI_PIRO_DEG_S)
+    if c.tumbled is not None:
+        c.symbols.update(_tumbles(c.tumbled, out['oscillator']['tictoc_frequency']))
+
+
+def _tumbles(tumbled, tictoc_hz):
+    """The figures a helicopter turns itself over in on its cyclic (`solver.tumbles`), named: how long half a turn over takes it from rest to rest, s, once round and
+    twice, and that back, turns a second, and over - and as it pirouettes besides; how long its tic-tocs in a row take, whole beats."""
+    half_s, piro_s = (tumbles.over_s(tumbled, math.radians(deg_s), design.HELI_OVER_SHARE) for deg_s in (0.0, design.HELI_PIRO_DEG_S))
+    return {'TOCS_S': design.HELI_TOCS / tictoc_hz, 'SNAP_S': half_s, 'SNAP_ONCE_S': 2.0 * half_s, 'SNAP_TWICE_S': 4.0 * half_s, 'SNAP_BACK': -0.5 / half_s, 'SNAP_OVER': 0.5 / half_s,
+            'TUMBLE_S': piro_s, 'TUMBLE_ONCE_S': 2.0 * piro_s, 'TUMBLE_TWICE_S': 4.0 * piro_s, 'TUMBLE_BACK': -0.5 / piro_s}
 
 
 def compile_section(form, c, base, blocks, sec):
     """Compile a `defaerodynamics`, `defdynamics`, or `defkinematics` section and update symbols."""
     out = copy_base(form, base)
     amap = AERO_BLOCKS if sec == 'aerodynamics' else DYN_BLOCKS if sec == 'dynamics' else KIN_BLOCKS
-    rmap = DYN_REQUIRED if sec == 'dynamics' else ({'rotors': AERO_BLOCKS['rotors'][1:]}
-                                                   if sec == 'aerodynamics' else {})
+    rmap = {'dynamics': DYN_REQUIRED, 'aerodynamics': AERO_REQUIRED}.get(sec, {})
     for b in form[2:]:
         _apply_sec_block(b, out, amap, c, blocks, sec)
     _whole(out, amap, rmap)

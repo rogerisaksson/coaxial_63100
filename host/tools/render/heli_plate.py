@@ -19,9 +19,12 @@ from typing import NamedTuple
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from machine.aircraft.heli700 import form  # noqa: E402
-from tools.render.heli_shapes import MM  # noqa: E402
+from machine.aircraft.heli_form import form  # noqa: E402
+from machine.body import mechatronics  # noqa: E402
+from tools.render.cad_shapes import MM  # noqa: E402
 
+#: The most memory its finite elements may hold, GB: the system itself refuses the process more (`background.guarded`).
+HELD_GB = 6.0
 #: The voxel, mm, a side one through; what share of its room it may keep; how many times over it is to carry; a screw's land's radius, mm.
 H_MM, SHARE, SAFE, LAND_MM = 3.0, 0.42, 2.0, 7.0
 #: How many voxels a density is spread over - a rib is that broad at the least -, how the cut's edge is eased, voxels, and in how many steps a
@@ -29,17 +32,18 @@ H_MM, SHARE, SAFE, LAND_MM = 3.0, 0.42, 2.0, 7.0
 REACH, EASED, FINE, RAIL_MM = 3.0, 0.9, 4, 6.0
 #: The legs are broad and hollow: their edge is kept, so broad, mm - the front one's up to its rail, the rear one's to the boom's clamps.
 FRONT_MM, REAR_MM, RIM_MM = 60.0, 124.0, 10.0
-#: What the craft is asked: g up its mast at the most its drive gives, and the share of that its upper bearing takes; rad/s2 of pitch, one in a
-#: thousand of its card's; g as it is dropped on one leg, half as much along; g of its packs then, and as it lands on its nose.
-LIFT_G, UPPER_SHARE, PITCH_RAD_S2, LAND_G, NOSE_G = 6.0, 0.3, 430.0, 10.0, 20.0
+#: What the craft is asked: g up its mast on its whole pitch, and the share of that its upper bearing takes; the most its law lets its blades bend its mast by,
+#: N m, twice that as the two of them push by turns (`heli700.airframe.BENDS_NM`), and the rad/s2 of pitch it turns it by in the mean; g as it is dropped on
+#: one leg, half as much along; g of its packs then, and as it lands on its nose.
+LIFT_G, UPPER_SHARE, PITCH_RAD_S2, MAST_NM, LAND_G, NOSE_G = 8.0, 0.3, 290.0, 200.0, 10.0, 20.0
 #: The tail's thrust at the most, a servo's push at its horn, stalled, N; the share of the tail's side load a side's own screws of the clamps take.
-TAIL_N, SERVO_N, TAIL_SHARE = 60.0, 70.0, 0.5
+TAIL_N, SERVO_N, TAIL_SHARE = 101.0, 235.0, 0.5
 #: A side's thickness, mm; the pitch of the boom's root's pull in the lift, N m.
 THICK_MM, DROOP_NM = MM * (form.SIDE.outside - form.SIDE.inside), 8.5
 #: How far off the line past it a corner of a ring lies that is told, mm, and to how many decimals; how long the wiggles are that are evened out of
 #: a ring, mm; the least pocket that is one, mm2; the fewest corners a ring is told in.
 OFF_MM, DIGITS, SMOOTH_MM, LEAST_MM2, CORNERS = 0.12, 1, 5.0, 40.0, 16
-G_M_S2 = 9.81
+G_M_S2 = float(mechatronics.environment(None)['g_m_s2'])
 PATH = os.path.join(os.path.dirname(os.path.abspath(form.__file__)), 'plate_rows.py')
 NOTICE = "The 700 class helicopter's sides' outline: written by host/tools/render/heli_plate.py, not by hand."
 
@@ -52,9 +56,9 @@ class Hung(NamedTuple):
     off: float
 
 
-#: The whole, its packs, its boom, the belt in that, the tail's end; the head's inertia in pitch, kg m2: as `heli_solids` weighs them.
-WHOLE_KG, PACKS, HEAD_KG_M2 = 5.03, Hung(kg=1.48, off=0.142), 0.2389
-BOOM, BELT, TAIL = Hung(kg=0.168, off=0.50), Hung(kg=0.020, off=0.49), Hung(kg=0.160, off=0.97)
+#: The whole, its packs, its boom, the belt in that, the tail's end: as `heli_solids` weighs them.
+WHOLE_KG, PACKS = 6.11, Hung(kg=1.52, off=0.134)
+BOOM, BELT, TAIL = Hung(kg=0.168, off=0.50), Hung(kg=0.020, off=0.49), Hung(kg=0.200, off=0.97)
 
 
 def _screws():
@@ -75,7 +79,7 @@ def loads():
     return {
         'up the mast': [('upper', 0.0, half * WHOLE_KG * LIFT_G * g * UPPER_SHARE, 0.0), ('rail', 0.0, -half * PACKS.kg * LIFT_G * g, 0.0),
                         ('boom', 0.0, -half * behind * LIFT_G * g, DROOP_NM)],
-        'pitch': [('upper', half * PITCH_RAD_S2 * HEAD_KG_M2 / apart, 0.0, 0.0), ('boom', 0.0, 0.0, tail_nm), ('rail', 0.0, 0.0, pack_nm)],
+        'pitch': [('upper', half * MAST_NM / apart, 0.0, 0.0), ('boom', 0.0, 0.0, tail_nm), ('rail', 0.0, 0.0, pack_nm)],
         "the tail's thrust": [('boom', TAIL_SHARE * couple, 0.0, 0.0)],
         'the front leg': [('front', -half * leg, leg, 0.0)], 'the rear leg': [('rear', half * leg, leg, 0.0)],
         'the packs ahead': [('rail', -packs, 0.0, 0.0)], 'the packs down': [('rail', 0.0, -packs, 0.0)],
@@ -90,6 +94,25 @@ def _within(ring, z, y):
         if a[1] != b[1]:
             out ^= ((a[1] > y) != (b[1] > y)) & (z < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0])
     return out
+
+
+def _web(z, y):
+    """Which of the places (z, y) lie where a rear servo's horn and rod go by outside the side (`form.GROOVE`): a web there, thinner than the side, that
+    carries with it and is no part of what is shaped."""
+    import numpy as np
+    aft, ahead, foot, _floor = MM * np.array(form.GROOVE)
+    return _within(MM * np.array(form.SIDE.outline), z, y) & (z > aft) & (z < ahead) & (y > foot) & ~_within(MM * np.array(form.SIDE.window), z, y)
+
+
+def _webbed():
+    """How thick the web is, a share of the side."""
+    return (form.GROOVE.floor - form.SIDE.inside) / (form.SIDE.outside - form.SIDE.inside)
+
+
+def _padded(z, y):
+    """How thick the side is at the places (z, y), a share of its thickness: more where it is padded (`form.PAD`)."""
+    import numpy as np
+    return np.where(_within(MM * np.array(form.PAD.outline), z, y), 1.0 + MM * form.PAD.thick / THICK_MM, 1.0)
 
 
 def _grid():
@@ -107,9 +130,12 @@ def case(share=SHARE):
     """The side's case (`topo.case`) and the (z, y) mm its first voxel's corner stands at."""
     import numpy as np
     from scipy import ndimage
+    from machine.body import structural
     from tools.render import topo
     z, y, lo = _grid()
     room = _within(MM * np.array(form.SIDE.outline), z, y) & ~_within(MM * np.array(form.SIDE.window), z, y)
+    web = _web(z, y)
+    room = room & ~web
     lands = {name: np.any([np.hypot(z - MM * a, y - MM * b) < LAND_MM for a, b in at], axis=0) & room for name, at in _screws().items()}
     rail = room & (z > MM * form.TRAY.aft) & (y > MM * form.TRAY.foot - RAIL_MM) & (y < MM * form.TRAY.foot)
     within = np.asarray(ndimage.binary_erosion(room, iterations=round(RIM_MM / H_MM)), bool)
@@ -121,7 +147,7 @@ def case(share=SHARE):
         return (lands[name][:, None, :], told * np.array([ahead, 0.0, up]), told * np.array([0.0, MM * pitch, 0.0]), np.array([at[0], 0.5 * H_MM, at[1]]))
     kept = np.any([*lands.values(), rail, legs], axis=0)
     return (topo.case('heli side', room[:, None, :], kept[:, None, :], lands['gear'][:, None, :], [[part(*p) for p in parts] for parts in loads().values()],
-                      H_MM, share, extruded=True, thin=True, reach=REACH), lo)
+                      H_MM, share, extruded=True, thin=True, reach=REACH, mounted=(web * _webbed() * MM * structural.PAHT_CF[0])[:, None, :]), lo)
 
 
 def carries(rings):
@@ -134,12 +160,12 @@ def carries(rings):
     z, y, _lo = _grid()
     held = np.logical_xor.reduce([_within(np.array(ring), z, y) for ring in rings]) & c['room'][:, 0, :]
     mesh, basis, cells, fixed, each = topo.meshed(c)
-    solid, e0 = held[cells[:, 0], cells[:, 2]], MM * structural.PAHT_CF[0]
+    solid, e0, web = held[cells[:, 0], cells[:, 2]], MM * structural.PAHT_CF[0], _web(z, y)[cells[:, 0], cells[:, 2]]
     free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(H_MM)
-    young = np.where(solid, e0, e0 * topo.VOID)
+    young = np.where(web, e0 * _webbed(), np.where(solid, e0 * _padded(z, y)[cells[:, 0], cells[:, 2]], e0 * topo.VOID))
     read, out = solid & topo.read_in(c, cells, c['kept'][tuple(cells.T)]), {}
     for name, load, moved in zip(loads(), each, topo_solve.moved(basis, k0, young, each, free, [None] * len(each), thin=True)):
-        worst = kt.stresses(basis, mesh, k0, young, [load], fixed, H_MM, e0=e0, moved=[moved, -moved])[:, 0][read].max()
+        worst = kt.stresses(basis, mesh, k0, young, [load], fixed, H_MM, e0=e0, moved=[moved, -moved])[:, 0][read | web].max()
         out[name] = SAFE * structural.PAHT_CF[2] / float(worst)
     return out
 
@@ -202,7 +228,7 @@ def _eased(ring):
 
 def outline():
     """[[(z, y)]] mm: the side's rings as they are laid, the first its outline."""
-    from machine.aircraft.heli700 import plate_rows
+    from machine.aircraft.heli_form import plate_rows
     return plate_rows.RINGS
 
 
@@ -218,6 +244,8 @@ def main(argv=None):
     p.add_argument('--write', action='store_true', help='its outline laid in plate_rows.py')
     p.add_argument('--laid', action='store_true', help='how many times over the outline as it is laid carries each load')
     args = p.parse_args(argv)
+    from tools.dev import background
+    background.guarded(HELD_GB)
     if args.laid:
         for name, times in carries(outline()).items():
             print('%-20s %.1f times over, %.0f asked' % (name, times, SAFE))

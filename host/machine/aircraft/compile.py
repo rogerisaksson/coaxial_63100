@@ -14,9 +14,10 @@ configs via `machine.solver` and caching in `.cache/compiled/`.
 """
 import os
 
-from machine.aircraft import (aerobat_form as _aerobat_form, airframes, compile_control, compile_drive as _drive,
+from machine.aircraft import (aerobat_form as _aerobat_form, airframes, compile_control, compile_drive as _drive, compile_heli700,
                               compile_parts, design as _d, polars, servoed)
 from machine.aircraft.compile_drive import hovering, pull_config, world_step_s
+from machine.aircraft.heli_form import form as _heli_form, weighed_rows as _heli_weighed
 from machine.body import mechatronics
 from machine.solver import drivetrain
 
@@ -57,7 +58,7 @@ MAX_SYS_K = round(_d.MAX_SYS_K_PWM_SHARE * float(_INV['pwm_hz']), 1)
 #: The compiler's own files beside the spec's and the solver's (`mechatronics.craft_sources`): a build's and a craft file's
 #: cache is laid anew where one of them changes.
 _LAID_BY = (os.path.abspath(__file__),) + tuple(os.path.abspath(str(m.__file__)) for m in (
-    airframes, polars, _d, _aerobat_form, _drive, servoed, compile_control, compile_parts))
+    airframes, polars, _d, _aerobat_form, _heli_form, _heli_weighed, _drive, servoed, compile_control, compile_heli700, compile_parts))
 
 
 def build_aircraft(crafts=None):
@@ -71,8 +72,9 @@ def build_aircraft(crafts=None):
     can_j, rot_nm = _rotor(mot, inv, mat)
     rho, g, amb = float(env['air_kg_m3']), float(env['g_m_s2']), float(env['ambient_c'])
     ar = airframes.arena(crafts, rho, g, lib)
-    aero_blk = polars.aero_blocks(crafts, mat, inv, rho, g, lib)
-    body_blk = airframes.body_and_cooling_blocks(crafts, mat, mot, inv, env, g, lib)
+    aero_blk = {**polars.aero_blocks(crafts, mat, inv, rho, g, lib), **compile_heli700.rotors(crafts, mat, lib, rho)}
+    body_blk = {**airframes.body_and_cooling_blocks(crafts, mat, mot, inv, env, g, lib),
+                **compile_heli700.body(crafts[compile_heli700.CRAFT], g, float(sh['foot_r_m']))}
     prop_j = polars.prop_inertia(crafts['quadcopter'], mat, lib)
     hover = hovering(crafts['quadcopter'], can_j, prop_j, rot_nm, aero_blk['quad_x_16x14'][1]['k_thrust'], g)
     pull_cfg = pull_config(crafts['quadcopter'], mot, inv, env['flight_pack'], can_j, prop_j, hover[0])

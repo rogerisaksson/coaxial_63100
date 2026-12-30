@@ -100,7 +100,7 @@ def cd_induced(ae):
     return float(ae.get('cd_induced', round(1.0 / (math.pi * span_efficiency(ae) * ar), 3)))
 
 
-def _profile_share(rotor, pitch_deg, gear=1.0):
+def profile_share(rotor, pitch_deg, gear=1.0):
     """The share of `rotor`'s (`rotor_spec`) torque at `pitch_deg` that is its blades' own at none (`rotor_bemt`)."""
     full, none = (solver_aero.rotor_bemt(rotor['diameter_m'], pitch, gear, blades=rotor['blades'], chord_m=rotor['chord_m'])[1]
                   for pitch in (math.radians(float(pitch_deg)), 0.0))
@@ -112,12 +112,12 @@ def _heli_drag_shares(he, lb):
     whole pitch: a profile's its own blades' at none - the main's taken at the inflow's floor, 0.35, a hover's torque stood
     2.5 times a 550's and the tail's thrust against it leant the helicopter 12 degrees; the tail's taken as the main's, a
     hover took 10 W more for a tail pitched further."""
-    prof = float(he.get('profile_drag_share', _profile_share(
+    prof = float(he.get('profile_drag_share', profile_share(
         rotor_spec(he, lb, 'main_rotor'), he['collective_deg'], float(he['main_gear']))))
     ind = float(he.get('induced_drag_share', round(2.0 - prof, 2)))
     ratio = float(he['cyclic_deg']) / float(he['collective_deg'])
     cyc = float(he.get('cyclic_drag_share', round(ratio * ratio, 1)))
-    return prof, ind, cyc, _profile_share(rotor_spec(he, lb, 'tail_rotor', 'tail_diameter_m'), he['tail_pitch_deg'])
+    return prof, ind, cyc, profile_share(rotor_spec(he, lb, 'tail_rotor', 'tail_diameter_m'), he['tail_pitch_deg'])
 
 
 def _drive_loads(shares, ae, inv, inf_fl, o_cl, o_pulse, a_pw):
@@ -161,7 +161,7 @@ def _helicopter_blocks(he, mat, lb, rho, j0, inf_fl, *, rack):
     ht_gear = float(he['tail_belt']) / h_gear                 # the tail rotor's turns a motor turn, by its belt
     coll_lim, cyc_lim, tail_lim = (math.radians(float(he[k])) for k in ('collective_deg', 'cyclic_deg', 'tail_pitch_deg'))
     h_ct, h_cp = ((float(he['ct']), float(he['cp'])) if 'ct' in he
-                  else solver_aero.rotor_bemt(h_d, coll_lim, h_gear, blades=mr['blades'], chord_m=mr['chord_m']))
+                  else solver_aero.rotor_bemt(h_d, coll_lim, h_gear, blades=mr['blades'], chord_m=mr['chord_m'], power=_d.HELI_POWER_SHARE))
     ht_ct_s, ht_cp = solver_aero.rotor_bemt(ht_d, tail_lim, ht_gear, step_up=True, blades=tr['blades'], chord_m=tr['chord_m'])
     ht_ct = float(he['tail_ct']) if 'tail_ct' in he else ht_ct_s
     h_kt, h_kq = round(kt(rho, h_ct, h_d), 7), kq(rho, h_cp, h_d)

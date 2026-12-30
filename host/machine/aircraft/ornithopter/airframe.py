@@ -1,4 +1,5 @@
 """The ornithopter's airframe: its numbers (`ornithopter.lisp`), its wings' strokes, its MuJoCo XML."""
+import functools
 import math
 
 from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, servoed, solved, text
@@ -62,6 +63,10 @@ TIP_R = WING_SPAN * STROKE_RAD / GEAR_RATIO
 
 
 _SO3 = aircraft_compile.part('so3')
+
+
+#: The pull, m/s^2, its drives hold that turn their whole load at a speed.
+lifted = functools.partial(pull.lifted, K_THRUST, MASS_KG)
 
 
 def drive_loads(controls, _share=1.0):

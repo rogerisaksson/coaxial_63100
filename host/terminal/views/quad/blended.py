@@ -60,8 +60,11 @@ def blend(a, b, k):
     for key in ('h', 'v', 'a', 'at', 'vel', 'spin', 'acc'):
         frame[key] = fa[key] + (fb[key] - fa[key]) * k
     frame['turn'] = rotation(fa['turn'] + (fb['turn'] - fa['turn']) * k)
-    if _both(fa, fb, 'controls') and len(fa['controls']) == len(fb['controls']):
-        frame['controls'] = tuple(float(x) + (float(y) - float(x)) * k for x, y in zip(fa['controls'], fb['controls']))
+    for key in ('controls', 'pitch'):
+        if _both(fa, fb, key) and len(fa[key]) == len(fb[key]):
+            frame[key] = tuple(float(x) + (float(y) - float(x)) * k for x, y in zip(fa[key], fb[key]))
+    if _both(fa, fb, 'aim'):
+        frame['aim'] = _blend_aim(fa['aim'], fb['aim'], k)
     span = (b['t'] - a['t']) * k
     out: dict[str, Any] = {'frame': frame, 'rotors': [_blend_rotor(ra, rb, k, span) for ra, rb in zip(a['rotors'], b['rotors'])]}
     if _both(a, b, 'heading'):

@@ -112,6 +112,10 @@ WING = Wing(MASS_KG, GRAVITY, RHO, WING_AREA, CL_ALPHA, WING_SPAN, STAB_AREA, fi
 ROTATE_M_S, RUNWAY_M, RUNWAY_RAD = WING.rotate, WING.runway(HOVER['lean']), airfield.RUNWAY_RAD
 
 
+#: The pull, m/s^2, its drive holds that turns its whole load at a speed.
+lifted = functools.partial(pull.lifted, K_THRUST, MASS_KG)
+
+
 def drive_loads(controls, share=1.0):
     """The PROP drive's load over its rotor's `drag w^2` and the second speed slot's none, `(prop, 0)`: the
     tractor propeller's torque at its thrust's `share` of the static and its surfaces'."""

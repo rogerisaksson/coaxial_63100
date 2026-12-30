@@ -30,7 +30,7 @@ sys.path.insert(0, HOST)
 
 #: A flight's commit, GB, the passes a second the aerobat is stepped at (the helicopter and the ornithopter fly their
 #: page's steps, `flights.stepped`), and the most a card may take, s (`flights.LIMIT_S`, the aerobat's in wind longer).
-RUN_GB, PASSES_HZ, LIMIT_S = 0.4, 120.0, {'quad': 120.0, 'helicopter': 115.0, 'ornithopter': 115.0, 'aerobat': 240.0}
+RUN_GB, PASSES_HZ, LIMIT_S = 0.4, 120.0, {'quad': 120.0, 'helicopter': 115.0, 'heli700': 115.0, 'ornithopter': 115.0, 'aerobat': 240.0}
 #: MuJoCo's shapes by their number: a sphere, a capsule, a cylinder, a box, a mesh.
 SPHERE, CAPSULE, CYLINDER, BOX, MESH = 2, 3, 5, 6, 7
 
