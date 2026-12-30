@@ -89,6 +89,10 @@ class StandIn(Machine):
         for word in (*HOME, 'clear', 'gates on', 'gates off', 'clear'):
             self.tell(word)
         self.board.thermal.wep(0.0)
+        # its rotor at rest, the estimate where a power-up has it: the board's shaft stands where it is told. Turning on from
+        # state to state, a sensorless drive lost its rotor in 6 starts of 18 - 5 000 rad/s, a trip in a state told no trip
+        self.board.drive.model.reset()
+        self.board.drive.set_theta(self.board.drive.THETA_HAT)
         self.board.drive.write(id_ref=1.0, iq_ref=0.0)
         # the setpoint aside of where the shaft stands now: the stand-in's shaft is its model's and turns to a setpoint
         # over the states before, where the board's stands as it is told - there, its loop asked no current more
