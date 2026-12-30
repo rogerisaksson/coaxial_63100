@@ -11,6 +11,8 @@ frames, surfaces sampled into dots.
 """
 import math
 
+from machine.errors import MachineError
+
 #: Corners round a ring.
 AROUND = 32
 
@@ -379,18 +381,25 @@ def moved(points, normals, spans, frames):
 #: How far apart the dots drawn without a card are sampled on the surface, metres: under two
 #: fine dots at 110 x 50 cells, so a 2x2 splat closes it; 7 mm was 278 000 points, 290 ms.
 DENSE_M = 0.012
+#: The most points a body is told by: the robot takes 4 million. A garment that blew up as it was hung, its triangles metres long, took 12 GB.
+DENSE_MOST = 2e7
 
 
 def sampled(body, part_of):
     """Every triangle of `body` - its corners, normals, uv, materials, index and parts laid end to
     end - sampled on a barycentric grid DENSE_M apart, grouped by part, `part_of` each
-    triangle's: ((points, normals, uv, materials), [(lo, hi)] a part)."""
+    triangle's: ((points, normals, uv, materials), [(lo, hi)] a part). A body of more than DENSE_MOST such points is refused."""
     np = _shapes_np or _np()
     index = body.index.astype(int)
     a, b, c = (body.corners[index[:, k]] for k in range(3))
     edge = np.max([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1),
                    np.linalg.norm(a - c, axis=1)], axis=0)
-    steps = np.maximum(1, np.ceil(edge / DENSE_M)).astype(int)
+    steps = np.maximum(1.0, np.ceil(edge / DENSE_M))
+    count = float(((steps + 1.0) * (steps + 2.0) * 0.5).sum())
+    if not count <= DENSE_MOST:
+        raise MachineError('refused: a body of %.3g points %.0f mm apart, %.3g at the most: a garment torn, a corner far off?'
+                           % (count, 1e3 * DENSE_M, DENSE_MOST))
+    steps = steps.astype(int)
     fields = (body.corners, body.normals, body.uv)
     chunks = [[] for _ in range(len(fields) + 1)]
     parts = []

@@ -22,7 +22,6 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from machine.body import mechatronics  # noqa: E402
-from tools.dev import background  # noqa: E402
 
 _BONDED = mechatronics.materials()['bond']
 #: Printed interlayer strength as a share of in-layer (CF-filled PC/PA datasheets: 40-60 %); the bond's line and
@@ -233,12 +232,14 @@ def _printed(sz, h):
     tube bonded on and its screws' sleeves in, `sz` its sizes."""
     import numpy as np
     from skfem import MeshHex
+    from tools.render import knee_topo, roomed
     joint = sz.get('joint', 'knee')
     r, _wall = tube(joint)
     rs, rb, e = spigot(joint)
     (spigot_l, collar_l), half = lengths(joint), oval(joint)
     collar, deck, run = sz['collar'], float(sz['flange']), spigot_l + 10.0
     span = [np.arange(-q - h, q + h + 1e-9, h) for q in half]
+    roomed.cells((0.0, 0.0, 0.0), (2.0 * half[0], deck + run, 2.0 * half[1]), h, knee_topo.MOST_BOXED)
     mesh = MeshHex.init_tensor(span[0], np.arange(0.0, deck + run + 1e-9, h), span[1])
     x, y, z = mesh.p[:, mesh.t].mean(axis=1)
     rr, bore = np.hypot(x, z), np.hypot(x + e, z) <= rb
@@ -263,36 +264,11 @@ def _off_bolts(x, z, joint):
     return np.min([np.hypot(x - bx, z - bz) for bx, bz in bolts(joint)], axis=0)
 
 
-def _stiffness(basis, mesh, mu, lam):
-    """The part's stiffness: each voxel's of one of them, every voxel alike, by its own Lame's moduli `mu` and `lam`."""
-    import numpy as np
-    from scipy.sparse import coo_matrix
-    from skfem import Basis, BilinearForm, ElementHex1, ElementVector, MeshHex
-    from skfem.helpers import ddot, div, sym_grad
-    background.capped()
-    one = Basis(MeshHex(mesh.p[:, mesh.t[:, 0]], np.arange(8)[:, None]), ElementVector(ElementHex1()))
-    local = one.element_dofs[:, 0]
-
-    @BilinearForm
-    def shear(u, v, _w):
-        return 2.0 * ddot(sym_grad(u), sym_grad(v))
-
-    @BilinearForm
-    def bulk(u, v, _w):
-        return div(u) * div(v)
-    k_mu, k_lam = (f.assemble(one).toarray()[np.ix_(local, local)] for f in (shear, bulk))   # every voxel alike
-    ed = basis.element_dofs
-    rows, cols = np.broadcast_to(ed[:, None, :], (24, 24, ed.shape[1])), np.broadcast_to(ed[None, :, :],
-                                                                                        (24, 24, ed.shape[1]))
-    data = k_mu[:, :, None] * mu[None, None, :] + k_lam[:, :, None] * lam[None, None, :]
-    return coo_matrix((data.ravel(), (rows.ravel(), cols.ravel())), shape=(basis.N, basis.N)).tocsr()
-
-
-def _bent(basis, p, stiff, sz):
+def _bent(basis, p, young, sz, h):
     """The nodes' displacements under `sz`'s loads on the tube's far end, the flange's face kept down - preloaded past
-    parting - and its sleeves held."""
+    parting - and its sleeves held, `young` each `h`-mm voxel's modulus: by conjugate gradients (`topo_solve`)."""
     import numpy as np
-    from skfem import condense, solve
+    from tools.render import knee_topo, topo_solve
     joint, ld, force, dofs = sz.get('joint', 'knee'), sz['loads'], np.zeros(basis.N), basis.nodal_dofs
     assert dofs is not None
     top = np.nonzero(np.isclose(p[1], p[1].max()))[0]
@@ -304,9 +280,8 @@ def _bent(basis, p, stiff, sz):
     face = np.isclose(p[1], 0.0)
     held = np.nonzero(face & (_off_bolts(p[0], p[2], joint) <= SCREWS[sz['screws']['flange']][1] + 1e-9))[0]
     fixed = np.unique(np.r_[dofs[1, np.nonzero(face)[0]], dofs[:, held].ravel()])
-    disp = solve(*condense(stiff, force, D=fixed))
-    assert isinstance(disp, np.ndarray)
-    return disp[dofs]
+    free = np.setdiff1d(np.arange(basis.N), fixed)
+    return topo_solve.moved(basis, knee_topo.unit(h), young, [force], free, [None])[0][dofs]
 
 
 def fem(sz, h=2.0):
@@ -319,8 +294,8 @@ def fem(sz, h=2.0):
     young = np.array([1e3 * s[0] for s in (structural.PAHT_CF, structural.CARBON, structural.STEEL)])[kind]
     nu = POISSON
     lam, mu = young * nu / ((1 + nu) * (1 - 2 * nu)), young / (2 * (1 + nu))
-    basis, p = Basis(mesh, ElementVector(ElementHex1())), mesh.p
-    moved = _bent(basis, p, _stiffness(basis, mesh, mu, lam), sz)
+    basis, p = Basis(mesh, ElementVector(ElementHex1()), intorder=1), mesh.p   # read for its numbering alone (`knee_topo.grid`)
+    moved = _bent(basis, p, young, sz, h)
     corner = p[:, mesh.t] - p[:, mesh.t].mean(axis=1, keepdims=True)      # each voxel's strain at its middle
     grad = np.einsum('ian,jan->nij', moved[:, mesh.t], np.sign(corner)) / (4.0 * h)
     strain = 0.5 * (grad + np.swapaxes(grad, 1, 2))

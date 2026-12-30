@@ -1,7 +1,7 @@
 """The views' suites, a file a subject (`suites.VIEWS`): suites.py stood 8 characters over its budget."""
 
 from tools.dev.suites_named import (AEROBAT, FUSTA, GROUND, GYNOID, HELICOPTER, RENDER, UNLOADER, VIEWS_AIR, VIEWS_APPS,
-                                    VIEWS_ATLAS, VIEWS_BARED, VIEWS_BUILT, VIEWS_CLOTH, VIEWS_CLOTH_CORE, VIEWS_CLOTHES,
+                                    VIEWS_ATLAS, VIEWS_BARED, VIEWS_BOUNDS, VIEWS_BUILT, VIEWS_CLOTH, VIEWS_CLOTH_CORE, VIEWS_CLOTHES,
                                     VIEWS_DEMO,
                                     VIEWS_DRAWING, VIEWS_FACE, VIEWS_FLOOR, VIEWS_FLYING, VIEWS_FRONT, VIEWS_GAUGES, VIEWS_GNARLY,
                                     VIEWS_GROVE, VIEWS_HUMANOID, VIEWS_INSET, VIEWS_JITTER, VIEWS_KEYS, VIEWS_KITTY,
@@ -22,7 +22,7 @@ VIEWS = (VIEWS_TERMINAL, VIEWS_FRONT, VIEWS_ROTOR,
          VIEWS_MARKS, VIEWS_MOTION, VIEWS_RETRO, VIEWS_GNARLY,
          VIEWS_BARED, VIEWS_SEAT, VIEWS_TUBE, VIEWS_ATLAS,
          VIEWS_APPS,
-         VIEWS_GROVE, VIEWS_BUILT, VIEWS_ROOMS, VIEWS_RIBBED, VIEWS_FACE,
+         VIEWS_GROVE, VIEWS_BUILT, VIEWS_ROOMS, VIEWS_RIBBED, VIEWS_BOUNDS, VIEWS_FACE,
          VIEWS_STUTTERS, VIEWS_JITTER, VIEWS_PLANE,
          VIEWS_KITTY, VIEWS_TIER, VIEWS_AIR, FUSTA, UNLOADER)
 #: The suites whose robot is drawn with the coaxial build's mechanism (`coaxial.graphics.mecha_coax`): CAD a

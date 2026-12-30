@@ -96,6 +96,7 @@ def filled(drawing, way, h, fine=3, place=PLACES[0]):
     cell = h / fine
     tris = 1e3 * np.array([tri for tri, _c in drawing], float) @ turn.T
     corner = tris.reshape(-1, 3).min(axis=0) - h * np.asarray(place, float)
+    roomed.cells(corner, tris.reshape(-1, 3).max(axis=0), cell)
     top = np.floor((tris.reshape(-1, 3).max(axis=0) - corner) / cell).astype(int) + fine
     faces = roomed.crossed(tris - corner + fine * cell, cell, tuple(fine * (-(-(top + 1 + fine) // fine))))
     labelled: Any = ndimage.label(~faces)

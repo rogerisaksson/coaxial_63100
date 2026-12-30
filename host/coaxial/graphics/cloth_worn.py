@@ -19,6 +19,7 @@ from coaxial.graphics.cloth_cut import numpy
 from coaxial.graphics.hoses import GAP_S
 from coaxial.graphics.shapes import turn_about
 from machine.body import figure
+from machine.errors import MachineError
 from tools.cores import raster_cloth
 
 #: How long the garments are moved from one pose to another out of sight and then left to hang, s: as cut to at rest, once;
@@ -59,7 +60,7 @@ def _part_way(angles, share):
 
 
 def _hung(garment, cut, placed):
-    """The corners of `garment` once its robot's arms are let down from the cut's pose to `placed` and it hangs still."""
+    """The corners of `garment` once its robot's arms are let down from the cut's pose to `placed` and it hangs still; none of one torn."""
     count = cloth_world.steps(HUNG_S[0])
     was = garment.frames(_spread(placed, cut.spread))
     for k in range(count):
@@ -68,6 +69,8 @@ def _hung(garment, cut, placed):
         garment.stepped(was, now, cloth_world.STEP_S, 1)
         was = now
     garment.stepped(was, was, HUNG_S[1], cloth_world.steps(HUNG_S[1]))
+    if not garment.whole():
+        raise MachineError('the %s tore as it was hung' % cut.name)
     return garment.corners()
 
 

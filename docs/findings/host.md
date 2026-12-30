@@ -96,11 +96,13 @@ The board's findings: [FINDINGS](../FINDINGS.md).
   same numbers, before the robot's errands had told their seconds.
 - Offline gate: 544 s at 17 % busy, a job a suite; one relay with shards past
   half the work over the batons: 224 s at 31 %.
-- A volume could take the desk: a print's voxels were laid at its box over the
-  voxel, however many, and 50 of the tools that lay one had no guard. A box told
-  in mm asks 10^9 times its own. The grid is refused over 200 million voxels
-  now, before any memory is asked (`roomed.Grid`), and its process is held to 12
-  GB by the system. The desk has no page file: 64 GB of commit is all there is.
+- What a division by nearly nothing throws far off could take the desk, 64 GB of
+  commit and no page file, in seconds. A triangle 5 m across marked 580 million
+  cells (`clips.crossed`); a tee whose world ran away a metre asked 160 million
+  points as drawn (`shapes.sampled`); the knee's FE, factorised, held 9.9 GB at
+  1.5 mm, 1.2 by conjugate gradients. Points, voxels and meshes are counted too
+  and refused before memory is asked (`test_views_bounds.py`), and a process
+  that lays a volume is held to 12 GB by the system.
 - The relay's last hour crawled: 25 jobs walked the robot on 5.8 cores' work of
   24, processors 8 to 11 full and the rest at a tenth. The law's stages and the
   drives' workers were each held to one core, picked by its place in the

@@ -15,7 +15,6 @@ middles and the rest (`contourpy`), the loop round `seed`, its corners within a 
 """
 import contextlib
 import hashlib
-import math
 import os
 import threading
 from typing import Any
@@ -27,8 +26,22 @@ from tools.dev import background
 #: The most voxels a grid may have, and the most memory a process that lays one may hold, GB: a grid's middles alone (`Grid.centres`) are
 #: 24 bytes a voxel, 4.8 GB of these. A size told in mm for m asks a thousand million times the voxels, and took the desk down.
 MOST_VOXELS, MOST_GB = 200_000_000, background.FIELD_GB
+#: How many cells a side `crossed` looks through of a triangle's box at once, some 200 bytes each: one across a whole room asked for all of them.
+LOOKED = 100
 #: A kept thing's file, its name and its key.
 KEPT = '%s-%s.npz'
+
+
+def cells(lo, hi, h, most=MOST_VOXELS):
+    """(across, up, deep): how many voxels `h` a side a box from `lo` to `hi` (3,) takes: refused before any memory is asked where that is
+    more than `most`, or no number at all - a corner a division by nearly nothing threw far off, a step of nought, a size told in mm for m."""
+    import numpy as np
+    with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
+        sides = np.ceil((np.asarray(hi, float) - np.asarray(lo, float)) / h)
+    if not np.prod(np.maximum(sides, 1.0)) <= most:
+        raise MachineError('refused: a grid of %.6g x %.6g x %.6g voxels, %.0f million at the most: is its box in its voxel\'s unit, %g a side?'
+                           % (*sides, most / 1e6, h))
+    return tuple(int(n) for n in sides)
 
 
 class Grid:
@@ -38,10 +51,7 @@ class Grid:
     def __init__(self, lo, hi, h):
         import numpy as np
         self.lo, self.h = np.asarray(lo, float), float(h)
-        self.shape = tuple(int(math.ceil(v)) for v in (np.asarray(hi, float) - self.lo) / self.h)
-        if math.prod(self.shape) > MOST_VOXELS:
-            raise MachineError('refused: a grid of %d x %d x %d voxels, %.0f million at the most: is its box in m, its voxel %g m?'
-                               % (*self.shape, MOST_VOXELS / 1e6, self.h))
+        self.shape = cells(self.lo, hi, self.h)
         background.capped(MOST_GB)
         self.marked = np.zeros(self.shape, bool)
 
@@ -69,6 +79,19 @@ class Grid:
         return ~np.isin(lab, np.unique(faces[faces > 0]))
 
 
+def _boxed(tris, h, top):
+    """(a triangle, the cells (n, 3) of its box within `top`): each of `tris`' in turn, a block LOOKED a side of them at a time."""
+    import numpy as np
+    for tri in tris:
+        lo = np.maximum(np.floor(tri.min(axis=0) / h).astype(int) - 1, 0)
+        span = np.minimum(np.floor(tri.max(axis=0) / h).astype(int) + 2, top) - lo
+        if np.any(span <= 0):
+            continue
+        for block in np.ndindex(*(-(-span // LOOKED))):
+            first = LOOKED * np.array(block)
+            yield tri, lo + first + np.indices(np.minimum(LOOKED, span - first)).reshape(3, -1).T
+
+
 def crossed(tris, h, shape):
     """[shape] bool: the cells `h` a side from the origin that a triangle of `tris` (n, 3, 3), in the cells' units,
     crosses - each cell closed, by the separating-axis test (the cell's three axes, the triangle's normal, and each
@@ -76,14 +99,11 @@ def crossed(tris, h, shape):
     cells a drawing crosses are its faces', however its kernel cut them along their diagonals. A point drawn on a
     face marks only the cell it falls in, and points drawn on triangles follow the cut."""
     import numpy as np
+    cells((0.0, 0.0, 0.0), shape, 1.0)
+    background.capped(MOST_GB)
     out = np.zeros(shape, bool)
     half, eye, top = 0.5 * h, np.eye(3), np.asarray(shape)
-    for tri in np.asarray(tris, float):
-        lo = np.maximum(np.floor(tri.min(axis=0) / h).astype(int) - 1, 0)
-        hi = np.minimum(np.floor(tri.max(axis=0) / h).astype(int) + 2, top)
-        if np.any(hi <= lo):
-            continue
-        at = np.stack(np.meshgrid(*[np.arange(a, b) for a, b in zip(lo, hi)], indexing='ij'), -1).reshape(-1, 3)
+    for tri, at in _boxed(np.asarray(tris, float), h, top):
         v = tri[None] - ((at + 0.5) * h)[:, None]          # the corners about each cell's middle
         normal = np.cross(tri[1] - tri[0], tri[2] - tri[0])
         ok = np.abs(v[:, 0] @ normal) <= half * np.abs(normal).sum()

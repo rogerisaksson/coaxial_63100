@@ -21,8 +21,9 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from machine.body import mechatronics  # noqa: E402
+from machine.errors import MachineError  # noqa: E402
 from tools.dev import background  # noqa: E402
-from tools.render import knee_loads as kl, primitives  # noqa: E402
+from tools.render import knee_loads as kl, primitives, topo_solve  # noqa: E402
 
 #: The penalty, the filter's reach in voxels, the optimality step's largest move, its iterations, the void's share
 #: of the solid's modulus, Poisson's ratio.
@@ -37,6 +38,9 @@ LEDGE2, OUTSIDE, KEPT_IN = 17.5, 0.15, 0.35
 LEVELS = (0.5, 0.4, 0.3, 0.2, 0.1)
 #: What the arm is kept as, in the folder asked: the print's triangles, its voxels and their numbers.
 ARM_STL, ARM_NPZ = 'knee_arm.stl', 'knee_arm.npz'
+#: The most voxels a box may have that a mesh is laid in, some 0.4 kB each before those outside the piece are let go, and the most the piece may keep:
+#: its FE holds 38 kB of each (`topo_solve.moved`), 9.5 GB of these.
+MOST_BOXED, MOST_MESHED = 10_000_000, 250_000
 
 
 def unit(h):
@@ -64,11 +68,16 @@ def grid(lo, hi, h, keep):
     """(mesh, basis, cells (n, 3) ints) of the voxels whose middles `keep(x, y, z)` holds, between corners lo, hi mm."""
     import numpy as np
     from skfem import Basis, ElementHex1, ElementVector, MeshHex
+    from tools.render import roomed
+    roomed.cells(lo, hi, h, MOST_BOXED)
     background.capped()
     axes = [np.arange(a, b + 1e-9, h) for a, b in zip(lo, hi)]
     mesh = MeshHex.init_tensor(*axes)
     mid = mesh.p[:, mesh.t].mean(axis=1)
     kept = keep(*mid)
+    if np.count_nonzero(kept) > MOST_MESHED:
+        raise MachineError('refused: a piece of %d voxels of %g mm, %d at the most: a coarser voxel asked for'
+                           % (np.count_nonzero(kept), h, MOST_MESHED))
     mesh = mesh.remove_elements(np.nonzero(~kept)[0])
     if hasattr(mesh, 'remove_unused_nodes'):
         mesh = mesh.remove_unused_nodes()
@@ -103,40 +112,18 @@ def neighbours(cells, reach):
     return weights, np.asarray(weights.sum(axis=1)).ravel()
 
 
-def solved(basis, k0, young, loads, fixed):
-    """[displacements] for each load case, the stiffness assembled from each voxel's modulus `young`."""
-    background.capped()                                  # a factor fills in: one mesh too fine is refused, no desk taken
-    import numpy as np
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.linalg import splu
-    ed = basis.element_dofs
-    n = ed.shape[1]
-    rows = np.broadcast_to(ed[:, None, :], (24, 24, n)).ravel()
-    cols = np.broadcast_to(ed[None, :, :], (24, 24, n)).ravel()
-    stiff = coo_matrix(((k0[:, :, None] * young[None, None, :]).ravel(), (rows, cols)),
-                       shape=(basis.N, basis.N)).tocsc()
-    free = np.setdiff1d(np.arange(basis.N), fixed)
-    lu = splu(stiff[free][:, free].tocsc())
-    out = []
-    for f in loads:
-        u = np.zeros(basis.N)
-        u[free] = lu.solve(f[free])
-        out.append(u)
-    return out
-
-
 def optimise(basis, cells, design, k0, loads, fixed, volume, *, e0, log=None):
     """The voxels' filtered densities (1 where not `design`) for the least summed compliance at `volume`."""
     import numpy as np
     weights, sums = neighbours(cells, REACH)
     x = np.where(design, volume, 1.0)
-    ed = basis.element_dofs
+    ed, free, starts = basis.element_dofs, np.setdiff1d(np.arange(basis.N), fixed), [None] * len(loads)
     for step in range(ROUNDS):
         phys = np.where(design, (weights @ x) / sums, 1.0)
         young = e0 * (VOID + (1.0 - VOID) * phys ** PENALTY)
         sens = np.zeros(len(x))
         compliance = 0.0
-        for u in solved(basis, k0, young, loads, fixed):
+        for u in topo_solve.moved(basis, k0, young, loads, free, starts):
             ue = u[ed]
             ce = np.einsum('ie,ij,je->e', ue, k0, ue)
             compliance += float((young * ce).sum())
@@ -171,7 +158,9 @@ def stresses(basis, mesh, k0, young, loads, fixed, h, *, e0, moved=None):
     assert dofs is not None
     corner = mesh.p[:, mesh.t] - mesh.p[:, mesh.t].mean(axis=1, keepdims=True)
     worst = None
-    for u in solved(basis, k0, young, loads, fixed) if moved is None else moved:
+    if moved is None:
+        moved = topo_solve.moved(basis, k0, young, loads, np.setdiff1d(np.arange(basis.N), fixed), [None] * len(loads))
+    for u in moved:
         grad = np.einsum('ian,jan->nij', u[dofs][:, mesh.t], np.sign(corner)) / (4.0 * h)
         strain = 0.5 * (grad + np.swapaxes(grad, 1, 2))
         s = 2.0 * mu * strain + (lam * np.trace(strain, axis1=1, axis2=2))[:, None, None] * np.eye(3)

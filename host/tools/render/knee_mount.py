@@ -21,6 +21,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from machine.errors import MachineError  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 
@@ -290,6 +291,9 @@ def bodies(look, sz, apart=False, flex=0.0, shaped=None):
 
 #: The triangles `points` takes at a time: a block's draws and its points held at once, no more.
 BLOCK = 65536
+#: The most points `points` lays, some 150 bytes each while they are drawn: one corner thrown far off, or a step told in mm for m, asked thousands
+#: of millions.
+MOST_POINTS = 30_000_000
 
 
 def points(tris, step=0.001):
@@ -298,11 +302,15 @@ def points(tris, step=0.001):
     pass took the leg's guards 315 s of 337. A count is its area's whole part; where a block's reckoning of an
     area stands within rounding of a whole number the triangle's own reckoning decides, as a pass a triangle did."""
     import numpy as np
-    rng, out, tris = np.random.default_rng(0), [], list(tris)
+    rng, out, tris, laid = np.random.default_rng(0), [], list(tris), 0.0
     for first in range(0, len(tris), BLOCK):
         at = np.array([tri for tri, _c in tris[first:first + BLOCK]], float)
         along, across = at[:, 1] - at[:, 0], at[:, 2] - at[:, 0]
         held = 2.0 * (0.5 * np.linalg.norm(np.cross(along, across), axis=1)) / step ** 2
+        laid += float(held.sum())
+        if not laid <= MOST_POINTS:
+            raise MachineError('refused: %.3g points %g m apart over %d triangles, %d at the most: a corner far off, or none?'
+                               % (laid, step, first + len(at), MOST_POINTS))
         for i in np.flatnonzero(np.abs(held - np.rint(held)) <= 1e-9 * np.maximum(held, 1.0)):
             held[i] = 2.0 * (0.5 * float(np.linalg.norm(np.cross(along[i], across[i])))) / step ** 2
         count = np.maximum(3, held.astype(int))

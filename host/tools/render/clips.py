@@ -4,23 +4,44 @@
                               # the other's face - cloth through a guard, a strut through a cage
     clips.finer(tris, edge)   # `tris` split until no edge is longer than `edge`, m
 
-The pairs are found a grid cell at a time (CELL_M): each triangle's box marks its cells, and only triangles of the
-two sharing a cell are tried - each edge of either against the other's face (Moller-Trumbore), PART of a pair's
-parameters short of its ends, so a strut set on a face, or two faces touching, is no cut.
+The pairs are found a grid cell at a time: each triangle's box marks its cells, and only triangles of the two sharing
+one are tried - each edge of either against the other's face (Moller-Trumbore), PART of a pair's parameters short of its
+ends, so a strut set on a face, or two faces touching, is no cut. A box is laid on a grid of its own size, CELL_M doubled
+until it holds it, so it marks eight cells at the most, however large: on one grid of 6 mm a single triangle 5 m across
+marked 580 million, and the desk's memory went in seconds to a corner a division by nearly nothing had thrown so far. A
+corner that is no number is refused: whoever laid it is told, not the reader of a count that passed it by.
 """
 import numpy as np
 
-#: The grid's cell, m, and how far short of an edge's ends and a face's rim a cut must lie, of their lengths.
+from machine.errors import MachineError
+
+#: The least grid's cell, m, and how far short of an edge's ends and a face's rim a cut must lie, of their lengths.
 CELL_M, PART = 0.006, 1e-6
-#: The pairs tried at once.
-AT_ONCE = 200_000
+#: The pairs tried at once, and the pairs of a cell looked through at once.
+AT_ONCE, LOOKED = 200_000, 4_000_000
+#: The most triangles `finer` splits what it is given into.
+MOST_FINER = 20_000_000
 #: A segment's lean on its triangle's plane, m^3, under which it runs along the plane: no crossing.
 ALONG_M3 = 1e-18
 
 
-def _cells(lo_m, hi_m):
-    """(triangle, cell) rows: every grid cell each triangle's box spans, a cell as one integer."""
-    lo, hi = np.floor(lo_m / CELL_M).astype(np.int64), np.floor(hi_m / CELL_M).astype(np.int64)
+def _numbers(tris):
+    """`tris` (n, 3, 3), every corner a number: refused else."""
+    lost = np.flatnonzero(~np.isfinite(tris).all(axis=(1, 2)))
+    if len(lost):
+        raise MachineError('refused: %d of %d triangles have a corner that is no number, the first of them %s'
+                           % (len(lost), len(tris), tris[lost[0]].tolist()))
+    return tris
+
+
+def _levels(lo_m, hi_m):
+    """How many times over CELL_M is doubled until it holds each box."""
+    return np.ceil(np.log2(np.maximum((hi_m - lo_m).max(axis=1), CELL_M) / CELL_M)).astype(np.int64)
+
+
+def _cells(lo_m, hi_m, cell_m):
+    """(box, cell) rows: every cell of the grid `cell_m` wide each box spans, a cell as one integer."""
+    lo, hi = np.floor(lo_m / cell_m).astype(np.int64), np.floor(hi_m / cell_m).astype(np.int64)
     span = hi - lo + 1
     count = span.prod(axis=1)
     owner = np.repeat(np.arange(len(lo_m), dtype=np.int64), count)
@@ -30,24 +51,34 @@ def _cells(lo_m, hi_m):
     return owner, (cell[:, 0] * 73856093) ^ (cell[:, 1] * 19349663) ^ (cell[:, 2] * 83492791)
 
 
-def _pairs(alo, ahi, blo, bhi):
-    """The (a, b) triangle pairs sharing a grid cell with overlapping bounding boxes, each once."""
-    ia, ka = _cells(alo, ahi)
-    ib, kb = _cells(blo, bhi)
+def _sharing(alo, ahi, blo, bhi, cell_m):
+    """(which of the boxes `a`, which of `b`) that share a cell of the grid `cell_m` wide, once a cell, LOOKED pairs at a time."""
+    (ia, ka), (ib, kb) = _cells(alo, ahi, cell_m), _cells(blo, bhi, cell_m)
     order = np.argsort(kb)
     kb, ib = kb[order], ib[order]
-    first, last = np.searchsorted(kb, ka, 'left'), np.searchsorted(kb, ka, 'right')
-    count = last - first
-    total = int(count.sum())
-    if not total:
-        return np.empty((0, 2), np.int64)
-    left = np.repeat(ia, count)
-    right = ib[np.repeat(first, count) + np.arange(total, dtype=np.int64) - np.repeat(np.cumsum(count) - count, count)]
-    ov = (alo[left] <= bhi[right]).all(axis=1) & (blo[right] <= ahi[left]).all(axis=1)
-    if not ov.any():
-        return np.empty((0, 2), np.int64)
-    nb = np.int64(len(blo))
-    u = np.unique(left[ov] * nb + right[ov])
+    first = np.searchsorted(kb, ka, 'left')
+    count = np.searchsorted(kb, ka, 'right') - first
+    ends, at = np.cumsum(count), 0
+    while at < len(ia):
+        to = max(at + 1, int(np.searchsorted(ends, (ends[at - 1] if at else 0) + LOOKED, 'right')))
+        part = count[at:to]
+        nth = np.arange(int(part.sum()), dtype=np.int64) - np.repeat(np.cumsum(part) - part, part)
+        yield np.repeat(ia[at:to], part), ib[np.repeat(first[at:to], part) + nth]
+        at = to
+
+
+def _pairs(alo, ahi, blo, bhi):
+    """The (a, b) triangle pairs with overlapping bounding boxes, each once: the boxes of a size against those no larger,
+    on the grid that size has."""
+    la, lb, nb, found = _levels(alo, ahi), _levels(blo, bhi), np.int64(len(blo)), [np.empty(0, np.int64)]
+    for level in np.union1d(la, lb).tolist():
+        for mine, others in ((la == level, lb <= level), (la < level, lb == level)):
+            i, j = np.flatnonzero(mine), np.flatnonzero(others)
+            for x, y in _sharing(alo[i], ahi[i], blo[j], bhi[j], CELL_M * 2.0 ** level) if len(i) and len(j) else ():
+                left, right = i[x], j[y]
+                over = (alo[left] <= bhi[right]).all(axis=1) & (blo[right] <= ahi[left]).all(axis=1)
+                found.append(np.unique(left[over] * nb + right[over]))
+    u = np.unique(np.concatenate(found))
     return np.column_stack([u // nb, u % nb])
 
 
@@ -69,7 +100,7 @@ def crossed(a, b):
     """How many triangle pairs of `a` and `b` ([(tri, colour)]) cross: an edge of either through the other's face."""
     if not a or not b:
         return 0
-    ta, tb = np.array([t for t, _c in a], float), np.array([t for t, _c in b], float)
+    ta, tb = (_numbers(np.array([t for t, _c in tris], float)) for tris in (a, b))
     ta_lo, ta_hi = ta.min(axis=1), ta.max(axis=1)
     tb_lo, tb_hi = tb.min(axis=1), tb.max(axis=1)
     lo, hi = np.maximum(ta_lo.min(axis=0), tb_lo.min(axis=0)), np.minimum(ta_hi.max(axis=0), tb_hi.max(axis=0))
@@ -94,9 +125,13 @@ def crossed(a, b):
 
 def finer(tris, edge):
     """`tris` [(tri, colour)] each split into k by k alike, k the least that leaves no edge longer than `edge`."""
-    out = []
-    for tri, colour in tris:
-        k = max(1, int(np.ceil(max(np.linalg.norm(tri[i] - tri[(i + 1) % 3]) for i in range(3)) / edge)))
+    corners = _numbers(np.array([tri for tri, _colour in tris], float).reshape(-1, 3, 3))
+    longest = np.linalg.norm(corners - np.roll(corners, -1, axis=1), axis=2).max(axis=1, initial=0.0)
+    parts, out = np.maximum(np.ceil(longest / edge), 1.0), []
+    if (parts * parts).sum() > MOST_FINER:
+        raise MachineError('refused: %d triangles split to edges of %g m are %.3g, %d at the most: the longest edge is %.3g m'
+                           % (len(corners), edge, (parts * parts).sum(), MOST_FINER, longest.max()))
+    for (tri, colour), k in zip(tris, parts.astype(int).tolist()):
         if k == 1:
             out.append((tri, colour))
             continue

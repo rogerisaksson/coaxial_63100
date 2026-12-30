@@ -138,6 +138,7 @@
  "test_views_apps.py": 257.9,
  "test_views_atlas.py": 158.8,
  "test_views_bared.py": 23.5,
+ "test_views_bounds.py": 60.0,
  "test_views_built.py": 6327.5,
  "test_views_cloth.py": 35.7,
  "test_views_cloth_core.py": 2.4,
