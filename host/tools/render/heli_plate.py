@@ -57,7 +57,7 @@ class Hung(NamedTuple):
 
 
 #: The whole, its packs, its boom, the belt in that, the tail's end: as `heli_solids` weighs them.
-WHOLE_KG, PACKS = 6.11, Hung(kg=1.52, off=0.134)
+WHOLE_KG, PACKS = 6.40, Hung(kg=1.815, off=0.135)
 BOOM, BELT, TAIL = Hung(kg=0.168, off=0.50), Hung(kg=0.020, off=0.49), Hung(kg=0.200, off=0.97)
 
 

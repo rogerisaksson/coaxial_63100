@@ -31,6 +31,11 @@ class Sky(helicopter.Sky):
         super().reset(at)
         self.share, self.mast, self.w_was = STILL, (0.0, 0.0), 0.0
 
+    def rests(self):
+        """The rotors run down, or are started, while the craft stands and nothing of it is stepped: what they gather meanwhile is none of its next step's. Reckoned from
+        its landing's 2 600 rad/s to its next spool's idle in one tick, the push off its motor threw it off its pad."""
+        self.w_was = 0.0
+
     def loads(self) -> tuple[float, ...]:
         """What each drive carries now of its own rotor's drag, on the controls its servos stand at: every rotor's it turns, the head's held by its tips on the ground."""
         carried = tuple(zip(self._loads(self.controls, self.share), self._drags, self._turns))

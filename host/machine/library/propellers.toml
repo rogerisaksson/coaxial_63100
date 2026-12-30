@@ -35,8 +35,11 @@ chord_m = 0.022
 diameter_m = 1.578
 chord_m = 0.0585
 blades = 2
+# As fast as its blades are sold for, rpm.
+most_rpm = 2600
 
 [tail_115]
 extends = "rotor_700"
 diameter_m = 0.304
 chord_m = 0.030
+most_rpm = 15000

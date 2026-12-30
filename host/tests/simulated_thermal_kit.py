@@ -33,6 +33,27 @@ def test_a_ceiling_pulled_in_under_a_node_closes_the_clamp(report):
                  th.budget()['tripped'], th.budget()['tripped'])
 
 
+def test_a_winding_is_heated_as_its_record_has_it(report):
+    """The stand-in's losses are its drive's record's, as the firmware's are (`board_thermal_losses_from_cal`): a motor of an eighth of the bench's resistance
+    warms an eighth as much on the same amps. Heated by the bench motor's whatever turned there, a helicopter's was held back at 34 A of 90, and struck."""
+    from coaxial import Coaxial63100
+
+    rises = {}
+    for ohm in (0.05, 0.05 / 8.0):
+        rig = Coaxial63100(execution_mode=SIMULATED, power_afe=False).open()
+        try:
+            heat = rig.board.thermal
+            rig.board.drive.configure(motor_r=ohm)
+            heat.fast_forward(0.0)
+            was = heat.state()['nodes']['winding']
+            heat.fast_forward(60.0, seen={'amps': (30.0, -15.0, -15.0), 'switching': True})
+            rises[ohm] = heat.state()['nodes']['winding'] - was
+        finally:
+            rig.close()
+    whole, eighth = rises.values()
+    report.check('an eighth of the resistance is an eighth of the heat', 6.5 < whole / eighth < 9.5, '%.2f and %.2f K in a minute at 30 A' % (whole, eighth))
+
+
 def test_thermal_identification(report):
     """The stand-in identifies its own ground truth, and says so."""
     from coaxial import Coaxial63100

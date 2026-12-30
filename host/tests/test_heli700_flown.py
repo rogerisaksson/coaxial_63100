@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from structure_kit import Report
+import budget_kit
 import scraped_kit
 
 #: The airs the show is flown in, their seeds, a process of the relay each; the laps' own, that a drive short of its amps struck in.
@@ -165,8 +166,23 @@ def test_its_figures_turn_no_faster_than_its_cyclic_gives(r):
     r.check('and the card flies it so', abs(stage['flip-in'] / half - 1.0) < 1e-3 and abs(stage['double-flip'] / (4.0 * half) - 1.0) < 1e-3, (stage['flip-in'], half))
 
 
-ROSTER = [test_the_show_in_a_gusty_air, test_the_show_in_a_turbulent_air, test_the_laps_on_the_pages_board, test_its_head_goes_as_its_blades_do,
-          test_its_figures_turn_no_faster_than_its_cyclic_gives]
+def test_its_figures_are_weighed_against_what_it_has(r):
+    """`budget_kit`: what the governor may ask of the pack, the budget walked, where a figure broken off is caught."""
+    budget_kit.the_governor_asks_what_its_pack_carries(r)
+    budget_kit.the_budget_is_walked(r)
+    budget_kit.a_figure_broken_off_is_caught(r)
+
+
+def test_its_rounds_are_begun_on_fresh_packs(r):
+    budget_kit.its_rounds_are_begun_on_fresh_packs(r)
+
+
+def test_throttled_it_flies_on(r):
+    budget_kit.throttled_it_flies_on(r)
+
+
+ROSTER = [test_the_show_in_a_gusty_air, test_the_show_in_a_turbulent_air, test_the_laps_on_the_pages_board, test_its_rounds_are_begun_on_fresh_packs, test_throttled_it_flies_on,
+          test_its_head_goes_as_its_blades_do, test_its_figures_turn_no_faster_than_its_cyclic_gives, test_its_figures_are_weighed_against_what_it_has]
 
 
 def main(argv=None):

@@ -214,6 +214,9 @@ class Sky:
     def wash(self):
         return 0.0
 
+    def rests(self):
+        """The frame stands: nothing kept."""
+
     def stand(self, on):
         self.gates = bool(on)
 

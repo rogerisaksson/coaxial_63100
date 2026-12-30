@@ -13,11 +13,11 @@ it did, by `terminal/views/show_helicopter.py`.
 | | |
 | --- | --- |
 | rotors | 1.578 m and 0.304 m, blades 700 and 115 mm, 2 200 and 13 200 rpm |
-| drive | a 4530 class motor on the 63100 board, 10.13 : 1 in one ring of 57 teeth, 21 + 18 and 33 + 12 |
+| drive | a 4530 class motor on the 63100 board, 11.56 : 1 in one ring of 57 teeth, 21 + 18 and 27 + 15 |
 | tail | a belt inside the boom off a pulley on the mast: HTD, 3 mm pitch, 687 teeth, on 66 and 11, 6 : 1 |
-| pack | two 6S of 5 Ah in series, 50 V, side by side on a deck |
-| weight | 6.40 kg, balanced 3 mm behind its mast |
-| inertia, kg m2 | 0.332 pitch, 0.379 yaw, 0.125 roll |
+| pack | 8S and 7S of 5 Ah in series, 63 V, side by side on a deck |
+| weight | 6.69 kg, balanced 3 mm ahead of its mast |
+| inertia, kg m2 | 0.339 pitch, 0.386 yaw, 0.125 roll |
 
 The board, the motor, the gear, the pulley, the mast, the swashplate and the
 head stand on one axis. The belt's length says where the tail stands
@@ -70,6 +70,42 @@ allow. Straight up on war emergency power, the real pack, the heat in the loop:
 - The laps showed it: planned on the 90 A the board said, the drive stood at 55,
   the head sank to 1 900 rpm and two laps of six struck
   (`docs/HARDWARE.md`, the drive's own junctions). Six of six are whole now, 22.6 to 23.2 s.
+
+## What its governor may order
+
+The page's second show struck, for three reasons, one behind the other.
+
+- The stand-in board heated the winding by the bench motor's 50 mohm, whatever
+  turned there; this one has 6. At what it took for 101 C it held the motor back to
+  34 A of 90, in a tic-toc 0.7 m up. The firmware reads its record
+  (`board_thermal_losses_from_cal`), and so does the stand-in now: 38 C. The iron's
+  heat, 150 to 220 W by its maker's unloaded rows, is in neither.
+- Past its pack's volts a motor's current is no longer its board's, and that trips.
+  Twelve cells and 10.13 : 1 stood at 0.98 of there on a fresh pack, and tripped
+  on one two fifths spent.
+- The pull was reckoned on 90 A whatever the volts. At its boost twelve cells had 80
+  full, 41 a fifth spent, none half spent.
+
+Fifteen cells and 11.56 : 1 have all 90 up to the boost till two fifths are spent.
+The head is asked no speed the pack has less at (`airframe.governed`), and boosted
+no further than its blades are sold for, less a twentieth.
+
+| | 12 cells | 15 cells |
+| --- | --- | --- |
+| the most from the pack | 3 400 W | 4 100 W |
+| back-EMF, of what the volts leave | 0.98, 1.01 on an old pack | 0.92 |
+| two shows and laps in a row, six airs | struck at 208 and 308 s | whole |
+
+- A figure is weighed against the pull there is (`budget.weighed`). Short of it the
+  helicopter flies on with more air under it, its tips off the ground, 1 to 3 m late
+  in a show. Under 0.55 the figure is broken off and it stands upright till nine
+  tenths are back.
+- Each flight is begun on a fresh pack. Changing one takes a pair of hands a minute
+  and a half: drawn in three seconds, the board cools for all of them. Begun straight
+  after its laps, a show was throttled from its fifth figure.
+- Heated thirteen times what it is, the winding leaves a third of the amps: the show
+  lands all the same. The laps do not: what they are planned on goes faster than they
+  can brake.
 
 ## What its rotor takes on its way
 

@@ -151,6 +151,7 @@ class SimulatedBoard:
         self.thermal.wep_to = self._grant_drive
         self.thermal.warm_to = self._warm_drive
         self.thermal.clamp_of = self.drive.clamp
+        self.thermal.wound_of = self.drive.winding_ohm
         self.thermal.duty = self._effective_duty
         self.thermal.wired = (
             self.drive,

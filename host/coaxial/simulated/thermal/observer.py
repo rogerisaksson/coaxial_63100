@@ -16,7 +16,7 @@ from typing import Any, Callable, Optional
 from coaxial.comm.hostclock import WALL
 from coaxial.devices.thermal import THROTTLE_AT, ThermalControl, application
 from coaxial.errors import RigError
-from coaxial.model import inverter, rooms, thermal, thermal_app
+from coaxial.model import rooms, thermal, thermal_app
 from coaxial.simulated.slots import Slots, freed_on_fork
 from coaxial.simulated.thermal import views
 from motor import catalog, pmsm
@@ -103,6 +103,9 @@ class SimulatedThermal(ThermalControl):
         self.warm_to: Optional[Callable[[float, float], None]] = None
         self.speed_of: Callable[[], float] = lambda: 0.0
         self.clamp_of: Callable[[], float] = lambda: 0.0
+        #: The winding's resistance as the drive's record has it, ohm, none where no drive tells one; what the losses are laid with.
+        self.wound_of: Callable[[], Optional[float]] = lambda: None
+        self._wound_ohm = self.WINDING_R
         self._app = thermal_app.STILL
         self._random = random.Random(seed)
         self._margin_floor = self.MARGIN_FLOOR
@@ -145,26 +148,14 @@ class SimulatedThermal(ThermalControl):
                      self.afe_on, self.meter_locked, self.clamp_of) == wired[1]):
             return wired[0].thermal_row(self._row_buf, wired[2], wired[3], acting)
         sample = seen if seen is not None else self.sample()
-        amps = sample.get('amps') or (0.0, 0.0, 0.0)
-        duty = sample.get('duty') or self.duty() or (0.0, 0.0, 0.0)
-        squares = sample.get('squares') or (-1.0, -1.0, -1.0)
-        buf = self._row_buf
-        buf[0], buf[1] = float(bool(self.afe_on())), float(bool(sample.get('switching')))
-        buf[2], buf[3], buf[4] = duty[0], duty[1], duty[2]
-        buf[5], buf[6], buf[7] = amps[0], amps[1], amps[2]
-        buf[8] = float(sample.get('link') or 0.0)
-        buf[9] = float(sample.get('link_amps', -1.0))
-        buf[10] = float(self.speed_of() or 0.0)
-        buf[11] = inverter.T_DEAD
-        buf[12], buf[13] = float(bool(self.meter_locked())), float(bool(acting))
-        buf[14] = float(self.clamp_of() or 0.0)
-        buf[15], buf[16], buf[17] = squares[0], squares[1], squares[2]
-        return buf
+        return views.load_row(self._row_buf, sample, sample.get('duty') or self.duty(),
+                              (self.afe_on(), self.speed_of(), self.meter_locked(), acting, self.clamp_of()))
 
     def _run(self, model_seconds, seen, live):
         """`model_seconds` of the pair, the envelope acting on the board where `live`; on a
         tour in TOUR_STEP_S, each judged."""
         with self._lock:
+            self._wound()
             left, out = float(model_seconds), self._out_buf
             while True:
                 part = min(left, self.TOUR_STEP_S) if self._tour else left
@@ -181,6 +172,14 @@ class SimulatedThermal(ThermalControl):
                 left -= part
                 if left <= 0.0:
                     return
+
+    def _wound(self):
+        """The losses laid with the winding the record has now, as `board_thermal_losses_from_cal` does: left at the bench motor's 50 mohm a
+        motor of 6 was heated eight times over, and its board held it back at 34 A of 90 in the air."""
+        ohm = self.wound_of()
+        if ohm is not None and ohm != self._wound_ohm:
+            self._wound_ohm = ohm
+            self._set_phase_r(ohm)
 
     def _granted(self):
         """The grant of emergency power as the pair's clock has it, told the drive: kept by the pair alone, the drive
@@ -253,6 +252,7 @@ class SimulatedThermal(ThermalControl):
         """Both boards at their equilibria for `seen`'s power - as a board is after an hour of
         idling: where a test starts that asks what idling teaches."""
         with self._lock:
+            self._wound()
             self._lib.world_stand_settle(self._slot, self._row(seen, False), self.SETTLE_HORIZON_S)
 
     # ---- what the board's device answers --------------------------------------------------

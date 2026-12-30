@@ -65,7 +65,8 @@ def ring(of, route, now):
     whole = of.laps * math.tau * RING_M
     left = max(0.0, whole - gone)
     there(route, left <= ROUND_M)
-    fast = min(RING_M_S * ease((now - route['at']) / IN_S), math.sqrt(2.0 * BRAKES * left))
+    # short of its pull it goes round as fast as that bends it, the ring its own
+    fast = min(RING_M_S * math.sqrt(route['seen'].get('spares', 1.0)) * ease((now - route['at']) / IN_S), math.sqrt(2.0 * BRAKES * left))
     s, c = libm.sin(at), libm.cos(at)
     out, rate = RING_K * (RING_M - libm.hypot(along - of.middle[0], across - of.middle[1])), of.way * fast / RING_M
     x, z = airfield.placed(of.middle[0] + RING_M * c, of.middle[1] + RING_M * s)

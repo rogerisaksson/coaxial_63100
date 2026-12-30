@@ -10,8 +10,8 @@ in and its screws; the left one is the right one's mirror.
 from machine.aircraft.heli_form import form
 from tools.render import cad_shapes as hs, fasteners, heli_screws
 
-#: What a maker says his part weighs, kg: a 6S pack of 5.1 Ah, 80 C; the straps.
-PACK_KG, STRAPS_KG = 0.760, 0.012
+#: What a maker says his part weighs, kg: a pack of eight cells of 5 Ah, 100 C, and one of seven, 50 C; the straps.
+EIGHT_KG, SEVEN_KG, STRAPS_KG = 0.962, 0.853, 0.012
 
 #: Half a bow's breadth along, mm.
 BROAD = 12.0
@@ -164,7 +164,7 @@ def _tray():
     """The deck: its floor, a lip either side of each pack and a stop ahead, two walls down inside the rails with a boss at each of their screws, the seats of the eyes' mount
     at their ends."""
     from tools.render import heli_held
-    (half, _up, long_, near_), (foot, thick, aft), wide = hs.mm(form.PACK), hs.mm(form.TRAY), beside()
+    (half, long_, near_), (foot, thick, aft), wide = hs.mm((form.PACK.half, form.PACK.long, form.PACK.aft)), hs.mm(form.TRAY), beside()
     end, over, top = near_ + long_ + PAST, decked(), foot + thick
     line = [(-over, foot), (-wide, foot), (-wide, WALL_FOOT), (WALL - wide, WALL_FOOT), (WALL - wide, foot), (wide - WALL, foot), (wide - WALL, WALL_FOOT), (wide, WALL_FOOT), (wide, foot), (over, foot),
             (over, top), (-over, top)]
@@ -200,21 +200,28 @@ def pack_at(side):
     return side * (0.5 * LIP + BAY_PLAY + hs.mm(form.PACK.half))
 
 
+def pack_up(side):
+    """How high the pack on that side is, mm: the one of eight cells to the right, of seven to the left."""
+    return hs.mm(form.PACK.up[int(side < 0.0)])
+
+
 def _pack(side):
     """A pack in its bay: its cells under their shrink, the board they are soldered to at its after end, narrower."""
-    half, up, long_, aft = hs.mm(form.PACK)
+    (half, long_, aft), up = hs.mm((form.PACK.half, form.PACK.long, form.PACK.aft)), pack_up(side)
     low, middle = hs.mm(form.TRAY.foot + form.TRAY.thick), pack_at(side)
     cells = hs.block((middle - half, middle + half), (low, low + up), (aft + SOLDERED, aft + long_)).edges('|Z').fillet(ROUND).faces('>Z').edges().fillet(ROUND - 1.0)
     return cells.union(hs.block((middle + SOLDERED_IN - half, middle + half - SOLDERED_IN), (low + SOLDERED_IN, low + up - SOLDERED_IN), (aft, aft + SOLDERED + hs.THROUGH)))
 
 
 def _strapped(more=0.0):
-    """The two straps round the packs and through the deck, `more` mm broader every way."""
-    (_half, up, _long, _aft), (foot, thick, _tray_aft) = hs.mm(form.PACK), hs.mm(form.TRAY)
-    wide, top, out = packed(), foot + thick + up, []
+    """The two straps round the packs and through the deck, `more` mm broader every way: over the higher one to its inner edge, and down to the lower one's outer."""
+    foot, thick, _tray_aft = hs.mm(form.TRAY)
+    wide, inner, (high, low), out = packed(), 0.5 * LIP + BAY_PLAY, (foot + thick + pack_up(side) for side in (1.0, -1.0)), []
     for near, far in STRAPS:
-        ring = hs.block((-wide - STRAP - more, wide + STRAP + more), (foot - STRAP - more, top + STRAP), (near - more, far + more))
-        out.append(ring.cut(hs.block((-wide + more, wide - more), (foot, top), (near - hs.ALL, far + hs.ALL))))
+        x, y = wide + STRAP + more, foot - STRAP - more
+        ring = hs.prism([(-x, y), (x, y), (x, high + STRAP), (inner, high + STRAP), (-x, low + STRAP)], 'z', near - more, far + more)
+        x = wide - more
+        out.append(ring.cut(hs.prism([(-x, foot), (x, foot), (x, high), (inner, high), (-x, low)], 'z', near - hs.ALL, far + hs.ALL)))
     return hs.joined(out)
 
 
@@ -227,6 +234,6 @@ PARTS = {
     'boom': (_boom, hs.CARBON, 'cf'), **{'boom clamp %d' % k: (lambda z=z: _clamp(z), hs.PRINT, 'paht_cf') for k, z in enumerate(form.CLAMPS)},
     'clamp screws': (_drawing, hs.STEEL, 'steel'),
     'tray': (_tray, hs.PRINT, 'paht_cf'),
-    'pack R': (lambda: _pack(1.0), hs.CELLS, PACK_KG), 'pack L': (lambda: _pack(-1.0), hs.CELLS, PACK_KG), 'straps': (_straps, hs.WEAVE, STRAPS_KG),
+    'pack R': (lambda: _pack(1.0), hs.CELLS, EIGHT_KG), 'pack L': (lambda: _pack(-1.0), hs.CELLS, SEVEN_KG), 'straps': (_straps, hs.WEAVE, STRAPS_KG),
     'skid R': (lambda: _skid(1.0), hs.CARBON, 'cf'), 'skid L': (lambda: _skid(-1.0), hs.CARBON, 'cf'),
     **{'bow %d' % k: (lambda z=z: _bow(z), hs.PRINT, 'paht_cf') for k, z in enumerate(form.BOWS.at)}}

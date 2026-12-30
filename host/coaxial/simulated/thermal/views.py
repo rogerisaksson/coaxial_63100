@@ -1,8 +1,8 @@
-"""Wire-format decoders for `world_stand.c` thermal observer views (`observer.py`)."""
+"""The rows between `world_stand.c` and the stand-in's thermal observer: its load, its views decoded."""
 import math
 
 from coaxial.comm.wire import BYTE_FRACTION, CENTI, MICRO, MILLI, centi, micro, milli
-from coaxial.model import thermal
+from coaxial.model import inverter, thermal
 
 #: Where each reply's registers stand, as comms/src/cmd_thermal.c lays them: the state's, the budget's, the network's and the
 #: truth's.
@@ -47,6 +47,20 @@ IDENT_TAIL_COUNT = 7
 TRUTH_AMBIENT_AT = 23
 TRUTH_LOAD_AT = 24
 TRUTH_ASKED_AT = 25
+
+
+def load_row(buf, sample, duty, told):
+    """A `sample` of the drive's as `world_stand_run` takes its load (world_stand.h), into `buf`: its phases' amps and their squares, its link, the bridge's
+    `duty`; `told` whether the AFE is on, the rotor's rpm, whether the meter is locked, whether the envelope acts, the drive's clamp, A."""
+    (afe_on, rpm, locked, acting, clamp), still = told, (0.0, 0.0, 0.0)
+    buf[0], buf[1] = float(bool(afe_on)), float(bool(sample.get('switching')))
+    buf[2], buf[3], buf[4] = duty or still
+    buf[5], buf[6], buf[7] = sample.get('amps') or still
+    buf[8], buf[9] = float(sample.get('link') or 0.0), float(sample.get('link_amps', -1.0))
+    buf[10], buf[11] = float(rpm or 0.0), inverter.T_DEAD
+    buf[12], buf[13], buf[14] = float(bool(locked)), float(bool(acting)), float(clamp or 0.0)
+    buf[15], buf[16], buf[17] = sample.get('squares') or (-1.0, -1.0, -1.0)
+    return buf
 
 
 def centi_val(value):

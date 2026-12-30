@@ -70,7 +70,7 @@ strut_fore_m = 0.16
 main_rotor = "rotor_700"
 tail_rotor = "tail_115"
 motor = "outrunner_4530_5p"
-mass_kg = 6.40
+mass_kg = 6.69
 # The three swashplate servos (CCPM at 120 degrees) and the tail pitch servo, as the class is flown hardest, on a bus of 8.4 V: 28 degrees of
 # a blade's pitch, turned at 2 200 rpm, want 2.7 N m of a cyclic servo at the most, and it has 4.7; the tail's two blades 1.1 at their whole
 # pitch, turning themselves flat, and it has 2.9 - one of 1.0 stood still there. The onboard computer drives the tail's at 1 kHz.
@@ -94,13 +94,14 @@ collective_deg = 12.0
 # of that, 840 deg/s. Flapped, a blade meets the air at half of it.
 cyclic_deg = 16.0
 # The head governed at 0.525 of the sound's speed at its tips, 2 200 rpm, its blades sold for 2 600: at 1 930 its tail had 71 N where it has 92, a
-# whole cyclic turned it 734 deg/s. The two blades beat at 73 Hz, over the frame's three lowest swings, 45, 48 and 61 to 70. The pack half spent
-# turns it 4 % faster at the most: that is all its boost.
+# whole cyclic turned it 734 deg/s. The two blades beat at 73 Hz, over the frame's three lowest swings, 45, 48 and 61 to 70. The boost is what
+# its blades are sold for, less a twentieth: 7 %, the tail's at 14 100 rpm.
 tip_mach = 0.525
-# One ring of 57 teeth, two stages: 21 and 18, 33 and 12 (`heli_form.form.GEARS`). The board is bounded by its amps, so the motor is turned as
-# fast as the pack's volts allow, whatever the head's speed: at 11.6, the head at 1 930 rpm, it climbed 17.1 m/s at the most and 62 m in 4 s; so, 16.9 and 60.
-main_gear = 10.130
-tail_boom_m = 0.966
+# One ring of 57 teeth, two stages: 21 and 18, 27 and 15 (`heli_form.form.GEARS`). The board is bounded by its amps, so the motor is turned as
+# fast as the pack's volts allow, whatever the head's speed: all 90 A are there up to the head's boost from a full pack to one two fifths spent. On twelve
+# cells and 10.13 a full one gave them to its governed speed alone, and one half spent none at its boost.
+main_gear = 11.556
+tail_boom_m = 0.973
 # The tail's blade at 23.5 degrees meets the air at 15 at three quarters of its radius, where it stalls.
 tail_pitch_deg = 23.5
 # The tail's belt, 66 teeth on 11: the tail rotor's turns a main rotor turn, 13 200 rpm, its blades sold for 15 000. The longest its class flies: on
@@ -109,8 +110,8 @@ tail_pitch_deg = 23.5
 tail_belt = 6.0
 skid_h_m = 0.134
 skid_span_m = 0.093
-strut_aft_m = -0.152
-strut_fore_m = 0.148
+strut_aft_m = -0.158
+strut_fore_m = 0.142
 
 [heli700.gimbal]
 # Two cameras in a ball in its nose, its mount turned 12 deg up (`heli_form.form.BALL`), as much as it leans ahead at 40 km/h: there they look
@@ -122,10 +123,10 @@ tilt_deg = 3.0
 bow_share = 0.2
 ends_deg = [[-180.0, 180.0], [-60.0, 60.0], [-48.0, 72.0]]
 
-# Two 6S packs of 5 Ah in series, as the class is flown hardest (`heli_form.form.PACK`): a cell of that size has 1.2 mohm, the leads,
-# the plug and the pair in the hose 2.6.
+# Two packs of 5 Ah in series, eight cells and seven, 63 V full, as they are sold for the class (`heli_form.form.PACK`): a cell of that size has
+# 1.2 mohm, the leads, the plug and the pair in the hose 2.6.
 [heli700.flight_pack]
-series = 12
+series = 15
 cell_ah = 5.0
 cell_ohm = 0.0012
 lead_ohm = 0.0026

@@ -136,8 +136,8 @@ CEILING = {
     # 82: the three bought units' motors (G8115, G8108, G4310), six figures each off their maker's table, and
     # the two's rotor's share of their mass, which their maker's stated inertia gives; 106: a 700 class helicopter's, eight
     'machine/library/motors.toml': 106,
-    # 24: the 700 class helicopter's main blades and its tail's as bought, three figures each
-    'machine/library/propellers.toml': 24,
+    # 24: the 700 class helicopter's main blades and its tail's as bought, three figures each; 26: the speed either is sold for
+    'machine/library/propellers.toml': 26,
     # 77: seven bought model servos (HBL880, RAZOR_C1, RAZOR_T1, BLS272SV, BLS276SV, BLS177SV, BLS173SV), eleven figures each off
     # their makers' sheets - two bus voltages, a 60-degree time and a stall torque at each, neutral, frame, dead
     # band, mass and travel; 104: a finger's micro servo, twelve such figures and fifteen of its drawing - its case, its lugs, their

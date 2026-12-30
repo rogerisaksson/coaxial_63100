@@ -23,8 +23,8 @@ KIND = hflight.KIND
 #: The page's flights: the 3D routine first, its blades down the runway after its sweep, wide and fast past the spectator, and round its pad before its
 #: last climb, then the course.
 CARD = scraped.on_pad(wide.opened(sweep.opened(heli700.CARD, heli700.SWEEP))) + heli700.COURSE_CARD
-#: What of its own pack each takes (`quad.flight.NEEDS`): by flight 0.202 and 0.066, and a tenth over.
-NEEDS = (0.222, 0.073)
+#: What of its own pack each is begun on, over its reserve: a fresh one (`helicopter.flight.FRESH`); the show takes 0.202 of it, the laps 0.066.
+NEEDS = hflight.NEEDS
 
 
 def _none():

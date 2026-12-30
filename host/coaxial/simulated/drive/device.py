@@ -245,6 +245,10 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         """Board_DriveClamp: the clamp as the record has it, A."""
         return self._params.get('drv_i_max', self.DEFAULTS.get('drv_i_max', 0.0))
 
+    def winding_ohm(self):
+        """The winding's resistance as the record has it, ohm, line to neutral."""
+        return self._params.get('motor_r', self.DEFAULTS['motor_r'])
+
     def thermal_row(self, buf, gates, afe, acting):
         """Fill `stand.ROW` `buf` from this drive, its stage (`gates`) and the AFE (`afe`), the thermal model's row as
         the board gathers it: the drive's own state read under its lock, the stage's compares and the rail as told."""

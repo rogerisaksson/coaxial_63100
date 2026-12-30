@@ -67,13 +67,13 @@ GATHERS, TAIL_TURNS = CAN + MAIN_GEAR * _MR['rotor_inertia'], _TR['rotor_inertia
 #: is held at, a head of 12 degrees was asked 0.66 of its speed, and pulled 3.2 g of the 4.7 its drive holds at that.
 laden = pull.laden
 LIGHT_ROTORS = (laden(ROTOR, LOAD_BASE),)
-#: The pack it carries, of its own: two of six cells in series.
+#: The pack it carries, of its own: eight cells and seven in series.
 PACK = flightpack.carried('heli700')
 W_TOP = pull.ceiling(flightpack.open_volts(1.0, PACK), pull.I_WEP, LIGHT_ROTORS[0])
 #: The share of its governed speed its head must turn at to leave the pad, and the seconds it has there: its speed asked, and come to from its idle on
 #: its drive's loop. Lifted at 0.6 of it, a head pulling all it had came no faster: the course was begun on that, and struck its fourth gate.
 SPUN, ASKED_S = 0.97, 1.0
-SPUN_RAD_S, SPOOL_S = SPUN * GOV_RAD_S, ASKED_S + aerokin.spooled(IDLE_RAD_S, GOV_RAD_S, IDLE_RAD_S, ROTOR)[0]
+SPOOL_S = ASKED_S + aerokin.spooled(IDLE_RAD_S, GOV_RAD_S, IDLE_RAD_S, ROTOR)[0]
 #: The one drive, a 63100, by name: the main rotor on the mast, the tail on its belt.
 DRIVES, DRIVE_ROTORS = (('MAIN', ROTOR),), (ROTOR,)
 #: Which drive turns each rotor (main, tail), and each rotor's drag a unit of that drive's model's.
@@ -223,6 +223,28 @@ COURSE_SHARES = (0.90, 0.85)
 #: The clamp its flights are planned on, A: war emergency power's, for as long as its board grants that (`hold_amps`); and the pull that holds, m/s^2.
 CLAMP_A = pull.I_WEP
 PULL_MAX = lifted(pull.held(CLAMP_A, ROTOR))
+#: The fastest its motor turns with all of that clamp still there, by its pack's charge (`pull.whole`): asked its boost on twelve cells of twenty parts in a
+#: hundred spent, it had 41 A of the 90 its pull was reckoned on; on half spent none, and its board tripped.
+_WHOLE = pull.whole(CLAMP_A, ROTOR, 1, PACK)
+
+
+#: How much higher its figures are flown for all of the pull they are drawn on gone, m (`budget.weighed`): stopped from 8 m/s on 2.5 g of 4.6 it takes 1.5 m more.
+SPARES_M = 12.0
+
+
+def governed(left):
+    """The fastest its head is asked on a pack with `left` of its charge, rad/s of its motor: its boost, or what the pack's volts carry all of its clamp at."""
+    return min(BOOSTED_RAD_S, pull.between(_WHOLE, left * (pull.CHARGES - 1.0)))
+
+
+def spun(left):
+    """How fast its motor turns before it leaves its pad, rad/s: SPUN of what its head is governed at on such a pack."""
+    return SPUN * min(GOV_RAD_S, governed(left))
+
+
+def holds(amps, left):
+    """The pull, m/s^2, its drive holds on `amps`, its board's grant, with `left` of its pack's charge: at the speed its head is governed at then (`governed`)."""
+    return _pulled(libm.sq(pull.held(amps, ROTOR)), governed(left), 0.0)
 
 
 _HULL, _ROTOR_HALF_M, _SKIM_M = (aircraft_compile.part('mujoco')[key] for key in ('heli700', 'rotor_half_m', 'blade_skim_m'))

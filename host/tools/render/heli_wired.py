@@ -20,9 +20,9 @@ from tools.render import board_parts, board_solid, cabled, cad_shapes as hs, cra
 
 #: A lead's radius, mm: the packs' and the board's supply, a phase, what feeds the servos' supply, a servo's, one of the bus's pair, an aerial, the eyes' bundle.
 CORE, PHASE, FED, SERVO, PAIR, AERIAL, BUNDLE = 2.0, 1.6, 1.2, 1.3, 0.75, 0.7, 2.2
-#: Where a pack's two poles are on its after end, off its middle: out toward its own side, up; how far within an end a lead begins, mm. The left one's plus and the right one's
-#: minus are out, the other two beside one another in the middle.
-POLED_AT, IN = {'plus': (12.0, -8.0), 'minus': (-12.0, -8.0)}, 1.0
+#: Where a pack's two poles are on its after end: out toward its own side off its middle, up over the deck; how far within an end a lead begins, mm. The left one's plus and the
+#: right one's minus are out, the other two in: within the sides, that stand close behind.
+POLED_AT, IN = {'plus': (5.0, 18.0), 'minus': (-5.0, 18.0)}, 1.0
 #: The plug, that is pulled apart upward beside the packs, behind the side's window: its middle, its halves' size (across, up, along); how far either way of its middle its two
 #: poles are, along.
 PLUG, PLUG_SIZE, POLES = (-49.0, 84.0, 86.0), (9.0, 10.0, 17.0), {'plus': -4.0, 'minus': 4.0}
@@ -107,8 +107,8 @@ def _stood(point):
 
 def _packed():
     """The packs' terminals and the plug's."""
-    aft, half, (px, py, pz), low = hs.mm(form.PACK.aft), 0.5 * hs.mm(form.PACK.up), PLUG, hs.mm(form.TRAY.foot + form.TRAY.thick)
-    out = {'pack %s %s' % (word, pole): (heli_frame.pack_at(side) - off, low + half + up, aft + IN)
+    aft, (px, py, pz), low = hs.mm(form.PACK.aft), PLUG, hs.mm(form.TRAY.foot + form.TRAY.thick)
+    out = {'pack %s %s' % (word, pole): (heli_frame.pack_at(side) - off, low + up, aft + IN)
            for word, side in (('R', 1.0), ('L', -1.0)) for pole, (off, up) in POLED_AT.items()}
     out.update({'plug %s %s' % (pole, end): (px, py + way * (PLUG_SIZE[1] - IN), pz + off) for pole, off in POLES.items() for end, way in (('pack', 1.0), ('board', -1.0))})
     return {**out, **{'plug %s tap' % pole: (px + TAPPED, py - PLUG_SIZE[1] + IN, pz + off) for pole, off in POLES.items()}}

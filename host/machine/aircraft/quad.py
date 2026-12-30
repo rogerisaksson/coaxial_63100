@@ -288,6 +288,9 @@ class Sky:
         """The air its rotors drive over its boards that their own speeds do not tell, m/s: none, each a propeller's of one pitch on its motor."""
         return 0.0
 
+    def rests(self):
+        """The craft stands, its rotors not flown."""
+
     def stand(self, gates):
         """The gates and the course's grounds among the things stood in the frame's way and the
         airfield's not, or `gates` False the other way round: each stands for its own flights,

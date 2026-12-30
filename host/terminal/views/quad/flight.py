@@ -65,6 +65,9 @@ GO = ('CONVERGING', 'STABLE')
 #: A spent pack is changed on the floor in this long, s.
 SWAP_S = 3.0
 
+#: How long that takes a pair of hands, s: what a helicopter's boards cool as its pack is changed (`helicopter.flight`).
+SWAPPED_S = 90.0
+
 #: The flight is stepped this long, s (`tools/sim/quad_race.py`).
 STEP_S = 0.02
 
@@ -171,11 +174,11 @@ def fresh():
             'air': weather.air(), 'eyes': senses.eyes(), 'wreck': None, 'crashes': 0}
 
 
-def fitness(flight, hold, need=0.0):
+def fitness(flight, hold, need=0.0, clamp=pull.I_MAX):
     """(whether the flight's pack is at its reserve; whether the craft is fit for a flight that takes `need` of it: that
-    over the reserve, and every board holding the flight's clamp, `hold` the least of them)."""
+    over the reserve, and every board holding the flight's `clamp`, `hold` the least of them)."""
     left = flight['cells']['left']
-    return left <= flightpack.RESERVE, left > flightpack.RESERVE + need and hold >= pull.I_MAX
+    return left <= flightpack.RESERVE, left > flightpack.RESERVE + need and hold >= clamp
 
 
 def coming(flight, route):
@@ -343,7 +346,7 @@ def step_drives(rotors, periods):
 
 
 def step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):
-    """Advance the pack bus, WEP seconds, thermal observers, and heatsink cooling after `dt`."""
+    """Advance the pack bus, WEP seconds, thermal observers, and heatsink cooling after `dt`; what a pack's change is drawn shorter by (`hands`) in them."""
     cells, air = flight['cells'], flight.get('air')
     volts = cells['volts']
     watts = sum(pull.watts(r['w'], r['iq'], r['amps'], r.get('rotor', pull.ROTOR)) for r in rotors)
@@ -353,9 +356,10 @@ def step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):
     from terminal.views.quad import flying
     for rotor in rotors:
         heat = rotor['rig'].board.thermal
+        gone = dt * heat.haste * (flight.get('hands', 1.0) if flight.get('stage') == 'swap' else 1.0)
         heat.airspeed(told, truth=through)
-        heat.fast_forward(dt * heat.haste, live=True)
-        flying.step_sink(rotor, rotor.get('amps') or 0.0, volts, dt * heat.haste, through, cooling,
+        heat.fast_forward(gone, live=True)
+        flying.step_sink(rotor, rotor.get('amps') or 0.0, volts, gone, through, cooling,
                          switching=rotor['run'] not in (drives.REST, drives.FREE))
 
 

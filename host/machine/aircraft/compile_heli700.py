@@ -21,8 +21,8 @@ from motor.constants import AIR_GAMMA, AIR_GAS_CONSTANT, KELVIN_AT_ZERO_C
 CRAFT, HEAD, TAIL, LOAD, BODY = 'heli700', 'swashplate_700', 'antitorque_700', 'heli700_load', 'heli700_body'
 #: The parts that turn with its head (`heli_form.weighed_rows`): they turn whatever its body does.
 HEADED = ('mast', 'hub', 'hub sleeves', 'spindle', 'hub bolt', *('%s %s' % (name, side) for name in ('grip', 'grip bearings', 'arm', 'blade bolt', 'blade') for side in 'RL'))
-#: How much of its pack's charge is left where its head is still boosted as told.
-SPENT = 0.5
+#: How much of its pack's charge is left where its head is still boosted as told; what of the speed its blades are sold for that is at the most.
+SPENT, BLADES_KEPT = 0.5, 0.95
 
 
 def _blade_j(he, main):
@@ -103,14 +103,17 @@ def body(he, g, foot_r):
 
 def governor(he, heli, inv, fp, lib, *, amb, v_frac):
     """The governor of its head, the helicopters' `heli` besides: at its tip's Mach number in air of `amb` C; boosted no further than its own pack, on the crafts' `fp`, turns
-    its motor unloaded with SPENT of its charge left."""
+    its motor unloaded with SPENT of its charge left, nor than its blades are sold for, the main rotor's and, on their belt, the tail's."""
     mach, main, mot = float(he['tip_mach']), polars.rotor_spec(he, lib, 'main_rotor'), lib['motors'][he['motor']]
     sound: Any = math.sqrt(AIR_GAMMA * AIR_GAS_CONSTANT * (amb + KELVIN_AT_ZERO_C))
     speed = round(mach * sound / (0.5 * main['diameter_m']) * float(he['main_gear']), 1)
     pack = {**fp, **he['flight_pack']}
     volts = next(float(v) for left, v in pack['cell_v'] if float(left) >= SPENT)
     most = v_frac * drivetrain.noload_rad_s(float(pack['series']) * volts, mot['pole_pairs'], mot['flux_vs'])
-    boost = min(solver_aero.stunt_boost(float(inv['flight_amps']), float(inv['wep_amps']), mach), max(1.0, round(most / speed, 2)))
+    head_rpm = 60.0 * speed / (math.tau * float(he['main_gear']))
+    blades = min(float(lib['propellers'][he[key]]['most_rpm']) / (head_rpm * over) for key, over in (('main_rotor', 1.0), ('tail_rotor', float(he['tail_belt']))))
+    boost = min(solver_aero.stunt_boost(float(inv['flight_amps']), float(inv['wep_amps']), mach),
+                max(1.0, round(most / speed, 2)), max(1.0, math.floor(100.0 * BLADES_KEPT * blades) / 100.0))
     return {**heli, 'main_speed': speed, 'tail_speed': speed, 'stunt_boost': boost}
 
 

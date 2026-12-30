@@ -154,10 +154,10 @@ class Pad(NamedTuple):
 
 class Pack(NamedTuple):
 
-    """A pack of six cells of 5 Ah, as the class's hardest flown are sold: half its breadth, its height, its length, its aft end's z."""
+    """The packs of eight cells of 5 Ah and of seven, as the class's hardest flown are sold: half their breadth, their heights, their length, their aft ends' z."""
 
     half: float
-    up: float
+    up: tuple
     long: float
     aft: float
 
@@ -245,7 +245,7 @@ SINK = Block(across=0.034, along=0.0125, foot=0.030, top=0.0379)
 MOTOR, GEAR = Round(r=0.02785, foot=0.048, top=0.1085), Round(r=0.032, foot=0.1085, top=0.1425)
 MAST = Round(r=0.0075, foot=0.1385, top=0.308)
 BEARING = Block(across=0.033, along=0.023, foot=0.2050, top=0.2215)
-GEARS = Gears(ring=57, stages=((21, 18), (33, 12)), planets=3)
+GEARS = Gears(ring=57, stages=((21, 18), (27, 15)), planets=3)
 #: How many turns the drive makes one of the head's: known(a planetary gear's, its ring held).
 MAIN_GEAR = math.prod(1.0 + GEARS.ring / sun for sun, _planet in GEARS.stages)
 SWASH = Swash(r=0.034, y=0.253, half=0.010, ball=0.042, star=(0.0265, 0.014))
@@ -278,9 +278,9 @@ SCREWS = {'gear': ((-0.026, 0.116), (0.026, 0.116), (-0.026, 0.135), (0.026, 0.1
           'rail': ((0.044, 0.065), (0.070, 0.065), (0.128, 0.065)),
           'skid': ((-0.083, 0.030), (-0.083, 0.043), (0.110, 0.030), (0.110, 0.043)),
           'servo': ((0.0375, 0.1607), (0.022, 0.1607))}
-#: Two packs in series side by side on a deck over the sides' rails, that stands on two walls screwed to those; the electronics hang under it, between the
-#: walls. The packs' bays are open behind, for a longer pack.
-PACK, TRAY = Pack(half=0.025, up=0.052, long=0.149, aft=0.059), Tray(foot=0.109, thick=0.0030, aft=0.056)
+#: Two packs in series side by side, fifteen cells, the one of eight to the right, on a deck over the sides' rails, that stands on two walls screwed to those; the
+#: electronics hang under it, between the walls. The packs' bays are open behind, for a longer pack.
+PACK, TRAY = Pack(half=0.024, up=(0.059, 0.052), long=0.155, aft=0.0575), Tray(foot=0.109, thick=0.0030, aft=0.056)
 SKIDS = Skids(out=0.093, r=0.006, aft=-0.155, ahead=0.145, nose=(0.020, 0.176))
 BOWS = Bows(at=(0.110, -0.083), top=(0.0435, 0.037))
 #: The ball in the nose, the crafts' own, its mount up by as much as the craft leans ahead in level flight at 11 m/s (40 km/h): there the cameras look level

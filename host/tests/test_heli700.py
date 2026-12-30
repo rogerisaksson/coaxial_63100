@@ -21,9 +21,9 @@ from tools.render import banded, heli_damper, heli_drive, heli_plate, prints
 
 #: The head's speeds, governed and boosted, rpm; how far, a share, a swing keeps off what shakes it; where the damper is to swing, Hz: as the frame's third
 #: does, that its blades' beat comes nearest (docs/findings/heli700.md).
-GOVERNED_RPM, APART, DAMPED_HZ = (2200.0, 2290.0), 1.2, (64.0, 72.0)
-#: What a machine of the class weighs in the air with two packs of 5 Ah, kg; how far ahead of the mast or behind it it may balance, mm.
-WEIGHS_KG, BALANCED_MM = (5.6, 6.6), 8.0
+GOVERNED_RPM, APART, DAMPED_HZ = (2200.0, 2354.0), 1.2, (64.0, 72.0)
+#: What a machine of the class weighs in the air with fifteen cells of 5 Ah, kg; how far ahead of the mast or behind it it may balance, mm.
+WEIGHS_KG, BALANCED_MM = (5.9, 6.9), 8.0
 #: The leads' solver held to broken lines, each a size that comes of a division: a place that is no number, one endlessly far off, a line told in um for mm.
 NONE = math.nan
 BROKEN = {'a place that is no number': ((0.0, 0.0, 0.0), (NONE, 0.0, 0.0)), 'one endlessly far off': ((0.0, 0.0, 0.0), (math.inf, 0.0, 0.0)),

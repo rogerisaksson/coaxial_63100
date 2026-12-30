@@ -134,6 +134,21 @@ def between(rows, x):
 
 
 @functools.lru_cache(maxsize=None)
+def whole(amps, rotor=ROTOR, rotors=ROTORS, pack=None):
+    """The fastest each of `rotors` drives turns with all of `amps` still there to be ordered, rad/s, by the share of its pack's charge left, a row each
+    (`between`): drawn, they sag the pack (`flightpack.sagged`); past that speed its back-EMF leaves fewer of them (`room`), past the volts none, and
+    its board trips."""
+    def at(volts):
+        low, high = 0.0, over(rotor)
+        for _ in range(HALVINGS):
+            w = 0.5 * (low + high)
+            fits = float(amps <= room(w, flightpack.sagged(volts, rotors * watts(w, amps, amps, rotor), pack), rotor))
+            low, high = low + fits * (w - low), high - (1.0 - fits) * (high - w)
+        return low
+    return tuple(at(flightpack.open_volts(k / (CHARGES - 1.0), pack)) for k in range(CHARGES))
+
+
+@functools.lru_cache(maxsize=None)
 def links(rotor):
     """`LINK` for `rotor`."""
     return tuple(linked(VOLTS[0] + k * VOLTS[2], 0, rotor)

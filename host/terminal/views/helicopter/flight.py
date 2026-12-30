@@ -14,7 +14,7 @@ import math
 from typing import Any
 
 from coaxial.model import inverter
-from machine.aircraft import aerobatics, aerokin, course, flightpack, helicopter, pull, senses, sweep, weather
+from machine.aircraft import aerobatics, aerokin, budget, course, flightpack, helicopter, pull, senses, sweep, weather
 from terminal.views.quad import drives, flight as qflight, flying
 from terminal.views.quad.flight import CRASHED, TICK_S, lined, observers, step_bus_and_heat, step_drives, struck
 
@@ -27,8 +27,10 @@ reset = qflight.reset
 
 #: The page's flights: the 3D helicopter routine first, its blades down the runway after its sweep, then the 16-gate course.
 CARD = sweep.opened(helicopter.CARD, helicopter.SWEEP) + helicopter.COURSE_CARD
-#: What of its pack each takes (`quad.flight.NEEDS`): by flight 0.29 and 0.20, and a tenth over.
-NEEDS = (0.32, 0.22)
+#: Each flight is begun on a fresh pack, changed on its pad after the last: what of its charge that has at the least, and over the reserve
+#: (`quad.flight.NEEDS`). On what a show and its laps had left the next show's last figures had 45 V of 50, and struck.
+FRESH = 0.98
+NEEDS = (FRESH - flightpack.RESERVE,) * 2
 
 
 def arm(rig, slot=0, **kw):
@@ -47,21 +49,42 @@ def fresh(craft=helicopter, needs=NEEDS, top=None):
     top = craft.K_THRUST * craft.W_TOP ** 2 / craft.MASS_KG if top is None else top
     card = craft.CARD + course.CARD
     return {'stage': card[0][0], 'apex': 0.0, 'share': 1.0, 'over': 0.0, 'lap': None,
-            'owed': 0.0, 'read': 0.0, 'core': craft.Core(), 'top': top,
+            'owed': 0.0, 'read': 0.0, 'core': craft.Core(), 'top': top, 'stands': budget.Stands(),
             'pull': aerokin.HEADROOM * min(craft.PULL_MAX, top), 'row': dict(aerobatics.DOWN),
             'controls': (0.0, 0.0, 0.0, 0.0), 'stood': 0.0, 'cells': cells, 'needs': needs,
-            'peak': {'watts': 0.0, 'low': cells['volts']},
+            'peak': {'watts': 0.0, 'low': cells['volts']}, 'hands': qflight.SWAPPED_S / qflight.SWAP_S,
             'air': weather.air(), 'eyes': senses.eyes(), 'wreck': None, 'crashes': 0}
 
 
 def shell(flight, rotors, craft=helicopter, need=0.0):
     """`(have, spent, fit)` as the two boards' thermal envelopes and pack charge leave the
     craft now, for a flight that takes `need` of the pack (`quad.flight.fitness`)."""
-    hold = min([pull.I_WEP] + [(r['budget'] or {}).get('hold_amps', pull.I_WEP) for r in rotors])
-    w_top = pull.top(flight['cells']['left'], min(getattr(craft, 'CLAMP_A', pull.I_MAX), hold), getattr(craft, 'ROTOR', pull.ROTOR), len(rotors), pack=getattr(craft, 'PACK', None))
-    have = aerokin.HEADROOM * min(craft.PULL_MAX, craft.lifted(w_top))
-    flat, fit = qflight.fitness(flight, hold, need)
+    hold, clamp = min([pull.I_WEP] + [(r['budget'] or {}).get('hold_amps', pull.I_WEP) for r in rotors]), getattr(craft, 'CLAMP_A', pull.I_MAX)
+    have = aerokin.HEADROOM * min(craft.PULL_MAX, getattr(craft, 'holds', functools.partial(_turned, craft, len(rotors)))(min(clamp, hold), flight['cells']['left']))
+    flat, fit = qflight.fitness(flight, hold, need, clamp)
     return have, flat or have < aerokin.LEAST * craft.GRAVITY, fit
+
+
+def _turned(craft, rotors, amps, left):
+    """The pull, m/s^2, of a craft whose `rotors` are not governed: at their steady top on `amps` and `left` of its pack."""
+    return craft.lifted(pull.top(left, amps, getattr(craft, 'ROTOR', pull.ROTOR), rotors, pack=getattr(craft, 'PACK', None)))
+
+
+def _planned(have, top, rotors, told, was_lined, craft):
+    """(the pull a row has, what of it its line is planned on, its drives' whole then), m/s^2: the laps planned on what the craft's law leaves of what
+    `have` holds at their pace, the figures on all it holds as fast as it goes."""
+    if not was_lined:
+        have = getattr(craft, 'going', _whole)(have, math.hypot(float(told['vel'][0]), float(told['vel'][2])))
+        return have, have, top
+    bends = getattr(craft, 'bends', _whole)
+    have, top = bends(have, rotors[0]['w']), bends(top, getattr(craft, 'GOV_RAD_S', rotors[0]['w']))
+    return have, min(have, getattr(craft, 'course_sphere', _all)(have)), top
+
+
+def _spun(flight, rotors, craft):
+    """Whether its rotors are driven, and as fast as its craft leaves its pad on."""
+    least = getattr(craft, 'spun', _unspun)(flight['cells']['left'])
+    return all(r['run'] == drives.DRIVEN and r['w'] >= least for r in rotors)
 
 
 def passed(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
@@ -86,24 +109,21 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
         flying.wrecked(rotors, sky, route, law, flight, clock, dt, begun=functools.partial(begun, craft=craft))
         return CRASHED
     told: Any = senses.told(flight.get('eyes'), frame)
-    # The laps planned on what the craft's law leaves of what `have` holds at their pace, the figures on all it holds as fast as it goes.
-    sphere_fn, share, top = getattr(craft, 'course_sphere', None), have / (aerokin.HEADROOM * flight['top']), flight['top']
-    if was_lined:
-        bends = getattr(craft, 'bends', _whole)
-        have, top = bends(have, rotors[0]['w']), bends(top, getattr(craft, 'GOV_RAD_S', rotors[0]['w']))
-    else:
-        have = getattr(craft, 'going', _whole)(have, math.hypot(float(told['vel'][0]), float(told['vel'][2])))
-    sphere = min(have, sphere_fn(have)) if was_lined and sphere_fn is not None else have
-    route['seen'] = dict(aerokin.seen(law, told, dt, sphere, top), spent=spent)
-    spun = all(r['run'] == drives.DRIVEN and r['w'] >= getattr(craft, 'SPUN_RAD_S', -math.inf) for r in rotors)
-    name, row = aerobatics.fly(route, clock, qflight.words(law, spent, fit), spun, drives.standing(rotors))
+    share = have / (aerokin.HEADROOM * flight['top'])
+    have, sphere, top = _planned(have, flight['top'], rotors, told, was_lined, craft)
+    route['seen'] = dict(aerokin.seen(law, told, dt, sphere, top), spent=spent, spares=min(1.0, share))
+    figure = not was_lined and route['card'][route['row']][0] not in budget.PLAIN
+    flight['stands'], holds = budget.weighed(flight['stands'], share, figure and hasattr(craft, 'SPARES_M'), qflight.words(law, spent, fit), getattr(craft, 'SPARES_M', 0.0), dt)
+    name, row = aerobatics.fly(route, clock, holds, _spun(flight, rotors, craft), drives.standing(rotors))
     if aerobatics.ground(route) != was_on:
         sky.stand(lined(route))
         flying.stood(sky, route, law, flight, functools.partial(begun, craft=craft))
         qflight.rested(rotors)
-    flight.update(pull=have, share=share, row=row)
+    flight.update(pull=have, share=share, row=budget.raised(row, flight['stands'].up))
     waits = aerobatics.waited(route)
-    if not qflight.readied(rotors, sky, flight, waits, dt, craft):
+    if qflight.readied(rotors, sky, flight, waits, dt, craft):
+        sky.rests()
+    else:
         flown(rotors, sky, flight['core'], law, row, flight, dt, craft=craft)
     if 'fit' in waits and not fit:
         return qflight.waiting(flight, need)
@@ -124,6 +144,21 @@ def begun(law, flight, craft=helicopter):
                   eyes=senses.eyes() if flight.get('eyes') else None)
 
 
+def _all(have):
+    """A line's on all there is."""
+    return have
+
+
+def _unspun(_left):
+    """No least speed of a rotor's but its being driven."""
+    return -math.inf
+
+
+def _unbound(_left):
+    """No bound on a rotor's speed but its volts'."""
+    return math.inf
+
+
 def _whole(rotor, _load):
     """`rotor` at its whole drag, whatever it is loaded: one of a fixed pitch."""
     return rotor
@@ -138,8 +173,9 @@ def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter):
              for r in rotors]
     turned = getattr(craft, 'ROTOR', pull.ROTOR)
     drive_rotors = getattr(craft, 'DRIVE_ROTORS', (turned,) * len(rotors))
-    # a governed head's top is its blades' flat, and its reach what they take of its drive now
-    tops = [pull.ceiling(volts, clamp, rm) for rm in getattr(craft, 'LIGHT_ROTORS', drive_rotors)]
+    # a governed head's top is its blades' flat, or where its pack still has all it may order of it, and its reach what they take of its drive now
+    kept = getattr(craft, 'governed', _unbound)(cells['left'])
+    tops = [min(kept, pull.ceiling(volts, clamp, rm)) for rm in getattr(craft, 'LIGHT_ROTORS', drive_rotors)]
     count, out = max(1, int(round(dt / TICK_S))), None
     along = core.plan(law, row, senses.told(eyes, sky.state(False)), dt, flight['pull'])
     scales, laden = sky.loads(), getattr(craft, 'laden', _whole)
