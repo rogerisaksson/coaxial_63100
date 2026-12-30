@@ -1,7 +1,8 @@
 # The hand: fingers of three joints on one drive, and a thumb
 
-`tools/sim/finger.py` has the mechanism, its sizes and strength, `tools/sim/grips.py` how it holds;
-`tests/test_finger.py` keeps both. The thought is a film's (Mishima and Ozawa, a finger with gears in
+`machine/body/hand.py` has the mechanism and its sizes, `tools/sim/finger.py` what it bears, `tools/sim/grips.py`
+how it holds; `tests/test_finger.py` keeps them. A build of the robot wears it (`machine/world/hands.py`,
+`tests/test_hands.py`). The thought is a film's (Mishima and Ozawa, a finger with gears in
 series, IROS 2014); the train, its sizes and its shape are this tree's own.
 
 ## What stood
@@ -96,9 +97,27 @@ hand feels up to 7 g at a landing -: how many of five stayed. All four hands wea
   to a half on an ear and a lever.
 - What the thumb kept slipped 2.6 mm at the most through the walk.
 
+## On the robot
+
+`gynoid_mesomorph_medium_hands` is the robot's own build with a hand on each forearm. A hand weighs 308 g,
+its drive 337 and its board 120: 1.53 kg more than the two empty shells, 34.1 kg for 32.6.
+
+- The robot's law holds a hand as the lump it weighs, and its gripper still. In the robot's world the hands
+  are there whole, each a tree of its own welded to the forearm: the law reads the world's joints by their
+  order, so fingers in the arm would shift them. The world steps at 0.5 ms, as the pads ask; the stock's
+  stays at 1 ms and is what it was to the letter.
+- Given a thing as it stands (`World.hands.given`: someone holds it in till the hand has closed), the robot
+  walks off with it (`tools/sim/given.py`): a bar of 2 kg and a full mug at the walk, moved 0.3 and 0.1 mm in
+  the hand over 4 s.
+- A bottle of 1.5 l lies 320 mm across the hand: at the side of the leg it is struck by the thigh and lost
+  within a step or two. So the build's text has a gait of its own, `carry`, the elbows at a right angle and
+  the arms still: 7.55 m in 12 s, the bottle moved 1.9 mm; on friction 0.5 2.1 mm.
+- No joint turns the forearm: what lies in the hand lies across, 18 deg off level, and a mug stands upright
+  only with the arm 72 deg out.
+
 ## Not shown yet
 
 Nothing here is ready to print. Not drawn: the bearings, the covers, the last wheel's tang in the tip,
-what divides the drive's torque evenly over four fingers, the pads' pattern and what holds them on. What is
-held is round and straight, the palm flat; the hand's own turning in the walk is left out, its acceleration
-alone laid on. The robot's own model still has the capsule.
+what divides the drive's torque evenly over four fingers, the pads' pattern and what holds them on, the
+hand on the robot's pictures. What is held is round and straight, the palm flat. The robot reaches for
+nothing yet: a thing is given it.

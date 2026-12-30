@@ -3,6 +3,8 @@
 #: The environment's variable the robot's build is named by (`machine.body.mechatronics` reads it): a tool that writes
 #: checked-in rows lets go of it before the body is read, the rows being the stock build's.
 ROBOT_VAR = 'COAXIAL_ROBOT'
+#: The robot's build with hands that grip, by its file's name (machine/humanoids).
+HANDED = 'gynoid_mesomorph_medium_hands'
 
 
 def written(path, text):

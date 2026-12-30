@@ -4,7 +4,7 @@
 """
 import math
 
-from machine.body import compile as _compile, drives, figure, mechatronics, peripherals_cfg as _c
+from machine.body import compile as _compile, drives, figure, hand, mechatronics, peripherals_cfg as _c
 from machine.solver import loops
 from motor.constants import AIR_GAS_CONSTANT, KELVIN_AT_ZERO_C
 
@@ -135,7 +135,7 @@ def _world(st):
     k_lace = float(lace['break_n']) * figure.SCALE / (float(lace['stretch']) * float(lace['length_m']))
     solref_floor = round(_c.SOLREF_BUS_TICKS / bus_hz, 4)
     return {
-        'step_s': 1.0 / bus_hz,
+        'step_s': 1.0 / bus_hz / (math.ceil(round(1.0 / (bus_hz * hand.STEP_S), 6)) if 'hand' in rbt else 1),
         'substeps': max(1, int(round(pwm_hz / (_c.SUBSTEP_PWM_DIV * bus_hz)))),
         'cone': 'elliptic',
         'impratio': round(1.0 / (1.0 - min_eff), 1),

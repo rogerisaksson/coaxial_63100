@@ -148,31 +148,43 @@ _BODY_MODS = ('mechatronics', 'figure', 'linkage', 'skeleton', 'structural', 'gu
               'drives', 'build', 'carried', 'looped')
 
 
+def _laid_by(name, *at):
+    """The file of build `name` in the package's folder `at`, else that of the build it extends; none where none of them has one."""
+    near: str | None = None
+    while name:
+        path = _robot_path(name, near)
+        laid = os.path.join(HERE, *at, os.path.basename(path))
+        if os.path.isfile(laid):
+            return laid
+        name, near = toml(path).get('extends', ''), os.path.dirname(path)
+    return ''
+
+
+def _table(path) -> dict[str, Any]:
+    return dict(toml(path)) if path else {}
+
+
 def hose_table(name: str = ROBOT) -> dict[str, Any]:
-    """Declarative hose routing spans (`machine/world/hoses/<name>.toml`), `{}` if absent."""
-    path = os.path.join(HERE, 'world', 'hoses', name + '.toml')
-    return dict(toml(path)) if os.path.isfile(path) else {}
+    """Declarative hose routing spans (`machine/world/hoses/<name>.toml`), its own or its base build's, `{}` if absent."""
+    return _table(_laid_by(name, 'world', 'hoses'))
 
 
 def print_table(name: str = ROBOT) -> dict[str, Any]:
-    """The build's printed frame weighed on its links (`machine/body/prints/<name>.toml`), `{}` if absent."""
-    path = os.path.join(HERE, 'body', 'prints', name + '.toml')
-    return dict(toml(path)) if os.path.isfile(path) else {}
+    """The build's printed frame weighed on its links (`machine/body/prints/<name>.toml`), its own or its base build's, `{}` if
+    absent."""
+    return _table(_laid_by(name, 'body', 'prints'))
 
 
 def load_table(name: str = ROBOT) -> dict[str, Any]:
     """What the build's joints bore through the scenarios it stood (`machine/body/loads/<name>.toml`, written by
-    `tools/sim/legload.py --table --write`), `{}` if it has none measured."""
-    path = os.path.join(HERE, 'body', 'loads', name + '.toml')
-    return dict(toml(path)) if os.path.isfile(path) else {}
+    `tools/sim/legload.py --table --write`) or its base build's, `{}` if none has it measured."""
+    return _table(_laid_by(name, 'body', 'loads'))
 
 
 def body_sources(name=ROBOT):
     """All `.toml` and Python solver files governing humanoid `name`'s static body compilation."""
     body_dir = os.path.join(HERE, 'body')
-    laid = (os.path.join(HERE, 'world', 'hoses', cache_id(name) + '.toml'),
-            os.path.join(body_dir, 'prints', cache_id(name) + '.toml'))
-    hose_srcs = tuple(p for p in laid if os.path.isfile(p))
+    hose_srcs = tuple(filter(None, (_laid_by(name, 'world', 'hoses'), _laid_by(name, 'body', 'prints'))))
     py = tuple(os.path.join(body_dir, m + '.py') for m in _BODY_MODS) + (*_SOLVER, constants.__file__)
     return robot_sources(name) + hose_srcs + py
 

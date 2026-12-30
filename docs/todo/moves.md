@@ -66,9 +66,8 @@ are drives (the WBC device benchmarks the step on a model's stand).
    the robot's hand, 0 N m to the ankles.
 3. **A grip said**: the robot's grippers as a mode of the text, closing to the
    drive's peak current (`bemf.PEAK`), holding; a thing to grip in the lodge.
-   The hand for it is reckoned ([hand](../findings/hand.md)): it bears 15 N m of
-   the drive's 51, so the torque is to be held, and the robot's model has still
-   the capsule.
+   A build has the hands ([hand](../findings/hand.md)): given a thing, it closes
+   on it and carries it. Left: the text's word for it, and reaching (item 1).
    DOD: a handle lifted and set down (0x07) without slip told by the handle's
    motion.
 4. **Tools and slip**: 0x0F-0x15 want a tool frame at the robot's hand (on

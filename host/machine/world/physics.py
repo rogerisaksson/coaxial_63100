@@ -17,7 +17,7 @@ from typing import Any
 
 from machine import libm, libm_bound
 from machine.body import dclink, figure, gearbox, peripherals, tipped
-from machine.world import floor, harness, loose, passing, queries, room, steps, stiction, wiring
+from machine.world import floor, hands, harness, loose, passing, queries, room, steps, stiction, wiring
 from machine.rig.controller import Batch
 from machine.body.mjcf import LOOSE, mjcf, stops
 from machine.body.figure import JOINTS
@@ -163,6 +163,8 @@ class World:
         self.soles = np.zeros((m.nbody, 2), bool)
         for k, side in enumerate(('left', 'right')):
             self.soles[[m.body(side + part).id for part in ('_foot', '_toes')], k] = True
+        #: The robot's hands that grip (`hands`), none on a build without.
+        self.hands = hands.laid(self)
 
     def _geared(self, m):
         """The drives' gearboxes and the link that feeds them, the joints' armatures theirs where a box is stepped."""
@@ -228,6 +230,7 @@ class World:
         self._park()
         loose.home(self.model, d, self.furnished)
         stiction.home(self.stuck)
+        self.hands.home()
         self._mj.mj_forward(self.model, d)
         self.shorted[:] = self.cut[:] = False
         self.testing[:] = 0.0
@@ -335,6 +338,7 @@ class World:
         if now <= self.at + 1e-9:
             return
         d = self.data
+        self.hands.borne()
         if steps.alone(self):
             steps.advanced(self, now, ROOM)
             loose.stick(self.model, d, self.furnished, self.in_c)

@@ -135,25 +135,25 @@ def _shells(part):
     return out
 
 
-def segments():
+def segments(empty=()):
     """{segment: (kg, centre, (ixx, iyy, izz, ixy, ixz, iyz) about it)}, each in its own frame: its
     chassis, its guards, its shell, what it holds and the drives on it, and each stage a drive rides -
-    laid once a wall and a drives' layout (`figure.com` asks every pass)."""
+    laid once a wall and a drives' layout (`figure.com` asks every pass). The parts `empty` without what they hold."""
     key = (WALL_M, CF_KG_M3, tuple(sorted(drives.WAYS.items())), tuple(drives.JOINTS.items()),
-           STAGED)
+           STAGED, tuple(empty))
     if key not in _LAID:
-        _LAID[key] = _segments()
+        _LAID[key] = _segments(empty)
     return _LAID[key]
 
 
 _LAID = {}
 
 
-def _pieces(name, framed, on):
+def _pieces(name, framed, on, empty):
     """[(kg, where, 3x3 inertia about it)] of what the segment or stage `name` is: its shells, its frame `framed`, its
-    guards, what it holds, its release, and the drives and boards `on` it."""
+    guards, what it holds but where its part is `empty`, its release, and the drives and boards `on` it."""
     pieces = _shells(_part(name)) + framed + guards.pieces(name)
-    pieces += [(kg, at, [[0.0] * 3 for _ in range(3)]) for kg, at in HOLDS.get(_part(name), ())]
+    pieces += [(kg, at, [[0.0] * 3 for _ in range(3)]) for kg, at in HOLDS.get(_part(name), ()) if _part(name) not in empty]
     pieces += [(kg, (0.0, y, 0.0), [[0.0] * 3 for _ in range(3)])
                for y, _r, _l, kg in ([RELEASES[_part(name)]] if _part(name) in RELEASES else [])]
     return pieces + [(kg, at, [[i[k] if k == j else 0.0 for j in range(3)] for k in range(3)])
@@ -174,7 +174,7 @@ def _summed(pieces):
     return kg, centre, (tensor[0][0], tensor[1][1], tensor[2][2], tensor[0][1], tensor[0][2], tensor[1][2])
 
 
-def _segments():
+def _segments(empty):
     on = riders()
     names = [seg[0] for seg in SEGMENTS]
     laid = names + [k for k in on if k not in names]
@@ -183,7 +183,7 @@ def _segments():
     owner, framed = {j: seg[0] for seg in SEGMENTS for j, _a, _s in seg[2]}, {}
     for body, kg, at, own in structural.chassis() + [(body,) + piece for body, pieces in PRINTS.items() for piece in pieces]:
         framed.setdefault(body if body in laid else owner[body], []).append((kg, at, own))
-    return {name: _summed(_pieces(name, framed.get(name, []), on.get(name, ()))) for name in laid}
+    return {name: _summed(_pieces(name, framed.get(name, []), on.get(name, ()), empty)) for name in laid}
 
 
 def mass():

@@ -84,6 +84,9 @@ CEILING = {
     # back's (`[figure.stand]`): the same posture kept, stated where the build under the study now states another
     'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 96,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 189,
+    # 17: the robot's own build with a hand on each forearm: which unit and which board drive it, the torque it closes with, and
+    # what its parts weigh and where they sit - construction, held to the hand's own numbers and the library's (test_hands)
+    'machine/humanoids/gynoid_mesomorph_medium_hands.toml': 17,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
     'machine/humanoids/gynoid_mesomorph_medium_r80.toml': 3,

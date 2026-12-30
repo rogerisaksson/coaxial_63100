@@ -8,7 +8,7 @@ import math
 
 from machine import libm_bound
 from machine.body import build, drives, figure, guards, peripherals, peripherals_cfg as _c, skeleton, squatted
-from machine.world import floor, room
+from machine.world import floor, hands, room
 from machine.body.drives import kind
 from machine.body.figure import HAIR_AT, HEM_AT, JOINTS, MASS_KG, SEGMENTS, contacts as undersides
 
@@ -128,8 +128,9 @@ def mjcf(free=True):
     The robot's room's loose things `free` (its world's), else welded where they stand (its law's body: their
     freedom none of its own)."""
     from machine.world.physics import SKELETON
-    xml = _mjcf(SKELETON, free)
-    kin = [(s[0], s[1]) for s in SEGMENTS if s[1]]
+    held = hands.hung() if free else ([], [], [], [])
+    xml = _mjcf(SKELETON, free, held)
+    kin = [(s[0], s[1]) for s in SEGMENTS if s[1]] + held[2]
     if not SKELETON:
         return _apart(xml, kin)
     near = {s[0]: [s[1]] + [k[0] for k in SEGMENTS if k[1] == s[0]] for s in SEGMENTS}
@@ -284,10 +285,10 @@ def _hair(name):
 
 class _Figure:
     """The figure's bodies as XML: its segments with the `bones` of its skeleton and its drives welded on, `eyed` where
-    its eyes' cameras are asked for."""
+    its eyes' cameras are asked for; its parts `empty` without what they hold (`build.segments`), which hangs on them itself."""
 
-    def __init__(self, bones, eyed, placed):
-        self.shells = build.segments() if build.SHELLS else {}
+    def __init__(self, bones, eyed, placed, empty=()):
+        self.shells = build.segments(empty) if build.SHELLS else {}
         self.riders = build.riders() if placed and not self.shells else {}
         self.parts, self.eyed = skeleton.bodies() if bones else [], eyed
         self.ridden = set(build.riders()) | {rides for _part, rides, _g in self.parts}
@@ -341,7 +342,7 @@ class _Figure:
         return out + ['</body>'] * (1 + len(stages))
 
 
-def _mjcf(bones, free=True):
+def _mjcf(bones, free=True, held=((), (), (), ())):
     from machine.eyes import sight
     from machine.world.physics import CAMERA, PLACED, ROOM, SIGHT, STEP_S
     eyed = bool(CAMERA or SIGHT)
@@ -359,16 +360,16 @@ def _mjcf(bones, free=True):
          ] + (sight.assets() if eyed else []) + [
          '<worldbody>',
          ] + (sight.lights() if eyed else []) + floor.ground(contacts, give, TORSION_M)
-        + _Figure(bones, eyed, PLACED).segment_xml(SEGMENTS[0])
+        + _Figure(bones, eyed, PLACED, hands.LUMPED if held[0] else ()).segment_xml(SEGMENTS[0])
         + floor.rug(give, FRICTION, TORSION_M)
-        + (room.furnish(contacts, textured=eyed, free=free) if ROOM else [])
+        + (room.furnish(contacts, textured=eyed, free=free) if ROOM else []) + list(held[0])
         + ['</worldbody>', '<contact/>', '<actuator>']
         + ['<motor joint="%s" ctrlrange="%g %g"/>' % (j, -pk, pk)
            for j, pk in zip(JOINTS, _mj['ctrl_peak'])]
         + ['</actuator>', '<tendon>',
            '<spatial name="lace" limited="true" range="0 10" solreflimit="%g 1" width="0.002">'
-           '<site site="lace_left"/><site site="lace_right"/></spatial>' % LACE_S,
-           '</tendon>'] + _stand(STAND, STAND_M) + ['</mujoco>'])
+           '<site site="lace_left"/><site site="lace_right"/></spatial>' % LACE_S]
+        + list(held[1]) + ['</tendon>'] + list(held[3]) + _stand(STAND, STAND_M) + ['</mujoco>'])
 
 
 def _stand(stand, high):

@@ -22,6 +22,7 @@ import sys
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
 
+from machine.body import hand as made  # noqa: E402
 from tools.sim import finger  # noqa: E402
 
 #: What is held: a mug's ear, a door's lever, a rail, a full mug and a full bottle of 1.5 l, {name: (across, m, kg)}.
@@ -51,7 +52,7 @@ class Grip:
 
     """A `hand` closed on what is `held`: MuJoCo's model and data, its contacts' slips."""
 
-    def __init__(self, hand, held, torque=finger.GRIP_NM, friction=finger.SKIN, spring=True):
+    def __init__(self, hand, held, torque=made.GRIP_NM, friction=made.SKIN, spring=True):
         import numpy as np
 
         from machine import libm_bound
@@ -105,7 +106,7 @@ class Grip:
             if own not in pair:
                 continue
             self.mj.mj_contactForce(self.m, self.d, c, self.force)
-            rows.append((self.m.geom(sum(pair) - own).name.split('_')[0], float(self.force[0]), float(self.d.contact.pos[c][2]) - finger.PALM_HALF_M))
+            rows.append((self.m.geom(sum(pair) - own).name.split('_')[0], float(self.force[0]), float(self.d.contact.pos[c][2]) - made.PALM_HALF_M))
         return rows
 
     def pressed_by(self):
@@ -166,7 +167,7 @@ class Grip:
 def laid(name, missed=(0.0, 0.0)):
     """The bar `name` (BARS) before the palm, `missed` m up it and off it from where the hand aimed: `finger.Held`."""
     (across, kg), (up, off) = BARS[name], missed
-    return finger.Held(across, kg, (-finger.PALM_M + UP_THE_PALM * across + up, finger.PALM_HALF_M + 0.5 * across + AIR_M + off))
+    return finger.Held(across, kg, (-made.PALM_M + UP_THE_PALM * across + up, made.PALM_HALF_M + 0.5 * across + AIR_M + off))
 
 
 def shaken(seconds=WALKED_S):
@@ -208,7 +209,7 @@ def _read(job):
     return (job, grip.strength(), *grip.shaken_by(*_FELT))
 
 
-def told(torque=finger.GRIP_NM, friction=finger.SKIN, spring=True):
+def told(torque=made.GRIP_NM, friction=made.SKIN, spring=True):
     """{(hand, bar): [(strength, N, slip, m, the chain's most, the thumb's, N m)] a miss} over HANDS, BARS and MISSED_M."""
     from tools.dev import background
     jobs = [(hand, bar, missed, torque, friction, spring) for hand in finger.HANDS for bar in BARS for missed in MISSED_M]
@@ -222,8 +223,8 @@ def told(torque=finger.GRIP_NM, friction=finger.SKIN, spring=True):
 def main(argv=None):
     from statistics import median
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
-    p.add_argument('--torque', type=float, default=finger.GRIP_NM, help="the grip's torque, all fingers', N m (%(default)g)")
-    p.add_argument('--friction', type=float, default=finger.SKIN, help="the skin's on the bar (%(default)g)")
+    p.add_argument('--torque', type=float, default=made.GRIP_NM, help="the grip's torque, all fingers', N m (%(default)g)")
+    p.add_argument('--friction', type=float, default=made.SKIN, help="the skin's on the bar (%(default)g)")
     p.add_argument('--no-spring', action='store_true', help='the drive stiff on its chain')
     args = p.parse_args(argv)
     got = told(args.torque, args.friction, not args.no_spring)
