@@ -15,7 +15,7 @@ from machine import libm
 from machine.aircraft import airfield
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.heli700.airframe import STUNTS, TICTOC_HZ
-from machine.aircraft.helicopter.scraped import going, there, told_along
+from machine.aircraft.helicopter.scraped import eased_back, going, there, told_along
 
 #: A ring's radius, m, how near the spectator it comes, m, and how fast the helicopter goes round it, m/s: 3.2 g across, of the 4.7 its rotor pulls.
 #: Of 12 m at 21.5 m/s, 3.9 g, two such left its board so hot that the course after them ended in its first lap. What it comes to that in, s: in 1.7
@@ -74,19 +74,20 @@ def ring(of, route, now):
                 face=airfield.RUNWAY_RAD + at + of.nose, facing=1.0, **going(route, out * c - of.way * fast * s, out * s + of.way * fast * c))
 
 
-#: The runway's long tic-toc: how far out along it the helicopter begins, and across, m; what it comes to there in SPED_S, m/s, its nose to the
-#: spectator; the tic-toc from FROM_M to TO_M on that speed, let down to LAST_M_S as it goes: rocked, its cyclic is spent on the rocking, and of a
+#: The runway's long tic-toc: how far out along it the helicopter begins, and across, m; what it comes to there in SPED_S, m/s, its nose
+#: ahead; the tic-toc from FROM_M to TO_M on that speed, let down to LAST_M_S as it goes: rocked, its cyclic is spent on the rocking, and of a
 #: stand it came to 3 m/s in five seconds. UP_M up; its miss across taken back at RING_K.
-OUT_M, ACROSS_M, FAST_M_S, SPED_S, FROM_M, TO_M, LAST_M_S, UP_M = 44.0, 1.0, 21.0, 1.5, 24.0, -30.0, 14.0, 2.2
-_TOWARD, _DOWN = airfield.RUNWAY_RAD - 0.5 * math.pi, -1.0
+OUT_M, ACROSS_M, FAST_M_S, SPED_S, FROM_M, TO_M, LAST_M_S, UP_M = 44.0, 1.0, 21.0, 1.5, 24.0, -24.0, 14.0, 2.2
+_DOWN_IT, _DOWN = airfield.RUNWAY_RAD + math.pi, -1.0
 
 
-def _run(route, row, fast, past, whole=True):
-    """The `row` flown down the runway's line as `fast` as told, its nose to the spectator; `there` where the helicopter is `past`, m, and `whole`."""
+def _run(route, row, fast, past, whole=True, back=None):
+    """The `row` flown down the runway's line as `fast` as told, its nose ahead; `there` where the helicopter is `past`, m, and `whole`; its line come back to `back` fast, m/s, else by its
+    miss of it."""
     along, across = told_along(route)
     there(route, along <= past and whole)
     x, z = airfield.placed(along, ACROSS_M)
-    return dict(row, x=x, z=z, home=0.0, lined=0.0, height=UP_M, face=_TOWARD, facing=1.0, **going(route, _DOWN * fast, RING_K * (ACROSS_M - across)))
+    return dict(row, x=x, z=z, home=0.0, lined=0.0, height=UP_M, face=_DOWN_IT, facing=1.0, **going(route, _DOWN * fast, RING_K * (ACROSS_M - across) if back is None else back))
 
 
 def sped(route, now):
@@ -99,7 +100,7 @@ def toc(route, now):
     beats, along = (now - route['at']) * TICTOC_HZ, told_along(route)[0]
     left = min(1.0, max(0.0, (along - TO_M) / (FROM_M - TO_M)))
     return _run(route, dict(STUNTS['side_toc'], lean=TOC_LEAN), LAST_M_S + (FAST_M_S - LAST_M_S) * left, TO_M,
-                abs(beats - round(beats)) <= 0.5 * route['seen']['dt'] * TICTOC_HZ)
+                abs(beats - round(beats)) <= 0.5 * route['seen']['dt'] * TICTOC_HZ, back=eased_back(route, told_along(route)[1] - ACROSS_M, TICTOC_HZ))
 
 
 #: The pull along the ground on the run up and in the tic-toc, at the most, m/s2.
@@ -132,7 +133,7 @@ def opened(card):
     """A show's `card` with its long tic-toc and the dash back after its weave, its first funnel on its back and its first the right way up a wide ring
     each, the climbing lap in that."""
     x, z = airfield.placed(OUT_M, ACROSS_M)
-    runs = (('run out', dict(STUNTS['hover'], x=x, z=z, height=UP_M, pace=RUN_OUT_M_S, face=_TOWARD, facing=1.0), RUN_OUT_S, TURNS_S, ''),
+    runs = (('run out', dict(STUNTS['hover'], x=x, z=z, height=UP_M, pace=RUN_OUT_M_S, face=airfield.RUNWAY_RAD, facing=1.0), RUN_OUT_S, TURNS_S, ''),
             ('run up', sped, 0.0, 0.0, 'there'), ('tic-toc pass', toc, 0.0, 0.0, 'there'), ('dash', dash, 0.0, 0.0, 'there'))
     down, up = Ring('hurricane', middle(False), 1.0, 0.0, 2.0, 0.0), Ring('funnel', middle(True), -1.0, math.pi, 2.0, CLIMBS_M)
     names = [row[0] for row in card]
@@ -143,6 +144,6 @@ def opened(card):
     return (*rows[:weave], *runs, *rows[weave:])
 
 
-#: The way out to the long tic-toc's run up: how fast, m/s, how long, s, and how much of that its nose comes round to the spectator in; how much higher
+#: The way out to the long tic-toc's run up: how fast, m/s, how long, s, and how much of that its nose comes round in; how much higher
 #: the funnel's second lap ends, m.
 RUN_OUT_M_S, RUN_OUT_S, TURNS_S, CLIMBS_M = 22.0, 3.4, 0.6, 2.0

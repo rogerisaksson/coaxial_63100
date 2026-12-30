@@ -148,7 +148,7 @@ at 12 m/s, the tic-toc down the runway at 6 (`doppler`, cents, a halftone 100):
 | | was | now |
 | --- | --- | --- |
 | a funnel | -61 to +67 | -107 to +114, 28 m across at 21 m/s, twice round |
-| a tic-toc down the runway | -23 to +14 | -74 to +100, 21 m/s in, 14 out |
+| a tic-toc down the runway | -23 to +14 | -65 to +100, 21 m/s in, 12 out |
 | a dash back up it | none | -72 to +111, 24 m/s |
 
 `wide.py` lays them, 5.5 m from the spectator at the nearest; `test_heli700_flown.py`
@@ -157,6 +157,15 @@ holds them in a gusty and a turbulent air.
 - A tic-toc has its cyclic at its stop for the rocking alone. Asked along the
   runway from a stand it came to 3 m/s in five seconds; flown into at 21 it
   carries that past, and is asked no more than its drag leaves.
+- Both tic-tocs went down the runway broadside, their nose to the spectator and the
+  disc's face to their way. They lie along it now, nose first and edge on, and the
+  helicopter comes round half a turn for its way back. Rocked over that nose its pull
+  goes from side to side across its way, not along it. So a miss of its line taken
+  back at 1.5 a second threw it 1.5 m aside and a tip too deep, 9 runs of 9; read
+  over a beat and taken back at 0.4 m/s at the most it struck in none of 24. The
+  tips went 11 mm deeper so, and the runway's tic-toc is flown that much higher. The
+  fast one slows more: 9 m/s at its end for 13, so it is flown from 24 m out to 24
+  past, for 30.
 - A ring told by the clock ran away from the helicopter: come to in 1.7 s the
   drive's 90 A were not enough, the head lost 15 % of its turns, and the law chased
   a point long gone, out to 32 m and into the ground. Told by where the

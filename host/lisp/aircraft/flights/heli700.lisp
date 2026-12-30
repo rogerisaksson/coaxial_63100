@@ -156,7 +156,7 @@
 ; Along the runway, the blades' tips on it (`skim`; `heli700.scraped`): that tic-toc walked down it - its tips 2 to 22 mm in
 ; it at each swing, in every air -, and a weave back up it, leant as far as its low tip lets it: 4 to 27 mm.
 (defstunt runway_toc
-  (base side_toc) (height 0.862R) (speed 4.5m_s) (lean 10.0m_s2) (lined 0.0) (skim 1.0))
+  (base side_toc) (height 0.876R) (speed 4.5m_s) (lean 10.0m_s2) (lined 0.0) (skim 1.0))
 
 (defstunt weave
   (base hover) (height 0.57R) (lean 45.0m_s2) (lined 0.0) (skim 1.0))
