@@ -77,7 +77,7 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     frame = sky.state(False)
     need = qflight.coming(flight, route)
     have, spent, fit = shell(flight, rotors, craft, need)
-    was_lined = lined(route)
+    was_lined, was_on = lined(route), aerobatics.ground(route)
     sky.stand(was_lined)
     if flight.get('wreck') is None and frame['hit']:
         flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
@@ -97,9 +97,8 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     route['seen'] = dict(aerokin.seen(law, told, dt, sphere, top), spent=spent)
     spun = all(r['run'] == drives.DRIVEN and r['w'] >= getattr(craft, 'SPUN_RAD_S', -math.inf) for r in rotors)
     name, row = aerobatics.fly(route, clock, qflight.words(law, spent, fit), spun, drives.standing(rotors))
-    now_lined = lined(route)
-    if now_lined != was_lined:
-        sky.stand(now_lined)
+    if aerobatics.ground(route) != was_on:
+        sky.stand(lined(route))
         flying.stood(sky, route, law, flight, functools.partial(begun, craft=craft))
         qflight.rested(rotors)
     flight.update(pull=have, share=share, row=row)

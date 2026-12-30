@@ -229,7 +229,7 @@ def seen(law, frame, dt, pull, top):
     """What a row's giver may know of the flight before the pass of `dt` s (`planned.row`, `course.flown`):
     where the frame is and goes, the law's spot and heading, the pull it is given and what all
     of it would be - HEADROOM of `top`, the rotors' at theirs -, m/s^2, the air along the
-    discs their thrust is none at, m/s. The air is the core's: none of it is here."""
+    discs their thrust is none at, m/s; its height how far off. The air is the core's."""
     c, s = law['heading']
     full = HEADROOM * top
     return {'dt': dt, 'share': pull / full, 'heading': math.atan2(s, c), 'full': full,
@@ -237,7 +237,7 @@ def seen(law, frame, dt, pull, top):
             'pitch': quad.INFLOW_J0 * quad.PITCH_M * quad.speed_for(
                 top * quad.MASS_KG / len(quad.ROTOR_AT)) / math.tau,
             'spot': tuple(law['spot']), 'gust': law.get('gust', 0.0), 'at': [float(x) for x in frame['at']],
-            'vel': [float(x) for x in frame['vel']]}
+            'vel': [float(x) for x in frame['vel']], 'lost': frame.get('lost', False), 'adrift': frame.get('adrift', 0.0)}
 
 
 def _aligned(law, row, vel, dt):

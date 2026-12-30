@@ -20,8 +20,8 @@ from coaxial.model import inverter
 from coaxial.model.thermal import MOTOR
 from coaxial.simulated.sto import PILOT_VOLTS
 from machine.body import heat as mheat
-from machine.aircraft import (aerobatics, aerokin, compile as aircraft_compile, course, flightpack, pull, quad,
-                              senses, weather)
+from machine.aircraft import (aerobatics, aerokin, compile as aircraft_compile, course, flightpack, line_rows, planned, pull, quad,
+                              repertoire, senses, weather)
 from machine.rig.controller import Feedback
 from machine.rig.parts import Gain, Slew, SpeedPI
 from terminal.views.quad import drives
@@ -36,6 +36,10 @@ KIND = 'rotor'
 #: The page's flights, one after the other and again: the routine first - the boards warm and
 #: their observers out of UNCERTAIN before the course asks its lean of them.
 CARD = aerobatics.CARD + course.CARD
+
+#: The quad's figures by themselves (`machine.aircraft.repertoire`), each a line of its own from over the pad back to there: cut out of the
+#: show's one line a figure is come to at speed.
+ALONE = {word: planned.stages(word) for word in line_rows.LINES if word in repertoire.SAID}
 
 #: What of its pack each of the card's flights takes, the routine's and the course's: by flight on stand-in boards 0.31 and
 #: 0.33, and a tenth over. Begun on less than that over its reserve, a flight ended on 0.06 of its pack.
@@ -279,8 +283,8 @@ def step(rotors, sky, route, law, flight, clock, dt):
     frame = sky.state(False)
     need = coming(flight, route)
     have, spent, fit = shell(flight, rotors, need)
-    was_lined = lined(route)
-    sky.stand(was_lined)
+    was_on = aerobatics.ground(route)
+    sky.stand(lined(route))
     if flight.get('wreck') is None and frame['hit']:
         flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
         flight['crashes'] += 1
@@ -291,9 +295,8 @@ def step(rotors, sky, route, law, flight, clock, dt):
     route['seen'] = dict(aerokin.seen(law, told, dt, flight['pull'], flight['top']),
                          spent=spent)
     name, row = aerobatics.fly(route, clock, words(law, spent, fit), all(r['run'] == drives.DRIVEN for r in rotors), drives.standing(rotors))
-    now_lined = lined(route)
-    if now_lined != was_lined:
-        sky.stand(now_lined)
+    if aerobatics.ground(route) != was_on:
+        sky.stand(lined(route))
         flying.stood(sky, route, law, flight, begun)
         rested(rotors)
     flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)

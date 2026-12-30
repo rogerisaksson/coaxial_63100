@@ -7,7 +7,7 @@ import math
 import types
 
 from coaxial.comm.hostclock import Told
-from machine.aircraft import aerobatics, aerokin, flightpack, pull, quad
+from machine.aircraft import aerobatics, aerokin, flightpack, pull, quad, repertoire
 from terminal.views.helicopter import flight as hflight
 from terminal.views.quad import drives, flight as qflight, flying
 from walked_kit import Machine, walked
@@ -341,9 +341,9 @@ class Flown(Machine):
             self.passed()
 
     def reset(self):
-        craft = types.SimpleNamespace(CARD=CARD, begun=lambda law, _flight: (law.clear(), law.update(aerokin.fresh())), reset=qflight.reset)
+        craft = types.SimpleNamespace(CARD=CARD, NEEDS=NEEDS, begun=lambda law, _flight: (law.clear(), law.update(aerokin.fresh())), reset=qflight.reset)
         there = types.SimpleNamespace(flown=craft, flight=self.flight, sky=self.sky, route=self.route, law=self.law, rotors=self.rotors,
-                                      t=self.t, frame=None, epoch=0)
+                                      t=self.t, frame=None, epoch=0, repertoire=repertoire.of(craft), told=None)
         flying.Flight.apply(there, {'reset': True})
         self.sky.stand(False)
 

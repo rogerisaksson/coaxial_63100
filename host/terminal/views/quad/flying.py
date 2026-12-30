@@ -9,7 +9,7 @@ it: the frame, its rotors, the flight's instruments. The page plays them back st
     said = flying.first()                  # the states said before the first frame
     said = flying.said()                   # since the last; the page shows them and says so:
     flying.shown(t)
-    flying.send(reset=True) | flying.send(wind=True)
+    flying.send(reset=True) | flying.send(wind=True) | flying.send(told='roll')
     flying.close()
 """
 import importlib
@@ -25,7 +25,7 @@ from machine.rig.links import EMULATOR_URL
 from coaxial.errors import LINK_FAULTS
 from machine.errors import each
 from machine.process import apart
-from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, pull, weather
+from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, pull, repertoire, weather
 from machine.rig.modes import EMULATED, SIMULATED
 from terminal.views.quad import flight as qflight
 from terminal.views.quad.warming import warm_core, warm_tracks
@@ -108,6 +108,57 @@ def wrecked(rotors, sky, route, law, flight, clock, dt, *, begun):
     flight.update(wreck=None, apex=0.0)
 
 
+def _anew(there, row, _now):
+    """The scene cut: the craft of the flight `there` put on the spot its card's `row` stands on, its rotors at rest, a new epoch."""
+    qflight.rested(there.rotors)
+    aerobatics.begun(there.route, row, there.t)
+    stood(there.sky, there.route, there.law, there.flight, there.flown.begun)
+    there.flight.update(lap=None, apex=0.0, share=1.0, over=0.0, stood=0.0, wreck=None, stage=there.route['card'][row][0])
+    there.frame, there.epoch = there.sky.state(), there.epoch + 1
+
+
+def _off_again(there, row, now):
+    """Off its pad from where it stands; off its spot there - rolled out down a runway - put on that."""
+    at, spot = there.sky.state(False)['at'], there.route['card'][row][1]
+    on_it = math.hypot(float(at[0]) - spot['x'], float(at[2]) - spot['z']) <= aerokin.HELD_SPOT_M
+    (_anew, lambda there, row, now: aerobatics.begun(there.route, row, now))[int(on_it)](there, row, now)
+
+
+def _returned(there, row, _now):
+    """In its program again, on the row it is on there: another flight than the one before, a new epoch."""
+    there.route.update(row=row)
+    there.epoch += 1
+
+
+def _called_back(there, row, now):
+    """The landing given up, `row` eased in from what it flies. Held where its landing had it, the craft is not held at this one yet: still told
+    so, a quad called back as it touched its pad began its next line from there, and struck."""
+    there.route.update(row=row, at=now, was=dict(there.route['flown']), holds=(), landed=0)
+    there.law.update(held=False)
+
+
+#: How a `repertoire.Move` takes a flight's route to a row of its card, (the flight, the row, its time), by its `how`.
+TAKEN = {repertoire.ON: lambda there, row, _now: there.route.update(row=row), repertoire.CUT: _anew, repertoire.OFF: _off_again,
+         repertoire.RETURNED: _returned, repertoire.BACK: _called_back}
+
+
+def moved(there, move):
+    """The flight `there` moved as `move` has it (`repertoire.Move`): what its craft is told, the card of that and its table, what
+    each of its flights takes of a pack, and the row it is on."""
+    card, again, needs = repertoire.laid(there.repertoire, move.told)
+    there.told = move.told
+    there.route.update(card=card, plan=aerobatics.laid(card, again))
+    there.flight.update(needs=needs)
+    TAKEN[move.how](there, move.row, there.t)
+
+
+def went_on(there):
+    """The flight `there` moved on where a pass has flown something it was told, or all of it (`repertoire.went`)."""
+    move = repertoire.went(there.repertoire, there.told, there.route)
+    if move is not None:
+        moved(there, move)
+
+
 def _buses(port, count, sim_placed):
     """Each of `count` boards' bus at the emulated `port` - Renodes of its own laid as the host has cores free, Windows'
     and the SIM's (`sim_placed`) left alone, some held to one -, none for stand-ins, or where no core is free."""
@@ -168,6 +219,7 @@ class Flight:
             self.sky = craft.Sky(grounds.world(getattr(flown, 'FIELD', None)))
             told(SKY_LAID, 'SKY IN MUJOCO')
             self.route, self.law, self.flight = aerobatics.routine(flown.CARD), aerokin.fresh(), flown.fresh()
+            self.repertoire, self.told = repertoire.of(flown), None
             warm_tracks(flown, self.flight, craft)
             warm_core(self.flight['core'], self.sky, self.law, self.flight, models)
             stood(self.sky, self.route, self.law, self.flight, flown.begun)
@@ -191,18 +243,16 @@ class Flight:
             raise
 
     def apply(self, command):
-        """{'reset': True}: the flight begun again on its spot, a new epoch; {'wind': True}: the
-        air it flies in kept."""
-        flight = self.flight
+        """{'reset': True}: the craft's program begun again on its spot, a new epoch; {'told': a word of its repertoire's
+        `acts`}: that flown, after what it was told before (`repertoire.heard`); {'wind': True}: the air it flies in kept."""
         if command.get('wind'):
-            weather.kept(flight['air'])
+            weather.kept(self.flight['air'])
         if command.get('reset'):
-            aerobatics.begun(self.route, 0, self.t)
-            stood(self.sky, self.route, self.law, flight, self.flown.begun)
             self.flown.reset(self.rotors)
-            flight['cells'].update(flightpack.pack(flight['cells']['of']))
-            flight.update(stage=self.flown.CARD[0][0], lap=None, apex=0.0, share=1.0, over=0.0, stood=0.0, wreck=None)
-            self.frame, self.epoch = self.sky.state(), self.epoch + 1
+            self.flight['cells'].update(flightpack.pack(self.flight['cells']['of']))
+            moved(self, repertoire.Move(None, repertoire.CUT, 0))
+        if command.get('told') in self.repertoire.acts:
+            moved(self, repertoire.heard(self.repertoire, self.told, self.route, command['told']))
 
     def step(self):
         """A step of STEP_S, its frame and the carried camera's aim after it; nothing left out
@@ -210,6 +260,7 @@ class Flight:
         for self.t, self.frame in self.flown.passed(self.rotors, self.sky, self.route, self.law,
                                                     self.flight, self.t, qflight.STEP_S):
             self.aim = self.frame['aim'] = gimbal.step(self.aim, self.frame['turn'], self.frame['vel'], qflight.STEP_S, self.seat)
+        went_on(self)
         if self.mirror is not None:
             self.mirror.asked(self.rotors)
         return 0.0
@@ -219,7 +270,7 @@ class Flight:
         air = self.flight.get('air') or {}
         return {'t': self.t, 'epoch': self.epoch, 'frame': self.frame, 'aim': self.aim,
                 'heading': tuple(self.law['heading']), 'lined': qflight.lined(self.route),
-                'origin': self.origin, 'renodes': len(self.buses),
+                'told': () if self.told is None else self.told.queue, 'origin': self.origin, 'renodes': len(self.buses),
                 'rotors': [_copy({k: r.get(k) for k in ROTOR}) for r in self.rotors],
                 'flight': _copy(dict({k: self.flight.get(k) for k in FLIGHT},
                                      air={k: air.get(k) for k in AIR}))}

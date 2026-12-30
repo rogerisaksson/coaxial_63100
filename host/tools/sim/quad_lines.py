@@ -5,6 +5,7 @@
     python tools/sim/quad_lines.py --write figures       # one laid anew (figures, course), and kept
     python tools/sim/quad_lines.py --write figures --onward "knife turn"     # its figures from that one on alone
     python tools/sim/quad_lines.py --write figures --home    # the kept one's beginning and end moved to where its table has them
+    python tools/sim/quad_lines.py --write told          # each figure the quad can be told by itself (`quad_figures.TOLD`)
     python tools/sim/quad_lines.py --fly gusty 5         # both flown on ideal rotors and instruments in that air
 
 `leasttime` solves them, `machine/aircraft/line_rows.py` keeps their places, `machine.aircraft.planned` and
@@ -43,6 +44,8 @@ HOMED, HOME_SEEDS, HOME_SHAKES, END_BREAKS, MOVED = ('loop', 'full tilt'), 12, 1
 END_G = 5.25
 #: A line is flown in every air from so many seeds before it is kept.
 JUDGED = 4
+#: The lines of the quad's own flights, the rest the figures it is told by themselves; those are solved from their guess so often.
+OWN, ALONE_SEEDS = ('figures', 'off', 'lap', 'out'), 1
 #: A kept place's unit, m; a bound told broken from this on, its own unit.
 UNIT_M, TOLD = 1e-6, 5e-3
 PATH = os.path.join(os.path.dirname(os.path.abspath(airfield.__file__)), 'line_rows.py')
@@ -101,6 +104,19 @@ def onward(name):
         rest = _kept([None, *names[cut:]], line, points)
         rows.append(_paced({'pieces': (*before, *rest['pieces'][1:]), 'at': (*row['at'][:node], *rest['at'][quad_lap.JOINED:])}))
     return _soonest('figures', [{'figures': row} for row in rows])
+
+
+def alone(word):
+    """The line of the figure `word` tells by itself (`quad_figures.by_itself`), kept, on the pull the show's own end is laid on: the
+    shortest of ALONE_SEEDS that holds; None where none does."""
+    bounds, figures = limits(), quad_figures.by_itself(word)
+    line, guess = quad_figures.laid_out(bounds._replace(most=END_G * bounds.gravity), figures, quad_figures.STOOD_M)
+    done = [quad_tries.laid((line, guess, seed, (0, 0), lt.HOPE, ())) for seed in range(ALONE_SEEDS)]
+    done = [got for got in done if got[1] is not None]
+    if not done:
+        return None
+    line, points = min(done, key=lambda got: got[0].line_seconds())
+    return _paced(_kept([f.name for f in figures], line, points))
 
 
 def _breaks(line, points):
@@ -234,11 +250,14 @@ def _course():
 
 
 def laid(name, begin=None, home=False):
-    """{a line's name: what is kept of it} of `name`, 'figures' or 'course', laid anew - the figures from the one named `begin`
+    """{a line's name: what is kept of it} of `name`, 'figures', 'course' or 'told', laid anew - the figures from the one named `begin`
     on alone (`onward`), or their beginning and their end alone, moved `home` (`homed`) -: the figures from the line that is kept and from their table's own guess, the shorter of the two -
     a line's bounds changed, the kept one mended is 22.7 s where the guess's is 25.6."""
     if name == 'course':
         return _course()
+    if name == 'told':
+        words = list(quad_figures.TOLD)
+        return {word: row for word, row in zip(words, quad_tries.side_by_side(alone, words)) if row is not None}
     if begin or home:
         return onward(begin) if begin else homed()
     done = [quad_tries.laid((line, points, 0, (0, 0), lt.HOPE, ()))
@@ -252,7 +271,7 @@ def write(lines):
     from machine.aircraft import line_rows
     kept = dict(line_rows.LINES, **lines)
     text = '\n'.join('LINES[%r] = %s' % (name, pprint.pformat(kept[name], width=118, compact=True, sort_dicts=False))
-                     for name in ('figures', 'off', 'lap', 'out') if name in kept)
+                     for name in (*OWN, *quad_figures.TOLD) if name in kept)
     with open(PATH, 'w', encoding='utf-8', newline='\n') as f:
         f.write('"""The quad\'s lines as they are kept: written by host/tools/sim/quad_lines.py, not by hand."""\n'
                 'from typing import Any\n\n'
@@ -309,7 +328,7 @@ def flown(kind, seed):
 def main(argv=None):
     """Lay, keep, check or fly the lines, by the command line."""
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    parser.add_argument('--write', nargs='*', choices=('figures', 'course'), metavar='LINE')
+    parser.add_argument('--write', nargs='*', choices=('figures', 'course', 'told'), metavar='LINE')
     parser.add_argument('--onward', metavar='FIGURE')
     parser.add_argument('--home', action='store_true')
     parser.add_argument('--fly', nargs=2, metavar=('AIR', 'SEED'))

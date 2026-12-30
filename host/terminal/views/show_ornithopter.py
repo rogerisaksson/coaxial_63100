@@ -52,7 +52,7 @@ def thrusts(frame, rotors):
     return total * share_f, total * (1.0 - share_f)
 
 
-def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0):
+def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0, **dock):
     """One frame: the 3D ornithopter in the viewport and the side HUD (with `WINGS` kinematics)."""
     controls = frame.get('controls', flight.get('controls', (0.0, 0.0, 0.0, 0.0)))
     beat_hz, stroke_deg, fold_deg = ornithopter.wing_kinematics(
@@ -60,7 +60,7 @@ def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0)
     wings = ('WINGS', Text('%4.1f Hz %+4.0f strk %3.0f fold' % (beat_hz, stroke_deg, fold_deg),
                            style='alarm' if controls[0] < base_view.PUSH_DOWN else 'value'))
     return compose_craft(console, origin, rotors, frame, flight, trace, now, art=art, yaw=yaw,
-                         title=TITLE, craft=ornithopter, flown_mod=orni_flown, extra_row=wings)
+                         title=TITLE, craft=ornithopter, flown_mod=orni_flown, extra_row=wings, **dock)
 
 
 def main(argv=None):

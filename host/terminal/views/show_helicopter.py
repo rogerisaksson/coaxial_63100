@@ -55,7 +55,7 @@ def thrusts(frame, rotors):
     return main_n, tail_n
 
 
-def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0):
+def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0, **dock):
     """One frame: the 3D helicopter in the viewport and the side HUD."""
     coll, cyc_p, cyc_r, tail_p = frame.get('controls', flight.get('controls', (0.0, 0.0, 0.0, 0.0)))
     cyc_deg = math.hypot(cyc_p, cyc_r) * helicopter.CYC_DEG
@@ -63,7 +63,7 @@ def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0)
         coll * helicopter.COLL_DEG, cyc_deg, tail_p * helicopter.TAIL_DEG),
         style='alarm' if coll < PUSH_DOWN else 'value'))
     return compose_craft(console, origin, rotors, frame, flight, trace, now, art=art, yaw=yaw,
-                         title=TITLE, craft=helicopter, flown_mod=flown, extra_row=swash)
+                         title=TITLE, craft=helicopter, flown_mod=flown, extra_row=swash, **dock)
 
 
 def main(argv=None):

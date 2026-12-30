@@ -4,7 +4,8 @@
 
 The quad's, the helicopter's, the ornithopter's and the aerobat's alike (`show_quad.run_craft_view`):
 the view's zoom (`zoomed`, k), R's recording (`record`), the flight's commands (`send`,
-`flying.Flight.apply`); every key kept for the recording's next row (`show_quad.flown_row`).
+`flying.Flight.apply`), its prompt (`dock`, `prompted.Dock`), open taking every key; every other key kept for the
+recording's next row (`show_quad.flown_row`).
 """
 from coaxial.graphics import quadcopter
 from terminal.ui import bindings
@@ -14,7 +15,10 @@ ZOOM_STEP = 1.15
 
 
 def _keyed(held, key, _now):
-    """A key typed, kept for the recording's next row; its row acts on it."""
+    """A key typed: into the open prompt, else kept for the recording's next row, and its row acts on it."""
+    dock = held.get('dock')
+    if dock is not None and dock.is_open(held):
+        return dock.typed(held, key)
     if held.get('recording') is not None or key in ('r', 'R'):
         held['keyed'] = held.get('keyed', '') + key
     return bindings.PASS
@@ -34,6 +38,8 @@ _did, _cased = bindings.did, bindings.cased
 ROWS = (
     ('VIEW', '+ -', 'nearer, farther - the wheel too', (('+ -', 'ZOOM'),),
      dict.fromkeys('+=-_', lambda held, key, _now: held['zoomed'](ZOOM_STEP if key in '+=' else 1.0 / ZOOM_STEP))),
+    ('FLIGHT', '/', 'say in your own words what to fly; help there lists all that can be told', (('/', 'TELL'),),
+     dict.fromkeys('/:', _did(lambda held: held['dock'].open(held)))),
     ('FLIGHT', 'W', 'the wind blowing, or still', (('W', 'WIND'),), _cased('w', _did(lambda held: held['send'](wind=True)))),
     ('VIEW', 'T', "the rotors' thrust drawn, or not", (('T', 'THRUST'),), _cased('t', _toggled('arrows'))),
     ('VIEW', 'U', 'undress a layer: whole, see-through, airframe, pack, bare; SHIFT+U one back on', (('U', 'UNDRESS'),), _cased('u', _undressed)),

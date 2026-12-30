@@ -33,6 +33,7 @@ says what the module does not.
 - `test_quad.py` the quad's routine and payloads on aero/;
   `test_quad_course.py` the course on ideal rotors, its line held to its
   bounds; `test_sweep.py` the helicopter's and the ornithopter's sweep;
+  `test_told.py` each craft told its figures, at any moment;
   `test_views_quad.py` and
   `test_views_quad_flight.py` the QUAD page on four stand-in boards;
   `test_views_flying.py` the crafts' flight in a process apart and the

@@ -82,11 +82,11 @@ def _rotor_row(label, rotor):
 
 
 def compose_craft(console, origin, rotors, frame, flight, trace, now, *, art, yaw, title, craft,
-                  flown_mod, extra_row=None):
+                  flown_mod, extra_row=None, pad=craft_keys.PAD, under=None, under_rows=None):
     """One frame for any coaxial aircraft: the 3D viewport and the 5-box side HUD (`FLIGHT`,
-    `WIND`, `ROTORS`, `HEIGHT/POWER`, `BUS/PEAK TEMP`)."""
+    `WIND`, `ROTORS`, `HEIGHT/POWER`, `BUS/PEAK TEMP`), its chat `under` the viewport, `under_rows` of it, the page's `pad`."""
     if not bindings.UX['column']:
-        return frame_of(console, origin, title, art, [], craft_keys.PAD)
+        return frame_of(console, origin, title, art, [], pad, under=under, under_rows=under_rows)
     raised, power_hdr = _lifted(craft, rotors, frame, flight, extra_row is None)
     lines = [_rotor_row(label, rotor) for label, rotor in zip(getattr(flown_mod, 'ROTORS', ROTORS), rotors)]
     if extra_row is not None:
@@ -99,4 +99,4 @@ def compose_craft(console, origin, rotors, frame, flight, trace, now, *, art, ya
                      hud('ROTORS  rpm, current, SOA, TH OBS', lines),
                      hud(power_hdr % traces.TRACE_S, traces.heights(trace, now, HUD_WIDTH - 4)),
                      hud('BUS V, PEAK TEMP C', traces.buses(trace, now, HUD_WIDTH - 4))],
-                    craft_keys.PAD)
+                    pad, under=under, under_rows=under_rows)

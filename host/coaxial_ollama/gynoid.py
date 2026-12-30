@@ -11,6 +11,7 @@ Schema enum (ollama's structured outputs), null when nothing fits.
 """
 import json
 import urllib.request
+from typing import Any
 
 from machine.rig import links
 
@@ -20,6 +21,9 @@ MODELS = ('gemma4:e4b',)
 #: The warm load and every ask alike - another num_ctx reloads the weights; the prompt 963 tokens.
 #: A page killed before `release` frees its model after KEEP; the prompt bar's / warms it anew.
 NUM_CTX, KEEP = 4096, '5m'
+#: What the model answers where the operator asks what can be told: the page's help then (`prompted.Dock`).
+HELP = 'help'
+HELP_PLAN: dict[str, Any] = {'thought': 'This is what I can be told.', 'cmds': [], 'tour': False, 'help': True}
 #: A row's clause in the prompt, characters at the most: every op's is sent with every ask, NUM_CTX holding them all.
 CLAUSE = 110
 
@@ -71,19 +75,28 @@ def _brief(text):
     return head[:CLAUSE].rstrip(' ,:-') if len(head) > CLAUSE else head
 
 
+def picked(name, system, said, ops, timeout=60.0, *, englished=False):
+    """The one of `ops` the model `name` picks for what the operator `said`, told `system`: HELP where that asks for the help, None
+    where none fits. `englished`: the model writes that in English before it picks - of short Swedish words it knew three in four
+    without, and answered the others none."""
+    from coaxial_ollama.client import Ollama
+    # 'none' in a string enum alongside the ops: gemma4:e4b skips null in mixed-type enums when think=False.
+    asked = {**({'english': {'type': 'string'}} if englished else {}), 'op': {'type': 'string', 'enum': ['none', HELP] + list(ops)}}
+    schema = {'type': 'object', 'properties': asked, 'required': list(asked)}
+    reply = Ollama(name, fmt=schema, timeout=timeout, num_ctx=NUM_CTX, think=False, keep_alive=KEEP).chat(
+        [{'role': 'system', 'content': system}, {'role': 'user', 'content': said}])
+    op = json.loads(reply.get('content') or '{}').get('op')
+    return op if op in ops or op == HELP else None
+
+
 def plan(text, doing, name, rows=None, timeout=60.0):
     """The page's plan {'thought', 'cmds', 'tour'} of the operator's `text`, the robot's `doing` now, as the
     model `name` chooses among `choices`; 'none' or null chosen, nothing moves."""
-    from coaxial_ollama.client import Ollama
     from machine.law import se2
     rows = choices(rows)
     from_posture = {op: posture for posture, op in se2.RISE_OF.items()}
-    # 'none' in a string enum alongside the ops: gemma4:e4b skips null in mixed-type enums when
-    # think=False, while rows.get still treats both 'none' and JSON null as no-op. Each op's
-    # description is trimmed to its opening clause with its RISE_OF posture noted; mocap takes
+    # Each op's description is trimmed to its opening clause with its RISE_OF posture noted; mocap takes
     # stay listed after so they never crowd out the robot's own rows.
-    schema = {'type': 'object', 'properties': {'op': {'type': 'string', 'enum': ['none'] + list(rows)}},
-              'required': ['op']}
     lines = []
     for op, r in rows.items():
         if r['kind'] == 'take':
@@ -93,14 +106,16 @@ def plan(text, doing, name, rows=None, timeout=60.0):
     own = '; '.join(lines)
     system = ('You map what an operator tells a humanoid robot, in any language, to exactly one operation '
               'name or "none". Choose "none" for anything not in the robot\'s body operations (such as '
-              'cooking, baking, questions, chatter). Use the robot\'s current posture to pick the matching '
+              'cooking, baking, chatter). Choose "help" where the operator asks what it can do or be told. '
+              'Use the robot\'s current posture to pick the matching '
               'rise operation (for example rise_floor when floor_rest, rise_chair when seated, rise_bed '
               'when bed_rest). Robot operations: ' + own + ". Mocap takes (only if the operator explicitly "
               'asks for that recorded take): '
               + ', '.join(op for op, r in rows.items() if r['kind'] == 'take') + '. Answer JSON {"op": ...}.')
-    reply = Ollama(name, fmt=schema, timeout=timeout, num_ctx=NUM_CTX, think=False, keep_alive=KEEP).chat(
-        [{'role': 'system', 'content': system}, {'role': 'user', 'content': '%s (the robot is now: %s)' % (text, doing)}])
-    row = rows.get(json.loads(reply.get('content') or '{}').get('op'))
+    op = picked(name, system, '%s (the robot is now: %s)' % (text, doing), rows, timeout)
+    if op == HELP:
+        return dict(HELP_PLAN)
+    row = rows.get(op)
     if row is None:
         return {'thought': 'Nothing of mine fits that.', 'cmds': [], 'tour': False}
     cmd = command(row)

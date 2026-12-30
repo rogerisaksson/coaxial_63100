@@ -69,10 +69,10 @@ def thrusts(frame, rotors):
     return [quad.K_THRUST * r['w'] * r['w'] * quad.inflow(along, r['w']) for r in rotors]
 
 
-def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0):
+def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0, **dock):
     """One frame: the quad in the viewport and its side HUD (`compose_craft`)."""
     return compose_craft(console, origin, rotors, frame, flight, trace, now, art=art, yaw=yaw,
-                         title=TITLE, craft=quad, flown_mod=flown)
+                         title=TITLE, craft=quad, flown_mod=flown, **dock)
 
 
 def carried(frame, aim, gate, line_, width, height, field=grounds, *, clock=None):

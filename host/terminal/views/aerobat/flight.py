@@ -9,7 +9,9 @@
 the aerobat's one 63100 drive (`PROP`, driving the single tractor propeller) and its thermal observer
 warmed on it, then its airfield's gate course (`machine.aircraft.airfield`).
 """
-from machine.aircraft import aerobat, airfield, compile as aircraft_compile
+import math
+
+from machine.aircraft import aerobat, airfield, compile as aircraft_compile, opening, repertoire
 from terminal.views.helicopter import flight as hflight
 from terminal.views.quad import flight as qflight
 from terminal.views.quad.flight import observers, reset, struck
@@ -21,6 +23,18 @@ KIND = 'drive'
 
 #: The page's flights: the 3D aerobat routine, then two laps of the aerobat's airfield's course.
 CARD, FIELD = aerobat.CARD + airfield.CARD, airfield
+#: The aerobat's passes along the runway told by themselves (`machine.aircraft.repertoire`): (how far along the runway each begins, m, which way its nose is
+#: there, up the runway or back, its rows of the show), from as high as the show's half turn before it leaves the aerobat, in gusts too (`skim`): lifted
+#: for them it began its rolling harrier on 4.0 m for 2.5, dived for its line and struck, 3 flights of 6. The aerobat waits for a word on its wing,
+#: round the runway (ROUNDS).
+_NEAR, _FAR, ROUNDS = airfield.RUNWAY_ALONG[0], airfield.RUNWAY_ALONG[1], airfield.rounds
+_UP, _BACK, _DASH = airfield.RUNWAY_RAD, airfield.RUNWAY_RAD + math.pi, ('dash', 'rifle-roll', 'wall-back')
+_LOW = dict(facing=1.0, height=aerobat.STUNTS['box_turn']['height'], skim=1.0)
+ALONE = {word: repertoire.strung(aerobat.CARD, dict(_LOW, **dict(zip('xz', airfield.placed(along, 0.0))), face=face), *rows)
+         for word, (along, face, rows) in {
+             'knife pass': (0.0, _UP, ('knife pass', 'wall')), 'rolling harrier': (opening.HARRIER_FROM_M, _BACK, ('rolling harrier', 'prop-hang')),
+             'torque-roll': (_NEAR, _UP, ('prop-hang', 'torque-roll')), 'dash': (_FAR, _BACK, _DASH), 'rifle-roll': (_FAR, _BACK, _DASH),
+             'inverted-harrier': (_NEAR, _UP, ('inverted-harrier', 'roll-out', 'wall'))}.items()}
 #: What of its pack each takes (`quad.flight.NEEDS`): by flight 0.33 and 0.25, and a tenth over.
 NEEDS = (0.37, 0.28)
 

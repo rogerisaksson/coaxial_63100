@@ -32,8 +32,10 @@ GNSS = _INS['gnss']
 STAR = _INS['star']
 #: The signal lost about every LOSE_S, for LOST_S.
 LOSE_S, LOST_S = _INS['lose_s'], _INS['lost_s']
-#: The seconds of the estimate kept to meet a fix taken behind it.
+#: The seconds of the estimate kept to meet a late fix.
 KEEP_S = _INS['keep_s']
+#: How fast a height goes wrong with no signal, m/s (findings/told.md).
+ADRIFT_M_S = 0.045
 GRAVITY = _INS['gravity']
 KALMAN_ITERS, OUTAGE_JITTER = int(_INS['kalman_iters']), _INS['outage_jitter']
 #: The sources the diagrams' cards name: the wire's device 14, the flying pages' worker, the aerobat's observer.
@@ -68,7 +70,7 @@ def eyes(seed=1, lose=True):
     dice = random.Random(seed)
     return {'dice': dice, 't': 0.0, 'p': [0.0] * 3, 'nav': ins.laid(dice), 'was': None,
             'hist': collections.deque(), 'fixes': collections.deque(), 'gnss': 0.0, 'star': 0.0,
-            'lost': False, 'until': sown.uniform(dice, *OUTAGE_JITTER) * LOSE_S if lose else math.inf,
+            'lost': False, 'adrift': 0.0, 'until': sown.uniform(dice, *OUTAGE_JITTER) * LOSE_S if lose else math.inf,
             'seen': None}
 
 
@@ -83,13 +85,14 @@ def _fixed(eyes, t):
             ins.sighted(nav, [e - c for e, c in zip(then[3], cam)], STAR[2])
             continue
         ins.fixed(nav, [v - w for v, w in zip(then[2], fv)], GNSS[3])
+        eyes['adrift'] *= 1.0 - kpp
         dp = [kpp * (f - x) for f, x in zip(fp, then[1])]
         for h in [h for h in hist if h[0] > took] + [(t, eyes['p'], None, None)]:
             h[1][:] = [x + a for x, a in zip(h[1], dp)]
 
 
 def _signalled(eyes, t):
-    """The receiver's signal lost or found again where its time is up, and how long till the next."""
+    """The receiver's signal lost or found again as its time is up."""
     dice = eyes['dice']
     if t >= eyes['until']:
         eyes['lost'] = not eyes['lost']
@@ -114,20 +117,21 @@ def _taken(eyes, t):
 
 def read(eyes, state, dt):
     """The frame `state` (`Sky.state`) as its instruments give it `dt` s on: its attitude and rates the
-    gyro's as its filter has it, its place, speed and height the estimate's, 'lost' the signal; the rest its
-    own."""
+    gyro's as its filter has it, its place, speed and height the estimate's, 'lost' the signal; the rest
+    its own."""
     turn = [[float(c) for c in r] for r in state['turn']]
     vel = [float(x) for x in state['vel']]
     dice, nav = eyes['dice'], eyes['nav']
     was = eyes['was'] or vel
     t = eyes['t'] = eyes['t'] + dt
     _signalled(eyes, t)
-    # The specific force in the world, m/s^2: what the speed's error takes the tilt's through.
+    # The specific force in the world, m/s^2.
     f = [(c - w) / dt + GRAVITY * (a == 1) for a, (c, w) in enumerate(zip(vel, was))]
     eyes['was'] = vel
     ins.carried(nav, turn, state['spin'], f, dice, dt)
     v, err, p = [float(x) for x in nav['x'][ins.V]], [float(x) for x in nav['x'][ins.TH]], eyes['p']
     p[:] = [x + w * dt for x, w in zip(p, v)]
+    eyes['adrift'] += float(eyes['lost']) * ADRIFT_M_S * dt
     hist = eyes['hist']
     hist.append((t, list(p), v, err))
     while hist[0][0] < t - KEEP_S:
@@ -141,7 +145,7 @@ def read(eyes, state, dt):
         [z * t0[0] + t1[0] - x * t2[0], z * t0[1] + t1[1] - x * t2[1], z * t0[2] + t1[2] - x * t2[2]],
         [-y * t0[0] + x * t1[0] + t2[0], -y * t0[1] + x * t1[1] + t2[1], -y * t0[2] + x * t1[2] + t2[2]],
     ]
-    seen = dict(state, at=[float(c) + d for c, d in zip(state['at'], p)], lost=eyes['lost'],
+    seen = dict(state, at=[float(c) + d for c, d in zip(state['at'], p)], lost=eyes['lost'], adrift=eyes['adrift'],
                 vel=[c + d for c, d in zip(vel, v)], h=float(state['h']) + p[1], v=vel[1] + v[1],
                 turn=turn_out, spin=[float(w) for w in ins.rates(nav, state['spin'], dice, dt)])
     eyes['seen'] = seen

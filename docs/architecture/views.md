@@ -32,7 +32,9 @@ terminal/views/     the live views (show_*.py), each runnable alone: one a
                     (the engine watched live) off the front page; the
                     HUMANOID page's gym, humanoid_column, humanoid_keys,
                     viewpoint, scanner (the eyes' classes, the things'
-                    affordances) and fkeys; drawn (where BOARD ATTITUDE is
+                    affordances) and fkeys; prompted (every page's prompt,
+                    its chat, its help) with the robot's own in gym_chat and
+                    a craft's in quad/flight_chat; drawn (where BOARD ATTITUDE is
                     drawn); playback (a world run apart, drawn on a clock of
                     the page's own)
 terminal/views/*/   a page's parts, a folder a page: aerobat, atlas, desk,

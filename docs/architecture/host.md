@@ -62,8 +62,8 @@ coaxial_mcp/        MCP server over stdio: the board's tools (tools, schema;
 coaxial_ollama/     the local model with the board's tools: the bench prompt
                     (bench, debug, turn, commands), the plan runner (runner,
                     plan, plans/), the host's model (capability, daemon,
-                    pull), the robot's prompt (gynoid), a decision model
-                    (decide): MODELS.md
+                    pull), the robot's prompt (gynoid) and the crafts'
+                    (pilot), a decision model (decide): MODELS.md
 tools/notebooks/    the example notebooks' sources, a module an area, each a
                     short paper (parts: the cells all share); make_notebooks
                     writes notebook_examples/, checked in executed; current

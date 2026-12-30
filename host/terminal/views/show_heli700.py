@@ -44,13 +44,13 @@ def thrusts(frame, rotors):
     return heli700.rotor_thrust(coll, along, math.hypot(float(vel[0]), float(vel[2])), w), heli700.K_TAIL * w * w * tail
 
 
-def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0):
+def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0, **dock):
     """One frame: the helicopter in the viewport and the side HUD."""
     coll, pitch, roll, tail = frame.get('controls', flight.get('controls', (0.0, 0.0, 0.0, 0.0)))
     told = '%+4.1f coll %4.1f cyc %+4.1f tail' % (coll * heli700.COLL_DEG, math.hypot(pitch, roll) * heli700.CYC_DEG, tail * heli700.TAIL_DEG)
     swash = ('SWASH/TAIL', Text(told, style='alarm' if coll < base_view.PUSH_DOWN else 'value'))
     return compose_craft(console, origin, rotors, frame, flight, trace, now, art=art, yaw=yaw,
-                         title=base_view.TITLE, craft=heli700, flown_mod=flown, extra_row=swash)
+                         title=base_view.TITLE, craft=heli700, flown_mod=flown, extra_row=swash, **dock)
 
 
 def main(argv=None):

@@ -234,6 +234,32 @@ def followed(track, k, seen, round_, wn=None):
     return k, s_cur, max(-TURN_RAD_S, min(TURN_RAD_S, rate))
 
 
+#: The rounds the aerobat flies while it waits for a word (`machine.aircraft.repertoire`): over the runway past the spectator, round a
+#: turn of ROUND_TURN_M, back on the far side and round again, as fast as the lap: 3.8 g across in the turns, 3.2 m off its line at the most in gusts
+#: and turbulence. Slower its wing has not the pull for them: 8 m round at 16 m/s it was 17 m off in gusts, past the spectator. So fast that way it is
+#: held to the line, from none to whole: from a stand on its propeller it is told the line's way alone (`opening.run`), and goes as fast as its nose is
+#: round to that: sent off at once with its nose the other way, it swung 20 m aside and into the hangar.
+ROUND_LEG_M, ROUND_TURN_M, ROUND_LINED_M_S = 30.0, 13.0, (2.0, 5.0)
+ROUND = tuple(laid((-2.0 - 0.5 * ROUND_LEG_M, 0.0), (ROUND_LEG_M, (180.0, ROUND_TURN_M), ROUND_LEG_M, (180.0, ROUND_TURN_M)))[0])
+
+
+def rounds(route, now):
+    """The rounds' row for now (`aerobatics.fly`'s giver): ROUND followed as the lap is, from where the frame joins it; `there` on
+    the leg over the runway, where the circuit is gone on into."""
+    seen = route.get('seen', {})
+    fresh: dict[str, Any] = {'began': route['at'], 'k': None}
+    run = route.get('rounds', fresh)
+    run = route['rounds'] = (run, fresh)[int(run['began'] != route['at'])]
+    run['k'], s, rate = followed(ROUND, run['k'], seen, True)
+    way = RUNWAY_RAD + ROUND[run['k']][2]
+    vx, _vy, vz = seen.get('vel', (0.0, 0.0, 0.0))
+    lined = ramp((vx * libm.sin(way) + vz * libm.cos(way) - ROUND_LINED_M_S[0]) / (ROUND_LINED_M_S[1] - ROUND_LINED_M_S[0]))
+    round_to = max(0.0, libm.cos(way - seen.get('heading', way)))
+    route['holds'] = ((), ('there',))[int(run['k'] < ROUND_LEG_M)]          # each pass anew: held from one leg to the next it was left on the far side
+    return dict(CRUISE, turn=math.degrees(rate) * lined, facing=1.0 - lined, face=way, height=HIGH_M, pace=LAP_PACE_M_S, lean=LAP_LEAN_M_S2,
+                speed=SPEED_M_S * max(lined, round_to * round_to), lined=0.0, **on(ROUND, s, True))
+
+
 #: The circuit, a line as the lap is: from the lap's START up the runway's line to TURN_AT_M,
 #: round to its near side on CIRCUIT_M, down it and round onto its line at BASE_M, CIRCUIT_H up
 #: at CIRCUIT_M_S, slowed SLOW_M_S2 to it before its first turn; the routine joins it off its hold.

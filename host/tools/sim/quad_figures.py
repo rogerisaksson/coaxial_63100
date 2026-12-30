@@ -122,6 +122,41 @@ FIGURES = (
 )
 
 
+#: What the quad is told by one word (`machine.aircraft.repertoire`): the figure of its show that is, flown by itself from a stand
+#: STOOD_M over its pad and back to that. A way to a figure or home from it is guessed at so many m a second, past so many seconds.
+TOLD = {'flip': 'flip', 'loop': 'loop', 'roll': 'roll', 'split-s': 'split-s', 'orbit': 'orbit', 'corkscrew': 'corkscrew', 'cube': 'cube',
+        'power loops': 'power loops', 'flick': 'flick', 'unwind': 'unwind', 'sprint': 'sprint', 'knife turn': 'knife turn',
+        'double-flip': 'tumble', 'full tilt': 'full tilt'}
+STOOD_M, GUESS_M_S, GUESS_S = 0.5, 8.0, 0.7
+#: What a word tells where the show has it otherwise: straight up from over the pad, the show's climb comes at that from the runway; and
+#: one whole loop before the spectator, the show's of that name turns back over the runway's end and leans the frame 110 degrees.
+_OWN = {'full tilt': Flown('full tilt', 1.5, ((0.3, *_PAD, 4.0), (0.6, *_PAD, 12.0), (1.0, *_PAD, 20.0)), ((0.97, (*_PAD, 20.0), (0.0, 0.0, 1.0), HIGH),)),
+        'loop': Looped('loop', 1.5, (8.0, 0.0, 4.1), 2.6, 1)}
+
+
+def _left(figure):
+    """Where a `figure` of the show ends (along, across, up)."""
+    flown = _circle(figure) if isinstance(figure, Circled) else _loop(figure) if isinstance(figure, Looped) else figure
+    return flown.end if isinstance(flown, Turned) else flown.places[-1][1:]
+
+
+def _between(name, a, b):
+    """The way `name` from the place `a` to `b`, over half of it at the higher one's height."""
+    half = (0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]), max(a[2], b[2]))
+    return Flown(name, GUESS_S + math.dist(a, b) / GUESS_M_S, ((0.5, *half), (1.0, *b)))
+
+
+def by_itself(word):
+    """The figures of the line that flies what `word` tells: out from over the pad to where its show begins the figure, that, home."""
+    names, stand = [f.name for f in FIGURES], (*_PAD, STOOD_M)
+    k = names.index(TOLD[word])
+    figure = _OWN.get(word, FIGURES[k])
+    if word == 'full tilt':
+        return figure, FIGURES[k + 1]
+    begins = _left(figure) if isinstance(figure, Looped) else _left(FIGURES[k - 1])      # a loop begins where it ends, at the bottom
+    return _between('out', stand, begins), figure, _between('home', _left(figure), stand)
+
+
 def placed(along, across, up):
     """That place of the runway's frame in the world, m."""
     x, z = airfield.placed(along, across)
@@ -202,10 +237,10 @@ def _piece(figure):
     return bd.Piece(max(LEAST_TURN_SPANS, round(figure.seconds / TURN_SPAN_S)), figure.seconds, turned)
 
 
-def laid_out(limits, figures=FIGURES):
-    """(the `leasttime.Line` of `figures` from the pad to a stand over it, a guess of it), on `limits`."""
+def laid_out(limits, figures=FIGURES, from_m=PAD_UP_M):
+    """(the `leasttime.Line` of `figures` from `from_m` over the pad to a stand over it, a guess of it), on `limits`."""
     flown = [_circle(f) if isinstance(f, Circled) else _loop(f) if isinstance(f, Looped) else f for f in figures]
-    pieces, windows, places, seconds = [_piece(f) for f in flown], [], [(*_PAD, PAD_UP_M)], [0.0]
+    pieces, windows, places, seconds = [_piece(f) for f in flown], [], [(*_PAD, from_m)], [0.0]
     first, began = 0, 0.0
     for figure, piece in zip(flown, pieces):
         through = figure.places if isinstance(figure, Flown) else ((1.0, *figure.end),)

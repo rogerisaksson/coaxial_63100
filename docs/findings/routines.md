@@ -2,8 +2,9 @@
 
 The helicopter's, the ornithopter's and the aerobat's figures before the
 spectator, flown without the rocking and the running past their place, and near
-enough to be seen. The quad's, one line: [lines](lines.md). The crafts
-themselves: [aircraft](aircraft.md), [aerobat](aerobat.md).
+enough to be seen. The quad's, one line: [lines](lines.md). A figure by itself,
+as the craft is told it: [told](told.md). The crafts themselves:
+[aircraft](aircraft.md), [aerobat](aerobat.md).
 
 Told by the same flights at the last build and now - still air, gusts of three
 seeds, a constant and a changing wind, on the crafts' instruments:

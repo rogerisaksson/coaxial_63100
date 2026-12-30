@@ -14,7 +14,7 @@ from typing import Any
 
 from coaxial.audio import heard, told
 from coaxial.graphics import craft_view, foc_panel, onboard, quadcopter, rc_tx
-from machine.aircraft import airfield, compile as aircraft_compile, grounds, pull, quad
+from machine.aircraft import airfield, compile as aircraft_compile, grounds, pull, quad, repertoire
 from machine.body.heat import AMBIENT_C
 from terminal.loader import answer
 from terminal.ui import ahead as _ahead, chrome, recorder, renodes, worlds as _worlds
@@ -26,7 +26,7 @@ from terminal.ui.screen import FPS_CAP, closing, run_view, say
 from terminal.ui.stage import boot, stage
 from terminal.ui.taskbar import room
 from terminal.views.playback import Playback
-from terminal.views.quad import blended, cockpit, flight as flown, flying, keys as craft_keys, traces
+from terminal.views.quad import blended, cockpit, flight as flown, flight_chat, flying, keys as craft_keys, traces
 from terminal.views.quad.craft_hud import ROTORS
 from terminal.views.quad.keys import ZOOM_STEP
 
@@ -96,11 +96,11 @@ def drawn_radius(build):
     return float(np.linalg.norm(build('frame').corners, axis=1).max())
 
 
-def size_of(console):
-    """Cells for the drawing: what the viewport leaves beside the side column."""
+def size_of(console, below=0):
+    """Cells for the drawing: what the viewport leaves beside the side column, and `below` it the chat."""
     size = console.size if console.is_terminal else None
     return (max(24, room(size.width if size else PIPED_COLS)),
-            max(12, (size.height if size else PIPED_ROWS) - 6))
+            max(12, (size.height if size else PIPED_ROWS) - 6 - below))
 
 
 def _named(count, kind):
@@ -285,6 +285,8 @@ class CraftPage:
                      'foc': True, 'radar': True, 'vu': True, 'hex_bus': True, 'flir': False,
                      'horizon': True, 'tx': True, 'sound': True, 'see': 0, 'zoomed': self.zoomed,
                      'record': lambda: recorded(self.held, self.name, self.labels), 'send': self.apart.send}
+        self.dock = self.held['dock'] = flight_chat.dock(self.name, repertoire.of(flown_mod))
+        self.held['chat_rows'] = [self.dock.greeting]
         self.took(said)
 
     def zoomed(self, k):
@@ -299,6 +301,7 @@ class CraftPage:
                 held['epoch'] = state['epoch']
                 trace.clear()
             frame, cells = state['frame'], state['flight']['cells']
+            flight_chat.heard(held, state.get('told', ()), state['flight']['stage'])
             trace.append((state['t'], frame['h'], cells['volts'], cells['watts'],
                           max((r['board_c'] for r in state['rotors'] if r['board_c'] is not None),
                               default=None)))
@@ -368,7 +371,9 @@ class CraftPage:
         """A frame: the next state's drawing asked, the newest done shown with the HUD of its own state."""
         shown: dict[str, Any]
         now, dt = self._next()
-        width, height = size_of(self.console)
+        self.dock.drain(self.held)
+        below = self.dock.drawer(self.held, drawn_at())
+        width, height = size_of(self.console, below)
         lines = self._asked(now, dt, width, height)
         art = _blank_art(width, height) if lines is None else Marquee.of(lines, centred=True)
         shown, yaw, view = self.asked[max(0, len(self.asked) - 1 - (0 if lines is None else self.drawing.behind))]
@@ -379,12 +384,14 @@ class CraftPage:
             self.held, shown['flight'], rotors=shown['rotors'],
             over=any(r['amps'] > pull.I_MAX for r in shown['rotors']))
         return self.compose(self.console, self.origin, shown['rotors'], shown['frame'], shown['flight'],
-                            self._traced(shown['t']), shown['t'], art=art, yaw=yaw)
+                            self._traced(shown['t']), shown['t'], art=art, yaw=yaw, pad=self.dock.helped(self.held, craft_keys.PAD),
+                            under=self.dock.box(self.held, width) if below else None, under_rows=below)
 
     def close(self, emu, renode_n, note=None):
         """The flight and its drawing ended, the Renodes' stop told, a recording R left running written first; what each
         came to told, `note` in place of the boards'."""
         self.sound.close()
+        self.dock.release(self.held)
         try:
             written = recorder.ended(self.held)
         except OSError as exc:
@@ -413,6 +420,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, *, 
     p.add_argument('--hz', type=float, default=FPS_CAP)
     p.add_argument('--fusta', default=None, help='Soft RT FuSta Ethernet host[:port]')
     p.add_argument('--frames', type=int, default=0)
+    p.add_argument('--prompt', default='', help='what the craft is told as the page opens, in your own words')
     args = p.parse_args(argv)
     if not args.frames:
         _compiled_craft(craft.__name__.rpartition('.')[2])
@@ -421,6 +429,8 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, *, 
     renode_n = int((said[0].get('renodes') if said else None) or (len(labels) if emu else 0))
     page = CraftPage(board_view, craft, flown_mod, (compose_fn, thrusts_fn, look_fn), (apart, drawing, said, origin),
                      (near_m, base_yaw), loud=board_view.is_terminal and not args.frames)
+    if args.prompt:
+        page.dock.submit(page.held, args.prompt)
     leaving = None
     try:
         with recorder.kept(lambda: recorder.ended(page.held)):

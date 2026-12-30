@@ -52,14 +52,14 @@ def thrusts(frame, rotors):
     return prop_n, rud_n
 
 
-def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0):
+def compose(console, origin, rotors, frame, flight, trace, now, *, art, yaw=0.0, **dock):
     """One frame: the 3D aerobat in the viewport and the side HUD (with `SURFS` deflections)."""
     controls = frame.get('controls', flight.get('controls', (0.0, 0.0, 0.0, 0.0)))
     elev_deg, ail_deg, rud_deg = aerobat.surface_angles(controls)
     surfs = ('SURFS', Text('%+4.0f elv %+4.0f ail %+4.0f rud' % (elev_deg, ail_deg, rud_deg),
                            style='alarm' if controls[0] < ELEV_DOWN else 'value'))
     return compose_craft(console, origin, rotors, frame, flight, trace, now, art=art, yaw=yaw,
-                         title=TITLE, craft=aerobat, flown_mod=aero_flown, extra_row=surfs)
+                         title=TITLE, craft=aerobat, flown_mod=aero_flown, extra_row=surfs, **dock)
 
 
 def main(argv=None):

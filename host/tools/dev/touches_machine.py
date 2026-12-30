@@ -7,7 +7,7 @@ from tools.dev.suites_named import (AEROBAT, AERO_CORE, BALLISTIC, BEDSIDE, BORN
                                     KERNEL, LEAP, LIBM, MCP, MIRRORS, MOVE_HANDOVER, FLOOR_MOVES, MPPI_CORE, NATIVE_BODY,
                                     NATIVE_SYSID, ORTHO, ORTHO_TEXTS, PLACED, PLATFORM, PORTED, POSTURES, QUAD_STREAMS,
                                     REACH, REGISTRY, RELIEF, RENDER, REPLAYS, SAYS, SCENARIOS, SENSORLESS, SERVO_CORE, SHIELD,
-                                    SIGHT, SIMULATED, SITUATION, STICTION, STRUCTURE, SUBSTRATE, SWEEP, SYSID,
+                                    SIGHT, SIMULATED, SITUATION, STICTION, STRUCTURE, SUBSTRATE, SWEEP, SYSID, TOLD, VIEWS_PROMPT,
                                     SYSID_LIVE, TERMS, THERMAL_CORE, TICK, TUNE, TURN_ENTRY, VAULT, VIEWS_BUILT, VIEWS_CLOTHES,
                                     VIEWS_FLOOR, VIEWS_HUMANOID, WALKED, WASD, WAYFINDER, WBC, WBC_CORE, WEAR, WRENCH)
 
@@ -36,8 +36,9 @@ MACHINE = (
     ('host/machine/aircraft/raced.py',         QUADS + (QUAD_STREAMS,)),
     ('host/machine/aircraft/line_rows.py',     QUADS + (QUAD_STREAMS,)),
     ('host/machine/aircraft/sweep.py',         QUADS + (HELICOPTER,)),
+    ('host/machine/aircraft/repertoire.py',    (TOLD, VIEWS_PROMPT, WALKED, STRUCTURE)),
     ('host/machine/aircraft/grounds.py',       QUADS + (RENDER, QUAD_STREAMS, AEROBAT)),
-    ('host/machine/aircraft/airfield.py',      (AEROBAT, HELICOPTER, RENDER, STRUCTURE)),
+    ('host/machine/aircraft/airfield.py',      (AEROBAT, HELICOPTER, TOLD, RENDER, STRUCTURE)),
     ('host/machine/aircraft/helicopter/',      (HELICOPTER, AEROBAT, SWEEP, STRUCTURE)),
     ('host/machine/aircraft/disc.py',          (HELICOPTER, HELI700_FLOWN, SWEEP, STRUCTURE)),
     ('host/machine/aircraft/heli_form/',       (HELI700, HELI700_FLOWN, STRUCTURE)),

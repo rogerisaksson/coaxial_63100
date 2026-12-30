@@ -414,30 +414,12 @@ ROWS = tuple((group, label, what, bar, {key: act if act is _HELD or key in REPEA
 CHOOSING = frozenset(gym.DIGITS) | frozenset('fF') | frozenset(FUNCTION_KEYS)
 VIEWING = frozenset(key for group, *_mid, binds in ROWS if group == 'VIEW' for key in binds)
 
-_PROMPT_ACTIONS = {
-    '\r': gym.submit_prompt,
-    '\n': gym.submit_prompt,
-    '\x1b': lambda s: s['llm_prompt'].update(open=False),
-    '\x08': lambda s: s['llm_prompt'].update(text=s['llm_prompt']['text'][:-1]),
-    '\x7f': lambda s: s['llm_prompt'].update(text=s['llm_prompt']['text'][:-1]),
-}
-
-
-def _prompt_key(state, key):
-    """`key` into the open LLM prompt: its own (_PROMPT_ACTIONS), else a character of its text."""
-    act = _PROMPT_ACTIONS.get(key)
-    if act is not None:
-        act(state)
-    elif isinstance(key, str) and len(key) == 1 and key.isprintable():
-        state['llm_prompt']['text'] += key
-
-
 def _take(state, key, _now):
-    """The robot's page's modes, before its rows: the LLM prompt open takes every key (`_prompt_key`); F's
+    """The robot's page's modes, before its rows: the LLM prompt open takes every key (`prompted.Dock.typed`); F's
     choice open takes Esc - shut -, leaves its own keys and the view's to their rows, and is shut by
     any other before it acts; a key past the prompt kept for R's recording (`rows_of`)."""
-    if (state.get('llm_prompt') or {}).get('open'):
-        return _prompt_key(state, key)
+    if gym.DOCK.is_open(state):
+        return gym.DOCK.typed(state, key)
     if state.get('recording') is not None:
         state.setdefault('keyed', []).append(key)
     if state.get('choosing') is not None and key == '\x1b':

@@ -210,12 +210,12 @@ def labels(now, called, shown='torque', held=None):
 chat_box = gym.chat_box
 
 
-def size_of(console, args, up=0.0, below=0):
+def size_of(console, args, up=0.0, below=0, pad=None):
     """(width, height) of the robot's drawing: the room beside the column, the rows the band, the bar, `up`
-    of the help and the `below` its chat's drawer takes leave."""
+    of the help - `pad`'s, the page's own unless told - and the `below` its chat's drawer takes leave."""
     size = console.size if console.is_terminal else None
     width = args.width or max(24, room(size.width if size else PIPED_COLS))
-    bar = footer(PAD['bar']).row_count + help_rows(PAD['groups'], up)
+    bar = footer(PAD['bar']).row_count + help_rows((pad or PAD)['groups'], up)
     return width, args.height or max(12, (size.height if size else PIPED_ROWS) - 5 - bar - below)
 
 
@@ -408,7 +408,8 @@ def _frame(state, args, board_view, name):
         gym.refused_told(state, now)
     gym.drain_plan(state)
     up, below = helped(t_mono), gym.drawer(state, t_mono)
-    w_vp, h_vp = size_of(board_view, args, up, below)
+    pad_ = gym.DOCK.helped(state, PAD)
+    w_vp, h_vp = size_of(board_view, args, up, below, pad_)
     # Drawn ahead: this frame shows the state its drawing was asked at, its boxes too - built where the column
     # shows them (Tab): hidden, the rail stands in its place and they were a quarter of the page's own work.
     art, shown = _draw_viewport(state, now, w_vp, h_vp, board_view.is_terminal)
@@ -416,7 +417,7 @@ def _frame(state, args, board_view, name):
     crt_fx.set_stress(STRESS_CRITICAL if tag == 'CRITICAL' else (STRESS_ALERT if tag == 'ALERT' else 0.0),
                       alarm=tag == 'CRITICAL')
     column = boxes(state, shown, name) if bindings.UX['column'] else []
-    return frame_of(board_view, state['origin'], TITLE, art, column, PAD,
+    return frame_of(board_view, state['origin'], TITLE, art, column, pad_,
                     under=chat_box(state, w_vp) if below else None, under_rows=below,
                     gauges=gauges(state))
 

@@ -63,6 +63,8 @@ OPENING = tuple(p + (HIGH_M - (HIGH_M - KNIFE_M) * d, k) for p, d, k in zip(_OPE
 #: tail hangs 5 to 10 cm lower on the prop, and was put so deep in the runway; begun 4 m earlier, as the roll is left, the
 #: climb raised its nose half a degree over the strip's end, 6.4 degrees from its lowest in a wind where its roll rocks it 5.7.
 HARRIER_FROM_M, HARRIER_IN_M, FLARE_IN_M, HARRIER_OUT_M_S, HARRIER_SLOW_M = 62.0, 12.0, 3.0, 7.6, 6.0
+#: With the signal lost the harrier is flown as much higher as its height may be off (`senses.read`'s `adrift`): told its height 2 cm wrong the
+#: tail went 12 mm into the runway, was held back there and the wing's tip struck, 6 flights of 6; the asphalt without friction, 3 of 6.
 _HARRIER_N = int(HARRIER_FROM_M - RUNWAY_ALONG[0]) + 2
 HARRIER = tuple((HARRIER_FROM_M - k, 0.0, math.pi, 0.0,
                  HIGH_M - (HIGH_M - HARRIER_H) * ramp(k / HARRIER_IN_M)
@@ -110,7 +112,7 @@ def opening(route, _now):
 
 def rolling_harrier(route, _now):
     """The routine's rolling harrier (`aerobatics.fly`'s giver): HARRIER's line down the whole runway in a slow high-alpha
-    roll (`rolling_harrier`), its tail striking the runway as it comes round, no higher in gusts; flared onto its near end,
+    roll (`rolling_harrier`), its tail striking the runway as it comes round, no higher in gusts, and off it where its height is not known; flared onto its near end,
     `passed` there."""
     s, rate = _followed(route, 'harrier', HARRIER, wn=AB_TRACK['roll_track_wn'])
     end = len(HARRIER) - 1
@@ -119,7 +121,8 @@ def rolling_harrier(route, _now):
     slow = ramp((s - (HARRIER_FROM_M - RUNWAY_ALONG[1]) + HARRIER_SLOW_M) / HARRIER_SLOW_M)
     asked = HARRIER_OUT_M_S + (HARRIER_M_S - HARRIER_OUT_M_S) * slow
     return dict(CRUISE, turn=math.degrees(rate), **on(HARRIER, s),
-                height=at(HARRIER, s + LEAD_S[0] * asked, False)[4], knife=0.0, roll=HARRIER_ROLL * rolls,
+                height=at(HARRIER, s + LEAD_S[0] * asked, False)[4] + route.get('seen', {}).get('adrift', 0.0),
+                knife=0.0, roll=HARRIER_ROLL * rolls,
                 speed=min(asked, math.sqrt(2.0 * FLARE_M_S2 * max(0.0, end - s))),
                 light=0.1, lined=0.0, lean=G15_M_S2, skim=ROLLING_HARRIER['skim'])
 

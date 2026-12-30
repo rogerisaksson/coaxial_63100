@@ -13,6 +13,7 @@ from types import SimpleNamespace as SN
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from ollama_pilot_kit import test_the_crafts_told_in_swedish
 from tools.dev.focus import chosen
 from views_kit import Report
 
@@ -193,7 +194,7 @@ def test_stand_up_from_the_chair_while_seated(report):
 ROSTER = (test_lie_down_on_the_floor_said_in_swedish, test_sit_on_the_chair_said_in_swedish,
           test_lie_on_the_bed_said_in_english, test_out_through_the_door_said_in_swedish,
           test_walk_forward_said_in_swedish, test_dance_said_in_swedish, test_nothing_the_robot_can_do_moves_nothing,
-          test_rise_from_the_floor_said_in_swedish, test_stand_up_from_the_chair_while_seated)
+          test_rise_from_the_floor_said_in_swedish, test_stand_up_from_the_chair_while_seated, test_the_crafts_told_in_swedish)
 
 
 def main(argv=None):

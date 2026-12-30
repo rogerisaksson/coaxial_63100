@@ -9,6 +9,7 @@ crafts' a row of setpoints each. Spent - the pack, the boards' envelopes - the r
 wherever it is, off a line once that is flown, and waits on the floor until it is fit.
 """
 import functools
+import itertools
 import math
 from typing import Any
 
@@ -70,6 +71,10 @@ def _carded(rows):
 
 #: What a flight's last row waits for besides its own words: its rotors run down till they stand; what it waits for as they are let go to (`waited`).
 SPUN_DOWN, LET_GO = 'spun down', frozenset(('down',))
+#: What no craft that was told a figure is while its signal is lost, by whether it is: held. Such a craft stands till the signal is found and only then flies
+#: its next figure, or lands: a show is begun on fresh instruments, words are told for minutes on the same, and in 12 s with no fix a height is
+#: 0.2 to 0.3 m off. A 700 told down so struck as it landed, 2 flights of 26, and none with its signal.
+BLIND = (frozenset(), frozenset(('held',)))
 
 CARD = _carded(quad.MANIFEST['routines']['quadcopter'])
 #: `spent` among what holds takes the routine to its flight's row of this name, the next before
@@ -191,34 +196,44 @@ def _way_down(card, row):
     return None
 
 
-def _ended(words_per):
-    """What each row waits for, by its own words: the last of a flight, before one that waits to be fit, for its rotors to stand too."""
-    after = words_per[1:] + words_per[:1]
-    return [(own, own | {SPUN_DOWN})[int('fit' in words - own)] for own, words in zip(words_per, after)]
+def pads(card):
+    """The rows a `card`'s flights begin at: those that wait to be fit."""
+    return list(itertools.compress(range(len(card)), ('fit' in waits.split() for *_row, waits in card)))
 
 
-def laid(card):
+def _ended(words_per, after):
+    """What each row waits for, by its own words: the last of a flight, before one that waits to be fit - the row flown `after`
+    it -, for its rotors to stand too."""
+    return [(own, own | {SPUN_DOWN})[int('fit' in words_per[k] - own)] for own, k in zip(words_per, after)]
+
+
+def laid(card, again=0):
     """A card as its table, a column a thing a pass asks of a row: its name; what gives its
     setpoints for now - a figure eased in from the row left, a line's own giver -; its
-    seconds; what it waits for, a flight's last row for its rotors to stand; the row a spent flight goes to from it, or none (-1): from a
+    seconds; what it waits for, a flight's last row for its rotors to stand; the row flown after it, the last one's `again`: the
+    rows before that are flown once; the ground it is flown on, whether that is a course's and whether its flight is
+    one of those; the row a spent flight goes to from it, or none (-1): from a
     figure that does not wait to be fit; and the one a flight too weak for its row goes to, from a line's too."""
     figures = [isinstance(row, dict) for _name, row, *_rest in card]
     ways = [_way_down(card, k) for k in range(len(card))]
     words_per = [frozenset(waits.split()) for *_rest, waits in card]
-    floors = [k for k, w in enumerate(words_per) if 'fit' in w] + [len(card)]
+    floors, after = [*pads(card), len(card)], [*range(1, len(card)), again]
 
     def lapped(r):
         """Whether row `r`'s flight - its rows from one that waits to be fit to the next - waits for laps of a line."""
         return any('lapped' in words_per[i] for i in range(max((k for k in floors if k <= r), default=0),
                                                            min(k for k in floors if k > r)))
+    lined = tuple(lapped(r) for r in range(len(card)))
     return {'_card': card,
             'name': [name for name, *_rest in card],
             'give': [(row, lambda route, now, row=row, over=over: eased(
                 route['was'], row, now - route['at'], over))[int(figure)]
                 for (_name, row, _seconds, over, _waits), figure in zip(card, figures)],
             'seconds': [seconds for _name, _row, seconds, *_rest in card],
-            'waits': _ended(words_per),
-            'lined': tuple(lapped(r) for r in range(len(card))),
+            'waits': _ended(words_per, after),
+            'next': after,
+            'lined': lined,
+            'ground': [(laps, r < again) for r, laps in enumerate(lined)],
             'down': [(-1, way)[int(figure and way is not None and 'fit' not in w)]
                      for way, figure, w in zip(ways, figures, words_per)],
             'out': [(-1, way)[int(way is not None and 'fit' not in w)] for way, w in zip(ways, words_per)]}
@@ -233,9 +248,19 @@ def begun(route, row, now) -> dict[str, Any]:
     return route
 
 
-def routine(card) -> dict[str, Any]:
-    """A routine at its first row (`begun`)."""
-    return begun({'card': card, 'plan': laid(card)}, 0, 0.0)
+def routine(card, again=0) -> dict[str, Any]:
+    """A routine at its first row (`begun`), come round to its card's row `again` (`laid`)."""
+    return begun({'card': card, 'plan': laid(card, again)}, 0, 0.0)
+
+
+def ground(route):
+    """The ground `route` is flown on (`laid`): on another than the row before, the craft is put on its spot there."""
+    return route['plan']['ground'][route['row']]
+
+
+def told(route):
+    """Whether `route` flies one of the flights before the row its card comes round to: what its craft was told, once."""
+    return ground(route)[1]
 
 
 def waited(route):
@@ -254,12 +279,12 @@ def fly(route, now, holds=('held', 'fit'), turning=True, still=True) -> tuple[st
     plan, row = route['plan'], route['row']
     down = max(int('spent' in holds) * int(plan['down'][row] >= 0),
                int('weak' in route.get('holds', ())) * int(plan['out'][row] >= 0))
-    held = {*holds, *route.get('holds', ()), ('', 'turning')[int(turning)]}
+    held = {*holds, *route.get('holds', ()), ('', 'turning')[int(turning)]} - BLIND[int(told(route)) * int(route.get('seen', {}).get('lost', False))]
     waits, up = plan['waits'][row], int(now - route['at'] >= plan['seconds'][row])
     landed = max(route['landed'], up * int(waits - held == {SPUN_DOWN}))    # all its own words held once: let go of, it is not started again
     on = (1 - down) * up * (int(waits <= held), int(still))[landed]
     moved = down + on
-    row = down * plan['out'][row] + on * ((row + 1) % len(plan['name'])) + (1 - moved) * row
+    row = down * plan['out'][row] + on * plan['next'][row] + (1 - moved) * row
     flown = route['flown']
     abort = down * (int(flown.get('roll', 0.0) != 0.0) | int(flown.get('flip', 0.0) != 0.0)
                     | int(flown.get('height', 0.0) > TOP_M))
