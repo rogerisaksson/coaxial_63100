@@ -54,8 +54,7 @@ void mb_rtu_init(mb_rtu_t *rtu, mb_slave_t *slave, uint8_t unit_id,
   rtu->t35_ticks = t35_us * per_us;
 
   /* Idle, not draining. */
-  rtu->receiving = false;
-  rtu->frame_bad = false;
+  rtu->receiver = MB_RTU_IDLE;
   rtu->rx_len    = 0U;
   rtu->length_hint = NULL;
   rtu->answer_hint = NULL;
@@ -86,8 +85,7 @@ static bool frame_proven(const mb_rtu_t *rtu)
 {
   bool proven = false;
 
-  if ((rtu->length_hint != NULL) && !rtu->frame_bad && !rtu->saw_overrun
-      && (rtu->rx_len >= MB_RTU_ADU_MIN))
+  if ((rtu->length_hint != NULL) && (rtu->receiver == MB_RTU_RECEIVING) && (rtu->rx_len >= MB_RTU_ADU_MIN))
   {
     const bool     ours   = (rtu->rx[0] == rtu->unit_id) || (rtu->rx[0] == MB_RTU_BROADCAST);
     const uint16_t have   = (uint16_t)(rtu->rx_len - 1U);
@@ -106,13 +104,16 @@ static bool frame_proven(const mb_rtu_t *rtu)
     it can hold. */
 static void bytes_taken(mb_rtu_t *rtu, const uint8_t *bytes, size_t len, uint32_t now_ticks)
 {
-  const bool     gap = rtu->receiving && (elapsed(now_ticks, rtu->last_event_ticks) > rtu->t15_ticks);
-  const uint16_t had = rtu->receiving ? rtu->rx_len : 0U;
+  const bool     goes_on = rtu->receiver != MB_RTU_IDLE;
+  const bool     gap = goes_on && (elapsed(now_ticks, rtu->last_event_ticks) > rtu->t15_ticks);
+  const uint16_t had = goes_on ? rtu->rx_len : 0U;
   const size_t   avail = (size_t)MB_RTU_ADU_MAX - (size_t)had;
   const size_t   copy  = (len <= avail) ? len : avail;
 
-  rtu->frame_bad = (rtu->receiving && rtu->frame_bad) || gap || (len > avail);
-  rtu->receiving = true;
+  if (rtu->receiver <= MB_RTU_RECEIVING)
+  {
+    rtu->receiver = (gap || (len > avail)) ? MB_RTU_BAD : MB_RTU_RECEIVING;
+  }
   if (copy > 0U)
   {
     (void)memcpy(&rtu->rx[had], bytes, copy);
@@ -136,15 +137,13 @@ void mb_rtu_on_bytes(mb_rtu_t *rtu, const uint8_t *bytes, size_t len, uint32_t n
 
 void mb_rtu_on_error(mb_rtu_t *rtu, uint32_t now_ticks)
 {
-  rtu->frame_bad   = true;
-  rtu->saw_overrun = true;
-  rtu->receiving   = true;   /* force the drain-and-discard path */
+  rtu->receiver = MB_RTU_OVERRUN;   /* force the drain-and-discard path */
   rtu->last_event_ticks = now_ticks;
 }
 
 bool mb_rtu_busy(const mb_rtu_t *rtu)
 {
-  return rtu->receiving;
+  return rtu->receiver != MB_RTU_IDLE;
 }
 
 /* The closed frame taken out of the receiver, which goes back to idle: its
@@ -153,13 +152,11 @@ static uint16_t take_frame(mb_rtu_t *rtu, bool *bad, bool *overrun)
 {
   const uint16_t len = rtu->rx_len;
 
-  *bad     = rtu->frame_bad;
-  *overrun = rtu->saw_overrun;
+  *bad     = rtu->receiver >= MB_RTU_BAD;
+  *overrun = rtu->receiver == MB_RTU_OVERRUN;
 
-  rtu->receiving   = false;
-  rtu->frame_bad   = false;
-  rtu->saw_overrun = false;
-  rtu->rx_len      = 0U;
+  rtu->receiver = MB_RTU_IDLE;
+  rtu->rx_len   = 0U;
   return len;
 }
 
@@ -256,7 +253,7 @@ size_t mb_rtu_service(mb_rtu_t *rtu, uint32_t now_ticks, const uint8_t **out)
      oracle proves it whole, which is where the spec's fixed silence stops
      being paid on a frame whose own bytes already say everything the silence
      would. */
-  const bool ended = rtu->receiving
+  const bool ended = (rtu->receiver != MB_RTU_IDLE)
                      && ((elapsed(now_ticks, rtu->last_event_ticks) >= rtu->t35_ticks) || frame_proven(rtu));
   const uint16_t len = ended ? take_frame(rtu, &bad, &overrun) : 0U;
 

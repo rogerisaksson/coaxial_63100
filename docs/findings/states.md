@@ -178,8 +178,8 @@ and called sound here; walked, neither was.
 
 ## What is not held yet
 
-- Flags one object sets on another, a module's globals and the C outside
-  `board/`, `drive/`, `ctrl/` and `boot/` are not counted.
+- Flags one object sets on another and a module's globals are not counted. The
+  firmware's have their own page (firmware_states.md).
 - Nor are the places the robot's law keeps in its arrays. A sole's in its step
   and a placed step's are one value each, walked; how far each is on it, its
   lead and its tread are shares beside them.

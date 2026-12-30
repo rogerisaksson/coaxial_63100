@@ -42,6 +42,14 @@ static const uint16_t BANK_BASE[BOARD_JOINT_BANKS] = {
   BOARD_JOINT_SETPOINT, BOARD_JOINT_KP, BOARD_JOINT_FEED, BOARD_JOINT_LIMIT, BOARD_JOINT_CURRENT
 };
 
+/* A joint's setpoint: none has come, one the law has not run on yet, or one it has. */
+typedef enum
+{
+  SETPOINT_NONE = 0,
+  SETPOINT_NEW,
+  SETPOINT_TAKEN
+} setpoint_t;
+
 typedef struct
 {
   int32_t  bank[BOARD_JOINT_BANKS];   /* this unit's i32 a bank, as written */
@@ -52,7 +60,7 @@ typedef struct
   double   target;                    /* rad */
   double   rate;                      /* rad/s */
   double   set_at;                    /* s */
-  bool     landed;                    /* a setpoint has come */
+  setpoint_t setpoint;
   int32_t  turns;                     /* the shaft's whole turns */
   uint16_t last;                      /* the A1335's last reading */
   uint32_t updates;                   /* the A1335's readings taken */
@@ -62,7 +70,6 @@ typedef struct
   double   seen_was;                  /* rad at the last setpoint */
   uint8_t  gate;
   uint8_t  mode;                      /* the drive's, taken as the gate closed; off, none was */
-  bool     fresh;                     /* a setpoint landed since the law last ran */
   volatile bool asks;                 /* the drive's q current is the joint's, as of the last sample */
   float    iq;                        /* A: the law's last ask, held to the next setpoint */
 } joint_t;
@@ -114,13 +121,14 @@ static void set_target(int32_t urad)
   const double to = (double)urad * JOINT_MICRO;
   const double span = s.now - s.set_at;
 
-  s.rate = (s.landed && (span > 0.0)) ? ((to - s.target) / span) : 0.0;
-  s.seen_d = (s.landed && (span > 0.0)) ? ((s.seen - s.seen_was) / span) : 0.0;
+  const bool   follows = (s.setpoint != SETPOINT_NONE) && (span > 0.0);
+
+  s.rate = follows ? ((to - s.target) / span) : 0.0;
+  s.seen_d = follows ? ((s.seen - s.seen_was) / span) : 0.0;
   s.seen_was = s.seen;
   s.target = to;
   s.set_at = s.now;
-  s.landed = true;
-  s.fresh = true;
+  s.setpoint = SETPOINT_NEW;
 }
 
 /* A word of bank `b` for this board, high first: the low one lands the pair. */
@@ -236,8 +244,7 @@ static void config_laid(uint16_t at, int32_t value)
   ask_no_more();
   s.turns = 0;
   s.updates = 0U;
-  s.landed = false;
-  s.fresh = false;
+  s.setpoint = SETPOINT_NONE;
 }
 
 /* A word of the config, high first: the low one lands the pair. */
@@ -359,7 +366,7 @@ uint16_t Board_JointRead(uint16_t addr)
   }
   else if (addr == (uint16_t)(BOARD_JOINT_STATE + 7U))
   {
-    out = (uint16_t)((uint16_t)s.gate | (uint16_t)((s.landed ? 1U : 0U) << 2U));
+    out = (uint16_t)((uint16_t)s.gate | (uint16_t)(((s.setpoint != SETPOINT_NONE) ? 1U : 0U) << 2U));
   }
   else if (in_span(addr, (uint16_t)(BOARD_JOINT_STATE + 8U), (uint16_t)(BOARD_JOINT_STATE_WORDS - 8U)))
   {
@@ -417,14 +424,14 @@ static void law_asked(double kt)
   const double iq = held / kt;
 
   s.iq = (float)iq;
-  s.fresh = false;
+  s.setpoint = SETPOINT_TAKEN;
 }
 
 /* A geared joint's current: the law's ask held to the next setpoint while the joint is seen; blind, no torque: an ask
    held on a shaft no longer seen would run it away. */
 static void law_told(double kt, float *iq_amps)
 {
-  if (s.fresh)
+  if (s.setpoint == SETPOINT_NEW)
   {
     law_asked(kt);
   }
@@ -438,7 +445,7 @@ static bool geared_tick(double ratio, float *iq_amps)
 
   see(ratio);
 
-  const bool driven = s.landed && (kt > 0.0);
+  const bool driven = (s.setpoint != SETPOINT_NONE) && (kt > 0.0);
 
   if (driven)
   {

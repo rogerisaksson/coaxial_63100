@@ -41,6 +41,15 @@ typedef uint16_t (*mb_rtu_length_fn)(const uint8_t *pdu, uint16_t have);
 /** Whether a request may be asked of every unit at once: @p pdu whole, @p len bytes. */
 typedef bool (*mb_rtu_shared_fn)(const uint8_t *pdu, uint16_t len);
 
+/** What the receiver has, each past the one before it till the frame is taken. */
+typedef enum
+{
+  MB_RTU_IDLE = 0,             /**< nothing: the next byte begins a frame */
+  MB_RTU_RECEIVING,            /**< a frame coming in, whole so far */
+  MB_RTU_BAD,                  /**< one to be thrown away: a gap between two characters, or more than it can hold */
+  MB_RTU_OVERRUN               /**< one the UART lost bytes of, or framed wrong */
+} mb_rtu_rx_t;
+
 typedef struct
 {
   mb_slave_t *slave;
@@ -54,9 +63,7 @@ typedef struct
 
   uint8_t  rx[MB_RTU_ADU_MAX];
   uint16_t rx_len;
-  bool     receiving;
-  bool     frame_bad;      /**< inter-character gap, overflow or UART error */
-  bool     saw_overrun;
+  mb_rtu_rx_t receiver;
   uint32_t last_event_ticks;
 
   uint8_t  tx[MB_RTU_ADU_MAX];
