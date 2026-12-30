@@ -51,10 +51,11 @@ def used(lib):
 
 
 def room(files, most_b):
-    """Those of `files` [(path, when last used)] kept in `most_b` bytes, the last used first: a library has no last day - of the
-    same code, flags and compiler it is as good in a year -, only the room it takes."""
+    """Those of `files` [(path, when last used)] kept in `most_b` bytes, the last used first, of two used at one time the first
+    by name, in whatever order a file system lists them: a library has no last day - of the same code, flags and compiler it
+    is as good in a year -, only the room it takes."""
     kept, taken = [], 0
-    for path, _at in sorted(files, key=lambda file: -file[1]):
+    for path, _at in sorted(files, key=lambda file: (-file[1], os.path.basename(file[0]))):
         taken += os.path.getsize(path)
         if taken > most_b:
             break

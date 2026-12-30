@@ -171,6 +171,7 @@ def test_a_run_carries_what_it_built(report):
     import tarfile
     import tempfile
     import time
+    from unittest import mock
     from tools.dev import carried, workflow
     now = time.time()
     with tempfile.TemporaryDirectory() as top:
@@ -194,7 +195,11 @@ def test_a_run_carries_what_it_built(report):
             with tarfile.open(tars[-1], 'w') as tar:
                 tar.add(folder, 'hosttest')
         laid = carried.union(os.path.join(top, 'out'), carried.unpacked(tars, os.path.join(top, 'in')))
-        tight = carried.union(os.path.join(top, 'tight'), carried.unpacked(tars, os.path.join(top, 'in')), most_b=60)
+        tight, turned = [], []
+        for into, backwards in ((tight, False), (turned, True)):        # a file system lists a folder in an order of its own
+            with mock.patch('os.listdir', lambda folder, real=os.listdir, turn=backwards: sorted(real(folder), reverse=turn)):
+                into += carried.union(os.path.join(top, 'tight%d' % backwards),
+                                      carried.unpacked(tars, os.path.join(top, 'in')), most_b=60)
         folders = [os.path.join(top, 'kinds', str(k)) for k in range(4)]
         for k, (folder, kind) in enumerate(zip(folders, ('avx2', 'avx512', 'avx2', 'own'))):
             os.makedirs(folder)
@@ -210,8 +215,9 @@ def test_a_run_carries_what_it_built(report):
                      'quick_cp312_aaaaaaaaaaaa.so', 'quick_cp314_bbbbbbbbbbbb.so', 'regressor_14b074ea8b67_865d70b9b63c.so',
                      'servo_111111111111.so', 'wbc_aaaaaaaaaaaa.so', 'wbc_aaaaaaaaaaaa.so.warnings', 'wbc_bbbbbbbbbbbb.so',
                      'wbc_bbbbbbbbbbbb.so.warnings'], laid)
-    report.check('past its room a set keeps the libraries last used, and every other file', len(tight) < len(laid)
-                 and 'native_1.flags' in tight and 'isa_cccccccccccc.so' not in tight and 'quick_cp314_bbbbbbbbbbbb.so' in tight, tight)
+    report.check('past its room a set keeps the libraries last used, and every other file, in whatever order they are listed',
+                 len(tight) < len(laid) and 'native_1.flags' in tight and 'isa_cccccccccccc.so' not in tight
+                 and 'quick_cp314_bbbbbbbbbbbb.so' in tight and turned == tight, (tight, turned))
     report.check("one kind of machine's builds alone make an entry: those of the key most jobs hold", kinds == ['0', '2']
                  and other == ['carried.key', 'wbc_%012x.so' % 0, 'wbc_%012x.so' % 2], (kinds, other))
     stem = carried.key().split('-')
