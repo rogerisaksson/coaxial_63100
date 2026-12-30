@@ -1,4 +1,4 @@
-"""The hip's printed frame: the yaw's yoke and block, the thigh's arm and knuckle, a print each.
+"""The hip's printed frame: the yaw's yoke and block, and the slabs and screws' ends drawn there.
 
     from tools.render import hip_frame
 
@@ -6,9 +6,9 @@ The hip's members where `hip_laid` lays them, each a piece that stands on one fl
 bed (`prints`, `solids`), every root rounded. The yoke: the crown under the yaw drive's hub and its two cheeks in
 one, grown off the crown's under face, a fin up each cheek's back end. The block: the slit band round the roll
 drive's motor and gearbox, the pin's bearings' housing under it and an ear either side, grown off its front face -
-every bore upright in print. The thigh's arm: a head on the pitch drive's hub - the hub's eight screws through it,
-steel sleeves round them and a steel ring under their heads -, a skirt round the output ring, the arm down the
-hip's outer side and a pad on its foot's inner face, grown off its outer face. The thigh's knuckle: the jog in
+every bore upright in print. The thigh's two, drawn in `hip_thigh`: an arm - a head on the pitch drive's hub, the hub's eight screws
+through it, steel sleeves round them and a steel ring under their heads, a skirt round the output ring, the arm down the
+hip's outer side and a pad on its foot's inner face, grown off its outer face - and a knuckle, the jog in
 under the cradle with the tube's collar and spigot, a chin of 45 degrees ahead under the tube's front half and a
 swell behind where nothing passes, grown down the tube off its top face. Where two prints meet, screws go through
 both (`hip_laid.JOINT`) in steel sleeves, steel under their heads and nuts or a cross dowel for a nut: the block's
@@ -21,12 +21,9 @@ from tools.render import clamped as cl
 from tools.render import elbow_mount as em
 from tools.render import foot
 from tools.render import hip_laid as hl
-from tools.render import knee_clamped as kc
 from tools.render import knee_loads as kl
-from tools.render import knee_mount as km
 from tools.render import mounting as m
 from tools.render import tees
-from tools.render import sockets
 
 #: Steel's ink.
 STEEL = (200, 204, 212)
@@ -51,19 +48,6 @@ COLLAR_RISE, SADDLE_RISE = 0.95, 0.96
 BOND_M, HEAD_AIR_M, SPLIT_M = 1e-3 * kl.BOND, 0.0005, em.SPLIT_M
 #: How many corners a drum's bore and a tube are drawn with.
 ROUND_N, TUBE_N = 48, 40
-
-
-def _cut_collar(inner, outer, ys, cx, face):
-    """[(tri, colour)]: a collar round y between radii about x = `cx`, from ys[0] to ys[1], cut flat at x = `face` -
-    a CAD loft of its outline less its bore (`primitives.lofted`)."""
-    import numpy as np
-    from tools.render import primitives
-    t = np.linspace(0.0, 2.0 * math.pi, 97)[:-1]
-    ring, hole = (np.c_[cx + r * np.cos(t), r * np.sin(t)] for r in (outer, inner))
-    ring[:, 0] = np.minimum(ring[:, 0], face)            # the arc's points past the face laid onto it: a flat
-    lift = lambda xz, y: np.c_[xz[:, 0], np.full(len(xz), y), xz[:, 1]]
-    solid = primitives.lofted([lift(ring, ys[0]), lift(ring, ys[1])], [[lift(hole, ys[0]), lift(hole, ys[1])]])
-    return [(tri, em.FRAME) for tri in solid]
 
 
 def along(which):
@@ -113,26 +97,7 @@ def slab(outline, a, b, colour, axis=0, rounded=True, chamfer_lo=0.0, *, chamfer
     return tris if axis == 0 else [(tri[:, (1, 2, 0)], c) for tri, c in tris]
 
 
-def _arc(centre, r, a0, a1, n):
-    import numpy as np
-    return [(centre[0] + r * math.cos(a), centre[1] + r * math.sin(a)) for a in np.linspace(a0, a1, n + 1)]
-
-
-def _touch(p, r, turn):
-    """Where the tangent from `p` touches the circle `r` round the origin: the one `turn` (+1 or -1) round from it."""
-    a = math.atan2(p[1], p[0]) + turn * math.acos(r / math.hypot(*p))
-    return r * math.cos(a), r * math.sin(a)
-
-
-def _root(r, d, rho, n=8):
-    """[(u, v)]: the round `rho` in the corner where the line v = `d` leaves a circle `r` round the origin, the open
-    side past the line: the corner itself, then from where the round touches the line to where it touches the circle."""
-    c = (math.sqrt((r + rho) ** 2 - (d + rho) ** 2), d + rho)
-    end = math.atan2(-c[1], -c[0])
-    return [(math.sqrt(r * r - d * d), d)] + _arc(c, rho, -0.5 * math.pi, end - (2.0 * math.pi if end > 0.0 else 0.0), n)
-
-
-def _sunk(spots, face, way, axis, head, kind='torx'):
+def sunk(spots, face, way, axis, head, kind='torx'):
     """[(tri, colour)]: screws' ends sunk flush in a face across `axis` at `face`, the open side `way` (+1 or -1)
     of it, each at its spot (the two other coordinates, in order): a head (`head`: its radius, its height) with its
     Torx socket; a 'nut', six-sided, the screw's end in it; or a 'barrel' - a cross dowel's end, slotted."""
@@ -147,8 +112,8 @@ def _sunk(spots, face, way, axis, head, kind='torx'):
     return out
 
 
-def _screwed(spots, face, way, axis, kind='torx', plate=None):
-    """A joint's screws' ends at `spots` on a face (`_sunk`'s): their heads (`hip_laid.JOINT`'s) - or their nuts -
+def screwed(spots, face, way, axis, kind='torx', plate=None):
+    """A joint's screws' ends at `spots` on a face (`sunk`'s): their heads (`hip_laid.JOINT`'s) - or their nuts -
     on steel let flush into the face: a strap `hip_laid.STRAP_M` wide from the first to the last, or a `plate` -
     the face's own outline, drawn 2 mm inside its edge."""
     import numpy as np
@@ -165,10 +130,10 @@ def _screwed(spots, face, way, axis, kind='torx', plate=None):
              + np.c_[t2[:, 1], -t2[:, 0]] / np.linalg.norm(t2, axis=1, keepdims=True))
         turn = np.sign(np.sum(edge[:, 0] * np.roll(edge[:, 1], -1) - np.roll(edge[:, 0], -1) * edge[:, 1]))
         steel = slab(edge - INSIDE_M * turn * n / np.linalg.norm(n, axis=1, keepdims=True), a, b, STEEL, axis, False)
-    return steel + _sunk(spots, face + way * SKIN_M, way, axis, (1e-3 * r, 1e-3 * tall), kind)
+    return steel + sunk(spots, face + way * SKIN_M, way, axis, (1e-3 * r, 1e-3 * tall), kind)
 
 
-def _ring():
+def hub_spots():
     """The hub's screws' spots round its axis, m."""
     count, circle = kl.HUB
     return [(1e-3 * circle * math.cos((k + 0.5) * 2.0 * math.pi / count),
@@ -259,7 +224,7 @@ def yoke(low, back):
     for s in (-1.0, 1.0):
         fin = csg_flat.filleted2d(box(sorted((s * bore_r, s * outer_x)), (top_y, hl.FIN[0])), r=0.0018)
         out += _shaped(fin, (), back, hl.FIN[1], 2, em.FRAME, FIN_EDGE_M, chamfer_hi=FIN_EDGE_M, slope=0.85)
-    return {'yoke': out, 'hub screws': _sunk(_ring(), floor, -1.0, 1, em.HEAD)}
+    return {'yoke': out, 'hub screws': sunk(hub_spots(), floor, -1.0, 1, em.HEAD)}
 
 
 def block(stack, wall, low):
@@ -309,66 +274,7 @@ def block(stack, wall, low):
     screws = []
     for way in (1.0, -1.0):
         spots, dowel = [(way * x, y) for x, y in hl.BLOCK_AT], (hl.BARREL[0], hl.BARREL[0])
-        screws += _screwed(spots, rear, -1.0, 2)
-        screws += _sunk([(spots[1][1], back_z := g1 - hl.EAR_M + 0.010)], way * outer_x, way, 0, dowel, 'barrel')
-        screws += _sunk([(spots[0][0], back_z)], floor, -1.0, 1, dowel, 'barrel')
+        screws += screwed(spots, rear, -1.0, 2)
+        screws += sunk([(spots[1][1], back_z := g1 - hl.EAR_M + 0.010)], way * outer_x, way, 0, dowel, 'barrel')
+        screws += sunk([(spots[0][0], back_z)], floor, -1.0, 1, dowel, 'barrel')
     return {'block': out, 'block screws': screws}
-
-
-def thigh(stack, riser):
-    """{part: [(tri, colour)]} of the thigh on the pitch drive's (`stack`) output, upright, the hip's frame: 'neck'
-    - the head on the hub's face, the skirt round the output ring, the arm down the hip's outer side, its front's
-    root on the head rounded, the pad on its foot's inner face and the pad's ramp -, 'neck screws' - the hub's
-    eight, on a steel ring let into the head -, 'knuckle' - the jog, its chin and swell, the tube's collar and its
-    spigot -, 'knuckle screws' - four through the arm's foot, its pad and the knuckle's length, heads on the arm's
-    outer face and nuts on the knuckle's inner end, steel under each -, 'thigh tube' and 'riser': the hose's fitting at
-    `riser` (x, its reach off the pitch's axis, its w) and its pipe down into the knuckle's inner end. known(form: the arm's sole and
-    its front (reach, w), the pipe's fitting, m)"""
-    import numpy as np
-    from machine.body.figure import THIGH
-    (q0, q1, r_q) = stack['gear']
-    split, face, x0 = q0 + em.OUTPUT_SHARE * (q1 - q0), q1 + HEAD_AIR_M, q1 + hl.ARM_X
-    x1, head, cup, pad = x0 + hl.ARM_M, hl.HEAD_R, r_q + HEAD_AIR_M, x0 - hl.PAD_M
-    (aft, fore), (ahead, up), (top, low) = hl.ARM_Z, hl.ARM_CUT, hl.JOG
-    tube_r, bone = kc.stack()[3], kc.laid()['bone']
-    collar, skirt = tube_r + sockets.knuckle_collar() + BOND_M, r_q + 1e-3 * kl.WALL
-    xi, start, chin = bone - collar - hl.KNUCKLE_IN_M, (hl.ARM_FROM, hl.ARM_NECK), collar + hl.NOSE_M
-
-    def flat(points):                                    # (reach, w) to a slab's outline (y, z)
-        return np.array([(-r, w) for r, w in points])
-    fore_top = 0.025
-    sole = ([start, (start[0] + start[1] - aft, aft), (low - up, aft), (low, aft + ahead)] + hl.chin(chin, hl.CHIN_M)
-            + [(top, fore), (0.068, 0.008), (0.044, fore_top)])
-    root = _root(head, fore_top, 1.5 * ROOT_M)[1:]       # the front's root on the head, then round the head
-    over = _arc((0.0, 0.0), head, math.atan2(root[-1][1], root[-1][0]),
-                math.atan2(*_touch(start, head, -1.0)[::-1]) % (2.0 * math.pi), ROUND_N)[1:]
-    under = _arc((0.0, 0.0), cup, math.asin(min(fore_top / cup, 0.99)), math.atan2(*_touch(start, cup, -1.0)[::-1]), 32)
-    neck = (slab(flat(sole + root + over), face, x1, em.FRAME, chamfer_hi=0.0012)
-            + slab(flat(sole + under), x0, face, em.FRAME, chamfer_lo=0.0012))
-    fit, cone = hl.caught('hip'), face - 2.0 * (skirt - head)                  # no skirt where a keeper stands
-    free = max(split + SPLIT_M, stack['motor'][1] + fit['ring'][3] + hl.AIR_M) if fit else split + SPLIT_M
-    if free < cone:
-        neck += cl.turned([(free, r_q, skirt), (cone, r_q, skirt), (face, r_q, head),
-                           (face + cl.EDGE_M, r_q, head)], None)                # its foot in the head, no groove
-    neck += slab(flat(hl.jog(chin, hl.CHIN_M)), pad, x0, em.FRAME, chamfer_lo=0.0012)
-    ramp = [(x0, -(top - hl.PAD_M)), (x0, -top), (pad, -top)]                       # (x, y): 45 degrees up to the pad
-    neck += slab(ramp, hl.JOG_Z[0] + hl.JOG_CUT, hl.JOG_Z[1], em.FRAME, 2, False)
-    circle = 1e-3 * kl.HUB[1]
-    ring = m.band_x(circle - 0.5 * hl.STRAP_M, circle + 0.5 * hl.STRAP_M, x1 - LET_M, x1 + SKIN_M, STEEL)
-    knuckle = slab(flat(hl.jog(chin, collar)), xi, pad, em.FRAME, chamfer_lo=0.0010, chamfer_hi=0.0010, slope=0.85)
-    y_c, face_k = (-low - em.COLLAR_SHARE * 2.0 * tube_r, -low), bone + sockets.knuckle_face()
-    knuckle += (_cut_collar(tube_r + BOND_M, collar, y_c, bone, face_k) if bone + collar > face_k     # cut flat at
-                else km.ring_y(tube_r + BOND_M, collar, y_c[0], y_c[1], bone, em.FRAME))           # the pad's face
-    knuckle += m.prism(m.circle(1e-3 * kl.spigot()[0], 32, (bone, 0.0)), -low - kl.SPIGOT_SHARE * 2.0 * tube_r, -low,
-                        em.FRAME)
-    spots = [(-r, w) for r, w in hl.KNUCKLE_AT]
-    screws = (_screwed(spots, x1, 1.0, 0, plate=flat(hl.jog(chin, hl.CHIN_M)))
-              + _screwed(spots, xi, -1.0, 0, 'nut', flat(hl.jog(chin, collar))))
-    knee = -THIGH * math.cos(kc.tilt(kl.stated())) + kc.seats(kl.stated())[0]
-    x_f, off, w = riser
-    way = [(xi, -(top + hl.ENTRY_M), w), (x_f, -(top + hl.ENTRY_M), w), (x_f, -off - 0.007, w), (x_f, -off, w)]
-    pipe = [t for a, b in zip(way[:-2], way[1:-1]) for t in km.rod(np.array(a), np.array(b), tees.PIPE[1], tees.PIPE_INK)]
-    pipe += km.rod(np.array(way[-2]), np.array(way[-1]), tees.PIPE[1] + 0.0016, tees.PIPE_INK)
-    return {'neck': neck, 'neck screws': ring + _sunk(_ring(), x1 + SKIN_M, 1.0, 0, em.HEAD), 'knuckle': knuckle,
-            'knuckle screws': screws, 'riser': pipe,
-            'thigh tube': m.prism(m.circle(tube_r, TUBE_N, (bone, 0.0)), knee, -low, em.CARBON)}

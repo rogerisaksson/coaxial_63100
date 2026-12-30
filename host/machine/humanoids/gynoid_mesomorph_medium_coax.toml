@@ -54,6 +54,11 @@ back = 6.0
 [stops]
 knee = [-5.0, 155.0]
 
+# No limb comes off at a quick-release collar: its tubes stand bonded in their prints' sockets, and a limb comes off at a drive.
+[releases]
+upper_arm = false
+thigh = false
+
 # The guards (`[guards]`, from and to down a limb, shares; middle and half width about it, deg from its outer side
 # toward ahead): the elbow's a round cap on its outside over the drive's gable and its board, as the shoulder's, past
 # the elbow's pivot and no further round than the forearm's back guard's edge, so the two never meet as the elbow
@@ -65,6 +70,8 @@ knee = [-5.0, 155.0]
 # pictures the robot's look is drawn after wear them.
 [guards]
 thick_m = 0.0035
+# Printed, not foam under a shell: as dense as the plates down the back are weighed (`[guards.lapped]`, 1.55 kg/m^2 at 1.8 mm).
+kg_m2 = 3.01
 # A thigh's pad stands on the hip's outside from just under the hip's joint, wider at its top than at its foot, on the
 # hip's rise (`coaxial.graphics.formed`): the hip's curve is the pad's. Ahead of the thigh and lower, as the stock's,
 # the jeans hung 36 mm narrower at the hips than the pictures' and 30 mm deeper. The pad's head stands 15 mm under the hip's axis:

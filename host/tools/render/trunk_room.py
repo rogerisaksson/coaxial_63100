@@ -72,9 +72,9 @@ def _sources():
     import inspect
     import pathlib
     from machine.body import mechatronics
-    from tools.render import chest_plate, hip_clamped, hip_crossed, hip_frame, hip_laid, hung, knee_clamped
+    from tools.render import chest_plate, hip_clamped, hip_crossed, hip_frame, hip_laid, hip_thigh, hung, knee_clamped
     from tools.render import trunk_clamped, trunk_laid, trunk_rods, trunk_yokes
-    mods = (hip_clamped, hip_crossed, hip_frame, hip_laid, hung, knee_clamped, chest_plate, trunk_clamped, trunk_laid,
+    mods = (hip_clamped, hip_crossed, hip_frame, hip_laid, hip_thigh, hung, knee_clamped, chest_plate, trunk_clamped, trunk_laid,
             trunk_rods, trunk_yokes, roomed)
     own = (box, _drummed, _posed, _filling, _work)
     return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in own] + [

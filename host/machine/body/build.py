@@ -60,8 +60,8 @@ for _row in mechatronics.print_table().values():
             (float(_row['kg']), (_s * _x, _y, _z), [[_xx, _s * _xy, _s * _xz], [_s * _xy, _yy, _yz], [_s * _xz, _yz, _zz]]))
 
 #: Each limb's quick-release by its segment (its `[releases]`): its centre down the segment m, radius, length,
-#: kg.
-RELEASES = {segment: (SCALE * c, SCALE * r, SCALE * n, float(kg)) for segment, (c, r, n, kg) in _BUILT['releases'].items()}
+#: kg - none where the build tells it false.
+RELEASES = {segment: (SCALE * row[0], SCALE * row[1], SCALE * row[2], float(row[3])) for segment, row in _BUILT['releases'].items() if row}
 
 
 def _part(name):

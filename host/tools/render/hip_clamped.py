@@ -38,7 +38,7 @@ from tools.render import clamped as cl  # noqa: E402
 from tools.render import covered as cv  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import hip_crossed as hx  # noqa: E402
-from tools.render import hip_frame as hf  # noqa: E402
+from tools.render import hip_frame as hf, hip_thigh as ht  # noqa: E402
 from tools.render import hip_laid as hl  # noqa: E402
 from tools.render import hung  # noqa: E402
 from tools.render import knee_clamped as kc  # noqa: E402
@@ -255,7 +255,7 @@ def _built():
     out['roll'] = _roll_link(stack, walls['cradle'], pitch)
     # the thigh: its arm on the pitch drive's hub, its knuckle, the tube, the hose's riser - upright, then leant
     x_f = float(pitch['fitting'][0])
-    upright = dict(hf.thigh(stack, (x_f, THIGH_M, RISER_Z)), **{'pitch ring': pitch['ring']})
+    upright = dict(ht.thigh(stack, (x_f, THIGH_M, RISER_Z)), **{'pitch ring': pitch['ring']})
     out['thigh'] = {k: cl.tilted(v, -lean, (0.0, 0.0)) for k, v in upright.items()}
     aim = np.array(pitch['fitting'], float) * (0.0, 1.0, 1.0)
     aim = -aim / float(np.linalg.norm(aim))
