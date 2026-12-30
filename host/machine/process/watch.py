@@ -128,7 +128,7 @@ def recorded(s, name):
     robot, a stumble, a fall -; a hook on its passes, on its snapshots (`introspect.Tap`).
     None, the recording under way ended, its last written."""
     from machine.process import introspect, sprung
-    from machine.rig import gate
+    from machine.rig import gate, gated
     was = s.pop('recording', None)
     if was is not None:
         was['on'] = False
@@ -136,12 +136,19 @@ def recorded(s, name):
         # the recording's writer and hook let go with it: kept, each recording's writer ran on, a process and two
         # threads, and its hook stayed on the robot's passes holding its Tap, Watch and Scope, for the session's life
         was['scope'].close()
+        s['let_go'] = was['scope'].closing      # a next recording of the same name written after it
         s['each'].remove(was['hook'])
     if not name:
         return None
-    scope, tap, w = gate.Scope(), introspect.Tap(), Watch()
+    scope, tap, w = gate.Scope(s.get('let_go')), introspect.Tap(), Watch()
+
+    def told(notice):
+        """What its writer never wrote said on the robot's page; its other notices nobody's."""
+        if notice['event'] == gated.LOST:
+            s['refused'] = 'recording %s: its writer ended, its last not written' % name
+
     try:
-        key = scope.arm(s, {'tag': 'record', 'file': name, 'every_s': sprung.SAY_S}, lambda notice: None)
+        key = scope.arm(s, {'tag': 'record', 'file': name, 'every_s': sprung.SAY_S}, told)
     except BaseException:
         scope.close()
         raise
@@ -159,7 +166,6 @@ def recorded(s, name):
         except Exception as exc:
             r['on'], s['refused'] = False, 'recording %s: %s: %s' % (name, type(exc).__name__, exc)
             scope.dropped(s)
-            scope.close()
     r['hook'] = hook
     s['each'].append(hook)
     s['recording'] = r

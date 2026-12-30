@@ -8,6 +8,8 @@ import sys
 import tempfile
 import time
 
+from gate_writers_kit import (test_a_recording_ended_lets_its_writer_go, test_a_recording_waits_for_its_writer,
+                              test_the_page_left_waits_for_its_recording)
 from tools.dev.focus import chosen
 from tools.dev.job_limit import bounded
 from views_kit import Report
@@ -16,9 +18,9 @@ from views_kit import Report
 #: the count.
 MARKS = (1.0, 1.3, 2.5, 3.9)
 #: How long a client's socket reads and its gate's command is waited for, s; a gate's last notice; a daemon's gate
-#: written, its notices, its end; the writers of ended recordings gone - each by hand, in a relay's job what is left
-#: of its limit (`job_limit.bounded`), a daemon's passed down to it.
-READ_S, ASKED_S, GATED_S, DAEMON_S, NOTICES_S, ENDED_S, LET_GO_S = 30.0, 10.0, 60.0, 60.0, 300.0, 30.0, 30.0
+#: written, its notices, its end - each by hand, in a relay's job what is left of its limit (`job_limit.bounded`), a
+#: daemon's passed down to it.
+READ_S, ASKED_S, GATED_S, DAEMON_S, NOTICES_S, ENDED_S = 30.0, 10.0, 60.0, 60.0, 300.0, 30.0
 
 
 def _harnessed(s):
@@ -258,47 +260,6 @@ def test_a_gate_writes_from_a_daemon(report):
         os.remove(n['file'])
 
 
-def _writers(me):
-    """The gate writers process `me` runs (`gate.Scope._writer`)."""
-    import psutil
-    out = []
-    for child in me.children(recursive=True):
-        try:
-            out += [child] if 'machine.rig.gate' in ' '.join(child.cmdline()) else []
-        except psutil.Error:
-            pass
-    return out
-
-
-def test_a_recording_ended_lets_its_writer_go(report):
-    """The robot's recordings begun and ended as its page's R does (`watch.recorded`), each a name in recordings as
-    the page's are: each written, and each ended let go - its hook off the robot's passes, its writer's process
-    ended. Kept, every recording left a process, two threads and a hook a pass for the robot's session."""
-    import psutil
-    from machine.process import introspect, worker
-    me, s = psutil.Process(), worker.session()
-    hooks, ran = len(s['each']), len(_writers(me))
-    names = ['test_gate_%d_r%d' % (os.getpid(), k) for k in range(3)]
-    paths = [os.path.join(introspect.RECORDINGS, name + '.jsonl') for name in names]
-    try:
-        for name in names:
-            worker.apply(s, {'record': name})
-            for _ in range(60):
-                worker.stepped(s)
-            worker.apply(s, {'record': None})
-        t0, let_go_s = time.monotonic(), bounded(LET_GO_S)
-        while len(_writers(me)) > ran and time.monotonic() - t0 < let_go_s:
-            time.sleep(0.05)
-        sizes = [os.path.getsize(path) for path in paths if os.path.exists(path)]
-    finally:
-        for path in paths:
-            if os.path.exists(path):
-                os.remove(path)
-    report.check('three recordings written, each ended let go: its hook off the robot\'s passes, its writer ended',
-                 len(sizes) == 3 and all(sizes) and len(s['each']) == hooks and len(_writers(me)) == ran,
-                 (sizes, len(s['each']) - hooks, len(_writers(me)) - ran, 'waited %.0f s at the most' % let_go_s))
-
-
 def test_a_gate_file_is_a_name_in_recordings(report):
     """A gate's file - a client's on the attach port, a terminal's recording sent on FuSta's wire - is a name in
     the recordings folder: one with a folder, a drive, a leading dot or a device's name (COM4, the board's port) is
@@ -380,7 +341,9 @@ def test_a_gate_on_some_streams_holds_those_alone(report):
 
 
 ROSTER = (test_each_gated_section_is_the_robots_passes_own, test_a_gate_writes_from_a_daemon,
-          test_a_recording_ended_lets_its_writer_go, test_a_gate_file_is_a_name_in_recordings,
+          test_a_recording_ended_lets_its_writer_go, test_a_recording_waits_for_its_writer,
+          test_the_page_left_waits_for_its_recording,
+          test_a_gate_file_is_a_name_in_recordings,
           test_a_gate_count_is_one_window_or_more, test_a_gate_on_some_streams_holds_those_alone)
 
 

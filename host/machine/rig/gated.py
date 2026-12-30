@@ -18,6 +18,12 @@ FILE_NAME = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*\Z')
 #: The names Windows opens as devices whatever the folder or the extension: COM4 is the board's port.
 DEVICES = frozenset(['CON', 'PRN', 'AUX', 'NUL'] + ['%s%d' % (kind, k) for kind in ('COM', 'LPT') for k in range(10)])
 
+#: The longest a writer let go is waited for, s - a cold Python on a machine with every core taken, git's word and its gates'
+#: lines -, and one ended, or each of its threads.
+WRITTEN_S, REAPED_S = 60.0, 1.0
+#: What a gate its writer never wrote is told as, in place of 'gated'.
+LOST = 'lost'
+
 
 def named(name):
     """Whether `name` names a gate's file in the recordings folder: letters, digits, '_', '-' and '.', the dot
@@ -132,43 +138,34 @@ def written(path, meta, taken, trailer):
 
 
 def _reaped(writer):
-    """The writer's process ended and waited for: asked first, killed where it does not go."""
-    if writer.poll() is not None:
-        with suppress(OSError, subprocess.TimeoutExpired):
-            writer.wait(timeout=0.5)
-        return
-    with suppress(OSError):
-        writer.terminate()
+    """The writer's process ended where it has not of itself: asked first, killed where it does not go."""
+    if writer.poll() is None:
+        with suppress(OSError):
+            writer.terminate()
     try:
-        writer.wait(timeout=1.0)
+        writer.wait(timeout=REAPED_S)
     except subprocess.TimeoutExpired:
         with suppress(OSError):
             writer.kill()
         with suppress(OSError, subprocess.TimeoutExpired):
-            writer.wait(timeout=1.0)
-
-
-def _writer_closed(writer):
-    """The writer waited for and its pipes closed."""
-    _reaped(writer)
-    for pipe in (writer.stdin, writer.stdout):
-        if pipe is not None:
-            try:
-                pipe.close()
-            except OSError:
-                pass
+            writer.wait(timeout=REAPED_S)
 
 
 def close_writer(writer, jobs, threads, pending):
-    """Drain queued gates briefly, terminate/reap `writer`, close pipes, join reader/writer threads, clear `pending`."""
-    if jobs is not None:
-        jobs.put(None)
-    for thr in threads:
-        if thr is not threading.current_thread():
-            thr.join(timeout=2.0)
-    if writer is not None:
-        _writer_closed(writer)
-    for thr in threads:
-        if thr is not threading.current_thread() and thr.is_alive():
-            thr.join(timeout=0.5)
-    pending.clear()
+    """A writer let go: its queue ended - `piped` closes its pipe after the last gate -, and its process waited for as it
+    writes them and ends of itself, WRITTEN_S at the most. Each gate of `pending` it never told written is told LOST.
+    Ended 4 s after it was let go, a recording's writer whose Python came up 6 s late on a loaded machine had not read a
+    gate: the recording was gone, and nothing said so."""
+    from tools.dev.job_limit import bounded
+    jobs.put(None)
+    with suppress(subprocess.TimeoutExpired):
+        writer.wait(timeout=bounded(WRITTEN_S))
+    _reaped(writer)
+    for thread in threads:
+        if thread is not threading.current_thread():
+            thread.join(timeout=REAPED_S)
+    for pipe in (writer.stdin, writer.stdout):
+        with suppress(OSError):
+            pipe.close()
+    for told_fn, notice in [pending.pop(job) for job in list(pending)]:
+        told_fn(dict(notice, event=LOST))

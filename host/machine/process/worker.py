@@ -39,6 +39,8 @@ K = DT / sprung.AVERAGE_S
 #: file it names, a hot swap compiles and runs code, a link taps shared memory. `send` is what a terminal's wire
 #: reaches (`fusta_net`), and a checkpoint sent there ran any pickle a peer named.
 OWN = ('checkpoint', 'hotswap', 'link')
+#: What the robot's process says each WRITING_S as it ends with a recording its writer is yet to finish (`_written`).
+WRITING, WRITING_S = {'writing': True}, 0.25
 
 
 def _read_suite(texts):
@@ -455,6 +457,18 @@ def _stop_recording(s):
         watch.recorded(s, None)
 
 
+def _written(s, states):
+    """The robot's session's recordings let go and waited for as their writers write them (`gate.writing`), said on `states`
+    each WRITING_S, before anything else of it is closed: the page waits a second past what it hears as it ends this
+    process (`Running.close`), its eyes and its planner take longer, and a writer yet to start took its recording along."""
+    from machine.rig import gate
+    _stop_recording(s)
+    for writer in gate.writing():
+        while writer.is_alive():
+            apart.put(states, dict(WRITING))
+            writer.join(timeout=WRITING_S)
+
+
 def close_session(s):
     if s.get('recording') is not None:
         _stop_recording(s)
@@ -491,6 +505,7 @@ def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=Fal
             server = _attach_telemetry(s)
         apart.paced(Robot(s), commands, states, shown=shown, realtime=realtime, say_s=sprung.SAY_S,
                     rest_s=sprung.SAY_S / PACE_REST_DIV, slice_s=sprung.SLICE_S)
+        _written(s, states)         # asked to end: one that died says its fault alone
     finally:
         if server is not None:
             _close_server(server)
@@ -512,6 +527,10 @@ class Running(apart.Apart):
         self._heard = apart.CONTEXT.Queue()
         super().__init__(functools.partial(run, ber=ber, tier=tier), self._heard, every, walks, realtime, states=STATE_QUEUE_CAP,
                          kept=(self._heard,), shown=shown)
+
+    def close(self, wait=1.0, heard=None):
+        """The robot's process ended (`Apart.close`), waited for past `wait` s while it says it writes a recording."""
+        super().close(wait, heard or (lambda state: state == WRITING))
 
     def send(self, **command):
         """{'say': the gym's entry by its place, in place of what was to come} | {'walk': True}:

@@ -74,9 +74,9 @@ def events(port, seconds, folder=None, host=links.LOOPBACK):
 def gated(port, spec, seconds, host=links.LOOPBACK):
     """A gate armed on the analyzers' events (`gate.Scope.arm`: triggers, tag, pre_s, post_s, count, streams;
     folder, the analyzers') over `seconds` of the wall, or till its count is written: its notices - armed,
-    each gate written - and the events."""
+    each gate written, or lost with its writer - and the events."""
     return _session(port, {'gate': spec}, seconds, host,
-                    until=lambda e: e.get('event') == 'gated' and not e.get('armed'))
+                    until=lambda e: e.get('event') in ('gated', 'lost') and not e.get('armed'))
 
 
 def main(argv=None):

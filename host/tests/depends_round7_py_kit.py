@@ -183,7 +183,7 @@ def _check_drop_lets_writer_go(report):
         beside = writer is not None and writer.poll() is None
     finally:
         let.set()
-    closing = getattr(scope, '_closing', None)
+    closing = scope.closing
     if closing is not None:
         closing.join(_within(CLOSE_S))
     ended = (closing is None or not closing.is_alive()) and writer is not None and writer.poll() is not None

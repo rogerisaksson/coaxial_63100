@@ -24,7 +24,8 @@ its rings, opened on); `file` names its file. A vector's 'v' holds its fields at
 names its entries are, 'each' their components, names-major); a record's is the record. The robot's loop
 copies a window's samples and hands them on; a process of the scope's, fed through a pipe, encodes
 and writes them - encoded beside its loop, a gate's JSON held its passes 0.4 s; handed on, 36 ms -
-and ends as its pipe closes. The robot's page's worker is a daemon: a multiprocessing child it may not start.
+and ends as its pipe closes, waited for in a thread beside the loop; a gate it never wrote is told 'lost' in place of
+'gated'. The robot's page's worker is a daemon: a multiprocessing child it may not start.
 """
 import collections
 import itertools
@@ -47,6 +48,8 @@ _REEXPORT = (written,)
 
 #: Where gates are written, a file an arming (`introspect.RECORDINGS`).
 CAPTURES = introspect.RECORDINGS
+#: The thread a writer is let go in, by its name (`Scope.close`, `writing`).
+LET_GO = 'gate writer let go'
 
 
 def _ring(row, lay, span, s):
@@ -126,7 +129,7 @@ class Scope:
 
     """The robot's streams' rings and the gates armed on them, in its loop's thread; a writer's process."""
 
-    def __init__(self):
+    def __init__(self, after=None):
         self.gates: dict[int, typing.Any] = {}
         self.rings: dict[str, typing.Any] = {}
         self.polled: list[typing.Any] = []
@@ -137,8 +140,9 @@ class Scope:
         self.jobs: typing.Any = None
         self.keys, self.writer, self.pending = itertools.count(), None, {}
         self._threads: tuple[threading.Thread, ...] = ()
-        #: The last writer let go beside the loop (`dropped`): a next writer's pipe begins once it has ended.
-        self._closing: threading.Thread | None = None
+        #: The last writer let go beside the loop (`close`), another scope's `after` till then: a next writer's pipe begins
+        #: once it has ended.
+        self.closing: threading.Thread | None = after
 
     def arm(self, s, spec, told):
         """A gate of `spec` - {triggers, tag, pre_s, post_s, count, streams, every_s, file}, each optional - armed in
@@ -176,20 +180,11 @@ class Scope:
             self._laid(s)               # the rings the gates left want: none kept, and filled each pass, for no gate
 
     def dropped(self, s):
-        """Every gate dropped, none written - a fault in the robot's telemetry -; its commands heard as
-        before. The writer let go in a thread of its own, the gates queued to it written as `close` writes them: let
-        go in the robot's loop, its threads waited for held the loop's pass seconds."""
+        """Every gate dropped, none written - a fault in the robot's telemetry -; its commands heard as before, the gates
+        queued to the writer before written (`close`)."""
         s['heard'] = self.was if self.was is not None else s['heard']
         self.gates, self.rings, self.polled, self.was, self.last, self.clock = {}, {}, [], None, None, None
-        let_go = (self.writer, self.jobs, self._threads, self.pending)
-        self.writer, self.jobs, self._threads, self.pending = None, None, (), {}
-        closing = threading.Thread(target=close_writer, args=let_go, name='gate writer let go', daemon=False)
-        try:
-            closing.start()
-        except RuntimeError:  # no thread to be had (the interpreter ending): let go here, as before
-            close_writer(*let_go)
-            return
-        self._closing = closing
+        self.close()
 
     def _laid(self, s):
         """The rings the robot's gates' streams need, as deep as the longest window and a law pass: those
@@ -354,7 +349,7 @@ class Scope:
                                        cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.jobs = queue.Queue()
-        p_thr = threading.Thread(target=_piped, args=(self.writer, self.jobs, self._closing), daemon=True)
+        p_thr = threading.Thread(target=_piped, args=(self.writer, self.jobs, self.closing), daemon=True)
         t_thr = threading.Thread(target=self._told, args=(self.writer, self.pending), daemon=True)
         self._threads = (p_thr, t_thr)
         p_thr.start()
@@ -378,12 +373,26 @@ class Scope:
                 pass
 
     def close(self):
-        """The writer let go: its queue ended, `_piped` closing the pipe after the gates queued, the writer's
-        process ending once they are written (`_writes`) and both threads with it - left open, every recording's
-        Scope kept a process and two threads for the robot's session."""
-        writer, jobs, threads = self.writer, self.jobs, self._threads
-        self.writer, self.jobs, self._threads = None, None, ()
-        close_writer(writer, jobs, threads, self.pending)
+        """The writer let go (`close_writer`) in a thread of its own, `closing`: the gates queued to it written, its process
+        and its threads ended - left open, every recording's Scope kept a process and two threads for the robot's session.
+        Let go in the robot's loop, the robot stood 1.7 s at every recording's end. No daemon: a process that ends waits for
+        what it has recorded."""
+        writer, jobs, threads, pending = self.writer, self.jobs, self._threads, self.pending
+        self.writer, self.jobs, self._threads, self.pending = None, None, (), {}
+        if writer is None:
+            return
+        closing = threading.Thread(target=close_writer, args=(writer, jobs, threads, pending), name=LET_GO, daemon=False)
+        try:
+            closing.start()
+        except RuntimeError:  # no thread to be had (the interpreter ending): let go here
+            close_writer(writer, jobs, threads, pending)
+            return
+        self.closing = closing
+
+
+def writing():
+    """The writers let go that write yet, this process's scopes' all: each its thread (`Scope.close`)."""
+    return [thread for thread in threading.enumerate() if thread.name == LET_GO]
 
 
 def main(argv=None):

@@ -66,7 +66,11 @@ between snapshots, latent rows, the modal ask and the step's answer the same in
 1 511 snapshots of three gates of 'lay on floor'. A gate is 16 MB: 1 761 records
 of each kHz stream, 587 of each law stream. A gate's JSON encoded beside the
 robot's loop held the robot's passes 0.4 s a gate; a writer's process fed
-through a pipe takes the gate in 36 ms. Armed, a pass costs 15 % more
+through a pipe takes the gate in 36 ms. A recording ended
+in the robot's loop held it 1.7 s while its writer went, and a writer up 6 s
+late - a short recording, every core taken - was ended first, its file never
+written and nothing said; let go beside the loop, waited for and a loss told on
+the page, 11 to 27 ms and a writer 20 s late whole. Armed, a pass costs 15 % more
 in-process; the page's pace 0.74 of real time idle, 0.58 gating, the world's
 steps unchanged. The worker of the robot's page is a daemon process: a
 multiprocessing writer raised in the worker's pass and ended the page; a
