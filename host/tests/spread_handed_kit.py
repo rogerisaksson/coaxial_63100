@@ -16,7 +16,7 @@ def test_a_commit_s_set_is_handed_on(report):
         """An artifact as GitHub lists it."""
         return {'expired': expired, 'created_at': at, 'workflow_run': {
             'id': 7, 'head_sha': sha, 'head_repository_id': repo, 'repository_id': 1}}
-    given = [of('2026-01-01'), of('2026-01-02'), of('2026-01-03', repo=2), of('2026-01-04', 'b2'), of('2026-01-05', expired=True)]
+    given = [of('T01'), of('T02'), of('T03', repo=2), of('T04', 'b2'), of('T05', expired=True)]
     with tempfile.TemporaryDirectory() as top, io.BytesIO() as packed:
         with zipfile.ZipFile(packed, 'w') as archive:
             for name in ('wbc_aaaaaaaaaaaa.so', 'wbc_bbbbbbbbbbbb.so'):
