@@ -17,8 +17,9 @@ import budget_kit
 import scraped_kit
 from crash_kit import test_a_helicopter_that_strikes_clatters
 
-#: The airs the show is flown in, their seeds, a process of the relay each; the laps' own, that a drive short of its amps struck in.
-SHOWS, LAPS = (('gusty', 4), ('turbulent', 2)), (('gusty', 1), ('turbulent', 1))
+#: The airs the show is flown in, their seeds, a process of the relay each; the laps' own, that a drive short of its amps struck in; the long tic-toc's, whose
+#: gusts ask the most of its tail.
+SHOWS, LAPS, ROUGH = (('gusty', 4), ('turbulent', 2)), (('gusty', 1), ('turbulent', 1)), (('gusty', 3), ('turbulent', 1))
 #: The most of the tail's pitch a show asks, and how long a figure may stand the cyclic at its stop, a share of it: a half turn over is laid on eight tenths of
 #: the cyclic, and what the air asks besides is short.
 TAIL_MOST, AT_STOP = 0.85, 0.10
@@ -91,6 +92,16 @@ def test_the_show_in_a_gusty_air(r):
 
 def test_the_show_in_a_turbulent_air(r):
     _show(r, *SHOWS[1])
+
+
+def test_the_long_tic_toc_in_rough_airs(r):
+    """The show as far as its long tic-toc in two airs that work the tail harder than the show's own: nothing struck, and the tail with some over."""
+    from machine.aircraft import heli700
+    from terminal.views.heli700 import flight
+    for air, seed in ROUGH:
+        rows, hit = scraped_kit.flown(heli700, flight.CARD, air, seed, 'dash', flight.fresh()['top'])
+        tail = max(abs(row[5]) for row in rows if row[0] == 'tic-toc pass')
+        r.check('%s air: the tail has some over in the long tic-toc' % air, hit is None and tail < TAIL_MOST, 'struck %s; tail %.2f' % (hit, tail))
 
 
 def test_the_laps_on_the_pages_board(r):
@@ -182,7 +193,8 @@ def test_throttled_it_flies_on(r):
     budget_kit.throttled_it_flies_on(r)
 
 
-ROSTER = [test_the_show_in_a_gusty_air, test_the_show_in_a_turbulent_air, test_the_laps_on_the_pages_board, test_its_rounds_are_begun_on_fresh_packs, test_throttled_it_flies_on, test_a_helicopter_that_strikes_clatters,
+ROSTER = [test_the_show_in_a_gusty_air, test_the_show_in_a_turbulent_air, test_the_long_tic_toc_in_rough_airs,
+          test_the_laps_on_the_pages_board, test_its_rounds_are_begun_on_fresh_packs, test_throttled_it_flies_on, test_a_helicopter_that_strikes_clatters,
           test_its_head_goes_as_its_blades_do, test_its_figures_turn_no_faster_than_its_cyclic_gives, test_its_figures_are_weighed_against_what_it_has]
 
 

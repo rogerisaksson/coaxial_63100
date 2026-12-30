@@ -165,7 +165,9 @@ holds them in a gusty and a turbulent air.
   over a beat and taken back at 0.4 m/s at the most it struck in none of 24. The
   tips went 11 mm deeper so, and the runway's tic-toc is flown that much higher. The
   fast one slows more: 9 m/s at its end for 13, so it is flown from 24 m out to 24
-  past, for 30.
+  past, for 30. Leant ahead 10 m/s2 for its speed, the frame came round 6 rad/s about
+  its mast each time the disc went through its edge, and the tail was asked 0.96 of its
+  pitch in a gusty air. Leant 5 the tail is asked 0.78, and the speed is the same.
 - A ring told by the clock ran away from the helicopter: come to in 1.7 s the
   drive's 90 A were not enough, the head lost 15 % of its turns, and the law chased
   a point long gone, out to 32 m and into the ground. Told by where the

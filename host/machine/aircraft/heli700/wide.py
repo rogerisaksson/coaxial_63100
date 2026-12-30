@@ -103,8 +103,9 @@ def toc(route, now):
                 abs(beats - round(beats)) <= 0.5 * route['seen']['dt'] * TICTOC_HZ, back=eased_back(route, told_along(route)[1] - ACROSS_M, TICTOC_HZ))
 
 
-#: The pull along the ground on the run up and in the tic-toc, at the most, m/s2.
-RUN_LEAN, TOC_LEAN = 32.0, 10.0
+#: The pull along the ground on the run up and in the tic-toc, at the most, m/s2. In that its lean ahead turns over as the disc goes through its edge: at 10
+#: the frame came round 6 rad/s about its mast there and the tail was asked 0.96 of its pitch to stop that, and it was no faster for it.
+RUN_LEAN, TOC_LEAN = 32.0, 5.0
 
 
 #: The dash back: how fast, m/s, come to from the tic-toc's own way in BACK_S, s, how high, m, how hard it is braked before home and pulls on the way,
